@@ -57,8 +57,8 @@
 #     horloge        horloge non synchronisée (NTP) : échéances et codes à usage unique faussés
 #     unites         une unité systemd en échec (sauvegarde, minuteur…)
 #     charge         charge moyenne sur 15 min au-dessus de deux fois le nombre de cœurs
-#   rappel (« Rappel ») :
-#     restauration   tous les 30 jours : essayer une restauration (README §12)
+#   (plus de rappel mensuel « essaie une restauration » : retiré le 8 décembre 2026, décision du
+#   propriétaire ; l'essai reste décrit au README §12.5 et par « urgence.sh restauration ».)
 #   bilan            chaque lundi, même sans problème : un seul e-mail résumé, en sections
 #                    (intégrité, mises à jour à faire dont résultats de securite.yml et Dependabot,
 #                    santé avec dates et états réels, connexions SSH de la semaine), un verdict
@@ -294,7 +294,6 @@ cas_de() {
 	certificat | certificat-inconnu) echo certificat ;;
 	domaine | domaine-illisible | dns | hebergement) echo domaine ;;
 	sauvegarde) echo sauvegarde ;;
-	restauration) echo restauration ;;
 	ssh | ssh-non-envoye) echo ssh-inconnue ;;
 	pieges-non-poses) echo pieges ;;
 	phrase-absente) echo phrase ;;
@@ -312,7 +311,6 @@ envoyer() {
 	*-bientot | maj-* | redemarrage | horloge | unites | charge | domaine-illisible) ;;
 	salon-signale) niveau="Signalement" ;;
 	bilan) niveau="Bilan" ;;
-	restauration) niveau="Rappel" ;;
 	*) niveau="URGENT" ;;
 	esac
 	# Site coupé volontairement : les contrôles du certificat le verraient, ils se taisent.
@@ -388,7 +386,7 @@ retabli() {
 	etat_existe "$1" || return 0
 	printf 'ALERTE Rétabli %s : %s\n' "$1" "$2"
 	local code=0
-	courriel_envoyer Info "$1" "$2" "$3" || code=$?
+	courriel_envoyer Rétabli "$1" "$2" "$3" || code=$?
 	case $code in 0 | 2) etat_effacer "$1" ;; esac # 2 : sans destinataire, constat seulement
 }
 
@@ -898,9 +896,8 @@ if [ -n "${SHH_SAUVEGARDE_URL:-}" ]; then
 		envoyer sauvegarde $((6 * HEURE)) "Aucune sauvegarde réussie depuis plus de 26 h." "Shhgone URGENT : sauvegarde en échec" \
 			"Regarde le bilan de la sauvegarde dans le tableau de bord (deploy/etat.sh), puis le README, « Sauvegarde »."
 	fi
-	if ! etat_existe restauration; then etat_ecrire restauration "$now" || true; fi
-	envoyer restauration $((30 * JOUR)) "Rappel mensuel : essaie de restaurer la dernière sauvegarde sur une autre machine." "Shhgone Rappel : essayer une restauration" \
-		"Une sauvegarde jamais restaurée n'est pas une sauvegarde (README §12)."
+	# (Rappel mensuel de restauration retiré le 8 décembre 2026, décision du propriétaire.)
+	etat_effacer restauration
 fi
 
 # --- Mises à jour, horloge, unités --------------------------------------------------------------
@@ -1107,14 +1104,16 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			v av "deploy/.env lisible par d'autres comptes alors qu'il contient la phrase : sudo $depot/deploy/urgence.sh phrase (remet 0600 et refait la base d'intégrité avec cette seule différence ; un simple chmod serait signalé la nuit)"
 		fi
 		# TRACES d'incident encore sur le serveur (urgence.sh, D42-107) : volume chiffré et disque
-		# système ; à copier hors du serveur puis effacer, détruites 6 mois au plus après l'incident.
+		# système ; à copier hors du serveur puis effacer, la copie détruite 6 mois au plus après
+		# l'incident (en cas de plainte : à la fin de la procédure ; sur le serveur, jamais plus de
+		# 6 mois : DÉPASSÉ).
 		for td in "$root"/urgence/* "${SHH_URGENCE_RACINE:-/root/urgence}"/traces-*; do
 			[ -d "$td" ] && [ ! -L "$td" ] || continue
 			tn=${td##*/}
 			[[ ${tn#traces-} =~ ^([0-9]{4})([0-9]{2})([0-9]{2})-[0-9]{6}$ ]] || continue
 			tt=$(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}" +%s 2>/dev/null) || continue
 			tj=$(((now - tt) / JOUR))
-			tx="TRACES d'incident sur le serveur : $td (prises le ${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}, il y a $tj jour(s)) : copie-les hors du serveur, puis sudo $depot/deploy/urgence.sh traces effacer ; détruis ta copie à la fin de l'enquête, 6 mois au plus"
+			tx="TRACES d'incident sur le serveur : $td (prises le ${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}, il y a $tj jour(s)) : copie-les hors du serveur, puis sudo $depot/deploy/urgence.sh traces effacer ; détruis ta copie à la fin de l'enquête, 6 mois au plus (plainte : à la fin de la procédure)"
 			if [ "$tj" -ge 183 ]; then v ko "$tx (DÉPASSÉ)" traces; else v av "$tx" traces; fi
 		done
 		printf '   Base d%sintégrité : %s%s (doit être la dernière ci-dessous, ou celle de ta dernière installation)\n' "'" "${integ_base:-?}" "${integ_volume:+ ; volume : $integ_volume}"

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Banc d'essai de deploy/courriel.sh (make lint-deploy) : message MIME multipart/alternative
-# (partie texte inchangée, partie HTML), échappement de tout texte inséré dans le HTML, état
-# global selon le niveau ou les verdicts, problèmes en premier, frontière tirée au hasard et
-# absente du contenu, objet sur une ligne et encodé (RFC 2047), lignes en CRLF de moins de 998
-# octets, aucune ressource externe. Sans réseau : SHH_COURRIEL_ENVOI garde le message.
+# Banc d'essai de deploy/courriel.sh (make lint-deploy) : message MIME multipart/alternative,
+# modèle unique en cinq rectangles (gravité et titre, état du serveur, résumé, « Ce que tu dois
+# faire » seulement s'il y a une action, détails, phrase tout en bas), dans les deux parties ;
+# échappement de tout texte inséré dans le HTML, couleur selon le niveau ou les verdicts,
+# problèmes en premier, frontière tirée au hasard et absente du contenu, objet sur une ligne et
+# encodé (RFC 2047), lignes en CRLF de moins de 998 octets, aucune ressource externe. Sans
+# réseau : SHH_COURRIEL_ENVOI garde le message, SHH_COURRIEL_ETAT_SERVEUR donne l'état.
 set -euo pipefail
 export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
@@ -22,6 +24,9 @@ export SHH_ALERTE_FROM='Shhgone <a@exemple.test>'
 unset SHH_ALERTE_PHRASE
 # État des alertes (envoi-echec) : dans le banc, jamais /var/lib.
 export SHH_ALERTE_ETAT=$w/alerte
+# État du serveur (rectangle 2) : fixe dans le banc.
+export SHH_DOMAIN=exemple.test
+export SHH_COURRIEL_ETAT_SERVEUR="printf 'ok Site en ligne\nok Volume chiffré ouvert\n'"
 
 # envoi <nom> <niveau> <clé> <texte> [<objet>] : message brut dans $w/<nom>.brut, lisible dans
 # $w/<nom>.eml, partie HTML dans $w/<nom>.html, partie texte dans $w/<nom>.txt.
@@ -33,8 +38,15 @@ envoi() {
 	sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$w/$nom.eml" | sed '1,3d;$d' >"$w/$nom.html"
 	sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/$nom.eml" | sed '1,3d;$d' >"$w/$nom.txt"
 }
-titre() { # <nom> <titre attendu>
-	grep -qF ">$2</div>" "$w/$1.html" || ko "$1 : état global « $2 » absent ($(grep -o 'font-size:22px[^>]*>[^<]*' "$w/$1.html"))"
+# gravite <nom> <mot> <couleur> : rectangle 1, mot de la gravité sur sa couleur.
+gravite() {
+	grep -qF ">$2</div>" "$w/$1.html" || ko "$1 : gravité « $2 » absente ($(grep -o 'letter-spacing:0.02em[^>]*>[^<]*' "$w/$1.html"))"
+	grep -qF "class=\"gravite\" style=\"background:$3;" "$w/$1.html" || ko "$1 : couleur $3 absente"
+}
+# corps <nom> : partie texte sans les lignes du modèle (gravité, état, titres des blocs), pour
+# comparer au texte donné.
+corps() {
+	sed -e '1,/^État du serveur : /d' -e '/^Résumé$/d; /^Détails$/d; /^Ce que tu dois faire$/d; /^Serveur : /d; /^$/d' "$w/$1.txt"
 }
 
 # 1. Texte piégé : échappé dans le HTML, intact dans la partie texte ; objet piégé : une ligne.
@@ -44,10 +56,10 @@ grep -qF -- '&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; &quot;guillem
 	ko "piege : texte non échappé dans le HTML ($(grep -o 'disque[^<]*' "$w/piege.html" | sed -n 1p))"
 grep -qF '&lt;b&gt;moi&lt;/b&gt;' "$w/piege.html" || ko "piege : nom : valeur non échappé"
 grep -qiE '<script|<img|<b>|onerror=y>' "$w/piege.html" && ko "piege : balise insérée telle quelle"
-[ "$(cat "$w/piege.txt")" = "$piege" ] || ko "piege : partie texte modifiée ($(cat "$w/piege.txt"))"
+[ "$(corps piege)" = "${piege//$'\n\n'/$'\n'}" ] || ko "piege : partie texte modifiée ($(cat "$w/piege.txt"))"
 grep -q '^Bcc:' "$w/piege.eml" && ko "piege : en-tête injecté par l'objet"
 grep -qF '&lt;script&gt;' <(grep '<title>' "$w/piege.html") || ko "piege : objet non échappé dans <title>"
-titre piege "Problème urgent"
+gravite piege URGENT "#c4161c"
 
 # 2. Structure MIME, frontière, CRLF, longueur des lignes, aucune ressource externe.
 f=$(sed -n 's/^Content-Type: multipart\/alternative; boundary="\(=_shhgone_[0-9a-f]\{48\}\)"$/\1/p' "$w/piege.eml")
@@ -80,14 +92,15 @@ awk '/^Subject:/ || /^ =\?UTF-8/ {if (length($0) > 78) e = 1} END {exit !e}' "$w
 grep -qxF "Subject: $objet" "$w/objet.eml" || ko "objet : relu « $(grep '^Subject' "$w/objet.eml") »"
 grep -q '^Subject: Shhgone URGENT : &lt;script&gt;' "$w/piege.eml" && ko "objet : échappé à tort dans l'en-tête"
 grep -q '^Subject: Shhgone URGENT : <script>  Bcc: espion@exemple.test$' "$w/piege.eml" || ko "objet ASCII : $(grep '^Subject' "$w/piege.eml")"
-titre objet "À prévoir"
-grep -qF '>Échéance du nom de domaine' "$w/objet.html" && ko "objet : sous-titre en double"
+gravite objet "À prévoir" "#e8a400"
+[ "$(grep -c '>Échéance du nom de domaine' "$w/objet.html")" = 1 ] || ko "objet : titre absent ou en double"
+grep -qxF "À prévoir : Échéance du nom de domaine dans 30 jours, à renouveler — « vite »" "$w/objet.txt" || ko "objet : titre de la partie texte"
 
 # doublons <fichier HTML> <nom> : chaque information une seule fois (D42-72) ; échoue si une
 # même ligne de texte (balises retirées) apparaît deux fois.
 repetees() {
 	sed -e 's/<[^>]*>//g; s/^[[:space:]]*//; s/[[:space:]]*$//' "$1" | grep -v '^$' |
-		grep -vxE '[[:punct:][:space:]✓✕!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à (traiter|voir), voir en haut|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d
+		grep -vxE '[[:punct:][:space:]✓✗!i·]{0,6}|&[a-z#0-9]+;|[0-9]+|Tout est OK|[0-9]+ à (traiter|voir), voir en haut|[0-9]+ à (traiter|voir)( · [0-9]+ à voir)?' | sort | uniq -d
 }
 doublons() {
 	local d
@@ -111,27 +124,28 @@ bilan="Bilan du lundi. ✅ bon, ⚠️ à voir, ❌ à traiter.
 3. Autres alertes en cours (encore vraies à ce passage)
 ⚠️ disque système à 78 %"
 envoi rouge Bilan bilan "$bilan" "Shhgone Bilan du lundi : 1 à traiter, 2 à voir"
-titre rouge "À traiter"
-[ "$(cat "$w/rouge.txt")" = "$bilan" ] || ko "rouge : partie texte modifiée"
-n=$(grep -n 'aria-label="Problème"\|aria-label="À voir"\|aria-label="Bon"' "$w/rouge.html" | sed -n 's/.*aria-label="\([^"]*\)".*/\1/p' | tr '\n' ' ')
-# En-tête, puis chaque section, problèmes en premier : ❌, ⚠️, ✅ ; aucun bloc qui répète
-# les points (D42-72) ; l'en-tête ne donne que l'état et les nombres.
-[ "$n" = "Problème Problème À voir Bon À voir " ] || ko "rouge : ordre des pastilles « $n »"
+gravite rouge "Bilan du lundi" "#c4161c"
+grep -qxF '❌ Sauvegarde : aucune réussie' "$w/rouge.txt" || ko "rouge : point absent de la partie texte"
+grep -qxF '⚠️ disque système à 78 %' "$w/rouge.txt" || ko "rouge : point de section absent de la partie texte"
+n=$(grep -o 'aria-label="\(Problème\|À voir\|Bon\)"' "$w/rouge.html" | sed 's/.*="\(.*\)"/\1/' | tr '\n' ' ')
+# État du serveur (Bon Bon), puis chaque section, problèmes en premier : ❌, ⚠️, ✅ ; aucun
+# bloc qui répète les points (D42-72) ; le titre ne donne que les nombres.
+[ "$n" = "Bon Bon Problème À voir Bon À voir " ] || ko "rouge : ordre des pastilles « $n »"
 grep -qF '>En premier<' "$w/rouge.html" && ko "rouge : bloc qui répète les points"
-grep -qF '>Bilan du lundi : 1 à traiter, 2 à voir<' "$w/rouge.html" || ko "rouge : nombres absents de l'en-tête"
+grep -qF '>1 à traiter, 2 à voir</div>' "$w/rouge.html" || ko "rouge : nombres absents du titre"
 doublons "$w/rouge.html" "rouge"
 grep -qF '✓ bon · ! à voir' "$w/rouge.html" && ko "rouge : légende encore là (retirée le 8 décembre)"
 grep -qiE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?:' "$w/rouge.html" && ko "rouge : ressource externe ou script"
 grep -qF '>&middot;' "$w/rouge.html" && ko "rouge : entité inattendue"
 grep -qF '>2026-11-28, compte debian<' "$w/rouge.html" || ko "rouge : détail de liste absent"
 envoi jaune Bilan bilan "${bilan//❌/⚠️}"$'\n' ""
-titre jaune "À voir"
+gravite jaune "Bilan du lundi" "#e8a400"
 envoi jaune2 Bilan bilan "Bilan.
 
 1. Santé
 ✅ Mémoire : 60 %
 ⚠️ DKIM : introuvable"
-titre jaune2 "À voir"
+gravite jaune2 "Bilan du lundi" "#e8a400"
 # Le contrôle des doublons voit bien une ligne répétée.
 envoi double Bilan bilan "Bilan.
 
@@ -148,75 +162,99 @@ envoi vert Bilan bilan "Bilan.
 ✅ Disque : 20 %
 
 Rien à signaler : Tout est OK." "Shhgone Bilan du lundi : Tout est OK"
-titre vert "Tout est OK"
+gravite vert "Bilan du lundi" "#1f8a4c"
+grep -qF '>Tout est OK</div>' "$w/vert.html" || ko "vert : titre « Tout est OK » absent"
 [ "$(grep -c '>Tout est OK</td>' "$w/vert.html")" = 1 ] || ko "vert : « Tout est OK » à droite du titre de la section attendu"
+grep -qF 'Rien à signaler : tous les points vérifiés sont bons.' "$w/vert.html" || ko "vert : résumé absent"
 grep -qF 'tout bon' "$w/vert.html" && ko "vert : ancien « ✓ tout bon »"
+grep -qF 'Ce que tu dois faire' "$w/vert.html" "$w/vert.txt" && ko "vert : rectangle « Ce que tu dois faire » sans action"
 grep -q 'aria-label="Problème"\|aria-label="À voir"' "$w/vert.html" && ko "vert : pastille d'avertissement"
 
 # 5. Autres niveaux.
 envoi rappel Rappel restauration "essayer une restauration"
-titre rappel "Rappel"
+gravite rappel Rappel "#1c64d6"
 envoi info Info integrite-base $'Nouvelle base.\nBase d\'intégrité : 1234'
-titre info "Pour information"
+gravite info Information "#4a5866"
 envoi ssh Connexion ssh $'Connexion SSH ouverte.\nCompte : debian'
-titre ssh "Connexion au serveur"
+gravite ssh Information "#4a5866"
 grep -qF '>Compte</td>' "$w/ssh.html" || ko "ssh : tableau nom : valeur"
+envoi retabli Rétabli serveur "Le site est de nouveau en ligne." "Shhgone : site de nouveau en ligne"
+gravite retabli Rétabli "#1f8a4c"
+grep -qF '>Site de nouveau en ligne</div>' "$w/retabli.html" || ko "retabli : titre tiré de l'objet"
+envoi signal Signalement salon-signale "Raison : Un salon attend ta décision." "Shhgone Signalement : salon signalé"
+gravite signal Signalement "#d9480f"
+envoi action_ko Action Sauvegarde $'Sauvegarde, demandée :\n❌ Sauvegarde ratée' "Shhgone Action : Sauvegarde, ÉCHEC"
+gravite action_ko Signalement "#d9480f"
+grep -qF '>Sauvegarde, ÉCHEC</div>' "$w/action_ko.html" || ko "action_ko : titre"
+envoi action_ok Action Sauvegarde $'Sauvegarde, demandée :\n✅ Sauvegarde envoyée' "Shhgone Action : Sauvegarde, réussie"
+gravite action_ok Information "#4a5866"
+# État du serveur : rectangle 2, dans les deux parties, dans l'ordre donné ; échappé.
+SHH_COURRIEL_ETAT_SERVEUR="printf 'ko Site hors ligne\nav <b>Disque</b> 80 %%\n'" envoi etat_srv URGENT volume "Raison : essai."
+grep -qxF 'État du serveur : ✗ Site hors ligne · ! <b>Disque</b> 80 %' "$w/etat_srv.txt" || ko "etat_srv : partie texte ($(grep '^État' "$w/etat_srv.txt"))"
+grep -qF '&lt;b&gt;Disque&lt;/b&gt; 80 %' "$w/etat_srv.html" || ko "etat_srv : non échappé"
+grep -qF 'class="gris etat"' "$w/etat_srv.html" || ko "etat_srv : rectangle absent"
 
 # 5 bis. Modèle d'e-mail de problème : encadré « raison », encadré « À faire », phrase de
 # reconnaissance (SHH_ALERTE_PHRASE).
 modele=$'Raison : le disque est presque plein.\nIl reste peu de place sur le disque système.\n\nÀ faire :\n  $ sudo /x/deploy/urgence.sh disque\n  $ sudo /x/deploy/integrite.sh verifier'
 envoi raison_afaire URGENT disque "$modele" "Shhgone URGENT : disque presque plein"
-[ "$(grep -c 'class="raison"' "$w/raison_afaire.html")" = 1 ] || ko "raison_afaire : un encadré raison attendu"
-[ "$(grep -c 'class="afaire"' "$w/raison_afaire.html")" = 1 ] || ko "raison_afaire : un encadré À faire attendu"
+o=$(grep -o 'class="\(gravite\|gris etat\|blanc\|faire\|gris details\)"' "$w/raison_afaire.html" | tr '\n' ' ')
+[ "$o" = 'class="gravite" class="gris etat" class="blanc" class="faire" class="gris details" ' ] || ko "raison_afaire : ordre des rectangles « $o »"
+o=$(grep -xE 'URGENT : .*|État du serveur : .*|Résumé|Ce que tu dois faire|Détails' "$w/raison_afaire.txt" | sed 's/ : .*//' | tr '\n' '|')
+[ "$o" = 'URGENT|État du serveur|Résumé|Ce que tu dois faire|Détails|' ] || ko "raison_afaire : ordre des blocs du texte « $o »"
+grep -qxF 'le disque est presque plein.' "$w/raison_afaire.txt" || ko "raison_afaire : raison absente du résumé"
+grep -qxF '  $ sudo /x/deploy/urgence.sh disque' "$w/raison_afaire.txt" || ko "raison_afaire : commande absente du texte"
 grep -qF '<code' "$w/raison_afaire.html" || ko "raison_afaire : aucune balise code"
 grep -qF '>sudo /x/deploy/urgence.sh disque</code>' "$w/raison_afaire.html" || ko "raison_afaire : commande absente"
 grep -qF '>sudo /x/deploy/integrite.sh verifier</code>' "$w/raison_afaire.html" || ko "raison_afaire : seconde commande absente"
 grep -qE '>\$ ' "$w/raison_afaire.html" && ko "raison_afaire : « \$ » devant une commande"
 grep -qF 'Il reste peu de place sur le disque système.' "$w/raison_afaire.html" || ko "raison_afaire : explication absente"
-grep -qF 'Une vraie alerte porte ta phrase et ne demande que urgence.sh ou alerte.sh --essai. Sinon, ne colle rien.' "$w/raison_afaire.html" ||
-	ko "raison_afaire : ligne anti-faux absente"
-[ "$(cat "$w/raison_afaire.txt")" = "$modele" ] || ko "raison_afaire : partie texte modifiée"
-titre raison_afaire "Problème urgent"
+grep -qF 'Une vraie alerte' "$w/raison_afaire.html" "$w/raison_afaire.txt" && ko "raison_afaire : ligne anti-faux retirée le 8 décembre"
+gravite raison_afaire URGENT "#c4161c"
 doublons "$w/raison_afaire.html" raison_afaire
 # Sans « À faire » : pas d'encadré, pas de ligne anti-faux.
 envoi sans_afaire URGENT disque $'Raison : essai.\nSuite.'
-grep -qF 'class="afaire"' "$w/sans_afaire.html" && ko "sans_afaire : encadré À faire sans commande"
-grep -qF 'Une vraie alerte' "$w/sans_afaire.html" && ko "sans_afaire : ligne anti-faux sans commande"
-[ "$(grep -c 'class="raison"' "$w/sans_afaire.html")" = 1 ] || ko "sans_afaire : encadré raison attendu"
+grep -qF 'class="faire"' "$w/sans_afaire.html" && ko "sans_afaire : rectangle « Ce que tu dois faire » sans action"
+grep -qxF 'Ce que tu dois faire' "$w/sans_afaire.txt" && ko "sans_afaire : bloc « Ce que tu dois faire » sans action (texte)"
+grep -qF '>essai.</div>' "$w/sans_afaire.html" || ko "sans_afaire : raison absente du résumé"
 # La raison n'est reconnue qu'en première ligne.
 envoi raison_milieu URGENT disque $'Début.\nRaison : ailleurs.'
-grep -qF 'class="raison"' "$w/raison_milieu.html" && ko "raison_milieu : raison hors première ligne"
+grep -qF '>Raison : ailleurs.</div>' "$w/raison_milieu.html" || ko "raison_milieu : raison hors première ligne reconnue"
 
 # phrase : en tête du texte et du HTML si elle est posée, absente sinon.
 envoi phrase URGENT disque "$modele" "Shhgone URGENT : disque presque plein" # sans phrase
 grep -q 'Phrase :' "$w/phrase.txt" "$w/phrase.html" && ko "phrase : « Phrase : » sans la variable"
 SHH_ALERTE_PHRASE=essai-phrase envoi phrase URGENT disque "$modele" "Shhgone URGENT : disque presque plein"
-[ "$(head -n 1 "$w/phrase.txt")" = "Phrase : essai-phrase" ] || ko "phrase : texte, première ligne « $(head -n 1 "$w/phrase.txt") »"
+# Tout en bas, après les détails (demande du propriétaire, 8 décembre).
+[ "$(grep -v '^$' "$w/phrase.txt" | sed -n '$p')" = "Phrase : essai-phrase" ] || ko "phrase : texte, dernière ligne « $(sed -n '$p' "$w/phrase.txt") »"
 grep -qF 'Phrase : essai-phrase' "$w/phrase.html" || ko "phrase : absente du HTML"
-[ "$(grep -c 'class="raison"' "$w/phrase.html")" = 1 ] || ko "phrase : raison perdue avec la phrase"
-[ "$(sed -n '3,$p' "$w/phrase.txt")" = "$modele" ] || ko "phrase : texte modifié après la phrase"
+o=$(grep -o 'class="\(gris details\|phrase doux\)"' "$w/phrase.html" | tr '\n' ' ')
+[ "$o" = 'class="gris details" class="phrase doux" ' ] || ko "phrase : pas après les détails « $o »"
+grep -qxF 'le disque est presque plein.' "$w/phrase.txt" || ko "phrase : raison perdue avec la phrase"
 # Phrase piégée : échappée, sur une ligne.
 SHH_ALERTE_PHRASE=$'<b>x</b>\r\nBcc: y' envoi phrase_piege URGENT disque "$modele"
 grep -qF '<b>x</b>' "$w/phrase_piege.html" && ko "phrase_piege : non échappée"
 grep -qF 'Phrase : &lt;b&gt;x&lt;/b&gt;' "$w/phrase_piege.html" || ko "phrase_piege : échappement absent"
 # Bilan : la phrase ne casse pas la mise en forme.
 SHH_ALERTE_PHRASE=essai-phrase envoi phrase_bilan Bilan bilan "$bilan" "Shhgone Bilan du lundi : 1 à traiter, 2 à voir"
-titre phrase_bilan "À traiter"
+gravite phrase_bilan "Bilan du lundi" "#c4161c"
 grep -qF 'Phrase : essai-phrase' "$w/phrase_bilan.html" || ko "phrase_bilan : phrase absente"
-n=$(sed -n 's/.*aria-label="\(Problème\|À voir\|Bon\)".*/\1/p' "$w/phrase_bilan.html" | tr '\n' ' ')
-[ "$n" = "Problème Problème À voir Bon À voir " ] || ko "phrase_bilan : ordre des pastilles « $n »"
+n=$(grep -o 'aria-label="\(Problème\|À voir\|Bon\)"' "$w/phrase_bilan.html" | sed 's/.*="\(.*\)"/\1/' | tr '\n' ' ')
+[ "$n" = "Bon Bon Problème À voir Bon À voir " ] || ko "phrase_bilan : ordre des pastilles « $n »"
 
-# « À faire : » sans aucune commande derrière : un paragraphe, ni encadré vide ni ligne anti-faux.
+# « À faire : » avec une consigne sans commande : le rectangle 4 la donne, sans bloc de commande.
 envoi afaire_vide URGENT disque $'Raison : essai.\nExplication.\n\nÀ faire :\nRegarde le tableau de bord.'
-grep -qF 'class="afaire"' "$w/afaire_vide.html" && ko "afaire_vide : encadré À faire sans commande"
-grep -qF 'Une vraie alerte' "$w/afaire_vide.html" && ko "afaire_vide : ligne anti-faux sans commande"
-grep -qF '>À faire :</td>' "$w/afaire_vide.html" || ko "afaire_vide : « À faire : » perdu (paragraphe attendu)"
+[ "$(grep -c 'class="faire"' "$w/afaire_vide.html")" = 1 ] || ko "afaire_vide : rectangle « Ce que tu dois faire » absent"
+grep -qF '>Regarde le tableau de bord.</li>' "$w/afaire_vide.html" || ko "afaire_vide : consigne absente"
+grep -qF '<code' "$w/afaire_vide.html" && ko "afaire_vide : bloc de commande sans commande"
+grep -qxF -- '- Regarde le tableau de bord.' "$w/afaire_vide.txt" || ko "afaire_vide : consigne absente du texte"
 envoi afaire_fin URGENT disque $'Raison : essai.\n\nÀ faire :'
-grep -qF 'class="afaire"' "$w/afaire_fin.html" && ko "afaire_fin : encadré À faire en fin de texte"
+grep -qF 'class="faire"' "$w/afaire_fin.html" && ko "afaire_fin : rectangle « Ce que tu dois faire » vide"
 
 # phrase : reconnue par sa valeur (SHH_ALERTE_PHRASE), jamais par un texte qui commence par « Phrase : ».
 envoi phrase_usurpee URGENT disque $'Phrase : usurpée\n\nRaison : essai.' "Shhgone URGENT : essai"
 grep -qF 'class="phrase' "$w/phrase_usurpee.html" && ko "phrase_usurpee : un texte « Phrase : » pris pour la phrase de reconnaissance"
+[ "$(grep -v '^$' "$w/phrase_usurpee.txt" | sed -n '$p')" != "Phrase : usurpée" ] || ko "phrase_usurpee : texte usurpé en dernière ligne"
 grep -qF 'Phrase : usurpée' "$w/phrase_usurpee.html" || ko "phrase_usurpee : texte perdu"
 SHH_ALERTE_PHRASE=vraie envoi phrase_double URGENT disque $'Phrase : usurpée\n\nRaison : essai.' "Shhgone URGENT : essai"
 [ "$(grep -c 'class="phrase' "$w/phrase_double.html")" = 1 ] || ko "phrase_double : une seule phrase de reconnaissance attendue"
@@ -241,26 +279,31 @@ premier="Bilan du lundi. ✅ bon, ⚠️ à voir, ❌ à traiter.
 2. Connexions
    Rien."
 envoi premier Bilan bilan "$premier" "Shhgone Bilan du lundi : 1 à traiter, 1 à voir"
-titre premier "À traiter"
-[ "$(cat "$w/premier.txt")" = "$premier" ] || ko "premier : partie texte modifiée"
-n=$(sed -n 's/.*aria-label="\(Problème\|À voir\|Bon\)".*/\1/p' "$w/premier.html" | tr '\n' ' ')
-[ "$n" = "Problème Problème À voir Bon " ] || ko "premier : ordre des pastilles « $n »"
-grep -qF '>À traiter en premier</td>' "$w/premier.html" || ko "premier : titre du bloc absent"
-grep -qF '>1 à traiter · 1 à voir</td>' "$w/premier.html" || ko "premier : résumé du bloc absent"
+gravite premier "Bilan du lundi" "#c4161c"
+n=$(grep -o 'aria-label="\(Problème\|À voir\|Bon\)"' "$w/premier.html" | sed 's/.*="\(.*\)"/\1/' | tr '\n' ' ')
+# État (Bon Bon), résumé (points à traiter : ❌ puis ⚠️), section (point bon).
+[ "$n" = "Bon Bon Problème À voir Bon " ] || ko "premier : ordre des pastilles « $n »"
+o=$(grep -xE '❌ .*|⚠️ .*|  \$ .*|Résumé|Ce que tu dois faire|Détails' "$w/premier.txt" | tr '\n' '|')
+# shellcheck disable=SC2016 # « $ » et « $(id) » littéraux voulus
+[ "$o" = 'Résumé|❌ Sauvegarde : aucune réussie|⚠️ DKIM : introuvable|Ce que tu dois faire|  $ sudo /x/deploy/urgence.sh sauvegarde|  $ echo <script>$(id)</script>|  $ sudo /x/deploy/urgence.sh domaine|Détails|' ] ||
+	ko "premier : partie texte « $o »"
 grep -qF '>2 à traiter, voir en haut</td>' "$w/premier.html" || ko "premier : « voir en haut » absent de la section"
 [ "$(grep -c '>2 à traiter, voir en haut<' "$w/premier.html")" = 1 ] || ko "premier : « voir en haut » en double"
 grep -qF '>sudo /x/deploy/urgence.sh sauvegarde</code>' "$w/premier.html" || ko "premier : commande du point rouge absente"
 grep -qF '>sudo /x/deploy/urgence.sh domaine</code>' "$w/premier.html" || ko "premier : commande du point orange absente"
 grep -qE '>\$ ' "$w/premier.html" && ko "premier : « \$ » devant une commande"
 grep -qiE '<script' "$w/premier.html" && ko "premier : balise insérée par une commande"
-[ "$(grep -c 'Une vraie alerte' "$w/premier.html")" = 1 ] || ko "premier : une seule ligne anti-faux attendue"
+[ "$(grep -c '<code' "$w/premier.html")" = 3 ] || ko "premier : trois commandes attendues dans « Ce que tu dois faire »"
 doublons "$w/premier.html" premier
 # Résumé « voir en haut » : orange pour « à voir », rouge pour « à traiter ».
 envoi premier_av Bilan bilan $'Bilan.\n\nÀ traiter en premier\n⚠️ DKIM : introuvable\n\n1. Santé\n✅ Mémoire : 60 %\n   1 à voir, voir en haut'
-grep -qE 'color:#b45309;white-space:nowrap;">1 à voir, voir en haut' "$w/premier_av.html" || ko "premier_av : résumé orange attendu"
-# Sans commande dans le bloc : pas de ligne anti-faux.
+grep -qE 'color:#9a6a00;white-space:nowrap;">1 à voir, voir en haut' "$w/premier_av.html" || ko "premier_av : résumé orange attendu"
+# Sans commande dans le bloc : pas de rectangle « Ce que tu dois faire ».
 envoi premier_sans Bilan bilan $'Bilan.\n\nÀ traiter en premier\n⚠️ DKIM : introuvable\n\n1. Santé\n   1 à traiter, voir en haut'
-grep -qF 'Une vraie alerte' "$w/premier_sans.html" && ko "premier_sans : ligne anti-faux sans commande"
+grep -qF 'class="faire"' "$w/premier_sans.html" && ko "premier_sans : rectangle « Ce que tu dois faire » sans commande"
+# Commandes en double (plusieurs points du même cas) : une seule fois.
+envoi premier_double Bilan bilan $'Bilan.\n\nÀ traiter en premier\n⚠️ DKIM : introuvable\n     $ sudo /x/deploy/urgence.sh domaine\n⚠️ CAA : absent\n     $ sudo /x/deploy/urgence.sh domaine'
+[ "$(grep -c '<code' "$w/premier_double.html")" = 1 ] || ko "premier_double : commande en double"
 grep -qF '>1 à traiter, voir en haut</td>' "$w/premier_sans.html" || ko "premier_sans : « voir en haut » absent"
 
 # injection : une commande ou une raison piégée est échappée, jamais exécutée.

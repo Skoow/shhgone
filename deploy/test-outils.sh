@@ -103,6 +103,7 @@ refuse_env minuscules "here=/tmp/VALEUR-SECRETE" "here refusée"
 refuse_env fonction "SHH_F() { touch $work/execute; }" "forme NOM=valeur attendue"
 # Variables des essais (commandes exécutées en root) : jamais lues dans .env (audit du 5 décembre).
 refuse_env courriel "SHH_COURRIEL_ENVOI='touch VALEUR-SECRETE'" "SHH_COURRIEL_ENVOI refusée"
+refuse_env courriel_etat "SHH_COURRIEL_ETAT_SERVEUR='touch VALEUR-SECRETE'" "SHH_COURRIEL_ETAT_SERVEUR refusée"
 refuse_env osv "SHH_OSV_COMMANDE=/tmp/VALEUR-SECRETE" "SHH_OSV_COMMANDE refusée"
 refuse_env ca "SHH_CHECK_CA=/tmp/VALEUR-SECRETE.pem" "SHH_CHECK_CA refusée"
 refuse_env alerte "SHH_ALERTE_DOCKER='touch VALEUR-SECRETE'" "SHH_ALERTE_DOCKER refusée"
@@ -208,7 +209,7 @@ for cas in "0644 phrase 1" "0640 phrase 1" "0600 phrase 0" "0644 sans 0"; do
 	vu=$( (lire_env "$work/env-phrase" 0 && echo "${env_phrase_lisible:-absente}") 2>/dev/null) || vu=refus
 	[ "$vu" = "$attendu" ] || ko "phrase_lisible ($cas) : $vu"
 done
-p1=$(grep -n -m1 '^	integrite_avant "$installe"$' "$here/commun.sh" | cut -d: -f1 || true)
+p1=$(grep -n -m1 '^	integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"$' "$here/commun.sh" | cut -d: -f1 || true)
 p2=$(grep -n -m1 'env_phrase_lisible' "$here/commun.sh" | cut -d: -f1 || true)
 p3=$(grep -n -m1 '^preflight() {' "$here/commun.sh" | cut -d: -f1 || true)
 [ -n "$p2" ] && [ -n "$p3" ] && [ "$p2" -gt "$p3" ] || ko "phrase_lisible : deploy.sh ne remet pas deploy/.env en 0600 dans preflight (après le contrôle d'intégrité)"
@@ -691,6 +692,64 @@ EOF
 	grep -l "$j" "$o"-* 2>/dev/null | grep -vE '/o-(lien|jeton-final|auto[124]\.jeton)$' && ko "jeton de préproduction affiché ailleurs que par lien-acces.sh"
 	[ "$(find /etc/shhdrop -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')" = "$etc_avant" ] || ko "vrai /etc/shhdrop touché"
 fi
+
+# adresse_relais (commun.sh, 8 décembre) : jamais 127.0.0.1 (le pare-feu du relais y jette la
+# réponse) ; SHH_TURN_IP si elle est sur la machine, sinon la source de la route par défaut.
+ar=$(sed -n '/^adresse_relais() {/,/^}/p' "$here/commun.sh")
+if [ -z "$ar" ]; then ko "commun.sh : adresse_relais absente"; else
+	(
+		eval "$ar"
+		# shellcheck disable=SC2329 # appelée par adresse_relais (eval)
+		ip() {
+			case "$*" in
+			"-4 -o addr show") printf '1: lo    inet 127.0.0.1/8 scope host lo\n2: eth0    inet 203.0.113.7/24 brd 203.0.113.255 scope global eth0\n' ;;
+			"-4 route get 1.1.1.1") printf '1.1.1.1 via 203.0.113.1 dev eth0 src %s uid 0\n    cache\n' "${SOURCE_ROUTE:-203.0.113.7}" ;;
+			esac
+		}
+		[ "$(SHH_TURN_IP='' adresse_relais)" = 203.0.113.7 ] || echo "sans SHH_TURN_IP : pas la route par défaut"
+		[ "$(SHH_TURN_IP=203.0.113.7 adresse_relais)" = 203.0.113.7 ] || echo "SHH_TURN_IP de la machine : ignorée"
+		[ "$(SHH_TURN_IP=198.51.100.9 adresse_relais)" = 203.0.113.7 ] || echo "SHH_TURN_IP hors machine (routeur) : prise telle quelle"
+		[ "$(SHH_TURN_IP=203.0.113.70 SOURCE_ROUTE=203.0.113.7 adresse_relais)" = 203.0.113.7 ] || echo "SHH_TURN_IP préfixe d'une adresse de la machine : prise"
+		[ -z "$(SHH_TURN_IP='' SOURCE_ROUTE=127.0.0.1 adresse_relais)" ] || echo "127.0.0.1 rendue"
+	) >"$work/adresse-relais.txt" 2>&1
+	[ ! -s "$work/adresse-relais.txt" ] || ko "adresse_relais : $(cat "$work/adresse-relais.txt")"
+fi
+# integrite_permis (commun.sh, 8 décembre) : « changé-droits » d'un fichier suivi et changé
+# accepté si ses droits sur le disque sont exactement ceux du commit (0644 ou 0755, root) ;
+# jamais pour d'autres droits.
+ip_f=$(sed -n '/^integrite_permis() {/,/^}/p' "$here/commun.sh")
+if [ -z "$ip_f" ]; then ko "commun.sh : integrite_permis absente"; elif [ "$(id -u)" = 0 ]; then
+	(
+		# shellcheck source=deploy/verrous.sh
+		declare -F git_sur >/dev/null || . "$here/verrous.sh"
+		eval "$ip_f"
+		depot=$work/permis
+		mkdir -p "$depot/d"
+		git -C "$depot" init -q
+		printf 'a\n' >"$depot/d/a.sh" && chmod 0755 "$depot/d/a.sh"
+		printf 'b\n' >"$depot/b.txt" && chmod 0644 "$depot/b.txt"
+		git -C "$depot" add -A
+		git -C "$depot" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m un
+		c1=$(git -C "$depot" rev-parse HEAD)
+		printf 'a2\n' >"$depot/d/a.sh" && printf 'b2\n' >"$depot/b.txt" && printf 'c\n' >"$depot/c.txt"
+		git -C "$depot" add -A
+		git -C "$depot" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m deux
+		chmod 0755 "$depot/d/a.sh"
+		chmod 0600 "$depot/b.txt"
+		chmod 0644 "$depot/c.txt"
+		r=$(apres_tri='' integrite_permis "$c1")
+		grep -cx "changé-droits : $depot/d/a.sh" <<<"$r" >/dev/null || echo "0755 du commit : refusé"
+		grep -cx "changé-droits : $depot/c.txt" <<<"$r" >/dev/null || echo "0644 du commit (fichier ajouté) : refusé"
+		grep -cx "changé-droits : $depot/b.txt" <<<"$r" >/dev/null && echo "0600 (pas celui du commit) : accepté"
+		grep -cx "changé : $depot/b.txt" <<<"$r" >/dev/null || echo "changé : refusé"
+		chmod 0664 "$depot/b.txt"
+		r=$(apres_tri='' integrite_permis "$c1")
+		grep -cx "changé-droits : $depot/b.txt" <<<"$r" >/dev/null && echo "0664 : accepté"
+		true
+	) >"$work/permis.txt" 2>&1
+	[ ! -s "$work/permis.txt" ] || ko "integrite_permis : $(cat "$work/permis.txt")"
+fi
+grep -c 'stun 127\.0\.0\.1' "$here/commun.sh" "$here/etat.sh" | grep -v ':0$' && ko "relais encore interrogé sur 127.0.0.1"
 
 if [ "$echec" = 0 ]; then
 	echo "test-outils : tous les essais passent"

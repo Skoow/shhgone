@@ -17,9 +17,16 @@
 #      fournisseur que l'hébergeur), puis effacement du chiffré local.
 # Chaque base part dans son propre fichier : comptes-<date>.db.age, paiements-<date>.db.age.
 # Rien d'autre n'est sauvegardé : ni shares.db, ni partages, ni salons, ni la clé du serveur
-# (K_serveur), qui se garde à part, hors ligne (README §12). La rotation (7 jours, README §12) est la
-# règle de cycle de vie du stockage, pas ce script : le compte en écriture seule ne peut ni
+# (K_serveur), qui se garde à part, hors ligne (README §12). La rotation (30 jours, README §12) est
+# la règle de cycle de vie du stockage, pas ce script : le compte en écriture seule ne peut ni
 # lister ni effacer.
+#
+# Comptes supprimés (README §12.5) : après l'envoi de comptes.db, les identifiants h (tirés au
+# hasard par le serveur, jamais réutilisés) des comptes présents dans la copie précédente et
+# absents de celle-ci sont ajoutés, avec la date de la copie, à <SHH_DATA_ROOT>/comptes-supprimes/
+# liste (root 0600, sur le volume chiffré, hors de toute sauvegarde) ; restaurer.sh les efface de
+# nouveau d'une copie plus ancienne. Lignes gardées 31 jours (la plus vieille copie a 30 jours),
+# puis retirées. Le fichier « presents » du même dossier garde les h de la dernière copie.
 #
 # Réglages, dans deploy/.env (ou le fichier désigné par SHH_ENV_FILE, pour les essais) :
 #   SHH_DATA_ROOT                 point de montage du volume chiffré (comme deploy.sh)
@@ -114,6 +121,12 @@ cible=$(findmnt -no TARGET -T "$root")
 exec 9<"$tmp"
 # Une autre sauvegarde en cours : c'est elle qui notera son résultat.
 flock -n 9 || { noter=0; die "une sauvegarde est déjà en cours"; }
+# Liste des comptes supprimés : dossier root 0700 sur le volume chiffré, jamais un lien.
+sup=$root/comptes-supprimes
+[ ! -L "$sup" ] || die "$sup : lien symbolique refusé"
+[ -d "$sup" ] || mkdir -m 0700 -- "$sup" || die "$sup : création impossible"
+[ "$(findmnt -no TARGET -T "$sup")" = "$cible" ] || die "$sup n'est pas sur le volume chiffré $root : refus"
+rm -f -- "$sup/presents.nouveau" "$sup/liste.nouvelle"
 find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'paiements-*' \) -exec rm -f -- {} + 2>/dev/null || true
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
@@ -167,6 +180,13 @@ sauver() {
 		[ "$n" = 0 ] || die "clés de jetons encore dans la copie : rien n'est envoyé"
 	fi
 
+	# 2 ter. comptes.db : identifiants des comptes de la copie (triés, en hexadécimal), comparés
+	# après l'envoi à ceux de la copie précédente (noter_supprimes).
+	if [ "$base" = comptes ]; then
+		"${as_owner[@]}" sqlite3 -bail "$clair" "SELECT hex(h) FROM comptes ORDER BY 1;" >"$sup/presents.nouveau" ||
+			die "lecture des identifiants de la copie impossible : rien n'est envoyé"
+	fi
+
 	# 3. Chiffrement, puis effacement du clair.
 	age -r "$dest" -o "$chiffre" "$clair" || die "chiffrement par age impossible"
 	effacer_clair
@@ -188,6 +208,24 @@ sauver() {
 	printf 'sauvegarde envoyée : %s (%s octets)\n' "$nom" "$taille"
 	rm -f -- "$chiffre"
 	chiffre=
+	if [ "$base" = comptes ]; then noter_supprimes; fi
+}
+
+# noter_supprimes : h présents dans la copie précédente et absents de celle qui vient de partir,
+# ajoutés à la liste avec la date de la copie ; lignes de plus de 31 jours retirées. Rien n'est
+# noté au premier passage (aucune copie précédente).
+noter_supprimes() {
+	local seuil
+	if [ -f "$sup/presents" ]; then
+		comm -23 -- "$sup/presents" "$sup/presents.nouveau" | sed "s/^/$stamp /" >>"$sup/liste" ||
+			die "liste des comptes supprimés : écriture impossible"
+	fi
+	seuil=$(date -u -d '31 days ago' +%Y-%m-%dT%H%M%SZ)
+	if [ -f "$sup/liste" ]; then
+		awk -v s="$seuil" '$1 >= s' "$sup/liste" >"$sup/liste.nouvelle" || die "liste des comptes supprimés : tri impossible"
+		mv -f -- "$sup/liste.nouvelle" "$sup/liste" || die "liste des comptes supprimés : écriture impossible"
+	fi
+	mv -f -- "$sup/presents.nouveau" "$sup/presents" || die "liste des comptes présents : écriture impossible"
 }
 
 sauver comptes comptes sessions bannis

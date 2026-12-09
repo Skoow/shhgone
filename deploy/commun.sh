@@ -268,6 +268,25 @@ commande_reinstallation() {
 	esac
 }
 
+# adresse_relais : adresse IPv4 de la machine où interroger le relais des appels (requête STUN) :
+# SHH_TURN_IP si elle est posée sur la machine, sinon l'adresse source de la route par défaut
+# (celle que le relais annonce, deploy/shhcheck/turn.go). Jamais 127.0.0.1 : le pare-feu du
+# relais (relais-pare-feu.nft) interdit au compte 65533 tout envoi vers la boucle locale, sa
+# réponse y serait jetée et le contrôle échouerait toujours (8 décembre). Rien trouvé : vide.
+adresse_relais() {
+	local a=${SHH_TURN_IP:-} l
+	if [[ $a =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+		l=$(ip -4 -o addr show 2>/dev/null || true)
+		if [[ $'\n'$l =~ [[:space:]]inet[[:space:]]${a//./\\.}/ ]]; then
+			printf '%s\n' "$a"
+			return 0
+		fi
+	fi
+	a=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | sed -n 1p) || a=
+	[[ $a =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && [[ $a != 127.* ]] || return 0
+	printf '%s\n' "$a"
+}
+
 # ports_turn : ports du relais ouverts dans le pare-feu de la machine. ufw actif : les règles
 # manquantes sont ajoutées (et dites) ; autre pare-feu : un avertissement avec les ports.
 ports_turn() {
@@ -597,12 +616,18 @@ check() {
 		refus_controle "pas d'échange de clés X25519MLKEM768 en TLS 1.3"
 		return 1
 	}
-	# 5. Appels : le relais TURN répond sur la machine (requête STUN « Binding » en UDP, sans
-	#    identifiants). Simple avertissement : sans lui, les appels échouent, le reste marche.
+	# 5. Appels : le relais TURN répond sur l'adresse de la machine (requête STUN « Binding » en
+	#    UDP, sans identifiants ; adresse_relais). Simple avertissement : sans lui, les appels
+	#    échouent, le reste marche.
 	if [ "$appels" = 1 ]; then
-		docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-			--log-driver none --entrypoint /shhcheck "$image" stun 127.0.0.1:3478 ||
-			echo "AVERTISSEMENT : le relais des appels ne répond pas sur 127.0.0.1:3478 (README §14) : les appels ne marcheront pas." >&2
+		local ip_relais
+		ip_relais=$(adresse_relais)
+		if [ -z "$ip_relais" ]; then
+			echo "AVERTISSEMENT : adresse de la machine introuvable, relais des appels non vérifié (README §14 : SHH_TURN_IP)." >&2
+		elif ! docker run --rm --network host --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+			--log-driver none --entrypoint /shhcheck "$image" stun "$ip_relais:3478"; then
+			echo "AVERTISSEMENT : le relais des appels ne répond pas sur $ip_relais:3478 (README §14) : les appels ne marcheront pas." >&2
+		fi
 	fi
 	# 6. Le site servi à travers Caddy est celui du manifeste (spec §28.7) : chaque fichier, ses
 	#    variantes compressées et le repli monopage (web/scripts/verify-site.mjs de la copie du
@@ -640,7 +665,9 @@ verrous() {
 	# Base d'intégrité jamais refaite en aveugle (A1) : contrôle AVANT tout changement ; des
 	# différences (autres que les fichiers suivis changés depuis le commit installé, vérifiés par
 	# V1 et V2) arrêtent tout ici.
-	integrite_avant "$installe"
+	# Mode « suite », script relancé après l'avance de la copie : contrôle déjà fait par le premier
+	# passage (integrite_avant_relance) ; AIDE n'est plus lancé deux fois (M5, 8 décembre).
+	integrite_avant_relance "$c" "$installe" || integrite_avant "$installe"
 	if [ "$mode" = retour ]; then
 		copie_verifiee "$depot" "$VERROUS_SIGNATAIRES" "$installe" ||
 			die "refusé : la copie du dépôt doit être sur le commit installé $installe (ou un descendant vérifié), sans modification (README §3.5)"
@@ -651,6 +678,7 @@ verrous() {
 		avancer_copie "$depot" "$VERROUS_SIGNATAIRES" "$installe" "$c" ||
 			die "installation refusée : copie du dépôt à remettre sur le commit installé (README §3.5)"
 		echo "copie du dépôt avancée au commit $c (signé, vérifié) : relance du $relance de ce commit"
+		integrite_avant_garder "$c"
 		# Toute la commande « case » en cours a été lue avant de s'exécuter : rien de plus n'est
 		# lu de l'ancien fichier. Le verrou est rendu, le nouveau script le reprend.
 		exec 9>&-
@@ -679,6 +707,10 @@ integrite_jamais_posee() {
 		[ ! -e "${SHH_INTEGRITE_RACINE:-}/etc/shhdrop/integrite-systeme.conf" ]
 }
 # integrite_permis [commit installé] : lignes « quoi : chemin » acceptées au contrôle d'avant.
+# Pour chaque fichier suivi changé depuis le commit installé : changé, ajouté, retiré, et
+# changé-droits si son mode git change, ou si ses droits sur le disque sont exactement ceux du
+# commit (0644 ou 0755, à root) : un fichier écrit autrefois en 0600 (maj.sh 1.0.1, umask 077),
+# réécrit par git en 0644, arrêtait l'installation (8 décembre).
 integrite_permis() {
 	local installe=${1:-} reel l meta p m1 m2 d
 	if [ -n "${apres_tri:-}" ]; then sed 's/^- //' "$apres_tri"; fi
@@ -690,7 +722,12 @@ integrite_permis() {
 		[[ $p != \"* ]] && [ -n "$p" ] && [ "$p" != "$l" ] || continue
 		read -r m1 m2 _ <<<"${meta#:}"
 		printf 'changé : %s/%s\najouté : %s/%s\nretiré : %s/%s\n' "$reel" "$p" "$reel" "$p" "$reel" "$p"
-		if [ "$m1" != "$m2" ]; then printf 'changé-droits : %s/%s\n' "$reel" "$p"; fi
+		if [ "$m1" != "$m2" ]; then
+			printf 'changé-droits : %s/%s\n' "$reel" "$p"
+		elif [[ $m2 =~ ^100(644|755)$ ]] && [ -f "$reel/$p" ] && [ ! -L "$reel/$p" ] &&
+			[ "$(stat -c '%a %u' -- "$reel/$p" 2>/dev/null)" = "${m2: -3} 0" ]; then
+			printf 'changé-droits : %s/%s\n' "$reel" "$p"
+		fi
 		d=$p
 		while [[ $d == */* ]]; do
 			d=${d%/*}
@@ -736,6 +773,36 @@ Trie-les d'abord : sudo $depot/deploy/urgence.sh integrite
 puis relance cette commande."
 }
 
+# integrite_avant_garder <commit> : avant la relance du script du nouveau commit (mode « suite »,
+# exec : même processus), la liste acceptée par integrite_avant est gardée dans l'état
+# d'intégrité (root, 0600), liée à ce processus et à ce commit. Rien si aucune base n'est posée.
+integrite_avant_garder() {
+	local f=$integrite_etat/avant-relance t
+	! integrite_jamais_posee || return 0
+	t=$(mkdir -p -- "$integrite_etat" && umask 077 && mktemp -- "$f.XXXXXX") || return 0
+	if ! { { printf 'pid %s commit %s\n' "$$" "$1"; if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; } >"$t" &&
+		chmod 0600 -- "$t" && mv -f -- "$t" "$f"; }; then
+		rm -f -- "$t"
+	fi
+}
+# integrite_avant_relance <commit> <installé> : 0 si le premier passage de ce processus a déjà fait
+# le contrôle d'avant pour ce commit (moins de 30 min) : sa liste acceptée est reprise, plus les
+# fichiers suivis changés depuis le commit installé (la copie vient d'avancer), et le fichier est
+# effacé (une seule reprise). Sinon 1 (fichier d'un autre processus ou trop ancien : effacé).
+integrite_avant_relance() {
+	local f=$integrite_etat/avant-relance permis
+	[ -f "$f" ] && [ ! -L "$f" ] || return 1
+	if [ "$(sed -n 1p "$f")" != "pid $$ commit $1" ] || [ "$(stat -c '%u %a' -- "$f")" != "$(id -u) 600" ] ||
+		[ -z "$(find "$f" -mmin -30 2>/dev/null)" ]; then
+		rm -f -- "$f"
+		return 1
+	fi
+	permis=$(integrite_permis "$2")
+	integrite_acceptes=$({ sed 1d "$f"; printf '%s\n' "$permis"; } | sed '/^$/d' | sort -u)
+	rm -f -- "$f"
+	echo "intégrité : contrôle d'avant déjà fait par le premier passage (avant l'avance de la copie du dépôt)"
+}
+
 # integrite_apres <raison> : à la sortie de ce script (réussite ou échec), nouvelle base
 # d'intégrité (integrite.sh refaire) : après les verrous, la copie du dépôt, les unités, la
 # configuration de sshd et les secrets tirés ont pu changer légitimement. Toute la liste de ce
@@ -758,6 +825,28 @@ integrite_apres() {
 	integrite_raison=$1
 	trap integrite_fin EXIT
 }
+# integrite_ecrits_deploy : lignes « quoi : chemin » de ce que deploy.sh (ou preprod.sh) écrit
+# lui-même pendant l'installation, après le contrôle d'avant : fichiers d'état deploy/.release*,
+# manifestes vérifiés deploy/.provenance/<x.y.z>/ (dossiers et fichiers), commit installé (V2),
+# unité du pare-feu du relais et son lien d'activation. Ajoutées à la liste gardée pour
+# « refaire --attendu » : sans elles, il refusait (et urgence.sh integrite aurait noté une
+# fausse compromission ; 8 décembre). Chemins fixes, écrits par ce script seulement.
+integrite_ecrits_deploy() {
+	local reel p u=shhdrop-relais-pare-feu.service r=${SHH_PF_RACINE:-}
+	reel=$(cd "$depot" && pwd -P)
+	{
+		for p in .release .release.prev .release.version .release.prev.version .release.commit .release.prev.commit; do
+			printf '%s\n' "$reel/deploy/$p"
+		done
+		if [ -d "$reel/deploy/.provenance" ]; then
+			printf '%s\n' "$reel/deploy/.provenance"
+			find "$reel/deploy/.provenance" -mindepth 1 2>/dev/null || true
+		fi
+		printf '%s\n' "$VERROUS_COMMIT_INSTALLE" "$r/etc/systemd/system/$u" "$r/etc/systemd/system/multi-user.target.wants/$u"
+	} | while IFS= read -r p; do
+		printf 'changé : %s\najouté : %s\nretiré : %s\nchangé-droits : %s\n' "$p" "$p" "$p" "$p"
+	done
+}
 # integrite_refaire <raison> : integrite.sh refaire, toute sa sortie affichée (masquée par
 # integrite.sh) ; pose integrite_ligne (ligne du bilan). Rend 1 si la base n'est pas refaite.
 integrite_ligne=""
@@ -776,9 +865,11 @@ integrite_refaire() {
 	# toute autre différence ; urgence.sh integrite seulement si lui aussi refuse.
 	local f="$integrite_etat/attendu-installation" t
 	if t=$(mkdir -p -- "$integrite_etat" && umask 077 && mktemp -- "$f.XXXXXX") &&
-		{ if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; } >"$t" && chmod 0600 -- "$t" && mv -f -- "$t" "$f"; then
+		{ if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes"; fi; integrite_ecrits_deploy; } | sed '/^$/d' | sort -u >"$t" &&
+		chmod 0600 -- "$t" && mv -f -- "$t" "$f"; then
 		printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite. Liste acceptée par le contrôle d'"'"'avant (%s) :\n' "$f" >&2
-		if [ -n "$integrite_acceptes" ]; then sed 's/^/- /' "$f" >&2; else echo "(aucune différence : base propre avant l'installation)" >&2; fi
+		if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes" | sed 's/^/- /' >&2; else echo "(aucune différence : base propre avant l'installation)" >&2; fi
+		echo "plus ce que deploy.sh écrit lui-même (deploy/.release*, deploy/.provenance, commit installé, unité du pare-feu du relais)" >&2
 		printf 'Tout de suite (rien d'"'"'autre lancé depuis) : sudo %s/deploy/integrite.sh refaire --attendu %s "%s"\nIl refuse toute autre différence ; s'"'"'il refuse : sudo %s/deploy/urgence.sh integrite\n' \
 			"$depot" "$f" "$1" "$depot" >&2
 	else

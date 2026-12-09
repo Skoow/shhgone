@@ -23,7 +23,13 @@
 #   6. le pseudo n'est nulle part dans la base restaurée ni dans les sorties du serveur ;
 #   7. paiements.db (créée par le vrai serveur, SHH_PAIEMENT=1 en essai, sans prestataire, un pass factice) :
 #      sauvegardée dans son propre fichier chiffré, sans l'empreinte du pass en clair ;
-#      restaurée (65532, 0600), pass gardé, clés de jetons effacées.
+#      restaurée (65532, 0600), pass gardé, clés de jetons effacées ;
+#   8. comptes supprimés depuis une sauvegarde (README §12.5) : sauvegarder.sh garde les h de
+#      la copie (comptes-supprimes/presents, root 0600, hors du dépôt) et note ceux qui
+#      disparaissent (comptes-supprimes/liste, retirés après 31 jours) ; restaurer une copie plus
+#      ancienne les efface de nouveau (passkeys, enveloppes et liens de pass en cascade, aucun
+#      lien orphelin) et signale les pass non révoqués ; une liste mal formée est refusée sans
+#      rien installer.
 #
 # Ce qui n'est PAS prouvé ici : l'envoi https vers un vrai stockage objet (curl --aws-sigv4,
 # droits en écriture seule, règle de cycle de vie : README §12), le minuteur systemd, le
@@ -223,6 +229,12 @@ for r in "repererestauratlon" "SQLite format 3"; do
 	refuse "le fichier ne contient pas « $r »" grep -qaF -- "$r" "$copie"
 done
 check "aucun clair laissé dans le dossier temporaire" vides "$racine/sauvegarde"
+H_HEX=$(tr 'a-f' 'A-F' <<<"$h_hex")
+sup=$racine/comptes-supprimes
+check "comptes-supprimes : dossier root 0700, presents root 0600 avec le h du compte" \
+	test "$(stat -c %u:%a "$sup") $(stat -c %u:%a "$sup/presents") $(cat "$sup/presents")" = "0:700 0:600 $H_HEX"
+check "comptes-supprimes : rien de noté au premier passage" test ! -s "$sup/liste"
+check "comptes-supprimes : rien de tout ça dans le dépôt" test "$(find "$depot" -type f | wc -l)" = 1
 check "dossier de données inchangé (base, -wal, -shm seulement)" \
 	test "$(comptes_et_restes)" = "comptes.db comptes.db-shm comptes.db-wal "
 check "base toujours sous le compte 65532 après la sauvegarde" \
@@ -313,6 +325,55 @@ check "paiements restaurée : 65532, 0600" test "$(stat -c %u:%a "$pdb")" = 6553
 check "paiements restaurée : le pass y est" test "$(sqlite3 "$pdb" "SELECT count(*) FROM passes WHERE q=x'$q_hex';")" = 1
 check "paiements restaurée : clés de jetons effacées (jetons d'avant refusés)" test "$(sqlite3 "$pdb" 'SELECT count(*) FROM cles_jetons;')" = 0
 check "comptes.db intacte à côté" test -f "$racine/data/comptes.db"
+
+# --- 8. Comptes supprimés depuis la sauvegarde ----------------------------------------------------
+# Un pass est rattaché au compte de test, une sauvegarde le garde (« ancienne ») ; le compte est
+# ensuite supprimé (comme le serveur : clés étrangères en cascade), une nouvelle sauvegarde le
+# note, puis « ancienne » est restaurée.
+setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 -bail "$racine/data/comptes.db" \
+	"INSERT INTO comptes_pass(q, h) VALUES(x'$q_hex', x'$h_hex');"
+rm -f -- "$depot"/*
+check "8 : sauvegarde avec le compte et son lien de pass" sauvegarder "$work/env"
+ancienne=$work/$(find "$depot" -type f -name 'comptes-*.db.age' -printf '%f\n' | sed -n 1p)
+cp -- "$depot/${ancienne##*/}" "$ancienne"
+printf '2000-01-01T000000Z %s\n' "$(printf 'AB%.0s' $(seq 1 16))" >>"$sup/liste"
+setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 -bail "$racine/data/comptes.db" \
+	"PRAGMA foreign_keys=ON; DELETE FROM comptes WHERE h=x'$h_hex';"
+rm -f -- "$depot"/*
+sleep 1 # nom de copie différent (à la seconde)
+check "8 : sauvegarde après la suppression" sauvegarder "$work/env"
+# shellcheck disable=SC2016 # expression évaluée par le bash fils
+check "8 : liste : le h supprimé, daté de la copie, root 0600" \
+	bash -c '[ "$(stat -c %u:%a "$1")" = 0:600 ] && grep -cE "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z $2\$" "$1" >/dev/null' _ "$sup/liste" "$H_HEX"
+check "8 : liste : ligne de plus de 31 jours retirée" test "$(grep -c '^2000-' "$sup/liste" || true)" = 0
+check "8 : presents : vide (plus aucun compte)" test ! -s "$sup/presents"
+cp -p -- "$sup/liste" "$work/liste.bonne"
+echo "pas une ligne" >>"$sup/liste"
+refuse "8 : liste mal formée : restauration refusée" \
+	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data"
+check "8 : refus : rien installé (base sans le compte, aucun reste)" \
+	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;') $(comptes_et_restes)" = "0 comptes.db "
+cp -p -- "$work/liste.bonne" "$sup/liste"
+chmod 0644 "$sup/liste"
+refuse "8 : liste lisible par tous : refusée" \
+	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data"
+chmod 0600 "$sup/liste"
+"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data" >"$work/rejeu.txt" 2>&1 || true
+rm -f -- "$racine/data/comptes.db.avant-restauration"
+check "8 : copie ancienne restaurée, compte supprimé effacé de nouveau" \
+	grep -q '^comptes supprimés depuis la sauvegarde, effacés de nouveau : 1$' "$work/rejeu.txt"
+check "8 : pass du compte signalé (non révoqué dans paiements.db)" \
+	grep -q '^attention : 1 pass payé(s) de ces comptes ne sont pas révoqués' "$work/rejeu.txt"
+check "8 : base restaurée : ni compte, ni passkey, ni enveloppe, ni lien de pass, ni session" \
+	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT (SELECT count(*) FROM comptes)+(SELECT count(*) FROM passkeys)+(SELECT count(*) FROM enveloppes)+(SELECT count(*) FROM comptes_pass)+(SELECT count(*) FROM sessions);')" = 0
+check "8 : base restaurée : integrity_check ok, aucun lien orphelin, 65532 0600, sans reste" \
+	test "$(sqlite3 "$racine/data/comptes.db" 'PRAGMA integrity_check; PRAGMA foreign_key_check;') $(stat -c %u:%a "$racine/data/comptes.db") $(comptes_et_restes)" = "ok 65532:600 comptes.db "
+refuse "8 : base restaurée : plus le h du compte" contient "$h_hex" "$racine/data/comptes.db"
+mv "$sup" "$work/sup.de-cote"
+"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data" >"$work/sans-liste.txt" 2>&1 || true
+rm -f -- "$racine/data/comptes.db.avant-restauration"
+check "8 : sans liste : restaurée telle quelle (le compte revient), et c'est dit" \
+	test "$(grep -c '^comptes supprimés depuis la sauvegarde : pas de liste' "$work/sans-liste.txt") $(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;')" = "1 1"
 
 # --- 6. Pseudo absent des sorties ----------------------------------------------------------------
 for f in "$work/srv.stdout" "$work/srv.stderr"; do

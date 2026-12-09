@@ -11,18 +11,20 @@
 #
 #   restaurer.sh installer [--remplacer] <sauvegarde.age> <identité age> <dossier de données>
 #       Sur la machine, SERVEUR ARRÊTÉ : déchiffre dans le dossier de données lui-même (le clair
-#       ne quitte pas le volume chiffré), vérifie, efface les sessions de la copie (chacun se
-#       reconnecte : une session fermée depuis la sauvegarde ne revient pas), puis installe
-#       <dossier>/comptes.db
+#       ne quitte pas le volume chiffré), vérifie, efface de nouveau les comptes supprimés depuis
+#       la copie (liste <dossier>/../comptes-supprimes/liste tenue par sauvegarder.sh, si elle
+#       existe), efface les sessions de la copie (chacun se reconnecte : une session fermée
+#       depuis la sauvegarde ne revient pas), puis installe <dossier>/comptes.db
 #       (propriétaire du dossier, 0600). Refus si un processus a encore la base ouverte. Une
 #       base présente n'est remplacée qu'avec --remplacer : elle est alors gardée à côté
 #       (comptes.db.avant-restauration, avec son -wal et son -shm), à effacer une fois le
 #       compte de contrôle reconnecté. Un -wal ou un -shm orphelin est mis de côté aussi :
 #       SQLite l'appliquerait à la base restaurée.
 #
-# Règles (README §12) : toujours la sauvegarde la PLUS RÉCENTE (les suppressions de comptes
-# antérieures y sont appliquées ; en restaurer une plus ancienne ferait revenir des comptes
-# supprimés) ; sans la même clé du serveur (K_serveur, copie hors ligne), les comptes restent
+# Règles (README §12) : de préférence la sauvegarde la PLUS RÉCENTE ; une plus ancienne (après
+# une compromission) ne fait pas revenir les comptes supprimés depuis tant que la liste des
+# comptes supprimés est là (même volume) ; les pass payés de ces comptes, eux, ne sont pas
+# révoqués de nouveau dans paiements.db (README §12.5) ; sans la même clé du serveur (K_serveur, copie hors ligne), les comptes restent
 # utilisables mais l'unicité des pseudos est perdue (README §12.2). L'identité age peut être
 # protégée par une phrase (age la demande).
 #
@@ -80,6 +82,44 @@ dechiffrer() {
 	age -d -i "$2" -o "$3" "$1" || die "déchiffrement impossible (mauvaise identité, ou fichier abîmé)"
 }
 
+# rejouer_supprimes <clair> <liste> : les comptes de la liste (« date h », écrite par
+# sauvegarder.sh) encore présents dans la copie sont effacés, avec leurs passkeys, enveloppes,
+# sessions et liens de pass (clés étrangères en cascade, pages écrasées). Les h sont tirés au
+# hasard et jamais réutilisés : toute la liste est rejouée. Liste absente : rien à refaire.
+rejouer_supprimes() {
+	local f=$1 l=$2 u m n avant apres np
+	if [ ! -e "$l" ] && [ ! -L "$l" ]; then
+		echo "comptes supprimés depuis la sauvegarde : pas de liste ($l), rien à refaire"
+		return 0
+	fi
+	[ -f "$l" ] && [ ! -L "$l" ] || die "$l : fichier ordinaire attendu (liste des comptes supprimés)"
+	read -r u m < <(stat -c '%u %a' -- "$l") || die "$l : illisible"
+	[ "$u" = 0 ] && [[ $m =~ ^[46]00$ ]] || die "$l : root et 0600 attendus (propriétaire $u, droits 0$m)"
+	n=$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z [0-9A-F]{32}$' -- "$l" || true)
+	[ "$n" = 0 ] || die "$l : $n ligne(s) mal formée(s) : rien n'est installé"
+	avant=$(sqlite3 -bail "$f" "SELECT count(*) FROM comptes;")
+	{
+		echo "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; BEGIN;"
+		echo "CREATE TEMP TABLE s(h BLOB PRIMARY KEY);"
+		awk -v q="'" '{ print "INSERT OR IGNORE INTO s VALUES(x" q $2 q ");" }' "$l"
+		if [ "$(sqlite3 -bail "$f" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='comptes_pass';")" = 1 ]; then
+			echo "CREATE TEMP TABLE p AS SELECT count(*) AS n FROM comptes_pass WHERE h IN (SELECT h FROM s);"
+		else
+			echo "CREATE TEMP TABLE p AS SELECT 0 AS n;"
+		fi
+		echo "DELETE FROM comptes WHERE h IN (SELECT h FROM s);"
+		echo "COMMIT; SELECT 'pass ' || n FROM p; PRAGMA wal_checkpoint(TRUNCATE);"
+	} | sqlite3 -bail "$f" >"$f.rejeu" || die "effacement des comptes supprimés depuis la sauvegarde impossible"
+	np=$(sed -n 's/^pass //p' "$f.rejeu")
+	rm -f -- "$f.rejeu"
+	apres=$(sqlite3 -bail "$f" "SELECT count(*) FROM comptes;")
+	[ -z "$(sqlite3 -bail "$f" "PRAGMA foreign_key_check;")" ] || die "liens orphelins après l'effacement des comptes supprimés"
+	printf 'comptes supprimés depuis la sauvegarde, effacés de nouveau : %s\n' "$((avant - apres))"
+	if [ "${np:-0}" != 0 ]; then
+		printf 'attention : %s pass payé(s) de ces comptes ne sont pas révoqués dans paiements.db (README §12.5)\n' "$np"
+	fi
+}
+
 # ouverte <fichier> : un processus de la machine (conteneurs compris) a ce fichier ouvert.
 # Comparaison par périphérique et inode : le chemin vu dans un conteneur n'est pas celui-ci.
 ouverte() {
@@ -130,6 +170,7 @@ installer)
 		[ ! -e "$f.avant-restauration" ] || die "$f.avant-restauration existe déjà (restauration précédente) : l'effacer d'abord"
 	done
 	if [ "$base" = comptes ]; then
+		rejouer_supprimes "$w/copie.db" "$(dirname "$dir")/comptes-supprimes/liste"
 		# Sessions effacées : une session fermée après la sauvegarde (déconnexion, mot de passe
 		# changé, appareil retiré) ne doit pas revenir. Chacun se reconnecte (README §12.5).
 		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
@@ -141,7 +182,7 @@ installer)
 		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM cles_jetons; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
 			die "effacement des clés de jetons de la copie impossible"
 	fi
-	rm -f -- "$w/copie.db-wal" "$w/copie.db-shm" "$w/copie.db-journal"
+	rm -f -- "$w/copie.db-wal" "$w/copie.db-shm" "$w/copie.db-journal" "$w/copie.db.rejeu"
 	chown --reference="$dir" "$w/copie.db"
 	chmod 0600 "$w/copie.db"
 	for f in "$db" "$db-wal" "$db-shm"; do

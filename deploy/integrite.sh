@@ -628,9 +628,9 @@ En cause (chemins et contrôles seulement, jamais de contenu) :"
 
 Base d'intégrité : $(empreinte) (inchangée ; elle doit être la dernière du bilan du lundi ou celle de ta dernière installation)
 Volume chiffré : $volume
-Même si c'est toi, ne refais pas la base à la main : la commande ci-dessous trie (mises à jour Debian ou non) et ne propose d'accepter que la liste affichée.
 
 À faire :
+Même si c'est toi, ne refais pas la base à la main : la commande ci-dessous trie (mises à jour Debian ou non) et ne propose d'accepter que la liste affichée.
   \$ sudo $depot/deploy/urgence.sh integrite"
 	texte=$(masquer_pieges "$texte")
 	printf '%s\n' "$texte"

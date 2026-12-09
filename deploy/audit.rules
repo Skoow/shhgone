@@ -46,6 +46,21 @@
 -a never,exit -F arch=b64 -S execve -F exe=/usr/bin/runc -F auid=unset
 -a never,exit -F arch=b32 -S execve -F exe=/usr/bin/runc -F auid=unset
 
+## Bruit des robots SSH (décision du propriétaire du 8 décembre 2026 : « fais au mieux ») : chaque
+## connexion entrante, refusée ou non, fait lancer par sshd une copie de lui-même avant toute
+## authentification (auid non posé) : « sshd -R » (anciennes versions d'OpenSSH), « sshd-session »
+## et « sshd-auth » (OpenSSH 9.8 et 10, Ubuntu 26.04). Des milliers de lignes par jour qui
+## faisaient tourner le journal en mémoire (couverture réduite, faux URGENT audit-muet). Seul ce
+## lancement est exclu : une commande lancée ensuite (même depuis un sshd attaqué avant connexion)
+## a un autre exe et reste enregistrée, comme tout ce que fait une session ouverte (auid posé).
+## Un programme absent de la machine : règle retirée à l'installation (installer-surveillance.sh).
+-a never,exit -F arch=b64 -S execve -F exe=/usr/sbin/sshd -F auid=unset
+-a never,exit -F arch=b32 -S execve -F exe=/usr/sbin/sshd -F auid=unset
+-a never,exit -F arch=b64 -S execve -F exe=/usr/lib/openssh/sshd-session -F auid=unset
+-a never,exit -F arch=b32 -S execve -F exe=/usr/lib/openssh/sshd-session -F auid=unset
+-a never,exit -F arch=b64 -S execve -F exe=/usr/lib/openssh/sshd-auth -F auid=unset
+-a never,exit -F arch=b32 -S execve -F exe=/usr/lib/openssh/sshd-auth -F auid=unset
+
 ## Chaque commande lancée (arguments, compte, session, heure).
 -a always,exit -F arch=b64 -S execve -F key=commande
 -a always,exit -F arch=b32 -S execve -F key=commande

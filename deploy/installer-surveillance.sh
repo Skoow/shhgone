@@ -325,6 +325,9 @@ ExecStartPost=-/bin/chmod 0600 /etc/audit/audit.rules /etc/audit/audit.rules.pre
 				p=1
 				for e in "${audit_pieges[@]}"; do printf '%s\n' "$e"; done
 			fi
+			# Bruit des robots SSH : exclusion d'un programme de sshd absent de cette machine
+			# retirée (auditctl la refuserait ; règles chargées ≠ voulues).
+			if [[ $l =~ -F\ exe=(/usr/sbin/sshd|/usr/lib/openssh/[a-z-]+)\  ]] && [ ! -e "$r${BASH_REMATCH[1]}" ]; then continue; fi
 			printf '%s\n' "$l"
 		done <"$here/audit.rules"
 		[ "$p" = 1 ] || for e in "${audit_pieges[@]}"; do printf '%s\n' "$e"; done

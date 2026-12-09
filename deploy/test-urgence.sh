@@ -66,8 +66,11 @@ printf 'root:x:0:0:root:/root:/bin/bash\n' >"$sys/etc/passwd"
 printf 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexemple proprietaire\n' >"$sys/root/.ssh/authorized_keys"
 printf '17 * * * * root cd / && run-parts --report /etc/cron.hourly\n' >"$sys/etc/crontab"
 printf 'ext4 1 0 - Live 0x0\n' >"$sys/proc/modules"
+# Mises à jour du jour, juste après minuit : toujours passées (à 06:12, l'essai échouait avant
+# cette heure : programme « modifié dans le futur », plus récent que le repère de l'enquête).
+if [ "$(date '+%H%M')" = 0000 ]; then sleep 61; fi
 aujourdhui=$(date '+%Y-%m-%d')
-printf '%s 06:12:01 upgrade outil:amd64 1.0-1 1.0-2\n%s 06:12:02 status installed outil:amd64 1.0-2\n%s 06:12:03 upgrade sudo:amd64 1.9-1 1.9-2\n' \
+printf '%s 00:00:01 upgrade outil:amd64 1.0-1 1.0-2\n%s 00:00:02 status installed outil:amd64 1.0-2\n%s 00:00:03 upgrade sudo:amd64 1.9-1 1.9-2\n' \
 	"$aujourdhui" "$aujourdhui" "$aujourdhui" >"$sys/var/log/dpkg.log"
 
 # --- Simulateur de commandes ---------------------------------------------------------------------
@@ -654,6 +657,37 @@ n_garde=$(grep -n 'if site_garde_coupe' "$here/deverrouiller.sh" | sed -n 1p | c
 n_remise=$(grep -n 'deploy/deploy.sh "\$rel"' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
 if ! { [ -n "$n_garde" ] && [ -n "$n_remise" ] && [ "$n_garde" -lt "$n_remise" ]; }; then ko "deverrouiller : garde absente ou après la remise en service"; fi
 
+# deverrouiller.sh : copie du dépôt pas sur le commit installé (8 décembre : copie avancée à la
+# 1.0.4, image 1.0.2 relancée en boucle) : pas de remise en service, avant deploy.sh.
+avance=$(sed -n '/^copie_en_avance() {/,/^}/p' "$here/deverrouiller.sh")
+if [ -z "$avance" ]; then ko "deverrouiller : copie_en_avance absente"; else
+	(
+		# shellcheck source=deploy/verrous.sh
+		. "$here/verrous.sh"
+		eval "$avance"
+		g=$work/copie-avance
+		mkdir -p "$g/deploy"
+		git -C "$g" init -q
+		git -C "$g" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m un
+		c1=$(git -C "$g" rev-parse HEAD)
+		git -C "$g" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q --allow-empty -m deux
+		c2=$(git -C "$g" rev-parse HEAD)
+		printf '%s\n' "$c2" >"$work/commit-installe"
+		! copie_en_avance "$g" "$work/commit-installe" >/dev/null || echo "copie sur le commit installé : signalée"
+		printf '%s\n' "$c1" >"$work/commit-installe"
+		[ "$(copie_en_avance "$g" "$work/commit-installe")" = "$c2 $c1" ] || echo "copie en avance : non signalée"
+		rm -f "$work/commit-installe"
+		printf '%s\n' "$c1" >"$g/deploy/.release.commit"
+		[ "$(copie_en_avance "$g" "$work/commit-installe")" = "$c2 $c1" ] || echo "sans commit installé : .release.commit non lu"
+		rm -f "$g/deploy/.release.commit"
+		! copie_en_avance "$g" "$work/commit-installe" >/dev/null || echo "commit installé inconnu : signalée"
+	) >"$work/avance.txt" 2>&1
+	[ ! -s "$work/avance.txt" ] || ko "deverrouiller : copie_en_avance : $(cat "$work/avance.txt")"
+fi
+# shellcheck disable=SC2016 # « $(copie_en_avance » cherché tel quel
+n_avance=$(grep -n 'if avance=$(copie_en_avance' "$here/deverrouiller.sh" | sed -n 1p | cut -d: -f1 || true)
+if ! { [ -n "$n_avance" ] && [ -n "$n_remise" ] && [ "$n_avance" -lt "$n_remise" ]; }; then ko "deverrouiller : copie en avance vérifiée après la remise en service"; fi
+
 # traces_effacer : effacées après oui, et seulement les dossiers datés.
 mkdir -p "$donnees/urgence/20261208-101010"
 printf 'trace\n' >"$donnees/urgence/20261208-101010/reseau.txt"
@@ -685,7 +719,7 @@ printf 'bruit\n' >"$sys/var/log/bruit.log" && touch -d "@$t5" "$sys/var/log/brui
 # Programmes du système : l'un changé hors de toute mise à jour (dpkg.log), l'autre pendant une.
 mkdir -p "$sys/usr/sbin"
 printf 'x\n' >"$sys/usr/sbin/sshd-change" && touch -d "@$t4" "$sys/usr/sbin/sshd-change"
-printf 'x\n' >"$sys/usr/sbin/outil-maj" && touch -d "$aujourdhui 06:12:30" "$sys/usr/sbin/outil-maj"
+printf 'x\n' >"$sys/usr/sbin/outil-maj" && touch -d "$aujourdhui 00:00:30" "$sys/usr/sbin/outil-maj"
 # Journaux de dpkg tournés (dpkg.log.1, dpkg.log.2.gz) : lus aussi ; un programme modifié pendant
 # une mise à jour qui n'est que dans un journal tourné reste hors chronologie.
 printf '%s upgrade rot1:amd64 1.0 1.1\n' "$(date -d "@$t4" '+%Y-%m-%d %H:%M:%S')" >"$sys/var/log/dpkg.log.1"
@@ -989,6 +1023,14 @@ lancer 'o\n' pieges poser
 lancer 'oui\n' pieges poser
 appele "pieges poser" || ko "pieges poser : non posé après « oui »"
 [ "$code" = 0 ] || ko "pieges poser : code $code"
+# Commande pour voir la liste : en clair à l'écran (pas « sudo cat liste des pièges »), jamais au
+# rapport (8 décembre).
+SHH_URGENCE_PIEGES="[ \"\$1\" = poser ] || exit 0; echo \"pièges : 3 pièges posés.\"; echo \"pièges : Pour voir où ils sont, dans ta propre fenêtre SSH seulement : sudo cat $SHH_PIEGES_LISTE (n'ouvre pas les pièges).\"" \
+	lancer 'oui\n' pieges poser
+dit "sudo cat $SHH_PIEGES_LISTE (n'ouvre pas" || ko "pieges poser : commande sudo cat sans le vrai chemin ($(grep -F 'sudo cat' "$work/sortie"))"
+dit "sudo cat liste des pièges" && ko "pieges poser : chemin de la liste masqué dans la commande"
+dit "3 pièges posés" || ko "pieges poser : reste de la sortie de pieges.sh perdu"
+grep -cF "$SHH_PIEGES_LISTE" "$(dernier_rapport pieges)" >/dev/null && ko "pieges poser : chemin de la liste dans le rapport"
 lancer 'oui\n' pieges autre
 [ "$code" = 64 ] || ko "pieges autre : code $code"
 # pieges_poser_verrou (M3) : piège ouvert (drapeau piege ou piege-ouvertures, verrou A3) :

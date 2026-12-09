@@ -72,20 +72,22 @@ Il veut aussi garder un coup d'avance sur un attaquant qui lirait le dépôt pub
 
 ## 5. Modèle des e-mails (`courriel.sh`)
 
-Le texte brut garde son rôle : la partie HTML en est tirée. On ajoute deux formes de lignes au texte, que `_courriel_html` reconnaît :
+**Modèle unique depuis la version 1.0.5** (validé par le propriétaire le 8 décembre : « oui ce template d'email me paraît mieux ») : tous les e-mails (alertes, rétablissements, bilan du lundi, intégrité, pièges, connexion SSH, traces d'incident, actions du tableau de bord) ont les mêmes cinq rectangles empilés, dans la partie HTML comme dans la partie texte :
 
-- `Raison : <phrase>` en première ligne → encadré « raison » sous le bandeau.
-- `À faire :` suivi de lignes `  $ <commande>` → encadré « À faire » :
-  - fond neutre, police à chasse fixe ;
-  - une commande par ligne, sélectionnable d'un coup ;
-  - pas de lien, comme aujourd'hui.
+1. **Gravité et titre** : le mot de la gravité sur sa couleur (URGENT `#c4161c`, Signalement `#d9480f`, À prévoir `#e8a400` avec un texte foncé, Rappel `#1c64d6`, Rétabli et bilan sans problème `#1f8a4c`, Information `#4a5866`), puis le titre tiré de l'objet (sans « Shhgone » ni la gravité). Bilan du lundi : vert sans problème, ambre avec seulement des points à voir, rouge avec des points à traiter. Action du tableau de bord : selon ses verdicts (échec : Signalement).
+2. **État du serveur** (`courriel_etat_serveur`, lu une fois à l'envoi, docker et df limités à 10 s, rien d'écrit) : site en ligne, en démarrage, hors ligne ou coupé volontairement ; appels (relais TURN) ; volume chiffré ouvert ou fermé ; disque des données. Le même résumé ouvre `etat.sh`. Remplaçable dans les bancs seulement (`SHH_COURRIEL_ETAT_SERVEUR`, refusée dans `.env`).
+3. **Résumé** : la raison (`Raison : <phrase>` en première ligne du texte donné), puis le reste du premier paragraphe (l'explication) ; pour le bilan, les points à traiter (❌ puis ⚠️, bloc « À traiter en premier ») ou « Rien à signaler ».
+4. **Ce que tu dois faire**, seulement s'il y a une action : les consignes et les commandes qui suivent `À faire :` (lignes `  $ <commande>`), jusqu'à la ligne vide ; dans le bilan, les commandes des points du haut, une par cas, sans doublon. Police à chasse fixe, sans lien.
+5. **Détails** : tout le reste (« nom : valeur » en tableau, listes, notes, sections du bilan avec leurs points triés), avec « Serveur : <domaine> ».
 
-Le reste du texte devient l'explication, entre les deux encadrés.
+La phrase de reconnaissance (si elle est posée) va **tout en bas**, après les détails (demande du propriétaire du 8 décembre). La ligne « Une vraie alerte porte ta phrase… Sinon, ne colle rien. » n'est plus écrite dans les e-mails (même demande) ; la règle anti-faux reste dans le README (§4).
+
+Le texte donné par les scripts garde ses conventions (`Raison :`, `À faire :`, verdicts ✅ ⚠️ ❌, `- …`, `Nom : valeur`) : `courriel.sh` en tire les cinq rectangles. HTML d'e-mail : tableaux et styles en ligne, aucune ressource externe, tout texte variable échappé.
 
 Ce qui change aussi :
 
 - **Phrase de reconnaissance** : `SHH_ALERTE_PHRASE`, dans `deploy/.env` seulement.
-  - Si elle est posée, chaque e-mail (texte et HTML) commence par « Phrase : <phrase> » dans un petit encadré.
+  - Si elle est posée, chaque e-mail (texte et HTML) se termine par « Phrase : <phrase> », après les détails (version 1.0.5 ; avant : en tête).
   - Elle est posée par `sudo deploy/urgence.sh phrase`, en saisie masquée, deux fois. `deploy/.env` est sous AIDE : la commande se termine, après « oui », par `integrite.sh refaire --attendu` (cette seule différence ; refus si une autre est apparue), liste affichée.
   - Elle n'est jamais dans le dépôt. Les bancs utilisent une phrase de test.
   - **Limite** : quelqu'un qui a lu un vrai e-mail (ta boîte, ou le serveur) la connaît. Elle protège des faux e-mails ordinaires, pas d'un attaquant déjà dans ta messagerie.
@@ -98,11 +100,9 @@ Ce qui change aussi :
   Table complète au §6.
 - **Langue** : un seul registre, le tutoiement. Il est à confirmer par le propriétaire au moment de la relecture du plan ; par défaut, tutoiement, comme ses messages.
 
-Règle anti-faux, écrite dans le README et dans l'e-mail sous l'encadré :
+Règle anti-faux, écrite dans le README (plus dans les e-mails depuis la version 1.0.5) :
 
 > Une vraie alerte ne te demande que des commandes de la forme `sudo <dossier du dépôt>/deploy/urgence.sh <mot>` (chemin réel du dépôt sur la machine, calculé par `alerte.sh`, jamais `/opt/shhdrop` en dur), sans lien ni pièce jointe, et porte ta phrase. Sinon, c'est un faux : ne colle rien.
-
-Dans la version HTML de chaque e-mail de problème, sous l'encadré « À faire », la ligne écrite par `courriel.sh` est plus courte : « Une vraie alerte porte ta phrase et ne demande que urgence.sh ou alerte.sh --essai. Sinon, ne colle rien. »
 
 Vague finale : les e-mails ne conseillent plus jamais `integrite.sh refaire` ni « `deploy.sh` la refait » (A1) ; ils renvoient à `urgence.sh integrite`, qui trie. Seule autre commande d'un e-mail : `sudo <dépôt>/deploy/alerte.sh --essai` (e-mail d'essai, dans le bilan quand un envoi a raté, A15), qui ne change rien sur le serveur.
 
@@ -138,7 +138,7 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
 | ssh (connexion) | Connexion SSH : … | (pas de problème) | ligne « Pas toi ? » → `ssh-inconnue` |
 | ssh-non-envoye | URGENT : connexion SSH non signalée | N connexion(s) SSH n'ont pas été signalées à temps (e-mail raté ; `ssh-connexion.sh` les a notées dans `non-envoye`, sans adresse, et `alerte.sh` les envoie à son passage suivant) | `ssh-inconnue` |
 | pieges-non-poses, phrase-absente, couper-volontaire, traces | (bilan seulement) | défense absente, site coupé volontairement, traces encore sur le serveur | `pieges`, `phrase`, `remettre`, `traces` |
-| restauration | Rappel : essayer une restauration | Rappel mensuel | `restauration` (renvoie à `restaurer.sh`, README §12.5) |
+| restauration | (plus d'e-mail : rappel mensuel retiré le 8 décembre, décision du propriétaire, version 1.0.5) | — | `restauration`, à la main (renvoie à `restaurer.sh`, README §12.5) |
 | retabli | Site de nouveau en ligne | — (un seul après un redémarrage, A17) | aucune |
 | (échec d'envoi) | pas d'e-mail possible : fichier d'état `envoi-echec`, affiché par le bilan (❌), `etat.sh` (en rouge dans un terminal) et le bilan de fin de `deploy.sh` (A15) | Un e-mail n'a pas pu partir | `alerte.sh --essai` |
 
@@ -171,7 +171,7 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
   - **Aucun drapeau `ssh-inconnue` n'est écrit** : une clé désignée par `urgence.sh ssh-inconnue` est notée comme compromission présumée (c).
   - **A3 tel qu'appliqué** : refus dur (code 2) pour une compromission notée ou un piège ouvert ; avertissement + « oui » pour `audit-muet` ; aucun drapeau `ssh-inconnue`. `pieges poser`, qui effacerait les drapeaux du piège, est refusé de même (code 2).
   - `--force` seulement pour `remettre`, `deverrouiller.sh` et `pieges poser`, avec un avertissement explicite. `couper` n'est jamais bloqué.
-  - Limite : la sauvegarde de la nuit n'est pas coupée par une compromission ; le stockage garde 7 jours (README §12.4), les copies d'avant l'intrusion sont à télécharger tout de suite.
+  - Limite : la sauvegarde de la nuit n'est pas coupée par une compromission ; le stockage garde 30 jours (README §12.4, 9 décembre 2026, D42-110), les copies d'avant l'intrusion sont à télécharger tout de suite.
 - **Disque plein ou dossier d'état non inscriptible** (A6) : aucun arrêt silencieux ; la mise à l'abri continue, les traces vont en mémoire (`/run`) si le disque est plein, et le message le dit (à copier avant tout redémarrage).
 
 ### Cas
@@ -236,7 +236,7 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
    1. `couper` ;
    2. **traces complètes, IP comprises** (décision du propriétaire, 8 décembre 2026, D42-107) dans `<SHH_DATA_ROOT>/urgence/<date>/` (volume chiffré, 0700 root) : processus et leurs lignes de commande, connexions réseau ouvertes (`ss -tupan`), services, crontabs, clés autorisées, fichiers changés et leurs dates, utilisateurs, `last`, journal de sshd en mémoire (journald), liste des modules du noyau ; **un manifeste unique `SHA256SUMS`** de tous les fichiers des traces (processus, réseau… et ceux de l'enquête) est écrit, et sa **seule** empreinte est affichée et envoyée aussitôt par e-mail (copie datée hors du serveur, sans IP ni secret ; A11) : preuve que les traces n'ont pas été changées. Plus de 15 empreintes à recopier ;
       - **seulement** dans ce cas (compromission présumée, (a) ou (c)), sur un signal en cours sans fichier changé (A4), ou par `enquete` lancée par le propriétaire ; jamais par un minuteur ;
-      - les connexions ouvertes contiennent aussi les adresses des visiteurs présents à ce moment : données personnelles gardées pour la seule enquête ; le script dit au propriétaire de **copier les traces hors du serveur** (`ssh … sudo tar -C … -cf - . > traces.tar`), de **vérifier la copie** (`sha256sum -c SHA256SUMS`, puis l'empreinte de `SHA256SUMS` comparée à celle de l'e-mail), puis de les **effacer du serveur** (`urgence.sh traces effacer`), et de les détruire à la fin de l'enquête (au plus tard 6 mois, durée inscrite au registre des traitements) ;
+      - les connexions ouvertes contiennent aussi les adresses des visiteurs présents à ce moment : données personnelles gardées pour la seule enquête ; le script dit au propriétaire de **copier les traces hors du serveur** (`ssh … sudo tar -C … -cf - . > traces.tar`), de **vérifier la copie** (`sha256sum -c SHA256SUMS`, puis l'empreinte de `SHA256SUMS` comparée à celle de l'e-mail), puis de les **effacer du serveur** (`urgence.sh traces effacer`), et de les détruire à la fin de l'enquête (au plus tard 6 mois ; si une plainte est déposée, à la fin de la procédure, 9 décembre 2026, D42-110 ; durée inscrite au registre des traitements). Destinataires possibles, seulement : police ou gendarmerie (plainte), avocat, CNIL (notification d'une violation, art. 33) ;
       - une ligne `TRACES` dans le bilan du lundi tant qu'elles restent sur le serveur ;
       - **volume chiffré fermé** (pas déverrouillé, ou démonté) : les traces ne peuvent pas aller dans `<SHH_DATA_ROOT>/urgence/`. Le script le dit et avertit que l'autre dossier est sur le **disque système, non chiffré**. Après un « oui » de plus, il les met dans `/root/urgence/traces-<date>/` (0700 root) ; sans ce « oui », aucune trace n'est prise et le reste de la mise à l'abri continue. Elles suivent les mêmes règles : copiées hors du serveur, effacées du serveur, détruites au plus tard 6 mois après. La ligne `TRACES` du bilan doit **aussi** détecter ce dossier (`/root/urgence/traces-*`), pas seulement `<SHH_DATA_ROOT>/urgence/` ;
    3. rien n'est effacé, pas de redémarrage.
@@ -312,6 +312,7 @@ Après coup, Linux ne dit pas quelles commandes ont été lancées ni quels fich
   - Ces deux fichiers, **générés** à chaque démarrage, sont hors de la base AIDE ; `rules.d/*.rules` et `auditd.conf` y restent (A2). Sinon, un redémarrage qui charge de nouvelles règles donnait une fausse compromission (c).
 - **`alerte.sh`** envoie l'URGENT `audit-muet` si `auditd` s'arrête, si ses règles ne sont pas verrouillées alors que le volume est ouvert, si elles l'ont été sans la surveillance des secrets du volume, si notre fichier de règles a été effacé (A16), ou si le journal déjà tourné ne couvre plus que moins de 6 h (vidé de force ?). Tant qu'elle dure et que `auditd` est arrêté, `urgence.sh` et `deverrouiller.sh` avertissent (§7) et `deverrouiller.sh` ne remet pas le site en ligne.
 - **Coût** : un peu de processeur à chaque commande lancée. Les commandes de santé des conteneurs sont exclues, pour ne pas remplir la mémoire.
+- **Bruit des robots SSH** (version 1.0.5, propriétaire, 8 décembre : « fais au mieux ») : chaque connexion entrante, même refusée, fait relancer `sshd` par lui-même avant l'authentification (`sshd -R` ; depuis OpenSSH 9.8 et 10, `sshd-session` puis `sshd-auth`, avec l'argument `-R`). Ces lancements, sans session (`auid` non posé), sont exclus (`deploy/audit.rules`, avant la règle des commandes ; un programme absent de la machine : règle retirée à l'installation). Tout ce qui est lancé ensuite (même par un `sshd` attaqué avant connexion) a un autre `exe` et reste enregistré, comme tout ce que fait une session ouverte. Les connexions refusées ne sont dans aucun e-mail (l'e-mail de connexion part à l'ouverture d'une session ; le bilan ne liste que les sessions). Limite : les lectures de fichiers de `/etc/ssh` par un `sshd` ancien (avant 9.8, qui relit sa configuration à chaque connexion) restent enregistrées (« sensible », par un service) : une surveillance (`-w`) ne se filtre pas par programme sans changer sa forme.
 - **Bruit de nos propres minuteurs** (A13) : ils remplissaient le journal en quelques heures. `entretien-action.sh` sort sans lancer de commande quand son dossier de demandes est vide (builtins de bash) ; mesure avant et après avec le vrai `auditd` dans le rapport du lot. On **n'exclut pas** les commandes de service par `exe=/bin/bash` : une porte dérobée lancée par un service doit rester visible.
 - **Limites, dites honnêtement** :
   - un redémarrage efface le journal ;
@@ -387,7 +388,7 @@ Fichiers à côté de `enquete.txt` : `fichiers/` (copies des outils déposés e
   - le RGPD (art. 12 et 13) demande d'informer des traitements, même en termes généraux ;
   - une promesse fausse peut aussi être vue comme une pratique trompeuse.
 - **Correction proposée, non retenue pour l'instant** : une phrase générale qui ne dit rien de la défense. Par exemple : « en cas d'attaque contre le serveur, des données techniques peuvent être gardées pour l'enquête, 6 mois au plus ».
-- **Registre des traitements** (`docs/juridique/registre-traitements.md`, obligation de l'art. 30, non publié sur le site) : nouvelle ligne « traces d'incident de sécurité ». Base : intérêt légitime (sécurité). Durée : 6 mois au plus. Accès : propriétaire seul.
+- **Registre des traitements** (`docs/juridique/registre-traitements.md`, obligation de l'art. 30, non publié sur le site) : nouvelle ligne « traces d'incident de sécurité ». Base : intérêt légitime (sécurité). Durée : 6 mois au plus ; en cas de plainte, jusqu'à la fin de la procédure (9 décembre 2026, D42-110). Accès : propriétaire seul ; destinataires : police ou gendarmerie (plainte), avocat, CNIL.
 - `docs/regles-projet.md` : la règle « Aucune adresse IP enregistrée sur disque » reçoit cette seule exception.
 
 ## 11. Ce qui ne change pas
@@ -470,4 +471,4 @@ Relectures indépendantes « avant, pendant et après une attaque », puis arbit
 
 **Relecture finale de la 1.0.4** (correctifs du 8 décembre) : enquête sur tous les journaux d'audit tournés (I1) ; plus de faux URGENT intégrité pendant une installation ni de doublon après un incident (I2) ; `urgence.sh phrase` attend le format réel d'`integrite.sh` (`changé-droits` si `.env` était lisible, I3) ; conteneur étranger en (c) (I4) ; débuts d'alerte gardés pour la fenêtre (I5) ; drapeau du signal écrit même si l'e-mail échoue (I6) ; minuteur des actions désactivé par `couper` (M1) ; plus de `refaire` en aveugle conseillé (M2) ; `pieges poser` verrouillé (M3) ; pas de remise rapide en préproduction (M4) ; ligne SSH illisible dite puis retirée (M6). §6, §7, §8, §8 bis, §9.
 
-**En attente** (A19) : la durée de conservation des traces (6 mois au plus, §8, §10 bis) reste inchangée jusqu'à la décision du propriétaire, posée après la relecture « après » (plainte, procédure plus longue que 6 mois).
+**Décidé** (A19, 9 décembre 2026, D42-110) : traces gardées 6 mois au plus, ou, si une plainte est déposée, jusqu'à la fin de la procédure (§8, §10 bis) ; destinataires : police ou gendarmerie, avocat, CNIL. Sur le serveur, la règle ne change pas : copiées puis effacées, ligne ❌ au bilan au-delà de 6 mois (une plainte ne justifie pas de les laisser sur le serveur).
