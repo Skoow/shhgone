@@ -48,6 +48,10 @@ describe("Salon prêt : Salons", () => {
     expect(iLien).toBeGreaterThan(-1);
     expect(iLien < iMdp && iMdp < iQr).toBe(true);
     expect(document.body.textContent).not.toContain(GESTION);
+    // 9 décembre (décision du propriétaire) : plus de bouton « Partager le lien », même là où le
+    // navigateur sait partager.
+    expect([...document.querySelectorAll("button")].map((x) => x.textContent!.trim())).not.toContain("Partager le lien");
+    expect(document.querySelector(".partager")).toBeNull();
     const k = document.querySelector("[data-kept]")!;
     expect(k.textContent).toContain("Retrouvez ce salon dans Salons");
     // 8 décembre : « tant que le salon est actif » ; plus de phrase « deux moyens différents » ;

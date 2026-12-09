@@ -1528,7 +1528,6 @@ export const fr = {
   "salon.ready.entrez": "Entrez dans le salon maintenant\u202f: vos invités ne pourront y entrer qu'une fois que vous l'aurez ouvert, puis dès qu'un membre est en ligne.",
   "salon.ready.qr": "QR code du lien d'invitation (sans le mot de passe)",
   "salon.ready.link": "Lien d'invitation",
-  "salon.ready.share": "Partager le lien",
   "salon.ready.password": "Mot de passe",
   "salon.ready.password.hint": "À donner par un autre moyen que le lien.",
   "salon.ready.manage": "Lien de gestion",

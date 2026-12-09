@@ -1516,7 +1516,6 @@ export const en = {
   "salon.ready.entrez": "Enter the room now: your guests can only get in once you have opened it, then whenever a member is online.",
   "salon.ready.qr": "QR code of the invitation link (without the password)",
   "salon.ready.link": "Invitation link",
-  "salon.ready.share": "Share the link",
   "salon.ready.password": "Password",
   "salon.ready.password.hint": "Give it through another channel than the link.",
   "salon.ready.manage": "Management link",

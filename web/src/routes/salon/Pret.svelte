@@ -11,7 +11,6 @@
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { formatDuration } from "../../i18n/format";
   import { heureDeFin } from "../../salon/heure";
-  import { canShareLink, shareText } from "../../ui/native";
   import { vue, entrerCreateur } from "../../salon/salon.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import { Check } from "../../ui/Icon";
@@ -34,8 +33,8 @@
       void garderPartage({ sorte: "salon", gestion: p.gestion, invitation: p.lien, creeLe: Date.now(), echeance: Math.round(vue.finMs), nom: vue.nom ?? "" }).then((id) => (garde = id ? "oui" : "non"));
     });
   });
-  // Feuille de partage du système (SALON-ACCES-22) : le lien seul, jamais le mot de passe avec lui.
-  const partager = canShareLink();
+  // Plus de bouton « Partager le lien » (décision du propriétaire du 9 décembre, remplace
+  // SALON-ACCES-22) : le lien se copie, ou se partage par un appui sur son QR code.
 
   // Liste de « Salons » fermée (décision du propriétaire du 6 décembre, campagne d'essais,
   // option a) : la passkey au clic, avant toute requête ; annulée, le créateur n'entre pas.
@@ -62,10 +61,6 @@
     <!-- SALON-ACCES-21 : tant que le créateur n'est pas entré, personne ne peut entrer. -->
     <Banner kind="info">{t("salon.ready.entrez")}</Banner>
     <CopyField label={t("salon.ready.link")} value={vue.pret.lien} />
-    {#if partager}
-      {@const lien = vue.pret.lien}
-      <div class="partager"><Button variant="secondary" onpress={async () => void (await shareText(lien))}>{t("salon.ready.share")}</Button></div>
-    {/if}
     <div class="mdp">
       <CopyField label={t("salon.ready.password")} value={vue.pret.mdp} whole />
       <p class="aide info-note" data-mdp-note>{t("salon.ready.password.hint")}</p>
