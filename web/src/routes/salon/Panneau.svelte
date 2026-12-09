@@ -89,6 +89,7 @@
     box-shadow: 0 1px 0 var(--hair);
   }
   .tete h2 {
+    flex: 1 1 0;
     margin: 0;
     min-width: 0;
     font-size: var(--fs-title, 1.25rem);
@@ -119,7 +120,7 @@
   @media (max-width: 899px) {
     .panneau {
       inset: auto 0 0 0;
-      width: 100%;
+      width: 100vw;
       height: auto;
       max-height: 88dvh;
       border-radius: 20px 20px 0 0;

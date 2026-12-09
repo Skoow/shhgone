@@ -71,7 +71,21 @@
 </dialog>
 
 <style>
+  /* Bogue du 9 décembre (titre en colonne, une lettre par ligne, dans une confirmation ouverte
+     depuis le panneau d'un salon sur iPhone) : une fenêtre imbriquée dans un autre <dialog>, une
+     grille ou un ancêtre transformé ne doit jamais prendre sa largeur sur lui. Largeurs en vw (pas
+     en %), position fixe sur toute la fenêtre, alignements de grille neutralisés, texte remis à
+     plat, que la fenêtre soit dans la couche du dessus ou non. */
   .sheet {
+    position: fixed;
+    inset: 0;
+    justify-self: auto;
+    align-self: auto;
+    min-inline-size: min(18rem, calc(100vw - 2 * var(--sp-4)));
+    writing-mode: horizontal-tb;
+    white-space: normal;
+    word-break: normal;
+    text-align: start;
     box-sizing: border-box;
     width: min(32rem, 100vw);
     max-width: 100vw;
@@ -114,7 +128,7 @@
   @media (max-width: 899px) {
     .sheet {
       margin: auto 0 0;
-      width: 100%;
+      width: 100vw;
       padding-top: var(--sp-5);
       border-end-start-radius: 0;
       border-end-end-radius: 0;
@@ -149,7 +163,7 @@
   }
   @media (max-width: 899px) {
     .sheet.haut {
-      width: calc(100% - 2 * var(--sp-4));
+      width: calc(100vw - 2 * var(--sp-4));
       margin: var(--haut-carte) auto auto;
       padding: var(--sp-5);
       border: 1px solid var(--line);
@@ -169,8 +183,12 @@
     gap: var(--sp-3);
     margin-bottom: var(--sp-4);
   }
+  /* Le titre prend toute la place laissée par la croix (flex 1, base 0) : jamais réduit à la
+     largeur d'une lettre. */
   .head h2 {
+    flex: 1 1 0;
     min-width: 0;
+    margin: 0;
     overflow-wrap: anywhere;
   }
   /* Fermer : toujours en haut à droite, 44 × 44 px même sous un titre long. */
