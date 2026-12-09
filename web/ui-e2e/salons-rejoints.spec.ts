@@ -172,13 +172,12 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   await expect(page.locator("[data-salon-avant-note]")).toContainText("Votre passkey vous est d'abord demandée");
   await champ(page, "Nom du salon (facultatif)").fill(nom1);
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
   // Liste ouverte par la création : plus de passkey à « Entrer dans le salon ».
   await expect(page.locator("[data-salon-avant-note], [data-salon-avant-refus]")).toHaveCount(0);
-  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses finales, n° 2).
-  await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
   await expect(nomSalon(page)).toHaveText(nom1, { timeout: 30_000 });
@@ -190,8 +189,8 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   await page.goto(shh.origin + "/rooms");
   await confirmerSalons(page);
   await expect(cartes(page)).toHaveCount(1, { timeout: 30_000 });
-  await expect(cartes(page).locator("h3")).toHaveText(nom1);
-  await cartes(page).getByRole("button", { name: "Ouvrir le salon", exact: true }).click();
+  await expect(cartes(page).locator("[data-room-name]")).toHaveText(nom1);
+  await cartes(page).locator("button[data-room-open]").click();
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
   await expect(champ(page, "Mot de passe du salon")).toHaveCount(0);
   await expect(nomSalon(page)).toHaveText(nom1, { timeout: 30_000 });
@@ -224,8 +223,8 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await pageB.goto(shh.origin + "/rooms");
     await confirmerSalons(pageB);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
-    await expect(cartes(pageB).locator("h3")).toHaveText(nom1);
-    await cartes(pageB).getByRole("button", { name: "Ouvrir le salon", exact: true }).click();
+    await expect(cartes(pageB).locator("[data-room-name]")).toHaveText(nom1);
+    await cartes(pageB).locator("button[data-room-open]").click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
     await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom1, { timeout: 30_000 });
@@ -264,11 +263,9 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     const sB = cartes(pageB);
     await expect(sB).toHaveCount(1);
     await expect(sB).toHaveAttribute("data-sorte", "rejoint");
-    await expect(sB.locator("h3")).toHaveText(nom2);
+    await expect(sB.locator("[data-room-name]")).toHaveText(nom2);
     await expect(sB.locator("[data-room-admin]")).toHaveCount(0);
     await expect(sB.locator("[data-room-manage]")).toHaveCount(0);
-    await expect(pageB.getByRole("tab", { name: "En cours (1)", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(sB.locator("[data-share-end] .rel")).toHaveCSS("font-style", "italic");
     // Le mot de passe n'est jamais gardé en clair dans le navigateur.
     const stockage = await pageB.evaluate(async () => {
       const dbs = await indexedDB.databases();
@@ -276,7 +273,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     });
     expect(stockage).not.toContain(mdp);
     expect(await axe(pageB)).toEqual([]);
-    await sB.getByRole("button", { name: "Ouvrir le salon", exact: true }).click();
+    await sB.locator("button[data-room-open]").click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
     await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom2);
@@ -287,10 +284,9 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     const sA = cartes(page);
     await expect(sA).toHaveCount(1);
     await expect(sA).toHaveAttribute("data-sorte", "salon");
-    await expect(sA.locator("h3")).toHaveText(nom2);
+    await expect(sA.locator("[data-room-name]")).toHaveText(nom2);
     await expect(sA.getByRole("img", { name: "Vous l'avez créé", exact: true })).toBeVisible();
-    await expect(sA.getByRole("button", { name: "Ouvrir le salon", exact: true })).toBeVisible();
-    await expect(sA.getByRole("button", { name: "Détruire le salon", exact: true })).toBeVisible();
+    await expect(sA.locator("button[data-room-open]")).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
     // --- Confirmation par passkey (décision du propriétaire du 6 décembre ; membre, téléphone) ----
@@ -329,7 +325,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await expect(pageB.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
     await confirmerSalons(pageB);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
-    await expect(cartes(pageB).locator("h3")).toHaveText(nom2);
+    await expect(cartes(pageB).locator("[data-room-name]")).toHaveText(nom2);
     // Focus sur le titre de la page après la confirmation.
     await expect(pageB.locator("main h1")).toBeFocused();
     // Plus de « Verrouiller ».
@@ -356,8 +352,8 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await confirmerSalons(pageB);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB)).toHaveAttribute("data-sorte", "rejoint");
-    await expect(cartes(pageB).locator("h3")).toHaveText(nom2);
-    await cartes(pageB).getByRole("button", { name: "Ouvrir le salon", exact: true }).click();
+    await expect(cartes(pageB).locator("[data-room-name]")).toHaveText(nom2);
+    await cartes(pageB).locator("button[data-room-open]").click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
     await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
 

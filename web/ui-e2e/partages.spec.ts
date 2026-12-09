@@ -204,22 +204,19 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   const cle = await inscrire(page, shh.origin, pseudo, isMobile);
   await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator("[data-manage]")).toHaveCount(0);
-  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Salons");
-  await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/rooms");
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
 
-  // Salons : le salon, « Détruire le salon », « En cours », date de fin ; jamais dans Partages.
+  // Salons (écran de messagerie, conception du 9 décembre, §1) : une ligne par salon (nom, couronne,
+  // aperçu) ; « Détruire » et « Inviter » sont dans le ⋮ du salon ; jamais dans Partages.
   await aller(page, "/rooms");
   await expect(titre(page, "Salons")).toBeVisible();
   // Liste fermée tant que la passkey du compte n'a pas confirmé (décision du propriétaire du 6 décembre).
   await confirmerSalons(page);
   const s = page.locator("[data-share-card][data-sorte=salon]");
   await expect(s).toBeVisible();
-  await expect(s.locator("[data-share-icon=salon]")).toHaveCount(1);
-  await expect(s.locator("[data-share-tag]")).toHaveText("En cours");
-  await expect(s.locator("[data-share-end]")).toHaveText(FIN);
-  await expect(s.locator("button[data-room-manage]")).toHaveText("Détruire le salon");
+  await expect(s).toHaveAttribute("data-state", "actif");
+  await expect(s.locator("button[data-room-open]")).toBeEnabled();
   // Aucun secret dans la page ni dans l'adresse (audit du 5 décembre) : bouton, sans lien « # ».
   expect(await s.locator("[href*='#']").count()).toBe(0);
   await expect(page.locator("[data-shares-device]")).toHaveCount(0);
@@ -247,6 +244,8 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
     await page.setViewportSize({ width: 390, height: 844 });
     // Menu ☰ : Offres, Partages, Salons (ordre alphabétique, 9 décembre), puis Mon compte ; plus de
     // Téléchargements, ni de Sécurité (pied de page) ni de Salon (Salons → Nouveau salon), décision du 2 décembre.
+    // « Salons » est plein écran, sans barre du site (9 décembre) : le menu ☰ se voit sur « Partages ».
+    await aller(page, "/shares");
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
     await expect(menu.getByRole("link")).toHaveText(["Offres", "Partages", "Salons", "Mon compte"]);
@@ -255,11 +254,12 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
     await shot(page, "menu-telephone", isMobile);
     await page.keyboard.press("Escape");
   } else {
-    const haut = page.getByRole("banner");
-    await expect(haut.getByRole("link", { name: "Partages" })).toBeVisible();
-    await expect(haut.getByRole("link", { name: "Salons" })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("[data-nav-account]")).toBeVisible();
-    await shot(page, "ligne-du-haut-connecte", isMobile);
+    // Ordinateur : plein écran, sans barre du site ; la barre de profil en bas de la colonne
+    // (pseudo, logo vers le site, ⚙ avec les Paramètres).
+    await expect(page.locator("header.top")).toBeHidden();
+    await expect(page.locator("[data-salons-profil]")).toContainText(pseudo);
+    await expect(page.locator("[data-salons-profil] [data-salons-site]")).toHaveAttribute("href", "/");
+    await shot(page, "salons-colonne-connecte", isMobile);
   }
   await aller(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
@@ -303,12 +303,19 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   await expect(page.locator("[data-share-card]").filter({ hasText: "Note du compte" })).toHaveCount(1);
 
   // Se déconnecter (D42-73) : plus aucun salon ni partage du compte sur l'appareil ; puis le même pseudo à la création d'un autre compte : « Ce pseudo n'est pas disponible ».
-  await aller(page, "/rooms");
-  // Ordinateur : « Se déconnecter » est dans le menu du compte (au nom du pseudo, 4 décembre).
+  // Ordinateur : « Se déconnecter » est dans le menu du compte (au nom du pseudo, 4 décembre), dans
+  // la barre du site ; l'écran Salons, en plein écran (9 décembre, §1), n'a pas cette barre.
+  await aller(page, isMobile ? "/rooms" : "/shares");
   if (!isMobile) await page.locator("[data-nav-account]").click();
   await (isMobile ? page.locator("[data-tab-logout]") : page.locator("[data-nav-logout]")).click();
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.locator("[data-nav-logout], [data-tab-logout]")).toHaveCount(0);
+  // La fenêtre fermée rend son entrée d'historique (retour arrière) : attendre qu'elle soit partie.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  if (!isMobile) {
+    await expect(page).toHaveURL(/\/shares$/);
+    await aller(page, "/rooms");
+  }
   await expect(page.locator("[data-rooms-signin]")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await expect.poll(() => bases(page)).not.toContain("shhdrop-partages");

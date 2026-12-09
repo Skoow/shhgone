@@ -107,7 +107,8 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   // (D42-30) ; « Salon prêt » ne montre plus le lien de gestion.
   await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   await capture(page, "salon-pret");
   expect(await axe(page)).toEqual([]);
   // Lien et mot de passe affichés (jamais dans la barre d'adresse).
@@ -116,8 +117,6 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   expect(lien).toMatch(new RegExp(`^${shh.origin.replace(/[.]/g, "\\.")}/room#c[A-Za-z0-9_-]{43}$`));
   expect(mdp).toMatch(/^.{11}$/);
   expect(page.url()).not.toContain("#");
-  await expect(page.locator("[data-manage]")).toHaveCount(0);
-  await expect(page.locator("[data-kept]")).toContainText("Retrouvez ce salon dans Salons");
   // Lien de gestion gardé sur l'appareil (autre onglet du même navigateur). Nouvel onglet : la
   // liste de « Salons » est fermée jusqu'à la passkey du compte (décision du propriétaire du
   // 6 décembre : code d'accès retiré, confirmation par passkey sur Salons) ; le lien de gestion
@@ -156,9 +155,9 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   });
   await liste.close();
   expect(gestion).toMatch(/\/room#s[A-Za-z0-9_-]{43}$/);
-  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses
-  // finales, n° 2), avec le pseudo de son compte (choisi à l'inscription, D42-63).
-  await bouton(page, "Entrer dans le salon").click();
+  // Le créateur est entré tout seul, sans la page d'explication (décision du 6 décembre, réponses
+  // finales, n° 2 ; 9 décembre, §1 : plus de page « Salon prêt »), avec le pseudo de son compte (D42-63).
+  await expect(bouton(page, "Entrer dans le salon")).toHaveCount(0);
   await expect(fil(page)).toBeVisible();
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
 
@@ -236,11 +235,13 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(bulle(pageB, t1)).toContainText(pseudoA);
     const t2 = `Réponse de B ${r} https://exemple.org/page`;
     await saisie(pageB).fill("en train…");
-    await expect(page.getByText(`${pseudoB} écrit…`)).toBeVisible({ timeout: 15_000 });
+    await expect(zone(page).getByText(`${pseudoB} écrit…`)).toBeVisible({ timeout: 15_000 });
+    // En-tête (9 décembre, H2) : « Hugo écrit… » à la place de « N en ligne ».
+    await expect(page.locator("[data-salon-etat] [data-etat-ecrit]")).toHaveText(`${pseudoB} écrit…`);
     await saisie(pageB).fill("");
     // Réponse citée.
     await bulle(pageB, t1).getByRole("button", { name: "Actions du message" }).click();
-    await bulle(pageB, t1).getByRole("button", { name: "Répondre" }).click();
+    await bulle(pageB, t1).getByRole("menuitem", { name: "Répondre" }).click();
     await expect(pageB.getByText(`Réponse à ${pseudoA}`)).toBeVisible();
     await envoyer(pageB, t2);
     const chezA = bulle(page, `Réponse de B ${r}`);
@@ -254,11 +255,11 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(bulle(page, t1).locator(".coche")).toHaveText("Vu", { timeout: 30_000 });
     // Fiche « Infos » (v3 §14.2) : nos messages seulement, heure de chaque accusé par lecteur.
     await bulle(pageB, t1).getByRole("button", { name: "Actions du message" }).click();
-    await expect(bulle(pageB, t1).getByRole("button", { name: "Répondre" })).toBeVisible();
-    await expect(bulle(pageB, t1).getByRole("button", { name: "Infos" })).toHaveCount(0); // pas pour le message d'un autre
-    await bulle(pageB, t1).getByRole("button", { name: "Actions du message" }).click();
+    await expect(bulle(pageB, t1).getByRole("menuitem", { name: "Répondre" })).toBeVisible();
+    await expect(bulle(pageB, t1).getByRole("menuitem", { name: "Infos" })).toHaveCount(0); // pas pour le message d'un autre
+    await pageB.keyboard.press("Escape");
     await bulle(page, t1).getByRole("button", { name: "Actions du message" }).click();
-    await bulle(page, t1).getByRole("button", { name: "Infos", exact: true }).click();
+    await bulle(page, t1).getByRole("menuitem", { name: "Infos", exact: true }).click();
     const fiche = page.getByRole("dialog", { name: "Infos du message" });
     await expect(fiche.getByText(/^Envoyé : \d{1,2} h \d{2}$/)).toBeVisible();
     await expect(fiche.locator("li").filter({ hasText: pseudoB }).locator("dd")).toHaveText([/^\d{1,2} h \d{2}$/, /^\d{1,2} h \d{2}$/]);
@@ -272,7 +273,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(bulle(pageB, `Réponse de B ${r}`).locator(".reactions")).toContainText("👍 1", { timeout: 30_000 });
     // Modification (auteur seulement), puis retrait pour tous.
     await bulle(page, t1).getByRole("button", { name: "Actions du message" }).click();
-    await bulle(page, t1).getByRole("button", { name: "Modifier" }).click();
+    await bulle(page, t1).getByRole("menuitem", { name: "Modifier" }).click();
     const t1b = `Bonjour corrigé ${r}`;
     await saisie(page).fill(t1b);
     await zone(page).getByRole("button", { name: "Envoyer", exact: true }).click();
@@ -282,8 +283,8 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await envoyer(page, t3);
     await expect(fil(pageB).locator("p.texte").getByText(t3, { exact: true })).toBeVisible({ timeout: 30_000 });
     await bulle(page, t3).getByRole("button", { name: "Actions du message" }).click();
-    await bulle(page, t3).getByRole("button", { name: "Retirer pour tous" }).click();
-    await page.getByRole("button", { name: "Retirer pour tous" }).last().click(); // confirmation
+    await bulle(page, t3).getByRole("menuitem", { name: "Retirer pour tous" }).click();
+    await page.getByRole("dialog", { name: "Retirer pour tous" }).getByRole("button", { name: "Retirer pour tous" }).click(); // confirmation
     await expect(fil(pageB).locator("p.texte").getByText(t3, { exact: true })).toHaveCount(0, { timeout: 30_000 });
     await expect(fil(pageB).getByText("Message retiré").first()).toBeVisible();
     // --- Pièces : une image affichée chez B, un document enregistré chez B ---------------
@@ -326,11 +327,14 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(fil(page).getByText("message.txt", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(saisie(pageB)).toHaveValue("");
     // Silencieux (v3 §14.4) : 1 h, puis son réactivé.
-    await option(page, "Couper le son des nouveaux messages");
+    await option(page, "Paramètres du salon");
+    await page.locator('[data-opt-notif="couper"]').click();
     await bouton(page, "Pendant 1\u202fh").click();
     await expect(page.locator("[data-salon] .muet")).toBeVisible(); // cloche barrée sous le titre
-    await option(page, "Réactiver le son");
+    await option(page, "Paramètres du salon");
+    await page.locator('[data-opt-notif="reactiver"]').click();
     await expect(page.locator("[data-salon] .muet")).toHaveCount(0);
+    await page.keyboard.press("Escape");
     // Écran « Fichiers » : les pièces, du plus récent au plus ancien.
     await option(pageB, "Fichiers");
     await expect(pageB.getByRole("dialog").getByText(nomDoc, { exact: true })).toBeVisible();
@@ -367,43 +371,32 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(fil(pageB).locator("li.msg.album .auteur")).toHaveCount(0);
     await fil(pageB).locator("li.msg.album").last().scrollIntoViewIfNeeded();
     await captureB("salon-album");
-    // Mode sélection dans la conversation (v3 §14.3) : appui long sur une photo de l'album, toucher
-    // sur la seconde, « Télécharger (2) » en une archive .zip ; puis au clavier (menu « Sélectionner »).
-    // Appui maintenu jusqu'à l'entrée en sélection (minuteur de 500 ms du site), puis relâché : sous
-    // charge, un relâchement à heure fixe (800 ms) pouvait passer avant le minuteur en retard
-    // (Chromium traite les entrées avant les minuteurs) et l'annuler. Photos décodées d'abord : leur
-    // taille ne change plus le fil (défilement automatique) entre la visée et l'appui.
+    // Appui long au doigt sur une photo de l'album : le menu du message (9 décembre, H1), fond
+    // flouté, bulle nette ; pilule des réactions au-dessus, carte des actions dessous, dans l'écran.
+    // Échap le ferme et rend le focus au ⋮. Choisir plusieurs pièces se fait dans « Fichiers » (M).
     const photo1 = fil(pageB).locator("li.msg.album").first().locator(".bulle");
     await expect.poll(() => fil(pageB).locator("li.msg.album img.img").evaluateAll((l) => l.every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
-    await photo1.hover();
-    await pageB.mouse.down();
-    const barre = pageB.getByRole("group", { name: "Sélection" });
-    await expect(barre.getByText(/Pièces choisies\s*: 1\b/u)).toBeVisible();
-    await pageB.mouse.up();
-    // Le relâchement qui suit l'appui long ne coche ni ne décoche rien.
-    await expect(barre.getByText("Pièces choisies : 1")).toBeVisible();
-    await fil(pageB).locator("li.msg.album").nth(1).locator(".bulle").click();
-    await expect(barre.getByText("Pièces choisies : 2")).toBeVisible();
-    await captureB("salon-selection");
+    const b1 = (await photo1.boundingBox())!;
+    const doigt = { pointerType: "touch", button: 0, isPrimary: true, clientX: b1.x + 12, clientY: b1.y + 12 };
+    await photo1.dispatchEvent("pointerdown", doigt);
+    const menuMsg = pageB.locator("[data-menu-msg]");
+    await expect(menuMsg.getByRole("menu")).toBeVisible();
+    await photo1.dispatchEvent("pointerup", doigt);
+    await expect(menuMsg.getByRole("menuitem").first()).toHaveText("Répondre");
+    await expect(menuMsg.getByRole("menuitem").first()).toBeFocused();
+    await expect(menuMsg.getByRole("group", { name: "Réagir" }).getByRole("button", { name: "Réagir avec un autre émoji" })).toBeVisible();
+    const vue = pageB.viewportSize()!;
+    for (const boite of [await menuMsg.locator(".pilule").boundingBox(), await menuMsg.locator(".carte").boundingBox()]) {
+      expect(boite!.x).toBeGreaterThanOrEqual(0);
+      expect(boite!.y).toBeGreaterThanOrEqual(0);
+      expect(boite!.x + boite!.width).toBeLessThanOrEqual(vue.width);
+      expect(boite!.y + boite!.height).toBeLessThanOrEqual(vue.height);
+    }
+    await captureB("salon-menu-message");
     expect(await axe(pageB)).toEqual([]);
-    const zipAlbum = pageB.waitForEvent("download");
-    await barre.getByRole("button", { name: "Télécharger (2)", exact: true }).click();
-    const octetsAlbum = readFileSync((await (await zipAlbum).path())!);
-    expect(octetsAlbum.includes(Buffer.from(`album-1-${r}.jpg`))).toBe(true);
-    expect(octetsAlbum.includes(Buffer.from(`album-2-${r}.jpg`))).toBe(true);
-    expect(octetsAlbum.includes(Buffer.from(nomDoc))).toBe(false);
-    await expect(barre).toHaveCount(0);
-    const doc = fil(pageB).locator("li").filter({ hasText: nomDoc });
-    await doc.getByRole("button", { name: "Actions du message" }).focus();
-    await pageB.keyboard.press("Enter");
-    await doc.getByRole("button", { name: "Sélectionner", exact: true }).focus();
-    await pageB.keyboard.press("Enter");
-    await expect(pageB.getByRole("checkbox", { name: `Choisir ${nomDoc}` })).toBeFocused();
-    await expect(barre.getByText("Pièces choisies : 1")).toBeVisible();
-    await pageB.keyboard.press("Space");
-    await expect(barre.getByText("Pièces choisies : 0")).toBeVisible();
     await pageB.keyboard.press("Escape");
-    await expect(barre).toHaveCount(0);
+    await expect(menuMsg).toHaveCount(0);
+    await expect(fil(pageB).locator("li.msg.album").first().locator("[data-plus]")).toBeFocused();
 
     // Captures (preuve) et audit d'accessibilité (WCAG 2.1 A et AA) des écrans du salon.
     await capture(page, "salon-conversation");
@@ -418,11 +411,13 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(fil(pageB).getByText(`${pseudoA} a réglé l'effacement des messages`)).toBeVisible({ timeout: 30_000 });
     // Le code de A vu par A et par B est le même (5 groupes de 5 chiffres).
     await page.getByText(`Code de vérification — ${pseudoA}`).click();
-    const codeChezA = (await page.locator(".chiffres").first().textContent())!.trim();
+    // Mon code est dans ma ligne (9 décembre, K) ; chaque code se lit dans son propre détail.
+    const codeDe = (p: Page, nom: string) => p.locator("details").filter({ hasText: `Code de vérification — ${nom}` }).locator(".chiffres");
+    const codeChezA = (await codeDe(page, pseudoA).textContent())!.trim();
     expect(codeChezA).toMatch(/^\d{5}( \d{5}){4}$/);
     if (!(await pageB.getByRole("dialog", { name: "Paramètres du salon" }).isVisible())) await option(pageB, "Paramètres du salon");
     await pageB.getByText(`Code de vérification — ${pseudoA}`).click();
-    await expect(pageB.locator(".chiffres").first()).toHaveText(codeChezA);
+    await expect(codeDe(pageB, pseudoA)).toHaveText(codeChezA);
     await bouton(pageB, "J'ai comparé ce code").click();
     await expect(pageB.getByText(`Code de vérification — ${pseudoA} · Code vérifié`)).toBeVisible();
     await captureB("salon-participants");

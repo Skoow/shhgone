@@ -19,18 +19,33 @@
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
   import AvantSalon from "./AvantSalon.svelte";
-  import { confirmation, confirmationAvantSalon, confirmationEnPreparation, type Resultat } from "../../salon/confirmation.svelte";
+  import { confirmation, confirmationAvantSalon, confirmationAvantSalonRequise, confirmationEnPreparation, type Resultat } from "../../salon/confirmation.svelte";
+  import { marquerEntree, salonOuvert } from "./ouvert.svelte";
 
   const reste = $derived(Math.max(0, (vue.finMs - Date.now()) / 1000));
 
   let garde = $state<"attente" | "oui" | "non">("attente");
+  /** Entrée directe en cours (rien à confirmer) : la carte « Salon prêt » ne s'affiche pas. */
+  let auto = $state(untrack(() => !confirmationAvantSalonRequise()));
   $effect(() => {
     untrack(() => {
       const p = vue.pret;
       if (!p) return;
       // Nom tapé à la création gardé tout de suite (SALON-ACCES-13) : « Salons » distingue les
       // salons même si le créateur n'y entre pas encore (chiffré comme le reste de l'entrée).
-      void garderPartage({ sorte: "salon", gestion: p.gestion, invitation: p.lien, creeLe: Date.now(), echeance: Math.round(vue.finMs), nom: vue.nom ?? "" }).then((id) => (garde = id ? "oui" : "non"));
+      void garderPartage({ sorte: "salon", gestion: p.gestion, invitation: p.lien, creeLe: Date.now(), echeance: Math.round(vue.finMs), nom: vue.nom ?? "" }).then((id) => {
+        garde = id ? "oui" : "non";
+        if (!id) return void (auto = false);
+        // Écran de messagerie (conception du 9 décembre, §1) : le salon est la ligne ouverte de la
+        // liste, et « Suivant » après « Précédent » le rouvre depuis la liste (jamais « Lien incomplet »).
+        salonOuvert.id = id;
+        marquerEntree(id);
+        // La page « Salon prêt » disparaît : salon gardé dans la liste et rien à confirmer, le
+        // créateur entre aussitôt ; « Invitez » (lien, mot de passe) l'attend en tête du fil. Sinon
+        // (lien de gestion à garder soi-même, passkey à confirmer), cette page reste le repli.
+        if (auto && !confirmationAvantSalonRequise()) void entrer().finally(() => (auto = false));
+        else auto = false;
+      });
     });
   });
   // Plus de bouton « Partager le lien » (décision du propriétaire du 9 décembre, remplace
@@ -47,7 +62,9 @@
   }
 </script>
 
-{#if vue.pret}
+{#if vue.pret && auto}
+  <p class="note" aria-busy="true" data-salon-entree-auto>…</p>
+{:else if vue.pret}
   <!-- Point 18 (4 décembre) : plus de ligne des places ; l'heure de fin et le temps restant, et
        pourquoi il est un peu plus court que la durée choisie (fin arrondie au quart d'heure
        inférieur par le serveur, D42-63 : un salon ne vit jamais plus que la durée choisie).

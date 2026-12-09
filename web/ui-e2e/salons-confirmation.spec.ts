@@ -74,7 +74,8 @@ test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passk
   await expect(bouton(page, "Créer le salon")).toBeEnabled({ timeout: 30_000 });
   requetes.length = 0;
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   expect(requetes[0]).toContain("/api/account/reauth/finish");
   expect(requetes[0]).toContain('"but":"salons"');
 

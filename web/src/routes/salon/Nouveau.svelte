@@ -119,7 +119,9 @@
       if ((e.code === "limite" || e.code === "jour" || e.code === "debit") && e.retryS) attendreJusqua = Date.now() + e.retryS * 1000;
       return;
     }
-    navigate("/room");
+    // Écran de messagerie (9 décembre) : le salon créé remplace la page de création dans
+    // l'historique ; Précédent ramène à la liste, pas au formulaire.
+    navigate("/room", { replace: true });
   }
 
   function texteErreur(e: ErreurCreation): string {

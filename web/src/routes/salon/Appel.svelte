@@ -295,7 +295,7 @@
         <span aria-hidden="true">{t("salon.appel.decrocher")}</span>
       </span>
       <span class="choix-rond">
-        <button type="button" class="rond rouge" aria-label={t("salon.appel.refuser")} onclick={() => S.appel()?.refuser()}><PhoneOff size={26} aria-hidden="true" /></button>
+        <button type="button" class="rond rouge" aria-label={t("salon.appel.refuser")} onclick={() => S.refuserAppel()}><PhoneOff size={26} aria-hidden="true" /></button>
         <span aria-hidden="true">{t("salon.appel.refuser")}</span>
       </span>
     </div>

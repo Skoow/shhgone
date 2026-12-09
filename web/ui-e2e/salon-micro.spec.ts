@@ -107,11 +107,10 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
   await inscrire(page, shh.origin, `Camille${randomBytes(1).toString("hex")}`);
   await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses finales, n° 2).
-  await bouton(page, "Entrer dans le salon").click();
   await expect(page.getByRole("log")).toBeVisible();
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
 

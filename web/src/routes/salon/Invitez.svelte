@@ -1,0 +1,104 @@
+<script lang="ts">
+  // « Invitez » (conception du 9 décembre, §1, création) : la page « Salon prêt » disparaît ; le
+  // salon s'ouvre aussitôt avec cette carte en tête du fil (lien, mot de passe, copier, QR code
+  // replié), retrouvée ensuite dans ⋮ → Inviter. Le mot de passe n'est connu qu'à la création ou à
+  // un nouveau lien (jamais gardé sur l'appareil ni dans la liste) : sans lui, la carte propose un
+  // nouveau lien d'invitation (créateur), avec la même confirmation que les Paramètres du salon.
+  import { t } from "../../i18n/i18n.svelte";
+  import * as S from "../../salon/salon.svelte";
+  import { vue } from "../../salon/salon.svelte";
+  import { texteDebit } from "../../ui/debit-texte";
+  import CopyField from "../../ui/CopyField.svelte";
+  import InlineConfirm from "../../ui/InlineConfirm.svelte";
+  import QrCode from "../../ui/QrCode.svelte";
+  import { X } from "../../ui/Icon";
+
+  /** `onfermer` : carte dans le fil, avec ×. Sans lui : contenu de la feuille « Inviter ». */
+  let { onfermer }: { onfermer?: () => void } = $props();
+  const uid = $props.id();
+  const invitation = $derived(vue.nouvelleInvitation ?? vue.pret);
+  let message = $state("");
+  async function nouveauLien(): Promise<void> {
+    const e = await S.exclureSiege();
+    message = e === null ? "" : e === "rate" ? texteDebit() : e === "occupied" || e === "offre_requise" || e === "palier" ? t(`salon.gestion.err.${e}`) : t("salon.gestion.err.generique");
+  }
+</script>
+
+<section class={["invitez", { carte: !!onfermer }]} aria-labelledby="{uid}-t" data-invitez={onfermer ? "carte" : "feuille"}>
+  {#if onfermer}
+    <div class="tete">
+      <h2 id="{uid}-t">{t("salon.inviter.titre")}</h2>
+      <button type="button" class="fermer" aria-label={t("salon.inviter.masquer")} onclick={onfermer} data-invitez-fermer><X size={18} aria-hidden="true" /></button>
+    </div>
+  {:else}
+    <h2 id="{uid}-t" class="sr-only">{t("salon.inviter.titre")}</h2>
+  {/if}
+  {#if invitation}
+    <CopyField label={t("salon.ready.link")} value={invitation.lien} />
+    <CopyField label={t("salon.ready.password")} value={invitation.mdp} whole />
+    <p class="info-note" data-mdp-note>{t("salon.ready.password.hint")}</p>
+    <details class="qr">
+      <summary>{t("salon.inviter.qr")}</summary>
+      <QrCode text={invitation.lien} label={t("salon.ready.qr")} />
+    </details>
+  {:else if vue.createur}
+    <p class="info-note" data-invitez-sans>{t("salon.inviter.sans")}</p>
+    <InlineConfirm label={t("salon.invitation.nouvelle")} message={t("salon.invitation.confirm")} confirmLabel={t("salon.invitation.nouvelle")} kind="warn" triggerVariant="secondary" onconfirm={nouveauLien} />
+    {#if message}<p class="note" role="status">{message}</p>{/if}
+  {/if}
+</section>
+
+<style>
+  .invitez {
+    display: grid;
+    gap: var(--sp-3);
+  }
+  .carte {
+    margin: var(--sp-3) auto;
+    width: min(100%, 440px);
+    padding: var(--sp-4);
+    border-radius: 16px;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .tete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+    margin: -6px -6px 0 0;
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
+  }
+  .fermer {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .fermer:focus-visible {
+    outline: 2px solid var(--accent-text);
+  }
+  p {
+    margin: 0;
+  }
+  .qr summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .qr :global(svg) {
+    max-width: 200px;
+  }
+</style>

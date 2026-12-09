@@ -30,7 +30,7 @@
   import { Compte, Connexion, Inscription, Recuperation, coffreRecule, sessionFermee, commanderOffre, connecte, connecteApresRestauration, pseudoCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour, ecrireTheme, themeDuCompte } from "./routes/compte/pages";
   // Écrans du salon : seulement si __SALONS__ (site avec compte, hors démo) ; sans lui,
   // le greffon shh-salons remplace ce module par pages.off.ts (aucun écran, aucun client).
-  import { Salon, SalonNouveau } from "./routes/salon/pages";
+  import { Messagerie } from "./routes/salon/pages";
 
   // UI §9 : vérifié une fois, avant toute route. Sans ces capacités, aucune route ne démarre
   // (ni lecture du lien, ni requête).
@@ -176,9 +176,13 @@
     <!-- Ouverture rechargée sous « / » : la page part vers « /s » (onRoute), rien n'est affiché ici. -->
   {:else if router.current.name === "envois"}
     <Partages />
-  {:else if router.current.name === "salons"}
-    <!-- « Mes salons » (28 novembre) : seulement avec __SALONS__ (match() ne rend pas la route sans). -->
-    <Partages sorte="salon" />
+  {:else if router.current.name === "salons" || router.current.name === "salon" || router.current.name === "salonnouveau"}
+    <!-- Salons (28 novembre ; messagerie, conception du 9 décembre, §1) : seulement avec __SALONS__
+         (match() ne rend pas ces routes sans). Une seule branche pour la liste, un salon et la
+         création, avec ou sans compte : passer de l'un à l'autre garde la liste montée, et la session
+         du compte restaurée après le chargement ne remonte pas le salon (le lien n'est lu qu'une
+         fois). Sans compte, un salon s'ouvre seul, sans liste (Messagerie.svelte). -->
+    <Messagerie ecran={router.current.name} connecte={connected} />
   {:else if router.current.name === "inscription"}
     <Inscription />
   {:else if router.current.name === "recuperation"}
@@ -191,10 +195,6 @@
     <!-- /account sans session : la connexion (conception §12.4) ; la page de connexion
          avec session : la même page dit « connecté ». -->
     <Connexion />
-  {:else if router.current.name === "salon"}
-    <Salon />
-  {:else if router.current.name === "salonnouveau"}
-    <SalonNouveau />
   {:else if router.current.name === "achat"}
     <!-- Achat d'une offre payante (D42-65 : compte exigé) : seulement avec __COMPTES__. -->
     <Achat compte={{ connecte, commander: commanderOffre }} {connecteApresRestauration} />

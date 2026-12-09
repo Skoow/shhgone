@@ -46,6 +46,7 @@ import { apresRetrait, sansMessage } from "./journal";
 import { cadenceEtat, type CadenceEtat } from "./cadence-etat";
 import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
+import { SuiviAppel } from "./suivi-appel";
 import { createZip, zipName, ZIP_BLOB_MAX_SMALL } from "../zip/store-zip";
 import { cleMembreLocal, indexMembre } from "../engine/index";
 import { KDF_CREATE } from "../engine/pure";
@@ -294,6 +295,21 @@ export function conversation(): Conversation | null {
 /** Appel du salon (état lu après `vue.rev`), ou null hors d'un salon. */
 export function appel(): Appel | null {
   return s?.appel ?? null;
+}
+
+// Lignes système des appels (conception du 9 décembre, §3), une suite par session, locale.
+const suivis = new WeakMap<Session, SuiviAppel>();
+function suivreAppel(x: Session): void {
+  const a = x.appel;
+  if (!a || !x.conv || !x.client) return;
+  let suivi = suivis.get(x);
+  if (!suivi) suivis.set(x, (suivi = new SuiviAppel(x.client.siege, () => performance.now())));
+  for (const e of suivi.suivre({ etat: a.etat, sonnerie: a.sonnerie, manque: a.manque, camera: a.camera })) x.conv.appel(e.sorte, e.siege, e.video, e.dureeS);
+}
+/** « Refuser » l'appel qui sonne : la ligne du fil dit « refusé », pas « manqué ». */
+export function refuserAppel(): void {
+  if (s) suivis.get(s)?.refuse();
+  s?.appel?.refuser();
 }
 export function moteur(): SalonEngine | null {
   return s?.eng ?? null;
@@ -990,7 +1006,10 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
       const t = setTimeout(f, ms);
       return () => clearTimeout(t);
     },
-    change: () => vue.rev++,
+    change: () => {
+      vue.rev++;
+      suivreAppel(x);
+    },
     annonce: (a) => signalAppel(a),
     // Mode silencieux : la carte d'appel s'affiche, sans son ni vibration (APPELS-11).
     sonnerie: (m) => sonnerieAppel(m === "entrant" && enSilence(vue.silence, Date.now()) ? null : m),

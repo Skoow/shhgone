@@ -109,7 +109,14 @@ export type Systeme = { fige?: Fige } & (
    * le serveur (0x11) est un message qu'il avait reçu ; sinon null (« Des messages ont expiré »).
    */
   | { k: "sys"; cle: string; quoi: "expires"; siege: number; n: number | null }
+  /**
+   * Appel (conception du 9 décembre, §3), vu sur cet appareil seulement (rien n'est envoyé) :
+   * lancé (`siege` : qui appelle), rejoint (par nous), refusé (par nous), manqué (il a sonné sans
+   * nous), terminé pour nous (`dureeS` : notre temps dans l'appel).
+   */
+  | { k: "sys"; cle: string; quoi: "appel"; siege: number; sorte: SorteAppel; video: boolean; dureeS?: number }
 );
+export type SorteAppel = "lance" | "rejoint" | "refuse" | "manque" | "fin";
 
 export type Element = Bulle | Systeme;
 type SansCle<T> = T extends unknown ? Omit<T, "cle"> : never;
@@ -713,6 +720,12 @@ export class Conversation {
   /** Alerte du salon lui-même avant sa fin (calculée sur l'appareil, fermeture.ts). */
   fermeture(minutes: number): void {
     this.#sys({ k: "sys", quoi: "fermeture", siege: this.moi, minutes });
+    this.#change();
+  }
+
+  /** Événement d'un appel, en ligne système (§3 du 9 décembre) ; local à cet appareil. */
+  appel(sorte: SorteAppel, siege: number, video: boolean, dureeS?: number): void {
+    this.#sys({ k: "sys", quoi: "appel", siege, sorte, video, ...(dureeS === undefined ? {} : { dureeS }) });
     this.#change();
   }
 

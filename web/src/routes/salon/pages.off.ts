@@ -7,3 +7,4 @@ const absente = (() => {
 }) as unknown as Component;
 export const Salon = absente;
 export const SalonNouveau = absente;
+export const Messagerie = absente;

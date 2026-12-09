@@ -30,7 +30,10 @@
   // Lignes recalculées à chaque changement du fil (conversation.ts n'est pas réactif lui-même).
   const lignes = $derived.by(() => {
     void vue.rev;
-    return [...conv.presents].sort((a, b) => a - b).map((s) => ({ s, nom: nom(s), couleur: conv.couleur(s), enLigne: conv.presence.get(s)?.enLigne === true, vu: texteVu(conv.presence.get(s), maintenant, lang), aAvatar: !!conv.avatars.get(s), code: S.code(s), verifie: S.verifie(s) }));
+    // Une ligne par membre, sans doublon (9 décembre, K) : la mienne est en tête (photo modifiable),
+    // puis les autres, en ligne d'abord (comme l'ancienne colonne des participants).
+    const enLigne = (s: number) => conv.presence.get(s)?.enLigne === true;
+    return [...conv.presents].filter((s) => s !== conv.moi).sort((a, b) => Number(enLigne(b)) - Number(enLigne(a)) || a - b).map((s) => ({ s, nom: nom(s), couleur: conv.couleur(s), enLigne: enLigne(s), vu: texteVu(conv.presence.get(s), maintenant, lang), aAvatar: !!conv.avatars.get(s), code: S.code(s), verifie: S.verifie(s) }));
   });
 
   // Exclusion (spec §39.5, v3) : réservée au créateur, jamais sur lui-même.
@@ -53,6 +56,8 @@
   const connecte = $derived(vue.connexion === "ouvert");
   const pseudoCompte = __COMPTES__ && S.pseudoPropose() !== "" && vue.monPseudo === S.pseudoPropose();
   let photo = $state<Uint8Array | null>(S.maPhoto());
+  // Mon code de vérification, dans ma ligne (9 décembre, K : plus de ligne en double pour moi).
+  const monCode = $derived((void vue.rev, S.code(conv.moi)));
   let edition = $state(false);
   let nouveau = $state("");
   let erreurPseudo = $state("");
@@ -104,10 +109,10 @@
 </script>
 
 <section class="moi" aria-labelledby="salon-moi-titre" data-salon-moi>
-  <h2 id="salon-moi-titre" class="titre-moi">{t("salon.moi.titre")}</h2>
+  <h2 id="salon-moi-titre" class="sr-only">{t("salon.moi.titre")}</h2>
   <AvatarPicker bind:photo initiale={[...(vue.monPseudo ?? "").trim()][0] ?? ""} libelle={t("salon.avatar.photo")} onchange={changerPhoto}>
     {#if pseudoCompte}
-      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong><span class="note">{t("salon.moi.pseudo.compte")}</span></p>
+      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong>{" "}({t("salon.room.you")}){#if vue.createur}<span class="couronne" role="img" aria-label={t("salon.room.creator")} data-couronne><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}</p>
     {:else if edition}
       <div class="edition">
         <TextField
@@ -139,14 +144,20 @@
         </div>
       </div>
     {:else}
-      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong></p>
+      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong>{" "}({t("salon.room.you")}){#if vue.createur}<span class="couronne" role="img" aria-label={t("salon.room.creator")} data-couronne><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}</p>
       <Button dense variant="secondary" onpress={ouvrirEdition}>{t("salon.moi.pseudo.changer")}</Button>
     {/if}
   </AvatarPicker>
   {#if erreurPhoto}<p class="err" role="alert">{erreurPhoto}</p>{/if}
+  {#if monCode}
+    <details class="code">
+      <summary>{t("salon.code.voir", { nom: vue.monPseudo ?? "" })}</summary>
+      <p class="chiffres" translate="no">{monCode}</p>
+    </details>
+  {/if}
 </section>
 
-<ul class="membres">
+<ul class="membres" data-membres>
   {#each lignes as l (l.s)}
     <li class={`c${l.couleur}`}>
       <!-- Connexion perdue (CONV-16) : présence inconnue, aucune pastille. -->
@@ -180,9 +191,13 @@
     <p class="note">{t("salon.colle.ou")}</p>
   </details>
 {/if}
+<!-- Codes de vérification (9 décembre, K) : une ligne, le reste dans un détail replié (ⓘ). -->
 <section class="codes" aria-label={t("salon.code.titre")}>
-  <p class="note">{t("salon.code.inciter")}</p>
-  <p class="note">{t("salon.code.createur")}</p>
+  <p class="info-note" data-codes-note>{t("salon.code.comparer")}</p>
+  <details class="code plus">
+    <summary><span aria-hidden="true">ⓘ </span>{t("salon.code.plus")}</summary>
+    <p class="info-note">{t("salon.code.createur")}</p>
+  </details>
 </section>
 <Gestion />
 
@@ -293,11 +308,6 @@
     margin-bottom: var(--sp-5);
     padding-bottom: var(--sp-4);
     border-bottom: 1px solid var(--hair);
-  }
-  .titre-moi {
-    margin: 0;
-    font-size: 0.9375rem;
-    font-weight: 650;
   }
   .compte {
     display: grid;

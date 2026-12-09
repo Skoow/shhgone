@@ -31,6 +31,19 @@ describe("conversation", () => {
     expect(c.elements).toEqual([expect.objectContaining({ k: "sys", quoi: "fermeture", minutes: 15 })]);
     expect(bulles(c)).toEqual([]);
   });
+  it("appel (§3 du 9 décembre) : ligne système locale, jamais une bulle ; durée gardée pour « terminé »", () => {
+    const c = conv();
+    c.appel("lance", 1, true);
+    c.appel("manque", 1, false);
+    c.appel("fin", 0, false, 125);
+    expect(c.elements).toEqual([
+      expect.objectContaining({ k: "sys", quoi: "appel", sorte: "lance", siege: 1, video: true }),
+      expect.objectContaining({ k: "sys", quoi: "appel", sorte: "manque", siege: 1, video: false }),
+      expect.objectContaining({ k: "sys", quoi: "appel", sorte: "fin", siege: 0, dureeS: 125 }),
+    ]);
+    expect(c.elements[0]).not.toHaveProperty("dureeS");
+    expect(bulles(c)).toEqual([]);
+  });
   it("modif et retrait : de l'auteur seulement", () => {
     const c = conv();
     c.message(5, 1, 3, env(1, { k: "texte", x: "a" }));

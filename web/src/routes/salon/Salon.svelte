@@ -23,6 +23,10 @@
   import Conversation from "./Conversation.svelte";
   import Termine from "./Termine.svelte";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
+  import { chargerPartages, mesPartages } from "../../storage/partages.svelte";
+  import { estActif, fragmentInvitation } from "../../storage/partages";
+  import { confirmation, listeApresChargement } from "../../salon/confirmation.svelte";
+  import { marquerEntree, ouvrable, prendreIdConfie, salonDeLEntree, salonOuvert } from "./ouvert.svelte";
 
   const lang = $derived(getLang());
   let mdp = $state("");
@@ -65,13 +69,41 @@
     else if (f?.sorte === "s") void ouvrirGestion(f.cle).finally(() => f.cle.fill(0));
   }
 
+  /**
+   * « Suivant » après « Précédent » (défaut vu le 9 décembre : « Lien incomplet », la clé n'étant
+   * plus dans l'adresse) : l'entrée d'historique dit quel salon de la liste était ouvert ; il est
+   * rouvert depuis la liste du compte (liste fermée : la passkey d'abord), sans page d'erreur.
+   * Salon absent de la liste ou terminé : retour à la liste.
+   */
+  const entree = salonDeLEntree();
+  let reouverture = $state<"non" | "attente" | "fermee">(entree !== null ? "attente" : "non");
+  async function rouvrirDeLaListe(id: string): Promise<void> {
+    reouverture = "attente";
+    await listeApresChargement();
+    await chargerPartages();
+    if (vue.etape !== "vide") return void (reouverture = "non");
+    if (mesPartages.mode === "compte" && confirmation.statut === "fermee") return void (reouverture = "fermee");
+    reouverture = "non";
+    const p = mesPartages.liste.find((x) => x.id === id);
+    if (!p || !estActif(p, Date.now()) || !ouvrable(p)) return navigate("/rooms", { replace: true });
+    salonOuvert.id = id;
+    ouvrirFragment(fragmentInvitation(p.invitation));
+  }
+
   onMount(() => {
     // Lien remis en mémoire par une page du site (jamais dans l'adresse), sinon celui de l'adresse,
     // sinon celui gardé pour cet onglet (page rechargée : décision n° 4 du 6 décembre).
     const confie = reprendreFragment();
+    const deLaListe = prendreIdConfie();
     const onglet = lienDeLOnglet();
+    // Salon ouvert depuis la liste : son entrée d'historique garde l'identifiant de l'entrée
+    // (jamais le lien), pour que « Suivant » après « Précédent » le rouvre (conception du 9 décembre).
+    if (confie !== null && deLaListe !== null) marquerEntree(deLaListe);
+    // Lien venu d'ailleurs (adresse, autre page) : aucune ligne de la liste n'est « ouverte ».
+    if (deLaListe === null && entree === null) salonOuvert.id = null;
     if (confie !== null) untrack(() => ouvrirFragment(confie));
     else if (location.hash !== "") untrack(lireLien);
+    else if (entree !== null && untrack(() => vue.etape) === "vide") void untrack(() => rouvrirDeLaListe(entree));
     // Seulement sans salon en cours dans la page : juste après « Créer le salon », la page arrive
     // ici sur « Salon prêt » (lien et mot de passe à copier) et ne doit pas le recouvrir par
     // l'écran du mot de passe de l'invitation.
@@ -163,7 +195,13 @@
 <svelte:window onhashchange={lireLien} />
 
 
-{#if vue.etape === "conversation"}
+{#if reouverture === "attente" && vue.etape === "vide"}
+  <Cadre titre={t("salon.join.title")}><p class="note" aria-busy="true" data-salon-reouverture>…</p></Cadre>
+{:else if reouverture === "fermee" && vue.etape === "vide"}
+  <Cadre titre={t("salon.join.title")}>
+    <ConfirmationSalons onok={() => (entree !== null ? rouvrirDeLaListe(entree) : Promise.resolve())} />
+  </Cadre>
+{:else if vue.etape === "conversation"}
   <Conversation />
 {:else if vue.etape === "explication"}
   <Explication />

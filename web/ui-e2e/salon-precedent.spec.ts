@@ -68,8 +68,8 @@ test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « D
   await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
   await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
-  await bouton(page, "Entrer dans le salon").click();
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   await expect(fil(page)).toBeVisible();
   await saisie(page).fill("bonjour");
   await zone(page).getByRole("button", { name: "Envoyer", exact: true }).click();
@@ -89,18 +89,31 @@ test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « D
   await expect(question(page)).toHaveCount(0);
   await expect(page).not.toHaveURL(url);
   expect(nDeparts()).toBe(0);
-  // Retour dans le salon : la clé n'est plus dans l'adresse (retirée à l'entrée), donc « Suivant »
-  // mène à « Lien incomplet » ; on rouvre par « Ouvrir mes salons » : toujours le créateur, sa place
-  // n'a pas été libérée et son message est là.
+  // « Suivant » (défaut vu le 9 décembre : « Lien incomplet », la clé n'étant plus dans l'adresse) :
+  // le salon est rouvert depuis la liste du compte, sans page d'erreur ; toujours le créateur, sa
+  // place n'a pas été libérée et son message est là.
   await page.goForward();
-  await expect(fil(page).or(bouton(page, "Ouvrir mes salons"))).toBeVisible({ timeout: 30_000 });
-  if (await bouton(page, "Ouvrir mes salons").isVisible()) {
-    await bouton(page, "Ouvrir mes salons").click();
-    await confirmerSalons(page);
-    await page.locator("[data-share-card][data-sorte=salon] button[data-room-open]").click();
-  }
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-salon-message]")).toHaveCount(0);
   await expect(fil(page).locator("p.texte").getByText("bonjour", { exact: true })).toBeVisible();
+  expect(page.url()).not.toContain("#");
+
+  // Depuis la liste (téléphone : plein écran) : une ligne rouvre le salon ; Précédent revient à la
+  // liste, Suivant rouvre le salon, toujours sans page d'erreur ni départ.
+  // ‹ de l'en-tête : la liste, sans question ni départ.
+  await page.locator("[data-salon-retour]").click();
+  await expect(page.locator("[data-salons-liste]")).toBeVisible();
+  await confirmerSalons(page);
+  await page.locator("[data-share-card][data-sorte=salon] button[data-room-open]").click();
+  await expect(fil(page)).toBeVisible({ timeout: 30_000 });
+  await page.goBack();
+  await expect(page.locator("[data-salons-liste]")).toBeVisible();
+  await expect(fil(page)).toHaveCount(0);
+  await page.goForward();
+  await expect(fil(page)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-salon-message]")).toHaveCount(0);
+  await expect(fil(page).locator("p.texte").getByText("bonjour", { exact: true })).toBeVisible();
+  expect(nDeparts()).toBe(0);
 
   // Détruire : une seule confirmation (texte court, « Détruire » et « Annuler »), puis c'est fait.
   await (await menu(page)).getByRole("button", { name: "Détruire le salon", exact: true }).click();
@@ -117,10 +130,10 @@ test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitt
   await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
   await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
 
   const ctxB = await browser.newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
@@ -159,7 +172,10 @@ test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitt
     await expect(question(b)).toHaveCount(0);
     await expect(fil(b)).toHaveCount(0);
     expect(nDeparts()).toBe(0);
-    await expect(page.locator("#salon-presents")).toContainText(pseudo);
+    await page.locator("[data-salon-options]").click();
+    await page.locator("[data-opt-params]").click();
+    await expect(page.locator("#salon-params [data-membres]")).toContainText(pseudo);
+    await page.keyboard.press("Escape");
 
     // Retour par le lien et le mot de passe (même onglet), puis « Quitter le salon » : une confirmation.
     await b.goForward();

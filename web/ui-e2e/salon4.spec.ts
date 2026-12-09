@@ -124,11 +124,10 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
   await inscrire(page, shh.origin, pseudoA);
   await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses finales, n° 2).
-  await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
 
@@ -168,28 +167,28 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
     await bulle(page, fin).getByRole("button", { name: "Réagir 👍" }).click();
     await expect(bulle(pageB, fin).locator(".reactions")).toContainText("👍 1", { timeout: 30_000 });
-    // Menu d'un message (2 décembre) : fermé après une réaction, par un appui ailleurs (la saisie,
-    // une autre bulle), par Échap ; un seul ouvert à la fois ; icônes et « ⋮ » à côté de la bulle.
+    // Menu d'un message (9 décembre, H1) : fermé après une réaction, par un appui à côté (sur le fond
+    // flouté) et par Échap ; un seul ouvert à la fois (le fond recouvre le reste) ; icônes dans la carte.
     const menus = page.locator("[data-menu-msg]");
     await expect(menus).toHaveCount(0);
     await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
     await expect(menus).toHaveCount(1);
-    await expect(menus.locator(".acts .btn .ic svg").first()).toBeVisible();
+    await expect(menus.getByRole("menuitem").first().locator("svg")).toBeVisible();
     await photo(page, "menu-message-pc");
     await bulle(pageB, fin).getByRole("button", { name: "Actions du message" }).click();
     await photo(pageB, "menu-message-tel");
     await pageB.keyboard.press("Escape");
     await expect(pageB.locator("[data-menu-msg]")).toHaveCount(0);
-    await saisie(page).click();
+    await page.mouse.click(2, 2);
     await expect(menus).toHaveCount(0);
-    await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
     await bulle(page, m[1][1]).getByRole("button", { name: "Actions du message" }).click();
     await expect(menus).toHaveCount(1);
     await expect(bulle(page, m[1][1]).locator("[data-menu-msg]")).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(menus).toHaveCount(0);
+    // Retour au dernier message (le clic sur m[1][1] a fait défiler le fil vers le haut).
     await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
-    await fil(page).click({ position: { x: 4, y: 4 } });
+    await page.keyboard.press("Escape");
     await expect(menus).toHaveCount(0);
     await expect(bulle(page, m[1][1]).locator(".coche")).toHaveText(/Vu/, { timeout: 30_000 });
 
@@ -255,7 +254,9 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
       );
     expect(await ordre(page)).toEqual(["Joindre des fichiers", "champ", "Message vocal"]);
     expect(await ordre(pageB)).toEqual(["Joindre des fichiers", "champ", "Prendre une photo ou une vidéo", "Message vocal"]);
-    await expect(zone(pageB).locator(".champ").getByRole("button", { name: "Émojis", exact: true })).toBeVisible();
+    // J1 (9 décembre) : pas de bouton émoji sur téléphone (le clavier en a) ; sur ordinateur, dans le champ.
+    await expect(zone(pageB).getByRole("button", { name: "Émojis", exact: true })).toHaveCount(0);
+    await expect(zone(page).locator(".champ").getByRole("button", { name: "Émojis", exact: true })).toBeVisible();
     for (const b of await zone(pageB).locator(".ligne button:visible").all()) {
       const box = (await b.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -305,10 +306,11 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     expect(choixGal.isMultiple()).toBe(true);
     await expect(feuille).toBeHidden();
     await choixGal.setFiles([]);
-    // En-tête : appel vidéo puis appel vocal, juste avant le « ⋮ ».
+    // En-tête (9 décembre, H2) : une pilule, appel vocal à gauche et vidéo à droite, puis le « ⋮ » à part.
     for (const q of [page, pageB]) {
       const noms = await q.locator(".tete .boutons").evaluate((b) => [...b.querySelectorAll<HTMLElement>("button")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getAttribute("aria-label")));
-      expect(noms.slice(0, 2)).toEqual(["Appel vidéo", "Appel audio"]);
+      expect(noms.slice(0, 2)).toEqual(["Appel audio", "Appel vidéo"]);
+      await expect(q.locator(".tete [data-appels] button")).toHaveCount(2);
       expect(noms.at(-1)).toBe("Options du salon");
     }
 

@@ -84,7 +84,7 @@ export async function allerSansRecharger(page: Page, chemin: string): Promise<vo
  */
 export async function confirmerSalons(page: Page): Promise<void> {
   const carte = page.locator("[data-rooms-confirm]");
-  await expect(carte.or(page.locator("[data-shares-page=salon] [data-tabs], [data-shares-page=salon] [data-shares-empty]")).first()).toBeVisible({ timeout: 30_000 });
+  await expect(carte.or(page.locator("[data-shares-page=salon] [data-share-card], [data-shares-page=salon] [data-shares-empty]")).first()).toBeVisible({ timeout: 30_000 });
   if ((await carte.count()) === 0) return;
   const go = page.locator("button[data-rooms-confirm-go]");
   await expect(go).toBeEnabled({ timeout: 30_000 });

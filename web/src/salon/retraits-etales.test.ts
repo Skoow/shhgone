@@ -154,9 +154,12 @@ function banc(alea?: Deps["alea"]) {
   };
   /** `0x02` envoyés (toutes connexions), avec l'heure de la fausse horloge. */
   const retraits: { seq: number; t: number }[] = [];
+  /** Premier octet de chaque trame envoyée (toutes connexions). */
+  const types: number[] = [];
   const relever = () => {
     for (const s of sockets) {
       for (const b of s.envoyes.splice(0)) {
+        types.push(b[0]!);
         if (b[0] === 0x02) retraits.push({ seq: Number(new DataView(b.buffer, b.byteOffset).getBigUint64(1)), t: maintenant() });
       }
     }
@@ -165,7 +168,7 @@ function banc(alea?: Deps["alea"]) {
   const ws = sockets[0]!;
   ws.ouvrir();
   ws.recevoir(liste(41, [[0, NONCE0], [1, NONCE1]]));
-  return { c, ws, sockets, avancer, retraits, maintenant };
+  return { c, ws, sockets, avancer, retraits, maintenant, types };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -232,5 +235,23 @@ describe("retraits des modifications étalés", () => {
     b.avancer(RETRAIT_MAX_MS);
     expect(b.retraits.map((r) => r.seq)).toEqual([51]);
     expect(b.retraits[0]!.t).toBeGreaterThanOrEqual(2 * RETRAIT_MIN_MS); // deux délais au moins
+  });
+});
+
+// Conception du 9 décembre (J2) : « Précédent », le balayage et ‹ ramènent à la liste sans question ;
+// la page du salon démontée appelle oublier(), qui ferme la connexion par fermer() : aucun départ
+// (0x03) ne part, la place est gardée. Seul « Quitter le salon » (quitter()) l'envoie.
+describe("sortir de la page n'est pas quitter le salon", () => {
+  it("fermer() : connexion fermée, aucun 0x03, rien après", () => {
+    const b = banc(aleaVariable());
+    b.c.fermer();
+    b.avancer(10 * RETRAIT_MAX_MS);
+    expect(b.types).not.toContain(0x03);
+    expect(b.ws.readyState).toBe(3);
+  });
+  it("quitter() : le départ 0x03 part", () => {
+    const b = banc(aleaVariable());
+    b.c.quitter();
+    expect(b.types).toContain(0x03);
   });
 });

@@ -86,8 +86,11 @@
       <button type="button" role="radio" aria-checked={regle === r.value} onclick={() => choisir(r.value)}>{r.label}</button>
     {/each}
   </div>
-  <p class="note info-note">{t("salon.regle.aide")}</p>
-  <p class="note">{t("salon.regle.honnete")}</p>
+  <details class="plus">
+    <summary><span aria-hidden="true">ⓘ </span>{t("salon.code.plus")}</summary>
+    <p class="note info-note">{t("salon.regle.aide")}</p>
+    <p class="note info-note">{t("salon.regle.honnete")}</p>
+  </details>
 </section>
 
 {#if vue.createur}
@@ -185,24 +188,40 @@
     margin: 0;
     font-size: 1rem;
   }
+  /* Contrôle segmenté sur UNE ligne (9 décembre, K) : défile de côté s'il manque de place. */
   .regles {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-2);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--surface-3);
   }
   .regles button {
+    flex: 1 0 auto;
     min-height: 44px;
     padding: 0 var(--sp-3);
-    border: 1px solid var(--line-strong);
+    border: 0;
     border-radius: 999px;
-    background: var(--surface-1);
+    white-space: nowrap;
+    background: transparent;
     color: var(--text);
     font: inherit;
     cursor: pointer;
   }
   .regles button[aria-checked="true"] {
-    border-color: var(--accent-text);
-    background: var(--accent-tint);
+    background: var(--surface-1);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
+    font-weight: 600;
+  }
+  .plus summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    color: var(--text-2);
+    font-size: var(--fs-small);
   }
   .regles button:focus-visible {
     outline: 2px solid var(--accent-text);

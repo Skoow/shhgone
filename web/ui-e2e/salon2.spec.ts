@@ -116,30 +116,28 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   await inscrire(page, shh.origin, pseudoA);
   await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
+  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
+  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  // Le créateur entre en un seul clic, sans la page d'explication (décision du 6 décembre, réponses finales, n° 2).
-  await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
   await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
-  // Seul dans le salon, le créateur s'y voit : « Vous », en ligne, avec la couronne (8 décembre) ;
-  // bouton visible de retour au site (accueil).
-  const moiA = page.locator("[data-presents] [data-present-moi]");
-  await expect(moiA).toContainText("Vous");
-  await expect(moiA).toContainText("en ligne");
+  // Seul dans le salon, le créateur s'y voit dans « Paramètres du salon » : « (vous) » et la couronne
+  // (9 décembre, K : plus de colonne des participants ; une ligne par membre, sans doublon).
+  await option(page, "Paramètres du salon");
+  const moiA = page.locator("#salon-params [data-salon-moi]");
+  await expect(moiA).toContainText("(vous)");
   await expect(moiA.locator("[data-couronne]")).toHaveCount(1);
-  // « Retour au site » (9 décembre) : un bouton nommé qui ouvre Accueil, Paramètres, Partages, Salons (ordre alphabétique).
-  const sortie = page.locator("[data-salon-accueil]");
-  await expect(sortie).toBeVisible();
-  await expect(sortie).toContainText("Retour au site");
-  await sortie.click();
-  const liste = page.locator("[data-salon-sortie]");
-  await expect(liste.getByRole("link")).toHaveText(["Accueil", "Paramètres", "Partages", "Salons"]);
-  await expect(liste.getByRole("link", { name: "Accueil" })).toHaveAttribute("href", "/");
+  await expect(page.locator("#salon-params [data-membres] li")).toHaveCount(0);
+  await expect(page.locator("#salon-params").getByText("Pseudo de votre compte", { exact: false })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(liste).toHaveCount(0);
-  await expect(sortie).toBeFocused();
+  await expect(page.locator("#salon-params")).toBeHidden();
+  // Écran de messagerie (9 décembre, §1), ordinateur : la liste des salons à gauche, avec le logo
+  // (retour au site) en bas de la colonne ; ni « Retour au site » ni ‹ dans l'en-tête du salon.
+  await expect(page.locator("[data-salons-liste]")).toBeVisible();
+  await expect(page.locator("[data-salons-profil] [data-salons-site]")).toHaveAttribute("href", "/");
+  await expect(page.locator("[data-salon-accueil]")).toHaveCount(0);
+  await expect(page.locator("[data-salon-retour]")).toBeHidden();
 
   const ctxB = await (browser as Browser).newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const pageB = await ctxB.newPage();
@@ -190,17 +188,23 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     });
     expect(["rgb(108, 182, 255)", "rgb(29, 99, 184)"]).toContain(bleu.vu);
     expect(bleu.vu).toBe(bleu.attendu);
-    // Présence : la photo de B (déchiffrée, adresse blob:) et sa pastille verte, chez A ; « en ligne » en texte.
-    const presB = page.locator("[data-presents] li").filter({ hasText: pseudoB });
+    // Présence (Paramètres du salon, 9 décembre) : la photo de B (déchiffrée, adresse blob:) et sa
+    // pastille verte, chez A ; « en ligne » en texte ; « 1 en ligne » sous le nom du salon.
+    await expect(page.locator("[data-salon-etat]")).toContainText(/\d\s*en ligne/u);
     await expect(pageB.locator("[data-salon-accueil]")).toBeVisible(); // téléphone aussi (8 décembre)
     await expect(pageB.locator("[data-salon-accueil]")).toContainText("Retour");
-    await expect(pageB.locator("[data-presents] li").filter({ hasText: pseudoA }).locator("[data-couronne]")).toHaveCount(1); // couronne du créateur
+    await option(pageB, "Paramètres du salon");
+    await expect(pageB.locator("#salon-params [data-membres] li").filter({ hasText: pseudoA }).locator("[data-couronne]")).toHaveCount(1); // couronne du créateur
+    await pageB.keyboard.press("Escape");
+    await option(page, "Paramètres du salon");
+    const presB = page.locator("#salon-params [data-membres] li").filter({ hasText: pseudoB });
     await expect(presB.locator("img")).toHaveAttribute("src", /^blob:/, { timeout: 30_000 });
     await expect(presB.locator(".point.en")).toHaveCount(1);
     await expect(presB).toContainText("en ligne");
+    await page.keyboard.press("Escape");
     // Modifié : mention avant l'heure.
     await bulle(pageB, t2).getByRole("button", { name: "Actions du message" }).click();
-    await bulle(pageB, t2).getByRole("button", { name: "Modifier" }).click();
+    await bulle(pageB, t2).getByRole("menuitem", { name: "Modifier" }).click();
     const t2b = `Parfait, je prends les billets pour nous deux ${r}`;
     await saisie(pageB).fill(t2b);
     await zone(pageB).getByRole("button", { name: "Envoyer", exact: true }).click();
@@ -245,8 +249,8 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await envoyer(page, t5);
     await expect(bulle(pageB, t5)).toBeVisible({ timeout: 30_000 });
     await bulle(page, t5).getByRole("button", { name: "Actions du message" }).click();
-    await bulle(page, t5).getByRole("button", { name: "Retirer pour tous" }).click();
-    await page.getByRole("button", { name: "Retirer pour tous" }).last().click();
+    await bulle(page, t5).getByRole("menuitem", { name: "Retirer pour tous" }).click();
+    await page.getByRole("dialog", { name: "Retirer pour tous" }).getByRole("button", { name: "Retirer pour tous" }).click();
     for (const p of [page, pageB]) {
       const retire = fil(p).locator("p.retire").last();
       await expect(retire).toHaveText("Message retiré", { timeout: 30_000 });
@@ -304,22 +308,28 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
       await champ(pageC, "Pseudonyme pour ce salon").fill(pseudoC);
       await bouton(pageC, "Entrer dans le salon").click();
       await expect(fil(pageC)).toBeVisible();
-      const presC = page.locator("[data-presents] li").filter({ hasText: pseudoC });
+      await option(page, "Paramètres du salon");
+      await option(pageB, "Paramètres du salon");
+      const presC = page.locator("#salon-params [data-membres] li").filter({ hasText: pseudoC });
       await expect(presC.locator(".point.en")).toHaveCount(1, { timeout: 30_000 });
       await ctxC.close();
       for (const p of [page, pageB]) {
-        const pc = p.locator("[data-presents] li").filter({ hasText: pseudoC });
+        const pc = p.locator("#salon-params [data-membres] li").filter({ hasText: pseudoC });
         await expect(pc.locator(".point.hors")).toHaveCount(1, { timeout: 60_000 });
         await expect(pc).toContainText(/vu à l'instant|vu il y a 1\u202fmin/);
         // Sans photo annoncée : l'initiale sur sa couleur (avatar par défaut, v3 §7.2).
         await expect(pc.locator(".ini")).toHaveText("I");
       }
       // En ligne d'abord : B avant C chez A.
-      await expect(page.locator("[data-presents] li").first()).toContainText(pseudoB);
+      await expect(page.locator("#salon-params [data-membres] li").first()).toContainText(pseudoB);
       for (const p of [page, pageB]) await p.evaluate(() => window.scrollTo(0, 0));
       await photo(page, "salon3-presence-pc");
       await photo(pageB, "salon3-presence-tel");
       expect(await axe(page)).toEqual([]);
+      for (const p of [page, pageB]) {
+        await p.keyboard.press("Escape");
+        await expect(p.locator("#salon-params")).toBeHidden();
+      }
     }
 
     // Fin : la créatrice détruit le salon ; chez l'invité, « Conversation terminée » et l'heure.

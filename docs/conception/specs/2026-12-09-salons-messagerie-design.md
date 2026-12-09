@@ -155,3 +155,89 @@ disposition.
 3. **Barre du bas du téléphone.** L'ordre alphabétique la fait changer d'une langue à l'autre.
    Recommandation : un ordre fixe pour la barre d'onglets, l'ordre alphabétique pour les menus
    seulement.
+
+## 8. Décisions de l'agent (phase 1, là où la conception est muette)
+
+Chaque fois, le choix le plus proche de WhatsApp ; à confirmer ou à changer par le propriétaire.
+
+- **Vocal.**
+  - Plus de bouton « Enregistrer » sous une bulle vocale (WhatsApp n'en a pas), et les vocaux ne
+    sont plus dans « Fichiers » (demande M) : un vocal ne se télécharge donc plus. À confirmer.
+  - Onde de la bulle : 48 barres, calculées sur l'appareil (`decodeAudioData` d'un
+    `OfflineAudioContext`, jamais sur un flux d'appel), lues seulement depuis une adresse `blob:`
+    locale (`web/src/salon/onde-vocal.ts`).
+- **Fichiers.**
+  - Le badge « Nouveau » disparaît (WhatsApp n'en a pas).
+  - L'état « téléchargé » (coche) n'est gardé qu'en mémoire de la page : rien n'est écrit sur
+    l'appareil ; après un rechargement, l'icône redevient « télécharger ».
+- **Liste des salons.**
+  - Aperçu et non-lus : en mémoire de la page seulement (rien sur l'appareil ni sur le serveur),
+    oubliés quand la liste se ferme (60 min, déconnexion). En phase 1, un seul salon est connecté :
+    seule sa ligne a un aperçu (« Vous : … », « Lina : … », ou la sorte d'une pièce) ; les autres
+    lignes n'en ont pas encore (phase 2, §2).
+  - Pastille d'un salon : initiale du nom et couleur tirée de l'identifiant local de l'entrée
+    (jamais envoyé).
+  - Filtres « Tous · Non lus · Créés par moi » en contrôle segmenté sur une ligne ; recherche par
+    nom, sans accents ni casse.
+  - Salons terminés : grisés en bas de la liste, avec « × » (retirer de la liste) et « Effacer
+    l'historique », comme avant.
+  - Téléphone : ⚙ dans l'en-tête de la liste (la barre d'onglets du compte occupe le bas) ; la
+    barre de profil (pastille, pseudo, logo, ⚙) n'apparaît qu'à partir de 768 px.
+- **Navigation.**
+  - « Suivant » après « Précédent » : l'entrée d'historique de « /room » garde l'identifiant local
+    de l'entrée de la liste (jamais le lien ni une clé) ; la page du salon rouvre ce salon depuis
+    la liste du compte (passkey d'abord si la liste est fermée), jamais « Lien incomplet ». Salon
+    absent ou terminé : retour à la liste.
+  - Téléphone : « ‹ » de l'en-tête ramène à la liste (même effet que Précédent quand on vient de
+    la liste) ; sur ordinateur, il est caché (la liste est à gauche). L'invité sans compte garde
+    « Retour au site ».
+  - Sans compte, sur téléphone, la page « Salons » garde la barre du site (son menu ☰ est le seul
+    chemin vers le reste du site).
+- **Création.**
+  - Le créateur entre aussitôt, sans la page « Salon prêt », quand le salon est gardé dans la
+    liste et que rien n'est à confirmer. Sinon (appareil qui ne peut rien garder : lien de gestion
+    à garder soi-même ; passkey à confirmer), l'ancienne page reste le repli.
+  - « Inviter » dans ⋮ : seulement pour le créateur (lui seul peut créer un nouveau lien). Le mot
+    de passe n'étant connu qu'à la création (jamais gardé), après un rechargement la feuille
+    propose « Nouveau lien d'invitation » avec sa confirmation.
+
+- **Conversation.**
+  - Menu d'un message (H1) : la sélection de texte dans le fil est retirée (l'appui long ouvre le
+    menu, comme WhatsApp) ; « Copier » la remplace. « Supprimer » garde son libellé actuel,
+    « Retirer pour tous », et sa confirmation.
+  - En-tête (H2) : la colonne des participants disparaît ; les membres (une ligne chacun, la mienne
+    en tête, en ligne d'abord), la fin du salon et « Couper le son » passent dans « Paramètres du
+    salon ». Mon code de vérification est dans ma ligne.
+  - Clavier ouvert (L2) : l'état sous le nom est caché et l'en-tête réduit ; la saisie est limitée
+    à 30 % de la hauteur visible.
+- **Messages système (§3).**
+  - Rendu : ligne centrée, icône, deux traits fins ; la fin bientôt et l'appel manqué en couleur
+    d'alerte. Ni ⋮ ni réaction.
+  - Appels : lancé, rejoint, refusé, manqué, terminé avec la durée. Ces lignes sont déduites sur
+    l'appareil des changements d'état de l'appel (`web/src/salon/suivi-appel.ts`) : rien n'est
+    envoyé, et chacun ne voit que ce que son appareil a vu (pas de ligne pour un appel entre
+    d'autres qui ne nous vise pas).
+
+### Écarts et risques signalés
+
+- **Moyenne — « Rechercher » dans ⋮ (§4) contre la demande K.** §4 met « Rechercher » dans le ⋮ du
+  salon ; la demande K ne le cite pas, et la recherche dans la conversation n'existe pas encore. La
+  phase 1 suit K (Fichiers, Inviter, Paramètres du salon). Correction proposée : décider si la
+  recherche dans le fil (sur l'appareil seulement) fait partie de la phase 2.
+- **Faible — appel manqué et non-lus (§3).** L'appel manqué n'est pas encore compté dans les
+  non-lus de la ligne : un message système n'a pas d'état « vu ». Correction proposée : le compter
+  jusqu'à l'ouverture du salon, avec les non-lus de la phase 2.
+- **Corrigé — session du compte restaurée après le chargement.** Un lien d'invitation ouvert dans
+  une page neuve, avec un compte, remontait la page du salon quand la session revenait : le lien,
+  déjà lu, manquait (« Lien incomplet »). La messagerie garde désormais la même page du salon avec
+  ou sans compte (seule la mise en page change).
+
+- **Moyenne — création dans une feuille (§1).** La conception demande une feuille (nom, durée,
+  « Créer ») ; la phase 1 garde la page de création (« /room/new »), ouverte dans la zone de droite
+  sur ordinateur et en plein écran sur téléphone, parce qu'elle porte aussi les limites de l'offre
+  et la passkey avant création. Correction proposée : la transformer en feuille dans un lot à part.
+- **Moyenne — retirer de la liste un salon en cours.** La page de cartes le permettait ; la liste
+  de messagerie ne le permet plus que pour un salon terminé. WhatsApp le fait par un appui long sur
+  la ligne. Correction proposée : appui long ou ⋮ sur la ligne → « Retirer de la liste ».
+- **Faible — copier l'invitation depuis la liste.** Retiré de la liste : il passe par ⋮ → Inviter
+  dans le salon.
