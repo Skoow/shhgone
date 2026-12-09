@@ -51,6 +51,7 @@ const TAILLES: Record<number, number> = {
   0x0e: 9 + 8,
   0x0f: 9,
   0x10: 9 + 8 + 4 + 1, // 22 : réglages (départ ‖ secondes restantes ‖ places), spec 2026-11-13
+  0x12: 9 + 8, // 17 : description déposée (R_d), salon à entrée libre (D42-113)
 };
 /** Types qui prennent un nouveau rang. */
 const RANGES = new Set([0x01, 0x02, 0x03, 0x09, 0x0a]);

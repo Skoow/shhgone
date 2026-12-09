@@ -2,7 +2,9 @@
 // CE TEST BLOQUE TOUTE MISE EN LIGNE.
 // Trois clients (vrai moteur du salon, vrai binaire Go) échangent un profil (pseudonyme et
 // avatar), un texte, un fichier, un vocal et une réaction, et le créateur nomme le salon (D42-69),
-// tous porteurs de repères. On fouille
+// tous porteurs de repères. Entrée libre (D42-113) : le créateur dépose la description du
+// groupe (carnet avec le profil signé de B), chaque siège sa clé de retour, puis le créateur
+// change l'invitation avec un colis pour B, qui l'ouvre. On fouille
 // ensuite, en octets bruts et en base64url/base64 : le dossier de données (shares.db, son WAL,
 // salons/, salon-pieces/, blobs/), stdout et stderr du serveur, chaque requête et chaque
 // réponse, et la mémoire du processus serveur. La conversation sur disque est sous une seconde
@@ -44,6 +46,8 @@ const CONTENU_VOCAL = "ContenuVocalYb0e95";
 const CONTENU_AVATAR = "ContenuAvatarFt7a21";
 const EMOJI = "👨‍👩‍👧‍👦"; // 25 octets : repère assez long pour une fouille sans faux positif
 const MDP = "Vq3#Lm8?Tz6"; // forme générée (D41-15)
+/** Mot de passe de la nouvelle invitation (entrée libre, rotation par colis). */
+const MDP2 = "Hn5?Rd2!Wc7";
 /** heure_ms d'un message (repère) : décalée de l'horloge, pour ne jamais tomber sur une heure de réception. */
 const HEURE = Date.now() - 98_765_431;
 
@@ -99,6 +103,10 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
   let lien: Uint8Array, sGestion: Uint8Array;
   let kAcces: Uint8Array, kMdp: Uint8Array, kPreuve: Uint8Array, kTrame: Uint8Array, salt: Uint8Array;
   const graines: Uint8Array[] = [];
+  /** Graines de retour des sièges 0, 1, 2 (entrée libre). */
+  const grainesRetour: Uint8Array[] = [];
+  let lien2: Uint8Array, kMdp2: Uint8Array, kMaitre2: Uint8Array, kSalon2: Uint8Array;
+  let traces2: { access: Uint8Array; proof: Uint8Array; salt: Uint8Array };
   const chiffres: { label: string; octets: Uint8Array }[] = [];
   const ids: Uint8Array[] = [];
   let secrets: Needle[]; // jamais nulle part : disque, sorties, requêtes, réponses, mémoire
@@ -247,6 +255,54 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     tailles.apres = tailleConversation();
     tailles.nonVolatilesApres = nonVolatiles();
 
+    // --- Entrée libre (D42-113) : description, clés de retour, colis -------------------------
+    const json = async (methode: string, chemin: string, h: Record<string, string>, corps?: unknown) => {
+      const r = await marked(`${srv.origin}/api/rooms${chemin}`, { method: methode, headers: { ...h, ...(corps ? { "Content-Type": "application/json" } : {}) }, body: corps ? JSON.stringify(corps) : undefined });
+      expect(r.status, `${methode} ${chemin}`).toBe(200);
+      return (await r.json()) as Record<string, unknown>;
+    };
+    const sigB = b.salon.signerProfil(PSEUDO, 3);
+    const d = a.salon.description(a.cles, [{ siege: 1, pseudo: PSEUDO, couleur: 3, sig: sigB }]);
+    await json("PUT", "/description", { "X-Shh-Membre": a.jeton }, { r_d: d.rD, description: b64u(d.blob) });
+    for (const x of clients) {
+      const g = alea(32);
+      graines.push(g);
+      grainesRetour.push(g);
+      await json("PUT", "/return-key", { "X-Shh-Membre": x.jeton }, { key: b64u(x.salon.cleRetourSignee(g)) });
+    }
+    const lue = await json("GET", "/description", { "X-Shh-Membre": c.jeton });
+    expect(lue.r_d).toBe(d.rD);
+    const jg = sGestion; // J_gestion (salon-client.ts : ce que le serveur reçoit)
+    const cles = ((await json("GET", "/return-keys", { "X-Shh-Manage": b64u(jg) })).keys as { seat: number; nonce_arrivee: string; key: string }[]).sort((x, y) => x.seat - y.seat);
+    expect(cles.map((k) => k.seat)).toEqual([0, 1, 2]);
+    // Nouvelle invitation (sans exclusion : C reste) avec un colis pour B seulement.
+    lien2 = alea(32);
+    const salt2 = alea(16);
+    kMdp2 = await passwordKey(MDP2, salt2 as Uint8Array<ArrayBuffer>, KDF);
+    const cles2 = a.eng.clesSalon(lien2, kMdp2);
+    kMaitre2 = a.eng.cleMaitre(lien2, kMdp2);
+    const g2 = a.salon.preparerRotation(cles2, 1);
+    const d2 = g2.description(cles2, []);
+    const kB = cles.find((k) => k.seat === 1)!;
+    const colisB = a.salon.colis(undefined, 1, unb64u(kB.nonce_arrivee), unb64u(kB.key), 1, kMaitre2);
+    await json(
+      "POST",
+      "/exclude",
+      { "X-Shh-Manage": b64u(jg), "X-Shh-Access-New": b64u(a.eng.cleAcces(lien2).k) },
+      { r: 1, proof_v: b64u(cles2.vPreuve()), salt: b64u(salt2), kdf_ops: KDF.ops, kdf_mem: KDF.mem, r_d: d2.rD, description: b64u(d2.blob), parcels: [{ seat: 1, nonce_arrivee: kB.nonce_arrivee, parcel: b64u(colisB) }] },
+    );
+    for (const x of clients) await x.ping();
+    const colisLu = unb64u((await json("GET", "/parcel", { "X-Shh-Membre": b.jeton })).parcel as string);
+    const ouvert = b.salon.ouvrirColis(grainesRetour[1]!, colisLu);
+    expect(ouvert.n).toBe(1);
+    expect(egal(ouvert.kMaitre, kMaitre2), "K_maître_s' rendue à B par son colis").toBe(true);
+    // C n'a pas de colis ; le serveur ne garde que la description de G'.
+    const sans = await marked(`${srv.origin}/api/rooms/parcel`, { headers: { "X-Shh-Membre": c.jeton } });
+    expect(sans.status).toBe(404);
+    g2.free();
+    kSalon2 = hk(kMaitre2, "shhdrop/v2/salon/cle");
+    traces2 = { access: a.eng.cleAcces(lien2).v, proof: cles2.vPreuve(), salt: salt2 };
+
     await instantane("salon vivant");
     conversations = listFiles(join(srv.dataDir, "salons")).map((f) => readFileSync(f));
 
@@ -273,19 +329,32 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
       needle("réaction", EMOJI),
       needle("mot de passe", MDP),
       ...fenetres("mot de passe", MDP),
+      // Entrée libre (D42-113).
+      needle("K_desc", hk(kSalon, "shhdrop/v4/salon/description") as Uint8Array<ArrayBuffer>),
+      needle("K_lien'", lien2 as Uint8Array<ArrayBuffer>),
+      needle("K_mdp'", kMdp2 as Uint8Array<ArrayBuffer>),
+      needle("K_maître_s'", kMaitre2 as Uint8Array<ArrayBuffer>),
+      needle("K_salon'", kSalon2 as Uint8Array<ArrayBuffer>),
+      needle("K_desc'", hk(kSalon2, "shhdrop/v4/salon/description") as Uint8Array<ArrayBuffer>),
+      needle("mot de passe'", MDP2),
+      ...fenetres("mot de passe'", MDP2),
+      ...grainesRetour.map((g, i) => needle(`graine de retour ${i}`, g as Uint8Array<ArrayBuffer>)),
+      ...grainesRetour.map((g, i) => needle(`IKM de la clé de retour ${i}`, hk(g, "shhdrop/v4/salon/retour/hpke") as Uint8Array<ArrayBuffer>)),
       heure("heure_ms", HEURE),
     ];
     clesEnvoyees = [
       needle("K_accès_s", kAcces as Uint8Array<ArrayBuffer>),
       needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>),
       needle("S_gestion", sGestion as Uint8Array<ArrayBuffer>),
+      needle("K_accès_s'", hk(lien2, "shhdrop/v2/salon/acces") as Uint8Array<ArrayBuffer>),
       ...clients.map((x) => needle(`jeton du siège ${x.siege}`, x.jeton)),
     ];
     traces = [
-      needle("access_v", sha256(kAcces) as Uint8Array<ArrayBuffer>),
-      needle("proof_v", sha256(kPreuve) as Uint8Array<ArrayBuffer>),
+      // Après la nouvelle invitation (entrée libre) : vérificateurs et sel de la nouvelle.
+      needle("access_v", traces2.access as Uint8Array<ArrayBuffer>),
+      needle("proof_v", traces2.proof as Uint8Array<ArrayBuffer>),
       needle("manage_v", sha256(sGestion) as Uint8Array<ArrayBuffer>),
-      needle("sel", salt as Uint8Array<ArrayBuffer>),
+      needle("sel", traces2.salt as Uint8Array<ArrayBuffer>),
     ];
     reperesRequete = [
       needle("adresse (texte)", IP),
@@ -393,6 +462,9 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
       "table:salons",
       "table:salons_reprise",
       "table:salons_reprise_blocs",
+      // Entrée libre (D42-113) : description, R_d et clés de retour, scellés sous la clé de la
+      // conversation (bloc chiffré), effacés avec la reprise ; ni clé, ni nom, ni pseudonyme.
+      "table:salons_reprise_entree",
       "table:shares",
       // Envois et ouvertures repris après un redémarrage (D42-31) : tables vides ici (aucun partage).
       "table:shares_envoi",
@@ -443,7 +515,8 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
       // Un jeton de membre n'apparaît que dans la réponse de rejoindre qui le donne.
       if (!r.url.endsWith("/api/rooms/join")) for (const l of findIn(reponse, jetons)) hits.push(`${ou} réponse : ${l}`);
       for (const [k, v] of r.headers) {
-        const permis = k === "x-shh-access" ? "K_accès_s" : k === "x-shh-manage" ? "S_gestion" : k === "x-shh-membre" ? "jeton" : "";
+        // X-Shh-Access-New : la nouvelle K_accès_s' (exclusion, nouvelle invitation), et elle seule.
+        const permis = k === "x-shh-access" ? "K_accès_s" : k === "x-shh-access-new" ? "K_accès_s'" : k === "x-shh-manage" ? "S_gestion" : k === "x-shh-membre" ? "jeton" : "";
         for (const l of findIn(Buffer.from(`${k}: ${v}`), [...secrets, ...clesEnvoyees])) if (!permis || !l.startsWith(permis)) hits.push(`${ou} en-tête ${k} : ${l}`);
       }
     }
