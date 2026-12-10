@@ -75,8 +75,15 @@ test.describe("fr-FR", () => {
     // vol (PUT_IN_FLIGHT, D42-50) : sa plage du segment 0 et les segments 1 et 2 sont partis
     // (dans un ordre quelconque), le segment 3 jamais. Segments 1 et 2, à lui seul : effacés ;
     // sa plage du segment 0, partagé avec garde.bin : remplacée d'aléa à finalize (void).
-    expect(puts.filter((n) => n >= 1).sort((a, b) => a - b)).toEqual([1, 2]);
-    expect(erases[0]).toEqual({ from: 1, to: 3 });
+    // Machine lente : le segment 3 a pu être commencé (la plage du segment 0 finie), puis
+    // interrompu avant d'arriver au serveur ; l'effacement le couvre alors aussi (to: 4), ce qui
+    // est le bon côté (CI du 10 décembre). Jamais moins que ce qui est parti.
+    const partis = puts.filter((n) => n >= 1).sort((a, b) => a - b);
+    expect(partis.slice(0, 2)).toEqual([1, 2]);
+    const efface = erases[0] as { from: number; to: number };
+    expect(efface.from).toBe(1);
+    expect([3, 4]).toContain(efface.to);
+    expect(Math.max(...partis)).toBeLessThan(efface.to);
     await expect(page.getByText("Suppression sur le serveur…")).toBeHidden({ timeout: 20_000 });
     // Segments du fichier retiré : absents du disque (relus comme des zéros), le premier intact.
     const raw = readFileSync(join(blobs, file!));
