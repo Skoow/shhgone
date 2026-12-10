@@ -15,9 +15,9 @@ Commandes, dans l'ordre (serveur : en root, `sudo -i`, dans sa propre fenêtre S
    à ceux de git (644 et 755 ; les 0600 venaient de la 1.0.1), base d'intégrité refaite avec la liste
    exacte, contrôle « rien de changé » ; `SHH_VOLUME_UUID` ajouté (base `ea5c-9ebe-86af-d8aa`) ;
    `/root/attendu-1.0.4` supprimé ; versions du système notées dans `deploy/README.md`.
-2. PC (`C:\Users\Skoo-PC\shhgone`), quand la conversation donne le commit (CI verte) :
-   `git fetch origin`, `git tag web-v1.0.6 <commit>`, `git push origin web-v1.0.6`.
-3. Serveur : `cd /opt/shhdrop && git fetch origin && deploy/maj.sh 1.0.6 <commit>`.
+2. PC (`C:\Users\Skoo-PC\shhgone`), commit `1893fa474d64300c5200af0ef7bd6056d4bcb1b1` (CI verte, tests navigateur compris) :
+   `git fetch origin`, `git tag web-v1.0.6 1893fa474d64300c5200af0ef7bd6056d4bcb1b1`, `git push origin web-v1.0.6`.
+3. Serveur : `cd /opt/shhdrop && git fetch origin && deploy/maj.sh 1.0.6 1893fa474d64300c5200af0ef7bd6056d4bcb1b1`.
 4. Serveur, après l'installation :
    - facultatif : jeton GitHub du rapport du lundi, `deploy/README.md` « Jeton GitHub en lecture
      seule » étapes 1 à 5, puis `cd /opt/shhdrop && deploy/secret.sh alerte_github_jeton` (saisie masquée) ;
