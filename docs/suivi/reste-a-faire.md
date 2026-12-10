@@ -57,6 +57,7 @@ Salons :
 - [ ] Fenêtre « Invitez » : « Afficher le QR code » et le QR centrés dans la fenêtre.
 - [ ] Ordinateur : boutons Fichiers en haut à droite de la conversation, avec Téléphone et Vidéo ; le menu ⋮
   déplacé dans la colonne de gauche (sur la ligne de la conversation), et non plus à droite de la conversation.
+- [ ] « Mettre en sourdine » : option du menu ⋮ de la conversation (colonne de gauche).
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
