@@ -7,14 +7,15 @@ Mis à jour le 10 décembre 2026.
   Playwright, `go test -race`, lint-deploy.
 
 ## En cours (code)
-- [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre) :
-  - tous les salons de la liste connectés en même temps, sans plafond arbitraire (à décider : une
-    seule connexion qui porte tous les salons, ou une par salon) ;
+- [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
+  - une seule connexion au serveur porte tous les salons de la liste (au lieu d'une par salon) :
+    tous restent connectés, sans plafond arbitraire, et le serveur tient plus de personnes ;
+    à faire côté serveur et site, avec tests de charge ;
   - un appel qui sonne quel que soit le salon ouvert, et bandeau « Appel en cours » ;
-  - non-lus en direct : pastille avec le nombre sur chaque salon, et total dans le titre de l'onglet,
-    par exemple « (7) Shhgone » ;
-  - notifications pendant que le site est ouvert (contenu à décider : générique, ou nom du salon,
-    photo et auteur, jamais le texte) ;
+  - non-lus en direct : pastille avec le nombre sur la ligne de chaque salon, dans la colonne de
+    gauche (logo, nom du salon, membres) ; pas dans le titre de l'onglet ;
+  - notifications pendant que le site est ouvert : « Nouveau message » par défaut ; réglage pour
+    montrer le nom du salon, sa photo et l'auteur ; jamais le texte du message ;
   - « 1/3 lu », Rechercher, thème dans ⚙.
 - [ ] Relais TURN en TLS sur le port 443, puis la tâche du propriétaire (DNS et certificat).
 - [ ] Relancer la matrice d'appels (Chromium, WebKit, Firefox) avec le wasm reconstruit.
