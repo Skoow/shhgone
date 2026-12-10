@@ -2,9 +2,9 @@
 
 Mis à jour le 10 décembre 2026.
 
-## Bloquant avant toute mise en ligne
-- [ ] Suite complète au vert sur un même commit, qui deviendra la version : vitest, check, build, build:demo,
-  Playwright, `go test -race`, lint-deploy.
+## Version 1.0.5
+- [ ] Étiquette `web-v1.0.5` à poser par le propriétaire sur `248d5473b49cc04d91d01e40d10fa79acdcb356e`
+  (CI verte, tests navigateur compris), puis installation sur le serveur.
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
