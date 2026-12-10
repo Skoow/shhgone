@@ -24,6 +24,40 @@ Commandes, dans l'ordre (serveur : en root, `sudo -i`, dans sa propre fenêtre S
    - e-mail d'essai : `/opt/shhdrop/deploy/alerte.sh --essai` ;
    - `reboot` au moment choisi (règles d'audit) ; l'e-mail « le serveur a redémarré » qui suit est normal.
 
+## Retours du propriétaire sur la 1.0.6 (10 décembre, à faire plus tard, rien de codé)
+Règle générale : **ne jamais se répéter** sur le site (même information dite deux fois sur une page). Passer
+toute la page d'accueil, puis le compte et les salons, pour retirer chaque répétition.
+
+Page d'accueil :
+- [ ] « La vie d'un lien » : retirer l'encadré « À l'échéance, plus aucune ouverture : le contenu chiffré est
+  effacé du serveur » (redit ce qui est au-dessus). La partie entière plaît peu au propriétaire : à revoir.
+- [ ] Mobile : alléger toute la page (trop de contenu) ; animation de « La vie d'un lien » avec moins de
+  cases d'ouverture, pour ne pas déborder.
+- [ ] Offres : renommer l'offre « Gratuit » en « Basic » (partout : accueil, compte, offres).
+- [ ] Offres : retirer les deux phrases sous les cartes (« Pour tous : chiffrement de bout en bout,
+  10 ouvertures… » et « Fichiers dans les salons : 2 Go (Gratuit), 6 Go (Plus)… »).
+- [ ] Pied de page : le bouton « Mode nuit » devient « Mode jour » une fois le thème sombre choisi (et inversement).
+
+En-tête :
+- [ ] Compte (en haut à droite) : pseudo dans un rectangle qui le fait ressortir, avatar à sa gauche, petit
+  badge du nom de l'offre en haut à droite du pseudo.
+
+Compte :
+- [ ] Clé de récupération : afficher directement le texte d'explication, sans le titre « À quoi sert-elle ? ».
+- [ ] Mes capacités : retirer les répétitions (ex. « Salons : 1 salon créé par jour » dans « Limites fixes »
+  redit « Salons créés aujourd'hui 0 sur 1 ») ; présentation plus courte.
+
+Salons :
+- [ ] Ouverture de « Salons » sans session : fond uni (blanc ou noir selon le thème), seulement la demande de
+  passkey au centre ; une fois confirmée, l'interface s'affiche, sans la carte de passkey en haut à gauche.
+- [ ] Barre du pseudo (avatar, pseudo, réglages) toujours fixée en bas à gauche de la colonne.
+- [ ] Liste : salon terminé, afficher à droite la date de fin au lieu de « Terminé » (aujourd'hui « Terminé »
+  apparaît deux fois par ligne).
+- [ ] Liste : retirer les filtres « Tous / Non lus / Créés par moi » ; tout afficher au même endroit.
+- [ ] Fenêtre « Invitez » : « Afficher le QR code » et le QR centrés dans la fenêtre.
+- [ ] Ordinateur : boutons Fichiers en haut à droite de la conversation, avec Téléphone et Vidéo ; le menu ⋮
+  déplacé dans la colonne de gauche (sur la ligne de la conversation), et non plus à droite de la conversation.
+
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
   - tous les salons de la liste restent connectés, un WebSocket par salon (décision du
