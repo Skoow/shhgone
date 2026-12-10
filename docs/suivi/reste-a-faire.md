@@ -66,6 +66,11 @@ Salons :
   Piste : les deux appareils prennent la même place (siège) et se remplacent l'un l'autre à chaque
   reconnexion, ce qui déclenche le frein d'envoi. À reproduire (test à deux navigateurs, même compte), puis
   décider : une place par appareil, ou le second appareil prévient que le salon est ouvert ailleurs.
+- [ ] **Bug** (10 décembre, 1.0.6 en service, relais d'appels OK selon `etat.sh`) : « Les appels sont fermés sur
+  ce service pour le moment ». Entré par le lien d'invitation : appel possible une fois ; après rechargement,
+  plus possible ; ouvert par la page Salons : jamais possible. Piste : la reprise d'un salon (rechargement,
+  liste Salons) prend `appels` dans `GET /api/status` (`appelsDuServeur`, `salon.svelte.ts`) au lieu de
+  l'entrée (`calls`) ; vérifier ce que `/api/status` répond en production, puis corriger et tester les trois chemins.
 - [ ] Historique des salons : « Effacer l'historique » (ou retirer un salon terminé) sur un appareil efface aussi
   sur tous les autres appareils du compte, sans attendre (par la liste de salons chiffrée du compte, déjà
   synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
