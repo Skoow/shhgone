@@ -61,20 +61,25 @@ disposition.
   - Un appel sonne même quand on n'est pas dans la conversation.
   - Le serveur ne voit pas plus qu'aujourd'hui : une connexion par salon, comme si l'on avait
     plusieurs onglets ouverts.
-- **Plafond.** Au-delà de 20 salons, seuls les 20 plus récents restent connectés en continu. Les
-  autres se mettent à jour à l'ouverture de la liste.
-- **Onglet fermé.** Rien ne sonne. Les notifications « Web Push » passeraient par les services de
-  Google, d'Apple ou de Mozilla, ce qui est un tiers et un risque de métadonnées : à décider par le
-  propriétaire, voir §7.
+- **Plafond** (révisé le 10 décembre, décision du propriétaire : « au maximum », un WebSocket par
+  salon gardé pour que le serveur ne relie pas les salons d'une personne). Le serveur accepte
+  désormais 32 WebSocket par adresse (64 par /48). Le site garde connectés jusqu'à 30 salons, les
+  plus récents (2 places laissées à un second onglet ou à un proche derrière la même adresse) ;
+  les autres se mettent à jour à l'ouverture de la liste ou du salon. Les salons en arrière-plan
+  sont allégés : pas de profil ni de présence envoyés, seulement la réception.
+- **Onglet fermé.** Rien ne sonne. Pas de « Web Push » (services de Google, d'Apple ou de Mozilla :
+  un tiers et des métadonnées) ; retiré par le propriétaire le 10 décembre.
 - **Pastille du nombre de non-lus.**
   - Elle compte les messages reçus depuis ma dernière visite du salon, sur cet appareil. Elle
     s'efface à l'ouverture de la conversation.
-  - Total des non-lus dans le titre de l'onglet : « (3) Shhdrop ».
+  - Sur la ligne de chaque salon, dans la colonne de gauche (photo, nom, membres), comme WhatsApp.
+    Pas dans le titre de l'onglet (décision du propriétaire du 10 décembre).
   - Pastille sur l'onglet « Salons » de la barre du bas et du menu.
 - **Notification du système** (facultative, demandée seulement après un geste, depuis ⚙ →
-  « Notifications ») : quand l'onglet est caché, une notification générique « Nouveau message » ou
-  « Appel entrant ». Elle ne montre jamais le nom du salon, le pseudo ni le contenu : le centre de
-  notifications de l'appareil les garderait.
+  « Notifications ») : quand l'onglet est caché, « Nouveau message » ou « Appel entrant » par
+  défaut. Réglage « Détails dans les notifications » (décision du 10 décembre, façon WhatsApp) :
+  nom et photo du salon, et qui écrit ; jamais le texte du message. Coupé par défaut : le centre
+  de notifications de l'appareil garde ce qu'il affiche.
 - **Appel entrant hors de la conversation.**
   - Une feuille d'appel s'affiche par-dessus l'écran en cours (liste, autre salon ou autre page du
     site) avec le nom du salon, qui appelle, « Refuser » en rouge et « Accepter » en vert-accent, et
