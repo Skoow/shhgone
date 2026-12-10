@@ -60,6 +60,12 @@ Salons :
 - [ ] « Mettre en sourdine » : option du menu ⋮ de la conversation (colonne de gauche).
 - [ ] Logo de Shhgone en haut à gauche, à côté du titre « Salons ».
 - [ ] Ordinateur, en-tête de la conversation : avatars des membres en ligne sous le nom du salon, et « N en ligne » sur une ligne en dessous.
+- [ ] **Bug** (capture du 10 décembre, 22 h 19) : même compte ouvert dans un salon sur l'ordinateur, puis sur
+  le téléphone. Le téléphone affiche « Vous êtes revenu : les messages envoyés avant votre retour ne peuvent
+  pas être relus sur cet appareil », aucun message, et « Doucement : envoi repris dans 1 s » en boucle.
+  Piste : les deux appareils prennent la même place (siège) et se remplacent l'un l'autre à chaque
+  reconnexion, ce qui déclenche le frein d'envoi. À reproduire (test à deux navigateurs, même compte), puis
+  décider : une place par appareil, ou le second appareil prévient que le salon est ouvert ailleurs.
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
