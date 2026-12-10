@@ -405,7 +405,14 @@ test.describe("fr-FR", () => {
     await sendButton(page).click();
     // Jusqu'à 26 s en local avant la finalisation ; plus sur les machines de GitHub (WebKit,
     // CI du 10 décembre) : même délai que l'écran prêt des autres tests.
-    await expect(page.getByRole("heading", { name: "Finalisation" })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("heading", { name: "Finalisation" }))
+      .toBeVisible({ timeout: 60_000 })
+      .catch(async (e: unknown) => {
+        // Diagnostic (échecs WebKit sur GitHub, 10 décembre) : ce que la page montre à la place.
+        const vu = await page.locator("h1, h2, [role=alert], [role=status]").allInnerTexts().catch(() => []);
+        console.log(`[sceau réduit] page : ${JSON.stringify(vu)}`);
+        throw e;
+      });
     // Fermeture jouée pendant la finalisation (D2) : jamais en mouvement réduit.
     await page.waitForTimeout(200);
     expect(await page.locator("[data-capsule]").first().evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
