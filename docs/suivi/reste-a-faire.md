@@ -8,9 +8,10 @@ Mis à jour le 10 décembre 2026.
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
-  - une seule connexion au serveur porte tous les salons de la liste (au lieu d'une par salon) :
-    tous restent connectés, sans plafond arbitraire, et le serveur tient plus de personnes ;
-    à faire côté serveur et site, avec tests de charge ;
+  - tous les salons de la liste restent connectés, un WebSocket par salon (décision du
+    propriétaire du 10 décembre : une connexion commune relierait les salons d'une personne aux
+    yeux du serveur). Fait : 32 WebSocket par adresse (au lieu de 8), 64 par /48. Reste : le site
+    garde tous les salons connectés, ceux en arrière-plan allégés ;
   - un appel qui sonne quel que soit le salon ouvert, et bandeau « Appel en cours » ;
   - non-lus en direct : pastille avec le nombre sur la ligne de chaque salon, dans la colonne de
     gauche (logo, nom du salon, membres) ; pas dans le titre de l'onglet ;

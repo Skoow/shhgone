@@ -16,10 +16,12 @@ import (
 // WebSocket du salon : GET /api/rooms/ws.
 // Aucun secret dans l'URL : le jeton de membre arrive dans le premier message (accueil).
 
-// Places des WebSocket ouverts : 2 000 au total, 8 par connexion (/64 ou IPv4), 16 par /48
-// (4 refusait le 5ᵉ membre d'une famille ou d'un bureau derrière un même NAT IPv4 ; 8
-// laisse en plus un second onglet à certains).
-const wsTotal, wsPer64, wsPer48 = 2000, 8, 16
+// Places des WebSocket ouverts : 2 000 au total, 32 par connexion (/64 ou IPv4), 64 par /48.
+// Un WebSocket par salon (décision du propriétaire du 10 décembre : une connexion commune à
+// tous les salons d'une personne les relierait entre eux aux yeux du serveur) ; tous les salons
+// de la liste restent connectés (messagerie, phase 2) : 8 n'en laissait que 8 à une famille ou
+// à un bureau derrière un même NAT IPv4. La part équitable (1/8 du total) reste au-dessus.
+const wsTotal, wsPer64, wsPer48 = 2000, 32, 64
 
 // salonWS : Origin présent une seule fois et égal à SHH_ORIGIN octet pour octet, sinon 403
 // forbidden avant toute mise à niveau (aucun autre site ne peut ouvrir le WebSocket avec le

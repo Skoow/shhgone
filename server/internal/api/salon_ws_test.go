@@ -442,18 +442,18 @@ func TestWSPlaces(t *testing.T) {
 		t.Fatalf("sans Upgrade : %d places prises", n)
 	}
 	var cs []*websocket.Conn
-	// 8 par adresse (une famille derrière un même NAT).
-	for range 8 {
+	// wsPer64 par adresse (tous les salons d'une famille derrière un même NAT).
+	for range wsPer64 {
 		cs = append(cs, b.ouvrir(t)) // sans accueil : tenus jusqu'à 5 s
 	}
-	attendre(t, 5*time.Second, func() bool { return b.e.srv.wsSlots.Len() == 8 })
+	attendre(t, 5*time.Second, func() bool { return b.e.srv.wsSlots.Len() == wsPer64 })
 	_, resp, err := b.dial(t, nil, nil)
 	if err == nil || resp == nil || resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
-		t.Fatalf("9e WebSocket : %v %v", resp, err)
+		t.Fatalf("WebSocket au-delà de wsPer64 : %v %v", resp, err)
 	}
 	// Une place rendue à la fermeture : un nouveau WebSocket passe.
 	cs[0].CloseNow()
-	attendre(t, 5*time.Second, func() bool { return b.e.srv.wsSlots.Len() == 7 })
+	attendre(t, 5*time.Second, func() bool { return b.e.srv.wsSlots.Len() == wsPer64-1 })
 	b.ouvrir(t)
 }
 
