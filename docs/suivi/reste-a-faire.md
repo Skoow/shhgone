@@ -33,7 +33,7 @@ Page d'accueil :
   effacé du serveur » (redit ce qui est au-dessus). La partie entière plaît peu au propriétaire : à revoir.
 - [ ] Mobile : alléger toute la page (trop de contenu) ; animation de « La vie d'un lien » avec moins de
   cases d'ouverture, pour ne pas déborder.
-- [ ] Offres : renommer l'offre « Gratuit » en « Basic » (partout : accueil, compte, offres).
+- [ ] Offres : renommer l'offre « Gratuit » en « Basique » (partout : accueil, compte, offres ; « Basic » en anglais).
 - [ ] Offres : retirer les deux phrases sous les cartes (« Pour tous : chiffrement de bout en bout,
   10 ouvertures… » et « Fichiers dans les salons : 2 Go (Gratuit), 6 Go (Plus)… »).
 - [ ] Pied de page : le bouton « Mode nuit » devient « Mode jour » une fois le thème sombre choisi (et inversement).
