@@ -1,10 +1,8 @@
 # Reste à faire (tenu à jour : on retire ce qui est fait)
 
-Mis à jour le 9 décembre 2026.
+Mis à jour le 10 décembre 2026.
 
 ## Bloquant avant toute mise en ligne
-- [ ] Test « le serveur ne voit rien » : la table `salons_reprise_entree` (lot 3) doit être déclarée et
-  contrôlée. Correction en cours.
 - [ ] Suite complète au vert sur un même commit, qui deviendra la version : vitest, check, build, build:demo,
   Playwright, `go test -race`, lint-deploy.
 
@@ -14,16 +12,16 @@ Mis à jour le 9 décembre 2026.
   - appel qui sonne partout, et bandeau « Appel en cours » ;
   - non-lus en direct et titre de l'onglet ;
   - notifications génériques ;
-  - « 1/3 lu », Rechercher, thème dans ⚙ ;
-  - corriger le filtre « Créés par moi » sur deux lignes et la carte « Invitez ».
-- [ ] QR « à scanner seulement » : retirer le partage en image.
+  - « 1/3 lu », Rechercher, thème dans ⚙.
 - [ ] Relais TURN en TLS sur le port 443, puis la tâche du propriétaire (DNS et certificat).
 - [ ] Relancer la matrice d'appels (Chromium, WebKit, Firefox) avec le wasm reconstruit.
 
 ## Prochain chantier (après validation du propriétaire)
-- [ ] Couche post-quantique SFrame sur les appels, avec refus si le navigateur ne la prend pas en charge :
-  conception et revue de bibliothèque en cours, puis implémentation.
-- [ ] Masquer quand on parle : retirer `ssrc-audio-level` et passer Opus en débit constant.
+- [ ] Couche post-quantique SFrame sur les appels : reportée à une prochaine version (décision du
+  propriétaire, 9 décembre). Seulement si le choix marche dans TOUS les navigateurs (Brave, Firefox,
+  Chrome, Safari, Edge ; PC, Mac, iPhone, Android) ; sinon, on ne la met pas. Conception à reprendre.
+- [ ] Masquer quand on parle : retirer `ssrc-audio-level` et passer Opus en débit constant. Même
+  condition : reporté, seulement si compatible avec tous les navigateurs.
 
 ## À décider par le propriétaire
 - [ ] Bibliothèque de chiffrement SFrame : nouvelle exception à la règle « aucune crypto maison ».
@@ -35,7 +33,6 @@ Mis à jour le 9 décembre 2026.
   - le test bloquant des pièces doit passer par le vrai format.
 
 ## Code serveur restant
-- [ ] Commande d'administration : révoquer un pass par son empreinte Q.
 - [ ] Facultatif : journal des suppressions côté serveur.
 
 ## Tâches du propriétaire (serveur et essais)

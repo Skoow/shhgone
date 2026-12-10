@@ -306,12 +306,15 @@
     font: inherit;
     outline: none;
   }
-  .filtres {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
+  /* « Tous · Non lus · Créés par moi » sur une seule ligne (conception de la messagerie, §1) :
+     toute la largeur de la colonne, libellés jamais coupés en deux lignes. */
   .filtres :global(.seg) {
-    width: max-content;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .filtres :global(.face) {
+    padding: 0 var(--sp-2);
+    white-space: nowrap;
   }
   .defile {
     flex: 1;

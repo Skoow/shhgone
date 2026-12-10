@@ -88,7 +88,7 @@ test("Gratuit : barres de quota (Envois du jour, Salons créés aujourd'hui, Fic
   // Création d'un salon (gratuit seulement) : barres « Salons créés aujourd'hui » et « Fichiers des salons ».
   await allerSansRecharger(page, "/rooms");
   await confirmerSalons(page);
-  await page.getByRole("button", { name: "Nouveau salon", exact: true }).click();
+  await page.getByRole("link", { name: "Nouveau salon", exact: true }).click();
   const qs = page.locator("[data-salon-quotas]");
   await expect(qs.locator("[data-quota]")).toHaveCount(2);
   await expect(qs.getByRole("progressbar", { name: "Salons créés aujourd'hui" })).toHaveAttribute("aria-valuetext", "0 sur 1");

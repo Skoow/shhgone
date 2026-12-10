@@ -239,5 +239,17 @@ Chaque fois, le choix le plus proche de WhatsApp ; à confirmer ou à changer pa
 - **Moyenne — retirer de la liste un salon en cours.** La page de cartes le permettait ; la liste
   de messagerie ne le permet plus que pour un salon terminé. WhatsApp le fait par un appui long sur
   la ligne. Correction proposée : appui long ou ⋮ sur la ligne → « Retirer de la liste ».
+- **Corrigé — mot de passe gardé du créateur (D42-113, 4).** La page de cartes le montrait masqué,
+  avec « Afficher » et « Copier » ; la liste de messagerie l'avait perdu, et « Inviter » proposait
+  seulement un nouveau lien après un rechargement. Désormais ⋮ → « Inviter » reprend, pour le
+  créateur, le lien et le mot de passe gardés scellés avec le retour, le mot de passe masqué (œil
+  pour l'afficher, « Copier ») ; rien pour un salon rejoint (`Invitez.test.ts`,
+  `salon-entree-libre.spec.ts`).
+- **Corrigé — filtres sur deux lignes.** « Tous · Non lus · Créés par moi » prend toute la largeur
+  de la colonne, libellés jamais coupés (`salons-messagerie.spec.ts` le mesure à 1280 et 390 px).
+- **Faible — places libres.** L'en-tête ne montre plus les places libres (H2) ; la vitrine
+  (`Vitrine.svelte`, texte `salon.vitrine.resume`) dit encore « L'en-tête montre les places
+  libres ». Correction proposée : retirer les places de la vitrine, ou les remettre dans
+  « Paramètres du salon ».
 - **Faible — copier l'invitation depuis la liste.** Retiré de la liste : il passe par ⋮ → Inviter
   dans le salon.

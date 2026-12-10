@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
-import { confirmerSalons, quitterCompteCree } from "./inscription-helpers";
+import { confirmerSalons, creerSalonInvitez, quitterCompteCree } from "./inscription-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -27,12 +27,25 @@ const fil = (page: Page) => page.getByRole("log");
 const saisie = (page: Page) => page.getByLabel("Message", { exact: true });
 const zone = (page: Page) => page.getByRole("region", { name: "Conversation", exact: true });
 const texte = (page: Page, x: string) => fil(page).locator("p.texte").getByText(x, { exact: true });
-const places = (page: Page) => page.getByText(/^\d+\s*places? libres?$/u).first();
 const cartes = (page: Page) => page.locator("[data-share-card]");
 const option = async (page: Page, name: string) => {
   await page.locator("[data-salon-options]").click();
   await page.locator("#salon-options").getByRole("button", { name, exact: true }).click();
 };
+
+/**
+ * Nombre des autres sièges occupés, lu dans « Paramètres du salon » (messagerie du 9 décembre : l'en-tête
+ * ne montre plus les places libres) ; la feuille est refermée.
+ */
+async function sieges(page: Page): Promise<number> {
+  await option(page, "Paramètres du salon");
+  const l = page.locator("[data-membres] > li");
+  await expect(l.first()).toBeVisible({ timeout: 30_000 });
+  const n = await l.count();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-membres]")).toHaveCount(0);
+  return n;
+}
 
 async function inscrire(page: Page, origin: string, pseudo: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
@@ -89,10 +102,8 @@ async function revenir(p: Page, lien: string, mdp: string): Promise<void> {
 async function creer(page: Page, origin: string, pseudo: string): Promise<{ lien: string; mdp: string }> {
   await inscrire(page, origin, pseudo);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
-  await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
-  const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
-  const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
+  // Messagerie du 9 décembre : la créatrice est aussitôt dans le salon, « Invitez » en tête.
+  const { lien, mdp } = await creerSalonInvitez(page);
   // Plus d'encart « Entrez maintenant » : l'entrée ne dépend plus d'un membre en ligne.
   await expect(page.getByText("Entrez maintenant", { exact: false })).toHaveCount(0);
   return { lien, mdp };
@@ -103,11 +114,11 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   const pseudoB = `Bruno${r.slice(0, 2)}`;
   const pseudoC = `Chloe${r.slice(2, 4)}`;
   const pseudoA = `Alice${r.slice(4, 6)}`;
+  // La créatrice entre (aussitôt à la création) puis s'en va : plus personne en ligne. Son
+  // pseudonyme, donné à l'entrée, part dans la description redéposée (même époque) à l'écho de
+  // son profil signé.
+  const redepot = page.waitForResponse((x) => x.url().endsWith("/api/rooms/description") && x.request().method() === "PUT" && x.ok(), { timeout: 120_000 });
   const { lien, mdp } = await creer(page, shh.origin, pseudoA);
-  // La créatrice entre puis s'en va : plus personne en ligne. Son pseudonyme, donné à l'entrée,
-  // part dans la description redéposée (même époque) à l'écho de son profil signé.
-  const redepot = page.waitForResponse((x) => x.url().endsWith("/api/rooms/description") && x.request().method() === "PUT" && x.ok(), { timeout: 60_000 });
-  await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
   await redepot;
   await page.goto("about:blank");
@@ -119,16 +130,19 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   const pageC = await personne(browser as Browser, "198.51.100.62");
   await entrer(pageC, lien, mdp, pseudoC);
   // Pseudonymes connus par la description, jamais « Participant 1 » pour la créatrice absente.
-  const participants = pageC.getByRole("list", { name: "Participants", exact: true });
-  if (!(await participants.isVisible())) await pageC.getByRole("button", { name: "Afficher les participants", exact: true }).click();
-  await expect(participants.getByText(pseudoB, { exact: false })).toBeVisible({ timeout: 60_000 });
-  await expect(participants.getByText(pseudoA, { exact: false })).toBeVisible({ timeout: 60_000 });
+  // Membres dans « Paramètres du salon » (messagerie du 9 décembre, H2 : plus de colonne des participants).
+  await option(pageC, "Paramètres du salon");
+  const participants = pageC.locator("[data-membres]");
+  await expect(participants.locator(".nom").getByText(pseudoB, { exact: false })).toBeVisible({ timeout: 60_000 });
+  await expect(participants.locator(".nom").getByText(pseudoA, { exact: false })).toBeVisible({ timeout: 60_000 });
   await expect(participants.getByText("Participant 1", { exact: false })).toHaveCount(0);
+  await pageC.keyboard.press("Escape");
   await envoyer(pageC, `C répond ${r}`);
   await expect(texte(pageB, `C répond ${r}`)).toBeVisible({ timeout: 60_000 });
   await envoyer(pageB, `B encore ${r}`);
   await expect(texte(pageC, `B encore ${r}`)).toBeVisible({ timeout: 60_000 });
-  const placesAvant = (await places(pageB).textContent())!.trim();
+  const siegesAvant = await sieges(pageB);
+  expect(siegesAvant).toBe(2); // les deux autres sièges (ma ligne est à part, en tête)
 
   // (2a) Tout le monde ferme la page ; B revient seul avec le lien et le mot de passe.
   await pageC.close();
@@ -136,7 +150,7 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   const pageB2 = await pageB.context().newPage();
   await revenir(pageB2, lien, mdp);
   await expect(fil(pageB2).getByText(`${pseudoB} a rejoint le salon`)).toHaveCount(0); // même place, pas de seconde arrivée
-  await expect(places(pageB2)).toHaveText(placesAvant, { timeout: 30_000 });
+  expect(await sieges(pageB2)).toBe(siegesAvant);
   await envoyer(pageB2, `B revenu seul ${r}`);
   await pageB2.close();
 
@@ -144,10 +158,10 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   await page.goto(shh.origin + "/rooms");
   await confirmerSalons(page);
   await expect(cartes(page)).toHaveCount(1, { timeout: 30_000 });
-  await cartes(page).getByRole("button", { name: "Ouvrir le salon", exact: true }).click();
+  await cartes(page).locator("button[data-room-open]").click();
   await expect(fil(page)).toBeVisible({ timeout: 60_000 });
   await expect(champ(page, "Mot de passe du salon")).toHaveCount(0);
-  await expect(places(page)).toHaveText(placesAvant, { timeout: 30_000 });
+  expect(await sieges(page)).toBe(siegesAvant);
   await expect(page.getByText("Participant 4", { exact: false })).toHaveCount(0);
   await envoyer(page, `A revenue ${r}`);
 
@@ -155,7 +169,7 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   const pageC2 = await pageC.context().newPage();
   await revenir(pageC2, lien, mdp);
   await expect(texte(pageC2, `A revenue ${r}`)).toBeVisible({ timeout: 60_000 });
-  await expect(places(pageC2)).toHaveText(placesAvant, { timeout: 30_000 });
+  expect(await sieges(pageC2)).toBe(siegesAvant);
 
   await pageB.context().close();
   await pageC.context().close();
@@ -166,7 +180,6 @@ test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de pass
   const pseudoB = `Bruno${r.slice(0, 2)}`;
   const pseudoC = `Chloe${r.slice(2, 4)}`;
   const { lien, mdp } = await creer(page, shh.origin, `Alice${r.slice(4, 6)}`);
-  await bouton(page, "Entrer dans le salon").click();
   await expect(fil(page)).toBeVisible();
   const pageB = await personne(browser as Browser, "198.51.100.63");
   await entrer(pageB, lien, mdp, pseudoB);
@@ -209,16 +222,24 @@ test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de pass
   await expect(texte(page, `B suit ${r}`)).toBeVisible({ timeout: 60_000 });
   await expect(pageB.getByText("L'invitation de ce salon a changé", { exact: false })).toHaveCount(0);
 
-  // « Salons » : nouveau mot de passe gardé, masqué, à afficher ; jamais l'ancien.
+  // « Salons » (messagerie du 9 décembre) : après un rechargement, ⋮ → « Inviter » montre le
+  // nouveau lien et le nouveau mot de passe gardés, masqué, à afficher ; jamais l'ancien.
   await page.goto(shh.origin + "/rooms");
   await confirmerSalons(page);
   await expect(cartes(page)).toHaveCount(1, { timeout: 30_000 });
-  const v = cartes(page).locator("[data-room-password-value]");
-  await expect(v).toHaveText("••••••");
-  await cartes(page).locator("[data-room-password-show]").click();
-  await expect(v).toHaveText(mdp2);
-  await cartes(page).locator("[data-room-password-show]").click();
-  await expect(v).toHaveText("••••••");
+  await cartes(page).locator("button[data-room-open]").click();
+  await expect(fil(page)).toBeVisible({ timeout: 60_000 });
+  await option(page, "Inviter");
+  const feuille = page.locator("[data-invitez=feuille]");
+  await expect(feuille.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val")).toHaveText(lien2);
+  const champMdp = feuille.locator("[data-room-password] .cf");
+  await expect(champMdp.locator(".val")).toHaveText("•".repeat(mdp2.length));
+  await expect(feuille.getByText(mdp, { exact: true })).toHaveCount(0);
+  await champMdp.locator("[data-reveal]").click();
+  await expect(champMdp.locator(".val")).toHaveText(mdp2);
+  await champMdp.locator("[data-reveal]").click();
+  await expect(champMdp.locator(".val")).toHaveText("•".repeat(mdp2.length));
+  await expect(feuille.locator("details.qr")).not.toHaveAttribute("open");
 
   await pageB.context().close();
   await pageC.context().close();

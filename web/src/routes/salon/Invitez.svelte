@@ -12,11 +12,24 @@
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
   import QrCode from "../../ui/QrCode.svelte";
   import { X } from "../../ui/Icon";
+  import { mesPartages } from "../../storage/partages.svelte";
+  import { fragmentInvitation } from "../../storage/partages";
+  import { SALON_PATH } from "../../salon/liens";
+  import { salonOuvert } from "./ouvert.svelte";
 
   /** `onfermer` : carte dans le fil, avec ×. Sans lui : contenu de la feuille « Inviter ». */
   let { onfermer }: { onfermer?: () => void } = $props();
   const uid = $props.id();
   const invitation = $derived(vue.nouvelleInvitation ?? vue.pret);
+  // Après un rechargement : le mot de passe du salon créé, gardé scellé avec le retour dans la
+  // liste du compte (D42-113, 4), et son lien d'invitation ; montré masqué, « Afficher » et
+  // « Copier » (créateur seulement ; jamais pour un salon rejoint).
+  const garde = $derived.by(() => {
+    if (invitation || !vue.createur || salonOuvert.id === null) return null;
+    const p = mesPartages.liste.find((x) => x.id === salonOuvert.id);
+    const f = p ? fragmentInvitation(p.invitation ?? "") : "";
+    return p?.sorte === "salon" && p.retour?.mdp && f !== "" ? { lien: location.origin + SALON_PATH + f, mdp: p.retour.mdp } : null;
+  });
   let message = $state("");
   async function nouveauLien(): Promise<void> {
     const e = await S.exclureSiege();
@@ -40,6 +53,14 @@
     <details class="qr">
       <summary>{t("salon.inviter.qr")}</summary>
       <QrCode text={invitation.lien} label={t("salon.ready.qr")} />
+    </details>
+  {:else if garde}
+    <CopyField label={t("salon.ready.link")} value={garde.lien} />
+    <div data-room-password><CopyField label={t("rooms.password")} value={garde.mdp} whole secret /></div>
+    <p class="info-note" data-mdp-note>{t("salon.ready.password.hint")}</p>
+    <details class="qr">
+      <summary>{t("salon.inviter.qr")}</summary>
+      <QrCode text={garde.lien} label={t("salon.ready.qr")} />
     </details>
   {:else if vue.createur}
     <p class="info-note" data-invitez-sans>{t("salon.inviter.sans")}</p>

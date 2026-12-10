@@ -65,6 +65,21 @@ async function deuxThemes(page: Page, nom: string): Promise<void> {
 }
 
 /** Menu d'un message, Paramètres du salon et Fichiers, photographiés dans les deux thèmes. */
+/** « Tous · Non lus · Créés par moi » sur une seule ligne, sans défilement, dans la colonne. */
+async function filtresSurUneLigne(page: Page): Promise<void> {
+  const g = liste(page).getByRole("radiogroup", { name: "Afficher" });
+  const faces = await g.locator(".face").evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent!.trim(), top: Math.round(r.top), h: r.height, sw: e.scrollWidth, cw: e.clientWidth }; }));
+  expect(faces.map((f) => f.t)).toEqual(["Tous", "Non lus", "Créés par moi"]);
+  for (const f of faces) {
+    expect(f.top, f.t).toBe(faces[0]!.top);
+    expect(f.h, `${f.t} : une seule ligne`).toBeLessThanOrEqual(48);
+    expect(f.sw, `${f.t} : rien de coupé`).toBeLessThanOrEqual(f.cw);
+  }
+  const gb = (await g.boundingBox())!;
+  const lb = (await liste(page).boundingBox())!;
+  expect(gb.x + gb.width).toBeLessThanOrEqual(lb.x + lb.width);
+}
+
 async function ecransSalon(page: Page, w: number): Promise<void> {
   const b = fil(page).locator("li").filter({ has: page.locator("p.texte", { hasText: "bonjour" }) });
   await b.getByRole("button", { name: "Actions du message" }).click();
@@ -155,6 +170,7 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   await ecransSalon(page, 1280);
 
   // Filtres : « Créés par moi » garde le salon, « Non lus » n'en a aucun.
+  await filtresSurUneLigne(page);
   await liste(page).getByRole("radiogroup").locator("label").filter({ hasText: "Non lus" }).click();
   await expect(ligne).toHaveCount(0);
   await liste(page).getByRole("radiogroup").locator("label").filter({ hasText: "Créés par moi" }).click();
@@ -191,6 +207,7 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   await expect(fil(page)).toHaveCount(0);
   const l = (await liste(page).boundingBox())!;
   expect(Math.round(l.width)).toBe(390);
+  await filtresSurUneLigne(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await deuxThemes(page, "390-liste");
   // Précédent puis Suivant : la conversation revient, sans « Lien incomplet ».

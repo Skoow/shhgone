@@ -1,6 +1,5 @@
 // Marque posée au centre du QR (point F) : celle de favicon.svg (carré sombre, S qui s'efface en
-// points menthe), sur une grille de 32 unités. Utilisée par le SVG (ui/QrCode.svelte) et par
-// l'image PNG partagée (qr/image.ts), pour que les deux soient identiques.
+// points menthe), sur une grille de 32 unités. Utilisée par le SVG du QR (ui/QrCode.svelte).
 export const MARQUE_COTE = 32;
 export const MARQUE_FOND = { d: "M7 0h18a7 7 0 0 1 7 7v18a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7V7a7 7 0 0 1 7-7z", fill: "#0B0D12" };
 export const MARQUE_S = { d: "M21.75 7.86A6.64 5.08 0 1 0 16 15.48A7.04 5.6 0 0 1 21.393 17.48", stroke: "#E9ECF2", width: 4 };

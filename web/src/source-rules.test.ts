@@ -367,7 +367,6 @@ describe("règles de sources", () => {
   const FINGERPRINT_ALLOWED: Record<string, { apis: string[]; why: string }> = {
     "ui/avatar.ts": { apis: ["toBlob"], why: "réencode la photo de profil choisie par la personne (sans EXIF), jamais une toile de test" },
     "media/capture.ts": { apis: ["toBlob"], why: "photo prise avec la caméra, réencodée en JPEG pour l'envoyer chiffrée" },
-    "qr/image.ts": { apis: ["toBlob"], why: "image PNG du QR du lien, dessinée dans la page et partagée par un geste de la personne (point F), jamais une toile de test" },
     "app/env.ts": { apis: ["deviceMemory"], why: "prévenir avant un fichier de plus de 200 Mio sur un appareil à petite mémoire ; lu sur place, jamais envoyé" },
   };
   const codeOnly = (text: string) =>

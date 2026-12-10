@@ -1124,8 +1124,12 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "accepte": {
       conv.accepte(ev.local, ev.seq);
       // Notre message, tel qu'il est parti : relu de l'état gardé au retour (MLS ne nous le
-      // redéchiffre pas).
-      if (ev.enveloppe) noterMessage(x, ev.seq, c.siege, 0, ev.enveloppe);
+      // redéchiffre pas). Gardé tout de suite, sans la fenêtre d'une seconde : envoyer puis revenir
+      // en arrière aussitôt (autre page du site) perdait le message au retour (défaut du 10 décembre).
+      if (ev.enveloppe) {
+        noterMessage(x, ev.seq, c.siege, 0, ev.enveloppe);
+        garderEtat(x);
+      }
       const p = profilsEnVol.get(ev.local);
       if (p) {
         profilsEnVol.delete(ev.local);
@@ -1367,7 +1371,7 @@ function planifierEtat(x: Session): void {
   g.cadence.demander();
 }
 
-/** Écrit l'état gardé maintenant (page cachée ou quittée), sans attendre la cadence. */
+/** Écrit l'état gardé maintenant (page cachée ou quittée, notre message accepté), sans attendre la cadence. */
 function garderEtat(x: Session): void {
   garde(x).cadence.maintenant();
 }

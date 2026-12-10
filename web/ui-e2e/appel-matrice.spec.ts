@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, devices, firefox, webkit, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
-import { quitterCompteCree } from "./inscription-helpers";
+import { creerSalonInvitez, quitterCompteCree } from "./inscription-helpers";
 import { passOffert } from "./pass-helpers";
 
 const SHHCHECK = fileURLToPath(new URL("../../deploy/shhcheck", import.meta.url));
@@ -405,7 +405,13 @@ async function appeler(p: Page, q: Page, video: boolean, exclus: string): Promis
   const choix = p.getByRole("dialog", { name: "Qui appeler ?" });
   await expect(choix.or(appel(p))).toBeVisible({ timeout: 30_000 });
   if (await choix.isVisible()) {
-    await choix.getByRole("checkbox", { name: exclus, exact: true }).uncheck();
+    // La feuille s'ouvre en glissant, et sa liste peut se redessiner (présences) : décocher
+    // jusqu'à ce que la case reste décochée.
+    const cb = choix.getByRole("checkbox", { name: exclus, exact: true });
+    await expect(async () => {
+      await cb.uncheck({ timeout: 5_000 });
+      await expect(cb).not.toBeChecked({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
     await choix.getByRole("button", { name: "Appeler", exact: true }).click();
   }
   await expect(appel(p)).toBeVisible({ timeout: 30_000 });
@@ -427,11 +433,8 @@ for (const [mx, my] of PAIRES) {
     await passOffert(page, shh);
     await inscrire(page, shh.origin, nomA);
     await quitterCompteCree(page);
-    await bouton(page, "Créer le salon").click();
-    await expect(titre(page, "Salon prêt")).toBeVisible({ timeout: 60_000 });
-    const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
-    const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-    await bouton(page, "Entrer dans le salon").click();
+    // Création (messagerie du 9 décembre) : A est aussitôt dans le salon, « Invitez » en tête.
+    const { lien, mdp } = await creerSalonInvitez(page);
     await expect(fil(page)).toBeVisible();
 
     // X entre avant Y : siège plus petit, X fait l'offre WebRTC.

@@ -109,3 +109,24 @@ export async function versSuppression(page: Page): Promise<void> {
   await page.locator('[data-onglet="sec-data"]').click();
   await page.locator("[data-supprimer-compte]").click();
 }
+
+/**
+ * Création d'un salon avec un compte (conception de la messagerie du 9 décembre, §1) : plus de
+ * page « Salon prêt » ni d'étape « Entrer dans le salon » ; le créateur est aussitôt dans la
+ * conversation, la carte « Invitez » en tête du fil porte le lien, le mot de passe et le QR
+ * replié. Rend le lien et le mot de passe lus dans la carte.
+ */
+export async function creerSalonInvitez(page: Page): Promise<{ lien: string; mdp: string }> {
+  await page.getByRole("button", { name: "Créer le salon", exact: true }).click();
+  const invitez = page.locator("[data-invitez=carte]");
+  await expect(invitez).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Salon prêt", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("log")).toBeVisible();
+  const lien = (await invitez.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
+  const mdp = (await invitez.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
+  expect(lien).toMatch(/\/room#c[A-Za-z0-9_-]{43}$/);
+  expect(mdp.length).toBeGreaterThan(0);
+  // QR replié, à scanner à l'écran seulement.
+  await expect(invitez.locator("details.qr")).not.toHaveAttribute("open");
+  return { lien, mdp };
+}

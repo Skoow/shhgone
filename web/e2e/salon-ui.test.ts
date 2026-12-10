@@ -231,6 +231,13 @@ describe("salon : renouvellement (22)", () => {
     const kMdp = await passwordKey(mdp, meta.salt, { ops: meta.kdfOps, mem: meta.kdfMem });
     const b = await mk({ cles: eng.clesSalon(p.kLien, kMdp) });
     await attendre(b, (e) => e.k === "groupe" && e.dansLeGroupe);
+    // A n'écrit qu'une fois l'entrée de B traitée de son côté : sous charge, un message chiffré
+    // à l'époque d'avant cette entrée n'est pas pour B (il ne le lirait jamais).
+    const finA = Date.now() + 30_000;
+    while (!a.c.membres().includes(1)) {
+      if (Date.now() > finA) throw new Error(`membres vus par A ${JSON.stringify(a.c.membres())}`);
+      await dormir(20);
+    }
     a.c.envoyer({ k: "texte", x: "avant" }, 2);
     await attendre(b, texteRecu("avant"));
     const codeA = b.c.empreinte(0);

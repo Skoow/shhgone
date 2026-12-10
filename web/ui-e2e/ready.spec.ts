@@ -138,7 +138,7 @@ test.describe("fr-FR", () => {
     await sheet.getByRole("button", { name: "Afficher le QR code" }).click();
     const qr = sheet.getByRole("img", { name: "QR code du lien" });
     await expect(qr).toBeVisible();
-    expect(await qr.locator("path").getAttribute("d")).toBe(qrPath(link).d);
+    expect(await qr.locator("path.ink").getAttribute("d")).toBe(qrPath(link).d);
     await expect(sheet.locator("[data-qr-textes] dd")).toHaveText([link]);
     await expect(sheet.getByText(password, { exact: true })).toHaveCount(0);
     await expect(sheet.getByText("Le QR code ne contient que le lien. Le mot de passe se donne à part.")).toBeVisible();

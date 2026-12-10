@@ -5,7 +5,8 @@
 //   un octet modifié en route est refusé (erreur « reseau »), sans module partiel gardé ;
 // - scénario de 10 membres de la (9 arrivées, 100 messages, chacun dans sa trame), en
 //   moins de 2 s ;
-// - test croisé natif ↔ WebAssembly : Welcome, Commit et messages produits par le moteur natif
+// - test croisé natif ↔ WebAssembly (groupes v4) : description, external commit, Commit et
+//   messages produits par le moteur natif
 //   (test Rust `croise_natif`, engine/salon/tests/croise.rs, lancé ici) lus par le module, et
 //   l'inverse ; MLS tire son aléa en interne, donc rien n'est écrit à l'avance.
 import { execFileSync, spawn } from "node:child_process";
@@ -156,7 +157,7 @@ function ecrire(dir: string, nom: string, v: unknown) {
   renameSync(join(dir, nom + ".tmp"), join(dir, nom));
 }
 
-test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur natif lus par le module, et l'inverse", async ({ page, shh }) => {
+test("croisé natif ↔ WebAssembly : description, external commit, Commit et messages du moteur natif lus par le module, et l'inverse", async ({ page, shh }) => {
   test.setTimeout(20 * 60_000);
   // Compilation du test Rust d'abord (debug, OpenMLS optimisé : engine/Cargo.toml), hors du délai d'échange.
   execFileSync("cargo", [...CROISE, "--no-run"], { cwd: ENGINE, stdio: "inherit" });
@@ -173,7 +174,7 @@ test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur nati
   try {
     await page.goto(shh.origin + "/");
     expect(await charger(page)).toBe("ok");
-    // 1. Le module tire les clés des deux salons et les nonces d'arrivée ; B (siège 1 du salon 1) publie son KeyPackage.
+    // 1. Le module tire les clés des deux salons et les nonces d'arrivée (groupes v4 : plus de KeyPackage).
     ecrire(
       dir,
       "wasm-1.json",
@@ -182,59 +183,68 @@ test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur nati
         const { S, hex } = w;
         const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n));
         const k: Record<string, Uint8Array> = { k_lien_1: rnd(32), k_mdp_1: rnd(32), k_lien_2: rnd(32), k_mdp_2: rnd(32), n_a: rnd(16), n_b: rnd(16), n_c: rnd(16), n_d: rnd(16) };
-        const k1 = S.clesSalon(k.k_lien_1, k.k_mdp_1);
-        const k2 = S.clesSalon(k.k_lien_2, k.k_mdp_2);
-        const B = S.Salon.creer(1, k.n_b, k1, false);
-        B.remplacerAnnonces(0, [
-          { siege: 0, nonce: k.n_a },
-          { siege: 1, nonce: k.n_b },
-        ]);
-        const t_kp_b = B.keyPackage(k1);
-        w.ok(S.lireEnTete(t_kp_b).volatile === false && w.rt(B, k1, t_kp_b, 1, 1).type === "ignore", "écho du KeyPackage de B");
-        w.croise = { k, k1, k2, B };
-        return { ...Object.fromEntries(Object.entries(k).map(([n, v]) => [n, hex(v)])), t_kp_b: w.hexs(t_kp_b) };
+        w.croise = { k, k1: S.clesSalon(k.k_lien_1, k.k_mdp_1), k2: S.clesSalon(k.k_lien_2, k.k_mdp_2) };
+        return Object.fromEntries(Object.entries(k).map(([n, v]) => [n, hex(v)]));
       }),
     );
-    // 2. B entre par le Welcome natif, lit le message de A, écrit, renouvelle ses clés, écrit encore ;
-    //    C crée le salon 2 et ajoute D (natif) par son KeyPackage.
+    // 2. B entre dans le salon 1 par la description native (external commit) ; C crée le salon 2
+    //    et dépose sa description.
     const n1 = await attendre(dir, "natif-1.json", fini);
     ecrire(
       dir,
       "wasm-2.json",
       await page.evaluate((n1) => {
         const w = window as unknown as Record<string, any>;
-        const { S, hex, unhexs, hexs, ok, croise, rt } = w;
-        const { k, k1, k2, B } = croise;
-        ok(rt(B, k1, unhexs(n1.t_commit_1), 2, 0).type === "ignore", "Commit d'ajout gardé par B");
-        let ev = rt(B, k1, unhexs(n1.t_welcome_1), 3, 0);
-        // Rejoués : le KeyPackage (rang 16) et le Commit recollé (rang de son dernier morceau).
-        ok(ev.type === "entree" && ev.rejoues.length === 2 && ev.rejoues.every((r: any) => r.evenement?.type === "ignore") && ev.rejoues[0].seq === 16 && Math.floor(ev.rejoues[1].seq / 16) === 2, "entrée de B");
+        const { S, hex, unhex, hexs, ok, croise, rt } = w;
+        const { k, k1, k2 } = croise;
+        const B = S.Salon.creer(1, k.n_b, k1, false);
+        B.remplacerAnnonces(0, [
+          { siege: 0, nonce: k.n_a },
+          { siege: 1, nonce: k.n_b },
+        ]);
+        const ext = B.entrerParDescription(k1, n1.rd_1, unhex(n1.desc_1));
+        const ev = rt(B, k1, ext, 2, 1);
+        ok(ev.type === "entree", "entrée de B par la description native");
         ok(B.epoque() === 1 && B.membres().join() === "0,1", "B dans le salon 1");
-        ok(hex(B.exporterSframe()) === n1.sframe_1, "clé SFrame du salon 1");
-        ok(JSON.stringify([B.empreinte(0), B.empreinte(1)]) === JSON.stringify(n1.empreintes_1), "codes de vérification du salon 1");
-        ok(JSON.stringify(S.lireEnTete(unhexs(n1.t_m1)[0])) === JSON.stringify({ volatile: false, regle: 2 }), "en-tête du message natif");
-        ev = rt(B, k1, unhexs(n1.t_m1), 4, 0);
-        ok(ev.type === "message" && ev.deSiege === 0 && hex(S.encoder(ev.enveloppe)) === n1.env1, "message natif lu par le module");
+        const C = S.Salon.creer(0, k.n_c, k2, true, crypto.getRandomValues(new Uint8Array(32))); // secret de gestion du créateur
+        ok(C.estV4(), "groupe v4");
+        C.remplacerAnnonces(0, [{ siege: 0, nonce: k.n_c }]);
+        C.annoncer(1, k.n_d);
+        const d2 = C.description(k2, []);
+        Object.assign(croise, { B, C });
+        return { t_ext_b: hexs(ext), rd_2: d2.rD, desc_2: hex(d2.blob) };
+      }, n1),
+    );
+    // 3. B lit le message natif, écrit, renouvelle, écrit encore ; C voit D entrer et écrit.
+    const n2 = await attendre(dir, "natif-2.json", fini);
+    ecrire(
+      dir,
+      "wasm-3.json",
+      await page.evaluate((n2) => {
+        const w = window as unknown as Record<string, any>;
+        const { S, hex, unhexs, hexs, ok, croise, rt } = w;
+        const { k1, k2, B, C } = croise;
+        ok(hex(B.exporterSframe()) === n2.sframe_1, "clé SFrame du salon 1");
+        ok(JSON.stringify([B.empreinte(0), B.empreinte(1)]) === JSON.stringify(n2.empreintes_1), "codes de vérification du salon 1");
+        ok(JSON.stringify(S.lireEnTete(unhexs(n2.t_m1)[0])) === JSON.stringify({ volatile: false, regle: 2 }), "en-tête du message natif");
+        let ev = rt(B, k1, unhexs(n2.t_m1), 3, 0);
+        ok(ev.type === "message" && ev.deSiege === 0 && hex(S.encoder(ev.enveloppe)) === n2.env1, "message natif lu par le module");
         ok(ev.enveloppe.message.x === "Bonjour du natif, é 😀\nligne 2" && ev.enveloppe.regle === 2, "texte du message natif");
         const env2 = { id: new Uint8Array(16).fill(2), heureMs: 1_700_000_000_002, regle: 1, message: { k: "texte", x: "Réponse du module 🎉" } };
         const m2 = B.envoyer(k1, env2).trame;
-        ok(rt(B, k1, m2, 5, 1).type === "ignore", "écho de m2");
+        ok(rt(B, k1, m2, 4, 1).type === "ignore", "écho de m2");
         const c = B.renouveler(k1);
-        ev = rt(B, k1, c, 6, 1);
+        ev = rt(B, k1, c, 5, 1);
         ok(ev.type === "commitAccepte" && ev.welcome === null && B.epoque() === 2, "renouvellement de B");
         const env3 = { id: new Uint8Array(16).fill(3), heureMs: 1_700_000_000_003, regle: 0, message: { k: "reaction", cible: new Uint8Array(16).fill(1), emoji: "👍" } };
         const m3 = B.envoyer(k1, env3).trame;
-        ok(rt(B, k1, m3, 7, 1).type === "ignore", "écho de m3");
-        const C = S.Salon.creer(0, k.n_c, k2, true, crypto.getRandomValues(new Uint8Array(32))); // secret de gestion du créateur
-        C.remplacerAnnonces(0, [{ siege: 0, nonce: k.n_c }]);
-        C.annoncer(1, k.n_d);
-        const kp_d = rt(C, k2, unhexs(n1.t_kp_d), 1, 1);
-        ok(kp_d.type === "keyPackage", "KeyPackage natif reconnu");
-        const c2 = C.ajouter(k2, kp_d.octets);
-        ev = rt(C, k2, c2, 2, 0);
-        ok(ev.type === "commitAccepte" && Array.isArray(ev.welcome), "Welcome du module");
-        const welcome2 = ev.welcome;
-        ok(rt(C, k2, welcome2, 3, 0).type === "ignore", "écho du Welcome");
+        ok(rt(B, k1, m3, 6, 1).type === "ignore", "écho de m3");
+        ev = rt(C, k2, unhexs(n2.t_ext_d), 2, 1);
+        ok(ev.type === "membres" && ev.ajoutes.join() === "1", "entrée de D vue par C");
+        ok(C.epoque() === 1 && C.membres().join() === "0,1", "D dans le salon 2");
+        ok(hex(C.exporterSframe()) === n2.sframe_d, "clé SFrame du salon 2");
+        const empreintes2 = [C.empreinte(0), C.empreinte(1)];
+        ok(JSON.stringify(empreintes2) === JSON.stringify(n2.empreintes_d), "codes de vérification du salon 2");
         const env4 = {
           id: new Uint8Array(16).fill(4),
           heureMs: 1_700_000_000_004,
@@ -242,8 +252,7 @@ test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur nati
           message: { k: "piece", r: new Uint8Array(32).fill(0x44), piece: new Uint8Array(16).fill(0x45), palier: 16, nom: "photo.png", mime: "image/png", taille: 12_345, sorte: "image", dureeMs: null },
         };
         const m4 = C.envoyer(k2, env4).trame;
-        ok(rt(C, k2, m4, 4, 0).type === "ignore", "écho de m4");
-        croise.C = C;
+        ok(rt(C, k2, m4, 3, 0).type === "ignore", "écho de m4");
         return {
           t_m2: hexs(m2),
           env2: hex(S.encoder(env2)),
@@ -251,26 +260,23 @@ test("croisé natif ↔ WebAssembly : Welcome, Commit et messages du moteur nati
           t_m3: hexs(m3),
           env3: hex(S.encoder(env3)),
           sframe_b: hex(B.exporterSframe()),
-          t_commit_2: hexs(c2),
-          t_welcome_2: hexs(welcome2),
           t_m4: hexs(m4),
           env4: hex(S.encoder(env4)),
-          sframe_c: hex(C.exporterSframe()),
-          empreintes_2: [C.empreinte(0), C.empreinte(1)],
+          empreintes_2: empreintes2,
         };
-      }, n1),
+      }, n2),
     );
-    // 3. C lit la réponse de D (natif), entré par le Welcome du module.
-    const n2 = await attendre(dir, "natif-2.json", fini);
+    // 4. C lit la réponse de D (natif), entré par la description du module.
+    const n3 = await attendre(dir, "natif-3.json", fini);
     expect(
-      await page.evaluate((n2) => {
+      await page.evaluate((n3) => {
         const w = window as unknown as Record<string, any>;
         const { S, hex, unhexs, croise, rt } = w;
-        const ev = rt(croise.C, croise.k2, unhexs(n2.t_m5), 5, 1);
-        const lu = ev.type === "message" && ev.deSiege === 1 && hex(S.encoder(ev.enveloppe)) === n2.env5 ? ev.enveloppe.message.pseudo : "?";
+        const ev = rt(croise.C, croise.k2, unhexs(n3.t_m5), 4, 1);
+        const lu = ev.type === "message" && ev.deSiege === 1 && hex(S.encoder(ev.enveloppe)) === n3.env5 ? ev.enveloppe.message.pseudo : "?";
         for (const x of [croise.B, croise.C, croise.k1, croise.k2]) x.free();
         return lu;
-      }, n2),
+      }, n3),
     ).toBe("Dede");
     // Le test Rust a tout vérifié de son côté (messages du module, Commit, clés SFrame, codes).
     expect(await exit).toBe(0);
