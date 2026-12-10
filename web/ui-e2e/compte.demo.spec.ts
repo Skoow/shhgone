@@ -7,7 +7,7 @@
 // hors de l'origine, aucune violation de la CSP. Aucun authentificateur virtuel : la démo tourne
 // aussi sous WebKit.
 import type { Page } from "@playwright/test";
-import { expect, test } from "./fixtures";
+import { expect, grantClipboard, test } from "./fixtures";
 import { ouvrirDeconnexion, versSuppression } from "./inscription-helpers";
 
 const PSEUDO = "LeaDemo";
@@ -71,6 +71,9 @@ async function deconnecter(page: Page, url: string) {
 test.describe("compte de la démo", () => {
   // Ordinateur : « Se connecter » et « Mon compte » sont dans l'en-tête (téléphone : menu ☰).
   test.use({ locale: "fr-FR", viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false });
+  // « Copier » de la clé de récupération : Chromium sans tête refuse le presse-papiers sans
+  // autorisation (CI du 9 et du 10 décembre) ; WebKit l'écrit après le geste.
+  test.beforeEach(async ({ context }) => grantClipboard(context));
   test.setTimeout(180_000);
 
   test("inscription avec la passkey simulée, déconnexion, connexion en un clic ; rien sur le réseau ; ni la clé ni le pseudo affiché dans l'état de l'onglet", async ({ page, demo }) => {
