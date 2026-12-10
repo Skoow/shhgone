@@ -25,6 +25,11 @@ Mis à jour le 10 décembre 2026.
   À prouver par des tests : HTTP/3 et appels ensemble, limites par adresse intactes, trafic entre
   deux relais dans le serveur, essais sur vrais appareils. Secours TCP 443 pour les appels
   (réseaux sans UDP) : module Caddy `caddy-l4`, seulement après revue de chaîne d'approvisionnement.
+  Validé par le propriétaire le 10 décembre (nftables pour l'UDP, caddy-l4 pour le secours TCP).
+  HTTP/3 partout où le navigateur le prend : pages, fichiers, envois et réceptions des partages
+  (vérifier l'annonce Alt-Svc et le repli HTTP/2). Connexion des salons : WebSocket ne passe pas
+  en HTTP/3 dans les navigateurs ; WebTransport seulement s'il marche dans TOUS les navigateurs
+  (Safari compris), sinon WebSocket gardé (même règle que le post-quantique des appels).
 - [ ] Relancer la matrice d'appels (Chromium, WebKit, Firefox) avec le wasm reconstruit.
 
 ## Prochain chantier (après validation du propriétaire)
