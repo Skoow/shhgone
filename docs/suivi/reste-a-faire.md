@@ -7,11 +7,14 @@ Mis à jour le 10 décembre 2026.
   Playwright, `go test -race`, lint-deploy.
 
 ## En cours (code)
-- [ ] Messagerie des salons, phase 2 :
-  - salons connectés ensemble (20 au plus) ;
-  - appel qui sonne partout, et bandeau « Appel en cours » ;
-  - non-lus en direct et titre de l'onglet ;
-  - notifications génériques ;
+- [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre) :
+  - tous les salons de la liste connectés en même temps, sans plafond arbitraire (à décider : une
+    seule connexion qui porte tous les salons, ou une par salon) ;
+  - un appel qui sonne quel que soit le salon ouvert, et bandeau « Appel en cours » ;
+  - non-lus en direct : pastille avec le nombre sur chaque salon, et total dans le titre de l'onglet,
+    par exemple « (7) Shhgone » ;
+  - notifications pendant que le site est ouvert (contenu à décider : générique, ou nom du salon,
+    photo et auteur, jamais le texte) ;
   - « 1/3 lu », Rechercher, thème dans ⚙.
 - [ ] Relais TURN en TLS sur le port 443, puis la tâche du propriétaire (DNS et certificat).
 - [ ] Relancer la matrice d'appels (Chromium, WebKit, Firefox) avec le wasm reconstruit.
@@ -25,7 +28,6 @@ Mis à jour le 10 décembre 2026.
 
 ## À décider par le propriétaire
 - [ ] Bibliothèque de chiffrement SFrame : nouvelle exception à la règle « aucune crypto maison ».
-- [ ] Notifications quand le site est fermé (Web Push, service tiers) : recommandation, non.
 - [ ] Barre du bas sur téléphone : ordre fixe (recommandé) ou alphabétique.
 - [ ] « Nouveau partage » en bouton à part, hors du menu alphabétique (recommandé).
 - [ ] Audit, points faibles :
