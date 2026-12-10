@@ -2,9 +2,33 @@
 
 Mis à jour le 10 décembre 2026.
 
-## Version 1.0.5
-- [ ] Étiquette `web-v1.0.5` à poser par le propriétaire sur `248d5473b49cc04d91d01e40d10fa79acdcb356e`
-  (CI verte, tests navigateur compris), puis installation sur le serveur.
+## Version 1.0.6 (correctif d'installation)
+L'installation de la 1.0.5 s'est arrêtée le 10 décembre : « ARRÊT : des fichiers ont changé ».
+Rien de suspect : les 328 fichiers changés sont ceux de la mise à jour, mais le contrôle n'en listait
+que 200 et ne pouvait donc pas accepter les 128 autres (corrigé : `integrite.sh verifier
+--sans-courriel` liste tout). Le site tourne toujours en 1.0.4. **Ne pas lancer `urgence.sh
+integrite`** pour ce cas : il prendrait la mise à jour pour une compromission.
+L'étiquette `web-v1.0.5` reste en place, sans être installée.
+
+Commandes, dans l'ordre (serveur : en root, `sudo -i`, dans sa propre fenêtre SSH) :
+1. Serveur : remettre la copie du dépôt sur le commit installé (1.0.4), puis contrôler.
+   `cd /opt/shhdrop && git reset --hard 0a95b0424ddf813b035420e11afe15e94af35ba9`
+   `deploy/integrite.sh verifier --sans-courriel` → doit dire « intégrité : rien de changé ».
+2. PC (`C:\Users\Skoo-PC\shhgone`), quand la conversation donne le commit (CI verte) :
+   `git fetch origin`, `git tag web-v1.0.6 <commit>`, `git push origin web-v1.0.6`.
+3. Serveur : `cd /opt/shhdrop && git fetch origin && deploy/maj.sh 1.0.6 <commit>`.
+4. Serveur, après l'installation :
+   - `rm /root/attendu-1.0.4` (liste qui ne sert plus) ;
+   - versions du système, à recopier dans la conversation (pas des secrets) :
+     `. /etc/os-release; echo "$PRETTY_NAME"; uname -r; auditctl -v; mawk -W version 2>&1 | sed -n 1p; ssh -V`
+   - facultatif : jeton GitHub du rapport du lundi, `deploy/README.md` « Jeton GitHub en lecture
+     seule » étapes 1 à 5, puis `cd /opt/shhdrop && deploy/secret.sh alerte_github_jeton` (saisie masquée) ;
+   - facultatif : `SHH_VOLUME_UUID` : `blkid -t TYPE=crypto_LUKS`, ligne `SHH_VOLUME_UUID=<id>` dans
+     `/opt/shhdrop/deploy/.env`, puis `deploy/integrite.sh verifier --sans-courriel` ; si la liste ne
+     montre que `changé : /opt/shhdrop/deploy/.env`, mettre cette ligne seule dans `/root/attendu-env` et
+     `deploy/integrite.sh refaire --attendu /root/attendu-env "deploy/.env modifié"`, puis `rm /root/attendu-env` ;
+   - e-mail d'essai : `/opt/shhdrop/deploy/alerte.sh --essai` ;
+   - `reboot` au moment choisi (règles d'audit) ; l'e-mail « le serveur a redémarré » qui suit est normal.
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
@@ -53,11 +77,8 @@ Mis à jour le 10 décembre 2026.
 
 ## Tâches du propriétaire (serveur et essais)
 - [ ] Sauvegardes : rétention de 30 jours chez le fournisseur de stockage.
-- [ ] `auditctl -v` sur le serveur.
 - [ ] OxaPay : aucune clé de retrait, 2FA, liste blanche.
-- [ ] Jeton GitHub du rapport hebdomadaire (`alerte_github_jeton`), à saisir masqué dans sa propre fenêtre SSH.
-- [ ] `rm /root/attendu-1.0.4`.
-- [ ] Ajouter `SHH_VOLUME_UUID` au `.env`.
+- [ ] Commandes du serveur pour la 1.0.6 : voir « Version 1.0.6 » en haut.
 - [ ] Essais d'appels sur de vrais appareils : `docs/suivi/essais-appels.md`, entre iPhone, Android, Windows,
   Mac, Chrome, Safari, Firefox, Edge et Opera.
 - [ ] QR : essai de lecture avec l'appareil photo d'un iPhone et d'un Android.

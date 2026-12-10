@@ -622,8 +622,13 @@ Le contrôle d'intégrité de la nuit (deploy/integrite.sh) a trouvé ${#pbs[@]}
 NE TOUCHE À RIEN, NE REDÉMARRE PAS : suis README, « Que faire si une alerte d'intégrité arrive ».
 
 En cause (chemins et contrôles seulement, jamais de contenu) :"
-	for l in "${pbs[@]:0:200}"; do texte+=$'\n'"- $l"; done
-	if [ ${#pbs[@]} -gt 200 ]; then texte+=$'\n'"- … et $((${#pbs[@]} - 200)) autre(s) (non listées : trop nombreuses)"; fi
+	# E-mail : 200 lignes au plus. Sans e-mail (deploy.sh, urgence.sh) : liste entière, sinon les
+	# lignes non listées ne pouvaient jamais être acceptées comme attendues (installation de la
+	# 1.0.5 arrêtée le 10 décembre : 328 fichiers suivis changés, tous attendus).
+	local max=200
+	if [ "$sans_courriel" = --sans-courriel ]; then max=${#pbs[@]}; fi
+	for l in "${pbs[@]:0:max}"; do texte+=$'\n'"- $l"; done
+	if [ ${#pbs[@]} -gt "$max" ]; then texte+=$'\n'"- … et $((${#pbs[@]} - max)) autre(s) (non listées : trop nombreuses)"; fi
 	texte+="
 
 Base d'intégrité : $(empreinte) (inchangée ; elle doit être la dernière du bilan du lundi ou celle de ta dernière installation)

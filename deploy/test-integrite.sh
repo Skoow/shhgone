@@ -223,6 +223,11 @@ for i in $(seq 1 205); do : >"$r/usr/local/lib/beaucoup/f$i"; done
 lance longue verifier
 grep -qE -- "^- … et [0-9]+ autre\(s\)" "$w/longue.mail" || ko "liste_longue : nombre des autres absent ($(grep -a -- '- …' "$w/longue.mail"))"
 grep -qF 'integrite.sh verifier' "$w/longue.mail" && ko "liste_longue : renvoi à integrite.sh verifier"
+# liste_entiere : sans e-mail (deploy.sh, urgence.sh), toutes les lignes : deploy.sh ne pouvait
+# pas accepter des lignes non listées (installation de la 1.0.5 arrêtée, 10 décembre).
+lance longue-entiere verifier --sans-courriel
+[ "$(grep -c -- '^- .*/usr/local/lib/beaucoup/f' "$w/longue-entiere.out")" -ge 205 ] || ko "liste_entiere : liste coupée ($(grep -c -- '^- ' "$w/longue-entiere.out") lignes)"
+grep -qE -- "^- … et [0-9]+ autre\(s\)" "$w/longue-entiere.out" && ko "liste_entiere : « … et N autre(s) » sans e-mail"
 rm -rf "$r/usr/local/lib/beaucoup"
 lance longue-fin refaire "fichiers retirés"
 
