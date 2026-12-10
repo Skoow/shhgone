@@ -11,9 +11,9 @@ integrite`** pour ce cas : il prendrait la mise à jour pour une compromission.
 L'étiquette `web-v1.0.5` reste en place, sans être installée.
 
 Commandes, dans l'ordre (serveur : en root, `sudo -i`, dans sa propre fenêtre SSH) :
-1. Serveur : remettre la copie du dépôt sur le commit installé (1.0.4), puis contrôler.
-   `cd /opt/shhdrop && git reset --hard 0a95b0424ddf813b035420e11afe15e94af35ba9`
-   `deploy/integrite.sh verifier --sans-courriel` → doit dire « intégrité : rien de changé ».
+1. Fait le 10 décembre : copie du dépôt remise sur la 1.0.4, droits de tous les fichiers du dépôt remis
+   à ceux de git (644 et 755 ; les 0600 venaient de la 1.0.1), base d'intégrité refaite avec la liste
+   exacte (`61af-6886-16f6-7d29`), contrôle « rien de changé ».
 2. PC (`C:\Users\Skoo-PC\shhgone`), quand la conversation donne le commit (CI verte) :
    `git fetch origin`, `git tag web-v1.0.6 <commit>`, `git push origin web-v1.0.6`.
 3. Serveur : `cd /opt/shhdrop && git fetch origin && deploy/maj.sh 1.0.6 <commit>`.
