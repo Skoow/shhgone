@@ -59,6 +59,7 @@ Salons :
   déplacé dans la colonne de gauche (sur la ligne de la conversation), et non plus à droite de la conversation.
 - [ ] « Mettre en sourdine » : option du menu ⋮ de la conversation (colonne de gauche).
 - [ ] Logo de Shhgone en haut à gauche, à côté du titre « Salons ».
+- [ ] Ordinateur, en-tête de la conversation : avatars des membres en ligne sous le nom du salon, et « N en ligne » sur une ligne en dessous.
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
