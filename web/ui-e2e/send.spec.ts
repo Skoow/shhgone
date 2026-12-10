@@ -394,7 +394,7 @@ test.describe("fr-FR", () => {
   }
 
   test("mouvement réduit : sceau fermé sans animation (capture seal-sealed)", async ({ page, shh }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(shh.origin + "/");
     await addText(page, "réduit");
@@ -403,7 +403,9 @@ test.describe("fr-FR", () => {
       await route.continue();
     });
     await sendButton(page).click();
-    await expect(page.getByRole("heading", { name: "Finalisation" })).toBeVisible({ timeout: 30_000 });
+    // Jusqu'à 26 s en local avant la finalisation ; plus sur les machines de GitHub (WebKit,
+    // CI du 10 décembre) : même délai que l'écran prêt des autres tests.
+    await expect(page.getByRole("heading", { name: "Finalisation" })).toBeVisible({ timeout: 60_000 });
     // Fermeture jouée pendant la finalisation (D2) : jamais en mouvement réduit.
     await page.waitForTimeout(200);
     expect(await page.locator("[data-capsule]").first().evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
