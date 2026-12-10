@@ -70,7 +70,12 @@ Salons :
   ce service pour le moment ». Entré par le lien d'invitation : appel possible une fois ; après rechargement,
   plus possible ; ouvert par la page Salons : jamais possible. Piste : la reprise d'un salon (rechargement,
   liste Salons) prend `appels` dans `GET /api/status` (`appelsDuServeur`, `salon.svelte.ts`) au lieu de
-  l'entrée (`calls`) ; vérifier ce que `/api/status` répond en production, puis corriger et tester les trois chemins.
+  l'entrée (`calls`). **Cause trouvée** : en production `/api/status` répond `"appels":"ferme"` car
+  `server/internal/api/api.go` (`offres.appels`) exige `sal.Paiement != nil`, et le paiement est désactivé en
+  production (`SHH_PAIEMENT` à 0 dans `compose.yaml`) ; l'entrée, elle, ne demande que le relais
+  (`salonAPI.appels()`). Correction : `offres.appels` = salons et relais seulement (comme `calls`, README §14 :
+  « paiement ouvert ou non »), test Go du statut sans paiement, puis essai des trois chemins (lien, rechargement,
+  page Salons).
 - [ ] Historique des salons : « Effacer l'historique » (ou retirer un salon terminé) sur un appareil efface aussi
   sur tous les autres appareils du compte, sans attendre (par la liste de salons chiffrée du compte, déjà
   synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
