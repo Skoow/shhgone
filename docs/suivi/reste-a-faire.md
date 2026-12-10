@@ -66,6 +66,9 @@ Salons :
   Piste : les deux appareils prennent la même place (siège) et se remplacent l'un l'autre à chaque
   reconnexion, ce qui déclenche le frein d'envoi. À reproduire (test à deux navigateurs, même compte), puis
   décider : une place par appareil, ou le second appareil prévient que le salon est ouvert ailleurs.
+- [ ] Historique des salons : « Effacer l'historique » (ou retirer un salon terminé) sur un appareil efface aussi
+  sur tous les autres appareils du compte, sans attendre (par la liste de salons chiffrée du compte, déjà
+  synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
