@@ -17,7 +17,14 @@ Mis à jour le 10 décembre 2026.
   - notifications pendant que le site est ouvert : « Nouveau message » par défaut ; réglage pour
     montrer le nom du salon, sa photo et l'auteur ; jamais le texte du message ;
   - « 1/3 lu », Rechercher, thème dans ⚙.
-- [ ] Relais TURN en TLS sur le port 443, puis la tâche du propriétaire (DNS et certificat).
+- [ ] Tout sur le port 443, une seule adresse IP (demande du propriétaire du 10 décembre) : appels
+  ET HTTP/3 sur l'UDP 443, ports 3478 et 49160-49999 fermés de l'extérieur ; restent 22, 80, 443.
+  Tri des paquets dans le noyau (nftables, déjà utilisé), pas de programme maison sur le chemin :
+  le premier paquet d'un flux UDP 443 décide (deux premiers bits à 00 : STUN, vers le relais ;
+  sinon QUIC, vers Caddy), puis tout le flux suit (conntrack) ; l'adresse d'origine est gardée.
+  À prouver par des tests : HTTP/3 et appels ensemble, limites par adresse intactes, trafic entre
+  deux relais dans le serveur, essais sur vrais appareils. Secours TCP 443 pour les appels
+  (réseaux sans UDP) : module Caddy `caddy-l4`, seulement après revue de chaîne d'approvisionnement.
 - [ ] Relancer la matrice d'appels (Chromium, WebKit, Firefox) avec le wasm reconstruit.
 
 ## Prochain chantier (après validation du propriétaire)
