@@ -13,20 +13,14 @@ L'étiquette `web-v1.0.5` reste en place, sans être installée.
 Commandes, dans l'ordre (serveur : en root, `sudo -i`, dans sa propre fenêtre SSH) :
 1. Fait le 10 décembre : copie du dépôt remise sur la 1.0.4, droits de tous les fichiers du dépôt remis
    à ceux de git (644 et 755 ; les 0600 venaient de la 1.0.1), base d'intégrité refaite avec la liste
-   exacte (`61af-6886-16f6-7d29`), contrôle « rien de changé ».
+   exacte, contrôle « rien de changé » ; `SHH_VOLUME_UUID` ajouté (base `ea5c-9ebe-86af-d8aa`) ;
+   `/root/attendu-1.0.4` supprimé ; versions du système notées dans `deploy/README.md`.
 2. PC (`C:\Users\Skoo-PC\shhgone`), quand la conversation donne le commit (CI verte) :
    `git fetch origin`, `git tag web-v1.0.6 <commit>`, `git push origin web-v1.0.6`.
 3. Serveur : `cd /opt/shhdrop && git fetch origin && deploy/maj.sh 1.0.6 <commit>`.
 4. Serveur, après l'installation :
-   - `rm /root/attendu-1.0.4` (liste qui ne sert plus) ;
-   - versions du système, à recopier dans la conversation (pas des secrets) :
-     `. /etc/os-release; echo "$PRETTY_NAME"; uname -r; auditctl -v; mawk -W version 2>&1 | sed -n 1p; ssh -V`
    - facultatif : jeton GitHub du rapport du lundi, `deploy/README.md` « Jeton GitHub en lecture
      seule » étapes 1 à 5, puis `cd /opt/shhdrop && deploy/secret.sh alerte_github_jeton` (saisie masquée) ;
-   - facultatif : `SHH_VOLUME_UUID` : `blkid -t TYPE=crypto_LUKS`, ligne `SHH_VOLUME_UUID=<id>` dans
-     `/opt/shhdrop/deploy/.env`, puis `deploy/integrite.sh verifier --sans-courriel` ; si la liste ne
-     montre que `changé : /opt/shhdrop/deploy/.env`, mettre cette ligne seule dans `/root/attendu-env` et
-     `deploy/integrite.sh refaire --attendu /root/attendu-env "deploy/.env modifié"`, puis `rm /root/attendu-env` ;
    - e-mail d'essai : `/opt/shhdrop/deploy/alerte.sh --essai` ;
    - `reboot` au moment choisi (règles d'audit) ; l'e-mail « le serveur a redémarré » qui suit est normal.
 
