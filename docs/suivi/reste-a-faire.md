@@ -58,6 +58,7 @@ Salons :
 - [ ] Ordinateur : boutons Fichiers en haut à droite de la conversation, avec Téléphone et Vidéo ; le menu ⋮
   déplacé dans la colonne de gauche (sur la ligne de la conversation), et non plus à droite de la conversation.
 - [ ] « Mettre en sourdine » : option du menu ⋮ de la conversation (colonne de gauche).
+- [ ] Logo de Shhgone en haut à gauche, à côté du titre « Salons ».
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
