@@ -59,6 +59,12 @@ Salons :
   déplacé dans la colonne de gauche (sur la ligne de la conversation), et non plus à droite de la conversation.
 - [ ] « Mettre en sourdine » : option du menu ⋮ de la conversation (colonne de gauche).
 - [ ] Logo de Shhgone en haut à gauche, à côté du titre « Salons ».
+- [ ] Paramètres du salon : retirer la ligne « s'efface dans … » en haut (l'échéance reste dite ailleurs :
+  à vérifier) ; retirer « Couper le son des nouveaux messages » (passe dans le menu ⋮ de la conversation,
+  « Mettre en sourdine ») ; retirer les textes « Comparez ces codes de vive voix… », « En savoir plus » et
+  « Le code du créateur prouve… » (les codes de vérification eux-mêmes restent : voir la conversation du
+  10 décembre) ; « Effacement après lecture » plus compact, choix courts (« 1 min », « 5 min », « 1 h » :
+  reprendre les valeurs existantes) ; « Nouveau lien d'invitation » déplacé dans la fenêtre « Invitez ».
 - [ ] Ordinateur, en-tête de la conversation : avatars des membres en ligne sous le nom du salon, et « N en ligne » sur une ligne en dessous.
 - [ ] **Bug** (capture du 10 décembre, 22 h 19) : même compte ouvert dans un salon sur l'ordinateur, puis sur
   le téléphone. Le téléphone affiche « Vous êtes revenu : les messages envoyés avant votre retour ne peuvent
