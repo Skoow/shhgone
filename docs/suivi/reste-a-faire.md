@@ -117,7 +117,8 @@ Salons :
   synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
 
 ## Retours du propriétaire du 11 décembre (mobile surtout, à faire plus tard, rien de codé)
-Décision du 11 décembre (modifiée le même jour) : la 1.0.7 ne corrige que les appels fermés, avec les tests
+Contenu de la 1.0.8 (décision du propriétaire du 11 décembre) : ces retours, les deux bugs ci-dessus, les e-mails sans
+répétition (déjà sur `main`) et le passage des appels sur le port 443 (plus bas). Décision du 11 décembre (modifiée le même jour) : la 1.0.7 ne corrige que les appels fermés, avec les tests
 navigateur des appels seulement ; tous les autres retours des 10 et 11 décembre (et les deux autres bugs
 ci-dessus) partent ensemble dans la 1.0.8.
 Consigne générale (règle « Interface » de `docs/regles-projet.md`) : avant de coder la 1.0.8, passer **tout le
@@ -171,7 +172,8 @@ Lien prêt :
   - notifications pendant que le site est ouvert : « Nouveau message » par défaut ; réglage pour
     montrer le nom du salon, sa photo et l'auteur ; jamais le texte du message ;
   - « 1/3 lu », Rechercher, thème dans ⚙.
-- [ ] Tout sur le port 443, une seule adresse IP (demande du propriétaire du 10 décembre) : appels
+- [ ] **1.0.8** (décision du propriétaire du 11 décembre : tout dans la 1.0.8, avec la refonte de l'interface et les
+  e-mails sans répétition). Tout sur le port 443, une seule adresse IP (demande du propriétaire du 10 décembre) : appels
   ET HTTP/3 sur l'UDP 443, ports 3478 et 49160-49999 fermés de l'extérieur ; restent 22, 80, 443.
   Tri des paquets dans le noyau (nftables, déjà utilisé), pas de programme maison sur le chemin :
   le premier paquet d'un flux UDP 443 décide (deux premiers bits à 00 : STUN, vers le relais ;
