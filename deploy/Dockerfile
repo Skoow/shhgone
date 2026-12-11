@@ -33,7 +33,7 @@
 # push par le job repro-docker de la CI, étape engine-pkg ci-dessous). Image glibc
 # (Debian), pas Alpine : cargo mêle le triplet de l'hôte (…-linux-gnu / …-linux-musl) aux noms
 # internes des crates, et un hôte musl donnerait un autre .wasm que la CI (vérifié).
-FROM rust:1.99.1-slim-bookworm@sha256:f2c004e3d2d8b547e8cf7ffbc29205385f4e71d23e53e4e383065db5e9f822cd AS engine
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS engine
 ENV TZ=UTC LANG=C.UTF-8
 # wasm-bindgen-cli : version exacte de la crate wasm-bindgen (engine/Cargo.lock), verrou compris.
 RUN rustup target add wasm32-unknown-unknown \
