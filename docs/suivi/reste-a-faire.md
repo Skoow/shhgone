@@ -136,6 +136,11 @@ Salons :
   échoue sans la correction. À essayer sur vrais téléphones avec l'essai des appels. Reste : téléphone
   tourné en cours d'appel (l'image garde le sens du début) ; même réglage en largeur pour les photos et
   vidéos prises dans un partage (`web/src/media/capture.ts`), à vérifier sur téléphone.
+- [ ] **Boutons de l'appel sur deux lignes** (demande du 11 décembre) : en haut Micro, Caméra, Haut-parleur,
+  Son ; dessous Ajouter, Raccrocher (rangement à revoir si besoin, mais toujours sur deux lignes).
+  « Haut-parleur » passe le son de l'écouteur au haut-parleur (voir ci-dessous) ; « Son » coupe le son
+  des autres (muet), ce que ne fait pas le bouton « Son » actuel (choix de la sortie audio). Où placer
+  « Retourner » (caméra), à proposer. Captures téléphone et ordinateur.
 - [ ] **Son de l'appel par l'écouteur** (demande du 11 décembre) : sur téléphone, le son sort par défaut de
   l'écouteur (en haut), le bouton « Haut-parleur » le passe sur le haut-parleur (mains libres). iPhone :
   `navigator.audioSession` (WebKit) ; Android : à vérifier ; à essayer sur vrais appareils.
