@@ -59,11 +59,16 @@ Salons :
   déplacé dans la colonne de gauche (sur la ligne de la conversation), et non plus à droite de la conversation.
 - [ ] « Mettre en sourdine » : option du menu ⋮ de la conversation (colonne de gauche).
 - [ ] Logo de Shhgone en haut à gauche, à côté du titre « Salons ».
-- [ ] Paramètres du salon : retirer la ligne « s'efface dans … » en haut (l'échéance reste dite ailleurs :
-  à vérifier) ; retirer « Couper le son des nouveaux messages » (passe dans le menu ⋮ de la conversation,
+- [ ] Chiffrement, visible par tous les membres : cadenas à côté du nom du salon dans l'en-tête de la
+  conversation ; un clic ouvre une petite fenêtre « Chiffrement de bout en bout » avec les codes de
+  vérification de chacun et une ligne courte (« Mêmes codes de vive voix = personne d'autre n'écoute »).
+  Les codes quittent les paramètres du salon.
+- [ ] « s'efface dans » : dans la colonne de gauche, sur la ligne du salon (petit sablier et temps restant à
+  droite, à la place de l'heure du dernier message quand il reste moins d'une heure ? à trancher à la mise en
+  page) ; dans la conversation, sur la ligne d'état de l'en-tête : « 2 en ligne · ⌛ 23 h ».
+- [ ] Paramètres du salon : retirer la ligne « s'efface dans … » en haut (déplacée, ci-dessus) ; retirer « Couper le son des nouveaux messages » (passe dans le menu ⋮ de la conversation,
   « Mettre en sourdine ») ; retirer les textes « Comparez ces codes de vive voix… », « En savoir plus » et
-  « Le code du créateur prouve… » (les codes de vérification eux-mêmes restent : voir la conversation du
-  10 décembre) ; « Effacement après lecture » plus compact, choix courts (« 1 min », « 5 min », « 1 h » :
+  « Le code du créateur prouve… » (les codes passent dans la fenêtre du cadenas, ci-dessus) ; « Effacement après lecture » plus compact, choix courts (« 1 min », « 5 min », « 1 h » :
   reprendre les valeurs existantes) ; « Nouveau lien d'invitation » déplacé dans la fenêtre « Invitez ».
 - [ ] Ordinateur, en-tête de la conversation : avatars des membres en ligne sous le nom du salon, et « N en ligne » sur une ligne en dessous.
 - [ ] **Bug** (capture du 10 décembre, 22 h 19) : même compte ouvert dans un salon sur l'ordinateur, puis sur
