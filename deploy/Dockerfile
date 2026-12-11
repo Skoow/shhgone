@@ -12,7 +12,8 @@
 #
 # Images de base épinglées par empreinte (index multi-architecture), relevées le
 # 10 novembre 2026 sur registry-1.docker.io et mirror.gcr.io (node 26.13.1 et golang 1.27.4,
-# reconstruite le 16 novembre : relevées le 2 décembre 2026, identiques sur les deux). À chaque montée de version :
+# reconstruite le 16 novembre : relevées le 2 décembre 2026, identiques sur les deux ; golang 1.27.5,
+# correctif de sécurité GO-2026-7052 : relevée le 11 décembre 2026, identique sur les deux). À chaque montée de version :
 # changer l'étiquette ET l'empreinte, ensemble. La version de Go doit rester celle de
 # « toolchain » dans server/go.mod (GOTOOLCHAIN=local : sinon le build échoue, il ne
 # télécharge rien). Node : version exacte, ≥ 22.2.0 (web/package.json), majeure de la CI.
@@ -103,7 +104,7 @@ FROM scratch AS web-dist
 COPY --from=web /src/web/dist /dist
 
 # --- Serveur ----------------------------------------------------------------------------
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS server
+FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS server
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 WORKDIR /src/server
 COPY server/go.mod server/go.sum ./

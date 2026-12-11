@@ -14,7 +14,7 @@
 # Les dépendances sont téléchargées ici (npm ci --ignore-scripts : aucun script d'installation,
 # cargo fetch --locked, go mod download) ; les tests tournent ensuite hors ligne.
 
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
+FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS go
 
 FROM rust:1.99.1-slim-bookworm@sha256:f2c004e3d2d8b547e8cf7ffbc29205385f4e71d23e53e4e383065db5e9f822cd
 ARG NODE_VERSION=26.13.1
