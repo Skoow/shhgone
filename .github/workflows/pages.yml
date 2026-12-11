@@ -31,7 +31,7 @@ jobs:
       # Pas de cache npm : ce job publie, et un cache est inscriptible par
       # tout code npm des jobs de ci (tests, Playwright) ; npm ci vérifie déjà chaque paquet
       # contre les empreintes du verrou, mais rien de ce qui est publié ne doit venir d'un cache.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: web/.node-version
           package-manager-cache: false
