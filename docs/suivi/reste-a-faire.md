@@ -35,6 +35,12 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
    appareils, après un rechargement et depuis la page Salons.
 4. Puis l'étape 4 ci-dessus (e-mail d'essai, `reboot`).
 
+## E-mails sans répétition (11 décembre, fait)
+- [x] Retour du propriétaire sur l'e-mail de connexion SSH : titre plus répété dans le corps (l'objet le
+  donne), phrase de reconnaissance en haut à droite de la gravité, pas d'état du site ni de résumé pour une
+  connexion SSH, heure seulement dans les détails (plus dans l'objet), une seule consigne sans « 1. »,
+  consigne raccourcie (renvoi au README retiré : la commande suffit). Modèle commun : tous les e-mails.
+
 ## Retours du propriétaire sur la 1.0.6 (10 décembre, à faire plus tard, rien de codé)
 Règle générale : **ne jamais se répéter** sur le site (même information dite deux fois sur une page). Passer
 toute la page d'accueil, puis le compte et les salons, pour retirer chaque répétition.

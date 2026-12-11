@@ -65,8 +65,6 @@ if [ -n "$cle" ]; then
 			tr -c '[:alnum:] @._-' '?' | cut -c1-64)
 	fi
 fi
-machine=$(hostname 2>/dev/null || true)
-machine=$(printf '%s' "$machine" | tr -c '[:alnum:].-' '?' | cut -c1-64)
 
 # Registre de la semaine (aucune adresse) : 35 jours au plus.
 registre=/var/lib/shhdrop-ssh/connexions
@@ -86,18 +84,19 @@ fi
 lire_env "$here/.env" 0 2>/dev/null || exit 0
 # shellcheck source=deploy/courriel.sh
 . "$here/courriel.sh" || exit 0
-texte="Connexion SSH ouverte sur ${machine:-le serveur}.
-Heure : $heure
+# Ni titre ni résumé dans le texte : l'objet dit déjà « Connexion SSH » ; l'heure n'est que dans
+# les détails (une information n'est dite qu'à un seul endroit : demande du 11 décembre).
+texte="Heure : $heure
 Compte : $compte
 Clé utilisée : $empreinte${nom_cle:+ ($nom_cle)}
 
 Aucune adresse IP n'est lue, enregistrée ni envoyée.
 
 À faire :
-Pas toi ? Ne touche à rien et ne redémarre pas, puis lance le tri (README, « Que faire si une alerte d'intégrité arrive ») :
+Pas toi ? Ne touche à rien, ne redémarre pas, et lance :
   \$ sudo $depot/deploy/urgence.sh ssh-inconnue"
 code=0
-courriel_envoyer Connexion ssh "$texte" "Shhgone Connexion SSH : $compte, $heure" >/dev/null 2>&1 || code=$?
+courriel_envoyer Connexion ssh "$texte" "Shhgone Connexion SSH : $compte" >/dev/null 2>&1 || code=$?
 # E-mail raté (1) ou réglages incomplets (3) : noté près du registre (heure, compte, empreinte ;
 # aucune adresse) ; alerte.sh l'envoie au passage suivant puis retire la ligne (A15). 1000 lignes
 # au plus (une rafale ne remplit pas le disque).

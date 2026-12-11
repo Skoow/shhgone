@@ -16,12 +16,15 @@
 # docs/conception/specs/2026-12-08-alertes-urgence-design.md §5) : message MIME
 # « multipart/alternative », partie texte et partie HTML tirées du même texte, en cinq
 # rectangles empilés, dans cet ordre :
-#   1. gravité (mot et couleur) et titre (tiré de l'objet) ;
-#   2. état du serveur (courriel_etat_serveur : site, appels, volume chiffré, disque) ;
-#   3. résumé (le premier paragraphe du texte, ou les points à traiter d'un bilan) ;
+#   1. gravité (mot et couleur) et, à droite, la phrase de reconnaissance si elle est posée
+#      (SHH_ALERTE_PHRASE, deploy/.env) ; jamais le titre, que l'objet donne déjà (une information
+#      n'est dite qu'à un seul endroit : demande du propriétaire du 11 décembre) ;
+#   2. état du serveur (courriel_etat_serveur : site, appels, volume chiffré, disque), sauf pour
+#      une connexion SSH (niveau « Connexion ») ;
+#   3. résumé (le premier paragraphe du texte, ou les points à traiter d'un bilan), sauf pour une
+#      connexion SSH ;
 #   4. « Ce que tu dois faire », seulement s'il y a une action : consignes et commandes ;
-#   5. détails (tout le reste), puis la phrase de reconnaissance tout en bas, si elle est posée
-#      (SHH_ALERTE_PHRASE, deploy/.env ; demande du propriétaire du 8 décembre).
+#   5. détails (tout le reste).
 # Couleurs : URGENT #c4161c, Signalement #d9480f, À prévoir #e8a400, Rappel #1c64d6, Rétabli et
 # bilan sans problème #1f8a4c, Information #4a5866. HTML d'e-mail : tableaux et styles en ligne,
 # aucune image, aucun script, aucun lien, aucune police externe ; tout texte inséré est échappé
@@ -95,8 +98,10 @@ _courriel_envoyer_brut() {
 	[ -n "$objet" ] || objet="Shhgone $niveau : $cle"
 	# Objet sur une seule ligne (aucun en-tête ajouté par un texte venu d'ailleurs).
 	objet=${objet//[$'\r\n']/ }
-	# État du serveur (rectangle 2) : lu une fois, avant de composer le message.
-	_COURRIEL_ETAT_SRV=$(courriel_etat_serveur)
+	# État du serveur (rectangle 2) : lu une fois, avant de composer le message ; aucun pour une
+	# connexion SSH (sans rapport avec la santé du site).
+	_COURRIEL_ETAT_SRV=""
+	[ "$niveau" = Connexion ] || _COURRIEL_ETAT_SRV=$(courriel_etat_serveur)
 	_courriel_message() {
 		_courriel_construire "$niveau" "$objet" "$texte"
 	}
@@ -374,7 +379,7 @@ _courriel_analyser() {
 		if [ "$bloc" = 0 ] && [ "$bilan" = 0 ]; then
 			if [ "${#_RT[@]}" = 0 ] && [[ $l =~ ^Raison\ :\ (.+)$ ]]; then
 				_RT+=(P) _RE+=("") _RV+=("${BASH_REMATCH[1]}") _RD+=("")
-			elif [ "$info" = 1 ] && [ "${#_RT[@]}" -gt 0 ] && [[ $l =~ ^[^:]{1,40}\ :\ .+$ ]]; then
+			elif [ "$info" = 1 ] && { [ "${#_RT[@]}" -gt 0 ] || [ "$niveau" = Connexion ]; } && [[ $l =~ ^[^:]{1,40}\ :\ .+$ ]]; then
 				_DS+=("$sec") _DT+=(K) _DE+=("") _DV+=("$l") _DD+=("")
 			else
 				_RT+=(P) _RE+=("") _RV+=("$_cx") _RD+=("")
@@ -471,8 +476,11 @@ _courriel_emoji() {
 _courriel_texte() {
 	local j k e l n ns=0
 	_courriel_analyser "$@"
-	printf '%s : %s\n\n' "$_GN" "$_TI"
-	printf 'État du serveur : %s\n' "$(courriel_etat_ligne "${_COURRIEL_ETAT_SRV:-}")"
+	printf '%s\n' "$_GN"
+	if [ -n "${SHH_ALERTE_PHRASE:-}" ]; then
+		printf 'Phrase : %s\n' "${SHH_ALERTE_PHRASE//[$'\r\n']/ }"
+	fi
+	[ "$1" = Connexion ] || printf '\nÉtat du serveur : %s\n' "$(courriel_etat_ligne "${_COURRIEL_ETAT_SRV:-}")"
 	n=${#_RT[@]}
 	if [ "$n" -gt 0 ]; then
 		printf '\nRésumé\n'
@@ -525,9 +533,6 @@ _courriel_texte() {
 			*) printf '%s\n' "${_DV[j]}" ;;
 			esac
 		done
-	fi
-	if [ -n "${SHH_ALERTE_PHRASE:-}" ]; then
-		printf '\nPhrase : %s\n' "${SHH_ALERTE_PHRASE//[$'\r\n']/ }"
 	fi
 }
 
@@ -627,15 +632,20 @@ EOF
 	printf '<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->\n'
 	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">\n'
 
-	# 1. Gravité et titre.
+	# 1. Gravité, et la phrase de reconnaissance à droite (vue d'abord : elle prouve que l'e-mail
+	#    vient du serveur ; demande du propriétaire du 11 décembre). Pas de titre : l'objet le donne.
 	_courriel_rect gravite "background:$_gc;"
 	_courriel_e "$_GN"
-	printf '<div style="font-size:13px;font-weight:800;letter-spacing:0.02em;color:%s;">%s</div>' "$_gt" "$_ce"
-	_courriel_e "$_TI"
-	printf '<div style="font-size:20px;line-height:26px;font-weight:800;color:%s;">%s</div>' "$_gt" "$_ce"
+	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:17px;line-height:24px;font-weight:800;color:%s;">%s</td>' "$_gt" "$_ce"
+	if [ -n "${SHH_ALERTE_PHRASE:-}" ]; then
+		_courriel_e "${SHH_ALERTE_PHRASE//[$'\r\n']/ }"
+		printf '<td class="phrase" align="right" style="font-size:13px;line-height:24px;font-weight:600;color:%s;opacity:0.85;word-break:break-all;" title="Phrase de reconnaissance">%s</td>' "$_gt" "$_ce"
+	fi
+	printf '</tr></table>'
 	_courriel_rect_fin
 
-	# 2. État du serveur.
+	# 2. État du serveur (aucun pour une connexion SSH).
+	if [ "$1" != Connexion ]; then
 	_courriel_rect "gris etat" "background:#f4f6f8;"
 	n=0
 	while read -r k l; do
@@ -647,6 +657,7 @@ EOF
 	done <<<"${_COURRIEL_ETAT_SRV:-}"
 	[ "$n" -gt 0 ] || printf '<span class="doux" style="color:#5a6570;">État du serveur non lu</span>'
 	_courriel_rect_fin
+	fi
 
 	# 3. Résumé.
 	n=${#_RT[@]}
@@ -668,7 +679,11 @@ EOF
 	if [ "${#_FI[@]}" -gt 0 ] || [ "${#_CM[@]}" -gt 0 ]; then
 		_courriel_rect faire "background:$_gf;border:2px solid $_gc;"
 		_courriel_h3 "Ce que tu dois faire"
-		if [ "${#_FI[@]}" -gt 0 ]; then
+		if [ "${#_FI[@]}" = 1 ]; then
+			# Une seule consigne : sans numéro.
+			_courriel_e "${_FI[0]}"
+			printf '<div class="texte" style="margin:3px 0;color:#101418;">%s</div>\n' "$_ce"
+		elif [ "${#_FI[@]}" -gt 1 ]; then
 			printf '<ol style="margin:0;padding-left:20px;">'
 			for l in "${_FI[@]}"; do
 				_courriel_e "$l"
@@ -738,10 +753,5 @@ EOF
 		_courriel_rect_fin
 	fi
 
-	# Phrase de reconnaissance, tout en bas (demande du propriétaire, 8 décembre).
-	if [ -n "${SHH_ALERTE_PHRASE:-}" ]; then
-		_courriel_e "${SHH_ALERTE_PHRASE//[$'\r\n']/ }"
-		printf '<tr><td class="phrase doux" style="padding:4px 14px 0 14px;font-family:%s;font-size:13px;line-height:19px;color:#5a6570;">Phrase : %s</td></tr>\n' "$_COURRIEL_POLICE" "$_ce"
-	fi
 	printf '</table>\n<!--[if mso]></td></tr></table><![endif]-->\n</td></tr></table>\n</body>\n</html>'
 }

@@ -80,14 +80,14 @@ Il veut aussi garder un coup d'avance sur un attaquant qui lirait le dépôt pub
 4. **Ce que tu dois faire**, seulement s'il y a une action : les consignes et les commandes qui suivent `À faire :` (lignes `  $ <commande>`), jusqu'à la ligne vide ; dans le bilan, les commandes des points du haut, une par cas, sans doublon. Police à chasse fixe, sans lien.
 5. **Détails** : tout le reste (« nom : valeur » en tableau, listes, notes, sections du bilan avec leurs points triés), avec « Serveur : <domaine> ».
 
-La phrase de reconnaissance (si elle est posée) va **tout en bas**, après les détails (demande du propriétaire du 8 décembre). La ligne « Une vraie alerte porte ta phrase… Sinon, ne colle rien. » n'est plus écrite dans les e-mails (même demande) ; la règle anti-faux reste dans le README (§4).
+La phrase de reconnaissance (si elle est posée) va **en haut**, dans le rectangle de la gravité, à droite (demande du propriétaire du 11 décembre ; du 8 au 11 décembre : tout en bas). Le titre n'est plus répété dans le corps (l'objet le donne) ; une connexion SSH n'a ni état du serveur ni résumé, et son heure n'est que dans les détails (même demande). La ligne « Une vraie alerte porte ta phrase… Sinon, ne colle rien. » n'est plus écrite dans les e-mails (même demande) ; la règle anti-faux reste dans le README (§4).
 
 Le texte donné par les scripts garde ses conventions (`Raison :`, `À faire :`, verdicts ✅ ⚠️ ❌, `- …`, `Nom : valeur`) : `courriel.sh` en tire les cinq rectangles. HTML d'e-mail : tableaux et styles en ligne, aucune ressource externe, tout texte variable échappé.
 
 Ce qui change aussi :
 
 - **Phrase de reconnaissance** : `SHH_ALERTE_PHRASE`, dans `deploy/.env` seulement.
-  - Si elle est posée, chaque e-mail (texte et HTML) se termine par « Phrase : <phrase> », après les détails (version 1.0.5 ; avant : en tête).
+  - Si elle est posée, chaque e-mail la montre en haut : HTML, à droite de la gravité ; texte, « Phrase : <phrase> » sous la gravité (depuis le 11 décembre ; versions 1.0.5 et 1.0.6 : à la fin).
   - Elle est posée par `sudo deploy/urgence.sh phrase`, en saisie masquée, deux fois. `deploy/.env` est sous AIDE : la commande se termine, après « oui », par `integrite.sh refaire --attendu` (cette seule différence ; refus si une autre est apparue), liste affichée.
   - Elle n'est jamais dans le dépôt. Les bancs utilisent une phrase de test.
   - **Limite** : quelqu'un qui a lu un vrai e-mail (ta boîte, ou le serveur) la connaît. Elle protège des faux e-mails ordinaires, pas d'un attaquant déjà dans ta messagerie.

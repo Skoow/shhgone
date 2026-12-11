@@ -381,7 +381,7 @@ verifier_html() {
 	grep -q '^Content-Type: text/plain; charset=utf-8$' "$m" || ko "$1 : partie texte absente"
 	[ -n "$h" ] || ko "$1 : partie HTML absente"
 	grep -qF "class=\"gravite\" style=\"background:$2;" <<<"$h" || ko "$1 : gravité de couleur $2 absente du HTML"
-	grep -qF '>Bilan du lundi</div>' <<<"$h" || ko "$1 : « Bilan du lundi » absent du rectangle 1"
+	grep -qF '>Bilan du lundi</td>' <<<"$h" || ko "$1 : « Bilan du lundi » absent du rectangle 1"
 	grep -v 'https://exemple.test/' <<<"$h" | grep -ciE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?://[a-z]' >/dev/null &&
 		ko "$1 : script, image, lien ou ressource externe dans le HTML"
 	return 0
@@ -893,7 +893,7 @@ analyser() { # <nom> [<dépôt attendu>] : $work/courriels, un fichier par e-mai
 		t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$f" | sed '1,3d')
 		# Modèle (courriel.sh) : gravité et titre, état du serveur, résumé (raison puis
 		# explication), « Ce que tu dois faire » avec la commande, détails ; phrase tout en bas.
-		case $(sed -n 1p <<<"$t") in "URGENT : "?* | "Signalement : "?* | "Rappel : "?*) ;; *) ko "modele ($1) : « $subj » sans gravité en première ligne" ;; esac
+		case $(sed -n 1p <<<"$t") in URGENT | Signalement | Rappel) ;; *) ko "modele ($1) : « $subj » sans gravité seule en première ligne" ;; esac
 		grep -q '^État du serveur : ' <<<"$t" || ko "modele ($1) : « $subj » sans état du serveur"
 		# Règle contre les faux e-mails (M1) : aucune autre commande que urgence.sh.
 		if grep -qE 'systemctl status|auditctl -l|integrite\.sh (verifier|refaire)' <<<"$t"; then ko "commandes ($1) : « $subj » demande une commande hors de urgence.sh"; fi

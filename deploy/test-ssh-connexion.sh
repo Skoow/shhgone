@@ -71,8 +71,8 @@ for _ in $(seq 1 50); do
 	sleep 0.2
 done
 grep -q "^--=_shhgone_[0-9a-f]*--$" "$w/courriel" || ko "ouverture : aucun e-mail"
-grep -q "^Subject: Shhgone Connexion SSH : debian, " "$w/courriel" || ko "ouverture : objet ($(grep "^Subject" "$w/courriel"))"
-grep -qF ">Information</div>" "$w/courriel" || ko "ouverture : partie HTML absente ou sans gravité"
+grep -qxE "Subject: Shhgone Connexion SSH : debian"$'\r?' "$w/courriel" || ko "ouverture : objet sans l'heure attendu ($(grep "^Subject" "$w/courriel"))"
+grep -qF ">Information</td>" "$w/courriel" || ko "ouverture : partie HTML absente ou sans gravité"
 grep -q "^Content-Type: text/plain; charset=utf-8$" "$w/courriel" || ko "ouverture : partie texte absente"
 grep -q "^Compte : debian$" "$w/courriel" || ko "ouverture : compte"
 grep -qF "Clé utilisée : $empreinte" "$w/courriel" || ko "ouverture : empreinte de la clé ($empreinte)"
