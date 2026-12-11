@@ -94,6 +94,8 @@ Salons :
   synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
 
 ## Retours du propriétaire du 11 décembre (mobile surtout, à faire plus tard, rien de codé)
+Décision du 11 décembre : tous les retours des 10 et 11 décembre, et le bug des appels fermés, partent ensemble
+dans la 1.0.7.
 Consigne générale : chercher partout ce qui peut être simplifié (nombre d'étapes, de pages, de textes), ne
 jamais se répéter, et soigner vraiment la version mobile.
 
