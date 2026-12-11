@@ -112,6 +112,13 @@ Salons :
   signe rien s'il échoue) ; `deploy.sh` et `etat.sh` vérifient que le site annonce les appels ouverts.
   À faire par le propriétaire après l'installation : appel réel entre deux appareils, après un rechargement et
   depuis la page Salons.
+- [ ] **Bug** (capture du 11 décembre, 1.0.7) : retour dans un salon de la veille, « Vous êtes revenu : les
+  messages envoyés avant votre retour ne peuvent pas être relus sur cet appareil ». Règle (salon v3 §5.3,
+  décision du 6 décembre) : un membre qui revient retrouve tous les messages encore en vie (24 h au plus) ;
+  cette ligne est le repli (état de l'appareil absent, illisible, siège pris ailleurs ou état en retard).
+  Trouver lequel (même compte sur un autre appareil entre-temps ? redémarrage du serveur ?), le reproduire
+  par un test, corriger. Lié au bug « même compte sur deux appareils ». Question au propriétaire : un
+  nouvel arrivant (pas un retour) doit-il lire les messages d'avant son arrivée ?
 - [ ] Historique des salons : « Effacer l'historique » (ou retirer un salon terminé) sur un appareil efface aussi
   sur tous les autres appareils du compte, sans attendre (par la liste de salons chiffrée du compte, déjà
   synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
