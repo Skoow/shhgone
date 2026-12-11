@@ -622,3 +622,82 @@ test.describe("production : paiement fermé", () => {
     }
   });
 });
+
+/**
+ * Image de téléphone tenu droit (bogue du 11 décembre : « la vidéo ne voit pas bien ma tête, le
+ * carré est trop petit, il faut pencher le téléphone ») : caméra factice EN HAUTEUR (360 × 640,
+ * bandes blanches en haut et en bas). L'image de l'autre doit être montrée entière (tuile à la forme
+ * de l'image, rien de coupé) et en grand, la nôtre en vignette dans un coin.
+ */
+function cameraEnHauteur(): string {
+  const [l, h] = [360, 640];
+  const y = Buffer.alloc(l * h, 128);
+  y.fill(235, 0, l * 64);
+  y.fill(235, l * (h - 64));
+  const uv = Buffer.alloc((l / 2) * (h / 2) * 2, 128);
+  const image = Buffer.concat([Buffer.from("FRAME\n"), y, uv]);
+  const chemin = join(mkdtempSync(join(tmpdir(), "shh-camera-")), "hauteur.y4m");
+  writeFileSync(chemin, Buffer.concat([Buffer.from(`YUV4MPEG2 W${l} H${h} F10:1 Ip A1:1 C420jpeg\n`), image, image]));
+  return chemin;
+}
+
+test("image en hauteur (téléphone tenu droit), à deux : l'image de l'autre entière et en grand, la nôtre en vignette", async ({ browser, shh }, info) => {
+  // Un navigateur à part, dont la caméra factice filme en hauteur.
+  const nav = await (browser as Browser).browserType().launch({
+    ...(process.env.PW_LOCAL_CHROMIUM === "1" ? { executablePath: "/opt/pw-browsers/chromium" } : {}),
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${cameraEnHauteur()}`],
+  });
+  try {
+    const r = randomBytes(4).toString("hex");
+    const ctx = await nav.newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris", permissions: ["camera", "microphone"] });
+    await espionner(ctx);
+    const page = await ctx.newPage();
+    const { lien, mdp } = await salonDeA(page, shh, r);
+    const b = await inviter(nav, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`, shh);
+    await bouton(page, "Appel vidéo").click();
+    const choix = page.getByRole("dialog", { name: "Qui appeler\u202f?" });
+    await expect(choix.or(appel(page))).toBeVisible({ timeout: 30_000 });
+    if (await choix.isVisible()) await choix.getByRole("button", { name: "Appeler", exact: true }).click();
+    const sonnerie = b.page.locator("[data-sonnerie]");
+    await expect(sonnerie).toBeVisible({ timeout: 30_000 });
+    await sonnerie.getByRole("button", { name: "Décrocher", exact: true }).click();
+    for (const p of [page, b.page]) {
+      const autre = tuiles(p).and(p.locator(":not(.moi)"));
+      const video = autre.locator("video");
+      await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth > 0 && v.currentTime > 0).catch(() => false), { timeout: 60_000 }).toBe(true);
+      await expect(appel(p).locator("ul.tuiles.duo")).toHaveCount(1);
+      // Image reçue en hauteur, tuile de la même forme : rien n'est coupé.
+      await expect
+        .poll(() =>
+          video.evaluate((v: HTMLVideoElement) => {
+            const t = v.parentElement!.getBoundingClientRect();
+            return Math.abs(t.width / t.height - v.videoWidth / v.videoHeight) / (v.videoWidth / v.videoHeight) < 0.02;
+          }),
+        )
+        .toBe(true);
+      const m = await video.evaluate((v: HTMLVideoElement) => ({ image: v.videoWidth / v.videoHeight, part: v.parentElement!.getBoundingClientRect().height / innerHeight }));
+      // Téléphone tenu droit : l'image part en hauteur, entière (360 × 640), jamais recoupée en
+      // carré ; ordinateur (écran en largeur) : l'image demandée en largeur.
+      if (info.project.use.isMobile) expect(m.image).toBeCloseTo(360 / 640, 2);
+      // En grand : plus de la moitié de la hauteur de l'écran.
+      expect(m.part).toBeGreaterThan(0.5);
+      await expect(autre).toBeInViewport({ ratio: 1 });
+      // La nôtre : vignette dans le coin, entière, plus petite.
+      const moi = tuiles(p).and(p.locator(".moi"));
+      await expect(moi).toBeInViewport({ ratio: 1 });
+      const [bm, ba] = [(await moi.boundingBox())!, (await autre.boundingBox())!];
+      expect(bm.height).toBeLessThan(ba.height / 2);
+      // Dans le coin haut droit de l'image de l'autre, par-dessus.
+      expect(bm.x + bm.width).toBeLessThanOrEqual(ba.x + ba.width);
+      expect(bm.x).toBeGreaterThan(ba.x + ba.width / 2);
+      expect(bm.y).toBeGreaterThanOrEqual(ba.y);
+      // Les boutons restent visibles sous l'image.
+      await expect(appel(p).locator("[data-commandes]")).toBeInViewport({ ratio: 1 });
+    }
+    await capture(page, "appel-duo-hauteur-a");
+    await capture(b.page, "appel-duo-hauteur-b");
+    expect(b.erreurs).toEqual([]);
+  } finally {
+    await nav.close();
+  }
+});

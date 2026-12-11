@@ -126,6 +126,16 @@ Salons :
   Pistes : file d'envoi bloquée après une reprise (rien n'est chiffré avant le Commit de renouvellement),
   frein d'envoi, minuteries d'iOS. Essai de bout en bout contre la production à faire. Firefox à ajouter
   à la matrice de la CI.
+- [x] **Image de l'appel coupée** (11 décembre : « la vidéo ne voit pas bien ma tête, le carré est trop petit,
+  il faut pencher le téléphone ») : corrigé sur `main` pour la 1.0.8. Deux coupes : la caméra était demandée
+  en largeur (640 × 360) ; un téléphone tenu droit filme en hauteur, le navigateur découpait un carré au
+  milieu (prouvé : 360 × 360 au lieu de 360 × 640). Puis la tuile 16/9 recoupait ce carré en bande.
+  Maintenant : image demandée dans le sens de l'écran ; tuile à la forme réelle de l'image (rien de coupé) ;
+  à deux, l'image de l'autre en grand et la nôtre en vignette dans son coin. Test `appel.spec.ts` « image
+  en hauteur » (caméra factice en hauteur, téléphone et ordinateur, captures `appel-duo-hauteur-*`), qui
+  échoue sans la correction. À essayer sur vrais téléphones avec l'essai des appels. Reste : téléphone
+  tourné en cours d'appel (l'image garde le sens du début) ; même réglage en largeur pour les photos et
+  vidéos prises dans un partage (`web/src/media/capture.ts`), à vérifier sur téléphone.
 - [ ] **Son de l'appel par l'écouteur** (demande du 11 décembre) : sur téléphone, le son sort par défaut de
   l'écouteur (en haut), le bouton « Haut-parleur » le passe sur le haut-parleur (mains libres). iPhone :
   `navigator.audioSession` (WebKit) ; Android : à vérifier ; à essayer sur vrais appareils.

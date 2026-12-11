@@ -979,6 +979,12 @@ if (typeof addEventListener === "function")
     e.preventDefault();
   });
 
+/** Écran tenu en hauteur (téléphone droit) : orientation de l'écran, sinon forme de la fenêtre. */
+function debout(): boolean {
+  const o = typeof screen !== "undefined" ? screen.orientation?.type : undefined;
+  return o !== undefined ? o.startsWith("portrait") : matchMedia("(orientation: portrait)").matches;
+}
+
 /** Appel branché sur ce client : messages chiffrés par le salon, média par le relais seulement (appel.ts). */
 function nouvelAppel(x: Session, c: ClientSalon): Appel {
   return new Appel({
@@ -993,7 +999,10 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
     media: (o) =>
       navigator.mediaDevices.getUserMedia({
         audio: o.audio ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false,
-        video: o.video ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24, max: 30 }, facingMode: o.face } : false,
+        // Image dans le sens de l'écran : téléphone tenu droit, en hauteur (360 × 640). Demander une
+        // image en largeur à une caméra qui filme en hauteur la fait découper en carré au milieu,
+        // tête et menton coupés (bogue du 11 décembre).
+        video: o.video ? { ...(debout() ? { width: { ideal: 360 }, height: { ideal: 640 } } : { width: { ideal: 640 }, height: { ideal: 360 } }), frameRate: { ideal: 24, max: 30 }, facingMode: o.face } : false,
       }),
     pair: (cfg) => new RTCPeerConnection(cfg),
     // Codecs que l'appareil sait recevoir : Opus avec redondance préféré quand il est connu (appel.ts).

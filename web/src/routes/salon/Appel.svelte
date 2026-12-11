@@ -240,12 +240,26 @@
     return n.pseudo ?? t("salon.room.participant", { n: n.numero });
   }
 
-  /** Branche une image (flux vidéo seul) sur un élément <video> muet (srcObject n'est pas un attribut). */
+  /**
+   * Branche une image (flux vidéo seul) sur un élément <video> muet (srcObject n'est pas un attribut).
+   * La tuile prend la forme réelle de l'image (--ratio, largeur / hauteur), suivie quand elle change
+   * (téléphone tourné, caméra retournée) : l'image remplit la tuile sans rien couper (bogue du
+   * 11 décembre : une image de téléphone en hauteur, coupée dans une tuile 16/9, ne montrait que le
+   * milieu du visage).
+   */
   function image(node: HTMLVideoElement, f: MediaStream | null) {
+    const forme = () => {
+      if (node.videoWidth > 0 && node.videoHeight > 0) node.parentElement?.style.setProperty("--ratio", String(node.videoWidth / node.videoHeight));
+    };
+    node.addEventListener("loadedmetadata", forme);
+    node.addEventListener("resize", forme);
     lire(node, f);
     return {
       update: (x: MediaStream | null) => lire(node, x),
       destroy() {
+        node.removeEventListener("loadedmetadata", forme);
+        node.removeEventListener("resize", forme);
+        node.parentElement?.style.removeProperty("--ratio");
         node.srcObject = null;
       },
     };
@@ -380,7 +394,8 @@
     {/if}
     <div class="centre">
       <!-- Les tuiles restent montées en réduit : le son des autres passe par leur <audio>. -->
-      <ul class="tuiles" data-n={participants.length + 1}>
+      <!-- À deux, l'autre filmé : son image en grand, la nôtre en vignette dans un coin. -->
+      <ul class={["tuiles", { duo: participants.length === 1 && participants[0]!.video }]} data-n={participants.length + 1}>
         <li class={["tuile moi", `c${conv.couleur(conv.moi)}`, { video: camera && local }]} use:parole={micro ? "moi" : null}>
           {#if camera && local}
             <video use:image={local} muted playsinline autoplay class:miroir={face === "user"} aria-hidden="true"></video>
@@ -731,10 +746,47 @@
       border-color 160ms ease,
       box-shadow 160ms ease;
   }
-  /* Image : une tuile plus large, au format de la caméra. */
+  /* Image : la tuile a la forme réelle de l'image (--ratio, posé par image()), donc rien n'est
+     coupé ; sa taille est bornée en largeur (--lmax) et en hauteur (--hmax). */
   .tuile.video {
-    width: min(100%, 480px);
-    aspect-ratio: 16 / 9;
+    --lmax: min(100vw - 48px, 480px);
+    --hmax: 42dvh;
+    width: auto;
+    height: min(var(--hmax), calc(var(--lmax) / var(--ratio, 1.7778)));
+    aspect-ratio: var(--ratio, 16 / 9);
+  }
+  /* Seul avec sa caméra, ou l'image de l'autre à deux : aussi grande que l'écran le permet, au-dessus
+     des boutons. */
+  .ecran:not(.reduit) .tuiles[data-n="1"] .tuile.video,
+  .ecran:not(.reduit) .tuiles.duo .tuile:not(.moi) {
+    --lmax: min(100vw - 32px, 1100px);
+    --hmax: calc(100dvh - 240px);
+  }
+  /* À deux : notre vignette dans le coin, par-dessus l'image de l'autre. */
+  /* La liste prend la largeur de l'image de l'autre : la vignette reste dans son coin. */
+  .ecran:not(.reduit) .tuiles.duo {
+    position: relative;
+    width: auto;
+  }
+  .ecran:not(.reduit) .tuiles.duo .moi {
+    --lmax: 28vw;
+    --hmax: 22dvh;
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 1;
+    max-width: 140px;
+    box-shadow: 0 4px 18px rgb(0 0 0 / 0.35);
+  }
+  .ecran:not(.reduit) .tuiles.duo .moi:not(.video) {
+    width: min(28vw, 112px);
+    height: auto;
+  }
+  .ecran:not(.reduit) .tuiles.duo .moi :global(.avatar) {
+    --t: 56px !important;
+  }
+  .ecran:not(.reduit) .tuiles.duo .moi .nom {
+    display: none;
   }
   /* Téléphone, dès 3 participants : deux colonnes, tout le monde visible sans défiler (APPELS-14). */
   @media (max-width: 599px) {
@@ -745,6 +797,7 @@
     }
     .ecran:not(.reduit) .tuiles:not([data-n="1"]):not([data-n="2"]) .tuile {
       width: 100%;
+      height: auto;
       aspect-ratio: 3 / 4;
     }
     .ecran:not(.reduit) .tuiles:is([data-n="5"], [data-n="6"]) .tuile {
@@ -995,6 +1048,7 @@
   .ecran.reduit .tuile,
   .ecran.reduit .tuile.video {
     width: 32px;
+    height: auto;
     aspect-ratio: 1;
     border-radius: 50%;
   }
