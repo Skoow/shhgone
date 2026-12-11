@@ -155,6 +155,12 @@ func TestAppelSansPaiement(t *testing.T) {
 	if w.Code != 200 || r["calls"] != true {
 		t.Fatalf("calls sans paiement : %d %v", w.Code, r["calls"])
 	}
+	// GET /api/status dit la même chose que l'entrée : le site le lit quand il reprend un
+	// salon (rechargement, liste « Salons ») ; « ferme » y grisait les appels en production
+	// (paiement fermé, 10 décembre 2026).
+	if st := e.do(req{method: "GET", path: "/api/status"}); st.Code != 200 || !strings.Contains(st.Body.String(), `"appels":"ok"`) {
+		t.Fatalf("statut sans paiement : %d %s", st.Code, st.Body)
+	}
 	tok := r["member_token"].(string)
 	if r := e.appel(map[string]string{"X-Shh-Membre": tok}, `{}`); r.code != 402 || strings.TrimSpace(r.body) != `{"error":"offre_requise"}` {
 		t.Fatalf("sans paiement, {} : %d %q", r.code, r.body)

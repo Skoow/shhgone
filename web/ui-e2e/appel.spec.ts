@@ -42,7 +42,9 @@ function portLibre(): Promise<number> {
 
 type Relais = { url: string; secretFile: string };
 
-const test = base.extend<{ relais: Relais }, { site: string; shhcheck: string }>({
+const test = base.extend<{ relais: Relais; paiementServeur: boolean }, { site: string; shhcheck: string }>({
+  // false : comme la production tant que la clé OxaPay n'est pas posée (SHH_PAIEMENT à 0).
+  paiementServeur: [true, { option: true }],
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
   // Binaire du relais, construit une fois par processus de test depuis deploy/shhcheck.
   shhcheck: [
@@ -86,12 +88,13 @@ const test = base.extend<{ relais: Relais }, { site: string; shhcheck: string }>
       rmSync(dir, { recursive: true, force: true });
     }
   },
-  // Paiement activé (sans prestataire, D42-52 ; aucun appel sortant) : les appels sont réservés aux offres
-  // Plus et Pro ; sans paiement, le serveur ne les propose pas.
-  shhServer: async ({ site, relais }, use) =>
+  // Paiement activé (sans prestataire, D42-52 ; aucun appel sortant) : appels payants avec un pass
+  // Plus ou Pro. Sans paiement (paiementServeur: false, la production d'aujourd'hui) : appels
+  // gratuits seulement, toujours proposés (D42-66).
+  shhServer: async ({ site, relais, paiementServeur }, use) =>
     use({
       comptes: { cle: new Uint8Array(randomBytes(32)) },
-      paiement: true,
+      ...(paiementServeur ? { paiement: true as const } : {}),
       env: { SHH_STATIC_DIR: site, SHH_TURN_URLS: relais.url, SHH_TURN_SECRET_FILE: relais.secretFile },
     }),
 });
@@ -263,9 +266,9 @@ async function inviter(browser: Browser, use: object, lien: string, mdp: string,
   return { ctx, page, erreurs };
 }
 
-/** A : accès offert Pro, compte, salon créé, entré ; rend le lien et le mot de passe du salon. */
-async function salonDeA(page: Page, shh: Parameters<typeof passOffert>[1] & { origin: string }, r: string): Promise<{ lien: string; mdp: string }> {
-  await passOffert(page, shh);
+/** A : accès offert Pro (sauf avecPass false), compte, salon créé, entré ; rend le lien et le mot de passe du salon. */
+async function salonDeA(page: Page, shh: Parameters<typeof passOffert>[1] & { origin: string }, r: string, avecPass = true): Promise<{ lien: string; mdp: string }> {
+  if (avecPass) await passOffert(page, shh);
   await inscrire(page, shh.origin, `Lea${r.slice(0, 4)}`);
   await quitterCompteCree(page);
   await bouton(page, "Créer le salon").click();
@@ -581,4 +584,41 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
   } finally {
     await b.ctx.close();
   }
+});
+
+// Production d'aujourd'hui (bug du 10 décembre 2026) : relais configuré, paiement fermé. Les appels
+// gratuits doivent rester ouverts partout : à l'entrée, et après un rechargement, où le site les
+// lit dans GET /api/status (reprise d'un salon). « ferme » y grisait les boutons d'appel.
+test.describe("production : paiement fermé", () => {
+  test.use({ paiementServeur: false });
+
+  test("appels ouverts sans paiement, aussi après un rechargement : l'appel sonne chez l'autre", async ({ page, context, shh, browser }, info) => {
+    const r = randomBytes(4).toString("hex");
+    await espionner(context);
+    const { lien, mdp } = await salonDeA(page, shh, r, false);
+    const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`);
+    try {
+      const st = (await (await page.request.get(shh.origin + "/api/status")).json()) as { services: { appels: string; paiement: string } };
+      expect(st.services).toMatchObject({ appels: "ok", paiement: "ferme" });
+      // Reprise du salon par le rechargement : boutons d'appel actifs.
+      await b.page.reload();
+      await champ(b.page, "Mot de passe du salon").fill(mdp);
+      await bouton(b.page, "Continuer").or(bouton(b.page, "Plus tard")).click();
+      await expect(fil(b.page)).toBeVisible({ timeout: 60_000 });
+      for (const nom of ["Appel audio", "Appel vidéo"]) await expect(bouton(b.page, nom)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+      await expect(b.page.locator("#appels-fermes")).toHaveCount(0);
+      // Et l'appel part vraiment : il sonne chez A, qui décroche ; l'appel est gratuit.
+      await bouton(b.page, "Appel audio").click();
+      await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });
+      const sonnerie = page.locator("[data-sonnerie]");
+      await expect(sonnerie).toBeVisible({ timeout: 30_000 });
+      await sonnerie.getByRole("button", { name: "Décrocher", exact: true }).click();
+      await expect(appel(page)).toBeVisible({ timeout: 30_000 });
+      for (const p of [page, b.page]) await expect(tuiles(p).and(p.locator("[data-lien='lie']"))).toHaveCount(1, { timeout: 90_000 });
+      await expect(appel(b.page).locator("[data-appel-reste]")).toContainText(/Appel gratuit/u);
+      expect(b.erreurs).toEqual([]);
+    } finally {
+      await b.ctx.close();
+    }
+  });
 });

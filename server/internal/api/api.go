@@ -411,7 +411,9 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	s.maint = sal.Maintenance
 	s.paiementSvc = sal.Paiement
 	s.offres = offres{salons: sal.M != nil, compte: sal.Comptes != nil, paiement: sal.Paiement != nil,
-		appels: sal.M != nil && sal.Turn.actif() && sal.Paiement != nil}
+		// Comme « calls » à l'entrée (salonAPI.appels) : relais seulement, paiement ouvert ou non
+		// (appels gratuits, D42-66 ; exiger le paiement fermait les appels en production, 10 décembre).
+		appels: sal.M != nil && sal.Turn.actif()}
 	api.HandleFunc("GET /api/status", s.etatService)
 	api.HandleFunc("GET /api/captcha", s.captcha)
 	api.HandleFunc("GET /api/shares/day-left", s.dayLeft)

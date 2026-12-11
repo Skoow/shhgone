@@ -79,7 +79,7 @@ Salons :
   Piste : les deux appareils prennent la même place (siège) et se remplacent l'un l'autre à chaque
   reconnexion, ce qui déclenche le frein d'envoi. À reproduire (test à deux navigateurs, même compte), puis
   décider : une place par appareil, ou le second appareil prévient que le salon est ouvert ailleurs.
-- [ ] **Bug** (10 décembre, 1.0.6 en service, relais d'appels OK selon `etat.sh`) : « Les appels sont fermés sur
+- [x] **Bug, corrigé en 1.0.7** (10 décembre, 1.0.6 en service, relais d'appels OK selon `etat.sh`) : « Les appels sont fermés sur
   ce service pour le moment ». Entré par le lien d'invitation : appel possible une fois ; après rechargement,
   plus possible ; ouvert par la page Salons : jamais possible. Piste : la reprise d'un salon (rechargement,
   liste Salons) prend `appels` dans `GET /api/status` (`appelsDuServeur`, `salon.svelte.ts`) au lieu de
@@ -89,14 +89,21 @@ Salons :
   (`salonAPI.appels()`). Correction : `offres.appels` = salons et relais seulement (comme `calls`, README §14 :
   « paiement ouvert ou non »), test Go du statut sans paiement, puis essai des trois chemins (lien, rechargement,
   page Salons).
+  Fait (11 décembre) : correction de `offres.appels` ; test Go du statut sans paiement ; test navigateur
+  « production : paiement fermé » (`appel.spec.ts` : statut, rechargement, l'appel sonne et se décroche), qui
+  échoue sans la correction ; job `appels` de `ci.yml`, lancé par chaque étiquette de version (`release.yml` ne
+  signe rien s'il échoue) ; `deploy.sh` et `etat.sh` vérifient que le site annonce les appels ouverts.
+  À faire par le propriétaire après l'installation : appel réel entre deux appareils, après un rechargement et
+  depuis la page Salons.
 - [ ] Historique des salons : « Effacer l'historique » (ou retirer un salon terminé) sur un appareil efface aussi
   sur tous les autres appareils du compte, sans attendre (par la liste de salons chiffrée du compte, déjà
   synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
 
 ## Retours du propriétaire du 11 décembre (mobile surtout, à faire plus tard, rien de codé)
-Décision du 11 décembre : tous les retours des 10 et 11 décembre, et le bug des appels fermés, partent ensemble
-dans la 1.0.7.
-Consigne générale (règle « Interface » de `docs/regles-projet.md`) : avant de coder la 1.0.7, passer **tout le
+Décision du 11 décembre (modifiée le même jour) : la 1.0.7 ne corrige que les appels fermés, avec les tests
+navigateur des appels seulement ; tous les autres retours des 10 et 11 décembre (et les deux autres bugs
+ci-dessus) partent ensemble dans la 1.0.8.
+Consigne générale (règle « Interface » de `docs/regles-projet.md`) : avant de coder la 1.0.8, passer **tout le
 site** en revue, écran par écran, sur téléphone et sur ordinateur (captures), et lister ce qui se répète, ce
 qui est en trop, les fenêtres et étapes à supprimer, les textes à raccourcir ; puis tout harmoniser. Les
 points ci-dessous en font partie, la liste n'est pas limitative.

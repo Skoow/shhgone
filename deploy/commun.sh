@@ -628,6 +628,10 @@ check() {
 			--log-driver none --entrypoint /shhcheck "$image" stun "$ip_relais:3478"; then
 			echo "AVERTISSEMENT : le relais des appels ne répond pas sur $ip_relais:3478 (README §14) : les appels ne marcheront pas." >&2
 		fi
+		# Le site annonce les appels ouverts (/api/status, comme les pages de salon après un
+		# rechargement) : la 1.0.6 les fermait sans paiement alors que tout le reste marchait.
+		site "https://$SHH_DOMAIN/api/status" 2>/dev/null | grep -q '"appels":"ok"' ||
+			echo "AVERTISSEMENT : le site annonce les appels fermés (/api/status) alors que SHH_APPELS=1 : les appels ne marcheront pas." >&2
 	fi
 	# 6. Le site servi à travers Caddy est celui du manifeste (spec §28.7) : chaque fichier, ses
 	#    variantes compressées et le repli monopage (web/scripts/verify-site.mjs de la copie du

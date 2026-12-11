@@ -144,6 +144,16 @@ if [ "$appels" = 1 ]; then
 			echo "  relais des appels : NE RÉPOND PAS sur $ip_relais:3478 (README §14 : SHH_TURN_IP derrière un routeur, ports du pare-feu)"
 		fi
 	fi
+	# Ce que le site annonce aux pages de salon (/api/status) : la 1.0.6 fermait les appels sans
+	# paiement, relais en marche.
+	if st=$(site "https://$SHH_DOMAIN/api/status" 2>/dev/null); then
+		case $st in
+		*'"appels":"ok"'*) echo "  appels annoncés par le site : ouverts" ;;
+		*) echo "  appels annoncés par le site : FERMÉS (/api/status) alors que SHH_APPELS=1" ;;
+		esac
+	else
+		echo "  appels annoncés par le site : non vérifié (site injoignable)"
+	fi
 else
 	echo "  appels : désactivés (SHH_APPELS=0)"
 fi

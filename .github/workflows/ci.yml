@@ -21,7 +21,7 @@ on:
   schedule:
     - cron: "37 3 * * *"
   # Appelé par release.yml (spec §28.2) : toute la CI, sur le commit de l'étiquette, avant de
-  # signer. Le job ui n'y tourne pas (workflow_dispatch seulement).
+  # signer. Le job ui n'y tourne pas (workflow_dispatch seulement) ; le job appels, si.
   workflow_call:
 # github.workflow vaut « release » quand release.yml appelle ce workflow : groupe à part, jamais
 # annulé par un push.
@@ -184,6 +184,34 @@ jobs:
             web/test-results/
             web/playwright-report/
           if-no-files-found: ignore
+  # Tests navigateur des appels, sur toute étiquette de version (release.yml appelle ce workflow :
+  # rien n'est signé s'ils échouent). Bug de la 1.0.6 (10 décembre 2026) : appels fermés en
+  # production (paiement fermé) alors que tous les tests d'appel, lancés paiement ouvert, passaient.
+  # appel.spec.ts couvre aussi la configuration de production (« production : paiement fermé »).
+  # Jamais sauté par une version : une étiquette n'existe que par un push d'étiquette.
+  appels:
+    needs: [go, web]
+    # Aussi à la main (« Run workflow ») : pour vérifier ce job lui-même sur un commit candidat.
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          # Pas de cache : ce job exécute le code npm, qui pourrait l'empoisonner (comme ui).
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.node-version
+      - uses: ./.github/actions/engine-toolchain
+      - run: cd web && npm ci --ignore-scripts
+      - run: cd web && npx playwright install --with-deps chromium webkit
+        timeout-minutes: 15
+      - run: cd web && npm run test:ui -- ui-e2e/appel.spec.ts ui-e2e/appel-matrice.spec.ts ui-e2e/appel-webkit.spec.ts ui-e2e/salon4.spec.ts
   # Build reproductible (spec §28.1) : sur deux machines différentes, deux builds chacun dans
   # deux dossiers différents ; les quatre doivent donner les mêmes empreintes. Obligatoire.
   repro:
