@@ -65,7 +65,9 @@ Salons :
   Les codes quittent les paramètres du salon.
 - [ ] « s'efface dans » : dans la colonne de gauche, sur la ligne du salon (petit sablier et temps restant à
   droite, à la place de l'heure du dernier message quand il reste moins d'une heure ? à trancher à la mise en
-  page) ; dans la conversation, sur la ligne d'état de l'en-tête : « 2 en ligne · ⌛ 23 h ».
+  page) ; dans la conversation, **à droite du nom du salon** dans l'en-tête (retour du 11 décembre).
+- [ ] Qui est en ligne : petite interface soignée (avatars et pseudos des membres en ligne), pas seulement
+  « 2 en ligne ».
 - [ ] Paramètres du salon : retirer la ligne « s'efface dans … » en haut (déplacée, ci-dessus) ; retirer « Couper le son des nouveaux messages » (passe dans le menu ⋮ de la conversation,
   « Mettre en sourdine ») ; retirer les textes « Comparez ces codes de vive voix… », « En savoir plus » et
   « Le code du créateur prouve… » (les codes passent dans la fenêtre du cadenas, ci-dessus) ; « Effacement après lecture » plus compact, choix courts (« 1 min », « 5 min », « 1 h » :
@@ -90,6 +92,44 @@ Salons :
 - [ ] Historique des salons : « Effacer l'historique » (ou retirer un salon terminé) sur un appareil efface aussi
   sur tous les autres appareils du compte, sans attendre (par la liste de salons chiffrée du compte, déjà
   synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
+
+## Retours du propriétaire du 11 décembre (mobile surtout, à faire plus tard, rien de codé)
+Consigne générale : chercher partout ce qui peut être simplifié (nombre d'étapes, de pages, de textes), ne
+jamais se répéter, et soigner vraiment la version mobile.
+
+Accueil et cadre du site :
+- [ ] « La vie d'un lien » : l'image et le texte dessous font un gros pavé, surtout sur mobile ; l'animation
+  n'apporte rien : simplifier, texte seul si c'est mieux (au choix de la conversation).
+- [ ] Menu mobile ouvert : se ferme quand on touche ailleurs sur la page.
+- [ ] Menu mobile : même couleur de fond que la barre de titre, en haut de page comme après défilement
+  (aujourd'hui un écart de teinte).
+- [ ] Barre du bas sur mobile : « Nouveau » tout à gauche, « Compte » à côté de « Déconnexion »
+  (Nouveau, Partages, Salons, Compte, Déconnexion).
+- [ ] Pied de page mobile : revoir les menus, réduire l'espace du bas (nom du site, © et version).
+
+Créer un partage :
+- [ ] Mobile : vide sous la carte de l'offre (capture du 11 décembre, 9 h 22) à supprimer.
+- [ ] Carte de l'offre : « 2 Go » (taille d'un partage) à côté d'une barre « 0 Go sur 4 Go » (envois du jour)
+  paraît illogique : rendre clair (taille par partage, envois par jour), sans répétition.
+- [ ] Capacités (« Photo, vidéo, vocal, note ou fichiers », taille) : en petit, toujours en haut de la zone,
+  aussi une fois un fichier ajouté.
+- [ ] Menu « + » en bas à gauche : retirer « Salon » ; entrées en ordre alphabétique.
+- [ ] Options : la phrase « 3 ouvertures au plus, pendant 12 h… » simplifiée (« maximum », pas « au plus »),
+  en plus petit, en bas, juste avant le bouton de fin.
+- [ ] Mot de passe : « Générer un autre » intégré dans le champ du mot de passe ; retirer le texte dessous.
+  Le mot de passe s'affiche aussi sur la page « Lien prêt », avec le lien.
+- [ ] Nettoyer : en ouvrant « Détails », l'icône du fichier et le ⋯ ne bougent plus ; détails résumés et plus
+  clairs ; fenêtre « Nettoyer » centrée comme « Tout supprimer », texte bien plus court ; texte des détails
+  d'un élément non nettoyé résumé.
+- [ ] « Chiffrer et envoyer » : animation de la page qui s'ouvre sans saccade.
+
+Lien prêt :
+- [ ] Retirer « Copier » sur la ligne du lien (redit « Copier le lien » juste dessous).
+- [ ] « Se termine le … (dans 12 h) » et son paragraphe : retirés, l'échéance va en haut, à côté de « Lien prêt ».
+- [ ] Bas de page (lien de gestion, suppression, nouveau partage) : refait, plus joli et mieux intégré.
+- [ ] Textes d'information (« Sans mot de passe, quiconque a ce lien… », etc.) : en italique, dans un petit
+  bloc avec une icône « i » soignée, au lieu de phrases posées n'importe où ; **le même composant partout**
+  sur le site.
 
 ## En cours (code)
 - [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
