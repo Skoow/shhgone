@@ -119,6 +119,19 @@ Salons :
   Trouver lequel (même compte sur un autre appareil entre-temps ? redémarrage du serveur ?), le reproduire
   par un test, corriger. Lié au bug « même compte sur deux appareils ». Question au propriétaire : un
   nouvel arrivant (pas un retour) doit-il lire les messages d'avant son arrivée ?
+- [ ] **Bug appels en vrai** (11 décembre, 1.0.7 en service) : iPhone Chrome appelle, Firefox sur PC ne voit pas la
+  carte « Décrocher » et ça sonne sans fin chez l'appelant ; iPhone Firefox ↔ iPhone Chrome : ne marche pas
+  non plus. Premier appel du jour, page ouverte, un seul appareil chacun. Au labo, tout passe (WebKit ↔
+  Firefox, 11 décembre, et toute la matrice) : la cause est propre aux vrais appareils ou à la production.
+  Pistes : file d'envoi bloquée après une reprise (rien n'est chiffré avant le Commit de renouvellement),
+  frein d'envoi, minuteries d'iOS. Essai de bout en bout contre la production à faire. Firefox à ajouter
+  à la matrice de la CI.
+- [ ] **Son de l'appel par l'écouteur** (demande du 11 décembre) : sur téléphone, le son sort par défaut de
+  l'écouteur (en haut), le bouton « Haut-parleur » le passe sur le haut-parleur (mains libres). iPhone :
+  `navigator.audioSession` (WebKit) ; Android : à vérifier ; à essayer sur vrais appareils.
+- [ ] **Sonnerie débloquée** : son activé au premier geste dans le salon, sinon mention « Touchez pour
+  activer la sonnerie ». Page fermée : impossible sans notifications push (tiers : Apple, Google) ; décision
+  du propriétaire attendue.
 - [ ] Historique des salons : « Effacer l'historique » (ou retirer un salon terminé) sur un appareil efface aussi
   sur tous les autres appareils du compte, sans attendre (par la liste de salons chiffrée du compte, déjà
   synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
