@@ -24,6 +24,17 @@ Commandes, dans l'ordre (serveur : en root, `sudo -i`, dans sa propre fenêtre S
    - e-mail d'essai : `/opt/shhdrop/deploy/alerte.sh --essai` ;
    - `reboot` au moment choisi (règles d'audit) ; l'e-mail « le serveur a redémarré » qui suit est normal.
 
+## 1.0.7 : correction des appels (11 décembre)
+Commit `7fcb17e9259952b4c8fb71a1237cae65a4bd69ac` : appels ouverts sans paiement, et Go 1.27.5 (correctif de
+sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des appels (job `appels`) et test
+« production : paiement fermé ».
+1. PC (`C:\Users\Skoo-PC\shhgone`) : `git fetch origin`, `git tag web-v1.0.7 7fcb17e9259952b4c8fb71a1237cae65a4bd69ac`,
+   `git push origin web-v1.0.7` ; attendre que le workflow `release` soit vert (onglet Actions).
+2. Serveur (root) : `cd /opt/shhdrop && git fetch origin && deploy/maj.sh 1.0.7 7fcb17e9259952b4c8fb71a1237cae65a4bd69ac`.
+3. Vérifier : `deploy/etat.sh` doit dire « appels annoncés par le site : ouverts » ; puis appel réel entre deux
+   appareils, après un rechargement et depuis la page Salons.
+4. Puis l'étape 4 ci-dessus (e-mail d'essai, `reboot`).
+
 ## Retours du propriétaire sur la 1.0.6 (10 décembre, à faire plus tard, rien de codé)
 Règle générale : **ne jamais se répéter** sur le site (même information dite deux fois sur une page). Passer
 toute la page d'accueil, puis le compte et les salons, pour retirer chaque répétition.
