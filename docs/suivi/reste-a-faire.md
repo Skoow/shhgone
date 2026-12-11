@@ -96,8 +96,10 @@ Salons :
 ## Retours du propriétaire du 11 décembre (mobile surtout, à faire plus tard, rien de codé)
 Décision du 11 décembre : tous les retours des 10 et 11 décembre, et le bug des appels fermés, partent ensemble
 dans la 1.0.7.
-Consigne générale : chercher partout ce qui peut être simplifié (nombre d'étapes, de pages, de textes), ne
-jamais se répéter, et soigner vraiment la version mobile.
+Consigne générale (règle « Interface » de `docs/regles-projet.md`) : avant de coder la 1.0.7, passer **tout le
+site** en revue, écran par écran, sur téléphone et sur ordinateur (captures), et lister ce qui se répète, ce
+qui est en trop, les fenêtres et étapes à supprimer, les textes à raccourcir ; puis tout harmoniser. Les
+points ci-dessous en font partie, la liste n'est pas limitative.
 
 Accueil et cadre du site :
 - [ ] « La vie d'un lien » : l'image et le texte dessous font un gros pavé, surtout sur mobile ; l'animation

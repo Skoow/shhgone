@@ -21,6 +21,18 @@ Spécification de référence : `docs/conception/specs/2026-11-03-shhdrop-design
 
 Chaque signalement donne la gravité, l'endroit, le problème et une correction concrète. On ne corrige pas en silence un choix validé : on le signale et on propose.
 
+## Interface (décision du propriétaire, 11 décembre 2026)
+
+Le site se pense comme une app, sur ordinateur comme sur téléphone (le téléphone n'est jamais une version
+réduite de l'ordinateur) :
+
+- simple, beau, calme : aucun bruit, aucune répétition (une information n'est dite qu'à un seul endroit) ;
+- le moins de fenêtres, de pages et d'étapes possible ; ce qui est important se voit tout de suite ;
+- aucun texte posé en vrac : une information secondaire passe par le même petit composant d'information
+  (icône « i »), partout ; des libellés courts ;
+- des éléments qui ne bougent pas quand on ouvre un détail ; des animations fluides, ou aucune ;
+- chaque écran est vérifié par des captures, sur téléphone et sur ordinateur, avant d'être annoncé fait.
+
 ## Règles techniques
 
 - Apps iOS et Android natives prévues plus tard (spécification D42-20 : moteur commun en Rust, interface Flutter), **pas développées pour l'instant**. Tout choix de format, de chiffrement, d'API ou de lien doit rester utilisable tel quel par ces apps ; signaler tout ce qui ne marcherait que dans un navigateur.
