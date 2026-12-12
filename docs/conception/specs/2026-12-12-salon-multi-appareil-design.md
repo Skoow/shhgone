@@ -49,6 +49,22 @@ Moteur (politique, vecteurs communs), serveur (connexions par siège, tests), si
 ligne « appareil ajouté »), tests de bout en bout à deux navigateurs du même compte. Gros lot : plusieurs jours.
 
 ## 6. Risques
-- Ajouter une feuille à un siège est un point sensible : la preuve du compte et la ligne visible de tous
-  sont obligatoires.
+- Ajouter une feuille à un siège est un point sensible : la preuve du compte est obligatoire (rien n'est
+  affiché aux autres membres, décision du propriétaire).
 - Apps natives : même moteur Rust, même format ; rien de propre au navigateur.
+
+## 7. Plan de travail (12 décembre)
+- Preuve : `K_app = HKDF(K_compte, « shhdrop/v3/compte/salon-appareils » ‖ salon ‖ siège)`, sous-clés
+  preuve (HMAC-SHA-256 sur groupe, siège, nonce, clé de la feuille) et historique. Vérifiée par l'appareil
+  frère, seul à faire le Commit ; les autres membres n'acceptent une 2e feuille d'un siège que si ce Commit
+  vient d'une feuille de ce siège, 2 feuilles au plus.
+- Serveur : 2 appareils par siège (nonce et connexion chacun), présence « en ligne » si l'un des deux l'est,
+  exclusion et départ ferment les deux ; accusés « lu » et limites restent par siège.
+- Rattrapage : canal privé entre les appareils d'un même siège, relayé sans être gardé, chiffré par la clé
+  historique ; seulement le journal encore en vie, qui commence à l'arrivée du siège.
+- Sans compte : fin « Ce salon est ouvert sur un autre appareil » au lieu de la boucle.
+- Étapes : moteur (et tri du code du salon par siège puis clé), wasm, serveur, client, compte (liste des
+  appareils dans le coffre), rattrapage, bout en bout à deux navigateurs du même compte.
+- Questions ouvertes : le créateur sur 2 appareils (sa clé de rôle est la même : le 2e appareil ne peut pas
+  être une 2e feuille de créateur) ; « Quitter » sur un appareil (tout le siège ou cet appareil) ; quel
+  appareil sonne et rejoint un appel.
