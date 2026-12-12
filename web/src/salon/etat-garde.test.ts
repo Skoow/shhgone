@@ -134,6 +134,7 @@ function moteur(): { eng: SalonEngine; f: Faux } {
         return r;
       },
       empreinte: () => "",
+      codeSalon: () => "",
       free() {},
     };
   };

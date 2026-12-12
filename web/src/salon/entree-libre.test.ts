@@ -162,6 +162,7 @@ function moteur() {
       return { trame: new Uint8Array(TAILLE_TRAME), id: new Uint8Array(16) };
     },
     empreinte: () => "",
+    codeSalon: () => "",
     renouvellementRequis: () => false,
     nom: () => undefined,
     free() {},

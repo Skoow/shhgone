@@ -2334,21 +2334,20 @@ export function vu(b: Bulle): void {
 
 // --- Codes, gestion, fin ---------------------------------------------------------------
 
-/** Code de vérification d'un siège (5 groupes de 5 chiffres), ou null hors du groupe. */
-export function code(siege: number): string | null {
-  return s?.client?.empreinte(siege) ?? null;
+/** Code du salon (5 groupes de 5 chiffres), le même chez tous les membres, ou null hors du groupe. */
+export function code(): string | null {
+  return s?.client?.codeSalon() ?? null;
 }
-/** « J'ai comparé ce code » : gardé sur cet appareil, en mémoire, jusqu'au prochain changement. */
-export function verifier(siege: number, oui: boolean): void {
-  const c = code(siege);
+/** « J'ai comparé ce code » : gardé sur cet appareil, en mémoire, tant que le code ne change pas. */
+export function verifier(oui: boolean): void {
+  const c = code();
   if (!s?.conv || !c) return;
-  if (oui) s.conv.verifies.set(siege, c);
-  else s.conv.verifies.delete(siege);
+  s.conv.verifie = oui ? c : null;
   vue.rev++;
 }
-export function verifie(siege: number): boolean {
-  const c = code(siege);
-  return c !== null && s?.conv?.verifies.get(siege) === c;
+export function verifie(): boolean {
+  const c = code();
+  return c !== null && s?.conv?.verifie === c;
 }
 
 /** Destruction par le créateur (J_gestion) ; un membre ne détruit jamais (D42-62). Rend vrai si faite. */

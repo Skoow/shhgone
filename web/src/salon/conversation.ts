@@ -203,7 +203,6 @@ export class Conversation {
     this.profils.delete(siege);
     this.avatars.delete(siege);
     this.presence.delete(siege);
-    this.verifies.delete(siege);
     this.#refondus.delete(siege);
   }
   couleur(siege: number): number {
@@ -301,7 +300,6 @@ export class Conversation {
         this.#sys({ k: "sys", quoi: "retour", siege: s });
         if (!(e.createurRevenu && s === this.createurSiege)) {
           this.#sys({ k: "sys", quoi: "code", siege: s });
-          this.verifies.delete(s);
         }
       } else this.#sys({ k: "sys", quoi: "arrivee", siege: s });
     }
@@ -618,8 +616,9 @@ export class Conversation {
   #anciens: Set<number> | null = null;
   readonly #contestes = new Set<string>();
 
-  /** Codes de vérification comparés ici (siège → code vérifié), annulés quand le code change. */
-  readonly verifies = new Map<number, string>();
+  /** Code du salon comparé ici (« J'ai comparé ce code »), ou null ; sans effet dès que le code
+   *  change (arrivée, départ, nouvelle clé). */
+  verifie: string | null = null;
 
   /**
    * Carnet des profils (SALON-ACCES-5) : profils signés par leur siège (le moteur a retiré ceux
@@ -749,7 +748,7 @@ export class Conversation {
         this.elements.splice(i, 1);
       }
     }
-    this.verifies.clear();
+    this.verifie = null;
     this.#sys({ k: "sys", quoi: "renouvellement", siege: this.createurSiege });
     this.#change();
     return partis;

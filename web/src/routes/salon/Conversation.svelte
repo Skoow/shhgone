@@ -274,7 +274,7 @@
   $effect(() => {
     if (!options) return;
     const dehors = (e: Event) => {
-      const cible = e.target as Element;
+      const cible = e.target as HTMLElement;
       if (!boiteOptions?.contains(cible) && !cible.closest?.("[data-liste-menu]")) options = false;
     };
     const echap = (e: KeyboardEvent) => {

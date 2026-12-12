@@ -40,8 +40,8 @@ const (
 	// après lequel un salon sans essai faux est oublié (purger).
 	BlocageEssais = 24 * time.Hour
 	// EssaisAvantJour : au-delà, chaque essai faux bloque BlocageEssais.
-	EssaisAvantJour    = 10
-	FenetreEssais      = 24 * time.Hour
+	EssaisAvantJour = 10
+	FenetreEssais   = 24 * time.Hour
 	// Bornes de la mémoire : connexions suivies par salon, salons suivis en tout.
 	connexionsSuiviesMax = 1000
 	salonsSuivisMax      = 20000

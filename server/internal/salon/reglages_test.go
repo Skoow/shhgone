@@ -85,7 +85,7 @@ func TestRenouvelerEfface(t *testing.T) {
 		libre := b.pretePiece(t, a, 1, false)
 		envoi := b.creerPiece(t, bb, 1, false)
 		b.recevoir(t, g, trameD(0, 1))
-		inst := b.recevoir(t, g, trameD(dUneMinute, 2))
+		inst := b.recevoir(t, g, trameD(dDesLu, 2))
 		b.recevoir(t, g, trameD(byte(CinqMinutes)<<1, 3))
 		lg := b.connecter(eg.Jeton, dernierSeq(s))
 		synctest.Wait()
@@ -401,8 +401,8 @@ func TestRenouvelerConcurrent(t *testing.T) {
 	}
 	for _, mb := range []Membre{g, a} {
 		boucle(func(i int) {
-			d := []byte{0, dUneMinute, byte(CinqMinutes) << 1, dVolatile}[i%4]
-			if seq, err := b.m.Recevoir(mb, trameD(d, i), nil); err == nil && d == dUneMinute {
+			d := []byte{0, dDesLu, byte(CinqMinutes) << 1, dVolatile}[i%4]
+			if seq, err := b.m.Recevoir(mb, trameD(d, i), nil); err == nil && d == dDesLu {
 				_ = b.m.Lu(bb, seq)
 			}
 		})

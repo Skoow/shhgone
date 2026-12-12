@@ -359,10 +359,10 @@ fn p1_retirer_laisse_k_trame() {
     let mut n = trio();
     n.retirer_x();
     let mut e = texte(9, "contenu secret");
-    e.regle = Regle::UneMinute;
+    e.regle = Regle::DesLu;
     let t = n.s(1).envoyer(&cles(1), &e).unwrap();
     let (en_tete, charge) = ouvrir(&cles(1), &t).unwrap();
-    assert_eq!((en_tete.volatile, en_tete.regle), (false, Regle::UneMinute));
+    assert_eq!((en_tete.volatile, en_tete.regle), (false, Regle::DesLu));
     assert!(!charge.is_empty());
     let r = n.remettre(1, &t, &[2]);
     assert_eq!(r[0].1, Err(Error::EpoquePerdue));

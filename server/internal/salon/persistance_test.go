@@ -242,7 +242,7 @@ func TestPersistanceIndexIdentique(t *testing.T) {
 	_, q := b.entrerMembre(t, c, false)
 	var seqs []uint64
 	for i := range 3*blocIndex + 17 {
-		seqs = append(seqs, b.recevoir(t, g, trameD(dUneMinute, i)))
+		seqs = append(seqs, b.recevoir(t, g, trameD(dDesLu, i)))
 		if i%97 == 0 {
 			b.passe(t)
 		}

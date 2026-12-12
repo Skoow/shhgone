@@ -819,6 +819,29 @@ fn empreinte_stable() {
     assert_eq!(r.salon(0).empreinte(10), Err(Error::SiegeInconnu));
 }
 
+#[test]
+fn code_salon_commun() {
+    // Calcul indépendant : SHA-256(étiquette ‖ siège ‖ clé, par siège croissant), puis le format
+    // des codes de vérification.
+    let id = nouvelle_identite(0, nonce(0, 0)).unwrap();
+    let cle0 = id.cle_publique().to_vec();
+    let mut r = createur_seul(id);
+    let mut entree = b"shhdrop/v2/salon/verif-salon".to_vec();
+    entree.push(0);
+    entree.extend_from_slice(&cle0);
+    let attendu = shhdrop_salon::code_verification(&shhdrop_core::kdf::sha256(&entree));
+    assert_eq!(r.salon(0).code_salon().unwrap(), attendu);
+    let seul = attendu;
+    for s in 1..4 {
+        r.arrivee(0, s, 0, vec![]);
+    }
+    let c = r.salon(0).code_salon().unwrap();
+    assert_ne!(c, seul, "une arrivée change le code");
+    for s in 1..4 {
+        assert_eq!(r.salon(s).code_salon().unwrap(), c, "même code chez {s}");
+    }
+}
+
 /// Tout message accepté par `encoder` (JSON ≤ 3 900 octets) tient dans une trame (≤ 4 093
 /// octets MLS) : on remplit le JSON jusqu'à sa borne (guillemets échappés).
 #[test]
@@ -1357,7 +1380,7 @@ fn huit_en_tetes() -> Vec<EnTete> {
     for volatile in [false, true] {
         for regle in [
             Regle::Desactive,
-            Regle::UneMinute,
+            Regle::DesLu,
             Regle::CinqMinutes,
             Regle::UneHeure,
         ] {

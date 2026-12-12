@@ -337,12 +337,12 @@ func TestPieceLieeInstantane(t *testing.T) {
 	_, mb := b.entrerMembre(t, c, true)
 	_, mb2 := b.entrerMembre(t, c, false)
 	id := b.pretePiece(t, mb, 1, false)
-	seq := b.lier(t, mb, dUneMinute, id)
+	seq := b.lier(t, mb, dDesLu, id)
 	if got, err := b.lire(t, mb2, id, 0); err != nil || len(got) != share.SegmentSize(1, 0) {
 		t.Fatal("lecture :", len(got), err)
 	}
 	b.lu(t, mb2, seq)
-	b.echoir(time.Minute - time.Millisecond)
+	b.echoir(delaiDesLu - time.Millisecond)
 	if f, l := b.surDisque(t, id); !f || !l {
 		t.Fatal("pièce effacée avant le délai qui suit la dernière lecture", f, l)
 	}
@@ -353,7 +353,7 @@ func TestPieceLieeInstantane(t *testing.T) {
 	// Seul dans le salon : le délai part de la réception, la pièce suit sa trame.
 	id2 := b.pretePiece(t, mb2, 1, false)
 	b.depart(mb.salon, mb.siege)
-	b.lier(t, mb2, dUneMinute, id2)
+	b.lier(t, mb2, dDesLu, id2)
 	b.echoir(time.Minute)
 	if f, l := b.surDisque(t, id2); f || l {
 		t.Fatal("pièce d'une trame effacée aussitôt", f, l)

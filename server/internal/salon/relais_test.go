@@ -26,8 +26,8 @@ func trameD(d byte, i int) []byte {
 }
 
 const (
-	dVolatile  = 0b001
-	dUneMinute = byte(UneMinute) << 1
+	dVolatile = 0b001
+	dDesLu    = byte(DesLu) << 1
 )
 
 // membreDe : Membre du jeton reçu à l'entrée.
@@ -180,7 +180,7 @@ func TestVolatileNonEcrite(t *testing.T) {
 	s := mb.salon
 	avant := dernierSeq(s)
 	for i := 0; i < 10; i++ {
-		for _, regle := range []byte{0, dUneMinute} {
+		for _, regle := range []byte{0, dDesLu} {
 			if seq := b.recevoir(t, mb, trameD(dVolatile|regle, i)); seq <= avant {
 				t.Fatal("rang", seq)
 			}
@@ -340,7 +340,7 @@ func TestSuiteFusionnee(t *testing.T) {
 	attendu = append(attendu, att{0x0A, e0b.Seq})
 	// Règle 1 dont A est le seul lecteur attendu : effacée 60 s après son départ (plus
 	// bas), donc absente de la suite.
-	b.recevoir(t, g, trameD(dUneMinute, 3))
+	b.recevoir(t, g, trameD(dDesLu, 3))
 	eb, bb := b.entrerMembre(t, c, false)
 	attendu = append(attendu, att{0x02, eb.Seq})
 	attendu = append(attendu, att{0x01, b.recevoir(t, bb, trameD(byte(UneHeure)<<1, 4))})
@@ -521,7 +521,7 @@ func TestAttendus(t *testing.T) {
 	b.entrerMembre(t, c, false)
 	b.entrerMembre(t, c, false)
 	s := g.salon
-	b.recevoir(t, g, trameD(dUneMinute, 1))
+	b.recevoir(t, g, trameD(dDesLu, 1))
 	b.recevoir(t, g, trameD(byte(CinqMinutes)<<1, 2))
 	b.recevoir(t, g, trameD(0, 3))
 	s.mu.Lock()
@@ -529,7 +529,7 @@ func TestAttendus(t *testing.T) {
 	if len(s.index) != 3 || s.index[0].attendus != 0b110 || s.index[1].attendus != 0b110 || s.index[2].attendus != 0 {
 		t.Fatal("attendus", s.index)
 	}
-	if s.index[0].drapeaux != dUneMinute || s.index[1].drapeaux != byte(CinqMinutes)<<1 || s.index[0].siege != 0 {
+	if s.index[0].drapeaux != dDesLu || s.index[1].drapeaux != byte(CinqMinutes)<<1 || s.index[0].siege != 0 {
 		t.Fatal("drapeaux ou siège", s.index)
 	}
 }

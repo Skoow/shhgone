@@ -674,7 +674,7 @@
     {
       "efface_par_serveur": false,
       "etat": "visible",
-      "label": "une_minute_non_vu_visible",
+      "label": "des_lu_non_vu_visible",
       "maintenant_ms": 86400000,
       "regle": 1,
       "vu_par_moi_ms": null
@@ -682,7 +682,7 @@
     {
       "efface_par_serveur": true,
       "etat": "efface",
-      "label": "une_minute_non_vu_0x0e_efface",
+      "label": "des_lu_non_vu_0x0e_efface",
       "maintenant_ms": 0,
       "regle": 1,
       "vu_par_moi_ms": null
@@ -690,8 +690,8 @@
     {
       "efface_par_serveur": false,
       "etat": "rebours",
-      "fin_ms": 65000,
-      "label": "une_minute_vu_rebours",
+      "fin_ms": 35000,
+      "label": "des_lu_vu_rebours",
       "maintenant_ms": 5000,
       "regle": 1,
       "vu_par_moi_ms": 5000
@@ -699,32 +699,32 @@
     {
       "efface_par_serveur": false,
       "etat": "rebours",
-      "fin_ms": 65000,
-      "label": "une_minute_vu_veille_de_l_echeance_locale",
-      "maintenant_ms": 64999,
+      "fin_ms": 35000,
+      "label": "des_lu_vu_veille_de_l_echeance_locale",
+      "maintenant_ms": 34999,
       "regle": 1,
       "vu_par_moi_ms": 5000
     },
     {
       "efface_par_serveur": false,
       "etat": "visible",
-      "label": "une_minute_echeance_locale_sans_0x0e_visible",
-      "maintenant_ms": 65000,
+      "label": "des_lu_echeance_locale_sans_0x0e_visible",
+      "maintenant_ms": 35000,
       "regle": 1,
       "vu_par_moi_ms": 5000
     },
     {
       "efface_par_serveur": false,
       "etat": "visible",
-      "label": "une_minute_apres_echeance_locale_sans_0x0e_visible",
-      "maintenant_ms": 65001,
+      "label": "des_lu_apres_echeance_locale_sans_0x0e_visible",
+      "maintenant_ms": 35001,
       "regle": 1,
       "vu_par_moi_ms": 5000
     },
     {
       "efface_par_serveur": false,
       "etat": "visible",
-      "label": "une_minute_un_jour_plus_tard_sans_0x0e_visible",
+      "label": "des_lu_un_jour_plus_tard_sans_0x0e_visible",
       "maintenant_ms": 86405000,
       "regle": 1,
       "vu_par_moi_ms": 5000
@@ -732,7 +732,7 @@
     {
       "efface_par_serveur": true,
       "etat": "efface",
-      "label": "une_minute_vu_puis_0x0e_efface",
+      "label": "des_lu_vu_puis_0x0e_efface",
       "maintenant_ms": 5001,
       "regle": 1,
       "vu_par_moi_ms": 5000
@@ -741,7 +741,7 @@
       "efface_par_serveur": false,
       "etat": "rebours",
       "fin_ms": 18446744073709551615,
-      "label": "une_minute_saturation_rebours",
+      "label": "des_lu_saturation_rebours",
       "maintenant_ms": 18446744073709551614,
       "regle": 1,
       "vu_par_moi_ms": 18446744073709551605
@@ -749,7 +749,7 @@
     {
       "efface_par_serveur": false,
       "etat": "visible",
-      "label": "une_minute_saturation_echeance",
+      "label": "des_lu_saturation_echeance",
       "maintenant_ms": 18446744073709551615,
       "regle": 1,
       "vu_par_moi_ms": 18446744073709551605
@@ -1067,7 +1067,7 @@
     {
       "efface_par_serveur": false,
       "etat": "rebours",
-      "fin_ms": 62000,
+      "fin_ms": 32000,
       "label": "grille_r1_vu1_0x0e0_t3000",
       "maintenant_ms": 3000,
       "regle": 1,
@@ -2347,6 +2347,34 @@
         },
         "label": "ecrit",
         "len": 73
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a224b344b527938616830356d4f5a4a3177582d43325f67222c2274223a313730303030303030303030302c2265223a302c226b223a226163746976697465222c2261223a22766f63616c227d",
+        "envelope": {
+          "e": 0,
+          "id": "2b8291cbc6a1d3998e649d705fe0b6fe",
+          "message": {
+            "a": "vocal",
+            "k": "activite"
+          },
+          "t": 1700000000000
+        },
+        "label": "activite_vocal",
+        "len": 88
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a22746b6e62636e6f63534f316d525267556933634f4341222c2274223a313730303030303030303030302c2265223a302c226b223a226163746976697465222c2261223a2266696368696572227d",
+        "envelope": {
+          "e": 0,
+          "id": "b649db727a1c48ed664518148b770e08",
+          "message": {
+            "a": "fichier",
+            "k": "activite"
+          },
+          "t": 1700000000000
+        },
+        "label": "activite_fichier",
+        "len": 90
       },
       {
         "encoded_hex": "7b2276223a332c226964223a226d3951514c4e30757067426443545f78477070734741222c2274223a313730303030303030303030302c2265223a302c226b223a2272656375222c22696473223a5b226c695a65467778526c336a4952664967736548766541225d7d",

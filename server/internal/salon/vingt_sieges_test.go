@@ -34,8 +34,8 @@ func TestVingtSieges(t *testing.T) {
 		t.Fatal("21ᵉ personne :", err)
 	}
 	tous := uint32(1)<<20 - 1
-	de0 := b.recevoir(t, g, trameD(dUneMinute, 1))
-	de19 := b.recevoir(t, mbs[19], trameD(dUneMinute, 2))
+	de0 := b.recevoir(t, g, trameD(dDesLu, 1))
+	de19 := b.recevoir(t, mbs[19], trameD(dDesLu, 2))
 	if e, _ := entreeDe(g.salon, de0); e.attendus != tous&^1 {
 		t.Fatalf("attendus de la trame du siège 0 : %b", e.attendus)
 	}
@@ -70,7 +70,7 @@ func TestRepriseLigneV3(t *testing.T) {
 	b.entrerMembre(t, c, false)
 	var seqs []uint64
 	for i := range blocIndex + 3 { // deux blocs de l'index
-		seqs = append(seqs, b.recevoir(t, g, trameD(dUneMinute, i)))
+		seqs = append(seqs, b.recevoir(t, g, trameD(dDesLu, i)))
 	}
 	b.lu(t, a, seqs[1])
 	b.passe(t)

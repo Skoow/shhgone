@@ -265,9 +265,12 @@ check "413 de Caddy : CSP, X-Frame-Options, nosniff, HSTS" bash -c "grep -qi '^c
 # 431 écrit par net/http avant tout gestionnaire Go (MaxHeaderBytes 16 Kio, plus 4 Kio de marge de Go) : Caddy y ajoute les
 # en-têtes stricts, une seule fois (audit du 12 décembre).
 grand=$(head -c 40000 /dev/zero | tr '\0' a)
-check "via Caddy : en-têtes de 40 000 octets → 431 du serveur Go" \
-	test "$(c -H "X-Grand: $grand" -D "$cli/h-431" -o /dev/null -w '%{http_code}' "$A/")" = 431
-check "431 de net/http : CSP, X-Frame-Options, nosniff, HSTS, une seule fois" bash -c "for h in content-security-policy x-frame-options x-content-type-options strict-transport-security referrer-policy; do [ \$(grep -ci \"^\$h:\" '$cli/h-431') = 1 ] || exit 1; done"
+# Selon le moment où net/http ferme la connexion, Caddy relaie le 431 ou répond lui-même 502 :
+# les deux doivent porter les en-têtes stricts.
+grandc=$(c -H "X-Grand: $grand" -D "$cli/h-431" -o /dev/null -w '%{http_code}' "$A/")
+check "via Caddy : en-têtes de 40 000 octets → refus 431 ou 502 (reçu $grandc)" \
+	bash -c "[ '$grandc' = 431 ] || [ '$grandc' = 502 ]"
+check "refus d'en-têtes trop grands : CSP, X-Frame-Options, nosniff, HSTS, une seule fois" bash -c "for h in content-security-policy x-frame-options x-content-type-options strict-transport-security referrer-policy; do [ \$(grep -ci \"^\$h:\" '$cli/h-431') = 1 ] || exit 1; done"
 
 # Limite de débit (600 requêtes par minute et par adresse depuis le 7 décembre, fenêtre fixe) :
 # 1 300 requêtes d'un même client, 20 à la fois, qui change X-Shh-Client-IP à chaque fois ; sur

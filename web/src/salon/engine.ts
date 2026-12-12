@@ -363,6 +363,10 @@ export class Salon extends Poignee<wasm.Salon> {
     nombre(siege);
     return this.avec((h) => h.empreinte(siege));
   }
+  /** Code du salon, le même chez tous les membres (5 groupes de 5 chiffres). */
+  codeSalon(): string {
+    return this.avec((h) => h.codeSalon());
+  }
   /** Sièges des membres, en ordre croissant (vide hors du groupe). */
   membres(): number[] {
     return this.avec((h) => h.membres());

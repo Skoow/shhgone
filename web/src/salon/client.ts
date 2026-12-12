@@ -478,10 +478,10 @@ export class ClientSalon {
   dansLeGroupe(): boolean {
     return this.#salon?.epoque() !== undefined;
   }
-  /** Code de vérification d'un siège du groupe (5 groupes de 5 chiffres), ou null. */
-  empreinte(siege: number): string | null {
+  /** Code du salon (5 groupes de 5 chiffres), le même chez tous les membres, ou null. */
+  codeSalon(): string | null {
     try {
-      return this.#salon?.empreinte(siege) ?? null;
+      return this.#salon?.codeSalon() ?? null;
     } catch {
       return null;
     }

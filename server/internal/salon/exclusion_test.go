@@ -462,7 +462,7 @@ func TestInstantaneExclu(t *testing.T) {
 		s := g.salon
 		l0, la := b.connecter(e0.Jeton, e0.Seq), b.connecter(ea.Jeton, ea.Seq)
 		synctest.Wait()
-		seq := b.recevoir(t, g, trameD(dUneMinute, 1)) // attendus : A et B
+		seq := b.recevoir(t, g, trameD(dDesLu, 1)) // attendus : A et B
 		b.lu(t, ma, seq)
 		if !servie(t, s, seq) {
 			t.Fatal("effacée avant le départ de B")

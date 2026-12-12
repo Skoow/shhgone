@@ -102,6 +102,7 @@ function moteur(): SalonEngine {
     exporter: () => new Uint8Array([1, 2, 3]),
     recevoirTrame: () => ({ type: "ignore" }),
     empreinte: () => "",
+    codeSalon: () => "",
     free() {},
   };
   return {

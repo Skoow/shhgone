@@ -79,6 +79,7 @@ function envDe(v: Cas): Enveloppe {
     modif: () => ({ k: "modif", cible: id("cible"), x: m.x }),
     retrait: () => ({ k: "retrait", cible: id("cible") }),
     ecrit: () => ({ k: "ecrit" }),
+    activite: () => ({ k: "activite", a: m.a as "vocal" | "fichier" }),
     appel_present: () => ({ k: "appel_present", appel: id("appel"), video: m.video }),
     appel_fin: () => ({ k: "appel_fin", appel: id("appel") }),
     appel_sonne: () => ({ k: "appel_sonne", appel: id("appel"), video: m.video, pour: m.pour }),

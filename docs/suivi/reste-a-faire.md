@@ -197,4 +197,4 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
 - Ordre après validation du lot 4 : bugs d'abord (appels non reçus, synchro ordinateur ↔ téléphone, appel hors
   conversation, e-mails), puis le reste.
 - Relier Partage et Salons (« Demander un fichier », « Partage avec réponse », liste Activité commune, contacts
-  dans le coffre) : proposé, sans réponse ; à reposer.
+  dans le coffre) : pour la 1.0.9 (décision du propriétaire, 12 décembre), à reparler.

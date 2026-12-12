@@ -238,7 +238,7 @@ func TestRepriseApresReutilisation(t *testing.T) {
 	s := g.salon
 	var seqs []uint64
 	for i := range 30 {
-		seqs = append(seqs, b.recevoir(t, g, trameD(dUneMinute, i)))
+		seqs = append(seqs, b.recevoir(t, g, trameD(dDesLu, i)))
 	}
 	for _, seq := range seqs[:20] {
 		b.lu(t, a, seq)
@@ -252,7 +252,7 @@ func TestRepriseApresReutilisation(t *testing.T) {
 	}
 	vivants := map[uint64][]byte{}
 	for i, seq := range seqs[20:] {
-		vivants[seq] = trameD(dUneMinute, 20+i)
+		vivants[seq] = trameD(dDesLu, 20+i)
 	}
 	for i := range 10 { // réutilisation avant l'arrêt
 		seq := b.recevoir(t, g, trameD(0, 100+i))

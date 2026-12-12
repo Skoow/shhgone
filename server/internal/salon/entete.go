@@ -22,7 +22,7 @@ type Regle uint8
 // comptées depuis la réception (10 min, 1 h).
 const (
 	Desactive   Regle = 0 // jamais effacée avant la fin ou le renouvellement du salon (sauf retrait)
-	UneMinute   Regle = 1 // 60 000 ms après la dernière lecture attendue
+	DesLu       Regle = 1 // « Dès lu » : 30 000 ms après la dernière lecture attendue (12 décembre)
 	CinqMinutes Regle = 2 // 300 000 ms après la dernière lecture attendue
 	UneHeure    Regle = 3 // 3 600 000 ms après la dernière lecture attendue
 )

@@ -11,7 +11,7 @@ import (
 // Effacement des trames par lectures puis délai (v3 §5 ; règle « vu par tous + délai ») :
 //   - règle 0 « désactivé » : rien avant la fin ou le renouvellement du salon (sauf retrait) ;
 //     trames de protocole (Commit, Welcome, KeyPackage, profil) et messages de fichier ;
-//   - règles 1, 2, 3 (1 min, 5 min, 1 h) : lecteurs attendus = sièges occupés à la réception,
+//   - règles 1, 2, 3 (dès lu : 30 s, 5 min, 1 h) : lecteurs attendus = sièges occupés à la réception,
 //     moins l'expéditeur (bits de entree.attendus) ; chacun envoie 0x05 lu ; un siège qui part
 //     (Quitter, exclusion ; jamais pour une absence : un absent la lit à son retour) ou
 //     reprend (0x0A) n'est plus attendu nulle part. Quand plus personne n'est attendu
@@ -59,7 +59,7 @@ func dureeSalonValide(h int) bool {
 }
 
 // delais : délai en ms entre la dernière lecture attendue et l'effacement, par règle.
-var delais = [4]int64{UneMinute: 60_000, CinqMinutes: 300_000, UneHeure: 3_600_000}
+var delais = [4]int64{DesLu: 30_000, CinqMinutes: 300_000, UneHeure: 3_600_000}
 
 // delaiApresLecture : délai de la règle r ; ok = false pour la règle 0 (pas d'effacement).
 func delaiApresLecture(r Regle) (ms int64, ok bool) {

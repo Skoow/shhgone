@@ -4,7 +4,7 @@
 //!
 //! - Règle 0 (`Desactive`) : le message reste jusqu'à la fin du salon ou à son renouvellement
 //!   (`0x10`), que l'appareil applique à tout l'historique, hors de cette fonction.
-//! - Règles 1, 2, 3 (`UneMinute`, `CinqMinutes`, `UneHeure`) : le serveur efface la trame 1 min,
+//! - Règles 1, 2, 3 (`DesLu`, `CinqMinutes`, `UneHeure`) : le serveur efface la trame 30 s (« dès lu »),
 //!   5 min ou 1 h après la **dernière** lecture par les lecteurs attendus (ou après le départ du
 //!   dernier attendu), et diffuse un `0x0E`. **Le `0x0E` fait foi** : le moteur ne déclare jamais
 //!   un tel message effacé avant lui. Il peut seulement afficher un compte à rebours local, depuis
@@ -31,7 +31,7 @@ pub enum Etat {
 pub fn delai_ms(regle: Regle) -> Option<u64> {
     match regle {
         Regle::Desactive => None,
-        Regle::UneMinute => Some(60_000),
+        Regle::DesLu => Some(30_000),
         Regle::CinqMinutes => Some(300_000),
         Regle::UneHeure => Some(3_600_000),
     }
@@ -69,7 +69,7 @@ mod tests {
 
     const MAX: u64 = u64::MAX;
     const REGLES: [(Regle, u64); 3] = [
-        (Regle::UneMinute, 60_000),
+        (Regle::DesLu, 30_000),
         (Regle::CinqMinutes, 300_000),
         (Regle::UneHeure, 3_600_000),
     ];

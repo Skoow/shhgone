@@ -201,7 +201,7 @@ fn en_tete_json(e: shhdrop_salon::EnTete) -> Value {
 fn regle_de(n: u64) -> Regle {
     match n {
         0 => Regle::Desactive,
-        1 => Regle::UneMinute,
+        1 => Regle::DesLu,
         2 => Regle::CinqMinutes,
         3 => Regle::UneHeure,
         _ => panic!("règle {n}"),
@@ -586,6 +586,9 @@ fn env_de(v: &Value) -> Enveloppe {
             cible: id16(&m["cible"]),
         },
         "ecrit" => Message::Ecrit,
+        "activite" => Message::Activite {
+            a: shhdrop_salon::Activite::depuis_nom(m["a"].as_str().unwrap()).unwrap(),
+        },
         "appel_present" => Message::AppelPresent {
             appel: id16(&m["appel"]),
             video: m["video"].as_bool().unwrap(),
@@ -686,6 +689,7 @@ fn env_vers(e: &Enveloppe) -> Value {
         Message::Modif { cible, x } => json!({ "k": "modif", "cible": hex(cible), "x": x }),
         Message::Retrait { cible } => json!({ "k": "retrait", "cible": hex(cible) }),
         Message::Ecrit => json!({ "k": "ecrit" }),
+        Message::Activite { a } => json!({ "k": "activite", "a": a.nom() }),
         Message::AppelPresent { appel, video, muet } => {
             let mut v = json!({ "k": "appel_present", "appel": hex(appel), "video": video });
             if *muet {
@@ -892,6 +896,16 @@ fn messages() -> Value {
         ),
         ("retrait", 0, json!({ "k": "retrait", "cible": cible() })),
         ("ecrit", 0, json!({ "k": "ecrit" })),
+        (
+            "activite_vocal",
+            0,
+            json!({ "k": "activite", "a": "vocal" }),
+        ),
+        (
+            "activite_fichier",
+            0,
+            json!({ "k": "activite", "a": "fichier" }),
+        ),
         ("recu_1_id", 0, json!({ "k": "recu", "ids": ids(1) })),
         ("vu_50_ids", 0, json!({ "k": "vu", "ids": ids(50) })),
         ("vu_51_ids", 0, json!({ "k": "vu", "ids": ids(51) })),
@@ -1582,7 +1596,7 @@ fn effacement() -> Value {
         ("desactive_non_vu".into(), 0, 0, None, false),
     ];
     for (nom, regle, d) in [
-        ("une_minute", 1u8, 60_000u64),
+        ("des_lu", 1u8, 30_000u64),
         ("cinq_minutes", 2, 300_000),
         ("une_heure", 3, 3_600_000),
     ] {
@@ -2517,7 +2531,7 @@ fn salon_v3() {
     // Effacement : jamais effacé sans 0x0E pour les règles 1 à 3, même longtemps
     // après le délai local ; règle 0 jamais effacée par cette fonction.
     let ef = &file["effacement"];
-    for n in ["une_minute", "cinq_minutes", "une_heure"] {
+    for n in ["des_lu", "cinq_minutes", "une_heure"] {
         for (cas, attendu) in [
             ("echeance_locale_sans_0x0e_visible", "visible"),
             ("un_jour_plus_tard_sans_0x0e_visible", "visible"),
@@ -2529,8 +2543,8 @@ fn salon_v3() {
     }
     assert_eq!(by(ef, "desactive_0x0e_ignore")["etat"], "visible");
     assert_eq!(
-        by(ef, "une_minute_vu_veille_de_l_echeance_locale")["fin_ms"],
-        65_000
+        by(ef, "des_lu_vu_veille_de_l_echeance_locale")["fin_ms"],
+        35_000
     );
     assert_eq!(
         by(ef, "cinq_minutes_vu_veille_de_l_echeance_locale")["fin_ms"],

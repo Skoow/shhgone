@@ -892,7 +892,7 @@ fn carnet(o: &mut Map<String, Value>) -> Result<Vec<ProfilSigne>> {
 fn regle_depuis(n: u64) -> Result<Regle> {
     Ok(match n {
         0 => Regle::Desactive,
-        1 => Regle::UneMinute,
+        1 => Regle::DesLu,
         2 => Regle::CinqMinutes,
         3 => Regle::UneHeure,
         _ => return invalide(),
@@ -1200,7 +1200,7 @@ mod tests {
         for (i, m) in tous().into_iter().enumerate() {
             for regle in [
                 Regle::Desactive,
-                Regle::UneMinute,
+                Regle::DesLu,
                 Regle::CinqMinutes,
                 Regle::UneHeure,
             ] {
@@ -1328,7 +1328,7 @@ mod tests {
                 sorte: "appel_invite".into()
             }
         );
-        assert_eq!(e.regle, Regle::UneMinute);
+        assert_eq!(e.regle, Regle::DesLu);
         // l'enveloppe reste vérifiée même pour une sorte inconnue
         for ko in [
             &br#"{"v":3,"id":"BwcHBwcHBwcHBwcHBwcHBw","t":5,"k":"appel_invite"}"#[..],

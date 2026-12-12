@@ -313,6 +313,7 @@ fn lire_contexte(ext: &Extensions<GroupContext>) -> Result<(Option<String>, bool
 const SFRAME: &str = "shhdrop/v2/salon/sframe";
 /// Préfixe du code de vérification (spec v3 §9, point 4).
 const VERIF: &[u8] = b"shhdrop/v2/salon/verif";
+const VERIF_SALON: &[u8] = b"shhdrop/v2/salon/verif-salon";
 
 /// Code de vérification d'une clé publique Ed25519 (spec v3 §9, point 4) : SHA-256(« shhdrop/v2/salon/verif »
 /// ‖ clé), cinq `u32` gros-boutistes pris modulo 100 000, 5 chiffres chacun, séparés par une espace
@@ -2252,6 +2253,32 @@ impl Salon {
                 .try_into()
                 .map_err(|_| Error::MlsInterne)?,
         ))
+    }
+
+    /// Code du salon (décision du propriétaire du 12 décembre : un seul code à comparer, au lieu
+    /// d'un par membre) : `code_verification` de SHA-256(« shhdrop/v2/salon/verif-salon » ‖, pour
+    /// chaque membre par siège croissant, siège ‖ clé publique Ed25519 de sa feuille). Le même chez
+    /// tous ceux qui voient les mêmes membres avec les mêmes clés ; il ne change qu'à une arrivée,
+    /// un départ ou un changement de clé, jamais à une simple rotation des secrets d'époque.
+    pub fn code_salon(&self) -> Result<String> {
+        let groupe = self.groupe_actif()?;
+        let mut membres: Vec<(u8, [u8; 32])> = Vec::new();
+        for m in groupe.members() {
+            let (siege, _) = lire_credential(&m.credential).map_err(|_| Error::MlsInterne)?;
+            let cle: [u8; 32] = m
+                .signature_key
+                .as_slice()
+                .try_into()
+                .map_err(|_| Error::MlsInterne)?;
+            membres.push((siege, cle));
+        }
+        membres.sort_unstable_by_key(|(s, _)| *s);
+        let mut entree = VERIF_SALON.to_vec();
+        for (s, c) in &membres {
+            entree.push(*s);
+            entree.extend_from_slice(c);
+        }
+        Ok(code_verification(&sha256(&entree)))
     }
 
     /// État de ce membre, à garder **chiffré** sur l'appareil (décision du propriétaire du

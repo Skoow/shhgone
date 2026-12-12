@@ -166,7 +166,7 @@ fn siege(x: f64) -> R<u8> {
 fn regle_de(v: &JsValue) -> Option<Regle> {
     Some(match entier(v, 3)? {
         0 => Regle::Desactive,
-        1 => Regle::UneMinute,
+        1 => Regle::DesLu,
         2 => Regle::CinqMinutes,
         _ => Regle::UneHeure,
     })
@@ -1304,6 +1304,12 @@ impl JsSalon {
     pub fn empreinte(&self, siege: f64) -> R<String> {
         let s = self::siege(siege)?;
         self.0.empreinte(s).map_err(js_err)
+    }
+
+    /// Code du salon, le même chez tous les membres (5 groupes de 5 chiffres).
+    #[wasm_bindgen(js_name = codeSalon)]
+    pub fn code_salon(&self) -> R<String> {
+        self.0.code_salon().map_err(js_err)
     }
 
     /// Sièges des membres, en ordre croissant (vide hors du groupe).

@@ -76,7 +76,10 @@ func (b *banc) lu(t *testing.T, mb Membre, seq uint64) {
 // Règle 1 (1 min), 3 sièges : B lit → encore servie ; C lit (par le WebSocket) → encore
 // servie 59,999 s ; 60 s après la dernière lecture → emplacement nul, 0x0E reçu par A, B et C
 // (expéditeur compris), plus servie au rattrapage.
-func TestUneMinuteTousLu(t *testing.T) {
+// Délai de la règle 1 (« Dès lu », 12 décembre).
+const delaiDesLu = 30 * time.Second
+
+func TestDesLuTousLu(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
 		c := b.creer(t, 4)
@@ -88,7 +91,7 @@ func TestUneMinuteTousLu(t *testing.T) {
 		lb := b.connecter(eb.Jeton, eb.Seq)
 		synctest.Wait()
 		s := g.salon
-		seq := b.recevoir(t, g, trameD(dUneMinute, 1))
+		seq := b.recevoir(t, g, trameD(dDesLu, 1))
 		e0, _ := entreeDe(s, seq)
 		la.envoyer(demLu(seq))
 		synctest.Wait()
@@ -97,7 +100,7 @@ func TestUneMinuteTousLu(t *testing.T) {
 		}
 		lb.envoyer(demLu(seq))
 		synctest.Wait()
-		b.echoir(time.Minute - time.Millisecond)
+		b.echoir(delaiDesLu - time.Millisecond)
 		synctest.Wait()
 		if !servie(t, s, seq) || len(effaces(lg)) != 0 {
 			t.Fatal("effacée avant le délai qui suit la dernière lecture")
@@ -105,7 +108,7 @@ func TestUneMinuteTousLu(t *testing.T) {
 		b.echoir(time.Millisecond)
 		synctest.Wait()
 		if !effaceeSurDisque(t, s, seq, e0.emplacement) || servie(t, s, seq) {
-			t.Fatal("non effacée 60 s après la dernière lecture")
+			t.Fatal("non effacée 30 s après la dernière lecture")
 		}
 		for _, l := range []*fauxLien{lg, la, lb} {
 			if !slices.Equal(effaces(l), []uint64{seq}) {
@@ -131,9 +134,9 @@ func TestLuRefuse(t *testing.T) {
 	_, a := b.entrerMembre(t, c, false)
 	_, bm := b.entrerMembre(t, c, false)
 	s := g.salon
-	inst := b.recevoir(t, g, trameD(dUneMinute, 1))
+	inst := b.recevoir(t, g, trameD(dDesLu, 1))
 	dix := b.recevoir(t, g, trameD(dCinqMinutes, 2))
-	vol := b.recevoir(t, g, trameD(dVolatile|dUneMinute, 3))
+	vol := b.recevoir(t, g, trameD(dVolatile|dDesLu, 3))
 	_, tard := b.entrerMembre(t, c, false)
 	avant, _ := entreeDe(s, inst)
 	if avant.attendus != 1<<a.siege|1<<bm.siege {
@@ -170,7 +173,7 @@ func TestLuRefuse(t *testing.T) {
 
 // Expéditeur seul (règle 1) : personne à attendre, le délai part dès la réception : rangée sur
 // le disque, servie 59,999 s, puis effacée avec un 0x0E (après le 0x01).
-func TestUneMinuteSeul(t *testing.T) {
+func TestDesLuSeul(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
 		c := b.creer(t, 4)
@@ -178,13 +181,13 @@ func TestUneMinuteSeul(t *testing.T) {
 		lg := b.connecter(eg.Jeton, eg.Seq)
 		synctest.Wait()
 		s := g.salon
-		seq := b.recevoir(t, g, trameD(dUneMinute, 1))
+		seq := b.recevoir(t, g, trameD(dDesLu, 1))
 		synctest.Wait()
 		e0, _ := entreeDe(s, seq)
 		if n := s.conv.Taille(); n != TaillePalier || e0.attendus != 0 {
 			t.Fatal("non rangée :", n, e0.attendus)
 		}
-		b.echoir(time.Minute - time.Millisecond)
+		b.echoir(delaiDesLu - time.Millisecond)
 		synctest.Wait()
 		if !servie(t, s, seq) || len(effaces(lg)) != 0 {
 			t.Fatal("effacée avant le délai")
@@ -292,9 +295,9 @@ func TestInstantaneAttendLAbsent(t *testing.T) {
 		la := b.connecter(ea.Jeton, ea.Seq)
 		synctest.Wait()
 		s := g.salon
-		un := b.recevoir(t, g, trameD(dUneMinute, 1))
-		deux := b.recevoir(t, a, trameD(dUneMinute, 2))
-		trois := b.recevoir(t, g, trameD(dUneMinute, 3)) // A ne la lit pas
+		un := b.recevoir(t, g, trameD(dDesLu, 1))
+		deux := b.recevoir(t, a, trameD(dDesLu, 2))
+		trois := b.recevoir(t, g, trameD(dDesLu, 3)) // A ne la lit pas
 		b.lu(t, a, un)
 		b.lu(t, g, deux)
 		for range 23 { // jusqu'à 1 h de l'échéance (24 h, arrondie au quart d'heure)
@@ -313,7 +316,7 @@ func TestInstantaneAttendLAbsent(t *testing.T) {
 		}
 		synctest.Wait()
 		depart := dernierSeq(s)
-		b.echoir(time.Minute - time.Millisecond)
+		b.echoir(delaiDesLu - time.Millisecond)
 		synctest.Wait()
 		if !servie(t, s, un) || !servie(t, s, deux) || len(effaces(lg)) != 0 {
 			t.Fatal("effacée avant le délai qui suit le départ")
@@ -342,7 +345,7 @@ func TestInstantaneAttendLAbsent(t *testing.T) {
 }
 
 // Quitter : même effet (délai à partir du départ).
-func TestUneMinuteQuitter(t *testing.T) {
+func TestDesLuQuitter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
 		c := b.creer(t, 4)
@@ -352,7 +355,7 @@ func TestUneMinuteQuitter(t *testing.T) {
 		lg := b.connecter(eg.Jeton, eg.Seq)
 		synctest.Wait()
 		s := g.salon
-		seq := b.recevoir(t, g, trameD(dUneMinute, 1))
+		seq := b.recevoir(t, g, trameD(dDesLu, 1))
 		b.lu(t, a, seq)
 		if err := b.m.Quitter(cm); err != nil {
 			t.Fatal(err)
@@ -380,13 +383,13 @@ func TestRepriseNeComptePlus(t *testing.T) {
 		eb, bm := b.entrerMembre(t, c, false)
 		_, cm := b.entrerMembre(t, c, false)
 		s := g.salon
-		avant := b.recevoir(t, g, trameD(dUneMinute, 1))
+		avant := b.recevoir(t, g, trameD(dDesLu, 1))
 		lb := b.connecter(eb.Jeton, DepuisReprise)
 		synctest.Wait()
 		if e, _ := entreeDe(s, avant); e.attendus != 1<<cm.siege {
 			t.Fatalf("attendus après la reprise : %b", e.attendus)
 		}
-		apres := b.recevoir(t, g, trameD(dUneMinute, 2))
+		apres := b.recevoir(t, g, trameD(dDesLu, 2))
 		b.lu(t, cm, avant)
 		b.lu(t, cm, apres)
 		b.echoir(time.Minute)
@@ -402,7 +405,7 @@ func TestRepriseNeComptePlus(t *testing.T) {
 		finir(t, lb)
 
 		// Créateur : reprise du siège 0 par rejoindre.
-		x := b.recevoir(t, bm, trameD(dUneMinute, 3))
+		x := b.recevoir(t, bm, trameD(dDesLu, 3))
 		b.entrer(t, c, true)
 		if e, _ := entreeDe(s, x); e.attendus != 1<<cm.siege {
 			t.Fatalf("attendus après la reprise du créateur : %b", e.attendus)
@@ -474,7 +477,7 @@ func TestEffaceePendantRattrapage(t *testing.T) {
 		lb := b.connecter(eb.Jeton, eb.Seq)
 		synctest.Wait()
 		s := g.salon
-		x := b.recevoir(t, g, trameD(dUneMinute, 0))
+		x := b.recevoir(t, g, trameD(dDesLu, 0))
 		synctest.Wait()
 		if !slices.Contains(rangs(lb.enrs()), x) {
 			t.Fatal("trame non reçue en direct")
@@ -541,7 +544,7 @@ func TestLuConcurrent(t *testing.T) {
 	const n = 200
 	seqs := make([]uint64, n)
 	for i := range seqs {
-		seqs[i] = b.recevoir(t, g, trameD(dUneMinute, i))
+		seqs[i] = b.recevoir(t, g, trameD(dDesLu, i))
 	}
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -608,7 +611,7 @@ func TestEffacementEchecPlusServie(t *testing.T) {
 	_, a := b.entrerMembre(t, c, false)
 	s := g.salon
 	ret := b.recevoir(t, g, trameD(0, 1))
-	inst := b.recevoir(t, g, trameD(dUneMinute, 2))
+	inst := b.recevoir(t, g, trameD(dDesLu, 2))
 	dix := b.recevoir(t, g, trameD(dCinqMinutes, 3))
 	avecPanne(t, s.conv).ecriturePartielle = true
 	if err := b.m.Retirer(g, ret); !errors.Is(err, ErrES) {
@@ -638,7 +641,7 @@ func TestRetireePuisDepartSans0x0E(t *testing.T) {
 		_, cm := b.entrerMembre(t, c, false)
 		lg := b.connecter(eg.Jeton, eg.Seq)
 		synctest.Wait()
-		seq := b.recevoir(t, g, trameD(dUneMinute, 1))
+		seq := b.recevoir(t, g, trameD(dDesLu, 1))
 		if err := b.m.Retirer(g, seq); err != nil {
 			t.Fatal(err)
 		}
@@ -671,7 +674,7 @@ func TestDepartEffaceBeaucoup(t *testing.T) {
 		const n = 1500
 		var seqs []uint64
 		for i := range n {
-			seq := b.recevoir(t, g, trameD(dUneMinute, i))
+			seq := b.recevoir(t, g, trameD(dDesLu, i))
 			b.lu(t, a, seq)
 			seqs = append(seqs, seq)
 			if i%100 == 0 {
@@ -709,7 +712,7 @@ func TestReconnexionRecoit0x0E(t *testing.T) {
 		s := g.salon
 		lb := b.connecter(eb.Jeton, eb.Seq)
 		synctest.Wait()
-		x := b.recevoir(t, g, trameD(dUneMinute, 1))
+		x := b.recevoir(t, g, trameD(dDesLu, 1))
 		synctest.Wait()
 		if !slices.Contains(rangs(lb.enrs()), x) {
 			t.Fatal("trame non reçue")
@@ -739,14 +742,14 @@ func TestReconnexion0x0EExclus(t *testing.T) {
 		c := b.creer(t, 4)
 		_, g := b.entrerMembre(t, c, true)
 		_, a := b.entrerMembre(t, c, false)
-		avantB := b.recevoir(t, g, trameD(dUneMinute, 0)) // attend A seul
+		avantB := b.recevoir(t, g, trameD(dDesLu, 0)) // attend A seul
 		eb, bm := b.entrerMembre(t, c, false)
 		b.lu(t, a, avantB) // effacée par lecture, rang ≤ émission du jeton de B
-		retiree := b.recevoir(t, g, trameD(dUneMinute, 1))
+		retiree := b.recevoir(t, g, trameD(dDesLu, 1))
 		dix := b.recevoir(t, g, trameD(dCinqMinutes, 2))
-		lue := b.recevoir(t, g, trameD(dUneMinute, 3))
+		lue := b.recevoir(t, g, trameD(dDesLu, 3))
 		point := lue
-		tard := b.recevoir(t, g, trameD(dUneMinute, 4))
+		tard := b.recevoir(t, g, trameD(dDesLu, 4))
 		if err := b.m.Retirer(g, retiree); err != nil {
 			t.Fatal(err)
 		}
@@ -815,7 +818,7 @@ func TestLuAncienMembreApresReprise(t *testing.T) {
 	c := b.creer(t, 4)
 	_, ancien := b.entrerMembre(t, c, true)
 	_, a := b.entrerMembre(t, c, false)
-	seq := b.recevoir(t, a, trameD(dUneMinute, 1))
+	seq := b.recevoir(t, a, trameD(dDesLu, 1))
 	b.entrer(t, c, true)
 	if err := b.m.Lu(ancien, seq); !errors.Is(err, ErrNotFound) {
 		t.Fatal("ancien membre :", err)
@@ -920,7 +923,7 @@ func TestReconnexionBeaucoupDe0x0E(t *testing.T) {
 		const n = 1500
 		var seqs []uint64
 		for i := range n {
-			seq := b.recevoir(t, g, trameD(dUneMinute, i))
+			seq := b.recevoir(t, g, trameD(dDesLu, i))
 			b.lu(t, bm, seq)
 			b.lu(t, cm, seq)
 			seqs = append(seqs, seq)
@@ -954,7 +957,7 @@ func TestConnexionArreteeVidee(t *testing.T) {
 			b.recevoir(t, bm, trameD(dVolatile, 99))
 			synctest.Wait() // écrivain bloqué dans Ecrire : la suite reste en attente
 			for i := range 5 {
-				seq := b.recevoir(t, g, trameD(dUneMinute, i))
+				seq := b.recevoir(t, g, trameD(dDesLu, i))
 				b.lu(t, bm, seq) // effacée à l'échéance : 0x0E pour G
 				b.recevoir(t, bm, trameD(dVolatile, i))
 			}
@@ -1008,7 +1011,7 @@ func TestReprisePuisReconnexionSans0x0EAnterieur(t *testing.T) {
 		s := g.salon
 		lb := b.connecter(eb.Jeton, eb.Seq)
 		synctest.Wait()
-		x := b.recevoir(t, g, trameD(dUneMinute, 1)) // attend B et C
+		x := b.recevoir(t, g, trameD(dDesLu, 1)) // attend B et C
 		synctest.Wait()
 		finir(t, lb)
 		lr := b.connecter(eb.Jeton, DepuisReprise) // B n'est plus attendu par x
@@ -1041,7 +1044,7 @@ func TestReconnexion0x0EApresDepart(t *testing.T) {
 		s := g.salon
 		lb := b.connecter(eb.Jeton, eb.Seq)
 		synctest.Wait()
-		x := b.recevoir(t, g, trameD(dUneMinute, 1))
+		x := b.recevoir(t, g, trameD(dDesLu, 1))
 		synctest.Wait()
 		b.lu(t, bm, x)
 		finir(t, lb)
@@ -1063,14 +1066,14 @@ func TestReconnexion0x0EApresDepart(t *testing.T) {
 
 // Accueil d'une trame de règle 1 envoyée seul : effacée 60 s après sa réception ; l'expéditeur,
 // coupé avant, puis reconnecté avec depuis = x, reçoit son 0x0E (il l'a manqué).
-func TestReconnexion0x0EUneMinuteSeul(t *testing.T) {
+func TestReconnexion0x0EDesLuSeul(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
 		c := b.creer(t, 4)
 		eg, g := b.entrerMembre(t, c, true)
 		lg := b.connecter(eg.Jeton, eg.Seq)
 		synctest.Wait()
-		x := b.recevoir(t, g, trameD(dUneMinute, 1))
+		x := b.recevoir(t, g, trameD(dDesLu, 1))
 		synctest.Wait()
 		finir(t, lg)
 		b.echoir(time.Minute)

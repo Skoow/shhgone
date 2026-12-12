@@ -199,7 +199,7 @@ func TestRedTeam_R3R4_BorneSatureeNiEntretienNiStatsFiges(t *testing.T) {
 	_, mbA := b.entrerMembre(t, ca, true)
 	_, invite := b.entrerMembre(t, ca, false)
 	_, mbB := b.entrerMembre(t, cb, true)
-	seqB := b.recevoir(t, mbB, trameD(dUneMinute, 1)) // seule : échéance dans 1 minute
+	seqB := b.recevoir(t, mbB, trameD(dDesLu, 1)) // seule : échéance dans 1 minute
 
 	liberer := borneOccupee(t, b.m.ecr)
 	recFini := make(chan struct{})
@@ -301,7 +301,7 @@ func TestRunPasseMemoireSansAttendreLeDisque(t *testing.T) {
 		synctest.Wait()
 		s := g.salon
 		retiree := b.recevoir(t, g, trameD(0, 1))
-		seq := b.recevoir(t, g, trameD(dUneMinute, 2))
+		seq := b.recevoir(t, g, trameD(dDesLu, 2))
 		e0, _ := entreeDe(s, seq)
 		ctx, annuler := context.WithCancel(t.Context())
 		runFini := make(chan struct{})

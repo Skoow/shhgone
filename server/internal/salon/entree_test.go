@@ -117,7 +117,7 @@ func TestPlancherDescription(t *testing.T) {
 		_, g := b.entrerMembre(t, c, true)
 		rD := b.recevoir(t, g, trameD(0, 1))
 		b.recevoir(t, g, trameD(0, 2))
-		b.recevoir(t, g, trameD(dUneMinute, 3)) // règle 1 : lecteurs attendus rangés
+		b.recevoir(t, g, trameD(dDesLu, 3)) // règle 1 : lecteurs attendus rangés
 		// v3 : depuis l'annonce.
 		e1 := b.entrer(t, c, false)
 		l1 := b.connecter(e1.Jeton, 0)

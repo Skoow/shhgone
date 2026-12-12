@@ -190,11 +190,6 @@
     color: var(--text-2);
     font-size: 0.875rem;
   }
-  .qr {
-    justify-self: center;
-    width: 100%;
-    max-width: 220px;
-  }
   .fin {
     justify-items: center;
   }

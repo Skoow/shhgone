@@ -1,40 +1,25 @@
 <script lang="ts">
-  // Fenêtre « Chiffrement de bout en bout » (lot 4, 12 décembre) : ouverte par le cadenas à côté
-  // du nom du salon. Un code de vérification par membre (le mien en tête), une phrase courte ; on
-  // marque un code comparé de vive voix. Les codes ne sont plus dans les Paramètres.
+  // Fenêtre « Vérifier le chiffrement » (décision du propriétaire du 12 décembre) : un seul code,
+  // le même chez tous les membres ; on le compare de vive voix et on peut le marquer comparé.
   import { t } from "../../i18n/i18n.svelte";
   import * as S from "../../salon/salon.svelte";
   import { Check } from "../../ui/Icon";
 
   const vue = S.vue;
-  const conv = S.conversation()!;
-  const lignes = $derived.by(() => {
-    void vue.rev;
-    const autres = [...conv.presents].filter((s) => s !== conv.moi).sort((a, b) => a - b);
-    return [conv.moi, ...autres]
-      .map((s) => {
-        const n = conv.nom(s);
-        return { s, nom: n.pseudo ?? t("salon.room.participant", { n: n.numero }), couleur: conv.couleur(s), code: S.code(s), verifie: S.verifie(s) };
-      })
-      .filter((l) => l.code !== null);
-  });
+  const code = $derived.by(() => (void vue.rev, S.code()));
+  const verifie = $derived.by(() => (void vue.rev, S.verifie()));
 </script>
 
 <div class="chiffrement" data-chiffrement>
   <p class="info-note" data-codes-note>{t("salon.code.comparer")}</p>
-  <ul>
-    {#each lignes as l (l.s)}
-      <li class={`c${l.couleur}`} data-code-membre={l.s}>
-        <span class="nom"><bdi>{l.nom}</bdi>{#if l.s === conv.moi}{" "}({t("salon.room.you")}){/if}</span>
-        <span class="chiffres num" translate="no">{l.code}</span>
-        {#if l.s !== conv.moi}
-          <button type="button" class="marque" aria-pressed={l.verifie} onclick={() => S.verifier(l.s, !l.verifie)}>
-            {#if l.verifie}<Check size={14} strokeWidth={2.5} aria-hidden="true" />{t("salon.code.verifie")}{:else}{t("salon.code.marquer")}{/if}
-          </button>
-        {/if}
-      </li>
-    {/each}
-  </ul>
+  {#if code}
+    <div class="code">
+      <span class="chiffres num" translate="no" data-code-salon>{code}</span>
+      <button type="button" class="marque" aria-pressed={verifie} onclick={() => S.verifier(!verifie)}>
+        {#if verifie}<Check size={14} strokeWidth={2.5} aria-hidden="true" />{t("salon.code.verifie")}{:else}{t("salon.code.marquer")}{/if}
+      </button>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -42,14 +27,7 @@
     display: grid;
     gap: var(--sp-3);
   }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: var(--sp-2);
-  }
-  li {
+  .code {
     display: grid;
     justify-items: center;
     gap: 2px;
@@ -59,15 +37,11 @@
     box-shadow: inset 0 0 0 1px var(--hair);
     text-align: center;
   }
-  .nom {
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
   .chiffres {
     font-family: var(--font-mono, monospace);
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.06em;
-    font-size: 1.0625rem;
+    font-size: 1.25rem;
   }
   .marque {
     display: inline-flex;

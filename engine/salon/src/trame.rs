@@ -26,7 +26,7 @@ const _: () = assert!(DEBUT_CHIFFRE + TAILLE_O + TAILLE_TAG_AEAD == TAILLE_TRAME
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Regle {
     Desactive = 0,
-    UneMinute = 1,
+    DesLu = 1,
     CinqMinutes = 2,
     UneHeure = 3,
 }
@@ -35,7 +35,7 @@ impl Regle {
     pub(crate) fn depuis_bits(b: u8) -> Self {
         match b & 3 {
             0 => Regle::Desactive,
-            1 => Regle::UneMinute,
+            1 => Regle::DesLu,
             2 => Regle::CinqMinutes,
             _ => Regle::UneHeure,
         }
@@ -417,7 +417,7 @@ mod tests {
         }
         let et = EnTete {
             volatile: true,
-            regle: Regle::UneMinute,
+            regle: Regle::DesLu,
         };
         let trame = sceller_avec_nonce(&c, et, b"x", &NONCE).unwrap();
         assert_eq!(ouvrir(&c, &trame).unwrap().0, et);
@@ -550,7 +550,7 @@ mod tests {
         use crate::message::{Enveloppe, Message};
         let regles = [
             Regle::Desactive,
-            Regle::UneMinute,
+            Regle::DesLu,
             Regle::CinqMinutes,
             Regle::UneHeure,
         ];

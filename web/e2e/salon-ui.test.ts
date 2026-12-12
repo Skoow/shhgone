@@ -240,7 +240,7 @@ describe("salon : renouvellement (22)", () => {
     }
     a.c.envoyer({ k: "texte", x: "avant" }, 2);
     await attendre(b, texteRecu("avant"));
-    const codeA = b.c.empreinte(0);
+    const codeA = b.c.codeSalon();
     const j = a.c.jetonGestion()!;
     // Renouvellement réservé à Plus et Pro (D42-64) : 10 jetons anonymes (D42-97) d'un accès offert Pro.
     const lotPro = await jetonsPro(srv.origin, await passOffertPro(srv.dataDir), 10);
@@ -255,7 +255,7 @@ describe("salon : renouvellement (22)", () => {
       if (Date.now() > fin) throw new Error(`membres ${JSON.stringify(b.c.membres())}`);
       await dormir(20);
     }
-    expect(b.c.empreinte(0)).toBe(codeA);
+    expect(b.c.codeSalon()).toBe(codeA);
     a.c.envoyer({ k: "texte", x: "après le renouvellement" }, 2);
     await attendre(b, texteRecu("après le renouvellement"), 30_000);
   });
@@ -316,7 +316,7 @@ describe("salon : exclusion et nouvelle invitation", () => {
     const c = await mk(p.kLien, { mdp });
     await membres(a, [0, 1, 2]);
     await membres(c, [0, 1, 2]);
-    const codeB = a.c.empreinte(1);
+    const codeB = a.c.codeSalon();
     const inv = await exclure(net, eng, a.c, 2);
     // C : exclu tout de suite (0x05 raison 5 ou 4002), plus rien ensuite.
     await attendre(c, (e) => e.k === "fin" && e.raison === "exclu");
@@ -325,7 +325,7 @@ describe("salon : exclusion et nouvelle invitation", () => {
     await attendre(b, (e) => e.k === "rotation");
     await membres(a, [0, 1]);
     await membres(b, [0, 1]);
-    expect(a.c.empreinte(1)).toBe(codeB); // codes gardés à travers la refondation (refonder)
+    expect(a.c.codeSalon()).toBe(codeB); // codes gardés à travers la refondation (refonder)
     a.c.envoyer({ k: "texte", x: "après l'exclusion" }, 2);
     await attendre(b, texteRecu("après l'exclusion"), 30_000);
     expect(c.evs.some(texteRecu("après l'exclusion"))).toBe(false);

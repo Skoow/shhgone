@@ -105,7 +105,7 @@ describe("salon : retour sur le même appareil avec l'état gardé", () => {
     a.c.envoyer({ k: "texte", x: "avant le rechargement" }, 0);
     await attendre(b, texteRecu("avant le rechargement"));
     await attendre(c, texteRecu("avant le rechargement"));
-    const codeB = a.c.empreinte(1);
+    const codeB = a.c.codeSalon();
     expect(codeB).not.toBeNull();
 
     // « Rechargement » de B : l'état est exporté (rien en vol), puis la page disparaît sans « Quitter ».
@@ -132,7 +132,7 @@ describe("salon : retour sur le même appareil avec l'état gardé", () => {
     await attendre(b2, texteRecu("pendant l'absence de B"));
     await attendre(b2, (e) => e.k === "restauration" && e.ok);
     // Même identité : même code de vérification chez A ; aucune reprise (nouvelle identité) faite.
-    expect(a.c.empreinte(1)).toBe(codeB);
+    expect(a.c.codeSalon()).toBe(codeB);
     expect(b2.evs.some((e) => e.k === "restauration" && !e.ok)).toBe(false);
     expect(b2.evs.some((e) => e.k === "nouvelleEntree")).toBe(false);
 

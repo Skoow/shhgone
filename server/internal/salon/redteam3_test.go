@@ -30,7 +30,7 @@ func TestRT3_A_RenouvellementHorsDuVerrouDuSalon(t *testing.T) {
 	// Un autre salon, sans rapport, avec une trame à effacer à l'échéance (règle 1, seul).
 	c2 := b.creer(t, 4)
 	_, g2 := b.entrerMembre(t, c2, true)
-	seq2 := b.recevoir(t, g2, trameD(dUneMinute, 7))
+	seq2 := b.recevoir(t, g2, trameD(dDesLu, 7))
 
 	ancienne := s.conv
 	lent := &fichierLent{File: ancienne.f.(*os.File), entree: make(chan struct{}, 1), relache: make(chan struct{})}
@@ -173,7 +173,7 @@ func TestRT3_H_PasseDisqueSansLaBorneDesPartages(t *testing.T) {
 	liberer := borneOccupee(t, gate) // transferts de partages sur un disque lent
 	b.h.avancer(PieceSansSegment + time.Minute)
 	b.m.entretienMemoire() // pièce de X marquée à purger
-	seq := b.recevoir(t, gy, trameD(dUneMinute, 9))
+	seq := b.recevoir(t, gy, trameD(dDesLu, 9))
 	e, _ := entreeDe(sy, seq)
 	emplacement := e.emplacement
 	b.h.avancer(time.Hour) // trame de Y échue, salon Z échu

@@ -229,7 +229,7 @@ func TestRepriseMinuteries(t *testing.T) {
 		e0, g := b.entrerMembre(t, c, true)
 		ea, a := b.entrerMembre(t, c, false)
 		b.connecte(t, a)() // connecté une fois : réservé
-		seq := b.recevoir(t, g, trameD(dUneMinute, 1))
+		seq := b.recevoir(t, g, trameD(dDesLu, 1))
 		if err := b.m.Lu(a, seq); err != nil { // lue par tous : effacée 1 min plus tard
 			t.Fatal(err)
 		}
