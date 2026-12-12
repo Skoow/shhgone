@@ -21,12 +21,11 @@
   import { texteDebit } from "../../ui/debit-texte";
   import { announce } from "../../ui/announce";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
-  import Segmented from "../../ui/Segmented.svelte";
-  import Logo from "../../ui/Logo.svelte";
-  import { Crown, MessagesSquare, Plus, Search, Trash2, X } from "../../ui/Icon";
+    import Logo from "../../ui/Logo.svelte";
+  import { Crown, EllipsisVertical, Hourglass, MessagesSquare, Plus, Search, Trash2, X } from "../../ui/Icon";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
   import Reglages from "./Reglages.svelte";
-  import { apercus, oublierApercus, ouvrable, ouvrirSalon, salonOuvert } from "./ouvert.svelte";
+  import { apercus, menuSalon, oublierApercus, ouvrable, ouvrirSalon, salonOuvert } from "./ouvert.svelte";
   import { sorteJour } from "./fil";
 
   /** Écran affiché : dans un salon (ordinateur), en ouvrir un autre remplace l'entrée d'historique. */
@@ -76,20 +75,12 @@
 
   const salons = $derived(mesPartages.liste.filter(estSalon));
   const activite = (p: Partage) => apercus[p.id]?.ms ?? p.creeLe;
-  type Filtre = "tous" | "nonlus" | "moi";
-  let filtre = $state<Filtre>("tous");
-  const filtres = $derived([
-    { value: "tous" as const, label: t("salons.f.tous") },
-    { value: "nonlus" as const, label: t("salons.f.nonlus") },
-    { value: "moi" as const, label: t("salons.f.moi") },
-  ]);
   let recherche = $state("");
   const plie = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
   const cle = $derived(plie(recherche.trim()));
   const nomDe = (p: Partage) => p.nom || t("shares.room");
   const montres = $derived(
     salons
-      .filter((p) => (filtre === "moi" ? p.sorte === "salon" : filtre === "nonlus" ? (apercus[p.id]?.nonLus ?? 0) > 0 : true))
       .filter((p) => cle === "" || plie(nomDe(p)).includes(cle))
       .sort((a, b) => Number(estActif(b, now)) - Number(estActif(a, now)) || activite(b) - activite(a)),
   );
@@ -115,6 +106,20 @@
     let h = 0;
     for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return h % 10;
+  }
+  /** Moins d'une heure avant l'effacement : « ⌛ 42 min » à la place de l'heure (12 décembre). */
+  function bientot(p: Partage): string {
+    const reste = p.echeance - now;
+    return reste > 0 && reste < 3_600_000 ? t("salons.reste.min", { n: Math.max(1, Math.ceil(reste / 60_000)) }) : "";
+  }
+  /** ⋮ de la ligne du salon ouvert : la conversation ouvre son menu sous ce bouton. */
+  function menu(e: MouseEvent): void {
+    if (menuSalon.ancre) {
+      menuSalon.ancre = null;
+      return;
+    }
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menuSalon.ancre = { x: r.left, y: r.bottom };
   }
   const initiale = (p: Partage) => [...nomDe(p).trim()][0]?.toLocaleUpperCase(lang) ?? "S";
 
@@ -143,6 +148,8 @@
   <header class="tete-liste">
     <!-- Titre de la page sur « Salons » ; à côté d'un salon ou de la création (ordinateur), la page a
          déjà son titre : un seul h1. -->
+    <!-- Logo à côté du titre : retour au site (12 décembre ; il était dans le pied de colonne). -->
+    <a class="logo" href={href("/")} onclick={(e) => followLink(e, "/")} aria-label={t("salons.site")} title={t("salons.site")} data-salons-site><Logo variant="mark" /></a>
     <svelte:element this={ecran === "salons" ? "h1" : "h2"} id="salons-titre" class="titre-liste" tabindex="-1" bind:this={titre} data-large-title>{t("rooms.title")}</svelte:element>
     <div class="actions">
       <span class="reglages-haut"><Reglages haut /></span>
@@ -169,7 +176,6 @@
         <label for="salons-cherche" class="sr-only">{t("salons.chercher")}</label>
         <input id="salons-cherche" type="search" bind:value={recherche} placeholder={t("salons.chercher")} autocomplete="off" spellcheck="false" data-salons-chercher />
       </div>
-      <div class="filtres"><Segmented label={t("salons.filtres")} options={filtres} bind:value={filtre} /></div>
     </div>
     {#if erreurListe}<p class="stale" role="status" data-stale>{erreurListe}</p>{/if}
     <div class="defile">
@@ -199,7 +205,7 @@
                   <span class="haut">
                     <span class="nom" data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</span>
                     {#if p.sorte === "salon"}<span class="couronne" role="img" aria-label={t("rooms.admin")} title={t("rooms.admin")} data-room-admin><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}
-                    <span class="quand num">{actif ? quand(activite(p)) : t("shares.tag.off")}</span>
+                    {#if actif && bientot(p)}<span class="quand num bientot" data-salon-bientot><Hourglass size={12} strokeWidth={2} aria-hidden="true" />{bientot(p)}</span>{:else}<span class="quand num">{quand(actif ? activite(p) : p.finLe || p.echeance)}</span>{/if}
                   </span>
                   <span class="bas">
                     <span class="apercu" data-salon-apercu>{#if !actif}{t("salons.termine")}{:else if a}<bdi>{a.texte}</bdi>{:else}&nbsp;{/if}</span>
@@ -207,6 +213,9 @@
                   </span>
                 </span>
               </button>
+              {#if courant && actif}
+                <button type="button" class="ligne-menu" aria-label={t("salon.options")} aria-haspopup="true" aria-expanded={menuSalon.ancre !== null} onclick={menu} data-liste-menu><EllipsisVertical size={18} aria-hidden="true" /></button>
+              {/if}
               {#if !actif}
                 <button type="button" class="retirer" aria-label={`${t("shares.remove.ended.name")} : ${nomDe(p)}`} onclick={() => retirer(p)} data-share-remove><X size={18} aria-hidden="true" /></button>
               {/if}
@@ -228,7 +237,6 @@
   <footer class="profil" data-salons-profil>
     <span class="moi" aria-hidden="true">{[...pseudo.trim()][0]?.toLocaleUpperCase(lang) ?? "?"}</span>
     <span class="pseudo"><bdi translate="no">{pseudo}</bdi></span>
-    <a class="logo" href={href("/")} onclick={(e) => followLink(e, "/")} aria-label={t("salons.site")} title={t("salons.site")} data-salons-site><Logo variant="mark" /></a>
     <Reglages />
   </footer>
 </section>
@@ -359,7 +367,7 @@
       background: rgb(var(--fg-rgb) / 0.04);
     }
   }
-  .ligne.courant .ouvrir {
+  .ligne.courant {
     background: rgb(var(--fg-rgb) / 0.08);
   }
   .pastille {
@@ -573,4 +581,51 @@
   .c7 { --pc: var(--pseudo-7); }
   .c8 { --pc: var(--pseudo-8); }
   .c9 { --pc: var(--pseudo-9); }
+  /* 12 décembre : logo à gauche du titre ; pied de colonne toujours en bas ; ⋮ sur la ligne du
+     salon ouvert (ordinateur) ; sablier quand il reste moins d'une heure. */
+  .tete-liste {
+    justify-content: flex-start;
+  }
+  .tete-liste .logo {
+    width: 36px;
+    height: 36px;
+    margin-inline-start: -6px;
+  }
+  .tete-liste .actions {
+    margin-inline-start: auto;
+  }
+  .profil {
+    margin-block-start: auto;
+  }
+  .bientot {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--warn);
+    font-weight: 600;
+  }
+  .ligne-menu {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-inline-end: 6px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  @media (hover: hover) {
+    .ligne-menu:hover {
+      background: rgb(var(--fg-rgb) / 0.06);
+      color: var(--text);
+    }
+  }
+  @media (max-width: 899px) {
+    .ligne-menu {
+      display: none;
+    }
+  }
 </style>

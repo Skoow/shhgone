@@ -10,6 +10,8 @@
   import { Check, Pencil, X } from "../../ui/Icon";
   import * as S from "../../salon/salon.svelte";
 
+  /** `apres` : cadenas et sablier, à droite du nom (lot 4, 12 décembre). */
+  let { apres }: { apres?: import("svelte").Snippet } = $props();
   const vue = S.vue;
   let edition = $state(false);
   let brouillon = $state("");
@@ -69,6 +71,7 @@
     {#if peutRenommer}
       <button type="button" class="crayon" bind:this={crayon} aria-label={t(vue.nom ? "salon.nom.renommer" : "salon.nom.nommer")} onclick={() => void ouvrir()} data-salon-renommer><Pencil size={14} aria-hidden="true" /></button>
     {/if}
+    {@render apres?.()}
   </div>
   {#if vue.renommage?.etat === "refuse"}<p class="err" role="alert" data-salon-nom-etat="refuse">{t(vue.renommage.raison === "ancienne_version" ? "salon.nom.ancienne" : "salon.nom.abandon")}</p>{/if}
 {/if}

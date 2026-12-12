@@ -1,7 +1,7 @@
 <script lang="ts">
   // Participants (spec §39.5, v3 §14.1) : couleur, pseudonyme (jamais la couleur seule), « vous »,
   // créateur, en ligne ou dernière connexion (heure de cet appareil, à la minute), puis « Quitter
-  // le salon ». Codes de vérification, exclusion (créateur) et réglages :.
+  // le salon ». Exclusion (créateur) et réglages ; les codes de vérification sont dans Chiffrement.svelte.
   import { onMount, tick } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { texteDebit } from "../../ui/debit-texte";
@@ -33,7 +33,7 @@
     // Une ligne par membre, sans doublon (9 décembre, K) : la mienne est en tête (photo modifiable),
     // puis les autres, en ligne d'abord (comme l'ancienne colonne des participants).
     const enLigne = (s: number) => conv.presence.get(s)?.enLigne === true;
-    return [...conv.presents].filter((s) => s !== conv.moi).sort((a, b) => Number(enLigne(b)) - Number(enLigne(a)) || a - b).map((s) => ({ s, nom: nom(s), couleur: conv.couleur(s), enLigne: enLigne(s), vu: texteVu(conv.presence.get(s), maintenant, lang), aAvatar: !!conv.avatars.get(s), code: S.code(s), verifie: S.verifie(s) }));
+    return [...conv.presents].filter((s) => s !== conv.moi).sort((a, b) => Number(enLigne(b)) - Number(enLigne(a)) || a - b).map((s) => ({ s, nom: nom(s), couleur: conv.couleur(s), enLigne: enLigne(s), vu: texteVu(conv.presence.get(s), maintenant, lang), aAvatar: !!conv.avatars.get(s) }));
   });
 
   // Exclusion (spec §39.5, v3) : réservée au créateur, jamais sur lui-même.
@@ -56,8 +56,6 @@
   const connecte = $derived(vue.connexion === "ouvert");
   const pseudoCompte = __COMPTES__ && S.pseudoPropose() !== "" && vue.monPseudo === S.pseudoPropose();
   let photo = $state<Uint8Array | null>(S.maPhoto());
-  // Mon code de vérification, dans ma ligne (9 décembre, K : plus de ligne en double pour moi).
-  const monCode = $derived((void vue.rev, S.code(conv.moi)));
   let edition = $state(false);
   let nouveau = $state("");
   let erreurPseudo = $state("");
@@ -149,12 +147,6 @@
     {/if}
   </AvatarPicker>
   {#if erreurPhoto}<p class="err" role="alert">{erreurPhoto}</p>{/if}
-  {#if monCode}
-    <details class="code">
-      <summary>{t("salon.code.voir", { nom: vue.monPseudo ?? "" })}</summary>
-      <p class="chiffres" translate="no">{monCode}</p>
-    </details>
-  {/if}
 </section>
 
 <ul class="membres" data-membres>
@@ -169,15 +161,6 @@
         {#if vue.createur && l.s !== conv.moi}
           <InlineConfirm dense label={t("salon.exclure")} triggerName={t("salon.exclure.nom", { nom: l.nom })} message={t("salon.exclure.confirm", { nom: l.nom })} confirmLabel={t("salon.exclure")} kind="danger" triggerVariant="ghost" onconfirm={() => exclureMembre(l.s, l.nom)} />
         {/if}
-        {#if l.code}
-          <details class="code">
-            <summary>{t("salon.code.voir", { nom: l.nom })}{#if l.verifie}{" · "}{t("salon.code.verifie")}{/if}</summary>
-            <p class="chiffres" translate="no">{l.code}</p>
-            {#if l.s !== conv.moi}
-              <button type="button" class="masquer" aria-pressed={l.verifie} onclick={() => S.verifier(l.s, !l.verifie)}>{l.verifie ? t("salon.code.annuler") : t("salon.code.marquer")}</button>
-            {/if}
-          </details>
-        {/if}
       </span>
     </li>
   {/each}
@@ -191,14 +174,6 @@
     <p class="note">{t("salon.colle.ou")}</p>
   </details>
 {/if}
-<!-- Codes de vérification (9 décembre, K) : une ligne, le reste dans un détail replié (ⓘ). -->
-<section class="codes" aria-label={t("salon.code.titre")}>
-  <p class="info-note" data-codes-note>{t("salon.code.comparer")}</p>
-  <details class="code plus">
-    <summary><span aria-hidden="true">ⓘ </span>{t("salon.code.plus")}</summary>
-    <p class="info-note">{t("salon.code.createur")}</p>
-  </details>
-</section>
 <Gestion />
 
 <style>
@@ -249,17 +224,6 @@
     color: var(--text-2);
     font-size: 0.8125rem;
     cursor: pointer;
-  }
-  .chiffres {
-    margin: var(--sp-1) 0;
-    font-family: var(--font-mono, monospace);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
-  }
-  .codes {
-    margin-top: var(--sp-4);
-    display: grid;
-    gap: var(--sp-2);
   }
   .note {
     margin: 0;

@@ -16,6 +16,9 @@
   import Salon from "./Salon.svelte";
   import Nouveau from "./Nouveau.svelte";
   import { messagerie, salonOuvert } from "./ouvert.svelte";
+  import { confirmation } from "../../salon/confirmation.svelte";
+  import { mesPartages } from "../../storage/partages.svelte";
+  import ConfirmationSalons from "../ConfirmationSalons.svelte";
 
   let { ecran, connecte }: { ecran: "salons" | "salon" | "salonnouveau"; connecte: boolean } = $props();
 
@@ -52,9 +55,15 @@
     html.classList.add("messagerie-col");
     return () => html.classList.remove("messagerie-col");
   });
+  const verrouille = $derived(mesPartages.mode === "compte" && confirmation.statut === "fermee");
 </script>
 
 <div class={["messagerie", { plein, large }]} data-messagerie={ecran}>
+  {#if ecran === "salons" && verrouille}
+    <!-- Liste fermée (12 décembre) : fond uni, seulement la demande de passkey au centre ; une fois
+         confirmée, l'interface s'affiche, sans carte en haut à gauche. -->
+    <div class="verrou" data-salons-verrou><ConfirmationSalons /></div>
+  {:else}
   {#if colonne}
     <div class="colonne"><ListeSalons {ecran} /></div>
   {/if}
@@ -71,6 +80,7 @@
         </div>
       {/if}
     </div>
+  {/if}
   {/if}
 </div>
 
@@ -155,5 +165,16 @@
   .accueil p {
     margin: 0;
     font-size: 1.0625rem;
+  }
+  .verrou {
+    grid-column: 1 / -1;
+    display: grid;
+    place-items: center;
+    min-height: 100dvh;
+    padding: var(--sp-4);
+    background: var(--bg);
+  }
+  .verrou > :global(*) {
+    width: min(100%, 420px);
   }
 </style>

@@ -132,16 +132,33 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await page.waitForTimeout(3000);
     await shot(page, "salon-conversation", false);
   });
-  await etape("salon-parametres", async () => {
-    await page.getByRole("button", { name: /Paramètres|Infos|Réglages/ }).first().click();
+  const menu = async () => {
+    const b = page.locator("[data-salon-options]");
+    await (await b.isVisible() ? b : page.locator("[data-liste-menu]")).click();
+  };
+  await etape("salon-chiffrement", async () => {
+    await page.locator("[data-salon-chiffre]").click();
+    await shot(page, "salon-chiffrement", false);
+    await page.keyboard.press("Escape");
+  });
+  await etape("salon-menu", async () => {
+    await menu();
+    await shot(page, "salon-menu", false);
+    await page.locator("[data-opt-params]").click();
+    await page.waitForTimeout(500);
     await shot(page, "salon-parametres", false);
     await page.keyboard.press("Escape");
   });
+  await etape("salon-inviter", async () => {
+    await menu();
+    await page.locator("[data-opt-inviter]").click();
+    await page.locator('[data-invitez="feuille"] summary').click();
+    await shot(page, "salon-inviter", false);
+    await page.keyboard.press("Escape");
+  });
   await etape("salons-liste", async () => {
-    await page.goto(o + "/rooms");
-    await shot(page, "salons-confirmer", false);
-    await page.locator("button[data-rooms-confirm-go]").click();
-    await page.waitForTimeout(2000);
+    if (isMobile) await page.locator("[data-salon-retour]").click();
+    await page.waitForTimeout(1000);
     await shot(page, "salons-liste", false);
   });
   await etape("partages", async () => {

@@ -30,7 +30,9 @@ Captures : `web/ui-e2e/revue.spec.ts` (SHH_REVUE=1).
   refait (tuile du lien de gestion, Supprimer et Nouveau partage en bas).
 - [x] Lot 3 (compte) : clé de récupération expliquée directement (sans « À quoi sert-elle ? ») ;
   le reste du compte fait au lot 1.
-- [ ] Lots 3 à 9 : salons, appels, bugs des salons, messagerie phase 2, port 443, tests complets.
+- À reparler plus tard (demande du propriétaire du 12 décembre, rien de décidé) : évolution du service
+  (particuliers ou professionnels, liens entre Partages et Salons, contacts, conversations à deux).
+- [ ] Lots 4 à 9 : salons, appels, bugs des salons, messagerie phase 2, port 443, tests complets.
 - À revoir aux tests de la fin : tests qui attendent l'ancien interrupteur du thème (role=switch),
   l'ordre alphabétique de la barre du bas, le pied de page sur toutes les pages, les phrases sous les
   offres (`data-offers-pieces`), le schéma de « La vie d'un lien », les vues Envoyés / Reçus et « Retirer de la liste » de Partages (`data-vues`,

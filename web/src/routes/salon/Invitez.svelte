@@ -47,6 +47,10 @@
     <h2 id="{uid}-t" class="sr-only">{t("salon.inviter.titre")}</h2>
   {/if}
   {#if invitation}
+    {#if vue.nouvelleInvitation && vue.nouvelleInvitation.sansColis.length > 0}
+      <!-- Entrée libre (D42-113) : les autres membres suivent seuls ; ceux-ci n'ont pas de clé de retour. -->
+      <p class="info-note" data-sans-colis>{t("salon.invitation.sansColis", { n: vue.nouvelleInvitation.sansColis.length })}</p>
+    {/if}
     <CopyField label={t("salon.ready.link")} value={invitation.lien} />
     <CopyField label={t("salon.ready.password")} value={invitation.mdp} whole />
     <p class="info-note" data-mdp-note>{t("salon.ready.password.hint")}</p>
@@ -64,7 +68,9 @@
     </details>
   {:else if vue.createur}
     <p class="info-note" data-invitez-sans>{t("salon.inviter.sans")}</p>
-    <InlineConfirm label={t("salon.invitation.nouvelle")} message={t("salon.invitation.confirm")} confirmLabel={t("salon.invitation.nouvelle")} kind="warn" triggerVariant="secondary" onconfirm={nouveauLien} />
+  {/if}
+  {#if vue.createur}
+    <div class="nouveau" data-invitez-nouveau><InlineConfirm label={t("salon.invitation.nouvelle")} message={t("salon.invitation.confirm")} confirmLabel={t("salon.invitation.nouvelle")} kind="warn" triggerVariant="secondary" onconfirm={nouveauLien} /></div>
     {#if message}<p class="note" role="status">{message}</p>{/if}
   {/if}
 </section>
@@ -111,10 +117,21 @@
   p {
     margin: 0;
   }
+  .qr {
+    display: grid;
+    justify-items: center;
+  }
+  .nouveau {
+    display: grid;
+    justify-items: center;
+    padding-block-start: var(--sp-2);
+    border-block-start: 1px solid var(--hair);
+  }
   .qr summary {
     min-height: 44px;
     display: flex;
     align-items: center;
+    justify-content: center;
     cursor: pointer;
     color: var(--accent-text);
     font-weight: 600;

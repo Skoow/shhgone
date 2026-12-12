@@ -24,7 +24,9 @@
   import Fichiers from "./Fichiers.svelte";
   import Invitez from "./Invitez.svelte";
   import MenuMessage, { type ActionMessage } from "./MenuMessage.svelte";
-  import { messagerie, noterApercu, salonOuvert } from "./ouvert.svelte";
+  import { menuSalon, messagerie, noterApercu, salonOuvert } from "./ouvert.svelte";
+  import Chiffrement from "./Chiffrement.svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import { navigate, pagePrecedente } from "../../app/router.svelte";
   import Appel from "./Appel.svelte";
   import Panneau from "./Panneau.svelte";
@@ -257,15 +259,28 @@
    */
   let options = $state(false);
   let boiteOptions = $state<HTMLElement | null>(null);
+  // Ordinateur, liste à gauche (lot 4, 12 décembre) : le ⋮ est sur la ligne du salon dans la liste
+  // (ListeSalons pose `menuSalon.ancre`) ; le menu s'ouvre là, Fichiers rejoint les appels.
+  const large = new MediaQuery("(min-width: 900px)");
+  const enColonne = $derived(messagerie.active && large.current);
+  $effect(() => {
+    if (menuSalon.ancre) options = true;
+  });
+  $effect(() => {
+    if (!options) untrack(() => (menuSalon.ancre = null));
+  });
+  $effect(() => () => void (menuSalon.ancre = null));
   $effect(() => {
     if (!options) return;
     const dehors = (e: Event) => {
-      if (!boiteOptions?.contains(e.target as Node)) options = false;
+      const cible = e.target as Element;
+      if (!boiteOptions?.contains(cible) && !cible.closest?.("[data-liste-menu]")) options = false;
     };
     const echap = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      const ancre = menuSalon.ancre !== null;
       options = false;
-      boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]")?.focus();
+      (ancre ? document.querySelector<HTMLButtonElement>("[data-liste-menu]") : boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]"))?.focus();
     };
     document.addEventListener("pointerdown", dehors, true);
     document.addEventListener("keydown", echap);
@@ -279,8 +294,9 @@
   const entreesOptions = $derived(
     parOrdreAlpha(
       [
-        { id: "fichiers", lib: t("salon.files.title") },
+        ...(enColonne ? [] : [{ id: "fichiers", lib: t("salon.files.title") }]),
         { id: "params", lib: t("salon.params") },
+        { id: "sourdine", lib: silencieux ? t("salon.son.reactiver") : t("salon.sourdine") },
         // Inviter (conception du 9 décembre, §1) : le créateur seul a le lien et peut en créer un nouveau.
         ...(vue.createur ? [{ id: "inviter", lib: t("salon.inviter.menu") }] : []),
       ],
@@ -315,11 +331,16 @@
     }
   }
   function option(f: () => void): void {
+    const ancre = menuSalon.ancre !== null;
     options = false;
     // Le focus revient au « ⋮ » (fenêtre fermée : Panneau et Sheet le rendent à leur ouvreur).
-    boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]")?.focus();
+    (ancre ? document.querySelector<HTMLButtonElement>("[data-liste-menu]") : boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]"))?.focus();
     f();
   }
+  /** Fenêtre « Chiffrement de bout en bout » (cadenas à côté du nom). */
+  let chiffrement = $state(false);
+  /** Membres en ligne montrés sous le nom (ordinateur) : 5 pastilles au plus. */
+  const pastillesEnLigne = $derived(autres.filter((m) => m.enLigne).slice(0, 5));
   // Écart groupe / serveur.
   const fantomes = $derived((void vue.rev, void maintenant, conv.encoreDansLeGroupe()));
 
@@ -1219,8 +1240,19 @@
       <span class="pastille-salon" aria-hidden="true">{initialeSalon}</span>
       <div class="titre">
         <!-- Nom du salon (D42-69) : chiffré dans le groupe MLS ; crayon pour le créateur seul. -->
-        <NomSalon />
+        <NomSalon>
+          {#snippet apres()}
+            <button type="button" class="cadenas" aria-label={t("salon.chiffre.titre")} aria-haspopup="dialog" onclick={() => (chiffrement = true)} data-salon-chiffre><Lock size={14} strokeWidth={2.25} aria-hidden="true" /></button>
+            <span class={["reste", "large", "num", { bientot: reste < 3600 }]} title={t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })} data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="sr-only">{t("salon.room.expires", { duree: "" })}</span>{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span>
+          {/snippet}
+        </NomSalon>
         <p class="etat" data-salon-etat>
+          <span class={["reste", "etroit", "num", { bientot: reste < 3600 }]} title={t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="sr-only">{t("salon.room.expires", { duree: "" })}</span>{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span>
+          {#if connecte && pastillesEnLigne.length > 0}
+            <span class="en-ligne" aria-hidden="true" data-en-ligne>
+              {#each pastillesEnLigne as m (m.s)}<span class={`pa c${m.couleur}`} title={m.nom}><Avatar siege={m.s} nom={m.nom} taille={20} /></span>{/each}
+            </span>
+          {/if}
           {#if !connecte}
             <span class="hors" data-hors-ligne>{t(vue.connexion === "coupe" ? "salon.room.horsligne" : "salon.room.connexion")}</span>
           {:else if ecrivent.length > 0}
@@ -1234,6 +1266,9 @@
       </div>
     </div>
     <div class="boutons">
+      {#if enColonne}
+        <button type="button" class="ic fichiers-ic" aria-label={t("salon.files.title")} aria-haspopup="dialog" onclick={() => (fichiers = true)} data-salon-fichiers><Folder size={20} aria-hidden="true" /></button>
+      {/if}
       {#if etatAppel === "aucun"}
         <!-- Lancer un appel (D42-66) : gratuit 2 min, sans limite avec un pass Plus ou Pro. Pendant
              l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
@@ -1254,11 +1289,13 @@
       <!-- ⋮ du salon (9 décembre, K) : Fichiers, Inviter, Paramètres du salon, par ordre alphabétique ;
            puis « Quitter le salon » (membre) ou « Détruire le salon » (créateur), en rouge, après un trait. -->
       <div class="opts" bind:this={boiteOptions}>
-        <button type="button" class="ic" aria-label={t("salon.options")} aria-expanded={options} aria-controls="salon-options" onclick={() => (options = !options)} data-salon-options><EllipsisVertical size={20} aria-hidden="true" /></button>
-        <ul class="opts-l" id="salon-options" hidden={!options} aria-label={t("salon.options")}>
+        {#if !enColonne}<button type="button" class="ic" aria-label={t("salon.options")} aria-expanded={options} aria-controls="salon-options" onclick={() => (options = !options)} data-salon-options><EllipsisVertical size={20} aria-hidden="true" /></button>{/if}
+        <ul class={["opts-l", { ancre: !!menuSalon.ancre }]} id="salon-options" hidden={!options} aria-label={t("salon.options")} style:left={menuSalon.ancre ? `${menuSalon.ancre.x}px` : undefined} style:top={menuSalon.ancre ? `${menuSalon.ancre.y + 4}px` : undefined}>
           {#each entreesOptions as o (o.id)}
             {#if o.id === "inviter"}
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (inviter = true))} data-opt-inviter><UserPlus size={18} aria-hidden="true" />{o.lib}</button></li>
+            {:else if o.id === "sourdine"}
+              <li><button type="button" aria-haspopup={silencieux ? undefined : "dialog"} onclick={() => option(() => (silencieux ? S.silencieux(null) : (choixSilence = true)))} data-opt-notif={silencieux ? "reactiver" : "couper"}>{#if silencieux}<Bell size={18} aria-hidden="true" />{:else}<BellOff size={18} aria-hidden="true" />{/if}{o.lib}</button></li>
             {:else if o.id === "fichiers"}
               <li><button type="button" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else}
@@ -1489,15 +1526,6 @@
 </div>
 
 <Panneau bind:open={params} id="salon-params" title={t("salon.params")}>
-  <!-- Fin du salon et son (9 décembre, H2 et K : plus dans l'en-tête), puis les membres. -->
-  <div class="params-haut">
-    <p class="info-note" data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" /> {t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}</p>
-    {#if silencieux}
-      <Button variant="secondary" dense onpress={() => S.silencieux(null)} data-opt-notif="reactiver">{#snippet icon()}<Bell size={18} />{/snippet}{t("salon.son.reactiver")}</Button>
-    {:else}
-      <Button variant="secondary" dense onpress={() => void ((params = false), (choixSilence = true))} data-opt-notif="couper">{#snippet icon()}<BellOff size={18} />{/snippet}{t("salon.son.silence")}</Button>
-    {/if}
-  </div>
   <Membres />
 </Panneau>
 <!-- « + » au téléphone : feuille du bas (le menu sert à l'ordinateur). -->
@@ -1534,6 +1562,7 @@
   {/if}
 </Sheet>
 <Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers /></Sheet>
+<Sheet bind:open={chiffrement} title={t("salon.chiffre.titre")}><Chiffrement /></Sheet>
 <Sheet bind:open={inviter} title={t("salon.inviter.titre")}><Invitez /></Sheet>
 <!-- Couper le son (CONV-8) : une feuille avec son titre, trois durées et « Annuler ». -->
 <ConfirmDialog bind:open={confirmerDetruire} title={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} yesLabel={t("salon.detruire.oui")} noLabel={t("common.cancel")} danger onyes={() => void detruireMaintenant()} />
@@ -1698,12 +1727,73 @@
   .ecrit {
     color: var(--accent-text);
   }
-  /* Fin du salon et son, en haut des paramètres du salon (H2, K). */
-  .params-haut {
+  /* Cadenas (fenêtre « Chiffrement de bout en bout ») et sablier, à droite du nom (lot 4). */
+  .cadenas {
     display: grid;
-    justify-items: start;
-    gap: var(--sp-2);
-    margin-bottom: var(--sp-4);
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-inline: 2px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--accent-text);
+    cursor: pointer;
+  }
+  .cadenas:hover {
+    background: rgb(var(--fg-rgb) / 0.06);
+  }
+  .cadenas:focus-visible {
+    outline: 2px solid var(--accent-text);
+  }
+  .reste {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 3px;
+    color: var(--text-2);
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+  .reste.etroit {
+    order: 9;
+  }
+  @media (min-width: 700px) {
+    .reste.etroit {
+      display: none;
+    }
+  }
+  @media (max-width: 699px) {
+    .reste.large {
+      display: none;
+    }
+  }
+  .reste.bientot {
+    color: var(--warn);
+  }
+  /* Qui est en ligne (ordinateur) : petites pastilles qui se chevauchent, puis « N en ligne ». */
+  .en-ligne {
+    display: none;
+  }
+  @media (min-width: 700px) {
+    .en-ligne {
+      display: inline-flex;
+      flex: none;
+      padding-inline-start: 4px;
+    }
+    .en-ligne .pa {
+      display: inline-flex;
+      margin-inline-start: -5px;
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px var(--surface-1);
+    }
+  }
+  /* ⋮ de la ligne du salon (liste à gauche, ordinateur) : le menu s'ouvre sous ce bouton. */
+  .opts-l.ancre {
+    position: fixed;
+    inset-inline-end: auto;
+    inset-block-start: auto;
   }
   .etat {
     display: flex;
