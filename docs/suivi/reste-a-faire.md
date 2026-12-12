@@ -1,6 +1,25 @@
 # Reste à faire (tenu à jour : on retire ce qui est fait)
 
-Mis à jour le 10 décembre 2026.
+Mis à jour le 12 décembre 2026.
+
+## 1.0.8 : avancement (lots validés en captures par le propriétaire)
+Décisions du 12 décembre : travail sur `main` ; push après chaque lot validé, tests seulement à la fin
+(suite complète et CI avant l'étiquette) ; barre du bas en ordre fixe (Nouveau, Partages, Salons,
+Compte, Déconnexion) ; un nouvel arrivant dans un salon ne lit pas les messages d'avant son arrivée.
+Captures : `web/ui-e2e/revue.spec.ts` (SHH_REVUE=1).
+- [x] Lot 1 (accueil, cadre) : composant « i » commun (`.info-note`, base.css) ; « Basique » ; phrases sous
+  les offres retirées ; « Mode nuit » / « Mode jour » ; pseudo en rectangle avec avatar et badge de
+  l'offre ; menu mobile (fermeture en touchant ailleurs, même fond que la barre) ; « La vie d'un lien »
+  en texte seul ; pied de page seulement sur l'accueil, les pages d'information et chez le
+  destinataire, en 3 colonnes centrées à libellés courts sur téléphone ; page Offres sans tableau en
+  double sur téléphone ; offres de l'accueil réduites sur téléphone ; « Hors de notre portée » simplifié
+  sur téléphone ; Compte en liste de réglages sur téléphone ; « Mes capacités » sans répétition ;
+  barre du bas toujours en bas de l'écran (elle se calait sur #app, conteneur CSS).
+- [ ] Lot 2 : créer un partage, Lien prêt, Partages (points du 11 décembre et points 2 à 9 de la revue).
+- [ ] Lots 3 à 9 : salons, appels, bugs des salons, messagerie phase 2, port 443, tests complets.
+- À revoir aux tests de la fin : tests qui attendent l'ancien interrupteur du thème (role=switch),
+  l'ordre alphabétique de la barre du bas, le pied de page sur toutes les pages, les phrases sous les
+  offres (`data-offers-pieces`), le schéma de « La vie d'un lien ».
 
 ## Version 1.0.6 (correctif d'installation)
 L'installation de la 1.0.5 s'est arrêtée le 10 décembre : « ARRÊT : des fichiers ont changé ».

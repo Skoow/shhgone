@@ -27,7 +27,7 @@
   // Pages du compte : seulement si __COMPTES__ (drapeau de construction,
   // faux par défaut et dans la démo). Sans lui, match() ne rend jamais ces routes et le greffon
   // shh-comptes remplace ce module par pages.off.ts : rien du compte dans le site (check-dist.mjs).
-  import { Compte, Connexion, Inscription, Recuperation, coffreRecule, sessionFermee, commanderOffre, connecte, connecteApresRestauration, pseudoCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour, ecrireTheme, themeDuCompte } from "./routes/compte/pages";
+  import { Compte, Connexion, Inscription, Recuperation, coffreRecule, sessionFermee, commanderOffre, connecte, connecteApresRestauration, pseudoCompte, photoCompte, offreCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour, ecrireTheme, themeDuCompte } from "./routes/compte/pages";
   // Écrans du salon : seulement si __SALONS__ (site avec compte, hors démo) ; sans lui,
   // le greffon shh-salons remplace ce module par pages.off.ts (aucun écran, aucun client).
   import { Messagerie } from "./routes/salon/pages";
@@ -148,6 +148,11 @@
     theme.ecrire = ecrireTheme;
     // Menu du compte de la barre du haut : libellé = pseudo du profil (demande du 4 décembre).
     $effect(() => void (accountFlag.pseudo = pseudoCompte()));
+    // Avatar et badge de l'offre à côté du pseudo (retour du propriétaire du 10 décembre).
+    $effect(() => {
+      accountFlag.photo = photoCompte();
+      if (accountFlag.pseudo) void offreCompte().then((o) => void (accountFlag.offre = o), () => undefined);
+    });
   } else void passerSansCompte();
 </script>
 

@@ -25,7 +25,7 @@
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
   import IconButton from "../../ui/IconButton.svelte";
-  import { Pencil } from "../../ui/Icon";
+  import { ChevronLeft, ChevronRight, KeyRound, Pencil, ShieldCheck, SlidersHorizontal, Trash2 } from "../../ui/Icon";
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
   import CarteCompte from "./CarteCompte.svelte";
@@ -142,8 +142,19 @@
   const SOMMAIRE = $derived(parOrdreAlpha(SECTIONS, ([, cle]) => t(cle), getLang()));
   // Clé de récupération venant de servir (bandeau à lire) : sa section d'abord.
   let onglet = $state<Onglet>(account.recupere || rappelCle() ? "sec-recovery" : "sec-capacites");
+  // Téléphone (décision du propriétaire du 12 décembre) : liste de réglages façon app ; un appui
+  // ouvre la section en plein écran, « ‹ Compte » revient à la liste. Ordinateur : inchangé.
+  const tel = new MediaQuery("max-width: 767px");
+  let dansSection = $state(account.recupere || rappelCle());
+  const ICONES = { "sec-capacites": SlidersHorizontal, "sec-passkeys": KeyRound, "sec-recovery": ShieldCheck, "sec-data": Trash2 } as const;
+  async function retourListe() {
+    dansSection = false;
+    await tick();
+    document.querySelector<HTMLElement>(`[data-onglet="${onglet}"]`)?.focus({ preventScroll: true });
+  }
   async function aller(id: Onglet) {
     onglet = id;
+    dansSection = true;
     await tick();
     const h = document.getElementById(id);
     h?.focus({ preventScroll: true });
@@ -176,7 +187,7 @@
 
     <!-- Profil en tête (4 décembre) : la photo (un clic la change), le pseudo bien visible avec
          son crayon, « Membre depuis » dessous. -->
-    <div class="entete" data-profil>
+    <div class="entete" data-profil hidden={tel.current && dansSection}>
       <AvatarPicker grand={!etroit.current} bind:photo initiale={actuel().trim()} onchange={photoChangee}>
         {#if edition}
           <form novalidate onsubmit={(e) => e.preventDefault()} data-pseudo-edition>
@@ -202,14 +213,18 @@
 
     <div class="corps">
       <!-- Menu : une section à la fois (boutons : le « # » de l'adresse est réservé aux clés). -->
-      <nav class="sommaire" aria-label={t("info.toc")}>
+      <nav class="sommaire" aria-label={t("info.toc")} hidden={tel.current && dansSection}>
         <ul>
           {#each SOMMAIRE as [id, cle] (id)}
-            <li><button type="button" aria-current={onglet === id ? "true" : undefined} onclick={() => void aller(id)} data-onglet={id}>{t(cle)}</button></li>
+            {@const Ic = ICONES[id]}
+            <li><button type="button" aria-current={onglet === id && !tel.current ? "true" : undefined} onclick={() => void aller(id)} data-onglet={id}><span class="ic" aria-hidden="true"><Ic size={18} strokeWidth={1.9} /></span><span class="lb">{t(cle)}</span><span class="chev" aria-hidden="true"><ChevronRight size={18} strokeWidth={2} /></span></button></li>
           {/each}
         </ul>
       </nav>
-      <div class="secs">
+      {#if tel.current && dansSection}
+        <button type="button" class="retour" onclick={() => void retourListe()} data-compte-retour><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />{t("account.page.title")}</button>
+      {/if}
+      <div class="secs" hidden={tel.current && !dansSection}>
         {#if onglet === "sec-capacites"}
           <Capacites {etat}><CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} /></Capacites>
         {:else if onglet === "sec-passkeys"}
@@ -367,6 +382,74 @@
     }
     .sommaire button {
       width: 100%;
+    }
+  }
+  .sommaire .ic,
+  .sommaire .chev,
+  .retour {
+    display: none;
+  }
+  /* Téléphone : liste de réglages (lignes de 52 px, icône, libellé, chevron), puis la section seule. */
+  @media (max-width: 767px) {
+    .sommaire[hidden],
+    .secs[hidden],
+    .entete[hidden] {
+      display: none;
+    }
+    .sommaire:not(#_) ul {
+      display: grid;
+      gap: 0;
+      padding: 0;
+      border-radius: var(--r-lg);
+      background: var(--surface-1);
+      box-shadow: inset 0 0 0 1px var(--hair);
+      overflow: hidden;
+    }
+    .sommaire:not(#_) li + li {
+      border-block-start: 1px solid var(--hair);
+    }
+    .sommaire:not(#_) button {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      width: 100%;
+      min-height: 52px;
+      padding: 0 var(--sp-4);
+      border-radius: 0;
+      background: none;
+      font-size: var(--fs-body);
+      font-weight: 550;
+      text-align: start;
+    }
+    .sommaire .ic {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: rgb(var(--accent-rgb) / 0.14);
+      color: var(--accent-text);
+    }
+    .sommaire .lb {
+      flex: 1;
+    }
+    .sommaire .chev {
+      display: inline-flex;
+      color: var(--text-3);
+    }
+    .retour {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      min-height: 44px;
+      margin-block-end: var(--sp-2);
+      padding: 0 var(--sp-2) 0 0;
+      border: 0;
+      background: none;
+      color: var(--accent-text);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
     }
   }
 </style>

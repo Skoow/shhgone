@@ -10,16 +10,20 @@
   import { currentTab, tabPath, tabsFor, type TabId } from "../app/tabbar";
   import { accountFlag } from "../app/account-flag.svelte";
   import { followLink, href, navigate, router } from "../app/router.svelte";
-  import { getLang, t, type Key } from "../i18n/i18n.svelte";
-  import { parOrdreAlpha } from "../i18n/ordre";
+  import { t, type Key } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
   import TabIcon from "./TabIcon.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
 
+  // La barre sort de son ancre (jamais la racine du composant : Svelte retire la racine lui-même).
+  function auCorps(n: HTMLElement) {
+    document.body.appendChild(n);
+    return () => n.remove();
+  }
   // Le compte ouvert est dit par accountFlag (posé par la session) : aucun code du compte ici.
-  // Onglets par ordre alphabétique de leur libellé (décision du propriétaire du 9 décembre) ;
+  // Ordre fixe (décision du propriétaire du 12 décembre) : Nouveau, Partages, Salons, Compte ;
   // « Déconnexion », une action et pas un onglet, reste au bout.
-  const tabs = $derived(parOrdreAlpha(tabsFor(accountFlag.connected), (x) => t(`tabs.${x.id}` as Key), getLang()));
+  const tabs = $derived(tabsFor(accountFlag.connected));
   const current = $derived(currentTab(router.current.name));
 
   function soon(id: TabId) {
@@ -36,7 +40,11 @@
   }
 </script>
 
-<nav class="tabbar" aria-label={t("tabs.nav")} data-tabbar>
+<!-- Rangée dans <body>, hors de #app : #app est un conteneur CSS (container, base.css), qui
+     devient le bloc de référence des éléments fixes ; la barre suivait alors #app au lieu de
+     rester en bas de l'écran (retour du propriétaire du 12 décembre : barre au milieu). -->
+<div class="ancre">
+<nav class="tabbar" aria-label={t("tabs.nav")} data-tabbar {@attach auCorps}>
   <ul>
     {#each tabs as tab (tab.id)}
       <li>
@@ -64,6 +72,7 @@
     {/if}
   </ul>
 </nav>
+</div>
 <ConfirmDialog bind:open={confirmer} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
 
 <style>

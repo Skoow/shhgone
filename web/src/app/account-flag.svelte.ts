@@ -7,4 +7,4 @@
 // montre alors « Mon compte » seul).
 // `pseudo` (demande du 4 décembre) : libellé du menu du compte de la barre du haut, posé par
 // App.svelte une fois le profil ouvert ; null ailleurs (« Mon compte »).
-export const accountFlag = $state<{ connected: boolean; logout: null | (() => Promise<void>); pseudo: string | null }>({ connected: false, logout: null, pseudo: null });
+export const accountFlag = $state<{ connected: boolean; logout: null | (() => Promise<void>); pseudo: string | null; photo: Uint8Array | null; offre: "free" | "plus" | "pro" }>({ connected: false, logout: null, pseudo: null, photo: null, offre: "free" });

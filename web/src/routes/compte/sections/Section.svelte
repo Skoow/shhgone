@@ -9,7 +9,8 @@
 </script>
 
 <section class="sec" aria-labelledby={id}>
-  <h2 {id} tabindex="-1">{titre}</h2>
+  <!-- Titre repris en haut de l'écran au défilement sur téléphone (data-large-title, AppShell). -->
+  <h2 {id} tabindex="-1" data-large-title>{titre}</h2>
   {@render children()}
 </section>
 

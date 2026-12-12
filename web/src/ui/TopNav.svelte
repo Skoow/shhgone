@@ -23,6 +23,7 @@
   import AddIcon from "./AddIcon.svelte";
   import { ChevronDown, Compass, EyeOff, Flag, LogOut, Server, ShieldCheck, SlidersHorizontal, Upload } from "./Icon";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import Avatar from "./Avatar.svelte";
   import { allerSection } from "./section";
   import { accountFlag } from "../app/account-flag.svelte";
   import { parOrdreAlpha } from "../i18n/ordre";
@@ -314,7 +315,12 @@
             {...off}
             data-nav-account
           >
-            <span class="acc-n">{accountFlag.pseudo ?? t("nav.menu.myAccount")}</span><ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
+            <!-- Retour du propriétaire du 10 décembre : avatar à gauche, pseudo dans un rectangle qui le
+                 fait ressortir, petit badge de l'offre en haut à droite du pseudo. -->
+            <Avatar photo={accountFlag.photo} name={accountFlag.pseudo ?? "?"} size={26} />
+            <span class="acc-n">{accountFlag.pseudo ?? t("nav.menu.myAccount")}</span>
+            <span class="acc-o" data-offre={accountFlag.offre}>{accountFlag.offre === "free" ? t("account.card.free") : t(`paid.badge.${accountFlag.offre}`)}</span>
+            <ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
           </button>
           <div class="panel account" id="{uid}-account" hidden={open !== "account"}>
             <ul {@attach keysOf("account")}>
@@ -581,11 +587,35 @@
   .dd.acc {
     position: relative;
   }
-  .acc-b {
-    gap: 6px;
-    background: none;
+  .acc-b:not(#_) {
+    position: relative;
+    gap: 8px;
+    padding: 4px 12px 4px 4px;
+    border-radius: var(--r-pill);
+    background: rgb(var(--fg-rgb) / 0.06);
+    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.1);
     font-family: inherit;
+    font-weight: 620;
     cursor: pointer;
+  }
+  .acc-o {
+    position: absolute;
+    inset-block-start: -7px;
+    inset-inline-end: 8px;
+    padding: 1px 6px;
+    border-radius: var(--r-pill);
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.14);
+    color: var(--text-2);
+    font-size: 0.625rem;
+    font-weight: 650;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+  }
+  .acc-o[data-offre="plus"],
+  .acc-o[data-offre="pro"] {
+    background: rgb(var(--accent-rgb) / 0.16);
+    color: var(--accent-text);
   }
   .acc-n {
     max-width: 16ch;

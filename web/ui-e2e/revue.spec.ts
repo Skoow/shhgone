@@ -64,13 +64,27 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
   await etape("menu-mobile", async () => {
     if (!isMobile) return;
     await page.goto(o + "/");
-    await page.getByRole("button", { name: /^Menu/ }).first().click();
+    await page.locator(".mm-b").first().click();
     await shot(page, "menu-mobile", false);
   });
 
   await etape("inscription", async () => {
     await inscrireVite(page, o, isMobile);
     await quitterCompteCree(page);
+  });
+  await etape("entete-compte", async () => {
+    await page.evaluate(() => {
+      history.pushState(null, "", "/");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await page.waitForTimeout(1500);
+    await shot(page, "entete-compte", false);
+    await page.evaluate(() => scrollTo(0, 1800));
+    await shot(page, "barre-defilement", false);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.locator("[data-theme-toggle]").click();
+    await shot(page, "accueil-nuit");
+    await page.locator("[data-theme-toggle]").click();
   });
   await etape("compte", async () => {
     await page.evaluate(() => {
@@ -79,6 +93,12 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     });
     await page.waitForTimeout(1500);
     await shot(page, "compte");
+    if (isMobile) {
+      await page.locator('[data-onglet="sec-capacites"]').click();
+      await shot(page, "compte-capacites");
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await shot(page, "compte-capacites-bas", false);
+    }
   });
   let lien = "";
   let mdp = "";

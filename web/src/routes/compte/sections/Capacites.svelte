@@ -80,7 +80,9 @@
     { id: "taille", lib: t("offers.card.size"), val: formatBytes(limitesDe(tier).contentMax, lang) },
     { id: "duree", lib: t("offers.card.ttl"), val: duree(tier) },
     // Salons créés par jour (D42-109) : 1 en gratuit, sans limite pour Plus et Pro.
-    { id: "salons", lib: t("offers.cmp.salons"), val: SALONS[tier].parJour > 0 ? t("offers.cmp.salons.free") : t("offers.cmp.illimite") },
+    // Basique : « 1 salon créé par jour » redisait « Salons créés aujourd'hui 0 sur 1 » juste
+    // au-dessus (retour du propriétaire du 10 décembre) ; la ligne ne reste que pour Plus et Pro.
+    ...(SALONS[tier].parJour > 0 ? [] : [{ id: "salons", lib: t("offers.cmp.salons"), val: t("offers.cmp.illimite") }]),
     { id: "places", lib: t("account.cap.places"), val: String(etat?.limites.places ?? SALONS[tier].places) },
     { id: "appels", lib: t("offers.calls.label"), val: appels(tier) },
   ]);
@@ -92,7 +94,6 @@
   {@render children?.()}
   <div class="quotas" data-capacites={tier}><Quotas {quotas} forme="tableau" /></div>
   {#if tier !== "free"}<p class="note info-note" data-cap-go-note>{t("account.cap.go.estime")}</p>{/if}
-  <h3 class="st">{t("account.cap.fixes")}</h3>
   <ul class="groupe limites" aria-label={t("account.cap.fixes")}>
     {#each pastilles as p (p.id)}
       <li data-cap={p.id}><span class="pl">{p.lib}</span> <b data-cap-val>{p.val}</b></li>
@@ -101,8 +102,13 @@
 </Section>
 
 <style>
+  /* Jauges du jour dans le même cadre que les limites (retour du 12 décembre : un seul style). */
   .quotas {
     min-width: 0;
+    padding: var(--sp-3) var(--sp-4);
+    border-radius: var(--r-lg);
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 1px var(--hair);
   }
   .note {
     margin: var(--sp-2) 0 0;
@@ -112,10 +118,8 @@
   }
   /* Limites fixes : une ligne par réglage (point D du 9 décembre), libellé à gauche, valeur à
      droite ; une valeur longue (appels) passe sous le libellé. */
-  .st {
-    margin: var(--sp-4) 0 0;
-    font-size: 1rem;
-    font-weight: 650;
+  .limites {
+    margin-block-start: var(--sp-3);
   }
   .limites li {
     display: flex;

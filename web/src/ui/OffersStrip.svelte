@@ -16,7 +16,7 @@
   import { followLink, href } from "../app/router.svelte";
   import { formatBytes, formatDuration } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, MAX_ITEMS, MAX_OPENS, PAID, PIECES_PAR_SALON_GO, PIECES_SALONS_GO, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
+  import { APPEL_GRATUIT_MIN, CONTENT_MAX, GO_PAR_JOUR, PAID, SALONS, TTL_MAX_HOURS, type PaidTier } from "../limits";
   import { reveal } from "./attach";
   import { ArrowRight, ChevronRight } from "./Icon";
 
@@ -76,11 +76,7 @@
       </li>
     {/each}
   </ul>
-  <!-- Ce qui ne change pas d'une offre à l'autre (D42-104) : dit une fois, sous les cartes. -->
-  <p class="all info-note" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
-  <!-- Espace des fichiers envoyés dans les salons par offre (messages et vocaux sans limite) (décision du propriétaire du
-       6 décembre) : une phrase, pas une sixième ligne (D42-104). -->
-  <p class="all pc" data-offers-pieces>{t("offers.cmp.pieces", { ...PIECES_SALONS_GO, salon: PIECES_PAR_SALON_GO })}</p>
+  <!-- Plus de phrases sous les cartes (retour du propriétaire du 10 décembre) : le détail est sur la page Offres. -->
 {:else}
 <section class="strip" aria-labelledby="{uid}-t" data-offer-strip>
   <div class="hd">
@@ -346,15 +342,6 @@
     color: var(--text-3);
     font-size: var(--fs-micro);
   }
-  .all {
-    margin: var(--sp-3) 0 0;
-    color: var(--text-2);
-    font-size: var(--fs-small);
-    text-align: center;
-  }
-  .all.pc {
-    margin-block-start: var(--sp-1);
-  }
   /* Détail : intitulé à gauche, valeur à droite, filet entre les lignes. */
   .dt {
     display: grid;
@@ -442,5 +429,12 @@
   .soon {
     color: var(--text-3);
     font-size: var(--fs-micro);
+  }
+  /* Téléphone (décision du propriétaire du 12 décembre) : chaque carte réduite au nom, au prix et
+     à « Voir l'offre » ; le détail est sur la page Offres. */
+  @media (max-width: 767px) {
+    .dt {
+      display: none;
+    }
   }
 </style>

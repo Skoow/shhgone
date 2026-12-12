@@ -100,12 +100,26 @@
     --col: rgb(var(--grey-rgb) / 0.42);
     --col-bg: rgb(var(--grey-rgb) / 0.06);
     --nom: var(--text-2);
+    /* Carte plus calme (retour du propriétaire du 12 décembre) : une ligne, le nom de l'offre à
+       gauche, « Voir les offres » à droite, filet fin de la couleur de l'offre. */
     display: grid;
-    gap: var(--sp-1);
-    padding: var(--sp-4) var(--sp-5);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--sp-3);
+    row-gap: 2px;
+    padding: var(--sp-3) var(--sp-4);
     border-radius: var(--r-lg);
     background: var(--col-bg);
-    box-shadow: inset 0 0 0 1.5px var(--col);
+    box-shadow: inset 0 0 0 1px var(--col);
+  }
+  .vo > :not(.vo-btn) {
+    grid-column: 1;
+    margin: 0;
+  }
+  .vo-btn:not(#_) {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    margin-top: 0;
   }
   .vo.plus {
     --col: rgb(var(--sky-rgb) / 0.75);
@@ -128,7 +142,7 @@
   }
   .vo-nom {
     color: var(--nom);
-    font-size: 1.75rem;
+    font-size: 1.25rem;
     font-weight: 750;
     line-height: 1.15;
     letter-spacing: -0.01em;

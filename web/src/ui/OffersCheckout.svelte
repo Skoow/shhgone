@@ -277,6 +277,12 @@
               <p class="alt num" data-alt>{billing === "month" ? t("offers.card.year", { price: eur(PAID[x].year) }) : yearEq(x)}</p>
             {/if}
             <p class="key num">{#each key(x).split(" · ") as seg, i (i)}{#if i}{" · "}{/if}<span class="seg">{seg}</span>{/each}</p>
+            <!-- Téléphone (retour du propriétaire du 12 décembre : les offres paraissaient deux fois,
+                 cartes puis tableau) : le détail dans chaque carte, plus de tableau dessous. Le prix
+                 est déjà en tête de carte. -->
+            <dl class="det" data-det={x}>
+              {#each rows.slice(1) as r (r.k)}<div><dt>{r.k}</dt><dd>{r.v(x)}</dd></div>{/each}
+            </dl>
             {#if x === detenue && x !== "free"}<p class="cur-mark" data-current-tier>{t("offers.free.now")}</p>{/if}
             {#if x === "free"}
               <span class="cta cur"><span class="cap">{x === detenue ? t("offers.free.now") : "\u00a0"}</span></span>
@@ -324,13 +330,7 @@
   </div>
   <!-- Ce qui ne change pas d'une offre à l'autre (D42-104), puis la nouvelle durée d'un salon
        (D42-64 : Plus et Pro seulement, vérifiée par le serveur) en petite mention. -->
-  <div class="all">
-    <p class="info-note" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })}</p>
-    <!-- Espace des fichiers envoyés dans les salons par offre (messages et vocaux sans limite) (décision du propriétaire du
-         6 décembre) : une phrase, pas une sixième ligne (D42-104). -->
-    <p class="info-note" data-offers-pieces>{t("offers.cmp.pieces", { ...PIECES_SALONS_GO, salon: PIECES_PAR_SALON_GO })}</p>
-    <p class="renew info-note" data-salon-renouveler>{t("offers.cmp.renew")}</p>
-  </div>
+  <div class="all info-note" data-offers-all>{t("offers.cmp.all", { opens: MAX_OPENS, items: MAX_ITEMS, places: SALONS.free.places })} {t("offers.cmp.pieces", { ...PIECES_SALONS_GO, salon: PIECES_PAR_SALON_GO })} <span data-salon-renouveler>{t("offers.cmp.renew")}</span></div>
 
 
   <!-- Panneau de paiement : sous les offres et le comparatif, partout (demande du 5 décembre). -->
@@ -707,6 +707,27 @@
     outline-offset: 4px;
     border-radius: 8px;
   }
+  .det {
+    display: none;
+    gap: 0;
+    margin: var(--sp-3) 0 var(--sp-3);
+    font-size: 0.8125rem;
+  }
+  .det > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    padding-block: 7px;
+    border-block-start: 1px solid rgb(var(--fg-rgb) / 0.08);
+  }
+  .det dt {
+    color: var(--text-2);
+  }
+  .det dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: end;
+  }
   .cmp {
     width: 100%;
     border-collapse: collapse;
@@ -760,15 +781,6 @@
     display: grid;
     gap: var(--sp-1);
     margin-block-start: calc(-1 * var(--sp-3));
-  }
-  .all p {
-    margin: 0;
-    color: var(--text-2);
-    font-size: var(--fs-small);
-  }
-  .all .renew {
-    color: var(--text-3);
-    font-size: var(--fs-micro);
   }
   .chd th {
     padding-block: var(--sp-2);
@@ -997,25 +1009,17 @@
     .lead {
       padding: 0;
     }
-    /* Carrousel aimanté : Plus visible au bord dès le chargement. */
+    /* Toutes les offres visibles, l'une sous l'autre (retour du propriétaire du 12 décembre :
+       le carrousel cachait Plus et Pro sur le côté). */
     .tiers {
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--sp-3);
-      margin-inline: -16px;
-      padding: 14px 16px 4px;
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      scroll-padding-inline: 16px;
-      scrollbar-width: none;
-    }
-    .tiers::-webkit-scrollbar {
-      display: none;
+      padding-block-start: 14px;
     }
     .card,
     .card.plus,
     .card.on {
-      flex: 0 0 78%;
-      scroll-snap-align: start;
       border-radius: 20px;
     }
     .card {
@@ -1024,10 +1028,12 @@
     .card.on {
       box-shadow: inset 0 0 0 2px var(--accent-text);
     }
-    .cmpw {
-      margin-inline: -16px;
-      padding-inline: 16px;
-      overflow-x: auto;
+    .cmpw,
+    .key {
+      display: none;
+    }
+    .det {
+      display: grid;
     }
     .cmp {
       min-width: 520px;

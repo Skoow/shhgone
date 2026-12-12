@@ -90,8 +90,12 @@
   // Campagne d'essais (6 décembre, TRANS-15, proposition 1) : plus de bouton « Retour » à la place
   // du logo (il menait toujours à l'accueil, pas à la page d'avant) : le logo sur toutes les pages,
   // et « Précédent » du téléphone fait la page d'avant (app/precedent.ts).
-  // Pied de page sur toutes les pages, ordinateur et téléphone, composeur compris ; sur ordinateur, le composeur tient dans l'écran et le pied est juste dessous.
-  type FootLink = { label: string; path?: string; url?: string; soon?: boolean; report?: boolean };
+  // Pied de page seulement sur l'accueil, les pages d'information et chez le destinataire (son lien
+  // « Signaler » y vit) ; les écrans de l'application (partage, partages, compte, salons) n'ont que
+  // leur barre, comme une app (décision du propriétaire du 12 décembre).
+  const ECRANS_APP: ReadonlySet<string> = new Set(["envoyer", "envois", "compte", "connexion", "inscription", "recuperation", "salon", "salons", "salonnouveau", "manage"]);
+  const pied = $derived(!ECRANS_APP.has(router.current.name));
+  type FootLink = { label: string; court?: string; path?: string; url?: string; soon?: boolean; report?: boolean };
   // Liens de chaque colonne rangés par ordre alphabétique de leur libellé, dans la langue
   // affichée (demande du propriétaire, 1er décembre) : accents et majuscules ignorés.
   // Colonnes rangées de même par leur titre (Aide, Confiance, Légal ; décision du 9 décembre).
@@ -109,15 +113,15 @@
         { label: t("shell.security"), path: "/security" },
         { label: t("shell.privacy"), path: "/privacy" },
         // « Open source sur GitHub » ; la licence (AGPL-3.0) est dite sur GitHub, plus dans le pied.
-        { label: t("foot.source"), url: SOURCE_URL },
+        { label: t("foot.source"), court: t("foot.source.court"), url: SOURCE_URL },
       ]),
     },
     {
       id: "legal",
       title: t("foot.legal"),
       links: parLibelle([
-        { label: t("foot.terms"), path: "/terms" },
-        { label: t("foot.notice"), path: "/legal" },
+        { label: t("foot.terms"), court: t("foot.terms.court"), path: "/terms" },
+        { label: t("foot.notice"), court: t("foot.notice.court"), path: "/legal" },
       ]),
     },
     {
@@ -125,8 +129,8 @@
       title: t("foot.help"),
       links: parLibelle([
         { label: t("foot.contact"), path: "/contact" },
-        { label: t("foot.etat"), path: "/status" },
-        { label: t("foot.report"), path: "/report", report: true },
+        { label: t("foot.etat"), court: t("foot.etat.court"), path: "/status" },
+        { label: t("foot.report"), court: t("foot.report.court"), path: "/report", report: true },
       ]),
     },
   ], (c) => c.title, getLang()));
@@ -194,6 +198,9 @@
   {@render children()}
 </main>
 
+{#snippet lib(l: FootLink)}{#if l.court}<span class="lg">{l.label}</span><span class="ct" aria-hidden="true">{l.court}</span>{:else}{l.label}{/if}{/snippet}
+
+{#if pied}
 <footer class={["foot", { busy }]} data-foot>
   <div class="wrap foot-in">
     {#if busy}
@@ -225,9 +232,9 @@
                   <!-- Partage ouvert : la confirmation de signalement de CE partage (même action qu'avant). -->
                   <button type="button" class="fl" aria-haspopup="dialog" onclick={() => chrome.report?.()} data-report-share>{t("content.report")}</button>
                 {:else if l.url}
-                  <a class="fl" href={l.url} target="_blank" rel="noopener noreferrer">{l.label}<span class="sr-only"> {t("foot.external")}</span></a>
+                  <a class="fl" href={l.url} target="_blank" rel="noopener noreferrer">{@render lib(l)}<span class="sr-only"> {t("foot.external")}</span></a>
                 {:else if l.path}
-                  <a class="fl" href={href(l.path)} aria-current={pathHere(l.path)} onclick={(e) => followLink(e, l.path!)}>{l.label}</a>
+                  <a class="fl" href={href(l.path)} aria-current={pathHere(l.path)} onclick={(e) => followLink(e, l.path!)}>{@render lib(l)}</a>
                 {/if}
               </li>
             {/each}
@@ -256,6 +263,7 @@
     </div>
   </div>
 </footer>
+{/if}
 
 {#if tabs}<TabBar />{/if}
 
@@ -410,7 +418,7 @@
   }
   /* Page courte : le pied de page descend en bas de l'écran au lieu de laisser une bande vide
      dessous. */
-  :global(#app:has(> footer[data-foot])) {
+  :global(#app) {
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
@@ -670,27 +678,69 @@
      groupes titrés, alignés à gauche, la marque et sa phrase au-dessus. Tablette : les trois
      groupes côte à côte ; téléphone : deux colonnes (Confiance | Aide, puis Juridique sous
      Confiance), lues colonne par colonne dans l'ordre du code. Cibles d'appui de 44 px. */
+  /* Téléphone (retour du propriétaire du 11 décembre) : pied resserré, liens en deux colonnes
+     sans grands écarts, ligne du nom, du © et de la version au plus près du bas. */
   @media (max-width: 899px) {
     .foot {
-      padding-block-start: var(--sp-6);
+      margin-block-start: var(--sp-6);
+      padding-block: var(--sp-5) calc(var(--sp-2) + env(safe-area-inset-bottom));
     }
     .foot-in {
       grid-template-columns: minmax(0, 1fr);
-      gap: var(--sp-5);
+      gap: var(--sp-4);
+    }
+    .base {
+      padding-block-start: var(--sp-1);
     }
     .tag {
       max-width: 34ch;
     }
     .cols,
     .cols.two {
-      gap: var(--sp-4) var(--sp-5);
+      gap: var(--sp-2) var(--sp-5);
     }
-    .ch {
-      margin-block-end: var(--sp-1);
+    /* Téléphone (retour du propriétaire du 12 décembre) : même logique que sur ordinateur, les
+       trois colonnes côte à côte, liens de haut en bas par ordre alphabétique, libellés courts
+       (CGV, GitHub…) pour tenir ; le logo et « Mode nuit » sur une ligne ; la phrase de la
+       marque (redite de l'accueil) retirée. */
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-3);
+      margin-block-end: var(--sp-3);
+    }
+    .tag {
+      display: none;
+    }
+    .cols:not(#_) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--sp-2) var(--sp-3);
+    }
+    .cols:not(#_) > .col {
+      grid-column: auto;
+      display: grid;
+      justify-items: center;
+      text-align: center;
+    }
+    .cols:not(#_) > .col,
+    .col ul {
+      align-content: start;
+      justify-items: center;
+    }
+    /* Bas du pied (retour du 12 décembre) : le nom tout à gauche, la version tout à droite,
+       centrés en hauteur sur la ligne. */
+    .base:not(#_) {
+      align-items: center;
+      justify-content: space-between;
+    }
+    .base .sig {
+      align-items: center;
     }
     .fl,
     .off {
       min-height: 44px;
+      font-size: var(--fs-small);
       line-height: 1.3;
     }
     .fl::after {
@@ -825,6 +875,22 @@
   @media (forced-colors: active) {
     .top.scrolled {
       background: Canvas;
+    }
+  }
+  .ct {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    .fl .lg {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .fl .ct {
+      display: inline;
     }
   }
 </style>

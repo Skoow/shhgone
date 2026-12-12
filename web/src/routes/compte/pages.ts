@@ -8,7 +8,7 @@ export { commanderOffre, connecteApresRestauration, ecouterAutresOnglets, ranger
 export { default as Compte } from "./Compte.svelte";
 /** État du compte (GET /api/account) : cadran des salons ouverts de la page Salons (D42-89). */
 export { etatCompte } from "../../account/session.svelte";
-import { account } from "../../account/session.svelte";
+import { account, offresDuCompte } from "../../account/session.svelte";
 /** Session en cours d'ouverture (session gardée relue au démarrage) : attendre avant de conclure. */
 export const ouvertureEnCours = (): boolean => account.etat === "verrouille";
 /** Rappel des 6 mois de la clé de récupération dû (compte ouvert). */
@@ -17,6 +17,10 @@ export { rappelCle } from "../../account/session.svelte";
 export const connecte = (): boolean => account.etat === "ouvert";
 /** Pseudo du profil ouvert (menu du compte de la barre du haut), ou null. */
 export const pseudoCompte = (): string | null => (account.etat === "ouvert" ? (account.profil?.pseudo ?? null) : null);
+/** Photo du profil (menu du compte de la barre du haut, retour du 10 décembre). */
+export const photoCompte = (): Uint8Array | null => (account.etat === "ouvert" ? (account.profil?.photo ?? null) : null);
+/** Offre en cours sur cet appareil (lecture locale, aucune requête), pour le badge du menu du compte. */
+export const offreCompte = async (): Promise<"free" | "plus" | "pro"> => (await offresDuCompte())[0]?.offre ?? "free";
 /** Compte supprimé depuis cette page : l'écran de fin de la page Compte reste affiché sans session. */
 export const supprime = (): boolean => account.supprime;
 /** Coffre plus ancien que celui déjà vu ici (décision du propriétaire du 6 décembre, n° 12) : bloqué. */

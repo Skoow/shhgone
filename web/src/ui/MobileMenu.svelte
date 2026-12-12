@@ -65,8 +65,11 @@
   // Clic ailleurs : ferme, sans voler le focus.
   $effect(() => {
     if (!open) return;
+    // Le voile (mm-scrim) est dans `wrap` : un appui dessus ferme aussi (retour du propriétaire
+    // du 11 décembre : toucher ailleurs sur la page ne fermait pas le menu).
     const down = (e: Event) => {
-      if (!wrap?.contains(e.target as Node)) open = false;
+      const cible = e.target as Element;
+      if (!wrap?.contains(cible) || cible.classList?.contains("mm-scrim")) open = false;
     };
     // Clavier : le focus qui sort du menu le ferme (la page derrière est
     // voilée : on n'y tabule pas à l'aveugle), et Échap le ferme où que soit le focus.
@@ -309,12 +312,19 @@
     max-height: calc(100dvh - 72px);
     overflow-y: auto;
     padding: var(--sp-3) max(var(--sp-4), env(safe-area-inset-left)) calc(var(--sp-5) + env(safe-area-inset-bottom, 0px));
-    background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+    /* Même fond que la barre de titre défilée (retour du propriétaire du 11 décembre : écart de
+       teinte entre la barre et le menu) ; la barre prend ce fond aussi, menu ouvert (plus bas). */
+    background: color-mix(in srgb, var(--bg) 96%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(1.3);
     backdrop-filter: blur(24px) saturate(1.3);
     border-block-end: 1px solid var(--line-strong);
     border-radius: 0 0 var(--r-xl) var(--r-xl);
     box-shadow: 0 28px 60px rgb(var(--shadow-rgb) / 0.55);
+  }
+  :global(.top:has([data-menu]:not([hidden]))) {
+    background: color-mix(in srgb, var(--bg) 96%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.2);
+    backdrop-filter: blur(20px) saturate(1.2);
   }
   .mm-p[hidden] {
     display: none;

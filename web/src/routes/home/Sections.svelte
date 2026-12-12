@@ -10,11 +10,11 @@
   import { formatDuration } from "../../i18n/format";
   import { getLang, t, type Key } from "../../i18n/i18n.svelte";
   import { cleTaille } from "../../i18n/bourrage";
-  import { MAX_OPENS, PW_BLOCK_HOURS, PW_TRIES, PW_TRIES_TOTAL, TTL_HOURS, TTL_MAX_HOURS } from "../../limits";
+  import { MAX_OPENS, PW_BLOCK_HOURS, PW_TRIES, PW_TRIES_TOTAL, TTL_HOURS } from "../../limits";
   import { SOURCE_URL } from "../pages/depot";
   import { reveal } from "../../ui/attach";
   import { reducedMotion } from "../../ui/motion";
-  import { ArrowRight, Broom, Eye, EyeOff, FileText, KeyRound, Server, ShieldCheck, Trash2, UserX } from "../../ui/Icon";
+  import { ArrowRight, Broom, Eye, EyeOff, FileText, KeyRound, Server, ShieldCheck, UserX } from "../../ui/Icon";
   import OffersStrip from "../../ui/OffersStrip.svelte";
   import SecureDemo from "../../ui/SecureDemo.svelte";
   import TabIcon from "../../ui/TabIcon.svelte";
@@ -29,37 +29,6 @@
     { k: "early", p: t("home.life.early.p", { tries: PW_TRIES_TOTAL, n: PW_TRIES, h: PW_BLOCK_HOURS }) },
   ]);
 
-  // Ouvertures du schéma « La vie d'un lien » (retour du propriétaire, 1er décembre) : on choisit
-  // le nombre d'ouvertures permises (1 à MAX_OPENS) en appuyant sur un carré ; les ouvertures se
-  // prennent une à une dans l'ordre (1, 2, 3…), « Plus de nouvelle ouverture » s'allume à la
-  // dernière, puis toutes s'éteignent d'un coup et la boucle reprend de la gauche (un seul sens,
-  // de gauche à droite : retour du propriétaire, 1er décembre).
-  // `prises` : ouvertures déjà prises ; mouvement réduit ou hors écran : tout est pris, sans boucle.
-  let permises = $state<number>(MAX_OPENS);
-  // Aucun carré n'est marqué « choisi » avant un appui (retour du propriétaire, 1er décembre : le
-  // 5 paraissait présélectionné) ; l'animation joue sur MAX_OPENS en attendant.
-  let choisi = $state(false);
-  let prises = $state<number>(MAX_OPENS);
-  let enVue = $state(false);
-  const PAS_MS = 900;
-  const PAUSE_MS = 2200;
-  $effect(() => {
-    const n = permises;
-    if (!enVue) {
-      prises = n;
-      return;
-    }
-    let k = 0;
-    prises = 0;
-    let minuteur: ReturnType<typeof setTimeout>;
-    const pas = () => {
-      k = k === n ? 0 : k + 1;
-      prises = k;
-      minuteur = setTimeout(pas, k === n ? PAUSE_MS : k === 0 ? PAUSE_MS / 2 : PAS_MS);
-    };
-    minuteur = setTimeout(pas, PAS_MS);
-    return () => clearTimeout(minuteur);
-  });
 
   /** Boucles d'une section : jouées seulement quand elle est près de l'écran (aucune en mouvement réduit). */
   function joue(node: HTMLElement): (() => void) | void {
@@ -67,7 +36,6 @@
     const io = new IntersectionObserver(
       ([e]) => {
         node.classList.toggle("joue", e!.isIntersecting);
-        if (node.classList.contains("life")) enVue = e!.isIntersecting;
       },
       { rootMargin: "200px 0px" },
     );
@@ -110,48 +78,18 @@
   <SecureDemo labelledby="how-title" />
 </section>
 
-<!-- La vie d'un lien : schéma à gauche, règles à droite (chiffres lus dans limits.ts). -->
-<section class="sec life fondu filet" aria-labelledby="life-title" data-boucle {@attach joue}>
-  <!-- Schéma (les règles sont dites à côté) : le temps qui passe jusqu'à l'échéance, les
-       ouvertures qui se prennent une à une, puis l'effacement ; dessous, ce qui l'efface plus tôt.
-       Décoratif (aria-hidden rangée par rangée), sauf le choix du nombre d'ouvertures. -->
-  <div class="track card-relief rv" {@attach reveal} {@attach lueur}>
-    <div class="row" aria-hidden="true">
-      <span class="rl">{t("home.life.time")}</span>
-      <div class="rail"><span class="fill"></span><span class="end"></span></div>
-      <div class="ends num"><span>{t("home.life.start")}</span><span>{t("home.life.end")} · {formatDuration(TTL_HOURS[0] * 3600, lang)} → {formatDuration(TTL_MAX_HOURS * 3600, lang)}</span></div>
-    </div>
-    <div class="row">
-      <span class="rl" aria-hidden="true">{t("home.life.opens")}</span>
-      <div class="ops" role="group" aria-label={t("home.life.opens.choix")} data-ouvertures>
-        {#each Array.from({ length: MAX_OPENS }, (_, j) => j + 1) as j (j)}
-          <button type="button" class={["op", "num", { prise: j <= prises && j <= permises, hors: j > permises }]} aria-pressed={choisi && j === permises} aria-label={t("home.life.opens.n", { n: j })} onclick={() => ((permises = j), (choisi = true))}>{j}</button>
-        {/each}
-        <span class={["nomore", { atteint: prises >= permises }]} aria-hidden="true">{t("home.life.after")}</span>
-      </div>
-    </div>
-    <div class="row gonerow" aria-hidden="true">
-      <span class="dust"></span><span class="gone">{t("home.life.gone")}</span>
-    </div>
-    <div class="early" aria-hidden="true">
-      <span class="rl">{t("home.life.early.t")}</span>
-      <span class="chip"><Trash2 size={14} strokeWidth={2} />{t("home.life.chip.manage")}</span>
-      <span class="chip"><Trash2 size={14} strokeWidth={2} />{t("home.life.chip.recipient")}</span>
-      <span class="chip num"><KeyRound size={14} strokeWidth={2} />{t("home.life.chip.tries", { n: PW_TRIES_TOTAL })}</span>
-    </div>
+<!-- La vie d'un lien : texte seul (retour du propriétaire du 11 décembre : le schéma animé
+     n'apportait rien et faisait un pavé sur téléphone ; l'encadré final redisait les règles). -->
+<section class="sec life fondu filet" aria-labelledby="life-title">
+  <div class="head rv" {@attach reveal}>
+    <h2 id="life-title">{t("home.life.title")}</h2>
+    <p>{t("home.life.lede")}</p>
   </div>
-  <div class="ltx">
-    <div class="head rv" {@attach reveal}>
-      <h2 id="life-title">{t("home.life.title")}</h2>
-      <p>{t("home.life.lede")}</p>
-    </div>
-    <dl class="rules">
-      {#each life as r, i (r.k)}
-        <div class="rv" style:--i="{i * 70}ms" {@attach reveal}><dt>{t(`home.life.${r.k}.t` as Key)}</dt><dd>{r.p}</dd></div>
-      {/each}
-    </dl>
-    <p class="endp">{t("home.life.end.p")}</p>
-  </div>
+  <dl class="rules">
+    {#each life as r, i (r.k)}
+      <div class="rv" style:--i="{i * 70}ms" {@attach reveal}><dt>{t(`home.life.${r.k}.t` as Key)}</dt><dd>{r.p}</dd></div>
+    {/each}
+  </dl>
 </section>
 
 <section class="sec priv fondu fondu-biais fondu-biais-inv filet" id="serveur" aria-labelledby="priv-title">
@@ -191,7 +129,7 @@
       <span class="lk-b"><span class="lk-l"><KeyRound size={13} strokeWidth={2} />{t("home.key.browser")}</span><span class="lk-v num">#Kq7mXw2Rt9pLz4VbN8cYe1HsJ6uFa3DgQo5WtM0rEiA</span></span>
     </div>
     <div class="sees">
-      <div class="sv-col">
+      <div class="sv-col keep">
         <p class="sv-t"><Server size={15} strokeWidth={2} aria-hidden="true" />{t("home.sees.keep.t")}</p>
         <ul>{#each [1, 2, 3, 4] as n (n)}<li>{t(cleTaille(`home.sees.keep.${n}` as Key))}</li>{/each}</ul>
       </div>
@@ -614,209 +552,13 @@
     line-height: 1.5;
   }
 
-  /* ---------- La vie d'un lien : schéma à gauche, règles à droite ---------- */
+  /* ---------- La vie d'un lien : titre puis règles, une colonne ---------- */
   .life {
-    align-items: center;
+    justify-items: center;
   }
-  @media (min-width: 1024px) {
-    .life {
-      grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
-      column-gap: clamp(40px, 5vw, 88px);
-    }
-  }
-  .ltx {
-    display: grid;
-    gap: var(--sp-5);
-    min-width: 0;
-  }
-  .track {
-    display: grid;
-    gap: var(--sp-5);
-    padding: var(--sp-6) var(--sp-5);
-    min-width: 0;
-    color: var(--text-cool-2);
-    font-size: var(--fs-small);
-  }
-  .row {
-    display: grid;
-    gap: var(--sp-2);
-  }
-  .rl {
-    color: var(--text-cool);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .ends {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--sp-2);
-    font-family: var(--font-mono);
-    font-size: var(--fs-micro);
-  }
-  .rail {
-    position: relative;
-    height: 10px;
-    border-radius: 10px;
-    background: repeating-linear-gradient(90deg, rgb(var(--fg-rgb) / 0.12) 0 6px, transparent 6px 10px);
-  }
-  .fill {
-    position: absolute;
-    inset: 0;
-    border-radius: 10px;
-    background: linear-gradient(90deg, rgb(var(--accent-rgb) / 0.12), rgb(var(--accent-rgb) / 0.85));
-    box-shadow: 0 0 18px -4px rgb(var(--accent-rgb) / 0.6);
-    transform-origin: left;
-    transform: scaleX(0.62);
-  }
-  .end {
-    position: absolute;
-    inset-inline-end: 0;
-    top: 50%;
-    width: 18px;
-    height: 18px;
-    translate: 0 -50%;
-    border-radius: 50%;
-    background: var(--sunk);
-    box-shadow: inset 0 0 0 2px var(--accent-text);
-  }
-  .ops {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  /* Carré d'une ouverture : un vrai bouton (choix du nombre d'ouvertures permises). Éteint par
-     défaut ; « prise » : l'ouverture a eu lieu ; « hors » : au-delà du nombre choisi. 44 px : cible
-     tactile minimale (mobile-app.spec.ts). */
-  .op {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: var(--chip);
-    color: var(--text-cool-3);
-    font-family: var(--font-mono);
-    font-size: 0.8125rem;
-    font-weight: 700;
-    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.2);
-    cursor: pointer;
-    transition:
-      background-color 260ms var(--ease-out),
-      color 260ms var(--ease-out),
-      box-shadow 260ms var(--ease-out),
-      opacity 260ms var(--ease-out);
-  }
-  .op.prise {
-    background: var(--accent);
-    color: var(--on-accent);
-    box-shadow: 0 0 0 4px rgb(var(--accent-rgb) / 0.1);
-  }
-  .op.hors {
-    opacity: 0.45;
-    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.12);
-  }
-  .op[aria-pressed="true"] {
-    outline: 2px solid rgb(var(--accent-rgb) / 0.55);
-    outline-offset: 3px;
-  }
-  .op:focus-visible {
-    outline: 2px solid var(--focus, var(--accent-text));
-    outline-offset: 3px;
-  }
-  @media (hover: hover) {
-    .op:hover {
-      opacity: 1;
-      box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.6);
-    }
-    .op.prise:hover {
-      box-shadow: 0 0 0 4px rgb(var(--accent-rgb) / 0.22);
-    }
-  }
-  .nomore {
-    margin-inline-start: auto;
-    padding: 4px 10px;
-    border-radius: var(--r-pill);
-    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.14);
-    font-size: var(--fs-micro);
-    opacity: 0.35;
-    transition:
-      opacity 260ms var(--ease-out),
-      color 260ms var(--ease-out);
-  }
-  .nomore.atteint {
-    opacity: 1;
-    color: var(--text-cool);
-  }
-  .gonerow {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-3) var(--sp-4);
-    border-radius: var(--r-lg);
-    background: rgb(var(--accent-rgb) / 0.05);
-    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.2);
-  }
-  .dust {
-    flex: none;
-    width: 64px;
-    height: 22px;
-    background: radial-gradient(circle, var(--accent-text) 0 1.6px, transparent 2px) 0 0 / 8px 8px;
-    -webkit-mask-image: linear-gradient(90deg, #000, transparent);
-    mask-image: linear-gradient(90deg, #000, transparent);
-  }
-  .gone {
-    color: var(--accent-text);
-    font-weight: 650;
-  }
-  .early {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-    padding-block-start: var(--sp-4);
-    border-block-start: 1px dashed rgb(var(--fg-rgb) / 0.12);
-  }
-  .early .rl {
-    flex-basis: 100%;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 12px;
-    border-radius: var(--r-pill);
-    background: rgb(var(--fg-rgb) / 0.04);
-    box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.1);
-  }
-  .chip :global(svg) {
-    color: var(--info);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .life .fill {
-      animation: vie 12s var(--ease-in-out) infinite;
-    }
-    .life:not(:global(.joue)) .fill {
-      animation-play-state: paused;
-    }
-  }
-  @keyframes vie {
-    0% {
-      transform: scaleX(0);
-    }
-    80%,
-    92% {
-      transform: scaleX(1);
-    }
-    100% {
-      transform: scaleX(1);
-      opacity: 0;
-    }
+  .life .head,
+  .rules {
+    width: min(100%, 46rem);
   }
   .rules {
     display: grid;
@@ -844,36 +586,7 @@
     color: var(--text-cool-2);
     line-height: 1.55;
   }
-  .endp {
-    margin: 0;
-    padding: var(--sp-3) var(--sp-4);
-    border-radius: var(--r-md);
-    background: rgb(var(--accent-rgb) / 0.06);
-    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.2);
-    color: var(--text-cool);
-    font-size: 0.9375rem;
-  }
 
-  /* Téléphone et tablette : le titre et sa phrase, puis le schéma, puis les règles (retour du
-     propriétaire, 2 décembre : tout le texte avant le schéma faisait un pavé). Mêmes textes que
-     sur ordinateur, seul l'ordre change. */
-  @media (max-width: 1023px) {
-    .life {
-      row-gap: var(--sp-6);
-    }
-    .ltx {
-      display: contents;
-    }
-    .ltx > .head {
-      order: -1;
-    }
-    .rules {
-      order: 1;
-    }
-    .endp {
-      order: 2;
-    }
-  }
 
   /* ---------- Grande typographie : on n'a pas à nous croire sur parole ---------- */
   .big {
@@ -1008,9 +721,6 @@
   /* Petits téléphones (320 à 359 px) : les cinq ouvertures (5 × 44 px) tiennent sur une ligne,
      au lieu de laisser la cinquième seule sous les autres. */
   @media (max-width: 359px) {
-    .track {
-      padding-inline: var(--sp-4);
-    }
     /* « https://shhgone.com/s » sur une seule ligne (le « s » final passait seul à la ligne). */
     .lk-a,
     .lk-b {
@@ -1044,6 +754,18 @@
     }
     .card-relief {
       border: 1px solid CanvasText;
+    }
+  }
+  /* Téléphone (retour du propriétaire du 12 décembre) : « Ce qui reste hors de notre portée »
+     simplifié ; le lien coupé en deux reste, avec ce que le serveur ne voit jamais. Le détail de ce
+     qu'il voit et garde est sur la page Sécurité (lien « Tous les détails de sécurité »). */
+  @media (max-width: 767px) {
+    .sv-col.keep,
+    .sv-col.live {
+      display: none;
+    }
+    .prow p {
+      display: none;
     }
   }
 </style>
