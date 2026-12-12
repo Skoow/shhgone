@@ -3,6 +3,7 @@ package limits
 import (
 	"net/netip"
 	"strconv"
+	"sync"
 )
 
 // Limites du compte (conception du compte §8.8, §21.5, §21.11 ; conception du compte par passkey
@@ -117,6 +118,33 @@ func (l *Limiter) AllowEchecConnexion(ip netip.Addr) bool {
 	l.rotateLocked(l.now())
 	k64, k48 := l.keyLocked(ip)
 	return l.echec64[k64] < EchecsConnexionPer64 && l.echec48[k48] < EchecsConnexionPer48
+}
+
+// ReserverEchecConnexion : comme AllowEchecConnexion, mais l'essai compte tout de suite comme un
+// échec, sous le même verrou (audit du 12 décembre : plus de requêtes simultanées qui passent
+// toutes entre la vérification et le compte). rendre() le retire (connexion réussie ou erreur qui
+// n'est pas un échec d'identifiants), une seule fois ; après le changement d'heure, il ne touche
+// que les compteurs de l'heure passée, déjà oubliés.
+func (l *Limiter) ReserverEchecConnexion(ip netip.Addr) (rendre func(), ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	k64, k48 := l.keyLocked(ip)
+	m64, m48 := l.echec64, l.echec48
+	if m64[k64] >= EchecsConnexionPer64 || m48[k48] >= EchecsConnexionPer48 {
+		return func() {}, false
+	}
+	m64[k64]++
+	m48[k48]++
+	var une sync.Once
+	return func() {
+		une.Do(func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			m64[k64]--
+			m48[k48]--
+		})
+	}, true
 }
 
 // NoterEchecConnexion : un échec de connexion (ou de réauthentification) par passkey depuis ip.

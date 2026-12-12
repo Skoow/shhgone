@@ -237,6 +237,12 @@ func (o *OxaPay) relire(ctx context.Context, id string) ([]Evenement, error) {
 	if t := statutDe(texte(d, "type")); t != "" && t != "invoice" {
 		return nil, nil
 	}
+	// Bac à sable (défense en profondeur, audit du 12 décembre) : une facture d'essai ne crédite
+	// jamais un service réel, ni l'inverse ; le champ absent ne décide rien (deploy/commun.sh
+	// refuse déjà SHH_PAIEMENT_ESSAI=1 hors préproduction).
+	if b, ok := d["sandbox"].(bool); ok && b != o.essai {
+		return nil, nil
+	}
 	ev := Evenement{Ref: id}
 	avecCommande(&ev, texte(d, "order_id"))
 	if !ev.AvecCommande {

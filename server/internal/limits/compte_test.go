@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -410,5 +411,55 @@ func TestConnexionDebutPar48(t *testing.T) {
 	now = t0.Add(time.Minute)
 	if !l.AllowConnexionDebut(ip("2001:db8:7:ffff::1")) {
 		t.Fatal("plafond du /48 non oublié à la minute")
+	}
+}
+
+// Essais simultanés (audit du 12 décembre) : jamais plus de 20 passent dans l'heure, même tous en
+// même temps ; un essai rendu (connexion réussie) libère sa place, une seule fois.
+func TestReserverEchecConnexion(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	a := ip("192.0.2.1")
+	var mu sync.Mutex
+	var rendus []func()
+	var wg sync.WaitGroup
+	for range 200 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if r, ok := l.ReserverEchecConnexion(a); ok {
+				mu.Lock()
+				rendus = append(rendus, r)
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if len(rendus) != EchecsConnexionPer64 {
+		t.Fatalf("%d essais simultanés passés, %d attendus", len(rendus), EchecsConnexionPer64)
+	}
+	if _, ok := l.ReserverEchecConnexion(a); ok {
+		t.Fatal("essai permis au-delà de la limite")
+	}
+	rendus[0]()
+	rendus[0]() // une seule fois
+	if _, ok := l.ReserverEchecConnexion(a); !ok {
+		t.Fatal("place rendue non reprise")
+	}
+	if _, ok := l.ReserverEchecConnexion(a); ok {
+		t.Fatal("un essai rendu deux fois a libéré deux places")
+	}
+	now = t0.Add(time.Hour)
+	r, ok := l.ReserverEchecConnexion(a)
+	if !ok {
+		t.Fatal("essais non oubliés à l'heure suivante")
+	}
+	now = t0.Add(2 * time.Hour)
+	rendus[1]() // heure passée : ne touche plus l'heure en cours
+	r()
+	for i := range EchecsConnexionPer64 {
+		if _, ok := l.ReserverEchecConnexion(a); !ok {
+			t.Fatalf("essai %d refusé dans une heure neuve", i)
+		}
 	}
 }

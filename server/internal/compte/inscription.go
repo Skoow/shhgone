@@ -217,9 +217,16 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 		return Ouverture{}, ErrRequete
 	}
 	now := s.now()
-	if !s.lim.AllowEchecConnexion(ip) {
+	rendre, ok := s.lim.ReserverEchecConnexion(ip)
+	if !ok {
 		return Ouverture{}, ErrLimit{heureSuivante(now)}
 	}
+	echec := false
+	defer func() {
+		if !echec {
+			rendre()
+		}
+	}()
 	s.mu.Lock()
 	e := s.et.trouverLocked(jeton, etapeConnexion, now)
 	s.et.retirerLocked(jeton)
@@ -229,7 +236,7 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 	}
 	h, credID, n, err := s.wa.verifierAssertion(e.defi, credential, s.chercherConnexion, nil, nil)
 	if errors.Is(err, ErrIdentifiants) {
-		s.lim.NoterEchecConnexion(ip)
+		echec = true // l'essai réservé reste compté
 		s.cpt.echecs.Add(1)
 	}
 	if err != nil {

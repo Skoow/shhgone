@@ -137,9 +137,16 @@ func (s *Service) ReauthFin(ip netip.Addr, c Courante, but But, jeton [32]byte, 
 		return nil, ErrEtape
 	}
 	now := s.now()
-	if !s.lim.AllowEchecConnexion(ip) {
+	rendre, ok := s.lim.ReserverEchecConnexion(ip)
+	if !ok {
 		return nil, ErrLimit{heureSuivante(now)}
 	}
+	echec := false
+	defer func() {
+		if !echec {
+			rendre()
+		}
+	}()
 	s.mu.Lock()
 	e := s.et.trouverLocked(jeton, but.sorte(), now)
 	if e != nil && e.h == c.H {
@@ -158,7 +165,7 @@ func (s *Service) ReauthFin(ip netip.Addr, c Courante, but But, jeton [32]byte, 
 	_, cred, n, err := s.wa.verifierAssertion(e.defi, credential, nil, &c.H, ps)
 	if err != nil {
 		if errors.Is(err, ErrIdentifiants) {
-			s.lim.NoterEchecConnexion(ip)
+			echec = true // l'essai réservé reste compté
 			s.cpt.echecs.Add(1)
 		}
 		return nil, err

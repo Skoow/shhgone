@@ -201,10 +201,20 @@ www.{$SHH_DOMAIN} {
 	# retiré ici, sur le port 80 et dans handle_errors (rien ne dit quel logiciel répond). Tous
 	# les en-têtes de sécurité (CSP, HSTS, etc.) viennent du serveur Go (server/internal/api/
 	# headers.go) : ne pas les répéter ici, ils seraient en double.
-	# Les réponses que Caddy fabrique lui-même (413, 502) sont vides : elles reçoivent seulement
-	# HSTS et nosniff, dans handle_errors ci-dessous.
+	# Les réponses que Caddy fabrique lui-même (413, 502) sont vides : elles reçoivent les
+	# en-têtes stricts dans handle_errors ci-dessous.
 	header -Via
 	header -Server
+	# Réponses que net/http écrit avant tout gestionnaire Go (400 requête mal formée, 431
+	# en-têtes trop gros) : sans les en-têtes de headers.go. « ? » ne pose une valeur que si le
+	# serveur Go n'en a pas mis : rien en double, rien de changé ailleurs (audit du 12 décembre).
+	header {
+		?Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		?X-Content-Type-Options nosniff
+		?X-Frame-Options DENY
+		?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		?Referrer-Policy no-referrer
+	}
 
 	# 413 de request_body, 502 du proxy : la réponse d'erreur, sans « Server » ; rien n'est
 	# écrit dans le corps (vide, comme sans ce bloc).
@@ -212,6 +222,10 @@ www.{$SHH_DOMAIN} {
 		header -Server
 		header Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		header X-Content-Type-Options nosniff
+		header X-Frame-Options DENY
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		header Referrer-Policy no-referrer
+		header Cache-Control no-store
 	}
 
 	# Barrière de préproduction (plus haut) : vide en production.

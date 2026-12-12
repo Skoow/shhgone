@@ -172,6 +172,7 @@ func TestOxaPayRelecture(t *testing.T) {
 		"accepté à la main (_)": {infoOxa("manual_accept", "7", "EUR", cmdTest.String()), Confirme, 0, "eur"},
 		"expiré":                {infoOxa("Expired", "7", "EUR", cmdTest.String()), NonAbouti, 0, ""},
 		"couverture permise":    {strings.Replace(infoOxa("paid", "7", "EUR", cmdTest.String()), `"under_paid_coverage":0`, `"under_paid_coverage":2.5`, 1), Confirme, 0, "eur"},
+		"hors bac à sable":      {strings.Replace(infoOxa("paid", "7", "EUR", cmdTest.String()), `"mixed_payment":false`, `"mixed_payment":false,"sandbox":false`, 1), Confirme, 700, "eur"},
 	}
 	for nom, c := range cas {
 		evs, err := lire(c.rep)
@@ -193,6 +194,7 @@ func TestOxaPayRelecture(t *testing.T) {
 		"statut inconnu":   infoOxa("Confirming", "7", "EUR", cmdTest.String()),
 		"autre commande":   infoOxa("paid", "7", "EUR", "ORD-12345"),
 		"adresse statique": strings.Replace(infoOxa("paid", "7", "EUR", cmdTest.String()), `"type":"invoice"`, `"type":"static_address"`, 1),
+		"bac à sable":      strings.Replace(infoOxa("paid", "7", "EUR", cmdTest.String()), `"mixed_payment":false`, `"mixed_payment":false,"sandbox":true`, 1),
 	} {
 		if evs, err := lire(rep); err != nil || len(evs) != 0 {
 			t.Errorf("%s : %v %v", nom, evs, err)
