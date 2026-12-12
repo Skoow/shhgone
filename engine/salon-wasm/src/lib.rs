@@ -33,8 +33,8 @@ use js_sys::{Array, Function, Object, Reflect, Uint8Array};
 use shhdrop_core::format::MAX_SAFE;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
-    self as salon, EnTete, Enveloppe, Etat, Evenement, Graine, IdMessage, Message, ProfilSigne,
-    RefPiece, Regle, SortePiece, SorteSignal,
+    self as salon, Activite, EnTete, Enveloppe, Etat, Evenement, Graine, IdMessage, Message,
+    ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -58,6 +58,8 @@ export type Message =
   | { k: "modif"; cible: Uint8Array; x: string }
   | { k: "retrait"; cible: Uint8Array }
   | { k: "ecrit" }
+  /** Action en cours (volatile) : enregistre un vocal, envoie un fichier. */
+  | { k: "activite"; a: "vocal" | "fichier" }
   /** Appels (conception des appels), volatils. `appel` : identifiant de l'appel, 16 octets. Présence : envoyée à l'entrée puis à intervalle régulier. */
   | { k: "appel_present"; appel: Uint8Array; video: boolean; muet?: boolean }
   /** `gratuit` : l'appel gratuit (2 min) est fini pour celui qui part (campagne d'essais, APPELS-10). */
@@ -325,6 +327,9 @@ fn lire_message(m: &JsValue) -> Option<Message> {
             cible: id("cible")?,
         },
         "ecrit" => Message::Ecrit,
+        "activite" => Message::Activite {
+            a: Activite::depuis_nom(&texte(m, "a")?)?,
+        },
         "appel_present" => Message::AppelPresent {
             appel: id("appel")?,
             video: get(m, "video").as_bool()?,
@@ -482,6 +487,10 @@ fn message_js(m: &Message) -> Object {
             set(&o, "cible", id_js(cible));
         }
         Message::Ecrit => k(&o, "ecrit"),
+        Message::Activite { a } => {
+            k(&o, "activite");
+            set(&o, "a", a.nom());
+        }
         Message::AppelPresent { appel, video, muet } => {
             k(&o, "appel_present");
             set(&o, "appel", id_js(appel));

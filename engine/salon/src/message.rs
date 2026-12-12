@@ -155,6 +155,31 @@ pub struct ProfilSigne {
     pub sig: [u8; 64],
 }
 
+/// Action en cours montrée aux autres membres (`Message::Activite`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Activite {
+    /// Enregistre un message vocal.
+    Vocal,
+    /// Envoie un fichier (photo, vidéo, document).
+    Fichier,
+}
+
+impl Activite {
+    pub fn nom(self) -> &'static str {
+        match self {
+            Activite::Vocal => "vocal",
+            Activite::Fichier => "fichier",
+        }
+    }
+    pub fn depuis_nom(s: &str) -> Option<Activite> {
+        match s {
+            "vocal" => Some(Activite::Vocal),
+            "fichier" => Some(Activite::Fichier),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
     Texte {
@@ -186,6 +211,11 @@ pub enum Message {
         cible: IdMessage,
     },
     Ecrit,
+    /// « enregistre un vocal… », « envoie un fichier… » (lot 4, 12 décembre) : volatile, comme
+    /// `Ecrit`. Sorte à part : un moteur plus ancien l'ignore (sorte inconnue) au lieu de la refuser.
+    Activite {
+        a: Activite,
+    },
     Recu {
         ids: Vec<IdMessage>,
     },
@@ -391,6 +421,7 @@ fn verifier(e: &Enveloppe) -> Result<()> {
         }
         Message::Retrait { .. }
         | Message::Ecrit
+        | Message::Activite { .. }
         | Message::AppelPresent { .. }
         | Message::AppelFin { .. }
         | Message::AppelRefus { .. }
@@ -526,6 +557,10 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
             cle_id(w, "cible", cible)?;
         }
         Message::Ecrit => k(w, "ecrit")?,
+        Message::Activite { a } => {
+            k(w, "activite")?;
+            cle_texte(w, "a", a.nom())?;
+        }
         Message::AppelPresent { appel, video, muet } => {
             k(w, "appel_present")?;
             cle_id(w, "c", appel)?;
@@ -900,6 +935,9 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
             cible: id(o, "cible")?,
         },
         "ecrit" => Message::Ecrit,
+        "activite" => Message::Activite {
+            a: Activite::depuis_nom(&texte(o, "a")?).map_or_else(invalide, Ok)?,
+        },
         "appel_present" => Message::AppelPresent {
             appel: id(o, "c")?,
             video: match prendre(o, "video")? {
@@ -1032,6 +1070,7 @@ pub fn est_volatile(m: &Message) -> bool {
     matches!(
         m,
         Message::Ecrit
+            | Message::Activite { .. }
             | Message::AppelPresent { .. }
             | Message::AppelFin { .. }
             | Message::AppelSonne { .. }
@@ -1103,6 +1142,10 @@ mod tests {
             },
             Message::Retrait { cible: [5; 16] },
             Message::Ecrit,
+            Message::Activite { a: Activite::Vocal },
+            Message::Activite {
+                a: Activite::Fichier,
+            },
             Message::Recu { ids: vec![[6; 16]] },
             Message::Vu {
                 ids: (0..50u8).map(|i| [i; 16]).collect(),
@@ -1373,6 +1416,16 @@ mod tests {
             );
         }
         assert_eq!(accepte(r#""k":"ecrit""#), Message::Ecrit);
+        assert_eq!(
+            accepte(r#""k":"activite","a":"vocal""#),
+            Message::Activite { a: Activite::Vocal }
+        );
+        assert_eq!(
+            accepte(r#""k":"activite","a":"fichier""#),
+            Message::Activite {
+                a: Activite::Fichier
+            }
+        );
     }
 
     #[test]
@@ -1782,6 +1835,7 @@ mod tests {
             let attendu = matches!(
                 m,
                 Message::Ecrit
+                    | Message::Activite { .. }
                     | Message::Recu { .. }
                     | Message::Vu { .. }
                     | Message::PieceOuverte { .. }

@@ -189,3 +189,12 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
 - Salons : le message de l'invitée n'arrive pas chez le créateur dans les captures (même famille que le bug
   de synchro ordinateur ↔ téléphone).
 
+
+## Décisions du propriétaire (12 décembre, après l'audit)
+- Animations : sobres, avec une signature (dissolution à l'effacement partout, animation d'accueil jouée une fois,
+  transitions ≈ 200 ms, CSS et transitions Svelte seulement, coupées par « réduire les animations »).
+- Notes vocales : limiter le nombre de notes en cours par membre et par /64 (faille moyenne de l'audit, point 12).
+- Ordre après validation du lot 4 : bugs d'abord (appels non reçus, synchro ordinateur ↔ téléphone, appel hors
+  conversation, e-mails), puis le reste.
+- Relier Partage et Salons (« Demander un fichier », « Partage avec réponse », liste Activité commune, contacts
+  dans le coffre) : proposé, sans réponse ; à reposer.

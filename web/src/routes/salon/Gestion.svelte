@@ -17,7 +17,6 @@
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
   import CopyField from "../../ui/CopyField.svelte";
   import QrCode from "../../ui/QrCode.svelte";
-  import ReportSheet from "../../ui/ReportSheet.svelte";
 
   const vue = S.vue;
   const lang = $derived(getLang());
@@ -30,7 +29,6 @@
   let places = $state(vue.places);
   let duree = $state<Duree>(24);
   let message = $state("");
-  let signalement = $state(false);
   // Durées du renouvellement (décision du propriétaire du 6 décembre) : celles de l'offre gardée
   // sur cet appareil (3 jours : Plus ; 7 jours : Pro) ; les autres visibles, inactives, avec le nom
   // de l'offre. Le serveur vérifie l'offre du compte créateur (409 palier).
@@ -133,17 +131,8 @@
       <div><Button variant="danger" dense disabled={destructionEnCours} onpress={detruire}>{t("common.retry")}</Button></div>
     {/if}
   {/if}
-  <!-- « Quitter le salon » : dans le « ⋮ » de l'en-tête seulement (9 décembre, J2 et K1). -->
-  <!-- Signaler (2 décembre) : bouton à part, jamais pour le créateur ; la feuille de signalement
-       (catégories) dit qu'on quitte le salon en signalant (une voix par place : le jeton est
-       oublié aussitôt, §39.5). -->
-  {#if !vue.createur}
-    <Button variant="ghost" onpress={() => void (signalement = true)}>{t("salon.report.open")}</Button>
-  {/if}
+  <!-- « Quitter le salon » et « Signaler ce salon » (membre) : dans le ⋮ (lot 4, 12 décembre). -->
 </section>
-{#if !vue.createur}
-  <ReportSheet bind:open={signalement} sorte="salon" onconfirm={async (c) => ((await S.quitterEtSignaler(c)) ? null : t("salon.gestion.err.generique"))} />
-{/if}
 
 <style>
   .bloc {

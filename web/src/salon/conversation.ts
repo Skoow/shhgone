@@ -138,6 +138,8 @@ export class Conversation {
   membres: number[] = [];
   /** « Écrit » : siège → fin de l'indication (ms, horloge de l'appareil). */
   readonly ecrit = new Map<number, number>();
+  /** Ce que fait chaque siège de `ecrit` : écrit, enregistre un vocal, envoie un fichier (lot 4). */
+  readonly activites = new Map<number, "texte" | "vocal" | "fichier">();
   /** Notre pseudonyme refusé (déjà pris par un siège antérieur) : l'écran renvoie au champ. */
   pseudoRefuse = false;
   createurSiege = 0;
@@ -514,8 +516,10 @@ export class Conversation {
         return null;
       }
       case "ecrit":
+      case "activite":
         if (autre) {
           this.ecrit.set(siege, this.maintenant() + 6_000);
+          this.activites.set(siege, m.k === "activite" ? m.a : "texte");
           this.#change();
         }
         return null;
@@ -902,6 +906,11 @@ export class Conversation {
   }
 
   // --- Lecture -----------------------------------------------------------------------------------
+
+  /** Ce que fait un siège qui « écrit » : texte, vocal ou fichier. */
+  activite(siege: number): "texte" | "vocal" | "fichier" {
+    return this.activites.get(siege) ?? "texte";
+  }
 
   /** Sièges qui écrivent en ce moment (hors soi). */
   ecrivent(): number[] {

@@ -31,8 +31,9 @@ pub use groupe::{
     nouvelle_identite,
 };
 pub use message::{
-    CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, ProfilSigne, RefPiece, SIGNAL_MAX,
-    SIGNAL_MORCEAUX, SortePiece, SorteSignal, decoder, encoder, est_volatile, nouvel_id,
+    Activite, CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, ProfilSigne, RefPiece,
+    SIGNAL_MAX, SIGNAL_MORCEAUX, SortePiece, SorteSignal, decoder, encoder, est_volatile,
+    nouvel_id,
 };
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{

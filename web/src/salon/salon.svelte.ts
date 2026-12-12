@@ -2048,7 +2048,10 @@ function envoyerBlob(x: Session, donnees: Blob, p: { nom: string; mime: string; 
     executer: async (signal, phase) => {
       const c = x.client;
       if (!c || s !== x) throw new Error("fini");
-      const ref = await envoyerPiece(net(), c.jeton, donnees, { nom: p.nom, mime: p.mime, vocal: p.vocal, progres: (f) => conv.progresPiece(local, f), phase, signal });
+      const ref = await envoyerPiece(net(), c.jeton, donnees, { nom: p.nom, mime: p.mime, vocal: p.vocal, progres: (f) => {
+          conv.progresPiece(local, f);
+          if (!p.vocal) c.activite("fichier");
+        }, phase, signal });
       if (signal.aborted || s !== x) {
         ref.r.fill(0);
         throw new DOMException("Aborted", "AbortError");
@@ -2469,6 +2472,11 @@ export async function renouveler(h: Duree): Promise<string | null> {
 /** « En train d'écrire » : une trame au plus par top de la grille de 2,5 s (client.ts ECRIT_MS). */
 export function ecrit(): void {
   s?.client?.ecrit();
+}
+
+/** « Enregistre un vocal… » ou « envoie un fichier… » chez les autres membres (lot 4). */
+export function activite(a: "vocal" | "fichier"): void {
+  s?.client?.activite(a);
 }
 
 /**

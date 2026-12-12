@@ -1566,6 +1566,16 @@ export class ClientSalon {
     });
   }
 
+  #activiteMs = -Infinity;
+  /** « Enregistre un vocal… », « envoie un fichier… » : volatile, une trame toutes les 3 s au plus
+   *  (l'appelant le redit tant que l'action dure ; chez les autres, elle s'efface après 6 s). */
+  activite(a: "vocal" | "fichier"): void {
+    const t = this.#deps.horloge.maintenant();
+    if (t - this.#activiteMs < 3_000 || !this.dansLeGroupe() || !this.#rattrape) return;
+    this.#activiteMs = t;
+    this.#volatil({ k: "activite", a });
+  }
+
   /** « Écrit » prévu et pas encore parti : abandonné (message envoyé). */
   annulerEcrit(): void {
     this.#ecritTimer?.();

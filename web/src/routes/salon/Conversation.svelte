@@ -26,6 +26,7 @@
   import MenuMessage, { type ActionMessage } from "./MenuMessage.svelte";
   import { menuSalon, messagerie, noterApercu, salonOuvert } from "./ouvert.svelte";
   import Chiffrement from "./Chiffrement.svelte";
+  import ReportSheet from "../../ui/ReportSheet.svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { navigate, pagePrecedente } from "../../app/router.svelte";
   import Appel from "./Appel.svelte";
@@ -36,7 +37,7 @@
   import { texteEchec } from "./echec";
   import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
-  import { ArrowDown, Bell, ChevronLeft, BellOff, Camera, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, KeyRound, Lock, LogOut, Pencil, Phone, PhoneOff, Plus, Reply, ShieldCheck, Trash2, Send, SlidersHorizontal, Smile, Timer, TriangleAlert, UserPlus, UserX, Video, X } from "../../ui/Icon";
+  import { ArrowDown, Bell, ChevronLeft, Flag, BellOff, Camera, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, KeyRound, Lock, LogOut, Pencil, Phone, PhoneOff, Plus, Reply, ShieldCheck, Trash2, Send, SlidersHorizontal, Smile, Timer, TriangleAlert, UserPlus, UserX, Video, X } from "../../ui/Icon";
   import { resteTexte } from "../../salon/limite-texte";
   import { inserer, mentionEnCours, suggestions } from "../../salon/mentions";
   import { accusesAlbum, albumsDe, ALBUM_CASES, rangs, sorteJour } from "./fil";
@@ -64,7 +65,7 @@
   const ecrivent = $derived((void vue.rev, void maintenant, conv.ecrivent()));
   /** « Lina écrit… », « Lina, Noé écrivent… » (sous-titre de l'en-tête, H2). */
   const texteEcrivent = $derived(
-    ecrivent.length === 1 ? t("salon.room.typing.un", { nom: nom(ecrivent[0]!) }) : ecrivent.length <= 3 ? t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") }) : t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 }),
+    ecrivent.length === 1 ? `${nom(ecrivent[0]!)} ${t(`salon.room.action.${conv.activite(ecrivent[0]!)}`)}…` : ecrivent.length <= 3 ? t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") }) : t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 }),
   );
   /** Pastille du salon dans l'en-tête : l'initiale de son nom. */
   const initialeSalon = $derived([...(vue.nom ?? "").trim()][0]?.toLocaleUpperCase(lang) ?? "#");
@@ -326,6 +327,8 @@
   }
   /** Fenêtre « Chiffrement de bout en bout » (cadenas à côté du nom). */
   let chiffrement = $state(false);
+  /** « Signaler ce salon » (membre) : feuille de signalement, puis départ. */
+  let signalement = $state(false);
   /** Membres en ligne montrés sous le nom (ordinateur) : 5 pastilles au plus. */
   const pastillesEnLigne = $derived(autres.filter((m) => m.enLigne).slice(0, 5));
   /** Peu de monde en ligne : les pseudos ; plus de 3 autres : le nombre (vous compris). */
@@ -335,6 +338,7 @@
     if (en.length <= 3) return t("salon.room.online.noms", { noms: en.map((m) => m.nom).join(", ") });
     return t("salon.room.online", { n: enLigne });
   });
+  const texteEnLigneCourt = $derived(pastillesEnLigne.length === 0 ? t("salon.room.online.seul") : autres.filter((m) => m.enLigne).length > 5 ? t("salon.room.online", { n: enLigne }) : t("salon.room.online.court"));
   // Écart groupe / serveur.
   const fantomes = $derived((void vue.rev, void maintenant, conv.encoreDansLeGroupe()));
 
@@ -1127,7 +1131,10 @@
     {/if}
     <div class="contenu">
       <div class="rang">
-        <div class={["bulle", { media, findevie: dc !== null && dc.resteMs > 0 && dc.resteMs <= FIN_DE_VIE_MS, mentionne }]}>
+        <div class={["bulle", { media, findevie: dc !== null && dc.resteMs > 0 && dc.resteMs <= FIN_DE_VIE_MS, mentionne, minutee: dc !== null }]}>
+          <!-- Temps avant effacement (lot 4, 12 décembre) : petite pastille posée sur le coin haut
+               droit de la bulle, à part de l'heure et des coches. -->
+          {#if dc}<span class={["minuteur", { attente: dc.resteMs === 0 }]} data-decompte><Hourglass size={11} strokeWidth={2} aria-hidden="true" /><span aria-hidden="true">{dc.court}</span><span class="sr-only">{dc.long}</span></span>{/if}
           {#if !e.moi && premier && !album}
             <!-- Haut de la bulle : l'auteur seul (5 décembre : le temps avant effacement est passé
                  dans la ligne de l'heure, comme la vitrine et les messageries ; une ligne de moins). -->
@@ -1156,7 +1163,6 @@
             {#if e.echec === "trop_grand" && !e.piece && e.texte}<Button variant="secondary" dense onpress={() => enFichier(e.texte)}>{t("salon.room.toolong.txt")}</Button>{/if}{/if}
           <!-- Bas de la bulle, à droite : « modifié », heure, puis accusés (nos messages). -->
           <p class="meta">
-            {#if dc}<span class={["minuteur", { attente: dc.resteMs === 0 }]} data-decompte><Hourglass size={11} strokeWidth={2} aria-hidden="true" /><span aria-hidden="true">{dc.court}</span><span class="sr-only">{dc.long}</span></span><span class="sep-m" aria-hidden="true">·</span>{/if}
             {#if e.modifie && !e.retire}<span class="modifie">{t("salon.room.edited")}</span>{/if}
             <time>{formatClock(e.heureMs, lang)}</time>
             {#if e.moi}
@@ -1249,11 +1255,15 @@
             <span class="ecrit" data-etat-ecrit>{texteEcrivent}</span>
           {:else}
             <span class="qui-en-ligne" data-en-ligne-texte>{texteEnLigne}</span>
+            <!-- Téléphone : les pastilles disent qui ; le texte se réduit. -->
+            <span class="qui-court" aria-hidden="true">{texteEnLigneCourt}</span>
           {/if}
-          <span class="sep" aria-hidden="true">·</span>
-          <span class={["reste", "num", { bientot: reste < 3600 }]} title={t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })} data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="sr-only">{t("salon.room.expires", { duree: "" })}</span>{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span>
           <!-- Son coupé (CONV-8) : jusqu'à quand, et un toucher le réactive. -->
           {#if silencieux}<span class="sep" aria-hidden="true">·</span><button type="button" class="muet" title={texteSilence} aria-label={vue.silence === SILENCE_TOUJOURS ? t("salon.son.reactiver.toujours") : t("salon.son.reactiver.jusqua", { heure: formatClock(vue.silence, lang) })} onclick={() => S.silencieux(null)}><BellOff size={12} strokeWidth={2} aria-hidden="true" />{#if vue.silence !== SILENCE_TOUJOURS}<span class="jusqua" aria-hidden="true">{formatClock(vue.silence, lang)}</span>{/if}</button>{/if}
+        </p>
+        <!-- 3e ligne : temps qui reste avant l'effacement du salon (lot 4, 12 décembre). -->
+        <p class="fin-salon">
+          <span class={["reste", { bientot: reste < 3600 }]} data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" />{t("salon.room.fin", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}</span>
         </p>
       </div>
     </div>
@@ -1296,6 +1306,9 @@
           <!-- « Détruire le salon » : dans les Paramètres seulement (lot 4, 12 décembre). -->
           {#if !vue.createur}
             <li class="sep" role="separator"></li>
+            <!-- Signaler (2 décembre) : jamais pour le créateur ; la feuille dit qu'on quitte le salon
+                 en signalant (une voix par place : le jeton est oublié aussitôt, §39.5). -->
+            <li><button type="button" class="danger" aria-haspopup="dialog" onclick={() => option(() => (signalement = true))} data-opt-signaler><Flag size={18} aria-hidden="true" />{t("salon.report.open")}</button></li>
             <li><button type="button" class="danger" aria-haspopup="dialog" onclick={() => option(() => (confirmerQuitter = true))} data-opt-quitter><LogOut size={18} aria-hidden="true" />{t("salon.room.quit")}</button></li>
           {/if}
         </ul>
@@ -1359,13 +1372,22 @@
              la dernière bulle), sur une place réservée (rien ne bouge quand il apparaît). À
              plusieurs, une seule ligne : « Noé, Inès sont en train d'écrire… » (trois noms au
              plus, puis « et N autres »). -->
+        <!-- Lot 4 (12 décembre) : pastilles, pseudo en gras, puis l'action (écrit, enregistre un vocal,
+             envoie un fichier) et trois points qui battent. -->
         <div class="ecrivent" aria-live="polite" data-ecrivent>
-          {#if ecrivent.length === 1}
-            <p>{t("salon.room.typing.un", { nom: nom(ecrivent[0]!) })}</p>
-          {:else if ecrivent.length > 1 && ecrivent.length <= 3}
-            <p>{t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") })}</p>
-          {:else if ecrivent.length > 3}
-            <p>{t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 })}</p>
+          {#if ecrivent.length > 0}
+            {@const premier = ecrivent[0]!}
+            <p class="activite" data-activite={ecrivent.length === 1 ? conv.activite(premier) : "texte"}>
+              <span class="pastilles" aria-hidden="true">{#each ecrivent.slice(0, 3) as s (s)}<span class={`pa c${conv.couleur(s)}`}><Avatar siege={s} nom={nom(s)} taille={20} /></span>{/each}</span>
+              {#if ecrivent.length === 1}
+                <span><strong>{nom(premier)}</strong> {t(`salon.room.action.${conv.activite(premier)}`)}</span>
+              {:else if ecrivent.length <= 3}
+                <span>{t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") })}</span>
+              {:else}
+                <span>{t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 })}</span>
+              {/if}
+              <span class="points" aria-hidden="true"><i></i><i></i><i></i></span>
+            </p>
           {/if}
         </div>
       </div>
@@ -1502,7 +1524,7 @@
           <button type="button" class="rond envoi" aria-label={t("salon.room.send")} onclick={envoyer}><Send size={20} strokeWidth={2} aria-hidden="true" /></button>
         {:else}
           <!-- Vocal enregistré dans la ligne de saisie (Micro.svelte) : maintenir, ou toucher une fois. -->
-          <Micro disabled={creationsFermees()} title={creationsFermees() ? texteBandeau() : undefined} ondone={(v) => S.envoyerVocal(v)} />
+          <Micro disabled={creationsFermees()} title={creationsFermees() ? texteBandeau() : undefined} ondone={(v) => S.envoyerVocal(v)} onenregistre={() => S.activite("vocal")} />
         {/if}
       </div>
     </div>
@@ -1548,6 +1570,9 @@
 </Sheet>
 <Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers /></Sheet>
 <Sheet bind:open={chiffrement} title={t("salon.chiffre.titre")}><Chiffrement /></Sheet>
+{#if !vue.createur}
+  <ReportSheet bind:open={signalement} sorte="salon" onconfirm={async (c) => ((await S.quitterEtSignaler(c)) ? null : t("salon.gestion.err.generique"))} />
+{/if}
 <Sheet bind:open={inviter} title={t("salon.inviter.titre")}><Invitez /></Sheet>
 <!-- Couper le son (CONV-8) : une feuille avec son titre, trois durées et « Annuler ». -->
 <ConfirmDialog bind:open={confirmerRetrait} title={t("salon.room.retract")} message={t("salon.room.retract.confirm")} yesLabel={t("salon.room.retract")} noLabel={t("common.cancel")} danger onyes={() => void (retrait && S.retirer(retrait))} />
@@ -1617,7 +1642,7 @@
     --b-moi-meta: var(--bulle-moi-meta);
     --gout: 40px;
     --marge: clamp(16px, 3vw, 40px);
-    --ecrit-h: 30px;
+    --ecrit-h: 34px;
   }
   /* Téléphone et tablette : plein écran, par-dessus la barre du site, à la hauteur de la partie
      visible (clavier virtuel ouvert compris). */
@@ -1732,20 +1757,32 @@
   }
   /* Qui est en ligne (ordinateur) : petites pastilles qui se chevauchent, puis « N en ligne ». */
   .en-ligne {
+    display: inline-flex;
+    flex: none;
+    padding-inline-start: 5px;
+  }
+  .en-ligne .pa {
+    display: inline-flex;
+    margin-inline-start: -5px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--surface-1);
+  }
+  .qui-court {
     display: none;
   }
-  @media (min-width: 700px) {
-    .en-ligne {
-      display: inline-flex;
-      flex: none;
-      padding-inline-start: 4px;
+  @media (max-width: 699px) {
+    .qui-en-ligne {
+      display: none;
     }
-    .en-ligne .pa {
-      display: inline-flex;
-      margin-inline-start: -5px;
-      border-radius: 50%;
-      box-shadow: 0 0 0 2px var(--surface-1);
+    .qui-court {
+      display: inline;
     }
+  }
+  .fin-salon {
+    display: flex;
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.1rem;
   }
   .qui-en-ligne {
     min-width: 0;
@@ -1787,18 +1824,75 @@
     pointer-events: none;
   }
   .ecrivent p {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     margin: 0;
     justify-self: start;
     max-width: 100%;
-    padding: 2px 10px;
+    padding: 3px 10px 3px 4px;
     border-radius: 999px;
-    background: var(--barre-salon);
-    color: var(--accent-text);
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 1px var(--hair);
+    color: var(--text-2);
     font-size: 0.8125rem;
-    line-height: 1.5;
+    line-height: 1.25rem;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .ecrivent p > span:not(.pastilles, .points) {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+  }
+  .ecrivent strong {
+    color: var(--text);
+    font-weight: 650;
+  }
+  .ecrivent .pastilles {
+    display: inline-flex;
+    flex: none;
+    padding-inline-start: 5px;
+  }
+  .ecrivent .pa {
+    display: inline-flex;
+    margin-inline-start: -5px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px var(--surface-1);
+  }
+  .points {
+    display: inline-flex;
+    flex: none;
+    gap: 3px;
+  }
+  .points i {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--accent-text);
+    animation: battre 1.2s ease-in-out infinite;
+  }
+  .points i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .points i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  @keyframes battre {
+    0%, 60%, 100% {
+      opacity: 0.3;
+      transform: translateY(0);
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-2px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .points i {
+      animation: none;
+      opacity: 0.6;
+    }
   }
   .boutons {
     display: flex;
@@ -2353,14 +2447,25 @@
       inset 3px 0 0 var(--accent-text);
   }
   .minuteur {
+    position: absolute;
+    inset-block-start: -9px;
+    inset-inline-end: 10px;
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    color: var(--text-3);
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 1px var(--hair-2), 0 1px 2px rgb(var(--shadow-rgb) / 0.12);
+    color: var(--text-2);
     font-size: 0.625rem;
-    font-style: italic;
-    line-height: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.05rem;
     white-space: nowrap;
+  }
+  /* Place pour la pastille au-dessus de la bulle. */
+  .bulle.minutee {
+    margin-block-start: 10px;
   }
   /* Fin de vie : la bulle pâlit et se brouille un peu, puis se défait en points (dissoudre). */
   .bulle.findevie {
@@ -2400,8 +2505,7 @@
     line-height: 1rem;
     white-space: nowrap;
   }
-  .moi .meta,
-  .moi .minuteur {
+  .moi .meta {
     color: var(--b-moi-meta);
   }
   .coche {

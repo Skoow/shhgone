@@ -22,8 +22,10 @@
   import type { Voice } from "../../ui/VoiceRecorder.svelte";
   import { ChevronLeft, Mic, Pause, Send, Trash2, X } from "../../ui/Icon";
 
-  type Props = { disabled?: boolean; title?: string; ondone: (v: Voice) => void };
-  let { disabled = false, title, ondone }: Props = $props();
+  /** `onenregistre` : appelé toutes les 3 s pendant l'enregistrement (« enregistre un vocal… »
+   *  chez les autres membres, lot 4). */
+  type Props = { disabled?: boolean; title?: string; ondone: (v: Voice) => void; onenregistre?: () => void };
+  let { disabled = false, title, ondone, onenregistre }: Props = $props();
 
   /** repos ; ouverture du micro ; enregistre ; arrete (limite ou arrière-plan : voix gardée, micro éteint) ; douteux (non nettoyé) ; erreur. */
   type Phase = "repos" | "ouverture" | "enregistre" | "pause" | "fin" | "arrete" | "douteux" | "erreur";
@@ -58,6 +60,12 @@
   const maxMs = SALON_VOCAL_MAX_S * 1000;
 
   const actif = $derived(phase !== "repos");
+  $effect(() => {
+    if (phase !== "enregistre" || !onenregistre) return;
+    onenregistre();
+    const id = setInterval(() => onenregistre?.(), 3_000);
+    return () => clearInterval(id);
+  });
   /** Mouvement réduit : chrono seul, sans onde (I1). */
   let immobile = $state(reducedMotion());
   /** Pause et reprise seulement si le navigateur les connaît (MediaRecorder.pause). */
