@@ -201,3 +201,5 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
 - [ ] Lot 9 : tests unitaires à remettre au niveau des lots 0 à 3 (job `web` rouge sur `main` depuis a77a4827) :
   add-actions, options, Home, Partages, Ready.copies, Compte, content, share-title, OffersCheckout,
   offers-soon, ordre-menus, paid (textes et mises en page changés, pas de défaut trouvé).
+- [ ] Bug vu dans la revue du 12 décembre : le premier message d'un invité (envoyé juste après son entrée,
+  « Salut ! Je suis là. ») n'apparaît ni chez lui ni chez le créateur. À traiter avec la synchro (bugs d'abord).
