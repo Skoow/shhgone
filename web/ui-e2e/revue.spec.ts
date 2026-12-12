@@ -184,6 +184,20 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await shot(g, "invite-membres", false);
     await g.keyboard.press("Escape");
   });
+  await etape("salon-fil", async () => {
+    if (isMobile || !g) return;
+    // Fil de temps (12 décembre) : règle « Dès lu » (30 s), vert, orange, rouge, puis effacement.
+    await menu();
+    await page.locator("[data-opt-params]").click();
+    await page.getByRole("radio", { name: "Dès lu" }).click();
+    await page.keyboard.press("Escape");
+    await page.getByRole("textbox").last().fill("Ce message s'efface 30 s après sa lecture par tous.");
+    await page.keyboard.press("Enter");
+    for (const [ms, nom] of [[6000, "vert"], [12000, "orange"], [9000, "rouge"], [9000, "efface"]] as const) {
+      await page.waitForTimeout(ms);
+      await shot(page, `salon-fil-${nom}`, false);
+    }
+  });
   await etape("salons-liste", async () => {
     if (isMobile) await page.locator("[data-salon-retour]").click();
     await page.waitForTimeout(1000);

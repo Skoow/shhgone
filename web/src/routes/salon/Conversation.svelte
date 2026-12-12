@@ -920,18 +920,21 @@
     return (c === "recu" || c === "envoye") && b.attendus.length > 1 && b.vus.length > 0;
   }
   /** Décompte court d'un message éphémère (« 42 s », « 4 min »), ou null hors décompte. */
-  function decompte(b: Bulle): { court: string; long: string; resteMs: number } | null {
+  function decompte(b: Bulle): { court: string; long: string; resteMs: number; part: number } | null {
     if (b.regle === 0 || b.retire) return null;
     const ef = S.effacement(b, maintenant);
     if (ef.etat !== "rebours") return null;
     // Compte local fini, le serveur n'a pas encore effacé (un lecteur attendu n'a pas lu) : on le
     // dit à l'écran, chez tous (CONV-12, spec v3 §5), au lieu de laisser le minuteur disparaître.
-    if (ef.finMs <= maintenant) return { court: t("salon.room.attente.lecture"), long: t("salon.room.attente.lecture"), resteMs: 0 };
+    if (ef.finMs <= maintenant) return { court: t("salon.room.attente.lecture"), long: t("salon.room.attente.lecture"), resteMs: 0, part: 0 };
     const d = formatDuration((ef.finMs - maintenant) / 1000, lang);
-    return { court: d, long: t("salon.room.rebours", { duree: d }), resteMs: ef.finMs - maintenant };
+    const resteMs = ef.finMs - maintenant;
+    return { court: d, long: t("salon.room.rebours", { duree: d }), resteMs, part: Math.min(1, resteMs / DELAIS_MS[b.regle as 1 | 2 | 3]) };
   }
-  /** Fin de vie d'un message éphémère : ses 6 dernières secondes, la bulle s'estompe peu à peu. */
-  const FIN_DE_VIE_MS = 6_000;
+  /** Délais d'effacement après lecture (moteur, effacement.rs) : la part restante du fil de temps. */
+  const DELAIS_MS = { 1: 30_000, 2: 300_000, 3: 3_600_000 } as const;
+  /** Couleur du fil de temps (choix du propriétaire, 12 décembre) : vert, puis orange, puis rouge. */
+  const teinteFil = (part: number) => (part > 0.4 ? "ok" : part > 0.15 ? "bientot" : "fin");
   /**
    * Message effacé (règle du salon) qui quitte le fil : il se défait en trame de points qui
    * dérive vers le haut, comme l'effet « efface » du site (ui/DestroyedArt.svelte), avec un fondu.
@@ -1131,10 +1134,11 @@
     {/if}
     <div class="contenu">
       <div class="rang">
-        <div class={["bulle", { media, findevie: dc !== null && dc.resteMs > 0 && dc.resteMs <= FIN_DE_VIE_MS, mentionne, minutee: dc !== null }]}>
-          <!-- Temps avant effacement (lot 4, 12 décembre) : petite pastille posée sur le coin haut
-               droit de la bulle, à part de l'heure et des coches. -->
-          {#if dc}<span class={["minuteur", { attente: dc.resteMs === 0 }]} data-decompte><Hourglass size={11} strokeWidth={2} aria-hidden="true" /><span aria-hidden="true">{dc.court}</span><span class="sr-only">{dc.long}</span></span>{/if}
+        <div class={["bulle", { media, mentionne }]}>
+          <!-- Temps avant effacement (choix du propriétaire, 12 décembre) : un fil au pied de la bulle
+               qui se resserre vers le centre, vert puis orange puis rouge ; le texte reste net
+               jusqu'au bout, la bulle se dissout à l'effacement (out:dissoudre). -->
+          {#if dc}<span class={["fil-temps", teinteFil(dc.part)]} style:--part={dc.part} aria-hidden="true" data-decompte></span><span class="sr-only">{dc.long}</span>{/if}
           {#if !e.moi && premier && !album}
             <!-- Haut de la bulle : l'auteur seul (5 décembre : le temps avant effacement est passé
                  dans la ligne de l'heure, comme la vitrine et les messageries ; une ligne de moins). -->
@@ -1164,6 +1168,7 @@
           <!-- Bas de la bulle, à droite : « modifié », heure, puis accusés (nos messages). -->
           <p class="meta">
             {#if e.modifie && !e.retire}<span class="modifie">{t("salon.room.edited")}</span>{/if}
+            {#if dc?.resteMs === 0}<span class="attente-lecture">{dc.court}</span>{/if}
             <time>{formatClock(e.heureMs, lang)}</time>
             {#if e.moi}
               {@const c = conv.coche(e)}
@@ -2446,52 +2451,39 @@
       inset 0 0 0 1px var(--hair),
       inset 3px 0 0 var(--accent-text);
   }
-  .minuteur {
+  /* Fil de temps : se resserre vers le centre (mise à l'échelle depuis le milieu), d'une seconde à
+     l'autre sans à-coup ; vert, orange, rouge. */
+  .fil-temps {
     position: absolute;
-    inset-block-start: -9px;
-    inset-inline-end: 10px;
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: var(--surface-1);
-    box-shadow: inset 0 0 0 1px var(--hair-2), 0 1px 2px rgb(var(--shadow-rgb) / 0.12);
-    color: var(--text-2);
-    font-size: 0.625rem;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.05rem;
-    white-space: nowrap;
+    inset-inline: 12px;
+    inset-block-end: 2px;
+    height: 3px;
+    border-radius: 2px;
+    transform: scaleX(var(--part));
+    transform-origin: center;
+    background: var(--fil);
+    opacity: 0.75;
+    transition:
+      transform 1s linear,
+      background-color 0.8s ease;
+    pointer-events: none;
   }
-  /* Place pour la pastille au-dessus de la bulle. */
-  .bulle.minutee {
-    margin-block-start: 10px;
+  .fil-temps.ok {
+    --fil: #1e9e73;
   }
-  /* Fin de vie : la bulle pâlit et se brouille un peu, puis se défait en points (dissoudre). */
-  .bulle.findevie {
-    animation: findevie 6s linear forwards;
+  .fil-temps.bientot {
+    --fil: #e08a1e;
   }
-  @keyframes findevie {
-    from {
-      opacity: 1;
-      filter: none;
-    }
-    to {
-      opacity: 0.45;
-      filter: saturate(0.3) blur(0.4px);
-    }
+  .fil-temps.fin {
+    --fil: #d64541;
   }
-  .bulle.findevie .minuteur {
-    color: var(--warn);
+  .attente-lecture {
+    color: var(--text-3);
   }
   @media (prefers-reduced-motion: reduce) {
-    .bulle.findevie {
-      animation: none;
-      opacity: 0.7;
+    .fil-temps {
+      transition: none;
     }
-  }
-  .minuteur :global(svg) {
-    flex: none;
   }
   /* Bas de la bulle : « modifié », heure, coches ; sur la dernière ligne du texte s'il y a la place. */
   .meta {
