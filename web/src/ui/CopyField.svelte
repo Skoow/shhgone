@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import { t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
   import { copyText } from "./clipboard";
@@ -16,7 +16,7 @@
    * `oncopied` : appelé après une copie réussie seulement (pas après le repli de copie à la main).
    */
   /** `action` : petit bouton dans la ligne, avant « Copier » (« Générer un autre » du mot de passe). */
-  type Props = { label: string; value: string; whole?: boolean; secret?: boolean; oncopied?: () => void; action?: import("svelte").Snippet; sansCopie?: boolean };
+  type Props = { label: string; value: string; whole?: boolean; secret?: boolean; oncopied?: () => void; action?: Snippet; sansCopie?: boolean };
   let { label, value, whole = false, secret = false, oncopied, action, sansCopie = false }: Props = $props();
   let shown = $state(false);
   const hidden = $derived(secret && !shown);

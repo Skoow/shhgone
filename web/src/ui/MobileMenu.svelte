@@ -301,7 +301,7 @@
     outline-offset: 2px;
   }
   /* Panneau sous l'en-tête, pleine largeur. 9 décembre (A) : verre semi-transparent flouté,
-     accordé à la barre de titre (au lieu d'un fond plein trop sombre) ; 92 % de la surface :
+     accordé à la barre de titre (au lieu d'un fond plein trop sombre) ; 96 % du fond :
      contraste AA du texte même sur un fond blanc ou noir flouté dessous ; repli opaque sans
      backdrop-filter, en contraste renforcé ou en transparence réduite. Ouverture : le panneau
      glisse et s'éclaire, les entrées arrivent l'une après l'autre. */

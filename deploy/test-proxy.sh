@@ -264,11 +264,11 @@ check "413 de Caddy : ni Server, ni Via, corps vide" bash -c "! grep -qiE '^(ser
 check "413 de Caddy : CSP, X-Frame-Options, nosniff, HSTS" bash -c "grep -qi '^content-security-policy: default-src .none.' '$cli/h-413' && grep -qi '^x-frame-options: deny' '$cli/h-413' && grep -qi '^x-content-type-options: nosniff' '$cli/h-413' && grep -qi '^strict-transport-security:' '$cli/h-413'"
 # 431 écrit par net/http avant tout gestionnaire Go (MaxHeaderBytes 16 Kio, plus 4 Kio de marge de Go) : Caddy y ajoute les
 # en-têtes stricts, une seule fois (audit du 12 décembre).
-grand=$(head -c 40000 /dev/zero | tr '\0' a)
+grand=$(head -c 22000 /dev/zero | tr '\0' a)
 # Selon le moment où net/http ferme la connexion, Caddy relaie le 431 ou répond lui-même 502 :
 # les deux doivent porter les en-têtes stricts.
-grandc=$(c -H "X-Grand: $grand" -D "$cli/h-431" -o /dev/null -w '%{http_code}' "$A/")
-check "via Caddy : en-têtes de 40 000 octets → refus 431 ou 502 (reçu $grandc)" \
+grandc=$(c -H "X-Grand: $grand" -D "$cli/h-431" -o /dev/null -w '%{http_code}' "$A/" || true)
+check "via Caddy : en-têtes de 22 000 octets → refus 431 ou 502 (reçu $grandc)" \
 	bash -c "[ '$grandc' = 431 ] || [ '$grandc' = 502 ]"
 check "refus d'en-têtes trop grands : CSP, X-Frame-Options, nosniff, HSTS, une seule fois" bash -c "for h in content-security-policy x-frame-options x-content-type-options strict-transport-security referrer-policy; do [ \$(grep -ci \"^\$h:\" '$cli/h-431') = 1 ] || exit 1; done"
 

@@ -481,7 +481,7 @@ html.kbd-open .dock {
 }
 /* Composant d'information unique (règle « Interface », 11 décembre) : tout bloc d'information
    (p, div) devient un petit bloc doux avec une icône « i » à gauche, partout le même. Icône
-   dessinée en CSS (aucune image : la CSP n'admet pas data: en img-src). Une note dans une ligne
+   dessinée en CSS (aucune image : la CSP refuse les images en URL « data »). Une note dans une ligne
    (span) garde son italique seul. */
 :is(p, div).info-note:not(#_) {
   position: relative;
