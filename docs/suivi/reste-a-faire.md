@@ -203,3 +203,5 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   offers-soon, ordre-menus, paid (textes et mises en page changés, pas de défaut trouvé).
 - [ ] Bug vu dans la revue du 12 décembre : le premier message d'un invité (envoyé juste après son entrée,
   « Salut ! Je suis là. ») n'apparaît ni chez lui ni chez le créateur. À traiter avec la synchro (bugs d'abord).
+- [ ] Effacement après lecture réglable par le créateur seul (décision du propriétaire, 12 décembre) : retirer le
+  sélecteur des « Membres » côté invité, et refuser côté moteur un réglage d'un autre siège que le créateur.
