@@ -54,7 +54,7 @@
         ><span class="dot" aria-hidden="true">{" · "}</span>{/if}<span aria-hidden="true"><b>{formatBytes(bytes, lang)}</b> / {max}</span>
     </p>
     <div class="bar" role="meter" aria-labelledby="{uid}-s" aria-valuemin="0" aria-valuemax={limite} aria-valuenow={Math.min(bytes, limite)} aria-valuetext={sizeText}>
-      <span class="fill" style:--r={Math.min(1, ratio)}></span>
+      <span class={["fill", { plein: ratio >= 1 }]} style:--r={Math.min(1, ratio)}></span>
     </div>
     {#if level === "near"}<span class="near">{t("compose.gauge.near")}</span>{/if}
   </div>
@@ -63,7 +63,7 @@
   <!-- Rappel visuel de la barre du téléphone : les mesures accessibles sont dans l'en-tête. -->
   <div class={["mini", level]} aria-hidden="true">
     <div class="bar">
-      <span class="fill" style:--r={Math.min(1, ratio)}></span>
+      <span class={["fill", { plein: ratio >= 1 }]} style:--r={Math.min(1, ratio)}></span>
     </div>
     <span class="v num" aria-hidden="true"><b>{formatBytes(bytes, lang)}</b> / {max}</span>
     <span class="v num c"><b>{count}</b> / {MAX_ITEMS}</span>
@@ -82,7 +82,7 @@
         aria-valuenow={Math.min(bytes, limite)}
         aria-valuetext={sizeText}
       >
-        <span class="fill" style:--r={Math.min(1, ratio)}></span>
+        <span class={["fill", { plein: ratio >= 1 }]} style:--r={Math.min(1, ratio)}></span>
       </div>
       {#if level === "near"}<span class="near">{t("compose.gauge.near")}</span>{/if}
     </div>
@@ -125,9 +125,6 @@
     height: 6px;
     border-radius: 3px;
   }
-  .gh.near .fill {
-    background: var(--warn);
-  }
   .gh.over .fill {
     background: var(--danger);
   }
@@ -144,9 +141,6 @@
   .mini .c {
     padding-inline-start: var(--sp-3);
     border-inline-start: 1px solid var(--hair-2);
-  }
-  .mini.near .fill {
-    background: var(--warn);
   }
   .mini.over .fill {
     background: var(--danger);
@@ -194,21 +188,22 @@
     border-radius: 2px;
     background: rgb(var(--fg-rgb) / 0.12);
   }
+  /* Couleur qui suit le remplissage (12 décembre) : vert jusqu'à la moitié, puis vers l'orange
+     à 90 %, rouge à la limite (pleine ou dépassée). */
   .fill {
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: var(--accent-text);
+    --chaud: clamp(0%, calc((var(--r) - 0.5) * 250%), 100%);
+    background: color-mix(in oklch, var(--accent-text), var(--warn) var(--chaud));
     transform-origin: left center;
     transform: scaleX(var(--r));
     transition:
       transform 600ms var(--ease-out),
       background-color var(--dur-base) var(--ease-out);
   }
-  .near .fill {
-    background: var(--warn);
-  }
-  .over .fill {
+  .over .fill,
+  .fill.plein {
     background: var(--danger);
   }
   .over .v b {
