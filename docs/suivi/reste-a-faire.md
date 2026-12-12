@@ -101,7 +101,9 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   cette ligne est le repli (état de l'appareil absent, illisible, siège pris ailleurs ou état en retard).
   Trouver lequel (même compte sur un autre appareil entre-temps ? redémarrage du serveur ?), le reproduire
   par un test, corriger. Lié au bug « même compte sur deux appareils ». Question au propriétaire : un
-  nouvel arrivant (pas un retour) doit-il lire les messages d'avant son arrivée ?
+  nouvel arrivant (pas un retour) doit-il lire les messages d'avant son arrivée ? Réponse du propriétaire
+  (12 décembre) : non. Même compte sur deux appareils : la même place, et chaque appareil voit les messages
+  encore à lire et peut envoyer (vrai multi-appareil) ; conception à écrire avant de coder.
 - [ ] **Bug appels en vrai** (11 décembre, 1.0.7 en service) : iPhone Chrome appelle, Firefox sur PC ne voit pas la
   carte « Décrocher » et ça sonne sans fin chez l'appelant ; iPhone Firefox ↔ iPhone Chrome : ne marche pas
   non plus. Premier appel du jour, page ouverte, un seul appareil chacun. Au labo, tout passe (WebKit ↔
@@ -186,8 +188,6 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
 - Serveur : vérifier que les tâches de fond `hist.Run` et `sm.Run` (`cmd/shhdrop/main.go`) rattrapent une
   panique, comme les autres.
 - Site : `form-action 'none'` dans la CSP si aucun formulaire n'est envoyé par le navigateur.
-- Salons : le message de l'invitée n'arrive pas chez le créateur dans les captures (même famille que le bug
-  de synchro ordinateur ↔ téléphone).
 
 
 ## Décisions du propriétaire (12 décembre, après l'audit)
@@ -201,7 +201,5 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
 - [ ] Lot 9 : tests unitaires à remettre au niveau des lots 0 à 3 (job `web` rouge sur `main` depuis a77a4827) :
   add-actions, options, Home, Partages, Ready.copies, Compte, content, share-title, OffersCheckout,
   offers-soon, ordre-menus, paid (textes et mises en page changés, pas de défaut trouvé).
-- [ ] Bug vu dans la revue du 12 décembre : le premier message d'un invité (envoyé juste après son entrée,
-  « Salut ! Je suis là. ») n'apparaît ni chez lui ni chez le créateur. À traiter avec la synchro (bugs d'abord).
 - [ ] Effacement après lecture réglable par le créateur seul (décision du propriétaire, 12 décembre) : retirer le
   sélecteur des « Membres » côté invité, et refuser côté moteur un réglage d'un autre siège que le créateur.

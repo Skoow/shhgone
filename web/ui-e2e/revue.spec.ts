@@ -127,7 +127,9 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await g.getByRole("button", { name: /^(Continuer|Plus tard)$/ }).click();
     await g.getByLabel("Pseudonyme pour ce salon", { exact: true }).and(g.locator("input")).fill("Camille");
     await g.getByRole("button", { name: "Entrer dans le salon", exact: true }).click();
-    const saisie = g.getByRole("textbox").last();
+    // Attendre le champ des messages : l'entrée (preuve anti-robot, groupe) prend quelques secondes.
+    const saisie = g.getByPlaceholder("Écrire un message");
+    await saisie.waitFor({ timeout: 60_000 });
     await saisie.fill("Salut ! Je suis là.");
     await g.keyboard.press("Enter");
     await page.waitForTimeout(3000);
