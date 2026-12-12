@@ -315,6 +315,8 @@
           <!-- Gestion gardée dans « Mes partages » (D42-30) : une phrase et le lien de la page ; le
                lien de gestion n'est montré que si l'appareil n'a rien pu garder. -->
           <h2 class="col-t sep">{t("ready.col.manage")}</h2>
+          <!-- 12 décembre : un bloc plus calme ; la clé de gestion dans une tuile (icône, titre,
+               consigne, bouton), puis Supprimer et Nouveau partage côte à côte en bas. -->
           {#if kept === "non"}
             <div class="manage" data-manage>
               <CopyField label={t("ready.manage.label")} value={result.manage} oncopied={() => copied("manage")} />
@@ -328,16 +330,21 @@
             </div>
             <!-- Lien de suppression : à part, libellé et style distincts du lien à partager ; mis
                  en avant sans compte (la liste ne vit que dans cet onglet, n° 18). -->
-            <div class={["deletion", { avant: sansCompte }]} data-deletion={sansCompte ? "avant" : "discret"}>
-              <Button variant={sansCompte ? "secondary" : "ghost"} dense onpress={copyDeletion} data-deletion-copy>
-                {#snippet icon()}<KeyRound size={18} strokeWidth={1.75} />{/snippet}
+            <div class={["deletion", "cle", { avant: sansCompte }]} data-deletion={sansCompte ? "avant" : "discret"}>
+              <span class="cle-ic" aria-hidden="true"><KeyRound size={20} strokeWidth={1.8} /></span>
+              <div class="cle-tx">
+                <p class="cle-t">{t("ready.manage.label")}</p>
+                <p class="deletion-warn" data-deletion-warn>{sansCompte ? t("ready.deletion.keep") : t("ready.deletion.warn")}</p>
+              </div>
+              <Button variant="secondary" dense onpress={copyDeletion} data-deletion-copy>
+                {#snippet icon()}<Copy size={18} strokeWidth={1.75} />{/snippet}
                 {t("ready.deletion.copy")}
               </Button>
-              <p class="deletion-warn info-note" data-deletion-warn>{sansCompte ? t("ready.deletion.keep") : t("ready.deletion.warn")}</p>
               {#if deletionNote}<p class="hint" role="status" data-deletion-note>{deletionNote}</p>{/if}
             </div>
           {/if}
 
+          <div class="pied">
           <div class="danger-zone">
             <InlineConfirm
               label={t("ready.delete")}
@@ -371,6 +378,7 @@
                 {t("ready.done")}
               </Button>
             {/if}
+          </div>
           </div>
         </div>
       </div>
@@ -883,5 +891,98 @@
   }
   .droite:not(#_) .deletion-warn {
     text-align: start;
+  }
+  /* « Suivi et suppression » (12 décembre) : carte calme, sans traits entre chaque ligne. */
+  .droite:not(#_) {
+    gap: var(--sp-4);
+    padding: var(--sp-5);
+  }
+  .droite:not(#_) > * {
+    padding-block: 0;
+  }
+  .droite:not(#_) > * + * {
+    border-block-start: 0;
+  }
+  .col-t.sep:not(#_) {
+    padding: 0;
+    color: var(--text);
+    font-size: var(--fs-body, 1rem);
+    font-weight: 650;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .kept-line {
+    color: var(--text-2);
+    font-size: var(--fs-small);
+  }
+  .droite:not(#_) .cle {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    justify-items: stretch;
+    gap: var(--sp-2) var(--sp-3);
+    width: 100%;
+    padding: var(--sp-4);
+    border: 0;
+    border-radius: var(--r-lg);
+    background: rgb(var(--fg-rgb) / 0.035);
+    box-shadow: inset 0 0 0 1px var(--hair);
+    text-align: start;
+  }
+  .droite:not(#_) .cle.avant {
+    padding: var(--sp-4);
+    border: 0;
+    background: color-mix(in srgb, var(--warn) 7%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent);
+  }
+  .cle-ic {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--surface-3);
+    color: var(--text-2);
+  }
+  .cle.avant .cle-ic {
+    color: var(--warn);
+  }
+  .cle-tx {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .cle-t {
+    margin: 0;
+    font-weight: 600;
+  }
+  .cle .deletion-warn:not(#_) {
+    font-size: var(--fs-small);
+    line-height: 1.4;
+  }
+  .cle > :global(.btn),
+  .cle > .hint {
+    grid-column: 1 / -1;
+  }
+  .cle > :global(.btn) {
+    width: 100%;
+    justify-content: center;
+  }
+  .pied {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: var(--sp-2);
+    width: 100%;
+  }
+  .pied:not(#_) > :is(.danger-zone, .done) {
+    padding: 0;
+    border: 0;
+    margin: 0;
+    justify-items: stretch;
+  }
+  .pied :global(.btn) {
+    white-space: nowrap;
+    width: 100%;
+    justify-content: center;
   }
 </style>

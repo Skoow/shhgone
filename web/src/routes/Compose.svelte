@@ -244,7 +244,8 @@
     MediaRecorder: typeof MediaRecorder === "undefined" ? undefined : MediaRecorder,
   });
   const sheetActions = addActions(support);
-  const rowActions = desktopActions(support);
+  // Plus de « Salon » ici (12 décembre) : un salon se crée depuis « Salons ».
+  const rowActions = desktopActions(support).filter((a) => a.id !== "room");
   let addOpen = $state(false);
   let capOpen = $state(false);
   let voiceOpen = $state(false);
@@ -915,10 +916,10 @@
         <!-- Audit du 25 novembre : « Chiffrer et envoyer » juste sous le résumé (plus en bas de
              colonne) ; les offres ensuite, en bas. -->
         <div class="sendbar foot">
-          <Options {options} {unviewable} part="summary" />
+          {#if options.protect}<Options {options} {unviewable} part="trust" />{/if}
           <Button variant="primary" lock disabled={reasonText !== ""} aria-describedby={reasonText ? "send-reason" : undefined} onpress={send}>{t("options.submit")}</Button>
           {#if reasonText}<p id="send-reason" class="reason">{reasonText}</p>{:else if uncleaned + unsupported > 0}{@render uncleanSum()}{/if}
-          <div class="offers side-offers">{@render offers()}</div>
+          <div class="offers side-offers"><CurrentOffer fin newTab={filled} formule={options.formule} {quotas} /></div>
         </div>
       </div>
     {/if}
@@ -1873,33 +1874,12 @@
   }
   @media (min-width: 1180px) {
     .app {
-      grid-template-columns: minmax(0, 1fr) minmax(300px, 340px) minmax(210px, 250px);
+      grid-template-columns: minmax(0, 1fr) minmax(340px, 400px);
       column-gap: 36px;
       padding: var(--sp-5) 32px;
     }
-    .side {
-      display: contents;
-    }
-    .side-scroll {
-      margin: 0;
-      padding: 2px 10px 0 36px;
-      margin-inline-start: -36px;
-      border-inline-start: 1px solid var(--hair);
-    }
-    .sendbar.foot {
-      display: flex;
-      flex-direction: column;
-      gap: var(--sp-4);
-      min-height: 0;
-      padding: 0 0 0 36px;
-      margin-inline-start: -36px;
-      border-inline-start: 1px solid var(--hair);
-      box-shadow: none;
-    }
-    /* Les offres juste au-dessus du bouton, en bas de la colonne (la place libre est au-dessus). */
-    .side-offers {
-      margin-top: auto;
-    }
+    /* 12 décembre : deux colonnes ; « Chiffrer et envoyer » au pied des options, plus léger,
+       l'offre en une ligne dessous (plus de troisième colonne). */
   }
   /* Composeur ouvert sur ordinateur : <main> resserré, l'écran d'envoi tient dans la hauteur ;
      le pied de page vient dessous, inchangé. */
@@ -1991,5 +1971,11 @@
     margin: 0;
     color: var(--text-3);
     font-size: var(--fs-micro);
+  }
+  /* Ordinateur : bouton d'envoi plus léger (12 décembre). */
+  .sendbar.foot :global(.btn) {
+    min-height: 48px;
+    border-radius: 12px;
+    font-size: 1rem;
   }
 </style>

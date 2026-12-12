@@ -24,14 +24,17 @@ Captures : `web/ui-e2e/revue.spec.ts` (SHH_REVUE=1).
   Retouches validées : composeur sur toute la hauteur du téléphone (mesure de --app-h corrigée) ;
   Lien prêt tout centré (pastille, titre, ligne de fin dessous ; boutons dans la carte du lien) ;
   Partages : envoyés et reçus ensemble (icône ↑ / ↓), volets En cours · Ouverts · Terminés,
-  plus de « Retirer de la liste », boutons alignés.
+  plus de « Retirer de la liste », boutons alignés. Ordinateur : deux colonnes, « Chiffrer et envoyer »
+  plus léger au pied des options, offre en une ligne dessous, plus de bouton « Salon » ; résumé des
+  options et phrase « Sans mot de passe » retirés du pied (répétitions) ; « Suivi et suppression »
+  refait (tuile du lien de gestion, Supprimer et Nouveau partage en bas).
 - [x] Lot 3 (compte) : clé de récupération expliquée directement (sans « À quoi sert-elle ? ») ;
   le reste du compte fait au lot 1.
 - [ ] Lots 3 à 9 : salons, appels, bugs des salons, messagerie phase 2, port 443, tests complets.
 - À revoir aux tests de la fin : tests qui attendent l'ancien interrupteur du thème (role=switch),
   l'ordre alphabétique de la barre du bas, le pied de page sur toutes les pages, les phrases sous les
   offres (`data-offers-pieces`), le schéma de « La vie d'un lien », les vues Envoyés / Reçus et « Retirer de la liste » de Partages (`data-vues`,
-  `data-share-remove`, clés `shares.vue.*`, `shares.recus.empty.*`), le volet « Ouverts », les badges des cartes de Partages
+  `data-share-remove`, clés `shares.vue.*`, `shares.recus.empty.*`), le volet « Ouverts », `data-pw-off` et le résumé du pied (ordinateur), le bouton « Salon » de l'envoi, les badges des cartes de Partages
   (`data-share-tag` en-cours/termine), la ligne de fin de Lien prêt (Deadline, Tip, « Quand »), les
   clés i18n devenues inutiles (`ready.col.when`, `ready.selfdestruct`, `ready.left`, `shares.tag.on/off`).
 

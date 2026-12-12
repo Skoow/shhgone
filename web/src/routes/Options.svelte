@@ -31,7 +31,7 @@
      * Ordinateur large : « controls » (réglages, colonne du milieu) et « summary » (phrase et
      * estimation, colonne de l'envoi) ; « all » ailleurs.
      */
-    part?: "all" | "controls" | "summary";
+    part?: "all" | "controls" | "summary" | "trust";
     /** D42-81 : Go que ce partage utilisera (x) et Go restants ce mois-ci (n, null si inconnus ici). */
     go?: { x: number; n: number | null };
   };
@@ -70,9 +70,8 @@
   {#if options.protect}
     <p class="line"><ShieldAlert size={16} strokeWidth={1.9} aria-hidden="true" /><span>{t("options.pw.lead")}</span></p>
     <p class="line"><ShieldAlert size={16} strokeWidth={1.9} aria-hidden="true" /><span>{t("options.tries", { n: PW_TRIES, h: PW_BLOCK_HOURS, total: PW_TRIES_TOTAL })}</span></p>
-  {:else}
-    <p class="line" data-pw-off><ShieldAlert size={16} strokeWidth={1.9} aria-hidden="true" /><span>{t("options.pw.off")}</span></p>
   {/if}
+  <!-- Sans mot de passe : la phrase est déjà sous l'interrupteur (pas de répétition, 12 décembre). -->
 {/snippet}
 <!-- Mot de passe facultatif (D42-28) : désactivé par défaut ; activé, toujours généré (D41-15). -->
 {#snippet protection()}
@@ -92,9 +91,11 @@
   </div>
 {/snippet}
 
-{#if part === "summary"}
+{#if part === "summary" || part === "trust"}
+  <!-- « trust » (ordinateur, 12 décembre) : sans le résumé, qui redit la durée et les ouvertures
+       choisies juste au-dessus. -->
   <div class="sumpart">
-    {@render summary()}
+    {#if part === "summary"}{@render summary()}{/if}
     <div class="trustpart">{@render trust()}</div>
   </div>
 {:else}

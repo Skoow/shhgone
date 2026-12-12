@@ -14,7 +14,8 @@
 
   // `quotas` (page d'envoi) : barres fines de ce qui est utilisé (style A, 9 décembre ; remplacent
   // le petit cadran de D42-89), sous la formule ; absentes ailleurs.
-  let { newTab = false, formule = "free", quotas = [] }: { newTab?: boolean; formule?: Formule; quotas?: readonly Quota[] } = $props();
+  // `fin` (ordinateur, sous « Chiffrer et envoyer ») : une seule ligne, sans cadre (12 décembre).
+  let { newTab = false, formule = "free", quotas = [], fin = false }: { newTab?: boolean; formule?: Formule; quotas?: readonly Quota[]; fin?: boolean } = $props();
   const lang = $derived(getLang());
   const lim = $derived(limitesDe(formule));
   const limits = $derived([t("offers.card.perShare", { size: formatBytes(lim.contentMax, lang) }), formatTtlHours(Math.max(...lim.ttlHours), lang), t("options.opens.count", { n: lim.maxOpens })]);
@@ -24,7 +25,7 @@
 </script>
 
 <div class="boite">
-<section class="cur" aria-labelledby="{uid}-t" data-current-offer>
+<section class={["cur", { fin }]} aria-labelledby="{uid}-t" data-current-offer>
   <p class="nm" id="{uid}-t"><span class="k">{t("offers.current")}</span> <b>{nom}</b></p>
   <p class="lim num">{limits.join(" · ")}</p>
   {#if newTab}
@@ -110,5 +111,23 @@
     .cur {
       border: 1px solid CanvasText;
     }
+  }
+  .cur.fin {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: 2px 8px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    text-align: center;
+    font-size: var(--fs-micro, 0.75rem);
+  }
+  .cur.fin .k {
+    display: none;
+  }
+  .cur.fin :is(.nm, .lim, .more) {
+    font-size: inherit;
   }
 </style>
