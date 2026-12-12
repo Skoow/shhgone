@@ -316,7 +316,7 @@ describe("salon : exclusion et nouvelle invitation", () => {
     const c = await mk(p.kLien, { mdp });
     await membres(a, [0, 1, 2]);
     await membres(c, [0, 1, 2]);
-    const codeB = a.c.codeSalon();
+    const avant = a.c.codeSalon();
     const inv = await exclure(net, eng, a.c, 2);
     // C : exclu tout de suite (0x05 raison 5 ou 4002), plus rien ensuite.
     await attendre(c, (e) => e.k === "fin" && e.raison === "exclu");
@@ -325,7 +325,9 @@ describe("salon : exclusion et nouvelle invitation", () => {
     await attendre(b, (e) => e.k === "rotation");
     await membres(a, [0, 1]);
     await membres(b, [0, 1]);
-    expect(a.c.codeSalon()).toBe(codeB); // codes gardés à travers la refondation (refonder)
+    // Code du salon : le même chez A et B après la refondation, changé puisque C est parti.
+    expect(a.c.codeSalon()).toBe(b.c.codeSalon());
+    expect(a.c.codeSalon()).not.toBe(avant);
     a.c.envoyer({ k: "texte", x: "après l'exclusion" }, 2);
     await attendre(b, texteRecu("après l'exclusion"), 30_000);
     expect(c.evs.some(texteRecu("après l'exclusion"))).toBe(false);

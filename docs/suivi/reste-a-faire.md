@@ -198,3 +198,6 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   conversation, e-mails), puis le reste.
 - Relier Partage et Salons (« Demander un fichier », « Partage avec réponse », liste Activité commune, contacts
   dans le coffre) : pour la 1.0.9 (décision du propriétaire, 12 décembre), à reparler.
+- [ ] Lot 9 : tests unitaires à remettre au niveau des lots 0 à 3 (job `web` rouge sur `main` depuis a77a4827) :
+  add-actions, options, Home, Partages, Ready.copies, Compte, content, share-title, OffersCheckout,
+  offers-soon, ordre-menus, paid (textes et mises en page changés, pas de défaut trouvé).

@@ -36,11 +36,11 @@ const durees = () =>
 const boutons = () => [...document.querySelectorAll("button")].map((b) => b.textContent!.trim());
 
 describe("Réglages du salon : destruction, signalement, renouvellement", () => {
-  it("participant : ni « Détruire le salon » ni renouvellement ; « Signaler ce salon » à part, plus de « Quitter et signaler »", () => {
+  it("participant : ni « Détruire le salon » ni renouvellement ; « Signaler ce salon » dans le ⋮ seulement (12 décembre)", () => {
     montrer({ createur: false, offrePayante: true });
     expect(boutons()).not.toContain(fr["salon.gestion.detruire"]);
     expect(boutons()).not.toContain(fr["salon.gestion.renouveler"]);
-    expect(boutons()).toContain(fr["salon.report.open"]);
+    expect(boutons()).not.toContain(fr["salon.report.open"]);
     expect(boutons()).not.toContain(fr["report.room.confirm"]);
     // « Quitter le salon » : dans le « ⋮ » de l'en-tête seulement (9 décembre, J2 et K1).
     expect(boutons()).not.toContain(fr["salon.room.quit"]);

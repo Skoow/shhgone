@@ -15,13 +15,17 @@ const { vue } = await import("../../salon/salon.svelte");
 const NomSalon = (await import("./NomSalon.svelte")).default;
 
 let app: Record<string, unknown> | null = null;
+let reglage: Record<string, unknown> | null = null;
 const settle = async () => {
   for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
   flushSync();
 };
 async function monter() {
   setLang("fr");
+  // En-tête (nom, annonce du succès) et carte des Paramètres (crayon, champ), montés ensemble
+  // comme dans la conversation.
   app = mount(NomSalon as never, { target: document.body }) as Record<string, unknown>;
+  reglage = mount(NomSalon as never, { target: document.body, props: { reglage: true } }) as Record<string, unknown>;
   await settle();
 }
 async function soumettre(nom: string) {
@@ -40,8 +44,8 @@ beforeEach(() => {
   Object.assign(vue, { createur: true, dansLeGroupe: true, nom: null, renommage: null });
 });
 afterEach(() => {
-  if (app) void unmount(app);
-  app = null;
+  for (const x of [app, reglage]) if (x) void unmount(x);
+  app = reglage = null;
   document.body.innerHTML = "";
   Object.assign(vue, { createur: false, dansLeGroupe: false, nom: null, renommage: null });
 });
