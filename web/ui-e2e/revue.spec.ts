@@ -193,7 +193,7 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await page.keyboard.press("Escape");
     await page.getByRole("textbox").last().fill("Ce message s'efface 30 s après sa lecture par tous.");
     await page.getByRole("button", { name: "Envoyer", exact: true }).click();
-    for (const [ms, nom] of [[6000, "vert"], [12000, "orange"], [9000, "rouge"], [9000, "efface"]] as const) {
+    for (const [ms, nom] of [[8000, "vert"], [15000, "orange"], [6000, "rouge"], [20000, "efface"]] as const) {
       await page.waitForTimeout(ms);
       await shot(page, `salon-fil-${nom}`, false);
     }
