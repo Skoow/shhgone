@@ -238,6 +238,10 @@
     display: grid;
     gap: 6px;
   }
+  /* Ouvertures : − 1 + centré dans sa ligne (12 décembre). */
+  .ctl > :global(.stepper) {
+    justify-self: center;
+  }
   .cl {
     color: var(--text-2);
     font-size: var(--fs-small);
@@ -326,5 +330,12 @@
   }
   .go.over {
     color: var(--danger);
+  }
+  /* Chaque réglage (nom, durée, ouvertures, offre) tenu par un trait à sa gauche, du libellé à la
+     note : on voit où il commence et où il finit (12 décembre) ; les interrupteurs ont leur cadre. */
+  [data-share-name],
+  .ctl {
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid rgb(var(--fg-rgb) / 0.12);
   }
 </style>

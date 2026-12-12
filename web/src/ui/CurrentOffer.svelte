@@ -15,7 +15,7 @@
   // `quotas` (page d'envoi) : barres fines de ce qui est utilisé (style A, 9 décembre ; remplacent
   // le petit cadran de D42-89), sous la formule ; absentes ailleurs.
   // `fin` (ordinateur, sous « Chiffrer et envoyer ») : une seule ligne, sans cadre (12 décembre).
-  let { newTab = false, formule = "free", quotas = [], fin = false }: { newTab?: boolean; formule?: Formule; quotas?: readonly Quota[]; fin?: boolean } = $props();
+  let { newTab = false, formule = "free", quotas = [], fin = false, cadre = false }: { newTab?: boolean; formule?: Formule; quotas?: readonly Quota[]; fin?: boolean; cadre?: boolean } = $props();
   const lang = $derived(getLang());
   const lim = $derived(limitesDe(formule));
   const limits = $derived([t("offers.card.perShare", { size: formatBytes(lim.contentMax, lang) }), formatTtlHours(Math.max(...lim.ttlHours), lang), t("options.opens.count", { n: lim.maxOpens })]);
@@ -24,8 +24,8 @@
   const proches = $derived(quotas.filter((q) => q.niveau === "proche" || q.niveau === "atteint"));
 </script>
 
-<div class="boite">
-<section class={["cur", { fin }]} aria-labelledby="{uid}-t" data-current-offer>
+<div class={["boite", { fin }]}>
+<section class={["cur", { fin, cadre }]} aria-labelledby="{uid}-t" data-current-offer>
   <p class="nm" id="{uid}-t"><span class="k">{t("offers.current")}</span> <b>{nom}</b></p>
   <p class="lim num">{limits.join(" · ")}</p>
   {#if newTab}
@@ -112,6 +112,10 @@
       border: 1px solid CanvasText;
     }
   }
+  /* En ligne : la largeur vient du texte (inline-size la ramènerait à zéro dans une colonne auto). */
+  .boite.fin {
+    container-type: normal;
+  }
   .cur.fin {
     display: flex;
     flex-wrap: wrap;
@@ -129,5 +133,12 @@
   }
   .cur.fin :is(.nm, .lim, .more) {
     font-size: inherit;
+  }
+  /* En ligne dans son cadre (en-tête de la page d'envoi, ordinateur, 12 décembre). */
+  .cur.fin.cadre {
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: rgb(var(--fg-rgb) / 0.03);
+    box-shadow: inset 0 0 0 1px var(--hair);
   }
 </style>

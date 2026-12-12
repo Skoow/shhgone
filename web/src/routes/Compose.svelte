@@ -730,6 +730,22 @@
 <svelte:window ononline={() => (online = true)} onoffline={() => (online = false)} />
 <svelte:document onpaste={onPaste} />
 
+{#snippet effacer()}
+  <!-- « Tout nettoyer » et « Tout supprimer » : deux petites icônes, chacune avec sa confirmation ;
+       nom complet au survol et pour les lecteurs d'écran. Ordinateur : sous les boutons d'ajout,
+       au-dessus du premier élément (12 décembre). -->
+  <div class="clear">
+    {#if cleanable.length > 0}
+      <IconButton label={t("compose.clean.all")} title={t("compose.clean.all")} bind:el={cleanAllBtn} onpress={() => cleanAllBtn && askCleanAll(cleanAllBtn)} aria-haspopup="dialog" data-clean-all>
+        <Broom size={20} strokeWidth={1.8} />
+      </IconButton>
+    {/if}
+    <IconButton label={t("compose.clear")} title={t("compose.clear")} bind:el={clearBtn} onpress={() => clearBtn && (clearAsk = clearBtn)} aria-haspopup="dialog" data-clear-all>
+      <Trash2 size={20} strokeWidth={1.8} />
+    </IconButton>
+  </div>
+{/snippet}
+
 {#snippet adder()}
   <!-- Ordinateur : sous l'en-tête de la liste, la même liste d'actions que la feuille du téléphone ;
        la zone de dépôt (« Fichiers ») est dessous, en filigrane dans l'espace vide (retours DROP). -->
@@ -781,32 +797,41 @@
           <h2 id="compose-title" class="title" tabindex="-1" data-large-title bind:this={title}>{t("compose.title")}</h2>
           <NamesTip />
         </div>
-        {#if filled}
-          <!-- « Tout nettoyer » et « Tout supprimer » : deux petites icônes
-               à droite du titre, chacune avec sa confirmation (rien n'est fait avant « Nettoyer »
-               ou « Supprimer ») ; nom complet pour les lecteurs d'écran et au survol. -->
-          <div class="clear">
-            {#if cleanable.length > 0}
-              <IconButton label={t("compose.clean.all")} title={t("compose.clean.all")} bind:el={cleanAllBtn} onpress={() => cleanAllBtn && askCleanAll(cleanAllBtn)} aria-haspopup="dialog" data-clean-all>
-                <Broom size={20} strokeWidth={1.8} />
-              </IconButton>
-            {/if}
-            <IconButton label={t("compose.clear")} title={t("compose.clear")} bind:el={clearBtn} onpress={() => clearBtn && (clearAsk = clearBtn)} aria-haspopup="dialog" data-clear-all>
-              <Trash2 size={20} strokeWidth={1.8} />
-            </IconButton>
-          </div>
-        {/if}
+        <!-- Ordinateur : l'offre en une ligne à droite du titre (12 décembre : au pied des options,
+             elle poussait « Destinataire » hors de l'écran). -->
+        {#if !narrow}<div class="offre-haut"><CurrentOffer fin cadre newTab={filled} formule={options.formule} {quotas} /></div>{/if}
+        {#if narrow && filled}{@render effacer()}{/if}
+        <!-- Ordinateur : plus de phrase « Rien à envoyer » ; la jauge passe dans la barre d'outils
+             sous les boutons d'ajout (12 décembre). -->
+        {#if narrow}
         <div class="cap">
           <!-- Ce qu'on peut ajouter, en petit, toujours en haut de la zone, vide ou non (retour du
                propriétaire du 11 décembre) ; la taille est dans la jauge à côté. -->
-          <p class="kinds">{t("add.big.sub")}</p>
+          {#if narrow}<p class="kinds">{t("add.big.sub")}</p>{/if}
           <div class="capg"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
         </div>
+        {/if}
         {#if removing > 0}<p class="removing" role="status">{t("compose.up.removing")}</p>{/if}
       </div>
       <!-- Ordinateur : « Créer sur place » en haut, bien visible, au-dessus de la zone de dépôt
        . -->
-      {#if !narrow}{@render adder()}{/if}
+      {#if !narrow}
+        {@render adder()}
+        {#if filled}
+          <!-- Une seule barre : la jauge, puis « Tout nettoyer » et « Tout supprimer » (12 décembre). -->
+          <div class="outils" data-outils>
+            <div class="og"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
+            <div class="clear">
+              <IconButton label={t("compose.clean.all")} title={t("compose.clean.all")} disabled={cleanable.length === 0} bind:el={cleanAllBtn} onpress={() => cleanAllBtn && askCleanAll(cleanAllBtn)} aria-haspopup="dialog" data-clean-all>
+                <Broom size={20} strokeWidth={1.8} />
+              </IconButton>
+              <IconButton label={t("compose.clear")} title={t("compose.clear")} bind:el={clearBtn} onpress={() => clearBtn && (clearAsk = clearBtn)} aria-haspopup="dialog" data-clear-all>
+                <Trash2 size={20} strokeWidth={1.8} />
+              </IconButton>
+            </div>
+          </div>
+        {/if}
+      {/if}
 
 
 
@@ -919,7 +944,6 @@
           {#if options.protect}<Options {options} {unviewable} part="trust" />{/if}
           <Button variant="primary" lock disabled={reasonText !== ""} aria-describedby={reasonText ? "send-reason" : undefined} onpress={send}>{t("options.submit")}</Button>
           {#if reasonText}<p id="send-reason" class="reason">{reasonText}</p>{:else if uncleaned + unsupported > 0}{@render uncleanSum()}{/if}
-          <div class="offers side-offers"><CurrentOffer fin newTab={filled} formule={options.formule} {quotas} /></div>
         </div>
       </div>
     {/if}
@@ -1749,8 +1773,9 @@
        le cadre réapparaît au survol et pendant un glisser-déposer ; on dépose aussi n'importe où
        sur la page. Réduite dès qu'un élément est ajouté (audit du 25 novembre : plus de grand
        cadre vide sous la liste). */
+    /* 12 décembre : le filigrane occupe la place libre sous la liste, texte au centre. */
     .dropzone.ghost {
-      flex: none;
+      flex: 1 1 auto;
       flex-direction: row;
       justify-content: center;
       gap: var(--sp-3);
@@ -1765,7 +1790,8 @@
       color: var(--text-3);
     }
     .dropzone.ghost .dz-tx {
-      justify-items: start;
+      justify-items: center;
+      text-align: center;
     }
     .dropzone.ghost .dz-t {
       font-weight: 560;
@@ -1977,5 +2003,29 @@
     min-height: 48px;
     border-radius: 12px;
     font-size: 1rem;
+  }
+  .offre-haut {
+    justify-self: end;
+    white-space: nowrap;
+  }
+  .offre-haut :global(.cur.fin) {
+    flex-wrap: nowrap;
+  }
+  .outils {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: 6px 6px 6px var(--sp-4);
+    border-radius: 12px;
+    background: rgb(var(--fg-rgb) / 0.03);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .outils .og {
+    min-width: 0;
+  }
+  .outils .clear {
+    padding-inline-start: var(--sp-2);
+    border-inline-start: 1px solid var(--hair);
   }
 </style>

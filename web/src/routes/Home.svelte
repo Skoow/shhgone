@@ -831,4 +831,15 @@
       box-shadow: none;
     }
   }
+  /* Page d'envoi sur ordinateur : plus de grand cadre (12 décembre : trop lourd) ; le fond reste
+     au dépôt de fichiers. */
+  @media (min-width: 760px) {
+    .compose :global(.vessel:not(.drop)) {
+      background: none;
+      box-shadow: none;
+    }
+    .compose :global(.vessel > .line) {
+      display: none;
+    }
+  }
 </style>

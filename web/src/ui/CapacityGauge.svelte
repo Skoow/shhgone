@@ -103,9 +103,12 @@
 {/if}
 
 <style>
+  /* Chiffres au bout de la barre (12 décembre), comme ailleurs sur le site. */
   .gh {
     display: grid;
-    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px var(--sp-3);
     min-width: 0;
     font-variant-numeric: tabular-nums;
   }
@@ -242,5 +245,15 @@
       background: Highlight;
       forced-color-adjust: none;
     }
+  }
+  .gh .ht {
+    order: 2;
+  }
+  .gh .bar {
+    order: 1;
+  }
+  .gh .near {
+    order: 3;
+    grid-column: 1 / -1;
   }
 </style>

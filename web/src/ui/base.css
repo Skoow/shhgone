@@ -488,6 +488,12 @@ html.kbd-open .dock {
   padding: 0.45em 0.7em 0.45em 2.1em;
   border-radius: 10px;
   background: rgb(var(--fg-rgb) / 0.04);
+  text-align: center;
+  /* À la longueur du texte, centré (12 décembre), jamais plus large que sa colonne. */
+  width: fit-content;
+  max-width: 100%;
+  justify-self: center;
+  margin-inline: auto;
 }
 :is(p, div).info-note:not(#_)::before {
   content: "i";

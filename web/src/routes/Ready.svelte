@@ -325,13 +325,12 @@
           {:else}
             <div class="manage" data-kept={kept === "oui" ? "" : undefined}>
               <p class="kept-line">
-                {t("ready.kept.before")}<a href={href("/shares")} onclick={(e) => followLink(e, "/shares")} data-shares-link>{t("nav.shares")}</a>{t("ready.kept.after")}
+                {t("ready.kept.before")}<a href={href("/shares")} onclick={(e) => followLink(e, "/shares")} data-shares-link>{t("nav.shares")}</a><br />{t("ready.kept.after").trim()}
               </p>
             </div>
             <!-- Lien de suppression : à part, libellé et style distincts du lien à partager ; mis
                  en avant sans compte (la liste ne vit que dans cet onglet, n° 18). -->
             <div class={["deletion", "cle", { avant: sansCompte }]} data-deletion={sansCompte ? "avant" : "discret"}>
-              <span class="cle-ic" aria-hidden="true"><KeyRound size={20} strokeWidth={1.8} /></span>
               <div class="cle-tx">
                 <p class="cle-t">{t("ready.manage.label")}</p>
                 <p class="deletion-warn" data-deletion-warn>{sansCompte ? t("ready.deletion.keep") : t("ready.deletion.warn")}</p>
@@ -890,7 +889,7 @@
     text-align: center;
   }
   .droite:not(#_) .deletion-warn {
-    text-align: start;
+    text-align: center;
   }
   /* « Suivi et suppression » (12 décembre) : carte calme, sans traits entre chaque ligne. */
   .droite:not(#_) {
@@ -917,9 +916,9 @@
   }
   .droite:not(#_) .cle {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    justify-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    justify-items: center;
     gap: var(--sp-2) var(--sp-3);
     width: 100%;
     padding: var(--sp-4);
@@ -932,23 +931,13 @@
   .droite:not(#_) .cle.avant {
     padding: var(--sp-4);
     border: 0;
-    background: color-mix(in srgb, var(--warn) 7%, transparent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent);
-  }
-  .cle-ic {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    background: var(--surface-3);
-    color: var(--text-2);
-  }
-  .cle.avant .cle-ic {
-    color: var(--warn);
+    background: rgb(var(--fg-rgb) / 0.035);
+    box-shadow: inset 0 0 0 1px var(--hair);
   }
   .cle-tx {
     display: grid;
+    justify-items: center;
+    text-align: center;
     gap: 2px;
     min-width: 0;
   }
@@ -964,9 +953,9 @@
   .cle > .hint {
     grid-column: 1 / -1;
   }
+  /* Bouton à sa taille, centré sous la tuile (12 décembre : trop grand en pleine largeur). */
   .cle > :global(.btn) {
-    width: 100%;
-    justify-content: center;
+    justify-self: center;
   }
   .pied {
     display: grid;
