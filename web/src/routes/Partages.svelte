@@ -117,16 +117,19 @@
 
   /** Sans compte (D42-73) : aucune liste de salons ; la liste des partages vit dans l'onglet. */
   const sansCompte = $derived(mesPartages.mode === "onglet");
-  /** Envoyés / Reçus (D42-75) : avec un compte, page Partages. */
-  const avecVues = $derived(!salon && mesPartages.mode === "compte");
-  let vue = $state<"envoi" | "recu">("envoi");
-  const envois = $derived(mesPartages.liste.filter((p) => p.sorte === "envoi"));
-  const recus = $derived(mesPartages.liste.filter((p) => p.sorte === "recu"));
-  /** Entrées de la page (Salons : créés et rejoints), dans l'ordre de la liste (storage/partages.ts trier). */
-  const liste = $derived(salon ? mesPartages.liste.filter(estSalon) : vue === "recu" && avecVues ? recus : envois);
+  /** Entrées de la page (Salons : créés et rejoints ; Partages : envoyés et reçus ensemble, une
+   *  icône ↑ / ↓ dans la carte, 12 décembre), dans l'ordre de la liste (storage/partages.ts trier). */
+  const liste = $derived(mesPartages.liste.filter((p) => (salon ? estSalon(p) : p.sorte === "envoi" || p.sorte === "recu")));
   const actifs = $derived(liste.filter((p) => estActif(p, now)));
   const termines = $derived(liste.filter((p) => !estActif(p, now)));
-  let onglet = $state<"on" | "off">("on");
+  /** « Ouverts » (Partages, 12 décembre) : envoi ouvert au moins une fois, ou reçu (on ne le
+   *  garde qu'après l'avoir ouvert) ; à la fin, il passe seul dans « Terminés ». */
+  const ouvert = (p: Partage) => p.sorte === "recu" || (p.sorte === "envoi" && p.ouvertures > 0);
+  const enCours = $derived(salon ? actifs : actifs.filter((p) => !ouvert(p)));
+  const ouverts = $derived(salon ? [] : actifs.filter(ouvert));
+  type Onglet = "on" | "open" | "off";
+  const onglets = $derived<Onglet[]>(salon ? ["on", "off"] : ["on", "open", "off"]);
+  let onglet = $state<Onglet>("on");
   /**
    * Recherche locale par nom (PG-18, campagne d'essais du 6 décembre) : dès RECHERCHE_DES entrées
    * dans la vue ; filtre en mémoire, aucune requête. Les noms encore scellés ne sont pas lus.
@@ -136,7 +139,7 @@
   const plie = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
   const filtre = $derived(liste.length >= RECHERCHE_DES ? plie(recherche.trim()) : "");
   const garde = (p: Partage) => filtre === "" || plie(p.nom).includes(filtre);
-  const montres = $derived((onglet === "on" ? actifs : termines).filter(garde));
+  const montres = $derived((onglet === "on" ? enCours : onglet === "open" ? ouverts : termines).filter(garde));
 
   /**
    * Fin vue en direct (PG-12) : un partage qui passe de « En cours » à « Terminés » pendant que la
@@ -153,7 +156,7 @@
     if (!avant || finis.length === 0) return;
     untrack(() => {
       for (const p of finis) announce(p.nom ? t("shares.ended.announce", { nom: p.nom }) : t("shares.ended.announce.anon"));
-      if (ids.size === 0 && onglet === "on") onglet = "off";
+      if (ids.size === 0 && onglet !== "off") onglet = "off";
     });
   });
   /**
@@ -240,7 +243,7 @@
     announce(t("shares.removed"));
   }
   async function effacerHistorique() {
-    const n = await retirerTermines(salon ? "salon" : vue === "recu" && avecVues ? "recu" : "envoi");
+    const n = (await retirerTermines(salon ? "salon" : "envoi")) + (salon ? 0 : await retirerTermines("recu"));
     if (salon) {
       const m = await retirerTermines("rejoint");
       // Base des salons de cet appareil vidée aussi (décision du propriétaire du 6 décembre) :
@@ -278,30 +281,17 @@
   /** Lien (envoi ou reçu) sans mot de passe : lien « #l… » (D42-28) ; sinon le mot de passe sera redemandé. */
   const recuSansMdp = (p: Partage) => fragmentRecu(p.lien ?? "").startsWith("#l");
 
-  // Envoyés / Reçus : même clavier que les onglets.
-  let vueEnv: HTMLButtonElement | undefined = $state();
-  let vueRec: HTMLButtonElement | undefined = $state();
-  function choisirVue(v: "envoi" | "recu") {
-    if (vue === v) return;
-    vue = v;
-    onglet = "on";
-  }
-  function clavierVue(e: KeyboardEvent) {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    choisirVue(e.key === "Home" ? "envoi" : e.key === "End" ? "recu" : vue === "envoi" ? "recu" : "envoi");
-    (vue === "envoi" ? vueEnv : vueRec)?.focus();
-  }
-
   // Onglets : flèches gauche et droite, Début et Fin (motif « tabs » de l'APG).
-  let tabOn: HTMLButtonElement | undefined = $state();
-  let tabOff: HTMLButtonElement | undefined = $state();
+  const boutons: Partial<Record<Onglet, HTMLButtonElement>> = {};
   function clavier(e: KeyboardEvent) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
-    onglet = e.key === "Home" ? "on" : e.key === "End" ? "off" : onglet === "on" ? "off" : "on";
-    (onglet === "on" ? tabOn : tabOff)?.focus();
+    const i = onglets.indexOf(onglet);
+    const n = onglets.length;
+    onglet = onglets[e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + (e.key === "ArrowRight" ? 1 : n - 1)) % n];
+    boutons[onglet]?.focus();
   }
+  const nombre = (o: Onglet) => (o === "on" ? enCours : o === "open" ? ouverts : termines).length;
 </script>
 
 <section class="parts" aria-labelledby="p-title" data-shares-page={sorte} aria-busy={mesPartages.statut === "attente" || mesPartages.statut === "lecture" ? "true" : undefined}>
@@ -353,34 +343,24 @@
       {#each [0, 1] as k (k)}<li class="skel" aria-hidden="true"></li>{/each}
     </ul>
   {:else}
-    <!-- Envoyés / Reçus : petit choix dans la rangée de « En cours / Terminés » (une seule rangée,
-         décision du propriétaire du 12 décembre) ; seul au-dessus quand la liste est vide. -->
-    {#snippet vues()}
-      <div class="tabs vues" role="tablist" aria-label={t("shares.vues")} data-vues>
-        <button type="button" role="tab" id="vue-envoi" class="tab vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi" aria-label={t("shares.vue.envoi", { n: envois.length })}><Upload size={16} strokeWidth={1.75} aria-hidden="true" /><span class="lg">{t("shares.vue.envoi", { n: envois.length })}</span><span class="ct" aria-hidden="true">{envois.length}</span></button>
-        <button type="button" role="tab" id="vue-recu" class="tab vue" aria-selected={vue === "recu"} aria-controls="vue-panneau" tabindex={vue === "recu" ? 0 : -1} bind:this={vueRec} onclick={() => choisirVue("recu")} onkeydown={clavierVue} data-vue="recu" aria-label={t("shares.vue.recu", { n: recus.length })}><Download size={16} strokeWidth={1.75} aria-hidden="true" /><span class="lg">{t("shares.vue.recu", { n: recus.length })}</span><span class="ct" aria-hidden="true">{recus.length}</span></button>
-      </div>
-    {/snippet}
-    {#if avecVues && liste.length === 0}{@render vues()}{/if}
-    <div class="vue-panneau" id={avecVues ? "vue-panneau" : undefined} role={avecVues ? "tabpanel" : undefined} aria-labelledby={avecVues ? (vue === "recu" ? "vue-recu" : "vue-envoi") : undefined}>
+    <div class="vue-panneau">
     {#if liste.length === 0 && !salon && sansCompte}
       <!-- Liste vide sans compte : la carte du dessus suffit (pas deux cartes à la suite). -->
     {:else if liste.length === 0}
-      {@const recu = avecVues && vue === "recu"}
-      <EmptyState level="p" title={t(salon ? "shares.rooms.empty.title" : recu ? "shares.recus.empty.title" : "shares.files.empty.title")} data-shares-empty={recu ? "recu" : sorte}>
+      <EmptyState level="p" title={t(salon ? "shares.rooms.empty.title" : "shares.files.empty.title")} data-shares-empty={sorte}>
         {#snippet art()}
-          {#if salon}<MessagesSquare size={22} strokeWidth={1.6} />{:else if recu}<Download size={22} strokeWidth={1.6} />{:else}<File size={22} strokeWidth={1.6} />{/if}
+          {#if salon}<MessagesSquare size={22} strokeWidth={1.6} />{:else}<File size={22} strokeWidth={1.6} />{/if}
         {/snippet}
         <!-- Pas de second lien ici : « Nouveau partage » (ou « Nouveau salon ») est déjà en tête de
              page (demande du propriétaire, 1er décembre). -->
-        <p class:info-note={!salon}>{t(salon ? "shares.rooms.empty.body" : recu ? "shares.recus.empty.body" : "shares.files.empty.body")}</p>
+        <p class:info-note={!salon}>{t(salon ? "shares.rooms.empty.body" : "shares.files.empty.body")}</p>
       </EmptyState>
     {:else}
       <div class="ph">
-        {#if avecVues}{@render vues()}{/if}
         <div class="tabs" role="tablist" aria-label={t("shares.tabs")} data-tabs>
-          <button type="button" role="tab" id="tab-on" class="tab" aria-selected={onglet === "on"} aria-controls="panneau" tabindex={onglet === "on" ? 0 : -1} bind:this={tabOn} onclick={() => (onglet = "on")} onkeydown={clavier} data-tab="on">{t("shares.tab.on", { n: actifs.length })}</button>
-          <button type="button" role="tab" id="tab-off" class="tab" aria-selected={onglet === "off"} aria-controls="panneau" tabindex={onglet === "off" ? 0 : -1} bind:this={tabOff} onclick={() => (onglet = "off")} onkeydown={clavier} data-tab="off">{t("shares.tab.off", { n: termines.length })}</button>
+          {#each onglets as o (o)}
+            <button type="button" role="tab" id="tab-{o}" class="tab" aria-selected={onglet === o} aria-controls="panneau" tabindex={onglet === o ? 0 : -1} bind:this={boutons[o]} onclick={() => (onglet = o)} onkeydown={clavier} data-tab={o}>{t(`shares.tab.${o}`, { n: nombre(o) })}</button>
+          {/each}
         </div>
         {#if onglet === "off" && termines.length > 0}
           <div data-history-clear>
@@ -398,9 +378,9 @@
           <input id="p-cherche" type="search" bind:value={recherche} placeholder={t("shares.search")} autocomplete="off" spellcheck="false" data-shares-search />
         </div>
       {/if}
-      <div id="panneau" role="tabpanel" aria-labelledby={onglet === "on" ? "tab-on" : "tab-off"} data-panel={onglet}>
+      <div id="panneau" role="tabpanel" aria-labelledby="tab-{onglet}" data-panel={onglet}>
         {#if montres.length === 0}
-          <p class="vide-onglet">{t(filtre !== "" ? "shares.search.none" : onglet === "on" ? "shares.tab.on.empty" : "shares.tab.off.empty")}</p>
+          <p class="vide-onglet">{t(filtre !== "" ? "shares.search.none" : `shares.tab.${onglet}.empty`)}</p>
         {:else}
           <ul class="list" role="list">
             {#each montres as p (p.id)}
@@ -442,8 +422,8 @@
   {@const tid = `carte-${p.id}`}
   <li class={["card", { fini: !actif }]} aria-labelledby={tid} data-share-card data-sorte={p.sorte} data-state={vu}>
     <div class="hd">
-      <span class={["ic", { salon: sal }]} aria-hidden="true" data-share-icon={sal ? "salon" : recu ? "recu" : "fichier"}>
-        {#if sal}<MessagesSquare size={20} strokeWidth={1.75} />{:else if recu}<Download size={20} strokeWidth={1.75} />{:else}<File size={20} strokeWidth={1.75} />{/if}
+      <span class={["ic", { salon: sal }]} aria-hidden="true" data-share-icon={sal ? "salon" : recu ? "recu" : "envoi"} title={sal ? undefined : t(recu ? "shares.dir.recu" : "shares.dir.envoi")}>
+        {#if sal}<MessagesSquare size={20} strokeWidth={1.75} />{:else if recu}<Download size={20} strokeWidth={1.75} />{:else}<Upload size={20} strokeWidth={1.75} />{/if}
       </span>
       {#if sal}
         <h3 class="name" id={tid} data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</h3>
@@ -524,6 +504,9 @@
                de le fermer) ni de « Gérer le salon » ; « Détruire le salon » ouvre la page du lien
                de gestion, où la destruction est confirmée. -->
           <button type="button" class="act" onclick={() => ouvrirSalonIci(p.gestion.slice(p.gestion.lastIndexOf("#")))} aria-describedby={tid} data-room-manage><Trash2 size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></button>
+        {:else if !sal}
+          <!-- Partages : plus de « Retirer de la liste » (12 décembre) ; la fin les range seule
+               dans « Terminés », « Effacer l'historique » les retire. -->
         {:else if actif}
           <InlineConfirm label={t(recu ? "shares.recu.remove" : "shares.remove")} message={t(recu ? "shares.recu.remove.confirm" : p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense describedby={tid} onconfirm={() => retirer(p)}>
             {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
@@ -605,26 +588,6 @@
   }
   /* Envoyés / Reçus (D42-75) : même contrôle segmenté que « En cours » / « Terminés » (demande du
      propriétaire du 4 décembre, point 12), avec une icône. */
-  /* Petit choix, à droite de « En cours / Terminés » dans la même rangée (12 décembre). */
-  .vues {
-    justify-self: start;
-    order: 2;
-    margin-inline-start: auto;
-    padding: 3px;
-    border-radius: 11px;
-  }
-  .vues .tab {
-    min-height: 32px;
-    padding: 0 10px;
-    border-radius: 8px;
-    font-weight: 500;
-  }
-  .vue {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-  }
   /* Zone du titre : cadran sous le chapeau ; boutons à droite, côte à côte. */
   .haut {
     display: flex;
@@ -920,9 +883,6 @@
     color: var(--text-2);
   }
   @media (forced-colors: active) {
-    .vue[aria-selected="true"] {
-      border-bottom-color: Highlight;
-    }
     .tag,
     .admin {
       border: 1px solid CanvasText;
@@ -937,10 +897,6 @@
     }
   }
   /* Petit écran : chaque bouton sur toute la largeur, dans l'ordre ; la carte reste nette. */
-  /* Envoyés / Reçus : l'icône et le nombre seulement (le libellé reste lu par aria-label). */
-  .ct {
-    display: none;
-  }
   @media (max-width: 559px) {
     .ph > [data-history-clear] {
       flex-basis: 100%;
@@ -951,12 +907,6 @@
     }
     .tabs:not(.vues) .tab {
       padding: 0 var(--sp-2);
-    }
-    .vue .lg {
-      display: none;
-    }
-    .vue .ct {
-      display: inline;
     }
     .acts {
       display: grid;
@@ -969,6 +919,56 @@
     }
     .retrait {
       margin-inline-start: 0;
+    }
+  }
+  /* Partages (12 décembre) : boutons de même largeur sur une rangée, centrés ; pas de
+     « Retirer » (la case vide ne prend aucune place). Téléphone : l'un sous l'autre, et le
+     contenu de la carte centré. */
+  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts > :global(*) {
+    flex: 1 1 auto;
+  }
+  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts {
+    gap: 6px;
+  }
+  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts :global(:is(.btn, .act)) {
+    gap: 6px;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts > :global(* > .btn) {
+    width: 100%;
+  }
+  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .retrait {
+    display: contents;
+  }
+  .ph > .tabs:only-child,
+  .ph > .tabs:first-child {
+    flex: 0 1 auto;
+  }
+  @media (max-width: 559px) {
+    .card:is([data-sorte="envoi"], [data-sorte="recu"]) {
+      justify-items: center;
+      text-align: center;
+    }
+    .card:is([data-sorte="envoi"], [data-sorte="recu"]) .hd,
+    .card:is([data-sorte="envoi"], [data-sorte="recu"]) .m {
+      justify-content: center;
+    }
+    .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts {
+      display: grid;
+      width: 100%;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ph {
+      justify-content: center;
+    }
+    .tabs:not(#_) {
+      width: 100%;
     }
   }
 </style>

@@ -275,29 +275,31 @@
                 {#if copies.password}<span class="sr-only" data-ready-copied>{t("ready.copied")}</span>{/if}
               </div>
             {/if}
-          </div>
-          <!-- « Copier le lien », « Copier le mot de passe » (deux boutons, campagne d'essais, n° 19),
-               puis « Partager » ; dessous, le rappel : mot de passe par un autre moyen, ou, sans mot
-               de passe, ce que le lien seul permet (spec §5.1 point 4, D42-28, ENVOI-7). -->
-          <div class="send" data-fan>
-            <Button variant="primary" onpress={copyLink}>
-              {#snippet icon()}<Copy size={20} strokeWidth={1.75} />{/snippet}
-              {t("ready.share.link")}
-            </Button>
-            {#if result.password !== null}
-              <Button variant="secondary" onpress={copyPassword} data-copy-pw>
-                {#snippet icon()}<KeyRound size={20} strokeWidth={1.75} />{/snippet}
-                {t("ready.share.pw")}
+            <!-- Boutons dans la carte du lien, sous les valeurs (12 décembre). -->
+            <!-- « Copier le lien », « Copier le mot de passe » (deux boutons, campagne d'essais, n° 19),
+                 puis « Partager » ; dessous, le rappel : mot de passe par un autre moyen, ou, sans mot
+                 de passe, ce que le lien seul permet (spec §5.1 point 4, D42-28, ENVOI-7). -->
+            <div class="cell send" data-fan>
+              <Button variant="primary" onpress={copyLink}>
+                {#snippet icon()}<Copy size={20} strokeWidth={1.75} />{/snippet}
+                {t("ready.share.link")}
               </Button>
-            {/if}
-            <Button variant="secondary" onpress={openSheet} aria-haspopup="dialog">
-              {#snippet icon()}<Share2 size={20} strokeWidth={1.75} />{/snippet}
-              {t("ready.share")}
-            </Button>
+              {#if result.password !== null}
+                <Button variant="secondary" onpress={copyPassword} data-copy-pw>
+                  {#snippet icon()}<KeyRound size={20} strokeWidth={1.75} />{/snippet}
+                  {t("ready.share.pw")}
+                </Button>
+              {/if}
+              <Button variant="secondary" onpress={openSheet} aria-haspopup="dialog">
+                {#snippet icon()}<Share2 size={20} strokeWidth={1.75} />{/snippet}
+                {t("ready.share")}
+              </Button>
+            </div>
+          </div>
+          <div class="conseil">
             <p class="note info-note" data-ready-advice>{t(noPw ? "ready.nopw.warn" : "ready.pw.apart")}</p>
             {#if copyNote && !sheet}<p class="note" role="status">{copyNote}</p>{/if}
           </div>
-
           {#if demo}
             <div class="demo-zone">
               <Button variant="ghost" dense onpress={() => demo.openAsRecipient(result!.link)}>
@@ -830,5 +832,56 @@
   .deletion-warn:not(#_) {
     color: var(--text-2);
     font-weight: 400;
+  }
+  /* 12 décembre : tout centré, même mise en page sur téléphone et sur ordinateur. En-tête :
+     la pastille, le titre, puis la ligne de fin dessous. Ordinateur : la carte du lien centrée
+     en hauteur face à la colonne de droite. */
+  .hd:not(#_) {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    gap: var(--sp-3);
+  }
+  .hd-tx:not(#_) {
+    justify-items: center;
+  }
+  .fin:not(#_) {
+    margin: 0;
+    padding: 4px var(--sp-3);
+  }
+  @media (min-width: 1024px) {
+    .corps:not(#_) {
+      align-items: center;
+    }
+  }
+  .ticket .send:not(#_) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--sp-2);
+    padding-top: 0;
+  }
+  .ticket .send :global(.btn) {
+    width: 100%;
+    justify-content: center;
+  }
+  .conseil {
+    display: grid;
+    justify-items: center;
+    gap: var(--sp-2);
+    text-align: center;
+  }
+  .conseil .note {
+    margin: 0;
+    text-align: start;
+  }
+  .droite:not(#_),
+  .droite:not(#_) .deletion,
+  .droite:not(#_) .danger-zone,
+  .droite:not(#_) .done {
+    justify-items: center;
+    text-align: center;
+  }
+  .droite:not(#_) .deletion-warn {
+    text-align: start;
   }
 </style>

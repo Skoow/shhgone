@@ -351,9 +351,17 @@
       raf = 0;
       // Ce qui est sous l'app jusqu'au bas de <main> (bas du cadre, marge) ; le pied de page,
       // après <main>, n'entre pas dans le calcul : il vient sous l'écran d'envoi.
+      // Somme des marges, bords et retraits du bas, de l'app jusqu'à <main> compris : <main>
+      // s'étire jusqu'au bas de l'écran (cadre du site, 1.0.8), sa hauteur ne sert donc pas.
       const r = node.getBoundingClientRect();
-      const end = document.querySelector("main") ?? document.body;
-      const tail = end.getBoundingClientRect().bottom - r.bottom;
+      const px = (v: string) => parseFloat(v) || 0;
+      let tail = px(getComputedStyle(node).marginBottom);
+      for (let el = node.parentElement; el; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        tail += px(cs.paddingBottom) + px(cs.borderBottomWidth);
+        if (el.tagName === "MAIN") break;
+        tail += px(cs.marginBottom);
+      }
       // Téléphone : la page remplit aussi l'écran ; le cadre de dépôt grandit pour
       // que la barre d'envoi (+, « Chiffrer et envoyer », la phrase) tombe en bas de l'écran.
       const floor = innerWidth < 760 ? 360 : 520;

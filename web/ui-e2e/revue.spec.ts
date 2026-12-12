@@ -98,6 +98,12 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
       await shot(page, "compte-capacites");
       await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
       await shot(page, "compte-capacites-bas", false);
+      await page.locator("[data-compte-retour]").click();
+      await page.locator('[data-onglet="sec-recovery"]').click();
+      await shot(page, "compte-recuperation");
+    } else {
+      await page.locator('[data-onglet="sec-recovery"]').click();
+      await shot(page, "compte-recuperation");
     }
   });
   let lien = "";
