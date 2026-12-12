@@ -65,6 +65,9 @@ ligne « appareil ajouté »), tests de bout en bout à deux navigateurs du mêm
 - Sans compte : fin « Ce salon est ouvert sur un autre appareil » au lieu de la boucle.
 - Étapes : moteur (et tri du code du salon par siège puis clé), wasm, serveur, client, compte (liste des
   appareils dans le coffre), rattrapage, bout en bout à deux navigateurs du même compte.
-- Questions ouvertes : le créateur sur 2 appareils (sa clé de rôle est la même : le 2e appareil ne peut pas
-  être une 2e feuille de créateur) ; « Quitter » sur un appareil (tout le siège ou cet appareil) ; quel
-  appareil sonne et rejoint un appel.
+- Réponses du propriétaire (12 décembre) :
+  - actions d'admin sur **tous** les appareils du créateur : une clé de rôle par appareil, tirée de
+    `S_gestion` (index d'appareil 0 ou 1), la seconde annoncée au groupe par un Commit du créateur ; les
+    membres reconnaissent le créateur à l'une des deux ;
+  - « Quitter le salon » fait partir les deux appareils (tout le siège) ;
+  - un appel sonne sur les deux appareils ; le premier qui décroche le prend, l'autre cesse de sonner.
