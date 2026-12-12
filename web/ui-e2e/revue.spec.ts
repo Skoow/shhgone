@@ -1,0 +1,125 @@
+// Captures de revue de l'interface (règle « Interface » de docs/regles-projet.md : chaque écran
+// vérifié sur téléphone et sur ordinateur avant d'être annoncé fait). Outil de travail, pas un test :
+// ne tourne que si SHH_REVUE=1, sur Chromium (ordinateur et téléphone), jamais dans la CI.
+//   SHH_REVUE=1 PW_LOCAL_CHROMIUM=1 npx playwright test -c pw-rapide.config.ts revue.spec.ts
+// Captures pleine page : web/test-results/revue/<projet>/NN-nom.png. Une étape qui ne trouve pas
+// son écran est notée dans manques.txt au lieu d'arrêter le parcours.
+import { randomBytes } from "node:crypto";
+import { appendFileSync, mkdirSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { Page } from "@playwright/test";
+import { siteComptes } from "./comptes-site";
+import { expect, test as base } from "./fixtures";
+import { creerSalonInvitez, inscrireVite, quitterCompteCree } from "./inscription-helpers";
+import { addText, readyHeading, sendButton } from "./send-helpers";
+
+const test = base.extend<object, { site: string }>({
+  site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
+  shhServer: async ({ site }, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) }, env: { SHH_STATIC_DIR: site } }),
+});
+
+test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", actionTimeout: 15_000 });
+test.setTimeout(600_000);
+test.skip(({ browserName }) => process.env.SHH_REVUE !== "1" || browserName !== "chromium", "outil de revue : SHH_REVUE=1, Chromium");
+
+const ROOT = fileURLToPath(new URL("../test-results/revue/", import.meta.url));
+
+test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
+  const dir = `${ROOT}${info.project.name}/`;
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  let n = 0;
+  const shot = async (p: Page, nom: string, full = true) => {
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForTimeout(600);
+    await p.screenshot({ path: `${dir}${String(++n).padStart(2, "0")}-${nom}.png`, fullPage: full, animations: "disabled" });
+  };
+  const etape = async (nom: string, f: () => Promise<void>) => {
+    try {
+      await f();
+    } catch (e) {
+      appendFileSync(`${dir}manques.txt`, `${nom} : ${(e as Error).message.split("\n")[0]}\n`);
+    }
+  };
+  const o = shh.origin;
+
+  await etape("accueil", async () => {
+    await page.goto(o + "/");
+    await shot(page, "accueil");
+  });
+  await etape("offres", async () => {
+    await page.goto(o + "/pricing");
+    await shot(page, "offres");
+  });
+  await etape("partage", async () => {
+    await page.goto(o + "/send");
+    await page.keyboard.press("Escape");
+    await shot(page, "partage-vide", false);
+    await addText(page, "Bonjour, voici le code de la porte : 4821.");
+    await shot(page, "partage-texte");
+    await sendButton(page).click();
+    await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
+    await shot(page, "lien-pret");
+  });
+  await etape("menu-mobile", async () => {
+    if (!isMobile) return;
+    await page.goto(o + "/");
+    await page.getByRole("button", { name: /^Menu/ }).first().click();
+    await shot(page, "menu-mobile", false);
+  });
+
+  await etape("inscription", async () => {
+    await inscrireVite(page, o, isMobile);
+    await quitterCompteCree(page);
+  });
+  await etape("compte", async () => {
+    await page.evaluate(() => {
+      history.pushState(null, "", "/account");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await page.waitForTimeout(1500);
+    await shot(page, "compte");
+  });
+  let lien = "";
+  let mdp = "";
+  await etape("salon", async () => {
+    await page.evaluate(() => {
+      history.pushState(null, "", "/room/new");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await shot(page, "salon-nouveau");
+    ({ lien, mdp } = await creerSalonInvitez(page));
+    await shot(page, "salon-invitez", false);
+  });
+  await etape("invite", async () => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "fr-FR", timezoneId: "Europe/Paris" });
+    await ctx.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.7" });
+    const g = await ctx.newPage();
+    await g.goto(lien);
+    await g.getByLabel("Mot de passe du salon", { exact: true }).and(g.locator("input")).fill(mdp);
+    await g.getByRole("button", { name: /^(Continuer|Plus tard)$/ }).click();
+    await g.getByLabel("Pseudonyme pour ce salon", { exact: true }).and(g.locator("input")).fill("Camille");
+    await g.getByRole("button", { name: "Entrer dans le salon", exact: true }).click();
+    const saisie = g.getByRole("textbox").last();
+    await saisie.fill("Salut ! Je suis là.");
+    await g.keyboard.press("Enter");
+    await page.waitForTimeout(3000);
+    await shot(page, "salon-conversation", false);
+  });
+  await etape("salon-parametres", async () => {
+    await page.getByRole("button", { name: /Paramètres|Infos|Réglages/ }).first().click();
+    await shot(page, "salon-parametres", false);
+    await page.keyboard.press("Escape");
+  });
+  await etape("salons-liste", async () => {
+    await page.goto(o + "/rooms");
+    await shot(page, "salons-confirmer", false);
+    await page.locator("button[data-rooms-confirm-go]").click();
+    await page.waitForTimeout(2000);
+    await shot(page, "salons-liste", false);
+  });
+  await etape("partages", async () => {
+    await page.goto(o + "/shares");
+    await shot(page, "partages");
+  });
+});
