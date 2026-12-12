@@ -1762,7 +1762,7 @@ export const fr = {
   "salon.code.marquer": "J'ai comparé ce code",
   "salon.code.verifie": "Code vérifié",
   "salon.regle.titre": "Effacement après lecture",
-  "salon.regle.1": "1 min",
+  "salon.regle.1": "Dès lu",
   "salon.regle.2": "5 min",
   "salon.regle.3": "1 h",
   "salon.regle.aide": "Après lecture par tous, pour les messages suivants. Une capture d'écran peut garder un message.",

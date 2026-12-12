@@ -1750,7 +1750,7 @@ export const en = {
   "salon.code.marquer": "I compared this code",
   "salon.code.verifie": "Code verified",
   "salon.regle.titre": "Erase after reading",
-  "salon.regle.1": "1 min",
+  "salon.regle.1": "When read",
   "salon.regle.2": "5 min",
   "salon.regle.3": "1 h",
   "salon.regle.aide": "After everyone has read, for the next messages. A screenshot can still keep a message.",

@@ -139,8 +139,18 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
   };
   await etape("salon-message", async () => {
     await page.getByRole("textbox").last().fill("Bienvenue Camille !");
-    await page.keyboard.press("Enter");
+    // Téléphone : Entrée va à la ligne ; on envoie par le bouton.
+    if (isMobile) await page.getByRole("button", { name: "Envoyer", exact: true }).click();
+    else await page.keyboard.press("Enter");
     await page.waitForTimeout(1500);
+  });
+  await etape("salon-ecrit", async () => {
+    if (!g) return;
+    // Indicateur d'activité (12 décembre) : l'invitée écrit sans envoyer.
+    await g.getByRole("textbox").last().pressSequentially("Je réponds", { delay: 60 });
+    await page.waitForTimeout(1500);
+    await shot(page, "salon-ecrit", false);
+    await g.getByRole("textbox").last().fill("");
   });
   await etape("salon-chiffrement", async () => {
     await menu();
