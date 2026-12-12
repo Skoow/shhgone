@@ -1,0 +1,51 @@
+# Salons : un même compte sur plusieurs appareils (conception, 12 décembre 2026)
+
+Statut : validée par le propriétaire le 12 décembre (1.0.8, tout de suite ; 3 appareils ; rattrapage par
+l'autre appareil ; rien d'affiché aux autres membres).
+
+## 1. Besoin (décision du propriétaire, 12 décembre)
+Un même compte ouvre un salon sur l'ordinateur et sur le téléphone : **la même place**, et chaque appareil
+voit les messages encore à lire et peut envoyer. Un **nouvel arrivant** (autre personne) ne lit toujours pas
+les messages d'avant son arrivée.
+
+## 2. Ce qui se passe aujourd'hui (bug)
+Une place = un siège = **une seule feuille MLS** et **une seule connexion** (politique du moteur :
+« une seule feuille par siège après le Commit » ; serveur : la nouvelle connexion d'un siège remplace
+l'ancienne). Le second appareil fait un « retour » : il remplace la feuille du premier, qui revient à son
+tour, et ainsi de suite (« Doucement : envoi repris dans 1 s »), sans pouvoir relire le passé.
+
+## 3. Ce qu'on ne fait pas, et pourquoi
+Partager la même feuille MLS entre deux appareils : les deux chiffreraient avec les mêmes clés et les
+mêmes numéros de génération, donc **réutilisation de nonce AES-GCM** (perte de confidentialité et
+d'intégrité). Exclu.
+
+## 4. Proposition
+1. **Une feuille MLS par appareil, plusieurs feuilles par siège.** Credential inchangé
+   `(siège, nonce_arrivée)` ; la politique accepte jusqu'à **N feuilles** pour un même siège
+   (N = 3, décision du propriétaire). Le siège compte pour **une place** ; l'auteur affiché reste le siège
+   (même pseudo, même photo).
+2. **Preuve du même compte** : une feuille de plus sur un siège n'est acceptée que si elle porte une preuve
+   liée au compte (clé dérivée de la clé du compte, jamais vue du serveur) ; sinon, comme aujourd'hui,
+   c'est un retour qui remplace. Un lien d'invitation volé ne suffit donc pas à ajouter un appareil caché.
+3. **Rien d'affiché aux autres** (décision du propriétaire, 12 décembre : l'appareil utilisé est
+   personnel). Le **code du salon** change quand même (il couvre toutes les feuilles) : c'est le seul
+   signe, et il suffit pour revérifier. Risque signalé : sans ligne visible, seule la preuve du compte
+   empêche un appareil caché ; elle est donc obligatoire.
+4. **Serveur** : un siège accepte jusqu'à N connexions (une par appareil) au lieu d'une ; les accusés
+   « lu » restent par siège ; les limites par siège restent par siège (pas multipliées).
+5. **Messages encore à lire sur le nouvel appareil** : l'autre appareil du même compte les lui envoie,
+   chiffrés de bout en bout sous une clé du compte (canal privé entre appareils du compte, opaque pour le
+   serveur et pour les autres membres) : seulement les messages encore en vie, jamais ceux d'avant
+   l'arrivée du siège. Si aucun autre appareil du compte n'est en ligne : on lit à partir de l'arrivée de
+   l'appareil, et on le dit.
+6. **Sans compte** : pas de lien entre appareils ; comportement actuel (un appareil à la fois), mais avec un
+   message clair au lieu de la boucle : « Ce salon est ouvert sur un autre appareil ».
+
+## 5. Travail estimé
+Moteur (politique, vecteurs communs), serveur (connexions par siège, tests), site (canal entre appareils,
+ligne « appareil ajouté »), tests de bout en bout à deux navigateurs du même compte. Gros lot : plusieurs jours.
+
+## 6. Risques
+- Ajouter une feuille à un siège est un point sensible : la preuve du compte et la ligne visible de tous
+  sont obligatoires.
+- Apps natives : même moteur Rust, même format ; rien de propre au navigateur.
