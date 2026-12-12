@@ -1,9 +1,12 @@
 # Salons : un même compte sur plusieurs appareils (conception, 12 décembre 2026)
 
-Statut : validée par le propriétaire le 12 décembre (1.0.8, tout de suite ; 3 appareils ; rattrapage par
+Statut : validée par le propriétaire le 12 décembre (1.0.8, tout de suite ; 2 appareils par compte ; rattrapage par
 l'autre appareil ; rien d'affiché aux autres membres).
 
 ## 1. Besoin (décision du propriétaire, 12 décembre)
+Réglage du **compte**, pas du salon : 2 appareils au plus par compte (ordinateur et téléphone), listés dans
+les paramètres du compte ; ouvrir les Salons demande déjà la passkey. Les deux reçoivent tout en même temps
+(textes, vocaux, fichiers) et restent à jour ; on choisit où lire.
 Un même compte ouvre un salon sur l'ordinateur et sur le téléphone : **la même place**, et chaque appareil
 voit les messages encore à lire et peut envoyer. Un **nouvel arrivant** (autre personne) ne lit toujours pas
 les messages d'avant son arrivée.
@@ -22,7 +25,7 @@ d'intégrité). Exclu.
 ## 4. Proposition
 1. **Une feuille MLS par appareil, plusieurs feuilles par siège.** Credential inchangé
    `(siège, nonce_arrivée)` ; la politique accepte jusqu'à **N feuilles** pour un même siège
-   (N = 3, décision du propriétaire). Le siège compte pour **une place** ; l'auteur affiché reste le siège
+   (N = 2 : un ordinateur et un téléphone, décision du propriétaire du 12 décembre). Le siège compte pour **une place** ; l'auteur affiché reste le siège
    (même pseudo, même photo).
 2. **Preuve du même compte** : une feuille de plus sur un siège n'est acceptée que si elle porte une preuve
    liée au compte (clé dérivée de la clé du compte, jamais vue du serveur) ; sinon, comme aujourd'hui,
