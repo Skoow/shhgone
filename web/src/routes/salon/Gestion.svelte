@@ -90,7 +90,7 @@
 </section>
 
 {#if vue.createur}
-  <section class="bloc" aria-labelledby="gestion-t">
+  <section class="bloc centre" aria-labelledby="gestion-t">
     <h2 id="gestion-t">{t("salon.gestion.titre")}</h2>
     <div class="ligne">
       <Stepper label={t("salon.gestion.places")} bind:value={places} min={placesMin} max={PLACES_MAX} />
@@ -186,11 +186,15 @@
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
+  /* Places, puis « Enregistrer les places » dessous ; Gestion du salon et Détruire centrés (lot 4). */
   .ligne {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-3);
+    display: grid;
+    justify-items: center;
+    gap: var(--sp-2);
+  }
+  .centre {
+    justify-items: center;
+    text-align: center;
   }
   .note {
     margin: 0;
@@ -203,6 +207,6 @@
     max-width: 220px;
   }
   .fin {
-    justify-items: start;
+    justify-items: center;
   }
 </style>

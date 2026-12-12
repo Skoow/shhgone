@@ -294,8 +294,9 @@
   const entreesOptions = $derived(
     parOrdreAlpha(
       [
-        ...(enColonne ? [] : [{ id: "fichiers", lib: t("salon.files.title") }]),
-        { id: "params", lib: t("salon.params") },
+        // Paramètres du salon (créateur) ; « Membres » pour les autres (pseudo, membres, effacement).
+        { id: "params", lib: vue.createur ? t("salon.params") : t("salon.membres") },
+        { id: "chiffre", lib: t("salon.chiffre.verifier") },
         { id: "sourdine", lib: silencieux ? t("salon.son.reactiver") : t("salon.sourdine") },
         // Inviter (conception du 9 décembre, §1) : le créateur seul a le lien et peut en créer un nouveau.
         ...(vue.createur ? [{ id: "inviter", lib: t("salon.inviter.menu") }] : []),
@@ -304,10 +305,8 @@
       lang,
     ),
   );
-  // Action dangereuse du « ⋮ » (9 décembre, N1 et K1) : « Détruire le salon » pour le créateur,
-  // « Quitter le salon » pour les autres ; en rouge, en dernier, après un trait. UNE seule
-  // confirmation sur la page du salon, puis l'action tout de suite. Échec de la destruction : dit,
-  // avec « Réessayer ».
+  // « Quitter le salon » (membre) : en rouge, en dernier dans le ⋮, après un trait ; « Détruire le
+  // salon » (créateur) n'est que dans les Paramètres (lot 4, 12 décembre).
   /** ‹ : venu de la liste, même effet que Précédent (l'historique ne s'allonge pas) ; sinon, la liste. */
   function versLaListe(): void {
     if (pagePrecedente() === "/rooms" && history.length > 1) history.back();
@@ -318,18 +317,6 @@
   let invitezMasquee = $state(false);
   let confirmerDetruire = $state(false);
   let confirmerQuitter = $state(false);
-  let echecDestruction = $state(false);
-  let destructionEnCours = $state(false);
-  async function detruireMaintenant(): Promise<void> {
-    if (destructionEnCours) return;
-    destructionEnCours = true;
-    echecDestruction = false;
-    try {
-      echecDestruction = !(await S.detruire());
-    } finally {
-      destructionEnCours = false;
-    }
-  }
   function option(f: () => void): void {
     const ancre = menuSalon.ancre !== null;
     options = false;
@@ -341,6 +328,13 @@
   let chiffrement = $state(false);
   /** Membres en ligne montrés sous le nom (ordinateur) : 5 pastilles au plus. */
   const pastillesEnLigne = $derived(autres.filter((m) => m.enLigne).slice(0, 5));
+  /** Peu de monde en ligne : les pseudos ; plus de 3 autres : le nombre (vous compris). */
+  const texteEnLigne = $derived.by(() => {
+    const en = autres.filter((m) => m.enLigne);
+    if (en.length === 0) return t("salon.room.online.seul");
+    if (en.length <= 3) return t("salon.room.online.noms", { noms: en.map((m) => m.nom).join(", ") });
+    return t("salon.room.online", { n: enLigne });
+  });
   // Écart groupe / serveur.
   const fantomes = $derived((void vue.rev, void maintenant, conv.encoreDansLeGroupe()));
 
@@ -1239,16 +1233,12 @@
       <!-- En-tête façon messagerie (9 décembre, H2) : pastille et nom, puis « N en ligne » ou « Lina écrit… ». -->
       <span class="pastille-salon" aria-hidden="true">{initialeSalon}</span>
       <div class="titre">
-        <!-- Nom du salon (D42-69) : chiffré dans le groupe MLS ; crayon pour le créateur seul. -->
-        <NomSalon>
-          {#snippet apres()}
-            <button type="button" class="cadenas" aria-label={t("salon.chiffre.titre")} aria-haspopup="dialog" onclick={() => (chiffrement = true)} data-salon-chiffre><Lock size={14} strokeWidth={2.25} aria-hidden="true" /></button>
-            <span class={["reste", "large", "num", { bientot: reste < 3600 }]} title={t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })} data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="sr-only">{t("salon.room.expires", { duree: "" })}</span>{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span>
-          {/snippet}
-        </NomSalon>
+        <!-- Nom du salon (D42-69) : chiffré dans le groupe MLS ; le créateur le change dans les Paramètres. -->
+        <NomSalon />
+        <!-- Sous le nom (lot 4, 12 décembre) : qui est en ligne (les pseudos s'ils sont peu nombreux,
+             sinon leur nombre), puis le temps qui reste avant l'effacement du salon. -->
         <p class="etat" data-salon-etat>
-          <span class={["reste", "etroit", "num", { bientot: reste < 3600 }]} title={t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="sr-only">{t("salon.room.expires", { duree: "" })}</span>{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span>
-          {#if connecte && pastillesEnLigne.length > 0}
+          {#if connecte && pastillesEnLigne.length > 0 && ecrivent.length === 0}
             <span class="en-ligne" aria-hidden="true" data-en-ligne>
               {#each pastillesEnLigne as m (m.s)}<span class={`pa c${m.couleur}`} title={m.nom}><Avatar siege={m.s} nom={m.nom} taille={20} /></span>{/each}
             </span>
@@ -1258,17 +1248,16 @@
           {:else if ecrivent.length > 0}
             <span class="ecrit" data-etat-ecrit>{texteEcrivent}</span>
           {:else}
-            <span>{t("salon.room.online", { n: enLigne })}</span>
+            <span class="qui-en-ligne" data-en-ligne-texte>{texteEnLigne}</span>
           {/if}
+          <span class="sep" aria-hidden="true">·</span>
+          <span class={["reste", "num", { bientot: reste < 3600 }]} title={t("salon.room.expires", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })} data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span class="sr-only">{t("salon.room.expires", { duree: "" })}</span>{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span>
           <!-- Son coupé (CONV-8) : jusqu'à quand, et un toucher le réactive. -->
           {#if silencieux}<span class="sep" aria-hidden="true">·</span><button type="button" class="muet" title={texteSilence} aria-label={vue.silence === SILENCE_TOUJOURS ? t("salon.son.reactiver.toujours") : t("salon.son.reactiver.jusqua", { heure: formatClock(vue.silence, lang) })} onclick={() => S.silencieux(null)}><BellOff size={12} strokeWidth={2} aria-hidden="true" />{#if vue.silence !== SILENCE_TOUJOURS}<span class="jusqua" aria-hidden="true">{formatClock(vue.silence, lang)}</span>{/if}</button>{/if}
         </p>
       </div>
     </div>
     <div class="boutons">
-      {#if enColonne}
-        <button type="button" class="ic fichiers-ic" aria-label={t("salon.files.title")} aria-haspopup="dialog" onclick={() => (fichiers = true)} data-salon-fichiers><Folder size={20} aria-hidden="true" /></button>
-      {/if}
       {#if etatAppel === "aucun"}
         <!-- Lancer un appel (D42-66) : gratuit 2 min, sans limite avec un pass Plus ou Pro. Pendant
              l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
@@ -1284,10 +1273,12 @@
           {#if avisAppel}<p class="avis-appel" aria-hidden="true" data-appels-avis>{avisAppel}</p>{/if}
         </div>
       {/if}
+      <!-- Fichiers du salon (lot 4) : seul dans sa bulle, à droite des appels. -->
+      <button type="button" class="ic bulle-fichiers" aria-label={t("salon.files.title")} aria-haspopup="dialog" onclick={() => (fichiers = true)} data-salon-fichiers><Folder size={20} aria-hidden="true" /></button>
       <!-- Dans .salon : les couleurs des participants (--p0…) y sont définies. -->
       <ChoixAppel bind:open={choixAppel} sieges={enLigneAutres} onchoix={(pour) => void S.lancerAppel(videoAppel, pour)} />
-      <!-- ⋮ du salon (9 décembre, K) : Fichiers, Inviter, Paramètres du salon, par ordre alphabétique ;
-           puis « Quitter le salon » (membre) ou « Détruire le salon » (créateur), en rouge, après un trait. -->
+      <!-- ⋮ du salon (lot 4, 12 décembre) : Inviter (créateur), Mettre en sourdine, Paramètres du salon (ou Membres), Vérifier le chiffrement, par ordre alphabétique ;
+           puis « Quitter le salon » (membre), en rouge, après un trait. -->
       <div class="opts" bind:this={boiteOptions}>
         {#if !enColonne}<button type="button" class="ic" aria-label={t("salon.options")} aria-expanded={options} aria-controls="salon-options" onclick={() => (options = !options)} data-salon-options><EllipsisVertical size={20} aria-hidden="true" /></button>{/if}
         <ul class={["opts-l", { ancre: !!menuSalon.ancre }]} id="salon-options" hidden={!options} aria-label={t("salon.options")} style:left={menuSalon.ancre ? `${menuSalon.ancre.x}px` : undefined} style:top={menuSalon.ancre ? `${menuSalon.ancre.y + 4}px` : undefined}>
@@ -1296,28 +1287,21 @@
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (inviter = true))} data-opt-inviter><UserPlus size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else if o.id === "sourdine"}
               <li><button type="button" aria-haspopup={silencieux ? undefined : "dialog"} onclick={() => option(() => (silencieux ? S.silencieux(null) : (choixSilence = true)))} data-opt-notif={silencieux ? "reactiver" : "couper"}>{#if silencieux}<Bell size={18} aria-hidden="true" />{:else}<BellOff size={18} aria-hidden="true" />{/if}{o.lib}</button></li>
-            {:else if o.id === "fichiers"}
-              <li><button type="button" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{o.lib}</button></li>
+            {:else if o.id === "chiffre"}
+              <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (chiffrement = true))} data-opt-chiffre><ShieldCheck size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else}
               <li><button type="button" aria-haspopup="dialog" aria-controls="salon-params" onclick={() => option(() => (params = true))} data-opt-params><SlidersHorizontal size={18} aria-hidden="true" />{o.lib}</button></li>
             {/if}
           {/each}
-          <li class="sep" role="separator"></li>
-          {#if vue.createur}
-            <li><button type="button" class="danger" aria-haspopup="dialog" onclick={() => option(() => (confirmerDetruire = true))} data-opt-detruire><Trash2 size={18} aria-hidden="true" />{t("salon.gestion.detruire")}</button></li>
-          {:else}
+          <!-- « Détruire le salon » : dans les Paramètres seulement (lot 4, 12 décembre). -->
+          {#if !vue.createur}
+            <li class="sep" role="separator"></li>
             <li><button type="button" class="danger" aria-haspopup="dialog" onclick={() => option(() => (confirmerQuitter = true))} data-opt-quitter><LogOut size={18} aria-hidden="true" />{t("salon.room.quit")}</button></li>
           {/if}
         </ul>
       </div>
     </div>
   </header>
-  {#if echecDestruction}
-    <div class="echec-detruire" role="alert" data-detruire-echec>
-      <p>{t("salon.end.detruire.err")}</p>
-      <Button variant="danger" dense disabled={destructionEnCours} onpress={detruireMaintenant}>{t("common.retry")}</Button>
-    </div>
-  {/if}
 
   <section class="conv" aria-label={t("salon.room.label")} ondragover={(e) => e.dataTransfer?.types.includes("Files") && e.preventDefault()} ondrop={deposer}>
     <!-- Au-dessus du fil : appel, bandeaux, choix du silencieux, sélection. -->
@@ -1525,7 +1509,8 @@
   </section>
 </div>
 
-<Panneau bind:open={params} id="salon-params" title={t("salon.params")}>
+<Panneau bind:open={params} id="salon-params" title={vue.createur ? t("salon.params") : t("salon.membres")}>
+  <NomSalon reglage />
   <Membres />
 </Panneau>
 <!-- « + » au téléphone : feuille du bas (le menu sert à l'ordinateur). -->
@@ -1565,7 +1550,6 @@
 <Sheet bind:open={chiffrement} title={t("salon.chiffre.titre")}><Chiffrement /></Sheet>
 <Sheet bind:open={inviter} title={t("salon.inviter.titre")}><Invitez /></Sheet>
 <!-- Couper le son (CONV-8) : une feuille avec son titre, trois durées et « Annuler ». -->
-<ConfirmDialog bind:open={confirmerDetruire} title={t("salon.gestion.detruire")} message={t("salon.gestion.detruire.confirm")} yesLabel={t("salon.detruire.oui")} noLabel={t("common.cancel")} danger onyes={() => void detruireMaintenant()} />
 <ConfirmDialog bind:open={confirmerRetrait} title={t("salon.room.retract")} message={t("salon.room.retract.confirm")} yesLabel={t("salon.room.retract")} noLabel={t("common.cancel")} danger onyes={() => void (retrait && S.retirer(retrait))} />
 <ConfirmDialog bind:open={confirmerQuitter} title={t("salon.room.quit")} message={t("salon.room.quit.confirm")} yesLabel={t("salon.quitter.oui")} noLabel={t("common.cancel")} danger onyes={() => S.quitter()} />
 <Sheet bind:open={choixSilence} title={t("salon.son.silence")}>
@@ -1727,26 +1711,13 @@
   .ecrit {
     color: var(--accent-text);
   }
-  /* Cadenas (fenêtre « Chiffrement de bout en bout ») et sablier, à droite du nom (lot 4). */
-  .cadenas {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 28px;
-    height: 28px;
-    margin-inline: 2px;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--accent-text);
-    cursor: pointer;
+  /* Téléphone : la place va au nom et à qui est en ligne (lot 4). */
+  @media (max-width: 499px) {
+    .pastille-salon {
+      display: none;
+    }
   }
-  .cadenas:hover {
-    background: rgb(var(--fg-rgb) / 0.06);
-  }
-  .cadenas:focus-visible {
-    outline: 2px solid var(--accent-text);
-  }
+  /* Temps qui reste, sous le nom (lot 4). */
   .reste {
     display: inline-flex;
     flex: none;
@@ -1755,19 +1726,6 @@
     color: var(--text-2);
     font-size: 0.75rem;
     white-space: nowrap;
-  }
-  .reste.etroit {
-    order: 9;
-  }
-  @media (min-width: 700px) {
-    .reste.etroit {
-      display: none;
-    }
-  }
-  @media (max-width: 699px) {
-    .reste.large {
-      display: none;
-    }
   }
   .reste.bientot {
     color: var(--warn);
@@ -1788,6 +1746,17 @@
       border-radius: 50%;
       box-shadow: 0 0 0 2px var(--surface-1);
     }
+  }
+  .qui-en-ligne {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Fichiers : sa propre bulle, comme celle des appels. */
+  .bulle-fichiers {
+    border-radius: 999px;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 1px var(--hair);
   }
   /* ⋮ de la ligne du salon (liste à gauche, ordinateur) : le menu s'ouvre sous ce bouton. */
   .opts-l.ancre {
@@ -1931,17 +1900,6 @@
   .opts-l button.danger,
   .opts-l button.danger :global(svg) {
     color: var(--danger);
-  }
-  .echec-detruire {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2) var(--sp-3);
-    padding: var(--sp-2) var(--sp-4);
-    color: var(--danger);
-  }
-  .echec-detruire p {
-    margin: 0;
   }
   .muet {
     display: inline-flex;

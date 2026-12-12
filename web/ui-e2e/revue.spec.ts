@@ -117,10 +117,11 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     ({ lien, mdp } = await creerSalonInvitez(page));
     await shot(page, "salon-invitez", false);
   });
+  let g: Page | null = null;
   await etape("invite", async () => {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "fr-FR", timezoneId: "Europe/Paris" });
     await ctx.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.7" });
-    const g = await ctx.newPage();
+    g = await ctx.newPage();
     await g.goto(lien);
     await g.getByLabel("Mot de passe du salon", { exact: true }).and(g.locator("input")).fill(mdp);
     await g.getByRole("button", { name: /^(Continuer|Plus tard)$/ }).click();
@@ -136,8 +137,14 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     const b = page.locator("[data-salon-options]");
     await (await b.isVisible() ? b : page.locator("[data-liste-menu]")).click();
   };
+  await etape("salon-message", async () => {
+    await page.getByRole("textbox").last().fill("Bienvenue Camille !");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
+  });
   await etape("salon-chiffrement", async () => {
-    await page.locator("[data-salon-chiffre]").click();
+    await menu();
+    await page.locator("[data-opt-chiffre]").click();
     await shot(page, "salon-chiffrement", false);
     await page.keyboard.press("Escape");
   });
@@ -155,6 +162,15 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await page.locator('[data-invitez="feuille"] summary').click();
     await shot(page, "salon-inviter", false);
     await page.keyboard.press("Escape");
+  });
+  await etape("invite-menu", async () => {
+    if (!g) return;
+    await g.locator("[data-salon-options], [data-liste-menu]").first().click();
+    await shot(g, "invite-menu", false);
+    await g.locator("[data-opt-params]").click();
+    await g.waitForTimeout(500);
+    await shot(g, "invite-membres", false);
+    await g.keyboard.press("Escape");
   });
   await etape("salons-liste", async () => {
     if (isMobile) await page.locator("[data-salon-retour]").click();
