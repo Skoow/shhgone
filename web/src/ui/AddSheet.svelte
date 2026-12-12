@@ -11,6 +11,7 @@
   import AddIcon from "./AddIcon.svelte";
   import { ChevronDown } from "./Icon";
   import Sheet from "./Sheet.svelte";
+  import { parOrdreAlpha } from "../i18n/ordre";
 
   type Props = { open: boolean; actions: AddAction[]; onpick: (id: AddId, live: boolean) => void };
   let { open = $bindable(false), actions, onpick }: Props = $props();
@@ -21,6 +22,8 @@
     flushSync(() => (open = false));
     onpick(id, live);
   }
+  // Entrées par ordre alphabétique de leur libellé (retour du propriétaire du 11 décembre).
+  const rangees = $derived(parOrdreAlpha(actions, (a) => t(`add.${a.id}`), getLang()));
   const sub = (a: AddAction): string =>
     a.id === "media"
       ? t(a.live ? "add.media.sub" : "add.media.sys")
@@ -31,7 +34,7 @@
 
 <Sheet bind:open title={t("add.title")}>
   <ul>
-    {#each actions as a (a.id)}
+    {#each rangees as a (a.id)}
       <li>
         <button type="button" class={["row", a.id]} data-add={a.id} aria-disabled={a.id === "room" && !__SALONS__ ? "true" : undefined} onclick={() => pick(a.id, a.live)}>
           <span class="ic"><AddIcon id={a.id} /></span>

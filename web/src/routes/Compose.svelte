@@ -531,7 +531,9 @@
   const fermeture = $derived(creationRefusee("partages"));
   const reasonText = $derived(
     fermeture ||
-    (composerBlock
+    // Rien d'ajouté : le bouton grisé suffit (décision du propriétaire du 12 décembre : plus de
+    // « Ajoutez au moins un élément. » dessous).
+    (composerBlock && composerBlock !== "vide"
       ? t(blockKey(composerBlock), { max: composerBlock === "trop_gros" || composerBlock === "segments" ? formatBytes(options.limites.contentMax, lang) : num(TEXT_MAX), left: formatBytes(dayOf?.()?.left ?? 0, lang) })
       : options.titleTooLong
         ? t("options.name.tooLong", { max: num(TITLE_MAX) })
@@ -673,12 +675,12 @@
     const it = composer.items.find((i) => i.id === id);
     if (!it) return;
     if (canClean(it) !== "nettoyer") return void fixRun(id); // Réessayer : sans confirmation
-    cleanAsk = { ids: [id], anchor, title: t("clean.confirm.title"), body: `${t(cleanWhatKey(it.category))} ${t("clean.confirm.local")}` };
+    cleanAsk = { ids: [id], anchor, title: t("clean.confirm.title"), body: t(cleanWhatKey(it.category)) };
   }
   function askCleanAll(anchor: HTMLElement) {
     const ids = cleanable.map((i) => i.id);
     if (ids.length === 0) return;
-    cleanAsk = { ids, anchor, title: t("clean.confirm.all", { n: ids.length }), body: `${t("clean.what.all")} ${t("clean.confirm.local")}` };
+    cleanAsk = { ids, anchor, title: t("clean.confirm.all", { n: ids.length }), body: t("clean.what.all") };
   }
   async function runClean(ids: string[]) {
     if (ids.length === 1) {
@@ -763,7 +765,8 @@
            ordinateur : au-dessus de « Chiffrer et envoyer », la liste garde sa hauteur. -->
       <!-- Téléphone, liste vide : le cadre passe sous « Ajouter », qui
            tient alors au-dessus de la barre d'envoi au lieu d'être coupé par elle. -->
-      {#if narrow && filled}<div class="offers">{@render offers()}</div>{/if}
+      <!-- Téléphone : la carte de l'offre toujours en haut, petite, à la même place (vide ou non). -->
+      {#if narrow}<div class="offers">{@render offers()}</div>{/if}
       <div class="top">
         <div class="tt">
           <h2 id="compose-title" class="title" tabindex="-1" data-large-title bind:this={title}>{t("compose.title")}</h2>
@@ -785,6 +788,9 @@
           </div>
         {/if}
         <div class="cap">
+          <!-- Ce qu'on peut ajouter, en petit, toujours en haut de la zone, vide ou non (retour du
+               propriétaire du 11 décembre) ; la taille est dans la jauge à côté. -->
+          <p class="kinds">{t("add.big.sub")}</p>
           <div class="capg"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
         </div>
         {#if removing > 0}<p class="removing" role="status">{t("compose.up.removing")}</p>{/if}
@@ -842,11 +848,9 @@
             <span class="dz-ic" aria-hidden="true"><Plus size={22} strokeWidth={2.2} /></span>
             <span class="dz-tx">
               <span class="dz-t">{t("add.open")}</span>
-              <span class="dz-s">{t("add.big.sub")}</span>
             </span>
           </button>
         </div>
-        <div class="offers after" data-offers-after>{@render offers()}</div>
       {:else if !narrow}
         <!-- Filigrane (retours DROP) : l'espace vide sous la liste est la zone de dépôt ; un clic y
              ouvre le choix de fichiers ; on dépose aussi n'importe où sur la page. Texte entier,
@@ -1143,9 +1147,6 @@
   /* Téléphone : avant la carte « Votre envoi », un peu détachées de son titre. */
   .list-col > .offers {
     margin-block-end: var(--sp-2);
-  }
-  .offers.after {
-    margin-block-start: var(--sp-3);
   }
 
   /* Zone de dépôt : un clic ouvre le sélecteur ; on peut aussi déposer n'importe où sur la page. */
@@ -1977,5 +1978,10 @@
     .side-scroll {
       overflow-y: visible;
     }
+  }
+  .kinds {
+    margin: 0;
+    color: var(--text-3);
+    font-size: var(--fs-micro);
   }
 </style>

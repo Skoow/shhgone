@@ -19,7 +19,7 @@
   import { followLink, href } from "../app/router.svelte";
   import { garderPartage, mesPartages, noterDetruit } from "../storage/partages.svelte";
   import { LIEN_RECU } from "../storage/partages";
-  import { formatDuration } from "../i18n/format";
+  import { formatDayTime } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { NotFoundError, destroyShare } from "../index";
   import { announce } from "../ui/announce";
@@ -27,7 +27,6 @@
   import Button from "../ui/Button.svelte";
   import { copyText } from "../ui/clipboard";
   import CopyField from "../ui/CopyField.svelte";
-  import Deadline from "../ui/Deadline.svelte";
   import { Copy, Eye, KeyRound, Lock, Plus, QrCode as QrIcon, Send, Share2, Trash2 } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import Logo from "../ui/Logo.svelte";
@@ -65,15 +64,13 @@
   const lang = $derived(getLang());
   const demo = getDemo();
 
-  // Temps restant après l'heure de fin (28 novembre) : en heures, arrondi ; en minutes sous 1 h.
-  const restant = $derived.by(() => {
+  // Ligne de fin (12 décembre) : « Actif encore 12 h · jusqu'au 12 déc. à 23 h 15 », sans « i ».
+  // Heures arrondies ; minutes sous 1 h. Heure de fin lue une fois à l'arrivée.
+  const actif = $derived.by(() => {
     const sec = Math.max(0, result?.expiresInS ?? 0);
     const d = sec >= 3600 ? t("ready.left.h", { n: Math.round(sec / 3600) }) : t("ready.left.min", { n: Math.max(1, Math.round(sec / 60)) });
-    return t("ready.left", { d });
+    return t("ready.actif", { d, date: formatDayTime(Date.now() + sec * 1000, lang) });
   });
-  const selfDestruct = $derived(
-    t("ready.selfdestruct", { opens: t("ready.opens", { n: maxOpens }), ttl: formatDuration(ttlHours * 3600, lang) }),
-  );
 
   // ---------- Garde de sortie : jusqu'à la copie des deux, Nouveau partage ou Supprimer (UI §9.5, A12) ----------
   // État en mémoire seulement : quelles valeurs ont été copiées (ou partagées), jamais les valeurs.
@@ -251,6 +248,9 @@
           {#if result.title}<p class="name" data-ready-name><span class="sr-only">{t("ready.name")} </span><bdi>{result.title}</bdi></p>{/if}
           <p class="meta num">{summary}</p>
         </div>
+        <!-- Échéance en haut, à côté de « Lien prêt » (retour du propriétaire du 11 décembre) ; le
+             détail (arrondi, effacement) dans le « i ». -->
+        <p class="fin num" data-ready-facts><span class="dot" aria-hidden="true"></span><span data-ready-left>{actif}</span></p>
       </header>
 
       <!-- Ordinateur : deux colonnes. À gauche le « ticket » (le lien, une perforation, le mot de
@@ -264,14 +264,14 @@
           <div class={["ticket", noPw && "seul"]} data-ticket>
             <!-- Coche menthe discrète, à hauteur du libellé : cette valeur a été copiée (ou partagée). -->
             <div class="cell lien" role="group" aria-label={t("ready.link.title")}>
-              <CopyField label={t("ready.link.label")} value={result.link} oncopied={() => copied("link")} />
+              <CopyField label={t("ready.link.label")} value={result.link} sansCopie oncopied={() => copied("link")} />
               {#if copies.link}<span class="sr-only" data-ready-copied>{t("ready.copied")}</span>{/if}
             </div>
             {#if result.password !== null}
               <div class="perfo" aria-hidden="true"></div>
               <div class="cell mdp" role="group" aria-label={t("ready.pw.title")}>
                 <!-- Masqué à l'arrivée (demande du propriétaire, 28 novembre au soir) ; l'œil l'affiche. -->
-                <CopyField label={t("ready.pw.title")} value={result.password} whole secret oncopied={() => copied("password")} />
+                <CopyField label={t("ready.pw.title")} value={result.password} whole secret sansCopie oncopied={() => copied("password")} />
                 {#if copies.password}<span class="sr-only" data-ready-copied>{t("ready.copied")}</span>{/if}
               </div>
             {/if}
@@ -294,7 +294,7 @@
               {#snippet icon()}<Share2 size={20} strokeWidth={1.75} />{/snippet}
               {t("ready.share")}
             </Button>
-            <p class="note" data-ready-advice>{t(noPw ? "ready.nopw.warn" : "ready.pw.apart")}</p>
+            <p class="note info-note" data-ready-advice>{t(noPw ? "ready.nopw.warn" : "ready.pw.apart")}</p>
             {#if copyNote && !sheet}<p class="note" role="status">{copyNote}</p>{/if}
           </div>
 
@@ -310,16 +310,6 @@
         </div>
 
         <div class="droite" data-fan>
-          <h2 class="col-t">{t("ready.col.when")}</h2>
-          <div class="facts" data-ready-facts>
-            <!-- Nom du partage : texte de l'expéditeur, en texte brut, isolé (bdi). -->
-            <p class="active num"><span class="dot" aria-hidden="true"></span>{t("ready.active")}</p>
-            <!-- Heure de fin seule : le serveur l'arrondit au quart d'heure supérieur ;
-                 un décompte « 12 h 12 min » à côté de « 12 h » semblait faux. La phrase dit l'arrondi. -->
-            <p class="when"><Deadline expiresInS={result?.expiresInS ?? 0} countdown={false} /> <span class="reste num" data-ready-left>{restant}</span></p>
-            <p class="self">{selfDestruct}</p>
-          </div>
-
           <!-- Gestion gardée dans « Mes partages » (D42-30) : une phrase et le lien de la page ; le
                lien de gestion n'est montré que si l'appareil n'a rien pu garder. -->
           <h2 class="col-t sep">{t("ready.col.manage")}</h2>
@@ -337,12 +327,11 @@
             <!-- Lien de suppression : à part, libellé et style distincts du lien à partager ; mis
                  en avant sans compte (la liste ne vit que dans cet onglet, n° 18). -->
             <div class={["deletion", { avant: sansCompte }]} data-deletion={sansCompte ? "avant" : "discret"}>
-              {#if sansCompte}<p class="hint info-note" data-deletion-keep>{t("ready.deletion.keep")}</p>{/if}
               <Button variant={sansCompte ? "secondary" : "ghost"} dense onpress={copyDeletion} data-deletion-copy>
                 {#snippet icon()}<KeyRound size={18} strokeWidth={1.75} />{/snippet}
                 {t("ready.deletion.copy")}
               </Button>
-              <p class="deletion-warn" data-deletion-warn>{t("ready.deletion.warn")}</p>
+              <p class="deletion-warn info-note" data-deletion-warn>{sansCompte ? t("ready.deletion.keep") : t("ready.deletion.warn")}</p>
               {#if deletionNote}<p class="hint" role="status" data-deletion-note>{deletionNote}</p>{/if}
             </div>
           {/if}
@@ -423,9 +412,10 @@
 {/if}
 
 <style>
+  /* « Copier le lien de gestion » centré (12 décembre). */
   .deletion {
     display: grid;
-    justify-items: start;
+    justify-items: center;
     gap: var(--sp-2);
   }
   .deletion.avant {
@@ -448,11 +438,6 @@
     font-weight: 600;
     color: var(--text);
     overflow-wrap: anywhere;
-  }
-  /* Échéance en deux lignes (Deadline). */
-  .when {
-    margin: 0;
-    font-size: var(--fs-small);
   }
   .ready,
   .gone {
@@ -496,10 +481,6 @@
         var(--vessel);
       box-shadow: var(--edge-hi);
     }
-    .droite .facts {
-      padding-top: 0;
-      border-top: 0;
-    }
   }
 
   /* Colonne de droite : deux groupes titrés (l'échéance, puis le suivi et la suppression),
@@ -518,17 +499,6 @@
   }
   .droite {
     gap: var(--sp-4);
-  }
-  .droite .facts {
-    gap: var(--sp-2);
-  }
-  .droite .when {
-    font-size: var(--fs-h3);
-    line-height: 1.3;
-  }
-  .droite .self {
-    font-size: var(--fs-small);
-    line-height: var(--lh-small, 1.45);
   }
 
   /* ---------- Le lien et le mot de passe ----------
@@ -570,12 +540,6 @@
   }
 
 
-  /* Valeurs : une ligne nette par valeur, sans boîte de plus, « Copier » à droite ; police à chasse
-     fixe, chiffres tabulaires, zéro barré. Un trait sous la valeur, menthe une fois copiée. */
-  .reste {
-    color: var(--text-2);
-    font-weight: 500;
-  }
   .ticket :global(.cf) {
     gap: var(--sp-2);
   }
@@ -675,29 +639,6 @@
     outline: none;
   }
   .meta,
-  .self {
-    margin: 0;
-    color: var(--text-2);
-  }
-  .active {
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    justify-self: start;
-    padding: 2px var(--sp-3);
-    border-radius: var(--r-pill);
-    background: var(--accent-tint);
-    color: var(--accent-text);
-    font-size: var(--fs-small);
-    font-weight: 600;
-  }
-  .active .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent-text);
-  }
   .hint {
     margin: 0;
     font-size: var(--fs-small);
@@ -751,12 +692,6 @@
   }
   .cell {
     min-width: 0;
-  }
-  .facts {
-    display: grid;
-    gap: var(--sp-1);
-    padding-top: var(--sp-3);
-    border-top: 1px solid var(--hair-2);
   }
   .manage {
     display: grid;
@@ -841,5 +776,59 @@
     margin: var(--sp-2) 0 0;
     color: var(--warn);
     font-size: var(--fs-small);
+  }
+  /* 1.0.8 (retours du propriétaire du 11 décembre) : échéance en pastille dans l'en-tête ;
+     gestion, suppression et nouveau partage dans un seul bloc calme, rangé en lignes. */
+  .hd {
+    flex-wrap: wrap;
+    row-gap: var(--sp-2);
+  }
+  .fin {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 0 auto;
+    padding: 4px 4px 4px var(--sp-3);
+    border-radius: var(--r-pill);
+    background: var(--accent-tint);
+    color: var(--accent-text);
+    font-size: var(--fs-small);
+    font-weight: 600;
+  }
+  .fin .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent-text);
+  }
+  .droite:not(#_) {
+    align-content: start;
+    gap: 0;
+    padding: var(--sp-2) var(--sp-4);
+    border-radius: var(--r-lg);
+    background: var(--surface-1);
+    box-shadow: inset 0 0 0 1px var(--hair);
+  }
+  .droite:not(#_) > * {
+    padding-block: var(--sp-3);
+  }
+  .droite:not(#_) > * + * {
+    border-block-start: 1px solid var(--hair);
+  }
+  .col-t.sep:not(#_) {
+    padding-top: var(--sp-3);
+    border-top: 0;
+  }
+  .droite .done:not(#_) {
+    padding-top: var(--sp-2);
+  }
+  .deletion.avant:not(#_) {
+    padding: var(--sp-3) 0;
+    border: 0;
+    background: none;
+  }
+  .deletion-warn:not(#_) {
+    color: var(--text-2);
+    font-weight: 400;
   }
 </style>

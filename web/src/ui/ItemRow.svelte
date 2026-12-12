@@ -347,7 +347,9 @@
     position: relative;
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) auto auto;
-    align-items: center;
+    /* En haut, pas au centre : ouvrir « Détails » agrandit la ligne sans déplacer l'icône ni le ⋯
+       (retour du propriétaire du 11 décembre). */
+    align-items: start;
     column-gap: 10px;
     min-height: 48px;
     padding: 2px 4px 2px 0;

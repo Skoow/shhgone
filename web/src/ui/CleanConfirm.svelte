@@ -28,12 +28,12 @@
 
   function place() {
     if (!anchor || !box) return;
-    const r = anchor.getBoundingClientRect();
     const b = box.getBoundingClientRect();
+    // Centrée dans l'écran, « Nettoyer » comme « Tout supprimer » (retour du propriétaire du
+    // 11 décembre) ; le bouton d'origine ne sert plus qu'au retour du focus.
     const m = 8;
-    const left = Math.max(m, Math.min(r.right - b.width, window.innerWidth - b.width - m));
-    const below = r.bottom + m;
-    const top = below + b.height <= window.innerHeight - m ? below : Math.max(m, r.top - b.height - m);
+    const left = Math.max(m, (window.innerWidth - b.width) / 2);
+    const top = Math.max(m, (window.innerHeight - b.height) / 2);
     box.style.left = `${left}px`;
     box.style.top = `${top}px`;
   }

@@ -17,9 +17,10 @@
   let { newTab = false, formule = "free", quotas = [] }: { newTab?: boolean; formule?: Formule; quotas?: readonly Quota[] } = $props();
   const lang = $derived(getLang());
   const lim = $derived(limitesDe(formule));
-  const limits = $derived([formatBytes(lim.contentMax, lang), formatTtlHours(Math.max(...lim.ttlHours), lang), t("options.opens.count", { n: lim.maxOpens })]);
+  const limits = $derived([t("offers.card.perShare", { size: formatBytes(lim.contentMax, lang) }), formatTtlHours(Math.max(...lim.ttlHours), lang), t("options.opens.count", { n: lim.maxOpens })]);
   const nom = $derived(formule === "free" ? t("offers.free") : t(formule === "pro" ? "paid.badge.pro" : "paid.badge.plus"));
   const uid = $props.id();
+  const proches = $derived(quotas.filter((q) => q.niveau === "proche" || q.niveau === "atteint"));
 </script>
 
 <div class="boite">
@@ -31,7 +32,9 @@
   {:else}
     <a class="more" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-offer-link>{t("offers.strip.more")}<ArrowRight size={15} strokeWidth={2} aria-hidden="true" /></a>
   {/if}
-  {#if quotas.length}<div class="qs" data-envoi-quotas><Quotas {quotas} {newTab} /></div>{/if}
+  <!-- Envois du jour seulement près de la limite (décision du propriétaire du 12 décembre : le
+       compte les montre toujours ; ici, « 2 Go » à côté de « 0 Go sur 4 Go » paraissait illogique). -->
+  {#if proches.length}<div class="qs" data-envoi-quotas><Quotas quotas={proches} {newTab} /></div>{/if}
 </section>
 </div>
 

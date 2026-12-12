@@ -15,11 +15,19 @@ Captures : `web/ui-e2e/revue.spec.ts` (SHH_REVUE=1).
   double sur téléphone ; offres de l'accueil réduites sur téléphone ; « Hors de notre portée » simplifié
   sur téléphone ; Compte en liste de réglages sur téléphone ; « Mes capacités » sans répétition ;
   barre du bas toujours en bas de l'écran (elle se calait sur #app, conteneur CSS).
-- [ ] Lot 2 : créer un partage, Lien prêt, Partages (points du 11 décembre et points 2 à 9 de la revue).
+- [x] Lot 2 (créer un partage, Lien prêt, Partages) : carte de l'offre en haut (« 2 Go par partage »),
+  types acceptés sous le titre, mot de passe régénéré dans son champ, résumé des options en bas,
+  « Ajouter » trié, nettoyage confirmé au centre ; Lien prêt : « ● Actif encore 12 h · jusqu'au … »
+  sans « i », une seule phrase de conseil, « Copier le lien de gestion » centré ; Partages : sans
+  phrase ni « Nouveau partage », plus de badge « En cours »/« Terminé », une rangée En cours/Terminés
+  avec un petit ↑ Envoyés / ↓ Reçus ; « Lien prêt » attend la fin de l'animation du scellement.
+  Question restée sans réponse : « les boutons dans Partages doivent rester fixes en bas » (lesquels ?).
 - [ ] Lots 3 à 9 : salons, appels, bugs des salons, messagerie phase 2, port 443, tests complets.
 - À revoir aux tests de la fin : tests qui attendent l'ancien interrupteur du thème (role=switch),
   l'ordre alphabétique de la barre du bas, le pied de page sur toutes les pages, les phrases sous les
-  offres (`data-offers-pieces`), le schéma de « La vie d'un lien ».
+  offres (`data-offers-pieces`), le schéma de « La vie d'un lien », les badges des cartes de Partages
+  (`data-share-tag` en-cours/termine), la ligne de fin de Lien prêt (Deadline, Tip, « Quand »), les
+  clés i18n devenues inutiles (`ready.col.when`, `ready.selfdestruct`, `ready.left`, `shares.tag.on/off`).
 
 ## Version 1.0.6 (correctif d'installation)
 L'installation de la 1.0.5 s'est arrêtée le 10 décembre : « ARRÊT : des fichiers ont changé ».

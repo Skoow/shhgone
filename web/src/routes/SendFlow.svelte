@@ -294,9 +294,18 @@
     return () => window.removeEventListener("beforeunload", warn);
   });
 
+  /** Transition en cours : « Lien prêt » attend la fin de celle du scellement. Un petit envoi
+   *  se scelle en moins de temps que l'animation ; la seconde transition coupait alors la
+   *  première, d'où la saccade à l'ouverture (retour du 10 décembre). */
+  let transition: Promise<void> = Promise.resolve();
+  let vueDemandee = 0;
+
   function setView(v: View) {
     // Retour au composeur (annuler, modifier, nouvel envoi) : glissement inverse sur téléphone.
-    void runTransition(() => flushSync(() => (view = v)), { back: v === "compose" });
+    // Une demande plus récente (annuler, nouvel envoi) l'emporte sur « Lien prêt » en attente.
+    const n = ++vueDemandee;
+    const go = () => (n === vueDemandee ? runTransition(() => flushSync(() => (view = v)), { back: v === "compose" }) : Promise.resolve());
+    transition = (v === "ready" ? transition.then(go) : go()).catch(() => undefined);
     onbusy?.(v !== "compose");
     onlock?.(v === "sealing");
   }

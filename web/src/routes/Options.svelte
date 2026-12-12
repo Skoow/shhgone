@@ -14,7 +14,7 @@
   import { formatTtlHours } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { texteGo } from "../paiement/go";
-  import Button from "../ui/Button.svelte";
+  import IconButton from "../ui/IconButton.svelte";
   import CopyField from "../ui/CopyField.svelte";
   import { RefreshCw, ShieldAlert, TriangleAlert } from "../ui/Icon";
   import Segmented from "../ui/Segmented.svelte";
@@ -80,12 +80,13 @@
     <Switch label={t("options.pw.switch")} hint={options.protect ? undefined : t("options.pw.off")} checked={options.protect} onchange={(v) => (options.protect = v)} />
     {#if options.protect}
       <div class="pw" data-pw>
-        <CopyField label={t("options.pw.label")} value={options.generated} />
-        <Button variant="ghost" dense onpress={() => options.regenerate()}>
-          {#snippet icon()}<RefreshCw size={18} strokeWidth={1.9} />{/snippet}
-          {t("options.pw.regenerate")}
-        </Button>
-        <p class="hint info-note">{t("options.pw.elsewhere")}</p>
+        <!-- « Générer un autre » dans la ligne du mot de passe, plus de texte dessous (retour du
+             propriétaire du 11 décembre ; le mot de passe est redit sur « Lien prêt »). -->
+        <CopyField label={t("options.pw.label")} value={options.generated}>
+          {#snippet action()}
+            <IconButton label={t("options.pw.regenerate")} title={t("options.pw.regenerate")} onpress={() => options.regenerate()} data-pw-regenerate><RefreshCw size={18} strokeWidth={1.9} /></IconButton>
+          {/snippet}
+        </CopyField>
       </div>
     {/if}
   </div>
@@ -118,7 +119,6 @@
   </div>
 
   <div class="block">
-    {#if part === "all"}{@render summary()}{/if}
     {#if options.formules.length > 0}
       <div class="ctl" data-formule>
         <span class="cl" aria-hidden="true">{t("options.formule.label")}</span>
@@ -174,6 +174,8 @@
     {/if}
   </div>
 
+  <!-- Résumé en petit, en bas, juste avant le bouton de fin (retour du propriétaire du 11 décembre). -->
+  {#if part === "all"}{@render summary()}{/if}
 </section>
 {/if}
 
@@ -218,13 +220,14 @@
   }
   .summary {
     margin: 0;
-    font-size: 1.1875rem;
+    color: var(--text-2);
+    font-size: var(--fs-small);
     line-height: 1.4;
-    font-weight: 520;
+    font-weight: 450;
     text-wrap: pretty;
   }
   .compact .summary {
-    font-size: 1.0625rem;
+    font-size: var(--fs-small);
   }
   .summary b {
     color: var(--accent-text);

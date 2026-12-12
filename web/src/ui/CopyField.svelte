@@ -15,8 +15,9 @@
    * lue par les lecteurs d'écran non plus (le bouton dit qu'elle est masquée).
    * `oncopied` : appelé après une copie réussie seulement (pas après le repli de copie à la main).
    */
-  type Props = { label: string; value: string; whole?: boolean; secret?: boolean; oncopied?: () => void };
-  let { label, value, whole = false, secret = false, oncopied }: Props = $props();
+  /** `action` : petit bouton dans la ligne, avant « Copier » (« Générer un autre » du mot de passe). */
+  type Props = { label: string; value: string; whole?: boolean; secret?: boolean; oncopied?: () => void; action?: import("svelte").Snippet; sansCopie?: boolean };
+  let { label, value, whole = false, secret = false, oncopied, action, sansCopie = false }: Props = $props();
   let shown = $state(false);
   const hidden = $derived(secret && !shown);
   // Autant de points que de caractères : la longueur n'est pas un secret (elle est fixe).
@@ -100,12 +101,16 @@
     {/if}
 
     <!-- Nom accessible = texte visible + suffixe masqué (WCAG 2.5.3 : le nom commence par le libellé visible). -->
+    {@render action?.()}
+    <!-- `sansCopie` : l'écran a déjà son bouton « Copier… » juste dessous (Lien prêt). -->
+    {#if !sansCopie}
     <Button variant="secondary" dense onpress={copy}>
       {#snippet icon()}
         {#if copied}<span class="ok" data-copy-check><Check size={20} strokeWidth={2.25} /></span>{:else}<Copy size={20} strokeWidth={1.75} />{/if}
       {/snippet}
       {#if copied}<span class="ok-txt">{t("common.copied")}</span>{:else}{t("common.copy")}{/if}<span class="sr-only">{` ${label}`}</span>
     </Button>
+    {/if}
   </div>
   {#if manual}<p id="{uid}-hint" class="hint info-note">{t("copy.manual")}</p>{/if}
 </div>

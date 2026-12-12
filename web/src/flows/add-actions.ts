@@ -15,7 +15,8 @@ const voice = (support: Record<CaptureMode, boolean>): AddAction[] => (support.v
 
 /** Feuille « Ajouter » (téléphone). */
 export function addActions(support: Record<CaptureMode, boolean>): AddAction[] {
-  return [media(support), ...voice(support), { id: "note", live: false }, { id: "files", live: false }, { id: "room", live: false }];
+  // Plus de « Salon » dans le menu « + » d'un partage (retour du propriétaire du 11 décembre).
+  return [media(support), ...voice(support), { id: "note", live: false }, { id: "files", live: false }];
 }
 
 /** Rangée de l'ordinateur : la zone de dépôt tient lieu de « Fichiers ». */

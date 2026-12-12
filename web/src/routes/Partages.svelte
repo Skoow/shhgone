@@ -308,14 +308,18 @@
   <!-- Zone du titre (demande du propriétaire du 4 décembre, points 11 et 13) : « Nouveau partage »
        ou « Nouveau salon », et « Créer un compte » sans compte, toujours au même endroit, que la
        liste soit vide ou longue ; le cadran dessous, relu à chaque retour sur la page. -->
-  <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={t(salon ? (sansCompte ? "rooms.sub.sans" : "rooms.sub") : mesPartages.mode === "compte" ? "shares.sub.compte" : "shares.sub")} bind:titleEl={title}>
+  <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={salon ? t(sansCompte ? "rooms.sub.sans" : "rooms.sub") : undefined} bind:titleEl={title}>
+    <!-- Partages : plus de phrase sous le titre ni de « Nouveau partage » (redit « Nouveau » de la
+         barre et du menu ; décision du propriétaire du 12 décembre). -->
     {#snippet actions()}
+      {#if salon}
       <div class="haut">
         <Button variant="primary" onpress={() => navigate(nouveau)}>
           {#snippet icon()}<Plus size={20} strokeWidth={2} />{/snippet}
           {t(salon ? "rooms.new" : "shares.new")}
         </Button>
       </div>
+      {/if}
     {/snippet}
   </PageHeader>
 
@@ -349,12 +353,15 @@
       {#each [0, 1] as k (k)}<li class="skel" aria-hidden="true"></li>{/each}
     </ul>
   {:else}
-    {#if avecVues}
+    <!-- Envoyés / Reçus : petit choix dans la rangée de « En cours / Terminés » (une seule rangée,
+         décision du propriétaire du 12 décembre) ; seul au-dessus quand la liste est vide. -->
+    {#snippet vues()}
       <div class="tabs vues" role="tablist" aria-label={t("shares.vues")} data-vues>
-        <button type="button" role="tab" id="vue-envoi" class="tab vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi"><Upload size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.envoi", { n: envois.length })}</span></button>
-        <button type="button" role="tab" id="vue-recu" class="tab vue" aria-selected={vue === "recu"} aria-controls="vue-panneau" tabindex={vue === "recu" ? 0 : -1} bind:this={vueRec} onclick={() => choisirVue("recu")} onkeydown={clavierVue} data-vue="recu"><Download size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.vue.recu", { n: recus.length })}</span></button>
+        <button type="button" role="tab" id="vue-envoi" class="tab vue" aria-selected={vue === "envoi"} aria-controls="vue-panneau" tabindex={vue === "envoi" ? 0 : -1} bind:this={vueEnv} onclick={() => choisirVue("envoi")} onkeydown={clavierVue} data-vue="envoi" aria-label={t("shares.vue.envoi", { n: envois.length })}><Upload size={16} strokeWidth={1.75} aria-hidden="true" /><span class="lg">{t("shares.vue.envoi", { n: envois.length })}</span><span class="ct" aria-hidden="true">{envois.length}</span></button>
+        <button type="button" role="tab" id="vue-recu" class="tab vue" aria-selected={vue === "recu"} aria-controls="vue-panneau" tabindex={vue === "recu" ? 0 : -1} bind:this={vueRec} onclick={() => choisirVue("recu")} onkeydown={clavierVue} data-vue="recu" aria-label={t("shares.vue.recu", { n: recus.length })}><Download size={16} strokeWidth={1.75} aria-hidden="true" /><span class="lg">{t("shares.vue.recu", { n: recus.length })}</span><span class="ct" aria-hidden="true">{recus.length}</span></button>
       </div>
-    {/if}
+    {/snippet}
+    {#if avecVues && liste.length === 0}{@render vues()}{/if}
     <div class="vue-panneau" id={avecVues ? "vue-panneau" : undefined} role={avecVues ? "tabpanel" : undefined} aria-labelledby={avecVues ? (vue === "recu" ? "vue-recu" : "vue-envoi") : undefined}>
     {#if liste.length === 0 && !salon && sansCompte}
       <!-- Liste vide sans compte : la carte du dessus suffit (pas deux cartes à la suite). -->
@@ -370,6 +377,7 @@
       </EmptyState>
     {:else}
       <div class="ph">
+        {#if avecVues}{@render vues()}{/if}
         <div class="tabs" role="tablist" aria-label={t("shares.tabs")} data-tabs>
           <button type="button" role="tab" id="tab-on" class="tab" aria-selected={onglet === "on"} aria-controls="panneau" tabindex={onglet === "on" ? 0 : -1} bind:this={tabOn} onclick={() => (onglet = "on")} onkeydown={clavier} data-tab="on">{t("shares.tab.on", { n: actifs.length })}</button>
           <button type="button" role="tab" id="tab-off" class="tab" aria-selected={onglet === "off"} aria-controls="panneau" tabindex={onglet === "off" ? 0 : -1} bind:this={tabOff} onclick={() => (onglet = "off")} onkeydown={clavier} data-tab="off">{t("shares.tab.off", { n: termines.length })}</button>
@@ -446,7 +454,8 @@
         <h3 class="name" id={tid}>{t("shares.share")}</h3>
       {/if}
       <!-- Toutes les ouvertures prises : « Plus d'ouverture », distinct de « En cours » (PG-19). -->
-      <span class={["tag", vu === "epuise" ? "drained" : actif ? "on" : "off"]} data-share-tag={vu === "epuise" ? "epuise" : actif ? "en-cours" : "termine"}>{t(vu === "epuise" ? "shares.tag.drained" : actif ? "shares.tag.on" : "shares.tag.off")}</span>
+      <!-- Seul « Plus d'ouverture » reste (PG-19) : « En cours » et « Terminé » redisaient l'onglet. -->
+      {#if vu === "epuise"}<span class="tag drained" data-share-tag="epuise">{t("shares.tag.drained")}</span>{/if}
     </div>
     <ul class="m num" role="list">
       <li class="fin" data-share-end>{@render fin(p, actif)}</li>
@@ -596,8 +605,19 @@
   }
   /* Envoyés / Reçus (D42-75) : même contrôle segmenté que « En cours » / « Terminés » (demande du
      propriétaire du 4 décembre, point 12), avec une icône. */
+  /* Petit choix, à droite de « En cours / Terminés » dans la même rangée (12 décembre). */
   .vues {
     justify-self: start;
+    order: 2;
+    margin-inline-start: auto;
+    padding: 3px;
+    border-radius: 11px;
+  }
+  .vues .tab {
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-weight: 500;
   }
   .vue {
     display: inline-flex;
@@ -730,11 +750,6 @@
     line-height: 1.5;
     white-space: nowrap;
   }
-  .tag.on {
-    background: var(--accent-tint);
-    color: var(--accent-text);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 35%, transparent);
-  }
   /* Toutes les ouvertures prises (PG-19) : ni vert « En cours », ni grisé « Terminé ». */
   .tag.drained {
     background: var(--warn-tint);
@@ -755,11 +770,6 @@
   .cherche input:focus-visible {
     outline: 2px solid var(--accent-text);
     outline-offset: 1px;
-  }
-  .tag.off {
-    background: var(--surface-2);
-    color: var(--text-2);
-    box-shadow: inset 0 0 0 1px var(--hair);
   }
   .m {
     display: flex;
@@ -927,14 +937,26 @@
     }
   }
   /* Petit écran : chaque bouton sur toute la largeur, dans l'ordre ; la carte reste nette. */
+  /* Envoyés / Reçus : l'icône et le nombre seulement (le libellé reste lu par aria-label). */
+  .ct {
+    display: none;
+  }
   @media (max-width: 559px) {
-    .tabs {
-      width: 100%;
+    .ph > [data-history-clear] {
+      flex-basis: 100%;
+      order: 3;
     }
-    .vue {
-      flex: 1 1 0;
-      min-width: 0;
+    .tabs:not(.vues) {
+      flex: 1 1 auto;
+    }
+    .tabs:not(.vues) .tab {
       padding: 0 var(--sp-2);
+    }
+    .vue .lg {
+      display: none;
+    }
+    .vue .ct {
+      display: inline;
     }
     .acts {
       display: grid;
