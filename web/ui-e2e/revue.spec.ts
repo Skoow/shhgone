@@ -112,7 +112,9 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
       history.pushState(null, "", "/rooms");
       dispatchEvent(new PopStateEvent("popstate"));
     });
-    await page.waitForTimeout(1500);
+    await page.getByRole("button", { name: "Confirmer avec ma passkey" }).click();
+    await page.locator('[data-shares-empty="salon"]').waitFor({ timeout: 15_000 });
+    await page.waitForTimeout(500);
     await shot(page, "salons-vide", false);
   });
   let lien = "";
