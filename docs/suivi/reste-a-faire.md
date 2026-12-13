@@ -193,6 +193,13 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
 ## Décisions du propriétaire (12 décembre, après l'audit)
 - Animations : sobres, avec une signature (dissolution à l'effacement partout, animation d'accueil jouée une fois,
   transitions ≈ 200 ms, CSS et transitions Svelte seulement, coupées par « réduire les animations »).
+- Animations validées le 13 décembre (page de démonstration) : disparition en grain (message, partage détruit,
+  déconnexion), envoi d'un message (bulle qui monte, coches dessinées), lien qui se scelle (anneau, cadenas,
+  « Copié » sur place), appel entrant (bannière + salon qui respire, hors conversation), chiffres qui roulent,
+  ouverture sur place (menu depuis le bouton, feuille du bas sur téléphone), accueil joué une fois. Système :
+  3 durées (150, 250, 450 ms), entrée `cubic-bezier(0.16, 1, 0.3, 1)`, sortie plus rapide ; mouvement réduit = fondus.
+- Passkey des Salons : voile sombre sur la page, carte au centre ; bouton « + » plein (menthe), « Nouveau » sur
+  ordinateur (accord du propriétaire, 13 décembre). Refonte de l'interface du salon et du site : maquette en cours.
 - Notes vocales : limiter le nombre de notes en cours par membre et par /64 (faille moyenne de l'audit, point 12).
 - Ordre après validation du lot 4 : bugs d'abord (appels non reçus, synchro ordinateur ↔ téléphone, appel hors
   conversation, e-mails), puis le reste.
