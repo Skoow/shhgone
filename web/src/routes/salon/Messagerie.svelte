@@ -19,6 +19,7 @@
   import { confirmation } from "../../salon/confirmation.svelte";
   import { mesPartages } from "../../storage/partages.svelte";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
+  import DecorVerrou from "./DecorVerrou.svelte";
 
   let { ecran, connecte }: { ecran: "salons" | "salon" | "salonnouveau"; connecte: boolean } = $props();
 
@@ -60,9 +61,10 @@
 
 <div class={["messagerie", { plein, large }]} data-messagerie={ecran}>
   {#if ecran === "salons" && verrouille}
-    <!-- Liste fermée (12 décembre) : fond uni, seulement la demande de passkey au centre ; une fois
-         confirmée, l'interface s'affiche, sans carte en haut à gauche. -->
-    <div class="verrou" data-salons-verrou><ConfirmationSalons /></div>
+    <!-- Liste fermée (12 décembre ; voile et décor le 13 décembre) : un décor dessiné, sans aucune
+         donnée, flouté et voilé ; la demande de passkey au centre. Une fois confirmée, l'interface
+         s'affiche. -->
+    <div class="verrou" data-salons-verrou><DecorVerrou /><span class="voile" aria-hidden="true"></span><ConfirmationSalons /></div>
   {:else}
   {#if colonne}
     <div class="colonne"><ListeSalons {ecran} /></div>
@@ -167,6 +169,9 @@
     font-size: 1.0625rem;
   }
   .verrou {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     grid-column: 1 / -1;
     display: grid;
     place-items: center;
@@ -174,7 +179,31 @@
     padding: var(--sp-4);
     background: var(--bg);
   }
-  .verrou > :global(*) {
-    width: min(100%, 420px);
+  .voile {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    opacity: 0.55;
+  }
+  .verrou > :global(.carte) {
+    position: relative;
+    width: min(100%, 400px);
+    animation: carte-entre var(--dur-slow) var(--ease-out) both;
+  }
+  @keyframes carte-entre {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .verrou > :global(.carte) {
+      animation-name: fondu-seul;
+    }
+    @keyframes fondu-seul {
+      from {
+        opacity: 0;
+      }
+    }
   }
 </style>

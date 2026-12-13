@@ -14,7 +14,7 @@
   import { confirmation, confirmer, garderConfirmationPrete, preparerConfirmation } from "../salon/confirmation.svelte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
-  import { KeyRound, ShieldCheck } from "../ui/Icon";
+  import { KeyRound, Lock } from "../ui/Icon";
 
   let { titre, texte, onok }: { titre?: string; texte?: string; onok?: () => Promise<void> } = $props();
 
@@ -46,7 +46,8 @@
      60 min) : la carte attend de savoir si elle sert. -->
 {#if !confirmation.reouverture && account.etat !== "verrouille"}
 <section class="carte" aria-labelledby="confirmer-t" data-rooms-confirm>
-  <h2 id="confirmer-t" class="t"><ShieldCheck size={18} strokeWidth={1.9} aria-hidden="true" />{titre ?? t("salons.confirmer.titre")}</h2>
+  <span class="sceau" aria-hidden="true"><Lock size={28} strokeWidth={1.8} /></span>
+  <h2 id="confirmer-t" class="t">{titre ?? t("salons.confirmer.titre")}</h2>
   <p class="p">{texte ?? t("salons.confirmer.texte")}</p>
   <div class="row">
     <Button variant="primary" onpress={go} disabled={!confirmation.prete} busy={confirmation.enCours} data-rooms-confirm-go>
@@ -62,28 +63,44 @@
 {/if}
 
 <style>
+  /* Carte centrée (13 décembre) : le cadenas, le titre, une phrase, un bouton. */
   .carte {
     display: grid;
+    justify-items: center;
     gap: var(--sp-3);
     width: 100%;
-    max-width: 24rem;
+    max-width: 25rem;
     margin: var(--sp-5) auto;
-    padding: var(--sp-4);
-    border-radius: var(--r-lg);
+    padding: var(--sp-5) var(--sp-4) var(--sp-4);
+    border-radius: 24px;
     background: var(--surface-1);
-    box-shadow: inset 0 0 0 1px var(--hair);
+    box-shadow:
+      inset 0 0 0 1px var(--hair),
+      0 2px 6px rgb(var(--shadow-rgb) / 0.06),
+      0 24px 48px -16px rgb(var(--shadow-rgb) / 0.32);
+    text-align: center;
+  }
+  .sceau {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+    background: var(--accent-tint);
+    color: var(--accent-text);
   }
   .t {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    margin: 0;
-    font-size: var(--fs-body);
-    font-weight: 650;
+    margin: var(--sp-1) 0 0;
+    font-size: 1.3125rem;
+    font-weight: 680;
+    letter-spacing: -0.015em;
   }
   .p {
-    margin: 0;
+    margin: 0 0 var(--sp-2);
     color: var(--text-2);
+  }
+  .row > :global(*:first-child) {
+    min-width: 14rem;
   }
   /* Bouton centré dans l'encart (demande du 8 décembre). */
   .row {

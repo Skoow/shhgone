@@ -436,8 +436,12 @@
   .micro {
     position: relative;
     z-index: 2;
-    background: transparent;
+    /* Même rond que « + » de la saisie (refonte du 13 décembre). */
+    background: var(--surface-1);
     color: var(--text-2);
+    box-shadow:
+      inset 0 0 0 1px var(--hair-2),
+      0 6px 20px -10px rgb(var(--shadow-rgb) / 0.22);
     /* Le doigt glisse sur le bouton sans faire défiler la page ni sélectionner. */
     touch-action: none;
     user-select: none;

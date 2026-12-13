@@ -24,6 +24,7 @@
     import Logo from "../../ui/Logo.svelte";
   import { Crown, EllipsisVertical, Hourglass, MessagesSquare, Plus, Search, Trash2, X } from "../../ui/Icon";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
+  import DecorVerrou from "./DecorVerrou.svelte";
   import Reglages from "./Reglages.svelte";
   import { apercus, menuSalon, oublierApercus, ouvrable, ouvrirSalon, salonOuvert } from "./ouvert.svelte";
   import { sorteJour } from "./fil";
@@ -102,10 +103,12 @@
     return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" }).format(ms);
   }
   /** Couleur de la pastille d'un salon : stable, tirée de son identifiant local (jamais envoyé). */
+  // Couleur du salon (13 décembre) : six teintes franches de la palette, sans les ocres et olives.
+  const TEINTES_SALON = [0, 1, 2, 3, 4, 7] as const;
   function teinte(id: string): number {
     let h = 0;
     for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    return h % 10;
+    return TEINTES_SALON[h % TEINTES_SALON.length]!;
   }
   /** Moins d'une heure avant l'effacement : « ⌛ 42 min » à la place de l'heure (12 décembre). */
   function bientot(p: Partage): string {
@@ -154,7 +157,8 @@
     <div class="actions">
       <span class="reglages-haut"><Reglages haut /></span>
       {#if !sansCompte}
-        <a class="ic" href={href("/room/new")} onclick={(e) => followLink(e, "/room/new")} aria-label={t("rooms.new")} title={t("rooms.new")} data-salons-nouveau><Plus size={22} aria-hidden="true" /></a>
+        <!-- Bouton plein, menthe (13 décembre) : « + Nouveau salon » sur ordinateur, rond sous le pouce sur téléphone. -->
+        <a class="nouveau" href={href("/room/new")} onclick={(e) => followLink(e, "/room/new")} aria-label={t("rooms.new")} data-salons-nouveau><Plus size={20} strokeWidth={2.2} aria-hidden="true" /><span class="lib" aria-hidden="true">{t("rooms.new")}</span></a>
       {/if}
     </div>
   </header>
@@ -168,7 +172,9 @@
   {:else if mesPartages.statut === "indisponible"}
     <p class="vide info-note" data-shares-unavailable>{t("shares.unavailable.body")}</p>
   {:else if cachee}
-    <div class="confirmer"><ConfirmationSalons /></div>
+    <!-- Liste fermée (13 décembre) : la liste dessinée, floutée et voilée, sans aucune donnée
+         (DecorVerrou) ; la demande de passkey au centre de la colonne. -->
+    <div class="confirmer" data-salons-verrou><DecorVerrou colonne /><span class="voile" aria-hidden="true"></span><ConfirmationSalons /></div>
   {:else}
     <div class="outils">
       <div class="cherche">
@@ -330,15 +336,72 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* Bouton « Nouveau salon » (13 décembre) : action principale de l'écran, pleine et menthe. */
+  .nouveau {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 14px 0 10px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 0.875rem;
+    font-weight: 640;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.35),
+      0 6px 14px -6px rgb(var(--accent-rgb) / 0.6);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+  .nouveau:active {
+    transform: scale(0.97);
+  }
+  .nouveau:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) {
+    .nouveau:hover {
+      background: var(--accent-hover);
+    }
+  }
+  /* Téléphone : rond menthe en bas à droite, au-dessus de la barre d'onglets. */
+  @media (max-width: 767px) {
+    .nouveau {
+      position: fixed;
+      z-index: 20;
+      inset-inline-end: max(20px, env(safe-area-inset-right));
+      bottom: calc(76px + 16px + env(safe-area-inset-bottom, 0px));
+      width: 58px;
+      height: 58px;
+      padding: 0;
+      justify-content: center;
+      border-radius: 20px;
+      box-shadow: 0 10px 24px -8px rgb(var(--accent-rgb) / 0.7);
+    }
+    .nouveau .lib {
+      display: none;
+    }
+    .nouveau :global(svg) {
+      width: 26px;
+      height: 26px;
+    }
+  }
   .lignes {
     list-style: none;
     margin: 0;
-    padding: 0 0 8px;
+    padding: 2px 8px 8px;
   }
   .ligne {
     position: relative;
     display: flex;
     align-items: center;
+    border-radius: 14px;
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
   .ouvrir {
     flex: 1;
@@ -346,8 +409,9 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    min-height: 72px;
-    padding: 8px 12px 8px 16px;
+    min-height: 68px;
+    padding: 10px;
+    border-radius: 14px;
     border: 0;
     background: transparent;
     color: inherit;
@@ -364,19 +428,19 @@
   }
   @media (hover: hover) {
     .ouvrir:not(:disabled):hover {
-      background: rgb(var(--fg-rgb) / 0.04);
+      background: rgb(var(--fg-rgb) / 0.05);
     }
   }
   .ligne.courant {
-    background: rgb(var(--fg-rgb) / 0.08);
+    background: var(--accent-tint);
   }
   .pastille {
     flex: none;
     display: grid;
     place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
+    width: 46px;
+    height: 46px;
+    border-radius: 15px;
     background: var(--pc, var(--surface-3));
     color: var(--on-pseudo);
     font-size: 1.125rem;
@@ -390,8 +454,7 @@
     min-width: 0;
     display: grid;
     gap: 2px;
-    padding-block: 4px;
-    border-bottom: 1px solid var(--hair);
+    padding-block: 2px;
   }
   .haut,
   .bas {
@@ -509,7 +572,23 @@
     text-decoration: none;
   }
   .confirmer {
-    padding: 8px 12px;
+    position: relative;
+    isolation: isolate;
+    flex: 1;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    padding: 12px;
+  }
+  .confirmer > .voile {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    opacity: 0.45;
+  }
+  .confirmer > :global(.carte) {
+    position: relative;
+    margin: 0;
   }
   .profil {
     display: flex;

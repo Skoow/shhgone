@@ -105,6 +105,11 @@ test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passk
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await expect(page.locator("[data-tabs]")).toHaveCount(0);
   expect(await page.locator("main").innerText()).not.toContain(nomSalon);
+  // Voile et décor (13 décembre) : un dessin sans données. Même en retirant le flou dans les outils
+  // du navigateur, rien à lire : aucun nom de salon nulle part dans le document.
+  await expect(page.locator("[data-decor-verrou]")).toHaveCount(1);
+  expect(await page.locator("[data-decor-verrou]").innerText()).toBe("");
+  expect(await page.content()).not.toContain(nomSalon);
   await expect(carte.locator("input")).toHaveCount(0);
   // La cérémonie est chargée avant le geste (reauth/begin), puis le bouton s'active.
   const go = page.locator("button[data-rooms-confirm-go]");

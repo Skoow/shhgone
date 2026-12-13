@@ -1129,8 +1129,8 @@
   {@const mentionne = !e.moi && conv.mentionneMoi(e)}
   <li class={["msg", { moi: e.moi, premier, dernier, album, leve: menu === e.cle, eclaire: eclaire === e.cle }, `c${conv.couleurDe(e)}`]} id="m-{e.cle}"data-id={e.id ?? undefined} use:surveiller={e} use:appuiLong={e} out:dissoudre>
     {#if !e.moi && !album}
-      <!-- Photo de l'auteur : sur le premier message de la série seulement (décorative, le nom est dans la bulle). -->
-      <span class="gout" aria-hidden="true">{#if premier}<Avatar siege={e.siege} nom={nomDe(e)} taille={32} photo={!e.fige} />{/if}</span>
+      <!-- Photo de l'auteur : au pied de la série, sur son dernier message (décorative, le nom est dans la bulle). -->
+      <span class="gout" aria-hidden="true">{#if dernier}<Avatar siege={e.siege} nom={nomDe(e)} taille={32} photo={!e.fige} />{/if}</span>
     {/if}
     <div class="contenu">
       <div class="rang">
@@ -1349,7 +1349,7 @@
               {@const a = r.items[0]!}
               <!-- Album (v3 §14.3) : chaque photo reste un message à part (accusés, réactions, retrait). -->
               <li class={["albums", { moi: a.moi, premier: r.premier, dernier: r.dernier }, `c${conv.couleurDe(a)}`]}>
-                {#if !a.moi}<span class="gout" aria-hidden="true">{#if r.premier}<Avatar siege={a.siege} nom={nomDe(a)} taille={32} photo={!a.fige} />{/if}</span>{/if}
+                {#if !a.moi}<span class="gout" aria-hidden="true">{#if r.dernier}<Avatar siege={a.siege} nom={nomDe(a)} taille={32} photo={!a.fige} />{/if}</span>{/if}
                 <div class="contenu">
                   {#if !a.moi && r.premier}<span class="auteur">{nomDe(a)}</span>{/if}
                   <!-- 4 cases au plus (2 × 2) ; les suivantes restent dans la page (lecteurs d'écran,
@@ -1825,7 +1825,7 @@
     display: grid;
     box-sizing: border-box;
     height: var(--ecrit-h);
-    padding: 0 max(var(--marge), calc((100% - 62rem) / 2)) 6px;
+    padding: 0 max(var(--marge), calc((100% - 47.5rem) / 2)) 6px;
     pointer-events: none;
   }
   .ecrivent p {
@@ -2122,7 +2122,7 @@
     overflow-y: auto;
     display: grid;
     gap: var(--sp-2);
-    padding-inline: max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-right));
+    padding-inline: max(var(--marge), calc((100% - 47.5rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 47.5rem) / 2), env(safe-area-inset-right));
   }
   .hauts > :global(:first-child) {
     margin-top: var(--sp-2);
@@ -2143,14 +2143,12 @@
     flex-wrap: wrap;
     gap: var(--sp-2);
   }
-  /* Le fil : seul à défiler ; trame de points très discrète, comme un fond d'application. */
+  /* Le fil : seul à défiler ; fond uni très légèrement teinté (refonte du 13 décembre). */
   .zone-fil {
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
-    background:
-      radial-gradient(circle, rgb(var(--fg-rgb) / 0.035) 1px, transparent 1.5px) 0 0 / 18px 18px,
-      var(--fil-bg);
+    background: var(--fil-bg);
   }
   .defile {
     height: 100%;
@@ -2167,7 +2165,7 @@
     /* Grand écran : fil centré sur 62 rem au plus (lecture, comme une messagerie de bureau), au
        lieu de bulles collées aux deux bords d'un écran de 1920 px (5 décembre). Zones sûres :
        MOBILE-6. */
-    padding-inline: max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-right));
+    padding-inline: max(var(--marge), calc((100% - 47.5rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 47.5rem) / 2), env(safe-area-inset-right));
     display: flex;
     flex-direction: column;
     /* Peu de messages : ils se posent en bas, contre la saisie, comme dans une messagerie. */
@@ -2178,8 +2176,17 @@
   /* Jour : pastille centrée. */
   .jour {
     align-self: center;
+    position: sticky;
+    top: var(--sp-2);
+    z-index: 2;
     margin: var(--sp-4) 0 var(--sp-2);
     pointer-events: none;
+  }
+  .jour span {
+    backdrop-filter: blur(8px);
+    box-shadow:
+      inset 0 0 0 1px var(--hair),
+      0 2px 8px -4px rgb(var(--shadow-rgb) / 0.25);
   }
   .jour span,
   .sys span {
@@ -2193,30 +2200,22 @@
     font-weight: 560;
     line-height: 1.1rem;
   }
-  /* Messages système (9 décembre, §3) : une ligne centrée, petite, avec une icône, entre deux traits
-     fins ; fond neutre, pas de bulle. */
+  /* Messages système (refonte du 13 décembre) : petite étiquette centrée avec son icône, sans les
+     traits sur toute la largeur. */
   .sys {
-    align-self: stretch;
+    align-self: center;
     display: flex;
-    align-items: center;
-    gap: var(--sp-3);
+    justify-content: center;
+    max-width: min(90%, 36rem);
     margin: var(--sp-2) 0;
     text-align: center;
   }
-  .sys:not(.nouveaux)::before,
-  .sys:not(.nouveaux)::after {
-    content: "";
-    flex: 1 1 var(--sp-4);
-    min-width: var(--sp-4);
-    border-top: 1px solid var(--hair);
-  }
   .sys:not(.nouveaux) span {
-    flex: 0 1 auto;
-    max-width: min(85%, 36rem);
-    background: transparent;
+    background: rgb(var(--fg-rgb) / 0.05);
     box-shadow: none;
     color: var(--text-3);
-    font-weight: 450;
+    font-weight: 480;
+    padding: 4px 12px;
   }
   .sys span :global(svg) {
     display: inline-block;
@@ -2228,22 +2227,14 @@
     font-weight: 560;
   }
   .nouveaux {
-    align-self: stretch;
-    max-width: none;
-    display: flex;
-    align-items: center;
-    gap: var(--sp-3);
-  }
-  .nouveaux::before,
-  .nouveaux::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: rgb(var(--accent-rgb) / 0.35);
+    align-self: center;
+    margin: var(--sp-3) 0 var(--sp-2);
   }
   .nouveaux span {
+    background: transparent;
+    box-shadow: none;
     color: var(--accent-text);
-    font-weight: 600;
+    font-weight: 620;
   }
 
   /* ---------- Messages : séries serrées, nom et photo sur le premier ---------- */
@@ -2262,16 +2253,18 @@
   .albums.moi {
     flex-direction: row-reverse;
   }
+  /* Photo de l'auteur au pied de la série, contre sa dernière bulle (refonte du 13 décembre). */
   .gout {
     flex: none;
     width: var(--gout);
+    align-self: flex-end;
   }
   .contenu {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     min-width: 0;
-    max-width: min(78%, 26rem); /* comme la vitrine (Vitrine.svelte, .bulle) */
+    max-width: min(78%, 32rem);
   }
   .moi > .contenu {
     align-items: flex-end;
@@ -2300,28 +2293,32 @@
     column-gap: var(--sp-2);
     min-width: 0;
     padding: 7px 12px 6px;
-    border-radius: 18px;
+    border-radius: 20px;
     border-start-start-radius: 6px;
     border-end-start-radius: 6px;
     background: var(--b-autre);
-    box-shadow: inset 0 0 0 1px var(--hair);
+    box-shadow:
+      0 1px 1px rgb(var(--shadow-rgb) / 0.04),
+      inset 0 0 0 1px var(--hair);
     overflow-wrap: anywhere;
   }
   .premier .bulle {
-    border-start-start-radius: 18px;
+    border-start-start-radius: 20px;
   }
   .moi .bulle {
-    border-radius: 18px;
+    border-radius: 20px;
     border-start-end-radius: 6px;
     border-end-end-radius: 6px;
     background: var(--b-moi);
-    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.12);
+    box-shadow:
+      0 1px 1px rgb(var(--shadow-rgb) / 0.04),
+      inset 0 0 0 1px rgb(var(--accent-rgb) / 0.12);
     /* Textes secondaires (pièces, accusés) teintés de menthe : ≥ 4,5:1 sur la bulle. */
     --text-2: var(--bulle-moi-text-2);
     --text-3: var(--b-moi-meta);
   }
   .moi.premier .bulle {
-    border-start-end-radius: 18px;
+    border-start-end-radius: 20px;
   }
   .bulle > :global(*) {
     flex-basis: 100%;
@@ -2750,7 +2747,7 @@
   /* ---------- Bouton « nouveaux messages » ---------- */
   .bas {
     position: absolute;
-    inset: auto max(var(--marge), calc((100% - 62rem) / 2)) var(--sp-3) auto;
+    inset: auto max(var(--marge), calc((100% - 47.5rem) / 2)) var(--sp-3) auto;
     z-index: 2;
     display: inline-flex;
     align-items: center;
@@ -2776,9 +2773,9 @@
     display: grid;
     gap: var(--sp-2);
     padding: 10px var(--marge) max(12px, env(safe-area-inset-bottom));
-    padding-inline: max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 62rem) / 2), env(safe-area-inset-right));
-    background: var(--surface-1);
-    box-shadow: 0 -1px 0 var(--hair);
+    padding-inline: max(var(--marge), calc((100% - 47.5rem) / 2), env(safe-area-inset-left)) max(var(--marge), calc((100% - 47.5rem) / 2), env(safe-area-inset-right));
+    /* Barre flottante (refonte du 13 décembre) : sur le fond du fil, sans bandeau. */
+    background: var(--fil-bg);
     z-index: 1;
   }
   :global(html.kbd-open) .saisie {
@@ -2823,12 +2820,15 @@
     transform: scale(0.92);
   }
   .outil {
-    background: transparent;
+    background: var(--surface-1);
     color: var(--text-2);
+    box-shadow:
+      inset 0 0 0 1px var(--hair-2),
+      0 6px 20px -10px rgb(var(--shadow-rgb) / 0.22);
   }
   @media (hover: hover) {
     .outil:hover {
-      background: rgb(var(--fg-rgb) / 0.06);
+      background: var(--surface-2);
       color: var(--text);
     }
     .envoi:hover {
@@ -2838,6 +2838,7 @@
   .envoi {
     background: var(--accent);
     color: var(--on-accent);
+    box-shadow: 0 6px 16px -6px rgb(var(--accent-rgb) / 0.55);
     animation: apparait var(--dur-fast) var(--ease-out);
   }
   .envoi :global(svg) {
@@ -2973,13 +2974,18 @@
     min-width: 0;
     display: flex;
     align-items: flex-end;
-    border-radius: 22px;
-    background: var(--surface-3);
-    box-shadow: inset 0 0 0 1px var(--hair-2);
+    border-radius: 24px;
+    background: var(--surface-1);
+    box-shadow:
+      inset 0 0 0 1px var(--hair-2),
+      0 6px 20px -10px rgb(var(--shadow-rgb) / 0.22);
     transition: box-shadow var(--dur-fast) var(--ease-out);
   }
   .champ:focus-within {
-    box-shadow: inset 0 0 0 1.5px rgb(var(--accent-rgb) / 0.7);
+    box-shadow:
+      inset 0 0 0 1.5px rgb(var(--accent-rgb) / 0.6),
+      0 0 0 4px rgb(var(--accent-rgb) / 0.1),
+      0 6px 20px -10px rgb(var(--shadow-rgb) / 0.22);
   }
   textarea {
     flex: 1 1 0;
