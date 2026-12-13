@@ -429,9 +429,12 @@
       background: rgb(var(--fg-rgb) / 0.05);
     }
   }
-  /* Salon ouvert : un liseré menthe, quel que soit son fond. */
+  /* Salon ouvert : la carte se soulève, blanche sur le gris de la liste (13 décembre). */
   .ligne.courant {
-    box-shadow: inset 0 0 0 2px rgb(var(--accent-rgb) / 0.55);
+    background: var(--surface-1);
+    box-shadow:
+      0 1px 2px rgb(var(--shadow-rgb) / 0.06),
+      0 6px 16px -6px rgb(var(--shadow-rgb) / 0.18);
   }
   .pastille {
     flex: none;
