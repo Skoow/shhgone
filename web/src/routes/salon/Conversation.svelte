@@ -25,6 +25,7 @@
   import Invitez from "./Invitez.svelte";
   import MenuMessage, { type ActionMessage } from "./MenuMessage.svelte";
   import { menuSalon, messagerie, noterApercu, salonOuvert } from "./ouvert.svelte";
+  import { teinteSalon } from "./teinte";
   import Chiffrement from "./Chiffrement.svelte";
   import ReportSheet from "../../ui/ReportSheet.svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -264,6 +265,8 @@
   // (ListeSalons pose `menuSalon.ancre`) ; le menu s'ouvre là, Fichiers rejoint les appels.
   const large = new MediaQuery("(min-width: 900px)");
   const enColonne = $derived(messagerie.active && large.current);
+  // Téléphone (13 décembre) : l'en-tête garde l'appel et le ⋮ ; l'appel vidéo et les fichiers passent dans le ⋮.
+  const etroit = new MediaQuery("(max-width: 599px)");
   $effect(() => {
     if (menuSalon.ancre) options = true;
   });
@@ -301,6 +304,7 @@
         { id: "sourdine", lib: silencieux ? t("salon.son.reactiver") : t("salon.sourdine") },
         // Inviter (conception du 9 décembre, §1) : le créateur seul a le lien et peut en créer un nouveau.
         ...(vue.createur ? [{ id: "inviter", lib: t("salon.inviter.menu") }] : []),
+        ...(etroit.current ? [{ id: "fichiers", lib: t("salon.files.title") }, ...(etatAppel === "aucun" ? [{ id: "video", lib: t("salon.appel.video") }] : [])] : []),
       ],
       (x) => x.lib,
       lang,
@@ -1242,7 +1246,7 @@
         <SortieSite />
       {/if}
       <!-- En-tête façon messagerie (9 décembre, H2) : pastille et nom, puis « N en ligne » ou « Lina écrit… ». -->
-      <span class="pastille-salon" aria-hidden="true">{initialeSalon}</span>
+      <span class={["pastille-salon", `c${teinteSalon(salonOuvert.id)}`]} aria-hidden="true">{initialeSalon}</span>
       <div class="titre">
         <!-- Nom du salon (D42-69) : chiffré dans le groupe MLS ; le créateur le change dans les Paramètres. -->
         <NomSalon />
@@ -1265,10 +1269,9 @@
           {/if}
           <!-- Son coupé (CONV-8) : jusqu'à quand, et un toucher le réactive. -->
           {#if silencieux}<span class="sep" aria-hidden="true">·</span><button type="button" class="muet" title={texteSilence} aria-label={vue.silence === SILENCE_TOUJOURS ? t("salon.son.reactiver.toujours") : t("salon.son.reactiver.jusqua", { heure: formatClock(vue.silence, lang) })} onclick={() => S.silencieux(null)}><BellOff size={12} strokeWidth={2} aria-hidden="true" />{#if vue.silence !== SILENCE_TOUJOURS}<span class="jusqua" aria-hidden="true">{formatClock(vue.silence, lang)}</span>{/if}</button>{/if}
-        </p>
-        <!-- 3e ligne : temps qui reste avant l'effacement du salon (lot 4, 12 décembre). -->
-        <p class="fin-salon">
-          <span class={["reste", { bientot: reste < 3600 }]} data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" />{t("salon.room.fin", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}</span>
+          <!-- Temps qui reste avant l'effacement du salon, sur la même ligne (refonte du 13 décembre :
+               en-tête sur deux lignes, comme la maquette validée). -->
+          <span class="sep" aria-hidden="true">·</span><span class={["reste", { bientot: reste < 3600 }]} data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span><span class="sr-only">{t("salon.room.fin", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}</span></span>
         </p>
       </div>
     </div>
@@ -1282,8 +1285,7 @@
              vocal à gauche, vidéo à droite (9 décembre, H2) ; le ⋮ à part. -->
         <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels data-appels-ouverts={vue.appels}>
           <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
-          <span class="trait-appels" aria-hidden="true"></span>
-          <button type="button" class="ic" aria-label={t("salon.appel.video")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic video" aria-label={t("salon.appel.video")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
           {#if !vue.appels}<span id="appels-fermes" class="sr-only">{t("salon.appel.fermes")}</span>{/if}
           {#if avisAppel}<p class="avis-appel" aria-hidden="true" data-appels-avis>{avisAppel}</p>{/if}
         </div>
@@ -1302,6 +1304,10 @@
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (inviter = true))} data-opt-inviter><UserPlus size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else if o.id === "sourdine"}
               <li><button type="button" aria-haspopup={silencieux ? undefined : "dialog"} onclick={() => option(() => (silencieux ? S.silencieux(null) : (choixSilence = true)))} data-opt-notif={silencieux ? "reactiver" : "couper"}>{#if silencieux}<Bell size={18} aria-hidden="true" />{:else}<BellOff size={18} aria-hidden="true" />{/if}{o.lib}</button></li>
+            {:else if o.id === "fichiers"}
+              <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{o.lib}</button></li>
+            {:else if o.id === "video"}
+              <li><button type="button" aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} onclick={() => option(() => appeler(true))} data-opt-video><Video size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else if o.id === "chiffre"}
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (chiffrement = true))} data-opt-chiffre><ShieldCheck size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else}
@@ -1383,15 +1389,11 @@
           {#if ecrivent.length > 0}
             {@const premier = ecrivent[0]!}
             <p class="activite" data-activite={ecrivent.length === 1 ? conv.activite(premier) : "texte"}>
-              <span class="pastilles" aria-hidden="true">{#each ecrivent.slice(0, 3) as s (s)}<span class={`pa c${conv.couleur(s)}`}><Avatar siege={s} nom={nom(s)} taille={20} /></span>{/each}</span>
-              {#if ecrivent.length === 1}
-                <span><strong>{nom(premier)}</strong> {t(`salon.room.action.${conv.activite(premier)}`)}</span>
-              {:else if ecrivent.length <= 3}
-                <span>{t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") })}</span>
-              {:else}
-                <span>{t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 })}</span>
-              {/if}
-              <span class="points" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="pastilles" aria-hidden="true">{#each ecrivent.slice(0, 3) as s (s)}<span class={`pa c${conv.couleur(s)}`}><Avatar siege={s} nom={nom(s)} taille={30} /></span>{/each}</span>
+              <!-- Maquette du 13 décembre : trois points dans une bulle, à la place du prochain message ;
+                   le nom est déjà dans l'en-tête, la phrase reste pour les lecteurs d'écran. -->
+              <span class="sr-only">{texteEcrivent}</span>
+              <span class="bulle-points" aria-hidden="true"><span class="points"><i></i><i></i><i></i></span></span>
             </p>
           {/if}
         </div>
@@ -1647,7 +1649,7 @@
     --b-moi-meta: var(--bulle-moi-meta);
     --gout: 40px;
     --marge: clamp(16px, 3vw, 40px);
-    --ecrit-h: 34px;
+    --ecrit-h: 44px;
   }
   /* Téléphone et tablette : plein écran, par-dessus la barre du site, à la hauteur de la partie
      visible (clavier virtuel ouvert compris). */
@@ -1727,24 +1729,28 @@
     min-width: 0;
   }
   /* Pastille du salon (H2) : initiale du nom, comme dans la liste des salons. */
+  /* Pastille du salon (13 décembre) : carré arrondi à la couleur du salon (la même que dans la liste). */
   .pastille-salon {
     display: grid;
     flex: none;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--surface-3);
-    color: var(--text-2);
-    font-weight: 600;
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    background: var(--pc, var(--surface-3));
+    color: var(--on-pseudo);
+    font-size: 1.0625rem;
+    font-weight: 680;
   }
   .ecrit {
     color: var(--accent-text);
   }
-  /* Téléphone : la place va au nom et à qui est en ligne (lot 4). */
-  @media (max-width: 499px) {
+  @media (max-width: 899px) {
     .pastille-salon {
-      display: none;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      font-size: 0.9375rem;
     }
   }
   /* Temps qui reste, sous le nom (lot 4). */
@@ -1783,12 +1789,6 @@
       display: inline;
     }
   }
-  .fin-salon {
-    display: flex;
-    margin: 0;
-    font-size: 0.75rem;
-    line-height: 1.1rem;
-  }
   .qui-en-ligne {
     min-width: 0;
     overflow: hidden;
@@ -1796,9 +1796,7 @@
   }
   /* Fichiers : sa propre bulle, comme celle des appels. */
   .bulle-fichiers {
-    border-radius: 999px;
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--hair);
+    border-radius: 12px;
   }
   /* ⋮ de la ligne du salon (liste à gauche, ordinateur) : le menu s'ouvre sous ce bouton. */
   .opts-l.ancre {
@@ -1830,40 +1828,42 @@
   }
   .ecrivent p {
     display: inline-flex;
-    align-items: center;
-    gap: 6px;
+    align-items: flex-end;
+    gap: var(--sp-2);
     margin: 0;
     justify-self: start;
-    max-width: 100%;
-    padding: 3px 10px 3px 4px;
-    border-radius: 999px;
-    background: var(--surface-1);
-    box-shadow: inset 0 0 0 1px var(--hair);
-    color: var(--text-2);
-    font-size: 0.8125rem;
-    line-height: 1.25rem;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .ecrivent p > span:not(.pastilles, .points) {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ecrivent strong {
-    color: var(--text);
-    font-weight: 650;
+    align-self: end;
   }
   .ecrivent .pastilles {
     display: inline-flex;
     flex: none;
-    padding-inline-start: 5px;
+    padding-inline-start: 10px;
   }
   .ecrivent .pa {
     display: inline-flex;
-    margin-inline-start: -5px;
+    margin-inline-start: -10px;
     border-radius: 50%;
-    box-shadow: 0 0 0 2px var(--surface-1);
+    box-shadow: 0 0 0 2px var(--fil-bg);
+  }
+  .bulle-points {
+    display: inline-flex;
+    align-items: center;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 20px;
+    border-end-start-radius: 6px;
+    background: var(--b-autre);
+    box-shadow:
+      0 1px 1px rgb(var(--shadow-rgb) / 0.04),
+      inset 0 0 0 1px var(--hair);
+  }
+  .bulle-points .points {
+    gap: 4px;
+  }
+  .bulle-points .points i {
+    width: 6px;
+    height: 6px;
+    background: var(--text-3);
   }
   .points {
     display: inline-flex;
@@ -2052,22 +2052,14 @@
     font-size: var(--fs-small);
   }
   /* Pilule des appels (H2) : vocal à gauche, vidéo à droite, un trait entre les deux. */
+  /* Appels (13 décembre) : de simples boutons, comme Fichiers et ⋮ (plus de pilule). */
   .appels {
     position: relative;
     display: flex;
+    flex-direction: row-reverse;
     align-items: center;
-    margin-inline-end: 6px;
-    padding: 0 2px;
-    border-radius: 999px;
-    background: var(--surface-2);
-    box-shadow: inset 0 0 0 1px var(--hair);
+    gap: 4px;
   }
-  .trait-appels {
-    width: 1px;
-    height: 20px;
-    background: var(--line-strong);
-  }
-
   @media (max-width: 599px) {
     .tete {
       gap: var(--sp-2);
@@ -2094,6 +2086,11 @@
     }
     .appels {
       margin-inline-end: 2px;
+    }
+    /* Appel vidéo et Fichiers : dans le ⋮ sur téléphone (13 décembre). */
+    .appels .ic.video,
+    .bulle-fichiers {
+      display: none;
     }
   }
   @media (max-width: 899px) and (min-width: 600px) {
@@ -2328,10 +2325,12 @@
     flex-basis: auto;
     max-width: 100%;
   }
-  /* Heure, minuteur et accusés toujours sur leur propre ligne, sous le texte (demande du
-     propriétaire, 5 décembre : un message d'une ligne n'est plus calé sur la ligne des coches). */
+  /* Heure et accusés au bout de la dernière ligne du texte s'il y a la place, sinon dessous, à
+     droite (maquette validée du 13 décembre ; remplace la ligne à part du 5 décembre). */
   .bulle > .meta {
-    flex-basis: 100%;
+    flex-basis: auto;
+    align-self: flex-end;
+    margin-block-start: 4px;
   }
   /* Haut de la bulle : auteur à gauche, temps avant effacement à droite. */
   .haut-bulle {

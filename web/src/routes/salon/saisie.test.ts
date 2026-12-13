@@ -42,8 +42,9 @@ describe("barre de saisie du salon", () => {
     expect(choix).toEqual(["document", "galerie", "document", "galerie"]);
   });
 
-  it("en-tête (9 décembre, H2) : une pilule, appel vocal à gauche puis vidéo à droite", () => {
-    expect(src.indexOf('t("salon.appel.audio")')).toBeLessThan(src.indexOf('t("salon.appel.video")'));
-    expect(src).toContain('class="trait-appels"');
+  it("en-tête (maquette du 13 décembre) : icônes simples, vidéo puis appel vocal à l'écran", () => {
+    expect(src.indexOf('aria-label={t("salon.appel.audio")}')).toBeLessThan(src.indexOf('aria-label={t("salon.appel.video")}'));
+    expect(src).not.toContain('class="trait-appels"');
+    expect(src).toMatch(/\.appels \{[^}]*flex-direction: row-reverse/);
   });
 });

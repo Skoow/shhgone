@@ -25,6 +25,7 @@
   import { Crown, EllipsisVertical, Hourglass, MessagesSquare, Plus, Search, Trash2, X } from "../../ui/Icon";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
   import DecorVerrou from "./DecorVerrou.svelte";
+  import { teinteSalon } from "./teinte";
   import Reglages from "./Reglages.svelte";
   import { apercus, menuSalon, oublierApercus, ouvrable, ouvrirSalon, salonOuvert } from "./ouvert.svelte";
   import { sorteJour } from "./fil";
@@ -103,13 +104,6 @@
     return new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" }).format(ms);
   }
   /** Couleur de la pastille d'un salon : stable, tirée de son identifiant local (jamais envoyé). */
-  // Couleur du salon (13 décembre) : six teintes franches de la palette, sans les ocres et olives.
-  const TEINTES_SALON = [0, 1, 2, 3, 4, 7] as const;
-  function teinte(id: string): number {
-    let h = 0;
-    for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    return TEINTES_SALON[h % TEINTES_SALON.length]!;
-  }
   /** Moins d'une heure avant l'effacement : « ⌛ 42 min » à la place de l'heure (12 décembre). */
   function bientot(p: Partage): string {
     const reste = p.echeance - now;
@@ -206,12 +200,12 @@
             {@const courant = dansSalon && salonOuvert.id === p.id}
             <li class={["ligne", { courant, fini: !actif }]} data-share-card data-sorte={p.sorte} data-state={actif ? "actif" : "termine"}>
               <button type="button" class="ouvrir" disabled={!peut} aria-current={courant ? "true" : undefined} onclick={() => ouvrir(p)} data-room-open>
-                <span class={["pastille", `c${teinte(p.id)}`]} aria-hidden="true">{initiale(p)}</span>
+                <span class={["pastille", `c${teinteSalon(p.id)}`]} aria-hidden="true">{initiale(p)}</span>
                 <span class="corps">
                   <span class="haut">
                     <span class="nom" data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</span>
                     {#if p.sorte === "salon"}<span class="couronne" role="img" aria-label={t("rooms.admin")} title={t("rooms.admin")} data-room-admin><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}
-                    {#if actif && bientot(p)}<span class="quand num bientot" data-salon-bientot><Hourglass size={12} strokeWidth={2} aria-hidden="true" />{bientot(p)}</span>{:else}<span class="quand num">{quand(actif ? activite(p) : p.finLe || p.echeance)}</span>{/if}
+                    {#if actif && bientot(p)}<span class="quand num bientot" data-salon-bientot><Hourglass size={12} strokeWidth={2} aria-hidden="true" />{bientot(p)}</span>{:else}<span class={["quand num", { neuf: !!a && a.nonLus > 0 }]}>{quand(actif ? activite(p) : p.finLe || p.echeance)}</span>{/if}
                   </span>
                   <span class="bas">
                     <span class="apercu" data-salon-apercu>{#if !actif}{t("salons.termine")}{:else if a}<bdi>{a.texte}</bdi>{:else}&nbsp;{/if}</span>
@@ -268,6 +262,12 @@
     font-weight: 700;
     letter-spacing: -0.01em;
     outline: none;
+  }
+  @media (max-width: 767px) {
+    .titre-liste {
+      font-size: 1.875rem;
+      letter-spacing: -0.02em;
+    }
   }
   .actions {
     display: flex;
@@ -482,6 +482,10 @@
     color: var(--text-2);
     font-size: 0.75rem;
     white-space: nowrap;
+  }
+  .quand.neuf {
+    color: var(--accent-text);
+    font-weight: 600;
   }
   .apercu {
     flex: 1;
