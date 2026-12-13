@@ -136,8 +136,7 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await shot(page, "salon-conversation", false);
   });
   const menu = async () => {
-    const b = page.locator("[data-salon-options]");
-    await (await b.isVisible() ? b : page.locator("[data-liste-menu]")).click();
+    await page.locator("[data-salon-options]").click();
   };
   await etape("salon-message", async () => {
     await page.getByRole("textbox").last().fill("Bienvenue Camille !");
@@ -177,7 +176,7 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
   });
   await etape("invite-menu", async () => {
     if (!g) return;
-    await g.locator("[data-salon-options], [data-liste-menu]").first().click();
+    await g.locator("[data-salon-options]").click();
     await shot(g, "invite-menu", false);
     await g.locator("[data-opt-params]").click();
     await g.waitForTimeout(500);

@@ -135,7 +135,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   // Écran de messagerie (9 décembre, §1), ordinateur : la liste des salons à gauche, avec le logo
   // (retour au site) en bas de la colonne ; ni « Retour au site » ni ‹ dans l'en-tête du salon.
   await expect(page.locator("[data-salons-liste]")).toBeVisible();
-  await expect(page.locator("[data-salons-profil] [data-salons-site]")).toHaveAttribute("href", "/");
+  await expect(page.locator("[data-salons-site]")).toHaveAttribute("href", "/");
   await expect(page.locator("[data-salon-accueil]")).toHaveCount(0);
   await expect(page.locator("[data-salon-retour]")).toBeHidden();
 
@@ -173,7 +173,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await expect(bulle(page, t1).locator(".coche")).toHaveText("Vu", { timeout: 30_000 });
     await expect(bulle(page, t1).locator(".coche.vu svg path")).toHaveCount(2);
     await expect(bulle(page, t2).locator(".coche")).toHaveCount(0);
-    const ordre = await bulle(page, t1).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => e.className.split(" ")[0] || e.tagName.toLowerCase()));
+    const ordre = await bulle(page, t1).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => (e.tagName === "TIME" ? "time" : e.className.split(" ")[0])));
     expect(ordre).toEqual(["time", "coche"]);
     // Lu : deux coches bleues (envoyé : une grise, reçu : deux grises).
     // Bleu « lu » du thème en cours (--lu : #6CB6FF en sombre, #1D63B8 en clair ; thème de
@@ -209,7 +209,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await saisie(pageB).fill(t2b);
     await zone(pageB).getByRole("button", { name: "Envoyer", exact: true }).click();
     await expect(bulle(page, t2b).locator(".modifie")).toHaveText("modifié", { timeout: 30_000 });
-    expect(await bulle(page, t2b).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => e.className.split(" ")[0] || e.tagName.toLowerCase()))).toEqual(["modifie", "time"]);
+    expect(await bulle(page, t2b).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => (e.tagName === "TIME" ? "time" : e.className.split(" ")[0])))).toEqual(["modifie", "time"]);
     // Décompte de l'effacement (règle par défaut : 5 min après lecture) : petit sablier dans la
     // ligne du bas, avant l'heure (cartes de message du 6 décembre ; plus « en haut de la bulle »).
     await expect(bulle(page, t2b).locator(".meta [data-decompte]")).toBeVisible({ timeout: 30_000 });

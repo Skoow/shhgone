@@ -149,7 +149,7 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   await expect(page.locator("[data-salon-retour]")).toBeHidden();
   // Barre de profil : mon pseudo, le logo (retour au site), ⚙ (Paramètres et thème).
   await expect(page.locator("[data-salons-profil]")).toContainText(pseudo);
-  await expect(page.locator("[data-salons-profil] [data-salons-site]")).toHaveAttribute("href", "/");
+  await expect(page.locator("[data-salons-site]")).toHaveAttribute("href", "/");
   await page.locator("[data-salons-profil] [data-salons-reglages]").click();
   await expect(page.getByRole("menu", { name: "Réglages" }).getByRole("menuitem", { name: "Paramètres" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -157,16 +157,16 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   await deuxThemes(page, "1280-conversation");
   // Aperçu de la ligne (§1) : le dernier message, déchiffré sur l'appareil.
   await expect(ligne.locator("[data-salon-apercu]")).toHaveText(/^Vous\s*: bonjour$/u);
-  // Message système (§3) : ligne centrée, icône, deux traits fins, pas de bulle ni de ⋮.
+  // Message système : pastille centrée avec son icône (maquette du 13 décembre), pas de ⋮.
   await page.locator("[data-salon-options]").click();
   await page.locator("[data-opt-params]").click();
-  await page.locator("#salon-params").getByRole("radio", { name: "1 min après lecture", exact: true }).click();
+  await page.locator("#salon-params").getByRole("radio", { name: "5 min", exact: true }).click();
   await page.keyboard.press("Escape");
   const sys = fil(page).locator("[data-sys=regle]");
-  await expect(sys).toContainText("a réglé l'effacement des messages");
+  await expect(sys).toContainText("a réglé l'effacement après lecture");
   await expect(sys.locator("svg")).toHaveCount(1);
   await expect(sys.locator("[data-plus]")).toHaveCount(0);
-  expect(await sys.evaluate((e) => [getComputedStyle(e, "::before").borderTopWidth, getComputedStyle(e, "::after").borderTopWidth])).toEqual(["1px", "1px"]);
+  expect(await sys.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
   await ecransSalon(page, 1280);
 
   // Filtres : « Créés par moi » garde le salon, « Non lus » n'en a aucun.

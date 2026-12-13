@@ -24,7 +24,7 @@
   import Fichiers from "./Fichiers.svelte";
   import Invitez from "./Invitez.svelte";
   import MenuMessage, { type ActionMessage } from "./MenuMessage.svelte";
-  import { menuSalon, messagerie, noterApercu, salonOuvert } from "./ouvert.svelte";
+  import { messagerie, noterApercu, salonOuvert } from "./ouvert.svelte";
   import { teinteSalon } from "./teinte";
   import Chiffrement from "./Chiffrement.svelte";
   import ReportSheet from "../../ui/ReportSheet.svelte";
@@ -261,30 +261,19 @@
    */
   let options = $state(false);
   let boiteOptions = $state<HTMLElement | null>(null);
-  // Ordinateur, liste à gauche (lot 4, 12 décembre) : le ⋮ est sur la ligne du salon dans la liste
-  // (ListeSalons pose `menuSalon.ancre`) ; le menu s'ouvre là, Fichiers rejoint les appels.
-  const large = new MediaQuery("(min-width: 900px)");
-  const enColonne = $derived(messagerie.active && large.current);
+  // Ordinateur comme téléphone (13 décembre) : le ⋮ du salon est dans l'en-tête de la conversation.
   // Téléphone (13 décembre) : l'en-tête garde l'appel et le ⋮ ; l'appel vidéo et les fichiers passent dans le ⋮.
   const etroit = new MediaQuery("(max-width: 599px)");
-  $effect(() => {
-    if (menuSalon.ancre) options = true;
-  });
-  $effect(() => {
-    if (!options) untrack(() => (menuSalon.ancre = null));
-  });
-  $effect(() => () => void (menuSalon.ancre = null));
   $effect(() => {
     if (!options) return;
     const dehors = (e: Event) => {
       const cible = e.target as HTMLElement;
-      if (!boiteOptions?.contains(cible) && !cible.closest?.("[data-liste-menu]")) options = false;
+      if (!boiteOptions?.contains(cible)) options = false;
     };
     const echap = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      const ancre = menuSalon.ancre !== null;
       options = false;
-      (ancre ? document.querySelector<HTMLButtonElement>("[data-liste-menu]") : boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]"))?.focus();
+      boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]")?.focus();
     };
     document.addEventListener("pointerdown", dehors, true);
     document.addEventListener("keydown", echap);
@@ -323,10 +312,9 @@
   let confirmerDetruire = $state(false);
   let confirmerQuitter = $state(false);
   function option(f: () => void): void {
-    const ancre = menuSalon.ancre !== null;
     options = false;
     // Le focus revient au « ⋮ » (fenêtre fermée : Panneau et Sheet le rendent à leur ouvreur).
-    (ancre ? document.querySelector<HTMLButtonElement>("[data-liste-menu]") : boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]"))?.focus();
+    boiteOptions?.querySelector<HTMLButtonElement>("[data-salon-options]")?.focus();
     f();
   }
   /** Fenêtre « Chiffrement de bout en bout » (cadenas à côté du nom). */
@@ -1281,8 +1269,8 @@
              l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
              décompte est dit sous l'en-tête (Appel.svelte). Serveur sans relais d'appel : boutons
              visibles mais inactifs, « bientôt » (point 23 du 4 décembre). Inactifs par
-             aria-disabled : touchés, ils disent pourquoi (APPELS-5, MOBILE-19). Une pilule : appel
-             vocal à gauche, vidéo à droite (9 décembre, H2) ; le ⋮ à part. -->
+             aria-disabled : touchés, ils disent pourquoi (APPELS-5, MOBILE-19). Icônes simples,
+             vidéo puis appel vocal, fichiers et ⋮ (maquette du 13 décembre). -->
         <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels data-appels-ouverts={vue.appels}>
           <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
           <button type="button" class="ic video" aria-label={t("salon.appel.video")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
@@ -1297,8 +1285,8 @@
       <!-- ⋮ du salon (lot 4, 12 décembre) : Inviter (créateur), Mettre en sourdine, Paramètres du salon (ou Membres), Vérifier le chiffrement, par ordre alphabétique ;
            puis « Quitter le salon » (membre), en rouge, après un trait. -->
       <div class="opts" bind:this={boiteOptions}>
-        {#if !enColonne}<button type="button" class="ic" aria-label={t("salon.options")} aria-expanded={options} aria-controls="salon-options" onclick={() => (options = !options)} data-salon-options><EllipsisVertical size={20} aria-hidden="true" /></button>{/if}
-        <ul class={["opts-l", { ancre: !!menuSalon.ancre }]} id="salon-options" hidden={!options} aria-label={t("salon.options")} style:left={menuSalon.ancre ? `${menuSalon.ancre.x}px` : undefined} style:top={menuSalon.ancre ? `${menuSalon.ancre.y + 4}px` : undefined}>
+        <button type="button" class="ic" aria-label={t("salon.options")} aria-expanded={options} aria-controls="salon-options" onclick={() => (options = !options)} data-salon-options><EllipsisVertical size={20} aria-hidden="true" /></button>
+        <ul class="opts-l" id="salon-options" hidden={!options} aria-label={t("salon.options")}>
           {#each entreesOptions as o (o.id)}
             {#if o.id === "inviter"}
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (inviter = true))} data-opt-inviter><UserPlus size={18} aria-hidden="true" />{o.lib}</button></li>
@@ -1798,12 +1786,6 @@
   .bulle-fichiers {
     border-radius: 12px;
   }
-  /* ⋮ de la ligne du salon (liste à gauche, ordinateur) : le menu s'ouvre sous ce bouton. */
-  .opts-l.ancre {
-    position: fixed;
-    inset-inline-end: auto;
-    inset-block-start: auto;
-  }
   .etat {
     display: flex;
     align-items: center;
@@ -2058,7 +2040,8 @@
     display: flex;
     flex-direction: row-reverse;
     align-items: center;
-    gap: 4px;
+    /* Aéré (13 décembre) : même écart entre toutes les icônes de l'en-tête. */
+    gap: var(--sp-3);
   }
   @media (max-width: 599px) {
     .tete {

@@ -258,7 +258,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
     // (pseudo, logo vers le site, ⚙ avec les Paramètres).
     await expect(page.locator("header.top")).toBeHidden();
     await expect(page.locator("[data-salons-profil]")).toContainText(pseudo);
-    await expect(page.locator("[data-salons-profil] [data-salons-site]")).toHaveAttribute("href", "/");
+    await expect(page.locator("[data-salons-site]")).toHaveAttribute("href", "/");
     await shot(page, "salons-colonne-connecte", isMobile);
   }
   await aller(page, "/shares");

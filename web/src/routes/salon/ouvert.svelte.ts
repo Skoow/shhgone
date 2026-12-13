@@ -28,11 +28,6 @@ export type Apercu = {
 export const salonOuvert = $state<{ id: string | null; n: number }>({ id: null, n: 0 });
 /** Écran de messagerie à l'écran (compte ouvert) : la conversation met ‹ (retour à la liste) au lieu de « Retour au site ». */
 export const messagerie = $state({ active: false });
-/**
- * ⋮ du salon ouvert, posé sur sa ligne dans la colonne de gauche (ordinateur, 12 décembre) : la
- * ligne y met la position de son bouton, la conversation ouvre son menu à cet endroit.
- */
-export const menuSalon = $state<{ ancre: { x: number; y: number } | null }>({ ancre: null });
 /** Entrée de la liste dont le lien vient d'être confié (lue une fois par la page du salon). */
 let idConfie: string | null = null;
 export function prendreIdConfie(): string | null {

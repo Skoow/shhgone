@@ -27,7 +27,7 @@
   import DecorVerrou from "./DecorVerrou.svelte";
   import { teinteSalon } from "./teinte";
   import Reglages from "./Reglages.svelte";
-  import { apercus, menuSalon, oublierApercus, ouvrable, ouvrirSalon, salonOuvert } from "./ouvert.svelte";
+  import { apercus, oublierApercus, ouvrable, ouvrirSalon, salonOuvert } from "./ouvert.svelte";
   import { sorteJour } from "./fil";
 
   /** Écran affiché : dans un salon (ordinateur), en ouvrir un autre remplace l'entrée d'historique. */
@@ -108,15 +108,6 @@
   function bientot(p: Partage): string {
     const reste = p.echeance - now;
     return reste > 0 && reste < 3_600_000 ? t("salons.reste.min", { n: Math.max(1, Math.ceil(reste / 60_000)) }) : "";
-  }
-  /** ⋮ de la ligne du salon ouvert : la conversation ouvre son menu sous ce bouton. */
-  function menu(e: MouseEvent): void {
-    if (menuSalon.ancre) {
-      menuSalon.ancre = null;
-      return;
-    }
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    menuSalon.ancre = { x: r.left, y: r.bottom };
   }
   const initiale = (p: Partage) => [...nomDe(p).trim()][0]?.toLocaleUpperCase(lang) ?? "S";
 
@@ -213,9 +204,6 @@
                   </span>
                 </span>
               </button>
-              {#if courant && actif}
-                <button type="button" class="ligne-menu" aria-label={t("salon.options")} aria-haspopup="true" aria-expanded={menuSalon.ancre !== null} onclick={menu} data-liste-menu><EllipsisVertical size={18} aria-hidden="true" /></button>
-              {/if}
               {#if !actif}
                 <button type="button" class="retirer" aria-label={`${t("shares.remove.ended.name")} : ${nomDe(p)}`} onclick={() => retirer(p)} data-share-remove><X size={18} aria-hidden="true" /></button>
               {/if}
@@ -686,29 +674,5 @@
     gap: 3px;
     color: var(--warn);
     font-weight: 600;
-  }
-  .ligne-menu {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    margin-inline-end: 6px;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    color: var(--text-2);
-    cursor: pointer;
-  }
-  @media (hover: hover) {
-    .ligne-menu:hover {
-      background: rgb(var(--fg-rgb) / 0.06);
-      color: var(--text);
-    }
-  }
-  @media (max-width: 899px) {
-    .ligne-menu {
-      display: none;
-    }
   }
 </style>
