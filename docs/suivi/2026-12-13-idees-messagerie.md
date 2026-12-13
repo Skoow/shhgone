@@ -4,6 +4,25 @@ Mémoire des décisions et des idées discutées le 13 décembre. Sources : les 
 propriétaire, et la lecture du projet Privixa (branche `dev`, en lecture seule). Rien de ce qui
 suit n'est codé, sauf ce qui est marqué **fait**.
 
+## 0. Orientation (décision du propriétaire, 13 décembre)
+
+- **Shhgone devient d'abord une messagerie** (façon Signal, WhatsApp, Telegram). Le partage de fichiers
+  devient secondaire : une option dans la discussion (« Envoyer par lien », quand on ne veut pas l'envoyer
+  dans le fil).
+- **Éphémère par défaut.**
+- **Un seul appareil par compte.** Remplace le multi-appareil validé le 12 décembre
+  (`docs/conception/specs/2026-12-12-salon-multi-appareil-design.md`). Si le compte s'ouvre ailleurs,
+  l'ancien appareil est déconnecté et le dit clairement. Prévoir le changement de téléphone (passkey ou
+  clé de récupération).
+- **Notifications comme Signal.** Signal vide (« nouveau message »), sans contenu ni expéditeur, par le
+  service d'Apple ou de Google ; l'app réveillée va chercher le message chiffré chez nous.
+- **Apps iOS et Android** : elles portent la messagerie.
+- **Site.** En attendant les apps, on le garde tel quel, pour voir vers quoi vont les apps. Une fois les
+  apps faites, la messagerie web est supprimée ; le site garde trois rôles :
+  1. vitrine et téléchargement des apps ;
+  2. ouverture des liens de partage dans le navigateur, pour qui n'a pas l'app ;
+  3. compte et offre (paiement), si besoin.
+
 ## 1. Décisions déjà prises
 
 | Sujet | Décision | État |

@@ -1,6 +1,6 @@
 # Salons : un même compte sur plusieurs appareils (conception, 12 décembre 2026)
 
-Statut : validée par le propriétaire le 12 décembre (1.0.8, tout de suite ; 2 appareils par compte ; rattrapage par
+Statut : **remplacée le 13 décembre** (décision du propriétaire : un seul appareil par compte ; voir `docs/suivi/2026-12-13-idees-messagerie.md` § 0). Auparavant : validée par le propriétaire le 12 décembre (1.0.8, tout de suite ; 2 appareils par compte ; rattrapage par
 l'autre appareil ; rien d'affiché aux autres membres).
 
 ## 1. Besoin (décision du propriétaire, 12 décembre)
