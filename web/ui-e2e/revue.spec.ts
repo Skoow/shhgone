@@ -106,6 +106,15 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
       await shot(page, "compte-recuperation");
     }
   });
+  // Liste vide (13 décembre) : dessin, phrase, « Nouveau salon » au milieu seulement.
+  await etape("salons-vide", async () => {
+    await page.evaluate(() => {
+      history.pushState(null, "", "/rooms");
+      dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await page.waitForTimeout(1500);
+    await shot(page, "salons-vide", false);
+  });
   let lien = "";
   let mdp = "";
   await etape("salon", async () => {
@@ -153,6 +162,21 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await shot(page, "salon-ecrit", false);
     await g.getByRole("textbox").last().fill("");
   });
+  // Réponse (13 décembre) : le message cité en entier au-dessus de la saisie.
+  await etape("salon-reponse", async () => {
+    if (!g) return;
+    const long = "On se retrouve samedi à 20 h devant la gare, puis on marche jusqu'au restaurant. Pensez à prendre un pull, il fera frais le soir au bord de l'eau.";
+    await g.getByRole("textbox").last().fill(long);
+    await g.getByRole("button", { name: "Envoyer", exact: true }).click();
+    const m = page.locator("li.msg", { hasText: "devant la gare" }).last();
+    await m.waitFor({ timeout: 20_000 });
+    await m.hover();
+    await m.locator("[data-plus]").click();
+    await page.locator('[data-action="repondre"]').click();
+    await page.waitForTimeout(400);
+    await shot(page, "salon-reponse", false);
+    await page.locator("[data-reponse] button").click();
+  });
   await etape("salon-chiffrement", async () => {
     await menu();
     await page.locator("[data-opt-chiffre]").click();
@@ -196,6 +220,13 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
       await page.waitForTimeout(ms);
       await shot(page, `salon-fil-${nom}`, false);
     }
+  });
+  // Son coupé et brouillon (13 décembre) : cloche barrée et « Brouillon : … » sur la ligne.
+  await etape("salon-sourdine", async () => {
+    await menu();
+    await page.locator('[data-opt-notif="couper"]').click();
+    await page.locator("[data-choix-silence]").getByRole("button").nth(1).click();
+    await page.getByRole("textbox").last().fill("Je regarde les horaires et je");
   });
   await etape("salons-liste", async () => {
     if (isMobile) await page.locator("[data-salon-retour]").click();

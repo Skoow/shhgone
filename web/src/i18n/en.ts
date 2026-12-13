@@ -1289,6 +1289,8 @@ export const en = {
   "salons.f.moi": "Created by me",
   "salons.f.vide": "No rooms here.",
   "salons.termine": "Room ended",
+  "salons.brouillon": "Draft:",
+  "salons.sourdine": "Muted",
   "salons.nonlus.sr.one": "{n}\u00a0unread message",
   "salons.nonlus.sr.other": "{n}\u00a0unread messages",
   "salons.site": "Back to the site",

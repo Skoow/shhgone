@@ -24,8 +24,11 @@
   import Fichiers from "./Fichiers.svelte";
   import Invitez from "./Invitez.svelte";
   import MenuMessage, { type ActionMessage } from "./MenuMessage.svelte";
-  import { messagerie, noterApercu, salonOuvert } from "./ouvert.svelte";
+  import { brouillons, messagerie, noterApercu, salonOuvert, sourdines } from "./ouvert.svelte";
   import { teinteSalon } from "./teinte";
+  import Anneau from "./Anneau.svelte";
+  import { partRestante } from "./temps";
+  import { mesPartages } from "../../storage/partages.svelte";
   import Chiffrement from "./Chiffrement.svelte";
   import ReportSheet from "../../ui/ReportSheet.svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -77,6 +80,11 @@
    */
   const connecte = $derived(vue.connexion === "ouvert");
   const reste = $derived(Math.max(0, (vue.finMs - maintenant) / 1000));
+  /** Anneau autour de la pastille de l'en-tête (13 décembre) : la même part que sur la liste. */
+  const partSalon = $derived.by(() => {
+    const p = mesPartages.liste.find((x) => x.id === salonOuvert.id);
+    return p && vue.finMs > 0 ? partRestante(p.creeLe, vue.finMs, maintenant) : null;
+  });
   const etatAppel = $derived((void vue.rev, S.appel()?.etat ?? "aucun"));
   // Attente des appels gratuits (secondes, serveur) ; avec un pass Plus ou Pro, jamais bloquant.
   const attenteAppel = $derived((void vue.rev, void maintenant, vue.offreAppel ? 0 : (S.appel()?.temps().attente ?? 0)));
@@ -130,7 +138,14 @@
     return n.pseudo ?? t("salon.room.participant", { n: n.numero });
   }
 
-  let texte = $state("");
+  // Brouillon (13 décembre) : repris à l'ouverture, gardé en mémoire à chaque frappe.
+  const idBrouillon = salonOuvert.id;
+  let texte = $state(idBrouillon ? (brouillons[idBrouillon] ?? "") : "");
+  $effect(() => {
+    if (!idBrouillon) return;
+    if (texte.trim()) brouillons[idBrouillon] = texte;
+    else delete brouillons[idBrouillon];
+  });
   let saisie: HTMLTextAreaElement | undefined = $state();
   let reponse = $state<Bulle | null>(null);
   let edition = $state<Bulle | null>(null);
@@ -252,6 +267,9 @@
   /** Silencieux (v3 §14.4) : choix ouvert (toujours, 1 h, 8 h). */
   let choixSilence = $state(false);
   const silencieux = $derived(vue.silence === SILENCE_TOUJOURS || vue.silence > maintenant);
+  $effect(() => {
+    if (salonOuvert.id) sourdines[salonOuvert.id] = vue.silence;
+  });
   /** « Son coupé jusqu'à 18 h 40 » (ou « Son coupé » sans échéance). */
   const texteSilence = $derived(vue.silence === SILENCE_TOUJOURS ? t("salon.son.coupe") : t("salon.son.jusqua", { heure: formatClock(vue.silence, lang) }));
   /**
@@ -1234,7 +1252,7 @@
         <SortieSite />
       {/if}
       <!-- En-tête façon messagerie (9 décembre, H2) : pastille et nom, puis « N en ligne » ou « Lina écrit… ». -->
-      <span class={["pastille-salon", `c${teinteSalon(salonOuvert.id)}`]} aria-hidden="true">{initialeSalon}</span>
+      <span class={["pastille-salon", `c${teinteSalon(salonOuvert.id)}`]} aria-hidden="true">{initialeSalon}{#if partSalon !== null}<Anneau part={partSalon} rayon={35} />{/if}</span>
       <div class="titre">
         <!-- Nom du salon (D42-69) : chiffré dans le groupe MLS ; le créateur le change dans les Paramètres. -->
         <NomSalon />
@@ -1446,8 +1464,9 @@
           if (tropLong) enFichier(tropLong);
         }}>{t("salon.room.toolong.txt")}</Button></div>{/if}
       {#if reponse}
-        <div class="contexte">
-          <span>{t("salon.room.reply.to", { nom: nomDe(reponse) })}</span>
+        <!-- Réponse (13 décembre) : le message cité en entier, à la couleur de son auteur ; long, il défile. -->
+        <div class={["contexte", "repond", { moi: reponse.moi }, `c${conv.couleurDe(reponse)}`]} data-reponse>
+          <p class="q"><strong>{t("salon.room.reply.to", { nom: nomDe(reponse) })}</strong><span class="extrait">{reponse.piece ? `${t(`salon.cite.${reponse.piece.sorte}`)} · ${nomPiece(reponse)}` : reponse.texte}</span></p>
           <button type="button" aria-label={t("salon.room.reply.cancel")} onclick={() => (reponse = null)}><X size={18} aria-hidden="true" /></button>
         </div>
       {/if}
@@ -1719,6 +1738,7 @@
   /* Pastille du salon (H2) : initiale du nom, comme dans la liste des salons. */
   /* Pastille du salon (13 décembre) : carré arrondi à la couleur du salon (la même que dans la liste). */
   .pastille-salon {
+    position: relative;
     display: grid;
     flex: none;
     place-items: center;
@@ -3025,6 +3045,37 @@
     .ligne {
       gap: 4px;
     }
+  }
+  .contexte.repond {
+    align-items: flex-start;
+    padding-block: 8px 4px;
+    box-shadow: inset 3px 0 0 var(--pc);
+  }
+  .contexte.repond.moi {
+    box-shadow: inset 3px 0 0 var(--accent-text);
+  }
+  .repond .q {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  .repond strong {
+    display: block;
+    color: var(--pc);
+    font-size: 0.8125rem;
+    font-weight: 650;
+  }
+  .repond.moi strong {
+    color: var(--accent-text);
+  }
+  .repond .extrait {
+    display: block;
+    max-height: 7.5em;
+    overflow-y: auto;
+    color: var(--text-2);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .contexte {
     display: flex;

@@ -22,12 +22,15 @@
   import { announce } from "../../ui/announce";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
     import Logo from "../../ui/Logo.svelte";
-  import { Crown, EllipsisVertical, Hourglass, MessagesSquare, Plus, Search, Trash2, X } from "../../ui/Icon";
+  import { BellOff, Crown, Hourglass, Plus, Search, Trash2, X } from "../../ui/Icon";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
   import DecorVerrou from "./DecorVerrou.svelte";
   import { teinteSalon } from "./teinte";
+  import Anneau from "./Anneau.svelte";
+  import { partRestante } from "./temps";
   import Reglages from "./Reglages.svelte";
-  import { apercus, oublierApercus, ouvrable, ouvrirSalon, salonOuvert } from "./ouvert.svelte";
+  import { apercus, brouillons, oublierApercus, ouvrable, ouvrirSalon, salonOuvert, sourdines } from "./ouvert.svelte";
+  import { SILENCE_TOUJOURS } from "../../salon/son";
   import { sorteJour } from "./fil";
 
   /** Écran affiché : dans un salon (ordinateur), en ouvrir un autre remplace l'entrée d'historique. */
@@ -175,10 +178,12 @@
           {#each [0, 1, 2] as k (k)}<li class="squelette" aria-hidden="true"></li>{/each}
         </ul>
       {:else if salons.length === 0}
+        <!-- Liste vide (13 décembre) : un dessin, une phrase, et « Nouveau salon » ici seulement. -->
         <div class="vide-liste" data-shares-empty="salon">
-          <span class="art" aria-hidden="true"><MessagesSquare size={26} strokeWidth={1.6} /></span>
+          <svg class="dessin" viewBox="0 0 132 104" aria-hidden="true"><rect x="8" y="10" width="80" height="54" rx="20" fill="var(--accent-tint)" /><path d="M26 62l-8 14 20-14z" fill="var(--accent-tint)" /><circle cx="32" cy="37" r="4" fill="var(--accent-text)" /><circle cx="48" cy="37" r="4" fill="var(--accent-text)" opacity=".55" /><circle cx="64" cy="37" r="4" fill="var(--accent-text)" opacity=".25" /><rect x="48" y="40" width="76" height="50" rx="20" fill="var(--surface-1)" stroke="var(--hair)" /><g stroke="var(--accent-text)" stroke-width="2.4" fill="none" stroke-linecap="round"><rect x="76" y="60" width="20" height="16" rx="4" /><path d="M80 60v-4a6 6 0 0 1 12 0v4" /></g></svg>
           <p class="t">{t("shares.rooms.empty.title")}</p>
           <p class="info-note">{t("shares.rooms.empty.body")}</p>
+          <a class="cta" href={href("/room/new")} onclick={(e) => followLink(e, "/room/new")} data-salons-nouveau-vide><Plus size={18} strokeWidth={2.2} aria-hidden="true" />{t("rooms.new")}</a>
         </div>
       {:else if montres.length === 0}
         <p class="vide info-note">{t(cle !== "" ? "shares.search.none" : "salons.f.vide")}</p>
@@ -191,7 +196,7 @@
             {@const courant = dansSalon && salonOuvert.id === p.id}
             <li class={["ligne", { courant, fini: !actif, neuf: !!a && a.nonLus > 0 }]} data-share-card data-sorte={p.sorte} data-state={actif ? "actif" : "termine"}>
               <button type="button" class="ouvrir" disabled={!peut} aria-current={courant ? "true" : undefined} onclick={() => ouvrir(p)} data-room-open>
-                <span class={["pastille", `c${teinteSalon(p.id)}`]} aria-hidden="true">{initiale(p)}</span>
+                <span class={["pastille", `c${teinteSalon(p.id)}`]} aria-hidden="true">{initiale(p)}{#if actif}<Anneau part={partRestante(p.creeLe, p.echeance, now)} rayon={35} />{/if}</span>
                 <span class="corps">
                   <span class="haut">
                     <span class="nom" data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</span>
@@ -199,7 +204,8 @@
                     {#if actif && bientot(p)}<span class="quand num bientot" data-salon-bientot><Hourglass size={12} strokeWidth={2} aria-hidden="true" />{bientot(p)}</span>{:else}<span class={["quand num", { neuf: !!a && a.nonLus > 0 }]}>{quand(actif ? activite(p) : p.finLe || p.echeance)}</span>{/if}
                   </span>
                   <span class="bas">
-                    <span class="apercu" data-salon-apercu>{#if !actif}{t("salons.termine")}{:else if a}<bdi>{a.texte}</bdi>{:else}&nbsp;{/if}</span>
+                    <span class="apercu" data-salon-apercu>{#if !actif}{t("salons.termine")}{:else if brouillons[p.id] && !courant}<span class="brouillon" data-salon-brouillon>{t("salons.brouillon")}</span> <bdi>{brouillons[p.id]}</bdi>{:else if a}<bdi>{a.texte}</bdi>{:else}&nbsp;{/if}</span>
+                    {#if actif && (sourdines[p.id] === SILENCE_TOUJOURS || (sourdines[p.id] ?? 0) > now)}<span class="sourdine" role="img" aria-label={t("salons.sourdine")} title={t("salons.sourdine")} data-salon-sourdine><BellOff size={16} strokeWidth={2} aria-hidden="true" /></span>{/if}
                     {#if a && a.nonLus > 0}<span class="nonlus num" data-salon-nonlus>{a.nonLus}<span class="sr-only"> {t("salons.nonlus.sr", { n: a.nonLus })}</span></span>{/if}
                   </span>
                 </span>
@@ -437,6 +443,7 @@
       0 6px 16px -6px rgb(var(--shadow-rgb) / 0.18);
   }
   .pastille {
+    position: relative;
     flex: none;
     display: grid;
     place-items: center;
@@ -548,14 +555,46 @@
     padding: 32px 24px;
     text-align: center;
   }
-  .vide-liste .art {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    background: var(--surface-3);
-    color: var(--text-2);
+  .vide-liste {
+    padding-block: 48px;
+  }
+  .dessin {
+    width: 132px;
+    height: 104px;
+    margin-bottom: 8px;
+  }
+  .vide-liste .t {
+    font-size: 1.125rem;
+  }
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin-top: 12px;
+    padding: 0 18px 0 14px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 620;
+    text-decoration: none;
+  }
+  .cta:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+  /* Liste vide : « Nouveau salon » n'est que dans le message du milieu (une information, un endroit). */
+  .liste:has([data-shares-empty="salon"]) .nouveau {
+    display: none;
+  }
+  .brouillon {
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  .sourdine {
+    display: inline-flex;
+    flex: none;
+    color: var(--text-3);
   }
   .t {
     margin: 0;

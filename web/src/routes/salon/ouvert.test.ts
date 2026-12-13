@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { reprendreFragment } from "../../salon/liens";
 import type { Partage } from "../../storage/partages";
-import { marquerEntree, noterApercu, apercus, oublierApercus, ouvrable, ouvrirSalon, prendreIdConfie, salonDeLEntree, salonOuvert } from "./ouvert.svelte";
+import { brouillons, marquerEntree, noterApercu, apercus, oublierApercus, sourdines, ouvrable, ouvrirSalon, prendreIdConfie, salonDeLEntree, salonOuvert } from "./ouvert.svelte";
 
 const FRAG = "#c" + "c".repeat(43);
 const salon = (x: Partial<Partage>): Partage => ({ id: "p1", sorte: "salon", invitation: "https://x.test/room" + FRAG, creeLe: 1, echeance: Date.now() + 3_600_000, nom: "Club" , ...x }) as Partage;
@@ -54,5 +54,17 @@ describe("ouvrir un salon de la liste", () => {
     oublierApercus();
     expect(apercus.p1).toBeUndefined();
     expect(salonOuvert.id).toBeNull();
+  });
+});
+
+describe("brouillon et son coupé (13 décembre)", () => {
+  it("gardés en mémoire seulement, oubliés quand la liste se ferme", () => {
+    brouillons.p1 = "À demain";
+    sourdines.p1 = Date.now() + 3_600_000;
+    const avant = JSON.stringify({ ...localStorage });
+    expect(avant).not.toContain("À demain");
+    oublierApercus();
+    expect(brouillons.p1).toBeUndefined();
+    expect(sourdines.p1).toBeUndefined();
   });
 });

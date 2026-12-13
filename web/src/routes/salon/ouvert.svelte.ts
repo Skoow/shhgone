@@ -45,9 +45,22 @@ export function noterApercu(id: string, a: Apercu): void {
   apercus[id] = a;
 }
 
+/**
+ * Son coupé d'un salon (fin en ms, 0 : son actif), noté par la conversation ouverte : la ligne de
+ * la liste montre une cloche barrée. En mémoire seulement, comme les aperçus.
+ */
+export const sourdines = $state<Record<string, number>>({});
+/**
+ * Brouillon d'un salon (13 décembre) : le message commencé, gardé EN MÉMOIRE seulement (jamais sur
+ * le disque, jamais envoyé) ; la ligne montre « Brouillon : … ». Oublié comme les aperçus.
+ */
+export const brouillons = $state<Record<string, string>>({});
+
 /** Liste fermée (passkey redemandée), déconnexion : les aperçus déchiffrés sont oubliés. */
 export function oublierApercus(): void {
   for (const k of Object.keys(apercus)) delete apercus[k];
+  for (const k of Object.keys(sourdines)) delete sourdines[k];
+  for (const k of Object.keys(brouillons)) delete brouillons[k];
   salonOuvert.id = null;
 }
 

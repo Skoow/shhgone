@@ -1300,6 +1300,8 @@ export const fr = {
   "salons.f.moi": "Créés par moi",
   "salons.f.vide": "Aucun salon ici.",
   "salons.termine": "Salon terminé",
+  "salons.brouillon": "Brouillon\u202f:",
+  "salons.sourdine": "Son coupé",
   "salons.nonlus.sr.one": "{n}\u202fmessage non lu",
   "salons.nonlus.sr.other": "{n}\u202fmessages non lus",
   "salons.site": "Retour au site",
