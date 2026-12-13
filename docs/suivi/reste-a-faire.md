@@ -109,8 +109,9 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   non plus. Premier appel du jour, page ouverte, un seul appareil chacun. Au labo, tout passe (WebKit ↔
   Firefox, 11 décembre, et toute la matrice) : la cause est propre aux vrais appareils ou à la production.
   Pistes : file d'envoi bloquée après une reprise (rien n'est chiffré avant le Commit de renouvellement),
-  frein d'envoi, minuteries d'iOS. Essai de bout en bout contre la production à faire. Firefox à ajouter
-  à la matrice de la CI.
+  frein d'envoi, minuteries d'iOS. Essai de bout en bout contre la production à faire. Plus aucun essai de
+  navigateur (Firefox, matrice) : décision du propriétaire du 13 décembre, le service ne sera accessible que
+  par les apps natives iOS et Android, pas par le web.
 - [ ] Image de l'appel (corrigée sur `main`) : à essayer sur vrais téléphones ; reste le téléphone tourné en
   cours d'appel et le même réglage pour les photos et vidéos d'un partage (`web/src/media/capture.ts`).
 - [ ] **Boutons de l'appel sur deux lignes** (demande du 11 décembre) : en haut Micro, Caméra, Haut-parleur,
@@ -154,7 +155,6 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   (vérifier l'annonce Alt-Svc et le repli HTTP/2). Connexion des salons : WebSocket ne passe pas
   en HTTP/3 dans les navigateurs ; WebTransport seulement s'il marche dans TOUS les navigateurs
   (Safari compris), sinon WebSocket gardé (même règle que le post-quantique des appels).
-- [ ] Relancer la matrice d'appels (Chromium, WebKit, Firefox) avec le wasm reconstruit.
 
 ## Prochain chantier (après validation du propriétaire)
 - [ ] Couche post-quantique SFrame sur les appels : reportée à une prochaine version (décision du
@@ -176,8 +176,6 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
 - [ ] Sauvegardes : rétention de 30 jours chez le fournisseur de stockage.
 - [ ] OxaPay : aucune clé de retrait, 2FA, liste blanche.
 - [ ] Commandes du serveur pour la 1.0.6 : voir « Version 1.0.6 » en haut.
-- [ ] Essais d'appels sur de vrais appareils : `docs/suivi/essais-appels.md`, entre iPhone, Android, Windows,
-  Mac, Chrome, Safari, Firefox, Edge et Opera.
 - [ ] QR : essai de lecture avec l'appareil photo d'un iPhone et d'un Android.
 
 ## Améliorations relevées en chemin (propositions, rien de décidé)
