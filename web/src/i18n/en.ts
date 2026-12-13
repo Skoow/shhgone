@@ -1461,7 +1461,7 @@ export const en = {
   "account.connected": "You are signed in on this device.",
   "account.login.success": "Signed in",
   "account.logout": "Sign out",
-  "account.session.closed": "This session was closed (from another device, or it expired). Sign in again.",
+  "account.session.closed": "Session closed: your account was opened on another device (one at a time), or it expired. Sign in again.",
   "account.already.signup": "You are signed in as {pseudo}. Sign out to create another account?",
   "account.already.recovery": "You are signed in as {pseudo}. Sign out to open another account with its recovery key?",
   "account.already.back": "Back to my account",

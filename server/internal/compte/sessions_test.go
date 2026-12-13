@@ -13,7 +13,7 @@ import (
 func TestEtiquetteApresConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j1, _ := b.inscrire(t, "lea")
-	o, err := b.connecter(h)
+	o, err := b.connecterAncienne(h)
 	if err != nil {
 		t.Fatal(err)
 	}

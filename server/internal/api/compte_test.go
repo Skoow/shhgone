@@ -246,7 +246,8 @@ func TestRecupHTTP(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	w = e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(d["session"].(string))})
-	if strings.Count(w.Body.String(), `"par_recup":true`) != 1 || strings.Count(w.Body.String(), `"par_recup":false`) != 1 {
+	// Un seul appareil par compte : la session de l'inscription est fermée.
+	if strings.Count(w.Body.String(), `"par_recup":true`) != 1 || strings.Count(w.Body.String(), `"par_recup":false`) != 0 {
 		t.Fatal(w.Body.String())
 	}
 	for _, b := range []string{
@@ -288,6 +289,8 @@ func TestParcoursCompteHTTP(t *testing.T) {
 		body: mustJSON(map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)})})
 	expect(t, w, 409, `{"error":"conflict","gen":2}`)
 	s2 := e.recup(t, "203.0.113.30:1", a)
+	// Un seul appareil par compte (13 décembre) : la nouvelle session ferme la précédente.
+	expect(t, e.do(req{method: "GET", path: "/api/account/vault/profile", hdr: sess(a.session)}), 401, `{"error":"session"}`)
 	// Nom d'appareil posé après la connexion : 64 octets exactement, session exigée.
 	etiq := enc.EncodeToString(rnd(64))
 	for _, x := range []string{"", enc.EncodeToString(rnd(63)), etiq + "A"} {
@@ -296,14 +299,14 @@ func TestParcoursCompteHTTP(t *testing.T) {
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label",
 		body: mustJSON(map[string]any{"etiquette": etiq})}), 401, `{"error":"session"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label", hdr: sess(a.session),
+	expect(t, e.do(req{method: "POST", path: "/api/account/sessions/label", hdr: sess(s2),
 		body: mustJSON(map[string]any{"etiquette": etiq})}), 200, `{}`)
 	w = e.do(req{method: "GET", path: "/api/account/sessions", hdr: sess(s2)})
 	if strings.Count(w.Body.String(), `"etiquette":"`+etiq+`"`) != 1 {
 		t.Fatal(w.Body.String())
 	}
 	expect(t, w, 200, "")
-	if !strings.Contains(w.Body.String(), `"courante":true`) || strings.Count(w.Body.String(), `"sid"`) != 2 {
+	if !strings.Contains(w.Body.String(), `"courante":true`) || strings.Count(w.Body.String(), `"sid"`) != 1 {
 		t.Fatal(w.Body.String())
 	}
 	// Pseudo.

@@ -146,6 +146,18 @@ func (b *banc) connecter(h [16]byte) (ouvertureTest, error) {
 	return o, err
 }
 
+// connecterAncienne : session de plus, sans fermer les autres, comme celles ouvertes avant la
+// règle d'un seul appareil (13 décembre), encore valides après la mise à jour.
+func (b *banc) connecterAncienne(h [16]byte) (ouvertureTest, error) {
+	var o ouvertureTest
+	err := b.s.tx(func(tx *sql.Tx) error {
+		var err error
+		o.Jeton, err = b.s.insererSessionTx(tx, h, OptionsSession{}, false, b.clk.Now())
+		return err
+	})
+	return o, err
+}
+
 // session : la session du jeton.
 func (b *banc) session(t *testing.T, j [32]byte) Courante {
 	t.Helper()
@@ -204,7 +216,7 @@ func unhex(t *testing.T, s string) []byte {
 func TestSessionsAuditDu29(t *testing.T) {
 	b := nouveauBanc(t)
 	h, tok, _ := b.inscrire(t, "Zoe")
-	o2, err := b.connecter(h)
+	o2, err := b.connecterAncienne(h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +237,7 @@ func TestSessionsAuditDu29(t *testing.T) {
 	var recup [32]byte
 	if err := b.s.tx(func(tx *sql.Tx) error {
 		var err error
-		recup, err = b.s.creerSessionTx(tx, h, OptionsSession{}, true, b.clk.Now())
+		recup, err = b.s.insererSessionTx(tx, h, OptionsSession{}, true, b.clk.Now())
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -253,17 +265,17 @@ func TestRetraitPasskeyFermeSesSessions(t *testing.T) {
 		SELECT ?, h, cle_pub, alg, be, etiquette, ajoutee_mois, 0 FROM passkeys WHERE h=?`, cred2, h[:]); err != nil {
 		t.Fatal(err)
 	}
-	o2, err := b.connecter(h)
+	o2, err := b.connecterAncienne(h)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.s.lierPasskey(o2.Jeton, cred2) // session ouverte par la deuxième passkey
 	// Session au lien perdu (redémarrage) : fermée aussi ; session d'une autre passkey : gardée.
-	o3, err := b.connecter(h)
+	o3, err := b.connecterAncienne(h)
 	if err != nil {
 		t.Fatal(err)
 	}
-	o4, err := b.connecter(h)
+	o4, err := b.connecterAncienne(h)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,5 +304,41 @@ func TestRetraitPasskeyFermeSesSessions(t *testing.T) {
 	}
 	if _, err := b.s.Session(tok); err != nil {
 		t.Fatal("session courante fermée :", err)
+	}
+}
+
+// Un seul appareil par compte (décision du propriétaire du 13 décembre) : toute nouvelle
+// connexion (passkey ou clé de récupération) ferme la session précédente ; l'ancien appareil
+// reçoit 401 et efface ses données (web/src/account/session.svelte.ts, oublierFermee).
+func TestUnSeulAppareilParCompte(t *testing.T) {
+	b := nouveauBanc(t)
+	h, tok, _ := b.inscrire(t, "Ines")
+	o2, err := b.connecter(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Session(tok); !errors.Is(err, ErrSession) {
+		t.Fatal("première session encore ouverte après une nouvelle connexion :", err)
+	}
+	if _, err := b.s.Session(o2.Jeton); err != nil {
+		t.Fatal("nouvelle session fermée :", err)
+	}
+	var recup [32]byte
+	if err := b.s.tx(func(tx *sql.Tx) error {
+		var err error
+		recup, err = b.s.creerSessionTx(tx, h, OptionsSession{}, true, b.clk.Now())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Session(o2.Jeton); !errors.Is(err, ErrSession) {
+		t.Fatal("session encore ouverte après une connexion par la clé de récupération :", err)
+	}
+	if _, err := b.s.Session(recup); err != nil {
+		t.Fatal("session de récupération fermée :", err)
+	}
+	var n int
+	if err := b.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE h=?`, h[:]).Scan(&n); err != nil || n != 1 {
+		t.Fatal("sessions du compte :", n, err)
 	}
 }

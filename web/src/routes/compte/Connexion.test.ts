@@ -181,7 +181,7 @@ describe("connexion par passkey", () => {
   it("session fermée par le serveur (401) : bandeau sur la page de connexion", async () => {
     account.sessionFermee = true;
     await monter(Connexion);
-    expect(texte()).toContain("Cette session a été fermée (depuis un autre appareil, ou elle a expiré). Reconnectez-vous.");
+    expect(texte()).toContain("Session fermée : votre compte a été ouvert sur un autre appareil (un seul à la fois), ou elle a expiré. Reconnectez-vous.");
   });
 
   it("navigateur sans passkeys : message, et le lien de la clé de récupération reste", async () => {

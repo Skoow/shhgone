@@ -59,7 +59,7 @@ func TestExport(t *testing.T) {
 	b := nouveauBanc(t)
 	h, j, _ := b.inscrire(t, "lea")
 	b.db.Exec(`UPDATE sessions SET persistante=1, etiquette=?`, bytes.Repeat([]byte{7}, 64))
-	b.connecter(h)
+	b.connecterAncienne(h)
 	x, err := b.s.Export(b.session(t, j))
 	if err != nil {
 		t.Fatal(err)

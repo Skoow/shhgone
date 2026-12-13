@@ -283,6 +283,12 @@ func TestEnveloppesHTTP(t *testing.T) {
 	if len(es) != 4 || es[1] != enc.EncodeToString(envs[0]) || es[2] != enc.EncodeToString(envs[1]) || es[3] != enc.EncodeToString(envs[2]) {
 		t.Fatal(c)
 	}
+	// Un seul appareil par compte (13 décembre) : la connexion ferme S ; la suite part de la
+	// nouvelle session, liée elle aussi à la première passkey.
+	if code, body := poser(S, rnd(60)); code != 401 {
+		t.Fatal("ancienne session encore ouverte :", code, body)
+	}
+	S = c["session"].(string)
 	// Deuxième passkey du compte : la session S reste liée à la première ; une enveloppe posée
 	// par S ne va jamais à la seconde (409 : la première est pleine).
 	code, body, a2, p2 := e.ajouter(t, S, webauthntest.EdDSA)
@@ -326,13 +332,14 @@ func TestEnveloppesHTTP(t *testing.T) {
 	}
 	// Passkey retirée : ses enveloppes partent avec elle ; une session liée à elle ne pose plus
 	// rien (sans_passkey).
-	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/remove", hdr: sess(S),
+	// R (la seule session : la connexion par la clé a fermé S) est liée à la seconde depuis la reauth.
+	expect(t, e.do(req{method: "POST", path: "/api/account/passkeys/remove", hdr: sess(R),
 		body: mustJSON(map[string]any{"cred_id": enc.EncodeToString(p2.ID)})}), 200, `{}`)
 	e.cdb.QueryRow(`SELECT count(*) FROM enveloppes WHERE cred_id=?`, p2.ID).Scan(&n2)
 	if n2 != 0 || compter(t, e, "enveloppes") != 4 {
 		t.Fatal("enveloppes de la passkey retirée :", n2, compter(t, e, "enveloppes"))
 	}
-	if code, body := poser(S, rnd(60)); code != 403 || body != `{"error":"sans_passkey"}` {
+	if code, body := poser(R, rnd(60)); code != 403 || body != `{"error":"sans_passkey"}` {
 		t.Fatal("passkey retirée :", code, body)
 	}
 }

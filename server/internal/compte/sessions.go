@@ -32,7 +32,9 @@ const (
 	dureeRecente     = 5 * time.Minute
 	joursSansUsage   = 30
 	joursPlafond     = 90
-	sessionsMax      = 20
+	// Un seul appareil par compte (décision du propriétaire du 13 décembre) : une nouvelle
+	// session ferme la précédente.
+	sessionsMax = 1
 )
 
 // activite : dernier usage et fin de la « session récente », en mémoire ; cred : la passkey qui
@@ -119,18 +121,25 @@ func echeance(persistante bool, creeMois int64, now time.Time) int64 {
 	return min(jourDe(now)+joursSansUsage*jourS, plafond(creeMois))
 }
 
-// creerSessionTx : nouvelle session de h (récente) ; au-delà de 20, les plus anciennes sont
-// fermées.
+// creerSessionTx : nouvelle session de h (récente) ; les précédentes sont fermées (un seul
+// appareil par compte, 13 décembre).
 // parRecup : session ouverte par la clé de récupération (montrée aux autres appareils).
 func (s *Service) creerSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, parRecup bool, now time.Time) ([32]byte, error) {
+	var jeton [32]byte
+	if err := s.fermerPlusAnciennesTx(tx, h, now); err != nil {
+		return jeton, err
+	}
+	return s.insererSessionTx(tx, h, o, parRecup, now)
+}
+
+// insererSessionTx : ajoute la session sans fermer les autres (appelée seulement par
+// creerSessionTx ; les tests s'en servent pour les sessions ouvertes avant le 13 décembre).
+func (s *Service) insererSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, parRecup bool, now time.Time) ([32]byte, error) {
 	var jeton [32]byte
 	var sid [16]byte
 	rand.Read(jeton[:])
 	rand.Read(sid[:])
 	tv := sha256.Sum256(jeton[:])
-	if err := s.fermerPlusAnciennesTx(tx, h, now); err != nil {
-		return jeton, err
-	}
 	m := moisDe(now)
 	var etiq any
 	if o.Etiquette != nil {
@@ -145,8 +154,8 @@ func (s *Service) creerSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, parRe
 	return jeton, nil
 }
 
-// fermerPlusAnciennesTx : avant d'en ouvrir une, garde 19 sessions au plus : ferme les plus
-// anciennes (mois d'ajout, puis dernier usage connu en mémoire : la base n'a pas d'heure).
+// fermerPlusAnciennesTx : avant d'en ouvrir une, garde sessionsMax-1 sessions au plus (aucune
+// depuis le 13 décembre) : ferme les plus anciennes (mois d'ajout, puis dernier usage connu en mémoire : la base n'a pas d'heure).
 func (s *Service) fermerPlusAnciennesTx(tx *sql.Tx, h [16]byte, now time.Time) error {
 	rows, err := tx.Query(`SELECT t_v, cree_mois FROM sessions WHERE h=?`, h[:])
 	if err != nil {

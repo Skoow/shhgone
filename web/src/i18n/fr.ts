@@ -1473,7 +1473,7 @@ export const fr = {
   "account.connected": "Vous êtes connecté sur cet appareil.",
   "account.login.success": "Connexion réussie",
   "account.logout": "Se déconnecter",
-  "account.session.closed": "Cette session a été fermée (depuis un autre appareil, ou elle a expiré). Reconnectez-vous.",
+  "account.session.closed": "Session fermée : votre compte a été ouvert sur un autre appareil (un seul à la fois), ou elle a expiré. Reconnectez-vous.",
   "account.already.signup": "Vous êtes connecté en {pseudo}. Se déconnecter pour créer un autre compte\u202f?",
   "account.already.recovery": "Vous êtes connecté en {pseudo}. Se déconnecter pour ouvrir un autre compte avec sa clé de récupération\u202f?",
   "account.already.back": "Revenir à mon compte",

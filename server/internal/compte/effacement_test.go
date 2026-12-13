@@ -26,7 +26,7 @@ func TestSuppressionEfface(t *testing.T) {
 	}
 	_, jLeo, _ := b.inscrire(t, "leo")
 	h, j, _ := b.inscrire(t, "lea")
-	b.connecter(h)
+	b.connecterAncienne(h)
 	var vr, envr, pe, bp, bv, cred, pub, env []byte
 	b.db.QueryRow(`SELECT v_r, env_r, p_empreinte, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
 		&vr, &envr, &pe, &bp, &bv)
