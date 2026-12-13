@@ -116,8 +116,8 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   await inscrire(page, shh.origin, pseudo);
   pseudos.set(page, pseudo);
   await quitterCompteCree(page);
-  await champ(page, "Nom du salon (facultatif)").fill("Club du jeudi");
-  await bouton(page, "Créer le salon").click();
+  await champ(page, "Nom de la discussion (facultatif)").fill("Club du jeudi");
+  await bouton(page, "Créer la discussion").click();
   // Plus de page « Salon prêt » : le salon s'ouvre aussitôt, « Invitez » en tête du fil.
   const invitez = page.locator("[data-invitez=carte]");
   await expect(invitez).toBeVisible({ timeout: 60_000 });
@@ -185,7 +185,7 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
 
   // Sans salon choisi : l'accueil sobre.
   await allerSansRecharger(page, "/rooms");
-  await expect(page.locator("[data-salons-accueil]")).toHaveText("Choisissez un salon ou créez-en un");
+  await expect(page.locator("[data-salons-accueil]")).toHaveText("Choisissez une discussion ou créez-en une");
   await expect(fil(page)).toHaveCount(0);
   await deuxThemes(page, "1280-liste");
   // Une ligne rouvre le salon, sans mot de passe ni page d'erreur.

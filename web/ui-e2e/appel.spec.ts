@@ -257,11 +257,11 @@ async function inviter(browser: Browser, use: object, lien: string, mdp: string,
   page.on("pageerror", (e) => erreurs.push(e.message));
   page.on("console", (m) => /Refused to|Content Security Policy/.test(m.text()) && erreurs.push(m.text()));
   await page.goto(lien);
-  await champ(page, "Mot de passe du salon").fill(mdp);
+  await champ(page, "Mot de passe de la discussion").fill(mdp);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
-  await expect(titre(page, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
-  await champ(page, "Pseudonyme pour ce salon").fill(pseudo);
-  await bouton(page, "Entrer dans le salon").click();
+  await expect(titre(page, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
+  await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
+  await bouton(page, "Entrer dans la discussion").click();
   await expect(fil(page)).toBeVisible();
   return { ctx, page, erreurs };
 }
@@ -271,7 +271,7 @@ async function salonDeA(page: Page, shh: Parameters<typeof passOffert>[1] & { or
   if (avecPass) await passOffert(page, shh);
   await inscrire(page, shh.origin, `Lea${r.slice(0, 4)}`);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
@@ -306,7 +306,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   await passOffert(page, shh);
   await inscrire(page, shh.origin, `Lea${r.slice(0, 4)}`);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien =(await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
@@ -602,7 +602,7 @@ test.describe("production : paiement fermé", () => {
       expect(st.services).toMatchObject({ appels: "ok", paiement: "ferme" });
       // Reprise du salon par le rechargement : boutons d'appel actifs.
       await b.page.reload();
-      await champ(b.page, "Mot de passe du salon").fill(mdp);
+      await champ(b.page, "Mot de passe de la discussion").fill(mdp);
       await bouton(b.page, "Continuer").or(bouton(b.page, "Plus tard")).click();
       await expect(fil(b.page)).toBeVisible({ timeout: 60_000 });
       for (const nom of ["Appel audio", "Appel vidéo"]) await expect(bouton(b.page, nom)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });

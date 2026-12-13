@@ -79,8 +79,8 @@ describe("Home (UI §9.1)", () => {
     expect(document.querySelector("[data-more]")).toBeNull();
     // Phrase : les fonctions moins visibles mises en avant.
     const lede = document.querySelector("[data-lede]")!;
-    expect(lede.textContent).toMatch(/^Fichiers, messages vocaux, notes et bientôt un salon de discussion\u202f: /);
-    expect([...lede.querySelectorAll("b.hl")].map((b) => b.textContent)).toEqual(["messages vocaux", "notes", "salon de discussion"]);
+    expect(lede.textContent).toMatch(/^Fichiers, messages vocaux, notes et bientôt un discussion\u202f: /);
+    expect([...lede.querySelectorAll("b.hl")].map((b) => b.textContent)).toEqual(["messages vocaux", "notes", "discussion"]);
     const pick = document.querySelector<HTMLButtonElement>("[data-pick]")!;
     expect(pick.textContent!.trim()).toBe("Choisir des fichiers");
     expect(pick.querySelector("svg")).not.toBeNull();
@@ -109,7 +109,7 @@ describe("Home (UI §9.1)", () => {
     expect(document.querySelector("#comment [data-demo]")!.getAttribute("aria-labelledby")).toBe("how-title");
     const priv = [...document.querySelectorAll("[data-priv-card]")];
     expect(priv).toHaveLength(3);
-    expect(priv.map((c) => c.querySelector("h3")!.textContent!.trim())).toEqual(["Aucune identité demandée", "Fichiers nettoyés", "Salon éphémère"]);
+    expect(priv.map((c) => c.querySelector("h3")!.textContent!.trim())).toEqual(["Aucune identité demandée", "Fichiers nettoyés", "Discussion éphémère"]);
     // Salon : avec une personne ou à plusieurs (retour du propriétaire, 2 décembre).
     expect(priv[2]!.querySelector("p")!.textContent).toMatch(/avec une personne ou à plusieurs/);
     // « Comment ça marche » : titre centré au-dessus de l'infographie, à toutes les largeurs.
@@ -130,13 +130,13 @@ describe("Home (UI §9.1)", () => {
     expect(norm(card("plus").querySelector("[data-price]")!.textContent)).toBe(`${PAID.plus.month} € pour 1 mois ou ${PAID.plus.year} € pour 1 an`);
     // D42-104 : prix en tête, puis les lignes (taille, durée, volume, salons ouverts, appels) ; durée
     // d'un salon par offre ajoutée le 6 décembre (décision du propriétaire).
-    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille d'un partage", "Durée d'un partage", "Envois par jour", "Salons", "Durée d'un salon", "Appels"]);
+    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille d'un partage", "Durée d'un partage", "Envois par jour", "Discussions", "Durée d'une discussion", "Appels"]);
     // Volume : Go par mois pour les offres payantes (D42-81), Go par jour en gratuit (D42-104).
     expect(norm(card("pro").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.pro.goMois / 10} Go au total, ${PAID.pro.goMois} Go par mois`);
     expect(norm(card("plus").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.plus.goMois / 10} Go au total, ${PAID.plus.goMois} Go par mois`);
     expect(norm(card("free").querySelectorAll(".dv")[2]!.textContent)).toBe(`${GO_PAR_JOUR} Go au total`);
-    expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[3]!.textContent))).toEqual(["1 salon créé par jour", "Illimité", "Illimité"]); // D42-109 : rejoindre sans limite
-    // Durée d'un salon par offre (décision du propriétaire du 6 décembre).
+    expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[3]!.textContent))).toEqual(["1 discussion créée par jour", "Illimité", "Illimité"]); // D42-109 : rejoindre sans limite
+    // Durée d'une discussion par offre (décision du propriétaire du 6 décembre).
     expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[4]!.textContent))).toEqual(["24 h", "3 jours", "7 jours"]);
     expect(card("pro").textContent).not.toMatch(/ouverture/iu);
     // Appels (D42-66, D42-91) : 2 min par salon en gratuit (APPELS-6) ; sans limite de durée avec
@@ -249,7 +249,7 @@ describe("Home (UI §9.1)", () => {
     show();
     expect(title(document.querySelector("h1")!)).toBe("One encrypted link, then it's gone.");
     expect(document.querySelector("#hero-make")!.textContent).toBe("Or create something here");
-    expect([...document.querySelectorAll("[data-lede] b.hl")].map((b) => b.textContent)).toEqual(["voice messages", "notes", "chat room"]);
+    expect([...document.querySelectorAll("[data-lede] b.hl")].map((b) => b.textContent)).toEqual(["voice messages", "notes", "chat"]);
     expect(document.querySelector("[data-pick]")!.textContent!.trim()).toBe("Choose files");
     expect([...document.querySelectorAll("[data-meta] li")].map((l) => l.textContent!.trim())).toEqual(["Free", "Share without an account", "Erased automatically"]);
   });

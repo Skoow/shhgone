@@ -57,11 +57,11 @@ async function invite(browser: Browser, lien: string, mdp: string, pseudo: strin
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const p = await ctx.newPage();
   await p.goto(lien);
-  await champ(p, "Mot de passe du salon").fill(mdp);
+  await champ(p, "Mot de passe de la discussion").fill(mdp);
   await bouton(p, "Continuer").or(bouton(p, "Plus tard")).click();
-  await expect(titre(p, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
-  await champ(p, "Pseudonyme pour ce salon").fill(pseudo);
-  await bouton(p, "Entrer dans le salon").click();
+  await expect(titre(p, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
+  await champ(p, "Pseudonyme pour cette discussion").fill(pseudo);
+  await bouton(p, "Entrer dans la discussion").click();
   await expect(fil(p)).toBeVisible();
   return p;
 }
@@ -73,13 +73,13 @@ test("rechargement puis retour à trois : historique encore en vie relu, pseudon
   const pseudoC = `Chloe${r.slice(4, 6)}`;
   await inscrire(page, shh.origin, pseudoA);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
   await expect(fil(page)).toBeVisible();
-  await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
+  await expect(titre(page, "Une discussion qui s'efface")).toHaveCount(0);
 
   const pageB = await invite(browser as Browser, lien, mdp, pseudoB);
   await envoyer(page, "bonjour avant");
@@ -97,7 +97,7 @@ test("rechargement puis retour à trois : historique encore en vie relu, pseudon
   // attendre, puis au plus une fois par seconde, et à la page cachée ; défaut du 6 décembre).
   await pageB.reload();
   await pageB.goto(lien);
-  await champ(pageB, "Mot de passe du salon").fill(mdp);
+  await champ(pageB, "Mot de passe de la discussion").fill(mdp);
   await bouton(pageB, "Continuer").or(bouton(pageB, "Plus tard")).click();
   await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
   // Historique encore en vie relu (CONV-2, SALON-ACCES-10, SM-7), sans ligne « illisible ».
@@ -127,13 +127,13 @@ test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous
   const r = randomBytes(2).toString("hex");
   await inscrire(page, shh.origin, `Alice${r.slice(0, 2)}`);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
   await expect(fil(page)).toBeVisible();
-  await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
+  await expect(titre(page, "Une discussion qui s'efface")).toHaveCount(0);
 
   const pageB = await invite(browser as Browser, lien, mdp, `Bruno${r.slice(2, 4)}`);
   await envoyer(page, "lu avant de partir");
@@ -145,7 +145,7 @@ test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous
   for (let i = 1; i <= 40; i++) await envoyer(page, `pendant l'absence ${i}`);
 
   await pageB.goto(lien);
-  await champ(pageB, "Mot de passe du salon").fill(mdp);
+  await champ(pageB, "Mot de passe de la discussion").fill(mdp);
   await bouton(pageB, "Continuer").or(bouton(pageB, "Plus tard")).click();
   await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
   await expect(texte(pageB, "pendant l'absence 40")).toHaveCount(1, { timeout: 30_000 });

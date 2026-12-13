@@ -62,7 +62,7 @@ testSalon.describe("salon", () => {
     // Inconnu (vrai serveur) : aucun motif.
     await page.goto(lien);
     // Texte de la campagne d'essais du 6 décembre (SALON-ACCES-1, CONV-19) : « Salon introuvable ».
-    await expect(page.getByRole("heading", { level: 1, name: "Salon introuvable", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Discussion introuvable", exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("salon terminé, ou invitation changée.")).toBeVisible();
     await expect(page.locator("body")).not.toContainText(FR);
 

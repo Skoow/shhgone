@@ -149,7 +149,7 @@ describe("ReportSheet", () => {
     await ouvrir({ sorte: "salon", onconfirm: vi.fn(async () => null) });
     await presser("Continuer");
     expect(dlg().querySelector("[data-report-ecrire] a")!.textContent).toBe(CONTACT_EMAIL);
-    expect(texte()).toContain("en joignant le lien d'invitation du salon.");
+    expect(texte()).toContain("en joignant le lien d'invitation de la discussion.");
   });
 
   it("salon : « Quitter et signaler » et son texte", async () => {
@@ -157,7 +157,7 @@ describe("ReportSheet", () => {
     await ouvrir({ sorte: "salon", onconfirm });
     choisir(8);
     await presser("Continuer");
-    expect(texte()).toContain("Vous quitterez le salon. Nous ne voyons pas les messages ; nous comptons ce signalement pour ce salon, sans rien qui vous identifie.");
+    expect(texte()).toContain("Vous quitterez la discussion. Nous ne voyons pas les messages ; nous comptons ce signalement pour cette discussion, sans rien qui vous identifie.");
     await presser("Quitter et signaler");
     expect(onconfirm).toHaveBeenCalledExactlyOnceWith(8);
   });

@@ -12,12 +12,12 @@ describe("texteEchec", () => {
   it("plein (0x0C) : message clair, FR et EN, distinct du générique", () => {
     setLang("fr");
     const fr = texteEchec("plein", "fr", BUDGET);
-    expect(fr).toBe("Message non envoyé : le serveur est plein et ne peut pas garder de nouveaux messages pour l'instant. La place revient à mesure que des messages s'effacent ; renouveler le salon repart d'une conversation vide.");
+    expect(fr).toBe("Message non envoyé : le serveur est plein et ne peut pas garder de nouveaux messages pour l'instant. La place revient à mesure que des messages s'effacent ; renouveler la discussion repart d'une conversation vide.");
     expect(fr).not.toBe(texteEchec("inconnu", "fr", BUDGET));
     expect(texteEchec("inconnu", "fr", BUDGET)).toBe("Pas envoyé");
     setLang("en");
     const en = texteEchec("plein", "en", BUDGET);
-    expect(en).toBe("Message not sent: the server is full and cannot keep any new messages for now. Space comes back as messages are erased; renewing the room starts again with an empty conversation.");
+    expect(en).toBe("Message not sent: the server is full and cannot keep any new messages for now. Space comes back as messages are erased; renewing the chat starts again with an empty conversation.");
     expect(texteEchec("inconnu", "en", BUDGET)).toBe("Not sent");
   });
 
@@ -29,27 +29,27 @@ describe("texteEchec", () => {
     expect(texteEchec("trop_grand", "fr", BUDGET)).not.toBe("Pas envoyé");
   });
 
-  it("place du salon (budget:reste) : dit que l'espace des fichiers du salon est plein (vocaux hors budget, 6 décembre)", () => {
+  it("place du salon (budget:reste) : dit que l'espace des fichiers de la discussion est plein (vocaux hors budget, 6 décembre)", () => {
     setLang("fr");
-    expect(texteEchec("budget:0", "fr", BUDGET)).toBe("Pas envoyé : l'espace des fichiers du salon est plein pour ce fichier (reste : 0 octet sur 2 Go).");
-    expect(texteEchec("budget:1048576", "fr", BUDGET)).toBe("Pas envoyé : l'espace des fichiers du salon est plein pour ce fichier (reste : 1 Mo sur 2 Go).");
+    expect(texteEchec("budget:0", "fr", BUDGET)).toBe("Pas envoyé : l'espace des fichiers de la discussion est plein pour ce fichier (reste : 0 octet sur 2 Go).");
+    expect(texteEchec("budget:1048576", "fr", BUDGET)).toBe("Pas envoyé : l'espace des fichiers de la discussion est plein pour ce fichier (reste : 1 Mo sur 2 Go).");
     expect(texteEchec("budget:0", "fr", BUDGET)).not.toMatch(/vocal|vocaux|pièces jointes/u);
     setLang("en");
-    expect(texteEchec("budget:0", "en", BUDGET)).toBe("Not sent: the room's space for files is too full for this file (0 bytes left out of 2 GB).");
-    expect(texteEchec("budget:1048576", "en", BUDGET)).toBe("Not sent: the room's space for files is too full for this file (1 MB left out of 2 GB).");
+    expect(texteEchec("budget:0", "en", BUDGET)).toBe("Not sent: the chat's space for files is too full for this file (0 bytes left out of 2 GB).");
+    expect(texteEchec("budget:1048576", "en", BUDGET)).toBe("Not sent: the chat's space for files is too full for this file (1 MB left out of 2 GB).");
     expect(texteEchec("budget:0", "en", BUDGET)).not.toBe(texteEchec("budget_compte", "en", BUDGET));
   });
 
   it("budget de fichiers du compte (6 décembre) : message clair, FR et EN, sans chiffre, distinct du budget du salon", () => {
     setLang("fr");
     const fr = texteEchec("budget_compte", "fr", BUDGET);
-    expect(fr).toBe("Pas envoyé\u202f: l'espace des fichiers du compte qui a créé ce salon est plein (il est partagé entre tous ses salons). La place revient à mesure que les fichiers s'effacent.");
+    expect(fr).toBe("Pas envoyé\u202f: l'espace des fichiers du compte qui a créé cette discussion est plein (il est partagé entre toutes ses discussions). La place revient à mesure que les fichiers s'effacent.");
     expect(fr).not.toBe(texteEchec("inconnu", "fr", BUDGET));
     expect(fr).not.toBe(texteEchec("budget", "fr", BUDGET));
     expect(fr).not.toMatch(/\d/);
     setLang("en");
     const en = texteEchec("budget_compte", "en", BUDGET);
-    expect(en).toBe("Not sent: the space for files of the account that created this room is full (it is shared by all of its rooms). Space comes back as files are erased.");
+    expect(en).toBe("Not sent: the space for files of the account that created this chat is full (it is shared by all of its chats). Space comes back as files are erased.");
     expect(en).not.toBe(texteEchec("inconnu", "en", BUDGET));
     expect(en).not.toMatch(/\d/);
   });

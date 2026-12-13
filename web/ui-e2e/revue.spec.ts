@@ -134,10 +134,10 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await ctx.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.7" });
     g = await ctx.newPage();
     await g.goto(lien);
-    await g.getByLabel("Mot de passe du salon", { exact: true }).and(g.locator("input")).fill(mdp);
+    await g.getByLabel("Mot de passe de la discussion", { exact: true }).and(g.locator("input")).fill(mdp);
     await g.getByRole("button", { name: /^(Continuer|Plus tard)$/ }).click();
-    await g.getByLabel("Pseudonyme pour ce salon", { exact: true }).and(g.locator("input")).fill("Camille");
-    await g.getByRole("button", { name: "Entrer dans le salon", exact: true }).click();
+    await g.getByLabel("Pseudonyme pour cette discussion", { exact: true }).and(g.locator("input")).fill("Camille");
+    await g.getByRole("button", { name: "Entrer dans la discussion", exact: true }).click();
     // Attendre le champ des messages : l'entrée (preuve anti-robot, groupe) prend quelques secondes.
     const saisie = g.getByPlaceholder("Écrire un message");
     await saisie.waitFor({ timeout: 60_000 });

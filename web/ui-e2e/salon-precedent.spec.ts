@@ -1,7 +1,7 @@
 // « Précédent » (geste ou bouton ‹) dans un salon : revient simplement à la page d'avant, sans
 // question et sans quitter le salon (décision du propriétaire du 9 décembre, qui remplace le n° 9
 // du 6 décembre pour le salon). Quitter la page ne libère jamais la place : aucun départ (trame
-// 0x03 du protocole) n'est envoyé. Seul « Quitter le salon », dans le « ⋮ » de l'en-tête et pour
+// 0x03 du protocole) n'est envoyé. Seul « Quitter la discussion », dans le « ⋮ » de l'en-tête et pour
 // les non-admins, la libère, après UNE confirmation ; le créateur y a « Détruire le salon », une
 // confirmation, puis la destruction tout de suite (N1).
 import { randomBytes } from "node:crypto";
@@ -26,7 +26,7 @@ const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1
 const fil = (page: Page) => page.getByRole("log");
 const saisie = (page: Page) => page.getByLabel("Message", { exact: true });
 const zone = (page: Page) => page.getByRole("region", { name: "Conversation", exact: true });
-const question = (page: Page) => page.getByRole("dialog", { name: "Quitter le salon", exact: true });
+const question = (page: Page) => page.getByRole("dialog", { name: "Quitter la discussion", exact: true });
 /** Trames envoyées par la page sur ses WebSockets : un départ est la trame d'un octet 0x03. */
 function departs(page: Page): () => number {
   let n = 0;
@@ -63,11 +63,11 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
 }
 
-test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « Détruire le salon » en dernier, une confirmation", async ({ page, shh }) => {
+test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « Détruire la discussion » en dernier, une confirmation", async ({ page, shh }) => {
   const nDeparts = departs(page);
   await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   await expect(fil(page)).toBeVisible();
@@ -78,8 +78,8 @@ test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « D
   // ⋮ : entrées triées, puis le trait et « Détruire le salon » (rouge, en dernier) ; pas de « Quitter ».
   const opts = await menu(page);
   const libelles = (await opts.locator("button").allTextContents()).map((x) => x.trim());
-  expect(libelles.at(-1)).toBe("Détruire le salon");
-  expect(libelles).not.toContain("Quitter le salon");
+  expect(libelles.at(-1)).toBe("Détruire la discussion");
+  expect(libelles).not.toContain("Quitter la discussion");
   await expect(opts.getByRole("separator")).toHaveCount(1);
   await page.keyboard.press("Escape");
 
@@ -116,20 +116,20 @@ test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « D
   expect(nDeparts()).toBe(0);
 
   // Détruire : une seule confirmation (texte court, « Détruire » et « Annuler »), puis c'est fait.
-  await (await menu(page)).getByRole("button", { name: "Détruire le salon", exact: true }).click();
-  const conf = page.getByRole("dialog", { name: "Détruire le salon", exact: true });
-  await expect(conf).toContainText("Tout le salon sera supprimé pour tout le monde.");
+  await (await menu(page)).getByRole("button", { name: "Détruire la discussion", exact: true }).click();
+  const conf = page.getByRole("dialog", { name: "Détruire la discussion", exact: true });
+  await expect(conf).toContainText("Toute la discussion sera supprimée pour tout le monde.");
   await expect(conf.getByRole("button")).toHaveCount(3);
   for (const n of ["Fermer", "Annuler", "Détruire"]) await expect(conf.getByRole("button", { name: n, exact: true })).toHaveCount(1);
   await conf.getByRole("button", { name: "Détruire", exact: true }).click();
-  await expect(page.getByText("Ce salon a été détruit.", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Cette discussion a été détruite.", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitter le salon » libère après une confirmation", async ({ page, shh, browser }, info) => {
+test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitter la discussion » libère après une confirmation", async ({ page, shh, browser }, info) => {
   await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
@@ -142,19 +142,19 @@ test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitt
     const nDeparts = departs(b);
     await b.goto(shh.origin + "/");
     await b.goto(lien);
-    await champ(b, "Mot de passe du salon").fill(mdp);
+    await champ(b, "Mot de passe de la discussion").fill(mdp);
     await bouton(b, "Continuer").click();
-    await expect(titre(b, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(b, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
     // Explication : Précédent revient à la page d'avant, sans question.
     await b.goBack();
     await expect(question(b)).toHaveCount(0);
     await expect(b).toHaveURL(shh.origin + "/");
     await b.goto(lien);
-    await champ(b, "Mot de passe du salon").fill(mdp);
+    await champ(b, "Mot de passe de la discussion").fill(mdp);
     await bouton(b, "Continuer").click();
     const pseudo = `Bruno${randomBytes(2).toString("hex")}`;
-    await champ(b, "Pseudonyme pour ce salon").fill(pseudo);
-    await bouton(b, "Entrer dans le salon").click();
+    await champ(b, "Pseudonyme pour cette discussion").fill(pseudo);
+    await bouton(b, "Entrer dans la discussion").click();
     await expect(fil(b)).toBeVisible({ timeout: 30_000 });
     await saisie(b).fill("salut");
     await zone(b).getByRole("button", { name: "Envoyer", exact: true }).click();
@@ -163,8 +163,8 @@ test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitt
     // ⋮ de l'invité : « Quitter le salon » en dernier, jamais « Détruire ».
     const opts = await menu(b);
     const libelles = (await opts.locator("button").allTextContents()).map((x) => x.trim());
-    expect(libelles.at(-1)).toBe("Quitter le salon");
-    expect(libelles).not.toContain("Détruire le salon");
+    expect(libelles.at(-1)).toBe("Quitter la discussion");
+    expect(libelles).not.toContain("Détruire la discussion");
     await b.keyboard.press("Escape");
 
     // Précédent : page quittée sans question ni départ ; la créatrice voit toujours l'invité.
@@ -179,16 +179,16 @@ test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitt
 
     // Retour par le lien et le mot de passe (même onglet), puis « Quitter le salon » : une confirmation.
     await b.goForward();
-    await expect(fil(b).or(champ(b, "Mot de passe du salon"))).toBeVisible({ timeout: 30_000 });
-    if (await champ(b, "Mot de passe du salon").isVisible()) {
-      await champ(b, "Mot de passe du salon").fill(mdp);
+    await expect(fil(b).or(champ(b, "Mot de passe de la discussion"))).toBeVisible({ timeout: 30_000 });
+    if (await champ(b, "Mot de passe de la discussion").isVisible()) {
+      await champ(b, "Mot de passe de la discussion").fill(mdp);
       await bouton(b, "Continuer").click();
       await expect(fil(b)).toBeVisible({ timeout: 30_000 });
     }
-    await (await menu(b)).getByRole("button", { name: "Quitter le salon", exact: true }).click();
+    await (await menu(b)).getByRole("button", { name: "Quitter la discussion", exact: true }).click();
     await expect(question(b)).toContainText("Votre place sera libérée");
     await question(b).getByRole("button", { name: "Quitter", exact: true }).click();
-    await expect(b.getByText("Vous avez quitté le salon.", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(b.getByText("Vous avez quitté la discussion.", { exact: true })).toBeVisible({ timeout: 30_000 });
     expect(nDeparts()).toBe(1);
   } finally {
     await ctxB.close();

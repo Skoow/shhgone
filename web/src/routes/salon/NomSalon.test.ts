@@ -56,7 +56,7 @@ describe("nom du salon : succès seulement à l'écho", () => {
     await monter();
     await soumettre("Famille");
     expect(m.renommer).toHaveBeenCalledWith("Famille");
-    expect(document.querySelector("[data-salon-nom-form] [role=alert]")!.textContent).toContain("ouvert avec une version précédente du site");
+    expect(document.querySelector("[data-salon-nom-form] [role=alert]")!.textContent).toContain("ouverte avec une version précédente du site");
     expect(document.querySelector("[data-salon-nom-form]")).not.toBeNull();
     expect(m.annonces).toEqual([]);
     expect(document.body.textContent).not.toContain("changé");
@@ -68,13 +68,13 @@ describe("nom du salon : succès seulement à l'écho", () => {
     await soumettre("Famille");
     expect(document.querySelector("[data-salon-nom-etat=attente]")!.textContent).toBe("Envoi…");
     expect(m.annonces).toEqual([]);
-    expect(document.querySelector("h1")!.textContent).toBe("Salon");
+    expect(document.querySelector("h1")!.textContent).toBe("Discussion");
     vue.nom = "Famille";
     vue.renommage = { etat: "accepte", nom: "Famille" };
     await settle();
     expect(document.querySelector("h1")!.textContent).toBe("Famille");
     expect(document.querySelector("[data-salon-nom-etat]")).toBeNull();
-    expect(m.annonces).toEqual(["Nom du salon changé pour tous les membres."]);
+    expect(m.annonces).toEqual(["Nom de la discussion changé pour tous les membres."]);
   });
 
   it("abandonné après coup (rejoué puis refusé) : dit, jamais annoncé comme changé", async () => {

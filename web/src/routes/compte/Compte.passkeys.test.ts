@@ -212,7 +212,7 @@ describe("suppression du compte", () => {
     await presser("Supprimer le compte");
     expect(texte()).toContain("Une confirmation par passkey vous sera demandée.");
     expect(texte()).toContain("Cette action ne peut pas être annulée.");
-    expect(texte()).toContain("fermés pour tous leurs membres");
+    expect(texte()).toContain("fermées pour tous leurs membres");
     expect(document.querySelector("[data-delete-device]")!.textContent).toContain("Toutes les données du site sur cet appareil sont aussi effacées");
     expect(texte()).toContain("Ce qui ne peut pas être garanti");
     expect(texte()).not.toMatch(/Mot de passe|adresse bannie|service d'envoi des codes|[Tt]éléchargement/);

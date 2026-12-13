@@ -117,7 +117,7 @@ describe("titres des cartes : courts, sur une ligne à 360 px (5 décembre)", ()
   it("les phrases longues restent dans le corps, une idée par ligne", () => {
     expect(fr["invalid"]).toBe("Ce lien n'existe pas ou n'est plus disponible."); // spec §5.2, message unique
     expect(fr["error.unsupported.body"]).toBe("Ce navigateur ne permet pas de chiffrer en sécurité.");
-    expect(fr["salon.termine.inconnu.texte"]).toBe("Ce lien ne fonctionne plus\u202f: salon terminé, ou invitation changée."); // CONV-19
+    expect(fr["salon.termine.inconnu.texte"]).toBe("Ce lien ne fonctionne plus\u202f: discussion terminée, ou invitation changée."); // CONV-19
     for (const d of [fr, en])
       for (const k of ["error.notfound.body", "error.offline.body", "error.server.body", "error.limit.body", "error.unsupported.body", "error.maintenance.body", "gone.body"] as const)
         expect(d[k].split(/[.!?](?:\s|$)/u).filter((x) => x.trim()).length, `${k} : une idée`).toBe(1);
@@ -127,10 +127,10 @@ describe("titres des cartes : courts, sur une ligne à 360 px (5 décembre)", ()
 describe("« Lien incomplet » du salon : une idée par ligne (4 décembre)", () => {
   it("français", () => {
     expect(fr["salon.join.empty.body"]).toBe("Ouvrez le lien d'invitation complet que l'on vous a envoyé.");
-    expect(fr["salon.join.empty.body2"]).toBe("Déjà entré dans ce salon ? Rouvrez son lien d'invitation et redonnez le mot de passe : votre place est gardée sur ce navigateur.");
+    expect(fr["salon.join.empty.body2"]).toBe("Déjà entré dans cette discussion\u202f? Rouvrez son lien d'invitation et redonnez le mot de passe\u202f: votre place est gardée sur ce navigateur.");
   });
   it("anglais", () => {
     expect(en["salon.join.empty.body"]).toBe("Open the full invitation link you were sent.");
-    expect(en["salon.join.empty.body2"]).toBe("Already in this room? Open its invitation link again and re-enter the password: your seat is kept in this browser.");
+    expect(en["salon.join.empty.body2"]).toBe("Already in this chat? Open its invitation link again and re-enter the password: your seat is kept in this browser.");
   });
 });

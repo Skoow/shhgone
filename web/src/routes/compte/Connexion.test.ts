@@ -110,7 +110,7 @@ describe("connexion par passkey", () => {
     await monter(Connexion);
     await presser("Se connecter avec une passkey");
     expect(texte()).toContain(
-      "Ce compte a été banni définitivement pour non-respect des conditions d'utilisation. Il a été supprimé avec ses salons, et l'offre payante qui y était attachée est perdue, sans remboursement.",
+      "Ce compte a été banni définitivement pour non-respect des conditions d'utilisation. Il a été supprimé avec ses discussions, et l'offre payante qui y était attachée est perdue, sans remboursement.",
     );
     expect(texte()).not.toContain("Cette passkey n'est liée à aucun compte.");
     expect(document.querySelector("[data-connecte]")).toBeNull();

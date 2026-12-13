@@ -71,8 +71,8 @@ describe("ordre alphabétique des menus", () => {
 
   it("« Retour au site » du salon, en français puis en anglais", async () => {
     for (const [lang, attendu] of [
-      ["fr", ["Accueil", "Partages", "Salons"]],
-      ["en", ["Home", "Rooms", "Shares"]],
+      ["fr", ["Accueil", "Discussions", "Partages"]],
+      ["en", ["Chats", "Home", "Shares"]],
     ] as const) {
       await setLang(lang);
       show(SortieSite);

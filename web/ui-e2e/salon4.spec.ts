@@ -86,15 +86,15 @@ async function envoyer(page: Page, texte: string): Promise<void> {
 }
 async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string, image?: string): Promise<void> {
   await page.goto(lien);
-  await champ(page, "Mot de passe du salon").fill(mdp);
+  await champ(page, "Mot de passe de la discussion").fill(mdp);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
-  await expect(titre(page, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
-  await champ(page, "Pseudonyme pour ce salon").fill(pseudo);
+  await expect(titre(page, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
+  await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
   if (image) {
     await page.locator('input[type="file"][accept="image/*"]').setInputFiles(join(FICHIERS, image));
     await expect(page.locator('img[src^="blob:"]').first()).toBeVisible({ timeout: 30_000 });
   }
-  await bouton(page, "Entrer dans le salon").click();
+  await bouton(page, "Entrer dans la discussion").click();
   await expect(fil(page)).toBeVisible();
 }
 
@@ -123,13 +123,13 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
   // --- Créatrice, invité sur téléphone, troisième personne ---------------------------------------
   await inscrire(page, shh.origin, pseudoA);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
   await expect(fil(page)).toBeVisible();
-  await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
+  await expect(titre(page, "Une discussion qui s'efface")).toHaveCount(0);
 
   const ctxB = await (browser as Browser).newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
   const pageB = await ctxB.newPage();
@@ -311,7 +311,7 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
       const noms = await q.locator(".tete .boutons").evaluate((b) => [...b.querySelectorAll<HTMLElement>("button")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getAttribute("aria-label")));
       expect(noms.slice(0, 2)).toEqual(["Appel audio", "Appel vidéo"]);
       await expect(q.locator(".tete [data-appels] button")).toHaveCount(2);
-      expect(noms.at(-1)).toBe("Options du salon");
+      expect(noms.at(-1)).toBe("Options de la discussion");
     }
 
     await photo(page, "conversation-pc");
@@ -342,12 +342,12 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await pageB.setViewportSize({ width: 390, height: 844 });
 
     // Paramètres du salon (ordinateur, téléphone).
-    await option(page, "Paramètres du salon");
-    await expect(page.getByRole("dialog", { name: "Paramètres du salon" })).toBeVisible();
+    await option(page, "Paramètres de la discussion");
+    await expect(page.getByRole("dialog", { name: "Paramètres de la discussion" })).toBeVisible();
     await photo(page, "parametres-pc");
     await page.keyboard.press("Escape");
-    await option(pageB, "Paramètres du salon");
-    await expect(pageB.getByRole("dialog", { name: "Paramètres du salon" })).toBeVisible();
+    await option(pageB, "Paramètres de la discussion");
+    await expect(pageB.getByRole("dialog", { name: "Paramètres de la discussion" })).toBeVisible();
     await photo(pageB, "parametres-tel");
     await pageB.keyboard.press("Escape");
 

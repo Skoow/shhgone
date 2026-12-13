@@ -28,7 +28,7 @@ test("salon, « Lien incomplet » : deux lignes courtes, titre sur une ligne, bo
   await expect(c).toHaveAttribute("data-salon-message", "incomplet");
   await expect(c.locator("p")).toHaveText([
     "Ouvrez le lien d'invitation complet que l'on vous a envoyé.",
-    "Déjà entré dans ce salon ? Rouvrez son lien d'invitation et redonnez le mot de passe : votre place est gardée sur ce navigateur.",
+    "Déjà entré dans cette discussion\u202f? Rouvrez son lien d'invitation et redonnez le mot de passe\u202f: votre place est gardée sur ce navigateur.",
   ]);
   await surUneLigne(page);
   // Le bouton vient après le texte, dans la carte.

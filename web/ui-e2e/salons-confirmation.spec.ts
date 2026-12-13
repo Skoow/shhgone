@@ -37,7 +37,7 @@ const aller = (page: Page, chemin: string) =>
     dispatchEvent(new PopStateEvent("popstate"));
   }, chemin);
 
-test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passkey du compte ; Partages et Paramètres ne demandent rien", async ({ page, shh }) => {
+test("Discussions : carte « Confirmez que c'est vous », un seul geste avec la passkey du compte ; Partages et Paramètres ne demandent rien", async ({ page, shh }) => {
   // Heure du serveur vue par le site (en-tête Date des réponses du compte), décalable par le test.
   let decalage = 0;
   await decalerHeureServeur(page.context(), () => decalage);
@@ -68,12 +68,12 @@ test("Salons : carte « Confirmez que c'est vous », un seul geste avec la passk
   page.on("request", (q) => {
     if (q.url().startsWith(shh.origin + "/api/")) requetes.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() ?? ""}`);
   });
-  // Liste fermée juste après l'inscription : « Créer le salon » demande d'abord la passkey
+  // Liste fermée juste après l'inscription : « Créer la discussion » demande d'abord la passkey
   // (décision du propriétaire du 6 décembre, campagne d'essais, option a) ; la cérémonie est
   // chargée avant le geste, et la première requête après le geste est reauth/finish.
-  await expect(bouton(page, "Créer le salon")).toBeEnabled({ timeout: 30_000 });
+  await expect(bouton(page, "Créer la discussion")).toBeEnabled({ timeout: 30_000 });
   requetes.length = 0;
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   expect(requetes[0]).toContain("/api/account/reauth/finish");

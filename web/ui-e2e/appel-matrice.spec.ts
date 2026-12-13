@@ -196,11 +196,11 @@ async function invite(b: Browser, m: Moteur, shh: Parameters<typeof passOffert>[
   page.on("pageerror", (e) => erreurs.push(e.message));
   await passOffert(page, shh);
   await page.goto(lien);
-  await champ(page, "Mot de passe du salon").fill(mdp);
+  await champ(page, "Mot de passe de la discussion").fill(mdp);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
-  await expect(titre(page, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
-  await champ(page, "Pseudonyme pour ce salon").fill(pseudo);
-  await bouton(page, "Entrer dans le salon").click();
+  await expect(titre(page, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
+  await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
+  await bouton(page, "Entrer dans la discussion").click();
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
   return { ctx, page, erreurs };
 }

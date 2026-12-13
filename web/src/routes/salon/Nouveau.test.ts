@@ -160,7 +160,7 @@ describe("Salon, avec une session : l'écran de création", () => {
     expect(durees().every(([, inactive]) => !inactive)).toBe(true);
   });
 
-  it("redémarrage annoncé imminent (D42-32) : « Créer le salon » désactivé, avec la raison et l'heure de retour", async () => {
+  it("redémarrage annoncé imminent (D42-32) : « Créer la discussion » désactivé, avec la raison et l'heure de retour", async () => {
     vi.stubGlobal("__COMPTES__", true);
     account.etat = "ouvert";
     const { maintenance } = await import("../../maintenance/etat.svelte");
@@ -190,12 +190,12 @@ describe("Salon, avec une session : l'écran de création", () => {
     };
     // ROBUSTESSE-15 (6 décembre) : le chiffre et la box partagée sont dits, sans en faire une limite d'offre.
     // 7 décembre : plus de plafond de nouveaux salons par jour, seuls les salons ouverts à la fois (VivantsParBloc).
-    expect(await essai()).toContain("Trop de salons ouverts en même temps depuis ce réseau (5\u202fau plus\u202f; les appareils d'une même box ou d'un même réseau comptent ensemble). Une place se libère dès qu'un de ces salons se termine. Réessayez dans 5\u202fh");
+    expect(await essai()).toContain("Trop de discussions ouvertes en même temps depuis ce réseau (5\u202fau plus\u202f; les appareils d'une même box ou d'un même réseau comptent ensemble). Une place se libère dès qu'une de ces discussions se termine. Réessayez dans 5\u202fh");
     expect(texte()).not.toMatch(/aujourd'hui/u);
     expect(texte()).not.toMatch(/par jour|Plus ou Pro/u);
     demonter();
     setLang("en");
-    expect(await essai()).toContain("Too many rooms open at the same time from this network (5\u00a0at most; devices on the same box or network count together). A place frees up as soon as one of these rooms ends. Try again in 5");
+    expect(await essai()).toContain("Too many chats open at the same time from this network (5\u00a0at most; devices on the same box or network count together). A place frees up as soon as one of these chats ends. Try again in 5");
     demonter();
     setLang("fr");
     S.creer.mockResolvedValue({ code: "limite" });
@@ -217,8 +217,8 @@ describe("Salon, avec une session : l'écran de création", () => {
     creerB.click();
     await attendre();
     const bloc = document.querySelector("[data-salons-limite]")!;
-    expect(bloc.textContent!.replace(/\s+/g, " ")).toContain("Avec l'offre gratuite, vous pouvez créer 1 salon par jour (rejoindre un salon reste sans limite). Prochain salon dans 5 h");
-    expect(bloc.textContent).toContain("Avec Plus ou Pro, créez autant de salons que vous voulez.");
+    expect(bloc.textContent!.replace(/\s+/g, " ")).toContain("Avec l'offre gratuite, vous pouvez créer 1 discussion par jour (rejoindre une discussion reste sans limite). Prochaine discussion dans 5 h");
+    expect(bloc.textContent).toContain("Avec Plus ou Pro, créez autant de discussions que vous voulez.");
     expect(bloc.querySelector("a")!.getAttribute("href")).toMatch(/\/pricing$/u);
     expect(creerB.disabled || creerB.getAttribute("aria-disabled") === "true").toBe(true);
   });
@@ -227,10 +227,10 @@ describe("Salon, avec une session : l'écran de création", () => {
 
 // Décision du propriétaire du 6 décembre (campagne d'essais, « salon créé ou rejoint liste fermée,
 // puis page rechargée tôt », option a) : liste de « Salons » fermée dans la page (création juste
-// après l'inscription), « Créer le salon » lance d'abord la cérémonie de confirmation, avant toute
+// après l'inscription), « Créer la discussion » lance d'abord la cérémonie de confirmation, avant toute
 // requête ; annulée, rien n'est créé et l'écran le dit. La logique (scellé, rechargement) est
 // éprouvée par salon/confirmation.svelte.test.ts.
-describe("Salon, avec une session, liste de Salons fermée : la passkey au clic « Créer le salon »", () => {
+describe("Salon, avec une session, liste de Salons fermée : la passkey au clic « Créer la discussion »", () => {
   const ceremonie = vi.fn();
   const bouton = (txt: string) => [...document.querySelectorAll("button")].find((b) => b.textContent!.includes(txt))!;
   const configurer = async () => {

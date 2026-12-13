@@ -90,11 +90,11 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
 
 async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string): Promise<void> {
   await page.goto(lien);
-  await champ(page, "Mot de passe du salon").fill(mdp);
+  await champ(page, "Mot de passe de la discussion").fill(mdp);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
-  await expect(titre(page, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
-  await champ(page, "Pseudonyme pour ce salon").fill(pseudo);
-  await bouton(page, "Entrer dans le salon").click();
+  await expect(titre(page, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
+  await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
+  await bouton(page, "Entrer dans la discussion").click();
   await expect(page.getByRole("log")).toBeVisible();
 }
 
@@ -106,13 +106,13 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
   await espion(page);
   await inscrire(page, shh.origin, `Camille${randomBytes(1).toString("hex")}`);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
   await expect(page.getByRole("log")).toBeVisible();
-  await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
+  await expect(titre(page, "Une discussion qui s'efface")).toHaveCount(0);
 
   // --- Ordinateur, 1440 px : clic simple → verrouillé dans la ligne, plus de fenêtre ---------------
   await micro(page).click();

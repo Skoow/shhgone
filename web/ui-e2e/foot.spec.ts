@@ -105,7 +105,7 @@ test.describe("fr-FR", () => {
     await expect(readyHeading(page)).toBeVisible({ timeout: 90_000 });
   });
 
-  test("Salon : plus de bouton à part sur l'accueil ; avec les autres actions de « Créer sur place », « bientôt », désactivé avec sa raison", async ({ page, shh, isMobile }) => {
+  test("Discussion : plus de bouton à part sur l'accueil ; avec les autres actions de « Créer sur place », « bientôt », désactivé avec sa raison", async ({ page, shh, isMobile }) => {
     await page.goto(shh.origin + "/");
     // Deux boutons seulement dans le héros (fichiers, créer sur place).
     await expect(page.locator("[data-room]")).toHaveCount(0);

@@ -38,7 +38,7 @@ const option = async (page: Page, name: string) => {
  * ne montre plus les places libres) ; la feuille est refermée.
  */
 async function sieges(page: Page): Promise<number> {
-  await option(page, "Paramètres du salon");
+  await option(page, "Paramètres de la discussion");
   const l = page.locator("[data-membres] > li");
   await expect(l.first()).toBeVisible({ timeout: 30_000 });
   const n = await l.count();
@@ -82,21 +82,21 @@ async function personne(browser: Browser, ip: string): Promise<Page> {
 
 async function entrer(p: Page, lien: string, mdp: string, pseudo: string): Promise<void> {
   await p.goto(lien);
-  await champ(p, "Mot de passe du salon").fill(mdp);
+  await champ(p, "Mot de passe de la discussion").fill(mdp);
   await bouton(p, "Continuer").or(bouton(p, "Plus tard")).click();
-  await expect(titre(p, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
-  await champ(p, "Pseudonyme pour ce salon").fill(pseudo);
-  await bouton(p, "Entrer dans le salon").click();
+  await expect(titre(p, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
+  await champ(p, "Pseudonyme pour cette discussion").fill(pseudo);
+  await bouton(p, "Entrer dans la discussion").click();
   await expect(fil(p)).toBeVisible();
 }
 
 /** Revient avec le lien et le mot de passe (preuve de membre gardée sur l'appareil) : aucune explication ni pseudonyme. */
 async function revenir(p: Page, lien: string, mdp: string): Promise<void> {
   await p.goto(lien);
-  await champ(p, "Mot de passe du salon").fill(mdp);
+  await champ(p, "Mot de passe de la discussion").fill(mdp);
   await bouton(p, "Continuer").or(bouton(p, "Plus tard")).click();
   await expect(fil(p)).toBeVisible({ timeout: 60_000 });
-  await expect(titre(p, "Un salon qui s'efface")).toHaveCount(0);
+  await expect(titre(p, "Une discussion qui s'efface")).toHaveCount(0);
 }
 
 async function creer(page: Page, origin: string, pseudo: string): Promise<{ lien: string; mdp: string }> {
@@ -131,7 +131,7 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   await entrer(pageC, lien, mdp, pseudoC);
   // Pseudonymes connus par la description, jamais « Participant 1 » pour la créatrice absente.
   // Membres dans « Paramètres du salon » (messagerie du 9 décembre, H2 : plus de colonne des participants).
-  await option(pageC, "Paramètres du salon");
+  await option(pageC, "Paramètres de la discussion");
   const participants = pageC.locator("[data-membres]");
   await expect(participants.locator(".nom").getByText(pseudoB, { exact: false })).toBeVisible({ timeout: 60_000 });
   await expect(participants.locator(".nom").getByText(pseudoA, { exact: false })).toBeVisible({ timeout: 60_000 });
@@ -149,7 +149,7 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   await pageB.close();
   const pageB2 = await pageB.context().newPage();
   await revenir(pageB2, lien, mdp);
-  await expect(fil(pageB2).getByText(`${pseudoB} a rejoint le salon`)).toHaveCount(0); // même place, pas de seconde arrivée
+  await expect(fil(pageB2).getByText(`${pseudoB} a rejoint la discussion`)).toHaveCount(0); // même place, pas de seconde arrivée
   expect(await sieges(pageB2)).toBe(siegesAvant);
   await envoyer(pageB2, `B revenu seul ${r}`);
   await pageB2.close();
@@ -160,7 +160,7 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   await expect(cartes(page)).toHaveCount(1, { timeout: 30_000 });
   await cartes(page).locator("button[data-room-open]").click();
   await expect(fil(page)).toBeVisible({ timeout: 60_000 });
-  await expect(champ(page, "Mot de passe du salon")).toHaveCount(0);
+  await expect(champ(page, "Mot de passe de la discussion")).toHaveCount(0);
   expect(await sieges(page)).toBe(siegesAvant);
   await expect(page.getByText("Participant 4", { exact: false })).toHaveCount(0);
   await envoyer(page, `A revenue ${r}`);
@@ -175,7 +175,7 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   await pageC.context().close();
 });
 
-test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de passe ; le membre restant continue sans rien faire ; nouveau mot de passe masqué dans « Salons »", async ({ page, shh, browser }) => {
+test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de passe ; le membre restant continue sans rien faire ; nouveau mot de passe masqué dans « Discussions »", async ({ page, shh, browser }) => {
   const r = randomBytes(3).toString("hex");
   const pseudoB = `Bruno${r.slice(0, 2)}`;
   const pseudoC = `Chloe${r.slice(2, 4)}`;
@@ -185,7 +185,7 @@ test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de pass
   await entrer(pageB, lien, mdp, pseudoB);
   const pageC = await personne(browser as Browser, "198.51.100.64");
   await entrer(pageC, lien, mdp, pseudoC);
-  await expect(fil(page).getByText(`${pseudoC} a rejoint le salon`)).toBeVisible({ timeout: 60_000 });
+  await expect(fil(page).getByText(`${pseudoC} a rejoint la discussion`)).toBeVisible({ timeout: 60_000 });
   await envoyer(page, `avant ${r}`);
   await expect(texte(pageB, `avant ${r}`)).toBeVisible({ timeout: 60_000 });
   await expect(texte(pageC, `avant ${r}`)).toBeVisible({ timeout: 60_000 });
@@ -193,10 +193,10 @@ test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de pass
   // B est hors ligne pendant l'exclusion.
   await pageB.context().setOffline(true);
   const exclureC = page.getByRole("button", { name: `Exclure ${pseudoC}`, exact: true });
-  if (!(await exclureC.isVisible())) await option(page, "Paramètres du salon");
+  if (!(await exclureC.isVisible())) await option(page, "Paramètres de la discussion");
   await exclureC.click();
   await page.getByRole("button", { name: "Exclure", exact: true }).last().click(); // confirmation
-  await expect(titre(pageC, "Retiré du salon")).toBeVisible({ timeout: 60_000 });
+  await expect(titre(pageC, "Exclu de la discussion")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("heading", { name: "Nouvelle invitation" })).toBeVisible({ timeout: 60_000 });
   const invit = page.locator("section").filter({ has: page.getByRole("heading", { name: "Nouvelle invitation" }) });
   const lien2 = (await invit.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
@@ -205,14 +205,14 @@ test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de pass
   expect(mdp2).not.toBe(mdp);
   // B avait publié sa clé de retour : aucune mention « n'a pas pu suivre seul ».
   await expect(page.locator("[data-sans-colis]")).toHaveCount(0);
-  if (await page.getByRole("dialog", { name: "Paramètres du salon" }).isVisible()) await page.keyboard.press("Escape");
+  if (await page.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible()) await page.keyboard.press("Escape");
 
   // L'exclu, avec l'ancien lien et l'ancien mot de passe : sur son appareil, puis sur un autre.
   await pageC.goto(lien);
-  await expect(titre(pageC, "Salon introuvable")).toBeVisible({ timeout: 30_000 });
+  await expect(titre(pageC, "Discussion introuvable")).toBeVisible({ timeout: 30_000 });
   const pageC2 = await personne(browser as Browser, "198.51.100.65");
   await pageC2.goto(lien);
-  await expect(titre(pageC2, "Salon introuvable")).toBeVisible({ timeout: 30_000 });
+  await expect(titre(pageC2, "Discussion introuvable")).toBeVisible({ timeout: 30_000 });
 
   // B revient en ligne : il suit le changement seul (son colis) et la conversation continue.
   await pageB.context().setOffline(false);
@@ -220,7 +220,7 @@ test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de pass
   await expect(texte(pageB, `après ${r}`)).toBeVisible({ timeout: 90_000 });
   await envoyer(pageB, `B suit ${r}`);
   await expect(texte(page, `B suit ${r}`)).toBeVisible({ timeout: 60_000 });
-  await expect(pageB.getByText("L'invitation de ce salon a changé", { exact: false })).toHaveCount(0);
+  await expect(pageB.getByText("L'invitation de cette discussion a changé", { exact: false })).toHaveCount(0);
 
   // « Salons » (messagerie du 9 décembre) : après un rechargement, ⋮ → « Inviter » montre le
   // nouveau lien et le nouveau mot de passe gardés, masqué, à afficher ; jamais l'ancien.

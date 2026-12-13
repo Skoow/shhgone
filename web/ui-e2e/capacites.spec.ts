@@ -37,7 +37,7 @@ async function capture(l: Locator, nom: string): Promise<void> {
   await captureOf(l, { path: `${SHOTS}${nom}-390.png` });
 }
 
-test("Gratuit : barres de quota (Envois du jour, Salons créés aujourd'hui, Fichiers des salons ; 9 décembre), pastilles ; page d'envoi et création d'un salon ; captures", async ({ page, shh }) => {
+test("Gratuit : barres de quota (Envois du jour, Discussions créées aujourd'hui, Fichiers des discussions ; 9 décembre), pastilles ; page d'envoi et création d'un salon ; captures", async ({ page, shh }) => {
   await inscrireVite(page, shh.origin, false);
   const jour: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/shares/day-left" && jour.push(JSON.stringify(r.headers()))));
@@ -85,14 +85,14 @@ test("Gratuit : barres de quota (Envois du jour, Salons créés aujourd'hui, Fic
   expect(await axe(page)).toEqual([]);
   await capture(offre, "envoi-cadran");
 
-  // Création d'un salon (gratuit seulement) : barres « Salons créés aujourd'hui » et « Fichiers des salons ».
+  // Création d'un salon (gratuit seulement) : barres « Discussions créés aujourd'hui » et « Fichiers des salons ».
   await allerSansRecharger(page, "/rooms");
   await confirmerSalons(page);
-  await page.getByRole("link", { name: "Nouveau salon", exact: true }).click();
+  await page.getByRole("link", { name: "Nouvelle discussion", exact: true }).click();
   const qs = page.locator("[data-salon-quotas]");
   await expect(qs.locator("[data-quota]")).toHaveCount(2);
-  await expect(qs.getByRole("progressbar", { name: "Salons créés aujourd'hui" })).toHaveAttribute("aria-valuetext", "0 sur 1");
-  await expect(page.locator("main")).not.toContainText("Salon disponible");
+  await expect(qs.getByRole("progressbar", { name: "Discussions créées aujourd'hui" })).toHaveAttribute("aria-valuetext", "0 sur 1");
+  await expect(page.locator("main")).not.toContainText("Discussion disponible");
   expect(await axe(page)).toEqual([]);
   await capture(qs, "salon-quotas");
 });

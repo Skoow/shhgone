@@ -4,7 +4,7 @@
 // onglets « En cours (n) » / « Terminés (n) », lignes (étiquette En cours / Terminé, « Se termine
 // le 3 déc. à 16 h 15 (dans 8 h 26) »), « Supprimer le partage » par le lien de gestion, « Retirer
 // de la liste », « Retirer » un terminé, « Effacer l'historique » (Oui / Non, garde les actifs),
-// salon (« Détruire le salon », « Copier l'invitation »), salons rejoints et couronne de l'admin
+// salon (« Détruire la discussion », « Copier l'invitation »), salons rejoints et couronne de l'admin
 // (D42-69), confirmation par passkey de la liste de Salons (décision du propriétaire du 6 décembre :
 // code d'accès retiré) ; stockage refusé dit à l'écran.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -123,8 +123,8 @@ describe("Partages", () => {
     svelte.unmount(app!);
     app = null;
     await page("salon");
-    expect(document.querySelector("h1")!.textContent).toBe("Salons");
-    expect(texte()).toContain("Vos salons créés ou rejoints, sur tous vos appareils.");
+    expect(document.querySelector("h1")!.textContent).toBe("Discussions");
+    expect(texte()).toContain("Vos discussions créées ou rejointes, sur tous vos appareils.");
     expect(cartes().map((c) => c.getAttribute("data-sorte"))).toEqual(["salon"]);
   });
 
@@ -240,7 +240,7 @@ describe("Partages", () => {
     const zone = document.querySelector<HTMLElement>("[data-history-clear]")!;
     await click(bouton(/^Effacer l'historique$/, zone));
     expect(texte()).toContain(
-      "Retirer de la liste le seul salon terminé et effacer de cet appareil les messages et pièces jointes de tous vos salons ? Les salons en cours restent dans la liste, et vous y gardez votre place.".replace(/\s+/g, " "),
+      "Retirer de la liste la seule discussion terminée et effacer de cet appareil les messages et pièces jointes de toutes vos discussions ? Les discussions en cours restent dans la liste, et vous y gardez votre place.".replace(/\s+/g, " "),
     );
     await click(bouton(/^Oui$/, document.querySelector<HTMLElement>("[data-history-clear]")!));
     for (let k = 0; k < 20 && (await preuve.lireEtat(i))?.journal.length !== 0; k++) await settle();
@@ -251,7 +251,7 @@ describe("Partages", () => {
     expect(e?.dernierSeq).toBe(9);
   });
 
-  it("Salons : « Détruire le salon » (page du lien de gestion), « Copier l'invitation », étiquette et date de fin", async () => {
+  it("Salons : « Détruire la discussion » (page du lien de gestion), « Copier l'invitation », étiquette et date de fin", async () => {
     const { garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     const echeance = now + 24 * 3600_000;
@@ -259,7 +259,7 @@ describe("Partages", () => {
     await page("salon");
     const s = cartes()[0]!;
     expect(s.querySelector("[data-share-icon]")!.getAttribute("data-share-icon")).toBe("salon");
-    expect(s.querySelector("h3")!.textContent).toBe("Salon");
+    expect(s.querySelector("h3")!.textContent).toBe("Discussion");
     expect(s.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
     expect(s.querySelector("[data-share-end]")!.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (23\u202fh\u202f5\\d\u202fmin|1\u202fj)\\)$`));
     // Lien de gestion vers CE site (le fragment seulement est repris de l'entrée).
@@ -267,8 +267,8 @@ describe("Partages", () => {
     // l'historique du navigateur (audit du 5 décembre) ; il est remis en mémoire à « /room ».
     const gerer = s.querySelector<HTMLButtonElement>("button[data-room-manage]")!;
     // SALON-ACCES-9 et 14 (6 décembre) : plus de « Gérer le salon » ni de « Retirer de la liste »
-    // pour un salon créé encore ouvert ; « Détruire le salon » mène à la page du lien de gestion.
-    expect(gerer.textContent).toBe("Détruire le salon");
+    // pour un salon créé encore ouvert ; « Détruire la discussion » mène à la page du lien de gestion.
+    expect(gerer.textContent).toBe("Détruire la discussion");
     expect(s.textContent).not.toContain("Retirer de la liste");
     expect(s.innerHTML).not.toContain(SALON_G.slice(SALON_G.indexOf("#") + 2));
     const { reprendreFragment } = await import("../salon/liens");
@@ -278,9 +278,9 @@ describe("Partages", () => {
     expect(location.hash).toBe("");
     expect(reprendreFragment()).toBeNull();
     // Créé ici : couronne « Vous l'avez créé ». Le créateur rouvre son salon même sans retour gardé
-    // (5 décembre ; créateur en un clic, campagne d'essais du 6 décembre) : « Ouvrir le salon ».
+    // (5 décembre ; créateur en un clic, campagne d'essais du 6 décembre) : « Ouvrir la discussion ».
     expect(s.querySelector("[data-room-admin]")!.getAttribute("aria-label")).toBe("Vous l'avez créé");
-    expect(s.querySelector("[data-room-open]")!.textContent!.trim()).toBe("Ouvrir le salon");
+    expect(s.querySelector("[data-room-open]")!.textContent!.trim()).toBe("Ouvrir la discussion");
     await click(bouton(/^Copier l'invitation$/, s));
     expect(copies).toEqual([SALON_I]);
     expect(s.textContent).toContain("Le mot de passe du salon n'est pas gardé");
@@ -317,11 +317,11 @@ describe("Partages", () => {
     await memoriserSalon({ gestion: SALON_G, invitation: SALON_I, invitationActuelle: SALON_I, nom: "Projet", retour, echeance: Date.now() + 3600_000 });
     await page("salon");
     const s = cartes()[0]!;
-    expect(s.querySelector("[data-room-password-absent]")!.textContent).toBe("Mot de passe non gardé (salon créé avant le 9\u202fdécembre).");
+    expect(s.querySelector("[data-room-password-absent]")!.textContent).toBe("Mot de passe non gardé (discussion créée avant le 9\u202fdécembre).");
     expect(s.querySelector("[data-room-password-value]")).toBeNull();
   });
 
-  it("Salons : salon rejoint (D42-69) avec son nom, « Ouvrir le salon » sans mot de passe, sans couronne ni gestion", async () => {
+  it("Salons : salon rejoint (D42-69) avec son nom, « Ouvrir la discussion » sans mot de passe, sans couronne ni gestion", async () => {
     const { memoriserSalon, garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     const retour = { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 };
@@ -335,7 +335,7 @@ describe("Partages", () => {
     expect(j.querySelector("[data-room-manage]")).toBeNull();
     expect(j.querySelector("[data-room-copy]")).toBeNull();
     const ouvrir = j.querySelector<HTMLButtonElement>("button[data-room-open]")!;
-    expect(ouvrir.textContent!.trim()).toBe("Ouvrir le salon");
+    expect(ouvrir.textContent!.trim()).toBe("Ouvrir la discussion");
     expect(j.innerHTML).not.toContain("c".repeat(43));
     // Jamais affichés : jeton, clé du salon.
     expect(document.body.innerHTML).not.toContain("j".repeat(43));
@@ -362,7 +362,7 @@ describe("Partages", () => {
     expect(carte).not.toBeNull();
     expect(carte.querySelector("h2")!.textContent).toBe("Confirmez que c'est vous");
     // Texte du 8 décembre (demande du propriétaire).
-    expect(carte.querySelector("p")!.textContent).toBe("Vos salons sont protégés. Confirmez avec votre passkey pour les afficher. Sur ordinateur, votre téléphone vous la demandera.");
+    expect(carte.querySelector("p")!.textContent).toBe("Vos discussions sont protégées. Confirmez avec votre passkey pour les afficher. Sur ordinateur, votre téléphone vous la demandera.");
     expect(cartes()).toEqual([]);
     expect(document.querySelector("[data-tabs]")).toBeNull();
     expect(texte()).not.toContain("Famille");
@@ -650,10 +650,10 @@ describe("sans compte", () => {
   });
   it("Salons : aucune liste ; même carte que Partages (« Créer un compte » dedans, build avec comptes)", async () => {
     await page("salon");
-    expect(document.querySelector("h1")!.textContent).toBe("Salons");
+    expect(document.querySelector("h1")!.textContent).toBe("Discussions");
     const e = document.querySelector("[data-rooms-signin]")!;
-    expect(e.textContent).toContain("Retrouvez vos salons");
-    expect(e.textContent).toContain("Un compte gratuit garde les salons que vous créez et ceux où vous entrez.");
+    expect(e.textContent).toContain("Retrouvez vos discussions");
+    expect(e.textContent).toContain("Un compte gratuit garde les discussions que vous créez et celles où vous entrez.");
     // Ni « avec » ni « sans compte » répétés (5 décembre) ; sans comptes (vitest), aucun lien.
     expect(e.textContent).not.toMatch(/Sans compte/);
     expect(e.querySelector("a")).toBeNull();

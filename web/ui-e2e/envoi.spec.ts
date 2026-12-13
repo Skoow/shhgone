@@ -49,7 +49,7 @@ test("ordinateur : la carte du composeur a un contour entier (pas d'ouverture en
   expect(await track.evaluate((e) => getComputedStyle(e).strokeDasharray)).toBe("none");
 });
 
-test("premier écran : titre, zone de dépôt compacte, offres et Salon, sans défiler ; assurances dites une seule fois (héros de l'accueil)", async ({ page, shh, isMobile }) => {
+test("premier écran : titre, zone de dépôt compacte, offres et Discussion, sans défiler ; assurances dites une seule fois (héros de l'accueil)", async ({ page, shh, isMobile }) => {
   await openSend(page, shh.origin);
   // Plus le slogan de l'accueil : h1 « Nouveau partage » pour les lecteurs d'écran ;
   // « Votre envoi » est le titre visible. Plus de pastilles « Chiffré · Sans compte ·
@@ -85,7 +85,7 @@ test("premier écran : titre, zone de dépôt compacte, offres et Salon, sans d�
     await expect(room).toBeInViewport({ ratio: 1 });
     await expect(room).toHaveAttribute("aria-disabled", "true");
     await expect(room).toContainText("bientôt");
-    await expect(room).toHaveAccessibleDescription("Bientôt : un salon de discussion chiffré et éphémère.");
+    await expect(room).toHaveAccessibleDescription("Bientôt : un discussion chiffré et éphémère.");
     await room.click({ force: true });
     await expect(page).toHaveURL(/\/send$/);
   }

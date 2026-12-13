@@ -34,14 +34,14 @@ afterEach(() => {
 });
 
 describe("Salon prêt : Salons", () => {
-  it("gardé : « Retrouvez ce salon dans Salons » (nouvel onglet), aucun lien de gestion affiché ; l'entrée n'a ni mot de passe", async () => {
+  it("gardé : « Retrouvez cette discussion dans Salons » (nouvel onglet), aucun lien de gestion affiché ; l'entrée n'a ni mot de passe", async () => {
     configurerPartages(memoryBackend());
     await montrer();
     expect(document.querySelector("[data-manage]")).toBeNull();
     // Point 18 (4 décembre) : plus de ligne des places ; heure de fin, temps restant et arrondi dits.
     expect(document.querySelector("[data-places]")).toBeNull();
     // SALON-ACCES-23 et 8 (6 décembre) : « demain » si besoin, arrondi dit sans jargon.
-    expect(document.querySelector("[data-fin]")!.textContent).toMatch(/^Le salon s'efface (à|demain à) \d{1,2}\u202fh\u202f\d\d, dans .+ \(fin arrondie au quart d'heure inférieur\)\.$/u);
+    expect(document.querySelector("[data-fin]")!.textContent).toMatch(/^La discussion s'efface (à|demain à) \d{1,2}\u202fh\u202f\d\d, dans .+ \(fin arrondie au quart d'heure inférieur\)\.$/u);
     // Point 17 : le lien, le mot de passe, puis le QR code (lien seul).
     const html = document.body.innerHTML;
     const [iLien, iMdp, iQr] = [html.indexOf(LIEN), html.indexOf(MDP), html.indexOf('aria-label="QR code du lien d\'invitation (sans le mot de passe)"')];
@@ -53,10 +53,10 @@ describe("Salon prêt : Salons", () => {
     expect([...document.querySelectorAll("button")].map((x) => x.textContent!.trim())).not.toContain("Partager le lien");
     expect(document.querySelector(".partager")).toBeNull();
     const k = document.querySelector("[data-kept]")!;
-    expect(k.textContent).toContain("Retrouvez ce salon dans Salons");
+    expect(k.textContent).toContain("Retrouvez-la dans Discussions");
     // 8 décembre : « tant que le salon est actif » ; plus de phrase « deux moyens différents » ;
     // la note du mot de passe en petit italique (classe commune des phrases d'information).
-    expect(k.textContent!.replace(/\s+/g, " ")).toMatch(/ tant que le salon est actif\.$/u);
+    expect(k.textContent!.replace(/\s+/g, " ")).toMatch(/ tant qu'elle est active\.$/u);
     expect(document.body.textContent).not.toContain("deux moyens différents");
     const note = document.querySelector("[data-mdp-note]")!;
     expect(note.textContent).toBe("À donner par un autre moyen que le lien.");

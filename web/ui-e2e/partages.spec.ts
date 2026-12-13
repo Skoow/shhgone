@@ -113,7 +113,7 @@ const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databas
 const FIN = /^(Se termine|Terminé) le \d{1,2}\s\S+ à \d{1,2}\sh\s\d\d \((dans|il y a) [^)]+\)$/u;
 const onglet = (page: Page, nom: "En cours" | "Terminés") => page.getByRole("tab", { name: new RegExp(`^${nom} \\(\\d+\\)$`) });
 
-test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Salons à part", async ({ page, shh, isMobile }) => {
+test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Discussions à part", async ({ page, shh, isMobile }) => {
   await page.goto(shh.origin + "/shares");
   await expect(titre(page, "Partages")).toBeVisible();
   await expect(page.locator("main")).toContainText("Les partages envoyés depuis cet onglet, effacés quand vous le fermez.");
@@ -187,7 +187,7 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   expect(await bases(page)).not.toContain("shhdrop-partages");
   // Salons : seulement avec un compte ; sans compte, la page invite à se connecter.
   await page.goto(shh.origin + "/rooms");
-  await expect(titre(page, "Salons")).toBeVisible();
+  await expect(titre(page, "Discussions")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await expect(page.locator("[data-rooms-signin]")).toContainText("Un compte gratuit garde les salons");
   // 5 décembre : « Créer un compte » est dans la carte (plus dans la zone du titre), comme sur
@@ -198,19 +198,19 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await shot(page, "mes-salons-vide", isMobile);
 });
 
-test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, Se déconnecter, pseudo pris", async ({ page, shh, isMobile }) => {
+test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppression, Se déconnecter, pseudo pris", async ({ page, shh, isMobile }) => {
   await passOffert(page, shh);
   const pseudo = `Lea${randomBytes(3).toString("hex")}`;
   const cle = await inscrire(page, shh.origin, pseudo, isMobile);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
 
   // Salons (écran de messagerie, conception du 9 décembre, §1) : une ligne par salon (nom, couronne,
   // aperçu) ; « Détruire » et « Inviter » sont dans le ⋮ du salon ; jamais dans Partages.
   await aller(page, "/rooms");
-  await expect(titre(page, "Salons")).toBeVisible();
+  await expect(titre(page, "Discussions")).toBeVisible();
   // Liste fermée tant que la passkey du compte n'a pas confirmé (décision du propriétaire du 6 décembre).
   await confirmerSalons(page);
   const s = page.locator("[data-share-card][data-sorte=salon]");
@@ -228,8 +228,8 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
   const tab = page.getByRole("navigation", { name: "Navigation principale" });
   if (isMobile) {
     // Barre du bas, ordre alphabétique (9 décembre) : Compte, Nouveau, Partages, Salons, puis Déconnexion ; libellés entiers.
-    await expect(tab.getByRole("link")).toHaveText(["Compte", "Nouveau", "Partages", "Salons"]);
-    await expect(tab.getByRole("link", { name: "Salons" })).toHaveAttribute("aria-current", "page");
+    await expect(tab.getByRole("link")).toHaveText(["Compte", "Nouveau", "Partages", "Discussions"]);
+    await expect(tab.getByRole("link", { name: "Discussions" })).toHaveAttribute("aria-current", "page");
     await expect(tab.locator("[data-tab-logout]")).toBeVisible();
     const entiers = () => tab.locator(".lb:visible").evaluateAll((ls) => ls.filter((e) => e.scrollWidth > e.clientWidth).map((e) => `${e.textContent} ${e.scrollWidth}/${e.clientWidth}`));
     expect(await entiers()).toEqual([]);
@@ -248,7 +248,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
     await aller(page, "/shares");
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
-    await expect(menu.getByRole("link")).toHaveText(["Offres", "Partages", "Salons", "Mon compte"]);
+    await expect(menu.getByRole("link")).toHaveText(["Offres", "Partages", "Discussions", "Mon compte"]);
     // Aucun bouton : le thème est dans le pied de page (9 décembre) ; plus de lien de langue (D42-108).
     await expect(menu.getByRole("button")).toHaveCount(0);
     await shot(page, "menu-telephone", isMobile);
@@ -304,7 +304,7 @@ test("connecté : champ pseudo, Salons, barre du bas, fenêtre de suppression, S
 
   // Se déconnecter (D42-73) : plus aucun salon ni partage du compte sur l'appareil ; puis le même pseudo à la création d'un autre compte : « Ce pseudo n'est pas disponible ».
   // Ordinateur : « Se déconnecter » est dans le menu du compte (au nom du pseudo, 4 décembre), dans
-  // la barre du site ; l'écran Salons, en plein écran (9 décembre, §1), n'a pas cette barre.
+  // la barre du site ; l'écran Discussions, en plein écran (9 décembre, §1), n'a pas cette barre.
   await aller(page, isMobile ? "/rooms" : "/shares");
   if (!isMobile) await page.locator("[data-nav-account]").click();
   await (isMobile ? page.locator("[data-tab-logout]") : page.locator("[data-nav-logout]")).click();
@@ -354,7 +354,7 @@ test("accès offert et compte : rien à arrêter sur la carte (aucune requête d
   // passaient aussi pendant la transition de page, sans titre (téléphone : transition de vue).
   await expect(page).not.toHaveURL(/\/account\/sign-up/);
   await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Compte créé.");
-  await expect(titre(page, "Créer un salon")).toBeVisible();
+  await expect(titre(page, "Créer une discussion")).toBeVisible();
   // D42-44 : la route d'arrêt n'existe plus ; le site ne doit jamais l'appeler.
   const arrets: string[] = [];
   page.on("request", (r) => {

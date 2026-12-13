@@ -116,7 +116,7 @@ describe("état du service", () => {
     await setLang("fr");
     // Serveur récent : l'heure où les nouveaux envois ferment ; incohérente (après le début) : ignorée.
     maintenance.annonce = lireEtat({ maintenance: { ...annonce, fermeture: debut - 600 } });
-    expect(texteBandeau()).toMatch(/^Maintenance prévue le mercredi 2 décembre à 6\sh\s00, environ 30\smin\. Les nouveaux envois, salons et comptes seront fermés à partir de 5\sh\s50\.$/);
+    expect(texteBandeau()).toMatch(/^Maintenance prévue le mercredi 2 décembre à 6\sh\s00, environ 30\smin\. Les nouveaux envois, discussions et comptes seront fermés à partir de 5\sh\s50\.$/);
     expect(lireEtat({ maintenance: { ...annonce, fermeture: debut + 600 } })).not.toHaveProperty("fermeture");
     expect(creationsFermees()).toBe(false);
     maintenance.annonce = lireEtat({ maintenance: { ...annonce, imminente: true } });

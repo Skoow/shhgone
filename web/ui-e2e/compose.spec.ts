@@ -175,7 +175,7 @@ test.describe("fr-FR", () => {
       await expect(page.locator(".groups .grid, .groups table, .groups .tile")).toHaveCount(0);
       // Même liste d'actions que la feuille du téléphone ; la zone de dépôt tient lieu de « Fichiers ».
       // Salon avec les autres actions, « bientôt ».
-      const made = (await canVoice(page)) ? ["Photo ou vidéo", "Vocal", "Note", "Salonbientôt"] : ["Photo ou vidéo", "Note", "Salonbientôt"];
+      const made = (await canVoice(page)) ? ["Photo ou vidéo", "Vocal", "Note", "Discussionbientôt"] : ["Photo ou vidéo", "Note", "Discussionbientôt"];
       await expect(page.getByRole("group", { name: "Créer sur place" }).getByRole("button")).toHaveText(made);
       await expect(page.getByRole("button", { name: /^Déposez des fichiers n'importe où sur la page/ })).toBeVisible();
       // Tout le composeur tient dans l'écran (le pied de page est dessous) ; le bouton
@@ -651,7 +651,7 @@ test.describe("fr-FR", () => {
     expect(await axe(page)).toEqual([]);
   });
 
-  test("ajout : feuille « Ajouter » en quatre lignes (téléphone), rangée sobre sans doublon (ordinateur) ; plus de « Conversation » ici (onglet Salon)", async ({ page, shh, isMobile }) => {
+  test("ajout : feuille « Ajouter » en quatre lignes (téléphone), rangée sobre sans doublon (ordinateur) ; plus de « Conversation » ici (onglet Discussion)", async ({ page, shh, isMobile }) => {
     await open(page, shh.origin);
     await browse(page, [f("contrat.pdf")]);
     await expect(page.getByRole("button", { name: /^Conversation/ })).toHaveCount(0);
@@ -660,7 +660,7 @@ test.describe("fr-FR", () => {
       const sheet = page.getByRole("dialog", { name: "Ajouter" });
       const labels = await sheet.locator("[data-add] .lb").allTextContents();
       const voice = await canVoice(page);
-      expect(labels).toEqual(voice ? ["Photo ou vidéo", "Vocal", "Note", "Fichiers", "Salonbientôt"] : ["Photo ou vidéo", "Note", "Fichiers", "Salonbientôt"]);
+      expect(labels).toEqual(voice ? ["Photo ou vidéo", "Vocal", "Note", "Fichiers", "Discussionbientôt"] : ["Photo ou vidéo", "Note", "Fichiers", "Discussionbientôt"]);
       await expect(sheet.locator("[data-add=room]")).toHaveAttribute("aria-disabled", "true");
       if (voice) await expect(sheet.locator("[data-add=voice]")).toContainText("Micro seulement, 30\u202fmin\u202fmaximum");
       for (const b of await sheet.locator("[data-add]").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(56);

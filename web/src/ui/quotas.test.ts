@@ -19,15 +19,15 @@ describe("quotas", () => {
     expect(niveauDe(null, 4)).toBeNull();
   });
 
-  it("Gratuit : Envois du jour (sur 4 Go), Salons créés aujourd'hui (sur 1), Fichiers des salons (2 Go)", async () => {
+  it("Gratuit : Envois du jour (sur 4 Go), Discussions créées aujourd'hui (sur 1), Fichiers des discussions (2 Go)", async () => {
     const q = quotasDe("free", { octetsJour: 3 * GIO, octetsMax: null, salonsAujourdhui: 0 }, "fr");
     expect(q.map((x) => x.id)).toEqual(["jour", "salons", "pieces"]);
-    expect(q.map((x) => x.lib)).toEqual(["Envois du jour", "Salons créés aujourd'hui", "Fichiers des salons"]);
+    expect(q.map((x) => x.lib)).toEqual(["Envois du jour", "Discussions créées aujourd'hui", "Fichiers des discussions"]);
     expect(sp(q[0]!.valeur)).toBe("1 Go sur 4 Go");
     expect(q[0]!.utilise).toBe(1);
     expect(q[1]!.valeur).toBe("0 sur 1");
     expect(q[1]!.niveau).toBe("normal");
-    // Fichiers des salons : comptés au serveur seulement ; la limite seule, sans barre.
+    // Fichiers des discussions : comptés au serveur seulement ; la limite seule, sans barre.
     expect(q[2]!.utilise).toBeNull();
     expect(sp(q[2]!.valeur)).toBe("2 Go au total");
     await setLang("en");
@@ -46,7 +46,7 @@ describe("quotas", () => {
     expect(inconnu[1]!.valeur).toBe("1 par jour");
   });
 
-  it("Plus, Pro : Envois du mois (150/300), du jour (15/30), Fichiers des salons (6/10)", async () => {
+  it("Plus, Pro : Envois du mois (150/300), du jour (15/30), Fichiers des discussions (6/10)", async () => {
     const pro = quotasDe("pro", { go: { reste: 21699, recharge: "2027-01-03", prochaine: "2027-01-03" } }, "fr");
     expect(pro.map((x) => x.id)).toEqual(["mois", "jour", "pieces"]);
     expect(sp(pro[0]!.valeur)).toBe("88,1 Go sur 300 Go");

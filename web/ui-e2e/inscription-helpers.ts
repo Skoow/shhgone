@@ -117,10 +117,10 @@ export async function versSuppression(page: Page): Promise<void> {
  * replié. Rend le lien et le mot de passe lus dans la carte.
  */
 export async function creerSalonInvitez(page: Page): Promise<{ lien: string; mdp: string }> {
-  await page.getByRole("button", { name: "Créer le salon", exact: true }).click();
+  await page.getByRole("button", { name: "Créer la discussion", exact: true }).click();
   const invitez = page.locator("[data-invitez=carte]");
   await expect(invitez).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("heading", { name: "Salon prêt", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Discussion prête", exact: true })).toHaveCount(0);
   await expect(page.getByRole("log")).toBeVisible();
   const lien = (await invitez.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await invitez.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();

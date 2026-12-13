@@ -115,16 +115,16 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
 
   await inscrire(page, shh.origin, pseudoA);
   await quitterCompteCree(page);
-  await bouton(page, "Créer le salon").click();
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
   await expect(fil(page)).toBeVisible();
-  await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
+  await expect(titre(page, "Une discussion qui s'efface")).toHaveCount(0);
   // Seul dans le salon, le créateur s'y voit dans « Paramètres du salon » : « (vous) » et la couronne
   // (9 décembre, K : plus de colonne des participants ; une ligne par membre, sans doublon).
-  await option(page, "Paramètres du salon");
+  await option(page, "Paramètres de la discussion");
   const moiA = page.locator("#salon-params [data-salon-moi]");
   await expect(moiA).toContainText("(vous)");
   await expect(moiA.locator("[data-couronne]")).toHaveCount(1);
@@ -143,14 +143,14 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
   const pageB = await ctxB.newPage();
   try {
     await pageB.goto(lien);
-    await champ(pageB, "Mot de passe du salon").fill(mdp);
+    await champ(pageB, "Mot de passe de la discussion").fill(mdp);
     await bouton(pageB, "Continuer").or(bouton(pageB, "Plus tard")).click();
-    await expect(titre(pageB, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
-    await champ(pageB, "Pseudonyme pour ce salon").fill(pseudoB);
+    await expect(titre(pageB, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
+    await champ(pageB, "Pseudonyme pour cette discussion").fill(pseudoB);
     // Photo pour ce salon (v3 §7.2) : ré-encodée sur l'appareil, envoyée chiffrée.
     await pageB.locator('input[type="file"][accept="image/*"]').setInputFiles(join(FICHIERS, "foret-brume.jpg"));
     await expect(pageB.locator('img[src^="blob:"]').first()).toBeVisible({ timeout: 30_000 });
-    await bouton(pageB, "Entrer dans le salon").click();
+    await bouton(pageB, "Entrer dans la discussion").click();
     await expect(fil(pageB)).toBeVisible();
 
     // Mes messages à droite, ceux des autres à gauche, chez chacun.
@@ -193,10 +193,10 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await expect(page.locator("[data-salon-etat]")).toContainText(/\d\s*en ligne/u);
     await expect(pageB.locator("[data-salon-accueil]")).toBeVisible(); // téléphone aussi (8 décembre)
     await expect(pageB.locator("[data-salon-accueil]")).toContainText("Retour");
-    await option(pageB, "Paramètres du salon");
+    await option(pageB, "Paramètres de la discussion");
     await expect(pageB.locator("#salon-params [data-membres] li").filter({ hasText: pseudoA }).locator("[data-couronne]")).toHaveCount(1); // couronne du créateur
     await pageB.keyboard.press("Escape");
-    await option(page, "Paramètres du salon");
+    await option(page, "Paramètres de la discussion");
     const presB = page.locator("#salon-params [data-membres] li").filter({ hasText: pseudoB });
     await expect(presB.locator("img")).toHaveAttribute("src", /^blob:/, { timeout: 30_000 });
     await expect(presB.locator(".point.en")).toHaveCount(1);
@@ -262,8 +262,8 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     const params = page.locator("[data-salon-options]");
     await expect(params).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByRole("complementary")).toHaveCount(0); // plus de colonne à droite
-    await option(page, "Paramètres du salon");
-    const panneau = page.getByRole("dialog", { name: "Paramètres du salon" });
+    await option(page, "Paramètres de la discussion");
+    const panneau = page.getByRole("dialog", { name: "Paramètres de la discussion" });
     await expect(panneau).toBeVisible();
     await fini(page);
     await expect(panneau.getByText(pseudoB, { exact: true })).toBeVisible();
@@ -275,8 +275,8 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await page.keyboard.press("Escape");
     await expect(panneau).toHaveCount(0);
     await expect(params).toBeFocused();
-    await option(pageB, "Paramètres du salon");
-    const feuille = pageB.getByRole("dialog", { name: "Paramètres du salon" });
+    await option(pageB, "Paramètres de la discussion");
+    const feuille = pageB.getByRole("dialog", { name: "Paramètres de la discussion" });
     await expect(feuille).toBeVisible();
     await fini(pageB);
     const bf = (await feuille.boundingBox())!;
@@ -302,14 +302,14 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
       const pageC = await ctxC.newPage();
       const pseudoC = `Ines${r.slice(0, 2)}`;
       await pageC.goto(lien);
-      await champ(pageC, "Mot de passe du salon").fill(mdp);
+      await champ(pageC, "Mot de passe de la discussion").fill(mdp);
       await bouton(pageC, "Continuer").or(bouton(pageC, "Plus tard")).click();
-      await expect(titre(pageC, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
-      await champ(pageC, "Pseudonyme pour ce salon").fill(pseudoC);
-      await bouton(pageC, "Entrer dans le salon").click();
+      await expect(titre(pageC, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
+      await champ(pageC, "Pseudonyme pour cette discussion").fill(pseudoC);
+      await bouton(pageC, "Entrer dans la discussion").click();
       await expect(fil(pageC)).toBeVisible();
-      await option(page, "Paramètres du salon");
-      await option(pageB, "Paramètres du salon");
+      await option(page, "Paramètres de la discussion");
+      await option(pageB, "Paramètres de la discussion");
       const presC = page.locator("#salon-params [data-membres] li").filter({ hasText: pseudoC });
       await expect(presC.locator(".point.en")).toHaveCount(1, { timeout: 30_000 });
       await ctxC.close();
@@ -340,28 +340,28 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
       if (refus++ === 0) return route.fulfill({ status: 429, contentType: "application/json", headers: { "Retry-After": "1" }, body: JSON.stringify({ error: "limit" }) });
       return route.continue();
     });
-    await option(page, "Paramètres du salon");
-    await panneau.getByRole("button", { name: "Détruire le salon" }).first().click();
-    await panneau.getByRole("button", { name: "Détruire le salon" }).last().click();
+    await option(page, "Paramètres de la discussion");
+    await panneau.getByRole("button", { name: "Détruire la discussion" }).first().click();
+    await panneau.getByRole("button", { name: "Détruire la discussion" }).last().click();
     await expect(panneau.locator("[data-detruire-echec]")).toHaveText("La destruction n'a pas abouti. Réessayez.");
-    await expect(page.getByText("Ce salon a été détruit.", { exact: false })).toHaveCount(0);
+    await expect(page.getByText("Cette discussion a été détruite.", { exact: false })).toHaveCount(0);
     await expect(titre(pageB, "Conversation terminée")).toHaveCount(0);
     await panneau.getByRole("button", { name: "Réessayer", exact: true }).click();
     await expect(titre(pageB, "Conversation terminée")).toBeVisible({ timeout: 30_000 });
     await expect(pageB.getByText(/^Terminée le \d{1,2}\s\S+\sà\s\d{1,2}\u202fh\u202f\d{2}$/)).toBeVisible();
-    await expect(pageB.getByRole("link", { name: "Créer un salon" })).toBeVisible();
+    await expect(pageB.getByRole("link", { name: "Créer une discussion" })).toBeVisible();
     await photo(pageB, "salon2-termine-tel");
     expect(await axe(pageB)).toEqual([]);
     await expect(titre(page, "Conversation terminée")).toBeVisible({ timeout: 30_000 });
     await photo(page, "salon2-termine-pc");
     // Adresse d'un salon fini ouverte plus tard : jamais « Page introuvable », ni date.
     await pageB.goto(lien);
-    await expect(titre(pageB, "Salon introuvable")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(pageB, "Discussion introuvable")).toBeVisible({ timeout: 30_000 });
     await expect(pageB.getByText("Page introuvable")).toHaveCount(0);
     await expect(pageB.getByText(/^Terminée le/)).toHaveCount(0);
     await photo(pageB, "salon2-termine-lien-tel");
     await page.goto(lien);
-    await expect(titre(page, "Salon introuvable")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(page, "Discussion introuvable")).toBeVisible({ timeout: 30_000 });
     await photo(page, "salon2-termine-lien-pc");
     expect(await axe(page)).toEqual([]);
   } finally {

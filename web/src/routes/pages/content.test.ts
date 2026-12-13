@@ -99,14 +99,14 @@ describe("textes publics et compte par passkey", () => {
   test("avec __COMPTES__ : Confidentialité dit ce que garde le compte par passkey, au minimum légal (9 décembre)", () => {
     const f = texte("confidentialite", "fr", true);
     for (const re of [
-      /Sans compte pour envoyer, recevoir ou rejoindre un salon/u,
-      /Pour créer un salon ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey/u,
+      /Sans compte pour envoyer, recevoir ou rejoindre une discussion/u,
+      /Pour créer une discussion ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey/u,
       /clé publique/u,
       /données pseudonymes, mais personnelles/u,
       /clé de récupération/u,
       /le service ne peut pas les lire/u,
       /Apple, Google ou votre gestionnaire de mots de passe/u,
-      /quels salons votre compte a créés/u,
+      /quelles discussions votre compte a créées/u,
       /jamais quels partages/u,
       /au jour/u,
       /catégorie/u,
@@ -138,9 +138,9 @@ describe("textes publics et compte par passkey", () => {
   // ce que le serveur garde d'un partage supprimé avant son échéance, pourquoi et combien de temps.
   test("Confidentialité : partage ou salon supprimé avant sa fin (code à sens unique et raison, 30 jours au plus)", () => {
     for (const comptes of [false, true]) {
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou salon supprimé avant sa fin : un code à sens unique et la raison, pour la dire à son expéditeur ou à qui l'ouvre\./u);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou salon supprimé avant sa fin : notre intérêt légitime[^\n]*30 jours au plus/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or room deleted before its end: a one-way code and the reason/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin : un code à sens unique et la raison, pour la dire à son expéditeur ou à qui l'ouvre\./u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin : notre intérêt légitime[^\n]*30 jours au plus/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or chat deleted before its end: a one-way code and the reason/u);
     }
   });
   test("Confidentialité : le contenu ouvert n'est jamais écrit dans le stockage du navigateur", () => {
@@ -155,7 +155,7 @@ describe("textes publics et compte par passkey", () => {
       const en = infoPage("confidentialite", "en", comptes).blocks.find((b) => b.id === "appareil")!.list!.join("\n");
       expect(en).toMatch(/Without an account, the list of shares is erased when you close the tab\./u);
     }
-    expect(texte("confidentialite", "fr", true)).toMatch(/vos listes « Partages » et « Salons » sont chiffrés sur vos appareils/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/vos listes « Partages » et « Discussions » sont chiffrés sur vos appareils/u);
     expect(texte("confidentialite", "fr", true)).toMatch(/Jamais un mot de passe de partage\./u);
     expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter », qui efface tout ce que le compte y garde/u);
   });
@@ -186,8 +186,8 @@ describe("textes publics et compte par passkey", () => {
 
   test("accueil : la carte « Aucune identité demandée » ne parle du compte qu'avec __COMPTES__", () => {
     expect(fr["home.priv.account.p"]).not.toMatch(/room|empreinte|en clair/u);
-    expect(fr["home.priv.account.p.comptes"]).toMatch(/Créer un salon demande un compte, sans e-mail ni mot de passe\u202f: une passkey suffit\./u);
-    expect(en["home.priv.account.p.comptes"]).toMatch(/Creating a room takes an account, without email or password: just a passkey\./u); // jamais « no email » (règle plus haut), comme « sans e-mail » en français
+    expect(fr["home.priv.account.p.comptes"]).toMatch(/Créer une discussion demande un compte, sans e-mail ni mot de passe\u202f: une passkey suffit\./u);
+    expect(en["home.priv.account.p.comptes"]).toMatch(/Creating a chat takes an account, without email or password: just a passkey\./u); // jamais « no email » (règle plus haut), comme « sans e-mail » en français
   });
 });
 
@@ -540,8 +540,8 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       expect(infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.id === "responsable")?.link?.path).toBe("/legal");
       const bases = bloc("confidentialite", "fr", "bases", comptes);
       for (const re of [
-        /Partages, salons et appels : l'exécution du service \(article 6\.1\.b\)/u,
-        /un message de salon, 24 heures au plus/u,
+        /Partages, discussions et appels : l'exécution du service \(article 6\.1\.b\)/u,
+        /un message de discussion, 24 heures au plus/u,
         /Protection contre les abus : notre intérêt légitime \(article 6\.1\.f\) ; en mémoire seulement, 48 heures au plus\./u,
         /services numériques, article 16 ; RGPD, article 6\.1\.c/u,
         /Offres payantes : l'exécution de la vente \(article 6\.1\.b\) et nos obligations comptables \(article 6\.1\.c\)/u,
@@ -563,8 +563,8 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     for (const lang of ["fr", "en"] as const)
       for (const nom of ["confidentialite", "conditions"] as const)
         expect(texte(nom, lang, true)).not.toMatch(/30 jours, 1 an|3 ans \(par défaut\)|jusqu'à 5 ans|30 days, 1 year|3 years \(by default\)|up to 5 years/u);
-    expect(bloc("conditions", "fr", "compte", true)).toMatch(/Le bannissement est définitif : ses salons sont fermés et effacés, le compte est supprimé, et l'offre payante \(Plus ou Pro\) rattachée à ce compte est perdue, sans remboursement/u);
-    expect(bloc("conditions", "en", "compte", true)).toMatch(/A ban is permanent: its rooms are closed and erased, the account is deleted, and the paid plan \(Plus or Pro\) tied to that account is lost, with no refund/u);
+    expect(bloc("conditions", "fr", "compte", true)).toMatch(/Le bannissement est définitif : ses discussions sont fermées et effacées, le compte est supprimé, et l'offre payante \(Plus ou Pro\) rattachée à ce compte est perdue, sans remboursement/u);
+    expect(bloc("conditions", "en", "compte", true)).toMatch(/A ban is permanent: its chats are closed and erased, the account is deleted, and the paid plan \(Plus or Pro\) tied to that account is lost, with no refund/u);
     expect(bloc("conditions", "fr", "compte", true)).toMatch(/Supprimer votre compte arrête aussi l'offre payante \(Plus ou Pro\) rattachée au compte : elle est perdue, sans remboursement/u);
     expect(bloc("conditions", "fr", "vente", true)).toMatch(/Compte supprimé ou banni : [^\n]*l'offre est perdue, sans remboursement/u);
     expect(bloc("conditions", "fr", "vente", false)).not.toMatch(/banni/u);
@@ -583,8 +583,8 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
   });
   test("Confidentialité : salons (chiffrés de bout en bout, message 24 h au plus) ; stockage sur l'appareil sans consentement", () => {
     for (const comptes of [false, true]) {
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Salons : les messages et fichiers chiffrés de bout en bout, illisibles pour nous/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/Rooms: the end-to-end encrypted messages and files, unreadable to us/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Discussions : les messages et fichiers chiffrés de bout en bout, illisibles pour nous/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/Chats: the end-to-end encrypted messages and files, unreadable to us/u);
       expect(texte("confidentialite", "fr", comptes)).toMatch(/Aucun cookie de notre part[^\n]*stockage du navigateur[^\n]*sert seulement au service[^\n]*article 82/u);
       expect(texte("confidentialite", "en", comptes)).toMatch(/No cookies of ours[^\n]*browser storage[^\n]*only serves the service[^\n]*article 82/u);
     }
@@ -612,30 +612,30 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
         pro: { bytes: 20 * 1024 ** 3, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 250 },
       }),
     });
-    expect(texte("conditions", "fr", false)).toMatch(/discuter dans des salons temporaires \(texte, voix, vidéo\)/u);
-    expect(texte("conditions", "en", false)).toMatch(/talk in temporary rooms \(text, voice, video\)/u);
+    expect(texte("conditions", "fr", false)).toMatch(/échanger dans des discussions temporaires \(texte, voix, vidéo\), chiffrées/u);
+    expect(texte("conditions", "en", false)).toMatch(/talk in temporary chats \(text, voice, video\)/u);
     // D42-77 : suppression par l'éditeur d'un contenu signalé non conforme, visiteur informé (le
     // message exact du site), empreinte et date gardées 30 jours (conditions et confidentialité).
     for (const comptes of [false, true]) {
       expect(texte("conditions", "fr", comptes)).toContain(`la personne qui ouvre ensuite son lien en est informée : « ${fr["moderated.hint"]} »`);
       expect(texte("conditions", "en", comptes)).toContain(`whoever opens its link afterwards is told: “${en["moderated.hint"]}”`);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou salon supprimé avant sa fin[^\n]*30 jours au plus/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or room deleted before its end[^\n]*30 days at most/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin[^\n]*30 jours au plus/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or chat deleted before its end[^\n]*30 days at most/u);
     }
     // Aucune mention de la plateforme européenne de règlement en ligne des litiges (supprimée).
     for (const lang of ["fr", "en"] as const)
       for (const comptes of [false, true]) for (const nom of PAGES) expect(pageTexte(infoPage(nom, lang, comptes))).not.toMatch(/\bRLL\b|\bODR\b|ec\.europa\.eu\/consumers\/odr|règlement en ligne des litiges|online dispute resolution/iu);
   });
 
-  test("Signaler un abus : depuis un salon (« Signaler ce salon », puis « Quitter et signaler ») ; avec le compte, bannir le créateur", () => {
+  test("Signaler un abus : depuis un salon (« Signaler cette discussion », puis « Quitter et signaler ») ; avec le compte, bannir le créateur", () => {
     expect(fr["report.room.confirm"]).toBe("Quitter et signaler");
-    expect(fr["salon.report.open"]).toBe("Signaler ce salon");
+    expect(fr["salon.report.open"]).toBe("Signaler cette discussion");
     const f = bloc("signaler", "fr", "salon", false);
-    expect(f).toMatch(/choisissez « Signaler ce salon », dites ce qui se passe, puis « Quitter et signaler » : vous quittez le salon, et nous comptons ce signalement pour ce salon, sans rien qui vous identifie/u);
+    expect(f).toMatch(/choisissez « Signaler cette discussion », dites ce qui se passe, puis « Quitter et signaler » : vous quittez la discussion, et nous comptons ce signalement pour cette discussion, sans rien qui vous identifie/u);
     // « tout de suite » : alerte dès qu'un salon est signalé (signalements, 5 décembre, campagne d'essais).
-    expect(f).toMatch(/lien d'invitation du salon : nous pouvons fermer le salon tout de suite\.$/u);
-    expect(bloc("signaler", "fr", "salon", true)).toMatch(/nous pouvons fermer le salon et bannir le compte qui l'a créé\./u);
-    expect(bloc("signaler", "en", "salon", false)).toMatch(/choose “Report this room”, say what is happening, then “Leave and report”/u);
+    expect(f).toMatch(/lien d'invitation de la discussion : nous pouvons fermer la discussion tout de suite\.$/u);
+    expect(bloc("signaler", "fr", "salon", true)).toMatch(/nous pouvons fermer la discussion et bannir le compte qui l'a créée\./u);
+    expect(bloc("signaler", "en", "salon", false)).toMatch(/choose “Report this chat”, say what is happening, then “Leave and report”/u);
     expect(bloc("signaler", "en", "salon", true)).toMatch(/ban the account that created it/u);
   });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// « Détruire le salon » dans les réglages (créateur) : un échec (429, coupure réseau) est dit,
+// « Détruire la discussion » dans les réglages (créateur) : un échec (429, coupure réseau) est dit,
 // avec « Réessayer » ; jamais « détruit » tant que le serveur ne l'a pas fait (défaut de gravité
 // moyenne trouvé le 6 décembre : l'échec était ignoré).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,12 +39,12 @@ async function cliquer(b: HTMLButtonElement | undefined): Promise<void> {
   svelte.flushSync();
 }
 
-describe("Réglages : « Détruire le salon » qui échoue", () => {
+describe("Réglages : « Détruire la discussion » qui échoue", () => {
   it("échec (429 ou réseau) : erreur et « Réessayer » ; le second essai réussit, l'erreur part", async () => {
     detruire.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     expect(document.querySelector("[data-detruire-echec]")).toBeNull();
-    await cliquer(bouton("Détruire le salon")[0]);
-    await cliquer(bouton("Détruire le salon").at(-1)); // confirmation
+    await cliquer(bouton("Détruire la discussion")[0]);
+    await cliquer(bouton("Détruire la discussion").at(-1)); // confirmation
     expect(detruire).toHaveBeenCalledTimes(1);
     const err = document.querySelector("[data-detruire-echec]")!;
     expect(err.getAttribute("role")).toBe("alert");
@@ -58,8 +58,8 @@ describe("Réglages : « Détruire le salon » qui échoue", () => {
 
   it("succès du premier coup : aucune erreur", async () => {
     detruire.mockResolvedValueOnce(true);
-    await cliquer(bouton("Détruire le salon")[0]);
-    await cliquer(bouton("Détruire le salon").at(-1));
+    await cliquer(bouton("Détruire la discussion")[0]);
+    await cliquer(bouton("Détruire la discussion").at(-1));
     expect(detruire).toHaveBeenCalledTimes(1);
     expect(document.querySelector("[data-detruire-echec]")).toBeNull();
   });

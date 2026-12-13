@@ -53,7 +53,7 @@ describe("barre d'onglets (téléphone)", () => {
     expect(fr["tabs.send"]).toBe("Nouveau");
     expect(fr["tabs.shares"]).toBe("Partages");
     expect(fr["tabs.logout"]).toBe("Déconnexion");
-    expect(fr["tabs.rooms"]).toBe("Salons");
+    expect(fr["tabs.rooms"]).toBe("Discussions");
     expect(fr["tabs.profile"]).toBe("Compte");
   });
 });

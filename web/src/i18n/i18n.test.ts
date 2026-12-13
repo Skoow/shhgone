@@ -108,7 +108,7 @@ describe("dictionnaires", () => {
       "account.fallback.body": `Cet appareil ne permet pas d'ouvrir vos données avec cette passkey. Entrez votre clé de récupération une fois${N}: cet appareil s'en souviendra.`,
       "account.err.cle": `Clé mal recopiée${N}: vérifiez chaque groupe.`,
       // COMPTE-16 (6 décembre) : l'achat d'une offre aussi demande un compte ; une piste est donnée.
-      "account.nopasskey": `Ce navigateur ne gère pas les passkeys. Les partages marchent sans compte${N}; pour un salon ou une offre payante, ouvrez Shhgone dans un navigateur récent ou sur votre téléphone.`,
+      "account.nopasskey": `Ce navigateur ne gère pas les passkeys. Les partages marchent sans compte${N}; pour une discussion ou une offre payante, ouvrez Shhgone dans un navigateur récent ou sur votre téléphone.`,
       "account.localKey": "Sur cet appareil, vos données s'ouvrent grâce à une clé gardée ici, protégée par le verrouillage de l'appareil.",
       "account.recover.passkey.title": "Créez une passkey sur cet appareil",
       "account.recovered.banner": "Votre clé de récupération a servi. Si elle a pu être vue, créez-en une nouvelle\u202f: page Compte, section « Clé de récupération ».",
@@ -137,15 +137,15 @@ describe("dictionnaires", () => {
       "account.profile.limit": "Vous pourrez changer de pseudo le {date} (3\u202fchangements sur 12\u202fmois au plus).",
       "account.card.since": "Membre depuis le {date}",
       // D42-87 : une ligne des salons, plus de palier « confirmé » différent.
-      "account.card.salons.one": `Salons${N}: {n}${N}ouvert à la fois, {places}${N}places.`,
-      "account.card.salons.other": `Salons${N}: {n}${N}ouverts à la fois, {places}${N}places.`,
+      "account.card.salons.one": `Discussions${N}: {n}${N}ouverte à la fois, {places}${N}places.`,
+      "account.card.salons.other": `Discussions${N}: {n}${N}ouvertes à la fois, {places}${N}places.`,
       "account.recovery.body": "Elle remplace vos passkeys si vous les perdez toutes. Sans passkey ni clé, le compte ne peut pas être récupéré.",
       "account.data.inactive": `Sans connexion pendant 13${N}mois, ce compte est effacé, sans préavis${N}: nous n'avons aucun moyen de vous joindre.`,
       "account.delete.done": "Compte supprimé.",
       // 2 décembre (D42-65) : deux étapes, un seul bouton de confirmation.
       "account.delete.confirm": "Confirmer la suppression de mon compte",
       "shares.title": "Partages",
-      "rooms.title": "Salons",
+      "rooms.title": "Discussions",
       // Décision n° 18 du 6 décembre : la liste sans compte est propre à l'onglet, et le texte le dit.
       "shares.sub": "Les partages envoyés depuis cet onglet, effacés quand vous le fermez.",
       "shares.history.confirm.one": `Retirer de la liste le seul partage terminé${N}? Ceux en cours restent.`,
@@ -159,7 +159,7 @@ describe("dictionnaires", () => {
       "shares.ended": "Terminé le {date}",
       "report.question": `Que se passe-t-il${N}?`,
       "report.share.body": "Chaque personne qui a ouvert ce partage compte pour une voix. Il est supprimé pour tout le monde quand la moitié des ouvertures permises l'ont signalé. Nous ne voyons pas le contenu et ne gardons que la catégorie, sans rien qui vous identifie.",
-      "report.room.body": `Vous quitterez le salon. Nous ne voyons pas les messages${N}; nous comptons ce signalement pour ce salon, sans rien qui vous identifie.`,
+      "report.room.body": `Vous quitterez la discussion. Nous ne voyons pas les messages${N}; nous comptons ce signalement pour cette discussion, sans rien qui vous identifie.`,
       "report.confirm": "Signaler",
       "report.room.confirm": "Quitter et signaler",
       "report.done": "Merci. Signalement envoyé.",

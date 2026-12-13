@@ -349,7 +349,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Empêcher une capture d'écran, une photo de l'écran ou une copie.",
           "Effacer l'historique de votre navigateur : ouvrez le lien en navigation privée pour laisser moins de traces.",
           "Tout effacer dans les fichiers : nettoyez-les avant l'envoi pour retirer les informations cachées (lieu, appareil, auteur). La vignette d'aperçu d'une photo est gardée : elle peut montrer la photo d'avant un recadrage ou une retouche.",
-          "Protéger « Partages » et « Salons » si quelqu'un utilise votre appareil déverrouillé : verrouillez votre appareil.",
+          "Protéger « Partages » et « Discussions » si quelqu'un utilise votre appareil déverrouillé : verrouillez votre appareil.",
           "Vérifier l'expéditeur : un lien peut venir de n'importe qui.",
           "Vous protéger si notre site était piégé : c'est pour cela que le code est public et vérifiable.",
           "Cacher votre adresse IP au serveur et à l'hébergeur pendant la connexion.",
@@ -359,15 +359,15 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       {
         // Écran d'entrée d'un salon (routes/salon/Explication.svelte, « Comment ça marche »).
         id: "dans-un-salon",
-        h: "Dans un salon",
+        h: "Dans une discussion",
         list: [
           "Messages, photos, fichiers, vocaux et appels sont chiffrés de bout en bout : le serveur les transmet sans pouvoir les lire.",
-          `Chaque message s'efface au plus tard 24 heures après son arrivée, et tout le reste à la fin du salon (${SALONS.pro.heures / 24} jours au plus).`,
+          `Chaque message s'efface au plus tard 24 heures après son arrivée, et tout le reste à la fin de la discussion (${SALONS.pro.heures / 24} jours au plus).`,
           "L'effacement se fait sur les appareils : une capture ou une app modifiée peuvent garder un message. N'écrivez que ce que vous accepteriez de voir copié.",
           "Vous ne voyez pas les messages envoyés avant votre arrivée.",
           "Le nom affiché est choisi librement : personne n'est vérifié.",
           "Les autres voient quand vous écrivez, lisez et étiez en ligne.",
-          "Le créateur peut exclure quelqu'un ; lui seul peut détruire le salon.",
+          "Le créateur peut exclure quelqu'un ; lui seul peut détruire la discussion.",
         ],
       },
       {
@@ -401,8 +401,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Ce que nous gardons",
         list: [
           `Partages : le contenu chiffré, illisible pour nous, sa taille${CREATION_SANS_BOURRAGE ? "" : " arrondie"}, son échéance et ses ouvertures restantes.`,
-          "Salons : les messages et fichiers chiffrés de bout en bout, illisibles pour nous, les places des membres et l'heure des messages.",
-          "Partage ou salon supprimé avant sa fin : un code à sens unique et la raison, pour la dire à son expéditeur ou à qui l'ouvre.",
+          "Discussions : les messages et fichiers chiffrés de bout en bout, illisibles pour nous, les places des membres et l'heure des messages.",
+          "Partage ou discussion supprimé avant sa fin : un code à sens unique et la raison, pour la dire à son expéditeur ou à qui l'ouvre.",
           "Offres payantes : un code tiré d'un pass anonyme, l'offre, ses dates et le numéro de commande.",
           "Accès offert par l'éditeur à une personne qu'il connaît : le nom ou la note qu'il y associe.",
           "Messages que vous nous écrivez : votre message et votre adresse e-mail.",
@@ -414,7 +414,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Votre adresse IP n'est pas enregistrée : le serveur la voit le temps de chaque demande, comme tout site web.",
           "Aucun cookie de notre part, aucune mesure d'audience, aucune publicité. Ce que le site garde sur votre appareil (stockage du navigateur) sert seulement au service : il ne demande donc pas de consentement (loi Informatique et Libertés, article 82).",
-          "Aucun journal des partages ni des salons.",
+          "Aucun journal des partages ni des discussions.",
           "La vérification anti-robot se fait dans votre navigateur, sans service extérieur.",
         ],
       },
@@ -423,7 +423,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Sur votre appareil",
         list: [
           "Le contenu ouvert reste en mémoire ; il n'est jamais écrit dans le stockage du navigateur.",
-          "Sont gardés chiffrés, pour le service : vos partages envoyés (pour les suivre), vos salons en cours (pour y revenir), votre offre payante.",
+          "Sont gardés chiffrés, pour le service : vos partages envoyés (pour les suivre), vos discussions en cours (pour y revenir), votre offre payante.",
           "Sans compte, la liste des partages s'efface quand vous fermez l'onglet.",
           "Votre choix de thème clair ou sombre est gardé sur l'appareil ; la langue suit celle du navigateur.",
         ],
@@ -444,8 +444,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         h: "Pourquoi, et combien de temps",
         p: ["Pour chaque traitement, ce qui le permet (RGPD, article 6) et sa durée :"],
         list: [
-          `Partages, salons et appels : l'exécution du service (article 6.1.b). Un partage, jusqu'à son échéance (${Math.max(...PAID.pro.ttlDays)} jours au plus) ; un message de salon, 24 heures au plus ; un salon, jusqu'à sa fin ; un appel, le temps de l'appel.`,
-          "Partage ou salon supprimé avant sa fin : notre intérêt légitime à expliquer la suppression (article 6.1.f) ; 30 jours au plus.",
+          `Partages, discussions et appels : l'exécution du service (article 6.1.b). Un partage, jusqu'à son échéance (${Math.max(...PAID.pro.ttlDays)} jours au plus) ; un message de discussion, 24 heures au plus ; une discussion, jusqu'à sa fin ; un appel, le temps de l'appel.`,
+          "Partage ou discussion supprimé avant sa fin : notre intérêt légitime à expliquer la suppression (article 6.1.f) ; 30 jours au plus.",
           "Protection contre les abus : notre intérêt légitime (article 6.1.f) ; en mémoire seulement, 48 heures au plus.",
           "Signalements : notre obligation légale (règlement européen sur les services numériques, article 16 ; RGPD, article 6.1.c) ; le temps de leur traitement.",
           "Offres payantes : l'exécution de la vente (article 6.1.b) et nos obligations comptables (article 6.1.c). Commande non payée : 7 jours ; commande payée : 180 jours après la fin de l'offre ; code du pass : 31 jours après la fin de l'offre ; pièces comptables : 10 ans.",
@@ -489,8 +489,8 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         id: "autorites",
         h: "Demandes des autorités",
         list: [
-          "Le contenu d'un partage ou d'un salon : jamais, nous n'avons pas la clé.",
-          "Sur un lien transmis : nous pouvons détruire le partage ou le salon tout de suite.",
+          "Le contenu d'un partage ou d'une discussion : jamais, nous n'avons pas la clé.",
+          "Sur un lien transmis : nous pouvons détruire le partage ou la discussion tout de suite.",
         ],
       },
     ],
@@ -502,7 +502,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Objet",
         p: [
-          "Shhgone permet d'envoyer des fichiers, des photos, des vidéos, des messages vocaux et des notes, chiffrés sur votre appareil, par un lien (et un mot de passe si vous le voulez), sans compte, et de discuter dans des salons temporaires (texte, voix, vidéo), chiffrés de bout en bout. Ces conditions s'appliquent à toute utilisation du site. En utilisant Shhgone, vous les acceptez.",
+          "Shhgone permet d'envoyer des fichiers, des photos, des vidéos, des messages vocaux et des notes, chiffrés sur votre appareil, par un lien (et un mot de passe si vous le voulez), sans compte, et d'échanger dans des discussions temporaires (texte, voix, vidéo), chiffrées de bout en bout. Ces conditions s'appliquent à toute utilisation du site. En utilisant Shhgone, vous les acceptez.",
         ],
       },
       {
@@ -518,12 +518,12 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         // (web/src/limits.ts) et offres.go (partages inclus).
         id: "vente",
         h: "Offres payantes : conditions de vente",
-        p: ["Quand elles sont proposées, les offres Plus et Pro s'achètent sur la page Offres. Elles ajoutent de la place et de la durée, et permettent d'appeler sans limite de durée dans un salon et de donner une nouvelle durée à un salon ; aucune n'ajoute de sécurité."],
+        p: ["Quand elles sont proposées, les offres Plus et Pro s'achètent sur la page Offres. Elles ajoutent de la place et de la durée, et permettent d'appeler sans limite de durée dans une discussion et de donner une nouvelle durée à une discussion ; aucune n'ajoute de sécurité."],
         list: [
           "Vendeur : l'éditeur de Shhgone, entrepreneur individuel (voir les mentions légales). Pour nous écrire : page Contact.",
           "Pour utiliser une offre : un navigateur récent, sans rien à installer ; pour les appels, un micro, et une caméra pour la vidéo, avec votre accord dans le navigateur.",
           `Prix : Plus ${PAID.plus.month}\u00a0€ pour un mois ou ${PAID.plus.year}\u00a0€ pour un an ; Pro ${PAID.pro.month}\u00a0€ pour un mois ou ${PAID.pro.year}\u00a0€ pour un an. Le même prix pour tous : votre pays n'est ni demandé ni gardé.`,
-          `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage et ${jours(PAID.plus.ttlDays, "ou")} jours ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")} et ${jours(PAID.pro.ttlDays, "ou")} jours ; ${MAX_OPENS} ouvertures au plus, comme en gratuit. Données incluses : ${PLUS_JETONS}\u00a0Go (Plus) ou ${PRO_JETONS}\u00a0Go (Pro) par mois (de date à date), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près. Appels sans limite, sans rien compter des données incluses (un plafond contre les abus, qu'un usage normal n'atteint pas, s'applique par jour). Salons : sans limite de nombre (en gratuit, 1\u00a0salon créé par jour ; rejoindre un salon est toujours sans limite), ${SALONS.plus.places} places par salon, comme en gratuit ; un salon vit jusqu'à ${SALONS.plus.heures / 24} jours (Plus) ou ${SALONS.pro.heures / 24} jours (Pro), au lieu de ${SALONS.free.heures} heures, chaque message restant effacé 24 heures au plus après son arrivée ; donner une nouvelle durée à un salon (« Renouveler le salon ») ne compte rien.`,
+          `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage et ${jours(PAID.plus.ttlDays, "ou")} jours ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")} et ${jours(PAID.pro.ttlDays, "ou")} jours ; ${MAX_OPENS} ouvertures au plus, comme en gratuit. Données incluses : ${PLUS_JETONS}\u00a0Go (Plus) ou ${PRO_JETONS}\u00a0Go (Pro) par mois (de date à date), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près. Appels sans limite, sans rien compter des données incluses (un plafond contre les abus, qu'un usage normal n'atteint pas, s'applique par jour). Discussions : sans limite de nombre (en gratuit, 1\u00a0discussion créée par jour ; rejoindre une discussion est toujours sans limite), ${SALONS.plus.places} places par discussion, comme en gratuit ; une discussion vit jusqu'à ${SALONS.plus.heures / 24} jours (Plus) ou ${SALONS.pro.heures / 24} jours (Pro), au lieu de ${SALONS.free.heures} heures, chaque message restant effacé 24 heures au plus après son arrivée ; donner une nouvelle durée à une discussion (« Renouveler la discussion ») ne compte rien.`,
           "Durée : un mois ou un an, de date à date, à partir du jour où le paiement est confirmé. Un mois pris le 5 finit le 5 du mois suivant, un an à la même date l'année suivante ; pris le 31, il finit le dernier jour des mois plus courts.",
           "Paiement unique, sans reconduction : un achat donne une seule période. Ce n'est pas un abonnement : rien n'est prélevé ensuite. À la fin de la période, l'offre s'arrête d'elle-même ; vous pouvez en acheter une nouvelle si vous le souhaitez. Hors garantie légale, une période commencée n'est pas remboursée. Avant de payer, la page Offres vous demande de cocher une case par laquelle vous demandez que l'offre commence dès le paiement et renoncez expressément à votre droit de rétractation (Code de la consommation, article L221-28) : sans cette case, le paiement ne commence pas.",
           // oxapay.go (Creer) : prix en EUR, facture valable 60 min, fee_paid_by_payer 0 (frais
@@ -563,9 +563,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Modération",
         p: [
-          "Nous ne lisons pas les partages ni les salons (ils sont chiffrés sur votre appareil) et n'utilisons aucun outil automatique de modération. Les seules mesures possibles sont la suppression d'un partage ou d'un salon : par les signalements des personnes qui l'ont ouvert (règle ci-dessus), ou par l'éditeur, en personne, après un signalement écrit qui joint le lien, ou sur demande d'une autorité.",
+          "Nous ne lisons pas les partages ni les discussions (ils sont chiffrés sur votre appareil) et n'utilisons aucun outil automatique de modération. Les seules mesures possibles sont la suppression d'un partage ou d'une discussion : par les signalements des personnes qui l'ont ouvert (règle ci-dessus), ou par l'éditeur, en personne, après un signalement écrit qui joint le lien, ou sur demande d'une autorité.",
           // D42-77 : pierre tombale (server/internal/share/moderation.go), 30 à 31 jours.
-          "Quand l'éditeur supprime ainsi un contenu signalé et jugé non conforme à ces conditions, la personne qui ouvre ensuite son lien en est informée : « Ce lien a été supprimé par Shhgone pour une utilisation non conforme aux conditions d'utilisation. » Les membres connectés à un salon à ce moment-là lisent le même message. Pour cela, le serveur garde 30 jours un code tiré du lien, qui ne permet ni de l'ouvrir ni de retrouver le contenu, et la date ; rien d'autre.",
+          "Quand l'éditeur supprime ainsi un contenu signalé et jugé non conforme à ces conditions, la personne qui ouvre ensuite son lien en est informée : « Ce lien a été supprimé par Shhgone pour une utilisation non conforme aux conditions d'utilisation. » Les membres connectés à une discussion à ce moment-là lisent le même message. Pour cela, le serveur garde 30 jours un code tiré du lien, qui ne permet ni de l'ouvrir ni de retrouver le contenu, et la date ; rien d'autre.",
           "Toute décision peut être contestée en écrivant à l'adresse de la page Contact : elle est réexaminée par une personne.",
         ],
       },
@@ -658,10 +658,10 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         // Salon : « Signaler ce salon » puis « Quitter et signaler » (routes/salon/Gestion.svelte, ui/ReportSheet.svelte, salon/fin.go) ; fermeture
         // par l'administration depuis le lien d'invitation (adminui : Destroy, Bannir).
         id: "salon",
-        h: "Depuis un salon",
+        h: "Depuis une discussion",
         list: [
-          "Dans les réglages du salon, choisissez « Signaler ce salon », dites ce qui se passe, puis « Quitter et signaler » : vous quittez le salon, et nous comptons ce signalement pour ce salon, sans rien qui vous identifie. Nous ne pouvons pas lire les messages. Le créateur du salon n'a pas ce bouton : il peut le détruire.",
-          "Nous sommes prévenus dès qu'un salon est signalé. Pour un contenu illégal, écrivez-nous aussi (page Contact) en joignant le lien d'invitation du salon : nous pouvons fermer le salon tout de suite.",
+          "Dans les réglages de la discussion, choisissez « Signaler cette discussion », dites ce qui se passe, puis « Quitter et signaler » : vous quittez la discussion, et nous comptons ce signalement pour cette discussion, sans rien qui vous identifie. Nous ne pouvons pas lire les messages. Le créateur de la discussion n'a pas ce bouton : il peut la détruire.",
+          "Nous sommes prévenus dès qu'une discussion est signalée. Pour un contenu illégal, écrivez-nous aussi (page Contact) en joignant le lien d'invitation de la discussion : nous pouvons fermer la discussion tout de suite.",
         ],
       },
       {
@@ -771,7 +771,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "Prevent a screenshot, a photo of the screen or a copy.",
           "Clear your browser history: open the link in a private window to leave fewer traces.",
           "Remove everything from files: clean them before sending to remove hidden information (place, device, author). A photo's preview thumbnail is kept: it can show the photo before it was cropped or edited.",
-          "Protect “Shares” and “Rooms” if someone uses your unlocked device: lock your device.",
+          "Protect “Shares” and “Chats” if someone uses your unlocked device: lock your device.",
           "Check the sender: a link can come from anyone.",
           "Protect you if our site were tampered with: that is why the code is public and verifiable.",
           "Hide your IP address from the server and the host during the connection.",
@@ -780,15 +780,15 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       },
       {
         id: "dans-un-salon",
-        h: "In a room",
+        h: "In a chat",
         list: [
           "Messages, photos, files, voice notes and calls are end-to-end encrypted: the server passes them on without being able to read them.",
-          `Each message is erased at most 24 hours after it arrives, and everything else when the room ends (${SALONS.pro.heures / 24} days at most).`,
+          `Each message is erased at most 24 hours after it arrives, and everything else when the chat ends (${SALONS.pro.heures / 24} days at most).`,
           "Erasing happens on the devices: a screenshot or a modified app can keep a message. Only write what you would accept seeing copied.",
           "You do not see messages sent before you arrived.",
           "The displayed name is freely chosen: nobody is verified.",
           "Others see when you type, read and were last online.",
-          "The creator can remove someone; only they can destroy the room.",
+          "The creator can remove someone; only they can destroy the chat.",
         ],
       },
       {
@@ -822,8 +822,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "What we keep",
         list: [
           `Shares: the encrypted content, unreadable to us, its ${CREATION_SANS_BOURRAGE ? "size" : "rounded size"}, its expiry and the opens left.`,
-          "Rooms: the end-to-end encrypted messages and files, unreadable to us, the members' seats and the time of messages.",
-          "A share or room deleted before its end: a one-way code and the reason, to tell its sender or whoever opens it.",
+          "Chats: the end-to-end encrypted messages and files, unreadable to us, the members' seats and the time of messages.",
+          "A share or chat deleted before its end: a one-way code and the reason, to tell its sender or whoever opens it.",
           "Paid plans: a code derived from an anonymous pass, the plan, its dates and the order number.",
           "Access gifted by the publisher to someone they know: the name or note they attach to it.",
           "Messages you write to us: your message and your email address.",
@@ -835,7 +835,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "Your IP address is not recorded: the server sees it for the time of each request, like any website.",
           "No cookies of ours, no audience measurement, no ads. What the site keeps on your device (browser storage) only serves the service: so it asks for no consent (French Data Protection Act, article 82).",
-          "No log of shares or rooms.",
+          "No log of shares or chats.",
           "The anti-robot check runs in your browser, with no outside service.",
         ],
       },
@@ -844,7 +844,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "On your device",
         list: [
           "Opened content stays in memory; it is never written to the browser's storage.",
-          "Kept encrypted, for the service: the shares you sent (to follow them), your current rooms (to come back to them), your paid plan.",
+          "Kept encrypted, for the service: the shares you sent (to follow them), your current chats (to come back to them), your paid plan.",
           "Without an account, the list of shares is erased when you close the tab.",
           "Your light or dark theme choice is kept on the device; the language follows your browser's.",
         ],
@@ -865,8 +865,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         h: "Why, and for how long",
         p: ["For each processing, what allows it (GDPR, article 6) and how long:"],
         list: [
-          `Shares, rooms and calls: performing the service (article 6.1.b). A share, until its expiry (${Math.max(...PAID.pro.ttlDays)} days at most); a room message, 24 hours at most; a room, until it ends; a call, for the time of the call.`,
-          "A share or room deleted before its end: our legitimate interest in explaining the deletion (article 6.1.f); 30 days at most.",
+          `Shares, chats and calls: performing the service (article 6.1.b). A share, until its expiry (${Math.max(...PAID.pro.ttlDays)} days at most); a chat message, 24 hours at most; a chat, until it ends; a call, for the time of the call.`,
+          "A share or chat deleted before its end: our legitimate interest in explaining the deletion (article 6.1.f); 30 days at most.",
           "Protection against abuse: our legitimate interest (article 6.1.f); in memory only, 48 hours at most.",
           "Reports: our legal obligation (EU Digital Services Act, article 16; GDPR, article 6.1.c); for the time they are handled.",
           "Paid plans: performing the sale (article 6.1.b) and our accounting obligations (article 6.1.c). Unpaid order: 7 days; paid order: 180 days after the plan ends; pass code: 31 days after the plan ends; accounting records: 10 years.",
@@ -910,8 +910,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "autorites",
         h: "Requests from authorities",
         list: [
-          "The content of a share or a room: never, we do not have the key.",
-          "For a link sent to us: we can destroy the share or the room at once.",
+          "The content of a share or a chat: never, we do not have the key.",
+          "For a link sent to us: we can destroy the share or the chat at once.",
         ],
       },
     ],
@@ -923,7 +923,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Purpose",
         p: [
-          "Shhgone lets you send files, photos, videos, voice messages and notes, encrypted on your device, with a link (and a password if you wish), without an account, and talk in temporary rooms (text, voice, video), end-to-end encrypted. These terms apply to any use of the site. By using Shhgone, you accept them.",
+          "Shhgone lets you send files, photos, videos, voice messages and notes, encrypted on your device, with a link (and a password if you wish), without an account, and talk in temporary chats (text, voice, video), end-to-end encrypted. These terms apply to any use of the site. By using Shhgone, you accept them.",
         ],
       },
       {
@@ -937,12 +937,12 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       {
         id: "vente",
         h: "Paid plans: terms of sale",
-        p: ["When they are offered, the Plus and Pro plans are bought on the Plans page. They add space and duration, and let you call without a time limit in a room and give a room a new lifetime; neither adds security."],
+        p: ["When they are offered, the Plus and Pro plans are bought on the Plans page. They add space and duration, and let you call without a time limit in a chat and give a chat a new lifetime; neither adds security."],
         list: [
           "Seller: Shhgone's publisher, a sole trader (see the legal notice). To write to us: Contact page.",
           "To use a plan: a recent browser, with nothing to install; for calls, a microphone, and a camera for video, with your consent in the browser.",
           `Prices: Plus €${PAID.plus.month} for one month or €${PAID.plus.year} for one year; Pro €${PAID.pro.month} for one month or €${PAID.pro.year} for one year. The same price for everyone: your country is neither asked for nor kept.`,
-          `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share and ${jours(PAID.plus.ttlDays, "or")} days; Pro, up to ${formatBytes(PAID.pro.bytes, "en")} and ${jours(PAID.pro.ttlDays, "or")} days; ${MAX_OPENS} opens at most, as on the free plan. Data included: ${PLUS_JETONS}\u00a0GB (Plus) or ${PRO_JETONS}\u00a0GB (Pro) per month (from date to date), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB. Unlimited calls, counting nothing from the included data (a daily anti-abuse cap, which normal use never reaches, applies). Rooms: no limit on their number (on the free plan, 1\u00a0room created a day; joining a room is always unlimited), ${SALONS.plus.places} seats per room, as on the free plan; a room lasts up to ${SALONS.plus.heures / 24} days (Plus) or ${SALONS.pro.heures / 24} days (Pro) instead of ${SALONS.free.heures} hours, each message still being erased at most 24 hours after it arrives; giving a room a new lifetime (“Renew the room”) counts nothing.`,
+          `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share and ${jours(PAID.plus.ttlDays, "or")} days; Pro, up to ${formatBytes(PAID.pro.bytes, "en")} and ${jours(PAID.pro.ttlDays, "or")} days; ${MAX_OPENS} opens at most, as on the free plan. Data included: ${PLUS_JETONS}\u00a0GB (Plus) or ${PRO_JETONS}\u00a0GB (Pro) per month (from date to date), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB. Unlimited calls, counting nothing from the included data (a daily anti-abuse cap, which normal use never reaches, applies). Chats: no limit on their number (on the free plan, 1\u00a0chat created a day; joining a chat is always unlimited), ${SALONS.plus.places} seats per chat, as on the free plan; a chat lasts up to ${SALONS.plus.heures / 24} days (Plus) or ${SALONS.pro.heures / 24} days (Pro) instead of ${SALONS.free.heures} hours, each message still being erased at most 24 hours after it arrives; giving a chat a new lifetime (“Renew the chat”) counts nothing.`,
           "Length: one month or one year, from date to date, starting the day the payment is confirmed. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months.",
           "One-time payment, no automatic renewal: one purchase gives a single period. It is not a subscription: nothing is charged afterwards. When the period ends, the plan stops by itself; you can buy a new one if you wish. Apart from the legal guarantee, a period that has started is not refunded. Before you pay, the Plans page asks you to tick a box by which you ask for the plan to start as soon as you pay and expressly waive your right of withdrawal (French Consumer Code, article L221-28): without it, payment does not start.",
           "Payment: in cryptocurrency only, on the page of the provider OxaPay, to which we send you (until sales open, paid plans are marked “Soon”). The price is set in euros; the payment page converts it into the cryptocurrency you choose, at the current rate, and that amount is only valid for a limited time (the page expires after one hour). OxaPay's fees are paid by us; the network fees of the transaction, which your wallet adds when sending, are paid by you. The plan is active once OxaPay confirms the payment to us, which can take up to an hour. An amount received that is too low, or arrives after the payment page has expired, does not activate the plan: write to us (Contact page) with the order number; we activate the plan once the payment is completed, or refund you.",
@@ -979,8 +979,8 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Moderation",
         p: [
-          "We do not read shares or rooms (they are encrypted on your device) and use no automated moderation tool. The only possible measures are deleting a share or a room: through reports from the people who opened it (rule above), or by the publisher, in person, after a written report that includes the link, or at the request of an authority.",
-          "When the publisher deletes in this way a reported content found not to comply with these terms, whoever opens its link afterwards is told: “This link was removed by Shhgone for use that does not comply with the terms of use.” Members connected to a room at that moment read the same message. To do so, the server keeps for 30 days a code derived from the link, which can neither open it nor recover the content, and the date; nothing else.",
+          "We do not read shares or chats (they are encrypted on your device) and use no automated moderation tool. The only possible measures are deleting a share or a chat: through reports from the people who opened it (rule above), or by the publisher, in person, after a written report that includes the link, or at the request of an authority.",
+          "When the publisher deletes in this way a reported content found not to comply with these terms, whoever opens its link afterwards is told: “This link was removed by Shhgone for use that does not comply with the terms of use.” Members connected to a chat at that moment read the same message. To do so, the server keeps for 30 days a code derived from the link, which can neither open it nor recover the content, and the date; nothing else.",
           "Any decision can be challenged by writing to the address on the Contact page: a person reviews it again.",
         ],
       },
@@ -1061,10 +1061,10 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       },
       {
         id: "salon",
-        h: "From a room",
+        h: "From a chat",
         list: [
-          "In the room's settings, choose “Report this room”, say what is happening, then “Leave and report”: you leave the room, and we count this report for that room, with nothing that identifies you. We cannot read the messages. The room's creator does not have this button: they can destroy it.",
-          "We are notified as soon as a room is reported. For illegal content, also write to us (Contact page) with the room's invitation link: we can close the room right away.",
+          "In the chat's settings, choose “Report this chat”, say what is happening, then “Leave and report”: you leave the chat, and we count this report for that chat, with nothing that identifies you. We cannot read the messages. The chat's creator does not have this button: they can destroy it.",
+          "We are notified as soon as a chat is reported. For illegal content, also write to us (Contact page) with the chat's invitation link: we can close the chat right away.",
         ],
       },
       {
@@ -1133,16 +1133,16 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
 const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
   confidentialite: (p) => ({
     ...p,
-    lede: "Sans compte pour envoyer, recevoir ou rejoindre un salon. Aucun traceur, aucune mesure d'audience, aucune publicité.",
+    lede: "Sans compte pour envoyer, recevoir ou rejoindre une discussion. Aucun traceur, aucune mesure d'audience, aucune publicité.",
     blocks: avecCompte(
       inserer(p.blocks, "Ce que nous ne gardons pas", {
         id: "compte",
         h: "Si vous créez un compte",
         list: [
-          "Pour créer un salon ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
+          "Pour créer une discussion ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
           "Nous gardons la clé publique de chaque passkey et le mois de son ajout, un code à sens unique tiré de votre clé de récupération et de votre pseudo, la date de création (au jour) et de dernière connexion (au mois). Ce sont des données pseudonymes, mais personnelles.",
-          "Votre pseudo, votre photo, votre offre et vos listes « Partages » et « Salons » sont chiffrés sur vos appareils : le service ne peut pas les lire. Jamais un mot de passe de partage.",
-          "Nous savons quels salons votre compte a créés, le temps de leur vie ; jamais quels partages.",
+          "Votre pseudo, votre photo, votre offre et vos listes « Partages » et « Discussions » sont chiffrés sur vos appareils : le service ne peut pas les lire. Jamais un mot de passe de partage.",
+          "Nous savons quelles discussions votre compte a créées, le temps de leur vie ; jamais quels partages.",
           "Une offre payante s'achète avec un compte et lui est reliée : nous savons donc quelle offre votre compte a achetée, et quand. Ce lien sert à l'arrêter si le compte est supprimé ou banni.",
           "Sur cet appareil, vous restez connecté jusqu'à « Se déconnecter », qui efface tout ce que le compte y garde.",
           "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo.",
@@ -1166,16 +1166,16 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       id: "compte",
       h: "Compte",
       p: [
-        "Un compte gratuit sert à créer des salons et à acheter une offre payante (Plus ou Pro) ; partager, ouvrir un lien et rejoindre un salon restent sans compte. Il faut avoir au moins 15 ans.",
+        "Un compte gratuit sert à créer des discussions et à acheter une offre payante (Plus ou Pro) ; partager, ouvrir un lien et rejoindre une discussion restent sans compte. Il faut avoir au moins 15 ans.",
         "Le compte s'ouvre par une passkey ou par la clé de récupération montrée à sa création. Sans passkey ni clé de récupération, le compte ne peut pas être récupéré : nous n'avons aucun moyen de vous le rendre.",
         // compte/bannir.go, effacement.go, pass.go (D42-60, D42-61) : pass rattaché révoqué au bannissement et à la suppression.
-        "Un compte qui crée des salons pour nuire, ou qui ne respecte pas ces conditions, peut être banni. Le bannissement est définitif : ses salons sont fermés et effacés, le compte est supprimé, et l'offre payante (Plus ou Pro) rattachée à ce compte est perdue, sans remboursement. Son pseudo exact et ses passkeys ne peuvent plus servir à un compte ; qui se connecte avec l'une d'elles apprend que le compte a été banni.",
+        "Un compte qui crée des discussions pour nuire, ou qui ne respecte pas ces conditions, peut être banni. Le bannissement est définitif : ses discussions sont fermées et effacées, le compte est supprimé, et l'offre payante (Plus ou Pro) rattachée à ce compte est perdue, sans remboursement. Son pseudo exact et ses passkeys ne peuvent plus servir à un compte ; qui se connecte avec l'une d'elles apprend que le compte a été banni.",
         // compte/effacement.go (D42-61) : le pass rattaché est révoqué à la suppression aussi.
         "Supprimer votre compte arrête aussi l'offre payante (Plus ou Pro) rattachée au compte : elle est perdue, sans remboursement.",
         "Un compte sans connexion pendant 13 mois est effacé, au plus tard au début du 14e mois.",
       ],
     }),
-    "Compte supprimé ou banni : l'offre est rattachée au compte avec lequel vous l'avez achetée (ou dans lequel vous l'avez rangée). Si vous supprimez le compte, ou s'il est banni (voir « Compte » ; le bannissement est définitif), le compte et ses salons sont supprimés et l'offre est perdue, sans remboursement.",
+    "Compte supprimé ou banni : l'offre est rattachée au compte avec lequel vous l'avez achetée (ou dans lequel vous l'avez rangée). Si vous supprimez le compte, ou s'il est banni (voir « Compte » ; le bannissement est définitif), le compte et ses discussions sont supprimés et l'offre est perdue, sans remboursement.",
     ),
   }),
   securite: (p) => ({
@@ -1187,7 +1187,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         "Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte. Rangez-la hors ligne ; si elle a pu être vue, créez-en une nouvelle.",
         "Qui peut utiliser une de vos passkeys (téléphone déverrouillé, gestionnaire de mots de passe) a aussi votre compte.",
         "Sans passkey ni clé de récupération, le compte et ses données sont perdus.",
-        "Un pseudo ne prouve pas une identité : n'importe qui peut choisir le même dans un salon.",
+        "Un pseudo ne prouve pas une identité : n'importe qui peut choisir le même dans une discussion.",
       ],
     }),
   }),
@@ -1201,23 +1201,23 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
   }),  // adminui (Comptes.Bannir) : le compte créateur du salon d'un lien d'invitation peut être banni.
   signaler: (p) => ({
     ...p,
-    blocks: salonBanni(p.blocks, "Pour un contenu illégal, écrivez-nous aussi (page Contact) en joignant le lien d'invitation du salon : nous pouvons fermer le salon et bannir le compte qui l'a créé."),
+    blocks: salonBanni(p.blocks, "Pour un contenu illégal, écrivez-nous aussi (page Contact) en joignant le lien d'invitation de la discussion : nous pouvons fermer la discussion et bannir le compte qui l'a créée."),
   }),
 };
 
 const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
   confidentialite: (p) => ({
     ...p,
-    lede: "No account to send, to receive or to join a room. No trackers, no audience measurement, no ads.",
+    lede: "No account to send, to receive or to join a chat. No trackers, no audience measurement, no ads.",
     blocks: avecCompte(
       inserer(p.blocks, "What we don't keep", {
         id: "compte",
         h: "If you create an account",
         list: [
-          "To create a room or buy a plan, an account with neither email nor password, using a passkey. We ask for no address, no phone number and no name.",
+          "To create a chat or buy a plan, an account with neither email nor password, using a passkey. We ask for no address, no phone number and no name.",
           "We keep each passkey's public key and the month it was added, a one-way code derived from your recovery key and from your nickname, the creation date (to the day) and the last sign-in (to the month). This is pseudonymous data, but personal.",
-          "Your nickname, photo, plan and your “Shares” and “Rooms” lists are encrypted on your devices: the service cannot read them. Never a share's password.",
-          "We know which rooms your account created, for as long as they live; never which shares.",
+          "Your nickname, photo, plan and your “Shares” and “Chats” lists are encrypted on your devices: the service cannot read them. Never a share's password.",
+          "We know which chats your account created, for as long as they live; never which shares.",
           "A paid plan is bought with an account and linked to it: we therefore know which plan your account bought, and when. This link is used to stop it if the account is deleted or banned.",
           "On this device, you stay signed in until “Sign out”, which erases everything the account keeps there.",
           "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname.",
@@ -1241,14 +1241,14 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       id: "compte",
       h: "Account",
       p: [
-        "A free account is used to create rooms and to buy a paid plan (Plus or Pro); sharing, opening a link and joining a room need no account. You must be at least 15.",
+        "A free account is used to create chats and to buy a paid plan (Plus or Pro); sharing, opening a link and joining a chat need no account. You must be at least 15.",
         "The account opens with a passkey or with the recovery key shown when it is created. Without a passkey or the recovery key, the account cannot be recovered: we have no way to give it back to you.",
-        "An account that creates rooms to do harm, or that does not comply with these terms, can be banned. A ban is permanent: its rooms are closed and erased, the account is deleted, and the paid plan (Plus or Pro) tied to that account is lost, with no refund. Its exact nickname and its passkeys can no longer be used for an account; whoever signs in with one of them is told that the account has been banned.",
+        "An account that creates chats to do harm, or that does not comply with these terms, can be banned. A ban is permanent: its chats are closed and erased, the account is deleted, and the paid plan (Plus or Pro) tied to that account is lost, with no refund. Its exact nickname and its passkeys can no longer be used for an account; whoever signs in with one of them is told that the account has been banned.",
         "Deleting your account also stops the paid plan (Plus or Pro) tied to it: it is lost, with no refund.",
         "An account with no sign-in for 13 months is erased, at the latest at the start of the 14th month.",
       ],
     }),
-    "Account deleted or banned: the plan is tied to the account you bought it with (or put it in). If you delete the account, or if it is banned (see “Account”; a ban is permanent), the account and its rooms are deleted and the plan is lost, with no refund.",
+    "Account deleted or banned: the plan is tied to the account you bought it with (or put it in). If you delete the account, or if it is banned (see “Account”; a ban is permanent), the account and its chats are deleted and the plan is lost, with no refund.",
     ),
   }),
   securite: (p) => ({
@@ -1260,7 +1260,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         "Your recovery key is the key to the account: whoever reads it can take over the account. Keep it offline; if it may have been seen, create a new one.",
         "Whoever can use one of your passkeys (unlocked phone, password manager) also has your account.",
         "Without a passkey or the recovery key, the account and its data are lost.",
-        "A nickname does not prove an identity: anyone can pick the same one in a room.",
+        "A nickname does not prove an identity: anyone can pick the same one in a chat.",
       ],
     }),
   }),
@@ -1273,6 +1273,6 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
     ),
   }),  signaler: (p) => ({
     ...p,
-    blocks: salonBanni(p.blocks, "For illegal content, also write to us (Contact page) with the room's invitation link: we can close the room and ban the account that created it."),
+    blocks: salonBanni(p.blocks, "For illegal content, also write to us (Contact page) with the chat's invitation link: we can close the chat and ban the account that created it."),
   }),
 };

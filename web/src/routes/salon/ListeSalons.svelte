@@ -242,6 +242,7 @@
     height: 100%;
     min-height: 0;
     background: var(--bg);
+    container-type: inline-size;
   }
   .tete-liste {
     display: flex;
@@ -362,6 +363,18 @@
   @media (hover: hover) {
     .nouveau:hover {
       background: var(--accent-hover);
+    }
+  }
+  /* Colonne étroite (13 décembre, « Nouvelle discussion » coupé) : le « + » seul, le nom reste
+     dans aria-label. */
+  @container (max-width: 420px) {
+    .nouveau {
+      width: 38px;
+      padding: 0;
+      justify-content: center;
+    }
+    .nouveau .lib {
+      display: none;
     }
   }
   /* Téléphone : rond menthe en bas à droite, au-dessus de la barre d'onglets. */

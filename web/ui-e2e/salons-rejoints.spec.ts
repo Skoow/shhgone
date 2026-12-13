@@ -3,7 +3,7 @@
 // et /rooms revues le 3 décembre (état vide, onglets,
 // dates, boutons). Vrai binaire Go (SHH_SALONS=1, SHH_COMPTES=1), site avec compte
 // (comptes-site.ts), comme salon4.spec.ts. La créatrice sur ordinateur (avec compte, passkey de
-// l'authentificateur virtuel), un membre sur téléphone (avec compte : « Salons » n'existe qu'avec
+// l'authentificateur virtuel), un membre sur téléphone (avec compte : « Discussions » n'existe qu'avec
 // un compte, D42-73 ; déconnexion puis reconnexion), une troisième personne (sans compte : rien
 // n'est gardé) qui entre APRÈS le renommage. Captures test-results/captures/salons-rejoints-*.png (ou
 // SALONS_CAPTURES) à 320, 375, 390, 402 (iPhone 18 Pro, 402 × 874), 430, 768 et 1280 de large,
@@ -119,7 +119,7 @@ async function connecter(page: Page, origin: string, cle: string): Promise<void>
   await expect(ouvert).toBeVisible({ timeout: 30_000 });
 }
 const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
-/** Nombre d'entrées de la base de « Salons » de l'appareil (scellées : seul leur nombre est lu). */
+/** Nombre d'entrées de la base de « Discussions » de l'appareil (scellées : seul leur nombre est lu). */
 const entreesGardees = (page: Page) =>
   page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((ok, ko) => {
@@ -141,21 +141,21 @@ const entreesGardees = (page: Page) =>
 async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string, sansRecharger = false): Promise<void> {
   if (sansRecharger) await allerSansRecharger(page, lien.slice(new URL(lien).origin.length));
   else await page.goto(lien);
-  await champ(page, "Mot de passe du salon").fill(mdp);
+  await champ(page, "Mot de passe de la discussion").fill(mdp);
   await bouton(page, "Continuer").or(bouton(page, "Plus tard")).click();
-  await expect(titre(page, "Un salon qui s'efface")).toBeVisible({ timeout: 30_000 });
+  await expect(titre(page, "Une discussion qui s'efface")).toBeVisible({ timeout: 30_000 });
   // Avec un compte : pas de champ, le salon prend le pseudo du compte (2 décembre).
   const compte = page.locator("[data-pseudo-compte]");
-  await expect(compte.or(champ(page, "Pseudonyme pour ce salon"))).toBeVisible();
-  if (!(await compte.isVisible())) await champ(page, "Pseudonyme pour ce salon").fill(pseudo);
+  await expect(compte.or(champ(page, "Pseudonyme pour cette discussion"))).toBeVisible();
+  if (!(await compte.isVisible())) await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
   // Avec un compte, liste fermée : la note dit que la passkey sera demandée au clic (option a).
   if (await compte.isVisible()) await expect(page.locator("[data-salon-avant-note]")).toBeVisible();
   else await expect(page.locator("[data-salon-avant-note]")).toHaveCount(0);
-  await bouton(page, "Entrer dans le salon").click();
+  await bouton(page, "Entrer dans la discussion").click();
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
 }
 
-test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; captures de /shares et /rooms", async ({ page, shh, browser }) => {
+test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ; captures de /shares et /rooms", async ({ page, shh, browser }) => {
   const r = randomBytes(3).toString("hex");
   const nom1 = `Équipe ${r}`;
   const nom2 = `Famille ${r}`;
@@ -168,10 +168,10 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   // « salon créé ou rejoint liste fermée, puis page rechargée tôt », option a) ; le salon est rangé
   // scellé par K_L, comme liste ouverte, et survit à un rechargement fait avant l'écriture
   // différée du coffre (2 à 12 min).
-  await expect(titre(page, "Créer un salon")).toBeVisible();
+  await expect(titre(page, "Créer une discussion")).toBeVisible();
   await expect(page.locator("[data-salon-avant-note]")).toContainText("Votre passkey vous est d'abord demandée");
-  await champ(page, "Nom du salon (facultatif)").fill(nom1);
-  await bouton(page, "Créer le salon").click();
+  await champ(page, "Nom de la discussion (facultatif)").fill(nom1);
+  await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
   const lien = (await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
@@ -179,7 +179,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   // Liste ouverte par la création : plus de passkey à « Entrer dans le salon ».
   await expect(page.locator("[data-salon-avant-note], [data-salon-avant-refus]")).toHaveCount(0);
   await expect(fil(page)).toBeVisible();
-  await expect(titre(page, "Un salon qui s'efface")).toHaveCount(0);
+  await expect(titre(page, "Une discussion qui s'efface")).toHaveCount(0);
   await expect(nomSalon(page)).toHaveText(nom1, { timeout: 30_000 });
   // Page rechargée tout de suite (nouvelle page : liste rouverte sans passkey, clé gardée 60 min), puis « Salons » : le nom et
   // « Ouvrir le salon » sont là, et le retour d'un clic rend la place sans mot de passe. Aucune
@@ -192,7 +192,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
   await expect(cartes(page).locator("[data-room-name]")).toHaveText(nom1);
   await cartes(page).locator("button[data-room-open]").click();
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
-  await expect(champ(page, "Mot de passe du salon")).toHaveCount(0);
+  await expect(champ(page, "Mot de passe de la discussion")).toHaveCount(0);
   await expect(nomSalon(page)).toHaveText(nom1, { timeout: 30_000 });
 
   const ctxB = await (browser as Browser).newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
@@ -226,14 +226,14 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await expect(cartes(pageB).locator("[data-room-name]")).toHaveText(nom1);
     await cartes(pageB).locator("button[data-room-open]").click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
-    await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
+    await expect(champ(pageB, "Mot de passe de la discussion")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom1, { timeout: 30_000 });
     await expect(pageB.locator("[data-salon-renommer]")).toHaveCount(0);
     await expect(pageB.getByRole("button", { name: /^(Renommer|Nommer) le salon$/ })).toHaveCount(0);
 
     // --- L'admin renomme : vu par le membre déjà présent ------------------------------------------
-    await page.getByRole("button", { name: "Renommer le salon", exact: true }).click();
-    const saisieNom = page.getByLabel("Nom du salon", { exact: true });
+    await page.getByRole("button", { name: "Renommer la discussion", exact: true }).click();
+    const saisieNom = page.getByLabel("Nom de la discussion", { exact: true });
     await saisieNom.fill("");
     await page.getByRole("button", { name: "Enregistrer le nom", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Le nom ne peut pas être vide" })).toBeVisible();
@@ -256,7 +256,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
 
     // --- Salons du membre : le salon rejoint, son nom, sans couronne ; retour d'un clic -------
     await pageB.goto(shh.origin + "/rooms");
-    await expect(titre(pageB, "Salons")).toBeVisible();
+    await expect(titre(pageB, "Discussions")).toBeVisible();
     // Nouvelle page : liste rouverte sans passkey si une activité a eu lieu depuis moins de 60 min
     // (« Garder 60 min », décision du 6 décembre), sinon un geste avec la passkey du compte.
     await confirmerSalons(pageB);
@@ -275,7 +275,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     expect(await axe(pageB)).toEqual([]);
     await sB.locator("button[data-room-open]").click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
-    await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
+    await expect(champ(pageB, "Mot de passe de la discussion")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom2);
 
     // --- Salons de l'admin : couronne « Vous êtes l'admin » seulement sur le salon créé -------
@@ -309,7 +309,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     // mot de passe propose d'abord la passkey du compte (décision du 6 décembre, campagne
     // d'essais) ; le mot de passe reste le repli. Un geste : la place revient, sans mot de passe.
     await pageB.goto(lien);
-    await expect(champ(pageB, "Mot de passe du salon")).toBeVisible({ timeout: 30_000 });
+    await expect(champ(pageB, "Mot de passe de la discussion")).toBeVisible({ timeout: 30_000 });
     await expect(pageB.locator("[data-rooms-confirm]")).toContainText("Reprendre ma place");
     await expect(pageB.locator("[data-room-password-fallback]")).toBeVisible();
     await expect(pageB.locator("main")).not.toContainText(nom2);
@@ -317,7 +317,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     expect(await axe(pageB)).toEqual([]);
     await pageB.locator("button[data-rooms-confirm-go]").click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
-    await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
+    await expect(champ(pageB, "Mot de passe de la discussion")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom2);
     // Encore 61 min au serveur : la carte revient (la clé gardée ne sert plus), un geste.
     decalageB = 2 * 61 * 60_000;
@@ -344,7 +344,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await photo(pageB, "deconnecte-tel");
     // Le lien d'invitation seul redemande le mot de passe (aucun retour gardé).
     await pageB.goto(lien);
-    await expect(champ(pageB, "Mot de passe du salon")).toBeVisible({ timeout: 30_000 });
+    await expect(champ(pageB, "Mot de passe de la discussion")).toBeVisible({ timeout: 30_000 });
     // Reconnexion depuis une autre connexion (autre réseau), comme une personne qui change de wifi.
     await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.34" });
     await connecter(pageB, shh.origin, cleB);
@@ -355,7 +355,7 @@ test("nom du salon, salons rejoints dans Salons, confirmation par passkey ; capt
     await expect(cartes(pageB).locator("[data-room-name]")).toHaveText(nom2);
     await cartes(pageB).locator("button[data-room-open]").click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
-    await expect(champ(pageB, "Mot de passe du salon")).toHaveCount(0);
+    await expect(champ(pageB, "Mot de passe de la discussion")).toHaveCount(0);
 
     // --- Captures : /shares (vide) et /rooms, toutes largeurs, FR et EN ---------------------------
     // Captures depuis une autre connexion encore (la session du compte suit la personne).
