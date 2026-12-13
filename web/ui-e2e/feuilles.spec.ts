@@ -74,8 +74,9 @@ async function position(dlg: Locator): Promise<{ haut: number; attendu: number; 
 }
 
 // Point B (9 décembre) : sur téléphone, toutes les fenêtres s'ouvrent à la même hauteur
-// (--haut-carte, comme les cartes de message), titre centré : liste d'ajout, éditeur de texte,
-// options, confirmation.
+// (--haut-carte, comme les cartes de message), titre centré : liste d'ajout, options, confirmation.
+// Plus de Note ni de Vocal dans les partages (13 décembre) : plus d'éditeur de texte à vérifier ; le
+// contenu est un fichier texte choisi par « Fichiers ».
 test("fenêtres du téléphone : même hauteur (--haut-carte), titre centré", async ({ page, shh, browserName }) => {
   mkdirSync(SHOTS, { recursive: true });
   await page.goto(shh.origin + "/");
@@ -93,12 +94,10 @@ test("fenêtres du téléphone : même hauteur (--haut-carte), titre centré", a
   await page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first().click();
   const ajout = page.getByRole("dialog", { name: "Ajouter" });
   await verifier("ajout", ajout);
-  await ajout.getByRole("button", { name: /^Note/ }).click();
-  const texte = page.getByRole("dialog", { name: "Nouveau texte" });
-  await verifier("texte", texte);
-  await texte.getByLabel("Contenu").fill("Note");
-  await texte.getByRole("button", { name: "Ajouter" }).click();
-  await expect(texte).toBeHidden();
+  const chooser = page.waitForEvent("filechooser");
+  await ajout.getByRole("button", { name: /^Fichiers/ }).click();
+  await (await chooser).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("Note", "utf8") });
+  await expect(page.locator("[data-row]")).toHaveCount(1);
   await page.getByRole("button", { name: /^Options/ }).click();
   const options = page.getByRole("dialog", { name: "Options" });
   await verifier("options", options);
@@ -110,5 +109,5 @@ test("fenêtres du téléphone : même hauteur (--haut-carte), titre centré", a
   await done.scrollIntoViewIfNeeded();
   await done.click();
   await verifier("confirmation", page.getByRole("dialog", { name: "Nouveau partage" }));
-  expect(vues).toEqual(["ajout", "texte", "options", "confirmation"]);
+  expect(vues).toEqual(["ajout", "options", "confirmation"]);
 });

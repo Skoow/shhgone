@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "./fixtures";
-import { file, freshPage, noteRow, sendShare, settle, unlock } from "./open-helpers";
+import { file, legacyNoteRow, legacyShare, settle, unlock } from "./open-helpers";
 import { openFilePicker } from "./send-helpers";
 
 test.use({ locale: "fr-FR" });
@@ -51,11 +51,11 @@ test("envoi : cadenas gris tant que le segment n'est pas confirmé, vert après 
   await page.screenshot({ path: `${SHOTS5}composeur-cadenas-${isMobile ? 390 : 1440}.png` });
 });
 
-test("réception : ouvert vert pour le texte (manifeste vérifié) ; fichier fermé gris avant lecture, ouvert vert seulement une fois lu en entier", async ({ page, shh, browser, isMobile }) => {
+test("réception : ouvert vert pour le texte (manifeste vérifié) ; fichier fermé gris avant lecture, ouvert vert seulement une fois lu en entier", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
-  const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("contrat.pdf")] });
-  await s.ctx.close();
+  // Plus de Note ni de Vocal dans les partages (13 décembre) : un lien déjà envoyé avec une note
+  // s'ouvre toujours ; partage fait par le client de transfert (l'interface ne sait plus en créer).
+  const sent = await legacyShare(shh.origin, { note: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("contrat.pdf")] });
   await page.addInitScript(() => {
     const w = window as unknown as Record<string, unknown>;
     w.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async () => undefined, close: async () => undefined, abort: async () => undefined }) });
@@ -63,7 +63,7 @@ test("réception : ouvert vert pour le texte (manifeste vérifié) ; fichier fer
   if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(sent.link);
   await unlock(page, sent.password);
-  const note = noteRow(page); // la ligne ne montre que le titre (D41-37)
+  const note = legacyNoteRow(page); // la ligne ne montre que le titre (D41-37)
   const noteLock = note.locator('[data-lock="open"] button');
   await expect(noteLock).toHaveAccessibleName("Déchiffré et vérifié");
   // Bulle : au survol (souris) ou à l'appui (tactile, bascule) ; Échap la ferme.

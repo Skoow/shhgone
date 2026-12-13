@@ -39,7 +39,8 @@ test("listes compactes : groupes, icônes par format, types, tailles, temps esti
   await unlock(page, sent.password);
 
   const heads = await page.locator("section.group h2").allTextContents();
-  expect(heads).toEqual(["Texte", "Photos", "Vidéos", "Audio et vocaux", "Documents", "Archives", "Autres"]);
+  // Plus de Note ni de Vocal dans les partages (13 décembre) : le texte part en « note.txt » (Documents).
+  expect(heads).toEqual(["Photos", "Vidéos", "Audio et vocaux", "Documents", "Archives", "Autres"]);
   // Chaque en-tête : nombre et taille cumulée.
   await expect(page.locator('[data-group="photos"] .gm:not(.eta)')).toHaveText(/^4 · /);
   // Une icône de format par ligne, avec son étiquette.
@@ -54,9 +55,9 @@ test("listes compactes : groupes, icônes par format, types, tailles, temps esti
   expect(await fmt("trap.svg")).toBe("SVG");
   await expect(row(page, "contrat.pdf")).toContainText("Document PDF");
   // Empreinte SHA-256 : au même endroit que chez l'expéditeur, celle des octets
-  // envoyés, lue dans le manifeste chiffré ; aucune pour la note.
+  // envoyés, lue dans le manifeste chiffré ; le fichier texte a la sienne.
   for (const n of NAMES) await expect(row(page, n).locator(`[data-sha256="${sha(await sentBytes(n))}"]`)).toHaveCount(1);
-  await expect(page.locator('[data-group="texte"] [data-sha256]')).toHaveCount(0);
+  await expect(row(page, "note.txt").locator(`[data-sha256="${sha(Buffer.from(TEXT, "utf8"))}"]`)).toHaveCount(1);
   // Aucune estimation avant un débit mesuré dans cette session.
   await expect(row(page, "contrat.pdf")).not.toContainText(/env\.\s/);
   await expect(page.locator(".sum")).not.toContainText("(estimation)");
@@ -226,7 +227,8 @@ test("visionneuse en panneau : précédent, suivant, Début, Fin, Échap rend le
   const dlg = page.getByRole("dialog");
   await expect(dlg).toHaveAttribute("aria-roledescription", "carousel");
   await expect(dlg.getByRole("heading")).toHaveText("foret-brume.jpg");
-  await expect(dlg.locator(".count")).toHaveText("2 / 7"); // la note est la première
+  // Plus de Note dans les partages (13 décembre) : le texte « note.txt » est dans Documents, après les photos.
+  await expect(dlg.locator(".count")).toHaveText("1 / 7");
   await expect(dlg.locator("img")).toBeVisible();
   // Un panneau, pas toute la page.
   const box = (await dlg.boundingBox())!;
@@ -238,8 +240,10 @@ test("visionneuse en panneau : précédent, suivant, Début, Fin, Échap rend le
   await expect(dlg.getByRole("heading")).toHaveText("lac-gele.jpg");
   await page.keyboard.press("End");
   await expect(dlg.getByRole("heading")).toHaveText("contrat.pdf"); // les documents viennent en dernier (CLEAN5 : PDF visible)
-  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowLeft"); // le fichier texte, juste avant, dans Documents
   await expect(dlg.locator("pre")).toHaveText(TEXT);
+  await page.keyboard.press("Home");
+  await expect(dlg.getByRole("heading")).toHaveText("foret-brume.jpg");
   await page.keyboard.press("ArrowLeft"); // déjà au début : rien
   await expect(dlg.locator(".count")).toHaveText("1 / 7");
   // Balayage au doigt (événements de pointeur tactiles) : élément suivant, puis fermeture vers le bas.
@@ -252,7 +256,7 @@ test("visionneuse en panneau : précédent, suivant, Début, Fin, Échap rend le
       el.dispatchEvent(new PointerEvent("pointerup", { ...o, clientX: o.clientX + x!, clientY: o.clientY + y! }));
     }, [dx, dy]);
   await swipe(-80, 4);
-  await expect(dlg.getByRole("heading")).toHaveText("foret-brume.jpg");
+  await expect(dlg.getByRole("heading")).toHaveText("lac-gele.jpg");
   await page.keyboard.press("Escape");
   await expect(dlg).toHaveCount(0);
   await expect(voir).toBeFocused();
@@ -293,9 +297,10 @@ test("archive .zip sans sélecteur : confirmation des fichiers à risque, archiv
     execFileSync("python3", ["-I", "-c", "import sys,zipfile,hashlib,json;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;print(json.dumps({i.filename:hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist()}))", p]).toString(),
   ) as Record<string, string>;
   for (const n of NAMES) expect(out[n], n).toBe(sha(await sentBytes(n)));
-  // La note n'est jamais téléchargée : pas dans l'archive.
-  expect(Object.keys(out)).toHaveLength(NAMES.length);
-  expect(Object.keys(out).some((k) => k.endsWith(".txt"))).toBe(false);
+  // Plus de Note dans les partages (13 décembre) : le texte est un fichier « note.txt », dans
+  // l'archive comme les autres (une note d'un ancien partage n'y va jamais : voice.spec.ts).
+  expect(out["note.txt"]).toBe(sha(Buffer.from(TEXT, "utf8")));
+  expect(Object.keys(out)).toHaveLength(NAMES.length + 1);
 });
 
 test("« voir seulement » : aucune action de téléchargement ni de copie dans tout le DOM, visionneuse comprise ; mention honnête", async ({ page, shh, browser }) => {
@@ -341,9 +346,9 @@ test("« voir seulement » renforcé : impression bloquée, copie et coupe bloqu
   await page.emulateMedia({ media: "screen" });
   await expect(page.locator("li.row").first()).toBeVisible();
 
-  // Note : sélection impossible, copier et couper refusés, texte toujours dans l'arbre d'accessibilité.
-  const name = (await page.locator("li.row .name").first().textContent()) ?? "";
-  await page.getByRole("button", { name: `Voir ${name}` }).click();
+  // Texte : sélection impossible, copier et couper refusés, texte toujours dans l'arbre d'accessibilité.
+  // Plus de Note ni de Vocal dans les partages (13 décembre) : le texte est le fichier « note.txt ».
+  await page.getByRole("button", { name: "Voir note.txt" }).click();
   const pre = viewer.locator("pre[dir=auto]");
   await expect(pre).toHaveText(TEXT);
   await expect(pre).toHaveCSS("user-select", "none");
@@ -386,7 +391,7 @@ test("« voir seulement » renforcé : impression bloquée, copie et coupe bloqu
   expect(await video.evaluate((e) => ["contextmenu", "dragstart"].map((t) => { const ev = new Event(t, { bubbles: true, cancelable: true }); e.dispatchEvent(ev); return ev.defaultPrevented; }))).toEqual([true, true]);
   await page.keyboard.press("Escape");
 
-  // Téléchargement permis : la liste s'imprime, la note se sélectionne et se copie.
+  // Téléchargement permis : la liste s'imprime, le texte (« note.txt ») se sélectionne et se copie.
   const s2 = await freshPage(browser);
   const sent2 = await sendShare(s2.page, shh.origin + "/", { text: TEXT, files: [file("foret-brume.jpg")] });
   await s2.ctx.close();
@@ -397,8 +402,7 @@ test("« voir seulement » renforcé : impression bloquée, copie et coupe bloqu
   await p2.emulateMedia({ media: "print" });
   await expect(p2.locator("li.row").first()).toBeVisible();
   await p2.emulateMedia({ media: "screen" });
-  const name2 = (await p2.locator("li.row .name").first().textContent()) ?? "";
-  await p2.getByRole("button", { name: `Voir ${name2}` }).click();
+  await p2.getByRole("button", { name: "Voir note.txt" }).click();
   const pre2 = p2.getByRole("dialog").locator("pre[dir=auto]");
   await expect(pre2).toHaveText(TEXT);
   await expect(pre2).not.toHaveCSS("user-select", "none");

@@ -238,7 +238,6 @@ test.describe("fr-FR", () => {
       t.setData("text/plain", "collé pendant l'envoi");
       document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: t, bubbles: true, cancelable: true }));
     });
-    await expect(page.getByRole("dialog", { name: "Nouveau texte" })).toHaveCount(0);
     await page.getByRole("button", { name: "Annuler", exact: true }).click();
     await expect(page.getByText("Annuler l'envoi ? Le lien ne sera pas créé ; vos éléments restent dans la liste.")).toBeVisible();
     await page.getByRole("button", { name: "Annuler l'envoi" }).click();
@@ -249,7 +248,8 @@ test.describe("fr-FR", () => {
     await expect.poll(() => m.link()).toBeDefined();
     // Spec §41.14 : le brouillon reste (les éléments sont toujours là) ; vider la liste l'efface.
     expect(await gone(m.link()!, shh.origin)).toBe(false);
-    for (const name of ["doc.bin", "Note"]) {
+    // Plus de Note ni de Vocal dans les partages (13 décembre) : le texte part en « note.txt ».
+    for (const name of ["doc.bin", "note.txt"]) {
       const direct = page.getByRole("button", { name: new RegExp(`^Supprimer ${name}`) }).first();
       if (await direct.isVisible()) await direct.click();
       else {
@@ -437,7 +437,7 @@ test.describe("captures 390", () => {
     await addRealFile(page, "anniversaire-lou.webm");
     await addFile(page, "releve-annuel.bin", 9 * MIB);
     await sendButton(page).click();
-    // Note, photo, vidéo : un segment chacune ; relevé : 3 (spec §41.14, D41-37).
+    // Texte (fichier « note.txt »), photo, vidéo : un segment chacune ; relevé : 3 (spec §41.14, D41-37).
     await expect(page.getByText(/^Blocs reçus par le serveur\s: \d \/ 6$/)).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(800);
     await capture(page, "seal-progress-390");

@@ -381,17 +381,18 @@ test.describe("en-US", () => {
 
   test("Link ready in English ; capture", async ({ page, shh }) => {
     test.setTimeout(120_000);
-    // « Start » mène à la page d'envoi (D41-37) ; puis « Add » (téléphone) ou « Create here » (ordinateur).
+    // « Start » mène à la page d'envoi (D41-37) ; puis « Add › Files » (téléphone) ou la zone de dépôt
+    // (ordinateur). Plus de Note ni de Vocal dans les partages (13 décembre) : un fichier texte.
     await page.goto(shh.origin + "/send");
     const add = page.getByRole("button", { name: /^Add/ }).or(page.locator(".dropzone")).filter({ visible: true }).first();
     await expect(add).toBeVisible();
+    const chooser = page.waitForEvent("filechooser");
     if (await page.getByRole("button", { name: /^Add/ }).filter({ visible: true }).first().isVisible()) {
       await page.getByRole("button", { name: /^Add/ }).filter({ visible: true }).first().click();
-      await page.getByRole("dialog", { name: "Add" }).getByRole("button", { name: /^Note/ }).click();
-    } else await page.getByRole("group", { name: "Create here" }).getByRole("button", { name: "Note", exact: true }).click();
-    const dlg = page.getByRole("dialog");
-    await dlg.locator("textarea").fill("The door code is 4471.");
-    await dlg.getByRole("button", { name: "Add", exact: true }).click();
+      await page.getByRole("dialog", { name: "Add" }).getByRole("button", { name: /^Files/ }).click();
+    } else await page.locator(".dropzone").click();
+    await (await chooser).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("The door code is 4471.", "utf8") });
+    await expect(page.locator("[data-row]")).toHaveCount(1);
     await protectOn(page); // D42-28 : mot de passe désactivé par défaut
     await page.getByRole("button", { name: "Encrypt and send" }).click();
     await expect(page.getByRole("heading", { name: "Link ready" })).toBeVisible({ timeout: 60_000 });

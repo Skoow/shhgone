@@ -23,13 +23,14 @@ test("composeur : icônes en couleur, menu « … », aperçu par l'icône, Nett
 
   // Icônes : une teinte par famille, libellé toujours écrit.
   const tone = async (name: string) => row(page, name).locator("svg.fi").getAttribute("data-tone");
-  for (const [n, t] of [["contrat.pdf", "pdf"], ["budget-2026.xlsx", "sheet"], ["archive.zip", "archive"], ["plage-nuit.jpg", "image"], ["anniversaire-lou.webm", "video"], ["vocal.ogg", "audio"], ["Note", "doc"]] as const) expect(await tone(n), n).toBe(t);
+  for (const [n, t] of [["contrat.pdf", "pdf"], ["budget-2026.xlsx", "sheet"], ["archive.zip", "archive"], ["plage-nuit.jpg", "image"], ["anniversaire-lou.webm", "video"], ["vocal.ogg", "audio"], ["note.txt", "doc"]] as const) expect(await tone(n), n).toBe(t);
   for (const lb of await page.locator("[data-row] svg.fi text").allTextContents()) expect(lb.trim()).not.toBe("");
   // Phrase des noms : plus sous la liste ; icône à côté du titre, avec sa bulle.
   await expect(page.locator(".trust")).toHaveCount(0);
   await expect(page.locator(".tt [data-names-tip]")).toHaveAccessibleName("Les noms de fichiers sont chiffrés aussi : nous ne pouvons pas les lire.");
-  // Aperçu par l'icône : photo, vidéo, son, note ; jamais le PDF ni l'archive.
-  for (const n of ["plage-nuit.jpg", "anniversaire-lou.webm", "vocal.ogg", "Note"]) await expect(row(page, n).locator("[data-preview]"), n).toHaveCount(1);
+  // Aperçu par l'icône : photo, vidéo, son, texte ; jamais le PDF ni l'archive.
+  // Plus de Note ni de Vocal dans les partages (13 décembre) : le texte est un fichier « note.txt ».
+  for (const n of ["plage-nuit.jpg", "anniversaire-lou.webm", "vocal.ogg", "note.txt"]) await expect(row(page, n).locator("[data-preview]"), n).toHaveCount(1);
   for (const n of ["contrat.pdf", "archive.zip", "budget-2026.xlsx"]) await expect(row(page, n).locator("[data-preview]"), n).toHaveCount(0);
   await settle(page);
   expect(await axe(page)).toEqual([]);

@@ -28,8 +28,8 @@ afterEach(async () => {
 describe("ordre alphabétique des menus", () => {
   it("barre du haut : menus et leurs entrées, en français puis en anglais", async () => {
     for (const [lang, haut, envoyer, securite] of [
-      ["fr", ["Envoyer", "Offres", "Sécurité"], ["Fichiers", "Note", "Photo ou vidéo", "Vocal"], ["Ce que voit le serveur", "Comment ça marche", "Confidentialité", "Sécurité en détail", "Signaler un abus"]],
-      ["en", ["Plans", "Security", "Send"], ["Files", "Note", "Photo or video", "Voice"], ["How it works", "Privacy", "Report abuse", "Security in detail", "What the server sees"]],
+      ["fr", ["Envoyer", "Offres", "Sécurité"], ["Fichiers", "Photo ou vidéo"], ["Ce que voit le serveur", "Comment ça marche", "Confidentialité", "Sécurité en détail", "Signaler un abus"]],
+      ["en", ["Plans", "Security", "Send"], ["Files", "Photo or video"], ["How it works", "Privacy", "Report abuse", "Security in detail", "What the server sees"]],
     ] as const) {
       await setLang(lang);
       show(TopNav);

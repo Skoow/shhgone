@@ -2,8 +2,8 @@
 // écrites en \u202f ; un test (i18n.test.ts) vérifie qu'aucune ponctuation haute n'en manque.
 export const fr = {
   "hero.title": "Un lien chiffré, puis ça s'efface.",
-  "hero.lede2.salon": "Fichiers, {voice}, {notes} et un {room}\u202f: tout est chiffré sur votre appareil. Il faut le lien pour ouvrir, et le mot de passe s'il y en a un.",
-  "hero.lede2": "Fichiers, {voice}, {notes} et bientôt un {room}\u202f: tout est chiffré sur votre appareil. Il faut le lien pour ouvrir, et le mot de passe s'il y en a un.",
+  "hero.lede2.salon": "Fichiers, photos, vidéos et une {room}\u202f: tout est chiffré sur votre appareil. Il faut le lien pour ouvrir, et le mot de passe s'il y en a un.",
+  "hero.lede2": "Fichiers, photos, vidéos et bientôt une {room}\u202f: tout est chiffré sur votre appareil. Il faut le lien pour ouvrir, et le mot de passe s'il y en a un.",
   "hero.lede.voice": "messages vocaux",
   "hero.lede.notes": "notes",
   "hero.lede.room": "discussion",
@@ -286,6 +286,7 @@ export const fr = {
   "compose.name.photo": "Photo {n}",
   "compose.name.video": "Vidéo {n}",
   "compose.name.pasted": "Image collée {n}",
+  "compose.name.texteColle": "Texte collé {n}",
   "compose.name.voice": "Mémo vocal {n}",
   "compose.block.vide": "Ajoutez au moins un élément.",
   "compose.block.trop_gros": "Le total dépasse {max}. Supprimez des éléments.",

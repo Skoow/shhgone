@@ -51,7 +51,8 @@ test.describe("barre du haut (ordinateur)", () => {
     await expect(first).toBeFocused();
     expect(await first.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");
     await page.keyboard.press("ArrowDown");
-    await expect(page.getByRole("button", { name: /^Note / })).toBeFocused();
+    // Plus de Note ni de Vocal dans les partages (13 décembre) : Fichiers, puis Photo ou vidéo.
+    await expect(page.getByRole("button", { name: /^Photo ou vidéo / })).toBeFocused();
     expect(await axe(page)).toEqual([]);
     await page.keyboard.press("Escape");
     await expect(share).toHaveAttribute("aria-expanded", "false");
@@ -70,23 +71,26 @@ test.describe("barre du haut (ordinateur)", () => {
     await expect(sec).toHaveAttribute("aria-expanded", "false");
   });
 
-  test("Envoyer › Note ouvre l'éditeur ; Sécurité › Ce que voit le serveur descend à la carte du serveur ; Offres", async ({ page, shh }) => {
+  // Plus de Note ni de Vocal dans les partages (13 décembre) : « Envoyer › Fichiers » à la place de
+  // « Envoyer › Note » (l'éditeur de note n'existe plus).
+  test("Envoyer › Fichiers ouvre le sélecteur ; Sécurité › Ce que voit le serveur descend à la carte du serveur ; Offres", async ({ page, shh }) => {
     await page.goto(shh.origin + "/");
     await page.getByRole("navigation", { name: "Menu principal" }).getByRole("button", { name: "Envoyer", exact: true }).click();
-    await page.getByRole("button", { name: /^Note / }).click();
-    await expect(page.getByRole("dialog", { name: "Nouveau texte" })).toBeVisible();
-    await page.keyboard.press("Escape");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: /^Fichiers / }).click();
+    await chooser;
     await page.getByRole("button", { name: "Sécurité" }).click();
     await page.locator("[data-nav-item]").filter({ hasText: "Ce que voit le serveur" }).click();
     await expect(page.locator("#priv-title")).toBeFocused();
     await expect(page.locator("#serveur [data-key-note]")).toBeAttached();
     await page.getByRole("link", { name: "Offres", exact: true }).click();
     await expect(page).toHaveURL(shh.origin + "/pricing");
-    // Ailleurs que sur l'accueil : « Envoyer › Note » mène à la page d'envoi.
+    // Ailleurs que sur l'accueil : « Envoyer › Fichiers » mène à la page d'envoi (le sélecteur,
+    // ouvert après le chargement, n'a plus le geste de la personne : il n'est pas attendu ici).
     await page.getByRole("navigation", { name: "Menu principal" }).getByRole("button", { name: "Envoyer", exact: true }).click();
-    await page.getByRole("button", { name: /^Note / }).click();
+    await page.getByRole("button", { name: /^Fichiers / }).click();
     await expect(page).toHaveURL(shh.origin + "/send");
-    await expect(page.getByRole("dialog", { name: "Nouveau texte" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Votre partage" })).toBeVisible();
   });
 });
 

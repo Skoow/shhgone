@@ -1,9 +1,11 @@
 // Caméra et micro dans l'interface (Q-REC1 acceptée), comme une app photo : un seul « Photo ou
 // vidéo », bascule Photo / Vidéo, déclencheur, avant / arrière, vignette « Galerie ». Photo par
-// <canvas>, vidéo et vocal par MediaRecorder (fausse caméra de Chromium), minuteur « 0:01 / 5:00
+// <canvas>, vidéo par MediaRecorder (fausse caméra de Chromium), minuteur « 0:01 / 5:00
 // maximum », nom du navigateur et dates effacés. Chaque prise arrive dans le composeur ; les
 // pistes sont toutes arrêtées à la sortie. Refus et API absente : message clair, repli sur le
 // sélecteur du système. En-têtes : camera=(self) sur la page seulement.
+// Plus de Note ni de Vocal dans les partages (13 décembre) : tests du vocal enregistré et du vocal
+// au format inattendu retirés ; « pas de vocal » reste vérifié dans la feuille « Ajouter ».
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { enterComposer } from "./send-helpers";
@@ -37,7 +39,7 @@ const liveTracks = (page: Page) =>
 const opened = (page: Page) => page.evaluate(() => (window as unknown as { __streams: MediaStream[] }).__streams.length);
 
 /** Téléphone : « Commencer » (page d'envoi, D41-37) puis feuille « Ajouter » ; ordinateur : tuile de l'accueil. */
-async function pick(page: Page, name: "Photo ou vidéo" | "Vocal") {
+async function pick(page: Page, name: "Photo ou vidéo") {
   if (!(await page.getByRole("group", { name: "Créer sur place" }).isVisible().catch(() => false))) await enterComposer(page);
   const add = page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first();
   if (await add.isVisible().catch(() => false)) {
@@ -136,26 +138,6 @@ test("vignette « Galerie » : caméra éteinte, sélecteur photos et vidéos du
   expect(await liveTracks(page)).toBe(0);
 });
 
-test("vocal enregistré → ajouté (Audio et vocaux) ; micro seul, jamais la caméra", async ({ page, shh }) => {
-  test.setTimeout(60_000);
-  await spyStreams(page);
-  await page.goto(shh.origin + "/");
-  await pick(page, "Vocal");
-  const rec = page.getByRole("dialog", { name: "Enregistrer un vocal" });
-  const start = rec.getByRole("button", { name: "Démarrer l'enregistrement" });
-  await expect(start).toBeEnabled({ timeout: 15_000 });
-  await expect(rec.getByRole("button", { name: "Galerie" })).toHaveCount(0);
-  await expect(rec.getByRole("group", { name: "Photo ou vidéo" })).toHaveCount(0);
-  expect(await page.evaluate(() => (window as unknown as { __streams: MediaStream[] }).__streams.every((s) => s.getVideoTracks().length === 0))).toBe(true);
-  await start.click();
-  await expect(rec.locator("[data-timer]")).toContainText("/ 30:00\u202fmax");
-  await page.waitForTimeout(1200);
-  await rec.getByRole("button", { name: "Arrêter l'enregistrement" }).click();
-  await rec.getByRole("button", { name: "Valider" }).click();
-  await expect(page.locator("[data-row]").filter({ hasText: "Vocal 1" })).toBeVisible();
-  expect(await liveTracks(page)).toBe(0);
-});
-
 test("fermer sans prendre : rien n'est ajouté, toutes les pistes s'arrêtent", async ({ page, shh }) => {
   await spyStreams(page);
   await page.goto(shh.origin + "/");
@@ -222,7 +204,7 @@ test("permission refusée : message clair, repli sur l'appareil photo du systèm
   expect(await fc.element().getAttribute("accept")).toBe("image/*");
 });
 
-test("API absente : « Photo ou vidéo » ouvre directement la galerie ; pas de vocal", async ({ page, shh }) => {
+test("API absente : « Photo ou vidéo » ouvre directement la galerie", async ({ page, shh }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "mediaDevices", { value: undefined, configurable: true });
   });
@@ -231,7 +213,7 @@ test("API absente : « Photo ou vidéo » ouvre directement la galerie ; pas de 
   test.skip(!(await add.isVisible()), "feuille d'ajout : téléphone");
   await add.click();
   const sheet = page.getByRole("dialog", { name: "Ajouter" });
-  await expect(sheet.getByRole("button", { name: /^Vocal/ })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: /^(Vocal|Note)/ })).toHaveCount(0); // plus dans les partages (13 décembre)
   const media = sheet.getByRole("button", { name: /^Photo ou vidéo/ });
   await expect(media).toContainText("Depuis votre galerie");
   const chooser = page.waitForEvent("filechooser");
@@ -247,53 +229,6 @@ test("en-têtes : caméra et micro permis à la page, jamais au cadre PDF", asyn
   const f = await page.request.get(shh.origin + "/pdf-frame.html");
   expect(f.headers()["permissions-policy"]).toMatch(/^microphone=\(\), camera=\(\), publickey-credentials-create=\(\), publickey-credentials-get=\(\), geolocation=\(\), /);
 });
-
-// Un format que le nettoyage ne reconnaît pas ne part plus en silence. Le premier
-// morceau de MediaRecorder est préfixé de 4 octets nuls : ni WebM ni MP4 pour strip-capture.
-for (const keep of [true, false]) {
-  test(`vocal au format inattendu : averti, ${keep ? "« Garder tel quel » l'ajoute" : "« Annuler » n'ajoute rien"}`, async ({ page, shh }) => {
-    test.setTimeout(60_000);
-    await spyStreams(page);
-    await page.addInitScript(() => {
-      const proto = window.MediaRecorder?.prototype;
-      const d = proto && Object.getOwnPropertyDescriptor(proto, "ondataavailable");
-      if (!d?.set || !d.get) return;
-      const { set, get } = d;
-      Object.defineProperty(proto, "ondataavailable", {
-        configurable: true,
-        get() {
-          return get.call(this);
-        },
-        set(f: ((e: BlobEvent) => void) | null) {
-          let first = true;
-          set.call(
-            this,
-            f &&
-              ((e: BlobEvent) => {
-                const data = first ? new Blob([new Uint8Array(4), e.data], { type: e.data.type }) : e.data;
-                first = false;
-                f({ data } as BlobEvent);
-              }),
-          );
-        },
-      });
-    });
-    await page.goto(shh.origin + "/");
-    await pick(page, "Vocal");
-    const rec = page.getByRole("dialog", { name: "Enregistrer un vocal" });
-    const start = rec.getByRole("button", { name: "Démarrer l'enregistrement" });
-    await expect(start).toBeEnabled({ timeout: 15_000 });
-    await start.click();
-    await page.waitForTimeout(1200);
-    await rec.getByRole("button", { name: "Arrêter l'enregistrement" }).click();
-    await expect(rec.getByRole("alert")).toHaveText(/n'a pas pu être nettoyé/);
-    await expect(rec.getByRole("button", { name: "Ajouter au partage" })).toHaveCount(0);
-    await rec.getByRole("button", { name: keep ? "Garder tel quel" : "Annuler" }).click();
-    await expect(rec).toBeHidden();
-    await expect(page.locator("[data-row]").filter({ hasText: "Vocal 1" })).toHaveCount(keep ? 1 : 0);
-    expect(await liveTracks(page)).toBe(0);
-  });
-}
 
 test("accueil : « Photo ou vidéo » mène à la page d'envoi, caméra déjà ouverte", async ({ page, shh }) => {
   await page.goto(shh.origin + "/");

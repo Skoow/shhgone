@@ -3,7 +3,7 @@
 // captures fr-FR à 390 et 1440 px.
 import { fileURLToPath } from "node:url";
 import { axe, expect, test } from "./fixtures";
-import { file, freshPage, noteRow, sendShare, settle, unlock } from "./open-helpers";
+import { file, freshPage, legacyNoteRow, legacyShare, sendShare, settle, unlock } from "./open-helpers";
 import { addText, readyHeading, sendButton } from "./send-helpers";
 
 const SHOTS = fileURLToPath(new URL("../test-results/captures/UI4/", import.meta.url));
@@ -11,15 +11,15 @@ const TEXT = "Code de la porte : 4512B";
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 const w = (isMobile: boolean) => (isMobile ? 390 : 1440);
 
-test("destinataire, dernière ouverture : bulle du cadenas, groupes, « Détruire », pied centré sur téléphone, Signaler dans le pied de page", async ({ page, shh, browser, isMobile }) => {
+test("destinataire, dernière ouverture : bulle du cadenas, groupes, « Détruire », pied centré sur téléphone, Signaler dans le pied de page", async ({ page, shh, isMobile }) => {
   test.setTimeout(150_000);
-  const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, files: [file("foret-brume.jpg"), file("contrat.pdf")], opens: 1 });
-  await s.ctx.close();
+  // Plus de Note ni de Vocal dans les partages (13 décembre) : un lien déjà envoyé avec une note
+  // s'ouvre toujours (groupe « Texte », cadenas ouvert) ; fait par le client de transfert.
+  const sent = await legacyShare(shh.origin, { note: TEXT, files: [file("foret-brume.jpg"), file("contrat.pdf")], opens: 1 });
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   await page.goto(sent.link);
   await unlock(page, sent.password);
-  await expect(noteRow(page)).toBeVisible();
+  await expect(legacyNoteRow(page)).toBeVisible();
   // En-tête : seulement l'échéance (date et heure, puis le décompte ; plus « Disponible encore », UI5).
   const cap = page.locator("[data-capsule]");
   await expect(cap.locator("[data-deadline] .ends")).toHaveText(/^Se termine le \d+\s\S+ à \d+\sh\s\d{2}$/);
@@ -42,7 +42,7 @@ test("destinataire, dernière ouverture : bulle du cadenas, groupes, « Détruir
   expect(await axe(page)).toEqual([]);
   await page.screenshot({ path: `${SHOTS}content-last-${w(isMobile)}.png`, fullPage: true });
   // Bulle du cadenas ouverte (appui sur téléphone, survol à la souris).
-  const lock = noteRow(page).locator('[data-lock="open"] button');
+  const lock = legacyNoteRow(page).locator('[data-lock="open"] button');
   await lock.scrollIntoViewIfNeeded();
   if (isMobile) await lock.tap();
   else await lock.hover();

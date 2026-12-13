@@ -100,7 +100,8 @@ test.describe("fr-FR", () => {
     await expect(page.locator("#open-err").getByText(/^Mot de passe incorrect/)).toBeVisible({ timeout: 20_000 });
     await page.getByLabel("Mot de passe", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Déverrouiller" }).click();
-    await expect(page.locator('li.row[data-kind="note"]')).toBeVisible({ timeout: 30_000 });
+    // Plus de Note ni de Vocal dans les partages (13 décembre) : le texte arrive en fichier « note.txt ».
+    await expect(page.locator('li.row[data-kind="text"]').filter({ hasText: "note" })).toBeVisible({ timeout: 30_000 });
     // Le nom a fait l'aller-retour chiffré : titre de la page de contenu.
     await expect(page.getByRole("heading", { level: 1 }).locator("bdi")).toHaveText(TITLE);
     await page.getByRole("button", { name: `Télécharger ${NAME}` }).click();

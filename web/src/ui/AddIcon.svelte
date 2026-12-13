@@ -10,12 +10,6 @@
     <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.3-2h5.2l1.3 2h1.6A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
     <circle cx="12" cy="12.5" r="3.4" />
     <circle cx="17" cy="9" r="0.6" fill="currentColor" stroke="none" />
-  {:else if id === "voice"}
-    <path d="M4 12h1.5M8 8.5v7M11.5 5.5v13M15 9v6M18.5 11v2" />
-    <circle cx="20.6" cy="12" r="0.6" fill="currentColor" stroke="none" />
-  {:else if id === "note"}
-    <path d="M6.5 3.5h8L19 8v11a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5z" />
-    <path d="M14 3.5V8h5M8.5 12.5h7M8.5 16h4.5" />
   {:else if id === "room"}
     <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h7A2.5 2.5 0 0 1 16 6.5v4A2.5 2.5 0 0 1 13.5 13H9l-3.5 3v-3.2A2.5 2.5 0 0 1 4 10.5z" />
     <path d="M18.5 9.5A2 2 0 0 1 20 11.4v3.6a2 2 0 0 1-1.5 1.9V19l-2.8-2H12" />

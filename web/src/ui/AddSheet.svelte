@@ -5,8 +5,6 @@
   import { flushSync } from "svelte";
   import type { AddAction, AddId } from "../flows/add-actions";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { formatDuration } from "../i18n/format";
-  import { CAPTURE_MAX_S } from "../limits";
   import { limitParams } from "../i18n/limit-params";
   import AddIcon from "./AddIcon.svelte";
   import { ChevronDown } from "./Icon";
@@ -27,9 +25,7 @@
   const sub = (a: AddAction): string =>
     a.id === "media"
       ? t(a.live ? "add.media.sub" : "add.media.sys")
-      : a.id === "voice"
-        ? t("add.voice.sub", { max: formatDuration(CAPTURE_MAX_S.voice, getLang()) })
-        : t(`add.${a.id}.sub`);
+      : t(`add.${a.id}.sub`);
 </script>
 
 <Sheet bind:open title={t("add.title")}>

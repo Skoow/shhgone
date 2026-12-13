@@ -337,7 +337,8 @@ test.describe("fr-FR : envoi (–18)", () => {
     await page.getByLabel("Mot de passe", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Déverrouiller" }).click();
     await expect(page.getByRole("heading", { name: "Contenu", exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('li.row[data-kind="note"]')).toBeVisible();
+    // Plus de Note ni de Vocal dans les partages (13 décembre) : le texte part en fichier « note.txt ».
+    await expect(page.locator('li.row[data-kind="text"]').filter({ hasText: "note" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Télécharger releve.bin" })).toBeVisible();
     await capture(page, "demo-content");
     // D42-22 : en démo, le retour gardé reste en mémoire de l'onglet (aucune base « shhdrop-returns »).
@@ -350,7 +351,7 @@ test.describe("fr-FR : envoi (–18)", () => {
     await page.getByLabel("Mot de passe", { exact: true }).fill(password);
     await page.getByRole("button", { name: /^(Rouvrir|Déchiffrement)/ }).click();
     await expect(page.getByRole("heading", { name: "Contenu", exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('li.row[data-kind="note"]')).toBeVisible();
+    await expect(page.locator('li.row[data-kind="text"]').filter({ hasText: "note" })).toBeVisible();
     await page.getByRole("button", { name: "Supprimer ce partage", exact: true }).click();
     await page.getByRole("button", { name: "Supprimer", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Supprimé" })).toBeVisible({ timeout: 20_000 });

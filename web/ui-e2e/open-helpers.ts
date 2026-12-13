@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import { createShare } from "../src/index";
+import type { Item } from "../src/engine/pure";
+import { solveAltcha } from "../e2e/altcha";
 import { expect } from "./fixtures";
 import { addText, cleanAll, openFilePicker, readyHeading, sendButton } from "./send-helpers";
 
@@ -158,9 +161,34 @@ export const settle = (page: Page) =>
     ),
   );
 
-/** Ligne d'une note dans la liste du contenu (sa première ligne y est montrée en extrait). */
-/** Ligne d'une note chez le destinataire, par son titre (la ligne ne montre jamais le contenu). */
-export const noteRow = (page: Page, title = "Note") => page.locator('li.row[data-kind="note"]').filter({ has: page.locator(`.name[title="${title}"]`) });
+/**
+ * Ligne du texte envoyé par `addText` chez le destinataire : plus de Note ni de Vocal dans les
+ * partages (13 décembre), ce texte part comme fichier « note.txt » (famille « text »). La ligne
+ * ne montre que le nom, jamais le contenu.
+ */
+export const noteRow = (page: Page, name = "note.txt") => page.locator('li.row[data-kind="text"]').filter({ has: page.locator(`.name[title="${name}"]`) });
+
+/**
+ * Partage « d'avant le 13 décembre » : plus de Note ni de Vocal dans les partages (13 décembre),
+ * mais un lien déjà envoyé qui en contient doit toujours s'ouvrir. L'interface ne sait plus en
+ * créer : le partage est fait ici par le client de transfert du site (même chiffrement, même
+ * manifeste), avec une note (élément « text », titre « Note ») et/ou un mémo vocal (fichier
+ * audio marqué « vocal » dans le manifeste chiffré, comme l'enregistreur le faisait).
+ */
+export const LEGACY_PW = "Kq7!mP2#x?a"; // forme d'un mot de passe généré (D41-15)
+export async function legacyShare(origin: string, o: { note?: string; voice?: boolean; files?: string[]; opens?: number }): Promise<Sent> {
+  const items: Item[] = [];
+  if (o.note !== undefined) items.push({ kind: "text", name: "Note", mime: "text/plain;charset=utf-8", data: new TextEncoder().encode(o.note) as Uint8Array<ArrayBuffer> });
+  if (o.voice) items.push({ kind: "file", name: "Mémo vocal 1.ogg", mime: "audio/ogg", data: new Uint8Array(readFileSync(file("vocal.ogg"))), clean: "vocal" });
+  for (const f of o.files ?? []) {
+    const u = upload(f);
+    items.push({ kind: "file", name: u.name, mime: u.mimeType, data: new Uint8Array(u.buffer) });
+  }
+  const r = await createShare(origin, items, { ttlHours: 12, maxOpens: o.opens ?? 1, password: LEGACY_PW, solveCaptcha: solveAltcha });
+  return { link: r.link, password: LEGACY_PW, manage: r.manage };
+}
+/** Ligne d'une note d'un ancien partage chez le destinataire (la ligne ne montre que le titre). */
+export const legacyNoteRow = (page: Page, title = "Note") => page.locator('li.row[data-kind="note"]').filter({ has: page.locator(`.name[title="${title}"]`) });
 
 /** Aller à la page Sécurité : lien du pied de page s'il est visible, sinon Réglages (onglet ou en-tête). */
 export async function goSecurity(page: Page) {

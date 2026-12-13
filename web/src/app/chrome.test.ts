@@ -5,16 +5,16 @@ import { chrome, takeGestureFromUrl } from "./chrome.svelte";
 // Pages séparées : un geste choisi sur une page d'information passe par
 // « /send?ajout=<geste> », liste fermée, retiré de l'adresse aussitôt lu.
 describe("geste transmis par l'adresse", () => {
-  it("« /send?ajout=texte » : geste en attente, adresse nettoyée", () => {
-    history.replaceState(null, "", "/send?ajout=texte");
+  it("« /send?ajout=fichiers » : geste en attente, adresse nettoyée", () => {
+    history.replaceState(null, "", "/send?ajout=fichiers");
     chrome.pending = null;
     takeGestureFromUrl();
-    expect(chrome.pending).toBe("texte");
+    expect(chrome.pending).toBe("fichiers");
     expect(location.pathname + location.search).toBe("/send");
   });
   // Un lien venu d'ailleurs ne doit jamais allumer le micro ni la caméra.
-  it("« ?ajout=vocal » et « ?ajout=media » : aucun geste joué d'office, les actions ressortent seulement", () => {
-    for (const g of ["vocal", "media"]) {
+  it("« ?ajout=media » : aucun geste joué d'office, les actions ressortent seulement", () => {
+    for (const g of ["media"]) {
       history.replaceState(null, "", "/send?ajout=" + g);
       chrome.pending = null;
       chrome.spot = null;
@@ -26,7 +26,8 @@ describe("geste transmis par l'adresse", () => {
     chrome.spot = null;
   });
   it("geste inconnu, autre page ou autre paramètre : ignoré, adresse nettoyée si « ?ajout= »", () => {
-    for (const url of ["/send?ajout=script", "/?ajout=texte", "/send?ajout=texte&x=1", "/send?x=texte"]) {
+    // « texte » et « vocal » : plus de Note ni de Vocal dans les partages (13 décembre).
+    for (const url of ["/send?ajout=script", "/send?ajout=texte", "/send?ajout=vocal", "/?ajout=texte", "/send?ajout=texte&x=1", "/send?x=texte"]) {
       history.replaceState(null, "", url);
       chrome.pending = null;
       takeGestureFromUrl();

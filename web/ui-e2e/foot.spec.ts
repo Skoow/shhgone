@@ -109,8 +109,9 @@ test.describe("fr-FR", () => {
     await page.goto(shh.origin + "/");
     // Deux boutons seulement dans le héros (fichiers, créer sur place).
     await expect(page.locator("[data-room]")).toHaveCount(0);
-    // Cadre d'envoi : Choisir des fichiers, Photo ou vidéo, Vocal, Salon (bientôt).
-    await expect(page.locator("[data-ctas] button")).toHaveCount(4);
+    // Cadre d'envoi : Choisir des fichiers, Photo ou vidéo, Salon (bientôt). Plus de Note ni de
+    // Vocal dans les partages (13 décembre).
+    await expect(page.locator("[data-ctas] button")).toHaveCount(3);
     await expect(page.locator('[data-make="room"]')).toContainText("bientôt");
     await page.locator('[data-make="room"]').click();
     await expect(page).toHaveURL(shh.origin + "/send");

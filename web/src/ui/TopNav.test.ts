@@ -49,13 +49,13 @@ describe("TopNav", () => {
     expect(named("Partager")).toHaveLength(0);
   });
 
-  it("Envoyer : quatre gestes, chacun avec icône, titre et une ligne", () => {
+  it("Envoyer : deux gestes (plus de Note ni de Vocal, 13 décembre), chacun avec icône, titre et une ligne", () => {
     show();
     btn("Envoyer").click();
     flushSync();
     expect(btn("Envoyer").getAttribute("aria-expanded")).toBe("true");
     const items = [...panel(btn("Envoyer")).querySelectorAll("[data-nav-item]")];
-    expect(items.map((i) => i.querySelector(".it-t")!.textContent)).toEqual(["Fichiers", "Note", "Photo ou vidéo", "Vocal"]); // ordre alphabétique (9 décembre)
+    expect(items.map((i) => i.querySelector(".it-t")!.textContent)).toEqual(["Fichiers", "Photo ou vidéo"]); // ordre alphabétique (9 décembre)
     for (const i of items) {
       expect(i.querySelector(".it-ic svg")).not.toBeNull();
       expect(i.querySelector(".it-d")!.textContent!.length).toBeGreaterThan(5);
@@ -88,8 +88,8 @@ describe("TopNav", () => {
     key(items[1]!, "ArrowUp");
     expect(document.activeElement).toBe(items[0]);
     key(items[0]!, "ArrowUp");
-    expect(document.activeElement).toBe(items[3]);
-    key(items[3]!, "Escape");
+    expect(document.activeElement).toBe(items[1]);
+    key(items[1]!, "Escape");
     expect(b.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(b);
   });
@@ -123,7 +123,7 @@ describe("TopNav", () => {
     items[0]!.click();
     items[1]!.click();
     flushSync();
-    expect(add.mock.calls).toEqual([["fichiers"], ["texte"]]);
+    expect(add.mock.calls).toEqual([["fichiers"], ["media"]]);
     expect(btn("Envoyer").getAttribute("aria-expanded")).toBe("false");
   });
 

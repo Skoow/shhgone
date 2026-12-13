@@ -10,21 +10,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
-import { clearAll, closeAddSheet, composerFits, openFilePicker, pickInAddSheet, enterComposer } from "./send-helpers";
-import { MIMES } from "../src/media/capture";
+import { clearAll, closeAddSheet, composerFits, openFilePicker } from "./send-helpers";
 
-/** Le navigateur testé sait-il enregistrer un vocal ? Sinon le site masque « Vocal » (media/capture.ts, captureSupport). */
-async function canVoice(page: Page): Promise<boolean> {
-  return page.evaluate(
-    (list) => typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function" && list.some((m) => MediaRecorder.isTypeSupported(m)),
-    MIMES.voice.map(([m]) => m),
-  );
-}
+// Plus de Note ni de Vocal dans les partages (13 décembre) : un texte part comme fichier « .txt »
+// (catégorie Documents), le texte collé devient « Texte collé N.txt ».
 
 const FILES = fileURLToPath(new URL("./files/", import.meta.url));
 const f = (name: string) => join(FILES, name);
 const PHOTOS = ["plage-nuit.jpg", "toits-belleville.jpg", "marche-matin.jpg", "foret-brume.jpg", "lac-gele.jpg", "rue-pluie.jpg"].map(f);
-/** 6 photos, une vidéo, un PDF, une archive (+ une note = 10 éléments). */
+/** 6 photos, une vidéo, un PDF, une archive (+ un fichier texte = 10 éléments). */
 const MIXED = [...PHOTOS, f("anniversaire-lou.webm"), f("contrat.pdf"), f("archive.zip")];
 
 async function open(page: Page, origin: string) {
@@ -39,17 +33,9 @@ async function browse(page: Page, files: string[] | { name: string; mimeType: st
   if (!wait) return;
   await expect.poll(() => rows(page).count()).not.toBe(before);
 }
-async function addNote(page: Page, body: string, title = "") {
-  if (!(await pickInAddSheet(page, "Note"))) {
-    const inComposer = page.getByRole("group", { name: "Créer sur place" });
-    if (await inComposer.isVisible()) await inComposer.getByRole("button", { name: "Note", exact: true }).click();
-    else await page.getByRole("group", { name: "Créer sur place" }).getByRole("button", { name: "Note", exact: true }).click();
-  }
-  const dlg = page.getByRole("dialog", { name: "Nouveau texte" });
-  if (title) await dlg.getByLabel("Titre").fill(title);
-  await dlg.getByLabel("Contenu").fill(body);
-  await dlg.getByRole("button", { name: "Ajouter" }).click();
-  await expect(dlg).toBeHidden();
+/** Fichier texte « <nom>.txt » (text/plain) par le sélecteur : plus de Note dans les partages (13 décembre). */
+async function addTextFile(page: Page, body: string, name = "note") {
+  await browse(page, [{ name: `${name}.txt`, mimeType: "text/plain", buffer: Buffer.from(body, "utf8") }]);
 }
 const rows = (page: Page) => page.locator("[data-row]");
 const names = (page: Page) => page.locator("[data-row] .nm").allTextContents();
@@ -120,7 +106,7 @@ test.describe("fr-FR", () => {
     // Page d'envoi « /send » (D41-37) : le composeur était déjà là, le focus reste où il est.
     await expect(page.getByRole("heading", { level: 2, name: "Votre partage" })).toBeVisible();
     await browse(page, MIXED.slice(1));
-    await addNote(page, "Le code de la porte est 4512B.\nÀ ce soir !", "Code de la porte");
+    await addTextFile(page, "Le code de la porte est 4512B.\nÀ ce soir !", "Code de la porte");
     await expect(rows(page)).toHaveCount(10);
 
     // Capacité en tête, à côté de « Votre envoi ».
@@ -129,9 +115,9 @@ test.describe("fr-FR", () => {
     // Loin de la limite (10 sur 200) : pas de compteur d'éléments.
     await expect(page.getByRole("meter", { name: "Nombre d'éléments" })).toHaveCount(0);
     expect(await page.locator(".top .gh").evaluate((e) => getComputedStyle(e).fontVariantNumeric)).toContain("tabular-nums");
-    expect(await page.locator(".group h3").allTextContents()).toEqual(["Texte", "Photos", "Vidéos", "Documents", "Archives"]);
-    // Note : son titre et « Texte · taille » seulement, jamais le contenu (D41-37).
-    const note = rows(page).filter({ has: page.locator('.nm[title="Code de la porte"]') });
+    expect(await page.locator(".group h3").allTextContents()).toEqual(["Photos", "Vidéos", "Documents", "Archives"]);
+    // Fichier texte : son nom et « Texte · taille » seulement, jamais le contenu.
+    const note = rows(page).filter({ has: page.locator('.nm[title="Code de la porte.txt"]') });
     await expect(note.locator(".kind")).toContainText("Texte");
     await expect(note).not.toContainText("4512B");
     // Archive : catégorie, laissée intacte (D41-27) : rien sur la ligne, « Fichier tel quel » dans la bulle (D41-34).
@@ -159,7 +145,7 @@ test.describe("fr-FR", () => {
     expect((await clear.boundingBox())!.y).toBeLessThan((await page.locator(".cap").boundingBox())!.y);
     await expect(rows(page).filter({ hasText: "anniversaire-lou.webm" })).toContainText("1:12");
     // Un seul élément dans la catégorie : ni nombre ni total redits dans son en-tête.
-    await expect(page.locator(".group").first().locator(".head .meta")).toHaveCount(0);
+    await expect(page.locator(".group").filter({ has: page.locator("h3", { hasText: "Archives" }) }).locator(".head .meta")).toHaveCount(0);
     expect(await noHScroll(page)).toBe(true);
 
     if (isMobile) {
@@ -175,8 +161,7 @@ test.describe("fr-FR", () => {
       await expect(page.locator(".groups .grid, .groups table, .groups .tile")).toHaveCount(0);
       // Même liste d'actions que la feuille du téléphone ; la zone de dépôt tient lieu de « Fichiers ».
       // Salon avec les autres actions, « bientôt ».
-      const made = (await canVoice(page)) ? ["Photo ou vidéo", "Vocal", "Note", "Discussionbientôt"] : ["Photo ou vidéo", "Note", "Discussionbientôt"];
-      await expect(page.getByRole("group", { name: "Créer sur place" }).getByRole("button")).toHaveText(made);
+      await expect(page.getByRole("group", { name: "Créer sur place" }).getByRole("button")).toHaveText(["Photo ou vidéo", "Discussionbientôt"]);
       await expect(page.getByRole("button", { name: /^Déposez des fichiers n'importe où sur la page/ })).toBeVisible();
       // Tout le composeur tient dans l'écran (le pied de page est dessous) ; le bouton
       // d'envoi est entièrement visible (1440 × 900 puis 1920 × 1080).
@@ -389,7 +374,7 @@ test.describe("fr-FR", () => {
     }
   });
 
-  test("ordinateur : lignes (Alt + ↓, renommer en place), notes (glisser, Alt + ↓) ; doublon ; nom long", async ({ page, shh, isMobile }) => {
+  test("ordinateur : lignes (Alt + ↓, renommer en place), fichiers texte (glisser, Alt + ↓) ; doublon ; nom long", async ({ page, shh, isMobile }) => {
     test.skip(isMobile, "ordinateur : lignes avec poignée et boutons");
     await open(page, shh.origin);
     await browse(page, PHOTOS.slice(0, 2));
@@ -406,25 +391,19 @@ test.describe("fr-FR", () => {
     await page.keyboard.press("Enter");
     expect(await names(page)).toContain("Plage.jpg");
 
-    // Notes en lignes : glisser à la souris, Alt + ↓.
-    await addNote(page, "un", "A");
-    await addNote(page, "deux", "B");
-    const b = (await page.getByRole("button", { name: "Déplacer B" }).boundingBox())!;
+    // Fichiers texte (plus de Note dans les partages, 13 décembre) : glisser à la souris, Alt + ↓.
+    await addTextFile(page, "un", "A");
+    await addTextFile(page, "deux", "B");
+    const b = (await page.getByRole("button", { name: "Déplacer B.txt" }).boundingBox())!;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await page.mouse.down();
     await page.mouse.move(b.x + b.width / 2, b.y - 40, { steps: 8 });
     await page.mouse.move(b.x + b.width / 2, b.y - 70, { steps: 4 });
     await page.mouse.up();
-    expect((await names(page)).slice(0, 2)).toEqual(["B", "A"]);
-    await page.getByRole("button", { name: "Déplacer B" }).focus();
+    expect((await names(page)).slice(2, 4)).toEqual(["B.txt", "A.txt"]);
+    await page.getByRole("button", { name: "Déplacer B.txt" }).focus();
     await page.keyboard.press("Alt+ArrowDown");
-    expect((await names(page)).slice(0, 2)).toEqual(["A", "B"]);
-    // Le crayon d'une note ouvre l'éditeur (pas un renommage).
-    await page.getByRole("button", { name: "Modifier A" }).click();
-    const ed = page.getByRole("dialog", { name: "Modifier le texte" });
-    await expect(ed.getByLabel("Titre")).toHaveValue("A");
-    await expect(ed.getByLabel("Contenu")).toHaveValue("un");
-    await page.keyboard.press("Escape");
+    expect((await names(page)).slice(2, 4)).toEqual(["A.txt", "B.txt"]);
 
     // Renommer en place : caractère interdit refusé, puis accepté ; doublon.
     await browse(page, [f("contrat.pdf")]);
@@ -538,58 +517,12 @@ test.describe("fr-FR", () => {
     }
   });
 
-  test("note sur machine lente : le focus différé de l'éditeur ne vole pas le champ déjà choisi (saisie gardée dans Contenu)", async ({ page, shh }) => {
+  // Plus de Note dans les partages (13 décembre) : l'éditeur de note (titre, compteur, Modifier, et
+  // le test « note sur machine lente ») n'a plus de geste qui l'ouvre ; le texte collé devient un fichier.
+  test("Ctrl + V de texte hors champ ajoute « Texte collé 1.txt » ; image collée", async ({ page, shh }) => {
     await open(page, shh.origin);
-    await enterComposer(page); // « Commencer » d'abord : le piège ci-dessous vise le seul clic qui ouvre l'éditeur
-    // Sous charge, l'image suivante tombe entre la prise du focus par la personne (ou l'outil)
-    // et sa saisie : on rejoue exactement cet ordre (rappels d'image différés au focus d'un champ).
-    await page.evaluate(() => {
-      const raf = window.requestAnimationFrame.bind(window);
-      let held: FrameRequestCallback[] = [];
-      let armed = false;
-      window.requestAnimationFrame = (cb) => {
-        if (!armed) return raf(cb);
-        held.push(cb);
-        return 0;
-      };
-      document.addEventListener("click", () => void (armed = true), { capture: true, once: true });
-      document.addEventListener("focusin", (e) => {
-        if (!(e.target instanceof HTMLTextAreaElement) || held.length === 0) return;
-        const run = held;
-        held = [];
-        armed = false;
-        for (const cb of run) cb(performance.now());
-      }, { capture: true });
-    });
-    await addNote(page, "Saisie rapide");
+    await browse(page, [f("contrat.pdf")]);
     await expect(rows(page)).toHaveCount(1);
-  });
-
-  test("note : titre et contenu, compteur, Modifier ; Ctrl + V de texte hors champ ouvre l'éditeur ; image collée", async ({ page, shh, isMobile }) => {
-    await open(page, shh.origin);
-    await addNote(page, "Premier");
-    await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).locator(".nm")).toHaveText("Note");
-    if (isMobile) {
-      await page.getByRole("button", { name: "Actions pour Note" }).click();
-      await page.getByRole("dialog", { name: "Note" }).getByRole("button", { name: "Modifier" }).click();
-    } else await page.getByRole("button", { name: "Modifier Note" }).click();
-    const dlg = page.getByRole("dialog", { name: "Modifier le texte" });
-    await expect(dlg.getByLabel("Contenu")).toHaveValue("Premier");
-    for (const [k, v] of [["autocomplete", "off"], ["autocorrect", "off"], ["autocapitalize", "off"], ["spellcheck", "false"]])
-      await expect(dlg.getByLabel("Contenu")).toHaveAttribute(k, v);
-    await dlg.getByLabel("Contenu").fill("x".repeat(100_001));
-    await expect(dlg.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
-    await expect(dlg.getByText("100\u202f000\u202fsignes maximum (un émoji peut en compter plusieurs).")).toBeVisible();
-    await dlg.getByLabel("Titre").fill("Courses");
-    await dlg.getByLabel("Contenu").fill("Pain\nLait");
-    await dlg.getByRole("button", { name: "Enregistrer" }).click();
-    await expect(rows(page).first().locator(".nm")).toHaveText("Courses");
-    await expect(rows(page).first()).not.toContainText("Pain"); // titre seul (D41-37)
-    // Collage seulement une fois l'éditeur fermé : pendant sa fermeture, editorOpen est encore
-    // vrai et le texte collé est ignoré (cause de l'instabilité en suite).
-    await expect(dlg).toBeHidden();
-
     await page.evaluate(() => {
       (document.activeElement as HTMLElement | null)?.blur();
       const dt = new DataTransfer();
@@ -597,12 +530,10 @@ test.describe("fr-FR", () => {
       dt.setData("text/html", "<b>collé</b>");
       document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     });
-    const nd = page.getByRole("dialog", { name: "Nouveau texte" });
-    await expect(nd.getByLabel("Contenu")).toHaveValue("collé");
-    await expect(nd.getByLabel("Contenu")).toBeFocused();
-    await nd.getByRole("button", { name: "Ajouter" }).click();
     await expect(rows(page)).toHaveCount(2);
-    await expect(nd).toBeHidden();
+    const pasted = rows(page).filter({ has: page.locator('.nm[title="Texte collé 1.txt"]') });
+    await expect(pasted).toHaveCount(1);
+    await expect(page.getByRole("dialog", { name: "Nouveau texte" })).toHaveCount(0);
 
     const png = [...readFileSync(f("schema.png"))];
     await page.evaluate((bytes) => {
@@ -613,12 +544,12 @@ test.describe("fr-FR", () => {
     await expect(page.locator("[data-row] .nm", { hasText: "Image collée 1.png" })).toHaveCount(1);
   });
 
-  test("2 notes, 3 photos, 1 vidéo, 2 documents, 1 archive : le composeur tient dans l'écran ; catégories visibles à 1920, atteignables dans la liste à 1440 ; captures", async ({ page, shh, isMobile }) => {
+  test("2 fichiers texte, 3 photos, 1 vidéo, 2 documents, 1 archive : le composeur tient dans l'écran ; catégories visibles à 1920, atteignables dans la liste à 1440 ; captures", async ({ page, shh, isMobile }) => {
     await open(page, shh.origin);
     await browse(page, [...PHOTOS.slice(0, 3), f("anniversaire-lou.webm"), f("contrat.pdf"), f("budget-2026.xlsx"), f("archive.zip")]);
     await expect(rows(page)).toHaveCount(7);
-    await addNote(page, "Le code de la porte est 4512B.", "Code de la porte");
-    await addNote(page, "Pain, lait, café.", "Courses");
+    await addTextFile(page, "Le code de la porte est 4512B.", "Code de la porte");
+    await addTextFile(page, "Pain, lait, café.", "Courses");
     await expect(rows(page)).toHaveCount(9);
     await settle(page);
     if (!isMobile) {
@@ -636,11 +567,11 @@ test.describe("fr-FR", () => {
           });
         });
         await capture(page, `compose-mix9-${size.width}`);
-        expect(heads.map((h) => h.t)).toEqual(["Texte", "Photos", "Vidéos", "Documents", "Archives"]);
+        expect(heads.map((h) => h.t)).toEqual(["Photos", "Vidéos", "Documents", "Archives"]);
         // Listes compactes : la liste défile en elle-même, jamais la page.
         // L'empreinte SHA-256 a sa propre ligne : à 1920 × 1080 aussi, neuf
         // éléments dépassent la zone ; chaque catégorie y reste atteignable.
-        for (const cat of ["Texte", "Archives"]) {
+        for (const cat of ["Photos", "Archives"]) {
           await page.locator(".group h3", { hasText: cat }).scrollIntoViewIfNeeded();
           // La liste a défilé en elle-même ; la page, non (le pied de page reste dessous).
           expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -651,7 +582,7 @@ test.describe("fr-FR", () => {
     expect(await axe(page)).toEqual([]);
   });
 
-  test("ajout : feuille « Ajouter » en quatre lignes (téléphone), rangée sobre sans doublon (ordinateur) ; plus de « Conversation » ici (onglet Discussion)", async ({ page, shh, isMobile }) => {
+  test("ajout : feuille « Ajouter » en deux lignes (téléphone), rangée sobre sans doublon (ordinateur) ; plus de « Conversation » ici (onglet Discussion)", async ({ page, shh, isMobile }) => {
     await open(page, shh.origin);
     await browse(page, [f("contrat.pdf")]);
     await expect(page.getByRole("button", { name: /^Conversation/ })).toHaveCount(0);
@@ -659,10 +590,9 @@ test.describe("fr-FR", () => {
       await page.getByRole("button", { name: "Ajouter", exact: true }).click();
       const sheet = page.getByRole("dialog", { name: "Ajouter" });
       const labels = await sheet.locator("[data-add] .lb").allTextContents();
-      const voice = await canVoice(page);
-      expect(labels).toEqual(voice ? ["Photo ou vidéo", "Vocal", "Note", "Fichiers", "Discussionbientôt"] : ["Photo ou vidéo", "Note", "Fichiers", "Discussionbientôt"]);
-      await expect(sheet.locator("[data-add=room]")).toHaveAttribute("aria-disabled", "true");
-      if (voice) await expect(sheet.locator("[data-add=voice]")).toContainText("Micro seulement, 30\u202fmin\u202fmaximum");
+      // Plus de Note ni de Vocal dans les partages (13 décembre) ; plus de Salon ici (11 décembre).
+      expect(labels).toEqual(["Fichiers", "Photo ou vidéo"]);
+      await expect(sheet.locator("[data-add=voice], [data-add=note], [data-add=room]")).toHaveCount(0);
       for (const b of await sheet.locator("[data-add]").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(56);
       await capture(page, "add-sheet");
       // « Fichiers » : tout type, plusieurs.

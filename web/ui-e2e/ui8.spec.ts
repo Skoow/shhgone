@@ -145,8 +145,10 @@ test("destinataire : nettoyage dit par le manifeste (2ᵉ ligne du cadenas, bouc
   await expect(jpg.locator('[data-clean="nettoye"] button')).toHaveAccessibleName(/^Nettoyé avant l'envoi\s: position, appareil et dates retirés, vignette d'aperçu gardée$/);
   await expect(row("archive.zip").locator("[data-lock] button")).toHaveAccessibleName(/\. Fichier tel quel$/);
   await expect(row("archive.zip").locator("[data-clean]")).toHaveCount(0);
-  // Un texte n'a rien à nettoyer : une seule ligne.
-  await expect(row("Note").locator("[data-lock] button")).not.toHaveAccessibleName(/Nettoy|tel quel/);
+  // Plus de Note ni de Vocal dans les partages (13 décembre) : le texte est un fichier « note.txt »,
+  // que rien ne nettoie : ni bouclier ni « Nettoyé ».
+  await expect(row("note.txt").locator("[data-clean]")).toHaveCount(0);
+  await expect(row("note.txt").locator("[data-lock] button")).not.toHaveAccessibleName(/Nettoyé/);
   await jpg.getByRole("button", { name: "Télécharger foret-brume.jpg" }).click();
   await expect(jpg.locator("[data-downloaded] button")).toHaveAccessibleName("Téléchargé", { timeout: 30_000 });
   await settle(page);

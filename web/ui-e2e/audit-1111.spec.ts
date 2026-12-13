@@ -65,16 +65,8 @@ test("I2 : Nouveau partage retire l'entrée de garde : Retour ne demande plus ri
   expect(dialogs).toEqual([]);
 });
 
-test("note neuve : le curseur est dans Contenu (le titre est facultatif)", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/send");
-  const note = page.getByRole("group", { name: "Créer sur place" }).getByRole("button", { name: "Note", exact: true });
-  if (await note.isVisible().catch(() => false)) await note.click();
-  else {
-    await page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first().click();
-    await page.getByRole("dialog", { name: "Ajouter" }).getByRole("button", { name: /^Note/ }).click();
-  }
-  await expect(page.getByRole("dialog", { name: "Nouveau texte" }).getByLabel("Contenu")).toBeFocused();
-});
+// Plus de Note ni de Vocal dans les partages (13 décembre) : test « note neuve : le curseur est
+// dans Contenu » retiré (plus d'éditeur de note).
 
 test("I4 : « Détruire » depuis le bas du contenu : l'écran « Détruit » arrive en haut, titre au focus ; I5 : texte exact, dit aussi en haut", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(150_000);

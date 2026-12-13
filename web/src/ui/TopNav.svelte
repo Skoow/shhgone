@@ -209,14 +209,12 @@
     return allerSection(id, faq);
   }
 
-  type Item = { id: string; icon: Component<{ size?: number; strokeWidth?: number }> | null; add?: "media" | "voice" | "note"; tint: string; title: string; desc: string; run?: () => void; path?: string };
+  type Item = { id: string; icon: Component<{ size?: number; strokeWidth?: number }> | null; add?: "media"; tint: string; title: string; desc: string; run?: () => void; path?: string };
   // Entrées de chaque menu, et menus de la barre, par ordre alphabétique dans la langue affichée
   // (décision du propriétaire du 9 décembre, i18n/ordre.ts).
   const alpha = <T extends { title: string }>(l: T[]) => parOrdreAlpha(l, (x) => x.title, getLang());
   const shareItems = $derived<Item[]>(alpha([
     { id: "fichiers", icon: Upload, tint: "mint", title: t("nav.share.fichiers.t"), desc: t("nav.share.fichiers.d", { size: formatBytes(CONTENT_MAX, getLang()) }), run: () => share("fichiers") },
-    { id: "texte", icon: null, add: "note", tint: "blue", title: t("nav.share.texte.t"), desc: t("nav.share.texte.d"), run: () => share("texte") },
-    { id: "vocal", icon: null, add: "voice", tint: "cyan", title: t("nav.share.vocal.t"), desc: t("nav.share.vocal.d"), run: () => share("vocal") },
     { id: "media", icon: null, add: "media", tint: "amber", title: t("nav.share.media.t"), desc: t("nav.share.media.d"), run: () => share("media") },
   ]));
   const secItems = $derived<Item[]>(alpha([

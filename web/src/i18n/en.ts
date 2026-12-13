@@ -2,8 +2,8 @@ import type { fr } from "./fr";
 
 export const en = {
   "hero.title": "One encrypted link, then it's gone.",
-  "hero.lede2.salon": "Files, {voice}, {notes} and a {room}: everything is encrypted on your device. You need the link to open it, and the password if there is one.",
-  "hero.lede2": "Files, {voice}, {notes} and soon a {room}: everything is encrypted on your device. You need the link to open it, and the password if there is one.",
+  "hero.lede2.salon": "Files, photos, videos and a {room}: everything is encrypted on your device. You need the link to open it, and the password if there is one.",
+  "hero.lede2": "Files, photos, videos and soon a {room}: everything is encrypted on your device. You need the link to open it, and the password if there is one.",
   "hero.lede.voice": "voice messages",
   "hero.lede.notes": "notes",
   "hero.lede.room": "chat",
@@ -283,6 +283,7 @@ export const en = {
   "compose.name.photo": "Photo {n}",
   "compose.name.video": "Video {n}",
   "compose.name.pasted": "Pasted image {n}",
+  "compose.name.texteColle": "Pasted text {n}",
   "compose.name.voice": "Voice memo {n}",
   "compose.block.vide": "Add at least one item.",
   "compose.block.trop_gros": "The total is over {max}. Delete some items.",

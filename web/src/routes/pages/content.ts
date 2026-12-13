@@ -502,7 +502,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Objet",
         p: [
-          "Shhgone permet d'envoyer des fichiers, des photos, des vidéos, des messages vocaux et des notes, chiffrés sur votre appareil, par un lien (et un mot de passe si vous le voulez), sans compte, et d'échanger dans des discussions temporaires (texte, voix, vidéo), chiffrées de bout en bout. Ces conditions s'appliquent à toute utilisation du site. En utilisant Shhgone, vous les acceptez.",
+          "Shhgone permet d'envoyer des fichiers, des photos et des vidéos, chiffrés sur votre appareil, par un lien (et un mot de passe si vous le voulez), sans compte, et d'échanger dans des discussions temporaires (texte, voix, vidéo), chiffrées de bout en bout. Ces conditions s'appliquent à toute utilisation du site. En utilisant Shhgone, vous les acceptez.",
         ],
       },
       {
@@ -923,7 +923,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
       {
         h: "Purpose",
         p: [
-          "Shhgone lets you send files, photos, videos, voice messages and notes, encrypted on your device, with a link (and a password if you wish), without an account, and talk in temporary chats (text, voice, video), end-to-end encrypted. These terms apply to any use of the site. By using Shhgone, you accept them.",
+          "Shhgone lets you send files, photos and videos, encrypted on your device, with a link (and a password if you wish), without an account, and talk in temporary chats (text, voice, video), end-to-end encrypted. These terms apply to any use of the site. By using Shhgone, you accept them.",
         ],
       },
       {

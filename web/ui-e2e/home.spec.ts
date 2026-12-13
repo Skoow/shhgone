@@ -1,6 +1,6 @@
 // Accueil (UI §9.1, §20.4 ; UI §25) : titre mot par mot, cases cochées,
 // infographie, boutons du héros (qui mènent à la page d'envoi « /send » ; Photo ou
-// vidéo, Vocal, Note), voile de dépôt pleine page, sections sous le pli (Comment ça marche,
+// vidéo, Discussion ; plus de Note ni de Vocal dans les partages, 13 décembre), voile de dépôt pleine page, sections sous le pli (Comment ça marche,
 // Pensé pour la confidentialité, Offres, questions), révélations au défilement.
 import type { Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
@@ -31,14 +31,14 @@ test.describe("fr-FR", () => {
     await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1280, height: 900 });
     await page.goto(shh.origin + "/");
     await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toBeVisible();
-    await expect(page.locator("[data-lede]")).toHaveText(/^Fichiers, messages vocaux, notes et bientôt un salon de discussion/);
+    await expect(page.locator("[data-lede]")).toHaveText(/^Fichiers, photos, vidéos et (bientôt )?une discussion/);
     // Assurances (« Gratuit • Partage sans compte • Effacement automatique ») : masquées sous
     // 480 px (D42-76 : ≈ 9 px à 320, illisibles), gardées au-dessus.
     const certs = page.getByRole("list", { name: "En bref" }).getByRole("listitem");
     await expect(certs).toHaveCount(isMobile ? 0 : 3);
-    // Cadre d'envoi : « Choisir des fichiers », puis Photo ou vidéo, Vocal, Salon. Plus de « Parcourir ».
+    // Cadre d'envoi : « Choisir des fichiers », puis Photo ou vidéo, Discussion. Plus de « Parcourir ».
     await expect(page.getByRole("button", { name: /^Choisir des fichiers/ })).toBeVisible();
-    await expect(page.getByRole("group", { name: "Ou créer sur place" }).getByRole("button")).toHaveText([/Photo ou vidéo/, /Vocal/, /Salon/]);
+    await expect(page.getByRole("group", { name: "Ou créer sur place" }).getByRole("button")).toHaveText([/Photo ou vidéo/, /Discussion/]);
     await expect(page.getByRole("button", { name: "Parcourir les fichiers" })).toHaveCount(0);
     // Limites gratuites (spec §41.2), lues des constantes.
     for (const h of ["Comment ça marche", "Ce qui reste hors de notre portée", "Offres", "Vos questions"])
@@ -481,7 +481,7 @@ test.describe("fr-FR", () => {
     await expect(page.getByRole("heading", { level: 1, name: TITLE_FR })).toBeVisible();
     for (const sel of [".aurora", ".grain"])
       expect(await page.locator(sel).first().evaluate((e) => getComputedStyle(e).display), sel).toBe("none");
-    for (const name of ["Choisir des fichiers", "Vocal"]) {
+    for (const name of ["Choisir des fichiers", "Photo ou vidéo"]) {
       const b = page.getByRole("button", { name: new RegExp(`^${name}`) }).filter({ visible: true }).first();
       expect(await b.evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe("solid");
     }

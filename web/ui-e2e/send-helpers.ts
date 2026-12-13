@@ -64,16 +64,18 @@ export async function openFilePicker(page: Page) {
   return chooser;
 }
 
+/**
+ * Ajoute un texte comme fichier « note.txt » (text/plain) par le sélecteur de fichiers : plus de
+ * Note ni de Vocal dans les partages (13 décembre). Le destinataire reçoit un fichier texte
+ * (ligne `data-kind="text"`, nom « note.txt »), lisible avec « Voir ».
+ */
 export async function addText(page: Page, text: string) {
-  if (!(await pickInAddSheet(page, "Note"))) {
-    await page.getByRole("group", { name: "Créer sur place" }).getByRole("button", { name: "Note", exact: true }).click();
-  }
-  const dlg = page.getByRole("dialog", { name: "Nouveau texte" });
-  await dlg.getByLabel("Contenu").fill(text);
-  await dlg.getByRole("button", { name: "Ajouter" }).click();
-  await expect(dlg).toBeHidden();
+  const rows = page.locator("[data-row]");
+  const before = await rows.count();
+  const chooser = openFilePicker(page);
+  await (await chooser).setFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from(text, "utf8") });
   // Le composeur remplace l'accueil après la transition de vue : attendre la ligne ajoutée.
-  await expect(page.locator("[data-row]").first()).toBeVisible();
+  await expect(rows).toHaveCount(before + 1);
 }
 
 export async function addFile(page: Page, name: string, bytes: number, mimeType = "application/octet-stream") {

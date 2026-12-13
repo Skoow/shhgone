@@ -31,7 +31,6 @@
   import AddIcon from "../ui/AddIcon.svelte";
   import AddSheet from "../ui/AddSheet.svelte";
   import CaptureScreen, { type Captured } from "../ui/CaptureScreen.svelte";
-  import VoiceRecorder, { type Voice } from "../ui/VoiceRecorder.svelte";
   import TextField from "../ui/TextField.svelte";
   import CurrentOffer from "../ui/CurrentOffer.svelte";
   import { quotasDe, quotasEnvoi } from "../ui/quotas";
@@ -248,7 +247,6 @@
   const rowActions = desktopActions(support).filter((a) => a.id !== "room");
   let addOpen = $state(false);
   let capOpen = $state(false);
-  let voiceOpen = $state(false);
   let filesIn: HTMLInputElement | undefined = $state();
   let galleryIn: HTMLInputElement | undefined = $state();
   let photoIn: HTMLInputElement | undefined = $state();
@@ -265,21 +263,15 @@
     if (id === "room") {
       if (__SALONS__) return navigate("/room/new");
       say(t("tabs.soon.chat"));
-    } else if (id === "note") openEditor(null, "");
-    else if (id === "files") filesIn?.click();
-    else if (id === "voice") voiceOpen = true;
+    } else if (id === "files") filesIn?.click();
     else if (live) capOpen = true;
     else galleryIn?.click();
   }
   function act(a: Action) {
-    addAct(a === "texte" ? "note" : a === "vocal" ? "voice" : "media");
+    addAct(a);
   }
   function captured(c: Captured) {
     void addFiles([new File([c.blob], `capture.${c.ext}`, { type: c.mime })], c.mode === "photo" ? "photo-ici" : "video-ici", [], c.mode === "photo" ? undefined : c.stripped);
-  }
-  function recorded(v: Voice) {
-    if (composer.addVoice(v.blob, v.mime, v.stripped, { peaks: v.peaks, ms: v.ms }) === null) say(t("compose.tooMany", { n: 1, max: MAX_ITEMS }));
-    else announce(t("compose.added", { n: 1 }));
   }
 
   // ---------- Texte ----------
@@ -339,8 +331,10 @@
     if (r.files.length === 0 && r.text === null) return;
     e.preventDefault();
     if (r.files.length > 0) void addFiles(r.files, "collage");
-    else if (r.text !== null && !editorOpen) openEditor(null, r.text);
+    // Plus de note (13 décembre) : le texte collé part comme un fichier texte.
+    else if (r.text !== null) void addFiles([new File([r.text], `${t("compose.name.texteColle", { n: ++textesColles })}.txt`, { type: "text/plain" })], "collage");
   }
+  let textesColles = 0;
   // ---------- Ordinateur : tout le composeur dans l'écran, sans défilement de page ----------
   // À 1440 × 900 comme à 1920 × 1080, en-tête, capacité, liste,
   // options, phrase et bouton d'envoi tiennent dans l'écran ; seule la liste défile au besoin.
@@ -419,7 +413,7 @@
   }
   // Accueil, « Ou créez sur place » : la page d'envoi s'ouvre avec ce geste déjà
   // lancé (caméra, enregistreur) ; Salon (bientôt) : sa tuile est mise en avant, et dit « bientôt ».
-  function make(g: "media" | "vocal" | "room") {
+  function make(g: "media" | "room") {
     if (g === "room") {
       if (__SALONS__) return navigate("/room/new");
       chrome.spot = "make";
@@ -769,7 +763,7 @@
         {:else}
           <button type="button" class="mk" data-add={a.id} onclick={() => addAct(a.id, a.live)}>
             <AddIcon id={a.id} size={22} />
-            <span>{t(`compose.row.${a.id as "media" | "voice" | "note"}`)}</span>
+            <span>{t(`compose.row.${a.id as "media"}`)}</span>
           </button>
         {/if}
       {/each}
@@ -1077,7 +1071,6 @@
   ongallery={() => galleryIn?.click()}
 />
 
-<VoiceRecorder bind:open={voiceOpen} ondone={recorded} />
 
 {#if toast}
   <div class="toast-slot" style:--lift="{shown ? barH : 0}px">

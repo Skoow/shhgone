@@ -1,6 +1,6 @@
 // Téléphone : la croix « Fermer » est TOUJOURS en haut à droite, dans
-// chaque fenêtre ouvrable : feuilles du bas (Ajouter, Nouveau texte, Options, menu d'une ligne,
-// Partager et QR, confirmation, Signaler), caméra, enregistreur vocal, visionneuse.
+// chaque fenêtre ouvrable : feuilles du bas (Ajouter, Options, menu d'une ligne,
+// Partager et QR, confirmation, Signaler), caméra, visionneuse (plus d'enregistreur vocal ni d'éditeur de note dans les partages, 13 décembre).
 // Vérifié : dans le quart supérieur droit de la fenêtre (partie visible), cible ≥ 44 px, dans
 // l'écran. Le retour (flèche) des en-têtes reste à gauche : ce n'est pas une fermeture.
 // Captures fr-FR 390 × 844 (×2) : web/test-results/captures/CLOSE/.
@@ -88,13 +88,7 @@ test("expéditeur : chaque fenêtre a « Fermer » en haut à droite", async ({ 
   await expect(cam.getByRole("button", { name: "Prendre la photo" })).toBeEnabled({ timeout: 15_000 });
   await checkAndClose(page, cam, "camera");
 
-  // Enregistreur vocal (plein écran).
-  await (await openAdd(page)).getByRole("button", { name: /^Vocal/ }).click();
-  await checkAndClose(page, page.locator("dialog[data-recorder]"), "vocal");
-
-  // Éditeur de note.
-  await (await openAdd(page)).getByRole("button", { name: /^Note/ }).click();
-  await checkAndClose(page, page.getByRole("dialog", { name: "Nouveau texte" }));
+  // Plus de Note ni de Vocal dans les partages (13 décembre) : ni enregistreur vocal ni éditeur de note.
 
   await addText(page, "Le code de la porte est 4471.");
   // Menu « … » d'une ligne.

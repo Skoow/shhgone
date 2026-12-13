@@ -1,8 +1,7 @@
-// Retours DROP, sur le vrai serveur : une note part dès sa validation comme un
-// fichier (D41-36 : son texte est la donnée d'un élément chiffré, plus dans le manifeste) ;
-// cadenas vert « Chiffré, prêt à partir » avant le clic ; modifiée → renvoyée, le destinataire lit
-// la nouvelle version. La ligne d'une note ne montre que son titre (jamais le contenu), chez
-// l'expéditeur comme chez le destinataire. Ordinateur : la zone de dépôt est en filigrane dans
+// Retours DROP, sur le vrai serveur. Plus de Note ni de Vocal dans les partages (13 décembre) : un
+// texte part comme fichier « note.txt », dès son ajout ; cadenas vert « Chiffré, prêt à partir »
+// avant le clic (l'ancienne « note modifiée → renvoyée » n'a plus d'éditeur). La ligne ne montre
+// que le nom (jamais le contenu), chez l'expéditeur comme chez le destinataire. Ordinateur : la zone de dépôt est en filigrane dans
 // l'espace vide de la liste, texte entier. Captures fr-FR ×2 à 1440 px.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -15,30 +14,16 @@ import { addText, closeAddSheet, noViewTransition, openFilePicker, readyHeading,
 const SHOTS = fileURLToPath(new URL("../test-results/captures/DROP/", import.meta.url));
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", deviceScaleFactor: 2 });
 
-const noteRow = (page: Page, name = "Note") => page.locator("[data-row]").filter({ has: page.locator(`.nm[title="${name}"]`) });
+const noteRow = (page: Page, name = "note.txt") => page.locator("[data-row]").filter({ has: page.locator(`.nm[title="${name}"]`) });
 
-async function editNote(page: Page, text: string) {
-  const direct = page.getByRole("button", { name: "Modifier Note" });
-  if (await direct.isVisible()) await direct.click();
-  else {
-    await page.getByRole("button", { name: "Actions pour Note" }).click();
-    await page.getByRole("dialog", { name: "Note" }).getByRole("button", { name: "Modifier" }).click();
-  }
-  const dlg = page.getByRole("dialog", { name: "Modifier le texte" });
-  await dlg.getByLabel("Contenu").fill(text);
-  await expect(dlg.locator(".count")).toHaveText(`${text.length} / 100 000`);
-  await dlg.getByRole("button", { name: "Enregistrer" }).click();
-  await expect(dlg).toBeHidden();
-}
-
-test("note : cadenas vert avant le clic ; modifiée → renvoyée, nouvelle version reçue ; jamais le contenu dans la ligne", async ({ page, shh }) => {
+test("fichier texte : cadenas vert avant le clic, rien de plus au clic ; jamais le contenu dans la ligne", async ({ page, shh }) => {
   test.setTimeout(120_000);
   const puts: string[] = [];
   page.on("request", (r) => {
     if (r.method() === "PUT") puts.push(r.url());
   });
   await page.goto(shh.origin + "/");
-  await addText(page, "contenu-secret-v1");
+  await addText(page, "contenu-secret-v2");
   const row = noteRow(page);
   await expect(row.locator("[data-up]")).toHaveAttribute("data-up", "pret", { timeout: 30_000 });
   await expect(row.locator("[data-lock] button")).toHaveAccessibleName(/Chiffré, prêt à partir/);
@@ -46,14 +31,10 @@ test("note : cadenas vert avant le clic ; modifiée → renvoyée, nouvelle vers
   await expect(row.locator(".kind")).toContainText("Texte");
   expect(puts.length).toBe(1);
 
-  await editNote(page, "contenu-secret-v2");
-  await expect.poll(() => puts.length, { timeout: 30_000 }).toBe(2);
-  await expect(row.locator("[data-up]")).toHaveAttribute("data-up", "pret", { timeout: 30_000 });
-
   await protectOn(page); // D42-28 : mot de passe désactivé par défaut
   await sendButton(page).click();
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
-  expect(puts.length).toBe(2); // rien de plus au clic : la note était déjà partie
+  expect(puts.length).toBe(1); // rien de plus au clic : le texte était déjà parti
   const read = async (name: string) => {
     // Mot de passe masqué à l'arrivée : l'œil l'affiche d'abord.
     const g = page.getByRole("group", { name });
@@ -64,11 +45,11 @@ test("note : cadenas vert avant le clic ; modifiée → renvoyée, nouvelle vers
   const link = await read("Lien");
   const password = await read("Mot de passe");
   const o = await openShare(link, password, shh.origin);
-  expect(o.manifest.items.map((e) => [e.kind, e.name, e.text])).toEqual([["text", "Note", "contenu-secret-v2"]]);
+  expect(o.manifest.items.map((e) => [e.kind, e.name, e.text])).toEqual([["file", "note.txt", undefined]]);
   await o.done();
 });
 
-test("ordinateur : filigrane de dépôt dans la liste (texte entier, clic → choix de fichiers) ; ligne de note et destinataire ; captures", async ({ page, shh, browser, isMobile }) => {
+test("ordinateur : filigrane de dépôt dans la liste (texte entier, clic → choix de fichiers) ; ligne du fichier texte et destinataire ; captures", async ({ page, shh, browser, isMobile }) => {
   test.skip(isMobile, "mobile inchangé (bouton Ajouter)");
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -119,7 +100,7 @@ test("ordinateur : filigrane de dépôt dans la liste (texte entier, clic → ch
   const { ctx, page: rp } = await freshPage(browser, { deviceScaleFactor: 2 });
   await rp.goto(link);
   await unlock(rp, password);
-  const recv = rp.locator("li[data-item]").filter({ hasText: "Note" }).first();
+  const recv = rp.locator("li[data-item]").filter({ hasText: "note" }).first();
   await expect(recv).toBeVisible({ timeout: 30_000 });
   await expect(recv).not.toContainText("4471");
   await expect(recv).toContainText("Texte");

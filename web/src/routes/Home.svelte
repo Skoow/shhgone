@@ -10,7 +10,7 @@
   /** D'où viennent les fichiers remis à `onfiles` (composer.add). */
   export type Source = "fichiers" | "photo" | "video" | "depot";
   /** Actions qui ouvrent une interface dans la page. */
-  export type Action = "media" | "vocal" | "texte";
+  export type Action = "media";
 </script>
 
 <script lang="ts">
@@ -27,7 +27,7 @@
   import { t, getLang } from "../i18n/i18n.svelte";
   import { CONTENT_MAX, MAX_ITEMS } from "../limits";
   import DropOverlay from "../ui/DropOverlay.svelte";
-  import { Camera, MessagesSquare, Mic, Upload } from "../ui/Icon";
+  import { Camera, MessagesSquare, Upload } from "../ui/Icon";
   import Vessel from "../ui/Vessel.svelte";
   import Faq from "./home/Faq.svelte";
   import Sections from "./home/Sections.svelte";
@@ -53,7 +53,7 @@
     /** « Choisir des fichiers » (héros) : ouvre directement le sélecteur de fichiers du composeur. */
     onpick?: () => void;
     /** « Ou créez sur place » (héros) : page d'envoi, ce geste déjà choisi. */
-    onmake?: (g: "media" | "vocal" | "room") => void;
+    onmake?: (g: "media" | "room") => void;
   };
   let { compact = false, children, onfiles, active = true, onpick, onmake }: Props = $props();
   // Onglet caché : les boucles d'ambiance de l'accueil (titre en trame, panneau chiffré) s'arrêtent.
@@ -102,10 +102,10 @@
 
   // Accroche coupée autour des mots mis en avant (sans HTML dans les textes).
   const lede = $derived.by(() => {
-    const marks: Record<string, string> = { "\u0000": t("hero.lede.voice"), "\u0001": t("hero.lede.notes"), "\u0002": t("hero.lede.room") };
+    const marks: Record<string, string> = { "\u0002": t("hero.lede.room") };
     // Salon en service (__SALONS__) : plus de « bientôt ».
-    return t(__SALONS__ ? "hero.lede2.salon" : "hero.lede2", { voice: "\u0000", notes: "\u0001", room: "\u0002" })
-      .split(/(\u0000|\u0001|\u0002)/)
+    return t(__SALONS__ ? "hero.lede2.salon" : "hero.lede2", { room: "\u0002" })
+      .split(/(\u0002)/)
       .map((p) => (p in marks ? { b: marks[p]! } : { s: p }));
   });
 
@@ -199,7 +199,6 @@
           <p class="bx-h" id="hero-make">{t("hero.make")}</p>
           <div class="mk3">
             <button type="button" class="mk" data-make="media" onclick={() => onmake?.("media")}><Camera size={22} strokeWidth={1.9} aria-hidden="true" /><span>{t("nav.share.media.t")}</span></button>
-            <button type="button" class="mk" data-make="vocal" onclick={() => onmake?.("vocal")}><Mic size={22} strokeWidth={1.9} aria-hidden="true" /><span>{t("nav.share.vocal.t")}</span></button>
             <!-- Salon : création avec __SALONS__ ; « bientôt » sinon (démo, site sans compte). -->
             <button type="button" class={["mk", { soon: !__SALONS__ }]} data-make="room" aria-describedby={__SALONS__ ? undefined : "hero-room-soon"} onclick={() => onmake?.("room")}
               ><MessagesSquare size={22} strokeWidth={1.9} aria-hidden="true" /><span>{t("nav.room")}</span>{#if !__SALONS__}<span class="pill">{t("foot.soon")}</span>{/if}</button
@@ -412,7 +411,7 @@
   /* Toujours trois colonnes : Photo ou vidéo, Vocal, Salon côte à côte. */
   .mk3 {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-2);
     width: 100%;
   }

@@ -70,17 +70,17 @@ describe("Home (UI §9.1)", () => {
     expect(h1.getAttribute("tabindex")).toBe("-1");
     expect(h1.classList.contains("compact")).toBe(false);
     // Plus de sur-titre. Cadre d'envoi (« Le chiffré ») :
-    // « Choisir des fichiers », puis Photo ou vidéo, Vocal, Salon.
+    // « Choisir des fichiers », puis Photo ou vidéo, Discussion (plus de Vocal, 13 décembre).
     expect(document.querySelector("[data-eyebrow]")).toBeNull();
     expect(document.querySelector("[data-ctas] [data-pick]")).not.toBeNull();
-    expect([...document.querySelectorAll("[data-ctas] [data-make]")].map((b) => b.getAttribute("data-make"))).toEqual(["media", "vocal", "room"]);
-    expect(document.querySelectorAll("[data-ctas] button")).toHaveLength(4);
+    expect([...document.querySelectorAll("[data-ctas] [data-make]")].map((b) => b.getAttribute("data-make"))).toEqual(["media", "room"]);
+    expect(document.querySelectorAll("[data-ctas] button")).toHaveLength(3);
     expect(document.querySelector("[data-room]")).toBeNull();
     expect(document.querySelector("[data-more]")).toBeNull();
     // Phrase : les fonctions moins visibles mises en avant.
     const lede = document.querySelector("[data-lede]")!;
-    expect(lede.textContent).toMatch(/^Fichiers, messages vocaux, notes et bientôt un discussion\u202f: /);
-    expect([...lede.querySelectorAll("b.hl")].map((b) => b.textContent)).toEqual(["messages vocaux", "notes", "discussion"]);
+    expect(lede.textContent).toMatch(/^Fichiers, photos, vidéos et bientôt une discussion\u202f: /);
+    expect([...lede.querySelectorAll("b.hl")].map((b) => b.textContent)).toEqual(["discussion"]);
     const pick = document.querySelector<HTMLButtonElement>("[data-pick]")!;
     expect(pick.textContent!.trim()).toBe("Choisir des fichiers");
     expect(pick.querySelector("svg")).not.toBeNull();
@@ -195,7 +195,7 @@ describe("Home (UI §9.1)", () => {
   });
 
 
-  it("« Choisir des fichiers » ouvre le sélecteur du composeur (onpick) ; Photo ou vidéo, Vocal, Salon appellent onmake ; plus de carte de dépôt sur l'accueil", () => {
+  it("« Choisir des fichiers » ouvre le sélecteur du composeur (onpick) ; Photo ou vidéo et Discussion appellent onmake ; plus de carte de dépôt sur l'accueil", () => {
     const onfiles = vi.fn();
     const onmake = vi.fn();
     const onpick = vi.fn();
@@ -204,8 +204,8 @@ describe("Home (UI §9.1)", () => {
     expect(document.querySelectorAll('input[type="file"]')).toHaveLength(0);
     (document.querySelector("[data-pick]") as HTMLButtonElement).click();
     expect(onpick).toHaveBeenCalledTimes(1);
-    for (const g of ["media", "vocal", "room"]) (document.querySelector(`[data-make="${g}"]`) as HTMLButtonElement).click();
-    expect(onmake.mock.calls).toEqual([["media"], ["vocal"], ["room"]]);
+    for (const g of ["media", "room"]) (document.querySelector(`[data-make="${g}"]`) as HTMLButtonElement).click();
+    expect(onmake.mock.calls).toEqual([["media"], ["room"]]);
     // Ni « Commencer », ni carte « Glissez vos fichiers ici » : doublons des deux boutons du héros.
     expect([...document.querySelectorAll("button")].some((b) => b.textContent!.trim().startsWith("Commencer"))).toBe(false);
     expect(document.querySelector('[data-slot="compose"]')).toBeNull();
@@ -249,7 +249,7 @@ describe("Home (UI §9.1)", () => {
     show();
     expect(title(document.querySelector("h1")!)).toBe("One encrypted link, then it's gone.");
     expect(document.querySelector("#hero-make")!.textContent).toBe("Or create something here");
-    expect([...document.querySelectorAll("[data-lede] b.hl")].map((b) => b.textContent)).toEqual(["voice messages", "notes", "chat"]);
+    expect([...document.querySelectorAll("[data-lede] b.hl")].map((b) => b.textContent)).toEqual(["chat"]);
     expect(document.querySelector("[data-pick]")!.textContent!.trim()).toBe("Choose files");
     expect([...document.querySelectorAll("[data-meta] li")].map((l) => l.textContent!.trim())).toEqual(["Free", "Share without an account", "Erased automatically"]);
   });
