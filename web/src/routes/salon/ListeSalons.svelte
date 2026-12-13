@@ -611,16 +611,22 @@
     white-space: nowrap;
     font-weight: 600;
   }
+  /* Logo dans un carré arrondi, comme les pastilles des salons (13 décembre). */
   .logo {
     display: grid;
+    flex: none;
     place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--surface-1);
+    box-shadow:
+      0 1px 2px rgb(var(--shadow-rgb) / 0.08),
+      inset 0 0 0 1px var(--hair);
     color: var(--text);
   }
   .logo :global(svg) {
-    height: 24px;
+    height: 22px;
     width: auto;
   }
   .logo:focus-visible {
