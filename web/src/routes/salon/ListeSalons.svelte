@@ -189,7 +189,7 @@
             {@const a = apercus[p.id]}
             {@const peut = actif && ouvrable(p)}
             {@const courant = dansSalon && salonOuvert.id === p.id}
-            <li class={["ligne", { courant, fini: !actif }]} data-share-card data-sorte={p.sorte} data-state={actif ? "actif" : "termine"}>
+            <li class={["ligne", { courant, fini: !actif, neuf: !!a && a.nonLus > 0 }]} data-share-card data-sorte={p.sorte} data-state={actif ? "actif" : "termine"}>
               <button type="button" class="ouvrir" disabled={!peut} aria-current={courant ? "true" : undefined} onclick={() => ouvrir(p)} data-room-open>
                 <span class={["pastille", `c${teinteSalon(p.id)}`]} aria-hidden="true">{initiale(p)}</span>
                 <span class="corps">
@@ -383,14 +383,23 @@
   .lignes {
     list-style: none;
     margin: 0;
-    padding: 2px 8px 8px;
+    display: grid;
+    gap: 6px;
+    padding: 2px 12px 12px;
   }
   .ligne {
     position: relative;
     display: flex;
     align-items: center;
     border-radius: 14px;
-    transition: background-color var(--dur-fast) var(--ease-out);
+    /* Fond gris pour chaque salon ; vert quand il a des messages non lus (13 décembre). */
+    background: rgb(var(--fg-rgb) / 0.045);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .ligne.neuf {
+    background: var(--accent-tint);
   }
   .ouvrir {
     flex: 1;
@@ -420,8 +429,9 @@
       background: rgb(var(--fg-rgb) / 0.05);
     }
   }
+  /* Salon ouvert : un liseré menthe, quel que soit son fond. */
   .ligne.courant {
-    background: var(--accent-tint);
+    box-shadow: inset 0 0 0 2px rgb(var(--accent-rgb) / 0.55);
   }
   .pastille {
     flex: none;

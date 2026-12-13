@@ -202,6 +202,21 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await page.waitForTimeout(1000);
     await shot(page, "salons-liste", false);
   });
+  // Non lus (13 décembre) : rendu seulement. Les non-lus ne se comptent que salon ouvert
+  // (Conversation → noterApercu) ; la ligne est donc SIMULÉE ici (classe et pastille posées à la main).
+  await etape("salons-liste-nonlus", async () => {
+    await page.locator("[data-share-card]").first().evaluate((li) => {
+      const h = [...li.classList].find((c) => c.startsWith("svelte-")) ?? "";
+      li.classList.add("neuf");
+      li.classList.remove("courant");
+      const n = document.createElement("span");
+      n.className = `nonlus num ${h}`;
+      n.textContent = "2";
+      li.querySelector(".bas")?.append(n);
+      li.querySelector(".quand")?.classList.add("neuf");
+    });
+    await shot(page, "salons-liste-nonlus", false);
+  });
   await etape("partages", async () => {
     await page.goto(o + "/shares");
     await shot(page, "partages");
