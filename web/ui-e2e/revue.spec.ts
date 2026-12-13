@@ -162,6 +162,24 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     await g.getByRole("textbox").last().pressSequentially("Je réponds", { delay: 60 });
     await page.waitForTimeout(1500);
     await shot(page, "salon-ecrit", false);
+    // Vocal en cours (13 décembre) : SIMULÉ (pas de micro dans le navigateur de test) ; on donne à la
+    // bulle d'activité le rendu « vocal » de Conversation.svelte, classes de portée comprises.
+    await page.evaluate(() => {
+      const b = document.querySelector(".bulle-points")!;
+      const h = [...b.classList].find((c) => c.startsWith("svelte-"))!;
+      b.classList.add("vocal");
+      const el = (tag: string, cls: string) => Object.assign(document.createElement(tag), { className: `${cls} ${h}`.trim() });
+      const onde = el("span", "onde");
+      for (const [i, hauteur] of [0.35, 0.7, 1, 0.55, 0.85, 0.45, 0.3].entries()) {
+        const x = el("i", "");
+        x.style.setProperty("--i", String(i));
+        x.style.setProperty("--h", String(hauteur));
+        onde.append(x);
+      }
+      b.replaceChildren(el("span", "rec"), onde);
+    });
+    await page.waitForTimeout(300);
+    await shot(page, "salon-vocal", false);
     await g.getByRole("textbox").last().fill("");
   });
   // Réponse (13 décembre) : le message cité en entier au-dessus de la saisie.

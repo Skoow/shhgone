@@ -1399,7 +1399,13 @@
               <!-- Maquette du 13 décembre : trois points dans une bulle, à la place du prochain message ;
                    le nom est déjà dans l'en-tête, la phrase reste pour les lecteurs d'écran. -->
               <span class="sr-only">{texteEcrivent}</span>
-              <span class="bulle-points" aria-hidden="true"><span class="points"><i></i><i></i><i></i></span></span>
+              <!-- 13 décembre : un vocal en cours d'enregistrement a son propre signe (point rouge qui
+                   pulse et petite onde vivante) ; écrire et envoyer un fichier gardent les trois points. -->
+              {#if ecrivent.length === 1 && conv.activite(premier) === "vocal"}
+                <span class="bulle-points vocal" aria-hidden="true"><span class="rec"></span><span class="onde">{#each [0.35, 0.7, 1, 0.55, 0.85, 0.45, 0.3] as h, i (i)}<i style:--i={i} style:--h={h}></i>{/each}</span></span>
+              {:else}
+                <span class="bulle-points" aria-hidden="true"><span class="points"><i></i><i></i><i></i></span></span>
+              {/if}
             </p>
           {/if}
         </div>
@@ -1862,6 +1868,52 @@
   .bulle-points .points {
     gap: 4px;
   }
+  /* Vocal en cours chez un membre : point rouge qui pulse, onde de sept barres qui ondule. */
+  .bulle-points.vocal {
+    gap: 9px;
+    padding: 0 14px 0 12px;
+  }
+  .rec {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--danger, #d64541);
+    animation: rec 1.4s ease-in-out infinite;
+  }
+  .onde {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 18px;
+  }
+  .onde i {
+    width: 3px;
+    height: 18px;
+    border-radius: 2px;
+    background: var(--text-3);
+    transform-origin: center;
+    transform: scaleY(var(--h, 0.5));
+    animation: onde 1.1s ease-in-out infinite;
+    animation-delay: calc(var(--i) * -0.16s);
+  }
+  @keyframes rec {
+    0%, 100% {
+      opacity: 1;
+      box-shadow: 0 0 0 0 rgb(214 69 65 / 0.45);
+    }
+    50% {
+      opacity: 0.55;
+      box-shadow: 0 0 0 5px rgb(214 69 65 / 0);
+    }
+  }
+  @keyframes onde {
+    0%, 100% {
+      transform: scaleY(var(--h, 0.5));
+    }
+    50% {
+      transform: scaleY(calc(1.3 - var(--h, 0.5)));
+    }
+  }
   .bulle-points .points i {
     width: 6px;
     height: 6px;
@@ -1896,7 +1948,9 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .points i {
+    .points i,
+    .rec,
+    .onde i {
       animation: none;
       opacity: 0.6;
     }
@@ -2967,10 +3021,10 @@
       0 6px 20px -10px rgb(var(--shadow-rgb) / 0.22);
     transition: box-shadow var(--dur-fast) var(--ease-out);
   }
+  /* 13 décembre : plus de vert à la saisie ; un trait neutre à peine plus marqué. */
   .champ:focus-within {
     box-shadow:
-      inset 0 0 0 1.5px rgb(var(--accent-rgb) / 0.6),
-      0 0 0 4px rgb(var(--accent-rgb) / 0.1),
+      inset 0 0 0 1px rgb(var(--fg-rgb) / 0.2),
       0 6px 20px -10px rgb(var(--shadow-rgb) / 0.22);
   }
   textarea {
