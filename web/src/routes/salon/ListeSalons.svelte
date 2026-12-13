@@ -182,7 +182,7 @@
         <div class="vide-liste" data-shares-empty="salon">
           <svg class="dessin" viewBox="0 0 132 104" aria-hidden="true"><rect x="8" y="10" width="80" height="54" rx="20" fill="var(--accent-tint)" /><path d="M26 62l-8 14 20-14z" fill="var(--accent-tint)" /><circle cx="32" cy="37" r="4" fill="var(--accent-text)" /><circle cx="48" cy="37" r="4" fill="var(--accent-text)" opacity=".55" /><circle cx="64" cy="37" r="4" fill="var(--accent-text)" opacity=".25" /><rect x="48" y="40" width="76" height="50" rx="20" fill="var(--surface-1)" stroke="var(--hair)" /><g stroke="var(--accent-text)" stroke-width="2.4" fill="none" stroke-linecap="round"><rect x="76" y="60" width="20" height="16" rx="4" /><path d="M80 60v-4a6 6 0 0 1 12 0v4" /></g></svg>
           <p class="t">{t("shares.rooms.empty.title")}</p>
-          <p class="info-note">{t("shares.rooms.empty.body")}</p>
+          <p class="corps-vide">{t("shares.rooms.empty.body")}</p>
           <a class="cta" href={href("/room/new")} onclick={(e) => followLink(e, "/room/new")} data-salons-nouveau-vide><Plus size={18} strokeWidth={2.2} aria-hidden="true" />{t("rooms.new")}</a>
         </div>
       {:else if montres.length === 0}
@@ -562,6 +562,12 @@
     width: 132px;
     height: 104px;
     margin-bottom: 8px;
+  }
+  .corps-vide {
+    max-width: 17rem;
+    color: var(--text-2);
+    font-size: 0.9375rem;
+    line-height: 1.45;
   }
   .vide-liste .t {
     font-size: 1.125rem;

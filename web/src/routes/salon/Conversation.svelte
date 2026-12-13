@@ -1277,7 +1277,7 @@
           {#if silencieux}<span class="sep" aria-hidden="true">·</span><button type="button" class="muet" title={texteSilence} aria-label={vue.silence === SILENCE_TOUJOURS ? t("salon.son.reactiver.toujours") : t("salon.son.reactiver.jusqua", { heure: formatClock(vue.silence, lang) })} onclick={() => S.silencieux(null)}><BellOff size={12} strokeWidth={2} aria-hidden="true" />{#if vue.silence !== SILENCE_TOUJOURS}<span class="jusqua" aria-hidden="true">{formatClock(vue.silence, lang)}</span>{/if}</button>{/if}
           <!-- Temps qui reste avant l'effacement du salon, sur la même ligne (refonte du 13 décembre :
                en-tête sur deux lignes, comme la maquette validée). -->
-          <span class="sep" aria-hidden="true">·</span><span class={["reste", { bientot: reste < 3600 }]} data-salon-echeance><Hourglass size={12} strokeWidth={2} aria-hidden="true" /><span aria-hidden="true">{formatDuration(reste, lang, { precise: reste < 300, jours: true })}</span><span class="sr-only">{t("salon.room.fin", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}</span></span>
+          <!-- 13 décembre : à l'écran, l'anneau autour de la pastille dit le temps ; le texte reste pour les lecteurs d'écran. --><span class="sr-only" data-salon-echeance><span>{t("salon.room.fin", { duree: formatDuration(reste, lang, { precise: reste < 300, jours: true }) })}</span></span>
         </p>
       </div>
     </div>
@@ -2187,20 +2187,22 @@
       inset 0 0 0 1px var(--hair),
       0 2px 8px -4px rgb(var(--shadow-rgb) / 0.25);
   }
+  /* Messages du salon (13 décembre) : une seule apparence pour tous — jour, arrivées, règles,
+     appels, alertes, non-lus — une étiquette centrée, distincte des bulles. */
   .jour span,
   .sys span {
     display: inline-block;
-    padding: 3px 10px;
+    padding: 4px 12px;
     border-radius: 999px;
-    background: var(--pastille);
-    box-shadow: inset 0 0 0 1px var(--hair);
+    background: var(--surface-1);
+    box-shadow:
+      inset 0 0 0 1px var(--hair),
+      0 1px 2px rgb(var(--shadow-rgb) / 0.06);
     color: var(--text-2);
     font-size: 0.75rem;
     font-weight: 560;
     line-height: 1.1rem;
   }
-  /* Messages système (refonte du 13 décembre) : petite étiquette centrée avec son icône, sans les
-     traits sur toute la largeur. */
   .sys {
     align-self: center;
     display: flex;
@@ -2209,31 +2211,14 @@
     margin: var(--sp-2) 0;
     text-align: center;
   }
-  .sys:not(.nouveaux) span {
-    background: rgb(var(--fg-rgb) / 0.05);
-    box-shadow: none;
-    color: var(--text-3);
-    font-weight: 480;
-    padding: 4px 12px;
-  }
   .sys span :global(svg) {
     display: inline-block;
     vertical-align: -2px;
     margin-inline-end: 5px;
   }
-  .sys.alerte span {
+  /* Alerte (fin proche) : même étiquette, seule l'icône prend la couleur d'avertissement. */
+  .sys.alerte span :global(svg) {
     color: var(--warn);
-    font-weight: 560;
-  }
-  .nouveaux {
-    align-self: center;
-    margin: var(--sp-3) 0 var(--sp-2);
-  }
-  .nouveaux span {
-    background: transparent;
-    box-shadow: none;
-    color: var(--accent-text);
-    font-weight: 620;
   }
 
   /* ---------- Messages : séries serrées, nom et photo sur le premier ---------- */
