@@ -241,8 +241,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--sp-2);
-    padding: 10px 12px 4px 16px;
+    /* Aéré (13 décembre) : de l'air autour du titre, de « Nouveau salon » et de la recherche. */
+    gap: var(--sp-3);
+    padding: 20px 16px 14px 18px;
   }
   .titre-liste {
     margin: 0;
@@ -281,8 +282,8 @@
   }
   .outils {
     display: grid;
-    gap: 8px;
-    padding: 4px 12px 8px;
+    gap: 10px;
+    padding: 0 16px 14px;
   }
   .cherche {
     display: flex;

@@ -2040,8 +2040,7 @@
     display: flex;
     flex-direction: row-reverse;
     align-items: center;
-    /* Aéré (13 décembre) : même écart entre toutes les icônes de l'en-tête. */
-    gap: var(--sp-3);
+    gap: 4px;
   }
   @media (max-width: 599px) {
     .tete {
