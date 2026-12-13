@@ -2454,19 +2454,25 @@
   /* Fil de temps : se resserre vers le centre (mise à l'échelle depuis le milieu), d'une seconde à
      l'autre sans à-coup ; vert, orange, rouge. */
   .fil-temps {
+    /* Calque à la forme de la bulle (mêmes coins) : le fil est le bord du bas de la bulle. */
     position: absolute;
-    inset-inline: 12px;
-    inset-block-end: 2px;
-    height: 3px;
-    border-radius: 2px;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .fil-temps::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    height: 2px;
     transform: scaleX(var(--part));
     transform-origin: center;
     background: var(--fil);
-    opacity: 0.75;
     transition:
       transform 1s linear,
       background-color 0.8s ease;
-    pointer-events: none;
   }
   .fil-temps.ok {
     --fil: #1e9e73;
@@ -2481,7 +2487,7 @@
     color: var(--text-3);
   }
   @media (prefers-reduced-motion: reduce) {
-    .fil-temps {
+    .fil-temps::after {
       transition: none;
     }
   }
