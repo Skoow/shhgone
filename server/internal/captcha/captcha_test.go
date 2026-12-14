@@ -2,6 +2,7 @@ package captcha
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -12,8 +13,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	altcha "github.com/altcha-org/altcha-lib-go"
 )
 
 var t0 = time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
@@ -28,7 +27,7 @@ func newCap(now *time.Time) *Captcha {
 }
 
 // solve trouve le nombre par force brute, comme le ferait le widget.
-func solve(t testing.TB, ch altcha.Challenge) int64 {
+func solve(t testing.TB, ch Challenge) int64 {
 	t.Helper()
 	for n := int64(0); n <= ch.MaxNumber; n++ {
 		h := sha256.Sum256([]byte(ch.Salt + strconv.FormatInt(n, 10)))
@@ -40,13 +39,13 @@ func solve(t testing.TB, ch altcha.Challenge) int64 {
 	return 0
 }
 
-func payload(ch altcha.Challenge, n int64) string {
+func payload(ch Challenge, n int64) string {
 	b, _ := json.Marshal(map[string]any{"algorithm": ch.Algorithm, "challenge": ch.Challenge,
 		"number": n, "salt": ch.Salt, "signature": ch.Signature, "took": 1234})
 	return base64.StdEncoding.EncodeToString(b)
 }
 
-func solved(t *testing.T, c *Captcha, ip netip.Addr) (altcha.Challenge, string) {
+func solved(t *testing.T, c *Captcha, ip netip.Addr) (Challenge, string) {
 	t.Helper()
 	ch, err := c.Challenge(ip)
 	if err != nil {
@@ -68,10 +67,44 @@ func TestChallengeFormat(t *testing.T) {
 	if !strings.HasSuffix(ch.Salt, "?expires="+strconv.FormatInt(t0.Add(2*time.Minute).Unix(), 10)+"&") {
 		t.Fatalf("expiration absente du sel : %q", ch.Salt)
 	}
-	// Compatibilité : la bibliothèque officielle accepte la solution.
-	ok, err := altcha.VerifySolution(payload(ch, solve(t, ch)), string(c.sigKey), false)
-	if err != nil || !ok {
-		t.Fatalf("solution refusée par altcha-lib-go : %v %v", ok, err)
+	// Signature recalculée ici, hors du code testé : hex(HMAC-SHA-256(clé, défi)).
+	solve(t, ch)
+	m := hmac.New(sha256.New, c.sigKey)
+	m.Write([]byte(ch.Challenge))
+	if ch.Signature != hex.EncodeToString(m.Sum(nil)) {
+		t.Fatalf("signature : %+v", ch)
+	}
+}
+
+// Vecteurs figés du format ALTCHA v1, relevés avec altcha-lib-go v1.0.0 (CreateChallenge : sel,
+// Expires, Number, clé brute) avant son retrait le 14 décembre 2026 ; le premier est celui de la
+// revue docs/conception/revues/2026-12-14-revue-altcha-v2.md §5. Le nouveau code a aussi été
+// comparé à la v1.0.0 sur 108 combinaisons (sels, nombres de 0 à 2^62, négatifs, expirations) et
+// 20 défis émis, vérifiés par VerifySolution de la v1 (test jetable, retiré avec le module).
+func TestVecteursV1(t *testing.T) {
+	for _, v := range []struct {
+		cle, sel, defi, sig string
+		n                   int64
+	}{
+		{"cle-d-essai", "000102030405060708090a0b.0011223344556677.3?expires=1800000000&",
+			"9df6d2e3ce909011a9bf77661c0d08ad8145a14e1a098f42688c8cce1e13fbc7",
+			"5808168c643d6810d1e18d1192b519b47cb210109341f58e59fb3ea3968ef75f", 12345},
+		{"cle-d-essai", "ffffffffffffffffffffffff.0123456789abcdef.0?expires=9999999999&",
+			"f858c718c3fc9246d65d8c944ed9fda07f6afd8d8008c669a31da73b8ab86cd1",
+			"a9a6af496fed8113e0cf501abe0a7f24e5cde5daf95b03ca39a897d578a7ca90", 0},
+		{"une autre cle de 32 octets......", "a1b2c3d4e5f60718293a4b5c.fedcba9876543210.6?expires=1000000000&",
+			"e0c0ae90dcebc872358ee722da9a297544da05b1bae84181828b00613d322b68",
+			"d55eaa716b82d38cd0b9e099cf651ccfec3af0c97a3c43c629cfbd5a638d086a", 1280000},
+	} {
+		c := &Captcha{sigKey: []byte(v.cle)}
+		if d, s := c.sign(v.sel, v.n); d != v.defi || s != v.sig {
+			t.Fatalf("%q %d : %s %s", v.sel, v.n, d, s)
+		}
+	}
+	// Noms des champs JSON du défi, tels que la v1.0.0 les écrivait (lus par web/src/captcha/).
+	j, _ := json.Marshal(Challenge{"SHA-256", "9df6", 1280000, "s?expires=1&", "5808"})
+	if string(j) != `{"algorithm":"SHA-256","challenge":"9df6","maxNumber":1280000,"salt":"s?expires=1\u0026","signature":"5808"}` {
+		t.Fatalf("JSON : %s", j)
 	}
 }
 
@@ -166,8 +199,8 @@ func TestForged(t *testing.T) {
 	bad := []string{
 		"", "%%%", base64.StdEncoding.EncodeToString([]byte("{")),
 		payload(ch, n+1),
-		payload(altcha.Challenge{Algorithm: "SHA-1", Challenge: ch.Challenge, Salt: ch.Salt, Signature: ch.Signature}, n),
-		payload(altcha.Challenge{Algorithm: ch.Algorithm, Challenge: ch.Challenge, Salt: ch.Salt, Signature: strings.Repeat("0", 64)}, n),
+		payload(Challenge{Algorithm: "SHA-1", Challenge: ch.Challenge, Salt: ch.Salt, Signature: ch.Signature}, n),
+		payload(Challenge{Algorithm: ch.Algorithm, Challenge: ch.Challenge, Salt: ch.Salt, Signature: strings.Repeat("0", 64)}, n),
 		strings.Repeat("A", 10000),
 	}
 	// Déplacer un chiffre du nombre vers l'expiration (même chaîne hachée) : refusé.
@@ -187,7 +220,7 @@ func TestForged(t *testing.T) {
 	// Défi recalculé avec un sel de notre choix (sans la clé) : refusé.
 	forgedSalt := strings.Replace(ch.Salt, "?expires=", "x?expires=", 1)
 	h := sha256.Sum256([]byte(forgedSalt + "1"))
-	bad = append(bad, payload(altcha.Challenge{Algorithm: "SHA-256", Challenge: hex.EncodeToString(h[:]),
+	bad = append(bad, payload(Challenge{Algorithm: "SHA-256", Challenge: hex.EncodeToString(h[:]),
 		Salt: forgedSalt, Signature: ch.Signature}, 1))
 	for _, p := range bad {
 		if err := c.Verify(p, ipA, "", t0); !errors.Is(err, ErrInvalid) {
@@ -337,7 +370,7 @@ func TestBindKeyRotatesAtMidnight(t *testing.T) {
 	soir := time.Date(2026, 11, 4, 23, 59, 0, 0, time.UTC)
 	now := soir
 	c := newCap(&now)
-	bindOf := func(ch altcha.Challenge) string { return saltRe.FindStringSubmatch(ch.Salt)[1] }
+	bindOf := func(ch Challenge) string { return saltRe.FindStringSubmatch(ch.Salt)[1] }
 	ch1, err := c.Challenge(ipA)
 	if err != nil {
 		t.Fatal(err)

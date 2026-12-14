@@ -709,7 +709,7 @@ Idées d'interface closes, non retenues : aperçu « comme le destinataire » av
 
 ### D4 — Anti-robot fort et respectueux de la vie privée
 
-- **ALTCHA** (open source, MIT), **hébergé par Shhdrop** : widget servi depuis notre domaine, bibliothèque serveur Go (`altcha-lib-go`). Aucun service tiers, aucun cookie, aucun traceur (exclus : hCaptcha, Turnstile, reCAPTCHA, §26).
+- **ALTCHA** (format v1), **hébergé par Shhdrop** : solveur maison servi depuis notre domaine ; côté serveur, `crypto/sha256` et `crypto/hmac` de Go (`altcha-lib-go` retirée le 14 décembre 2026). Aucun service tiers, aucun cookie, aucun traceur (exclus : hCaptcha, Turnstile, reCAPTCHA, §26).
 - **Preuve de travail adaptative, toujours exigée** (D42-29) : niveau 0 « invisible » (20 000 au plus, 10 000 condensés en moyenne, calculés en tâche de fond pendant la composition ou à l'ouverture de l'écran) ; la difficulté **double à chaque création** de la même connexion dans l'heure, jusqu'au niveau 6 (1 280 000 au plus, environ 30 s en moyenne sur un téléphone moyen : le plafond d'avant).
 - **Où** : création d'un partage, d'un salon, d'une commande de paiement, d'un compte (`inscription/debut`, avant le geste de passkey), connexion (`connexion/fin`, après le geste) et récupération par la clé (`recup` ; clé inconnue : difficulté doublée). Conception du compte par passkey §21.
 - **Défis signés (HMAC), à usage unique** (consommés en mémoire), valables **2 minutes**, liés à la connexion.
@@ -727,7 +727,7 @@ Idées d'interface closes, non retenues : aperçu « comme le destinataire » av
 | Version de Go | — | Go 1.26 |
 | Quota de 300 Mio par jour | taille envoyée | octets **utiles** du palier : `bucket × 65 536` |
 | Délai de 3 s (piège anti-robot) | heure d'affichage | jeton `shown_at` signé et **lié au sel du défi** ALTCHA : utilisable une seule fois |
-| ALTCHA | `altcha-lib-go` | version ≥ 1.0.0 (correctif GO-2025-4239) ; sel au format strict terminé par le délimiteur « & » |
+| ALTCHA | format v1, bibliothèque standard de Go (`crypto/sha256`, `crypto/hmac`, `crypto/rand`) | `altcha-lib-go` retirée le 14 décembre 2026 (GO-2026-7011, v2 incompatible ; revue `docs/conception/revues/2026-12-14-revue-altcha-v2.md`) ; même format que la v1.0.0, prouvé par des vecteurs figés (`captcha_test.go`) ; sel au format strict terminé par le délimiteur « & » (GO-2025-4239) |
 | Jeton de téléchargement | par ouverture | par ouverture, **mort après `done`** de cette ouverture (`done_mask`) |
 | Destruction par le destinataire | `K_preuve` | un `K_preuve` faux (avec `K_accès` juste) **compte comme essai** de mot de passe, avec le même compteur que `unlock` |
 | Adresse du client | en-tête posé par Caddy | `SHH_BEHIND_PROXY=1` : **échec fermé**, toute requête sans `X-Shh-Client-IP` venue de la boucle locale est refusée |

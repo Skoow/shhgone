@@ -14,8 +14,7 @@ import (
 	"sync"
 	"time"
 
-	altcha "github.com/altcha-org/altcha-lib-go"
-
+	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
@@ -51,7 +50,7 @@ func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		altcha.Challenge
+		captcha.Challenge
 		ShownAt string `json:"shown_at"`
 	}{ch, s.sig.Issue(token.CaptchaShown, saltID(ch.Salt), 0, s.svc.Now().Add(captchaTTL))})
 }

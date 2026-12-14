@@ -1,7 +1,8 @@
 // Package captcha fournit l'anti-robot ALTCHA adaptatif (spec §22).
 //
-// Format compatible avec le widget ALTCHA : défi = hex(SHA-256(sel ‖ nombre)),
-// signature = hex(HMAC-SHA-256(clé, défi)). Le sel a un format fixe :
+// Format ALTCHA v1 (celui de altcha-lib-go v1.0.0, retirée le 14 décembre 2026 : revue
+// docs/conception/revues/2026-12-14-revue-altcha-v2.md) : défi = hex(SHA-256(sel ‖ décimal(nombre))),
+// signature = hex(HMAC-SHA-256(clé, défi)), avec crypto/sha256 et crypto/hmac. Le sel a un format fixe :
 //
 //	<24 hex aléatoires>.<16 hex liés à la connexion>.<niveau 0–6>?expires=<10 chiffres>
 //
@@ -22,13 +23,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"net/netip"
 	"regexp"
 	"strconv"
 	"sync"
 	"time"
-
-	altcha "github.com/altcha-org/altcha-lib-go"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
@@ -50,9 +50,39 @@ const (
 // ErrInvalid : refus unique, quelle que soit la vérification qui a échoué.
 var ErrInvalid = errors.New("anti-robot invalide")
 
-// Le « & » final est le délimiteur ajouté par altcha-lib-go ≥ 1.0.0 contre le
+// Le « & » final est le délimiteur du format v1 (altcha-lib-go ≥ 1.0.0) contre le
 // raboutage du sel et du nombre (GO-2025-4239) ; le format strict ci-dessous le bloquait déjà.
 var saltRe = regexp.MustCompile(`^[0-9a-f]{24}\.([0-9a-f]{16})\.([0-6])\?expires=([0-9]{10})&$`)
+
+// algorithm : seul algorithme du format v1 émis et accepté.
+const algorithm = "SHA-256"
+
+// Challenge : défi servi par GET /api/captcha (mêmes champs JSON que le format ALTCHA v1).
+type Challenge struct {
+	Algorithm string `json:"algorithm"`
+	Challenge string `json:"challenge"`
+	MaxNumber int64  `json:"maxNumber"`
+	Salt      string `json:"salt"`
+	Signature string `json:"signature"`
+}
+
+// solution : preuve envoyée par le site, JSON en base64 (champs du format v1 ; `took` ignoré).
+type solution struct {
+	Algorithm string `json:"algorithm"`
+	Challenge string `json:"challenge"`
+	Number    int64  `json:"number"`
+	Salt      string `json:"salt"`
+	Signature string `json:"signature"`
+}
+
+// sign rend le défi et sa signature pour un sel complet (« & » final compris) et un nombre.
+func (c *Captcha) sign(salt string, n int64) (challenge, signature string) {
+	h := sha256.Sum256([]byte(salt + strconv.FormatInt(n, 10)))
+	challenge = hex.EncodeToString(h[:])
+	m := hmac.New(sha256.New, c.sigKey)
+	m.Write([]byte(challenge))
+	return challenge, hex.EncodeToString(m.Sum(nil))
+}
 
 type Captcha struct {
 	sigKey []byte
@@ -192,7 +222,7 @@ func (c *Captcha) recentLocked(b string, now time.Time) int {
 }
 
 // Challenge émet un défi lié à la connexion, valable 2 minutes.
-func (c *Captcha) Challenge(ip netip.Addr) (altcha.Challenge, error) {
+func (c *Captcha) Challenge(ip netip.Addr) (Challenge, error) {
 	now := c.now()
 	c.mu.Lock()
 	b, bp := c.bindsLocked(ip, now)
@@ -202,16 +232,17 @@ func (c *Captcha) Challenge(ip netip.Addr) (altcha.Challenge, error) {
 
 	rnd := make([]byte, 12)
 	if _, err := rand.Read(rnd); err != nil {
-		return altcha.Challenge{}, err
+		return Challenge{}, err
 	}
-	exp := now.Add(ttl)
-	return altcha.CreateChallenge(altcha.ChallengeOptions{
-		Algorithm: altcha.SHA256,
-		MaxNumber: int64(baseMax) << level,
-		HMACKey:   string(c.sigKey),
-		Salt:      hex.EncodeToString(rnd) + "." + b + "." + strconv.Itoa(level),
-		Expires:   &exp,
-	})
+	maxNumber := int64(baseMax) << level
+	n, err := rand.Int(rand.Reader, big.NewInt(maxNumber+1)) // 0 à maxNumber compris, comme la v1
+	if err != nil {
+		return Challenge{}, err
+	}
+	salt := hex.EncodeToString(rnd) + "." + b + "." + strconv.Itoa(level) +
+		"?expires=" + strconv.FormatInt(now.Add(ttl).Unix(), 10) + "&"
+	ch, sig := c.sign(salt, n.Int64())
+	return Challenge{Algorithm: algorithm, Challenge: ch, MaxNumber: maxNumber, Salt: salt, Signature: sig}, nil
 }
 
 // RecordCreate compte une création réussie : la difficulté double pour l'heure qui suit.
@@ -241,8 +272,8 @@ func (c *Captcha) Verify(payload string, ip netip.Addr, honeypot string, shownAt
 	if err != nil {
 		return ErrInvalid
 	}
-	var p altcha.Payload
-	if json.Unmarshal(raw, &p) != nil || p.Algorithm != string(altcha.SHA256) {
+	var p solution
+	if json.Unmarshal(raw, &p) != nil || p.Algorithm != algorithm {
 		return ErrInvalid
 	}
 	m := saltRe.FindStringSubmatch(p.Salt)
@@ -263,14 +294,9 @@ func (c *Captcha) Verify(payload string, ip netip.Addr, honeypot string, shownAt
 	if !okCur && !okPrev {
 		return ErrInvalid
 	}
-	want, err := altcha.CreateChallenge(altcha.ChallengeOptions{
-		Algorithm: altcha.SHA256,
-		HMACKey:   string(c.sigKey),
-		Salt:      p.Salt,
-		Number:    &p.Number,
-	})
-	if err != nil || !hmac.Equal([]byte(want.Challenge), []byte(p.Challenge)) ||
-		!hmac.Equal([]byte(want.Signature), []byte(p.Signature)) {
+	// Le sel finit déjà par « & » (saltRe) : la v1 le hachait tel quel.
+	wantCh, wantSig := c.sign(p.Salt, p.Number)
+	if !hmac.Equal([]byte(wantCh), []byte(p.Challenge)) || !hmac.Equal([]byte(wantSig), []byte(p.Signature)) {
 		return ErrInvalid
 	}
 

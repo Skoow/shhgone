@@ -5,7 +5,6 @@ go 1.26.0
 toolchain go1.27.5
 
 require (
-	github.com/altcha-org/altcha-lib-go v1.0.0
 	github.com/cloudflare/circl v1.6.5
 	github.com/coder/websocket v1.8.15
 	github.com/go-webauthn/webauthn v0.18.2

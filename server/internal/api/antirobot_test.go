@@ -7,8 +7,7 @@ import (
 	"testing"
 	"time"
 
-	altcha "github.com/altcha-org/altcha-lib-go"
-
+	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
@@ -19,12 +18,12 @@ import (
 // 400 bad_request, sans oracle.
 
 // defiBrut : un défi de GET /api/captcha pour remote, non résolu, et son jeton shown_at.
-func (e envCompte) defiBrut(t *testing.T, remote string) (altcha.Challenge, string) {
+func (e envCompte) defiBrut(t *testing.T, remote string) (captcha.Challenge, string) {
 	t.Helper()
 	w := e.do(req{method: "GET", path: "/api/captcha", remote: remote})
 	expect(t, w, 200, "")
 	var c struct {
-		altcha.Challenge
+		captcha.Challenge
 		ShownAt string `json:"shown_at"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil {
@@ -33,7 +32,7 @@ func (e envCompte) defiBrut(t *testing.T, remote string) (altcha.Challenge, stri
 	return c.Challenge, c.ShownAt
 }
 
-func chargeAltcha(ch altcha.Challenge, n int64) string {
+func chargeAltcha(ch captcha.Challenge, n int64) string {
 	p, _ := json.Marshal(map[string]any{"algorithm": ch.Algorithm, "challenge": ch.Challenge, "number": n,
 		"salt": ch.Salt, "signature": ch.Signature})
 	return base64.StdEncoding.EncodeToString(p)

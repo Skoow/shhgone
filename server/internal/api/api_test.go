@@ -22,8 +22,6 @@ import (
 	"testing"
 	"time"
 
-	altcha "github.com/altcha-org/altcha-lib-go"
-
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -181,7 +179,7 @@ const (
 )
 
 // solve trouve le nombre par force brute, comme le widget ALTCHA.
-func solve(t *testing.T, ch altcha.Challenge) int64 {
+func solve(t *testing.T, ch captcha.Challenge) int64 {
 	t.Helper()
 	for n := int64(0); n <= ch.MaxNumber; n++ {
 		h := sha256.Sum256([]byte(ch.Salt + strconv.FormatInt(n, 10)))
@@ -199,7 +197,7 @@ func (e *env) captchaFor(t *testing.T, remote string) (string, string) {
 	w := e.do(req{method: "GET", path: "/api/captcha", remote: remote})
 	expect(t, w, 200, "")
 	var c struct {
-		altcha.Challenge
+		captcha.Challenge
 		ShownAt string `json:"shown_at"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &c); err != nil || c.ShownAt == "" || c.Salt == "" {
