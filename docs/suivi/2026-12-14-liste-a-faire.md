@@ -115,3 +115,20 @@ d'amitié, aucune publicité, aucun bot.
 | Messages épinglés | Oui ; ils s'effacent quand même avec leur minuteur. |
 | Trafic de couverture | Pas maintenant ; à réévaluer après la sortie. |
 | Prix de l'abonnement | À recalculer (contenu de l'abonnement et rentabilité) : contradiction relevée entre « pas de pass annuel » (13 décembre) et 39,99 €/an (14 décembre). |
+
+Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jour ») :
+- 5 Go par fichier ; 5 Go en attente au plus par compte, pour tous (jeton anonyme par envoi, rendu quand le fichier
+  quitte le serveur) ; plafond anti-abus large (50 Go par jour, proposé).
+- Photos, vidéos, documents : retirés du serveur dès réception ; retirés de la conversation une fois vus ou
+  enregistrés. Réglage « Enregistrer automatiquement » coupé par défaut ; sinon bouton « Enregistrer » avec un anneau
+  d'une minute après la vue, puis suppression. Côté expéditeur : « Photo · vue ».
+- Texte et vocaux : 7 jours au plus.
+- Photo ou vidéo prise en direct : jamais enregistrable ; photo visible 10 s ; vidéo lue une fois en entier, puis
+  « Va être supprimée » 3 s.
+- Groupes : même logique ; fichier gardé 24 h au plus sur le serveur ; rappel avant suppression pour qui ne l'a pas
+  vu (notification locale calculée par l'appareil, le serveur ne sait pas qui l'a vu ; 1 h avant, proposé) ; petits
+  fichiers (< 25 Mo) reçus en arrière-plan.
+- Pseudo : changement 3 fois par an en gratuit, 1 fois par mois avec l'abonnement (remplace « à volonté »).
+- Pseudo jetable (abonnement) : identité séparée ; ceux qui l'ont ajouté ne connaissent jamais le vrai pseudo ;
+  quand on le supprime, tous les contacts et conversations venus par lui sont supprimés automatiquement.
+- Vocal → texte retiré de l'abonnement (déjà fait par l'iPhone).
