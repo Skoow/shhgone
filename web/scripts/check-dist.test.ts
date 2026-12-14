@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkDist, checkSeo, checkVersion, findExternalUrls, INDEXED_FILES, plafonds, SUIVIS, tailles } from "./check-dist.mjs";
+import { checkDist, checkSeo, checkVersion, findExternalUrls, INDEXED_FILES, tailles } from "./check-dist.mjs";
 import { addSri, checkSri, sha384 } from "./sri.mjs";
 import { seoHead } from "./seo-head.mjs";
 import { DEMO_CSP } from "./demo-meta.mjs";
@@ -372,7 +372,7 @@ describe("check-dist.mjs, production", () => {
     expect(prod({ "assets/index-a.js": both, "assets/petit-AbCd1234.wasm": small }).filter((p) => p.includes("petit"))).toEqual([]);
   });
 
-  it("module du salon : assets/salon-*.wasm (plafond dans `plafonds`, 14 décembre 2026 ; ici seulement checkDist), poids affiché ; cité avec son empreinte comme le moteur", () => {
+  it("module du salon : assets/salon-*.wasm sans plafond de taille (D42-112), poids affiché ; cité avec son empreinte comme le moteur", () => {
     // Octets peu compressibles (xorshift32) : la variante brotli garde presque toute leur taille.
     const bruit = (n: number) => {
       const b = Buffer.alloc(n);
@@ -408,7 +408,7 @@ describe("check-dist.mjs, production", () => {
     ]);
   });
 
-  it("moteur des partages : assets/engine-*.wasm (plafond dans `plafonds`, 14 décembre 2026 ; ici seulement checkDist), poids affiché", () => {
+  it("moteur des partages : assets/engine-*.wasm sans plafond de taille (D42-112), poids affiché", () => {
     const bruit = (n: number) => {
       const b = Buffer.alloc(n);
       let x = 7;
@@ -433,7 +433,7 @@ describe("check-dist.mjs, production", () => {
     expect(gros.tailles).toEqual([expect.stringMatching(/^assets\/engine-AbCd1234\.wasm : 19\d{4} octets en brotli \(moteur des partages\)$/)]);
   });
 
-  it("script d'entrée : assets/index-*.js (plafond dans `plafonds`, 14 décembre 2026 ; ici seulement checkDist), avec ou sans --comptes ; poids affiché", () => {
+  it("script d'entrée : assets/index-*.js sans plafond de taille (D42-112), avec ou sans --comptes ; poids affiché", () => {
     // Texte peu compressible (xorshift32, lettres) : la variante brotli garde l'essentiel de sa taille.
     const bruit = (n: number) => {
       let x = 11;
@@ -645,71 +645,5 @@ describe("check-dist.mjs --version", () => {
   it("numéro hors format ou manquant : refusé", () => {
     for (const v of ["1.0", "v1.0.1", "01.0.1", ""]) expect(checkVersion(ok(), v)).toEqual([`--version « ${v} » : x.y.z attendu (étiquette web-v<x.y.z>)`]);
     expect(run([ok(), "--version"]).code).toBe(1);
-  });
-});
-
-// Plafond bloquant de taille (décision du propriétaire, 14 décembre 2026, remplace D42-112) :
-// mesure de départ + 10 % par fichier suivi, en octets brotli.
-describe("plafond de taille des fichiers suivis", () => {
-  const suivis = [{ motif: /^assets\/index-[^/]+\.js$/, nom: "script d'entrée", base: { normal: 1000, comptes: 2000 } }];
-  const avec = (taille: number) => {
-    const d = mkdtempSync(join(tmpdir(), "check-dist-plafond-"));
-    dirs.push(d);
-    mkdirSync(join(d, "assets"));
-    writeFileSync(join(d, "assets/index-a.js"), "x");
-    writeFileSync(join(d, "assets/index-a.js.br"), Buffer.alloc(taille));
-    return d;
-  };
-
-  it("taille égale au plafond (mesure + 10 %) : acceptée ; en dessous aussi", () => {
-    expect(plafonds(avec(1100), false, suivis)).toEqual([]);
-    expect(plafonds(avec(10), false, suivis)).toEqual([]);
-    expect(plafonds(avec(2200), true, suivis)).toEqual([]);
-  });
-
-  it("un octet de plus : refusé, avec le nom du fichier et les deux tailles", () => {
-    expect(plafonds(avec(1101), false, suivis)).toEqual([
-      "assets/index-a.js : 1101 octets en brotli, au-dessus du plafond de 1100 octets (mesure de départ 1000 + 10 %, script d'entrée)",
-    ]);
-    expect(plafonds(avec(2201), true, suivis)).toHaveLength(1);
-  });
-
-  it("fichier suivi sans mesure pour ce mode : pas de plafond, même absent", () => {
-    expect(plafonds(avec(99_999), false, [{ ...suivis[0]!, base: { normal: null, comptes: 2000 } }])).toEqual([]);
-    expect(plafonds(mkdtempSync(join(tmpdir(), "check-dist-vide-")), false, [{ ...suivis[0]!, base: { normal: null, comptes: null } }])).toEqual([]);
-  });
-
-  it("fichier suivi mesuré mais introuvable : erreur bloquante, jamais un plafond qui disparaît", () => {
-    expect(plafonds(mkdtempSync(join(tmpdir(), "check-dist-vide-")), false, suivis)).toEqual(["fichier suivi introuvable : script d'entrée"]);
-    // Sans fichier .br voisin, il n'est pas non plus trouvé.
-    const d = avec(10);
-    rmSync(join(d, "assets/index-a.js.br"));
-    expect(plafonds(d, false, suivis)).toEqual(["fichier suivi introuvable : script d'entrée"]);
-  });
-
-  it("la liste réelle : chaque motif reconnaît un nom de fichier plausible, et chaque mode a au moins une mesure", () => {
-    const noms = ["assets/index-ab12cd.js", "assets/index-ab12cd.css", "assets/salon-ab12cd.wasm", "assets/engine-ab12cd.wasm", "assets/jetons-ab12cd.wasm", "pdf-frame.js", "assets/AppShell-ab12cd.js", "assets/locale-en-ab12cd.js", "assets/page-ab12cd.js", "assets/s-ab12cd.js"];
-    expect(SUIVIS).toHaveLength(noms.length);
-    for (const [i, s] of SUIVIS.entries()) {
-      expect(s.motif.test(noms[i]!), s.nom).toBe(true);
-      expect(SUIVIS.filter((x) => x.motif.test(noms[i]!))).toHaveLength(1);
-      expect(s.base.comptes ?? s.base.normal).toBeGreaterThan(0);
-    }
-  });
-
-  it("en ligne de commande : dépassement refusé (code 1, message sur stderr) ; fichier suivi introuvable refusé", () => {
-    // Faux build : page-*.js présent (le contrôle des plafonds ne vise qu'un vrai build).
-    const faux = (tailleIndex: number | null) => {
-      const d = avec(tailleIndex ?? 0);
-      if (tailleIndex === null) rmSync(join(d, "assets/index-a.js.br"));
-      writeFileSync(join(d, "assets/page-a.js"), "x");
-      return d;
-    };
-    const trop = run([faux(300_000)]);
-    expect(trop.code).toBe(1);
-    expect(trop.err).toMatch(/assets\/index-a\.js : 300000 octets en brotli, au-dessus du plafond de 98272 octets \(mesure de départ 89339 \+ 10 %, script d'entrée\)/);
-    const absent = run([faux(null)]);
-    expect(absent.code).toBe(1);
-    expect(absent.err).toContain("fichier suivi introuvable : script d'entrée");
   });
 });

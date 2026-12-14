@@ -1,10 +1,9 @@
 # Mesure de départ de la rapidité (14 décembre 2026)
 
 Point de départ de la décision « Rapidité » (règles du projet, 14 décembre) et de l'étape 1 de la
-messagerie. Toutes les tailles sont des octets transférés (brotli, comme les sert le serveur). Un
-dépassement de plus de 10 % sur un fichier suivi fait échouer `web/scripts/check-dist.mjs`
-(décision du propriétaire, 14 décembre 2026, remplace D42-112) ; la liste et les mesures de départ
-sont dans `SUIVIS` de ce script.
+messagerie. Toutes les tailles sont des octets transférés (brotli, comme les sert le serveur). Le
+plafond de taille (mesure de départ + 10 %) de `web/scripts/check-dist.mjs` a été retiré par décision
+du propriétaire le 14 décembre 2026 : ces mesures restent une référence, rien ne bloque.
 
 Conditions : commit `02225c16` (avant la tâche), `SHH_SITE_COMPTES=1 npm run build` (production
 réelle, comme `deploy/Dockerfile`) et `npm run build` (sans compte, pour le second jeu de plafonds).
@@ -90,10 +89,8 @@ limiteurs, JSON) ne sont pas dans ces bancs : ils mesurent le service, pas la pi
 
 ## 5. Contrôle en CI
 
-`node scripts/check-dist.mjs [--comptes]` échoue pour tout fichier de la section 1 dont la taille
-brotli dépasse sa mesure de départ + 10 % (le message donne le fichier, sa taille, le plafond et la
-mesure). La démo n'est pas plafonnée (elle n'est pas livrée). Pour accepter un dépassement : le
-justifier, puis relever la mesure dans `SUIVIS` et dans ce document, avec la décision.
+Le plafond de taille a été retiré par décision du propriétaire le 14 décembre 2026 : `check-dist.mjs`
+affiche seulement les poids (module du salon, moteur des partages, script d'entrée).
 
 ## 6. Messagerie, étape 1, tâche 4 (liaison wasm des contacts, champs du coffre)
 

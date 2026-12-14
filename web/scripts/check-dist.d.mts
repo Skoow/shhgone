@@ -5,5 +5,3 @@ export declare const INFO_PAGES: readonly string[];
 export declare function findExternalUrls(text: string): string[];
 export declare function checkVersion(dir: string, version: string): string[];
 export declare function tailles(dir: string): string[];
-export declare const SUIVIS: readonly { motif: RegExp; nom: string; base: { normal: number | null; comptes: number | null } }[];
-export declare function plafonds(dir: string, comptes: boolean, suivis?: typeof SUIVIS): string[];
