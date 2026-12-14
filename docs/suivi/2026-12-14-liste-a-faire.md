@@ -69,3 +69,16 @@ payant », alors que la conception garde 5 Go gratuits. À trancher : on garde 5
 Conception et ordre (1. moteur, compte, contacts par pseudo ; 2. discussions à deux ; 3. groupes ; 4. fichiers,
 vocaux, appels ; 5. abonnement ; 6. ordinateur) : validés le 14 décembre.
 Tranché le 14 décembre : 5 Go par fichier, gratuit pour tous ; « gros fichiers » retiré de l'abonnement.
+
+Série suivante (14 décembre) :
+
+| Sujet | Décision |
+|---|---|
+| Site web | Vitrine : renvoie vers les stores (aucun téléchargement direct sur le site), pages d'invitation. |
+| Envoyer par lien | Déplacé dans l'app : on génère dans l'app un lien de téléchargement pour une personne, qui l'ouvre dans son navigateur pour récupérer le fichier. Le site ne crée plus de lien (la page de réception reste sur le site). |
+| Cryptomonnaie (OxaPay) | Retirée : carte (Paddle ou Lemon Squeezy) et achats intégrés seulement. Code OxaPay à supprimer. |
+| Comptes et pass existants | Repartir de zéro (remboursement ou geste au cas par cas). |
+| Réseau social | Rien pour l'instant ; des chaînes plus tard. |
+| Âge minimum | 15 ans, case à cocher, aucune pièce d'identité. |
+| Aperçu des liens | Fait par l'appareil de l'expéditeur, désactivable, coupé en mode strict. |
+| Petites fonctions | Sondages, position (une fois), stickers maison (pas de recherche GIF), contacts partagés. |
