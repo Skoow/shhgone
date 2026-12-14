@@ -21,8 +21,8 @@ use shhdrop_salon::{
     CleIdentite, Demande, ETIQUETTE_DEMANDES, INFO_DEMANDE, MESSAGE_DEMANDE_MAX, PREFIXE_QR,
     PSEUDO_ENTREE_MAX, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, boite_demandes, certifier_cle_demandes,
     cle_demandes_publique, invitation_qr, lire_entree_signee, lire_invitation_qr, message_demande,
-    ouvrir_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_demande,
-    verifier_preuve_qr,
+    ouvrir_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_cle_jetons,
+    verifier_demande, verifier_preuve_qr,
 };
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/demande-v1.json");
@@ -134,6 +134,7 @@ fn constants() -> Value {
         "etiquette_annuaire": "shhgone/v1/annuaire",
         "etiquette_boite": "shhgone/v1/boite-demandes",
         "etiquette_cle_demandes": "shhgone/v1/cle-demandes",
+        "etiquette_cle_jetons": "shhgone/v1/cle-jetons",
         "etiquette_demandes": ETIQUETTE_DEMANDES,
         "etiquette_preuve_qr": "shhgone/v1/demande/qr",
         "info_demande": String::from_utf8(INFO_DEMANDE.to_vec()).unwrap(),
@@ -337,6 +338,82 @@ fn refus_entree() -> Value {
             })
             .collect(),
     )
+}
+
+/// Signature d'une clé de jetons par la clé de serveur des vecteurs, écrite à part :
+/// Ed25519(« shhgone/v1/cle-jetons » ‖ sorte ‖ jour (u32 BE) ‖ spki).
+fn sig_cle_jetons(sk: &SigningKey, sorte: u8, jour: u32, spki: &[u8]) -> [u8; 64] {
+    let m = [
+        &b"shhgone/v1/cle-jetons"[..],
+        &[sorte],
+        &jour.to_be_bytes(),
+        spki,
+    ]
+    .concat();
+    sk.sign(&m).to_bytes()
+}
+
+/// Clés de jetons signées par la clé de serveur des vecteurs (le serveur Go refait les mêmes
+/// signatures, Ed25519 étant déterministe).
+fn cles_jetons() -> Value {
+    let cas: [(&str, u8, u32); 3] = [
+        ("recherche", 1, JOUR),
+        ("demande", 2, JOUR),
+        ("demande_j7", 2, JOUR + 7),
+    ];
+    let pub_s = serveur().verifying_key().to_bytes();
+    Value::Array(
+        cas.into_iter()
+            .map(|(label, sorte, jour)| {
+                let spki = octets(&format!("spki/{label}"), 342);
+                let sig = sig_cle_jetons(&serveur(), sorte, jour, &spki);
+                verifier_cle_jetons(&pub_s, sorte, jour, &spki, &sig).unwrap();
+                json!({
+                    "label": label,
+                    "sorte": sorte,
+                    "jour": jour,
+                    "spki": hex(&spki),
+                    "sig": hex(&sig),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Clés de jetons refusées (`cle_jetons_invalide`) avec la clé de serveur des vecteurs.
+fn refus_cles_jetons() -> Value {
+    let spki = octets("spki/recherche", 342);
+    let sig = sig_cle_jetons(&serveur(), 1, JOUR, &spki);
+    let mut sig_bit = sig;
+    sig_bit[63] ^= 1;
+    let mut spki_bit = spki.clone();
+    spki_bit[0] ^= 1;
+    let autre = sig_cle_jetons(
+        &SigningKey::from_bytes(&derive("serveur/autre")),
+        1,
+        JOUR,
+        &spki,
+    );
+    let pub_s = serveur().verifying_key().to_bytes();
+    let cas = |label: &str, sorte: u8, jour: u32, spki: &[u8], sig: &[u8; 64]| {
+        json!({
+            "label": label,
+            "sorte": sorte,
+            "jour": jour,
+            "spki": hex(spki),
+            "sig": hex(sig),
+            "error": verifier_cle_jetons(&pub_s, sorte, jour, spki, sig)
+                .unwrap_err()
+                .to_string(),
+        })
+    };
+    json!([
+        cas("autre_sorte", 2, JOUR, &spki, &sig),
+        cas("autre_jour", 1, JOUR + 1, &spki, &sig),
+        cas("spki_bit", 1, JOUR, &spki_bit, &sig),
+        cas("sig_bit", 1, JOUR, &spki, &sig_bit),
+        cas("autre_serveur", 1, JOUR, &spki, &autre),
+    ])
 }
 
 fn messages() -> Value {
@@ -686,6 +763,7 @@ Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhg
 Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
 Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
 Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande : entrée valide ET entrée.ik = demande.ik ; entrée vide ou fausse : même erreur, la demande reste affichée « non vérifié ». \
+Clé de jetons de l'annuaire (recherche : sorte 1, demande : sorte 2) : sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), verify_strict ; sinon « cle_jetons_invalide ». \
 Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
 Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD vide. \
 Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. \
@@ -702,6 +780,8 @@ Les demandes scellées (ouvertures) sont ALÉATOIRES (aléa HPKE non injectable)
     m.insert("preuves_qr".into(), preuves_qr());
     m.insert("entrees".into(), entrees());
     m.insert("refus_entree".into(), refus_entree());
+    m.insert("cles_jetons".into(), cles_jetons());
+    m.insert("refus_cles_jetons".into(), refus_cles_jetons());
     m.insert("messages".into(), messages());
     m.insert("ouvertures".into(), ouvertures(ancien));
     m.insert("verifications".into(), verifications());
@@ -794,6 +874,27 @@ fn vecteurs_demande() {
     for c in v["refus_entree"].as_array().unwrap() {
         let e = lire_entree_signee(&unhex(s(&c["octets"])), &pub_s).unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
+    }
+    for (section, ok) in [("cles_jetons", true), ("refus_cles_jetons", false)] {
+        for c in v[section].as_array().unwrap() {
+            let (sorte, jour) = (c["sorte"].as_u64().unwrap(), c["jour"].as_u64().unwrap());
+            let (sorte, jour) = (u8::try_from(sorte).unwrap(), u32::try_from(jour).unwrap());
+            let spki = unhex(s(&c["spki"]));
+            let sig: [u8; 64] = arr(&c["sig"]);
+            let r = verifier_cle_jetons(&pub_s, sorte, jour, &spki, &sig);
+            if ok {
+                r.unwrap();
+                // Signature refaite à part sur l'énoncé écrit à la main.
+                assert_eq!(
+                    sig_cle_jetons(&serveur(), sorte, jour, &spki),
+                    sig,
+                    "{}",
+                    c["label"]
+                );
+            } else {
+                assert_eq!(r.unwrap_err().to_string(), s(&c["error"]), "{}", c["label"]);
+            }
+        }
     }
     for c in v["messages"].as_array().unwrap() {
         let entree = String::from_utf8(unhex(s(&c["in_hex"]))).unwrap();

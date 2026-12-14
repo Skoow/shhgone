@@ -20,8 +20,8 @@
 //!   (`jetonGestion`, en-tête `X-Shh-Manage` des routes du salon), et la graine d'une identité
 //!   neuve (`identiteNouvelle`, rangée au coffre privé ; messagerie) : l'appelant met
 //!   ces tableaux à zéro (`fill(0)`) dès qu'il n'en a plus besoin. `K_trame`, `K_salon` et l'état MLS restent
-//!   dans le module, derrière des poignées (`ClesSalon`, `Salon`) à libérer par `free()`, qui
-//!   les efface.
+//!   dans le module, derrière des poignées (`ClesSalon`, `Salon`, et pour la messagerie
+//!   `IdentiteCompte`, `Conversation`) à libérer par `free()`, qui les efface.
 //! - Le nonce d'une trame (24 octets) et l'identifiant d'un message absent (16 octets) sont tirés
 //!   par le moteur (getrandom → `crypto.getRandomValues`) : aucun nonce n'entre de JavaScript (la
 //!   forme à nonce donné est interne au moteur, pour ses vecteurs).
@@ -108,12 +108,12 @@ export type Rejoue = { seq: number; evenement: Evenement } | { seq: number; erre
 /** Enveloppe à envoyer : `id` facultatif (tiré par le moteur s'il manque). */
 export type EnveloppeEnvoi = Omit<Enveloppe, "id"> & { id?: Uint8Array };
 export type Annonce = { siege: number; nonce: Uint8Array };
-/** Brut : instants en bigint (web/src/salon/engine.ts rend des nombres). */
 /** Demande de contact (engine/salon/src/demande.rs) : rien n'y est authentifié par l'ouverture seule. */
 export type Demande = { ik: Uint8Array; entreeSignee: Uint8Array; welcome: Uint8Array; message: string; preuveQr: Uint8Array | null };
 /** Entrée d'annuaire signée par le serveur, vérifiée. `jour` : jours depuis le 1er janvier 1970 UTC. */
 export type EntreeSignee = { pseudo: string; ik: Uint8Array; jour: number };
 export type InvitationQr = { ik: Uint8Array; boite: Uint8Array; secret: Uint8Array };
+/** Brut : instants en bigint (web/src/salon/engine.ts rend des nombres). */
 export type EtatEffacementBrut = { etat: "visible" } | { etat: "rebours"; finMs: bigint } | { etat: "efface" };
 "#;
 
@@ -1840,5 +1840,80 @@ pub fn key_package_compte(id: &JsIdentiteCompte) -> R<Uint8Array> {
 pub fn key_package_compte_ordinaire(id: &JsIdentiteCompte) -> R<Uint8Array> {
     salon::key_package_compte_ordinaire(&id.0)
         .map(|k| octets(&k))
+        .map_err(js_err)
+}
+
+/// Vérifie la signature d'une clé de jetons de l'annuaire (`sorte` : 1 recherche, 2 demande ;
+/// `jour` : jours depuis 1970 du jour de Paris), sinon `cle_jetons_invalide`.
+#[wasm_bindgen(js_name = verifierCleJetons)]
+pub fn verifier_cle_jetons(
+    cle_serveur: &[u8],
+    sorte: f64,
+    jour_cle: f64,
+    spki: &[u8],
+    sig: &[u8],
+) -> R<()> {
+    let sorte = entier(&JsValue::from_f64(sorte), 255).ok_or_else(arg)? as u8;
+    salon::verifier_cle_jetons(
+        &fixe_arg::<32>(cle_serveur)?,
+        sorte,
+        jour(jour_cle)?,
+        spki,
+        &fixe_arg::<64>(sig)?,
+    )
+    .map_err(js_err)
+}
+
+/// Conversation à deux (groupe MLS) avec un compte prouvé par son `IK`. `free()` efface l'état.
+#[wasm_bindgen(js_name = Conversation)]
+pub struct JsConversation(salon::Conversation);
+
+#[wasm_bindgen(js_class = Conversation)]
+impl JsConversation {
+    /// `IK` de l'autre membre (32 octets).
+    #[wasm_bindgen(js_name = ikAutre)]
+    pub fn ik_autre(&self) -> Uint8Array {
+        octets(self.0.ik_autre())
+    }
+
+    /// Message applicatif chiffré (octets MLS) ; `id` : l'identité de notre feuille.
+    pub fn envoyer(&mut self, id: &JsIdentiteCompte, donnees: &[u8]) -> R<Uint8Array> {
+        self.0
+            .envoyer(&id.0, donnees)
+            .map(|m| octets(&m))
+            .map_err(js_err)
+    }
+
+    /// Message applicatif de l'autre membre, déchiffré ; tout autre contenu : `mls_invalide`.
+    pub fn recevoir(&mut self, mls: &[u8]) -> R<Uint8Array> {
+        self.0.recevoir(mls).map(|m| octets(&m)).map_err(js_err)
+    }
+}
+
+/// Crée la conversation avec le titulaire du KeyPackage `kp`, certifié par `ikAttendue` :
+/// conversation et Welcome (octets MLS) à joindre à la demande.
+#[wasm_bindgen(
+    js_name = creerConversation,
+    unchecked_return_type = "{ conversation: Conversation; welcome: Uint8Array }"
+)]
+pub fn creer_conversation(id: &JsIdentiteCompte, kp: &[u8], ik_attendue: &[u8]) -> R<Object> {
+    let (c, w) =
+        salon::creer_conversation(&id.0, kp, &fixe_arg::<32>(ik_attendue)?).map_err(js_err)?;
+    let o = Object::new();
+    set(&o, "conversation", JsConversation(c));
+    set(&o, "welcome", octets(&w));
+    Ok(o)
+}
+
+/// Entre dans la conversation par le Welcome d'une demande, l'autre membre devant être certifié
+/// par `ikAttendue` (l'`ik` de la demande).
+#[wasm_bindgen(js_name = rejoindreConversation)]
+pub fn rejoindre_conversation(
+    id: &JsIdentiteCompte,
+    welcome: &[u8],
+    ik_attendue: &[u8],
+) -> R<JsConversation> {
+    salon::rejoindre_conversation(&id.0, welcome, &fixe_arg::<32>(ik_attendue)?)
+        .map(JsConversation)
         .map_err(js_err)
 }

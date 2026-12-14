@@ -1,5 +1,5 @@
 {
-  "about": "Demande de contact Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(ikm, 32) = graine X-Wing) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande : entrée valide ET entrée.ik = demande.ik ; entrée vide ou fausse : même erreur, la demande reste affichée « non vérifié ». Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD vide. Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. Empreinte = SHA-256(16 384 octets scellés). Message : vide (aucun) ou règle du texte du salon (preparer_texte : NFC, contrôles sauf \\n, inversions de sens et étiquettes retirés, NFC, blancs rognés, 3 500 octets au plus), puis « texte_invalide » s'il reste un contrôle (\\n), « lien_interdit » si la forme NFKC en minuscules contient « :// » ou « www. », « texte_trop_long » au-delà de 200 graphèmes (UAX #29). Invitation QR : « shg1: » ‖ base64url sans bourrage (strict) de ik (32) ‖ boîte (16) ‖ secret (16) = 64 octets ; lecture : préfixe exact, 64 octets pile, ik point de la courbe, sinon « invitation_invalide ». Les demandes scellées (ouvertures) sont ALÉATOIRES (aléa HPKE non injectable) : tirées une fois puis gardées ; un rejeu les ouvre et ne doit jamais les resceller pour comparer. Le reste est refait à l'identique. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/demande-v1/ » + étiquette)), répété pour les octets plus longs, 16 premiers octets pour les secrets. Hex minuscule ; voir engine/vectors/README.md.",
+  "about": "Demande de contact Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(ikm, 32) = graine X-Wing) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande : entrée valide ET entrée.ik = demande.ik ; entrée vide ou fausse : même erreur, la demande reste affichée « non vérifié ». Clé de jetons de l'annuaire (recherche : sorte 1, demande : sorte 2) : sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), verify_strict ; sinon « cle_jetons_invalide ». Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD vide. Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. Empreinte = SHA-256(16 384 octets scellés). Message : vide (aucun) ou règle du texte du salon (preparer_texte : NFC, contrôles sauf \\n, inversions de sens et étiquettes retirés, NFC, blancs rognés, 3 500 octets au plus), puis « texte_invalide » s'il reste un contrôle (\\n), « lien_interdit » si la forme NFKC en minuscules contient « :// » ou « www. », « texte_trop_long » au-delà de 200 graphèmes (UAX #29). Invitation QR : « shg1: » ‖ base64url sans bourrage (strict) de ik (32) ‖ boîte (16) ‖ secret (16) = 64 octets ; lecture : préfixe exact, 64 octets pile, ik point de la courbe, sinon « invitation_invalide ». Les demandes scellées (ouvertures) sont ALÉATOIRES (aléa HPKE non injectable) : tirées une fois puis gardées ; un rejeu les ouvre et ne doit jamais les resceller pour comparer. Le reste est refait à l'identique. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/demande-v1/ » + étiquette)), répété pour les octets plus longs, 16 premiers octets pour les secrets. Hex minuscule ; voir engine/vectors/README.md.",
   "boites": [
     {
       "boite": "51c92ae6185129ed848e13ebe1362495",
@@ -30,10 +30,34 @@
       "sig_cle_demandes": "a4bc60b3762fa1b4d362f520f95450df8fc84fb0dac5de94082c4b5a5db98789c3b46c6f94acea01d3c1eabc42257171d57092d1e42d6f4be2feed98c4aec609"
     }
   ],
+  "cles_jetons": [
+    {
+      "jour": 20801,
+      "label": "recherche",
+      "sig": "eb501658b8d41589df9b901c8f8f93f4ae14e09add628eefcde6c874d83af058a21f8772ec0434709118b304a6af5f924d3e008c1ab9b714402bbfc599da1303",
+      "sorte": 1,
+      "spki": "ab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25"
+    },
+    {
+      "jour": 20801,
+      "label": "demande",
+      "sig": "f42e1733d0ec01b9d0bddd948cbb3a32752d279d1baae810ca2ae441738ec335c9cc9e26a6b7c5d352882aa751a6d6f9877864dd3e386fe2cded5af99921180f",
+      "sorte": 2,
+      "spki": "33a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9bf791fa10e3f8afc198033a339366c1675e157804ac7f94c196daf80242a68a9"
+    },
+    {
+      "jour": 20808,
+      "label": "demande_j7",
+      "sig": "78ad08cfe475364262e972f43659b07633534e956fe9c4972b8ae8895e3cbb451314e9889d379d0653a7f6967157570d718910915441ac78694e3365acc2df02",
+      "sorte": 2,
+      "spki": "c667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb49aaf590251cbb07847bcc667eff4422bc37ed5621e460510dd32c01d54ad9eb4"
+    }
+  ],
   "constants": {
     "etiquette_annuaire": "shhgone/v1/annuaire",
     "etiquette_boite": "shhgone/v1/boite-demandes",
     "etiquette_cle_demandes": "shhgone/v1/cle-demandes",
+    "etiquette_cle_jetons": "shhgone/v1/cle-jetons",
     "etiquette_demandes": "shhgone/v1/demandes",
     "etiquette_preuve_qr": "shhgone/v1/demande/qr",
     "info_demande": "shhgone/v1/demande/scellee",
@@ -321,6 +345,48 @@
       "ik": "0100000000000000000000000000000000000000000000000000000000000000",
       "label": "ik_petit_ordre",
       "sig": "58666666666666666666666666666666666666666666666666666666666666660100000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "refus_cles_jetons": [
+    {
+      "error": "cle_jetons_invalide",
+      "jour": 20801,
+      "label": "autre_sorte",
+      "sig": "eb501658b8d41589df9b901c8f8f93f4ae14e09add628eefcde6c874d83af058a21f8772ec0434709118b304a6af5f924d3e008c1ab9b714402bbfc599da1303",
+      "sorte": 2,
+      "spki": "ab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25"
+    },
+    {
+      "error": "cle_jetons_invalide",
+      "jour": 20802,
+      "label": "autre_jour",
+      "sig": "eb501658b8d41589df9b901c8f8f93f4ae14e09add628eefcde6c874d83af058a21f8772ec0434709118b304a6af5f924d3e008c1ab9b714402bbfc599da1303",
+      "sorte": 1,
+      "spki": "ab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25"
+    },
+    {
+      "error": "cle_jetons_invalide",
+      "jour": 20801,
+      "label": "spki_bit",
+      "sig": "eb501658b8d41589df9b901c8f8f93f4ae14e09add628eefcde6c874d83af058a21f8772ec0434709118b304a6af5f924d3e008c1ab9b714402bbfc599da1303",
+      "sorte": 1,
+      "spki": "aa9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25"
+    },
+    {
+      "error": "cle_jetons_invalide",
+      "jour": 20801,
+      "label": "sig_bit",
+      "sig": "eb501658b8d41589df9b901c8f8f93f4ae14e09add628eefcde6c874d83af058a21f8772ec0434709118b304a6af5f924d3e008c1ab9b714402bbfc599da1302",
+      "sorte": 1,
+      "spki": "ab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25"
+    },
+    {
+      "error": "cle_jetons_invalide",
+      "jour": 20801,
+      "label": "autre_serveur",
+      "sig": "5178818a7844938a57128219ce801edb20f1ac917a0c430e44e080883fd73d7e3069d38f1ad63f77315328cf6fc6c1fe37d6d36ac51392adcb9b62d93b613809",
+      "sorte": 1,
+      "spki": "ab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25e4aa96049deef5ec97adab9b9391505a385957ee0be08470490cccc7ed148a25"
     }
   ],
   "refus_entree": [

@@ -89,6 +89,9 @@ pub enum Error {
     /// Entrée d'annuaire signée refusée (`lire_entree_signee`, `verifier_demande`) : taille,
     /// pseudo, signature du serveur, ou `ik` autre que celle de la demande. Aucun détail.
     EntreeInvalide,
+    /// Clé de jetons de l'annuaire refusée (`verifier_cle_jetons`) : signature du serveur fausse,
+    /// ou clé du serveur hors de la courbe. Aucun détail.
+    CleJetonsInvalide,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -126,6 +129,7 @@ impl fmt::Display for Error {
             Error::InvitationInvalide => "invitation_invalide",
             Error::CleDemandesInvalide => "cle_demandes_invalide",
             Error::EntreeInvalide => "entree_invalide",
+            Error::CleJetonsInvalide => "cle_jetons_invalide",
         })
     }
 }
@@ -177,5 +181,6 @@ mod tests {
             "cle_demandes_invalide"
         );
         assert_eq!(Error::EntreeInvalide.to_string(), "entree_invalide");
+        assert_eq!(Error::CleJetonsInvalide.to_string(), "cle_jetons_invalide");
     }
 }

@@ -70,7 +70,8 @@ Choix du propriétaire (14 décembre) : **C**, « il faut recherche par pseudo �
   l'identité du compte pour les contacts. Le serveur ne garde `IK` que dans l'annuaire (§6), jamais reliée à
   une conversation.
 - **Clé de l'appareil** : paire Ed25519 tirée sur l'appareil, signée par la clé d'identité (certificat
-  `IK → clé d'appareil`, avec date). C'est la clé de signature MLS ; la credential MLS contient `IK`, la clé
+  `IK → clé d'appareil`, avec date : le jour du serveur, lu dans l'en-tête `Date` de sa réponse, en jours depuis le
+  1er janvier 1970 UTC, jamais l'horloge de l'appareil). C'est la clé de signature MLS ; la credential MLS contient `IK`, la clé
   d'appareil et le certificat. Remplace la credential « siège ‖ nonce » donnée par le serveur (EDL §1.1, bloquant).
 - **Adhésion jugée par les membres, plus par le serveur** : un membre n'est accepté que si sa credential est
   valide (certificat signé par une `IK` connue ou présentée dans la demande). Le serveur ne numérote plus de

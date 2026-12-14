@@ -26,11 +26,12 @@ pub use conversation::{
     key_package_compte_ordinaire, lire_credential_compte, rejoindre_conversation,
 };
 pub use demande::{
-    Demande, ETIQUETTE_ANNUAIRE, ETIQUETTE_BOITE, ETIQUETTE_CLE_DEMANDES, ETIQUETTE_DEMANDES,
-    ETIQUETTE_PREUVE_QR, EntreeSignee, INFO_DEMANDE, InvitationQr, MESSAGE_DEMANDE_MAX, PREFIXE_QR,
-    PSEUDO_ENTREE_MAX, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, boite_demandes, certifier_cle_demandes,
-    cle_demandes_publique, invitation_qr, lire_entree_signee, lire_invitation_qr, message_demande,
-    ouvrir_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_demande,
+    Demande, ETIQUETTE_ANNUAIRE, ETIQUETTE_BOITE, ETIQUETTE_CLE_DEMANDES, ETIQUETTE_CLE_JETONS,
+    ETIQUETTE_DEMANDES, ETIQUETTE_PREUVE_QR, EntreeSignee, INFO_DEMANDE, InvitationQr,
+    MESSAGE_DEMANDE_MAX, PREFIXE_QR, PSEUDO_ENTREE_MAX, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE,
+    boite_demandes, certifier_cle_demandes, cle_demandes_publique, invitation_qr,
+    lire_entree_signee, lire_invitation_qr, message_demande, ouvrir_demande, preuve_qr,
+    sceller_demande, verifier_cle_demandes, verifier_cle_jetons, verifier_demande,
     verifier_preuve_qr,
 };
 pub use description::{

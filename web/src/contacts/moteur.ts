@@ -8,7 +8,8 @@
 // Contrat (engine/salon-wasm/src/lib.rs, engine/salon/src/demande.rs) :
 // - octets en Uint8Array ; erreurs levées avec un code snake_case du moteur (`certificat_invalide`,
 //   `demande_invalide`, `cle_demandes_invalide`, `entree_invalide`, `invitation_invalide`,
-//   `texte_invalide`, `lien_interdit`, `texte_trop_long`, `trop_grand`) ou `argument_invalide`
+//   `texte_invalide`, `lien_interdit`, `texte_trop_long`, `trop_grand`, `cle_jetons_invalide`,
+//   `mls_invalide`, `non_membre`) ou `argument_invalide`
 //   (taille fausse, jour hors de 0 à 2^32 − 1, mauvais type : jamais tronqué ni arrondi) ;
 // - SECRETS : la graine d'identité (32 octets, coffre privé, champ `identite`), `s_boite` (champ
 //   `boite`) et le secret du QR (champ `qr`) entrent par copie, effacée dans le module ; seule
@@ -17,9 +18,11 @@
 // - jours (`certifier`, `identiteCompte`) : jour du serveur (en-tête `Date`), jamais l'horloge
 //   de l'appareil ;
 // - une demande ouverte n'est PAS authentifiée : `verifierDemande` puis l'entrée dans la
-//   conversation par le Welcome avec l'`ik` de la demande (étape suivante) avant d'afficher quoi
+//   conversation par le Welcome avec l'`ik` de la demande (`rejoindreConversation`) avant d'afficher quoi
 //   que ce soit comme venant de ce compte ; entrée vide ou fausse : pseudo « non vérifié » ;
-// - poignée `IdentiteCompte` (clé d'appareil privée, clés des KeyPackages) à libérer par `free()`.
+// - poignées `IdentiteCompte` (clé d'appareil privée, clés des KeyPackages) et `Conversation`
+//   (état MLS) à libérer par `free()` ; gardées en mémoire seulement à l'étape 1.
+// - clés de jetons de l'annuaire : `verifierCleJetons` (signature du serveur) avant tout usage.
 import * as wasm from "../salon/pkg/shhdrop_salon_wasm.js";
 import type { Demande, EntreeSignee, InvitationQr } from "../salon/pkg/shhdrop_salon_wasm.js";
 import { moduleSalon, Poignee } from "../salon/engine";
@@ -54,16 +57,41 @@ function demande(d: Demande): Demande {
   return d;
 }
 
+/** Poignée brute d'une identité, pour un appel déjà gardé : réservée à ce fichier. */
+let brut: <T>(x: IdentiteCompte, f: (h: wasm.IdentiteCompte) => T) => T;
+
 /** Identité MLS d'un appareil du compte (clé d'appareil certifiée par l'`IK`), dans le module. */
 export class IdentiteCompte extends Poignee<wasm.IdentiteCompte> {
+  static {
+    brut = (x, f) => x.avec(f);
+  }
   /** Certificat de la clé d'appareil (132 octets). */
   certificat(): Uint8Array {
     return this.avec((h) => h.certificat());
   }
-  /** Interne : la poignée brute, pour un appel déjà gardé. */
-  brut<T>(f: (h: wasm.IdentiteCompte) => T): T {
-    return this.avec(f);
+}
+
+/** Conversation à deux (groupe MLS), dans le module. */
+export class Conversation extends Poignee<wasm.Conversation> {
+  /** `IK` de l'autre membre (32 octets). */
+  ikAutre(): Uint8Array {
+    return this.avec((h) => h.ikAutre());
   }
+  /** Message chiffré (octets MLS) ; `id` : l'identité de notre feuille, sinon `non_membre`. */
+  envoyer(id: IdentiteCompte, donnees: Uint8Array): Uint8Array {
+    octets(donnees);
+    return brut(identite(id), (i) => this.avec((h) => h.envoyer(i, donnees)));
+  }
+  /** Message de l'autre membre, déchiffré ; tout autre contenu : `mls_invalide`. */
+  recevoir(mls: Uint8Array): Uint8Array {
+    octets(mls);
+    return this.avec((h) => h.recevoir(mls));
+  }
+}
+
+function identite(x: unknown): IdentiteCompte {
+  if (!(x instanceof IdentiteCompte)) throw err("argument_invalide");
+  return x;
 }
 
 export type MoteurContacts = {
@@ -109,13 +137,15 @@ export type MoteurContacts = {
   keyPackageCompte(id: IdentiteCompte): Uint8Array;
   /** KeyPackage ordinaire (à usage unique) de l'identité d'appareil (octets MLS), publié avec celui de dernier recours. */
   keyPackageCompteOrdinaire(id: IdentiteCompte): Uint8Array;
+  /** Conversation avec le titulaire de `kp`, certifié par `ikAttendue`, et son Welcome ; sinon `certificat_invalide`, `mls_invalide`. */
+  creerConversation(id: IdentiteCompte, kp: Uint8Array, ikAttendue: Uint8Array): { conversation: Conversation; welcome: Uint8Array };
+  /** Conversation rejointe par le Welcome d'une demande, l'autre membre certifié par `ikAttendue` ; sinon `certificat_invalide`, `mls_invalide`. */
+  rejoindreConversation(id: IdentiteCompte, welcome: Uint8Array, ikAttendue: Uint8Array): Conversation;
+  /** Clé de jetons (`sorte` : 1 recherche, 2 demande) signée par la clé de l'annuaire, sinon `cle_jetons_invalide`. */
+  verifierCleJetons(cleServeur: Uint8Array, sorte: number, jour: number, spki: Uint8Array, sig: Uint8Array): void;
 };
 
 function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
-  const id = (x: unknown): IdentiteCompte => {
-    if (!(x instanceof IdentiteCompte)) throw err("argument_invalide");
-    return x;
-  };
   return {
     identiteNouvelle: () => a(() => wasm.identiteNouvelle()),
     ikIdentite: (gr) => (octets(gr), a(() => wasm.ikIdentite(gr))),
@@ -136,8 +166,16 @@ function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
     invitationQr: (gr, b, s) => (octets(gr), octets(b), octets(s), a(() => wasm.invitationQr(gr, b, s))),
     lireInvitationQr: (s) => (texte(s), a(() => wasm.lireInvitationQr(s))),
     identiteCompte: (gr, j) => (octets(gr), nombre(j), new IdentiteCompte(a(() => wasm.IdentiteCompte.nouvelle(gr, j)), g)),
-    keyPackageCompte: (x) => id(x).brut((h) => wasm.keyPackageCompte(h)),
-    keyPackageCompteOrdinaire: (x) => id(x).brut((h) => wasm.keyPackageCompteOrdinaire(h)),
+    keyPackageCompte: (x) => brut(identite(x), (h) => wasm.keyPackageCompte(h)),
+    keyPackageCompteOrdinaire: (x) => brut(identite(x), (h) => wasm.keyPackageCompteOrdinaire(h)),
+    creerConversation: (x, kp, ik) => {
+      octets(kp);
+      octets(ik);
+      const r = brut(identite(x), (h) => wasm.creerConversation(h, kp, ik));
+      return { conversation: new Conversation(r.conversation, g), welcome: r.welcome };
+    },
+    rejoindreConversation: (x, w, ik) => (octets(w), octets(ik), new Conversation(brut(identite(x), (h) => wasm.rejoindreConversation(h, w, ik)), g)),
+    verifierCleJetons: (k, so, j, spki, sig) => (octets(k), nombre(so), nombre(j), octets(spki), octets(sig), a(() => wasm.verifierCleJetons(k, so, j, spki, sig))),
   };
 }
 

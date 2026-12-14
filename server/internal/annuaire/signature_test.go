@@ -45,6 +45,13 @@ type vecteursDemande struct {
 		CleDemandes string `json:"cle_demandes"`
 		Sig         string `json:"sig_cle_demandes"`
 	} `json:"cles"`
+	ClesJetons []struct {
+		Label string `json:"label"`
+		Sorte Sorte  `json:"sorte"`
+		Jour  uint32 `json:"jour"`
+		SPKI  string `json:"spki"`
+		Sig   string `json:"sig"`
+	} `json:"cles_jetons"`
 	RefusCle []struct {
 		Label       string `json:"label"`
 		IK          string `json:"ik"`
@@ -154,6 +161,21 @@ func TestEntreeSigneeVerifiable(t *testing.T) {
 	for _, n := range []int{0, 65} {
 		if PseudoSignable(bytes.Repeat([]byte("a"), n)) {
 			t.Errorf("%d octets signables", n)
+		}
+	}
+}
+
+// Clés de jetons : Signataire.CleJetons refait les signatures de `cles_jetons` (graine du serveur
+// des vecteurs), que le moteur vérifie (verifier_cle_jetons) avant d'utiliser une clé.
+func TestCleJetonsVecteurs(t *testing.T) {
+	v := lireVecteurs(t)
+	if len(v.ClesJetons) == 0 {
+		t.Fatal("vecteurs incomplets")
+	}
+	s := NouveauSignataire([32]byte(unhex(t, v.Entrees.Graine)))
+	for _, c := range v.ClesJetons {
+		if got := s.CleJetons(c.Sorte, c.Jour, unhex(t, c.SPKI)); hex.EncodeToString(got) != c.Sig {
+			t.Errorf("%s : %x\nattendu %s", c.Label, got, c.Sig)
 		}
 	}
 }

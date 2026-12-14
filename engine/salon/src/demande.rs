@@ -26,6 +26,10 @@
 //!   (u16) ‖ message (UTF-8) ‖ zéros jusqu'au bout. Lecture stricte : version, présence 0 ou 1
 //!   (et 32 zéros si 0), longueurs dans le clair, zéros de bourrage, Welcome non vide, message déjà
 //!   conforme à la règle.
+//! - **Clé de jetons de l'annuaire** (publiée par le serveur, GET /api/directory/token-keys) :
+//!   sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8 : 1 recherche, 2 demande)
+//!   ‖ jour (u32 gros-boutiste, jours depuis 1970 du jour de Paris) ‖ SPKI). L'appareil n'utilise
+//!   une clé de jetons que si `verifier_cle_jetons` l'accepte.
 //! - **Preuve QR** = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ `ik` de
 //!   l'expéditeur) : montre que l'expéditeur a scanné le QR (contact accepté des deux côtés).
 //! - **Empreinte** d'une demande = SHA-256(les 16 384 octets scellés), pour reconnaître une
@@ -41,7 +45,7 @@
 //!
 //! Étiquettes `shhgone/v1/…` (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) :
 //! « identite/appareil », « demandes », « cle-demandes », « boite-demandes », « annuaire »,
-//! « demande/scellee », « demande/qr ».
+//! « demande/scellee », « demande/qr », « cle-jetons ».
 use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
 use crate::texte::preparer_texte;
@@ -77,6 +81,8 @@ pub const ETIQUETTE_BOITE: &[u8] = b"shhgone/v1/boite-demandes";
 pub const ETIQUETTE_ANNUAIRE: &[u8] = b"shhgone/v1/annuaire";
 /// Message HMAC de la preuve QR (préfixe, suivi de l'`ik` de l'expéditeur).
 pub const ETIQUETTE_PREUVE_QR: &[u8] = b"shhgone/v1/demande/qr";
+/// Énoncé signé par le serveur pour publier une clé de jetons (préfixe).
+pub const ETIQUETTE_CLE_JETONS: &[u8] = b"shhgone/v1/cle-jetons";
 /// Pseudo d'une entrée d'annuaire : 64 octets UTF-8 au plus.
 pub const PSEUDO_ENTREE_MAX: usize = 64;
 
@@ -283,6 +289,23 @@ pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<Entre
     })
 }
 
+/// Vérifie la signature d'une clé de jetons de l'annuaire (voir l'en-tête du module,
+/// `verify_strict`), sinon `cle_jetons_invalide`.
+pub fn verifier_cle_jetons(
+    cle_serveur: &[u8; 32],
+    sorte: u8,
+    jour: u32,
+    spki: &[u8],
+    sig: &[u8; 64],
+) -> Result<()> {
+    let refus = Error::CleJetonsInvalide;
+    let m = [ETIQUETTE_CLE_JETONS, &[sorte], &jour.to_be_bytes(), spki].concat();
+    VerifyingKey::from_bytes(cle_serveur)
+        .map_err(|_| refus)?
+        .verify_strict(&m, &Signature::from_bytes(sig))
+        .map_err(|_| refus)
+}
+
 /// Vérifie l'entrée signée d'une demande ouverte : signée par le serveur **et** pour l'`ik` de la
 /// demande ; sinon `entree_invalide`. Une entrée **vide** et une entrée **fausse** (signature,
 /// format, autre `ik`) rendent la **même** erreur : l'interface montre alors le pseudo comme
@@ -468,7 +491,7 @@ mod tests {
 
     #[test]
     fn etiquettes_sans_prefixe() {
-        let e: [&[u8]; 7] = [
+        let e: [&[u8]; 8] = [
             crate::identite::ETIQUETTE_CERTIFICAT,
             ETIQUETTE_DEMANDES.as_bytes(),
             ETIQUETTE_CLE_DEMANDES,
@@ -476,6 +499,7 @@ mod tests {
             ETIQUETTE_ANNUAIRE,
             INFO_DEMANDE,
             ETIQUETTE_PREUVE_QR,
+            ETIQUETTE_CLE_JETONS,
         ];
         for (i, a) in e.iter().enumerate() {
             assert!(a.starts_with(b"shhgone/v1/"));
@@ -483,6 +507,31 @@ mod tests {
                 assert!(i == j || !b.starts_with(a), "{a:?} préfixe de {b:?}");
             }
         }
+    }
+
+    /// Signature d'une clé de jetons, faite comme le serveur Go (Signataire.CleJetons).
+    fn sig_cle_jetons(sorte: u8, jour: u32, spki: &[u8]) -> [u8; 64] {
+        let m = [ETIQUETTE_CLE_JETONS, &[sorte], &jour.to_be_bytes(), spki].concat();
+        serveur().sign(&m).to_bytes()
+    }
+
+    #[test]
+    fn cle_jetons_signee() {
+        let pk = serveur().verifying_key().to_bytes();
+        let spki = [0x30; 342];
+        let sig = sig_cle_jetons(1, JOUR, &spki);
+        verifier_cle_jetons(&pk, 1, JOUR, &spki, &sig).unwrap();
+        let refus = Err(Error::CleJetonsInvalide);
+        assert_eq!(verifier_cle_jetons(&pk, 2, JOUR, &spki, &sig), refus);
+        assert_eq!(verifier_cle_jetons(&pk, 1, JOUR + 1, &spki, &sig), refus);
+        assert_eq!(verifier_cle_jetons(&pk, 1, JOUR, &spki[1..], &sig), refus);
+        assert_eq!(
+            verifier_cle_jetons(&cle(1).ik(), 1, JOUR, &spki, &sig),
+            refus
+        );
+        let mut faux = sig;
+        faux[0] ^= 1;
+        assert_eq!(verifier_cle_jetons(&pk, 1, JOUR, &spki, &faux), refus);
     }
 
     #[test]

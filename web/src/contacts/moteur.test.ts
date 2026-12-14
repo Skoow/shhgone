@@ -67,6 +67,7 @@ const REFUS: Record<string, Record<string, (c: Cas) => unknown>> = {
     },
     refus_scellement: (c) => M.scellerDemande(demandeDe(c.demande as Record<string, unknown>), unhex(c.ik), unhex(c.cle_demandes), unhex(c.cert)),
     refus_qr: (c) => M.lireInvitationQr(c.qr as string),
+    refus_cles_jetons: (c) => M.verifierCleJetons(SERVEUR, c.sorte as number, c.jour as number, unhex(c.spki), unhex(c.sig)),
   },
 };
 
@@ -168,6 +169,10 @@ describe("vecteurs demande-v1.json", () => {
     }
   });
 
+  it("clés de jetons signées par le serveur", () => {
+    for (const c of D.cles_jetons) M.verifierCleJetons(SERVEUR, c.sorte, c.jour, unhex(c.spki), unhex(c.sig));
+  });
+
   it("QR : texte exact, relu", () => {
     for (const c of D.qr) {
       const g = unhex(c.graine);
@@ -223,6 +228,32 @@ describe("liaison", () => {
     expect(erreur(() => M.keyPackageCompteOrdinaire(id))).toBe("poignee_liberee");
   });
 
+  it("conversation à deux : Welcome de A pour le KeyPackage de B, prouvée par les IK, messages dans les deux sens", () => {
+    const a = M.identiteNouvelle();
+    const b = M.identiteNouvelle();
+    const idA = M.identiteCompte(a.graine, 20_801);
+    const idB = M.identiteCompte(b.graine, 20_801);
+    const kp = M.keyPackageCompteOrdinaire(idB);
+    expect(erreur(() => M.creerConversation(idA, kp, a.ik))).toBe("certificat_invalide");
+    const { conversation: cA, welcome } = M.creerConversation(idA, kp, b.ik);
+    expect(hex(cA.ikAutre())).toBe(hex(b.ik));
+    // Welcome d'un autre compte que celui annoncé : refusé (la demande ne vaut rien ; OpenMLS a
+    // déjà effacé les clés de ce KeyPackage ordinaire, d'où un second KeyPackage pour la suite).
+    const autre = M.creerConversation(idA, M.keyPackageCompteOrdinaire(idB), b.ik);
+    expect(erreur(() => M.rejoindreConversation(idB, autre.welcome, M.identiteNouvelle().ik))).toBe("certificat_invalide");
+    autre.conversation.free();
+    const cB = M.rejoindreConversation(idB, welcome, a.ik);
+    expect(hex(cB.ikAutre())).toBe(hex(a.ik));
+    const t = new TextEncoder();
+    expect(new TextDecoder().decode(cB.recevoir(cA.envoyer(idA, t.encode("bonjour"))))).toBe("bonjour");
+    expect(new TextDecoder().decode(cA.recevoir(cB.envoyer(idB, t.encode("salut"))))).toBe("salut");
+    expect(erreur(() => cA.envoyer(idB, t.encode("x")))).toBe("non_membre");
+    cA.free();
+    expect(erreur(() => cA.ikAutre())).toBe("poignee_liberee");
+    for (const x of [cB, idA, idB]) x.free();
+    expect(erreur(() => M.creerConversation(idA, kp, b.ik))).toBe("poignee_liberee");
+  });
+
   it("arguments hors domaine : argument_invalide, jamais tronqués", () => {
     const g = new Uint8Array(32).fill(1);
     const ik = M.ikIdentite(g);
@@ -241,18 +272,27 @@ describe("liaison", () => {
       () => M.scellerDemande({ ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array(1), message: "", preuveQr: new Uint8Array(31) }, ik, new Uint8Array(0), new Uint8Array(64)),
       () => M.keyPackageCompte({} as never),
       () => M.keyPackageCompteOrdinaire({} as never),
+      () => M.verifierCleJetons(SERVEUR, 256, 0, new Uint8Array(1), new Uint8Array(64)),
+      () => M.verifierCleJetons(SERVEUR, 1, 2 ** 32, new Uint8Array(1), new Uint8Array(64)),
+      () => M.verifierCleJetons(SERVEUR, 1, 0, new Uint8Array(1), new Uint8Array(63)),
+      () => M.creerConversation({} as never, new Uint8Array(1), ik),
+      () => M.rejoindreConversation({} as never, new Uint8Array(1), ik),
     ])
       expect(erreur(f)).toBe("argument_invalide");
   });
 });
 
 describe("chargé à la demande", () => {
-  it("aucun module du site n'importe contacts/moteur (hors de ce dossier et des tests)", () => {
+  it("aucun module du site n'importe statiquement contacts/ (hors de ce dossier et des tests) ; import() permis", () => {
     const src = new URL("..", import.meta.url).pathname;
+    const statique = /(?:\bfrom|\bimport)\s*["'][^"']*contacts\//;
     const fichiers = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? fichiers(join(d, n)) : [join(d, n)]));
     const fautifs = fichiers(src)
       .filter((f) => /\.(ts|svelte|js)$/.test(f) && !/\.test\.ts$/.test(f) && !relative(src, f).startsWith("contacts/"))
-      .filter((f) => /(?:from|import)\s*\(?\s*["'][^"']*contacts\/moteur/.test(readFileSync(f, "utf8")));
+      .filter((f) => statique.test(readFileSync(f, "utf8")));
     expect(fautifs).toEqual([]);
+    expect(statique.test('import { x } from "../contacts/contacts";')).toBe(true);
+    expect(statique.test('import "../contacts/moteur";')).toBe(true);
+    expect(statique.test('const c = await import("../contacts/contacts");')).toBe(false);
   });
 });
