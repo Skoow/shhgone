@@ -82,6 +82,14 @@ func SortieMax(bucket, places int) int64 { return int64(places) * share.ReadBudg
 // variable et le conteneur ; 80 (environ 5 min 24 s à ce débit) coupait les vocaux plus longs.
 var VocalPaliers = []int{1, 16, 80, 160}
 
+// VocauxEnCours : notes vocales non terminées (ni prêtes ni effacées) par place, au plus (audit
+// du 12 décembre, point 12 : sans elle, un membre réservait des Go de disque par minute sans rien
+// envoyer). Une de plus : Attente (429, réessayer quand une note se termine).
+const VocauxEnCours = 3
+
+// vocalAttente : délai annoncé quand une place a déjà VocauxEnCours notes vocales en cours.
+const vocalAttente = 30 * time.Second
+
 // PalierValide : palier d'un vocal (VocalPaliers) ou d'un fichier (palier de share.Buckets
 // jusqu'à PalierMax).
 func PalierValide(bucket int, vocal bool) bool {
@@ -208,8 +216,9 @@ func (s *salon) envoiLocked(id string, now time.Time) (*piece, error) {
 // pieces_bytes + taille ≤ Budget, sinon *PlaceSalon (ErrBudget) ; salon d'un compte : fichiers
 // de tous les salons du compte + taille ≤ BudgetCompte, sinon ErrBudgetCompte ; les deux dans
 // la même requête SQL conditionnelle (atomique : deux créations simultanées dans deux salons du
-// même compte ne dépassent jamais son budget). Vocal : aucun de ces contrôles (aucune limite,
-// décision du propriétaire du 6 décembre). Puis, pour tous : place totale (StorageMax), réservée
+// même compte ne dépassent jamais son budget). Vocal : aucun de ces contrôles (aucune limite
+// d'octets, décision du propriétaire du 6 décembre), mais VocauxEnCours par place (inscrirePiece,
+// sinon *Attente). Puis, pour tous : place totale (StorageMax), réservée
 // dans la même section que sa vérification (placer), sinon ErrFull ; fichier réservé, ligne
 // « uploading ». Tout refus rend ce qui a été pris. Membre périmé : ErrNotFound ; révoqué :
 // ErrExcluded.
@@ -402,6 +411,19 @@ func (m *Manager) inscrirePiece(s *salon, mb Membre, p *piece) error {
 	}
 	if p.gen != s.gen.Load() {
 		return ErrNotFound // commencée avant un renouvellement : rien d'avant ne survit
+	}
+	if p.vocal {
+		// Compté ici, sous le verrou où la pièce est rangée : deux créations simultanées ne
+		// passent jamais toutes les deux au-delà de la limite.
+		n := 0
+		for _, q := range s.lesPieces {
+			if q.vocal && q.siege == p.siege && q.etat != prete && !q.efface {
+				n++
+			}
+		}
+		if n >= VocauxEnCours {
+			return &Attente{Retry: vocalAttente}
+		}
 	}
 	if s.lesPieces == nil {
 		s.lesPieces, s.libres = map[string]*piece{}, map[string]*piece{}

@@ -485,10 +485,23 @@ func (h *Historique) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			t.Stop()
-			h.Releve()
+			h.releveSur()
 			return
 		case <-t.C:
-			h.Releve()
+			h.releveSur()
 		}
 	}
+}
+
+// releveSur : Releve, panique récupérée (une donnée inattendue arrêtait tout le serveur) : le
+// relevé compte comme raté (rate), sans la valeur ni la pile ; le suivant a lieu normalement.
+func (h *Historique) releveSur() {
+	defer func() {
+		if recover() != nil {
+			h.mu.Lock()
+			h.rate = true
+			h.mu.Unlock()
+		}
+	}()
+	_ = h.Releve()
 }

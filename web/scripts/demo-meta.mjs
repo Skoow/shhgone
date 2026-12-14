@@ -10,7 +10,7 @@
 // aucun secret réel (UI §14.3, A43).
 export const DEMO_CSP =
   "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'none'; worker-src blob:; frame-src 'self'; " +
-  "object-src 'none'; base-uri 'none'; form-action 'self'; require-trusted-types-for 'script'; trusted-types svelte-trusted-html shhdrop";
+  "object-src 'none'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types svelte-trusted-html shhdrop";
 
 /** Dans l'ordre : la CSP d'abord. */
 export const DEMO_META = [

@@ -188,6 +188,8 @@ type Limiter struct {
 	recup64, recup48                   map[string]int
 	coffreCpt, pseudoCpt               map[string]int
 	cnx64, cnx48                       map[string]int
+	// vocal64, vocal48 : notes vocales commencées dans l'heure (AllowVocal).
+	vocal64, vocal48 map[string]int
 	// wh64, wh48 : webhooks de paiement de la minute (AllowWebhook), à part des requêtes.
 	wh64, wh48  map[string]int
 	bannirHeure int // global, aucune clé
@@ -371,6 +373,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.paie64, l.paie48 = map[string]int{}, map[string]int{}
 		l.inscD64, l.inscD48, l.echec64, l.echec48 = map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 		l.recup64, l.recup48 = map[string]int{}, map[string]int{}
+		l.vocal64, l.vocal48 = map[string]int{}, map[string]int{}
 		l.coffreCpt, l.pseudoCpt = map[string]int{}, map[string]int{}
 		l.bannirHeure = 0
 	}

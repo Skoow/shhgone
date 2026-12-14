@@ -91,8 +91,9 @@ func pieceID(r *http.Request) (string, error) {
 // limits.PendingPer64 envois non finalisés à la fois par connexion, partagés avec les
 // partages ; rendus si la création échoue) et par le budget de fichiers du salon et du compte
 // (plus de plafond de pièces par heure et par siège depuis le 7 décembre). Un vocal ne passe
-// par aucun des deux (aucune limite, décision du propriétaire du
-// 6 décembre ; seul SHH_STORAGE_MAX l'arrête, v3 §5.1). Jeton
+// par aucun des deux (aucune limite d'octets, décision du propriétaire du 6 décembre ;
+// SHH_STORAGE_MAX l'arrête, v3 §5.1), mais par limits.AllowVocal (vocaux commencés par heure et
+// par connexion) et salon.VocauxEnCours (vocaux en cours par place), audit du 12 décembre. Jeton
 // d'envoi valable min(6 h, fin du salon).
 func (a salonAPI) creerPiece(w http.ResponseWriter, r *http.Request) {
 	if a.refusMaintenance(w) { // nouvelle création : refusée avant un redémarrage annoncé
@@ -118,6 +119,10 @@ func (a salonAPI) creerPiece(w http.ResponseWriter, r *http.Request) {
 	}
 	id := share.NewID()
 	ip := ipOf(r)
+	if vocal && !a.lim.AllowVocal(ip) {
+		writeLimit(w, time.Minute)
+		return
+	}
 	if !vocal {
 		switch retry, err := a.lim.BeginPiece(ip, id, share.ContentBytes(bucket)); {
 		case errors.Is(err, limits.ErrDuplicate): // id de 128 bits déjà en cours : impossible

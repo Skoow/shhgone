@@ -1101,7 +1101,7 @@ But : essayer toute l'interface à l'adresse `https://skoow.github.io/Shhdrop/` 
 - GitHub Pages n'a pas de repli monopage : le build copie `index.html` en `404.html` (une adresse profonde est servie avec le code 404, l'application s'affiche quand même).
 
 **CSP par balise meta** (Pages n'envoie pas nos en-têtes). Injectée par le greffon Vite en mode démo seulement, en premier élément de `<head>` :
-`<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">`, plus `<meta name="referrer" content="no-referrer">` et `<meta name="robots" content="noindex">`.
+`<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">`, plus `<meta name="referrer" content="no-referrer">` et `<meta name="robots" content="noindex">`.
 
 Ce qui manque par rapport à la production (écrit aussi sur la page Sécurité de la démo) :
 

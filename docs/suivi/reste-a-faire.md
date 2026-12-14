@@ -43,10 +43,8 @@ Captures : `web/ui-e2e/revue.spec.ts` (SHH_REVUE=1). Lots 1 à 3 faits et pouss�
   (et l'inverse) ; limite des échecs de connexion par passkey réservée d'un coup (plus de requêtes
   simultanées qui passent toutes) ; en-têtes de sécurité ajoutés par Caddy aux réponses d'erreur que le
   serveur Go écrit avant ses gestionnaires (400, 431) et à ses propres 413/502.
-- [ ] À décider : notes vocales des salons sans aucune limite (décision du 6 décembre) : un membre peut
-  réserver des Go de disque par minute sans rien envoyer, jusqu'à saturer le stockage de tous.
-  Correction proposée : garder les vocaux hors des budgets d'octets, mais limiter les vocaux en cours
-  (non terminés) à quelques-uns par place et par connexion.
+- [x] Notes vocales des salons (point 12) : 3 notes en cours au plus par place, 60 commencées par heure
+  et par connexion (180 par /48) ; toujours hors des budgets d'octets (14 décembre).
 - [ ] Propriétaire : réexamen des 5 exceptions Rust (date limite du 11 décembre dépassée ; aucune correction
   possible tant qu'OpenMLS n'avance pas) : nouvelle date dans `engine/.cargo/audit.toml` et
   `deploy/osv-exceptions.txt`.
@@ -213,9 +211,8 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   bruit (à compter comme anomalie pour que le propriétaire le voie et le rembourse).
 - Jetons anonymes : marquer un jeton dépensé par son nonce et sa clé (RFC 9578) plutôt que par le jeton
   entier (sûr aujourd'hui, plus robuste demain).
-- Serveur : vérifier que les tâches de fond `hist.Run` et `sm.Run` (`cmd/shhdrop/main.go`) rattrapent une
-  panique, comme les autres.
-- Site : `form-action 'none'` dans la CSP si aucun formulaire n'est envoyé par le navigateur.
+- Fait (14 décembre) : `hist.Run` rattrape une panique (relevé compté comme raté ; `sm.Run` le faisait
+  déjà) ; `form-action 'none'` dans la CSP du site (aucun formulaire n'est envoyé par le navigateur).
 
 
 ## Décisions du propriétaire (12 décembre, après l'audit)
@@ -228,7 +225,7 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   3 durées (150, 250, 450 ms), entrée `cubic-bezier(0.16, 1, 0.3, 1)`, sortie plus rapide ; mouvement réduit = fondus.
 - Passkey des Salons : voile sombre sur la page, carte au centre ; bouton « + » plein (menthe), « Nouveau » sur
   ordinateur (accord du propriétaire, 13 décembre). Refonte de l'interface du salon et du site : maquette en cours.
-- Notes vocales : limiter le nombre de notes en cours par membre et par /64 (faille moyenne de l'audit, point 12).
+- Notes vocales : limiter le nombre de notes en cours par membre et par /64 (faille moyenne de l'audit, point 12) : fait le 14 décembre.
 - Ordre après validation du lot 4 : bugs d'abord (appels non reçus, synchro ordinateur ↔ téléphone, appel hors
   conversation, e-mails), puis le reste.
 - Relier Partage et Salons (« Demander un fichier », « Partage avec réponse », liste Activité commune, contacts

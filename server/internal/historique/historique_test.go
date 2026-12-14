@@ -344,3 +344,30 @@ func TestErreursCommeCompteurs(t *testing.T) {
 		t.Fatal("dernieres trop court")
 	}
 }
+
+// Une panique pendant un relevé (lecture des compteurs) n'arrête plus le serveur : le relevé
+// compte comme raté, le verrou est rendu et le relevé suivant a lieu normalement.
+func TestReleveSurPanique(t *testing.T) {
+	b := nouveauBanc(t)
+	panique := true
+	h, err := Ouvrir(Config{Chemin: b.chemin, Now: func() time.Time { return b.now }, Plafond: 1000,
+		Lire: func() Compteurs {
+			if panique {
+				panic("donnée inattendue")
+			}
+			return b.lu
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { h.Close() })
+	h.releveSur()
+	if !h.Resume().EcritureRatee {
+		t.Fatal("panique non comptée comme relevé raté")
+	}
+	panique = false
+	h.releveSur()
+	if h.Resume().EcritureRatee {
+		t.Fatal("relevé suivant encore raté")
+	}
+}

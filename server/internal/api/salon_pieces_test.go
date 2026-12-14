@@ -290,7 +290,8 @@ func TestPieceSansDate(t *testing.T) {
 
 // Quotas : un fichier passe par limits (limits.PendingPer64 envois non finalisés à la fois,
 // octets utiles réservés à la création et gardés à la finalisation) ; un vocal n'y passe pas
-// et n'a aucune limite (décision du propriétaire du 6 décembre).
+// (aucune limite d'octets, décision du propriétaire du 6 décembre), mais au plus
+// salon.VocauxEnCours en cours par place.
 func TestQuotasPieces(t *testing.T) {
 	b := nouveauWS(t, nil)
 	e := b.e
@@ -321,12 +322,14 @@ func TestQuotasPieces(t *testing.T) {
 	e.srv.lim.CancelUpload(sonde)
 	e.pieceCreee(t, j[0], 1, false)
 	expect(t, e.creerPieceHTTP(j[0], 1, false), 429, "")
-	// Vocaux : de nombreux vocaux d'affilée, sans présence en ligne, alors que les envois
-	// de fichiers sont tous pris : tous passent (aucune réserve, aucune cadence).
-	for range 50 {
+	// Vocaux : alors que les envois de fichiers sont tous pris, salon.VocauxEnCours vocaux en
+	// cours passent (aucune réserve d'octets) ; un de plus attend qu'un vocal se termine
+	// (audit du 12 décembre, point 12).
+	_, vtok := e.pieceCreee(t, j[0], 1, true)
+	for range salon.VocauxEnCours - 1 {
 		expect(t, e.creerPieceHTTP(j[0], 160, true), 201, "")
 	}
-	_, vtok := e.pieceCreee(t, j[0], 1, true)
+	expect(t, e.creerPieceHTTP(j[0], 1, true), 429, `{"error":"limit","retry_after_s":30}`)
 	// Segment d'un vocal : hors des quotas des envois (limits.Receive ne le connaît pas, et
 	// refuse un envoi inconnu) : accepté.
 	expect(t, e.putPiece(vtok, 0, rnd(share.SegmentSize(1, 0))), 204, "")

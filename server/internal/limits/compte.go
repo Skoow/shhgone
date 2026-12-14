@@ -43,6 +43,11 @@ const (
 	// AppelsParHeure : demandes d'identifiants du relais des appels, par heure et par membre
 	// (relevées le 7 décembre, décision du propriétaire).
 	AppelsParHeure = 60
+	// VocauxParHeure : notes vocales de salon commencées par heure et par connexion, VocauxPer48Heure
+	// par bloc /48 (audit du 12 décembre, point 12 ; décision du propriétaire : chaque vocal réserve
+	// sa taille maximale, 10 Mo, sur le disque, sans budget d'octets).
+	VocauxParHeure   = 60
+	VocauxPer48Heure = 180
 	// BannissementsParHeure : garde-fou global contre un jeton d'administration volé (§21.11).
 	BannissementsParHeure = 20
 )
@@ -201,6 +206,15 @@ func (l *Limiter) AllowAppel(id []byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.pseudoCpt, l.cleLocked("appel", id), AppelsParHeure)
+}
+
+// AllowVocal : une note vocale de salon commencée depuis ip, VocauxParHeure par connexion et
+// VocauxPer48Heure par /48, comptée à l'appel.
+func (l *Limiter) AllowVocal(ip netip.Addr) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return l.allowPairLocked(ip, l.vocal64, l.vocal48, VocauxParHeure, VocauxPer48Heure)
 }
 
 // AllowBannir : un bannissement, 20 par heure au plus pour tout le serveur, compté à l'appel.

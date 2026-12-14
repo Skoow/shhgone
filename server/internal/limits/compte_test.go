@@ -463,3 +463,31 @@ func TestReserverEchecConnexion(t *testing.T) {
 		}
 	}
 }
+
+// Notes vocales de salon commencées (audit du 12 décembre, point 12) : 60 par heure et par
+// connexion, 180 par /48 même répartis sur des /64 différents ; oubliées à l'heure suivante.
+func TestAllowVocal(t *testing.T) {
+	if VocauxParHeure != 60 || VocauxPer48Heure != 180 {
+		t.Fatal("bornes", VocauxParHeure, VocauxPer48Heure)
+	}
+	now := t0
+	l := newLim(&now)
+	a := ip("192.0.2.1")
+	allowN(t, "vocal", VocauxParHeure, func() bool { return l.AllowVocal(a) })
+	if !l.AllowVocal(ip("192.0.2.2")) {
+		t.Fatal("autre connexion refusée")
+	}
+	now = t0.Add(time.Hour)
+	if !l.AllowVocal(a) {
+		t.Fatal("vocaux non oubliés à l'heure suivante")
+	}
+	n := 0
+	for i := range 400 {
+		if l.AllowVocal(ip(fmt.Sprintf("2001:db8:0:%x::1", i))) {
+			n++
+		}
+	}
+	if n != VocauxPer48Heure {
+		t.Fatalf("vocaux par /48 : %d acceptés", n)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -174,13 +175,12 @@ func TestBudgetDeuxGo(t *testing.T) {
 	}
 }
 
-// Vocaux sans limite (décision du propriétaire du 6 décembre : « Les vocaux : pas de
+// Vocaux sans limite d'octets (décision du propriétaire du 6 décembre : « Les vocaux : pas de
 // limite ») : un même siège, sans WebSocket ouvert (aucune présence), limites par siège
-// rétablies, envoie 300 vocaux de palier 160 d'affilée (environ 3,1 Go, plus que les 2 Gio du
-// salon, plus que le budget Gratuit du compte) dans un salon
+// rétablies, termine 20 vocaux puis en commence VocauxEnCours de palier 160, dans un salon
 // déjà plein de fichiers, d'un compte déjà au bout de son budget : aucun n'est refusé, aucun
-// n'est compté dans pieces_bytes, et les fichiers y restent refusés. Seul SHH_STORAGE_MAX (le
-// disque du serveur) arrête un vocal.
+// n'est compté dans pieces_bytes, et les fichiers y restent refusés. Seuls SHH_STORAGE_MAX (le
+// disque du serveur) et VocauxEnCours (vocaux en cours par place) arrêtent un vocal.
 func TestVocauxSansLimite(t *testing.T) {
 	creux(t)
 	p := palierBGratuit
@@ -189,10 +189,19 @@ func TestVocauxSansLimite(t *testing.T) {
 	h := compteTest(8)
 	ca, mb := b.salonDuCompteCles(t, h)
 	b.remplir(t, mb.salon, Budget) // salon et compte Gratuit pleins de fichiers
-	for i := range 300 {
+	for range 20 {                 // vocaux terminés : aucun budget d'octets
+		b.pretePiece(t, mb, 1, true)
+	}
+	for i := range VocauxEnCours { // en cours, 10 Mo chacun
 		if _, err := b.m.CreerPiece(mb, 160, true); err != nil {
 			t.Fatal("vocal", i+1, ":", err)
 		}
+	}
+	// Au-delà de VocauxEnCours vocaux en cours pour la place (audit du 12 décembre, point 12) :
+	// refusé, rien n'est gardé.
+	var at *Attente
+	if _, err := b.m.CreerPiece(mb, 160, true); !errors.As(err, &at) || at.Retry <= 0 {
+		t.Fatal("vocal en cours de trop :", err)
 	}
 	if got := b.budgetPris(t, mb.salon); got != Budget {
 		t.Fatal("vocaux comptés dans pieces_bytes :", got)
@@ -213,7 +222,7 @@ func TestVocauxSansLimite(t *testing.T) {
 		t.Fatal("vocal au-delà de SHH_STORAGE_MAX :", err)
 	}
 	var n int
-	if err := b.db.QueryRow(`SELECT count(*) FROM salon_pieces WHERE salon_id=?`, mb.salon.id).Scan(&n); err != nil || n != 300 {
+	if err := b.db.QueryRow(`SELECT count(*) FROM salon_pieces WHERE salon_id=?`, mb.salon.id).Scan(&n); err != nil || n != 20+VocauxEnCours {
 		t.Fatal("lignes de pièces :", n, err)
 	}
 }
@@ -886,5 +895,52 @@ func TestCreerPieceAnnulationFichierAvantLigne(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatal("fichier resté sans sa ligne")
+	}
+}
+
+// Vocaux en cours par place (audit du 12 décembre, point 12) : la limite est par place (un autre
+// membre en commence encore), et une place la retrouve dès qu'un de ses vocaux est prêt ;
+// des créations simultanées n'en laissent jamais passer plus de VocauxEnCours.
+func TestVocauxEnCoursParPlace(t *testing.T) {
+	creux(t)
+	b := nouveauBanc(t, 200)
+	b.m.sansLimiteSiege = false
+	c := b.creer(t, 2)
+	_, m0 := b.entrerMembre(t, c, true)
+	_, m1 := b.entrerMembre(t, c, false)
+	mb := []Membre{m0, m1}
+	var wg sync.WaitGroup
+	var ok atomic.Int32
+	ids := make(chan string, 2*VocauxEnCours)
+	for range 2 * VocauxEnCours {
+		wg.Go(func() {
+			if id, err := b.m.CreerPiece(mb[0], 1, true); err == nil {
+				ok.Add(1)
+				ids <- id
+			} else if at := (*Attente)(nil); !errors.As(err, &at) {
+				t.Error("refus :", err)
+			}
+		})
+	}
+	wg.Wait()
+	if ok.Load() != VocauxEnCours {
+		t.Fatal("vocaux en cours acceptés :", ok.Load())
+	}
+	b.creerPiece(t, mb[1], 1, true) // autre place
+	id := <-ids
+	for n, seg := range segments(1, 1) {
+		if err := b.m.PutSegment(id, n, seg); err != nil {
+			t.Fatal("PutSegment :", n, err)
+		}
+	}
+	if err := b.m.FinalizePiece(id, 0, 0); err != nil {
+		t.Fatal("FinalizePiece :", err)
+	}
+	b.creerPiece(t, mb[0], 1, true) // une place libérée
+	if _, err := b.m.CreerPiece(mb[0], 1, true); err == nil {
+		t.Fatal("vocal de trop accepté")
+	}
+	if _, err := b.m.CreerPiece(mb[0], 1, false); err != nil {
+		t.Fatal("fichier refusé :", err) // la limite ne touche que les vocaux
 	}
 }
