@@ -1833,3 +1833,12 @@ pub fn key_package_compte(id: &JsIdentiteCompte) -> R<Uint8Array> {
         .map(|k| octets(&k))
         .map_err(js_err)
 }
+
+/// KeyPackage ordinaire (octets MLS, à usage unique) de l'identité d'appareil, publié avec celui
+/// de dernier recours.
+#[wasm_bindgen(js_name = keyPackageCompteOrdinaire)]
+pub fn key_package_compte_ordinaire(id: &JsIdentiteCompte) -> R<Uint8Array> {
+    salon::key_package_compte_ordinaire(&id.0)
+        .map(|k| octets(&k))
+        .map_err(js_err)
+}

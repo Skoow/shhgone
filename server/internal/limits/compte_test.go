@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // Limites du compte (conception du compte §8.8 ; conception du compte par passkey §7.2) : bornes
@@ -514,5 +516,81 @@ func TestAllowVocal(t *testing.T) {
 	}
 	if n != VocauxPer48Heure {
 		t.Fatalf("vocaux par /48 : %d acceptés", n)
+	}
+}
+
+// Jetons anonymes de l'annuaire (messagerie étape 1, tâche 6) : 30 de recherche et 20 de demande
+// par compte et par jour de Paris, tout ou rien ; un refus ne compte rien.
+func TestAllowJetonsAnnuaire(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	h := hDe("compte-a")
+	if JetonsRechercheParJour != 30 || JetonsDemandeParJour != 20 {
+		t.Fatal("bornes : 30 jetons de recherche et 20 de demande par jour")
+	}
+	if !l.AllowJetonsAnnuaire(h, 25, 0) || !l.AllowJetonsAnnuaire(h, 0, 20) {
+		t.Fatal("premiers lots refusés")
+	}
+	// 6 de recherche dépasseraient 30 : refus, et rien n'est compté (ni les 0 de demande).
+	if l.AllowJetonsAnnuaire(h, 6, 0) || l.AllowJetonsAnnuaire(h, 1, 1) {
+		t.Fatal("lot au-delà de la borne accepté")
+	}
+	if !l.AllowJetonsAnnuaire(h, 5, 0) || l.AllowJetonsAnnuaire(h, 1, 0) || l.AllowJetonsAnnuaire(h, 0, 1) {
+		t.Fatal("tout ou rien faux")
+	}
+	if !l.AllowJetonsAnnuaire(hDe("compte-b"), 30, 20) {
+		t.Fatal("autre compte refusé")
+	}
+	for _, n := range [][2]int{{-1, 0}, {0, -1}, {31, 0}, {0, 21}} {
+		if l.AllowJetonsAnnuaire(hDe("compte-c"), n[0], n[1]) {
+			t.Fatalf("lot %v accepté", n)
+		}
+	}
+	// Remis à zéro à minuit à Paris, pas à l'heure suivante.
+	now = t0.Add(time.Hour)
+	if l.AllowJetonsAnnuaire(h, 1, 0) {
+		t.Fatal("compteur oublié à l'heure suivante")
+	}
+	if l.JourRetry() <= 0 || l.JourRetry() > 24*time.Hour {
+		t.Fatal("délai jusqu'à minuit", l.JourRetry())
+	}
+	now = paris.ProchainMinuit(now)
+	if !l.AllowJetonsAnnuaire(h, 30, 20) {
+		t.Fatal("compteurs non remis à zéro à minuit à Paris")
+	}
+}
+
+// Recherche, suggestions et clé par boîte (sans session) : RecherchesPer64 par heure par
+// connexion et RecherchesPer48 par /48, comptées à l'appel.
+func TestAllowRecherche(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	if RecherchesPer64 != 120 || RecherchesPer48 != 360 {
+		t.Fatal("bornes : 120 par connexion et 360 par /48, par heure")
+	}
+	for i := 0; i < RecherchesPer64; i++ {
+		if !l.AllowRecherche(ip("2001:db8:9:1::1")) {
+			t.Fatalf("recherche %d refusée", i+1)
+		}
+	}
+	if l.AllowRecherche(ip("2001:db8:9:1::2")) {
+		t.Fatal("même /64 au-delà de la borne")
+	}
+	for p := 2; p <= 3; p++ {
+		for i := 0; i < RecherchesPer64; i++ {
+			if !l.AllowRecherche(ip(fmt.Sprintf("2001:db8:9:%x::1", p))) {
+				t.Fatalf("/64 n° %d, recherche %d refusée", p, i+1)
+			}
+		}
+	}
+	if l.AllowRecherche(ip("2001:db8:9:4::1")) {
+		t.Fatal("/48 au-delà de la borne")
+	}
+	if !l.AllowRecherche(ip("198.51.100.7")) {
+		t.Fatal("autre connexion refusée")
+	}
+	now = t0.Add(time.Hour)
+	if !l.AllowRecherche(ip("2001:db8:9:1::1")) {
+		t.Fatal("compteurs non oubliés à l'heure suivante")
 	}
 }

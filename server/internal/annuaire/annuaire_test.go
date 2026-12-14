@@ -41,6 +41,12 @@ func nouveauBanc(t testing.TB) *banc {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	return bancSur(t, db)
+}
+
+func bancSur(t testing.TB, db *sql.DB) *banc {
+	t.Helper()
+	var err error
 	b := &banc{db: db, clk: &horloge{t: time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)}}
 	rand.Read(b.cles.Pseudo[:])
 	rand.Read(b.cles.Annuaire[:])
@@ -48,7 +54,7 @@ func nouveauBanc(t testing.TB) *banc {
 	if b.c, err = compte.NewService(compte.Config{DB: db, Cles: b.cles, Limites: lim, Now: b.clk.Now, Max: 1000}); err != nil {
 		t.Fatal(err)
 	}
-	if b.a, err = NewService(Config{DB: db, Cles: b.cles, Limites: lim, Now: b.clk.Now}); err != nil {
+	if b.a, err = NewService(Config{DB: db, Cles: b.cles, Limites: lim, Now: b.clk.Now, Emetteur: "shhgone.test"}); err != nil {
 		t.Fatal(err)
 	}
 	return b

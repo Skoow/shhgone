@@ -188,6 +188,11 @@ type Limiter struct {
 	recup64, recup48                   map[string]int
 	coffreCpt, pseudoCpt               map[string]int
 	cnx64, cnx48                       map[string]int
+	// jetonsJour : jetons anonymes de l'annuaire émis du jour, par compte et par sorte
+	// (AllowJetonsAnnuaire, HMAC du jour de h) ; rech64, rech48 : requêtes sans session de
+	// l'annuaire de l'heure (AllowRecherche).
+	jetonsJour     map[string]int
+	rech64, rech48 map[string]int
 	// vocal64, vocal48 : notes vocales commencées dans l'heure (AllowVocal).
 	vocal64, vocal48 map[string]int
 	// wh64, wh48 : webhooks de paiement de la minute (AllowWebhook), à part des requêtes.
@@ -341,6 +346,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.frame64 = map[string]int{}
 		l.frame48 = map[string]int{}
 		l.insc64, l.insc48 = map[string]int{}, map[string]int{}
+		l.jetonsJour = map[string]int{}
 		// Les envois gardés repartent dans les compteurs du jour sous leurs clés de la veille
 		// (aucune adresse n'est gardée : BeginUpload recalcule ces clés avec l.prev). Les
 		// envois terminés la veille, eux, sont oubliés avec leurs compteurs.
@@ -374,6 +380,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.inscD64, l.inscD48, l.echec64, l.echec48 = map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 		l.recup64, l.recup48 = map[string]int{}, map[string]int{}
 		l.vocal64, l.vocal48 = map[string]int{}, map[string]int{}
+		l.rech64, l.rech48 = map[string]int{}, map[string]int{}
 		l.coffreCpt, l.pseudoCpt = map[string]int{}, map[string]int{}
 		l.bannirHeure = 0
 	}

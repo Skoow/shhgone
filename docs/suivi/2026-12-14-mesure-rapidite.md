@@ -131,3 +131,20 @@ Route neuve, sans mesure d'avant. Le temps est celui de la validation de la tran
 (`synchronous=FULL`, comme toute écriture de `comptes.db`) ; la cryptographie (une vérification et une
 signature Ed25519, un HMAC) n'en est qu'une petite part. Un appareil n'écrit son entrée qu'à l'inscription, au changement de réglage ou de pseudo ;
 60 écritures par heure et par compte au plus. Cible : rester sous 2 ms sur cette machine.
+
+## 8. Messagerie, étape 1, tâche 6 (jetons gratuits et recherche sans session, serveur)
+
+`server/internal/annuaire/recherche_test.go`, base SQLite sur disque (dossier temporaire), annuaire de
+1 000 entrées « trouvables », `go test -run '^$' -bench 'Recherche' -benchmem -count 3 ./internal/annuaire/`.
+`BenchmarkRecherche` mesure `POST /api/directory/search` sans la pile HTTP, pseudo trouvé : forme du
+pseudo, vérification du jeton (RSA-2048, clé du jour en cache), écriture de son empreinte, empreinte
+de recherche (HMAC), lecture de l'entrée et de son KeyPackage par l'index, dans une transaction.
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `Recherche` | 440 078 / 452 623 / 464 570 | 17 755 à 17 758 | 108 |
+
+Route neuve, sans mesure d'avant. Comme pour l'écriture de l'entrée, le temps est surtout celui de
+l'écriture de l'empreinte du jeton sur le disque (`synchronous=FULL`) ; la vérification RSA en est une
+petite part. Les suggestions et la clé par boîte suivent le même chemin (jeton, puis une lecture par
+index). Au plus 120 requêtes par heure et par connexion. Cible : rester sous 2 ms sur cette machine.

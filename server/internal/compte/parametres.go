@@ -158,7 +158,8 @@ type PasskeyExport struct {
 	ClePub  []byte
 }
 
-// Export : données du serveur sur ce compte (§12.4) : jours, mois, appareils, passkeys, salons.
+// Export : données du serveur sur ce compte (§12.4) : jours, mois, appareils, passkeys, salons,
+// entrée de l'annuaire.
 // Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
 // déchiffré (profil, listes).
 type Export struct {
@@ -167,6 +168,18 @@ type Export struct {
 	SalonsActifs   int
 	Sessions       []SessionExport
 	Passkeys       []PasskeyExport
+	Annuaire       *AnnuaireExport // nil : aucune entrée
+}
+
+// AnnuaireExport : entrée de l'annuaire du compte (messagerie, ddlAnnuaire). Niveau lu de ce que
+// le serveur garde : « trouvable » (pseudo en clair), « code » (clé de recherche sans pseudo),
+// « introuvable » (sans clé de recherche, aussi après un changement de pseudo jusqu'à la
+// prochaine écriture de l'entrée).
+type AnnuaireExport struct {
+	Niveau      string
+	Pseudo      string // niveau « trouvable » seulement
+	IK, Boite   []byte
+	KeyPackages int
 }
 
 func (s *Service) Export(c Courante) (Export, error) {
@@ -202,5 +215,28 @@ func (s *Service) Export(c Courante) (Export, error) {
 		p.Ajoutee = time.Unix(m, 0).UTC().Format("2006-01")
 		x.Passkeys = append(x.Passkeys, p)
 	}
-	return x, rows.Err()
+	if err := rows.Err(); err != nil {
+		return Export{}, err
+	}
+	var a AnnuaireExport
+	var code bool
+	var pseudo sql.NullString
+	err = s.db.QueryRow(`SELECT cle_recherche IS NOT NULL, pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.h = annuaire.h)
+		FROM annuaire WHERE h=?`, c.H[:]).Scan(&code, &pseudo, &a.IK, &a.Boite, &a.KeyPackages)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return x, nil
+	case err != nil:
+		return Export{}, err
+	}
+	switch {
+	case pseudo.Valid:
+		a.Niveau, a.Pseudo = "trouvable", pseudo.String
+	case code:
+		a.Niveau = "code"
+	default:
+		a.Niveau = "introuvable"
+	}
+	x.Annuaire = &a
+	return x, nil
 }

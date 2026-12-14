@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // Limites du compte (conception du compte §8.8, §21.5, §21.11 ; conception du compte par passkey
@@ -52,6 +53,16 @@ const (
 	// sa taille maximale, 10 Mo, sur le disque, sans budget d'octets).
 	VocauxParHeure   = 60
 	VocauxPer48Heure = 180
+	// JetonsRechercheParJour, JetonsDemandeParJour : jetons anonymes de l'annuaire émis par compte
+	// et par jour de Paris (messagerie étape 1) : recherche par pseudo et suggestions (même
+	// budget), demandes de contact et clé par boîte (QR).
+	JetonsRechercheParJour = 30
+	JetonsDemandeParJour   = 20
+	// RecherchesPer64, RecherchesPer48 : recherches, suggestions et clés par boîte (routes sans
+	// session) par heure, par connexion et par /48, en plus des jetons : bornent le coût des
+	// vérifications de jetons et des lectures de l'annuaire.
+	RecherchesPer64 = 120
+	RecherchesPer48 = 360
 	// BannissementsParHeure : garde-fou global contre un jeton d'administration volé (§21.11).
 	BannissementsParHeure = 20
 )
@@ -200,6 +211,48 @@ func (l *Limiter) AllowEcritureAnnuaire(h [16]byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.coffreCpt, l.cleLocked("annuaire", h[:]), EcrituresAnnuaireParHeure)
+}
+
+// AllowJetonsAnnuaire : nr jetons de recherche et nd jetons de demande émis pour le compte h,
+// tout ou rien, dans les bornes du jour de Paris (JetonsRechercheParJour, JetonsDemandeParJour) ;
+// un refus ne compte rien. Clés HMAC du jour de h (cleLocked), jamais h en clair.
+func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd int) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	if nr < 0 || nd < 0 {
+		return false
+	}
+	kr, kd := l.cleLocked("jetons-recherche", h[:]), l.cleLocked("jetons-demande", h[:])
+	if l.jetonsJour[kr]+nr > JetonsRechercheParJour || l.jetonsJour[kd]+nd > JetonsDemandeParJour {
+		return false
+	}
+	if nr > 0 {
+		l.jetonsJour[kr] += nr
+	}
+	if nd > 0 {
+		l.jetonsJour[kd] += nd
+	}
+	return true
+}
+
+// JourRetry : délai jusqu'au prochain minuit de Paris (refus des limites du jour).
+func (l *Limiter) JourRetry() time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	l.rotateLocked(now)
+	return l.minuit.Sub(now)
+}
+
+// AllowRecherche : une requête sans session de l'annuaire (recherche, suggestions, clé par
+// boîte) depuis ip, RecherchesPer64 par heure par connexion et RecherchesPer48 par /48, comptée
+// à l'appel ; refus : JoinRetry donne le délai jusqu'à l'heure suivante.
+func (l *Limiter) AllowRecherche(ip netip.Addr) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return l.allowPairLocked(ip, l.rech64, l.rech48, RecherchesPer64, RecherchesPer48)
 }
 
 // AllowPseudoVerifier : une vérification de pseudo pour id (h du compte, 16 octets, ou

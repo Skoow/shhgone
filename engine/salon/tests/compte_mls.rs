@@ -8,8 +8,8 @@ use shhdrop_core::KLien;
 use shhdrop_core::KMdp;
 use shhdrop_salon::{
     CleIdentite, Error, Fournisseur, IdentiteCompte, Salon, TAILLE_CERTIFICAT, certifier,
-    cles_salon, creer_conversation, key_package_compte, lire_credential_compte, nouvelle_identite,
-    rejoindre_conversation,
+    cles_salon, creer_conversation, key_package_compte, key_package_compte_ordinaire,
+    lire_credential_compte, nouvelle_identite, rejoindre_conversation,
 };
 
 const JOUR: u32 = 20_436;
@@ -230,4 +230,44 @@ fn salon_existant_inchange() {
     let mut s = Salon::creer(nouvelle_identite(3, [7; 16]).unwrap(), &cles, false).unwrap();
     assert!(s.key_package(&cles).is_ok());
     assert!(Salon::creer(nouvelle_identite(0, [8; 16]).unwrap(), &cles, true).is_ok());
+}
+
+/// KeyPackage ordinaire (annuaire, tâche 6) : sans `last_resort`, même suite et même durée de vie ;
+/// il ouvre une conversation, puis ses clés privées sont effacées : un second Welcome fait pour
+/// lui est refusé.
+#[test]
+fn kp_ordinaire_usage_unique() {
+    let b = identite(2);
+    let ik_b = cle(2).ik();
+    let kp = key_package_compte_ordinaire(&b).unwrap();
+    assert_eq!(&kp[6..8], &[0x00, 0x4E]);
+    let MlsMessageBodyIn::KeyPackage(lu) =
+        MlsMessageIn::tls_deserialize_exact(&kp).unwrap().extract()
+    else {
+        panic!("KeyPackage attendu");
+    };
+    let lu = lu
+        .validate(Fournisseur::default().crypto(), ProtocolVersion::Mls10)
+        .unwrap();
+    assert!(!lu.last_resort());
+    assert_eq!(lu.life_time().not_before(), 0, "durée de vie sans horloge");
+    assert_eq!(lu.life_time().not_after(), u64::MAX);
+    assert_eq!(
+        lu.leaf_node().signature_key().as_slice(),
+        b.certificat().appareil()
+    );
+
+    let a = identite(1);
+    let (mut ca, w1) = creer_conversation(&a, &kp, &ik_b).unwrap();
+    let mut cb = rejoindre_conversation(&b, &w1, &cle(1).ik()).unwrap();
+    let m = ca.envoyer(&a, b"une fois").unwrap();
+    assert_eq!(cb.recevoir(&m).unwrap(), b"une fois");
+    // Le même KeyPackage, servi une seconde fois (serveur malveillant) : refusé à l'entrée.
+    let c = identite(3);
+    let (_, w2) = creer_conversation(&c, &kp, &ik_b).unwrap();
+    assert!(rejoindre_conversation(&b, &w2, &cle(3).ik()).is_err());
+    // Le KeyPackage de dernier recours, lui, sert encore.
+    let dr = key_package_compte(&b).unwrap();
+    let (_, w3) = creer_conversation(&c, &dr, &ik_b).unwrap();
+    assert!(rejoindre_conversation(&b, &w3, &cle(3).ik()).is_ok());
 }

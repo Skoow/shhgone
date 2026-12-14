@@ -124,6 +124,10 @@ CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h);
 // kp : KeyPackages MLS publiés d'avance (opaques pour le serveur, bornés en taille), n de 0 à 19,
 // exactement un « de dernier recours » (index unique partiel ; le « au moins un » est vérifié à
 // l'écriture), effacés avec l'entrée.
+// annuaire_cles : clé privée RSA (PKCS #1) des jetons anonymes de l'annuaire, par jour de Paris
+// et par sorte (1 recherche, 2 demande), effacée après le lendemain ; jamais sauvegardée
+// (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
+// avec le jour, deux jours (internal/annuaire/jetons.go).
 var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
   h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE CHECK(` + blobN("h", 16) + `),
   cle_recherche BLOB CHECK(cle_recherche IS NULL OR (` + blobN("cle_recherche", 32) + `)),
@@ -144,7 +148,15 @@ CREATE TABLE IF NOT EXISTS kp(
   kp BLOB NOT NULL CHECK(typeof(kp)='blob' AND length(kp) BETWEEN ` + fmt.Sprint(KPTailleMin) + ` AND ` + fmt.Sprint(KPTailleMax) + `),
   dernier_recours INTEGER NOT NULL CHECK(dernier_recours IN (0,1)),
   PRIMARY KEY(h, n)) WITHOUT ROWID;
-CREATE UNIQUE INDEX IF NOT EXISTS kp_dernier_recours ON kp(h) WHERE dernier_recours=1`
+CREATE UNIQUE INDEX IF NOT EXISTS kp_dernier_recours ON kp(h) WHERE dernier_recours=1;
+CREATE TABLE IF NOT EXISTS annuaire_cles(
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
+  sorte INTEGER NOT NULL CHECK(sorte IN (1,2)),
+  sk BLOB NOT NULL CHECK(typeof(sk)='blob' AND length(sk) BETWEEN 1 AND 2048),
+  PRIMARY KEY(jour, sorte)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS annuaire_depenses(
+  h BLOB PRIMARY KEY CHECK(` + blobN("h", 32) + `),
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `)) WITHOUT ROWID`
 
 // KeyPackages de l'annuaire : au plus KPMax par compte ; taille d'un KeyPackage MLS de la suite
 // 0x004E (2 780 octets mesurés le 14 décembre) : au moins les deux clés X-Wing (clé d'init et
@@ -234,9 +246,9 @@ func coffreCheck(col string) string {
 // colonne comptes.compte_des (ancienneté, remise à zéro par un signalement) supprimée ; elle ne
 // servait qu'à l'ancienneté, qui ne changeait plus rien (D42-94) et n'est plus montrée
 // (retirerAnciennete). cree_jour reste : il sert à d'autres fins.
-// 12 (messagerie étape 1, 14 décembre) : tables annuaire et kp (ddlAnnuaire), créées vides ; un
-// binaire d'avant ne remettrait pas cle_recherche à NULL au changement de pseudo : refusé par
-// ErrBasePlusRecente.
+// 12 (messagerie étape 1, 14 décembre) : tables annuaire, kp, annuaire_cles et annuaire_depenses
+// (ddlAnnuaire), créées vides ; un binaire d'avant ne remettrait pas cle_recherche à NULL au
+// changement de pseudo : refusé par ErrBasePlusRecente.
 const VersionBase = 12
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).

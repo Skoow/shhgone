@@ -119,10 +119,26 @@ fn certificat_attendu(
 /// premier Welcome lu, il sert à plusieurs demandes et un faux Welcome ne le grille pas. Ses clés
 /// privées restent dans `id`. Octets MLS (`MLSMessage`), suite 0x004E, durée de vie sans horloge.
 pub fn key_package_compte(id: &IdentiteCompte) -> Result<Vec<u8>> {
-    let paquet = KeyPackage::builder()
-        .key_package_lifetime(vie_sans_horloge())
-        .leaf_node_capabilities(capacites_compte(&[ExtensionType::LastResort]))
-        .mark_as_last_resort()
+    construire_key_package(id, true)
+}
+
+/// KeyPackage ordinaire (à usage unique) : publié d'avance avec celui de dernier recours, rendu
+/// une seule fois par l'annuaire (recherche ou QR), puis effacé du serveur ; OpenMLS efface ses
+/// clés privées de `id` au premier Welcome lu. Mêmes octets MLS, suite et durée de vie que
+/// `key_package_compte`, sans l'extension `last_resort`.
+pub fn key_package_compte_ordinaire(id: &IdentiteCompte) -> Result<Vec<u8>> {
+    construire_key_package(id, false)
+}
+
+fn construire_key_package(id: &IdentiteCompte, dernier_recours: bool) -> Result<Vec<u8>> {
+    let mut b = KeyPackage::builder().key_package_lifetime(vie_sans_horloge());
+    b = if dernier_recours {
+        b.leaf_node_capabilities(capacites_compte(&[ExtensionType::LastResort]))
+            .mark_as_last_resort()
+    } else {
+        b.leaf_node_capabilities(capacites_compte(&[]))
+    };
+    let paquet = b
         .build(SUITE, &id.fournisseur, &id.signataire, id.credential())
         .map_err(|_| Error::MlsInterne)?;
     serialiser(&MlsMessageOut::from(paquet.key_package().clone()))

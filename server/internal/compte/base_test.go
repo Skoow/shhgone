@@ -53,7 +53,8 @@ func TestSchemaComptes(t *testing.T) {
 		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,table:bannis,table:bannis_passkeys," +
 		"table:comptes,table:comptes_pass,table:enveloppes,table:passkeys,table:sessions"
 	// Annuaire (schéma 12, messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:kp_dernier_recours,table:annuaire,table:kp"
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:kp_dernier_recours,table:annuaire," +
+		"table:annuaire_cles,table:annuaire_depenses,table:kp"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
 	}
@@ -72,7 +73,9 @@ func TestSchemaComptes(t *testing.T) {
 		"bannis_passkeys": "cred_e:BLOB,id:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER",
 		"annuaire": "h:BLOB,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
-		"kp": "h:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
+		"kp":                "h:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
+		"annuaire_cles":     "jour:INTEGER,sorte:INTEGER,sk:BLOB",
+		"annuaire_depenses": "h:BLOB,jour:INTEGER",
 	}
 	interdits := []string{"e_", "email", "adresse", "mdp", "cle_profil", "totp", "recup_jour", "aaguid", "compteur",
 		"bs", "vu_jour", "transport", "attestation", "ip", "heure", "pseudo_canon", "p_canon",

@@ -60,13 +60,8 @@ func setupPaiement(cfg config.Config) (*paiements, error) {
 		}
 		return nil, err
 	}
-	// Émetteur des jetons anonymes : l'hôte public du site (SHH_ORIGIN sans schéma ni port).
-	emetteur := strings.TrimPrefix(strings.TrimPrefix(cfg.Origin, "https://"), "http://")
-	if h, _, err := net.SplitHostPort(emetteur); err == nil {
-		emetteur = h
-	}
 	svc, err := paiement.NewService(paiement.Config{DB: db, Now: cfg.Now, Origine: cfg.Origin, Prestataires: prest,
-		Emetteur: emetteur, FichierSuspension: filepath.Join(cfg.DataDir, FichierVentesSuspendues)})
+		Emetteur: emetteurJetons(cfg.Origin), FichierSuspension: filepath.Join(cfg.DataDir, FichierVentesSuspendues)})
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -177,4 +172,14 @@ func runPaiement(args []string, cfg config.Config, stdout, stderr io.Writer, usa
 	}
 	fmt.Fprintf(stdout, "pass de la commande révoqué (%s)\n", dir)
 	return 0
+}
+
+// emetteurJetons : issuer_name des jetons anonymes (offres et annuaire) : l'hôte public du site
+// (SHH_ORIGIN sans schéma ni port).
+func emetteurJetons(origine string) string {
+	e := strings.TrimPrefix(strings.TrimPrefix(origine, "https://"), "http://")
+	if h, _, err := net.SplitHostPort(e); err == nil {
+		return h
+	}
+	return e
 }

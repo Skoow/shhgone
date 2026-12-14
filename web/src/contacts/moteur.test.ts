@@ -210,10 +210,17 @@ describe("liaison", () => {
     const c = M.lireCertificat(id.certificat());
     expect(hex(c.ik)).toBe(hex(a.ik));
     expect(c.jour).toBe(20_801);
-    expect(M.keyPackageCompte(id).length).toBeGreaterThan(1000);
+    const dr = M.keyPackageCompte(id);
+    const ord = M.keyPackageCompteOrdinaire(id);
+    expect(dr.length).toBeGreaterThan(1000);
+    expect(ord.length).toBeGreaterThan(1000);
+    // Même suite (0x004E) ; l'ordinaire n'a pas l'extension last_resort : plus court.
+    expect([...ord.subarray(6, 8)]).toEqual([0x00, 0x4e]);
+    expect(ord.length).toBeLessThan(dr.length);
     id.free();
     expect(erreur(() => id.certificat())).toBe("poignee_liberee");
     expect(erreur(() => M.keyPackageCompte(id))).toBe("poignee_liberee");
+    expect(erreur(() => M.keyPackageCompteOrdinaire(id))).toBe("poignee_liberee");
   });
 
   it("arguments hors domaine : argument_invalide, jamais tronqués", () => {
@@ -233,6 +240,7 @@ describe("liaison", () => {
       () => M.ouvrirDemande("x" as unknown as Uint8Array, new Uint8Array(0)),
       () => M.scellerDemande({ ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array(1), message: "", preuveQr: new Uint8Array(31) }, ik, new Uint8Array(0), new Uint8Array(64)),
       () => M.keyPackageCompte({} as never),
+      () => M.keyPackageCompteOrdinaire({} as never),
     ])
       expect(erreur(f)).toBe("argument_invalide");
   });

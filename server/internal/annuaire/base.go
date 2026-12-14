@@ -31,8 +31,8 @@ func nulSiVide(s string) any {
 	return s
 }
 
-// ecrireTx : entrée du compte posée ou remplacée (les KeyPackages restent). Boîte déjà tenue
-// par un autre compte : ErrBoitePrise.
+// ecrireTx : entrée du compte posée ou remplacée ; les KeyPackages restent, sauf si ik change
+// (ils sont signés par l'ancienne identité). Boîte déjà tenue par un autre compte : ErrBoitePrise.
 func ecrireTx(tx *sql.Tx, l ligne) error {
 	var autre []byte
 	err := tx.QueryRow(`SELECT h FROM annuaire WHERE boite=? AND h<>?`, l.boite[:], l.h[:]).Scan(&autre)
@@ -40,6 +40,10 @@ func ecrireTx(tx *sql.Tx, l ligne) error {
 	case err == nil:
 		return ErrBoitePrise
 	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM kp WHERE h=? AND EXISTS (SELECT 1 FROM annuaire WHERE h=? AND ik<>?)`,
+		l.h[:], l.h[:], l.ik[:]); err != nil {
 		return err
 	}
 	_, err = tx.Exec(`INSERT INTO annuaire(h, cle_recherche, ik, cle_demandes, cert_cle, boite, jour, pseudo_affiche, canon)

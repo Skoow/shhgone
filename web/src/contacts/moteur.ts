@@ -107,6 +107,8 @@ export type MoteurContacts = {
   identiteCompte(graine: Uint8Array, jour: number): IdentiteCompte;
   /** KeyPackage de dernier recours de l'identité d'appareil (octets MLS), à publier. */
   keyPackageCompte(id: IdentiteCompte): Uint8Array;
+  /** KeyPackage ordinaire (à usage unique) de l'identité d'appareil (octets MLS), publié avec celui de dernier recours. */
+  keyPackageCompteOrdinaire(id: IdentiteCompte): Uint8Array;
 };
 
 function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
@@ -135,6 +137,7 @@ function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
     lireInvitationQr: (s) => (texte(s), a(() => wasm.lireInvitationQr(s))),
     identiteCompte: (gr, j) => (octets(gr), nombre(j), new IdentiteCompte(a(() => wasm.IdentiteCompte.nouvelle(gr, j)), g)),
     keyPackageCompte: (x) => id(x).brut((h) => wasm.keyPackageCompte(h)),
+    keyPackageCompteOrdinaire: (x) => id(x).brut((h) => wasm.keyPackageCompteOrdinaire(h)),
   };
 }
 

@@ -5,8 +5,8 @@
 // signe l'entrée « pseudo ↔ ik » de l'appareil sans la garder. Pseudo en clair (affiché et forme
 // canonique) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
 // propriétaire du 14 décembre) ; aux autres niveaux, seulement p_empreinte et p_exact du compte ;
-// ni code, ni secret. Recherche, suggestions, jetons et route du QR : tâche 6 ; boîte de
-// demandes : tâche 7.
+// ni code, ni secret. Recherche, suggestions, jetons et clé par boîte (QR) : jetons.go,
+// recherche.go ; boîte de demandes : tâche 7.
 package annuaire
 
 import (
@@ -49,32 +49,36 @@ type Ecriture struct {
 }
 
 // Config : comptes.db (OuvrirBase du compte, schéma 12), sous-clés de K_serveur, limiteur de
-// l'API, horloge.
+// l'API, horloge, issuer_name des jetons (hôte de SHH_ORIGIN).
 type Config struct {
-	DB      *sql.DB
-	Cles    compte.Cles
-	Limites *limits.Limiter
-	Now     func() time.Time
+	DB       *sql.DB
+	Cles     compte.Cles
+	Limites  *limits.Limiter
+	Now      func() time.Time
+	Emetteur string
 }
 
-// Service : écritures de l'annuaire d'un compte connecté.
+// Service : écritures de l'annuaire d'un compte connecté, jetons anonymes et lectures sans
+// session.
 type Service struct {
-	db   *sql.DB
-	cles compte.Cles
-	sig  Signataire
-	lim  *limits.Limiter
-	now  func() time.Time
+	db     *sql.DB
+	cles   compte.Cles
+	sig    Signataire
+	lim    *limits.Limiter
+	now    func() time.Time
+	jetons *jetons
 }
 
 // NewService : rien n'est lu ni écrit. Graine de l'annuaire nulle : refus (clé non dérivée).
 func NewService(c Config) (*Service, error) {
-	if c.DB == nil || c.Limites == nil || c.Cles.Annuaire == [32]byte{} {
+	if c.DB == nil || c.Limites == nil || c.Cles.Annuaire == [32]byte{} || c.Emetteur == "" {
 		return nil, errors.New("annuaire : configuration incomplète")
 	}
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &Service{db: c.DB, cles: c.Cles, sig: NouveauSignataire(c.Cles.Annuaire), lim: c.Limites, now: c.Now}, nil
+	return &Service{db: c.DB, cles: c.Cles, sig: NouveauSignataire(c.Cles.Annuaire), lim: c.Limites, now: c.Now,
+		jetons: &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur}}, nil
 }
 
 // Cle : clé publique Ed25519 qui signe les entrées (GET /api/directory/key).
@@ -168,7 +172,7 @@ func (s *Service) EffacerEntree(h [16]byte) error {
 
 // PoserKeyPackages : remplace les KeyPackages du compte h par kps (1 à compte.KPMax, chacun de
 // compte.KPTailleMin à compte.KPTailleMax octets, opaques : le serveur ne lit pas MLS), kps[dernier]
-// étant celui de dernier recours (rendu quand les autres sont épuisés, tâche 6). Entrée exigée
+// étant celui de dernier recours (rendu quand les autres sont épuisés, Fiche). Entrée exigée
 // (ErrSansEntree) ; sinon ErrRequete ou compte.ErrLimit.
 func (s *Service) PoserKeyPackages(h [16]byte, kps [][]byte, dernier int) error {
 	if len(kps) < 1 || len(kps) > compte.KPMax || dernier < 0 || dernier >= len(kps) {

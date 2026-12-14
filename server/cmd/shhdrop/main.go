@@ -370,7 +370,7 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 		}
 		cpt.svc = svc
 		if cpt.annuaire, err = annuaire.NewService(annuaire.Config{DB: cpt.db, Cles: cpt.cles, Limites: lim,
-			Now: cfg.Now}); err != nil {
+			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin)}); err != nil {
 			return err
 		}
 	}

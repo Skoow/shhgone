@@ -209,6 +209,9 @@ check "tableau de bord : refus noté (échec, jamais réussie)" \
 	jq -e '.sauvegarde | (.reussie | not) and .derniere_reussite == 0 and .tentative > 0' "$work/entretien/entretien.json"
 
 # --- 3. Sauvegarde, serveur en marche -----------------------------------------------------------
+# Clé de jetons de l'annuaire (octets c4) : jamais dans une copie.
+setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$racine/data/comptes.db" ".timeout 10000" \
+	"INSERT INTO annuaire_cles(jour, sorte, sk) VALUES(86400, 1, x'$(printf 'c4%.0s' $(seq 1 1190))');"
 check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
 # shellcheck disable=SC2016 # expression de jq ou du bash fils
 check "tableau de bord : réussite notée, date de la réussite" \
@@ -229,6 +232,10 @@ for r in "repererestauratlon" "SQLite format 3"; do
 	refuse "le fichier ne contient pas « $r »" grep -qaF -- "$r" "$copie"
 done
 check "aucun clair laissé dans le dossier temporaire" vides "$racine/sauvegarde"
+age -d -i "$work/identite.txt" -o "$work/cclair.db" "$copie"
+check "comptes : la copie n'a aucune clé de jetons de l'annuaire" test "$(sqlite3 "$work/cclair.db" 'SELECT count(*) FROM annuaire_cles;')" = 0
+refuse "comptes : aucun octet d'une clé de jetons dans la copie déchiffrée" grep -qaF -- "$(printf '\304%.0s' $(seq 1 64))" "$work/cclair.db"
+rm -f -- "$work/cclair.db"
 H_HEX=$(tr 'a-f' 'A-F' <<<"$h_hex")
 sup=$racine/comptes-supprimes
 check "comptes-supprimes : dossier root 0700, presents root 0600 avec le h du compte" \

@@ -180,9 +180,14 @@ sauver() {
 		[ "$n" = 0 ] || die "clés de jetons encore dans la copie : rien n'est envoyé"
 	fi
 
-	# 2 ter. comptes.db : identifiants des comptes de la copie (triés, en hexadécimal), comparés
-	# après l'envoi à ceux de la copie précédente (noter_supprimes).
+	# 2 ter. comptes.db : clés privées des jetons de l'annuaire retirées de la copie (même règle
+	# que 2 bis) ; identifiants des comptes de la copie (triés, en hexadécimal), comparés après
+	# l'envoi à ceux de la copie précédente (noter_supprimes).
 	if [ "$base" = comptes ]; then
+		"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM annuaire_cles; VACUUM;" >/dev/null ||
+			die "retrait des clés de jetons de l'annuaire de la copie impossible : rien n'est envoyé"
+		n=$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM annuaire_cles;") || n=
+		[ "$n" = 0 ] || die "clés de jetons de l'annuaire encore dans la copie : rien n'est envoyé"
 		"${as_owner[@]}" sqlite3 -bail "$clair" "SELECT hex(h) FROM comptes ORDER BY 1;" >"$sup/presents.nouveau" ||
 			die "lecture des identifiants de la copie impossible : rien n'est envoyé"
 	fi

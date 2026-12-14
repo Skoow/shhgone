@@ -22,8 +22,8 @@ pub use cles::{
     CleAcces, ClesSalon, cle_acces, cle_maitre, cles_depuis_maitre, cles_salon, jeton_gestion,
 };
 pub use conversation::{
-    Conversation, IdentiteCompte, creer_conversation, key_package_compte, lire_credential_compte,
-    rejoindre_conversation,
+    Conversation, IdentiteCompte, creer_conversation, key_package_compte,
+    key_package_compte_ordinaire, lire_credential_compte, rejoindre_conversation,
 };
 pub use demande::{
     Demande, ETIQUETTE_ANNUAIRE, ETIQUETTE_BOITE, ETIQUETTE_CLE_DEMANDES, ETIQUETTE_DEMANDES,

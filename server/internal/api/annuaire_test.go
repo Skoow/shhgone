@@ -3,10 +3,20 @@ package api
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
 	"encoding/binary"
+	"encoding/json"
+	"go/ast"
+	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
+	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // envAnnuaire : compte (SHH_COMPTES=1) et annuaire sur la même comptes.db.
@@ -14,7 +24,8 @@ func newEnvAnnuaire(t *testing.T) (envCompte, *annuaire.Service) {
 	t.Helper()
 	e := newEnvCompte(t)
 	e.cles.Annuaire[0] = 1
-	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now})
+	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now,
+		Emetteur: "shhgone.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,5 +139,247 @@ func TestAnnuaireAbsent(t *testing.T) {
 	e := newEnvCompte(t)
 	for _, r := range []req{{method: "GET", path: "/api/directory/key"}, {method: "PUT", path: "/api/directory/entry", body: []byte(`{}`)}} {
 		expect(t, e.do(r), 404, notFound)
+	}
+}
+
+// jetonsAnnuaire : n jetons de la sorte (« recherche » ou « demande ») du compte de session.
+func (e envCompte) jetonsAnnuaire(t *testing.T, session, sorte string, n int) []string {
+	t.Helper()
+	w := e.do(req{method: "GET", path: "/api/directory/tokens/keys"})
+	var cl struct {
+		V        int
+		Emetteur string
+		Cles     []struct{ Jour, Sorte, SPKI string }
+	}
+	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || cl.V != 1 || cl.Emetteur != "shhgone.test" ||
+		len(cl.Cles) != 2*(annuaire.JoursAvance+1) || cl.Cles[0].Sorte != "recherche" || cl.Cles[1].Sorte != "demande" ||
+		cl.Cles[0].Jour != e.clk.Now().In(paris.Lieu).Format("2006-01-02") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	spki, _ := enc.DecodeString(cl.Cles[map[string]int{"recherche": 0, "demande": 1}[sorte]].SPKI)
+	pk, err := x509.ParsePKCS1PublicKey(spki[72:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := blindrsa.NewClient(blindrsa.SHA384PSSDeterministic, pk)
+	kid := sha256.Sum256(spki)
+	dd := sha256.Sum256(paiement.Defi("shhgone.test"))
+	reqs, msgs, etats := make([]string, n), make([][]byte, n), make([]blindrsa.State, n)
+	for i := range n {
+		msgs[i] = append(append(append([]byte{0, 2}, rnd(32)...), dd[:]...), kid[:]...)
+		bl, st, err := c.Blind(rand.Reader, msgs[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		reqs[i], etats[i] = enc.EncodeToString(append([]byte{0, 2, kid[31]}, bl...)), st
+	}
+	w = e.do(req{method: "POST", path: "/api/directory/tokens", hdr: map[string]string{"X-Shh-Session": session},
+		body: mustJSON(map[string]any{sorte: reqs})})
+	var rep map[string][]string
+	if json.Unmarshal(w.Body.Bytes(), &rep); w.Code != 200 || len(rep[sorte]) != n || len(rep) != 2 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	out := make([]string, n)
+	for i, r := range rep[sorte] {
+		sig, _ := enc.DecodeString(r)
+		f, err := c.Finalize(etats[i], sig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[i] = enc.EncodeToString(append(msgs[i], f...))
+	}
+	return out
+}
+
+// publier : entrée du compte de session au niveau donné et deux KeyPackages ; rend sa boîte.
+func (e envCompte) publier(t *testing.T, session, pseudo, niveau string, code *string) string {
+	t.Helper()
+	s := map[string]string{"X-Shh-Session": session}
+	c, _ := corpsEntree(pseudo, niveau, code)
+	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(c)}), 200, "")
+	expect(t, e.do(req{method: "POST", path: "/api/directory/keypackages", hdr: s,
+		body: mustJSON(map[string]any{"kps": []string{enc.EncodeToString(rnd(2780)), enc.EncodeToString(rnd(2780))}, "dernier_recours": 1})}), 200, `{}`)
+	return c["boite"].(string)
+}
+
+// Émission : session exigée ; 30 jetons de recherche et 20 de demande par jour, puis 429.
+func TestJetonsAnnuaireRoutes(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	in := e.inscrire(t, remoteA, "lea")
+	expect(t, e.do(req{method: "POST", path: "/api/directory/tokens", body: []byte(`{"recherche":[]}`)}), 401, `{"error":"session"}`)
+	s := map[string]string{"X-Shh-Session": in.session}
+	expect(t, e.do(req{method: "POST", path: "/api/directory/tokens", hdr: s, body: []byte(`{}`)}), 400, badRequest)
+	expect(t, e.do(req{method: "POST", path: "/api/directory/tokens", hdr: s, body: []byte(`{"recherche":["!"]}`)}), 400, badRequest)
+	e.jetonsAnnuaire(t, in.session, "recherche", 30)
+	e.jetonsAnnuaire(t, in.session, "demande", 20)
+	var cl struct{ Cles []struct{ SPKI string } }
+	json.Unmarshal(e.do(req{method: "GET", path: "/api/directory/tokens/keys"}).Body.Bytes(), &cl)
+	for i, sorte := range []string{"recherche", "demande"} {
+		spki, _ := enc.DecodeString(cl.Cles[i].SPKI)
+		kid := sha256.Sum256(spki)
+		w := e.do(req{method: "POST", path: "/api/directory/tokens", hdr: s, body: mustJSON(map[string]any{sorte: []string{
+			enc.EncodeToString(append([]byte{0, 2, kid[31]}, make([]byte, 256)...))}})})
+		if w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
+			t.Fatal(sorte, w.Code, w.Body.String())
+		}
+	}
+}
+
+// Absent, « avec code » sans le code ou avec un autre, introuvable, boîte inconnue : même code,
+// même corps ; jeton dépensé (rejoué : 403).
+func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	code := "0042"
+	e.publier(t, e.inscrire(t, remoteA, "lea").session, "lea", "code", &code)
+	e.publier(t, e.inscrire(t, remoteA, "bob").session, "bob", "introuvable", nil)
+	moi := e.inscrire(t, remoteB, "zed").session
+	jr := e.jetonsAnnuaire(t, moi, "recherche", 4)
+	jd := e.jetonsAnnuaire(t, moi, "demande", 1)
+	autre := "0043"
+	cas := []req{
+		{method: "POST", path: "/api/directory/search", body: mustJSON(map[string]any{"pseudo": "zoe", "jeton": jr[0]})},
+		{method: "POST", path: "/api/directory/search", body: mustJSON(map[string]any{"pseudo": "lea", "jeton": jr[1]})},
+		{method: "POST", path: "/api/directory/search", body: mustJSON(map[string]any{"pseudo": "lea", "code": autre, "jeton": jr[2]})},
+		{method: "POST", path: "/api/directory/search", body: mustJSON(map[string]any{"pseudo": "bob", "jeton": jr[3]})},
+		{method: "POST", path: "/api/requests/" + enc.EncodeToString(rnd(16)) + "/key", body: mustJSON(map[string]any{"jeton": jd[0]})},
+	}
+	for _, r := range cas {
+		expect(t, e.do(r), 200, `{"trouve":false}`)
+		expect(t, e.do(r), 403, `{"error":"jeton"}`)
+	}
+}
+
+// Point d'attention 1, par HTTP : sans code, absent ; avec le code, la fiche, KeyPackage compris.
+func TestRechercheAvecCodeSansCodeAbsent(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	code := "0042"
+	boite := e.publier(t, e.inscrire(t, remoteA, "lea").session, "lea", "code", &code)
+	j := e.jetonsAnnuaire(t, e.inscrire(t, remoteB, "zed").session, "recherche", 2)
+	expect(t, e.do(req{method: "POST", path: "/api/directory/search", body: mustJSON(map[string]any{"pseudo": "lea", "jeton": j[0]})}),
+		200, `{"trouve":false}`)
+	w := e.do(req{method: "POST", path: "/api/directory/search", body: mustJSON(map[string]any{"pseudo": "lea", "code": code, "jeton": j[1]})})
+	d := jsonOf(t, w)
+	if w.Code != 200 || d["trouve"] != true || d["boite"] != boite || len(d) != 6 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	for k, n := range map[string]int{"ik": 32, "cle_demandes": annuaire.TailleCleDemandes, "cert_cle": 64, "kp": 2780} {
+		if b, err := enc.DecodeString(d[k].(string)); err != nil || len(b) != n {
+			t.Errorf("%s : %d octets", k, len(b))
+		}
+	}
+}
+
+// Clé par boîte (QR) : boîte connue, inconnue (identique à absent), jeton de demande exigé, boîte
+// mal formée 400 sans dépenser le jeton.
+func TestCleParBoite(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	boite := e.publier(t, e.inscrire(t, remoteA, "bob").session, "bob", "introuvable", nil)
+	moi := e.inscrire(t, remoteB, "zed").session
+	jd := e.jetonsAnnuaire(t, moi, "demande", 2)
+	jr := e.jetonsAnnuaire(t, moi, "recherche", 1)
+	cle := func(b, j string) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/requests/" + b + "/key", body: mustJSON(map[string]any{"jeton": j})})
+	}
+	expect(t, cle(boite, jr[0]), 403, `{"error":"jeton"}`)
+	expect(t, cle("x", jd[0]), 400, badRequest)
+	expect(t, cle(enc.EncodeToString(rnd(17)), jd[0]), 400, badRequest)
+	expect(t, e.do(req{method: "POST", path: "/api/requests/" + boite + "/key", body: []byte(`{}`)}), 403, `{"error":"jeton"}`)
+	w := cle(boite, jd[0])
+	if d := jsonOf(t, w); w.Code != 200 || d["trouve"] != true || d["boite"] != boite {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	expect(t, cle(enc.EncodeToString(rnd(16)), jd[1]), 200, `{"trouve":false}`)
+}
+
+// Les routes sans session ne lisent jamais X-Shh-Session : même réponse avec ou sans, et
+// annuaireAPI.session n'est appelée que par les routes écrites par le compte.
+func TestRechercheSansSession(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	e.publier(t, e.inscrire(t, remoteA, "lea").session, "lea", "trouvable", nil)
+	moi := e.inscrire(t, remoteB, "zed").session
+	jr := e.jetonsAnnuaire(t, moi, "recherche", 4)
+	jd := e.jetonsAnnuaire(t, moi, "demande", 2)
+	for i, avec := range []bool{false, true} {
+		h := map[string]string{}
+		if avec {
+			h["X-Shh-Session"] = moi
+		}
+		for _, r := range []req{
+			{method: "POST", path: "/api/directory/search", hdr: h, body: mustJSON(map[string]any{"pseudo": "zoe", "jeton": jr[i]})},
+			{method: "POST", path: "/api/directory/suggest", hdr: h, body: mustJSON(map[string]any{"debut": "lea", "jeton": jr[2+i]})},
+			{method: "POST", path: "/api/requests/" + enc.EncodeToString(rnd(16)) + "/key", hdr: h, body: mustJSON(map[string]any{"jeton": jd[i]})},
+		} {
+			w := e.do(r)
+			if w.Code != 200 || (w.Body.String() != `{"trouve":false}` && w.Body.String() != `{"pseudos":["lea"]}`) {
+				t.Errorf("%s (session %v) : %d %s", r.path, avec, w.Code, w.Body.String())
+			}
+		}
+	}
+	permis := map[string]bool{"ecrire": true, "effacer": true, "keyPackages": true, "jetons": true}
+	for _, sf := range serverSources(t) {
+		if filepath.Base(sf.path) != "handlers_annuaire.go" {
+			continue
+		}
+		ast.Inspect(sf.f, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "session" && !permis[enclosing(sf.f, c.Pos())] {
+					t.Errorf("%s : session lue dans %s", sf.fset.Position(c.Pos()), enclosing(sf.f, c.Pos()))
+				}
+			}
+			return true
+		})
+	}
+}
+
+// Suggestions par HTTP : 3 caractères canoniques au moins, jeton dépensé, trouvables seuls.
+func TestSuggestionsRoute(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	e.publier(t, e.inscrire(t, remoteA, "lea").session, "lea", "trouvable", nil)
+	e.publier(t, e.inscrire(t, remoteA, "leane").session, "leane", "introuvable", nil)
+	j := e.jetonsAnnuaire(t, e.inscrire(t, remoteB, "zed").session, "recherche", 2)
+	sug := func(d, j string) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/directory/suggest", body: mustJSON(map[string]any{"debut": d, "jeton": j})})
+	}
+	expect(t, sug("le", j[0]), 400, badRequest)
+	expect(t, sug("lea", j[0]), 200, `{"pseudos":["lea"]}`)
+	expect(t, sug("lea", j[0]), 403, `{"error":"jeton"}`)
+	expect(t, sug("zzz", j[1]), 200, `{"pseudos":[]}`)
+}
+
+// Limite par connexion des routes sans session : 120 par heure, puis 429 (même un jeton faux
+// compte).
+func TestRechercheLimiteConnexion(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	r := req{method: "POST", path: "/api/directory/search", remote: "203.0.113.9:1", body: []byte(`{"pseudo":"zoe","jeton":""}`)}
+	for range limits.RecherchesPer64 {
+		expect(t, e.do(r), 403, `{"error":"jeton"}`)
+	}
+	if w := e.do(r); w.Code != 429 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	r.remote = "203.0.114.9:1"
+	expect(t, e.do(r), 403, `{"error":"jeton"}`)
+}
+
+// Export du compte : bloc annuaire (niveau, pseudo en clair au niveau « trouvable » seulement,
+// ik, boîte, nombre de KeyPackages) ; absent sans entrée.
+func TestExportAnnuaire(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	in := e.inscrire(t, remoteA, "lea")
+	s := map[string]string{"X-Shh-Session": in.session}
+	if x := jsonOf(t, e.do(req{method: "GET", path: "/api/account/export", hdr: s})); x["annuaire"] != nil {
+		t.Fatal(x)
+	}
+	boite := e.publier(t, in.session, "lea", "trouvable", nil)
+	x := jsonOf(t, e.do(req{method: "GET", path: "/api/account/export", hdr: s}))
+	a, _ := x["annuaire"].(map[string]any)
+	if a["niveau"] != "trouvable" || a["pseudo"] != "lea" || a["boite"] != boite || a["keypackages"] != 2.0 || len(a) != 5 {
+		t.Fatal(x)
+	}
+	code := "0042"
+	e.publier(t, in.session, "lea", "code", &code)
+	a = jsonOf(t, e.do(req{method: "GET", path: "/api/account/export", hdr: s}))["annuaire"].(map[string]any)
+	if a["niveau"] != "code" || a["pseudo"] != nil || len(a) != 4 {
+		t.Fatal(a)
 	}
 }
