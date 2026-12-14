@@ -153,7 +153,7 @@ action_systeme() {
    - détail : journalctl -u shhdrop-action.service"
 	fi
 	if [ "$reboot" = true ]; then
-		r_texte+=$'\n'"⚠️ Redémarrage demandé (noyau ou bibliothèques) : à prévoir par vous, rien n'est redémarré (README §5)"
+		r_texte+=$'\n'"⚠️ Redémarrage demandé (noyau ou bibliothèques) : à prévoir par toi, rien n'est redémarré (README §5)"
 	else
 		r_texte+=$'\n'"✅ Aucun redémarrage demandé"
 	fi
@@ -221,7 +221,7 @@ action_site() {
 	r_etat=pret
 	r_json=",\"version\":\"$dern\",\"empreinte\":\"$digest\""
 	r_texte="✅ Dernière version du site : web-v$dern vérifiée (signatures de release.yml, image signée et liée à son manifeste)
-⚠️ Installation à lancer par vous, par SSH (verrou V3 : le commit vient de la conversation de développement, jamais de cet e-mail ni de GitHub) :
+⚠️ Installation à lancer par toi, par SSH (verrou V3 : le commit vient de la conversation de développement, jamais de cet e-mail ni de GitHub) :
    - cd $(cd "$here/.." && pwd) && git fetch origin
    - deploy/deploy.sh $digest $dern <commit complet donné par la conversation de développement>"
 }
@@ -240,7 +240,7 @@ traiter() {
 		if [ $((now - dernier)) -ge "$FREQUENCE" ] || [ "$dernier" -gt "$now" ]; then
 			printf '%s' "$now" >"$etat/$a.refus"
 			courriel "$a" "refusée" "⚠️ ${NOMS[$a]} : demandée depuis le tableau de bord moins de 15 min après la précédente, refusée (une fois par 15 min au plus)
-Si ce n'est pas vous : le jeton d'administration ou le serveur est peut-être compromis (README, « Que faire si une alerte d'intégrité arrive »)."
+Si ce n'est pas toi, le jeton d'administration ou le serveur est peut-être compromis (README, « Que faire si une alerte d'intégrité arrive »)."
 		fi
 		return 0
 	fi
@@ -257,7 +257,7 @@ Si ce n'est pas vous : le jeton d'administration ou le serveur est peut-être co
 	courriel "$a" "$mot" "${NOMS[$a]}, demandée depuis le tableau de bord ($(date -u -d "@$now" '+%Y-%m-%d %H:%M UTC')) :
 $r_texte
 
-Si ce n'est pas vous qui l'avez demandée : le jeton d'administration ou le serveur est peut-être compromis (README, « Que faire si une alerte d'intégrité arrive »)."
+Si ce n'est pas toi qui l'as demandée, le jeton d'administration ou le serveur est peut-être compromis (README, « Que faire si une alerte d'intégrité arrive »)."
 }
 
 # lire_demandes <dossier> : actions demandées (fichiers ordinaires dont le nom est dans la

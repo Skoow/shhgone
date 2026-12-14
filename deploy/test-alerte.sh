@@ -428,7 +428,7 @@ propre vert
 repete vert
 verifier_html vert "#1f8a4c"
 grep -qF 'Ce que tu dois faire' "$m" && ko "bilan_ok : « Ce que tu dois faire » dans un bilan vert"
-grep -qF '>Tout est OK</td>' <(html "$m") || ko "bilan_ok : « Tout est OK » à droite du titre d'une section"
+grep -qE '>[0-9]+ OK</td>' <(html "$m") || ko "bilan_ok : « N OK » à droite du nom d'une famille"
 grep -qF 'tout bon' <(html "$m") && ko "bilan_ok : ancien « ✓ tout bon »"
 grep -q 'aria-label="Bon"' <(html "$m") || ko "vert : pastille sans mot pour les lecteurs d'écran"
 grep -q 'aria-label="Problème"\|aria-label="À voir"' <(html "$m") && ko "vert : pastille d'avertissement dans un bilan tout vert"
@@ -772,7 +772,7 @@ courriel prevoir-mail
 grep -q "^ALERTE À prévoir horloge" "$work/prevoir-mail.out" || ko "prevoir-mail : horloge non constatée"
 grep -q '^Subject: Shhgone À prévoir' "$work/courriels" && ko "prevoir-mail : e-mail « À prévoir » envoyé"
 grep -q "horloge non synchronisée" "$work/prevoir-mail.mail" || ko "prevoir-mail : absent du bilan"
-grep -q "Message automatique\|à voir · " "$work/courriels" && ko "prevoir-mail : pied ou légende encore là"
+grep -q "Message automatique\|! à voir · " "$work/courriels" && ko "prevoir-mail : pied ou légende encore là"
 
 # 10. Envoi raté : la date n'est pas retenue, le prochain passage réessaie.
 sain
@@ -1054,9 +1054,9 @@ if grep -q 'voir en haut' <(voir 1); then ko "premier : section 1 intacte mais r
 if grep -q 'voir en haut' <(voir 4); then ko "premier : section 4 renvoyée en haut sans point"; fi
 verifier_html premier "#c4161c"
 grep -qF 'class="faire"' <(html "$m") || ko "premier : « Ce que tu dois faire » absent du HTML"
-grep -qF '>2 à voir, voir en haut</td>' <(html "$m") || ko "premier : section 2 sans « voir en haut » dans le HTML"
-grep -qE 'color:#9a6a00;white-space:nowrap;">2 à voir, voir en haut' <(html "$m") || ko "premier : résumé orange attendu pour la section 2"
-grep -qE 'color:#c4161c;white-space:nowrap;">4 à traiter, voir en haut' <(html "$m") || ko "premier : résumé rouge attendu pour la section 3"
+grep -qE '>2 à voir( · [0-9]+ OK)?</td>' <(html "$m") || ko "premier : section 2 sans « voir en haut » dans le HTML"
+grep -qE 'color:#9a6a00;white-space:nowrap;padding-left:8px;">2 à voir' <(html "$m") || ko "premier : résumé orange attendu pour la section 2"
+grep -qE 'color:#c4161c;white-space:nowrap;padding-left:8px;">4 à traiter' <(html "$m") || ko "premier : résumé rouge attendu pour la section 3"
 propre premier
 repete premier
 rm -f "$work/sans-dkim" "$work/redemarrage"

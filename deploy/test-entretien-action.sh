@@ -96,7 +96,7 @@ lancer
 [ "$(courriels)" = 1 ] || ko "sauvegarde : $(courriels) e-mail(s)"
 m=$(dernier_courriel)
 grep -q '^Subject: Shhgone Action : Sauvegarde, réussie' <<<"$m" || ko "sauvegarde : objet $(grep '^Subject' <<<"$m")"
-grep -q 'Si ce n.est pas vous' <<<"$m" || ko "sauvegarde : e-mail sans l'avertissement"
+grep -q 'Si ce n.est pas toi' <<<"$m" || ko "sauvegarde : e-mail sans l'avertissement"
 
 # 3. Limite : redemandée tout de suite, refusée (notée, un seul e-mail de refus).
 vider_courriels

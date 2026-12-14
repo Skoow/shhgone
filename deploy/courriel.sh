@@ -12,19 +12,20 @@
 # 3 réglages incomplets (SHH_ALERTE_A sans SHH_ALERTE_SMTP_HOST, SHH_ALERTE_SMTP_USER et
 # SHH_ALERTE_FROM).
 #
-# Modèle unique (décision du propriétaire, 8 décembre 2026 ; conception
-# docs/conception/specs/2026-12-08-alertes-urgence-design.md §5) : message MIME
-# « multipart/alternative », partie texte et partie HTML tirées du même texte, en cinq
-# rectangles empilés, dans cet ordre :
-#   1. gravité (mot et couleur) et, à droite, la phrase de reconnaissance si elle est posée
-#      (SHH_ALERTE_PHRASE, deploy/.env) ; jamais le titre, que l'objet donne déjà (une information
-#      n'est dite qu'à un seul endroit : demande du propriétaire du 11 décembre) ;
-#   2. état du serveur (courriel_etat_serveur : site, appels, volume chiffré, disque), sauf pour
-#      une connexion SSH (niveau « Connexion ») ;
-#   3. résumé (le premier paragraphe du texte, ou les points à traiter d'un bilan), sauf pour une
-#      connexion SSH ;
-#   4. « Ce que tu dois faire », seulement s'il y a une action : consignes et commandes ;
-#   5. détails (tout le reste).
+# Modèle unique (décision du propriétaire, 8 décembre 2026 ; carte unique le 14 décembre ;
+# conception docs/conception/specs/2026-12-08-alertes-urgence-design.md §5) : message MIME
+# « multipart/alternative », partie texte et partie HTML tirées du même texte. HTML : en tête
+# « Shhgone » et la phrase de reconnaissance (SHH_ALERTE_PHRASE, deploy/.env), puis une carte :
+#   1. pastille de la gravité (jamais le titre, que l'objet donne déjà : une information n'est
+#      dite qu'à un seul endroit, demande du propriétaire du 11 décembre) ;
+#   2. résumé (le premier paragraphe du texte, sa première phrase en titre ; ou les points à
+#      traiter d'un bilan), sauf pour une connexion SSH ;
+#   3. état du serveur (courriel_etat_serveur : site, appels, volume chiffré, disque), sauf pour
+#      une connexion SSH ;
+#   4. ce qu'il faut faire, seulement s'il y a une action : consignes et commandes ;
+#   5. détails (tout le reste) ; dans un bilan, une section par famille, ses contrôles bons
+#      comptés (« 7 OK ») et jamais détaillés (demande du propriétaire du 14 décembre). La
+#      partie texte garde la liste complète (secours des lecteurs sans HTML).
 # Couleurs : URGENT #c4161c, Signalement #d9480f, À prévoir #e8a400, Rappel #1c64d6, Rétabli et
 # bilan sans problème #1f8a4c, Information #4a5866. HTML d'e-mail : tableaux et styles en ligne,
 # aucune image, aucun script, aucun lien, aucune police externe ; tout texte inséré est échappé
@@ -427,8 +428,12 @@ _courriel_analyser() {
 		if [ "$n_ko" -gt 0 ]; then _G=urgent; elif [ "$n_av" -gt 0 ]; then _G=prevoir; else _G=retabli; fi
 		;;
 	Action)
-		if [ "$n_ko" -gt 0 ]; then _G=signal _GN=Signalement; elif [ "$n_av" -gt 0 ]; then _G=prevoir _GN="À prévoir"; else _G=info _GN=Information; fi
+		# Le nom dit ce que c'est (une action demandée) ; la couleur, son résultat.
+		_GN=Action
+		if [ "$n_ko" -gt 0 ]; then _G=signal; elif [ "$n_av" -gt 0 ]; then _G=prevoir; else _G=info; fi
 		;;
+	Connexion) _G=info _GN="Connexion SSH" ;;
+	Traces) _G=urgent _GN=Traces ;;
 	*) _G=info _GN=Information ;;
 	esac
 	# Titre : l'objet, sans « Shhgone » ni le niveau.
@@ -573,35 +578,55 @@ _courriel_e() {
 _COURRIEL_POLICE="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 _COURRIEL_MONO="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
 
-# _courriel_rect <classe> <style du fond> : ouvre un rectangle (une ligne du tableau de la carte).
-_courriel_rect() {
-	printf '<tr><td style="padding:0 0 8px 0;"><table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td class="%s" style="%sborder-radius:8px;padding:12px 14px;font-family:%s;font-size:14px;line-height:21px;color:#101418;">' "$1" "$2" "$_COURRIEL_POLICE"
-}
-_courriel_rect_fin() { printf '</td></tr></table></td></tr>\n'; }
-_courriel_h3() { printf '<div class="doux" style="font-size:13px;font-weight:700;color:#5a6570;padding-bottom:6px;">%s</div>' "$1"; }
+# Carte unique (demande du propriétaire du 14 décembre : sobre, comme le site) : en tête
+# « Shhgone » et la phrase de reconnaissance ; puis une carte blanche : pastille de la gravité,
+# résumé (sa première phrase en titre), état du serveur, ce qu'il faut faire (trait de la couleur
+# de la gravité), détails ; dans un bilan, une section par famille, ses contrôles bons comptés
+# (« 7 OK ») sans être détaillés, ses problèmes déjà en haut.
+_COURRIEL_TEXTE='#111418'
+_COURRIEL_DOUX='#6b7480'
+_COURRIEL_FILET='#eceef0'
+
+# _courriel_bloc <classe> [<style>] : ouvre un bloc de la carte.
+_courriel_bloc() { printf '<div class="%s" style="%s">' "$1" "${2:-}"; }
 
 # _courriel_point <état> <texte> [<détails, un par ligne>] : une ligne avec son symbole.
 _courriel_point() {
 	local l
 	_courriel_symbole "$1"
 	_courriel_e "$2"
-	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td width="22" valign="top" role="img" aria-label="%s" style="width:22px;font-weight:700;color:%s;padding:2px 0;">%s</td><td class="texte" valign="top" style="padding:2px 0;color:#101418;">%s' "$_sm" "$_sc" "$_ss" "$_ce"
+	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td width="20" valign="top" role="img" aria-label="%s" style="width:20px;font-weight:700;color:%s;padding:3px 0;">%s</td><td class="texte" valign="top" style="padding:3px 0;color:%s;">%s' "$_sm" "$_sc" "$_ss" "$_COURRIEL_TEXTE" "$_ce"
 	if [ -n "${3:-}" ]; then
 		while IFS= read -r l; do
 			_courriel_e "$l"
-			printf '<div class="doux" style="font-size:13px;line-height:19px;color:#5a6570;">· %s</div>' "$_ce"
+			printf '<div class="doux" style="font-size:13px;line-height:19px;color:%s;">· %s</div>' "$_COURRIEL_DOUX" "$_ce"
 		done <<<"$3"
 	fi
 	printf '</td></tr></table>\n'
 }
 
+# _courriel_famille <indice de la section> : l'état d'une famille du bilan, dans _sr et _se2 :
+# « 1 à voir · 6 OK », « 7 OK » ; jamais le détail des contrôles bons.
+_courriel_famille() {
+	local j=$1 k r_ok=0
+	_courriel_section "$j"
+	for ((k = j + 1; k < ${#_DT[@]}; k++)); do
+		[ "${_DT[k]}" != S ] || break
+		if [ "${_DS[k]}" = "$j" ] && [ "${_DT[k]}" = R ] && [ "${_DE[k]}" = ok ]; then r_ok=$((r_ok + 1)); fi
+	done
+	[ "$_sr" != "Tout est OK" ] || _sr=""
+	# Les problèmes sont juste au-dessus : « voir en haut » ne dirait rien de plus.
+	_sr=${_sr//, voir en haut/}
+	if [ "$r_ok" -gt 0 ]; then _sr+="${_sr:+ · }$r_ok OK"; fi
+}
+
 # _courriel_html <niveau> <objet> <texte> : la page HTML.
 _courriel_html() {
-	local j k e l n
+	local j k e l n t premier=1 tab=0 fam=0
 	_courriel_analyser "$@"
 	_courriel_couleurs "$_G"
 	_courriel_e "$2"
-	cat <<EOF
+	cat <<FIN
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -615,95 +640,102 @@ _courriel_html() {
 body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
 @media (prefers-color-scheme: dark) {
 .fond { background: #0f1316 !important; }
-.blanc { background: #161c20 !important; border-color: #2a3238 !important; }
-.gris { background: #1c2328 !important; }
-.faire { background: #1c2328 !important; }
-.texte, .blanc, .gris, .faire { color: #e8ecef !important; }
-.doux { color: #9aa6b0 !important; }
+.carte { background: #161c20 !important; border-color: #2a3238 !important; }
+.famille { background: #1c2328 !important; }
+.texte, .carte, .marque { color: #e8ecef !important; }
+.doux, .phrase { color: #9aa6b0 !important; }
+.filet { border-color: #2a3238 !important; }
 }
-[data-ogsc] .texte { color: #e8ecef !important; }
+[data-ogsc] .texte, [data-ogsc] .marque { color: #e8ecef !important; }
 [data-ogsc] .doux { color: #9aa6b0 !important; }
 [data-ogsb] .fond { background: #0f1316 !important; }
+[data-ogsb] .carte { background: #161c20 !important; }
 </style>
 </head>
-<body class="fond" style="margin:0;padding:0;background:#eef0f3;">
-EOF
-	printf '<table role="presentation" class="fond" width="100%%" cellpadding="0" cellspacing="0" border="0" style="background:#eef0f3;"><tr><td align="center" style="padding:16px 8px;">\n'
+<body class="fond" style="margin:0;padding:0;background:#f3f4f6;">
+FIN
+	printf '<table role="presentation" class="fond" width="100%%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6;"><tr><td align="center" style="padding:20px 10px;">\n'
 	printf '<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->\n'
-	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">\n'
+	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;font-family:%s;">\n' "$_COURRIEL_POLICE"
 
-	# 1. Gravité, et la phrase de reconnaissance à droite (vue d'abord : elle prouve que l'e-mail
-	#    vient du serveur ; demande du propriétaire du 11 décembre). Pas de titre : l'objet le donne.
-	_courriel_rect gravite "background:$_gc;"
-	_courriel_e "$_GN"
-	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td style="font-size:17px;line-height:24px;font-weight:800;color:%s;">%s</td>' "$_gt" "$_ce"
+	# En tête : la marque, et la phrase de reconnaissance à droite (vue d'abord : elle prouve que
+	# l'e-mail vient du serveur ; demande du propriétaire du 11 décembre).
+	printf '<tr><td style="padding:0 4px 12px 4px;"><table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td class="marque" style="font-size:14px;line-height:20px;font-weight:700;color:%s;"><span style="color:#2fbf8f;">&#9679;</span> Shhgone</td>' "$_COURRIEL_TEXTE"
 	if [ -n "${SHH_ALERTE_PHRASE:-}" ]; then
 		_courriel_e "${SHH_ALERTE_PHRASE//[$'\r\n']/ }"
-		printf '<td class="phrase" align="right" style="font-size:13px;line-height:24px;font-weight:600;color:%s;opacity:0.85;word-break:break-all;" title="Phrase de reconnaissance">%s</td>' "$_gt" "$_ce"
+		printf '<td class="phrase" align="right" title="Phrase de reconnaissance" style="font-size:13px;line-height:20px;font-style:italic;color:%s;word-break:break-all;">%s</td>' "$_COURRIEL_DOUX" "$_ce"
 	fi
-	printf '</tr></table>'
-	_courriel_rect_fin
+	printf '</tr></table></td></tr>\n'
 
-	# 2. État du serveur (aucun pour une connexion SSH).
-	if [ "$1" != Connexion ]; then
-	_courriel_rect "gris etat" "background:#f4f6f8;"
-	n=0
-	while read -r k l; do
-		[ -n "$l" ] || continue
-		_courriel_symbole "$k"
-		_courriel_e "$l"
-		printf '<span style="display:inline-block;margin:0 14px 2px 0;white-space:nowrap;font-weight:600;color:%s;"><span role="img" aria-label="%s">%s</span> %s</span>' "$_sc" "$_sm" "$_ss" "$_ce"
-		n=$((n + 1))
-	done <<<"${_COURRIEL_ETAT_SRV:-}"
-	[ "$n" -gt 0 ] || printf '<span class="doux" style="color:#5a6570;">État du serveur non lu</span>'
-	_courriel_rect_fin
-	fi
+	# La carte.
+	printf '<tr><td class="carte" style="background:#ffffff;border:1px solid #e3e7eb;border-radius:16px;padding:20px 22px;font-size:14px;line-height:21px;color:%s;overflow-wrap:anywhere;word-break:break-word;">\n' "$_COURRIEL_TEXTE"
 
-	# 3. Résumé.
+	# Gravité : une pastille. Pas de titre : l'objet le donne.
+	_courriel_e "$_GN"
+	printf '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="gravite" style="background:%s;border-radius:999px;padding:3px 10px;font-size:12px;line-height:18px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:%s;">%s</td></tr></table>\n' "$_gc" "$_gt" "$_ce"
+
+	# Résumé : sa première phrase en titre ; les points (problèmes du bilan) avec leurs détails.
 	n=${#_RT[@]}
 	if [ "$n" -gt 0 ]; then
-		_courriel_rect blanc "background:#ffffff;border:1px solid #dfe4e8;"
-		_courriel_h3 "Résumé"
+		_courriel_bloc blanc "padding-top:12px;"
 		for ((j = 0; j < n; j++)); do
 			if [ "${_RT[j]}" = R ]; then
 				_courriel_point "${_RE[j]}" "${_RV[j]}" "${_RD[j]}"
+			elif [ "$premier" = 1 ]; then
+				# Titre : majuscule initiale (accents compris), sans « : » final.
+				t=$(printf '%s' "${_RV[j]% :}" | LC_ALL=C.UTF-8 sed '1s/^./\U&/' 2>/dev/null) || t=""
+				_courriel_e "${t:-${_RV[j]}}"
+				printf '<div class="texte" style="font-size:19px;line-height:26px;font-weight:600;color:%s;padding-bottom:6px;">%s</div>\n' "$_COURRIEL_TEXTE" "$_ce"
 			else
 				_courriel_e "${_RV[j]}"
-				printf '<div class="texte" style="padding:1px 0;font-size:15px;line-height:22px;color:#101418;">%s</div>\n' "$_ce"
+				printf '<div class="texte" style="padding:2px 0;font-size:15px;line-height:22px;color:%s;">%s</div>\n' "$_COURRIEL_TEXTE" "$_ce"
 			fi
+			premier=0
 		done
-		_courriel_rect_fin
+		printf '</div>\n'
 	fi
 
-	# 4. Ce que tu dois faire (seulement s'il y a une action).
+	# État du serveur (aucun pour une connexion SSH) : une ligne de points de couleur.
+	if [ "$1" != Connexion ]; then
+		_courriel_bloc "gris etat" "padding-top:12px;"
+		n=0
+		while read -r k l; do
+			[ -n "$l" ] || continue
+			_courriel_symbole "$k"
+			_courriel_e "$l"
+			printf '<span style="display:inline-block;margin:0 14px 4px 0;font-size:13px;color:%s;"><span role="img" aria-label="%s">&#9679;</span> %s</span>' "$_sc" "$_sm" "$_ce"
+			n=$((n + 1))
+		done <<<"${_COURRIEL_ETAT_SRV:-}"
+		[ "$n" -gt 0 ] || printf '<span class="doux" style="font-size:13px;color:%s;">État du serveur non lu</span>' "$_COURRIEL_DOUX"
+		printf '</div>\n'
+	fi
+
+	# Ce que tu dois faire (seulement s'il y a une action) : un trait de la couleur de la gravité.
 	if [ "${#_FI[@]}" -gt 0 ] || [ "${#_CM[@]}" -gt 0 ]; then
-		_courriel_rect faire "background:$_gf;border:2px solid $_gc;"
-		_courriel_h3 "Ce que tu dois faire"
+		_courriel_bloc faire "margin-top:14px;border-left:3px solid $_gc;padding:2px 0 2px 14px;"
 		if [ "${#_FI[@]}" = 1 ]; then
 			# Une seule consigne : sans numéro.
 			_courriel_e "${_FI[0]}"
-			printf '<div class="texte" style="margin:3px 0;color:#101418;">%s</div>\n' "$_ce"
+			printf '<div class="texte" style="margin:2px 0 4px;color:%s;">%s</div>\n' "$_COURRIEL_TEXTE" "$_ce"
 		elif [ "${#_FI[@]}" -gt 1 ]; then
 			printf '<ol style="margin:0;padding-left:20px;">'
 			for l in "${_FI[@]}"; do
 				_courriel_e "$l"
-				printf '<li class="texte" style="margin:3px 0;color:#101418;">%s</li>' "$_ce"
+				printf '<li class="texte" style="margin:3px 0;color:%s;">%s</li>' "$_COURRIEL_TEXTE" "$_ce"
 			done
 			printf '</ol>\n'
 		fi
 		for l in "${_CM[@]}"; do
 			_courriel_e "$l"
-			printf '<div style="margin-top:6px;background:#0f1720;border-radius:6px;padding:8px 10px;"><code style="font-family:%s;font-size:13px;line-height:19px;color:#e6edf3;word-break:break-all;">%s</code></div>\n' "$_COURRIEL_MONO" "$_ce"
+			printf '<div style="margin-top:8px;background:#111418;border-radius:10px;padding:10px 12px;"><code style="font-family:%s;font-size:13px;line-height:19px;color:#e8edf2;word-break:break-all;">%s</code></div>\n' "$_COURRIEL_MONO" "$_ce"
 		done
-		_courriel_rect_fin
+		printf '</div>\n'
 	fi
 
-	# 5. Détails.
+	# Détails.
 	n=${#_DT[@]}
 	if [ "$n" -gt 0 ]; then
-		_courriel_rect "gris details" "background:#f4f6f8;"
-		_courriel_h3 "Détails"
-		local tab=0
+		_courriel_bloc "gris details" "margin-top:16px;"
 		for ((j = 0; j < n; j++)); do
 			if [ "${_DT[j]}" = K ] && [ "$tab" = 0 ]; then
 				printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0">\n'
@@ -712,25 +744,36 @@ EOF
 				printf '</table>\n'
 				tab=0
 			fi
+			# Fin de la famille précédente (bilan) : avant une autre famille ou une ligne hors famille.
+			if [ "$fam" = 1 ] && { [ "${_DT[j]}" = S ] || [ "${_DS[j]}" -lt 0 ]; }; then
+				printf '</div>\n'
+				fam=0
+			fi
 			case ${_DT[j]} in
 			K)
 				[[ ${_DV[j]} =~ ^([^:]{1,40})\ :\ (.+)$ ]]
 				_courriel_e "${BASH_REMATCH[1]}"
-				printf '<tr><td class="texte" valign="top" width="34%%" style="padding:2px 12px 2px 0;font-size:13px;font-weight:700;color:#101418;">%s</td>' "$_ce"
+				printf '<tr><td class="doux filet" valign="top" width="36%%" style="padding:7px 12px 7px 0;border-top:1px solid %s;font-size:13px;color:%s;">%s</td>' "$_COURRIEL_FILET" "$_COURRIEL_DOUX" "$_ce"
 				_courriel_e "${BASH_REMATCH[2]}"
-				printf '<td class="doux" valign="top" style="padding:2px 0;font-size:13px;color:#5a6570;word-break:break-word;">%s</td></tr>\n' "$_ce"
+				printf '<td class="texte filet" valign="top" style="padding:7px 0;border-top:1px solid %s;font-size:13px;color:%s;word-break:break-word;">%s</td></tr>\n' "$_COURRIEL_FILET" "$_COURRIEL_TEXTE" "$_ce"
 				;;
 			S)
-				_courriel_section "$j"
+				# Une famille du bilan : son nom, et à droite son état ; ses contrôles bons comptés,
+				# jamais détaillés (demande du propriétaire du 14 décembre).
+				_courriel_famille "$j"
+				printf '<div class="famille" style="margin-top:10px;background:#f6f7f9;border-radius:12px;padding:10px 12px;">'
+				fam=1
 				_courriel_e "${_DV[j]}"
-				printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0" style="margin-top:10px;"><tr><td class="texte" style="font-size:13px;font-weight:700;color:#101418;">%s</td>' "$_ce"
+				printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td class="texte" style="font-size:14px;font-weight:600;color:%s;">%s</td>' "$_COURRIEL_TEXTE" "$_ce"
 				if [ -n "$_sr" ]; then
 					_courriel_symbole "$_se2"
 					_courriel_e "$_sr"
-					printf '<td align="right" style="font-size:13px;font-weight:600;color:%s;white-space:nowrap;">%s</td>' "$_sc" "$_ce"
+					printf '<td align="right" style="font-size:13px;font-weight:600;color:%s;white-space:nowrap;padding-left:8px;">%s</td>' "$_sc" "$_ce"
 				fi
 				printf '</tr></table>\n'
-				for e in ko av ok; do
+				# Ses problèmes restés là (d'ordinaire, le bilan les a mis en haut), à traiter
+				# d'abord ; ses points bons ne sont jamais détaillés.
+				for e in ko av; do
 					for ((k = j + 1; k < n; k++)); do
 						[ "${_DT[k]}" != S ] || break
 						if [ "${_DS[k]}" = "$j" ] && [ "${_DT[k]}" = R ] && [ "${_DE[k]}" = "$e" ]; then _courriel_point "$e" "${_DV[k]}" "${_DD[k]}"; fi
@@ -741,17 +784,21 @@ EOF
 			L) _courriel_point "${_DE[j]}" "${_DV[j]}" "${_DD[j]}" ;;
 			N)
 				_courriel_e "${_DV[j]}"
-				printf '<div class="doux" style="padding:1px 0 1px 22px;font-size:13px;color:#5a6570;">%s</div>\n' "$_ce"
+				printf '<div class="doux" style="padding:2px 0;font-size:13px;line-height:19px;color:%s;">%s</div>\n' "$_COURRIEL_DOUX" "$_ce"
 				;;
 			*)
+				# Bilan : ni son introduction ni « Rien à signaler », que la pastille et le titre
+				# disent déjà (une information à un seul endroit).
+				if [ "$1" = Bilan ] && [[ ${_DV[j]} == "Bilan du lundi de la machine"* || ${_DV[j]} == "Rien à signaler"* ]]; then continue; fi
 				_courriel_e "${_DV[j]}"
-				printf '<div class="doux" style="padding:2px 0;font-size:13px;color:#5a6570;">%s</div>\n' "$_ce"
+				printf '<div class="doux" style="padding:6px 0 2px;font-size:13px;line-height:19px;color:%s;">%s</div>\n' "$_COURRIEL_DOUX" "$_ce"
 				;;
 			esac
 		done
 		[ "$tab" = 0 ] || printf '</table>\n'
-		_courriel_rect_fin
+		[ "$fam" = 0 ] || printf '</div>\n'
+		printf '</div>\n'
 	fi
 
-	printf '</table>\n<!--[if mso]></td></tr></table><![endif]-->\n</td></tr></table>\n</body>\n</html>'
+	printf '</td></tr>\n</table>\n<!--[if mso]></td></tr></table><![endif]-->\n</td></tr></table>\n</body>\n</html>'
 }
