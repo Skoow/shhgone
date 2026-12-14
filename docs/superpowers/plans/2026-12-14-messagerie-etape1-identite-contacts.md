@@ -47,7 +47,7 @@ l'appareil seulement.
 
 ---
 
-### Tâche 0 : mesure de départ (rapidité)
+### Task 0: mesure de départ (rapidité)
 
 **Fichiers** : `docs/suivi/2026-12-14-mesure-rapidite.md` (nouveau), `web/scripts/check-dist.mjs`,
 `server/internal/compte/*_bench_test.go` (nouveau).
@@ -57,12 +57,12 @@ l'appareil seulement.
       n'être demandé qu'à l'ouverture d'un PDF, le module des jetons (177 Ko) qu'au paiement.
 - [ ] Bancs Go des routes de compte existantes (`BenchmarkSession`, `BenchmarkLireCoffre`) : ns/op et allocs.
 - [ ] Écrire les chiffres dans le document de mesure, avec la liste de ce qui se charge sans servir.
-- [ ] **À trancher par le propriétaire avant tout plafond bloquant** : la décision D42-112 (9 décembre) a rendu les
-      tailles « jamais bloquantes » ; la règle « Rapidité » du 14 décembre demande des budgets vérifiés par la CI.
-      Proposition : plafond = mesure de départ + 10 %, bloquant, relevé par décision écrite.
+- [ ] Plafond **bloquant** dans `web/scripts/check-dist.mjs` (décision du propriétaire, 14 décembre, remplace
+      D42-112) : pour chaque fichier suivi, mesure de départ + 10 % ; dépassement = échec du build, avec le nom du
+      fichier et les deux tailles ; test vitest du script (dépassement refusé, taille égale acceptée).
 - [ ] Commit : « Mesure de départ de la rapidité ».
 
-### Tâche 1 : identité du compte, certificat d'appareil, code de sécurité (moteur)
+### Task 1: identité du compte, certificat d'appareil, code de sécurité (moteur)
 
 **Fichiers** : créer `engine/salon/src/identite.rs` ; `engine/salon/src/lib.rs` (exports) ;
 tests `engine/salon/tests/identite.rs` ; vecteurs `engine/vectors/identite-v1.json`.
@@ -83,7 +83,7 @@ tests `engine/salon/tests/identite.rs` ; vecteurs `engine/vectors/identite-v1.js
 - [ ] Les voir échouer ; coder ; les voir passer (`cargo test -p shhdrop-salon identite`).
 - [ ] Commit.
 
-### Tâche 2 : credential MLS de compte et groupe à deux (moteur)
+### Task 2: credential MLS de compte et groupe à deux (moteur)
 
 **Fichiers** : `engine/salon/src/groupe.rs` ; tests `engine/salon/tests/compte_mls.rs`.
 
@@ -105,7 +105,7 @@ tests `engine/salon/tests/identite.rs` ; vecteurs `engine/vectors/identite-v1.js
 - [ ] Échec, code, succès ; `cargo clippy` sans avertissement.
 - [ ] Commit.
 
-### Tâche 3 : demande scellée et QR (moteur)
+### Task 3: demande scellée et QR (moteur)
 
 **Fichiers** : créer `engine/salon/src/demande.rs` ; vecteurs `engine/vectors/demande-v1.json`.
 
@@ -124,7 +124,7 @@ tests `engine/salon/tests/identite.rs` ; vecteurs `engine/vectors/identite-v1.js
       `qr_aller_retour`, `vecteurs_demande`.
 - [ ] Échec, code, succès. Commit.
 
-### Tâche 4 : liaison wasm et coffre (site, banc d'essai)
+### Task 4: liaison wasm et coffre (site, banc d'essai)
 
 **Fichiers** : `engine/salon-wasm/src/lib.rs` (exports `identiteNouvelle`, `certifier`, `codeSecurite`,
 `scellerDemande`, `ouvrirDemande`, `invitationQr`, `lireInvitationQr`, `keyPackageCompte`) ;
@@ -140,7 +140,7 @@ jamais à l'ouverture d'une page) ; tests `web/src/contacts/moteur.test.ts`, `we
 - [ ] `npm test`, `npm run check`, build : verts ; taille du module du salon notée dans le document de mesure.
 - [ ] Commit.
 
-### Tâche 5 : annuaire (serveur)
+### Task 5: annuaire (serveur)
 
 **Fichiers** : créer `server/internal/annuaire/` (`annuaire.go`, `base.go`, `signature.go`, tests) ;
 `server/internal/api/handlers_annuaire.go` ; enregistrement dans `api/api.go` ; spec §9.5 si une table de
@@ -163,7 +163,7 @@ signe `"shhgone/v1/annuaire" ‖ pseudo canon ‖ ik ‖ jour`. Clé publique se
 - [ ] `go test -race ./internal/annuaire ./internal/api` vert ; banc `BenchmarkEcrireEntree`.
 - [ ] Commit.
 
-### Tâche 6 : jetons gratuits et recherche sans session (serveur)
+### Task 6: jetons gratuits et recherche sans session (serveur)
 
 **Fichiers** : `server/internal/annuaire/jetons.go` (réutilise le schéma de `paiement/jetons.go` : clés par jour,
 `cles_jetons`, circl `blindrsa`) ; `internal/limits/compte.go` ; `handlers_annuaire.go`.
@@ -183,7 +183,7 @@ signe `"shhgone/v1/annuaire" ‖ pseudo canon ‖ ik ‖ jour`. Clé publique se
 - [ ] Banc `BenchmarkRecherche` (cible notée dans le document de mesure).
 - [ ] Commit.
 
-### Tâche 7 : boîte de demandes (serveur)
+### Task 7: boîte de demandes (serveur)
 
 **Fichiers** : `server/internal/annuaire/boites.go`, tests ; routes dans `handlers_annuaire.go`.
 
@@ -196,7 +196,7 @@ efface. Purge à 30 jours (`historique` / tâche de purge existante). Table `dem
       `TestDepotSansJetonRefuse`, `TestServeurNeLitPasLeContenu` (blob stocké tel quel).
 - [ ] Commit.
 
-### Tâche 8 : bibliothèque de contacts (TypeScript)
+### Task 8: bibliothèque de contacts (TypeScript)
 
 **Fichiers** : créer `web/src/contacts/api.ts` (appels, sur le modèle de `account/api.ts`),
 `web/src/contacts/regles.ts` (règles pures), `web/src/contacts/contacts.ts` (flux) ; tests à côté.
@@ -214,7 +214,7 @@ efface. Purge à 30 jours (`historique` / tâche de purge existante). Table `dem
       puis `ack`) ; recherche avec et sans code.
 - [ ] Commit.
 
-### Tâche 9 : bout en bout et « le serveur ne voit rien »
+### Task 9: bout en bout et « le serveur ne voit rien »
 
 **Fichiers** : `web/e2e/contacts.test.ts` (nouveau) ; `web/e2e/compte-sees-nothing.test.ts` (étendu).
 
