@@ -85,6 +85,8 @@ export async function ouvrirContacts(d: Deps) {
   /** Remplissage en cours de chaque sorte de jetons (partagé par les dépenses simultanées). */
   const remplissage: Partial<Record<api.Sorte, Promise<void>>> = {};
   const conversations = new Map<string, Conversation>();
+  /** IK des demandes en cours d'envoi (réservées avant la première attente). */
+  const envois = new Set<string>();
 
   const cleServeur = () =>
     (cle ??= api.cleAnnuaire(d.net).catch((e: unknown) => {
@@ -193,10 +195,11 @@ export async function ouvrirContacts(d: Deps) {
     }
   }
 
-  /** Accusé de relève des dépôts `ns` (coffre déjà écrit) ; `s` est effacé ensuite. */
-  async function acquitter(ns: number[], s = secret("boite"), b = M.boiteDemandes(s)): Promise<void> {
+  /** Accusé de relève des dépôts `ns` d'une décision (coffre déjà écrit). */
+  async function acquitter(ns: number[]): Promise<void> {
+    const s = secret("boite");
     try {
-      await api.acquitter(d.net, b, s, ns);
+      await api.acquitter(d.net, M.boiteDemandes(s), s, ns);
     } finally {
       s.fill(0);
     }
@@ -279,18 +282,24 @@ export async function ouvrirContacts(d: Deps) {
     async envoyerDemande(f: Resultat, message: string): Promise<void> {
       const ik = monIk();
       if (egal(ik, f.ik)) throw new Error("meme_compte");
-      if (conversations.has(hex(f.ik))) throw new Error("deja_demande");
-      const entree = d.coffre.valeur.entree;
-      const { conversation, welcome } = M.creerConversation(moi(), f.kp, f.ik);
+      const k = hex(f.ik);
+      if (conversations.has(k) || envois.has(k)) throw new Error("deja_demande");
+      envois.add(k);
       try {
-        const demande = { ik, entreeSignee: entree === undefined ? new Uint8Array(0) : unhex(entree), welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
-        const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle);
-        await depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j));
-      } catch (e) {
-        conversation.free();
-        throw e;
+        const entree = d.coffre.valeur.entree;
+        const { conversation, welcome } = M.creerConversation(moi(), f.kp, f.ik);
+        try {
+          const demande = { ik, entreeSignee: entree === undefined ? new Uint8Array(0) : unhex(entree), welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
+          const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle);
+          await depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j));
+        } catch (e) {
+          conversation.free();
+          throw e;
+        }
+        conversations.set(k, conversation);
+      } finally {
+        envois.delete(k);
       }
-      conversations.set(hex(f.ik), conversation);
     },
 
     /**
@@ -346,7 +355,7 @@ export async function ouvrirContacts(d: Deps) {
           const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr);
           attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr });
         }
-        if (jeter.length > 0) await acquitter(jeter, s, b);
+        if (jeter.length > 0) await api.acquitter(d.net, b, s, jeter);
         return [...attente.values()].filter((x) => !x.enCours).map((x) => x.recue);
       } finally {
         g.fill(0);

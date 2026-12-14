@@ -378,6 +378,21 @@ describe("demande, relève et décisions", () => {
     expect(new TextDecoder().decode(b.c.recevoir(a2.ik(), a2.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
   });
 
+  it("double clic : deux envois simultanés vers le même compte, un seul dépôt, la seconde refusée", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const f = (await a.c.chercher("bob"))!;
+    const r = await Promise.allSettled([a.c.envoyerDemande(f, "x"), a.c.envoyerDemande(f, "y")]);
+    expect(r.map((x) => x.status)).toEqual(["fulfilled", "rejected"]);
+    expect((r[1] as PromiseRejectedResult).reason).toEqual(new Error("deja_demande"));
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
+    const [d] = await b.c.releverDemandes();
+    await b.c.accepter(d!);
+    const t = new TextEncoder();
+    expect(new TextDecoder().decode(a.c.recevoir(b.ik(), b.c.envoyer(a.ik(), t.encode("bonjour"))))).toBe("bonjour");
+  });
+
   it("demande du même compte pendant une décision : ni montrée ni acquittée, puis jetée (déjà contact)", async () => {
     const srv = new FauxServeur();
     const a1 = await compte(srv, "alice");
