@@ -66,8 +66,8 @@ func prouver(boite [16]byte, sb [32]byte) error {
 	return nil
 }
 
-// Relever : au plus LotDemandes dépôts de la boîte, les plus anciens d'abord (aucun : liste
-// vide). Refus : sb faux (ErrPreuve).
+// Relever : au plus LotDemandes dépôts de la boîte, du plus ancien jour au plus récent (dans un
+// jour, ordre du numéro, tiré au hasard) ; aucun : liste vide. Refus : sb faux (ErrPreuve).
 func (s *Service) Relever(boite [16]byte, sb [32]byte) ([]Depot, error) {
 	if err := prouver(boite, sb); err != nil {
 		return nil, err

@@ -423,8 +423,8 @@ func preuveBoite(r *http.Request, s string) (boite [16]byte, sb [32]byte, err er
 }
 
 // relever (sans session) : { s_boite } → { demandes: [{ n, demande }] } (au plus
-// annuaire.LotDemandes, les plus anciennes d'abord ; relever encore après les avoir effacées) ;
-// s_boite d'une autre boîte : 403 preuve.
+// annuaire.LotDemandes, du plus ancien jour au plus récent ; relever encore après les avoir
+// effacées) ; s_boite d'une autre boîte : 403 preuve.
 func (a annuaireAPI) relever(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return

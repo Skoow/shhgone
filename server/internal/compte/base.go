@@ -132,7 +132,9 @@ CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h);
 // telles quelles (TailleDemande octets, que le serveur ne sait pas ouvrir) avec un numéro tiré au
 // hasard (n, moins de 2^53 : entier exact en JSON) et le jour du dépôt ; DemandesParBoite au plus
 // par boîte ; effacées par l'appareil, à DemandesJours jours (Effacer) ou avec l'entrée, et
-// suivent la boîte quand l'entrée en change (cascade). Ni expéditeur, ni heure, ni s_boite.
+// suivent la boîte quand l'entrée en change (cascade). Ni expéditeur, ni heure, ni s_boite. Clé
+// (boite, jour, n) : le relevé lit dans l'ordre de la clé, sans tri ; index demandes_jour pour
+// la purge ; jour avant le blob : ni l'un ni l'autre ne lit les 16 Kio des dépôts qu'ils écartent.
 var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
   h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE CHECK(` + blobN("h", 16) + `),
   cle_recherche BLOB CHECK(cle_recherche IS NULL OR (` + blobN("cle_recherche", 32) + `)),
@@ -165,9 +167,10 @@ CREATE TABLE IF NOT EXISTS annuaire_depenses(
 CREATE TABLE IF NOT EXISTS demandes(
   boite BLOB NOT NULL REFERENCES annuaire(boite) ON DELETE CASCADE ON UPDATE CASCADE,
   n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND ` + fmt.Sprint(int64(1)<<53-1) + `),
-  blob BLOB NOT NULL CHECK(` + blobN("blob", TailleDemande) + `),
   jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
-  PRIMARY KEY(boite, n)) WITHOUT ROWID`
+  blob BLOB NOT NULL CHECK(` + blobN("blob", TailleDemande) + `),
+  PRIMARY KEY(boite, jour, n)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS demandes_jour ON demandes(jour)`
 
 // KeyPackages de l'annuaire : au plus KPMax par compte ; taille d'un KeyPackage MLS de la suite
 // 0x004E (2 780 octets mesurés le 14 décembre) : au moins les deux clés X-Wing (clé d'init et

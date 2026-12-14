@@ -182,7 +182,7 @@ func TestAckEfface(t *testing.T) {
 	}
 }
 
-// Relevé par lots de LotDemandes, les plus anciens d'abord.
+// Relevé par lots de LotDemandes, du plus ancien jour au plus récent.
 func TestReleveParLots(t *testing.T) {
 	b := nouveauBanc(t)
 	sb := b.boite(t, "lea")
@@ -203,6 +203,34 @@ func TestReleveParLots(t *testing.T) {
 	}
 	if err := b.a.Acquitter(bx, sb, ns); err != nil || len(b.releve(t, sb)) != 8 {
 		t.Fatal(err)
+	}
+}
+
+// La purge et le relevé ne lisent pas les dépôts pour les trier ou les choisir : index
+// demandes_jour pour la purge, ordre de la clé primaire pour le relevé (aucun tri).
+func TestDemandesIndex(t *testing.T) {
+	b := nouveauBanc(t)
+	for q, attendu := range map[string]string{
+		`DELETE FROM demandes WHERE jour<=0`:                                       "SEARCH demandes USING INDEX demandes_jour (jour<?)",
+		`SELECT n, blob FROM demandes WHERE boite=x'00' ORDER BY jour, n LIMIT 32`: "SEARCH demandes USING PRIMARY KEY (boite=?)",
+	} {
+		rows, err := b.db.Query(`EXPLAIN QUERY PLAN ` + q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan []string
+		for rows.Next() {
+			var id, parent, x int
+			var d string
+			if err := rows.Scan(&id, &parent, &x, &d); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, d)
+		}
+		rows.Close()
+		if p := strings.Join(plan, " ; "); !strings.Contains(p, attendu) || strings.Contains(p, "TEMP B-TREE") {
+			t.Errorf("%s : %s", q, p)
+		}
 	}
 }
 
@@ -241,11 +269,13 @@ func TestServeurNeLitPasLeContenu(t *testing.T) {
 	}
 	for rows.Next() {
 		var s string
-		rows.Scan(&s)
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
 		cols = append(cols, s)
 	}
 	rows.Close()
-	if got := strings.Join(cols, ","); got != "boite:BLOB,n:INTEGER,blob:BLOB,jour:INTEGER" {
+	if got := strings.Join(cols, ","); got != "boite:BLOB,n:INTEGER,jour:INTEGER,blob:BLOB" {
 		t.Fatal(got)
 	}
 	var blob, ligne []byte
@@ -313,7 +343,9 @@ func BenchmarkDepot(bm *testing.B) {
 	for i := range bm.N {
 		if i%compte.DemandesParBoite == 0 {
 			bm.StopTimer()
-			b.db.Exec(`DELETE FROM demandes`)
+			if _, err := b.db.Exec(`DELETE FROM demandes`); err != nil {
+				bm.Fatal(err)
+			}
 			bm.StartTimer()
 		}
 		if err := b.a.Deposer(bx, d, j[i]); err != nil {
@@ -328,7 +360,9 @@ func BenchmarkReleve(bm *testing.B) {
 	sb := b.boite(bm, "lea")
 	bx := Boite(sb)
 	for n := range LotDemandes {
-		b.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) VALUES(?,?,?,0)`, bx[:], n, demande())
+		if _, err := b.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) VALUES(?,?,?,0)`, bx[:], n, demande()); err != nil {
+			bm.Fatal(err)
+		}
 	}
 	bm.ResetTimer()
 	for range bm.N {
@@ -347,6 +381,30 @@ func BenchmarkCles(bm *testing.B) {
 	bm.ResetTimer()
 	for range bm.N {
 		if _, err := b.a.Cles(); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkAcquitter : effacement d'un lot plein (LotDemandes dépôts de 16 Kio).
+func BenchmarkAcquitter(bm *testing.B) {
+	b := nouveauBanc(bm)
+	sb := b.boite(bm, "lea")
+	bx := Boite(sb)
+	d := demande()
+	ns := make([]int64, LotDemandes)
+	for i := range ns {
+		ns[i] = int64(i)
+	}
+	for range bm.N {
+		bm.StopTimer()
+		for _, n := range ns {
+			if _, err := b.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) VALUES(?,?,?,0)`, bx[:], n, d); err != nil {
+				bm.Fatal(err)
+			}
+		}
+		bm.StartTimer()
+		if err := b.a.Acquitter(bx, sb, ns); err != nil {
 			bm.Fatal(err)
 		}
 	}

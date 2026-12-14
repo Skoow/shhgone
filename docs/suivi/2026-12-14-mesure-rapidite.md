@@ -159,13 +159,20 @@ pour un lot plein (32 demandes de 16 Kio). `BenchmarkCles` mesure `GET /api/dire
 | Banc | ns/op (3 mesures) | B/op | allocs/op |
 |---|---|---:|---:|
 | `Depot` | 1 284 781 / 1 331 338 / 1 421 283 | 6 270 à 6 274 | 46 |
-| `Releve` | 892 147 / 893 124 / 891 640 | 1 053 199 à 1 053 201 | 152 |
+| `Releve` (avant : clé (boite, n), tri) | 892 147 / 893 124 / 891 640 | 1 053 199 à 1 053 201 | 152 |
+| `Releve` (clé (boite, jour, n), sans tri) | 635 462 / 665 856 / 619 290 | 1 053 197 à 1 053 201 | 152 |
+| `Acquitter` | 2 183 434 / 2 453 502 / 2 514 616 | 2 467 à 2 476 | 13 |
 | `Cles` (avant : sans signature) | 1 544 / 1 541 / 1 765 | 1 152 | 1 |
 | `Cles` (signée à chaque appel) | 364 985 / 354 387 / 348 722 | 8 320 | 33 |
 | `Cles` (signature gardée avec la clé) | 1 654 / 1 712 / 1 629 | 1 152 | 1 |
 
 Dépôt et relevé : routes neuves, sans mesure d'avant ; le dépôt fait deux validations sur le disque
 (`synchronous=FULL` : l'empreinte du jeton, puis la demande), le relevé copie 512 Kio de demandes.
+Relevé : la clé (boite, jour, n) rend les dépôts dans l'ordre sans les trier (le tri lisait les
+16 Kio de chaque dépôt de la boîte) ; la purge quotidienne passe par l'index `demandes_jour` sans lire
+les dépôts gardés (`TestDemandesIndex`). Effacement d'un lot plein (32 dépôts) : au-dessus de la cible,
+accepté : `secure_delete` réécrit les 512 Kio effacés avant la validation, c'est voulu (rien ne reste
+sur le disque) ; une fois par lot relevé, par l'appareil du destinataire.
 Clés de jetons : signer les 16 clés à chaque appel coûtait 230 fois plus sur une route sans session ni
 limite ; la signature est maintenant faite une fois, quand la clé est lue ou tirée, et gardée avec
 elle. Cible : rester sous 2 ms sur cette machine.

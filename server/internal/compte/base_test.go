@@ -53,12 +53,12 @@ func TestSchemaComptes(t *testing.T) {
 		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,table:bannis,table:bannis_passkeys," +
 		"table:comptes,table:comptes_pass,table:enveloppes,table:passkeys,table:sessions"
 	// Annuaire (schéma 12, messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:kp_dernier_recours,table:annuaire," +
-		"table:annuaire_cles,table:annuaire_depenses,table:demandes,table:kp"
-	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name <> 'demandes' ORDER BY 1`), ","); got != wantMaster {
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:demandes_jour," +
+		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:kp"
+	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
 	}
-	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name LIKE 'annuaire%' OR name LIKE 'kp%' OR name = 'demandes' ORDER BY 1`), ","); got != wantAnnuaire {
+	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name LIKE 'annuaire%' OR name LIKE 'kp%' OR name LIKE 'demandes%' ORDER BY 1`), ","); got != wantAnnuaire {
 		t.Fatalf("sqlite_master (annuaire) = %s\nattendu %s", got, wantAnnuaire)
 	}
 	want := map[string]string{
@@ -76,7 +76,7 @@ func TestSchemaComptes(t *testing.T) {
 		"kp":                "h:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 		"annuaire_cles":     "jour:INTEGER,sorte:INTEGER,sk:BLOB",
 		"annuaire_depenses": "h:BLOB,jour:INTEGER",
-		"demandes":          "boite:BLOB,n:INTEGER,blob:BLOB,jour:INTEGER",
+		"demandes":          "boite:BLOB,n:INTEGER,jour:INTEGER,blob:BLOB",
 	}
 	interdits := []string{"e_", "email", "adresse", "mdp", "cle_profil", "totp", "recup_jour", "aaguid", "compteur",
 		"bs", "vu_jour", "transport", "attestation", "ip", "heure", "pseudo_canon", "p_canon",

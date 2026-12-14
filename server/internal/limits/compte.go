@@ -244,8 +244,9 @@ func (l *Limiter) JourRetry() time.Duration {
 }
 
 // AllowRecherche : une requête sans session de l'annuaire (recherche, suggestions, clé par
-// boîte, boîte de demandes) depuis ip, RecherchesPer64 par heure par connexion et RecherchesPer48 par /48, comptée
-// à l'appel ; refus : JoinRetry donne le délai jusqu'à l'heure suivante.
+// boîte, boîte de demandes) depuis ip, RecherchesPer64 par heure par connexion et
+// RecherchesPer48 par /48, comptée à l'appel ; refus : JoinRetry donne le délai jusqu'à l'heure
+// suivante.
 func (l *Limiter) AllowRecherche(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
