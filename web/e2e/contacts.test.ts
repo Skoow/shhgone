@@ -4,21 +4,18 @@
 // L'état de l'appareil (identité d'appareil, conversations, jetons) ne vit qu'en mémoire : chaque
 // compte garde sa page (ouvrirContacts) d'un bout à l'autre ; une page neuve est une page rechargée.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
-import { enteteSession, type Net } from "../src/account/api";
-import type { Coffre, CoffrePrive } from "../src/account/vaults";
-import { ouvrirContacts, type Contacts } from "../src/contacts/contacts";
+import type { Net } from "../src/account/api";
+import type { Contacts } from "../src/contacts/contacts";
 import type { Niveau } from "../src/contacts/api";
-import { alea, coffrePrive, inscrire, type Compte } from "./compte-client";
+import { alea, inscrire, page, type Compte, type Page } from "./compte-client";
 import { capturingFetch, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";
 
 const PSEUDO = { a: "AlexaQz", b: "BobetteVw", c: "ChloeKx", d: "DartagnanPy" };
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const texte = (b: Uint8Array) => new TextDecoder().decode(b);
-const octets = (s: string) => new TextEncoder().encode(s);
-
-type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts };
 
 describe("contacts de bout en bout", () => {
   let srv: TestServer;
@@ -28,20 +25,20 @@ describe("contacts de bout en bout", () => {
   const pages: Contacts[] = [];
   let a: Page, b: Page, c: Page, d: Page;
 
-  async function ouvrir(compte: Compte, coffre: Coffre<CoffrePrive>, niveau: Niveau = "trouvable"): Promise<Page> {
-    const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo });
-    pages.push(x);
-    await x.inscrireAnnuaire(niveau);
-    return { compte, coffre, x };
+  /** Page ouverte (`p` : page précédente du même compte, rechargée), fermée à la fin. */
+  async function ouvrir(compte: Compte, niveau?: Niveau, p?: Page): Promise<Page> {
+    const x = await page(n, W, compte, niveau, p?.coffre);
+    pages.push(x.x);
+    return x;
   }
 
-  async function compte(pseudo: string, niveau?: Niveau): Promise<Page> {
-    const c = await inscrire(n, W, n.origin, pseudo, { photo: null, appareil: "Appareil", passkey: "Passkey" });
-    return ouvrir(c, await coffrePrive(n, W, c), niveau);
-  }
+  const compte = async (pseudo: string, niveau?: Niveau) => ouvrir(await inscrire(n, W, n.origin, pseudo, { photo: null, appareil: "Appareil", passkey: "Passkey" }), niveau);
 
-  /** Réponses (statut et corps) des requêtes vers `route`, dans l'ordre. */
-  const reponses = (route: RegExp) => log.filter((r) => route.test(new URL(r.url).pathname)).map((r) => `${r.status} ${r.response.toString("utf8")}`);
+  /** Requêtes vers `route`, dans l'ordre. */
+  const requetes = (route: RegExp) => log.filter((r) => route.test(new URL(r.url).pathname));
+  const LECTURE = /^\/api\/requests\/[^/]+\/read$/;
+  /** Jour du serveur (en-tête `Date`) d'une réponse. */
+  const jour = (r: Captured) => Math.floor(Date.parse(/^date: (.+)$/m.exec(r.responseHeaders)![1]!) / 86_400_000);
 
   beforeAll(async () => {
     srv = await startServer({ comptes: { cle: alea(32) } });
@@ -63,16 +60,18 @@ describe("contacts de bout en bout", () => {
     const [x, y] = await Promise.all([a.x.suggerer("Bob"), a.x.suggerer("Bobe")]);
     expect(x).toBeNull();
     expect(y).toEqual([PSEUDO.b]);
+    expect(requetes(/^\/api\/directory\/suggest$/)).toHaveLength(1);
     const f = (await a.x.chercher(PSEUDO.b))!;
     await a.x.envoyerDemande(f, "Bonjour, c'est Alexa");
     const [r, ...reste] = await b.x.releverDemandes();
     expect(reste).toEqual([]);
     expect(r).toMatchObject({ sorte: "nouvelle", pseudo: PSEUDO.a, message: "Bonjour, c'est Alexa", qr: false });
+    const depuis = jour(requetes(LECTURE).at(-1)!);
     await b.x.accepter(r!);
-    expect(b.coffre.valeur.contacts).toEqual([{ ik: hex(r!.ik), pseudo: PSEUDO.a, verifie: false, depuis: Math.floor(Date.now() / 86_400_000) }]);
+    expect(b.coffre.valeur.contacts).toEqual([{ ik: hex(r!.ik), pseudo: PSEUDO.a, verifie: false, depuis }]);
     expect(await b.x.releverDemandes()).toEqual([]);
-    expect(texte(a.x.recevoir(f.ik, b.x.envoyer(r!.ik, octets("bonjour Alexa"))))).toBe("bonjour Alexa");
-    expect(texte(b.x.recevoir(r!.ik, a.x.envoyer(f.ik, octets("bonjour Bobette"))))).toBe("bonjour Bobette");
+    expect(texte(a.x.recevoir(f.ik, b.x.envoyer(r!.ik, utf8("bonjour Alexa"))))).toBe("bonjour Alexa");
+    expect(texte(b.x.recevoir(r!.ik, a.x.envoyer(f.ik, utf8("bonjour Bobette"))))).toBe("bonjour Bobette");
     expect(a.x.codeSecurite(f.ik)).toMatch(/^\d{60}$/);
     expect(a.x.codeSecurite(f.ik)).toBe(b.x.codeSecurite(r!.ik));
   });
@@ -85,26 +84,30 @@ describe("contacts de bout en bout", () => {
     expect(c.coffre.valeur.refuses).toEqual([hex(r1!.ik)]);
     // L'expéditeur ne sait rien du refus : sa demande reste en cours dans cette page.
     await expect(a.x.envoyerDemande((await a.x.chercher(PSEUDO.c))!, "Encore")).rejects.toThrow("deja_demande");
-    const a2 = await ouvrir(a.compte, a.coffre);
+    const a2 = await ouvrir(a.compte, "trouvable", a);
     await a2.x.envoyerDemande((await a2.x.chercher(PSEUDO.c))!, "Seconde");
     const [r2, ...reste] = await c.x.releverDemandes();
     expect(reste).toEqual([]);
     expect(r2).toMatchObject({ sorte: "seconde", pseudo: PSEUDO.a, message: "Seconde" });
     await c.x.bloquer(r2!);
     expect(c.coffre.valeur).toMatchObject({ bloques: [hex(r1!.ik)], refuses: [] });
-    const a3 = await ouvrir(a.compte, a.coffre);
+    const a3 = await ouvrir(a.compte, "trouvable", a);
     await a3.x.envoyerDemande((await a3.x.chercher(PSEUDO.c))!, "Troisième");
     expect(await c.x.releverDemandes()).toEqual([]);
-    // Jetée sans réponse et effacée de la boîte : le relevé suivant du serveur est vide.
+    // Déposée, jetée sans réponse et effacée de la boîte : le relevé suivant du serveur est vide.
     expect(await c.x.releverDemandes()).toEqual([]);
-    expect(reponses(/^\/api\/requests\/[^/]+\/read$/).at(-1)).toBe('200 {"demandes":[]}');
+    const [avant, apres] = requetes(LECTURE).slice(-2).map((r) => JSON.parse(r.response.toString("utf8")).demandes as unknown[]);
+    expect(avant).toHaveLength(1);
+    expect(apres).toEqual([]);
     expect(c.coffre.valeur.contacts ?? []).toEqual([]);
   });
 
   it("D « introuvable » : la recherche répond comme pour un pseudo absent ; son QR mène à une demande reçue, preuve du QR valide", async () => {
     expect(await a.x.chercher(PSEUDO.d)).toBeNull();
     expect(await a.x.chercher("PersonneZq")).toBeNull();
-    const [introuvable, absent] = reponses(/^\/api\/directory\/search$/).slice(-2);
+    const [introuvable, absent] = requetes(/^\/api\/directory\/search$/)
+      .slice(-2)
+      .map((r) => `${r.status} ${r.response.toString("utf8")}`);
     expect(introuvable).toBe('200 {"trouve":false}');
     expect(absent).toBe(introuvable);
     const qr = d.x.monQr();
@@ -117,6 +120,6 @@ describe("contacts de bout en bout", () => {
     await d.x.accepter(r!);
     expect(d.coffre.valeur.contacts).toMatchObject([{ ik: hex(r!.ik), pseudo: PSEUDO.a, verifie: true }]);
     expect(d.coffre.valeur.qr).not.toBe(secret);
-    expect(texte(d.x.recevoir(r!.ik, a.x.envoyer(f.ik, octets("salut Dartagnan"))))).toBe("salut Dartagnan");
+    expect(texte(d.x.recevoir(r!.ik, a.x.envoyer(f.ik, utf8("salut Dartagnan"))))).toBe("salut Dartagnan");
   });
 });

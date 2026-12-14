@@ -13,7 +13,8 @@
 //   B : inscription puis suppression du compte.
 //   C et D (contacts, messagerie étape 1, src/contacts/contacts.ts) : inscription à l'annuaire, C
 //       trouve D (suggestions, recherche, QR) et lui envoie une demande avec un message ; D
-//       l'accepte (liste de contacts dans son coffre privé).
+//       l'accepte (liste de contacts dans son coffre privé). E (« introuvable », pseudo affiché
+//       jamais gardé) écrit à D, qui refuse ; E redemande d'une page neuve (« seconde »), D bloque.
 // On fouille ensuite, en octets bruts, base64url/base64 et hex : le dossier de données, stdout et
 // stderr, chaque requête et chaque réponse (site et tableau de bord), la mémoire du processus.
 // Chaque fouille a son témoin (un repère qu'on sait présent, retrouvé).
@@ -25,10 +26,9 @@ import { loadEngine, type Wasm } from "../src/engine/load";
 import * as salonWasm from "../src/salon/pkg/shhdrop_salon_wasm.js";
 import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
 import { sansSortiePrf } from "../src/account/webauthn";
-import { enteteSession, type Net } from "../src/account/api";
-import { priveEnJson, priveVide, sceller } from "../src/account/vaults";
-import { ouvrirContacts } from "../src/contacts/contacts";
-import { alea, cleAes, coffrePrive, envelopper, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte } from "./compte-client";
+import type { Net } from "../src/account/api";
+import { priveEnJson, priveVide, sceller, type CoffrePrive } from "../src/account/vaults";
+import { alea, cleAes, envelopper, page, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte } from "./compte-client";
 import { ClientSalon } from "./salon-client";
 import { capturingFetch, findIn, listFiles, needle, scanDir, scanProcessMemory, type Captured, type Needle } from "./scan";
 import { startServer, type TestServer } from "./server";
@@ -46,10 +46,24 @@ const LIEN_RECU = new Uint8Array(randomBytes(32)) as Bytes;
 const INVITATION = new Uint8Array(randomBytes(32)) as Bytes;
 const PSEUDO_C = "CloeRepereNz6"; // contacts : pseudo affiché envoyé à l'annuaire (« trouvable »)
 const PSEUDO_D = "DanRepereWx5";
+const PSEUDO_E = "EveRepereJm3"; // « introuvable » : envoyé à l'écriture de l'entrée, jamais gardé
+const ETIQ_PK_B = "PixelRepereBv5";
+const ETIQ_PK_C = "MacRepereCs7";
+const ETIQ_PK_D = "TabletteRepereDh2";
+const ETIQ_PK_E = "MontreRepereEf9";
 const MESSAGE = "DemandeRepereJk8 bonjour";
 /** Seules routes de l'annuaire qui portent la session (écriture de l'entrée, KeyPackages, jetons). */
 const ECRITURE_ANNUAIRE = /^\/api\/directory\/(entry|keypackages|tokens)$/;
 const octets = (label: string, b: Uint8Array) => needle(label, b as Bytes);
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+
+/** Champ `k` du coffre privé tel que le coffre l'écrit (`"k":[…]`), retrouvé dans son JSON. */
+function formeCoffre(v: CoffrePrive, k: "contacts" | "refuses" | "bloques"): string {
+  const j = new TextDecoder().decode(priveEnJson(v));
+  const f = `"${k}":${JSON.stringify(JSON.parse(j)[k])}`;
+  expect(j).toContain(f);
+  return f;
+}
 
 /**
  * Clé privée d'appareil (graine Ed25519, 32 octets) retrouvée dans la mémoire du module : le
@@ -175,7 +189,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     await admin("POST", "/api/banned", { filtre: "", page: 0 });
 
     // ---- B : inscription puis suppression (session récente) ------------------------------------
-    B = await inscrire(PSEUDO_B, null, ETIQ_PK_A2);
+    B = await inscrire(PSEUDO_B, null, ETIQ_PK_B);
     ligneB = { credId: B.pk.id, cose: B.pk.cose, vR: W.cleRecupDerivees(B.r).vR as Bytes };
     expect((await json("POST", "/api/account/delete", {}, B.session)).corps).toEqual({ salons_fermes: 0 });
     expect((await json("GET", "/api/account", undefined, B.session)).status).toBe(401);
@@ -186,27 +200,14 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       sessions: db.prepare("SELECT cree_mois, expire_jour FROM sessions").all(),
     }));
 
-    // ---- Contacts : C trouve D (suggestions, recherche, QR), lui écrit ; D accepte ------------
+    // ---- Contacts : C trouve D (suggestions, recherche, QR), lui écrit ; D accepte. E (hors de
+    // l'annuaire) écrit à D ; D refuse, E redemande d'une page neuve (« seconde »), D bloque ----
     // Origine localhost : l'émetteur des jetons est l'hôte de SHH_ORIGIN.
     const n: Net = { origin: web, fetch: marked };
-    const page = async (pseudo: string) => {
-      const c = await inscrire(pseudo, null, ETIQ_PK_A2);
-      const coffre = await coffrePrive(n, W, c);
-      const x = await ouvrirContacts({ net: n, session: enteteSession(c.session), coffre, pseudo: () => pseudo });
-      await x.inscrireAnnuaire("trouvable");
-      return { c, x, coffre };
-    };
-    const C = await page(PSEUDO_C);
-    const D = await page(PSEUDO_D);
-    const qrD = D.coffre.valeur.qr!;
-    expect(await C.x.suggerer(PSEUDO_D.slice(0, 5))).toEqual([PSEUDO_D]);
-    expect(await C.x.chercher(PSEUDO_D)).not.toBeNull();
-    await C.x.envoyerDemande((await C.x.chercherQr(D.x.monQr()))!, MESSAGE);
-    const [recue] = await D.x.releverDemandes();
-    expect(recue).toMatchObject({ message: MESSAGE, qr: true, pseudo: PSEUDO_C });
-    await D.x.accepter(recue!);
-    expect(D.coffre.valeur.contacts).toHaveLength(1);
-    /** Clé publique d'appareil : dans le certificat (ik ‖ appareil ‖ …) des KeyPackages publiés. */
+    /**
+     * Clé privée d'appareil, cherchée juste après l'inscription à l'annuaire, tant que le tas du
+     * module est neuf ; sa clé publique est dans le certificat (ik ‖ appareil ‖ …) des KeyPackages.
+     */
     const clePrivee = (c: Compte) => {
       const corps = (route: string) => JSON.parse(log.find((x) => x.url.endsWith(route) && x.headers.some(([k, v]) => k === "x-shh-session" && v === c.session))!.body.toString("utf8"));
       const ik = Buffer.from(unb64u(corps("/api/directory/entry").ik));
@@ -215,15 +216,48 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       expect(i).toBeGreaterThanOrEqual(0);
       return clePriveeAppareil(kp.subarray(i + 32, i + 64));
     };
-    for (const { c, coffre } of [C, D])
+    const ouvrir = async (pseudo: string, etiquette: string, niveau?: "introuvable") => {
+      const c = await inscrire(pseudo, null, etiquette);
+      const p = await page(n, W, c, niveau);
+      contacts.push(octets(`clé privée d'appareil de ${pseudo}`, clePrivee(c)));
+      return p;
+    };
+    const C = await ouvrir(PSEUDO_C, ETIQ_PK_C);
+    const D = await ouvrir(PSEUDO_D, ETIQ_PK_D);
+    const E = await ouvrir(PSEUDO_E, ETIQ_PK_E, "introuvable");
+    const qrD = D.coffre.valeur.qr!;
+    expect(await C.x.suggerer(PSEUDO_D.slice(0, 5))).toEqual([PSEUDO_D]);
+    expect(await C.x.chercher(PSEUDO_D)).not.toBeNull();
+    await C.x.envoyerDemande((await C.x.chercherQr(D.x.monQr()))!, MESSAGE);
+    const [recue] = await D.x.releverDemandes();
+    expect(recue).toMatchObject({ message: MESSAGE, qr: true, pseudo: PSEUDO_C });
+    await D.x.accepter(recue!);
+    expect(D.coffre.valeur.contacts).toHaveLength(1);
+    await E.x.envoyerDemande((await E.x.chercher(PSEUDO_D))!, "");
+    const [premiere] = await D.x.releverDemandes();
+    expect(premiere).toMatchObject({ sorte: "nouvelle", pseudo: PSEUDO_E });
+    await D.x.refuser(premiere!);
+    const refuses = formeCoffre(D.coffre.valeur, "refuses");
+    const E2 = await page(n, W, E.compte, "introuvable", E.coffre);
+    await E2.x.envoyerDemande((await E2.x.chercher(PSEUDO_D))!, "");
+    const [seconde] = await D.x.releverDemandes();
+    expect(seconde).toMatchObject({ sorte: "seconde", pseudo: PSEUDO_E });
+    await D.x.bloquer(seconde!);
+    expect(D.coffre.valeur.bloques).toEqual([hex(seconde!.ik)]);
+    for (const { compte: c, coffre } of [C, D, E])
       contacts.push(
         octets(`graine d'identité de ${c.pseudo}`, Buffer.from(coffre.valeur.identite!, "hex")),
-        octets(`clé privée d'appareil de ${c.pseudo}`, clePrivee(c)),
         octets(`secret du QR de ${c.pseudo}`, Buffer.from(coffre.valeur.qr!, "hex")),
       );
-    contacts.push(octets("secret du QR scanné de D", Buffer.from(qrD, "hex")), needle("message de la demande", MESSAGE), needle("liste de contacts de D", D.coffre.valeur.contacts![0]!.ik));
-    C.x.fermer();
-    D.x.fermer();
+    contacts.push(
+      octets("secret du QR scanné de D", Buffer.from(qrD, "hex")),
+      needle("message de la demande", MESSAGE),
+      needle("liste de contacts de D", formeCoffre(D.coffre.valeur, "contacts")),
+      needle("refus de D", refuses),
+      needle("blocages de D", formeCoffre(D.coffre.valeur, "bloques")),
+      needle("compte bloqué par D (ik hex)", D.coffre.valeur.bloques![0]!),
+    );
+    for (const x of [C, D, E, E2]) x.x.fermer();
   }, 300_000);
 
   afterAll(async () => {
@@ -260,11 +294,18 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     needle("photo", PHOTO_MARQUE),
     needle("libellé de passkey A", ETIQ_PK_A),
     needle("libellé de passkey A2", ETIQ_PK_A2),
+    ...[ETIQ_PK_B, ETIQ_PK_C, ETIQ_PK_D, ETIQ_PK_E].map((e) => needle(`libellé de passkey ${e}`, e)),
     needle("nom d'appareil", ETIQ_APPAREIL),
     octets("lien reçu", LIEN_RECU),
     octets("invitation", INVITATION),
     ...contacts,
   ];
+  /**
+   * Pseudo affiché de E (« introuvable ») : reçu à l'écriture de son entrée (comparé au compte,
+   * signé dans l'entrée rendue), jamais gardé. Comme A_r, absent du disque et des sorties ; la
+   * mémoire n'est pas fouillée (tampons des requêtes reçues, jamais remis à zéro par Go).
+   */
+  const pseudoE = () => [needle("pseudo affiché de E (introuvable)", PSEUDO_E)];
   const aR = () => [A, B].map((c) => octets(`A_r de ${c.pseudo}`, c.aR));
   /** AAGUID (modèle du gestionnaire, S84) : vu en direct dans l'enregistrement, jamais gardé ni rendu. */
   const aaguids = () => [octets("AAGUID A", A.auth.aaguid), octets("AAGUID A2", authA2.aaguid), octets("AAGUID B", B.auth.aaguid)];
@@ -274,7 +315,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   it("disque : aucun repère, ni A_r, ni p_canon, ni jeton ; témoins retrouvés (h, clé publique, coffres)", () => {
     const fichiers = listFiles(srv.dataDir).map((f) => f.slice(srv.dataDir.length + 1));
     expect(fichiers).toContain("comptes.db");
-    expect(scanDir(srv.dataDir, [...jamaisRecus(), ...aR(), ...pCanons(), ...jetonsN(), ...aaguids()])).toEqual([]);
+    expect(scanDir(srv.dataDir, [...jamaisRecus(), ...aR(), ...pseudoE(), ...pCanons(), ...jetonsN(), ...aaguids()])).toEqual([]);
     const t = scanDir(srv.dataDir, [octets("h de A", A.h), octets("clé publique de A", A.pk.cose), needle("SHH-PROF1", "SHH-PROF1")]).map((x) => x.slice(x.lastIndexOf(" : ") + 3));
     expect(t).toContain("h de A");
     expect(t).toContain("clé publique de A");
@@ -308,21 +349,22 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     for (const r of log) {
       const chemin = new URL(r.url).pathname;
       const ou = `${r.method} ${chemin}`;
-      for (const l of findIn(Buffer.from(r.url), [...jamaisRecus(), ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} URL : ${l}`);
+      const jr = [...jamaisRecus(), ...(chemin === "/api/directory/entry" ? [] : pseudoE())];
+      for (const l of findIn(Buffer.from(r.url), [...jr, ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} URL : ${l}`);
       for (const [k, v] of r.headers) {
         if (k === "x-shh-session") {
           if (!chemin.startsWith("/api/account") && !(chemin === "/api/rooms" && r.method === "POST") && !ECRITURE_ANNUAIRE.test(chemin)) hits.push(`${ou} : X-Shh-Session hors des routes permises`);
           continue;
         }
-        for (const l of findIn(Buffer.from(`${k}: ${v}`), [...jamaisRecus(), ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} en-tête ${k} : ${l}`);
+        for (const l of findIn(Buffer.from(`${k}: ${v}`), [...jr, ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} en-tête ${k} : ${l}`);
       }
-      const corps = [...jamaisRecus(), ...jetonsN()];
+      const corps = [...jr, ...jetonsN()];
       if (chemin !== "/api/account/recovery") corps.push(...aR());
       if (!/^\/api\/account\/(signup\/finish|username\/check|username)$/.test(chemin)) corps.push(...pCanons());
       if (!/^\/api\/account\/(signup|passkeys)\/finish$/.test(chemin)) corps.push(...aaguids());
       for (const l of findIn(r.body, corps)) hits.push(`${ou} corps : ${l}`);
       const rep = Buffer.concat([r.response, Buffer.from(r.responseHeaders)]);
-      for (const l of findIn(rep, [...jamaisRecus(), ...aR(), ...pCanons(), ...aaguids()])) hits.push(`${ou} réponse : ${l}`);
+      for (const l of findIn(rep, [...jr, ...aR(), ...pCanons(), ...aaguids()])) hits.push(`${ou} réponse : ${l}`);
       // Aucune sortie PRF dans un credential (le site la retire) : jamais de « results ».
       if (r.body.includes(Buffer.from('"results"'))) hits.push(`${ou} corps : prf.results`);
     }
@@ -332,9 +374,10 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(log.some((r) => r.url.endsWith("/api/account/recovery") && findIn(r.body, [octets("A_r", A.aR)]).length === 1)).toBe(true);
     expect(log.some((r) => r.url.endsWith("/api/rooms") && r.method === "POST" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
     expect(log.some((r) => r.url.endsWith("/api/account/signup/finish") && findIn(r.body, [needle("p_canon", A.pCanon)]).length === 1)).toBe(true);
+    expect(log.some((r) => r.url.endsWith("/api/directory/entry") && findIn(r.body, [needle("pseudo de E", PSEUDO_E)]).length === 1)).toBe(true);
   });
 
-  it("contacts : recherche, suggestions, QR et boîte de demandes sans session ; ni graine, ni clé d'appareil, ni secret du QR, ni message, ni liste de contacts", () => {
+  it("contacts : recherche, suggestions, QR et boîte de demandes sans session ; ni graine, ni clé d'appareil, ni secret du QR, ni message, ni liste de contacts, de refus ou de blocages", () => {
     const routes = log.map((r) => ({ r, chemin: new URL(r.url).pathname })).filter(({ chemin }) => /^\/api\/(directory|requests)\//.test(chemin));
     const sansSession = routes.filter(({ chemin }) => !ECRITURE_ANNUAIRE.test(chemin));
     expect(sansSession.filter(({ r }) => r.headers.some(([k]) => k === "x-shh-session" || k === "cookie")).map(({ r, chemin }) => `${r.method} ${chemin}`)).toEqual([]);
@@ -343,8 +386,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     for (const c of ["/api/directory/search", "/api/directory/suggest", "/api/requests/B/key", "/api/requests/B", "/api/requests/B/read", "/api/requests/B/ack"]) expect(vues, c).toContain(c);
     expect(routes.some(({ r, chemin }) => /^\/api\/requests\/[^/]+$/.test(chemin) && r.body.length === 16_384)).toBe(true);
     expect(routes.some(({ r, chemin }) => chemin === "/api/directory/tokens" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
-    // Repères des contacts (C, D : graine, clé d'appareil, QR ; QR scanné, message, liste) fouillés avec jamaisRecus.
-    expect(contacts).toHaveLength(9);
+    // Repères des contacts (C, D, E : graine, clé d'appareil, QR ; QR scanné, message, contacts, refus, blocages) fouillés avec jamaisRecus.
+    expect(contacts).toHaveLength(15);
   });
 
   it("passkeys, sessions et export : libellés chiffrés, aucun AAGUID, session par la clé marquée", () => {
@@ -360,7 +403,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
 
   it("tableau de bord : jamais un h, un pseudo, un identifiant ou une clé de passkey", () => {
     expect(logAdmin.length).toBe(2);
-    const tous = [...jamaisRecus(), ...pCanons(), ...jetonsN(), ...aaguids(), octets("h de A", A.h), octets("cred_id A", A.pk.id), octets("clé publique A", A.pk.cose)];
+    const tous = [...jamaisRecus(), ...pseudoE(), ...pCanons(), ...jetonsN(), ...aaguids(), octets("h de A", A.h), octets("cred_id A", A.pk.id), octets("clé publique A", A.pk.cose)];
     for (const r of logAdmin) expect(findIn(Buffer.concat([r.response, Buffer.from(r.responseHeaders)]), tous), r.url).toEqual([]);
     expect(JSON.parse(logAdmin[0]!.response.toString("utf8")).comptes).toBe(1); // témoin : A (B est créé ensuite)
   });
@@ -383,9 +426,9 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   it("après suppression puis arrêt : rien de B (h, cred_id, clé publique, v_r) ; stdout et stderr propres", async () => {
     await srv.stop();
     expect(scanDir(srv.dataDir, [octets("h de B", B.h), octets("cred_id de B", ligneB.credId), octets("clé publique de B", ligneB.cose), octets("v_r de B", ligneB.vR)])).toEqual([]);
-    expect(scanDir(srv.dataDir, [...jamaisRecus(), ...aR(), ...pCanons(), ...jetonsN()])).toEqual([]);
+    expect(scanDir(srv.dataDir, [...jamaisRecus(), ...aR(), ...pseudoE(), ...pCanons(), ...jetonsN()])).toEqual([]);
     expect(scanDir(srv.dataDir, [octets("h de A", A.h)]).length).toBeGreaterThan(0); // témoin
-    const tous = [...jamaisRecus(), ...aR(), ...pCanons(), ...jetonsN(), ...aaguids(), octets("h de A", A.h)];
+    const tous = [...jamaisRecus(), ...aR(), ...pseudoE(), ...pCanons(), ...jetonsN(), ...aaguids(), octets("h de A", A.h)];
     expect(findIn(srv.stdout(), tous)).toEqual([]);
     expect(findIn(srv.stderr(), tous)).toEqual([]);
     expect(srv.stdout().toString("utf8")).toMatch(/^SHH_LISTENING 127\.0\.0\.1:\d+\nSHH_ADMIN_LISTENING 127\.0\.0\.1:\d+\n$/);

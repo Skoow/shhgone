@@ -8,8 +8,10 @@ import type { Wasm } from "../src/engine/load";
 import { loadSalonEngine } from "../src/salon/engine";
 import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
 import { sansSortiePrf } from "../src/account/webauthn";
-import { lireCoffre, ecrireCoffre, type Net } from "../src/account/api";
+import { enteteSession, lireCoffre, ecrireCoffre, type Net } from "../src/account/api";
 import { creerCoffre, priveDeJson, priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller, type Coffre, type CoffrePrive } from "../src/account/vaults";
+import { ouvrirContacts, type Contacts } from "../src/contacts/contacts";
+import type { Niveau } from "../src/contacts/api";
 import { solveAltcha } from "./altcha";
 import { Authentificateur, type Passkey } from "./webauthn";
 
@@ -131,4 +133,17 @@ export async function coffrePrive(n: Net, W: Wasm, c: Compte): Promise<Coffre<Co
     valeur: priveVide(),
     gen: 1,
   });
+}
+
+export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts };
+
+/**
+ * Page du site : contacts du compte ouverts, inscription à l'annuaire faite. `coffre` : celui d'une
+ * page précédente (page rechargée), sinon le coffre neuf de l'inscription.
+ */
+export async function page(n: Net, W: Wasm, compte: Compte, niveau: Niveau = "trouvable", coffre?: Coffre<CoffrePrive>): Promise<Page> {
+  coffre ??= await coffrePrive(n, W, compte);
+  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo });
+  await x.inscrireAnnuaire(niveau);
+  return { compte, coffre, x };
 }
