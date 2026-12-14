@@ -192,6 +192,11 @@ jusqu'au prochain `PUT` de l'appareil. À l'écriture, le serveur vérifie `cert
   `ik ‖ boite ‖ secret`) : `{ik, cle_demandes, cert_cle, kp}` pour la boîte, KeyPackage consommé
   comme pour la recherche ; boîte inconnue → même réponse et même code que « absent ».
 - Limite par connexion en plus (`AllowRecherche(ip)`, clé HMAC du jour, en mémoire).
+- `POST /api/directory/suggest` **sans session**, jeton `recherche` : `{debut}` (3 caractères ou plus, forme canonique)
+  → au plus 5 pseudos affichés de comptes « trouvables » commençant par `debut`, tri : égal, puis plus court, puis
+  alphabétique. Colonne `pseudo_affiche TEXT NULL` de `annuaire`, remplie seulement au niveau « trouvable » (et `canon`
+  indexé pour le préfixe), vidée à tout autre niveau et au changement de pseudo. Tests : `TestSuggestionsTrouvablesSeuls`,
+  `TestSuggestionsTri`, `TestSuggestionsMoinsDe3Refusees`, `TestSuggestionsJeton`.
 
 - [ ] Tests : `TestRechercheAbsentEtIntrouvableIdentiques` (même corps, même code, même nombre de requêtes SQL),
       `TestRechercheAvecCodeSansCodeAbsent` (point d'attention 1), `TestJetonUneFois`, `TestJetons30ParJour`,

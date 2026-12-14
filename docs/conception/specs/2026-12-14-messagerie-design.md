@@ -205,6 +205,14 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
 - **Me trouver** (trois niveaux, décision du 14 décembre) : par mon pseudo (défaut) / par pseudo + code à 4
   chiffres que je donne / introuvable (QR et lien seulement).
+- **Suggestions en tapant** (décision du propriétaire, 14 décembre) : à partir de 3 caractères, au plus 5 pseudos de
+  comptes « trouvables » qui commencent par ce qui est tapé, les plus proches d'abord (le pseudo exact, puis les plus
+  courts, puis l'ordre alphabétique), ajustées à chaque caractère (attente de 300 ms après la frappe : une rafale = une
+  requête). Chaque requête dépense un jeton de recherche (30 par jour). Seuls les pseudos des comptes « trouvables » sont
+  gardés en clair par le serveur, pour ces suggestions ; « avec code » et « introuvable » n'y apparaissent jamais et
+  restent sous empreinte seulement. Risque accepté : un listage lent des comptes trouvables reste possible (30 par jour
+  et par compte). Majuscules : un seul compte pour « Eric33 » et « eric33 », la recherche ignore la casse, l'affichage
+  garde les majuscules choisies.
 - **Qui peut m'envoyer une demande** : tout le monde (défaut) / personne (QR et liens que je donne seulement).
 - **Qui peut m'ajouter à un groupe** : mes contacts (défaut) / personne sans mon accord.
 - **Appels** : de mes contacts seulement (toujours) ; appels manqués d'un non-contact jamais affichés.

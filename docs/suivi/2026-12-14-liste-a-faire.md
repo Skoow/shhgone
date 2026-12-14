@@ -52,6 +52,7 @@ Réponses du propriétaire (14 décembre 2026) :
 | Changement de clé d'un contact | La clé est dans le coffre du compte : changer de téléphone ne la change pas. Elle ne change qu'en cas de compte supprimé puis recréé, ou de fausse clé glissée par le serveur. Une seule ligne discrète dans la conversation, avec « Revérifier ». |
 | Blocage | Silencieux (la personne bloquée n'est pas prévenue). |
 | Être trouvé | Trois niveaux : trouvable par pseudo, trouvable par pseudo + code, introuvable. |
+| Suggestions en tapant | 5 au plus, dès 3 caractères, comptes « trouvables » seulement (pseudo gardé en clair pour eux seuls), chaque requête compte dans les 30 recherches par jour. Majuscules : un seul compte, recherche sans tenir compte de la casse, affichage avec les majuscules choisies. |
 | Vue unique (photo, vidéo) | Oui. |
 | Modifier / supprimer pour tous | Les deux ; un message modifié est marqué « modifié ». |
 | Lien d'invitation sans l'app | Comme Telegram : le lien renvoie au store pour créer son compte dans l'app. Limite : aucun outil tiers, donc l'invitation ne traverse pas l'installation ; la page du lien affiche un code court à saisir au premier lancement (ou on rouvre le lien). |
