@@ -1,0 +1,63 @@
+# Tout ce qui reste à faire (14 décembre 2026)
+
+Liste unique, réunie à partir de : `docs/suivi/reste-a-faire.md`, `docs/suivi/2026-12-14-bilan-et-tournant.md`,
+`docs/conception/specs/2026-12-14-messagerie-design.md`, `docs/suivi/2026-12-13-idees-messagerie.md` (dont les
+idées reprises de Privixa), `docs/recherche/Messageries qui ont échoué et solutions.md`.
+Les décisions encore ouvertes sont posées au propriétaire avant tout développement.
+
+## 1. Fait aujourd'hui (14 décembre)
+- Audit : limite des notes vocales, panique de l'historique rattrapée, `form-action 'none'`.
+- altcha retiré (bibliothèque standard de Go), exceptions Rust revues (prochaine date : 15 janvier 2027),
+  exception écrite pour `libcrux-sha3`.
+- Textes corrigés, 72 textes inutilisés retirés, anciennes branches locales supprimées.
+- Signalements : seuil de la moitié, détails, sans rappel ; e-mails à 3 niveaux.
+- Conception de la messagerie écrite (à valider) ; état des lieux du code ; deux enquêtes sur les messageries.
+
+## 2. Propriétaire, sur le serveur
+- Installer la 1.0.8, puis `urgence.sh reglages` (fin de location 2027-11-24), DKIM chez OVH, enregistrement CAA.
+- Sauvegardes : rétention de 30 jours chez le fournisseur de stockage.
+- Déclaration de moyen de cryptologie auprès de l'ANSSI ; adresse publiée pour les autorités.
+
+## 3. Messagerie : à construire (ordre de la conception §14)
+1. Identité : clé de compte, clé d'appareil certifiée, code de sécurité, vecteurs communs.
+2. Annuaire, recherche par pseudo exact, « ne pas être trouvable », demandes de contact, QR, lien d'invitation.
+3. Transport : boîtes anonymes, connexion unique, trame `SHC4`, conservation 30 jours, point de reprise.
+4. Conversations à deux (site d'essai), groupes à administrateurs (200), changement de téléphone.
+5. Fichiers 5 Go, appels (à deux, puis groupe de 8).
+6. Options de confidentialité (§9 bis de la conception), bloquer, signaler, supprimer le compte.
+7. Fonctions en plus, selon les réponses du propriétaire (§5 ci-dessous).
+8. Paiement : offre Confort, carte, Apple Pay, Google Pay (Paddle ou Lemon Squeezy), achat intégré dans les apps ;
+   OxaPay, Plus, Pro et `comptes_pass` retirés ; règles du projet mises à jour.
+9. Apps iOS et Android (FFI Rust, Flutter, notifications vides, verrou, captures, achat intégré).
+10. Lancement : nouvel accueil, page « Partages » retirée, salons par lien retirés, conditions et confidentialité,
+    fiches des magasins, publication de l'entité, de l'hébergeur et de la juridiction.
+
+## 4. Exigences tirées des enquêtes (primordial)
+- Aucun message perdu : accusé de dépôt, renvoi automatique, état « pas encore remis ».
+- État MLS qui reprend après une coupure, prouvé par un test qui tue l'app pendant un commit.
+- Délai des notifications mesuré sur de vrais téléphones avant la sortie.
+- Premier contact en un geste ; vérification du code proposée après, jamais exigée avant.
+- Socle complet à la sortie : réponses, réactions, modifier, supprimer pour tous, recherche locale, appels.
+- Test bloquant contre la rétrogradation (aucune suite MLS autre que 0x004E).
+- Serveur dimensionné pour un pic d'inscriptions, avec une file d'attente lisible.
+
+## 5. Décisions à prendre ensemble avant de développer
+Posées au propriétaire le 14 décembre ; réponses reportées ici et dans la conception.
+
+Réponses du propriétaire (14 décembre 2026) :
+
+| Sujet | Décision |
+|---|---|
+| Message protégé | Au choix de l'expéditeur : Face ID / empreinte, ou mot de passe convenu entre les personnes. |
+| Changement de clé d'un contact | La clé est dans le coffre du compte : changer de téléphone ne la change pas. Elle ne change qu'en cas de compte supprimé puis recréé, ou de fausse clé glissée par le serveur. Une seule ligne discrète dans la conversation, avec « Revérifier ». |
+| Blocage | Silencieux (la personne bloquée n'est pas prévenue). |
+| Être trouvé | Trois niveaux : trouvable par pseudo, trouvable par pseudo + code, introuvable. |
+| Vue unique (photo, vidéo) | Oui. |
+| Modifier / supprimer pour tous | Les deux ; un message modifié est marqué « modifié ». |
+| Lien d'invitation sans l'app | Comme Telegram : le lien renvoie au store pour créer son compte dans l'app. Limite : aucun outil tiers, donc l'invitation ne traverse pas l'installation ; la page du lien affiche un code court à saisir au premier lancement (ou on rouvre le lien). |
+| Notes pour moi | Oui. |
+| Minuteurs 1 j et 7 j | Gratuits pour tous ; l'abonnement vend du confort, jamais de la confidentialité. |
+| Abonnement (~5 €/mois) | Fichiers jusqu'à 2 Go et sauvegarde chiffrée ; plusieurs pseudos (3) ; personnalisation (thèmes, icône discrète, messages programmés, changeur de voix, traduction sur l'appareil) ; vocal → texte sur l'appareil ; pseudo jetable qui expire ; confort : dossiers et épingles illimités, réponse d'absence (choix du concepteur, « des choses utiles confort »). |
+| Android sans Google | Jamais (Play Store seulement). |
+| Ordinateur | Après le téléphone, relié par QR. |
+| Transparence | Tout publié : éditeur et pays, page « si on ferme », rapport de transparence. |
