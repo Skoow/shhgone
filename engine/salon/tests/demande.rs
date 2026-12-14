@@ -74,6 +74,15 @@ fn seize(label: &str) -> [u8; 16] {
     derive(label)[..16].try_into().unwrap()
 }
 
+/// `IK` et certificat de la clé de demandes du destinataire des vecteurs (« graine/b »).
+fn ik_b() -> [u8; 32] {
+    cle("graine/b").ik()
+}
+
+fn cert_b() -> [u8; 64] {
+    certifier_cle_demandes(&cle("graine/b")).unwrap()
+}
+
 /// HMAC-SHA-256 écrit à part (RFC 2104), avec SHA-256 seul.
 fn hmac(cle: &[u8], msg: &[u8]) -> [u8; 32] {
     assert!(cle.len() <= 64);
@@ -296,6 +305,15 @@ fn refus_entree() -> Value {
         ("pseudo_vide_signe", entree(b"", &ik, JOUR)),
         ("pseudo_65_signe", entree(&[b'b'; 65], &ik, JOUR)),
         ("pseudo_non_utf8_signe", entree(&[0xC3, 0x28], &ik, JOUR)),
+        (
+            "pseudo_controle_signe",
+            entree("a\u{0007}b".as_bytes(), &ik, JOUR),
+        ),
+        (
+            "pseudo_inversion_signe",
+            entree("a\u{202E}b".as_bytes(), &ik, JOUR),
+        ),
+        ("pseudo_saut_de_ligne_signe", entree(b"a\nb", &ik, JOUR)),
     ];
     let pub_s = serveur().verifying_key().to_bytes();
     Value::Array(
@@ -431,7 +449,9 @@ fn ouvertures(ancien: Option<&Value>) -> Value {
                     .map(|o| s(&o["blob_b64u"]).to_owned());
                 let blob = match garde {
                     Some(b) => unb64u(&b).unwrap(),
-                    None => sceller_demande(&d, &pk_b).unwrap().to_vec(),
+                    None => sceller_demande(&d, &ik_b(), &pk_b, &cert_b())
+                        .unwrap()
+                        .to_vec(),
                 };
                 json!({
                     "label": label,
@@ -502,48 +522,78 @@ fn refus_ouverture() -> Value {
     Value::Array(v)
 }
 
-/// Scellement refusé avant tout chiffrement (donc déterministe).
+/// Cas de scellement refusé : étiquette, demande, `IK` attendue, clé de demandes, certificat.
+type CasScellement = (&'static str, Demande, [u8; 32], Vec<u8>, [u8; 64]);
+
+/// Scellement refusé avant tout chiffrement (donc déterministe). Le certificat de la clé est
+/// vérifié en premier (`cle_demandes_invalide`) : clé substituée par le serveur, certificat d'une
+/// autre `IK`, taille fausse.
 fn refus_scellement() -> Value {
-    let pk_b = cle_demandes_publique(&cle("graine/b")).unwrap();
+    let (b, a) = (cle("graine/b"), cle("graine/a"));
+    let pk_b = cle_demandes_publique(&b).unwrap();
+    let pk_a = cle_demandes_publique(&a).unwrap();
+    let (ik, cert) = (ik_b(), cert_b());
+    let cert_a = certifier_cle_demandes(&a).unwrap();
     let (_, base) = demandes().remove(0);
-    let mut cas: Vec<(&str, Demande, Vec<u8>)> = Vec::new();
     let (_, mut pleine) = demandes().remove(3);
     pleine.welcome.push(0x00);
-    cas.push(("un_octet_de_trop", pleine, pk_b.clone()));
-    cas.push((
-        "welcome_vide",
-        Demande {
-            welcome: vec![],
-            ..base.clone()
-        },
-        pk_b.clone(),
-    ));
-    cas.push((
-        "message_trop_long",
-        Demande {
-            message: "a".repeat(201),
-            ..base.clone()
-        },
-        pk_b.clone(),
-    ));
-    cas.push((
-        "message_lien",
-        Demande {
-            message: "www.exemple.fr".into(),
-            ..base.clone()
-        },
-        pk_b.clone(),
-    ));
-    cas.push(("cle_courte", base.clone(), pk_b[1..].to_vec()));
-    cas.push(("cle_longue", base, [&pk_b[..], &[0]].concat()));
+    let mut cert_faux = cert;
+    cert_faux[0] ^= 1;
+    let cas: Vec<CasScellement> = vec![
+        ("un_octet_de_trop", pleine, ik, pk_b.clone(), cert),
+        (
+            "welcome_vide",
+            Demande {
+                welcome: vec![],
+                ..base.clone()
+            },
+            ik,
+            pk_b.clone(),
+            cert,
+        ),
+        (
+            "message_trop_long",
+            Demande {
+                message: "a".repeat(201),
+                ..base.clone()
+            },
+            ik,
+            pk_b.clone(),
+            cert,
+        ),
+        (
+            "message_lien",
+            Demande {
+                message: "www.exemple.fr".into(),
+                ..base.clone()
+            },
+            ik,
+            pk_b.clone(),
+            cert,
+        ),
+        ("certificat_faux", base.clone(), ik, pk_b.clone(), cert_faux),
+        ("cle_substituee", base.clone(), ik, pk_a.clone(), cert_a),
+        ("cle_substituee_cert_b", base.clone(), ik, pk_a, cert),
+        (
+            "ik_attendue_autre",
+            base.clone(),
+            a.ik(),
+            pk_b.clone(),
+            cert,
+        ),
+        ("cle_courte", base.clone(), ik, pk_b[1..].to_vec(), cert),
+        ("cle_longue", base, ik, [&pk_b[..], &[0]].concat(), cert),
+    ];
     Value::Array(
         cas.into_iter()
-            .map(|(label, d, pk)| {
+            .map(|(label, d, ik, pk, cert)| {
                 json!({
                     "label": label,
                     "demande": demande_json(&d),
+                    "ik": hex(&ik),
                     "cle_demandes": hex(&pk),
-                    "error": sceller_demande(&d, &pk).unwrap_err().to_string(),
+                    "cert": hex(&cert),
+                    "error": sceller_demande(&d, &ik, &pk, &cert).unwrap_err().to_string(),
                 })
             })
             .collect(),
@@ -623,9 +673,9 @@ fn build(ancien: Option<&Value>) -> Value {
         "about".into(),
         "Demande de contact Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). \
 Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(ikm, 32) = graine X-Wing) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). \
-Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue AVANT de sceller ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
+Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
 Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
-Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; sinon « entree_invalide ». verifier_demande : entrée valide ET entrée.ik = demande.ik. \
+Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande : entrée valide ET entrée.ik = demande.ik ; entrée vide ou fausse : même erreur, la demande reste affichée « non vérifié ». \
 Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
 Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD vide. \
 Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. \
@@ -775,8 +825,13 @@ fn vecteurs_demande() {
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
     }
     for c in v["refus_scellement"].as_array().unwrap() {
-        let e =
-            sceller_demande(&demande_de(&c["demande"]), &unhex(s(&c["cle_demandes"]))).unwrap_err();
+        let e = sceller_demande(
+            &demande_de(&c["demande"]),
+            &arr(&c["ik"]),
+            &unhex(s(&c["cle_demandes"])),
+            &arr(&c["cert"]),
+        )
+        .unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
     }
     for c in v["qr"].as_array().unwrap() {
@@ -801,10 +856,11 @@ fn vecteurs_demande() {
 fn demande_rejouee_meme_empreinte() {
     let b = cle("graine/b");
     let (_, d) = demandes().remove(0);
-    let blob = sceller_demande(&d, &cle_demandes_publique(&b).unwrap()).unwrap();
+    let pk = cle_demandes_publique(&b).unwrap();
+    let blob = sceller_demande(&d, &b.ik(), &pk, &cert_b()).unwrap();
     let (_, e1) = ouvrir_demande(&b, &blob).unwrap();
     let (_, e2) = ouvrir_demande(&b, &blob).unwrap();
     assert_eq!(e1, e2);
-    let autre = sceller_demande(&d, &cle_demandes_publique(&b).unwrap()).unwrap();
+    let autre = sceller_demande(&d, &b.ik(), &pk, &cert_b()).unwrap();
     assert_ne!(ouvrir_demande(&b, &autre).unwrap().1, e1);
 }

@@ -186,9 +186,9 @@ Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire sig
 
 **Format** :
 - Clé de demandes : `ikm` = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis `DeriveKeyPair(ikm)` du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(`ikm`, 32) = graine X-Wing). Clé publique : 1 216 octets. Clé statique : pas de confidentialité persistante des demandes (rotation prévue à l'étape 2).
-- Certificat de la clé de demandes : `sig` = Ed25519(`IK`, « shhgone/v1/cle-demandes » ‖ clé de demandes). L'expéditeur le vérifie (`verify_strict`, clé de 1 216 octets exactement, `IK` attendue) **avant** de sceller ; sinon `cle_demandes_invalide`.
+- Certificat de la clé de demandes : `sig` = Ed25519(`IK`, « shhgone/v1/cle-demandes » ‖ clé de demandes). `sceller_demande(demande, ik_b, cle_demandes_b, cert_b)` le vérifie lui-même (`verify_strict`, clé de 1 216 octets exactement, `IK` attendue) avant tout autre contrôle : il n'y a pas d'autre chemin de scellement ; sinon `cle_demandes_invalide`.
 - Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ `s_boite` (32))[..16].
-- Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ `ik` (32) ‖ jour (u32 gros-boutiste) ‖ `sig` (64), `sig` = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour), `verify_strict` ; sinon `entree_invalide`. La section `entrees` donne la graine de serveur des vecteurs : le serveur Go doit produire les mêmes octets. `verifier_demande` : entrée valide **et** `ik` de l'entrée = `ik` de la demande.
+- Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ `ik` (32) ‖ jour (u32 gros-boutiste) ‖ `sig` (64), `sig` = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour), `verify_strict` ; pseudo refusé si `preparer_texte` le changerait (contrôle, inversion de sens, étiquette, blancs autour, forme non NFC) ou s'il garde un saut de ligne ; sinon `entree_invalide`. La section `entrees` donne la graine de serveur des vecteurs : le serveur Go doit produire les mêmes octets. `verifier_demande` : entrée valide **et** `ik` de l'entrée = `ik` de la demande. Entrée vide ou fausse : même erreur ; l'interface montre « non vérifié » sans rejeter la demande.
 - Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ `ik` de l'expéditeur), comparée à temps constant.
 - Demande scellée, 16 384 octets toujours : `enc` (1 120) ‖ chiffré (15 248 + 16). HPKE RFC 9180, mode base, KEM X-Wing, HKDF-SHA-384, AES-256-GCM (HPKE de la suite 0x004E), `info` = « shhgone/v1/demande/scellee », AAD vide.
 - Clair, 15 248 octets : version (`0x01`) ‖ `ik` (32) ‖ présence de la preuve QR (`0x00` ou `0x01`) ‖ preuve (32 ; zéros si absente) ‖ longueur (u16 gros-boutiste) ‖ entrée signée (vide permis : pseudo « non vérifié ») ‖ longueur (u16) ‖ Welcome MLS (non vide) ‖ longueur (u16) ‖ message (UTF-8) ‖ zéros jusqu'au bout. Lecture stricte ; sinon `demande_invalide`, sans détail. **Rien n'est authentifié par l'ouverture seule** : `ik`, entrée, message et preuve ne valent qu'après `verifier_demande` **et** l'entrée dans la conversation par le Welcome avec `ik_attendue` = `ik` de la demande.
@@ -204,12 +204,12 @@ Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire sig
 | `boites` | `s_boite` → `boite`. |
 | `preuves_qr` | `secret`, `ik` → `preuve`. |
 | `entrees` | `serveur_graine`, `serveur_cle` ; `cas` : `pseudo_hex`, `ik`, `jour` → `octets` (pseudo de 1, 6 et 64 octets ; jours 0 et 2^32 − 1). |
-| `refus_entree` | `octets` → `entree_invalide` : vide, ± 1 octet, bit changé dans chaque champ, autre serveur, pseudo vide, de 65 octets ou non UTF-8 (signés pour de bon). |
+| `refus_entree` | `octets` → `entree_invalide` : vide, ± 1 octet, bit changé dans chaque champ, autre serveur, pseudo vide, de 65 octets, non UTF-8, avec un contrôle ou une inversion de sens (signés pour de bon). |
 | `messages` | `in_hex` → `out_hex` ou `error`. |
 | `ouvertures` | Demande scellée (aléatoire) pour la clé de « graine/b » (`blob_b64u`) → `demande` ouverte (dont `preuve_qr`, `null` si absente) et `empreinte` ; avec et sans preuve, sans message ni entrée, clair rempli à l'octet près. |
 | `verifications` | `demande` → `entree` (`verifier_demande`) ou `entree_invalide` (entrée vide, entrée valide d'une autre `IK`). |
 | `refus_ouverture` | Demande n° `ouverture`, octet `xor_octet` changé par XOR `xor` (dont le bit haut du dernier octet de `enc`), taille changée (`longueur`), ou autre `graine` → `demande_invalide`. |
-| `refus_scellement` | `demande`, `cle_demandes` → `error` (refus avant tout chiffrement). |
+| `refus_scellement` | `demande`, `ik`, `cle_demandes`, `cert` → `error` (refus avant tout chiffrement) : certificat faux, clé substituée (avec son certificat ou celui de B), autre `IK` attendue, clé de mauvaise taille (`cle_demandes_invalide`) ; un octet de trop (`trop_grand`), Welcome vide (`demande_invalide`), message hors règle. |
 | `qr` | `graine`, `boite`, `secret` → `qr`. |
 | `refus_qr` | `qr` → `invitation_invalide` : vide, préfixe seul, absent, en majuscules, autre version, espace, saut de ligne, bourrage, alphabet standard, bits de bourrage non nuls, 63 et 65 octets, `ik` hors de la courbe. |
 

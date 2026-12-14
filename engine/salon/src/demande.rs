@@ -11,8 +11,8 @@
 //!   pas de confidentialité persistante pour les demandes (qui obtient un jour la graine d'identité
 //!   ouvre toutes les demandes gardées) ; rotation prévue à l'étape 2.
 //! - **Certificat de la clé de demandes** : sig = Ed25519(`IK`, « shhgone/v1/cle-demandes » ‖ clé
-//!   de demandes) (64 octets). L'expéditeur DOIT appeler `verifier_cle_demandes` avec l'`IK` qu'il
-//!   attend avant `sceller_demande` : sinon le serveur pourrait substituer sa propre clé.
+//!   de demandes) (64 octets). `sceller_demande` le vérifie lui-même avec l'`IK` attendue (seul
+//!   chemin de scellement) : le serveur ne peut pas substituer sa propre clé.
 //! - **Boîte de demandes** : identifiant de 16 octets = SHA-256(« shhgone/v1/boite-demandes » ‖
 //!   `s_boite`)[..16], `s_boite` (32) étant un secret du compte.
 //! - **Entrée d'annuaire signée** (faite par le serveur) : longueur du pseudo (u8) ‖ pseudo (UTF-8,
@@ -246,8 +246,9 @@ pub(crate) fn enonce_entree(pseudo: &[u8], ik: &[u8; 32], jour: u32) -> Vec<u8> 
 }
 
 /// Lit et vérifie une entrée d'annuaire signée par la clé du serveur (`verify_strict`). Refus
-/// (`entree_invalide`) : taille, pseudo vide, de plus de 64 octets ou non UTF-8, clé du serveur
-/// hors de la courbe, signature fausse.
+/// (`entree_invalide`) : taille, pseudo vide, de plus de 64 octets ou non UTF-8, pseudo que
+/// `preparer_texte` changerait (contrôle, inversion de sens, étiquette, blancs autour, forme non
+/// NFC) ou qui garde un saut de ligne, clé du serveur hors de la courbe, signature fausse.
 pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<EntreeSignee> {
     let refus = Error::EntreeInvalide;
     let (&l, reste) = octets.split_first().ok_or(refus)?;
@@ -267,7 +268,14 @@ pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<Entre
             &Signature::from_bytes(sig),
         )
         .map_err(|_| refus)?;
+    // Même filtre que le texte d'un message (`preparer_texte`) : un pseudo signé qui porte un
+    // contrôle, une inversion de sens, une étiquette ou des blancs autour est refusé.
     let pseudo = core::str::from_utf8(pseudo).map_err(|_| refus)?;
+    if preparer_texte(pseudo).ok().as_deref() != Some(pseudo)
+        || pseudo.chars().any(char::is_control)
+    {
+        return Err(refus);
+    }
     Ok(EntreeSignee {
         pseudo: pseudo.to_owned(),
         ik: *ik,
@@ -276,8 +284,10 @@ pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<Entre
 }
 
 /// Vérifie l'entrée signée d'une demande ouverte : signée par le serveur **et** pour l'`ik` de la
-/// demande ; sinon `entree_invalide` (entrée vide comprise : pseudo « non vérifié »). Ne suffit
-/// pas seule : voir `Demande`.
+/// demande ; sinon `entree_invalide`. Une entrée **vide** et une entrée **fausse** (signature,
+/// format, autre `ik`) rendent la **même** erreur : l'interface montre alors le pseudo comme
+/// « non vérifié » **sans rejeter la demande** (qui reste soumise à `rejoindre_conversation`).
+/// Ne suffit pas seule : voir `Demande`.
 pub fn verifier_demande(d: &Demande, cle_serveur: &[u8; 32]) -> Result<EntreeSignee> {
     let e = lire_entree_signee(&d.entree_signee, cle_serveur)?;
     if e.ik != d.ik {
@@ -286,14 +296,22 @@ pub fn verifier_demande(d: &Demande, cle_serveur: &[u8; 32]) -> Result<EntreeSig
     Ok(e)
 }
 
-/// Scelle une demande pour la clé de demandes `cle_pub_b`, que l'appelant a **déjà vérifiée**
-/// (`verifier_cle_demandes` avec l'`IK` attendue). Aléa d'encapsulation tiré par le fournisseur.
-/// Le message est passé par `message_demande` : la demande ouverte porte le texte nettoyé. Refus :
-/// règle du message, Welcome vide ou clé de mauvaise taille ou illisible (`demande_invalide`),
-/// contenu qui ne tient pas dans le clair (`trop_grand`).
-pub fn sceller_demande(d: &Demande, cle_pub_b: &[u8]) -> Result<[u8; TAILLE_DEMANDE]> {
+/// Scelle une demande pour la clé de demandes `cle_pub_b` du compte `ik_b`. Le certificat
+/// `cert_b` est vérifié ici (`verifier_cle_demandes`) **avant tout** : une clé substituée (par le
+/// serveur) ou non certifiée par `ik_b` est refusée (`cle_demandes_invalide`) ; il n'y a pas
+/// d'autre chemin de scellement. Aléa d'encapsulation tiré par le fournisseur. Le message est
+/// passé par `message_demande` : la demande ouverte porte le texte nettoyé. Autres refus : règle
+/// du message, Welcome vide (`demande_invalide`), contenu qui ne tient pas dans le clair
+/// (`trop_grand`).
+pub fn sceller_demande(
+    d: &Demande,
+    ik_b: &[u8; 32],
+    cle_pub_b: &[u8],
+    cert_b: &[u8; 64],
+) -> Result<[u8; TAILLE_DEMANDE]> {
+    verifier_cle_demandes(ik_b, cle_pub_b, cert_b)?;
     let message = message_demande(&d.message)?;
-    if d.welcome.is_empty() || cle_pub_b.len() != TAILLE_CLE_DEMANDES {
+    if d.welcome.is_empty() {
         return Err(Error::DemandeInvalide);
     }
     let champs = [&d.entree_signee[..], &d.welcome[..], message.as_bytes()];
@@ -432,6 +450,12 @@ mod tests {
         [&[p.len() as u8][..], p, ik, &jour.to_be_bytes(), &sig].concat()
     }
 
+    /// Scelle pour la clé `pk`, présentée comme celle de `cle(2)` avec son certificat.
+    fn sc(d: &Demande, pk: &[u8]) -> Result<[u8; TAILLE_DEMANDE]> {
+        let b = cle(2);
+        sceller_demande(d, &b.ik(), pk, &certifier_cle_demandes(&b).unwrap())
+    }
+
     fn demande(message: &str) -> Demande {
         Demande {
             ik: cle(1).ik(),
@@ -470,29 +494,29 @@ mod tests {
         assert_eq!(pk, cle_demandes_publique(&cle(2)).unwrap());
         assert_ne!(pk, cle_demandes_publique(&cle(3)).unwrap());
         let d = demande("Salut, c'est Chloé 👋");
-        let blob = sceller_demande(&d, &pk).unwrap();
+        let blob = sc(&d, &pk).unwrap();
         let (o, empreinte) = ouvrir_demande(&b, &blob).unwrap();
         assert_eq!(o, d);
         assert_eq!(empreinte, sha256(&blob));
         // Même demande scellée deux fois : blobs et empreintes différents (aléa HPKE) ; le même
         // blob ouvert deux fois : même empreinte (demande rejouée reconnue).
-        let blob2 = sceller_demande(&d, &pk).unwrap();
+        let blob2 = sc(&d, &pk).unwrap();
         assert_ne!(blob, blob2);
         assert_eq!(ouvrir_demande(&b, &blob).unwrap().1, empreinte);
         // Message nettoyé à l'envoi ; message vide permis ; entrée signée vide permise.
         let mut d = demande("  bonjour\u{202E}  ");
         d.entree_signee.clear();
-        let (o, _) = ouvrir_demande(&b, &sceller_demande(&d, &pk).unwrap()).unwrap();
+        let (o, _) = ouvrir_demande(&b, &sc(&d, &pk).unwrap()).unwrap();
         assert_eq!(o.message, "bonjour");
         assert!(o.entree_signee.is_empty());
-        let (o, _) = ouvrir_demande(&b, &sceller_demande(&demande(""), &pk).unwrap()).unwrap();
+        let (o, _) = ouvrir_demande(&b, &sc(&demande(""), &pk).unwrap()).unwrap();
         assert_eq!(o.message, "");
         // Avec preuve QR.
         let d = Demande {
             preuve_qr: Some(preuve_qr(&[9; 16], &cle(1).ik())),
             ..demande("vu au café")
         };
-        let (o, _) = ouvrir_demande(&b, &sceller_demande(&d, &pk).unwrap()).unwrap();
+        let (o, _) = ouvrir_demande(&b, &sc(&d, &pk).unwrap()).unwrap();
         assert_eq!(o, d);
         assert!(verifier_preuve_qr(&[9; 16], &o.ik, &o.preuve_qr.unwrap()));
     }
@@ -510,7 +534,7 @@ mod tests {
             ..demande("hello")
         };
         let pk = cle_demandes_publique(&cle(2)).unwrap();
-        let (o, _) = ouvrir_demande(&cle(2), &sceller_demande(&d, &pk).unwrap()).unwrap();
+        let (o, _) = ouvrir_demande(&cle(2), &sc(&d, &pk).unwrap()).unwrap();
         assert_eq!(o, d);
         let e = verifier_demande(&o, &serveur().verifying_key().to_bytes()).unwrap();
         assert_eq!((e.pseudo.as_str(), e.ik, e.jour), ("Chloé", o.ik, JOUR));
@@ -525,36 +549,36 @@ mod tests {
     #[test]
     fn demande_taille_fixe() {
         let pk = cle_demandes_publique(&cle(2)).unwrap();
-        let petite = sceller_demande(&demande(""), &pk).unwrap();
+        let petite = sc(&demande(""), &pk).unwrap();
         // Contenu le plus grand possible : remplit le clair à l'octet près.
         let mut d = demande(&"é".repeat(MESSAGE_DEMANDE_MAX));
         d.preuve_qr = Some([7; 32]);
         let reste = TAILLE_CLAIR - EN_TETE_CLAIR - d.entree_signee.len() - d.message.len();
         d.welcome = vec![1; reste];
-        let pleine = sceller_demande(&d, &pk).unwrap();
+        let pleine = sc(&d, &pk).unwrap();
         assert_eq!(petite.len(), TAILLE_DEMANDE);
         assert_eq!(pleine.len(), TAILLE_DEMANDE);
         assert_eq!(ouvrir_demande(&cle(2), &pleine).unwrap().0, d);
         // Un octet de plus : refusé avant tout chiffrement.
         d.welcome.push(1);
-        assert_eq!(sceller_demande(&d, &pk), Err(Error::TropGrand));
+        assert_eq!(sc(&d, &pk), Err(Error::TropGrand));
         // Welcome plus grand qu'un u16.
         d.welcome = vec![1; 70_000];
-        assert_eq!(sceller_demande(&d, &pk), Err(Error::TropGrand));
+        assert_eq!(sc(&d, &pk), Err(Error::TropGrand));
         // Welcome vide : refusé.
         d.welcome.clear();
-        assert_eq!(sceller_demande(&d, &pk), Err(Error::DemandeInvalide));
+        assert_eq!(sc(&d, &pk), Err(Error::DemandeInvalide));
     }
 
     #[test]
     fn demande_message_trop_long_refuse() {
         let pk = cle_demandes_publique(&cle(2)).unwrap();
         // 200 graphèmes : permis (émoji à modificateur compté pour un) ; 201 : refusé.
-        assert!(sceller_demande(&demande(&"a".repeat(200)), &pk).is_ok());
+        assert!(sc(&demande(&"a".repeat(200)), &pk).is_ok());
         let salut = "👋🏽"; // un graphème, 8 octets
         assert!(message_demande(&salut.repeat(200)).is_ok());
         assert_eq!(
-            sceller_demande(&demande(&"a".repeat(201)), &pk),
+            sc(&demande(&"a".repeat(201)), &pk),
             Err(Error::TexteTropLong)
         );
         assert_eq!(
@@ -600,16 +624,13 @@ mod tests {
         assert_eq!(message_demande("à 10:30. ok").unwrap(), "à 10:30. ok");
         // Le refus vaut aussi au scellement.
         let pk = cle_demandes_publique(&cle(2)).unwrap();
-        assert_eq!(
-            sceller_demande(&demande("www.x.fr"), &pk),
-            Err(Error::LienInterdit)
-        );
+        assert_eq!(sc(&demande("www.x.fr"), &pk), Err(Error::LienInterdit));
     }
 
     #[test]
     fn demande_mauvaise_cle_refusee() {
         let pk = cle_demandes_publique(&cle(2)).unwrap();
-        let blob = sceller_demande(&demande("salut"), &pk).unwrap();
+        let blob = sc(&demande("salut"), &pk).unwrap();
         // Autre compte.
         assert_eq!(
             ouvrir_demande(&cle(3), &blob).unwrap_err(),
@@ -644,10 +665,7 @@ mod tests {
             Error::DemandeInvalide
         );
         // Clé publique de mauvaise taille au scellement.
-        assert_eq!(
-            sceller_demande(&demande("x"), &pk[1..]),
-            Err(Error::DemandeInvalide)
-        );
+        assert_eq!(sc(&demande("x"), &pk[1..]), Err(Error::CleDemandesInvalide));
     }
 
     /// Clairs mal formés, chiffrés pour de bon : chacun est refusé à l'ouverture.
@@ -746,6 +764,38 @@ mod tests {
         assert_eq!(verifier_cle_demandes(&y, &pk, &sig), refus);
     }
 
+    /// Le scellement vérifie lui-même le certificat : une clé substituée (par le serveur) ou un
+    /// certificat d'une autre `IK` sont refusés avant tout chiffrement.
+    #[test]
+    fn sceller_refuse_cle_non_certifiee() {
+        let (b, c) = (cle(2), cle(3));
+        let d = demande("salut");
+        let (pk_b, pk_c) = (
+            cle_demandes_publique(&b).unwrap(),
+            cle_demandes_publique(&c).unwrap(),
+        );
+        let (cert_b, cert_c) = (
+            certifier_cle_demandes(&b).unwrap(),
+            certifier_cle_demandes(&c).unwrap(),
+        );
+        let refus = Err(Error::CleDemandesInvalide);
+        // Bon chemin.
+        let blob = sceller_demande(&d, &b.ik(), &pk_b, &cert_b).unwrap();
+        assert_eq!(ouvrir_demande(&b, &blob).unwrap().0, d);
+        // Clé d'un autre compte (substituée), avec son propre certificat ou celui de B.
+        assert_eq!(sceller_demande(&d, &b.ik(), &pk_c, &cert_c), refus);
+        assert_eq!(sceller_demande(&d, &b.ik(), &pk_c, &cert_b), refus);
+        // Certificat faux, `IK` attendue autre, clé modifiée, taille fausse.
+        let mut f = cert_b;
+        f[0] ^= 1;
+        assert_eq!(sceller_demande(&d, &b.ik(), &pk_b, &f), refus);
+        assert_eq!(sceller_demande(&d, &c.ik(), &pk_b, &cert_b), refus);
+        let mut m = pk_b.clone();
+        m[0] ^= 1;
+        assert_eq!(sceller_demande(&d, &b.ik(), &m, &cert_b), refus);
+        assert_eq!(sceller_demande(&d, &b.ik(), &pk_b[1..], &cert_b), refus);
+    }
+
     #[test]
     fn preuve_qr_et_boite() {
         let (s, ik) = ([3; 16], cle(1).ik());
@@ -804,6 +854,22 @@ mod tests {
         assert_eq!(lire_entree_signee(&o[1..], &pub_s), refus);
         assert_eq!(lire_entree_signee(&[&o[..], &[0]].concat(), &pub_s), refus);
         assert_eq!(lire_entree_signee(&[], &pub_s), refus);
+        // Pseudo signé qui contient un contrôle, une inversion de sens, une étiquette, un saut de
+        // ligne ou des blancs autour (même filtre que `preparer_texte`).
+        for p in [
+            "a\u{0007}b",
+            "a\u{202E}b",
+            "a\u{E0041}b",
+            "a\nb",
+            " ab",
+            "a\u{2066}",
+        ] {
+            assert_eq!(
+                lire_entree_signee(&entree(p, &ik, JOUR, &sk), &pub_s),
+                refus,
+                "{p:?}"
+            );
+        }
         // verifier_demande : entrée valide d'une autre IK, ou vide.
         let mut d = demande("x");
         verifier_demande(&d, &pub_s).unwrap();
