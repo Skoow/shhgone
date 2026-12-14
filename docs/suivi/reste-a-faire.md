@@ -45,9 +45,13 @@ Captures : `web/ui-e2e/revue.spec.ts` (SHH_REVUE=1). Lots 1 à 3 faits et pouss�
   serveur Go écrit avant ses gestionnaires (400, 431) et à ses propres 413/502.
 - [x] Notes vocales des salons (point 12) : 3 notes en cours au plus par place, 60 commencées par heure
   et par connexion (180 par /48) ; toujours hors des budgets d'octets (14 décembre).
-- [ ] Propriétaire : réexamen des 5 exceptions Rust (date limite du 11 décembre dépassée ; aucune correction
-  possible tant qu'OpenMLS n'avance pas) : nouvelle date dans `engine/.cargo/audit.toml` et
+- [x] Réexamen des 5 exceptions Rust (14 décembre) : aucun correctif atteignable avec OpenMLS 0.9.2 (seule
+  la préversion 0.10.0-rc.2 avance) ; nouvelle date le 15 janvier 2027 dans `engine/.cargo/audit.toml` et
   `deploy/osv-exceptions.txt`.
+- [ ] Propriétaire : `libcrux-sha3` 0.0.10 est compilé et exécuté dans le salon (dépendance obligatoire de
+  hpke-rs 0.7.0 : SHAKE256 de la dérivation des clés HPKE X-Wing de la suite 0x004E), contrairement à
+  « libcrux non utilisé » (revue du 1er décembre) et à la règle « jamais libcrux » ; hpke-rs 0.8 le garde
+  (0.0.13). Décider : exception écrite, ou correctif à proposer en amont.
 - [ ] Propriétaire : `altcha-lib-go` v1 a une faille (GO-2026-7011) dans une fonction que nous n'appelons pas ;
   passer à la v2 après revue de chaîne d'approvisionnement.
 - [ ] Propriétaire : anciennes branches encore sur GitHub (`plan-1-*`, `plan-2-ecrans`, 3 branches Dependabot,
