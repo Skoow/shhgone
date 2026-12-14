@@ -52,8 +52,11 @@ Captures : `web/ui-e2e/revue.spec.ts` (SHH_REVUE=1). Lots 1 à 3 faits et pouss�
   hpke-rs 0.7.0 : SHAKE256 de la dérivation des clés HPKE X-Wing de la suite 0x004E), contrairement à
   « libcrux non utilisé » (revue du 1er décembre) et à la règle « jamais libcrux » ; hpke-rs 0.8 le garde
   (0.0.13). Décider : exception écrite, ou correctif à proposer en amont.
-- [ ] Propriétaire : `altcha-lib-go` v1 a une faille (GO-2026-7011) dans une fonction que nous n'appelons pas ;
-  passer à la v2 après revue de chaîne d'approvisionnement.
+- [ ] Propriétaire : `altcha-lib-go` v1 a une faille (GO-2026-7011) dans une fonction que nous n'appelons pas
+  (`govulncheck` : 0 appel). Revue du 14 décembre (`docs/conception/revues/2026-12-14-revue-altcha-v2.md`) :
+  la v2 est un autre protocole (format du défi et de la solution incompatible avec le site) ; passage refusé.
+  À décider : retirer la dépendance (deux calculs SHA-256 et HMAC-SHA-256 de la bibliothèque standard,
+  même format, vecteur figé ; recommandé) ou garder la v1.0.0 avec une exception datée.
 - [ ] Propriétaire : anciennes branches encore sur GitHub (`plan-1-*`, `plan-2-ecrans`, 3 branches Dependabot,
   branche locale `s3-paypal-connu`) : elles gardent l'historique d'avant le 2 décembre ; à supprimer.
 
