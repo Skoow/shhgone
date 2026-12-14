@@ -276,7 +276,7 @@ jours_jusqua() {
 
 # Les cas de urgence.sh (liste fixe, comparée par ses essais à « urgence.sh --cas »).
 # shellcheck disable=SC2034 # lue par les essais (test-alerte.sh), qui la comparent à « urgence.sh --cas »
-CAS_URGENCE="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase pieges traces enquete"
+CAS_URGENCE="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase reglages pieges traces enquete"
 
 # cas_de <clé> : le cas de urgence.sh de cette clé d'alerte (table du §6) ; rien pour « retabli »
 # et « bilan ». Les clés « bientot » prennent le cas de la clé sans ce suffixe.
@@ -297,6 +297,7 @@ cas_de() {
 	ssh | ssh-non-envoye) echo ssh-inconnue ;;
 	pieges-non-poses) echo pieges ;;
 	phrase-absente) echo phrase ;;
+	reglages) echo reglages ;;
 	couper-volontaire) echo remettre ;;
 	traces) echo traces ;;
 	esac
@@ -884,7 +885,7 @@ if [ -n "${SHH_SERVEUR_ECHEANCE:-}" ]; then
 		envoyer hebergement $HEURE "La location du serveur se termine dans $jours_serv jour(s)." "Shhgone URGENT : location du serveur" \
 			"Renouvelle-la maintenant : sinon tout est effacé."
 	elif [ "$jours_serv" -lt 45 ]; then
-		envoyer hebergement-bientot $SEMAINE "la location du serveur se termine dans $jours_serv jours : renouvellement automatique et moyen de paiement à vérifier, puis SHH_SERVEUR_ECHEANCE à mettre à jour"
+		envoyer hebergement-bientot $SEMAINE "la location du serveur se termine dans $jours_serv jours : renouvellement automatique et moyen de paiement à vérifier, puis la nouvelle fin à noter (urgence.sh reglages)"
 	fi
 fi
 
@@ -1221,7 +1222,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		*) v av "Nom de domaine : verrou de transfert illisible (RDAP)" domaine ;;
 		esac
 		if ! [[ ${jours_serv:-} =~ ^-?[0-9]+$ ]]; then
-			v av "Hébergement : échéance non renseignée (SHH_SERVEUR_ECHEANCE dans deploy/.env)" hebergement-bientot
+			v av "Hébergement : échéance non renseignée (fin de la location)" reglages
 		else
 			t="Hébergement : fin de la location le $SHH_SERVEUR_ECHEANCE ($jours_serv jours)"
 			if [ "$jours_serv" -lt 7 ]; then v ko "$t" hebergement; elif [ "$jours_serv" -lt 45 ]; then v av "$t" hebergement-bientot; else v ok "$t"; fi
@@ -1236,7 +1237,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			if grep -q 'accounturi=' <<<"$caa"; then
 				v ok "CAA : présent, lié au compte ACME"
 			elif [ -n "$caa" ]; then
-				v av "CAA : présent, pas encore lié au compte ACME (accounturi, §1)" dns
+				v av "CAA : présent, pas encore lié au compte ACME (enregistrement à poser chez le registraire)" reglages
 			else
 				v ko "CAA : absent" dns
 			fi
@@ -1247,7 +1248,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 				[[ $sel =~ ^[A-Za-z0-9._-]+$ ]] || continue
 				if dg TXT "$sel._domainkey.$SHH_DOMAIN" | grep -q 'p='; then dkim=$sel && break; fi
 			done
-			if [ -n "$dkim" ]; then v ok "DKIM : présent (sélecteur $dkim)"; else v av "DKIM : introuvable (sélecteur de ton fournisseur dans SHH_ALERTE_DKIM_SELECTEURS)" dns; fi
+			if [ -n "$dkim" ]; then v ok "DKIM : présent (sélecteur $dkim)"; else v av "DKIM : introuvable (à activer chez ton fournisseur d'e-mail, puis noter son sélecteur)" reglages; fi
 		else
 			v av "DNS (DNSSEC, CAA, SPF, DKIM, DMARC) : non vérifié (dig absent ; deploy.sh l'installe)"
 		fi

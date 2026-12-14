@@ -470,7 +470,7 @@ Les alertes urgentes restent immédiates (toutes les 15 min, et l'alerte SSH à 
 
 **Pas d'e-mail le lundi = alerte** : la machine, son minuteur ou son envoi ne marche plus, ou quelqu'un l'a coupé. Regarder le dernier passage de `verifier-site.yml` sur GitHub (le site répond-il ? `sonde.yml` est éteinte), puis se connecter et lancer `sudo deploy/etat.sh` ; en cas de doute : `sudo /opt/shhdrop/deploy/urgence.sh integrite` (« Que faire si une alerte d'intégrité arrive »).
 
-DKIM : le bilan essaie les sélecteurs courants (`default`, `google`, `selector1`, `selector2`, `k1`, `mail`, `dkim`, `protonmail`, `s1`, `s2`) ; si celui de ton fournisseur d'e-mail est autre, l'écrire dans `deploy/.env` : `SHH_ALERTE_DKIM_SELECTEURS=<sélecteur>`.
+DKIM : le bilan essaie les sélecteurs courants (`default`, `google`, `selector1`, `selector2`, `k1`, `mail`, `dkim`, `protonmail`, `s1`, `s2`) ; si celui de ton fournisseur d'e-mail est autre (OVH : `ovhmo<numéro>-selector1`, affiché quand on active DKIM dans l'espace client), le noter avec `sudo /opt/shhdrop/deploy/urgence.sh reglages`.
 
 #### Jeton GitHub en lecture seule (partie GitHub du bilan)
 
@@ -593,6 +593,7 @@ Elle ouvre chaque vraie alerte (en haut, à droite de la gravité ; dans la vers
 | `ssh-inconnue` | ligne « Pas toi ? » de l'e-mail de connexion SSH, « connexion SSH non signalée à temps » | clés autorisées (numéro, empreinte, nom), connexions de la semaine ; te demande le numéro de la clé qui n'est pas à toi (Entrée : aucune) : désignée, c'est une compromission présumée, traitée par le cas `integrite` (traces d'abord) ; le retrait n'est proposé qu'ensuite, et seulement s'il y a plus d'une clé (jamais la dernière : tu ne pourrais plus te connecter) |
 | `restauration` | (à la main ; plus de rappel mensuel depuis le 8 décembre 2026) | rappelle l'essai de restauration sur une autre machine (§12.5) |
 | `phrase` | — | phrase de reconnaissance (plus haut) |
+| `reglages` | — | réglages du bilan sans éditer `deploy/.env` : fin de la location du serveur (`SHH_SERVEUR_ECHEANCE`) et sélecteurs DKIM (`SHH_ALERTE_DKIM_SELECTEURS`), après « oui », puis la base d'intégrité refaite avec cette seule différence ; donne aussi l'enregistrement CAA à poser chez le registraire, lu dans le compte ACME de Caddy (jamais sa clé ni son adresse de contact) |
 | `pieges` | — | `pieges` (ou `pieges liste`), `pieges poser` (plus bas, « Pièges ») |
 | `traces` | ligne TRACES du bilan | `traces`, `traces effacer` (plus bas) |
 | `enquete` | — | `enquete`, `enquete --depuis AAAA-MM-JJ` (plus bas, « Enquête et enregistrement des commandes ») |

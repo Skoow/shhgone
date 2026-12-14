@@ -95,7 +95,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 depot=$(cd "$here/.." && pwd)
 
 # Liste fixe, égale à CAS_URGENCE de alerte.sh (comparées par test-urgence.sh).
-CAS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase pieges traces enquete"
+CAS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase reglages pieges traces enquete"
 
 usage() {
 	{
@@ -1391,7 +1391,7 @@ cas_domaine() {
 		"Échéance de la location du serveur : ${SHH_SERVEUR_ECHEANCE:-non notée}" \
 		"Rien n'est faisable sur le serveur :" \
 		"  - domaine : renouvelle-le chez le registraire ; vérifie que le DNS pointe ici (sinon : détournement ?) ;" \
-		"  - serveur : renouvelle la location chez l'hébergeur, puis mets SHH_SERVEUR_ECHEANCE à jour dans deploy/.env."
+		"  - serveur : renouvelle la location chez l'hébergeur, puis note la nouvelle fin : sudo $depot/deploy/urgence.sh reglages."
 	resultat 1
 }
 
@@ -1510,7 +1510,7 @@ cas_ssh_inconnue() {
 }
 
 cas_phrase() {
-	local p1="" p2="" tmp l c=0 f env_reel s d_avant d_apres q
+	local p1="" p2="" tmp l c=0 d_avant
 	titre "Phrase de reconnaissance (SHH_ALERTE_PHRASE)"
 	if grep -q '^SHH_ALERTE_PHRASE=' "$env_file"; then dire "Une phrase est posée : elle sera remplacée."; else dire "Aucune phrase posée."; fi
 	dire "Elle ouvre chaque vraie alerte ; elle n'est jamais dans le dépôt. Saisie masquée, deux fois." \
@@ -1570,8 +1570,14 @@ cas_phrase() {
 	fi
 	p1=""
 	dire "Phrase écrite dans deploy/.env (jamais affichée)."
-	# Nouvelle base : seulement cette différence, passée telle quelle (refaire refuse si la liste
-	# du moment en contient une autre).
+	refaire_base_env "$d_avant" "phrase de reconnaissance"
+}
+
+# refaire_base_env <droits d'avant> <raison> : après une écriture de deploy/.env par ce script,
+# nouvelle base d'intégrité avec cette seule différence, passée telle quelle (refaire refuse si
+# la liste du moment en contient une autre), après « oui ».
+refaire_base_env() {
+	local d_avant=$1 raison=$2 env_reel d_apres q f s
 	env_reel=$(cd "$(dirname -- "$env_file")" && pwd -P)/${env_file##*/}
 	# Format réel d'integrite.sh (entrees) : droits changés → « changé-droits », sinon « changé ».
 	d_apres=$(stat -L -c %a -- "$env_file" 2>/dev/null || true)
@@ -1579,13 +1585,13 @@ cas_phrase() {
 	dire "Liste à accepter dans la nouvelle base d'intégrité :" "- $q : $env_reel"
 	if ! confirmer "Refaire la base d'intégrité avec cette seule différence ?"; then
 		# Jamais de refaire en aveugle conseillé (A1) : avec la seule ligne affichée (--attendu).
-		dire "Base NON refaite : le contrôle de la nuit signalera deploy/.env. Plus tard (README §4, « Intégrité du serveur ») : écris dans un fichier la seule ligne « $q : $env_reel », puis sudo $depot/deploy/integrite.sh refaire --attendu <fichier> \"phrase de reconnaissance\""
+		dire "Base NON refaite : le contrôle de la nuit signalera deploy/.env. Plus tard (README §4, « Intégrité du serveur ») : écris dans un fichier la seule ligne « $q : $env_reel », puis sudo $depot/deploy/integrite.sh refaire --attendu <fichier> \"$raison\""
 		return 0
 	fi
 	f=$(mktemp)
 	tmp_a_effacer=$f
 	printf '%s : %s\n' "$q" "$env_reel" >"$f"
-	if s=$(script INTEGRITE integrite.sh refaire --attendu "$f" "phrase de reconnaissance"); then
+	if s=$(script INTEGRITE integrite.sh refaire --attendu "$f" "$raison"); then
 		dire "$s"
 	else
 		dire "$s" "Base NON refaite : une autre différence est apparue. Suite : sudo $depot/deploy/urgence.sh integrite"
@@ -1593,6 +1599,93 @@ cas_phrase() {
 	fi
 	rm -f -- "$f"
 	tmp_a_effacer=""
+}
+
+# compte_acme : l'URI du compte ACME de Caddy (Let's Encrypt), lue dans son fichier de compte
+# (jamais la clé, jamais l'adresse de contact) ; rien si introuvable.
+compte_acme() {
+	local j u
+	for j in "$root"/caddy/caddy/acme/acme-v02.api.letsencrypt.org-directory/users/*/*.json \
+		"$root"/caddy/acme/acme-v02.api.letsencrypt.org-directory/users/*/*.json; do
+		[ -f "$j" ] && [ ! -L "$j" ] || continue
+		u=$(grep -oE '"location": ?"https://acme-v02\.api\.letsencrypt\.org/acme/acct/[0-9]{1,20}"' -- "$j" 2>/dev/null |
+			grep -oE 'https://[^"]+' | sed -n 1p) || u=""
+		if [ -n "$u" ]; then
+			printf '%s\n' "$u"
+			return 0
+		fi
+	done
+	return 0
+}
+
+# reglages : les réglages du bilan du lundi dans deploy/.env (fin de la location du serveur,
+# sélecteurs DKIM), sans éditer le fichier à la main ; puis la base d'intégrité refaite avec
+# cette seule différence ; et l'enregistrement CAA à poser chez le registraire. Aucun secret.
+cas_reglages() {
+	local c=0 ech="" sel="" acme tmp l d_avant
+	titre "Réglages du bilan (deploy/.env)"
+	dire "Fin de la location du serveur : ${SHH_SERVEUR_ECHEANCE:-non notée}" \
+		"Sélecteurs DKIM : ${SHH_ALERTE_DKIM_SELECTEURS:-non notés (sélecteurs courants essayés)}"
+	acme=$(compte_acme)
+	if [ -n "$acme" ]; then
+		dire "CAA, à poser chez le registraire (zone de ${SHH_DOMAIN:-ton domaine}, à la place de l'ancien « issue ») :" \
+			"  0 issue \"letsencrypt.org; accounturi=$acme\"" \
+			"  0 issuewild \";\""
+	else
+		dire "CAA : compte ACME introuvable (pas encore de certificat ?) : relance plus tard."
+	fi
+	if [ "$lecture_seule" = 0 ]; then
+		controle_integrite || c=$?
+		case $c in
+		1)
+			dire "$integ_sortie" "D'autres différences existent déjà : rien n'est écrit. D'abord : sudo $depot/deploy/urgence.sh integrite"
+			resultat 1
+			return 0
+			;;
+		2)
+			integrite_impossible
+			return 0
+			;;
+		esac
+	fi
+	confirmer "Changer ces réglages maintenant ?" || return 0
+	IFS= read -r -p "Fin de la location du serveur, AAAA-MM-JJ (Entrée : inchangée) : " ech || true
+	IFS= read -r -p "Sélecteurs DKIM de ton fournisseur, séparés par une espace (Entrée : inchangés) : " sel || true
+	if [ -n "$ech" ] && ! { [[ $ech =~ ^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ ]] && [ "$(date -u -d "$ech" +%F 2>/dev/null)" = "$ech" ]; }; then
+		dire "Date refusée (attendu : AAAA-MM-JJ, une vraie date) : rien n'est écrit."
+		resultat 1
+		return 0
+	fi
+	if [ -n "$sel" ] && ! [[ ${#sel} -le 200 && $sel =~ ^[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*$ ]]; then
+		dire "Sélecteurs refusés (lettres, chiffres, . _ -, séparés par une espace) : rien n'est écrit."
+		resultat 1
+		return 0
+	fi
+	if [ -z "$ech$sel" ]; then
+		dire "Rien de changé."
+		return 0
+	fi
+	d_avant=$(stat -L -c %a -- "$env_file" 2>/dev/null || true)
+	tmp=$(mktemp -- "$(dirname -- "$env_file")/.env.XXXXXX")
+	tmp_a_effacer=$tmp
+	if ! {
+		while IFS= read -r l || [ -n "$l" ]; do
+			if [ -n "$ech" ] && [[ $l =~ ^(export[[:space:]]+)?SHH_SERVEUR_ECHEANCE= ]]; then continue; fi
+			if [ -n "$sel" ] && [[ $l =~ ^(export[[:space:]]+)?SHH_ALERTE_DKIM_SELECTEURS= ]]; then continue; fi
+			printf '%s\n' "$l"
+		done <"$env_file" >"$tmp" &&
+			{ [ -z "$ech" ] || printf 'SHH_SERVEUR_ECHEANCE=%s\n' "$ech" >>"$tmp"; } &&
+			{ [ -z "$sel" ] || printf "SHH_ALERTE_DKIM_SELECTEURS='%s'\n" "$sel" >>"$tmp"; }
+	} || ! remplacer_fichier "$tmp" "$env_file"; then
+		rm -f -- "$tmp"
+		tmp_a_effacer=""
+		dire "deploy/.env impossible à réécrire : rien n'est changé."
+		resultat 1
+		return 0
+	fi
+	[ -z "$ech" ] || dire "Fin de la location notée : $ech"
+	[ -z "$sel" ] || dire "Sélecteurs DKIM notés : $sel"
+	refaire_base_env "$d_avant" "réglages du bilan"
 }
 
 cas_traces() { # [effacer]
@@ -2424,6 +2517,7 @@ signalements) cas_signalements ;;
 ssh-inconnue) cas_ssh_inconnue ;;
 restauration) cas_restauration ;;
 phrase) cas_phrase ;;
+reglages) cas_reglages ;;
 traces) cas_traces "$@" ;;
 pieges) cas_pieges "$@" ;;
 enquete) cas_enquete "$@" ;;

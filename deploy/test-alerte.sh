@@ -783,7 +783,7 @@ grep -q "impossible (SMTP)" "$work/courriel-rate.err" || ko "courriel-rate : con
 unset SHH_COURRIEL_ENVOI
 
 # 11. Modèle des e-mails de problème (conception 2026-12-08, §5, §6, §10).
-CAS_ATTENDUS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase pieges traces enquete"
+CAS_ATTENDUS="hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine materiel systeme signalements ssh-inconnue restauration phrase reglages pieges traces enquete"
 depot=$(cd "$here/.." && pwd)
 # La liste des cas est dans une seule variable de alerte.sh (comparée à « urgence.sh --cas »).
 cas_script=$(sed -n 's/^CAS_URGENCE="\(.*\)"$/\1/p' "$here/alerte.sh")
@@ -1038,7 +1038,7 @@ haut=$(awk '/^Résumé$/ {d = 1; next} /^Détails$/ {d = 0} d' "$t")
 for frag in "Sauvegarde :" "Mémoire :" "mise(s) à jour de sécurité" "Redémarrage nécessaire" "DKIM : introuvable" "Disque des données :" "disque système à"; do
 	[ "$(grep -c -- "$frag" "$t")" = 1 ] || ko "premier : « $frag » dit $(grep -c -- "$frag" "$t") fois dans le texte"
 done
-for cas in sauvegarde materiel domaine; do
+for cas in sauvegarde materiel reglages; do
 	[ "$(grep -c "urgence\.sh $cas\$" <<<"$haut")" = 1 ] || ko "premier : commande « $cas » absente du bloc du haut"
 done
 # Une commande par cas, sans doublon (deux points systeme, deux points disque).

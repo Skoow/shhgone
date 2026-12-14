@@ -246,7 +246,7 @@ cp "$work/env.sauve" "$dep/deploy/.env"
 mkdir -p "$donnees/urgence/20260101-000000"
 for integ in propre b c; do
 	for cas in hors-ligne volume redemarre integrite couper remettre disque sauvegarde certificat domaine \
-		materiel systeme signalements ssh-inconnue restauration phrase traces "traces effacer" enquete pieges "pieges poser"; do
+		materiel systeme signalements ssh-inconnue restauration phrase reglages traces "traces effacer" enquete pieges "pieges poser"; do
 		for e in 'o\n' 'ouii\n' ' non \n' '\n' -; do
 			modes_defaut
 			mode integ "$integ"
@@ -260,6 +260,7 @@ for integ in propre b c; do
 			[ "$(dossiers_traces | wc -l)" = 1 ] || ko "refus_sans_oui ($cas, $integ, « $e ») : traces écrites ou effacées"
 			[ ! -e "$work/etat/couper-volontaire" ] || ko "refus_sans_oui ($cas) : drapeau couper-volontaire écrit"
 			! grep -q SHH_ALERTE_PHRASE "$dep/deploy/.env" || ko "refus_sans_oui ($cas) : phrase écrite"
+			! grep -qE '^SHH_(SERVEUR_ECHEANCE|ALERTE_DKIM_SELECTEURS)=' "$dep/deploy/.env" || ko "refus_sans_oui ($cas) : réglage écrit"
 		done
 	done
 done
@@ -610,6 +611,75 @@ modes_defaut
 lancer 'oui\nlune verte 9\nlune verte 9\nnon\n' phrase
 ! appele refaire || ko "phrase_non : refaire sans le second oui"
 dit "refaire --attendu" || ko "phrase_non : suite sans --attendu (refaire en aveugle conseillé)"
+cp "$work/env.sauve" "$dep/deploy/.env"
+rm -rf "$donnees/urgence" "$work/etat"
+
+# reglages : fin de la location et sélecteurs DKIM écrits dans deploy/.env, puis refaire avec
+# cette seule différence ; CAA donné depuis le compte ACME de Caddy (jamais l'adresse de contact).
+acme_d="$donnees/caddy/caddy/acme/acme-v02.api.letsencrypt.org-directory/users/default"
+mkdir -p "$acme_d"
+printf '{"status":"valid","contact":["mailto:contact-secret@exemple.test"],"location":"https://acme-v02.api.letsencrypt.org/acme/acct/123456789"}' >"$acme_d/default.json"
+printf 'CLE-PRIVEE-ACME' >"$acme_d/default.key"
+modes_defaut
+lancer 'oui
+2027-06-04
+ovhmo1234567-selector1 ovhmo1234567-selector2
+oui
+' reglages
+grep -qx 'SHH_SERVEUR_ECHEANCE=2027-06-04' "$dep/deploy/.env" || ko "reglages : échéance non écrite : $(cat "$dep/deploy/.env")"
+grep -qx "SHH_ALERTE_DKIM_SELECTEURS='ovhmo1234567-selector1 ovhmo1234567-selector2'" "$dep/deploy/.env" || ko "reglages : sélecteurs non écrits"
+if ! { appele "integrite refaire --attendu" && appele "réglages du bilan"; }; then ko "reglages : refaire absent ou sans liste attendue"; fi
+[ "$(cat "$work/attendu-vu" 2>/dev/null)" = "changé : $dep/deploy/.env" ] || ko "reglages : liste attendue « $(cat "$work/attendu-vu" 2>/dev/null) »"
+[ "$(grep -n 'integrite verifier' "$work/appels" | sed -n 1p | cut -d: -f1)" = 1 ] || ko "reglages : verifier pas lancé avant d'écrire"
+dit '0 issue "letsencrypt.org; accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/123456789"' || ko "reglages : CAA absent"
+! grep -qF "contact-secret" "$work/sortie" || ko "reglages : adresse de contact ACME affichée"
+! grep -qF "CLE-PRIVEE" "$work/sortie" || ko "reglages : clé ACME affichée"
+# Entrée vide : la valeur reste ; une nouvelle remplace l'ancienne (une seule ligne).
+lancer 'oui
+
+selector9
+oui
+' reglages
+grep -qx 'SHH_SERVEUR_ECHEANCE=2027-06-04' "$dep/deploy/.env" || ko "reglages : échéance effacée par une entrée vide"
+if ! { [ "$(grep -c '^SHH_ALERTE_DKIM_SELECTEURS=' "$dep/deploy/.env")" = 1 ] && grep -qx "SHH_ALERTE_DKIM_SELECTEURS='selector9'" "$dep/deploy/.env"; }; then ko "reglages : remplacement des sélecteurs"; fi
+# Valeurs refusées : rien n'est écrit, jamais de refaire.
+cp "$dep/deploy/.env" "$work/env.reglages"
+for e in 'oui
+2027-02-30
+
+' 'oui
+27-06-04
+
+' 'oui
+
+sel;rm -rf
+' "oui
+
+sel'x
+" 'oui
+
+
+'; do
+	lancer "$e" reglages
+	cmp -s "$work/env.reglages" "$dep/deploy/.env" || ko "reglages_refus (« $e ») : deploy/.env changé"
+	! appele refaire || ko "reglages_refus (« $e ») : refaire appelé"
+done
+# Autre différence déjà là : rien n'est écrit.
+mode integ c
+lancer 'oui
+2028-01-01
+
+oui
+' reglages
+cmp -s "$work/env.reglages" "$dep/deploy/.env" || ko "reglages_autre : écrit malgré une autre différence"
+! appele refaire || ko "reglages_autre : refaire appelé malgré une autre différence"
+# Sans compte ACME : le dit, sans CAA inventé.
+rm -rf "$donnees/caddy"
+modes_defaut
+lancer 'non
+' reglages
+dit "compte ACME introuvable" || ko "reglages : compte ACME absent non dit"
+! dit "accounturi=" || ko "reglages : CAA sans compte ACME"
 cp "$work/env.sauve" "$dep/deploy/.env"
 rm -rf "$donnees/urgence" "$work/etat"
 
