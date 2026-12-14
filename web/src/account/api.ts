@@ -66,7 +66,8 @@ function jeton(o: Obj, k: string): string {
   return o[k] as string;
 }
 
-async function erreur(r: Response): Promise<CompteError> {
+/** Erreur d'une réponse non 2xx (aussi pour contacts/api.ts, routes de l'annuaire). */
+export async function erreur(r: Response): Promise<CompteError> {
   let j: Obj = {};
   try {
     const v: unknown = await r.json();

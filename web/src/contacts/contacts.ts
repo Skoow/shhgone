@@ -1,0 +1,376 @@
+// Contacts de la messagerie, étape 1 (conception messagerie 2026-12-14 §5, §6, §9 bis ; plan,
+// tâche 8) : inscription à l'annuaire, recherche, QR, envoi et relève des demandes, décisions.
+// Chargé à la demande (import() d'un écran, jamais au chargement d'une page).
+//
+// Authentification (ordre imposé) :
+// - envoi : `ik` du QR comparée à celle que rend le serveur (chercherQr), puis creerConversation
+//   (KeyPackage certifié par cette `ik`), puis scellerDemande (qui vérifie `cert_cle`) ;
+// - réception : ouvrirDemande, verifierDemande (échec : pseudo null, « non vérifié », la demande
+//   reste), puis rejoindreConversation avec l'`ik` de la demande ; rien n'est rendu avant ;
+// - le coffre est écrit avant l'accusé de relève (ack) ; un ack perdu laisse le dépôt, reconnu à la
+//   relève suivante (empreinte vue, ou `ik` déjà contact, refusée ou bloquée).
+// Secrets : la graine d'identité, `s_boite` et le secret du QR ne vivent que dans le coffre privé
+// (et, le temps d'un appel, dans le moteur) ; rien n'est journalisé.
+// Étape 1, en mémoire seulement (persistance : étape 2) : l'identité d'appareil (clés privées des
+// KeyPackages publiés), les conversations, les jetons et les empreintes vues. Une page rechargée
+// refait inscrireAnnuaire (KeyPackages neufs) ; un Welcome fait pour les KeyPackages d'avant ne
+// s'ouvre plus (dépôt effacé à la relève).
+// L'identité reste une graine du coffre passée au moteur à chaque appel (copie effacée dans le
+// module) : une poignée ne l'effacerait pas plus tôt, le coffre ouvert la garde en JavaScript.
+import type { Net } from "../account/api";
+import { CompteError } from "../account/api";
+import type { Coffre, CoffrePrive } from "../account/vaults";
+import { jetonFinaliser, jetonPreparer } from "../paiement/moteur";
+import { loadSalonEngine } from "../salon/engine";
+import * as api from "./api";
+import { chargerMoteurContacts, type Conversation, type Demande, type IdentiteCompte, type MoteurContacts } from "./moteur";
+import { decider } from "./regles";
+
+type Bytes = Uint8Array<ArrayBuffer>;
+export type { Fiche, Niveau } from "./api";
+/** Fiche d'une recherche ou d'un QR (`secretQr` : QR scanné, preuve jointe à la demande). */
+export type Resultat = api.Fiche & { secretQr?: Uint8Array };
+/** Demande reçue, authentifiée ; `pseudo` null : « non vérifié » ; `qr` : preuve d'un QR en cours. */
+export type DemandeRecue = { n: number; ik: Uint8Array; sorte: "nouvelle" | "seconde"; pseudo: string | null; message: string; qr: boolean };
+
+export type Deps = {
+  net: Net;
+  /** En-tête de session (account/api.ts, enteteSession). */
+  session: Readonly<Record<string, string>>;
+  coffre: Coffre<CoffrePrive>;
+  /** Pseudo affiché du compte (coffre de profil). */
+  pseudo: () => string;
+};
+
+const SORTE = { recherche: 1, demande: 2 } as const;
+/** Jetons demandés à la fois (30 de recherche et 20 de demande par jour). */
+const LOT = { recherche: 5, demande: 2 } as const;
+/** KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires (20 au plus). */
+const KP_ORDINAIRES = 19;
+/** Attente après la frappe avant une suggestion (une rafale = une requête). */
+const ATTENTE_MS = 300;
+/** Début de pseudo sous la forme canonique du serveur (annuaire.debutCanonique). */
+const DEBUT = /^[a-hj-ln-z2-9]{3,48}$/;
+
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const unhex = (s: string) => new Uint8Array(s.match(/../g)!.map((x) => parseInt(x, 16)));
+const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+const tirer = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+/** Refus attendu du moteur (`codes`) ; toute autre erreur (panique, poignée libérée) est relancée. */
+function refus(e: unknown, ...codes: string[]): void {
+  if (!(e instanceof Error && codes.includes(e.message))) throw e;
+}
+
+type Attente = { recue: DemandeRecue; conversation: Conversation; preuve: Uint8Array | null };
+
+export type Contacts = Awaited<ReturnType<typeof ouvrirContacts>>;
+
+export async function ouvrirContacts(d: Deps) {
+  const M: MoteurContacts = await chargerMoteurContacts();
+  let id: IdentiteCompte | undefined;
+  let cle: Promise<Bytes> | undefined;
+  /** Jour du serveur de la dernière relève (`depuis` d'un contact). */
+  let jour = 0;
+  let frappe = 0;
+  const jetons: Record<api.Sorte, Bytes[]> = { recherche: [], demande: [] };
+  const vues = new Set<string>();
+  const attente = new Map<number, Attente>();
+  const conversations = new Map<string, Conversation>();
+
+  const cleServeur = () =>
+    (cle ??= api.cleAnnuaire(d.net).catch((e: unknown) => {
+      cle = undefined;
+      throw e;
+    }));
+
+  function secret(k: "identite" | "boite" | "qr"): Uint8Array {
+    const v = d.coffre.valeur[k];
+    if (v === undefined) throw new Error("identite_absente");
+    return unhex(v);
+  }
+
+  function moi(): IdentiteCompte {
+    if (id === undefined) throw new Error("identite_absente");
+    return id;
+  }
+
+  /** Lot de jetons d'une sorte, sous la clé du jour du serveur signée par la clé de l'annuaire. */
+  async function remplir(s: api.Sorte): Promise<void> {
+    const [k, { emetteur, cles }] = await Promise.all([cleServeur(), api.clesJetons(d.net)]);
+    // Émetteur épinglé à l'hôte du site (comme les jetons des offres, paiement/api.ts).
+    if (emetteur !== new URL(d.net.origin).hostname) throw new Error("reponse_invalide");
+    const auj = Math.min(...cles.map((c) => c.jour));
+    const c = cles.find((x) => x.sorte === s && x.jour === auj);
+    if (c === undefined) throw new Error("reponse_invalide");
+    M.verifierCleJetons(k, SORTE[s], c.jour, c.spki, c.sig);
+    const demandes = await Promise.all(Array.from({ length: LOT[s] }, () => jetonPreparer(c.spki, emetteur)));
+    try {
+      const req = { recherche: [] as Bytes[], demande: [] as Bytes[] };
+      req[s] = demandes.map((x) => x.requete);
+      const rep = await api.emettreJetons(d.net, d.session, req);
+      for (let i = 0; i < demandes.length; i++) jetons[s].push(await jetonFinaliser(c.spki, emetteur, demandes[i]!.etat, rep[s][i]!));
+    } finally {
+      for (const x of demandes) x.etat.fill(0);
+    }
+  }
+
+  /** `f` avec un jeton de la sorte `s` ; jeton refusé (périmé) : la réserve est jetée. */
+  async function depenser<T>(s: api.Sorte, f: (j: Bytes) => Promise<T>): Promise<T> {
+    while (jetons[s].length === 0) await remplir(s);
+    try {
+      return await f(jetons[s].shift()!);
+    } catch (e) {
+      if (e instanceof CompteError && e.code === "jeton") jetons[s].length = 0;
+      throw e;
+    }
+  }
+
+  /**
+   * Décision sur la demande `n` : retirée de l'attente (une seule décision à la fois), coffre
+   * écrit (`patch`), puis accusé de relève ; si le coffre n'est pas écrit, elle reste en attente.
+   */
+  async function trancher(n: number, patch: (x: Attente, ik: string) => (p: CoffrePrive) => CoffrePrive): Promise<Attente> {
+    const x = attente.get(n);
+    if (x === undefined) throw new Error("demande_inconnue");
+    attente.delete(n);
+    try {
+      await d.coffre.ecrire(patch(x, hex(x.recue.ik)));
+    } catch (e) {
+      attente.set(n, x);
+      throw e;
+    }
+    return x;
+  }
+
+  function conversation(ik: Uint8Array): Conversation {
+    const c = conversations.get(hex(ik));
+    if (c === undefined) throw new Error("conversation_inconnue");
+    return c;
+  }
+
+  /**
+   * verifierDemande (échec : pseudo null, « non vérifié »), puis rejoindreConversation avec l'`ik`
+   * de la demande ; null : Welcome refusé (autre compte, KeyPackage inconnu ou déjà servi).
+   */
+  function authentifier(nous: IdentiteCompte, dem: Demande, k: Uint8Array): { pseudo: string | null; conversation: Conversation } | null {
+    let pseudo: string | null = null;
+    try {
+      pseudo = M.verifierDemande(dem, k).pseudo;
+    } catch (e) {
+      refus(e, "entree_invalide");
+    }
+    try {
+      return { pseudo, conversation: M.rejoindreConversation(nous, dem.welcome, dem.ik) };
+    } catch (e) {
+      refus(e, "mls_invalide", "certificat_invalide");
+      return null;
+    }
+  }
+
+  async function acquitter(ns: number[]): Promise<void> {
+    const s = secret("boite");
+    await api.acquitter(d.net, M.boiteDemandes(s), s, ns);
+  }
+
+  return {
+    /**
+     * Entrée d'annuaire du compte (`niveau`, `code` à 4 chiffres pour « code »), identité créée
+     * si elle manque (coffre écrit d'abord), KeyPackages publiés. Le certificat de la clé
+     * d'appareil porte le jour du serveur (en-tête `Date` de la réponse).
+     */
+    async inscrireAnnuaire(niveau: api.Niveau, code?: string): Promise<void> {
+      let p = d.coffre.valeur;
+      if (p.identite === undefined || p.boite === undefined || p.qr === undefined) {
+        const g = M.identiteNouvelle();
+        const neuf = { identite: hex(g.graine), boite: hex(tirer(32)), qr: hex(tirer(16)) };
+        g.graine.fill(0);
+        p = await d.coffre.ecrire((x) => ({ ...x, identite: x.identite ?? neuf.identite, boite: x.boite ?? neuf.boite, qr: x.qr ?? neuf.qr }));
+      }
+      const g = secret("identite");
+      try {
+        const ik = M.ikIdentite(g);
+        const pseudo = d.pseudo();
+        const r = await api.ecrireEntree(d.net, d.session, { pseudo, ik, cleDemandes: M.cleDemandesPublique(g), certCle: M.certifierCleDemandes(g), sBoite: secret("boite"), niveau, code });
+        const e = M.lireEntreeSignee(r.entree, await cleServeur());
+        if (!egal(e.ik, ik) || e.pseudo !== pseudo) throw new Error("reponse_invalide");
+        if (p.entree !== hex(r.entree)) await d.coffre.ecrire((x) => ({ ...x, entree: hex(r.entree) }));
+        id ??= M.identiteCompte(g, r.jour);
+        const kps = [M.keyPackageCompte(id)];
+        for (let i = 0; i < KP_ORDINAIRES; i++) kps.push(M.keyPackageCompteOrdinaire(id));
+        await api.poserKeyPackages(d.net, d.session, kps, 0);
+      } finally {
+        g.fill(0);
+      }
+    },
+
+    /** Recherche par pseudo exact ; `code` envoyé seulement s'il a été saisi ; null : personne. */
+    chercher(pseudo: string, code?: string): Promise<Resultat | null> {
+      return depenser("recherche", (j) => api.rechercher(d.net, pseudo, code === "" ? undefined : code, j));
+    },
+
+    /**
+     * Suggestions (comptes « trouvables ») après 300 ms sans frappe, à partir de 3 caractères ;
+     * un jeton de recherche par requête. null : remplacée par une frappe plus récente.
+     */
+    async suggerer(debut: string): Promise<string[] | null> {
+      const t = ++frappe;
+      const canon = (await loadSalonEngine()).cleUnicite(debut);
+      if (!DEBUT.test(canon)) return [];
+      await new Promise((r) => setTimeout(r, ATTENTE_MS));
+      if (t !== frappe) return null;
+      return depenser("recherche", (j) => api.suggerer(d.net, canon, j));
+    },
+
+    /** Invitation QR du compte (« shg1: ») ; son secret change à la première demande acceptée par lui. */
+    monQr(): string {
+      const g = secret("identite");
+      const s = secret("boite");
+      try {
+        return M.invitationQr(g, M.boiteDemandes(s), secret("qr"));
+      } finally {
+        g.fill(0);
+        s.fill(0);
+      }
+    },
+
+    /** Fiche du compte d'un QR scanné ; `ik` rendue par le serveur autre que celle du QR : `ik_differente`. */
+    async chercherQr(texte: string): Promise<Resultat | null> {
+      const q = M.lireInvitationQr(texte);
+      const f = await depenser("demande", (j) => api.cleParBoite(d.net, q.boite, j));
+      if (f === null) return null;
+      if (!egal(f.ik, q.ik) || !egal(f.boite, q.boite)) throw new Error("ik_differente");
+      return { ...f, secretQr: q.secret };
+    },
+
+    /** Demande de contact (message : une ligne, 200 graphèmes, sans lien) ; la conversation est gardée. */
+    async envoyerDemande(f: Resultat, message: string): Promise<void> {
+      const g = secret("identite");
+      const ik = M.ikIdentite(g);
+      g.fill(0);
+      const entree = d.coffre.valeur.entree;
+      const { conversation, welcome } = M.creerConversation(moi(), f.kp, f.ik);
+      try {
+        const demande = { ik, entreeSignee: entree === undefined ? new Uint8Array(0) : unhex(entree), welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
+        const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle);
+        await depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j));
+      } catch (e) {
+        conversation.free();
+        throw e;
+      }
+      conversations.get(hex(f.ik))?.free();
+      conversations.set(hex(f.ik), conversation);
+    },
+
+    /**
+     * Demandes en attente d'une décision : celles de la boîte, authentifiées (règles : regles.ts),
+     * et celles déjà rendues. Bloquées, déjà vues, illisibles ou au Welcome refusé : effacées.
+     */
+    async releverDemandes(): Promise<DemandeRecue[]> {
+      const nous = moi();
+      const k = await cleServeur();
+      const g = secret("identite");
+      const s = secret("boite");
+      try {
+        const { depots, jour: j } = await api.relever(d.net, M.boiteDemandes(s), s);
+        jour = j;
+        const jeter: number[] = [];
+        // Empreinte retenue une fois la demande jugée : une erreur imprévue la laisse à relever.
+        for (const { n, demande: blob } of depots) {
+          if (attente.has(n)) continue;
+          let o: ReturnType<MoteurContacts["ouvrirDemande"]>;
+          try {
+            o = M.ouvrirDemande(g, blob);
+          } catch (e) {
+            refus(e, "demande_invalide");
+            jeter.push(n);
+            continue;
+          }
+          const dem = o.demande;
+          const empreinte = hex(o.empreinte);
+          const sorte = decider({ ik: hex(dem.ik), empreinte }, { ...d.coffre.valeur, vues });
+          if (sorte === "ignoree" || sorte === "deja_vue") {
+            vues.add(empreinte);
+            jeter.push(n);
+            continue;
+          }
+          const a = authentifier(nous, dem, k);
+          vues.add(empreinte);
+          if (a === null) {
+            jeter.push(n);
+            continue;
+          }
+          const qr = d.coffre.valeur.qr;
+          const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr);
+          attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr });
+        }
+        if (jeter.length > 0) await api.acquitter(d.net, M.boiteDemandes(s), s, jeter);
+        return [...attente.values()].map((x) => x.recue);
+      } finally {
+        g.fill(0);
+        s.fill(0);
+      }
+    },
+
+    /**
+     * Accepte : contact écrit au coffre (« vérifié » avec une preuve du QR en cours, qui est alors
+     * remplacé : usage unique), retiré des refus, puis accusé de relève.
+     */
+    async accepter(r: DemandeRecue): Promise<void> {
+      const nouveau = hex(tirer(16));
+      const x = await trancher(r.n, (x, k) => (p) => {
+        const qr = x.preuve !== null && p.qr !== undefined && M.verifierPreuveQr(unhex(p.qr), x.recue.ik, x.preuve);
+        return {
+          ...p,
+          contacts: [...(p.contacts ?? []).filter((c) => c.ik !== k), { ik: k, pseudo: x.recue.pseudo ?? "", verifie: qr, depuis: jour }],
+          refuses: p.refuses?.filter((i) => i !== k),
+          qr: qr ? nouveau : p.qr,
+        };
+      });
+      const k = hex(x.recue.ik);
+      conversations.get(k)?.free();
+      conversations.set(k, x.conversation);
+      await acquitter([r.n]);
+    },
+
+    /** Refuse sans réponse : `ik` gardée dans les refus (sa demande suivante sera « seconde »). */
+    async refuser(r: DemandeRecue): Promise<void> {
+      (await trancher(r.n, (_, k) => (p) => ({ ...p, refuses: [...(p.refuses ?? []).filter((i) => i !== k), k] }))).conversation.free();
+      await acquitter([r.n]);
+    },
+
+    /** Bloque : ses demandes suivantes sont jetées sans réponse. */
+    async bloquer(r: DemandeRecue): Promise<void> {
+      (await trancher(r.n, (_, k) => (p) => ({ ...p, bloques: [...(p.bloques ?? []).filter((i) => i !== k), k], refuses: p.refuses?.filter((i) => i !== k) }))).conversation.free();
+      await acquitter([r.n]);
+    },
+
+    /** Code de sécurité avec un contact (60 chiffres) ; jamais avec sa propre `IK` des deux côtés. */
+    codeSecurite(ik: Uint8Array): string {
+      const g = secret("identite");
+      const nous = M.ikIdentite(g);
+      g.fill(0);
+      if (egal(nous, ik)) throw new Error("meme_compte");
+      return M.codeSecurite(nous, ik);
+    },
+
+    /** Message chiffré pour la conversation avec `ik` (octets MLS). */
+    envoyer(ik: Uint8Array, donnees: Uint8Array): Uint8Array {
+      return conversation(ik).envoyer(moi(), donnees);
+    },
+
+    /** Message de la conversation avec `ik`, déchiffré. */
+    recevoir(ik: Uint8Array, mls: Uint8Array): Uint8Array {
+      return conversation(ik).recevoir(mls);
+    },
+
+    /** Libère l'identité d'appareil et les conversations (efface leurs secrets dans le module). */
+    fermer(): void {
+      for (const x of attente.values()) x.conversation.free();
+      for (const c of conversations.values()) c.free();
+      attente.clear();
+      conversations.clear();
+      id?.free();
+      id = undefined;
+    },
+  };
+}

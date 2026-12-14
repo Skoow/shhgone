@@ -266,7 +266,12 @@ describe("règles de sources", () => {
       expect(o.text, rel).toMatch(/import \{ idbDuNavigateur, sessionGardee \} from "\.\.\/account\/persist";/);
       expect(o.text, rel).toMatch(/__COMPTES__/);
     }
-    for (const f of files.filter((x) => !x.rel.startsWith("account/") && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts")) {
+    // Exception écrite (messagerie, 14 décembre) : contacts/, chargé à la demande depuis le compte
+    // (qui lui donne l'en-tête de session et le coffre privé), reprend les erreurs et le Net de
+    // account/api.ts et les types du coffre (account/vaults.ts) ; rien d'autre du compte.
+    for (const f of files.filter((x) => x.rel.startsWith("contacts/")))
+      expect([...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]).filter((t) => t !== "api" && t !== "vaults"), f.rel).toEqual([]);
+    for (const f of files.filter((x) => !x.rel.startsWith("account/") && !x.rel.startsWith("contacts/") && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts")) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
       if (targets.length === 0) continue;
       expect(targets.filter((t) => !/^session\.svelte(?:\.ts|\.js)?$/.test(t!)), f.rel).toEqual([]);
@@ -275,6 +280,12 @@ describe("règles de sources", () => {
   });
   // Spec §41.4 : exception écrite, l'octroi d'ouverture de l'onglet (session/open-grant.ts),
   // et plus tard le salon (chat/session.ts, §39.13.3). Nulle part ailleurs.
+  // Contacts de la messagerie : une seule couche réseau (contacts/api.ts), aucun stockage navigateur
+  // (coffre privé du compte seulement ; le reste en mémoire à l'étape 1).
+  it("contacts : fetch seulement dans contacts/api.ts, aucun stockage navigateur", () => {
+    expect(offenders(/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource/, (r) => r.startsWith("contacts/") && r !== "contacts/api.ts")).toEqual([]);
+    expect(offenders(/localStorage|sessionStorage|indexedDB|document\.cookie/, (r) => r.startsWith("contacts/"))).toEqual([]);
+  });
   // Salon : une seule couche réseau par sorte. Requêtes HTTP du salon seulement dans
   // salon/api.ts (la création avec session : account/api.ts) ; le WebSocket du salon seulement dans
   // salon/client.ts, nulle part ailleurs dans le site ; aucun stockage navigateur dans salon/.

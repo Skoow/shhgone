@@ -1,0 +1,166 @@
+// Couche HTTP de l'annuaire et des demandes de contact (conception messagerie 2026-12-14 §6 ;
+// serveur : server/internal/api/handlers_annuaire.go). Seul fichier de contacts/ qui fait des
+// requêtes (source-rules.test.ts). Même modèle que account/api.ts : JSON strict, octets en
+// base64url sans bourrage, rien de secret dans l'URL (la boîte est publique), un seul essai,
+// erreurs CompteError (code du serveur), coupure : Error("reseau"), réponse 2xx mal formée :
+// Error("reponse_invalide").
+// - Session (en-tête donné par account/api.ts, enteteSession) : seulement PUT /entry,
+//   POST /keypackages et POST /tokens. Recherche, suggestions, clé par boîte, dépôt, relevé et
+//   effacement partent SANS session.
+// - Jour du serveur : en-tête `Date` (jours depuis le 1er janvier 1970 UTC), jamais l'horloge de
+//   l'appareil.
+import { b64u, unb64u } from "../engine/pure";
+import { erreur, type Net } from "../account/api";
+
+type Obj = Record<string, unknown>;
+type Bytes = Uint8Array<ArrayBuffer>;
+export type Sorte = "recherche" | "demande";
+export type Niveau = "trouvable" | "code" | "introuvable";
+/** Réponse de la recherche ou du QR : de quoi sceller une demande pour ce compte. */
+export type Fiche = { ik: Bytes; cleDemandes: Bytes; certCle: Bytes; boite: Bytes; kp: Bytes };
+export type CleJetons = { jour: number; sorte: Sorte; spki: Bytes; sig: Bytes };
+
+const invalide = () => new Error("reponse_invalide");
+const JOUR_MS = 86_400_000;
+
+function dec(v: unknown, n?: number): Bytes {
+  if (typeof v !== "string") throw invalide();
+  let b: Bytes;
+  try {
+    b = unb64u(v);
+  } catch {
+    throw invalide();
+  }
+  if (n !== undefined && b.length !== n) throw invalide();
+  return b;
+}
+const octets = (o: Obj, k: string, n?: number) => dec(o[k], n);
+const b64 = (b: Uint8Array) => b64u(b as Bytes);
+
+/** Jour du serveur lu dans l'en-tête `Date`, sinon `reponse_invalide`. */
+function jourDe(r: Response): number {
+  const ms = Date.parse(r.headers.get("Date") ?? "");
+  if (!Number.isFinite(ms) || ms <= 0) throw invalide();
+  return Math.floor(ms / JOUR_MS);
+}
+
+type Opts = { session?: Readonly<Record<string, string>>; body?: Obj; brut?: Uint8Array; jeton?: Uint8Array };
+
+async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, o: Opts = {}): Promise<{ o: Obj; r: Response }> {
+  const headers: Record<string, string> = { ...o.session };
+  if (o.body !== undefined) headers["Content-Type"] = "application/json";
+  if (o.brut !== undefined) headers["Content-Type"] = "application/octet-stream";
+  if (o.jeton !== undefined) headers.Authorization = `PrivateToken token=${b64(o.jeton)}`;
+  let r: Response;
+  try {
+    r = await n.fetch(`${n.origin}/api/${route}`, {
+      method,
+      headers,
+      body: (o.brut as Bytes | undefined) ?? (o.body === undefined ? undefined : JSON.stringify(o.body)),
+      credentials: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("reseau");
+  }
+  if (!r.ok) throw await erreur(r);
+  let v: unknown;
+  try {
+    v = JSON.parse(await r.text());
+  } catch {
+    throw invalide();
+  }
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw invalide();
+  return { o: v as Obj, r };
+}
+
+/** Clé publique Ed25519 de l'annuaire (entrées signées, clés de jetons). */
+export async function cleAnnuaire(n: Net): Promise<Bytes> {
+  return octets((await appel(n, "GET", "directory/key")).o, "cle", 32);
+}
+
+export type Ecriture = { pseudo: string; ik: Uint8Array; cleDemandes: Uint8Array; certCle: Uint8Array; sBoite: Uint8Array; niveau: Niveau; code?: string };
+
+/** Entrée du compte écrite (session) : l'entrée signée et le jour du serveur. */
+export async function ecrireEntree(n: Net, session: Readonly<Record<string, string>>, e: Ecriture): Promise<{ entree: Bytes; jour: number }> {
+  const body: Obj = { pseudo: e.pseudo, ik: b64(e.ik), cle_demandes: b64(e.cleDemandes), cert_cle: b64(e.certCle), s_boite: b64(e.sBoite), niveau: e.niveau };
+  if (e.code !== undefined) body.code = e.code;
+  const { o, r } = await appel(n, "PUT", "directory/entry", { session, body });
+  return { entree: octets(o, "entree"), jour: jourDe(r) };
+}
+
+/** Remplace les KeyPackages publiés du compte (session) ; `dernier` : rang de celui de dernier recours. */
+export async function poserKeyPackages(n: Net, session: Readonly<Record<string, string>>, kps: Uint8Array[], dernier: number): Promise<void> {
+  await appel(n, "POST", "directory/keypackages", { session, body: { kps: kps.map(b64), dernier_recours: dernier } });
+}
+
+/** Clés de jetons publiées (aujourd'hui à J+7, jours depuis 1970), NON vérifiées : voir verifierCleJetons. */
+export async function clesJetons(n: Net): Promise<{ emetteur: string; cles: CleJetons[] }> {
+  const { o } = await appel(n, "GET", "directory/token-keys");
+  if (o.v !== 1 || typeof o.emetteur !== "string" || !Array.isArray(o.cles)) throw invalide();
+  const cles = (o.cles as unknown[]).map((c): CleJetons => {
+    if (typeof c !== "object" || c === null) throw invalide();
+    const x = c as Obj;
+    if (typeof x.jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(x.jour) || (x.sorte !== "recherche" && x.sorte !== "demande")) throw invalide();
+    return { jour: Date.parse(x.jour + "T00:00:00Z") / JOUR_MS, sorte: x.sorte, spki: octets(x, "spki"), sig: octets(x, "sig", 64) };
+  });
+  return { emetteur: o.emetteur, cles };
+}
+
+/** Signatures aveugles (session) des demandes de jetons, dans l'ordre. */
+export async function emettreJetons(n: Net, session: Readonly<Record<string, string>>, req: Record<Sorte, Uint8Array[]>): Promise<Record<Sorte, Bytes[]>> {
+  const { o } = await appel(n, "POST", "directory/tokens", { session, body: { recherche: req.recherche.map(b64), demande: req.demande.map(b64) } });
+  const lire = (k: Sorte) => {
+    const l = o[k];
+    if (!Array.isArray(l) || l.length !== req[k].length) throw invalide();
+    return l.map((v) => dec(v));
+  };
+  return { recherche: lire("recherche"), demande: lire("demande") };
+}
+
+function fiche(o: Obj): Fiche | null {
+  if (o.trouve === false) return null;
+  if (o.trouve !== true) throw invalide();
+  return { ik: octets(o, "ik", 32), cleDemandes: octets(o, "cle_demandes"), certCle: octets(o, "cert_cle", 64), boite: octets(o, "boite", 16), kp: octets(o, "kp") };
+}
+
+/** Recherche par pseudo (sans session) ; `code` seulement s'il a été saisi ; null : personne. */
+export async function rechercher(n: Net, pseudo: string, code: string | undefined, jeton: Uint8Array): Promise<Fiche | null> {
+  const body: Obj = { pseudo, jeton: b64(jeton) };
+  if (code !== undefined) body.code = code;
+  return fiche((await appel(n, "POST", "directory/search", { body })).o);
+}
+
+/** Suggestions (sans session) : 5 pseudos au plus de comptes « trouvables ». */
+export async function suggerer(n: Net, debut: string, jeton: Uint8Array): Promise<string[]> {
+  const { o } = await appel(n, "POST", "directory/suggest", { body: { debut, jeton: b64(jeton) } });
+  if (!Array.isArray(o.pseudos) || o.pseudos.some((p) => typeof p !== "string")) throw invalide();
+  return o.pseudos as string[];
+}
+
+/** Clé de demandes par la boîte d'un QR (sans session, jeton de demande) ; null : boîte inconnue. */
+export async function cleParBoite(n: Net, boite: Uint8Array, jeton: Uint8Array): Promise<Fiche | null> {
+  return fiche((await appel(n, "POST", `requests/${b64(boite)}/key`, { body: { jeton: b64(jeton) } })).o);
+}
+
+/** Dépôt d'une demande scellée (sans session, jeton de demande). */
+export async function deposer(n: Net, boite: Uint8Array, demande: Uint8Array, jeton: Uint8Array): Promise<void> {
+  await appel(n, "POST", `requests/${b64(boite)}`, { brut: demande, jeton });
+}
+
+/** Dépôts de la boîte (preuve `s_boite`, sans session) et jour du serveur. */
+export async function relever(n: Net, boite: Uint8Array, sBoite: Uint8Array): Promise<{ depots: { n: number; demande: Bytes }[]; jour: number }> {
+  const { o, r } = await appel(n, "POST", `requests/${b64(boite)}/read`, { body: { s_boite: b64(sBoite) } });
+  if (!Array.isArray(o.demandes)) throw invalide();
+  const depots = (o.demandes as unknown[]).map((d) => {
+    if (typeof d !== "object" || d === null || !Number.isSafeInteger((d as Obj).n)) throw invalide();
+    return { n: (d as Obj).n as number, demande: octets(d as Obj, "demande") };
+  });
+  return { depots, jour: jourDe(r) };
+}
+
+/** Efface des dépôts relevés (preuve `s_boite`, sans session). */
+export async function acquitter(n: Net, boite: Uint8Array, sBoite: Uint8Array, ns: number[]): Promise<void> {
+  await appel(n, "POST", `requests/${b64(boite)}/ack`, { body: { s_boite: b64(sBoite), n: ns } });
+}
