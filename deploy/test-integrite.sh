@@ -152,7 +152,8 @@ printf 'autre-%s\n' "$SECRET" >"$r/srv/shhdrop/secrets/shh_salons_cle"
 lance change verifier
 grep -q '^Subject: Shhgone URGENT intégrité : ' "$w/change.mail" || ko "change : pas d'URGENT"
 h=$(sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$w/change.mail")
-grep -qF 'class="gravite" style="background:#c4161c;' <<<"$h" && grep -qF '>Urgent</td>' <<<"$h" || ko "change : niveau « Urgent » absent du HTML"
+grep -qF 'class="gravite" style="background:#c4161c;' <<<"$h" || ko "change : bandeau rouge absent du HTML"
+grep -qF '>Urgent</td>' <<<"$h" || ko "change : niveau « Urgent » absent du HTML"
 grep -qF '/usr/bin/&lt;b&gt;piege&quot;&#39;' <<<"$h" || ko "change : nom de fichier piégé absent ou non échappé dans le HTML ($(grep -o 'usr/bin/[^ ]*piege[^ ]*' "$w/change.mail" | head -3))"
 grep -qF '<b>piege' <<<"$h" && ko "change : HTML d'un nom de fichier inséré tel quel"
 for p in "changé : /etc/ssh/sshd_config" "changé : /home/debian/.ssh/authorized_keys" "ajouté : /usr/bin/porte" \
