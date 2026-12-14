@@ -26,9 +26,12 @@ pub use conversation::{
     rejoindre_conversation,
 };
 pub use demande::{
-    Demande, ETIQUETTE_DEMANDES, INFO_DEMANDE, InvitationQr, MESSAGE_DEMANDE_MAX, PREFIXE_QR,
-    TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, cle_demandes_publique, invitation_qr, lire_invitation_qr,
-    message_demande, ouvrir_demande, sceller_demande,
+    Demande, ETIQUETTE_ANNUAIRE, ETIQUETTE_BOITE, ETIQUETTE_CLE_DEMANDES, ETIQUETTE_DEMANDES,
+    ETIQUETTE_PREUVE_QR, EntreeSignee, INFO_DEMANDE, InvitationQr, MESSAGE_DEMANDE_MAX, PREFIXE_QR,
+    PSEUDO_ENTREE_MAX, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, boite_demandes, certifier_cle_demandes,
+    cle_demandes_publique, invitation_qr, lire_entree_signee, lire_invitation_qr, message_demande,
+    ouvrir_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_demande,
+    verifier_preuve_qr,
 };
 pub use description::{
     DescriptionOuverte, TAILLE_CLE_RETOUR, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION,

@@ -38,6 +38,10 @@ ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["zer
 # sha2 0.11.1 est déjà compilée (shhdrop-core, hpke-rs-rust-crypto) ; seule l'arête directe est
 # ajoutée au Cargo.lock, à la même version et avec les mêmes options que shhdrop-core.
 sha2 = { version = "=0.11.1", default-features = false, features = ["zeroize"] }
+# HMAC-SHA-256 de la preuve QR d'une demande de contact (demande.rs) ; comparaison à temps constant
+# par `Mac::verify`. Aucune crate nouvelle : hmac 0.13.0 est déjà compilée (shhdrop-core,
+# hkdf) ; seule l'arête directe est ajoutée au Cargo.lock, mêmes options que shhdrop-core.
+hmac = { version = "=0.13.0", default-features = false, features = ["zeroize"] }
 zeroize = { version = "1.9", default-features = false, features = ["alloc", "derive"] }
 serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = "1"

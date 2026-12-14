@@ -83,6 +83,12 @@ pub enum Error {
     LienInterdit,
     /// Invitation QR (`lire_invitation_qr`) illisible : préfixe, base64url, taille ou `ik`.
     InvitationInvalide,
+    /// Clé de demandes refusée (`verifier_cle_demandes`) : taille fausse, `ik` hors de la courbe,
+    /// signature fausse ou d'une autre `IK`. Aucun détail sur la cause.
+    CleDemandesInvalide,
+    /// Entrée d'annuaire signée refusée (`lire_entree_signee`, `verifier_demande`) : taille,
+    /// pseudo, signature du serveur, ou `ik` autre que celle de la demande. Aucun détail.
+    EntreeInvalide,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -118,6 +124,8 @@ impl fmt::Display for Error {
             Error::DemandeInvalide => "demande_invalide",
             Error::LienInterdit => "lien_interdit",
             Error::InvitationInvalide => "invitation_invalide",
+            Error::CleDemandesInvalide => "cle_demandes_invalide",
+            Error::EntreeInvalide => "entree_invalide",
         })
     }
 }
@@ -164,5 +172,10 @@ mod tests {
         assert_eq!(Error::DemandeInvalide.to_string(), "demande_invalide");
         assert_eq!(Error::LienInterdit.to_string(), "lien_interdit");
         assert_eq!(Error::InvitationInvalide.to_string(), "invitation_invalide");
+        assert_eq!(
+            Error::CleDemandesInvalide.to_string(),
+            "cle_demandes_invalide"
+        );
+        assert_eq!(Error::EntreeInvalide.to_string(), "entree_invalide");
     }
 }

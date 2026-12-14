@@ -2048,6 +2048,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.2.17",
  "getrandom 0.4.3",
+ "hmac 0.13.0",
  "openmls",
  "openmls_basic_credential",
  "openmls_rust_crypto",

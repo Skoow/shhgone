@@ -1,32 +1,56 @@
-//! Demande de contact scellée et invitation QR (conception messagerie 2026-12-14 §6, étape 1,
-//! tâche 3). Aucune crypto ici : HPKE (RFC 9180) de la suite 0x004E par le fournisseur d'OpenMLS
-//! (`openmls_rust_crypto`, hpke-rs sur RustCrypto : KEM X-Wing, HKDF-SHA-384, AES-256-GCM),
-//! HKDF-SHA-256 et SHA-256 du moteur (`shhdrop_core::kdf`), base64url de `shhdrop_core::encoding`.
+//! Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire signée et invitation
+//! QR (conception messagerie 2026-12-14 §6, étape 1, tâche 3). Aucune crypto ici : HPKE
+//! (RFC 9180) de la suite 0x004E par le fournisseur d'OpenMLS (`openmls_rust_crypto`, hpke-rs sur
+//! RustCrypto : KEM X-Wing, HKDF-SHA-384, AES-256-GCM), Ed25519 (`ed25519-dalek`, `verify_strict`),
+//! HMAC-SHA-256 (`hmac`), HKDF-SHA-256 et SHA-256 du moteur (`shhdrop_core::kdf`), base64url de
+//! `shhdrop_core::encoding`.
 //!
-//! - **Clé de demandes** : IKM = HKDF-SHA-256(sel vide, IKM = graine d'identité,
-//!   info = « shhgone/v1/demandes », 32 octets), puis `DeriveKeyPair(IKM)` du KEM X-Wing
-//!   (hpke-rs : SHAKE256(IKM, 32) → graine X-Wing). Clé publique : 1 216 octets.
+//! - **Clé de demandes** : ikm = HKDF-SHA-256(sel vide, graine d'identité,
+//!   info = « shhgone/v1/demandes », 32 octets), puis `DeriveKeyPair(ikm)` du KEM X-Wing
+//!   (hpke-rs : SHAKE256(ikm, 32) → graine X-Wing). Clé publique : 1 216 octets. Clé **statique** :
+//!   pas de confidentialité persistante pour les demandes (qui obtient un jour la graine d'identité
+//!   ouvre toutes les demandes gardées) ; rotation prévue à l'étape 2.
+//! - **Certificat de la clé de demandes** : sig = Ed25519(`IK`, « shhgone/v1/cle-demandes » ‖ clé
+//!   de demandes) (64 octets). L'expéditeur DOIT appeler `verifier_cle_demandes` avec l'`IK` qu'il
+//!   attend avant `sceller_demande` : sinon le serveur pourrait substituer sa propre clé.
+//! - **Boîte de demandes** : identifiant de 16 octets = SHA-256(« shhgone/v1/boite-demandes » ‖
+//!   `s_boite`)[..16], `s_boite` (32) étant un secret du compte.
+//! - **Entrée d'annuaire signée** (faite par le serveur) : longueur du pseudo (u8) ‖ pseudo (UTF-8,
+//!   1 à 64 octets) ‖ `ik` (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du
+//!   serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour).
 //! - **Demande scellée** (`TAILLE_DEMANDE` = 16 384 octets, toujours) : `enc` (1 120) ‖
 //!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v1/demande/scellee »,
-//!   AAD vide. Clair (15 248 octets) : version (1, = 1) ‖ `ik` (32) ‖ longueur de l'entrée signée
-//!   (u16 gros-boutiste) ‖ entrée signée ‖ longueur du Welcome (u16) ‖ Welcome ‖ longueur du
-//!   message (u16) ‖ message (UTF-8) ‖ zéros jusqu'au bout. Lecture stricte : version, longueurs
-//!   dans le clair, zéros de bourrage, Welcome non vide, message déjà conforme à la règle.
+//!   AAD vide. Clair (15 248 octets) : version (1, = 1) ‖ `ik` (32) ‖ présence de la preuve QR
+//!   (1 : 0 ou 1) ‖ preuve QR (32, zéros si absente) ‖ longueur de l'entrée signée (u16
+//!   gros-boutiste) ‖ entrée signée ‖ longueur du Welcome (u16) ‖ Welcome ‖ longueur du message
+//!   (u16) ‖ message (UTF-8) ‖ zéros jusqu'au bout. Lecture stricte : version, présence 0 ou 1
+//!   (et 32 zéros si 0), longueurs dans le clair, zéros de bourrage, Welcome non vide, message déjà
+//!   conforme à la règle.
+//! - **Preuve QR** = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ `ik` de
+//!   l'expéditeur) : montre que l'expéditeur a scanné le QR (contact accepté des deux côtés).
 //! - **Empreinte** d'une demande = SHA-256(les 16 384 octets scellés), pour reconnaître une
 //!   demande rejouée (même dépôt copié par le serveur).
 //! - **Message** (`message_demande`) : vide (aucun message) ou `preparer_texte` (règle du texte du
 //!   salon, blancs rognés), puis refus : saut de ligne (seul contrôle que `nettoyer_texte` garde),
 //!   lien (« :// » ou « www. » dans la forme NFKC en minuscules) ; 200 graphèmes au plus (et
 //!   3 500 octets UTF-8 au plus, borne de `nettoyer_texte`).
-//! - **Invitation QR** : « shg1: » ‖ base64url sans bourrage(`ik` (32) ‖ clé de demandes (1 216) ‖
-//!   secret (16)) ; 1 264 octets, 1 691 caractères. Ni clé d'appareil ni rien qui ouvre une
-//!   liaison d'appareil : ce format ne sert qu'à demander un contact.
+//! - **Invitation QR** : « shg1: » ‖ base64url sans bourrage(`ik` (32) ‖ boîte (16) ‖ secret (16)) ;
+//!   64 octets, 91 caractères. Qui scanne obtient du serveur la clé de demandes et son certificat
+//!   par la boîte, puis les vérifie avec l'`ik` du QR (`verifier_cle_demandes`). Ni clé d'appareil
+//!   ni rien qui ouvre une liaison d'appareil : ce format ne sert qu'à demander un contact.
+//!
+//! Étiquettes `shhgone/v1/…` (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) :
+//! « identite/appareil », « demandes », « cle-demandes », « boite-demandes », « annuaire »,
+//! « demande/scellee », « demande/qr ».
 use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
 use crate::texte::preparer_texte;
+use ed25519_dalek::{Signature, Signer, VerifyingKey};
+use hmac::{Hmac, KeyInit, Mac};
 use openmls_rust_crypto::RustCrypto;
 use openmls_traits::crypto::OpenMlsCrypto;
 use openmls_traits::types::{Ciphersuite, HpkeCiphertext};
+use sha2::Sha256;
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::{hkdf, sha256};
 use unicode_normalization::UnicodeNormalization;
@@ -45,6 +69,16 @@ pub const PREFIXE_QR: &str = "shg1:";
 pub const ETIQUETTE_DEMANDES: &str = "shhgone/v1/demandes";
 /// `info` HPKE d'une demande scellée.
 pub const INFO_DEMANDE: &[u8] = b"shhgone/v1/demande/scellee";
+/// Énoncé signé par l'`IK` pour certifier la clé de demandes (préfixe).
+pub const ETIQUETTE_CLE_DEMANDES: &[u8] = b"shhgone/v1/cle-demandes";
+/// Préfixe haché avec `s_boite` pour l'identifiant de la boîte de demandes.
+pub const ETIQUETTE_BOITE: &[u8] = b"shhgone/v1/boite-demandes";
+/// Énoncé signé par le serveur pour une entrée d'annuaire (préfixe).
+pub const ETIQUETTE_ANNUAIRE: &[u8] = b"shhgone/v1/annuaire";
+/// Message HMAC de la preuve QR (préfixe, suivi de l'`ik` de l'expéditeur).
+pub const ETIQUETTE_PREUVE_QR: &[u8] = b"shhgone/v1/demande/qr";
+/// Pseudo d'une entrée d'annuaire : 64 octets UTF-8 au plus.
+pub const PSEUDO_ENTREE_MAX: usize = 64;
 
 /// `enc` d'X-Wing.
 const TAILLE_ENC: usize = 1_120;
@@ -54,31 +88,50 @@ const TAILLE_TAG: usize = 16;
 const TAILLE_CLAIR: usize = TAILLE_DEMANDE - TAILLE_ENC - TAILLE_TAG;
 /// Version du clair.
 const VERSION: u8 = 1;
-/// Octets fixes du clair : version, `ik`, trois longueurs.
-const EN_TETE_CLAIR: usize = 1 + 32 + 3 * 2;
-/// Octets du QR après le préfixe : `ik` ‖ clé de demandes ‖ secret.
-const TAILLE_QR: usize = 32 + TAILLE_CLE_DEMANDES + 16;
+/// Octets fixes du clair : version, `ik`, présence et preuve QR, trois longueurs.
+const EN_TETE_CLAIR: usize = 1 + 32 + 1 + 32 + 3 * 2;
+/// Octets du QR après le préfixe : `ik` ‖ boîte ‖ secret.
+const TAILLE_QR: usize = 32 + 16 + 16;
 
 /// Suite des conversations (0x004E) : son HPKE pour les demandes.
 const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
-/// Contenu d'une demande de contact : `IK` de l'expéditeur, son entrée d'annuaire signée par le
-/// serveur (vide : pseudo « non vérifié »), le Welcome de la conversation à deux et un message.
+/// Contenu d'une demande de contact.
+///
+/// **Rien n'y est authentifié par l'ouverture seule** : HPKE en mode base prouve seulement que la
+/// demande a été faite pour notre clé, par n'importe qui. `ik`, `entree_signee`, `message` et
+/// `preuve_qr` ne valent que lorsque **les deux** vérifications passent : `verifier_demande`
+/// (entrée signée par le serveur, pour la même `ik`) **et** `rejoindre_conversation(welcome,
+/// ik_attendue = ik)` (credential de l'autre membre certifiée par `ik`, deux membres exactement).
+/// Avant, ne rien afficher comme venant de ce compte.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Demande {
+    /// `IK` annoncée par l'expéditeur (non authentifiée seule, voir plus haut).
     pub ik: [u8; 32],
+    /// Entrée d'annuaire de l'expéditeur signée par le serveur ; vide : pseudo « non vérifié ».
     pub entree_signee: Vec<u8>,
+    /// Welcome MLS de la conversation à deux.
     pub welcome: Vec<u8>,
     /// 200 graphèmes au plus, texte seul (`message_demande`) ; vide : aucun message.
     pub message: String,
+    /// Preuve d'un QR scanné (`preuve_qr`), à vérifier avec le secret du QR donné.
+    pub preuve_qr: Option<[u8; 32]>,
 }
 
-/// Invitation QR lue : `IK`, clé de demandes et secret à usage unique.
+/// Invitation QR lue : `IK`, boîte de demandes et secret à usage unique.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvitationQr {
     pub ik: [u8; 32],
-    pub cle_demandes: Vec<u8>,
+    pub boite: [u8; 16],
     pub secret: [u8; 16],
+}
+
+/// Entrée d'annuaire lue et vérifiée.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntreeSignee {
+    pub pseudo: String,
+    pub ik: [u8; 32],
+    pub jour: u32,
 }
 
 /// Règle du message d'une demande (voir l'en-tête du module) : rend le texte nettoyé. Refus :
@@ -119,10 +172,125 @@ pub fn cle_demandes_publique(cle: &CleIdentite) -> Result<Vec<u8>> {
     paire_demandes(cle).map(|(_, p)| p)
 }
 
-/// Scelle une demande pour la clé de demandes `cle_pub_b` (aléa d'encapsulation tiré par le
-/// fournisseur). Le message est passé par `message_demande` : la demande ouverte porte le texte
-/// nettoyé. Refus : règle du message, Welcome vide ou clé de mauvaise taille ou illisible
-/// (`demande_invalide`), contenu qui ne tient pas dans le clair (`trop_grand`).
+fn enonce_cle_demandes(cle_demandes: &[u8]) -> Vec<u8> {
+    [ETIQUETTE_CLE_DEMANDES, cle_demandes].concat()
+}
+
+/// Certificat de la clé de demandes du compte : Ed25519(`IK`, « shhgone/v1/cle-demandes » ‖
+/// clé de demandes).
+pub fn certifier_cle_demandes(cle: &CleIdentite) -> Result<[u8; 64]> {
+    let pk = cle_demandes_publique(cle)?;
+    Ok(cle.signataire().sign(&enonce_cle_demandes(&pk)).to_bytes())
+}
+
+/// Vérifie le certificat d'une clé de demandes pour l'`IK` attendue (`verify_strict`). Refus
+/// (`cle_demandes_invalide`) : clé de mauvaise taille, `ik` hors de la courbe, signature fausse ou
+/// d'une autre `IK`. À appeler avant `sceller_demande`.
+pub fn verifier_cle_demandes(ik: &[u8; 32], cle_demandes: &[u8], sig: &[u8; 64]) -> Result<()> {
+    let refus = Error::CleDemandesInvalide;
+    if cle_demandes.len() != TAILLE_CLE_DEMANDES {
+        return Err(refus);
+    }
+    VerifyingKey::from_bytes(ik)
+        .map_err(|_| refus)?
+        .verify_strict(
+            &enonce_cle_demandes(cle_demandes),
+            &Signature::from_bytes(sig),
+        )
+        .map_err(|_| refus)
+}
+
+/// Identifiant de la boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ `s_boite`)[..16].
+pub fn boite_demandes(s_boite: &[u8; 32]) -> [u8; 16] {
+    let h = sha256(&[ETIQUETTE_BOITE, &s_boite[..]].concat());
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&h[..16]);
+    b
+}
+
+/// Preuve QR : HMAC-SHA-256(clé = `secret`, « shhgone/v1/demande/qr » ‖ `ik_expediteur`).
+pub fn preuve_qr(secret: &[u8; 16], ik_expediteur: &[u8; 32]) -> [u8; 32] {
+    mac_preuve(secret, ik_expediteur)
+        .finalize()
+        .into_bytes()
+        .into()
+}
+
+fn mac_preuve(secret: &[u8; 16], ik_expediteur: &[u8; 32]) -> Hmac<Sha256> {
+    // HMAC accepte une clé de toute longueur : `new_from_slice` ne peut pas échouer ici.
+    let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(secret)
+        .unwrap_or_else(|_| unreachable!("HMAC : clé de toute longueur"));
+    m.update(ETIQUETTE_PREUVE_QR);
+    m.update(ik_expediteur);
+    m
+}
+
+/// Vrai si `preuve` est la preuve QR de `ik_expediteur` pour `secret` (comparaison à temps
+/// constant, `Mac::verify`).
+pub fn verifier_preuve_qr(secret: &[u8; 16], ik_expediteur: &[u8; 32], preuve: &[u8; 32]) -> bool {
+    mac_preuve(secret, ik_expediteur)
+        .verify_slice(preuve)
+        .is_ok()
+}
+
+/// Énoncé signé d'une entrée d'annuaire : « shhgone/v1/annuaire » ‖ longueur (u8) ‖ pseudo ‖ `ik`
+/// ‖ jour (u32 gros-boutiste). `pseudo` fait 1 à 64 octets (vérifié par l'appelant).
+pub(crate) fn enonce_entree(pseudo: &[u8], ik: &[u8; 32], jour: u32) -> Vec<u8> {
+    let mut m = Vec::with_capacity(ETIQUETTE_ANNUAIRE.len() + 1 + pseudo.len() + 36);
+    m.extend_from_slice(ETIQUETTE_ANNUAIRE);
+    m.push(pseudo.len() as u8);
+    m.extend_from_slice(pseudo);
+    m.extend_from_slice(ik);
+    m.extend_from_slice(&jour.to_be_bytes());
+    m
+}
+
+/// Lit et vérifie une entrée d'annuaire signée par la clé du serveur (`verify_strict`). Refus
+/// (`entree_invalide`) : taille, pseudo vide, de plus de 64 octets ou non UTF-8, clé du serveur
+/// hors de la courbe, signature fausse.
+pub fn lire_entree_signee(octets: &[u8], cle_serveur: &[u8; 32]) -> Result<EntreeSignee> {
+    let refus = Error::EntreeInvalide;
+    let (&l, reste) = octets.split_first().ok_or(refus)?;
+    let l = usize::from(l);
+    if !(1..=PSEUDO_ENTREE_MAX).contains(&l) || reste.len() != l + 32 + 4 + 64 {
+        return Err(refus);
+    }
+    let (pseudo, reste) = reste.split_at(l);
+    let (ik, reste) = reste.split_first_chunk::<32>().ok_or(refus)?;
+    let (jour, sig) = reste.split_first_chunk::<4>().ok_or(refus)?;
+    let sig: &[u8; 64] = sig.try_into().map_err(|_| refus)?;
+    let jour = u32::from_be_bytes(*jour);
+    VerifyingKey::from_bytes(cle_serveur)
+        .map_err(|_| refus)?
+        .verify_strict(
+            &enonce_entree(pseudo, ik, jour),
+            &Signature::from_bytes(sig),
+        )
+        .map_err(|_| refus)?;
+    let pseudo = core::str::from_utf8(pseudo).map_err(|_| refus)?;
+    Ok(EntreeSignee {
+        pseudo: pseudo.to_owned(),
+        ik: *ik,
+        jour,
+    })
+}
+
+/// Vérifie l'entrée signée d'une demande ouverte : signée par le serveur **et** pour l'`ik` de la
+/// demande ; sinon `entree_invalide` (entrée vide comprise : pseudo « non vérifié »). Ne suffit
+/// pas seule : voir `Demande`.
+pub fn verifier_demande(d: &Demande, cle_serveur: &[u8; 32]) -> Result<EntreeSignee> {
+    let e = lire_entree_signee(&d.entree_signee, cle_serveur)?;
+    if e.ik != d.ik {
+        return Err(Error::EntreeInvalide);
+    }
+    Ok(e)
+}
+
+/// Scelle une demande pour la clé de demandes `cle_pub_b`, que l'appelant a **déjà vérifiée**
+/// (`verifier_cle_demandes` avec l'`IK` attendue). Aléa d'encapsulation tiré par le fournisseur.
+/// Le message est passé par `message_demande` : la demande ouverte porte le texte nettoyé. Refus :
+/// règle du message, Welcome vide ou clé de mauvaise taille ou illisible (`demande_invalide`),
+/// contenu qui ne tient pas dans le clair (`trop_grand`).
 pub fn sceller_demande(d: &Demande, cle_pub_b: &[u8]) -> Result<[u8; TAILLE_DEMANDE]> {
     let message = message_demande(&d.message)?;
     if d.welcome.is_empty() || cle_pub_b.len() != TAILLE_CLE_DEMANDES {
@@ -135,6 +303,8 @@ pub fn sceller_demande(d: &Demande, cle_pub_b: &[u8]) -> Result<[u8; TAILLE_DEMA
     let mut clair = Zeroizing::new(Vec::with_capacity(TAILLE_CLAIR));
     clair.push(VERSION);
     clair.extend_from_slice(&d.ik);
+    clair.push(u8::from(d.preuve_qr.is_some()));
+    clair.extend_from_slice(&d.preuve_qr.unwrap_or([0; 32]));
     for c in champs {
         // Chaque champ fait moins de `TAILLE_CLAIR` (< 2^16) octets : vérifié ci-dessus.
         let l = u16::try_from(c.len()).map_err(|_| Error::TropGrand)?;
@@ -166,6 +336,13 @@ fn champ(o: &[u8]) -> Option<(&[u8], &[u8])> {
 fn lire_clair(c: &[u8]) -> Option<Demande> {
     let (&version, reste) = c.split_first()?;
     let (ik, reste) = reste.split_first_chunk::<32>()?;
+    let (&presence, reste) = reste.split_first()?;
+    let (preuve, reste) = reste.split_first_chunk::<32>()?;
+    let preuve_qr = match presence {
+        0 if *preuve == [0; 32] => None,
+        1 => Some(*preuve),
+        _ => return None,
+    };
     let (entree_signee, reste) = champ(reste)?;
     let (welcome, reste) = champ(reste)?;
     let (message, bourrage) = champ(reste)?;
@@ -177,11 +354,14 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
             entree_signee: entree_signee.to_vec(),
             welcome: welcome.to_vec(),
             message: message.to_owned(),
+            preuve_qr,
         })
 }
 
 /// Ouvre une demande avec la clé de demandes du compte ; rend la demande et son empreinte
-/// (SHA-256 des 16 384 octets scellés). Toute erreur : `demande_invalide`, sans détail.
+/// (SHA-256 des 16 384 octets scellés). Toute erreur : `demande_invalide`, sans détail. La demande
+/// rendue n'est **pas authentifiée** : voir `Demande` (`verifier_demande` puis
+/// `rejoindre_conversation` avec `ik_attendue = demande.ik`).
 pub fn ouvrir_demande(cle: &CleIdentite, blob: &[u8]) -> Result<(Demande, [u8; 32])> {
     if blob.len() != TAILLE_DEMANDE {
         return Err(Error::DemandeInvalide);
@@ -203,47 +383,81 @@ pub fn ouvrir_demande(cle: &CleIdentite, blob: &[u8]) -> Result<(Demande, [u8; 3
     Ok((d, sha256(blob)))
 }
 
-/// Invitation QR du compte avec un secret à usage unique.
-pub fn invitation_qr(cle: &CleIdentite, secret: &[u8; 16]) -> Result<String> {
-    let mut o = Vec::with_capacity(TAILLE_QR);
-    o.extend_from_slice(&cle.ik());
-    o.extend_from_slice(&cle_demandes_publique(cle)?);
-    o.extend_from_slice(secret);
-    Ok(format!("{PREFIXE_QR}{}", b64u(&o)))
+/// Invitation QR du compte : sa boîte de demandes et un secret à usage unique.
+pub fn invitation_qr(cle: &CleIdentite, boite: &[u8; 16], secret: &[u8; 16]) -> String {
+    let mut o = [0u8; TAILLE_QR];
+    o[..32].copy_from_slice(&cle.ik());
+    o[32..48].copy_from_slice(boite);
+    o[48..].copy_from_slice(secret);
+    format!("{PREFIXE_QR}{}", b64u(&o))
 }
 
-/// Lit une invitation QR : préfixe exact, base64url strict, 1 264 octets pile, `ik` point de la
+/// Lit une invitation QR : préfixe exact, base64url strict, 64 octets pile, `ik` point de la
 /// courbe. Sinon `invitation_invalide`.
 pub fn lire_invitation_qr(s: &str) -> Result<InvitationQr> {
     let refus = Error::InvitationInvalide;
     let corps = s.strip_prefix(PREFIXE_QR).ok_or(refus)?;
     let o = unb64u(corps).map_err(|_| refus)?;
     let o: &[u8; TAILLE_QR] = o.as_slice().try_into().map_err(|_| refus)?;
-    let (ik, reste) = o.split_first_chunk::<32>().ok_or(refus)?;
-    let (cle_demandes, secret) = reste.split_at(TAILLE_CLE_DEMANDES);
-    ed25519_dalek::VerifyingKey::from_bytes(ik).map_err(|_| refus)?;
-    Ok(InvitationQr {
-        ik: *ik,
-        cle_demandes: cle_demandes.to_vec(),
-        secret: secret.try_into().map_err(|_| refus)?,
-    })
+    let mut ik = [0u8; 32];
+    ik.copy_from_slice(&o[..32]);
+    VerifyingKey::from_bytes(&ik).map_err(|_| refus)?;
+    let mut boite = [0u8; 16];
+    boite.copy_from_slice(&o[32..48]);
+    let mut secret = [0u8; 16];
+    secret.copy_from_slice(&o[48..]);
+    Ok(InvitationQr { ik, boite, secret })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::conversation::{IdentiteCompte, creer_conversation, key_package_compte};
+    use ed25519_dalek::SigningKey;
+
+    const JOUR: u32 = 20_801;
 
     fn cle(n: u8) -> CleIdentite {
         CleIdentite::depuis_graine(&[n; 32])
     }
 
+    /// Signataire du serveur pour les tests (le vrai est en Go, T5).
+    fn serveur() -> SigningKey {
+        SigningKey::from_bytes(&[0x53; 32])
+    }
+
+    fn entree(pseudo: &str, ik: &[u8; 32], jour: u32, sk: &SigningKey) -> Vec<u8> {
+        let p = pseudo.as_bytes();
+        let sig = sk.sign(&enonce_entree(p, ik, jour)).to_bytes();
+        [&[p.len() as u8][..], p, ik, &jour.to_be_bytes(), &sig].concat()
+    }
+
     fn demande(message: &str) -> Demande {
         Demande {
             ik: cle(1).ik(),
-            entree_signee: vec![0xE5; 180],
+            entree_signee: entree("Chloé", &cle(1).ik(), JOUR, &serveur()),
             welcome: vec![0x57; 4_000],
             message: message.to_owned(),
+            preuve_qr: None,
+        }
+    }
+
+    #[test]
+    fn etiquettes_sans_prefixe() {
+        let e: [&[u8]; 7] = [
+            crate::identite::ETIQUETTE_CERTIFICAT,
+            ETIQUETTE_DEMANDES.as_bytes(),
+            ETIQUETTE_CLE_DEMANDES,
+            ETIQUETTE_BOITE,
+            ETIQUETTE_ANNUAIRE,
+            INFO_DEMANDE,
+            ETIQUETTE_PREUVE_QR,
+        ];
+        for (i, a) in e.iter().enumerate() {
+            assert!(a.starts_with(b"shhgone/v1/"));
+            for (j, b) in e.iter().enumerate() {
+                assert!(i == j || !b.starts_with(a), "{a:?} préfixe de {b:?}");
+            }
         }
     }
 
@@ -273,13 +487,22 @@ mod tests {
         assert!(o.entree_signee.is_empty());
         let (o, _) = ouvrir_demande(&b, &sceller_demande(&demande(""), &pk).unwrap()).unwrap();
         assert_eq!(o.message, "");
+        // Avec preuve QR.
+        let d = Demande {
+            preuve_qr: Some(preuve_qr(&[9; 16], &cle(1).ik())),
+            ..demande("vu au café")
+        };
+        let (o, _) = ouvrir_demande(&b, &sceller_demande(&d, &pk).unwrap()).unwrap();
+        assert_eq!(o, d);
+        assert!(verifier_preuve_qr(&[9; 16], &o.ik, &o.preuve_qr.unwrap()));
     }
 
-    /// Un vrai Welcome (conversation à deux, suite 0x004E) tient dans une demande.
+    /// Un vrai Welcome (conversation à deux, suite 0x004E) tient dans une demande ; la demande
+    /// ouverte se vérifie (entrée du serveur, puis Welcome pour `ik`).
     #[test]
     fn demande_avec_vrai_welcome() {
-        let a = IdentiteCompte::nouvelle(&cle(1), 20_801).unwrap();
-        let b = IdentiteCompte::nouvelle(&cle(2), 20_801).unwrap();
+        let a = IdentiteCompte::nouvelle(&cle(1), JOUR).unwrap();
+        let b = IdentiteCompte::nouvelle(&cle(2), JOUR).unwrap();
         let kp_b = key_package_compte(&b).unwrap();
         let (_, welcome) = creer_conversation(&a, &kp_b, &cle(2).ik()).unwrap();
         let d = Demande {
@@ -289,6 +512,14 @@ mod tests {
         let pk = cle_demandes_publique(&cle(2)).unwrap();
         let (o, _) = ouvrir_demande(&cle(2), &sceller_demande(&d, &pk).unwrap()).unwrap();
         assert_eq!(o, d);
+        let e = verifier_demande(&o, &serveur().verifying_key().to_bytes()).unwrap();
+        assert_eq!((e.pseudo.as_str(), e.ik, e.jour), ("Chloé", o.ik, JOUR));
+        crate::conversation::rejoindre_conversation(&b, &o.welcome, &o.ik).unwrap();
+        // `ik` annoncée qui n'est pas celle du Welcome : refusée par `rejoindre_conversation`.
+        let b2 = IdentiteCompte::nouvelle(&cle(2), JOUR).unwrap();
+        let kp = key_package_compte(&b2).unwrap();
+        let (_, w) = creer_conversation(&a, &kp, &cle(2).ik()).unwrap();
+        assert!(crate::conversation::rejoindre_conversation(&b2, &w, &cle(3).ik()).is_err());
     }
 
     #[test]
@@ -297,6 +528,7 @@ mod tests {
         let petite = sceller_demande(&demande(""), &pk).unwrap();
         // Contenu le plus grand possible : remplit le clair à l'octet près.
         let mut d = demande(&"é".repeat(MESSAGE_DEMANDE_MAX));
+        d.preuve_qr = Some([7; 32]);
         let reste = TAILLE_CLAIR - EN_TETE_CLAIR - d.entree_signee.len() - d.message.len();
         d.welcome = vec![1; reste];
         let pleine = sceller_demande(&d, &pk).unwrap();
@@ -317,7 +549,7 @@ mod tests {
     #[test]
     fn demande_message_trop_long_refuse() {
         let pk = cle_demandes_publique(&cle(2)).unwrap();
-        // 200 graphèmes : permis (émojis composés comptés un par un) ; 201 : refusé.
+        // 200 graphèmes : permis (émoji à modificateur compté pour un) ; 201 : refusé.
         assert!(sceller_demande(&demande(&"a".repeat(200)), &pk).is_ok());
         let salut = "👋🏽"; // un graphème, 8 octets
         assert!(message_demande(&salut.repeat(200)).is_ok());
@@ -383,19 +615,22 @@ mod tests {
             ouvrir_demande(&cle(3), &blob).unwrap_err(),
             Error::DemandeInvalide
         );
-        // Un bit changé dans enc, dans le chiffré, dans l'étiquette ; tailles fausses.
-        for i in [
-            0,
-            TAILLE_ENC - 1,
-            TAILLE_ENC,
-            TAILLE_DEMANDE / 2,
-            TAILLE_DEMANDE - 1,
+        // Un bit changé dans enc (dont le bit haut du dernier octet X25519), dans le chiffré,
+        // dans l'étiquette ; tailles fausses.
+        for (i, x) in [
+            (0, 1),
+            (TAILLE_ENC - 1, 1),
+            (TAILLE_ENC - 1, 0x80),
+            (TAILLE_ENC, 1),
+            (TAILLE_DEMANDE / 2, 1),
+            (TAILLE_DEMANDE - 1, 1),
         ] {
             let mut b = blob;
-            b[i] ^= 1;
+            b[i] ^= x;
             assert_eq!(
                 ouvrir_demande(&cle(2), &b).unwrap_err(),
-                Error::DemandeInvalide
+                Error::DemandeInvalide,
+                "{i} {x}"
             );
         }
         assert_eq!(
@@ -427,10 +662,16 @@ mod tests {
         c[0] = 2; // version
         cas.push(c);
         let mut c = bon.clone();
+        c[33] = 2; // présence de la preuve ni 0 ni 1
+        cas.push(c);
+        let mut c = bon.clone();
+        c[40] = 1; // preuve absente mais non nulle
+        cas.push(c);
+        let mut c = bon.clone();
         *c.last_mut().unwrap() = 1; // bourrage non nul
         cas.push(c);
         let mut c = bon.clone();
-        c[33..35].copy_from_slice(&u16::MAX.to_be_bytes()); // longueur hors du clair
+        c[66..68].copy_from_slice(&u16::MAX.to_be_bytes()); // longueur hors du clair
         cas.push(c);
         cas.push(clair(&Demande {
             welcome: vec![],
@@ -439,7 +680,7 @@ mod tests {
         cas.push(clair(&demande("www.x.fr"))); // message hors règle
         cas.push(clair(&demande(" a"))); // message non rogné
         let mut c = clair(&demande("ab"));
-        let fin = EN_TETE_CLAIR + 180 + 4_000;
+        let fin = EN_TETE_CLAIR + demande("ab").entree_signee.len() + 4_000;
         c[fin..fin + 2].copy_from_slice(&[0xC3, 0x28]); // UTF-8 invalide
         cas.push(c);
         for (i, c) in cas.iter().enumerate() {
@@ -455,6 +696,8 @@ mod tests {
     fn clair(d: &Demande) -> Vec<u8> {
         let mut c = vec![VERSION];
         c.extend_from_slice(&d.ik);
+        c.push(u8::from(d.preuve_qr.is_some()));
+        c.extend_from_slice(&d.preuve_qr.unwrap_or([0; 32]));
         for champ in [&d.entree_signee[..], &d.welcome, d.message.as_bytes()] {
             c.extend_from_slice(&(champ.len() as u16).to_be_bytes());
             c.extend_from_slice(champ);
@@ -471,19 +714,114 @@ mod tests {
     }
 
     #[test]
+    fn cle_demandes_certifiee() {
+        let (a, b) = (cle(1), cle(2));
+        let pk = cle_demandes_publique(&a).unwrap();
+        let sig = certifier_cle_demandes(&a).unwrap();
+        verifier_cle_demandes(&a.ik(), &pk, &sig).unwrap();
+        let refus = Err(Error::CleDemandesInvalide);
+        // Signature d'une autre IK ; clé d'une autre IK ; autre IK attendue.
+        assert_eq!(
+            verifier_cle_demandes(&a.ik(), &pk, &certifier_cle_demandes(&b).unwrap()),
+            refus
+        );
+        let pk_b = cle_demandes_publique(&b).unwrap();
+        assert_eq!(verifier_cle_demandes(&a.ik(), &pk_b, &sig), refus);
+        assert_eq!(verifier_cle_demandes(&b.ik(), &pk, &sig), refus);
+        // Clé modifiée, signature modifiée, tailles fausses.
+        let mut m = pk.clone();
+        m[600] ^= 1;
+        assert_eq!(verifier_cle_demandes(&a.ik(), &m, &sig), refus);
+        let mut s = sig;
+        s[0] ^= 1;
+        assert_eq!(verifier_cle_demandes(&a.ik(), &pk, &s), refus);
+        assert_eq!(verifier_cle_demandes(&a.ik(), &pk[1..], &sig), refus);
+        assert_eq!(
+            verifier_cle_demandes(&a.ik(), &[&pk[..], &[0]].concat(), &sig),
+            refus
+        );
+        // `ik` hors de la courbe.
+        let mut y = [0u8; 32];
+        y[0] = 2;
+        assert_eq!(verifier_cle_demandes(&y, &pk, &sig), refus);
+    }
+
+    #[test]
+    fn preuve_qr_et_boite() {
+        let (s, ik) = ([3; 16], cle(1).ik());
+        let p = preuve_qr(&s, &ik);
+        assert!(verifier_preuve_qr(&s, &ik, &p));
+        assert!(!verifier_preuve_qr(&[4; 16], &ik, &p));
+        assert!(!verifier_preuve_qr(&s, &cle(2).ik(), &p));
+        let mut f = p;
+        f[31] ^= 1;
+        assert!(!verifier_preuve_qr(&s, &ik, &f));
+        let mut m = ETIQUETTE_BOITE.to_vec();
+        m.extend_from_slice(&[5; 32]);
+        assert_eq!(boite_demandes(&[5; 32])[..], sha256(&m)[..16]);
+        assert_ne!(boite_demandes(&[5; 32]), boite_demandes(&[6; 32]));
+    }
+
+    #[test]
+    fn entree_signee_lue_et_refusee() {
+        let sk = serveur();
+        let pub_s = sk.verifying_key().to_bytes();
+        let ik = cle(1).ik();
+        let o = entree("Chloé", &ik, JOUR, &sk);
+        assert_eq!(o.len(), 1 + 6 + 32 + 4 + 64);
+        let e = lire_entree_signee(&o, &pub_s).unwrap();
+        assert_eq!(e.pseudo, "Chloé");
+        assert_eq!((e.ik, e.jour), (ik, JOUR));
+        // Pseudo de 1 et 64 octets.
+        assert!(lire_entree_signee(&entree("a", &ik, 0, &sk), &pub_s).is_ok());
+        let p64 = "b".repeat(64);
+        assert!(lire_entree_signee(&entree(&p64, &ik, u32::MAX, &sk), &pub_s).is_ok());
+        let refus = Err(Error::EntreeInvalide);
+        // 65 octets, vide, non UTF-8 (signés pour de bon).
+        let p65 = "b".repeat(65);
+        assert_eq!(
+            lire_entree_signee(&entree(&p65, &ik, 0, &sk), &pub_s),
+            refus
+        );
+        assert_eq!(lire_entree_signee(&entree("", &ik, 0, &sk), &pub_s), refus);
+        let p = [0xC3u8, 0x28];
+        let sig = sk.sign(&enonce_entree(&p, &ik, 0)).to_bytes();
+        let non_utf8 = [&[2u8][..], &p, &ik, &0u32.to_be_bytes(), &sig].concat();
+        assert_eq!(lire_entree_signee(&non_utf8, &pub_s), refus);
+        // Autre clé de serveur, chaque champ changé, tailles fausses.
+        assert_eq!(
+            lire_entree_signee(
+                &o,
+                &SigningKey::from_bytes(&[1; 32]).verifying_key().to_bytes()
+            ),
+            refus
+        );
+        for i in [0, 1, 7, 38, 39, 42, 43, o.len() - 1] {
+            let mut f = o.clone();
+            f[i] ^= 1;
+            assert_eq!(lire_entree_signee(&f, &pub_s), refus, "{i}");
+        }
+        assert_eq!(lire_entree_signee(&o[1..], &pub_s), refus);
+        assert_eq!(lire_entree_signee(&[&o[..], &[0]].concat(), &pub_s), refus);
+        assert_eq!(lire_entree_signee(&[], &pub_s), refus);
+        // verifier_demande : entrée valide d'une autre IK, ou vide.
+        let mut d = demande("x");
+        verifier_demande(&d, &pub_s).unwrap();
+        d.entree_signee = entree("Chloé", &cle(3).ik(), JOUR, &sk);
+        assert_eq!(verifier_demande(&d, &pub_s), refus);
+        d.entree_signee.clear();
+        assert_eq!(verifier_demande(&d, &pub_s), refus);
+    }
+
+    #[test]
     fn qr_aller_retour() {
         let c = cle(4);
-        let secret = [0x5A; 16];
-        let qr = invitation_qr(&c, &secret).unwrap();
+        let (boite, secret) = (boite_demandes(&[0x22; 32]), [0x5A; 16]);
+        let qr = invitation_qr(&c, &boite, &secret);
         assert!(qr.starts_with(PREFIXE_QR));
-        assert_eq!(qr.len(), PREFIXE_QR.len() + 1_686);
+        assert_eq!(qr.len(), PREFIXE_QR.len() + 86);
         let i = lire_invitation_qr(&qr).unwrap();
-        assert_eq!(i.ik, c.ik());
-        assert_eq!(i.cle_demandes, cle_demandes_publique(&c).unwrap());
-        assert_eq!(i.secret, secret);
-        // La clé lue scelle une demande que le titulaire ouvre.
-        let blob = sceller_demande(&demande("vu au café"), &i.cle_demandes).unwrap();
-        assert!(ouvrir_demande(&c, &blob).is_ok());
+        assert_eq!((i.ik, i.boite, i.secret), (c.ik(), boite, secret));
         // Refus : préfixe absent ou autre, majuscules, longueur ± 1, bourrage, alphabet.
         let corps = &qr[PREFIXE_QR.len()..];
         let octets = unb64u(corps).unwrap();
@@ -494,15 +832,12 @@ mod tests {
             format!(" {qr}"),
             format!("{qr}="),
             format!("{qr}\n"),
-            qr.replace('-', "+"),
+            format!("{qr}+"),
             format!("shg1:{}", b64u(&octets[1..])),
             format!("shg1:{}", b64u(&[&octets[..], &[0]].concat())),
             String::new(),
             PREFIXE_QR.to_owned(),
         ] {
-            if s == qr {
-                continue;
-            }
             assert_eq!(
                 lire_invitation_qr(&s),
                 Err(Error::InvitationInvalide),

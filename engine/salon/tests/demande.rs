@@ -1,30 +1,38 @@
-// Demande de contact scellée et invitation QR (conception messagerie 2026-12-14 §6). Vecteurs
-// communs : engine/vectors/demande-v1.json, PRODUIT PAR CE MOTEUR, rejoué par le site et les apps.
+// Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire signée et invitation QR
+// (conception messagerie 2026-12-14 §6). Vecteurs communs : engine/vectors/demande-v1.json,
+// PRODUIT PAR CE MOTEUR, rejoué par le site, les apps et le serveur Go (section `entrees`).
 //
 // Régénérer (après un changement voulu, relu) :
 //   SHH_GEN_DEMANDE=1 cargo test -p shhdrop-salon --test demande
 // Le scellement HPKE tire son aléa d'encapsulation dans le fournisseur (aucun aléa injectable sans
 // la feature de test de hpke-rs, jamais activée) : les demandes scellées (`ouvertures`) sont
 // tirées une fois à la génération, puis gardées. Sans la variable, `vecteurs_demande` refait tout
-// le reste (clés, QR, messages, refus) et reprend les demandes scellées du fichier : il échoue si
-// le fichier n'est plus exactement celui que produit le moteur, puis ouvre chaque demande scellée
-// et vérifie son contenu et son empreinte (SHA-256 recalculé à part).
+// le reste (clés, certificats, entrées, QR, messages, refus) et reprend les demandes scellées du
+// fichier : il échoue si le fichier n'est plus exactement celui que produit le moteur, puis ouvre
+// chaque demande scellée et vérifie son contenu et son empreinte. HKDF, HMAC, l'énoncé du
+// certificat, l'entrée d'annuaire (signée ici par ed25519-dalek directement, comme le fera le
+// serveur), la boîte et la forme du QR sont recalculés à part, sans le code du moteur.
+use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_core::kdf::{hkdf, sha256};
+use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
     CleIdentite, Demande, ETIQUETTE_DEMANDES, INFO_DEMANDE, MESSAGE_DEMANDE_MAX, PREFIXE_QR,
-    TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, cle_demandes_publique, invitation_qr, lire_invitation_qr,
-    message_demande, ouvrir_demande, sceller_demande,
+    PSEUDO_ENTREE_MAX, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, boite_demandes, certifier_cle_demandes,
+    cle_demandes_publique, invitation_qr, lire_entree_signee, lire_invitation_qr, message_demande,
+    ouvrir_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_demande,
+    verifier_preuve_qr,
 };
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/demande-v1.json");
 
 /// Clair : 16 384 − 1 120 (enc X-Wing) − 16 (étiquette AES-256-GCM).
 const TAILLE_CLAIR: usize = 15_248;
-/// Octets fixes du clair : version (1) ‖ ik (32) ‖ trois longueurs u16.
-const EN_TETE_CLAIR: usize = 39;
+/// Octets fixes du clair : version (1) ‖ ik (32) ‖ présence (1) ‖ preuve QR (32) ‖ 3 × u16.
+const EN_TETE_CLAIR: usize = 72;
+/// 2026-12-14 en jours depuis le 1er janvier 1970.
+const JOUR: u32 = 20_801;
 
 // ------------------------------------------------------------------------- outils
 
@@ -62,25 +70,75 @@ fn cle(label: &str) -> CleIdentite {
     CleIdentite::depuis_graine(&derive(label))
 }
 
-fn err(e: shhdrop_salon::Error) -> Value {
-    json!({ "error": e.to_string() })
+fn seize(label: &str) -> [u8; 16] {
+    derive(label)[..16].try_into().unwrap()
+}
+
+/// HMAC-SHA-256 écrit à part (RFC 2104), avec SHA-256 seul.
+fn hmac(cle: &[u8], msg: &[u8]) -> [u8; 32] {
+    assert!(cle.len() <= 64);
+    let mut k = [0u8; 64];
+    k[..cle.len()].copy_from_slice(cle);
+    let ipad: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
+    let opad: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
+    let i = Sha256::new()
+        .chain_update(&ipad)
+        .chain_update(msg)
+        .finalize();
+    Sha256::new()
+        .chain_update(&opad)
+        .chain_update(i)
+        .finalize()
+        .into()
+}
+
+/// HKDF-SHA-256 à sel vide, 32 octets (RFC 5869), écrit à part.
+fn hkdf32(ikm: &[u8], info: &[u8]) -> [u8; 32] {
+    let prk = hmac(&[0u8; 32], ikm);
+    hmac(&prk, &[info, &[1]].concat())
+}
+
+/// Clé du serveur des vecteurs (seule la section `entrees` en dépend ; le serveur Go la rejoue).
+fn serveur() -> SigningKey {
+    SigningKey::from_bytes(&derive("serveur"))
+}
+
+/// Entrée d'annuaire signée, écrite à part : longueur ‖ pseudo ‖ ik ‖ jour ‖ Ed25519(serveur,
+/// « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour).
+fn entree(pseudo: &[u8], ik: &[u8; 32], jour: u32) -> Vec<u8> {
+    let corps = [&[pseudo.len() as u8][..], pseudo, ik, &jour.to_be_bytes()].concat();
+    let sig = serveur()
+        .sign(&[&b"shhgone/v1/annuaire"[..], &corps].concat())
+        .to_bytes();
+    [&corps[..], &sig].concat()
+}
+
+/// Énoncé du certificat de la clé de demandes, écrit à part.
+fn enonce_cle(pk: &[u8]) -> Vec<u8> {
+    [&b"shhgone/v1/cle-demandes"[..], pk].concat()
 }
 
 // ------------------------------------------------------------------------- sections
 
 fn constants() -> Value {
     json!({
+        "etiquette_annuaire": "shhgone/v1/annuaire",
+        "etiquette_boite": "shhgone/v1/boite-demandes",
+        "etiquette_cle_demandes": "shhgone/v1/cle-demandes",
         "etiquette_demandes": ETIQUETTE_DEMANDES,
+        "etiquette_preuve_qr": "shhgone/v1/demande/qr",
         "info_demande": String::from_utf8(INFO_DEMANDE.to_vec()).unwrap(),
         "message_max_graphemes": MESSAGE_DEMANDE_MAX,
         "message_max_octets": 3500,
         "prefixe_qr": PREFIXE_QR,
+        "pseudo_entree_max_octets": PSEUDO_ENTREE_MAX,
         "suite": "0x004e",
         "taille_clair": TAILLE_CLAIR,
         "taille_cle_demandes": TAILLE_CLE_DEMANDES,
         "taille_demande": TAILLE_DEMANDE,
+        "taille_en_tete_clair": EN_TETE_CLAIR,
         "taille_enc": 1120,
-        "taille_qr_octets": 32 + TAILLE_CLE_DEMANDES + 16,
+        "taille_qr_octets": 64,
         "version_clair": 1,
     })
 }
@@ -96,8 +154,157 @@ fn cles() -> Value {
                     "label": label,
                     "graine": hex(&graine),
                     "ik": hex(&c.ik()),
-                    "ikm": hex(&*hkdf::<32>(&graine, ETIQUETTE_DEMANDES)),
+                    "ikm": hex(&hkdf32(&graine, ETIQUETTE_DEMANDES.as_bytes())),
                     "cle_demandes": hex(&cle_demandes_publique(&c).unwrap()),
+                    "sig_cle_demandes": hex(&certifier_cle_demandes(&c).unwrap()),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Cas de certificat : étiquette, `ik` attendue, clé de demandes, signature.
+type CasCle = (&'static str, [u8; 32], Vec<u8>, [u8; 64]);
+
+/// Certificat de clé de demandes refusé (`cle_demandes_invalide`).
+fn refus_cle_demandes() -> Value {
+    let (a, b) = (cle("graine/a"), cle("graine/b"));
+    let (pk_a, pk_b) = (
+        cle_demandes_publique(&a).unwrap(),
+        cle_demandes_publique(&b).unwrap(),
+    );
+    let (sig_a, sig_b) = (
+        certifier_cle_demandes(&a).unwrap(),
+        certifier_cle_demandes(&b).unwrap(),
+    );
+    let mut modifiee = pk_a.clone();
+    modifiee[600] ^= 1;
+    let mut sig_modifiee = sig_a;
+    sig_modifiee[63] ^= 1;
+    let mut hors_courbe = [0u8; 32];
+    hors_courbe[0] = 2;
+    let cas: Vec<CasCle> = vec![
+        ("sig_autre_ik", a.ik(), pk_a.clone(), sig_b),
+        ("cle_autre_ik", a.ik(), pk_b.clone(), sig_a),
+        ("ik_attendue_autre", b.ik(), pk_a.clone(), sig_a),
+        ("cle_modifiee", a.ik(), modifiee, sig_a),
+        ("sig_modifiee", a.ik(), pk_a.clone(), sig_modifiee),
+        ("cle_courte", a.ik(), pk_a[1..].to_vec(), sig_a),
+        ("cle_longue", a.ik(), [&pk_a[..], &[0]].concat(), sig_a),
+        ("ik_hors_courbe", hors_courbe, pk_a, sig_a),
+    ];
+    Value::Array(
+        cas.into_iter()
+            .map(|(label, ik, pk, sig)| {
+                json!({
+                    "label": label,
+                    "ik": hex(&ik),
+                    "cle_demandes": hex(&pk),
+                    "sig": hex(&sig),
+                    "error": verifier_cle_demandes(&ik, &pk, &sig).unwrap_err().to_string(),
+                })
+            })
+            .collect(),
+    )
+}
+
+fn boites() -> Value {
+    Value::Array(
+        ["boite/a", "boite/b"]
+            .iter()
+            .map(|label| {
+                let sb = derive(label);
+                json!({"label": label, "s_boite": hex(&sb), "boite": hex(&boite_demandes(&sb))})
+            })
+            .collect(),
+    )
+}
+
+fn preuves_qr() -> Value {
+    Value::Array(
+        [("a", "secret/a", "graine/a"), ("b", "secret/b", "graine/b")]
+            .iter()
+            .map(|(label, sec, g)| {
+                let (secret, ik) = (seize(sec), cle(g).ik());
+                json!({
+                    "label": label,
+                    "secret": hex(&secret),
+                    "ik": hex(&ik),
+                    "preuve": hex(&preuve_qr(&secret, &ik)),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// Entrées d'annuaire signées par la clé de serveur fixe (`serveur_graine`).
+fn entrees() -> Value {
+    let ik = cle("graine/a").ik();
+    let p64 = "b".repeat(64);
+    let cas: Vec<(&str, &[u8], u32)> = vec![
+        ("chloe", "Chloé".as_bytes(), JOUR),
+        ("un_octet", b"a", 0),
+        ("64_octets", p64.as_bytes(), u32::MAX),
+    ];
+    let liste: Vec<Value> = cas
+        .into_iter()
+        .map(|(label, pseudo, jour)| {
+            let o = entree(pseudo, &ik, jour);
+            let e = lire_entree_signee(&o, &serveur().verifying_key().to_bytes()).unwrap();
+            json!({
+                "label": label,
+                "pseudo_hex": hex(e.pseudo.as_bytes()),
+                "ik": hex(&e.ik),
+                "jour": e.jour,
+                "octets": hex(&o),
+            })
+        })
+        .collect();
+    json!({
+        "serveur_graine": hex(&derive("serveur")),
+        "serveur_cle": hex(&serveur().verifying_key().to_bytes()),
+        "cas": liste,
+    })
+}
+
+/// Entrées refusées (`entree_invalide`) avec la clé de serveur des vecteurs.
+fn refus_entree() -> Value {
+    let ik = cle("graine/a").ik();
+    let o = entree("Chloé".as_bytes(), &ik, JOUR);
+    let flip = |i: usize| {
+        let mut f = o.clone();
+        f[i] ^= 1;
+        f
+    };
+    let autre_serveur = {
+        let corps = &o[..o.len() - 64];
+        let sig = SigningKey::from_bytes(&derive("serveur/autre"))
+            .sign(&[&b"shhgone/v1/annuaire"[..], corps].concat())
+            .to_bytes();
+        [corps, &sig].concat()
+    };
+    let cas: Vec<(&str, Vec<u8>)> = vec![
+        ("vide", vec![]),
+        ("court", o[..o.len() - 1].to_vec()),
+        ("long", [&o[..], &[0]].concat()),
+        ("longueur_bit", flip(0)),
+        ("pseudo_bit", flip(1)),
+        ("ik_bit", flip(7)),
+        ("jour_bit", flip(39)),
+        ("sig_bit", flip(o.len() - 1)),
+        ("autre_serveur", autre_serveur),
+        ("pseudo_vide_signe", entree(b"", &ik, JOUR)),
+        ("pseudo_65_signe", entree(&[b'b'; 65], &ik, JOUR)),
+        ("pseudo_non_utf8_signe", entree(&[0xC3, 0x28], &ik, JOUR)),
+    ];
+    let pub_s = serveur().verifying_key().to_bytes();
+    Value::Array(
+        cas.into_iter()
+            .map(|(label, o)| {
+                json!({
+                    "label": label,
+                    "octets": hex(&o),
+                    "error": lire_entree_signee(&o, &pub_s).unwrap_err().to_string(),
                 })
             })
             .collect(),
@@ -151,6 +358,7 @@ fn demande_json(d: &Demande) -> Value {
         "entree_signee": hex(&d.entree_signee),
         "welcome": hex(&d.welcome),
         "message_hex": hex(d.message.as_bytes()),
+        "preuve_qr": d.preuve_qr.map(|p| hex(&p)),
     })
 }
 
@@ -160,43 +368,57 @@ fn demande_de(v: &Value) -> Demande {
         entree_signee: unhex(s(&v["entree_signee"])),
         welcome: unhex(s(&v["welcome"])),
         message: String::from_utf8(unhex(s(&v["message_hex"]))).unwrap(),
+        preuve_qr: v["preuve_qr"].as_str().map(|_| arr(&v["preuve_qr"])),
     }
 }
 
-/// Demandes à sceller (pour la clé de demandes de « graine/b ») : contenu → contenu ouvert.
+/// Demandes à sceller (pour la clé de demandes de « graine/b »).
 fn demandes() -> Vec<(&'static str, Demande)> {
     let ik_a = cle("graine/a").ik();
     let simple = Demande {
         ik: ik_a,
-        entree_signee: octets("entree/a", 180),
+        entree_signee: entree("Chloé".as_bytes(), &ik_a, JOUR),
         welcome: octets("welcome/a", 3_000),
         message: "Salut, c'est Chloé 👋".into(),
+        preuve_qr: None,
+    };
+    let qr = Demande {
+        ik: ik_a,
+        entree_signee: entree("Chloé".as_bytes(), &ik_a, JOUR),
+        welcome: octets("welcome/q", 2_500),
+        message: "vu au café".into(),
+        preuve_qr: Some(preuve_qr(&seize("secret/a"), &ik_a)),
     };
     let sans = Demande {
         ik: ik_a,
         entree_signee: vec![],
         welcome: octets("welcome/b", 1),
         message: String::new(),
+        preuve_qr: None,
     };
     // Clair rempli à l'octet près : 200 « é » (400 octets), Welcome du reste.
     let message = "é".repeat(200);
+    let entree_c = entree("b".repeat(64).as_bytes(), &ik_a, JOUR);
     let pleine = Demande {
         ik: ik_a,
-        entree_signee: octets("entree/c", 300),
         welcome: octets(
             "welcome/c",
-            TAILLE_CLAIR - EN_TETE_CLAIR - 300 - message.len(),
+            TAILLE_CLAIR - EN_TETE_CLAIR - entree_c.len() - message.len(),
         ),
+        entree_signee: entree_c,
         message,
+        preuve_qr: Some(preuve_qr(&seize("secret/b"), &ik_a)),
     };
     vec![
         ("simple", simple),
+        ("avec_preuve_qr", qr),
         ("sans_message_ni_entree", sans),
         ("pleine", pleine),
     ]
 }
 
 /// Demandes scellées : reprises du fichier (`ancien`) si présentes, sinon scellées maintenant.
+/// ALÉATOIRES : un rejeu les ouvre, il ne doit jamais les resceller pour comparer.
 fn ouvertures(ancien: Option<&Value>) -> Value {
     let pk_b = cle_demandes_publique(&cle("graine/b")).unwrap();
     Value::Array(
@@ -223,21 +445,49 @@ fn ouvertures(ancien: Option<&Value>) -> Value {
     )
 }
 
+/// `verifier_demande` sur les demandes de `ouvertures` (clé de serveur des vecteurs), plus une
+/// demande dont l'entrée valide est celle d'une autre `IK`.
+fn verifications() -> Value {
+    let pub_s = serveur().verifying_key().to_bytes();
+    let mut cas = demandes();
+    let (_, mut autre) = demandes().remove(0);
+    autre.entree_signee = entree("Chloé".as_bytes(), &cle("graine/b").ik(), JOUR);
+    cas.push(("entree_autre_ik", autre));
+    Value::Array(
+        cas.into_iter()
+            .map(|(label, d)| {
+                let mut o = Map::new();
+                o.insert("label".into(), label.into());
+                o.insert("demande".into(), demande_json(&d));
+                match verifier_demande(&d, &pub_s) {
+                    Ok(e) => o.insert(
+                        "entree".into(),
+                        json!({"pseudo_hex": hex(e.pseudo.as_bytes()), "ik": hex(&e.ik), "jour": e.jour}),
+                    ),
+                    Err(e) => o.insert("error".into(), e.to_string().into()),
+                };
+                Value::Object(o)
+            })
+            .collect(),
+    )
+}
+
 /// Ouverture refusée (`demande_invalide`) : demande scellée n° `ouverture`, un octet changé
-/// (`xor_octet` : indice, XOR 0x01), ou tronquée / allongée de zéros (`longueur`), ou ouverte avec
-/// une autre graine.
+/// (`xor_octet` : indice, `xor` : masque), ou tronquée / allongée de zéros (`longueur`), ou ouverte
+/// avec une autre graine.
 fn refus_ouverture() -> Value {
     let b = hex(&derive("graine/b"));
     let a = hex(&derive("graine/a"));
     let mut v = vec![json!({"label": "autre_compte", "ouverture": 0, "graine": a})];
-    for (label, i) in [
-        ("enc_premier", 0),
-        ("enc_dernier", 1119),
-        ("chiffre_premier", 1120),
-        ("chiffre_milieu", 8192),
-        ("etiquette_dernier", TAILLE_DEMANDE - 1),
+    for (label, i, x) in [
+        ("enc_premier", 0, 1),
+        ("enc_dernier", 1119, 1),
+        ("enc_dernier_bit_haut", 1119, 0x80),
+        ("chiffre_premier", 1120, 1),
+        ("chiffre_milieu", 8192, 1),
+        ("etiquette_dernier", TAILLE_DEMANDE - 1, 1),
     ] {
-        v.push(json!({"label": label, "ouverture": 0, "graine": b, "xor_octet": i}));
+        v.push(json!({"label": label, "ouverture": 0, "graine": b, "xor_octet": i, "xor": x}));
     }
     for (label, n) in [
         ("vide", 0),
@@ -257,7 +507,7 @@ fn refus_scellement() -> Value {
     let pk_b = cle_demandes_publique(&cle("graine/b")).unwrap();
     let (_, base) = demandes().remove(0);
     let mut cas: Vec<(&str, Demande, Vec<u8>)> = Vec::new();
-    let (_, mut pleine) = demandes().remove(2);
+    let (_, mut pleine) = demandes().remove(3);
     pleine.welcome.push(0x00);
     cas.push(("un_octet_de_trop", pleine, pk_b.clone()));
     cas.push((
@@ -302,16 +552,18 @@ fn refus_scellement() -> Value {
 
 fn qr() -> Value {
     Value::Array(
-        [("a", "secret/a"), ("b", "secret/b")]
+        [("a", "boite/a", "secret/a"), ("b", "boite/b", "secret/b")]
             .iter()
-            .map(|(g, sec)| {
+            .map(|(g, sb, sec)| {
                 let graine = derive(&format!("graine/{g}"));
-                let secret: [u8; 16] = derive(sec)[..16].try_into().unwrap();
+                let boite = boite_demandes(&derive(sb));
+                let secret = seize(sec);
                 json!({
                     "label": g,
                     "graine": hex(&graine),
+                    "boite": hex(&boite),
                     "secret": hex(&secret),
-                    "qr": invitation_qr(&CleIdentite::depuis_graine(&graine), &secret).unwrap(),
+                    "qr": invitation_qr(&CleIdentite::depuis_graine(&graine), &boite, &secret),
                 })
             })
             .collect(),
@@ -320,7 +572,7 @@ fn qr() -> Value {
 
 fn refus_qr() -> Value {
     let c = cle("graine/a");
-    let qr = invitation_qr(&c, &[0x5A; 16]).unwrap();
+    let qr = invitation_qr(&c, &boite_demandes(&derive("boite/a")), &seize("secret/a"));
     let corps = &qr[PREFIXE_QR.len()..];
     let o = unb64u(corps).unwrap();
     // `ik` hors de la courbe, sans longue suite de zéros (règle anti-détecteur de secrets) : la
@@ -331,7 +583,7 @@ fn refus_qr() -> Value {
         .find(|y| ed25519_dalek::VerifyingKey::from_bytes(y).is_err())
         .unwrap();
     hors_courbe[..32].copy_from_slice(&y);
-    // Dernier caractère à bits de bourrage non nuls (1 264 octets : 2 bits de bourrage).
+    // Dernier caractère à bits de bourrage non nuls (64 octets : 4 bits de bourrage).
     let mut bits = corps.to_owned();
     let dernier = bits.pop().unwrap();
     let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -355,7 +607,6 @@ fn refus_qr() -> Value {
     Value::Array(
         cas.into_iter()
             .map(|(label, q)| {
-                assert!(lire_invitation_qr(&q).is_err(), "{label}");
                 json!({
                     "label": label,
                     "qr": q,
@@ -370,20 +621,30 @@ fn build(ancien: Option<&Value>) -> Value {
     let mut m = Map::new();
     m.insert(
         "about".into(),
-        "Demande de contact scellée et invitation QR Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). \
-Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(ikm, 32) = graine X-Wing) ; clé publique 1 216 octets. \
+        "Demande de contact Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). \
+Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(ikm, 32) = graine X-Wing) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). \
+Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue AVANT de sceller ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
+Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
+Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; sinon « entree_invalide ». verifier_demande : entrée valide ET entrée.ik = demande.ik. \
+Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
 Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD vide. \
-Clair (15 248 octets) : version (1, = 0x01) ‖ ik (32) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». \
+Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. \
 Empreinte = SHA-256(16 384 octets scellés). \
 Message : vide (aucun) ou règle du texte du salon (preparer_texte : NFC, contrôles sauf \\n, inversions de sens et étiquettes retirés, NFC, blancs rognés, 3 500 octets au plus), puis « texte_invalide » s'il reste un contrôle (\\n), « lien_interdit » si la forme NFKC en minuscules contient « :// » ou « www. », « texte_trop_long » au-delà de 200 graphèmes (UAX #29). \
-Invitation QR : « shg1: » ‖ base64url sans bourrage (strict) de ik (32) ‖ clé de demandes (1 216) ‖ secret (16) ; lecture : préfixe exact, 1 264 octets pile, ik point de la courbe, sinon « invitation_invalide ». \
-Aléa HPKE non injectable : les demandes scellées (ouvertures) sont tirées une fois puis gardées ; le reste est refait à l'identique. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/demande-v1/ » + étiquette)), répété pour les octets plus longs. Hex minuscule ; voir engine/vectors/README.md."
+Invitation QR : « shg1: » ‖ base64url sans bourrage (strict) de ik (32) ‖ boîte (16) ‖ secret (16) = 64 octets ; lecture : préfixe exact, 64 octets pile, ik point de la courbe, sinon « invitation_invalide ». \
+Les demandes scellées (ouvertures) sont ALÉATOIRES (aléa HPKE non injectable) : tirées une fois puis gardées ; un rejeu les ouvre et ne doit jamais les resceller pour comparer. Le reste est refait à l'identique. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/demande-v1/ » + étiquette)), répété pour les octets plus longs, 16 premiers octets pour les secrets. Hex minuscule ; voir engine/vectors/README.md."
             .into(),
     );
     m.insert("constants".into(), constants());
     m.insert("cles".into(), cles());
+    m.insert("refus_cle_demandes".into(), refus_cle_demandes());
+    m.insert("boites".into(), boites());
+    m.insert("preuves_qr".into(), preuves_qr());
+    m.insert("entrees".into(), entrees());
+    m.insert("refus_entree".into(), refus_entree());
     m.insert("messages".into(), messages());
     m.insert("ouvertures".into(), ouvertures(ancien));
+    m.insert("verifications".into(), verifications());
     m.insert("refus_ouverture".into(), refus_ouverture());
     m.insert("refus_scellement".into(), refus_scellement());
     m.insert("qr".into(), qr());
@@ -415,11 +676,64 @@ fn vecteurs_demande() {
         let graine: [u8; 32] = arr(&c["graine"]);
         let k = CleIdentite::depuis_graine(&graine);
         assert_eq!(hex(&k.ik()), s(&c["ik"]));
-        assert_eq!(hex(&*hkdf::<32>(&graine, ETIQUETTE_DEMANDES)), s(&c["ikm"]));
+        // HKDF du vecteur recalculé à part (HMAC écrit à la main) ; le moteur s'en sert : la
+        // clé publique qu'il rend est celle du vecteur.
+        assert_eq!(hex(&hkdf32(&graine, b"shhgone/v1/demandes")), s(&c["ikm"]));
+        let pk = cle_demandes_publique(&k).unwrap();
+        assert_eq!(hex(&pk), s(&c["cle_demandes"]));
+        let sig: [u8; 64] = arr(&c["sig_cle_demandes"]);
+        verifier_cle_demandes(&k.ik(), &pk, &sig).unwrap();
+        // Signature vérifiée à part sur l'énoncé écrit à la main.
+        ed25519_dalek::VerifyingKey::from_bytes(&k.ik())
+            .unwrap()
+            .verify_strict(
+                &enonce_cle(&pk),
+                &ed25519_dalek::Signature::from_bytes(&sig),
+            )
+            .unwrap();
+    }
+    for c in v["refus_cle_demandes"].as_array().unwrap() {
+        let e = verifier_cle_demandes(
+            &arr(&c["ik"]),
+            &unhex(s(&c["cle_demandes"])),
+            &arr(&c["sig"]),
+        )
+        .unwrap_err();
+        assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
+    }
+    for c in v["boites"].as_array().unwrap() {
+        let sb: [u8; 32] = arr(&c["s_boite"]);
+        let h = sha256(&[&b"shhgone/v1/boite-demandes"[..], &sb].concat());
+        assert_eq!(hex(&h[..16]), s(&c["boite"]));
+        assert_eq!(hex(&boite_demandes(&sb)), s(&c["boite"]));
+    }
+    for c in v["preuves_qr"].as_array().unwrap() {
+        let (secret, ik): ([u8; 16], [u8; 32]) = (arr(&c["secret"]), arr(&c["ik"]));
+        let p: [u8; 32] = arr(&c["preuve"]);
         assert_eq!(
-            hex(&cle_demandes_publique(&k).unwrap()),
-            s(&c["cle_demandes"])
+            hmac(&secret, &[&b"shhgone/v1/demande/qr"[..], &ik].concat()),
+            p
         );
+        assert_eq!(preuve_qr(&secret, &ik), p);
+        assert!(verifier_preuve_qr(&secret, &ik, &p));
+    }
+    let en = &v["entrees"];
+    let pub_s: [u8; 32] = arr(&en["serveur_cle"]);
+    assert_eq!(
+        SigningKey::from_bytes(&arr(&en["serveur_graine"]))
+            .verifying_key()
+            .to_bytes(),
+        pub_s
+    );
+    for c in en["cas"].as_array().unwrap() {
+        let e = lire_entree_signee(&unhex(s(&c["octets"])), &pub_s).unwrap();
+        assert_eq!(hex(e.pseudo.as_bytes()), s(&c["pseudo_hex"]));
+        assert_eq!(hex(&e.ik), s(&c["ik"]));
+        assert_eq!(u64::from(e.jour), c["jour"].as_u64().unwrap());
+    }
+    for c in v["refus_entree"].as_array().unwrap() {
+        let e = lire_entree_signee(&unhex(s(&c["octets"])), &pub_s).unwrap_err();
+        assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
     }
     for c in v["messages"].as_array().unwrap() {
         let entree = String::from_utf8(unhex(s(&c["in_hex"]))).unwrap();
@@ -438,17 +752,27 @@ fn vecteurs_demande() {
         assert_eq!(hex(&empreinte), s(&c["empreinte"]));
         assert_eq!(empreinte, <[u8; 32]>::from(Sha256::digest(&blob)));
     }
+    for c in v["verifications"].as_array().unwrap() {
+        let d = demande_de(&c["demande"]);
+        match verifier_demande(&d, &pub_s) {
+            Ok(e) => {
+                assert_eq!(hex(e.pseudo.as_bytes()), s(&c["entree"]["pseudo_hex"]));
+                assert_eq!(hex(&e.ik), s(&c["entree"]["ik"]));
+            }
+            Err(e) => assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]),
+        }
+    }
     for c in v["refus_ouverture"].as_array().unwrap() {
         let i = c["ouverture"].as_u64().unwrap() as usize;
         let mut blob = unb64u(s(&ouv[i]["blob_b64u"])).unwrap();
         if let Some(x) = c["xor_octet"].as_u64() {
-            blob[x as usize] ^= 1;
+            blob[x as usize] ^= c["xor"].as_u64().unwrap() as u8;
         }
         if let Some(n) = c["longueur"].as_u64() {
             blob.resize(n as usize, 0);
         }
         let e = ouvrir_demande(&CleIdentite::depuis_graine(&arr(&c["graine"])), &blob).unwrap_err();
-        assert_eq!(err(e), json!({"error": s(&c["error"])}), "{}", c["label"]);
+        assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
     }
     for c in v["refus_scellement"].as_array().unwrap() {
         let e =
@@ -457,14 +781,12 @@ fn vecteurs_demande() {
     }
     for c in v["qr"].as_array().unwrap() {
         let k = CleIdentite::depuis_graine(&arr(&c["graine"]));
-        let secret: [u8; 16] = arr(&c["secret"]);
-        assert_eq!(invitation_qr(&k, &secret).unwrap(), s(&c["qr"]));
+        let (boite, secret): ([u8; 16], [u8; 16]) = (arr(&c["boite"]), arr(&c["secret"]));
+        assert_eq!(invitation_qr(&k, &boite, &secret), s(&c["qr"]));
         let i = lire_invitation_qr(s(&c["qr"])).unwrap();
-        assert_eq!(i.ik, k.ik());
-        assert_eq!(i.cle_demandes, cle_demandes_publique(&k).unwrap());
-        assert_eq!(i.secret, secret);
-        // Forme écrite à part : préfixe, puis base64url de ik ‖ clé de demandes ‖ secret.
-        let o = [&k.ik()[..], &i.cle_demandes, &secret].concat();
+        assert_eq!((i.ik, i.boite, i.secret), (k.ik(), boite, secret));
+        // Forme écrite à part : préfixe, puis base64url de ik ‖ boîte ‖ secret.
+        let o = [&k.ik()[..], &boite, &secret].concat();
         assert_eq!(s(&c["qr"]), format!("shg1:{}", b64u(&o)));
     }
     for c in v["refus_qr"].as_array().unwrap() {
@@ -473,8 +795,8 @@ fn vecteurs_demande() {
     }
 }
 
-/// Une demande scellée du fichier ouverte deux fois donne la même empreinte (rejeu reconnu), et
-/// une nouvelle demande au même contenu en donne une autre.
+/// Une demande scellée ouverte deux fois donne la même empreinte (rejeu reconnu), et une
+/// nouvelle demande au même contenu en donne une autre.
 #[test]
 fn demande_rejouee_meme_empreinte() {
     let b = cle("graine/b");

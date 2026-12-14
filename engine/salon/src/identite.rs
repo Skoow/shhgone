@@ -48,7 +48,7 @@ impl CleIdentite {
     }
 
     /// Paire de signature, effacée à la destruction (`ed25519-dalek`, feature `zeroize`).
-    fn signataire(&self) -> SigningKey {
+    pub(crate) fn signataire(&self) -> SigningKey {
         SigningKey::from_bytes(&self.graine)
     }
 }
