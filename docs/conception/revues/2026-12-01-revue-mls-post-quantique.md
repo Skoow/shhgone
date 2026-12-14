@@ -22,6 +22,14 @@ Le salon passe de la suite MLS 0x0001 (X25519, AES-128-GCM, SHA-256, Ed25519) à
   elles-mêmes leurs capacités (`capacites()` dans `engine/salon/src/groupe.rs`).
 - **libcrux non utilisé** : la suite X-Wing 0x004D d'OpenMLS passe par `openmls_libcrux_crypto` ; la
   suite 0x004E (comme 0x004F), elle, est servie par `openmls_rust_crypto` (RustCrypto), conforme à la règle du projet.
+  **Correction du 14 décembre 2026** : c'était inexact. `hpke-rs` 0.7.0, tiré par `openmls_rust_crypto`,
+  dépend obligatoirement de `libcrux-sha3` 0.0.10 et l'appelle (`src/kem.rs` l. 154 et 158 :
+  `libcrux_sha3::shake256` sur la matière secrète `ikm`) pour dériver les paires de clés X-Wing, donc à
+  chaque dérivation de clé HPKE de la suite 0x004E ; `cargo tree -i libcrux-sha3` le confirme
+  (hpke-rs → openmls_rust_crypto → shhdrop-salon → shhdrop-salon-wasm). Aucune faille connue publiée sur
+  cette crate ; hpke-rs 0.8 la garde (0.0.13). Décision du propriétaire (14 décembre) : exception écrite à la
+  règle « jamais libcrux », limitée à `libcrux-sha3` (SHAKE256), à retirer dès qu'OpenMLS ou hpke-rs s'en
+  passent ; réexaminée avec les exceptions de `cargo audit` (prochaine date : 15 janvier 2027).
 
 ## Risques
 
