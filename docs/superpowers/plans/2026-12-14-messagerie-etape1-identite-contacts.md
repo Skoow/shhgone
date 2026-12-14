@@ -218,6 +218,10 @@ jusqu'au prochain `PUT` de l'appareil. À l'écriture, le serveur vérifie `cert
 gardé dans le coffre). `POST /api/requests/{boite}` (sans session, jeton `demande`, corps de 16 384 o exactement) ;
 `POST /api/requests/{boite}/read` (preuve `s_boite`) rend les dépôts ; `POST /api/requests/{boite}/ack` les
 efface. Purge à 30 jours (`historique` / tâche de purge existante). Table `demandes(boite, n, blob, jour)`.
+Boîte dérivée par le serveur : `PUT /api/directory/entry` reçoit `s_boite` (plus `boite`) et calcule la boîte ; une
+boîte déjà prise par un autre compte ne peut donc plus être réclamée (contrainte d'unicité traduite en 409, jamais 500).
+Le serveur ne garde jamais `s_boite` : seulement la boîte. Rattrapage signé des clés de jetons (Task 6) : route
+`GET /api/directory/token-keys` rendant, par sorte et par jour publié, `{jour, spki, sig}` signé par la clé de l'annuaire.
 
 - [ ] Tests : `TestDepotTailleFixe`, `TestReleveSansSecretRefusee`, `TestAckEfface`, `TestPurge30Jours`,
       `TestDepotSansJetonRefuse`, `TestServeurNeLitPasLeContenu` (blob stocké tel quel).
