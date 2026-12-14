@@ -692,33 +692,57 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 // (spec §15.2, §36 S21, ROBUSTESSE-16) ; salon_signale : au moins un salon vivant signalé ;
 // salon_signale_grave : au moins un salon vivant signalé en catégorie 1 (terrorisme) ou 2 (abus
 // sexuels sur mineurs) (décision du propriétaire du 6 décembre, campagne d'essais, n° 1 :
-// deploy/alerte.sh en fait un e-mail, « URGENT » pour les catégories graves). Trois booléens,
-// aucun nombre ni identifiant.
+// deploy/alerte.sh en fait un e-mail, « URGENT » pour les catégories graves). Avec un salon
+// signalé (décision du propriétaire du 14 décembre, détails de l'e-mail) : salons_signales, leur
+// nombre ; salon_fin, la fin la plus proche (secondes Unix, au quart d'heure comme l'échéance
+// du salon) ; salon_categories, les signalements par catégorie (indice = code − 1), sommés sur
+// ces salons. Aucun identifiant, aucun contenu.
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	if !appelLocal(r) {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
 	}
-	signale, grave := s.salonsSignales()
+	sg := s.salonsSignales()
 	writeJSON(w, http.StatusOK, struct {
-		OK    bool `json:"ok"`
-		Alert bool `json:"reports_alert"`
-		Salon bool `json:"salon_signale"`
-		Grave bool `json:"salon_signale_grave"`
-	}{true, s.reports.alert(s.svc.Now()), signale, grave})
+		OK         bool                     `json:"ok"`
+		Alert      bool                     `json:"reports_alert"`
+		Salon      bool                     `json:"salon_signale"`
+		Grave      bool                     `json:"salon_signale_grave"`
+		Nombre     int                      `json:"salons_signales,omitempty"`
+		Fin        int64                    `json:"salon_fin,omitempty"`
+		Categories *[salon.NbCategories]int `json:"salon_categories,omitempty"`
+	}{true, s.reports.alert(s.svc.Now()), sg.nombre > 0, sg.grave, sg.nombre, sg.fin, sg.categories})
 }
 
-// salonsSignales : au moins un salon vivant signalé, et au moins un en catégorie grave (1 ou 2).
-// Salon désactivé : deux fois faux.
-func (s *server) salonsSignales() (signale, grave bool) {
+// signalesResume : salons vivants signalés (aucun identifiant) : nombre, au moins un en
+// catégorie grave (1 ou 2), fin la plus proche (secondes Unix) et signalements par catégorie
+// sommés (nil sans salon signalé).
+type signalesResume struct {
+	nombre     int
+	grave      bool
+	fin        int64
+	categories *[salon.NbCategories]int
+}
+
+// salonsSignales : résumé des salons vivants signalés. Salon désactivé : vide.
+func (s *server) salonsSignales() (r signalesResume) {
 	if s.salons == nil {
-		return false, false
+		return r
 	}
 	for _, sg := range s.salons.Signalements() {
-		signale = true
-		grave = grave || salon.CategorieGrave(sg.Categories)
+		if r.categories == nil {
+			r.categories = new([salon.NbCategories]int)
+		}
+		r.nombre++
+		r.grave = r.grave || salon.CategorieGrave(sg.Categories)
+		if f := sg.Expire.Unix(); r.fin == 0 || f < r.fin {
+			r.fin = f
+		}
+		for i, n := range sg.Categories {
+			r.categories[i] += n
+		}
 	}
-	return signale, grave
+	return r
 }
 
 // sentWriter retient si l'en-tête de réponse est déjà parti.

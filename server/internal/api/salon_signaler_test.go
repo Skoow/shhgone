@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/binary"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -29,8 +30,9 @@ func (e *env) signalements() int {
 }
 
 // /healthz : salon_signale dès qu'un salon vivant est signalé (catégorie « Autre » ici),
-// salon_signale_grave seulement pour la catégorie 1 ou 2 ; deux booléens, aucun nombre
-// (décision du propriétaire du 6 décembre, campagne d'essais, n° 1).
+// salon_signale_grave seulement pour la catégorie 1 ou 2 (décision du propriétaire du 6 décembre,
+// campagne d'essais, n° 1) ; avec un salon signalé, leur nombre, la fin la plus proche et les
+// signalements par catégorie, aucun identifiant (décision du 14 décembre).
 func TestHealthzSalonSignale(t *testing.T) {
 	b := nouveauWS(t, nil)
 	js := b.membres(t, 3)
@@ -47,13 +49,24 @@ func TestHealthzSalonSignale(t *testing.T) {
 	if r := b.e.signaler(map[string]string{"X-Shh-Membre": js[1]}, `{"categorie":6}`); r.code != 200 {
 		t.Fatal(r.code, r.body)
 	}
-	if h := sante(); h != `{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":false}` {
+	sg := b.e.srv.salons.Signalements()
+	if len(sg) != 1 {
+		t.Fatal(len(sg))
+	}
+	fin := sg[0].Expire.Unix()
+	if fin <= 0 {
+		t.Fatal(fin)
+	}
+	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":false,"salons_signales":1,"salon_fin":%d,"salon_categories":[0,0,0,0,0,1,0,0,0,0]}`, fin) {
 		t.Fatal(h)
+	}
+	if strings.Contains(sante(), sg[0].ID) {
+		t.Fatal("identifiant du salon dans /healthz")
 	}
 	if r := b.e.signaler(map[string]string{"X-Shh-Membre": js[2]}, `{"categorie":2}`); r.code != 200 {
 		t.Fatal(r.code, r.body)
 	}
-	if h := sante(); h != `{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":true}` {
+	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":true,"salons_signales":1,"salon_fin":%d,"salon_categories":[0,1,0,0,0,1,0,0,0,0]}`, fin) {
 		t.Fatal(h)
 	}
 }

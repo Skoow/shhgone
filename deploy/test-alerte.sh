@@ -381,8 +381,8 @@ verifier_html() {
 	grep -q '^Content-Type: text/plain; charset=utf-8$' "$m" || ko "$1 : partie texte absente"
 	[ -n "$h" ] || ko "$1 : partie HTML absente"
 	grep -qF "class=\"gravite\" style=\"background:$2;" <<<"$h" || ko "$1 : gravité de couleur $2 absente du HTML"
-	grep -qF '>Bilan du lundi</td>' <<<"$h" || ko "$1 : « Bilan du lundi » absent du rectangle 1"
-	grep -v 'https://exemple.test/' <<<"$h" | grep -ciE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?://[a-z]' >/dev/null &&
+	grep -qF '>Bilan du lundi</span>' <<<"$h" || ko "$1 : « Bilan du lundi » absent du rectangle 1"
+	grep -v 'https://exemple.test/' <<<"$h" | sed 's|<a href="http://127.0.0.1:9191/#moderation"||' | grep -ciE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?://[a-z]' >/dev/null &&
 		ko "$1 : script, image, lien ou ressource externe dans le HTML"
 	return 0
 }
@@ -426,7 +426,7 @@ grep -qF "vieille" "$m" && ko "vert : connexion de plus de 7 jours listée"
 grep -q "^To: alerte@exemple.test" "$work/courriels" || ko "vert : destinataire"
 propre vert
 repete vert
-verifier_html vert "#1f8a4c"
+verifier_html vert "#1c64d6"
 grep -qF 'Ce que tu dois faire' "$m" && ko "bilan_ok : « Ce que tu dois faire » dans un bilan vert"
 grep -qE '>[0-9]+ OK</td>' <(html "$m") || ko "bilan_ok : « N OK » à droite du nom d'une famille"
 grep -qF 'tout bon' <(html "$m") && ko "bilan_ok : ancien « ✓ tout bon »"
@@ -498,7 +498,7 @@ grep -qF "✅ GitHub : facultatif, non configuré" "$work/sans-jeton.mail" || ko
 grep -qF "Version servie = Release signée" "$work/sans-jeton.mail" && ko "sans-jeton : contrôle GitHub inventé"
 # Seulement des ⚠️ : état global « À voir ».
 grep -q '^❌' "$work/sans-jeton.mail" && ko "sans-jeton : ❌ inattendu"
-verifier_html sans-jeton "#e8a400"
+verifier_html sans-jeton "#d9480f"
 # API en panne : dit, sans échouer.
 sain
 echo panne >"$work/gh-mode"
@@ -750,20 +750,61 @@ courriel traces-effacees
 grep -q 'TRACES' "$work/traces-effacees.mail" && ko "traces : ligne TRACES après l'effacement"
 
 # 9 bis. Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) :
-# « Signalement » (rappel toutes les 6 h) ; catégorie grave : « URGENT » (toutes les heures),
-# sans le message ordinaire en plus.
+# « Signalement » ; catégorie grave : « URGENT », sans le message ordinaire en plus. Sans rappel
+# (décision du 14 décembre) : un e-mail quand un salon de plus est signalé, puis « clos ».
 sain
-export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false}"'
-lance salon
+export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":2,\"salon_fin\":'$((NOW + 17 * 3600 + 45 * 60))',\"salon_categories\":[0,0,0,0,0,2,0,1,0,0]}"'
+courriel salon
 attendu salon "Bilan bilan,Signalement salon-signale"
-SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance salon
-case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel avant 6 h" ;; esac
-SHH_ALERTE_MAINTENANT=$((NOW + 6 * 3600)) relance salon
-case $(sujets "$work/salon.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon : pas de rappel après 6 h" ;; esac
+# Détails et lien de la modération (demande du propriétaire du 14 décembre) ; plus de renvoi au
+# README ; seul lien du HTML : la modération par le tunnel SSH, texte égal à la cible.
+sed -n '/^Subject: Shhgone Signalement/,/^Subject: /p' "$work/courriels" >"$work/salon-sig.mail"
+grep -qF "Constaté : lundi 16 novembre 2026, 11:06 UTC" "$work/salon-sig.mail" || ko "salon : jour et heure absents"
+grep -qF "Rappel" "$work/salon-sig.mail" && ko "salon : rappel annoncé"
+grep -qF "Salons signalés : 2" "$work/salon-sig.mail" || ko "salon : nombre absent"
+grep -qF "Catégorie : Harcèlement (2), Arnaque (1)" "$work/salon-sig.mail" || ko "salon : catégories absentes"
+grep -qF "Encore en ligne : 17 h 45 min, jusqu'au mardi 17 novembre 2026, 04:51 UTC" "$work/salon-sig.mail" || ko "salon : temps restant absent ($(grep 'Encore' "$work/salon-sig.mail" | head -1))"
+grep -qF "README" "$work/salon-sig.mail" && ko "salon : renvoi au README"
+h=$(html "$work/salon-sig.mail")
+grep -qF '<a href="http://127.0.0.1:9191/#moderation" style="color:#d9480f;font-weight:600;">http://127.0.0.1:9191/#moderation</a>' <<<"$h" || ko "salon : lien de la modération absent"
+[ "$(grep -o 'href=' <<<"$h" | wc -l)" = 1 ] || ko "salon : autre lien que la modération"
+SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
+case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel" ;; esac
+# Un salon de plus (2 → 3) : son propre e-mail ; puis un de moins (3 → 2) : rien.
+salon_sante() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":'"$1"'}"'; }
+salon_sante 3
+SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
+case $(sujets "$work/salon.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon : pas d'e-mail pour un salon de plus" ;; esac
+salon_sante 2
+SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
+case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : e-mail pour un salon de moins" ;; esac
+grep -q "^ALERTE Rétabli" "$work/salon.out2" && ko "salon : clos alors qu'il en reste"
+SHH_ALERTE_MAINTENANT=$((NOW + 47 * 3600)) relance salon
+case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel après un jour" ;; esac
 export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":true}"'
 lance salon-grave
 attendu salon-grave "Bilan bilan,URGENT salon-signale-grave"
 grep -q "terrorisme ou abus sexuels sur mineurs" "$work/salon-grave.out" || ko "salon-grave : texte"
+SHH_ALERTE_MAINTENANT=$((NOW + 2 * 3600)) relance salon-grave
+case $(sujets "$work/salon-grave.out2" | paste -sd, -) in *salon-signale*) ko "salon-grave : rappel" ;; esac
+# Plus de salon signalé : un « Rétabli » par dossier ouvert (grave, ordinaire), puis plus rien ;
+# PHAROS rappelé pour le grave seulement. /healthz sans les champs ajoutés (ancien serveur) :
+# l'e-mail part quand même, sans ces lignes.
+export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":false,\"salon_signale_grave\":false}"'
+relance salon-grave
+grep -q "^ALERTE Rétabli salon-signale-grave : " "$work/salon-grave.out2" || ko "salon clos : pas de Rétabli grave"
+grep -q "^ALERTE Rétabli salon-signale : " "$work/salon-grave.out2" && ko "salon clos : Rétabli d'un dossier jamais ouvert"
+SHH_ALERTE_ETAT="$work/etat-salon" relance salon
+grep -q "^ALERTE Rétabli salon-signale : " "$work/salon.out2" || ko "salon clos : pas de Rétabli ordinaire"
+grep -q "PHAROS" "$work/salon.out2" && ko "salon clos : PHAROS pour un salon ordinaire"
+grep -q "PHAROS" "$work/salon-grave.out2" || ko "salon clos : PHAROS absent"
+relance salon-grave
+grep -q "^ALERTE Rétabli" "$work/salon-grave.out2" && ko "salon clos : Rétabli répété"
+export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false}"'
+: >"$work/courriels"
+lance salon-ancien
+grep -qF "Constaté : " "$work/courriels" || ko "salon-ancien : e-mail sans constat"
+grep -qE "Catégorie|Encore en ligne|Salons signalés" "$work/courriels" && ko "salon-ancien : ligne inventée"
 
 # 9 ter. « À prévoir » : dans le bilan du lundi seulement, aucun e-mail (décision du 8 décembre).
 sain

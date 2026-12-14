@@ -26,9 +26,10 @@
 #   5. détails (tout le reste) ; dans un bilan, une section par famille, ses contrôles bons
 #      comptés (« 7 OK ») et jamais détaillés (demande du propriétaire du 14 décembre). La
 #      partie texte garde la liste complète (secours des lecteurs sans HTML).
-# Couleurs : URGENT #c4161c, Signalement #d9480f, À prévoir #e8a400, Rappel #1c64d6, Rétabli et
-# bilan sans problème #1f8a4c, Information #4a5866. HTML d'e-mail : tableaux et styles en ligne,
-# aucune image, aucun script, aucun lien, aucune police externe ; tout texte inséré est échappé
+# Niveaux (bandeau et cadre) : Urgent #c4161c, Important #d9480f, Info #1c64d6
+# (_courriel_couleurs). HTML d'e-mail : tableaux et styles en ligne, aucune image, aucun script,
+# aucune police externe, aucun lien sauf celui du tableau de bord par le tunnel SSH
+# (http://127.0.0.1:<port>/#<section>, texte égal à la cible) ; tout texte inséré est échappé
 # (& < > " ').
 # Conventions du texte donné : « Raison : <phrase> » en première ligne (résumé) ; le reste du
 # premier paragraphe : résumé ; « À faire : » puis des consignes et des lignes
@@ -449,16 +450,16 @@ _courriel_analyser() {
 	[ -n "$_TI" ] || _TI=$t
 }
 
-# Couleurs : _gc (fond de la gravité), _gt (texte sur ce fond), _gf (teinte du rectangle 4).
+# Niveau vu d'un coup d'œil (demande du propriétaire du 14 décembre) : trois seulement, dans
+# _NV, avec sa couleur _gc (cadre de la carte, bandeau, trait des consignes) et _gt (texte sur
+# ce fond) : Urgent (rouge), Important (orange : signalement, à prévoir, rappel), Info (bleu :
+# information, rétabli, bilan sans problème, connexion SSH).
 _courriel_couleurs() {
 	_gt='#ffffff'
 	case $1 in
-	urgent) _gc='#c4161c' _gf='#fdeceb' ;;
-	signal) _gc='#d9480f' _gf='#fdf0e8' ;;
-	prevoir) _gc='#e8a400' _gf='#fdf6e0' _gt='#1d1600' ;;
-	rappel) _gc='#1c64d6' _gf='#e9f0fc' ;;
-	retabli) _gc='#1f8a4c' _gf='#e8f5ee' ;;
-	*) _gc='#4a5866' _gf='#eef0f2' ;;
+	urgent) _NV=Urgent _gc='#c4161c' ;;
+	signal | prevoir | rappel) _NV=Important _gc='#d9480f' ;;
+	*) _NV=Info _gc='#1c64d6' ;;
 	esac
 }
 # Symbole d'un état : _ss (symbole), _sc (couleur), _sm (mot, pour les lecteurs d'écran).
@@ -622,7 +623,7 @@ _courriel_famille() {
 
 # _courriel_html <niveau> <objet> <texte> : la page HTML.
 _courriel_html() {
-	local j k e l n t premier=1 tab=0 fam=0
+	local j k e l n t v premier=1 tab=0 fam=0
 	_courriel_analyser "$@"
 	_courriel_couleurs "$_G"
 	_courriel_e "$2"
@@ -668,16 +669,24 @@ FIN
 	printf '</tr></table></td></tr>\n'
 
 	# La carte.
-	printf '<tr><td class="carte" style="background:#ffffff;border:1px solid #e3e7eb;border-radius:16px;padding:20px 22px;font-size:14px;line-height:21px;color:%s;overflow-wrap:anywhere;word-break:break-word;">\n' "$_COURRIEL_TEXTE"
+	printf '<tr><td class="carte" style="background:#ffffff;border:2px solid %s;border-radius:16px;padding:0;font-size:14px;line-height:21px;color:%s;overflow-wrap:anywhere;word-break:break-word;">\n' "$_gc" "$_COURRIEL_TEXTE"
 
-	# Gravité : une pastille. Pas de titre : l'objet le donne.
-	_courriel_e "$_GN"
-	printf '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td class="gravite" style="background:%s;border-radius:999px;padding:3px 10px;font-size:12px;line-height:18px;font-weight:700;letter-spacing:0.4px;text-transform:uppercase;color:%s;">%s</td></tr></table>\n' "$_gc" "$_gt" "$_ce"
+	# Bandeau : le niveau (Urgent, Important, Info), et à droite le type s'il dit autre chose.
+	# Pas de titre : l'objet le donne.
+	_courriel_e "$_NV"
+	printf '<table role="presentation" width="100%%" cellpadding="0" cellspacing="0" border="0"><tr><td class="gravite" style="background:%s;border-radius:13px 13px 0 0;padding:10px 22px;font-size:15px;line-height:22px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:%s;">%s' "$_gc" "$_gt" "$_ce"
+	t=$(printf '%s' "$_GN" | tr '[:upper:]' '[:lower:]')
+	case $t in urgent | information | info) ;; *)
+		_courriel_e "$_GN"
+		printf '<span class="type" style="float:right;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;opacity:0.9;">%s</span>' "$_ce"
+		;;
+	esac
+	printf '</td></tr></table>\n<div style="padding:16px 22px 20px;">\n'
 
 	# Résumé : sa première phrase en titre ; les points (problèmes du bilan) avec leurs détails.
 	n=${#_RT[@]}
 	if [ "$n" -gt 0 ]; then
-		_courriel_bloc blanc "padding-top:12px;"
+		_courriel_bloc blanc ""
 		for ((j = 0; j < n; j++)); do
 			if [ "${_RT[j]}" = R ]; then
 				_courriel_point "${_RE[j]}" "${_RV[j]}" "${_RD[j]}"
@@ -702,8 +711,13 @@ FIN
 		while read -r k l; do
 			[ -n "$l" ] || continue
 			_courriel_symbole "$k"
+			# Sur une ligne (demande du propriétaire du 14 décembre) : un élément bon ne dit que
+			# son nom, le point vert dit le reste ; un problème garde tout son texte.
+			if [ "$k" = ok ]; then
+				case $l in "Site en ligne") l=Site ;; "Appels OK") l=Appels ;; "Volume chiffré ouvert") l=Volume ;; esac
+			fi
 			_courriel_e "$l"
-			printf '<span style="display:inline-block;margin:0 14px 4px 0;font-size:13px;color:%s;"><span role="img" aria-label="%s">&#9679;</span> %s</span>' "$_sc" "$_sm" "$_ce"
+			printf '<span style="display:inline-block;white-space:nowrap;margin:0 12px 4px 0;font-size:13px;color:%s;"><span role="img" aria-label="%s">&#9679;</span> %s</span>' "$_sc" "$_sm" "$_ce"
 			n=$((n + 1))
 		done <<<"${_COURRIEL_ETAT_SRV:-}"
 		[ "$n" -gt 0 ] || printf '<span class="doux" style="font-size:13px;color:%s;">État du serveur non lu</span>' "$_COURRIEL_DOUX"
@@ -754,7 +768,13 @@ FIN
 				[[ ${_DV[j]} =~ ^([^:]{1,40})\ :\ (.+)$ ]]
 				_courriel_e "${BASH_REMATCH[1]}"
 				printf '<tr><td class="doux filet" valign="top" width="36%%" style="padding:7px 12px 7px 0;border-top:1px solid %s;font-size:13px;color:%s;">%s</td>' "$_COURRIEL_FILET" "$_COURRIEL_DOUX" "$_ce"
-				_courriel_e "${BASH_REMATCH[2]}"
+				v=${BASH_REMATCH[2]}
+				_courriel_e "$v"
+				# Seul lien permis : le tableau de bord, par le tunnel SSH (127.0.0.1, jamais une
+				# adresse publique), son texte égal à sa cible.
+				if [[ $v =~ ^http://127\.0\.0\.1:[0-9]{1,5}/#[a-z-]{1,30}$ ]]; then
+					_ce="<a href=\"$v\" style=\"color:$_gc;font-weight:600;\">$_ce</a>"
+				fi
 				printf '<td class="texte filet" valign="top" style="padding:7px 0;border-top:1px solid %s;font-size:13px;color:%s;word-break:break-word;">%s</td></tr>\n' "$_COURRIEL_FILET" "$_COURRIEL_TEXTE" "$_ce"
 				;;
 			S)
@@ -800,5 +820,5 @@ FIN
 		printf '</div>\n'
 	fi
 
-	printf '</td></tr>\n</table>\n<!--[if mso]></td></tr></table><![endif]-->\n</td></tr></table>\n</body>\n</html>'
+	printf '</div></td></tr>\n</table>\n<!--[if mso]></td></tr></table><![endif]-->\n</td></tr></table>\n</body>\n</html>'
 }

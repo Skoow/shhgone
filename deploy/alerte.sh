@@ -11,9 +11,10 @@
 #     signalements   au moins 5 signalements dans l'heure, d'au moins 3 connexions (reports_alert
 #                    de /healthz)
 #     salon-signale-grave  un salon vivant signalé pour terrorisme ou abus sexuels sur mineurs
-#                    (salon_signale_grave de /healthz ; décision du propriétaire du 6 décembre)
+#                    (salon_signale_grave de /healthz ; décision du propriétaire du 6 décembre),
+#                    sans rappel (décision du 14 décembre)
 #   signalement (« Signalement ») :
-#     salon-signale  un salon vivant signalé (salon_signale de /healthz), au plus toutes les 6 h
+#     salon-signale  un salon vivant signalé (salon_signale de /healthz), sans rappel
 #     disque         données ou système à 90 % ou plus ; inodes à 90 % ou plus
 #     memoire        moins de 10 % de mémoire disponible
 #     conteneur      un conteneur « unhealthy » ou qui redémarre en boucle
@@ -254,6 +255,8 @@ now=${SHH_ALERTE_MAINTENANT:-$(date +%s)}
 HEURE=3600
 JOUR=86400
 SEMAINE=604800
+# Sans rappel (salons signalés) : un seul envoi tant que le dossier reste ouvert.
+SANS_RAPPEL=$((3650 * JOUR))
 constats=()
 
 # Commande de remplacement (essais) ou commande réelle ; sortie vide si elle échoue.
@@ -372,6 +375,43 @@ envoyer() {
 	3) die "SHH_ALERTE_A sans SHH_ALERTE_SMTP_HOST, SHH_ALERTE_SMTP_USER et SHH_ALERTE_FROM" ;;
 	esac
 	return 0
+}
+
+# jour_heure <secondes> : « lundi 14 décembre 2026, 09:12 UTC » (sans dépendre des langues
+# installées sur la machine) ; « ? » si illisible.
+jour_heure() {
+	local d j m n a h
+	d=$(date -u -d "@$1" '+%u %-m %-d %Y %H:%M' 2>/dev/null) || { printf '?'; return 0; }
+	read -r j m n a h <<<"$d"
+	local -a J=(lundi mardi mercredi jeudi vendredi samedi dimanche)
+	local -a M=(janvier février mars avril mai juin juillet août septembre octobre novembre décembre)
+	printf '%s %s %s %s, %s UTC' "${J[j - 1]}" "$n" "${M[m - 1]}" "$a" "$h"
+}
+
+# salon_details <réponse de /healthz> : lignes « Clé : valeur » des salons signalés : nombre (s'il
+# y en a plusieurs), catégories, temps encore en ligne, constat. Champ absent ou illisible : sa
+# ligne est omise (l'e-mail part quand même).
+salon_details() {
+	local n fin cats i=0 c o="" reste
+	local -a C=(Terrorisme "Abus sexuels sur mineurs" "Contenu sexuel non consenti" "Violence ou menaces"
+		"Haine ou discrimination" Harcèlement "Piratage ou logiciel malveillant" Arnaque
+		"Données personnelles exposées" Autre)
+	n=$(grep -o '"salons_signales":[0-9]\{1,6\}' <<<"$1" | cut -d: -f2 | sed -n 1p) || n=""
+	fin=$(grep -o '"salon_fin":[0-9]\{1,12\}' <<<"$1" | cut -d: -f2 | sed -n 1p) || fin=""
+	cats=$(grep -o '"salon_categories":\[[0-9,]\{1,80\}\]' <<<"$1" | sed -n 1p | tr -dc '0-9,') || cats=""
+	if [[ $n =~ ^[0-9]+$ ]] && [ "$n" -gt 1 ]; then printf 'Salons signalés : %s\n' "$n"; fi
+	if [ -n "$cats" ]; then
+		while IFS= read -r c; do
+			if [[ $c =~ ^[0-9]{1,6}$ ]] && [ "$c" -gt 0 ] && [ "$i" -lt 10 ]; then o+="${o:+, }${C[i]} ($c)"; fi
+			i=$((i + 1))
+		done < <(tr ',' '\n' <<<"$cats")
+		[ -z "$o" ] || printf 'Catégorie : %s\n' "$o"
+	fi
+	if [[ $fin =~ ^[0-9]+$ ]] && [ "$fin" -gt "$now" ]; then
+		reste=$(((fin - now) / 60))
+		printf 'Encore en ligne : %s h %02d min, jusqu'"'"'au %s\n' "$((reste / 60))" "$((reste % 60))" "$(jour_heure "$fin")"
+	fi
+	printf 'Constaté : %s\n' "$(jour_heure "$now")"
 }
 
 # envoye <clé> : 0 si l'alerte <clé> vient d'être notée envoyée à ce passage.
@@ -674,14 +714,44 @@ else
 	fi
 	# Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) : un salon
 	# vit 24 h au plus ; non traité avant, il disparaît et son créateur n'est jamais banni.
-	# Catégorie 1 (terrorisme) ou 2 (mineurs) : URGENT, rappel toutes les heures tant qu'il vit ;
-	# les autres : un e-mail, puis un rappel toutes les 6 h. Aucun nombre ni identifiant.
+	# Catégorie 1 (terrorisme) ou 2 (mineurs) : URGENT ; les autres : « Signalement ».
+	# Pas de rappel (décision du propriétaire du 14 décembre) : un e-mail quand un salon signalé
+	# apparaît (le nombre de salons signalés monte), puis un seul « clos » quand il n'y en a plus.
+	# Détails (même jour) : nombre de salons, catégories, temps encore en ligne (fin la plus
+	# proche), jour et heure du constat, et le lien de la modération, qui ne s'ouvre que par le
+	# tunnel SSH du tableau de bord (port local 9191 du bloc d'admin-jeton.sh). Ni identifiant ni
+	# lien du salon (sa clé n'est jamais au serveur).
+	salons_n=$(grep -o '"salons_signales":[0-9]\{1,6\}' <<<"$sante" | cut -d: -f2 | sed -n 1p) || salons_n=0
+	[[ $salons_n =~ ^[0-9]+$ ]] || salons_n=0
+	salons_avant=$(etat_lire salons-signales | sed -n 1p) || salons_avant=0
+	[[ $salons_avant =~ ^[0-9]+$ ]] || salons_avant=0
+	if [ "$salons_n" -gt "$salons_avant" ] && [ "$salons_avant" -gt 0 ]; then
+		# Un salon de plus pendant qu'un dossier est ouvert : son propre e-mail.
+		etat_effacer salon-signale-grave
+		etat_effacer salon-signale
+	fi
+	[ "$salons_n" = "$salons_avant" ] || etat_ecrire salons-signales "$salons_n" || true
 	if grep -q '"salon_signale_grave":true' <<<"$sante"; then
-		envoyer salon-signale-grave $HEURE "Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure." "Shhgone URGENT : salon signalé (contenu grave)" \
-			"Un salon est signalé pour terrorisme ou abus sexuels sur mineurs : ouvre le tableau de bord, Modération (README §4)."
+		envoyer salon-signale-grave $SANS_RAPPEL "Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure." "Shhgone URGENT : salon signalé (contenu grave)" \
+			"Un salon est signalé pour terrorisme ou abus sexuels sur mineurs : ouvre la modération du tableau de bord (tunnel SSH ouvert).
+
+$(salon_details "$sante")
+Modération : http://127.0.0.1:9191/#moderation"
 	elif grep -q '"salon_signale":true' <<<"$sante"; then
-		envoyer salon-signale $((6 * HEURE)) "Un salon attend ta décision." "Shhgone Signalement : salon signalé" \
-			"Au moins un salon signalé est en attente : tableau de bord, Modération (README §4). Il s'efface au plus tard 24 h après sa création."
+		envoyer salon-signale $SANS_RAPPEL "Un salon attend ta décision." "Shhgone Signalement : salon signalé" \
+			"Au moins un salon signalé est en attente : ouvre la modération du tableau de bord (tunnel SSH ouvert).
+
+$(salon_details "$sante")
+Modération : http://127.0.0.1:9191/#moderation"
+	fi
+	# Plus de salon signalé (traité, ou effacé à sa fin) : un seul e-mail « Rétabli » qui clôt le
+	# dossier (demande du propriétaire du 14 décembre).
+	if ! grep -q '"salon_signale_grave":true' <<<"$sante"; then
+		retabli salon-signale-grave "Plus aucun salon signalé pour contenu grave : traité depuis le tableau de bord, ou effacé à sa fin.
+Si tu as eu connaissance du contenu (capture transmise par un membre, par exemple), signale-le sur PHAROS : internet-signalement.gouv.fr." "Shhgone : salon signalé (contenu grave) clos"
+	fi
+	if ! grep -q '"salon_signale":true' <<<"$sante"; then
+		retabli salon-signale "Plus aucun salon signalé en attente : traité depuis le tableau de bord, ou effacé à sa fin." "Shhgone : salon signalé clos"
 	fi
 fi
 docker_ko=$(lire SHH_ALERTE_DOCKER timeout 30 docker ps -a --filter health=unhealthy --filter status=restarting -q | grep -c . || true)

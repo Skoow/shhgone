@@ -39,10 +39,18 @@ envoi() {
 	sed -n '/^Content-Type: text\/html; charset=utf-8$/,/^--=_shhgone_/p' "$w/$nom.eml" | sed '1,3d;$d' >"$w/$nom.html"
 	sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/$nom.eml" | sed '1,3d;$d' >"$w/$nom.txt"
 }
-# gravite <nom> <mot> <couleur> : rectangle 1, mot de la gravité sur sa couleur.
+# gravite <nom> <niveau> <couleur> [type] : bandeau du haut, niveau (Urgent, Important, Info) sur
+# sa couleur, qui est aussi celle du cadre ; le type à droite, seulement s'il est donné.
 gravite() {
-	grep -F 'class="gravite"' "$w/$1.html" | grep -qF ">$2</td>" || ko "$1 : gravité « $2 » absente ($(grep -F 'class="gravite"' "$w/$1.html"))"
+	grep -F 'class="gravite"' "$w/$1.html" | grep -qF "\">$2" || ko "$1 : niveau « $2 » absent ($(grep -F 'class="gravite"' "$w/$1.html"))"
 	grep -qF "class=\"gravite\" style=\"background:$3;" "$w/$1.html" || ko "$1 : couleur $3 absente"
+	grep -qF "class=\"carte\" style=\"background:#ffffff;border:2px solid $3;" "$w/$1.html" || ko "$1 : cadre $3 absent"
+	if [ -n "${4:-}" ]; then
+		grep -F 'class="gravite"' "$w/$1.html" | grep -qF ">$4</span>" || ko "$1 : type « $4 » absent"
+	else
+		grep -F 'class="gravite"' "$w/$1.html" | grep -qF 'class="type"' && ko "$1 : type en trop"
+	fi
+	return 0
 }
 # corps <nom> : partie texte sans les lignes du modèle (gravité, état, titres des blocs), pour
 # comparer au texte donné.
@@ -60,7 +68,7 @@ grep -qiE '<script|<img|<b>|onerror=y>' "$w/piege.html" && ko "piege : balise in
 [ "$(corps piege)" = "${piege//$'\n\n'/$'\n'}" ] || ko "piege : partie texte modifiée ($(cat "$w/piege.txt"))"
 grep -q '^Bcc:' "$w/piege.eml" && ko "piege : en-tête injecté par l'objet"
 grep -qF '&lt;script&gt;' <(grep '<title>' "$w/piege.html") || ko "piege : objet non échappé dans <title>"
-gravite piege URGENT "#c4161c"
+gravite piege Urgent "#c4161c"
 
 # 2. Structure MIME, frontière, CRLF, longueur des lignes, aucune ressource externe.
 f=$(sed -n 's/^Content-Type: multipart\/alternative; boundary="\(=_shhgone_[0-9a-f]\{48\}\)"$/\1/p' "$w/piege.eml")
@@ -93,7 +101,7 @@ awk '/^Subject:/ || /^ =\?UTF-8/ {if (length($0) > 78) e = 1} END {exit !e}' "$w
 grep -qxF "Subject: $objet" "$w/objet.eml" || ko "objet : relu « $(grep '^Subject' "$w/objet.eml") »"
 grep -q '^Subject: Shhgone URGENT : &lt;script&gt;' "$w/piege.eml" && ko "objet : échappé à tort dans l'en-tête"
 grep -q '^Subject: Shhgone URGENT : <script>  Bcc: espion@exemple.test$' "$w/piege.eml" || ko "objet ASCII : $(grep '^Subject' "$w/piege.eml")"
-gravite objet "À prévoir" "#e8a400"
+gravite objet Important "#d9480f" "À prévoir"
 # Le titre n'est que dans l'objet : jamais répété dans le corps (demande du 11 décembre).
 grep -qF '>Échéance du nom de domaine' "$w/objet.html" && ko "objet : titre répété dans le corps HTML"
 grep -qF 'Échéance du nom de domaine' "$w/objet.txt" && ko "objet : titre répété dans la partie texte"
@@ -127,7 +135,7 @@ bilan="Bilan du lundi. ✅ bon, ⚠️ à voir, ❌ à traiter.
 3. Autres alertes en cours (encore vraies à ce passage)
 ⚠️ disque système à 78 %"
 envoi rouge Bilan bilan "$bilan" "Shhgone Bilan du lundi : 1 à traiter, 2 à voir"
-gravite rouge "Bilan du lundi" "#c4161c"
+gravite rouge Urgent "#c4161c" "Bilan du lundi"
 grep -qxF '❌ Sauvegarde : aucune réussie' "$w/rouge.txt" || ko "rouge : point absent de la partie texte"
 grep -qxF '⚠️ disque système à 78 %' "$w/rouge.txt" || ko "rouge : point de section absent de la partie texte"
 n=$(grep -o 'aria-label="\(Problème\|À voir\|Bon\)"' "$w/rouge.html" | sed 's/.*="\(.*\)"/\1/' | tr '\n' ' ')
@@ -144,13 +152,13 @@ grep -qiE '<script|<img|<link|<iframe|<form|src=|href=|url\(|@import|https?:' "$
 grep -qF '>&middot;' "$w/rouge.html" && ko "rouge : entité inattendue"
 grep -qF '>2026-11-28, compte debian<' "$w/rouge.html" || ko "rouge : détail de liste absent"
 envoi jaune Bilan bilan "${bilan//❌/⚠️}"$'\n' ""
-gravite jaune "Bilan du lundi" "#e8a400"
+gravite jaune Important "#d9480f" "Bilan du lundi"
 envoi jaune2 Bilan bilan "Bilan.
 
 1. Santé
 ✅ Mémoire : 60 %
 ⚠️ DKIM : introuvable"
-gravite jaune2 "Bilan du lundi" "#e8a400"
+gravite jaune2 Important "#d9480f" "Bilan du lundi"
 # Le contrôle des doublons voit bien une ligne répétée.
 envoi double Bilan bilan "Bilan.
 
@@ -167,7 +175,7 @@ envoi vert Bilan bilan "Bilan.
 ✅ Disque : 20 %
 
 Rien à signaler : Tout est OK." "Shhgone Bilan du lundi : Tout est OK"
-gravite vert "Bilan du lundi" "#1f8a4c"
+gravite vert Info "#1c64d6" "Bilan du lundi"
 grep -qF '>Tout est OK</div>' "$w/vert.html" && ko "vert : titre de l'objet répété dans le corps"
 [ "$(grep -c '>2 OK</td>' "$w/vert.html")" = 1 ] || ko "vert : « 2 OK » à droite du nom de la famille attendu"
 grep -qF 'Mémoire' "$w/vert.html" && ko "vert : point bon détaillé dans le HTML"
@@ -178,11 +186,11 @@ grep -q 'aria-label="Problème"\|aria-label="À voir"' "$w/vert.html" && ko "ver
 
 # 5. Autres niveaux.
 envoi rappel Rappel restauration "essayer une restauration"
-gravite rappel Rappel "#1c64d6"
+gravite rappel Important "#d9480f" Rappel
 envoi info Info integrite-base $'Nouvelle base.\nBase d\'intégrité : 1234'
-gravite info Information "#4a5866"
+gravite info Info "#1c64d6"
 envoi ssh Connexion ssh $'Heure : 2026-12-11 10:24:42 UTC\nCompte : debian' "Shhgone Connexion SSH : debian"
-gravite ssh "Connexion SSH" "#4a5866"
+gravite ssh Info "#1c64d6" "Connexion SSH"
 grep -qF '>Compte</td>' "$w/ssh.html" || ko "ssh : tableau nom : valeur"
 grep -qF '>Heure</td>' "$w/ssh.html" || ko "ssh : heure hors des détails"
 # Connexion SSH : ni état du serveur (sans rapport), ni résumé, ni titre (demande du 11 décembre).
@@ -191,15 +199,21 @@ grep -qF 'class="blanc"' "$w/ssh.html" && ko "ssh : rectangle du résumé"
 grep -qE '^(État du serveur|Résumé)' "$w/ssh.txt" && ko "ssh : état ou résumé dans la partie texte"
 [ "$(grep -c '2026-12-11 10:24:42' "$w/ssh.html")" = 1 ] || ko "ssh : heure absente ou répétée"
 envoi retabli Rétabli serveur "Le site est de nouveau en ligne." "Shhgone : site de nouveau en ligne"
-gravite retabli Rétabli "#1f8a4c"
+gravite retabli Info "#1c64d6" Rétabli
 grep -qF '>Site de nouveau en ligne</div>' "$w/retabli.html" && ko "retabli : titre de l'objet répété dans le corps"
 envoi signal Signalement salon-signale "Raison : Un salon attend ta décision." "Shhgone Signalement : salon signalé"
-gravite signal Signalement "#d9480f"
+# Lien : seulement la modération par le tunnel SSH (127.0.0.1), texte égal à la cible ; toute
+# autre adresse, ou une cible piégée, reste du texte.
+envoi lien Signalement salon-signale $'Raison : Un salon.\nExplication.\n\nModération : http://127.0.0.1:9191/#moderation\nAutre : http://exemple.test:9191/#moderation\nPiège : http://127.0.0.1:9191/#a"onclick=x\nLocal : http://127.0.0.1:9191/x#moderation'
+grep -qF '<a href="http://127.0.0.1:9191/#moderation" style="color:#d9480f;font-weight:600;">http://127.0.0.1:9191/#moderation</a>' "$w/lien.html" || ko "lien : modération sans lien"
+[ "$(grep -o '<a ' "$w/lien.html" | wc -l)" = 1 ] || ko "lien : autre adresse en lien"
+grep -qF 'onclick=x"' "$w/lien.html" && ko "lien : cible piégée"
+gravite signal Important "#d9480f" Signalement
 envoi action_ko Action Sauvegarde $'Sauvegarde, demandée :\n❌ Sauvegarde ratée' "Shhgone Action : Sauvegarde, ÉCHEC"
-gravite action_ko Action "#d9480f"
+gravite action_ko Important "#d9480f" Action
 grep -qF '>Sauvegarde, ÉCHEC</div>' "$w/action_ko.html" && ko "action_ko : titre de l'objet répété dans le corps"
 envoi action_ok Action Sauvegarde $'Sauvegarde, demandée :\n✅ Sauvegarde envoyée' "Shhgone Action : Sauvegarde, réussie"
-gravite action_ok Action "#4a5866"
+gravite action_ok Info "#1c64d6" Action
 # État du serveur : rectangle 2, dans les deux parties, dans l'ordre donné ; échappé.
 SHH_COURRIEL_ETAT_SERVEUR="printf 'ko Site hors ligne\nav <b>Disque</b> 80 %%\n'" envoi etat_srv URGENT volume "Raison : essai."
 grep -qxF 'État du serveur : ✗ Site hors ligne · ! <b>Disque</b> 80 %' "$w/etat_srv.txt" || ko "etat_srv : partie texte ($(grep '^État' "$w/etat_srv.txt"))"
@@ -222,7 +236,7 @@ grep -qF '>sudo /x/deploy/integrite.sh verifier</code>' "$w/raison_afaire.html" 
 grep -qE '>\$ ' "$w/raison_afaire.html" && ko "raison_afaire : « \$ » devant une commande"
 grep -qF 'Il reste peu de place sur le disque système.' "$w/raison_afaire.html" || ko "raison_afaire : explication absente"
 grep -qF 'Une vraie alerte' "$w/raison_afaire.html" "$w/raison_afaire.txt" && ko "raison_afaire : ligne anti-faux retirée le 8 décembre"
-gravite raison_afaire URGENT "#c4161c"
+gravite raison_afaire Urgent "#c4161c"
 doublons "$w/raison_afaire.html" raison_afaire
 # Sans « À faire » : pas d'encadré, pas de ligne anti-faux.
 envoi sans_afaire URGENT disque $'Raison : essai.\nSuite.'
@@ -251,7 +265,7 @@ grep -qF '<b>x</b>' "$w/phrase_piege.html" && ko "phrase_piege : non échappée"
 grep -qF '>&lt;b&gt;x&lt;/b&gt;  Bcc: y</td>' "$w/phrase_piege.html" || ko "phrase_piege : échappement absent"
 # Bilan : la phrase ne casse pas la mise en forme.
 SHH_ALERTE_PHRASE=essai-phrase envoi phrase_bilan Bilan bilan "$bilan" "Shhgone Bilan du lundi : 1 à traiter, 2 à voir"
-gravite phrase_bilan "Bilan du lundi" "#c4161c"
+gravite phrase_bilan Urgent "#c4161c" "Bilan du lundi"
 grep -qF '>essai-phrase</td>' "$w/phrase_bilan.html" || ko "phrase_bilan : phrase absente"
 n=$(grep -o 'aria-label="\(Problème\|À voir\|Bon\)"' "$w/phrase_bilan.html" | sed 's/.*="\(.*\)"/\1/' | tr '\n' ' ')
 [ "$n" = "Bon Bon Problème À voir À voir " ] || ko "phrase_bilan : ordre des pastilles « $n »"
@@ -294,7 +308,7 @@ premier="Bilan du lundi. ✅ bon, ⚠️ à voir, ❌ à traiter.
 2. Connexions
    Rien."
 envoi premier Bilan bilan "$premier" "Shhgone Bilan du lundi : 1 à traiter, 1 à voir"
-gravite premier "Bilan du lundi" "#c4161c"
+gravite premier Urgent "#c4161c" "Bilan du lundi"
 n=$(grep -o 'aria-label="\(Problème\|À voir\|Bon\)"' "$w/premier.html" | sed 's/.*="\(.*\)"/\1/' | tr '\n' ' ')
 # Résumé (points à traiter : ❌ puis ⚠️), état (Bon Bon) ; le point bon de la famille, compté.
 [ "$n" = "Problème À voir Bon Bon " ] || ko "premier : ordre des pastilles « $n »"
