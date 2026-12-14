@@ -15,8 +15,8 @@
 //   `boite`) et le secret du QR (champ `qr`) entrent par copie, effacée dans le module ; seule
 //   `identiteNouvelle().graine` en sort : à ranger au coffre puis à mettre à zéro (`fill(0)`).
 //   Rien n'est journalisé ;
-// - jours (`certifier`, `identiteCompte`, `verifierDemande`) : jour du serveur (en-tête `Date`),
-//   jamais l'horloge de l'appareil ;
+// - jours : du serveur, jamais l'horloge de l'appareil ; `certifier`, `identiteCompte` : en-tête
+//   `Date` ; `verifierDemande` : jour du dépôt rendu par le relevé ;
 // - une demande ouverte n'est PAS authentifiée : `verifierDemande` puis l'entrée dans la
 //   conversation par le Welcome avec l'`ik` de la demande (`rejoindreConversation`) avant d'afficher quoi
 //   que ce soit comme venant de ce compte ; entrée vide ou fausse : pseudo « non vérifié » ;
@@ -120,8 +120,8 @@ export type MoteurContacts = {
   scellerDemande(d: Demande, ikB: Uint8Array, cleB: Uint8Array, certB: Uint8Array): Uint8Array;
   /** Demande ouverte (NON authentifiée) et son empreinte (demande rejouée), sinon `demande_invalide`. */
   ouvrirDemande(graine: Uint8Array, blob: Uint8Array): { demande: Demande; empreinte: Uint8Array };
-  /** Entrée signée de la demande, pour son `ik`, du jour du serveur − 2 à + 1, sinon `entree_invalide` (« non vérifié »). */
-  verifierDemande(d: Demande, cleServeur: Uint8Array, jourServeur: number): EntreeSignee;
+  /** Entrée signée de la demande, pour son `ik`, du jour du dépôt − 2 à + 1, sinon `entree_invalide` (« non vérifié »). */
+  verifierDemande(d: Demande, cleServeur: Uint8Array, jourDepot: number): EntreeSignee;
   /** Entrée d'annuaire signée par le serveur, sinon `entree_invalide`. */
   lireEntreeSignee(octets: Uint8Array, cleServeur: Uint8Array): EntreeSignee;
   /** Preuve QR (32 octets) de l'expéditeur `ik` ; `secret` : 16 octets du QR scanné. */

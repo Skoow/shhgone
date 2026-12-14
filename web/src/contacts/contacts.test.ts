@@ -31,7 +31,7 @@ class FauxServeur {
   readonly corps: string[] = [];
   readonly comptes = new Map<string, string>();
   readonly annuaire = new Map<string, Fiche>();
-  readonly depots = new Map<string, { n: number; blob: string }[]>();
+  readonly depots = new Map<string, { n: number; blob: string; jour: number }[]>();
   readonly depenses = new Set<string>();
   /** Fiche rendue par la route du QR à la place de celle de la boîte (serveur menteur). */
   substitut: string | null = null;
@@ -58,7 +58,7 @@ class FauxServeur {
   /** Copie d'un dépôt sous un autre numéro (rejeu par le serveur). */
   copier(boite: string): void {
     const l = this.depots.get(boite)!;
-    l.push({ n: this.n++, blob: l[l.length - 1]!.blob });
+    l.push({ ...l[l.length - 1]!, n: this.n++ });
   }
 
   private jeton(j: unknown): boolean {
@@ -147,13 +147,13 @@ class FauxServeur {
       if (!this.jeton(/^PrivateToken token=(.+)$/.exec(h.Authorization ?? "")?.[1])) return non(403, "jeton");
       const blob = new Uint8Array(init.body as Uint8Array);
       expect(blob.length).toBe(16_384);
-      this.depots.get(boite)?.push({ n: this.n++, blob: b64u(blob) });
+      this.depots.get(boite)?.push({ n: this.n++, blob: b64u(blob), jour: Math.floor(this.maintenant / 86_400_000) });
       return ok({});
     }
     const sBoite = unb64u(b.s_boite as string);
     if (b64u(new Uint8Array(createHash("sha256").update(cat("shhgone/v1/boite-demandes", sBoite)).digest()).slice(0, 16)) !== boite) return non(403, "preuve");
     const l = this.depots.get(boite)!;
-    if (m[2] === "read") return ok({ demandes: l.map((x) => ({ n: x.n, demande: x.blob })) });
+    if (m[2] === "read") return ok({ demandes: l.map((x) => ({ n: x.n, demande: x.blob, jour: x.jour })) });
     this.depots.set(
       boite,
       l.filter((x) => !(b.n as number[]).includes(x.n)),
@@ -422,20 +422,28 @@ describe("demande, relève et décisions", () => {
     expect(new TextDecoder().decode(b.c.recevoir(a1.ik(), a1.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
   });
 
-  it("entrée de plus de 2 jours à la relève : « non vérifié », la demande reste et s'accepte ; de 2 jours : vérifiée", async () => {
+  it("âge de l'entrée jugé au jour du dépôt : relevée 10 jours plus tard, vérifiée ; déposée 2 jours après l'entrée, vérifiée ; 3 jours, « non vérifié », la demande reste et s'accepte", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob");
+    const c = await compte(srv, "chloe");
     const d = await compte(srv, "dan");
+    // Fiches trouvées le jour de l'entrée d'alice : aucune réécriture avant l'envoi.
+    const [fc, fd] = [(await a.c.chercher("chloe"))!, (await a.c.chercher("dan"))!];
     await a.c.envoyerDemande((await a.c.chercher("bob"))!, "");
-    await a.c.envoyerDemande((await a.c.chercher("dan"))!, "");
-    srv.maintenant = MAINTENANT + 2 * 86_400_000;
+    srv.maintenant = MAINTENANT + 10 * 86_400_000;
     expect(await b.c.releverDemandes()).toMatchObject([{ pseudo: "alice" }]);
+    srv.maintenant = MAINTENANT + 2 * 86_400_000;
+    await a.c.envoyerDemande(fc, "");
     srv.maintenant = MAINTENANT + 3 * 86_400_000;
+    await a.c.envoyerDemande(fd, "");
+    expect(srv.journal.filter((x) => x === "PUT directory/entry")).toHaveLength(4);
+    srv.maintenant = MAINTENANT + 12 * 86_400_000;
+    expect(await c.c.releverDemandes()).toMatchObject([{ pseudo: "alice" }]);
     const [r] = await d.c.releverDemandes();
     expect(r).toMatchObject({ sorte: "nouvelle", pseudo: null });
     await d.c.accepter(r!);
-    expect(d.coffre.valeur.contacts).toEqual([{ ik: hex(a.ik()), pseudo: "", verifie: false, depuis: JOUR + 3 }]);
+    expect(d.coffre.valeur.contacts).toEqual([{ ik: hex(a.ik()), pseudo: "", verifie: false, depuis: JOUR + 12 }]);
   });
 
   it("entrée du coffre d'un jour passé, ou illisible : réécrite avant l'envoi, la demande arrive vérifiée", async () => {
@@ -465,6 +473,27 @@ describe("demande, relève et décisions", () => {
     await c.c.envoyerDemande((await c.c.chercher("dan"))!, "");
     expect(srv.journal.slice(m)).toEqual(["POST directory/search", "PUT directory/entry", "coffre", "POST requests/B"]);
     expect((await d.c.releverDemandes())[0]!.pseudo).toBe("chloe");
+  });
+
+  it("niveau et code au coffre : un ancien onglet « trouvable » ne défait pas « introuvable » choisi ailleurs", async () => {
+    const srv = new FauxServeur();
+    const a1 = await compte(srv, "alice");
+    await compte(srv, "bob");
+    expect(a1.coffre.valeur).toMatchObject({ niveau: "trouvable" });
+    expect(a1.coffre.valeur.code).toBeUndefined();
+    const a2 = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("alice"), coffre: a1.coffre, pseudo: () => "alice" });
+    await a2.inscrireAnnuaire("code", "0427");
+    expect(a1.coffre.valeur).toMatchObject({ niveau: "code", code: "0427" });
+    await a2.inscrireAnnuaire("introuvable");
+    expect(a1.coffre.valeur).toMatchObject({ niveau: "introuvable" });
+    expect(a1.coffre.valeur.code).toBeUndefined();
+    // Le lendemain, l'ancien onglet envoie : l'entrée est réécrite au niveau du coffre.
+    srv.maintenant = MAINTENANT + 86_400_000;
+    const avant = srv.corps.length;
+    await a1.c.envoyerDemande((await a1.c.chercher("bob"))!, "");
+    const puts = srv.corps.slice(avant).map(jsonDe).filter((b) => "niveau" in b);
+    expect(puts).toMatchObject([{ niveau: "introuvable" }]);
+    expect(srv.ficheDe("alice").niveau).toBe("introuvable");
   });
 
   it("Welcome refusé (KeyPackage d'une autre page) : ni montré ni acquitté, laissé à la purge ; la relève suivante ne l'acquitte pas", async () => {

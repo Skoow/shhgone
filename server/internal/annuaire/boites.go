@@ -32,10 +32,12 @@ func Boite(s [32]byte) [16]byte {
 	return [16]byte(h[:16])
 }
 
-// Depot : une demande déposée et son numéro (pour Acquitter).
+// Depot : une demande déposée, son numéro (pour Acquitter) et le jour du dépôt (jours depuis 1970
+// UTC), contre lequel l'appareil juge l'âge de l'entrée signée de la demande (verifier_demande).
 type Depot struct {
 	N    int64
 	Blob []byte
+	Jour uint32
 }
 
 // Deposer : garde la demande d dans la boîte contre un jeton de demande dépensé. Boîte inconnue
@@ -66,13 +68,13 @@ func prouver(boite [16]byte, sb [32]byte) error {
 	return nil
 }
 
-// Relever : au plus LotDemandes dépôts de la boîte, du plus ancien jour au plus récent (dans un
-// jour, ordre du numéro, tiré au hasard) ; aucun : liste vide. Refus : sb faux (ErrPreuve).
+// Relever : au plus LotDemandes dépôts de la boîte avec leur jour, du plus ancien jour au plus
+// récent (dans un jour, ordre du numéro, tiré au hasard) ; aucun : liste vide. Refus : sb faux (ErrPreuve).
 func (s *Service) Relever(boite [16]byte, sb [32]byte) ([]Depot, error) {
 	if err := prouver(boite, sb); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(`SELECT n, blob FROM demandes WHERE boite=? ORDER BY jour, n LIMIT ?`, boite[:], LotDemandes)
+	rows, err := s.db.Query(`SELECT n, blob, jour / ? FROM demandes WHERE boite=? ORDER BY jour, n LIMIT ?`, jourS, boite[:], LotDemandes)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +82,7 @@ func (s *Service) Relever(boite [16]byte, sb [32]byte) ([]Depot, error) {
 	out := []Depot{}
 	for rows.Next() {
 		var d Depot
-		if err := rows.Scan(&d.N, &d.Blob); err != nil {
+		if err := rows.Scan(&d.N, &d.Blob, &d.Jour); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

@@ -175,6 +175,8 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
     boite: "cd".repeat(32),
     qr: "ef".repeat(16),
     entree: "0643686c6fc3a9" + "11".repeat(100),
+    niveau: "code",
+    code: "0427",
   });
 
   it("coffre ancien (vecteur, et avec pass et cle_verifiee) : relu et réécrit octet pour octet", () => {
@@ -189,10 +191,10 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
   it("nouveaux champs : écrits seulement s'ils existent, après les anciens, v toujours 1 ; aller-retour exact", () => {
     const p = plein();
     const o = JSON.parse(dec(priveEnJson(p)));
-    expect(Object.keys(o)).toEqual(["v", "salons", "recus", "rejoints", "envois", "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree"]);
+    expect(Object.keys(o)).toEqual(["v", "salons", "recus", "rejoints", "envois", "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau", "code"]);
     expect(o.v).toBe(1);
     expect(priveDeJson(priveEnJson(p))).toEqual(p);
-    for (const k of ["identite", "contacts", "refuses", "bloques", "boite", "qr", "entree"] as const) {
+    for (const k of ["identite", "contacts", "refuses", "bloques", "boite", "qr", "entree", "niveau", "code"] as const) {
       const sans = { ...p };
       delete sans[k];
       expect(Object.keys(JSON.parse(dec(priveEnJson(sans))))).not.toContain(k);
@@ -217,6 +219,11 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
       { entree: "abc" },
       { entree: "zz" },
       { entree: "" },
+      { niveau: "autre" },
+      { niveau: 1 },
+      { code: "12a4" },
+      { code: "12345" },
+      { code: 1234 },
       { contacts: {} },
       { contacts: [c, c] },
       { contacts: [{ ...c, ik: "12" }] },
@@ -231,7 +238,7 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
       { bloques: "x" },
     ])
       expect(() => priveDeJson(enc({ ...base, ...mauvais })), JSON.stringify(mauvais)).toThrow("coffre_illisible");
-    for (const mauvais of [{ identite: "x" }, { contacts: [c, c] }, { bloques: ["x"] }, { qr: "ab" }] as Partial<CoffrePrive>[])
+    for (const mauvais of [{ identite: "x" }, { contacts: [c, c] }, { bloques: ["x"] }, { qr: "ab" }, { niveau: "x" }, { code: "1" }] as Partial<CoffrePrive>[])
       expect(() => priveEnJson({ ...priveVide(), ...mauvais }), JSON.stringify(mauvais)).toThrow();
   });
 

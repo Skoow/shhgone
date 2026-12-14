@@ -1740,16 +1740,16 @@ pub fn ouvrir_demande(graine: &Uint8Array, blob: &[u8]) -> R<Object> {
 }
 
 /// Entrée signée de la demande, vérifiée par la clé du serveur, pour l'`ik` de la demande et
-/// récente (jour du serveur `jour_serveur` − 2 à + 1), sinon `entree_invalide` (vide, fausse ou
+/// récente (jour du dépôt `jour_depot` − 2 à + 1), sinon `entree_invalide` (vide, fausse ou
 /// trop ancienne : pseudo « non vérifié »).
 #[wasm_bindgen(js_name = verifierDemande, unchecked_return_type = "EntreeSignee")]
 pub fn verifier_demande(
     #[wasm_bindgen(unchecked_param_type = "Demande")] d: &JsValue,
     cle_serveur: &[u8],
-    jour_serveur: f64,
+    jour_depot: f64,
 ) -> R<Object> {
     let d = demande_lue(d)?;
-    salon::verifier_demande(&d, &fixe_arg::<32>(cle_serveur)?, jour(jour_serveur)?)
+    salon::verifier_demande(&d, &fixe_arg::<32>(cle_serveur)?, jour(jour_depot)?)
         .map(|e| entree_js(&e))
         .map_err(js_err)
 }

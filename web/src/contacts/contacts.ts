@@ -5,8 +5,8 @@
 // Authentification (ordre imposé) :
 // - envoi : `ik` du QR comparée à celle que rend le serveur (chercherQr), puis creerConversation
 //   (KeyPackage certifié par cette `ik`), puis scellerDemande (qui vérifie `cert_cle`) ;
-// - réception : ouvrirDemande, verifierDemande au jour du serveur de la relève (entrée vide, fausse
-//   ou de plus de 2 jours : pseudo null, « non vérifié », la demande reste), puis
+// - réception : ouvrirDemande, verifierDemande au jour du dépôt rendu par le relevé (entrée vide,
+//   fausse ou de plus de 2 jours au dépôt : pseudo null, « non vérifié », la demande reste), puis
 //   rejoindreConversation avec l'`ik` de la demande ; rien n'est rendu avant. L'expéditeur réécrit
 //   son entrée avant l'envoi si elle est d'un jour passé (entreeDuJour) ;
 // - le coffre est écrit avant l'accusé de relève (ack) ; un ack perdu laisse le dépôt, reconnu à la
@@ -77,8 +77,6 @@ export type Contacts = Awaited<ReturnType<typeof ouvrirContacts>>;
 export async function ouvrirContacts(d: Deps) {
   const M: MoteurContacts = await chargerMoteurContacts();
   let id: IdentiteCompte | undefined;
-  /** Niveau et code de la dernière inscription (entrée réécrite avant un envoi, voir envoyerDemande). */
-  let inscription: { niveau: api.Niveau; code?: string } | undefined;
   let cle: Promise<Bytes> | undefined;
   /** Jour du serveur de la dernière relève (`depuis` d'un contact). */
   let jour = 0;
@@ -183,7 +181,7 @@ export async function ouvrirContacts(d: Deps) {
   }
 
   /**
-   * verifierDemande au jour du serveur `j` (échec : pseudo null, « non vérifié »), puis
+   * verifierDemande au jour du dépôt `j` (échec : pseudo null, « non vérifié »), puis
    * rejoindreConversation avec l'`ik` de la demande ; null : Welcome refusé (autre compte,
    * KeyPackage inconnu ou déjà servi).
    */
@@ -220,7 +218,7 @@ export async function ouvrirContacts(d: Deps) {
 
   /**
    * Entrée à joindre à une demande : celle du coffre si elle est lisible et au moins du jour du
-   * serveur `j`, sinon réécrite (une entrée vieillie serait jugée « non vérifié » à la relève).
+   * serveur `j`, sinon réécrite (une entrée vieillie au dépôt serait jugée « non vérifié »).
    */
   async function entreeDuJour(j: number): Promise<Uint8Array> {
     const e = d.coffre.valeur.entree;
@@ -231,9 +229,12 @@ export async function ouvrirContacts(d: Deps) {
         refus(x, "entree_invalide");
       }
     }
+    // Niveau et code du coffre, jamais ceux de cet onglet : un autre a pu les changer depuis.
+    const { niveau, code } = d.coffre.valeur;
+    if (niveau === undefined) throw new Error("identite_absente");
     const g = secret("identite");
     try {
-      return (await ecrireEntree(g, inscription!.niveau, inscription!.code)).entree;
+      return (await ecrireEntree(g, niveau, code)).entree;
     } finally {
       g.fill(0);
     }
@@ -252,21 +253,27 @@ export async function ouvrirContacts(d: Deps) {
   return {
     /**
      * Entrée d'annuaire du compte (`niveau`, `code` à 4 chiffres pour « code »), identité créée
-     * si elle manque (coffre écrit d'abord), KeyPackages publiés. Le certificat de la clé
-     * d'appareil porte le jour du serveur (en-tête `Date` de la réponse).
+     * si elle manque ; identité, niveau et code écrits au coffre d'abord (ils servent ensuite à
+     * toute réécriture de l'entrée), KeyPackages publiés. Le certificat de la clé d'appareil porte
+     * le jour du serveur (en-tête `Date` de la réponse).
      */
     async inscrireAnnuaire(niveau: api.Niveau, code?: string): Promise<void> {
       const p = d.coffre.valeur;
+      let neuf: { identite?: string; boite?: string; qr?: string } = {};
       if (p.identite === undefined || p.boite === undefined || p.qr === undefined) {
         const g = M.identiteNouvelle();
-        const neuf = { identite: hex(g.graine), boite: hex(tirer(32)), qr: hex(tirer(16)) };
+        neuf = { identite: hex(g.graine), boite: hex(tirer(32)), qr: hex(tirer(16)) };
         g.graine.fill(0);
-        await d.coffre.ecrire((x) => ({ ...x, identite: x.identite ?? neuf.identite, boite: x.boite ?? neuf.boite, qr: x.qr ?? neuf.qr }));
       }
+      if (neuf.identite !== undefined || p.niveau !== niveau || p.code !== code)
+        await d.coffre.ecrire((x) => {
+          const y = { ...x, identite: x.identite ?? neuf.identite, boite: x.boite ?? neuf.boite, qr: x.qr ?? neuf.qr, niveau, code };
+          if (code === undefined) delete y.code;
+          return y;
+        });
       const g = secret("identite");
       try {
         const r = await ecrireEntree(g, niveau, code);
-        inscription = { niveau, code };
         id ??= M.identiteCompte(g, r.jour);
         const kps = [M.keyPackageCompte(id)];
         for (let i = 0; i < KP_ORDINAIRES; i++) kps.push(M.keyPackageCompteOrdinaire(id));
@@ -362,7 +369,7 @@ export async function ouvrirContacts(d: Deps) {
         jour = j;
         const jeter: number[] = [];
         // Empreinte retenue une fois la demande jugée : une erreur imprévue la laisse à relever.
-        for (const { n, demande: blob } of depots) {
+        for (const { n, demande: blob, jour: depose } of depots) {
           if (attente.has(n) || laisses.has(n)) continue;
           let o: ReturnType<MoteurContacts["ouvrirDemande"]>;
           try {
@@ -382,7 +389,7 @@ export async function ouvrirContacts(d: Deps) {
           }
           const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
           if (avant?.enCours) continue;
-          const a = authentifier(nous, dem, k, j);
+          const a = authentifier(nous, dem, k, depose);
           vues.add(empreinte);
           if (a === null) {
             laisses.add(n);

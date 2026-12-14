@@ -417,7 +417,8 @@ func preuveBoite(r *http.Request, s string) (boite [16]byte, sb [32]byte, err er
 	return [16]byte(b), [32]byte(x), nil
 }
 
-// relever (sans session) : { s_boite } → { demandes: [{ n, demande }] } (au plus
+// relever (sans session) : { s_boite } → { demandes: [{ n, demande, jour }] } (jour du dépôt, en
+// jours depuis 1970 UTC, déjà gardé dans demandes.jour ; au plus
 // annuaire.LotDemandes, du plus ancien jour au plus récent ; relever encore après les avoir
 // effacées) ; s_boite d'une autre boîte : 403 preuve.
 func (a annuaireAPI) relever(w http.ResponseWriter, r *http.Request) {
@@ -444,10 +445,11 @@ func (a annuaireAPI) relever(w http.ResponseWriter, r *http.Request) {
 	type depot struct {
 		N       int64  `json:"n"`
 		Demande string `json:"demande"`
+		Jour    uint32 `json:"jour"`
 	}
 	out := make([]depot, len(ds))
 	for i, d := range ds {
-		out[i] = depot{d.N, b64.EncodeToString(d.Blob)}
+		out[i] = depot{d.N, b64.EncodeToString(d.Blob), d.Jour}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Demandes []depot `json:"demandes"`

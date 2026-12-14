@@ -446,9 +446,12 @@ func TestDemandesRoutes(t *testing.T) {
 		Demandes []struct {
 			N       int64
 			Demande string
+			Jour    int64
 		}
 	}
-	if json.Unmarshal(w.Body.Bytes(), &r); w.Code != 200 || len(r.Demandes) != 1 || r.Demandes[0].Demande != enc.EncodeToString(d) {
+	// jour : jour du dépôt, en jours depuis 1970 UTC (un entier de jours, jamais une heure).
+	if json.Unmarshal(w.Body.Bytes(), &r); w.Code != 200 || len(r.Demandes) != 1 || r.Demandes[0].Demande != enc.EncodeToString(d) ||
+		r.Demandes[0].Jour != e.clk.Now().Unix()/86400 {
 		t.Fatal(w.Code, len(r.Demandes))
 	}
 	ack := func(s string) *httptest.ResponseRecorder {

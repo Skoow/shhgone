@@ -125,6 +125,9 @@ export type EntreePrivee = { id: string } & Record<string, unknown>;
  * - `boite` : `s_boite` (32 octets, hex), secret de la boîte de demandes.
  * - `qr` : secret du QR en cours (16 octets, hex), à usage unique.
  * - `entree` : dernière entrée d'annuaire signée reçue du serveur (octets du moteur, hex).
+ * - `niveau`, `code` : niveau de l'entrée d'annuaire (« trouvable », « code », « introuvable ») et
+ *   code de recherche (4 chiffres, niveau « code » seulement) choisis par la personne ; l'entrée
+ *   est réécrite avec eux, jamais avec l'état d'un onglet.
  */
 export type Contact = { ik: string; pseudo: string; verifie: boolean; depuis: number };
 export type CoffrePrive = {
@@ -141,6 +144,8 @@ export type CoffrePrive = {
   boite?: string;
   qr?: string;
   entree?: string;
+  niveau?: Niveau;
+  code?: string;
 };
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
@@ -152,6 +157,9 @@ const HEX16 = hexDe(16);
 /** Entrée d'annuaire signée : 1 + 1 à 64 + 32 + 4 + 64 octets (engine/salon/src/demande.rs). */
 const ENTREE = /^(?:[0-9a-f]{2}){102,165}$/;
 const JOUR_MAX = 2 ** 32 - 1;
+/** Niveau d'une entrée d'annuaire (contacts/api.ts, Niveau). */
+export type Niveau = "trouvable" | "code" | "introuvable";
+const NIVEAUX: readonly string[] = ["trouvable", "code", "introuvable"];
 
 /** Liste d'`ik` (hex de 32 octets) sans doublon, sinon `null`. */
 function iks(v: unknown): string[] | null {
@@ -181,6 +189,8 @@ const MESSAGERIE = [
   ["boite", (v: unknown) => (typeof v === "string" && HEX32.test(v) ? v : null), false],
   ["qr", (v: unknown) => (typeof v === "string" && HEX16.test(v) ? v : null), false],
   ["entree", (v: unknown) => (typeof v === "string" && ENTREE.test(v) ? v : null), false],
+  ["niveau", (v: unknown) => (typeof v === "string" && NIVEAUX.includes(v) ? (v as Niveau) : null), false],
+  ["code", (v: unknown) => (typeof v === "string" && /^[0-9]{4}$/.test(v) ? v : null), false],
 ] as const;
 
 export const priveVide = (): CoffrePrive => ({ salons: [], recus: [], rejoints: [], envois: [] });

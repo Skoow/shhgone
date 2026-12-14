@@ -18,7 +18,7 @@
 //! - **Entrée d'annuaire signée** (faite par le serveur) : longueur du pseudo (u8) ‖ pseudo (UTF-8,
 //!   1 à 64 octets) ‖ `ik` (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du
 //!   serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour) ; jour : jours depuis
-//!   1970 UTC. Valable pour une demande du jour du serveur − 2 au jour du serveur + 1.
+//!   1970 UTC. Valable pour une demande déposée de son jour − 1 à son jour + 2.
 //! - **Demande scellée** (`TAILLE_DEMANDE` = 16 384 octets, toujours) : `enc` (1 120) ‖
 //!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v1/demande/scellee »,
 //!   AAD vide. Clair (15 248 octets) : version (1, = 1) ‖ `ik` (32) ‖ présence de la preuve QR
@@ -308,8 +308,9 @@ pub fn verifier_cle_jetons(
 }
 
 /// Vérifie l'entrée signée d'une demande ouverte : signée par le serveur, pour l'`ik` de la
-/// demande **et** récente : jour de l'entrée de `jour_serveur` − 2 à `jour_serveur` + 1
-/// (`jour_serveur` : en-tête `Date` de la relève, jamais l'horloge de l'appareil). Le serveur
+/// demande **et** récente : jour de l'entrée de `jour_depot` − 2 à `jour_depot` + 1
+/// (`jour_depot` : jour du dépôt rendu par le relevé, gardé par le serveur ; jamais l'horloge de
+/// l'appareil ; une demande relevée tard reste ainsi vérifiée). Le serveur
 /// libère aussitôt un pseudo quitté : sans cette borne, l'ancienne entrée « bob ↔ ik » ferait
 /// passer pour vérifié un pseudo repris depuis par un autre compte. Sinon `entree_invalide`.
 /// Une entrée **vide**, **fausse** (signature, format, autre `ik`) ou **trop ancienne** rend la
@@ -318,10 +319,10 @@ pub fn verifier_cle_jetons(
 pub fn verifier_demande(
     d: &Demande,
     cle_serveur: &[u8; 32],
-    jour_serveur: u32,
+    jour_depot: u32,
 ) -> Result<EntreeSignee> {
     let e = lire_entree_signee(&d.entree_signee, cle_serveur)?;
-    let (jour, auj) = (u64::from(e.jour), u64::from(jour_serveur));
+    let (jour, auj) = (u64::from(e.jour), u64::from(jour_depot));
     if e.ik != d.ik || jour + 2 < auj || jour > auj + 1 {
         return Err(Error::EntreeInvalide);
     }
@@ -924,7 +925,7 @@ mod tests {
         assert_eq!(verifier_demande(&d, &pub_s, JOUR), refus);
         d.entree_signee.clear();
         assert_eq!(verifier_demande(&d, &pub_s, JOUR), refus);
-        // Âge de l'entrée : du jour du serveur − 2 au jour du serveur + 1 ; au-delà, refusée.
+        // Âge de l'entrée : du jour du dépôt − 2 au jour du dépôt + 1 ; au-delà, refusée.
         let d = demande("x");
         for j in [JOUR - 1, JOUR, JOUR + 1, JOUR + 2] {
             verifier_demande(&d, &pub_s, j).unwrap();

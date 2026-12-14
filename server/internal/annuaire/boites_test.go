@@ -80,6 +80,23 @@ func TestDepotTailleFixe(t *testing.T) {
 	}
 }
 
+// Chaque dépôt relevé porte le jour de son dépôt (jours depuis 1970 UTC, un jour et non une heure),
+// pas celui du relevé : 10 jours plus tard, le même jour revient.
+func TestReleveJourDuDepot(t *testing.T) {
+	b := nouveauBanc(t)
+	sb := b.boite(t, "lea")
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	b.clk.Add(13*time.Hour + 17*time.Minute)
+	jour := uint32(b.clk.Now().Unix() / 86400)
+	if err := b.a.Deposer(Boite(sb), demande(), j); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add(10 * 24 * time.Hour)
+	if r := b.releve(t, sb); len(r) != 1 || r[0].Jour != jour {
+		t.Fatalf("%+v, attendu le jour %d", r, jour)
+	}
+}
+
 // Sans jeton, jeton de recherche, jeton déjà dépensé : refusé, rien n'est gardé. Boîte inconnue :
 // jeton dépensé, même réponse qu'une boîte connue, rien n'est gardé.
 func TestDepotSansJetonRefuse(t *testing.T) {

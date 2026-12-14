@@ -11,11 +11,12 @@
 //   l'appareil.
 import { b64u, unb64u } from "../engine/pure";
 import { erreur, type Net } from "../account/api";
+import type { Niveau } from "../account/vaults";
 
 type Obj = Record<string, unknown>;
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Sorte = "recherche" | "demande";
-export type Niveau = "trouvable" | "code" | "introuvable";
+export type { Niveau } from "../account/vaults";
 /** Réponse de la recherche ou du QR : de quoi sceller une demande pour ce compte, et le jour du serveur. */
 export type Fiche = { ik: Bytes; cleDemandes: Bytes; certCle: Bytes; boite: Bytes; kp: Bytes; jour: number };
 type CleJetons = { jour: number; sorte: Sorte; spki: Bytes; sig: Bytes };
@@ -149,13 +150,15 @@ export async function deposer(n: Net, boite: Uint8Array, demande: Uint8Array, je
   await appel(n, "POST", `requests/${b64(boite)}`, { brut: demande, jeton });
 }
 
-/** Dépôts de la boîte (preuve `s_boite`, sans session) et jour du serveur. */
-export async function relever(n: Net, boite: Uint8Array, sBoite: Uint8Array): Promise<{ depots: { n: number; demande: Bytes }[]; jour: number }> {
+/** Dépôts de la boîte avec leur jour de dépôt (preuve `s_boite`, sans session) et jour du serveur. */
+export async function relever(n: Net, boite: Uint8Array, sBoite: Uint8Array): Promise<{ depots: { n: number; demande: Bytes; jour: number }[]; jour: number }> {
   const { o, r } = await appel(n, "POST", `requests/${b64(boite)}/read`, { body: { s_boite: b64(sBoite) } });
   if (!Array.isArray(o.demandes)) throw invalide();
   const depots = (o.demandes as unknown[]).map((d) => {
-    if (typeof d !== "object" || d === null || !Number.isSafeInteger((d as Obj).n)) throw invalide();
-    return { n: (d as Obj).n as number, demande: octets(d as Obj, "demande") };
+    if (typeof d !== "object" || d === null) throw invalide();
+    const x = d as Obj;
+    if (!Number.isSafeInteger(x.n) || !Number.isSafeInteger(x.jour) || (x.jour as number) < 0 || (x.jour as number) > 0xffff_ffff) throw invalide();
+    return { n: x.n as number, demande: octets(x, "demande"), jour: x.jour as number };
   });
   return { depots, jour: jourDe(r) };
 }

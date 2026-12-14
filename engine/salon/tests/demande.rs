@@ -557,7 +557,7 @@ fn ouvertures(ancien: Option<&Value>) -> Value {
 }
 
 /// `verifier_demande` sur les demandes de `ouvertures` (clé de serveur des vecteurs), au jour du
-/// serveur `jour_serveur`, plus une demande dont l'entrée valide est celle d'une autre `IK` et les
+/// dépôt `jour_depot`, plus une demande dont l'entrée valide est celle d'une autre `IK` et les
 /// bornes d'âge acceptées (entrée de 2 jours, entrée du lendemain).
 fn verifications() -> Value {
     let pub_s = serveur().verifying_key().to_bytes();
@@ -570,12 +570,12 @@ fn verifications() -> Value {
     cas.push(("entree_du_lendemain", simple, JOUR - 1));
     Value::Array(
         cas.into_iter()
-            .map(|(label, d, jour_serveur)| {
+            .map(|(label, d, jour_depot)| {
                 let mut o = Map::new();
                 o.insert("label".into(), label.into());
                 o.insert("demande".into(), demande_json(&d));
-                o.insert("jour_serveur".into(), jour_serveur.into());
-                match verifier_demande(&d, &pub_s, jour_serveur) {
+                o.insert("jour_depot".into(), jour_depot.into());
+                match verifier_demande(&d, &pub_s, jour_depot) {
                     Ok(e) => o.insert(
                         "entree".into(),
                         json!({"pseudo_hex": hex(e.pseudo.as_bytes()), "ik": hex(&e.ik), "jour": e.jour}),
@@ -589,7 +589,7 @@ fn verifications() -> Value {
 }
 
 /// Entrée valide mais hors de son âge (`entree_invalide`) : jour de l'entrée + 2 < jour du
-/// serveur, ou jour de l'entrée > jour du serveur + 1.
+/// dépôt, ou jour de l'entrée > jour du dépôt + 1.
 fn refus_age_entree() -> Value {
     let pub_s = serveur().verifying_key().to_bytes();
     let (_, d) = demandes().remove(0);
@@ -601,12 +601,12 @@ fn refus_age_entree() -> Value {
             ("jour_zero", 0),
         ]
         .into_iter()
-        .map(|(label, jour_serveur)| {
+        .map(|(label, jour_depot)| {
             json!({
                 "label": label,
                 "demande": demande_json(&d),
-                "jour_serveur": jour_serveur,
-                "error": verifier_demande(&d, &pub_s, jour_serveur).unwrap_err().to_string(),
+                "jour_depot": jour_depot,
+                "error": verifier_demande(&d, &pub_s, jour_depot).unwrap_err().to_string(),
             })
         })
         .collect(),
@@ -796,7 +796,7 @@ fn build(ancien: Option<&Value>) -> Value {
 Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(ikm, 32) = graine X-Wing) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). \
 Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
 Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
-Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande(demande, cle_serveur, jour_serveur) : entrée valide ET entrée.ik = demande.ik ET jour_serveur − 2 ≤ jour de l'entrée ≤ jour_serveur + 1 (jour du serveur, en-tête Date de la relève) ; entrée vide, fausse ou hors d'âge : même erreur, la demande reste affichée « non vérifié ». \
+Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande(demande, cle_serveur, jour_depot) : entrée valide ET entrée.ik = demande.ik ET jour_depot − 2 ≤ jour de l'entrée ≤ jour_depot + 1 (jour du dépôt, rendu par le relevé de la boîte) ; entrée vide, fausse ou hors d'âge : même erreur, la demande reste affichée « non vérifié ». \
 Clé de jetons de l'annuaire (recherche : sorte 1, demande : sorte 2) : sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), verify_strict ; sinon « cle_jetons_invalide ». \
 Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
 Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD vide. \
@@ -950,7 +950,7 @@ fn vecteurs_demande() {
     }
     for c in v["verifications"].as_array().unwrap() {
         let d = demande_de(&c["demande"]);
-        match verifier_demande(&d, &pub_s, jour_de(&c["jour_serveur"])) {
+        match verifier_demande(&d, &pub_s, jour_de(&c["jour_depot"])) {
             Ok(e) => {
                 assert_eq!(hex(e.pseudo.as_bytes()), s(&c["entree"]["pseudo_hex"]));
                 assert_eq!(hex(&e.ik), s(&c["entree"]["ik"]));
@@ -960,7 +960,7 @@ fn vecteurs_demande() {
     }
     for c in v["refus_age_entree"].as_array().unwrap() {
         let d = demande_de(&c["demande"]);
-        let e = verifier_demande(&d, &pub_s, jour_de(&c["jour_serveur"])).unwrap_err();
+        let e = verifier_demande(&d, &pub_s, jour_de(&c["jour_depot"])).unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
         // L'entrée elle-même est valide : seul son âge la refuse.
         lire_entree_signee(&d.entree_signee, &pub_s).unwrap();
