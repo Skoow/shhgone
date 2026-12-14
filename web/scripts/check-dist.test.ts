@@ -674,13 +674,42 @@ describe("plafond de taille des fichiers suivis", () => {
     expect(plafonds(avec(2201), true, suivis)).toHaveLength(1);
   });
 
-  it("fichier suivi sans mesure pour ce mode : pas de plafond ; fichier absent : rien", () => {
+  it("fichier suivi sans mesure pour ce mode : pas de plafond, même absent", () => {
     expect(plafonds(avec(99_999), false, [{ ...suivis[0]!, base: { normal: null, comptes: 2000 } }])).toEqual([]);
-    expect(plafonds(mkdtempSync(join(tmpdir(), "check-dist-vide-")), false, suivis)).toEqual([]);
+    expect(plafonds(mkdtempSync(join(tmpdir(), "check-dist-vide-")), false, [{ ...suivis[0]!, base: { normal: null, comptes: null } }])).toEqual([]);
   });
 
-  it("la liste réelle : chaque mesure de départ est positive ou absente", () => {
-    expect(SUIVIS.length).toBeGreaterThan(5);
-    for (const s of SUIVIS) for (const b of [s.base.normal, s.base.comptes]) expect(b === null || b > 0).toBe(true);
+  it("fichier suivi mesuré mais introuvable : erreur bloquante, jamais un plafond qui disparaît", () => {
+    expect(plafonds(mkdtempSync(join(tmpdir(), "check-dist-vide-")), false, suivis)).toEqual(["fichier suivi introuvable : script d'entrée"]);
+    // Sans fichier .br voisin, il n'est pas non plus trouvé.
+    const d = avec(10);
+    rmSync(join(d, "assets/index-a.js.br"));
+    expect(plafonds(d, false, suivis)).toEqual(["fichier suivi introuvable : script d'entrée"]);
+  });
+
+  it("la liste réelle : chaque motif reconnaît un nom de fichier plausible, et chaque mode a au moins une mesure", () => {
+    const noms = ["assets/index-ab12cd.js", "assets/index-ab12cd.css", "assets/salon-ab12cd.wasm", "assets/engine-ab12cd.wasm", "assets/jetons-ab12cd.wasm", "pdf-frame.js", "assets/AppShell-ab12cd.js", "assets/locale-en-ab12cd.js", "assets/page-ab12cd.js", "assets/s-ab12cd.js"];
+    expect(SUIVIS).toHaveLength(noms.length);
+    for (const [i, s] of SUIVIS.entries()) {
+      expect(s.motif.test(noms[i]!), s.nom).toBe(true);
+      expect(SUIVIS.filter((x) => x.motif.test(noms[i]!))).toHaveLength(1);
+      expect(s.base.comptes ?? s.base.normal).toBeGreaterThan(0);
+    }
+  });
+
+  it("en ligne de commande : dépassement refusé (code 1, message sur stderr) ; fichier suivi introuvable refusé", () => {
+    // Faux build : page-*.js présent (le contrôle des plafonds ne vise qu'un vrai build).
+    const faux = (tailleIndex: number | null) => {
+      const d = avec(tailleIndex ?? 0);
+      if (tailleIndex === null) rmSync(join(d, "assets/index-a.js.br"));
+      writeFileSync(join(d, "assets/page-a.js"), "x");
+      return d;
+    };
+    const trop = run([faux(300_000)]);
+    expect(trop.code).toBe(1);
+    expect(trop.err).toMatch(/assets\/index-a\.js : 300000 octets en brotli, au-dessus du plafond de 98272 octets \(mesure de départ 89339 \+ 10 %, script d'entrée\)/);
+    const absent = run([faux(null)]);
+    expect(absent.code).toBe(1);
+    expect(absent.err).toContain("fichier suivi introuvable : script d'entrée");
   });
 });

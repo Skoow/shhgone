@@ -68,7 +68,14 @@ export function tailles(dir) {
 /** Problèmes de plafond : un par fichier suivi dont la taille brotli dépasse mesure de départ + 10 %. */
 export function plafonds(dir, comptes, suivis = SUIVIS) {
   const problemes = [];
-  for (const [rel, suivi, n] of suivisPresents(dir, suivis)) {
+  const presents = suivisPresents(dir, suivis);
+  // Un fichier suivi qui a une mesure et que plus rien ne désigne (chunk renommé, absent) ferait
+  // disparaître son plafond sans bruit : c'est une erreur.
+  for (const suivi of suivis) {
+    const base = comptes ? suivi.base.comptes : suivi.base.normal;
+    if (base !== null && base !== undefined && !presents.some(([, s]) => s === suivi)) problemes.push(`fichier suivi introuvable : ${suivi.nom}`);
+  }
+  for (const [rel, suivi, n] of presents) {
     const base = comptes ? suivi.base.comptes : suivi.base.normal;
     if (base === null || base === undefined) continue;
     const plafond = Math.floor((base * 11) / 10);
@@ -532,8 +539,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const hasPages = existsSync(join(dir, "assets")) && readdirSync(join(dir, "assets")).some((n) => /^page-[^/]+\.js$/.test(n));
   const problems = checkDist(dir, demo, comptes, hasPages ? (demo ? INFO_PAGES : [...INFO_PAGES, ...EN_PAGES]) : [], hasPages && !demo);
   if (version !== undefined) problems.push(...checkVersion(dir, version));
-  // Plafond de taille bloquant (14 décembre 2026) : la production seulement, la démo n'est pas livrée.
-  if (!demo) problems.push(...plafonds(dir, comptes));
+  // Plafond de taille bloquant (14 décembre 2026) : la production seulement (la démo n'est pas livrée), sur un vrai build (pages d'information présentes).
+  if (!demo && hasPages) problems.push(...plafonds(dir, comptes));
   if (problems.length > 0) {
     for (const p of problems) console.error(`check-dist${demo ? " --demo" : ""} : ${p}`);
     process.exit(1);
