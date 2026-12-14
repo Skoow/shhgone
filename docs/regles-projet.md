@@ -29,7 +29,8 @@ retirer des fonctions, de la stabilité, de la sécurité ni de la confidentiali
   sont retirées ;
 - le site ne télécharge que ce que l'écran affiché utilise : modules lourds (moteur wasm, aperçu PDF, langues)
   chargés seulement quand on en a besoin ;
-- des budgets de taille et de temps de réponse vérifiés par la CI ; tout dépassement se justifie ou se corrige ;
+- pas de plafond de taille (décision du propriétaire, 14 décembre 2026) : on n'utilise que ce qui est nécessaire, chaque
+  ajout se justifie à la relecture, et le code inutile des bibliothèques (surface d'attaque) est retiré ou évité ;
 - on mesure avant et après chaque optimisation (preuve, comme pour les tests).
 - code sobre, comme écrit par une équipe soigneuse (décision du propriétaire, 14 décembre 2026) : pas de commentaire
   qui répète le code, pas de couche, d'abstraction ni de vérification en double sans raison, pas de code « au cas où »,
