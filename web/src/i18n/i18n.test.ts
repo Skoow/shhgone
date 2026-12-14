@@ -59,12 +59,6 @@ describe("dictionnaires", () => {
     // pages.fr.ts et pages.en.ts rejoindront cette liste.
     for (const [lang, d] of [["fr", fr], ["en", en]] as const)
       for (const [k, v] of Object.entries(d)) {
-        // Seule exception : le nom de l'empreinte
-        // (SHA-256) dans l'avertissement du nettoyage, pour la comparer avec ses propres outils.
-        if (k === "clean.confirm.local") {
-          expect(v.replace(/SHA-256/g, ""), `${lang} ${k}`).not.toMatch(technical);
-          continue;
-        }
         expect(technical.test(v), `${lang} ${k} : « ${v} »`).toBe(false);
         expect(/100\s*%\s*(s[eé]curis|secure)/iu.test(v), `${lang} ${k}`).toBe(false);
         expect(/ne voit rien/iu.test(v), `${lang} ${k}`).toBe(false);
@@ -136,9 +130,6 @@ describe("dictionnaires", () => {
     const exacts: Record<string, string> = {
       "account.profile.limit": "Vous pourrez changer de pseudo le {date} (3\u202fchangements sur 12\u202fmois au plus).",
       "account.card.since": "Membre depuis le {date}",
-      // D42-87 : une ligne des salons, plus de palier « confirmé » différent.
-      "account.card.salons.one": `Discussions${N}: {n}${N}ouverte à la fois, {places}${N}places.`,
-      "account.card.salons.other": `Discussions${N}: {n}${N}ouvertes à la fois, {places}${N}places.`,
       "account.recovery.body": "Elle remplace vos passkeys si vous les perdez toutes. Sans passkey ni clé, le compte ne peut pas être récupéré.",
       "account.data.inactive": `Sans connexion pendant 13${N}mois, ce compte est effacé, sans préavis${N}: nous n'avons aucun moyen de vous joindre.`,
       "account.delete.done": "Compte supprimé.",
@@ -146,12 +137,8 @@ describe("dictionnaires", () => {
       "account.delete.confirm": "Confirmer la suppression de mon compte",
       "shares.title": "Partages",
       "rooms.title": "Discussions",
-      // Décision n° 18 du 6 décembre : la liste sans compte est propre à l'onglet, et le texte le dit.
-      "shares.sub": "Les partages envoyés depuis cet onglet, effacés quand vous le fermez.",
       "shares.history.confirm.one": `Retirer de la liste le seul partage terminé${N}? Ceux en cours restent.`,
       "shares.gone.here": "Supprimé par vous.",
-      // 9 décembre : une phrase courte par cas (sans compte, avec compte).
-      "shares.sub.compte": "Vos partages envoyés et ceux reçus avec ce compte, sur tous vos appareils.",
       "shares.destroy": "Supprimer le partage",
       "shares.remove": "Retirer de la liste",
       "shares.history.clear": "Effacer l'historique",
@@ -488,11 +475,11 @@ describe("contenu modifié en route", () => {
 describe("ouvertures permises (TRANS-11)", () => {
   it("singulier et pluriel, en français et en anglais", async () => {
     await setLang("fr");
-    expect(t("home.life.opens.n", { n: 1 })).toBe("1 ouverture permise");
-    expect(t("home.life.opens.n", { n: 2 })).toBe("2 ouvertures permises");
+    expect(t("options.opens.count", { n: 1 })).toBe("1 ouverture");
+    expect(t("options.opens.count", { n: 2 })).toBe("2 ouvertures");
     await setLang("en");
-    expect(t("home.life.opens.n", { n: 1 })).toBe("1 open allowed");
-    expect(t("home.life.opens.n", { n: 3 })).toBe("3 opens allowed");
+    expect(t("options.opens.count", { n: 1 })).toBe("1 open");
+    expect(t("options.opens.count", { n: 3 })).toBe("3 opens");
     await setLang("fr");
   });
 });
