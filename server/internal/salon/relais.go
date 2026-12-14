@@ -425,6 +425,22 @@ type SalonSignale struct {
 	Places, Sieges int
 }
 
+// Recu : le signalement est remonté au propriétaire (e-mail, /healthz) quand au moins la moitié
+// des participants l'ont signalé (décision du propriétaire du 14 décembre) : signaleurs (un
+// signalement par membre, qui quitte alors son siège) contre signaleurs + sièges encore
+// occupés ; 1 sur 2, 2 sur 3, 2 sur 4, 3 sur 5. Catégorie grave (1 ou 2) : dès le premier
+// (décision du 6 décembre, gardée).
+func (sg SalonSignale) Recu() bool {
+	if CategorieGrave(sg.Categories) {
+		return true
+	}
+	n := 0
+	for _, c := range sg.Categories {
+		n += c
+	}
+	return n > 0 && 2*n >= n+sg.Sieges
+}
+
 // Signalements : salons vivants de ce processus signalés au moins une fois (mémoire seulement).
 func (m *Manager) Signalements() []SalonSignale {
 	var out []SalonSignale

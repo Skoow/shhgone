@@ -29,26 +29,40 @@ func (e *env) signalements() int {
 	return e.srv.reports.n
 }
 
-// /healthz : salon_signale dès qu'un salon vivant est signalé (catégorie « Autre » ici),
-// salon_signale_grave seulement pour la catégorie 1 ou 2 (décision du propriétaire du 6 décembre,
-// campagne d'essais, n° 1) ; avec un salon signalé, leur nombre, la fin la plus proche et les
-// signalements par catégorie, aucun identifiant (décision du 14 décembre).
+// /healthz : salon_signale quand au moins la moitié des participants ont signalé le salon
+// (décision du propriétaire du 14 décembre ; 2 sur 3 ici), salon_signale_grave dès le premier
+// signalement en catégorie 1 ou 2 (décision du 6 décembre, campagne d'essais, n° 1) ; avec un
+// salon signalé, leur nombre, la fin la plus proche et les signalements par catégorie, aucun
+// identifiant (décision du 14 décembre).
 func TestHealthzSalonSignale(t *testing.T) {
-	b := nouveauWS(t, nil)
-	js := b.membres(t, 3)
-	for _, j := range js {
-		lireJusqua(t, b.entrer(t, j), 0x0D)
+	const rien = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false}`
+	banc := func() (*wsBanc, []string, func() string) {
+		b := nouveauWS(t, nil)
+		js := b.membres(t, 3)
+		for _, j := range js {
+			lireJusqua(t, b.entrer(t, j), 0x0D)
+		}
+		return b, js, func() string {
+			w := b.e.do(req{method: "GET", path: "/healthz", remote: "127.0.0.1:9"})
+			return strings.TrimSpace(w.Body.String())
+		}
 	}
-	sante := func() string {
-		w := b.e.do(req{method: "GET", path: "/healthz", remote: "127.0.0.1:9"})
-		return strings.TrimSpace(w.Body.String())
+	signaler := func(b *wsBanc, j string, cat int) {
+		t.Helper()
+		if r := b.e.signaler(map[string]string{"X-Shh-Membre": j}, fmt.Sprintf(`{"categorie":%d}`, cat)); r.code != 200 {
+			t.Fatal(r.code, r.body)
+		}
 	}
-	if h := sante(); h != `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false}` {
+
+	b, js, sante := banc()
+	if h := sante(); h != rien {
 		t.Fatal(h)
 	}
-	if r := b.e.signaler(map[string]string{"X-Shh-Membre": js[1]}, `{"categorie":6}`); r.code != 200 {
-		t.Fatal(r.code, r.body)
+	signaler(b, js[1], 6) // 1 sur 3 : pas encore
+	if h := sante(); h != rien {
+		t.Fatal("1 sur 3 :", h)
 	}
+	signaler(b, js[2], 6) // 2 sur 3 : remonté
 	sg := b.e.srv.salons.Signalements()
 	if len(sg) != 1 {
 		t.Fatal(len(sg))
@@ -57,16 +71,18 @@ func TestHealthzSalonSignale(t *testing.T) {
 	if fin <= 0 {
 		t.Fatal(fin)
 	}
-	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":false,"salons_signales":1,"salon_fin":%d,"salon_categories":[0,0,0,0,0,1,0,0,0,0]}`, fin) {
+	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":false,"salons_signales":1,"salon_fin":%d,"salon_categories":[0,0,0,0,0,2,0,0,0,0]}`, fin) {
 		t.Fatal(h)
 	}
 	if strings.Contains(sante(), sg[0].ID) {
 		t.Fatal("identifiant du salon dans /healthz")
 	}
-	if r := b.e.signaler(map[string]string{"X-Shh-Membre": js[2]}, `{"categorie":2}`); r.code != 200 {
-		t.Fatal(r.code, r.body)
-	}
-	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":true,"salons_signales":1,"salon_fin":%d,"salon_categories":[0,1,0,0,0,1,0,0,0,0]}`, fin) {
+
+	// Catégorie grave : dès le premier signalement.
+	b, js, sante = banc()
+	signaler(b, js[1], 2)
+	fin = b.e.srv.salons.Signalements()[0].Expire.Unix()
+	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":true,"salons_signales":1,"salon_fin":%d,"salon_categories":[0,1,0,0,0,0,0,0,0,0]}`, fin) {
 		t.Fatal(h)
 	}
 }

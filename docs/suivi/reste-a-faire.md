@@ -157,6 +157,15 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   (Safari compris), sinon WebSocket gardé (même règle que le post-quantique des appels).
 
 ## Prochain chantier (après validation du propriétaire)
+- [ ] Conception de la messagerie des apps (décisions du propriétaire, 14 décembre) : plus de lien
+  de salon pour qui a un compte, on crée une conversation avec un contact, comme une app de
+  messagerie ; sans compte, pas de salon (donc ni contact ni conversation à deux). Ajout d'un
+  contact : en personne par QR code ou NFC (apps) ; à distance par recherche de pseudo, « comme sur
+  Snap ». Risques à traiter dans la conception : un annuaire de pseudos dit qu'un compte existe
+  (recherche exacte seulement, jamais par préfixe ni liste ; limite de recherches ; choix « ne pas
+  être trouvable ») ; demande de contact à accepter avant tout message (harcèlement) ; le serveur ne
+  doit pas connaître qui parle à qui (identifiants anonymes de conversation, jamais les comptes).
+  Puis la page d'accueil, centrée sur la messagerie et le téléchargement des apps.
 - [ ] Couche post-quantique SFrame sur les appels : reportée à une prochaine version (décision du
   propriétaire, 9 décembre). Seulement si le choix marche dans TOUS les navigateurs (Brave, Firefox,
   Chrome, Safari, Edge ; PC, Mac, iPhone, Android) ; sinon, on ne la met pas. Conception à reprendre.

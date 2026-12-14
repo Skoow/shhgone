@@ -689,10 +689,12 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 // healthz : santé, pour les appels locaux directs seulement (spec §8). Une requête
 // relayée par Caddy (porteuse de X-Shh-Client-IP) ou distante reçoit 404. Non limité.
 // reports_alert : au moins 5 signalements dans l'heure en cours, venus d'au moins 3 connexions
-// (spec §15.2, §36 S21, ROBUSTESSE-16) ; salon_signale : au moins un salon vivant signalé ;
-// salon_signale_grave : au moins un salon vivant signalé en catégorie 1 (terrorisme) ou 2 (abus
-// sexuels sur mineurs) (décision du propriétaire du 6 décembre, campagne d'essais, n° 1 :
-// deploy/alerte.sh en fait un e-mail, « URGENT » pour les catégories graves). Avec un salon
+// (spec §15.2, §36 S21, ROBUSTESSE-16) ; salon_signale : au moins un salon vivant signalé par
+// au moins la moitié de ses participants (décision du propriétaire du 14 décembre), ou en
+// catégorie grave ; salon_signale_grave : au moins un salon vivant signalé en catégorie 1
+// (terrorisme) ou 2 (abus sexuels sur mineurs), dès le premier signalement (décision du
+// propriétaire du 6 décembre, campagne d'essais, n° 1 : deploy/alerte.sh en fait un e-mail,
+// « URGENT » pour les catégories graves). Avec un salon
 // signalé (décision du propriétaire du 14 décembre, détails de l'e-mail) : salons_signales, leur
 // nombre ; salon_fin, la fin la plus proche (secondes Unix, au quart d'heure comme l'échéance
 // du salon) ; salon_categories, les signalements par catégorie (indice = code − 1), sommés sur
@@ -724,12 +726,16 @@ type signalesResume struct {
 	categories *[salon.NbCategories]int
 }
 
-// salonsSignales : résumé des salons vivants signalés. Salon désactivé : vide.
+// salonsSignales : résumé des salons vivants signalés par au moins la moitié de leurs
+// participants, ou en catégorie grave (salon.SalonSignale.Recu). Salon désactivé : vide.
 func (s *server) salonsSignales() (r signalesResume) {
 	if s.salons == nil {
 		return r
 	}
 	for _, sg := range s.salons.Signalements() {
+		if !sg.Recu() {
+			continue // moins de la moitié des participants (salon.SalonSignale.Recu)
+		}
 		if r.categories == nil {
 			r.categories = new([salon.NbCategories]int)
 		}
