@@ -82,3 +82,10 @@ Série suivante (14 décembre) :
 | Âge minimum | 15 ans, case à cocher, aucune pièce d'identité. |
 | Aperçu des liens | Fait par l'appareil de l'expéditeur, désactivable, coupé en mode strict. |
 | Petites fonctions | Sondages, position (une fois), stickers maison (pas de recherche GIF), contacts partagés. |
+| Nom | Shhgone partout ; les étiquettes internes déjà figées (« shhdrop/v2/… ») restent pour ne rien casser. |
+| Changer de pseudo | Gratuit 3 fois par an ; à volonté avec l'abonnement ; ancien pseudo bloqué 30 jours. |
+| Connexion | Passkey + clé de récupération, aucun mot de passe. |
+| Langues | Français, anglais, espagnol. |
+| Sauvegarde | Retirée de l'abonnement (messages ≤ 7 jours) : transfert gratuit des messages encore vivants de l'ancien au nouveau téléphone par QR. |
+| Notes pour moi | Gardées jusqu'à suppression (seule exception à l'éphémère), chiffrées, taille limitée. |
+| Captures | « X a fait une capture » dans la discussion quand le téléphone le détecte ; bloquées sur Android. |
