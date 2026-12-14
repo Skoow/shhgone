@@ -96,3 +96,12 @@ Série suivante (14 décembre) :
 | Demande répétée (précisé) | 1re demande : Accepter ou Refuser (avec notification). 2e demande de la même personne : aucune notification, seulement le centre de notifications de l'app avec une pastille ; à l'ouverture : Accepter ou Bloquer (plus de Refuser). Une personne bloquée ne peut plus faire de demande. |
 | Onglets | Discussions · Appels · Contacts · Réglages ; demandes dans le centre de notifications de l'app. |
 | Vocal | 10 min au plus ; 5 Go = taille max d'un fichier. |
+
+Repris des enquêtes sans question (choix du concepteur, exigences de construction) : accusé de dépôt, renvoi
+automatique et état « pas encore remis » (aucun message perdu) ; reprise des états MLS après coupure, prouvée par un
+test qui tue l'app pendant un commit ; le QR d'un contact n'ouvre jamais une liaison d'appareil ; texte fixe
+« Shhgone ne vous écrit jamais dans une conversation » ; socle complet à la sortie (réponses, réactions, modifier,
+supprimer pour tous, recherche locale, appels) ; serveurs dimensionnés pour un pic, avec file d'attente lisible ;
+engagement publié de prévenir avant tout rachat ; notifications iPhone testées tôt sur vrais appareils ; relève
+groupée et jeton de notification non relié aux boîtes (test « le serveur ne voit rien ») ; aucune série ni compteur
+d'amitié, aucune publicité, aucun bot.
