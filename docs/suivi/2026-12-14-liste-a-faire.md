@@ -89,3 +89,7 @@ Série suivante (14 décembre) :
 | Sauvegarde | Retirée de l'abonnement (messages ≤ 7 jours) : transfert gratuit des messages encore vivants de l'ancien au nouveau téléphone par QR. |
 | Notes pour moi | Gardées jusqu'à suppression (seule exception à l'éphémère), chiffrées, taille limitée. |
 | Captures | « X a fait une capture » dans la discussion quand le téléphone le détecte ; bloquées sur Android. |
+| Demande de contact | Petit message texte (200 caractères, sans lien ni image) avec Accepter / Refuser. Si la même personne redemande après un refus : la 2e demande arrive sans notification, avec un bouton Bloquer ; les demandes se voient dans l'onglet des demandes avec une pastille (1, 2…). Choix du concepteur, à confirmer : après 2 refus, plus de nouvelle demande possible pendant 30 jours. |
+| Ajout dans un groupe | Admins seulement par défaut ; un admin peut l'ouvrir à tous les membres. |
+| Compte inactif | Supprimé après 12 mois sans connexion, prévenu avant dans l'app ; pseudo libéré 30 jours après. |
+| Recherche par pseudo | 30 par jour. |
