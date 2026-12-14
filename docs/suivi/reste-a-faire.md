@@ -166,6 +166,13 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   être trouvable ») ; demande de contact à accepter avant tout message (harcèlement) ; le serveur ne
   doit pas connaître qui parle à qui (identifiants anonymes de conversation, jamais les comptes).
   Puis la page d'accueil, centrée sur la messagerie et le téléchargement des apps.
+  Conversations durables (14 décembre) : plus de durée de conversation ni de suppression de
+  conversation à vendre ; seuls les messages s'effacent (minuteur « Dès lu · 5 min · 1 h »). Offres
+  à revoir : fichiers plus gros, groupes plus grands, minuteurs plus longs ; les appels audio et
+  vidéo restent gratuits pour tous ; la sécurité ne se paie jamais. À concevoir : effacement d'une
+  conversation après des mois sans activité, bloquer un contact, quitter une conversation,
+  signalement d'une conversation durable, passes déjà vendus honorés. Page « Partages » : retrait
+  proposé (en attente de la réponse du propriétaire).
 - [ ] Couche post-quantique SFrame sur les appels : reportée à une prochaine version (décision du
   propriétaire, 9 décembre). Seulement si le choix marche dans TOUS les navigateurs (Brave, Firefox,
   Chrome, Safari, Edge ; PC, Mac, iPhone, Android) ; sinon, on ne la met pas. Conception à reprendre.
