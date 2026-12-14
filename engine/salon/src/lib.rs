@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod cles;
+mod conversation;
 mod description;
 mod effacement;
 mod emoji;
@@ -18,6 +19,10 @@ mod trame;
 
 pub use cles::{
     CleAcces, ClesSalon, cle_acces, cle_maitre, cles_depuis_maitre, cles_salon, jeton_gestion,
+};
+pub use conversation::{
+    Conversation, IdentiteCompte, creer_conversation, key_package_compte, lire_credential_compte,
+    rejoindre_conversation,
 };
 pub use description::{
     DescriptionOuverte, TAILLE_CLE_RETOUR, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION,

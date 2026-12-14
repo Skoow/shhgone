@@ -769,7 +769,7 @@ impl core::fmt::Debug for Salon {
 
 /// Durée de vie de toute feuille de KeyPackage : sans borne, pour qu'aucune décision du groupe
 /// ne dépende de l'horloge d'un membre (un membre en retard d'une heure divergerait sinon).
-fn vie_sans_horloge() -> Lifetime {
+pub(crate) fn vie_sans_horloge() -> Lifetime {
     Lifetime::init(0, u64::MAX)
 }
 
@@ -800,7 +800,7 @@ thread_local! {
 /// KeyPackage reçu (`kp`, lu dans les octets MLS `mls`) : suite 0x004E (contrôlée **avant** toute
 /// vérification de signature : une autre suite atteindrait P-256/P-384, jamais utilisées ici),
 /// valide (signature), durée de vie sans horloge.
-fn lire_key_package(
+pub(crate) fn lire_key_package(
     kp: KeyPackageIn,
     mls: &[u8],
     crypto: &impl OpenMlsCrypto,
@@ -856,7 +856,7 @@ fn lire_credential(c: &Credential) -> Result<(u8, [u8; 16])> {
     Ok((id[0], nonce))
 }
 
-fn lire_mls(octets: &[u8]) -> Result<MlsMessageBodyIn> {
+pub(crate) fn lire_mls(octets: &[u8]) -> Result<MlsMessageBodyIn> {
     if octets.len() > MAX_MLS {
         return Err(Error::TropGrand);
     }
@@ -865,13 +865,13 @@ fn lire_mls(octets: &[u8]) -> Result<MlsMessageBodyIn> {
         .map_err(|_| Error::MlsInvalide)
 }
 
-fn serialiser(m: &MlsMessageOut) -> Result<Vec<u8>> {
+pub(crate) fn serialiser(m: &MlsMessageOut) -> Result<Vec<u8>> {
     m.tls_serialize_detached().map_err(|_| Error::MlsInterne)
 }
 
 /// Erreurs d'OpenMLS à la réception : l'époque perdue est distinguée, le reste est une entrée
 /// invalide (aucune panique, aucun détail de plus).
-fn erreur_reception<E>(e: ProcessMessageError<E>) -> Error {
+pub(crate) fn erreur_reception<E>(e: ProcessMessageError<E>) -> Error {
     match e {
         ProcessMessageError::ValidationError(
             ValidationError::WrongEpoch

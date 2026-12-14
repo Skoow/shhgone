@@ -321,6 +321,10 @@ fn refus() -> Value {
     neutre[32..64].copy_from_slice(&derive("appareil/a"));
     neutre[64..68].copy_from_slice(&JOUR.to_be_bytes());
     neutre[68] = 1;
+    // IK valide, R de petit ordre (point neutre, 01 00…00), S = 0 : refusé par `verify_strict`.
+    let mut r_petit_ordre = o;
+    r_petit_ordre[68..].fill(0);
+    r_petit_ordre[68] = 1;
     // IK qui n'est pas un point de la courbe (y = 2 n'a pas de x).
     let mut hors_courbe = o;
     hors_courbe[..32].fill(0);
@@ -338,6 +342,7 @@ fn refus() -> Value {
         ("s_bit", flip(131)),
         ("s_non_canonique", s_plus_l.to_vec()),
         ("ik_petit_ordre", neutre.to_vec()),
+        ("r_petit_ordre", r_petit_ordre.to_vec()),
         ("ik_hors_courbe", hors_courbe.to_vec()),
     ];
     Value::Array(
@@ -459,7 +464,7 @@ fn vecteurs_identite() {
         assert_eq!(lu.jour(), jour);
     }
     let refus = v["refus"].as_array().unwrap();
-    assert!(refus.len() >= 12);
+    assert!(refus.len() >= 13);
     for k in refus {
         let o = unhex(s(&k["octets"]));
         assert_eq!(

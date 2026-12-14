@@ -29,7 +29,9 @@ pub struct CleIdentite {
 }
 
 impl CleIdentite {
-    /// Clé tirée d'une graine de 32 octets (RFC 8032 : la graine est la clé privée).
+    /// Clé tirée d'une graine de 32 octets (RFC 8032 : la graine est la clé privée). La graine
+    /// est copiée : l'appelant efface lui-même son tampon d'origine (`zeroize`) dès qu'il n'en a
+    /// plus besoin.
     pub fn depuis_graine(graine: &[u8; 32]) -> Self {
         Self { graine: *graine }
     }
