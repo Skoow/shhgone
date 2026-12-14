@@ -150,3 +150,11 @@ Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jou
 - Plan de l'étape 1 validé (14 décembre) ; un agent par tâche, relu par un autre.
 - Taille du site (14 décembre, remplace D42-112) : « ne mets pas de taille inutile » ; plafond bloquant dans la CI
   = mesure de départ + 10 %, relevé seulement par décision écrite.
+- Demandes des forums retenues (14 décembre, gratuites sauf mention) : mentions @ (groupe en sourdine mais notifié
+  si mentionné), répondre en privé, fils de discussion ; vocaux pratiques (vitesse 1,5×/2×, pause, écoute avant
+  envoi, lecture écran éteint), mise en forme (gras, italique, code, spoiler), rappel sur un message (calculé sur le
+  téléphone), albums ; discussions cachées (dossier secret ouvert par un code à part) ; téléphone volé (depuis le
+  site, avec la clé de récupération : déconnecter et effacer le compte sur l'appareil perdu) ; proxy anti-censure
+  (relais pour les pays qui bloquent l'app ; risque légal et d'exploitation à étudier avant) ; montre et voiture
+  (Apple Watch, CarPlay, Android Auto : contenu déchiffré sur le téléphone, affiché seulement si l'option est
+  activée, coupée par défaut) ; ne pas déranger (horaires, son par contact, exceptions) ; accessibilité.
