@@ -32,7 +32,7 @@ describe("options : mot de passe généré seulement, aucun choix payant", () =>
     show(Options, { options, unviewable: [] });
     return { options };
   }
-  it("aucune saisie de mot de passe ; « Protéger par un mot de passe » désactivé par défaut (D42-28), activé : mot de passe généré, Générer un autre, Copier, rappel", () => {
+  it("aucune saisie de mot de passe ; « Protéger par un mot de passe » désactivé par défaut (D42-28), activé : mot de passe généré, Générer un autre, Copier ; rappel sur Lien prêt seulement", () => {
     const { options } = opts();
     const fieldsOk = () => {
       // Seul champ de texte : le nom du partage, jamais un mot de passe.
@@ -59,9 +59,12 @@ describe("options : mot de passe généré seulement, aucun choix payant", () =>
     expect(text()).toContain(options.password!);
     expect(labels()).toContain("Générer un autre");
     expect(document.querySelector("[data-pw] button[aria-label*='Copier'], [data-pw] button")).not.toBeNull();
-    expect(text()).toContain("Envoyez-le par un autre moyen que le lien.");
+    // Consigne « par un autre moyen que le lien » dite une seule fois, sur « Lien prêt » (retour du
+    // propriétaire du 11 décembre, 9f9f34c3 ; vérifiée dans Ready.copies.test.ts), plus sous le champ.
+    expect(text()).not.toContain("Envoyez-le par un autre moyen que le lien.");
     const before = options.password;
-    [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes("Générer un autre"))!.click();
+    // « Générer un autre » : bouton icône dans la ligne du mot de passe (nom accessible).
+    document.querySelector<HTMLButtonElement>("[data-pw] button[aria-label='Générer un autre']")!.click();
     flushSync();
     expect(options.password).not.toBe(before);
     expect(text()).toContain(options.password!);

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { GO_PAR_JOUR, MAX_OPENS, PAID, PW_TRIES, PW_TRIES_TOTAL, TTL_HOURS } from "../limits";
+import { GO_PAR_JOUR, MAX_OPENS, PAID, PW_TRIES_TOTAL, TTL_HOURS } from "../limits";
 import { formatDuration } from "../i18n/format";
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,19 +37,17 @@ describe("Home (UI §9.1)", () => {
     expect(rules).toContain(`à ${MAX_OPENS}.`);
     // Le compte à rebours part dès que le lien est prêt (retour du propriétaire, 2 décembre).
     expect(rules).toContain("Le compte à rebours démarre dès que le lien est prêt.");
-    expect(n(document.querySelector(".life .ends")!.textContent)).toMatch(/^Lien prêt/);
-    // Campagne d'essais, n° 22 : 50 essais faux au total suppriment le partage ; 5 bloquent une connexion.
-    expect(rules).toContain(`après ${PW_TRIES_TOTAL} mots de passe faux au total`);
-    expect(rules).toContain(`se trompe ${PW_TRIES} fois est bloquée`);
-    // Après la dernière ouverture, le contenu reste jusqu'à l'échéance (pages « Confidentialité ») :
-    // jamais « effacé après l'ouverture ».
-    expect(rules).toContain("Le contenu chiffré reste jusqu'à l'échéance");
-    // Schéma : décoratif rangée par rangée, sauf le choix du nombre d'ouvertures (vrais boutons).
-    expect(document.querySelector(".life .track")!.getAttribute("aria-hidden")).toBeNull();
-    const ops = [...document.querySelectorAll<HTMLButtonElement>(".life [data-ouvertures] button")];
-    expect(ops.map((b) => b.textContent)).toEqual(Array.from({ length: MAX_OPENS }, (_, i) => String(i + 1)));
-    expect(ops.map((b) => b.getAttribute("aria-pressed"))).toEqual(Array.from({ length: MAX_OPENS }, () => "false"));
-    expect(ops.every((b) => !b.closest("[aria-hidden]"))).toBe(true);
+    // Campagne d'essais, n° 22 : 50 essais faux suppriment le partage. Texte raccourci le
+    // 12 décembre (d8898079) : le blocage d'une connexion après quelques essais (PW_TRIES) est dit dans les
+    // options du mot de passe (options.tries), plus sur l'accueil.
+    expect(rules).toContain(`après ${PW_TRIES_TOTAL} mots de passe faux`);
+    // Après la dernière ouverture, le destinataire peut revenir jusqu'à l'échéance (pages
+    // « Confidentialité ») : jamais « effacé après l'ouverture ».
+    expect(rules).toContain("Le destinataire peut y revenir jusqu'à l'échéance.");
+    expect(rules).not.toMatch(/effacé après l'ouverture/iu);
+    // « La vie d'un lien » en texte seul (retour du propriétaire du 11 décembre, d8898079) : plus de
+    // schéma animé (.track, .ends, choix du nombre d'ouvertures).
+    expect(document.querySelector(".life .track, .life .ends, .life [data-ouvertures]")).toBeNull();
     expect([...document.querySelectorAll(".sees .sv-col li")].map((l) => l.textContent)).toEqual([
       "des données chiffrées", "leur taille approximative", "l'échéance, au quart d'heure près", "les ouvertures et les essais restants",
       "votre adresse IP", "l'heure des envois et des ouvertures",
@@ -142,10 +140,9 @@ describe("Home (UI §9.1)", () => {
     // Appels (D42-66, D42-91) : 2 min par salon en gratuit (APPELS-6) ; sans limite de durée avec
     // Plus et Pro (D42-111 : plafond anti-abus seulement, jamais affiché).
     expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min");
-    // Ce qui est le même pour tous : une phrase sous les cartes.
-    expect(norm(document.querySelector("[data-offers-all]")!.textContent)).toBe("Pour tous : chiffrement de bout en bout, 10 ouvertures et 200 éléments par partage, salons de 20 places, rejoindre un salon sans limite.");
-    // Espace des fichiers envoyés dans les salons (décision du propriétaire du 6 décembre).
-    expect(norm(document.querySelector("[data-offers-pieces]")!.textContent)).toBe("Fichiers dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro) par compte, 2 Go au plus par salon. Messages et vocaux sans limite.");
+    // Phrases sous les offres retirées de l'accueil (lot 1, 12 décembre, d8898079) : « Pour tous » et
+    // l'espace des fichiers des discussions sont dits sur la page Offres seulement.
+    expect(document.querySelector("[data-offers-all], [data-offers-pieces]")).toBeNull();
     expect(["plus", "pro"].map((x) => norm(card(x).querySelector("[data-calls] .dv")!.textContent))).toEqual(["Illimité", "Illimité"]);
     expect(document.querySelectorAll("details[name=faq]")).toHaveLength(3);
     expect(document.querySelector('[data-slot="compose"]')).toBeNull(); // composeur : page d'envoi seulement

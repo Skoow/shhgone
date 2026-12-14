@@ -55,15 +55,17 @@ describe("ordre alphabétique des menus", () => {
     }
   });
 
-  it("barre du bas (compte ouvert) : onglets rangés, « Déconnexion » au bout", async () => {
+  // Barre du bas : plus l'ordre alphabétique, un ordre fixe (décision du propriétaire du
+  // 12 décembre, d8898079) : Nouveau, Partages, Discussions, Compte ; « Déconnexion » au bout.
+  it("barre du bas (compte ouvert) : ordre fixe Nouveau, Partages, Discussions, Compte ; « Déconnexion » au bout", async () => {
     accountFlag.connected = true;
     for (const [lang, attendu] of [
-      ["fr", ["Compte", "Nouveau", "Partages", "Salons"]],
-      ["en", ["Account", "New", "Rooms", "Shares"]],
+      ["fr", ["Nouveau", "Partages", "Discussions", "Compte"]],
+      ["en", ["New", "Shares", "Chats", "Account"]],
     ] as const) {
       await setLang(lang);
       show(TabBar);
-      expect(txt("[data-tabbar] a.tab .lb")).toEqual(attendu.filter((x) => __SALONS__ || !/^(Salons|Rooms)$/.test(x)));
+      expect(txt("[data-tabbar] a.tab .lb")).toEqual(attendu.filter((x) => __SALONS__ || !/^(Discussions|Chats)$/.test(x)));
       void unmount(c!);
       c = null;
     }

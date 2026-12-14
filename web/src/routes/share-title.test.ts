@@ -119,7 +119,10 @@ describe("Lien prêt : nom du partage", () => {
   it("sans nom : aucune ligne", () => {
     show(Ready, readyProps());
     expect(document.querySelector("[data-ready-name]")).toBeNull();
-    expect(document.querySelector("[data-ready-facts]")!.firstElementChild!.classList.contains("active")).toBe(true);
+    // Ligne de l'échéance d'abord (12 décembre, 9f9f34c3) : le point d'état, puis « Actif encore … ».
+    const facts = document.querySelector("[data-ready-facts]")!;
+    expect(facts.firstElementChild!.classList.contains("dot")).toBe(true);
+    expect(facts.querySelector("[data-ready-left]")!.textContent).toMatch(/^Actif encore /);
   });
 });
 

@@ -85,7 +85,9 @@ const armed = () => {
   return e.defaultPrevented;
 };
 const button = (re: RegExp, root: ParentNode = document) => [...root.querySelectorAll("button")].find((b) => re.test((b.textContent ?? "").replace(/\s+/g, " ").trim()))!;
-const copyIn = (cls: "lien" | "mdp") => button(/^Copi/, document.querySelector(`.ticket .${cls}`)!);
+// Plus de bouton de copie dans les champs du ticket (« sansCopie », 12 décembre, 9f9f34c3) : la copie
+// passe par les boutons sous les valeurs (« Copier le lien », « Copier le mot de passe »).
+const copyIn = (cls: "lien" | "mdp") => button(cls === "lien" ? /^Copier le lien$/ : /^Copier le mot de passe$/, document.querySelector(".ready .send")!);
 const marks = () => [...document.querySelectorAll(".ticket [data-ready-copied]")].map((m) => m.closest(".cell")!.classList.contains("lien") ? "lien" : "mdp");
 const click = async (b: HTMLButtonElement) => {
   b.click();
@@ -131,7 +133,10 @@ describe("Lien prêt : copié ou non", () => {
     expect(send).toEqual(["Copier le lien", "Copier le mot de passe", "Partager"]);
     expect(document.querySelector("[data-ready-advice]")!.textContent).toContain("Envoyez le mot de passe par un autre moyen que le lien");
     expect(document.querySelector("[data-masked]")).not.toBeNull(); // mot de passe masqué à l'arrivée (l'œil l'affiche)
-    expect(document.querySelector("[data-ready-left]")!.textContent).toMatch(/^\(dans \d+\u202f(h|min)\)$/);
+    // Échéance en haut, à côté de « Lien prêt » (12 décembre) : « Actif encore 1 h · jusqu'au … ».
+    expect(document.querySelector("[data-ready-left]")!.textContent).toMatch(/^Actif encore \d+\u202f(h|min) · jusqu\u2019au .+$/u);
+    // Les champs du ticket n'ont plus leur propre bouton « Copier » (un seul endroit pour copier).
+    expect(document.querySelector(".ticket .lien button, .ticket .mdp button[aria-label^='Copi']")).toBeNull();
     expect(armed()).toBe(true);
     expect(marks()).toEqual([]);
     expect(newShare().className).toMatch(/\bghost\b/);
@@ -227,10 +232,14 @@ describe("Lien prêt : Partages", () => {
     expect(document.querySelector("[data-manage]")).toBeNull();
     expect(document.body.textContent).not.toContain(MANAGE);
     const k = document.querySelector("[data-kept]")!;
-    expect(k.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez le lien dans Partages tant que le partage est actif.");
+    // « Partages » puis un retour à la ligne (<br>, 49675c28) : lu comme un espace.
+    const kc = k.cloneNode(true) as Element;
+    kc.querySelectorAll("br").forEach((b) => b.replaceWith(" "));
+    expect(kc.textContent!.replace(/\s+/g, " ")).toContain("Retrouvez le lien dans Partages tant que le partage est actif.");
     expect(k.querySelector("a[data-shares-link]")!.getAttribute("href")).toBe("/shares");
     // Sans compte : la liste ne vit que dans cet onglet (D42-73 ; texte du 6 décembre, « cet onglet ») ; rien dans IndexedDB.
-    expect(document.querySelector("[data-deletion=avant] [data-deletion-keep]")!.textContent).toBe("Gardez-le pour supprimer ce partage plus tard\u202f: sans compte, la liste ne vit que dans cet onglet et s'efface quand vous le fermez.");
+    // Une seule phrase depuis le 12 décembre (9f9f34c3), avec la consigne « ne l'envoyez à personne ».
+    expect(document.querySelector("[data-deletion=avant] [data-deletion-warn]")!.textContent).toBe("Gardez-le pour supprimer le partage plus tard (sans compte, la liste s'efface avec l'onglet)\u202f; ne l'envoyez à personne.");
     const idb = globalThis.indexedDB as unknown as { raw(): Map<string, unknown> };
     expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
     const { tousLesPartages } = await import("../storage/partages.svelte");
@@ -299,7 +308,8 @@ describe("Lien prêt : lien de suppression", () => {
     await show();
     const zone = document.querySelector<HTMLElement>("[data-deletion]")!;
     expect(zone.dataset.deletion).toBe("avant"); // sans compte : mis en avant
-    expect(zone.querySelector("[data-deletion-warn]")!.textContent).toBe("Ne l'envoyez à personne\u202f: il permet de suivre et de supprimer le partage."); // TEXTES (6 décembre)
+    // Sans compte : la consigne et la garde du lien en une phrase (12 décembre, 9f9f34c3).
+    expect(zone.querySelector("[data-deletion-warn]")!.textContent).toBe("Gardez-le pour supprimer le partage plus tard (sans compte, la liste s'efface avec l'onglet)\u202f; ne l'envoyez à personne.");
     // Jamais affiché en clair.
     expect(document.body.textContent).not.toContain(MANAGE);
     await click(button(/^Copier le lien de gestion$/, zone));

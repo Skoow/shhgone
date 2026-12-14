@@ -147,7 +147,8 @@ describe("carte « Votre compte »", () => {
     const carte = document.querySelector("[data-carte-compte]")!;
     expect(carte.getAttribute("aria-busy")).toBeNull();
     expect(document.querySelector("[data-membre-depuis]")!.textContent).toBe("Membre depuis le 14 novembre 2026");
-    expect(carte.textContent).toContain("Gratuit");
+    // Offre gratuite renommée « Basique » (1.0.8, lot 1, retours des 10 à 12 décembre).
+    expect(carte.textContent).toContain("Basique");
   });
 
   it("échec de GET /api/account : l'erreur est dans la carte (plus de squelette), « Réessayer » recharge", async () => {
@@ -199,7 +200,7 @@ describe("carte « Votre compte » : offre", () => {
     account.profil = { ...account.profil!, pass: null };
     await monter(Compte);
     expect(offre()).toBe("Plus jusqu'au 26 décembre 2026");
-    expect(document.querySelector("[data-carte-compte]")!.textContent).not.toContain("Gratuit");
+    expect(document.querySelector("[data-carte-compte]")!.textContent).not.toContain("Basique");
     expect(document.querySelector("[data-carte-offre]")!.getAttribute("data-carte-offre")).toBe("plus");
     // Encadré « Votre offre » (D42-65) : nom en grand ; ce qu'elle donne est dit une fois, dans les
     // pastilles (4 décembre) ; Plus : « Changer d'offre ».
@@ -240,7 +241,9 @@ describe("Mes capacités (D42-82 ; barres de quota en tableau, 9 décembre ; pas
     expect(document.querySelector("[data-capacites]")!.getAttribute("data-capacites")).toBe("free");
     expect(document.querySelector("[data-cadran]")).toBeNull();
     expect(quotas()).toEqual(["jour", "salons", "pieces"]);
-    expect(pastilles()).toEqual(["taille", "duree", "salons", "places", "appels"]);
+    // Basique : plus de pastille « salons » (elle redisait « Salons créés aujourd'hui 0 sur 1 »,
+    // retour du propriétaire du 10 décembre) ; elle reste pour Plus et Pro (« Illimité »).
+    expect(pastilles()).toEqual(["taille", "duree", "places", "appels"]);
     // 3 Go restants sur 4 : 1 Go utilisé ; la barre montre l'utilisé.
     expect(qval("jour")).toBe("1 Go sur 4 Go");
     const b = barre("jour")!;
@@ -254,13 +257,14 @@ describe("Mes capacités (D42-82 ; barres de quota en tableau, 9 décembre ; pas
     // Fichiers des salons : comptés au serveur seulement ; la limite, sans barre trompeuse.
     expect(qval("pieces")).toBe("2 Go au total");
     expect(barre("pieces")).toBeNull();
-    expect(val("salons")).toBe("1 salon créé par jour");
+    expect(cap("salons")).toBeNull();
     expect(val("taille")).toBe("2 Go");
     expect(val("places")).toBe("4");
-    expect(val("appels")).toBe("2 min par salon, partagées, puis 30 min d'attente après leur fin");
+    expect(val("appels")).toBe("2 min par discussion, partagées, puis 30 min d'attente après leur fin");
     expect(document.querySelector("[data-cap-go-note]")).toBeNull();
     const sec = document.querySelector("[data-capacites]")!.closest("section")!.textContent!;
-    expect(sec).not.toMatch(/octets|Données du jour|salons du mois|nouveaux salons|UTC/iu);
+    // « Salons » renommés « Discussions » (233c0654) : les anciens et les nouveaux mots sont refusés.
+    expect(sec).not.toMatch(/octets|Données du jour|salons du mois|nouveaux salons|discussions du mois|nouvelles discussions|UTC/iu);
     expect(sec).not.toMatch(/\d{7,}/u);
     expect(document.querySelector("[data-cap-cmp]")).toBeNull();
     expect(C.goDuCompte).not.toHaveBeenCalled();

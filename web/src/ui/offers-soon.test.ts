@@ -40,12 +40,9 @@ describe("offres : les appels sont inclus, la première ouverture est « bientô
       }
       expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
       expect(document.querySelector('[data-calls="free"]')!.textContent).toMatch(lang === "fr" ? /^Appels\s+2\s*min$/u : /^Calls\s+2\s*min$/u);
-      // Espace des fichiers envoyés dans les salons : une phrase sous les cartes (D42-104).
-      expect(document.querySelector("[data-offers-pieces]")!.textContent!.replace(/\s+/g, " ")).toBe(
-        lang === "fr"
-          ? "Fichiers dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro) par compte, 2 Go au plus par salon. Messages et vocaux sans limite."
-          : "Files in rooms: 2 GB (Free), 6 GB (Plus), 10 GB (Pro) per account, at most 2 GB per room. Messages and voice messages without limit.",
-      );
+      // Phrases sous les cartes de l'accueil retirées (lot 1, 12 décembre, d8898079) : l'espace des
+      // fichiers des discussions est dit sur la page Offres (OffersCheckout.test.ts).
+      expect(document.querySelector("[data-offers-pieces], [data-offers-all]")).toBeNull();
       expect(document.querySelectorAll('[data-offer="pro"] .dr')).toHaveLength(6);
     });
 });

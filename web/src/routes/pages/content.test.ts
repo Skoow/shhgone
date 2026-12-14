@@ -47,10 +47,14 @@ describe("vignette d'aperçu gardée : dite honnêtement", () => {
   });
   // Plus d'interrupteur dans le pied de page : la bulle
   // du balai d'une photo et la confirmation de « Tout nettoyer » le disent avant de nettoyer.
+  // Libellés raccourcis le 12 décembre (« avant une retouche ») : la vignette qui peut garder
+  // l'ancienne photo reste dite, avant de nettoyer.
   test("bulle du balai d'une photo et confirmation de « Tout nettoyer »", () => {
+    const FR_BULLE = /vignette[^.]*(garder|montrer) la photo d'avant (un recadrage ou )?une retouche/iu;
+    const EN_BULLE = /thumbnail[^.]*(keep|show) the photo from before (a crop or )?an edit/iu;
     for (const k of ["clean.what.photos", "clean.what.all"] as const) {
-      expect(fr[k]).toMatch(FR_RE);
-      expect(en[k]).toMatch(EN_RE);
+      expect(fr[k]).toMatch(FR_BULLE);
+      expect(en[k]).toMatch(EN_BULLE);
     }
   });
 });

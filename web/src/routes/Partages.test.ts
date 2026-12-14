@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 // « Partages » (/shares) et « Salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
-// 28 novembre) : vide (sans rien créer sur l'appareil), sous-titre « ce que vous avez créé »,
-// onglets « En cours (n) » / « Terminés (n) », lignes (étiquette En cours / Terminé, « Se termine
-// le 3 déc. à 16 h 15 (dans 8 h 26) »), « Supprimer le partage » par le lien de gestion, « Retirer
-// de la liste », « Retirer » un terminé, « Effacer l'historique » (Oui / Non, garde les actifs),
+// 28 novembre) : vide (sans rien créer sur l'appareil), onglets « En cours (n) » / « Terminés (n) »
+// (Partages : « En cours » / « Ouverts » / « Terminés », envoyés et reçus ensemble, retours du
+// 12 décembre), lignes (« Se termine le 3 déc. à 16 h 15 (dans 8 h 26) » ; plus d'étiquette
+// En cours / Terminé, seule « Plus d'ouverture » reste), « Supprimer le partage » par le lien de
+// gestion, « Effacer l'historique » (Oui / Non, garde les actifs),
 // salon (« Détruire la discussion », « Copier l'invitation »), salons rejoints et couronne de l'admin
 // (D42-69), confirmation par passkey de la liste de Salons (décision du propriétaire du 6 décembre :
 // code d'accès retiré) ; stockage refusé dit à l'écran.
@@ -85,10 +86,10 @@ const jourHeure = (ms: number) => {
   const d = new Date(Math.round(ms / 60_000) * 60_000);
   return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
 };
-const onglet = (o: "on" | "off") => click(document.querySelector<HTMLElement>(`[data-tab=${o}]`)!);
+const onglet = (o: "on" | "open" | "off") => click(document.querySelector<HTMLElement>(`[data-tab=${o}]`)!);
 
 describe("Partages", () => {
-  it("vide : sous-titre (ce que vous avez envoyé), titre et icône sur la même ligne, aucun second lien d'envoi, plus de phrase du bas ; aucune base créée", async () => {
+  it("vide : titre seul (plus de sous-titre, 12 décembre), titre et icône sur la même ligne, aucun second lien d'envoi, plus de phrase du bas ; aucune base créée", async () => {
     const idb = globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>;
     // Seule la confirmation de Salons (beforeEach, décision du propriétaire du 6 décembre) a écrit
     // sur l'appareil : son réglage. La page vide, elle, ne crée ni n'écrit rien.
@@ -96,7 +97,9 @@ describe("Partages", () => {
     const avant = JSON.stringify(surDisque());
     await page();
     expect(document.querySelector("h1")!.textContent).toBe("Partages");
-    expect(texte()).toContain("Vos partages envoyés et ceux reçus avec ce compte, sur tous vos appareils.");
+    // Plus de phrase sous le titre ni de « Nouveau partage » (décision du propriétaire du 12 décembre).
+    expect(texte()).not.toContain("Vos partages envoyés et ceux reçus avec ce compte");
+    expect(texte()).not.toContain("Nouveau partage");
     expect(document.querySelector("[data-shares-empty=envoi]")).not.toBeNull();
     expect(texte()).toContain("Aucun partage de fichiers");
     // Un seul endroit pour créer : le bouton en tête de page ; plus de second lien dans l'encadré vide.
@@ -128,18 +131,21 @@ describe("Partages", () => {
     expect(cartes().map((c) => c.getAttribute("data-sorte"))).toEqual(["salon"]);
   });
 
-  it("envoi en cours : étiquette « En cours », « Se termine le … (… h …) », ouvertures, taille ; « Supprimer le partage » le dit pour tout le monde", async () => {
+  it("envoi en cours : icône ↑ (envoyé), « Se termine le … (… h …) », ouvertures, taille ; « Supprimer le partage » le dit pour tout le monde", async () => {
     const { garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     const echeance = now + 3 * 3600_000;
     await garderPartage({ sorte: "envoi", gestion: MANAGE, creeLe: now, echeance, ouverturesMax: 3, taille: 2048, elements: 2, nom: "Devis" });
     await page();
     const [e] = cartes();
-    expect(e!.querySelector("[data-share-icon]")!.getAttribute("data-share-icon")).toBe("fichier");
+    // Envoyés et reçus dans la même liste (12 décembre) : le sens est dit par l'icône (↑ envoyé).
+    const ic = e!.querySelector("[data-share-icon]")!;
+    expect(ic.getAttribute("data-share-icon")).toBe("envoi");
+    expect(ic.getAttribute("title")).toBe("Envoyé");
     expect(e!.querySelector("h3")!.textContent).toBe("Devis");
-    const tag = e!.querySelector("[data-share-tag]")!;
-    expect(tag.getAttribute("data-share-tag")).toBe("en-cours");
-    expect(tag.textContent).toBe("En cours");
+    // Plus d'étiquette « En cours » (12 décembre) : elle redisait l'onglet.
+    expect(e!.querySelector("[data-share-tag]")).toBeNull();
+    expect(document.querySelector("[data-tab=on]")!.getAttribute("aria-selected")).toBe("true");
     const fin = e!.querySelector("[data-share-end]")!;
     expect(fin.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (2\u202fh\u202f5\\d\u202fmin|3\u202fh|3\u202fh\u202f01\u202fmin)\\)$`));
     // « 3 h 01 min » : échéance de test hors du quart d'heure, arrondie à la minute supérieure, comptée
@@ -164,27 +170,30 @@ describe("Partages", () => {
     expect(document.querySelector("[data-tab=off]")!.getAttribute("aria-selected")).toBe("true");
     const fini = cartes()[0]!;
     expect(fini.getAttribute("data-state")).toBe("detruit");
-    expect(fini.querySelector("[data-share-tag]")!.textContent).toBe("Terminé");
+    // Plus d'étiquette « Terminé » (12 décembre) : l'onglet et « Terminé le … » le disent.
+    expect(fini.querySelector("[data-share-tag]")).toBeNull();
     expect(fini.querySelector("[data-share-end]")!.textContent).toMatch(/^Terminé le \d+\s\S+ à \d+\u202fh\u202f\d\d \(il y a moins d'une minute\)$/);
     expect(fini.textContent).toContain("Supprimé par vous.");
     // Supprimé par la personne elle-même : la page reste sur « En cours » (PG-12 ne bascule que sur une fin venue d'ailleurs).
   });
 
-  it("« Retirer de la liste » d'un partage en cours : il continue (confirmation qui le dit), seulement retiré d'ici", async () => {
+  // « Retirer de la liste » retiré de Partages (0145d46d, retours du 12 décembre) : un partage en
+  // cours reste dans la liste jusqu'à sa fin, seul « Supprimer le partage » (pour tout le monde) agit.
+  it("partage en cours : plus de « Retirer de la liste » ; seul « Supprimer le partage », rien n'est détruit à l'affichage", async () => {
     const { garderPartage, tousLesPartages } = await import("../storage/partages.svelte");
     const now = Date.now();
     await garderPartage({ sorte: "envoi", gestion: MANAGE, creeLe: now, echeance: now + 3600_000, ouverturesMax: 1, taille: 1, elements: 1 });
     await page();
     const e = cartes()[0]!;
     expect(e.textContent).toContain("Partage sans nom");
-    await click(bouton(/^Retirer de la liste$/, e));
-    expect(texte()).toContain("Il continue jusqu'à son échéance pour ceux qui ont le lien");
-    await click(bouton(/^Retirer$/, e));
+    expect(bouton(/^Retirer/, e)).toBeUndefined();
+    expect(e.querySelector("[data-share-remove]")).toBeNull();
+    expect(bouton(/^Supprimer le partage$/, e)).toBeDefined();
     expect(net.destroyShare).not.toHaveBeenCalled();
-    expect(await tousLesPartages()).toEqual([]);
+    expect(await tousLesPartages()).toHaveLength(1);
   });
 
-  it("terminés : « Retirer » un par un ; « Effacer l'historique » (Oui / Non) retire tous les terminés et garde les actifs", async () => {
+  it("terminés : « Effacer l'historique » (Oui / Non) retire tous les terminés et garde les actifs ; plus de « Retirer » un par un", async () => {
     const { garderPartage, noterDetruit, tousLesPartages } = await import("../storage/partages.svelte");
     const now = Date.now();
     const a = await garderPartage({ sorte: "envoi", gestion: MANAGE, creeLe: now, echeance: now + 3600_000, ouverturesMax: 1, taille: 1, elements: 1, nom: "Actif" });
@@ -194,27 +203,25 @@ describe("Partages", () => {
     await noterDetruit(b!);
     await noterDetruit(c!);
     await page();
-    // Onglets : « En cours » par défaut ; les terminés dans le second.
-    expect(document.querySelector("[data-tab=on]")!.textContent).toBe("En cours (1)");
-    expect(document.querySelector("[data-tab=off]")!.textContent).toBe("Terminés (2)");
+    // Onglets : « En cours » par défaut ; « Ouverts » (12 décembre) ; les terminés dans le dernier.
+    expect([...document.querySelectorAll("[data-tabs] [role=tab]")].map((o) => o.textContent)).toEqual(["En cours (1)", "Ouverts (0)", "Terminés (2)"]);
     expect(document.querySelector("[data-tab=on]")!.getAttribute("aria-selected")).toBe("true");
     expect(cartes().map((x) => x.querySelector("h3")!.textContent)).toEqual(["Actif"]);
     expect(document.querySelector("[data-history-clear]")).toBeNull();
     await onglet("off");
     expect(cartes().map((x) => x.querySelector("h3")!.textContent).sort()).toEqual(["Fini 1", "Fini 2"]);
-    // Un terminé : « Retirer » (nom accessible « Retirer de la liste »), sans confirmation.
-    const fini = cartes().find((x) => x.textContent!.includes("Fini 2"))!;
-    const retirer = fini.querySelector<HTMLButtonElement>("[data-share-remove]")!;
-    expect(retirer.textContent!.trim()).toBe("Retirer");
-    expect(retirer.getAttribute("aria-label")).toBe("Retirer de la liste");
-    await click(retirer);
-    expect((await tousLesPartages()).map((p) => p.id).sort()).toEqual([a, b, (await tousLesPartages()).find((p) => p.sorte === "salon")!.id].sort());
+    // Plus de « Retirer » un par un (0145d46d, 12 décembre) : « Effacer l'historique » seul.
+    for (const fini of cartes()) {
+      expect(fini.querySelector("[data-share-remove]")).toBeNull();
+      expect(bouton(/^Retirer/, fini)).toBeUndefined();
+    }
     // Effacer l'historique : « Non » ne fait rien ; « Oui » retire les terminés de cette page.
     const zone = document.querySelector<HTMLElement>("[data-history-clear]")!;
     await click(bouton(/^Effacer l'historique$/, zone));
-    expect(texte()).toContain("Retirer de la liste le seul partage terminé ? Ceux en cours restent.".replace(/\s+/g, " "));
+    expect(texte()).toContain("Retirer de la liste les 2 partages terminés ? Ceux en cours restent.".replace(/\s+/g, " "));
     await click(bouton(/^Non$/, zone));
-    expect(await tousLesPartages()).toHaveLength(3);
+    expect((await tousLesPartages()).map((p) => p.id)).toEqual(expect.arrayContaining([a, b, c]));
+    expect(await tousLesPartages()).toHaveLength(4);
     await click(bouton(/^Effacer l'historique$/, document.querySelector<HTMLElement>("[data-history-clear]")!));
     await click(bouton(/^Oui$/, document.querySelector<HTMLElement>("[data-history-clear]")!));
     // L'actif reste ; le salon terminé (autre page) aussi.
@@ -251,7 +258,7 @@ describe("Partages", () => {
     expect(e?.dernierSeq).toBe(9);
   });
 
-  it("Salons : « Détruire la discussion » (page du lien de gestion), « Copier l'invitation », étiquette et date de fin", async () => {
+  it("Salons : « Détruire la discussion » (page du lien de gestion), « Copier l'invitation », date de fin, sans étiquette", async () => {
     const { garderPartage } = await import("../storage/partages.svelte");
     const now = Date.now();
     const echeance = now + 24 * 3600_000;
@@ -260,7 +267,8 @@ describe("Partages", () => {
     const s = cartes()[0]!;
     expect(s.querySelector("[data-share-icon]")!.getAttribute("data-share-icon")).toBe("salon");
     expect(s.querySelector("h3")!.textContent).toBe("Discussion");
-    expect(s.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
+    // Plus d'étiquette « En cours » (12 décembre) : elle redisait l'onglet.
+    expect(s.querySelector("[data-share-tag]")).toBeNull();
     expect(s.querySelector("[data-share-end]")!.textContent).toMatch(new RegExp(`^Se termine le ${jourHeure(echeance)} \\(dans (23\u202fh\u202f5\\d\u202fmin|1\u202fj)\\)$`));
     // Lien de gestion vers CE site (le fragment seulement est repris de l'entrée).
     // Bouton, jamais un lien : le secret de gestion n'entre ni dans l'adresse ni dans
@@ -283,7 +291,7 @@ describe("Partages", () => {
     expect(s.querySelector("[data-room-open]")!.textContent!.trim()).toBe("Ouvrir la discussion");
     await click(bouton(/^Copier l'invitation$/, s));
     expect(copies).toEqual([SALON_I]);
-    expect(s.textContent).toContain("Le mot de passe du salon n'est pas gardé");
+    expect(s.textContent).toContain("Le mot de passe de la discussion n'est pas gardé"); // « salon » devenu « discussion » (233c0654)
     expect(document.querySelector<HTMLAnchorElement>("[data-shares-page=salon] .ph a, [data-shares-page=salon] header a")).toBeNull();
   });
 
@@ -497,6 +505,9 @@ describe("Partages : campagne d'essais du 6 décembre", () => {
   it("PG-19 : toutes les ouvertures prises : étiquette « Plus d'ouverture », distincte de « En cours »", async () => {
     await poser({ etat: "epuise", ouvertures: 3 });
     await page();
+    // Ouvert au moins une fois : volet « Ouverts » (12 décembre) ; l'étiquette reste la seule gardée.
+    expect(cartes()).toEqual([]);
+    await onglet("open");
     const tag = cartes()[0]!.querySelector("[data-share-tag]")!;
     expect(tag.getAttribute("data-share-tag")).toBe("epuise");
     expect(tag.textContent).toBe("Plus d'ouverture");
@@ -531,13 +542,15 @@ describe("Partages : campagne d'essais du 6 décembre", () => {
   });
 });
 
-// D42-75 (3 décembre) : avec un compte, « Envoyés » / « Reçus » au-dessus de « En cours » /
-// « Terminés » ; carte d'un reçu : fin, état du dernier passage avec sa date, mot de passe redemandé,
-// « Rouvrir » (lien de CE site) et « Retirer de ma liste » ; jamais « Supprimer le partage ».
+// D42-75 (3 décembre) : avec un compte, les partages reçus sont gardés ; carte d'un reçu : fin, état
+// du dernier passage avec sa date, mot de passe redemandé, « Rouvrir » (lien de CE site) ; jamais
+// « Supprimer le partage ». Retours du 12 décembre (9f9f34c3, 0145d46d) : envoyés et reçus dans la
+// même liste (icône ↑ / ↓, plus de sélecteur « Envoyés » / « Reçus »), volet « Ouverts » (un reçu
+// n'est gardé qu'après son ouverture), plus de « Retirer de ma liste ».
 describe("Reçus (D42-75)", () => {
   const LIEN = "https://x.example/s#" + "k".repeat(43);
   const LIEN_L = "https://x.example/s#l" + "q".repeat(43);
-  it("sélecteur Envoyés / Reçus, cartes des reçus, Rouvrir, mot de passe redemandé, Retirer de ma liste", async () => {
+  it("envoyés et reçus dans une liste (icône ↑ / ↓), volet « Ouverts », Rouvrir, mot de passe redemandé ; ni Supprimer ni Retirer", async () => {
     const { garderPartage, memoriserRecu, tousLesPartages } = await import("../storage/partages.svelte");
     const now = Date.now();
     await garderPartage({ sorte: "envoi", gestion: MANAGE, creeLe: now, echeance: now + 3600_000, ouverturesMax: 1, taille: 1, elements: 1, nom: "Envoyé" });
@@ -545,37 +558,38 @@ describe("Reçus (D42-75)", () => {
     // Échéance plus tardive : ordre certain (à échéance égale, le plus récemment créé d'abord, PG-17).
     await memoriserRecu({ lien: LIEN_L, nom: "", taille: 10, elements: 1, echeance: now + 7200_000 + 60_000, restantes: 0 });
     await page();
-    expect(texte()).toContain("Vos partages envoyés et ceux reçus avec ce compte, sur tous vos appareils.");
-    const vues = [...document.querySelectorAll<HTMLElement>("[data-vues] [role=tab]")];
-    expect(vues.map((v) => v.textContent!.trim())).toEqual(["Envoyés (1)", "Reçus (2)"]);
-    expect(vues[0]!.getAttribute("aria-selected")).toBe("true");
+    // Plus de sélecteur ni de phrase sous le titre (12 décembre).
+    expect(document.querySelector("[data-vues]")).toBeNull();
+    expect(texte()).not.toContain("Vos partages envoyés et ceux reçus avec ce compte");
+    expect([...document.querySelectorAll("[data-tabs] [role=tab]")].map((o) => o.textContent)).toEqual(["En cours (1)", "Ouverts (2)", "Terminés (0)"]);
     expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Envoyé"]);
-    await click(vues[1]!);
-    expect(vues[1]!.getAttribute("aria-selected")).toBe("true");
+    await onglet("open");
+    expect(document.querySelector("[data-tab=open]")!.getAttribute("aria-selected")).toBe("true");
     const [a, b] = cartes();
     expect(cartes()).toHaveLength(2);
     expect(a!.dataset.sorte).toBe("recu");
+    // Le sens est dit par l'icône (↓ reçu), avec son nom au survol.
+    expect(a!.querySelector("[data-share-icon]")!.getAttribute("data-share-icon")).toBe("recu");
+    expect(a!.querySelector("[data-share-icon]")!.getAttribute("title")).toBe("Reçu");
     expect(a!.querySelector("h3")!.textContent).toBe("Photos de Lou");
     expect(b!.querySelector("h3")!.textContent).toBe("Partage sans nom");
-    expect(a!.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
+    expect(a!.querySelector("[data-share-tag]")).toBeNull();
     expect(a!.querySelector("[data-share-end]")!.textContent!.replace(/\s+/g, " ")).toMatch(/^Se termine le .+ \(dans .+\)$/);
-    expect(a!.querySelector("[data-recu-vu]")!.textContent).toMatch(/^État au .+ : encore 2 nouvelles ouvertures possibles$/);
+    expect(a!.querySelector("[data-recu-vu]")!.textContent).toMatch(/^État au .+\s:\sencore 2\snouvelles ouvertures possibles$/u);
     expect(b!.querySelector("[data-recu-vu]")!.textContent).toMatch(/plus de nouvelle ouverture possible$/);
     // Mot de passe redemandé (lien « #K ») ; sans mot de passe (« #lK ») : rien.
-    expect(a!.querySelector("[data-recu-mdp]")!.textContent).toBe("Protégé par un mot de passe : il vous sera redemandé.");
+    expect(a!.querySelector("[data-recu-mdp]")!.textContent).toBe("Protégé par un mot de passe\u202f: il vous sera redemandé.");
     expect(b!.querySelector("[data-recu-mdp]")).toBeNull();
     // Rouvrir (décision n° 21) : un bouton, jamais un lien ; le secret n'est nulle part dans la page.
     expect(a!.querySelector("a[data-recu-open]")).toBeNull();
     expect(a!.querySelector<HTMLButtonElement>("button[data-recu-open]")!.textContent!.trim()).toBe("Rouvrir");
     expect(document.body.innerHTML).not.toContain("k".repeat(43));
+    expect(document.body.innerHTML).not.toContain("q".repeat(43));
+    // Supprimer un reçu reste à l'expéditeur ; plus de « Retirer de ma liste » (12 décembre).
     expect(bouton(/^Supprimer le partage$/, a!)).toBeUndefined();
-    // Retirer de ma liste (confirmation qui le dit) : le partage n'est pas détruit.
-    await click(bouton(/^Retirer de ma liste$/, a!));
-    expect(texte()).toContain("Il reste disponible jusqu'à son échéance pour ceux qui ont le lien");
-    await click(bouton(/^Retirer$/, a!));
+    expect(bouton(/^Retirer/, a!)).toBeUndefined();
     expect(net.destroyShare).not.toHaveBeenCalled();
-    expect((await tousLesPartages()).filter((p) => p.sorte === "recu").map((p) => p.lien)).toEqual([LIEN_L]);
-    expect(vues[1]!.textContent!.trim()).toBe("Reçus (1)");
+    expect((await tousLesPartages()).filter((p) => p.sorte === "recu").map((p) => p.lien).sort()).toEqual([LIEN, LIEN_L].sort());
   });
 
   it("Partages et Salons : plus de phrase « … après quelques minutes » (demande du 8 décembre)", async () => {
@@ -590,20 +604,18 @@ describe("Reçus (D42-75)", () => {
     expect(document.body.textContent).not.toMatch(/quelques minutes/u);
   });
 
-  it("aucun reçu : état vide propre ; reçu introuvable au dernier passage : « Terminé », dit honnêtement", async () => {
+  // Plus de vue « Reçus » ni de son état vide propre (0145d46d) : la liste vide est celle de la page.
+  it("reçu introuvable au dernier passage : dans « Terminés », dit honnêtement, sans « Rouvrir »", async () => {
     const { finirRecu, memoriserRecu } = await import("../storage/partages.svelte");
-    await page();
-    await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
-    expect(document.querySelector("[data-shares-empty=recu]")!.textContent).toContain("Aucun partage reçu");
-    if (app) void svelte.unmount(app);
-    document.body.innerHTML = "";
     await memoriserRecu({ lien: LIEN, nom: "Devis", taille: 1, elements: 1, echeance: Date.now() + 3600_000, restantes: 1 });
     await finirRecu(LIEN);
     await page();
-    await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
+    expect(document.querySelector("[data-tab=off]")!.textContent).toBe("Terminés (1)");
     await onglet("off");
     const [c] = cartes();
-    expect(c!.querySelector("[data-share-tag]")!.textContent).toBe("Terminé");
+    expect(c!.dataset.sorte).toBe("recu");
+    expect(c!.getAttribute("data-state")).toBe("detruit");
+    expect(c!.querySelector("[data-share-end]")!.textContent).toMatch(/^Terminé le /);
     expect(c!.textContent).toContain("Introuvable à votre dernier passage");
     expect(c!.querySelector("[data-recu-open]")).toBeNull();
   });
@@ -615,7 +627,7 @@ describe("Reçus (D42-75)", () => {
     C.fermerListe();
     await page();
     expect(document.querySelector("[data-rooms-confirm], [data-lock-screen]")).toBeNull();
-    await click(document.querySelector<HTMLElement>("[data-vue=recu]")!);
+    await onglet("open");
     expect(cartes()).toHaveLength(1);
     expect(texte()).toContain("Photos de Lou");
   });
@@ -627,6 +639,8 @@ describe("sans compte", () => {
     const P = await import("../storage/partages.svelte");
     await P.quitterCompte();
   });
+  // La ligne honnête est « Effacés quand vous fermez cet onglet. » sous la liste ; le sous-titre qui
+  // le redisait est retiré (12 décembre : une information dite à un seul endroit).
   it("Partages : la ligne honnête, et le partage gardé dans l'onglet seulement (rien dans IndexedDB)", async () => {
     const idb = globalThis.indexedDB as unknown as ReturnType<typeof fakeIndexedDB>;
     const { garderPartage, memoriserSalon } = await import("../storage/partages.svelte");
@@ -641,7 +655,7 @@ describe("sans compte", () => {
     expect(cartes().map((c) => c.querySelector("h3")!.textContent)).toEqual(["Devis"]);
     // Sans compte : ni sélecteur Envoyés / Reçus, ni reçu gardé (D42-75).
     expect(document.querySelector("[data-vues]")).toBeNull();
-    expect(texte()).toContain("Les partages envoyés depuis cet onglet, effacés quand vous le fermez.");
+    expect(texte().match(/Effacés quand vous fermez cet onglet/g)).toHaveLength(1);
     // Rien de durable : seule la clé (base de l'onglet) existe, la base du compte est absente.
     expect([...idb.raw().keys()]).not.toContain("shhdrop-partages");
     expect(Object.keys(sessionStorage).some((k) => k.startsWith("shhdrop-partages:e:"))).toBe(true);

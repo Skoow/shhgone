@@ -38,7 +38,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     expect(document.querySelector("[data-tier] [data-calls]")).toBeNull();
   });
 
-  it("comparatif (D42-104) : prix puis 5 lignes, colonnes Gratuit, Plus, Pro ; chiffres de limits.ts ; « Pour tous » dessous", () => {
+  it("comparatif (D42-104) : prix puis 5 lignes, colonnes Basique, Plus, Pro ; chiffres de limits.ts ; « Pour tous » dessous", () => {
     app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
     flushSync();
     const rows = [...document.querySelectorAll(".cmp tbody tr")].map((r) => [...r.children].map((c) => n(c.textContent)));
@@ -50,33 +50,36 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       ["Durée d'un partage", "24 h", "3 jours", "7 jours"],
       ["Envois par jour", `${GO_PAR_JOUR} Go au total`, `${PAID.plus.goMois / 10} Go au total, ${PAID.plus.goMois} Go par mois`, `${PAID.pro.goMois / 10} Go au total, ${PAID.pro.goMois} Go par mois`],
       // D42-109 : 1 salon créé par jour en gratuit ; plus de ligne « Salons ouverts à la fois ».
-      ["Salons", `${SALONS.free.parJour} salon créé par jour`, "Illimité", "Illimité"],
-      ["Durée d'un salon", "24 h", "3 jours", "7 jours"], // décision du propriétaire du 6 décembre
+      // « Salons » renommés « Discussions » (233c0654).
+      ["Discussions", `${SALONS.free.parJour} discussion créée par jour`, "Illimité", "Illimité"],
+      ["Durée d'une discussion", "24 h", "3 jours", "7 jours"], // décision du propriétaire du 6 décembre
       // 8 décembre : « 2 min » en gratuit, « Illimité » avec Plus et Pro.
       ["Appels", `${APPEL_GRATUIT_MIN} min`, "Illimité", "Illimité"],
     ]);
-    expect([...document.querySelectorAll(".cmp thead th[scope=col]")].map((t) => n(t.textContent))).toEqual(["Ce qui change", "Gratuit", "Plus", "Pro"]);
+    expect([...document.querySelectorAll(".cmp thead th[scope=col]")].map((t) => n(t.textContent))).toEqual(["Ce qui change", "Basique", "Plus", "Pro"]); // « Gratuit » renommé « Basique » (d8898079)
     expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vidéo filmée|ouvertures|Identique/iu);
-    // Ce qui est le même pour tous : une phrase sous le tableau ; nouvelle durée d'un salon en petite mention.
+    // Ce qui est le même pour tous, l'espace des fichiers des discussions (décision du propriétaire
+    // du 6 décembre) et la nouvelle durée : une seule note sous le tableau depuis le 12 décembre
+    // (d8898079, composant « i » commun), qui garde ses lignes (D42-104).
+    expect(document.querySelector("[data-offers-pieces]")).toBeNull();
     expect(n(document.querySelector("[data-offers-all]")!.textContent)).toBe(
-      n(`Pour tous : chiffrement de bout en bout, ${MAX_OPENS} ouvertures et ${MAX_ITEMS} éléments par partage, salons de ${SALONS.free.places} places, rejoindre un salon sans limite.`),
+      n(
+        `Pour tous : chiffrement de bout en bout, ${MAX_OPENS} ouvertures et ${MAX_ITEMS} éléments par partage, discussions de ${SALONS.free.places} places, rejoindre une discussion sans limite.` +
+          " Fichiers dans les discussions : 2 Go (Basique), 6 Go (Plus), 10 Go (Pro) par compte, 2 Go au plus par discussion. Messages et vocaux sans limite." +
+          " Plus et Pro peuvent aussi donner une nouvelle durée à une discussion.",
+      ),
     );
-    expect(n(document.querySelector("[data-salon-renouveler]")!.textContent)).toBe("Plus et Pro peuvent aussi donner une nouvelle durée à un salon.");
-    // Espace des fichiers envoyés dans les salons (décision du propriétaire du 6 décembre) :
-    // une phrase sous le tableau, qui garde ses 5 lignes (D42-104).
-    expect(document.querySelector("[data-offers-pieces]")!.textContent!.replace(/\s+/g, " ")).toBe(
-      "Fichiers dans les salons : 2 Go (Gratuit), 6 Go (Plus), 10 Go (Pro) par compte, 2 Go au plus par salon. Messages et vocaux sans limite.",
-    );
+    expect(n(document.querySelector("[data-salon-renouveler]")!.textContent)).toBe("Plus et Pro peuvent aussi donner une nouvelle durée à une discussion.");
     expect(document.querySelector(".cmp")!.textContent).not.toMatch(/vocaux|pièces jointes/iu);
   });
 
-  it("comparatif en anglais : phrase de l'espace des fichiers envoyés dans les salons", () => {
+  it("comparatif en anglais : espace des fichiers des discussions dans la note sous le tableau", () => {
     setLang("en");
     app = mount(OffersCheckout as never, { target: document.body }) as Record<string, unknown>;
     flushSync();
     expect(document.querySelectorAll(".cmp tbody tr")).toHaveLength(7); // prix et lignes d'avant : aucune ligne ajoutée
-    expect(document.querySelector("[data-offers-pieces]")!.textContent!.replace(/\s+/g, " ")).toBe(
-      "Files in rooms: 2 GB (Free), 6 GB (Plus), 10 GB (Pro) per account, at most 2 GB per room. Messages and voice messages without limit.",
+    expect(document.querySelector("[data-offers-all]")!.textContent!.replace(/\s+/g, " ")).toContain(
+      "Files in chats: 2 GB (Basic), 6 GB (Plus), 10 GB (Pro) per account, at most 2 GB per chat. Messages and voice messages without limit.",
     );
   });
 
