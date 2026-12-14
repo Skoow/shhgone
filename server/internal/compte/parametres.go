@@ -180,6 +180,7 @@ type AnnuaireExport struct {
 	Pseudo      string // niveau « trouvable » seulement
 	IK, Boite   []byte
 	KeyPackages int
+	Demandes    int // demandes de contact en attente dans la boîte
 }
 
 func (s *Service) Export(c Courante) (Export, error) {
@@ -221,8 +222,9 @@ func (s *Service) Export(c Courante) (Export, error) {
 	var a AnnuaireExport
 	var code bool
 	var pseudo sql.NullString
-	err = s.db.QueryRow(`SELECT cle_recherche IS NOT NULL, pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.h = annuaire.h)
-		FROM annuaire WHERE h=?`, c.H[:]).Scan(&code, &pseudo, &a.IK, &a.Boite, &a.KeyPackages)
+	err = s.db.QueryRow(`SELECT cle_recherche IS NOT NULL, pseudo_affiche, ik, boite, (SELECT count(*) FROM kp WHERE kp.h = annuaire.h),
+		(SELECT count(*) FROM demandes d WHERE d.boite = annuaire.boite)
+		FROM annuaire WHERE h=?`, c.H[:]).Scan(&code, &pseudo, &a.IK, &a.Boite, &a.KeyPackages, &a.Demandes)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return x, nil

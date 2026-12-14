@@ -671,10 +671,11 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		IK          string `json:"ik"`
 		Boite       string `json:"boite"`
 		KeyPackages int    `json:"keypackages"`
+		Demandes    int    `json:"demandes"`
 	}
 	var an *entree
 	if a := x.Annuaire; a != nil {
-		an = &entree{a.Niveau, a.Pseudo, b64.EncodeToString(a.IK), b64.EncodeToString(a.Boite), a.KeyPackages}
+		an = &entree{a.Niveau, a.Pseudo, b64.EncodeToString(a.IK), b64.EncodeToString(a.Boite), a.KeyPackages, a.Demandes}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		CreeLe       string     `json:"cree_le"`

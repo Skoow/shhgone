@@ -192,10 +192,15 @@ sauver() {
 	fi
 
 	# 2 ter. comptes.db : clés privées des jetons de l'annuaire retirées de la copie (même règle
-	# que 2 bis) ; identifiants des comptes de la copie (triés, en hexadécimal), comparés après
-	# l'envoi à ceux de la copie précédente (noter_supprimes).
+	# que 2 bis) ; demandes de contact scellées aussi (jamais dans une sauvegarde : une demande
+	# effacée par l'appareil n'y survit pas ; perdues à la restauration, README §12.5) ;
+	# identifiants des comptes de la copie (triés, en hexadécimal), comparés après l'envoi à ceux
+	# de la copie précédente (noter_supprimes).
 	if [ "$base" = comptes ]; then
 		retirer_table annuaire_cles "clés de jetons de l'annuaire"
+		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes';")" = 1 ]; then
+			retirer_table demandes "demandes de contact"
+		fi
 		"${as_owner[@]}" sqlite3 -bail "$clair" "SELECT hex(h) FROM comptes ORDER BY 1;" >"$sup/presents.nouveau" ||
 			die "lecture des identifiants de la copie impossible : rien n'est envoyé"
 	fi

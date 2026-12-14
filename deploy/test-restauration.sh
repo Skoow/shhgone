@@ -209,9 +209,12 @@ check "tableau de bord : refus noté (échec, jamais réussie)" \
 	jq -e '.sauvegarde | (.reussie | not) and .derniere_reussite == 0 and .tentative > 0' "$work/entretien/entretien.json"
 
 # --- 3. Sauvegarde, serveur en marche -----------------------------------------------------------
-# Clé de jetons de l'annuaire (octets c4) : jamais dans une copie.
+# Clé de jetons de l'annuaire (octets c4) et demande de contact (octets c6) : jamais dans une
+# copie (sqlite3 sans clés étrangères : la demande n'a pas besoin d'une entrée d'annuaire).
+demande=$(printf 'c6%.0s' $(seq 1 16384))
 setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$racine/data/comptes.db" ".timeout 10000" \
-	"INSERT INTO annuaire_cles(jour, sorte, sk) VALUES(86400, 1, x'$(printf 'c4%.0s' $(seq 1 1190))');"
+	"INSERT INTO annuaire_cles(jour, sorte, sk) VALUES(86400, 1, x'$(printf 'c4%.0s' $(seq 1 1190))');
+	 INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);"
 check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
 # shellcheck disable=SC2016 # expression de jq ou du bash fils
 check "tableau de bord : réussite notée, date de la réussite" \
@@ -235,6 +238,11 @@ check "aucun clair laissé dans le dossier temporaire" vides "$racine/sauvegarde
 age -d -i "$work/identite.txt" -o "$work/cclair.db" "$copie"
 check "comptes : la copie n'a aucune clé de jetons de l'annuaire" test "$(sqlite3 "$work/cclair.db" 'SELECT count(*) FROM annuaire_cles;')" = 0
 refuse "comptes : aucun octet d'une clé de jetons dans la copie déchiffrée" grep -qaF -- "$(printf '\304%.0s' $(seq 1 64))" "$work/cclair.db"
+check "comptes : la copie n'a aucune demande de contact" test "$(sqlite3 "$work/cclair.db" 'SELECT count(*) FROM demandes;')" = 0
+refuse "comptes : aucun octet d'une demande dans la copie déchiffrée" grep -qaF -- "$(printf '\306%.0s' $(seq 1 64))" "$work/cclair.db"
+# Copie d'avant le retrait des demandes (elle en a une) : la restauration l'efface (section 4).
+sqlite3 "$work/cclair.db" "INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);"
+age -r "$(age-keygen -y "$work/identite.txt")" -o "$work/ancienne.age" "$work/cclair.db"
 rm -f -- "$work/cclair.db"
 H_HEX=$(tr 'a-f' 'A-F' <<<"$h_hex")
 sup=$racine/comptes-supprimes
@@ -285,6 +293,13 @@ check "remplacement accepté, ancienne base gardée à côté" \
 	"$here/restaurer.sh" installer --remplacer "$copie" "$work/identite.txt" "$racine/data"
 check "ancienne base : comptes.db.avant-restauration" test -f "$racine/data/comptes.db.avant-restauration"
 rm -f -- "$racine/data/comptes.db.avant-restauration"
+check "copie avec une demande de contact : installée" \
+	"$here/restaurer.sh" installer --remplacer "$work/ancienne.age" "$work/identite.txt" "$racine/data"
+check "copie avec une demande : effacée, aucun lien orphelin" \
+	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM demandes; PRAGMA foreign_key_check;')" = 0
+refuse "copie avec une demande : aucun octet de la demande dans la base" \
+	grep -qaF -- "$(printf '\306%.0s' $(seq 1 64))" "$racine/data/comptes.db"
+rm -f -- "$racine/data/comptes.db.avant-restauration" "$work/ancienne.age"
 
 # --- 5. Connexion sur la base restaurée ------------------------------------------------------------
 demarrer "$racine/secrets/shh_comptes_cle"

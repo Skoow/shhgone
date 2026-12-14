@@ -170,6 +170,12 @@ installer)
 		[ ! -e "$f.avant-restauration" ] || die "$f.avant-restauration existe déjà (restauration précédente) : l'effacer d'abord"
 	done
 	if [ "$base" = comptes ]; then
+		# Demandes de contact : jamais dans une sauvegarde ; une copie d'avant leur retrait les
+		# perd ici (avant la vérification des liens de rejouer_supprimes).
+		if [ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes';")" = 1 ]; then
+			sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
+				die "effacement des demandes de contact de la copie impossible"
+		fi
 		rejouer_supprimes "$w/copie.db" "$(dirname "$dir")/comptes-supprimes/liste"
 		# Sessions effacées : une session fermée après la sauvegarde (déconnexion, mot de passe
 		# changé, appareil retiré) ne doit pas revenir. Chacun se reconnecte (README §12.5).

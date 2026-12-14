@@ -371,7 +371,7 @@ func TestRechercheLimiteConnexion(t *testing.T) {
 }
 
 // Export du compte : bloc annuaire (niveau, pseudo en clair au niveau « trouvable » seulement,
-// ik, boîte, nombre de KeyPackages) ; absent sans entrée.
+// ik, boîte, nombre de KeyPackages, nombre de demandes en attente) ; absent sans entrée.
 func TestExportAnnuaire(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
 	in := e.inscrire(t, remoteA, "lea")
@@ -382,13 +382,17 @@ func TestExportAnnuaire(t *testing.T) {
 	boite := e.publier(t, in.session, "lea", "trouvable", nil)
 	x := jsonOf(t, e.do(req{method: "GET", path: "/api/account/export", hdr: s}))
 	a, _ := x["annuaire"].(map[string]any)
-	if a["niveau"] != "trouvable" || a["pseudo"] != "lea" || a["boite"] != boite || a["keypackages"] != 2.0 || len(a) != 5 {
+	if a["niveau"] != "trouvable" || a["pseudo"] != "lea" || a["boite"] != boite || a["keypackages"] != 2.0 ||
+		a["demandes"] != 0.0 || len(a) != 6 {
 		t.Fatal(x)
 	}
 	code := "0042"
-	e.publier(t, in.session, "lea", "code", &code)
+	b := e.publier(t, in.session, "lea", "code", &code)
+	j := e.jetonsAnnuaire(t, e.inscrire(t, remoteB, "zed").session, "demande", 1)
+	expect(t, e.do(req{method: "POST", path: "/api/requests/" + b, body: rnd(16384),
+		hdr: map[string]string{"Content-Type": "application/octet-stream", "Authorization": "PrivateToken token=" + j[0]}}), 200, `{}`)
 	a = jsonOf(t, e.do(req{method: "GET", path: "/api/account/export", hdr: s}))["annuaire"].(map[string]any)
-	if a["niveau"] != "code" || a["pseudo"] != nil || len(a) != 4 {
+	if a["niveau"] != "code" || a["pseudo"] != nil || a["demandes"] != 1.0 || len(a) != 5 {
 		t.Fatal(a)
 	}
 }
