@@ -158,3 +158,19 @@ Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jou
   (relais pour les pays qui bloquent l'app ; risque légal et d'exploitation à étudier avant) ; montre et voiture
   (Apple Watch, CarPlay, Android Auto : contenu déchiffré sur le téléphone, affiché seulement si l'option est
   activée, coupée par défaut) ; ne pas déranger (horaires, son par contact, exceptions) ; accessibilité.
+
+Après la recherche « Idées de fonctions et assistant IA » (14 décembre) :
+- Dernier administrateur parti (ou compte supprimé) : le plus ancien membre devient admin ; un admin peut désigner
+  son successeur avant de partir.
+- Vue « À voir » : gratuite ; réunit, pour tous les groupes, mentions, réponses à mes messages, sondages et
+  événements sans réponse, épinglés et fichiers qui vont expirer ; calculée sur le téléphone.
+- IA : aucune (seule la traduction sur le téléphone, déjà prévue), le propriétaire ne la juge pas utile.
+- Alerte arnaque : oui, gratuite, par règles sur le téléphone, sans IA.
+- Fonctions phares retenues : contact temporaire (durée 24 h / 7 j / 30 j choisie au partage du QR, du lien ou du
+  pseudo jetable ; tout disparaît des deux côtés à la fin) ; « Tout effacer partout » (une conversation, sur tous les
+  téléphones) ; « Tout effacer » depuis le site, avec la clé de récupération : conversations, fichiers, contacts,
+  appels, en un bouton (commande signée par la clé d'identité, exécutée par le téléphone à sa prochaine connexion ;
+  le serveur efface aussitôt coffre, annuaire et boîtes) ; « Je suis bien rentré » (position en direct le temps d'un
+  trajet, alerte aux proches si pas arrivé) ; message à ouvrir plus tard (scellé jusqu'à une date).
+- Outils de groupe (étiquettes, bienvenue, événements, historique aux nouveaux, réactions multiples, vocal après
+  appel manqué, brouillons) : question laissée sans réponse, non tranché.
