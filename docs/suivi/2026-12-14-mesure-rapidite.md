@@ -6,7 +6,7 @@ plafond de taille (mesure de départ + 10 %) de `web/scripts/check-dist.mjs` a �
 du propriétaire le 14 décembre 2026 : ces mesures restent une référence, rien ne bloque.
 
 Conditions : commit `02225c16` (avant la tâche), `SHH_SITE_COMPTES=1 npm run build` (production
-réelle, comme `deploy/Dockerfile`) et `npm run build` (sans compte, pour le second jeu de plafonds).
+réelle, comme `deploy/Dockerfile`) et `npm run build` (sans compte).
 Machine de développement (Xeon 2,1 GHz, 4 cœurs) : les temps Go servent de référence relative, pas
 de valeur absolue.
 
