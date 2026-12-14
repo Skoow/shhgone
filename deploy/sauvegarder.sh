@@ -180,12 +180,15 @@ sauver() {
 	[ "$n" = 3 ] || die "copie de $base.db sans les tables $2, $3 et $4 : rien n'est envoyé"
 
 	# 2 bis. paiements.db : clés privées d'émission des jetons retirées de la copie (jamais dans
-	# une sauvegarde : une copie volée ne doit pas permettre de signer des jetons ; elles ne
-	# servent que deux jours et la restauration les retire de toute façon, S9). VACUUM : aucune
+	# une sauvegarde : une copie volée ne doit pas permettre de signer des jetons ; les clés du
+	# jour et des 7 jours publiés d'avance (JoursAvance), offres et appels, y seraient ; la
+	# restauration les retire de toute façon, S9). VACUUM : aucune
 	# page libre ne garde leurs octets.
 	if [ "$base" = paiements ]; then
 		retirer_table cles_jetons "clés de jetons"
-		retirer_table cles_appel "clés de jetons d'appel"
+		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='cles_appel';")" = 1 ]; then
+			retirer_table cles_appel "clés de jetons d'appel"
+		fi
 	fi
 
 	# 2 ter. comptes.db : clés privées des jetons de l'annuaire retirées de la copie (même règle
