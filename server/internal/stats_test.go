@@ -107,6 +107,8 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:wh64":      "webhooks de paiement de la minute par connexion (600)",
 	"limits/limits.go:wh48":      "webhooks de paiement de la minute par /48 (6 000)",
 	"limits/limits.go:cnx64":     "conception du compte par passkey §7.2 connexion/debut de la minute par connexion (60)",
+	"limits/limits.go:vocal64":   "§9.5 notes vocales de salon commencées de l'heure par connexion (60, audit du 12 décembre)",
+	"limits/limits.go:vocal48":   "§9.5 notes vocales de salon commencées de l'heure par /48 (180, audit du 12 décembre)",
 	"limits/limits.go:echec64":   "conception du compte par passkey §7.2 échecs de connexion par passkey de l'heure par connexion (20)",
 	"limits/limits.go:echec48":   "conception du compte par passkey §7.2 échecs de connexion par passkey de l'heure par /48 (60)",
 	"limits/limits.go:recup64":   "conception du compte par passkey §7.2 essais de la clé de récupération de l'heure par connexion (10)",
