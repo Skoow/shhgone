@@ -10,7 +10,7 @@ réelle, comme `deploy/Dockerfile`) et `npm run build` (sans compte).
 Machine de développement (Xeon 2,1 GHz, 4 cœurs) : les temps Go servent de référence relative, pas
 de valeur absolue.
 
-## 1. Fichiers suivis (plafond = mesure + 10 %)
+## 1. Fichiers suivis
 
 | Fichier | Rôle | Avec compte (production) | Sans compte |
 |---|---|---:|---:|
@@ -213,3 +213,30 @@ Routes neuves du serveur (bancs Go des sections 7 à 9, sans la pile HTTP, base 
 Toutes sous la cible de 2 ms sauf l'effacement d'un lot plein (section 9). Bout en bout
 (`web/e2e/contacts.test.ts`, vrai binaire) : 4 inscriptions (dont 3,1 s d'attente ALTCHA chacune),
 recherches, suggestions, QR, 5 demandes et leurs décisions en 14,7 s sur cette machine.
+
+## 11. Messagerie, étape 1 : bancs des routes lourdes (revue finale)
+
+`server/internal/annuaire/recherche_test.go`, base SQLite sur disque (dossier temporaire),
+`go test -run '^$' -bench 'EmettreJetons|Suggerer|Acquitter' -benchmem -count 3 ./internal/annuaire/`.
+`BenchmarkEmettreJetons` mesure `POST /api/directory/tokens` sans la pile HTTP pour le lot de
+l'appareil (5 jetons de recherche, 2 de demande) : vérification des 7 demandes, limite du compte, 7
+signatures aveugles RSA-2048 (clés du jour en cache). `BenchmarkSuggerer` mesure
+`POST /api/directory/suggest` pour un début de 3 caractères commun à 1 000 entrées « trouvables »
+(5 rendues) : jeton vérifié et dépensé, lecture par intervalle de l'index, tri. `Acquitter` est remesuré
+avec `ResetTimer` (la préparation n'est plus comptée).
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `EmettreJetons` (7 jetons) | 20 213 794 / 21 573 251 / 20 577 989 | 200 815 à 200 858 | 557 |
+| `Suggerer` (1 000 débuts communs) | 11 318 296 / 7 994 691 / 7 967 180 | 7 013 à 7 025 | 67 |
+| `Acquitter` | 2 117 811 / 2 092 894 / 1 966 628 | 2 368 | 12 |
+
+Routes neuves, sans mesure d'avant ; toutes deux au-dessus de la cible de 2 ms :
+- **Jetons** : ≈ 2,9 ms par signature RSA-2048 (clé privée), le coût du protocole (RFC 9474) ; au plus
+  50 jetons par compte et par jour, et les signatures simultanées sont bornées par les places de
+  signature de l'annuaire (`paiement.NouvellesPlaces`). Accepté.
+- **Suggestions** : le tri (l'égal d'abord, puis les plus courts) lit toutes les entrées dont la forme
+  canonique commence par le début tapé ; le temps croît avec leur nombre (≈ 7,5 µs par entrée lue,
+  la dépense du jeton comptant ≈ 0,45 ms, section 8). Non corrigé ici : à décider avant l'ouverture
+  (piste : lire au plus quelques centaines d'entrées par l'index, ou exiger un début plus long quand
+  il y en a trop), signalé dans le rapport de la revue finale.

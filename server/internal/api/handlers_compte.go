@@ -218,7 +218,7 @@ func sessionAchat(c *compte.Service, r *http.Request) (compte.Courante, error) {
 }
 
 // sessionAnnuaire : la session de X-Shh-Session pour les routes de l'annuaire écrites par le
-// compte (messagerie étape 1) ; appelée seulement par annuaireAPI.session, dans
+// compte (messagerie étape 1) ; appelée seulement par ecrire, effacer, keyPackages et jetons, dans
 // handlers_annuaire.go (TestSessionJamaisLueAilleurs).
 func sessionAnnuaire(c *compte.Service, r *http.Request) (compte.Courante, error) {
 	return compteAPI{c: c}.session(r)

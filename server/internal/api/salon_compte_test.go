@@ -10,6 +10,7 @@ import (
 	"go/ast"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -481,10 +482,14 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 	// Sources : sessionCreation et sessionAchat (seules lectures de X-Shh-Session hors de
 	// handlers_compte.go) ne sont appelées que par creer, dans handlers_salon.go, et par
 	// commande, dans handlers_paiement.go (D42-65 : une offre s'achète avec un compte).
-	// sessionAnnuaire : seulement par annuaireAPI.session, dans handlers_annuaire.go (routes de
-	// l'annuaire écrites par le compte, messagerie étape 1).
-	permis := map[string][2]string{"sessionCreation": {"handlers_salon.go", "creer"}, "sessionAchat": {"handlers_paiement.go", "commande"},
-		"sessionAnnuaire": {"handlers_annuaire.go", "session"}}
+	// sessionAnnuaire : seulement par les routes de l'annuaire écrites par le compte (messagerie
+	// étape 1), dans handlers_annuaire.go.
+	type lieu struct {
+		fichier   string
+		fonctions []string
+	}
+	permis := map[string]lieu{"sessionCreation": {"handlers_salon.go", []string{"creer"}}, "sessionAchat": {"handlers_paiement.go", []string{"commande"}},
+		"sessionAnnuaire": {"handlers_annuaire.go", []string{"ecrire", "effacer", "keyPackages", "jetons"}}}
 	vu := map[string]int{}
 	for _, sf := range serverSources(t) {
 		ast.Inspect(sf.f, func(n ast.Node) bool {
@@ -492,8 +497,8 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 				if id, ok := c.Fun.(*ast.Ident); ok {
 					if p, ok := permis[id.Name]; ok {
 						vu[id.Name]++
-						if filepath.Base(sf.path) != p[0] || enclosing(sf.f, c.Pos()) != p[1] {
-							t.Errorf("%s : %s hors de %s", sf.fset.Position(c.Pos()), id.Name, p[1])
+						if filepath.Base(sf.path) != p.fichier || !slices.Contains(p.fonctions, enclosing(sf.f, c.Pos())) {
+							t.Errorf("%s : %s hors de %v", sf.fset.Position(c.Pos()), id.Name, p.fonctions)
 						}
 					}
 				}
@@ -501,7 +506,7 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 			return true
 		})
 	}
-	if vu["sessionCreation"] != 1 || vu["sessionAchat"] != 1 || vu["sessionAnnuaire"] != 1 {
+	if vu["sessionCreation"] != 1 || vu["sessionAchat"] != 1 || vu["sessionAnnuaire"] != 4 {
 		t.Fatal("appels :", vu)
 	}
 }

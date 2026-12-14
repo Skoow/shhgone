@@ -430,10 +430,7 @@ func TestEntreeFormat(t *testing.T) {
 	s := NouveauSignataire(g)
 	var ik [32]byte
 	ik[0] = 9
-	e, err := s.Entree([]byte("lea"), ik, 20801)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e := s.entree([]byte("lea"), ik, 20801)
 	if len(e) != 1+3+32+4+64 || e[0] != 3 || string(e[1:4]) != "lea" || !bytes.Equal(e[4:36], ik[:]) ||
 		binary.BigEndian.Uint32(e[36:40]) != 20801 {
 		t.Fatalf("%x", e)

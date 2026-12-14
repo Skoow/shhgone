@@ -4,9 +4,6 @@ import (
 	"crypto/ed25519"
 	"encoding/binary"
 	"encoding/hex"
-	"errors"
-
-	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
 // Formats communs avec le moteur (engine/salon/src/demande.rs ; vecteurs
@@ -26,9 +23,6 @@ const (
 	PseudoMax = 64
 )
 
-// ErrPseudoSignable : pseudo que le serveur ne signe pas (PseudoSignable).
-var ErrPseudoSignable = errors.New("annuaire : pseudo non signable")
-
 // Signataire : clé Ed25519 du serveur pour l'annuaire, de graine compte.Cles.Annuaire (HKDF de
 // K_serveur, « shhgone/v1/serveur/annuaire »). Publique : servie par GET /api/directory/key.
 type Signataire struct {
@@ -45,29 +39,17 @@ func (s Signataire) Publique() [32]byte {
 	return [32]byte(s.cle.Public().(ed25519.PublicKey))
 }
 
-// PseudoSignable : pseudo que le serveur accepte de signer : un pseudo de compte
-// (compte.PseudoExactForme : A-Z, a-z, 0-9, « - » et « _ », 2 à 24 caractères, un séparateur ni
-// au bord ni doublé). Il remplit donc sans calcul Unicode la règle de lire_entree_signee du moteur
+// entree : entrée d'annuaire signée (format du moteur) : longueur (u8) ‖ pseudo ‖ ik (32) ‖ jour
+// (u32 gros-boutiste, jours depuis 1970 UTC) ‖ sig (64), sig = Ed25519(« shhgone/v1/annuaire » ‖
+// longueur ‖ pseudo ‖ ik ‖ jour). Le seul appelant, EcrireEntree, ne signe qu'un pseudo de compte
+// (compte.PseudoExactForme : A-Z, a-z, 0-9, « - » et « _ », 2 à 24 caractères, un séparateur ni au
+// bord ni doublé). Il remplit donc sans calcul Unicode la règle de lire_entree_signee du moteur
 // (NFC, sans blanc autour, sans contrôle, inversion de sens ni étiquette, 1 à 64 octets) : le
 // serveur Go n'a pas de tables Unicode (aucune dépendance de plus) et ne saurait pas vérifier la
-// forme NFC d'un pseudo non ASCII ; il n'en reçoit d'ailleurs jamais (D42-47).
-func PseudoSignable(p []byte) bool {
-	return compte.PseudoExactForme(p)
-}
-
-// Entree : entrée d'annuaire signée (format du moteur) : longueur (u8) ‖ pseudo ‖ ik (32) ‖ jour
-// (u32 gros-boutiste, jours depuis 1970 UTC) ‖ sig (64), sig = Ed25519(« shhgone/v1/annuaire » ‖
-// longueur ‖ pseudo ‖ ik ‖ jour). Pseudo non signable : ErrPseudoSignable.
-func (s Signataire) Entree(pseudo []byte, ik [32]byte, jour uint32) ([]byte, error) {
-	if !PseudoSignable(pseudo) {
-		return nil, ErrPseudoSignable
-	}
-	return s.signer(pseudo, ik, jour), nil
-}
-
-// signer : l'entrée, sans la règle du pseudo (1 à PseudoMax octets, vérifié par l'appelant) :
-// rejoue aussi les vecteurs du moteur dont le pseudo n'est pas un pseudo de compte.
-func (s Signataire) signer(pseudo []byte, ik [32]byte, jour uint32) []byte {
+// forme NFC d'un pseudo non ASCII ; il n'en reçoit d'ailleurs jamais (D42-47). Sans la règle du
+// pseudo ici, les tests rejouent aussi les vecteurs du moteur dont le pseudo n'est pas un pseudo
+// de compte.
+func (s Signataire) entree(pseudo []byte, ik [32]byte, jour uint32) []byte {
 	if len(pseudo) < 1 || len(pseudo) > PseudoMax {
 		panic("annuaire : pseudo de 1 à 64 octets")
 	}

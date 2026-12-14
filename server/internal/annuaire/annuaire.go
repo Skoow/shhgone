@@ -119,7 +119,7 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 // (compte.ErrSession) ; limite (compte.ErrLimit).
 func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 	switch {
-	case !PseudoSignable(e.Pseudo),
+	case !compte.PseudoExactForme(e.Pseudo),
 		e.Niveau < Trouvable || e.Niveau > Introuvable,
 		(e.Niveau == AvecCode) != (e.Code != nil),
 		e.Code != nil && !compte.CodeRechercheValide(e.Code),
@@ -154,8 +154,8 @@ func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 		if err := ecrireTx(tx, l); err != nil {
 			return err
 		}
-		out, err = s.sig.Entree(e.Pseudo, e.IK, uint32(jour))
-		return err
+		out = s.sig.entree(e.Pseudo, e.IK, uint32(jour))
+		return nil
 	})
 	if err != nil {
 		return nil, err

@@ -301,7 +301,7 @@ func TestCleParBoite(t *testing.T) {
 }
 
 // Les routes sans session ne lisent jamais X-Shh-Session : même réponse avec ou sans, et
-// annuaireAPI.session n'est appelée que par les routes écrites par le compte.
+// sessionAnnuaire n'est appelée que par les routes écrites par le compte.
 func TestRechercheSansSession(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
 	e.publier(t, e.inscrire(t, remoteA, "lea").session, "lea", "trouvable", nil)
@@ -331,7 +331,7 @@ func TestRechercheSansSession(t *testing.T) {
 		}
 		ast.Inspect(sf.f, func(n ast.Node) bool {
 			if c, ok := n.(*ast.CallExpr); ok {
-				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "session" && !permis[enclosing(sf.f, c.Pos())] {
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "sessionAnnuaire" && !permis[enclosing(sf.f, c.Pos())] {
 					t.Errorf("%s : session lue dans %s", sf.fset.Position(c.Pos()), enclosing(sf.f, c.Pos()))
 				}
 			}

@@ -45,11 +45,6 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/requests/{boite}/ack", a.acquitter)
 }
 
-// session : la session du compte (X-Shh-Session, lue seulement par handlers_compte.go).
-func (a annuaireAPI) session(r *http.Request) (compte.Courante, error) {
-	return sessionAnnuaire(a.c, r)
-}
-
 // failAnnuaire : erreurs propres à l'annuaire, puis celles du compte (failCompte).
 func failAnnuaire(w http.ResponseWriter, err error) {
 	switch {
@@ -97,7 +92,7 @@ func niveau(s string) annuaire.Niveau {
 // « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ; boîte d'un
 // autre compte : 409 boite_prise).
 func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
+	c, err := sessionAnnuaire(a.c, r)
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -141,7 +136,7 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 
 // effacer : {} ; l'entrée du compte et ses KeyPackages (sans entrée : rien, 200).
 func (a annuaireAPI) effacer(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
+	c, err := sessionAnnuaire(a.c, r)
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -156,7 +151,7 @@ func (a annuaireAPI) effacer(w http.ResponseWriter, r *http.Request) {
 // keyPackages : { kps: [1 à 20 KeyPackages MLS], dernier_recours: rang } → {} ; remplace les
 // KeyPackages publiés du compte (entrée exigée, sinon 404).
 func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
+	c, err := sessionAnnuaire(a.c, r)
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -222,7 +217,7 @@ const maxJetonsJSON = 24 << 10
 // (signatures aveugles, dans le même ordre) ; 30 de recherche et 20 de demande par compte et par
 // jour de Paris (429 jusqu'à minuit au-delà) ; 503 si les places de signature sont prises.
 func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
-	c, err := a.session(r)
+	c, err := sessionAnnuaire(a.c, r)
 	if err != nil {
 		failAnnuaire(w, err)
 		return

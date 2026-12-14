@@ -396,6 +396,7 @@ func BenchmarkAcquitter(bm *testing.B) {
 	for i := range ns {
 		ns[i] = int64(i)
 	}
+	bm.ResetTimer()
 	for range bm.N {
 		bm.StopTimer()
 		for _, n := range ns {

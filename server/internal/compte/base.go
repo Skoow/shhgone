@@ -130,7 +130,8 @@ CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h);
 // avec le jour, deux jours (internal/annuaire/jetons.go).
 // demandes : demandes de contact scellées déposées dans la boîte d'une entrée (boite), gardées
 // telles quelles (TailleDemande octets, que le serveur ne sait pas ouvrir) avec un numéro tiré au
-// hasard (n, moins de 2^53 : entier exact en JSON) et le jour du dépôt ; DemandesParBoite au plus
+// hasard (n, 53 bits aléatoires, moins de 2^53 : entier exact en JSON ; unique par le hasard, la
+// clé ne l'impose pas) et le jour du dépôt ; DemandesParBoite au plus
 // par boîte ; effacées par l'appareil, à DemandesJours jours (Effacer) ou avec l'entrée, et
 // suivent la boîte quand l'entrée en change (cascade). Ni expéditeur, ni heure, ni s_boite. Clé
 // (boite, jour, n) : le relevé lit dans l'ordre de la clé, sans tri ; index demandes_jour pour

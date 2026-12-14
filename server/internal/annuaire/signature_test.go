@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
 // vecteursDemande : sections de engine/vectors/demande-v1.json (produit par le moteur Rust,
@@ -84,8 +86,8 @@ func unhex(t testing.TB, s string) []byte {
 }
 
 // lireEntree : lecture de l'entrée signée telle que la fait le moteur (lire_entree_signee :
-// longueur, champs, signature), sans la règle du pseudo, que le serveur applique à la signature
-// (PseudoSignable). Ici seulement : le serveur ne relit jamais une entrée.
+// longueur, champs, signature), sans la règle du pseudo, que le serveur applique avant de signer
+// (compte.PseudoExactForme, EcrireEntree). Ici seulement : le serveur ne relit jamais une entrée.
 func lireEntree(o []byte, cle ed25519.PublicKey) (pseudo []byte, ik [32]byte, jour uint32, ok bool) {
 	if len(o) < 1 {
 		return nil, ik, 0, false
@@ -122,7 +124,7 @@ func TestEntreeSigneeVerifiable(t *testing.T) {
 	for _, c := range v.Entrees.Cas {
 		p := unhex(t, c.Pseudo)
 		ik := [32]byte(unhex(t, c.IK))
-		got := s.signer(p, ik, c.Jour)
+		got := s.entree(p, ik, c.Jour)
 		if hex.EncodeToString(got) != c.Octets {
 			t.Errorf("%s : %x\nattendu %s", c.Label, got, c.Octets)
 		}
@@ -131,11 +133,6 @@ func TestEntreeSigneeVerifiable(t *testing.T) {
 		}
 		// « Chloé » en NFC : « é » précomposé (U+00E9), non ASCII.
 		chloe = chloe || bytes.Equal(p, []byte("Chlo\u00e9"))
-		// Par l'entrée publique : seulement les pseudos de compte (PseudoSignable).
-		e, err := s.Entree(p, ik, c.Jour)
-		if PseudoSignable(p) != (err == nil) || (err == nil && !bytes.Equal(e, got)) {
-			t.Errorf("%s : Entree = %x, %v", c.Label, e, err)
-		}
 	}
 	if !chloe {
 		t.Fatal("vecteurs : pas de pseudo « Chloé »")
@@ -145,21 +142,18 @@ func TestEntreeSigneeVerifiable(t *testing.T) {
 			t.Fatalf("%s : %s", c.Label, c.Error)
 		}
 		o := unhex(t, c.Octets)
-		p, ik, jour, ok := lireEntree(o, pub[:])
+		p, _, _, ok := lireEntree(o, pub[:])
 		if !ok {
 			continue
 		}
-		// Signée pour de bon : le serveur ne doit jamais la produire.
-		if PseudoSignable(p) {
+		// Signée pour de bon : EcrireEntree ne doit jamais la produire.
+		if compte.PseudoExactForme(p) {
 			t.Errorf("%s : pseudo %q signable", c.Label, p)
 		}
-		if e, err := s.Entree(p, ik, jour); err == nil {
-			t.Errorf("%s : signée par Entree : %x", c.Label, e)
-		}
 	}
-	// Bornes du format : 1 à 64 octets (signer seul ; Entree exige un pseudo de compte).
+	// Bornes du format : 1 à 64 octets (entree seule ; EcrireEntree exige un pseudo de compte).
 	for _, n := range []int{0, 65} {
-		if PseudoSignable(bytes.Repeat([]byte("a"), n)) {
+		if compte.PseudoExactForme(bytes.Repeat([]byte("a"), n)) {
 			t.Errorf("%d octets signables", n)
 		}
 	}
@@ -180,18 +174,18 @@ func TestCleJetonsVecteurs(t *testing.T) {
 	}
 }
 
-// Pseudos signables : exactement les pseudos de compte (A-Z, a-z, 0-9, « - », « _ », 2 à 24) ;
-// tout autre (blancs, contrôles, inversion de sens, étiquettes, non ASCII dont le serveur ne
-// saurait pas vérifier la forme NFC) est refusé : le moteur n'a jamais à le refuser.
-func TestPseudoSignable(t *testing.T) {
+// Pseudos signés par EcrireEntree : exactement les pseudos de compte (A-Z, a-z, 0-9, « - », « _ »,
+// 2 à 24) ; tout autre (blancs, contrôles, inversion de sens, étiquettes, non ASCII dont le serveur
+// ne saurait pas vérifier la forme NFC) est refusé : le moteur n'a jamais à le refuser.
+func TestPseudosSignes(t *testing.T) {
 	for _, p := range []string{"lea", "Lea", "le-a", "Le_a2", "ab", "abcdefghijklmnopqrstuvwx"} {
-		if !PseudoSignable([]byte(p)) {
+		if !compte.PseudoExactForme([]byte(p)) {
 			t.Errorf("%q refusé", p)
 		}
 	}
 	for _, p := range []string{"", "a", " lea", "lea ", "le a", "lea\n", "le\x00a", "le\u202ea", "lea\U000E0041",
 		"Chlo\u00e9", "Chloe\u0301", "abcdefghijklmnopqrstuvwxy", "-lea", "le--a", "\xff\xfe"} {
-		if PseudoSignable([]byte(p)) {
+		if compte.PseudoExactForme([]byte(p)) {
 			t.Errorf("%q accepté", p)
 		}
 	}

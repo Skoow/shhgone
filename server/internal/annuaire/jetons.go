@@ -18,8 +18,9 @@ import (
 // connecté (limits.AllowJetonsAnnuaire), dépensés sans session. Une clé par sorte et par jour de
 // Paris, la même pour tous, tirée à la première demande et gardée dans comptes.db
 // (annuaire_cles, retirées des sauvegardes) ; publiée d'aujourd'hui à J+JoursAvance, comme celles
-// des offres (S17 : l'appareil refuse une clé différente pour un jour déjà vu). Un jeton vaut le
-// jour de sa clé et le lendemain ; son empreinte dépensée est gardée deux jours.
+// des offres, et signée par la clé de l'annuaire (Signataire.CleJetons) : l'appareil accepte toute
+// clé ainsi signée et ne garde pas les clés vues (limite de l'étape 1 : liste à faire, §3). Un
+// jeton vaut le jour de sa clé et le lendemain ; son empreinte dépensée est gardée deux jours.
 
 // Sorte : usage d'un jeton, chacune avec ses clés (un jeton de recherche n'ouvre pas une boîte).
 type Sorte uint8

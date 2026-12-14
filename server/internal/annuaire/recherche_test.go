@@ -22,9 +22,9 @@ import (
 	"modernc.org/sqlite"
 )
 
-// jetonsDe : n jetons de la sorte so obtenus par le compte h (côté appareil avec circl, comme le
-// moteur : vecteurs de paiement/privacypass.json).
-func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
+// requetesJetons : n demandes de jetons de la sorte so, faites côté appareil avec circl comme le
+// moteur (vecteurs de paiement/privacypass.json), et de quoi finaliser leurs signatures.
+func (b *banc) requetesJetons(t testing.TB, so Sorte, n int) ([][]byte, func([][]byte) [][]byte) {
 	t.Helper()
 	cl, err := b.a.Cles()
 	if err != nil {
@@ -54,7 +54,25 @@ func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
 		}
 		reqs[i], etats[i] = append([]byte{0, 2, kid[31]}, bl...), st
 	}
+	return reqs, func(sigs [][]byte) [][]byte {
+		out := make([][]byte, n)
+		for i, s := range sigs {
+			f, err := c.Finalize(etats[i], s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[i] = append(msgs[i], f...)
+		}
+		return out
+	}
+}
+
+// jetonsDe : n jetons de la sorte so obtenus par le compte h.
+func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
+	t.Helper()
+	reqs, finir := b.requetesJetons(t, so, n)
 	var sigs [][]byte
+	var err error
 	if so == Recherche {
 		sigs, _, err = b.a.EmettreJetons(h, reqs, nil)
 	} else {
@@ -63,15 +81,7 @@ func (b *banc) jetonsDe(t testing.TB, h [16]byte, so Sorte, n int) [][]byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := make([][]byte, n)
-	for i, s := range sigs {
-		f, err := c.Finalize(etats[i], s)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out[i] = append(msgs[i], f...)
-	}
-	return out
+	return finir(sigs)
 }
 
 // inscrit : compte de pseudo p, entrée au niveau n (code pour AvecCode), nk KeyPackages (le
@@ -463,6 +473,45 @@ func BenchmarkRecherche(bm *testing.B) {
 	for i := range bm.N {
 		if f, err := b.a.Rechercher([]byte("lea"), nil, j[i]); f == nil || err != nil {
 			bm.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkEmettreJetons : POST /api/directory/tokens pour le lot de l'appareil (5 jetons de
+// recherche, 2 de demande) : vérification des demandes, limite du compte, 7 signatures aveugles
+// RSA-2048 (clés du jour en cache).
+func BenchmarkEmettreJetons(bm *testing.B) {
+	b := nouveauBanc(bm)
+	// 4 lots par compte : 20 jetons de recherche sur 30, 8 de demande sur 20 par jour.
+	hs := make([][16]byte, (bm.N+3)/4)
+	for i := range hs {
+		hs[i] = b.compte(bm, nom("j", i), false)
+	}
+	rr, _ := b.requetesJetons(bm, Recherche, 5)
+	rd, _ := b.requetesJetons(bm, Demande, 2)
+	bm.ResetTimer()
+	for i := range bm.N {
+		if _, _, err := b.a.EmettreJetons(hs[i/4], rr, rd); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkSuggerer : POST /api/directory/suggest, début de 3 caractères commun à 1 000 entrées
+// « trouvables » (5 rendues) : jeton vérifié et dépensé, lecture par intervalle de l'index.
+func BenchmarkSuggerer(bm *testing.B) {
+	b := nouveauBanc(bm)
+	for i := range 1000 {
+		b.inscrit(bm, nom("lea", i), Trouvable, "", 1)
+	}
+	var j [][]byte
+	for k := 0; k < bm.N; k += 30 {
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k), false), Recherche, 30)...)
+	}
+	bm.ResetTimer()
+	for i := range bm.N {
+		if p, err := b.a.Suggerer("lea", j[i]); len(p) != SuggestionsMax || err != nil {
+			bm.Fatal(len(p), err)
 		}
 	}
 }
