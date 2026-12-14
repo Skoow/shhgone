@@ -221,7 +221,8 @@ export async function ouvrirContacts(d: Deps) {
    * serveur `j`, sinon réécrite (une entrée vieillie au dépôt serait jugée « non vérifié »).
    */
   async function entreeDuJour(j: number): Promise<Uint8Array> {
-    const e = d.coffre.valeur.entree;
+    // Relu : un autre onglet a pu changer niveau, code ou entrée depuis.
+    const { entree: e, niveau, code } = await d.coffre.relire();
     if (e !== undefined) {
       try {
         if (M.lireEntreeSignee(unhex(e), await cleServeur()).jour >= j) return unhex(e);
@@ -229,8 +230,6 @@ export async function ouvrirContacts(d: Deps) {
         refus(x, "entree_invalide");
       }
     }
-    // Niveau et code du coffre, jamais ceux de cet onglet : un autre a pu les changer depuis.
-    const { niveau, code } = d.coffre.valeur;
     if (niveau === undefined) throw new Error("identite_absente");
     const g = secret("identite");
     try {

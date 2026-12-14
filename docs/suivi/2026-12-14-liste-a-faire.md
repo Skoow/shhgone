@@ -46,7 +46,7 @@ chacune avec sa correction prévue :
 - Plusieurs onglets ou appareils : chaque `inscrireAnnuaire` remplace les KeyPackages du serveur ; une demande faite
   sur le KeyPackage d'un autre onglet échoue à `rejoindre` ici. Atténué dès l'étape 1 : un Welcome refusé n'est
   plus acquitté (il effaçait le dépôt) ; il est laissé à la purge des 30 jours et l'onglet qui a le KeyPackage peut
-  encore l'ouvrir. Revers : un dépôt au Welcome de pacotille reste lui aussi 30 jours et occupe le lot du relevé.
+  encore l'ouvrir. Revers (important, avant toute ouverture au public) : un dépôt au Welcome de pacotille reste lui aussi 30 jours, et `/read` rend toujours les 32 plus anciens ; un seul compte (20 jetons de demande par jour) remplit le lot en 2 jours et cache toutes les vraies demandes suivantes, tant qu'il en redépose. Correction : un curseur sur `/read` (lire après `{jour, n}`, le client lit tant que le lot revient plein) et l'acquittement d'un Welcome refusé dès que son jour de dépôt est plus ancien que la veille.
   Correction : un état d'appareil gardé (point plus bas) et des KeyPackages par appareil, publiés sans effacer ceux
   des autres.
 - L'expéditeur n'écrit rien dans son coffre : après l'acceptation par B, A n'a pas B dans `contacts` tant que le

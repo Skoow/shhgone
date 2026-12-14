@@ -188,6 +188,25 @@ function fauxCoffre(journal: string[]): Coffre<CoffrePrive> & { plein: boolean }
   };
 }
 
+/** Un autre onglet : sa propre copie du coffre, mise à jour seulement par ses écritures et relectures. */
+function onglet(base: Coffre<CoffrePrive>): Coffre<CoffrePrive> {
+  let valeur = base.valeur;
+  return {
+    get valeur() {
+      return valeur;
+    },
+    get gen() {
+      return base.gen;
+    },
+    async relire() {
+      return (valeur = await base.relire());
+    },
+    async ecrire(patch) {
+      return (valeur = await base.ecrire(() => patch(valeur)));
+    },
+  };
+}
+
 type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array };
 
 async function compte(srv: FauxServeur, pseudo: string, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string): Promise<Compte> {
@@ -477,20 +496,21 @@ describe("demande, relève et décisions", () => {
 
   it("niveau et code au coffre : un ancien onglet « trouvable » ne défait pas « introuvable » choisi ailleurs", async () => {
     const srv = new FauxServeur();
-    const a1 = await compte(srv, "alice");
+    const a = await compte(srv, "alice");
     await compte(srv, "bob");
-    expect(a1.coffre.valeur).toMatchObject({ niveau: "trouvable" });
-    expect(a1.coffre.valeur.code).toBeUndefined();
-    const a2 = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("alice"), coffre: a1.coffre, pseudo: () => "alice" });
-    await a2.inscrireAnnuaire("code", "0427");
-    expect(a1.coffre.valeur).toMatchObject({ niveau: "code", code: "0427" });
-    await a2.inscrireAnnuaire("introuvable");
-    expect(a1.coffre.valeur).toMatchObject({ niveau: "introuvable" });
-    expect(a1.coffre.valeur.code).toBeUndefined();
-    // Le lendemain, l'ancien onglet envoie : l'entrée est réécrite au niveau du coffre.
+    expect(a.coffre.valeur).toMatchObject({ niveau: "trouvable" });
+    expect(a.coffre.valeur.code).toBeUndefined();
+    const vieux = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("alice"), coffre: onglet(a.coffre), pseudo: () => "alice" });
+    await vieux.inscrireAnnuaire("trouvable");
+    await a.c.inscrireAnnuaire("code", "0427");
+    expect(a.coffre.valeur).toMatchObject({ niveau: "code", code: "0427" });
+    await a.c.inscrireAnnuaire("introuvable");
+    expect(a.coffre.valeur).toMatchObject({ niveau: "introuvable" });
+    expect(a.coffre.valeur.code).toBeUndefined();
+    // Le lendemain, l'ancien onglet (sa copie du coffre dit encore « trouvable ») envoie.
     srv.maintenant = MAINTENANT + 86_400_000;
     const avant = srv.corps.length;
-    await a1.c.envoyerDemande((await a1.c.chercher("bob"))!, "");
+    await vieux.envoyerDemande((await vieux.chercher("bob"))!, "");
     const puts = srv.corps.slice(avant).map(jsonDe).filter((b) => "niveau" in b);
     expect(puts).toMatchObject([{ niveau: "introuvable" }]);
     expect(srv.ficheDe("alice").niveau).toBe("introuvable");
