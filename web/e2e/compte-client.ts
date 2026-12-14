@@ -17,6 +17,7 @@ import { Authentificateur, type Passkey } from "./webauthn";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export const alea = (n: number) => new Uint8Array(randomBytes(n)) as Bytes;
+export const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function cleAes(raw: Uint8Array): Promise<CryptoKey> {

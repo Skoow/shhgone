@@ -28,7 +28,8 @@ import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/devic
 import { sansSortiePrf } from "../src/account/webauthn";
 import type { Net } from "../src/account/api";
 import { priveEnJson, priveVide, sceller, type CoffrePrive } from "../src/account/vaults";
-import { alea, cleAes, envelopper, page, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte } from "./compte-client";
+import type { Niveau } from "../src/contacts/api";
+import { alea, cleAes, envelopper, hex, page, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte, type Page } from "./compte-client";
 import { ClientSalon } from "./salon-client";
 import { capturingFetch, findIn, listFiles, needle, scanDir, scanProcessMemory, type Captured, type Needle } from "./scan";
 import { startServer, type TestServer } from "./server";
@@ -55,7 +56,6 @@ const MESSAGE = "DemandeRepereJk8 bonjour";
 /** Seules routes de l'annuaire qui portent la session (écriture de l'entrée, KeyPackages, jetons). */
 const ECRITURE_ANNUAIRE = /^\/api\/directory\/(entry|keypackages|tokens)$/;
 const octets = (label: string, b: Uint8Array) => needle(label, b as Bytes);
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 /** Champ `k` du coffre privé tel que le coffre l'écrit (`"k":[…]`), retrouvé dans son JSON. */
 function formeCoffre(v: CoffrePrive, k: "contacts" | "refuses" | "bloques"): string {
@@ -102,6 +102,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     });
 
   let A: Compte, B: Compte;
+  let E: Page;
   let r2: Bytes, aR2: Bytes;
   let authA2: Authentificateur;
   let pkA2: Passkey;
@@ -216,7 +217,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       expect(i).toBeGreaterThanOrEqual(0);
       return clePriveeAppareil(kp.subarray(i + 32, i + 64));
     };
-    const ouvrir = async (pseudo: string, etiquette: string, niveau?: "introuvable") => {
+    const ouvrir = async (pseudo: string, etiquette: string, niveau?: Niveau) => {
       const c = await inscrire(pseudo, null, etiquette);
       const p = await page(n, W, c, niveau);
       contacts.push(octets(`clé privée d'appareil de ${pseudo}`, clePrivee(c)));
@@ -224,7 +225,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     };
     const C = await ouvrir(PSEUDO_C, ETIQ_PK_C);
     const D = await ouvrir(PSEUDO_D, ETIQ_PK_D);
-    const E = await ouvrir(PSEUDO_E, ETIQ_PK_E, "introuvable");
+    E = await ouvrir(PSEUDO_E, ETIQ_PK_E, "introuvable");
     const qrD = D.coffre.valeur.qr!;
     expect(await C.x.suggerer(PSEUDO_D.slice(0, 5))).toEqual([PSEUDO_D]);
     expect(await C.x.chercher(PSEUDO_D)).not.toBeNull();
@@ -309,7 +310,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   const aR = () => [A, B].map((c) => octets(`A_r de ${c.pseudo}`, c.aR));
   /** AAGUID (modèle du gestionnaire, S84) : vu en direct dans l'enregistrement, jamais gardé ni rendu. */
   const aaguids = () => [octets("AAGUID A", A.auth.aaguid), octets("AAGUID A2", authA2.aaguid), octets("AAGUID B", B.auth.aaguid)];
-  const pCanons = () => [A, B].map((c) => needle(`p_canon de ${c.pseudo}`, c.pCanon));
+  const pCanons = () => [A, B, E.compte].map((c) => needle(`p_canon de ${c.pseudo}`, c.pCanon));
   const jetonsN = () => jetons.map((j, i) => needle(`jeton de session ${i}`, unb64u(j) as Bytes));
 
   it("disque : aucun repère, ni A_r, ni p_canon, ni jeton ; témoins retrouvés (h, clé publique, coffres)", () => {
@@ -349,7 +350,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     for (const r of log) {
       const chemin = new URL(r.url).pathname;
       const ou = `${r.method} ${chemin}`;
-      const jr = [...jamaisRecus(), ...(chemin === "/api/directory/entry" ? [] : pseudoE())];
+      const jr = [...jamaisRecus(), ...(r.method === "PUT" && chemin === "/api/directory/entry" ? [] : pseudoE())];
       for (const l of findIn(Buffer.from(r.url), [...jr, ...aR(), ...pCanons(), ...jetonsN()])) hits.push(`${ou} URL : ${l}`);
       for (const [k, v] of r.headers) {
         if (k === "x-shh-session") {
@@ -374,7 +375,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(log.some((r) => r.url.endsWith("/api/account/recovery") && findIn(r.body, [octets("A_r", A.aR)]).length === 1)).toBe(true);
     expect(log.some((r) => r.url.endsWith("/api/rooms") && r.method === "POST" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
     expect(log.some((r) => r.url.endsWith("/api/account/signup/finish") && findIn(r.body, [needle("p_canon", A.pCanon)]).length === 1)).toBe(true);
-    expect(log.some((r) => r.url.endsWith("/api/directory/entry") && findIn(r.body, [needle("pseudo de E", PSEUDO_E)]).length === 1)).toBe(true);
+    expect(log.some((r) => r.method === "PUT" && r.url.endsWith("/api/directory/entry") && findIn(r.body, [needle("pseudo de E", PSEUDO_E)]).length === 1)).toBe(true);
   });
 
   it("contacts : recherche, suggestions, QR et boîte de demandes sans session ; ni graine, ni clé d'appareil, ni secret du QR, ni message, ni liste de contacts, de refus ou de blocages", () => {

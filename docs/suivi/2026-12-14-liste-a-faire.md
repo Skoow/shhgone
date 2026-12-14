@@ -37,9 +37,31 @@ chacune avec sa correction prévue :
 - Jetons émis juste avant d'être dépensés : le serveur peut relier une recherche ou une demande au compte par
   l'heure (et l'IP), comme l'écart S16 des offres. Correction : lot obtenu à une heure tirée au hasard, gardé
   chiffré sur l'appareil, dépensé plus tard.
-- Clé de jetons signée par la clé de l'annuaire : un serveur qui détient cette clé peut signer une clé propre à un
-  compte et relier émission et dépense. Correction : clé de l'annuaire épinglée (apps, coffre privé) et clés vues
-  par jour gardées sur l'appareil, une clé différente pour un jour déjà vu refusée.
+- Clé de jetons signée par la clé de l'annuaire : l'appareil accepte toute clé ainsi signée et ne garde aucune clé
+  vue (rattrapage signé après une restauration, décidé par le propriétaire). Or le signataire est le serveur
+  lui-même : ce rattrapage annule S17 face à un serveur qui donnerait une clé propre à un compte pour relier
+  émission et dépense. Question ouverte, décision du propriétaire à l'étape 2 ; piste : clé de l'annuaire épinglée
+  (apps, coffre privé), clés vues gardées sur l'appareil, et une autre clé pour un jour déjà vu acceptée seulement
+  avec une annonce de restauration signée par une clé gardée hors du serveur.
+- Plusieurs onglets ou appareils : chaque `inscrireAnnuaire` remplace les KeyPackages du serveur ; une demande faite
+  sur le KeyPackage d'un autre onglet échoue à `rejoindre` ici. Atténué dès l'étape 1 : un Welcome refusé n'est
+  plus acquitté (il effaçait le dépôt) ; il est laissé à la purge des 30 jours et l'onglet qui a le KeyPackage peut
+  encore l'ouvrir. Revers : un dépôt au Welcome de pacotille reste lui aussi 30 jours et occupe le lot du relevé.
+  Correction : un état d'appareil gardé (point plus bas) et des KeyPackages par appareil, publiés sans effacer ceux
+  des autres.
+- L'expéditeur n'écrit rien dans son coffre : après l'acceptation par B, A n'a pas B dans `contacts` tant que le
+  transport de l'étape 2 n'existe pas ; la vérification par QR est à sens unique (celui qui scanne n'est jamais
+  marqué « vérifié »). Correction : réponse d'acceptation par la conversation (étape 2), contact écrit des deux
+  côtés, et QR scanné noté « vérifié » chez celui qui scanne.
+- Obligations T2 pour l'étape 2 : chaque feuille d'un UpdatePath et chaque proposition Add ou Update passe par
+  `certificat_attendu` ; rotation du KeyPackage de dernier recours ; une mise à jour de soi (self-update) tôt
+  après l'entrée dans la conversation.
+- Clé de demandes statique : pas de confidentialité persistante des demandes (qui obtient un jour la graine
+  d'identité ouvre toutes les demandes gardées). Correction : clé de demandes tournante, certifiée par l'`IK`.
+- KeyPackages ordinaires d'un compte « trouvable » vidés par n'importe qui : chaque recherche ou lecture de QR en
+  consomme un, même sans demande (30 + 20 par jour et par compte qui cherche) ; ensuite, celui de dernier recours
+  est resservi. Correction : la recherche et le QR ne rendent plus de KeyPackage ; il est servi à part, contre un
+  jeton de demande, au moment d'envoyer ; l'appareil republie sa réserve quand elle baisse.
 - Relève d'un seul lot : les demandes pas encore tranchées n'étant pas acquittées, au-delà d'un lot les plus
   récentes restent cachées jusqu'aux décisions. Correction : relire après acquittement, ou pagination côté serveur.
 - État de l'appareil en mémoire seulement (identité d'appareil et clés privées des KeyPackages, conversations,
@@ -171,8 +193,9 @@ Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jou
 - Offrir l'abonnement (14 décembre) : 1 mois ou 1 an pour un contact, par code à usage unique (le serveur ne sait
   pas qui offre à qui). Pas de formule famille ni de stickers à l'unité.
 - Plan de l'étape 1 validé (14 décembre) ; un agent par tâche, relu par un autre.
-- Taille du site (14 décembre, remplace D42-112) : « ne mets pas de taille inutile » ; plafond bloquant dans la CI
-  = mesure de départ + 10 %, relevé seulement par décision écrite.
+- Taille du site (14 décembre, remplace D42-112) : « ne mets pas de taille inutile » ; le plafond bloquant de la CI
+  (mesure de départ + 10 %) a été retiré le même jour par le propriétaire : `check-dist.mjs` affiche les poids,
+  rien ne bloque.
 - Demandes des forums retenues (14 décembre, gratuites sauf mention) : mentions @ (groupe en sourdine mais notifié
   si mentionné), répondre en privé, fils de discussion ; vocaux pratiques (vitesse 1,5×/2×, pause, écoute avant
   envoi, lecture écran éteint), mise en forme (gras, italique, code, spoiler), rappel sur un message (calculé sur le

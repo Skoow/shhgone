@@ -9,12 +9,11 @@ import { loadEngine, type Wasm } from "../src/engine/load";
 import type { Net } from "../src/account/api";
 import type { Contacts } from "../src/contacts/contacts";
 import type { Niveau } from "../src/contacts/api";
-import { alea, inscrire, page, type Compte, type Page } from "./compte-client";
+import { alea, hex, inscrire, page, type Compte, type Page } from "./compte-client";
 import { capturingFetch, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";
 
 const PSEUDO = { a: "AlexaQz", b: "BobetteVw", c: "ChloeKx", d: "DartagnanPy" };
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const texte = (b: Uint8Array) => new TextDecoder().decode(b);
 
 describe("contacts de bout en bout", () => {

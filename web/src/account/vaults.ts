@@ -118,9 +118,9 @@ export type EntreePrivee = { id: string } & Record<string, unknown>;
  * facultatifs, écrits seulement s'ils existent (listes : seulement non vides, comme `pass`) : un
  * coffre sans eux garde exactement sa forme d'avant (`v: 1`). Jamais envoyés en clair au serveur.
  * - `identite` : graine de la clé d'identité Ed25519 (32 octets, hex minuscule) ; SECRET.
- * - `contacts` : `ik` (hex, unique), `pseudo` (tel que vu à l'acceptation), `verifie` (code de
- *   sécurité comparé), `depuis` (jour du serveur, jours depuis le 1er janvier 1970 UTC, jamais
- *   l'horloge de l'appareil).
+ * - `contacts` : `ik` (hex, unique), `pseudo` (tel que vu à l'acceptation), `verifie` (vérifié
+ *   en personne : QR scanné ou code de sécurité comparé), `depuis` (jour du serveur, jours depuis
+ *   le 1er janvier 1970 UTC, jamais l'horloge de l'appareil).
  * - `refuses`, `bloques` : `ik` (hex, uniques) ; jugés sur l'appareil seulement.
  * - `boite` : `s_boite` (32 octets, hex), secret de la boîte de demandes.
  * - `qr` : secret du QR en cours (16 octets, hex), à usage unique.
@@ -267,6 +267,7 @@ export function priveEnJson(p: CoffrePrive): Bytes {
   }
   for (const [k, lire, estListe] of MESSAGERIE) {
     const v = p[k];
+    // Liste vide : non écrite, comme `pass` (le coffre garde sa forme d'avant).
     if (v === undefined || (estListe && (v as unknown[]).length === 0)) continue;
     const lu = lire(v);
     if (lu === null) throw new Error("coffre_invalide");
