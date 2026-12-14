@@ -15,14 +15,17 @@
 //   `boite`) et le secret du QR (champ `qr`) entrent par copie, effacée dans le module ; seule
 //   `identiteNouvelle().graine` en sort : à ranger au coffre puis à mettre à zéro (`fill(0)`).
 //   Rien n'est journalisé ;
-// - jours (`certifier`, `identiteCompte`) : jour du serveur (en-tête `Date`), jamais l'horloge
-//   de l'appareil ;
+// - jours (`certifier`, `identiteCompte`, `verifierDemande`) : jour du serveur (en-tête `Date`),
+//   jamais l'horloge de l'appareil ;
 // - une demande ouverte n'est PAS authentifiée : `verifierDemande` puis l'entrée dans la
 //   conversation par le Welcome avec l'`ik` de la demande (`rejoindreConversation`) avant d'afficher quoi
 //   que ce soit comme venant de ce compte ; entrée vide ou fausse : pseudo « non vérifié » ;
 // - poignées `IdentiteCompte` (clé d'appareil privée, clés des KeyPackages) et `Conversation`
 //   (état MLS) à libérer par `free()` ; gardées en mémoire seulement à l'étape 1.
-// - clés de jetons de l'annuaire : `verifierCleJetons` (signature du serveur) avant tout usage.
+// - clés de jetons de l'annuaire : `verifierCleJetons` (signature du serveur) avant tout usage ;
+// - `certifier`, `lireCertificat`, `verifierCleDemandes`, `messageDemande`,
+//   `IdentiteCompte.certificat` et `Conversation.ikAutre` ne servent encore qu'au rejeu des
+//   vecteurs communs (moteur.test.ts) et aux écrans de l'étape 2.
 import * as wasm from "../salon/pkg/shhdrop_salon_wasm.js";
 import type { Demande, EntreeSignee, InvitationQr } from "../salon/pkg/shhdrop_salon_wasm.js";
 import { moduleSalon, Poignee } from "../salon/engine";
@@ -117,8 +120,8 @@ export type MoteurContacts = {
   scellerDemande(d: Demande, ikB: Uint8Array, cleB: Uint8Array, certB: Uint8Array): Uint8Array;
   /** Demande ouverte (NON authentifiée) et son empreinte (demande rejouée), sinon `demande_invalide`. */
   ouvrirDemande(graine: Uint8Array, blob: Uint8Array): { demande: Demande; empreinte: Uint8Array };
-  /** Entrée signée de la demande, pour son `ik`, sinon `entree_invalide` (« non vérifié »). */
-  verifierDemande(d: Demande, cleServeur: Uint8Array): EntreeSignee;
+  /** Entrée signée de la demande, pour son `ik`, du jour du serveur − 2 à + 1, sinon `entree_invalide` (« non vérifié »). */
+  verifierDemande(d: Demande, cleServeur: Uint8Array, jourServeur: number): EntreeSignee;
   /** Entrée d'annuaire signée par le serveur, sinon `entree_invalide`. */
   lireEntreeSignee(octets: Uint8Array, cleServeur: Uint8Array): EntreeSignee;
   /** Preuve QR (32 octets) de l'expéditeur `ik` ; `secret` : 16 octets du QR scanné. */
@@ -158,7 +161,7 @@ function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
     messageDemande: (s) => (texte(s), a(() => wasm.messageDemande(s))),
     scellerDemande: (d, ik, c, s) => (demande(d), octets(ik), octets(c), octets(s), a(() => wasm.scellerDemande(d, ik, c, s))),
     ouvrirDemande: (gr, b) => (octets(gr), octets(b), a(() => wasm.ouvrirDemande(gr, b))),
-    verifierDemande: (d, k) => (demande(d), octets(k), a(() => wasm.verifierDemande(d, k))),
+    verifierDemande: (d, k, j) => (demande(d), octets(k), nombre(j), a(() => wasm.verifierDemande(d, k, j))),
     lireEntreeSignee: (o, k) => (octets(o), octets(k), a(() => wasm.lireEntreeSignee(o, k))),
     preuveQr: (s, ik) => (octets(s), octets(ik), a(() => wasm.preuveQr(s, ik))),
     verifierPreuveQr: (s, ik, p) => (octets(s), octets(ik), octets(p), a(() => wasm.verifierPreuveQr(s, ik, p))),

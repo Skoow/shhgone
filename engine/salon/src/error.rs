@@ -87,7 +87,8 @@ pub enum Error {
     /// signature fausse ou d'une autre `IK`. Aucun détail sur la cause.
     CleDemandesInvalide,
     /// Entrée d'annuaire signée refusée (`lire_entree_signee`, `verifier_demande`) : taille,
-    /// pseudo, signature du serveur, ou `ik` autre que celle de la demande. Aucun détail.
+    /// pseudo, signature du serveur, `ik` autre que celle de la demande ou entrée trop ancienne
+    /// (`verifier_demande`). Aucun détail.
     EntreeInvalide,
     /// Clé de jetons de l'annuaire refusée (`verifier_cle_jetons`) : signature du serveur fausse,
     /// ou clé du serveur hors de la courbe. Aucun détail.

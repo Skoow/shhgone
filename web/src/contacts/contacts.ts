@@ -5,8 +5,10 @@
 // Authentification (ordre imposé) :
 // - envoi : `ik` du QR comparée à celle que rend le serveur (chercherQr), puis creerConversation
 //   (KeyPackage certifié par cette `ik`), puis scellerDemande (qui vérifie `cert_cle`) ;
-// - réception : ouvrirDemande, verifierDemande (échec : pseudo null, « non vérifié », la demande
-//   reste), puis rejoindreConversation avec l'`ik` de la demande ; rien n'est rendu avant ;
+// - réception : ouvrirDemande, verifierDemande au jour du serveur de la relève (entrée vide, fausse
+//   ou de plus de 2 jours : pseudo null, « non vérifié », la demande reste), puis
+//   rejoindreConversation avec l'`ik` de la demande ; rien n'est rendu avant. L'expéditeur réécrit
+//   son entrée avant l'envoi si elle est d'un jour passé (entreeDuJour) ;
 // - le coffre est écrit avant l'accusé de relève (ack) ; un ack perdu laisse le dépôt, reconnu à la
 //   relève suivante (empreinte vue, ou `ik` déjà contact, refusée ou bloquée).
 // Secrets : la graine d'identité et le secret du QR ne quittent jamais l'appareil ; `s_boite` part
@@ -18,9 +20,9 @@
 // Limites de l'étape 1 (docs/suivi/2026-12-14-liste-a-faire.md, §3, étape 2) :
 // - en mémoire seulement : l'identité d'appareil (clés privées des KeyPackages publiés), les
 //   conversations, les jetons et les empreintes vues. Une page rechargée refait inscrireAnnuaire
-//   (KeyPackages neufs) ; un Welcome fait pour les KeyPackages d'avant ne s'ouvre plus (dépôt
-//   effacé à la relève) ; deux contacts ne peuvent pas refaire leur conversation (« IK déjà
-//   contact » : deja_vue) ;
+//   (KeyPackages neufs) ; un Welcome fait pour les KeyPackages d'avant (ou d'un autre onglet ou
+//   appareil) ne s'ouvre pas ici : le dépôt n'est pas acquitté, laissé à la purge des 30 jours ;
+//   deux contacts ne peuvent pas refaire leur conversation (« IK déjà contact » : deja_vue) ;
 // - jetons émis juste avant d'être dépensés (remplir) ; relève d'un seul lot (releverDemandes).
 // L'identité reste une graine du coffre passée au moteur à chaque appel (copie effacée dans le
 // module) : une poignée ne l'effacerait pas plus tôt, le coffre ouvert la garde en JavaScript.
@@ -75,12 +77,16 @@ export type Contacts = Awaited<ReturnType<typeof ouvrirContacts>>;
 export async function ouvrirContacts(d: Deps) {
   const M: MoteurContacts = await chargerMoteurContacts();
   let id: IdentiteCompte | undefined;
+  /** Niveau et code de la dernière inscription (entrée réécrite avant un envoi, voir envoyerDemande). */
+  let inscription: { niveau: api.Niveau; code?: string } | undefined;
   let cle: Promise<Bytes> | undefined;
   /** Jour du serveur de la dernière relève (`depuis` d'un contact). */
   let jour = 0;
   let frappe = 0;
   const jetons: Record<api.Sorte, Bytes[]> = { recherche: [], demande: [] };
   const vues = new Set<string>();
+  /** Dépôts au Welcome refusé (KeyPackage d'une autre page ou d'un autre appareil) : laissés à la purge. */
+  const laisses = new Set<number>();
   const attente = new Map<number, Attente>();
   /** Remplissage en cours de chaque sorte de jetons (partagé par les dépenses simultanées). */
   const remplissage: Partial<Record<api.Sorte, Promise<void>>> = {};
@@ -177,13 +183,14 @@ export async function ouvrirContacts(d: Deps) {
   }
 
   /**
-   * verifierDemande (échec : pseudo null, « non vérifié »), puis rejoindreConversation avec l'`ik`
-   * de la demande ; null : Welcome refusé (autre compte, KeyPackage inconnu ou déjà servi).
+   * verifierDemande au jour du serveur `j` (échec : pseudo null, « non vérifié »), puis
+   * rejoindreConversation avec l'`ik` de la demande ; null : Welcome refusé (autre compte,
+   * KeyPackage inconnu ou déjà servi).
    */
-  function authentifier(nous: IdentiteCompte, dem: Demande, k: Uint8Array): { pseudo: string | null; conversation: Conversation } | null {
+  function authentifier(nous: IdentiteCompte, dem: Demande, k: Uint8Array, j: number): { pseudo: string | null; conversation: Conversation } | null {
     let pseudo: string | null = null;
     try {
-      pseudo = M.verifierDemande(dem, k).pseudo;
+      pseudo = M.verifierDemande(dem, k, j).pseudo;
     } catch (e) {
       refus(e, "entree_invalide");
     }
@@ -192,6 +199,43 @@ export async function ouvrirContacts(d: Deps) {
     } catch (e) {
       refus(e, "mls_invalide", "certificat_invalide");
       return null;
+    }
+  }
+
+  /** Entrée du compte écrite et vérifiée, gardée au coffre ; rend l'entrée et le jour du serveur. */
+  async function ecrireEntree(g: Uint8Array, niveau: api.Niveau, code?: string): Promise<{ entree: Uint8Array; jour: number }> {
+    const ik = M.ikIdentite(g);
+    const pseudo = d.pseudo();
+    const s = secret("boite");
+    try {
+      const r = await api.ecrireEntree(d.net, d.session, { pseudo, ik, cleDemandes: M.cleDemandesPublique(g), certCle: M.certifierCleDemandes(g), sBoite: s, niveau, code });
+      const e = M.lireEntreeSignee(r.entree, await cleServeur());
+      if (!egal(e.ik, ik) || e.pseudo !== pseudo) throw new Error("reponse_invalide");
+      if (d.coffre.valeur.entree !== hex(r.entree)) await d.coffre.ecrire((x) => ({ ...x, entree: hex(r.entree) }));
+      return r;
+    } finally {
+      s.fill(0);
+    }
+  }
+
+  /**
+   * Entrée à joindre à une demande : celle du coffre si elle est lisible et au moins du jour du
+   * serveur `j`, sinon réécrite (une entrée vieillie serait jugée « non vérifié » à la relève).
+   */
+  async function entreeDuJour(j: number): Promise<Uint8Array> {
+    const e = d.coffre.valeur.entree;
+    if (e !== undefined) {
+      try {
+        if (M.lireEntreeSignee(unhex(e), await cleServeur()).jour >= j) return unhex(e);
+      } catch (x) {
+        refus(x, "entree_invalide");
+      }
+    }
+    const g = secret("identite");
+    try {
+      return (await ecrireEntree(g, inscription!.niveau, inscription!.code)).entree;
+    } finally {
+      g.fill(0);
     }
   }
 
@@ -212,21 +256,17 @@ export async function ouvrirContacts(d: Deps) {
      * d'appareil porte le jour du serveur (en-tête `Date` de la réponse).
      */
     async inscrireAnnuaire(niveau: api.Niveau, code?: string): Promise<void> {
-      let p = d.coffre.valeur;
+      const p = d.coffre.valeur;
       if (p.identite === undefined || p.boite === undefined || p.qr === undefined) {
         const g = M.identiteNouvelle();
         const neuf = { identite: hex(g.graine), boite: hex(tirer(32)), qr: hex(tirer(16)) };
         g.graine.fill(0);
-        p = await d.coffre.ecrire((x) => ({ ...x, identite: x.identite ?? neuf.identite, boite: x.boite ?? neuf.boite, qr: x.qr ?? neuf.qr }));
+        await d.coffre.ecrire((x) => ({ ...x, identite: x.identite ?? neuf.identite, boite: x.boite ?? neuf.boite, qr: x.qr ?? neuf.qr }));
       }
       const g = secret("identite");
       try {
-        const ik = M.ikIdentite(g);
-        const pseudo = d.pseudo();
-        const r = await api.ecrireEntree(d.net, d.session, { pseudo, ik, cleDemandes: M.cleDemandesPublique(g), certCle: M.certifierCleDemandes(g), sBoite: secret("boite"), niveau, code });
-        const e = M.lireEntreeSignee(r.entree, await cleServeur());
-        if (!egal(e.ik, ik) || e.pseudo !== pseudo) throw new Error("reponse_invalide");
-        if (p.entree !== hex(r.entree)) await d.coffre.ecrire((x) => ({ ...x, entree: hex(r.entree) }));
+        const r = await ecrireEntree(g, niveau, code);
+        inscription = { niveau, code };
         id ??= M.identiteCompte(g, r.jour);
         const kps = [M.keyPackageCompte(id)];
         for (let i = 0; i < KP_ORDINAIRES; i++) kps.push(M.keyPackageCompteOrdinaire(id));
@@ -286,10 +326,11 @@ export async function ouvrirContacts(d: Deps) {
       if (conversations.has(k) || envois.has(k)) throw new Error("deja_demande");
       envois.add(k);
       try {
-        const entree = d.coffre.valeur.entree;
-        const { conversation, welcome } = M.creerConversation(moi(), f.kp, f.ik);
+        const nous = moi();
+        const entreeSignee = await entreeDuJour(f.jour);
+        const { conversation, welcome } = M.creerConversation(nous, f.kp, f.ik);
         try {
-          const demande = { ik, entreeSignee: entree === undefined ? new Uint8Array(0) : unhex(entree), welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
+          const demande = { ik, entreeSignee, welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
           const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle);
           await depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j));
         } catch (e) {
@@ -304,9 +345,10 @@ export async function ouvrirContacts(d: Deps) {
 
     /**
      * Demandes en attente d'une décision : celles de la boîte, authentifiées (règles : regles.ts),
-     * et celles déjà rendues. Bloquées, déjà vues, illisibles, au Welcome refusé ou remplacées
-     * par une demande plus récente du même compte : effacées. Celle d'un compte dont une demande
-     * est en cours de décision attend la relève suivante.
+     * et celles déjà rendues. Bloquées, déjà vues, illisibles ou remplacées par une demande plus
+     * récente du même compte : effacées. Au Welcome refusé (KeyPackage d'une autre page ou d'un
+     * autre appareil, qui peut encore l'ouvrir) : ni rendue ni effacée, laissée à la purge. Celle
+     * d'un compte dont une demande est en cours de décision attend la relève suivante.
      * Limite (étape 2) : un seul lot du serveur ; au-delà, les plus récentes attendent les décisions.
      */
     async releverDemandes(): Promise<DemandeRecue[]> {
@@ -321,7 +363,7 @@ export async function ouvrirContacts(d: Deps) {
         const jeter: number[] = [];
         // Empreinte retenue une fois la demande jugée : une erreur imprévue la laisse à relever.
         for (const { n, demande: blob } of depots) {
-          if (attente.has(n)) continue;
+          if (attente.has(n) || laisses.has(n)) continue;
           let o: ReturnType<MoteurContacts["ouvrirDemande"]>;
           try {
             o = M.ouvrirDemande(g, blob);
@@ -340,10 +382,10 @@ export async function ouvrirContacts(d: Deps) {
           }
           const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
           if (avant?.enCours) continue;
-          const a = authentifier(nous, dem, k);
+          const a = authentifier(nous, dem, k, j);
           vues.add(empreinte);
           if (a === null) {
-            jeter.push(n);
+            laisses.add(n);
             continue;
           }
           if (avant !== undefined) {

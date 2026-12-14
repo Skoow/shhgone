@@ -36,6 +36,8 @@ class FauxServeur {
   /** Fiche rendue par la route du QR à la place de celle de la boîte (serveur menteur). */
   substitut: string | null = null;
   sigFausse = false;
+  /** Heure du serveur (en-tête `Date`, jour des entrées signées). */
+  maintenant = MAINTENANT;
   private n = 1;
   private readonly ed = generateKeyPairSync("ed25519");
   readonly net = { origin: `https://${PP.issuer_name}`, fetch: ((u: string, i: RequestInit) => this.repondre(u, i)) as unknown as typeof fetch };
@@ -84,7 +86,7 @@ class FauxServeur {
     if (h["X-Shh-Session"] !== undefined) this.sessionsVues.push(route);
     this.journal.push(`${init.method} ${route.replace(/^requests\/[^/]+/, "requests/B")}`);
     if (typeof init.body === "string") this.corps.push(init.body);
-    const ok = (o: Obj) => new Response(JSON.stringify(o), { status: 200, headers: { Date: new Date(MAINTENANT).toUTCString() } });
+    const ok = (o: Obj) => new Response(JSON.stringify(o), { status: 200, headers: { Date: new Date(this.maintenant).toUTCString() } });
     const non = (status: number, error: string) => new Response(JSON.stringify({ error }), { status });
     const b = typeof init.body === "string" ? jsonDe(init.body) : {};
     const enSession = ["directory/entry", "directory/keypackages", "directory/tokens"].includes(route);
@@ -94,7 +96,7 @@ class FauxServeur {
     if (route === "directory/entry") {
       const ik = unb64u(b.ik as string);
       const p = Buffer.from(b.pseudo as string);
-      const corps = cat(new Uint8Array([p.length]), p, ik, be32(JOUR));
+      const corps = cat(new Uint8Array([p.length]), p, ik, be32(Math.floor(this.maintenant / 86_400_000)));
       const sBoite = unb64u(b.s_boite as string);
       const boite = new Uint8Array(createHash("sha256").update(cat("shhgone/v1/boite-demandes", sBoite)).digest()).slice(0, 16);
       this.annuaire.set(session!.toLowerCase(), { pseudo: session!, ik: b.ik as string, cle: b.cle_demandes as string, cert: b.cert_cle as string, boite: b64u(boite), niveau: b.niveau as string, code: b.code as string | undefined, kps: [], dernier: 0 });
@@ -420,16 +422,65 @@ describe("demande, relève et décisions", () => {
     expect(new TextDecoder().decode(b.c.recevoir(a1.ik(), a1.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
   });
 
-  it("entrée signée invalide : « non vérifié », la demande reste et s'accepte", async () => {
+  it("entrée de plus de 2 jours à la relève : « non vérifié », la demande reste et s'accepte ; de 2 jours : vérifiée", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob");
-    const e = a.coffre.valeur.entree!;
-    await a.coffre.ecrire((p) => ({ ...p, entree: e.slice(0, -2) + (e.endsWith("00") ? "01" : "00") }));
-    const [r] = await demander(srv, a, "bob", b);
+    const d = await compte(srv, "dan");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "");
+    await a.c.envoyerDemande((await a.c.chercher("dan"))!, "");
+    srv.maintenant = MAINTENANT + 2 * 86_400_000;
+    expect(await b.c.releverDemandes()).toMatchObject([{ pseudo: "alice" }]);
+    srv.maintenant = MAINTENANT + 3 * 86_400_000;
+    const [r] = await d.c.releverDemandes();
     expect(r).toMatchObject({ sorte: "nouvelle", pseudo: null });
-    await b.c.accepter(r!);
-    expect(b.coffre.valeur.contacts).toEqual([{ ik: hex(a.ik()), pseudo: "", verifie: false, depuis: JOUR }]);
+    await d.c.accepter(r!);
+    expect(d.coffre.valeur.contacts).toEqual([{ ik: hex(a.ik()), pseudo: "", verifie: false, depuis: JOUR + 3 }]);
+  });
+
+  it("entrée du coffre d'un jour passé, ou illisible : réécrite avant l'envoi, la demande arrive vérifiée", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const e0 = a.coffre.valeur.entree;
+    srv.maintenant = MAINTENANT + 86_400_000;
+    const f = (await a.c.chercher("bob"))!;
+    const avant = srv.journal.length;
+    await a.c.envoyerDemande(f, "");
+    expect(srv.journal.slice(avant)).toEqual(["PUT directory/entry", "coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
+    expect(a.coffre.valeur.entree).not.toBe(e0);
+    srv.maintenant = MAINTENANT + 3 * 86_400_000;
+    expect((await b.c.releverDemandes())[0]!.pseudo).toBe("alice");
+    // Même jour : rien n'est réécrit.
+    const c = await compte(srv, "chloe");
+    const g = (await c.c.chercher("bob"))!;
+    const n = srv.journal.length;
+    await c.c.envoyerDemande(g, "");
+    expect(srv.journal.slice(n)).toEqual(["GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
+    // Entrée du coffre abîmée : réécrite.
+    const e = c.coffre.valeur.entree!;
+    await c.coffre.ecrire((p) => ({ ...p, entree: e.slice(0, -2) + (e.endsWith("00") ? "01" : "00") }));
+    const d = await compte(srv, "dan");
+    const m = srv.journal.length;
+    await c.c.envoyerDemande((await c.c.chercher("dan"))!, "");
+    expect(srv.journal.slice(m)).toEqual(["POST directory/search", "PUT directory/entry", "coffre", "POST requests/B"]);
+    expect((await d.c.releverDemandes())[0]!.pseudo).toBe("chloe");
+  });
+
+  it("Welcome refusé (KeyPackage d'une autre page) : ni montré ni acquitté, laissé à la purge ; la relève suivante ne l'acquitte pas", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b1 = await compte(srv, "bob");
+    const f = (await a.c.chercher("bob"))!;
+    // Une autre page de B republie ses KeyPackages : la fiche trouvée vise ceux de b1.
+    const b2 = await rouvrir(srv, b1, "bob");
+    await a.c.envoyerDemande(f, "");
+    expect(await b2.c.releverDemandes()).toEqual([]);
+    expect(await b2.c.releverDemandes()).toEqual([]);
+    expect(srv.journal).not.toContain("POST requests/B/ack");
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
+    // La page dont c'était le KeyPackage l'ouvre.
+    expect(await b1.c.releverDemandes()).toMatchObject([{ pseudo: "alice" }]);
   });
 
   it("coffre plein : rien n'est acquitté, la demande reste en attente", async () => {

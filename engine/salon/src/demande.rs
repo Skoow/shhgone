@@ -17,7 +17,8 @@
 //!   `s_boite`)[..16], `s_boite` (32) étant un secret du compte.
 //! - **Entrée d'annuaire signée** (faite par le serveur) : longueur du pseudo (u8) ‖ pseudo (UTF-8,
 //!   1 à 64 octets) ‖ `ik` (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du
-//!   serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour).
+//!   serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour) ; jour : jours depuis
+//!   1970 UTC. Valable pour une demande du jour du serveur − 2 au jour du serveur + 1.
 //! - **Demande scellée** (`TAILLE_DEMANDE` = 16 384 octets, toujours) : `enc` (1 120) ‖
 //!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v1/demande/scellee »,
 //!   AAD vide. Clair (15 248 octets) : version (1, = 1) ‖ `ik` (32) ‖ présence de la preuve QR
@@ -306,14 +307,22 @@ pub fn verifier_cle_jetons(
         .map_err(|_| refus)
 }
 
-/// Vérifie l'entrée signée d'une demande ouverte : signée par le serveur **et** pour l'`ik` de la
-/// demande ; sinon `entree_invalide`. Une entrée **vide** et une entrée **fausse** (signature,
-/// format, autre `ik`) rendent la **même** erreur : l'interface montre alors le pseudo comme
-/// « non vérifié » **sans rejeter la demande** (qui reste soumise à `rejoindre_conversation`).
-/// Ne suffit pas seule : voir `Demande`.
-pub fn verifier_demande(d: &Demande, cle_serveur: &[u8; 32]) -> Result<EntreeSignee> {
+/// Vérifie l'entrée signée d'une demande ouverte : signée par le serveur, pour l'`ik` de la
+/// demande **et** récente : jour de l'entrée de `jour_serveur` − 2 à `jour_serveur` + 1
+/// (`jour_serveur` : en-tête `Date` de la relève, jamais l'horloge de l'appareil). Le serveur
+/// libère aussitôt un pseudo quitté : sans cette borne, l'ancienne entrée « bob ↔ ik » ferait
+/// passer pour vérifié un pseudo repris depuis par un autre compte. Sinon `entree_invalide`.
+/// Une entrée **vide**, **fausse** (signature, format, autre `ik`) ou **trop ancienne** rend la
+/// **même** erreur : l'interface montre alors le pseudo comme « non vérifié » **sans rejeter la
+/// demande** (qui reste soumise à `rejoindre_conversation`). Ne suffit pas seule : voir `Demande`.
+pub fn verifier_demande(
+    d: &Demande,
+    cle_serveur: &[u8; 32],
+    jour_serveur: u32,
+) -> Result<EntreeSignee> {
     let e = lire_entree_signee(&d.entree_signee, cle_serveur)?;
-    if e.ik != d.ik {
+    let (jour, auj) = (u64::from(e.jour), u64::from(jour_serveur));
+    if e.ik != d.ik || jour + 2 < auj || jour > auj + 1 {
         return Err(Error::EntreeInvalide);
     }
     Ok(e)
@@ -574,7 +583,7 @@ mod tests {
         let pk = cle_demandes_publique(&cle(2)).unwrap();
         let (o, _) = ouvrir_demande(&cle(2), &sc(&d, &pk).unwrap()).unwrap();
         assert_eq!(o, d);
-        let e = verifier_demande(&o, &serveur().verifying_key().to_bytes()).unwrap();
+        let e = verifier_demande(&o, &serveur().verifying_key().to_bytes(), JOUR).unwrap();
         assert_eq!((e.pseudo.as_str(), e.ik, e.jour), ("Chloé", o.ik, JOUR));
         crate::conversation::rejoindre_conversation(&b, &o.welcome, &o.ik).unwrap();
         // `ik` annoncée qui n'est pas celle du Welcome : refusée par `rejoindre_conversation`.
@@ -910,11 +919,27 @@ mod tests {
         }
         // verifier_demande : entrée valide d'une autre IK, ou vide.
         let mut d = demande("x");
-        verifier_demande(&d, &pub_s).unwrap();
+        verifier_demande(&d, &pub_s, JOUR).unwrap();
         d.entree_signee = entree("Chloé", &cle(3).ik(), JOUR, &sk);
-        assert_eq!(verifier_demande(&d, &pub_s), refus);
+        assert_eq!(verifier_demande(&d, &pub_s, JOUR), refus);
         d.entree_signee.clear();
-        assert_eq!(verifier_demande(&d, &pub_s), refus);
+        assert_eq!(verifier_demande(&d, &pub_s, JOUR), refus);
+        // Âge de l'entrée : du jour du serveur − 2 au jour du serveur + 1 ; au-delà, refusée.
+        let d = demande("x");
+        for j in [JOUR - 1, JOUR, JOUR + 1, JOUR + 2] {
+            verifier_demande(&d, &pub_s, j).unwrap();
+        }
+        for j in [0, JOUR - 2, JOUR + 3, u32::MAX] {
+            assert_eq!(verifier_demande(&d, &pub_s, j), refus, "{j}");
+        }
+        // Bornes de u32 : pas de débordement.
+        let mut d = demande("x");
+        d.entree_signee = entree("Chloé", &cle(1).ik(), u32::MAX, &sk);
+        verifier_demande(&d, &pub_s, u32::MAX).unwrap();
+        assert_eq!(verifier_demande(&d, &pub_s, 0), refus);
+        d.entree_signee = entree("Chloé", &cle(1).ik(), 0, &sk);
+        verifier_demande(&d, &pub_s, 2).unwrap();
+        assert_eq!(verifier_demande(&d, &pub_s, u32::MAX), refus);
     }
 
     #[test]

@@ -67,6 +67,7 @@ const REFUS: Record<string, Record<string, (c: Cas) => unknown>> = {
     },
     refus_scellement: (c) => M.scellerDemande(demandeDe(c.demande as Record<string, unknown>), unhex(c.ik), unhex(c.cle_demandes), unhex(c.cert)),
     refus_qr: (c) => M.lireInvitationQr(c.qr as string),
+    refus_age_entree: (c) => M.verifierDemande(demandeDe(c.demande as Record<string, unknown>), SERVEUR, c.jour_serveur as number),
     refus_cles_jetons: (c) => M.verifierCleJetons(SERVEUR, c.sorte as number, c.jour as number, unhex(c.spki), unhex(c.sig)),
   },
 };
@@ -159,7 +160,7 @@ describe("vecteurs demande-v1.json", () => {
 
   it("vérifications : entrée de la demande, ou entree_invalide", () => {
     for (const c of D.verifications as Cas[]) {
-      const f = () => M.verifierDemande(demandeDe(c.demande as Record<string, unknown>), SERVEUR);
+      const f = () => M.verifierDemande(demandeDe(c.demande as Record<string, unknown>), SERVEUR, c.jour_serveur as number);
       if (c.error) expect(erreur(f), c.label).toBe(c.error);
       else {
         const e = f();
@@ -275,6 +276,9 @@ describe("liaison", () => {
       () => M.verifierCleJetons(SERVEUR, 256, 0, new Uint8Array(1), new Uint8Array(64)),
       () => M.verifierCleJetons(SERVEUR, 1, 2 ** 32, new Uint8Array(1), new Uint8Array(64)),
       () => M.verifierCleJetons(SERVEUR, 1, 0, new Uint8Array(1), new Uint8Array(63)),
+      () => M.verifierDemande(demandeDe(D.verifications[0].demande), SERVEUR, 2 ** 32),
+      () => M.verifierDemande(demandeDe(D.verifications[0].demande), SERVEUR, -1),
+      () => M.verifierDemande(demandeDe(D.verifications[0].demande), SERVEUR, "20801" as unknown as number),
       () => M.creerConversation({} as never, new Uint8Array(1), ik),
       () => M.rejoindreConversation({} as never, new Uint8Array(1), ik),
     ])

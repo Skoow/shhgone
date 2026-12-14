@@ -16,8 +16,8 @@ type Obj = Record<string, unknown>;
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Sorte = "recherche" | "demande";
 export type Niveau = "trouvable" | "code" | "introuvable";
-/** Réponse de la recherche ou du QR : de quoi sceller une demande pour ce compte. */
-export type Fiche = { ik: Bytes; cleDemandes: Bytes; certCle: Bytes; boite: Bytes; kp: Bytes };
+/** Réponse de la recherche ou du QR : de quoi sceller une demande pour ce compte, et le jour du serveur. */
+export type Fiche = { ik: Bytes; cleDemandes: Bytes; certCle: Bytes; boite: Bytes; kp: Bytes; jour: number };
 type CleJetons = { jour: number; sorte: Sorte; spki: Bytes; sig: Bytes };
 
 const invalide = () => new Error("reponse_invalide");
@@ -119,17 +119,17 @@ export async function emettreJetons(n: Net, session: Readonly<Record<string, str
   return { recherche: lire("recherche"), demande: lire("demande") };
 }
 
-function fiche(o: Obj): Fiche | null {
+function fiche({ o, r }: { o: Obj; r: Response }): Fiche | null {
   if (o.trouve === false) return null;
   if (o.trouve !== true) throw invalide();
-  return { ik: octets(o, "ik", 32), cleDemandes: octets(o, "cle_demandes"), certCle: octets(o, "cert_cle", 64), boite: octets(o, "boite", 16), kp: octets(o, "kp") };
+  return { ik: octets(o, "ik", 32), cleDemandes: octets(o, "cle_demandes"), certCle: octets(o, "cert_cle", 64), boite: octets(o, "boite", 16), kp: octets(o, "kp"), jour: jourDe(r) };
 }
 
 /** Recherche par pseudo (sans session) ; `code` seulement s'il a été saisi ; null : personne. */
 export async function rechercher(n: Net, pseudo: string, code: string | undefined, jeton: Uint8Array): Promise<Fiche | null> {
   const body: Obj = { pseudo, jeton: b64(jeton) };
   if (code !== undefined) body.code = code;
-  return fiche((await appel(n, "POST", "directory/search", { body })).o);
+  return fiche(await appel(n, "POST", "directory/search", { body }));
 }
 
 /** Suggestions (sans session) : 5 pseudos au plus de comptes « trouvables ». */
@@ -141,7 +141,7 @@ export async function suggerer(n: Net, debut: string, jeton: Uint8Array): Promis
 
 /** Clé de demandes par la boîte d'un QR (sans session, jeton de demande) ; null : boîte inconnue. */
 export async function cleParBoite(n: Net, boite: Uint8Array, jeton: Uint8Array): Promise<Fiche | null> {
-  return fiche((await appel(n, "POST", `requests/${b64(boite)}/key`, { body: { jeton: b64(jeton) } })).o);
+  return fiche(await appel(n, "POST", `requests/${b64(boite)}/key`, { body: { jeton: b64(jeton) } }));
 }
 
 /** Dépôt d'une demande scellée (sans session, jeton de demande). */
