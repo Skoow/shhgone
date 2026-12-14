@@ -250,7 +250,7 @@ connexion des boîtes.
 - **Confort** (payant, décision du 14 décembre) : sauvegarde chiffrée de l'historique ; plusieurs pseudos (3) ;
   pseudo jetable qui expire ; thèmes, icône discrète, messages programmés, changer sa voix, traduction et vocal →
   texte sur l'appareil ; dossiers et épingles illimités, réponse d'absence ; changement de pseudo à volonté.
-  Gros fichiers : à trancher (le gratuit offre déjà 5 Go, voir liste à faire). 4,99 € pour 30 jours, 39,99 € pour un an, sans renouvellement automatique.
+  Pas de « gros fichiers » payants : 5 Go par fichier pour tous (décision du 14 décembre). 4,99 € pour 30 jours, 39,99 € pour un an, sans renouvellement automatique.
 - Site : carte, Apple Pay, Google Pay par redirection vers Paddle ou Lemon Squeezy (vendeur officiel, TVA gérée) ;
   apps : achat intégré Apple et Google. Le serveur ne garde que l'empreinte d'un pass anonyme (jetons aveugles).
 - **Règle du projet à changer** (décision du 14 décembre) : « le prestataire de paiement connaît l'acheteur

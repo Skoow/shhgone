@@ -68,3 +68,4 @@ payant », alors que la conception garde 5 Go gratuits. À trancher : on garde 5
 
 Conception et ordre (1. moteur, compte, contacts par pseudo ; 2. discussions à deux ; 3. groupes ; 4. fichiers,
 vocaux, appels ; 5. abonnement ; 6. ordinateur) : validés le 14 décembre.
+Tranché le 14 décembre : 5 Go par fichier, gratuit pour tous ; « gros fichiers » retiré de l'abonnement.
