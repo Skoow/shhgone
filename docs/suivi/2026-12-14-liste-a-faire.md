@@ -93,3 +93,6 @@ Série suivante (14 décembre) :
 | Ajout dans un groupe | Admins seulement par défaut ; un admin peut l'ouvrir à tous les membres. |
 | Compte inactif | Supprimé après 12 mois sans connexion, prévenu avant dans l'app ; pseudo libéré 30 jours après. |
 | Recherche par pseudo | 30 par jour. |
+| Demande répétée (précisé) | 1re demande : Accepter ou Refuser (avec notification). 2e demande de la même personne : aucune notification, seulement le centre de notifications de l'app avec une pastille ; à l'ouverture : Accepter ou Bloquer (plus de Refuser). Une personne bloquée ne peut plus faire de demande. |
+| Onglets | Discussions · Appels · Contacts · Réglages ; demandes dans le centre de notifications de l'app. |
+| Vocal | 10 min au plus ; 5 Go = taille max d'un fichier. |
