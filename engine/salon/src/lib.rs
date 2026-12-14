@@ -5,6 +5,7 @@
 
 mod cles;
 mod conversation;
+mod demande;
 mod description;
 mod effacement;
 mod emoji;
@@ -23,6 +24,11 @@ pub use cles::{
 pub use conversation::{
     Conversation, IdentiteCompte, creer_conversation, key_package_compte, lire_credential_compte,
     rejoindre_conversation,
+};
+pub use demande::{
+    Demande, ETIQUETTE_DEMANDES, INFO_DEMANDE, InvitationQr, MESSAGE_DEMANDE_MAX, PREFIXE_QR,
+    TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, cle_demandes_publique, invitation_qr, lire_invitation_qr,
+    message_demande, ouvrir_demande, sceller_demande,
 };
 pub use description::{
     DescriptionOuverte, TAILLE_CLE_RETOUR, TAILLE_COLIS, TAILLE_DESCRIPTION, TAILLE_O_DESCRIPTION,

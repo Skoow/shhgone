@@ -75,6 +75,14 @@ pub enum Error {
     /// Certificat d'appareil (`lire_certificat`) refusé : taille fausse, clé d'identité qui
     /// n'est pas un point valide, ou signature fausse (`verify_strict`). Aucun détail sur la cause.
     CertificatInvalide,
+    /// Demande de contact (`ouvrir_demande`) refusée : taille fausse, autre destinataire, octet
+    /// changé, clair mal formé ; au scellement : Welcome vide, clé de demandes de mauvaise taille
+    /// ou illisible. Aucun détail sur la cause.
+    DemandeInvalide,
+    /// Message d'une demande de contact qui contient un lien (« :// » ou « www. »).
+    LienInterdit,
+    /// Invitation QR (`lire_invitation_qr`) illisible : préfixe, base64url, taille ou `ik`.
+    InvitationInvalide,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -107,6 +115,9 @@ impl fmt::Display for Error {
             Error::ColisInvalide => "colis_invalide",
             Error::EntreePerdue => "entree_perdue",
             Error::CertificatInvalide => "certificat_invalide",
+            Error::DemandeInvalide => "demande_invalide",
+            Error::LienInterdit => "lien_interdit",
+            Error::InvitationInvalide => "invitation_invalide",
         })
     }
 }
@@ -150,5 +161,8 @@ mod tests {
         assert_eq!(Error::ColisInvalide.to_string(), "colis_invalide");
         assert_eq!(Error::EntreePerdue.to_string(), "entree_perdue");
         assert_eq!(Error::CertificatInvalide.to_string(), "certificat_invalide");
+        assert_eq!(Error::DemandeInvalide.to_string(), "demande_invalide");
+        assert_eq!(Error::LienInterdit.to_string(), "lien_interdit");
+        assert_eq!(Error::InvitationInvalide.to_string(), "invitation_invalide");
     }
 }
