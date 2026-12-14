@@ -132,3 +132,7 @@ Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jou
 - Pseudo jetable (abonnement) : identité séparée ; ceux qui l'ont ajouté ne connaissent jamais le vrai pseudo ;
   quand on le supprime, tous les contacts et conversations venus par lui sont supprimés automatiquement.
 - Vocal → texte retiré de l'abonnement (déjà fait par l'iPhone).
+- Prix (décision du propriétaire, 14 décembre) : 7,99 € par mois, 59 € par an, sans renouvellement automatique.
+  Net estimé après TVA, part Apple/Google (15 %) ou frais carte, et serveur : ≈ 5,6 à 5,8 € par mois au mensuel,
+  ≈ 3,4 à 3,8 € par mois à l'année ; hors cotisations et impôts. Frais fixes ≈ 55 € par mois (serveurs 500 € par an).
+  Risque signalé : prix au-dessus de Telegram Premium pour du confort ; taux d'abonnés à mesurer dès la sortie.
