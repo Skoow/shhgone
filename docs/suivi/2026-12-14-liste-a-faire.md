@@ -142,3 +142,8 @@ Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jou
   animé et bannière ; effets de message ; fond par discussion et réponses rapides ; appels+ (partage d'écran HD,
   fond flou ou image en vidéo, calculés sur le téléphone). Pas de pseudos durables multiples. Rien de ce qui touche
   à la confidentialité ou aux fichiers (5 Go en attente pour tous).
+- Certification « Officiel » (14 décembre) : gratuite, sur demande ; la personne publie un code sur un compte
+  officiel déjà connu (chaîne, réseau, site), vérification à la main, aucune pièce d'identité ; badge retiré en
+  cas d'abus. Jamais vendue (usurpations de X).
+- Offrir l'abonnement (14 décembre) : 1 mois ou 1 an pour un contact, par code à usage unique (le serveur ne sait
+  pas qui offre à qui). Pas de formule famille ni de stickers à l'unité.
