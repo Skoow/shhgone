@@ -160,7 +160,11 @@ introuvable → `NULL` (l'entrée existe pour le QR et les liens). La même clé
 format exact du moteur (`demande.rs`, `lire_entree_signee`) : `len u8 ‖ pseudo canon (1..=64 o) ‖ ik ‖ jour u32 BE ‖ sig64`,
 signature sur `"shhgone/v1/annuaire" ‖ len ‖ pseudo ‖ ik ‖ jour`. Le pseudo signé est déjà sous la forme que le moteur
 accepte (NFC, sans blanc autour, sans caractère de contrôle, d'inversion ni d'étiquette). Clé publique servie par
-`GET /api/directory/key`. À l'écriture, le serveur vérifie `cert_cle` (Ed25519 de `ik` sur
+`GET /api/directory/key`. Le serveur ne garde aucun pseudo en clair (seulement `p_empreinte` et `p_exact`) : à
+`PUT /api/directory/entry` l'appareil envoie son pseudo affiché, le serveur vérifie `EmpreinteExacte(pseudo) = p_exact`
+(ou, si `p_exact` est vide, `EmpreintePseudo(canon) = p_empreinte`), signe et rend l'entrée sans la stocker ; l'appareil la
+garde (champ `entree` du coffre) et la joint à ses demandes. Changement de pseudo : `cle_recherche` remise à `NULL`
+jusqu'au prochain `PUT` de l'appareil. À l'écriture, le serveur vérifie `cert_cle` (Ed25519 de `ik` sur
 `"shhgone/v1/cle-demandes" ‖ cle_demandes`, clé de 1 216 o) et refuse sinon.
 
 **Routes (session)** : `PUT /api/directory/entry` (ik, cle_demandes, cert_cle, boite, niveau, code ; rend l'entrée signée) ;
@@ -182,10 +186,10 @@ accepte (NFC, sans blanc autour, sans caractère de contrôle, d'inversion ni d'
 - Émetteurs `recherche` et `demande` ; `POST /api/directory/tokens` (session) rend au plus 30 jetons de
   recherche et 20 de demande par compte et par jour (`AllowJetonsAnnuaire(h)`, compteur HMAC du jour).
 - `POST /api/directory/search` **sans session** : `{pseudo, code?, jeton}` → `{trouve:false}` ou
-  `{trouve:true, ik, cle_demandes, boite, kp, entree_signee}` ; un KeyPackage non de dernier recours est
+  `{trouve:true, ik, cle_demandes, boite, kp}` ; un KeyPackage non de dernier recours est
   consommé, sinon le dernier recours est rendu. Jeton dépensé même si absent. La réponse porte aussi `cert_cle`.
 - `POST /api/requests/{boite}/key` **sans session**, jeton `demande` (chemin du QR, qui ne porte que
-  `ik ‖ boite ‖ secret`) : `{ik, cle_demandes, cert_cle, kp, entree_signee}` pour la boîte, KeyPackage consommé
+  `ik ‖ boite ‖ secret`) : `{ik, cle_demandes, cert_cle, kp}` pour la boîte, KeyPackage consommé
   comme pour la recherche ; boîte inconnue → même réponse et même code que « absent ».
 - Limite par connexion en plus (`AllowRecherche(ip)`, clé HMAC du jour, en mémoire).
 
