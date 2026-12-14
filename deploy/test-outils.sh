@@ -391,7 +391,7 @@ contexte_du_commit "$g" /dev/null "$(printf '%040d' 7)" "$work/ctx2" 2>/dev/null
 if git -C "$here/.." rev-parse --verify -q HEAD >/dev/null 2>&1; then
 	mkdir "$work/vrai"
 	if contexte_du_commit "$here/.." /dev/null HEAD "$work/vrai"; then
-		diff <(git -C "$here/.." ls-tree -r --name-only HEAD | sort) <(cd "$work/vrai" && find . -type f -o -type l | sed 's|^\./||' | sort) >/dev/null ||
+		diff <(git -C "$here/.." -c core.quotePath=false ls-tree -r --name-only HEAD | sort) <(cd "$work/vrai" && find . -type f -o -type l | sed 's|^\./||' | sort) >/dev/null ||
 			ko "contexte_du_commit : fichiers différents de ceux du commit"
 	else
 		ko "contexte_du_commit : dépôt du kit refusé"
