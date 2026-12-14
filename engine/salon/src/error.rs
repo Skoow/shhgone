@@ -72,6 +72,9 @@ pub enum Error {
     /// L'entrée par external commit a perdu : un autre Commit de la même époque est passé avant
     /// (ordre `seq`), ou la politique la refuse à son écho. Relire la description et recommencer.
     EntreePerdue,
+    /// Certificat d'appareil (`lire_certificat`) refusé : taille fausse, clé d'identité qui
+    /// n'est pas un point valide, ou signature fausse (`verify_strict`). Aucun détail sur la cause.
+    CertificatInvalide,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -103,6 +106,7 @@ impl fmt::Display for Error {
             Error::DescriptionInvalide => "description_invalide",
             Error::ColisInvalide => "colis_invalide",
             Error::EntreePerdue => "entree_perdue",
+            Error::CertificatInvalide => "certificat_invalide",
         })
     }
 }
@@ -145,5 +149,6 @@ mod tests {
         );
         assert_eq!(Error::ColisInvalide.to_string(), "colis_invalide");
         assert_eq!(Error::EntreePerdue.to_string(), "entree_perdue");
+        assert_eq!(Error::CertificatInvalide.to_string(), "certificat_invalide");
     }
 }

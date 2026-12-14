@@ -1,0 +1,151 @@
+{
+  "about": "Identité du compte Shhgone (conception 2026-12-14-messagerie-design.md §5), produit par le moteur Rust (engine/salon/tests/identite.rs, SHH_GEN_IDENTITE=1). Clé d'identité : Ed25519 (RFC 8032), graine de 32 octets → ik. Certificat d'appareil (132 octets) : ik (32) ‖ appareil (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(graine, « shhgone/v1/identite/appareil » ‖ ik ‖ appareil ‖ jour) ; lecture : taille exacte, ik point valide, verify_strict (petit ordre et S non canonique refusés), sinon « certificat_invalide ». Code de sécurité (NumericFingerprint de Signal, sans identifiant stable à part) : pour chaque ik, h = 0x0000 (version u16 gros-boutiste) ‖ ik, puis 5 200 fois h = SHA-512(h ‖ ik) ; les 30 premiers octets en 6 morceaux de 5, chacun lu en entier non signé de 40 bits gros-boutiste, modulo 100 000, sur 5 chiffres (zéros à gauche) → 30 chiffres par côté ; code = les deux côtés triés (ordre lexicographique) mis bout à bout, 60 chiffres. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/identite-v1/ » + étiquette)). Hex minuscule ; voir engine/vectors/README.md.",
+  "certificats": [
+    {
+      "appareil": "c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af76750",
+      "graine": "6bb1746dfad8b3e300e9564f43770ce14def36a04762066e124ecbe08927245b",
+      "jour": 20801,
+      "label": "a_jour",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa7102"
+    },
+    {
+      "appareil": "c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af76750",
+      "graine": "6bb1746dfad8b3e300e9564f43770ce14def36a04762066e124ecbe08927245b",
+      "jour": 0,
+      "label": "a_jour_0",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af7675000000000f5e0457089503f67b0ee4bb5313ae50a8d370b948bfcee4c9af392b5f4e4c9c971076bab1e5258af6989227fd476f2edd488ee8ce618c767734ea6d3b2c42c0f"
+    },
+    {
+      "appareil": "853d46455c3b78e7c1b586fa521d21aa0164cf036ce718a37c48e2d5d227088d",
+      "graine": "6bb1746dfad8b3e300e9564f43770ce14def36a04762066e124ecbe08927245b",
+      "jour": 4294967295,
+      "label": "a_jour_max",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337853d46455c3b78e7c1b586fa521d21aa0164cf036ce718a37c48e2d5d227088dffffffff1e11589b1dd565008f0ae9bee7a8a58f00bbd7a252e4e2c9c75ab8efe71059122836db03863acc72663043668ccaf39de159a68ee3eec95db339c944bdbd5f09"
+    },
+    {
+      "appareil": "853d46455c3b78e7c1b586fa521d21aa0164cf036ce718a37c48e2d5d227088d",
+      "graine": "77884c0696cdf5881ee22d5bb2851f0ccb12621e35a69dd4ea0b77e6bd8ebc35",
+      "jour": 20801,
+      "label": "b_jour",
+      "octets": "7a5de9cf2276d47134a09531a7ed4546590d54e95acaf60428e5b76ef4957857853d46455c3b78e7c1b586fa521d21aa0164cf036ce718a37c48e2d5d227088d00005141e7002f1462fd9ab54316bdce93dc8c37fb86c51adaee1a12ddbbf7a2a74728df526d338f23b02f21fdc8c5e63cf803c82c77076f7ada70b115e2156339f31e0f"
+    }
+  ],
+  "cles": [
+    {
+      "graine": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+      "ik": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+      "label": "rfc8032_test1"
+    },
+    {
+      "graine": "6bb1746dfad8b3e300e9564f43770ce14def36a04762066e124ecbe08927245b",
+      "ik": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337",
+      "label": "a"
+    },
+    {
+      "graine": "77884c0696cdf5881ee22d5bb2851f0ccb12621e35a69dd4ea0b77e6bd8ebc35",
+      "ik": "7a5de9cf2276d47134a09531a7ed4546590d54e95acaf60428e5b76ef4957857",
+      "label": "b"
+    }
+  ],
+  "codes": [
+    {
+      "code": "327312944426653930874051094563449347069208170464645544791521",
+      "ik_a": "fed0ed6caa32b2dd0e595db07c7251d59a4d391690062c95ff3af41531468c04",
+      "ik_b": "070a464a2143bd6be6809fa367ea6196dadb8035f16200340cfd10822e982902",
+      "label": "a_b"
+    },
+    {
+      "code": "327312944426653930874051094563449347069208170464645544791521",
+      "ik_a": "070a464a2143bd6be6809fa367ea6196dadb8035f16200340cfd10822e982902",
+      "ik_b": "fed0ed6caa32b2dd0e595db07c7251d59a4d391690062c95ff3af41531468c04",
+      "label": "b_a"
+    },
+    {
+      "code": "449347069208170464645544791521449347069208170464645544791521",
+      "ik_a": "fed0ed6caa32b2dd0e595db07c7251d59a4d391690062c95ff3af41531468c04",
+      "ik_b": "fed0ed6caa32b2dd0e595db07c7251d59a4d391690062c95ff3af41531468c04",
+      "label": "meme"
+    },
+    {
+      "code": "286185879010953955505074890133366908533262376250093740718126",
+      "ik_a": "0000000000000000000000000000000000000000000000000000000000000000",
+      "ik_b": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "label": "zero_ff"
+    },
+    {
+      "code": "212137314081304886723349312624245106609044338939639049938136",
+      "ik_a": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337",
+      "ik_b": "7a5de9cf2276d47134a09531a7ed4546590d54e95acaf60428e5b76ef4957857",
+      "label": "cles_a_b"
+    }
+  ],
+  "constants": {
+    "code_chiffres": 60,
+    "code_iterations": 5200,
+    "code_version": 0,
+    "etiquette_certificat": "shhgone/v1/identite/appareil",
+    "taille_certificat": 132
+  },
+  "refus": [
+    {
+      "error": "certificat_invalide",
+      "label": "vide",
+      "octets": ""
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "court",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa71"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "long",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa710200"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "ik_bit",
+      "octets": "4193c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa7102"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "ik_autre_compte",
+      "octets": "7a5de9cf2276d47134a09531a7ed4546590d54e95acaf60428e5b76ef4957857c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa7102"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "appareil_bit",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e4748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa7102"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "jour_bit",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514048efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa7102"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "r_bit",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514149efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa7102"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "s_bit",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa7103"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "s_non_canonique",
+      "octets": "4093c1d3ef433be422bf7968ed27c8f3d024c23bc04d6fb667e6f25ff075c337c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530928873b50d81f70bd6561edda03643c0bf6364b95e5874709a332c6bf4fa7112"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "ik_petit_ordre",
+      "octets": "0100000000000000000000000000000000000000000000000000000000000000c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514101000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "error": "certificat_invalide",
+      "label": "ik_hors_courbe",
+      "octets": "0200000000000000000000000000000000000000000000000000000000000000c43502a04f235b62e5748b48644ee16ccb0247e24ce9d4be4b7292c51af767500000514148efc8ab0dd2f10d7fc05eca9ddabcd5a806942babdcc481cda9bcdbb9272530a5b47d58f31de5b3ffb9263ac23c64abbf6364b95e5874709a332c6bf4fa7102"
+    }
+  ]
+}

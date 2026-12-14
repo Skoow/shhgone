@@ -9,6 +9,7 @@ mod effacement;
 mod emoji;
 mod error;
 mod groupe;
+mod identite;
 mod message;
 pub mod politique;
 mod stockage;
@@ -29,6 +30,10 @@ pub use groupe::{
     AJOUTS_MAX, ATTENTE_MAX, EXTENSION_NOM, EXTENSION_V4, Evenement, Identite, Rejoue, Salon,
     cle_publique_role, code_verification, extensions_nom, extensions_v4, identite_createur,
     nouvelle_identite,
+};
+pub use identite::{
+    CODE_SECURITE_CHIFFRES, Certificat, CleIdentite, ETIQUETTE_CERTIFICAT, TAILLE_CERTIFICAT,
+    certifier, code_securite, lire_certificat,
 };
 pub use message::{
     Activite, CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, ProfilSigne, RefPiece,

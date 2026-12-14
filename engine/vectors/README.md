@@ -166,6 +166,18 @@ Mêmes conventions que `v2.json` (hex minuscule, JSON à clés triées, 2 espace
 | `coffre_profil`, `coffre_prive` | « SHH-ACCT1 » ou « SHH-PROF1 » (9) ‖ `gen` (8, gros-boutiste) ‖ nonce (12) ‖ AES-256-GCM(`cle`, nonce, clair, AD = magie ‖ `h` ‖ `gen`) ; clair = longueur du JSON (4, gros-boutiste) ‖ JSON ‖ zéros, **de la taille exacte du palier** (4, 16, 64 ou 256 Kio : le plus petit qui contient 4 + JSON) ; coffre = palier + 45 octets ; clé de `cles` (`cles` : étiquette du cas) ; `blob` en entier pour les cas de 4 Kio, sinon `blob_len` et `blob_sha256`. |
 | `pseudo` | Entrée → `affiche_hex`, `p_canon_hex`, `reserve`, ou `pseudo_longueur` / `pseudo_caracteres` / `pseudo_ecritures` (cas de `engine/core/tests/support/pseudo.rs`). Règle de `shhdrop_core::texte`, la même que le salon (`salon-v3.json`, section `pseudo`, qui ramène les trois erreurs à `pseudo_invalide`). `p_canon` passe par le squelette UTS #39 : « m » devient « rn », d'où `adrnin` pour « admin ». **Monter la version d'`unicode-security` ou d'`unicode-normalization` change des `p_canon` déjà gardés en empreinte par le serveur** : à relire contre ces cas avant toute mise à jour. |
 
+# Identité du compte (`identite-v1.json`)
+
+Clé d'identité du compte, certificat d'appareil et code de sécurité (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §5). **Un seul auteur** : le moteur Rust (`engine/salon/tests/identite.rs`, `SHH_GEN_IDENTITE=1 cargo test -p shhdrop-salon --test identite`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas à partir de ses entrées (signature revérifiée sur l'énoncé écrit à part, code recalculé avec SHA-512 directement). Un certificat et deux codes ont été calculés par un programme indépendant (Python : `cryptography`, `hashlib`) et sont écrits dans le test, avec le cas 1 de la RFC 8032 §7.1. Mêmes conventions que `v2.json` (hex minuscule, clés triées, 2 espaces, LF final, `{ "error": … }`). Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/identite-v1/` + étiquette)). La construction exacte est rappelée dans `about`.
+
+| Clé | Contenu |
+|---|---|
+| `constants` | Étiquette signée « shhgone/v1/identite/appareil », taille du certificat (132), version (0), itérations (5 200) et longueur (60) du code. |
+| `cles` | `graine` (32) → `ik` (Ed25519, RFC 8032). |
+| `certificats` | `graine`, `appareil`, `jour` (u32) → `octets` = `ik` ‖ `appareil` ‖ `jour` (gros-boutiste) ‖ Ed25519(« shhgone/v1/identite/appareil » ‖ `ik` ‖ `appareil` ‖ `jour`) ; jours 0 et 2^32 − 1 compris. |
+| `refus` | `octets` → `certificat_invalide` : tailles fausses, bit changé dans chaque champ, `ik` d'un autre compte, `S` non canonique (`S` + `L`), `ik` de petit ordre (refusée par `verify_strict`, acceptée par une vérification simple), `ik` hors de la courbe. |
+| `codes` | `ik_a`, `ik_b` → `code` (60 chiffres) : par côté, h = 0x0000 ‖ ik puis 5 200 fois h = SHA-512(h ‖ ik), 30 premiers octets en 6 entiers de 40 bits gros-boutistes mod 100 000 sur 5 chiffres ; les deux côtés triés puis mis bout à bout (`code(a, b)` = `code(b, a)`). |
+
 ## Empreinte des fichiers (`v2-empreinte.json`)
 
 Extension facultative du manifeste v2 (spec §29.3) : champ `sha256` d'une entrée de fichier, 64 chiffres hexadécimaux minuscules, écrit après `clean`. `read` : manifestes et empreinte attendue à la lecture (`null` : ignorée) ; `write` : entrée et `manifest_json` exact. Lu par `engine/core/tests/empreinte.rs`. `v2.json` n'est pas modifié : sans empreinte, le manifeste reste identique octet pour octet.
