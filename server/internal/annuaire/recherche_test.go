@@ -393,22 +393,93 @@ func TestSuggestionsTri(t *testing.T) {
 	if got := strings.Join(b.suggerer(t, "rnar"), ","); got != "mar,mara,Marc,marco,maree" {
 		t.Fatal(got)
 	}
-	var plan []string
-	rows, err := b.db.Query("EXPLAIN QUERY PLAN "+sqlSuggestions, "rna", "rna{", "rna", SuggestionsMax)
+	// Plans : l'égal par annuaire_canon ; les autres dans l'ordre de l'index annuaire_suggestions,
+	// qu'il couvre, sans tri (lecture arrêtée au LIMIT, quel que soit le nombre de comptes).
+	if p := plan(t, b.db, sqlSuggestionEgale, "rnar"); !strings.Contains(p, "annuaire_canon (canon=?)") {
+		t.Fatal("égal :", p)
+	}
+	p := plan(t, b.db, sqlSuggestions, "rna", "rnar", "rnar{", SuggestionsMax)
+	if !strings.Contains(p, "USING COVERING INDEX annuaire_suggestions") || strings.Contains(p, "TEMP B-TREE") {
+		t.Fatal("suggestions :", p)
+	}
+}
+
+// plan : EXPLAIN QUERY PLAN de q, lignes jointes.
+func plan(t *testing.T, db *sql.DB, q string, args ...any) string {
+	t.Helper()
+	rows, err := db.Query("EXPLAIN QUERY PLAN "+q, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rows.Close()
+	var out []string
 	for rows.Next() {
 		var a, c, d int
 		var s string
 		if err := rows.Scan(&a, &c, &d, &s); err != nil {
 			t.Fatal(err)
 		}
-		plan = append(plan, s)
+		out = append(out, s)
 	}
-	rows.Close()
-	if !strings.Contains(strings.Join(plan, ";"), "annuaire_canon") {
-		t.Fatal("index annuaire_canon non utilisé :", plan)
+	return strings.Join(out, ";")
+}
+
+// Mêmes suggestions, dans le même ordre, que le tri complet d'avant (l'égal, puis les plus courts,
+// puis l'ordre alphabétique des minuscules) sur 400 pseudos tirés au hasard (casse, séparateurs,
+// sosies « m », « i », « 0 », « 1 ») et des débuts de 3 à 6 caractères.
+func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
+	const triComplet = `SELECT pseudo_affiche FROM annuaire WHERE canon >= ? AND canon < ?
+		ORDER BY canon <> ?, length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
+	b := nouveauBanc(t)
+	const alpha = "aAbeElLmMoO01iI-_"
+	vus := map[string]bool{}
+	var canons []string
+	for len(canons) < 400 {
+		var r [12]byte
+		rand.Read(r[:])
+		p := []byte("le")
+		for _, x := range r[:2+int(r[0])%8] {
+			p = append(p, alpha[int(x)%len(alpha)])
+		}
+		c, ok := compte.CanonPseudo(p)
+		if !ok || vus[string(c)] {
+			continue
+		}
+		vus[string(c)] = true
+		canons = append(canons, string(c))
+		b.inscrit(t, string(p), Trouvable, "", 1)
+	}
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Recherche, 30)
+	essais := 0
+	for _, c := range canons {
+		for n := 3; n <= 6 && n <= len(c) && essais < 30; n += 3 {
+			d := c[:n]
+			if !debutCanonique(d) {
+				continue
+			}
+			got, err := b.a.Suggerer(d, j[essais])
+			essais++
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows, err := b.db.Query(triComplet, d, d+"{", d, SuggestionsMax)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []string{}
+			for rows.Next() {
+				var p string
+				rows.Scan(&p)
+				want = append(want, p)
+			}
+			rows.Close()
+			if strings.Join(got, ",") != strings.Join(want, ",") {
+				t.Fatalf("%q : %v, attendu %v", d, got, want)
+			}
+		}
+	}
+	if essais < 20 {
+		t.Fatal("trop peu d'essais :", essais)
 	}
 }
 
@@ -497,22 +568,30 @@ func BenchmarkEmettreJetons(bm *testing.B) {
 	}
 }
 
-// BenchmarkSuggerer : POST /api/directory/suggest, début de 3 caractères commun à 1 000 entrées
-// « trouvables » (5 rendues) : jeton vérifié et dépensé, lecture par intervalle de l'index.
+// BenchmarkSuggerer : POST /api/directory/suggest sur 1 000 entrées « trouvables » de même début
+// de 3 caractères : « lea » (1 000 commencent par lui, 5 rendues) ; « leao » (aucune, pire cas :
+// toutes les entrées de début « lea » lues dans l'index, sans table). Jeton vérifié et dépensé.
 func BenchmarkSuggerer(bm *testing.B) {
 	b := nouveauBanc(bm)
 	for i := range 1000 {
 		b.inscrit(bm, nom("lea", i), Trouvable, "", 1)
 	}
-	var j [][]byte
-	for k := 0; k < bm.N; k += 30 {
-		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k), false), Recherche, 30)...)
-	}
-	bm.ResetTimer()
-	for i := range bm.N {
-		if p, err := b.a.Suggerer("lea", j[i]); len(p) != SuggestionsMax || err != nil {
-			bm.Fatal(len(p), err)
-		}
+	for _, c := range []struct {
+		nom, debut string
+		n          int
+	}{{"1000", "lea", SuggestionsMax}, {"aucune", "leao", 0}} {
+		bm.Run(c.nom, func(bm *testing.B) {
+			var j [][]byte
+			for k := 0; k < bm.N; k += 30 {
+				j = append(j, b.jetonsDe(bm, b.compte(bm, nom(c.nom+"b", int(numero.Add(1))), false), Recherche, 30)...)
+			}
+			bm.ResetTimer()
+			for i := range bm.N {
+				if p, err := b.a.Suggerer(c.debut, j[i]); len(p) != c.n || err != nil {
+					bm.Fatal(len(p), err)
+				}
+			}
+		})
 	}
 }
 

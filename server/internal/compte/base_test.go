@@ -53,7 +53,7 @@ func TestSchemaComptes(t *testing.T) {
 		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,table:bannis,table:bannis_passkeys," +
 		"table:comptes,table:comptes_pass,table:enveloppes,table:passkeys,table:sessions"
 	// Annuaire (schéma 12, messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:demandes_jour," +
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_suggestions,index:demandes_jour," +
 		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:kp"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)

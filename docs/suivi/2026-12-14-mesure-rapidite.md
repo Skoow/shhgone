@@ -235,8 +235,28 @@ Routes neuves, sans mesure d'avant ; toutes deux au-dessus de la cible de 2 ms :
 - **Jetons** : ≈ 2,9 ms par signature RSA-2048 (clé privée), le coût du protocole (RFC 9474) ; au plus
   50 jetons par compte et par jour, et les signatures simultanées sont bornées par les places de
   signature de l'annuaire (`paiement.NouvellesPlaces`). Accepté.
-- **Suggestions** : le tri (l'égal d'abord, puis les plus courts) lit toutes les entrées dont la forme
-  canonique commence par le début tapé ; le temps croît avec leur nombre (≈ 7,5 µs par entrée lue,
-  la dépense du jeton comptant ≈ 0,45 ms, section 8). Non corrigé ici : à décider avant l'ouverture
-  (piste : lire au plus quelques centaines d'entrées par l'index, ou exiger un début plus long quand
-  il y en a trop), signalé dans le rapport de la revue finale.
+- **Suggestions** : corrigé, voir la section 12.
+
+## 12. Suggestions sans tri (revue finale, seconde vague)
+
+Avant : le tri (l'égal d'abord, puis les plus courts, puis l'ordre alphabétique des minuscules) lisait
+toutes les entrées dont la forme canonique commence par le début tapé (≈ 7,5 µs par entrée). Après :
+l'égal par l'index `annuaire_canon`, puis les autres lus dans l'ordre d'un index qui les couvre,
+`annuaire_suggestions` (3 premiers caractères de la forme canonique, longueur du pseudo affiché,
+minuscules, forme canonique, pseudo affiché ; entrées « trouvables » seulement) : sans tri, lecture
+arrêtée au `LIMIT`. Même ordre et mêmes résultats que le tri complet
+(`TestSuggestionsMemeOrdreQueLeTriComplet`, 400 pseudos tirés au hasard) ; plan vérifié
+(`TestSuggestionsTri` : index couvrant, aucun `TEMP B-TREE`).
+`go test -run '^$' -bench 'Suggerer' -benchmem -count 3 ./internal/annuaire/`, 1 000 entrées de début
+« lea » :
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `Suggerer` avant (« lea », 1 000 qui commencent par lui) | 11 318 296 / 7 994 691 / 7 967 180 | 7 013 à 7 025 | 67 |
+| `Suggerer/1000` après (« lea ») | 502 562 / 581 121 / 574 564 | 7 518 à 7 522 | 80 |
+| `Suggerer/aucune` après (« leao » : aucune, pire cas) | 789 881 / 708 171 / 616 857 | 7 231 à 7 233 | 68 |
+
+Sous la cible de 2 ms ; l'essentiel du temps est la dépense du jeton (≈ 0,45 ms, section 8). Pire
+cas restant : un début de 4 caractères ou plus qu'aucune entrée ne prend, alors que beaucoup partagent
+ses 3 premiers caractères : ces entrées sont lues dans l'index seul (≈ 0,2 µs chacune ici), sans
+toucher la table.

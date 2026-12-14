@@ -82,13 +82,20 @@ func (s *Service) fiche(cond string, arg []byte) (*Fiche, error) {
 	return &f, nil
 }
 
-const sqlSuggestions = `SELECT pseudo_affiche FROM annuaire WHERE canon >= ? AND canon < ?
-	ORDER BY canon <> ?, length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
+const (
+	// sqlSuggestionEgale : le compte « trouvable » dont la forme canonique est le début tapé.
+	sqlSuggestionEgale = `SELECT pseudo_affiche FROM annuaire WHERE canon = ?`
+	// sqlSuggestions : les autres, lus dans l'ordre de l'index annuaire_suggestions (3 premiers
+	// caractères de la forme canonique, longueur, minuscules), qu'il couvre : sans tri, la lecture
+	// s'arrête au LIMIT quel que soit le nombre de comptes qui commencent par le début.
+	sqlSuggestions = `SELECT pseudo_affiche FROM annuaire WHERE substr(canon, 1, 3) = ? AND canon > ? AND canon < ?
+	ORDER BY length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
+)
 
 // Suggerer : au plus SuggestionsMax pseudos affichés de comptes « trouvables » dont la forme
 // canonique commence par debut (forme canonique, 3 caractères ou plus) : l'égal d'abord, puis les
-// plus courts, puis l'ordre alphabétique. Lecture par intervalle sur l'index annuaire_canon.
-// Refus : debut mal formé (ErrRequete, jeton non dépensé) ; jeton (ErrJeton).
+// plus courts, puis l'ordre alphabétique des minuscules. Refus : debut mal formé (ErrRequete, jeton
+// non dépensé) ; jeton (ErrJeton).
 func (s *Service) Suggerer(debut string, jeton []byte) ([]string, error) {
 	if !debutCanonique(debut) {
 		return nil, ErrRequete
@@ -96,15 +103,21 @@ func (s *Service) Suggerer(debut string, jeton []byte) ([]string, error) {
 	if err := s.jetons.depenser(Recherche, jeton); err != nil {
 		return nil, err
 	}
+	out := []string{}
+	var p string
+	switch err := s.db.QueryRow(sqlSuggestionEgale, debut).Scan(&p); {
+	case err == nil:
+		out = append(out, p)
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, err
+	}
 	// « { » suit « z » : toute forme canonique qui commence par debut est dans [debut, debut{).
-	rows, err := s.db.Query(sqlSuggestions, debut, debut+"{", debut, SuggestionsMax)
+	rows, err := s.db.Query(sqlSuggestions, debut[:3], debut, debut+"{", SuggestionsMax-len(out))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []string{}
 	for rows.Next() {
-		var p string
 		if err := rows.Scan(&p); err != nil {
 			return nil, err
 		}

@@ -149,6 +149,8 @@ var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
   CHECK((pseudo_affiche IS NULL) = (canon IS NULL) AND (pseudo_affiche IS NULL OR cle_recherche IS NOT NULL))) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS annuaire_cle_recherche ON annuaire(cle_recherche);
 CREATE INDEX IF NOT EXISTS annuaire_canon ON annuaire(canon);
+CREATE INDEX IF NOT EXISTS annuaire_suggestions ON annuaire(substr(canon, 1, 3), length(pseudo_affiche), lower(pseudo_affiche), canon, pseudo_affiche)
+  WHERE canon IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS annuaire_boite ON annuaire(boite);
 CREATE TABLE IF NOT EXISTS kp(
   h BLOB NOT NULL REFERENCES annuaire(h) ON DELETE CASCADE,
