@@ -248,13 +248,12 @@ connexion des boîtes.
 
 ## 12. Offres et paiement
 
-- **Gratuit** : tout ce qui touche à la confidentialité (messages, tous les minuteurs, groupes de 200, appels de
-  groupe à 8, fichiers 5 Go, 10 Go par jour).
-- **Confort** (payant, décision du 14 décembre) : sauvegarde chiffrée de l'historique ; plusieurs pseudos (3) ;
-  pseudo jetable qui expire ; thèmes, icône discrète, messages programmés, changer sa voix, traduction et vocal →
-  texte sur l'appareil ; dossiers et épingles illimités, réponse d'absence ; changement de pseudo à volonté.
-  Pas de « gros fichiers » payants : 5 Go par fichier pour tous (décision du 14 décembre). 4,99 € pour 30 jours, 39,99 € pour un an, sans renouvellement automatique.
-- Site : carte, Apple Pay, Google Pay par redirection vers Paddle ou Lemon Squeezy (vendeur officiel, TVA gérée) ;
+- **Gratuit** : tout ce qui touche à la confidentialité et à l'échange (messages, tous les minuteurs, groupes de
+  200, appels de groupe à 8, fichiers de 5 Go, 5 Go en attente par compte).
+- **Abonnement** (décision du 14 décembre) : 7,99 € pour 30 jours, 59 € pour un an, sans renouvellement
+  automatique. Contenu : voir `docs/suivi/2026-12-14-liste-a-faire.md` §5 (« Contenu final de l'abonnement »).
+- Site : carte, Apple Pay, Google Pay par redirection vers Paddle ou Lemon Squeezy (vendeur officiel, TVA gérée ;
+  pas de cryptomonnaie, OxaPay retiré le 14 décembre) ;
   apps : achat intégré Apple et Google. Le serveur ne garde que l'empreinte d'un pass anonyme (jetons aveugles).
 - **Règle du projet à changer** (décision du 14 décembre) : « le prestataire de paiement connaît l'acheteur
   (e-mail, pays, moyen de paiement) ; notre serveur jamais » ; le pass reste anonyme et n'est relié à aucun compte.

@@ -136,3 +136,9 @@ Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jou
   Net estimé après TVA, part Apple/Google (15 %) ou frais carte, et serveur : ≈ 5,6 à 5,8 € par mois au mensuel,
   ≈ 3,4 à 3,8 € par mois à l'année ; hors cotisations et impôts. Frais fixes ≈ 55 € par mois (serveurs 500 € par an).
   Risque signalé : prix au-dessus de Telegram Premium pour du confort ; taux d'abonnés à mesurer dès la sortie.
+- Contenu final de l'abonnement (14 décembre) : pseudo jetable ; changement de pseudo 1 fois par mois ; icône
+  discrète et thèmes ; changer sa voix et traduction sur le téléphone ; messages programmés, réponse d'absence,
+  dossiers et épingles illimités ; stickers et réactions animées exclusifs, badge « Soutien » facultatif ; profil
+  animé et bannière ; effets de message ; fond par discussion et réponses rapides ; appels+ (partage d'écran HD,
+  fond flou ou image en vidéo, calculés sur le téléphone). Pas de pseudos durables multiples. Rien de ce qui touche
+  à la confidentialité ou aux fichiers (5 Go en attente pour tous).
