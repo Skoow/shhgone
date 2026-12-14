@@ -173,6 +173,15 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   conversation après des mois sans activité, bloquer un contact, quitter une conversation,
   signalement d'une conversation durable, passes déjà vendus honorés. Page « Partages » : retrait
   proposé (en attente de la réponse du propriétaire).
+  Offres (14 décembre, proposition du propriétaire) : une offre gratuite avec tout (messagerie,
+  appels audio et vidéo, fichiers) et une seule offre payante pour le confort : plus de thèmes et
+  d'icônes de l'app, pseudo modifiable à volonté, minuteurs de 1 jour et 7 jours. Fichiers :
+  5 Go au plus par fichier, 10 Go par jour en gratuit ; un fichier s'efface au premier des deux :
+  fin du minuteur de son message, ou téléchargement. Points à trancher dans la conception : fichier
+  dans un groupe (effacé quand tous l'ont téléchargé, pas au premier) ; durée maximale d'un fichier
+  jamais ouvert ; comptes gratuits créés en nombre pour remplir le disque (limite à la création
+  des comptes, garde globale du disque) ; délai avant qu'un pseudo abandonné soit repris
+  (usurpation).
 - [ ] Couche post-quantique SFrame sur les appels : reportée à une prochaine version (décision du
   propriétaire, 9 décembre). Seulement si le choix marche dans TOUS les navigateurs (Brave, Firefox,
   Chrome, Safari, Edge ; PC, Mac, iPhone, Android) ; sinon, on ne la met pas. Conception à reprendre.
