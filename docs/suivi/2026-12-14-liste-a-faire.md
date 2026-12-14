@@ -32,6 +32,28 @@ Les décisions encore ouvertes sont posées au propriétaire avant tout dévelop
 10. Lancement : nouvel accueil, page « Partages » retirée, salons par lien retirés, conditions et confidentialité,
     fiches des magasins, publication de l'entité, de l'hébergeur et de la juridiction.
 
+Étape 2 de la messagerie : limites laissées par l'étape 1 (bibliothèque `web/src/contacts/contacts.ts`, tâche 8),
+chacune avec sa correction prévue :
+- Jetons émis juste avant d'être dépensés : le serveur peut relier une recherche ou une demande au compte par
+  l'heure (et l'IP), comme l'écart S16 des offres. Correction : lot obtenu à une heure tirée au hasard, gardé
+  chiffré sur l'appareil, dépensé plus tard.
+- Clé de jetons signée par la clé de l'annuaire : un serveur qui détient cette clé peut signer une clé propre à un
+  compte et relier émission et dépense. Correction : clé de l'annuaire épinglée (apps, coffre privé) et clés vues
+  par jour gardées sur l'appareil, une clé différente pour un jour déjà vu refusée.
+- Relève d'un seul lot : les demandes pas encore tranchées n'étant pas acquittées, au-delà d'un lot les plus
+  récentes restent cachées jusqu'aux décisions. Correction : relire après acquittement, ou pagination côté serveur.
+- État de l'appareil en mémoire seulement (identité d'appareil et clés privées des KeyPackages, conversations,
+  jetons, empreintes vues) : une page rechargée republie des KeyPackages neufs et perd les demandes faites pour les
+  anciens. Correction : état chiffré sur l'appareil (clé non extractible), comme la session du compte.
+- Après un rechargement, deux contacts ne peuvent pas refaire leur conversation : la demande arrive d'une `IK` déjà
+  contact, jetée comme « déjà vue ». Correction : état MLS gardé (point précédent) et, pour un changement
+  d'appareil, une reprise prévue par la conception (pas une nouvelle demande).
+- Demandes croisées (chacun envoie avant d'avoir vu celle de l'autre) : deux groupes, l'un des deux côtés garde le
+  mauvais. Correction : règle de départage (la demande de la plus petite `IK` gagne, l'autre est abandonnée).
+- Demande refusée : l'expéditeur, qui n'en sait rien, ne peut pas en renvoyer une dans la même page
+  (`deja_demande`) ; il le peut après un rechargement. Correction : conversation sortante abandonnée après un délai
+  ou par « Annuler la demande ».
+
 ## 4. Exigences tirées des enquêtes (primordial)
 - Aucun message perdu : accusé de dépôt, renvoi automatique, état « pas encore remis ».
 - État MLS qui reprend après une coupure, prouvé par un test qui tue l'app pendant un commit.

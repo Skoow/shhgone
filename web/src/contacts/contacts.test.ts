@@ -195,6 +195,13 @@ async function compte(srv: FauxServeur, pseudo: string, niveau: "trouvable" | "c
   return { c, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik) };
 }
 
+/** Même compte dans une nouvelle page : mémoire vide, même coffre, inscription refaite. */
+async function rouvrir(srv: FauxServeur, x: Compte, pseudo: string): Promise<Compte> {
+  const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir(pseudo), coffre: x.coffre, pseudo: () => pseudo });
+  await c.inscrireAnnuaire("trouvable");
+  return { ...x, c };
+}
+
 const boiteDe = (srv: FauxServeur, pseudo: string) => srv.ficheDe(pseudo).boite;
 
 describe("inscription à l'annuaire", () => {
@@ -261,6 +268,13 @@ describe("recherche", () => {
     expect(srv.journal).not.toContain("POST directory/tokens");
   });
 
+  it("réserve vide, recherches simultanées : un seul remplissage", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await Promise.all([a.c.chercher("alice"), a.c.chercher("alice"), a.c.chercher("alice")]);
+    expect(srv.journal.filter((x) => x === "POST directory/tokens")).toHaveLength(1);
+  });
+
   it("suggestions : 300 ms après la frappe, une requête par rafale, rien sous 3 caractères", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
@@ -299,6 +313,8 @@ describe("demande, relève et décisions", () => {
     expect(new TextDecoder().decode(b.c.recevoir(a.ik(), a.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
     expect(a.c.codeSecurite(b.ik())).toBe(b.c.codeSecurite(a.ik()));
     expect(() => a.c.codeSecurite(a.ik())).toThrow("meme_compte");
+    await expect(a.c.envoyerDemande((await a.c.chercher("alice"))!, "")).rejects.toThrow("meme_compte");
+    await expect(b.c.envoyerDemande((await b.c.chercher("alice"))!, "")).rejects.toThrow("deja_demande");
     // Rien de la demande en clair chez le serveur.
     expect(srv.corps.join("")).not.toContain("Salut Bob");
   });
@@ -312,11 +328,12 @@ describe("demande, relève et décisions", () => {
     await b.c.refuser(r1!);
     expect(srv.journal.slice(avant)).toEqual(["coffre", "POST requests/B/ack"]);
     expect(b.coffre.valeur.refuses).toEqual([hex(a.ik())]);
-    const [r2] = await demander(srv, a, "bob", b);
+    // Une demande en cours par contact et par page : la suivante vient d'une autre page.
+    const [r2] = await demander(srv, await rouvrir(srv, a, "alice"), "bob", b);
     expect(r2!.sorte).toBe("seconde");
     await b.c.bloquer(r2!);
     expect(b.coffre.valeur).toMatchObject({ bloques: [hex(a.ik())], refuses: [] });
-    expect(await demander(srv, a, "bob", b)).toEqual([]);
+    expect(await demander(srv, await rouvrir(srv, a, "alice"), "bob", b)).toEqual([]);
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
   });
 
@@ -336,11 +353,56 @@ describe("demande, relève et décisions", () => {
     srv.copier(boiteDe(srv, "bob"));
     await b.c.accepter(l[0]!);
     // Autre session de B (empreintes oubliées) : la copie restante vient d'un contact.
-    const b2 = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("bob"), coffre: b.coffre, pseudo: () => "bob" });
-    await b2.inscrireAnnuaire("trouvable");
-    expect(await b2.releverDemandes()).toEqual([]);
+    expect(await (await rouvrir(srv, b, "bob")).c.releverDemandes()).toEqual([]);
     expect(b.coffre.valeur.contacts).toHaveLength(1);
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
+  });
+
+  it("deux demandes du même compte : seconde refusée dans la page ; d'une autre page, seule la plus récente reste, acceptée, conversation dans les deux sens", async () => {
+    const srv = new FauxServeur();
+    const a1 = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await a1.c.envoyerDemande((await a1.c.chercher("bob"))!, "un");
+    await expect(a1.c.envoyerDemande((await a1.c.chercher("bob"))!, "deux")).rejects.toThrow("deja_demande");
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
+    expect(await b.c.releverDemandes()).toMatchObject([{ message: "un" }]);
+    const a2 = await rouvrir(srv, a1, "alice");
+    await a2.c.envoyerDemande((await a2.c.chercher("bob"))!, "trois");
+    const l = await b.c.releverDemandes();
+    expect(l).toMatchObject([{ message: "trois", sorte: "nouvelle" }]);
+    expect(srv.depots.get(boiteDe(srv, "bob"))!.map((x) => x.n)).toEqual([l[0]!.n]);
+    await b.c.accepter(l[0]!);
+    expect(await b.c.releverDemandes()).toEqual([]);
+    const t = new TextEncoder();
+    expect(new TextDecoder().decode(a2.c.recevoir(b.ik(), b.c.envoyer(a2.ik(), t.encode("bonjour"))))).toBe("bonjour");
+    expect(new TextDecoder().decode(b.c.recevoir(a2.ik(), a2.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
+  });
+
+  it("demande du même compte pendant une décision : ni montrée ni acquittée, puis jetée (déjà contact)", async () => {
+    const srv = new FauxServeur();
+    const a1 = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const [r] = await demander(srv, a1, "bob", b);
+    const ecrire = b.coffre.ecrire.bind(b.coffre);
+    let lacher!: () => void;
+    b.coffre.ecrire = async (p) => {
+      await new Promise<void>((x) => (lacher = x));
+      return ecrire(p);
+    };
+    const acceptee = b.c.accepter(r!);
+    await expect(b.c.accepter(r!)).rejects.toThrow("demande_inconnue");
+    const a2 = await rouvrir(srv, a1, "alice");
+    await a2.c.envoyerDemande((await a2.c.chercher("bob"))!, "encore");
+    expect(await b.c.releverDemandes()).toEqual([]);
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(2);
+    b.coffre.ecrire = ecrire;
+    lacher();
+    await acceptee;
+    expect(await b.c.releverDemandes()).toEqual([]);
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
+    expect(b.coffre.valeur.contacts).toHaveLength(1);
+    const t = new TextEncoder();
+    expect(new TextDecoder().decode(b.c.recevoir(a1.ik(), a1.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
   });
 
   it("entrée signée invalide : « non vérifié », la demande reste et s'accepte", async () => {

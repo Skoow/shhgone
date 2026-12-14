@@ -18,7 +18,7 @@ export type Sorte = "recherche" | "demande";
 export type Niveau = "trouvable" | "code" | "introuvable";
 /** Réponse de la recherche ou du QR : de quoi sceller une demande pour ce compte. */
 export type Fiche = { ik: Bytes; cleDemandes: Bytes; certCle: Bytes; boite: Bytes; kp: Bytes };
-export type CleJetons = { jour: number; sorte: Sorte; spki: Bytes; sig: Bytes };
+type CleJetons = { jour: number; sorte: Sorte; spki: Bytes; sig: Bytes };
 
 const invalide = () => new Error("reponse_invalide");
 const JOUR_MS = 86_400_000;

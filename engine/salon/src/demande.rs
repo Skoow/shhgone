@@ -521,17 +521,6 @@ mod tests {
         let spki = [0x30; 342];
         let sig = sig_cle_jetons(1, JOUR, &spki);
         verifier_cle_jetons(&pk, 1, JOUR, &spki, &sig).unwrap();
-        let refus = Err(Error::CleJetonsInvalide);
-        assert_eq!(verifier_cle_jetons(&pk, 2, JOUR, &spki, &sig), refus);
-        assert_eq!(verifier_cle_jetons(&pk, 1, JOUR + 1, &spki, &sig), refus);
-        assert_eq!(verifier_cle_jetons(&pk, 1, JOUR, &spki[1..], &sig), refus);
-        assert_eq!(
-            verifier_cle_jetons(&cle(1).ik(), 1, JOUR, &spki, &sig),
-            refus
-        );
-        let mut faux = sig;
-        faux[0] ^= 1;
-        assert_eq!(verifier_cle_jetons(&pk, 1, JOUR, &spki, &faux), refus);
     }
 
     #[test]

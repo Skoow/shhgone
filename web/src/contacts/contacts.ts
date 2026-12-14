@@ -9,12 +9,19 @@
 //   reste), puis rejoindreConversation avec l'`ik` de la demande ; rien n'est rendu avant ;
 // - le coffre est écrit avant l'accusé de relève (ack) ; un ack perdu laisse le dépôt, reconnu à la
 //   relève suivante (empreinte vue, ou `ik` déjà contact, refusée ou bloquée).
-// Secrets : la graine d'identité, `s_boite` et le secret du QR ne vivent que dans le coffre privé
-// (et, le temps d'un appel, dans le moteur) ; rien n'est journalisé.
-// Étape 1, en mémoire seulement (persistance : étape 2) : l'identité d'appareil (clés privées des
-// KeyPackages publiés), les conversations, les jetons et les empreintes vues. Une page rechargée
-// refait inscrireAnnuaire (KeyPackages neufs) ; un Welcome fait pour les KeyPackages d'avant ne
-// s'ouvre plus (dépôt effacé à la relève).
+// Secrets : la graine d'identité et le secret du QR ne quittent jamais l'appareil ; `s_boite` part
+// seulement vers le serveur, comme preuve de propriété de la boîte (PUT /entry, relevé, effacement).
+// Ils ne vivent que dans le coffre privé (et, le temps d'un appel, dans le moteur) ; rien n'est
+// journalisé.
+// Une demande en cours par contact : une seconde vers la même `ik` est refusée (`deja_demande`), et
+// la relève ne garde que la plus récente demande authentifiée de chaque `ik`.
+// Limites de l'étape 1 (docs/suivi/2026-12-14-liste-a-faire.md, §3, étape 2) :
+// - en mémoire seulement : l'identité d'appareil (clés privées des KeyPackages publiés), les
+//   conversations, les jetons et les empreintes vues. Une page rechargée refait inscrireAnnuaire
+//   (KeyPackages neufs) ; un Welcome fait pour les KeyPackages d'avant ne s'ouvre plus (dépôt
+//   effacé à la relève) ; deux contacts ne peuvent pas refaire leur conversation (« IK déjà
+//   contact » : deja_vue) ;
+// - jetons émis juste avant d'être dépensés (remplir) ; relève d'un seul lot (releverDemandes).
 // L'identité reste une graine du coffre passée au moteur à chaque appel (copie effacée dans le
 // module) : une poignée ne l'effacerait pas plus tôt, le coffre ouvert la garde en JavaScript.
 import type { Net } from "../account/api";
@@ -61,7 +68,7 @@ function refus(e: unknown, ...codes: string[]): void {
   if (!(e instanceof Error && codes.includes(e.message))) throw e;
 }
 
-type Attente = { recue: DemandeRecue; conversation: Conversation; preuve: Uint8Array | null };
+type Attente = { recue: DemandeRecue; conversation: Conversation; preuve: Uint8Array | null; enCours?: boolean };
 
 export type Contacts = Awaited<ReturnType<typeof ouvrirContacts>>;
 
@@ -75,6 +82,8 @@ export async function ouvrirContacts(d: Deps) {
   const jetons: Record<api.Sorte, Bytes[]> = { recherche: [], demande: [] };
   const vues = new Set<string>();
   const attente = new Map<number, Attente>();
+  /** Remplissage en cours de chaque sorte de jetons (partagé par les dépenses simultanées). */
+  const remplissage: Partial<Record<api.Sorte, Promise<void>>> = {};
   const conversations = new Map<string, Conversation>();
 
   const cleServeur = () =>
@@ -89,12 +98,25 @@ export async function ouvrirContacts(d: Deps) {
     return unhex(v);
   }
 
+  function monIk(): Uint8Array {
+    const g = secret("identite");
+    try {
+      return M.ikIdentite(g);
+    } finally {
+      g.fill(0);
+    }
+  }
+
   function moi(): IdentiteCompte {
     if (id === undefined) throw new Error("identite_absente");
     return id;
   }
 
-  /** Lot de jetons d'une sorte, sous la clé du jour du serveur signée par la clé de l'annuaire. */
+  /**
+   * Lot de jetons d'une sorte, sous la clé du jour du serveur signée par la clé de l'annuaire.
+   * Limite (étape 2) : émis juste avant la dépense, le serveur peut relier une recherche au compte
+   * par l'heure.
+   */
   async function remplir(s: api.Sorte): Promise<void> {
     const [k, { emetteur, cles }] = await Promise.all([cleServeur(), api.clesJetons(d.net)]);
     // Émetteur épinglé à l'hôte du site (comme les jetons des offres, paiement/api.ts).
@@ -116,7 +138,10 @@ export async function ouvrirContacts(d: Deps) {
 
   /** `f` avec un jeton de la sorte `s` ; jeton refusé (périmé) : la réserve est jetée. */
   async function depenser<T>(s: api.Sorte, f: (j: Bytes) => Promise<T>): Promise<T> {
-    while (jetons[s].length === 0) await remplir(s);
+    while (jetons[s].length === 0)
+      await (remplissage[s] ??= remplir(s).finally(() => {
+        remplissage[s] = undefined;
+      }));
     try {
       return await f(jetons[s].shift()!);
     } catch (e) {
@@ -126,19 +151,20 @@ export async function ouvrirContacts(d: Deps) {
   }
 
   /**
-   * Décision sur la demande `n` : retirée de l'attente (une seule décision à la fois), coffre
-   * écrit (`patch`), puis accusé de relève ; si le coffre n'est pas écrit, elle reste en attente.
+   * Décision sur la demande `n` (une seule à la fois) : coffre écrit (`patch`), puis retirée de
+   * l'attente ; l'appelant envoie ensuite l'accusé. Pendant l'écriture, elle reste en attente
+   * (jamais relevée de nouveau ni acquittée) ; si le coffre n'est pas écrit, rien ne change.
    */
   async function trancher(n: number, patch: (x: Attente, ik: string) => (p: CoffrePrive) => CoffrePrive): Promise<Attente> {
     const x = attente.get(n);
-    if (x === undefined) throw new Error("demande_inconnue");
-    attente.delete(n);
+    if (x === undefined || x.enCours) throw new Error("demande_inconnue");
+    x.enCours = true;
     try {
       await d.coffre.ecrire(patch(x, hex(x.recue.ik)));
-    } catch (e) {
-      attente.set(n, x);
-      throw e;
+    } finally {
+      x.enCours = false;
     }
+    attente.delete(n);
     return x;
   }
 
@@ -167,9 +193,13 @@ export async function ouvrirContacts(d: Deps) {
     }
   }
 
-  async function acquitter(ns: number[]): Promise<void> {
-    const s = secret("boite");
-    await api.acquitter(d.net, M.boiteDemandes(s), s, ns);
+  /** Accusé de relève des dépôts `ns` (coffre déjà écrit) ; `s` est effacé ensuite. */
+  async function acquitter(ns: number[], s = secret("boite"), b = M.boiteDemandes(s)): Promise<void> {
+    try {
+      await api.acquitter(d.net, b, s, ns);
+    } finally {
+      s.fill(0);
+    }
   }
 
   return {
@@ -242,11 +272,14 @@ export async function ouvrirContacts(d: Deps) {
       return { ...f, secretQr: q.secret };
     },
 
-    /** Demande de contact (message : une ligne, 200 graphèmes, sans lien) ; la conversation est gardée. */
+    /**
+     * Demande de contact (message : une ligne, 200 graphèmes, sans lien) ; la conversation est
+     * gardée. Vers soi : `meme_compte` ; conversation déjà ouverte avec ce compte : `deja_demande`.
+     */
     async envoyerDemande(f: Resultat, message: string): Promise<void> {
-      const g = secret("identite");
-      const ik = M.ikIdentite(g);
-      g.fill(0);
+      const ik = monIk();
+      if (egal(ik, f.ik)) throw new Error("meme_compte");
+      if (conversations.has(hex(f.ik))) throw new Error("deja_demande");
       const entree = d.coffre.valeur.entree;
       const { conversation, welcome } = M.creerConversation(moi(), f.kp, f.ik);
       try {
@@ -257,13 +290,15 @@ export async function ouvrirContacts(d: Deps) {
         conversation.free();
         throw e;
       }
-      conversations.get(hex(f.ik))?.free();
       conversations.set(hex(f.ik), conversation);
     },
 
     /**
      * Demandes en attente d'une décision : celles de la boîte, authentifiées (règles : regles.ts),
-     * et celles déjà rendues. Bloquées, déjà vues, illisibles ou au Welcome refusé : effacées.
+     * et celles déjà rendues. Bloquées, déjà vues, illisibles, au Welcome refusé ou remplacées
+     * par une demande plus récente du même compte : effacées. Celle d'un compte dont une demande
+     * est en cours de décision attend la relève suivante.
+     * Limite (étape 2) : un seul lot du serveur ; au-delà, les plus récentes attendent les décisions.
      */
     async releverDemandes(): Promise<DemandeRecue[]> {
       const nous = moi();
@@ -271,7 +306,8 @@ export async function ouvrirContacts(d: Deps) {
       const g = secret("identite");
       const s = secret("boite");
       try {
-        const { depots, jour: j } = await api.relever(d.net, M.boiteDemandes(s), s);
+        const b = M.boiteDemandes(s);
+        const { depots, jour: j } = await api.relever(d.net, b, s);
         jour = j;
         const jeter: number[] = [];
         // Empreinte retenue une fois la demande jugée : une erreur imprévue la laisse à relever.
@@ -293,18 +329,25 @@ export async function ouvrirContacts(d: Deps) {
             jeter.push(n);
             continue;
           }
+          const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
+          if (avant?.enCours) continue;
           const a = authentifier(nous, dem, k);
           vues.add(empreinte);
           if (a === null) {
             jeter.push(n);
             continue;
           }
+          if (avant !== undefined) {
+            avant.conversation.free();
+            attente.delete(avant.recue.n);
+            jeter.push(avant.recue.n);
+          }
           const qr = d.coffre.valeur.qr;
           const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr);
           attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr });
         }
-        if (jeter.length > 0) await api.acquitter(d.net, M.boiteDemandes(s), s, jeter);
-        return [...attente.values()].map((x) => x.recue);
+        if (jeter.length > 0) await acquitter(jeter, s, b);
+        return [...attente.values()].filter((x) => !x.enCours).map((x) => x.recue);
       } finally {
         g.fill(0);
         s.fill(0);
@@ -317,11 +360,11 @@ export async function ouvrirContacts(d: Deps) {
      */
     async accepter(r: DemandeRecue): Promise<void> {
       const nouveau = hex(tirer(16));
-      const x = await trancher(r.n, (x, k) => (p) => {
-        const qr = x.preuve !== null && p.qr !== undefined && M.verifierPreuveQr(unhex(p.qr), x.recue.ik, x.preuve);
+      const x = await trancher(r.n, (a, k) => (p) => {
+        const qr = a.preuve !== null && p.qr !== undefined && M.verifierPreuveQr(unhex(p.qr), a.recue.ik, a.preuve);
         return {
           ...p,
-          contacts: [...(p.contacts ?? []).filter((c) => c.ik !== k), { ik: k, pseudo: x.recue.pseudo ?? "", verifie: qr, depuis: jour }],
+          contacts: [...(p.contacts ?? []).filter((c) => c.ik !== k), { ik: k, pseudo: a.recue.pseudo ?? "", verifie: qr, depuis: jour }],
           refuses: p.refuses?.filter((i) => i !== k),
           qr: qr ? nouveau : p.qr,
         };
@@ -346,9 +389,7 @@ export async function ouvrirContacts(d: Deps) {
 
     /** Code de sécurité avec un contact (60 chiffres) ; jamais avec sa propre `IK` des deux côtés. */
     codeSecurite(ik: Uint8Array): string {
-      const g = secret("identite");
-      const nous = M.ikIdentite(g);
-      g.fill(0);
+      const nous = monIk();
       if (egal(nous, ik)) throw new Error("meme_compte");
       return M.codeSecurite(nous, ik);
     },
