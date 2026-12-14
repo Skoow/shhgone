@@ -176,3 +176,40 @@ sur le disque) ; une fois par lot relevé, par l'appareil du destinataire.
 Clés de jetons : signer les 16 clés à chaque appel coûtait 230 fois plus sur une route sans session ni
 limite ; la signature est maintenant faite une fois, quand la clé est lue ou tirée, et gardée avec
 elle. Cible : rester sous 2 ms sur cette machine.
+
+## 10. Messagerie, étape 1 : bilan final (tâche 9)
+
+Tailles : `node scripts/check-dist.mjs` après `npm run build` (sans compte) et après
+`SHH_SITE_COMPTES=1 npm run build` (production), octets brotli des `.br` du build, au commit de la
+tâche 9 (aucun code du site modifié par elle : tests seulement). Avant : mesure de départ (section 1,
+commit `02225c16`).
+
+| Fichier | Avant | Après | Écart |
+|---|---:|---:|---:|
+| `assets/salon-*.wasm` (production) | 486 187 | 503 870 | + 17 683 (+ 3,6 %) |
+| `assets/index-*.js` (production) | 203 070 | 203 290 | + 220 |
+| `assets/index-*.js` (sans compte) | 89 339 | 89 648 | + 309 |
+| `assets/AppShell-*.js` (production) | 86 338 | 86 358 | + 20 |
+| `assets/engine-*.wasm` | 150 790 | 150 790 | 0 |
+| `assets/jetons-*.wasm` | 55 949 | 55 949 | 0 |
+
+Le module du salon porte les contacts (identité, demandes, QR, conversations à deux, clés de jetons
+signées) : + 9 200 à la tâche 4, + 5 852 depuis (vérification des clés de jetons, conversations
+liées). Il n'est lu qu'au premier besoin ; aucun morceau du build ne contient la bibliothèque des
+contacts (`scellerDemande`, `ouvrirDemande`, `directory/search` : absents), qu'aucun écran n'importe
+encore.
+
+Routes neuves du serveur (bancs Go des sections 7 à 9, sans la pile HTTP, base sur disque) :
+
+| Route | Temps par opération |
+|---|---:|
+| `PUT /api/directory/entry` (`EcrireEntree`) | ≈ 0,74 ms |
+| `POST /api/directory/search` (`Recherche`) | ≈ 0,45 ms |
+| `POST /api/requests/{boite}` (`Depot`) | ≈ 1,3 ms |
+| `POST /api/requests/{boite}/read`, lot plein (`Releve`) | ≈ 0,64 ms (avant : 0,89 ms) |
+| `POST /api/requests/{boite}/ack`, lot plein (`Acquitter`) | ≈ 2,4 ms (au-dessus de la cible, accepté : `secure_delete`) |
+| `GET /api/directory/token-keys` (`Cles`) | ≈ 1,7 µs (avant : 355 µs signée à chaque appel) |
+
+Toutes sous la cible de 2 ms sauf l'effacement d'un lot plein (section 9). Bout en bout
+(`web/e2e/contacts.test.ts`, vrai binaire) : 4 inscriptions (dont 3,1 s d'attente ALTCHA chacune),
+recherches, suggestions, QR, 5 demandes et leurs décisions en 14,7 s sur cette machine.
