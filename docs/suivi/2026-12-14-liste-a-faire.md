@@ -147,3 +147,6 @@ Fichiers (14 décembre, idée du propriétaire, remplace « 10 Go / 5 Go par jou
   cas d'abus. Jamais vendue (usurpations de X).
 - Offrir l'abonnement (14 décembre) : 1 mois ou 1 an pour un contact, par code à usage unique (le serveur ne sait
   pas qui offre à qui). Pas de formule famille ni de stickers à l'unité.
+- Plan de l'étape 1 validé (14 décembre) ; un agent par tâche, relu par un autre.
+- Taille du site (14 décembre, remplace D42-112) : « ne mets pas de taille inutile » ; plafond bloquant dans la CI
+  = mesure de départ + 10 %, relevé seulement par décision écrite.
