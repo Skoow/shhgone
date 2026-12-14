@@ -111,9 +111,9 @@ func nouvelleIdentite() identite {
 }
 
 func (id identite) ecriture(pseudo string, n Niveau, code string) Ecriture {
-	var boite [16]byte
-	rand.Read(boite[:])
-	e := Ecriture{Pseudo: []byte(pseudo), IK: id.ik, CleDemandes: id.cle, CertCle: id.cert, Boite: boite, Niveau: n}
+	var sb [32]byte
+	rand.Read(sb[:])
+	e := Ecriture{Pseudo: []byte(pseudo), IK: id.ik, CleDemandes: id.cle, CertCle: id.cert, SBoite: sb, Niveau: n}
 	if code != "" {
 		e.Code = []byte(code)
 	}
@@ -183,7 +183,8 @@ func TestEntreeNiveaux(t *testing.T) {
 		}
 	}
 	// Pseudo : celui du compte (casse ignorée, comme p_exact), jamais un sosie ni un autre.
-	if _, err := b.a.EcrireEntree(h, id.ecriture("LE-A", Trouvable, "")); err != nil {
+	pose := id.ecriture("LE-A", Trouvable, "")
+	if _, err := b.a.EcrireEntree(h, pose); err != nil {
 		t.Error("casse :", err)
 	}
 	for _, p := range []string{"Lea", "le_a", "bob", "Le-a "} {
@@ -202,12 +203,12 @@ func TestEntreeNiveaux(t *testing.T) {
 	if _, err := b.a.EcrireEntree(inconnu, id.ecriture("Le-a", Trouvable, "")); !errors.Is(err, compte.ErrSession) {
 		t.Error("compte inconnu :", err)
 	}
-	// Boîte d'un autre compte : refusée, rien n'est écrit.
+	// Boîte d'un autre compte (même s_boite) : refusée, rien n'est écrit.
 	e3 := nouvelleIdentite().ecriture("Bob", Introuvable, "")
 	var boite []byte
 	b.db.QueryRow(`SELECT boite FROM annuaire WHERE h=?`, h[:]).Scan(&boite)
-	e3.Boite = [16]byte(boite)
-	if _, err := b.a.EcrireEntree(h2, e3); !errors.Is(err, ErrBoitePrise) {
+	e3.SBoite = pose.SBoite
+	if _, err := b.a.EcrireEntree(h2, e3); !errors.Is(err, ErrBoitePrise) || [16]byte(boite) != Boite(pose.SBoite) {
 		t.Error("boîte prise :", err)
 	}
 	// Effacer : l'entrée et ses KeyPackages partent ; effacer deux fois ne fait rien.

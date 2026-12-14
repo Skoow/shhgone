@@ -6,7 +6,7 @@
 // canonique) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
 // propriétaire du 14 décembre) ; aux autres niveaux, seulement p_empreinte et p_exact du compte ;
 // ni code, ni secret. Recherche, suggestions, jetons et clé par boîte (QR) : jetons.go,
-// recherche.go ; boîte de demandes : tâche 7.
+// recherche.go ; boîte de demandes : boites.go.
 package annuaire
 
 import (
@@ -44,7 +44,7 @@ type Ecriture struct {
 	IK          [32]byte
 	CleDemandes []byte // TailleCleDemandes octets
 	CertCle     [64]byte
-	Boite       [16]byte
+	SBoite      [32]byte // secret de la boîte de demandes : le serveur en garde Boite(SBoite), jamais lui
 	Niveau      Niveau
 	Code        []byte // 4 chiffres ASCII au niveau AvecCode, nil sinon
 }
@@ -78,8 +78,9 @@ func NewService(c Config) (*Service, error) {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &Service{db: c.DB, cles: c.Cles, sig: NouveauSignataire(c.Cles.Annuaire), lim: c.Limites, now: c.Now,
-		jetons: &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, places: paiement.NouvellesPlaces()}}, nil
+	sig := NouveauSignataire(c.Cles.Annuaire)
+	return &Service{db: c.DB, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
+		jetons: &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, places: paiement.NouvellesPlaces()}}, nil
 }
 
 // Cle : clé publique Ed25519 qui signe les entrées (GET /api/directory/key).
@@ -136,7 +137,7 @@ func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 		if err != nil {
 			return err
 		}
-		l := ligne{h: h, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: e.Boite, jour: jour * jourS}
+		l := ligne{h: h, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jour: jour * jourS}
 		if e.Niveau != Introuvable {
 			cr, err := s.cles.EmpreinteRecherche(canon, e.Code)
 			if err != nil {

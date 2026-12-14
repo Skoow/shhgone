@@ -128,6 +128,11 @@ CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h);
 // et par sorte (1 recherche, 2 demande), effacée après le lendemain ; jamais sauvegardée
 // (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
 // avec le jour, deux jours (internal/annuaire/jetons.go).
+// demandes : demandes de contact scellées déposées dans la boîte d'une entrée (boite), gardées
+// telles quelles (TailleDemande octets, que le serveur ne sait pas ouvrir) avec un numéro tiré au
+// hasard (n, moins de 2^53 : entier exact en JSON) et le jour du dépôt ; DemandesParBoite au plus
+// par boîte ; effacées par l'appareil, à DemandesJours jours (Effacer) ou avec l'entrée, et
+// suivent la boîte quand l'entrée en change (cascade). Ni expéditeur, ni heure, ni s_boite.
 var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
   h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE CHECK(` + blobN("h", 16) + `),
   cle_recherche BLOB CHECK(cle_recherche IS NULL OR (` + blobN("cle_recherche", 32) + `)),
@@ -156,7 +161,13 @@ CREATE TABLE IF NOT EXISTS annuaire_cles(
   PRIMARY KEY(jour, sorte)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS annuaire_depenses(
   h BLOB PRIMARY KEY CHECK(` + blobN("h", 32) + `),
-  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `)) WITHOUT ROWID`
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS demandes(
+  boite BLOB NOT NULL REFERENCES annuaire(boite) ON DELETE CASCADE ON UPDATE CASCADE,
+  n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND ` + fmt.Sprint(int64(1)<<53-1) + `),
+  blob BLOB NOT NULL CHECK(` + blobN("blob", TailleDemande) + `),
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
+  PRIMARY KEY(boite, n)) WITHOUT ROWID`
 
 // KeyPackages de l'annuaire : au plus KPMax par compte ; taille d'un KeyPackage MLS de la suite
 // 0x004E (2 780 octets mesurés le 14 décembre) : au moins les deux clés X-Wing (clé d'init et
@@ -166,6 +177,15 @@ const (
 	KPMax       = 20
 	KPTailleMin = 2 * 1216
 	KPTailleMax = 4096
+)
+
+// Boîte de demandes : demande scellée de TailleDemande octets pile (TAILLE_DEMANDE du moteur,
+// engine/salon/src/demande.rs), DemandesParBoite au plus par boîte (une boîte ne remplit pas le
+// disque : 3,1 Mio au plus), gardée DemandesJours jours.
+const (
+	TailleDemande    = 16384
+	DemandesParBoite = 200
+	DemandesJours    = 30
 )
 
 // colonnePExact : empreinte à clé du pseudo exact (affiché, casse comprise ; D42-61), NULL pour
@@ -246,8 +266,8 @@ func coffreCheck(col string) string {
 // colonne comptes.compte_des (ancienneté, remise à zéro par un signalement) supprimée ; elle ne
 // servait qu'à l'ancienneté, qui ne changeait plus rien (D42-94) et n'est plus montrée
 // (retirerAnciennete). cree_jour reste : il sert à d'autres fins.
-// 12 (messagerie étape 1, 14 décembre) : tables annuaire, kp, annuaire_cles et annuaire_depenses
-// (ddlAnnuaire), créées vides ; un binaire d'avant ne remettrait pas cle_recherche à NULL au
+// 12 (messagerie étape 1, 14 décembre) : tables annuaire, kp, annuaire_cles, annuaire_depenses et
+// demandes (ddlAnnuaire), créées vides ; un binaire d'avant ne remettrait pas cle_recherche à NULL au
 // changement de pseudo : refusé par ErrBasePlusRecente.
 const VersionBase = 12
 

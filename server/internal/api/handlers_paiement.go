@@ -180,28 +180,34 @@ func (a paiementAPI) emettreAppel(w http.ResponseWriter, p paiement.Pass, req st
 	}{"appel", []string{b64.EncodeToString(sig)}})
 }
 
+// privateToken : « Authorization: PrivateToken token=<base64url> » (RFC 9577), présent au plus
+// une fois ; absent : nil, nil ; mal formé : errBadRequest.
+func privateToken(r *http.Request) ([]byte, error) {
+	v := r.Header.Values("Authorization")
+	if len(v) == 0 {
+		return nil, nil
+	}
+	t, ok := strings.CutPrefix(v[0], "PrivateToken token=")
+	if len(v) != 1 || !ok {
+		return nil, errBadRequest
+	}
+	j, err := b64.DecodeString(strings.TrimSuffix(strings.TrimPrefix(t, `"`), `"`))
+	if err != nil {
+		return nil, errBadRequest
+	}
+	return j, nil
+}
+
 // jetonAppelDe : « Authorization: PrivateToken token=<base64url> » (RFC 9577) sur
 // POST /api/rooms/call : un jeton d'appel (campagne d'essais, n° 30), vérifié puis dépensé.
 // Sans en-tête : nil, nil. Paiement désactivé, jeton invalide, déjà dépensé ou d'une autre clé
 // (jeton de partage, clé d'hier) : 400 uniforme.
 func (s *server) jetonAppelDe(r *http.Request) ([]byte, error) {
-	v := r.Header.Values("Authorization")
-	if len(v) == 0 {
-		return nil, nil
+	jeton, err := privateToken(r)
+	if err != nil || jeton == nil {
+		return nil, err
 	}
-	if len(v) != 1 || s.jetons == nil {
-		return nil, errBadRequest
-	}
-	t, ok := strings.CutPrefix(v[0], "PrivateToken token=")
-	if !ok {
-		return nil, errBadRequest
-	}
-	t = strings.TrimSuffix(strings.TrimPrefix(t, `"`), `"`)
-	jeton, err := b64.DecodeString(t)
-	if err != nil {
-		return nil, errBadRequest
-	}
-	if s.jetons.DepenserAppel(jeton) != nil {
+	if s.jetons == nil || s.jetons.DepenserAppel(jeton) != nil {
 		return nil, errBadRequest
 	}
 	return jeton, nil
@@ -211,20 +217,14 @@ func (s *server) jetonAppelDe(r *http.Request) ([]byte, error) {
 // POST /api/shares : formule du partage (jeton vérifié puis dépensé). Sans en-tête : gratuit.
 // Paiement désactivé, jeton invalide ou déjà dépensé : erreur (400 uniforme).
 func (s *server) jetonDeCreation(r *http.Request) (share.Tier, []byte, error) {
-	v := r.Header.Values("Authorization")
-	if len(v) == 0 {
+	jeton, err := privateToken(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	if jeton == nil {
 		return share.Gratuit, nil, nil
 	}
-	if len(v) != 1 || s.jetons == nil {
-		return 0, nil, errBadRequest
-	}
-	t, ok := strings.CutPrefix(v[0], "PrivateToken token=")
-	if !ok {
-		return 0, nil, errBadRequest
-	}
-	t = strings.TrimSuffix(strings.TrimPrefix(t, `"`), `"`)
-	jeton, err := b64.DecodeString(t)
-	if err != nil {
+	if s.jetons == nil {
 		return 0, nil, errBadRequest
 	}
 	o, err := s.jetons.Depenser(jeton)

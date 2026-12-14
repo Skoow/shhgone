@@ -75,7 +75,8 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 const moisInactif = 14
 
 // Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois (et leurs
-// passkeys et sessions, par cascade), sessions échues ; WAL vidé ensuite. Les bannissements
+// passkeys et sessions, par cascade), sessions échues, demandes de contact déposées depuis
+// DemandesJours jours ; WAL vidé ensuite. Les bannissements
 // n'échoient plus (définitifs, D42-60). Rend
 // le nombre de comptes effacés (aucun identifiant n'en sort).
 func (s *Service) Effacer(now time.Time) (int, error) {
@@ -87,7 +88,10 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			return err
 		}
 		n, _ = r.RowsAffected()
-		_, err = tx.Exec(`DELETE FROM sessions WHERE expire_jour<=?`, now.Unix())
+		if _, err = tx.Exec(`DELETE FROM sessions WHERE expire_jour<=?`, now.Unix()); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`DELETE FROM demandes WHERE jour<=?`, jourDe(now)-DemandesJours*jourS)
 		return err
 	})
 	if err != nil {

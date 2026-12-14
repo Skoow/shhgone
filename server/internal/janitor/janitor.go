@@ -173,7 +173,8 @@ func Reconcile(svc *share.Service) error {
 }
 
 // Effaceur : la passe quotidienne du compte (compte.Service.Effacer : comptes inactifs depuis
-// 13 mois, sessions échues ; bannissements définitifs, jamais effacés ici).
+// 13 mois, sessions échues, demandes de contact de 30 jours ; bannissements définitifs, jamais
+// effacés ici).
 type Effaceur interface {
 	Effacer(now time.Time) (int, error)
 }

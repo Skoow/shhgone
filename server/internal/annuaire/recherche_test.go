@@ -188,7 +188,7 @@ func TestRechercheAvecCodeSansCodeAbsent(t *testing.T) {
 		t.Fatal("sans code :", f, err)
 	}
 	f, err := b.a.Rechercher([]byte("LEA"), []byte("0042"), j[1])
-	if err != nil || f == nil || f.IK != e.IK || f.Boite != e.Boite || f.CertCle != e.CertCle || !bytes.Equal(f.CleDemandes, e.CleDemandes) {
+	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || f.CertCle != e.CertCle || !bytes.Equal(f.CleDemandes, e.CleDemandes) {
 		t.Fatal("avec code :", f, err)
 	}
 }
@@ -303,7 +303,7 @@ func TestKeyPackageConsomme(t *testing.T) {
 	if _, err := b.db.Exec(`DELETE FROM kp WHERE h=?`, hb[:]); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := b.a.CleParBoite(e.Boite, b.jetonsDe(t, hb, Demande, 1)[0]); f != nil || err != nil {
+	if f, err := b.a.CleParBoite(Boite(e.SBoite), b.jetonsDe(t, hb, Demande, 1)[0]); f != nil || err != nil {
 		t.Fatal(f, err)
 	}
 }
@@ -313,11 +313,11 @@ func TestCleParBoite(t *testing.T) {
 	b := nouveauBanc(t)
 	_, e, k := b.inscrit(t, "bob", Introuvable, "", 2)
 	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 2)
-	f, err := b.a.CleParBoite(e.Boite, j[0])
-	if err != nil || f == nil || f.IK != e.IK || f.Boite != e.Boite || !bytes.Equal(f.KP, k[0]) {
+	f, err := b.a.CleParBoite(Boite(e.SBoite), j[0])
+	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || !bytes.Equal(f.KP, k[0]) {
 		t.Fatal(f, err)
 	}
-	if f, err := b.a.CleParBoite(e.Boite, j[1]); err != nil || !bytes.Equal(f.KP, k[1]) {
+	if f, err := b.a.CleParBoite(Boite(e.SBoite), j[1]); err != nil || !bytes.Equal(f.KP, k[1]) {
 		t.Fatal("second :", err)
 	}
 }

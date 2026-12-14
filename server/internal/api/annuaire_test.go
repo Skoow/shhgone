@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/annuaire"
@@ -38,7 +39,7 @@ func corpsEntree(pseudo, niveau string, code *string) (map[string]any, ed25519.P
 	cle := rnd(annuaire.TailleCleDemandes)
 	cert := ed25519.Sign(priv, append([]byte(annuaire.EtiquetteCleDemandes), cle...))
 	b := map[string]any{"pseudo": pseudo, "ik": enc.EncodeToString(pub), "cle_demandes": enc.EncodeToString(cle),
-		"cert_cle": enc.EncodeToString(cert), "boite": enc.EncodeToString(rnd(16)), "niveau": niveau}
+		"cert_cle": enc.EncodeToString(cert), "s_boite": enc.EncodeToString(rnd(32)), "niveau": niveau}
 	if code != nil {
 		b["code"] = *code
 	}
@@ -91,7 +92,8 @@ func TestAnnuaireRoutes(t *testing.T) {
 		"code absent":   func(m map[string]any) { m["niveau"] = "code" },
 		"code en trop":  func(m map[string]any) { m["code"] = "1234" },
 		"ik courte":     func(m map[string]any) { m["ik"] = enc.EncodeToString(rnd(31)) },
-		"boite longue":  func(m map[string]any) { m["boite"] = enc.EncodeToString(rnd(17)) },
+		"boite":         func(m map[string]any) { m["boite"] = enc.EncodeToString(rnd(16)) },
+		"s_boite court": func(m map[string]any) { m["s_boite"] = enc.EncodeToString(rnd(16)) },
 		"pseudo vide":   func(m map[string]any) { m["pseudo"] = "" },
 	} {
 		c, _ := corpsEntree("lea", "trouvable", nil)
@@ -101,10 +103,10 @@ func TestAnnuaireRoutes(t *testing.T) {
 			t.Errorf("%s : %d %s", nom, w.Code, w.Body.String())
 		}
 	}
-	// Boîte d'un autre compte.
+	// Boîte d'un autre compte (même s_boite) : 409, jamais 500.
 	in2 := e.inscrire(t, remoteB, "bob")
 	c2, _ := corpsEntree("bob", "trouvable", nil)
-	c2["boite"] = corps["boite"]
+	c2["s_boite"] = corps["s_boite"]
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(corps)}), 200, "")
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: map[string]string{"X-Shh-Session": in2.session},
 		body: mustJSON(c2)}), 409, `{"error":"boite_prise"}`)
@@ -145,11 +147,11 @@ func TestAnnuaireAbsent(t *testing.T) {
 // jetonsAnnuaire : n jetons de la sorte (« recherche » ou « demande ») du compte de session.
 func (e envCompte) jetonsAnnuaire(t *testing.T, session, sorte string, n int) []string {
 	t.Helper()
-	w := e.do(req{method: "GET", path: "/api/directory/tokens/keys"})
+	w := e.do(req{method: "GET", path: "/api/directory/token-keys"})
 	var cl struct {
 		V        int
 		Emetteur string
-		Cles     []struct{ Jour, Sorte, SPKI string }
+		Cles     []struct{ Jour, Sorte, SPKI, Sig string }
 	}
 	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || cl.V != 1 || cl.Emetteur != "shhgone.test" ||
 		len(cl.Cles) != 2*(annuaire.JoursAvance+1) || cl.Cles[0].Sorte != "recherche" || cl.Cles[1].Sorte != "demande" ||
@@ -199,7 +201,14 @@ func (e envCompte) publier(t *testing.T, session, pseudo, niveau string, code *s
 	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(c)}), 200, "")
 	expect(t, e.do(req{method: "POST", path: "/api/directory/keypackages", hdr: s,
 		body: mustJSON(map[string]any{"kps": []string{enc.EncodeToString(rnd(2780)), enc.EncodeToString(rnd(2780))}, "dernier_recours": 1})}), 200, `{}`)
-	return c["boite"].(string)
+	return boiteDe(c)
+}
+
+// boiteDe : la boîte (base64url) du corps d'entrée c, dérivée de son s_boite.
+func boiteDe(c map[string]any) string {
+	sb, _ := enc.DecodeString(c["s_boite"].(string))
+	b := annuaire.Boite([32]byte(sb))
+	return enc.EncodeToString(b[:])
 }
 
 // Émission : session exigée ; 30 jetons de recherche et 20 de demande par jour, puis 429.
@@ -213,7 +222,7 @@ func TestJetonsAnnuaireRoutes(t *testing.T) {
 	e.jetonsAnnuaire(t, in.session, "recherche", 30)
 	e.jetonsAnnuaire(t, in.session, "demande", 20)
 	var cl struct{ Cles []struct{ SPKI string } }
-	json.Unmarshal(e.do(req{method: "GET", path: "/api/directory/tokens/keys"}).Body.Bytes(), &cl)
+	json.Unmarshal(e.do(req{method: "GET", path: "/api/directory/token-keys"}).Body.Bytes(), &cl)
 	for i, sorte := range []string{"recherche", "demande"} {
 		spki, _ := enc.DecodeString(cl.Cles[i].SPKI)
 		kid := sha256.Sum256(spki)
@@ -390,5 +399,82 @@ func TestJetonsAnnuaireOccupe(t *testing.T) {
 	failAnnuaire(w, paiement.ErrOccupe)
 	if w.Code != 503 || w.Header().Get("Retry-After") == "" {
 		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+// Boîte de demandes par HTTP : dépôt sans session (« Authorization: PrivateToken », jeton de
+// demande, 16 384 octets pile, sinon 400 sans dépenser le jeton) ; boîte inconnue : même réponse,
+// jeton dépensé ; relevé et effacement par s_boite, sans session (autre s_boite : 403).
+func TestDemandesRoutes(t *testing.T) {
+	e, _ := newEnvAnnuaire(t)
+	in := e.inscrire(t, remoteA, "lea")
+	c, _ := corpsEntree("lea", "introuvable", nil)
+	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: map[string]string{"X-Shh-Session": in.session},
+		body: mustJSON(c)}), 200, "")
+	boite, sb := boiteDe(c), c["s_boite"].(string)
+	moi := e.inscrire(t, remoteB, "zed").session
+	jd := e.jetonsAnnuaire(t, moi, "demande", 3)
+	jr := e.jetonsAnnuaire(t, moi, "recherche", 1)
+	deposer := func(b string, corps []byte, j string) *httptest.ResponseRecorder {
+		h := map[string]string{"Content-Type": "application/octet-stream", "X-Shh-Session": moi}
+		if j != "" {
+			h["Authorization"] = "PrivateToken token=" + j
+		}
+		return e.do(req{method: "POST", path: "/api/requests/" + b, hdr: h, body: corps})
+	}
+	d := rnd(16384)
+	expect(t, deposer(boite, d[1:], jd[0]), 400, badRequest)
+	expect(t, deposer(boite, append(d, 0), jd[0]), 400, badRequest)
+	expect(t, deposer("x", d, jd[0]), 400, badRequest)
+	expect(t, deposer(boite, d, ""), 403, `{"error":"jeton"}`)
+	expect(t, deposer(boite, d, jr[0]), 403, `{"error":"jeton"}`)
+	expect(t, deposer(enc.EncodeToString(rnd(16)), d, jd[1]), 200, `{}`)
+	expect(t, deposer(boite, d, jd[1]), 403, `{"error":"jeton"}`)
+	expect(t, deposer(boite, d, jd[0]), 200, `{}`)
+
+	lire := func(b, s string) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/requests/" + b + "/read", body: mustJSON(map[string]any{"s_boite": s})})
+	}
+	expect(t, lire(boite, enc.EncodeToString(rnd(32))), 403, `{"error":"preuve"}`)
+	expect(t, lire(boite, ""), 400, badRequest)
+	w := lire(boite, sb)
+	var r struct {
+		Demandes []struct {
+			N       int64
+			Demande string
+		}
+	}
+	if json.Unmarshal(w.Body.Bytes(), &r); w.Code != 200 || len(r.Demandes) != 1 || r.Demandes[0].Demande != enc.EncodeToString(d) {
+		t.Fatal(w.Code, len(r.Demandes))
+	}
+	ack := func(s string) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/requests/" + boite + "/ack",
+			body: mustJSON(map[string]any{"s_boite": s, "n": []int64{r.Demandes[0].N}})})
+	}
+	expect(t, ack(enc.EncodeToString(rnd(32))), 403, `{"error":"preuve"}`)
+	expect(t, ack(sb), 200, `{}`)
+	expect(t, lire(boite, sb), 200, `{"demandes":[]}`)
+}
+
+// Clés de jetons : chacune signée par la clé de GET /api/directory/key.
+func TestClesJetonsSigneesRoute(t *testing.T) {
+	e, a := newEnvAnnuaire(t)
+	w := e.do(req{method: "GET", path: "/api/directory/token-keys"})
+	var cl struct {
+		Cles []struct{ Jour, Sorte, SPKI, Sig string }
+	}
+	if json.Unmarshal(w.Body.Bytes(), &cl); w.Code != 200 || len(cl.Cles) != 2*(annuaire.JoursAvance+1) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	cle := a.Cle()
+	for _, c := range cl.Cles {
+		j, _ := time.Parse("2006-01-02", c.Jour)
+		spki, _ := enc.DecodeString(c.SPKI)
+		sig, _ := enc.DecodeString(c.Sig)
+		m := append([]byte(annuaire.EtiquetteCleJetons), map[string]byte{"recherche": 1, "demande": 2}[c.Sorte])
+		m = append(binary.BigEndian.AppendUint32(m, uint32(j.Unix()/86400)), spki...)
+		if !ed25519.Verify(cle[:], m, sig) {
+			t.Errorf("%s %s : signature fausse", c.Jour, c.Sorte)
+		}
 	}
 }

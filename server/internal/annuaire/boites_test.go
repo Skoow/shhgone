@@ -1,0 +1,353 @@
+package annuaire
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/skoow/shhdrop/server/internal/compte"
+)
+
+// Boîte = SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite)[:16] : section boites de
+// engine/vectors/demande-v1.json.
+func TestBoiteVecteurs(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Boites []struct {
+			Boite  string `json:"boite"`
+			SBoite string `json:"s_boite"`
+		} `json:"boites"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil || len(v.Boites) == 0 {
+		t.Fatal(err)
+	}
+	for _, c := range v.Boites {
+		if got := Boite([32]byte(unhex(t, c.SBoite))); !bytes.Equal(got[:], unhex(t, c.Boite)) {
+			t.Errorf("%s : %x", c.SBoite, got)
+		}
+	}
+}
+
+func demande() []byte {
+	d := make([]byte, compte.TailleDemande)
+	rand.Read(d)
+	return d
+}
+
+// boite : compte inscrit (entrée, un KeyPackage) ; rend son s_boite.
+func (b *banc) boite(t testing.TB, p string) [32]byte {
+	t.Helper()
+	_, e, _ := b.inscrit(t, p, Introuvable, "", 1)
+	return e.SBoite
+}
+
+func (b *banc) releve(t testing.TB, sb [32]byte) []Depot {
+	t.Helper()
+	d, err := b.a.Relever(Boite(sb), sb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// Corps de 16 384 octets exactement ; sinon refusé sans dépenser le jeton.
+func TestDepotTailleFixe(t *testing.T) {
+	b := nouveauBanc(t)
+	sb := b.boite(t, "lea")
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	for _, n := range []int{0, 1, compte.TailleDemande - 1, compte.TailleDemande + 1} {
+		if err := b.a.Deposer(Boite(sb), make([]byte, n), j); !errors.Is(err, ErrRequete) {
+			t.Errorf("%d octets : %v", n, err)
+		}
+	}
+	d := demande()
+	if err := b.a.Deposer(Boite(sb), d, j); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.releve(t, sb); len(r) != 1 || !bytes.Equal(r[0].Blob, d) {
+		t.Fatal(len(r))
+	}
+}
+
+// Sans jeton, jeton de recherche, jeton déjà dépensé : refusé, rien n'est gardé. Boîte inconnue :
+// jeton dépensé, même réponse qu'une boîte connue, rien n'est gardé.
+func TestDepotSansJetonRefuse(t *testing.T) {
+	b := nouveauBanc(t)
+	sb := b.boite(t, "lea")
+	moi := b.compte(t, "moi", false)
+	jr := b.jetonsDe(t, moi, Recherche, 1)[0]
+	jd := b.jetonsDe(t, moi, Demande, 2)
+	for nom, j := range map[string][]byte{"sans": nil, "recherche": jr} {
+		if err := b.a.Deposer(Boite(sb), demande(), j); !errors.Is(err, ErrJeton) {
+			t.Errorf("%s : %v", nom, err)
+		}
+	}
+	var inconnue [16]byte
+	rand.Read(inconnue[:])
+	if err := b.a.Deposer(inconnue, demande(), jd[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.a.Deposer(Boite(sb), demande(), jd[0]); !errors.Is(err, ErrJeton) {
+		t.Error("rejoué :", err)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM demandes`); n != 0 {
+		t.Fatalf("%d demandes gardées", n)
+	}
+	if err := b.a.Deposer(Boite(sb), demande(), jd[1]); err != nil || len(b.releve(t, sb)) != 1 {
+		t.Fatal(err)
+	}
+}
+
+// DemandesParBoite au plus : au-delà, le dépôt est perdu sans le dire (jeton dépensé).
+func TestDepotPlafond(t *testing.T) {
+	b := nouveauBanc(t)
+	sb := b.boite(t, "lea")
+	bx := Boite(sb)
+	for n := range compte.DemandesParBoite {
+		if _, err := b.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) VALUES(?,?,?,0)`, bx[:], n, demande()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	if err := b.a.Deposer(bx, demande(), j); err != nil {
+		t.Fatal(err)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM demandes`); n != compte.DemandesParBoite {
+		t.Fatalf("%d demandes", n)
+	}
+}
+
+// Relevé et effacement : seulement avec le s_boite de la boîte ; un autre, ou la boîte d'un
+// autre, est refusé (ErrPreuve) sans rien lire ni effacer.
+func TestReleveSansSecretRefusee(t *testing.T) {
+	b := nouveauBanc(t)
+	sa, sz := b.boite(t, "lea"), b.boite(t, "zoe")
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	if err := b.a.Deposer(Boite(sa), demande(), j); err != nil {
+		t.Fatal(err)
+	}
+	n := b.releve(t, sa)[0].N
+	var faux [32]byte
+	rand.Read(faux[:])
+	for nom, c := range map[string]struct {
+		boite [16]byte
+		s     [32]byte
+	}{"secret faux": {Boite(sa), faux}, "autre boîte": {Boite(sa), sz}, "chemin d'une autre": {Boite(sz), sa}} {
+		if d, err := b.a.Relever(c.boite, c.s); !errors.Is(err, ErrPreuve) || d != nil {
+			t.Errorf("%s : relevé %v", nom, err)
+		}
+		if err := b.a.Acquitter(c.boite, c.s, []int64{n}); !errors.Is(err, ErrPreuve) {
+			t.Errorf("%s : effacement %v", nom, err)
+		}
+	}
+	if len(b.releve(t, sa)) != 1 || len(b.releve(t, sz)) != 0 {
+		t.Fatal("demande effacée ou montrée ailleurs")
+	}
+}
+
+// Effacement des dépôts nommés seulement ; un numéro inconnu ne fait rien ; 1 à LotDemandes.
+func TestAckEfface(t *testing.T) {
+	b := nouveauBanc(t)
+	sb := b.boite(t, "lea")
+	for _, j := range b.jetonsDe(t, b.compte(t, "moi", false), Demande, 3) {
+		if err := b.a.Deposer(Boite(sb), demande(), j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := b.releve(t, sb)
+	if len(r) != 3 {
+		t.Fatal(len(r))
+	}
+	if err := b.a.Acquitter(Boite(sb), sb, []int64{r[0].N, r[2].N, r[0].N ^ 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.releve(t, sb); len(got) != 1 || got[0].N != r[1].N || !bytes.Equal(got[0].Blob, r[1].Blob) {
+		t.Fatal(got)
+	}
+	for _, ns := range [][]int64{nil, make([]int64, LotDemandes+1)} {
+		if err := b.a.Acquitter(Boite(sb), sb, ns); !errors.Is(err, ErrRequete) {
+			t.Errorf("%d numéros : %v", len(ns), err)
+		}
+	}
+}
+
+// Relevé par lots de LotDemandes, les plus anciens d'abord.
+func TestReleveParLots(t *testing.T) {
+	b := nouveauBanc(t)
+	sb := b.boite(t, "lea")
+	bx := Boite(sb)
+	for n := range LotDemandes + 8 {
+		if _, err := b.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) VALUES(?,?,?,?)`, bx[:], n, demande(),
+			int64(LotDemandes+8-n)*86400); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := b.releve(t, sb)
+	if len(r) != LotDemandes || r[0].N != LotDemandes+7 {
+		t.Fatal(len(r), r[0].N)
+	}
+	ns := make([]int64, len(r))
+	for i, d := range r {
+		ns[i] = d.N
+	}
+	if err := b.a.Acquitter(bx, sb, ns); err != nil || len(b.releve(t, sb)) != 8 {
+		t.Fatal(err)
+	}
+}
+
+// Purge quotidienne du compte (janitor.Comptes) : un dépôt vit 30 jours.
+func TestPurge30Jours(t *testing.T) {
+	b := nouveauBanc(t)
+	sb := b.boite(t, "lea")
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	if err := b.a.Deposer(Boite(sb), demande(), j); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add(29 * 24 * time.Hour)
+	if _, err := b.c.Effacer(b.clk.Now()); err != nil || len(b.releve(t, sb)) != 1 {
+		t.Fatal("effacé avant 30 jours", err)
+	}
+	b.clk.Add(24 * time.Hour)
+	if _, err := b.c.Effacer(b.clk.Now()); err != nil || len(b.releve(t, sb)) != 0 {
+		t.Fatal("gardé après 30 jours", err)
+	}
+}
+
+// Le serveur garde le dépôt tel quel avec sa boîte et son jour, rien d'autre ; jamais s_boite.
+// Les dépôts suivent la boîte du compte (nouvelle boîte) et partent avec son entrée.
+func TestServeurNeLitPasLeContenu(t *testing.T) {
+	b := nouveauBanc(t)
+	h, e, _ := b.inscrit(t, "lea", Trouvable, "", 1)
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	d := demande()
+	if err := b.a.Deposer(Boite(e.SBoite), d, j); err != nil {
+		t.Fatal(err)
+	}
+	var cols []string
+	rows, err := b.db.Query(`SELECT name || ':' || type FROM pragma_table_info('demandes') ORDER BY cid`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var s string
+		rows.Scan(&s)
+		cols = append(cols, s)
+	}
+	rows.Close()
+	if got := strings.Join(cols, ","); got != "boite:BLOB,n:INTEGER,blob:BLOB,jour:INTEGER" {
+		t.Fatal(got)
+	}
+	var blob, ligne []byte
+	var jour int64
+	if err := b.db.QueryRow(`SELECT blob, jour FROM demandes`).Scan(&blob, &jour); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(blob, d) || jour != b.clk.Now().Unix()/86400*86400 {
+		t.Fatal("dépôt changé ou jour faux")
+	}
+	if err := b.db.QueryRow(`SELECT h || ik || cle_demandes || cert_cle || boite || jour FROM annuaire WHERE h=?`, h[:]).
+		Scan(&ligne); err != nil || bytes.Contains(ligne, e.SBoite[:]) {
+		t.Fatal("s_boite gardé", err)
+	}
+	e2 := e
+	rand.Read(e2.SBoite[:])
+	if _, err := b.a.EcrireEntree(h, e2); err != nil || len(b.releve(t, e2.SBoite)) != 1 || len(b.releve(t, e.SBoite)) != 0 {
+		t.Fatal("dépôt resté sur l'ancienne boîte", err)
+	}
+	if err := b.a.EffacerEntree(h); err != nil || b.compter(t, `SELECT count(*) FROM demandes`) != 0 {
+		t.Fatal("dépôt resté après l'entrée", err)
+	}
+}
+
+// Clés de jetons signées par la clé de l'annuaire : « shhgone/v1/cle-jetons » ‖ sorte ‖ jour
+// (u32 BE, jours depuis 1970) ‖ spki.
+func TestClesJetonsSignees(t *testing.T) {
+	b := nouveauBanc(t)
+	cl, err := b.a.Cles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := b.a.Cle()
+	for _, c := range cl {
+		m := append([]byte(EtiquetteCleJetons), byte(c.Sorte))
+		m = append(binary.BigEndian.AppendUint32(m, uint32(c.Jour/86400)), c.SPKI...)
+		if !ed25519.Verify(pub[:], m, c.Sig) {
+			t.Errorf("jour %d, sorte %d : signature fausse", c.Jour, c.Sorte)
+		}
+	}
+}
+
+// Aucune étiquette signée ou hachée de l'annuaire n'est le préfixe d'une autre.
+func TestEtiquettesSansPrefixe(t *testing.T) {
+	e := []string{EtiquetteAnnuaire, EtiquetteCleDemandes, EtiquetteBoite, EtiquetteCleJetons}
+	for i, a := range e {
+		for j, b := range e {
+			if i != j && strings.HasPrefix(b, a) {
+				t.Errorf("%q préfixe de %q", a, b)
+			}
+		}
+	}
+}
+
+// BenchmarkDepot : un dépôt (jeton vérifié et dépensé, demande écrite) dans une boîte connue.
+func BenchmarkDepot(bm *testing.B) {
+	b := nouveauBanc(bm)
+	bx := Boite(b.boite(bm, "lea"))
+	var j [][]byte
+	for k := 0; k < bm.N; k += 20 {
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k), false), Demande, 20)...)
+	}
+	d := demande()
+	bm.ResetTimer()
+	for i := range bm.N {
+		if i%compte.DemandesParBoite == 0 {
+			bm.StopTimer()
+			b.db.Exec(`DELETE FROM demandes`)
+			bm.StartTimer()
+		}
+		if err := b.a.Deposer(bx, d, j[i]); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkReleve : relevé d'un lot plein (LotDemandes dépôts de 16 Kio).
+func BenchmarkReleve(bm *testing.B) {
+	b := nouveauBanc(bm)
+	sb := b.boite(bm, "lea")
+	bx := Boite(sb)
+	for n := range LotDemandes {
+		b.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) VALUES(?,?,?,0)`, bx[:], n, demande())
+	}
+	bm.ResetTimer()
+	for range bm.N {
+		if d, err := b.a.Relever(bx, sb); err != nil || len(d) != LotDemandes {
+			bm.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkCles : les clés de jetons publiées, signées (GET /api/directory/token-keys).
+func BenchmarkCles(bm *testing.B) {
+	b := nouveauBanc(bm)
+	if _, err := b.a.Cles(); err != nil {
+		bm.Fatal(err)
+	}
+	bm.ResetTimer()
+	for range bm.N {
+		if _, err := b.a.Cles(); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}

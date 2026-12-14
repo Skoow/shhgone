@@ -27,7 +27,7 @@ type Sorte uint8
 const (
 	// Recherche : recherche par pseudo et suggestions.
 	Recherche Sorte = 1
-	// Demande : clé par boîte (QR) ; dépôt d'une demande (tâche 7).
+	// Demande : clé par boîte (QR) ; dépôt d'une demande (Deposer).
 	Demande Sorte = 2
 )
 
@@ -41,11 +41,13 @@ const JoursAvance = paiement.JoursAvance
 // erreur pour toutes les causes (celle des offres).
 var ErrJeton = paiement.ErrJeton
 
-// cleJeton : clé d'une sorte pour un jour ; SK nil : absente de la base (pas encore tirée).
+// cleJeton : clé d'une sorte pour un jour et sa signature (Signataire.CleJetons) ; SK nil :
+// absente de la base (pas encore tirée).
 type cleJeton struct {
 	jour  int64
 	sorte Sorte
 	paiement.Cle
+	sig []byte
 }
 
 // jetons : clés et dépenses, sur comptes.db.
@@ -53,6 +55,7 @@ type jetons struct {
 	db       *sql.DB
 	now      func() time.Time
 	emetteur string
+	signe    Signataire
 	places   paiement.Places
 	mu       sync.Mutex
 	cache    []cleJeton // de la veille à J+JoursAvance, absentes comprises
@@ -95,7 +98,10 @@ func (j *jetons) cle(jour int64, s Sorte, creer bool) (cleJeton, error) {
 	if err != nil {
 		return cleJeton{}, err
 	}
-	c := cleJeton{jour, s, k}
+	c := cleJeton{jour: jour, sorte: s, Cle: k}
+	if k.SK != nil {
+		c.sig = j.signe.CleJetons(s, uint32(jour/jourS), k.SPKI)
+	}
 	if i >= 0 {
 		j.cache[i] = c
 	} else {
@@ -104,15 +110,17 @@ func (j *jetons) cle(jour int64, s Sorte, creer bool) (cleJeton, error) {
 	return c, nil
 }
 
-// CleDuJour : clé publique d'une sorte pour un jour (étiquette de Paris, paris.Etiquette).
+// CleDuJour : clé publique d'une sorte pour un jour (étiquette de Paris, paris.Etiquette), et sa
+// signature par la clé de l'annuaire (Signataire.CleJetons).
 type CleDuJour struct {
 	Jour  int64
 	Sorte Sorte
 	SPKI  []byte
+	Sig   []byte
 }
 
-// Cles : clés publiques d'aujourd'hui à J+JoursAvance (tirées au besoin), par jour croissant
-// puis recherche, demande.
+// Cles : clés publiques signées d'aujourd'hui à J+JoursAvance (tirées au besoin), par jour
+// croissant puis recherche, demande.
 func (s *Service) Cles() ([]CleDuJour, error) {
 	auj := paris.Etiquette(s.now())
 	out := make([]CleDuJour, 0, 2*(JoursAvance+1))
@@ -122,7 +130,7 @@ func (s *Service) Cles() ([]CleDuJour, error) {
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, CleDuJour{c.jour, so, c.SPKI})
+			out = append(out, CleDuJour{c.jour, so, c.SPKI, c.sig})
 		}
 	}
 	return out, nil

@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -15,8 +16,9 @@ import (
 // routes inconnues). JSON strict, sans `null` ; octets en base64url sans bourrage de longueur
 // exacte. Le pseudo affiché n'est que comparé aux empreintes du compte, jamais gardé ; l'entrée
 // signée est rendue, jamais gardée. Jetons anonymes émis au compte connecté ; recherche,
-// suggestions et clé par boîte (QR) sans session, contre un jeton (tâche 6) : ces routes ne lisent
-// jamais X-Shh-Session (TestRechercheSansSession).
+// suggestions et clé par boîte (QR) sans session, contre un jeton (tâche 6) ; boîte de demandes
+// sans session (tâche 7) : dépôt contre un jeton, relevé et effacement par s_boite. Ces routes ne
+// lisent jamais X-Shh-Session (TestRechercheSansSession).
 
 type annuaireAPI struct {
 	*server
@@ -33,11 +35,14 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/directory/entry", a.ecrire)
 	mux.HandleFunc("DELETE /api/directory/entry", a.effacer)
 	mux.HandleFunc("POST /api/directory/keypackages", a.keyPackages)
-	mux.HandleFunc("GET /api/directory/tokens/keys", a.clesJetons)
+	mux.HandleFunc("GET /api/directory/token-keys", a.clesJetons)
 	mux.HandleFunc("POST /api/directory/tokens", a.jetons)
 	mux.HandleFunc("POST /api/directory/search", a.rechercher)
 	mux.HandleFunc("POST /api/directory/suggest", a.suggerer)
 	mux.HandleFunc("POST /api/requests/{boite}/key", a.cleParBoite)
+	mux.HandleFunc("POST /api/requests/{boite}", a.deposer)
+	mux.HandleFunc("POST /api/requests/{boite}/read", a.relever)
+	mux.HandleFunc("POST /api/requests/{boite}/ack", a.acquitter)
 }
 
 // session : la session du compte (X-Shh-Session, lue seulement par handlers_compte.go).
@@ -57,6 +62,8 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, annuaire.ErrJeton):
 		writeErr(w, http.StatusForbidden, "jeton")
+	case errors.Is(err, annuaire.ErrPreuve):
+		writeErr(w, http.StatusForbidden, "preuve")
 	case errors.Is(err, paiement.ErrOccupe):
 		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
 	default:
@@ -85,9 +92,10 @@ func niveau(s string) annuaire.Niveau {
 	return 0
 }
 
-// ecrire : { pseudo, ik, cle_demandes, cert_cle, boite, niveau, code? } → { entree } (entrée
+// ecrire : { pseudo, ik, cle_demandes, cert_cle, s_boite, niveau, code? } → { entree } (entrée
 // signée du jour du serveur ; niveau « trouvable », « code » (code : 4 chiffres) ou
-// « introuvable »).
+// « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ; boîte d'un
+// autre compte : 409 boite_prise).
 func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
 	if err != nil {
@@ -99,7 +107,7 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 		IK          string  `json:"ik"`
 		CleDemandes string  `json:"cle_demandes"`
 		CertCle     string  `json:"cert_cle"`
-		Boite       string  `json:"boite"`
+		SBoite      string  `json:"s_boite"`
 		Niveau      string  `json:"niveau"`
 		Code        *string `json:"code"`
 	}
@@ -111,13 +119,13 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 	ik, err1 := secret(b.IK, 32)
 	cle, err2 := secret(b.CleDemandes, annuaire.TailleCleDemandes)
 	cert, err3 := secret(b.CertCle, 64)
-	boite, err4 := secret(b.Boite, 16)
+	sb, err4 := secret(b.SBoite, 32)
 	if n == 0 || errors.Join(err1, err2, err3, err4) != nil {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
 	e := annuaire.Ecriture{Pseudo: []byte(b.Pseudo), IK: [32]byte(ik), CleDemandes: cle, CertCle: [64]byte(cert),
-		Boite: [16]byte(boite), Niveau: n}
+		SBoite: [32]byte(sb), Niveau: n}
 	if b.Code != nil {
 		e.Code = []byte(*b.Code)
 	}
@@ -181,7 +189,8 @@ func (a annuaireAPI) keyPackages(w http.ResponseWriter, r *http.Request) {
 }
 
 // clesJetons : clés publiques des jetons de l'annuaire d'aujourd'hui à J+7 (les mêmes pour
-// tous) : { v, emetteur, cles: [{ jour, sorte: « recherche » | « demande », spki }] }.
+// tous), chacune signée par la clé de l'annuaire (annuaire.Signataire.CleJetons) : { v, emetteur,
+// cles: [{ jour, sorte: « recherche » | « demande », spki, sig }] }.
 func (a annuaireAPI) clesJetons(w http.ResponseWriter, _ *http.Request) {
 	cl, err := a.a.Cles()
 	if err != nil {
@@ -192,10 +201,12 @@ func (a annuaireAPI) clesJetons(w http.ResponseWriter, _ *http.Request) {
 		Jour  string `json:"jour"`
 		Sorte string `json:"sorte"`
 		SPKI  string `json:"spki"`
+		Sig   string `json:"sig"`
 	}
 	out := make([]cle, len(cl))
 	for i, c := range cl {
-		out[i] = cle{time.Unix(c.Jour, 0).UTC().Format("2006-01-02"), c.Sorte.String(), b64.EncodeToString(c.SPKI)}
+		out[i] = cle{time.Unix(c.Jour, 0).UTC().Format("2006-01-02"), c.Sorte.String(), b64.EncodeToString(c.SPKI),
+			b64.EncodeToString(c.Sig)}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		V        int    `json:"v"`
@@ -369,4 +380,106 @@ func (a annuaireAPI) cleParBoite(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := a.a.CleParBoite([16]byte(boite), j)
 	repondreFiche(w, f, err)
+}
+
+// deposer (sans session) : corps de compte.TailleDemande octets pile (la demande scellée),
+// « Authorization: PrivateToken token=<jeton de demande> » → {} ; boîte inconnue ou pleine : la
+// même réponse, jeton dépensé. Autre taille : 400, jeton non dépensé.
+func (a annuaireAPI) deposer(w http.ResponseWriter, r *http.Request) {
+	if !a.limiteConnexion(w, r) {
+		return
+	}
+	boite, err1 := secret(r.PathValue("boite"), 16)
+	j, err2 := privateToken(r)
+	if r.ContentLength != compte.TailleDemande || errors.Join(err1, err2) != nil {
+		failAnnuaire(w, errBadRequest)
+		return
+	}
+	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(echeanceLecture(compte.TailleDemande))); err != nil &&
+		!errors.Is(err, http.ErrNotSupported) {
+		failAnnuaire(w, errBadRequest)
+		return
+	}
+	d := make([]byte, compte.TailleDemande)
+	if _, err := io.ReadFull(r.Body, d); err != nil {
+		failAnnuaire(w, errBadRequest)
+		return
+	}
+	if err := a.a.Deposer([16]byte(boite), d, j); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
+}
+
+// preuveBoite : la boîte du chemin et le s_boite du corps.
+func preuveBoite(r *http.Request, s string) (boite [16]byte, sb [32]byte, err error) {
+	b, err1 := secret(r.PathValue("boite"), 16)
+	x, err2 := secret(s, 32)
+	if errors.Join(err1, err2) != nil {
+		return boite, sb, errBadRequest
+	}
+	return [16]byte(b), [32]byte(x), nil
+}
+
+// relever (sans session) : { s_boite } → { demandes: [{ n, demande }] } (au plus
+// annuaire.LotDemandes, les plus anciennes d'abord ; relever encore après les avoir effacées) ;
+// s_boite d'une autre boîte : 403 preuve.
+func (a annuaireAPI) relever(w http.ResponseWriter, r *http.Request) {
+	if !a.limiteConnexion(w, r) {
+		return
+	}
+	var b struct {
+		SBoite string `json:"s_boite"`
+	}
+	if err := lire(w, r, &b, maxJSON); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	boite, sb, err := preuveBoite(r, b.SBoite)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	ds, err := a.a.Relever(boite, sb)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	type depot struct {
+		N       int64  `json:"n"`
+		Demande string `json:"demande"`
+	}
+	out := make([]depot, len(ds))
+	for i, d := range ds {
+		out[i] = depot{d.N, b64.EncodeToString(d.Blob)}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Demandes []depot `json:"demandes"`
+	}{out})
+}
+
+// acquitter (sans session) : { s_boite, n: [numéros] } → {} ; efface ces dépôts (1 à
+// annuaire.LotDemandes ; inconnus : ignorés) ; s_boite d'une autre boîte : 403 preuve.
+func (a annuaireAPI) acquitter(w http.ResponseWriter, r *http.Request) {
+	if !a.limiteConnexion(w, r) {
+		return
+	}
+	var b struct {
+		SBoite string  `json:"s_boite"`
+		N      []int64 `json:"n"`
+	}
+	if err := lire(w, r, &b, maxJSON); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	boite, sb, err := preuveBoite(r, b.SBoite)
+	if err == nil {
+		err = a.a.Acquitter(boite, sb, b.N)
+	}
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct{}{})
 }

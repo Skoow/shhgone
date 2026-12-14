@@ -58,9 +58,10 @@ const (
 	// budget), demandes de contact et clé par boîte (QR).
 	JetonsRechercheParJour = 30
 	JetonsDemandeParJour   = 20
-	// RecherchesPer64, RecherchesPer48 : recherches, suggestions et clés par boîte (routes sans
-	// session) par heure, par connexion et par /48, en plus des jetons : bornent le coût des
-	// vérifications de jetons et des lectures de l'annuaire.
+	// RecherchesPer64, RecherchesPer48 : recherches, suggestions, clés par boîte et boîtes de
+	// demandes (dépôt, relevé, effacement ; routes sans session) par heure, par connexion et par
+	// /48, en plus des jetons : bornent le coût des vérifications de jetons et des lectures de
+	// l'annuaire.
 	RecherchesPer64 = 120
 	RecherchesPer48 = 360
 	// BannissementsParHeure : garde-fou global contre un jeton d'administration volé (§21.11).
@@ -243,7 +244,7 @@ func (l *Limiter) JourRetry() time.Duration {
 }
 
 // AllowRecherche : une requête sans session de l'annuaire (recherche, suggestions, clé par
-// boîte) depuis ip, RecherchesPer64 par heure par connexion et RecherchesPer48 par /48, comptée
+// boîte, boîte de demandes) depuis ip, RecherchesPer64 par heure par connexion et RecherchesPer48 par /48, comptée
 // à l'appel ; refus : JoinRetry donne le délai jusqu'à l'heure suivante.
 func (l *Limiter) AllowRecherche(ip netip.Addr) bool {
 	l.mu.Lock()

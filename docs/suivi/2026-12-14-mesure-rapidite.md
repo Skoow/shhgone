@@ -145,3 +145,27 @@ Route neuve, sans mesure d'avant. Comme pour l'écriture de l'entrée, le temps 
 l'écriture de l'empreinte du jeton sur le disque (`synchronous=FULL`) ; la vérification RSA en est une
 petite part. Les suggestions et la clé par boîte suivent le même chemin (jeton, puis une lecture par
 index). Au plus 120 requêtes par heure et par connexion. Cible : rester sous 2 ms sur cette machine.
+
+## 9. Messagerie, étape 1, tâche 7 (boîte de demandes et clés de jetons signées, serveur)
+
+`server/internal/annuaire/boites_test.go`, base SQLite sur disque (dossier temporaire),
+`go test -run '^$' -bench 'Depot|Releve|Cles' -benchmem -count 3 ./internal/annuaire/`.
+`BenchmarkDepot` mesure `POST /api/requests/{boite}` sans la pile HTTP : vérification du jeton de
+demande (RSA-2048), écriture de son empreinte, puis écriture de la demande de 16 Kio (boîte connue,
+plafond vérifié dans la même requête). `BenchmarkReleve` mesure `POST /api/requests/{boite}/read`
+pour un lot plein (32 demandes de 16 Kio). `BenchmarkCles` mesure `GET /api/directory/token-keys`
+(16 clés signées).
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `Depot` | 1 284 781 / 1 331 338 / 1 421 283 | 6 270 à 6 274 | 46 |
+| `Releve` | 892 147 / 893 124 / 891 640 | 1 053 199 à 1 053 201 | 152 |
+| `Cles` (avant : sans signature) | 1 544 / 1 541 / 1 765 | 1 152 | 1 |
+| `Cles` (signée à chaque appel) | 364 985 / 354 387 / 348 722 | 8 320 | 33 |
+| `Cles` (signature gardée avec la clé) | 1 654 / 1 712 / 1 629 | 1 152 | 1 |
+
+Dépôt et relevé : routes neuves, sans mesure d'avant ; le dépôt fait deux validations sur le disque
+(`synchronous=FULL` : l'empreinte du jeton, puis la demande), le relevé copie 512 Kio de demandes.
+Clés de jetons : signer les 16 clés à chaque appel coûtait 230 fois plus sur une route sans session ni
+limite ; la signature est maintenant faite une fois, quand la clé est lue ou tirée, et gardée avec
+elle. Cible : rester sous 2 ms sur cette machine.

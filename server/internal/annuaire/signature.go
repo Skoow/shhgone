@@ -10,12 +10,16 @@ import (
 )
 
 // Formats communs avec le moteur (engine/salon/src/demande.rs ; vecteurs
-// engine/vectors/demande-v1.json, sections entrees, refus_entree, cles, refus_cle_demandes).
+// engine/vectors/demande-v1.json, sections entrees, refus_entree, cles, refus_cle_demandes,
+// boites).
 const (
 	// EtiquetteAnnuaire : préfixe de l'énoncé signé d'une entrée d'annuaire.
 	EtiquetteAnnuaire = "shhgone/v1/annuaire"
 	// EtiquetteCleDemandes : préfixe de l'énoncé signé par ik pour certifier la clé de demandes.
 	EtiquetteCleDemandes = "shhgone/v1/cle-demandes"
+	// EtiquetteCleJetons : préfixe de l'énoncé signé par le serveur pour publier une clé de jetons
+	// (Signataire.CleJetons).
+	EtiquetteCleJetons = "shhgone/v1/cle-jetons"
 	// TailleCleDemandes : clé publique X-Wing de la suite MLS 0x004E.
 	TailleCleDemandes = 1216
 	// PseudoMax : longueur au plus du pseudo d'une entrée signée (octets UTF-8).
@@ -81,6 +85,17 @@ func enonceEntree(pseudo []byte, ik [32]byte, jour uint32) []byte {
 	m = append(m, pseudo...)
 	m = append(m, ik[:]...)
 	return binary.BigEndian.AppendUint32(m, jour)
+}
+
+// CleJetons : signature de la clé de jetons spki de la sorte so pour le jour (jours depuis 1970 du
+// jour de Paris) : Ed25519(« shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖
+// spki). Après une restauration, les clés de jetons sont tirées à nouveau (jamais sauvegardées) :
+// l'appareil accepte une autre clé pour un jour déjà vu seulement avec cette signature.
+func (s Signataire) CleJetons(so Sorte, jour uint32, spki []byte) []byte {
+	m := make([]byte, 0, len(EtiquetteCleJetons)+5+len(spki))
+	m = append(append(m, EtiquetteCleJetons...), byte(so))
+	m = binary.BigEndian.AppendUint32(m, jour)
+	return ed25519.Sign(s.cle, append(m, spki...))
 }
 
 // CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v1/cle-demandes » ‖
