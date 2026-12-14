@@ -1,6 +1,8 @@
 # Messagerie Shhgone : conception (14 décembre 2026)
 
-Statut : **validée par le propriétaire le 14 décembre 2026** (décisions : `docs/suivi/2026-12-14-liste-a-faire.md` §5). Remplace, pour les comptes, le modèle « salon par lien et mot
+Statut : **validée par le propriétaire le 14 décembre 2026** (décisions : `docs/suivi/2026-12-14-liste-a-faire.md` §5).
+Les décisions détaillées de ce §5 (site vitrine, envoi par lien dans l'app, paiement sans cryptomonnaie, onglets,
+fonctions, limites) priment sur ce document en cas d'écart ; elles y seront reportées section par section au fil du plan. Remplace, pour les comptes, le modèle « salon par lien et mot
 de passe ». Sources : `docs/suivi/2026-12-14-bilan-et-tournant.md`, `docs/suivi/2026-12-14-etat-des-lieux-messagerie.md`
 (noté « EDL » ci-dessous, avec ses références de code), `docs/recherche/Messagerie privée concurrents et attentes.md`.
 
@@ -124,7 +126,8 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
    deux côtés et marqué « vérifié ».
 - **Lien d'invitation** (pour faire venir un groupe, décision du 14 décembre) : lien `#…` à usage limité et
   qui expire. Comme Telegram (décision du 14 décembre) : sans l'app, la page du lien renvoie au store du
-  téléphone pour créer son compte dans l'app (pas d'inscription sur le site). Aucun outil tiers : l'invitation ne
+  téléphone pour créer son compte dans l'app (pas d'inscription sur le site) ; avant le bouton du store, la page
+  montre qui invite et le nom du groupe (aperçu, décision du 14 décembre après signalement). Aucun outil tiers : l'invitation ne
   traverse pas l'installation ; la page affiche un code court à saisir au premier lancement (ou on rouvre le lien).
 - **Liste des contacts et des blocages** : dans le coffre privé (256 Kio suffisent ; EDL §3.1), jamais sur le
   serveur en clair.

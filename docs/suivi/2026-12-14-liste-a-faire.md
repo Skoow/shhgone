@@ -105,3 +105,9 @@ supprimer pour tous, recherche locale, appels) ; serveurs dimensionnés pour un 
 engagement publié de prévenir avant tout rachat ; notifications iPhone testées tôt sur vrais appareils ; relève
 groupée et jeton de notification non relié aux boîtes (test « le serveur ne voit rien ») ; aucune série ni compteur
 d'amitié, aucune publicité, aucun bot.
+
+| Sujet | Décision (14 décembre, après signalement) |
+|---|---|
+| Invitation sans l'app | Aperçu web puis store : la page montre qui invite et le nom du groupe, puis le bouton du store ; aucune discussion sur le site. |
+| Chaînes (plus tard) | Sans annuaire : on rejoint par lien ou QR seulement, jamais par recherche publique ; signalement intégré. |
+| Photo en qualité d'origine | Oui, gratuit, choix visible à l'envoi ; métadonnées (lieu, appareil) toujours retirées. |
