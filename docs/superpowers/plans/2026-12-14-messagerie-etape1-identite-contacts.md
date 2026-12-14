@@ -127,14 +127,18 @@ tests `engine/salon/tests/identite.rs` ; vecteurs `engine/vectors/identite-v1.js
 ### Task 4: liaison wasm et coffre (site, banc d'essai)
 
 **Fichiers** : `engine/salon-wasm/src/lib.rs` (exports `identiteNouvelle`, `certifier`, `codeSecurite`,
-`scellerDemande`, `ouvrirDemande`, `invitationQr`, `lireInvitationQr`, `keyPackageCompte`) ;
+`cleDemandesPublique`, `certifierCleDemandes`, `scellerDemande(d, ik_b, cle_b, cert_b)` (le moteur vérifie
+le certificat de clé lui-même), `ouvrirDemande`, `verifierDemande`, `lireEntreeSignee`, `preuveQr`,
+`boiteDemandes`, `invitationQr`, `lireInvitationQr`, `keyPackageCompte`) ;
 `web/src/account/vaults.ts` (champs facultatifs) ; créer `web/src/contacts/moteur.ts` (chargé à la demande,
 jamais à l'ouverture d'une page) ; tests `web/src/contacts/moteur.test.ts`, `web/src/account/vaults.test.ts`.
 
 **Coffre privé, champs facultatifs** (écrits seulement s'ils existent) : `identite` (graine, hex),
-`contacts: {ik, pseudo, verifie, depuis}[]`, `refuses: ik[]`, `bloques: ik[]`.
+`contacts: {ik, pseudo, verifie, depuis}[]`, `refuses: ik[]`, `bloques: ik[]`, `boite` (`s_boite`, hex),
+`qr` (secret du QR en cours, hex), `entree` (dernière entrée signée reçue du serveur).
 
-- [ ] Tests : vecteurs `identite-v1.json` et `demande-v1.json` rejoués en TS ; coffre ancien relu et réécrit à
+- [ ] Tests : vecteurs `identite-v1.json` et `demande-v1.json` rejoués en TS, chaque section de refus
+      parcourue en entier (aucun cas choisi à la main : un cas ajouté au fichier est testé d'office) ; coffre ancien relu et réécrit à
       l'identique (forme inchangée) ; coffre avec les nouveaux champs aller-retour ; coffre plein → erreur
       `coffre_trop_grand`, coffre précédent intact (point d'attention 4).
 - [ ] `npm test`, `npm run check`, build : verts ; taille du module du salon notée dans le document de mesure.
@@ -146,19 +150,25 @@ jamais à l'ouverture d'une page) ; tests `web/src/contacts/moteur.test.ts`, `we
 `server/internal/api/handlers_annuaire.go` ; enregistrement dans `api/api.go` ; spec §9.5 si une table de
 compteurs est ajoutée (`TestNoUnlistedCounter`).
 
-**Table** `annuaire(h BLOB(16) PK, cle_recherche BLOB(32) UNIQUE NULL, ik BLOB(32) NOT NULL, cle_demandes BLOB NOT NULL, boite BLOB(16) NOT NULL, jour INTEGER) WITHOUT ROWID` ;
+**Table** `annuaire(h BLOB(16) PK, cle_recherche BLOB(32) UNIQUE NULL, ik BLOB(32) NOT NULL, cle_demandes BLOB NOT NULL, cert_cle BLOB(64) NOT NULL, boite BLOB(16) UNIQUE NOT NULL, jour INTEGER) WITHOUT ROWID` ;
 `kp(h BLOB(16), n INTEGER, kp BLOB, dernier_recours INTEGER, PRIMARY KEY(h, n)) WITHOUT ROWID`.
 
 **Niveaux** : trouvable → `cle_recherche = EmpreintePseudo(canon)` ; avec code → `EmpreintePseudo(canon ‖ "#" ‖ code4)` ;
 introuvable → `NULL` (l'entrée existe pour le QR et les liens). La même clé `K_pseudo` sert.
 
 **Entrée signée** : Ed25519 (`crypto/ed25519`), graine dérivée par HKDF de la clé serveur (`"shhgone/v1/serveur/annuaire"`) ;
-signe `"shhgone/v1/annuaire" ‖ pseudo canon ‖ ik ‖ jour`. Clé publique servie par `GET /api/directory/key`.
+format exact du moteur (`demande.rs`, `lire_entree_signee`) : `len u8 ‖ pseudo canon (1..=64 o) ‖ ik ‖ jour u32 BE ‖ sig64`,
+signature sur `"shhgone/v1/annuaire" ‖ len ‖ pseudo ‖ ik ‖ jour`. Le pseudo signé est déjà sous la forme que le moteur
+accepte (NFC, sans blanc autour, sans caractère de contrôle, d'inversion ni d'étiquette). Clé publique servie par
+`GET /api/directory/key`. À l'écriture, le serveur vérifie `cert_cle` (Ed25519 de `ik` sur
+`"shhgone/v1/cle-demandes" ‖ cle_demandes`, clé de 1 216 o) et refuse sinon.
 
-**Routes (session)** : `PUT /api/directory/entry` (ik, cle_demandes, boite, niveau, code) ;
+**Routes (session)** : `PUT /api/directory/entry` (ik, cle_demandes, cert_cle, boite, niveau, code ; rend l'entrée signée) ;
 `POST /api/directory/keypackages` (≤ 20, dont 1 de dernier recours) ; `DELETE /api/directory/entry`.
 
-- [ ] Tests Go : `TestEntreeNiveaux` (3 niveaux), `TestEntreeSigneeVerifiable`, `TestPseudoChangeMetAJour`,
+- [ ] Tests Go : `TestEntreeNiveaux` (3 niveaux), `TestEntreeSigneeVerifiable` (rejoue les sections `entrees` et
+      `refus_entree` de `engine/vectors/demande-v1.json` avec la graine serveur du fichier, octet pour octet, plus un
+      pseudo non ASCII en NFC, « Chloé »), `TestCertCleRefuse`, `TestPseudoChangeMetAJour`,
       `TestSuppressionCompteVideAnnuaire`, `TestRienDeSecretStocke` (colonnes = celles ci-dessus seulement).
 - [ ] `go test -race ./internal/annuaire ./internal/api` vert ; banc `BenchmarkEcrireEntree`.
 - [ ] Commit.
@@ -173,13 +183,16 @@ signe `"shhgone/v1/annuaire" ‖ pseudo canon ‖ ik ‖ jour`. Clé publique se
   recherche et 20 de demande par compte et par jour (`AllowJetonsAnnuaire(h)`, compteur HMAC du jour).
 - `POST /api/directory/search` **sans session** : `{pseudo, code?, jeton}` → `{trouve:false}` ou
   `{trouve:true, ik, cle_demandes, boite, kp, entree_signee}` ; un KeyPackage non de dernier recours est
-  consommé, sinon le dernier recours est rendu. Jeton dépensé même si absent.
+  consommé, sinon le dernier recours est rendu. Jeton dépensé même si absent. La réponse porte aussi `cert_cle`.
+- `POST /api/requests/{boite}/key` **sans session**, jeton `demande` (chemin du QR, qui ne porte que
+  `ik ‖ boite ‖ secret`) : `{ik, cle_demandes, cert_cle, kp, entree_signee}` pour la boîte, KeyPackage consommé
+  comme pour la recherche ; boîte inconnue → même réponse et même code que « absent ».
 - Limite par connexion en plus (`AllowRecherche(ip)`, clé HMAC du jour, en mémoire).
 
 - [ ] Tests : `TestRechercheAbsentEtIntrouvableIdentiques` (même corps, même code, même nombre de requêtes SQL),
       `TestRechercheAvecCodeSansCodeAbsent` (point d'attention 1), `TestJetonUneFois`, `TestJetons30ParJour`,
       `TestRechercheSansSession` (l'en-tête de session n'est jamais lu, comme `TestSessionJamaisLueAilleurs`),
-      `TestKeyPackageConsomme`.
+      `TestKeyPackageConsomme`, `TestCleParBoite` (QR : boîte connue, inconnue identique à absent, jeton exigé).
 - [ ] Banc `BenchmarkRecherche` (cible notée dans le document de mesure).
 - [ ] Commit.
 
@@ -210,8 +223,16 @@ efface. Purge à 30 jours (`historique` / tâche de purge existante). Table `dem
 `Date` du serveur, point d'attention 5) ; `chercher(pseudo, code?)` ; `envoyerDemande(resultat, message)` ;
 `releverDemandes()` ; `accepter`, `refuser`, `bloquer` (coffre mis à jour avant l'accusé de relève).
 
+**Authentification** (ordre imposé) : à l'envoi, `ik` du QR ou de la recherche comparée à celle de la réponse du
+serveur, puis `scellerDemande` (qui vérifie `cert_cle`) ; à la réception, `ouvrirDemande`, puis `verifierDemande`
+(échec = « non vérifié » affiché, la demande n'est pas rejetée pour autant), puis `rejoindre_conversation` avec
+`ik_attendue = d.ik` ; rien n'est montré comme venant de cette `IK` avant. Secret du QR à usage unique : la
+première demande acceptée avec une `preuve_qr` valide fait tirer un nouveau secret (`qr` du coffre, nouveau QR) ;
+une preuve d'un ancien secret ne vaut rien. Le code de sécurité n'est jamais calculé avec sa propre `IK` des deux côtés.
+
 - [ ] Tests unitaires : toutes les branches de `decider` ; flux avec un faux serveur (ordre : coffre écrit,
-      puis `ack`) ; recherche avec et sans code.
+      puis `ack`) ; recherche avec et sans code ; `ik` du serveur différente de celle du QR → envoi refusé ;
+      entrée invalide → « non vérifié » ; secret QR réutilisé → preuve sans valeur.
 - [ ] Commit.
 
 ### Task 9: bout en bout et « le serveur ne voit rien »
