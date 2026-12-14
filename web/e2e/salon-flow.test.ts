@@ -82,9 +82,9 @@ describe("salon : trois clients, vrai moteur", () => {
     await lit(c, e1, 0);
   });
 
-  // Règle 1 (« vu par tous + délai ») : effacée 60 s après la dernière
-  // lecture (0x05), pas avant ; 0x0E chez les trois.
-  it("règle 1 lue (0x05) par les deux autres → 0x0E chez les trois 60 s après, pas avant", async () => {
+  // Règle 1 (« vu par tous + délai ») : effacée 30 s après la dernière
+  // lecture (0x05), pas avant (« Dès lu », 12 décembre) ; 0x0E chez les trois.
+  it("règle 1 lue (0x05) par les deux autres → 0x0E chez les trois 30 s après, pas avant", async () => {
     const inst = texte("Lu une fois", 1);
     seqInst = await a.envoyer(inst);
     for (const x of [b, c]) {
@@ -93,10 +93,10 @@ describe("salon : trois clients, vrai moteur", () => {
     }
     for (const x of [b, c]) await x.ping(); // lectures traitées
     const lu = Date.now();
-    await new Promise((r) => setTimeout(r, 50_000));
+    await new Promise((r) => setTimeout(r, 20_000));
     for (const x of tous) expect(x.recus.some(efface(seqInst))).toBe(false);
     await Promise.all(tous.map((x) => x.attendre(efface(seqInst), 30_000)));
-    expect(Date.now() - lu).toBeGreaterThanOrEqual(59_000);
+    expect(Date.now() - lu).toBeGreaterThanOrEqual(29_000);
   }, 120_000);
 
   it("coupure de C pendant 20 messages, un retrait et un « écrit » : rattrapage exact", async () => {
