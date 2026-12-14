@@ -21,6 +21,17 @@ Spécification de référence : `docs/conception/specs/2026-11-03-shhdrop-design
 
 Chaque signalement donne la gravité, l'endroit, le problème et une correction concrète. On ne corrige pas en silence un choix validé : on le signale et on propose.
 
+## Rapidité (décision du propriétaire, 14 décembre 2026)
+
+Serveur, base de données, API, moteur et site sont pensés pour répondre le plus vite possible, sans rien
+retirer des fonctions, de la stabilité, de la sécurité ni de la confidentialité :
+- aucune bibliothèque ni aucun code qui ne sert pas : chaque dépendance se justifie, celles qu'on n'utilise plus
+  sont retirées ;
+- le site ne télécharge que ce que l'écran affiché utilise : modules lourds (moteur wasm, aperçu PDF, langues)
+  chargés seulement quand on en a besoin ;
+- des budgets de taille et de temps de réponse vérifiés par la CI ; tout dépassement se justifie ou se corrige ;
+- on mesure avant et après chaque optimisation (preuve, comme pour les tests).
+
 ## Interface (décision du propriétaire, 11 décembre 2026)
 
 Le site se pense comme une app, sur ordinateur comme sur téléphone (le téléphone n'est jamais une version
