@@ -202,6 +202,11 @@ jusqu'au prochain `PUT` de l'appareil. À l'écriture, le serveur vérifie `cert
       `TestRechercheAvecCodeSansCodeAbsent` (point d'attention 1), `TestJetonUneFois`, `TestJetons30ParJour`,
       `TestRechercheSansSession` (l'en-tête de session n'est jamais lu, comme `TestSessionJamaisLueAilleurs`),
       `TestKeyPackageConsomme`, `TestCleParBoite` (QR : boîte connue, inconnue identique à absent, jeton exigé).
+- Rattrapage après restauration (décision du propriétaire, 14 décembre) : les clés de jetons ne sont jamais dans une
+  sauvegarde ; après une restauration le serveur en tire de nouvelles et publie, pour chaque jour, la clé publique
+  (SPKI) signée par la clé Ed25519 de l'annuaire (`"shhgone/v1/annuaire/cle-jetons" ‖ sorte ‖ jour u32 BE ‖ spki`).
+  L'appareil accepte une clé différente pour un jour déjà vu seulement si cette signature est valable (au lieu du
+  refus S17) ; sinon il refuse comme avant. Serveur fait en T7, appareil en T8.
 - [ ] Banc `BenchmarkRecherche` (cible notée dans le document de mesure).
 - [ ] Commit.
 
