@@ -220,3 +220,11 @@ Après la recherche « Idées de fonctions et assistant IA » (14 décembre) :
   trajet, alerte aux proches si pas arrivé) ; message à ouvrir plus tard (scellé jusqu'à une date).
 - Outils de groupe (étiquettes, bienvenue, événements, historique aux nouveaux, réactions multiples, vocal après
   appel manqué, brouillons) : question laissée sans réponse, non tranché.
+
+Petits points laissés par les relectures de l'étape 1 (14 décembre) :
+- Bancs de temps de réponse manquants : `PoserKeyPackages`, `EffacerEntree`, `CleParBoite`.
+- gosec : `rand.Read` non vérifié dans `Deposer`, conversions étroites de l'annuaire (avec le workflow `securite`).
+- `TestMalveillantPayerPlus` a échoué une fois sous charge (instable).
+- Test du 503 « occupé » de l'annuaire : appelle `failAnnuaire` directement, pas par HTTP.
+- `Sorte.String()` panique hors 0..2 (interne seulement).
+- salon-wasm `lib.rs` : nouveaux types insérés entre un commentaire de doc et `EtatEffacementBrut`.
