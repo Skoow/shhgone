@@ -1,6 +1,6 @@
 # Messagerie Shhgone : conception (14 décembre 2026)
 
-Statut : **à valider par le propriétaire**. Remplace, pour les comptes, le modèle « salon par lien et mot
+Statut : **validée par le propriétaire le 14 décembre 2026** (décisions : `docs/suivi/2026-12-14-liste-a-faire.md` §5). Remplace, pour les comptes, le modèle « salon par lien et mot
 de passe ». Sources : `docs/suivi/2026-12-14-bilan-et-tournant.md`, `docs/suivi/2026-12-14-etat-des-lieux-messagerie.md`
 (noté « EDL » ci-dessous, avec ses références de code), `docs/recherche/Messagerie privée concurrents et attentes.md`.
 
@@ -123,7 +123,9 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 4. QR en personne : l'invitation contient aussi un secret à usage unique ; le contact est accepté des
    deux côtés et marqué « vérifié ».
 - **Lien d'invitation** (pour faire venir un groupe, décision du 14 décembre) : lien `#…` à usage limité et
-  qui expire ; il mène à l'inscription puis directement à la demande de contact ou au groupe.
+  qui expire. Comme Telegram (décision du 14 décembre) : sans l'app, la page du lien renvoie au store du
+  téléphone pour créer son compte dans l'app (pas d'inscription sur le site). Aucun outil tiers : l'invitation ne
+  traverse pas l'installation ; la page affiche un code court à saisir au premier lancement (ou on rouvre le lien).
 - **Liste des contacts et des blocages** : dans le coffre privé (256 Kio suffisent ; EDL §3.1), jamais sur le
   serveur en clair.
 - Pseudo libéré (compte supprimé ou pseudo changé) : repris au plus tôt 30 jours après (anti-usurpation).
@@ -161,13 +163,15 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 
 - **Minuteur par conversation** (réglable par chaque membre pour ses envois ; valeur par défaut de la conversation
   par les deux membres à deux, par les administrateurs dans un groupe) : Dès lu (30 s après lecture), 5 min, **1 h (défaut, décision du 14 décembre)**, 1 jour et
-  7 jours (offre payante, pour l'expéditeur).
+  7 jours, **gratuits pour tous** (décision du 14 décembre : l'abonnement vend du confort, jamais de la confidentialité).
 - Nouvelle version de trame `SHC4` : règle d'effacement sur 3 bits (EDL §1.3) ; le serveur lit la règle pour
   effacer après lecture ; la borne de 30 jours après dépôt s'applique toujours (§7). Vecteurs neufs dans
   `engine/vectors/`.
-- **Minuteurs payants** : vérifiés par l'appareil de l'expéditeur (pass dans le coffre privé) ; le serveur ne les
-  contrôle pas (connexion sans compte). Un client modifié peut donc s'en servir sans payer : risque accepté
-  (fonction de confort, aucun enjeu de sécurité) ; dans les apps, le déblocage passe par l'achat intégré.
+- **Vue unique** (photo, vidéo) : effacée après une ouverture ; capture bloquée sur Android, signalée sur iPhone.
+- **Modifier** (marqué « modifié ») et **supprimer pour tous**, sans limite de temps tant que le message existe.
+- **Message protégé** : l'expéditeur choisit d'exiger, pour l'ouvrir, Face ID / empreinte du destinataire ou un
+  mot de passe convenu entre eux (dérivé par Argon2id, jamais envoyé ; une couche de chiffrement en plus de MLS).
+- **Notes pour moi** : conversation avec soi-même, chiffrée, dans le coffre ou une boîte à un seul membre.
 - Messages, réponses, réactions, vocaux, photos : formats actuels de `message.rs` gardés.
 - Pas de minuteur « jamais » : éphémère toujours.
 
@@ -196,7 +200,8 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 ## 9 bis. Options de confidentialité (demande du 14 décembre : « plus d'options »)
 
 Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
-- **Me trouver par mon pseudo** : oui (défaut) / non (introuvable par la recherche ; QR et lien seulement).
+- **Me trouver** (trois niveaux, décision du 14 décembre) : par mon pseudo (défaut) / par pseudo + code à 4
+  chiffres que je donne / introuvable (QR et lien seulement).
 - **Qui peut m'envoyer une demande** : tout le monde (défaut) / personne (QR et liens que je donne seulement).
 - **Qui peut m'ajouter à un groupe** : mes contacts (défaut) / personne sans mon accord.
 - **Appels** : de mes contacts seulement (toujours) ; appels manqués d'un non-contact jamais affichés.
@@ -211,7 +216,7 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
 
 ## 10. Bloquer, signaler, supprimer
 
-- **Bloquer** : sur l'appareil (liste dans le coffre privé) ; les demandes et messages de cette `IK` sont jetés
+- **Bloquer** (silencieux, décision du 14 décembre : la personne n'est pas prévenue) : sur l'appareil (liste dans le coffre privé) ; les demandes et messages de cette `IK` sont jetés
   sans réponse ; la conversation est quittée.
 - **Signaler** : la personne choisit les messages à joindre ; l'appli envoie au serveur, **avec son accord
   explicite**, ces messages en clair, le pseudo et l'`IK` du compte signalé et la catégorie. Le tableau de bord
@@ -240,9 +245,12 @@ connexion des boîtes.
 
 ## 12. Offres et paiement
 
-- **Gratuit** : tout (messages, groupes, appels, fichiers 5 Go, 10 Go par jour).
-- **Confort** (payant) : thèmes, icônes, changement de pseudo à volonté, minuteurs 1 jour et 7 jours, déguiser
-  sa voix (sur l'appareil). 4,99 € pour 30 jours, 39,99 € pour un an, sans renouvellement automatique.
+- **Gratuit** : tout ce qui touche à la confidentialité (messages, tous les minuteurs, groupes de 200, appels de
+  groupe à 8, fichiers 5 Go, 10 Go par jour).
+- **Confort** (payant, décision du 14 décembre) : sauvegarde chiffrée de l'historique ; plusieurs pseudos (3) ;
+  pseudo jetable qui expire ; thèmes, icône discrète, messages programmés, changer sa voix, traduction et vocal →
+  texte sur l'appareil ; dossiers et épingles illimités, réponse d'absence ; changement de pseudo à volonté.
+  Gros fichiers : à trancher (le gratuit offre déjà 5 Go, voir liste à faire). 4,99 € pour 30 jours, 39,99 € pour un an, sans renouvellement automatique.
 - Site : carte, Apple Pay, Google Pay par redirection vers Paddle ou Lemon Squeezy (vendeur officiel, TVA gérée) ;
   apps : achat intégré Apple et Google. Le serveur ne garde que l'empreinte d'un pass anonyme (jetons aveugles).
 - **Règle du projet à changer** (décision du 14 décembre) : « le prestataire de paiement connaît l'acheteur
@@ -250,6 +258,14 @@ connexion des boîtes.
 - **Couper le lien pass ↔ compte** : la table `comptes_pass` disparaît ; le pass est gardé dans le coffre privé
   et prouvé par jeton aveugle quand il faut (changement de pseudo). Remplace D42-44/52/54 (cryptomonnaie
   seulement) : règles du projet à mettre à jour avec cette conception.
+
+## 12 bis. Confiance (décision du 14 décembre)
+
+- Publiés : l'éditeur et son pays, une page « si Shhgone ferme » (préavis, export), un rapport de transparence.
+- Android : Play Store seulement, jamais de version sans services Google.
+- Changement de clé d'un contact : la clé est dans le coffre, un changement de téléphone ne la change pas. Si
+  elle change (compte recréé, ou fausse clé du serveur), une ligne discrète dans la conversation, avec « Revérifier ».
+- Ordinateur : après le téléphone, relié par QR.
 
 ## 13. Ce qui se garde, change, disparaît
 

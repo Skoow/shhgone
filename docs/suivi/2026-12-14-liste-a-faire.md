@@ -61,3 +61,10 @@ Réponses du propriétaire (14 décembre 2026) :
 | Android sans Google | Jamais (Play Store seulement). |
 | Ordinateur | Après le téléphone, relié par QR. |
 | Transparence | Tout publié : éditeur et pays, page « si on ferme », rapport de transparence. |
+
+Erreur relevée après coup (14 décembre) : la question sur l'abonnement disait « fichiers gratuits 100 Mo, 2 Go
+payant », alors que la conception garde 5 Go gratuits. À trancher : on garde 5 Go gratuits (proposé) et
+« gros fichiers » sort de l'abonnement, ou on le remplace par un quota quotidien plus haut.
+
+Conception et ordre (1. moteur, compte, contacts par pseudo ; 2. discussions à deux ; 3. groupes ; 4. fichiers,
+vocaux, appels ; 5. abonnement ; 6. ordinateur) : validés le 14 décembre.
