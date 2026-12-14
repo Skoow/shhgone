@@ -16,6 +16,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
 // Niveau : comment l'entrée se trouve par la recherche.
@@ -78,7 +79,7 @@ func NewService(c Config) (*Service, error) {
 		c.Now = time.Now
 	}
 	return &Service{db: c.DB, cles: c.Cles, sig: NouveauSignataire(c.Cles.Annuaire), lim: c.Limites, now: c.Now,
-		jetons: &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur}}, nil
+		jetons: &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, places: paiement.NouvellesPlaces()}}, nil
 }
 
 // Cle : clé publique Ed25519 qui signe les entrées (GET /api/directory/key).
@@ -172,7 +173,7 @@ func (s *Service) EffacerEntree(h [16]byte) error {
 
 // PoserKeyPackages : remplace les KeyPackages du compte h par kps (1 à compte.KPMax, chacun de
 // compte.KPTailleMin à compte.KPTailleMax octets, opaques : le serveur ne lit pas MLS), kps[dernier]
-// étant celui de dernier recours (rendu quand les autres sont épuisés, Fiche). Entrée exigée
+// étant celui de dernier recours. Entrée exigée
 // (ErrSansEntree) ; sinon ErrRequete ou compte.ErrLimit.
 func (s *Service) PoserKeyPackages(h [16]byte, kps [][]byte, dernier int) error {
 	if len(kps) < 1 || len(kps) > compte.KPMax || dernier < 0 || dernier >= len(kps) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
 // Routes de l'annuaire écrites par le compte connecté (conception de la messagerie §6 ; plan de
@@ -56,6 +57,8 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, annuaire.ErrJeton):
 		writeErr(w, http.StatusForbidden, "jeton")
+	case errors.Is(err, paiement.ErrOccupe):
+		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
 	default:
 		failCompte(w, err)
 	}
@@ -192,8 +195,7 @@ func (a annuaireAPI) clesJetons(w http.ResponseWriter, _ *http.Request) {
 	}
 	out := make([]cle, len(cl))
 	for i, c := range cl {
-		out[i] = cle{time.Unix(c.Jour, 0).UTC().Format("2006-01-02"), map[annuaire.Sorte]string{annuaire.Recherche: "recherche",
-			annuaire.Demande: "demande"}[c.Sorte], b64.EncodeToString(c.SPKI)}
+		out[i] = cle{time.Unix(c.Jour, 0).UTC().Format("2006-01-02"), c.Sorte.String(), b64.EncodeToString(c.SPKI)}
 	}
 	writeJSON(w, http.StatusOK, struct {
 		V        int    `json:"v"`
@@ -207,7 +209,7 @@ const maxJetonsJSON = 24 << 10
 
 // jetons : { recherche?: [TokenRequest], demande?: [TokenRequest] } → { recherche, demande }
 // (signatures aveugles, dans le même ordre) ; 30 de recherche et 20 de demande par compte et par
-// jour de Paris (429 jusqu'à minuit au-delà).
+// jour de Paris (429 jusqu'à minuit au-delà) ; 503 si les places de signature sont prises.
 func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
 	if err != nil {
@@ -258,8 +260,8 @@ func encoderTous(l [][]byte) []string {
 	return out
 }
 
-// sansSession : limite par connexion des routes sans session (429 jusqu'à l'heure suivante).
-func (a annuaireAPI) sansSession(w http.ResponseWriter, r *http.Request) bool {
+// limiteConnexion : limite par connexion des routes sans session (429 jusqu'à l'heure suivante).
+func (a annuaireAPI) limiteConnexion(w http.ResponseWriter, r *http.Request) bool {
 	if a.lim.AllowRecherche(ipOf(r)) {
 		return true
 	}
@@ -293,7 +295,7 @@ func repondreFiche(w http.ResponseWriter, f *annuaire.Fiche, err error) {
 // rechercher (sans session) : { pseudo, code?, jeton } ; absent, « avec code » sans le bon code
 // et introuvable : la même réponse { trouve: false }, jeton dépensé.
 func (a annuaireAPI) rechercher(w http.ResponseWriter, r *http.Request) {
-	if !a.sansSession(w, r) {
+	if !a.limiteConnexion(w, r) {
 		return
 	}
 	var b struct {
@@ -320,7 +322,7 @@ func (a annuaireAPI) rechercher(w http.ResponseWriter, r *http.Request) {
 
 // suggerer (sans session) : { debut, jeton } → { pseudos } (5 au plus, comptes « trouvables »).
 func (a annuaireAPI) suggerer(w http.ResponseWriter, r *http.Request) {
-	if !a.sansSession(w, r) {
+	if !a.limiteConnexion(w, r) {
 		return
 	}
 	var b struct {
@@ -349,7 +351,7 @@ func (a annuaireAPI) suggerer(w http.ResponseWriter, r *http.Request) {
 // cleParBoite (sans session, chemin du QR) : { jeton } (jeton de demande) → la réponse de
 // rechercher ; boîte inconnue : { trouve: false }, comme un pseudo absent.
 func (a annuaireAPI) cleParBoite(w http.ResponseWriter, r *http.Request) {
-	if !a.sansSession(w, r) {
+	if !a.limiteConnexion(w, r) {
 		return
 	}
 	var b struct {

@@ -220,9 +220,6 @@ func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
-	if nr < 0 || nd < 0 {
-		return false
-	}
 	kr, kd := l.cleLocked("jetons-recherche", h[:]), l.cleLocked("jetons-demande", h[:])
 	if l.jetonsJour[kr]+nr > JetonsRechercheParJour || l.jetonsJour[kd]+nd > JetonsDemandeParJour {
 		return false

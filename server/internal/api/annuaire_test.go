@@ -383,3 +383,12 @@ func TestExportAnnuaire(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+// Places de signature prises (paiement.ErrOccupe) : 503 « busy », comme l'émission des offres.
+func TestJetonsAnnuaireOccupe(t *testing.T) {
+	w := httptest.NewRecorder()
+	failAnnuaire(w, paiement.ErrOccupe)
+	if w.Code != 503 || w.Header().Get("Retry-After") == "" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

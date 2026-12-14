@@ -241,7 +241,7 @@ func TestJetons30ParJour(t *testing.T) {
 	h := b.compte(t, "moi", false)
 	b.jetonsDe(t, h, Recherche, 29)
 	b.jetonsDe(t, h, Demande, 20)
-	if _, _, err := b.a.EmettreJetons(h, [][]byte{make([]byte, requeteLen)}, nil); !errors.Is(err, ErrRequete) {
+	if _, _, err := b.a.EmettreJetons(h, [][]byte{make([]byte, 2+1+256)}, nil); !errors.Is(err, ErrRequete) {
 		t.Fatal("demande mal formée :", err)
 	}
 	if _, _, err := b.a.EmettreJetons(h, nil, nil); !errors.Is(err, ErrRequete) {
@@ -265,6 +265,25 @@ func TestJetons30ParJour(t *testing.T) {
 	}
 }
 
+// Signatures dans les places des offres (paiement.Places) : places prises, ErrOccupe et rien
+// n'est compté.
+func TestJetonsPlaces(t *testing.T) {
+	b := nouveauBanc(t)
+	h := b.compte(t, "moi", false)
+	cl, _ := b.a.Cles()
+	req := append([]byte{0, 2, sha256.Sum256(cl[0].SPKI)[31]}, make([]byte, 256)...)
+	for range cap(b.a.jetons.places) {
+		b.a.jetons.places <- struct{}{}
+	}
+	if _, _, err := b.a.EmettreJetons(h, [][]byte{req}, nil); !errors.Is(err, paiement.ErrOccupe) {
+		t.Fatal("places prises :", err)
+	}
+	for range cap(b.a.jetons.places) {
+		<-b.a.jetons.places
+	}
+	b.jetonsDe(t, h, Recherche, 30)
+}
+
 // Un KeyPackage ordinaire rendu est effacé ; épuisés, le dernier recours est rendu et reste.
 func TestKeyPackageConsomme(t *testing.T) {
 	b := nouveauBanc(t)
@@ -281,7 +300,9 @@ func TestKeyPackageConsomme(t *testing.T) {
 		t.Fatal("dernier recours effacé ou ordinaires gardés")
 	}
 	// Une entrée sans KeyPackage n'est pas utilisable : absente.
-	b.db.Exec(`DELETE FROM kp WHERE h=?`, hb[:])
+	if _, err := b.db.Exec(`DELETE FROM kp WHERE h=?`, hb[:]); err != nil {
+		t.Fatal(err)
+	}
 	if f, err := b.a.CleParBoite(e.Boite, b.jetonsDe(t, hb, Demande, 1)[0]); f != nil || err != nil {
 		t.Fatal(f, err)
 	}
@@ -338,8 +359,12 @@ func TestSuggestionsTrouvablesSeuls(t *testing.T) {
 	}
 	// Passé « avec code » : retiré des suggestions.
 	h := b.compte(t, "Leane", false)
-	b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", Trouvable, ""))
-	b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", AvecCode, "0001"))
+	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", Trouvable, "")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.a.EcrireEntree(h, nouvelleIdentite().ecriture("Leane", AvecCode, "0001")); err != nil {
+		t.Fatal(err)
+	}
 	if got := strings.Join(b.suggerer(t, "lea"), ","); got != "Lea" {
 		t.Fatal(got)
 	}
@@ -359,11 +384,16 @@ func TestSuggestionsTri(t *testing.T) {
 		t.Fatal(got)
 	}
 	var plan []string
-	rows, _ := b.db.Query(`EXPLAIN QUERY PLAN SELECT pseudo_affiche FROM annuaire WHERE canon >= ? AND canon < ?`, "rna", "rna{")
+	rows, err := b.db.Query("EXPLAIN QUERY PLAN "+sqlSuggestions, "rna", "rna{", "rna", SuggestionsMax)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for rows.Next() {
 		var a, c, d int
 		var s string
-		rows.Scan(&a, &c, &d, &s)
+		if err := rows.Scan(&a, &c, &d, &s); err != nil {
+			t.Fatal(err)
+		}
 		plan = append(plan, s)
 	}
 	rows.Close()

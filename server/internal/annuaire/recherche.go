@@ -82,6 +82,9 @@ func (s *Service) fiche(cond string, arg []byte) (*Fiche, error) {
 	return &f, nil
 }
 
+const sqlSuggestions = `SELECT pseudo_affiche FROM annuaire WHERE canon >= ? AND canon < ?
+	ORDER BY canon <> ?, length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
+
 // Suggerer : au plus SuggestionsMax pseudos affichés de comptes « trouvables » dont la forme
 // canonique commence par debut (forme canonique, 3 caractères ou plus) : l'égal d'abord, puis les
 // plus courts, puis l'ordre alphabétique. Lecture par intervalle sur l'index annuaire_canon.
@@ -94,8 +97,7 @@ func (s *Service) Suggerer(debut string, jeton []byte) ([]string, error) {
 		return nil, err
 	}
 	// « { » suit « z » : toute forme canonique qui commence par debut est dans [debut, debut{).
-	rows, err := s.db.Query(`SELECT pseudo_affiche FROM annuaire WHERE canon >= ? AND canon < ?
-		ORDER BY canon <> ?, length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`, debut, debut+"{", debut, SuggestionsMax)
+	rows, err := s.db.Query(sqlSuggestions, debut, debut+"{", debut, SuggestionsMax)
 	if err != nil {
 		return nil, err
 	}

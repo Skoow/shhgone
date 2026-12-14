@@ -131,6 +131,16 @@ find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'paiements-*' 
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
 effacer_clair() { [ -z "$clair" ] || rm -f -- "$clair" "$clair-journal" "$clair-wal" "$clair-shm"; }
+
+# retirer_table <table> <quoi> : vide la table de la copie $clair (sous as_owner de sauver), sans
+# page libre qui garde ses octets (secure_delete, VACUUM), et le vérifie.
+retirer_table() {
+	local n
+	"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM $1; VACUUM;" >/dev/null ||
+		die "retrait des $2 de la copie impossible : rien n'est envoyé"
+	n=$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM $1;") || n=
+	[ "$n" = 0 ] || die "$2 encore dans la copie : rien n'est envoyé"
+}
 trap 'effacer_clair; [ -z "$chiffre" ] || rm -f -- "$chiffre"; noter_entretien' EXIT
 
 # sauver <base> <table> <table> <table> : une base, ses trois tables attendues.
@@ -174,20 +184,14 @@ sauver() {
 	# servent que deux jours et la restauration les retire de toute façon, S9). VACUUM : aucune
 	# page libre ne garde leurs octets.
 	if [ "$base" = paiements ]; then
-		"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM cles_jetons; VACUUM;" >/dev/null ||
-			die "retrait des clés de jetons de la copie impossible : rien n'est envoyé"
-		n=$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM cles_jetons;") || n=
-		[ "$n" = 0 ] || die "clés de jetons encore dans la copie : rien n'est envoyé"
+		retirer_table cles_jetons "clés de jetons"
 	fi
 
 	# 2 ter. comptes.db : clés privées des jetons de l'annuaire retirées de la copie (même règle
 	# que 2 bis) ; identifiants des comptes de la copie (triés, en hexadécimal), comparés après
 	# l'envoi à ceux de la copie précédente (noter_supprimes).
 	if [ "$base" = comptes ]; then
-		"${as_owner[@]}" sqlite3 -bail "$clair" "PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM annuaire_cles; VACUUM;" >/dev/null ||
-			die "retrait des clés de jetons de l'annuaire de la copie impossible : rien n'est envoyé"
-		n=$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM annuaire_cles;") || n=
-		[ "$n" = 0 ] || die "clés de jetons de l'annuaire encore dans la copie : rien n'est envoyé"
+		retirer_table annuaire_cles "clés de jetons de l'annuaire"
 		"${as_owner[@]}" sqlite3 -bail "$clair" "SELECT hex(h) FROM comptes ORDER BY 1;" >"$sup/presents.nouveau" ||
 			die "lecture des identifiants de la copie impossible : rien n'est envoyé"
 	fi

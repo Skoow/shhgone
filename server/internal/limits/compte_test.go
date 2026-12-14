@@ -541,7 +541,7 @@ func TestAllowJetonsAnnuaire(t *testing.T) {
 	if !l.AllowJetonsAnnuaire(hDe("compte-b"), 30, 20) {
 		t.Fatal("autre compte refusé")
 	}
-	for _, n := range [][2]int{{-1, 0}, {0, -1}, {31, 0}, {0, 21}} {
+	for _, n := range [][2]int{{31, 0}, {0, 21}} {
 		if l.AllowJetonsAnnuaire(hDe("compte-c"), n[0], n[1]) {
 			t.Fatalf("lot %v accepté", n)
 		}

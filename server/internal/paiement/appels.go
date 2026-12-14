@@ -2,14 +2,11 @@ package paiement
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/rsa"
 	"database/sql"
-	"encoding/binary"
 	"errors"
-	"math/big"
 	"time"
 
-	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
@@ -69,7 +66,7 @@ func (j *Jetons) ClesAppel() ([]CleDuJour, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, CleDuJour{jour, offreAppel, c.spki})
+		out = append(out, CleDuJour{jour, offreAppel, c.SPKI})
 	}
 	return out, nil
 }
@@ -91,19 +88,18 @@ func (j *Jetons) EmettreAppel(s *Service, p Pass, requete []byte) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	if len(requete) != requeteLen || binary.BigEndian.Uint16(requete) != TypeJeton || requete[2] != c.kid[31] ||
-		new(big.Int).SetBytes(requete[3:]).Cmp(c.sk.N) >= 0 {
+	if !c.RequeteValide(requete) {
 		return nil, errJeton
 	}
-	sig, err := blindrsa.NewSigner(c.sk).BlindSign(requete[3:])
+	sig, err := c.Signer([][]byte{requete})
 	if err != nil {
-		return nil, errJeton
+		return nil, err
 	}
 	if err := s.prendreAppel(p, offre, auj); err != nil {
 		return nil, err
 	}
 	j.cpt.appelsEmis.Add(1)
-	return sig, nil
+	return sig[0], nil
 }
 
 // prendreAppel : un appel du jour auj pour le pass p (offre o), dans la limite AppelsParJour.
@@ -140,35 +136,19 @@ func (s *Service) prendreAppel(p Pass, o Offre, auj int64) error {
 // puis le marque dépensé (empreinte SHA-256, avec le jour, comme Depenser). Un jeton de partage
 // est refusé ici, et un jeton d'appel l'est par Depenser (clés différentes).
 func (j *Jetons) DepenserAppel(jeton []byte) error {
-	if len(jeton) != jetonLen || binary.BigEndian.Uint16(jeton) != TypeJeton {
-		return errJeton
-	}
-	dd := sha256.Sum256(Defi(j.emetteur))
-	if !bytes.Equal(jeton[34:66], dd[:]) {
-		return errJeton
-	}
 	auj := jourDe(j.now())
-	c, ok, err := j.cle(auj, offreAppel, false)
+	err := VerifierJeton(j.emetteur, jeton, func(kid []byte) (*rsa.PublicKey, error) {
+		c, ok, err := j.cle(auj, offreAppel, false)
+		if !ok || err != nil || !bytes.Equal(c.Kid[:], kid) {
+			return nil, err
+		}
+		return &c.SK.PublicKey, nil
+	})
 	if err != nil {
 		return err
 	}
-	if !ok || !bytes.Equal(c.kid[:], jeton[66:98]) {
-		return errJeton
-	}
-	v, err := blindrsa.NewVerifier(blindrsa.SHA384PSSDeterministic, &c.sk.PublicKey)
-	if err != nil {
+	if err := Marquer(j.db, `INSERT OR IGNORE INTO depenses(h, jour) VALUES(?,?)`, jeton, auj); err != nil {
 		return err
-	}
-	if v.Verify(jeton[:98], jeton[98:]) != nil {
-		return errJeton
-	}
-	h := sha256.Sum256(jeton)
-	res, err := j.db.Exec(`INSERT OR IGNORE INTO depenses(h, jour) VALUES(?,?)`, h[:], auj)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		return errJeton // déjà dépensé
 	}
 	j.cpt.appelsDepenses.Add(1)
 	return nil
