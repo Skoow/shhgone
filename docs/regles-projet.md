@@ -31,6 +31,9 @@ retirer des fonctions, de la stabilité, de la sécurité ni de la confidentiali
   chargés seulement quand on en a besoin ;
 - des budgets de taille et de temps de réponse vérifiés par la CI ; tout dépassement se justifie ou se corrige ;
 - on mesure avant et après chaque optimisation (preuve, comme pour les tests).
+- code sobre, comme écrit par une équipe soigneuse (décision du propriétaire, 14 décembre 2026) : pas de commentaire
+  qui répète le code, pas de couche, d'abstraction ni de vérification en double sans raison, pas de code « au cas où »,
+  noms courts et justes ; la relecture de chaque tâche le vérifie.
 
 ## Interface (décision du propriétaire, 11 décembre 2026)
 
