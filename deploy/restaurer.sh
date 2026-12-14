@@ -181,6 +181,11 @@ installer)
 		# jour aussi : effacées, de nouvelles sont tirées (un jeton d'avant ne passe plus, S9).
 		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM cles_jetons; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
 			die "effacement des clés de jetons de la copie impossible"
+		# Table absente des sauvegardes d'avant les appels.
+		if [ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='cles_appel';")" = 1 ]; then
+			sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM cles_appel; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
+				die "effacement des clés de jetons d'appel de la copie impossible"
+		fi
 	fi
 	rm -f -- "$w/copie.db-wal" "$w/copie.db-shm" "$w/copie.db-journal" "$w/copie.db.rejeu"
 	chown --reference="$dir" "$w/copie.db"

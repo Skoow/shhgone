@@ -311,7 +311,8 @@ check "paiements.db créée par le serveur (65532, 0600)" test "$(stat -c %u:%a 
 q_hex=5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e
 setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$pdb" \
 	"INSERT INTO passes(q, offre, debut_jour, fin_jour, jetons, recharge_jour, revoque) VALUES(x'$q_hex', 2, 86400, 864000, 100, 172800, 0);
-	 INSERT INTO cles_jetons(jour, offre, sk) VALUES(86400, 2, x'$(printf 'c3%.0s' $(seq 1 1190))');"
+	 INSERT INTO cles_jetons(jour, offre, sk) VALUES(86400, 2, x'$(printf 'c3%.0s' $(seq 1 1190))');
+	 INSERT INTO cles_appel(jour, sk) VALUES(86400, x'$(printf 'c5%.0s' $(seq 1 1190))');"
 rm -f -- "$depot"/*
 check "sauvegarde des deux bases" sauvegarder "$work/env"
 pcopie=$(find "$depot" -type f -name 'paiements-*.db.age' | sed -n 1p)
@@ -323,6 +324,8 @@ refuse "paiements : pas d'en-tête SQLite en clair" grep -qaF -- "SQLite format 
 age -d -i "$work/identite.txt" -o "$work/pclair.db" "$pcopie"
 check "paiements : la copie n'a aucune clé de jetons (retirées avant le chiffrement)" test "$(sqlite3 "$work/pclair.db" 'SELECT count(*) FROM cles_jetons;')" = 0
 refuse "paiements : aucun octet d'une clé de jetons dans la copie déchiffrée" grep -qaF -- "$(printf '\303%.0s' $(seq 1 64))" "$work/pclair.db"
+check "paiements : la copie n'a aucune clé de jetons d'appel" test "$(sqlite3 "$work/pclair.db" 'SELECT count(*) FROM cles_appel;')" = 0
+refuse "paiements : aucun octet d'une clé de jetons d'appel dans la copie déchiffrée" grep -qaF -- "$(printf '\305%.0s' $(seq 1 64))" "$work/pclair.db"
 check "paiements : la copie déchiffrée garde le pass" test "$(sqlite3 "$work/pclair.db" "SELECT count(*) FROM passes WHERE q=x'$q_hex';")" = 1
 rm -f -- "$work/pclair.db"
 check "paiements : verifier compte un pass" grep -q '^intégrité : ok ; base des paiements ; schéma [0-9]* ; 1 pass$' "$work/verifier-p.txt"
@@ -331,6 +334,7 @@ check "paiements : installer" "$here/restaurer.sh" installer "$pcopie" "$work/id
 check "paiements restaurée : 65532, 0600" test "$(stat -c %u:%a "$pdb")" = 65532:600
 check "paiements restaurée : le pass y est" test "$(sqlite3 "$pdb" "SELECT count(*) FROM passes WHERE q=x'$q_hex';")" = 1
 check "paiements restaurée : clés de jetons effacées (jetons d'avant refusés)" test "$(sqlite3 "$pdb" 'SELECT count(*) FROM cles_jetons;')" = 0
+check "paiements restaurée : clés de jetons d'appel effacées" test "$(sqlite3 "$pdb" 'SELECT count(*) FROM cles_appel;')" = 0
 check "comptes.db intacte à côté" test -f "$racine/data/comptes.db"
 
 # --- 8. Comptes supprimés depuis la sauvegarde ----------------------------------------------------

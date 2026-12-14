@@ -185,6 +185,7 @@ sauver() {
 	# page libre ne garde leurs octets.
 	if [ "$base" = paiements ]; then
 		retirer_table cles_jetons "clés de jetons"
+		retirer_table cles_appel "clés de jetons d'appel"
 	fi
 
 	# 2 ter. comptes.db : clés privées des jetons de l'annuaire retirées de la copie (même règle
