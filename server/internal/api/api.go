@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -395,9 +396,12 @@ type Salons struct {
 	// Turn : relais des appels (SHH_TURN_URLS, SHH_TURN_SECRET_FILE) ; URLs vide, ou paiement
 	// fermé (appels réservés aux offres payantes) : pas d'appels (aucune route
 	// /api/rooms/call, `calls: false`).
-	Turn     Turn
-	M        *salon.Manager
-	Comptes  *compte.Service
+	Turn    Turn
+	M       *salon.Manager
+	Comptes *compte.Service
+	// Annuaire : annuaire de la messagerie (SHH_COMPTES=1, sur comptes.db) ; nil, ou sans
+	// Comptes : aucune route /api/directory/* (même 404 qu'une route inconnue).
+	Annuaire *annuaire.Service
 	Paiement *paiement.Service
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
 	Apps Apps
@@ -449,6 +453,9 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	}
 	if sal.Comptes != nil {
 		compteAPI{server: s, c: sal.Comptes}.routes(api)
+		if sal.Annuaire != nil {
+			annuaireAPI{server: s, c: sal.Comptes, a: sal.Annuaire}.routes(api)
+		}
 	}
 	if sal.Paiement != nil {
 		paiementAPI{server: s, p: sal.Paiement, comptes: sal.Comptes}.routes(api)

@@ -209,6 +209,31 @@ func TestAllowEcritureCoffre(t *testing.T) {
 	}
 }
 
+// Annuaire : 60 écritures par heure et par compte, à part des coffres (même table, autre sorte).
+func TestAllowEcritureAnnuaire(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	h := hDe("compte-a")
+	for i := 0; i < EcrituresAnnuaireParHeure; i++ {
+		if !l.AllowEcritureAnnuaire(h) {
+			t.Fatalf("écriture %d refusée", i+1)
+		}
+	}
+	if l.AllowEcritureAnnuaire(h) {
+		t.Fatal("61e écriture de l'heure acceptée")
+	}
+	if !l.AllowEcritureCoffre(h) || !l.AllowEcritureAnnuaire(hDe("compte-b")) {
+		t.Fatal("coffre ou autre compte refusé")
+	}
+	now = t0.Add(time.Hour)
+	if !l.AllowEcritureAnnuaire(h) {
+		t.Fatal("écritures non oubliées à l'heure suivante")
+	}
+	if EcrituresAnnuaireParHeure != 60 {
+		t.Fatal("borne : 60 écritures par heure")
+	}
+}
+
 func TestAllowPseudoVerifier(t *testing.T) {
 	now := t0
 	l := newLim(&now)

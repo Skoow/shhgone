@@ -192,6 +192,15 @@ fn refus_cle_demandes() -> Value {
     sig_modifiee[63] ^= 1;
     let mut hors_courbe = [0u8; 32];
     hors_courbe[0] = 2;
+    // Point neutre (petit ordre) et R = B, S = 1 : [S]B − [k]A = B pour tout message. Une
+    // vérification Ed25519 sans le contrôle de petit ordre (ed25519.Verify de Go) l'accepte ;
+    // verify_strict la refuse : le serveur doit la refuser aussi.
+    let mut neutre = [0u8; 32];
+    neutre[0] = 1;
+    let mut sig_neutre = [0x66u8; 64];
+    sig_neutre[0] = 0x58;
+    sig_neutre[32..].fill(0);
+    sig_neutre[32] = 1;
     let cas: Vec<CasCle> = vec![
         ("sig_autre_ik", a.ik(), pk_a.clone(), sig_b),
         ("cle_autre_ik", a.ik(), pk_b.clone(), sig_a),
@@ -200,7 +209,8 @@ fn refus_cle_demandes() -> Value {
         ("sig_modifiee", a.ik(), pk_a.clone(), sig_modifiee),
         ("cle_courte", a.ik(), pk_a[1..].to_vec(), sig_a),
         ("cle_longue", a.ik(), [&pk_a[..], &[0]].concat(), sig_a),
-        ("ik_hors_courbe", hors_courbe, pk_a, sig_a),
+        ("ik_hors_courbe", hors_courbe, pk_a.clone(), sig_a),
+        ("ik_petit_ordre", neutre, pk_a, sig_neutre),
     ];
     Value::Array(
         cas.into_iter()

@@ -2,6 +2,8 @@ package compte
 
 import (
 	"bytes"
+	"crypto/subtle"
+	"database/sql"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -217,4 +219,75 @@ func (c Cles) EmpreinteExacte(p []byte) ([32]byte, error) {
 		return [32]byte{}, ErrPseudoCanon
 	}
 	return empreinte(c.Pseudo[:], "pseudo-exact", bytes.ToLower(p)), nil
+}
+
+// ErrPseudoAutre : le pseudo affiché envoyé n'est pas (ou plus) celui du compte (annuaire,
+// messagerie étape 1) ; l'appareil relit son pseudo.
+var ErrPseudoAutre = errors.New("pseudo")
+
+// CodeRecherche : longueur du code de l'annuaire au niveau « avec code » (4 chiffres ASCII).
+const CodeRecherche = 4
+
+// EmpreinteRecherche : clé de recherche de l'annuaire (messagerie étape 1), sous K_pseudo.
+// Sans code (nil) : EmpreintePseudo(p_canon), la même empreinte que p_empreinte. Avec code
+// (exactement CodeRecherche chiffres ASCII) : HMAC-SHA-256(K_pseudo, « pseudo » ‖ 0x00 ‖ p_canon ‖
+// « # » ‖ code), jamais égale à une empreinte sans code (une forme canonique n'a pas de « # »).
+// Refus : ceux d'EmpreintePseudo (forme, réservé ou interdit) ; code mal formé : ErrPseudoCanon.
+func (c Cles) EmpreinteRecherche(pCanon, code []byte) ([32]byte, error) {
+	pe, err := c.EmpreintePseudo(pCanon)
+	if err != nil || code == nil {
+		return pe, err
+	}
+	if !CodeRechercheValide(code) {
+		return [32]byte{}, ErrPseudoCanon
+	}
+	v := make([]byte, 0, len(pCanon)+1+len(code))
+	v = append(append(append(v, pCanon...), '#'), code...)
+	return empreinte(c.Pseudo[:], "pseudo", v), nil
+}
+
+// CodeRechercheValide : exactement CodeRecherche chiffres ASCII.
+func CodeRechercheValide(code []byte) bool {
+	if len(code) != CodeRecherche {
+		return false
+	}
+	for _, b := range code {
+		if b < '0' || b > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// CanonDuCompteTx : forme canonique du pseudo affiché si c'est celui du compte h, dans la
+// transaction de l'appelant (l'annuaire écrit la clé de recherche dans la même transaction : un
+// changement de pseudo ne peut pas s'intercaler). Le pseudo n'est gardé nulle part : seulement
+// comparé aux empreintes du compte, EmpreinteExacte(pseudo) = p_exact (casse ignorée, comme
+// p_exact), ou, pour un compte d'avant le schéma 9 (p_exact NULL),
+// EmpreintePseudo(canon) = p_empreinte (sosies compris). Pseudo de mauvaise forme : ErrRequete ;
+// compte inconnu : ErrSession ; autre pseudo : ErrPseudoAutre.
+func CanonDuCompteTx(tx *sql.Tx, c Cles, h [16]byte, pseudo []byte) ([]byte, error) {
+	canon, ok := CanonPseudo(pseudo)
+	if !ok {
+		return nil, ErrRequete
+	}
+	var pe, px []byte
+	if err := tx.QueryRow(`SELECT p_empreinte, p_exact FROM comptes WHERE h=?`, h[:]).Scan(&pe, &px); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrSession
+		}
+		return nil, err
+	}
+	var e [32]byte
+	var err error
+	if px != nil {
+		e, err = c.EmpreinteExacte(pseudo)
+		pe = px
+	} else {
+		e, err = c.EmpreintePseudo(canon)
+	}
+	if err != nil || subtle.ConstantTimeCompare(e[:], pe) != 1 {
+		return nil, ErrPseudoAutre
+	}
+	return canon, nil
 }

@@ -14,12 +14,15 @@ import (
 	"os"
 )
 
-// Cles : sous-clé de K_serveur, HKDF-SHA-256 à sel vide (conception du compte §5.2, §21.2.2).
-// Une seule : K_pseudo (« shhdrop/v2/serveur/compte/pseudo », inchangée) ;
-// les sous-clés email, mdp, totp et sequestre ont disparu avec l'e-mail (conception du compte par
-// passkey §7.4) : perdre K_serveur perd l'unicité des pseudos, plus les comptes.
+// Cles : sous-clés de K_serveur, HKDF-SHA-256 à sel vide (conception du compte §5.2, §21.2.2).
+// K_pseudo (« shhdrop/v2/serveur/compte/pseudo », inchangée) ; graine Ed25519 de la clé qui signe
+// les entrées de l'annuaire (« shhgone/v1/serveur/annuaire », messagerie étape 1, internal/annuaire).
+// Les sous-clés email, mdp, totp et sequestre ont disparu avec l'e-mail (conception du compte par
+// passkey §7.4) : perdre K_serveur perd l'unicité des pseudos et la clé de l'annuaire (les entrées
+// déjà signées ne se vérifient plus), plus les comptes.
 type Cles struct {
-	Pseudo [32]byte // p_empreinte
+	Pseudo   [32]byte // p_empreinte
+	Annuaire [32]byte // graine Ed25519 de l'annuaire
 }
 
 // LireCles lit K_serveur (exactement 32 octets, fichier ordinaire, droits 0400 ou 0600) et en
@@ -50,12 +53,17 @@ func LireCles(chemin string) (Cles, error) {
 		return Cles{}, fmt.Errorf("SHH_COMPTES_CLE_FILE %s : clé nulle (32 zéros), à tirer au hasard", chemin)
 	}
 	var c Cles
-	d, err := hkdf.Key(sha256.New, k, nil, "shhdrop/v2/serveur/compte/pseudo", 32)
-	if err != nil {
-		return Cles{}, err
+	for _, sk := range []struct {
+		dst       *[32]byte
+		etiquette string
+	}{{&c.Pseudo, "shhdrop/v2/serveur/compte/pseudo"}, {&c.Annuaire, "shhgone/v1/serveur/annuaire"}} {
+		d, err := hkdf.Key(sha256.New, k, nil, sk.etiquette, 32)
+		if err != nil {
+			return Cles{}, err
+		}
+		copy(sk.dst[:], d)
+		clear(d)
 	}
-	copy(c.Pseudo[:], d)
-	clear(d)
 	return c, nil
 }
 

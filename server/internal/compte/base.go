@@ -12,7 +12,7 @@ import (
 
 // Schéma de comptes.db, version 3 (conception du compte par passkey §6.3 ; règles de la
 // conception du compte §8.2 : mêmes PRAGMA que shares.db, WITHOUT ROWID, 0600). Seulement des
-// BLOB et des INTEGER ; longueurs exactes ; dates au jour (minuit UTC, multiple de 86 400) ou
+// BLOB et des INTEGER (sauf le pseudo des comptes « trouvables » de l'annuaire, ddlAnnuaire) ; longueurs exactes ; dates au jour (minuit UTC, multiple de 86 400) ou
 // au mois (premier du mois, minuit UTC), jamais d'heure. Cette base survit aux redémarrages et
 // est sauvegardée (§21.13), contrairement à shares.db.
 //
@@ -104,7 +104,57 @@ CREATE INDEX IF NOT EXISTS sessions_h ON sessions(h);
 CREATE TABLE IF NOT EXISTS comptes_pass(
   q BLOB PRIMARY KEY CHECK(` + blobN("q", 32) + `),
   h BLOB NOT NULL REFERENCES comptes(h) ON DELETE CASCADE) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h)`
+CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h);
+` + ddlAnnuaire
+
+// ddlAnnuaire (schéma 12, messagerie étape 1 ; conception de la messagerie §6 ; accès par
+// internal/annuaire) : dans comptes.db pour que l'entrée et les KeyPackages partent avec le compte
+// (suppression, bannissement, purge des comptes inactifs : cascade) et que le changement de
+// pseudo remette cle_recherche à NULL dans la même transaction (ChangerPseudo).
+// annuaire : h ; cle_recherche (empreinte à clé du pseudo canonique, avec « # » et le code à
+// 4 chiffres au niveau « avec code » ; NULL : introuvable par la recherche, ou pseudo changé
+// depuis la dernière écriture) ; ik (clé d'identité Ed25519 du compte, publique) ; cle_demandes
+// (clé publique X-Wing, 1 216) et cert_cle (sa signature par ik, 64), vérifiées à l'écriture ;
+// boite (identifiant de la boîte de demandes, 16) ; jour de la dernière écriture ; pseudo_affiche
+// et canon (pseudo affiché, casse choisie, et sa forme canonique, pour les suggestions en tapant :
+// décision du propriétaire du 14 décembre) : seules colonnes TEXT de comptes.db, remplies au
+// niveau « trouvable » seulement (jamais sans clé de recherche), NULL aux niveaux « avec code » et
+// « introuvable » et au changement de pseudo. Aucun autre pseudo en clair, ni entrée signée
+// (rendue à l'appareil, jamais gardée), ni secret.
+// kp : KeyPackages MLS publiés d'avance (opaques pour le serveur, bornés en taille), n de 0 à 19,
+// exactement un « de dernier recours » (index unique partiel ; le « au moins un » est vérifié à
+// l'écriture), effacés avec l'entrée.
+var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
+  h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE CHECK(` + blobN("h", 16) + `),
+  cle_recherche BLOB CHECK(cle_recherche IS NULL OR (` + blobN("cle_recherche", 32) + `)),
+  ik BLOB NOT NULL CHECK(` + blobN("ik", 32) + `),
+  cle_demandes BLOB NOT NULL CHECK(` + blobN("cle_demandes", 1216) + `),
+  cert_cle BLOB NOT NULL CHECK(` + blobN("cert_cle", 64) + `),
+  boite BLOB NOT NULL CHECK(` + blobN("boite", 16) + `),
+  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
+  pseudo_affiche TEXT CHECK(pseudo_affiche IS NULL OR (typeof(pseudo_affiche)='text' AND length(CAST(pseudo_affiche AS BLOB)) BETWEEN 2 AND 24)),
+  canon TEXT CHECK(canon IS NULL OR (typeof(canon)='text' AND length(CAST(canon AS BLOB)) BETWEEN 2 AND 48)),
+  CHECK((pseudo_affiche IS NULL) = (canon IS NULL) AND (pseudo_affiche IS NULL OR cle_recherche IS NOT NULL))) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS annuaire_cle_recherche ON annuaire(cle_recherche);
+CREATE INDEX IF NOT EXISTS annuaire_canon ON annuaire(canon);
+CREATE UNIQUE INDEX IF NOT EXISTS annuaire_boite ON annuaire(boite);
+CREATE TABLE IF NOT EXISTS kp(
+  h BLOB NOT NULL REFERENCES annuaire(h) ON DELETE CASCADE,
+  n INTEGER NOT NULL CHECK(typeof(n)='integer' AND n BETWEEN 0 AND ` + fmt.Sprint(KPMax-1) + `),
+  kp BLOB NOT NULL CHECK(typeof(kp)='blob' AND length(kp) BETWEEN ` + fmt.Sprint(KPTailleMin) + ` AND ` + fmt.Sprint(KPTailleMax) + `),
+  dernier_recours INTEGER NOT NULL CHECK(dernier_recours IN (0,1)),
+  PRIMARY KEY(h, n)) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS kp_dernier_recours ON kp(h) WHERE dernier_recours=1`
+
+// KeyPackages de l'annuaire : au plus KPMax par compte ; taille d'un KeyPackage MLS de la suite
+// 0x004E (2 780 octets mesurés le 14 décembre) : au moins les deux clés X-Wing (clé d'init et
+// clé de chiffrement de la feuille, 1 216 octets chacune), au plus 4 Kio. Le serveur ne lit pas
+// MLS : seulement ces bornes.
+const (
+	KPMax       = 20
+	KPTailleMin = 2 * 1216
+	KPTailleMax = 4096
+)
 
 // colonnePExact : empreinte à clé du pseudo exact (affiché, casse comprise ; D42-61), NULL pour
 // un compte créé avant le schéma 9 (son pseudo exact n'a jamais été reçu) jusqu'à son prochain
@@ -184,7 +234,10 @@ func coffreCheck(col string) string {
 // colonne comptes.compte_des (ancienneté, remise à zéro par un signalement) supprimée ; elle ne
 // servait qu'à l'ancienneté, qui ne changeait plus rien (D42-94) et n'est plus montrée
 // (retirerAnciennete). cree_jour reste : il sert à d'autres fins.
-const VersionBase = 11
+// 12 (messagerie étape 1, 14 décembre) : tables annuaire et kp (ddlAnnuaire), créées vides ; un
+// binaire d'avant ne remettrait pas cle_recherche à NULL au changement de pseudo : refusé par
+// ErrBasePlusRecente.
+const VersionBase = 12
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`

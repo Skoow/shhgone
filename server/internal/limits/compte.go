@@ -38,6 +38,10 @@ const (
 	// EcrituresCoffreParHeure : écritures des deux coffres ensemble, par heure et par compte
 	// (relevées le 7 décembre, décision du propriétaire).
 	EcrituresCoffreParHeure = 600
+	// EcrituresAnnuaireParHeure : écritures de l'annuaire (entrée, KeyPackages, effacement),
+	// ensemble, par heure et par compte (messagerie étape 1) : chaque écriture signe et écrit sur
+	// le disque ; un appareil n'en fait que quelques-unes par jour.
+	EcrituresAnnuaireParHeure = 60
 	// PseudoVerifierParHeure : vérifications de pseudo par heure, par étape ou par compte.
 	PseudoVerifierParHeure = 30
 	// AppelsParHeure : demandes d'identifiants du relais des appels, par heure et par membre
@@ -187,6 +191,15 @@ func (l *Limiter) AllowEcritureCoffre(h [16]byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.coffreCpt, l.cleLocked("coffre", h[:]), EcrituresCoffreParHeure)
+}
+
+// AllowEcritureAnnuaire : une écriture de l'annuaire du compte h (EcrituresAnnuaireParHeure par
+// heure), comptée à l'appel. Même table que les écritures des coffres, sorte « annuaire ».
+func (l *Limiter) AllowEcritureAnnuaire(h [16]byte) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return allowUnLocked(l.coffreCpt, l.cleLocked("annuaire", h[:]), EcrituresAnnuaireParHeure)
 }
 
 // AllowPseudoVerifier : une vérification de pseudo pour id (h du compte, 16 octets, ou

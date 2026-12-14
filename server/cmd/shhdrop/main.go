@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/captcha"
@@ -248,6 +249,7 @@ func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) 
 	s.Turn = turn
 	if cfg.Comptes && cpt != nil {
 		s.Comptes = cpt.svc // SHH_COMPTES=0 : nil, aucune route /api/account/*
+		s.Annuaire = cpt.annuaire
 	}
 	return s
 }
@@ -314,6 +316,8 @@ type comptes struct {
 	db   *sql.DB
 	cles compte.Cles
 	svc  *compte.Service
+	// annuaire : annuaire de la messagerie, sur comptes.db (routes /api/directory/*).
+	annuaire *annuaire.Service
 }
 
 // setupComptes : sans SHH_COMPTES=1, rien (nil : aucun fichier lu ni créé). Sinon K_serveur lu
@@ -365,6 +369,10 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 			return err
 		}
 		cpt.svc = svc
+		if cpt.annuaire, err = annuaire.NewService(annuaire.Config{DB: cpt.db, Cles: cpt.cles, Limites: lim,
+			Now: cfg.Now}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

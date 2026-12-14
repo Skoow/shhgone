@@ -547,8 +547,7 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 				}
 				return err
 			}
-			_, err := tx.Exec(`UPDATE comptes SET p_exact=? WHERE h=?`, px[:], c.H[:])
-			return err
+			return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_exact=? WHERE h=?`, px[:], c.H[:])
 		}
 		// « Pris » dit l'existence d'un compte : même limite que pseudo/verifier.
 		if !s.lim.AllowPseudoVerifier(c.H[:]) {
@@ -560,13 +559,23 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 			return ErrPseudoPris
 		}
 		if libre {
-			_, err := tx.Exec(`UPDATE comptes SET p_empreinte=?, p_exact=? WHERE h=?`, pe[:], px[:], c.H[:])
-			return err
+			return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?, p_exact=? WHERE h=?`, pe[:], px[:], c.H[:])
 		}
-		_, err := tx.Exec(`UPDATE comptes SET p_empreinte=?, p_exact=?, pseudo_jour=?, pseudo_jour2=?, pseudo_jour3=? WHERE h=?`,
+		return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?, p_exact=?, pseudo_jour=?, pseudo_jour2=?, pseudo_jour3=? WHERE h=?`,
 			pe[:], px[:], jourDe(now), jours[0], jours[1], c.H[:])
-		return err
 	})
+}
+
+// pseudoChangeTx : le pseudo du compte h change (q, casse ou séparateurs compris) ; son entrée
+// d'annuaire n'est plus trouvable par la recherche ni proposée en suggestion (cle_recherche,
+// pseudo_affiche et canon NULL) jusqu'à la prochaine
+// écriture de l'appareil, qui envoie le nouveau pseudo (messagerie étape 1). Sans entrée : rien.
+func pseudoChangeTx(tx *sql.Tx, h [16]byte, q string, args ...any) error {
+	if _, err := tx.Exec(q, args...); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE annuaire SET cle_recherche=NULL, pseudo_affiche=NULL, canon=NULL WHERE h=?`, h[:])
+	return err
 }
 
 // fermerSessionsTx : ferme les sessions du compte h, sauf celle de t_v « sauf » (nil : toutes) ;

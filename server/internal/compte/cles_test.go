@@ -21,8 +21,9 @@ func ecrireCle(t *testing.T, contenu []byte, mode os.FileMode) string {
 	return p
 }
 
-// Conception §5.2, §21.2.2 : une seule sous-clé HKDF-SHA-256 (sel vide) de K_serveur
-// (K_pseudo), égale à hkdf.Key calculé ici avec l'étiquette de la conception.
+// Conception §5.2, §21.2.2 : sous-clés HKDF-SHA-256 (sel vide) de K_serveur, égales à hkdf.Key
+// calculé ici avec l'étiquette de la conception : K_pseudo, et la graine Ed25519 de l'annuaire
+// (« shhgone/v1/serveur/annuaire », messagerie étape 1).
 func TestLireClesDerivations(t *testing.T) {
 	k := bytes.Repeat([]byte{0x42}, 32)
 	for _, mode := range []os.FileMode{0o600, 0o400} {
@@ -30,10 +31,10 @@ func TestLireClesDerivations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("droits %o : %v", mode, err)
 		}
-		got := map[string][32]byte{"pseudo": c.Pseudo}
+		got := map[string][32]byte{"shhdrop/v2/serveur/compte/pseudo": c.Pseudo, "shhgone/v1/serveur/annuaire": c.Annuaire}
 		vus := map[[32]byte]string{}
 		for nom, v := range got {
-			want, err := hkdf.Key(sha256.New, k, nil, "shhdrop/v2/serveur/compte/"+nom, 32)
+			want, err := hkdf.Key(sha256.New, k, nil, nom, 32)
 			if err != nil {
 				t.Fatal(err)
 			}

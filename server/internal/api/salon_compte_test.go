@@ -481,7 +481,10 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 	// Sources : sessionCreation et sessionAchat (seules lectures de X-Shh-Session hors de
 	// handlers_compte.go) ne sont appelées que par creer, dans handlers_salon.go, et par
 	// commande, dans handlers_paiement.go (D42-65 : une offre s'achète avec un compte).
-	permis := map[string][2]string{"sessionCreation": {"handlers_salon.go", "creer"}, "sessionAchat": {"handlers_paiement.go", "commande"}}
+	// sessionAnnuaire : seulement par annuaireAPI.session, dans handlers_annuaire.go (routes de
+	// l'annuaire écrites par le compte, messagerie étape 1).
+	permis := map[string][2]string{"sessionCreation": {"handlers_salon.go", "creer"}, "sessionAchat": {"handlers_paiement.go", "commande"},
+		"sessionAnnuaire": {"handlers_annuaire.go", "session"}}
 	vu := map[string]int{}
 	for _, sf := range serverSources(t) {
 		ast.Inspect(sf.f, func(n ast.Node) bool {
@@ -498,7 +501,7 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 			return true
 		})
 	}
-	if vu["sessionCreation"] != 1 || vu["sessionAchat"] != 1 {
+	if vu["sessionCreation"] != 1 || vu["sessionAchat"] != 1 || vu["sessionAnnuaire"] != 1 {
 		t.Fatal("appels :", vu)
 	}
 }

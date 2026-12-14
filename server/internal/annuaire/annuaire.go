@@ -1,0 +1,186 @@
+// Package annuaire : annuaire de la messagerie (conception docs/conception/specs/
+// 2026-12-14-messagerie-design.md §6 ; plan de l'étape 1, tâche 5). Pour chaque compte qui l'a
+// écrit : clé de recherche (empreinte à clé du pseudo, ou NULL), clé d'identité ik, clé de
+// demandes certifiée par ik, boîte de demandes et KeyPackages MLS publiés d'avance. Le serveur
+// signe l'entrée « pseudo ↔ ik » de l'appareil sans la garder. Pseudo en clair (affiché et forme
+// canonique) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
+// propriétaire du 14 décembre) ; aux autres niveaux, seulement p_empreinte et p_exact du compte ;
+// ni code, ni secret. Recherche, suggestions, jetons et route du QR : tâche 6 ; boîte de
+// demandes : tâche 7.
+package annuaire
+
+import (
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/limits"
+)
+
+// Niveau : comment l'entrée se trouve par la recherche.
+type Niveau uint8
+
+const (
+	// Trouvable : par le pseudo seul (cle_recherche = EmpreintePseudo(canon)).
+	Trouvable Niveau = iota + 1
+	// AvecCode : par le pseudo et un code à 4 chiffres (canon ‖ « # » ‖ code).
+	AvecCode
+	// Introuvable : jamais par la recherche (cle_recherche NULL) ; QR et liens seulement.
+	Introuvable
+)
+
+// Erreurs (traduites en codes HTTP par l'API). ErrRequete est celle du compte (400).
+var (
+	ErrRequete    = compte.ErrRequete
+	ErrBoitePrise = errors.New("boite_prise")
+	ErrSansEntree = errors.New("sans_entree")
+)
+
+// Ecriture : ce que l'appareil envoie à PUT /api/directory/entry.
+type Ecriture struct {
+	Pseudo      []byte // pseudo affiché du compte, comparé à ses empreintes, jamais gardé
+	IK          [32]byte
+	CleDemandes []byte // TailleCleDemandes octets
+	CertCle     [64]byte
+	Boite       [16]byte
+	Niveau      Niveau
+	Code        []byte // 4 chiffres ASCII au niveau AvecCode, nil sinon
+}
+
+// Config : comptes.db (OuvrirBase du compte, schéma 12), sous-clés de K_serveur, limiteur de
+// l'API, horloge.
+type Config struct {
+	DB      *sql.DB
+	Cles    compte.Cles
+	Limites *limits.Limiter
+	Now     func() time.Time
+}
+
+// Service : écritures de l'annuaire d'un compte connecté.
+type Service struct {
+	db   *sql.DB
+	cles compte.Cles
+	sig  Signataire
+	lim  *limits.Limiter
+	now  func() time.Time
+}
+
+// NewService : rien n'est lu ni écrit. Graine de l'annuaire nulle : refus (clé non dérivée).
+func NewService(c Config) (*Service, error) {
+	if c.DB == nil || c.Limites == nil || c.Cles.Annuaire == [32]byte{} {
+		return nil, errors.New("annuaire : configuration incomplète")
+	}
+	if c.Now == nil {
+		c.Now = time.Now
+	}
+	return &Service{db: c.DB, cles: c.Cles, sig: NouveauSignataire(c.Cles.Annuaire), lim: c.Limites, now: c.Now}, nil
+}
+
+// Cle : clé publique Ed25519 qui signe les entrées (GET /api/directory/key).
+func (s *Service) Cle() [32]byte { return s.sig.Publique() }
+
+const jourS = 86400
+
+// limite : une écriture de l'annuaire pour h, sinon ErrLimit jusqu'à l'heure suivante.
+func (s *Service) limite(h [16]byte) error {
+	if s.lim.AllowEcritureAnnuaire(h) {
+		return nil
+	}
+	now := s.now()
+	return compte.ErrLimit{Retry: now.Truncate(time.Hour).Add(time.Hour).Sub(now)}
+}
+
+func (s *Service) tx(f func(*sql.Tx) error) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if err := f(tx); err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// EcrireEntree : pose (ou remplace) l'entrée du compte h et rend l'entrée signée « pseudo ↔ ik »
+// du jour du serveur, que l'appareil garde (champ entree du coffre) et joint à ses demandes ; le
+// serveur ne la garde pas. Le pseudo doit être celui du compte (compte.CanonDuCompteTx), vérifié
+// dans la même transaction que l'écriture de la clé de recherche (un changement de pseudo ne peut
+// pas s'intercaler). Refus : requête mal formée, certificat de la clé de demandes faux
+// (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; autre pseudo
+// (compte.ErrPseudoAutre) ; boîte d'un autre compte (ErrBoitePrise) ; compte inconnu
+// (compte.ErrSession) ; limite (compte.ErrLimit).
+func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
+	switch {
+	case !PseudoSignable(e.Pseudo),
+		e.Niveau < Trouvable || e.Niveau > Introuvable,
+		(e.Niveau == AvecCode) != (e.Code != nil),
+		e.Code != nil && !compte.CodeRechercheValide(e.Code),
+		!CleDemandesCertifiee(e.IK[:], e.CleDemandes, e.CertCle[:]):
+		return nil, ErrRequete
+	}
+	if err := s.limite(h); err != nil {
+		return nil, err
+	}
+	now := s.now().UTC()
+	jour := now.Unix() / jourS
+	var out []byte
+	err := s.tx(func(tx *sql.Tx) error {
+		canon, err := compte.CanonDuCompteTx(tx, s.cles, h, e.Pseudo)
+		if err != nil {
+			return err
+		}
+		l := ligne{h: h, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: e.Boite, jour: jour * jourS}
+		if e.Niveau != Introuvable {
+			cr, err := s.cles.EmpreinteRecherche(canon, e.Code)
+			if err != nil {
+				// Pseudo devenu réservé ou interdit depuis l'inscription : jamais trouvable.
+				return compte.ErrPseudoAutre
+			}
+			l.cleRecherche = cr[:]
+		}
+		if e.Niveau == Trouvable {
+			// Suggestions en tapant (décision du propriétaire du 14 décembre ; route : tâche 6) :
+			// pseudo affiché (casse choisie) et forme canonique, déjà vérifiés contre le compte.
+			l.pseudo, l.canon = string(e.Pseudo), string(canon)
+		}
+		if err := ecrireTx(tx, l); err != nil {
+			return err
+		}
+		out, err = s.sig.Entree(e.Pseudo, e.IK, uint32(jour))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// EffacerEntree : l'entrée du compte h et ses KeyPackages (sans entrée : rien). Le compte reste ;
+// il redevient absent de l'annuaire (ni recherche, ni QR).
+func (s *Service) EffacerEntree(h [16]byte) error {
+	if err := s.limite(h); err != nil {
+		return err
+	}
+	return s.tx(func(tx *sql.Tx) error { return effacerTx(tx, h) })
+}
+
+// PoserKeyPackages : remplace les KeyPackages du compte h par kps (1 à compte.KPMax, chacun de
+// compte.KPTailleMin à compte.KPTailleMax octets, opaques : le serveur ne lit pas MLS), kps[dernier]
+// étant celui de dernier recours (rendu quand les autres sont épuisés, tâche 6). Entrée exigée
+// (ErrSansEntree) ; sinon ErrRequete ou compte.ErrLimit.
+func (s *Service) PoserKeyPackages(h [16]byte, kps [][]byte, dernier int) error {
+	if len(kps) < 1 || len(kps) > compte.KPMax || dernier < 0 || dernier >= len(kps) {
+		return ErrRequete
+	}
+	for _, kp := range kps {
+		if len(kp) < compte.KPTailleMin || len(kp) > compte.KPTailleMax {
+			return ErrRequete
+		}
+	}
+	if err := s.limite(h); err != nil {
+		return err
+	}
+	return s.tx(func(tx *sql.Tx) error { return poserKeyPackagesTx(tx, h, kps, dernier) })
+}

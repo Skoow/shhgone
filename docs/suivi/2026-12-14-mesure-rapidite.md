@@ -114,3 +114,20 @@ libération même inutilisée). `web/src/contacts/moteur.ts` n'est importé par 
 « chargé à la demande » de `moteur.test.ts`) : aucun morceau du build ne contient
 `chargerMoteurContacts` ni les fonctions de demande (`scellerDemande`, `ouvrirDemande`), retirées de
 la colle par le tree-shaking ; le module wasm du salon n'est toujours lu qu'au premier besoin.
+
+## 7. Messagerie, étape 1, tâche 5 (annuaire, serveur)
+
+`server/internal/annuaire/annuaire_test.go`, base SQLite sur disque (dossier temporaire),
+`go test -run '^$' -bench 'EcrireEntree' -benchmem -count 3 ./internal/annuaire/`.
+`BenchmarkEcrireEntree` mesure `PUT /api/directory/entry` sans la pile HTTP : vérification du
+certificat de la clé de demandes (Ed25519), comparaison du pseudo aux empreintes du compte (HMAC),
+écriture de l'entrée dans une transaction, signature de l'entrée (Ed25519).
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `EcrireEntree` | 754 733 / 765 039 / 691 258 | 7 455 à 7 525 | 125 |
+
+Route neuve, sans mesure d'avant. Le temps est celui de la validation de la transaction sur le disque
+(`synchronous=FULL`, comme toute écriture de `comptes.db`) ; la cryptographie (une vérification et une
+signature Ed25519, un HMAC) n'en est qu'une petite part. Un appareil n'écrit son entrée qu'à l'inscription, au changement de réglage ou de pseudo ;
+60 écritures par heure et par compte au plus. Cible : rester sous 2 ms sur cette machine.
