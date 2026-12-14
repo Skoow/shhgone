@@ -113,10 +113,75 @@ export type EntreePrivee = { id: string } & Record<string, unknown>;
  * le coffre PRIVÉ (illisible par le serveur), écrit seulement s'il est connu : un coffre sans lui
  * garde sa forme d'avant (vecteurs compte-v3.json).
  */
-export type CoffrePrive = { salons: EntreePrivee[]; recus: EntreePrivee[]; rejoints: EntreePrivee[]; envois: EntreePrivee[]; pass?: EntreePrivee[]; cleVerifiee?: string };
+/**
+ * Messagerie, étape 1 (conception messagerie 2026-12-14 §5, §6) : champs du coffre PRIVÉ, tous
+ * facultatifs, écrits seulement s'ils existent (listes : seulement non vides, comme `pass`) : un
+ * coffre sans eux garde exactement sa forme d'avant (`v: 1`). Jamais envoyés en clair au serveur.
+ * - `identite` : graine de la clé d'identité Ed25519 (32 octets, hex minuscule) ; SECRET.
+ * - `contacts` : `ik` (hex, unique), `pseudo` (tel que vu à l'acceptation), `verifie` (code de
+ *   sécurité comparé), `depuis` (jour du serveur, jours depuis le 1er janvier 1970 UTC, jamais
+ *   l'horloge de l'appareil).
+ * - `refuses`, `bloques` : `ik` (hex, uniques) ; jugés sur l'appareil seulement.
+ * - `boite` : `s_boite` (32 octets, hex), secret de la boîte de demandes.
+ * - `qr` : secret du QR en cours (16 octets, hex), à usage unique.
+ * - `entree` : dernière entrée d'annuaire signée reçue du serveur (octets du moteur, hex).
+ */
+export type Contact = { ik: string; pseudo: string; verifie: boolean; depuis: number };
+export type CoffrePrive = {
+  salons: EntreePrivee[];
+  recus: EntreePrivee[];
+  rejoints: EntreePrivee[];
+  envois: EntreePrivee[];
+  pass?: EntreePrivee[];
+  cleVerifiee?: string;
+  identite?: string;
+  contacts?: Contact[];
+  refuses?: string[];
+  bloques?: string[];
+  boite?: string;
+  qr?: string;
+  entree?: string;
+};
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
 const LISTES = ["salons", "recus", "rejoints", "envois"] as const;
+/** Hex minuscule de `n` octets exactement. */
+const hexDe = (n: number) => new RegExp(`^[0-9a-f]{${2 * n}}$`);
+const HEX32 = hexDe(32);
+const HEX16 = hexDe(16);
+/** Entrée d'annuaire signée : 1 + 1 à 64 + 32 + 4 + 64 octets (engine/salon/src/demande.rs). */
+const ENTREE = /^(?:[0-9a-f]{2}){102,165}$/;
+const JOUR_MAX = 2 ** 32 - 1;
+
+/** Liste d'`ik` (hex de 32 octets) sans doublon, sinon `null`. */
+function iks(v: unknown): string[] | null {
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string" || !HEX32.test(x)) || new Set(v).size !== v.length) return null;
+  return v as string[];
+}
+
+function contacts(v: unknown): Contact[] | null {
+  if (!Array.isArray(v)) return null;
+  const vus = new Set<string>();
+  for (const c of v) {
+    if (!isObj(c) || typeof c.ik !== "string" || !HEX32.test(c.ik) || vus.has(c.ik)) return null;
+    if (typeof c.pseudo !== "string" || typeof c.verifie !== "boolean") return null;
+    if (!Number.isSafeInteger(c.depuis) || (c.depuis as number) < 0 || (c.depuis as number) > JOUR_MAX) return null;
+    vus.add(c.ik);
+  }
+  // Champs inconnus d'un contact (version future) gardés tels quels, comme les entrées des listes.
+  return v as Contact[];
+}
+
+/** Champs de la messagerie, dans l'ordre d'écriture : nom dans le JSON, lecteur (null : refus), liste (vide : non écrite). */
+const MESSAGERIE = [
+  ["identite", (v: unknown) => (typeof v === "string" && HEX32.test(v) ? v : null), false],
+  ["contacts", contacts, true],
+  ["refuses", iks, true],
+  ["bloques", iks, true],
+  ["boite", (v: unknown) => (typeof v === "string" && HEX32.test(v) ? v : null), false],
+  ["qr", (v: unknown) => (typeof v === "string" && HEX16.test(v) ? v : null), false],
+  ["entree", (v: unknown) => (typeof v === "string" && ENTREE.test(v) ? v : null), false],
+] as const;
 
 export const priveVide = (): CoffrePrive => ({ salons: [], recus: [], rejoints: [], envois: [] });
 
@@ -200,6 +265,13 @@ export function priveEnJson(p: CoffrePrive): Bytes {
     if (!MOIS_CLE.test(p.cleVerifiee)) throw new Error("coffre_invalide");
     o.cle_verifiee = p.cleVerifiee;
   }
+  for (const [k, lire, estListe] of MESSAGERIE) {
+    const v = p[k];
+    if (v === undefined || (estListe && (v as unknown[]).length === 0)) continue;
+    const lu = lire(v);
+    if (lu === null) throw new Error("coffre_invalide");
+    o[k] = lu;
+  }
   return enc(o);
 }
 
@@ -211,6 +283,12 @@ export function priveDeJson(b: Uint8Array): CoffrePrive {
   if (o.cle_verifiee !== undefined) {
     if (typeof o.cle_verifiee !== "string" || !MOIS_CLE.test(o.cle_verifiee)) throw illisible();
     out.cleVerifiee = o.cle_verifiee;
+  }
+  for (const [k, lire] of MESSAGERIE) {
+    if (o[k] === undefined) continue;
+    const lu = lire(o[k]);
+    if (lu === null) throw illisible();
+    (out as Record<string, unknown>)[k] = lu;
   }
   return out;
 }

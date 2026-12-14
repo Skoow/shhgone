@@ -189,8 +189,11 @@ function instant(x: unknown): bigint {
 
 // --- Poignées -----------------------------------------------------------------------------------
 
-/** Poignée du module : libérée une fois ; après une panique, `free` ne touche plus au module. */
-class Poignee<H extends { free(): void }> {
+/**
+ * Poignée du module : libérée une fois ; après une panique, `free` ne touche plus au module.
+ * Exportée pour contacts/moteur.ts seulement (même module wasm, mêmes gardes).
+ */
+export class Poignee<H extends { free(): void }> {
   #h: H | undefined;
   readonly #g: number;
   constructor(h: H, g: number) {
@@ -689,6 +692,17 @@ async function load(): Promise<void> {
 }
 
 let loading: Promise<void> | undefined;
+
+/**
+ * Interne au site : le module chargé (`loadSalonEngine`), sa génération (pour les poignées) et un
+ * appel gardé (panique, génération passée). Pour contacts/moteur.ts seulement, qui se sert du
+ * même module wasm sans rien charger de plus.
+ */
+export async function moduleSalon(): Promise<{ g: number; a: <T>(f: () => T) => T }> {
+  await loadSalonEngine();
+  const g = gen;
+  return { g, a: (f) => appel(g, f) };
+}
 
 /**
  * Le module du salon, chargé une seule fois ; un échec (réseau) laisse réessayer au besoin

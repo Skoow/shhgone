@@ -17,7 +17,8 @@
 //!   (`exporterSframe`, pour les appels), les graines `R` des pièces dans les enveloppes lues et
 //!   `K_maître_s` (`cleMaitre` chez le créateur, champ `cle` d'un message `rotation` lu : elle va
 //!   dans le message de rotation et dans la preuve de membre chiffrée, D41-26) et `J_gestion`
-//!   (`jetonGestion`, en-tête `X-Shh-Manage` des routes du salon) : l'appelant met
+//!   (`jetonGestion`, en-tête `X-Shh-Manage` des routes du salon), et la graine d'une identité
+//!   neuve (`identiteNouvelle`, rangée au coffre privé ; messagerie) : l'appelant met
 //!   ces tableaux à zéro (`fill(0)`) dès qu'il n'en a plus besoin. `K_trame`, `K_salon` et l'état MLS restent
 //!   dans le module, derrière des poignées (`ClesSalon`, `Salon`) à libérer par `free()`, qui
 //!   les efface.
@@ -108,6 +109,11 @@ export type Rejoue = { seq: number; evenement: Evenement } | { seq: number; erre
 export type EnveloppeEnvoi = Omit<Enveloppe, "id"> & { id?: Uint8Array };
 export type Annonce = { siege: number; nonce: Uint8Array };
 /** Brut : instants en bigint (web/src/salon/engine.ts rend des nombres). */
+/** Demande de contact (engine/salon/src/demande.rs) : rien n'y est authentifié par l'ouverture seule. */
+export type Demande = { ik: Uint8Array; entreeSignee: Uint8Array; welcome: Uint8Array; message: string; preuveQr: Uint8Array | null };
+/** Entrée d'annuaire signée par le serveur, vérifiée. `jour` : jours depuis le 1er janvier 1970 UTC. */
+export type EntreeSignee = { pseudo: string; ik: Uint8Array; jour: number };
+export type InvitationQr = { ik: Uint8Array; boite: Uint8Array; secret: Uint8Array };
 export type EtatEffacementBrut = { etat: "visible" } | { etat: "rebours"; finMs: bigint } | { etat: "efface" };
 "#;
 
@@ -1525,4 +1531,305 @@ impl JsSalon {
             .map(JsSalon)
             .map_err(js_err)
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Messagerie, étape 1 : identité du compte, demandes de contact, invitation QR
+// (engine/salon/src/identite.rs, conversation.rs, demande.rs ; vecteurs identite-v1.json et
+// demande-v1.json). Secrets venus de JavaScript (graine d'identité, `s_boite`, secret du QR) :
+// recopiés dans des tampons effacés. Seul secret rendu : la graine neuve d'`identiteNouvelle`,
+// à ranger aussitôt dans le coffre privé puis à mettre à zéro (`fill(0)`).
+// ---------------------------------------------------------------------------------------------
+
+/// Clé d'identité tirée d'une graine de 32 octets venue de JavaScript (tampon effacé ; la clé
+/// s'efface elle-même à la destruction).
+fn cle_identite(graine: &Uint8Array) -> R<salon::CleIdentite> {
+    Ok(salon::CleIdentite::depuis_graine(&*gestion(graine)?))
+}
+
+/// Secret de 16 octets venu de JavaScript, dans un tampon effacé.
+fn secret16(a: &Uint8Array) -> R<Zeroizing<[u8; 16]>> {
+    if a.length() != 16 {
+        return Err(arg());
+    }
+    let mut s = Zeroizing::new([0u8; 16]);
+    a.copy_to(&mut s[..]);
+    Ok(s)
+}
+
+fn fixe_arg<const N: usize>(a: &[u8]) -> R<[u8; N]> {
+    a.try_into().map_err(|_| arg())
+}
+
+/// Jour (u32 : jours depuis le 1er janvier 1970 UTC, jour du serveur), sinon `argument_invalide`.
+fn jour(x: f64) -> R<u32> {
+    entier(&JsValue::from_f64(x), u32::MAX.into())
+        .map(|n| n as u32)
+        .ok_or_else(arg)
+}
+
+/// Octets publics de longueur variable ; plus longs qu'une demande entière : `trop_grand` (le
+/// moteur les refuserait de même), sans copier davantage.
+fn variable(v: &JsValue) -> R<Vec<u8>> {
+    let a = v.dyn_ref::<Uint8Array>().ok_or_else(arg)?;
+    if a.length() as usize > salon::TAILLE_DEMANDE {
+        return Err(js_err(salon::Error::TropGrand));
+    }
+    Ok(a.to_vec())
+}
+
+fn demande_lue(v: &JsValue) -> R<salon::Demande> {
+    if !v.is_object() {
+        return Err(arg());
+    }
+    let p = get(v, "preuveQr");
+    Ok(salon::Demande {
+        ik: fixe::<32>(&get(v, "ik")).ok_or_else(arg)?,
+        entree_signee: variable(&get(v, "entreeSignee"))?,
+        welcome: variable(&get(v, "welcome"))?,
+        message: texte(v, "message").ok_or_else(arg)?,
+        preuve_qr: if p.is_null() || p.is_undefined() {
+            None
+        } else {
+            Some(fixe::<32>(&p).ok_or_else(arg)?)
+        },
+    })
+}
+
+fn demande_js(d: &salon::Demande) -> Object {
+    let o = Object::new();
+    set(&o, "ik", octets(&d.ik));
+    set(&o, "entreeSignee", octets(&d.entree_signee));
+    set(&o, "welcome", octets(&d.welcome));
+    set(&o, "message", d.message.as_str());
+    match &d.preuve_qr {
+        Some(p) => set(&o, "preuveQr", octets(p)),
+        None => set(&o, "preuveQr", JsValue::NULL),
+    }
+    o
+}
+
+fn entree_js(e: &salon::EntreeSignee) -> Object {
+    let o = Object::new();
+    set(&o, "pseudo", e.pseudo.as_str());
+    set(&o, "ik", octets(&e.ik));
+    set(&o, "jour", e.jour);
+    o
+}
+
+/// Identité neuve : graine (32 octets, SECRET : au coffre privé, puis `fill(0)`) et `ik`.
+#[wasm_bindgen(
+    js_name = identiteNouvelle,
+    unchecked_return_type = "{ graine: Uint8Array; ik: Uint8Array }"
+)]
+pub fn identite_nouvelle() -> R<Object> {
+    let g = salon::graine_identite_neuve().map_err(js_err)?;
+    let o = Object::new();
+    set(
+        &o,
+        "ik",
+        octets(&salon::CleIdentite::depuis_graine(&g).ik()),
+    );
+    set(&o, "graine", octets(&g[..]));
+    Ok(o)
+}
+
+/// `IK` (32 octets) de la graine d'identité.
+#[wasm_bindgen(js_name = ikIdentite)]
+pub fn ik_identite(graine: &Uint8Array) -> R<Uint8Array> {
+    Ok(octets(&cle_identite(graine)?.ik()))
+}
+
+/// Certificat (132 octets) de la clé d'appareil `appareil` (Ed25519, 32 octets) pour le jour du
+/// serveur `jour`.
+#[wasm_bindgen(js_name = certifier)]
+pub fn certifier_appareil(
+    graine: &Uint8Array,
+    appareil: &[u8],
+    jour_serveur: f64,
+) -> R<Uint8Array> {
+    let cle = cle_identite(graine)?;
+    let a = fixe_arg::<32>(appareil)?;
+    Ok(octets(
+        &salon::certifier(&cle, &a, jour(jour_serveur)?).octets(),
+    ))
+}
+
+/// Lit et vérifie un certificat d'appareil, sinon `certificat_invalide`.
+#[wasm_bindgen(
+    js_name = lireCertificat,
+    unchecked_return_type = "{ ik: Uint8Array; appareil: Uint8Array; jour: number }"
+)]
+pub fn lire_certificat(o: &[u8]) -> R<Object> {
+    let c = salon::lire_certificat(o).map_err(js_err)?;
+    let x = Object::new();
+    set(&x, "ik", octets(c.ik()));
+    set(&x, "appareil", octets(c.appareil()));
+    set(&x, "jour", c.jour());
+    Ok(x)
+}
+
+/// Code de sécurité d'une paire de comptes (60 chiffres, le même des deux côtés).
+#[wasm_bindgen(js_name = codeSecurite)]
+pub fn code_securite(ik_a: &[u8], ik_b: &[u8]) -> R<String> {
+    Ok(salon::code_securite(
+        &fixe_arg::<32>(ik_a)?,
+        &fixe_arg::<32>(ik_b)?,
+    ))
+}
+
+/// Clé publique de demandes (1 216 octets) du compte.
+#[wasm_bindgen(js_name = cleDemandesPublique)]
+pub fn cle_demandes_publique(graine: &Uint8Array) -> R<Uint8Array> {
+    salon::cle_demandes_publique(&cle_identite(graine)?)
+        .map(|c| octets(&c))
+        .map_err(js_err)
+}
+
+/// Certificat (64 octets) de la clé de demandes, signé par l'`IK`.
+#[wasm_bindgen(js_name = certifierCleDemandes)]
+pub fn certifier_cle_demandes(graine: &Uint8Array) -> R<Uint8Array> {
+    salon::certifier_cle_demandes(&cle_identite(graine)?)
+        .map(|s| octets(&s))
+        .map_err(js_err)
+}
+
+/// Vérifie le certificat d'une clé de demandes pour l'`IK` attendue, sinon
+/// `cle_demandes_invalide`.
+#[wasm_bindgen(js_name = verifierCleDemandes)]
+pub fn verifier_cle_demandes(ik: &[u8], cle_demandes: &[u8], sig: &[u8]) -> R<()> {
+    salon::verifier_cle_demandes(&fixe_arg::<32>(ik)?, cle_demandes, &fixe_arg::<64>(sig)?)
+        .map_err(js_err)
+}
+
+/// Message d'une demande nettoyé, sinon `texte_invalide`, `lien_interdit`, `texte_trop_long`.
+#[wasm_bindgen(js_name = messageDemande)]
+pub fn message_demande(s: &str) -> R<String> {
+    salon::message_demande(s).map_err(js_err)
+}
+
+/// Scelle une demande (16 384 octets) pour le compte `ikB`, après avoir vérifié le certificat
+/// `certB` de sa clé de demandes `cleB` (`cle_demandes_invalide`).
+#[wasm_bindgen(js_name = scellerDemande)]
+pub fn sceller_demande(
+    #[wasm_bindgen(unchecked_param_type = "Demande")] d: &JsValue,
+    ik_b: &[u8],
+    cle_b: &[u8],
+    cert_b: &[u8],
+) -> R<Uint8Array> {
+    let d = demande_lue(d)?;
+    let ik_b = fixe_arg::<32>(ik_b)?;
+    let cert_b = fixe_arg::<64>(cert_b)?;
+    salon::sceller_demande(&d, &ik_b, cle_b, &cert_b)
+        .map(|b| octets(&b))
+        .map_err(js_err)
+}
+
+/// Ouvre une demande avec la clé de demandes du compte : demande (NON authentifiée : voir
+/// `verifierDemande`) et empreinte, sinon `demande_invalide`.
+#[wasm_bindgen(
+    js_name = ouvrirDemande,
+    unchecked_return_type = "{ demande: Demande; empreinte: Uint8Array }"
+)]
+pub fn ouvrir_demande(graine: &Uint8Array, blob: &[u8]) -> R<Object> {
+    let (d, e) = salon::ouvrir_demande(&cle_identite(graine)?, blob).map_err(js_err)?;
+    let o = Object::new();
+    set(&o, "demande", demande_js(&d));
+    set(&o, "empreinte", octets(&e));
+    Ok(o)
+}
+
+/// Entrée signée de la demande, vérifiée par la clé du serveur et pour l'`ik` de la demande,
+/// sinon `entree_invalide` (vide ou fausse : pseudo « non vérifié »).
+#[wasm_bindgen(js_name = verifierDemande, unchecked_return_type = "EntreeSignee")]
+pub fn verifier_demande(
+    #[wasm_bindgen(unchecked_param_type = "Demande")] d: &JsValue,
+    cle_serveur: &[u8],
+) -> R<Object> {
+    let d = demande_lue(d)?;
+    salon::verifier_demande(&d, &fixe_arg::<32>(cle_serveur)?)
+        .map(|e| entree_js(&e))
+        .map_err(js_err)
+}
+
+/// Lit une entrée d'annuaire signée par la clé du serveur, sinon `entree_invalide`.
+#[wasm_bindgen(js_name = lireEntreeSignee, unchecked_return_type = "EntreeSignee")]
+pub fn lire_entree_signee(o: &[u8], cle_serveur: &[u8]) -> R<Object> {
+    salon::lire_entree_signee(o, &fixe_arg::<32>(cle_serveur)?)
+        .map(|e| entree_js(&e))
+        .map_err(js_err)
+}
+
+/// Preuve QR (32 octets) de l'expéditeur `ik` pour le secret du QR scanné.
+#[wasm_bindgen(js_name = preuveQr)]
+pub fn preuve_qr(secret: &Uint8Array, ik: &[u8]) -> R<Uint8Array> {
+    Ok(octets(&salon::preuve_qr(
+        &*secret16(secret)?,
+        &fixe_arg::<32>(ik)?,
+    )))
+}
+
+/// Vrai si `preuve` est la preuve QR de `ik` pour `secret` (temps constant).
+#[wasm_bindgen(js_name = verifierPreuveQr)]
+pub fn verifier_preuve_qr(secret: &Uint8Array, ik: &[u8], preuve: &[u8]) -> R<bool> {
+    Ok(salon::verifier_preuve_qr(
+        &*secret16(secret)?,
+        &fixe_arg::<32>(ik)?,
+        &fixe_arg::<32>(preuve)?,
+    ))
+}
+
+/// Identifiant de la boîte de demandes (16 octets) tiré de `s_boite` (32 octets, SECRET).
+#[wasm_bindgen(js_name = boiteDemandes)]
+pub fn boite_demandes(s_boite: &Uint8Array) -> R<Uint8Array> {
+    Ok(octets(&salon::boite_demandes(&*gestion(s_boite)?)))
+}
+
+/// Invitation QR du compte (« shg1: », 91 caractères) : boîte (16 octets) et secret à usage
+/// unique (16 octets, SECRET).
+#[wasm_bindgen(js_name = invitationQr)]
+pub fn invitation_qr(graine: &Uint8Array, boite: &[u8], secret: &Uint8Array) -> R<String> {
+    let cle = cle_identite(graine)?;
+    let boite = fixe_arg::<16>(boite)?;
+    Ok(salon::invitation_qr(&cle, &boite, &*secret16(secret)?))
+}
+
+/// Lit une invitation QR, sinon `invitation_invalide`.
+#[wasm_bindgen(js_name = lireInvitationQr, unchecked_return_type = "InvitationQr")]
+pub fn lire_invitation_qr(s: &str) -> R<Object> {
+    let q = salon::lire_invitation_qr(s).map_err(js_err)?;
+    let o = Object::new();
+    set(&o, "ik", octets(&q.ik));
+    set(&o, "boite", octets(&q.boite));
+    set(&o, "secret", octets(&q.secret));
+    Ok(o)
+}
+
+/// Identité MLS d'un appareil du compte : clé d'appareil tirée au hasard, certifiée par l'`IK`,
+/// et clés privées de ses KeyPackages. `free()` efface la clé privée.
+#[wasm_bindgen(js_name = IdentiteCompte)]
+pub struct JsIdentiteCompte(salon::IdentiteCompte);
+
+#[wasm_bindgen(js_class = IdentiteCompte)]
+impl JsIdentiteCompte {
+    /// Nouvelle clé d'appareil certifiée pour le jour du serveur `jour`.
+    pub fn nouvelle(graine: &Uint8Array, jour_serveur: f64) -> R<JsIdentiteCompte> {
+        let cle = cle_identite(graine)?;
+        salon::IdentiteCompte::nouvelle(&cle, jour(jour_serveur)?)
+            .map(JsIdentiteCompte)
+            .map_err(js_err)
+    }
+
+    /// Certificat de la clé d'appareil (132 octets).
+    pub fn certificat(&self) -> Uint8Array {
+        octets(&self.0.certificat().octets())
+    }
+}
+
+/// KeyPackage de dernier recours (octets MLS) de l'identité d'appareil, à publier.
+#[wasm_bindgen(js_name = keyPackageCompte)]
+pub fn key_package_compte(id: &JsIdentiteCompte) -> R<Uint8Array> {
+    salon::key_package_compte(&id.0)
+        .map(|k| octets(&k))
+        .map_err(js_err)
 }

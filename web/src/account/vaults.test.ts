@@ -159,6 +159,126 @@ describe("contenu du coffre privé", () => {
   });
 });
 
+describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)", () => {
+  const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
+  const dec = (b: Uint8Array) => new TextDecoder().decode(b);
+  const ik = (n: number) => n.toString(16).padStart(2, "0").repeat(32);
+  const plein = (): CoffrePrive => ({
+    ...priveVide(),
+    identite: "ab".repeat(32),
+    contacts: [
+      { ik: ik(1), pseudo: "Chloé", verifie: true, depuis: 20_801 },
+      { ik: ik(2), pseudo: "Zoé", verifie: false, depuis: 0 },
+    ],
+    refuses: [ik(3)],
+    bloques: [ik(4), ik(5)],
+    boite: "cd".repeat(32),
+    qr: "ef".repeat(16),
+    entree: "0643686c6fc3a9" + "11".repeat(100),
+  });
+
+  it("coffre ancien (vecteur, et avec pass et cle_verifiee) : relu et réécrit octet pour octet", () => {
+    // Le vecteur « plein_4_kio » n'est pas un coffre privé (forme du sceau seulement).
+    const petit = V.coffre_prive[0];
+    expect(hex(priveEnJson(priveDeJson(unhex(petit.json_hex))))).toBe(petit.json_hex);
+    const ancien = '{"v":1,"salons":[{"id":"a"}],"recus":[],"rejoints":[],"envois":[],"pass":[{"id":"p"}],"cle_verifiee":"2026-11"}';
+    expect(dec(priveEnJson(priveDeJson(new TextEncoder().encode(ancien))))).toBe(ancien);
+    expect(Object.keys(priveDeJson(new TextEncoder().encode(ancien)))).toEqual(["salons", "recus", "rejoints", "envois", "pass", "cleVerifiee"]);
+  });
+
+  it("nouveaux champs : écrits seulement s'ils existent, après les anciens, v toujours 1 ; aller-retour exact", () => {
+    const p = plein();
+    const o = JSON.parse(dec(priveEnJson(p)));
+    expect(Object.keys(o)).toEqual(["v", "salons", "recus", "rejoints", "envois", "identite", "contacts", "refuses", "bloques", "boite", "qr", "entree"]);
+    expect(o.v).toBe(1);
+    expect(priveDeJson(priveEnJson(p))).toEqual(p);
+    for (const k of ["identite", "contacts", "refuses", "bloques", "boite", "qr", "entree"] as const) {
+      const sans = { ...p };
+      delete sans[k];
+      expect(Object.keys(JSON.parse(dec(priveEnJson(sans))))).not.toContain(k);
+      expect(priveDeJson(priveEnJson(sans))).toEqual(sans);
+    }
+    // Champ inconnu d'un contact (version future) : gardé à la réécriture.
+    const futur = { ...priveVide(), contacts: [{ ik: ik(1), pseudo: "Chloé", verifie: true, depuis: 1, cle: "x" }] };
+    expect(priveDeJson(priveEnJson(futur as CoffrePrive))).toEqual(futur);
+    // Listes vides : non écrites (comme pass), la forme d'avant reste.
+    expect(dec(priveEnJson({ ...priveVide(), contacts: [], refuses: [], bloques: [] }))).toBe(dec(priveEnJson(priveVide())));
+  });
+
+  it("lecture stricte : hex de la bonne taille, ik unique, champs typés ; sinon coffre_illisible", () => {
+    const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
+    const c = { ik: ik(1), pseudo: "Chloé", verifie: true, depuis: 1 };
+    for (const mauvais of [
+      { identite: "ab".repeat(31) },
+      { identite: "AB".repeat(32) },
+      { identite: 12 },
+      { boite: "cd".repeat(16) },
+      { qr: "ef".repeat(32) },
+      { entree: "abc" },
+      { entree: "zz" },
+      { entree: "" },
+      { contacts: {} },
+      { contacts: [c, c] },
+      { contacts: [{ ...c, ik: "12" }] },
+      { contacts: [{ ...c, pseudo: 3 }] },
+      { contacts: [{ ...c, verifie: "oui" }] },
+      { contacts: [{ ...c, depuis: -1 }] },
+      { contacts: [{ ...c, depuis: 2 ** 32 }] },
+      { contacts: [{ ...c, depuis: 1.5 }] },
+      { refuses: [ik(1), ik(1)] },
+      { refuses: ["x"] },
+      { bloques: [ik(0xab).toUpperCase()] },
+      { bloques: "x" },
+    ])
+      expect(() => priveDeJson(enc({ ...base, ...mauvais })), JSON.stringify(mauvais)).toThrow("coffre_illisible");
+    for (const mauvais of [{ identite: "x" }, { contacts: [c, c] }, { bloques: ["x"] }, { qr: "ab" }] as Partial<CoffrePrive>[])
+      expect(() => priveEnJson({ ...priveVide(), ...mauvais }), JSON.stringify(mauvais)).toThrow();
+  });
+
+  it("coffre plein (256 Kio) : contacts et blocages jusqu'à la limite ; au-delà coffre_trop_grand, coffre précédent intact", async () => {
+    const key = await aes(new Uint8Array(32).fill(9));
+    const { s, t } = serveur("prive");
+    s.blob = await sceller("prive", key, H, 1, priveEnJson(priveVide()));
+    s.gen = 1;
+    const coffre = creerCoffre({ sorte: "prive", cle: key, h: H, transport: t, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1 });
+    const hex64 = (i: number) => i.toString(16).padStart(64, "0");
+    const contacts = (n: number) => Array.from({ length: n }, (_, i) => ({ ik: hex64(i), pseudo: "Camille", verifie: false, depuis: 20_801 }));
+    const bloques = (n: number) => Array.from({ length: n }, (_, i) => hex64(1_000_000 + i));
+    const taille = (p: CoffrePrive) => priveEnJson(p).length;
+    // Plus grand k tel que ok(k) (ok croissant puis faux) : recherche par dichotomie.
+    const plusGrand = (ok: (k: number) => boolean) => {
+      let [lo, hi] = [0, 1];
+      while (ok(hi)) [lo, hi] = [hi, hi * 2];
+      while (hi - lo > 1) {
+        const m = (lo + hi) >> 1;
+        if (ok(m)) lo = m;
+        else hi = m;
+      }
+      return lo;
+    };
+    // Contacts sur la moitié du palier de 256 Kio, puis blocages jusqu'au dernier qui tient.
+    const n = plusGrand((k) => k < 1e5 && taille({ ...priveVide(), contacts: contacts(k) }) <= PALIERS[3] / 2);
+    const b = plusGrand((k) => k < 1e5 && taille({ ...priveVide(), contacts: contacts(n), bloques: bloques(k) }) + 4 <= PALIERS[3]);
+    expect(b).toBeGreaterThan(1000);
+    expect(n).toBeGreaterThan(1000);
+    await coffre.ecrire((p) => ({ ...p, contacts: contacts(n), bloques: bloques(b) }));
+    expect(s.gen).toBe(2);
+    const avant = s.blob;
+    await expect(coffre.ecrire((p) => ({ ...p, bloques: [...p.bloques!, hex64(2_000_000)] }))).rejects.toThrow("coffre_trop_grand");
+    expect(s.blob).toBe(avant);
+    expect(s.gen).toBe(2);
+    expect(coffre.gen).toBe(2);
+    expect(coffre.valeur.contacts).toHaveLength(n);
+    expect(coffre.valeur.bloques).toHaveLength(b);
+    const relu = priveDeJson(await ouvrir("prive", key, H, s.blob, s.gen));
+    expect(relu.contacts).toHaveLength(n);
+    expect(relu.bloques).toHaveLength(b);
+    // Rien de perdu : une écriture qui retire un contact passe ensuite.
+    await coffre.ecrire((p) => ({ ...p, contacts: p.contacts!.slice(1) }));
+    expect(s.gen).toBe(3);
+  });
+});
+
 /** Serveur de coffre en mémoire : if_gen, 409 avec le gen du serveur (§37.2). */
 function serveur(sorte: Sorte) {
   const s = { blob: new Uint8Array(0), gen: 0, ecritures: 0 };

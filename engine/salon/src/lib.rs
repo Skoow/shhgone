@@ -47,7 +47,7 @@ pub use groupe::{
 };
 pub use identite::{
     CODE_SECURITE_CHIFFRES, Certificat, CleIdentite, ETIQUETTE_CERTIFICAT, TAILLE_CERTIFICAT,
-    certifier, code_securite, lire_certificat,
+    certifier, code_securite, graine_identite_neuve, lire_certificat,
 };
 pub use message::{
     Activite, CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, ProfilSigne, RefPiece,

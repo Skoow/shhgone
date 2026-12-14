@@ -94,3 +94,23 @@ limiteurs, JSON) ne sont pas dans ces bancs : ils mesurent le service, pas la pi
 brotli dépasse sa mesure de départ + 10 % (le message donne le fichier, sa taille, le plafond et la
 mesure). La démo n'est pas plafonnée (elle n'est pas livrée). Pour accepter un dépassement : le
 justifier, puis relever la mesure dans `SUIVIS` et dans ce document, avec la décision.
+
+## 6. Messagerie, étape 1, tâche 4 (liaison wasm des contacts, champs du coffre)
+
+Même méthode que la section 1 (`SHH_SITE_COMPTES=1 npm run build`, octets brotli des `.br` du
+build), avant (commit `e7befbea`) et après la tâche 4. Plafonds inchangés.
+
+| Fichier | Avant | Après | Écart | Plafond (`SUIVIS`) |
+|---|---:|---:|---:|---:|
+| `assets/salon-*.wasm` (brotli) | 488 818 | 498 018 | + 9 200 (+ 1,9 %) | 534 805 |
+| `assets/salon-*.wasm` (bruts) | 1 591 947 | 1 620 502 | + 28 555 | — |
+| `assets/index-*.js` | 202 648 | 203 176 | + 528 | 223 377 |
+
+Tous les autres fichiers de `assets/` : inchangés à l'octet. Le module du salon passe à 2,4 % au-dessus
+de la mesure de départ du 14 décembre (486 187), sous le plafond. `+ 528` sur le script d'entrée :
+lecture et écriture des champs facultatifs du coffre privé (`vaults.ts`, lus à chaque ouverture du
+compte) et la classe `IdentiteCompte` de la colle wasm-bindgen (gardée par son registre de
+libération même inutilisée). `web/src/contacts/moteur.ts` n'est importé par aucune page (test
+« chargé à la demande » de `moteur.test.ts`) : aucun morceau du build ne contient
+`chargerMoteurContacts` ni les fonctions de demande (`scellerDemande`, `ouvrirDemande`), retirées de
+la colle par le tree-shaking ; le module wasm du salon n'est toujours lu qu'au premier besoin.

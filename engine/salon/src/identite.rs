@@ -6,7 +6,7 @@
 //! `verify_strict`) ; SHA-512 : `sha2`. Vecteurs communs : `engine/vectors/identite-v1.json`.
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha512};
-use zeroize::{Zeroize, ZeroizeOnDrop};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::error::{Error, Result};
 
@@ -51,6 +51,15 @@ impl CleIdentite {
     pub(crate) fn signataire(&self) -> SigningKey {
         SigningKey::from_bytes(&self.graine)
     }
+}
+
+/// Graine d'une clé d'identité neuve (32 octets, aléa du système : getrandom,
+/// `crypto.getRandomValues` dans le navigateur), dans un tampon effacé à la destruction.
+/// L'appelant la range dans le coffre privé, seul endroit où elle est gardée.
+pub fn graine_identite_neuve() -> Result<Zeroizing<[u8; 32]>> {
+    let mut g = Zeroizing::new([0u8; 32]);
+    getrandom::fill(&mut g[..]).map_err(|_| Error::MlsInterne)?;
+    Ok(g)
 }
 
 impl core::fmt::Debug for CleIdentite {
@@ -176,4 +185,18 @@ fn cote_code(ik: &[u8; 32]) -> String {
 pub fn code_securite(ik_a: &[u8; 32], ik_b: &[u8; 32]) -> String {
     let (a, b) = (cote_code(ik_a), cote_code(ik_b));
     if a <= b { a + &b } else { b + &a }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn graine_neuve_aleatoire() {
+        let a = graine_identite_neuve().unwrap();
+        let b = graine_identite_neuve().unwrap();
+        assert_ne!(*a, *b);
+        assert_ne!(*a, [0u8; 32]);
+        assert_eq!(CleIdentite::depuis_graine(&a).ik().len(), 32);
+    }
 }
