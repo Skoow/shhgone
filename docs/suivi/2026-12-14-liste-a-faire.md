@@ -111,3 +111,7 @@ d'amitié, aucune publicité, aucun bot.
 | Invitation sans l'app | Aperçu web puis store : la page montre qui invite et le nom du groupe, puis le bouton du store ; aucune discussion sur le site. |
 | Chaînes (plus tard) | Sans annuaire : on rejoint par lien ou QR seulement, jamais par recherche publique ; signalement intégré. |
 | Photo en qualité d'origine | Oui, gratuit, choix visible à l'envoi ; métadonnées (lieu, appareil) toujours retirées. |
+| Site actuel en attendant les apps | Laissé tel quel ; plus de nouveau travail (Lot B, Lot C, bugs 1.0.8 abandonnés sauf sécurité) ; salons et comptes retirés à la sortie de l'app, avec préavis. |
+| Messages épinglés | Oui ; ils s'effacent quand même avec leur minuteur. |
+| Trafic de couverture | Pas maintenant ; à réévaluer après la sortie. |
+| Prix de l'abonnement | À recalculer (contenu de l'abonnement et rentabilité) : contradiction relevée entre « pas de pass annuel » (13 décembre) et 39,99 €/an (14 décembre). |
