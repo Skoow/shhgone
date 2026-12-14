@@ -26,29 +26,55 @@ const EN_PROBE = "One encrypted link, then it's gone.";
 const PASSKEY_PROBE = /navigator\??\.credentials/;
 
 /**
- * Poids des modules et du script d'entrée : affichés, jamais bloquants (décision du propriétaire
- * du 9 décembre, D42-112 : « si ça augmente, ça reste correct, c'est qu'on code de meilleures
- * fonctionnalités »). Avant : plafonds en brotli (module du salon 475 000 o, moteur des
- * partages 156 000 o, script d'entrée 92 000 o et 208 000 o avec --comptes), relevés à chaque
- * fonction nouvelle. `tailles` rend les octets transférés (variante brotli) de chacun, pour la
- * sortie de la commande et le suivi.
+ * Fichiers suivis et plafond de taille BLOQUANT (décision du propriétaire, 14 décembre 2026, qui
+ * remplace D42-112 : les poids n'étaient qu'affichés) : pour chaque fichier suivi, la mesure de
+ * départ du 14 décembre (octets en brotli, build de production de `main`, voir
+ * docs/suivi/2026-12-14-mesure-rapidite.md) + 10 %. Un dépassement fait échouer le build, avec le nom
+ * du fichier et les deux tailles ; pour l'accepter, on le justifie et on relève la mesure de départ
+ * dans ce tableau et dans le document de mesure, avec la décision. `base.normal` : build sans
+ * --comptes ; `base.comptes` : build avec --comptes (production réelle) ; null : fichier absent de
+ * ce build, pas de plafond. `tailles` rend les octets transférés (variante brotli) de chacun.
  */
-const SUIVIS = [
-  { motif: /^assets\/salon-[^/]+\.wasm$/, nom: "module du salon" },
-  { motif: /^assets\/engine-[^/]+\.wasm$/, nom: "moteur des partages" },
-  { motif: /^assets\/index-[^/]+\.js$/, nom: "script d'entrée" },
+export const SUIVIS = [
+  { motif: /^assets\/index-[^/]+\.js$/, nom: "script d'entrée", base: { normal: 89339, comptes: 203070 } },
+  { motif: /^assets\/index-[^/]+\.css$/, nom: "feuille de style principale", base: { normal: 19781, comptes: 38104 } },
+  { motif: /^assets\/salon-[^/]+\.wasm$/, nom: "module du salon", base: { normal: null, comptes: 486187 } },
+  { motif: /^assets\/engine-[^/]+\.wasm$/, nom: "moteur des partages", base: { normal: 150790, comptes: 150790 } },
+  { motif: /^assets\/jetons-[^/]+\.wasm$/, nom: "module des jetons", base: { normal: 55949, comptes: 55949 } },
+  { motif: /^pdf-frame\.js$/, nom: "aperçu PDF", base: { normal: 407587, comptes: 407587 } },
+  { motif: /^assets\/AppShell-[^/]+\.js$/, nom: "coque de l'app", base: { normal: 83638, comptes: 86338 } },
+  { motif: /^assets\/locale-en-[^/]+\.js$/, nom: "langue anglaise", base: { normal: 29759, comptes: 29759 } },
+  { motif: /^assets\/page-[^/]+\.js$/, nom: "pages d'information", base: { normal: 24153, comptes: 24245 } },
+  { motif: /^assets\/s-[^/]+\.js$/, nom: "page de réception", base: { normal: 24763, comptes: 21781 } },
 ];
+
+/** Octets brotli (fichier .br voisin) de chaque fichier suivi présent : [rel, suivi, taille]. */
+function suivisPresents(dir, suivis) {
+  if (!existsSync(dir)) return [];
+  const rels = new Set(files(dir).map((p) => relative(dir, p)));
+  const out = [];
+  for (const rel of [...rels].sort()) {
+    const suivi = suivis.find((x) => x.motif.test(rel));
+    if (suivi && rels.has(rel + ".br")) out.push([rel, suivi, statSync(join(dir, rel + ".br")).size]);
+  }
+  return out;
+}
 
 /** Lignes d'information « fichier : N octets en brotli (nom) » des fichiers suivis (SUIVIS). */
 export function tailles(dir) {
-  if (!existsSync(dir)) return [];
-  const rels = new Set(files(dir).map((p) => relative(dir, p)));
-  const lignes = [];
-  for (const rel of [...rels].sort()) {
-    const suivi = SUIVIS.find((x) => x.motif.test(rel));
-    if (suivi && rels.has(rel + ".br")) lignes.push(`${rel} : ${statSync(join(dir, rel + ".br")).size} octets en brotli (${suivi.nom})`);
+  return suivisPresents(dir, SUIVIS).map(([rel, suivi, n]) => `${rel} : ${n} octets en brotli (${suivi.nom})`);
+}
+
+/** Problèmes de plafond : un par fichier suivi dont la taille brotli dépasse mesure de départ + 10 %. */
+export function plafonds(dir, comptes, suivis = SUIVIS) {
+  const problemes = [];
+  for (const [rel, suivi, n] of suivisPresents(dir, suivis)) {
+    const base = comptes ? suivi.base.comptes : suivi.base.normal;
+    if (base === null || base === undefined) continue;
+    const plafond = Math.floor((base * 11) / 10);
+    if (n > plafond) problemes.push(`${rel} : ${n} octets en brotli, au-dessus du plafond de ${plafond} octets (mesure de départ ${base} + 10 %, ${suivi.nom})`);
   }
-  return lignes;
+  return problemes;
 }
 
 /** Traces de démo interdites en production (le texte du bandeau, sans ponctuation typographique). */
@@ -506,11 +532,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const hasPages = existsSync(join(dir, "assets")) && readdirSync(join(dir, "assets")).some((n) => /^page-[^/]+\.js$/.test(n));
   const problems = checkDist(dir, demo, comptes, hasPages ? (demo ? INFO_PAGES : [...INFO_PAGES, ...EN_PAGES]) : [], hasPages && !demo);
   if (version !== undefined) problems.push(...checkVersion(dir, version));
+  // Plafond de taille bloquant (14 décembre 2026) : la production seulement, la démo n'est pas livrée.
+  if (!demo) problems.push(...plafonds(dir, comptes));
   if (problems.length > 0) {
     for (const p of problems) console.error(`check-dist${demo ? " --demo" : ""} : ${p}`);
     process.exit(1);
   }
-  // Information seulement (D42-112) : jamais un échec.
+  // Poids affichés (les dépassements ont déjà fait échouer plus haut).
   for (const t of tailles(dir)) console.log(`check-dist${demo ? " --demo" : ""} : ${t}`);
   console.log(`check-dist${demo ? " --demo" : ""} : ${dir} conforme`);
 }

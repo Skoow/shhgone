@@ -46,7 +46,7 @@ func clesTest(b byte) Cles {
 	return c
 }
 
-func nouveauBanc(t *testing.T) *banc {
+func nouveauBanc(t testing.TB) *banc {
 	t.Helper()
 	chemin := filepath.Join(t.TempDir(), "comptes.db")
 	db, err := OuvrirBase(chemin)
@@ -61,7 +61,7 @@ func nouveauBanc(t *testing.T) *banc {
 }
 
 // relancer : un nouveau Service sur la même base (redémarrage : la mémoire est perdue).
-func (b *banc) relancer(t *testing.T) {
+func (b *banc) relancer(t testing.TB) {
 	t.Helper()
 	s, err := NewService(Config{DB: b.db, Cles: b.cles, Limites: b.lim, Now: b.clk.Now, Max: 100})
 	if err != nil {
@@ -115,7 +115,7 @@ func passkeyTest() Passkey {
 
 // inscrire : un compte complet créé directement (sans cérémonie) ; rend h et le jeton d'une
 // session récente, et ce que l'appareil a envoyé.
-func (b *banc) inscrire(t *testing.T, pseudo string) ([16]byte, [32]byte, NouveauCompte) {
+func (b *banc) inscrire(t testing.TB, pseudo string) ([16]byte, [32]byte, NouveauCompte) {
 	t.Helper()
 	var h [16]byte
 	rand.Read(h[:])

@@ -1,0 +1,96 @@
+# Mesure de départ de la rapidité (14 décembre 2026)
+
+Point de départ de la décision « Rapidité » (règles du projet, 14 décembre) et de l'étape 1 de la
+messagerie. Toutes les tailles sont des octets transférés (brotli, comme les sert le serveur). Un
+dépassement de plus de 10 % sur un fichier suivi fait échouer `web/scripts/check-dist.mjs`
+(décision du propriétaire, 14 décembre 2026, remplace D42-112) ; la liste et les mesures de départ
+sont dans `SUIVIS` de ce script.
+
+Conditions : commit `02225c16` (avant la tâche), `SHH_SITE_COMPTES=1 npm run build` (production
+réelle, comme `deploy/Dockerfile`) et `npm run build` (sans compte, pour le second jeu de plafonds).
+Machine de développement (Xeon 2,1 GHz, 4 cœurs) : les temps Go servent de référence relative, pas
+de valeur absolue.
+
+## 1. Fichiers suivis (plafond = mesure + 10 %)
+
+| Fichier | Rôle | Avec compte (production) | Sans compte |
+|---|---|---:|---:|
+| `assets/index-*.js` | script d'entrée | 203 070 | 89 339 |
+| `assets/index-*.css` | feuille de style principale | 38 104 | 19 781 |
+| `assets/salon-*.wasm` | module du salon | 486 187 | absent |
+| `assets/engine-*.wasm` | moteur des partages | 150 790 | 150 790 |
+| `assets/jetons-*.wasm` | jetons anonymes (paiement) | 55 949 | 55 949 |
+| `pdf-frame.js` | aperçu PDF (1 641 685 o bruts) | 407 587 | 407 587 |
+| `assets/AppShell-*.js` | coque de l'app | 86 338 | 83 638 |
+| `assets/locale-en-*.js` | langue anglaise | 29 759 | 29 759 |
+| `assets/page-*.js` | pages d'information | 24 245 | 24 153 |
+| `assets/s-*.js` | page de réception | 21 781 | 24 763 |
+
+Autres fichiers de `assets/` (brotli, production) : `ReportSheet-*.js` 44 410, `Offres-*.js` 12 330,
+`engine-pieces` 4 747, `engine-kdf` 3 531, `pow-worker` 576, feuilles `AppShell` 11 701, `ReportSheet`
+4 026, `s` 3 746, `Offres` 2 554, `page` 1 776. Polices (woff2, déjà compressées, non suivies) :
+Mona Sans 98 124, JetBrains Mono 40 404. Pages HTML : accueil 12 317, `en` 11 786, `terms` 10 077,
+`security` 9 481, `verify` 9 316, `pricing` 7 402, autres entre 5 400 et 8 600, `app.html` 4 985,
+`s.html` 1 732.
+
+## 2. Ce que chaque page charge à l'ouverture
+
+Playwright (Chromium, langue fr-FR, 390 x 844 puis 1280 x 800, attente du réseau au repos plus 1,5 s)
+contre le `dist` de production servi par un petit serveur statique en brotli, sans le serveur Go :
+les routes `/api/*` répondent 404. Téléphone et ordinateur chargent exactement les mêmes fichiers.
+
+| Page | Total (o) | Modules lourds chargés |
+|---|---:|---|
+| `/` | 586 103 | index 203 070, AppShell 86 338, ReportSheet 44 410, Offres 12 330 |
+| `/send`, `/shares` | 537 740 | idem |
+| `/en` | 615 331 | idem + locale-en 29 759 |
+| `/s#…` (ouverture d'un lien) | 304 583 | AppShell 86 338, ReportSheet 44 410, s 21 781 |
+| `/pricing`, `/security` (pages d'information) | 317 599 / 319 678 | AppShell 86 338, page 24 245, Offres 12 330 |
+| `/account`, `/account/sign-in` | 692 061 | index, AppShell, ReportSheet, Offres, moteur wasm 150 790 |
+| `/pricing/buy` | 578 771 | index, AppShell, ReportSheet, Offres |
+| `/room/new` | 539 864 | index, AppShell, ReportSheet, Offres |
+
+Vérifié : `pdf-frame.js` (1,6 Mo), le module des jetons (177 Ko) et le module du salon ne sont
+demandés sur aucune de ces pages ; ils restent à la demande (PDF, paiement, salon). Limite de la
+mesure : sans serveur Go, les écrans qui dépendent d'une réponse de l'API (salon ouvert, liste de
+partages remplie) ne sont pas atteints ; le module du salon n'a donc pas été vu se charger.
+
+## 3. Chargé sans servir (à traiter par les tâches de rapidité)
+
+1. **`ReportSheet` (44 410 o + 4 026 o de style)** : chargé à l'ouverture de `/`, `/send`, `/shares`,
+   `/s`, `/account`… alors que la feuille de signalement ne s'ouvre que sur un geste.
+2. **`Offres` (12 330 o + 2 554 o)** : chargé sur `/`, `/send`, `/pricing`, `/security`, `/account`…
+   alors que les offres ne s'affichent que sur `/pricing/buy` et au retour de paiement.
+3. **`AppShell` (86 338 o) sur les pages d'information** (`/pricing`, `/security`, `/en/…`) : ces pages
+   ont leur propre script (`page-*.js`, 24 245 o) mais tirent aussi la coque de l'app, soit 86 Ko pour
+   une page de lecture.
+4. **Moteur wasm (150 790 o) sur `/account`** à l'ouverture, avant tout geste de connexion.
+5. **Avatars de démonstration** (`avatar-camille|ines|noe|vous-*.svg`, 4 x 0,5 Ko) demandés sur
+   `/room/new` en production : à confirmer, ce sont des images d'essai.
+6. **Polices** : Mona Sans (98 124 o) est demandée sur toutes les pages, JetBrains Mono (40 404 o) sur
+   l'accueil, les pages d'information et `/pricing/buy` ; à vérifier si le mono sert sur ces écrans.
+
+`locale-en` (29 759 o) n'est demandé qu'avec la langue anglaise (`/en`), comme attendu.
+
+## 4. Bancs Go des routes de compte existantes
+
+`server/internal/compte/routes_bench_test.go`, base SQLite sur disque (dossier temporaire),
+`go test -run '^$' -bench 'Session|LireCoffre' -benchmem -count 3 ./internal/compte/`.
+`BenchmarkSession` vérifie un jeton de session (chaque requête du compte la fait) ;
+`BenchmarkLireCoffre` lit un coffre de 4 Kio (palier du compte neuf) pour une session valide.
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `Session` | 15 970 / 17 520 / 15 800 | 1 152 | 37 |
+| `LireCoffre/profil` | 14 188 / 12 043 / 12 433 | 10 584 | 26 |
+| `LireCoffre/prive` | 12 070 / 12 744 / 13 683 | 10 568 | 26 |
+
+Mesure de départ : `Session` ≈ 16 µs, `LireCoffre` ≈ 12,5 µs. Les routes HTTP elles-mêmes (en-têtes,
+limiteurs, JSON) ne sont pas dans ces bancs : ils mesurent le service, pas la pile HTTP.
+
+## 5. Contrôle en CI
+
+`node scripts/check-dist.mjs [--comptes]` échoue pour tout fichier de la section 1 dont la taille
+brotli dépasse sa mesure de départ + 10 % (le message donne le fichier, sa taille, le plafond et la
+mesure). La démo n'est pas plafonnée (elle n'est pas livrée). Pour accepter un dépassement : le
+justifier, puis relever la mesure dans `SUIVIS` et dans ce document, avec la décision.

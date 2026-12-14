@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkDist, checkSeo, checkVersion, findExternalUrls, INDEXED_FILES, tailles } from "./check-dist.mjs";
+import { checkDist, checkSeo, checkVersion, findExternalUrls, INDEXED_FILES, plafonds, SUIVIS, tailles } from "./check-dist.mjs";
 import { addSri, checkSri, sha384 } from "./sri.mjs";
 import { seoHead } from "./seo-head.mjs";
 import { DEMO_CSP } from "./demo-meta.mjs";
@@ -372,7 +372,7 @@ describe("check-dist.mjs, production", () => {
     expect(prod({ "assets/index-a.js": both, "assets/petit-AbCd1234.wasm": small }).filter((p) => p.includes("petit"))).toEqual([]);
   });
 
-  it("module du salon : assets/salon-*.wasm sans plafond de taille (D42-112), poids affiché ; cité avec son empreinte comme le moteur", () => {
+  it("module du salon : assets/salon-*.wasm (plafond dans `plafonds`, 14 décembre 2026 ; ici seulement checkDist), poids affiché ; cité avec son empreinte comme le moteur", () => {
     // Octets peu compressibles (xorshift32) : la variante brotli garde presque toute leur taille.
     const bruit = (n: number) => {
       const b = Buffer.alloc(n);
@@ -408,7 +408,7 @@ describe("check-dist.mjs, production", () => {
     ]);
   });
 
-  it("moteur des partages : assets/engine-*.wasm sans plafond de taille (D42-112), poids affiché", () => {
+  it("moteur des partages : assets/engine-*.wasm (plafond dans `plafonds`, 14 décembre 2026 ; ici seulement checkDist), poids affiché", () => {
     const bruit = (n: number) => {
       const b = Buffer.alloc(n);
       let x = 7;
@@ -433,7 +433,7 @@ describe("check-dist.mjs, production", () => {
     expect(gros.tailles).toEqual([expect.stringMatching(/^assets\/engine-AbCd1234\.wasm : 19\d{4} octets en brotli \(moteur des partages\)$/)]);
   });
 
-  it("script d'entrée : assets/index-*.js sans plafond de taille (D42-112), avec ou sans --comptes ; poids affiché", () => {
+  it("script d'entrée : assets/index-*.js (plafond dans `plafonds`, 14 décembre 2026 ; ici seulement checkDist), avec ou sans --comptes ; poids affiché", () => {
     // Texte peu compressible (xorshift32, lettres) : la variante brotli garde l'essentiel de sa taille.
     const bruit = (n: number) => {
       let x = 11;
@@ -645,5 +645,42 @@ describe("check-dist.mjs --version", () => {
   it("numéro hors format ou manquant : refusé", () => {
     for (const v of ["1.0", "v1.0.1", "01.0.1", ""]) expect(checkVersion(ok(), v)).toEqual([`--version « ${v} » : x.y.z attendu (étiquette web-v<x.y.z>)`]);
     expect(run([ok(), "--version"]).code).toBe(1);
+  });
+});
+
+// Plafond bloquant de taille (décision du propriétaire, 14 décembre 2026, remplace D42-112) :
+// mesure de départ + 10 % par fichier suivi, en octets brotli.
+describe("plafond de taille des fichiers suivis", () => {
+  const suivis = [{ motif: /^assets\/index-[^/]+\.js$/, nom: "script d'entrée", base: { normal: 1000, comptes: 2000 } }];
+  const avec = (taille: number) => {
+    const d = mkdtempSync(join(tmpdir(), "check-dist-plafond-"));
+    dirs.push(d);
+    mkdirSync(join(d, "assets"));
+    writeFileSync(join(d, "assets/index-a.js"), "x");
+    writeFileSync(join(d, "assets/index-a.js.br"), Buffer.alloc(taille));
+    return d;
+  };
+
+  it("taille égale au plafond (mesure + 10 %) : acceptée ; en dessous aussi", () => {
+    expect(plafonds(avec(1100), false, suivis)).toEqual([]);
+    expect(plafonds(avec(10), false, suivis)).toEqual([]);
+    expect(plafonds(avec(2200), true, suivis)).toEqual([]);
+  });
+
+  it("un octet de plus : refusé, avec le nom du fichier et les deux tailles", () => {
+    expect(plafonds(avec(1101), false, suivis)).toEqual([
+      "assets/index-a.js : 1101 octets en brotli, au-dessus du plafond de 1100 octets (mesure de départ 1000 + 10 %, script d'entrée)",
+    ]);
+    expect(plafonds(avec(2201), true, suivis)).toHaveLength(1);
+  });
+
+  it("fichier suivi sans mesure pour ce mode : pas de plafond ; fichier absent : rien", () => {
+    expect(plafonds(avec(99_999), false, [{ ...suivis[0]!, base: { normal: null, comptes: 2000 } }])).toEqual([]);
+    expect(plafonds(mkdtempSync(join(tmpdir(), "check-dist-vide-")), false, suivis)).toEqual([]);
+  });
+
+  it("la liste réelle : chaque mesure de départ est positive ou absente", () => {
+    expect(SUIVIS.length).toBeGreaterThan(5);
+    for (const s of SUIVIS) for (const b of [s.base.normal, s.base.comptes]) expect(b === null || b > 0).toBe(true);
   });
 });
