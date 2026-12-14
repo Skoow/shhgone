@@ -182,6 +182,11 @@ sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des app
   jamais ouvert ; comptes gratuits créés en nombre pour remplir le disque (limite à la création
   des comptes, garde globale du disque) ; délai avant qu'un pseudo abandonné soit repris
   (usurpation).
+  Décisions du 14 décembre (après l'enquête `docs/recherche/`) : empêcher les captures d'écran
+  (apps : blocage sur Android, détection et voile sur iPhone, qui ne sait pas bloquer ; site :
+  impossible, à dire honnêtement dans le « i ») ; traduction d'un message à la demande, faite
+  sur l'appareil (modèles ouverts, servis par notre serveur, jamais de service tiers), aussi
+  sur le site.
 - [ ] Couche post-quantique SFrame sur les appels : reportée à une prochaine version (décision du
   propriétaire, 9 décembre). Seulement si le choix marche dans TOUS les navigateurs (Brave, Firefox,
   Chrome, Safari, Edge ; PC, Mac, iPhone, Android) ; sinon, on ne la met pas. Conception à reprendre.
