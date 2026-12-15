@@ -281,4 +281,13 @@ Fonctions retenues par le propriétaire (15 décembre 2026), aucune étape de pl
   Pris par moi, à corriger si besoin : question envoyée dès l'appui, mot de famille en conseil dans le « i »,
   mots dans la langue de celui qui les lit (même rang dans chaque liste), liste française de 2 048 mots à établir.
 - Position en direct et SOS : une seule fonction (partage de position pour un temps, avec bouton SOS), pas deux.
+- Réponses du propriétaire (15 décembre, suite) :
+  - appels de groupe : relais dès qu'un participant n'est pas ton contact, direct sinon ; 8 personnes au plus ;
+  - ordinateur : site seulement, pas d'app à installer ;
+  - partage d'écran : gratuit ;
+  - position en direct : pas de carte (une carte chargée chez un tiers révélerait l'IP et la zone suivie) ;
+  - chaînes publiques : non ; statuts privés (contacts, chiffrés) gardés tant que le propriétaire ne dit pas non ;
+  - conversation secrète : même compte, la conversation est seulement cachée sur l'appareil (ouverte par code
+    ou Face ID) ; rien de nouveau côté serveur ;
+  - badge « vérifié » : un seul (« personne connue, compte authentique ») ; comment l'obtenir : à voir plus tard.
 - Salon vocal de groupe (on entre, on est en vocal ; on sort librement) : intéressant, à voir.
