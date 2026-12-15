@@ -2,7 +2,7 @@
 // anti-robot, inscription avec l'authentificateur logiciel (webauthn.ts), coffre privé du compte.
 // Calculs de l'appareil faits comme le site (moteur WebAssembly, WebCrypto, account/vaults.ts).
 import { randomBytes } from "node:crypto";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { b64u, unb64u } from "../src/engine/pure";
 import type { Wasm } from "../src/engine/load";
 import { loadSalonEngine } from "../src/salon/engine";
@@ -139,7 +139,16 @@ export async function coffrePrive(n: Net, W: Wasm, c: Compte): Promise<Coffre<Co
   });
 }
 
-export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts };
+/** `recus` : messages reçus par la messagerie (texte), dans l'ordre. */
+export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts; recus: string[] };
+
+/** WebSocket du navigateur sous Node : l'en-tête Origin, que le navigateur pose, est celui du site. */
+const websocketDe = (origin: string) =>
+  class extends WebSocket {
+    constructor(url: string | URL) {
+      super(url, { headers: { Origin: origin } } as never);
+    }
+  };
 
 /**
  * Page du site : contacts du compte ouverts, inscription à l'annuaire faite. `coffre` : celui d'une
@@ -150,7 +159,9 @@ export async function page(n: Net, W: Wasm, compte: Compte, niveau: Niveau = "tr
   coffre ??= await coffrePrive(n, W, compte);
   const etat = await ouvrirEtat(compte.h, fakeIndexedDB(), fauxVerrous());
   if (etat === "autre_onglet") throw new Error("autre_onglet");
-  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat });
+  vi.stubGlobal("WebSocket", websocketDe(n.origin));
+  const recus: string[] = [];
+  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat, recu: (_, b) => recus.push(new TextDecoder().decode(b)) });
   await x.inscrireAnnuaire(niveau);
-  return { compte, coffre, x };
+  return { compte, coffre, x, recus };
 }

@@ -2,8 +2,8 @@
 // Seul fichier de messagerie/ qui fait des requêtes (source-rules.test.ts). Même modèle que
 // contacts/api.ts : toutes sans session, octets en base64url sans bourrage (JSON) ou bruts, un seul
 // essai, erreurs CompteError (code du serveur), coupure : Error("reseau"), réponse 2xx mal formée :
-// Error("reponse_invalide"). Le serveur ne reçoit que le jeton d'écriture, des empreintes de jetons
-// de lecture et des points scellés.
+// Error("reponse_invalide"). Le serveur ne reçoit que le jeton d'écriture, des jetons de lecture
+// (il n'en garde que l'empreinte) et des points scellés.
 import { b64u, unb64u } from "../engine/pure";
 import { CompteError, erreur, type Net } from "../account/api";
 
@@ -33,7 +33,7 @@ async function appel(n: Net, method: "POST" | "PUT", route: string, corps: Recor
 
 /**
  * Crée la boîte du jeton d'écriture contre un jeton `demande`, ou, sans jeton, remplace ses
- * lecteurs (empreintes de leurs jetons de lecture, `empreinteLecteur`). Rend la boîte (16 octets).
+ * lecteurs (leurs jetons de lecture ; le serveur n'en garde que l'empreinte). Rend la boîte (16 octets).
  */
 export async function creerBoite(n: Net, ecriture: Uint8Array, lecteurs: Uint8Array[], jeton?: Uint8Array): Promise<Bytes> {
   const corps: Record<string, unknown> = { ecriture: b64(ecriture), lecteurs: lecteurs.map(b64) };

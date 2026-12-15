@@ -128,8 +128,15 @@ export type EntreePrivee = { id: string } & Record<string, unknown>;
  * - `niveau`, `code` : niveau de l'entrée d'annuaire (« trouvable », « code », « introuvable ») et
  *   code de recherche (4 chiffres, niveau « code » seulement) choisis par la personne ; l'entrée
  *   est réécrite avec eux, jamais avec l'état d'un onglet.
+ * Messagerie, étape 2 (plan du transport, décision 24 ; JSON `{ ik, s_conv }`) :
+ * - `conversations` : `ik` de l'autre (hex, unique) et `S_conv` (32 octets, hex) ; SECRET. Écrit
+ *   avant tout dépôt dans la boîte : retour par le point de reprise quand l'état de l'appareil
+ *   est perdu.
+ * - `appareil` : identité d'appareil exportée avant ses KeyPackages (clé d'appareil et certificat,
+ *   hex, 4 096 octets au plus) ; SECRET. `revenir` exige la même clé d'appareil.
  */
 export type Contact = { ik: string; pseudo: string; verifie: boolean; depuis: number };
+export type ConversationCoffre = { ik: string; sConv: string };
 export type CoffrePrive = {
   salons: EntreePrivee[];
   recus: EntreePrivee[];
@@ -146,6 +153,8 @@ export type CoffrePrive = {
   entree?: string;
   niveau?: Niveau;
   code?: string;
+  conversations?: ConversationCoffre[];
+  appareil?: string;
 };
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
@@ -179,7 +188,25 @@ function contacts(v: unknown): Contact[] | null {
   return v as Contact[];
 }
 
-/** Champs de la messagerie, dans l'ordre d'écriture : nom dans le JSON, lecteur (null : refus), liste (vide : non écrite). */
+/** Conversations lues (JSON `s_conv`) ou à écrire (`sConv`) : `ik` unique, hex de 32 octets ; sinon `null`. */
+function conversations(v: unknown, cle: "s_conv" | "sConv"): ConversationCoffre[] | null {
+  if (!Array.isArray(v)) return null;
+  const vus = new Set<string>();
+  const out: ConversationCoffre[] = [];
+  for (const c of v) {
+    if (!isObj(c) || Object.keys(c).length !== 2 || typeof c.ik !== "string" || !HEX32.test(c.ik) || vus.has(c.ik)) return null;
+    const s = c[cle];
+    if (typeof s !== "string" || !HEX32.test(s)) return null;
+    vus.add(c.ik);
+    out.push({ ik: c.ik, sConv: s });
+  }
+  return out;
+}
+
+/**
+ * Champs de la messagerie, dans l'ordre d'écriture : nom dans le JSON, lecteur (null : refus), liste
+ * (vide : non écrite), et forme JSON si elle diffère.
+ */
 const MESSAGERIE = [
   ["identite", (v: unknown) => (typeof v === "string" && HEX32.test(v) ? v : null), false],
   ["contacts", contacts, true],
@@ -190,7 +217,9 @@ const MESSAGERIE = [
   ["entree", (v: unknown) => (typeof v === "string" && ENTREE.test(v) ? v : null), false],
   ["niveau", (v: unknown) => (typeof v === "string" && NIVEAUX.includes(v) ? (v as Niveau) : null), false],
   ["code", (v: unknown) => (typeof v === "string" && /^[0-9]{4}$/.test(v) ? v : null), false],
-] as const;
+  ["conversations", (v: unknown) => conversations(v, "s_conv"), true, (v: unknown) => conversations(v, "sConv")?.map((c) => ({ ik: c.ik, s_conv: c.sConv })) ?? null],
+  ["appareil", (v: unknown) => (typeof v === "string" && /^(?:[0-9a-f]{2}){1,4096}$/.test(v) ? v : null), false],
+] as const satisfies readonly (readonly [keyof CoffrePrive, (v: unknown) => unknown, boolean, ((v: unknown) => unknown)?])[];
 
 export const priveVide = (): CoffrePrive => ({ salons: [], recus: [], rejoints: [], envois: [] });
 
@@ -274,11 +303,11 @@ export function priveEnJson(p: CoffrePrive): Bytes {
     if (!MOIS_CLE.test(p.cleVerifiee)) throw new Error("coffre_invalide");
     o.cle_verifiee = p.cleVerifiee;
   }
-  for (const [k, lire, estListe] of MESSAGERIE) {
+  for (const [k, lire, estListe, enJson] of MESSAGERIE) {
     const v = p[k];
     // Liste vide : non écrite, comme `pass` (le coffre garde sa forme d'avant).
     if (v === undefined || (estListe && (v as unknown[]).length === 0)) continue;
-    const lu = lire(v);
+    const lu = (enJson ?? lire)(v);
     if (lu === null) throw new Error("coffre_invalide");
     o[k] = lu;
   }

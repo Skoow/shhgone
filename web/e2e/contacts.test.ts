@@ -1,21 +1,24 @@
-// Contacts de la messagerie, étape 1, de bout en bout (plan, tâche 9) : vrai binaire Go
-// (SHH_COMPTES=1), comptes par passkey simulée (compte-client.ts), bibliothèque
-// src/contacts/contacts.ts jouée sous Node comme le site la jouera (aucun écran à l'étape 1).
-// L'état de l'appareil (identité d'appareil, conversations, jetons) est propre à chaque page : chaque
-// compte garde sa page (ouvrirContacts) d'un bout à l'autre ; une page neuve est une page rechargée.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+// Contacts de la messagerie de bout en bout (étape 1, plan, tâche 9 ; conversations sur les boîtes,
+// étape 2, tâche 10) : vrai binaire Go (SHH_COMPTES=1), comptes par passkey simulée
+// (compte-client.ts), bibliothèque src/contacts/contacts.ts jouée sous Node comme le site la jouera
+// (aucun écran encore), messages par les boîtes (WebSocket du serveur). L'état de l'appareil est
+// propre à chaque page : une page neuve est un autre appareil du même compte.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
 import type { Net } from "../src/account/api";
 import type { Contacts } from "../src/contacts/contacts";
 import type { Niveau } from "../src/contacts/api";
-import type { Recu } from "../src/contacts/moteur";
 import { alea, hex, inscrire, page, type Compte, type Page } from "./compte-client";
 import { capturingFetch, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";
 
 const PSEUDO = { a: "AlexaQz", b: "BobetteVw", c: "ChloeKx", d: "DartagnanPy" };
-const texte = (r: Recu) => (r.sorte === "message" ? new TextDecoder().decode(r.donnees) : r.sorte);
+/** `x` écrit `texte` à `ik` ; `y` le reçoit. */
+async function dire(x: Page, ik: Uint8Array, y: Page, texte: string) {
+  await vi.waitFor(async () => expect(await x.x.messagerie().ecrire(ik, utf8(texte), 6)).toBeTruthy(), { timeout: 10_000 });
+  await vi.waitFor(() => expect(y.recus).toContain(texte), { timeout: 10_000 });
+}
 
 describe("contacts de bout en bout", () => {
   let srv: TestServer;
@@ -70,8 +73,10 @@ describe("contacts de bout en bout", () => {
     await b.x.accepter(r!);
     expect(b.coffre.valeur.contacts).toEqual([{ ik: hex(r!.ik), pseudo: PSEUDO.a, verifie: false, depuis }]);
     expect(await b.x.releverDemandes()).toEqual([]);
-    expect(texte(a.x.recevoir(f.ik, b.x.envoyer(r!.ik, utf8("bonjour Alexa"))))).toBe("bonjour Alexa");
-    expect(texte(b.x.recevoir(r!.ik, a.x.envoyer(f.ik, utf8("bonjour Bobette"))))).toBe("bonjour Bobette");
+    await dire(b, r!.ik, a, "bonjour Alexa");
+    // A écrit une fois le profil de B reçu : contact au coffre, conversation acceptée.
+    await dire(a, f.ik, b, "bonjour Bobette");
+    expect(a.coffre.valeur.contacts).toMatchObject([{ ik: hex(f.ik), pseudo: PSEUDO.b, verifie: false }]);
     expect(a.x.codeSecurite(f.ik)).toMatch(/^\d{60}$/);
     expect(a.x.codeSecurite(f.ik)).toBe(b.x.codeSecurite(r!.ik));
   });
@@ -120,6 +125,7 @@ describe("contacts de bout en bout", () => {
     await d.x.accepter(r!);
     expect(d.coffre.valeur.contacts).toMatchObject([{ ik: hex(r!.ik), pseudo: PSEUDO.a, verifie: true }]);
     expect(d.coffre.valeur.qr).not.toBe(secret);
-    expect(texte(d.x.recevoir(r!.ik, a.x.envoyer(f.ik, utf8("salut Dartagnan"))))).toBe("salut Dartagnan");
+    await dire(a, f.ik, d, "salut Dartagnan");
+    expect(a.coffre.valeur.contacts).toContainEqual(expect.objectContaining({ ik: hex(f.ik), pseudo: PSEUDO.d, verifie: true }));
   });
 });

@@ -242,6 +242,33 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
       expect(() => priveEnJson({ ...priveVide(), ...mauvais }), JSON.stringify(mauvais)).toThrow();
   });
 
+  it("conversations (ik, S_conv) et identité d'appareil : écrites après les champs de l'étape 1, en s_conv ; lecture stricte", () => {
+    const conv = { ik: ik(1), sConv: "5c".repeat(32) };
+    const p: CoffrePrive = { ...plein(), conversations: [conv, { ik: ik(2), sConv: "6d".repeat(32) }], appareil: "0a".repeat(435) };
+    const o = JSON.parse(dec(priveEnJson(p)));
+    expect(Object.keys(o).slice(-2)).toEqual(["conversations", "appareil"]);
+    expect(o.conversations[0]).toEqual({ ik: ik(1), s_conv: "5c".repeat(32) });
+    expect(priveDeJson(priveEnJson(p))).toEqual(p);
+    expect(dec(priveEnJson({ ...priveVide(), conversations: [] }))).toBe(dec(priveEnJson(priveVide())));
+    const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
+    const j = { ik: ik(1), s_conv: "5c".repeat(32) };
+    for (const mauvais of [
+      { conversations: {} },
+      { conversations: [j, j] },
+      { conversations: [{ ...j, ik: "12" }] },
+      { conversations: [{ ...j, s_conv: "5C".repeat(32) }] },
+      { conversations: [{ ik: ik(1), sConv: "5c".repeat(32) }] },
+      { appareil: "abc" },
+      { appareil: "" },
+      { appareil: "AB".repeat(40) },
+      { appareil: "ab".repeat(4097) },
+      { appareil: 3 },
+    ])
+      expect(() => priveDeJson(enc({ ...base, ...mauvais })), JSON.stringify(mauvais)).toThrow("coffre_illisible");
+    for (const mauvais of [{ conversations: [conv, conv] }, { conversations: [{ ik: ik(1), sConv: "x" }] }, { appareil: "x" }] as Partial<CoffrePrive>[])
+      expect(() => priveEnJson({ ...priveVide(), ...mauvais }), JSON.stringify(mauvais)).toThrow();
+  });
+
   it("coffre plein (256 Kio) : contacts et blocages jusqu'à la limite ; au-delà coffre_trop_grand, coffre précédent intact", async () => {
     const key = await aes(new Uint8Array(32).fill(9));
     const { s, t } = serveur("prive");

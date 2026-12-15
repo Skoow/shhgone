@@ -18,10 +18,13 @@ const conv = (x = 1): ConvGardee => ({
   mls: new Uint8Array([...octets(40, 0x4d), ...S_CONV, ...octets(40, 0x4d)]),
   curseur: 7,
   envois: [
-    { id: "00".repeat(16), trames: [octets(4140, 0x71), octets(4140, 0x72)], depuis: 1_700_000_000_000, epoque: 3, clair: CLAIR },
-    { id: "ff".repeat(16), trames: [octets(4140, 0x73)], depuis: 1_700_000_000_001, epoque: 4, clair: null },
+    { id: "00".repeat(16), trames: [octets(4140, 0x71), octets(4140, 0x72)], depuis: 1_700_000_000_000, epoque: 3, clair: CLAIR, minuteur: 2 },
+    { id: "ff".repeat(16), trames: [octets(4140, 0x73)], depuis: 1_700_000_000_001, epoque: 4, clair: null, minuteur: 0 },
   ],
   accepte: false,
+  qr: true,
+  actif: true,
+  maj: 1_700_000_000_002,
 });
 const cleDe = (c: ConvGardee) => Buffer.from(c.boite).toString("hex");
 
@@ -38,15 +41,15 @@ describe("messagerie/etat", () => {
     const idb = fakeIndexedDB();
     const v = fauxVerrous();
     const a = await ouvrir(idb, v);
-    expect(a.appareil).toEqual({ identite: null, kps: [], vues: [] });
+    expect(a.appareil).toEqual({ identite: null, kps: [], vues: [], ouverts: 0 });
     expect(a.conversations.size).toBe(0);
-    await a.ecrireAppareil((x) => ({ ...x, identite: octets(300, 0x1d), kps: [octets(2500, 0x6b)], vues: ["ab".repeat(32)] }));
+    await a.ecrireAppareil((x) => ({ ...x, identite: octets(300, 0x1d), kps: [octets(2500, 0x6b)], vues: ["ab".repeat(32)], ouverts: 3 }));
     await a.ecrire(cleDe(conv()), () => conv());
     await a.ecrire(cleDe(conv()), (c) => ({ ...c!, curseur: 9, envois: c!.envois.slice(1), accepte: true }));
     a.fermer();
     await new Promise((r) => setTimeout(r, 0));
     const b = await ouvrir(idb, v);
-    expect(b.appareil).toEqual({ identite: octets(300, 0x1d), kps: [octets(2500, 0x6b)], vues: ["ab".repeat(32)] });
+    expect(b.appareil).toEqual({ identite: octets(300, 0x1d), kps: [octets(2500, 0x6b)], vues: ["ab".repeat(32)], ouverts: 3 });
     expect([...b.conversations]).toEqual([[cleDe(conv()), { ...conv(), curseur: 9, envois: conv().envois.slice(1), accepte: true }]]);
   });
 
@@ -92,6 +95,10 @@ describe("messagerie/etat", () => {
     a.fermer();
     await new Promise((r) => setTimeout(r, 0));
     expect(await ouvrirEtat(H, idb, v)).not.toBe("autre_onglet");
+  });
+
+  it("Web Locks absents (contexte non sûr, navigateur ancien) : erreur nommée verrous_absents", async () => {
+    await expect(ouvrirEtat(H, fakeIndexedDB(), undefined as unknown as LockManager)).rejects.toThrow("verrous_absents");
   });
 
   it("onglet_gele_refuse : verrou perdu, écriture à une version ancienne refusée, et toutes les suivantes", async () => {
@@ -142,7 +149,7 @@ describe("messagerie/etat", () => {
     await a.ecrire(cleDe(conv()), () => conv());
     a.fermer();
     const b = await ouvrir(idb, fauxVerrous(), octets(16, 0x22));
-    expect(b.appareil).toEqual({ identite: null, kps: [], vues: [] });
+    expect(b.appareil).toEqual({ identite: null, kps: [], vues: [], ouverts: 0 });
     expect(b.conversations.size).toBe(0);
     expect([...entrees(idb).keys()]).toEqual([]);
   });

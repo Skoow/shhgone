@@ -21,8 +21,12 @@ import { b64u, unb64u, utf8 } from "../engine/pure";
 type Bytes = Uint8Array<ArrayBuffer>;
 type Obj = Record<string, unknown>;
 
-/** Envoi de la boîte d'envoi : `clair` : le message, null pour un Commit (décision 23) ; `depuis` : mise en boîte (ms). */
-export type Envoi = { id: string; trames: Uint8Array[]; depuis: number; epoque: number; clair: Uint8Array | null };
+/**
+ * Envoi de la boîte d'envoi : `clair` : le message, null pour un Commit (décision 23), rechiffré
+ * avec son `minuteur` (0 : Commit) ; `epoque` : celle de la conversation à sa mise en boîte ;
+ * `depuis` : mise en boîte (ms).
+ */
+export type Envoi = { id: string; trames: Uint8Array[]; depuis: number; epoque: number; clair: Uint8Array | null; minuteur: number };
 export type ConvGardee = {
   ikAutre: Uint8Array;
   boite: Uint8Array;
@@ -33,9 +37,17 @@ export type ConvGardee = {
   curseur: number;
   envois: Envoi[];
   accepte: boolean;
+  /** Demande envoyée par le QR de l'autre (« vérifié » à l'acceptation). */
+  qr: boolean;
+  /** Messages depuis notre dernier Commit ; `maj` : heure (ms, horloge de l'appareil) de ce Commit. */
+  actif: boolean;
+  maj: number;
 };
-/** `kps` : KeyPackages faits mais pas encore publiés ; `vues` : empreintes (hex) des demandes vues. */
-export type Appareil = { identite: Uint8Array | null; kps: Uint8Array[]; vues: string[] };
+/**
+ * `kps` : KeyPackages faits mais pas encore publiés ; `vues` : empreintes (hex) des demandes vues ;
+ * `ouverts` : Welcomes ouverts depuis la dernière publication des KeyPackages.
+ */
+export type Appareil = { identite: Uint8Array | null; kps: Uint8Array[]; vues: string[]; ouverts: number };
 
 export type Etat = {
   readonly appareil: Readonly<Appareil>;
@@ -66,13 +78,13 @@ function liste(v: unknown): unknown[] {
   return v;
 }
 
-const enAppareil = (a: Appareil): Obj => ({ identite: a.identite === null ? null : o(a.identite), kps: a.kps.map(o), vues: a.vues });
+const enAppareil = (a: Appareil): Obj => ({ identite: a.identite === null ? null : o(a.identite), kps: a.kps.map(o), vues: a.vues, ouverts: a.ouverts });
 function deAppareil(j: Obj): Appareil {
   const vues = liste(j.vues).map((v) => {
     if (typeof v !== "string") throw new Error();
     return v;
   });
-  return { identite: j.identite === null ? null : oc(j.identite), kps: liste(j.kps).map(oc), vues };
+  return { identite: j.identite === null ? null : oc(j.identite), kps: liste(j.kps).map(oc), vues, ouverts: entier(j.ouverts) };
 }
 
 const enConv = (c: ConvGardee): Obj => ({
@@ -82,17 +94,20 @@ const enConv = (c: ConvGardee): Obj => ({
   lecture: o(c.lecture),
   mls: o(c.mls),
   curseur: c.curseur,
-  envois: c.envois.map((e) => ({ id: e.id, trames: e.trames.map(o), depuis: e.depuis, epoque: e.epoque, clair: e.clair === null ? null : o(e.clair) })),
+  envois: c.envois.map((e) => ({ id: e.id, trames: e.trames.map(o), depuis: e.depuis, epoque: e.epoque, clair: e.clair === null ? null : o(e.clair), minuteur: e.minuteur })),
   accepte: c.accepte,
+  qr: c.qr,
+  actif: c.actif,
+  maj: c.maj,
 });
 function deConv(j: Obj): ConvGardee {
-  if (typeof j.accepte !== "boolean") throw new Error();
+  if (typeof j.accepte !== "boolean" || typeof j.qr !== "boolean" || typeof j.actif !== "boolean") throw new Error();
   const envois = liste(j.envois).map((x): Envoi => {
     const e = x as Obj;
     if (typeof e.id !== "string") throw new Error();
-    return { id: e.id, trames: liste(e.trames).map(oc), depuis: entier(e.depuis), epoque: entier(e.epoque), clair: e.clair === null ? null : oc(e.clair) };
+    return { id: e.id, trames: liste(e.trames).map(oc), depuis: entier(e.depuis), epoque: entier(e.epoque), clair: e.clair === null ? null : oc(e.clair), minuteur: entier(e.minuteur) };
   });
-  return { ikAutre: oc(j.ik_autre), boite: oc(j.boite), ecriture: oc(j.ecriture), lecture: oc(j.lecture), mls: oc(j.mls), curseur: entier(j.curseur), envois, accepte: j.accepte };
+  return { ikAutre: oc(j.ik_autre), boite: oc(j.boite), ecriture: oc(j.ecriture), lecture: oc(j.lecture), mls: oc(j.mls), curseur: entier(j.curseur), envois, accepte: j.accepte, qr: j.qr, actif: j.actif, maj: entier(j.maj) };
 }
 
 /** Empreinte du compte h (jamais h lui-même). */
@@ -116,8 +131,12 @@ function json(v: Uint8Array | null): Obj | null {
   }
 }
 
-/** L'état de la messagerie du compte h, ou `autre_onglet` (un autre onglet la tient). */
-export async function ouvrirEtat(h: Uint8Array, idb: IDBFactory, verrous: LockManager = navigator.locks): Promise<Etat | "autre_onglet"> {
+/**
+ * L'état de la messagerie du compte h, ou `autre_onglet` (un autre onglet la tient). Sans Web Locks
+ * (contexte non sûr, navigateur ancien) : `verrous_absents`, rien n'est ouvert.
+ */
+export async function ouvrirEtat(h: Uint8Array, idb: IDBFactory, verrous: LockManager | undefined = navigator.locks): Promise<Etat | "autre_onglet"> {
+  if (verrous === undefined) throw new Error("verrous_absents");
   const lacher = await new Promise<(() => void) | null>((ok, ko) => {
     verrous.request(VERROU, { ifAvailable: true }, (l) => (l === null ? ok(null) : new Promise<void>((fin) => ok(fin)))).catch(ko);
   });
@@ -150,7 +169,7 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
       return null;
     }
   };
-  let appareil: Appareil = lire(lus.get(APPAREIL), deAppareil) ?? { identite: null, kps: [], vues: [] };
+  let appareil: Appareil = lire(lus.get(APPAREIL), deAppareil) ?? { identite: null, kps: [], vues: [], ouverts: 0 };
   const conversations = new Map<string, ConvGardee>();
   for (const [cle, j] of lus) {
     const x = cle.startsWith(CONV) ? lire(j, deConv) : null;

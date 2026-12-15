@@ -1,269 +1,10 @@
-// Flux des contacts contre un faux serveur (mêmes routes et formes que handlers_annuaire.go) :
-// annuaire signé par une clé Ed25519 de test, jetons signés en aveugle avec la clé RSA des
-// vecteurs privacypass.json, coffres privés en mémoire (relus par priveEnJson à chaque écriture).
-// Un journal commun range les écritures de coffre et les requêtes, dans l'ordre.
-import { constants, createHash, createPrivateKey, generateKeyPairSync, privateDecrypt, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+// Flux des contacts contre un faux serveur (faux-serveur.test-helper.ts : mêmes routes et formes que
+// handlers_annuaire.go et les boîtes). Un journal commun range les écritures de coffre et les
+// requêtes, dans l'ordre.
+import { describe, expect, it, vi } from "vitest";
 import { b64u, unb64u } from "../engine/pure";
-import { enteteSession } from "../account/api";
-import { priveEnJson, priveVide, type Coffre, type CoffrePrive } from "../account/vaults";
-import { ouvrirEtat, type Etat } from "../messagerie/etat";
-import { fauxVerrous } from "../messagerie/faux-verrous.test-helper";
-import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { ouvrirContacts, type Contacts } from "./contacts";
-
-type Bytes = Uint8Array<ArrayBuffer>;
-type Obj = Record<string, unknown>;
-const PP = JSON.parse(readFileSync(new URL("../../../engine/vectors/privacypass.json", import.meta.url), "utf8"));
-const RSA = createPrivateKey({ key: Buffer.from(PP.sk_pkcs8_hex, "hex"), format: "der", type: "pkcs8" });
-const SPKI = new Uint8Array(Buffer.from(PP.spki_hex, "hex"));
-/** Heure du serveur, loin de l'horloge de l'appareil (point d'attention 5). */
-const MAINTENANT = Date.UTC(2031, 2, 1, 23, 59);
-const JOUR = Math.floor(MAINTENANT / 86_400_000);
-const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
-const cat = (...p: (Uint8Array | string)[]) => new Uint8Array(Buffer.concat(p.map((x) => (typeof x === "string" ? Buffer.from(x) : x))));
-const be32 = (n: number) => new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
-const jsonDe = (b: unknown) => JSON.parse(b as string) as Obj;
-
-type Fiche = { pseudo: string; ik: string; cle: string; cert: string; boite: string; niveau: string; code?: string; kps: string[]; dernier: number };
-
-class FauxServeur {
-  readonly journal: string[] = [];
-  readonly sessionsVues: string[] = [];
-  readonly corps: string[] = [];
-  readonly comptes = new Map<string, string>();
-  readonly annuaire = new Map<string, Fiche>();
-  readonly depots = new Map<string, { n: number; blob: string; jour: number }[]>();
-  readonly depenses = new Set<string>();
-  /** Fiche rendue par la route du QR à la place de celle de la boîte (serveur menteur). */
-  substitut: string | null = null;
-  sigFausse = false;
-  /** Publication des KeyPackages en panne (503). */
-  kpsEnPanne = false;
-  /** Heure du serveur (en-tête `Date`, jour des entrées signées). */
-  maintenant = MAINTENANT;
-  private n = 1;
-  private readonly ed = generateKeyPairSync("ed25519");
-  readonly net = { origin: `https://${PP.issuer_name}`, fetch: ((u: string, i: RequestInit) => this.repondre(u, i)) as unknown as typeof fetch };
-
-  private signer(...p: (Uint8Array | string)[]): Uint8Array {
-    return new Uint8Array(sign(null, cat(...p), this.ed.privateKey));
-  }
-
-  ouvrir(pseudo: string): ReturnType<typeof enteteSession> {
-    this.comptes.set(`s-${pseudo}`, pseudo);
-    return enteteSession(`s-${pseudo}`);
-  }
-
-  ficheDe(pseudo: string): Fiche {
-    return this.annuaire.get(pseudo.toLowerCase())!;
-  }
-
-  /** Copie d'un dépôt sous un autre numéro (rejeu par le serveur). */
-  copier(boite: string): void {
-    const l = this.depots.get(boite)!;
-    l.push({ ...l[l.length - 1]!, n: this.n++ });
-  }
-
-  private jeton(j: unknown): boolean {
-    if (typeof j !== "string" || j === "" || this.depenses.has(j)) return false;
-    this.depenses.add(j);
-    return true;
-  }
-
-  private kp(f: Fiche): string {
-    const i = f.kps.findIndex((_, k) => k !== f.dernier);
-    if (i < 0) return f.kps[f.dernier]!;
-    const [kp] = f.kps.splice(i, 1);
-    if (i < f.dernier) f.dernier--;
-    return kp!;
-  }
-
-  private fiche(f: Fiche | undefined): Obj {
-    return f === undefined ? { trouve: false } : { trouve: true, ik: f.ik, cle_demandes: f.cle, cert_cle: f.cert, boite: f.boite, kp: this.kp(f) };
-  }
-
-  private async repondre(url: string, init: RequestInit): Promise<Response> {
-    const route = url.slice(this.net.origin.length + "/api/".length);
-    const h = init.headers as Record<string, string>;
-    const session = this.comptes.get(h["X-Shh-Session"] ?? "");
-    if (h["X-Shh-Session"] !== undefined) this.sessionsVues.push(route);
-    this.journal.push(`${init.method} ${route.replace(/^requests\/[^/]+/, "requests/B")}`);
-    if (typeof init.body === "string") this.corps.push(init.body);
-    const ok = (o: Obj) => new Response(JSON.stringify(o), { status: 200, headers: { Date: new Date(this.maintenant).toUTCString() } });
-    const non = (status: number, error: string) => new Response(JSON.stringify({ error }), { status });
-    const b = typeof init.body === "string" ? jsonDe(init.body) : {};
-    const enSession = ["directory/entry", "directory/keypackages", "directory/tokens"].includes(route);
-    if (enSession && session === undefined) return non(401, "session");
-    // JWK `x` : la clé publique brute (32 octets) en base64url sans bourrage.
-    if (route === "directory/key") return ok({ cle: this.ed.publicKey.export({ format: "jwk" }).x });
-    if (route === "directory/entry") {
-      const ik = unb64u(b.ik as string);
-      const p = Buffer.from(b.pseudo as string);
-      const corps = cat(new Uint8Array([p.length]), p, ik, be32(Math.floor(this.maintenant / 86_400_000)));
-      const sBoite = unb64u(b.s_boite as string);
-      const boite = new Uint8Array(createHash("sha256").update(cat("shhgone/v1/boite-demandes", sBoite)).digest()).slice(0, 16);
-      // Les KeyPackages restent, sauf si l'ik change (annuaire/base.go, ecrireTx).
-      const avant = this.annuaire.get(session!.toLowerCase());
-      const kps = avant !== undefined && avant.ik === b.ik ? { kps: avant.kps, dernier: avant.dernier } : { kps: [], dernier: 0 };
-      this.annuaire.set(session!.toLowerCase(), { pseudo: session!, ik: b.ik as string, cle: b.cle_demandes as string, cert: b.cert_cle as string, boite: b64u(boite), niveau: b.niveau as string, code: b.code as string | undefined, ...kps });
-      this.depots.set(b64u(boite), this.depots.get(b64u(boite)) ?? []);
-      return ok({ entree: b64u(cat(corps, this.signer("shhgone/v1/annuaire", corps))) });
-    }
-    if (route === "directory/keypackages") {
-      if (this.kpsEnPanne) return non(503, "indisponible");
-      const f = this.ficheDe(session!);
-      f.kps = b.kps as string[];
-      f.dernier = b.dernier_recours as number;
-      return ok({});
-    }
-    if (route === "directory/token-keys") {
-      const cles = [];
-      for (let j = JOUR; j <= JOUR + 7; j++)
-        for (const [sorte, o] of [
-          ["recherche", 1],
-          ["demande", 2],
-        ] as const) {
-          const sig = this.signer("shhgone/v1/cle-jetons", new Uint8Array([o]), be32(j), SPKI);
-          if (this.sigFausse) sig[0]! ^= 1;
-          cles.push({ jour: new Date(j * 86_400_000).toISOString().slice(0, 10), sorte, spki: b64u(SPKI), sig: b64u(sig as Bytes) });
-        }
-      return ok({ v: 1, emetteur: PP.issuer_name, cles });
-    }
-    if (route === "directory/tokens") {
-      const signer = (l: unknown) => (l as string[]).map((r) => b64u(new Uint8Array(privateDecrypt({ key: RSA, padding: constants.RSA_NO_PADDING }, unb64u(r).slice(3)))));
-      return ok({ recherche: signer(b.recherche), demande: signer(b.demande) });
-    }
-    if (route === "directory/search") {
-      if (!this.jeton(b.jeton)) return non(403, "jeton");
-      const f = this.annuaire.get((b.pseudo as string).toLowerCase());
-      const trouve = f !== undefined && (f.niveau === "trouvable" ? b.code === undefined : f.niveau === "code" && b.code === f.code);
-      return ok(this.fiche(trouve ? f : undefined));
-    }
-    if (route === "directory/suggest") {
-      if (!this.jeton(b.jeton)) return non(403, "jeton");
-      return ok({ pseudos: [...this.annuaire.values()].filter((f) => f.niveau === "trouvable" && f.pseudo.toLowerCase().startsWith(b.debut as string)).map((f) => f.pseudo) });
-    }
-    const m = /^requests\/([^/]+)(?:\/(key|read|ack))?$/.exec(route)!;
-    const boite = m[1]!;
-    const f = [...this.annuaire.values()].find((x) => x.boite === boite);
-    if (m[2] === "key") {
-      if (!this.jeton(b.jeton)) return non(403, "jeton");
-      return ok(this.fiche(this.substitut !== null ? this.ficheDe(this.substitut) : f));
-    }
-    if (m[2] === undefined) {
-      if (!this.jeton(/^PrivateToken token=(.+)$/.exec(h.Authorization ?? "")?.[1])) return non(403, "jeton");
-      const blob = new Uint8Array(init.body as Uint8Array);
-      expect(blob.length).toBe(16_384);
-      this.depots.get(boite)?.push({ n: this.n++, blob: b64u(blob), jour: Math.floor(this.maintenant / 86_400_000) });
-      return ok({});
-    }
-    const sBoite = unb64u(b.s_boite as string);
-    if (b64u(new Uint8Array(createHash("sha256").update(cat("shhgone/v1/boite-demandes", sBoite)).digest()).slice(0, 16)) !== boite) return non(403, "preuve");
-    const l = this.depots.get(boite)!;
-    if (m[2] === "read") return ok({ demandes: l.map((x) => ({ n: x.n, demande: x.blob, jour: x.jour })) });
-    this.depots.set(
-      boite,
-      l.filter((x) => !(b.n as number[]).includes(x.n)),
-    );
-    return ok({});
-  }
-}
-
-function fauxCoffre(journal: string[]): Coffre<CoffrePrive> & { plein: boolean } {
-  let valeur = priveVide();
-  let gen = 0;
-  return {
-    plein: false,
-    get valeur() {
-      return valeur;
-    },
-    get gen() {
-      return gen;
-    },
-    async relire() {
-      return valeur;
-    },
-    async ecrire(patch) {
-      if (this.plein) throw new Error("coffre_trop_grand");
-      const v = patch(valeur);
-      priveEnJson(v);
-      valeur = v;
-      gen++;
-      journal.push("coffre");
-      return v;
-    },
-  };
-}
-
-/** Un autre onglet : sa propre copie du coffre, mise à jour seulement par ses écritures et relectures. */
-function onglet(base: Coffre<CoffrePrive>): Coffre<CoffrePrive> {
-  let valeur = base.valeur;
-  return {
-    get valeur() {
-      return valeur;
-    },
-    get gen() {
-      return base.gen;
-    },
-    async relire() {
-      return (valeur = await base.relire());
-    },
-    async ecrire(patch) {
-      return (valeur = await base.ecrire(() => patch(valeur)));
-    },
-  };
-}
-
-/** Appareil : sa base du compte et ses verrous. */
-type Appareil = { idb: ReturnType<typeof fakeIndexedDB>; verrous: LockManager };
-type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array; appareil: Appareil; etat: Etat };
-
-const H = new Uint8Array(16).fill(7);
-const nouvelAppareil = (): Appareil => ({ idb: fakeIndexedDB(), verrous: fauxVerrous() });
-
-/** État de la messagerie de l'appareil ; ses écritures de l'appareil vont au journal (« etat »). */
-async function etatDe(a: Appareil, journal: string[]): Promise<Etat> {
-  const e = await ouvrirEtat(H, a.idb, a.verrous);
-  if (e === "autre_onglet") throw new Error("autre_onglet");
-  return {
-    get appareil() {
-      return e.appareil;
-    },
-    conversations: e.conversations,
-    ecrireAppareil: async (m) => {
-      await e.ecrireAppareil(m);
-      journal.push("etat");
-    },
-    ecrire: (b, m) => e.ecrire(b, m),
-    fermer: () => e.fermer(),
-  };
-}
-
-/** Page d'un compte sur l'appareil `appareil`, puis inscription. */
-async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<typeof fauxCoffre>, appareil: Appareil, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string): Promise<Compte> {
-  const etat = await etatDe(appareil, srv.journal);
-  const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir(pseudo), coffre, pseudo: () => pseudo, etat });
-  const x = { c, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik), appareil, etat };
-  await c.inscrireAnnuaire(niveau, code);
-  return x;
-}
-
-const compte = (srv: FauxServeur, pseudo: string, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string) => page(srv, pseudo, fauxCoffre(srv.journal), nouvelAppareil(), niveau, code);
-
-/** Même compte sur un autre appareil : mémoire et état vides, même coffre, inscription refaite. */
-const rouvrir = (srv: FauxServeur, x: Compte, pseudo: string) => page(srv, pseudo, x.coffre, nouvelAppareil());
-
-/** Même appareil, page rechargée : l'ancienne est fermée, la nouvelle relit l'état gardé. */
-async function recharger(srv: FauxServeur, x: Compte, pseudo: string): Promise<Compte> {
-  x.c.fermer();
-  x.etat.fermer();
-  await new Promise((r) => setTimeout(r, 0));
-  return page(srv, pseudo, x.coffre, x.appareil);
-}
-
-const boiteDe = (srv: FauxServeur, pseudo: string) => srv.ficheDe(pseudo).boite;
+import { ouvrirContacts } from "./contacts";
+import { boiteDe, compte, etatDe, fauxCoffre, FauxServeur, hex, JOUR, jsonDe, MAINTENANT, nouvelAppareil, onglet, page, recharger, rouvrir, type Bytes, type Compte } from "./faux-serveur.test-helper";
 
 describe("inscription à l'annuaire", () => {
   it("identité, boîte et QR écrits au coffre avant toute requête ; certificat au jour du serveur ; 20 KeyPackages", async () => {
@@ -350,6 +91,19 @@ describe("recherche", () => {
 });
 
 /** A trouve B par pseudo et lui envoie une demande ; B relève. */
+const octetsDe = (s: string) => new TextEncoder().encode(s);
+
+/** A voit l'acceptation de B (profil reçu par la boîte), puis un message passe dans chaque sens. */
+async function parler(a: Compte, b: Compte, n = 0) {
+  await vi.waitFor(() => expect(a.coffre.valeur.contacts?.map((c) => c.ik)).toContain(hex(b.ik())));
+  await b.c.messagerie().ecrire(a.ik(), octetsDe(`bonjour ${n}`), 6);
+  await a.c.messagerie().ecrire(b.ik(), octetsDe(`salut ${n}`), 6);
+  await vi.waitFor(() => {
+    expect(a.recus).toContain(`bonjour ${n}`);
+    expect(b.recus).toContain(`salut ${n}`);
+  });
+}
+
 async function demander(srv: FauxServeur, a: Compte, pseudoB: string, b: Compte, message = "Salut") {
   await a.c.envoyerDemande((await a.c.chercher(pseudoB))!, message);
   return b.c.releverDemandes();
@@ -366,12 +120,12 @@ describe("demande, relève et décisions", () => {
     expect(r!.ik).toEqual(a.ik());
     const avant = srv.journal.length;
     await b.c.accepter(r!);
-    expect(srv.journal.slice(avant)).toEqual(["coffre", "etat", "POST requests/B/ack"]);
+    // Coffre et état de B avant l'accusé ; le coffre de A suit (profil de B reçu par la boîte).
+    expect(srv.journal.slice(avant, avant + 2)).toEqual(["coffre", "etat"]);
+    expect(srv.journal.indexOf("POST requests/B/ack", avant)).toBeGreaterThan(avant + 1);
     expect(b.coffre.valeur.contacts).toEqual([{ ik: hex(a.ik()), pseudo: "alice", verifie: false, depuis: JOUR }]);
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
-    const t = new TextEncoder();
-    expect(a.c.recevoir(b.ik(), b.c.envoyer(a.ik(), t.encode("bonjour")))).toEqual({ sorte: "message", donnees: t.encode("bonjour"), minuteur: null });
-    expect(b.c.recevoir(a.ik(), a.c.envoyer(b.ik(), t.encode("salut")))).toEqual({ sorte: "message", donnees: t.encode("salut"), minuteur: null });
+    await parler(a, b);
     expect(a.c.codeSecurite(b.ik())).toBe(b.c.codeSecurite(a.ik()));
     expect(() => a.c.codeSecurite(a.ik())).toThrow("meme_compte");
     await expect(a.c.envoyerDemande((await a.c.chercher("alice"))!, "")).rejects.toThrow("meme_compte");
@@ -389,7 +143,7 @@ describe("demande, relève et décisions", () => {
     await b.c.refuser(r1!);
     expect(srv.journal.slice(avant)).toEqual(["coffre", "etat", "POST requests/B/ack"]);
     expect(b.coffre.valeur.refuses).toEqual([hex(a.ik())]);
-    // Une demande en cours par contact et par page : la suivante vient d'une autre page.
+    // Une demande en cours par contact et par appareil : la suivante vient d'un autre appareil.
     const [r2] = await demander(srv, await rouvrir(srv, a, "alice"), "bob", b);
     expect(r2!.sorte).toBe("seconde");
     await b.c.bloquer(r2!);
@@ -419,7 +173,7 @@ describe("demande, relève et décisions", () => {
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
   });
 
-  it("deux demandes du même compte : seconde refusée dans la page ; d'une autre page, seule la plus récente reste, acceptée, conversation dans les deux sens", async () => {
+  it("deux demandes du même compte : seconde refusée sur l'appareil ; d'un autre appareil, seule la plus récente reste, acceptée, conversation dans les deux sens", async () => {
     const srv = new FauxServeur();
     const a1 = await compte(srv, "alice");
     const b = await compte(srv, "bob");
@@ -434,9 +188,7 @@ describe("demande, relève et décisions", () => {
     expect(srv.depots.get(boiteDe(srv, "bob"))!.map((x) => x.n)).toEqual([l[0]!.n]);
     await b.c.accepter(l[0]!);
     expect(await b.c.releverDemandes()).toEqual([]);
-    const t = new TextEncoder();
-    expect(a2.c.recevoir(b.ik(), b.c.envoyer(a2.ik(), t.encode("bonjour")))).toEqual({ sorte: "message", donnees: t.encode("bonjour"), minuteur: null });
-    expect(b.c.recevoir(a2.ik(), a2.c.envoyer(b.ik(), t.encode("salut")))).toEqual({ sorte: "message", donnees: t.encode("salut"), minuteur: null });
+    await parler(a2, b);
   });
 
   it("double clic : deux envois simultanés vers le même compte, un seul dépôt, la seconde refusée", async () => {
@@ -450,8 +202,7 @@ describe("demande, relève et décisions", () => {
     expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
     const [d] = await b.c.releverDemandes();
     await b.c.accepter(d!);
-    const t = new TextEncoder();
-    expect(a.c.recevoir(b.ik(), b.c.envoyer(a.ik(), t.encode("bonjour")))).toEqual({ sorte: "message", donnees: t.encode("bonjour"), minuteur: null });
+    await parler(a, b);
   });
 
   it("demande du même compte pendant une décision : ni montrée ni acquittée, puis jetée (déjà contact)", async () => {
@@ -477,8 +228,7 @@ describe("demande, relève et décisions", () => {
     expect(await b.c.releverDemandes()).toEqual([]);
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
     expect(b.coffre.valeur.contacts).toHaveLength(1);
-    const t = new TextEncoder();
-    expect(b.c.recevoir(a1.ik(), a1.c.envoyer(b.ik(), t.encode("salut")))).toEqual({ sorte: "message", donnees: t.encode("salut"), minuteur: null });
+    await parler(a1, b);
   });
 
   it("âge de l'entrée jugé au jour du dépôt : relevée 10 jours plus tard, vérifiée ; déposée 2 jours après l'entrée, vérifiée ; 3 jours, « non vérifié », la demande reste et s'accepte", async () => {
@@ -514,7 +264,8 @@ describe("demande, relève et décisions", () => {
     const f = (await a.c.chercher("bob"))!;
     const avant = srv.journal.length;
     await a.c.envoyerDemande(f, "");
-    expect(srv.journal.slice(avant)).toEqual(["PUT directory/entry", "coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
+    // Entrée réécrite (coffre), puis S_conv au coffre, jetons, boîte (hors du journal), dépôt.
+    expect(srv.journal.slice(avant)).toEqual(["PUT directory/entry", "coffre", "coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
     expect(a.coffre.valeur.entree).not.toBe(e0);
     srv.maintenant = MAINTENANT + 3 * 86_400_000;
     expect((await b.c.releverDemandes())[0]!.pseudo).toBe("alice");
@@ -523,14 +274,14 @@ describe("demande, relève et décisions", () => {
     const g = (await c.c.chercher("bob"))!;
     const n = srv.journal.length;
     await c.c.envoyerDemande(g, "");
-    expect(srv.journal.slice(n)).toEqual(["GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
+    expect(srv.journal.slice(n)).toEqual(["coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
     // Entrée du coffre abîmée : réécrite.
     const e = c.coffre.valeur.entree!;
     await c.coffre.ecrire((p) => ({ ...p, entree: e.slice(0, -2) + (e.endsWith("00") ? "01" : "00") }));
     const d = await compte(srv, "dan");
     const m = srv.journal.length;
     await c.c.envoyerDemande((await c.c.chercher("dan"))!, "");
-    expect(srv.journal.slice(m)).toEqual(["POST directory/search", "PUT directory/entry", "coffre", "POST requests/B"]);
+    expect(srv.journal.slice(m)).toEqual(["POST directory/search", "PUT directory/entry", "coffre", "coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
     expect((await d.c.releverDemandes())[0]!.pseudo).toBe("chloe");
   });
 
@@ -582,8 +333,10 @@ describe("demande, relève et décisions", () => {
     expect(srv.journal).not.toContain("POST requests/B/ack");
     expect(await b.c.releverDemandes()).toEqual([r]);
     b.coffre.plein = false;
+    const avant = srv.journal.length;
     await b.c.accepter(r!);
-    expect(srv.journal.slice(-3)).toEqual(["coffre", "etat", "POST requests/B/ack"]);
+    expect(srv.journal.slice(avant, avant + 2)).toEqual(["coffre", "etat"]);
+    expect(srv.journal.indexOf("POST requests/B/ack", avant)).toBeGreaterThan(avant + 1);
   });
 
   it("sans inscription dans cette page : identite_absente", async () => {
@@ -614,8 +367,7 @@ describe("état de l'appareil gardé", () => {
     const [r] = await b2.c.releverDemandes();
     expect(r).toMatchObject({ message: "avant", pseudo: "alice" });
     await b2.c.accepter(r!);
-    const t = new TextEncoder();
-    expect(a.c.recevoir(b2.ik(), b2.c.envoyer(a.ik(), t.encode("bonjour")))).toEqual({ sorte: "message", donnees: t.encode("bonjour"), minuteur: null });
+    await parler(a, b2);
     // Un Welcome fait pour un KeyPackage publié avant le rechargement, envoyé après.
     const c = await compte(srv, "carole");
     const f = (await c.c.chercher("bob"))!;

@@ -290,7 +290,12 @@ describe("règles de sources", () => {
     // Net de account/api.ts, comme contacts/ ; rien d'autre du compte.
     const reseau = ["messagerie/api.ts", "messagerie/transport.ts"];
     for (const rel of reseau) expect([...files.find((f) => f.rel === rel)!.text.matchAll(RE_ACCOUNT)].map((m) => m[1]), rel).toEqual(["api"]);
-    for (const f of files.filter((x) => !x.rel.startsWith("account/") && !x.rel.startsWith("contacts/") && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts" && x.rel !== "messagerie/etat.ts" && !reseau.includes(x.rel))) {
+    // Exception écrite (messagerie, 15 décembre ; plan du transport, tâche 10) : les conversations
+    // (messagerie/conversations.ts), ouvertes par contacts/, reprennent comme lui le Net de
+    // account/api.ts et le coffre privé (account/vaults.ts : S_conv) ; rien d'autre du compte.
+    const conversations = files.find((f) => f.rel === "messagerie/conversations.ts")!;
+    expect([...new Set([...conversations.text.matchAll(RE_ACCOUNT)].map((m) => m[1]))].sort()).toEqual(["api", "vaults"]);
+    for (const f of files.filter((x) => !x.rel.startsWith("account/") && !x.rel.startsWith("contacts/") && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts" && x.rel !== "messagerie/etat.ts" && x.rel !== conversations.rel && !reseau.includes(x.rel))) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
       if (targets.length === 0) continue;
       expect(targets.filter((t) => !/^session\.svelte(?:\.ts|\.js)?$/.test(t!)), f.rel).toEqual([]);

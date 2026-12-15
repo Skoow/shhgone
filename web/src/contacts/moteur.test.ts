@@ -524,7 +524,8 @@ describe("liaison", () => {
 describe("chargé à la demande", () => {
   it("aucun module du site n'importe statiquement contacts/ (hors de ce dossier et des tests) ; import() permis", () => {
     const src = new URL("..", import.meta.url).pathname;
-    const statique = /(?:\bfrom|\bimport)\s*["'][^"']*contacts\//;
+    // `import type` : effacé à la compilation, rien n'est chargé.
+    const statique = /\bimport\s+(?!type\b)[^"';]*\bfrom\s*["'][^"']*contacts\/|\bimport\s*["'][^"']*contacts\/|\bexport\s[^"';]*\bfrom\s*["'][^"']*contacts\//;
     const fichiers = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? fichiers(join(d, n)) : [join(d, n)]));
     const fautifs = fichiers(src)
       .filter((f) => /\.(ts|svelte|js)$/.test(f) && !/\.test\.ts$/.test(f) && !relative(src, f).startsWith("contacts/"))
@@ -532,6 +533,9 @@ describe("chargé à la demande", () => {
     expect(fautifs).toEqual([]);
     expect(statique.test('import { x } from "../contacts/contacts";')).toBe(true);
     expect(statique.test('import "../contacts/moteur";')).toBe(true);
+    expect(statique.test('import { type X, y } from "../contacts/moteur";')).toBe(true);
+    expect(statique.test('export { x } from "../contacts/moteur";')).toBe(true);
+    expect(statique.test('import type { X } from "../contacts/moteur";')).toBe(false);
     expect(statique.test('const c = await import("../contacts/contacts");')).toBe(false);
   });
 });

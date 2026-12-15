@@ -70,7 +70,7 @@ function fauxEtat(convs: ConvGardee[] = []) {
   const journal: string[] = [];
   let conflit = false;
   const e: Etat = {
-    appareil: { identite: null, kps: [], vues: [] },
+    appareil: { identite: null, kps: [], vues: [], ouverts: 0 },
     conversations,
     ecrireAppareil: async () => undefined,
     async ecrire(boite, maj) {
@@ -83,7 +83,7 @@ function fauxEtat(convs: ConvGardee[] = []) {
   return { e, journal, perdre: () => (conflit = true) };
 }
 
-const envoi = (id = ID, trames = [T1], depuis = Date.now()): Envoi => ({ id, trames, depuis, epoque: 1, clair: null });
+const envoi = (id = ID, trames = [T1], depuis = Date.now()): Envoi => ({ id, trames, depuis, epoque: 1, clair: null, minuteur: 0 });
 const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => ({
   ikAutre: octets(32, 0xa1),
   boite,
@@ -93,6 +93,9 @@ const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => (
   curseur,
   envois,
   accepte: true,
+  qr: false,
+  actif: false,
+  maj: 0,
 });
 
 function monter(convs: ConvGardee[] = [], o: Partial<Deps> = {}) {

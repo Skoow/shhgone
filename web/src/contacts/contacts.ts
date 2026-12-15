@@ -20,24 +20,30 @@
 // État de l'appareil (messagerie/etat.ts, chiffré dans la base du compte) : l'identité d'appareil
 // (clés privées des KeyPackages publiés), gardée avec ses KeyPackages AVANT leur publication et
 // relue à la page suivante (aucun KeyPackage neuf : un Welcome fait avant un rechargement s'ouvre
-// après), et les empreintes des demandes tranchées (écrites avant l'accusé).
+// après), et les empreintes des demandes tranchées (écrites avant l'accusé). Quand plus aucune
+// demande n'attend de décision, l'identité gardée est réécrite (clés des KeyPackages consommés
+// effacées) et, après 10 Welcomes ouverts, 20 KeyPackages neufs sont publiés.
+// Identité d'appareil au coffre privé (`appareil`), exportée avant ses KeyPackages : base perdue ou
+// nouvel appareil, la même clé d'appareil revient, et avec elle les conversations (messagerie/
+// conversations.ts, par le point de reprise). Deux appareils du même compte la partagent donc ;
+// les tenir ouverts ensemble n'est pas pris en charge (plan B).
+// Conversations : messagerie/conversations.ts, ouverte avec l'identité (inscrireAnnuaire).
 // Limites (docs/suivi/2026-12-14-liste-a-faire.md, §3) :
-// - en mémoire seulement : les conversations (tâche 10), les jetons et les empreintes des demandes
-//   montrées mais pas encore tranchées (montrées de nouveau à la page suivante). Un Welcome fait
-//   pour les KeyPackages d'un autre appareil ne s'ouvre pas ici : le dépôt n'est pas acquitté,
-//   laissé à la purge des 30 jours ; deux contacts ne peuvent pas refaire leur conversation
-//   (« IK déjà contact » : deja_vue) ;
+// - en mémoire seulement : les jetons et les empreintes des demandes montrées mais pas encore
+//   tranchées (montrées de nouveau à la page suivante). Un Welcome fait pour les KeyPackages d'un
+//   autre appareil ne s'ouvre pas ici : le dépôt n'est pas acquitté, laissé à la purge des 30 jours ;
 // - jetons émis juste avant d'être dépensés (remplir) ; relève d'un seul lot (releverDemandes).
 // L'identité reste une graine du coffre passée au moteur à chaque appel (copie effacée dans le
 // module) : une poignée ne l'effacerait pas plus tôt, le coffre ouvert la garde en JavaScript.
 import type { Net } from "../account/api";
 import { CompteError } from "../account/api";
 import type { Coffre, CoffrePrive } from "../account/vaults";
+import { avecConversation, ouvrirConversations, type Deps as DepsMessagerie, type Messagerie } from "../messagerie/conversations";
 import type { Etat } from "../messagerie/etat";
 import { jetonFinaliser, jetonPreparer } from "../paiement/moteur";
 import { loadSalonEngine } from "../salon/engine";
 import * as api from "./api";
-import { chargerMoteurContacts, type Conversation, type Demande, type IdentiteCompte, type MoteurContacts, type Recu } from "./moteur";
+import { chargerMoteurContacts, type Conversation, type Demande, type IdentiteCompte, type MoteurContacts } from "./moteur";
 import { decider } from "./regles";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -54,8 +60,10 @@ export type Deps = {
   coffre: Coffre<CoffrePrive>;
   /** Pseudo affiché du compte (coffre de profil). */
   pseudo: () => string;
-  /** État de la messagerie de cet appareil (ouvert par l'appelant, qui le ferme). */
+  /** État de la messagerie de cet appareil (ouvert par l'appelant, qui le ferme après `fermer()`). */
   etat: Etat;
+  /** Message reçu dans une conversation (messagerie/conversations.ts). */
+  recu?: DepsMessagerie["recu"];
 };
 
 const SORTE = { recherche: 1, demande: 2 } as const;
@@ -63,6 +71,8 @@ const SORTE = { recherche: 1, demande: 2 } as const;
 const LOT = { recherche: 5, demande: 2 } as const;
 /** KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires (20 au plus). */
 const KP_ORDINAIRES = 19;
+/** Welcomes ouverts après lesquels les KeyPackages sont refaits et republiés. */
+const KP_RENOUVELER = 10;
 /** Attente après la frappe avant une suggestion (une rafale = une requête). */
 const ATTENTE_MS = 300;
 /** Début de pseudo sous la forme canonique du serveur (annuaire.debutCanonique). */
@@ -79,6 +89,11 @@ function refus(e: unknown, ...codes: string[]): void {
 
 type Attente = { recue: DemandeRecue; conversation: Conversation; preuve: Uint8Array | null; empreinte: string; enCours?: boolean };
 
+/** Contact `k` (hex) écrit, retiré des refus. */
+function avecContact(p: CoffrePrive, k: string, pseudo: string, verifie: boolean, depuis: number): CoffrePrive {
+  return { ...p, contacts: [...(p.contacts ?? []).filter((c) => c.ik !== k), { ik: k, pseudo, verifie, depuis }], refuses: p.refuses?.filter((i) => i !== k) };
+}
+
 export type Contacts = Awaited<ReturnType<typeof ouvrirContacts>>;
 
 export async function ouvrirContacts(d: Deps) {
@@ -86,7 +101,9 @@ export async function ouvrirContacts(d: Deps) {
   let id: IdentiteCompte | undefined;
   let chargement: Promise<IdentiteCompte> | undefined;
   let cle: Promise<Bytes> | undefined;
-  /** Jour du serveur de la dernière relève (`depuis` d'un contact). */
+  let messagerie: Messagerie | undefined;
+  let ouverture: Promise<Messagerie> | undefined;
+  /** Dernier jour du serveur connu (`depuis` d'un contact). */
   let jour = 0;
   let frappe = 0;
   const jetons: Record<api.Sorte, Bytes[]> = { recherche: [], demande: [] };
@@ -96,7 +113,6 @@ export async function ouvrirContacts(d: Deps) {
   const attente = new Map<number, Attente>();
   /** Remplissage en cours de chaque sorte de jetons (partagé par les dépenses simultanées). */
   const remplissage: Partial<Record<api.Sorte, Promise<void>>> = {};
-  const conversations = new Map<string, Conversation>();
   /** IK des demandes en cours d'envoi (réservées avant la première attente). */
   const envois = new Set<string>();
 
@@ -124,6 +140,17 @@ export async function ouvrirContacts(d: Deps) {
   function moi(): IdentiteCompte {
     if (id === undefined) throw new Error("identite_absente");
     return id;
+  }
+
+  function conversations(): Messagerie {
+    if (messagerie === undefined) throw new Error("identite_absente");
+    return messagerie;
+  }
+
+  function nouveauxKps(x: IdentiteCompte): Uint8Array[] {
+    const kps = [M.keyPackageCompte(x)];
+    for (let i = 0; i < KP_ORDINAIRES; i++) kps.push(M.keyPackageCompteOrdinaire(x));
+    return kps;
   }
 
   /**
@@ -174,20 +201,24 @@ export async function ouvrirContacts(d: Deps) {
     const x = attente.get(n);
     if (x === undefined || x.enCours) throw new Error("demande_inconnue");
     x.enCours = true;
+    let publier = false;
     try {
       await d.coffre.ecrire(patch(x, hex(x.recue.ik)));
-      await d.etat.ecrireAppareil((a) => ({ ...a, vues: [...a.vues, x.empreinte] }));
+      await d.etat.ecrireAppareil((a) => {
+        const b = { ...a, vues: [...a.vues, x.empreinte], ouverts: a.ouverts + 1 };
+        if ([...attente.keys()].some((k) => k !== n)) return b;
+        // Plus aucune demande en attente : l'identité gardée perd les clés des KeyPackages consommés.
+        publier = b.ouverts >= KP_RENOUVELER;
+        const kps = publier ? nouveauxKps(moi()) : b.kps;
+        return { ...b, identite: moi().exporter(), kps, ouverts: publier ? 0 : b.ouverts };
+      });
     } finally {
       x.enCours = false;
     }
     attente.delete(n);
+    // Publication perdue : refaite à la page suivante (KeyPackages gardés).
+    if (publier) await publierGardes().catch(() => undefined);
     return x;
-  }
-
-  function conversation(ik: Uint8Array): Conversation {
-    const c = conversations.get(hex(ik));
-    if (c === undefined) throw new Error("conversation_inconnue");
-    return c;
   }
 
   /**
@@ -210,36 +241,47 @@ export async function ouvrirContacts(d: Deps) {
     }
   }
 
+  /** Identité exportée `e`, si elle est celle de la graine `g` ; sinon null. */
+  function importer(e: Uint8Array, g: Uint8Array): IdentiteCompte | null {
+    try {
+      const x = M.importerIdentite(e);
+      if (egal(M.lireCertificat(x.certificat()).ik, M.ikIdentite(g))) return x;
+      x.free();
+    } catch (er) {
+      refus(er, "etat_illisible");
+    }
+    return null;
+  }
+
   /**
-   * Identité d'appareil gardée pour cette graine, sinon neuve : gardée avec ses KeyPackages (clés
-   * privées comprises) avant leur publication (`publier`).
+   * Identité d'appareil gardée pour cette graine ; sinon celle du coffre (base perdue, nouvel
+   * appareil) ; sinon neuve, au coffre avant ses KeyPackages. Dans les deux derniers cas, gardée
+   * avec 20 KeyPackages neufs (clés privées comprises) avant leur publication (`publierGardes`).
    */
   async function identite(g: Uint8Array, j: number): Promise<IdentiteCompte> {
     const e = d.etat.appareil.identite;
-    if (e !== null) {
-      try {
-        const x = M.importerIdentite(e);
-        if (egal(M.lireCertificat(x.certificat()).ik, M.ikIdentite(g))) return x;
-        x.free();
-      } catch (er) {
-        refus(er, "etat_illisible");
-      }
-    }
-    const x = M.identiteCompte(g, j);
+    const gardee = e === null ? null : importer(e, g);
+    if (gardee) return gardee;
+    const c = d.coffre.valeur.appareil;
+    let x = c === undefined ? null : importer(unhex(c), g);
     try {
-      const kps = [M.keyPackageCompte(x)];
-      for (let i = 0; i < KP_ORDINAIRES; i++) kps.push(M.keyPackageCompteOrdinaire(x));
+      if (x === null) {
+        x = M.identiteCompte(g, j);
+        const nue = hex(x.exporter());
+        await d.coffre.ecrire((p) => ({ ...p, appareil: nue }));
+      }
+      const kps = nouveauxKps(x);
       const exporte = x.exporter();
-      await d.etat.ecrireAppareil((a) => ({ ...a, identite: exporte, kps }));
+      await d.etat.ecrireAppareil((a) => ({ ...a, identite: exporte, kps, ouverts: 0 }));
       return x;
     } catch (er) {
-      x.free();
+      x?.free();
       throw er;
     }
   }
 
   /** KeyPackages gardés pas encore publiés (page fermée ou requête perdue avant) : publiés, puis oubliés. */
-  async function publier(): Promise<void> {
+  async function publierGardes(): Promise<void> {
     const { kps } = d.etat.appareil;
     if (kps.length === 0) return;
     await api.poserKeyPackages(d.net, d.session, kps, 0);
@@ -256,6 +298,7 @@ export async function ouvrirContacts(d: Deps) {
       const e = M.lireEntreeSignee(r.entree, await cleServeur());
       if (!egal(e.ik, ik) || e.pseudo !== pseudo) throw new Error("reponse_invalide");
       if (d.coffre.valeur.entree !== hex(r.entree)) await d.coffre.ecrire((x) => ({ ...x, entree: hex(r.entree) }));
+      jour = Math.max(jour, r.jour);
       return r;
     } finally {
       s.fill(0);
@@ -323,7 +366,20 @@ export async function ouvrirContacts(d: Deps) {
         id ??= await (chargement ??= identite(g, r.jour).finally(() => {
           chargement = undefined;
         }));
-        await publier();
+        await publierGardes();
+        const nous = id;
+        messagerie ??= await (ouverture ??= ouvrirConversations({
+          net: d.net,
+          etat: d.etat,
+          coffre: d.coffre,
+          moteur: M,
+          identite: nous,
+          pseudo: d.pseudo,
+          ajouterContact: (ik, pseudo, verifie) => d.coffre.ecrire((p) => avecContact(p, hex(ik), pseudo, verifie, jour)).then(() => undefined),
+          recu: d.recu,
+        }).finally(() => {
+          ouverture = undefined;
+        }));
       } finally {
         g.fill(0);
       }
@@ -369,28 +425,36 @@ export async function ouvrirContacts(d: Deps) {
     },
 
     /**
-     * Demande de contact (message : une ligne, 200 graphèmes, sans lien) ; la conversation est
-     * gardée. Vers soi : `meme_compte` ; conversation déjà ouverte avec ce compte : `deja_demande`.
+     * Demande de contact (message : une ligne, 200 graphèmes, sans lien) : `S_conv` au coffre, boîte
+     * de la conversation créée (un jeton `demande`), demande déposée (un autre jeton), puis
+     * conversation gardée « pas encore acceptée » (messagerie/conversations.ts, `creer`) ; rien
+     * n'est déposé dans la boîte avant l'acceptation. Vers soi : `meme_compte` ; conversation déjà
+     * gardée avec ce compte : `deja_demande`.
      */
     async envoyerDemande(f: Resultat, message: string): Promise<void> {
       const ik = monIk();
       if (egal(ik, f.ik)) throw new Error("meme_compte");
       const k = hex(f.ik);
-      if (conversations.has(k) || envois.has(k)) throw new Error("deja_demande");
+      if (conversations().avec(f.ik) || envois.has(k)) throw new Error("deja_demande");
       envois.add(k);
       try {
         const nous = moi();
+        jour = Math.max(jour, f.jour);
         const entreeSignee = await entreeDuJour(f.jour);
         const { conversation, welcome } = M.creerConversation(nous, f.kp, f.ik);
         try {
           const demande = { ik, entreeSignee, welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
           const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle);
-          await depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j));
+          await conversations().creer(
+            conversation,
+            f.secretQr !== undefined,
+            (g) => depenser("demande", g),
+            () => depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j)),
+          );
         } catch (e) {
           conversation.free();
           throw e;
         }
-        conversations.set(k, conversation);
       } finally {
         envois.delete(k);
       }
@@ -459,23 +523,22 @@ export async function ouvrirContacts(d: Deps) {
     },
 
     /**
-     * Accepte : contact écrit au coffre (« vérifié » avec une preuve du QR en cours, qui est alors
-     * remplacé : usage unique), retiré des refus, puis accusé de relève.
+     * Accepte : contact (« vérifié » avec une preuve du QR en cours, qui est alors remplacé : usage
+     * unique) et `S_conv` écrits au coffre, contact retiré des refus ; puis conversation gardée,
+     * profil déposé et mise à jour (messagerie/conversations.ts, `rejoindre`) ; puis accusé de relève.
      */
     async accepter(r: DemandeRecue): Promise<void> {
+      const m = conversations();
       const nouveau = hex(tirer(16));
+      const a = attente.get(r.n);
+      const s = a?.conversation.sConv();
+      const sConv = s === undefined ? "" : hex(s);
+      s?.fill(0);
       const x = await trancher(r.n, (a, k) => (p) => {
         const qr = a.preuve !== null && p.qr !== undefined && M.verifierPreuveQr(unhex(p.qr), a.recue.ik, a.preuve);
-        return {
-          ...p,
-          contacts: [...(p.contacts ?? []).filter((c) => c.ik !== k), { ik: k, pseudo: a.recue.pseudo ?? "", verifie: qr, depuis: jour }],
-          refuses: p.refuses?.filter((i) => i !== k),
-          qr: qr ? nouveau : p.qr,
-        };
+        return { ...avecConversation(avecContact(p, k, a.recue.pseudo ?? "", qr, jour), k, sConv), qr: qr ? nouveau : p.qr };
       });
-      const k = hex(x.recue.ik);
-      conversations.get(k)?.free();
-      conversations.set(k, x.conversation);
+      await m.rejoindre(x.conversation);
       await acquitter([r.n]);
     },
 
@@ -498,22 +561,19 @@ export async function ouvrirContacts(d: Deps) {
       return M.codeSecurite(nous, ik);
     },
 
-    /** Message chiffré pour la conversation avec `ik` (octets MLS). */
-    envoyer(ik: Uint8Array, donnees: Uint8Array): Uint8Array {
-      return conversation(ik).envoyer(moi(), donnees);
-    },
+    /** Conversations du compte (après inscrireAnnuaire, sinon `identite_absente`). */
+    messagerie: conversations,
 
-    /** Message MLS de la conversation avec `ik`. */
-    recevoir(ik: Uint8Array, mls: Uint8Array): Recu {
-      return conversation(ik).recevoir(mls);
-    },
-
-    /** Libère l'identité d'appareil et les conversations (efface leurs secrets dans le module). */
+    /**
+     * Ferme la messagerie (transport d'abord), libère l'identité d'appareil et les conversations
+     * (efface leurs secrets dans le module). L'appelant ferme ensuite l'état (« Se déconnecter » :
+     * avant de l'effacer).
+     */
     fermer(): void {
+      messagerie?.fermer();
+      messagerie = undefined;
       for (const x of attente.values()) x.conversation.free();
-      for (const c of conversations.values()) c.free();
       attente.clear();
-      conversations.clear();
       id?.free();
       id = undefined;
     },
