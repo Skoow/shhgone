@@ -333,3 +333,15 @@ ou les utilisateurs contre le spam.
   possible tout de suite sous la limite.
 - Coffre : petit fichier chiffré (contacts, réglages, une clé par conversation), jamais de messages ni de
   fichiers ; contenu et taille à revoir ensemble.
+
+## Messagerie étape 2 : restes de la revue finale (15 décembre 2026)
+
+À traiter avec le lot des audits du 15 décembre (docs/suivi/2026-12-15-audit-*.md) et des limites revues :
+- retour après `epoque_perdue` sans limite d'essais (audit bugs M2) ;
+- `epoque_perdue` : c'est le dernier appareil reconnecté qui reprend, pas le dernier ouvert ;
+- `recu` rejeté durablement : reconnexions en boucle hors du compteur d'échecs ;
+- refus `boite` ou `trame` : toute la boîte bloquée derrière le premier envoi ;
+- deux décisions de demandes entremêlées peuvent ramener des clés de KeyPackages élaguées (exposition pas pire qu'avant) ;
+- le serveur voit le nombre de trames d'un dépôt (1 pour un message, 2 à 16 pour un Commit) : ligne à ajouter au §11 ;
+- ligne à proposer au propriétaire pour docs/regles-projet.md (rapport de la tâche 11) ;
+- tests du site sous Node 22 en local, Node 26 dans la CI (audit bugs M3).
