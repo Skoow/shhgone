@@ -2,37 +2,52 @@
 // connexion WebSocket par appareil (GET /api/boxes/ws ; protocole : server/internal/boites/protocole.go).
 // Seul fichier de messagerie/ qui ouvre un WebSocket (source-rules.test.ts).
 // - Abonnement de toutes les boîtes à chaque connexion, par messages de 64, depuis le curseur
-//   gardé ; jamais deux fois la même boîte sur une connexion (4003) ; au-delà de 1 024
-//   abonnements, nouvelle connexion (4007).
+//   gardé ; jamais deux fois la même boîte sur une connexion (4003) ; au-delà de 1 024 boîtes
+//   (4007), les suivantes sont signalées refusées.
 // - Boîte relue jusqu'à `0x85`, puis `aJour` attendu, puis seulement renvoi des envois restants
 //   (relus dans l'état gardé : rien ne part qui n'y soit d'abord écrit).
-// - Trame reçue : rang 0 (volatile) ou ≤ curseur ignoré ; identique à une trame d'un envoi →
-//   envoi retiré (état écrit) ; `recevoir` attendu (état écrit) ; refusée (trame hostile) →
-//   curseur écrit seul ; puis acquittement du dernier rang du lot (20 par seconde, rafale 600,
-//   comme le serveur, qui ignore le surplus).
-// - Accusé (`0x82`) → envoi retiré ; refus « boîte pleine » ou « limite » → renvoi plus tard.
+// - Trame reçue (taille exacte, sinon connexion coupée) : rang 0 (volatile) ou ≤ curseur ignoré ;
+//   identique à une trame d'un envoi → envoi retiré (état écrit) ; `recevoir` attendu (état
+//   écrit) ; puis acquittement du dernier rang du lot (20 par seconde, rafale 600, comme le
+//   serveur, qui ignore le surplus). `recevoir` rejeté : rien d'acquitté, connexion coupée, la
+//   boîte est relue depuis son curseur après l'attente.
+// - Accusé (`0x82`) → envoi retiré ; refus « boîte pleine » ou « limite » → renvoi plus tard ;
+//   refus « boîte » ou « trame » → signalé.
 // - Coupure : reconnexion après 1 s doublée jusqu'à 60 s, remise à 1 s après 60 s de connexion.
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../account/api";
 import type { Envoi, Etat } from "./etat";
 
 type Bytes = Uint8Array<ArrayBuffer>;
-export type Signal = { sorte: "trou" | "refus"; boite: string } | { sorte: "autre_onglet" };
+export type Signal =
+  | { sorte: "trou" | "refus"; boite: string }
+  | { sorte: "envoi_refuse"; boite: string; id: string; raison: "boite" | "trame" }
+  | { sorte: "autre_onglet" };
 export type EtatEnvoi = "envoi" | "depose" | "pas_encore_remis";
 
 export type Deps = {
   net: Net;
   etat: Etat;
-  /** Trame de rang > curseur ; résolue quand l'état (MLS et curseur) est écrit ; refus : trame illisible, ou `conflit`. */
+  /**
+   * Trame de rang > curseur. Résolue quand l'état (MLS et curseur) est écrit, trame illisible ou
+   * hostile (`en_tete_invalide`…) comprise : son curseur est écrit aussi. Rejetée seulement si une
+   * écriture rate (`conflit` : arrêt ; autre : trame relue après reconnexion) ; le transport
+   * n'écrit jamais le curseur lui-même.
+   */
   recevoir: (boite: string, rang: number, trame: Uint8Array) => Promise<void>;
   /** Fin du rattrapage d'une boîte, avant le renvoi de ses envois restants. */
   aJour: (boite: string) => Promise<void>;
-  /** `trou` (0x86 : retour par le point), `refus` (0x84 : boîte inconnue ou lecture refusée), `autre_onglet` (arrêt). Attendu pour une boîte. */
+  /**
+   * `trou` (0x86 : retour par le point), `refus` (0x84 : boîte inconnue ou lecture refusée, ou au-delà
+   * de 1 024 boîtes), `envoi_refuse` (0x83 boîte ou trame : l'envoi reste gardé), `autre_onglet`
+   * (arrêt). Attendu, sauf `autre_onglet`, avant la suite de la boîte.
+   */
   signaler: (s: Signal) => Promise<void> | void;
 };
 
+/** Arrêt : `fermer()` avant `Etat.fermer()` (sinon l'écriture en cours voit `conflit` : `autre_onglet`). */
 export type Transport = {
-  /** `boite` en hex ; `depuis` : le curseur gardé. */
+  /** `boite` en hex ; `depuis` : le curseur gardé. Boîte connue, autre lecture ou autre `depuis` : réabonnée. */
   abonner(boite: string, lecture: Uint8Array, depuis: number): void;
   /** Dépose l'envoi `id` gardé dans la boîte d'envoi ; refus : `envoi_absent`, `non_abonne`, `autre_onglet`, `ferme`. */
   envoyer(boite: string, id: string): Promise<void>;
@@ -43,7 +58,8 @@ export type Transport = {
 
 const ABONNER = 0x01, DEPOSER = 0x02, LU = 0x03;
 const TRAME = 0x81, ACCUSE = 0x82, REFUS = 0x83, REFUSE = 0x84, A_JOUR = 0x85, TROU = 0x86;
-const REFUS_PLEINE = 2, REFUS_LIMITE = 4;
+const REFUS_BOITE = 1, REFUS_PLEINE = 2, REFUS_TRAME = 3, REFUS_LIMITE = 4;
+const TAILLE_TRAME = 4140;
 const LOT = 64, MAX_ABONNEMENTS = 1024;
 const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 60_000;
 const REMIS_MS = 10_000, RELANCE_PLEINE_MS = 60_000, RELANCE_LIMITE_MS = 1000;
@@ -150,9 +166,9 @@ export function ouvrirTransport(d: Deps): Transport {
   function abonnerSur(l: Boite[]) {
     if (!ouvert()) return;
     l = l.filter((b) => b.abonnee !== gen);
-    if (abonnements + l.length > MAX_ABONNEMENTS) {
-      if (abonnements > 0) return renouveler();
-      l = l.slice(0, MAX_ABONNEMENTS);
+    for (const b of l.splice(MAX_ABONNEMENTS - abonnements)) {
+      b.file.push({ gen, m: message(REFUSE, b.octets) });
+      void pomper(b);
     }
     for (let i = 0; i < l.length; i += LOT) {
       const lot = l.slice(i, i + LOT);
@@ -167,7 +183,11 @@ export function ouvrirTransport(d: Deps): Transport {
 
   function recu(g: number, m: Uint8Array) {
     let cle: string | undefined;
-    if ((m[0] === TRAME && m.length >= 25) || ((m[0] === REFUSE || m[0] === A_JOUR || m[0] === TROU) && m.length === 17)) cle = hex(m.subarray(1, 17));
+    if (m[0] === TRAME && m.length !== 25 + TAILLE_TRAME) {
+      if (g === gen && ws) couper();
+      return;
+    }
+    if (m[0] === TRAME || ((m[0] === REFUSE || m[0] === A_JOUR || m[0] === TROU) && m.length === 17)) cle = hex(m.subarray(1, 17));
     else if ((m[0] === ACCUSE && m.length === 25) || (m[0] === REFUS && m.length === 18)) cle = enVol.get(hex(m.subarray(1, 17)));
     const b = cle === undefined ? undefined : boites.get(cle);
     if (!b) return;
@@ -209,12 +229,7 @@ export function ouvrirTransport(d: Deps): Transport {
         const trame = m.subarray(25);
         const e = d.etat.conversations.get(b.hex)?.envois.find((x) => x.trames.some((t) => egal(t, trame)));
         if (e) await retirer(b.hex, e.id);
-        try {
-          await d.recevoir(b.hex, rang, trame);
-        } catch (err) {
-          if (conflit(err)) throw err;
-          if (d.etat.conversations.has(b.hex)) await d.etat.ecrire(b.hex, (c) => ({ ...c!, curseur: rang }));
-        }
+        await d.recevoir(b.hex, rang, trame);
         b.curseur = rang;
         b.aAcquitter = rang;
         return;
@@ -226,6 +241,7 @@ export function ouvrirTransport(d: Deps): Transport {
         const id = hex(m.subarray(1, 17));
         enVol.delete(id);
         if (m[17] === REFUS_PLEINE || m[17] === REFUS_LIMITE) relancer(b, id, m[17] === REFUS_PLEINE ? RELANCE_PLEINE_MS : RELANCE_LIMITE_MS);
+        else if (m[17] === REFUS_BOITE || m[17] === REFUS_TRAME) await d.signaler({ sorte: "envoi_refuse", boite: b.hex, id, raison: m[17] === REFUS_BOITE ? "boite" : "trame" });
         return;
       }
       case REFUSE:
@@ -302,9 +318,10 @@ export function ouvrirTransport(d: Deps): Transport {
       if (fin) return;
       const x = boites.get(boite);
       if (x) {
-        if (egal(x.lecture, lecture)) return;
+        if (egal(x.lecture, lecture) && x.curseur === depuis) return;
         x.lecture = lecture;
         x.curseur = depuis;
+        x.aAcquitter = 0;
         if (ws) renouveler();
         return;
       }

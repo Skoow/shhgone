@@ -276,38 +276,24 @@ describe("messagerie/transport", () => {
     expect(ws.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(7))]);
   });
 
-  it("trame hostile (en_tete_invalide) : curseur avancé et acquitté, la suivante est reçue", async () => {
-    const recevoir = vi.fn(async (_b: string, rang: number) => {
-      if (rang === 1) throw new Error("en_tete_invalide");
-    });
-    const { t, et } = monter([conv()], { recevoir });
-    const ws = await pret(t);
-    ws.recoit(enTrame(BOITE, 1, T1));
-    await tick();
-    expect(et.e.conversations.get(B)!.curseur).toBe(1);
-    expect(ws.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(1))]);
-    ws.recoit(enTrame(BOITE, 2, T1));
-    await tick();
-    expect(recevoir).toHaveBeenCalledTimes(2);
-    expect(ws.ferme).toBeUndefined();
-  });
-
-  it("écriture d'état ratée (hors conflit) : connexion coupée, trame relue après la reconnexion", async () => {
+  it("recevoir rejeté (écriture ratée) alors que l'état s'écrirait : ni curseur écrit ni 0x03, connexion coupée, trame relue", async () => {
     const recus: number[] = [];
-    let quota = true;
+    let rate = true;
     const { t, et } = monter([conv([], 0)], {
       recevoir: async (_b, rang) => {
         recus.push(rang);
-        if (quota) throw new Error("quota");
+        if (rate) throw new Error("quota");
       },
     });
-    const ecrire = et.e.ecrire;
-    et.e.ecrire = (b, m) => (quota ? Promise.reject(new Error("quota")) : ecrire(b, m));
     const ws = await pret(t);
+    et.journal.length = 0;
     ws.recoit(enTrame(BOITE, 1, T1));
     await tick();
+    expect(et.journal).toEqual([]);
+    expect(et.e.conversations.get(B)!.curseur).toBe(0);
+    expect(ws.de(0x03)).toEqual([]);
     expect(ws.ferme).toBe(1000);
-    quota = false;
+    rate = false;
     await vi.advanceTimersByTimeAsync(1000);
     const ws2 = dernier();
     ws2.ouvrir();
@@ -315,6 +301,45 @@ describe("messagerie/transport", () => {
     ws2.recoit(enTrame(BOITE, 1, T1));
     await tick();
     expect(recus).toEqual([1, 1]);
+    expect(ws2.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(1))]);
+  });
+
+  it("trame 0x81 de taille inexacte : connexion coupée, rien de reçu", async () => {
+    const { t, recus } = monter([conv()]);
+    const ws = await pret(t);
+    ws.recoit(enTrame(BOITE, 1, T1.subarray(1)));
+    await tick();
+    expect(recus).toEqual([]);
+    expect(ws.ferme).toBe(1000);
+  });
+
+  it("abonner une boîte connue avec un autre depuis : réabonnée depuis ce curseur (boîte recréée, rangs repartis à 1)", async () => {
+    const { t, recus } = monter([conv([], 7)]);
+    const ws = await pret(t, 7);
+    t.abonner(B, LECTURE, 0);
+    expect(ws.ferme).toBe(1000);
+    const ws2 = dernier();
+    expect(ws2).not.toBe(ws);
+    ws2.ouvrir();
+    expect(ws2.de(0x01)).toEqual([cat([0x01, 0, 1], BOITE, LECTURE, u64(0))]);
+    ws2.recoit(enBoite(0x85, BOITE));
+    ws2.recoit(enTrame(BOITE, 1, T1));
+    await tick();
+    expect(recus).toEqual([[B, 1]]);
+    expect(ws2.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(1))]);
+  });
+
+  it("refus boîte inconnue ou trame invalide d'un dépôt : signalés", async () => {
+    const id2 = "bb".repeat(16);
+    const { t, signaux } = monter([conv([envoi(), envoi(id2, [T2])])]);
+    const ws = await pret(t);
+    ws.recoit(enRefus(ID, 1));
+    ws.recoit(enRefus(id2, 3));
+    await tick();
+    expect(signaux).toEqual([
+      { sorte: "envoi_refuse", boite: B, id: ID, raison: "boite" },
+      { sorte: "envoi_refuse", boite: B, id: id2, raison: "trame" },
+    ]);
   });
 
   it("conflit (onglet qui a perdu l'état) : transport arrêté, signalé, plus rien ne part", async () => {
@@ -409,18 +434,22 @@ describe("messagerie/transport", () => {
     expect(lireU64(ws.de(0x01)[0]!, 3 + 48)).toBe(0);
   });
 
-  it("au-delà de 1 024 abonnements sur une connexion : nouvelle connexion (jamais de 4007)", async () => {
-    const boites = Array.from({ length: 1025 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j < 2 ? (i >> (8 * j)) & 0xff : 0x40)));
-    const { t } = monter(boites.map((b) => conv([], 0, b)));
-    for (const b of boites.slice(0, 1024)) t.abonner(hex(b), LECTURE, 0);
+  it("au-delà de 1 024 boîtes : les suivantes signalées refusées, la connexion reste (jamais de 4007)", async () => {
+    const boites = Array.from({ length: 1026 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j < 2 ? (i >> (8 * j)) & 0xff : 0x40)));
+    const { t, signaux } = monter(boites.map((b) => conv([], 0, b)));
+    for (const b of boites.slice(0, 1025)) t.abonner(hex(b), LECTURE, 0);
     const ws = dernier();
     ws.ouvrir();
     expect(ws.de(0x01).reduce((s, m) => s + ((m[1]! << 8) | m[2]!), 0)).toBe(1024);
-    t.abonner(hex(boites[1024]!), LECTURE, 0);
-    expect(ws.ferme).toBe(1000);
+    t.abonner(hex(boites[1025]!), LECTURE, 0);
+    await tick();
+    expect(ws.ferme).toBeUndefined();
+    expect(FauxWs.tous).toHaveLength(1);
     expect(ws.de(0x01)).toHaveLength(16);
-    const ws2 = dernier();
-    expect(ws2).not.toBe(ws);
+    expect(signaux).toEqual([
+      { sorte: "refus", boite: hex(boites[1024]!) },
+      { sorte: "refus", boite: hex(boites[1025]!) },
+    ]);
   });
 
   it("abonner deux fois la même boîte : un seul abonnement sur la connexion (jamais de 4003)", async () => {
