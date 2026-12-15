@@ -1,48 +1,66 @@
 # Exceptions motivées de semgrep (deploy/analyse-acceptes.sh, job semgrep de .github/workflows/securite.yml).
 # Une ligne par résultat accepté : « règle <tab> fichier <tab> ligne de code » (espaces resserrés).
-# Relu le 28 novembre 2026 : aucun vrai problème trouvé. Tout résultat absent d'ici fait échouer le job :
+# Relu le 28 novembre 2026, complété le 15 décembre 2026 : aucun vrai problème trouvé. Tout résultat absent d'ici fait échouer le job :
 # le corriger (avec un test), ou l'ajouter sous le bon motif après relecture. Jamais de règle coupée partout.
 
-# assigned-undefined (5) : Style : « let x = undefined » voulu pour la lisibilité ; aucun effet de sécurité.
+# assigned-undefined (4) : Style : « let x = undefined » voulu pour la lisibilité ; aucun effet de sécurité.
 assigned-undefined	web/src/captcha/pow-source.verified.ts	script.catch(() => (script = undefined));
 assigned-undefined	web/src/engine/load.ts	loading.catch(() => (loading = undefined));
-assigned-undefined	web/src/engine/source.verified.ts	script.catch(() => (script = undefined));
-assigned-undefined	web/src/flows/send.svelte.ts	retryAfterS = retryAt = failedItem = limitKind = undefined;
+assigned-undefined	web/src/flows/send.svelte.ts	retryAfterS = retryAt = failedItem = limitKind = goManque = undefined;
 assigned-undefined	web/src/salon/engine.ts	loading.catch(() => (loading = undefined));
 
 # detect-insecure-websocket (2) : Faux positif : ws:// seulement pour une origine http:// de boucle locale (essais) ; wss:// sinon.
 detect-insecure-websocket	server/internal/api/headers.go	// connect-src permet aussi le WebSocket de cette origine (wss://, ou ws:// pour une origine
 detect-insecure-websocket	server/internal/api/headers.go	ws = "ws://" + origin[len("http://"):]
 
-# detect-non-literal-regexp (5) : Faux positif : expressions construites depuis des constantes du code (scripts de build, tests).
+# detect-non-literal-regexp (10) : Faux positif : expressions construites depuis des constantes du code (scripts de build, tests).
+detect-non-literal-regexp	web/scripts/check-dist.mjs	const quoted = new RegExp("[\"'`]" + version.replaceAll(".", "\\.") + "[\"'`]");
 detect-non-literal-regexp	web/scripts/check-dist.mjs	return new RegExp(`^<meta ${parts.join(" ")}\\s*/?>`);
 detect-non-literal-regexp	web/scripts/no-analytics.mjs	const RES = ANALYTICS.map((w) => [w, new RegExp(`${/^[a-z]/.test(w) ? "(?<![a-z])" : ""}${esc(w)}${/[a-z]$/.test(w) ? "(?![a-z])" : ""}`, "i")]);
 detect-non-literal-regexp	web/scripts/sri.mjs	const attr = (tag, name) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
-detect-non-literal-regexp	web/src/limits.test.ts	const gib = (name: string) => Number(new RegExp(`${name}\\s*=\\s*(\\d+) << 30`).exec(lim)?.[1]);
+detect-non-literal-regexp	web/src/limits.test.ts	const gib = (name: string) => Number(new RegExp(`\\b${name}\\s*=\\s*(\\d+) << 30`).exec(lim)?.[1]);
+detect-non-literal-regexp	web/src/limits.test.ts	const gib = (name: string) => Number(new RegExp(`\\b${name}\\s*=\\s*(\\d+) << 30`).exec(lim)?.[1]);
+detect-non-literal-regexp	web/src/limits.test.ts	const gio = (nom: string) => Number(new RegExp(`\\t${nom}\\s+int64 = (\\d+) << 30`).exec(p)?.[1]);
+detect-non-literal-regexp	web/src/limits.test.ts	const m = new RegExp(`${nom}\\s*=\\s*Limites\\{Salons: (\\d+), Places: (\\d+), Heures: (\\d+)`).exec(p);
+detect-non-literal-regexp	web/src/qr/qr.test.ts	const nos = (nom: string) => q.match(new RegExp(`const ${nom} = \\[([^\\]]+)\\]`))![1]!.split(",").map(Number);
 detect-non-literal-regexp	web/src/source-rules.test.ts	const matches = (re: RegExp, text: string) => new RegExp(re.source, re.flags.replace("g", "")).test(text);
 
-# detect-redos (2) : Relu le 28 novembre 2026 : expressions sans ambiguïté (chaque répétition se termine par un caractère
-# fixe), sur des entrées bornées ; aucune explosion possible.
+# detect-redos (4) : Relu le 28 novembre 2026 : expressions sans ambiguïté (chaque répétition commence ou se termine par un
+# caractère qui la sépare de la précédente), sur des entrées bornées ; aucune explosion possible.
 detect-redos	web/scripts/check-dist.mjs	if (/<h1[^>]*>/.test(shell) || !/<main\b[^>]*>\s*(?:<!--[^>]*-->\s*)*<\/main>/.test(shell)) problems.push("app.html : squelette avec du contenu (titre ou contenu principal)");
 detect-redos	web/src/engine/pure.ts	if (!BASE.test(base)) throw new Error("base_invalide");
+detect-redos	web/src/ui/regles-pseudo.ts	const separateur = p !== "" && /^[^-_]+(?:[-_][^-_]+)*$/.test(p);
+detect-redos	web/src/ui/regles-pseudo.ts	if (!/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(p)) return "separateur";
 
-# gosql-sqli (5) : Faux positif : PRAGMA user_version / application_id avec des constantes entières du code, à la migration.
+# gosql-sqli (6) : Faux positif : PRAGMA user_version / application_id avec des constantes entières du code, ou ALTER TABLE
+# ADD COLUMN avec une définition de colonne constante du code, à la migration.
+gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(schemaComptes); err != nil {
 gosql-sqli	server/internal/paiement/base.go	_, err := db.Exec(fmt.Sprintf(`PRAGMA application_id=%d`, voulu))
 gosql-sqli	server/internal/paiement/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 gosql-sqli	server/internal/paiement/base.go	if _, err := db.Exec(schemaPaiements + ";" + schemaNomsOfferts); err != nil {
 
-# html-in-template-string (56) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par echapper()
-# (paiement/note.ts) ; aucun HTML n'est injecté dans la page.
+# html-in-template-string (85) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par echapper()
+# (paiement/note.ts) et esc() (seo-head.mjs, en-têtes écrits au build depuis nos constantes) ; aucun HTML n'est injecté dans la page.
+html-in-template-string	web/scripts/check-dist.mjs	for (const hl of ["fr", "en", "x-default"]) one(new RegExp(`<link rel="alternate" hreflang="${hl}" href="https://shhgone\\.com[a-z/-]*" />`, "g"), `hreflang ${hl}`);
+html-in-template-string	web/scripts/check-dist.mjs	for (const p of ["og:type", "og:site_name", "og:title", "og:description", "og:locale", "og:image", "og:image:width", "og:image:height", "og:image:alt"]) one(new RegExp(`<meta property="${p}" content="[^"]+" />`, "g"), p);
+html-in-template-string	web/scripts/check-dist.mjs	if (!VERSION_FORM.test(version)) return [`--version « ${version} » : x.y.z attendu (étiquette web-v<x.y.z>)`];
+html-in-template-string	web/scripts/check-dist.mjs	if (!desc || !html.includes(`<meta property="og:description" content="${desc}" />`)) problems.push(`${rel} : og:description différente de la description`);
+html-in-template-string	web/scripts/check-dist.mjs	if (!html.includes(`<meta property="og:title" content="${title}" />`)) problems.push(`${rel} : og:title différent du titre de la page`);
 html-in-template-string	web/scripts/check-dist.mjs	if (page.startsWith("en") && !/<html lang="en"/.test(html)) problems.push(`${page} : version anglaise sans <html lang="en">`);
+html-in-template-string	web/scripts/check-dist.mjs	one(new RegExp(`<link rel="canonical" href="${re(self)}" />`, "g"), `canonique ${self}`);
+html-in-template-string	web/scripts/check-dist.mjs	one(new RegExp(`<meta property="og:url" content="${re(self)}" />`, "g"), "og:url égale à la canonique");
 html-in-template-string	web/scripts/check-dist.mjs	problems.push(`index.html : <meta ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")}> absente ou mal placée`);
 html-in-template-string	web/scripts/check-dist.mjs	return new RegExp(`^<meta ${parts.join(" ")}\\s*/?>`);
+html-in-template-string	web/scripts/check-dist.test.ts	`<!doctype html><html lang="${lang}"><head><meta name="description" content="${description}" /><title>${title}</title>${seoHead({ path, lang, title, description })}</head><body></body></html>`;
 html-in-template-string	web/scripts/check-dist.test.ts	`<!doctype html><html><head>\n<script type="module" crossorigin src="/assets/${js}"></script>\n</head><body><div id="app">${body}</div></body></html>`;
+html-in-template-string	web/scripts/check-dist.test.ts	const APP = (v: string) => PROD_INDEX.replace("<body></body>", `<body><footer><a data-build href="/verify">Version ${v}</a></footer></body>`);
 html-in-template-string	web/scripts/check-dist.test.ts	const DEMO_INDEX = `<!doctype html><html><head>
 html-in-template-string	web/scripts/check-dist.test.ts	const HOME = (body: string) => PROD_INDEX.replace("<body></body>", `<body><div id="app"><!--shh-home-->${body}<!--/shh-home--></div></body>`);
 html-in-template-string	web/scripts/check-dist.test.ts	const SHELL = (inner: string) => PROD_INDEX.replace("<body></body>", `<body><div id="app" data-squelette><!--shh-shell-->${inner}<!--/shh-shell--></div></body>`);
 html-in-template-string	web/scripts/check-dist.test.ts	const cmd = (inner: string) => `<h1>V</h1><pre class="cmd" tabindex="0" data-cmd=""><code>${inner}</code></pre>`;
+html-in-template-string	web/scripts/check-dist.test.ts	for (const v of ["1.0", "v1.0.1", "01.0.1", ""]) expect(checkVersion(ok(), v)).toEqual([`--version « ${v} » : x.y.z attendu (étiquette web-v<x.y.z>)`]);
 html-in-template-string	web/scripts/emojis.mjs	`export const TEINTABLES: ReadonlySet<number> = new Set(${JSON.stringify(teintables)});\n`
 html-in-template-string	web/scripts/gen-fixtures.mjs	"signed.docx": zipBytes([...docxEntries(), ["_xmlsignatures/sig1.xml", str(`${X}<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/>`)]]),
 html-in-template-string	web/scripts/gen-fixtures.mjs	.map(([p, t]) => `<Override PartName="${p}" ContentType="${t}"/>`)
@@ -70,6 +88,7 @@ html-in-template-string	web/scripts/gen-fixtures.mjs	const persons = `${X}<perso
 html-in-template-string	web/scripts/gen-fixtures.mjs	const sheet = `${X}<worksheet ${S}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Bonjour Shhdrop</t></is></c></row></sheetData></worksheet>`;
 html-in-template-string	web/scripts/gen-fixtures.mjs	const threaded = `${X}<ThreadedComments ${TC}><threadedComment ref="A1" dT="2001-02-03T04:05:06.00" personId="{00000000-0000-0000-0000-000000000001}" id="{00000000-0000-0000-0000-000000000002}"><text>Note</text></threadedComment></ThreadedComments>`;
 html-in-template-string	web/scripts/gen-fixtures.mjs	const wb = `${X}<workbook ${S}><sheets><sheet name="Feuille1" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+html-in-template-string	web/scripts/gen-icons.mjs	await page.setContent(`<div id="og">${logoSvg()}</div>`);
 html-in-template-string	web/scripts/gen-logo.mjs	`<g transform="translate(${f(off)} ${f(off)}) scale(${f(scale)})">` +
 html-in-template-string	web/scripts/gen-logo.mjs	`<path d="${b.cap}" fill="none" stroke="${COLORS.text}" stroke-width="${W}" stroke-linecap="round"/>` +
 html-in-template-string	web/scripts/gen-logo.mjs	`<path d="${b.dots.join("")}" fill="${COLORS.accent}"/></svg>\n`
@@ -79,6 +98,24 @@ html-in-template-string	web/scripts/gen-logo.mjs	`<rect width="32" height="32" r
 html-in-template-string	web/scripts/gen-logo.mjs	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.viewBox}" role="img" aria-label="Shhgone">` +
 html-in-template-string	web/scripts/gen-logo.mjs	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${size}" height="${size}">` +
 html-in-template-string	web/scripts/gen-logo.mjs	const fadingSvg = (l, fill) => l.map(({ d, o }) => `<path d="${d}" fill="${fill}"${o < 1 ? ` fill-opacity="${o}"` : ""}/>`).join("");
+html-in-template-string	web/scripts/seo-head.mjs	`<link rel="alternate" hreflang="en" href="${url(path, "en")}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<link rel="alternate" hreflang="fr" href="${url(path, "fr")}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<link rel="alternate" hreflang="x-default" href="${url(path, "fr")}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<link rel="canonical" href="${self}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<meta property="og:description" content="${esc(description)}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<meta property="og:image" content="${SITE_ORIGIN}${OG_IMAGE.path}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<meta property="og:image:height" content="${OG_IMAGE.height}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<meta property="og:image:width" content="${OG_IMAGE.width}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<meta property="og:locale" content="${lang === "en" ? "en_US" : "fr_FR"}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<meta property="og:locale:alternate" content="${lang === "en" ? "fr_FR" : "en_US"}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<meta property="og:title" content="${esc(title)}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<meta property="og:url" content="${self}" />`,
+html-in-template-string	web/scripts/seo-head.mjs	`<xhtml:link rel="alternate" hreflang="fr" href="${url(p, "fr")}"/><xhtml:link rel="alternate" hreflang="en" href="${url(p, "en")}"/><xhtml:link rel="alternate" hreflang="x-default" href="${url(p, "fr")}"/>`;
+html-in-template-string	web/scripts/seo-head.mjs	const rows = paths.flatMap((p) => [` <url><loc>${url(p, "fr")}</loc>${alt(p)}</url>`, ` <url><loc>${url(p, "en")}</loc>${alt(p)}</url>`]);
+html-in-template-string	web/scripts/seo-head.mjs	const rows = paths.flatMap((p) => [` <url><loc>${url(p, "fr")}</loc>${alt(p)}</url>`, ` <url><loc>${url(p, "en")}</loc>${alt(p)}</url>`]);
+html-in-template-string	web/scripts/seo-head.mjs	if (path === "/") tags.push(`<script type="application/ld+json">${jsonLd(lang)}</script>`);
+html-in-template-string	web/scripts/seo-head.test.ts	expect(h).toContain(`<meta property="og:image" content="https://shhgone.com${OG_IMAGE.path}" />`);
+html-in-template-string	web/scripts/seo-head.test.ts	expect(home).toContain(`<script type="application/ld+json">${jsonLd("fr")}</script>`);
 html-in-template-string	web/src/media/office.test.ts	const RELS = (body: string) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${body}</Relationships>`;
 html-in-template-string	web/src/media/office.test.ts	const docRels = dec.decode(src.get("word/_rels/document.xml.rels")).replace("</Relationships>", `<Relationship Id="rId20" Type="${R}/settings" Target="settings.xml"/><Relationship Id="rId21" Type="${R}/printerSettings" Target="printerSettings/printerSettings1.bin"/></Relationships>`);
 html-in-template-string	web/src/media/office.test.ts	const setRels = RELS(`<Relationship Id="rId1" Type="${R}/attachedTemplate" Target="file:///C:\\Users\\ReperUtilisateur\\AppData\\Roaming\\Microsoft\\Templates\\Normal.dotm" TargetMode="External"/>`);
@@ -92,10 +129,20 @@ html-in-template-string	web/src/paiement/note.ts	const lignesVente = l.vente.map
 html-in-template-string	web/src/ui/components.test.ts	const text = (s: string) => createRawSnippet(() => ({ render: () => `<span>${s}</span>` }));
 html-in-template-string	web/src/ui/tokens.test.ts	expect(f).toContain(`<Glyph {...props} name="${slug}" />`);
 
-# i18next-key-format (15) : Faux positif : nous n'utilisons pas i18next (fonction t() maison, clés fixes).
+# i18next-key-format (45) : Faux positif : nous n'utilisons pas i18next (fonction t() maison, clés fixes).
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2026-11-28T12:00:00Z"))).toBe("2026-11");
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2026-12-31T23:59:59Z"))).toBe("2026-12");
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(moisDe(t("2027-01-01T00:00:00Z"))).toBe("2027-01");
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-05", t("2026-11-28T00:00:00Z"))).toBe(true);
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-06", t("2026-11-28T00:00:00Z"))).toBe(false);
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-11", t("2026-01-01T00:00:00Z"))).toBe(false);
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-11", t("2027-04-30T23:00:00Z"))).toBe(false);
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("2026-11", t("2027-05-01T00:00:00Z"))).toBe(true);
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu("abc", t("2030-01-01T00:00:00Z"))).toBe(false);
+i18next-key-format	web/src/account/rappel-cle.test.ts	expect(rappelCleDu(undefined, t("2030-01-01T00:00:00Z"))).toBe(false);
 i18next-key-format	web/src/app/title.ts	if (screen === "landing") return `${BRAND} · ${t("title.landing")}`;
 i18next-key-format	web/src/flows/options.test.ts	expect(t("options.summary", { ttl: "12 h", opens: t("options.opens.count", { n: 1 }) })).toBe(
-i18next-key-format	web/src/flows/options.test.ts	expect(t("options.tries", { n: PW_TRIES })).toBe(`${PW_TRIES} essais ratés, et le partage est détruit.`);
+i18next-key-format	web/src/flows/options.test.ts	expect(t("options.tries", { n: PW_TRIES, h: PW_BLOCK_HOURS, total: PW_TRIES_TOTAL })).toBe(
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("compose.removed", { name: "a.png" })).toBe("Deleted: a.png");
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("compose.removed", { name: "a.png" })).toBe("Supprimé\u202f: a.png");
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("compose.removed", { name: "x", __proto__: "y", constructor: "z" } as never)).toBe("Supprimé\u202f: x");
@@ -105,14 +152,35 @@ i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("open.badPw", { n: 1 })).t
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("open.badPw", { n: 1 })).toContain("1\u202fessai restant");
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("open.badPw", { n: 2 })).toContain("2\u00a0attempts left");
 i18next-key-format	web/src/i18n/i18n.test.ts	expect(t("open.badPw", { n: 3 })).toContain("3\u202fessais restants");
+i18next-key-format	web/src/maintenance/etat.svelte.ts	const texte = t("maintenance.annonce", { date: jour(a.debut), heure: formatClock(a.debut * 1000, getLang()), duree: a.dureeMin });
+i18next-key-format	web/src/maintenance/etat.svelte.ts	return a.fermeture !== undefined && a.fermeture < a.debut ? `${texte} ${t("maintenance.fermeture", { heure: formatClock(a.fermeture * 1000, getLang()) })}` : texte;
+i18next-key-format	web/src/maintenance/etat.svelte.ts	return gele(service) ? t("maintenance.gel") : "";
+i18next-key-format	web/src/maintenance/etat.svelte.ts	return t("maintenance.imminente", { heure: formatClock(retour * 1000, getLang()) });
 i18next-key-format	web/src/pages/prerender.ts	return { body, title: routeTitle("landing"), description: t("seo.home"), path: INDEXED.home };
 i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("account.nopasskey") };
 i18next-key-format	web/src/routes/compte/erreurs.ts	return { texte: t("err.captcha") };
+i18next-key-format	web/src/routes/salon/echec.ts	if (code.startsWith("debit:")) return t("err.rate", { duration: formatDuration(Number(code.slice(6)), lang) });
+i18next-key-format	web/src/ui/debit-texte.ts	return t("err.rate", { duration: formatDuration(retryS !== undefined && retryS > 0 ? retryS : attenteDebitS(), getLang()) });
+i18next-key-format	web/src/ui/quotas.ts	const minuit = t("capa.heure", { heure: heureMinuitParis(lang) });
+i18next-key-format	web/src/ui/quotas.ts	const pieces = fait({ id: "pieces", lib: t("quota.pieces"), utilise: null, max: PIECES_SALONS_GO[f], valeur: t("quota.total", { max: go(PIECES_SALONS_GO[f]) }) });
+i18next-key-format	web/src/ui/quotas.ts	const pieces = fait({ id: "pieces", lib: t("quota.pieces"), utilise: null, max: PIECES_SALONS_GO[f], valeur: t("quota.total", { max: go(PIECES_SALONS_GO[f]) }) });
+i18next-key-format	web/src/ui/quotas.ts	const retour = u.go ? (u.go.prochaine === null ? t("capa.fin", { date: leJour(veille(u.go.recharge), lang) }) : t("capa.date", { date: leJour(u.go.recharge, lang) })) : undefined;
+i18next-key-format	web/src/ui/quotas.ts	const retour = u.go ? (u.go.prochaine === null ? t("capa.fin", { date: leJour(veille(u.go.recharge), lang) }) : t("capa.date", { date: leJour(u.go.recharge, lang) })) : undefined;
+i18next-key-format	web/src/ui/quotas.ts	const sur = (a: string, b: string) => t("quota.sur", { u: a, max: b });
+i18next-key-format	web/src/ui/quotas.ts	fait({ id: "jour", lib: t("quota.jour"), utilise, max, valeur: utilise === null ? t("quota.parJour", { max: go(max) }) : sur(go(utilise), go(max)), detail: minuit }),
+i18next-key-format	web/src/ui/quotas.ts	fait({ id: "jour", lib: t("quota.jour"), utilise, max, valeur: utilise === null ? t("quota.parJour", { max: go(max) }) : sur(go(utilise), go(max)), detail: minuit }),
+i18next-key-format	web/src/ui/quotas.ts	fait({ id: "jour", lib: t("quota.jour"), utilise: null, max: max / 10, valeur: t("quota.parJour", { max: go(max / 10) }) }),
+i18next-key-format	web/src/ui/quotas.ts	fait({ id: "jour", lib: t("quota.jour"), utilise: null, max: max / 10, valeur: t("quota.parJour", { max: go(max / 10) }) }),
+i18next-key-format	web/src/ui/quotas.ts	fait({ id: "mois", lib: t("quota.mois"), utilise, max, valeur: utilise === null ? t("quota.total", { max: go(max) }) : sur(go(utilise), go(max)), detail: retour }),
+i18next-key-format	web/src/ui/quotas.ts	fait({ id: "mois", lib: t("quota.mois"), utilise, max, valeur: utilise === null ? t("quota.total", { max: go(max) }) : sur(go(utilise), go(max)), detail: retour }),
+i18next-key-format	web/src/ui/quotas.ts	fait({ id: "salons", lib: t("quota.salons"), utilise: n === null ? null : Math.min(n, salons), max: salons, valeur: n === null ? t("quota.parJour", { max: String(salons) }) : sur(String(Math.min(n, salons)), String(salons)), detail: n !== null && n >= salons ? minuit : undefined }),
+i18next-key-format	web/src/ui/quotas.ts	fait({ id: "salons", lib: t("quota.salons"), utilise: n === null ? null : Math.min(n, salons), max: salons, valeur: n === null ? t("quota.parJour", { max: String(salons) }) : sur(String(Math.min(n, salons)), String(salons)), detail: n !== null && n >= salons ? minuit : undefined }),
 
-# incorrect-default-permission (11) : Faux positif : 0700 pour des dossiers, 0600/0400 pour les fichiers (règle pensée pour les fichiers).
+# incorrect-default-permission (12) : Faux positif : 0700 pour des dossiers, 0600/0400 pour les fichiers (règle pensée pour les fichiers).
 incorrect-default-permission	server/cmd/shhdrop/main.go	if err := os.Chmod(d, 0o700); err != nil {
 incorrect-default-permission	server/cmd/shhdrop/main.go	if err := os.MkdirAll(blobs, 0o700); err != nil {
 incorrect-default-permission	server/cmd/shhdrop/main.go	return os.MkdirAll(dir, 0o700)
+incorrect-default-permission	server/internal/adminui/actions.go	f, err := os.OpenFile(filepath.Join(a.c.DemandesDir, nom), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 incorrect-default-permission	server/internal/blob/blob.go	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 incorrect-default-permission	server/internal/blob/blob.go	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 incorrect-default-permission	server/internal/salon/conversation.go	if err := os.MkdirAll(dossier, 0o700); err != nil {
@@ -122,42 +190,51 @@ incorrect-default-permission	server/internal/salon/manager.go	if err := os.Mkdir
 incorrect-default-permission	server/internal/share/kill.go	if err := os.MkdirAll(dir, 0o700); err != nil {
 incorrect-default-permission	server/internal/share/kill.go	if err := os.MkdirAll(s.killDir(), 0o700); err != nil {
 
-# javascript-prompt (1) : Tableau de bord d'administration (accès par tunnel SSH, jeton) : prompt() voulu pour saisir un nom.
-javascript-prompt	server/internal/adminui/page/admin.js	const v = prompt('Nom pour ' + o.court + ' (gardé sur le serveur avec l’accès, ' + NOM_MAX + ' caractères au plus ; vide pour effacer)', nom);
-
-# jquery-insecure-method (22) : Faux positif : pas de jQuery ; Element.append() d'éléments créés par el() (textContent, jamais innerHTML).
+# jquery-insecure-method (30) : Faux positif : pas de jQuery ; Element.append() d'éléments créés par el() (textContent, jamais innerHTML).
+jquery-insecure-method	server/internal/adminui/page/admin.js	box.append(k);
+jquery-insecure-method	server/internal/adminui/page/admin.js	box.append(kpi(nom, f(total), vals, pied, 1));
 jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(cd);
+jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(courbe(nom, lire, format, js, opts, opts && opts.barres ? null : avant));
 jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(el('p', 'Anomalie : un paiement confirmé n’avait pas le montant ou la devise attendus ; rien n’a été crédité. Vérifier chez le prestataire.', 'note'));
+jquery-insecure-method	server/internal/adminui/page/admin.js	c.append(el('p', 'Historique indisponible.', 'note'));
 jquery-insecure-method	server/internal/adminui/page/admin.js	ch.append(cd);
-jquery-insecure-method	server/internal/adminui/page/admin.js	f.append(b);
+jquery-insecure-method	server/internal/adminui/page/admin.js	const d = (nom, v) => { const x = el('div'); x.append(el('dt', nom), el('dd', euro(v))); ca.append(x); };
 jquery-insecure-method	server/internal/adminui/page/admin.js	for (const b of r.json.bannis) ul.append(ligneBanni(b));
-jquery-insecure-method	server/internal/adminui/page/admin.js	for (const c of r.json.comptes) ul.append(ligneSurMesure(c));
-jquery-insecure-method	server/internal/adminui/page/admin.js	for (const o of r.json.offerts) ul.append(ligneOffert(o));
 jquery-insecure-method	server/internal/adminui/page/admin.js	for (const s of r.json.salons) ul.append(ligneSignale(s));
-jquery-insecure-method	server/internal/adminui/page/admin.js	if (r.json.comptes.length === 0) ul.append(el('li', 'Aucun compte sur mesure.', 'vide'));
+jquery-insecure-method	server/internal/adminui/page/admin.js	g.append(b);
 jquery-insecure-method	server/internal/adminui/page/admin.js	if (r.json.offerts.length === 0) ul.append(el('li', 'Aucun accès offert.', 'vide'));
 jquery-insecure-method	server/internal/adminui/page/admin.js	if (r.json.salons.length === 0) ul.append(el('li', 'Aucun salon signalé en cours.', 'vide'));
+jquery-insecure-method	server/internal/adminui/page/admin.js	if (t.firstChild) ul.append(li);
 jquery-insecure-method	server/internal/adminui/page/admin.js	me.append(md);
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(el('li', 'Serveur en marche', 'ok'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(el('li', 'Vidages de la base ratés : ' + nombre.format(s.vidages_wal_rates) +
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(el('li', s.salon_actif ? 'Salon activé' : 'Salon désactivé'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(gele ? el('li', 'Créations gelées', 'attention') : el('li', 'Créations ouvertes', 'ok'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.alerte_signalements
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.appels_offerts ? el('li', 'Appels proposés (offres payantes)', 'ok')
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.relais_turn ? el('li', 'Relais configuré', 'ok') : el('li', 'Relais non configuré'));
+jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(courbe('Partages créés par jour', (x) => x.partages_crees, undefined, js, {}, avant));
+jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(el('p', 'Historique indisponible.', 'note'));
+jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.appels_offerts ? el('li', 'Appels proposés (offres payantes)', 'badge ok')
+jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.relais_turn ? el('li', 'Relais configuré', 'badge ok') : el('li', 'Relais non configuré', 'badge'));
+jquery-insecure-method	server/internal/adminui/page/admin.js	sc.append(sd);
 jquery-insecure-method	server/internal/adminui/page/admin.js	sto.append(sd);
 jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
 jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
+jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
+jquery-insecure-method	server/internal/adminui/page/admin.js	tb.append(tr);
+jquery-insecure-method	server/internal/adminui/page/admin.js	te.append(tr);
+jquery-insecure-method	server/internal/adminui/page/admin.js	te.append(tr);
+jquery-insecure-method	server/internal/adminui/page/admin.js	tf.append(tr);
+jquery-insecure-method	server/internal/adminui/page/admin.js	ul.append(li);
+jquery-insecure-method	server/internal/adminui/page/admin.js	ul.append(ligneOffert(o, autres));
 
 # jquery-insecure-selector (1) : Faux positif : pas de jQuery ; $() est un getElementById maison avec des identifiants fixes.
-jquery-insecure-selector	server/internal/adminui/page/admin.js	function entier(id) { return Number.parseInt($(id).value, 10); }
+jquery-insecure-selector	server/internal/adminui/page/admin.js	const p = $(id);
 
 # js-open-redirect-from-function (1) : Faux positif : chemin interne vérifié juste avant (/^\/(?!\/)[^\\#?]*$/), jamais une autre origine.
-js-open-redirect-from-function	web/src/app/router.svelte.ts	if (leave.replace) location.replace(href(path));
+js-open-redirect-from-function	web/src/app/router.svelte.ts	if (partirVersAutrePage() || leave.replace) location.replace(href(path));
 
-# missing-template-string-indicator (38) : Faux positif : « ${…} » écrit exprès dans du texte (scripts, tests, messages).
+# missing-template-string-indicator (51) : Faux positif : « ${…} » écrit exprès dans du texte (scripts, tests, messages).
+missing-template-string-indicator	web/scripts/check-dist.test.ts	`<!doctype html><html lang="${lang}"><head><meta name="description" content="${description}" /><title>${title}</title>${seoHead({ path, lang, title, description })}</head><body></body></html>`;
+missing-template-string-indicator	web/scripts/check-dist.test.ts	`<!doctype html><html lang="${lang}"><head><meta name="description" content="${description}" /><title>${title}</title>${seoHead({ path, lang, title, description })}</head><body></body></html>`;
 missing-template-string-indicator	web/scripts/check-dist.test.ts	const demo = site({ "index.html": DEMO_INDEX, "404.html": DEMO_INDEX, "assets/index-a.js": `const MARK="__SHH_DEMO__";${DEMO_ENGINE};navigator.credentials.get({})` });
 missing-template-string-indicator	web/scripts/check-dist.test.ts	const demo = site({ "index.html": DEMO_INDEX, "404.html": DEMO_INDEX, "assets/index-a.js": `const MARK="__SHH_DEMO__";${DEMO_ENGINE};navigator.credentials.get({})` });
+missing-template-string-indicator	web/scripts/check-dist.test.ts	expect(edit("security.html", "</head>", `<script type="application/ld+json">{}</script></head>`)).toContain("security.html : JSON-LD attendu sur l'accueil seulement, une fois");
+missing-template-string-indicator	web/scripts/check-dist.test.ts	expect(edit("security.html", "</head>", `<script type="application/ld+json">{}</script></head>`)).toContain("security.html : JSON-LD attendu sur l'accueil seulement, une fois");
 missing-template-string-indicator	web/scripts/emojis.mjs	`export const GROUPES: readonly { nom: string; e: readonly string[] }[] = ${JSON.stringify(g.map((x) => ({ nom: x.nom, e: x.e.join(" ") })))}.map((x) => ({ nom: x.nom, e: x.e.split(" ") }));\n` +
 missing-template-string-indicator	web/scripts/emojis.mjs	`export const GROUPES: readonly { nom: string; e: readonly string[] }[] = ${JSON.stringify(g.map((x) => ({ nom: x.nom, e: x.e.join(" ") })))}.map((x) => ({ nom: x.nom, e: x.e.split(" ") }));\n` +
 missing-template-string-indicator	web/scripts/emojis.mjs	`export const GROUPES: readonly { nom: string; e: readonly string[] }[] = ${JSON.stringify(g.map((x) => ({ nom: x.nom, e: x.e.join(" ") })))}.map((x) => ({ nom: x.nom, e: x.e.split(" ") }));\n` +
@@ -175,21 +252,30 @@ missing-template-string-indicator	web/scripts/gen-fixtures.mjs	const persons = `
 missing-template-string-indicator	web/scripts/gen-fixtures.mjs	const persons = `${X}<personList ${TC}><person displayName="ReperPersonne" id="{00000000-0000-0000-0000-000000000001}" userId="reper@ReperCompte.example" providerId="AD"/></personList>`;
 missing-template-string-indicator	web/scripts/gen-fixtures.mjs	const threaded = `${X}<ThreadedComments ${TC}><threadedComment ref="A1" dT="2001-02-03T04:05:06.00" personId="{00000000-0000-0000-0000-000000000001}" id="{00000000-0000-0000-0000-000000000002}"><text>Note</text></threadedComment></ThreadedComments>`;
 missing-template-string-indicator	web/scripts/gen-fixtures.mjs	const threaded = `${X}<ThreadedComments ${TC}><threadedComment ref="A1" dT="2001-02-03T04:05:06.00" personId="{00000000-0000-0000-0000-000000000001}" id="{00000000-0000-0000-0000-000000000002}"><text>Note</text></threadedComment></ThreadedComments>`;
+missing-template-string-indicator	web/scripts/gen-icons.mjs	await page.addStyleTag({ content: `html,body{margin:0}#og{width:1200px;height:630px;display:grid;place-items:center;background:${COLORS.bg}}#og svg{width:560px;height:auto;display:block}` });
+missing-template-string-indicator	web/scripts/gen-icons.mjs	await page.addStyleTag({ content: `html,body{margin:0}#og{width:1200px;height:630px;display:grid;place-items:center;background:${COLORS.bg}}#og svg{width:560px;height:auto;display:block}` });
+missing-template-string-indicator	web/scripts/gen-icons.mjs	await page.addStyleTag({ content: `html,body{margin:0}#og{width:1200px;height:630px;display:grid;place-items:center;background:${COLORS.bg}}#og svg{width:560px;height:auto;display:block}` });
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const LOGO_CAP_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(fading(b.capDots, b.capAlpha))};\n` +
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const LOGO_CAP_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(fading(b.capDots, b.capAlpha))};\n` +
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.card.confirme": `Confirmé${N}: {salons}${N}salons à la fois, {places}${N}places.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.card.confirme": `Confirmé${N}: {salons}${N}salons à la fois, {places}${N}places.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.card.confirme": `Confirmé${N}: {salons}${N}salons à la fois, {places}${N}places.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.card.neuf": `Récent${N}: {salons}${N}salon à la fois, {places}${N}places, {heures}${N}h. Dès le {date}${N}: 3${N}salons, 10${N}places.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.card.neuf": `Récent${N}: {salons}${N}salon à la fois, {places}${N}places, {heures}${N}h. Dès le {date}${N}: 3${N}salons, 10${N}places.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.card.neuf": `Récent${N}: {salons}${N}salon à la fois, {places}${N}places, {heures}${N}h. Dès le {date}${N}: 3${N}salons, 10${N}places.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.card.neuf": `Récent${N}: {salons}${N}salon à la fois, {places}${N}places, {heures}${N}h. Dès le {date}${N}: 3${N}salons, 10${N}places.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.card.neuf": `Récent${N}: {salons}${N}salon à la fois, {places}${N}places, {heures}${N}h. Dès le {date}${N}: 3${N}salons, 10${N}places.`,
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.connexion": `Trop d'essais de connexion depuis votre connexion. Réessayez dans {duration}.`,
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.connexion": `Trop d'essais de connexion depuis votre connexion. Réessayez dans {duration}.`,
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	expect(fr["offers.cmp.perPeriod"]).toBe(`{n}${NNBSP}Go par mois`);
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	expect(fr["offers.cmp.perPeriodDay"]).toBe(`{j}${NNBSP}Go au total, {n}${NNBSP}Go par mois`);
+missing-template-string-indicator	web/src/i18n/i18n.test.ts	expect(fr["offers.cmp.perPeriodDay"]).toBe(`{j}${NNBSP}Go au total, {n}${NNBSP}Go par mois`);
+missing-template-string-indicator	web/src/maintenance/etat.svelte.ts	return a.fermeture !== undefined && a.fermeture < a.debut ? `${texte} ${t("maintenance.fermeture", { heure: formatClock(a.fermeture * 1000, getLang()) })}` : texte;
+missing-template-string-indicator	web/src/maintenance/etat.svelte.ts	return a.fermeture !== undefined && a.fermeture < a.debut ? `${texte} ${t("maintenance.fermeture", { heure: formatClock(a.fermeture * 1000, getLang()) })}` : texte;
 missing-template-string-indicator	web/src/paiement/note.ts	<title>${echapper(l.titre)} ${echapper(reference(d))}</title>
-missing-template-string-indicator	web/src/paiement/note.ts	const taux = (bp: number) => `${(bp / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;
-missing-template-string-indicator	web/src/paiement/note.ts	const taux = (bp: number) => `${(bp / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;
+missing-template-string-indicator	web/src/routes/Partages.test.ts	return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
+missing-template-string-indicator	web/src/routes/Partages.test.ts	return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
+missing-template-string-indicator	web/src/routes/Partages.test.ts	return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
+missing-template-string-indicator	web/src/routes/Partages.test.ts	return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
+missing-template-string-indicator	web/src/ui/offers-soon.test.ts	expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
+missing-template-string-indicator	web/src/ui/offers-soon.test.ts	expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
+missing-template-string-indicator	web/src/ui/offers-soon.test.ts	expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
 missing-template-string-indicator	web/src/ui/tokens.test.ts	expect(f).toContain(`<Glyph {...props} name="${slug}" />`);
 missing-template-string-indicator	web/src/ui/tokens.test.ts	expect(f).toContain(`<Glyph {...props} name="${slug}" />`);
 missing-template-string-indicator	web/src/zip/store-zip.test.ts	const PY_READ = `
@@ -201,31 +287,48 @@ no-direct-write-to-responsewriter	server/internal/adminui/adminui.go	w.Write(f.b
 no-direct-write-to-responsewriter	server/internal/api/api.go	w.Write(b)
 no-direct-write-to-responsewriter	server/internal/api/apps.go	w.Write(corps)
 
-# no-replaceall (6) : Style : replaceAll est disponible dans tous les navigateurs visés (ES2021).
+# no-replaceall (7) : Style : replaceAll est disponible dans tous les navigateurs visés (ES2021).
+no-replaceall	web/scripts/check-dist.mjs	const quoted = new RegExp("[\"'`]" + version.replaceAll(".", "\\.") + "[\"'`]");
 no-replaceall	web/src/account/session.test.ts	for (const x of [texte, texte.replaceAll("-", ""), b64u(r), b64u(d.aR), b64u(d.kekR)]) expect(tout).not.toContain(x);
 no-replaceall	web/src/app/link.test.ts	const enc = btoa(pw).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 no-replaceall	web/src/app/link.test.ts	const enc = btoa(pw).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 no-replaceall	web/src/engine/compte-v3.test.ts	expect(a.replaceAll("-", "")).toBe(c.texte);
 no-replaceall	web/src/no-analytics.test.ts	.map((p) => relative(WEB, p).replaceAll("\\", "/"))
-no-replaceall	web/src/paiement/note.ts	`SG-${new Date(d.cree).toISOString().slice(0, 10).replaceAll("-", "")}-${d.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 10).toUpperCase()}`;
+no-replaceall	web/src/paiement/note.ts	`SG-${dateParis(d.cree).replaceAll("-", "")}-${d.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 10).toUpperCase()}`;
 
-# no-stringify-keys (1) : Test seulement : JSON.stringify sur un objet de test.
+# no-stringify-keys (4) : Faux positif : JSON.stringify sur des objets de test, où l'ordre des clés ne compte pas, ou
+# sans JSON.stringify (paiement/api.ts).
 no-stringify-keys	web/src/account/api.test.ts	const t = JSON.stringify(seen[0]!.body ?? {});
+no-stringify-keys	web/src/paiement/api.ts	return { reponse: unb64u(o.reponses[0]!) };
+no-stringify-keys	web/src/transfer/api.test.ts	expect(JSON.stringify([...new Request(f.mock.calls[0]![0], f.mock.calls[0]![1]).headers]).toLowerCase()).not.toContain("session");
+no-stringify-keys	web/src/transfer/api.test.ts	expect(JSON.stringify([...new Request(f.mock.calls[0]![0], f.mock.calls[0]![1]).headers]).toLowerCase()).not.toContain("session");
 
-# string-formatted-query (4) : Faux positif : même PRAGMA, constantes entières du code.
+# open-redirect (2) : Faux positif : cible tirée de nos listes de pages (jamais « //hôte ») ; la requête n'est ajoutée qu'après « ? ».
+open-redirect	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusMovedPermanently)
+open-redirect	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusPermanentRedirect)
+
+# string-formatted-query (8) : Faux positif : mêmes PRAGMA et ALTER TABLE ; noms de colonnes de la liste fixe champs, « ?,?,… ».
+string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
 string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
+string-formatted-query	server/internal/historique/historique.go	_, err = h.db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, Version))
+string-formatted-query	server/internal/historique/historique.go	if _, err := h.db.Exec(`ALTER TABLE jours ADD COLUMN ` + colonne(f.col)); err != nil {
+string-formatted-query	server/internal/historique/historique.go	q := `INSERT INTO jours(jour, ` + colonnes() + `) VALUES(?` + strings.Repeat(",?", len(champs)) +
 string-formatted-query	server/internal/paiement/base.go	_, err := db.Exec(fmt.Sprintf(`PRAGMA application_id=%d`, voulu))
 string-formatted-query	server/internal/paiement/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 string-formatted-query	server/internal/paiement/base.go	if _, err := db.Exec(schemaPaiements + ";" + schemaNomsOfferts); err != nil {
 
-# unknown-value-with-script-tag (1) : Test seulement : site factice de check-dist.
+# unknown-value-with-script-tag (3) : Test seulement : site factice de check-dist.
 unknown-value-with-script-tag	web/scripts/check-dist.test.ts	expect(checkDist(site({ "index.html": PROD_INDEX, "assets/index-a.js": `const w="${Buffer.from(wasm + "\x01", "latin1").toString("base64")}"` }), false)).toEqual([
+unknown-value-with-script-tag	web/scripts/check-dist.test.ts	expect(checkSri("index.html", html.replace("</head>", "<script>alert(1)</script></head>"), () => null)).toEqual(["index.html : script en ligne (aucune empreinte possible, spec §28.3)"]);
+unknown-value-with-script-tag	web/scripts/check-dist.test.ts	expect(checkSri("index.html", html.replace('<script type="application/ld+json">', '<script type="application/ld+json" data-x>'), () => null)).toEqual(["index.html : script en ligne (aucune empreinte possible, spec §28.3)"]);
 
-# unsafe-dynamic-method (3) : Faux positif : clés venues d'une énumération du code (formats détectés, noms de pages), jamais d'une
+# unsafe-dynamic-method (5) : Faux positif : clés venues d'une énumération du code (formats détectés, noms de pages) ou Symbol.iterator, jamais d'une
 # entrée extérieure.
 unsafe-dynamic-method	web/src/media/office.ts	const small = { jpeg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif }[fmt as string];
 unsafe-dynamic-method	web/src/media/strip.ts	const small = SMALL[fmt];
 unsafe-dynamic-method	web/src/routes/pages/content.ts	const page = (lang === "fr" ? FR : EN)[name](v);
+unsafe-dynamic-method	web/src/salon/limite-texte.ts	const it: Iterator<unknown> = segmenteur ? segmenteur.segment(t)[Symbol.iterator]() : t[Symbol.iterator]();
+unsafe-dynamic-method	web/src/salon/limite-texte.ts	const it: Iterator<unknown> = segmenteur ? segmenteur.segment(t)[Symbol.iterator]() : t[Symbol.iterator]();
 
 # use-filepath-join (1) : Faux positif : chemin d'URL (path.Join voulu), pas un chemin de fichier.
 use-filepath-join	server/cmd/shhdrop/static.go	name = path.Join(name, "index.html")
