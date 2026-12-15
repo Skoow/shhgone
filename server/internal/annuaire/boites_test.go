@@ -427,3 +427,20 @@ func BenchmarkAcquitter(bm *testing.B) {
 		}
 	}
 }
+
+// DepenserJeton (boîtes de conversation, étape 2) : un jeton de la sorte demandée, une fois.
+func TestDepenserJeton(t *testing.T) {
+	b := nouveauBanc(t)
+	moi := b.compte(t, "moi", false)
+	jd := b.jetonsDe(t, moi, Demande, 1)[0]
+	jr := b.jetonsDe(t, moi, Recherche, 1)[0]
+	if err := b.a.DepenserJeton(Demande, jr); !errors.Is(err, ErrJeton) {
+		t.Fatal("recherche :", err)
+	}
+	if err := b.a.DepenserJeton(Demande, jd); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.a.DepenserJeton(Demande, jd); !errors.Is(err, ErrJeton) {
+		t.Fatal("rejoué :", err)
+	}
+}

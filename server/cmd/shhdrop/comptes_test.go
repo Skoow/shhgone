@@ -45,15 +45,19 @@ func TestSetupComptesActive(t *testing.T) {
 		t.Fatalf("%v %v", c, err)
 	}
 	c.db.Close()
-	st, err := os.Stat(filepath.Join(dir, "comptes.db"))
-	if err != nil || st.Mode().Perm() != 0o600 {
-		t.Fatalf("comptes.db : %v %v", st, err)
+	c.msg.Close()
+	for _, f := range []string{"comptes.db", "messagerie.db"} {
+		st, err := os.Stat(filepath.Join(dir, f))
+		if err != nil || st.Mode().Perm() != 0o600 {
+			t.Fatalf("%s : %v %v", f, st, err)
+		}
 	}
 	if err := os.Chmod(cle, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if c, err := setupComptes(cfg); err == nil {
 		c.db.Close()
+		c.msg.Close()
 		t.Fatal("clé lisible par tous acceptée")
 	} else if msg := publicMessage(err); !strings.Contains(msg, "SHH_COMPTES_CLE_FILE") {
 		t.Fatal("message pour l'exploitant attendu :", msg)
@@ -83,7 +87,8 @@ func TestBrancherComptesActive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cpt.db.Close()
-	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil, nil); err != nil || cpt.svc == nil {
+	defer cpt.msg.Close()
+	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil, nil); err != nil || cpt.svc == nil || cpt.boites == nil {
 		t.Fatal(err)
 	}
 	if s := salonsOf(cfg, nil, cpt, api.Turn{}); s.Comptes != cpt.svc {
@@ -115,6 +120,7 @@ func TestBrancherComptesSalons(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cpt.db.Close()
+	defer cpt.msg.Close()
 	lim := limits.New(time.Now)
 	sm, err := setupSalons(cfg, db, svc, lim, blob.NewGate(4), store.NewVidage(db), cpt)
 	if err != nil {

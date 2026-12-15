@@ -275,3 +275,26 @@ L'écart vient surtout du code des tâches 1 à 4 que la liaison rend atteignabl
 commit externe, export et import de l'état, recollage `SHC4`), retiré jusqu'ici par l'éditeur de liens.
 `web/src/contacts/moteur.ts` reste importé par aucune page (test « chargé à la demande ») : le module
 n'est lu qu'à l'ouverture de la messagerie.
+
+## 14. Messagerie, étape 2, tâche 6 (boîtes de conversation, serveur)
+
+Première mesure (fonctions neuves de `server/internal/boites`, routes servies à la tâche 7) ;
+`go test -run '^$' -bench . -benchmem -count 3 ./internal/boites/`, `messagerie.db` neuve sur le disque
+de la machine de développement (Xeon 2,3 GHz, 4 cœurs ; `synchronous=FULL` : chaque écriture attend
+le disque).
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `Creer` (2 lecteurs, jeton factice) | 403 921 / 481 461 / 468 318 | 4 167 à 4 189 | 113 |
+| `Deposer/1` (une trame) | 608 179 / 569 343 / 562 493 | 4 101 à 4 103 | 113 |
+| `Deposer/1_avec_point` (point de 64 Kio dans la ligne de la boîte) | 649 497 / 672 061 / 627 755 | 4 095 à 4 096 | 112 |
+| `Deposer/16` (un bloc de 16 trames) | 1 287 091 / 1 264 267 / 1 280 924 | 11 911 à 11 917 | 176 |
+| `Acquitter` (trame effacée à chaque fois) | 457 337 / 459 720 / 490 542 | 2 037 à 2 039 | 61 |
+| `Lire` (16 trames) | 101 175 / 105 878 / 106 123 | 158 462 | 118 |
+| `PoserPoint` | 396 785 / 425 027 / 311 315 | 1 869 à 1 870 | 51 |
+| `LirePoint` | 53 240 / 56 706 / 51 877 | 132 072 | 32 |
+| `Purger` (10 000 boîtes, rien à effacer) | 2 929 966 / 2 916 086 / 2 791 345 | 952 | 32 |
+
+Les écritures sont dominées par l'attente du disque (une transaction chacune). Le point de reprise
+dans la ligne de la boîte ne coûte qu'environ 10 % au dépôt : SQLite réécrit en place la ligne de
+même taille et ne touche pas les pages de débordement inchangées.

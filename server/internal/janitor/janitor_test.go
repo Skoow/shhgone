@@ -366,3 +366,37 @@ func TestComptesQuotidien(t *testing.T) {
 		t.Fatal(f.n())
 	}
 }
+
+// purgeur : faux service des boîtes ; panique au premier appel si err.
+type purgeur struct{ effaceur }
+
+func (p *purgeur) Purger(now time.Time) error { _, err := p.Effacer(now); return err }
+
+// Boîtes : purge au démarrage puis au premier tour de chaque jour UTC ; une panique est
+// réessayée au tour suivant.
+func TestBoitesAuDemarrageEtChaqueJour(t *testing.T) {
+	c := &clock{t: time.Date(2026, 12, 15, 23, 59, 0, 0, time.UTC)}
+	p := &purgeur{effaceur{err: errors.New("x")}}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { Boites(ctx, p, c.Now, time.Millisecond); close(done) }()
+	attendre := func(n int) {
+		t.Helper()
+		for i := 0; i < 2000 && p.n() < n; i++ {
+			time.Sleep(time.Millisecond)
+		}
+		if p.n() != n {
+			t.Fatalf("%d passes, attendu %d", p.n(), n)
+		}
+	}
+	attendre(2)
+	time.Sleep(20 * time.Millisecond)
+	attendre(2)
+	c.Add(2 * time.Minute)
+	attendre(3)
+	cancel()
+	<-done
+	if p.n() != 3 {
+		t.Fatal(p.n())
+	}
+}

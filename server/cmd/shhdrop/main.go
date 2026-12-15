@@ -22,6 +22,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/annuaire"
 	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
@@ -318,11 +319,15 @@ type comptes struct {
 	svc  *compte.Service
 	// annuaire : annuaire de la messagerie, sur comptes.db (routes /api/directory/*).
 	annuaire *annuaire.Service
+	// msg : messagerie.db (boîtes de conversation, jamais sauvegardée) et son service.
+	msg    *sql.DB
+	boites *boites.Service
 }
 
 // setupComptes : sans SHH_COMPTES=1, rien (nil : aucun fichier lu ni créé). Sinon K_serveur lu
 // (refus de démarrer si le fichier est faux) et comptes.db ouverte (créée en 0600) dans
-// SHH_DATA_DIR. Messages pour l'exploitant : le chemin donné par lui seulement.
+// SHH_DATA_DIR, puis messagerie.db (boîtes de conversation). Messages pour l'exploitant : le
+// chemin donné par lui seulement.
 func setupComptes(cfg config.Config) (*comptes, error) {
 	if !cfg.Comptes {
 		return nil, nil
@@ -338,7 +343,15 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &comptes{db: db, cles: cles}, nil
+	msg, err := boites.OuvrirBase(filepath.Join(cfg.DataDir, "messagerie.db"))
+	if errors.Is(err, boites.ErrBasePlusRecente) {
+		err = shown(err.Error())
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &comptes{db: db, cles: cles, msg: msg}, nil
 }
 
 // brancherComptes : service du compte (aucune connexion sortante : plus d'e-mail), sur le
@@ -373,6 +386,8 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin)}); err != nil {
 			return err
 		}
+		cpt.boites = boites.NewService(cpt.msg, func(j []byte) error { return cpt.annuaire.DepenserJeton(annuaire.Demande, j) },
+			cfg.Now)
 	}
 	return nil
 }
@@ -480,6 +495,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	}
 	if cpt != nil {
 		defer cpt.db.Close()
+		defer cpt.msg.Close()
 	}
 	sm, err := setupSalons(cfg, db, svc, lim, gate, vidage, cpt)
 	if err != nil {
@@ -615,6 +631,14 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	} else {
 		close(edone)
 	}
+	// Boîtes de conversation : passe quotidienne (trames de 30 jours, boîtes échues), au
+	// démarrage puis au premier tour de chaque jour UTC.
+	bdone := make(chan struct{})
+	if cpt != nil && cpt.boites != nil {
+		go func() { janitor.Boites(jctx, cpt.boites, cfg.Now, time.Hour); close(bdone) }()
+	} else {
+		close(bdone)
+	}
 	// Paiement : passe quotidienne (commandes non payées, commandes et pass échus).
 	pdone := make(chan struct{})
 	if pai != nil {
@@ -642,6 +666,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		<-rdone
 		<-vdone
 		<-edone
+		<-bdone
 		<-pdone
 		<-hdone
 	}()

@@ -214,3 +214,18 @@ func quotidien(ctx context.Context, eff Effaceur, now func() time.Time, every ti
 		}
 	}
 }
+
+// Purgeur : la passe quotidienne des boîtes de conversation (boites.Service.Purger : trames de
+// 30 jours, boîtes échues).
+type Purgeur interface {
+	Purger(now time.Time) error
+}
+
+type purge struct{ Purgeur }
+
+func (p purge) Effacer(now time.Time) (int, error) { return 0, p.Purger(now) }
+
+// Boites : comme Comptes, pour messagerie.db.
+func Boites(ctx context.Context, p Purgeur, now func() time.Time, every time.Duration) {
+	quotidien(ctx, purge{p}, now, every, "janitor: erreur d'effacement des boîtes")
+}

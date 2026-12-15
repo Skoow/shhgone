@@ -110,7 +110,7 @@ func nouvelleFixture(t *testing.T) *fixtureComptes {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cpt.db.Close() })
+	t.Cleanup(func() { cpt.db.Close(); cpt.msg.Close() })
 	lim := limits.New(time.Now)
 	gate := blob.NewGate(4)
 	sm, err := setupSalons(cfg, db, svc, lim, gate, store.NewVidage(db), cpt)

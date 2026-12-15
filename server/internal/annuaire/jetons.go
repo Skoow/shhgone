@@ -206,3 +206,7 @@ func (j *jetons) depenser(s Sorte, jeton []byte) error {
 	}
 	return paiement.Marquer(j.db, `INSERT OR IGNORE INTO annuaire_depenses(h, jour) VALUES(?,?)`, jeton, auj)
 }
+
+// DepenserJeton : dépense sans session un jeton de la sorte so (ErrJeton sinon) ; sert à la
+// création d'une boîte de conversation (internal/boites, jeton de demande).
+func (s *Service) DepenserJeton(so Sorte, jeton []byte) error { return s.jetons.depenser(so, jeton) }

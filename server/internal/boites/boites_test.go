@@ -1,0 +1,682 @@
+package boites
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+)
+
+type horloge struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (h *horloge) Now() time.Time      { h.mu.Lock(); defer h.mu.Unlock(); return h.t }
+func (h *horloge) Add(d time.Duration) { h.mu.Lock(); h.t = h.t.Add(d); h.mu.Unlock() }
+
+// banc : messagerie.db neuve ; les jetons « demande » sont faux : tout jeton non vide est bon une
+// fois (depenses garde l'ordre des dépenses).
+type banc struct {
+	db       *sql.DB
+	clk      *horloge
+	s        *Service
+	mu       sync.Mutex
+	depenses []string
+}
+
+var errJeton = errors.New("jeton")
+
+func nouveauBanc(t testing.TB) *banc {
+	t.Helper()
+	db, err := OuvrirBase(filepath.Join(t.TempDir(), "messagerie.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	b := &banc{db: db, clk: &horloge{t: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)}}
+	b.s = NewService(db, b.depenser, b.clk.Now)
+	return b
+}
+
+func (b *banc) depenser(j []byte) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(j) == 0 || slices.Contains(b.depenses, string(j)) {
+		return errJeton
+	}
+	b.depenses = append(b.depenses, string(j))
+	return nil
+}
+
+func alea32() [32]byte { var x [32]byte; rand.Read(x[:]); return x }
+func jeton() []byte    { j := make([]byte, 16); rand.Read(j); return j }
+
+// trame : en-tête SHC4 valide (bit volatil au choix), le reste au hasard.
+func trame(volatil bool) []byte {
+	t := make([]byte, TailleTrame)
+	rand.Read(t)
+	copy(t, "SHC4")
+	t[4] = 0
+	if volatil {
+		t[4] = 1
+	}
+	return t
+}
+
+func trames(n int) [][]byte {
+	out := make([][]byte, n)
+	for i := range out {
+		out[i] = trame(false)
+	}
+	return out
+}
+
+// boite : boîte neuve de lecteurs ls ; rend son jeton d'écriture et son identifiant.
+func (b *banc) boite(t testing.TB, ls ...[32]byte) ([32]byte, [16]byte) {
+	t.Helper()
+	e := alea32()
+	id, err := b.s.Creer(e, ls, jeton())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, id
+}
+
+func (b *banc) deposer(t testing.TB, e [32]byte, ts [][]byte) uint64 {
+	t.Helper()
+	var id [16]byte
+	rand.Read(id[:])
+	p, err := b.s.Deposer(e, id, ts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func (b *banc) compter(t testing.TB, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := b.db.QueryRow(q, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (b *banc) rangs(t testing.TB, boite [16]byte) []uint64 {
+	t.Helper()
+	ts, err := b.s.Lire(boite, 0, 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r []uint64
+	for _, x := range ts {
+		r = append(r, x.Rang)
+	}
+	return r
+}
+
+func unhex(t testing.TB, s string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func vecteurs(t testing.TB, nom string, v any) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", nom))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// v et boite recalculés du seul jeton d'écriture, empreinte d'un lecteur de son jeton :
+// engine/vectors/transport-v1.json.
+func TestBoiteDeriveeDuJeton(t *testing.T) {
+	var v struct {
+		Boites []struct {
+			Boite, Ecriture, V string
+		} `json:"boites"`
+		Lecteurs []struct {
+			Jeton, Empreinte string
+		} `json:"lecteurs"`
+	}
+	vecteurs(t, "transport-v1.json", &v)
+	if len(v.Boites) == 0 || len(v.Lecteurs) == 0 {
+		t.Fatal("vecteurs vides")
+	}
+	for _, c := range v.Boites {
+		vv, id := deriver([32]byte(unhex(t, c.Ecriture)))
+		if !bytes.Equal(vv[:], unhex(t, c.V)) || !bytes.Equal(id[:], unhex(t, c.Boite)) {
+			t.Errorf("%s : %x %x", c.Ecriture, vv, id)
+		}
+	}
+	for _, c := range v.Lecteurs {
+		if l := lecteur([32]byte(unhex(t, c.Jeton))); !bytes.Equal(l[:], unhex(t, c.Empreinte)) {
+			t.Errorf("%s : %x", c.Jeton, l)
+		}
+	}
+	b := nouveauBanc(t)
+	c := v.Boites[0]
+	id, err := b.s.Creer([32]byte(unhex(t, c.Ecriture)), [][32]byte{alea32()}, jeton())
+	if err != nil || !bytes.Equal(id[:], unhex(t, c.Boite)) {
+		t.Fatal(id, err)
+	}
+}
+
+// Boîte neuve : un jeton dépensé, lecteurs au curseur 0 ; jour de création seulement.
+func TestCreationContreJeton(t *testing.T) {
+	b := nouveauBanc(t)
+	if _, err := b.s.Creer(alea32(), [][32]byte{alea32()}, nil); !errors.Is(err, errJeton) {
+		t.Fatal(err)
+	}
+	for _, n := range []int{0, MaxLecteurs + 1} {
+		ls := make([][32]byte, n)
+		for i := range ls {
+			ls[i] = alea32()
+		}
+		if _, err := b.s.Creer(alea32(), ls, jeton()); !errors.Is(err, ErrRequete) {
+			t.Errorf("%d lecteurs : %v", n, err)
+		}
+	}
+	if len(b.depenses) != 0 || b.compter(t, `SELECT count(*) FROM boites`) != 0 {
+		t.Fatal("rien ne devait être dépensé ni créé")
+	}
+	la := alea32()
+	_, id := b.boite(t, la, alea32())
+	if len(b.depenses) != 1 {
+		t.Fatal(b.depenses)
+	}
+	if c, trou, err := b.s.Abonner(id, la); c != 0 || trou || err != nil {
+		t.Fatal(c, trou, err)
+	}
+	var cree, dernier int64
+	if err := b.db.QueryRow(`SELECT cree, dernier FROM boites`).Scan(&cree, &dernier); err != nil {
+		t.Fatal(err)
+	}
+	if j := b.clk.Now().Unix() / 86400; cree != j || dernier != j {
+		t.Fatal(cree, dernier, j)
+	}
+	if _, _, err := b.s.Abonner(id, alea32()); !errors.Is(err, ErrBoite) {
+		t.Fatal("lecteur inconnu :", err)
+	}
+}
+
+// Boîte existante : lecteurs remplacés sans jeton ; un lecteur gardé garde son curseur, un
+// nouveau part du dernier rang, un retiré ne s'abonne plus.
+func TestLecteursRemplacesCurseursGardes(t *testing.T) {
+	b := nouveauBanc(t)
+	la, lb, lc := alea32(), alea32(), alea32()
+	e, id := b.boite(t, la, lb)
+	b.deposer(t, e, trames(3))
+	if err := b.s.Acquitter(id, la, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := b.s.Creer(e, [][32]byte{la, lc}, nil); err != nil || got != id {
+		t.Fatal(got, err)
+	}
+	if len(b.depenses) != 1 {
+		t.Fatal("jeton dépensé au remplacement")
+	}
+	for l, want := range map[[32]byte]uint64{la: 2, lc: 3} {
+		if c, _, err := b.s.Abonner(id, l); c != want || err != nil {
+			t.Error(c, want, err)
+		}
+	}
+	if _, _, err := b.s.Abonner(id, lb); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
+	}
+	// lb retiré : les trames lues par tous les lecteurs restants (rangs ≤ 2) sont effacées.
+	if r := b.rangs(t, id); !slices.Equal(r, []uint64{3}) {
+		t.Fatal(r)
+	}
+}
+
+// Un renvoi (même id) rend le même premier rang et n'ajoute rien.
+func TestDepotIdempotent(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	b.deposer(t, e, trames(1))
+	var d [16]byte
+	rand.Read(d[:])
+	ts := trames(3)
+	p1, err := b.s.Deposer(e, d, ts)
+	if err != nil || p1 != 2 {
+		t.Fatal(p1, err)
+	}
+	b.deposer(t, e, trames(1))
+	p2, err := b.s.Deposer(e, d, ts)
+	if err != nil || p2 != p1 {
+		t.Fatal(p2, err)
+	}
+	if r := b.rangs(t, id); !slices.Equal(r, []uint64{1, 2, 3, 4, 5}) {
+		t.Fatal(r)
+	}
+}
+
+// 16 trames d'un bloc : rangs consécutifs, dans l'ordre, telles que reçues.
+func TestDepotAtomique16(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	b.deposer(t, e, trames(2))
+	ts := trames(MaxDepot)
+	if p := b.deposer(t, e, ts); p != 3 {
+		t.Fatal(p)
+	}
+	lus, err := b.s.Lire(id, 2, 100)
+	if err != nil || len(lus) != MaxDepot {
+		t.Fatal(len(lus), err)
+	}
+	for i, x := range lus {
+		if x.Rang != uint64(3+i) || !bytes.Equal(x.Trame, ts[i]) {
+			t.Fatal(i, x.Rang)
+		}
+	}
+	if lus, _ := b.s.Lire(id, 5, 3); len(lus) != 3 || lus[0].Rang != 6 {
+		t.Fatal(lus)
+	}
+}
+
+// 0 ou 17 trames : refusé, rien n'est rangé.
+func TestDepot17Refuse(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	for _, n := range []int{0, MaxDepot + 1} {
+		if _, err := b.s.Deposer(e, [16]byte{1}, trames(n)); !errors.Is(err, ErrRequete) {
+			t.Error(n, err)
+		}
+	}
+	if r := b.rangs(t, id); len(r) != 0 {
+		t.Fatal(r)
+	}
+}
+
+// Cas « en-tete » de la section refus de shc4-v1.json : refusés au dépôt, même au milieu d'un
+// bloc valide ; trames valides de la section trames : lues comme le moteur (bit volatil).
+func TestEnTeteInvalideRefuse(t *testing.T) {
+	var v struct {
+		Trames []struct {
+			Label, Trame string
+			EnTete       struct {
+				Volatile bool `json:"volatile"`
+			} `json:"en_tete"`
+		} `json:"trames"`
+		Refus []struct {
+			Label, Trame, Couche string
+		} `json:"refus"`
+	}
+	vecteurs(t, "shc4-v1.json", &v)
+	for _, c := range v.Trames {
+		if vol, err := LireEnTete4(unhex(t, c.Trame)); err != nil || vol != c.EnTete.Volatile {
+			t.Errorf("%s : %v %v", c.Label, vol, err)
+		}
+	}
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	n := 0
+	for _, c := range v.Refus {
+		if c.Couche != "en-tete" {
+			continue
+		}
+		n++
+		tr := unhex(t, c.Trame)
+		if _, err := LireEnTete4(tr); !errors.Is(err, ErrRequete) {
+			t.Errorf("%s : %v", c.Label, err)
+		}
+		if _, err := b.s.Deposer(e, [16]byte{byte(n)}, [][]byte{trame(false), tr}); !errors.Is(err, ErrRequete) {
+			t.Errorf("%s : %v", c.Label, err)
+		}
+	}
+	if n == 0 {
+		t.Fatal("aucun cas en-tete")
+	}
+	if r := b.rangs(t, id); len(r) != 0 {
+		t.Fatal(r)
+	}
+}
+
+// Une trame volatile n'est jamais rangée : le dépôt la refuse.
+func TestVolatilJamaisRange(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	if _, err := b.s.Deposer(e, [16]byte{1}, [][]byte{trame(true)}); !errors.Is(err, ErrRequete) {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Deposer(e, [16]byte{2}, [][]byte{trame(false), trame(true)}); !errors.Is(err, ErrRequete) {
+		t.Fatal(err)
+	}
+	if r := b.rangs(t, id); len(r) != 0 {
+		t.Fatal(r)
+	}
+}
+
+// Jeton déjà dépensé : refus, rien n'est créé.
+func TestJetonDepenseAvantCreation(t *testing.T) {
+	b := nouveauBanc(t)
+	j := jeton()
+	if _, err := b.s.Creer(alea32(), [][32]byte{alea32()}, j); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Creer(alea32(), [][32]byte{alea32()}, j); !errors.Is(err, errJeton) {
+		t.Fatal(err)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM boites`); n != 1 {
+		t.Fatal(n)
+	}
+}
+
+// Verifier rend la boîte du jeton sans rien écrire ; jeton inconnu : ErrBoite.
+func TestVerifierSansEcrire(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	ch := b.compter(t, `SELECT total_changes()`)
+	if got, err := b.s.Verifier(e); err != nil || got != id {
+		t.Fatal(got, err)
+	}
+	if _, err := b.s.Verifier(alea32()); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
+	}
+	if b.compter(t, `SELECT total_changes()`) != ch {
+		t.Fatal("Verifier a écrit")
+	}
+	if _, err := b.s.Deposer(alea32(), [16]byte{1}, trames(1)); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
+	}
+}
+
+// MaxTrames gardées au plus : au-delà ErrPleine, rien d'ajouté ; de la place après lecture.
+func TestBoitePleine(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	for range MaxTrames / MaxDepot {
+		b.deposer(t, e, trames(MaxDepot))
+	}
+	if _, err := b.s.Deposer(e, [16]byte{1}, trames(1)); !errors.Is(err, ErrPleine) {
+		t.Fatal(err)
+	}
+	if err := b.s.Acquitter(id, l, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Deposer(e, [16]byte{1}, trames(2)); !errors.Is(err, ErrPleine) {
+		t.Fatal(err)
+	}
+	if p := b.deposer(t, e, trames(1)); p != MaxTrames+1 {
+		t.Fatal(p)
+	}
+}
+
+// Une trame est effacée quand tous les lecteurs l'ont acquittée.
+func TestEffaceQuandTousOntLu(t *testing.T) {
+	b := nouveauBanc(t)
+	la, lb := alea32(), alea32()
+	e, id := b.boite(t, la, lb)
+	b.deposer(t, e, trames(3))
+	if err := b.s.Acquitter(id, la, 3); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.rangs(t, id); len(r) != 3 {
+		t.Fatal(r)
+	}
+	if err := b.s.Acquitter(id, lb, 2); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.rangs(t, id); !slices.Equal(r, []uint64{3}) {
+		t.Fatal(r)
+	}
+	if err := b.s.Acquitter(id, alea32(), 3); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
+	}
+}
+
+// Le curseur ne recule pas ; au-delà du dernier rang : refusé.
+func TestCurseurNeReculePas(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l, alea32())
+	b.deposer(t, e, trames(3))
+	if err := b.s.Acquitter(id, l, 3); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.s.Acquitter(id, l, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.s.Acquitter(id, l, 4); !errors.Is(err, ErrRequete) {
+		t.Fatal(err)
+	}
+	if c, _, _ := b.s.Abonner(id, l); c != 3 {
+		t.Fatal(c)
+	}
+}
+
+// Trame du jour J gardée à J+29, effacée à J+30 ; seul le jour est rangé.
+func TestPurge30Jours(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	b.deposer(t, e, trames(1))
+	b.clk.Add(24 * time.Hour)
+	b.deposer(t, e, trames(1))
+	if n := b.compter(t, `SELECT count(*) FROM trames WHERE jour=?`, b.clk.Now().Unix()/86400); n != 1 {
+		t.Fatal(n)
+	}
+	b.clk.Add(28 * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil || len(b.rangs(t, id)) != 2 {
+		t.Fatal(err)
+	}
+	b.clk.Add(24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.rangs(t, id); !slices.Equal(r, []uint64{2}) {
+		t.Fatal(r)
+	}
+}
+
+// Un lecteur dont le curseur est sous le plus grand rang effacé par l'âge l'apprend à
+// l'abonnement ; un lecteur à jour, non.
+func TestTrouApresPurge(t *testing.T) {
+	b := nouveauBanc(t)
+	la, lb := alea32(), alea32()
+	e, id := b.boite(t, la, lb)
+	b.deposer(t, e, trames(2))
+	if err := b.s.Acquitter(id, lb, 2); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add(30 * 24 * time.Hour)
+	b.deposer(t, e, trames(1))
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if c, trou, err := b.s.Abonner(id, la); c != 0 || !trou || err != nil {
+		t.Fatal(c, trou, err)
+	}
+	if _, trou, _ := b.s.Abonner(id, lb); trou {
+		t.Fatal("lecteur à jour")
+	}
+	if lus, _ := b.s.Lire(id, 0, 10); len(lus) != 1 || lus[0].Rang != 3 {
+		t.Fatal(lus)
+	}
+}
+
+// Le point le plus haut est gardé ; une époque égale ou inférieure ne change rien.
+func TestPointPlusHautGarde(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	if ep, p, err := b.s.LirePoint(e); ep != 0 || p != nil || err != nil {
+		t.Fatal(ep, p, err)
+	}
+	point := func(x byte) []byte { return bytes.Repeat([]byte{x}, TaillePoint) }
+	if err := b.s.PoserPoint(e, 3, point(3)[:TaillePoint-1]); !errors.Is(err, ErrRequete) {
+		t.Fatal(err)
+	}
+	if err := b.s.PoserPoint(e, 0, point(0)); !errors.Is(err, ErrPerime) {
+		t.Fatal(err)
+	}
+	if err := b.s.PoserPoint(e, 3, point(3)); err != nil {
+		t.Fatal(err)
+	}
+	for _, ep := range []uint64{3, 2} {
+		if err := b.s.PoserPoint(e, ep, point(9)); !errors.Is(err, ErrPerime) {
+			t.Fatal(ep, err)
+		}
+	}
+	if ep, p, err := b.s.LirePoint(e); ep != 3 || !bytes.Equal(p, point(3)) || err != nil {
+		t.Fatal(ep, err)
+	}
+	if err := b.s.PoserPoint(e, 1<<63+1, point(4)); err != nil {
+		t.Fatal(err)
+	}
+	if ep, p, _ := b.s.LirePoint(e); ep != 1<<63+1 || !bytes.Equal(p, point(4)) {
+		t.Fatal(ep)
+	}
+	if err := b.s.PoserPoint(alea32(), 9, point(9)); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
+	}
+	if _, _, err := b.s.LirePoint(alea32()); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
+	}
+}
+
+// Boîte effacée, lecteurs, trames et point compris, 395 jours après son dernier dépôt.
+func TestBoite395Jours(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	b.clk.Add(10 * 24 * time.Hour)
+	b.deposer(t, e, trames(1))
+	if err := b.s.PoserPoint(e, 1, make([]byte, TaillePoint)); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add(394 * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Verifier(e); err != nil {
+		t.Fatal("effacée trop tôt :", err)
+	}
+	b.clk.Add(24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, tb := range []string{"boites", "lecteurs", "trames"} {
+		if n := b.compter(t, `SELECT count(*) FROM `+tb); n != 0 {
+			t.Error(tb, n)
+		}
+	}
+}
+
+// Boîte jamais utilisée : effacée 30 jours après sa création.
+func TestBoiteJamaisUtilisee30Jours(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	b.clk.Add(29 * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Verifier(e); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add(24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if b.compter(t, `SELECT count(*) FROM boites`)+b.compter(t, `SELECT count(*) FROM lecteurs`) != 0 {
+		t.Fatal("boîte jamais utilisée gardée")
+	}
+}
+
+// Colonnes exactement celles du plan : aucune heure, aucun compte, aucune IP.
+func TestColonnesBoites(t *testing.T) {
+	b := nouveauBanc(t)
+	for tb, want := range map[string][]string{
+		"boites":   {"boite", "v", "cree", "dernier", "rang", "trou", "epoque", "point"},
+		"lecteurs": {"boite", "l", "curseur"},
+		"trames":   {"boite", "rang", "jour", "id", "trame"},
+	} {
+		rows, err := b.db.Query(`SELECT name FROM pragma_table_info(?)`, tb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for rows.Next() {
+			var n string
+			rows.Scan(&n)
+			got = append(got, n)
+		}
+		rows.Close()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s : %v", tb, got)
+		}
+	}
+	if n := b.compter(t, `SELECT count(*) FROM sqlite_schema WHERE type='table'`); n != 3 {
+		t.Fatal(n, "tables")
+	}
+	var sd int
+	if err := b.db.QueryRow(`PRAGMA secure_delete`).Scan(&sd); err != nil || sd != 1 {
+		t.Fatal("secure_delete", sd, err)
+	}
+	if fi, err := os.Stat(b.chemin(t)); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatal(fi.Mode(), err)
+	}
+}
+
+func (b *banc) chemin(t testing.TB) string {
+	t.Helper()
+	var f string
+	if err := b.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// deploy/sauvegarder.sh ne sauvegarde que comptes.db et paiements.db : messagerie.db jamais
+// (rétention de 30 jours, copies comprises).
+func TestJamaisSauvegardee(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "deploy", "sauvegarder.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bases []string
+	for _, m := range regexp.MustCompile(`(?m)^sauver (\S+)`).FindAllSubmatch(raw, -1) {
+		bases = append(bases, string(m[1]))
+	}
+	if !slices.Equal(bases, []string{"comptes", "paiements"}) || bytes.Contains(raw, []byte("messagerie")) {
+		t.Fatal(bases)
+	}
+}
+
+// Rien d'autre que ecriture et jetons de lecture n'entre : la base ne garde ni l'un ni l'autre,
+// seulement v et les empreintes des lecteurs.
+func TestJetonsJamaisGardes(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, _ := b.boite(t, l)
+	b.deposer(t, e, trames(1))
+	b.db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	raw, err := os.ReadFile(b.chemin(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, e[:]) || bytes.Contains(raw, l[:]) {
+		t.Fatal("jeton en clair dans messagerie.db")
+	}
+	v := sha256.Sum256(append([]byte(prefixeVerif), e[:]...))
+	if !bytes.Contains(raw, v[:]) {
+		t.Fatal("v absent : lecture de la base ratée")
+	}
+}
