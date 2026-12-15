@@ -251,6 +251,7 @@ func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) 
 	if cfg.Comptes && cpt != nil {
 		s.Comptes = cpt.svc // SHH_COMPTES=0 : nil, aucune route /api/account/*
 		s.Annuaire = cpt.annuaire
+		s.Boites = cpt.boites
 	}
 	return s
 }
@@ -578,6 +579,15 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 			sm.FermerTout()
 			sm.AttendreConnexions(salonWait)
 			_, _ = sm.Sauvegarder()
+		}()
+	}
+	if cpt != nil && cpt.boites != nil {
+		// Comme les salons : WebSocket des boîtes fermés à l'arrêt, puis attendus avant la
+		// fermeture de messagerie.db (defer posé plus haut, donc exécuté après celui-ci).
+		srv.RegisterOnShutdown(cpt.boites.FermerTout)
+		defer func() {
+			cpt.boites.FermerTout()
+			cpt.boites.AttendreConnexions(salonWait)
 		}()
 	}
 	ln, err := net.Listen("tcp", cfg.Listen)

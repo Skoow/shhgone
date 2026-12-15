@@ -10,8 +10,8 @@ import (
 	"github.com/skoow/shhdrop/server/internal/usage"
 )
 
-// mesurer (tableau de bord, D42-57) : réponses 5xx comptées, durées notées hors flux longs, le
-// WebSocket du salon jamais enveloppé, Flush et copie directe toujours atteints.
+// mesurer (tableau de bord, D42-57) : réponses 5xx comptées, durées notées hors flux longs, les
+// WebSocket (salon, boîtes) jamais enveloppés, Flush et copie directe toujours atteints.
 func TestMesurer(t *testing.T) {
 	s := &server{usage: &usage.Counters{}, latences: &usage.Latences{}}
 	var vu http.ResponseWriter
@@ -53,11 +53,23 @@ func TestMesurer(t *testing.T) {
 	if n := s.latences.Lire().Requetes; n != 5 {
 		t.Fatalf("durées notées : %d, attendu 5", n)
 	}
-	faire("GET", "/api/rooms/ws", 500)
-	if _, enveloppe := vu.(*statutW); enveloppe {
-		t.Fatal("WebSocket du salon enveloppé : la mise à niveau perdrait la connexion")
+	for _, ws := range []string{"/api/rooms/ws", "/api/boxes/ws"} {
+		faire("GET", ws, 500)
+		if _, enveloppe := vu.(*statutW); enveloppe {
+			t.Fatalf("%s enveloppé : la mise à niveau perdrait la connexion", ws)
+		}
 	}
 	if n := s.usage.Snapshot().ErreursServeur; n != [usage.NbGroupes]int64{usage.GroupePartages: 2} {
 		t.Fatalf("WebSocket compté : %v", n)
+	}
+	// Routes des boîtes : durées notées, 5xx comptées.
+	faire("POST", "/api/boxes", 0)
+	faire("PUT", "/api/boxes/point", 0)
+	faire("POST", "/api/boxes/point/read", 500)
+	if n := s.latences.Lire().Requetes; n != 8 {
+		t.Fatalf("durées notées : %d, attendu 8", n)
+	}
+	if n := s.usage.Snapshot().ErreursServeur; n != [usage.NbGroupes]int64{usage.GroupePartages: 2, usage.GroupeAutres: 1} {
+		t.Fatalf("5xx des boîtes : %v", n)
 	}
 }

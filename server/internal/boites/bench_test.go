@@ -1,8 +1,11 @@
 package boites
 
 import (
+	"context"
 	"crypto/rand"
+	"strconv"
 	"testing"
+	"time"
 )
 
 // boitesPour : boîtes du seul lecteur l, assez pour n trames.
@@ -163,4 +166,82 @@ func BenchmarkDeposerPresquePleine(bm *testing.B) {
 		}
 		bm.StartTimer()
 	}
+}
+
+// puits : Lien qui jette ce qu'on lui écrit (bancs : seul le relais est mesuré).
+type puits struct {
+	entree chan []byte
+	ferme  chan struct{}
+}
+
+func (p puits) Lire(ctx context.Context) ([]byte, error) {
+	select {
+	case b := <-p.entree:
+		return b, nil
+	case <-p.ferme:
+	case <-ctx.Done():
+	}
+	return nil, errFerme
+}
+func (puits) Ecrire(context.Context, []byte) error { return nil }
+func (puits) Ping(context.Context) error           { return nil }
+func (p puits) Fermer(int, string) error {
+	defer func() { recover() }()
+	close(p.ferme)
+	return nil
+}
+
+// Une trame déposée puis remise à n abonnés en direct (enregistrement 0x81 construit une fois,
+// mis dans la file de chaque connexion) : dépôt de la connexion unique, transaction comprise.
+func BenchmarkRelais4(bm *testing.B) {
+	for _, n := range []int{2, 200} {
+		bm.Run(strconv.Itoa(n), func(bm *testing.B) {
+			b := nouveauBanc(bm)
+			ls := make([][32]byte, n)
+			for i := range ls {
+				ls[i] = alea32()
+			}
+			e, id := b.boite(bm, ls...)
+			for _, l := range ls {
+				p := puits{make(chan []byte), make(chan struct{})}
+				fini := make(chan struct{})
+				go func() { b.s.Servir(context.Background(), p, toujours, toujours); close(fini) }()
+				bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })
+				p.entree <- msgAbonner(Abonnement{Boite: id, Lecture: l})
+			}
+			for !b.s.tousDirects(id, n) {
+				time.Sleep(time.Millisecond)
+			}
+			t := trames(1)
+			bm.ResetTimer()
+			for i := range bm.N {
+				if i%(MaxTrames-1) == MaxTrames-2 {
+					bm.StopTimer()
+					if _, err := b.db.Exec(`DELETE FROM trames`); err != nil {
+						bm.Fatal(err)
+					}
+					bm.StartTimer()
+				}
+				var d [16]byte
+				rand.Read(d[:])
+				if _, err := b.s.deposerRelayer(e, d, t); err != nil {
+					bm.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// tousDirects : n abonnements en direct sur la boîte id.
+func (s *Service) tousDirects(id [16]byte, n int) bool {
+	t := s.tranche(id)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	k := 0
+	for a := range t.abonnes[id] {
+		if a.direct {
+			k++
+		}
+	}
+	return k == n
 }

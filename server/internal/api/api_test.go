@@ -67,7 +67,7 @@ func htmlStatic() http.Handler {
 	})
 }
 
-func newEnv(t *testing.T, behindProxy bool, static http.Handler) *env {
+func newEnv(t testing.TB, behindProxy bool, static http.Handler) *env {
 	t.Helper()
 	return newEnvWith(t, behindProxy, nil, static)
 }
@@ -77,12 +77,12 @@ func newEnvProxies(t *testing.T, proxies []netip.Prefix) *env {
 	return newEnvWith(t, true, proxies, nil)
 }
 
-func newEnvWith(t *testing.T, behindProxy bool, proxies []netip.Prefix, static http.Handler) *env {
+func newEnvWith(t testing.TB, behindProxy bool, proxies []netip.Prefix, static http.Handler) *env {
 	t.Helper()
 	return newEnvFull(t, behindProxy, proxies, static, defaultTransfers())
 }
 
-func newEnvFull(t *testing.T, behindProxy bool, proxies []netip.Prefix, static http.Handler, x transfers) *env {
+func newEnvFull(t testing.TB, behindProxy bool, proxies []netip.Prefix, static http.Handler, x transfers) *env {
 	t.Helper()
 	// Pas t.TempDir() : sous un fuzz, son nom contient « seed#0 », et store.Open (DSN
 	// « file:… ») couperait le chemin au « # » : base partagée entre essais et gardée dans

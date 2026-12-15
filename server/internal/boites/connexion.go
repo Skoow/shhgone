@@ -1,0 +1,492 @@
+package boites
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Connexion unique des boîtes (un WebSocket par appareil, sans session) : même écrivain à deux
+// modes que salon/connexion.go, repris et non importé (ici ni sièges ni accueil, et les salons
+// seront retirés, conception de la messagerie §13). Une goroutine écrit, par abonnement :
+//   - rattrapage : lots de lotRattrapage trames de rang > curseur lus dans messagerie.db hors de
+//     tout verrou ; le dernier lot (moins de lotRattrapage) est relu sous le verrou de la tranche
+//     de la boîte et l'abonnement passe au direct dans la même section (relais.go), suivi de 0x85
+//     la première fois ;
+//   - direct : chaque trame déposée est mise dans la file de la connexion sous ce verrou (fileMax
+//     au plus) ; file pleine : retour au rattrapage depuis le dernier rang mis dans la file, sans
+//     jamais attendre (les autres abonnés ne sont pas ralentis).
+//
+// Fermetures (code, une seule fois) : message invalide, abonnement en double ou au-delà de
+// MaxAbonnements → 4003 ; Ecrire bloqué depuis ecritureMax, ou plus de priveMax réponses en
+// attente → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
+// messagerie.db → 1011. Aucune adresse n'est gardée : les limites de la connexion sont des seaux
+// sans clé (limits.AllowDepot, limits.AllowLu).
+
+const (
+	fileMax       = 256
+	lotRattrapage = 8
+	// priveMax : réponses en attente au plus (une par abonnement demandé, plus les accusés).
+	priveMax      = 2 * MaxAbonnements
+	ecritureMax   = 10 * time.Second
+	periodePing   = 20 * time.Second
+	delaiPing     = 25 * time.Second
+	silenceMax    = 45 * time.Second
+	periodeVeille = time.Second
+)
+
+var errPanique = errors.New("boites: panique récupérée dans une connexion")
+
+// Lien : WebSocket d'un appareil (adaptateur coder/websocket dans le paquet api).
+//   - Lire rend le message binaire suivant ; un message texte rend ErrProtocole.
+//   - Ecrire envoie b en un message binaire ; b ne doit pas être modifié ni gardé.
+//   - Ping envoie un ping et attend le pong (ou l'échéance de ctx).
+//   - Fermer envoie le code de fermeture et ferme ; elle débloque un Lire, un Ecrire ou un Ping
+//     en cours.
+//
+// Lire n'est appelée que par une goroutine à la fois, Ecrire de même.
+type Lien interface {
+	Lire(ctx context.Context) ([]byte, error)
+	Ecrire(ctx context.Context, b []byte) error
+	Ping(ctx context.Context) error
+	Fermer(code int, raison string) error
+}
+
+// abonnement d'une connexion à une boîte. direct et curseur : sous le verrou de la tranche de
+// la boîte ; hors du direct, seul l'écrivain les change.
+type abonnement struct {
+	c       *connexion
+	boite   [16]byte
+	direct  bool
+	curseur uint64 // dernier rang remis à l'écrivain (lu ou mis dans la file)
+	aJour   bool   // 0x85 écrit (écrivain seulement)
+}
+
+type connexion struct {
+	s   *Service
+	l   Lien
+	ctx context.Context // annulé seulement après Fermer
+	t0  time.Time
+	// abos, demandes : lecteur seulement (puis Servir, après sa fin).
+	abos     map[[16]byte]*abonnement
+	demandes int // abonnements demandés, refusés compris (MaxAbonnements)
+
+	mu     sync.Mutex
+	prive  [][]byte      // accusés, refus, 0x84, 0x86 ; écrits avant la file
+	file   [][]byte      // trames du direct
+	retard []*abonnement // abonnements en rattrapage
+
+	reveil      chan struct{} // capacité 1
+	stop        chan struct{} // fermé par arreter
+	arrete      atomic.Bool
+	code        atomic.Int32
+	vu          atomic.Int64 // dernier message ou pong, ns depuis t0
+	ecritDepuis atomic.Int64 // début de l'Ecrire en cours, ns depuis t0 + 1 ; 0 sinon
+}
+
+// Servir sert le WebSocket l jusqu'à sa fermeture ; depot et lu (limits.AllowDepot, AllowLu)
+// sont consultés avant chaque dépôt ou trame volatile (refus : 0x83 code 4) et chaque
+// acquittement (refus : ignoré, le suivant le couvre). ctx annulé : 1001. Rend nil, ou errPanique
+// si une panique a été récupérée.
+func (s *Service) Servir(ctx context.Context, l Lien, depot, lu func() bool) (err error) {
+	cctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	c := &connexion{s: s, l: l, ctx: cctx, t0: time.Now(), abos: map[[16]byte]*abonnement{},
+		reveil: make(chan struct{}, 1), stop: make(chan struct{})}
+	if !s.ajouterConnexion(c) {
+		_ = l.Fermer(CodeArret, "")
+		return nil
+	}
+	var wg sync.WaitGroup
+	defer func() {
+		if r := recover(); r != nil {
+			c.arreter(CodeInterne)
+			err = errPanique
+		}
+		_ = l.Fermer(int(c.code.Load()), "")
+		cancel()
+		wg.Wait()
+		for _, a := range c.abos {
+			s.desinscrire(a)
+		}
+		s.retirerConnexion(c)
+	}()
+	wg.Add(3)
+	go func() { defer wg.Done(); c.ecrivain() }()
+	go func() { defer wg.Done(); c.lecteur(depot, lu) }()
+	go func() { defer wg.Done(); c.pingeur() }()
+	c.veiller(ctx)
+	return nil
+}
+
+func (s *Service) ajouterConnexion(c *connexion) bool {
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	if s.ferme {
+		return false
+	}
+	s.conns[c] = struct{}{}
+	return true
+}
+
+func (s *Service) retirerConnexion(c *connexion) {
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	delete(s.conns, c)
+}
+
+// FermerTout (arrêt du serveur, srv.RegisterOnShutdown) ferme toutes les connexions en 1001 sans
+// attendre leur fin ; une connexion ouverte ensuite est fermée aussitôt. Définitif.
+func (s *Service) FermerTout() {
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	s.ferme = true
+	for c := range s.conns {
+		c.arreter(CodeArret)
+	}
+}
+
+// AttendreConnexions : attend au plus d que tous les Servir aient rendu (après FermerTout, avant
+// la fermeture de messagerie.db) ; faux si le délai passe d'abord.
+func (s *Service) AttendreConnexions(d time.Duration) bool {
+	fin := time.Now().Add(d)
+	for {
+		s.cmu.Lock()
+		n := len(s.conns)
+		s.cmu.Unlock()
+		if n == 0 {
+			return true
+		}
+		if !time.Now().Before(fin) {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// arreter décide la fermeture (la première décision gagne). Ne bloque pas.
+func (c *connexion) arreter(code int) {
+	if c.code.CompareAndSwap(0, int32(code)) {
+		c.arrete.Store(true)
+		close(c.stop)
+	}
+}
+
+func (c *connexion) recuperer() {
+	if r := recover(); r != nil {
+		c.arreter(CodeInterne)
+	}
+}
+
+func (c *connexion) depuisT0() int64 { return int64(time.Since(c.t0)) }
+
+func (c *connexion) signaler() {
+	select {
+	case c.reveil <- struct{}{}:
+	default:
+	}
+}
+
+// veiller : silence, écriture bloquée, ctx annulé ; rend quand la fermeture est décidée.
+func (c *connexion) veiller(ctx context.Context) {
+	t := time.NewTicker(periodeVeille)
+	defer t.Stop()
+	for {
+		select {
+		case <-c.stop:
+			return
+		case <-ctx.Done():
+			c.arreter(CodeArret)
+			return
+		case <-t.C:
+		}
+		now := c.depuisT0()
+		if time.Duration(now-c.vu.Load()) >= silenceMax {
+			c.arreter(CodeArret)
+			return
+		}
+		if d := c.ecritDepuis.Load(); d != 0 && time.Duration(now-(d-1)) >= ecritureMax {
+			c.arreter(CodeTropLent)
+			return
+		}
+	}
+}
+
+// pingeur : Ping toutes les periodePing ; un pong compte comme activité.
+func (c *connexion) pingeur() {
+	defer c.recuperer()
+	t := time.NewTicker(periodePing)
+	defer t.Stop()
+	for {
+		select {
+		case <-c.stop:
+			return
+		case <-t.C:
+		}
+		pctx, cancel := context.WithTimeout(c.ctx, delaiPing)
+		err := c.l.Ping(pctx)
+		cancel()
+		if err == nil {
+			c.vu.Store(c.depuisT0())
+		}
+	}
+}
+
+// lecteur : demandes du client jusqu'à la fermeture.
+func (c *connexion) lecteur(depot, lu func() bool) {
+	defer c.recuperer()
+	for {
+		b, err := c.l.Lire(c.ctx)
+		if err != nil {
+			if errors.Is(err, ErrProtocole) {
+				c.arreter(CodeInvalide)
+			} else {
+				c.arreter(CodeFin)
+			}
+			return
+		}
+		c.vu.Store(c.depuisT0())
+		d, err := LireDemande(b)
+		if err != nil {
+			c.arreter(CodeInvalide)
+			return
+		}
+		if code := c.traiter(d, depot, lu); code != 0 {
+			c.arreter(code)
+			return
+		}
+	}
+}
+
+// traiter : une demande ; rend le code de fermeture, ou 0.
+func (c *connexion) traiter(d Demande, depot, lu func() bool) int {
+	switch d.Type {
+	case DemAbonner:
+		return c.abonner(d.Abonnements)
+	case DemDeposer:
+		if !depot() {
+			return c.repondre(EnrRefusDe(d.Depot, RefusLimit))
+		}
+		premier, err := c.s.deposerRelayer(d.Ecriture, d.Depot, d.Trames)
+		if err != nil {
+			return c.refuser(d.Depot, err)
+		}
+		return c.repondre(EnrAccuseDe(d.Depot, premier))
+	case DemVolatil:
+		if !depot() {
+			return c.repondre(EnrRefusDe([16]byte{}, RefusLimit))
+		}
+		if err := c.s.relayerVolatil(d.Ecriture, d.Trames[0], c); err != nil {
+			return c.refuser([16]byte{}, err)
+		}
+	case DemLu:
+		if !lu() {
+			return 0
+		}
+		// Lecteur inconnu (lecteurs remplacés entre-temps) : rien ; rang jamais donné : 4003.
+		switch err := c.s.Acquitter(d.Boite, d.Lecture, d.Rang); {
+		case errors.Is(err, ErrRequete):
+			return CodeInvalide
+		case err != nil && !errors.Is(err, ErrBoite):
+			return CodeInterne
+		}
+	}
+	return 0
+}
+
+// refuser : 0x83 pour une erreur du dépôt ou du relais ; toute autre erreur ferme en 1011.
+func (c *connexion) refuser(id [16]byte, err error) int {
+	var code byte
+	switch {
+	case errors.Is(err, ErrBoite):
+		code = RefusBoite
+	case errors.Is(err, ErrPleine):
+		code = RefusPlein
+	case errors.Is(err, ErrRequete):
+		code = RefusTrame
+	default:
+		return CodeInterne
+	}
+	return c.repondre(EnrRefusDe(id, code))
+}
+
+// abonner : chaque abonnement vérifié par Service.Abonner, puis rattrapé par l'écrivain depuis
+// max(depuis, curseur du lecteur) ; boîte inconnue ou jeton faux : 0x84 ; trou : 0x86 d'abord.
+// Lire n'est jamais appelée pour une boîte sans cet Abonner réussi sur la connexion.
+func (c *connexion) abonner(l []Abonnement) int {
+	if c.demandes += len(l); c.demandes > MaxAbonnements {
+		return CodeInvalide
+	}
+	for _, x := range l {
+		if c.abos[x.Boite] != nil {
+			return CodeInvalide
+		}
+		curseur, trou, err := c.s.Abonner(x.Boite, x.Lecture)
+		if errors.Is(err, ErrBoite) {
+			if code := c.repondre(enrBoite(EnrAbonnementRefuse, x.Boite)); code != 0 {
+				return code
+			}
+			continue
+		}
+		if err != nil {
+			return CodeInterne
+		}
+		a := &abonnement{c: c, boite: x.Boite, curseur: max(curseur, x.Depuis)}
+		c.abos[x.Boite] = a
+		c.s.inscrire(a)
+		if trou {
+			if code := c.repondre(enrBoite(EnrTrou, x.Boite)); code != 0 {
+				return code
+			}
+		}
+		c.mu.Lock()
+		c.retard = append(c.retard, a)
+		c.mu.Unlock()
+		c.signaler()
+	}
+	return 0
+}
+
+// repondre : réponse propre à la connexion, écrite avant la file ; plus de priveMax en
+// attente : le client ne lit plus, 4006.
+func (c *connexion) repondre(enr []byte) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.prive) >= priveMax {
+		return CodeTropLent
+	}
+	c.prive = append(c.prive, enr)
+	c.signaler()
+	return 0
+}
+
+// ajouter : trame volatile mise dans la file si elle a de la place. Sous le verrou de la tranche.
+func (c *connexion) ajouter(enr []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.arrete.Load() && len(c.file) < fileMax {
+		c.file = append(c.file, enr)
+		c.signaler()
+	}
+}
+
+// remettre : trames déposées (enregistrements 0x81, rangs premier, premier+1…) mises dans la
+// file d'un abonnement en direct ; file pleine : retour au rattrapage. Un renvoi d'un dépôt
+// gardé (premier ≤ curseur) n'est jamais remis deux fois. Sous le verrou de la tranche.
+func (a *abonnement) remettre(premier uint64, enrs [][]byte) {
+	if !a.direct || premier <= a.curseur {
+		return
+	}
+	c := a.c
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.arrete.Load() {
+		return
+	}
+	if len(c.file)+len(enrs) > fileMax {
+		a.direct = false
+		c.retard = append(c.retard, a)
+	} else {
+		c.file = append(c.file, enrs...)
+		a.curseur = premier + uint64(len(enrs)) - 1
+	}
+	c.signaler()
+}
+
+// ecrivain : seule goroutine qui appelle Ecrire.
+func (c *connexion) ecrivain() {
+	defer c.recuperer()
+	for {
+		lot, a := c.prochain()
+		if lot == nil && a == nil {
+			return
+		}
+		if a != nil {
+			var err error
+			if lot, err = c.rattraper(a); err != nil {
+				c.arreter(CodeInterne)
+				return
+			}
+		}
+		for _, r := range lot {
+			c.ecritDepuis.Store(c.depuisT0() + 1)
+			err := c.l.Ecrire(c.ctx, r)
+			c.ecritDepuis.Store(0)
+			if err != nil {
+				c.arreter(CodeFin)
+				return
+			}
+		}
+	}
+}
+
+// prochain : réponses puis file à écrire ; sinon le premier abonnement à rattraper ; sinon
+// attente. Rien (nil, nil) : fermeture décidée.
+func (c *connexion) prochain() ([][]byte, *abonnement) {
+	for {
+		c.mu.Lock()
+		if c.arrete.Load() {
+			c.prive, c.file = nil, nil
+			c.mu.Unlock()
+			return nil, nil
+		}
+		lot := append(c.prive, c.file...)
+		c.prive, c.file = nil, nil
+		var a *abonnement
+		if len(lot) == 0 && len(c.retard) > 0 {
+			a = c.retard[0]
+		}
+		c.mu.Unlock()
+		if len(lot) > 0 || a != nil {
+			return lot, a
+		}
+		select {
+		case <-c.reveil:
+		case <-c.stop:
+		}
+	}
+}
+
+// rattraper : lot suivant de l'abonnement a (en rattrapage, premier de c.retard). Lot complet :
+// a passe en fin de c.retard (chaque boîte à son tour) ; sinon le lot est relu sous le verrou de
+// la tranche et, s'il n'est toujours pas complet, a passe au direct dans la même section, suivi
+// de 0x85 la première fois.
+func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
+	ts, err := c.s.Lire(a.boite, a.curseur, lotRattrapage)
+	if err != nil {
+		return nil, err
+	}
+	direct := false
+	if len(ts) < lotRattrapage {
+		t := c.s.tranche(a.boite)
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if ts, err = c.s.Lire(a.boite, a.curseur, lotRattrapage); err != nil {
+			return nil, err
+		}
+		direct = len(ts) < lotRattrapage
+	}
+	lot := make([][]byte, len(ts), len(ts)+1)
+	for i, x := range ts {
+		lot[i] = EnrTrameDe(a.boite, x.Rang, x.Trame)
+	}
+	if len(ts) > 0 {
+		a.curseur = ts[len(ts)-1].Rang
+	}
+	c.mu.Lock()
+	c.retard = c.retard[1:]
+	if !direct {
+		c.retard = append(c.retard, a)
+	}
+	c.mu.Unlock()
+	if direct {
+		a.direct = true
+		if !a.aJour {
+			a.aJour = true
+			lot = append(lot, enrBoite(EnrAJour, a.boite))
+		}
+	}
+	return lot, nil
+}

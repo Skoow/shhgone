@@ -150,8 +150,8 @@ func TestNoHeaderReadOutsideAllowList(t *testing.T) {
 					switch {
 					case lit && headerAllowed(sf.path, name):
 					case lit && slices.Contains(wsHeaders, name) && filepath.Base(sf.path) == "handlers_salon_ws.go" &&
-						slices.Contains([]string{"salonWS", "poigneeWS"}, enclosing(sf.f, x.Pos())):
-						// Poignée de main du WebSocket du salon (wsHeaders).
+						slices.Contains([]string{"origineWS", "poigneeWS"}, enclosing(sf.f, x.Pos())):
+						// Poignée de main des WebSocket du salon et des boîtes (wsHeaders).
 					case !lit && enclosing(sf.f, x.Pos()) == "headerSecret":
 						// nom passé par l'appelant : vérifié sur les appels de headerSecret
 					default:

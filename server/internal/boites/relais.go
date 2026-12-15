@@ -1,0 +1,95 @@
+package boites
+
+import "sync"
+
+// Relais des trames aux WebSocket abonnés. Les abonnements d'une boîte sont rangés dans une des
+// nbTranches tranches (premier octet de la boîte), sous le verrou de la tranche, qui couvre aussi
+// le dépôt (transaction, puis remise aux abonnés en direct) : les trames sont remises dans l'ordre
+// des rangs, et un abonnement passe du rattrapage au direct sous ce verrou, après une dernière
+// lecture (connexion.go) : aucune trame ne tombe entre les deux.
+
+const nbTranches = 256
+
+type tranche struct {
+	mu      sync.Mutex
+	abonnes map[[16]byte]map[*abonnement]struct{}
+}
+
+func (s *Service) tranche(id [16]byte) *tranche { return &s.tranches[id[0]] }
+
+func (s *Service) inscrire(a *abonnement) {
+	t := s.tranche(a.boite)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.abonnes == nil {
+		t.abonnes = map[[16]byte]map[*abonnement]struct{}{}
+	}
+	m := t.abonnes[a.boite]
+	if m == nil {
+		m = map[*abonnement]struct{}{}
+		t.abonnes[a.boite] = m
+	}
+	m[a] = struct{}{}
+}
+
+func (s *Service) desinscrire(a *abonnement) {
+	t := s.tranche(a.boite)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	m := t.abonnes[a.boite]
+	delete(m, a)
+	if len(m) == 0 {
+		delete(t.abonnes, a.boite)
+	}
+}
+
+// deposerRelayer : Deposer sous le verrou de la tranche de la boîte, puis les trames remises aux
+// abonnés en direct ; les enregistrements 0x81 sont construits une fois pour tous.
+func (s *Service) deposerRelayer(e [32]byte, depot [16]byte, ts [][]byte) (uint64, error) {
+	_, id := deriver(e)
+	t := s.tranche(id)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	premier, err := s.Deposer(e, depot, ts)
+	if err != nil {
+		return 0, err
+	}
+	var enrs [][]byte
+	for a := range t.abonnes[id] {
+		if enrs == nil {
+			enrs = make([][]byte, len(ts))
+			for i, x := range ts {
+				enrs[i] = EnrTrameDe(id, premier+uint64(i), x)
+			}
+		}
+		a.remettre(premier, enrs)
+	}
+	return premier, nil
+}
+
+// relayerVolatil : trame volatile de la boîte du jeton e remise aux abonnés en direct, sauf à
+// la connexion qui l'envoie ; jamais rangée. File pleine : perdue (normal pour une volatile).
+// Refus : ErrBoite ; en-tête invalide ou non volatil (ErrRequete).
+func (s *Service) relayerVolatil(e [32]byte, trame []byte, sauf *connexion) error {
+	id, err := s.Verifier(e)
+	if err != nil {
+		return err
+	}
+	if vol, err := LireEnTete4(trame); err != nil || !vol {
+		return ErrRequete
+	}
+	t := s.tranche(id)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var enr []byte
+	for a := range t.abonnes[id] {
+		if a.c == sauf || !a.direct {
+			continue
+		}
+		if enr == nil {
+			enr = EnrTrameDe(id, 0, trame)
+		}
+		a.c.ajouter(enr)
+	}
+	return nil
+}

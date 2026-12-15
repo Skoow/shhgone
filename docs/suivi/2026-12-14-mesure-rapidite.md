@@ -317,3 +317,26 @@ trames gardées (acquittement de la plus ancienne hors mesure).
 
 L'attente du disque domine toujours (une transaction par dépôt) ; le parcours retiré coûtait
 environ 0,1 ms par dépôt dans une boîte presque pleine.
+
+## 16. Messagerie, étape 2, tâche 7 : routes et connexion unique des boîtes
+
+Première mesure (routes neuves, sans mesure d'avant), même machine. Routes par la pile HTTP entière
+(limiteurs, JSON, `messagerie.db` sur le disque) : `server/internal/api/boites_test.go`,
+`go test -run '^$' -bench 'BenchmarkRoute' -benchmem -count 3 ./internal/api/` (`RoutePoint` compte
+aussi la construction du corps de 64 Kio par le banc). Relais : `server/internal/boites/bench_test.go`,
+`go test -run '^$' -bench 'Relais4' -benchmem -count 3 ./internal/boites/` : une trame déposée par la
+connexion unique (transaction comprise) puis mise dans la file de 2 ou 200 abonnés en direct
+(enregistrement `0x81` construit une fois pour tous).
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `RouteCreer` (`POST /api/boxes`, 2 lecteurs) | 587 253 / 594 812 / 562 863 | 22 964 à 22 982 | 316 |
+| `RoutePoint` (`PUT /api/boxes/point`) | 489 848 / 554 119 / 477 259 | 163 184 à 163 185 | 180 |
+| `RouteLirePoint` (`POST /api/boxes/point/read`) | 131 554 / 119 735 / 110 986 | 220 545 à 220 586 | 153 |
+| `Relais4/2` | 458 918 / 451 491 / 539 851 | 9 284 à 9 292 | 124 |
+| `Relais4/200` | 782 735 / 670 746 / 725 853 | 18 802 à 18 866 | 518 à 519 |
+
+Sous la cible de 2 ms. Les écritures attendent le disque (une transaction chacune) ; remettre une trame à
+200 abonnés coûte environ 0,2 ms de plus qu'à 2 (verrou de chaque connexion, ajout à sa file).
+`RouteLirePoint` : avant écriture directe de l'époque puis du point (sans recopie de 64 Kio),
+142 451 / 156 170 / 182 243 ns/op et 294 437 B/op.

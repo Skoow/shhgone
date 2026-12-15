@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -64,11 +65,16 @@ type Service struct {
 	db       *sql.DB
 	depenser func(jeton []byte) error
 	now      func() time.Time
+	// Connexions des boîtes (connexion.go, relais.go).
+	tranches [nbTranches]tranche
+	cmu      sync.Mutex
+	conns    map[*connexion]struct{}
+	ferme    bool
 }
 
 // NewService : rien n'est lu ni écrit.
 func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time) *Service {
-	return &Service{db: db, depenser: depenser, now: now}
+	return &Service{db: db, depenser: depenser, now: now, conns: map[*connexion]struct{}{}}
 }
 
 // deriver : v = SHA-256(« …/verif » ‖ ecriture), boite = SHA-256(« …/id » ‖ v)[:16].

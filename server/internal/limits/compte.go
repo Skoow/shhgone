@@ -293,3 +293,120 @@ func (l *Limiter) AllowBannir() bool {
 	l.bannirHeure++
 	return true
 }
+
+// Boîtes de conversation (plan de l'étape 2 de la messagerie, décisions 15 et 26) : seaux à jetons
+// (rafale, puis tant par seconde) en mémoire seulement, par connexion (/64 ou IPv4) sous la clé
+// HMAC du jour, ou par WebSocket sans aucune clé.
+const (
+	// POST /api/boxes (création ou remplacement des lecteurs, qui ne coûte pas de jeton).
+	CreerBoiteSeconde, CreerBoiteRafale = 1, 30
+	// PUT /api/boxes/point (un point par Commit, au plus un Commit horaire par conversation active).
+	PointSeconde, PointRafale = 2, 120
+	// Dépôts et trames volatiles par WebSocket de boîtes.
+	DepotSeconde, DepotRafale = 10, 30
+	// LuSeconde, LuRafale : acquittements par WebSocket de boîtes ; chacun est une transaction de
+	// messagerie.db (une seule connexion SQLite pour tous).
+	LuSeconde, LuRafale = 20, 600
+	// ConnexionsBoitesPer64 : WebSocket de boîtes ouverts à la fois par connexion.
+	ConnexionsBoitesPer64 = 8
+)
+
+// seau : jetons restants à l'instant dernier ; zéro : plein.
+type seau struct {
+	jetons  float64
+	dernier time.Time
+}
+
+// prendre : un jeton s'il en reste, après le remplissage depuis dernier (horloge qui recule :
+// rien de gagné).
+func (b *seau) prendre(now time.Time, parSeconde, rafale float64) bool {
+	switch d := now.Sub(b.dernier); {
+	case b.dernier.IsZero():
+		b.jetons = rafale
+	case d > 0:
+		b.jetons = min(rafale, b.jetons+d.Seconds()*parSeconde)
+	}
+	b.dernier = now
+	if b.jetons < 1 {
+		return false
+	}
+	b.jetons--
+	return true
+}
+
+func (b *seau) plein(now time.Time, parSeconde, rafale float64) bool {
+	return b.jetons+now.Sub(b.dernier).Seconds()*parSeconde >= rafale
+}
+
+// oublierPleins : seaux redevenus pleins retirés (rotateLocked, à chaque minute) : la table ne
+// garde que les connexions actives.
+func oublierPleins(m map[string]*seau, now time.Time, parSeconde, rafale float64) {
+	for k, b := range m {
+		if b.plein(now, parSeconde, rafale) {
+			delete(m, k)
+		}
+	}
+}
+
+func (l *Limiter) allowSeauLocked(m map[string]*seau, ip netip.Addr, parSeconde, rafale float64) bool {
+	now := l.now()
+	l.rotateLocked(now)
+	k64, _ := l.keyLocked(ip)
+	b := m[k64]
+	if b == nil {
+		b = &seau{}
+		m[k64] = b
+	}
+	return b.prendre(now, parSeconde, rafale)
+}
+
+// AllowCreerBoite : un POST /api/boxes depuis ip, compté à l'appel ; refus : réessayer dans 1 s.
+func (l *Limiter) AllowCreerBoite(ip netip.Addr) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.allowSeauLocked(l.creerBoite, ip, CreerBoiteSeconde, CreerBoiteRafale)
+}
+
+// AllowPoint : un PUT /api/boxes/point depuis ip, compté à l'appel ; refus : réessayer dans 1 s.
+func (l *Limiter) AllowPoint(ip netip.Addr) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.allowSeauLocked(l.pointBoite, ip, PointSeconde, PointRafale)
+}
+
+// seauConnexion : seau propre à un WebSocket, sans clé ni verrou : à n'appeler que depuis la
+// goroutine qui lit ce WebSocket.
+func (l *Limiter) seauConnexion(parSeconde, rafale float64) func() bool {
+	var b seau
+	return func() bool { return b.prendre(l.now(), parSeconde, rafale) }
+}
+
+// AllowDepot : autorisation des dépôts (et trames volatiles) d'un WebSocket de boîtes, un seau
+// par WebSocket (seauConnexion).
+func (l *Limiter) AllowDepot() func() bool { return l.seauConnexion(DepotSeconde, DepotRafale) }
+
+// AllowLu : autorisation des acquittements d'un WebSocket de boîtes (seauConnexion).
+func (l *Limiter) AllowLu() func() bool { return l.seauConnexion(LuSeconde, LuRafale) }
+
+// AllowConnexionBoites : une place de WebSocket de boîtes pour la connexion de ip, au plus
+// ConnexionsBoitesPer64 à la fois ; rendre() la rend, une seule fois. Clé du jour de
+// l'ouverture : après minuit à Paris, la même connexion compte sous une autre clé (jusqu'à
+// ConnexionsBoitesPer64 de plus, le temps que les anciennes se ferment).
+func (l *Limiter) AllowConnexionBoites(ip netip.Addr) (rendre func(), ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	k64, _ := l.keyLocked(ip)
+	if l.cnxBoites[k64] >= ConnexionsBoitesPer64 {
+		return func() {}, false
+	}
+	l.cnxBoites[k64]++
+	var une sync.Once
+	return func() {
+		une.Do(func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			decr(l.cnxBoites, k64)
+		})
+	}, true
+}

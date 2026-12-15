@@ -1,0 +1,151 @@
+package boites
+
+import (
+	"encoding/binary"
+	"errors"
+)
+
+// Protocole du WebSocket des boîtes (GET /api/boxes/ws ; plan de l'étape 2 de la messagerie,
+// tâche 7) : messages binaires, entiers gros-boutistes, aucune session ni accueil.
+//
+// Client → serveur :
+//   - 0x01 abonner : n u16 ‖ n × (boite 16 ‖ lecture 32 ‖ depuis u64), 1 ≤ n ≤ MaxAbonnerParMessage ;
+//   - 0x02 déposer : id 16 ‖ ecriture 32 ‖ k u8 ‖ k × trame, 1 ≤ k ≤ MaxDepot ;
+//   - 0x03 lu : boite 16 ‖ lecture 32 ‖ rang u64 ;
+//   - 0x04 volatil : ecriture 32 ‖ trame (relayée aux abonnés en direct, jamais rangée).
+//
+// Serveur → client :
+//   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
+//   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt) ;
+//   - 0x83 refus : id ‖ code u8 (RefusBoite, RefusPleine, RefusTrame, RefusLimite ; id nul pour un 0x04) ;
+//   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
+//   - 0x85 à jour : boite (fin du rattrapage) ;
+//   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de reprise).
+const (
+	DemAbonner = 0x01
+	DemDeposer = 0x02
+	DemLu      = 0x03
+	DemVolatil = 0x04
+
+	EnrTrame            = 0x81
+	EnrAccuse           = 0x82
+	EnrRefus            = 0x83
+	EnrAbonnementRefuse = 0x84
+	EnrAJour            = 0x85
+	EnrTrou             = 0x86
+	RefusBoite          = 1
+	RefusPlein          = 2
+	RefusTrame          = 3
+	RefusLimit          = 4
+
+	// LimiteLecture : SetReadLimit du WebSocket ; plus grande demande : un dépôt de MaxDepot
+	// trames (66 290 octets).
+	LimiteLecture = 66300
+	// MaxAbonnerParMessage : abonnements par message 0x01 ; MaxAbonnements : par WebSocket.
+	MaxAbonnerParMessage = 64
+	MaxAbonnements       = 1024
+
+	tailleAbonnement = 16 + 32 + 8
+)
+
+// Codes de fermeture du WebSocket des boîtes (mêmes valeurs que ceux du salon).
+const (
+	CodeFin      = 1000 // client parti
+	CodeArret    = 1001 // arrêt du serveur, ou silence de 45 s
+	CodeInterne  = 1011 // erreur du serveur
+	CodeInvalide = 4003 // message invalide, abonnement en double ou au-delà de MaxAbonnements
+	CodeTropLent = 4006 // client qui ne lit plus
+)
+
+// ErrProtocole : message hors de la table (type inconnu, taille inexacte, message texte).
+var ErrProtocole = errors.New("boites: message invalide")
+
+// Abonnement demandé (0x01).
+type Abonnement struct {
+	Boite   [16]byte
+	Lecture [32]byte
+	Depuis  uint64
+}
+
+// Demande : un message du client lu par LireDemande ; seuls les champs de son type sont posés.
+type Demande struct {
+	Type        byte
+	Abonnements []Abonnement // 0x01
+	Depot       [16]byte     // 0x02
+	Ecriture    [32]byte     // 0x02, 0x04
+	Trames      [][]byte     // 0x02 (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
+	Boite       [16]byte     // 0x03
+	Lecture     [32]byte     // 0x03
+	Rang        uint64       // 0x03
+}
+
+// LireDemande : tailles exactes ; les en-têtes des trames sont vérifiés par Deposer et le relais.
+func LireDemande(b []byte) (Demande, error) {
+	if len(b) == 0 {
+		return Demande{}, ErrProtocole
+	}
+	d := Demande{Type: b[0]}
+	p := b[1:]
+	switch d.Type {
+	case DemAbonner:
+		if len(p) < 2 {
+			return Demande{}, ErrProtocole
+		}
+		n := int(binary.BigEndian.Uint16(p))
+		if n < 1 || n > MaxAbonnerParMessage || len(p) != 2+n*tailleAbonnement {
+			return Demande{}, ErrProtocole
+		}
+		d.Abonnements = make([]Abonnement, n)
+		for i := range d.Abonnements {
+			x := p[2+i*tailleAbonnement:]
+			d.Abonnements[i] = Abonnement{[16]byte(x), [32]byte(x[16:]), binary.BigEndian.Uint64(x[48:])}
+		}
+	case DemDeposer:
+		if len(p) < 49 {
+			return Demande{}, ErrProtocole
+		}
+		k := int(p[48])
+		if k < 1 || k > MaxDepot || len(p) != 49+k*TailleTrame {
+			return Demande{}, ErrProtocole
+		}
+		d.Depot, d.Ecriture = [16]byte(p), [32]byte(p[16:])
+		for i := range k {
+			o := 49 + i*TailleTrame
+			d.Trames = append(d.Trames, p[o:o+TailleTrame:o+TailleTrame])
+		}
+	case DemLu:
+		if len(p) != 56 {
+			return Demande{}, ErrProtocole
+		}
+		d.Boite, d.Lecture, d.Rang = [16]byte(p), [32]byte(p[16:]), binary.BigEndian.Uint64(p[48:])
+	case DemVolatil:
+		if len(p) != 32+TailleTrame {
+			return Demande{}, ErrProtocole
+		}
+		d.Ecriture, d.Trames = [32]byte(p), [][]byte{p[32:]}
+	default:
+		return Demande{}, ErrProtocole
+	}
+	return d, nil
+}
+
+// EnrTrameDe : 0x81 boite ‖ rang ‖ trame.
+func EnrTrameDe(boite [16]byte, rang uint64, trame []byte) []byte {
+	b := make([]byte, 0, 25+len(trame))
+	b = append(append(append(b, EnrTrame), boite[:]...), 0, 0, 0, 0, 0, 0, 0, 0)
+	binary.BigEndian.PutUint64(b[17:], rang)
+	return append(b, trame...)
+}
+
+// EnrAccuseDe : 0x82 id ‖ premier.
+func EnrAccuseDe(id [16]byte, premier uint64) []byte {
+	return binary.BigEndian.AppendUint64(append([]byte{EnrAccuse}, id[:]...), premier)
+}
+
+// EnrRefusDe : 0x83 id ‖ code.
+func EnrRefusDe(id [16]byte, code byte) []byte {
+	return append(append([]byte{EnrRefus}, id[:]...), code)
+}
+
+// enrBoite : 0x84, 0x85 ou 0x86 suivi de la boîte.
+func enrBoite(t byte, boite [16]byte) []byte { return append([]byte{t}, boite[:]...) }

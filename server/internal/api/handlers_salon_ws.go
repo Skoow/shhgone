@@ -36,9 +36,8 @@ const wsTotal, wsPer64, wsPer48 = 2000, 32, 64
 // mémoire par connexion). Rien de la requête n'est journalisé ni gardé ; l'adresse ne sert
 // qu'aux limites (clés HMAC).
 func (a salonAPI) salonWS(w http.ResponseWriter, r *http.Request) {
-	o := r.Header.Values("Origin")
-	hote := origineHote(a.origin)
-	if len(o) != 1 || o[0] != a.origin || hote == "" {
+	hote := origineWS(r, a.origin)
+	if hote == "" {
 		writeErr(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -75,7 +74,16 @@ func (a salonAPI) salonWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.SetReadLimit(salon.LimiteLecture)
-	_ = a.m.Servir(r.Context(), wsLien{c}, a.lim.FrameGuard(ipOf(r)))
+	_ = a.m.Servir(r.Context(), wsLien{c, salon.ErrProtocole}, a.lim.FrameGuard(ipOf(r)))
+}
+
+// origineWS : hôte de l'origine publique (origineHote) si Origin est présent une seule fois et
+// égal à origin octet pour octet ; "" sinon (403 forbidden). Salon et boîtes.
+func origineWS(r *http.Request, origin string) string {
+	if o := r.Header.Values("Origin"); len(o) != 1 || o[0] != origin {
+		return ""
+	}
+	return origineHote(origin)
 }
 
 // poigneeWS : poignée de main WebSocket (RFC 6455 §4.2.1) au moins aussi stricte que celle
@@ -128,17 +136,21 @@ func origineHote(origin string) string {
 	return u.Host
 }
 
-// wsLien : salon.Lien sur coder/websocket.
-type wsLien struct{ c *websocket.Conn }
+// wsLien : salon.Lien et boites.Lien sur coder/websocket ; texte : l'erreur d'un message texte
+// (salon.ErrProtocole ou boites.ErrProtocole, 4003).
+type wsLien struct {
+	c     *websocket.Conn
+	texte error
+}
 
-// Lire : message binaire suivant ; un message texte rend salon.ErrProtocole (4003).
+// Lire : message binaire suivant ; un message texte rend l.texte.
 func (l wsLien) Lire(ctx context.Context) ([]byte, error) {
 	t, b, err := l.c.Read(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if t != websocket.MessageBinary {
-		return nil, salon.ErrProtocole
+		return nil, l.texte
 	}
 	return b, nil
 }

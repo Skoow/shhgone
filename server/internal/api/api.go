@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -402,6 +403,9 @@ type Salons struct {
 	// Annuaire : annuaire de la messagerie (SHH_COMPTES=1, sur comptes.db) ; nil, ou sans
 	// Comptes : aucune route /api/directory/* (même 404 qu'une route inconnue).
 	Annuaire *annuaire.Service
+	// Boites : boîtes de conversation (SHH_COMPTES=1, messagerie.db) ; nil, ou sans Comptes :
+	// aucune route /api/boxes* (même 404 qu'une route inconnue).
+	Boites   *boites.Service
 	Paiement *paiement.Service
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
 	Apps Apps
@@ -455,6 +459,9 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 		compteAPI{server: s, c: sal.Comptes}.routes(api)
 		if sal.Annuaire != nil {
 			annuaireAPI{server: s, c: sal.Comptes, a: sal.Annuaire}.routes(api)
+		}
+		if sal.Boites != nil {
+			boitesAPI{server: s, b: sal.Boites, origin: sal.Origin}.routes(api)
 		}
 	}
 	if sal.Paiement != nil {
@@ -550,13 +557,14 @@ func (s *server) guard(next http.Handler) http.Handler {
 
 // mesurer (tableau de bord, D42-57) : réponses 5xx comptées (un entier, sans route ni
 // adresse) ; une 503 (busy, gratuit_sature, frozen, maintenance : refus de capacité ou décision
-// de l'exploitant) est comptée à part, jamais comme une erreur serveur (ROBUSTESSE-5) et temps de réponse des requêtes courtes notés (usage.Latences). Le WebSocket du
-// salon n'est pas enveloppé : sa mise à niveau prend la connexion du ResponseWriter d'origine.
+// de l'exploitant) est comptée à part, jamais comme une erreur serveur (ROBUSTESSE-5) et temps de réponse des requêtes courtes notés (usage.Latences). Les WebSocket
+// (salon, boîtes) ne sont pas enveloppés : leur mise à niveau prend la connexion du ResponseWriter
+// d'origine.
 // Les flux longs (segments, surveillances) sont comptés pour leurs erreurs, pas pour leur
 // durée, qui dépend du débit ou de l'attente du client.
 func (s *server) mesurer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/rooms/ws" {
+		if r.URL.Path == "/api/rooms/ws" || r.URL.Path == "/api/boxes/ws" {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -33,7 +33,7 @@ type envCompte struct {
 // adresse IP comme rp.id).
 const origineCompte = "http://localhost:8080"
 
-func ceremoniesTest(t *testing.T) *compte.Ceremonies {
+func ceremoniesTest(t testing.TB) *compte.Ceremonies {
 	t.Helper()
 	wa, err := compte.NouvellesCeremonies(origineCompte, nil)
 	if err != nil {
@@ -42,7 +42,7 @@ func ceremoniesTest(t *testing.T) *compte.Ceremonies {
 	return wa
 }
 
-func newEnvCompte(t *testing.T) envCompte {
+func newEnvCompte(t testing.TB) envCompte {
 	t.Helper()
 	e := newEnv(t, false, nil)
 	db, err := compte.OuvrirBase(filepath.Join(e.dir, "comptes.db"))

@@ -382,9 +382,12 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	l.AllowEcritureCoffre(h)
 	l.AllowAjoutPasskey(h)
 	l.AllowPseudoVerifier(h[:])
+	l.AllowCreerBoite(a)
+	l.AllowPoint(a)
+	l.AllowConnexionBoites(a)
 	reperes := []string{string(h[:]), hex.EncodeToString(h[:]), "2001:db8:1:2", "2001:db8:1::"}
 	v := reflect.ValueOf(l).Elem()
-	for _, n := range mapsCompte {
+	for _, n := range append(mapsCompte, "creerBoite", "pointBoite", "cnxBoites") {
 		it := v.FieldByName(n).MapRange()
 		for it.Next() {
 			k := it.Key().String()
