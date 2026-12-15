@@ -36,7 +36,9 @@ Les décisions encore ouvertes sont posées au propriétaire avant tout dévelop
     copie du salon.
 
 Étape 2 de la messagerie : limites laissées par l'étape 1 (bibliothèque `web/src/contacts/contacts.ts`, tâche 8),
-chacune avec sa correction prévue :
+chacune avec sa correction prévue. [x] : levée par l'étape 2 (plan `docs/superpowers/plans/2026-12-15-messagerie-etape2-transport.md`,
+preuve de bout en bout `web/e2e/transport.test.ts`) ; les autres restent au plan B (groupes, plusieurs appareils)
+ou à l'étape indiquée :
 - Jetons émis juste avant d'être dépensés : le serveur peut relier une recherche ou une demande au compte par
   l'heure (et l'IP), comme l'écart S16 des offres. Correction : lot obtenu à une heure tirée au hasard, gardé
   chiffré sur l'appareil, dépensé plus tard.
@@ -46,7 +48,8 @@ chacune avec sa correction prévue :
   émission et dépense. Décidé par le propriétaire le 15 décembre (choix A) : clé de l'annuaire épinglée
   (apps, coffre privé), clés vues gardées sur l'appareil, et une autre clé pour un jour déjà vu acceptée seulement
   avec une annonce de restauration signée par une clé gardée hors du serveur.
-- Plusieurs onglets ou appareils : chaque `inscrireAnnuaire` remplace les KeyPackages du serveur ; une demande faite
+- Plusieurs onglets ou appareils (onglets : [x] étape 2, un seul onglet tient la messagerie, état gardé ;
+  appareils : plan B, KeyPackages par appareil) : chaque `inscrireAnnuaire` remplace les KeyPackages du serveur ; une demande faite
   sur le KeyPackage d'un autre onglet échoue à `rejoindre` ici. Atténué dès l'étape 1 : un Welcome refusé n'est
   plus acquitté (il effaçait le dépôt) ; il est laissé à la purge des 30 jours et l'onglet qui a le KeyPackage peut
   encore l'ouvrir. Revers (important, avant toute ouverture au public) : un dépôt au Welcome de pacotille reste lui aussi 30 jours, et `/read` rend toujours les 32 plus anciens ; un seul compte (20 jetons de demande par jour) remplit le lot en 2 jours et cache toutes les vraies demandes suivantes, tant qu'il en redépose. Correction : un curseur sur `/read` (lire après `{jour, n}`, le client lit tant que le lot revient plein) et l'acquittement d'un Welcome refusé dès que son jour de dépôt est plus ancien que la veille.
@@ -58,11 +61,13 @@ chacune avec sa correction prévue :
 - Contact ajouté par QR (tâche 10 de l'étape 2) : son pseudo n'est pas vérifié (le QR ne porte pas d'entrée
   d'annuaire signée) ; l'écran le montre comme contact sans pseudo. Correction : le profil de B porte son entrée
   d'annuaire signée, vérifiée par A.
-- L'expéditeur n'écrit rien dans son coffre : après l'acceptation par B, A n'a pas B dans `contacts` tant que le
+- [x] (étape 2, tâche 10 : profil de B par la conversation, contact écrit chez A, QR « vérifié » des deux côtés)
+  L'expéditeur n'écrit rien dans son coffre : après l'acceptation par B, A n'a pas B dans `contacts` tant que le
   transport de l'étape 2 n'existe pas ; la vérification par QR est à sens unique (celui qui scanne n'est jamais
   marqué « vérifié »). Correction : réponse d'acceptation par la conversation (étape 2), contact écrit des deux
   côtés, et QR scanné noté « vérifié » chez celui qui scanne.
-- Obligations T2 pour l'étape 2 : chaque feuille d'un UpdatePath et chaque proposition Add ou Update passe par
+- [x] (étape 2 : `certificat_attendu` sur chaque UpdatePath, mise à jour de B juste après son profil, KeyPackages
+  et dernier recours refaits après 10 décisions) Obligations T2 pour l'étape 2 : chaque feuille d'un UpdatePath et chaque proposition Add ou Update passe par
   `certificat_attendu` ; rotation du KeyPackage de dernier recours ; une mise à jour de soi (self-update) tôt
   après l'entrée dans la conversation.
 - Clé de demandes statique : pas de confidentialité persistante des demandes (qui obtient un jour la graine
@@ -73,10 +78,12 @@ chacune avec sa correction prévue :
   jeton de demande, au moment d'envoyer ; l'appareil republie sa réserve quand elle baisse.
 - Relève d'un seul lot : les demandes pas encore tranchées n'étant pas acquittées, au-delà d'un lot les plus
   récentes restent cachées jusqu'aux décisions. Correction : relire après acquittement, ou pagination côté serveur.
-- État de l'appareil en mémoire seulement (identité d'appareil et clés privées des KeyPackages, conversations,
+- [x] (étape 2, tâche 8, sauf les jetons, toujours en mémoire : point des jetons plus haut) État de l'appareil en
+  mémoire seulement (identité d'appareil et clés privées des KeyPackages, conversations,
   jetons, empreintes vues) : une page rechargée republie des KeyPackages neufs et perd les demandes faites pour les
   anciens. Correction : état chiffré sur l'appareil (clé non extractible), comme la session du compte.
-- Après un rechargement, deux contacts ne peuvent pas refaire leur conversation : la demande arrive d'une `IK` déjà
+- [x] (étape 2 : état MLS gardé, retour par le point de reprise) Après un rechargement, deux contacts ne peuvent pas
+  refaire leur conversation : la demande arrive d'une `IK` déjà
   contact, jetée comme « déjà vue ». Correction : état MLS gardé (point précédent) et, pour un changement
   d'appareil, une reprise prévue par la conception (pas une nouvelle demande).
 - Demandes croisées (chacun envoie avant d'avoir vu celle de l'autre) : deux groupes, l'un des deux côtés garde le
@@ -86,12 +93,15 @@ chacune avec sa correction prévue :
   ou par « Annuler la demande ».
 
 ## 4. Exigences tirées des enquêtes (primordial)
-- Aucun message perdu : accusé de dépôt, renvoi automatique, état « pas encore remis ».
-- État MLS qui reprend après une coupure, prouvé par un test qui tue l'app pendant un commit.
+- [x] Aucun message perdu : accusé de dépôt, renvoi automatique, état « pas encore remis » (étape 2 ;
+  `web/e2e/transport.test.ts`, `web/src/messagerie/transport.test.ts`).
+- [x] État MLS qui reprend après une coupure, prouvé par un test qui tue l'app pendant un commit (étape 2 :
+  coupures (b) et (c) dans `web/e2e/transport.test.ts`, (a) et (d) dans `web/src/messagerie/conversations.test.ts`).
 - Délai des notifications mesuré sur de vrais téléphones avant la sortie.
 - Premier contact en un geste ; vérification du code proposée après, jamais exigée avant.
 - Socle complet à la sortie : réponses, réactions, modifier, supprimer pour tous, recherche locale, appels.
-- Test bloquant contre la rétrogradation (aucune suite MLS autre que 0x004E).
+- [x] Test bloquant contre la rétrogradation (aucune suite MLS autre que 0x004E) : moteur
+  (`engine/salon/tests/compte_mls.rs`) et bout en bout (`web/e2e/transport.test.ts`, vecteur `retrogradation-v1.json`).
 - Serveur dimensionné pour un pic d'inscriptions, avec une file d'attente lisible.
 
 ## 5. Décisions à prendre ensemble avant de développer
@@ -300,3 +310,26 @@ Fonctions retenues par le propriétaire (15 décembre 2026), aucune étape de pl
     ou Face ID) ; rien de nouveau côté serveur ;
   - badge « vérifié » : un seul (« personne connue, compte authentique ») ; comment l'obtenir : à voir plus tard.
 - Salon vocal de groupe (on entre, on est en vocal ; on sort librement) : intéressant, à voir.
+
+## Limites revues par le propriétaire (15 décembre 2026)
+
+Principe : aucune limite là où rien n'est consommé ; on garde seulement ce qui protège le disque, la vie privée
+ou les utilisateurs contre le spam.
+
+- Demandes de contact (et QR) : 50 par jour (au lieu de 20).
+- Recherche de pseudo : une recherche complète (toutes les lettres tapées pendant 2 minutes, suggestions
+  comprises) compte pour 1 ; 100 par jour (au lieu de 30 recherches).
+- Messages en attente pour un contact hors ligne : 16 Mo de texte par conversation gardés (photos et vocaux à
+  part, par fichiers) ; jamais de message jeté en silence. Garde 30 jours d'un message non remis ; le minuteur
+  de la conversation compte à partir de la lecture.
+- Connexions de messagerie par adresse : 500 (au lieu de 8 : bureaux, écoles).
+- Retirées : accusés de lecture (un accusé déjà connu est ignoré en mémoire), création de conversation par
+  seconde (déjà payée par un jeton), appels par heure, vocaux de salon par heure (disque protégé par la limite
+  globale), écritures de l'annuaire par heure.
+- Boîte effacée seulement si personne ne l'a ouverte depuis 13 mois (toute ouverture de l'app compte, pas
+  seulement un message) ; sinon une conversation gardée ne pourrait plus reprendre.
+- Ajout de passkeys : 5 par jour (au lieu de 10 par heure).
+- Échecs de connexion : limite gardée (20 par heure), avec un message clair sur la cause et un nouvel essai
+  possible tout de suite sous la limite.
+- Coffre : petit fichier chiffré (contacts, réglages, une clé par conversation), jamais de messages ni de
+  fichiers ; contenu et taille à revoir ensemble.
