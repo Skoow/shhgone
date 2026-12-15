@@ -326,7 +326,7 @@ version_attendue() { # <fichier source> <constante>
 controle_bases() { # écrit un problème par ligne
 	local nom src cst f v attendu ext m
 	for nom in shares:server/internal/store/store.go:SchemaVersion comptes:server/internal/compte/base.go:VersionBase \
-		paiements:server/internal/paiement/base.go:VersionBase; do
+		paiements:server/internal/paiement/base.go:VersionBase messagerie:server/internal/boites/base.go:VersionBase; do
 		IFS=: read -r nom src cst <<<"$nom"
 		f=$donnees/data/$nom.db
 		[ -e "$f" ] || continue

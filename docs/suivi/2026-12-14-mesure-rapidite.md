@@ -298,3 +298,22 @@ le disque).
 Les écritures sont dominées par l'attente du disque (une transaction chacune). Le point de reprise
 dans la ligne de la boîte ne coûte qu'environ 10 % au dépôt : SQLite réécrit en place la ligne de
 même taille et ne touche pas les pages de débordement inchangées.
+
+## 15. Messagerie, étape 2, tâche 7 : compte des trames gardées (boîte presque pleine)
+
+Avant : chaque dépôt comptait les trames gardées de la boîte (`count(*)`, jusqu'à 4 096 lignes de
+4 140 octets parcourues). Après : les trames gardées forment un suffixe des rangs (les lues sont
+effacées par le début, la purge par jour croissant), comptées par `rang − min(rang) + 1`, lu dans
+l'index de la clé primaire (`TestPleineApresPurge`, `TestBoitePleine`).
+`go test -run '^$' -bench 'DeposerPresquePleine|BenchmarkDeposer$' -benchmem -count 3 ./internal/boites/`,
+même machine que la section 14 ; `DeposerPresquePleine` : une trame déposée dans une boîte de 4 000
+trames gardées (acquittement de la plus ancienne hors mesure).
+
+| Banc | ns/op avant (3 mesures) | ns/op après (3 mesures) | allocs/op avant → après |
+|---|---|---|---:|
+| `DeposerPresquePleine` | 586 421 / 572 417 / 584 028 | 465 201 / 524 217 / 402 723 | 113 → 116 |
+| `Deposer/1` (boîtes de 0 à 4 096 trames) | 462 581 / 536 231 / 488 555 | 408 081 / 426 193 / 412 578 | 113 → 116 |
+| `Deposer/16` | 1 220 427 / 1 005 575 / 988 738 | 990 733 / 1 065 785 / 999 649 | 176 → 179 |
+
+L'attente du disque domine toujours (une transaction par dépôt) ; le parcours retiré coûtait
+environ 0,1 ms par dépôt dans une boîte presque pleine.

@@ -137,3 +137,30 @@ func BenchmarkPurger(bm *testing.B) {
 		}
 	}
 }
+
+// Dépôt d'une trame dans une boîte presque pleine (MaxTrames − 96 trames gardées) : le compte
+// des trames gardées ne doit pas les parcourir. Chaque dépôt est suivi, hors mesure, d'un
+// acquittement de la plus ancienne (la boîte reste presque pleine).
+func BenchmarkDeposerPresquePleine(bm *testing.B) {
+	b := nouveauBanc(bm)
+	l := alea32()
+	e, id := b.boite(bm, l)
+	const gardees = MaxTrames - 96
+	for range gardees / MaxDepot {
+		b.deposer(bm, e, trames(MaxDepot))
+	}
+	t := trames(1)
+	bm.ResetTimer()
+	for i := range bm.N {
+		var d [16]byte
+		rand.Read(d[:])
+		if _, err := b.s.Deposer(e, d, t); err != nil {
+			bm.Fatal(err)
+		}
+		bm.StopTimer()
+		if err := b.s.Acquitter(id, l, uint64(i+1)); err != nil {
+			bm.Fatal(err)
+		}
+		bm.StartTimer()
+	}
+}

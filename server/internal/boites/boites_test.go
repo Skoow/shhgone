@@ -422,6 +422,59 @@ func TestBoitePleine(t *testing.T) {
 	}
 }
 
+// Les trames effacées par l'âge (les plus anciennes) rendent leur place, comme les trames lues.
+func TestPleineApresPurge(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	for range MaxTrames/MaxDepot - 1 {
+		b.deposer(t, e, trames(MaxDepot))
+	}
+	b.clk.Add(24 * time.Hour)
+	b.deposer(t, e, trames(MaxDepot))
+	if _, err := b.s.Deposer(e, [16]byte{1}, trames(1)); !errors.Is(err, ErrPleine) {
+		t.Fatal(err)
+	}
+	b.clk.Add(29 * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.rangs(t, id); len(r) != MaxDepot {
+		t.Fatal(len(r))
+	}
+	for range MaxTrames/MaxDepot - 1 {
+		b.deposer(t, e, trames(MaxDepot))
+	}
+	if _, err := b.s.Deposer(e, [16]byte{1}, trames(1)); !errors.Is(err, ErrPleine) {
+		t.Fatal(err)
+	}
+}
+
+// Boîte effacée par la purge entre la vérification de Creer (boîte vue : aucun jeton dépensé) et
+// sa transaction : rien n'est recréé sans jeton, ErrReessayer (le client refait, et dépense alors
+// un jeton).
+func TestCreerCourseAvecPurge(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, _ := b.boite(t, l)
+	b.clk.Add(JoursVide * 24 * time.Hour)
+	crochetCreer = func() {
+		if err := b.s.Purger(b.clk.Now()); err != nil {
+			t.Error(err)
+		}
+	}
+	defer func() { crochetCreer = nil }()
+	if _, err := b.s.Creer(e, [][32]byte{l}, nil); !errors.Is(err, ErrReessayer) {
+		t.Fatal(err)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM boites`); n != 0 || len(b.depenses) != 1 {
+		t.Fatal("boîte recréée sans jeton", n, b.depenses)
+	}
+	crochetCreer = nil
+	if _, err := b.s.Creer(e, [][32]byte{l}, jeton()); err != nil || len(b.depenses) != 2 {
+		t.Fatal(err, b.depenses)
+	}
+}
+
 // Une trame est effacée quand tous les lecteurs l'ont acquittée.
 func TestEffaceQuandTousOntLu(t *testing.T) {
 	b := nouveauBanc(t)

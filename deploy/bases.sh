@@ -25,7 +25,11 @@
 # copie sur écriture, des blocs anciens peuvent rester (le volume reste chiffré). Une base remise
 # perd tout ce qui a été écrit entre la mise à jour et le retour arrière.
 
-# Bases du dossier de données, dans l'ordre de la copie.
+# Bases du dossier de données, dans l'ordre de la copie. messagerie.db n'est jamais copiée : ses
+# trames ne vivent que 30 jours, copies comprises (décision 11 de l'étape 2 de la messagerie), et
+# elle n'est jamais sauvegardée (sauvegarder.sh). Limite : après une montée de son schéma (aucune
+# encore, version 1), une image plus ancienne refuserait de l'ouvrir ; la première montée devra
+# dire quoi faire au retour arrière.
 BASES_NOMS=(shares comptes paiements)
 
 # _base_sql <base> <arguments de sqlite3…> : sqlite3 sous le compte propriétaire de la base (ses

@@ -26,11 +26,13 @@ moi=$(id -u):$(id -g)
 
 # Copie du dépôt (scripts, compose.yaml, versions des schémas) : .release y est écrit.
 depot=$w/depot
-mkdir -p "$depot/deploy" "$depot/server/internal/store" "$depot/server/internal/compte" "$depot/server/internal/paiement"
+mkdir -p "$depot/deploy" "$depot/server/internal/store" "$depot/server/internal/compte" "$depot/server/internal/paiement" \
+	"$depot/server/internal/boites"
 cp "$here"/integrite.sh "$here"/courriel.sh "$here"/lire-env.sh "$here"/journaux.sh "$here"/compose.yaml "$depot/deploy/"
 printf 'package store\n\nconst SchemaVersion = 4\n' >"$depot/server/internal/store/store.go"
 printf 'package compte\n\nconst VersionBase = 5\n' >"$depot/server/internal/compte/base.go"
 printf 'package paiement\n\nconst VersionBase = 4\n' >"$depot/server/internal/paiement/base.go"
+printf 'package boites\n\nconst VersionBase = 1\n' >"$depot/server/internal/boites/base.go"
 D=sha256:$(printf 'a%.0s' {1..64})
 printf '%s\n' "$D" >"$depot/deploy/.release"
 CADDY=$(grep -m1 -oE 'caddy:[0-9.]+@sha256:[0-9a-f]{64}' "$here/compose.yaml")
@@ -69,6 +71,7 @@ base() { # <fichier> <version>
 }
 base "$r/srv/shhdrop/data/comptes.db" 5
 base "$r/srv/shhdrop/data/shares.db" 4
+base "$r/srv/shhdrop/data/messagerie.db" 1
 chmod 0700 "$r/srv/shhdrop/data" "$r/srv/shhdrop/caddy"
 # /proc : le serveur (/shhdrop) a comptes.db ouverte en écriture : normal.
 proc=$w/proc
@@ -419,6 +422,8 @@ printf 'c1\nc2\n' >"$w/docker-ps"
 # 8. Bases de données : version, droits, autre programme en écriture.
 base "$r/srv/shhdrop/data/comptes.db" 3
 chmod 0644 "$r/srv/shhdrop/data/shares.db"
+base "$r/srv/shhdrop/data/messagerie.db" 2
+chmod 0640 "$r/srv/shhdrop/data/messagerie.db"
 mkdir -p "$proc/200/fd" "$proc/200/fdinfo"
 ln -s /usr/bin/python3 "$proc/200/exe"
 ln -s /srv/shhdrop/data/shares.db "$proc/200/fd/5"
@@ -426,9 +431,12 @@ printf 'flags:\t0100002\n' >"$proc/200/fdinfo/5"
 lance bases verifier
 grep -qF "base comptes.db : version du schéma 3 au lieu de 5" "$w/bases.mail" || ko "bases : version non signalée"
 grep -qF "base shares.db : propriétaire ou droits inattendus" "$w/bases.mail" || ko "bases : droits non signalés"
+grep -qF "base messagerie.db : version du schéma 2 au lieu de 1" "$w/bases.mail" || ko "bases : version de messagerie.db non signalée"
+grep -qF "base messagerie.db : propriétaire ou droits inattendus" "$w/bases.mail" || ko "bases : droits de messagerie.db non signalés"
 grep -qF "base shares.db : ouverte en écriture par un autre programme que le serveur (/usr/bin/python3)" "$w/bases.mail" || ko "bases : écrivain non signalé"
 base "$r/srv/shhdrop/data/comptes.db" 5
 chmod 0600 "$r/srv/shhdrop/data/shares.db"
+base "$r/srv/shhdrop/data/messagerie.db" 1
 rm -rf "$proc/200"
 # ecrivains_peu_de_commandes (A13, B4 de l'exercice) : un processus aux nombreux descripteurs
 # (aucun sur une base) ne lance pas une commande par descripteur (chaque commande remplit le

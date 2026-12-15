@@ -7,6 +7,7 @@
 package boites
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
@@ -43,7 +44,13 @@ var (
 	ErrPleine = errors.New("boite_pleine")
 	// ErrPerime : point d'une époque inférieure ou égale à celle du point gardé.
 	ErrPerime = errors.New("point_perime")
+	// ErrReessayer : boîte effacée par la purge pendant Creer ; rien n'est créé, à refaire.
+	ErrReessayer = compte.ErrBusy
 )
+
+// crochetCreer : tests seulement (purge entre la vérification de Creer et sa transaction) ; nil
+// en production.
+var crochetCreer func()
 
 // Trame : une trame gardée et son rang.
 type Trame struct {
@@ -100,7 +107,8 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 // jeton « demande » dépensé avant la création (bases distinctes : création ratée après la dépense,
 // jeton perdu, décision 25). Boîte existante : lecteurs remplacés, jeton ni lu ni dépensé ; un
 // lecteur gardé garde son curseur, un nouveau part du dernier rang. Refus : 0 ou plus de
-// MaxLecteurs lecteurs (ErrRequete) ; erreur de depenser.
+// MaxLecteurs lecteurs (ErrRequete) ; erreur de depenser ; boîte vue puis effacée par la purge
+// avant la transaction (ErrReessayer : jamais recréée sans jeton).
 func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, error) {
 	if len(ls) < 1 || len(ls) > MaxLecteurs {
 		return [16]byte{}, ErrRequete
@@ -108,22 +116,31 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 	v, id := deriver(e)
 	var g []byte
 	err := s.db.QueryRow(`SELECT v FROM boites WHERE boite=?`, id[:]).Scan(&g)
+	existait := true
 	switch err := verifie(v, g, err); {
 	case errors.Is(err, ErrBoite):
 		if err := s.depenser(jeton); err != nil {
 			return [16]byte{}, err
 		}
+		existait = false
 	case err != nil:
 		return [16]byte{}, err
 	}
+	if crochetCreer != nil {
+		crochetCreer()
+	}
 	j := s.jour()
 	err = s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO boites(boite, v, cree, dernier, rang, trou, epoque)
-			VALUES(?,?,?,?,0,0,0)`, id[:], v[:], j, j); err != nil {
+		r, err := tx.Exec(`INSERT OR IGNORE INTO boites(boite, v, cree, dernier, rang, trou, epoque)
+			VALUES(?,?,?,?,0,0,0)`, id[:], v[:], j, j)
+		if err != nil {
 			return err
 		}
+		if n, err := r.RowsAffected(); err != nil || n == 1 && existait {
+			return cmp.Or(err, ErrReessayer)
+		}
 		var rang int64
-		err := tx.QueryRow(`SELECT v, rang FROM boites WHERE boite=?`, id[:]).Scan(&g, &rang)
+		err = tx.QueryRow(`SELECT v, rang FROM boites WHERE boite=?`, id[:]).Scan(&g, &rang)
 		if err := verifie(v, g, err); err != nil {
 			return err
 		}
@@ -190,8 +207,10 @@ func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
+		// Trames gardées : un suffixe des rangs (lues effacées par le début, purge par jour
+		// croissant), compté par l'index sans les parcourir.
 		var gardees int64
-		if err := tx.QueryRow(`SELECT count(*) FROM trames WHERE boite=?`, id[:]).Scan(&gardees); err != nil {
+		if err := tx.QueryRow(`SELECT coalesce(?1 - min(rang) + 1, 0) FROM trames WHERE boite=?2`, rang, id[:]).Scan(&gardees); err != nil {
 			return err
 		}
 		if gardees+n > MaxTrames {
