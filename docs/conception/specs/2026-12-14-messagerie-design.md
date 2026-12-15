@@ -257,7 +257,7 @@ trame : dans une conversation à deux, il sait donc lequel des deux appareils é
 Une boîte est créée juste avant le dépôt de la demande qu'elle accompagne : par l'heure et l'IP en mémoire, un
 serveur malveillant peut relier cette boîte à la boîte de demandes du destinataire. Pour les comptes : jamais de
 session sur la connexion des boîtes. (Corrigé le 15 décembre, plan de l'étape 2, décision 27 : « ne voit pas qui
-écrit » était faux ; à valider par le propriétaire.)
+écrit » était faux ; validé par le propriétaire le 15 décembre.)
 
 ## 12. Offres et paiement
 

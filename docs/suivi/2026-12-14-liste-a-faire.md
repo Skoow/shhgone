@@ -234,3 +234,24 @@ Caddy (15 décembre) : l'image officielle 2.11.9 (la dernière) est compilée av
 de service, aucune lecture de données. Décision du propriétaire : on attend la prochaine version officielle, sans
 exception ajoutée ; la monter dès sa sortie. Repli si elle tarde : compiler Caddy 2.11.9 avec un Go à jour dans la
 CI, image signée et vérifiée comme celle du serveur (3 à 5 h).
+
+Réponses du propriétaire (15 décembre 2026) :
+
+| Sujet | Décision |
+|---|---|
+| Durée de vie des messages | Cachée au serveur : le minuteur va dans la partie chiffrée de la trame `SHC4`. |
+| Verrou | Au choix : verrou de l'ouverture de l'app par code ou Face ID / empreinte ; verrou d'une conversation ou d'un salon précis (code ou Face ID) ; conversations cachées derrière un compte secret. Pas de verrou forcé après 60 min dans l'app. |
+| Notifications du site | Aucune quand le site est fermé (aucun service de notification du navigateur) ; seulement site ouvert. Apps : notifications vides. |
+| Ce que voit le serveur (§11) | Phrase corrigée validée. |
+| Règle du projet | L'appareil garde l'état chiffré des conversations de la messagerie (ajouté aux règles). |
+
+Consignes du propriétaire (15 décembre 2026), pour toute la suite :
+- L'app doit être aussi fluide qu'une app concurrente : penser chaque mécanisme (accepter, refuser, ajouter,
+  suggestions, vocaux), animations fluides là où c'est possible, design propre à Shhgone, UI et UX soignées.
+- Chaque choix orienté sécurité et surtout confidentialité.
+- Beaucoup d'options de confidentialité au choix de chacun (activer, désactiver) : être trouvable ou non, pas
+  d'appels entre telle et telle heure, ajout aux groupes automatique / sur demande / par mes contacts seulement,
+  etc. Ne jamais faire moins bien que les concurrents (recherche « Confidentialité et fonctions phares »).
+- Au moins 4 ou 5 vraies fonctions phares nouvelles, utiles, pour se démarquer (pas des stickers ni des thèmes).
+- Nouvelle page d'accueil tournée vers la messagerie, qui met en avant la confidentialité face aux autres apps,
+  crédible (comparaison objective et vérifiable).
