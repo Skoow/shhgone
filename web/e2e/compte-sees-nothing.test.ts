@@ -21,7 +21,8 @@
 // On fouille ensuite, en octets bruts, base64url/base64 et hex : le dossier de données, stdout et
 // stderr, chaque requête et chaque réponse (site et tableau de bord), la mémoire du processus.
 // Chaque fouille a son témoin (un repère qu'on sait présent, retrouvé).
-import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
+import { createPrivateKey, createPublicKey, hkdfSync, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { b64u, unb64u, utf8 } from "../src/engine/pure";
@@ -61,6 +62,12 @@ const TEXTE_D = "MessageRepereDz7 de D";
 /** Seules routes de l'annuaire qui portent la session (écriture de l'entrée, KeyPackages, jetons). */
 const ECRITURE_ANNUAIRE = /^\/api\/directory\/(entry|keypackages|tokens)$/;
 const octets = (label: string, b: Uint8Array) => needle(label, b as Bytes);
+/**
+ * Clé tirée de `S_conv` comme le moteur (engine/salon/src/transport.rs, `cles_boite` : HKDF-SHA-256
+ * sans sel, 32 octets) : `k_trame` (« shhgone/v1/boite/trame ») et `k_point` (« …/point »), qui ne
+ * sortent jamais du moteur ; refaites ici pour les chercher.
+ */
+const cleBoite = (sConv: Uint8Array, info: "trame" | "point") => new Uint8Array(hkdfSync("sha256", sConv, new Uint8Array(0), `shhgone/v1/boite/${info}`, 32)) as Bytes;
 
 /** Champ `k` du coffre privé tel que le coffre l'écrit (`"k":[…]`), retrouvé dans son JSON. */
 function formeCoffre(v: CoffrePrive, k: "contacts" | "refuses" | "bloques"): string {
@@ -249,7 +256,17 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     await vi.waitFor(() => expect([C.recus, D.recus]).toEqual([[TEXTE_D], [TEXTE_C]]), { timeout: 30_000 });
     const sConv = C.coffre.valeur.conversations![0]!.sConv;
     expect(D.coffre.valeur.conversations).toEqual([{ ik: hex(recue!.ik), sConv }]);
-    contacts.push(octets("S_conv de C et D", Buffer.from(sConv, "hex")), needle("message de C", TEXTE_C), needle("message de D", TEXTE_D));
+    // Témoin de la dérivation : un cas de transport-v1.json (sinon une fouille vide passerait).
+    const v = (JSON.parse(readFileSync(new URL("../../engine/vectors/transport-v1.json", import.meta.url), "utf8")) as { boites: { s_conv: string; k_trame: string; k_point: string }[] }).boites[0]!;
+    expect([hex(cleBoite(Buffer.from(v.s_conv, "hex"), "trame")), hex(cleBoite(Buffer.from(v.s_conv, "hex"), "point"))]).toEqual([v.k_trame, v.k_point]);
+    const s = Buffer.from(sConv, "hex");
+    contacts.push(
+      octets("S_conv de C et D", s),
+      octets("k_trame de C et D", cleBoite(s, "trame")),
+      octets("k_point de C et D", cleBoite(s, "point")),
+      needle("message de C", TEXTE_C),
+      needle("message de D", TEXTE_D),
+    );
     comptesCD.push(octets("IK de C", recue!.ik), octets("IK de D", ficheD.ik), ...[C, D].flatMap(({ compte: c }) => [octets(`h de ${c.pseudo}`, c.h), needle(`pseudo de ${c.pseudo}`, c.pseudo), needle(`pseudo de ${c.pseudo} (minuscules)`, c.pseudo.toLowerCase())]));
     await E.x.envoyerDemande((await E.x.chercher(PSEUDO_D))!, "");
     const [premiere] = await D.x.releverDemandes();
@@ -406,7 +423,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(routes.some(({ r, chemin }) => /^\/api\/requests\/[^/]+$/.test(chemin) && r.body.length === 16_384)).toBe(true);
     expect(routes.some(({ r, chemin }) => chemin === "/api/directory/tokens" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
     // Repères des contacts (C, D, E : graine, clé d'appareil, QR ; QR scanné, message, contacts, refus, blocages) fouillés avec jamaisRecus.
-    expect(contacts).toHaveLength(18);
+    expect(contacts).toHaveLength(20);
   });
 
   it("boîtes, ligne « Connexion d'un appareil » : routes et WebSocket des boîtes sans session ; ni IK, ni h, ni pseudo, ni S_conv, ni clé, ni texte ; toute trame 4 140 o, tout point 65 536 o", () => {
