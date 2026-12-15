@@ -1,0 +1,276 @@
+// Trame `SHC4` des boîtes de conversation (plan de l'étape 2, tâche 2 ; conception messagerie
+// 2026-12-14 §8). Vecteurs communs : engine/vectors/shc4-v1.json, écrits par le test unitaire
+// `trame4::tests::vecteurs_ecrits` (SHH_GEN_TRANSPORT=1 : la forme à nonce donné est interne).
+// Ici, chaque trame du fichier est refaite par une formule écrite à part (XChaCha20-Poly1305 de
+// RustCrypto appelé directement) et chaque refus est parcouru, couche comprise.
+use chacha20poly1305::aead::{AeadInPlace, KeyInit};
+use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use serde_json::Value;
+use shhdrop_core::kdf::sha256;
+use shhdrop_core::{KLien, KMdp};
+use shhdrop_salon::{
+    ClesBoite, EN_TETE_CONTROLE, EN_TETE4_CONTROLE, EnTete4, MAX_MLS, Minuteur, cles_boite,
+    cles_salon, lire_en_tete4, ouvrir4, sceller, sceller_controle4, sceller4,
+};
+
+const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/shc4-v1.json");
+
+const MINUTEURS: [Minuteur; 6] = [
+    Minuteur::Controle,
+    Minuteur::DesLu,
+    Minuteur::CinqMinutes,
+    Minuteur::UneHeure,
+    Minuteur::UnJour,
+    Minuteur::SeptJours,
+];
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).expect("hex"))
+        .collect()
+}
+
+fn s(v: &Value) -> &str {
+    v.as_str().expect("chaîne")
+}
+
+fn cles(label: &str) -> ClesBoite {
+    cles_boite(&sha256(format!("test/trame4/{label}").as_bytes()))
+}
+
+/// En-têtes valides : contrôle (jamais volatil) et chaque minuteur, volatil ou non.
+fn en_tetes() -> Vec<EnTete4> {
+    let mut v = vec![EN_TETE4_CONTROLE];
+    for &minuteur in &MINUTEURS[1..] {
+        for volatile in [false, true] {
+            v.push(EnTete4 { volatile, minuteur });
+        }
+    }
+    v
+}
+
+/// Trame scellée d'après le format, sans le moteur : `"SHC4"` ‖ drapeaux ‖ nonce ‖
+/// XChaCha20-Poly1305(k, nonce, `len` ‖ charge ‖ zéros), données authentifiées `"SHC4"` ‖
+/// drapeaux ‖ boîte.
+fn a_part(k: &[u8; 32], boite: &[u8], drapeaux: u8, nonce: &[u8], charge: &[u8]) -> Vec<u8> {
+    let mut o = vec![0u8; 4095];
+    o[..2].copy_from_slice(&(charge.len() as u16).to_be_bytes());
+    o[2..2 + charge.len()].copy_from_slice(charge);
+    let aad = [b"SHC4".as_slice(), &[drapeaux], boite].concat();
+    let tag = XChaCha20Poly1305::new(k.into())
+        .encrypt_in_place_detached(XNonce::from_slice(nonce), &aad, &mut o)
+        .unwrap();
+    [b"SHC4".as_slice(), &[drapeaux], nonce, &o, &tag].concat()
+}
+
+fn drapeaux(e: EnTete4) -> u8 {
+    u8::from(e.volatile) | ((e.minuteur as u8) << 1)
+}
+
+fn refus_en_tete(t: &[u8]) {
+    assert_eq!(
+        lire_en_tete4(t).unwrap_err().to_string(),
+        "en_tete_invalide"
+    );
+    let c = cles("a");
+    assert_eq!(ouvrir4(&c, t).unwrap_err().to_string(), "trame_corrompue");
+}
+
+#[test]
+fn aller_retour() {
+    let c = cles("a");
+    for e in en_tetes() {
+        for n in [0usize, 1, 4093] {
+            let charge: Vec<u8> = (0..n).map(|i| (i % 251) as u8 + 1).collect();
+            let t = sceller4(&c, e, &charge).unwrap();
+            assert_eq!(lire_en_tete4(&t).unwrap(), e);
+            let (lu, o) = ouvrir4(&c, &t).unwrap();
+            assert_eq!(lu, e);
+            assert_eq!(&*o, &charge);
+        }
+    }
+}
+
+#[test]
+fn taille_fixe() {
+    let c = cles("a");
+    for n in [0usize, 1, 100, 4093] {
+        let t = sceller4(&c, EN_TETE4_CONTROLE, &vec![9; n]).unwrap();
+        assert_eq!(t.len(), 4140);
+        assert_eq!(&t[..4], b"SHC4");
+    }
+    let e = sceller4(&c, EN_TETE4_CONTROLE, &[1; 4094]).unwrap_err();
+    assert_eq!(e.to_string(), "trop_grand");
+    refus_en_tete(&sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap()[..4139]);
+    refus_en_tete(&[&sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap()[..], &[0]].concat());
+}
+
+#[test]
+fn autre_boite_refusee() {
+    let c = cles("a");
+    let e = EnTete4 {
+        volatile: false,
+        minuteur: Minuteur::UneHeure,
+    };
+    let nonce = [3u8; 24];
+    let bonne = a_part(c.k_trame(), c.boite(), drapeaux(e), &nonce, b"salut");
+    assert_eq!(&*ouvrir4(&c, &bonne).unwrap().1, b"salut");
+    let mut autre = *c.boite();
+    autre[0] ^= 1;
+    let t = a_part(c.k_trame(), &autre, drapeaux(e), &nonce, b"salut");
+    assert_eq!(lire_en_tete4(&t).unwrap(), e);
+    assert_eq!(ouvrir4(&c, &t).unwrap_err().to_string(), "trame_corrompue");
+    let t = sceller4(&c, e, b"salut").unwrap();
+    assert_eq!(
+        ouvrir4(&cles("b"), &t).unwrap_err().to_string(),
+        "trame_corrompue"
+    );
+}
+
+#[test]
+fn shc3_refusee() {
+    let salon = cles_salon(&KLien::from_bytes([1; 32]), &KMdp::from_bytes([2; 32]));
+    refus_en_tete(&sceller(&salon, EN_TETE_CONTROLE, b"salut").unwrap());
+}
+
+#[test]
+fn bits_reserves_refuses() {
+    let c = cles("a");
+    let t = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
+    for bit in 4..8 {
+        let mut x = t;
+        x[4] |= 1 << bit;
+        refus_en_tete(&x);
+    }
+}
+
+#[test]
+fn minuteur_6_7_refuse() {
+    let c = cles("a");
+    let t = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
+    for d in [6u8 << 1, 7 << 1, (6 << 1) | 1, (7 << 1) | 1] {
+        let mut x = t;
+        x[4] = d;
+        refus_en_tete(&x);
+    }
+}
+
+#[test]
+fn volatil_controle_refuse() {
+    let c = cles("a");
+    let mut t = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
+    t[4] = 1;
+    refus_en_tete(&t);
+    let e = EnTete4 {
+        volatile: true,
+        minuteur: Minuteur::Controle,
+    };
+    assert_eq!(
+        sceller4(&c, e, b"x").unwrap_err().to_string(),
+        "en_tete_invalide"
+    );
+}
+
+/// Message MLS de `n` octets (commence par la version, jamais par la marque des morceaux).
+fn mls(n: usize) -> Vec<u8> {
+    let mut v: Vec<u8> = (0..n).map(|i| (i % 251) as u8).collect();
+    v[0] = 0;
+    v
+}
+
+#[test]
+fn commit_16_morceaux() {
+    let c = cles("a");
+    let ts = sceller_controle4(&c, &mls(4093)).unwrap();
+    assert_eq!(ts.len(), 1);
+    assert_eq!(&*ouvrir4(&c, &ts[0]).unwrap().1, &mls(4093));
+    let ts = sceller_controle4(&c, &mls(MAX_MLS)).unwrap();
+    assert_eq!(ts.len(), 16);
+    for (i, t) in ts.iter().enumerate() {
+        let (e, o) = ouvrir4(&c, t).unwrap();
+        assert_eq!(e, EN_TETE4_CONTROLE);
+        assert_eq!((o[0], o[9], o[10]), (0xF5, i as u8, 16));
+    }
+}
+
+#[test]
+fn morceaux_17_trop_grand() {
+    let e = sceller_controle4(&cles("a"), &mls(MAX_MLS + 1)).unwrap_err();
+    assert_eq!(e.to_string(), "trop_grand");
+}
+
+#[test]
+fn vecteurs_shc4() {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(FILE).expect("shc4-v1.json"))
+        .expect("JSON de shc4-v1.json");
+    let c = &v["constants"];
+    assert_eq!(c["taille_trame"], 4140);
+    assert_eq!(c["taille_o"], 4095);
+    assert_eq!(c["max_charge"], 4093);
+
+    let trames = v["trames"].as_array().unwrap();
+    assert!(trames.len() >= 10);
+    for t in trames {
+        let label = s(&t["label"]);
+        let s_conv: [u8; 32] = unhex(s(&t["s_conv"])).try_into().unwrap();
+        let cl = cles_boite(&s_conv);
+        assert_eq!(hex(cl.boite()), s(&t["boite"]), "{label}");
+        let e = EnTete4 {
+            volatile: t["en_tete"]["volatile"].as_bool().unwrap(),
+            minuteur: MINUTEURS[t["en_tete"]["minuteur"].as_u64().unwrap() as usize],
+        };
+        assert_eq!(
+            drapeaux(e),
+            t["drapeaux"].as_u64().unwrap() as u8,
+            "{label}"
+        );
+        let charge = unhex(s(&t["charge"]));
+        let attendu = unhex(s(&t["trame"]));
+        let refaite = a_part(
+            cl.k_trame(),
+            cl.boite(),
+            drapeaux(e),
+            &unhex(s(&t["nonce"])),
+            &charge,
+        );
+        assert_eq!(refaite, attendu, "{label}");
+        assert_eq!(lire_en_tete4(&attendu).unwrap(), e, "{label}");
+        let (lu, o) = ouvrir4(&cl, &attendu).unwrap();
+        assert_eq!((lu, &*o), (e, &charge), "{label}");
+    }
+
+    let refus = v["refus"].as_array().unwrap();
+    let (mut en_tete, mut aead) = (0, 0);
+    for r in refus {
+        let label = s(&r["label"]);
+        let s_conv: [u8; 32] = unhex(s(&r["s_conv"])).try_into().unwrap();
+        let t = unhex(s(&r["trame"]));
+        let lu = lire_en_tete4(&t);
+        match s(&r["couche"]) {
+            "en-tete" => {
+                en_tete += 1;
+                assert_eq!(s(&r["error"]), "en_tete_invalide", "{label}");
+                assert_eq!(lu.unwrap_err().to_string(), "en_tete_invalide", "{label}");
+            }
+            "aead" => {
+                aead += 1;
+                assert_eq!(s(&r["error"]), "trame_corrompue", "{label}");
+                assert!(lu.is_ok(), "{label}");
+            }
+            x => panic!("{label} : couche inconnue {x}"),
+        }
+        assert_eq!(
+            ouvrir4(&cles_boite(&s_conv), &t).unwrap_err().to_string(),
+            "trame_corrompue",
+            "{label}"
+        );
+    }
+    assert_eq!(en_tete + aead, refus.len());
+    assert!(en_tete >= 10 && aead >= 5);
+    assert!(refus.iter().any(|r| r["label"] == "autre_boite_refusee"));
+}

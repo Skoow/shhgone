@@ -227,6 +227,16 @@ Clés de la boîte d'une conversation, tirées de `S_conv` (conception `docs/con
 | `boites` | `s_conv` → `k_trame`, `k_point`, `ecriture` (HKDF-SHA-256 sans sel, 32 octets), `v` = SHA-256(« shhgone/v1/boite/verif » ‖ `ecriture`), `boite` = SHA-256(« shhgone/v1/boite/id » ‖ `v`)[..16]. Le serveur rejoue `ecriture` → `v` → `boite`. |
 | `lecteurs` | `s_conv`, `cle_signature` (clé de signature de la feuille MLS) → `jeton` = HMAC-SHA-256(HKDF(`s_conv`, « shhgone/v1/boite/lecture »), `cle_signature`), `empreinte` = SHA-256(« shhgone/v1/boite/lecteur » ‖ `jeton`). |
 
+# Trame `SHC4` (`shc4-v1.json`)
+
+Trame des boîtes de conversation (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §8 ; plan de l'étape 2, décisions 6 et 7) : 4 140 octets, `"SHC4"` ‖ drapeaux ‖ nonce (24) ‖ XChaCha20-Poly1305(`k_trame`, nonce, `len` ‖ charge ‖ zéros), données authentifiées `"SHC4"` ‖ drapeaux ‖ `boite` ; `k_trame` et `boite` viennent de `s_conv` (`transport-v1.json`). Drapeaux : bit 0 volatil, bits 1-3 minuteur (0 contrôle, 1 à 5 ; 6 et 7 refusés), bits 4-7 à zéro, volatil avec le minuteur 0 refusé. **Un seul auteur** : le moteur Rust, test unitaire `trame4::tests::vecteurs_ecrits` (`SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --lib trame4` ; la forme à nonce donné est interne) ; `engine/salon/tests/trame4.rs` refait chaque trame avec XChaCha20-Poly1305 appelé directement et parcourt chaque refus. Mêmes conventions que `v2.json`. Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/shc4-v1/` + étiquette)).
+
+| Clé | Contenu |
+|---|---|
+| `constants` | Tailles (trame 4 140, `O` 4 095, charge 4 093) et marque. |
+| `trames` | `s_conv`, `en_tete` (`volatile`, `minuteur`), `drapeaux`, `nonce`, `charge` → `boite`, `trame`. Le site et les apps, qui ne choisissent pas le nonce, rejouent la lecture de l'en-tête et l'ouverture. |
+| `refus` | `s_conv`, `trame` → `error`, avec `couche` : `en-tete` (refusée sans clé, `en_tete_invalide` ; le serveur les rejoue toutes) ou `aead` (en-tête valide, ouverture ratée sous les clés de `s_conv`, dont `autre_boite_refusee` : invisible du serveur). Toute ouverture ratée donne `trame_corrompue`. |
+
 ## Empreinte des fichiers (`v2-empreinte.json`)
 
 Extension facultative du manifeste v2 (spec §29.3) : champ `sha256` d'une entrée de fichier, 64 chiffres hexadécimaux minuscules, écrit après `clean`. `read` : manifestes et empreinte attendue à la lecture (`null` : ignorée) ; `write` : entrée et `manifest_json` exact. Lu par `engine/core/tests/empreinte.rs`. `v2.json` n'est pas modifié : sans empreinte, le manifeste reste identique octet pour octet.

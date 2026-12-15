@@ -1,0 +1,655 @@
+//! Trame `SHC4` des boîtes de conversation (conception messagerie 2026-12-14 §8 ; plan de
+//! l'étape 2, décisions 6 et 7). Même enveloppe que `SHC3` (4 140 octets, `O` de 4 095 octets =
+//! `len` ‖ charge ‖ zéros, XChaCha20-Poly1305), sous `k_trame` de la boîte, données authentifiées
+//! `"SHC4"` ‖ drapeaux ‖ boîte (16). Drapeaux : bit 0 volatil, bits 1-3 minuteur, bits 4-7 à
+//! zéro. Une trame de contrôle (Commit, Welcome) n'est jamais volatile. Toute ouverture ratée
+//! donne la seule erreur `trame_corrompue`.
+use crate::error::{Error, Result};
+use crate::trame::{
+    DONNEES_MORCEAU, EN_TETE_MORCEAU, MARQUE_MORCEAU, MAX_CHARGE, MAX_MORCEAUX, TAILLE_O,
+    TAILLE_TRAME, decouper,
+};
+use crate::transport::ClesBoite;
+use chacha20poly1305::aead::{AeadInPlace, KeyInit};
+use chacha20poly1305::{Tag, XChaCha20Poly1305, XNonce};
+use zeroize::Zeroizing;
+
+const MARQUE: &[u8; 4] = b"SHC4";
+const DEBUT_NONCE: usize = 5;
+const DEBUT_CHIFFRE: usize = DEBUT_NONCE + 24;
+const FIN_CHIFFRE: usize = DEBUT_CHIFFRE + TAILLE_O;
+
+/// Effacement du message (3 bits ; conception §8). `Controle` : trame de contrôle MLS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Minuteur {
+    Controle = 0,
+    DesLu = 1,
+    CinqMinutes = 2,
+    UneHeure = 3,
+    UnJour = 4,
+    SeptJours = 5,
+}
+
+/// Partie lisible sans clé (le serveur la valide), authentifiée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnTete4 {
+    pub volatile: bool,
+    pub minuteur: Minuteur,
+}
+
+pub const EN_TETE4_CONTROLE: EnTete4 = EnTete4 {
+    volatile: false,
+    minuteur: Minuteur::Controle,
+};
+
+impl EnTete4 {
+    fn drapeaux(self) -> u8 {
+        u8::from(self.volatile) | ((self.minuteur as u8) << 1)
+    }
+
+    fn depuis_drapeaux(d: u8) -> Result<Self> {
+        let minuteur = match (d >> 1) & 0b111 {
+            0 => Minuteur::Controle,
+            1 => Minuteur::DesLu,
+            2 => Minuteur::CinqMinutes,
+            3 => Minuteur::UneHeure,
+            4 => Minuteur::UnJour,
+            5 => Minuteur::SeptJours,
+            _ => return Err(Error::EnTeteInvalide),
+        };
+        let volatile = d & 1 == 1;
+        if d >> 4 != 0 || (volatile && minuteur == Minuteur::Controle) {
+            return Err(Error::EnTeteInvalide);
+        }
+        Ok(EnTete4 { volatile, minuteur })
+    }
+}
+
+pub fn lire_en_tete4(t: &[u8]) -> Result<EnTete4> {
+    if t.len() != TAILLE_TRAME || &t[..4] != MARQUE {
+        return Err(Error::EnTeteInvalide);
+    }
+    EnTete4::depuis_drapeaux(t[4])
+}
+
+fn donnees_associees(d: u8, boite: &[u8; 16]) -> [u8; 21] {
+    let mut aad = [0u8; 21];
+    aad[..4].copy_from_slice(MARQUE);
+    aad[4] = d;
+    aad[5..].copy_from_slice(boite);
+    aad
+}
+
+/// Scelle `o` déjà formé : les tests fabriquent ainsi des `O` invalides, ou une autre boîte.
+fn sceller_o(
+    k_trame: &[u8; 32],
+    boite: &[u8; 16],
+    d: u8,
+    o: &mut [u8; TAILLE_O],
+    nonce: &[u8; 24],
+) -> [u8; TAILLE_TRAME] {
+    let tag = XChaCha20Poly1305::new(k_trame.into())
+        .encrypt_in_place_detached(XNonce::from_slice(nonce), &donnees_associees(d, boite), o)
+        // Seule une entrée de plus de 2^38 octets échoue : exclue (4 095 octets).
+        .expect("chiffrement de 4 095 octets");
+    let mut t = [0u8; TAILLE_TRAME];
+    t[..4].copy_from_slice(MARQUE);
+    t[4] = d;
+    t[DEBUT_NONCE..DEBUT_CHIFFRE].copy_from_slice(nonce);
+    t[DEBUT_CHIFFRE..FIN_CHIFFRE].copy_from_slice(o);
+    t[FIN_CHIFFRE..].copy_from_slice(&tag);
+    t
+}
+
+/// Nonce tiré ici (getrandom ; `crypto.getRandomValues` dans le navigateur).
+pub fn sceller4(c: &ClesBoite, e: EnTete4, charge: &[u8]) -> Result<[u8; TAILLE_TRAME]> {
+    let mut nonce = [0u8; 24];
+    getrandom::fill(&mut nonce).map_err(|_| Error::MlsInterne)?;
+    sceller4_avec_nonce(c, e, charge, &nonce)
+}
+
+/// Forme à nonce donné, réservée aux vecteurs : un nonce réutilisé sous la même clé casserait
+/// XChaCha20-Poly1305.
+pub(crate) fn sceller4_avec_nonce(
+    c: &ClesBoite,
+    e: EnTete4,
+    charge: &[u8],
+    nonce: &[u8; 24],
+) -> Result<[u8; TAILLE_TRAME]> {
+    if e.volatile && e.minuteur == Minuteur::Controle {
+        return Err(Error::EnTeteInvalide);
+    }
+    if charge.len() > MAX_CHARGE {
+        return Err(Error::TropGrand);
+    }
+    let mut o = Zeroizing::new([0u8; TAILLE_O]);
+    o[..2].copy_from_slice(&(charge.len() as u16).to_be_bytes());
+    o[2..2 + charge.len()].copy_from_slice(charge);
+    Ok(sceller_o(
+        c.k_trame(),
+        c.boite(),
+        e.drapeaux(),
+        &mut o,
+        nonce,
+    ))
+}
+
+pub fn ouvrir4(c: &ClesBoite, t: &[u8]) -> Result<(EnTete4, Zeroizing<Vec<u8>>)> {
+    let corrompue = Error::TrameCorrompue;
+    let e = lire_en_tete4(t).map_err(|_| corrompue)?;
+    let mut o = Zeroizing::new([0u8; TAILLE_O]);
+    o.copy_from_slice(&t[DEBUT_CHIFFRE..FIN_CHIFFRE]);
+    XChaCha20Poly1305::new(c.k_trame().into())
+        .decrypt_in_place_detached(
+            XNonce::from_slice(&t[DEBUT_NONCE..DEBUT_CHIFFRE]),
+            &donnees_associees(t[4], c.boite()),
+            &mut *o,
+            Tag::from_slice(&t[FIN_CHIFFRE..]),
+        )
+        .map_err(|_| corrompue)?;
+    let len = usize::from(u16::from_be_bytes([o[0], o[1]]));
+    if len > MAX_CHARGE || o[2 + len..].iter().any(|&b| b != 0) {
+        return Err(corrompue);
+    }
+    Ok((e, Zeroizing::new(o[2..2 + len].to_vec())))
+}
+
+/// Trames d'un message MLS de contrôle, découpé en 1 à 16 morceaux (format de `SHC3`), à
+/// déposer d'un bloc : leurs rangs se suivent.
+pub fn sceller_controle4(c: &ClesBoite, mls: &[u8]) -> Result<Vec<[u8; TAILLE_TRAME]>> {
+    let mut id = [0u8; 8];
+    getrandom::fill(&mut id).map_err(|_| Error::MlsInterne)?;
+    decouper(mls, id)?
+        .iter()
+        .map(|m| sceller4(c, EN_TETE4_CONTROLE, m))
+        .collect()
+}
+
+struct EnCours4 {
+    rang: u64,
+    id: [u8; 8],
+    total: u8,
+    suivant: u8,
+    octets: Zeroizing<Vec<u8>>,
+}
+
+/// Morceau en cours tel que gardé : dernier rang, identifiant, total, suivant attendu, octets.
+pub(crate) type EnCours4Brut<'a> = (u64, [u8; 8], u8, u8, &'a [u8]);
+
+/// Recollage des morceaux d'une boîte : un dépôt est atomique, donc les morceaux d'un message
+/// occupent des rangs consécutifs et un seul message est en cours à la fois.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "gardé par Conversation, tâche 3")
+)]
+#[derive(Default)]
+pub(crate) struct Recollage4 {
+    en_cours: Option<EnCours4>,
+}
+
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "gardé par Conversation, tâches 3 et 4")
+)]
+impl Recollage4 {
+    /// Charge ouverte de la trame de rang `rang` → message MLS entier, ou `None` tant qu'il en
+    /// manque. Un message dont un rang manque, ou dont un morceau est mal formé, est oublié ; un
+    /// message recollé qui tiendrait dans une charge aussi (forme unique).
+    pub(crate) fn ajouter(&mut self, rang: u64, morceau: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
+        let precedent = self.en_cours.take();
+        if morceau.first() != Some(&MARQUE_MORCEAU) {
+            return Some(Zeroizing::new(morceau.to_vec()));
+        }
+        if morceau.len() <= EN_TETE_MORCEAU {
+            return None;
+        }
+        let id: [u8; 8] = morceau[1..9].try_into().ok()?;
+        let (i, n, d) = (morceau[9], morceau[10], &morceau[EN_TETE_MORCEAU..]);
+        let plein = if i + 1 < n {
+            d.len() == DONNEES_MORCEAU
+        } else {
+            d.len() <= DONNEES_MORCEAU
+        };
+        if !(2..=MAX_MORCEAUX).contains(&usize::from(n)) || i >= n || !plein {
+            return None;
+        }
+        let mut e = if i == 0 {
+            EnCours4 {
+                rang,
+                id,
+                total: n,
+                suivant: 0,
+                octets: Zeroizing::new(Vec::with_capacity(usize::from(n) * DONNEES_MORCEAU)),
+            }
+        } else {
+            let e = precedent?;
+            if e.id != id || e.total != n || e.suivant != i || e.rang.checked_add(1) != Some(rang) {
+                return None;
+            }
+            e
+        };
+        e.octets.extend_from_slice(d);
+        e.suivant += 1;
+        e.rang = rang;
+        if e.suivant < e.total {
+            self.en_cours = Some(e);
+            return None;
+        }
+        (e.octets.len() > MAX_CHARGE).then_some(e.octets)
+    }
+
+    pub(crate) fn brut(&self) -> Option<EnCours4Brut<'_>> {
+        self.en_cours
+            .as_ref()
+            .map(|e| (e.rang, e.id, e.total, e.suivant, e.octets.as_slice()))
+    }
+
+    /// `None` si l'entrée est incohérente.
+    pub(crate) fn depuis_brut(b: Option<EnCours4Brut<'_>>) -> Option<Self> {
+        let Some((rang, id, total, suivant, octets)) = b else {
+            return Some(Recollage4::default());
+        };
+        if !(2..=MAX_MORCEAUX).contains(&usize::from(total))
+            || suivant == 0
+            || suivant >= total
+            || octets.len() != usize::from(suivant) * DONNEES_MORCEAU
+        {
+            return None;
+        }
+        let mut o = Zeroizing::new(Vec::with_capacity(usize::from(total) * DONNEES_MORCEAU));
+        o.extend_from_slice(octets);
+        Some(Recollage4 {
+            en_cours: Some(EnCours4 {
+                rang,
+                id,
+                total,
+                suivant,
+                octets: o,
+            }),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::trame::MAX_MLS;
+    use crate::transport::cles_boite;
+    use serde_json::{Map, Value, json};
+    use shhdrop_core::kdf::sha256;
+
+    const FICHIER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/shc4-v1.json");
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+
+    /// Entrée fixe : SHA-256(UTF-8(« shhgone/vecteurs/shc4-v1/ » + étiquette)).
+    fn derive(label: &str) -> [u8; 32] {
+        sha256(format!("shhgone/vecteurs/shc4-v1/{label}").as_bytes())
+    }
+
+    fn nonce(label: &str) -> [u8; 24] {
+        derive(&format!("nonce/{label}"))[..24].try_into().unwrap()
+    }
+
+    fn mls(n: usize) -> Vec<u8> {
+        let mut v: Vec<u8> = (0..n).map(|i| (i % 251) as u8).collect();
+        v[0] = 0;
+        v
+    }
+
+    fn morceaux(n: usize) -> Vec<Zeroizing<Vec<u8>>> {
+        decouper(&mls(n), [4; 8]).unwrap()
+    }
+
+    #[test]
+    fn recollage_16_morceaux() {
+        let m = morceaux(MAX_MLS);
+        assert_eq!(m.len(), 16);
+        let mut r = Recollage4::default();
+        for (i, c) in m.iter().enumerate() {
+            let fini = r.ajouter(100 + i as u64, c);
+            assert_eq!(fini.is_some(), i == 15);
+            if let Some(o) = fini {
+                assert_eq!(&*o, &mls(MAX_MLS));
+            }
+        }
+        assert!(r.brut().is_none());
+        assert_eq!(
+            r.ajouter(7, b"\x00\x01x").as_deref().map(Vec::as_slice),
+            Some(&b"\x00\x01x"[..])
+        );
+    }
+
+    #[test]
+    fn morceau_non_consecutif_oublie() {
+        let m = morceaux(3 * DONNEES_MORCEAU);
+        let mut r = Recollage4::default();
+        // Rang sauté : le message est oublié, sa suite aussi.
+        assert!(r.ajouter(10, &m[0]).is_none());
+        assert!(r.ajouter(12, &m[1]).is_none());
+        assert!(r.ajouter(13, &m[2]).is_none());
+        // Une autre trame entre deux morceaux : même effet.
+        assert!(r.ajouter(20, &m[0]).is_none());
+        assert!(r.ajouter(21, b"\x00\x01").is_some());
+        assert!(r.ajouter(22, &m[1]).is_none());
+        assert!(r.ajouter(23, &m[2]).is_none());
+        // Morceaux dans le désordre, ou suite sans début : oubliés.
+        assert!(r.ajouter(30, &m[1]).is_none());
+        assert!(r.ajouter(31, &m[0]).is_none());
+        assert!(r.ajouter(32, &m[2]).is_none());
+        // Un nouveau début remplace le message en cours.
+        let autre = decouper(&mls(2 * DONNEES_MORCEAU), [5; 8]).unwrap();
+        assert!(r.ajouter(40, &m[0]).is_none());
+        assert!(r.ajouter(41, &autre[0]).is_none());
+        assert_eq!(
+            &*r.ajouter(42, &autre[1]).unwrap(),
+            &mls(2 * DONNEES_MORCEAU)
+        );
+        // Suite complète : recollée.
+        assert!(r.ajouter(50, &m[0]).is_none());
+        assert!(r.ajouter(51, &m[1]).is_none());
+        assert_eq!(&*r.ajouter(52, &m[2]).unwrap(), &mls(3 * DONNEES_MORCEAU));
+    }
+
+    #[test]
+    fn morceaux_mal_formes_oublies() {
+        let m = morceaux(2 * DONNEES_MORCEAU + 5);
+        let alterer = |c: &[u8], f: &dyn Fn(&mut Vec<u8>)| {
+            let mut x = c.to_vec();
+            f(&mut x);
+            x
+        };
+        for mauvais in [
+            alterer(&m[1], &|x| x[1] ^= 1),                   // autre identifiant
+            alterer(&m[1], &|x| x[10] = 4),                   // autre total
+            alterer(&m[1], &|x| x.push(0)),                   // morceau trop long
+            alterer(&m[1], &|x| x[10] = 17),                  // plus de 16 morceaux
+            alterer(&m[1], &|x| x[9] = 3),                    // numéro ≥ total
+            alterer(&m[1], &|x| x.truncate(EN_TETE_MORCEAU)), // sans données
+        ] {
+            let mut r = Recollage4::default();
+            assert!(r.ajouter(1, &m[0]).is_none());
+            assert!(r.ajouter(2, &mauvais).is_none());
+            assert!(r.ajouter(3, &m[1]).is_none());
+            assert!(r.ajouter(4, &m[2]).is_none());
+        }
+        // Forme unique : un message qui tient dans une charge n'est jamais découpé.
+        let petit = [&[MARQUE_MORCEAU][..], &[4; 8], &[0, 2], &[1; 10]].concat();
+        let fin = [&[MARQUE_MORCEAU][..], &[4; 8], &[1, 2], &[1; 10]].concat();
+        let mut r = Recollage4::default();
+        assert!(r.ajouter(1, &petit).is_none());
+        assert!(r.ajouter(2, &fin).is_none());
+    }
+
+    #[test]
+    fn recollage_garde_et_relu() {
+        let m = morceaux(3 * DONNEES_MORCEAU);
+        let mut r = Recollage4::default();
+        assert!(r.ajouter(7, &m[0]).is_none());
+        let octets = postcard::to_allocvec(&r.brut()).unwrap();
+        let lu: Option<EnCours4Brut<'_>> = postcard::from_bytes(&octets).unwrap();
+        let mut r = Recollage4::depuis_brut(lu).unwrap();
+        assert!(r.ajouter(8, &m[1]).is_none());
+        assert_eq!(&*r.ajouter(9, &m[2]).unwrap(), &mls(3 * DONNEES_MORCEAU));
+        assert!(Recollage4::depuis_brut(None).unwrap().brut().is_none());
+        let d = vec![0u8; DONNEES_MORCEAU];
+        for mauvais in [
+            (7, [4; 8], 1, 1, &d[..]),
+            (7, [4; 8], 17, 1, &d[..]),
+            (7, [4; 8], 3, 0, &d[..0]),
+            (
+                7,
+                [4; 8],
+                3,
+                3,
+                &[d.clone(), d.clone(), d.clone()].concat()[..],
+            ),
+            (7, [4; 8], 3, 1, &d[1..]),
+        ] {
+            assert!(Recollage4::depuis_brut(Some(mauvais)).is_none());
+        }
+    }
+
+    #[test]
+    fn nonce_tire() {
+        let c = cles_boite(&derive("a"));
+        let a = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
+        let b = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
+        assert_ne!(a[DEBUT_NONCE..DEBUT_CHIFFRE], b[DEBUT_NONCE..DEBUT_CHIFFRE]);
+    }
+
+    // ------------------------------------------------------------------ vecteurs
+
+    fn en_tete(e: EnTete4) -> Value {
+        json!({ "volatile": e.volatile, "minuteur": e.minuteur as u8 })
+    }
+
+    fn trame_cas(label: &str, conv: &str, e: EnTete4, charge: &[u8]) -> (Value, [u8; 4140]) {
+        let s_conv = derive(conv);
+        let c = cles_boite(&s_conv);
+        let n = nonce(label);
+        let t = sceller4_avec_nonce(&c, e, charge, &n).unwrap();
+        let v = json!({
+            "label": label, "s_conv": hex(&s_conv), "boite": hex(c.boite()),
+            "en_tete": en_tete(e), "drapeaux": e.drapeaux(), "nonce": hex(&n),
+            "charge": hex(charge), "trame": hex(&t),
+        });
+        (v, t)
+    }
+
+    fn refus(label: &str, couche: &str, s_conv: &[u8; 32], t: &[u8]) -> Value {
+        let error = match couche {
+            "en-tete" => "en_tete_invalide",
+            _ => "trame_corrompue",
+        };
+        json!({ "label": label, "couche": couche, "error": error, "s_conv": hex(s_conv), "trame": hex(t) })
+    }
+
+    fn construire() -> Value {
+        let charge =
+            |n: usize, g: u8| -> Vec<u8> { (0..n).map(|i| (i as u8).wrapping_mul(g)).collect() };
+        let e = |volatile, minuteur| EnTete4 { volatile, minuteur };
+        let mut trames = vec![];
+        let mut base = None;
+        for (label, conv, et, ch) in [
+            ("controle_vide", "conv/a", EN_TETE4_CONTROLE, vec![]),
+            (
+                "controle_plein",
+                "conv/a",
+                EN_TETE4_CONTROLE,
+                charge(MAX_CHARGE, 7),
+            ),
+            ("des_lu", "conv/a", e(false, Minuteur::DesLu), charge(40, 3)),
+            (
+                "des_lu_volatil",
+                "conv/a",
+                e(true, Minuteur::DesLu),
+                charge(12, 5),
+            ),
+            (
+                "cinq_minutes",
+                "conv/a",
+                e(false, Minuteur::CinqMinutes),
+                charge(300, 11),
+            ),
+            (
+                "une_heure",
+                "conv/a",
+                e(false, Minuteur::UneHeure),
+                charge(1000, 13),
+            ),
+            (
+                "un_jour",
+                "conv/a",
+                e(false, Minuteur::UnJour),
+                charge(1, 1),
+            ),
+            (
+                "sept_jours",
+                "conv/a",
+                e(false, Minuteur::SeptJours),
+                charge(2000, 17),
+            ),
+            (
+                "sept_jours_volatil",
+                "conv/a",
+                e(true, Minuteur::SeptJours),
+                charge(8, 19),
+            ),
+            (
+                "autre_conversation",
+                "conv/b",
+                e(false, Minuteur::UneHeure),
+                charge(40, 3),
+            ),
+        ] {
+            let (v, t) = trame_cas(label, conv, et, &ch);
+            if label == "une_heure" {
+                base = Some(t);
+            }
+            trames.push(v);
+        }
+        let base = base.unwrap();
+        let s_conv = derive("conv/a");
+        let c = cles_boite(&s_conv);
+        let modifier = |f: &dyn Fn(&mut Vec<u8>)| {
+            let mut t = base.to_vec();
+            f(&mut t);
+            t
+        };
+        let mut r = vec![
+            refus("taille_4139", "en-tete", &s_conv, &base[..4139]),
+            refus("taille_4141", "en-tete", &s_conv, &modifier(&|t| t.push(0))),
+            refus("vide", "en-tete", &s_conv, &[]),
+            refus(
+                "marque_shc3",
+                "en-tete",
+                &s_conv,
+                &modifier(&|t| t[3] = b'3'),
+            ),
+            refus(
+                "marque_shc5",
+                "en-tete",
+                &s_conv,
+                &modifier(&|t| t[3] = b'5'),
+            ),
+        ];
+        for bit in 4..8 {
+            let t = modifier(&|t| t[4] |= 1 << bit);
+            r.push(refus(&format!("bit_reserve_{bit}"), "en-tete", &s_conv, &t));
+        }
+        for (label, d) in [
+            ("minuteur_6", 6 << 1),
+            ("minuteur_6_volatil", (6 << 1) | 1),
+            ("minuteur_7", 7 << 1),
+            ("minuteur_7_volatil", (7 << 1) | 1),
+            ("volatil_controle", 1),
+        ] {
+            r.push(refus(label, "en-tete", &s_conv, &modifier(&|t| t[4] = d)));
+        }
+        let mut autre = *c.boite();
+        autre[0] ^= 1;
+        let mut o = [0u8; TAILLE_O];
+        o[1] = 5;
+        o[2..7].copy_from_slice(b"salut");
+        let d = EnTete4 {
+            volatile: false,
+            minuteur: Minuteur::UneHeure,
+        }
+        .drapeaux();
+        let autre_boite = sceller_o(
+            c.k_trame(),
+            &autre,
+            d,
+            &mut o.clone(),
+            &nonce("autre_boite"),
+        );
+        let mut bourrage = o;
+        bourrage[4094] = 1;
+        let mut len = o;
+        len[..2].copy_from_slice(&4094u16.to_be_bytes());
+        let autre_conv = trame_cas(
+            "autre_conversation",
+            "conv/b",
+            e(false, Minuteur::UneHeure),
+            b"x",
+        )
+        .1;
+        r.extend([
+            refus("autre_boite_refusee", "aead", &s_conv, &autre_boite),
+            refus("autre_conversation", "aead", &s_conv, &autre_conv),
+            refus(
+                "drapeaux_valides_changes",
+                "aead",
+                &s_conv,
+                &modifier(&|t| t[4] = 5 << 1),
+            ),
+            refus("volatil_ajoute", "aead", &s_conv, &modifier(&|t| t[4] |= 1)),
+            refus(
+                "nonce_altere",
+                "aead",
+                &s_conv,
+                &modifier(&|t| t[DEBUT_NONCE] ^= 1),
+            ),
+            refus(
+                "chiffre_altere",
+                "aead",
+                &s_conv,
+                &modifier(&|t| t[DEBUT_CHIFFRE + 100] ^= 1),
+            ),
+            refus(
+                "tag_altere",
+                "aead",
+                &s_conv,
+                &modifier(&|t| t[4139] ^= 0x80),
+            ),
+            refus(
+                "bourrage_non_nul",
+                "aead",
+                &s_conv,
+                &sceller_o(c.k_trame(), c.boite(), d, &mut bourrage, &nonce("bourrage")),
+            ),
+            refus(
+                "len_impossible",
+                "aead",
+                &s_conv,
+                &sceller_o(c.k_trame(), c.boite(), d, &mut len, &nonce("len")),
+            ),
+        ]);
+        let mut m = Map::new();
+        m.insert(
+            "about".into(),
+            "Trame SHC4 des boîtes de conversation Shhgone (conception 2026-12-14-messagerie-design.md §8 ; plan de l'étape 2, décisions 6 et 7), produit par le moteur Rust (engine/salon/src/trame4.rs, test unitaire vecteurs_ecrits, SHH_GEN_TRANSPORT=1). \
+Trame de 4 140 octets : « SHC4 » ‖ drapeaux (1) ‖ nonce (24) ‖ XChaCha20-Poly1305(k_trame, nonce, O) avec O (4 095 octets) = len (2, gros-boutiste) ‖ charge ‖ zéros ; données authentifiées : « SHC4 » ‖ drapeaux ‖ boite (16). k_trame et boite viennent de s_conv (transport-v1.json). \
+Drapeaux : bit 0 volatil, bits 1-3 minuteur (0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours ; 6 et 7 refusés), bits 4-7 à zéro ; volatil avec le minuteur 0 refusé. \
+trames : entrées (s_conv, en_tete, nonce, charge) → trame. refus : couche « en-tete » (refusée sans clé : en_tete_invalide, ce que le serveur rejoue) ou « aead » (en-tête valide, ouverture ratée avec les clés de s_conv : trame_corrompue) ; toute ouverture ratée donne trame_corrompue. \
+Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/shc4-v1/ » + étiquette)), nonce = SHA-256(… + « nonce/ » + étiquette)[0..24]. Hex minuscule ; voir engine/vectors/README.md."
+                .into(),
+        );
+        m.insert(
+            "constants".into(),
+            json!({ "taille_trame": TAILLE_TRAME, "taille_o": TAILLE_O, "max_charge": MAX_CHARGE, "marque": "SHC4" }),
+        );
+        m.insert("trames".into(), Value::Array(trames));
+        m.insert("refus".into(), Value::Array(r));
+        Value::Object(m)
+    }
+
+    fn texte(v: &Value) -> String {
+        let mut s = serde_json::to_string_pretty(v).unwrap();
+        s.push('\n');
+        s
+    }
+
+    #[test]
+    fn vecteurs_ecrits() {
+        let v = construire();
+        if std::env::var_os("SHH_GEN_TRANSPORT").is_some() {
+            std::fs::write(FICHIER, texte(&v)).unwrap();
+        }
+        let lu = std::fs::read_to_string(FICHIER).expect("engine/vectors/shc4-v1.json");
+        assert_eq!(lu, texte(&v), "shc4-v1.json n'est plus celui du moteur");
+    }
+}

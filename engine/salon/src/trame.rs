@@ -199,8 +199,8 @@ pub fn ouvrir(cles: &ClesSalon, trame: &[u8]) -> Result<(EnTete, Zeroizing<Vec<u
 // (non volatil, « désactivé ») : les messages des gens tiennent toujours dans une trame.
 // Le serveur ne voit rien de plus : des trames de 4 140 octets, comme toutes les autres.
 
-const MARQUE_MORCEAU: u8 = 0xF5;
-const EN_TETE_MORCEAU: usize = 1 + 8 + 1 + 1;
+pub(crate) const MARQUE_MORCEAU: u8 = 0xF5;
+pub(crate) const EN_TETE_MORCEAU: usize = 1 + 8 + 1 + 1;
 /// Données d'un morceau plein.
 pub const DONNEES_MORCEAU: usize = MAX_CHARGE - EN_TETE_MORCEAU;
 /// Morceaux d'un message, au plus : 16 depuis les salons de 20 places (D42-102 ; 8 avant). Au pire
