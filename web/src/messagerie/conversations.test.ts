@@ -6,7 +6,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { unb64u } from "../engine/pure";
 import { chargerMoteurContacts, Conversation } from "../contacts/moteur";
-import { compte, FauxServeur, hex, JOUR, recharger, rouvrir, type Compte } from "../contacts/faux-serveur.test-helper";
+import { boiteDe, compte, FauxServeur, hex, JOUR, recharger, rouvrir, type Compte } from "../contacts/faux-serveur.test-helper";
+import { loadSalonEngine } from "../salon/engine";
 import type { ConvGardee } from "./etat";
 
 const M = await chargerMoteurContacts();
@@ -25,7 +26,11 @@ async function lier(a: Compte, b: Compte, qr = false) {
   await b.c.accepter(r!);
 }
 
-const boite = (x: Compte, y: Compte) => [...x.etat.conversations].find(([, g]) => egal(g.ikAutre, y.ik()))?.[0];
+/** Boîte de la conversation de x avec y : l'acceptée, sinon la première gardée. */
+const boite = (x: Compte, y: Compte) => {
+  const l = [...x.etat.conversations].filter(([, g]) => egal(g.ikAutre, y.ik()));
+  return (l.find(([, g]) => g.accepte) ?? l[0])?.[0];
+};
 const gardee = (x: Compte, y: Compte): ConvGardee => x.etat.conversations.get(boite(x, y)!)!;
 
 /** Époque de la conversation de x avec y, telle qu'elle est gardée. */
@@ -572,6 +577,77 @@ describe("messagerie/conversations : reprises sûres (relecture 1)", () => {
   });
 });
 
+describe("messagerie/conversations : relecture 2", () => {
+  it("acceptation_d_une_demande_remplacee : demande 1, rechargement, demande 2, B accepte la 1 ; le coffre de A porte le S_conv de la boîte 1, le retour après un trou passe", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "un");
+    const [r1] = await b.c.releverDemandes();
+    a = await recharger(srv, a, "alice");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "deux");
+    await b.c.accepter(r1!);
+    await attendre(() => expect(gardee(a, b).accepte).toBe(true));
+    await attendre(() => expect(contactDe(a, b)).toBeDefined());
+    const boite1 = boite(a, b)!;
+    const s = a.coffre.valeur.conversations!.find((c) => c.ik === hex(b.ik()))!.sConv;
+    expect(hex(M.clesBoite(Buffer.from(s, "hex")).boite)).toBe(boite1);
+    await calme(a, b, 2);
+    await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
+    // A absent, trames effacées par l'âge : retour par le point de la boîte 1.
+    tuer(a);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("pendant l'absence"), 6);
+    srv.boites.purger(boite1);
+    a = await recharger(srv, a, "alice");
+    await calme(a, b, 3);
+    await dire(a, b, "revenue");
+    await dire(b, a, "bien");
+  });
+
+  it("message_rechiffre_deja_lu_pas_rendu_deux_fois : accusé perdu, boîte purgée ; le message rechiffré au retour, déjà lu, n'est rendu qu'une fois", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
+    const S = await loadSalonEngine();
+    const enveloppe = S.encoder({ id: crypto.getRandomValues(new Uint8Array(16)), heureMs: Date.now(), regle: 0, message: { k: "texte", x: "une seule fois" } });
+    const texte = new TextDecoder().decode(enveloppe);
+    srv.boites.perdreAccuses = true;
+    await b.c.messagerie().ecrire(a.ik(), enveloppe, 6);
+    await attendre(() => expect(a.recus).toContain(texte));
+    tuer(b);
+    srv.boites.perdreAccuses = false;
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("après"), 6);
+    srv.boites.purger(boite(a, b)!);
+    b = await recharger(srv, b, "bob");
+    await calme(a, b, 3);
+    await dire(b, a, "suite");
+    expect(a.recus.filter((t) => t === texte)).toHaveLength(1);
+  });
+
+  it("depot_de_la_demande_sans_reponse : la demande arrive au serveur, la réponse se perd ; S_conv gardé, dépôt refait, B l'accepte, A le voit", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const f = srv.net.fetch;
+    let perdues = 1;
+    srv.net.fetch = (async (u: string, i: RequestInit) => {
+      const r = await f(u, i);
+      if (i.method === "POST" && /\/api\/requests\/[^/]+$/.test(new URL(u).pathname) && perdues-- > 0) throw new TypeError("fetch failed");
+      return r;
+    }) as typeof fetch;
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(2);
+    const [r, ...reste] = await b.c.releverDemandes();
+    expect(reste).toEqual([]);
+    await b.c.accepter(r!);
+    await attendre(() => expect(contactDe(a, b)).toMatchObject({ pseudo: "bob" }));
+    await dire(a, b, "reçue");
+  });
+});
+
 describe("messagerie/conversations : règles sûres, une par une (relecture 1)", () => {
   it("identite_reecrite_sans_la_cle_du_kp_consomme : après l'acceptation, l'identité gardée n'ouvre plus un second Welcome pour le même KeyPackage", async () => {
     const srv = new FauxServeur();
@@ -600,39 +676,39 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     idB.free();
   });
 
-  it("renouvellement_apres_dix_decisions : 20 KeyPackages neufs publiés ; l'identité gardée n'a plus que leurs clés", async () => {
+  it("renouvellement_apres_dix_decisions : 20 KeyPackages neufs publiés ; une demande faite sur le lot précédent s'ouvre encore, une sur le lot d'avant non", async () => {
     const srv = new FauxServeur();
     const b = await compte(srv, "bob");
-    const anciens = [...srv.ficheDe("bob").kps];
-    for (let i = 0; i < 10; i++) {
-      const x = await compte(srv, `envoyeur${"abcdefghij"[i]}`);
-      await x.c.envoyerDemande((await x.c.chercher("bob"))!, "Salut");
-      const [r] = await b.c.releverDemandes();
-      await b.c.refuser(r!);
-      x.c.fermer();
-    }
-    const neufs = srv.ficheDe("bob").kps;
-    expect(neufs).toHaveLength(20);
-    expect(neufs.some((k) => anciens.includes(k))).toBe(false);
-    expect(b.etat.appareil).toMatchObject({ kps: [], decisions: 0 });
-    const x = M.identiteNouvelle();
-    const idX = M.identiteCompte(x.graine, JOUR);
-    const idB = M.importerIdentite(b.etat.appareil.identite!);
-    const ouvre = (kp: string) => {
-      const { conversation, welcome } = M.creerConversation(idX, unb64u(kp), b.ik());
-      conversation.free();
-      try {
-        M.rejoindreConversation(idB, welcome, x.ik).free();
-        return true;
-      } catch {
-        return false;
+    /** Dix demandes refusées : dix décisions, puis renouvellement. */
+    async function dixDecisions(lot: string) {
+      for (let i = 0; i < 10; i++) {
+        const x = await compte(srv, `envoyeur${lot}${"abcdefghij"[i]}`);
+        await x.c.envoyerDemande((await x.c.chercher("bob"))!, "Salut");
+        const [r] = await b.c.releverDemandes();
+        await b.c.refuser(r!);
+        x.c.fermer();
       }
-    };
-    // Dernier recours et ordinaire pas encore servi de la publication précédente : plus ouvrables.
-    expect([ouvre(anciens[0]!), ouvre(anciens.at(-1)!), ouvre(neufs[0]!), ouvre(neufs[1]!)]).toEqual([false, false, true, true]);
-    x.graine.fill(0);
-    idX.free();
-    idB.free();
+    }
+    const lot0 = [...srv.ficheDe("bob").kps];
+    // Fiches servies sur le lot 0, demandes envoyées plus tard.
+    const c = await compte(srv, "carole");
+    const fc = (await c.c.chercher("bob"))!;
+    const e = await compte(srv, "emile");
+    const fe = (await e.c.chercher("bob"))!;
+    await dixDecisions("u");
+    const lot1 = srv.ficheDe("bob").kps;
+    expect(lot1).toHaveLength(20);
+    expect(lot1.some((k) => lot0.includes(k))).toBe(false);
+    expect(b.etat.appareil).toMatchObject({ kps: [], decisions: 0 });
+    await c.c.envoyerDemande(fc, "lot précédent");
+    expect(await b.c.releverDemandes()).toMatchObject([{ message: "lot précédent" }]);
+    const [rc] = await b.c.releverDemandes();
+    await b.c.accepter(rc!);
+    await dixDecisions("v");
+    await e.c.envoyerDemande(fe, "lot d'avant");
+    expect(await b.c.releverDemandes()).toEqual([]);
+    await attendre(() => expect(contactDe(c, b)).toBeDefined());
+    await dire(c, b, "toujours");
   });
 
   it("trame_hostile_n_avance_que_le_curseur : trame de 4 140 octets au hasard rangée dans la boîte ; curseur avancé des deux côtés, époque inchangée, la conversation continue", async () => {

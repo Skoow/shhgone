@@ -22,8 +22,9 @@
 // relue à la page suivante (aucun KeyPackage neuf : un Welcome fait avant un rechargement s'ouvre
 // après), et les empreintes des demandes tranchées (écrites avant l'accusé). Quand plus aucune
 // demande n'attend de décision, l'identité gardée est réécrite (clés des KeyPackages consommés
-// effacées) et, après 10 décisions, 20 KeyPackages neufs sont publiés (les clés des précédents
-// effacées de l'identité).
+// effacées) et, après 10 décisions, 20 KeyPackages neufs sont publiés ; l'identité garde les clés
+// de ce lot et du précédent (`publies`), celles des plus anciens sont effacées (en mémoire après
+// l'écriture de l'état).
 // Identité d'appareil au coffre privé (`appareil`), exportée avant ses KeyPackages : base perdue ou
 // nouvel appareil, la même clé d'appareil revient, et avec elle les conversations (messagerie/
 // conversations.ts, par le point de reprise). Deux appareils du même compte la partagent donc ;
@@ -205,7 +206,7 @@ export async function ouvrirContacts(d: Deps) {
     const x = attente.get(n);
     if (x === undefined || x.enCours) throw new Error("demande_inconnue");
     x.enCours = true;
-    let publier = false;
+    let gardes: Uint8Array[] | null = null;
     try {
       await d.coffre.ecrire(patch(x, hex(x.recue.ik)));
       await d.etat.ecrireAppareil((a) => {
@@ -214,21 +215,27 @@ export async function ouvrirContacts(d: Deps) {
         // (ouverture et mise en attente sans attente entre elles, releverDemandes).
         if ([...attente.keys()].some((k) => k !== n)) return b;
         // Plus aucune demande en attente : l'identité gardée perd les clés des KeyPackages consommés ;
-        // au renouvellement, toutes celles des KeyPackages d'avant (remplacés sur le serveur).
-        publier = b.decisions >= KP_RENOUVELER;
-        let kps = b.kps;
-        if (publier) {
-          kps = nouveauxKps(moi());
-          moi().garderKeyPackages(kps);
+        // au renouvellement, celles des lots d'avant le dernier publié (une demande faite sur
+        // celui-ci, déjà en route, s'ouvre encore).
+        if (b.decisions < KP_RENOUVELER) return { ...b, identite: moi().exporter() };
+        const neufs = nouveauxKps(moi());
+        gardes = [...neufs, ...b.publies];
+        const t = M.importerIdentite(moi().exporter());
+        try {
+          t.garderKeyPackages(gardes);
+          return { ...b, identite: t.exporter(), kps: neufs, publies: neufs, decisions: 0 };
+        } finally {
+          t.free();
         }
-        return { ...b, identite: moi().exporter(), kps, decisions: publier ? 0 : b.decisions };
       });
     } finally {
       x.enCours = false;
     }
     attente.delete(n);
+    if (gardes === null) return x;
+    moi().garderKeyPackages(gardes);
     // Publication perdue : refaite à la page suivante (KeyPackages gardés).
-    if (publier) await publierGardes().catch(() => undefined);
+    await publierGardes().catch(() => undefined);
     return x;
   }
 
@@ -283,7 +290,7 @@ export async function ouvrirContacts(d: Deps) {
       }
       const kps = nouveauxKps(x);
       const exporte = x.exporter();
-      await d.etat.ecrireAppareil((a) => ({ ...a, identite: exporte, kps, decisions: 0 }));
+      await d.etat.ecrireAppareil((a) => ({ ...a, identite: exporte, kps, publies: kps, decisions: 0 }));
       return x;
     } catch (er) {
       x?.free();
@@ -386,7 +393,7 @@ export async function ouvrirContacts(d: Deps) {
           moteur: M,
           identite: nous,
           pseudo: d.pseudo,
-          ajouterContact: (ik, pseudo, verifie) => d.coffre.ecrire((p) => avecContact(p, hex(ik), pseudo, verifie, jour)).then(() => undefined),
+          ajouterContact: (ik, pseudo, verifie, sConv) => d.coffre.ecrire((p) => avecConversation(avecContact(p, hex(ik), pseudo, verifie, jour), hex(ik), sConv)).then(() => undefined),
           recu: d.recu,
         }).finally(() => {
           ouverture = undefined;

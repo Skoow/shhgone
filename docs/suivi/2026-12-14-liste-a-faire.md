@@ -55,6 +55,9 @@ chacune avec sa correction prévue :
 - Plan B, plusieurs appareils d'un compte (tâche 10 de l'étape 2) : une redemande faite d'un autre appareil remplace
   le `S_conv` de la conversation au coffre ; un `trou` sur le premier appareil revient alors dans la boîte de la
   nouvelle conversation, et la demande en cours du premier appareil reste « pas encore acceptée » dans son état.
+- Contact ajouté par QR (tâche 10 de l'étape 2) : son pseudo n'est pas vérifié (le QR ne porte pas d'entrée
+  d'annuaire signée) ; l'écran le montre comme contact sans pseudo. Correction : le profil de B porte son entrée
+  d'annuaire signée, vérifiée par A.
 - L'expéditeur n'écrit rien dans son coffre : après l'acceptation par B, A n'a pas B dans `contacts` tant que le
   transport de l'étape 2 n'existe pas ; la vérification par QR est à sens unique (celui qui scanne n'est jamais
   marqué « vérifié »). Correction : réponse d'acceptation par la conversation (étape 2), contact écrit des deux

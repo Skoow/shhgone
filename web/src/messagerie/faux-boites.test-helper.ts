@@ -41,6 +41,8 @@ export class FauxBoites {
   perdreDepots = false;
   /** Dépôts refusés (0x83, raison « trame ») : rien n'est rangé. */
   refuserTrames = false;
+  /** Dépôts rangés et remis aux autres connexions, mais ni accusés ni remis à celle qui dépose. */
+  perdreAccuses = false;
   /** Jeton `demande` accepté (dépensé) ; par défaut, tout jeton non vide. */
   depenser: (jeton: string) => boolean = (j) => j !== "";
   private readonly connexions = new Set<Cnx>();
@@ -58,7 +60,7 @@ export class FauxBoites {
   }
 
   /** Trames rangées à la suite et remises aux abonnés (sauf `sansEcho`) ; rend le rang de la première. */
-  private ranger(boite: string, trames: Uint8Array[]): number {
+  private ranger(boite: string, trames: Uint8Array[], sauf?: Cnx): number {
     const x = this.boites.get(boite)!;
     const premier = x.rang + 1;
     trames.forEach((t, i) => x.trames.set(premier + i, t));
@@ -66,7 +68,7 @@ export class FauxBoites {
     if (this.sansEcho) return premier;
     for (const d of this.connexions) {
       const a = d.abos.get(boite);
-      if (a === undefined) continue;
+      if (a === undefined || d === sauf) continue;
       trames.forEach((t, i) => d.envoyer(cat([0x81], Buffer.from(boite, "hex"), u64(premier + i), t)));
       a.curseur = x.rang;
     }
@@ -191,6 +193,7 @@ export class FauxBoites {
       // Accusé avant la remise en direct, comme le serveur.
       const premier = x.rang + 1;
       x.depots.set(hex(id), premier);
+      if (this.perdreAccuses) return void this.ranger(boite, trames, c);
       c.envoyer(cat([0x82], id, u64(premier)));
       this.ranger(boite, trames);
     } else if (m[0] === 0x03) {

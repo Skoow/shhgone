@@ -51,12 +51,16 @@ export type ConvGardee = {
    * depuis, gardés même remis, pour être rechiffrés si ce retour est perdu ; sinon null.
    */
   retenus: Envoi[] | null;
+  /** `id` (hex) des enveloppes reçues, les plus récentes : un message rechiffré déjà lu n'est pas rendu deux fois. */
+  vus: string[];
 };
 /**
  * `kps` : KeyPackages faits mais pas encore publiés ; `vues` : empreintes (hex) des demandes vues ;
- * `decisions` : demandes tranchées (Welcomes ouverts) depuis la dernière publication des KeyPackages.
+ * `decisions` : demandes tranchées (Welcomes ouverts) depuis la dernière publication des KeyPackages ;
+ * `publies` : KeyPackages du dernier lot publié (leurs clés et celles du lot précédent restent dans
+ * l'identité).
  */
-export type Appareil = { identite: Uint8Array | null; kps: Uint8Array[]; vues: string[]; decisions: number };
+export type Appareil = { identite: Uint8Array | null; kps: Uint8Array[]; vues: string[]; decisions: number; publies: Uint8Array[] };
 
 export type Etat = {
   readonly appareil: Readonly<Appareil>;
@@ -87,13 +91,13 @@ function liste(v: unknown): unknown[] {
   return v;
 }
 
-const enAppareil = (a: Appareil): Obj => ({ identite: a.identite === null ? null : o(a.identite), kps: a.kps.map(o), vues: a.vues, decisions: a.decisions });
+const enAppareil = (a: Appareil): Obj => ({ identite: a.identite === null ? null : o(a.identite), kps: a.kps.map(o), vues: a.vues, decisions: a.decisions, publies: a.publies.map(o) });
 function deAppareil(j: Obj): Appareil {
   const vues = liste(j.vues).map((v) => {
     if (typeof v !== "string") throw new Error();
     return v;
   });
-  return { identite: j.identite === null ? null : oc(j.identite), kps: liste(j.kps).map(oc), vues, decisions: entier(j.decisions) };
+  return { identite: j.identite === null ? null : oc(j.identite), kps: liste(j.kps).map(oc), vues, decisions: entier(j.decisions), publies: liste(j.publies).map(oc) };
 }
 
 const enEnvoi = (e: Envoi): Obj => ({ id: e.id, trames: e.trames.map(o), depuis: e.depuis, epoque: e.epoque, clair: e.clair === null ? null : o(e.clair), minuteur: e.minuteur });
@@ -118,6 +122,7 @@ const enConv = (c: ConvGardee): Obj => ({
   pseudo: c.pseudo,
   profil: c.profil,
   retenus: c.retenus?.map(enEnvoi) ?? null,
+  vus: c.vus,
 });
 function deConv(j: Obj): ConvGardee {
   if (typeof j.accepte !== "boolean" || typeof j.qr !== "boolean" || typeof j.actif !== "boolean" || typeof j.pseudo !== "string" || typeof j.profil !== "boolean") throw new Error();
@@ -136,6 +141,10 @@ function deConv(j: Obj): ConvGardee {
     pseudo: j.pseudo,
     profil: j.profil,
     retenus: j.retenus === null ? null : liste(j.retenus).map(deEnvoi),
+    vus: liste(j.vus).map((v) => {
+      if (typeof v !== "string") throw new Error();
+      return v;
+    }),
   };
 }
 
@@ -198,7 +207,7 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
       return null;
     }
   };
-  let appareil: Appareil = lire(lus.get(APPAREIL), deAppareil) ?? { identite: null, kps: [], vues: [], decisions: 0 };
+  let appareil: Appareil = lire(lus.get(APPAREIL), deAppareil) ?? { identite: null, kps: [], vues: [], decisions: 0, publies: [] };
   const conversations = new Map<string, ConvGardee>();
   for (const [cle, j] of lus) {
     const x = cle.startsWith(CONV) ? lire(j, deConv) : null;

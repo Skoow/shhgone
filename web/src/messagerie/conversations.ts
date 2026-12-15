@@ -44,8 +44,11 @@ export type Deps = {
   identite: IdentiteCompte;
   /** Pseudo du compte, porté par le profil (simple signal d'acceptation chez l'autre). */
   pseudo: () => string;
-  /** Contact écrit au coffre (chez A, à l'acceptation par B). */
-  ajouterContact: (ik: Uint8Array, pseudo: string, verifie: boolean) => Promise<void>;
+  /**
+   * Chez A, à l'acceptation par B : contact et `S_conv` (hex) de cette conversation écrits au coffre
+   * d'une seule écriture (le coffre désigne toujours la conversation acceptée).
+   */
+  ajouterContact: (ik: Uint8Array, pseudo: string, verifie: boolean, sConv: string) => Promise<void>;
   /** Message de l'autre (enveloppe du salon, octets), état écrit ; jamais avant l'acceptation. */
   recu?: (ik: Uint8Array, donnees: Uint8Array, minuteur: Minuteur4) => void;
 };
@@ -62,6 +65,8 @@ const ATTENTE_MIN = 1000;
 const ATTENTE_POINT = 60_000;
 const ATTENTE_RETOUR = HEURE;
 const CONTROLE = { volatil: false, minuteur: 0 } as const;
+/** Enveloppes reçues retenues par conversation (doublons d'un retour). */
+const VUS = 1000;
 /** Point de reprise inutilisable : on attend un point d'une époque plus haute. */
 const POINT_REFUSE = ["point_invalide", "suite_refusee", "non_membre", "certificat_invalide"];
 
@@ -174,6 +179,7 @@ export async function ouvrirConversations(d: Deps) {
     envois: [],
     actif: false,
     retenus: null,
+    vus: [],
     ...o,
   });
 
@@ -185,11 +191,25 @@ export async function ouvrirConversations(d: Deps) {
   /** Profil (enveloppe du salon) : le premier message de B, qui porte l'acceptation. */
   const profil = () => S.encoder({ id: crypto.getRandomValues(new Uint8Array(16)), heureMs: Date.now(), regle: 0, message: { k: "profil", pseudo: d.pseudo(), couleur: 0, avatar: null } });
 
-  function estProfil(donnees: Uint8Array): boolean {
+  /** Enveloppe du salon lue : profil ou non, `id` (hex) ; illisible : null. */
+  function lire(donnees: Uint8Array): { profil: boolean; id: string } | null {
     try {
-      return S.decoder(donnees).message.k === "profil";
+      const e = S.decoder(donnees);
+      return { profil: e.message.k === "profil", id: hex(e.id) };
     } catch {
-      return false;
+      return null;
+    }
+  }
+
+  /** `f`, refaite (attente doublée jusqu'à 60 s) tant que le réseau coupe et que la messagerie est ouverte. */
+  async function insister<T>(f: () => Promise<T>): Promise<T> {
+    for (let attente = ATTENTE_MIN; ; attente = Math.min(attente * 2, ATTENTE_POINT)) {
+      try {
+        return await f();
+      } catch (e) {
+        if (code(e) !== "reseau" || statut !== "ouverte") throw e;
+      }
+      await dormir(attente);
     }
   }
 
@@ -340,6 +360,7 @@ export async function ouvrirConversations(d: Deps) {
         pseudo: x?.pseudo ?? "",
         profil: false,
         retenus: refaits,
+        vus: x?.vus ?? [],
       }));
     } catch (e) {
       c.free();
@@ -378,8 +399,15 @@ export async function ouvrirConversations(d: Deps) {
       }
       try {
         const message = r?.sorte === "message" ? r : null;
-        const leProfil = message !== null && estProfil(message.donnees);
-        if (leProfil && !g.accepte) await d.ajouterContact(g.ikAutre, g.pseudo, g.qr);
+        const env = message && lire(message.donnees);
+        const leProfil = env?.profil ?? false;
+        const doublon = env !== null && g.vus.includes(env.id);
+        if (leProfil && !g.accepte) {
+          const s = c.sConv();
+          const sConv = hex(s);
+          s.fill(0);
+          await d.ajouterContact(g.ikAutre, g.pseudo, g.qr, sConv);
+        }
         const abandonne = r?.sorte === "commit" && r.notreAbandonne;
         const echo = r?.sorte === "commit" && r.deNous;
         await garder(boite, c, (x) => ({
@@ -388,8 +416,9 @@ export async function ouvrirConversations(d: Deps) {
           actif: x.actif || message !== null,
           envois: abandonne ? x.envois.filter((e) => e.clair !== null) : x.envois,
           retenus: echo ? null : x.retenus,
+          vus: env !== null && !doublon ? [...x.vus, env.id].slice(-VUS) : x.vus,
         }));
-        if (message !== null && !leProfil && g.accepte) d.recu?.(g.ikAutre, message.donnees, message.minuteur!);
+        if (message !== null && !leProfil && !doublon && g.accepte) d.recu?.(g.ikAutre, message.donnees, message.minuteur!);
         if (r?.sorte === "commit") {
           if (abandonne) await mettreAJour(boite, c);
           poserPoint(boite);
@@ -481,8 +510,10 @@ export async function ouvrirConversations(d: Deps) {
      * A : conversation créée pour une demande (`pseudo` : celui de la recherche, "" par un QR ;
      * `qr` : QR de B scanné). `S_conv` au coffre, conversation gardée « pas encore acceptée », boîte
      * créée contre un jeton `demande` (`avecJeton`) avec nos deux lecteurs, demande déposée
-     * (`deposerDemande`), puis abonnée, point posé. Échec : `S_conv` retiré du coffre (l'état gardé
-     * n'est plus celui d'une demande en cours), `c` reste à l'appelant.
+     * (`deposerDemande`), puis abonnée, point posé. Coupure réseau : création et dépôt refaits (une
+     * demande déposée deux fois est reconnue chez B à son empreinte). Refus : `S_conv` retiré du
+     * coffre (l'état gardé n'est plus celui d'une demande en cours), `c` reste à l'appelant ;
+     * messagerie arrêtée pendant le dépôt (arrivé ou non) : gardés, la demande reste en cours.
      */
     async creer(c: Conversation, o: { qr: boolean; pseudo: string }, avecJeton: <T>(f: (j: Uint8Array) => Promise<T>) => Promise<T>, deposerDemande: () => Promise<void>): Promise<void> {
       const ik = hex(c.ikAutre());
@@ -492,12 +523,18 @@ export async function ouvrirConversations(d: Deps) {
       const g = nouvelle(c, { accepte: false, qr: o.qr, maj: Date.now(), pseudo: o.pseudo, profil: false });
       const boite = hex(g.boite);
       await d.coffre.ecrire((p) => avecConversation(p, ik, sConv));
+      const retirer = () => d.coffre.ecrire((p) => ({ ...p, conversations: p.conversations?.filter((x) => x.ik !== ik || x.sConv !== sConv) })).catch(() => undefined);
       try {
         await seq(boite, () => d.etat.ecrire(boite, () => g));
-        await avecJeton((j) => api.creerBoite(d.net, c.ecriture(), [c.lecture(), c.lectureAutre()], j));
-        await deposerDemande();
+        await insister(() => avecJeton((j) => api.creerBoite(d.net, c.ecriture(), [c.lecture(), c.lectureAutre()], j)));
       } catch (e) {
-        await d.coffre.ecrire((p) => ({ ...p, conversations: p.conversations?.filter((x) => x.ik !== ik || x.sConv !== sConv) })).catch(() => undefined);
+        await retirer();
+        throw e;
+      }
+      try {
+        await insister(deposerDemande);
+      } catch (e) {
+        if (statut === "ouverte") await retirer();
         throw e;
       }
       demandees.add(ik);
