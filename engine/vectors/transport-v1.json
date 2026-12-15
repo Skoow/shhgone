@@ -1,0 +1,73 @@
+{
+  "about": "Secrets de transport d'une conversation Shhgone (conception 2026-12-14-messagerie-design.md §5 et §7 ; plan de l'étape 2, décisions 3 et 4), produit par le moteur Rust (engine/salon/tests/transport.rs, SHH_GEN_TRANSPORT=1). S_conv (32 octets) = exportateur MLS « shhgone/v1/s-conv » de l'époque 1. HKDF-SHA-256 sans sel, 32 octets : k_trame = HKDF(S_conv, « shhgone/v1/boite/trame »), k_point = HKDF(S_conv, « shhgone/v1/boite/point »), ecriture = HKDF(S_conv, « shhgone/v1/boite/ecriture »). v = SHA-256(« shhgone/v1/boite/verif » ‖ ecriture) ; boite = SHA-256(« shhgone/v1/boite/id » ‖ v)[0..16] : le serveur recalcule v et boite à partir du seul jeton d'écriture. Lecteur : jeton = HMAC-SHA-256(clé = HKDF(S_conv, « shhgone/v1/boite/lecture »), message = clé de signature de la feuille MLS) ; empreinte gardée par le serveur = SHA-256(« shhgone/v1/boite/lecteur » ‖ jeton). Le serveur ne reçoit que ecriture et les jetons de lecture, jamais S_conv, k_trame ni k_point. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/transport-v1/ » + étiquette)). Hex minuscule ; voir engine/vectors/README.md.",
+  "boites": [
+    {
+      "boite": "bdd17d8b2e66872a41b088a2701aa532",
+      "ecriture": "ad30f71444880213ec7cb13c7810730a417ae92efbf671c4c5cdcb764cc723cf",
+      "k_point": "1deb2521254319bc70e0728785128841ad3031a5728a1f7eae59da865d90aaf5",
+      "k_trame": "fbb5613982c97c12a8f86fd2a684e9bbef84712732464e0d3ad437069809ca64",
+      "label": "zeros",
+      "s_conv": "0000000000000000000000000000000000000000000000000000000000000000",
+      "v": "84aafcd773a12f21e4cb4fcae30d91d665137ab254ab24425a9d823d1b734c06"
+    },
+    {
+      "boite": "729806e9ad3b0b2aea18afd1f4eea72f",
+      "ecriture": "a2f7c1f5a5938b6897700c6c2b26443df360d41a4b37da50dc65351761cbd97a",
+      "k_point": "8115f169773ca07266c1fb1dc4937742e8bf3a7de38dc6f7724ca7e27298ad00",
+      "k_trame": "63f25b584cd4858afb5f0a4b18044ce24aacd0e213d804aedb4b8ad00d0bbba8",
+      "label": "uns",
+      "s_conv": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "v": "481bdb07226ef6d752f72358efef8d656561c9609af39c60ff6d84f0ad5605f7"
+    },
+    {
+      "boite": "db992db896ba41a474c7818a27476ea6",
+      "ecriture": "b13a66d97fb2e53afa684b834a60472dbd612421f561dc3ee5910570081dda7c",
+      "k_point": "012ec7bd254110bf4c9a22320661a44e24585bb414c0ed4f74e67b6ea292c924",
+      "k_trame": "2ceb2794ef723c78e3d9c606bc3339dd827dc60fc1fe6f1dff09a0bc1b75b56a",
+      "label": "a",
+      "s_conv": "efe8d537ad3d55f03202cd4c35b9d448d762abe85acc1faca4b673b6d3d0b4dc",
+      "v": "e3923a8516d9cf8b79d84a2facd6a0ed061ee93993d281feb7c57380b23a51a7"
+    },
+    {
+      "boite": "19daababb6d4b1ffe335b6e2716a2793",
+      "ecriture": "78465419f7a51ccaf3b75257428affc737fdcc3475b721342bd3e42b9ff7edd8",
+      "k_point": "08d1e2ba044e9b5a19ac3df15b742bd2e4ff61ca37e916e7d984cfd09c7138b1",
+      "k_trame": "a250efa160fa2c584e63d331caff40dfddb7f187270e05360ce5acdee14c1fcf",
+      "label": "b",
+      "s_conv": "21efc7bb962f3c5886df5a0f649de0c07ca2d057d21a2a8731314a6be1ad62ab",
+      "v": "f3fb648d050d5cabab5431fff291e870be1d9b7bcec261077fe679e41bfe984a"
+    }
+  ],
+  "constants": {
+    "info_ecriture": "shhgone/v1/boite/ecriture",
+    "info_lecture": "shhgone/v1/boite/lecture",
+    "info_point": "shhgone/v1/boite/point",
+    "info_trame": "shhgone/v1/boite/trame",
+    "prefixe_boite": "shhgone/v1/boite/id",
+    "prefixe_lecteur": "shhgone/v1/boite/lecteur",
+    "prefixe_verif": "shhgone/v1/boite/verif"
+  },
+  "lecteurs": [
+    {
+      "cle_signature": "9363037ac0e4f8abbb8b2a1b50136e6e7d449994d431b2b1cc9a091ad404f6fa",
+      "empreinte": "14be6c1fce894e803510dedca1edf674edb628a84f25d56108b3df6a221b1ab0",
+      "jeton": "976f5607eb1429202f47cabb116bb4da5addae75b125a09e57a8f19c2e954d7f",
+      "label": "feuille_a",
+      "s_conv": "efe8d537ad3d55f03202cd4c35b9d448d762abe85acc1faca4b673b6d3d0b4dc"
+    },
+    {
+      "cle_signature": "f203587681e67ca5d77255f0f03e36cad45441b2b9b5f9b43b689f99d1cb0737",
+      "empreinte": "ce091e9844b5d08db81f553361c5a273143eb8964064c531e9d43e2dc15ca0b5",
+      "jeton": "17517198ca86f5d1a78a9abccba3d9fa0a297c295802bc706dbb2fa8eb8321d7",
+      "label": "feuille_b",
+      "s_conv": "efe8d537ad3d55f03202cd4c35b9d448d762abe85acc1faca4b673b6d3d0b4dc"
+    },
+    {
+      "cle_signature": "9363037ac0e4f8abbb8b2a1b50136e6e7d449994d431b2b1cc9a091ad404f6fa",
+      "empreinte": "0c9c025ad3e1ecf2cbce624a4f520cbbe44745bc78e37d8ef7dd74b89082ea30",
+      "jeton": "0fc0cb3f4df5e8ae6e210c7ba0cf49a960243b1b850eb0b212fa270eecaafe72",
+      "label": "autre_conversation",
+      "s_conv": "21efc7bb962f3c5886df5a0f649de0c07ca2d057d21a2a8731314a6be1ad62ab"
+    }
+  ]
+}

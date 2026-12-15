@@ -217,6 +217,16 @@ Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire sig
 | `qr` | `graine`, `boite`, `secret` → `qr`. |
 | `refus_qr` | `qr` → `invitation_invalide` : vide, préfixe seul, absent, en majuscules, autre version, espace, saut de ligne, bourrage, alphabet standard, bits de bourrage non nuls, 63 et 65 octets, `ik` hors de la courbe. |
 
+# Secrets de transport (`transport-v1.json`)
+
+Clés de la boîte d'une conversation, tirées de `S_conv` (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §5 et §7 ; plan `docs/superpowers/plans/2026-12-15-messagerie-etape2-transport.md`, décisions 3 et 4). **Un seul auteur** : le moteur Rust (`engine/salon/tests/transport.rs`, `SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --test transport`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur, puis rejoue chaque cas avec HKDF et HMAC refaits à part (sur `hmac` directement). Un cas (`S_conv` = 32 × `0x01`, clé de feuille = 32 × `0x02`) a été calculé par un programme indépendant (Python : `hmac`, `hashlib`) et est écrit dans le test. Mêmes conventions que `v2.json`. Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/transport-v1/` + étiquette)).
+
+| Clé | Contenu |
+|---|---|
+| `constants` | Infos HKDF (« shhgone/v1/boite/trame », « …/point », « …/ecriture », « …/lecture ») et préfixes hachés (« …/verif », « …/id », « …/lecteur »). |
+| `boites` | `s_conv` → `k_trame`, `k_point`, `ecriture` (HKDF-SHA-256 sans sel, 32 octets), `v` = SHA-256(« shhgone/v1/boite/verif » ‖ `ecriture`), `boite` = SHA-256(« shhgone/v1/boite/id » ‖ `v`)[..16]. Le serveur rejoue `ecriture` → `v` → `boite`. |
+| `lecteurs` | `s_conv`, `cle_signature` (clé de signature de la feuille MLS) → `jeton` = HMAC-SHA-256(HKDF(`s_conv`, « shhgone/v1/boite/lecture »), `cle_signature`), `empreinte` = SHA-256(« shhgone/v1/boite/lecteur » ‖ `jeton`). |
+
 ## Empreinte des fichiers (`v2-empreinte.json`)
 
 Extension facultative du manifeste v2 (spec §29.3) : champ `sha256` d'une entrée de fichier, 64 chiffres hexadécimaux minuscules, écrit après `clean`. `read` : manifestes et empreinte attendue à la lecture (`null` : ignorée) ; `write` : entrée et `manifest_json` exact. Lu par `engine/core/tests/empreinte.rs`. `v2.json` n'est pas modifié : sans empreinte, le manifeste reste identique octet pour octet.

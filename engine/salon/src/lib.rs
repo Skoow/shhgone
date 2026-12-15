@@ -17,6 +17,7 @@ pub mod politique;
 mod stockage;
 mod texte;
 mod trame;
+mod transport;
 
 pub use cles::{
     CleAcces, ClesSalon, cle_acces, cle_maitre, cles_depuis_maitre, cles_salon, jeton_gestion,
@@ -63,4 +64,7 @@ pub use texte::{
 pub use trame::{
     DONNEES_MORCEAU, EN_TETE_CONTROLE, EnTete, MAX_CHARGE, MAX_MLS, MAX_MORCEAUX, Regle, TAILLE_O,
     TAILLE_TRAME, en_tete_coherent, en_tete_de, lire_en_tete, ouvrir, sceller, sceller_controle,
+};
+pub use transport::{
+    ClesBoite, boite_de, cles_boite, empreinte_lecteur, jeton_lecture, verif_ecriture,
 };
