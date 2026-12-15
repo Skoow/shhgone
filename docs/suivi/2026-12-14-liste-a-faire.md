@@ -274,7 +274,11 @@ Fonctions retenues par le propriétaire (15 décembre 2026), aucune étape de pl
   clé gardée par notre serveur et remise seulement à l'heure sans réponse ; rappel 5 min avant (« Je vais bien »,
   « +30 min », « Besoin d'aide »), deuxième sonnerie à l'heure, alerte des amis 10 min après ; code de détresse
   (affiche « Je vais bien », alerte en silence).
-- « C'est bien toi ? » : idée retenue, à creuser (messages et appels, dès le premier message, toutes les
-  hypothèses) : analyse dans docs/recherche/C'est bien toi analyse.md.
+- « C'est bien toi ? » : conception dans docs/recherche/C'est bien toi analyse.md. Choix du propriétaire
+  (15 décembre) : 3 mots changés toutes les 2 minutes, pour tous les contacts (badge « vérifié » en plus pour
+  ceux scannés en personne) ; pas d'âge du compte dans l'annuaire ; clé changée d'un contact vérifié : alerte
+  qui bloque l'envoi (remplace la ligne discrète pour ces contacts seulement, les autres la gardent).
+  Pris par moi, à corriger si besoin : question envoyée dès l'appui, mot de famille en conseil dans le « i »,
+  mots dans la langue de celui qui les lit (même rang dans chaque liste), liste française de 2 048 mots à établir.
 - Position en direct et SOS : une seule fonction (partage de position pour un temps, avec bouton SOS), pas deux.
 - Salon vocal de groupe (on entre, on est en vocal ; on sort librement) : intéressant, à voir.
