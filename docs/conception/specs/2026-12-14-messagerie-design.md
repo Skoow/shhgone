@@ -245,15 +245,19 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
 | Annuaire | pseudo (empreinte), `IK`, KeyPackages, boîte de demandes | qui cherche (pas de session) |
 | Recherche | le pseudo cherché, l'heure, l'IP en mémoire | le compte qui cherche |
 | Demande de contact | qu'une demande arrive dans la boîte de demandes de B | qui l'envoie, son contenu |
-| Conversation | une boîte, son nombre de lecteurs, nombre et heure des trames | quels comptes, qui écrit, le contenu, la taille réelle |
-| Connexion d'un appareil | **l'ensemble des boîtes qu'il écoute**, son IP en mémoire | les comptes derrière |
+| Conversation | une boîte, ses lecteurs (un jeton pseudonyme et un curseur par membre), nombre et jour des trames (l'heure en mémoire seulement), époque du point de reprise | quels comptes, le contenu, la taille réelle |
+| Connexion d'un appareil | **l'ensemble des boîtes qu'il écoute et les trames qu'il y dépose**, son IP en mémoire | les comptes derrière |
 | Notifications | le jeton Apple/Google de l'appareil et ses boîtes | le contenu (vide) |
 | Signalement | ce que la personne choisit d'envoyer | le reste |
 
 **Limite à dire honnêtement** : un appareil relève toutes ses boîtes par la même connexion ; un serveur
 malveillant peut donc savoir que ces conversations ont un membre commun (sans savoir lequel), et rapprocher par
-l'adresse IP une session de compte et une connexion de boîtes. Pour les comptes : jamais de session sur la
-connexion des boîtes.
+l'adresse IP une session de compte et une connexion de boîtes. Il voit aussi quelle connexion dépose chaque
+trame : dans une conversation à deux, il sait donc lequel des deux appareils écrit (sans savoir quel compte).
+Une boîte est créée juste avant le dépôt de la demande qu'elle accompagne : par l'heure et l'IP en mémoire, un
+serveur malveillant peut relier cette boîte à la boîte de demandes du destinataire. Pour les comptes : jamais de
+session sur la connexion des boîtes. (Corrigé le 15 décembre, plan de l'étape 2, décision 27 : « ne voit pas qui
+écrit » était faux ; à valider par le propriétaire.)
 
 ## 12. Offres et paiement
 
