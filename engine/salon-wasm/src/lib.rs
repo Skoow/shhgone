@@ -1847,6 +1847,22 @@ impl JsIdentiteCompte {
         self.0.exporter().map(|o| octets(&o)).map_err(js_err)
     }
 
+    /// Garde seulement les clés privées des KeyPackages `kps` (ceux publiés) ; octets faux :
+    /// `mls_invalide`, rien n'est retiré.
+    #[wasm_bindgen(js_name = garderKeyPackages)]
+    pub fn garder_key_packages(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "Uint8Array[]")] kps: &Array,
+    ) -> R<()> {
+        let kps: Vec<Vec<u8>> = kps
+            .iter()
+            .map(|v| v.dyn_into::<Uint8Array>().map(|a| a.to_vec()))
+            .collect::<core::result::Result<_, _>>()
+            .map_err(|_| js_err(salon::Error::MlsInvalide))?;
+        let refs: Vec<&[u8]> = kps.iter().map(|k| &k[..]).collect();
+        self.0.garder_key_packages(&refs).map_err(js_err)
+    }
+
     /// Identité relue depuis `exporter`, sinon `etat_illisible`.
     pub fn importer(etat: &Uint8Array) -> R<JsIdentiteCompte> {
         salon::IdentiteCompte::importer(&Zeroizing::new(etat.to_vec()))

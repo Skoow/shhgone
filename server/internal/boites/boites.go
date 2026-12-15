@@ -109,10 +109,10 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// Creer : boîte du jeton d'écriture e avec les lecteurs ls (empreintes de leurs jetons), contre un
-// jeton « demande » dépensé avant la création (bases distinctes : création ratée après la dépense,
-// jeton perdu, décision 25). Boîte existante : lecteurs remplacés, jeton ni lu ni dépensé ; un
-// lecteur gardé garde son curseur, un nouveau part du dernier rang. Refus : 0 ou plus de
+// Creer : boîte du jeton d'écriture e avec les lecteurs ls (leurs jetons de lecture, dont seule
+// l'empreinte est gardée), contre un jeton « demande » dépensé avant la création (bases distinctes :
+// création ratée après la dépense, jeton perdu, décision 25). Boîte existante : lecteurs remplacés,
+// jeton ni lu ni dépensé ; un lecteur gardé garde son curseur, un nouveau part du dernier rang. Refus : 0 ou plus de
 // MaxLecteurs lecteurs (ErrRequete) ; erreur de depenser ; boîte vue puis effacée par la purge
 // avant la transaction (ErrReessayer : jamais recréée sans jeton).
 func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, error) {

@@ -158,6 +158,28 @@ impl IdentiteCompte {
         })
     }
 
+    /// Garde seulement les clés privées des KeyPackages `kps` (octets MLS faits par cette identité,
+    /// ceux publiés) : celles des autres KeyPackages sont effacées. Octets illisibles ou faux :
+    /// `MlsInvalide`, rien n'est retiré.
+    pub fn garder_key_packages(&self, kps: &[&[u8]]) -> Result<()> {
+        let crypto = self.fournisseur.crypto();
+        let refs = kps
+            .iter()
+            .map(|o| {
+                let MlsMessageBodyIn::KeyPackage(kp) = lire_mls(o)? else {
+                    return Err(Error::MlsInvalide);
+                };
+                lire_key_package(kp, o, crypto)?
+                    .hash_ref(crypto)
+                    .map_err(|_| Error::MlsInterne)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        self.fournisseur
+            .storage()
+            .garder_key_packages(&refs)
+            .map_err(|_| Error::MlsInterne)
+    }
+
     /// Credential MLS : `BasicCredential` = certificat (132 octets), `signature_key` = clé
     /// d'appareil.
     fn credential(&self) -> CredentialWithKey {

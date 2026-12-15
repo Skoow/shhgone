@@ -22,7 +22,8 @@
 // relue à la page suivante (aucun KeyPackage neuf : un Welcome fait avant un rechargement s'ouvre
 // après), et les empreintes des demandes tranchées (écrites avant l'accusé). Quand plus aucune
 // demande n'attend de décision, l'identité gardée est réécrite (clés des KeyPackages consommés
-// effacées) et, après 10 Welcomes ouverts, 20 KeyPackages neufs sont publiés.
+// effacées) et, après 10 décisions, 20 KeyPackages neufs sont publiés (les clés des précédents
+// effacées de l'identité).
 // Identité d'appareil au coffre privé (`appareil`), exportée avant ses KeyPackages : base perdue ou
 // nouvel appareil, la même clé d'appareil revient, et avec elle les conversations (messagerie/
 // conversations.ts, par le point de reprise). Deux appareils du même compte la partagent donc ;
@@ -48,8 +49,11 @@ import { decider } from "./regles";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export type { Fiche, Niveau } from "./api";
-/** Fiche d'une recherche ou d'un QR (`secretQr` : QR scanné, preuve jointe à la demande). */
-export type Resultat = api.Fiche & { secretQr?: Uint8Array };
+/**
+ * Fiche d'une recherche (`pseudo` : celui cherché, que l'annuaire a reconnu) ou d'un QR (`secretQr` :
+ * QR scanné, preuve jointe à la demande ; un QR ne porte pas de pseudo).
+ */
+export type Resultat = api.Fiche & { pseudo?: string; secretQr?: Uint8Array };
 /** Demande reçue, authentifiée ; `pseudo` null : « non vérifié » ; `qr` : preuve d'un QR en cours. */
 export type DemandeRecue = { n: number; ik: Uint8Array; sorte: "nouvelle" | "seconde"; pseudo: string | null; message: string; qr: boolean };
 
@@ -71,7 +75,7 @@ const SORTE = { recherche: 1, demande: 2 } as const;
 const LOT = { recherche: 5, demande: 2 } as const;
 /** KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires (20 au plus). */
 const KP_ORDINAIRES = 19;
-/** Welcomes ouverts après lesquels les KeyPackages sont refaits et republiés. */
+/** Décisions (Welcomes ouverts et tranchés) après lesquelles les KeyPackages sont refaits et republiés. */
 const KP_RENOUVELER = 10;
 /** Attente après la frappe avant une suggestion (une rafale = une requête). */
 const ATTENTE_MS = 300;
@@ -205,12 +209,19 @@ export async function ouvrirContacts(d: Deps) {
     try {
       await d.coffre.ecrire(patch(x, hex(x.recue.ik)));
       await d.etat.ecrireAppareil((a) => {
-        const b = { ...a, vues: [...a.vues, x.empreinte], ouverts: a.ouverts + 1 };
+        const b = { ...a, vues: [...a.vues, x.empreinte], decisions: a.decisions + 1 };
+        // Lu au moment de l'écriture : un Welcome ouvert par une relève est déjà dans `attente`
+        // (ouverture et mise en attente sans attente entre elles, releverDemandes).
         if ([...attente.keys()].some((k) => k !== n)) return b;
-        // Plus aucune demande en attente : l'identité gardée perd les clés des KeyPackages consommés.
-        publier = b.ouverts >= KP_RENOUVELER;
-        const kps = publier ? nouveauxKps(moi()) : b.kps;
-        return { ...b, identite: moi().exporter(), kps, ouverts: publier ? 0 : b.ouverts };
+        // Plus aucune demande en attente : l'identité gardée perd les clés des KeyPackages consommés ;
+        // au renouvellement, toutes celles des KeyPackages d'avant (remplacés sur le serveur).
+        publier = b.decisions >= KP_RENOUVELER;
+        let kps = b.kps;
+        if (publier) {
+          kps = nouveauxKps(moi());
+          moi().garderKeyPackages(kps);
+        }
+        return { ...b, identite: moi().exporter(), kps, decisions: publier ? 0 : b.decisions };
       });
     } finally {
       x.enCours = false;
@@ -272,7 +283,7 @@ export async function ouvrirContacts(d: Deps) {
       }
       const kps = nouveauxKps(x);
       const exporte = x.exporter();
-      await d.etat.ecrireAppareil((a) => ({ ...a, identite: exporte, kps, ouverts: 0 }));
+      await d.etat.ecrireAppareil((a) => ({ ...a, identite: exporte, kps, decisions: 0 }));
       return x;
     } catch (er) {
       x?.free();
@@ -386,8 +397,9 @@ export async function ouvrirContacts(d: Deps) {
     },
 
     /** Recherche par pseudo exact ; `code` envoyé seulement s'il a été saisi ; null : personne. */
-    chercher(pseudo: string, code?: string): Promise<Resultat | null> {
-      return depenser("recherche", (j) => api.rechercher(d.net, pseudo, code === "" ? undefined : code, j));
+    async chercher(pseudo: string, code?: string): Promise<Resultat | null> {
+      const f = await depenser("recherche", (j) => api.rechercher(d.net, pseudo, code === "" ? undefined : code, j));
+      return f && { ...f, pseudo };
     },
 
     /**
@@ -447,7 +459,7 @@ export async function ouvrirContacts(d: Deps) {
           const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle);
           await conversations().creer(
             conversation,
-            f.secretQr !== undefined,
+            { qr: f.secretQr !== undefined, pseudo: f.pseudo ?? "" },
             (g) => depenser("demande", g),
             () => depenser("demande", (j) => api.deposer(d.net, f.boite, blob, j)),
           );
@@ -499,6 +511,9 @@ export async function ouvrirContacts(d: Deps) {
           }
           const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
           if (avant?.enCours) continue;
+          const qr = d.coffre.valeur.qr;
+          const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr);
+          // Welcome ouvert (clé du KeyPackage consommée en mémoire) puis aussitôt mis en attente.
           const a = authentifier(nous, dem, k, depose);
           vues.add(empreinte);
           if (a === null) {
@@ -510,8 +525,6 @@ export async function ouvrirContacts(d: Deps) {
             attente.delete(avant.recue.n);
             jeter.push(avant.recue.n);
           }
-          const qr = d.coffre.valeur.qr;
-          const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr);
           attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr, empreinte });
         }
         if (jeter.length > 0) await api.acquitter(d.net, b, s, jeter);

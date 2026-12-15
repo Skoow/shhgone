@@ -52,6 +52,9 @@ chacune avec sa correction prévue :
   encore l'ouvrir. Revers (important, avant toute ouverture au public) : un dépôt au Welcome de pacotille reste lui aussi 30 jours, et `/read` rend toujours les 32 plus anciens ; un seul compte (20 jetons de demande par jour) remplit le lot en 2 jours et cache toutes les vraies demandes suivantes, tant qu'il en redépose. Correction : un curseur sur `/read` (lire après `{jour, n}`, le client lit tant que le lot revient plein) et l'acquittement d'un Welcome refusé dès que son jour de dépôt est plus ancien que la veille.
   Correction : un état d'appareil gardé (point plus bas) et des KeyPackages par appareil, publiés sans effacer ceux
   des autres.
+- Plan B, plusieurs appareils d'un compte (tâche 10 de l'étape 2) : une redemande faite d'un autre appareil remplace
+  le `S_conv` de la conversation au coffre ; un `trou` sur le premier appareil revient alors dans la boîte de la
+  nouvelle conversation, et la demande en cours du premier appareil reste « pas encore acceptée » dans son état.
 - L'expéditeur n'écrit rien dans son coffre : après l'acceptation par B, A n'a pas B dans `contacts` tant que le
   transport de l'étape 2 n'existe pas ; la vérification par QR est à sens unique (celui qui scanne n'est jamais
   marqué « vérifié »). Correction : réponse d'acceptation par la conversation (étape 2), contact écrit des deux

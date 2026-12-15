@@ -5,15 +5,25 @@
 //   l'état (MLS, boîte d'envoi, curseur, d'un bloc), puis seulement dépôt (« gardé avant envoyé ») ;
 //   une opération ratée oublie la conversation en mémoire, relue de l'état écrit à la suivante.
 // - `S_conv` et l'`ik` de l'autre vont au coffre privé avant tout dépôt dans la boîte (création
-//   chez A, acceptation chez B) : un état absent (base perdue, nouvel appareil), illisible, un
-//   `trou` ou une entrée perdue reviennent par le point de reprise (`revenir`, même identité
-//   d'appareil, relue du coffre par contacts.ts).
-// - A ne dépose rien avant l'acceptation, que porte le premier message de B (son profil) ; B se met
-//   à jour aussitôt après (décision 18) ; ensuite, Commit de soi toutes les heures si des messages
-//   sont passés depuis le précédent. Point de reprise posé après chaque Commit fusionné, le nôtre
-//   ou celui de l'autre, renvoyé jusqu'au succès.
+//   chez A, acceptation chez B). Une conversation acceptée revient par le point de reprise
+//   (`revenir`, même identité d'appareil, relue du coffre par contacts.ts) : état absent (base
+//   perdue, nouvel appareil, page coupée avant l'état), illisible, `trou` ou entrée perdue. Au
+//   retour, notre commit externe part en premier, puis nos messages en attente, rechiffrés depuis
+//   leur clair à l'époque atteinte, puis notre profil si l'état était absent ; ceux mis en boîte
+//   pendant le retour restent gardés (`retenus`) jusqu'à l'écho du commit externe.
+// - Demande en cours (A, pas encore acceptée) : rien n'est déposé dans la boîte avant le profil de
+//   B, jamais de retour par le point (le profil de B, chiffré à l'époque 1, deviendrait illisible).
+//   État illisible ou trou : la demande est laissée ; elle ne bloque pas une nouvelle demande d'une
+//   autre page (seule une demande faite dans cette page la bloque), qui remplace son `S_conv` au
+//   coffre. Avant l'acceptation, seul le profil est lu ; son pseudo, déclaré par B, n'est pas
+//   gardé : le contact prend celui de la recherche (annuaire), "" par un QR.
+// - B garde l'acceptation avec « profil dû », refait à l'ouverture si la page est coupée avant ; B
+//   se met à jour aussitôt après (décision 18) ; ensuite, Commit de soi toutes les heures si des
+//   messages sont passés depuis le précédent. Point de reprise posé après chaque Commit fusionné,
+//   le nôtre ou celui de l'autre, renvoyé jusqu'au succès.
+// - Trame refusée par le moteur (illisible, hostile, ou refus imprévu) : seul son curseur est écrit.
 // - Rattrapage d'une boîte fini (`aJour`) : un message en attente de plus d'une époque de retard est
-//   rechiffré depuis son clair, un Commit d'une époque passée retiré.
+//   rechiffré depuis son clair (après les envois restants), un Commit d'une époque passée retiré.
 // - `conflit` (un autre onglet a pris la messagerie) : arrêt, statut `autre_onglet` (« Messagerie
 //   ouverte dans un autre onglet »). Arrêt : `fermer()` (transport d'abord) avant `Etat.fermer()`.
 // SECRETS : `S_conv` (coffre, moteur) et le clair des envois (état chiffré), jamais journalisés.
@@ -32,18 +42,18 @@ export type Deps = {
   moteur: MoteurContacts;
   /** Identité d'appareil (celle de nos feuilles). */
   identite: IdentiteCompte;
-  /** Pseudo du compte, porté par le profil que B envoie en acceptant. */
+  /** Pseudo du compte, porté par le profil (simple signal d'acceptation chez l'autre). */
   pseudo: () => string;
   /** Contact écrit au coffre (chez A, à l'acceptation par B). */
   ajouterContact: (ik: Uint8Array, pseudo: string, verifie: boolean) => Promise<void>;
-  /** Message de l'autre (enveloppe du salon, octets), état écrit. */
+  /** Message de l'autre (enveloppe du salon, octets), état écrit ; jamais avant l'acceptation. */
   recu?: (ik: Uint8Array, donnees: Uint8Array, minuteur: Minuteur4) => void;
 };
 
 /** `autre_onglet` : la messagerie s'est arrêtée dans cet onglet. */
 export type Statut = "ouverte" | "autre_onglet" | "fermee";
-/** `refuse` : la boîte ou l'envoi a été refusé par le serveur, l'envoi reste gardé. */
-export type Remise = EtatEnvoi | "refuse";
+/** `refuse_boite`, `refuse_trame` : refusé par le serveur (raison du refus), l'envoi reste gardé. */
+export type Remise = EtatEnvoi | "refuse_boite" | "refuse_trame";
 export type Messagerie = Awaited<ReturnType<typeof ouvrirConversations>>;
 
 const HEURE = 3_600_000;
@@ -52,8 +62,6 @@ const ATTENTE_MIN = 1000;
 const ATTENTE_POINT = 60_000;
 const ATTENTE_RETOUR = HEURE;
 const CONTROLE = { volatil: false, minuteur: 0 } as const;
-/** Refus du moteur pour une trame : illisible ou hostile, seul son curseur compte. */
-const REFUS = ["trame_corrompue", "en_tete_invalide", "mls_invalide", "commit_refuse", "certificat_invalide", "epoque_perdue", "non_membre", "suite_refusee"];
 /** Point de reprise inutilisable : on attend un point d'une époque plus haute. */
 const POINT_REFUSE = ["point_invalide", "suite_refusee", "non_membre", "certificat_invalide"];
 
@@ -74,12 +82,12 @@ export async function ouvrirConversations(d: Deps) {
   /** Conversations relues de l'état (par boîte, hex). */
   const convs = new Map<string, Conversation>();
   const files = new Map<string, Promise<unknown>>();
-  /** Retour fait (`revenir`), écho de notre commit externe attendu : un `trou` ne le refait pas. */
-  const enRetour = new Set<string>();
+  /** Demandes faites dans cette page (`ik` hex) : une seconde vers le même compte est refusée. */
+  const demandees = new Set<string>();
   const points = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Boîtes refusées à l'abonnement, envois refusés au dépôt. */
+  /** Boîtes refusées à l'abonnement, envois refusés au dépôt (avec la raison) : jusqu'au rattrapage suivant. */
   const refusees = new Set<string>();
-  const envoisRefuses = new Set<string>();
+  const envoisRefuses = new Map<string, "boite" | "trame">();
   const sommeils = new Set<() => void>();
   let statut: Statut = "ouverte";
 
@@ -156,7 +164,7 @@ export async function ouvrirConversations(d: Deps) {
   }
 
   /** Conversation neuve gardée telle que `c` l'a faite. */
-  const nouvelle = (c: Conversation, o: Pick<ConvGardee, "accepte" | "qr" | "maj">): ConvGardee => ({
+  const nouvelle = (c: Conversation, o: Pick<ConvGardee, "accepte" | "qr" | "maj" | "pseudo" | "profil">): ConvGardee => ({
     ikAutre: c.ikAutre(),
     boite: c.boite(),
     ecriture: c.ecriture(),
@@ -165,8 +173,25 @@ export async function ouvrirConversations(d: Deps) {
     curseur: 0,
     envois: [],
     actif: false,
+    retenus: null,
     ...o,
   });
+
+  /** Message `clair` (enveloppe du salon) chiffré à l'époque courante de `c`. */
+  function chiffrer(c: Conversation, clair: Uint8Array, minuteur: number): Envoi {
+    return { id: tirerId(), trames: c.sceller({ volatil: false, minuteur: minuteur as Minuteur4 }, c.envoyer(d.identite, clair)), depuis: Date.now(), epoque: c.epoque(), clair, minuteur };
+  }
+
+  /** Profil (enveloppe du salon) : le premier message de B, qui porte l'acceptation. */
+  const profil = () => S.encoder({ id: crypto.getRandomValues(new Uint8Array(16)), heureMs: Date.now(), regle: 0, message: { k: "profil", pseudo: d.pseudo(), couleur: 0, avatar: null } });
+
+  function estProfil(donnees: Uint8Array): boolean {
+    try {
+      return S.decoder(donnees).message.k === "profil";
+    } catch {
+      return false;
+    }
+  }
 
   async function deposer(boite: string, id: string): Promise<void> {
     try {
@@ -176,7 +201,11 @@ export async function ouvrirConversations(d: Deps) {
     }
   }
 
-  /** Point de reprise de l'époque courante, renvoyé (attente doublée jusqu'à 60 s) jusqu'au succès. */
+  /**
+   * Point de reprise de l'époque courante, renvoyé (attente doublée jusqu'à 60 s) jusqu'au succès ;
+   * refus du moteur (Commit en attente : le point suit sa fusion ; autre : abandonné jusqu'au Commit
+   * suivant).
+   */
   function poserPoint(boite: string, attente = ATTENTE_MIN) {
     clearTimeout(points.get(boite));
     points.delete(boite);
@@ -186,10 +215,8 @@ export async function ouvrirConversations(d: Deps) {
     let p: Uint8Array;
     try {
       p = c.point(d.identite);
-    } catch (e) {
-      // Commit en attente : le point suit sa fusion.
-      if (code(e) === "commit_en_cours" || code(e) === "non_membre") return;
-      throw e;
+    } catch {
+      return;
     }
     api.poserPoint(d.net, g.ecriture, c.epoque(), p).catch((e: unknown) => {
       if (e instanceof CompteError && e.code === "perime") return;
@@ -213,16 +240,50 @@ export async function ouvrirConversations(d: Deps) {
     await deposer(boite, envoi.id);
   }
 
+  /** B : profil dû mis en boîte, déposé, puis mise à jour (décision 18). */
+  function deposerProfil(boite: string): Promise<void> {
+    return op(boite, async (c, g) => {
+      if (!g.profil) return;
+      const envoi = chiffrer(c, profil(), 1);
+      await garder(boite, c, (x) => ({ envois: [...x.envois, envoi], actif: true, profil: false }));
+      await deposer(boite, envoi.id);
+      await mettreAJour(boite, c);
+    });
+  }
+
+  const contact = (ik: string) => d.coffre.valeur.contacts?.some((x) => x.ik === ik) ?? false;
+
+  /** Boîte (hex) de la conversation de `ik` (hex) gardée au coffre, sinon null. */
+  function boiteDuCoffre(ik: string): string | null {
+    const x = d.coffre.valeur.conversations?.find((c) => c.ik === ik);
+    if (x === undefined) return null;
+    const s = unhex(x.sConv);
+    try {
+      return hex(M.clesBoite(s).boite);
+    } finally {
+      s.fill(0);
+    }
+  }
+
+  /** Demande en cours encore la nôtre (son `S_conv` est celui du coffre) ; sinon remplacée ou ratée. */
+  const courante = (boite: string, g: ConvGardee) => g.accepte || boiteDuCoffre(hex(g.ikAutre)) === boite;
+
   function sConvDe(ik: Uint8Array): Uint8Array {
     const x = d.coffre.valeur.conversations?.find((c) => c.ik === hex(ik));
     if (x === undefined) throw new Error("s_conv_absent");
     return unhex(x.sConv);
   }
 
+  /** Curseur seul écrit (trame refusée sans conversation lisible). */
+  const curseurSeul = (boite: string, rang: number) => d.etat.ecrire(boite, (g) => ({ ...g!, curseur: rang }));
+
   /**
-   * Retour par le point de reprise (`S_conv` du coffre) d'une époque strictement supérieure à
-   * `apres` : point lu jusqu'à en avoir un (attente doublée jusqu'à une heure), lecteurs reposés,
-   * conversation et commit externe gardés, puis déposé. `curseur` : rang déjà traité.
+   * Retour d'une conversation acceptée par le point de reprise (`S_conv` du coffre) d'une époque
+   * strictement supérieure à `apres` : point lu jusqu'à en avoir un (attente doublée jusqu'à une
+   * heure), lecteurs reposés. Gardés d'un bloc : la conversation, notre commit externe, puis nos
+   * messages en attente ou retenus d'un retour perdu, rechiffrés à l'époque atteinte (jamais
+   * déposés avant ce commit), puis notre profil si l'état était absent (page coupée entre le coffre
+   * et l'état chez B, ou nouvel appareil) ; puis déposés dans cet ordre. `curseur` : rang déjà traité.
    */
   async function retour(ik: Uint8Array, apres: number, curseur?: number): Promise<void> {
     const s = sConvDe(ik);
@@ -256,22 +317,29 @@ export async function ouvrirConversations(d: Deps) {
       s.fill(0);
     }
     const { conversation: c, commit } = r!;
-    const envoi: Envoi = { id: tirerId(), trames: c.sceller(CONTROLE, commit), depuis: Date.now(), epoque: c.epoque(), clair: null, minuteur: 0 };
-    const accepte = contact(hex(ik));
+    const g = d.etat.conversations.get(boite);
+    let envois: Envoi[];
     try {
-      await d.etat.ecrire(boite, (g) => ({
+      const vus = new Set<string>();
+      const clairs = [...(g?.envois ?? []), ...(g?.retenus ?? [])].filter((e) => e.clair !== null && !vus.has(hex(e.clair)) && vus.add(hex(e.clair)));
+      const refaits = clairs.map((e) => ({ ...chiffrer(c, e.clair!, e.minuteur), depuis: e.depuis }));
+      if (g === undefined || g.profil) refaits.push(chiffrer(c, profil(), 1));
+      envois = [{ id: tirerId(), trames: c.sceller(CONTROLE, commit), depuis: Date.now(), epoque: c.epoque(), clair: null, minuteur: 0 }, ...refaits];
+      await d.etat.ecrire(boite, (x) => ({
         ikAutre: ik,
         boite: b,
         ecriture,
         lecture: c.lecture(),
         mls: c.exporter(),
-        curseur: curseur ?? g?.curseur ?? 0,
-        // Nos Commits d'avant (et un commit externe d'un retour précédent) ne valent plus rien.
-        envois: [...(g?.envois.filter((e) => e.clair !== null) ?? []), envoi],
-        accepte: g?.accepte ?? accepte,
-        qr: g?.qr ?? false,
-        actif: g?.actif ?? false,
-        maj: envoi.depuis,
+        curseur: curseur ?? x?.curseur ?? 0,
+        envois,
+        accepte: true,
+        qr: x?.qr ?? false,
+        actif: (x?.actif ?? false) || refaits.length > 0,
+        maj: envois[0]!.depuis,
+        pseudo: x?.pseudo ?? "",
+        profil: false,
+        retenus: refaits,
       }));
     } catch (e) {
       c.free();
@@ -279,62 +347,49 @@ export async function ouvrirConversations(d: Deps) {
     }
     oublier(boite);
     convs.set(boite, c);
-    enRetour.add(boite);
-    const g = d.etat.conversations.get(boite)!;
-    transport.abonner(boite, g.lecture, g.curseur);
-    await deposer(boite, envoi.id);
+    const x = d.etat.conversations.get(boite)!;
+    transport.abonner(boite, x.lecture, x.curseur);
+    for (const e of envois) await deposer(boite, e.id);
   }
 
-  const contact = (ik: string) => d.coffre.valeur.contacts?.some((x) => x.ik === ik) ?? false;
-
-  /** Pseudo du profil (premier message de B), sinon null. */
-  function profil(donnees: Uint8Array): string | null {
-    try {
-      const m = S.decoder(donnees).message;
-      return m.k === "profil" ? m.pseudo : null;
-    } catch {
-      return null;
-    }
+  /** Retour d'une conversation acceptée ; sans `S_conv` au coffre (coffre changé ailleurs) : curseur seul. */
+  function retourOuCurseur(boite: string, g: ConvGardee, apres: number, rang: number): Promise<void> {
+    return retour(g.ikAutre, apres, rang).catch((e: unknown) => {
+      if (code(e) !== "s_conv_absent") throw e;
+      return curseurSeul(boite, rang);
+    });
   }
 
   async function recevoir(boite: string, rang: number, trame: Uint8Array): Promise<void> {
     await seq(boite, async () => {
       const g = d.etat.conversations.get(boite)!;
       const c = charger(boite, g);
-      if (!c) return retour(g.ikAutre, -1, rang);
-      let r: Recu | null = null;
+      if (!c) return g.accepte ? retourOuCurseur(boite, g, -1, rang) : curseurSeul(boite, rang);
+      let r: Recu | null;
       try {
         r = c.recevoirTrame(rang, trame);
       } catch (e) {
-        if (code(e) === "entree_perdue") {
-          // Un Commit de l'autre est passé avant notre retour : point d'une époque plus haute.
-          const ep = c.epoque();
-          oublier(boite);
-          return retour(g.ikAutre, ep - 1, rang);
-        }
-        if (!REFUS.includes(code(e))) {
-          oublier(boite);
-          throw e;
-        }
+        const ep = c.epoque();
+        oublier(boite);
+        // Un Commit de l'autre est passé avant notre retour : point d'une époque plus haute.
+        if (code(e) === "entree_perdue" && g.accepte) return retourOuCurseur(boite, g, ep - 1, rang);
+        // Illisible, hostile, ou refus imprévu du moteur : seul son curseur compte.
+        return curseurSeul(boite, rang);
       }
       try {
-        let accepte = g.accepte;
-        if (r?.sorte === "message" && !accepte) {
-          const p = profil(r.donnees);
-          if (p !== null) {
-            await d.ajouterContact(g.ikAutre, p, g.qr);
-            accepte = true;
-          }
-        }
-        if (r?.sorte === "commit" && r.deNous) enRetour.delete(boite);
+        const message = r?.sorte === "message" ? r : null;
+        const leProfil = message !== null && estProfil(message.donnees);
+        if (leProfil && !g.accepte) await d.ajouterContact(g.ikAutre, g.pseudo, g.qr);
         const abandonne = r?.sorte === "commit" && r.notreAbandonne;
+        const echo = r?.sorte === "commit" && r.deNous;
         await garder(boite, c, (x) => ({
           curseur: rang,
-          accepte: x.accepte || accepte,
-          actif: x.actif || r?.sorte === "message",
+          accepte: x.accepte || leProfil,
+          actif: x.actif || message !== null,
           envois: abandonne ? x.envois.filter((e) => e.clair !== null) : x.envois,
+          retenus: echo ? null : x.retenus,
         }));
-        if (r?.sorte === "message") d.recu?.(g.ikAutre, r.donnees, r.minuteur!);
+        if (message !== null && !leProfil && g.accepte) d.recu?.(g.ikAutre, message.donnees, message.minuteur!);
         if (r?.sorte === "commit") {
           if (abandonne) await mettreAJour(boite, c);
           poserPoint(boite);
@@ -346,35 +401,34 @@ export async function ouvrirConversations(d: Deps) {
     });
   }
 
-  /** Rattrapage fini : messages trop vieux rechiffrés depuis leur clair, Commits passés retirés. */
+  /** Rattrapage fini : refus oubliés, messages trop vieux rechiffrés (rangés en dernier), Commits passés retirés. */
   async function aJour(boite: string): Promise<void> {
-    if (!d.etat.conversations.has(boite)) return;
+    refusees.delete(boite);
+    const g = d.etat.conversations.get(boite);
+    if (!g) return;
+    for (const e of g.envois) envoisRefuses.delete(e.id);
     await op(boite, async (c, g) => {
       const ep = c.epoque();
-      const neufs = new Map<string, Envoi | null>();
-      for (const e of g.envois) {
-        if (e.clair === null) {
-          if (e.epoque < ep) neufs.set(e.id, null);
-        } else if (e.epoque < ep - 1) {
-          const trames = c.sceller({ volatil: false, minuteur: e.minuteur as Minuteur4 }, c.envoyer(d.identite, e.clair));
-          neufs.set(e.id, { ...e, id: tirerId(), trames, epoque: ep });
-        }
-      }
-      if (neufs.size === 0) return;
-      await garder(boite, c, (x) => ({ envois: x.envois.flatMap((e) => (neufs.has(e.id) ? (neufs.get(e.id) ?? []) : [e])) }));
+      const vieux = g.envois.filter((e) => (e.clair === null ? e.epoque < ep : e.epoque < ep - 1));
+      if (vieux.length === 0) return;
+      const refaits = vieux.filter((e) => e.clair !== null).map((e) => ({ ...chiffrer(c, e.clair!, e.minuteur), depuis: e.depuis }));
+      const ids = new Set(vieux.map((e) => e.id));
+      await garder(boite, c, (x) => ({ envois: [...x.envois.filter((e) => !ids.has(e.id)), ...refaits] }));
     });
   }
 
   async function signaler(s: Signal): Promise<void> {
     if (s.sorte === "autre_onglet") arreter("autre_onglet");
     else if (s.sorte === "refus") refusees.add(s.boite);
-    else if (s.sorte === "envoi_refuse") envoisRefuses.add(s.id);
+    else if (s.sorte === "envoi_refuse") envoisRefuses.set(s.id, s.raison);
     else {
       const boite = s.boite;
       await seq(boite, async () => {
-        if (enRetour.has(boite)) return;
+        const g = d.etat.conversations.get(boite)!;
+        // Demande en cours : pas de retour ; retour déjà fait : il attend l'écho de son commit.
+        if (!g.accepte || g.retenus !== null) return;
         oublier(boite);
-        await retour(d.etat.conversations.get(boite)!.ikAutre, -1);
+        await retour(g.ikAutre, -1);
       });
     }
   }
@@ -389,90 +443,93 @@ export async function ouvrirConversations(d: Deps) {
   const tic = setInterval(entretenir, TIC);
 
   for (const [boite, g] of d.etat.conversations) {
-    if (charger(boite, g)) transport.abonner(boite, g.lecture, g.curseur);
-    else void seq(boite, () => retour(g.ikAutre, -1)).catch(() => undefined);
+    if (!courante(boite, g)) continue;
+    if (charger(boite, g)) {
+      transport.abonner(boite, g.lecture, g.curseur);
+      if (g.profil) deposerProfil(boite).catch(() => undefined);
+    } else if (g.accepte) void seq(boite, () => retour(g.ikAutre, -1)).catch(() => undefined);
   }
-  // Conversations du coffre sans état ici : celles d'un contact reviennent par le point. Une demande
-  // en cours n'est suivie que de l'appareil qui l'a faite ; d'ici, elle peut être refaite.
+  // Conversations du coffre sans état ici : celles d'un contact reviennent par le point.
   for (const x of d.coffre.valeur.conversations ?? []) {
-    if (!contact(x.ik)) continue;
-    const s = unhex(x.sConv);
-    const boite = hex(M.clesBoite(s).boite);
-    s.fill(0);
-    if (!d.etat.conversations.has(boite)) void seq(boite, () => retour(unhex(x.ik), -1)).catch(() => undefined);
+    const boite = boiteDuCoffre(x.ik)!;
+    if (contact(x.ik) && !d.etat.conversations.has(boite)) void seq(boite, () => retour(unhex(x.ik), -1)).catch(() => undefined);
   }
   entretenir();
 
+  /** Boîte de la conversation avec `ik` : l'acceptée, sinon la demande en cours. */
   function boiteDe(ik: Uint8Array): string {
-    for (const [boite, g] of d.etat.conversations) if (egal(g.ikAutre, ik)) return boite;
-    throw new Error("conversation_inconnue");
+    let enCours: string | undefined;
+    for (const [boite, g] of d.etat.conversations)
+      if (egal(g.ikAutre, ik)) {
+        if (g.accepte) return boite;
+        if (courante(boite, g)) enCours = boite;
+      }
+    if (enCours === undefined) throw new Error("conversation_inconnue");
+    return enCours;
   }
 
   return {
     statut: () => statut,
 
-    /** Une conversation avec ce compte : gardée ici, ou d'un contact (au coffre, pas encore revenue) ? */
+    /** Une conversation avec ce compte : acceptée (ici ou au coffre), ou demandée dans cette page ? */
     avec(ik: Uint8Array): boolean {
-      return [...d.etat.conversations.values()].some((g) => egal(g.ikAutre, ik)) || (contact(hex(ik)) && (d.coffre.valeur.conversations?.some((c) => c.ik === hex(ik)) ?? false));
+      const k = hex(ik);
+      return demandees.has(k) || contact(k) || [...d.etat.conversations.values()].some((g) => g.accepte && egal(g.ikAutre, ik));
     },
 
     /**
-     * A : conversation créée pour une demande. `S_conv` au coffre, boîte créée contre un jeton
-     * `demande` (`avecJeton`) avec nos deux lecteurs, demande déposée (`deposerDemande`), puis
-     * conversation gardée (« pas encore acceptée », `qr` : QR de B scanné), abonnée, point posé.
-     * Échec avant la garde : `S_conv` retiré du coffre, `c` reste à l'appelant.
+     * A : conversation créée pour une demande (`pseudo` : celui de la recherche, "" par un QR ;
+     * `qr` : QR de B scanné). `S_conv` au coffre, conversation gardée « pas encore acceptée », boîte
+     * créée contre un jeton `demande` (`avecJeton`) avec nos deux lecteurs, demande déposée
+     * (`deposerDemande`), puis abonnée, point posé. Échec : `S_conv` retiré du coffre (l'état gardé
+     * n'est plus celui d'une demande en cours), `c` reste à l'appelant.
      */
-    async creer(c: Conversation, qr: boolean, avecJeton: <T>(f: (j: Uint8Array) => Promise<T>) => Promise<T>, deposerDemande: () => Promise<void>): Promise<void> {
+    async creer(c: Conversation, o: { qr: boolean; pseudo: string }, avecJeton: <T>(f: (j: Uint8Array) => Promise<T>) => Promise<T>, deposerDemande: () => Promise<void>): Promise<void> {
       const ik = hex(c.ikAutre());
       const s = c.sConv();
       const sConv = hex(s);
       s.fill(0);
+      const g = nouvelle(c, { accepte: false, qr: o.qr, maj: Date.now(), pseudo: o.pseudo, profil: false });
+      const boite = hex(g.boite);
       await d.coffre.ecrire((p) => avecConversation(p, ik, sConv));
       try {
+        await seq(boite, () => d.etat.ecrire(boite, () => g));
         await avecJeton((j) => api.creerBoite(d.net, c.ecriture(), [c.lecture(), c.lectureAutre()], j));
         await deposerDemande();
       } catch (e) {
         await d.coffre.ecrire((p) => ({ ...p, conversations: p.conversations?.filter((x) => x.ik !== ik || x.sConv !== sConv) })).catch(() => undefined);
         throw e;
       }
-      const g = nouvelle(c, { accepte: false, qr, maj: Date.now() });
-      const boite = hex(g.boite);
-      await seq(boite, () => d.etat.ecrire(boite, () => g));
+      demandees.add(ik);
       convs.set(boite, c);
       transport.abonner(boite, g.lecture, 0);
       poserPoint(boite);
     },
 
     /**
-     * B : conversation acceptée (`S_conv` déjà au coffre avec le contact) : gardée (mise à jour due :
-     * refaite à la page suivante si celle-ci est coupée avant), abonnée, profil déposé, puis mise à
-     * jour (décision 18). `c` appartient ensuite à la messagerie.
+     * B : conversation acceptée (`S_conv` déjà au coffre avec le contact) : gardée avec le profil dû
+     * (refait à la page suivante si celle-ci est coupée avant ; la mise à jour aussi, `maj` 0),
+     * abonnée, profil déposé, puis mise à jour (décision 18). `c` appartient ensuite à la messagerie.
      */
     async rejoindre(c: Conversation): Promise<void> {
-      const g = nouvelle(c, { accepte: true, qr: false, maj: 0 });
+      const g = nouvelle(c, { accepte: true, qr: false, maj: 0, pseudo: "", profil: true });
       const boite = hex(g.boite);
       await seq(boite, () => d.etat.ecrire(boite, () => g));
       convs.set(boite, c);
       transport.abonner(boite, g.lecture, 0);
-      await op(boite, async (x) => {
-        const profil = S.encoder({ id: crypto.getRandomValues(new Uint8Array(16)), heureMs: Date.now(), regle: 0, message: { k: "profil", pseudo: d.pseudo(), couleur: 0, avatar: null } });
-        const envoi: Envoi = { id: tirerId(), trames: x.sceller({ volatil: false, minuteur: 1 }, x.envoyer(d.identite, profil)), depuis: Date.now(), epoque: x.epoque(), clair: profil, minuteur: 1 };
-        await garder(boite, x, (y) => ({ envois: [...y.envois, envoi], actif: true }));
-        await deposer(boite, envoi.id);
-        await mettreAJour(boite, x);
-      });
+      await deposerProfil(boite);
     },
 
     /**
      * Message (enveloppe du salon, octets) pour `ik`, minuteur 1 à 6 ; rend l'`id` de l'envoi, gardé
-     * avant d'être déposé. Avant l'acceptation : `non_acceptee`.
+     * avant d'être déposé (et retenu pendant un retour). Avant l'acceptation : `non_acceptee`.
      */
     ecrire(ik: Uint8Array, donnees: Uint8Array, minuteur: Exclude<Minuteur4, 0>): Promise<string> {
       const boite = boiteDe(ik);
       return op(boite, async (c, g) => {
         if (!g.accepte) throw new Error("non_acceptee");
-        const envoi: Envoi = { id: tirerId(), trames: c.sceller({ volatil: false, minuteur }, c.envoyer(d.identite, donnees)), depuis: Date.now(), epoque: c.epoque(), clair: donnees.slice(), minuteur };
-        await garder(boite, c, (x) => ({ envois: [...x.envois, envoi], actif: true }));
+        const envoi = chiffrer(c, donnees.slice(), minuteur);
+        await garder(boite, c, (x) => ({ envois: [...x.envois, envoi], actif: true, retenus: x.retenus && [...x.retenus, envoi] }));
         await deposer(boite, envoi.id);
         return envoi.id;
       });
@@ -480,8 +537,9 @@ export async function ouvrirConversations(d: Deps) {
 
     /** Où en est l'envoi `id` (à relire : aucun événement). */
     remise(id: string): Remise {
-      for (const [boite, g] of d.etat.conversations)
-        if (g.envois.some((e) => e.id === id) && (refusees.has(boite) || envoisRefuses.has(id))) return "refuse";
+      for (const [boite, g] of d.etat.conversations) if (refusees.has(boite) && g.envois.some((e) => e.id === id)) return "refuse_boite";
+      const raison = envoisRefuses.get(id);
+      if (raison !== undefined) return raison === "boite" ? "refuse_boite" : "refuse_trame";
       return transport.etatEnvoi(id);
     },
 

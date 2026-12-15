@@ -143,12 +143,15 @@ describe("demande, relève et décisions", () => {
     await b.c.refuser(r1!);
     expect(srv.journal.slice(avant)).toEqual(["coffre", "etat", "POST requests/B/ack"]);
     expect(b.coffre.valeur.refuses).toEqual([hex(a.ik())]);
-    // Une demande en cours par contact et par appareil : la suivante vient d'un autre appareil.
-    const [r2] = await demander(srv, await rouvrir(srv, a, "alice"), "bob", b);
+    // Une demande en cours par contact et par page : la suivante vient de la page rechargée, sur
+    // le même appareil.
+    await expect(demander(srv, a, "bob", b)).rejects.toThrow("deja_demande");
+    const a2 = await recharger(srv, a, "alice");
+    const [r2] = await demander(srv, a2, "bob", b);
     expect(r2!.sorte).toBe("seconde");
     await b.c.bloquer(r2!);
     expect(b.coffre.valeur).toMatchObject({ bloques: [hex(a.ik())], refuses: [] });
-    expect(await demander(srv, await rouvrir(srv, a, "alice"), "bob", b)).toEqual([]);
+    expect(await demander(srv, await recharger(srv, a2, "alice"), "bob", b)).toEqual([]);
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
   });
 

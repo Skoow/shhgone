@@ -287,6 +287,42 @@ fn kp_ordinaire_usage_unique() {
     assert!(rejoindre_conversation(&b, &w3, &cle(3).ik()).is_ok());
 }
 
+/// Renouvellement des KeyPackages (plan du transport, tâche 10) : seules les clés privées des
+/// KeyPackages gardés restent dans l'identité, exportée puis relue ; un Welcome fait pour un
+/// KeyPackage retiré (ordinaire ou de dernier recours) est refusé, ceux des gardés s'ouvrent.
+#[test]
+fn key_packages_elagues() {
+    let b = identite(2);
+    let ik_b = cle(2).ik();
+    let vieux = [
+        key_package_compte(&b).unwrap(),
+        key_package_compte_ordinaire(&b).unwrap(),
+    ];
+    let neufs = [
+        key_package_compte(&b).unwrap(),
+        key_package_compte_ordinaire(&b).unwrap(),
+    ];
+    let avant = b.exporter().unwrap().len();
+    b.garder_key_packages(&[&neufs[0], &neufs[1]]).unwrap();
+    let b = IdentiteCompte::importer(&b.exporter().unwrap()).unwrap();
+    assert!(b.exporter().unwrap().len() < avant);
+    let c = identite(3);
+    for kp in &vieux {
+        let (_, w) = creer_conversation(&c, kp, &ik_b).unwrap();
+        assert!(rejoindre_conversation(&b, &w, &cle(3).ik()).is_err());
+    }
+    for kp in &neufs {
+        let (_, w) = creer_conversation(&c, kp, &ik_b).unwrap();
+        assert!(rejoindre_conversation(&b, &w, &cle(3).ik()).is_ok());
+    }
+    // Un octet faux : refus, rien n'est retiré.
+    let mut faux = neufs[1].clone();
+    faux[20] ^= 1;
+    assert!(b.garder_key_packages(&[&faux]).is_err());
+    let (_, w) = creer_conversation(&c, &neufs[0], &ik_b).unwrap();
+    assert!(rejoindre_conversation(&b, &w, &cle(3).ik()).is_ok());
+}
+
 // ------------------------------------------------- étape 2 : Commits et trames (tâche 3)
 
 fn deux() -> (IdentiteCompte, IdentiteCompte, Conversation, Conversation) {

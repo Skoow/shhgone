@@ -70,7 +70,7 @@ function fauxEtat(convs: ConvGardee[] = []) {
   const journal: string[] = [];
   let conflit = false;
   const e: Etat = {
-    appareil: { identite: null, kps: [], vues: [], ouverts: 0 },
+    appareil: { identite: null, kps: [], vues: [], decisions: 0 },
     conversations,
     ecrireAppareil: async () => undefined,
     async ecrire(boite, maj) {
@@ -96,6 +96,9 @@ const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => (
   qr: false,
   actif: false,
   maj: 0,
+  pseudo: "",
+  profil: false,
+  retenus: null,
 });
 
 function monter(convs: ConvGardee[] = [], o: Partial<Deps> = {}) {

@@ -4,7 +4,8 @@
 // sont faites sans point d'arrêt dans le code servi : écriture d'état retenue, dépôts perdus,
 // échos retenus par le faux serveur.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chargerMoteurContacts } from "../contacts/moteur";
+import { unb64u } from "../engine/pure";
+import { chargerMoteurContacts, Conversation } from "../contacts/moteur";
 import { compte, FauxServeur, hex, JOUR, recharger, rouvrir, type Compte } from "../contacts/faux-serveur.test-helper";
 import type { ConvGardee } from "./etat";
 
@@ -61,8 +62,47 @@ function tuer(x: Compte) {
   x.etat.fermer();
 }
 
+/** Page de x rechargée sous l'horloge simulée (le rechargement attend un tour de minuterie). */
+async function rechargerSimule(srv: FauxServeur, x: Compte, pseudo: string): Promise<Compte> {
+  const p = recharger(srv, x, pseudo);
+  await vi.advanceTimersByTimeAsync(0);
+  return p;
+}
+
+/**
+ * Requêtes `route` (« MÉTHODE /api/… ») retenues jusqu'à `lacher()` (`attente`) ou en échec réseau
+ * (`echec`) ; `vues` : celles arrivées pendant ce temps.
+ */
+function retenir(srv: FauxServeur, route: string, mode: "attente" | "echec") {
+  const f = srv.net.fetch;
+  let ouvrir!: () => void;
+  const porte = new Promise<void>((r) => (ouvrir = r));
+  const r = {
+    vues: 0,
+    actif: true,
+    lacher() {
+      r.actif = false;
+      ouvrir();
+    },
+  };
+  srv.net.fetch = (async (u: string, i: RequestInit) => {
+    if (r.actif && `${i.method} ${new URL(u).pathname}` === route) {
+      r.vues++;
+      if (mode === "echec") throw new TypeError("fetch failed");
+      await porte;
+    }
+    return f(u, i);
+  }) as typeof fetch;
+  return r;
+}
+
+const corrompre = (x: Compte) => {
+  for (const [k, v] of x.appareil.idb.raw().get("shhdrop-compte")!.get("entries")!) if (String(k).startsWith("messagerie/conv/")) (v as { ct: Uint8Array }).ct[0]! ^= 1;
+};
+
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("messagerie/conversations : demande et acceptation", () => {
@@ -78,13 +118,38 @@ describe("messagerie/conversations : demande et acceptation", () => {
     await dire(b, a, "bonjour Alice");
   });
 
-  it("qr_verifie_des_deux_cotes : demande par le QR de B, « vérifié » chez B et chez A", async () => {
+  it("qr_verifie_des_deux_cotes : demande par le QR de B, « vérifié » chez B et chez A ; le pseudo que B déclare n'est pas écrit", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob", "introuvable");
+    b.declarer("Imposteur");
     await lier(a, b, true);
     expect(contactDe(b, a)!.verifie).toBe(true);
-    await attendre(() => expect(contactDe(a, b)).toMatchObject({ pseudo: "bob", verifie: true }));
+    // Le QR ne porte pas de pseudo : contact sans pseudo, comme une demande non vérifiée chez B.
+    await attendre(() => expect(contactDe(a, b)).toMatchObject({ pseudo: "", verifie: true }));
+  });
+
+  it("pseudo_de_l_annuaire_garde_chez_A : B déclare un autre pseudo dans son profil, A garde celui de sa recherche", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    b.declarer("Imposteur");
+    await lier(a, b);
+    await attendre(() => expect(contactDe(a, b)).toMatchObject({ pseudo: "bob", verifie: false }));
+  });
+
+  it("etat_garde_avant_depot_de_la_demande : la conversation « pas encore acceptée » est écrite avant le dépôt de la demande", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "bob");
+    const vus: boolean[] = [];
+    const f = srv.net.fetch;
+    srv.net.fetch = ((u: string, i: RequestInit) => {
+      if (i.method === "POST" && /\/api\/requests\/[^/]+$/.test(new URL(u).pathname)) vus.push([...a.etat.conversations.values()].some((g) => !g.accepte));
+      return f(u, i);
+    }) as typeof fetch;
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+    expect(vus).toEqual([true]);
   });
 
   it("rien_avant_acceptation : A ne dépose rien dans la boîte avant le profil de B, et ne peut pas écrire", async () => {
@@ -332,10 +397,10 @@ describe("messagerie/conversations : coupures (décision 29)", () => {
     void b.c.accepter(r!);
     await attendre(() => expect(retenue).toBe(true));
     await new Promise((x) => setTimeout(x, 50));
-    // Au plus le profil est parti ; B est resté à l'époque 1, son profil gardé.
+    // Au plus le profil est parti ; B est resté à l'époque 1, aucun Commit gardé.
     expect(srv.boites.depots.length).toBeLessThanOrEqual(1);
     expect(epoque(b, a)).toBe(1);
-    expect(gardee(b, a).envois.map((e) => e.clair === null)).toEqual([false]);
+    expect(gardee(b, a).envois.filter((e) => e.clair === null)).toEqual([]);
     tuer(b);
     b = await recharger(srv, b, "bob");
     await calme(a, b, 2);
@@ -363,5 +428,307 @@ describe("messagerie/conversations : coupures (décision 29)", () => {
     await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
     await dire(a, b, "fusionné");
     await dire(b, a, "oui");
+  });
+});
+
+describe("messagerie/conversations : reprises sûres (relecture 1)", () => {
+  it("retour_rechiffre_les_envois_en_attente : message de B en attente d'une époque passée, retour par un point plus récent ; rechiffré après le commit externe, lu une fois", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    srv.boites.perdreDepots = true;
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("en attente"), 6);
+    tuer(b);
+    srv.boites.perdreDepots = false;
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("pendant l'absence"), 6);
+    await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+    await attendre(() => expect([epoque(a, b), pointDe(srv, a, b)]).toEqual([3, 3]));
+    srv.boites.purger(boite(a, b)!);
+    b = await rechargerSimule(srv, b, "bob");
+    await attendre(() => expect(a.recus.filter((t) => t === "en attente")).toHaveLength(1));
+    await calme(a, b, 4);
+    await dire(a, b, "reprise");
+  });
+
+  it("entree_perdue_rechiffre_ce_qui_a_ete_ecrit_pendant_le_retour : Commit de A passé avant le commit externe de B ; retour par un point plus haut, message de B rechiffré", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
+    tuer(b);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("avant le Commit de A"), 6);
+    srv.boites.purger(boite(a, b)!);
+    // Le point de l'époque 3 de A ne passe pas encore : B reviendra par celui de l'époque 2.
+    const pose = retenir(srv, "PUT /api/boxes/point", "echec");
+    await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+    await attendre(() => expect(epoque(a, b)).toBe(3));
+    expect(pointDe(srv, a, b)).toBe(2);
+    const lecture = retenir(srv, "POST /api/boxes/point/read", "attente");
+    b = await rechargerSimule(srv, b, "bob");
+    await attendre(() => expect(lecture.vues).toBe(1));
+    const ecrit = b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour"), 6);
+    lecture.lacher();
+    await ecrit;
+    // Le Commit de A (rangé avant le commit externe de B) : entrée perdue, nouveau retour au point 3.
+    pose.lacher();
+    await vi.advanceTimersByTimeAsync(120_000);
+    await attendre(() => expect(a.recus.filter((t) => t === "pendant le retour")).toHaveLength(1));
+    await calme(a, b, 4);
+    await dire(a, b, "après");
+    await dire(b, a, "toujours");
+  });
+
+  it("coupure_entre_coffre_et_etat_chez_B : acceptée au coffre, page tuée avant l'état ; au rechargement, retour par le point et profil envoyé", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    const ecrire = b.etat.ecrire;
+    let retenue = false;
+    b.etat.ecrire = (x, maj) => {
+      if (b.etat.conversations.get(x) === undefined) {
+        retenue = true;
+        return new Promise(() => undefined);
+      }
+      return ecrire(x, maj);
+    };
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+    const [r] = await b.c.releverDemandes();
+    void b.c.accepter(r!);
+    await attendre(() => expect(retenue).toBe(true));
+    expect(contactDe(b, a)).toBeDefined();
+    tuer(b);
+    b = await recharger(srv, b, "bob");
+    await attendre(() => expect(contactDe(a, b)).toMatchObject({ pseudo: "bob" }));
+    await dire(a, b, "enfin");
+    await dire(b, a, "oui");
+  });
+
+  it("coupure_avant_profil : état d'acceptation écrit, page tuée avant le profil ; profil envoyé au rechargement", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    const ecrire = b.etat.ecrire;
+    let retenue = false;
+    b.etat.ecrire = (x, maj) => {
+      const avant = b.etat.conversations.get(x)?.envois.length ?? 0;
+      const apres = maj(b.etat.conversations.get(x));
+      if (apres.envois.length > avant) {
+        retenue = true;
+        return new Promise(() => undefined);
+      }
+      return ecrire(x, () => apres);
+    };
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+    const [r] = await b.c.releverDemandes();
+    void b.c.accepter(r!);
+    await attendre(() => expect(retenue).toBe(true));
+    expect(srv.boites.depots).toEqual([]);
+    tuer(b);
+    b = await recharger(srv, b, "bob");
+    await attendre(() => expect(contactDe(a, b)).toMatchObject({ pseudo: "bob" }));
+    await calme(a, b, 2);
+    await dire(a, b, "enfin");
+  });
+
+  it("demande_illisible_sans_retour : état de la demande en cours illisible ; rien déposé, pas de commit externe, la demande peut être refaite", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "un");
+    tuer(a);
+    corrompre(a);
+    const lecture = retenir(srv, "POST /api/boxes/point/read", "attente");
+    a = await recharger(srv, a, "alice");
+    await new Promise((x) => setTimeout(x, 100));
+    expect(lecture.vues).toBe(0);
+    lecture.lacher();
+    expect(srv.boites.depots).toEqual([]);
+    expect(srv.boites.requetes.filter((r) => r === "POST boxes")).toHaveLength(1);
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "deux");
+    expect(await b.c.releverDemandes()).toMatchObject([{ message: "deux" }]);
+  });
+
+  it("trou_sur_demande_en_cours_sans_retour : acceptation effacée par l'âge pendant l'absence de A ; aucun commit externe de A", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+    tuer(a);
+    const [r] = await b.c.releverDemandes();
+    await b.c.accepter(r!);
+    await attendre(() => expect(srv.boites.depots).toHaveLength(2));
+    srv.boites.purger(boite(b, a)!);
+    a = await recharger(srv, a, "alice");
+    await new Promise((x) => setTimeout(x, 100));
+    expect(srv.boites.depots).toHaveLength(2);
+    expect(srv.boites.requetes.filter((r) => r === "POST boxes")).toHaveLength(1);
+    expect(gardee(a, b).accepte).toBe(false);
+  });
+});
+
+describe("messagerie/conversations : règles sûres, une par une (relecture 1)", () => {
+  it("identite_reecrite_sans_la_cle_du_kp_consomme : après l'acceptation, l'identité gardée n'ouvre plus un second Welcome pour le même KeyPackage", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const avant = [...srv.ficheDe("bob").kps];
+    await lier(a, b);
+    const apres = srv.ficheDe("bob").kps;
+    const [pris] = avant.filter((k) => !apres.includes(k));
+    const x = M.identiteNouvelle();
+    const idX = M.identiteCompte(x.graine, JOUR);
+    const idB = M.importerIdentite(b.etat.appareil.identite!);
+    const ouvre = (kp: string) => {
+      const { conversation, welcome } = M.creerConversation(idX, unb64u(kp), b.ik());
+      conversation.free();
+      try {
+        M.rejoindreConversation(idB, welcome, x.ik).free();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect([ouvre(pris!), ouvre(apres.find((k, i) => i !== srv.ficheDe("bob").dernier)!)]).toEqual([false, true]);
+    x.graine.fill(0);
+    idX.free();
+    idB.free();
+  });
+
+  it("renouvellement_apres_dix_decisions : 20 KeyPackages neufs publiés ; l'identité gardée n'a plus que leurs clés", async () => {
+    const srv = new FauxServeur();
+    const b = await compte(srv, "bob");
+    const anciens = [...srv.ficheDe("bob").kps];
+    for (let i = 0; i < 10; i++) {
+      const x = await compte(srv, `envoyeur${"abcdefghij"[i]}`);
+      await x.c.envoyerDemande((await x.c.chercher("bob"))!, "Salut");
+      const [r] = await b.c.releverDemandes();
+      await b.c.refuser(r!);
+      x.c.fermer();
+    }
+    const neufs = srv.ficheDe("bob").kps;
+    expect(neufs).toHaveLength(20);
+    expect(neufs.some((k) => anciens.includes(k))).toBe(false);
+    expect(b.etat.appareil).toMatchObject({ kps: [], decisions: 0 });
+    const x = M.identiteNouvelle();
+    const idX = M.identiteCompte(x.graine, JOUR);
+    const idB = M.importerIdentite(b.etat.appareil.identite!);
+    const ouvre = (kp: string) => {
+      const { conversation, welcome } = M.creerConversation(idX, unb64u(kp), b.ik());
+      conversation.free();
+      try {
+        M.rejoindreConversation(idB, welcome, x.ik).free();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    // Dernier recours et ordinaire pas encore servi de la publication précédente : plus ouvrables.
+    expect([ouvre(anciens[0]!), ouvre(anciens.at(-1)!), ouvre(neufs[0]!), ouvre(neufs[1]!)]).toEqual([false, false, true, true]);
+    x.graine.fill(0);
+    idX.free();
+    idB.free();
+  });
+
+  it("trame_hostile_n_avance_que_le_curseur : trame de 4 140 octets au hasard rangée dans la boîte ; curseur avancé des deux côtés, époque inchangée, la conversation continue", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const rang = srv.boites.injecter(boite(a, b)!, crypto.getRandomValues(new Uint8Array(4140)));
+    await attendre(() => expect([gardee(a, b).curseur, gardee(b, a).curseur]).toEqual([rang, rang]));
+    expect([epoque(a, b), epoque(b, a)]).toEqual([2, 2]);
+    await dire(a, b, "après la trame");
+    await dire(b, a, "rien vu");
+  });
+
+  it("refus_imprevu_du_moteur_n_avance_que_le_curseur : code hors des refus connus (mls_interne) ; la trame est passée, la boîte n'est pas bloquée", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const rang = srv.boites.boites.get(boite(a, b)!)!.rang + 1;
+    const vrai = Conversation.prototype.recevoirTrame;
+    vi.spyOn(Conversation.prototype, "recevoirTrame").mockImplementation(function (this: Conversation, r: number, t: Uint8Array) {
+      if (r === rang && egal(this.ikAutre(), b.ik())) throw new Error("mls_interne");
+      return vrai.call(this, r, t);
+    });
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("perdu"), 6);
+    await dire(b, a, "suivant");
+    expect(a.recus).not.toContain("perdu");
+    expect(gardee(a, b).curseur).toBeGreaterThan(rang);
+  });
+
+  it("avant_acceptation_rien_que_le_profil : un message qui n'est pas le profil, reçu avant l'acceptation, n'est ni rendu ni pris pour l'acceptation", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const vrai = Conversation.prototype.recevoirTrame;
+    vi.spyOn(Conversation.prototype, "recevoirTrame").mockImplementation(function (this: Conversation, r: number, t: Uint8Array) {
+      const x = vrai.call(this, r, t);
+      return x?.sorte === "message" && egal(this.ikAutre(), b.ik()) ? { sorte: "message", donnees: octetsDe("intrus"), minuteur: 6 } : x;
+    });
+    await lier(a, b);
+    await attendre(() => expect(gardee(a, b).curseur).toBeGreaterThan(0));
+    await new Promise((x) => setTimeout(x, 50));
+    expect(a.recus).toEqual([]);
+    expect(gardee(a, b).accepte).toBe(false);
+    expect(contactDe(a, b)).toBeUndefined();
+  });
+
+  it("point_renvoye_apres_echec : la pose du point échoue d'abord, puis passe", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const pose = retenir(srv, "PUT /api/boxes/point", "echec");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await attendre(() => expect(pose.vues).toBeGreaterThanOrEqual(3));
+    expect(pointDe(srv, a, b)).toBeUndefined();
+    pose.lacher();
+    await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
+  });
+
+  it("point_refuse_par_le_moteur_au_renvoi : erreur du moteur dans la minuterie du renvoi ; abandonnée, aucune exception perdue", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    retenir(srv, "PUT /api/boxes/point", "echec");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const point = vi.spyOn(Conversation.prototype, "point").mockImplementation(() => {
+      throw new Error("mls_interne");
+    });
+    await attendre(() => expect(point).toHaveBeenCalled());
+    await new Promise((x) => setTimeout(x, 100));
+    await dire(a, b, "toujours là");
+  });
+
+  it("remise_refusee_avec_sa_raison : trame refusée puis boîte refusée ; raisons rendues, effacées au réabonnement réussi", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    srv.boites.refuserTrames = true;
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("refusé"), 6);
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("refuse_trame"));
+    srv.boites.refuserTrames = false;
+    const x = srv.boites.boites.get(boite(a, b)!)!;
+    const lecteurs = new Map(x.lecteurs);
+    x.lecteurs.clear();
+    srv.boites.couper();
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("refuse_boite"));
+    for (const [l, c] of lecteurs) x.lecteurs.set(l, c);
+    srv.boites.couper();
+    await attendre(() => expect(b.recus).toContain("refusé"));
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("depose"));
   });
 });

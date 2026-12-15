@@ -89,6 +89,11 @@ export class IdentiteCompte extends Poignee<wasm.IdentiteCompte> {
   exporter(): Uint8Array {
     return this.avec((h) => h.exporter());
   }
+  /** Garde seulement les clés privées des KeyPackages `kps` (ceux publiés) ; octets faux : `mls_invalide`. */
+  garderKeyPackages(kps: Uint8Array[]): void {
+    for (const k of kps) octets(k);
+    this.avec((h) => h.garderKeyPackages(kps));
+  }
 }
 
 /** Conversation à deux (groupe MLS), dans le module. */

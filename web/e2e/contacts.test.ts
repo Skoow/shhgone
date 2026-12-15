@@ -126,6 +126,7 @@ describe("contacts de bout en bout", () => {
     expect(d.coffre.valeur.contacts).toMatchObject([{ ik: hex(r!.ik), pseudo: PSEUDO.a, verifie: true }]);
     expect(d.coffre.valeur.qr).not.toBe(secret);
     await dire(a, f.ik, d, "salut Dartagnan");
-    expect(a.coffre.valeur.contacts).toContainEqual(expect.objectContaining({ ik: hex(f.ik), pseudo: PSEUDO.d, verifie: true }));
+    // Le QR ne porte pas de pseudo, et celui du profil de D (déclaré) n'est pas gardé.
+    expect(a.coffre.valeur.contacts).toContainEqual(expect.objectContaining({ ik: hex(f.ik), pseudo: "", verifie: true }));
   });
 });

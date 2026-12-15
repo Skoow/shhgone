@@ -39,6 +39,8 @@ export class FauxBoites {
   sansEcho = false;
   /** Dépôts perdus en route : ni rangés ni accusés. */
   perdreDepots = false;
+  /** Dépôts refusés (0x83, raison « trame ») : rien n'est rangé. */
+  refuserTrames = false;
   /** Jeton `demande` accepté (dépensé) ; par défaut, tout jeton non vide. */
   depenser: (jeton: string) => boolean = (j) => j !== "";
   private readonly connexions = new Set<Cnx>();
@@ -48,6 +50,27 @@ export class FauxBoites {
     const b = this.boites.get(boite)!;
     b.trou = b.rang;
     b.trames.clear();
+  }
+
+  /** Trame déposée par un tiers (jeton d'écriture connu du serveur seul : hostile), remise en direct. */
+  injecter(boite: string, trame: Uint8Array): number {
+    return this.ranger(boite, [trame]);
+  }
+
+  /** Trames rangées à la suite et remises aux abonnés (sauf `sansEcho`) ; rend le rang de la première. */
+  private ranger(boite: string, trames: Uint8Array[]): number {
+    const x = this.boites.get(boite)!;
+    const premier = x.rang + 1;
+    trames.forEach((t, i) => x.trames.set(premier + i, t));
+    x.rang += trames.length;
+    if (this.sansEcho) return premier;
+    for (const d of this.connexions) {
+      const a = d.abos.get(boite);
+      if (a === undefined) continue;
+      trames.forEach((t, i) => d.envoyer(cat([0x81], Buffer.from(boite, "hex"), u64(premier + i), t)));
+      a.curseur = x.rang;
+    }
+    return premier;
   }
 
   /** Coupe toutes les connexions (serveur redémarré). */
@@ -161,21 +184,15 @@ export class FauxBoites {
       const { boite, v } = boiteDe(m.subarray(17, 49));
       const x = this.boites.get(boite);
       if (x === undefined || x.v !== v) return c.envoyer(cat([0x83], id, [1]));
+      if (this.refuserTrames) return c.envoyer(cat([0x83], id, [3]));
       const deja = x.depots.get(hex(id));
       if (deja !== undefined) return c.envoyer(cat([0x82], id, u64(deja)));
-      const premier = x.rang + 1;
-      trames.forEach((t, i) => x.trames.set(premier + i, t));
-      x.rang += k;
-      x.depots.set(hex(id), premier);
       this.depots.push({ boite, trames });
+      // Accusé avant la remise en direct, comme le serveur.
+      const premier = x.rang + 1;
+      x.depots.set(hex(id), premier);
       c.envoyer(cat([0x82], id, u64(premier)));
-      if (this.sansEcho) return;
-      for (const d of this.connexions) {
-        const a = d.abos.get(boite);
-        if (a === undefined) continue;
-        trames.forEach((t, i) => d.envoyer(cat([0x81], Buffer.from(boite, "hex"), u64(premier + i), t)));
-        a.curseur = x.rang;
-      }
+      this.ranger(boite, trames);
     } else if (m[0] === 0x03) {
       const x = this.boites.get(hex(m.subarray(1, 17)));
       const l = lecteur(m.subarray(17, 49));

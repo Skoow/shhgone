@@ -348,6 +348,34 @@ describe("transport", () => {
     libere(cA2, cB, idA2, idB);
   });
 
+  it("garderKeyPackages : seules les clés des KeyPackages gardés restent dans l'identité exportée", () => {
+    const a = M.identiteNouvelle();
+    const b = M.identiteNouvelle();
+    const idA = M.identiteCompte(a.graine, 20_801);
+    const idB = M.identiteCompte(b.graine, 20_801);
+    const vieux = [M.keyPackageCompte(idB), M.keyPackageCompteOrdinaire(idB)];
+    const neufs = [M.keyPackageCompte(idB), M.keyPackageCompteOrdinaire(idB)];
+    const faux = neufs[1]!.slice();
+    faux[20]! ^= 1;
+    expect(erreur(() => idB.garderKeyPackages([faux]))).toBe("mls_invalide");
+    idB.garderKeyPackages(neufs);
+    const idB2 = M.importerIdentite(idB.exporter());
+    const ouvre = (kp: Uint8Array) => {
+      const { conversation, welcome } = M.creerConversation(idA, kp, b.ik);
+      conversation.free();
+      try {
+        M.rejoindreConversation(idB2, welcome, a.ik).free();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect([...vieux, ...neufs].map(ouvre)).toEqual([false, false, true, true]);
+    a.graine.fill(0);
+    b.graine.fill(0);
+    libere(idA, idB, idB2);
+  });
+
   it("point de reprise et retour : B revient par le point (identité gardée, S_conv, IK de A), les deux continuent", () => {
     const { idA, idB, ikA, cA, cB } = deux();
     const p = cA.point(idA);

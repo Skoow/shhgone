@@ -160,6 +160,23 @@ impl Stockage {
             valeurs: RwLock::new(carte),
         })
     }
+
+    /// Retire les KeyPackages rangés (et leurs clés privées, effacées) dont la référence n'est pas
+    /// dans `gardes`.
+    pub(crate) fn garder_key_packages<H: Serialize>(&self, gardes: &[H]) -> R<()> {
+        let gardes = gardes
+            .iter()
+            .map(|h| {
+                Ok(build_key_from_vec::<CURRENT_VERSION>(
+                    KEY_PACKAGE_LABEL,
+                    cle_json(h)?,
+                ))
+            })
+            .collect::<R<Vec<_>>>()?;
+        self.valeurs_ecriture()?
+            .retain(|k, _| !k.starts_with(KEY_PACKAGE_LABEL) || gardes.contains(k));
+        Ok(())
+    }
 }
 
 /// Fournisseur OpenMLS : crypto et aléa RustCrypto, stockage qui efface.

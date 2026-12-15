@@ -229,8 +229,8 @@ export function onglet(base: Coffre<CoffrePrive>): Coffre<CoffrePrive> {
 
 /** Appareil : sa base du compte et ses verrous. */
 export type Appareil = { idb: ReturnType<typeof fakeIndexedDB>; verrous: LockManager };
-/** `recus` : messages reçus (texte), dans l'ordre. */
-export type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array; appareil: Appareil; etat: Etat; recus: string[] };
+/** `recus` : messages reçus (texte), dans l'ordre ; `declarer` : pseudo que la page dit être le sien (profil). */
+export type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array; appareil: Appareil; etat: Etat; recus: string[]; declarer: (p: string) => void };
 
 export const H = new Uint8Array(16).fill(7);
 export const nouvelAppareil = (): Appareil => ({ idb: fakeIndexedDB(), verrous: fauxVerrous() });
@@ -258,8 +258,9 @@ export async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<
   vi.stubGlobal("WebSocket", srv.boites.WebSocket);
   const etat = await etatDe(appareil, srv.journal);
   const recus: string[] = [];
-  const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir(pseudo), coffre, pseudo: () => pseudo, etat, recu: (_, b) => recus.push(new TextDecoder().decode(b)) });
-  const x = { c, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik), appareil, etat, recus };
+  let nom = pseudo;
+  const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir(pseudo), coffre, pseudo: () => nom, etat, recu: (_, b) => recus.push(new TextDecoder().decode(b)) });
+  const x = { c, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik), appareil, etat, recus, declarer: (p: string) => void (nom = p) };
   await c.inscrireAnnuaire(niveau, code);
   return x;
 }
