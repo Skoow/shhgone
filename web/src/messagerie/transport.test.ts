@@ -1,0 +1,448 @@
+// Transport des boîtes (plan du transport, tâche 9) : faux WebSocket, horloge simulée, faux état.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ConvGardee, Envoi, Etat } from "./etat";
+import { ouvrirTransport, type Deps, type Signal } from "./transport";
+
+class FauxWs {
+  static readonly OPEN = 1;
+  static tous: FauxWs[] = [];
+  binaryType = "blob";
+  readyState = 0;
+  envoyes: Uint8Array[] = [];
+  ferme: number | undefined;
+  onopen: ((e: unknown) => void) | null = null;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
+  onerror: ((e: unknown) => void) | null = null;
+  constructor(readonly url: string) {
+    FauxWs.tous.push(this);
+  }
+  send(b: Uint8Array) {
+    this.envoyes.push(new Uint8Array(b));
+  }
+  close(code?: number) {
+    this.readyState = 3;
+    this.ferme = code;
+  }
+  ouvrir() {
+    this.readyState = 1;
+    this.onopen?.({});
+  }
+  recoit(b: Uint8Array) {
+    this.onmessage?.({ data: b.slice().buffer });
+  }
+  coupe(code = 1006) {
+    this.readyState = 3;
+    this.onclose?.({ code });
+  }
+  de(t: number) {
+    return this.envoyes.filter((m) => m[0] === t);
+  }
+}
+
+const dernier = () => FauxWs.tous[FauxWs.tous.length - 1]!;
+const octets = (n: number, x: number) => new Uint8Array(n).fill(x);
+const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
+const u64 = (n: number) => {
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, BigInt(n));
+  return b;
+};
+const lireU64 = (b: Uint8Array, o: number) => Number(new DataView(b.buffer, b.byteOffset).getBigUint64(o));
+const cat = (...p: (Uint8Array | number[])[]) => Uint8Array.from(p.flatMap((x) => [...x]));
+
+const BOITE = octets(16, 0xb1);
+const B = hex(BOITE);
+const LECTURE = octets(32, 0xd1);
+const ECRITURE = octets(32, 0xe1);
+const T1 = octets(4140, 0x71);
+const T2 = octets(4140, 0x72);
+const ID = "aa".repeat(16);
+
+const enTrame = (boite: Uint8Array, rang: number, t: Uint8Array) => cat([0x81], boite, u64(rang), t);
+const enAccuse = (id: string, premier: number) => cat([0x82], Buffer.from(id, "hex"), u64(premier));
+const enRefus = (id: string, code: number) => cat([0x83], Buffer.from(id, "hex"), [code]);
+const enBoite = (t: number, boite: Uint8Array) => cat([t], boite);
+
+/** Faux état en mémoire : mêmes règles d'écriture que messagerie/etat.ts (file, conflit définitif). */
+function fauxEtat(convs: ConvGardee[] = []) {
+  const conversations = new Map(convs.map((c) => [hex(c.boite), c]));
+  const journal: string[] = [];
+  let conflit = false;
+  const e: Etat = {
+    appareil: { identite: null, kps: [], vues: [] },
+    conversations,
+    ecrireAppareil: async () => undefined,
+    async ecrire(boite, maj) {
+      if (conflit) throw new Error("conflit");
+      conversations.set(boite, maj(conversations.get(boite)));
+      journal.push("ecrire");
+    },
+    fermer() {},
+  };
+  return { e, journal, perdre: () => (conflit = true) };
+}
+
+const envoi = (id = ID, trames = [T1], depuis = Date.now()): Envoi => ({ id, trames, depuis, epoque: 1, clair: null });
+const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => ({
+  ikAutre: octets(32, 0xa1),
+  boite,
+  ecriture: ECRITURE,
+  lecture: LECTURE,
+  mls: octets(10, 0x4d),
+  curseur,
+  envois,
+  accepte: true,
+});
+
+function monter(convs: ConvGardee[] = [], o: Partial<Deps> = {}) {
+  const et = fauxEtat(convs);
+  const recus: [string, number][] = [];
+  const signaux: Signal[] = [];
+  const d: Deps = {
+    net: { origin: "https://shhgone.test", fetch: () => Promise.reject(new Error("fetch")) },
+    etat: et.e,
+    recevoir: async (boite, rang) => {
+      recus.push([boite, rang]);
+      et.journal.push(`recevoir ${rang}`);
+    },
+    aJour: async () => undefined,
+    signaler: (s) => {
+      signaux.push(s);
+    },
+    ...o,
+  };
+  return { t: ouvrirTransport(d), et, recus, signaux };
+}
+
+const tick = () => vi.advanceTimersByTimeAsync(0);
+
+/** Connexion ouverte, boîte abonnée et à jour. */
+async function pret(t: ReturnType<typeof ouvrirTransport>, curseur = 0) {
+  t.abonner(B, LECTURE, curseur);
+  const ws = dernier();
+  ws.ouvrir();
+  ws.recoit(enBoite(0x85, BOITE));
+  await tick();
+  return ws;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  FauxWs.tous = [];
+  vi.stubGlobal("WebSocket", FauxWs);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("messagerie/transport", () => {
+  it("connexion : WebSocket de /api/boxes/ws, binaire, abonnement avec lecture et depuis", async () => {
+    const { t } = monter([conv([], 7)]);
+    t.abonner(B, LECTURE, 7);
+    const ws = dernier();
+    expect(ws.url).toBe("wss://shhgone.test/api/boxes/ws");
+    expect(ws.binaryType).toBe("arraybuffer");
+    ws.ouvrir();
+    expect(ws.envoyes).toEqual([cat([0x01, 0, 1], BOITE, LECTURE, u64(7))]);
+    t.fermer();
+    expect(ws.ferme).toBe(1000);
+  });
+
+  it("rien_ne_part_avant_ecriture : envoyer un id absent de la boîte d'envoi gardée est refusé", async () => {
+    const { t } = monter([conv()]);
+    const ws = await pret(t);
+    await expect(t.envoyer(B, ID)).rejects.toThrow("envoi_absent");
+    expect(ws.de(0x02)).toEqual([]);
+  });
+
+  it("envoi : dépôt id ‖ ecriture ‖ k ‖ trames de l'envoi gardé", async () => {
+    const e = envoi(ID, [T1, T2]);
+    const { t, et } = monter([conv()]);
+    const ws = await pret(t);
+    await et.e.ecrire(B, (c) => ({ ...c!, envois: [e] }));
+    await t.envoyer(B, ID);
+    expect(ws.de(0x02)).toEqual([cat([0x02], Buffer.from(ID, "hex"), ECRITURE, [2], T1, T2)]);
+  });
+
+  it("renvoi_apres_rattrapage : aucun dépôt avant 0x85 puis aJour résolu", async () => {
+    let fini!: () => void;
+    const aJour = vi.fn(() => new Promise<void>((r) => (fini = r)));
+    const { t } = monter([conv([envoi()])], { aJour });
+    t.abonner(B, LECTURE, 0);
+    const ws = dernier();
+    ws.ouvrir();
+    await t.envoyer(B, ID);
+    await tick();
+    expect(ws.de(0x02)).toEqual([]);
+    ws.recoit(enBoite(0x85, BOITE));
+    await tick();
+    expect(aJour).toHaveBeenCalledWith(B);
+    expect(ws.de(0x02)).toEqual([]);
+    fini();
+    await tick();
+    expect(ws.de(0x02)).toHaveLength(1);
+  });
+
+  it("renvoi_apres_coupure : l'envoi sans accusé repart, mêmes octets, après la reconnexion", async () => {
+    const { t } = monter([conv([envoi()])]);
+    const ws = await pret(t);
+    const avant = ws.de(0x02);
+    expect(avant).toHaveLength(1);
+    ws.coupe();
+    await vi.advanceTimersByTimeAsync(1000);
+    const ws2 = dernier();
+    expect(ws2).not.toBe(ws);
+    ws2.ouvrir();
+    ws2.recoit(enBoite(0x85, BOITE));
+    await tick();
+    expect(ws2.de(0x02)).toEqual(avant);
+  });
+
+  it("accuse_retire_envoi : l'accusé retire l'envoi de l'état gardé", async () => {
+    const { t, et } = monter([conv([envoi()])]);
+    const ws = await pret(t);
+    expect(t.etatEnvoi(ID)).toBe("envoi");
+    ws.recoit(enAccuse(ID, 4));
+    await tick();
+    expect(et.e.conversations.get(B)!.envois).toEqual([]);
+    expect(t.etatEnvoi(ID)).toBe("depose");
+  });
+
+  it("pas_encore_remis_apres_10s : sans accusé 10 s après la mise en boîte d'envoi", async () => {
+    const { t } = monter([conv([envoi()])]);
+    const ws = await pret(t);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(t.etatEnvoi(ID)).toBe("envoi");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(t.etatEnvoi(ID)).toBe("pas_encore_remis");
+    ws.recoit(enAccuse(ID, 1));
+    await tick();
+    expect(t.etatEnvoi(ID)).toBe("depose");
+  });
+
+  it("trame_relue_retire_envoi : trame identique à une trame gardée → envoi retiré, puis reçue, puis acquittée", async () => {
+    const e = envoi(ID, [T1, T2]);
+    const { t, et } = monter([conv([e])]);
+    const ws = await pret(t);
+    et.journal.length = 0;
+    ws.recoit(enTrame(BOITE, 1, T2));
+    await tick();
+    expect(et.e.conversations.get(B)!.envois).toEqual([]);
+    expect(et.journal).toEqual(["ecrire", "recevoir 1"]);
+    expect(ws.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(1))]);
+  });
+
+  it("trame d'un autre contenu : l'envoi reste", async () => {
+    const { t, et } = monter([conv([envoi()])]);
+    const ws = await pret(t);
+    ws.recoit(enTrame(BOITE, 1, T2));
+    await tick();
+    expect(et.e.conversations.get(B)!.envois).toHaveLength(1);
+  });
+
+  it("lu_apres_ecriture : 0x03 seulement après recevoir résolu, un seul pour le lot (dernier rang)", async () => {
+    const attentes: (() => void)[] = [];
+    const recevoir = vi.fn(() => new Promise<void>((r) => attentes.push(r)));
+    const { t } = monter([conv()], { recevoir });
+    const ws = await pret(t);
+    for (const r of [1, 2, 3]) ws.recoit(enTrame(BOITE, r, T1));
+    await tick();
+    expect(recevoir).toHaveBeenCalledTimes(1);
+    expect(ws.de(0x03)).toEqual([]);
+    attentes.shift()!();
+    await tick();
+    attentes.shift()!();
+    await tick();
+    expect(ws.de(0x03)).toEqual([]);
+    attentes.shift()!();
+    await tick();
+    expect(recevoir.mock.calls.map((c) => (c as unknown[])[1])).toEqual([1, 2, 3]);
+    expect(ws.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(3))]);
+  });
+
+  it("rang_ancien_ignore : rang ≤ curseur, rejeu et trame volatile (rang 0) ne sont pas reçus", async () => {
+    const { t, recus } = monter([conv([], 7)]);
+    const ws = await pret(t, 7);
+    for (const r of [5, 7, 0, 8, 8, 6]) ws.recoit(enTrame(BOITE, r, T1));
+    await tick();
+    expect(recus).toEqual([[B, 8]]);
+  });
+
+  it("au rattrapage : le curseur est acquitté une fois (boîte relue depuis le curseur gardé)", async () => {
+    const { t } = monter([conv([], 7)]);
+    const ws = await pret(t, 7);
+    expect(ws.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(7))]);
+  });
+
+  it("trame hostile (en_tete_invalide) : curseur avancé et acquitté, la suivante est reçue", async () => {
+    const recevoir = vi.fn(async (_b: string, rang: number) => {
+      if (rang === 1) throw new Error("en_tete_invalide");
+    });
+    const { t, et } = monter([conv()], { recevoir });
+    const ws = await pret(t);
+    ws.recoit(enTrame(BOITE, 1, T1));
+    await tick();
+    expect(et.e.conversations.get(B)!.curseur).toBe(1);
+    expect(ws.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(1))]);
+    ws.recoit(enTrame(BOITE, 2, T1));
+    await tick();
+    expect(recevoir).toHaveBeenCalledTimes(2);
+    expect(ws.ferme).toBeUndefined();
+  });
+
+  it("écriture d'état ratée (hors conflit) : connexion coupée, trame relue après la reconnexion", async () => {
+    const recus: number[] = [];
+    let quota = true;
+    const { t, et } = monter([conv([], 0)], {
+      recevoir: async (_b, rang) => {
+        recus.push(rang);
+        if (quota) throw new Error("quota");
+      },
+    });
+    const ecrire = et.e.ecrire;
+    et.e.ecrire = (b, m) => (quota ? Promise.reject(new Error("quota")) : ecrire(b, m));
+    const ws = await pret(t);
+    ws.recoit(enTrame(BOITE, 1, T1));
+    await tick();
+    expect(ws.ferme).toBe(1000);
+    quota = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    const ws2 = dernier();
+    ws2.ouvrir();
+    expect(lireU64(ws2.de(0x01)[0]!, 3 + 48)).toBe(0);
+    ws2.recoit(enTrame(BOITE, 1, T1));
+    await tick();
+    expect(recus).toEqual([1, 1]);
+  });
+
+  it("conflit (onglet qui a perdu l'état) : transport arrêté, signalé, plus rien ne part", async () => {
+    const { t, et, signaux } = monter([conv([envoi()])], {
+      recevoir: async () => {
+        throw new Error("conflit");
+      },
+    });
+    const ws = await pret(t);
+    ws.recoit(enTrame(BOITE, 1, T1));
+    await tick();
+    expect(signaux).toEqual([{ sorte: "autre_onglet" }]);
+    expect(ws.ferme).toBe(1000);
+    expect(ws.de(0x03)).toEqual([]);
+    await expect(t.envoyer(B, ID)).rejects.toThrow("autre_onglet");
+    et.perdre();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(FauxWs.tous).toHaveLength(1);
+  });
+
+  it("trou_remonte : 0x86 signalé avant la trame suivante", async () => {
+    let fini!: () => void;
+    const signaux: Signal[] = [];
+    const { t, recus } = monter([conv()], {
+      signaler: (s) => {
+        signaux.push(s);
+        return new Promise<void>((r) => (fini = r));
+      },
+    });
+    const ws = await pret(t);
+    ws.recoit(enBoite(0x86, BOITE));
+    ws.recoit(enTrame(BOITE, 9, T1));
+    await tick();
+    expect(signaux).toEqual([{ sorte: "trou", boite: B }]);
+    expect(recus).toEqual([]);
+    fini();
+    await tick();
+    expect(recus).toEqual([[B, 9]]);
+  });
+
+  it("abonnement refusé (0x84) signalé", async () => {
+    const { t, signaux } = monter([conv()]);
+    const ws = await pret(t);
+    ws.recoit(enBoite(0x84, BOITE));
+    await tick();
+    expect(signaux).toEqual([{ sorte: "refus", boite: B }]);
+  });
+
+  it("refus boîte pleine : l'envoi repart 60 s plus tard", async () => {
+    const { t } = monter([conv([envoi()])]);
+    const ws = await pret(t);
+    ws.recoit(enRefus(ID, 2));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(ws.de(0x02)).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ws.de(0x02)).toHaveLength(2);
+  });
+
+  it("attente_doublee_60s : 1 s doublée jusqu'à 60 s, remise à 1 s après 60 s de connexion stable", async () => {
+    const { t } = monter([conv()]);
+    t.abonner(B, LECTURE, 0);
+    const attentes: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      const n = FauxWs.tous.length;
+      dernier().coupe();
+      let ms = 0;
+      while (FauxWs.tous.length === n) {
+        await vi.advanceTimersByTimeAsync(1000);
+        ms += 1000;
+      }
+      attentes.push(ms);
+    }
+    expect(attentes).toEqual([1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]);
+    dernier().ouvrir();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const n = FauxWs.tous.length;
+    dernier().coupe();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(FauxWs.tous).toHaveLength(n + 1);
+  });
+
+  it("abonnement_par_lots_64 : toutes les boîtes à l'ouverture, par messages de 64 au plus", async () => {
+    const boites = Array.from({ length: 130 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j === 0 ? i : 0x40)));
+    const { t } = monter(boites.map((b) => conv([], 0, b)));
+    for (const b of boites) t.abonner(hex(b), LECTURE, 0);
+    expect(FauxWs.tous).toHaveLength(1);
+    const ws = dernier();
+    ws.ouvrir();
+    const n = ws.de(0x01).map((m) => (m[1]! << 8) | m[2]!);
+    expect(n).toEqual([64, 64, 2]);
+    expect(ws.de(0x01).every((m, i) => m.length === 3 + n[i]! * 56)).toBe(true);
+    expect(lireU64(ws.de(0x01)[0]!, 3 + 48)).toBe(0);
+  });
+
+  it("au-delà de 1 024 abonnements sur une connexion : nouvelle connexion (jamais de 4007)", async () => {
+    const boites = Array.from({ length: 1025 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j < 2 ? (i >> (8 * j)) & 0xff : 0x40)));
+    const { t } = monter(boites.map((b) => conv([], 0, b)));
+    for (const b of boites.slice(0, 1024)) t.abonner(hex(b), LECTURE, 0);
+    const ws = dernier();
+    ws.ouvrir();
+    expect(ws.de(0x01).reduce((s, m) => s + ((m[1]! << 8) | m[2]!), 0)).toBe(1024);
+    t.abonner(hex(boites[1024]!), LECTURE, 0);
+    expect(ws.ferme).toBe(1000);
+    expect(ws.de(0x01)).toHaveLength(16);
+    const ws2 = dernier();
+    expect(ws2).not.toBe(ws);
+  });
+
+  it("abonner deux fois la même boîte : un seul abonnement sur la connexion (jamais de 4003)", async () => {
+    const { t } = monter([conv()]);
+    const ws = await pret(t);
+    t.abonner(B, LECTURE, 0);
+    expect(ws.de(0x01)).toHaveLength(1);
+    expect(FauxWs.tous).toHaveLength(1);
+  });
+
+  it("acquittements bornés à 600 d'un coup puis 20 par seconde", async () => {
+    const boites = Array.from({ length: 700 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j < 2 ? (i >> (8 * j)) & 0xff : 0x40)));
+    const { t } = monter(boites.map((b) => conv([], 3, b)));
+    for (const b of boites) t.abonner(hex(b), LECTURE, 3);
+    const ws = dernier();
+    ws.ouvrir();
+    for (const b of boites) ws.recoit(enBoite(0x85, b));
+    await tick();
+    expect(ws.de(0x03)).toHaveLength(600);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ws.de(0x03)).toHaveLength(620);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(ws.de(0x03)).toHaveLength(700);
+  });
+});
