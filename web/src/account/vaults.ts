@@ -150,10 +150,9 @@ export type CoffrePrive = {
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
 const LISTES = ["salons", "recus", "rejoints", "envois"] as const;
-/** Hex minuscule de `n` octets exactement. */
-const hexDe = (n: number) => new RegExp(`^[0-9a-f]{${2 * n}}$`);
-const HEX32 = hexDe(32);
-const HEX16 = hexDe(16);
+/** Hex minuscule de 32 et de 16 octets exactement. */
+const HEX32 = /^[0-9a-f]{64}$/;
+const HEX16 = /^[0-9a-f]{32}$/;
 /** Entrée d'annuaire signée : 1 + 1 à 64 + 32 + 4 + 64 octets (engine/salon/src/demande.rs). */
 const ENTREE = /^(?:[0-9a-f]{2}){102,165}$/;
 const JOUR_MAX = 2 ** 32 - 1;
