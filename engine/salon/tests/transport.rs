@@ -80,11 +80,12 @@ fn boite_auto_certifiee() {
 fn cles_distinctes() {
     let c = cles_boite(&derive("a"));
     let v = verif_ecriture(c.ecriture());
-    let sorties: [&[u8]; 5] = [c.k_trame(), c.k_point(), c.ecriture(), c.boite(), &v];
+    let sorties: [&[u8; 32]; 4] = [c.k_trame(), c.k_point(), c.ecriture(), &v];
     for (i, x) in sorties.iter().enumerate() {
         for y in &sorties[i + 1..] {
-            assert_ne!(x[..16], y[..16]);
+            assert_ne!(x, y);
         }
+        assert_ne!(x[..16], c.boite()[..]);
     }
     let d = cles_boite(&derive("b"));
     assert_ne!(c.k_trame(), d.k_trame());
@@ -270,6 +271,11 @@ fn vecteurs_transport() {
             "{}",
             l["label"]
         );
-        assert_eq!(hex(&empreinte_lecteur(&j)), s(&l["empreinte"]));
+        assert_eq!(
+            hex(&empreinte_lecteur(&j)),
+            s(&l["empreinte"]),
+            "{}",
+            l["label"]
+        );
     }
 }

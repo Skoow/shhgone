@@ -64,12 +64,10 @@ pub fn cles_boite(s_conv: &[u8; 32]) -> ClesBoite {
     }
 }
 
-/// `v` = SHA-256(« shhgone/v1/boite/verif » ‖ `ecriture`).
 pub fn verif_ecriture(ecriture: &[u8; 32]) -> [u8; 32] {
     sha256(&[VERIF, ecriture].concat())
 }
 
-/// Identifiant de la boîte = SHA-256(« shhgone/v1/boite/id » ‖ `v`)[..16].
 pub fn boite_de(ecriture: &[u8; 32]) -> [u8; 16] {
     let h = sha256(&[ID, &verif_ecriture(ecriture)].concat());
     let mut b = [0u8; 16];
@@ -77,8 +75,6 @@ pub fn boite_de(ecriture: &[u8; 32]) -> [u8; 16] {
     b
 }
 
-/// Jeton de lecture d'une feuille : HMAC-SHA-256(HKDF(`S_conv`, « shhgone/v1/boite/lecture »),
-/// clé de signature de la feuille).
 pub fn jeton_lecture(s_conv: &[u8; 32], cle_signature: &[u8]) -> [u8; 32] {
     let cle = hkdf::<32>(s_conv, LECTURE);
     let mut m = <Hmac<Sha256> as KeyInit>::new_from_slice(&*cle)
@@ -87,7 +83,6 @@ pub fn jeton_lecture(s_conv: &[u8; 32], cle_signature: &[u8]) -> [u8; 32] {
     m.finalize().into_bytes().into()
 }
 
-/// Empreinte gardée par le serveur = SHA-256(« shhgone/v1/boite/lecteur » ‖ jeton).
 pub fn empreinte_lecteur(jeton: &[u8; 32]) -> [u8; 32] {
     sha256(&[LECTEUR, jeton].concat())
 }
