@@ -493,10 +493,10 @@ fn retrogradation_refusee() {
     let a = identite(1);
     let ancienne = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
     // KeyPackage 0x0001 au certificat de B (vecteur, servi par les tests de bout en bout) ; un
-    // KeyPackage est aléatoire : tiré une fois, puis gardé.
+    // KeyPackage est aléatoire : tiré seulement si le fichier manque, puis gardé.
     let graine_b = shhdrop_core::kdf::sha256(b"shhgone/vecteurs/retrogradation-v1/graine-b");
     let cle_b = CleIdentite::depuis_graine(&graine_b);
-    if std::env::var_os("SHH_GEN_TRANSPORT").is_some() {
+    if !std::path::Path::new(VECTEUR).exists() {
         let (sig, appareil) = paire(ancienne);
         let kp = kp_brut(
             ancienne,
@@ -504,7 +504,7 @@ fn retrogradation_refusee() {
             &sig,
         );
         let v = serde_json::json!({
-            "about": "KeyPackage MLS d'une autre suite (0x0001) au certificat valide de B (plan de l'étape 2, tâche 3 ; servi par une réponse d'annuaire interceptée, tâche 11), produit par le moteur Rust (engine/salon/tests/compte_mls.rs, SHH_GEN_TRANSPORT=1). Clé d'identité de B : graine = SHA-256(UTF-8(« shhgone/vecteurs/retrogradation-v1/graine-b »)). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois, puis gardé. Toute création de conversation avec lui doit échouer avec « suite_refusee », suite lue avant la credential. Hex minuscule ; voir engine/vectors/README.md.",
+            "about": "KeyPackage MLS d'une autre suite (0x0001) au certificat valide de B (plan de l'étape 2, tâche 3 ; servi par une réponse d'annuaire interceptée, tâche 11), produit par le moteur Rust (engine/salon/tests/compte_mls.rs, écrit seulement si le fichier manque). Clé d'identité de B : graine = SHA-256(UTF-8(« shhgone/vecteurs/retrogradation-v1/graine-b »)). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois, puis gardé. Toute création de conversation avec lui doit échouer avec « suite_refusee », suite lue avant la credential. Hex minuscule ; voir engine/vectors/README.md.",
             "graine_b": hex(&graine_b),
             "ik_b": hex(&cle_b.ik()),
             "jour": JOUR,
@@ -562,7 +562,7 @@ fn retrogradation_refusee() {
         Error::SuiteRefusee
     );
 
-    // Message applicatif d'un autre groupe en 0x0001 : refusé, jamais lu.
+    // Message applicatif d'un autre groupe en 0x0001 : refusé (identifiant de groupe), jamais lu.
     let (_, _, mut ca, _) = deux();
     let m = g
         .create_message(&f, &sig_x, b"ancien")

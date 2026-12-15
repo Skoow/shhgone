@@ -266,7 +266,7 @@ Décision du propriétaire du 18 novembre : l'ancienne forme à la racine (`http
 
 # Rétrogradation (`retrogradation-v1.json`)
 
-KeyPackage MLS de la suite 0x0001 au certificat d'appareil valide de B (plan de l'étape 2, tâche 3) : toute création de conversation avec lui échoue avec `suite_refusee`, la suite étant lue avant la credential ; les tests de bout en bout le servent par une réponse d'annuaire interceptée (le serveur refuse tout KeyPackage de moins de 2 432 octets). **Un seul auteur** : le moteur Rust (`engine/salon/tests/compte_mls.rs`, test `retrogradation_refusee`, `SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --test compte_mls`). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois puis gardé ; sans la variable, le test le relit et vérifie le refus. Clé d'identité de B : graine = SHA-256(UTF-8(`shhgone/vecteurs/retrogradation-v1/graine-b`)).
+KeyPackage MLS de la suite 0x0001 au certificat d'appareil valide de B (plan de l'étape 2, tâche 3) : toute création de conversation avec lui échoue avec `suite_refusee`, la suite étant lue avant la credential ; les tests de bout en bout le servent par une réponse d'annuaire interceptée (le serveur refuse tout KeyPackage de moins de 2 432 octets). **Un seul auteur** : le moteur Rust (`engine/salon/tests/compte_mls.rs`, test `retrogradation_refusee`). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré seulement si le fichier manque (l'effacer pour le refaire), puis gardé ; sinon le test le relit et vérifie le refus. `SHH_GEN_TRANSPORT=1` ne le réécrit pas. Clé d'identité de B : graine = SHA-256(UTF-8(`shhgone/vecteurs/retrogradation-v1/graine-b`)).
 
 # Sans bourrage (`v7-sans-bourrage.json`, D42-99)
 

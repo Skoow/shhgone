@@ -254,11 +254,12 @@ pub fn creer_conversation(
     Ok((Conversation::nouvelle(fournisseur, groupe, autre)?, welcome))
 }
 
-/// Entre dans la conversation par un Welcome fait pour un KeyPackage de `id`. Refus
-/// (`MlsInvalide`) : octets illisibles, Welcome d'une autre suite ou pour un autre KeyPackage,
+/// Entre dans la conversation par un Welcome fait pour un KeyPackage de `id`. Refus : Welcome
+/// d'une autre suite (`SuiteRefusee`) ; octets illisibles, Welcome pour un autre KeyPackage,
 /// identifiant de groupe d'une autre taille, extensions de contexte, autre chose que deux
-/// membres dont nous ; credential de l'autre membre fausse ou d'une autre `IK` que `ik_attendue`
-/// (`CertificatInvalide`), ou `ik_attendue` égale à notre `IK` (`CertificatInvalide`). Un refus ne grille pas le KeyPackage (dernier recours).
+/// membres dont nous (`MlsInvalide`) ; credential de l'autre membre fausse ou d'une autre `IK`
+/// que `ik_attendue`, ou `ik_attendue` égale à notre `IK` (`CertificatInvalide`). Un refus ne
+/// grille pas le KeyPackage (dernier recours).
 pub fn rejoindre_conversation(
     id: &IdentiteCompte,
     welcome: &[u8],
