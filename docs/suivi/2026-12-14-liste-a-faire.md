@@ -265,3 +265,14 @@ Réponses du propriétaire (15 décembre 2026, après la recherche « Confidenti
 - Fonctions phares : les 5 proposées (« C'est bien toi ? », lien d'annonce, rendez-vous sûr, plan de groupe,
   récupération par des proches) sont jugées secondaires, de confort. Demande : de grosses fonctions vraiment utiles
   (du niveau des appels audio et vidéo), expliquées en détail. Nouvelle recherche lancée.
+
+Fonctions retenues par le propriétaire (15 décembre 2026), aucune étape de plus à l'inscription :
+- Récupération par des proches : 3 proches sur 5 suffisent ; la clé de récupération personnelle marche toujours
+  seule ; alerte et délai d'annulation si une récupération est lancée ; réciprocité proposée en un geste ; proposée
+  quelques jours après l'inscription, jamais pendant.
+- Rendez-vous sûr : heure de fin, amis à prévenir, enveloppe chiffrée (lieu, personne, photo) gardée chez les amis,
+  clé gardée par notre serveur et remise seulement à l'heure sans réponse ; rappel 5 min avant (« Je vais bien »,
+  « +30 min », « Besoin d'aide »), deuxième sonnerie à l'heure, alerte des amis 10 min après ; code de détresse
+  (affiche « Je vais bien », alerte en silence).
+- « C'est bien toi ? » : idée retenue, à creuser (messages et appels, dès le premier message, toutes les
+  hypothèses) : analyse dans docs/recherche/C'est bien toi analyse.md.
