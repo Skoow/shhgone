@@ -1,5 +1,5 @@
 // État de la messagerie gardé sur l'appareil (plan du transport, tâche 8 ; décisions 10, 16, 23, 28).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COMPTE_DB, effacer, sauver } from "../account/persist";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { ouvrirEtat, type ConvGardee, type Etat } from "./etat";
@@ -101,7 +101,12 @@ describe("messagerie/etat", () => {
   });
 
   it("Web Locks absents (contexte non sûr, navigateur ancien) : erreur nommée verrous_absents", async () => {
-    await expect(ouvrirEtat(H, fakeIndexedDB(), undefined as unknown as LockManager)).rejects.toThrow("verrous_absents");
+    vi.stubGlobal("navigator", {});
+    try {
+      await expect(ouvrirEtat(H, fakeIndexedDB())).rejects.toThrow("verrous_absents");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("onglet_gele_refuse : verrou perdu, écriture à une version ancienne refusée, et toutes les suivantes", async () => {
