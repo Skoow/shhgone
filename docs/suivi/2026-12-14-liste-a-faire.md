@@ -276,3 +276,5 @@ Fonctions retenues par le propriétaire (15 décembre 2026), aucune étape de pl
   (affiche « Je vais bien », alerte en silence).
 - « C'est bien toi ? » : idée retenue, à creuser (messages et appels, dès le premier message, toutes les
   hypothèses) : analyse dans docs/recherche/C'est bien toi analyse.md.
+- Position en direct et SOS : une seule fonction (partage de position pour un temps, avec bouton SOS), pas deux.
+- Salon vocal de groupe (on entre, on est en vocal ; on sort librement) : intéressant, à voir.
