@@ -54,10 +54,12 @@ le reste.
 6. **Clé des trames `SHC4` tirée de `S_conv`** (fixe, pas par époque), XChaCha20-Poly1305 comme `SHC3` (aucune
    dépendance nouvelle), données authentifiées `"SHC4" ‖ drapeaux ‖ boite`. La confidentialité persistante vient
    de MLS à l'intérieur ; la couche `SHC4` cache au serveur les en-têtes MLS (groupe, époque).
-7. **Minuteur sur 3 bits** (§8) : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours ; 6 et 7 refusés.
-   **Signalé (moyen, §7/§8)** : avec la règle du §7 (« gardée jusqu'à ce que tous les lecteurs l'aient relevée »),
-   le serveur n'a aucun usage de ce minuteur ; il le valide sans s'en servir. Proposition : le retirer de
-   l'en-tête en clair (fuite inutile) dans une version suivante ; gardé ici car validé.
+7. **Minuteur sur 3 bits, scellé** (§8) : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours ; 6 et 7
+   refusés. **Décision du propriétaire (15 décembre)** : le serveur ne voit pas le minuteur, qui ne lui sert à
+   rien (il efface une trame quand tous les lecteurs l'ont relevée, ou au 30e jour, §7). Il est dans la partie
+   chiffrée : `O` = mot (u16 BE : bit 15 à zéro, bits 12-14 minuteur, bits 0-11 `len`) ‖ charge ‖ zéros
+   (charge toujours 4 093 o au plus). En clair, seul le bit volatil (le serveur relaie une trame volatile sans
+   la ranger). Conception §8 corrigée dans le même commit.
 8. **Dépôt atomique de 1 à 16 trames** (rangs consécutifs) : un Commit découpé arrive d'un bloc, le recollage ne
    dépend plus du siège attesté par le serveur (il n'y en a plus).
 9. **Dépôt idempotent** : chaque dépôt porte un identifiant aléatoire de 16 o ; un renvoi rend le même rang
@@ -206,10 +208,12 @@ déjà `pub(crate)`/`pub`, `trame.rs` inchangé) ; tests `engine/salon/tests/tra
 **Consomme** : `ClesBoite` (T1). **Produit** :
 - `pub enum Minuteur { Controle = 0, DesLu = 1, CinqMinutes = 2, UneHeure = 3, UnJour = 4, SeptJours = 5 }`.
 - `pub struct EnTete4 { pub volatile: bool, pub minuteur: Minuteur }`, `pub const EN_TETE4_CONTROLE`.
-- Format : `"SHC4" ‖ drapeaux ‖ nonce (24) ‖ XChaCha20-Poly1305(k_trame, O)`, `O` = 4 095 o comme `SHC3`
-  (`len` u16 BE ‖ charge ‖ zéros) ; drapeaux : bit 0 volatil, bits 1-3 minuteur, bits 4-7 à zéro.
-- `pub fn lire_en_tete4(t: &[u8]) -> Result<EnTete4>` : refuse taille ≠ 4 140, marque ≠ `SHC4`, bits 4-7,
-  minuteur 6 ou 7, volatil avec `Controle` (`EnTeteInvalide`).
+- Format : `"SHC4" ‖ drapeaux ‖ nonce (24) ‖ XChaCha20-Poly1305(k_trame, O)`, `O` = 4 095 o (mot u16 BE ‖
+  charge ‖ zéros ; mot : bit 15 à zéro, bits 12-14 minuteur, bits 0-11 `len`) ; drapeaux (en clair) : bit 0
+  volatil, bits 1-7 à zéro (décision 7 : minuteur scellé, décision du propriétaire du 15 décembre).
+- `pub fn lire_en_tete4(t: &[u8]) -> Result<bool>` (volatil) : refuse taille ≠ 4 140, marque ≠ `SHC4`, bits
+  1-7 (`EnTeteInvalide`). Minuteur 6 ou 7, bit 15, volatil avec `Controle` : refusés à l'ouverture
+  (`trame_corrompue`), invisibles du serveur.
 - `pub fn sceller4(c: &ClesBoite, e: EnTete4, charge: &[u8]) -> Result<[u8; 4140]>`,
   `pub fn ouvrir4(c: &ClesBoite, t: &[u8]) -> Result<(EnTete4, Zeroizing<Vec<u8>>)>` (toute ouverture ratée :
   `trame_corrompue`).
@@ -224,7 +228,7 @@ déjà `pub(crate)`/`pub`, `trame.rs` inchangé) ; tests `engine/salon/tests/tra
   serveur ne peut pas voir).
 
 - [ ] Tests : `aller_retour`, `taille_fixe`, `autre_boite_refusee` (même clé, autre `boite` en AAD →
-      `trame_corrompue`), `shc3_refusee`, `bits_reserves_refuses`, `minuteur_6_7_refuse`,
+      `trame_corrompue`), `shc3_refusee`, `bits_reserves_refuses`, `minuteur_invisible_au_serveur`, `minuteur_6_7_refuse`,
       `volatil_controle_refuse`, `commit_16_morceaux`, `17_morceaux_trop_grand`, `morceau_non_consecutif_oublie`,
       `vecteurs_shc4` (sections `trames` et `refus`, chaque cas de refus parcouru, `couche` présente et juste).
 - [ ] Échec, code, succès (`cargo test -p shhdrop-salon --test trame4`). Commit « moteur : trame SHC4 ».
@@ -308,7 +312,7 @@ au milieu) ; `web/src/contacts/moteur.ts` ; tests `web/src/contacts/moteur.test.
 
 **Produit** (exports wasm, poignées comme l'étape 1 ; décision 24 : `k_trame` et `k_point` ne sortent jamais) :
 - libres : `clesBoite(sConv)` → `{boite, ecriture}` (objet simple, sans clé ; sert au retour quand l'état est
-  perdu), `jetonLecture(sConv, cleSignature)`, `empreinteLecteur`, `lireEnTete4`, `ouvrirTrame4(sConv, trame)`
+  perdu), `jetonLecture(sConv, cleSignature)`, `empreinteLecteur`, `lireEnTete4` (→ volatil), `ouvrirTrame4(sConv, trame)`
   → `{volatil, minuteur, charge}` (rejeu des vecteurs `shc4-v1.json`) ; `revenir`.
 - sur `Conversation` : `sConv` (pour le coffre privé), `boite`, `ecriture`, `lecture` (notre jeton de
   lecture), `lectureAutre`, `epoque`, `mettreAJour`, `sceller(enTete, mls)` → trames,
@@ -353,7 +357,8 @@ sauvegardée).
   (4 096 trames).
 - `Verifier(ecriture [32]byte) ([16]byte, error)` : boîte de ce jeton si elle existe (`ErrBoite` sinon), sans
   rien écrire ; sert au volatil `0x04` (T7).
-- `func LireEnTete4(t []byte) (EnTete4, error)` (`trame4.go`).
+- `func LireEnTete4(t []byte) (volatil bool, err error)` (`trame4.go`) : le serveur ne lit que le bit volatil
+  (minuteur scellé, décision 7).
 - `Abonner(boite [16]byte, lecture [32]byte) (curseur uint64, trou bool, err error)` ; `Lire(boite, apres uint64, n int) ([]Trame, error)` ;
   `Acquitter(boite [16]byte, lecture [32]byte, rang uint64) error` (curseur croissant seulement) ; trames de rang
   ≤ min des curseurs effacées dans la même transaction.

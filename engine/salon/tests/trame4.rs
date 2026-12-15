@@ -2,7 +2,8 @@
 // 2026-12-14 §8). Vecteurs communs : engine/vectors/shc4-v1.json, écrits par le test unitaire
 // `trame4::tests::vecteurs_ecrits` (SHH_GEN_TRANSPORT=1 : la forme à nonce donné est interne).
 // Ici, chaque trame du fichier est refaite par une formule écrite à part (XChaCha20-Poly1305 de
-// RustCrypto appelé directement) et chaque refus est parcouru, couche comprise.
+// RustCrypto appelé directement) et chaque refus est parcouru, couche comprise. Le minuteur est
+// scellé (décision du propriétaire du 15 décembre) : seul le bit volatil est en clair.
 use chacha20poly1305::aead::{AeadInPlace, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use serde_json::Value;
@@ -55,21 +56,24 @@ fn en_tetes() -> Vec<EnTete4> {
 }
 
 /// Trame scellée d'après le format, sans le moteur : `"SHC4"` ‖ drapeaux ‖ nonce ‖
-/// XChaCha20-Poly1305(k, nonce, `len` ‖ charge ‖ zéros), données authentifiées `"SHC4"` ‖
-/// drapeaux ‖ boîte.
-fn a_part(k: &[u8; 32], boite: &[u8], drapeaux: u8, nonce: &[u8], charge: &[u8]) -> Vec<u8> {
+/// XChaCha20-Poly1305(k, nonce, mot ‖ charge ‖ zéros), mot = minuteur << 12 | `len`, données
+/// authentifiées `"SHC4"` ‖ drapeaux ‖ boîte.
+fn a_part(
+    k: &[u8; 32],
+    boite: &[u8],
+    drapeaux: u8,
+    minuteur: u16,
+    nonce: &[u8],
+    charge: &[u8],
+) -> Vec<u8> {
     let mut o = vec![0u8; 4095];
-    o[..2].copy_from_slice(&(charge.len() as u16).to_be_bytes());
+    o[..2].copy_from_slice(&((minuteur << 12) | charge.len() as u16).to_be_bytes());
     o[2..2 + charge.len()].copy_from_slice(charge);
     let aad = [b"SHC4".as_slice(), &[drapeaux], boite].concat();
     let tag = XChaCha20Poly1305::new(k.into())
         .encrypt_in_place_detached(XNonce::from_slice(nonce), &aad, &mut o)
         .unwrap();
     [b"SHC4".as_slice(), &[drapeaux], nonce, &o, &tag].concat()
-}
-
-fn drapeaux(e: EnTete4) -> u8 {
-    u8::from(e.volatile) | ((e.minuteur as u8) << 1)
 }
 
 fn refus_en_tete(t: &[u8]) {
@@ -88,7 +92,7 @@ fn aller_retour() {
         for n in [0usize, 1, 4093] {
             let charge: Vec<u8> = (0..n).map(|i| (i % 251) as u8 + 1).collect();
             let t = sceller4(&c, e, &charge).unwrap();
-            assert_eq!(lire_en_tete4(&t).unwrap(), e);
+            assert_eq!(lire_en_tete4(&t).unwrap(), e.volatile);
             let (lu, o) = ouvrir4(&c, &t).unwrap();
             assert_eq!(lu, e);
             assert_eq!(&*o, &charge);
@@ -118,12 +122,12 @@ fn autre_boite_refusee() {
         minuteur: Minuteur::UneHeure,
     };
     let nonce = [3u8; 24];
-    let bonne = a_part(c.k_trame(), c.boite(), drapeaux(e), &nonce, b"salut");
+    let bonne = a_part(c.k_trame(), c.boite(), 0, 3, &nonce, b"salut");
     assert_eq!(&*ouvrir4(&c, &bonne).unwrap().1, b"salut");
     let mut autre = *c.boite();
     autre[0] ^= 1;
-    let t = a_part(c.k_trame(), &autre, drapeaux(e), &nonce, b"salut");
-    assert_eq!(lire_en_tete4(&t).unwrap(), e);
+    let t = a_part(c.k_trame(), &autre, 0, 3, &nonce, b"salut");
+    assert!(!lire_en_tete4(&t).unwrap());
     assert_eq!(ouvrir4(&c, &t).unwrap_err().to_string(), "trame_corrompue");
     let t = sceller4(&c, e, b"salut").unwrap();
     assert_eq!(
@@ -142,30 +146,48 @@ fn shc3_refusee() {
 fn bits_reserves_refuses() {
     let c = cles("a");
     let t = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
-    for bit in 4..8 {
+    for bit in 1..8 {
         let mut x = t;
         x[4] |= 1 << bit;
         refus_en_tete(&x);
     }
 }
 
+/// Le minuteur est scellé : la partie en clair est la même quel qu'il soit.
+#[test]
+fn minuteur_invisible_au_serveur() {
+    let c = cles("a");
+    for volatile in [false, true] {
+        let clair: Vec<_> = MINUTEURS[1..]
+            .iter()
+            .map(|&minuteur| {
+                let t = sceller4(&c, EnTete4 { volatile, minuteur }, b"x").unwrap();
+                assert_eq!(lire_en_tete4(&t).unwrap(), volatile);
+                (t[..5].to_vec(), ouvrir4(&c, &t).unwrap().0.minuteur)
+            })
+            .collect();
+        assert!(clair.iter().all(|(e, _)| *e == clair[0].0));
+        let lus: Vec<_> = clair.iter().map(|x| x.1).collect();
+        assert_eq!(lus, MINUTEURS[1..]);
+    }
+}
+
 #[test]
 fn minuteur_6_7_refuse() {
     let c = cles("a");
-    let t = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
-    for d in [6u8 << 1, 7 << 1, (6 << 1) | 1, (7 << 1) | 1] {
-        let mut x = t;
-        x[4] = d;
-        refus_en_tete(&x);
+    for m in [6u16, 7, 8 | 3] {
+        let t = a_part(c.k_trame(), c.boite(), 0, m, &[3; 24], b"x");
+        assert!(!lire_en_tete4(&t).unwrap());
+        assert_eq!(ouvrir4(&c, &t).unwrap_err().to_string(), "trame_corrompue");
     }
 }
 
 #[test]
 fn volatil_controle_refuse() {
     let c = cles("a");
-    let mut t = sceller4(&c, EN_TETE4_CONTROLE, b"x").unwrap();
-    t[4] = 1;
-    refus_en_tete(&t);
+    let t = a_part(c.k_trame(), c.boite(), 1, 0, &[3; 24], b"x");
+    assert!(lire_en_tete4(&t).unwrap());
+    assert_eq!(ouvrir4(&c, &t).unwrap_err().to_string(), "trame_corrompue");
     let e = EnTete4 {
         volatile: true,
         minuteur: Minuteur::Controle,
@@ -225,7 +247,7 @@ fn vecteurs_shc4() {
             minuteur: MINUTEURS[t["en_tete"]["minuteur"].as_u64().unwrap() as usize],
         };
         assert_eq!(
-            drapeaux(e),
+            u8::from(e.volatile),
             t["drapeaux"].as_u64().unwrap() as u8,
             "{label}"
         );
@@ -234,12 +256,13 @@ fn vecteurs_shc4() {
         let refaite = a_part(
             cl.k_trame(),
             cl.boite(),
-            drapeaux(e),
+            u8::from(e.volatile),
+            e.minuteur as u16,
             &unhex(s(&t["nonce"])),
             &charge,
         );
         assert_eq!(refaite, attendu, "{label}");
-        assert_eq!(lire_en_tete4(&attendu).unwrap(), e, "{label}");
+        assert_eq!(lire_en_tete4(&attendu).unwrap(), e.volatile, "{label}");
         let (lu, o) = ouvrir4(&cl, &attendu).unwrap();
         assert_eq!((lu, &*o), (e, &charge), "{label}");
     }
@@ -271,6 +294,6 @@ fn vecteurs_shc4() {
         );
     }
     assert_eq!(en_tete + aead, refus.len());
-    assert!(en_tete >= 10 && aead >= 5);
+    assert!(en_tete >= 10 && aead >= 10);
     assert!(refus.iter().any(|r| r["label"] == "autre_boite_refusee"));
 }

@@ -168,9 +168,10 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 - **Minuteur par conversation** (réglable par chaque membre pour ses envois ; valeur par défaut de la conversation
   par les deux membres à deux, par les administrateurs dans un groupe) : Dès lu (30 s après lecture), 5 min, **1 h (défaut, décision du 14 décembre)**, 1 jour et
   7 jours, **gratuits pour tous** (décision du 14 décembre : l'abonnement vend du confort, jamais de la confidentialité).
-- Nouvelle version de trame `SHC4` : règle d'effacement sur 3 bits (EDL §1.3) ; le serveur lit la règle pour
-  effacer après lecture ; la borne de 30 jours après dépôt s'applique toujours (§7). Vecteurs neufs dans
-  `engine/vectors/`.
+- Nouvelle version de trame `SHC4` : règle d'effacement sur 3 bits (EDL §1.3), **scellée** (décision du
+  15 décembre : le serveur ne la voit pas, elle ne lui sert à rien) ; le serveur efface une trame quand tous les
+  lecteurs l'ont relevée, et au plus tard 30 jours après dépôt (§7) ; l'effacement selon le minuteur se fait sur
+  les appareils. Vecteurs neufs dans `engine/vectors/`.
 - **Vue unique** (photo, vidéo) : effacée après une ouverture ; capture bloquée sur Android, signalée sur iPhone.
 - **Modifier** (marqué « modifié ») et **supprimer pour tous**, sans limite de temps tant que le message existe.
 - **Message protégé** : l'expéditeur choisit d'exiger, pour l'ouvrir, Face ID / empreinte du destinataire ou un
