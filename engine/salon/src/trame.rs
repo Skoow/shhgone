@@ -252,6 +252,26 @@ pub fn sceller_controle(cles: &ClesSalon, mls: &[u8]) -> Result<Vec<Vec<u8>>> {
         .collect()
 }
 
+/// Morceau (charge qui commence par `MARQUE_MORCEAU`) → identifiant, numéro, nombre, données ;
+/// `None` s'il est mal formé : 2 à 16 morceaux, numéro inférieur au nombre, chacun plein sauf le
+/// dernier (1 à `DONNEES_MORCEAU` octets).
+pub(crate) fn lire_morceau(c: &[u8]) -> Option<([u8; 8], u8, u8, &[u8])> {
+    if c.len() <= EN_TETE_MORCEAU {
+        return None;
+    }
+    let id: [u8; 8] = c[1..9].try_into().ok()?;
+    let (i, n, d) = (c[9], c[10], &c[EN_TETE_MORCEAU..]);
+    if !(2..=MAX_MORCEAUX).contains(&usize::from(n)) || i >= n {
+        return None;
+    }
+    let plein = if i + 1 < n {
+        d.len() == DONNEES_MORCEAU
+    } else {
+        d.len() <= DONNEES_MORCEAU
+    };
+    plein.then_some((id, i, n, d))
+}
+
 struct EnCours {
     siege: u8,
     id: [u8; 8],
@@ -323,21 +343,11 @@ impl Recollage {
             return Ok(Some(charge));
         }
         let pos = self.en_cours.iter().position(|e| e.siege == siege);
-        let forme = (|| {
-            if en_tete != EN_TETE_CONTROLE || charge.len() <= EN_TETE_MORCEAU {
-                return None;
-            }
-            let id: [u8; 8] = charge[1..9].try_into().ok()?;
-            let (i, n) = (charge[9], charge[10]);
-            let d = &charge[EN_TETE_MORCEAU..];
-            let n_ok = (2..=MAX_MORCEAUX).contains(&usize::from(n)) && i < n;
-            let plein = if i + 1 < n {
-                d.len() == DONNEES_MORCEAU
-            } else {
-                d.len() <= DONNEES_MORCEAU
-            };
-            (n_ok && plein).then_some((id, i, n, d))
-        })();
+        let forme = if en_tete == EN_TETE_CONTROLE {
+            lire_morceau(&charge)
+        } else {
+            None
+        };
         let Some((id, i, n, d)) = forme else {
             if let Some(p) = pos {
                 self.en_cours.remove(p);
@@ -767,6 +777,7 @@ mod tests {
         assert_eq!(faux(&|x| x[10] = 1), Error::MessageInvalide); // un seul morceau
         assert_eq!(faux(&|x| x[10] = 17), Error::MessageInvalide); // plus de MAX_MORCEAUX (16)
         assert_eq!(faux(&|x| x[9] = 3), Error::MessageInvalide); // numéro hors de la suite
+        assert_eq!(faux(&|x| x[9] = 255), Error::MessageInvalide); // numéro maximal
         assert_eq!(faux(&|x| x.truncate(100)), Error::MessageInvalide); // pas plein
         assert_eq!(faux(&|x| x.truncate(11)), Error::MessageInvalide); // vide
         // En-tête autre que celui de contrôle.

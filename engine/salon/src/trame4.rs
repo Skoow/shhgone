@@ -6,8 +6,8 @@
 //! donne la seule erreur `trame_corrompue`.
 use crate::error::{Error, Result};
 use crate::trame::{
-    DONNEES_MORCEAU, EN_TETE_MORCEAU, MARQUE_MORCEAU, MAX_CHARGE, MAX_MORCEAUX, TAILLE_O,
-    TAILLE_TRAME, decouper,
+    DONNEES_MORCEAU, MARQUE_MORCEAU, MAX_CHARGE, MAX_MORCEAUX, TAILLE_O, TAILLE_TRAME, decouper,
+    lire_morceau,
 };
 use crate::transport::ClesBoite;
 use chacha20poly1305::aead::{AeadInPlace, KeyInit};
@@ -200,19 +200,7 @@ impl Recollage4 {
         if morceau.first() != Some(&MARQUE_MORCEAU) {
             return Some(Zeroizing::new(morceau.to_vec()));
         }
-        if morceau.len() <= EN_TETE_MORCEAU {
-            return None;
-        }
-        let id: [u8; 8] = morceau[1..9].try_into().ok()?;
-        let (i, n, d) = (morceau[9], morceau[10], &morceau[EN_TETE_MORCEAU..]);
-        let plein = if i + 1 < n {
-            d.len() == DONNEES_MORCEAU
-        } else {
-            d.len() <= DONNEES_MORCEAU
-        };
-        if !(2..=MAX_MORCEAUX).contains(&usize::from(n)) || i >= n || !plein {
-            return None;
-        }
+        let (id, i, n, d) = lire_morceau(morceau)?;
         let mut e = if i == 0 {
             EnCours4 {
                 rang,
@@ -273,7 +261,7 @@ impl Recollage4 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trame::MAX_MLS;
+    use crate::trame::{EN_TETE_MORCEAU, MAX_MLS};
     use crate::transport::cles_boite;
     use serde_json::{Map, Value, json};
     use shhdrop_core::kdf::sha256;
@@ -361,26 +349,49 @@ mod tests {
             f(&mut x);
             x
         };
+        // Témoin : le morceau intact est gardé en cours.
+        let mut r = Recollage4::default();
+        assert!(r.ajouter(1, &m[0]).is_none());
+        assert!(r.ajouter(2, &m[1]).is_none());
+        assert!(r.brut().is_some());
         for mauvais in [
             alterer(&m[1], &|x| x[1] ^= 1),                   // autre identifiant
             alterer(&m[1], &|x| x[10] = 4),                   // autre total
             alterer(&m[1], &|x| x.push(0)),                   // morceau trop long
+            alterer(&m[1], &|x| x.truncate(100)),             // pas plein
+            alterer(&m[1], &|x| x[10] = 1),                   // un seul morceau
             alterer(&m[1], &|x| x[10] = 17),                  // plus de 16 morceaux
             alterer(&m[1], &|x| x[9] = 3),                    // numéro ≥ total
+            alterer(&m[1], &|x| x[9] = 255),                  // numéro maximal
             alterer(&m[1], &|x| x.truncate(EN_TETE_MORCEAU)), // sans données
         ] {
             let mut r = Recollage4::default();
             assert!(r.ajouter(1, &m[0]).is_none());
             assert!(r.ajouter(2, &mauvais).is_none());
+            assert!(r.brut().is_none());
             assert!(r.ajouter(3, &m[1]).is_none());
             assert!(r.ajouter(4, &m[2]).is_none());
         }
-        // Forme unique : un message qui tient dans une charge n'est jamais découpé.
-        let petit = [&[MARQUE_MORCEAU][..], &[4; 8], &[0, 2], &[1; 10]].concat();
-        let fin = [&[MARQUE_MORCEAU][..], &[4; 8], &[1, 2], &[1; 10]].concat();
+    }
+
+    /// Forme unique : un message recollé qui tiendrait dans une charge (premier morceau plein,
+    /// dernier de 1 à 11 octets) est oublié ; à 12 octets, il est rendu.
+    #[test]
+    fn forme_unique() {
+        let plein = decouper(&mls(MAX_CHARGE + 1), [6; 8]).unwrap();
+        assert_eq!(plein.len(), 2);
+        assert_eq!(plein[1].len(), EN_TETE_MORCEAU + 12);
         let mut r = Recollage4::default();
-        assert!(r.ajouter(1, &petit).is_none());
-        assert!(r.ajouter(2, &fin).is_none());
+        assert!(r.ajouter(1, &plein[0]).is_none());
+        assert_eq!(&*r.ajouter(2, &plein[1]).unwrap(), &mls(MAX_CHARGE + 1));
+        for k in [1, 11] {
+            let mut fin = plein[1].to_vec();
+            fin.truncate(EN_TETE_MORCEAU + k);
+            let mut r = Recollage4::default();
+            assert!(r.ajouter(1, &plein[0]).is_none());
+            assert!(r.ajouter(2, &fin).is_none());
+            assert!(r.brut().is_none());
+        }
     }
 
     #[test]
