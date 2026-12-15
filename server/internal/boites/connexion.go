@@ -19,8 +19,8 @@ import (
 //     au plus) ; file pleine : retour au rattrapage depuis le dernier rang mis dans la file, sans
 //     jamais attendre (les autres abonnés ne sont pas ralentis).
 //
-// Fermetures (code, une seule fois) : message invalide, abonnement en double ou au-delà de
-// MaxAbonnements → 4003 ; Ecrire bloqué depuis ecritureMax, ou plus de priveMax réponses en
+// Fermetures (code, une seule fois) : message invalide ou abonnement en double → 4003 ; plus de
+// MaxAbonnements abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, ou plus de priveMax réponses en
 // attente → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
 // messagerie.db → 1011. Aucune adresse n'est gardée : les limites de la connexion sont des seaux
 // sans clé (limits.AllowDepot, limits.AllowLu).
@@ -267,7 +267,7 @@ func (c *connexion) traiter(d Demande, depot, lu func() bool) int {
 		return c.abonner(d.Abonnements)
 	case DemDeposer:
 		if !depot() {
-			return c.repondre(EnrRefusDe(d.Depot, RefusLimit))
+			return c.repondre(EnrRefusDe(d.Depot, RefusLimite))
 		}
 		premier, err := c.s.deposerRelayer(d.Ecriture, d.Depot, d.Trames)
 		if err != nil {
@@ -276,7 +276,7 @@ func (c *connexion) traiter(d Demande, depot, lu func() bool) int {
 		return c.repondre(EnrAccuseDe(d.Depot, premier))
 	case DemVolatil:
 		if !depot() {
-			return c.repondre(EnrRefusDe([16]byte{}, RefusLimit))
+			return c.repondre(EnrRefusDe([16]byte{}, RefusLimite))
 		}
 		if err := c.s.relayerVolatil(d.Ecriture, d.Trames[0], c); err != nil {
 			return c.refuser([16]byte{}, err)
@@ -303,7 +303,7 @@ func (c *connexion) refuser(id [16]byte, err error) int {
 	case errors.Is(err, ErrBoite):
 		code = RefusBoite
 	case errors.Is(err, ErrPleine):
-		code = RefusPlein
+		code = RefusPleine
 	case errors.Is(err, ErrRequete):
 		code = RefusTrame
 	default:
@@ -312,18 +312,20 @@ func (c *connexion) refuser(id [16]byte, err error) int {
 	return c.repondre(EnrRefusDe(id, code))
 }
 
-// abonner : chaque abonnement vérifié par Service.Abonner, puis rattrapé par l'écrivain depuis
-// max(depuis, curseur du lecteur) ; boîte inconnue ou jeton faux : 0x84 ; trou : 0x86 d'abord.
-// Lire n'est jamais appelée pour une boîte sans cet Abonner réussi sur la connexion.
+// abonner : chaque abonnement vérifié par Service.abonner, puis rattrapé par l'écrivain depuis
+// max(curseur du lecteur, depuis), depuis borné au dernier rang de la boîte (boîte effacée puis
+// recréée : rangs repartis de 1) ; boîte inconnue ou jeton faux : 0x84 ; trames effacées par
+// l'âge au-delà de ce point : 0x86 d'abord. Lire n'est jamais appelée pour une boîte sans cette
+// vérification réussie sur la connexion.
 func (c *connexion) abonner(l []Abonnement) int {
 	if c.demandes += len(l); c.demandes > MaxAbonnements {
-		return CodeInvalide
+		return CodeAbonnements
 	}
 	for _, x := range l {
 		if c.abos[x.Boite] != nil {
 			return CodeInvalide
 		}
-		curseur, trou, err := c.s.Abonner(x.Boite, x.Lecture)
+		curseur, rang, trou, err := c.s.abonner(x.Boite, x.Lecture)
 		if errors.Is(err, ErrBoite) {
 			if code := c.repondre(enrBoite(EnrAbonnementRefuse, x.Boite)); code != 0 {
 				return code
@@ -333,10 +335,10 @@ func (c *connexion) abonner(l []Abonnement) int {
 		if err != nil {
 			return CodeInterne
 		}
-		a := &abonnement{c: c, boite: x.Boite, curseur: max(curseur, x.Depuis)}
+		a := &abonnement{c: c, boite: x.Boite, curseur: max(curseur, min(x.Depuis, rang))}
 		c.abos[x.Boite] = a
 		c.s.inscrire(a)
-		if trou {
+		if a.curseur < trou {
 			if code := c.repondre(enrBoite(EnrTrou, x.Boite)); code != 0 {
 				return code
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -172,6 +173,7 @@ func BenchmarkDeposerPresquePleine(bm *testing.B) {
 type puits struct {
 	entree chan []byte
 	ferme  chan struct{}
+	une    *sync.Once
 }
 
 func (p puits) Lire(ctx context.Context) ([]byte, error) {
@@ -186,8 +188,7 @@ func (p puits) Lire(ctx context.Context) ([]byte, error) {
 func (puits) Ecrire(context.Context, []byte) error { return nil }
 func (puits) Ping(context.Context) error           { return nil }
 func (p puits) Fermer(int, string) error {
-	defer func() { recover() }()
-	close(p.ferme)
+	p.une.Do(func() { close(p.ferme) })
 	return nil
 }
 
@@ -203,7 +204,7 @@ func BenchmarkRelais4(bm *testing.B) {
 			}
 			e, id := b.boite(bm, ls...)
 			for _, l := range ls {
-				p := puits{make(chan []byte), make(chan struct{})}
+				p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
 				fini := make(chan struct{})
 				go func() { b.s.Servir(context.Background(), p, toujours, toujours); close(fini) }()
 				bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })

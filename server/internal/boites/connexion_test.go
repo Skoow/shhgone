@@ -356,6 +356,43 @@ func TestTrouSignale(t *testing.T) {
 	}
 }
 
+// depuis au-delà du rang de la boîte (boîte effacée puis recréée, rangs repartis de 1) : borné
+// au rang, les trames suivantes arrivent.
+func TestDepuisBorneAuRang(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.deposer(t, e, trames(3))
+	c := b.ouvrir(t, 10, toujours)
+	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l, Depuis: 50}))
+	c.recevoirTrames(t, id, 0, true)
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
+		t.Fatal(r)
+	}
+}
+
+// Trou comparé à max(curseur gardé, depuis) : un client qui a reçu les trames effacées sans les
+// avoir acquittées ne reçoit pas 0x86.
+func TestTrouSelonDepuis(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.deposer(t, e, trames(2))
+	b.clk.Add(JoursTrames * 24 * time.Hour)
+	b.deposer(t, e, trames(1))
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c := b.ouvrir(t, 10, toujours)
+	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l, Depuis: 2}))
+	if r, _ := c.recevoirTrames(t, id, 1, true); !slices.Equal(r, []uint64{3}) {
+		t.Fatal(r)
+	}
+}
+
 // Trame volatile : relayée (rang 0) aux autres abonnés en direct, ni à l'expéditeur ni rangée.
 func TestVolatilRelayeNonRange(t *testing.T) {
 	b := nouveauBanc(t)
@@ -409,7 +446,7 @@ func Test1025BoitesRefuse(t *testing.T) {
 		}
 	}
 	c.envoyer(t, msgAbonner(Abonnement{Boite: [16]byte{0xff}}))
-	c.fermeture(t, CodeInvalide)
+	c.fermeture(t, CodeAbonnements)
 }
 
 // Abonnement en double sur une connexion : 4003.
@@ -430,11 +467,11 @@ func TestDepotLimite(t *testing.T) {
 	e, _ := b.boite(t, alea32())
 	c := b.ouvrir(t, 10, func() bool { return false })
 	c.envoyer(t, msgDeposer([16]byte{3}, e, trames(1)))
-	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{3}, RefusLimit)) {
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{3}, RefusLimite)) {
 		t.Fatalf("%x", m)
 	}
 	c.envoyer(t, msgVolatil(e, trame(true)))
-	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{}, RefusLimit)) {
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{}, RefusLimite)) {
 		t.Fatalf("%x", m)
 	}
 	if n := b.compter(t, `SELECT count(*) FROM trames`); n != 0 {

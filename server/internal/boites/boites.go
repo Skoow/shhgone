@@ -255,14 +255,21 @@ func (s *Service) Verifier(e [32]byte) ([16]byte, error) {
 // Abonner : curseur du lecteur au jeton de lecture j ; trou : des trames qu'il n'a pas acquittées
 // ont été effacées par l'âge (retour par le point de reprise). Lecteur inconnu : ErrBoite.
 func (s *Service) Abonner(id [16]byte, j [32]byte) (curseur uint64, trou bool, err error) {
+	c, _, t, err := s.abonner(id, j)
+	return c, c < t, err
+}
+
+// abonner : curseur du lecteur j, dernier rang donné de la boîte et plus grand rang effacé par
+// l'âge, d'une seule lecture. Lecteur inconnu : ErrBoite.
+func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, err error) {
 	l := lecteur(j)
-	var c, t int64
-	err = s.db.QueryRow(`SELECT l.curseur, b.trou FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
-		id[:], l[:]).Scan(&c, &t)
+	var c, r, t int64
+	err = s.db.QueryRow(`SELECT l.curseur, b.rang, b.trou FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
+		id[:], l[:]).Scan(&c, &r, &t)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, ErrBoite
+		return 0, 0, 0, ErrBoite
 	}
-	return uint64(c), c < t, err
+	return uint64(c), uint64(r), uint64(t), err
 }
 
 // Lire : au plus n trames de rang supérieur à apres, par rang croissant.

@@ -34,9 +34,9 @@ const (
 	EnrAJour            = 0x85
 	EnrTrou             = 0x86
 	RefusBoite          = 1
-	RefusPlein          = 2
+	RefusPleine         = 2
 	RefusTrame          = 3
-	RefusLimit          = 4
+	RefusLimite         = 4
 
 	// LimiteLecture : SetReadLimit du WebSocket ; plus grande demande : un dépôt de MaxDepot
 	// trames (66 290 octets).
@@ -53,8 +53,12 @@ const (
 	CodeFin      = 1000 // client parti
 	CodeArret    = 1001 // arrêt du serveur, ou silence de 45 s
 	CodeInterne  = 1011 // erreur du serveur
-	CodeInvalide = 4003 // message invalide, abonnement en double ou au-delà de MaxAbonnements
+	CodeInvalide = 4003 // message invalide, ou abonnement en double sur la connexion
 	CodeTropLent = 4006 // client qui ne lit plus
+	// CodeAbonnements : plus de MaxAbonnements abonnements demandés sur la connexion (refusés
+	// compris, aucun désabonnement) ; pas une faute de protocole : le client rouvre une connexion
+	// et s'abonne de nouveau.
+	CodeAbonnements = 4007
 )
 
 // ErrProtocole : message hors de la table (type inconnu, taille inexacte, message texte).

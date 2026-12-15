@@ -251,7 +251,7 @@ func TestLimiteDepots(t *testing.T) {
 	for i := range limits.DepotRafale + 1 {
 		ecrireWS(t, c, depotWS([16]byte{byte(i)}, ecr, tr))
 		m := lireWS(t, c)
-		if i < limits.DepotRafale && m[0] != boites.EnrAccuse || i == limits.DepotRafale && !bytes.Equal(m, boites.EnrRefusDe([16]byte{byte(i)}, boites.RefusLimit)) {
+		if i < limits.DepotRafale && m[0] != boites.EnrAccuse || i == limits.DepotRafale && !bytes.Equal(m, boites.EnrRefusDe([16]byte{byte(i)}, boites.RefusLimite)) {
 			t.Fatalf("dépôt %d : %x", i+1, m)
 		}
 	}

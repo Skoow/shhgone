@@ -31,6 +31,9 @@ Les décisions encore ouvertes sont posées au propriétaire avant tout dévelop
 9. Apps iOS et Android (FFI Rust, Flutter, notifications vides, verrou, captures, achat intégré).
 10. Lancement : nouvel accueil, page « Partages » retirée, salons par lien retirés, conditions et confidentialité,
     fiches des magasins, publication de l'entité, de l'hébergeur et de la juridiction.
+    Avec les salons : l'écrivain, le ping et le signal de la connexion des boîtes
+    (`server/internal/boites/connexion.go`) sont copiés de `server/internal/salon/connexion.go` ; supprimer la
+    copie du salon.
 
 Étape 2 de la messagerie : limites laissées par l'étape 1 (bibliothèque `web/src/contacts/contacts.ts`, tâche 8),
 chacune avec sa correction prévue :
