@@ -255,3 +255,13 @@ Consignes du propriétaire (15 décembre 2026), pour toute la suite :
 - Au moins 4 ou 5 vraies fonctions phares nouvelles, utiles, pour se démarquer (pas des stickers ni des thèmes).
 - Nouvelle page d'accueil tournée vers la messagerie, qui met en avant la confidentialité face aux autres apps,
   crédible (comparaison objective et vérifiable).
+
+Réponses du propriétaire (15 décembre 2026, après la recherche « Confidentialité et fonctions phares ») :
+- Appels : relais en option (« Masquer mon adresse IP »), appel direct par défaut.
+- Durées de vie : ajout de 30 jours (dès lu, 5 min, 1 h, 1 jour, 7 jours, 30 jours).
+- Options ajoutées : horaires sans appels (avec exceptions), alerte d'inconnu (écran avant d'ouvrir), blocage de
+  l'export et du transfert par conversation, accusés de lecture et « écrit… » réglables contact par contact.
+- Ajout aux groupes : trois choix (automatique, sur demande, par mes contacts seulement).
+- Fonctions phares : les 5 proposées (« C'est bien toi ? », lien d'annonce, rendez-vous sûr, plan de groupe,
+  récupération par des proches) sont jugées secondaires, de confort. Demande : de grosses fonctions vraiment utiles
+  (du niveau des appels audio et vidéo), expliquées en détail. Nouvelle recherche lancée.
