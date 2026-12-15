@@ -15,7 +15,8 @@ shhdrop-core = { path = "../core", features = ["empreinte"] }
 # Versions exactes, publiées ensemble : wasm-bindgen-cli 0.2.130 exige wasm-bindgen 0.2.130,
 # js-sys 0.3.107 et wasm-bindgen-futures 0.4.80 (même dépôt, même version de publication).
 wasm-bindgen = "=0.2.130"
-# Promesses de WebCrypto (fournisseur) et objets JS (Uint8Array, Array, Reflect).
-js-sys = "=0.3.107"
+# Promesses de WebCrypto (fournisseur) et objets JS (Uint8Array, Array, Reflect). Sans la
+# fonctionnalité par défaut `unsafe-eval` (liaisons de eval et du constructeur Function).
+js-sys = { version = "=0.3.107", default-features = false, features = ["std"] }
 wasm-bindgen-futures = "=0.4.80"
 zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
