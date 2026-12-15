@@ -340,3 +340,36 @@ Sous la cible de 2 ms. Les écritures attendent le disque (une transaction chacu
 200 abonnés coûte environ 0,2 ms de plus qu'à 2 (verrou de chaque connexion, ajout à sa file).
 `RouteLirePoint` : avant écriture directe de l'époque puis du point (sans recopie de 64 Kio),
 142 451 / 156 170 / 182 243 ns/op et 294 437 B/op.
+
+## 17. Messagerie, étape 2, tâche 11 : bout en bout et chargement
+
+Aucune route ni aucun code serveur neuf dans cette tâche. Bancs de la section 16 refaits sur le même
+`main`, sans autre charge, pour vérifier qu'il n'y a pas de dérive. Commandes identiques.
+
+| Banc | ns/op, tâche 7 (§16) | ns/op, tâche 11 | B/op | allocs/op |
+|---|---|---|---:|---:|
+| `RouteCreer` | 587 253 / 594 812 / 562 863 | 628 283 / 656 652 / 627 251 | 22 943 à 22 975 | 316 à 317 |
+| `RoutePoint` | 489 848 / 554 119 / 477 259 | 509 826 / 578 779 / 464 494 | 163 184 à 163 188 | 180 |
+| `RouteLirePoint` | 131 554 / 119 735 / 110 986 | 203 002 / 212 193 / 181 471 | 220 536 à 220 557 | 153 |
+| `Relais4/2` | 458 918 / 451 491 / 539 851 | 677 039 / 681 465 / 580 702 | 9 287 à 9 348 | 123 |
+| `Relais4/200` | 782 735 / 670 746 / 725 853 | 866 145 / 774 113 / 725 293 | 19 001 à 19 222 | 508 à 513 |
+
+Allocations inchangées ; les temps suivent le disque du conteneur (autre conteneur que celui de la
+tâche 7), toujours sous la cible de 2 ms.
+
+Bout en bout (`web/e2e/transport.test.ts`, vrai binaire, trois passages, durée de chaque test) :
+
+| Cas | ms (3 passages) |
+|---|---|
+| Demande, acceptation, 20 messages dans chaque sens, mise à jour croisée, un message dans chaque sens | 2 090 / 1 763 / 2 039 |
+| Coupure (b), page rouverte, deux échanges | 492 / 521 / 475 |
+| Coupure (c), page rouverte, deux échanges | 502 / 486 / 537 |
+| 15 messages rattrapés au retour de B | 495 / 421 / 435 |
+| Rétrogradation (deux inscriptions comprises, preuve anti-robot de 3 s chacune) | 6 554 / 6 490 / 6 420 |
+
+Chargement (build de production avec le compte, `SHH_SITE_COMPTES=1`) : le module du salon
+(`assets/salon-*.wasm`, 1 696 017 o, 518 968 o en brotli) n'est cité (adresse et empreinte, jamais ses
+octets) que par le script principal, et n'est lu qu'au premier `loadSalonEngine()` : écrans du salon,
+règles du pseudo du compte (inscription, changement de pseudo), contacts et messagerie (aucun écran
+encore : `contacts`, `conversations` et `transport` ne sont dans aucun script construit). Aucune autre
+page ne cite le module ; `s.html` et les pages d'information ne chargent aucun script qui le cite.

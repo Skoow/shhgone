@@ -227,6 +227,8 @@ Clés de la boîte d'une conversation, tirées de `S_conv` (conception `docs/con
 | `boites` | `s_conv` → `k_trame`, `k_point`, `ecriture` (HKDF-SHA-256 sans sel, 32 octets), `v` = SHA-256(« shhgone/v1/boite/verif » ‖ `ecriture`), `boite` = SHA-256(« shhgone/v1/boite/id » ‖ `v`)[..16]. Le serveur rejoue `ecriture` → `v` → `boite`. |
 | `lecteurs` | `s_conv`, `cle_signature` (clé de signature de la feuille MLS) → `jeton` = HMAC-SHA-256(HKDF(`s_conv`, « shhgone/v1/boite/lecture »), `cle_signature`), `empreinte` = SHA-256(« shhgone/v1/boite/lecteur » ‖ `jeton`). |
 
+Rejoué par la liaison wasm (`web/src/contacts/moteur.test.ts`) et par le serveur Go (`server/internal/boites/boites_test.go` : `ecriture` → `v` → `boite`, empreinte du lecteur).
+
 # Trame `SHC4` (`shc4-v1.json`)
 
 Trame des boîtes de conversation (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §8 ; plan de l'étape 2, décisions 6 et 7) : 4 140 octets, `"SHC4"` ‖ drapeaux ‖ nonce (24) ‖ XChaCha20-Poly1305(`k_trame`, nonce, `O`), données authentifiées `"SHC4"` ‖ drapeaux ‖ `boite` ; `k_trame` et `boite` viennent de `s_conv` (`transport-v1.json`). En clair, seul le bit 0 des drapeaux (volatil) ; bits 1-7 à zéro. Le minuteur est scellé (décision du propriétaire du 15 décembre) : `O` (4 095 octets) = mot (u16 gros-boutiste : bit 15 à zéro, bits 12-14 minuteur 0 à 6 : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours, 6 30 jours, bits 0-11 `len`) ‖ charge ‖ zéros ; minuteur 7, et volatil avec le minuteur 0, refusés à l'ouverture. **Un seul auteur** : le moteur Rust, test unitaire `trame4::tests::vecteurs_ecrits` (`SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --lib trame4` ; la forme à nonce donné est interne) ; `engine/salon/tests/trame4.rs` refait chaque trame avec XChaCha20-Poly1305 appelé directement et parcourt chaque refus. Mêmes conventions que `v2.json`. Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/shc4-v1/` + étiquette)).
@@ -236,6 +238,8 @@ Trame des boîtes de conversation (conception `docs/conception/specs/2026-12-14-
 | `constants` | Tailles (trame 4 140, `O` 4 095, charge 4 093) et marque. |
 | `trames` | `s_conv`, `en_tete` (`volatile`, `minuteur`), `drapeaux` (octet en clair : 0 ou 1), `nonce`, `charge` → `boite`, `trame`. Le site et les apps, qui ne choisissent pas le nonce, rejouent la lecture de l'en-tête et l'ouverture. |
 | `refus` | `s_conv`, `trame` → `error`, avec `couche` : `en-tete` (refusée sans clé, `en_tete_invalide` : taille, marque, bits 1-7 ; le serveur les rejoue toutes) ou `aead` (en-tête valide, ouverture refusée sous les clés de `s_conv` : autre boîte, autre conversation, altérations, minuteur 7, bit 15, volatil avec le minuteur 0, `len` impossible, bourrage ; invisibles du serveur). Toute ouverture ratée donne `trame_corrompue`. |
+
+Rejoué par la liaison wasm (`web/src/contacts/moteur.test.ts` : lecture de l'en-tête, ouverture, refus) et par le serveur Go (`server/internal/boites/boites_test.go` : refus de la couche `en-tete`, au dépôt). Hors des vecteurs (règle de réception du moteur, `Conversation::recevoir_trame`) : le contenu suit l'en-tête (Commit en trames de contrôle seulement, message applicatif jamais), et un morceau n'est recollé que dans une trame de contrôle (dans une autre, volatile comprise : `en_tete_invalide`).
 
 ## Empreinte des fichiers (`v2-empreinte.json`)
 
@@ -266,7 +270,7 @@ Décision du propriétaire du 18 novembre : l'ancienne forme à la racine (`http
 
 # Rétrogradation (`retrogradation-v1.json`)
 
-KeyPackage MLS de la suite 0x0001 au certificat d'appareil valide de B (plan de l'étape 2, tâche 3) : toute création de conversation avec lui échoue avec `suite_refusee`, la suite étant lue avant la credential ; les tests de bout en bout le servent par une réponse d'annuaire interceptée (le serveur refuse tout KeyPackage de moins de 2 432 octets). **Un seul auteur** : le moteur Rust (`engine/salon/tests/compte_mls.rs`, test `retrogradation_refusee`). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré seulement si le fichier manque (l'effacer pour le refaire), puis gardé ; sinon le test le relit et vérifie le refus. `SHH_GEN_TRANSPORT=1` ne le réécrit pas. Clé d'identité de B : graine = SHA-256(UTF-8(`shhgone/vecteurs/retrogradation-v1/graine-b`)).
+KeyPackage MLS de la suite 0x0001 au certificat d'appareil valide de B (plan de l'étape 2, tâche 3) : toute création de conversation avec lui échoue avec `suite_refusee`, la suite étant lue avant la credential ; les tests de bout en bout le servent par une réponse d'annuaire interceptée (`web/e2e/transport.test.ts`, B créé avec la graine du vecteur ; le serveur refuse tout KeyPackage de moins de 2 432 octets) : A refuse, sans boîte créée ni jeton dépensé. **Un seul auteur** : le moteur Rust (`engine/salon/tests/compte_mls.rs`, test `retrogradation_refusee`). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré seulement si le fichier manque (l'effacer pour le refaire), puis gardé ; sinon le test le relit et vérifie le refus. `SHH_GEN_TRANSPORT=1` ne le réécrit pas. Clé d'identité de B : graine = SHA-256(UTF-8(`shhgone/vecteurs/retrogradation-v1/graine-b`)).
 
 # Sans bourrage (`v7-sans-bourrage.json`, D42-99)
 

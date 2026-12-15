@@ -11,7 +11,7 @@ import { sansSortiePrf } from "../src/account/webauthn";
 import { enteteSession, lireCoffre, ecrireCoffre, type Net } from "../src/account/api";
 import { creerCoffre, priveDeJson, priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller, type Coffre, type CoffrePrive } from "../src/account/vaults";
 import { ouvrirContacts, type Contacts } from "../src/contacts/contacts";
-import { ouvrirEtat } from "../src/messagerie/etat";
+import { ouvrirEtat, type Etat } from "../src/messagerie/etat";
 import { fauxVerrous } from "../src/messagerie/faux-verrous.test-helper";
 import { fakeIndexedDB } from "../src/storage/fake-idb.test-helper";
 import type { Niveau } from "../src/contacts/api";
@@ -139,29 +139,71 @@ export async function coffrePrive(n: Net, W: Wasm, c: Compte): Promise<Coffre<Co
   });
 }
 
+/** Appareil : sa base du compte (état de la messagerie) et ses verrous. */
+export type Appareil = { idb: ReturnType<typeof fakeIndexedDB>; verrous: LockManager };
+export const nouvelAppareil = (): Appareil => ({ idb: fakeIndexedDB(), verrous: fauxVerrous() });
+
 /** `recus` : messages reçus par la messagerie (texte), dans l'ordre. */
-export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts; recus: string[] };
+export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts; recus: string[]; etat: Etat; appareil: Appareil };
+
+/** WebSocket des boîtes ouvert par une page : options passées au constructeur, lectures abonnées (hex). */
+export type ConnexionWs = { options: unknown; lectures: string[] };
+/** Message binaire d'un WebSocket des boîtes : envoyé par la page, ou reçu du serveur. */
+export type MessageWs = { envoye: boolean; m: Uint8Array; cx: ConnexionWs };
+/**
+ * Réseau des WebSocket des boîtes, vu comme un navigateur le montre à ses outils : chaque
+ * connexion et chaque message, dans l'ordre ; `retenir` : message jamais transmis (interception).
+ */
+export const reseauWs = { connexions: [] as ConnexionWs[], messages: [] as MessageWs[], retenir: null as ((x: MessageWs) => boolean) | null };
+
+/** Lectures (hex) d'un abonnement `0x01` : nombre (u16) puis, par boîte, boîte (16) ‖ lecture (32) ‖ curseur (8). */
+function lectures(m: Uint8Array): string[] {
+  const n = (m[1]! << 8) | m[2]!;
+  return Array.from({ length: n }, (_, i) => hex(m.subarray(3 + i * 56 + 16, 3 + i * 56 + 48)));
+}
 
 /** WebSocket du navigateur sous Node : l'en-tête Origin, que le navigateur pose, est celui du site. */
 const websocketDe = (origin: string) =>
   class extends WebSocket {
+    readonly #cx: ConnexionWs;
+    #recu: ((e: MessageEvent) => void) | null = null;
     constructor(url: string | URL) {
-      super(url, { headers: { Origin: origin } } as never);
+      const options = { headers: { Origin: origin } };
+      super(url, options as never);
+      this.#cx = { options, lectures: [] };
+      reseauWs.connexions.push(this.#cx);
+      this.addEventListener("message", (e) => {
+        const x = { envoye: false, m: new Uint8Array(e.data as ArrayBuffer), cx: this.#cx };
+        reseauWs.messages.push(x);
+        if (!reseauWs.retenir?.(x)) this.#recu?.call(this, e);
+      });
+    }
+    override get onmessage() {
+      return this.#recu;
+    }
+    override set onmessage(f: ((e: MessageEvent) => void) | null) {
+      this.#recu = f;
+    }
+    override send(d: Bytes) {
+      const x = { envoye: true, m: new Uint8Array(d), cx: this.#cx };
+      if (x.m[0] === 0x01) this.#cx.lectures.push(...lectures(x.m));
+      reseauWs.messages.push(x);
+      if (!reseauWs.retenir?.(x)) super.send(d);
     }
   };
 
 /**
  * Page du site : contacts du compte ouverts, inscription à l'annuaire faite. `coffre` : celui d'une
- * page précédente, sinon le coffre neuf de l'inscription. Chaque page a son propre état de
- * l'appareil, vide (comme un autre appareil du compte).
+ * page précédente, sinon le coffre neuf de l'inscription. `appareil` : celui d'une page précédente
+ * (fermée : page rechargée), sinon un appareil neuf, à l'état vide (un autre appareil du compte).
  */
-export async function page(n: Net, W: Wasm, compte: Compte, niveau: Niveau = "trouvable", coffre?: Coffre<CoffrePrive>): Promise<Page> {
+export async function page(n: Net, W: Wasm, compte: Compte, niveau: Niveau = "trouvable", coffre?: Coffre<CoffrePrive>, appareil = nouvelAppareil()): Promise<Page> {
   coffre ??= await coffrePrive(n, W, compte);
-  const etat = await ouvrirEtat(compte.h, fakeIndexedDB(), fauxVerrous());
+  const etat = await ouvrirEtat(compte.h, appareil.idb, appareil.verrous);
   if (etat === "autre_onglet") throw new Error("autre_onglet");
   vi.stubGlobal("WebSocket", websocketDe(n.origin));
   const recus: string[] = [];
   const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat, recu: (_, b) => recus.push(new TextDecoder().decode(b)) });
   await x.inscrireAnnuaire(niveau);
-  return { compte, coffre, x, recus };
+  return { compte, coffre, x, recus, etat, appareil };
 }

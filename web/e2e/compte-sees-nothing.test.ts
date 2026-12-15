@@ -15,12 +15,15 @@
 //       trouve D (suggestions, recherche, QR) et lui envoie une demande avec un message ; D
 //       l'accepte (liste de contacts dans son coffre privé). E (« introuvable », pseudo affiché
 //       jamais gardé) écrit à D, qui refuse ; E redemande d'une page neuve (« seconde »), D bloque.
+//       C et D s'écrivent ensuite par leur boîte (messagerie, étape 2 : WebSocket des boîtes et
+//       points de reprise, lignes « Conversation » et « Connexion d'un appareil » du §11 de la
+//       conception de la messagerie, un test chacune).
 // On fouille ensuite, en octets bruts, base64url/base64 et hex : le dossier de données, stdout et
 // stderr, chaque requête et chaque réponse (site et tableau de bord), la mémoire du processus.
 // Chaque fouille a son témoin (un repère qu'on sait présent, retrouvé).
 import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { b64u, unb64u, utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
 import * as salonWasm from "../src/salon/pkg/shhdrop_salon_wasm.js";
@@ -29,7 +32,7 @@ import { sansSortiePrf } from "../src/account/webauthn";
 import type { Net } from "../src/account/api";
 import { priveEnJson, priveVide, sceller, type CoffrePrive } from "../src/account/vaults";
 import type { Niveau } from "../src/contacts/api";
-import { alea, cleAes, envelopper, hex, page, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte, type Page } from "./compte-client";
+import { alea, cleAes, envelopper, hex, page, reseauWs, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte, type Page } from "./compte-client";
 import { ClientSalon } from "./salon-client";
 import { capturingFetch, findIn, listFiles, needle, scanDir, scanProcessMemory, type Captured, type Needle } from "./scan";
 import { startServer, type TestServer } from "./server";
@@ -53,6 +56,8 @@ const ETIQ_PK_C = "MacRepereCs7";
 const ETIQ_PK_D = "TabletteRepereDh2";
 const ETIQ_PK_E = "MontreRepereEf9";
 const MESSAGE = "DemandeRepereJk8 bonjour";
+const TEXTE_C = "MessageRepereCq4 de C";
+const TEXTE_D = "MessageRepereDz7 de D";
 /** Seules routes de l'annuaire qui portent la session (écriture de l'entrée, KeyPackages, jetons). */
 const ECRITURE_ANNUAIRE = /^\/api\/directory\/(entry|keypackages|tokens)$/;
 const octets = (label: string, b: Uint8Array) => needle(label, b as Bytes);
@@ -112,6 +117,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   let ligneB: { credId: Bytes; cose: Bytes; vR: Bytes };
   /** Contacts : ce que les appareils de C et D gardent pour eux. */
   const contacts: Needle[] = [];
+  /** Ce que les boîtes ne reçoivent jamais (le reste du serveur, si) : IK, h et pseudos de C et D. */
+  const comptesCD: Needle[] = [];
 
   const preuve = () => preuveH(net());
   async function inscrire(pseudo: string, photoProfil: Uint8Array | null, etiqPasskey: string): Promise<Compte> {
@@ -229,11 +236,21 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const qrD = D.coffre.valeur.qr!;
     expect(await C.x.suggerer(PSEUDO_D.slice(0, 5))).toEqual([PSEUDO_D]);
     expect(await C.x.chercher(PSEUDO_D)).not.toBeNull();
-    await C.x.envoyerDemande((await C.x.chercherQr(D.x.monQr()))!, MESSAGE);
+    const ficheD = (await C.x.chercherQr(D.x.monQr()))!;
+    await C.x.envoyerDemande(ficheD, MESSAGE);
     const [recue] = await D.x.releverDemandes();
     expect(recue).toMatchObject({ message: MESSAGE, qr: true, pseudo: PSEUDO_C });
     await D.x.accepter(recue!);
     expect(D.coffre.valeur.contacts).toHaveLength(1);
+    // Conversation de C et D par leur boîte : profil de D (acceptation), mise à jour de D, un message chacun.
+    await vi.waitFor(() => expect(C.coffre.valeur.contacts).toHaveLength(1), { timeout: 30_000 });
+    await C.x.messagerie().ecrire(ficheD.ik, utf8(TEXTE_C), 6);
+    await D.x.messagerie().ecrire(recue!.ik, utf8(TEXTE_D), 6);
+    await vi.waitFor(() => expect([C.recus, D.recus]).toEqual([[TEXTE_D], [TEXTE_C]]), { timeout: 30_000 });
+    const sConv = C.coffre.valeur.conversations![0]!.sConv;
+    expect(D.coffre.valeur.conversations).toEqual([{ ik: hex(recue!.ik), sConv }]);
+    contacts.push(octets("S_conv de C et D", Buffer.from(sConv, "hex")), needle("message de C", TEXTE_C), needle("message de D", TEXTE_D));
+    comptesCD.push(octets("IK de C", recue!.ik), octets("IK de D", ficheD.ik), ...[C, D].flatMap(({ compte: c }) => [octets(`h de ${c.pseudo}`, c.h), needle(`pseudo de ${c.pseudo}`, c.pseudo), needle(`pseudo de ${c.pseudo} (minuscules)`, c.pseudo.toLowerCase())]));
     await E.x.envoyerDemande((await E.x.chercher(PSEUDO_D))!, "");
     const [premiere] = await D.x.releverDemandes();
     expect(premiere).toMatchObject({ sorte: "nouvelle", pseudo: PSEUDO_E });
@@ -258,6 +275,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       needle("blocages de D", formeCoffre(D.coffre.valeur, "bloques")),
       needle("compte bloqué par D (ik hex)", D.coffre.valeur.bloques![0]!),
     );
+    etat.coffreC = C.coffre.valeur;
     for (const x of [C, D, E, E2]) x.x.fermer();
   }, 300_000);
 
@@ -265,9 +283,9 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     await srv?.dispose();
   });
 
-  async function base<T>(f: (db: import("node:sqlite").DatabaseSync) => T): Promise<T> {
+  async function base<T>(f: (db: import("node:sqlite").DatabaseSync) => T, nom = "comptes.db"): Promise<T> {
     const { DatabaseSync } = await import("node:sqlite");
-    const db = new DatabaseSync(join(srv.dataDir, "comptes.db"), { readOnly: true });
+    const db = new DatabaseSync(join(srv.dataDir, nom), { readOnly: true });
     try {
       return f(db);
     } finally {
@@ -388,7 +406,77 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(routes.some(({ r, chemin }) => /^\/api\/requests\/[^/]+$/.test(chemin) && r.body.length === 16_384)).toBe(true);
     expect(routes.some(({ r, chemin }) => chemin === "/api/directory/tokens" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
     // Repères des contacts (C, D, E : graine, clé d'appareil, QR ; QR scanné, message, contacts, refus, blocages) fouillés avec jamaisRecus.
-    expect(contacts).toHaveLength(15);
+    expect(contacts).toHaveLength(18);
+  });
+
+  it("boîtes, ligne « Connexion d'un appareil » : routes et WebSocket des boîtes sans session ; ni IK, ni h, ni pseudo, ni S_conv, ni clé, ni texte ; toute trame 4 140 o, tout point 65 536 o", () => {
+    const boites = log.filter((r) => new URL(r.url).pathname.startsWith("/api/boxes"));
+    const routes = new Set(boites.map((r) => `${r.method} ${new URL(r.url).pathname}`));
+    expect([...routes].sort()).toEqual(["POST /api/boxes", "PUT /api/boxes/point"]);
+    const interdits = [...jamaisRecus(), ...comptesCD, ...jetonsN()];
+    for (const r of boites) {
+      const ou = `${r.method} ${new URL(r.url).pathname}`;
+      expect(r.headers.map(([k]) => k).filter((k) => k === "x-shh-session" || k === "cookie" || k === "authorization"), ou).toEqual([]);
+      expect(findIn(Buffer.concat([Buffer.from(r.url), Buffer.from(r.headers.join("\n")), r.body, r.response, Buffer.from(r.responseHeaders)]), interdits), ou).toEqual([]);
+      // Création (avec un jeton `demande`) : le jeton d'écriture et les jetons de lecture, rien d'autre.
+      if (ou === "POST /api/boxes") expect(Object.keys(JSON.parse(r.body.toString("utf8"))).sort(), ou).toEqual(["ecriture", "jeton", "lecteurs"]);
+      // Point : écriture (32) ‖ époque (8) ‖ point scellé (65 536).
+      else expect(r.body.length, ou).toBe(40 + 65_536);
+    }
+    // WebSocket : rien d'autre que l'en-tête Origin, que le navigateur pose.
+    expect(reseauWs.connexions.length).toBeGreaterThan(0);
+    for (const c of reseauWs.connexions) expect(c.options).toEqual({ headers: { Origin: web } });
+    let depots = 0;
+    let trames = 0;
+    for (const { envoye, m } of reseauWs.messages) {
+      expect(findIn(Buffer.from(m), interdits)).toEqual([]);
+      // Dépôt : 0x02 ‖ id (16) ‖ écriture (32) ‖ n ‖ n trames ; trame relayée : 0x81 ‖ boîte (16) ‖ rang (8) ‖ trame.
+      if (envoye && m[0] === 0x02) {
+        depots += m[49]!;
+        expect(m.length).toBe(50 + m[49]! * 4140);
+      }
+      if (!envoye && m[0] === 0x81) {
+        trames++;
+        expect(m.length).toBe(25 + 4140);
+      }
+    }
+    // Témoins : l'IK de C, cherchée sous ses formes, est bien dans l'écriture de son entrée d'annuaire ;
+    // un Commit en plusieurs trames déposé, des trames relayées.
+    expect(log.some((r) => r.url.endsWith("/api/directory/entry") && findIn(r.body, comptesCD).includes("IK de C"))).toBe(true);
+    expect(reseauWs.messages.some(({ envoye, m }) => envoye && m[0] === 0x02 && m[49]! >= 2)).toBe(true);
+    expect(depots).toBeGreaterThan(3);
+    expect(trames).toBeGreaterThan(3);
+  });
+
+  it("boîtes, ligne « Conversation » : messagerie.db n'a que les colonnes de la tâche 6, des jours sans heure, des trames de 4 140 o et des points de 65 536 o ; ni compte, ni IK, ni pseudo, ni contenu ; coffre privé envoyé chiffré", async () => {
+    const cols = await base((db) => db.prepare("SELECT m.name AS t, p.name AS c FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, p.cid").all(), "messagerie.db");
+    expect(cols.map((x) => `${x.t}.${x.c}`)).toEqual([
+      ...["boite", "v", "cree", "dernier", "rang", "trou", "epoque", "point"].map((c) => `boites.${c}`),
+      ...["boite", "l", "curseur"].map((c) => `lecteurs.${c}`),
+      ...["boite", "rang", "jour", "id", "trame"].map((c) => `trames.${c}`),
+    ]);
+    const jour = Math.floor(Date.now() / 86_400_000);
+    const l = await base(
+      (db) => ({
+        boites: db.prepare("SELECT cree, dernier, epoque, length(point) AS point FROM boites").all(),
+        trames: db.prepare("SELECT DISTINCT jour, length(trame) AS n FROM trames").all(),
+        lecteurs: db.prepare("SELECT count(*) AS n FROM lecteurs").get(),
+      }),
+      "messagerie.db",
+    );
+    // Une boîte par demande (C à D, puis deux de E), chacune avec ses deux lecteurs et son point.
+    expect(l.boites).toHaveLength(3);
+    for (const x of l.boites) expect([Math.abs((x.cree as number) - jour) <= 1, Math.abs((x.dernier as number) - jour) <= 1, x.point]).toEqual([true, true, 65_536]);
+    expect(Math.max(...l.boites.map((x) => x.epoque as number))).toBeGreaterThanOrEqual(2);
+    expect(l.trames.map((x) => x.n)).toEqual(l.trames.map(() => 4140));
+    for (const x of l.trames) expect(Math.abs((x.jour as number) - jour)).toBeLessThanOrEqual(1);
+    expect(l.lecteurs).toEqual({ n: 6 });
+    expect(scanDir(srv.dataDir, comptesCD).filter((x) => /messagerie\.db/.test(x))).toEqual([]);
+    // Coffre privé : S_conv y est (témoin, JSON en clair sur l'appareil), jamais dans une requête
+    // (jamaisRecus, fouillé dans chaque corps, coffre privé chiffré compris) ; le coffre a bien été
+    // envoyé après l'écriture de la conversation.
+    expect(findIn(Buffer.from(new TextDecoder().decode(priveEnJson(etat.coffreC))), contacts.filter((x) => x.label === "S_conv de C et D"))).toEqual(["S_conv de C et D"]);
+    expect(log.filter((r) => r.method === "PUT" && r.url.endsWith("/api/account/vault/private")).length).toBeGreaterThan(2);
   });
 
   it("passkeys, sessions et export : libellés chiffrés, aucun AAGUID, session par la clé marquée", () => {
