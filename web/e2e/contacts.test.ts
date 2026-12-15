@@ -9,12 +9,13 @@ import { loadEngine, type Wasm } from "../src/engine/load";
 import type { Net } from "../src/account/api";
 import type { Contacts } from "../src/contacts/contacts";
 import type { Niveau } from "../src/contacts/api";
+import type { Recu } from "../src/contacts/moteur";
 import { alea, hex, inscrire, page, type Compte, type Page } from "./compte-client";
 import { capturingFetch, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";
 
 const PSEUDO = { a: "AlexaQz", b: "BobetteVw", c: "ChloeKx", d: "DartagnanPy" };
-const texte = (b: Uint8Array) => new TextDecoder().decode(b);
+const texte = (r: Recu) => (r.type === "message" ? new TextDecoder().decode(r.octets) : r.type);
 
 describe("contacts de bout en bout", () => {
   let srv: TestServer;

@@ -1,0 +1,8 @@
+{
+  "about": "KeyPackage MLS d'une autre suite (0x0001) au certificat valide de B (plan de l'étape 2, tâche 3 ; servi par une réponse d'annuaire interceptée, tâche 11), produit par le moteur Rust (engine/salon/tests/compte_mls.rs, SHH_GEN_TRANSPORT=1). Clé d'identité de B : graine = SHA-256(UTF-8(« shhgone/vecteurs/retrogradation-v1/graine-b »)). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois, puis gardé. Toute création de conversation avec lui doit échouer avec « suite_refusee », suite lue avant la credential. Hex minuscule ; voir engine/vectors/README.md.",
+  "erreur": "suite_refusee",
+  "graine_b": "75abe61bd4f5f784434f0ff07470770882c7efebfa88cf9b1c154c306f740eaa",
+  "ik_b": "c05417fd2e0674b3887d35f86dc556503f128fa19fb5054690255506c9e01af7",
+  "jour": 20436,
+  "key_package": "000100050001000120999a3aff2953b87dfa73815d19b3936ee67bfa11c3babef678b6e782e011ee5a20df4906faae080624f29afca1d1ae9dcd9cdb698ef6b0ff838b3a6c06887f4b6420b97c0d6afd1ba4ca9c0edb27be05d075efb853a965b6eac31fccc501b5841e6000014084c05417fd2e0674b3887d35f86dc556503f128fa19fb5054690255506c9e01af7b97c0d6afd1ba4ca9c0edb27be05d075efb853a965b6eac31fccc501b5841e6000004fd49396bebf759eed3e05b1cd421cabdff2dc2c3539a455e51635ebc4f520ef514182d6980d105dfba6b1f677756269c36159018880a7c5060a55abb43b8ebb4b030200010200010000020001010000000000000000ffffffffffffffff00404026d024648dc4ddeeb2d581fd3520e23c0a9d7fe971110ee9007e111e607ca1b8d5a157981f283e88e063760de1275342a0cf2fb45b12aed836d074d7d6e27e08004040050b9c69df8eb2b5caf8b2e62ed040bc0a4e4d62c32e150982aafd096e6397a347885851d44829cb36f2bf45be4b50949be919c0a445297c88846590414b460d"
+}

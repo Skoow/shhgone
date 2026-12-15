@@ -178,10 +178,6 @@ pub(crate) type EnCours4Brut<'a> = (u64, [u8; 8], u8, u8, &'a [u8]);
 
 /// Recollage des morceaux d'une boîte : un dépôt est atomique, donc les morceaux d'un message
 /// occupent des rangs consécutifs et un seul message est en cours à la fois.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "gardé par Conversation, tâche 3")
-)]
 #[derive(Default)]
 pub(crate) struct Recollage4 {
     en_cours: Option<EnCours4>,
@@ -189,7 +185,10 @@ pub(crate) struct Recollage4 {
 
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "gardé par Conversation, tâches 3 et 4")
+    expect(
+        dead_code,
+        reason = "brut, depuis_brut : export de la Conversation, tâche 4"
+    )
 )]
 impl Recollage4 {
     /// Charge ouverte de la trame de rang `rang` → message MLS entier, ou `None` tant qu'il en

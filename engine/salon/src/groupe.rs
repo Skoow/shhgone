@@ -781,7 +781,7 @@ fn vie_acceptee(kp: &KeyPackage) -> bool {
 /// Suite annoncée par le KeyPackage que portent ces octets MLS (pas encore vérifié) : en TLS,
 /// `MLSMessage` = version (2) ‖ wire_format (2) ‖ `KeyPackage` = version (2) ‖ cipher_suite (2)…
 /// (RFC 9420 §6, §10). Lue dans les octets reçus, sans réencoder.
-fn suite_annoncee(mls: &[u8]) -> Option<[u8; 2]> {
+pub(crate) fn suite_annoncee(mls: &[u8]) -> Option<[u8; 2]> {
     mls.get(6..8)?.try_into().ok()
 }
 

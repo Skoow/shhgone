@@ -11,22 +11,36 @@
 //! l'appelant (celle de la demande de contact, point d'attention 3 du plan).
 //!
 //! **Conversation** : groupe MLS de deux membres exactement, suite 0x004E, `PURE_CIPHERTEXT`,
-//! arbre dans le Welcome, identifiant de groupe tiré au hasard (32 octets). À cette étape, seuls
-//! des messages applicatifs y passent : tout Commit ou proposition reçu est refusé sans être
-//! gardé ni fusionné.
+//! arbre dans le Welcome, identifiant de groupe tiré au hasard (32 octets). Seuls des messages
+//! applicatifs et des Commits de mise à jour de l'autre membre (UpdatePath, aucune proposition)
+//! y passent ; toute proposition est refusée sans être gardée.
+//!
+//! **Transport** (plan de l'étape 2, décisions 1, 21, 22) : `S_conv` est l'exportateur de
+//! l'époque 1 (après l'Add fusionné, la seule commune aux deux), gardé ensuite tel quel ; les
+//! clés de la boîte en sont tirées et les trames `SHC4` ne sont scellées et ouvertes qu'ici.
+use openmls::framing::errors::{MessageDecryptionError, SecretTreeError};
 use openmls::prelude::tls_codec::Serialize as _;
 use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 
+use shhdrop_core::kdf::sha256;
+use zeroize::Zeroizing;
+
 use crate::error::{Error, Result};
 use crate::groupe::{
-    SUITE, erreur_reception, lire_key_package, lire_mls, serialiser, vie_sans_horloge,
+    SUITE, erreur_reception, lire_key_package, lire_mls, serialiser, suite_annoncee,
+    vie_sans_horloge,
 };
 use crate::identite::{Certificat, CleIdentite, TAILLE_CERTIFICAT, certifier, lire_certificat};
 use crate::stockage::Fournisseur;
+use crate::trame::TAILLE_TRAME;
+use crate::trame4::{EN_TETE4_CONTROLE, EnTete4, Recollage4, ouvrir4, sceller_controle4, sceller4};
+use crate::transport::{ClesBoite, cles_boite};
 
 /// Taille de l'identifiant d'un groupe de conversation (aléatoire).
 const TAILLE_ID_CONVERSATION: usize = 32;
+
+const ETIQUETTE_S_CONV: &str = "shhgone/v1/s-conv";
 
 /// Capacités des feuilles de compte : la suite 0x004E seulement, et `extensions` (dernier recours
 /// pour le KeyPackage). Aucune extension des salons (nom, v4) : un groupe de conversation n'est
@@ -144,11 +158,34 @@ fn construire_key_package(id: &IdentiteCompte, dernier_recours: bool) -> Result<
     serialiser(&MlsMessageOut::from(paquet.key_package().clone()))
 }
 
-/// Conversation à deux d'un compte : groupe MLS, avec le certificat de l'autre membre.
+/// Conversation à deux d'un compte : groupe MLS, certificat de l'autre membre, `S_conv` et
+/// clés de la boîte, recollage des trames reçues.
 pub struct Conversation {
     fournisseur: Fournisseur,
     groupe: MlsGroup,
     autre: Certificat,
+    s_conv: Zeroizing<[u8; 32]>,
+    cles: ClesBoite,
+    recollage: Recollage4,
+    /// SHA-256 de notre Commit en attente : son écho le fusionne.
+    commit_en_attente: Option<[u8; 32]>,
+}
+
+/// Ce qu'a donné un message reçu.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Recu {
+    /// Message applicatif de l'autre membre, déchiffré.
+    Message(Vec<u8>),
+    /// Commit appliqué : le nôtre (`de_nous`) ou celui de l'autre ; `notre_abandonne` : le leur
+    /// est passé avant notre Commit en attente, jeté (l'appelant refait sa mise à jour).
+    Commit {
+        de_nous: bool,
+        notre_abandonne: bool,
+    },
+    /// Morceau d'un message pas encore entier.
+    EnCours,
+    /// Rejoué, déjà vu, Commit d'une époque passée, message trop ancien, notre propre message.
+    Ignore,
 }
 
 impl core::fmt::Debug for Conversation {
@@ -176,6 +213,9 @@ pub fn creer_conversation(
     let MlsMessageBodyIn::KeyPackage(kp) = lire_mls(kp_autre)? else {
         return Err(Error::MlsInvalide);
     };
+    if suite_annoncee(kp_autre) != Some(u16::from(SUITE).to_be_bytes()) {
+        return Err(Error::SuiteRefusee);
+    }
     let kp = lire_key_package(kp, kp_autre, fournisseur.crypto())?;
     let feuille = kp.leaf_node();
     let autre = certificat_attendu(
@@ -211,14 +251,7 @@ pub fn creer_conversation(
     let welcome = welcome
         .tls_serialize_detached()
         .map_err(|_| Error::MlsInterne)?;
-    Ok((
-        Conversation {
-            fournisseur,
-            groupe,
-            autre,
-        },
-        welcome,
-    ))
+    Ok((Conversation::nouvelle(fournisseur, groupe, autre)?, welcome))
 }
 
 /// Entre dans la conversation par un Welcome fait pour un KeyPackage de `id`. Refus
@@ -241,7 +274,7 @@ pub fn rejoindre_conversation(
     };
     // Suite contrôlée avant toute vérification de signature.
     if welcome.ciphersuite() != SUITE {
-        return Err(Error::MlsInvalide);
+        return Err(Error::SuiteRefusee);
     }
     let config = MlsGroupJoinConfig::builder()
         .use_ratchet_tree_extension(true)
@@ -285,26 +318,64 @@ pub fn rejoindre_conversation(
     let groupe = prepare
         .into_group(&fournisseur)
         .map_err(|_| Error::MlsInterne)?;
-    Ok(Conversation {
-        fournisseur,
-        groupe,
-        autre,
-    })
+    Conversation::nouvelle(fournisseur, groupe, autre)
 }
 
 impl Conversation {
+    /// Groupe à l'époque 1 : `S_conv` en est tiré.
+    fn nouvelle(fournisseur: Fournisseur, groupe: MlsGroup, autre: Certificat) -> Result<Self> {
+        if groupe.epoch().as_u64() != 1 {
+            return Err(Error::MlsInvalide);
+        }
+        let s: [u8; 32] = groupe
+            .export_secret(fournisseur.crypto(), ETIQUETTE_S_CONV, &[], 32)
+            .map_err(|_| Error::MlsInterne)?
+            .try_into()
+            .map_err(|_| Error::MlsInterne)?;
+        let s_conv = Zeroizing::new(s);
+        Ok(Conversation {
+            fournisseur,
+            groupe,
+            autre,
+            cles: cles_boite(&s_conv),
+            s_conv,
+            recollage: Recollage4::default(),
+            commit_en_attente: None,
+        })
+    }
+
+    /// Secret de la conversation (exportateur MLS de l'époque 1), gardé dans le coffre privé.
+    pub fn s_conv(&self) -> &[u8; 32] {
+        &self.s_conv
+    }
+
+    pub fn cles(&self) -> &ClesBoite {
+        &self.cles
+    }
+
+    pub fn epoque(&self) -> u64 {
+        self.groupe.epoch().as_u64()
+    }
+
     /// `IK` de l'autre membre (celle attendue à la création ou à l'entrée).
     pub fn ik_autre(&self) -> &[u8; 32] {
         self.autre.ik()
     }
 
-    /// Chiffre un message applicatif (octets MLS, `PrivateMessage`). `id` doit être l'identité
-    /// de notre feuille, sinon `NonMembre`.
-    pub fn envoyer(&mut self, id: &IdentiteCompte, donnees: &[u8]) -> Result<Vec<u8>> {
+    /// `NonMembre` si `id` n'est pas l'identité de notre feuille.
+    fn notre_feuille(&self, id: &IdentiteCompte) -> Result<()> {
         let nous = self.groupe.own_leaf_node().ok_or(Error::NonMembre)?;
         if nous.signature_key().as_slice() != id.signataire.public() {
             return Err(Error::NonMembre);
         }
+        Ok(())
+    }
+
+    /// Chiffre un message applicatif (octets MLS, `PrivateMessage`). `id` doit être l'identité
+    /// de notre feuille, sinon `NonMembre`. Permis avec un Commit en attente : le message est
+    /// lu à l'époque suivante (`max_past_epochs(1)`).
+    pub fn envoyer(&mut self, id: &IdentiteCompte, donnees: &[u8]) -> Result<Vec<u8>> {
+        self.notre_feuille(id)?;
         let m = self
             .groupe
             .create_message(&self.fournisseur, &id.signataire, donnees)
@@ -312,28 +383,143 @@ impl Conversation {
         serialiser(&m)
     }
 
-    /// Déchiffre un message applicatif de l'autre membre. Tout autre contenu (Commit,
-    /// proposition, message en clair, autre groupe) est refusé (`MlsInvalide`) sans être gardé.
-    pub fn recevoir(&mut self, mls: &[u8]) -> Result<Vec<u8>> {
+    /// Commit de soi (UpdatePath, aucune proposition), en attente de son écho : fusionné quand
+    /// `recevoir` le relit, jeté si un Commit de l'autre passe avant. Un seul à la fois
+    /// (`CommitEnCours`).
+    pub fn mettre_a_jour(&mut self, id: &IdentiteCompte) -> Result<Vec<u8>> {
+        self.notre_feuille(id)?;
+        if self.commit_en_attente.is_some() {
+            return Err(Error::CommitEnCours);
+        }
+        let paquet = self
+            .groupe
+            .commit_builder()
+            .force_self_update(true)
+            .load_psks(self.fournisseur.storage())
+            .map_err(|_| Error::MlsInterne)?
+            .build(
+                self.fournisseur.rand(),
+                self.fournisseur.crypto(),
+                &id.signataire,
+                |_| true,
+            )
+            .map_err(|_| Error::MlsInterne)?
+            .stage_commit(&self.fournisseur)
+            .map_err(|_| Error::MlsInterne)?;
+        let commit = serialiser(paquet.commit())?;
+        self.commit_en_attente = Some(sha256(&commit));
+        Ok(commit)
+    }
+
+    /// Message MLS reçu de la boîte, dans l'ordre des rangs. Notre Commit en attente : fusionné.
+    /// Commit de l'autre membre : appliqué s'il ne porte aucune proposition et que sa nouvelle
+    /// feuille est certifiée par la même `IK` (`CommitRefuse`, `CertificatInvalide`) ; s'il
+    /// passe avant notre Commit en attente, celui-ci est jeté. Commit d'une époque passée,
+    /// message applicatif de plus d'une époque de retard, rejoué ou de nous : `Ignore`.
+    /// Proposition, autre groupe, message en clair : `MlsInvalide`.
+    pub fn recevoir(&mut self, mls: &[u8]) -> Result<Recu> {
+        if self.commit_en_attente == Some(sha256(mls)) {
+            self.groupe
+                .merge_pending_commit(&self.fournisseur)
+                .map_err(|_| Error::MlsInterne)?;
+            self.commit_en_attente = None;
+            return Ok(Recu::Commit {
+                de_nous: true,
+                notre_abandonne: false,
+            });
+        }
         let MlsMessageBodyIn::PrivateMessage(p) = lire_mls(mls)? else {
             return Err(Error::MlsInvalide);
         };
         let protocole = ProtocolMessage::from(p);
-        if protocole.content_type() != ContentType::Application
-            || protocole.group_id() != self.groupe.group_id()
-        {
+        if protocole.group_id() != self.groupe.group_id() {
             return Err(Error::MlsInvalide);
         }
-        let traite = self
-            .groupe
-            .process_message(&self.fournisseur, protocole)
-            .map_err(erreur_reception)?;
-        if !matches!(traite.sender(), Sender::Member(i) if *i != self.groupe.own_leaf_index()) {
-            return Err(Error::MlsInvalide);
+        let (epoque, courante) = (protocole.epoch().as_u64(), self.epoque());
+        match protocole.content_type() {
+            ContentType::Proposal => return Err(Error::MlsInvalide),
+            ContentType::Commit if epoque < courante => return Ok(Recu::Ignore),
+            ContentType::Application if epoque < courante.saturating_sub(1) => {
+                return Ok(Recu::Ignore);
+            }
+            _ => {}
         }
+        let traite = match self.groupe.process_message(&self.fournisseur, protocole) {
+            Ok(t) => t,
+            Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
+                MessageDecryptionError::SecretTreeError(SecretTreeError::SecretReuseError),
+            ))) => return Ok(Recu::Ignore),
+            Err(e) => return Err(erreur_reception(e)),
+        };
+        let de_l_autre =
+            matches!(traite.sender(), Sender::Member(i) if *i != self.groupe.own_leaf_index());
         match traite.into_content() {
-            ProcessedMessageContent::ApplicationMessage(a) => Ok(a.into_bytes()),
+            ProcessedMessageContent::OwnPrivateMessage => Ok(Recu::Ignore),
+            _ if !de_l_autre => Err(Error::MlsInvalide),
+            ProcessedMessageContent::ApplicationMessage(a) => Ok(Recu::Message(a.into_bytes())),
+            ProcessedMessageContent::StagedCommitMessage(sc) => self.appliquer(*sc),
             _ => Err(Error::MlsInvalide),
+        }
+    }
+
+    fn appliquer(&mut self, sc: StagedCommit) -> Result<Recu> {
+        if sc.queued_proposals().next().is_some() {
+            return Err(Error::CommitRefuse);
+        }
+        let autre = sc
+            .update_path_leaf_node()
+            .map(|f| {
+                certificat_attendu(
+                    f.credential(),
+                    f.signature_key().as_slice(),
+                    self.autre.ik(),
+                )
+            })
+            .transpose()?;
+        let notre_abandonne = self.commit_en_attente.take().is_some();
+        if notre_abandonne {
+            self.groupe
+                .clear_pending_commit(self.fournisseur.storage())
+                .map_err(|_| Error::MlsInterne)?;
+        }
+        self.groupe
+            .merge_staged_commit(&self.fournisseur, sc)
+            .map_err(|_| Error::MlsInterne)?;
+        if let Some(a) = autre {
+            self.autre = a;
+        }
+        Ok(Recu::Commit {
+            de_nous: false,
+            notre_abandonne,
+        })
+    }
+
+    /// Trame `SHC4` de la boîte, rangée au rang `rang` (0 : trame volatile, jamais rangée ni
+    /// recollée). Les morceaux d'un message de contrôle se suivent (dépôt d'un bloc) : `EnCours`
+    /// tant qu'il en manque ; un rang déjà passé dans le message en cours : `Ignore`, sans
+    /// l'oublier.
+    pub fn recevoir_trame(&mut self, rang: u64, trame: &[u8]) -> Result<Recu> {
+        let (e, charge) = ouvrir4(&self.cles, trame)?;
+        if e.volatile {
+            return self.recevoir(&charge);
+        }
+        if self.recollage.brut().is_some_and(|b| rang <= b.0) {
+            return Ok(Recu::Ignore);
+        }
+        match self.recollage.ajouter(rang, &charge) {
+            Some(mls) => self.recevoir(&mls),
+            None if self.recollage.brut().is_some() => Ok(Recu::EnCours),
+            None => Ok(Recu::Ignore),
+        }
+    }
+
+    /// Trames d'un message MLS : de contrôle, 1 à 16 trames à déposer d'un bloc ; sinon une
+    /// seule (`TropGrand` au-delà d'une charge).
+    pub fn sceller(&self, e: EnTete4, mls: &[u8]) -> Result<Vec<[u8; TAILLE_TRAME]>> {
+        if e == EN_TETE4_CONTROLE {
+            sceller_controle4(&self.cles, mls)
+        } else {
+            Ok(vec![sceller4(&self.cles, e, mls)?])
         }
     }
 }
@@ -409,11 +595,42 @@ mod tests {
         (a, b, ca, cb)
     }
 
-    /// `recevoir` refuse tout Commit et toute proposition, sans rien garder ni fusionner.
+    /// Rien de `ca` n'a changé : époque, aucune proposition gardée, aucun Commit en attente.
+    fn intacte(ca: &Conversation, epoque: u64) {
+        assert_eq!(ca.epoque(), epoque);
+        assert_eq!(ca.groupe.pending_proposals().count(), 0);
+        assert!(ca.groupe.pending_commit().is_none());
+    }
+
+    /// Commit de `b` dans `cb`, fait par OpenMLS hors de `mettre_a_jour`, puis oublié par `cb`.
+    fn commit_brut(
+        cb: &mut Conversation,
+        b: &IdentiteCompte,
+        f: impl FnOnce(CommitBuilder<'_, Initial>) -> CommitBuilder<'_, Initial>,
+    ) -> Vec<u8> {
+        let paquet = f(cb.groupe.commit_builder())
+            .load_psks(cb.fournisseur.storage())
+            .unwrap()
+            .build(
+                cb.fournisseur.rand(),
+                cb.fournisseur.crypto(),
+                &b.signataire,
+                |_| true,
+            )
+            .unwrap()
+            .stage_commit(&cb.fournisseur)
+            .unwrap();
+        let c = paquet.commit().tls_serialize_detached().unwrap();
+        cb.groupe
+            .clear_pending_commit(cb.fournisseur.storage())
+            .unwrap();
+        c
+    }
+
+    /// `recevoir` refuse toute proposition, sans la garder.
     #[test]
-    fn commit_et_proposition_refuses() {
+    fn proposition_refusee() {
         let (_a, b, mut ca, mut cb) = deux();
-        let epoque = ca.groupe.epoch();
         let p = cb
             .groupe
             .propose_self_update(
@@ -425,22 +642,105 @@ mod tests {
             .0;
         let p = p.tls_serialize_detached().unwrap();
         assert_eq!(ca.recevoir(&p), Err(Error::MlsInvalide));
-        cb.groupe
-            .clear_pending_proposals(cb.fournisseur.storage())
-            .unwrap();
-        let c = cb
+        intacte(&ca, 1);
+    }
+
+    #[test]
+    fn proposition_add_refusee() {
+        let (_a, b, mut ca, mut cb) = deux();
+        let kp_c = kp(&key_package_compte(&identite(3)).unwrap());
+        let c = commit_brut(&mut cb, &b, |x| x.propose_adds([kp_c]));
+        assert_eq!(ca.recevoir(&c), Err(Error::CommitRefuse));
+        intacte(&ca, 1);
+    }
+
+    #[test]
+    fn gce_refusee() {
+        let (_a, b, mut ca, mut cb) = deux();
+        let e = Extensions::single(Extension::RequiredCapabilities(
+            RequiredCapabilitiesExtension::new(&[], &[], &[]),
+        ))
+        .unwrap();
+        let c = commit_brut(&mut cb, &b, |x| {
+            x.propose_group_context_extensions(e).unwrap()
+        });
+        assert_eq!(ca.recevoir(&c), Err(Error::CommitRefuse));
+        intacte(&ca, 1);
+    }
+
+    /// Nouvelle feuille de l'autre certifiée par une autre `IK` : refusée ; par la même `IK`
+    /// (autre clé d'appareil) : acceptée.
+    #[test]
+    fn feuille_autre_ik_refusee() {
+        let (a, b, mut ca, mut cb) = deux();
+        let feuille = |ik: u8| {
+            LeafNodeParameters::builder()
+                .with_credential_with_key(cwk(
+                    certifier(&cle(ik), b.certificat().appareil(), JOUR)
+                        .octets()
+                        .to_vec(),
+                    &b.signataire,
+                ))
+                .build()
+        };
+        let c = commit_brut(&mut cb, &b, |x| {
+            x.force_self_update(true).leaf_node_parameters(feuille(3))
+        });
+        assert_eq!(ca.recevoir(&c), Err(Error::CertificatInvalide));
+        intacte(&ca, 1);
+        // Notre Commit en attente n'est pas jeté par un Commit refusé.
+        let notre = ca.mettre_a_jour(&a).unwrap();
+        let c = commit_brut(&mut cb, &b, |x| {
+            x.force_self_update(true).leaf_node_parameters(feuille(3))
+        });
+        assert_eq!(ca.recevoir(&c), Err(Error::CertificatInvalide));
+        assert_eq!(
+            ca.recevoir(&notre),
+            Ok(Recu::Commit {
+                de_nous: true,
+                notre_abandonne: false
+            })
+        );
+        assert_eq!(
+            cb.recevoir(&notre),
+            Ok(Recu::Commit {
+                de_nous: false,
+                notre_abandonne: false
+            })
+        );
+        // Autre clé d'appareil, même IK : acceptée, et le certificat de l'autre suit.
+        let sig = paire();
+        let appareil: [u8; 32] = sig.public().try_into().unwrap();
+        let cert = certifier(&cle(2), &appareil, JOUR);
+        let paquet = cb
             .groupe
-            .self_update(
-                &cb.fournisseur,
+            .commit_builder()
+            .force_self_update(true)
+            .load_psks(cb.fournisseur.storage())
+            .unwrap()
+            .build_with_new_signer(
+                cb.fournisseur.rand(),
+                cb.fournisseur.crypto(),
                 &b.signataire,
-                LeafNodeParameters::default(),
+                NewSignerBundle {
+                    signer: &sig,
+                    credential_with_key: cwk(cert.octets().to_vec(), &sig),
+                },
+                |_| true,
             )
+            .unwrap()
+            .stage_commit(&cb.fournisseur)
             .unwrap();
-        let c = c.commit().tls_serialize_detached().unwrap();
-        assert_eq!(ca.recevoir(&c), Err(Error::MlsInvalide));
-        assert_eq!(ca.groupe.epoch(), epoque);
-        assert_eq!(ca.groupe.pending_proposals().count(), 0);
-        assert!(ca.groupe.pending_commit().is_none());
+        let c = paquet.commit().tls_serialize_detached().unwrap();
+        assert_eq!(
+            ca.recevoir(&c),
+            Ok(Recu::Commit {
+                de_nous: false,
+                notre_abandonne: false
+            })
+        );
+        assert_eq!(ca.epoque(), 3);
+        assert_eq!(ca.autre, cert);
     }
 
     /// Entrée : feuille du créateur au certificat faux ou d'une autre clé d'appareil.

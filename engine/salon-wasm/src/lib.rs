@@ -35,7 +35,7 @@ use shhdrop_core::format::MAX_SAFE;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
     self as salon, Activite, EnTete, Enveloppe, Etat, Evenement, Graine, IdMessage, Message,
-    ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal,
+    ProfilSigne, Recu, RefPiece, Regle, SortePiece, SorteSignal,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -113,6 +113,13 @@ export type Demande = { ik: Uint8Array; entreeSignee: Uint8Array; welcome: Uint8
 /** Entrée d'annuaire signée par le serveur, vérifiée. `jour` : jours depuis le 1er janvier 1970 UTC. */
 export type EntreeSignee = { pseudo: string; ik: Uint8Array; jour: number };
 export type InvitationQr = { ik: Uint8Array; boite: Uint8Array; secret: Uint8Array };
+/** Résultat de Conversation.recevoir (engine/salon/src/conversation.rs, `Recu`). */
+export type Recu =
+  | { type: "message"; octets: Uint8Array }
+  /** `notreAbandonne` : le Commit de l'autre est passé avant le nôtre, jeté ; refaire la mise à jour. */
+  | { type: "commit"; deNous: boolean; notreAbandonne: boolean }
+  | { type: "enCours" }
+  | { type: "ignore" };
 /** Brut : instants en bigint (web/src/salon/engine.ts rend des nombres). */
 export type EtatEffacementBrut = { etat: "visible" } | { etat: "rebours"; finMs: bigint } | { etat: "efface" };
 "#;
@@ -1886,10 +1893,32 @@ impl JsConversation {
             .map_err(js_err)
     }
 
-    /// Message applicatif de l'autre membre, déchiffré ; tout autre contenu : `mls_invalide`.
-    pub fn recevoir(&mut self, mls: &[u8]) -> R<Uint8Array> {
-        self.0.recevoir(mls).map(|m| octets(&m)).map_err(js_err)
+    /// Message MLS de la boîte, dans l'ordre des rangs.
+    #[wasm_bindgen(unchecked_return_type = "Recu")]
+    pub fn recevoir(&mut self, mls: &[u8]) -> R<Object> {
+        self.0.recevoir(mls).map(recu_js).map_err(js_err)
     }
+}
+
+fn recu_js(r: Recu) -> Object {
+    let o = Object::new();
+    match r {
+        Recu::Message(m) => {
+            set(&o, "type", "message");
+            set(&o, "octets", octets(&m));
+        }
+        Recu::Commit {
+            de_nous,
+            notre_abandonne,
+        } => {
+            set(&o, "type", "commit");
+            set(&o, "deNous", de_nous);
+            set(&o, "notreAbandonne", notre_abandonne);
+        }
+        Recu::EnCours => set(&o, "type", "enCours"),
+        Recu::Ignore => set(&o, "type", "ignore"),
+    }
+    o
 }
 
 /// Crée la conversation avec le titulaire du KeyPackage `kp`, certifié par `ikAttendue` :

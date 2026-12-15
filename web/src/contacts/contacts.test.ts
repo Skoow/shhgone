@@ -330,8 +330,8 @@ describe("demande, relève et décisions", () => {
     expect(b.coffre.valeur.contacts).toEqual([{ ik: hex(a.ik()), pseudo: "alice", verifie: false, depuis: JOUR }]);
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
     const t = new TextEncoder();
-    expect(new TextDecoder().decode(a.c.recevoir(b.ik(), b.c.envoyer(a.ik(), t.encode("bonjour"))))).toBe("bonjour");
-    expect(new TextDecoder().decode(b.c.recevoir(a.ik(), a.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
+    expect(a.c.recevoir(b.ik(), b.c.envoyer(a.ik(), t.encode("bonjour")))).toEqual({ type: "message", octets: t.encode("bonjour") });
+    expect(b.c.recevoir(a.ik(), a.c.envoyer(b.ik(), t.encode("salut")))).toEqual({ type: "message", octets: t.encode("salut") });
     expect(a.c.codeSecurite(b.ik())).toBe(b.c.codeSecurite(a.ik()));
     expect(() => a.c.codeSecurite(a.ik())).toThrow("meme_compte");
     await expect(a.c.envoyerDemande((await a.c.chercher("alice"))!, "")).rejects.toThrow("meme_compte");
@@ -395,8 +395,8 @@ describe("demande, relève et décisions", () => {
     await b.c.accepter(l[0]!);
     expect(await b.c.releverDemandes()).toEqual([]);
     const t = new TextEncoder();
-    expect(new TextDecoder().decode(a2.c.recevoir(b.ik(), b.c.envoyer(a2.ik(), t.encode("bonjour"))))).toBe("bonjour");
-    expect(new TextDecoder().decode(b.c.recevoir(a2.ik(), a2.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
+    expect(a2.c.recevoir(b.ik(), b.c.envoyer(a2.ik(), t.encode("bonjour")))).toEqual({ type: "message", octets: t.encode("bonjour") });
+    expect(b.c.recevoir(a2.ik(), a2.c.envoyer(b.ik(), t.encode("salut")))).toEqual({ type: "message", octets: t.encode("salut") });
   });
 
   it("double clic : deux envois simultanés vers le même compte, un seul dépôt, la seconde refusée", async () => {
@@ -411,7 +411,7 @@ describe("demande, relève et décisions", () => {
     const [d] = await b.c.releverDemandes();
     await b.c.accepter(d!);
     const t = new TextEncoder();
-    expect(new TextDecoder().decode(a.c.recevoir(b.ik(), b.c.envoyer(a.ik(), t.encode("bonjour"))))).toBe("bonjour");
+    expect(a.c.recevoir(b.ik(), b.c.envoyer(a.ik(), t.encode("bonjour")))).toEqual({ type: "message", octets: t.encode("bonjour") });
   });
 
   it("demande du même compte pendant une décision : ni montrée ni acquittée, puis jetée (déjà contact)", async () => {
@@ -438,7 +438,7 @@ describe("demande, relève et décisions", () => {
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
     expect(b.coffre.valeur.contacts).toHaveLength(1);
     const t = new TextEncoder();
-    expect(new TextDecoder().decode(b.c.recevoir(a1.ik(), a1.c.envoyer(b.ik(), t.encode("salut"))))).toBe("salut");
+    expect(b.c.recevoir(a1.ik(), a1.c.envoyer(b.ik(), t.encode("salut")))).toEqual({ type: "message", octets: t.encode("salut") });
   });
 
   it("âge de l'entrée jugé au jour du dépôt : relevée 10 jours plus tard, vérifiée ; déposée 2 jours après l'entrée, vérifiée ; 3 jours, « non vérifié », la demande reste et s'accepte", async () => {

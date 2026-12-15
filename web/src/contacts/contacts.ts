@@ -32,7 +32,7 @@ import type { Coffre, CoffrePrive } from "../account/vaults";
 import { jetonFinaliser, jetonPreparer } from "../paiement/moteur";
 import { loadSalonEngine } from "../salon/engine";
 import * as api from "./api";
-import { chargerMoteurContacts, type Conversation, type Demande, type IdentiteCompte, type MoteurContacts } from "./moteur";
+import { chargerMoteurContacts, type Conversation, type Demande, type IdentiteCompte, type MoteurContacts, type Recu } from "./moteur";
 import { decider } from "./regles";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -456,8 +456,8 @@ export async function ouvrirContacts(d: Deps) {
       return conversation(ik).envoyer(moi(), donnees);
     },
 
-    /** Message de la conversation avec `ik`, déchiffré. */
-    recevoir(ik: Uint8Array, mls: Uint8Array): Uint8Array {
+    /** Message MLS de la conversation avec `ik`. */
+    recevoir(ik: Uint8Array, mls: Uint8Array): Recu {
       return conversation(ik).recevoir(mls);
     },
 

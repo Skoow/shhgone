@@ -93,6 +93,9 @@ pub enum Error {
     /// Clé de jetons de l'annuaire refusée (`verifier_cle_jetons`) : signature du serveur fausse,
     /// ou clé du serveur hors de la courbe. Aucun détail.
     CleJetonsInvalide,
+    /// KeyPackage ou Welcome d'une autre suite MLS que 0x004E (rétrogradation), refusé avant
+    /// toute autre vérification.
+    SuiteRefusee,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -131,6 +134,7 @@ impl fmt::Display for Error {
             Error::CleDemandesInvalide => "cle_demandes_invalide",
             Error::EntreeInvalide => "entree_invalide",
             Error::CleJetonsInvalide => "cle_jetons_invalide",
+            Error::SuiteRefusee => "suite_refusee",
         })
     }
 }
@@ -183,5 +187,6 @@ mod tests {
         );
         assert_eq!(Error::EntreeInvalide.to_string(), "entree_invalide");
         assert_eq!(Error::CleJetonsInvalide.to_string(), "cle_jetons_invalide");
+        assert_eq!(Error::SuiteRefusee.to_string(), "suite_refusee");
     }
 }

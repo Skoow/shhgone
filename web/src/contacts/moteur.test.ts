@@ -246,8 +246,8 @@ describe("liaison", () => {
     const cB = M.rejoindreConversation(idB, welcome, a.ik);
     expect(hex(cB.ikAutre())).toBe(hex(a.ik));
     const t = new TextEncoder();
-    expect(new TextDecoder().decode(cB.recevoir(cA.envoyer(idA, t.encode("bonjour"))))).toBe("bonjour");
-    expect(new TextDecoder().decode(cA.recevoir(cB.envoyer(idB, t.encode("salut"))))).toBe("salut");
+    expect(cB.recevoir(cA.envoyer(idA, t.encode("bonjour")))).toEqual({ type: "message", octets: t.encode("bonjour") });
+    expect(cA.recevoir(cB.envoyer(idB, t.encode("salut")))).toEqual({ type: "message", octets: t.encode("salut") });
     expect(erreur(() => cA.envoyer(idB, t.encode("x")))).toBe("non_membre");
     cA.free();
     expect(erreur(() => cA.ikAutre())).toBe("poignee_liberee");

@@ -7,9 +7,10 @@ use openmls_basic_credential::SignatureKeyPair;
 use shhdrop_core::KLien;
 use shhdrop_core::KMdp;
 use shhdrop_salon::{
-    CleIdentite, Error, Fournisseur, IdentiteCompte, Salon, TAILLE_CERTIFICAT, certifier,
-    cles_salon, creer_conversation, key_package_compte, key_package_compte_ordinaire,
-    lire_credential_compte, nouvelle_identite, rejoindre_conversation,
+    CleIdentite, Conversation, EN_TETE4_CONTROLE, EnTete4, Error, Fournisseur, IdentiteCompte,
+    MAX_CHARGE, Minuteur, Recu, Salon, TAILLE_CERTIFICAT, certifier, cles_boite, cles_salon,
+    creer_conversation, key_package_compte, key_package_compte_ordinaire, lire_credential_compte,
+    nouvelle_identite, rejoindre_conversation,
 };
 
 const JOUR: u32 = 20_436;
@@ -40,6 +41,10 @@ fn kp_brut(suite: Ciphersuite, credential: Vec<u8>, sig: &SignatureKeyPair) -> V
         .unwrap()
 }
 
+fn msg(m: &[u8]) -> Recu {
+    Recu::Message(m.to_vec())
+}
+
 fn paire(suite: Ciphersuite) -> (SignatureKeyPair, [u8; 32]) {
     let sig = SignatureKeyPair::new(suite.signature_algorithm()).unwrap();
     let cle: [u8; 32] = sig.public().try_into().unwrap();
@@ -67,11 +72,9 @@ fn conversation_a_deux() {
     assert_eq!(cb.ik_autre(), &ik_a);
 
     let m = ca.envoyer(&a, b"bonjour").unwrap();
-    assert_eq!(cb.recevoir(&m).unwrap(), b"bonjour");
+    assert_eq!(cb.recevoir(&m), Ok(msg(b"bonjour")));
     let r = cb.envoyer(&b, b"salut").unwrap();
-    assert_eq!(ca.recevoir(&r).unwrap(), b"salut");
-    // Rejoué : refusé (clé de message déjà consommée).
-    assert!(ca.recevoir(&r).is_err());
+    assert_eq!(ca.recevoir(&r), Ok(msg(b"salut")));
     // Envoyer avec une autre identité que celle de sa feuille : refusé.
     assert_eq!(ca.envoyer(&b, b"x").unwrap_err(), Error::NonMembre);
 
@@ -80,7 +83,7 @@ fn conversation_a_deux() {
     let (mut cc, welcome2) = creer_conversation(&c, &kp_b, &ik_b).unwrap();
     let mut cb2 = rejoindre_conversation(&b, &welcome2, &cle(3).ik()).unwrap();
     let m = cc.envoyer(&c, b"autre").unwrap();
-    assert_eq!(cb2.recevoir(&m).unwrap(), b"autre");
+    assert_eq!(cb2.recevoir(&m), Ok(msg(b"autre")));
     // Le message d'une conversation ne s'ouvre pas dans l'autre.
     let m = ca.envoyer(&a, b"seul").unwrap();
     assert!(cb2.recevoir(&m).is_err());
@@ -210,7 +213,7 @@ fn kp_suite_0x004e_seulement() {
     );
     assert_eq!(
         creer_conversation(&identite(1), &kp, &cle(2).ik()).unwrap_err(),
-        Error::MlsInvalide
+        Error::SuiteRefusee
     );
     // Octets quelconques : refusés.
     assert_eq!(
@@ -261,7 +264,7 @@ fn kp_ordinaire_usage_unique() {
     let (mut ca, w1) = creer_conversation(&a, &kp, &ik_b).unwrap();
     let mut cb = rejoindre_conversation(&b, &w1, &cle(1).ik()).unwrap();
     let m = ca.envoyer(&a, b"une fois").unwrap();
-    assert_eq!(cb.recevoir(&m).unwrap(), b"une fois");
+    assert_eq!(cb.recevoir(&m), Ok(msg(b"une fois")));
     // Le même KeyPackage, servi une seconde fois (serveur malveillant) : refusé à l'entrée.
     let c = identite(3);
     let (_, w2) = creer_conversation(&c, &kp, &ik_b).unwrap();
@@ -270,4 +273,321 @@ fn kp_ordinaire_usage_unique() {
     let dr = key_package_compte(&b).unwrap();
     let (_, w3) = creer_conversation(&c, &dr, &ik_b).unwrap();
     assert!(rejoindre_conversation(&b, &w3, &cle(3).ik()).is_ok());
+}
+
+// ------------------------------------------------- étape 2 : Commits et trames (tâche 3)
+
+fn deux() -> (IdentiteCompte, IdentiteCompte, Conversation, Conversation) {
+    let (a, b) = (identite(1), identite(2));
+    let kp_b = key_package_compte(&b).unwrap();
+    let (ca, w) = creer_conversation(&a, &kp_b, &cle(2).ik()).unwrap();
+    let cb = rejoindre_conversation(&b, &w, &cle(1).ik()).unwrap();
+    (a, b, ca, cb)
+}
+
+const DE_NOUS: Recu = Recu::Commit {
+    de_nous: true,
+    notre_abandonne: false,
+};
+const DE_L_AUTRE: Recu = Recu::Commit {
+    de_nous: false,
+    notre_abandonne: false,
+};
+
+/// Le Commit `c` relu par son auteur puis reçu par l'autre (ordre de la boîte).
+fn appliquer(auteur: &mut Conversation, autre: &mut Conversation, c: &[u8]) {
+    assert_eq!(auteur.recevoir(c), Ok(DE_NOUS));
+    assert_eq!(autre.recevoir(c), Ok(DE_L_AUTRE));
+}
+
+fn echange(a: &IdentiteCompte, b: &IdentiteCompte, ca: &mut Conversation, cb: &mut Conversation) {
+    let m = ca.envoyer(a, b"de A").unwrap();
+    assert_eq!(cb.recevoir(&m), Ok(msg(b"de A")));
+    let m = cb.envoyer(b, b"de B").unwrap();
+    assert_eq!(ca.recevoir(&m), Ok(msg(b"de B")));
+}
+
+#[test]
+fn s_conv_identique_des_deux_cotes() {
+    let (a, _b, mut ca, mut cb) = deux();
+    assert_eq!(ca.epoque(), 1);
+    assert_eq!(cb.epoque(), 1);
+    assert_eq!(ca.s_conv(), cb.s_conv());
+    let s = *ca.s_conv();
+    assert_eq!(ca.cles().boite(), cles_boite(&s).boite());
+    assert_eq!(ca.cles().ecriture(), cb.cles().ecriture());
+    // Une autre conversation entre les mêmes comptes : un autre secret.
+    let (_, _, cx, _) = deux();
+    assert_ne!(cx.s_conv(), &s);
+    // Inchangé après une mise à jour.
+    let c = ca.mettre_a_jour(&a).unwrap();
+    appliquer(&mut ca, &mut cb, &c);
+    assert_eq!(ca.epoque(), 2);
+    assert_eq!(ca.s_conv(), &s);
+    assert_eq!(cb.s_conv(), &s);
+}
+
+#[test]
+fn mise_a_jour_des_deux_cotes() {
+    let (a, b, mut ca, mut cb) = deux();
+    let c = ca.mettre_a_jour(&a).unwrap();
+    // Un seul Commit en attente à la fois.
+    assert_eq!(ca.mettre_a_jour(&a), Err(Error::CommitEnCours));
+    // Seulement avec l'identité de notre feuille.
+    assert_eq!(cb.mettre_a_jour(&a), Err(Error::NonMembre));
+    appliquer(&mut ca, &mut cb, &c);
+    echange(&a, &b, &mut ca, &mut cb);
+    let c = cb.mettre_a_jour(&b).unwrap();
+    appliquer(&mut cb, &mut ca, &c);
+    assert_eq!((ca.epoque(), cb.epoque()), (3, 3));
+    assert_eq!(ca.ik_autre(), &cle(2).ik());
+    assert_eq!(cb.ik_autre(), &cle(1).ik());
+    echange(&a, &b, &mut ca, &mut cb);
+}
+
+/// Ordre de la boîte : Commit de A, puis Commit de B (fait à la même époque).
+#[test]
+fn commits_croises_premier_gagne() {
+    let (a, b, mut ca, mut cb) = deux();
+    let c_a = ca.mettre_a_jour(&a).unwrap();
+    let c_b = cb.mettre_a_jour(&b).unwrap();
+    assert_eq!(ca.recevoir(&c_a), Ok(DE_NOUS));
+    assert_eq!(ca.recevoir(&c_b), Ok(Recu::Ignore));
+    assert_eq!(
+        cb.recevoir(&c_a),
+        Ok(Recu::Commit {
+            de_nous: false,
+            notre_abandonne: true
+        })
+    );
+    // Le nôtre, relu après coup : d'une époque passée.
+    assert_eq!(cb.recevoir(&c_b), Ok(Recu::Ignore));
+    assert_eq!((ca.epoque(), cb.epoque()), (2, 2));
+    echange(&a, &b, &mut ca, &mut cb);
+    // B refait sa mise à jour.
+    let c = cb.mettre_a_jour(&b).unwrap();
+    appliquer(&mut cb, &mut ca, &c);
+    echange(&a, &b, &mut ca, &mut cb);
+}
+
+#[test]
+fn rejeu_ignore() {
+    let (a, b, mut ca, mut cb) = deux();
+    let m = ca.envoyer(&a, b"une fois").unwrap();
+    assert_eq!(cb.recevoir(&m), Ok(msg(b"une fois")));
+    assert_eq!(cb.recevoir(&m), Ok(Recu::Ignore));
+    // Notre propre message, relu par la boîte : ignoré.
+    assert_eq!(ca.recevoir(&m), Ok(Recu::Ignore));
+    let c = cb.mettre_a_jour(&b).unwrap();
+    appliquer(&mut cb, &mut ca, &c);
+    assert_eq!(ca.recevoir(&c), Ok(Recu::Ignore));
+    assert_eq!(cb.recevoir(&c), Ok(Recu::Ignore));
+    echange(&a, &b, &mut ca, &mut cb);
+}
+
+/// A écrit avec son Commit en attente, B écrit croisé avec ce Commit : rangés après lui, les
+/// deux messages (époque 1) sont lus à l'époque 2.
+#[test]
+fn message_epoque_precedente_lu() {
+    let (a, b, mut ca, mut cb) = deux();
+    let c = ca.mettre_a_jour(&a).unwrap();
+    let m_a = ca.envoyer(&a, b"pendant").unwrap();
+    let m_b = cb.envoyer(&b, b"croise").unwrap();
+    appliquer(&mut ca, &mut cb, &c);
+    assert_eq!(cb.recevoir(&m_a), Ok(msg(b"pendant")));
+    assert_eq!(ca.recevoir(&m_a), Ok(Recu::Ignore));
+    assert_eq!(ca.recevoir(&m_b), Ok(msg(b"croise")));
+    assert_eq!(cb.recevoir(&m_b), Ok(Recu::Ignore));
+}
+
+#[test]
+fn commit_ancien_ignore() {
+    let (a, b, mut ca, mut cb) = deux();
+    let vieux = ca.envoyer(&a, b"vieux").unwrap();
+    let c1 = ca.mettre_a_jour(&a).unwrap();
+    appliquer(&mut ca, &mut cb, &c1);
+    let c2 = cb.mettre_a_jour(&b).unwrap();
+    appliquer(&mut cb, &mut ca, &c2);
+    // Commits d'époques passées, rejoués par le serveur : ignorés, sans erreur.
+    assert_eq!(cb.recevoir(&c1), Ok(Recu::Ignore));
+    assert_eq!(ca.recevoir(&c1), Ok(Recu::Ignore));
+    // Message de l'époque 1, reçu à l'époque 3 : ignoré (plus d'une époque de retard).
+    assert_eq!(cb.recevoir(&vieux), Ok(Recu::Ignore));
+    assert_eq!((ca.epoque(), cb.epoque()), (3, 3));
+    echange(&a, &b, &mut ca, &mut cb);
+}
+
+/// Commit découpé en plusieurs trames (rangs consécutifs), un rang rejoué au milieu.
+#[test]
+fn trames_recollees() {
+    let (a, b, mut ca, mut cb) = deux();
+    let c = ca.mettre_a_jour(&a).unwrap();
+    let t = ca.sceller(EN_TETE4_CONTROLE, &c).unwrap();
+    assert!(t.len() >= 2, "Commit de {} octets", c.len());
+    for (i, x) in t.iter().enumerate() {
+        let rang = 10 + i as u64;
+        let attendu_b = if i + 1 < t.len() {
+            Recu::EnCours
+        } else {
+            DE_L_AUTRE
+        };
+        let attendu_a = if i + 1 < t.len() {
+            Recu::EnCours
+        } else {
+            DE_NOUS
+        };
+        assert_eq!(cb.recevoir_trame(rang, x), Ok(attendu_b));
+        assert_eq!(ca.recevoir_trame(rang, x), Ok(attendu_a));
+        if i == 0 {
+            // Rang déjà passé du message en cours : ignoré sans l'oublier.
+            assert_eq!(cb.recevoir_trame(rang, x), Ok(Recu::Ignore));
+        }
+    }
+    assert_eq!((ca.epoque(), cb.epoque()), (2, 2));
+    // Message ordinaire : une seule trame ; volatil : rang 0, jamais recollé.
+    let e = EnTete4 {
+        volatile: false,
+        minuteur: Minuteur::UnJour,
+    };
+    let m = cb.envoyer(&b, b"texte").unwrap();
+    let t = cb.sceller(e, &m).unwrap();
+    assert_eq!(t.len(), 1);
+    assert_eq!(ca.recevoir_trame(20, &t[0]), Ok(msg(b"texte")));
+    let v = EnTete4 {
+        volatile: true,
+        minuteur: Minuteur::DesLu,
+    };
+    let m = cb.envoyer(&b, b"vite").unwrap();
+    let t = cb.sceller(v, &m).unwrap();
+    assert_eq!(ca.recevoir_trame(0, &t[0]), Ok(msg(b"vite")));
+    // Trop grand pour une trame ordinaire.
+    assert_eq!(
+        cb.sceller(e, &vec![0; MAX_CHARGE + 1]),
+        Err(Error::TropGrand)
+    );
+    // Trame d'une autre conversation : corrompue.
+    let (_, _, cx, _) = deux();
+    let t = cx.sceller(e, b"x").unwrap();
+    assert_eq!(ca.recevoir_trame(21, &t[0]), Err(Error::TrameCorrompue));
+}
+
+const VECTEUR: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../vectors/retrogradation-v1.json"
+);
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+/// Rétrogradation : toute autre suite que 0x004E est refusée, avant la credential.
+#[test]
+fn retrogradation_refusee() {
+    let a = identite(1);
+    let ancienne = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
+    // KeyPackage 0x0001 au certificat de B (vecteur, servi par les tests de bout en bout) ; un
+    // KeyPackage est aléatoire : tiré une fois, puis gardé.
+    let graine_b = shhdrop_core::kdf::sha256(b"shhgone/vecteurs/retrogradation-v1/graine-b");
+    let cle_b = CleIdentite::depuis_graine(&graine_b);
+    if std::env::var_os("SHH_GEN_TRANSPORT").is_some() {
+        let (sig, appareil) = paire(ancienne);
+        let kp = kp_brut(
+            ancienne,
+            certifier(&cle_b, &appareil, JOUR).octets().to_vec(),
+            &sig,
+        );
+        let v = serde_json::json!({
+            "about": "KeyPackage MLS d'une autre suite (0x0001) au certificat valide de B (plan de l'étape 2, tâche 3 ; servi par une réponse d'annuaire interceptée, tâche 11), produit par le moteur Rust (engine/salon/tests/compte_mls.rs, SHH_GEN_TRANSPORT=1). Clé d'identité de B : graine = SHA-256(UTF-8(« shhgone/vecteurs/retrogradation-v1/graine-b »)). Le KeyPackage est aléatoire (clé d'appareil, clé HPKE) : tiré une fois, puis gardé. Toute création de conversation avec lui doit échouer avec « suite_refusee », suite lue avant la credential. Hex minuscule ; voir engine/vectors/README.md.",
+            "graine_b": hex(&graine_b),
+            "ik_b": hex(&cle_b.ik()),
+            "jour": JOUR,
+            "key_package": hex(&kp),
+            "erreur": "suite_refusee",
+        });
+        let mut t = serde_json::to_string_pretty(&v).unwrap();
+        t.push('\n');
+        std::fs::write(VECTEUR, t).unwrap();
+    }
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(VECTEUR).unwrap()).unwrap();
+    assert_eq!(v["ik_b"], hex(&cle_b.ik()));
+    let kp = unhex(v["key_package"].as_str().unwrap());
+    assert_eq!(&kp[6..8], &[0x00, 0x01]);
+    assert_eq!(
+        creer_conversation(&a, &kp, &cle_b.ik())
+            .unwrap_err()
+            .to_string(),
+        v["erreur"]
+    );
+
+    // Welcome d'un groupe 0x0001 : refusé, suite lue avant tout.
+    let b = identite(2);
+    let f = Fournisseur::default();
+    let (sig_x, cle_x) = paire(ancienne);
+    let cwk = CredentialWithKey {
+        credential: BasicCredential::new(cle_x.to_vec()).into(),
+        signature_key: sig_x.public().into(),
+    };
+    let config = MlsGroupCreateConfig::builder()
+        .ciphersuite(ancienne)
+        .use_ratchet_tree_extension(true)
+        .build();
+    let mut g = MlsGroup::new(&f, &sig_x, &config, cwk).unwrap();
+    let (sig_y, cle_y) = paire(ancienne);
+    let kp_y = KeyPackage::builder()
+        .build(
+            ancienne,
+            &f,
+            &sig_y,
+            CredentialWithKey {
+                credential: BasicCredential::new(cle_y.to_vec()).into(),
+                signature_key: sig_y.public().into(),
+            },
+        )
+        .unwrap();
+    let (_, w, _) = g
+        .add_members(&f, &sig_x, &[kp_y.key_package().clone()])
+        .unwrap();
+    g.merge_pending_commit(&f).unwrap();
+    let w = w.tls_serialize_detached().unwrap();
+    assert_eq!(
+        rejoindre_conversation(&b, &w, &cle(1).ik()).unwrap_err(),
+        Error::SuiteRefusee
+    );
+
+    // Message applicatif d'un autre groupe en 0x0001 : refusé, jamais lu.
+    let (_, _, mut ca, _) = deux();
+    let m = g
+        .create_message(&f, &sig_x, b"ancien")
+        .unwrap()
+        .tls_serialize_detached()
+        .unwrap();
+    assert_eq!(ca.recevoir(&m), Err(Error::MlsInvalide));
+
+    // Nos KeyPackages n'annoncent que 0x004E.
+    for kp in [
+        key_package_compte(&b).unwrap(),
+        key_package_compte_ordinaire(&b).unwrap(),
+    ] {
+        let MlsMessageBodyIn::KeyPackage(lu) =
+            MlsMessageIn::tls_deserialize_exact(&kp).unwrap().extract()
+        else {
+            panic!("KeyPackage attendu");
+        };
+        let lu = lu
+            .validate(Fournisseur::default().crypto(), ProtocolVersion::Mls10)
+            .unwrap();
+        assert_eq!(lu.ciphersuite(), SUITE);
+        assert_eq!(
+            lu.leaf_node().capabilities().ciphersuites(),
+            &[SUITE.into()]
+        );
+    }
 }
