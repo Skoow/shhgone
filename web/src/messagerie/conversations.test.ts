@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { unb64u } from "../engine/pure";
 import { chargerMoteurContacts, Conversation } from "../contacts/moteur";
 import { boiteDe, compte, FauxServeur, hex, JOUR, recharger, rouvrir, type Compte } from "../contacts/faux-serveur.test-helper";
+import { COMPTE_DB, effacer } from "../account/persist";
 import { loadSalonEngine } from "../salon/engine";
 import type { ConvGardee } from "./etat";
 
@@ -332,7 +333,7 @@ describe("messagerie/conversations : envois et mises à jour", () => {
 });
 
 describe("messagerie/conversations : retours par le point de reprise", () => {
-  it("retour_apres_trou : B absent, trames effacées par l'âge ; B revient par le point, la conversation reprend", async () => {
+  it("retour_apres_trou : B absent, trames effacées par l'âge ; B revient par le point, la conversation reprend ; le message effacé est renvoyé par A", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     let b = await compte(srv, "bob");
@@ -347,7 +348,8 @@ describe("messagerie/conversations : retours par le point de reprise", () => {
     await attendre(() => expect(pointDe(srv, a, b)).toBe(3));
     await dire(a, b, "après le trou");
     await dire(b, a, "de retour");
-    expect(b.recus).not.toContain("perdu dans le trou");
+    // Message de l'époque que le retour de B quitte : rechiffré par A et renvoyé (recents).
+    expect(b.recus.filter((t) => t === "perdu dans le trou")).toHaveLength(1);
   });
 
   it("retour_sans_etat : base de B vidée (nouvel appareil), coffre gardé ; même identité d'appareil, la conversation reprend", async () => {
@@ -785,7 +787,8 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     await b.c.messagerie().ecrire(a.ik(), octetsDe("perdu"), 6);
     await dire(b, a, "suivant");
     expect(a.recus).not.toContain("perdu");
-    expect(gardee(a, b).curseur).toBeGreaterThan(rang);
+    // Le message est remis avant l'écriture de son curseur.
+    await attendre(() => expect(gardee(a, b).curseur).toBeGreaterThan(rang));
   });
 
   it("avant_acceptation_rien_que_le_profil : un message qui n'est pas le profil, reçu avant l'acceptation, n'est ni rendu ni pris pour l'acceptation", async () => {
@@ -852,5 +855,149 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     srv.boites.couper();
     await attendre(() => expect(b.recus).toContain("refusé"));
     await attendre(() => expect(a.c.messagerie().remise(id)).toBe("depose"));
+  });
+});
+
+describe("messagerie/conversations : revue finale de la branche", () => {
+  it("C1 retour_de_l_autre_rechiffre_nos_envois : B hors ligne avec deux messages en attente, A change d'appareil ; au retour de B, chacun arrive une fois", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
+    srv.boites.perdreDepots = true;
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("hors ligne 1"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("hors ligne 2"), 6);
+    tuer(b);
+    srv.boites.perdreDepots = false;
+    tuer(a);
+    a = await rouvrir(srv, a, "alice");
+    await attendre(() => expect([epoque(a, b), gardee(a, b).envois]).toEqual([3, []]));
+    b = await recharger(srv, b, "bob");
+    await attendre(() => expect(a.recus.filter((t) => t.startsWith("hors ligne"))).toEqual(["hors ligne 1", "hors ligne 2"]));
+    await calme(a, b, 3);
+    await dire(a, b, "nouvel appareil");
+    await dire(b, a, "reçu");
+    expect(a.recus.filter((t) => t.startsWith("hors ligne"))).toHaveLength(2);
+  });
+
+  it("C1 message_depose_avant_le_retour_de_l_autre : B dépose pendant que A lit le point, avant son commit externe ; renvoyé à la nouvelle époque, lu une fois", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
+    tuer(a);
+    const lecture = retenir(srv, "POST /api/boxes/point/read", "attente");
+    a = await rouvrir(srv, a, "alice");
+    await attendre(() => expect(lecture.vues).toBe(1));
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour de A"), 6);
+    await attendre(() => expect(gardee(b, a).envois).toEqual([]));
+    lecture.lacher();
+    await attendre(() => expect(a.recus).toEqual(["pendant le retour de A"]));
+    await calme(a, b, 3);
+    await dire(b, a, "ensuite");
+    expect(a.recus.filter((t) => t === "pendant le retour de A")).toHaveLength(1);
+  });
+
+  it("I2 commit_manque_retour_par_le_point : Commit de B manqué (erreur passagère du moteur) ; au message suivant (époque à venir), A revient par le point et le lit", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    let manquer = true;
+    const vrai = Conversation.prototype.recevoirTrame;
+    // Rang 1 : profil de B ; rangs suivants : son Commit (décision 18), manqué par A.
+    vi.spyOn(Conversation.prototype, "recevoirTrame").mockImplementation(function (this: Conversation, r: number, t: Uint8Array) {
+      if (manquer && r >= 2 && egal(this.ikAutre(), b.ik())) throw new Error("mls_interne");
+      return vrai.call(this, r, t);
+    });
+    await lier(a, b);
+    await attendre(() => expect([epoque(a, b), epoque(b, a), gardee(b, a).envois]).toEqual([1, 2, []]));
+    await attendre(() => expect(gardee(a, b).curseur).toBe(srv.boites.boites.get(boite(a, b)!)!.rang));
+    await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
+    manquer = false;
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("après le Commit manqué"), 6);
+    await attendre(() => expect(a.recus).toEqual(["après le Commit manqué"]));
+    await calme(a, b, 3);
+    await dire(a, b, "revenue");
+    await dire(b, a, "bien");
+  });
+
+  it("I2 autre_appareil_statut_puis_reprise : un second appareil de A revient par le point ; le premier s'arrête (« autre_appareil »), sans retour ; rouvert, il reprend la conversation et le second s'arrête", async () => {
+    const srv = new FauxServeur();
+    let a1 = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a1, b);
+    await calme(a1, b, 2);
+    await attendre(() => expect(pointDe(srv, a1, b)).toBe(2));
+    const a2 = await rouvrir(srv, a1, "alice");
+    await attendre(() => expect(a1.c.messagerie().statut()).toBe("autre_appareil"));
+    // Le commit externe du second n'est pas passé chez le premier : relu à sa réouverture.
+    expect(gardee(a1, b).curseur).toBeLessThan(srv.boites.boites.get(boite(a1, b)!)!.rang);
+    expect(epoque(a1, b)).toBe(2);
+    await dire(b, a2, "vers le second");
+    await dire(a2, b, "du second");
+    expect(a1.recus).toEqual([]);
+    // Rouvert : même lecteur que le second (même clé d'appareil), donc même curseur au serveur ;
+    // le premier ne relit pas le commit externe, il voit la trame suivante d'une époque à venir
+    // et revient par le point. Le second s'arrête à son tour.
+    a1 = await recharger(srv, a1, "alice");
+    await dire(b, a1, "vers le premier");
+    await attendre(() => expect(a2.c.messagerie().statut()).toBe("autre_appareil"));
+    await dire(a1, b, "du premier");
+    await dire(b, a1, "encore");
+    expect(a2.recus).not.toContain("encore");
+  });
+
+  it("I4 recu_avant_le_curseur : le message est remis (recu attendu) avant l'écriture du curseur ; recu rejeté, la trame est relue et remise de nouveau", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const avant = gardee(a, b).curseur;
+    const curseurs: number[] = [];
+    let echecs = 1;
+    a.avantRecu = async () => {
+      curseurs.push(gardee(a, b).curseur);
+      if (echecs-- > 0) throw new Error("historique");
+    };
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("au moins une fois"), 6);
+    await attendre(() => expect(a.recus).toEqual(["au moins une fois"]));
+    expect(curseurs).toEqual([avant, avant]);
+    await attendre(() => expect(gardee(a, b).curseur).toBe(avant + 1));
+  });
+
+  it("I5 acceptation_d_une_demande_remplacee_apres_deux_rechargements : demande 1, rechargement, demande 2, rechargement, B accepte la 1 ; A la voit", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "un");
+    const [r1] = await b.c.releverDemandes();
+    a = await recharger(srv, a, "alice");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "deux");
+    a = await recharger(srv, a, "alice");
+    await b.c.accepter(r1!);
+    await attendre(() => expect(contactDe(a, b)).toBeDefined());
+    await attendre(() => expect(gardee(a, b).accepte).toBe(true));
+    await calme(a, b, 2);
+    await dire(a, b, "vue");
+    await dire(b, a, "enfin");
+  });
+
+  it("T8 deconnexion_ferme_la_messagerie : « Se déconnecter » (effacer la base) ferme la messagerie avant l'état ; statut « fermee », rien ne revient sur le disque", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await effacer(a.appareil.idb);
+    expect(a.c.messagerie().statut()).toBe("fermee");
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("après la déconnexion"), 6);
+    await new Promise((x) => setTimeout(x, 50));
+    expect(a.recus).toEqual([]);
+    expect(a.appareil.idb.raw().get(COMPTE_DB)?.get("entries")).toBeUndefined();
   });
 });

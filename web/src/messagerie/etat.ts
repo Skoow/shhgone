@@ -15,7 +15,7 @@
 // revient par le coffre privé) mais sa version reste, pour le réécrire.
 // SECRETS en mémoire : l'identité, l'état MLS (qui contient `S_conv`) et le clair des envois, comme
 // le coffre ouvert ; une chaîne JSON le temps du chiffrement (une chaîne JavaScript ne s'efface pas).
-import { ecrireMessagerie, effacerMessagerie, lireMessagerie } from "../account/persist";
+import { ecrireMessagerie, effacerMessagerie, inscrireAvantEffacer, lireMessagerie } from "../account/persist";
 import { b64u, unb64u, utf8 } from "../engine/pure";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -51,6 +51,11 @@ export type ConvGardee = {
    * depuis, gardés même remis, pour être rechiffrés si ce retour est perdu ; sinon null.
    */
   retenus: Envoi[] | null;
+  /**
+   * Messages mis en boîte à l'époque courante, gardés même remis (clair, sans trames) : rechiffrés
+   * et renvoyés si l'autre revient par le point de cette époque (il ne l'a jamais eue).
+   */
+  recents: Envoi[];
   /** `id` (hex) des enveloppes reçues, les plus récentes : un message rechiffré déjà lu n'est pas rendu deux fois. */
   vus: string[];
 };
@@ -71,6 +76,8 @@ export type Etat = {
   ecrire(boite: string, maj: (c: ConvGardee | undefined) => ConvGardee): Promise<void>;
   /** Rend le verrou. */
   fermer(): void;
+  /** `f` (arrêt de la messagerie) fait avant que « Se déconnecter » ferme l'état puis efface la base. */
+  avantEffacer(f: () => void): void;
 };
 
 const VERROU = "shhgone-messagerie";
@@ -122,6 +129,7 @@ const enConv = (c: ConvGardee): Obj => ({
   pseudo: c.pseudo,
   profil: c.profil,
   retenus: c.retenus?.map(enEnvoi) ?? null,
+  recents: c.recents.map(enEnvoi),
   vus: c.vus,
 });
 function deConv(j: Obj): ConvGardee {
@@ -141,6 +149,7 @@ function deConv(j: Obj): ConvGardee {
     pseudo: j.pseudo,
     profil: j.profil,
     retenus: j.retenus === null ? null : liste(j.retenus).map(deEnvoi),
+    recents: liste(j.recents).map(deEnvoi),
     vus: liste(j.vus).map((v) => {
       if (typeof v !== "string") throw new Error();
       return v;
@@ -236,6 +245,15 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
     }
   }
 
+  // « Se déconnecter » (effacer) : messagerie arrêtée, plus d'écriture, celle en cours finie, verrou rendu.
+  const arrets: (() => void)[] = [];
+  const desinscrire = inscrireAvantEffacer(idb, async () => {
+    for (const f of arrets) f();
+    perdu = true;
+    await file;
+    lacher();
+  });
+
   return {
     get appareil() {
       return appareil;
@@ -255,7 +273,9 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
       }),
     fermer() {
       perdu = true;
+      desinscrire();
       lacher();
     },
+    avantEffacer: (f) => void arrets.push(f),
   };
 }

@@ -281,10 +281,11 @@ describe("règles de sources", () => {
       expect([...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]).filter((t) => t !== "api" && t !== "vaults"), f.rel).toEqual([]);
     // Exception écrite (messagerie, 15 décembre ; plan du transport, décision 16) : l'état de la
     // messagerie (messagerie/etat.ts) est gardé par les trois fonctions `messagerie/…` de
-    // account/persist.ts, seul fichier qui nomme la base du compte ; rien d'autre du compte.
+    // account/persist.ts, seul fichier qui nomme la base du compte, et s'y inscrit pour être fermé
+    // avant l'effacement de la déconnexion (revue finale, T8) ; rien d'autre du compte.
     const etat = files.find((f) => f.rel === "messagerie/etat.ts")!;
     expect([...etat.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["persist"]);
-    expect(etat.text).toMatch(/import \{ ecrireMessagerie, effacerMessagerie, lireMessagerie \} from "\.\.\/account\/persist";/);
+    expect(etat.text).toMatch(/import \{ ecrireMessagerie, effacerMessagerie, inscrireAvantEffacer, lireMessagerie \} from "\.\.\/account\/persist";/);
     // Exception écrite (messagerie, 15 décembre ; plan du transport, tâche 9) : les routes et la
     // connexion des boîtes (messagerie/api.ts, messagerie/transport.ts) reprennent les erreurs et le
     // Net de account/api.ts, comme contacts/ ; rien d'autre du compte.

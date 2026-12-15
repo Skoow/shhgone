@@ -215,6 +215,19 @@ export function checkSeo(byRel) {
   return problems;
 }
 
+/** Scripts que charge la page `html` (balises, puis imports statiques entre scripts, de proche en proche). */
+function scriptsCharges(html, byRel, base) {
+  const vus = new Set();
+  const suivre = (rel) => {
+    if (vus.has(rel) || !byRel.has(rel)) return;
+    vus.add(rel);
+    const dir = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/") + 1) : "";
+    for (const m of byRel.get(rel).toString("utf8").matchAll(/(?:\bfrom|\bimport)\s*["'](\.\/[^"']+\.js)["']/g)) suivre(dir + m[1].slice(2));
+  };
+  for (const m of html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+\.js)"/g)) suivre(m[1].startsWith(base) ? m[1].slice(base.length) : m[1]);
+  return vus;
+}
+
 /** `pages` : pages d'information exigées (le vrai build : INFO_PAGES ; les petits sites des tests : aucune). */
 export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
   const problems = [];
@@ -328,15 +341,17 @@ export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
       problems.push(...checkSri("s.html", sHtml, (rel) => byRel.get(rel) ?? null, demo ? DEMO_BASE : "/"));
       if (!/<meta name="robots" content="noindex"/.test(sHtml)) problems.push("s.html : sans « noindex »");
       if (/assets\/index-[^"]+\.js/.test(sHtml)) problems.push("s.html : charge le script de l'application d'envoi");
-      // Exigence C-3 1 (spec salon v3 §3.6.1) : la page d'ouverture des partages ne charge ni le
-      // module du salon ni sa colle (aucun script qu'elle cite ne les cite).
-      const base = demo ? DEMO_BASE : "/";
-      for (const m of sHtml.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+\.js)"/g)) {
-        const rel = m[1].startsWith(base) ? m[1].slice(base.length) : m[1];
-        const text = byRel.get(rel)?.toString("utf8") ?? "";
-        if (/assets\/salon-[^"'\s/]+\.wasm|shhdrop_salon_wasm|recevoirTrame/.test(text)) problems.push(`s.html : ${rel} charge le module du salon`);
-      }
     }
+  }
+
+  // Module du salon (et sa colle) : chargé seulement par l'application (index.html, en.html,
+  // app.html, et 404.html, sa copie dans la démo) ; aucune autre page (s.html : exigence C-3 1,
+  // spec salon v3 §3.6.1 ; pages d'information, pdf-frame.html : rapidité, 14 décembre) ne charge
+  // un script qui le cite, directement ou par un import statique.
+  for (const f of all) {
+    if (!f.rel.endsWith(".html") || ["index.html", "en.html", "app.html", "404.html"].includes(f.rel)) continue;
+    for (const rel of scriptsCharges(f.data.toString("utf8"), byRel, demo ? DEMO_BASE : "/"))
+      if (/assets\/salon-[^"'\s/]+\.wasm|shhdrop_salon_wasm|recevoirTrame/.test(byRel.get(rel)?.toString("utf8") ?? "")) problems.push(`${f.rel} : ${rel} charge le module du salon`);
   }
 
   // Aucune ressource tierce (règles du projet) : ni dans les pages (index.html, 404.html de la démo,

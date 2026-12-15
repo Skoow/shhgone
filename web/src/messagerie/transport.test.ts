@@ -79,6 +79,7 @@ function fauxEtat(convs: ConvGardee[] = []) {
       journal.push("ecrire");
     },
     fermer() {},
+    avantEffacer() {},
   };
   return { e, journal, perdre: () => (conflit = true) };
 }
@@ -99,6 +100,7 @@ const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => (
   pseudo: "",
   profil: false,
   retenus: null,
+  recents: [],
   vus: [],
 });
 
@@ -336,17 +338,25 @@ describe("messagerie/transport", () => {
     expect(ws2.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(1))]);
   });
 
-  it("refus boîte inconnue ou trame invalide d'un dépôt : signalés", async () => {
+  it("refus boîte inconnue ou trame invalide d'un dépôt : signalés ; la boîte attend le rattrapage suivant, l'ordre gardé", async () => {
     const id2 = "bb".repeat(16);
     const { t, signaux } = monter([conv([envoi(), envoi(id2, [T2])])]);
     const ws = await pret(t);
     ws.recoit(enRefus(ID, 1));
-    ws.recoit(enRefus(id2, 3));
     await tick();
-    expect(signaux).toEqual([
-      { sorte: "envoi_refuse", boite: B, id: ID, raison: "boite" },
-      { sorte: "envoi_refuse", boite: B, id: id2, raison: "trame" },
-    ]);
+    expect(signaux).toEqual([{ sorte: "envoi_refuse", boite: B, id: ID, raison: "boite" }]);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(ws.de(0x02).map((m) => hex(m.subarray(1, 17)))).toEqual([ID]);
+    ws.coupe();
+    await vi.advanceTimersByTimeAsync(1000);
+    const ws2 = dernier();
+    ws2.ouvrir();
+    ws2.recoit(enBoite(0x85, BOITE));
+    await tick();
+    ws2.recoit(enRefus(ID, 3));
+    await tick();
+    expect(signaux.at(-1)).toEqual({ sorte: "envoi_refuse", boite: B, id: ID, raison: "trame" });
+    expect(ws2.de(0x02).map((m) => hex(m.subarray(1, 17)))).toEqual([ID]);
   });
 
   it("conflit (onglet qui a perdu l'état) : transport arrêté, signalé, plus rien ne part", async () => {
@@ -480,5 +490,87 @@ describe("messagerie/transport", () => {
     expect(ws.de(0x03)).toHaveLength(620);
     await vi.advanceTimersByTimeAsync(4000);
     expect(ws.de(0x03)).toHaveLength(700);
+  });
+
+  // Revue finale, I1 : une file en ordre par boîte (un dépôt à la fois), dépôts étalés sous la
+  // rafale du serveur (10 par seconde, rafale de 30).
+  const idDe = (m: Uint8Array) => hex(m.subarray(1, 17));
+  const boiteDuDepot = (m: Uint8Array, boites: Uint8Array[]) => boites.find((b) => egalOctets(m.subarray(17, 49), ecritureDe(b)))!;
+  const ecritureDe = (b: Uint8Array) => Uint8Array.from({ length: 32 }, (_, i) => b[i % 16]! ^ 0x5a);
+  const egalOctets = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+  it("I1 un_depot_a_la_fois : deux envois gardés, le second ne part qu'après l'accusé du premier", async () => {
+    const id2 = "bb".repeat(16);
+    const { t } = monter([conv([envoi(), envoi(id2, [T2])])]);
+    const ws = await pret(t);
+    expect(ws.de(0x02).map(idDe)).toEqual([ID]);
+    ws.recoit(enAccuse(ID, 1));
+    await tick();
+    expect(ws.de(0x02).map(idDe)).toEqual([ID, id2]);
+  });
+
+  it("I1 ordre_garde_apres_refus_limite : un envoi fait pendant que la boîte attend sa relance ne passe pas devant", async () => {
+    const id2 = "bb".repeat(16);
+    const { t, et } = monter([conv([envoi()])]);
+    const ws = await pret(t);
+    ws.recoit(enRefus(ID, 4));
+    await tick();
+    await et.e.ecrire(B, (c) => ({ ...c!, envois: [...c!.envois, envoi(id2, [T2])] }));
+    await t.envoyer(B, id2);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(ws.de(0x02).map(idDe)).toEqual([ID]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(ws.de(0x02).map(idDe)).toEqual([ID, ID]);
+    ws.recoit(enAccuse(ID, 1));
+    await tick();
+    expect(ws.de(0x02).map(idDe)).toEqual([ID, ID, id2]);
+  });
+
+  it("I1 depots_etales : 40 boîtes à renvoyer, 30 dépôts d'un coup puis 10 par seconde", async () => {
+    const boites = Array.from({ length: 40 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j === 0 ? i : 0x50)));
+    const { t } = monter(boites.map((b, i) => conv([envoi(String(i).padStart(2, "0").repeat(16))], 0, b)));
+    for (const b of boites) t.abonner(hex(b), LECTURE, 0);
+    const ws = dernier();
+    ws.ouvrir();
+    for (const b of boites) ws.recoit(enBoite(0x85, b));
+    await tick();
+    expect(ws.de(0x02)).toHaveLength(30);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ws.de(0x02)).toHaveLength(40);
+  });
+
+  it("I1 ordre_des_rangs : 40 envois sur 20 boîtes, serveur au seau de 30 (10 par seconde) ; dans chaque boîte, rangs dans l'ordre de l'état", async () => {
+    const boites = Array.from({ length: 20 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j === 0 ? i : 0x60)));
+    const ids = boites.map((_, i) => [0, 1].map((k) => (String(i).padStart(2, "0") + k).padEnd(32, "c")));
+    const { t } = monter(boites.map((b, i) => ({ ...conv(ids[i]!.map((id) => envoi(id)), 0, b), ecriture: ecritureDe(b) })));
+    for (const b of boites) t.abonner(hex(b), LECTURE, 0);
+    const ws = dernier();
+    ws.ouvrir();
+    // Faux serveur : seau de 30, 10 jetons par seconde ; accusé avec le rang, sinon refus « limite ».
+    let jetons = 30;
+    let vus = 0;
+    const rangs = new Map<string, string[]>();
+    const servir = () => {
+      for (const m of ws.de(0x02).slice(vus)) {
+        vus++;
+        if (jetons < 1) {
+          ws.recoit(enRefus(idDe(m), 4));
+          continue;
+        }
+        jetons--;
+        const b = hex(boiteDuDepot(m, boites));
+        rangs.set(b, [...(rangs.get(b) ?? []), idDe(m)]);
+        ws.recoit(enAccuse(idDe(m), rangs.get(b)!.length));
+      }
+    };
+    for (const b of boites) ws.recoit(enBoite(0x85, b));
+    for (let s = 0; s < 100; s++) {
+      await tick();
+      servir();
+      await vi.advanceTimersByTimeAsync(100);
+      jetons = Math.min(30, jetons + 1);
+    }
+    expect([...rangs.values()].flat()).toHaveLength(40);
+    for (const [i, b] of boites.entries()) expect(rangs.get(hex(b))).toEqual(ids[i]);
   });
 });

@@ -130,6 +130,13 @@ describe("check-dist.mjs, production", () => {
     expect(checkDist(site({ ...ok, "s.html": S(undefined, "index-a.js"), "assets/index-a.js": "1" }), false, false, ["security.html"])).toContain("s.html : charge le script de l'application d'envoi");
     // Exigence C-3 1 : la page d'ouverture ne charge pas le module du salon.
     expect(checkDist(site({ ...ok, "assets/s-a.js": 'const s="/assets/salon-x.wasm";' }), false, false, ["security.html"]).join("\n")).toMatch(/s\.html : assets\/s-a\.js charge le module du salon/);
+    // Module du salon : seules les pages de l'application (index.html, en.html, app.html) le citent,
+    // même par un import statique d'un autre morceau (rapidité, 14 décembre ; revue finale, T5).
+    const salon = 'const s="/assets/salon-AbCd1234.wasm";';
+    expect(checkDist(site({ ...ok, "assets/index-a.js": 'import"./chunk-b.js";', "assets/chunk-b.js": salon }), false, false, ["security.html"]).join("\n")).not.toMatch(/module du salon/);
+    expect(checkDist(site({ ...ok, "assets/s-a.js": 'import{a as b}from"./chunk-b.js";b();', "assets/chunk-b.js": salon }), false, false, ["security.html"]).join("\n")).toMatch(/s\.html : assets\/chunk-b\.js charge le module du salon/);
+    expect(checkDist(site({ ...ok, "assets/page-a.js": 'import"./chunk-b.js";', "assets/chunk-b.js": salon }), false, false, ["security.html"]).join("\n")).toMatch(/security\.html : assets\/chunk-b\.js charge le module du salon/);
+    expect(checkDist(site({ ...ok, "pdf-frame.js": "shhdrop_salon_wasm" }), false, false, ["security.html"]).join("\n")).toMatch(/pdf-frame\.html : pdf-frame\.js charge le module du salon/);
   });
 
   it("A7 : police ou image hors de assets/ ou sans empreinte → refus (pas de cache long)", () => {

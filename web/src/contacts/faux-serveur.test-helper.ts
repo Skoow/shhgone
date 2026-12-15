@@ -229,8 +229,11 @@ export function onglet(base: Coffre<CoffrePrive>): Coffre<CoffrePrive> {
 
 /** Appareil : sa base du compte et ses verrous. */
 export type Appareil = { idb: ReturnType<typeof fakeIndexedDB>; verrous: LockManager };
-/** `recus` : messages reçus (texte), dans l'ordre ; `declarer` : pseudo que la page dit être le sien (profil). */
-export type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array; appareil: Appareil; etat: Etat; recus: string[]; declarer: (p: string) => void };
+/**
+ * `recus` : messages reçus (texte), dans l'ordre ; `declarer` : pseudo que la page dit être le sien
+ * (profil) ; `avantRecu` : appelé avant de ranger un message reçu (son rejet rejette `recu`).
+ */
+export type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array; appareil: Appareil; etat: Etat; recus: string[]; declarer: (p: string) => void; avantRecu?: () => Promise<void> };
 
 export const H = new Uint8Array(16).fill(7);
 export const nouvelAppareil = (): Appareil => ({ idb: fakeIndexedDB(), verrous: fauxVerrous() });
@@ -250,6 +253,7 @@ export async function etatDe(a: Appareil, journal: string[]): Promise<Etat> {
     },
     ecrire: (b, m) => e.ecrire(b, m),
     fermer: () => e.fermer(),
+    avantEffacer: (f) => e.avantEffacer(f),
   };
 }
 
@@ -259,9 +263,19 @@ export async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<
   const etat = await etatDe(appareil, srv.journal);
   const recus: string[] = [];
   let nom = pseudo;
-  const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir(pseudo), coffre, pseudo: () => nom, etat, recu: (_, b) => recus.push(new TextDecoder().decode(b)) });
-  const x = { c, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik), appareil, etat, recus, declarer: (p: string) => void (nom = p) };
-  await c.inscrireAnnuaire(niveau, code);
+  const x: Compte = { c: undefined as unknown as Contacts, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik), appareil, etat, recus, declarer: (p: string) => void (nom = p) };
+  x.c = await ouvrirContacts({
+    net: srv.net,
+    session: srv.ouvrir(pseudo),
+    coffre,
+    pseudo: () => nom,
+    etat,
+    recu: async (_, b) => {
+      await x.avantRecu?.();
+      recus.push(new TextDecoder().decode(b));
+    },
+  });
+  await x.c.inscrireAnnuaire(niveau, code);
   return x;
 }
 

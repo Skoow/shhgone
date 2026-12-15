@@ -203,7 +203,7 @@ export async function page(n: Net, W: Wasm, compte: Compte, niveau: Niveau = "tr
   if (etat === "autre_onglet") throw new Error("autre_onglet");
   vi.stubGlobal("WebSocket", websocketDe(n.origin));
   const recus: string[] = [];
-  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat, recu: (_, b) => recus.push(new TextDecoder().decode(b)) });
+  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat, recu: async (_, b) => void recus.push(new TextDecoder().decode(b)) });
   await x.inscrireAnnuaire(niveau);
   return { compte, coffre, x, recus, etat, appareil };
 }

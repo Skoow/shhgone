@@ -105,6 +105,10 @@ describe("contacts de bout en bout", () => {
     expect(avant).toHaveLength(1);
     expect(apres).toEqual([]);
     expect(c.coffre.valeur.contacts ?? []).toEqual([]);
+    // a2 puis a3 sont d'autres appareils de A : chacun reprend la conversation avec B par le point,
+    // le précédent s'arrête (« autre_appareil »). La suite se fait sur le dernier ouvert.
+    await vi.waitFor(() => expect([a.x.messagerie().statut(), a2.x.messagerie().statut()]).toEqual(["autre_appareil", "autre_appareil"]), { timeout: 30_000 });
+    a = a3;
   });
 
   it("D « introuvable » : la recherche répond comme pour un pseudo absent ; son QR mène à une demande reçue, preuve du QR valide", async () => {

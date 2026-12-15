@@ -291,8 +291,24 @@ export async function effacerMessagerie(idb: IDBFactory): Promise<void> {
   for (const [cle] of await b.all()) if (cle.startsWith(MESSAGERIE)) await b.del(cle);
 }
 
-/** Déconnexion : la base entière disparaît (session gardée, clé locale, chemin retenu, gen vus, clé de chiffrement). */
+/** Arrêts faits avant l'effacement de la base de `idb` (état de la messagerie ouvert). */
+const avantEffacer = new Map<IDBFactory, Set<() => Promise<void>>>();
+
+/** Inscrit `f`, appelé (et attendu) avant `effacer(idb)` ; rend sa désinscription. */
+export function inscrireAvantEffacer(idb: IDBFactory, f: () => Promise<void>): () => void {
+  const l = avantEffacer.get(idb) ?? new Set();
+  avantEffacer.set(idb, l.add(f));
+  return () => void l.delete(f);
+}
+
+/**
+ * Déconnexion : la base entière disparaît (session gardée, clé locale, chemin retenu, gen vus, clé de
+ * chiffrement), après l'arrêt de ce qui l'écrit encore (sinon une écriture la recréerait sous une clé neuve).
+ */
 export async function effacer(idb: IDBFactory): Promise<void> {
+  const l = avantEffacer.get(idb);
+  avantEffacer.delete(idb);
+  for (const f of l ?? []) await f();
   await base(idb).drop();
 }
 

@@ -119,8 +119,11 @@ export type InvitationQr = { ik: Uint8Array; boite: Uint8Array; secret: Uint8Arr
 export type Recu =
   /** `minuteur` : celui de la trame (`recevoirTrame`), que l'appareil applique : le serveur ne le voit pas ; `null` par `recevoir` (sans trame). */
   | { sorte: "message"; donnees: Uint8Array; minuteur: Minuteur4 | null }
-  /** `notreAbandonne` : le Commit de l'autre est passé avant le nôtre, jeté ; refaire la mise à jour. */
-  | { sorte: "commit"; deNous: boolean; notreAbandonne: boolean }
+  /**
+   * `notreAbandonne` : le Commit de l'autre est passé avant le nôtre, jeté ; refaire la mise à jour.
+   * `externe` : retour par le point (le nôtre ou celui de l'autre) ; son auteur n'a jamais eu l'époque quittée.
+   */
+  | { sorte: "commit"; deNous: boolean; notreAbandonne: boolean; externe: boolean }
   | { sorte: "en_cours" }
   | { sorte: "ignore" };
 /** Brut : instants en bigint (web/src/salon/engine.ts rend des nombres). */
@@ -2032,10 +2035,12 @@ fn recu_js(r: Recu) -> Object {
         Recu::Commit {
             de_nous,
             notre_abandonne,
+            externe,
         } => {
             set(&o, "sorte", "commit");
             set(&o, "deNous", de_nous);
             set(&o, "notreAbandonne", notre_abandonne);
+            set(&o, "externe", externe);
         }
         Recu::EnCours => set(&o, "sorte", "en_cours"),
         Recu::Ignore => set(&o, "sorte", "ignore"),

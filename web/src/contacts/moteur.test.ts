@@ -325,8 +325,8 @@ describe("transport", () => {
     expect(erreur(() => cB.sceller(CONTROLE, cB.envoyer(idB, utf8b("x"))))).toBe("en_tete_invalide");
     const t = cA.sceller(CONTROLE, c);
     expect(t.length).toBeGreaterThan(1);
-    expect(recevoirBloc(cB, 10, t)).toEqual({ sorte: "commit", deNous: false, notreAbandonne: false });
-    expect(recevoirBloc(cA, 10, t)).toEqual({ sorte: "commit", deNous: true, notreAbandonne: false });
+    expect(recevoirBloc(cB, 10, t)).toEqual({ sorte: "commit", deNous: false, notreAbandonne: false, externe: false });
+    expect(recevoirBloc(cA, 10, t)).toEqual({ sorte: "commit", deNous: true, notreAbandonne: false, externe: false });
     expect([cA.epoque(), cB.epoque()]).toEqual([2, 2]);
     expect(lu(cB.recevoirTrame(20, cA.sceller(UN_JOUR, cA.envoyer(idA, utf8b("après")))[0]!))).toBe("après");
     libere(cA, cB, idA, idB);
@@ -396,8 +396,8 @@ describe("transport", () => {
     expect(cB2.epoque()).toBe(2);
     expect(erreur(() => cB2.point(idB2))).toBe("commit_en_cours");
     const t = cB2.sceller(CONTROLE, commit);
-    expect(recevoirBloc(cA, 1, t)).toEqual({ sorte: "commit", deNous: false, notreAbandonne: false });
-    expect(recevoirBloc(cB2, 1, t)).toEqual({ sorte: "commit", deNous: true, notreAbandonne: false });
+    expect(recevoirBloc(cA, 1, t)).toEqual({ sorte: "commit", deNous: false, notreAbandonne: false, externe: true });
+    expect(recevoirBloc(cB2, 1, t)).toEqual({ sorte: "commit", deNous: true, notreAbandonne: false, externe: true });
     expect(cB2.point(idB2).length).toBe(65_536);
     expect(lu(cA.recevoir(cB2.envoyer(idB2, utf8b("de retour"))))).toBe("de retour");
     expect(lu(cB2.recevoir(cA.envoyer(idA, utf8b("bienvenue"))))).toBe("bienvenue");

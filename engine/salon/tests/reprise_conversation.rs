@@ -16,10 +16,23 @@ const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_
 const DE_NOUS: Recu = Recu::Commit {
     de_nous: true,
     notre_abandonne: false,
+    externe: false,
 };
 const DE_L_AUTRE: Recu = Recu::Commit {
     de_nous: false,
     notre_abandonne: false,
+    externe: false,
+};
+/// Écho de notre retour, et retour de l'autre (commit externe).
+const RETOUR_DE_NOUS: Recu = Recu::Commit {
+    de_nous: true,
+    notre_abandonne: false,
+    externe: true,
+};
+const RETOUR_DE_L_AUTRE: Recu = Recu::Commit {
+    de_nous: false,
+    notre_abandonne: false,
+    externe: true,
 };
 
 fn cle(n: u8) -> CleIdentite {
@@ -48,6 +61,12 @@ fn deux() -> (IdentiteCompte, IdentiteCompte, Conversation, Conversation) {
 fn appliquer(auteur: &mut Conversation, autre: &mut Conversation, c: &[u8]) {
     assert_eq!(auteur.recevoir(c), Ok(DE_NOUS));
     assert_eq!(autre.recevoir(c), Ok(DE_L_AUTRE));
+}
+
+/// Commit externe `c` de `auteur` (retour), appliqué des deux côtés.
+fn revenu(auteur: &mut Conversation, autre: &mut Conversation, c: &[u8]) {
+    assert_eq!(auteur.recevoir(c), Ok(RETOUR_DE_NOUS));
+    assert_eq!(autre.recevoir(c), Ok(RETOUR_DE_L_AUTRE));
 }
 
 fn echange(a: &IdentiteCompte, b: &IdentiteCompte, ca: &mut Conversation, cb: &mut Conversation) {
@@ -124,7 +143,8 @@ fn export_commit_en_attente() {
         ca3.recevoir(&c_b),
         Ok(Recu::Commit {
             de_nous: false,
-            notre_abandonne: true
+            notre_abandonne: true,
+            externe: false
         })
     );
     echange(&a, &b, &mut ca3, &mut cb);
@@ -287,7 +307,7 @@ fn retour_par_point() {
             ca2.recevoir_trame(rang, x).unwrap(),
         );
     }
-    assert_eq!(dernier, (DE_L_AUTRE, DE_NOUS));
+    assert_eq!(dernier, (RETOUR_DE_L_AUTRE, RETOUR_DE_NOUS));
     assert_eq!(cb.epoque(), 3);
     assert_eq!(cb.ik_autre(), &cle(1).ik());
     echange(&a, &b, &mut ca2, &mut cb);
@@ -302,7 +322,7 @@ fn retour_par_point() {
     let (r, commit) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
     let mut r = relu(&r);
     assert_eq!(r.mettre_a_jour(&a), Err(Error::CommitEnCours));
-    appliquer(&mut r, &mut cb, &commit);
+    revenu(&mut r, &mut cb, &commit);
     echange(&a, &b, &mut r, &mut cb);
 }
 
@@ -323,8 +343,56 @@ fn retour_perdu_recommence() {
     assert_eq!(cb.recevoir(&retour), Ok(Recu::Ignore));
     let p = cb.point(&b).unwrap();
     let (mut ca3, retour) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
-    appliquer(&mut ca3, &mut cb, &retour);
+    revenu(&mut ca3, &mut cb, &retour);
     echange(&a, &b, &mut ca3, &mut cb);
+}
+
+/// Message de B chiffré à l'époque que le retour de A quitte (B hors ligne, ou déposé entre la
+/// lecture du point et le commit externe) : A n'a jamais eu cette époque, il l'ignore. B voit un
+/// commit externe (`externe`), rechiffre son message à la nouvelle époque, A le lit.
+#[test]
+fn retour_message_de_l_epoque_quittee_rechiffre() {
+    let (a, b, ca, mut cb) = deux();
+    let s_conv = *ca.s_conv();
+    drop(ca);
+    let p = cb.point(&b).unwrap();
+    let vieux = cb.envoyer(&b, b"hors ligne").unwrap();
+    let (mut ca2, retour) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
+    revenu(&mut ca2, &mut cb, &retour);
+    assert_eq!(ca2.recevoir(&vieux), Ok(Recu::Ignore));
+    let m = cb.envoyer(&b, b"hors ligne").unwrap();
+    assert_eq!(ca2.recevoir(&m), Ok(msg(b"hors ligne")));
+    echange(&a, &b, &mut ca2, &mut cb);
+}
+
+/// Commit de l'autre manqué : ses messages suivants sont d'une époque à venir (`EpoquePerdue`),
+/// jamais ignorés en silence.
+#[test]
+fn commit_manque_epoque_perdue() {
+    let (a, b, mut ca, mut cb) = deux();
+    let c = cb.mettre_a_jour(&b).unwrap();
+    assert_eq!(cb.recevoir(&c), Ok(DE_NOUS));
+    let m = cb.envoyer(&b, b"apres").unwrap();
+    assert_eq!(ca.recevoir(&m), Err(Error::EpoquePerdue));
+    let c2 = cb.mettre_a_jour(&b).unwrap();
+    assert_eq!(cb.recevoir(&c2), Ok(DE_NOUS));
+    assert_eq!(ca.recevoir(&c2), Err(Error::EpoquePerdue));
+    let _ = a;
+}
+
+/// Autre appareil du même compte (même identité d'appareil, gardée au coffre) revenu par le
+/// point : son commit externe retire notre feuille. `AutreAppareil`, état inchangé ; l'autre
+/// membre l'applique comme un retour.
+#[test]
+fn retour_d_un_autre_appareil() {
+    let (a, b, mut ca, mut cb) = deux();
+    let s_conv = *ca.s_conv();
+    let p = cb.point(&b).unwrap();
+    let (mut ca2, retour) = revenir(&a, &s_conv, &cle(2).ik(), &p).unwrap();
+    assert_eq!(ca.recevoir(&retour), Err(Error::AutreAppareil));
+    assert_eq!(ca.epoque(), 1);
+    revenu(&mut ca2, &mut cb, &retour);
+    echange(&a, &b, &mut ca2, &mut cb);
 }
 
 #[test]

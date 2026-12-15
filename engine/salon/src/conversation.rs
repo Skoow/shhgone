@@ -283,10 +283,13 @@ pub enum Recu {
         minuteur: Option<Minuteur>,
     },
     /// Commit appliqué : le nôtre (`de_nous`) ou celui de l'autre ; `notre_abandonne` : le leur
-    /// est passé avant notre Commit en attente, jeté (l'appelant refait sa mise à jour).
+    /// est passé avant notre Commit en attente, jeté (l'appelant refait sa mise à jour) ;
+    /// `externe` : un retour par le point (commit externe, le nôtre ou celui de l'autre), dont
+    /// l'auteur n'a jamais eu les secrets de l'époque quittée.
     Commit {
         de_nous: bool,
         notre_abandonne: bool,
+        externe: bool,
     },
     /// Morceau d'un message pas encore entier.
     EnCours,
@@ -697,9 +700,12 @@ impl Conversation {
     /// Commit de l'autre membre : appliqué s'il ne porte aucune proposition et que sa nouvelle
     /// feuille est certifiée par la même `IK` (`CommitRefuse`, `CertificatInvalide`) ; s'il
     /// passe avant notre Commit en attente, celui-ci est jeté. Commit externe (retour de
-    /// l'autre, `revenir`) : seulement s'il retire sa seule ancienne feuille, de la même `IK`.
-    /// Commit d'une époque passée, message applicatif de plus d'une époque de retard, rejoué ou
-    /// de nous : `Ignore`. Proposition, autre groupe, autre message en clair : `MlsInvalide`.
+    /// l'autre, `revenir`) : seulement s'il retire sa seule ancienne feuille, de la même `IK` ;
+    /// s'il retire la nôtre au profit d'un autre appareil de notre compte : `AutreAppareil`.
+    /// Commit d'une époque passée, message applicatif de plus d'une époque de retard ou d'une
+    /// époque passée illisible, rejoué ou de nous : `Ignore`. Message d'une époque à venir
+    /// (Commit manqué) : `EpoquePerdue`. Proposition, autre groupe, autre message en clair :
+    /// `MlsInvalide`.
     pub fn recevoir(&mut self, mls: &[u8]) -> Result<Recu> {
         if let Some(h) = self.retour {
             return self.recevoir_avant_retour(h, mls);
@@ -712,6 +718,7 @@ impl Conversation {
             return Ok(Recu::Commit {
                 de_nous: true,
                 notre_abandonne: false,
+                externe: false,
             });
         }
         let protocole = match lire_mls(mls)? {
@@ -741,6 +748,9 @@ impl Conversation {
             Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
                 MessageDecryptionError::SecretTreeError(SecretTreeError::SecretReuseError),
             ))) => return Ok(Recu::Ignore),
+            // Message de l'époque passée illisible (époque quittée par notre retour, jamais
+            // eue ; clés déjà effacées) : trop ancien, comme ceux de plus d'une époque de retard.
+            Err(_) if epoque < courante => return Ok(Recu::Ignore),
             Err(e) => return Err(erreur_reception(e)),
         };
         let externe = matches!(traite.sender(), Sender::NewMemberCommit);
@@ -767,6 +777,7 @@ impl Conversation {
             return Ok(Recu::Commit {
                 de_nous: true,
                 notre_abandonne: false,
+                externe: true,
             });
         }
         let protocole = match lire_mls(mls)? {
@@ -786,14 +797,17 @@ impl Conversation {
     }
 
     /// Commit de mise à jour : aucune proposition. Commit externe : son `ExternalInit` et le
-    /// retrait d'une seule feuille, pas la nôtre (le groupe reste à deux).
+    /// retrait d'une seule feuille (le groupe reste à deux) ; la nôtre, par une feuille certifiée
+    /// par notre `IK` : autre appareil du même compte (`AutreAppareil`, rien n'est appliqué).
     fn appliquer(&mut self, sc: StagedCommit, externe: bool) -> Result<Recu> {
-        let mut retraits = 0;
+        let nous = self.groupe.own_leaf_index();
+        let (mut retraits, mut nous_retire) = (0, false);
         for p in sc.queued_proposals() {
             match p.proposal() {
                 Proposal::ExternalInit(_) if externe => {}
-                Proposal::Remove(r) if externe && r.removed() != self.groupe.own_leaf_index() => {
-                    retraits += 1
+                Proposal::Remove(r) if externe => {
+                    retraits += 1;
+                    nous_retire |= r.removed() == nous;
                 }
                 _ => return Err(Error::CommitRefuse),
             }
@@ -801,16 +815,19 @@ impl Conversation {
         if externe && retraits != 1 {
             return Err(Error::CommitRefuse);
         }
+        let ik = if nous_retire {
+            let f = self.groupe.own_leaf_node().ok_or(Error::NonMembre)?;
+            *lire_credential_compte(f.credential(), f.signature_key().as_slice())?.ik()
+        } else {
+            *self.autre.ik()
+        };
         let autre = sc
             .update_path_leaf_node()
-            .map(|f| {
-                certificat_attendu(
-                    f.credential(),
-                    f.signature_key().as_slice(),
-                    self.autre.ik(),
-                )
-            })
+            .map(|f| certificat_attendu(f.credential(), f.signature_key().as_slice(), &ik))
             .transpose()?;
+        if nous_retire {
+            return Err(Error::AutreAppareil);
+        }
         let notre_abandonne = self.commit_en_attente.take().is_some();
         if notre_abandonne {
             self.groupe
@@ -826,6 +843,7 @@ impl Conversation {
         Ok(Recu::Commit {
             de_nous: false,
             notre_abandonne,
+            externe,
         })
     }
 
@@ -1048,14 +1066,16 @@ mod tests {
             ca.recevoir(&notre),
             Ok(Recu::Commit {
                 de_nous: true,
-                notre_abandonne: false
+                notre_abandonne: false,
+                externe: false
             })
         );
         assert_eq!(
             cb.recevoir(&notre),
             Ok(Recu::Commit {
                 de_nous: false,
-                notre_abandonne: false
+                notre_abandonne: false,
+                externe: false
             })
         );
         // Autre clé d'appareil, même IK : acceptée, et le certificat de l'autre suit.
@@ -1086,7 +1106,8 @@ mod tests {
             ca.recevoir(&c),
             Ok(Recu::Commit {
                 de_nous: false,
-                notre_abandonne: false
+                notre_abandonne: false,
+                externe: false
             })
         );
         assert_eq!(ca.epoque(), 3);

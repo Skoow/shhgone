@@ -244,6 +244,9 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(await C.x.suggerer(PSEUDO_D.slice(0, 5))).toEqual([PSEUDO_D]);
     expect(await C.x.chercher(PSEUDO_D)).not.toBeNull();
     const ficheD = (await C.x.chercherQr(D.x.monQr()))!;
+    // Témoin du coffre : écritures du coffre privé de C (sa session) faites par la demande.
+    etat.avantDemande = log.length;
+    etat.sessionC = C.compte.session;
     await C.x.envoyerDemande(ficheD, MESSAGE);
     const [recue] = await D.x.releverDemandes();
     expect(recue).toMatchObject({ message: MESSAGE, qr: true, pseudo: PSEUDO_C });
@@ -493,7 +496,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     // (jamaisRecus, fouillé dans chaque corps, coffre privé chiffré compris) ; le coffre a bien été
     // envoyé après l'écriture de la conversation.
     expect(findIn(Buffer.from(new TextDecoder().decode(priveEnJson(etat.coffreC))), contacts.filter((x) => x.label === "S_conv de C et D"))).toEqual(["S_conv de C et D"]);
-    expect(log.filter((r) => r.method === "PUT" && r.url.endsWith("/api/account/vault/private")).length).toBeGreaterThan(2);
+    const coffreC = log.slice(etat.avantDemande).filter((r) => r.method === "PUT" && r.url.endsWith("/api/account/vault/private") && r.headers.some(([k, v]) => k === "x-shh-session" && v === etat.sessionC));
+    expect(coffreC.length).toBeGreaterThan(0);
   });
 
   it("passkeys, sessions et export : libellés chiffrés, aucun AAGUID, session par la clé marquée", () => {

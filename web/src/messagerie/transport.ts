@@ -6,13 +6,17 @@
 //   (4007), les suivantes sont signalées refusées.
 // - Boîte relue jusqu'à `0x85`, puis `aJour` attendu, puis seulement renvoi des envois restants
 //   (relus dans l'état gardé : rien ne part qui n'y soit d'abord écrit).
+// - Une file en ordre par boîte : un seul dépôt à la fois, le premier envoi gardé ; le suivant
+//   part à l'accusé (un commit externe passe ainsi toujours avant les messages rechiffrés qui le
+//   suivent). Dépôts étalés comme le seau du serveur (10 par seconde, rafale 30).
 // - Trame reçue (taille exacte, sinon connexion coupée) : rang 0 (volatile) ou ≤ curseur ignoré ;
 //   identique à une trame d'un envoi → envoi retiré (état écrit) ; `recevoir` attendu (état
 //   écrit) ; puis acquittement du dernier rang du lot (20 par seconde, rafale 600, comme le
 //   serveur, qui ignore le surplus). `recevoir` rejeté : rien d'acquitté, connexion coupée, la
 //   boîte est relue depuis son curseur après l'attente.
-// - Accusé (`0x82`) → envoi retiré ; refus « boîte pleine » ou « limite » → renvoi plus tard ;
-//   refus « boîte » ou « trame » → signalé.
+// - Accusé (`0x82`) → envoi retiré, dépôt suivant ; refus « boîte pleine » ou « limite » → boîte
+//   suspendue, même envoi redéposé plus tard ; refus « boîte » ou « trame » → signalé, boîte
+//   suspendue jusqu'au rattrapage suivant.
 // - Coupure : reconnexion après 1 s doublée jusqu'à 60 s, remise à 1 s après 60 s de connexion.
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../account/api";
@@ -27,7 +31,7 @@ export type EtatEnvoi = "envoi" | "depose" | "pas_encore_remis";
 
 export type Deps = {
   net: Net;
-  etat: Etat;
+  etat: Pick<Etat, "conversations" | "ecrire">;
   /**
    * Trame de rang > curseur. Résolue quand l'état (MLS et curseur) est écrit, trame illisible ou
    * hostile (`en_tete_invalide`…) comprise : son curseur est écrit aussi. Rejetée seulement si une
@@ -64,6 +68,7 @@ const LOT = 64, MAX_ABONNEMENTS = 1024;
 const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 60_000;
 const REMIS_MS = 10_000, RELANCE_PLEINE_MS = 60_000, RELANCE_LIMITE_MS = 1000;
 const LU_PAR_S = 20, LU_RAFALE = 600;
+const DEPOT_PAR_S = 10, DEPOT_RAFALE = 30;
 
 type Message = { gen: number; m: Uint8Array };
 type Boite = {
@@ -79,6 +84,10 @@ type Boite = {
   /** Rang à acquitter, et dernier rang acquitté sur cette connexion. */
   aAcquitter: number;
   acquis: number;
+  /** Envoi déposé, ni accusé ni refusé ; boîte suspendue (relance, ou refus jusqu'au rattrapage). */
+  enVol: string | null;
+  relance: ReturnType<typeof setTimeout> | undefined;
+  bloquee: boolean;
 };
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -100,6 +109,20 @@ function message(t: number, ...p: (Uint8Array | number[])[]): Bytes {
   }
   return m;
 }
+/** Seau de jetons : `prendre()` vrai s'il en reste un (rempli de `parS` par seconde, `rafale` au plus). */
+function seau(parS: number, rafale: number): () => boolean {
+  let jetons = rafale;
+  let t0 = Date.now();
+  return () => {
+    const t = Date.now();
+    jetons = Math.min(rafale, jetons + ((t - t0) * parS) / 1000);
+    t0 = t;
+    if (jetons < 1) return false;
+    jetons--;
+    return true;
+  };
+}
+
 function enU64(n: number): Uint8Array {
   const b = new Uint8Array(8);
   new DataView(b.buffer).setBigUint64(0, BigInt(n));
@@ -110,8 +133,10 @@ export function ouvrirTransport(d: Deps): Transport {
   const boites = new Map<string, Boite>();
   /** Boîte de chaque dépôt envoyé (accusé, refus). */
   const enVol = new Map<string, string>();
-  const relances = new Map<string, ReturnType<typeof setTimeout>>();
   const aAcquitter = new Set<Boite>();
+  const aDeposer = new Set<Boite>();
+  const jetonLu = seau(LU_PAR_S, LU_RAFALE);
+  const jetonDepot = seau(DEPOT_PAR_S, DEPOT_RAFALE);
   let ws: WebSocket | null = null;
   let gen = 0;
   let abonnements = 0;
@@ -119,8 +144,7 @@ export function ouvrirTransport(d: Deps): Transport {
   let reconnexion: ReturnType<typeof setTimeout> | undefined;
   let stable: ReturnType<typeof setTimeout> | undefined;
   let minuteurLu: ReturnType<typeof setTimeout> | undefined;
-  let jetons = LU_RAFALE;
-  let recharge = Date.now();
+  let minuteurDepot: ReturnType<typeof setTimeout> | undefined;
   let fin: "ferme" | "autre_onglet" | null = null;
 
   const ouvert = () => ws !== null && ws.readyState === WebSocket.OPEN;
@@ -234,14 +258,26 @@ export function ouvrirTransport(d: Deps): Transport {
         b.aAcquitter = rang;
         return;
       }
-      case ACCUSE:
-        enVol.delete(hex(m.subarray(1, 17)));
-        return retirer(b.hex, hex(m.subarray(1, 17)));
+      case ACCUSE: {
+        const id = hex(m.subarray(1, 17));
+        enVol.delete(id);
+        await retirer(b.hex, id);
+        if (b.enVol === id) {
+          b.enVol = null;
+          pousser(b);
+        }
+        return;
+      }
       case REFUS: {
         const id = hex(m.subarray(1, 17));
         enVol.delete(id);
-        if (m[17] === REFUS_PLEINE || m[17] === REFUS_LIMITE) relancer(b, id, m[17] === REFUS_PLEINE ? RELANCE_PLEINE_MS : RELANCE_LIMITE_MS);
-        else if (m[17] === REFUS_BOITE || m[17] === REFUS_TRAME) await d.signaler({ sorte: "envoi_refuse", boite: b.hex, id, raison: m[17] === REFUS_BOITE ? "boite" : "trame" });
+        if (b.enVol !== id) return;
+        b.enVol = null;
+        if (m[17] === REFUS_PLEINE || m[17] === REFUS_LIMITE) suspendre(b, m[17] === REFUS_PLEINE ? RELANCE_PLEINE_MS : RELANCE_LIMITE_MS);
+        else {
+          b.bloquee = true;
+          await d.signaler({ sorte: "envoi_refuse", boite: b.hex, id, raison: m[17] === REFUS_BOITE ? "boite" : "trame" });
+        }
         return;
       }
       case REFUSE:
@@ -254,47 +290,56 @@ export function ouvrirTransport(d: Deps): Transport {
         if (g !== gen || fin) return;
         b.pret = gen;
         b.aAcquitter = Math.max(b.aAcquitter, b.curseur);
-        for (const e of d.etat.conversations.get(b.hex)?.envois ?? []) deposer(b, e);
+        b.enVol = null;
+        b.bloquee = false;
+        clearTimeout(b.relance);
+        b.relance = undefined;
+        pousser(b);
     }
   }
 
   async function retirer(boite: string, id: string) {
-    clearTimeout(relances.get(id));
-    relances.delete(id);
     if (envoiDe(boite, id)) await d.etat.ecrire(boite, (c) => ({ ...c!, envois: c!.envois.filter((e) => e.id !== id) }));
   }
 
-  function relancer(b: Boite, id: string, ms: number) {
-    clearTimeout(relances.get(id));
-    relances.set(
-      id,
-      setTimeout(() => {
-        relances.delete(id);
-        const e = envoiDe(b.hex, id);
-        if (e) deposer(b, e);
-      }, ms),
-    );
+  function suspendre(b: Boite, ms: number) {
+    b.relance = setTimeout(() => {
+      b.relance = undefined;
+      pousser(b);
+    }, ms);
   }
 
-  function deposer(b: Boite, e: Envoi) {
-    if (!ouvert() || b.pret !== gen) return;
+  /** Dépose le premier envoi gardé de `b`, si rien n'y est en vol ni suspendu (sinon : à l'accusé, à la relance). */
+  function pousser(b: Boite) {
+    const e = d.etat.conversations.get(b.hex)?.envois[0];
+    if (!e || !ouvert() || b.pret !== gen || b.enVol !== null || b.relance !== undefined || b.bloquee) return;
+    if (!jetonDepot()) {
+      aDeposer.add(b);
+      minuteurDepot ??= setTimeout(() => {
+        minuteurDepot = undefined;
+        const l = [...aDeposer];
+        aDeposer.clear();
+        for (const x of l) pousser(x);
+      }, 1000 / DEPOT_PAR_S);
+      return;
+    }
     const c = d.etat.conversations.get(b.hex)!;
     ws!.send(message(DEPOSER, deHex(e.id), c.ecriture, [e.trames.length], ...e.trames));
+    b.enVol = e.id;
     enVol.set(e.id, b.hex);
   }
 
   function acquitter() {
     if (!ouvert()) return;
-    const t = Date.now();
-    jetons = Math.min(LU_RAFALE, jetons + ((t - recharge) * LU_PAR_S) / 1000);
-    recharge = t;
     for (const b of aAcquitter) {
-      if (jetons < 1) break;
+      if (b.aAcquitter <= b.acquis || b.abonnee !== gen) {
+        aAcquitter.delete(b);
+        continue;
+      }
+      if (!jetonLu()) break;
       aAcquitter.delete(b);
-      if (b.aAcquitter <= b.acquis || b.abonnee !== gen) continue;
       ws!.send(message(LU, b.octets, b.lecture, enU64(b.aAcquitter)));
       b.acquis = b.aAcquitter;
-      jetons--;
     }
     if (aAcquitter.size > 0 && minuteurLu === undefined)
       minuteurLu = setTimeout(() => {
@@ -306,7 +351,7 @@ export function ouvrirTransport(d: Deps): Transport {
   function arreter(r: "ferme" | "autre_onglet") {
     if (fin) return;
     fin = r;
-    for (const t of [reconnexion, stable, minuteurLu, ...relances.values()]) clearTimeout(t);
+    for (const t of [reconnexion, stable, minuteurLu, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
     const s = ws;
     ws = null;
     s?.close(1000);
@@ -325,7 +370,7 @@ export function ouvrirTransport(d: Deps): Transport {
         if (ws) renouveler();
         return;
       }
-      const b: Boite = { hex: boite, octets: deHex(boite), lecture, curseur: depuis, file: [], occupe: false, abonnee: 0, pret: 0, aAcquitter: 0, acquis: 0 };
+      const b: Boite = { hex: boite, octets: deHex(boite), lecture, curseur: depuis, file: [], occupe: false, abonnee: 0, pret: 0, aAcquitter: 0, acquis: 0, enVol: null, relance: undefined, bloquee: false };
       boites.set(boite, b);
       if (ws) abonnerSur([b]);
       else if (reconnexion === undefined) connecter();
@@ -336,7 +381,7 @@ export function ouvrirTransport(d: Deps): Transport {
       if (!e) throw new Error("envoi_absent");
       const b = boites.get(boite);
       if (!b) throw new Error("non_abonne");
-      deposer(b, e);
+      pousser(b);
     },
     lu(boite, rang) {
       const b = boites.get(boite);

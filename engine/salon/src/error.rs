@@ -97,6 +97,10 @@ pub enum Error {
     /// KeyPackage ou Welcome d'une autre suite MLS que 0x004E (rétrogradation), refusé avant
     /// toute autre vérification.
     SuiteRefusee,
+    /// Conversation : commit externe d'un autre appareil du même compte (même clé d'appareil,
+    /// revenu par le point) qui retire notre feuille ; refusé, l'état ne change pas. Cet appareil
+    /// n'est plus dans la conversation tant qu'il n'y revient pas lui-même.
+    AutreAppareil,
     /// Point de reprise `SHP1` illisible : taille, marque, autre boîte, octet changé, bourrage, ou
     /// GroupInfo d'une autre époque que celle en clair. Aucun détail sur la cause.
     PointInvalide,
@@ -139,6 +143,7 @@ impl fmt::Display for Error {
             Error::EntreeInvalide => "entree_invalide",
             Error::CleJetonsInvalide => "cle_jetons_invalide",
             Error::SuiteRefusee => "suite_refusee",
+            Error::AutreAppareil => "autre_appareil",
             Error::PointInvalide => "point_invalide",
         })
     }

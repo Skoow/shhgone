@@ -28,6 +28,7 @@ const conv = (x = 1): ConvGardee => ({
   pseudo: "bob",
   profil: true,
   retenus: [{ id: "11".repeat(16), trames: [octets(4140, 0x74)], depuis: 1_700_000_000_003, epoque: 5, clair: CLAIR, minuteur: 1 }],
+  recents: [{ id: "33".repeat(16), trames: [], depuis: 1_700_000_000_004, epoque: 5, clair: CLAIR, minuteur: 3 }],
   vus: ["22".repeat(16)],
 });
 const cleDe = (c: ConvGardee) => Buffer.from(c.boite).toString("hex");
@@ -172,6 +173,21 @@ describe("messagerie/etat", () => {
     await effacer(idb);
     const b = await ouvrir(idb, fauxVerrous());
     expect(b.appareil.identite).toBeNull();
+    expect(b.conversations.size).toBe(0);
+  });
+
+  it("deconnexion_avec_etat_ouvert : « Se déconnecter » efface la base pendant une écriture ; l'état est fermé d'abord, rien ne revient sur le disque, verrou rendu", async () => {
+    const idb = fakeIndexedDB();
+    const v = fauxVerrous();
+    const a = await ouvrir(idb, v);
+    await a.ecrire(cleDe(conv(1)), () => conv(1));
+    const enCours = a.ecrire(cleDe(conv(2)), () => conv(2)).catch((e: Error) => e.message);
+    await effacer(idb);
+    await enCours;
+    await expect(a.ecrire(cleDe(conv(3)), () => conv(3))).rejects.toThrow("conflit");
+    await new Promise((r) => setTimeout(r, 0));
+    expect([...entrees(idb).keys()]).toEqual([]);
+    const b = await ouvrir(idb, v);
     expect(b.conversations.size).toBe(0);
   });
 });

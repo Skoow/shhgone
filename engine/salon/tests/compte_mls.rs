@@ -336,10 +336,12 @@ fn deux() -> (IdentiteCompte, IdentiteCompte, Conversation, Conversation) {
 const DE_NOUS: Recu = Recu::Commit {
     de_nous: true,
     notre_abandonne: false,
+    externe: false,
 };
 const DE_L_AUTRE: Recu = Recu::Commit {
     de_nous: false,
     notre_abandonne: false,
+    externe: false,
 };
 
 /// Le Commit `c` relu par son auteur puis reçu par l'autre (ordre de la boîte).
@@ -405,7 +407,8 @@ fn commits_croises_premier_gagne() {
         cb.recevoir(&c_a),
         Ok(Recu::Commit {
             de_nous: false,
-            notre_abandonne: true
+            notre_abandonne: true,
+            externe: false
         })
     );
     // Le nôtre, relu après coup : d'une époque passée.

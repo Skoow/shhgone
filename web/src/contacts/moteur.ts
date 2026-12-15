@@ -10,7 +10,7 @@
 //   `demande_invalide`, `cle_demandes_invalide`, `entree_invalide`, `invitation_invalide`,
 //   `texte_invalide`, `lien_interdit`, `texte_trop_long`, `trop_grand`, `cle_jetons_invalide`,
 //   `mls_invalide`, `non_membre`, `suite_refusee`, `commit_refuse`, `epoque_perdue`, `commit_en_cours`,
-//   `entree_perdue`, `etat_illisible`, `point_invalide`, `trame_corrompue`, `en_tete_invalide`) ou `argument_invalide`
+//   `entree_perdue`, `autre_appareil`, `etat_illisible`, `point_invalide`, `trame_corrompue`, `en_tete_invalide`) ou `argument_invalide`
 //   (taille fausse, jour hors de 0 à 2^32 − 1, mauvais type : jamais tronqué ni arrondi) ;
 // - SECRETS : la graine d'identité (32 octets, coffre privé, champ `identite`), `s_boite` (champ
 //   `boite`) et le secret du QR (champ `qr`) entrent par copie, effacée dans le module ; seule
