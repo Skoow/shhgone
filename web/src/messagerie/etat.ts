@@ -1,0 +1,204 @@
+// État de la messagerie gardé sur l'appareil (plan du transport, tâche 8 ; décisions 10, 16, 23,
+// 28) : identité d'appareil exportée (avec les clés privées de ses KeyPackages), KeyPackages pas
+// encore publiés, empreintes des demandes vues et, par conversation, ce que le transport relit
+// pour déposer et se réabonner (boîte, jetons d'écriture et de lecture), l'état MLS exporté, le
+// curseur et la boîte d'envoi. Chiffré dans la base du compte (account/persist.ts, clés
+// `messagerie/…`), relu à l'ouverture, réécrit d'un bloc par conversation.
+//
+// Un seul onglet tient la messagerie (Web Locks `shhgone-messagerie`) ; chaque écriture est
+// conditionnelle à la version lue : un onglet gelé qui reprend après avoir perdu le verrou voit sa
+// première écriture sur une clé changée refusée (`conflit`), puis toutes les suivantes. Rien
+// n'est envoyé avant que l'écriture qui le précède soit faite (invariant « gardé avant envoyé »).
+//
+// Chaque enregistrement porte l'empreinte du compte : celui d'un autre compte (changé sans « Se
+// déconnecter ») est effacé à l'ouverture. Un enregistrement illisible est absent (la conversation
+// revient par le coffre privé) mais sa version reste, pour le réécrire.
+// SECRETS en mémoire : l'identité, l'état MLS (qui contient `S_conv`) et le clair des envois, comme
+// le coffre ouvert ; une chaîne JSON le temps du chiffrement (une chaîne JavaScript ne s'efface pas).
+import { ecrireMessagerie, effacerMessagerie, lireMessagerie } from "../account/persist";
+import { b64u, unb64u, utf8 } from "../engine/pure";
+
+type Bytes = Uint8Array<ArrayBuffer>;
+type Obj = Record<string, unknown>;
+
+/** Envoi de la boîte d'envoi : `clair` : le message, null pour un Commit (décision 23) ; `depuis` : mise en boîte (ms). */
+export type Envoi = { id: string; trames: Uint8Array[]; depuis: number; epoque: number; clair: Uint8Array | null };
+export type ConvGardee = {
+  ikAutre: Uint8Array;
+  boite: Uint8Array;
+  ecriture: Uint8Array;
+  lecture: Uint8Array;
+  /** État MLS exporté (SECRET). */
+  mls: Uint8Array;
+  curseur: number;
+  envois: Envoi[];
+  accepte: boolean;
+};
+/** `kps` : KeyPackages faits mais pas encore publiés ; `vues` : empreintes (hex) des demandes vues. */
+export type Appareil = { identite: Uint8Array | null; kps: Uint8Array[]; vues: string[] };
+
+export type Etat = {
+  readonly appareil: Readonly<Appareil>;
+  /** Par boîte (hex). */
+  readonly conversations: ReadonlyMap<string, ConvGardee>;
+  /** Écritures rangées l'une après l'autre ; refus : `conflit` (et toutes les suivantes, comme après `fermer`). */
+  ecrireAppareil(maj: (a: Appareil) => Appareil): Promise<void>;
+  ecrire(boite: string, maj: (c: ConvGardee | undefined) => ConvGardee): Promise<void>;
+  /** Rend le verrou. */
+  fermer(): void;
+};
+
+const VERROU = "shhgone-messagerie";
+const APPAREIL = "messagerie/appareil";
+const CONV = "messagerie/conv/";
+
+const o = (x: Uint8Array) => b64u(x as Bytes);
+function oc(v: unknown): Uint8Array {
+  if (typeof v !== "string") throw new Error();
+  return unb64u(v);
+}
+function entier(v: unknown): number {
+  if (!Number.isSafeInteger(v) || (v as number) < 0) throw new Error();
+  return v as number;
+}
+function liste(v: unknown): unknown[] {
+  if (!Array.isArray(v)) throw new Error();
+  return v;
+}
+
+const enAppareil = (a: Appareil): Obj => ({ identite: a.identite === null ? null : o(a.identite), kps: a.kps.map(o), vues: a.vues });
+function deAppareil(j: Obj): Appareil {
+  const vues = liste(j.vues).map((v) => {
+    if (typeof v !== "string") throw new Error();
+    return v;
+  });
+  return { identite: j.identite === null ? null : oc(j.identite), kps: liste(j.kps).map(oc), vues };
+}
+
+const enConv = (c: ConvGardee): Obj => ({
+  ik_autre: o(c.ikAutre),
+  boite: o(c.boite),
+  ecriture: o(c.ecriture),
+  lecture: o(c.lecture),
+  mls: o(c.mls),
+  curseur: c.curseur,
+  envois: c.envois.map((e) => ({ id: e.id, trames: e.trames.map(o), depuis: e.depuis, epoque: e.epoque, clair: e.clair === null ? null : o(e.clair) })),
+  accepte: c.accepte,
+});
+function deConv(j: Obj): ConvGardee {
+  if (typeof j.accepte !== "boolean") throw new Error();
+  const envois = liste(j.envois).map((x): Envoi => {
+    const e = x as Obj;
+    if (typeof e.id !== "string") throw new Error();
+    return { id: e.id, trames: liste(e.trames).map(oc), depuis: entier(e.depuis), epoque: entier(e.epoque), clair: e.clair === null ? null : oc(e.clair) };
+  });
+  return { ikAutre: oc(j.ik_autre), boite: oc(j.boite), ecriture: oc(j.ecriture), lecture: oc(j.lecture), mls: oc(j.mls), curseur: entier(j.curseur), envois, accepte: j.accepte };
+}
+
+/** Empreinte du compte h (jamais h lui-même). */
+async function empreinte(h: Uint8Array): Promise<string> {
+  const e = utf8("shhgone/v1/appareil/compte");
+  const m = new Uint8Array(e.length + h.length);
+  m.set(e);
+  m.set(h, e.length);
+  return o(new Uint8Array(await crypto.subtle.digest("SHA-256", m)));
+}
+
+function json(v: Uint8Array | null): Obj | null {
+  if (v === null) return null;
+  try {
+    const j = JSON.parse(new TextDecoder().decode(v)) as unknown;
+    return typeof j === "object" && j !== null ? (j as Obj) : null;
+  } catch {
+    return null;
+  } finally {
+    v.fill(0);
+  }
+}
+
+/** L'état de la messagerie du compte h, ou `autre_onglet` (un autre onglet la tient). */
+export async function ouvrirEtat(h: Uint8Array, idb: IDBFactory, verrous: LockManager = navigator.locks): Promise<Etat | "autre_onglet"> {
+  const lacher = await new Promise<(() => void) | null>((ok, ko) => {
+    verrous.request(VERROU, { ifAvailable: true }, (l) => (l === null ? ok(null) : new Promise<void>((fin) => ok(fin)))).catch(ko);
+  });
+  if (lacher === null) return "autre_onglet";
+  try {
+    return await charger(await empreinte(h), idb, lacher);
+  } catch (e) {
+    lacher();
+    throw e;
+  }
+}
+
+async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<Etat> {
+  const versions = new Map<string, number>();
+  const lus = new Map<string, Obj | null>();
+  for (const [cle, l] of await lireMessagerie(idb)) {
+    versions.set(cle, l.version);
+    lus.set(cle, json(l.valeur));
+  }
+  if ([...lus.values()].some((j) => j !== null && j.c !== c)) {
+    await effacerMessagerie(idb);
+    versions.clear();
+    lus.clear();
+  }
+  const lire = <T>(j: Obj | null | undefined, f: (j: Obj) => T): T | null => {
+    if (!j) return null;
+    try {
+      return f(j);
+    } catch {
+      return null;
+    }
+  };
+  let appareil: Appareil = lire(lus.get(APPAREIL), deAppareil) ?? { identite: null, kps: [], vues: [] };
+  const conversations = new Map<string, ConvGardee>();
+  for (const [cle, j] of lus) {
+    const x = cle.startsWith(CONV) ? lire(j, deConv) : null;
+    if (x) conversations.set(cle.slice(CONV.length), x);
+  }
+
+  let perdu = false;
+  let file: Promise<unknown> = Promise.resolve();
+  const enFile = (f: () => Promise<void>): Promise<void> => {
+    const fait = file.then(f);
+    file = fait.catch(() => undefined);
+    return fait;
+  };
+  async function poser(cle: string, contenu: Obj): Promise<void> {
+    if (perdu) throw new Error("conflit");
+    const v = utf8(JSON.stringify({ c, ...contenu }));
+    try {
+      const lue = versions.get(cle) ?? 0;
+      if ((await ecrireMessagerie(idb, cle, v, lue)) === "conflit") {
+        perdu = true;
+        throw new Error("conflit");
+      }
+      versions.set(cle, lue + 1);
+    } finally {
+      v.fill(0);
+    }
+  }
+
+  return {
+    get appareil() {
+      return appareil;
+    },
+    conversations,
+    ecrireAppareil: (maj) =>
+      enFile(async () => {
+        const a = maj(appareil);
+        await poser(APPAREIL, enAppareil(a));
+        appareil = a;
+      }),
+    ecrire: (boite, maj) =>
+      enFile(async () => {
+        const x = maj(conversations.get(boite));
+        await poser(CONV + boite, enConv(x));
+        conversations.set(boite, x);
+      }),
+    fermer() {
+      perdu = true;
+      lacher();
+    },
+  };
+}

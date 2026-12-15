@@ -8,6 +8,9 @@ import { describe, expect, it } from "vitest";
 import { b64u, unb64u } from "../engine/pure";
 import { enteteSession } from "../account/api";
 import { priveEnJson, priveVide, type Coffre, type CoffrePrive } from "../account/vaults";
+import { ouvrirEtat, type Etat } from "../messagerie/etat";
+import { fauxVerrous } from "../messagerie/faux-verrous.test-helper";
+import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import { ouvrirContacts, type Contacts } from "./contacts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -36,6 +39,8 @@ class FauxServeur {
   /** Fiche rendue par la route du QR à la place de celle de la boîte (serveur menteur). */
   substitut: string | null = null;
   sigFausse = false;
+  /** Publication des KeyPackages en panne (503). */
+  kpsEnPanne = false;
   /** Heure du serveur (en-tête `Date`, jour des entrées signées). */
   maintenant = MAINTENANT;
   private n = 1;
@@ -99,11 +104,15 @@ class FauxServeur {
       const corps = cat(new Uint8Array([p.length]), p, ik, be32(Math.floor(this.maintenant / 86_400_000)));
       const sBoite = unb64u(b.s_boite as string);
       const boite = new Uint8Array(createHash("sha256").update(cat("shhgone/v1/boite-demandes", sBoite)).digest()).slice(0, 16);
-      this.annuaire.set(session!.toLowerCase(), { pseudo: session!, ik: b.ik as string, cle: b.cle_demandes as string, cert: b.cert_cle as string, boite: b64u(boite), niveau: b.niveau as string, code: b.code as string | undefined, kps: [], dernier: 0 });
+      // Les KeyPackages restent, sauf si l'ik change (annuaire/base.go, ecrireTx).
+      const avant = this.annuaire.get(session!.toLowerCase());
+      const kps = avant !== undefined && avant.ik === b.ik ? { kps: avant.kps, dernier: avant.dernier } : { kps: [], dernier: 0 };
+      this.annuaire.set(session!.toLowerCase(), { pseudo: session!, ik: b.ik as string, cle: b.cle_demandes as string, cert: b.cert_cle as string, boite: b64u(boite), niveau: b.niveau as string, code: b.code as string | undefined, ...kps });
       this.depots.set(b64u(boite), this.depots.get(b64u(boite)) ?? []);
       return ok({ entree: b64u(cat(corps, this.signer("shhgone/v1/annuaire", corps))) });
     }
     if (route === "directory/keypackages") {
+      if (this.kpsEnPanne) return non(503, "indisponible");
       const f = this.ficheDe(session!);
       f.kps = b.kps as string[];
       f.dernier = b.dernier_recours as number;
@@ -207,20 +216,51 @@ function onglet(base: Coffre<CoffrePrive>): Coffre<CoffrePrive> {
   };
 }
 
-type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array };
+/** Appareil : sa base du compte et ses verrous. */
+type Appareil = { idb: ReturnType<typeof fakeIndexedDB>; verrous: LockManager };
+type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array; appareil: Appareil; etat: Etat };
 
-async function compte(srv: FauxServeur, pseudo: string, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string): Promise<Compte> {
-  const coffre = fauxCoffre(srv.journal);
-  const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir(pseudo), coffre, pseudo: () => pseudo });
-  await c.inscrireAnnuaire(niveau, code);
-  return { c, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik) };
+const H = new Uint8Array(16).fill(7);
+const nouvelAppareil = (): Appareil => ({ idb: fakeIndexedDB(), verrous: fauxVerrous() });
+
+/** État de la messagerie de l'appareil ; ses écritures de l'appareil vont au journal (« etat »). */
+async function etatDe(a: Appareil, journal: string[]): Promise<Etat> {
+  const e = await ouvrirEtat(H, a.idb, a.verrous);
+  if (e === "autre_onglet") throw new Error("autre_onglet");
+  return {
+    get appareil() {
+      return e.appareil;
+    },
+    conversations: e.conversations,
+    ecrireAppareil: async (m) => {
+      await e.ecrireAppareil(m);
+      journal.push("etat");
+    },
+    ecrire: (b, m) => e.ecrire(b, m),
+    fermer: () => e.fermer(),
+  };
 }
 
-/** Même compte dans une nouvelle page : mémoire vide, même coffre, inscription refaite. */
-async function rouvrir(srv: FauxServeur, x: Compte, pseudo: string): Promise<Compte> {
-  const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir(pseudo), coffre: x.coffre, pseudo: () => pseudo });
-  await c.inscrireAnnuaire("trouvable");
-  return { ...x, c };
+/** Page d'un compte sur l'appareil `appareil`, puis inscription. */
+async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<typeof fauxCoffre>, appareil: Appareil, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string): Promise<Compte> {
+  const etat = await etatDe(appareil, srv.journal);
+  const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir(pseudo), coffre, pseudo: () => pseudo, etat });
+  const x = { c, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik), appareil, etat };
+  await c.inscrireAnnuaire(niveau, code);
+  return x;
+}
+
+const compte = (srv: FauxServeur, pseudo: string, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string) => page(srv, pseudo, fauxCoffre(srv.journal), nouvelAppareil(), niveau, code);
+
+/** Même compte sur un autre appareil : mémoire et état vides, même coffre, inscription refaite. */
+const rouvrir = (srv: FauxServeur, x: Compte, pseudo: string) => page(srv, pseudo, x.coffre, nouvelAppareil());
+
+/** Même appareil, page rechargée : l'ancienne est fermée, la nouvelle relit l'état gardé. */
+async function recharger(srv: FauxServeur, x: Compte, pseudo: string): Promise<Compte> {
+  x.c.fermer();
+  x.etat.fermer();
+  await new Promise((r) => setTimeout(r, 0));
+  return page(srv, pseudo, x.coffre, x.appareil);
 }
 
 const boiteDe = (srv: FauxServeur, pseudo: string) => srv.ficheDe(pseudo).boite;
@@ -326,7 +366,7 @@ describe("demande, relève et décisions", () => {
     expect(r!.ik).toEqual(a.ik());
     const avant = srv.journal.length;
     await b.c.accepter(r!);
-    expect(srv.journal.slice(avant)).toEqual(["coffre", "POST requests/B/ack"]);
+    expect(srv.journal.slice(avant)).toEqual(["coffre", "etat", "POST requests/B/ack"]);
     expect(b.coffre.valeur.contacts).toEqual([{ ik: hex(a.ik()), pseudo: "alice", verifie: false, depuis: JOUR }]);
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
     const t = new TextEncoder();
@@ -347,7 +387,7 @@ describe("demande, relève et décisions", () => {
     const [r1] = await demander(srv, a, "bob", b);
     const avant = srv.journal.length;
     await b.c.refuser(r1!);
-    expect(srv.journal.slice(avant)).toEqual(["coffre", "POST requests/B/ack"]);
+    expect(srv.journal.slice(avant)).toEqual(["coffre", "etat", "POST requests/B/ack"]);
     expect(b.coffre.valeur.refuses).toEqual([hex(a.ik())]);
     // Une demande en cours par contact et par page : la suivante vient d'une autre page.
     const [r2] = await demander(srv, await rouvrir(srv, a, "alice"), "bob", b);
@@ -500,7 +540,7 @@ describe("demande, relève et décisions", () => {
     await compte(srv, "bob");
     expect(a.coffre.valeur).toMatchObject({ niveau: "trouvable" });
     expect(a.coffre.valeur.code).toBeUndefined();
-    const vieux = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("alice"), coffre: onglet(a.coffre), pseudo: () => "alice" });
+    const vieux = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("alice"), coffre: onglet(a.coffre), pseudo: () => "alice", etat: await etatDe(nouvelAppareil(), []) });
     await vieux.inscrireAnnuaire("trouvable");
     await a.c.inscrireAnnuaire("code", "0427");
     expect(a.coffre.valeur).toMatchObject({ niveau: "code", code: "0427" });
@@ -516,19 +556,19 @@ describe("demande, relève et décisions", () => {
     expect(srv.ficheDe("alice").niveau).toBe("introuvable");
   });
 
-  it("Welcome refusé (KeyPackage d'une autre page) : ni montré ni acquitté, laissé à la purge ; la relève suivante ne l'acquitte pas", async () => {
+  it("Welcome refusé (KeyPackage d'un autre appareil) : ni montré ni acquitté, laissé à la purge ; la relève suivante ne l'acquitte pas", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b1 = await compte(srv, "bob");
     const f = (await a.c.chercher("bob"))!;
-    // Une autre page de B republie ses KeyPackages : la fiche trouvée vise ceux de b1.
+    // Un autre appareil de B republie ses KeyPackages : la fiche trouvée vise ceux de b1.
     const b2 = await rouvrir(srv, b1, "bob");
     await a.c.envoyerDemande(f, "");
     expect(await b2.c.releverDemandes()).toEqual([]);
     expect(await b2.c.releverDemandes()).toEqual([]);
     expect(srv.journal).not.toContain("POST requests/B/ack");
     expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
-    // La page dont c'était le KeyPackage l'ouvre.
+    // L'appareil dont c'était le KeyPackage l'ouvre.
     expect(await b1.c.releverDemandes()).toMatchObject([{ pseudo: "alice" }]);
   });
 
@@ -543,15 +583,82 @@ describe("demande, relève et décisions", () => {
     expect(await b.c.releverDemandes()).toEqual([r]);
     b.coffre.plein = false;
     await b.c.accepter(r!);
-    expect(srv.journal.slice(-2)).toEqual(["coffre", "POST requests/B/ack"]);
+    expect(srv.journal.slice(-3)).toEqual(["coffre", "etat", "POST requests/B/ack"]);
   });
 
   it("sans inscription dans cette page : identite_absente", async () => {
     const srv = new FauxServeur();
     const coffre = fauxCoffre(srv.journal);
-    const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("x"), coffre, pseudo: () => "x" });
+    const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("x"), coffre, pseudo: () => "x", etat: await etatDe(nouvelAppareil(), []) });
     await expect(c.releverDemandes()).rejects.toThrow("identite_absente");
     expect(() => c.monQr()).toThrow("identite_absente");
+  });
+});
+
+describe("état de l'appareil gardé", () => {
+  it("rechargement_garde_identite : même clé d'appareil, aucun KeyPackage republié ; un Welcome d'avant le rechargement s'ouvre, la demande montrée revient", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b1 = await compte(srv, "bob");
+    const identite = b1.etat.appareil.identite;
+    expect(identite).not.toBeNull();
+    expect(b1.etat.appareil.kps).toEqual([]);
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "avant");
+    expect(await b1.c.releverDemandes()).toMatchObject([{ message: "avant" }]);
+    const publies = () => srv.journal.filter((x) => x === "POST directory/keypackages").length;
+    expect(publies()).toBe(2);
+    const b2 = await recharger(srv, b1, "bob");
+    expect(publies()).toBe(2);
+    expect(b2.etat.appareil.identite).toEqual(identite);
+    // Demande montrée mais pas tranchée : montrée de nouveau, puis acceptée.
+    const [r] = await b2.c.releverDemandes();
+    expect(r).toMatchObject({ message: "avant", pseudo: "alice" });
+    await b2.c.accepter(r!);
+    const t = new TextEncoder();
+    expect(a.c.recevoir(b2.ik(), b2.c.envoyer(a.ik(), t.encode("bonjour")))).toEqual({ sorte: "message", donnees: t.encode("bonjour"), minuteur: null });
+    // Un Welcome fait pour un KeyPackage publié avant le rechargement, envoyé après.
+    const c = await compte(srv, "carole");
+    const f = (await c.c.chercher("bob"))!;
+    const b3 = await recharger(srv, b2, "bob");
+    await c.c.envoyerDemande(f, "apres");
+    expect(await b3.c.releverDemandes()).toMatchObject([{ message: "apres", pseudo: "carole" }]);
+    expect(publies()).toBe(3);
+  });
+
+  it("KeyPackages gardés avant leur publication : publication perdue, publiés à la page suivante tels quels", async () => {
+    const srv = new FauxServeur();
+    srv.kpsEnPanne = true;
+    const coffre = fauxCoffre(srv.journal);
+    const appareil = nouvelAppareil();
+    const e = await etatDe(appareil, []);
+    const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("bob"), coffre, pseudo: () => "bob", etat: e });
+    await expect(c.inscrireAnnuaire("trouvable")).rejects.toThrow();
+    c.fermer();
+    const gardes = e.appareil.kps.map((k) => b64u(k as Bytes));
+    expect(gardes).toHaveLength(20);
+    e.fermer();
+    await new Promise((r) => setTimeout(r, 0));
+    srv.kpsEnPanne = false;
+    const b = await page(srv, "bob", coffre, appareil);
+    expect(srv.ficheDe("bob").kps).toEqual(gardes);
+    expect(b.etat.appareil.kps).toEqual([]);
+    expect(srv.journal.slice(-2)).toEqual(["POST directory/keypackages", "etat"]);
+  });
+
+  it("empreinte gardée à la décision : une copie du dépôt relevée après un rechargement est jetée, pas « seconde »", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    // KeyPackage de dernier recours seul : OpenMLS le garde, la copie s'ouvrirait de nouveau.
+    const fb = srv.ficheDe("bob");
+    fb.kps = [fb.kps[0]!];
+    const [r] = await demander(srv, a, "bob", b);
+    const depot = srv.depots.get(boiteDe(srv, "bob"))![0]!;
+    await b.c.refuser(r!);
+    srv.depots.get(boiteDe(srv, "bob"))!.push({ ...depot, n: 999 });
+    const b2 = await recharger(srv, b, "bob");
+    expect(await b2.c.releverDemandes()).toEqual([]);
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
   });
 });
 

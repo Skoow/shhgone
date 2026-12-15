@@ -1,7 +1,7 @@
 // Contacts de la messagerie, étape 1, de bout en bout (plan, tâche 9) : vrai binaire Go
 // (SHH_COMPTES=1), comptes par passkey simulée (compte-client.ts), bibliothèque
 // src/contacts/contacts.ts jouée sous Node comme le site la jouera (aucun écran à l'étape 1).
-// L'état de l'appareil (identité d'appareil, conversations, jetons) ne vit qu'en mémoire : chaque
+// L'état de l'appareil (identité d'appareil, conversations, jetons) est propre à chaque page : chaque
 // compte garde sa page (ouvrirContacts) d'un bout à l'autre ; une page neuve est une page rechargée.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { utf8 } from "../src/engine/pure";

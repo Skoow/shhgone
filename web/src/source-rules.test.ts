@@ -106,7 +106,10 @@ describe("règles de sources", () => {
     expect(a).toMatch(/idb\.deleteDatabase\(nom\)/);
     expect(a).not.toMatch(/\.open\(|localStorage|sessionStorage|document\.cookie/);
     expect(offenders(/shhdrop-history|shhdrop-telechargements/, (r) => r !== "storage/ancien-historique.ts")).toEqual([]);
-    expect(offenders(/\bIDB(?:Factory|Database|ObjectStore|Transaction)\b/, (r) => !r.startsWith("storage/") && !r.startsWith("account/") && !r.startsWith("paiement/") && r !== "salon/preuve.ts" && r !== "salon/historique.ts")).toEqual([]);
+    // Exception écrite (messagerie, 15 décembre) : messagerie/etat.ts reçoit la base du compte
+    // (IDBFactory) et la passe à account/persist.ts, sans y toucher (aucun indexedDB).
+    expect(offenders(/\bIDB(?:Factory|Database|ObjectStore|Transaction)\b/, (r) => !r.startsWith("storage/") && !r.startsWith("account/") && !r.startsWith("paiement/") && r !== "salon/preuve.ts" && r !== "salon/historique.ts" && r !== "messagerie/etat.ts")).toEqual([]);
+    expect(files.find((f) => f.rel === "messagerie/etat.ts")!.text).not.toMatch(/indexedDB|\.open\(|\.transaction\(/);
   });
   // Spec §33, D42-30 : exception écrite, « Partages » (partages envoyés et salons créés,
   // gardés d'office). Seul storage/partages.svelte.ts lit `indexedDB` (base `shhdrop-partages`,
@@ -271,7 +274,13 @@ describe("règles de sources", () => {
     // account/api.ts et les types du coffre (account/vaults.ts) ; rien d'autre du compte.
     for (const f of files.filter((x) => x.rel.startsWith("contacts/")))
       expect([...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]).filter((t) => t !== "api" && t !== "vaults"), f.rel).toEqual([]);
-    for (const f of files.filter((x) => !x.rel.startsWith("account/") && !x.rel.startsWith("contacts/") && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts")) {
+    // Exception écrite (messagerie, 15 décembre ; plan du transport, décision 16) : l'état de la
+    // messagerie (messagerie/etat.ts) est gardé par les trois fonctions `messagerie/…` de
+    // account/persist.ts, seul fichier qui nomme la base du compte ; rien d'autre du compte.
+    const etat = files.find((f) => f.rel === "messagerie/etat.ts")!;
+    expect([...etat.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["persist"]);
+    expect(etat.text).toMatch(/import \{ ecrireMessagerie, effacerMessagerie, lireMessagerie \} from "\.\.\/account\/persist";/);
+    for (const f of files.filter((x) => !x.rel.startsWith("account/") && !x.rel.startsWith("contacts/") && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts" && x.rel !== "messagerie/etat.ts")) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
       if (targets.length === 0) continue;
       expect(targets.filter((t) => !/^session\.svelte(?:\.ts|\.js)?$/.test(t!)), f.rel).toEqual([]);

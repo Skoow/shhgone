@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { ANCIEN_HISTORIQUE, ANCIENS_TELECHARGEMENTS, effacerAncienHistorique } from "./ancien-historique";
 import { fakeIndexedDB } from "./fake-idb.test-helper";
-import { idbBackend, memoryBackend } from "./idb";
+import { idbBackend, memoryBackend, ongletBackend } from "./idb";
 
 const cle = () => crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 const rec = () => ({ iv: new Uint8Array(12), ct: new Uint8Array([1, 2, 3]) });
@@ -36,6 +36,18 @@ describe("storage/idb : base IndexedDB", () => {
     expect(await b.all()).toEqual([]);
     await b.drop();
     expect(await b.exists()).toBe(false);
+  });
+  it("putSi_refuse_version_changee : écrit seulement à la version lue (0 si absent), puis la suivante", async () => {
+    const m = new Map<string, string>();
+    const onglet = { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } as Storage;
+    for (const b of [idbBackend(fakeIndexedDB(), "shh-test"), memoryBackend(), ongletBackend(onglet, null, "t")]) {
+      expect(await b.putSi("a", rec(), 1)).toBe(false);
+      expect(await b.all()).toEqual([]);
+      expect(await b.putSi("a", rec(), 0)).toBe(true);
+      expect(await b.putSi("a", rec(), 0)).toBe(false);
+      expect(await b.putSi("a", { ...rec(), ct: new Uint8Array([9]) }, 1)).toBe(true);
+      expect(await b.all()).toEqual([["a", { iv: new Uint8Array(12), ct: new Uint8Array([9]), v: 2 }]]);
+    }
   });
   it("mémoire (démo, tests) : même contrat", async () => {
     const b = memoryBackend();

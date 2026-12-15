@@ -11,6 +11,9 @@ import { sansSortiePrf } from "../src/account/webauthn";
 import { enteteSession, lireCoffre, ecrireCoffre, type Net } from "../src/account/api";
 import { creerCoffre, priveDeJson, priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller, type Coffre, type CoffrePrive } from "../src/account/vaults";
 import { ouvrirContacts, type Contacts } from "../src/contacts/contacts";
+import { ouvrirEtat } from "../src/messagerie/etat";
+import { fauxVerrous } from "../src/messagerie/faux-verrous.test-helper";
+import { fakeIndexedDB } from "../src/storage/fake-idb.test-helper";
 import type { Niveau } from "../src/contacts/api";
 import { solveAltcha } from "./altcha";
 import { Authentificateur, type Passkey } from "./webauthn";
@@ -140,11 +143,14 @@ export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts };
 
 /**
  * Page du site : contacts du compte ouverts, inscription à l'annuaire faite. `coffre` : celui d'une
- * page précédente (page rechargée), sinon le coffre neuf de l'inscription.
+ * page précédente, sinon le coffre neuf de l'inscription. Chaque page a son propre état de
+ * l'appareil, vide (comme un autre appareil du compte).
  */
 export async function page(n: Net, W: Wasm, compte: Compte, niveau: Niveau = "trouvable", coffre?: Coffre<CoffrePrive>): Promise<Page> {
   coffre ??= await coffrePrive(n, W, compte);
-  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo });
+  const etat = await ouvrirEtat(compte.h, fakeIndexedDB(), fauxVerrous());
+  if (etat === "autre_onglet") throw new Error("autre_onglet");
+  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat });
   await x.inscrireAnnuaire(niveau);
   return { compte, coffre, x };
 }

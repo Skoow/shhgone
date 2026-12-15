@@ -4,8 +4,8 @@
 // (storage/partages.ts), le pass des offres (paiement/pass.ts) et la session du
 // compte (account/persist.ts), chacun dans sa propre base. Aucune requête réseau ici.
 
-/** Enregistrement chiffré tel qu'il est stocké. */
-export type Rec = { iv: Uint8Array<ArrayBuffer>; ct: Uint8Array<ArrayBuffer> };
+/** Enregistrement chiffré tel qu'il est stocké ; `v` : version, posée par `putSi` seulement. */
+export type Rec = { iv: Uint8Array<ArrayBuffer>; ct: Uint8Array<ArrayBuffer>; v?: number };
 
 /** Accès au stockage (IndexedDB, ou mémoire pour la démo et les tests). */
 export type Backend = {
@@ -15,6 +15,11 @@ export type Backend = {
   key(fresh: CryptoKey): Promise<CryptoKey>;
   all(): Promise<[string, Rec][]>;
   put(id: string, rec: Rec): Promise<void>;
+  /**
+   * Écrit `rec` à la version `versionLue + 1` seulement si `id` est encore à `versionLue` (0 :
+   * absent, ou écrit sans version), en une transaction ; faux sinon (rien n'est écrit).
+   */
+  putSi(id: string, rec: Rec, versionLue: number): Promise<boolean>;
   del(id: string): Promise<void>;
   clear(): Promise<void>;
   flag(name: string): Promise<unknown>;
@@ -119,6 +124,18 @@ export function idbBackend(idb: IDBFactory, name: string): Backend {
       return keys.map((k, i) => [String(k), vals[i] as Rec]);
     },
     put: (id, rec) => write(ENTRIES, (s) => s.put(rec, id)),
+    async putSi(id, rec, versionLue) {
+      let ecrit = false;
+      await write(ENTRIES, (s) => {
+        const g = s.get(id);
+        g.onsuccess = () => {
+          if (((g.result as Rec | undefined)?.v ?? 0) !== versionLue) return;
+          s.put({ ...rec, v: versionLue + 1 }, id);
+          ecrit = true;
+        };
+      });
+      return ecrit;
+    },
     del: (id) => write(ENTRIES, (s) => s.delete(id)),
     clear: () => write(ENTRIES, (s) => s.clear()),
     async flag(name) {
@@ -151,6 +168,11 @@ export function memoryBackend(): Backend & { raw(): Map<string, Rec> } {
     key: async (fresh) => (k ??= fresh),
     all: async () => [...m],
     put: async (id, rec) => void m.set(id, rec),
+    async putSi(id, rec, versionLue) {
+      if ((m.get(id)?.v ?? 0) !== versionLue) return false;
+      m.set(id, { ...rec, v: versionLue + 1 });
+      return true;
+    },
     del: async (id) => void m.delete(id),
     clear: async () => m.clear(),
     flag: async (n) => flags.get(n),
@@ -210,17 +232,28 @@ export function ongletBackend(store: Storage, cles: Backend | null, prefixe: str
     },
     async all() {
       return noms(E).map((n): [string, Rec] => {
-        let o: { iv?: unknown; ct?: unknown } = {};
+        let o: { iv?: unknown; ct?: unknown; v?: unknown } = {};
         try {
           o = JSON.parse(store.getItem(n) ?? "{}") as typeof o;
         } catch {
           // abîmé : illisible, retiré à la lecture
         }
         const vide = new Uint8Array(0);
-        return [n.slice(E.length), { iv: deB64(o.iv) ?? vide, ct: deB64(o.ct) ?? vide }];
+        return [n.slice(E.length), { iv: deB64(o.iv) ?? vide, ct: deB64(o.ct) ?? vide, ...(typeof o.v === "number" ? { v: o.v } : {}) }];
       });
     },
     put: async (id, rec) => store.setItem(E + id, JSON.stringify({ iv: b64(rec.iv), ct: b64(rec.ct) })),
+    async putSi(id, rec, versionLue) {
+      let v: unknown;
+      try {
+        v = (JSON.parse(store.getItem(E + id) ?? "{}") as { v?: unknown }).v;
+      } catch {
+        // abîmé : sans version
+      }
+      if ((typeof v === "number" ? v : 0) !== versionLue) return false;
+      store.setItem(E + id, JSON.stringify({ iv: b64(rec.iv), ct: b64(rec.ct), v: versionLue + 1 }));
+      return true;
+    },
     del: async (id) => store.removeItem(E + id),
     clear: async () => noms(E).forEach((n) => store.removeItem(n)),
     async flag(name) {
