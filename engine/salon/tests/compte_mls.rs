@@ -9,8 +9,9 @@ use shhdrop_core::KMdp;
 use shhdrop_salon::{
     CleIdentite, Conversation, EN_TETE4_CONTROLE, EnTete4, Error, Fournisseur, IdentiteCompte,
     MAX_CHARGE, Minuteur, Recu, Salon, TAILLE_CERTIFICAT, certifier, cles_boite, cles_salon,
-    creer_conversation, key_package_compte, key_package_compte_ordinaire, lire_credential_compte,
-    nouvelle_identite, rejoindre_conversation,
+    creer_conversation, jeton_lecture, key_package_compte, key_package_compte_ordinaire,
+    lire_credential_compte, nouvelle_identite, ouvrir4, rejoindre_conversation, sceller_controle4,
+    sceller4,
 };
 
 const JOUR: u32 = 20_436;
@@ -42,7 +43,18 @@ fn kp_brut(suite: Ciphersuite, credential: Vec<u8>, sig: &SignatureKeyPair) -> V
 }
 
 fn msg(m: &[u8]) -> Recu {
-    Recu::Message(m.to_vec())
+    Recu::Message {
+        donnees: m.to_vec(),
+        minuteur: None,
+    }
+}
+
+/// Message reçu par trame : il porte le minuteur scellé de la trame.
+fn msg_trame(m: &[u8], minuteur: Minuteur) -> Recu {
+    Recu::Message {
+        donnees: m.to_vec(),
+        minuteur: Some(minuteur),
+    }
 }
 
 fn paire(suite: Ciphersuite) -> (SignatureKeyPair, [u8; 32]) {
@@ -452,23 +464,103 @@ fn trames_recollees() {
     let m = cb.envoyer(&b, b"texte").unwrap();
     let t = cb.sceller(e, &m).unwrap();
     assert_eq!(t.len(), 1);
-    assert_eq!(ca.recevoir_trame(20, &t[0]), Ok(msg(b"texte")));
+    assert_eq!(
+        ca.recevoir_trame(20, &t[0]),
+        Ok(msg_trame(b"texte", Minuteur::UnJour))
+    );
     let v = EnTete4 {
         volatile: true,
         minuteur: Minuteur::DesLu,
     };
     let m = cb.envoyer(&b, b"vite").unwrap();
     let t = cb.sceller(v, &m).unwrap();
-    assert_eq!(ca.recevoir_trame(0, &t[0]), Ok(msg(b"vite")));
-    // Trop grand pour une trame ordinaire.
     assert_eq!(
-        cb.sceller(e, &vec![0; MAX_CHARGE + 1]),
-        Err(Error::TropGrand)
+        ca.recevoir_trame(0, &t[0]),
+        Ok(msg_trame(b"vite", Minuteur::DesLu))
     );
+    let trente = EnTete4 {
+        volatile: false,
+        minuteur: Minuteur::TrenteJours,
+    };
+    let m = cb.envoyer(&b, b"long").unwrap();
+    let t = cb.sceller(trente, &m).unwrap();
+    assert_eq!(
+        ca.recevoir_trame(21, &t[0]),
+        Ok(msg_trame(b"long", Minuteur::TrenteJours))
+    );
+    // Trop grand pour une trame ordinaire.
+    let m = cb.envoyer(&b, &[0; MAX_CHARGE]).unwrap();
+    assert_eq!(cb.sceller(e, &m), Err(Error::TropGrand));
     // Trame d'une autre conversation : corrompue.
-    let (_, _, cx, _) = deux();
-    let t = cx.sceller(e, b"x").unwrap();
-    assert_eq!(ca.recevoir_trame(21, &t[0]), Err(Error::TrameCorrompue));
+    let (x, _, mut cx, _) = deux();
+    let m = cx.envoyer(&x, b"x").unwrap();
+    let t = cx.sceller(e, &m).unwrap();
+    assert_eq!(ca.recevoir_trame(22, &t[0]), Err(Error::TrameCorrompue));
+}
+
+const UN_JOUR: EnTete4 = EnTete4 {
+    volatile: false,
+    minuteur: Minuteur::UnJour,
+};
+
+/// L'en-tête suit le contenu : Commit en trames de contrôle seulement (donc jamais volatil),
+/// message applicatif jamais en contrôle ; à l'envoi comme à la réception.
+#[test]
+fn en_tete_selon_contenu() {
+    let (a, b, mut ca, mut cb) = deux();
+    let volatil = EnTete4 {
+        volatile: true,
+        minuteur: Minuteur::DesLu,
+    };
+    let c = ca.mettre_a_jour(&a).unwrap();
+    let m = cb.envoyer(&b, b"texte").unwrap();
+    for e in [UN_JOUR, volatil] {
+        assert_eq!(ca.sceller(e, &c), Err(Error::EnTeteInvalide));
+    }
+    assert_eq!(
+        cb.sceller(EN_TETE4_CONTROLE, &m),
+        Err(Error::EnTeteInvalide)
+    );
+
+    // Message applicatif en trame de contrôle : refusé.
+    let t = sceller_controle4(cb.cles(), &m).unwrap();
+    assert_eq!(ca.recevoir_trame(10, &t[0]), Err(Error::EnTeteInvalide));
+    // Commit dont la dernière trame n'est pas de contrôle : refusé, rien n'est appliqué.
+    let t = ca.sceller(EN_TETE4_CONTROLE, &c).unwrap();
+    let n = t.len();
+    let (_, fin) = ouvrir4(ca.cles(), &t[n - 1]).unwrap();
+    let fausse = sceller4(ca.cles(), UN_JOUR, &fin[..]).unwrap();
+    for (i, x) in t[..n - 1].iter().enumerate() {
+        assert_eq!(cb.recevoir_trame(20 + i as u64, x), Ok(Recu::EnCours));
+    }
+    let r = cb.recevoir_trame(20 + n as u64 - 1, &fausse);
+    assert_eq!(r, Err(Error::EnTeteInvalide));
+    assert_eq!(cb.epoque(), 1);
+    // Les vraies trames, rangées ensuite : appliquées.
+    for (i, x) in t.iter().enumerate() {
+        let attendu = if i + 1 < n { Recu::EnCours } else { DE_L_AUTRE };
+        assert_eq!(cb.recevoir_trame(40 + i as u64, x), Ok(attendu));
+        let attendu = if i + 1 < n { Recu::EnCours } else { DE_NOUS };
+        assert_eq!(ca.recevoir_trame(40 + i as u64, x), Ok(attendu));
+    }
+    echange(&a, &b, &mut ca, &mut cb);
+}
+
+/// Jetons de lecture : celui de notre feuille chez nous est `lecture_autre` chez l'autre.
+#[test]
+fn jetons_de_lecture() {
+    let (a, b, ca, cb) = deux();
+    assert_eq!(
+        ca.lecture().unwrap(),
+        jeton_lecture(ca.s_conv(), a.certificat().appareil())
+    );
+    assert_eq!(ca.lecture().unwrap(), cb.lecture_autre());
+    assert_eq!(cb.lecture().unwrap(), ca.lecture_autre());
+    assert_eq!(
+        cb.lecture().unwrap(),
+        jeton_lecture(cb.s_conv(), b.certificat().appareil())
+    );
+    assert_ne!(ca.lecture().unwrap(), cb.lecture().unwrap());
 }
 
 const VECTEUR: &str = concat!(

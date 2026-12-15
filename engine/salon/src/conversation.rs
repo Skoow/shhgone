@@ -41,9 +41,10 @@ use crate::point::{ouvrir_point, sceller_point};
 use crate::stockage::{Fournisseur, Stockage};
 use crate::trame::TAILLE_TRAME;
 use crate::trame4::{
-    EN_TETE4_CONTROLE, EnCours4Brut, EnTete4, Recollage4, ouvrir4, sceller_controle4, sceller4,
+    EN_TETE4_CONTROLE, EnCours4Brut, EnTete4, Minuteur, Recollage4, ouvrir4, sceller_controle4,
+    sceller4,
 };
-use crate::transport::{ClesBoite, cles_boite};
+use crate::transport::{ClesBoite, cles_boite, jeton_lecture};
 
 /// Taille de l'identifiant d'un groupe de conversation (aléatoire).
 const TAILLE_ID_CONVERSATION: usize = 32;
@@ -252,8 +253,13 @@ pub struct Conversation {
 /// Ce qu'a donné un message reçu.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Recu {
-    /// Message applicatif de l'autre membre, déchiffré.
-    Message(Vec<u8>),
+    /// Message applicatif de l'autre membre, déchiffré ; `minuteur` : celui de sa trame
+    /// (`recevoir_trame`), que l'appareil applique (le serveur ne le voit pas) ; `None` par
+    /// `recevoir`, sans trame.
+    Message {
+        donnees: Vec<u8>,
+        minuteur: Option<Minuteur>,
+    },
     /// Commit appliqué : le nôtre (`de_nous`) ou celui de l'autre ; `notre_abandonne` : le leur
     /// est passé avant notre Commit en attente, jeté (l'appelant refait sa mise à jour).
     Commit {
@@ -479,6 +485,21 @@ pub fn revenir(
     ))
 }
 
+/// L'en-tête suit le contenu : trame de contrôle (jamais volatile) pour un Commit, et elle
+/// seulement ; message applicatif jamais en contrôle. Une trame volatile ne porte donc jamais de
+/// Commit (relayée sans être rangée, elle désaccorderait les appareils hors ligne).
+fn controle(e: EnTete4, mls: &[u8]) -> Result<()> {
+    let application = match lire_mls(mls)? {
+        MlsMessageBodyIn::PrivateMessage(p) => p.content_type() == ContentType::Application,
+        MlsMessageBodyIn::PublicMessage(p) => p.content_type() == ContentType::Application,
+        _ => return Err(Error::MlsInvalide),
+    };
+    if application == (e.minuteur == Minuteur::Controle) {
+        return Err(Error::EnTeteInvalide);
+    }
+    Ok(())
+}
+
 impl Conversation {
     /// Groupe à l'époque 1 : `S_conv` en est tiré.
     fn nouvelle(fournisseur: Fournisseur, groupe: MlsGroup, autre: Certificat) -> Result<Self> {
@@ -590,6 +611,17 @@ impl Conversation {
         self.autre.ik()
     }
 
+    /// Jeton de lecture de notre feuille (plan, décision 4).
+    pub fn lecture(&self) -> Result<[u8; 32]> {
+        let nous = self.groupe.own_leaf_node().ok_or(Error::NonMembre)?;
+        Ok(jeton_lecture(&self.s_conv, nous.signature_key().as_slice()))
+    }
+
+    /// Jeton de lecture de la feuille de l'autre membre (sa clé d'appareil certifiée).
+    pub fn lecture_autre(&self) -> [u8; 32] {
+        jeton_lecture(&self.s_conv, self.autre.appareil())
+    }
+
     /// `NonMembre` si `id` n'est pas l'identité de notre feuille.
     fn notre_feuille(&self, id: &IdentiteCompte) -> Result<()> {
         let nous = self.groupe.own_leaf_node().ok_or(Error::NonMembre)?;
@@ -695,7 +727,10 @@ impl Conversation {
         match traite.into_content() {
             ProcessedMessageContent::OwnPrivateMessage => Ok(Recu::Ignore),
             _ if !de_l_autre => Err(Error::MlsInvalide),
-            ProcessedMessageContent::ApplicationMessage(a) => Ok(Recu::Message(a.into_bytes())),
+            ProcessedMessageContent::ApplicationMessage(a) => Ok(Recu::Message {
+                donnees: a.into_bytes(),
+                minuteur: None,
+            }),
             ProcessedMessageContent::StagedCommitMessage(sc) => self.appliquer(*sc, externe),
             _ => Err(Error::MlsInvalide),
         }
@@ -775,25 +810,36 @@ impl Conversation {
     /// Trame `SHC4` de la boîte, rangée au rang `rang` (0 : trame volatile, jamais rangée ni
     /// recollée). Les morceaux d'un message de contrôle se suivent (dépôt d'un bloc) : `EnCours`
     /// tant qu'il en manque ; un rang déjà passé dans le message en cours : `Ignore`, sans
-    /// l'oublier.
+    /// l'oublier. En-tête qui ne suit pas le contenu (`controle`) : `EnTeteInvalide`.
     pub fn recevoir_trame(&mut self, rang: u64, trame: &[u8]) -> Result<Recu> {
         let (e, charge) = ouvrir4(&self.cles, trame)?;
-        if e.volatile {
-            return self.recevoir(&charge);
-        }
-        if self.recollage.brut().is_some_and(|b| rang <= b.0) {
-            return Ok(Recu::Ignore);
-        }
-        match self.recollage.ajouter(rang, &charge) {
-            Some(mls) => self.recevoir(&mls),
-            None if self.recollage.brut().is_some() => Ok(Recu::EnCours),
-            None => Ok(Recu::Ignore),
-        }
+        let mls = if e.volatile {
+            charge
+        } else {
+            if self.recollage.brut().is_some_and(|b| rang <= b.0) {
+                return Ok(Recu::Ignore);
+            }
+            match self.recollage.ajouter(rang, &charge) {
+                Some(mls) => mls,
+                None if self.recollage.brut().is_some() => return Ok(Recu::EnCours),
+                None => return Ok(Recu::Ignore),
+            }
+        };
+        controle(e, &mls)?;
+        Ok(match self.recevoir(&mls)? {
+            Recu::Message { donnees, .. } => Recu::Message {
+                donnees,
+                minuteur: Some(e.minuteur),
+            },
+            r => r,
+        })
     }
 
     /// Trames d'un message MLS : de contrôle, 1 à 16 trames à déposer d'un bloc ; sinon une
-    /// seule (`TropGrand` au-delà d'une charge).
+    /// seule (`TropGrand` au-delà d'une charge). En-tête qui ne suit pas le contenu
+    /// (`controle`) : `EnTeteInvalide`.
     pub fn sceller(&self, e: EnTete4, mls: &[u8]) -> Result<Vec<[u8; TAILLE_TRAME]>> {
+        controle(e, mls)?;
         if e == EN_TETE4_CONTROLE {
             sceller_controle4(&self.cles, mls)
         } else {

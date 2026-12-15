@@ -260,3 +260,18 @@ Sous la cible de 2 ms ; l'essentiel du temps est la dépense du jeton (≈ 0,45 
 cas restant : un début de 4 caractères ou plus qu'aucune entrée ne prend, alors que beaucoup partagent
 ses 3 premiers caractères : ces entrées sont lues dans l'index seul (≈ 0,2 µs chacune ici), sans
 toucher la table.
+
+## 13. Messagerie, étape 2, tâche 5 (liaison wasm du transport)
+
+Module du salon (`web/src/salon/pkg/shhdrop_salon_wasm_bg.wasm`, profil `wasm-salon`), avant (commit
+`2a073da4`, moteur des tâches 1 à 4 déjà dedans) et après la tâche 5 ; brotli qualité 11 (zlib de Node).
+
+| Fichier | Avant | Après | Écart |
+|---|---:|---:|---:|
+| module du salon (brotli) | 506 913 | 518 243 | + 11 330 (+ 2,2 %) |
+| module du salon (bruts) | 1 645 146 | 1 692 860 | + 47 714 |
+
+L'écart vient surtout du code des tâches 1 à 4 que la liaison rend atteignable (point de reprise,
+commit externe, export et import de l'état, recollage `SHC4`), retiré jusqu'ici par l'éditeur de liens.
+`web/src/contacts/moteur.ts` reste importé par aucune page (test « chargé à la demande ») : le module
+n'est lu qu'à l'ouverture de la messagerie.

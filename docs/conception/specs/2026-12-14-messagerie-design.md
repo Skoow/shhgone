@@ -166,8 +166,8 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 ## 8. Messages et minuteurs
 
 - **Minuteur par conversation** (réglable par chaque membre pour ses envois ; valeur par défaut de la conversation
-  par les deux membres à deux, par les administrateurs dans un groupe) : Dès lu (30 s après lecture), 5 min, **1 h (défaut, décision du 14 décembre)**, 1 jour et
-  7 jours, **gratuits pour tous** (décision du 14 décembre : l'abonnement vend du confort, jamais de la confidentialité).
+  par les deux membres à deux, par les administrateurs dans un groupe) : Dès lu (30 s après lecture), 5 min, **1 h (défaut, décision du 14 décembre)**, 1 jour,
+  7 jours et 30 jours (ajouté par le propriétaire le 15 décembre), **gratuits pour tous** (décision du 14 décembre : l'abonnement vend du confort, jamais de la confidentialité).
 - Nouvelle version de trame `SHC4` : règle d'effacement sur 3 bits (EDL §1.3), **scellée** (décision du
   15 décembre : le serveur ne la voit pas, elle ne lui sert à rien) ; le serveur efface une trame quand tous les
   lecteurs l'ont relevée, et au plus tard 30 jours après dépôt (§7) ; l'effacement selon le minuteur se fait sur

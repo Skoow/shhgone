@@ -18,7 +18,9 @@
 //!   `K_maître_s` (`cleMaitre` chez le créateur, champ `cle` d'un message `rotation` lu : elle va
 //!   dans le message de rotation et dans la preuve de membre chiffrée, D41-26) et `J_gestion`
 //!   (`jetonGestion`, en-tête `X-Shh-Manage` des routes du salon), et la graine d'une identité
-//!   neuve (`identiteNouvelle`, rangée au coffre privé ; messagerie) : l'appelant met
+//!   neuve (`identiteNouvelle`, rangée au coffre privé ; messagerie), `S_conv`
+//!   (`Conversation.sConv`, coffre privé) et les états exportés (`exporter`, à chiffrer sur
+//!   l'appareil ; celui de l'identité va aussi au coffre privé) : l'appelant met
 //!   ces tableaux à zéro (`fill(0)`) dès qu'il n'en a plus besoin. `K_trame`, `K_salon` et l'état MLS restent
 //!   dans le module, derrière des poignées (`ClesSalon`, `Salon`, et pour la messagerie
 //!   `IdentiteCompte`, `Conversation`) à libérer par `free()`, qui les efface.
@@ -34,8 +36,8 @@ use js_sys::{Array, Function, Object, Reflect, Uint8Array};
 use shhdrop_core::format::MAX_SAFE;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
-    self as salon, Activite, EnTete, Enveloppe, Etat, Evenement, Graine, IdMessage, Message,
-    ProfilSigne, Recu, RefPiece, Regle, SortePiece, SorteSignal,
+    self as salon, Activite, EnTete, EnTete4, Enveloppe, Etat, Evenement, Graine, IdMessage,
+    Message, Minuteur, ProfilSigne, Recu, RefPiece, Regle, SortePiece, SorteSignal,
 };
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -113,15 +115,20 @@ export type Demande = { ik: Uint8Array; entreeSignee: Uint8Array; welcome: Uint8
 /** Entrée d'annuaire signée par le serveur, vérifiée. `jour` : jours depuis le 1er janvier 1970 UTC. */
 export type EntreeSignee = { pseudo: string; ik: Uint8Array; jour: number };
 export type InvitationQr = { ik: Uint8Array; boite: Uint8Array; secret: Uint8Array };
-/** Résultat de Conversation.recevoir (engine/salon/src/conversation.rs, `Recu`). */
+/** Résultat de Conversation.recevoir et recevoirTrame (engine/salon/src/conversation.rs, `Recu`). */
 export type Recu =
-  | { type: "message"; octets: Uint8Array }
+  /** `minuteur` : celui de la trame (`recevoirTrame`), que l'appareil applique : le serveur ne le voit pas ; `null` par `recevoir` (sans trame). */
+  | { sorte: "message"; donnees: Uint8Array; minuteur: Minuteur4 | null }
   /** `notreAbandonne` : le Commit de l'autre est passé avant le nôtre, jeté ; refaire la mise à jour. */
-  | { type: "commit"; deNous: boolean; notreAbandonne: boolean }
-  | { type: "enCours" }
-  | { type: "ignore" };
+  | { sorte: "commit"; deNous: boolean; notreAbandonne: boolean }
+  | { sorte: "en_cours" }
+  | { sorte: "ignore" };
 /** Brut : instants en bigint (web/src/salon/engine.ts rend des nombres). */
 export type EtatEffacementBrut = { etat: "visible" } | { etat: "rebours"; finMs: bigint } | { etat: "efface" };
+/** Minuteur d'une trame SHC4 (scellé) : 0 contrôle (Commit), 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours, 6 30 jours. */
+export type Minuteur4 = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+/** En-tête d'une trame SHC4 : seul `volatil` est en clair. Un Commit va en contrôle (minuteur 0, jamais volatil), un message applicatif jamais. */
+export type EnTete4 = { volatil: boolean; minuteur: Minuteur4 };
 "#;
 
 // ---------------------------------------------------------------------------------------------
@@ -1833,6 +1840,19 @@ impl JsIdentiteCompte {
     pub fn certificat(&self) -> Uint8Array {
         octets(&self.0.certificat().octets())
     }
+
+    /// Identité d'appareil (SECRET : clé privée ; au coffre privé avec `S_conv`, puis
+    /// `fill(0)`).
+    pub fn exporter(&self) -> R<Uint8Array> {
+        self.0.exporter().map(|o| octets(&o)).map_err(js_err)
+    }
+
+    /// Identité relue depuis `exporter`, sinon `etat_illisible`.
+    pub fn importer(etat: &Uint8Array) -> R<JsIdentiteCompte> {
+        salon::IdentiteCompte::importer(&Zeroizing::new(etat.to_vec()))
+            .map(JsIdentiteCompte)
+            .map_err(js_err)
+    }
 }
 
 /// KeyPackage de dernier recours (octets MLS) de l'identité d'appareil, à publier.
@@ -1898,25 +1918,111 @@ impl JsConversation {
     pub fn recevoir(&mut self, mls: &[u8]) -> R<Object> {
         self.0.recevoir(mls).map(recu_js).map_err(js_err)
     }
+
+    /// Trame `SHC4` reçue au rang `rang` (0 : volatile). Refus : `trame_corrompue`,
+    /// `en_tete_invalide` (en-tête qui ne suit pas le contenu), et ceux de `recevoir`.
+    #[wasm_bindgen(js_name = recevoirTrame, unchecked_return_type = "Recu")]
+    pub fn recevoir_trame(&mut self, rang: f64, trame: &[u8]) -> R<Object> {
+        let rang = entier(&JsValue::from_f64(rang), u64::MAX).ok_or_else(arg)?;
+        self.0
+            .recevoir_trame(rang, trame)
+            .map(recu_js)
+            .map_err(js_err)
+    }
+
+    /// Trames (4 140 octets) d'un message MLS : de contrôle, 1 à 16 à déposer d'un bloc ;
+    /// sinon une. Refus : `en_tete_invalide`, `trop_grand`, `mls_invalide`.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array[]")]
+    pub fn sceller(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "EnTete4")] en_tete: &JsValue,
+        mls: &[u8],
+    ) -> R<Array> {
+        let t = self.0.sceller(en_tete4(en_tete)?, mls).map_err(js_err)?;
+        Ok(t.iter().map(|x| JsValue::from(octets(x))).collect())
+    }
+
+    /// Commit de soi (octets MLS) en attente de son écho. Refus : `commit_en_cours`,
+    /// `non_membre`.
+    #[wasm_bindgen(js_name = mettreAJour)]
+    pub fn mettre_a_jour(&mut self, id: &JsIdentiteCompte) -> R<Uint8Array> {
+        self.0
+            .mettre_a_jour(&id.0)
+            .map(|c| octets(&c))
+            .map_err(js_err)
+    }
+
+    /// Point de reprise scellé (65 536 octets) de l'époque courante. Refus : `non_membre`,
+    /// `commit_en_cours`.
+    pub fn point(&self, id: &JsIdentiteCompte) -> R<Uint8Array> {
+        self.0.point(&id.0).map(|p| octets(&p)).map_err(js_err)
+    }
+
+    /// `S_conv` (32 octets, SECRET : au coffre privé, puis `fill(0)`).
+    #[wasm_bindgen(js_name = sConv)]
+    pub fn s_conv(&self) -> Uint8Array {
+        octets(self.0.s_conv())
+    }
+
+    /// Identifiant de la boîte (16 octets).
+    pub fn boite(&self) -> Uint8Array {
+        octets(self.0.cles().boite())
+    }
+
+    /// Jeton d'écriture de la boîte (32 octets), montré au serveur seulement.
+    pub fn ecriture(&self) -> Uint8Array {
+        octets(self.0.cles().ecriture())
+    }
+
+    /// Jeton de lecture de notre feuille (32 octets).
+    pub fn lecture(&self) -> R<Uint8Array> {
+        self.0.lecture().map(|j| octets(&j)).map_err(js_err)
+    }
+
+    /// Jeton de lecture de la feuille de l'autre membre (32 octets).
+    #[wasm_bindgen(js_name = lectureAutre)]
+    pub fn lecture_autre(&self) -> Uint8Array {
+        octets(&self.0.lecture_autre())
+    }
+
+    pub fn epoque(&self) -> f64 {
+        self.0.epoque() as f64
+    }
+
+    /// État de la conversation (SECRET : à chiffrer aussitôt sur l'appareil, puis `fill(0)`).
+    pub fn exporter(&self) -> R<Uint8Array> {
+        self.0.exporter().map(|o| octets(&o)).map_err(js_err)
+    }
+
+    /// Conversation relue depuis `exporter`, sinon `etat_illisible`.
+    pub fn importer(etat: &Uint8Array) -> R<JsConversation> {
+        salon::Conversation::importer(&Zeroizing::new(etat.to_vec()))
+            .map(JsConversation)
+            .map_err(js_err)
+    }
 }
 
 fn recu_js(r: Recu) -> Object {
     let o = Object::new();
     match r {
-        Recu::Message(m) => {
-            set(&o, "type", "message");
-            set(&o, "octets", octets(&m));
+        Recu::Message { donnees, minuteur } => {
+            set(&o, "sorte", "message");
+            set(&o, "donnees", octets(&donnees));
+            match minuteur {
+                Some(m) => set(&o, "minuteur", m as u8),
+                None => set(&o, "minuteur", JsValue::NULL),
+            }
         }
         Recu::Commit {
             de_nous,
             notre_abandonne,
         } => {
-            set(&o, "type", "commit");
+            set(&o, "sorte", "commit");
             set(&o, "deNous", de_nous);
             set(&o, "notreAbandonne", notre_abandonne);
         }
-        Recu::EnCours => set(&o, "type", "enCours"),
-        Recu::Ignore => set(&o, "type", "ignore"),
+        Recu::EnCours => set(&o, "sorte", "en_cours"),
+        Recu::Ignore => set(&o, "sorte", "ignore"),
     }
     o
 }
@@ -1947,4 +2053,97 @@ pub fn rejoindre_conversation(
     salon::rejoindre_conversation(&id.0, welcome, &fixe_arg::<32>(ik_attendue)?)
         .map(JsConversation)
         .map_err(js_err)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Messagerie, étape 2 : transport des boîtes (engine/salon/src/transport.rs, trame4.rs,
+// point.rs ; vecteurs transport-v1.json et shc4-v1.json). `S_conv` entre par copie effacée ;
+// `K_trame` et `K_point` ne sortent jamais du module (plan, décision 24).
+// ---------------------------------------------------------------------------------------------
+
+fn en_tete4(v: &JsValue) -> R<EnTete4> {
+    let minuteur = match entier(&get(v, "minuteur"), 6).ok_or_else(arg)? {
+        0 => Minuteur::Controle,
+        1 => Minuteur::DesLu,
+        2 => Minuteur::CinqMinutes,
+        3 => Minuteur::UneHeure,
+        4 => Minuteur::UnJour,
+        5 => Minuteur::SeptJours,
+        _ => Minuteur::TrenteJours,
+    };
+    Ok(EnTete4 {
+        volatile: get(v, "volatil").as_bool().ok_or_else(arg)?,
+        minuteur,
+    })
+}
+
+/// Identifiant de la boîte (16 octets) et jeton d'écriture (32 octets) de `S_conv`, sans
+/// aucune clé : retour quand l'état de l'appareil est perdu.
+#[wasm_bindgen(
+    js_name = clesBoite,
+    unchecked_return_type = "{ boite: Uint8Array; ecriture: Uint8Array }"
+)]
+pub fn cles_boite(s_conv: &Uint8Array) -> R<Object> {
+    let c = salon::cles_boite(&*gestion(s_conv)?);
+    let o = Object::new();
+    set(&o, "boite", octets(c.boite()));
+    set(&o, "ecriture", octets(c.ecriture()));
+    Ok(o)
+}
+
+/// Jeton de lecture (32 octets) de la feuille de clé de signature `cleSignature` (32 octets).
+#[wasm_bindgen(js_name = jetonLecture)]
+pub fn jeton_lecture(s_conv: &Uint8Array, cle_signature: &[u8]) -> R<Uint8Array> {
+    let s = gestion(s_conv)?;
+    Ok(octets(&salon::jeton_lecture(
+        &s,
+        &fixe_arg::<32>(cle_signature)?,
+    )))
+}
+
+/// Empreinte d'un jeton de lecture (32 octets), ce que garde le serveur.
+#[wasm_bindgen(js_name = empreinteLecteur)]
+pub fn empreinte_lecteur(jeton: &[u8]) -> R<Uint8Array> {
+    Ok(octets(&salon::empreinte_lecteur(&fixe_arg::<32>(jeton)?)))
+}
+
+/// La trame est-elle volatile (seule lecture sans clé) ? Sinon `en_tete_invalide`.
+#[wasm_bindgen(js_name = lireEnTete4)]
+pub fn lire_en_tete4(trame: &[u8]) -> R<bool> {
+    salon::lire_en_tete4(trame).map_err(js_err)
+}
+
+/// Ouvre une trame `SHC4` de la boîte de `S_conv`, sinon `trame_corrompue`.
+#[wasm_bindgen(
+    js_name = ouvrirTrame4,
+    unchecked_return_type = "EnTete4 & { charge: Uint8Array }"
+)]
+pub fn ouvrir_trame4(s_conv: &Uint8Array, trame: &[u8]) -> R<Object> {
+    let c = salon::cles_boite(&*gestion(s_conv)?);
+    let (e, charge) = salon::ouvrir4(&c, trame).map_err(js_err)?;
+    let o = Object::new();
+    set(&o, "volatil", e.volatile);
+    set(&o, "minuteur", e.minuteur as u8);
+    set(&o, "charge", octets(&charge));
+    Ok(o)
+}
+
+/// Retour dans la conversation par son point de reprise (commit externe), avec l'identité
+/// gardée, `S_conv` et l'`IK` de l'autre (coffre privé) : conversation et commit (octets MLS,
+/// à sceller en contrôle). Refus : `point_invalide`, `suite_refusee`, `non_membre`,
+/// `certificat_invalide`.
+#[wasm_bindgen(unchecked_return_type = "{ conversation: Conversation; commit: Uint8Array }")]
+pub fn revenir(
+    id: &JsIdentiteCompte,
+    s_conv: &Uint8Array,
+    ik_autre: &[u8],
+    point: &[u8],
+) -> R<Object> {
+    let s = gestion(s_conv)?;
+    let (c, commit) =
+        salon::revenir(&id.0, &s, &fixe_arg::<32>(ik_autre)?, point).map_err(js_err)?;
+    let o = Object::new();
+    set(&o, "conversation", JsConversation(c));
+    set(&o, "commit", octets(&commit));
+    Ok(o)
 }

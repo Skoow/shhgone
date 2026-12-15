@@ -15,7 +15,7 @@ import { capturingFetch, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";
 
 const PSEUDO = { a: "AlexaQz", b: "BobetteVw", c: "ChloeKx", d: "DartagnanPy" };
-const texte = (r: Recu) => (r.type === "message" ? new TextDecoder().decode(r.octets) : r.type);
+const texte = (r: Recu) => (r.sorte === "message" ? new TextDecoder().decode(r.donnees) : r.sorte);
 
 describe("contacts de bout en bout", () => {
   let srv: TestServer;

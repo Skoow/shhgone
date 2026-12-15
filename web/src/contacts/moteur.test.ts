@@ -5,12 +5,15 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { chargerMoteurContacts, type Demande, type MoteurContacts } from "./moteur";
+import * as wasm from "../salon/pkg/shhdrop_salon_wasm.js";
+import { chargerMoteurContacts, type Conversation, type Demande, type EnTete4, type IdentiteCompte, type MoteurContacts, type Recu } from "./moteur";
 
 type Cas = Record<string, unknown> & { label: string; error?: string };
 const lire = (f: string) => JSON.parse(readFileSync(new URL(`../../../engine/vectors/${f}`, import.meta.url), "utf8"));
 const I = lire("identite-v1.json");
 const D = lire("demande-v1.json");
+const T = lire("transport-v1.json");
+const S4 = lire("shc4-v1.json");
 const unhex = (s: unknown) => new Uint8Array(Buffer.from(s as string, "hex"));
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const unb64u = (s: unknown) => new Uint8Array(Buffer.from(s as string, "base64url"));
@@ -70,12 +73,25 @@ const REFUS: Record<string, Record<string, (c: Cas) => unknown>> = {
     refus_age_entree: (c) => M.verifierDemande(demandeDe(c.demande as Record<string, unknown>), SERVEUR, c.jour_depot as number),
     refus_cles_jetons: (c) => M.verifierCleJetons(SERVEUR, c.sorte as number, c.jour as number, unhex(c.spki), unhex(c.sig)),
   },
+  "transport-v1.json": {},
+  "shc4-v1.json": {
+    // Couche « en-tete » : refusée sans clé ; « aead » : en-tête accepté, ouverture refusée.
+    refus: (c) => {
+      const t = unhex(c.trame);
+      if (c.couche === "en-tete") return M.lireEnTete4(t);
+      expect(c.couche, c.label).toBe("aead");
+      M.lireEnTete4(t);
+      return M.ouvrirTrame4(unhex(c.s_conv), t);
+    },
+  },
 };
 
 describe("vecteurs : chaque section de refus, en entier", () => {
   for (const [fichier, V] of [
     ["identite-v1.json", I],
     ["demande-v1.json", D],
+    ["transport-v1.json", T],
+    ["shc4-v1.json", S4],
   ] as const) {
     it(`${fichier} : toute section « refus… » a sa règle, chaque cas lève son erreur`, () => {
       const sections = Object.keys(V).filter((k) => k.startsWith("refus"));
@@ -89,7 +105,7 @@ describe("vecteurs : chaque section de refus, en entier", () => {
           n++;
         }
       }
-      expect(n).toBeGreaterThan(0);
+      expect(n > 0).toBe(sections.length > 0);
     });
   }
 });
@@ -185,6 +201,225 @@ describe("vecteurs demande-v1.json", () => {
   });
 });
 
+const utf8b = (s: string) => new TextEncoder().encode(s);
+const sha256 = async (...x: Uint8Array[]) => new Uint8Array(await crypto.subtle.digest("SHA-256", Buffer.concat(x)));
+/** HKDF-SHA-256 sans sel par WebCrypto : formule à part du moteur. */
+async function hkdf(s: Uint8Array, info: string): Promise<Uint8Array> {
+  const k = await crypto.subtle.importKey("raw", new Uint8Array(s), "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: utf8b(info) }, k, 256));
+}
+
+describe("vecteurs transport-v1.json", () => {
+  const K = T.constants;
+  it("boites : clesBoite ne rend que boite et ecriture ; clés et v refaites à part", async () => {
+    for (const c of T.boites) {
+      const r = M.clesBoite(unhex(c.s_conv));
+      expect(Object.keys(r).sort(), c.label).toEqual(["boite", "ecriture"]);
+      expect({ boite: hex(r.boite), ecriture: hex(r.ecriture) }, c.label).toEqual({ boite: c.boite, ecriture: c.ecriture });
+      const s = unhex(c.s_conv);
+      expect(hex(await hkdf(s, K.info_trame)), c.label).toBe(c.k_trame);
+      expect(hex(await hkdf(s, K.info_point)), c.label).toBe(c.k_point);
+      expect(hex(await hkdf(s, K.info_ecriture)), c.label).toBe(c.ecriture);
+      const v = await sha256(utf8b(K.prefixe_verif), r.ecriture);
+      expect(hex(v), c.label).toBe(c.v);
+      expect(hex((await sha256(utf8b(K.prefixe_boite), v)).subarray(0, 16)), c.label).toBe(c.boite);
+    }
+  });
+
+  it("lecteurs : jeton par feuille et son empreinte", () => {
+    for (const c of T.lecteurs) {
+      const j = M.jetonLecture(unhex(c.s_conv), unhex(c.cle_signature));
+      expect(hex(j), c.label).toBe(c.jeton);
+      expect(hex(M.empreinteLecteur(j)), c.label).toBe(c.empreinte);
+    }
+  });
+});
+
+describe("vecteurs shc4-v1.json", () => {
+  it("trames : en-tête lu sans clé (volatil seulement), ouverture exacte", () => {
+    for (const c of S4.trames) {
+      const t = unhex(c.trame);
+      expect(t.length, c.label).toBe(S4.constants.taille_trame);
+      expect(M.lireEnTete4(t), c.label).toBe(c.en_tete.volatile);
+      const o = M.ouvrirTrame4(unhex(c.s_conv), t);
+      expect({ volatil: o.volatil, minuteur: o.minuteur, charge: hex(o.charge) }, c.label).toEqual({ volatil: c.en_tete.volatile, minuteur: c.en_tete.minuteur, charge: c.charge });
+    }
+  });
+});
+
+const CONTROLE: EnTete4 = { volatil: false, minuteur: 0 };
+const UN_JOUR: EnTete4 = { volatil: false, minuteur: 4 };
+
+function deux(): { idA: IdentiteCompte; idB: IdentiteCompte; ikA: Uint8Array; ikB: Uint8Array; cA: Conversation; cB: Conversation } {
+  const a = M.identiteNouvelle();
+  const b = M.identiteNouvelle();
+  const idA = M.identiteCompte(a.graine, 20_801);
+  const idB = M.identiteCompte(b.graine, 20_801);
+  const { conversation: cA, welcome } = M.creerConversation(idA, M.keyPackageCompteOrdinaire(idB), b.ik);
+  const cB = M.rejoindreConversation(idB, welcome, a.ik);
+  a.graine.fill(0);
+  b.graine.fill(0);
+  return { idA, idB, ikA: a.ik, ikB: b.ik, cA, cB };
+}
+
+const lu = (r: Recu) => (r.sorte === "message" ? new TextDecoder().decode(r.donnees) : r.sorte);
+
+/** Trames de contrôle reçues dans l'ordre à partir du rang `rang` : ce qu'a donné la dernière, après autant d'`en_cours` qu'il faut. */
+function recevoirBloc(c: Conversation, rang: number, t: Uint8Array[]): Recu {
+  for (const [i, x] of t.slice(0, -1).entries()) expect(c.recevoirTrame(rang + i, x)).toEqual({ sorte: "en_cours" });
+  return c.recevoirTrame(rang + t.length - 1, t.at(-1)!);
+}
+
+function libere(...x: { free(): void }[]) {
+  for (const y of x) y.free();
+}
+
+describe("transport", () => {
+  it("clés de la boîte : les mêmes des deux côtés, clesBoite(sConv) = { boite, ecriture } ; jetons de lecture croisés", () => {
+    const { idA, idB, cA, cB } = deux();
+    const s = cA.sConv();
+    expect(hex(cB.sConv())).toBe(hex(s));
+    for (const c of [cA, cB]) expect(M.clesBoite(s)).toEqual({ boite: c.boite(), ecriture: c.ecriture() });
+    expect(cA.boite().length).toBe(16);
+    expect(hex(cA.lecture())).toBe(hex(cB.lectureAutre()));
+    expect(hex(cB.lecture())).toBe(hex(cA.lectureAutre()));
+    expect(hex(cA.lecture())).toBe(hex(M.jetonLecture(s, M.lireCertificat(idA.certificat()).appareil)));
+    expect(hex(cA.lecture())).not.toBe(hex(cB.lecture()));
+    s.fill(0);
+    libere(cA, cB, idA, idB);
+  });
+
+  it("sceller puis recevoirTrame de l'autre côté : message et son minuteur ; rejeu : ignore ; volatil au rang 0", () => {
+    const { idA, idB, cA, cB } = deux();
+    const t = cA.sceller(UN_JOUR, cA.envoyer(idA, utf8b("bonjour")));
+    expect(t.length).toBe(1);
+    expect(t[0]!.length).toBe(S4.constants.taille_trame);
+    expect(M.lireEnTete4(t[0]!)).toBe(false);
+    expect(cB.recevoirTrame(1, t[0]!)).toEqual({ sorte: "message", donnees: utf8b("bonjour"), minuteur: 4 });
+    expect(cB.recevoirTrame(1, t[0]!)).toEqual({ sorte: "ignore" });
+    // L'expéditeur relit sa propre trame : ignorée.
+    expect(cA.recevoirTrame(1, t[0]!)).toEqual({ sorte: "ignore" });
+    const m = cB.envoyer(idB, utf8b("salut"));
+    expect(lu(cA.recevoir(m))).toBe("salut");
+    expect(cA.recevoir(m)).toEqual({ sorte: "ignore" });
+    const v = cB.sceller({ volatil: true, minuteur: 1 }, cB.envoyer(idB, utf8b("vite")));
+    expect(M.lireEnTete4(v[0]!)).toBe(true);
+    expect(cA.recevoirTrame(0, v[0]!)).toEqual({ sorte: "message", donnees: utf8b("vite"), minuteur: 1 });
+    // Le minuteur scellé arrive jusqu'à l'appareil, qui l'applique ; 30 jours compris.
+    const l = cB.sceller({ volatil: false, minuteur: 6 }, cB.envoyer(idB, utf8b("long")));
+    expect(cA.recevoirTrame(2, l[0]!)).toEqual({ sorte: "message", donnees: utf8b("long"), minuteur: 6 });
+    libere(cA, cB, idA, idB);
+  });
+
+  it("Commit de mise à jour en trames de contrôle, appliqué des deux côtés ; en-tête qui ne suit pas le contenu : en_tete_invalide", () => {
+    const { idA, idB, cA, cB } = deux();
+    const c = cA.mettreAJour(idA);
+    expect(erreur(() => cA.mettreAJour(idA))).toBe("commit_en_cours");
+    expect(erreur(() => cA.sceller({ volatil: true, minuteur: 1 }, c))).toBe("en_tete_invalide");
+    expect(erreur(() => cA.sceller(UN_JOUR, c))).toBe("en_tete_invalide");
+    expect(erreur(() => cB.sceller(CONTROLE, cB.envoyer(idB, utf8b("x"))))).toBe("en_tete_invalide");
+    const t = cA.sceller(CONTROLE, c);
+    expect(t.length).toBeGreaterThan(1);
+    expect(recevoirBloc(cB, 10, t)).toEqual({ sorte: "commit", deNous: false, notreAbandonne: false });
+    expect(recevoirBloc(cA, 10, t)).toEqual({ sorte: "commit", deNous: true, notreAbandonne: false });
+    expect([cA.epoque(), cB.epoque()]).toEqual([2, 2]);
+    expect(lu(cB.recevoirTrame(20, cA.sceller(UN_JOUR, cA.envoyer(idA, utf8b("après")))[0]!))).toBe("après");
+    libere(cA, cB, idA, idB);
+  });
+
+  it("exporter / importer : conversation et identité relues, la conversation continue", () => {
+    const { idA, idB, cA, cB } = deux();
+    const eA = cA.exporter();
+    const eId = idA.exporter();
+    const cert = hex(idA.certificat());
+    const s = cA.sConv();
+    libere(cA, idA);
+    const idA2 = M.importerIdentite(eId);
+    const cA2 = M.importerConversation(eA);
+    expect(hex(idA2.certificat())).toBe(cert);
+    expect(hex(cA2.sConv())).toBe(hex(s));
+    expect(cA2.epoque()).toBe(1);
+    expect(lu(cB.recevoir(cA2.envoyer(idA2, utf8b("relue"))))).toBe("relue");
+    expect(lu(cA2.recevoir(cB.envoyer(idB, utf8b("vue"))))).toBe("vue");
+    expect(erreur(() => M.importerConversation(eId))).toBe("etat_illisible");
+    expect(erreur(() => M.importerIdentite(eA))).toBe("etat_illisible");
+    expect(erreur(() => M.importerConversation(new Uint8Array(0)))).toBe("etat_illisible");
+    for (const x of [eA, eId, s]) x.fill(0);
+    libere(cA2, cB, idA2, idB);
+  });
+
+  it("point de reprise et retour : B revient par le point (identité gardée, S_conv, IK de A), les deux continuent", () => {
+    const { idA, idB, ikA, cA, cB } = deux();
+    const p = cA.point(idA);
+    expect(p.length).toBe(65_536);
+    const s = cB.sConv();
+    const eIdB = idB.exporter();
+    libere(cB, idB);
+    const idB2 = M.importerIdentite(eIdB);
+    const faux = p.slice();
+    faux[100]! ^= 1;
+    expect(erreur(() => M.revenir(idB2, s, ikA, faux))).toBe("point_invalide");
+    const { conversation: cB2, commit } = M.revenir(idB2, s, ikA, p);
+    expect(cB2.epoque()).toBe(2);
+    expect(erreur(() => cB2.point(idB2))).toBe("commit_en_cours");
+    const t = cB2.sceller(CONTROLE, commit);
+    expect(recevoirBloc(cA, 1, t)).toEqual({ sorte: "commit", deNous: false, notreAbandonne: false });
+    expect(recevoirBloc(cB2, 1, t)).toEqual({ sorte: "commit", deNous: true, notreAbandonne: false });
+    expect(cB2.point(idB2).length).toBe(65_536);
+    expect(lu(cA.recevoir(cB2.envoyer(idB2, utf8b("de retour"))))).toBe("de retour");
+    expect(lu(cB2.recevoir(cA.envoyer(idA, utf8b("bienvenue"))))).toBe("bienvenue");
+    for (const x of [s, eIdB]) x.fill(0);
+    libere(cA, cB2, idA, idB2);
+  });
+
+  it("ni la clé des trames ni celle du point ne sortent du module", async () => {
+    const { idA, idB, cA, cB } = deux();
+    const s = cA.sConv();
+    const cles = [await hkdf(s, T.constants.info_trame), await hkdf(s, T.constants.info_point)];
+    const c = cA.mettreAJour(idA);
+    const t = cA.sceller(CONTROLE, c);
+    recevoirBloc(cA, 1, t);
+    recevoirBloc(cB, 1, t);
+    const sorties: unknown[] = [
+      s, M.clesBoite(s), cA.boite(), cA.ecriture(), cA.lecture(), cA.lectureAutre(), cA.exporter(), cB.exporter(), idA.exporter(),
+      cA.point(idA), t, c, cA.sceller(UN_JOUR, cA.envoyer(idA, utf8b("x"))), M.ouvrirTrame4(s, t[0]!), cB.recevoirTrame(5, cA.sceller(UN_JOUR, cA.envoyer(idA, utf8b("y")))[0]!),
+    ];
+    const octetsDe = (x: unknown): Uint8Array[] => (x instanceof Uint8Array ? [x] : typeof x === "object" && x !== null ? Object.values(x).flatMap(octetsDe) : []);
+    const tous = sorties.flatMap(octetsDe);
+    expect(tous.length).toBeGreaterThan(15);
+    for (const o of tous) for (const k of cles) expect(Buffer.from(o).includes(Buffer.from(k))).toBe(false);
+    // Aucune méthode du module ne rend les clés de la boîte.
+    const noms = [wasm.Conversation, wasm.IdentiteCompte].flatMap((x) => Object.getOwnPropertyNames(x.prototype)).concat(Object.keys(wasm), Object.keys(M));
+    expect(noms.filter((n) => /^k[A-Z]|cles$|^cles(?!Boite$|Salon$|DepuisMaitre$)/.test(n))).toEqual([]);
+    s.fill(0);
+    libere(cA, cB, idA, idB);
+  });
+
+  it("arguments hors domaine : argument_invalide", () => {
+    const { idA, idB, cA, cB } = deux();
+    const t = cA.sceller(UN_JOUR, cA.envoyer(idA, utf8b("x")))[0]!;
+    for (const f of [
+      () => cB.recevoirTrame(-1, t),
+      () => cB.recevoirTrame(1.5, t),
+      () => cB.recevoirTrame(2 ** 53, t),
+      () => cA.sceller({ volatil: false, minuteur: 7 } as unknown as EnTete4, new Uint8Array(1)),
+      () => cA.sceller({ volatil: "non", minuteur: 1 } as unknown as EnTete4, new Uint8Array(1)),
+      () => cA.sceller(null as unknown as EnTete4, new Uint8Array(1)),
+      () => M.clesBoite(new Uint8Array(31)),
+      () => M.ouvrirTrame4(new Uint8Array(33), t),
+      () => M.jetonLecture(new Uint8Array(32), new Uint8Array(31)),
+      () => M.empreinteLecteur(new Uint8Array(33)),
+      () => M.revenir({} as never, new Uint8Array(32), new Uint8Array(32), new Uint8Array(1)),
+      () => M.revenir(idA, new Uint8Array(32), new Uint8Array(31), new Uint8Array(1)),
+      () => cA.point({} as never),
+      () => cA.mettreAJour({} as never),
+      () => M.importerConversation("x" as unknown as Uint8Array),
+    ])
+      expect(erreur(f)).toBe("argument_invalide");
+    libere(cA, cB, idA, idB);
+  });
+});
+
 describe("liaison", () => {
   it("identité neuve : graine de 32 octets et son ik, deux tirages différents", () => {
     const a = M.identiteNouvelle();
@@ -246,8 +481,8 @@ describe("liaison", () => {
     const cB = M.rejoindreConversation(idB, welcome, a.ik);
     expect(hex(cB.ikAutre())).toBe(hex(a.ik));
     const t = new TextEncoder();
-    expect(cB.recevoir(cA.envoyer(idA, t.encode("bonjour")))).toEqual({ type: "message", octets: t.encode("bonjour") });
-    expect(cA.recevoir(cB.envoyer(idB, t.encode("salut")))).toEqual({ type: "message", octets: t.encode("salut") });
+    expect(cB.recevoir(cA.envoyer(idA, t.encode("bonjour")))).toEqual({ sorte: "message", donnees: t.encode("bonjour"), minuteur: null });
+    expect(cA.recevoir(cB.envoyer(idB, t.encode("salut")))).toEqual({ sorte: "message", donnees: t.encode("salut"), minuteur: null });
     expect(erreur(() => cA.envoyer(idB, t.encode("x")))).toBe("non_membre");
     cA.free();
     expect(erreur(() => cA.ikAutre())).toBe("poignee_liberee");

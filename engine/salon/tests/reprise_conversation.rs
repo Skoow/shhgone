@@ -6,7 +6,8 @@ use openmls_basic_credential::SignatureKeyPair;
 use shhdrop_salon::{
     CleIdentite, Conversation, EN_TETE4_CONTROLE, Error, Fournisseur, IdentiteCompte, MAX_CHARGE,
     Recu, TAILLE_POINT, certifier, creer_conversation, key_package_compte,
-    key_package_compte_ordinaire, ouvrir_point, rejoindre_conversation, revenir, sceller_point,
+    key_package_compte_ordinaire, ouvrir_point, rejoindre_conversation, revenir, sceller_controle4,
+    sceller_point,
 };
 
 const JOUR: u32 = 20_436;
@@ -30,7 +31,10 @@ fn identite(n: u8) -> IdentiteCompte {
 }
 
 fn msg(m: &[u8]) -> Recu {
-    Recu::Message(m.to_vec())
+    Recu::Message {
+        donnees: m.to_vec(),
+        minuteur: None,
+    }
 }
 
 fn deux() -> (IdentiteCompte, IdentiteCompte, Conversation, Conversation) {
@@ -132,15 +136,15 @@ fn export_commit_en_attente() {
 #[test]
 fn export_recollage_en_cours() {
     let (a, b, mut ca, mut cb) = deux();
-    // Message de 3 trames (plus de deux charges).
-    let long = vec![7u8; 2 * MAX_CHARGE];
-    let m = cb.envoyer(&b, &long).unwrap();
-    let t = cb.sceller(EN_TETE4_CONTROLE, &m).unwrap();
+    // 3 trames (plus de deux charges), recollées par-delà l'export : le message entier est lu,
+    // puis refusé (applicatif en trames de contrôle).
+    let m = cb.envoyer(&b, &vec![7u8; 2 * MAX_CHARGE]).unwrap();
+    let t = sceller_controle4(cb.cles(), &m).unwrap();
     assert_eq!(t.len(), 3);
     assert_eq!(ca.recevoir_trame(5, &t[0]), Ok(Recu::EnCours));
     let mut ca2 = relu(&ca);
     assert_eq!(ca2.recevoir_trame(6, &t[1]), Ok(Recu::EnCours));
-    assert_eq!(ca2.recevoir_trame(7, &t[2]), Ok(Recu::Message(long)));
+    assert_eq!(ca2.recevoir_trame(7, &t[2]), Err(Error::EnTeteInvalide));
     // Un Commit découpé, exporté après sa première trame.
     let c = cb.mettre_a_jour(&b).unwrap();
     let t = cb.sceller(EN_TETE4_CONTROLE, &c).unwrap();

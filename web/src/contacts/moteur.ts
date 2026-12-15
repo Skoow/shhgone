@@ -9,28 +9,35 @@
 // - octets en Uint8Array ; erreurs levées avec un code snake_case du moteur (`certificat_invalide`,
 //   `demande_invalide`, `cle_demandes_invalide`, `entree_invalide`, `invitation_invalide`,
 //   `texte_invalide`, `lien_interdit`, `texte_trop_long`, `trop_grand`, `cle_jetons_invalide`,
-//   `mls_invalide`, `non_membre`, `suite_refusee`, `commit_refuse`, `epoque_perdue`) ou `argument_invalide`
+//   `mls_invalide`, `non_membre`, `suite_refusee`, `commit_refuse`, `epoque_perdue`, `commit_en_cours`,
+//   `entree_perdue`, `etat_illisible`, `point_invalide`, `trame_corrompue`, `en_tete_invalide`) ou `argument_invalide`
 //   (taille fausse, jour hors de 0 à 2^32 − 1, mauvais type : jamais tronqué ni arrondi) ;
 // - SECRETS : la graine d'identité (32 octets, coffre privé, champ `identite`), `s_boite` (champ
 //   `boite`) et le secret du QR (champ `qr`) entrent par copie, effacée dans le module ; seule
 //   `identiteNouvelle().graine` en sort : à ranger au coffre puis à mettre à zéro (`fill(0)`).
 //   Rien n'est journalisé ;
+// - transport (étape 2) : `S_conv` (`Conversation.sConv`) et l'export de l'identité vont au coffre
+//   privé avec `ikAutre` ; les états exportés sont chiffrés sur l'appareil ; tous SECRETS, mis à
+//   zéro après usage. La clé des trames et celle du point ne sortent jamais du module : on scelle
+//   et on ouvre par la conversation (`sceller`, `recevoirTrame`) ; `clesBoite` ne rend que la
+//   boîte et le jeton d'écriture. Un Commit va en trames de contrôle (minuteur 0, jamais
+//   volatiles), un message applicatif jamais : sinon `en_tete_invalide` ;
 // - jours : du serveur, jamais l'horloge de l'appareil ; `certifier`, `identiteCompte` : en-tête
 //   `Date` ; `verifierDemande` : jour du dépôt rendu par le relevé ;
 // - une demande ouverte n'est PAS authentifiée : `verifierDemande` puis l'entrée dans la
 //   conversation par le Welcome avec l'`ik` de la demande (`rejoindreConversation`) avant d'afficher quoi
 //   que ce soit comme venant de ce compte ; entrée vide ou fausse : pseudo « non vérifié » ;
 // - poignées `IdentiteCompte` (clé d'appareil privée, clés des KeyPackages) et `Conversation`
-//   (état MLS) à libérer par `free()` ; gardées en mémoire seulement à l'étape 1.
+//   (état MLS) à libérer par `free()`.
 // - clés de jetons de l'annuaire : `verifierCleJetons` (signature du serveur) avant tout usage ;
 // - `certifier`, `lireCertificat`, `verifierCleDemandes`, `messageDemande`,
 //   `IdentiteCompte.certificat` et `Conversation.ikAutre` ne servent encore qu'au rejeu des
 //   vecteurs communs (moteur.test.ts) et aux écrans de l'étape 2.
 import * as wasm from "../salon/pkg/shhdrop_salon_wasm.js";
-import type { Demande, EntreeSignee, InvitationQr, Recu } from "../salon/pkg/shhdrop_salon_wasm.js";
+import type { Demande, EnTete4, EntreeSignee, InvitationQr, Recu } from "../salon/pkg/shhdrop_salon_wasm.js";
 import { moduleSalon, Poignee } from "../salon/engine";
 
-export type { Demande, EntreeSignee, InvitationQr, Recu } from "../salon/pkg/shhdrop_salon_wasm.js";
+export type { Demande, EnTete4, EntreeSignee, InvitationQr, Minuteur4, Recu } from "../salon/pkg/shhdrop_salon_wasm.js";
 export type CertificatLu = { ik: Uint8Array; appareil: Uint8Array; jour: number };
 
 const err = (m: string) => new Error(m);
@@ -60,6 +67,12 @@ function demande(d: Demande): Demande {
   return d;
 }
 
+function enTete4(e: EnTete4): EnTete4 {
+  if (typeof e !== "object" || e === null || typeof e.volatil !== "boolean") throw err("argument_invalide");
+  nombre(e.minuteur);
+  return e;
+}
+
 /** Poignée brute d'une identité, pour un appel déjà gardé : réservée à ce fichier. */
 let brut: <T>(x: IdentiteCompte, f: (h: wasm.IdentiteCompte) => T) => T;
 
@@ -72,6 +85,10 @@ export class IdentiteCompte extends Poignee<wasm.IdentiteCompte> {
   certificat(): Uint8Array {
     return this.avec((h) => h.certificat());
   }
+  /** Identité d'appareil (SECRET : coffre privé, puis `fill(0)`). */
+  exporter(): Uint8Array {
+    return this.avec((h) => h.exporter());
+  }
 }
 
 /** Conversation à deux (groupe MLS), dans le module. */
@@ -79,6 +96,53 @@ export class Conversation extends Poignee<wasm.Conversation> {
   /** `IK` de l'autre membre (32 octets). */
   ikAutre(): Uint8Array {
     return this.avec((h) => h.ikAutre());
+  }
+  /** `S_conv` (32 octets, SECRET : coffre privé, puis `fill(0)`). */
+  sConv(): Uint8Array {
+    return this.avec((h) => h.sConv());
+  }
+  /** Identifiant de la boîte (16 octets). */
+  boite(): Uint8Array {
+    return this.avec((h) => h.boite());
+  }
+  /** Jeton d'écriture (32 octets), montré au serveur seulement. */
+  ecriture(): Uint8Array {
+    return this.avec((h) => h.ecriture());
+  }
+  /** Notre jeton de lecture (32 octets). */
+  lecture(): Uint8Array {
+    return this.avec((h) => h.lecture());
+  }
+  /** Jeton de lecture de l'autre membre (32 octets). */
+  lectureAutre(): Uint8Array {
+    return this.avec((h) => h.lectureAutre());
+  }
+  epoque(): number {
+    return this.avec((h) => h.epoque());
+  }
+  /** Commit de soi (octets MLS), en attente de son écho ; sinon `commit_en_cours`, `non_membre`. */
+  mettreAJour(id: IdentiteCompte): Uint8Array {
+    return brut(identite(id), (i) => this.avec((h) => h.mettreAJour(i)));
+  }
+  /** Trames (4 140 octets) d'un message MLS : contrôle, 1 à 16 d'un bloc ; sinon une. Refus : `en_tete_invalide`, `trop_grand`. */
+  sceller(e: EnTete4, mls: Uint8Array): Uint8Array[] {
+    enTete4(e);
+    octets(mls);
+    return this.avec((h) => h.sceller(e, mls));
+  }
+  /** Trame reçue au rang `rang` (0 : volatile) ; refus : `trame_corrompue`, `en_tete_invalide`, et ceux de `recevoir`. */
+  recevoirTrame(rang: number, trame: Uint8Array): Recu {
+    nombre(rang);
+    octets(trame);
+    return this.avec((h) => h.recevoirTrame(rang, trame));
+  }
+  /** Point de reprise scellé (65 536 octets) ; sinon `commit_en_cours`, `non_membre`. */
+  point(id: IdentiteCompte): Uint8Array {
+    return brut(identite(id), (i) => this.avec((h) => h.point(i)));
+  }
+  /** État de la conversation (SECRET : chiffré sur l'appareil, puis `fill(0)`). */
+  exporter(): Uint8Array {
+    return this.avec((h) => h.exporter());
   }
   /** Message chiffré (octets MLS) ; `id` : l'identité de notre feuille, sinon `non_membre`. */
   envoyer(id: IdentiteCompte, donnees: Uint8Array): Uint8Array {
@@ -146,6 +210,22 @@ export type MoteurContacts = {
   rejoindreConversation(id: IdentiteCompte, welcome: Uint8Array, ikAttendue: Uint8Array): Conversation;
   /** Clé de jetons (`sorte` : 1 recherche, 2 demande) signée par la clé de l'annuaire, sinon `cle_jetons_invalide`. */
   verifierCleJetons(cleServeur: Uint8Array, sorte: number, jour: number, spki: Uint8Array, sig: Uint8Array): void;
+  /** Identité relue depuis son export, sinon `etat_illisible`. */
+  importerIdentite(etat: Uint8Array): IdentiteCompte;
+  /** Conversation relue depuis son export, sinon `etat_illisible`. */
+  importerConversation(etat: Uint8Array): Conversation;
+  /** Boîte (16 octets) et jeton d'écriture (32 octets) de `S_conv` (SECRET), sans aucune clé. */
+  clesBoite(sConv: Uint8Array): { boite: Uint8Array; ecriture: Uint8Array };
+  /** Jeton de lecture (32 octets) de la feuille de clé de signature `cleSignature` (32 octets). */
+  jetonLecture(sConv: Uint8Array, cleSignature: Uint8Array): Uint8Array;
+  /** Empreinte (32 octets) d'un jeton de lecture, ce que garde le serveur. */
+  empreinteLecteur(jeton: Uint8Array): Uint8Array;
+  /** La trame est-elle volatile ? Sinon `en_tete_invalide`. */
+  lireEnTete4(trame: Uint8Array): boolean;
+  /** Trame ouverte sous `S_conv`, sinon `trame_corrompue`. */
+  ouvrirTrame4(sConv: Uint8Array, trame: Uint8Array): EnTete4 & { charge: Uint8Array };
+  /** Retour par le point de reprise (identité gardée, `S_conv` et `ikAutre` du coffre) : conversation et commit à sceller en contrôle ; sinon `point_invalide`, `suite_refusee`, `non_membre`, `certificat_invalide`. */
+  revenir(id: IdentiteCompte, sConv: Uint8Array, ikAutre: Uint8Array, point: Uint8Array): { conversation: Conversation; commit: Uint8Array };
 };
 
 function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
@@ -179,6 +259,20 @@ function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
     },
     rejoindreConversation: (x, w, ik) => (octets(w), octets(ik), new Conversation(brut(identite(x), (h) => wasm.rejoindreConversation(h, w, ik)), g)),
     verifierCleJetons: (k, so, j, spki, sig) => (octets(k), nombre(so), nombre(j), octets(spki), octets(sig), a(() => wasm.verifierCleJetons(k, so, j, spki, sig))),
+    importerIdentite: (e) => (octets(e), new IdentiteCompte(a(() => wasm.IdentiteCompte.importer(e)), g)),
+    importerConversation: (e) => (octets(e), new Conversation(a(() => wasm.Conversation.importer(e)), g)),
+    clesBoite: (s) => (octets(s), a(() => wasm.clesBoite(s))),
+    jetonLecture: (s, c) => (octets(s), octets(c), a(() => wasm.jetonLecture(s, c))),
+    empreinteLecteur: (j) => (octets(j), a(() => wasm.empreinteLecteur(j))),
+    lireEnTete4: (t) => (octets(t), a(() => wasm.lireEnTete4(t))),
+    ouvrirTrame4: (s, t) => (octets(s), octets(t), a(() => wasm.ouvrirTrame4(s, t))),
+    revenir: (x, s, ik, p) => {
+      octets(s);
+      octets(ik);
+      octets(p);
+      const r = brut(identite(x), (h) => wasm.revenir(h, s, ik, p));
+      return { conversation: new Conversation(r.conversation, g), commit: r.commit };
+    },
   };
 }
 

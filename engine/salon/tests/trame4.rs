@@ -16,13 +16,14 @@ use shhdrop_salon::{
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/shc4-v1.json");
 
-const MINUTEURS: [Minuteur; 6] = [
+const MINUTEURS: [Minuteur; 7] = [
     Minuteur::Controle,
     Minuteur::DesLu,
     Minuteur::CinqMinutes,
     Minuteur::UneHeure,
     Minuteur::UnJour,
     Minuteur::SeptJours,
+    Minuteur::TrenteJours,
 ];
 
 fn hex(b: &[u8]) -> String {
@@ -173,9 +174,9 @@ fn minuteur_invisible_au_serveur() {
 }
 
 #[test]
-fn minuteur_6_7_refuse() {
+fn minuteur_7_refuse() {
     let c = cles("a");
-    for m in [6u16, 7, 8 | 3] {
+    for m in [7u16, 8 | 3] {
         let t = a_part(c.k_trame(), c.boite(), 0, m, &[3; 24], b"x");
         assert!(!lire_en_tete4(&t).unwrap());
         assert_eq!(ouvrir4(&c, &t).unwrap_err().to_string(), "trame_corrompue");

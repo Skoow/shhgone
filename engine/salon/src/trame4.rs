@@ -30,6 +30,7 @@ pub enum Minuteur {
     UneHeure = 3,
     UnJour = 4,
     SeptJours = 5,
+    TrenteJours = 6,
 }
 
 impl Minuteur {
@@ -41,6 +42,7 @@ impl Minuteur {
             3 => Minuteur::UneHeure,
             4 => Minuteur::UnJour,
             5 => Minuteur::SeptJours,
+            6 => Minuteur::TrenteJours,
             _ => return None,
         })
     }
@@ -503,6 +505,12 @@ mod tests {
                 charge(8, 19),
             ),
             (
+                "trente_jours",
+                "conv/a",
+                e(false, Minuteur::TrenteJours),
+                charge(500, 23),
+            ),
+            (
                 "autre_conversation",
                 "conv/b",
                 e(false, Minuteur::UneHeure),
@@ -592,12 +600,6 @@ mod tests {
                 &modifier(&|t| t[4139] ^= 0x80),
             ),
             refus(
-                "minuteur_6",
-                "aead",
-                &s_conv,
-                &scelle(0, (6 << 12) | 5, &rien, c.boite(), "minuteur_6"),
-            ),
-            refus(
                 "minuteur_7",
                 "aead",
                 &s_conv,
@@ -633,8 +635,8 @@ mod tests {
             "about".into(),
             "Trame SHC4 des boîtes de conversation Shhgone (conception 2026-12-14-messagerie-design.md §8 ; plan de l'étape 2, décisions 6 et 7), produit par le moteur Rust (engine/salon/src/trame4.rs, test unitaire vecteurs_ecrits, SHH_GEN_TRANSPORT=1). \
 Trame de 4 140 octets : « SHC4 » ‖ drapeaux (1) ‖ nonce (24) ‖ XChaCha20-Poly1305(k_trame, nonce, O) ; données authentifiées : « SHC4 » ‖ drapeaux ‖ boite (16). k_trame et boite viennent de s_conv (transport-v1.json). \
-Drapeaux, seule partie en clair : bit 0 volatil, bits 1-7 à zéro. O (4 095 octets) = mot (2, gros-boutiste : bit 15 à zéro, bits 12-14 minuteur, bits 0-11 len) ‖ charge ‖ zéros. Minuteur scellé (décision du propriétaire du 15 décembre : le serveur n'en a aucun usage) : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours ; 6 et 7 refusés ; volatil avec le minuteur 0 refusé. \
-trames : entrées (s_conv, en_tete, nonce, charge) → trame. refus : couche « en-tete » (refusée sans clé : en_tete_invalide, ce que le serveur rejoue) ou « aead » (en-tête valide, ouverture refusée avec les clés de s_conv : trame_corrompue, dont minuteur 6 ou 7 et volatil avec le minuteur 0, invisibles du serveur) ; toute ouverture ratée donne trame_corrompue. \
+Drapeaux, seule partie en clair : bit 0 volatil, bits 1-7 à zéro. O (4 095 octets) = mot (2, gros-boutiste : bit 15 à zéro, bits 12-14 minuteur, bits 0-11 len) ‖ charge ‖ zéros. Minuteur scellé (décision du propriétaire du 15 décembre : le serveur n'en a aucun usage) : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours, 6 30 jours (décision du propriétaire du 15 décembre) ; 7 refusé ; volatil avec le minuteur 0 refusé. \
+trames : entrées (s_conv, en_tete, nonce, charge) → trame. refus : couche « en-tete » (refusée sans clé : en_tete_invalide, ce que le serveur rejoue) ou « aead » (en-tête valide, ouverture refusée avec les clés de s_conv : trame_corrompue, dont minuteur 7 et volatil avec le minuteur 0, invisibles du serveur) ; toute ouverture ratée donne trame_corrompue. \
 Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/shc4-v1/ » + étiquette)), nonce = SHA-256(… + « nonce/ » + étiquette)[0..24]. Hex minuscule ; voir engine/vectors/README.md."
                 .into(),
         );
