@@ -28,13 +28,13 @@ readonly PROVENANCE_EMETTEUR=https://token.actions.githubusercontent.com
 # Seul dépôt d'images accepté (en minuscules, comme l'exige le registre), public : le serveur le
 # lit sans identifiant.
 readonly PROVENANCE_IMAGE=ghcr.io/skoow/shhgone
-# cosign épinglé (README §3) : v3.1.5, publiée le 24 novembre 2026 ; empreinte du binaire
-# cosign-linux-amd64 relevée le 2 décembre 2026 dans cosign_checksums.txt de la Release et
+# cosign épinglé (README §3) : v3.1.6, publiée le 25 novembre 2026 ; empreinte du binaire
+# cosign-linux-amd64 relevée le 15 décembre 2026 dans cosign_checksums.txt de la Release et
 # recalculée sur le binaire téléchargé (identiques). À chaque montée de version : changer les
 # deux ensemble, ici et dans le README (et dans les workflows release.yml et verifier-site.yml).
-readonly COSIGN_VERSION=v3.1.5
+readonly COSIGN_VERSION=v3.1.6
 # shellcheck disable=SC2034 # lue par deploy.sh et le banc d'essai
-readonly COSIGN_SHA256=912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6
+readonly COSIGN_SHA256=318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
 # Taille maximale d'un fichier téléchargé (manifeste, bundle) : le manifeste du site fait
 # quelques dizaines de kio.
 readonly PROVENANCE_MAX_OCTETS=4194304

@@ -224,11 +224,11 @@ cd /opt/shhdrop && git fetch origin && deploy/maj.sh <x.y.z> <commit>
 
 `maj.sh` attend la Release `web-v<x.y.z>` (une minute entre deux essais, deux heures au plus), vérifie la signature d'`image.json` (release.yml sur cette étiquette exactement, cosign épinglé), exige qu'il désigne **ce commit**, en lit l'empreinte, puis lance `deploy.sh` avec elle (toutes ses vérifications habituelles). Le commit reste la seule chose à recopier : c'est le verrou V3 (§3.5), celui que la conversation de développement donne. Banc d'essai : `test-provenance.sh` (`empreinte_signee`).
 
-**cosign sur le serveur** (une fois, puis à chaque montée de version ; version et empreinte épinglées, les mêmes que `deploy/provenance.sh`, qui refuse tout autre binaire) : cosign **v3.1.5** (publiée le 24 novembre 2026 : sigstore/sigstore v1.11.4, go-jose v4.1.9, golang.org/x/crypto v0.59.0 ; empreinte relevée le 2 décembre 2026 dans `cosign_checksums.txt` de la Release et recalculée sur le binaire téléchargé). Un serveur qui a encore la v3.1.4 : relancer les trois commandes ci-dessous avant le prochain `deploy.sh` (qui refuse tout autre binaire). La v3.1.6, publiée le 25 novembre, était trop récente le 2 décembre (règle des 7 jours, spec §24) : à réexaminer.
+**cosign sur le serveur** (une fois, puis à chaque montée de version ; version et empreinte épinglées, les mêmes que `deploy/provenance.sh`, qui refuse tout autre binaire) : cosign **v3.1.6** (publiée le 25 novembre 2026 ; empreinte relevée le 15 décembre 2026 dans `cosign_checksums.txt` de la Release et recalculée sur le binaire téléchargé). Un serveur qui a encore la v3.1.5 : relancer les trois commandes ci-dessous avant le prochain `deploy.sh` (qui refuse tout autre binaire).
 
 ```sh
-curl -fsSL -o /tmp/cosign https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign-linux-amd64
-echo "912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6  /tmp/cosign" | sha256sum -c -
+curl -fsSL -o /tmp/cosign https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  /tmp/cosign" | sha256sum -c -
 install -m 0755 -o root -g root /tmp/cosign /usr/local/bin/cosign && rm /tmp/cosign
 ```
 
