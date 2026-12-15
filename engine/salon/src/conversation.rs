@@ -39,7 +39,7 @@ use crate::groupe::{
 use crate::identite::{Certificat, CleIdentite, TAILLE_CERTIFICAT, certifier, lire_certificat};
 use crate::point::{ouvrir_point, sceller_point};
 use crate::stockage::{Fournisseur, Stockage};
-use crate::trame::TAILLE_TRAME;
+use crate::trame::{MARQUE_MORCEAU, TAILLE_TRAME};
 use crate::trame4::{
     EN_TETE4_CONTROLE, EnCours4Brut, EnTete4, Minuteur, Recollage4, ouvrir4, sceller_controle4,
     sceller4,
@@ -832,10 +832,14 @@ impl Conversation {
     /// Trame `SHC4` de la boîte, rangée au rang `rang` (0 : trame volatile, jamais rangée ni
     /// recollée). Les morceaux d'un message de contrôle se suivent (dépôt d'un bloc) : `EnCours`
     /// tant qu'il en manque ; un rang déjà passé dans le message en cours : `Ignore`, sans
-    /// l'oublier. En-tête qui ne suit pas le contenu (`controle`) : `EnTeteInvalide`.
+    /// l'oublier. En-tête qui ne suit pas le contenu (`controle`), ou morceau dans une trame qui
+    /// n'est pas de contrôle : `EnTeteInvalide`.
     pub fn recevoir_trame(&mut self, rang: u64, trame: &[u8]) -> Result<Recu> {
         let (e, charge) = ouvrir4(&self.cles, trame)?;
-        let mls = if e.volatile {
+        let mls = if e.minuteur != Minuteur::Controle {
+            if charge.first() == Some(&MARQUE_MORCEAU) {
+                return Err(Error::EnTeteInvalide);
+            }
             charge
         } else {
             if self.recollage.brut().is_some_and(|b| rang <= b.0) {

@@ -308,6 +308,11 @@ describe("transport", () => {
     // Le minuteur scellé arrive jusqu'à l'appareil, qui l'applique ; 30 jours compris.
     const l = cB.sceller({ volatil: false, minuteur: 6 }, cB.envoyer(idB, utf8b("long")));
     expect(cA.recevoirTrame(2, l[0]!)).toEqual({ sorte: "message", donnees: utf8b("long"), minuteur: 6 });
+    // Chaque numéro de minuteur (table du moteur) revient tel quel.
+    for (const minuteur of [1, 2, 3, 4, 5, 6] as const) {
+      const x = cB.sceller({ volatil: false, minuteur }, cB.envoyer(idB, utf8b("m")));
+      expect(cA.recevoirTrame(10 + minuteur, x[0]!)).toEqual({ sorte: "message", donnees: utf8b("m"), minuteur });
+    }
     libere(cA, cB, idA, idB);
   });
 

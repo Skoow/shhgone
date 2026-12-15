@@ -64,6 +64,8 @@ const TIC = 60_000;
 const ATTENTE_MIN = 1000;
 const ATTENTE_POINT = 60_000;
 const ATTENTE_RETOUR = HEURE;
+/** Essais de la création de boîte et du dépôt de la demande. */
+const ESSAIS = 5;
 const CONTROLE = { volatil: false, minuteur: 0 } as const;
 /** Enveloppes reçues retenues par conversation (doublons d'un retour). */
 const VUS = 1000;
@@ -201,13 +203,16 @@ export async function ouvrirConversations(d: Deps) {
     }
   }
 
-  /** `f`, refaite (attente doublée jusqu'à 60 s) tant que le réseau coupe et que la messagerie est ouverte. */
+  /**
+   * `f`, refaite (attente doublée jusqu'à 60 s, `ESSAIS` fois au plus : chaque essai dépense un
+   * jeton `demande`) tant que le réseau coupe et que la messagerie est ouverte.
+   */
   async function insister<T>(f: () => Promise<T>): Promise<T> {
-    for (let attente = ATTENTE_MIN; ; attente = Math.min(attente * 2, ATTENTE_POINT)) {
+    for (let essai = 1, attente = ATTENTE_MIN; ; essai++, attente = Math.min(attente * 2, ATTENTE_POINT)) {
       try {
         return await f();
       } catch (e) {
-        if (code(e) !== "reseau" || statut !== "ouverte") throw e;
+        if (code(e) !== "reseau" || statut !== "ouverte" || essai === ESSAIS) throw e;
       }
       await dormir(attente);
     }
@@ -510,10 +515,11 @@ export async function ouvrirConversations(d: Deps) {
      * A : conversation créée pour une demande (`pseudo` : celui de la recherche, "" par un QR ;
      * `qr` : QR de B scanné). `S_conv` au coffre, conversation gardée « pas encore acceptée », boîte
      * créée contre un jeton `demande` (`avecJeton`) avec nos deux lecteurs, demande déposée
-     * (`deposerDemande`), puis abonnée, point posé. Coupure réseau : création et dépôt refaits (une
-     * demande déposée deux fois est reconnue chez B à son empreinte). Refus : `S_conv` retiré du
-     * coffre (l'état gardé n'est plus celui d'une demande en cours), `c` reste à l'appelant ;
-     * messagerie arrêtée pendant le dépôt (arrivé ou non) : gardés, la demande reste en cours.
+     * (`deposerDemande`), puis abonnée, point posé. Coupure réseau : création et dépôt refaits, 5
+     * fois au plus (une demande déposée deux fois est reconnue chez B à son empreinte). Refus net
+     * sans dépôt peut-être arrivé : `S_conv` retiré du coffre (l'état gardé n'est plus celui d'une
+     * demande en cours), `c` reste à l'appelant ; dépôt peut-être arrivé (coupure), ou messagerie
+     * arrêtée pendant le dépôt : gardés, la demande reste en cours (suivie à la page suivante).
      */
     async creer(c: Conversation, o: { qr: boolean; pseudo: string }, avecJeton: <T>(f: (j: Uint8Array) => Promise<T>) => Promise<T>, deposerDemande: () => Promise<void>): Promise<void> {
       const ik = hex(c.ikAutre());
@@ -531,10 +537,16 @@ export async function ouvrirConversations(d: Deps) {
         await retirer();
         throw e;
       }
+      let ambigu = false;
       try {
-        await insister(deposerDemande);
+        await insister(() =>
+          deposerDemande().catch((e: unknown) => {
+            ambigu ||= code(e) === "reseau";
+            throw e;
+          }),
+        );
       } catch (e) {
-        if (statut === "ouverte") await retirer();
+        if (!ambigu && statut === "ouverte") await retirer();
         throw e;
       }
       demandees.add(ik);

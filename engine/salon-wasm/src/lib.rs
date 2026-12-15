@@ -2078,15 +2078,9 @@ pub fn rejoindre_conversation(
 // ---------------------------------------------------------------------------------------------
 
 fn en_tete4(v: &JsValue) -> R<EnTete4> {
-    let minuteur = match entier(&get(v, "minuteur"), 6).ok_or_else(arg)? {
-        0 => Minuteur::Controle,
-        1 => Minuteur::DesLu,
-        2 => Minuteur::CinqMinutes,
-        3 => Minuteur::UneHeure,
-        4 => Minuteur::UnJour,
-        5 => Minuteur::SeptJours,
-        _ => Minuteur::TrenteJours,
-    };
+    let minuteur = entier(&get(v, "minuteur"), 6)
+        .and_then(|m| Minuteur::depuis(m as u16))
+        .ok_or_else(arg)?;
     Ok(EnTete4 {
         volatile: get(v, "volatil").as_bool().ok_or_else(arg)?,
         minuteur,

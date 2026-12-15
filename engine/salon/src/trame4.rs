@@ -34,7 +34,8 @@ pub enum Minuteur {
 }
 
 impl Minuteur {
-    fn depuis(b: u16) -> Option<Self> {
+    /// Minuteur de numéro `b` (0 à 6), sinon `None` : seule table des numéros.
+    pub fn depuis(b: u16) -> Option<Self> {
         Some(match b {
             0 => Minuteur::Controle,
             1 => Minuteur::DesLu,

@@ -582,6 +582,33 @@ fn en_tete_selon_contenu() {
     echange(&a, &b, &mut ca, &mut cb);
 }
 
+/// Morceau d'un message de contrôle dans une trame qui n'est pas de contrôle (rangée ou
+/// volatile) : refusé tout de suite, jamais recollé ; le Commit entier suit ensuite.
+#[test]
+fn morceau_hors_controle_refuse() {
+    let (a, _, mut ca, mut cb) = deux();
+    let c = ca.mettre_a_jour(&a).unwrap();
+    let t = ca.sceller(EN_TETE4_CONTROLE, &c).unwrap();
+    let (_, debut) = ouvrir4(ca.cles(), &t[0]).unwrap();
+    let volatil = EnTete4 {
+        volatile: true,
+        minuteur: Minuteur::DesLu,
+    };
+    for (rang, e) in [(10, UN_JOUR), (0, volatil)] {
+        let x = sceller4(ca.cles(), e, &debut[..]).unwrap();
+        assert_eq!(cb.recevoir_trame(rang, &x), Err(Error::EnTeteInvalide));
+    }
+    for (i, x) in t.iter().enumerate() {
+        let attendu = if i + 1 < t.len() {
+            Recu::EnCours
+        } else {
+            DE_L_AUTRE
+        };
+        assert_eq!(cb.recevoir_trame(20 + i as u64, x), Ok(attendu));
+    }
+    assert_eq!(cb.epoque(), 2);
+}
+
 /// Jetons de lecture : celui de notre feuille chez nous est `lecture_autre` chez l'autre.
 #[test]
 fn jetons_de_lecture() {

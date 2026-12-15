@@ -646,6 +646,52 @@ describe("messagerie/conversations : relecture 2", () => {
     await attendre(() => expect(contactDe(a, b)).toMatchObject({ pseudo: "bob" }));
     await dire(a, b, "reçue");
   });
+
+  it("depot_borne_a_cinq_essais : chaque réponse se perd ; cinq dépôts (cinq jetons) au plus, puis reseau ; S_conv et état gardés, la demande reste en cours et B l'accepte", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const f = srv.net.fetch;
+    let depots = 0;
+    srv.net.fetch = (async (u: string, i: RequestInit) => {
+      const r = await f(u, i);
+      if (i.method !== "POST" || !/\/api\/requests\/[^/]+$/.test(new URL(u).pathname)) return r;
+      depots++;
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    const fiche = (await a.c.chercher("bob"))!;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const envoi = a.c.envoyerDemande(fiche, "Salut").catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    vi.useRealTimers();
+    expect(await envoi).toMatchObject({ message: "reseau" });
+    expect(depots).toBe(5);
+    expect(a.coffre.valeur.conversations?.map((x) => x.ik)).toEqual([hex(b.ik())]);
+    expect(gardee(a, b).accepte).toBe(false);
+    srv.net.fetch = f;
+    const [r] = await b.c.releverDemandes();
+    await b.c.accepter(r!);
+    const a2 = await recharger(srv, a, "alice");
+    await attendre(() => expect(contactDe(a2, b)).toMatchObject({ pseudo: "bob" }));
+    await dire(a2, b, "reçue");
+  });
+
+  it("refus_net_apres_depot_ambigu : un dépôt peut-être arrivé, puis un refus net ; S_conv gardé", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const f = srv.net.fetch;
+    let depots = 0;
+    srv.net.fetch = (async (u: string, i: RequestInit) => {
+      if (i.method !== "POST" || !/\/api\/requests\/[^/]+$/.test(new URL(u).pathname)) return f(u, i);
+      if (++depots === 2) return new Response(JSON.stringify({ error: "jeton" }), { status: 403, headers: { "Content-Type": "application/json" } });
+      await f(u, i);
+      throw new TypeError("fetch failed");
+    }) as typeof fetch;
+    await expect(a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut")).rejects.toThrow("jeton");
+    expect(depots).toBe(2);
+    expect(a.coffre.valeur.conversations?.map((x) => x.ik)).toEqual([hex(b.ik())]);
+  });
 });
 
 describe("messagerie/conversations : règles sûres, une par une (relecture 1)", () => {
