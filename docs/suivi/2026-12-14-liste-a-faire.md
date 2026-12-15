@@ -40,7 +40,7 @@ chacune avec sa correction prévue :
 - Clé de jetons signée par la clé de l'annuaire : l'appareil accepte toute clé ainsi signée et ne garde aucune clé
   vue (rattrapage signé après une restauration, décidé par le propriétaire). Or le signataire est le serveur
   lui-même : ce rattrapage annule S17 face à un serveur qui donnerait une clé propre à un compte pour relier
-  émission et dépense. Question ouverte, décision du propriétaire à l'étape 2 ; piste : clé de l'annuaire épinglée
+  émission et dépense. Décidé par le propriétaire le 15 décembre (choix A) : clé de l'annuaire épinglée
   (apps, coffre privé), clés vues gardées sur l'appareil, et une autre clé pour un jour déjà vu acceptée seulement
   avec une annonce de restauration signée par une clé gardée hors du serveur.
 - Plusieurs onglets ou appareils : chaque `inscrireAnnuaire` remplace les KeyPackages du serveur ; une demande faite
@@ -228,3 +228,9 @@ Petits points laissés par les relectures de l'étape 1 (14 décembre) :
 - Test du 503 « occupé » de l'annuaire : appelle `failAnnuaire` directement, pas par HTTP.
 - `Sorte.String()` panique hors 0..2 (interne seulement).
 - salon-wasm `lib.rs` : nouveaux types insérés entre un commentaire de doc et `EtatEffacementBrut`.
+
+Caddy (15 décembre) : l'image officielle 2.11.9 (la dernière) est compilée avec go1.27.3 et porte 18 failles connues
+(govulncheck, job `caddy` du workflow `securite`, rouge), dont un plantage du serveur HTTP/1 (GO-2026-6859) : déni
+de service, aucune lecture de données. Décision du propriétaire : on attend la prochaine version officielle, sans
+exception ajoutée ; la monter dès sa sortie. Repli si elle tarde : compiler Caddy 2.11.9 avec un Go à jour dans la
+CI, image signée et vérifiée comme celle du serveur (3 à 5 h).

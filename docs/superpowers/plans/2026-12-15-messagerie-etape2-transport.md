@@ -90,8 +90,9 @@ le reste.
 18. **Boîte créée par A à l'envoi de la demande**, avec ses deux lecteurs (A connaît la feuille de B par le
     KeyPackage). B se met à jour (Commit de soi) juste après son premier message (obligation T2 : feuille issue
     d'un KeyPackage peut-être de dernier recours).
-19. **Clés de jetons après restauration** : comportement actuel gardé (rattrapage signé, décision du
-    propriétaire). **Question ouverte, non tranchée ici** : S17 contre rattrapage signé (liste-a-faire §3).
+19. **Clés de jetons après restauration** : tranché par le propriétaire le 15 décembre (choix A) : clé de
+    l'annuaire épinglée, clés vues gardées sur l'appareil, nouvelle clé acceptée seulement avec une annonce de
+    restauration signée par une clé gardée hors du serveur (liste-a-faire §3). Construit au plan B.
 20. **Rapidité** : chaque route nouvelle a son banc Go (temps et allocations notés avant/après dans
     `docs/suivi/2026-12-14-mesure-rapidite.md`, sans blocage de la CI) ; le transport se charge avec le module
     du salon, à l'ouverture de la messagerie seulement.
@@ -415,4 +416,4 @@ Limites de l'étape 1 et de la conception qui ne tiennent pas dans le plan A :
 - **Signalé (moyen)** : les demandes de contact sont dans `comptes.db`, sauvegardée chaque jour et gardée 30 jours
   chez le fournisseur : une demande peut survivre jusqu'à 60 jours. Correction proposée : table `demandes`
   déplacée dans `messagerie.db` (non sauvegardée).
-- **Question ouverte au propriétaire** : clés de jetons après restauration, S17 contre rattrapage signé.
+- Clés de jetons après restauration : choix A du propriétaire (15 décembre), voir décision 19.
