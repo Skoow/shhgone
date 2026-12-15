@@ -71,6 +71,7 @@ pub enum Error {
     ColisInvalide,
     /// L'entrée par external commit a perdu : un autre Commit de la même époque est passé avant
     /// (ordre `seq`), ou la politique la refuse à son écho. Relire la description et recommencer.
+    /// Conversation : le retour par le point (`revenir`) a perdu de même ; relire le point.
     EntreePerdue,
     /// Certificat d'appareil (`lire_certificat`) refusé : taille fausse, clé d'identité qui
     /// n'est pas un point valide, ou signature fausse (`verify_strict`). Aucun détail sur la cause.
@@ -96,6 +97,9 @@ pub enum Error {
     /// KeyPackage ou Welcome d'une autre suite MLS que 0x004E (rétrogradation), refusé avant
     /// toute autre vérification.
     SuiteRefusee,
+    /// Point de reprise `SHP1` illisible : taille, marque, autre boîte, octet changé, bourrage, ou
+    /// GroupInfo d'une autre époque que celle en clair. Aucun détail sur la cause.
+    PointInvalide,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -135,6 +139,7 @@ impl fmt::Display for Error {
             Error::EntreeInvalide => "entree_invalide",
             Error::CleJetonsInvalide => "cle_jetons_invalide",
             Error::SuiteRefusee => "suite_refusee",
+            Error::PointInvalide => "point_invalide",
         })
     }
 }
@@ -188,5 +193,6 @@ mod tests {
         assert_eq!(Error::EntreeInvalide.to_string(), "entree_invalide");
         assert_eq!(Error::CleJetonsInvalide.to_string(), "cle_jetons_invalide");
         assert_eq!(Error::SuiteRefusee.to_string(), "suite_refusee");
+        assert_eq!(Error::PointInvalide.to_string(), "point_invalide");
     }
 }

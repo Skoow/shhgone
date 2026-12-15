@@ -13,6 +13,7 @@ mod error;
 mod groupe;
 mod identite;
 mod message;
+mod point;
 pub mod politique;
 mod stockage;
 mod texte;
@@ -25,7 +26,7 @@ pub use cles::{
 };
 pub use conversation::{
     Conversation, IdentiteCompte, Recu, creer_conversation, key_package_compte,
-    key_package_compte_ordinaire, lire_credential_compte, rejoindre_conversation,
+    key_package_compte_ordinaire, lire_credential_compte, rejoindre_conversation, revenir,
 };
 pub use demande::{
     Demande, ETIQUETTE_ANNUAIRE, ETIQUETTE_BOITE, ETIQUETTE_CLE_DEMANDES, ETIQUETTE_CLE_JETONS,
@@ -57,6 +58,7 @@ pub use message::{
     SIGNAL_MAX, SIGNAL_MORCEAUX, SortePiece, SorteSignal, decoder, encoder, est_volatile,
     nouvel_id,
 };
+pub use point::{TAILLE_POINT, ouvrir_point, sceller_point};
 pub use stockage::{Fournisseur, Stockage};
 pub use texte::{
     NOM_SALON_MAX, cle_unicite, nettoyer_nom, nettoyer_nom_salon, nettoyer_texte, preparer_texte,

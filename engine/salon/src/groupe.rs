@@ -833,7 +833,7 @@ fn config_creation(nom: Option<&str>) -> Result<MlsGroupCreateConfig> {
     Ok(c.build())
 }
 
-fn config_jonction() -> MlsGroupJoinConfig {
+pub(crate) fn config_jonction() -> MlsGroupJoinConfig {
     MlsGroupJoinConfig::builder()
         .use_ratchet_tree_extension(true)
         .wire_format_policy(PURE_CIPHERTEXT_WIRE_FORMAT_POLICY)
@@ -2627,10 +2627,12 @@ fn entrant(groupe: &MlsGroup, commit: &StagedCommit) -> politique::Entrant {
 
 /// Octets TLS d'un GroupInfo (sans la borne `MAX_MLS` des trames : une description porte un
 /// GroupInfo de 65 486 octets au plus).
-fn lire_group_info(octets: &[u8]) -> Result<openmls::messages::group_info::VerifiableGroupInfo> {
+pub(crate) fn lire_group_info(
+    octets: &[u8],
+) -> Option<openmls::messages::group_info::VerifiableGroupInfo> {
     match MlsMessageIn::tls_deserialize_exact(octets).map(MlsMessageIn::extract) {
-        Ok(MlsMessageBodyIn::GroupInfo(g)) => Ok(g),
-        _ => Err(Error::DescriptionInvalide),
+        Ok(MlsMessageBodyIn::GroupInfo(g)) => Some(g),
+        _ => None,
     }
 }
 
@@ -2728,7 +2730,7 @@ impl Salon {
             return refus;
         }
         let d = ouvrir_description(cles.k_desc(), cles.tag(), r_d, blob)?;
-        let vgi = lire_group_info(&d.group_info)?;
+        let vgi = lire_group_info(&d.group_info).ok_or(Error::DescriptionInvalide)?;
         // Suite contrôlée avant toute vérification de signature.
         if vgi.ciphersuite() != SUITE {
             return refus;

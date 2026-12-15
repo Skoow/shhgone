@@ -183,13 +183,6 @@ pub(crate) struct Recollage4 {
     en_cours: Option<EnCours4>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "brut, depuis_brut : export de la Conversation, tâche 4"
-    )
-)]
 impl Recollage4 {
     /// Charge ouverte de la trame de rang `rang` → message MLS entier, ou `None` tant qu'il en
     /// manque. Un message dont un rang manque, ou dont un morceau est mal formé, est oublié ; un
