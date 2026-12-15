@@ -118,6 +118,14 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:recup48":    "conception du compte par passkey §7.2 essais de la clé de récupération de l'heure par /48 (30)",
 	"limits/limits.go:coffreCpt":  "conception du compte §8.8, §21.6.2 écritures des coffres de l'heure par compte (60) et ajouts de passkey (10, conception du compte par passkey §7.2), HMAC du jour de h",
 	"limits/limits.go:pseudoCpt":  "conception du compte §21.5 vérifications de pseudo de l'heure (30), HMAC du jour de h ou de l'étape",
+	"limits/limits.go:creerBoite": "§9.5 seaux de POST /api/boxes par connexion (1/s, rafale de 30), HMAC du jour, pleins oubliés à la minute",
+	"limits/limits.go:pointBoite": "§9.5 seaux de PUT /api/boxes/point par connexion (2/s, rafale de 120), HMAC du jour, pleins oubliés à la minute",
+	"limits/limits.go:cnxBoites":  "§9.5 WebSocket de boîtes ouverts par connexion (8), HMAC du jour de l'ouverture, retirés à la fermeture",
+	// Boîtes de la messagerie (plan de l'étape 2, tâche 7) : état de transport en mémoire, aucune
+	// adresse ni trame, perdu au redémarrage.
+	"boites/boites.go:conns":   "§9.5 connexions uniques des boîtes en cours, retirées à leur fermeture (arrêt du serveur)",
+	"boites/connexion.go:abos": "§9.5 abonnements d'une connexion : id de boîte → curseur de remise, au plus 1 024, oubliés avec la connexion",
+	"boites/relais.go:abonnes": "§9.5 abonnés en direct d'une boîte : id de boîte → abonnements, retirés à la fermeture de chaque connexion",
 	// Compte (conception du compte par passkey §6.2) : mémoire seulement, perdue au redémarrage.
 	"compte/defis.go:parBloc": "part équitable des étapes WebAuthn : un entier par bloc, clé HMAC du jour du /48 (jamais le préfixe en clair) ou compte d'un ajout de passkey, retiré avec la dernière étape du bloc",
 	"compte/defis.go:m":       "conception du compte par passkey §6.2 cérémonies WebAuthn en cours (défi, rp.id, passkeys permises, h tiré, empreinte du pseudo réservé), clé SHA-256 du jeton d'étape, usage unique, 5 min, 20 000 au plus ; aucune sortie PRF ni clé",

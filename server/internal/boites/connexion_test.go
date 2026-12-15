@@ -429,7 +429,7 @@ func TestVolatilBoiteInconnueRefuse(t *testing.T) {
 	}
 }
 
-// 1 024 abonnements demandés au plus par connexion (refusés compris) : le suivant ferme en 4003.
+// 1 024 abonnements demandés au plus par connexion (refusés compris) : le suivant ferme en 4007.
 func Test1025BoitesRefuse(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.ouvrir(t, MaxAbonnements, toujours)
