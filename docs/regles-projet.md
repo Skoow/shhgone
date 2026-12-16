@@ -38,6 +38,16 @@ retirer des fonctions, de la stabilité, de la sécurité ni de la confidentiali
   qui répète le code, pas de couche, d'abstraction ni de vérification en double sans raison, pas de code « au cas où »,
   noms courts et justes ; la relecture de chaque tâche le vérifie.
 
+## Juste milieu (décision du propriétaire, 16 décembre 2026)
+
+Sécurité (pour toutes les apps) et confidentialité (surtout pour la nôtre) restent les deux points cruciaux, et on
+reste toujours un cran au-dessus des autres messageries. Mais avant d'ajouter une protection, une limite ou un
+filtre, on se demande si elle vaut ce qu'elle coûte, au regard de ce qui est déjà fait et de ce qui viendra :
+- on refuse ce qui ralentit l'app, alourdit le code, crée des cas trop exceptionnels à retester à chaque mise à
+  jour (et qu'on oublierait aux versions suivantes), des bugs ou des problèmes de logique ;
+- filtres et limites restent simples et peu nombreux ;
+- quand une protection est écartée pour ces raisons, la limite qui reste est écrite honnêtement dans la conception.
+
 ## Interface (décision du propriétaire, 11 décembre 2026)
 
 Le site se pense comme une app, sur ordinateur comme sur téléphone (le téléphone n'est jamais une version

@@ -404,3 +404,9 @@ ou les utilisateurs contre le spam.
 - **Récolte des pseudos** : pas un risque (aucun mot de passe à trouver) ; 60 suggestions par recherche.
 - **Lien d'invitation d'un salon** : gardé chiffré dans l'onglet (plus jamais lisible sur le disque).
 - **Fichiers** : effacés au plus tard 24 h après le dépôt si le destinataire ne revient jamais (confirmé).
+- **Page d'accueil** : pas d'avocat ; **aucune comparaison ni concurrent affiché** (même sans nom) : la page fait
+  ressortir ce que Shhgone fait que les autres ne font pas, ou pas aussi bien. Publiée **avant** la sortie des apps,
+  pour le référencement ; on y travaille en attendant. Aucun e-mail demandé, personne n'est prévenu (publicité à la
+  sortie).
+- **Audit indépendant** : fait par Claude une fois toute l'app finie, en une ou plusieurs passes complètes.
+- **Tickets TLS** (reprise de session de Caddy) : gardés ; la limite est écrite au §11 (règle « juste milieu »).
