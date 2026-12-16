@@ -176,7 +176,7 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes titrés sur de
     expect(await foot.locator("h2.ch a").count()).toBe(0);
     // Interrupteur du thème : au même endroit (sous la phrase de la marque) sur ordinateur et téléphone ;
     // Espace le bascule, aria-checked suit.
-    const sw = foot.getByRole("switch", { name: "Mode nuit" });
+    const sw = foot.getByRole("switch", { name: "Thème sombre" });
     const avant = await sw.getAttribute("aria-checked");
     await sw.focus();
     await page.keyboard.press("Space");
@@ -335,6 +335,6 @@ test("pied de page en anglais : colonnes et liens par ordre alphabétique (9 dé
     const l = (await foot.getByRole("list", { name: nom }).getByRole("listitem").allTextContents()).map((x) => x.trim());
     expect([...l].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })), nom).toEqual(l);
   }
-  await expect(foot.getByRole("switch", { name: "Dark mode" })).toHaveCount(1);
+  await expect(foot.getByRole("switch", { name: "Dark theme" })).toHaveCount(1);
   await ctx.close();
 });

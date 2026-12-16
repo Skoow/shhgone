@@ -260,7 +260,8 @@ describe("Mes capacités (D42-82 ; barres de quota en tableau, 9 décembre ; pas
     expect(cap("salons")).toBeNull();
     expect(val("taille")).toBe("2 Go");
     expect(val("places")).toBe("4");
-    expect(val("appels")).toBe("2 min par discussion, partagées, puis 30 min d'attente après leur fin");
+    expect(val("appels")).toBe("2 min");
+    expect(document.querySelector("[data-cap-appels-info]")!.textContent).toBe("Par discussion, partagées entre les membres, puis 30\u202fmin d'attente après leur fin.");
     expect(document.querySelector("[data-cap-go-note]")).toBeNull();
     const sec = document.querySelector("[data-capacites]")!.closest("section")!.textContent!;
     // « Salons » renommés « Discussions » (233c0654) : les anciens et les nouveaux mots sont refusés.

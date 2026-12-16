@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { allerSansRecharger, confirmerSalons, deverrouiller, oublierCleListe, quitterCompteCree } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, deverrouiller, oublierCleListe, ouvrirDeconnexion, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALONS_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 
@@ -326,9 +326,10 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     await expect(pageB.locator("[data-lock-now]")).toHaveCount(0);
 
     // --- Se déconnecter (D42-73) : plus aucun salon sur l'appareil ; reconnexion : il revient -----
-    await pageB.locator("[data-tab-logout]").click();
+    await ouvrirDeconnexion(pageB);
     await pageB.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
-    await expect(pageB.locator("[data-tab-logout]")).toHaveCount(0);
+    await expect(pageB.locator("[data-compte-sortie]")).toHaveCount(0);
+    await allerSansRecharger(pageB, "/rooms");
     await expect(pageB.locator("[data-rooms-signin]")).toBeVisible();
     await expect(cartes(pageB)).toHaveCount(0);
     await expect.poll(() => bases(pageB)).not.toContain("shhdrop-partages");

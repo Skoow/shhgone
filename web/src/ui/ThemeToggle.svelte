@@ -1,9 +1,9 @@
 <script lang="ts">
   // Interrupteur du thème (décision du propriétaire du 9 décembre) : dans le pied de page, au même
   // endroit sur ordinateur et sur téléphone ; les deux positions côte à côte, soleil à gauche
-  // (jour), lune à droite (nuit), le curseur glisse de l'une à l'autre. Le libellé dit le thème
-  // qu'on obtient (retour du 10 décembre) : « Mode nuit » en jour, « Mode jour » en nuit ; bouton
-  // simple (un interrupteur ne change pas de nom), Espace et Entrée le basculent.
+  // (jour), lune à droite (nuit), le curseur glisse de l'une à l'autre. Libellé fixe « Thème » ;
+  // l'interrupteur montre l'état (audit visuel B11), lu « Thème sombre », coché en sombre ; Espace
+  // et Entrée le basculent.
   // Comportement inchangé (app/theme.svelte.ts) : thème de l'appareil par défaut ; un choix égal
   // au réglage de l'appareil n'est pas gardé (retour à « suivre l'appareil »), sinon il est gardé
   // sur l'appareil (et dans le compte ouvert). Pas de troisième position « Système » à l'écran.
@@ -17,6 +17,9 @@
 
 <button
   type="button"
+  role="switch"
+  aria-checked={nuit}
+  aria-label={t("nav.theme.dark")}
   class="theme"
   data-nuit={nuit}
   aria-disabled={disabled ? "true" : undefined}
@@ -28,7 +31,7 @@
     <span class={["pos", "jour", { on: !nuit }]}><Sun size={16} strokeWidth={2} /></span>
     <span class={["pos", "nuit", { on: nuit }]}><Moon size={16} strokeWidth={2} /></span>
   </span>
-  <span class="lib">{t(nuit ? "nav.theme.day" : "nav.theme.switch")}</span>
+  <span class="lib">{t("nav.theme")}</span>
 </button>
 
 <style>

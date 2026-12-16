@@ -30,7 +30,7 @@ async function fullFoot(page: Page) {
   await expect(f.getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0);
   // Seul interrupteur : le thème (9 décembre), jamais un réglage de nettoyage.
   await expect(f.getByRole("switch")).toHaveCount(1);
-  await expect(f.getByRole("switch", { name: /^(Mode nuit|Dark mode)$/ })).toHaveCount(1);
+  await expect(f.getByRole("switch", { name: /^(Thème sombre|Dark theme)$/ })).toHaveCount(1);
   // Plus de « À propos » (pied B) : la phrase de la marque le dit déjà.
   await expect(f.getByText("À propos", { exact: true })).toHaveCount(0);
   await page.evaluate(() => scrollTo(0, 0));

@@ -34,8 +34,7 @@
   async function deconnecter() {
     await accountFlag.logout?.();
     announce(t("account.logout.done"));
-    // Depuis la page Compte (seul « Se déconnecter » depuis le 9 décembre, point D) : la page de
-    // connexion, comme le bouton de la page le faisait.
+    // Depuis la page Compte : la page de connexion, comme le bouton de la page sur téléphone.
     if (router.current.name === "compte") navigate("/account/sign-in");
   }
 

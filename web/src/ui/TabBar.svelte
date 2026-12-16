@@ -1,19 +1,16 @@
 <script lang="ts">
   // Barre d'onglets du téléphone (< 768 px), façon app, avec un compte ouvert seulement :
   // « Nouveau » (le bouton « Nouveau partage » du bas), Partages, Salons (avec __SALONS__ ; plus
-  // d'onglet Fichiers, D42-33), Compte, et à droite
-  // « Déconnexion » (bouton, confirmation légère : un appui au bord de l'écran se fait vite ;
-  // décision du propriétaire, 26 novembre). Après la déconnexion, on reste sur la page (la page
-  // Compte montre alors la connexion).
+  // d'onglet Fichiers, D42-33), Compte. « Se déconnecter », action rare, est dans la page Compte
+  // (audit visuel B13), plus dans la barre.
   // Visibilité décidée par app/tabbar.ts ; masquée sur ordinateur par la CSS seule.
   // Libellés courts (tabs.*) : tiennent sur 320 px sans « … ».
   import { currentTab, tabPath, tabsFor, type TabId } from "../app/tabbar";
   import { accountFlag } from "../app/account-flag.svelte";
-  import { followLink, href, navigate, router } from "../app/router.svelte";
+  import { followLink, href, router } from "../app/router.svelte";
   import { t, type Key } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
   import TabIcon from "./TabIcon.svelte";
-  import ConfirmDialog from "./ConfirmDialog.svelte";
 
   // La barre sort de son ancre (jamais la racine du composant : Svelte retire la racine lui-même).
   function auCorps(n: HTMLElement) {
@@ -21,8 +18,7 @@
     return () => n.remove();
   }
   // Le compte ouvert est dit par accountFlag (posé par la session) : aucun code du compte ici.
-  // Ordre fixe (décision du propriétaire du 12 décembre) : Nouveau, Partages, Salons, Compte ;
-  // « Déconnexion », une action et pas un onglet, reste au bout.
+  // Ordre fixe (décision du propriétaire du 12 décembre) : Nouveau, Partages, Salons, Compte.
   const tabs = $derived(tabsFor(accountFlag.connected));
   const current = $derived(currentTab(router.current.name));
 
@@ -30,14 +26,6 @@
     announce(t(`tabs.soon.${id}` as Key));
   }
 
-  let confirmer = $state(false);
-  async function deconnecter() {
-    await accountFlag.logout?.();
-    announce(t("account.logout.done"));
-    // Depuis la page Compte (seul « Se déconnecter » depuis le 9 décembre, point D) : la page de
-    // connexion, comme le bouton de la page le faisait.
-    if (router.current.name === "compte") navigate("/account/sign-in");
-  }
 </script>
 
 <!-- Rangée dans <body>, hors de #app : #app est un conteneur CSS (container, base.css), qui
@@ -61,19 +49,9 @@
         {/if}
       </li>
     {/each}
-    {#if accountFlag.connected && accountFlag.logout}
-      <li>
-        <button type="button" class="tab out" aria-haspopup="dialog" onclick={() => (confirmer = true)} data-tab-logout>
-          <!-- Sous 360 px, « Déconnexion » ne tient pas dans un cinquième d'écran : « Quitter » (le
-               libellé caché est retiré de l'arbre d'accessibilité par display: none). -->
-          <TabIcon id="logout" /><span class="lb long">{t("tabs.logout")}</span><span class="lb court">{t("tabs.logout.short")}</span>
-        </button>
-      </li>
-    {/if}
   </ul>
 </nav>
 </div>
-<ConfirmDialog bind:open={confirmer} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
 
 <style>
   .tabbar {
@@ -109,7 +87,6 @@
     padding: 0;
     max-width: 560px;
     display: grid;
-    /* Connecté : trois ou quatre onglets et « Déconnexion » (26 et 28 novembre). */
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
   }
@@ -145,24 +122,6 @@
   }
   .tab[aria-current="page"] {
     color: var(--accent-text);
-  }
-  /* « Déconnexion » : le libellé le plus long (11 lettres) tient sans « … » dès 360 px. */
-  .tab.out .lb {
-    font-size: 0.6875rem;
-    letter-spacing: -0.01em;
-  }
-  .tab.out .court {
-    display: none;
-  }
-  @media (max-width: 359px) {
-    .tab.out .long {
-      display: none;
-    }
-    .tab.out .court {
-      display: block;
-      font-size: 0.75rem;
-      letter-spacing: 0;
-    }
   }
   .tab.soon {
     color: var(--text-disabled);

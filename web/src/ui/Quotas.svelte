@@ -2,7 +2,8 @@
   // Barres de quota (9 décembre ; données : ui/quotas.ts). Deux styles du propriétaire :
   // - « ligne » (style A) : libellé et valeur sur une ligne, barre fine de 8 px dessous (page
   //   d'envoi, création d'un salon) ;
-  // - « tableau » (style C) : une ligne par quota, libellé | barre de 6 px | valeur (« Mes capacités »).
+  // - « tableau » (« Mes capacités ») : une ligne par quota, libellé à gauche, valeur à droite, barre
+  //   de 6 px pleine largeur dessous (audit visuel M5 : même grille que les limites fixes).
   // Barre : role="progressbar" nommée par son libellé, valeur = utilisé, aria-valuetext = la phrase
   // affichée. Usage inconnu : la limite seule, sans barre. 100 % : « Limite atteinte » et lien vers
   // les offres. Largeur du remplissage par la propriété CSS (style:), jamais d'attribut style écrit
@@ -58,8 +59,8 @@
     {#each quotas as q (q.id)}
       <li class="q" data-quota={q.id} data-niveau={q.niveau ?? "inconnu"}>
         <span class="lib" id="{uid}-{q.id}">{q.lib}</span>
-        <span class="zone">{@render barre(q)}</span>
         <span class="val num" data-quota-val>{q.valeur}</span>
+        {#if q.utilise !== null}<span class="zone">{@render barre(q)}</span>{/if}
         {#if q.niveau === "atteint"}<span class="sous">{@render atteinte(q)}</span>{:else if q.detail}<span class="sous det">{q.detail}</span>{/if}
       </li>
     {/each}
@@ -123,28 +124,25 @@
     color: var(--accent-text);
     font-weight: 600;
   }
-  /* Style C : tableau compact, barres de 6 px. */
+  /* Tableau : libellé et valeur sur une ligne, barre de 6 px dessous ; la largeur est celle du parent. */
   .tableau {
     display: grid;
-    gap: var(--sp-3);
     margin: 0;
     padding: 0;
     list-style: none;
-    max-width: 34rem;
   }
   .tableau .q {
     display: grid;
-    grid-template-columns: minmax(0, 11rem) minmax(3rem, 1fr) auto;
-    align-items: center;
-    gap: 2px var(--sp-3);
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 6px var(--sp-3);
+  }
+  .tableau .zone,
+  .tableau .sous {
+    grid-column: 1 / -1;
   }
   .tableau .barre {
     block-size: 6px;
-  }
-  .tableau .sous {
-    grid-column: 1 / -1;
   }
   .tableau .sous .atteinte,
   .tableau .sous.det {
@@ -153,26 +151,6 @@
   .tableau .sous.det {
     color: var(--text-3);
     font-size: var(--fs-micro);
-  }
-  /* Téléphone étroit : libellé et valeur sur une ligne, barre dessous. */
-  @media (max-width: 420px) {
-    .tableau .q {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .tableau .lib {
-      grid-row: 1;
-    }
-    .tableau .val {
-      grid-row: 1;
-      grid-column: 2;
-    }
-    .tableau .zone {
-      grid-row: 2;
-      grid-column: 1 / -1;
-    }
-    .tableau .sous {
-      grid-row: 3;
-    }
   }
   @media (forced-colors: active) {
     .barre {

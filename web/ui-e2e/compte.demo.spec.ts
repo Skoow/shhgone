@@ -61,8 +61,7 @@ async function deconnecter(page: Page, url: string) {
   // « Se déconnecter » confirmé partout (campagne d'essais du 6 décembre, COMPTE-15).
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.getByRole("banner").getByRole("link", { name: "Se connecter" })).toBeVisible();
-  // Depuis la barre ou le menu (point D du 9 décembre), l'adresse reste « /account », qui montre
-  // alors la connexion : attendre son titre (la session est révoquée avant).
+  // Depuis la page Compte ou le menu : la page de connexion (la session est révoquée avant).
   await expect(page.getByRole("heading", { level: 1, name: "Se connecter" })).toBeVisible({ timeout: 30_000 });
   // Retour à l'accueil : la suite ouvre une autre page du compte depuis un écran neuf.
   await aller(page, url, "");

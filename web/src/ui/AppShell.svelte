@@ -701,7 +701,7 @@
     }
     /* Téléphone (retour du propriétaire du 12 décembre) : même logique que sur ordinateur, les
        trois colonnes côte à côte, liens de haut en bas par ordre alphabétique, libellés courts
-       (CGV, GitHub…) pour tenir ; le logo et « Mode nuit » sur une ligne ; la phrase de la
+       (CGV, GitHub…) pour tenir ; le logo et « Thème » sur une ligne ; la phrase de la
        marque (redite de l'accueil) retirée. */
     .brand {
       display: flex;

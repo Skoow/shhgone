@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { axe, captureOf, expect, test as base } from "./fixtures";
 import { siteComptes } from "./comptes-site";
-import { allerSansRecharger, confirmerSalons, inscrireVite } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, inscrireVite, quitterCompteCree } from "./inscription-helpers";
 import { passOffert } from "./pass-helpers";
 
 const test = base.extend<object, { site: string }>({
@@ -39,9 +39,11 @@ async function capture(l: Locator, nom: string): Promise<void> {
 
 test("Gratuit : barres de quota (Envois du jour, Discussions créées aujourd'hui, Fichiers des discussions ; 9 décembre), pastilles ; page d'envoi et création d'un salon ; captures", async ({ page, shh }) => {
   await inscrireVite(page, shh.origin, false);
+  await quitterCompteCree(page);
   const jour: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/shares/day-left" && jour.push(JSON.stringify(r.headers()))));
   await allerSansRecharger(page, "/account");
+  await page.locator('[data-onglet="sec-capacites"]').click(); // téléphone : la liste des sections d'abord (12 décembre)
   await expect(page.locator("[data-capacites]")).toHaveAttribute("data-capacites", "free");
   await expect(page.locator("[data-capacites] [data-quota]")).toHaveCount(3);
   await expect(page.locator("[data-cadran]")).toHaveCount(0);
@@ -56,15 +58,15 @@ test("Gratuit : barres de quota (Envois du jour, Discussions créées aujourd'hu
   await expect(qval(page, "pieces")).toHaveText(/^2\sGo au total$/u);
   await expect(barre(page, "pieces")).toHaveCount(0);
   // Plus de pastille « Ouvertures » (identiques dans toutes les offres, retirée le 5 décembre) ;
-  // pastille « Salons » : 1 salon créé par jour (D42-109).
-  await expect(page.locator("[data-cap]")).toHaveCount(5);
-  await expect(val(page, "salons")).toHaveText("1 salon créé par jour");
+  // plus de ligne « Salons » en Basique (10 décembre : la barre « Discussions créées aujourd'hui » le dit).
+  await expect(page.locator("[data-cap]")).toHaveCount(4);
+  await expect(val(page, "salons")).toHaveCount(0);
   await expect(val(page, "ouvertures")).toHaveCount(0);
   await expect(val(page, "taille")).toHaveText(/^2\sGo$/u);
   await expect(val(page, "duree")).toHaveText(/^24\sh$/u);
   // OFFRES-20 (campagne d'essais du 6 décembre) : 20 places par salon pour toutes les offres (SALONS).
   await expect(val(page, "places")).toHaveText("20");
-  await expect(val(page, "appels")).toHaveText(/^2\smin par salon, partagées, puis 30\smin d'attente après leur fin$/u);
+  await expect(val(page, "appels")).toHaveText(/^2\smin$/u);
   const sec = page.locator('section[aria-labelledby="sec-capacites"]');
   await expect(sec).not.toContainText(/Données du jour|salons du mois|nouveaux salons/iu);
   await expect(page.locator("[data-cap-cmp]")).toHaveCount(0); // plus de comparatif (5 décembre)
@@ -100,9 +102,11 @@ test("Gratuit : barres de quota (Envois du jour, Discussions créées aujourd'hu
 test("Pro (accès offert) : Envois du mois estimés sur l'appareil, du jour, fichiers des salons ; limites Pro ; capture", async ({ page, shh }) => {
   await passOffert(page, shh, 30720, 365); // 300 Go (jetons de 10 Mo, D42-97)
   await inscrireVite(page, shh.origin, false);
+  await quitterCompteCree(page);
   const statut: string[] = [];
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/payment/status" && statut.push(r.method())));
   await allerSansRecharger(page, "/account");
+  await page.locator('[data-onglet="sec-capacites"]').click(); // téléphone : la liste des sections d'abord (12 décembre)
   await expect(page.locator("[data-capacites]")).toHaveAttribute("data-capacites", "pro");
   await expect(page.locator("[data-capacites] [data-quota]")).toHaveCount(3);
   await expect(barre(page, "mois")).toHaveAttribute("aria-valuemax", "300");
@@ -122,4 +126,44 @@ test("Pro (accès offert) : Envois du mois estimés sur l'appareil, du jour, fic
   expect(statut).toEqual([]); // jamais d'état du pass demandé depuis la page Compte
   expect(await axe(page)).toEqual([]);
   await capture(page.locator('section[aria-labelledby="sec-capacites"]'), "capacites-pro");
+});
+
+// Audit visuel M5 et M9 (15 décembre) : une seule grille, libellé à gauche, valeur alignée à
+// droite, barre pleine largeur sous la ligne ; « Appels » au même format que « Places », la
+// précision dans le « i » ; bord droit de la section aligné sur la carte du profil (ordinateur).
+test("capacites_valeurs_alignees", async ({ page, shh }) => {
+  await inscrireVite(page, shh.origin, false);
+  await quitterCompteCree(page);
+  await allerSansRecharger(page, "/account");
+  await page.locator('[data-onglet="sec-capacites"]').click(); // téléphone : la liste des sections d'abord (12 décembre)
+  await expect(qval(page, "jour")).toHaveText(/Go sur/u, { timeout: 30_000 });
+  for (const largeur of [390, 1440]) {
+    await page.setViewportSize({ width: largeur, height: 900 });
+    const m = await page.evaluate(() => {
+      const r = (e: Element) => e.getBoundingClientRect();
+      const sec = document.querySelector('section[aria-labelledby="sec-capacites"]')!;
+      const lignes = [...sec.querySelectorAll("[data-quota], [data-cap]")];
+      return {
+        valeurs: [...sec.querySelectorAll("[data-quota-val], [data-cap-val]")].map((v) => Math.round(r(v).right)),
+        libelles: lignes.map((l) => Math.round(r(l.querySelector(".lib, .pl")!).left)),
+        barres: [...sec.querySelectorAll("[role=progressbar]")].map((b) => [Math.round(r(b).left), Math.round(r(b).right)]),
+        appels: Math.round(r(sec.querySelector('[data-cap="appels"]')!).height),
+        places: Math.round(r(sec.querySelector('[data-cap="places"]')!).height),
+        sec: Math.round(r(sec).right),
+        largeur: Math.round(r(sec).width),
+        profil: Math.round(r(document.querySelector("[data-profil]")!).right),
+      };
+    });
+    expect(m.largeur, "section affichée").toBeGreaterThan(300);
+    const [droite] = m.valeurs;
+    const [gauche] = m.libelles;
+    for (const v of m.valeurs) expect(Math.abs(v - droite!), `valeurs ${largeur} ${JSON.stringify(m)}`).toBeLessThanOrEqual(1);
+    for (const l of m.libelles) expect(Math.abs(l - gauche!), `libellés ${largeur} ${JSON.stringify(m)}`).toBeLessThanOrEqual(1);
+    expect(m.barres.length).toBeGreaterThan(0);
+    for (const [g, d] of m.barres) expect([Math.abs(g! - gauche!) <= 1, Math.abs(d! - droite!) <= 1], `barres ${largeur} ${JSON.stringify(m)}`).toEqual([true, true]);
+    expect(m.appels, "Appels sur une ligne, comme Places").toBe(m.places);
+    if (largeur === 1440) expect(Math.abs(m.sec - m.profil), `bord droit ${JSON.stringify(m)}`).toBeLessThanOrEqual(1);
+  }
+  await expect(val(page, "appels")).toHaveText(/^2\smin$/u);
+  await expect(page.locator("[data-cap-appels-info]")).toHaveText(/^Par discussion, partagées entre les membres, puis 30\smin d'attente après leur fin\.$/u);
 });

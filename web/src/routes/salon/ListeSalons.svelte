@@ -194,6 +194,8 @@
             {@const a = apercus[p.id]}
             {@const peut = actif && ouvrable(p)}
             {@const courant = dansSalon && salonOuvert.id === p.id}
+            {@const brouillon = !!brouillons[p.id] && !courant}
+            {@const sourdine = actif && (sourdines[p.id] === SILENCE_TOUJOURS || (sourdines[p.id] ?? 0) > now)}
             <li class={["ligne", { courant, fini: !actif, neuf: !!a && a.nonLus > 0 }]} data-share-card data-sorte={p.sorte} data-state={actif ? "actif" : "termine"}>
               <button type="button" class="ouvrir" disabled={!peut} aria-current={courant ? "true" : undefined} onclick={() => ouvrir(p)} data-room-open>
                 <span class={["pastille", `c${teinteSalon(p.id)}`]} aria-hidden="true">{initiale(nomDe(p), lang)}{#if actif}<Anneau part={partRestante(p.creeLe, p.echeance, now)} rayon={35} />{/if}</span>
@@ -203,11 +205,14 @@
                     {#if p.sorte === "salon"}<span class="couronne" role="img" aria-label={t("rooms.admin")} title={t("rooms.admin")} data-room-admin><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}
                     {#if actif && bientot(p)}<span class="quand num bientot" data-salon-bientot><Hourglass size={12} strokeWidth={2} aria-hidden="true" />{bientot(p)}</span>{:else}<span class={["quand num", { neuf: !!a && a.nonLus > 0 }]}>{quand(actif ? activite(p) : p.finLe || p.echeance)}</span>{/if}
                   </span>
-                  <span class="bas">
-                    <span class="apercu" data-salon-apercu>{#if !actif}{t("salons.termine")}{:else if brouillons[p.id] && !courant}<span class="brouillon" data-salon-brouillon>{t("salons.brouillon")}</span> <bdi>{brouillons[p.id]}</bdi>{:else if a}<bdi>{a.texte}</bdi>{:else}&nbsp;{/if}</span>
-                    {#if actif && (sourdines[p.id] === SILENCE_TOUJOURS || (sourdines[p.id] ?? 0) > now)}<span class="sourdine" role="img" aria-label={t("salons.sourdine")} title={t("salons.sourdine")} data-salon-sourdine><BellOff size={16} strokeWidth={2} aria-hidden="true" /></span>{/if}
-                    {#if a && a.nonLus > 0}<span class="nonlus num" data-salon-nonlus>{a.nonLus}<span class="sr-only"> {t("salons.nonlus.sr", { n: a.nonLus })}</span></span>{/if}
-                  </span>
+                  <!-- Sans aperçu ni marque, pas de seconde ligne vide : le nom au milieu (audit visuel B16). -->
+                  {#if !actif || brouillon || a || sourdine}
+                    <span class="bas">
+                      {#if !actif || brouillon || a}<span class="apercu" data-salon-apercu>{#if !actif}{t("salons.termine")}{:else if brouillon}<span class="brouillon" data-salon-brouillon>{t("salons.brouillon")}</span> <bdi>{brouillons[p.id]}</bdi>{:else if a}<bdi>{a.texte}</bdi>{/if}</span>{/if}
+                      {#if sourdine}<span class="sourdine" role="img" aria-label={t("salons.sourdine")} title={t("salons.sourdine")} data-salon-sourdine><BellOff size={16} strokeWidth={2} aria-hidden="true" /></span>{/if}
+                      {#if a && a.nonLus > 0}<span class="nonlus num" data-salon-nonlus>{a.nonLus}<span class="sr-only"> {t("salons.nonlus.sr", { n: a.nonLus })}</span></span>{/if}
+                    </span>
+                  {/if}
                 </span>
               </button>
               {#if !actif}
@@ -613,6 +618,7 @@
   .sourdine {
     display: inline-flex;
     flex: none;
+    margin-inline-start: auto;
     color: var(--text-3);
   }
   .t {

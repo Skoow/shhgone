@@ -4,8 +4,9 @@
   // __COMPTES__ et une session ouverte (App.svelte, pages.ts).
   // Sections, dans l'ordre : Profil (photo, pseudo, carte « Votre compte » avec l'offre),
   // Appareils et passkeys, Clé de récupération, Vos données (avec « Supprimer le compte » : écran
-  // dédié, sans changer l'adresse). « Se déconnecter » n'est plus sur cette page (point D du
-  // 9 décembre) : barre du bas sur téléphone, menu du pseudo sur ordinateur. Pas de choix de langue : elle suit le navigateur (detectLang). Aucun
+  // dédié, sans changer l'adresse). « Se déconnecter » : sous la liste des sections sur téléphone
+  // (audit visuel B13 : plus dans la barre du bas), menu du pseudo sur ordinateur ; la même fonction
+  // que l'écran verrouillé (seDeconnecter). Pas de choix de langue : elle suit le navigateur (detectLang). Aucun
   // pseudo dans le titre de l'onglet ni dans l'adresse de la page.
   // Profil : photo facultative, ré-encodée SUR L'APPAREIL (256 × 256, 64 Ko au plus, sans
   // métadonnées), rangée dans le coffre de profil ; le nom du fichier n'est ni gardé ni montré.
@@ -17,15 +18,17 @@
   // retiré) ; Appareils et Passkeys réunis (sections/Passkeys.svelte).
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
+  import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
+  import { navigate } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { parOrdreAlpha } from "../../i18n/ordre";
   import { announce } from "../../ui/announce";
   import AvatarPicker from "../../ui/AvatarPicker.svelte";
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
+  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import IconButton from "../../ui/IconButton.svelte";
-  import { ChevronLeft, ChevronRight, KeyRound, Pencil, ShieldCheck, SlidersHorizontal, Trash2 } from "../../ui/Icon";
+  import { ChevronLeft, ChevronRight, KeyRound, LogOut, Pencil, ShieldCheck, SlidersHorizontal, Trash2 } from "../../ui/Icon";
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
   import CarteCompte from "./CarteCompte.svelte";
@@ -172,6 +175,12 @@
     const d = new Date(`${iso}T00:00:00Z`);
     return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat(getLang(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
   }
+  let sortir = $state(false);
+  async function deconnecter() {
+    await seDeconnecter();
+    announce(t("account.logout.done"));
+    navigate("/account/sign-in");
+  }
   function versSupprimer() {
     vue = "supprimer";
     if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
@@ -221,7 +230,9 @@
           {/each}
         </ul>
       </nav>
-      {#if tel.current && dansSection}
+      {#if tel.current && !dansSection}
+        <button type="button" class="sortie" aria-haspopup="dialog" onclick={() => (sortir = true)} data-compte-sortie><span class="ic" aria-hidden="true"><LogOut size={18} strokeWidth={1.9} /></span>{t("account.logout")}</button>
+      {:else if tel.current}
         <button type="button" class="retour" onclick={() => void retourListe()} data-compte-retour><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />{t("account.page.title")}</button>
       {/if}
       <div class="secs" hidden={tel.current && !dansSection}>
@@ -237,6 +248,7 @@
       </div>
     </div>
   </Cadre>
+  <ConfirmDialog bind:open={sortir} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
 {/if}
 
 <style>
@@ -362,7 +374,7 @@
   @media (min-width: 1024px) {
     .corps {
       display: grid;
-      grid-template-columns: 14rem minmax(0, 46rem);
+      grid-template-columns: 14rem minmax(0, 1fr);
       grid-template-areas: "menu secs";
       column-gap: var(--sp-7);
       align-items: start;
@@ -436,6 +448,36 @@
     .sommaire .chev {
       display: inline-flex;
       color: var(--text-3);
+    }
+    .sortie {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      width: 100%;
+      min-height: 52px;
+      margin-block-end: var(--sp-3);
+      padding: 0 var(--sp-4);
+      border: 0;
+      border-radius: var(--r-lg);
+      background: var(--surface-1);
+      box-shadow: inset 0 0 0 1px var(--hair);
+      color: var(--danger);
+      font: inherit;
+      font-weight: 550;
+      text-align: start;
+      cursor: pointer;
+    }
+    .sortie .ic {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: color-mix(in srgb, var(--danger) 12%, transparent);
+    }
+    .sortie:focus-visible {
+      outline: 2px solid var(--accent-text);
+      outline-offset: 2px;
     }
     .retour {
       display: inline-flex;

@@ -12,7 +12,8 @@
   //   Dans le DOM, la scène vient APRÈS le formulaire (le titre, qui prend
   //   le focus, se lit en premier) ; seule la grille la place à gauche ou en haut.
   //   `etape` (1 à 4) : barre d'étapes de l'inscription (direction C) en tête du formulaire.
-  // - « large » (paramètres) : pleine largeur de la colonne de contenu, titre à gauche.
+  // - « large » (page Compte) : 64 rem au plus ; titre lu mais pas montré (audit visuel B16 : plus
+  //   de carte de titre, la carte du profil ouvre la page et l'onglet ou le menu disent « Compte »).
   // - « carte » (défaut ; profil, suppression, salon) : carte centrée de 30 rem.
   // Démo : la phrase de la démo sous le titre pour la carte et les paramètres ; dans les panneaux,
   // chaque écran la pose sous son bouton principal (NoteDemo.svelte).
@@ -80,7 +81,7 @@
   </div>
 {:else}
   <section class={["cadre", forme]} aria-labelledby="compte-titre">
-    {@render tete(true)}
+    {@render tete(forme === "carte")}
     {#if getDemo()}<p class="note info-note" data-demo-note>{getDemo()!.compteNote}</p>{/if}
     {@render children()}
   </section>
@@ -141,12 +142,16 @@
 
   /* ---------- Forme « large » (paramètres) ---------- */
   .large {
-    width: min(100%, 72rem);
+    width: min(100%, 64rem);
     margin: var(--sp-4) auto var(--sp-8);
   }
-  .large .titre,
-  .large .sous {
-    text-align: start;
+  .large .tete {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   /* ---------- Forme « panneaux » (direction A) ---------- */

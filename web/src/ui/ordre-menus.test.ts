@@ -56,8 +56,8 @@ describe("ordre alphabétique des menus", () => {
   });
 
   // Barre du bas : plus l'ordre alphabétique, un ordre fixe (décision du propriétaire du
-  // 12 décembre, d8898079) : Nouveau, Partages, Discussions, Compte ; « Déconnexion » au bout.
-  it("barre du bas (compte ouvert) : ordre fixe Nouveau, Partages, Discussions, Compte ; « Déconnexion » au bout", async () => {
+  // 12 décembre, d8898079) : Nouveau, Partages, Discussions, Compte.
+  it("barre du bas (compte ouvert) : ordre fixe Nouveau, Partages, Discussions, Compte", async () => {
     accountFlag.connected = true;
     for (const [lang, attendu] of [
       ["fr", ["Nouveau", "Partages", "Discussions", "Compte"]],

@@ -47,12 +47,11 @@ describe("barre d'onglets (téléphone)", () => {
     expect(currentTab("notfound")).toBeNull();
   });
 
-  // Audit du 25 novembre : libellés jamais tronqués sur 320 px (11 caractères au plus, cinq cases).
+  // Audit du 25 novembre : libellés jamais tronqués sur 320 px (11 caractères au plus).
   it("libellés courts, jamais tronqués (11 caractères au plus)", () => {
-    for (const d of [fr, en] as Record<string, string>[]) for (const t of [...tabsFor(true, true), { id: "logout" }]) expect(d[`tabs.${t.id}`]!.length).toBeLessThanOrEqual(11);
+    for (const d of [fr, en] as Record<string, string>[]) for (const t of tabsFor(true, true)) expect(d[`tabs.${t.id}`]!.length).toBeLessThanOrEqual(11);
     expect(fr["tabs.send"]).toBe("Nouveau");
     expect(fr["tabs.shares"]).toBe("Partages");
-    expect(fr["tabs.logout"]).toBe("Déconnexion");
     expect(fr["tabs.rooms"]).toBe("Discussions");
     expect(fr["tabs.profile"]).toBe("Compte");
   });

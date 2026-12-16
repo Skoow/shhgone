@@ -1,13 +1,12 @@
 // Barre d'onglets du téléphone (< 768 px) : façon app, jusqu'à la vraie version mobile.
 // Seulement avec un compte ouvert (sans compte : menu ☰, ui/MobileMenu.svelte). Visible sur les
 // écrans « racine » : accueil, page d'envoi, Mes partages, Mes salons, Compte, pages
-// d'information, page introuvable. À droite, « Se déconnecter » (bouton, pas un onglet ; décision
-// du propriétaire, 26 novembre : TabBar.svelte). Masquée chez le destinataire (ouverture, contenu), sur la gestion, pendant la
+// d'information, page introuvable. Masquée chez le destinataire (ouverture, contenu), sur la gestion, pendant la
 // composition (l'étape a sa propre barre d'action), pendant un envoi et sur « Lien prêt ».
 import type { Route } from "./router.svelte";
 
-/** `chat` : icône seule (bouton Salon de l'accueil), jamais un onglet ; `logout` : icône du bouton « Se déconnecter ». */
-export type TabId = "send" | "shares" | "rooms" | "profile" | "chat" | "logout";
+/** `chat` : icône seule (bouton Salon de l'accueil), jamais un onglet. */
+export type TabId = "send" | "shares" | "rooms" | "profile" | "chat";
 
 /**
  * Connecté : « Nouveau » (page d'envoi), Mes partages (26 novembre, D42-30), Mes salons (28 novembre,

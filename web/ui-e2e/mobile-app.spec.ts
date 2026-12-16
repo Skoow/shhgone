@@ -325,10 +325,10 @@ test.describe("ordinateur : rien ne change", () => {
     const banner = page.getByRole("banner");
     await expect(banner.getByRole("button", { name: /Réglages|Settings|Langue|Language|Français|English/ })).toHaveCount(0);
     // « Se connecter · bientôt » tant que le compte n'est pas ouvert ; le thème est dans le pied
-    // de page (interrupteur « Mode nuit », 9 décembre), plus dans l'en-tête.
+    // de page (interrupteur « Thème », 9 décembre), plus dans l'en-tête.
     expect(await banner.getByRole("button").allTextContents()).toEqual(["Envoyer", "Sécurité", "Se connecterbientôt"]);
     await expect(banner.locator("[data-theme-toggle]")).toHaveCount(0);
-    await expect(foot(page).getByRole("switch", { name: "Mode nuit" })).toHaveCount(1);
+    await expect(foot(page).getByRole("switch", { name: "Thème sombre" })).toHaveCount(1);
     await expect(foot(page).getByText("À propos", { exact: true })).toHaveCount(0); // pied B2
     for (const n of ["Langue", "Fichiers"]) await expect(foot(page).getByText(n, { exact: true })).toHaveCount(0); // retirés
     await expect(footLink(page, "Sécurité")).toBeVisible();

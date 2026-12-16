@@ -142,10 +142,9 @@ async function section(page: Page, id: string): Promise<void> {
 
 async function deconnecter(page: Page, origin: string): Promise<void> {
   await parametres(page, origin);
-  await ouvrirDeconnexion(page); // barre du bas ou menu du pseudo (point D du 9 décembre : plus sur la page)
+  await ouvrirDeconnexion(page); // page Compte (téléphone) ou menu du pseudo (ordinateur)
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // confirmé (COMPTE-15)
-  // Depuis la barre ou le menu (point D du 9 décembre), l'adresse reste « /account », qui montre
-  // alors la connexion.
+  // Depuis la page Compte ou le menu : la page de connexion.
   await expect(titre(page, "Se connecter")).toBeVisible({ timeout: 30_000 });
 }
 

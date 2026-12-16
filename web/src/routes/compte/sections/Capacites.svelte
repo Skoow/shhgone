@@ -4,8 +4,9 @@
   // cadrans de D42-84 et D42-89 ; ui/quotas.ts) : Gratuit, envois du jour (lus au serveur sans
   // session), salons créés aujourd'hui (liste du compte), fichiers des salons ; Plus, Pro, envois
   // du mois (estimés sur l'appareil, sans requête), du jour, fichiers des salons. Puis les limites fixes de l'offre
-  // (taille, durée, salons créés par jour, places, appels), en lignes depuis le 9 décembre (point D). Plus de comparatif des offres (demande du
-  // propriétaire du 5 décembre : la page Offres le fait).
+  // (taille, durée, salons créés par jour, places, appels). Une seule grille pour tout le bloc (audit
+  // visuel M5) : libellé à gauche, valeur à droite, barre dessous ; la règle des appels dans le « i ».
+  // Plus de comparatif des offres (demande du propriétaire du 5 décembre : la page Offres le fait).
   import type { Snippet } from "svelte";
   import { account, goDuCompte, offresDuCompte, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
   import { formatBytes, formatDuration } from "../../../i18n/format";
@@ -74,7 +75,7 @@
     const h = Math.max(...limitesDe(f).ttlHours);
     return h >= 48 && h % 24 === 0 ? t("paid.days", { n: h / 24 }) : formatDuration(h * 3600, lang);
   };
-  const appels = (f: Formule) => (f === "free" ? t("offers.calls.libre", { min: APPEL_GRATUIT_MIN, attente: APPEL_ATTENTE_MIN }) : t("offers.cmp.illimite")); // D42-111 : sans limite avec Plus et Pro
+  const appels = (f: Formule) => (f === "free" ? t("account.cap.appels", { min: APPEL_GRATUIT_MIN }) : t("offers.cmp.illimite")); // D42-111 : sans limite avec Plus et Pro
   // Limites fixes de l'offre : pastilles. Places : celles du serveur (etat) dès qu'elles sont lues.
   const pastilles = $derived([
     { id: "taille", lib: t("offers.card.size"), val: formatBytes(limitesDe(tier).contentMax, lang) },
@@ -92,61 +93,55 @@
 <Section id="sec-capacites" titre={t("account.section.capacities")}>
   <!-- Votre offre (CarteCompte), en tête de la section (4 décembre : l'offre dite une seule fois). -->
   {@render children?.()}
-  <div class="quotas" data-capacites={tier}><Quotas {quotas} forme="tableau" /></div>
-  {#if tier !== "free"}<p class="note info-note" data-cap-go-note>{t("account.cap.go.estime")}</p>{/if}
-  <ul class="groupe limites" aria-label={t("account.cap.fixes")}>
-    {#each pastilles as p (p.id)}
-      <li data-cap={p.id}><span class="pl">{p.lib}</span> <b data-cap-val>{p.val}</b></li>
-    {/each}
-  </ul>
+  <div class="cap" data-capacites={tier}>
+    <Quotas {quotas} forme="tableau" />
+    <ul class="limites" aria-label={t("account.cap.fixes")}>
+      {#each pastilles as p (p.id)}
+        <li data-cap={p.id}><span class="pl">{p.lib}</span> <b data-cap-val>{p.val}</b></li>
+      {/each}
+    </ul>
+  </div>
+  {#if tier === "free"}<p class="info-note" data-cap-appels-info>{t("account.cap.appels.info", { attente: APPEL_ATTENTE_MIN })}</p>{/if}
+  {#if tier !== "free"}<p class="info-note" data-cap-go-note>{t("account.cap.go.estime")}</p>{/if}
 </Section>
 
 <style>
-  /* Jauges du jour dans le même cadre que les limites (retour du 12 décembre : un seul style). */
-  .quotas {
+  /* Jauges du jour et limites fixes : une carte, une ligne par réglage, séparées par un filet. */
+  .cap {
     min-width: 0;
-    padding: var(--sp-3) var(--sp-4);
+    padding: 0 var(--sp-4);
     border-radius: var(--r-lg);
     background: var(--surface-1);
     box-shadow: inset 0 0 0 1px var(--hair);
   }
-  .note {
-    margin: var(--sp-2) 0 0;
-    color: var(--text-2);
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
+  .cap :global(li) {
+    min-height: 44px;
+    padding-block: var(--sp-3);
+    box-sizing: border-box;
   }
-  /* Limites fixes : une ligne par réglage (point D du 9 décembre), libellé à gauche, valeur à
-     droite ; une valeur longue (appels) passe sous le libellé. */
+  .cap :global(li + li),
   .limites {
-    margin-block-start: var(--sp-3);
+    border-top: 1px solid var(--hair);
+  }
+  .limites {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
   .limites li {
     display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 2px var(--sp-3);
-    min-height: 44px;
-    align-content: center;
-    box-sizing: border-box;
+    gap: var(--sp-3);
   }
+  .cap :global(.lib),
   .pl {
     color: var(--text-2);
   }
+  .cap :global(.val),
   .limites b {
     color: var(--text);
     font-weight: 600;
     text-align: end;
-    overflow-wrap: anywhere;
-  }
-  /* Appels (Gratuit) : la règle tient en une phrase, posée sous le libellé, alignée à gauche. */
-  .limites li[data-cap="appels"] {
-    flex-direction: column;
-    align-items: flex-start;
-    padding-block: var(--sp-2);
-  }
-  .limites li[data-cap="appels"] b {
-    text-align: start;
   }
 </style>

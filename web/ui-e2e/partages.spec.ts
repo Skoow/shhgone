@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { confirmerSalons, quitterCompteCree, versSuppression } from "./inscription-helpers";
+import { confirmerSalons, ouvrirDeconnexion, quitterCompteCree, versSuppression } from "./inscription-helpers";
 import { sendShare } from "./open-helpers";
 import { passOffert } from "./pass-helpers";
 
@@ -227,18 +227,16 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
   await shot(page, "mes-salons-en-cours", isMobile);
   const tab = page.getByRole("navigation", { name: "Navigation principale" });
   if (isMobile) {
-    // Barre du bas, ordre alphabétique (9 décembre) : Compte, Nouveau, Partages, Salons, puis Déconnexion ; libellés entiers.
-    await expect(tab.getByRole("link")).toHaveText(["Compte", "Nouveau", "Partages", "Discussions"]);
+    // Barre du bas : quatre onglets, libellés entiers ; « Se déconnecter » est dans la page Compte (audit visuel B13).
+    await expect(tab.getByRole("link")).toHaveText(["Nouveau", "Partages", "Discussions", "Compte"]);
     await expect(tab.getByRole("link", { name: "Discussions" })).toHaveAttribute("aria-current", "page");
-    await expect(tab.locator("[data-tab-logout]")).toBeVisible();
+    await expect(tab).not.toContainText("Déconnexion");
     const entiers = () => tab.locator(".lb:visible").evaluateAll((ls) => ls.filter((e) => e.scrollWidth > e.clientWidth).map((e) => `${e.textContent} ${e.scrollWidth}/${e.clientWidth}`));
     expect(await entiers()).toEqual([]);
     await shot(page, "barre-du-bas-390", isMobile);
     await page.setViewportSize({ width: 320, height: 700 });
     // Mise en page refaite après le changement de taille de la fenêtre : attendue, pas lue au vol.
     await expect.poll(entiers).toEqual([]);
-    await expect(tab.locator("[data-tab-logout] .lb:visible")).toHaveText("Quitter");
-    await expect(tab.locator("[data-tab-logout]")).toHaveAccessibleName("Quitter");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await shot(page, "barre-du-bas-320", isMobile);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -305,17 +303,15 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
   // Se déconnecter (D42-73) : plus aucun salon ni partage du compte sur l'appareil ; puis le même pseudo à la création d'un autre compte : « Ce pseudo n'est pas disponible ».
   // Ordinateur : « Se déconnecter » est dans le menu du compte (au nom du pseudo, 4 décembre), dans
   // la barre du site ; l'écran Discussions, en plein écran (9 décembre, §1), n'a pas cette barre.
-  await aller(page, isMobile ? "/rooms" : "/shares");
-  if (!isMobile) await page.locator("[data-nav-account]").click();
-  await (isMobile ? page.locator("[data-tab-logout]") : page.locator("[data-nav-logout]")).click();
+  // Téléphone : sous la liste des sections de la page Compte (audit visuel B13).
+  if (!isMobile) await aller(page, "/shares");
+  await ouvrirDeconnexion(page);
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
-  await expect(page.locator("[data-nav-logout], [data-tab-logout]")).toHaveCount(0);
+  await expect(page.locator("[data-nav-logout], [data-compte-sortie]")).toHaveCount(0);
   // La fenêtre fermée rend son entrée d'historique (retour arrière) : attendre qu'elle soit partie.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  if (!isMobile) {
-    await expect(page).toHaveURL(/\/shares$/);
-    await aller(page, "/rooms");
-  }
+  if (!isMobile) await expect(page).toHaveURL(/\/shares$/);
+  await aller(page, "/rooms");
   await expect(page.locator("[data-rooms-signin]")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await expect.poll(() => bases(page)).not.toContain("shhdrop-partages");

@@ -81,15 +81,20 @@ export async function confirmerSalons(page: Page): Promise<void> {
 }
 
 /**
- * « Se déconnecter » (point D du 9 décembre : plus sur la page Compte) : barre du bas sur
- * téléphone, menu du pseudo sur ordinateur ; ouvre la confirmation, sans la valider.
+ * « Se déconnecter » : menu du pseudo sur ordinateur ; sur téléphone, sous la liste des sections de
+ * la page Compte (audit visuel B13 : plus dans la barre du bas). Ouvre la confirmation, sans la valider.
  */
 export async function ouvrirDeconnexion(page: Page): Promise<void> {
-  const visible = page.locator("[data-tab-logout]:visible, [data-nav-account]:visible").first();
-  await expect(visible).toBeVisible({ timeout: 30_000 });
-  if ((await visible.getAttribute("data-tab-logout")) !== null) return visible.click();
-  await visible.click();
-  await page.locator("[data-nav-logout]").click();
+  if (page.viewportSize()!.width >= 768) {
+    await page.locator("[data-nav-account]").click();
+    return page.locator("[data-nav-logout]").click();
+  }
+  const sortie = page.locator("[data-compte-sortie]");
+  const retour = page.locator("[data-compte-retour]");
+  await allerSansRecharger(page, "/account");
+  await expect(sortie.or(retour).first()).toBeVisible({ timeout: 30_000 });
+  if (await retour.isVisible()) await retour.click();
+  await sortie.click();
 }
 
 /** « Supprimer le compte » : seulement dans la section « Vos données » de la page Compte (point D). */
