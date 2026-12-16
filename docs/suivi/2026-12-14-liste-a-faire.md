@@ -385,3 +385,11 @@ ou les utilisateurs contre le spam.
   de 7 jours. Choix de Claude, à confirmer : les **photos et les vocaux** suivent le minuteur de la conversation ;
   « vu » = ouvert une première fois dans l'app ; « téléchargé » = enregistré hors de l'app (la copie enregistrée
   par la personne n'est plus sous notre contrôle). À faire avec les fichiers de la messagerie (conception §9).
+- **Photos et vocaux** : suivent le minuteur de la conversation (confirmé). **Chaque conversation a son propre
+  minuteur.**
+- **Modifier un message envoyé** (texte, photo, vidéo, vocal, document) : possible tant que le destinataire ne l'a
+  pas vu ; **une fois vu, plus de modification**.
+- **Supprimer à la main, à tout moment, avant le minuteur** : pour tout ce qui est envoyé (message, photo, vidéo,
+  vocal, document), **par celui qui envoie comme par celui qui reçoit**. Une question est toujours posée :
+  **« Supprimer pour moi » ou « Supprimer pour les deux »**. « Pour les deux » efface aussi chez l'autre et sur le
+  serveur (s'il n'a pas encore été relevé).
