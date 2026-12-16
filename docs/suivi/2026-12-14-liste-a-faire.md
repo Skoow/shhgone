@@ -353,3 +353,25 @@ ou les utilisateurs contre le spam.
   quand l'autre lit) ; « Dès lu » : effacée dès l'accusé du serveur.
 - Fichiers : le serveur ne voit pas le minuteur ; un fichier pas encore relevé par tous est effacé à la demande
   de l'expéditeur à la fin du minuteur (§9 de la conception corrigé le 16 décembre).
+
+## Décisions du propriétaire du 16 décembre 2026 (soir)
+
+- **Messages, volume** : plus de plafond par jour (le 256 Mio par /64 et 768 Mio par /48 posé par la tâche 6 est
+  retiré) ; seulement un anti-spam : **60 messages par minute et par conversation**, au-delà l'envoi attend quelques
+  secondes. Le budget disque global de la messagerie (20 % de `SHH_STORAGE_MAX`) reste. À faire : tâche 12 du lot.
+- **Fichiers de la messagerie** (photos, vocaux, vidéos, documents) :
+  - **5 Go en attente au plus par compte, en même temps**, en un ou plusieurs fichiers (un fichier de 5 Go ou
+    plusieurs qui font 5 Go en tout) ; pour en envoyer d'autres, attendre que la place se libère ;
+  - à l'arrivée, le destinataire **reçoit une demande** : « Télécharger ? » ; refus → effacé du serveur ;
+  - **téléchargé** → on prévient que la copie du serveur va être effacée, puis elle est effacée ;
+  - **pas de réponse** → effacé **5 min** après la demande ; au pire, l'expéditeur renvoie ;
+  - choix de Claude, à confirmer : « après la demande » = 5 min après que la demande s'affiche chez le destinataire ;
+    s'il ne revient jamais, le fichier part à la fin du minuteur du message et **au plus 24 h** après le dépôt (le
+    disque ne doit pas se remplir).
+  - Remplace « 5 Go en attente par compte » gardé 30 jours (conception messagerie §9, ligne 272) : conception à
+    mettre à jour (tâche 17).
+- **Verrou d'ouverture** : le choix (activé, désactivé) et le délai suivent la personne sur un nouvel appareil, dans
+  le coffre de profil chiffré ; désactivé, il revient désactivé (modifie la décision 26 du plan du lot ; tâche 13).
+- **Coffre de profil** gardé tel qu'il est ; tous les réglages neufs y vont.
+- **Pas de sauvegarde de l'historique des messages** pour le moment.
+- **Offres Plus et Pro** : n'existent plus ; textes du site et conception du paiement à nettoyer.
