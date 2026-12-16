@@ -226,7 +226,7 @@ test("regles_ne_bougent_pas", async ({ page, shh }) => {
     page.evaluate(() => [...document.querySelectorAll("[data-regle], form button[type=submit]")].map((e) => Math.round(e.getBoundingClientRect().top)));
   const avant = await positions();
   await expect(page.locator("[data-field-status=vide]")).toHaveCSS("box-shadow", "none");
-  for (const saisie of ["a", "-ab", "A".repeat(25), "Lea"]) {
+  for (const saisie of ["a", "-ab", "Léa", "A".repeat(25), "Lea"]) {
     await champ(page, "Pseudo").fill(saisie);
     expect(await positions(), saisie).toEqual(avant);
   }

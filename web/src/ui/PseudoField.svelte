@@ -221,13 +221,18 @@
     display: grid;
     gap: var(--sp-2);
   }
+  /* Erreur et proposition dans la même case : jamais ensemble, la place ne grandit pas. */
   .bas {
     display: grid;
-    gap: var(--sp-2);
     min-height: calc(var(--fs-small) * var(--lh-small));
+  }
+  .bas > * {
+    grid-area: 1 / 1;
   }
   .proposition {
     margin: 0;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
   }
   .lien-bouton {
     padding: 0;

@@ -36,7 +36,7 @@ const N = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("../../app/router.svelte", async (orig) => ({ ...(await orig<object>()), navigate: N.navigate }));
 const { CompteError, account } = await import("../../account/session.svelte");
 const { default: Inscription } = await import("./Inscription.svelte");
-const { onAnnounce } = await import("../../ui/announce");
+const { onAnnounce, resetAnnounce } = await import("../../ui/announce");
 
 beforeEach(() => {
   setLang("fr");
@@ -338,6 +338,31 @@ describe("inscription par passkey", () => {
       expect(vus[0]).toBe(vus[1]);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  // Revue du 16 décembre : un onglet laissé ouvert ne recharge plus la préparation en fond (chaque
+  // rechargement comptait un début dans la limite de l'heure de toute la box) ; échue, elle est
+  // refaite au clic, qui ne lance pas la feuille (aucune requête avant la cérémonie).
+  it("onglet_ouvert_une_heure_aucun_debut", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await monter(Inscription);
+      expect(C.preparerInscription).toHaveBeenCalledTimes(1);
+      C.inscriptionPrete.mockReturnValue(false); // échue après 5 min
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(C.preparerInscription).toHaveBeenCalledTimes(1);
+      saisir("Pseudo", "Lea");
+      await presser("Créer avec une passkey");
+      expect(C.creerPasskey).not.toHaveBeenCalled();
+      expect(C.preparerInscription).toHaveBeenCalledTimes(2);
+      C.inscriptionPrete.mockReturnValue(true);
+      await vi.waitFor(() => expect(bouton("Créer avec une passkey")).toBeTruthy());
+      await presser("Créer avec une passkey");
+      expect(C.creerPasskey).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      resetAnnounce(); // dernière annonce datée de l'horloge avancée d'une heure
     }
   });
 
