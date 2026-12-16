@@ -135,7 +135,11 @@ export class Conversation extends Poignee<wasm.Conversation> {
     octets(mls);
     return this.avec((h) => h.sceller(e, mls));
   }
-  /** Trame reçue au rang `rang` (0 : volatile) ; refus : `trame_corrompue`, `en_tete_invalide`, et ceux de `recevoir`. */
+  /**
+   * Trame reçue au rang `rang` (0 : volatile) : message de l'autre déchiffré, Commit appliqué, ou
+   * ignoré ; refus : `trame_corrompue`, `en_tete_invalide`, proposition ou autre groupe
+   * (`mls_invalide`), et ceux du Commit.
+   */
   recevoirTrame(rang: number, trame: Uint8Array): Recu {
     nombre(rang);
     octets(trame);
@@ -153,11 +157,6 @@ export class Conversation extends Poignee<wasm.Conversation> {
   envoyer(id: IdentiteCompte, donnees: Uint8Array): Uint8Array {
     octets(donnees);
     return brut(identite(id), (i) => this.avec((h) => h.envoyer(i, donnees)));
-  }
-  /** Message MLS de la boîte, dans l'ordre des rangs : message de l'autre déchiffré, Commit appliqué, ou ignoré ; proposition ou autre groupe : `mls_invalide`. */
-  recevoir(mls: Uint8Array): Recu {
-    octets(mls);
-    return this.avec((h) => h.recevoir(mls));
   }
 }
 
@@ -221,14 +220,6 @@ export type MoteurContacts = {
   importerConversation(etat: Uint8Array): Conversation;
   /** Boîte (16 octets) et jeton d'écriture (32 octets) de `S_conv` (SECRET), sans aucune clé. */
   clesBoite(sConv: Uint8Array): { boite: Uint8Array; ecriture: Uint8Array };
-  /** Jeton de lecture (32 octets) de la feuille de clé de signature `cleSignature` (32 octets). */
-  jetonLecture(sConv: Uint8Array, cleSignature: Uint8Array): Uint8Array;
-  /** Empreinte (32 octets) d'un jeton de lecture, ce que garde le serveur. */
-  empreinteLecteur(jeton: Uint8Array): Uint8Array;
-  /** La trame est-elle volatile ? Sinon `en_tete_invalide`. */
-  lireEnTete4(trame: Uint8Array): boolean;
-  /** Trame ouverte sous `S_conv`, sinon `trame_corrompue`. */
-  ouvrirTrame4(sConv: Uint8Array, trame: Uint8Array): EnTete4 & { charge: Uint8Array };
   /** Retour par le point de reprise (identité gardée, `S_conv` et `ikAutre` du coffre) : conversation et commit à sceller en contrôle ; sinon `point_invalide`, `suite_refusee`, `non_membre`, `certificat_invalide`. */
   revenir(id: IdentiteCompte, sConv: Uint8Array, ikAutre: Uint8Array, point: Uint8Array): { conversation: Conversation; commit: Uint8Array };
 };
@@ -267,10 +258,6 @@ function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
     importerIdentite: (e) => (octets(e), new IdentiteCompte(a(() => wasm.IdentiteCompte.importer(e)), g)),
     importerConversation: (e) => (octets(e), new Conversation(a(() => wasm.Conversation.importer(e)), g)),
     clesBoite: (s) => (octets(s), a(() => wasm.clesBoite(s))),
-    jetonLecture: (s, c) => (octets(s), octets(c), a(() => wasm.jetonLecture(s, c))),
-    empreinteLecteur: (j) => (octets(j), a(() => wasm.empreinteLecteur(j))),
-    lireEnTete4: (t) => (octets(t), a(() => wasm.lireEnTete4(t))),
-    ouvrirTrame4: (s, t) => (octets(s), octets(t), a(() => wasm.ouvrirTrame4(s, t))),
     revenir: (x, s, ik, p) => {
       octets(s);
       octets(ik);

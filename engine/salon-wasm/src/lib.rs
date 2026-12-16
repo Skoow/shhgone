@@ -115,10 +115,10 @@ export type Demande = { ik: Uint8Array; entreeSignee: Uint8Array; welcome: Uint8
 /** Entrée d'annuaire signée par le serveur, vérifiée. `jour` : jours depuis le 1er janvier 1970 UTC. */
 export type EntreeSignee = { pseudo: string; ik: Uint8Array; jour: number };
 export type InvitationQr = { ik: Uint8Array; boite: Uint8Array; secret: Uint8Array };
-/** Résultat de Conversation.recevoir et recevoirTrame (engine/salon/src/conversation.rs, `Recu`). */
+/** Résultat de Conversation.recevoirTrame (engine/salon/src/conversation.rs, `Recu`). */
 export type Recu =
-  /** `minuteur` : celui de la trame (`recevoirTrame`), que l'appareil applique : le serveur ne le voit pas ; `null` par `recevoir` (sans trame). */
-  | { sorte: "message"; donnees: Uint8Array; minuteur: Minuteur4 | null }
+  /** `minuteur` : celui de la trame, que l'appareil applique : le serveur ne le voit pas. */
+  | { sorte: "message"; donnees: Uint8Array; minuteur: Minuteur4 }
   /**
    * `notreAbandonne` : le Commit de l'autre est passé avant le nôtre, jeté ; refaire la mise à jour.
    * `externe` : retour par le point (le nôtre ou celui de l'autre) ; son auteur n'a jamais eu l'époque quittée.
@@ -1932,14 +1932,9 @@ impl JsConversation {
             .map_err(js_err)
     }
 
-    /// Message MLS de la boîte, dans l'ordre des rangs.
-    #[wasm_bindgen(unchecked_return_type = "Recu")]
-    pub fn recevoir(&mut self, mls: &[u8]) -> R<Object> {
-        self.0.recevoir(mls).map(recu_js).map_err(js_err)
-    }
-
-    /// Trame `SHC4` reçue au rang `rang` (0 : volatile). Refus : `trame_corrompue`,
-    /// `en_tete_invalide` (en-tête qui ne suit pas le contenu), et ceux de `recevoir`.
+    /// Trame `SHC4` reçue au rang `rang` (0 : volatile), dans l'ordre des rangs. Refus :
+    /// `trame_corrompue`, `en_tete_invalide` (en-tête qui ne suit pas le contenu), et ceux de
+    /// `Conversation::recevoir` (engine/salon).
     #[wasm_bindgen(js_name = recevoirTrame, unchecked_return_type = "Recu")]
     pub fn recevoir_trame(&mut self, rang: f64, trame: &[u8]) -> R<Object> {
         let rang = entier(&JsValue::from_f64(rang), u64::MAX).ok_or_else(arg)?;
@@ -2103,43 +2098,6 @@ pub fn cles_boite(s_conv: &Uint8Array) -> R<Object> {
     let o = Object::new();
     set(&o, "boite", octets(c.boite()));
     set(&o, "ecriture", octets(c.ecriture()));
-    Ok(o)
-}
-
-/// Jeton de lecture (32 octets) de la feuille de clé de signature `cleSignature` (32 octets).
-#[wasm_bindgen(js_name = jetonLecture)]
-pub fn jeton_lecture(s_conv: &Uint8Array, cle_signature: &[u8]) -> R<Uint8Array> {
-    let s = gestion(s_conv)?;
-    Ok(octets(&salon::jeton_lecture(
-        &s,
-        &fixe_arg::<32>(cle_signature)?,
-    )))
-}
-
-/// Empreinte d'un jeton de lecture (32 octets), ce que garde le serveur.
-#[wasm_bindgen(js_name = empreinteLecteur)]
-pub fn empreinte_lecteur(jeton: &[u8]) -> R<Uint8Array> {
-    Ok(octets(&salon::empreinte_lecteur(&fixe_arg::<32>(jeton)?)))
-}
-
-/// La trame est-elle volatile (seule lecture sans clé) ? Sinon `en_tete_invalide`.
-#[wasm_bindgen(js_name = lireEnTete4)]
-pub fn lire_en_tete4(trame: &[u8]) -> R<bool> {
-    salon::lire_en_tete4(trame).map_err(js_err)
-}
-
-/// Ouvre une trame `SHC4` de la boîte de `S_conv`, sinon `trame_corrompue`.
-#[wasm_bindgen(
-    js_name = ouvrirTrame4,
-    unchecked_return_type = "EnTete4 & { charge: Uint8Array }"
-)]
-pub fn ouvrir_trame4(s_conv: &Uint8Array, trame: &[u8]) -> R<Object> {
-    let c = salon::cles_boite(&*gestion(s_conv)?);
-    let (e, charge) = salon::ouvrir4(&c, trame).map_err(js_err)?;
-    let o = Object::new();
-    set(&o, "volatil", e.volatile);
-    set(&o, "minuteur", e.minuteur as u8);
-    set(&o, "charge", octets(&charge));
     Ok(o)
 }
 

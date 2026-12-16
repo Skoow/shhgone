@@ -853,7 +853,7 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     await dire(a, b, "toujours là");
   });
 
-  it("remise_refusee_avec_sa_raison : trame refusée puis boîte refusée ; raisons rendues, effacées au réabonnement réussi", async () => {
+  it("remise_refusee_finale : trame refusée ; envoi retiré avec sa copie en clair, « refuse_trame » rendue, le message suivant passe ; boîte refusée : « refuse_boite » jusqu'au réabonnement réussi", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob");
@@ -862,16 +862,45 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     srv.boites.refuserTrames = true;
     const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("refusé"), 6);
     await attendre(() => expect(a.c.messagerie().remise(id)).toBe("refuse_trame"));
+    expect([gardee(a, b).envois, gardee(a, b).recents].map((l) => l.some((e) => e.id === id))).toEqual([false, false]);
     srv.boites.refuserTrames = false;
+    await dire(a, b, "après");
+    expect(b.recus).not.toContain("refusé");
+    expect(a.c.messagerie().remise(id)).toBe("refuse_trame");
     const x = srv.boites.boites.get(boite(a, b)!)!;
     const lecteurs = new Map(x.lecteurs);
     x.lecteurs.clear();
     srv.boites.couper();
-    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("refuse_boite"));
+    const id2 = await a.c.messagerie().ecrire(b.ik(), octetsDe("en attente"), 6);
+    await attendre(() => expect(a.c.messagerie().remise(id2)).toBe("refuse_boite"));
     for (const [l, c] of lecteurs) x.lecteurs.set(l, c);
     srv.boites.couper();
-    await attendre(() => expect(b.recus).toContain("refusé"));
-    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("depose"));
+    await attendre(() => expect(b.recus).toContain("en attente"));
+    await attendre(() => expect(a.c.messagerie().remise(id2)).toBe("depose"));
+  });
+
+  it("boite_suspendue : recu rejeté trois fois de suite ; boîte suspendue jusqu'à la prochaine ouverture, nos envois « boite_suspendue », rien de perdu au rechargement", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    let rejets = 0;
+    a.avantRecu = async () => {
+      rejets++;
+      throw new Error("historique");
+    };
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("plus tard"), 6);
+    await vi.waitFor(() => expect(rejets).toBe(3), { timeout: 10_000 });
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("gardé"), 6);
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("boite_suspendue"));
+    await new Promise((r) => setTimeout(r, 4000));
+    expect(rejets).toBe(3);
+    expect(b.recus).not.toContain("gardé");
+    a.avantRecu = undefined;
+    const a2 = await recharger(srv, a, "alice");
+    await attendre(() => expect(a2.recus).toEqual(["plus tard"]));
+    await attendre(() => expect(b.recus).toContain("gardé"));
   });
 });
 

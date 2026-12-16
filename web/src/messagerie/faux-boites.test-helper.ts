@@ -1,12 +1,15 @@
 // Boîtes simulées, pour les tests seulement : routes HTTP (POST /api/boxes, PUT /api/boxes/point,
 // POST /api/boxes/point/read) et WebSocket (GET /api/boxes/ws), mêmes formes et mêmes règles que
 // server/internal/boites (boîte tirée du jeton d'écriture, lecteurs gardés par empreinte, rattrapage
-// depuis max(curseur du lecteur, depuis), trou, dépôt idempotent, point de plus haute époque).
+// depuis max(curseur du lecteur, depuis), trou au rattrapage et en direct, dépôt rejoué reconnu tant
+// que sa dernière trame est gardée, acquittement borné au dernier rang, trames lues par tous
+// effacées, point de plus haute époque). Un message par code, dans `recevoir`.
 // Messages remis dans l'ordre par des microtâches (horloge simulée de vitest comprise).
 import { createHash } from "node:crypto";
 
 type Bytes = Uint8Array<ArrayBuffer>;
-type Cnx = { envoyer: (m: Uint8Array) => void; abos: Map<string, { l: string; curseur: number }>; fermer: () => void };
+type Cnx = { envoyer: (m: Uint8Array) => void; abos: Map<string, { l: string; curseur: number }>; fermer: (code: number) => void };
+/** `depots` : id du dépôt → rang de sa dernière trame. */
 type Boite = { v: string; trames: Map<number, Uint8Array>; rang: number; trou: number; lecteurs: Map<string, number>; point: { epoque: number; point: Uint8Array } | null; depots: Map<string, number> };
 
 const TRAME = 4140;
@@ -47,7 +50,7 @@ export class FauxBoites {
   depenser: (jeton: string) => boolean = (j) => j !== "";
   private readonly connexions = new Set<Cnx>();
 
-  /** Trames effacées par l'âge (rétention de 30 jours) : `trou` au rang le plus haut. */
+  /** Trames effacées par l'âge (rétention de 30 jours) : `trou` au rang le plus haut ; 0x86 au prochain dépôt remis en direct à qui ne les a pas eues. */
   purger(boite: string): void {
     const b = this.boites.get(boite)!;
     b.trou = b.rang;
@@ -69,15 +72,23 @@ export class FauxBoites {
     for (const d of this.connexions) {
       const a = d.abos.get(boite);
       if (a === undefined || d === sauf) continue;
+      if (a.curseur < x.trou) d.envoyer(cat([0x86], Buffer.from(boite, "hex")));
       trames.forEach((t, i) => d.envoyer(cat([0x81], Buffer.from(boite, "hex"), u64(premier + i), t)));
       a.curseur = x.rang;
     }
     return premier;
   }
 
-  /** Coupe toutes les connexions (serveur redémarré). */
-  couper(): void {
-    for (const c of [...this.connexions]) c.fermer();
+  /** Coupe toutes les connexions (serveur redémarré ; 4003, 4007 : refus du protocole). */
+  couper(code = 1001): void {
+    for (const c of [...this.connexions]) c.fermer(code);
+  }
+
+  /** Trames de rang ≤ au plus petit curseur des lecteurs effacées (`effacerLus`). */
+  private effacerLus(x: Boite): void {
+    if (x.lecteurs.size === 0) return;
+    const min = Math.min(...x.lecteurs.values());
+    for (const r of x.trames.keys()) if (r <= min) x.trames.delete(r);
   }
 
   /** Réponse d'une route des boîtes (`route` après /api/), sinon null. */
@@ -98,6 +109,7 @@ export class FauxBoites {
       const ls = b.lecteurs.map((l) => lecteur(unb64(l)));
       for (const l of [...x.lecteurs.keys()]) if (!ls.includes(l)) x.lecteurs.delete(l);
       for (const l of ls) if (!x.lecteurs.has(l)) x.lecteurs.set(l, x.rang);
+      this.effacerLus(x);
       return ok({ boite: b64(Buffer.from(boite, "hex")) });
     }
     if (route === "boxes/point") {
@@ -129,7 +141,7 @@ export class FauxBoites {
       onopen: ((e: unknown) => void) | null = null;
       onmessage: ((e: { data: unknown }) => void) | null = null;
       onclose: ((e: { code: number }) => void) | null = null;
-      private readonly c: Cnx = { envoyer: (m: Uint8Array) => this.remettre(m), abos: new Map<string, { l: string; curseur: number }>(), fermer: () => this.close(1001) };
+      private readonly c: Cnx = { envoyer: (m: Uint8Array) => this.remettre(m), abos: new Map<string, { l: string; curseur: number }>(), fermer: (code) => this.close(code) };
       constructor(readonly url: string) {
         queueMicrotask(() => {
           if (this.readyState !== 0) return;
@@ -187,19 +199,23 @@ export class FauxBoites {
       const x = this.boites.get(boite);
       if (x === undefined || x.v !== v) return c.envoyer(cat([0x83], id, [1]));
       if (this.refuserTrames) return c.envoyer(cat([0x83], id, [3]));
-      const deja = x.depots.get(hex(id));
-      if (deja !== undefined) return c.envoyer(cat([0x82], id, u64(deja)));
+      const der = x.depots.get(hex(id));
+      if (der !== undefined && x.trames.has(der)) return c.envoyer(cat([0x82], id, u64(der - k + 1)));
       this.depots.push({ boite, trames });
       // Accusé avant la remise en direct, comme le serveur.
       const premier = x.rang + 1;
-      x.depots.set(hex(id), premier);
+      x.depots.set(hex(id), x.rang + k);
       if (this.perdreAccuses) return void this.ranger(boite, trames, c);
       c.envoyer(cat([0x82], id, u64(premier)));
       this.ranger(boite, trames);
     } else if (m[0] === 0x03) {
       const x = this.boites.get(hex(m.subarray(1, 17)));
       const l = lecteur(m.subarray(17, 49));
-      if (x?.lecteurs.has(l)) x.lecteurs.set(l, Math.max(x.lecteurs.get(l)!, lireU64(m, 49)));
+      if (!x?.lecteurs.has(l)) return;
+      const r = Math.min(lireU64(m, 49), x.rang);
+      if (r <= x.lecteurs.get(l)!) return;
+      x.lecteurs.set(l, r);
+      this.effacerLus(x);
     }
   }
 }

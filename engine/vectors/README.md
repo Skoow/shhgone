@@ -227,7 +227,7 @@ Clés de la boîte d'une conversation, tirées de `S_conv` (conception `docs/con
 | `boites` | `s_conv` → `k_trame`, `k_point`, `ecriture` (HKDF-SHA-256 sans sel, 32 octets), `v` = SHA-256(« shhgone/v1/boite/verif » ‖ `ecriture`), `boite` = SHA-256(« shhgone/v1/boite/id » ‖ `v`)[..16]. Le serveur rejoue `ecriture` → `v` → `boite`. |
 | `lecteurs` | `s_conv`, `cle_signature` (clé de signature de la feuille MLS) → `jeton` = HMAC-SHA-256(HKDF(`s_conv`, « shhgone/v1/boite/lecture »), `cle_signature`), `empreinte` = SHA-256(« shhgone/v1/boite/lecteur » ‖ `jeton`). |
 
-Rejoué par la liaison wasm (`web/src/contacts/moteur.test.ts`) et par le serveur Go (`server/internal/boites/boites_test.go` : `ecriture` → `v` → `boite`, empreinte du lecteur).
+Rejoué par le site (`web/src/contacts/moteur.test.ts` : `clesBoite` ; `jeton` et `empreinte` refaits par WebCrypto, puis `Conversation.lecture()` et `lectureAutre()` comparés à cette formule pour la clé de chaque feuille : le site ne calcule pas de jeton pour une clé donnée) et par le serveur Go (`server/internal/boites/boites_test.go` : `ecriture` → `v` → `boite`, empreinte du lecteur).
 
 # Trame `SHC4` (`shc4-v1.json`)
 
@@ -239,7 +239,7 @@ Trame des boîtes de conversation (conception `docs/conception/specs/2026-12-14-
 | `trames` | `s_conv`, `en_tete` (`volatile`, `minuteur`), `drapeaux` (octet en clair : 0 ou 1), `nonce`, `charge` → `boite`, `trame`. Le site et les apps, qui ne choisissent pas le nonce, rejouent la lecture de l'en-tête et l'ouverture. |
 | `refus` | `s_conv`, `trame` → `error`, avec `couche` : `en-tete` (refusée sans clé, `en_tete_invalide` : taille, marque, bits 1-7 ; le serveur les rejoue toutes) ou `aead` (en-tête valide, ouverture refusée sous les clés de `s_conv` : autre boîte, autre conversation, altérations, minuteur 7, bit 15, volatil avec le minuteur 0, `len` impossible, bourrage ; invisibles du serveur). Toute ouverture ratée donne `trame_corrompue`. |
 
-Rejoué par la liaison wasm (`web/src/contacts/moteur.test.ts` : lecture de l'en-tête, ouverture, refus) et par le serveur Go (`server/internal/boites/boites_test.go` : refus de la couche `en-tete`, au dépôt). Hors des vecteurs (règle de réception du moteur, `Conversation::recevoir_trame`) : le contenu suit l'en-tête (Commit en trames de contrôle seulement, message applicatif jamais), et un morceau n'est recollé que dans une trame de contrôle (dans une autre, volatile comprise : `en_tete_invalide`).
+Rejoué par le site (`web/src/contacts/moteur.test.ts`) avec ce qu'il calcule : les `trames` ouvertes par XChaCha20-Poly1305 de `node:crypto` (formule à part, vérifiée ainsi), puis `sceller` d'une conversation du site ouvert par cette formule et `recevoirTrame` sur des trames qu'elle scelle ; chaque `refus` passé à `recevoirTrame` donne `trame_corrompue` (le site n'ouvre une trame que par sa conversation : ouverture sous un `s_conv` donné et code `en_tete_invalide` de la couche `en-tete` rejoués seulement en Rust, `engine/salon/tests/trame4.rs`). Et par le serveur Go (`server/internal/boites/boites_test.go` : refus de la couche `en-tete`, au dépôt). Hors des vecteurs (règle de réception du moteur, `Conversation::recevoir_trame`) : le contenu suit l'en-tête (Commit en trames de contrôle seulement, message applicatif jamais), et un morceau n'est recollé que dans une trame de contrôle (dans une autre, volatile comprise : `en_tete_invalide`).
 
 ## Empreinte des fichiers (`v2-empreinte.json`)
 

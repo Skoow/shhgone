@@ -1,7 +1,8 @@
 // Transport des boîtes (plan du transport, tâche 9) : faux WebSocket, horloge simulée, faux état.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConvGardee, Envoi, Etat } from "./etat";
-import { ouvrirTransport, type Deps, type Signal } from "./transport";
+import { FauxBoites, boiteDe } from "./faux-boites.test-helper";
+import { ECHECS_RECU_MAX, ouvrirTransport, type Deps, type Signal } from "./transport";
 
 class FauxWs {
   static readonly OPEN = 1;
@@ -345,25 +346,99 @@ describe("messagerie/transport", () => {
     expect(ws2.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(1))]);
   });
 
-  it("refus boîte inconnue ou trame invalide d'un dépôt : signalés ; la boîte attend le rattrapage suivant, l'ordre gardé", async () => {
+  it("refus_d_un_envoi_ne_bloque_pas_les_suivants : premier envoi refusé (trame), retiré avec ses copies en clair et signalé ; le second déposé puis remis", async () => {
     const id2 = "bb".repeat(16);
-    const { t, signaux } = monter([conv([envoi(), envoi(id2, [T2])])]);
+    const refuse = { ...envoi(), clair: octets(5, 0x63), minuteur: 4 };
+    const { t, et, signaux } = monter([{ ...conv([refuse, envoi(id2, [T2])]), recents: [{ ...refuse, trames: [] }] }]);
+    const ws = await pret(t);
+    ws.recoit(enRefus(ID, 3));
+    await tick();
+    expect(signaux).toEqual([{ sorte: "envoi_refuse", boite: B, id: ID, raison: "trame" }]);
+    const g = et.e.conversations.get(B)!;
+    expect([g.envois.map((e) => e.id), g.recents]).toEqual([[id2], []]);
+    expect(ws.de(0x02).map((m) => hex(m.subarray(1, 17)))).toEqual([ID, id2]);
+    ws.recoit(enAccuse(id2, 1));
+    await tick();
+    expect(et.e.conversations.get(B)!.envois).toEqual([]);
+  });
+
+  it("refus boîte inconnue d'un dépôt : envoi retiré, signalé, le suivant part", async () => {
+    const id2 = "bb".repeat(16);
+    const { t, et, signaux } = monter([conv([envoi(), envoi(id2, [T2])])]);
     const ws = await pret(t);
     ws.recoit(enRefus(ID, 1));
     await tick();
     expect(signaux).toEqual([{ sorte: "envoi_refuse", boite: B, id: ID, raison: "boite" }]);
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(ws.de(0x02).map((m) => hex(m.subarray(1, 17)))).toEqual([ID]);
-    ws.coupe();
+    expect(et.e.conversations.get(B)!.envois.map((e) => e.id)).toEqual([id2]);
+    expect(ws.de(0x02).map((m) => hex(m.subarray(1, 17)))).toEqual([ID, id2]);
+  });
+
+  it("recu_rejete_trois_fois_suspend_la_boite_sans_boucle : 3 connexions au plus, boîte suspendue signalée, plus reçue ni rouverte ; l'envoi reste gardé", async () => {
+    const recus: number[] = [];
+    const { t, signaux } = monter([conv([envoi()])], {
+      recevoir: async (_b, rang) => {
+        recus.push(rang);
+        throw new Error("quota");
+      },
+    });
+    let ws = await pret(t);
+    for (let i = 1; i <= ECHECS_RECU_MAX; i++) {
+      ws.recoit(enTrame(BOITE, 1, T2));
+      await tick();
+      if (i === ECHECS_RECU_MAX) break;
+      expect(ws.ferme).toBe(1000);
+      await vi.advanceTimersByTimeAsync(2 ** (i - 1) * 1000);
+      ws = dernier();
+      ws.ouvrir();
+      ws.recoit(enBoite(0x85, BOITE));
+      await tick();
+    }
+    expect(signaux).toEqual([{ sorte: "boite_suspendue", boite: B }]);
+    expect(ws.ferme).toBeUndefined();
+    ws.recoit(enTrame(BOITE, 1, T2));
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(FauxWs.tous).toHaveLength(ECHECS_RECU_MAX);
+    expect(recus).toEqual([1, 1, 1]);
+    t.abonner(B, LECTURE, 0);
+    await expect(t.envoyer(B, ID)).resolves.toBeUndefined();
+    expect([FauxWs.tous.length, ws.de(0x01).length]).toEqual([ECHECS_RECU_MAX, 1]);
+  });
+
+  it("boîte oubliée pendant un recevoir qui sera rejeté : ni suspendue ni signalée, et réabonnable", async () => {
+    let rejeter!: (e: Error) => void;
+    const { t, signaux } = monter([conv()], { recevoir: () => new Promise<void>((_, r) => (rejeter = r)) });
+    const ws = await pret(t);
+    ws.recoit(enTrame(BOITE, 1, T1));
+    await tick();
+    t.oublier(B);
+    rejeter(new Error("quota"));
+    await tick();
+    expect([signaux, ws.ferme]).toEqual([[], undefined]);
+    t.abonner(B, LECTURE, 0);
+    expect(ws.de(0x01)).toHaveLength(2);
+  });
+
+  it("fermeture_4003_signalee_et_comptee : 4003 et 4007 signalées ; comptées comme un échec (attente doublée même après 60 s de connexion)", async () => {
+    const { t, signaux } = monter([conv()]);
+    const ws = await pret(t);
+    ws.coupe(1006);
     await vi.advanceTimersByTimeAsync(1000);
-    const ws2 = dernier();
-    ws2.ouvrir();
-    ws2.recoit(enBoite(0x85, BOITE));
+    dernier().ouvrir();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const n = FauxWs.tous.length;
+    dernier().coupe(4003);
     await tick();
-    ws2.recoit(enRefus(ID, 3));
+    expect(signaux).toEqual([{ sorte: "fermeture", code: 4003 }]);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(FauxWs.tous).toHaveLength(n);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FauxWs.tous).toHaveLength(n + 1);
+    dernier().ouvrir();
+    dernier().coupe(4007);
     await tick();
-    expect(signaux.at(-1)).toEqual({ sorte: "envoi_refuse", boite: B, id: ID, raison: "trame" });
-    expect(ws2.de(0x02).map((m) => hex(m.subarray(1, 17)))).toEqual([ID]);
+    expect(signaux.at(-1)).toEqual({ sorte: "fermeture", code: 4007 });
+    dernier().coupe(1000);
+    expect(signaux).toHaveLength(2);
   });
 
   it("conflit (onglet qui a perdu l'état) : transport arrêté, signalé, plus rien ne part", async () => {
@@ -517,14 +592,6 @@ describe("messagerie/transport", () => {
     ]);
   });
 
-  it("abonner deux fois la même boîte : un seul abonnement sur la connexion (jamais de 4003)", async () => {
-    const { t } = monter([conv()]);
-    const ws = await pret(t);
-    t.abonner(B, LECTURE, 0);
-    expect(ws.de(0x01)).toHaveLength(1);
-    expect(FauxWs.tous).toHaveLength(1);
-  });
-
   it("acquittements bornés à 600 d'un coup puis 20 par seconde", async () => {
     const boites = Array.from({ length: 700 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j < 2 ? (i >> (8 * j)) & 0xff : 0x40)));
     const { t } = monter(boites.map((b) => conv([], 3, b)));
@@ -620,5 +687,53 @@ describe("messagerie/transport", () => {
     }
     expect([...rangs.values()].flat()).toHaveLength(40);
     for (const [i, b] of boites.entries()) expect(rangs.get(hex(b))).toEqual(ids[i]);
+  });
+});
+
+describe("faux serveur des boîtes : mêmes règles que boites.go", () => {
+  const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+  const L1 = octets(32, 0x11);
+  const L2 = octets(32, 0x22);
+
+  /** Boîte créée avec deux lecteurs, et une connexion qui reçoit ses messages. */
+  async function boite() {
+    vi.useRealTimers();
+    const srv = new FauxBoites();
+    srv.http("boxes", { method: "POST", body: JSON.stringify({ ecriture: b64(ECRITURE), lecteurs: [b64(L1), b64(L2)], jeton: "j" }) });
+    const x = srv.boites.get(boiteDe(ECRITURE).boite)!;
+    const recus: Uint8Array[] = [];
+    const ws = new srv.WebSocket("wss://shhgone.test/api/boxes/ws");
+    ws.onmessage = (e) => recus.push(new Uint8Array(e.data as ArrayBuffer));
+    await new Promise<void>((r) => (ws.onopen = () => r()));
+    const id = Buffer.from(boiteDe(ECRITURE).boite, "hex");
+    const lu = (l: Uint8Array, rang: number) => ws.send(cat([0x03], id, l, u64(rang)));
+    const deposer = async (depot: string, ...trames: Uint8Array[]) => {
+      ws.send(cat([0x02], Buffer.from(depot, "hex"), ECRITURE, [trames.length], ...trames));
+      await new Promise((r) => setTimeout(r));
+      return lireU64(recus.at(-1)!, 17);
+    };
+    return { x, lu, deposer };
+  }
+
+  it("faux_serveur_efface_les_lus : trames effacées quand tous les lecteurs les ont acquittées ; acquittement au-delà borné au dernier rang", async () => {
+    const { x, lu, deposer } = await boite();
+    expect(await deposer(ID, T1, T2)).toBe(1);
+    lu(L1, 2);
+    expect([...x.trames.keys()]).toEqual([1, 2]);
+    lu(L2, 1);
+    expect([...x.trames.keys()]).toEqual([2]);
+    lu(L2, 99);
+    expect([x.trames.size, [...x.lecteurs.values()]]).toEqual([0, [2, 2]]);
+  });
+
+  it("faux_serveur_depot_rejoue_apres_effacement_est_neuf : reconnu (même premier rang) tant que sa dernière trame est gardée, neuf ensuite", async () => {
+    const { x, lu, deposer } = await boite();
+    expect(await deposer(ID, T1, T2)).toBe(1);
+    expect(await deposer(ID, T1, T2)).toBe(1);
+    expect(x.rang).toBe(2);
+    lu(L1, 2);
+    lu(L2, 2);
+    expect(await deposer(ID, T1, T2)).toBe(3);
+    expect(x.rang).toBe(4);
   });
 });

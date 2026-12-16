@@ -85,10 +85,13 @@ export type Deps = {
  */
 export type Statut = "ouverte" | "autre_onglet" | "autre_appareil" | "moteur_casse" | "stockage" | "fermee";
 /**
- * `refuse_boite`, `refuse_trame` : refusé par le serveur (raison du refus), l'envoi reste gardé ;
- * `expire` : minuteur fini avant la remise, à rechiffrer sans clair, retiré.
+ * `refuse_trame`, `refuse_boite` : dépôt refusé par le serveur (raison du refus), l'envoi est
+ * retiré avec ses copies en clair (remise finale dans cette page) ; `refuse_boite` aussi pour un
+ * envoi gardé d'une boîte refusée à l'abonnement, jusqu'au rattrapage suivant ; `boite_suspendue` :
+ * envoi gardé d'une boîte suspendue jusqu'à la prochaine ouverture (trame reçue impossible à
+ * traiter) ; `expire` : minuteur fini avant la remise, à rechiffrer sans clair, retiré.
  */
-export type Remise = EtatEnvoi | "refuse_boite" | "refuse_trame" | "expire" | "perdue";
+export type Remise = EtatEnvoi | "refuse_boite" | "refuse_trame" | "boite_suspendue" | "expire" | "perdue";
 /** Demande envoyée : pas encore acceptée, ou abandonnée dans cette page (son état est effacé). */
 export type Sortante = "en_attente" | "abandonnee";
 export type Messagerie = Awaited<ReturnType<typeof ouvrirConversations>>;
@@ -141,8 +144,9 @@ export async function ouvrirConversations(d: Deps) {
   /** Demandes abandonnées dans cette page (`ik` hex). */
   const abandonnees = new Set<string>();
   const points = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Boîtes refusées à l'abonnement, envois refusés au dépôt (avec la raison) : jusqu'au rattrapage suivant. */
+  /** Boîtes refusées à l'abonnement (jusqu'au rattrapage suivant), suspendues ; envois refusés au dépôt (avec la raison). */
   const refusees = new Set<string>();
+  const suspendues = new Set<string>();
   const envoisRefuses = new Map<string, "boite" | "trame">();
   let purge: ReturnType<typeof setTimeout> | undefined;
   let attentePurge = ATTENTE_MIN;
@@ -624,7 +628,7 @@ export async function ouvrirConversations(d: Deps) {
         const echo = r?.sorte === "commit" && r.deNous;
         // Retour de l'autre par le point : il n'a jamais eu l'époque quittée ; nos messages de
         // cette époque, en attente ou déjà remis, sont rechiffrés et renvoyés.
-        if (message !== null && !leProfil && !doublon && g.accepte) await d.recu?.(g.ikAutre, message.donnees, message.minuteur!);
+        if (message !== null && !leProfil && !doublon && g.accepte) await d.recu?.(g.ikAutre, message.donnees, message.minuteur);
         const ep = c.epoque();
         const re = r?.sorte === "commit" && r.externe && !r.deNous ? rechiffrer(c, [...g.envois, ...g.recents].filter((e) => e.epoque < ep)) : null;
         await garder(boite, c, (x) => ({
@@ -652,9 +656,7 @@ export async function ouvrirConversations(d: Deps) {
   async function aJour(boite: string): Promise<void> {
     rattrapees.add(boite);
     refusees.delete(boite);
-    const g = d.etat.conversations.get(boite);
-    if (!g) return;
-    for (const e of g.envois) envoisRefuses.delete(e.id);
+    if (!d.etat.conversations.has(boite)) return;
     await op(boite, async (c, g) => {
       const ep = c.epoque();
       const vieux = g.envois.filter((e) => (e.minuteur === 0 ? e.epoque < ep : e.epoque < ep - 1));
@@ -665,13 +667,15 @@ export async function ouvrirConversations(d: Deps) {
     });
   }
 
+  /** `fermeture` (4003, 4007) : rien à faire ici, le transport la compte dans son attente. */
   async function signaler(s: Signal): Promise<void> {
     if (s.sorte === "autre_onglet") arreter("autre_onglet");
     else if (s.sorte === "refus") {
       refusees.add(s.boite);
       if (d.etat.conversations.get(s.boite)?.accepte === false) await abandonner(s.boite, true);
     } else if (s.sorte === "envoi_refuse") envoisRefuses.set(s.id, s.raison);
-    else {
+    else if (s.sorte === "boite_suspendue") suspendues.add(s.boite);
+    else if (s.sorte === "trou") {
       const boite = s.boite;
       await seq(boite, async () => {
         const g = d.etat.conversations.get(boite)!;
@@ -848,6 +852,7 @@ export async function ouvrirConversations(d: Deps) {
         if (g.expires.includes(id)) return "expire";
         if (g.perdue && g.envois.some((e) => e.id === id)) return "perdue";
         if (refusees.has(boite) && g.envois.some((e) => e.id === id)) return "refuse_boite";
+        if (suspendues.has(boite) && g.envois.some((e) => e.id === id)) return "boite_suspendue";
       }
       const raison = envoisRefuses.get(id);
       if (raison !== undefined) return raison === "boite" ? "refuse_boite" : "refuse_trame";

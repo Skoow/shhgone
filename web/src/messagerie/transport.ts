@@ -13,20 +13,26 @@
 //   identique à une trame d'un envoi → envoi retiré (état écrit) ; `recevoir` attendu (état
 //   écrit) ; puis acquittement du dernier rang du lot (20 par seconde, rafale 600, comme le
 //   serveur, qui ignore le surplus). `recevoir` rejeté : rien d'acquitté, connexion coupée, la
-//   boîte est relue depuis son curseur après l'attente.
-// - Accusé (`0x82`) → envoi retiré, dépôt suivant ; refus « boîte pleine » ou « limite » → boîte
-//   suspendue, même envoi redéposé plus tard ; refus « boîte » ou « trame » → signalé, boîte
-//   suspendue jusqu'au rattrapage suivant.
-// - Coupure : reconnexion après 1 s doublée jusqu'à 60 s, remise à 1 s après 60 s de connexion.
+//   boîte est relue depuis son curseur après l'attente ; rejeté `ECHECS_RECU_MAX` fois de suite :
+//   boîte suspendue jusqu'à la prochaine ouverture (plus abonnée, signalée), sans couper.
+// - Accusé (`0x82`) → envoi retiré, dépôt suivant ; refus « boîte pleine » ou « limite » → même
+//   envoi redéposé plus tard ; refus « boîte » ou « trame » → envoi retiré avec ses copies en
+//   clair, signalé, dépôt suivant.
+// - Coupure : reconnexion après 1 s doublée jusqu'à 60 s, remise à 1 s si la connexion a duré
+//   60 s ; fermée en 4003 ou 4007 (refus du protocole) : signalée, et comptée comme un échec
+//   (jamais remise à 1 s).
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../account/api";
 import { sortir, type Envoi, type Etat } from "./etat";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Signal =
-  | { sorte: "trou" | "refus"; boite: string }
+  | { sorte: "trou" | "refus" | "boite_suspendue"; boite: string }
   | { sorte: "envoi_refuse"; boite: string; id: string; raison: "boite" | "trame" }
+  | { sorte: "fermeture"; code: 4003 | 4007 }
   | { sorte: "autre_onglet" };
+/** `recevoir` rejeté pour une même boîte, de suite, avant de la suspendre. */
+export const ECHECS_RECU_MAX = 3;
 export type EtatEnvoi = "envoi" | "depose" | "pas_encore_remis";
 
 export type Deps = {
@@ -42,9 +48,10 @@ export type Deps = {
   /** Fin du rattrapage d'une boîte, avant le renvoi de ses envois restants. */
   aJour: (boite: string) => Promise<void>;
   /**
-   * `trou` (0x86 : retour par le point), `refus` (0x84 : boîte inconnue ou lecture refusée, ou au-delà
-   * de 1 024 boîtes), `envoi_refuse` (0x83 boîte ou trame : l'envoi reste gardé), `autre_onglet`
-   * (arrêt). Attendu, sauf `autre_onglet`, avant la suite de la boîte.
+   * `trou` (0x86, à tout moment : retour par le point), `refus` (0x84 : boîte inconnue ou lecture
+   * refusée, ou au-delà de 1 024 boîtes), `envoi_refuse` (0x83 boîte ou trame : l'envoi est déjà
+   * retiré), `boite_suspendue` (`recevoir` rejeté `ECHECS_RECU_MAX` fois), `fermeture` (4003,
+   * 4007), `autre_onglet` (arrêt). `envoi_refuse` attendu avant le dépôt suivant de la boîte.
    */
   signaler: (s: Signal) => Promise<void> | void;
 };
@@ -53,9 +60,8 @@ export type Deps = {
 export type Transport = {
   /** `boite` en hex ; `depuis` : le curseur gardé. Boîte connue, autre lecture ou autre `depuis` : réabonnée. */
   abonner(boite: string, lecture: Uint8Array, depuis: number): void;
-  /** Dépose l'envoi `id` gardé dans la boîte d'envoi ; refus : `envoi_absent`, `non_abonne`, `autre_onglet`, `ferme`. */
+  /** Dépose l'envoi `id` gardé dans la boîte d'envoi (boîte suspendue : gardé) ; refus : `envoi_absent`, `non_abonne`, `autre_onglet`, `ferme`. */
   envoyer(boite: string, id: string): Promise<void>;
-  lu(boite: string, rang: number): void;
   /** Boîte oubliée (conversation perdue) : trames en attente jetées, plus de dépôt ni d'acquittement, plus réabonnée. */
   oublier(boite: string): void;
   etatEnvoi(id: string): EtatEnvoi;
@@ -86,10 +92,11 @@ type Boite = {
   /** Rang à acquitter, et dernier rang acquitté sur cette connexion. */
   aAcquitter: number;
   acquis: number;
-  /** Envoi déposé, ni accusé ni refusé ; boîte suspendue (relance, ou refus jusqu'au rattrapage). */
+  /** Envoi déposé, ni accusé ni refusé ; relance après « boîte pleine » ou « limite ». */
   enVol: string | null;
   relance: ReturnType<typeof setTimeout> | undefined;
-  bloquee: boolean;
+  /** `recevoir` rejeté de suite. */
+  echecs: number;
 };
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -133,6 +140,7 @@ function enU64(n: number): Uint8Array {
 
 export function ouvrirTransport(d: Deps): Transport {
   const boites = new Map<string, Boite>();
+  const suspendues = new Set<string>();
   /** Boîte de chaque dépôt envoyé (accusé, refus). */
   const enVol = new Map<string, string>();
   const aAcquitter = new Set<Boite>();
@@ -144,7 +152,7 @@ export function ouvrirTransport(d: Deps): Transport {
   let abonnements = 0;
   let attente = ATTENTE_MIN;
   let reconnexion: ReturnType<typeof setTimeout> | undefined;
-  let stable: ReturnType<typeof setTimeout> | undefined;
+  let ouverte = 0;
   let minuteurLu: ReturnType<typeof setTimeout> | undefined;
   let minuteurDepot: ReturnType<typeof setTimeout> | undefined;
   let fin: "ferme" | "autre_onglet" | null = null;
@@ -161,20 +169,24 @@ export function ouvrirTransport(d: Deps): Transport {
     s.binaryType = "arraybuffer";
     ws = s;
     s.onopen = () => {
-      stable = setTimeout(() => (attente = ATTENTE_MIN), STABLE_MS);
+      ouverte = Date.now();
       abonnerSur([...boites.values()]);
     };
     s.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) recu(g, new Uint8Array(e.data));
     };
-    s.onclose = () => {
-      if (ws === s) perdue();
+    s.onclose = (e) => {
+      if (ws !== s) return;
+      const refus = e.code === 4003 || e.code === 4007;
+      if (refus) void d.signaler({ sorte: "fermeture", code: e.code as 4003 | 4007 });
+      else if (ouverte > 0 && Date.now() - ouverte >= STABLE_MS) attente = ATTENTE_MIN;
+      perdue();
     };
   }
 
   function perdue() {
     ws = null;
-    clearTimeout(stable);
+    ouverte = 0;
     if (fin) return;
     reconnexion = setTimeout(connecter, attente);
     attente = Math.min(attente * 2, ATTENTE_MAX);
@@ -184,14 +196,13 @@ export function ouvrirTransport(d: Deps): Transport {
   function renouveler() {
     const s = ws;
     ws = null;
-    clearTimeout(stable);
+    ouverte = 0;
     s?.close(1000);
     connecter();
   }
 
   function abonnerSur(l: Boite[]) {
     if (!ouvert()) return;
-    l = l.filter((b) => b.abonnee !== gen);
     for (const b of l.splice(MAX_ABONNEMENTS - abonnements)) {
       b.file.push({ gen, m: message(REFUSE, b.octets) });
       void pomper(b);
@@ -224,12 +235,18 @@ export function ouvrirTransport(d: Deps): Transport {
   async function pomper(b: Boite) {
     if (b.occupe) return;
     b.occupe = true;
+    let x: Message | undefined;
     try {
-      while (b.file.length > 0 && !fin) await traiter(b, b.file.shift()!);
+      while (b.file.length > 0 && !fin) await traiter(b, (x = b.file.shift()!));
     } catch (e) {
       b.file = [];
       if (conflit(e)) arreter("autre_onglet");
-      else if (ws) couper();
+      else if (boites.get(b.hex) !== b) return;
+      else if (x!.m[0] === TRAME && ++b.echecs >= ECHECS_RECU_MAX) {
+        lacher(b);
+        suspendues.add(b.hex);
+        void d.signaler({ sorte: "boite_suspendue", boite: b.hex });
+      } else if (ws) couper();
     } finally {
       b.occupe = false;
     }
@@ -256,6 +273,7 @@ export function ouvrirTransport(d: Deps): Transport {
         const e = d.etat.conversations.get(b.hex)?.envois.find((x) => x.trames.some((t) => egal(t, trame)));
         if (e) await retirer(b.hex, e.id);
         await d.recevoir(b.hex, rang, trame);
+        b.echecs = 0;
         b.curseur = rang;
         b.aAcquitter = rang;
         return;
@@ -274,13 +292,14 @@ export function ouvrirTransport(d: Deps): Transport {
         const id = hex(m.subarray(1, 17));
         enVol.delete(id);
         if (b.enVol !== id) return;
-        b.enVol = null;
-        if (m[17] === REFUS_PLEINE || m[17] === REFUS_LIMITE) suspendre(b, m[17] === REFUS_PLEINE ? RELANCE_PLEINE_MS : RELANCE_LIMITE_MS);
-        else {
-          b.bloquee = true;
-          await d.signaler({ sorte: "envoi_refuse", boite: b.hex, id, raison: m[17] === REFUS_BOITE ? "boite" : "trame" });
+        if (m[17] === REFUS_PLEINE || m[17] === REFUS_LIMITE) {
+          b.enVol = null;
+          return relancer(b, m[17] === REFUS_PLEINE ? RELANCE_PLEINE_MS : RELANCE_LIMITE_MS);
         }
-        return;
+        await retirer(b.hex, id, true);
+        b.enVol = null;
+        await d.signaler({ sorte: "envoi_refuse", boite: b.hex, id, raison: m[17] === REFUS_BOITE ? "boite" : "trame" });
+        return pousser(b);
       }
       case REFUSE:
         return d.signaler({ sorte: "refus", boite: b.hex });
@@ -293,18 +312,18 @@ export function ouvrirTransport(d: Deps): Transport {
         b.pret = gen;
         b.aAcquitter = Math.max(b.aAcquitter, b.curseur);
         b.enVol = null;
-        b.bloquee = false;
         clearTimeout(b.relance);
         b.relance = undefined;
         pousser(b);
     }
   }
 
-  async function retirer(boite: string, id: string) {
-    if (envoiDe(boite, id)) await d.etat.ecrire(boite, (c) => sortir(c!, id, false));
+  /** `refuse` : copies en clair retirées aussi (refus du serveur, remise finale). */
+  async function retirer(boite: string, id: string, refuse = false) {
+    if (envoiDe(boite, id)) await d.etat.ecrire(boite, (c) => sortir(c!, id, refuse));
   }
 
-  function suspendre(b: Boite, ms: number) {
+  function relancer(b: Boite, ms: number) {
     b.relance = setTimeout(() => {
       b.relance = undefined;
       pousser(b);
@@ -314,7 +333,7 @@ export function ouvrirTransport(d: Deps): Transport {
   /** Dépose le premier envoi gardé de `b`, si rien n'y est en vol ni suspendu (sinon : à l'accusé, à la relance). */
   function pousser(b: Boite) {
     const e = d.etat.conversations.get(b.hex)?.envois[0];
-    if (!e || !ouvert() || b.pret !== gen || b.enVol !== null || b.relance !== undefined || b.bloquee) return;
+    if (!e || !ouvert() || b.pret !== gen || b.enVol !== null || b.relance !== undefined) return;
     if (!jetonDepot()) {
       aDeposer.add(b);
       minuteurDepot ??= setTimeout(() => {
@@ -353,16 +372,26 @@ export function ouvrirTransport(d: Deps): Transport {
   function arreter(r: "ferme" | "autre_onglet") {
     if (fin) return;
     fin = r;
-    for (const t of [reconnexion, stable, minuteurLu, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
+    for (const t of [reconnexion, minuteurLu, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
     const s = ws;
     ws = null;
     s?.close(1000);
     if (r === "autre_onglet") void d.signaler({ sorte: "autre_onglet" });
   }
 
+  /** Boîte retirée de cette connexion et des suivantes : trames en attente jetées, plus de dépôt ni d'acquittement. */
+  function lacher(b: Boite) {
+    boites.delete(b.hex);
+    b.file = [];
+    b.abonnee = b.pret = 0;
+    clearTimeout(b.relance);
+    aAcquitter.delete(b);
+    aDeposer.delete(b);
+  }
+
   return {
     abonner(boite, lecture, depuis) {
-      if (fin) return;
+      if (fin || suspendues.has(boite)) return;
       const x = boites.get(boite);
       if (x) {
         if (egal(x.lecture, lecture) && x.curseur === depuis) return;
@@ -372,7 +401,7 @@ export function ouvrirTransport(d: Deps): Transport {
         if (ws) renouveler();
         return;
       }
-      const b: Boite = { hex: boite, octets: deHex(boite), lecture, curseur: depuis, file: [], occupe: false, abonnee: 0, pret: 0, aAcquitter: 0, acquis: 0, enVol: null, relance: undefined, bloquee: false };
+      const b: Boite = { hex: boite, octets: deHex(boite), lecture, curseur: depuis, file: [], occupe: false, abonnee: 0, pret: 0, aAcquitter: 0, acquis: 0, enVol: null, relance: undefined, echecs: 0 };
       boites.set(boite, b);
       if (ws) abonnerSur([b]);
       else if (reconnexion === undefined) connecter();
@@ -382,25 +411,12 @@ export function ouvrirTransport(d: Deps): Transport {
       const e = envoiDe(boite, id);
       if (!e) throw new Error("envoi_absent");
       const b = boites.get(boite);
-      if (!b) throw new Error("non_abonne");
-      pousser(b);
-    },
-    lu(boite, rang) {
-      const b = boites.get(boite);
-      if (!b || rang <= b.aAcquitter) return;
-      b.aAcquitter = rang;
-      aAcquitter.add(b);
-      acquitter();
+      if (b) pousser(b);
+      else if (!suspendues.has(boite)) throw new Error("non_abonne");
     },
     oublier(boite) {
       const b = boites.get(boite);
-      if (!b) return;
-      boites.delete(boite);
-      b.file = [];
-      b.abonnee = b.pret = 0;
-      clearTimeout(b.relance);
-      aAcquitter.delete(b);
-      aDeposer.delete(b);
+      if (b) lacher(b);
     },
     etatEnvoi(id) {
       for (const c of d.etat.conversations.values()) {
