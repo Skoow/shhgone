@@ -23,11 +23,12 @@
 #
 # Comptes supprimés (README §12.4, §12.5 ; D42-114) : le serveur note chaque compte qu'il efface
 # (suppression, bannissement, inactivité) dans <SHH_DATA_ROOT>/data/supprimes/, un fichier vide
-# nommé par l'identifiant h du compte (16 octets tirés au hasard, jamais réutilisés, sans lien avec
-# le pseudo). « sauvegarder.sh supprimes » (minuteur shhdrop-supprimes.timer, chaque minute) les
-# envoie, datés de l'envoi, en un objet texte supprimes-<date>-<début du premier h>.txt, au même
-# stockage et par le même accès en écriture seule que les copies (30 jours, même règle de cycle
-# de vie), les ajoute à <SHH_DATA_ROOT>/comptes-supprimes/liste (root 0600, volume chiffré, hors de
+# nommé par l'identifiant h du compte (16 octets tirés au hasard, jamais réutilisés ; c'est aussi
+# l'identifiant WebAuthn de ses passkeys, connu des appareils et des gestionnaires de passkeys
+# avec le pseudo : jamais en clair hors du volume). « sauvegarder.sh supprimes » (minuteur
+# shhdrop-supprimes.timer, chaque minute) les envoie, datés de l'envoi, en un objet
+# supprimes-<date>.txt.age chiffré par age vers la même clé publique que les copies, au même
+# stockage et par le même accès en écriture seule (30 jours, même règle de cycle de vie), les ajoute à <SHH_DATA_ROOT>/comptes-supprimes/liste (root 0600, volume chiffré, hors de
 # toute sauvegarde ; lignes de plus de 31 jours retirées par la sauvegarde quotidienne), puis les
 # retire de la file. Un échec laisse la file intacte : le passage suivant la reprend ; la
 # sauvegarde quotidienne la vide aussi, et échoue (alerte après 26 h) si l'envoi échoue.
@@ -147,7 +148,10 @@ sup=$root/comptes-supprimes
 [ ! -L "$sup" ] || die "$sup : lien symbolique refusé"
 [ -d "$sup" ] || mkdir -m 0700 -- "$sup" || die "$sup : création impossible"
 [ "$(findmnt -no TARGET -T "$sup")" = "$cible" ] || die "$sup n'est pas sur le volume chiffré $root : refus"
-rm -f -- "$sup/presents" "$sup/presents.nouveau" "$sup/liste.nouvelle" "$sup/envoi"
+rm -f -- "$sup/presents" "$sup/presents.nouveau" "$sup/liste.nouvelle" "$sup/envoi" "$sup/envoi.age"
+# Liste toujours présente, même vide : restaurer.sh refuse sans elle (rien ne prouverait qu'aucun
+# compte n'a été supprimé).
+[ -e "$sup/liste" ] || : >"$sup/liste" || die "liste des comptes supprimés : création impossible"
 find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'paiements-*' \) -exec rm -f -- {} + 2>/dev/null || true
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
@@ -265,10 +269,10 @@ envoyer_supprimes() {
 	done
 	[ ${#noms[@]} -gt 0 ] || return 0
 	printf '%s\n' "${noms[@]^^}" | sed "s/^/$stamp /" >"$sup/envoi" || die "liste des comptes supprimés : écriture impossible"
-	n=supprimes-$stamp-${noms[0]:0:8}.txt
-	envoyer "$sup/envoi" "$n" 600
+	age -r "$dest" -o "$sup/envoi.age" "$sup/envoi" || die "chiffrement de la liste des comptes supprimés impossible"
+	envoyer "$sup/envoi.age" "supprimes-$stamp.txt.age" 600
 	cat -- "$sup/envoi" >>"$sup/liste" || die "liste des comptes supprimés : écriture impossible"
-	rm -f -- "$sup/envoi"
+	rm -f -- "$sup/envoi" "$sup/envoi.age"
 	for n in "${noms[@]}"; do rm -f -- "${file:?}/$n"; done
 	printf 'comptes supprimés envoyés : %s\n' "${#noms[@]}"
 }

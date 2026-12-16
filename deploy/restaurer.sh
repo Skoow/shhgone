@@ -9,11 +9,16 @@
 #       affiche la version du schéma et le nombre de comptes, efface le clair. Ne touche à
 #       aucune base.
 #
-#   restaurer.sh installer [--remplacer] <sauvegarde.age> <identité age> <dossier de données>
+#   restaurer.sh installer [--remplacer] [--sans-liste] <sauvegarde.age> <identité age>
+#                          <dossier de données> [supprimes-….txt.age …]
 #       Sur la machine, SERVEUR ARRÊTÉ : déchiffre dans le dossier de données lui-même (le clair
 #       ne quitte pas le volume chiffré), vérifie, efface de nouveau les comptes supprimés depuis
-#       la copie (liste <dossier>/../comptes-supprimes/liste tenue par sauvegarder.sh, ou refaite
-#       depuis les objets supprimes-*.txt du stockage, README §12.5 ; si elle existe), efface les sessions de la copie (chacun se reconnecte : une session fermée
+#       la copie : ceux de la liste <dossier>/../comptes-supprimes/liste (tenue par
+#       sauvegarder.sh), ceux des objets supprimes-*.txt.age du stockage donnés à la suite
+#       (déchiffrés par la même identité ; volume perdu ou compromission, README §12.5) et ceux
+#       encore dans la file du serveur (<dossier>/supprimes, pas encore envoyés). Ni liste ni
+#       objet : refus, sauf --sans-liste (les comptes supprimés depuis la copie reviennent alors).
+#       Efface les sessions de la copie (chacun se reconnecte : une session fermée
 #       depuis la sauvegarde ne revient pas), puis installe <dossier>/comptes.db
 #       (propriétaire du dossier, 0600). Refus si un processus a encore la base ouverte. Une
 #       base présente n'est remplacée qu'avec --remplacer : elle est alors gardée à côté
@@ -26,7 +31,8 @@
 # des comptes supprimés (sur le volume, et au stockage : D42-114) ; les pass payés de ces comptes, eux, ne sont pas
 # révoqués de nouveau dans paiements.db (README §12.5) ; sans la même clé du serveur (K_serveur, copie hors ligne), les comptes restent
 # utilisables mais l'unicité des pseudos est perdue (README §12.2). L'identité age peut être
-# protégée par une phrase (age la demande).
+# protégée par une phrase (age la demande une seule fois : l'identité est déchiffrée en mémoire,
+# /dev/shm, effacée à la fin).
 #
 # Codes de sortie : 0 réussite, 1 échec, 2 erreur d'usage.
 set -euo pipefail
@@ -39,7 +45,7 @@ die() {
 }
 usage() {
 	printf 'usage: restaurer.sh verifier <sauvegarde.age> <identité age>\n' >&2
-	printf '       restaurer.sh installer [--remplacer] <sauvegarde.age> <identité age> <dossier de données>\n' >&2
+	printf '       restaurer.sh installer [--remplacer] [--sans-liste] <sauvegarde.age> <identité age> <dossier de données> [supprimes-….txt.age …]\n' >&2
 	exit 2
 }
 
@@ -82,21 +88,47 @@ dechiffrer() {
 	age -d -i "$2" -o "$3" "$1" || die "déchiffrement impossible (mauvaise identité, ou fichier abîmé)"
 }
 
-# rejouer_supprimes <clair> <liste> : les comptes de la liste (« date h », écrite par
-# sauvegarder.sh, ou objets supprimes-*.txt du stockage mis bout à bout) encore présents dans la copie sont effacés, avec leurs passkeys, enveloppes,
-# sessions et liens de pass (clés étrangères en cascade, pages écrasées). Les h sont tirés au
-# hasard et jamais réutilisés : toute la liste est rejouée. Liste absente : rien à refaire.
-rejouer_supprimes() {
-	local f=$1 l=$2 u m n avant apres np
-	if [ ! -e "$l" ] && [ ! -L "$l" ]; then
-		echo "comptes supprimés depuis la sauvegarde : pas de liste ($l), rien à refaire"
-		return 0
+# liste_supprimes <identité> <dossier de données> <sans-liste 0|1> <objets…> : liste des comptes
+# supprimés (« date h ») assemblée dans $w/supprimes depuis la liste locale (root 0600), les
+# objets du stockage déchiffrés et la file du serveur ; refus sans liste ni objet (sauf sans-liste).
+liste_supprimes() {
+	local id=$1 dir=$2 sans=$3 l u m o f n sources=0
+	shift 3
+	l=$(dirname "$dir")/comptes-supprimes/liste
+	: >"$w/supprimes"
+	if [ -e "$l" ] || [ -L "$l" ]; then
+		[ -f "$l" ] && [ ! -L "$l" ] || die "$l : fichier ordinaire attendu (liste des comptes supprimés)"
+		read -r u m < <(stat -c '%u %a' -- "$l") || die "$l : illisible"
+		[ "$u" = 0 ] && [[ $m =~ ^[46]00$ ]] || die "$l : root et 0600 attendus (propriétaire $u, droits 0$m)"
+		cat -- "$l" >>"$w/supprimes"
+		sources=1
 	fi
-	[ -f "$l" ] && [ ! -L "$l" ] || die "$l : fichier ordinaire attendu (liste des comptes supprimés)"
-	read -r u m < <(stat -c '%u %a' -- "$l") || die "$l : illisible"
-	[ "$u" = 0 ] && [[ $m =~ ^[46]00$ ]] || die "$l : root et 0600 attendus (propriétaire $u, droits 0$m)"
+	for o in "$@"; do
+		dechiffrer "$o" "$id" "$w/objet"
+		cat -- "$w/objet" >>"$w/supprimes"
+		rm -f -- "$w/objet"
+		sources=1
+	done
+	if [ "$sources" = 0 ]; then
+		[ "$sans" = 1 ] || die "aucune liste des comptes supprimés ($l, ni objet supprimes-*.txt.age du stockage) : rien n'est installé ; la refaire depuis le stockage (README §12.5), ou --sans-liste (les comptes supprimés depuis la copie reviendraient)"
+		echo "comptes supprimés depuis la sauvegarde : sans liste (--sans-liste), ils reviennent"
+	fi
+	for f in "$dir/supprimes"/*; do
+		[ -e "$f" ] || continue
+		n=${f##*/}
+		[[ $n =~ ^[0-9a-f]{32}$ ]] || die "$f : nom inattendu dans la file des comptes supprimés : rien n'est installé"
+		printf '%s %s\n' "$(date -u +%Y-%m-%dT%H%M%SZ)" "${n^^}" >>"$w/supprimes"
+	done
+}
+
+# rejouer_supprimes <clair> <liste> : les comptes de la liste (liste_supprimes) encore présents
+# dans la copie sont effacés, avec leurs passkeys, enveloppes, sessions et liens de pass (clés
+# étrangères en cascade, pages écrasées). Les h sont tirés au hasard et jamais réutilisés : toute
+# la liste est rejouée. Une ligne mal formée arrête tout, avant toute requête.
+rejouer_supprimes() {
+	local f=$1 l=$2 n avant apres np
 	n=$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z [0-9A-F]{32}$' -- "$l" || true)
-	[ "$n" = 0 ] || die "$l : $n ligne(s) mal formée(s) : rien n'est installé"
+	[ "$n" = 0 ] || die "liste des comptes supprimés : $n ligne(s) mal formée(s) : rien n'est installé"
 	avant=$(sqlite3 -bail "$f" "SELECT count(*) FROM comptes;")
 	{
 		echo "PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; BEGIN;"
@@ -145,17 +177,31 @@ verifier)
 	verifier_copie "$w/copie.db"
 	;;
 installer)
-	remplacer=0
-	if [ "${1:-}" = --remplacer ]; then
-		remplacer=1
+	remplacer=0 sans=0
+	while :; do
+		case ${1:-} in
+		--remplacer) remplacer=1 ;;
+		--sans-liste) sans=1 ;;
+		*) break ;;
+		esac
 		shift
-	fi
-	[ $# -eq 3 ] || usage
+	done
+	[ $# -ge 3 ] || usage
 	[ "$(id -u)" = 0 ] || die "installer se lance en root (processus des conteneurs, propriétaire du fichier)"
 	src=$1 id=$2 dir=$3
+	shift 3
 	[ -d "$dir" ] && [ ! -L "$dir" ] || die "$dir : dossier de données absent"
 	w=$(mktemp -d "$dir/.restauration.XXXXXX")
 	trap 'rm -rf -- "$w"' EXIT
+	# Identité protégée par une phrase : déchiffrée une fois (la copie et chaque objet du
+	# stockage), en mémoire seulement.
+	if [ -f "$id" ] && [ "$(head -c 22 "$id")" = "age-encryption.org/v1" ]; then
+		[ -d /dev/shm ] || die "/dev/shm absent : l'identité ne se déchiffre qu'en mémoire"
+		clair_id=$(mktemp /dev/shm/shh-identite.XXXXXX)
+		trap 'rm -rf -- "$w" "$clair_id"' EXIT
+		age -d -o "$clair_id" "$id" || die "identité : déchiffrement impossible"
+		id=$clair_id
+	fi
 	dechiffrer "$src" "$id" "$w/copie.db"
 	verifier_copie "$w/copie.db"
 	base=$(base_de "$w/copie.db")
@@ -176,7 +222,8 @@ installer)
 			sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
 				die "effacement des demandes de contact de la copie impossible"
 		fi
-		rejouer_supprimes "$w/copie.db" "$(dirname "$dir")/comptes-supprimes/liste"
+		liste_supprimes "$id" "$dir" "$sans" "$@"
+		rejouer_supprimes "$w/copie.db" "$w/supprimes"
 		# Sessions effacées : une session fermée après la sauvegarde (déconnexion, mot de passe
 		# changé, appareil retiré) ne doit pas revenir. Chacun se reconnecte (README §12.5).
 		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||

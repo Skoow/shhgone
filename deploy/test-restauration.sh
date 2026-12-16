@@ -27,12 +27,13 @@
 #   8. comptes supprimés depuis une sauvegarde (README §12.4, §12.5 ; D42-114) : le compte de
 #      test, sauvegardé, est supprimé par le vrai serveur (POST /api/account/delete), qui le note
 #      dans data/supprimes ; « sauvegarder.sh supprimes » l'envoie au stockage (objet
-#      supprimes-….txt, h seul, sans pseudo), l'ajoute à comptes-supprimes/liste (root 0600) et
-#      vide la file ; un envoi raté garde la file ; restaurer la copie d'avant la suppression
-#      l'efface de nouveau (passkeys, enveloppes et liens de pass en cascade, aucun lien orphelin),
-#      avec la liste locale comme avec celle refaite depuis le stockage seul (volume perdu), et
-#      signale les pass non révoqués ; lignes de plus de 31 jours retirées ; une liste mal formée
-#      est refusée sans rien installer.
+#      supprimes-<date>.txt.age chiffré par age, ni h ni pseudo en clair), l'ajoute à
+#      comptes-supprimes/liste (root 0600) et vide la file ; un envoi raté garde la file ;
+#      restaurer la copie d'avant la suppression l'efface de nouveau (passkeys, enveloppes et
+#      liens de pass en cascade, aucun lien orphelin) avec la liste locale, avec les seuls objets
+#      du stockage (volume perdu), et avec la seule file du serveur (pas encore envoyée), et
+#      signale les pass non révoqués ; lignes de plus de 31 jours retirées ; liste mal formée,
+#      lisible par tous, ou absente (sans --sans-liste) : refus sans rien installer.
 #
 # Ce qui n'est PAS prouvé ici : l'envoi https vers un vrai stockage objet (curl --aws-sigv4,
 # droits en écriture seule, règle de cycle de vie : README §12), le minuteur systemd, le
@@ -249,8 +250,8 @@ age -r "$(age-keygen -y "$work/identite.txt")" -o "$work/ancienne.age" "$work/cc
 rm -f -- "$work/cclair.db"
 H_HEX=$(tr 'a-f' 'A-F' <<<"$h_hex")
 sup=$racine/comptes-supprimes
-check "comptes-supprimes : dossier root 0700, rien de noté (aucun compte supprimé)" \
-	test "$(stat -c %u:%a "$sup") $(find "$sup" -mindepth 1 | wc -l)" = "0:700 0"
+check "comptes-supprimes : dossier root 0700, liste vide root 0600 (aucun compte supprimé)" \
+	test "$(stat -c %u:%a "$sup") $(find "$sup" -mindepth 1 | wc -l) $(stat -c '%u:%a %s' "$sup/liste")" = "0:700 1 0:600 0"
 check "dossier de données inchangé (base, -wal, -shm seulement)" \
 	test "$(comptes_et_restes)" = "comptes.db comptes.db-shm comptes.db-wal "
 check "base toujours sous le compte 65532 après la sauvegarde" \
@@ -379,14 +380,20 @@ sed -i "s#^SHH_SAUVEGARDE_URL=.*#SHH_SAUVEGARDE_URL=file://$work/absent/#" "$wor
 refuse "8 : envoi impossible : échec dit" envoyer_file "$work/env.panne"
 check "8 : envoi impossible : la file reste, rien dans la liste" test -f "$q" -a ! -s "$sup/liste"
 check "8 : envoi de la file" envoyer_file "$work/env"
-objet=$(find "$depot" -type f -name 'supprimes-*.txt' | sed -n 1p)
-# shellcheck disable=SC2016 # expression évaluée par le bash fils
-check "8 : un objet supprimes-<date>-<h>.txt, une ligne « date H »" \
-	bash -c '[[ ${1##*/} =~ ^supprimes-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z-${2:0:8}\.txt$ ]] && grep -xE "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z $3" "$1" && [ "$(wc -l <"$1")" = 1 ]' \
-	_ "$objet" "$h_hex" "$H_HEX"
+objet=$(find "$depot" -type f -name 'supprimes-*' | sed -n 1p)
+check "8 : un objet supprimes-<date>.txt.age, chiffré par age" \
+	bash -c '[[ ${1##*/} =~ ^supprimes-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.txt\.age$ ]] && [ "$(head -c 22 "$1")" = age-encryption.org/v1 ]' _ "$objet"
+# Le h est l'identifiant WebAuthn du compte (connu des appareils et des gestionnaires de passkeys) :
+# jamais en clair au stockage, ni en texte ni en octets.
+refuse "8 : l'objet ne contient pas le h (texte)" grep -qaiF -- "$h_hex" "$objet"
+refuse "8 : l'objet ne contient pas le h (octets)" contient "$h_hex" "$objet"
 refuse "8 : l'objet ne contient pas le pseudo" grep -qaiF -- "repererestauratlon" "$objet"
+age -d -i "$work/identite.txt" -o "$work/objet.txt" "$objet"
+# shellcheck disable=SC2016 # expression évaluée par le bash fils
+check "8 : objet déchiffré : une ligne « date H »" \
+	bash -c 'grep -xE "[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z $2" "$1" && [ "$(wc -l <"$1")" = 1 ]' _ "$work/objet.txt" "$H_HEX"
 check "8 : liste locale : la même ligne, root 0600 ; file vidée" \
-	test "$(stat -c %u:%a "$sup/liste") $(cat "$sup/liste") $(find "$racine/data/supprimes" -mindepth 1 | wc -l)" = "0:600 $(cat "$objet") 0"
+	test "$(stat -c %u:%a "$sup/liste") $(cat "$sup/liste") $(find "$racine/data/supprimes" -mindepth 1 | wc -l)" = "0:600 $(cat "$work/objet.txt") 0"
 printf '2000-01-01T000000Z %s\n' "$(printf 'AB%.0s' $(seq 1 16))" >>"$sup/liste"
 rm -f -- "$depot"/comptes-* "$depot"/paiements-*
 check "8 : sauvegarde quotidienne" sauvegarder "$work/env"
@@ -403,9 +410,13 @@ chmod 0644 "$sup/liste"
 refuse "8 : liste lisible par tous : refusée" \
 	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data"
 chmod 0600 "$sup/liste"
-# restaurer_ancienne <sortie> : copie d'avant la suppression, installée par-dessus.
+# restaurer_ancienne <sortie> [option] [objets…] : copie d'avant la suppression, installée par-dessus.
 restaurer_ancienne() {
-	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data" >"$work/$1" 2>&1 || true
+	local o=$1
+	shift
+	local opt=()
+	if [ "${1:-}" = --sans-liste ]; then opt=(--sans-liste) && shift; fi
+	"$here/restaurer.sh" installer --remplacer "${opt[@]}" "$ancienne" "$work/identite.txt" "$racine/data" "$@" >"$work/$o" 2>&1 || true
 	rm -f -- "$racine/data/comptes.db.avant-restauration"
 }
 verifier_rejeu() { # <sortie> <comment>
@@ -421,16 +432,27 @@ verifier_rejeu() { # <sortie> <comment>
 }
 restaurer_ancienne rejeu.txt
 verifier_rejeu rejeu.txt "liste locale"
-# Volume perdu : la liste est refaite depuis les seuls objets du stockage (README §12.5).
+# Volume perdu : seuls les objets du stockage, déchiffrés par la même identité (README §12.5).
 mv "$sup" "$work/sup.de-cote"
+restaurer_ancienne rejeu-stockage.txt "$depot"/supprimes-*.txt.age
+verifier_rejeu rejeu-stockage.txt "objets du stockage"
+# Compte encore dans la file du serveur (pas encore envoyé) : effacé aussi, et la file reste.
 install -d -m 0700 "$sup"
-(umask 077 && cat -- "$depot"/supprimes-*.txt >"$sup/liste")
-restaurer_ancienne rejeu-stockage.txt
-verifier_rejeu rejeu-stockage.txt "liste du stockage"
+(umask 077 && : >"$sup/liste")
+install -o 65532 -g 65532 -m 0600 /dev/null "$q"
+restaurer_ancienne rejeu-file.txt
+verifier_rejeu rejeu-file.txt "file du serveur"
+check "8 (file du serveur) : la file est gardée (encore à envoyer)" test -f "$q"
+rm -f -- "$q"
+# Ni liste ni objet : refus, rien d'installé ; --sans-liste : le compte revient, et c'est dit.
 rm -rf -- "$sup"
-restaurer_ancienne sans-liste.txt
-check "8 : sans liste : restaurée telle quelle (le compte revient), et c'est dit" \
-	test "$(grep -c '^comptes supprimés depuis la sauvegarde : pas de liste' "$work/sans-liste.txt") $(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;')" = "1 1"
+refuse "8 : sans liste : restauration refusée" \
+	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data"
+check "8 : sans liste : rien installé (base sans le compte, aucun reste)" \
+	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;') $(comptes_et_restes)" = "0 comptes.db "
+restaurer_ancienne sans-liste.txt --sans-liste
+check "8 : --sans-liste : restaurée telle quelle (le compte revient), et c'est dit" \
+	test "$(grep -c '^comptes supprimés depuis la sauvegarde : sans liste' "$work/sans-liste.txt") $(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;')" = "1 1"
 
 # --- 6. Pseudo absent des sorties ----------------------------------------------------------------
 for f in "$work/srv.stdout" "$work/srv.stderr"; do

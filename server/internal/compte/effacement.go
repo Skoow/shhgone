@@ -127,8 +127,8 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 
 // noter : file des comptes effacés (Config.Supprimes), dans la transaction qui les efface : un
 // fichier vide par compte, nommé par son h en hexadécimal (16 octets tirés au hasard, jamais
-// réutilisés, sans lien avec le pseudo), rendu durable avant la validation. deploy/sauvegarder.sh
-// les envoie au stockage des sauvegardes, pour qu'une copie plus ancienne restaurée les efface
+// réutilisés ; aussi l'identifiant WebAuthn du compte), rendu durable avant la validation.
+// deploy/sauvegarder.sh les envoie, chiffrés, au stockage des sauvegardes, pour qu'une copie plus ancienne restaurée les efface
 // de nouveau (README §12.5). Un échec annule l'effacement ; une validation ratée retire les
 // fichiers (retirer) : la file ne nomme jamais un compte encore là.
 func (s *Service) noter(hs [][16]byte) error {
