@@ -114,23 +114,35 @@ func TestReauthBut(t *testing.T) {
 	expect(t, renouveler(), 200, `{}`)
 }
 
-// passkeys/begin : 5 par jour et par compte (décision du propriétaire du 15 décembre) ; le 6e :
-// 429 limit, à réessayer après minuit à Paris.
+// 5 ajouts de passkey par jour et par compte (décision du propriétaire du 15 décembre) : 5
+// cérémonies annulées ne comptent pas ; après 5 ajouts, le 6e est refusé à la fin (cérémonie
+// commencée avant) comme au début : 429 limit, à réessayer après minuit à Paris.
 func TestAjoutPasskeyCinqParJourHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	S := e.inscrire(t, "203.0.113.121:1", "zoe").session
-	debut := func() *httptest.ResponseRecorder {
-		return e.do(req{method: "POST", path: "/api/account/passkeys/begin", hdr: sess(S), body: []byte(`{}`)})
-	}
 	for i := range 5 {
-		if w := debut(); w.Code != 200 {
-			t.Fatal(i, w.Code, w.Body.String())
+		w := e.do(req{method: "POST", path: "/api/account/passkeys/begin", hdr: sess(S), body: []byte(`{}`)})
+		if w.Code != 200 {
+			t.Fatal("annulée", i, w.Code, w.Body.String())
 		}
 	}
-	w := debut()
+	w := e.do(req{method: "POST", path: "/api/account/passkeys/begin", hdr: sess(S), body: []byte(`{}`)})
+	etape, opts := etapeOptions(t, w.Body.Bytes())
+	for i := range 5 {
+		if code, body, _, _ := e.ajouter(t, S, webauthntest.ES256); code != 200 {
+			t.Fatal("ajout", i, code, body)
+		}
+	}
+	cred, _, err := webauthntest.Nouveau(webauthntest.ES256).Creer(opts, origineCompte, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := e.do(req{method: "POST", path: "/api/account/passkeys/finish", hdr: sess(S), body: mustJSON(map[string]any{
+		"etape": etape, "credential": json.RawMessage(cred), "env": "", "etiquette": enc.EncodeToString(rnd(64))})})
+	w = e.do(req{method: "POST", path: "/api/account/passkeys/begin", hdr: sess(S), body: []byte(`{}`)})
 	r := strconv.FormatInt(int64(math.Ceil(paris.JusquaMinuit(e.clk.Now()).Seconds())), 10)
-	if w.Code != 429 || w.Header().Get("Retry-After") != r || !strings.Contains(w.Body.String(), `"error":"limit"`) {
-		t.Fatal(w.Code, w.Header().Get("Retry-After"), r, w.Body.String())
+	if f.Code != 429 || f.Header().Get("Retry-After") != r || w.Code != 429 || !strings.Contains(w.Body.String(), `"error":"limit"`) {
+		t.Fatal(f.Code, f.Body.String(), w.Code, w.Header().Get("Retry-After"), r)
 	}
 }
 

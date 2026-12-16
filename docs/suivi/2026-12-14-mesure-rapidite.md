@@ -544,3 +544,21 @@ Un acquittement déjà connu coûte désormais environ 0,6 µs au lieu de 20 à 
 client qui en renvoie sans fin ne charge plus la connexion unique de SQLite. Le reste est dans le bruit du conteneur
 (le temps des dépôts est fait de la transaction) ; le dépôt fait 19 allocations de moins (plus de fermeture d'octets
 du jour par connexion, ni de clés HMAC calculées à chaque dépôt).
+
+Correction de la relecture (même jour) : un acquittement est borné au dernier rang remis à l'abonnement (curseur lu sous
+le verrou de la tranche, que le rattrapage prend désormais à chaque lot), et un abonnement dont les lecteurs ont été
+remplacés n'acquitte plus rien ; ajouts de passkey comptés à la fin réussie (un appel au limiteur, sans banc propre). Même
+conteneur, `ab72d86` puis la correction : `go test ./internal/boites -run '^$' -bench
+'BenchmarkLuWS|BenchmarkRelais4|BenchmarkAbonner' -benchmem -count 3`.
+
+| Banc | Avant ns/op | Après ns/op | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| `LuWS/connu` | 511 / 646 / 560 | 640 / 678 / 578 | 113 → 121 | 3 → 3 |
+| `LuWS/avance` | 530 520 / 477 447 / 503 815 | 203 350 / 176 375 / 169 498 | 28 099 → 7 000 | 84 → 31 |
+| `Relais4/2` | 555 346 / 624 030 / 513 775 | 448 967 / 428 380 / 479 578 | 9 286 → 9 287 | 124 → 124 |
+| `Relais4/200` | 854 448 / 771 324 / 567 800 | 616 036 / 668 286 / 708 773 | 18 795 → 18 833 | 519 → 518 |
+| `Abonner` | 12 247 / 12 190 / 12 617 | 12 559 / 12 507 / 12 833 | 1 008 → 1 008 | 31 → 31 |
+
+`LuWS/avance` baisse parce que les acquittements d'un rang pas encore remis (le banc acquitte plus vite que l'écrivain ne
+remet) sont désormais bornés et, déjà couverts, ignorés sans transaction : ce n'est pas un gain sur un acquittement utile.
+Le reste est dans le bruit ; le verrou pris à chaque lot complet du rattrapage ne se voit pas.

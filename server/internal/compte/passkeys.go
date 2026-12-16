@@ -180,8 +180,8 @@ func (s *Service) ReauthFin(ip netip.Addr, c Courante, but But, jeton [32]byte, 
 	return s.enveloppesDe(cred)
 }
 
-// PasskeysDebut : passkeys/debut (session récente ; 5 par jour par compte ; 10 passkeys au
-// plus) : options de création, passkeys du compte exclues.
+// PasskeysDebut : passkeys/debut (session récente ; refusé après 5 ajouts du jour ; 10 passkeys
+// au plus) : options de création, passkeys du compte exclues.
 func (s *Service) PasskeysDebut(c Courante) ([32]byte, json.RawMessage, error) {
 	if s.wa == nil {
 		return [32]byte{}, nil, errSansCeremonies
@@ -197,7 +197,7 @@ func (s *Service) PasskeysDebut(c Courante) ([32]byte, json.RawMessage, error) {
 	if len(ps) >= PasskeysMax {
 		return [32]byte{}, nil, ErrPasskeysMax
 	}
-	if !s.lim.AllowAjoutPasskey(c.H) {
+	if !s.lim.AjoutPasskeyPossible(c.H) {
 		return [32]byte{}, nil, ErrLimit{jourSuivant(now)}
 	}
 	opts, sd, err := s.wa.debutCreation(c.H, ps)
@@ -212,7 +212,8 @@ func (s *Service) PasskeysDebut(c Courante) ([32]byte, json.RawMessage, error) {
 
 // PasskeysFin : passkeys/fin (session récente) : la nouvelle passkey est vérifiée pour le compte
 // et ajoutée, avec son enveloppe PRF (ou nil) et son libellé chiffré (ou nil). Une passkey déjà
-// connue : ErrRequete ; dixième atteinte entre-temps : ErrPasskeysMax.
+// connue : ErrRequete ; dixième atteinte entre-temps : ErrPasskeysMax ; ajout compté ici,
+// juste avant l'insertion (5 par jour, ErrLimit).
 func (s *Service) PasskeysFin(c Courante, jeton [32]byte, credential, env, etiquette []byte) error {
 	if s.wa == nil {
 		return errSansCeremonies
@@ -254,6 +255,9 @@ func (s *Service) PasskeysFin(c Courante, jeton [32]byte, credential, env, etiqu
 			return ErrRequete
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
+		}
+		if !s.lim.AllowAjoutPasskey(c.H) {
+			return ErrLimit{jourSuivant(now)}
 		}
 		return insererPasskeyTx(tx, c.H, pk, now)
 	})

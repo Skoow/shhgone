@@ -3,6 +3,7 @@ package boites
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -54,8 +55,10 @@ type Lien interface {
 	Fermer(code int, raison string) error
 }
 
-// abonnement d'une connexion à une boîte. direct et curseur : sous le verrou de la tranche de
-// la boîte ; hors du direct, seul l'écrivain les change. lecteur et lu : lecteur seulement.
+// abonnement d'une connexion à une boîte. direct et curseur : changés sous le verrou de la
+// tranche de la boîte (hors du direct, par l'écrivain seulement), lus aussi par le lecteur sous
+// ce verrou. lecteur et lu : lecteur seulement ; lu = MaxUint64 : lecteurs remplacés, plus aucun
+// acquittement.
 type abonnement struct {
 	c       *connexion
 	boite   [16]byte
@@ -329,18 +332,28 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 }
 
 // acquitter : rang acquitté pour l'abonnement de la connexion à la boîte id, de jeton de lecture
-// j ; sans un tel abonnement, ou rang déjà couvert par le curseur connu : rien, sans
-// transaction. Lecteur inconnu (lecteurs remplacés entre-temps) : rien.
+// j, borné au dernier rang remis à cet abonnement ; sans un tel abonnement, ou rang déjà couvert
+// par le curseur connu : rien, sans transaction. Lecteurs remplacés entre-temps : rien, et plus
+// rien pour cet abonnement.
 func (c *connexion) acquitter(id [16]byte, j [32]byte, rang uint64) int {
 	a := c.abos[id]
 	if a == nil || rang <= a.lu || a.lecteur != lecteur(j) {
 		return 0
 	}
+	t := c.s.tranche(id)
+	t.mu.Lock()
+	rang = min(rang, a.curseur)
+	t.mu.Unlock()
+	if rang <= a.lu {
+		return 0
+	}
 	lu, err := c.s.Acquitter(id, j, rang)
 	switch {
 	case err == nil:
-		a.lu = lu
-	case !errors.Is(err, ErrBoite):
+		a.lu = max(lu, rang)
+	case errors.Is(err, ErrBoite):
+		a.lu = math.MaxUint64
+	default:
 		return CodeInterne
 	}
 	return 0
@@ -518,19 +531,20 @@ func (c *connexion) prochain() ([][]byte, *abonnement) {
 
 // rattraper : lot suivant de l'abonnement a (en rattrapage, premier de c.retard), précédé de
 // 0x86 si sa première trame n'est pas celle qui suit le curseur, ou, lot vide, si le trou de la
-// boîte dépasse le curseur (trames effacées par l'âge depuis le lot précédent). Lot complet : a passe en fin de c.retard (chaque boîte à son tour) ; sinon le lot
-// est relu sous le verrou de la tranche et, s'il n'est toujours pas complet, a passe au direct
-// dans la même section, suivi de 0x85 la première fois.
+// boîte dépasse le curseur (trames effacées par l'âge depuis le lot précédent). Lot complet : a
+// passe en fin de c.retard (chaque boîte à son tour) ; sinon le lot est relu sous le verrou de
+// la tranche et, s'il n'est toujours pas complet, a passe au direct dans la même section, suivi
+// de 0x85 la première fois. Le curseur change sous ce verrou.
 func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
 	ts, err := c.s.Lire(a.boite, a.curseur, lotRattrapage)
 	if err != nil {
 		return nil, err
 	}
+	t := c.s.tranche(a.boite)
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	direct := false
 	if len(ts) < lotRattrapage {
-		t := c.s.tranche(a.boite)
-		t.mu.Lock()
-		defer t.mu.Unlock()
 		if ts, err = c.s.Lire(a.boite, a.curseur, lotRattrapage); err != nil {
 			return nil, err
 		}

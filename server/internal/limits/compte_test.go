@@ -174,7 +174,15 @@ func TestAjoutPasskeyCinqParJour(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	h := hDe("a")
-	allowN(t, "passkeys/debut", AjoutsPasskeyParJour, func() bool { return l.AllowAjoutPasskey(h) })
+	for range 2 * AjoutsPasskeyParJour {
+		if !l.AjoutPasskeyPossible(h) {
+			t.Fatal("début compté")
+		}
+	}
+	allowN(t, "ajout de passkey", AjoutsPasskeyParJour, func() bool { return l.AllowAjoutPasskey(h) })
+	if l.AjoutPasskeyPossible(h) {
+		t.Fatal("début permis après 5 ajouts")
+	}
 	if !l.AllowAjoutPasskey(hDe("b")) {
 		t.Fatal("autre compte refusé")
 	}

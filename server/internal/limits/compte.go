@@ -34,8 +34,8 @@ const (
 	// protège la machine, pas la clé).
 	RecupPer64 = 10
 	RecupPer48 = 30
-	// AjoutsPasskeyParJour : passkeys/debut par jour de Paris et par compte (décision du
-	// propriétaire du 15 décembre).
+	// AjoutsPasskeyParJour : passkeys ajoutées par jour de Paris et par compte (décision du
+	// propriétaire du 15 décembre ; une cérémonie annulée ne compte pas).
 	AjoutsPasskeyParJour = 5
 	// EcrituresCoffreParHeure : écritures des deux coffres ensemble, par heure et par compte
 	// (relevées le 7 décembre, décision du propriétaire).
@@ -182,8 +182,18 @@ func (l *Limiter) AllowRecup(ip netip.Addr) bool {
 	return l.allowPairLocked(ip, l.recup64, l.recup48, RecupPer64, RecupPer48)
 }
 
-// AllowAjoutPasskey : passkeys/debut pour le compte h, AjoutsPasskeyParJour par jour de Paris,
-// compté à l'appel ; refus : JourRetry. Même table que les jetons de l'annuaire, sorte « passkey ».
+// AjoutPasskeyPossible : le compte h n'a pas encore ajouté AjoutsPasskeyParJour passkeys
+// aujourd'hui (passkeys/debut, rien n'est compté).
+func (l *Limiter) AjoutPasskeyPossible(h [16]byte) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return l.jetonsJour[l.cleLocked("passkey", h[:])] < AjoutsPasskeyParJour
+}
+
+// AllowAjoutPasskey : un ajout de passkey du compte h, AjoutsPasskeyParJour par jour de Paris,
+// compté à l'appel (passkeys/fin, juste avant l'insertion) ; refus : JourRetry. Même table que
+// les jetons de l'annuaire, sorte « passkey ».
 func (l *Limiter) AllowAjoutPasskey(h [16]byte) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

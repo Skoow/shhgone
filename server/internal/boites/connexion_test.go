@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"math"
 	"slices"
 	"sync"
 	"testing"
@@ -577,29 +578,63 @@ func TestLuParLaConnexion(t *testing.T) {
 	}
 }
 
-// Acquittement d'un rang déjà couvert par le curseur connu de l'abonnement (ou d'une boîte non
-// abonnée, ou avec un autre jeton de lecture) : ignoré en mémoire, sans transaction (base fermée :
-// la connexion reste ouverte) ; un rang au-delà passe par messagerie.db (fermée : 1011).
+// Acquittements qui n'avancent rien : rang déjà couvert, rang au-delà du dernier remis (borné à
+// celui-ci, répété ; l'acquittement suivant d'un rang remis passe), autre jeton de lecture, boîte non abonnée, abonnement dont les lecteurs ont
+// été remplacés : ignorés en mémoire, sans transaction (base fermée : la connexion reste
+// ouverte, puis une lecture du point la ferme en 1011).
 func TestAcquittementConnuSansTransaction(t *testing.T) {
 	b := nouveauBanc(t)
-	l := alea32()
+	l, l2 := alea32(), alea32()
 	e, id := b.boite(t, l)
+	e2, id2 := b.boite(t, l2)
 	b.deposer(t, e, trames(3))
+	b.deposer(t, e2, trames(1))
 	c := b.ouvrir(t, 10, toujours)
-	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
-	if r, _ := c.recevoirTrames(t, id, 3, true); !slices.Equal(r, []uint64{1, 2, 3}) {
-		t.Fatal(r)
+	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}, Abonnement{Boite: id2, Lecture: l2}))
+	for _, x := range []struct {
+		id [16]byte
+		n  int
+	}{{id, 3}, {id2, 1}} {
+		if r, _ := c.recevoirTrames(t, x.id, x.n, true); len(r) != x.n {
+			t.Fatal(r)
+		}
 	}
-	c.envoyer(t, msgLu(id, l, 3))
+	c.envoyer(t, msgLu(id, l, math.MaxUint64))
 	for fin := time.Now().Add(5 * time.Second); len(b.rangs(t, id)) != 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(fin) {
 			t.Fatal("trames non acquittées")
 		}
 	}
+	d := b.ouvrir(t, 10, toujours)
+	d.envoyer(t, msgDeposer([16]byte{7}, e, trames(1)))
+	d.lire(t)
+	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
+		t.Fatal(r)
+	}
+	c.envoyer(t, msgLu(id, l, 4))
+	for fin := time.Now().Add(5 * time.Second); len(b.rangs(t, id)) != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(fin) {
+			t.Fatal("rang 4 non acquitté après un acquittement au-delà du dernier")
+		}
+	}
+	if _, err := b.s.Creer(e2, [][32]byte{alea32()}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.envoyer(t, msgDeposer([16]byte{8}, e2, trames(1)))
+	d.lire(t)
+	if r, _ := c.recevoirTrames(t, id2, 1, false); !slices.Equal(r, []uint64{2}) {
+		t.Fatal(r)
+	}
+	c.envoyer(t, msgLu(id2, l2, 2))
+	c.envoyer(t, msgLirePoint(id, e))
+	c.lire(t)
 	b.db.Close()
-	for _, m := range [][]byte{msgLu(id, l, 2), msgLu(id, l, 3), msgLu(id, alea32(), 9), msgLu([16]byte{7}, l, 9), msgLu(id, l, 4)} {
+	for _, m := range [][]byte{msgLu(id, l, 3), msgLu(id, l, 4), msgLu(id, l, 5), msgLu(id, l, math.MaxUint64),
+		msgLu(id, l, math.MaxUint64), msgLu(id, alea32(), 9), msgLu([16]byte{7}, l, 9), msgLu(id2, l2, 2), msgLu(id2, l2, 2)} {
 		c.envoyer(t, m)
 	}
+	c.rien(t, 300*time.Millisecond)
+	c.envoyer(t, msgLirePoint(id, e))
 	c.fermeture(t, CodeInterne)
 }
 

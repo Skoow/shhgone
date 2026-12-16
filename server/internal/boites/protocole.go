@@ -15,7 +15,8 @@ import (
 //   - 0x01 abonner : n u16 ‖ n × (boite 16 ‖ lecture 32 ‖ depuis u64), 1 ≤ n ≤ MaxAbonnerParMessage ;
 //   - 0x02 déposer : id ‖ ecriture 32 ‖ k u8 ‖ k × trame, 1 ≤ k ≤ MaxDepot ;
 //   - 0x03 lu : boite 16 ‖ lecture 32 ‖ rang u64 (sans réponse ; pris en compte seulement pour
-//     une boîte abonnée sur cette connexion avec ce jeton de lecture) ;
+//     une boîte abonnée sur cette connexion avec ce jeton de lecture, borné au dernier rang remis
+//     à cet abonnement) ;
 //   - 0x04 volatil : ecriture 32 ‖ trame (relayée aux abonnés en direct, jamais rangée) ;
 //   - 0x05 créer : id ‖ ecriture 32 ‖ n u8 ‖ n × lecture 32 ‖ longueur u16 ‖ jeton « demande »
 //     (longueur 0 : lecteurs d'une boîte existante remplacés) ;
