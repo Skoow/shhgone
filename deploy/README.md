@@ -1158,7 +1158,7 @@ deploy/restaurer.sh verifier paiements-<date>.db.age sauvegarde.cle # « intégr
 **Restauration réelle** (base perdue ou abîmée, nouvelle machine) :
 
 1. Machine prête (§1, §2), volume monté, **clé du serveur remise** depuis sa copie hors ligne dans `secrets/` (§12.2). Une image **au moins aussi récente** que celle qui a écrit la sauvegarde (une plus ancienne refuse la base : « créée par une version plus récente »).
-2. Serveur **arrêté** : `docker stop shhdrop-shhdrop-1` (le script refuse si un processus a encore la base ouverte).
+2. Serveur **arrêté** : `docker stop shhdrop-shhdrop-1` (le script refuse si un processus a encore la base ouverte), ainsi que l'envoi des comptes supprimés : `systemctl stop shhdrop-supprimes.timer` (relancé à l'étape 4).
 3. Copier la **plus récente** des sauvegardes (après une compromission : la dernière d'**avant** la date d'entrée, §6, point 5) sur la machine, et l'identité age le temps de la restauration (protégée par sa phrase, §12.4 : seule sa forme chiffrée passe sur la machine), puis :
 
    ```sh
@@ -1173,10 +1173,10 @@ deploy/restaurer.sh verifier paiements-<date>.db.age sauvegarde.cle # « intégr
    deploy/restaurer.sh installer [--remplacer] comptes-<date>.db.age sauvegarde.cle /srv/shhdrop/data supprimes-*.txt.age
    ```
 
-   **Ni liste ni objet : refus, rien n'est installé** (rien ne prouverait qu'aucun compte n'a été supprimé). Seulement si le stockage n'a vraiment aucun objet `supprimes-*` : `--sans-liste`, et les comptes supprimés depuis la copie reviennent (à écrire au registre des violations et à dire dans l'avis du site).
+   **Ni liste ni objet : refus, rien n'est installé** (rien ne prouverait qu'aucun compte n'a été supprimé). La liste n'existe qu'à partir du premier compte supprimé envoyé : sur un volume neuf, elle manque toujours. Seulement si le stockage n'a vraiment aucun objet `supprimes-*` (aucun compte supprimé depuis 30 jours) : `--sans-liste` ; les comptes encore dans la file sont tout de même effacés, les autres supprimés depuis la copie reviennent (à écrire au registre des violations et à dire dans l'avis du site).
 
    La même commande restaure `paiements-<date>.db.age` (la base est reconnue à ses tables et installée sous `paiements.db`). Le clair est déchiffré dans le dossier de données lui-même (volume chiffré), vérifié (`integrity_check`, tables), installé (compte 65532, 0600). `--remplacer` garde l'ancienne base à côté (`comptes.db.avant-restauration`, avec son `-wal`) : l'effacer une fois un compte de contrôle reconnecté.
-4. Se connecter avec un compte de contrôle (sa passkey).
+4. `systemctl start shhdrop-supprimes.timer`, puis se connecter avec un compte de contrôle (sa passkey).
 
 Règles et effets :
 

@@ -33,7 +33,8 @@
 #      liens de pass en cascade, aucun lien orphelin) avec la liste locale, avec les seuls objets
 #      du stockage (volume perdu), et avec la seule file du serveur (pas encore envoyée), et
 #      signale les pass non révoqués ; lignes de plus de 31 jours retirées ; liste mal formée,
-#      lisible par tous, ou absente (sans --sans-liste) : refus sans rien installer.
+#      lisible par tous, ou absente (sans --sans-liste, même après un passage du minuteur sur un
+#      volume neuf) : refus sans rien installer.
 #
 # Ce qui n'est PAS prouvé ici : l'envoi https vers un vrai stockage objet (curl --aws-sigv4,
 # droits en écriture seule, règle de cycle de vie : README §12), le minuteur systemd, le
@@ -250,8 +251,8 @@ age -r "$(age-keygen -y "$work/identite.txt")" -o "$work/ancienne.age" "$work/cc
 rm -f -- "$work/cclair.db"
 H_HEX=$(tr 'a-f' 'A-F' <<<"$h_hex")
 sup=$racine/comptes-supprimes
-check "comptes-supprimes : dossier root 0700, liste vide root 0600 (aucun compte supprimé)" \
-	test "$(stat -c %u:%a "$sup") $(find "$sup" -mindepth 1 | wc -l) $(stat -c '%u:%a %s' "$sup/liste")" = "0:700 1 0:600 0"
+check "comptes-supprimes : dossier root 0700, sans liste (aucun compte supprimé)" \
+	test "$(stat -c %u:%a "$sup") $(find "$sup" -mindepth 1 | wc -l)" = "0:700 0"
 check "dossier de données inchangé (base, -wal, -shm seulement)" \
 	test "$(comptes_et_restes)" = "comptes.db comptes.db-shm comptes.db-wal "
 check "base toujours sous le compte 65532 après la sauvegarde" \
@@ -260,15 +261,17 @@ check "base toujours sous le compte 65532 après la sauvegarde" \
 # --- 4. Effacement, puis restauration -------------------------------------------------------------
 arreter
 rm -f -- "$racine/data/comptes.db" "$racine/data/comptes.db-wal" "$racine/data/comptes.db-shm"
-refuse "mauvaise identité : refusée" "$here/restaurer.sh" installer "$copie" "$work/autre-identite.txt" "$racine/data"
+refuse "mauvaise identité : refusée" "$here/restaurer.sh" installer --sans-liste "$copie" "$work/autre-identite.txt" "$racine/data"
 head -c 1000 "$copie" >"$work/tronquee.age"
-refuse "fichier tronqué : refusé" "$here/restaurer.sh" installer "$work/tronquee.age" "$work/identite.txt" "$racine/data"
+refuse "fichier tronqué : refusé" "$here/restaurer.sh" installer --sans-liste "$work/tronquee.age" "$work/identite.txt" "$racine/data"
 check "aucun refus n'a rien installé ni laissé" test -z "$(comptes_et_restes)"
 check "verifier : intégrité, tables, sans rien installer" "$here/restaurer.sh" verifier "$copie" "$work/identite.txt"
 check "verifier n'a rien laissé en mémoire" test -z "$(find /dev/shm -maxdepth 1 -name 'shh-verif.*' -print -quit)"
 "$here/restaurer.sh" verifier "$copie" "$work/identite.txt" >"$work/verifier.txt" 2>&1 || true
 check "verifier compte un compte" grep -q '^intégrité : ok ; schéma [0-9]* ; 1 comptes$' "$work/verifier.txt"
-check "installer : base restaurée" "$here/restaurer.sh" installer "$copie" "$work/identite.txt" "$racine/data"
+# Aucun compte supprimé encore : pas de liste ; refus sans --sans-liste (rien ne le prouve).
+refuse "installer sans liste ni objet : refusé" "$here/restaurer.sh" installer "$copie" "$work/identite.txt" "$racine/data"
+check "installer : base restaurée" "$here/restaurer.sh" installer --sans-liste "$copie" "$work/identite.txt" "$racine/data"
 check "base restaurée : 65532, 0600, sans -wal, -shm ni reste" \
 	test "$(stat -c %u:%a "$racine/data/comptes.db") $(comptes_et_restes)" = "65532:600 comptes.db "
 check "base restaurée : integrity_check ok" test "$(sqlite3 "$racine/data/comptes.db" 'PRAGMA integrity_check;')" = ok
@@ -288,15 +291,15 @@ refuse "réinstallation refusée sans --remplacer" "$here/restaurer.sh" installe
 ) &
 tient=$!
 refuse "remplacement refusé : base ouverte par un processus" \
-	"$here/restaurer.sh" installer --remplacer "$copie" "$work/identite.txt" "$racine/data"
+	"$here/restaurer.sh" installer --remplacer --sans-liste "$copie" "$work/identite.txt" "$racine/data"
 kill "$tient" 2>/dev/null || true
 wait "$tient" 2>/dev/null || true
 check "remplacement accepté, ancienne base gardée à côté" \
-	"$here/restaurer.sh" installer --remplacer "$copie" "$work/identite.txt" "$racine/data"
+	"$here/restaurer.sh" installer --remplacer --sans-liste "$copie" "$work/identite.txt" "$racine/data"
 check "ancienne base : comptes.db.avant-restauration" test -f "$racine/data/comptes.db.avant-restauration"
 rm -f -- "$racine/data/comptes.db.avant-restauration"
 check "copie avec une demande de contact : installée" \
-	"$here/restaurer.sh" installer --remplacer "$work/ancienne.age" "$work/identite.txt" "$racine/data"
+	"$here/restaurer.sh" installer --remplacer --sans-liste "$work/ancienne.age" "$work/identite.txt" "$racine/data"
 check "copie avec une demande : effacée, aucun lien orphelin" \
 	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM demandes; PRAGMA foreign_key_check;')" = 0
 refuse "copie avec une demande : aucun octet de la demande dans la base" \
@@ -436,20 +439,25 @@ verifier_rejeu rejeu.txt "liste locale"
 mv "$sup" "$work/sup.de-cote"
 restaurer_ancienne rejeu-stockage.txt "$depot"/supprimes-*.txt.age
 verifier_rejeu rejeu-stockage.txt "objets du stockage"
-# Compte encore dans la file du serveur (pas encore envoyé) : effacé aussi, et la file reste.
-install -d -m 0700 "$sup"
-(umask 077 && : >"$sup/liste")
+# Volume neuf, minuteur encore posé : son passage ne crée aucune liste, la restauration refuse
+# toujours (rien d'installé).
+check "8 : volume neuf : passage du minuteur" envoyer_file "$work/env"
+check "8 : volume neuf : aucune liste créée" test ! -e "$sup/liste"
+refuse "8 : volume neuf : restauration refusée" \
+	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data"
+check "8 : volume neuf : rien installé (base sans le compte, aucun reste)" \
+	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;') $(comptes_et_restes)" = "0 comptes.db "
+# Première suppression encore dans la file (jamais envoyée, donc sans liste) : refus sans
+# --sans-liste ; avec, le compte de la file est effacé et la file reste.
 install -o 65532 -g 65532 -m 0600 /dev/null "$q"
-restaurer_ancienne rejeu-file.txt
+refuse "8 (file du serveur) : sans liste : restauration refusée" \
+	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data"
+restaurer_ancienne rejeu-file.txt --sans-liste
 verifier_rejeu rejeu-file.txt "file du serveur"
 check "8 (file du serveur) : la file est gardée (encore à envoyer)" test -f "$q"
 rm -f -- "$q"
-# Ni liste ni objet : refus, rien d'installé ; --sans-liste : le compte revient, et c'est dit.
+# Ni liste ni objet ni file : --sans-liste : le compte revient, et c'est dit.
 rm -rf -- "$sup"
-refuse "8 : sans liste : restauration refusée" \
-	"$here/restaurer.sh" installer --remplacer "$ancienne" "$work/identite.txt" "$racine/data"
-check "8 : sans liste : rien installé (base sans le compte, aucun reste)" \
-	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;') $(comptes_et_restes)" = "0 comptes.db "
 restaurer_ancienne sans-liste.txt --sans-liste
 check "8 : --sans-liste : restaurée telle quelle (le compte revient), et c'est dit" \
 	test "$(grep -c '^comptes supprimés depuis la sauvegarde : sans liste' "$work/sans-liste.txt") $(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM comptes;')" = "1 1"

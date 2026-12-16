@@ -28,8 +28,11 @@
 # avec le pseudo : jamais en clair hors du volume). « sauvegarder.sh supprimes » (minuteur
 # shhdrop-supprimes.timer, chaque minute) les envoie, datés de l'envoi, en un objet
 # supprimes-<date>.txt.age chiffré par age vers la même clé publique que les copies, au même
-# stockage et par le même accès en écriture seule (30 jours, même règle de cycle de vie), les ajoute à <SHH_DATA_ROOT>/comptes-supprimes/liste (root 0600, volume chiffré, hors de
-# toute sauvegarde ; lignes de plus de 31 jours retirées par la sauvegarde quotidienne), puis les
+# stockage et par le même accès en écriture seule (30 jours, même règle de cycle de vie), les
+# ajoute à <SHH_DATA_ROOT>/comptes-supprimes/liste (root 0600, volume chiffré, hors de toute
+# sauvegarde ; créée au premier envoi, jamais vide à sa création : sur un volume neuf, restaurer.sh
+# refuse sans les objets du stockage ; lignes de plus de 31 jours retirées par la sauvegarde
+# quotidienne), puis les
 # retire de la file. Un échec laisse la file intacte : le passage suivant la reprend ; la
 # sauvegarde quotidienne la vide aussi, et échoue (alerte après 26 h) si l'envoi échoue.
 # restaurer.sh efface ces comptes de nouveau d'une copie restaurée.
@@ -149,9 +152,6 @@ sup=$root/comptes-supprimes
 [ -d "$sup" ] || mkdir -m 0700 -- "$sup" || die "$sup : création impossible"
 [ "$(findmnt -no TARGET -T "$sup")" = "$cible" ] || die "$sup n'est pas sur le volume chiffré $root : refus"
 rm -f -- "$sup/presents" "$sup/presents.nouveau" "$sup/liste.nouvelle" "$sup/envoi" "$sup/envoi.age"
-# Liste toujours présente, même vide : restaurer.sh refuse sans elle (rien ne prouverait qu'aucun
-# compte n'a été supprimé).
-[ -e "$sup/liste" ] || : >"$sup/liste" || die "liste des comptes supprimés : création impossible"
 find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'paiements-*' \) -exec rm -f -- {} + 2>/dev/null || true
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""

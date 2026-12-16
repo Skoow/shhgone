@@ -111,7 +111,7 @@ liste_supprimes() {
 	done
 	if [ "$sources" = 0 ]; then
 		[ "$sans" = 1 ] || die "aucune liste des comptes supprimés ($l, ni objet supprimes-*.txt.age du stockage) : rien n'est installé ; la refaire depuis le stockage (README §12.5), ou --sans-liste (les comptes supprimés depuis la copie reviendraient)"
-		echo "comptes supprimés depuis la sauvegarde : sans liste (--sans-liste), ils reviennent"
+		echo "comptes supprimés depuis la sauvegarde : sans liste (--sans-liste), ils reviennent (sauf ceux de la file)"
 	fi
 	for f in "$dir/supprimes"/*; do
 		[ -e "$f" ] || continue
