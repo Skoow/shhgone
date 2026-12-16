@@ -294,21 +294,28 @@ func (l *Limiter) AllowBannir() bool {
 	return true
 }
 
-// Boîtes de conversation (plan de l'étape 2 de la messagerie, décisions 15 et 26) : seaux à jetons
-// (rafale, puis tant par seconde) en mémoire seulement, par connexion (/64 ou IPv4) sous la clé
-// HMAC du jour, ou par WebSocket sans aucune clé.
+// Boîtes de conversation (plan de l'étape 2 de la messagerie, décisions 15 et 26 ; lot de
+// corrections du 16 décembre, décision 24) : seaux à jetons (rafale, puis tant par seconde) en
+// mémoire seulement, par connexion (/64 ou IPv4) et par /48 sous la clé HMAC du jour, ou par
+// WebSocket sans aucune clé.
 const (
 	// POST /api/boxes (création ou remplacement des lecteurs, qui ne coûte pas de jeton).
 	CreerBoiteSeconde, CreerBoiteRafale = 1, 30
-	// PUT /api/boxes/point (un point par Commit, au plus un Commit horaire par conversation active).
+	// Point de reprise posé ou lu (WebSocket des boîtes ; un point par Commit, au plus un Commit
+	// horaire par conversation active), par connexion ; trois fois plus par /48.
 	PointSeconde, PointRafale = 2, 120
-	// Dépôts et trames volatiles par WebSocket de boîtes.
+	// Dépôts, trames volatiles et créations par WebSocket de boîtes.
 	DepotSeconde, DepotRafale = 10, 30
 	// LuSeconde, LuRafale : acquittements par WebSocket de boîtes ; chacun est une transaction de
 	// messagerie.db (une seule connexion SQLite pour tous).
 	LuSeconde, LuRafale = 20, 600
-	// ConnexionsBoitesPer64 : WebSocket de boîtes ouverts à la fois par connexion.
-	ConnexionsBoitesPer64 = 8
+	// ConnexionsAnonymes : WebSocket anonymes ouverts (boîtes, annuaire) sur le serveur, à part
+	// des places du salon ; ConnexionsAnonymesPer64, ConnexionsAnonymesPer48 : par connexion et par
+	// /48 (décision du propriétaire : 500 par adresse, bureaux, écoles). Places de
+	// NewFairSlots : par /48, ramené à la part équitable (ConnexionsAnonymes / FairShare = 1 250).
+	ConnexionsAnonymes      = 10000
+	ConnexionsAnonymesPer64 = 500
+	ConnexionsAnonymesPer48 = 1500
 	// DepotOctetsPer64Jour, DepotOctetsPer48Jour : octets de trames déposés dans les boîtes par jour
 	// de Paris, par connexion et par /48 (bureaux, écoles : jusqu'à 500 connexions derrière une
 	// adresse), sous le budget de la messagerie (boites.PartMessagerie).
@@ -357,12 +364,7 @@ func (l *Limiter) allowSeauLocked(m map[string]*seau, ip netip.Addr, parSeconde,
 	now := l.now()
 	l.rotateLocked(now)
 	k64, _ := l.keyLocked(ip)
-	b := m[k64]
-	if b == nil {
-		b = &seau{}
-		m[k64] = b
-	}
-	return b.prendre(now, parSeconde, rafale)
+	return prendreSeau(m, k64).prendre(now, parSeconde, rafale)
 }
 
 // AllowCreerBoite : un POST /api/boxes depuis ip, compté à l'appel ; refus : réessayer dans 1 s.
@@ -372,11 +374,33 @@ func (l *Limiter) AllowCreerBoite(ip netip.Addr) bool {
 	return l.allowSeauLocked(l.creerBoite, ip, CreerBoiteSeconde, CreerBoiteRafale)
 }
 
-// AllowPoint : un PUT /api/boxes/point depuis ip, compté à l'appel ; refus : réessayer dans 1 s.
+// AllowPoint : un point de reprise posé ou lu depuis ip, compté à l'appel sous les seaux de sa
+// connexion et de son /48 ; un refus ne prend rien.
 func (l *Limiter) AllowPoint(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.allowSeauLocked(l.pointBoite, ip, PointSeconde, PointRafale)
+	now := l.now()
+	l.rotateLocked(now)
+	k64, k48 := l.keyLocked(ip)
+	b64, b48 := prendreSeau(l.pointBoite, k64), prendreSeau(l.pointBoite48, k48)
+	if !b48.prendre(now, 3*PointSeconde, 3*PointRafale) {
+		return false
+	}
+	if !b64.prendre(now, PointSeconde, PointRafale) {
+		b48.jetons++
+		return false
+	}
+	return true
+}
+
+// prendreSeau : seau de la clé k, créé plein.
+func prendreSeau(m map[string]*seau, k string) *seau {
+	b := m[k]
+	if b == nil {
+		b = &seau{}
+		m[k] = b
+	}
+	return b
 }
 
 // seauConnexion : seau propre à un WebSocket, sans clé ni verrou : à n'appeler que depuis la
@@ -392,29 +416,6 @@ func (l *Limiter) AllowDepot() func() bool { return l.seauConnexion(DepotSeconde
 
 // AllowLu : autorisation des acquittements d'un WebSocket de boîtes (seauConnexion).
 func (l *Limiter) AllowLu() func() bool { return l.seauConnexion(LuSeconde, LuRafale) }
-
-// AllowConnexionBoites : une place de WebSocket de boîtes pour la connexion de ip, au plus
-// ConnexionsBoitesPer64 à la fois ; rendre() la rend, une seule fois. Clé du jour de
-// l'ouverture : après minuit à Paris, la même connexion compte sous une autre clé (jusqu'à
-// ConnexionsBoitesPer64 de plus, le temps que les anciennes se ferment).
-func (l *Limiter) AllowConnexionBoites(ip netip.Addr) (rendre func(), ok bool) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	k64, _ := l.keyLocked(ip)
-	if l.cnxBoites[k64] >= ConnexionsBoitesPer64 {
-		return func() {}, false
-	}
-	l.cnxBoites[k64]++
-	var une sync.Once
-	return func() {
-		une.Do(func() {
-			l.mu.Lock()
-			defer l.mu.Unlock()
-			decr(l.cnxBoites, k64)
-		})
-	}, true
-}
 
 // AllowDepotOctets : octets déposés du jour pour la connexion de ip (WebSocket de boîtes). La
 // fonction rendue prend n octets s'ils tiennent sous DepotOctetsPer64Jour et DepotOctetsPer48Jour

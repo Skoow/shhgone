@@ -1,9 +1,16 @@
-// Transport des boîtes (plan du transport, tâche 9 ; décisions 5, 9, 10, 15, 23) : une seule
-// connexion WebSocket par appareil (GET /api/boxes/ws ; protocole : server/internal/boites/protocole.go).
-// Seul fichier de messagerie/ qui ouvre un WebSocket (source-rules.test.ts).
+// Transport des boîtes (plan du transport, tâche 9 ; décisions 5, 9, 10, 15, 23 ; lot du 16
+// décembre, tâche 7) : une seule connexion WebSocket par appareil, sans session (GET
+// /api/boxes/ws ; protocole : server/internal/boites/protocole.go, octets d'exemple :
+// engine/vectors/boites-ws-v1.json). Seul fichier de messagerie/ qui ouvre un WebSocket, et toute
+// opération qui nomme une boîte passe par lui (aucune requête HTTP : source-rules.test.ts).
 // - Abonnement de toutes les boîtes à chaque connexion, par messages de 64, depuis le curseur
 //   gardé ; jamais deux fois la même boîte sur une connexion (4003) ; au-delà de 1 024 boîtes
-//   (4007), les suivantes sont signalées refusées.
+//   (4007), les suivantes sont signalées `trop_de_boites` (pas « inconnues » : rien n'est abandonné).
+// - Création, pose et lecture du point (`creer`, `poserPoint`, `lirePoint`) : requêtes à
+//   identifiant, envoyées dès la connexion ouverte (ouverte au besoin) ; connexion perdue avant la
+//   réponse : rejetées `reseau` (à refaire ; une création refaite est sans effet de plus) ; refus du
+//   serveur : rejetées avec son code (`boite_inconnue`, `boite_pleine`, `limite`, `jeton`,
+//   `perime`, `requete`…).
 // - Boîte relue jusqu'à `0x85`, puis `aJour` attendu, puis seulement renvoi des envois restants
 //   (relus dans l'état gardé : rien ne part qui n'y soit d'abord écrit).
 // - Une file en ordre par boîte : un seul dépôt à la fois, le premier envoi gardé ; le suivant
@@ -28,7 +35,7 @@ import { sortir, type Envoi, type Etat, type Refus } from "./etat";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Signal =
-  | { sorte: "trou" | "refus" | "boite_suspendue"; boite: string }
+  | { sorte: "trou" | "refus" | "boite_suspendue" | "trop_de_boites"; boite: string }
   | { sorte: "envoi_refuse"; boite: string; id: string; raison: Refus }
   | { sorte: "fermeture"; code: 4003 | 4007 }
   | { sorte: "autre_onglet" };
@@ -50,7 +57,8 @@ export type Deps = {
   aJour: (boite: string) => Promise<void>;
   /**
    * `trou` (0x86, à tout moment : retour par le point), `refus` (0x84 : boîte inconnue ou lecture
-   * refusée, ou au-delà de 1 024 boîtes), `envoi_refuse` (0x83 boîte ou trame : l'envoi est déjà
+   * refusée), `trop_de_boites` (au-delà de 1 024 boîtes : pas abonnée sur cette connexion),
+   * `envoi_refuse` (0x83 boîte ou trame : l'envoi est déjà
    * retiré), `boite_suspendue` (`recevoir` rejeté `ECHECS_RECU_MAX` fois), `fermeture` (4003,
    * 4007), `autre_onglet` (arrêt). `envoi_refuse` attendu avant le dépôt suivant de la boîte.
    */
@@ -66,13 +74,23 @@ export type Transport = {
   /** Boîte oubliée (conversation perdue) : trames en attente jetées, plus de dépôt ni d'acquittement, plus réabonnée. */
   oublier(boite: string): void;
   etatEnvoi(id: string): EtatEnvoi;
+  /** Crée la boîte du jeton d'écriture contre un jeton `demande`, ou, sans jeton, remplace ses lecteurs (jetons de lecture) ; rend la boîte (16 octets). */
+  creer(ecriture: Uint8Array, lecteurs: Uint8Array[], jeton?: Uint8Array): Promise<Uint8Array>;
+  /** Pose le point de reprise scellé (65 536 octets, époque lue dedans) ; époque déjà atteinte : `perime`. */
+  poserPoint(ecriture: Uint8Array, point: Uint8Array): Promise<void>;
+  /** Point gardé et son époque ; `absent` : boîte connue, aucun point encore ; `inconnue` : boîte effacée ou jeton faux. */
+  lirePoint(ecriture: Uint8Array): Promise<{ epoque: number; point: Uint8Array } | "absent" | "inconnue">;
   fermer(): void;
 };
 
-const ABONNER = 0x01, DEPOSER = 0x02, LU = 0x03;
-const TRAME = 0x81, ACCUSE = 0x82, REFUS = 0x83, REFUSE = 0x84, A_JOUR = 0x85, TROU = 0x86;
-const REFUS_BOITE = 1, REFUS_PLEINE = 2, REFUS_TRAME = 3, REFUS_LIMITE = 4;
-const TAILLE_TRAME = 4140;
+const ABONNER = 0x01, DEPOSER = 0x02, LU = 0x03, CREER = 0x05, POSER_POINT = 0x06, LIRE_POINT = 0x07;
+const TRAME = 0x81, ACCUSE = 0x82, REFUS = 0x83, REFUSE = 0x84, A_JOUR = 0x85, TROU = 0x86, RESULTAT = 0x87;
+/** Marque locale (jamais reçue) : boîte au-delà de MAX_ABONNEMENTS, passée par la file de la boîte. */
+const TROP = 0x00;
+const REFUS_BOITE = 1, REFUS_PLEINE = 2, REFUS_LIMITE = 4;
+/** Codes de refus (0x83), table commune du serveur. */
+const CODES = ["", "boite_inconnue", "boite_pleine", "trame", "limite", "jeton", "perime", "no_point", "requete"];
+const TAILLE_TRAME = 4140, TAILLE_POINT = 65536;
 const LOT = 64, MAX_ABONNEMENTS = 1024;
 const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 60_000;
 const REMIS_MS = 10_000, RELANCE_PLEINE_MS = 60_000, RELANCE_LIMITE_MS = 1000;
@@ -80,6 +98,8 @@ const LU_PAR_S = 20, LU_RAFALE = 600;
 const DEPOT_PAR_S = 10, DEPOT_RAFALE = 30;
 
 type Message = { gen: number; m: Uint8Array };
+/** Requête 0x05 à 0x07 : connexion sur laquelle elle est partie (0 : pas encore). */
+type Requete = { m: Bytes; gen: number; ok: (d: Uint8Array) => void; ko: (e: Error) => void };
 type Boite = {
   hex: string;
   octets: Bytes;
@@ -104,6 +124,7 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
 const deHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const conflit = (e: unknown) => e instanceof Error && e.message === "conflit";
+const invalide = () => new Error("reponse_invalide");
 const reseau = (e: unknown) => e instanceof Error && e.message === "reseau";
 
 function u64(b: Uint8Array, o: number): number | null {
@@ -139,12 +160,15 @@ function enU64(n: number): Uint8Array {
   new DataView(b.buffer).setBigUint64(0, BigInt(n));
   return b;
 }
+const enU16 = (n: number) => [n >> 8, n & 0xff];
 
 export function ouvrirTransport(d: Deps): Transport {
   const boites = new Map<string, Boite>();
   const suspendues = new Set<string>();
   /** Boîte de chaque dépôt envoyé (accusé, refus). */
   const enVol = new Map<string, string>();
+  /** Requêtes en attente de réponse, par identifiant (hex). */
+  const requetes = new Map<string, Requete>();
   const aAcquitter = new Set<Boite>();
   const aDeposer = new Set<Boite>();
   const jetonLu = seau(LU_PAR_S, LU_RAFALE);
@@ -173,6 +197,7 @@ export function ouvrirTransport(d: Deps): Transport {
     s.onopen = () => {
       ouverte = Date.now();
       abonnerSur([...boites.values()]);
+      for (const r of requetes.values()) envoyerRequete(r);
     };
     s.onmessage = (e) => {
       if (e.data instanceof ArrayBuffer) recu(g, new Uint8Array(e.data));
@@ -189,24 +214,53 @@ export function ouvrirTransport(d: Deps): Transport {
   function perdue() {
     ws = null;
     ouverte = 0;
+    rejeter(new Error("reseau"));
     if (fin) return;
     reconnexion = setTimeout(connecter, attente);
     attente = Math.min(attente * 2, ATTENTE_MAX);
   }
 
-  /** Ferme la connexion et en ouvre une neuve aussitôt (abonnements à refaire). */
+  /** Ferme la connexion et en ouvre une neuve aussitôt (abonnements à refaire, requêtes parties rejetées `reseau`). */
   function renouveler() {
     const s = ws;
     ws = null;
     ouverte = 0;
     s?.close(1000);
+    rejeter(new Error("reseau"), true);
     connecter();
+  }
+
+  /** Requêtes rejetées (`parties` : seulement celles déjà envoyées). */
+  function rejeter(e: Error, parties = false) {
+    for (const [id, r] of requetes)
+      if (!parties || r.gen !== 0) {
+        requetes.delete(id);
+        r.ko(e);
+      }
+  }
+
+  function envoyerRequete(r: Requete) {
+    if (r.gen !== 0 || !ouvert()) return;
+    r.gen = gen;
+    ws!.send(r.m);
+  }
+
+  /** Requête 0x05 à 0x07 ; résolue avec les données de 0x87, rejetée au refus (0x83) ou à la perte de la connexion. */
+  function demander(t: number, ...p: (Uint8Array | number[])[]): Promise<Uint8Array> {
+    if (fin) return Promise.reject(new Error(fin));
+    const id = crypto.getRandomValues(new Uint8Array(16));
+    return new Promise((ok, ko) => {
+      const r: Requete = { m: message(t, id, ...p), gen: 0, ok, ko };
+      requetes.set(hex(id), r);
+      if (ouvert()) envoyerRequete(r);
+      else if (ws === null && reconnexion === undefined) connecter();
+    });
   }
 
   function abonnerSur(l: Boite[]) {
     if (!ouvert()) return;
     for (const b of l.splice(MAX_ABONNEMENTS - abonnements)) {
-      b.file.push({ gen, m: message(REFUSE, b.octets) });
+      b.file.push({ gen, m: message(TROP, b.octets) });
       void pomper(b);
     }
     for (let i = 0; i < l.length; i += LOT) {
@@ -224,6 +278,13 @@ export function ouvrirTransport(d: Deps): Transport {
     let cle: string | undefined;
     if (m[0] === TRAME && m.length !== 25 + TAILLE_TRAME) {
       if (g === gen && ws) couper();
+      return;
+    }
+    const r = (m[0] === RESULTAT || (m[0] === REFUS && m.length === 18)) && m.length >= 17 ? requetes.get(hex(m.subarray(1, 17))) : undefined;
+    if (r !== undefined && r.gen === g) {
+      requetes.delete(hex(m.subarray(1, 17)));
+      if (m[0] === RESULTAT) r.ok(m.slice(17));
+      else r.ko(new Error(CODES[m[17]!] ?? "reponse_invalide"));
       return;
     }
     if (m[0] === TRAME || ((m[0] === REFUSE || m[0] === A_JOUR || m[0] === TROU) && m.length === 17)) cle = hex(m.subarray(1, 17));
@@ -306,6 +367,8 @@ export function ouvrirTransport(d: Deps): Transport {
       }
       case REFUSE:
         return d.signaler({ sorte: "refus", boite: b.hex });
+      case TROP:
+        return d.signaler({ sorte: "trop_de_boites", boite: b.hex });
       case TROU:
         return d.signaler({ sorte: "trou", boite: b.hex });
       case A_JOUR:
@@ -375,6 +438,7 @@ export function ouvrirTransport(d: Deps): Transport {
   function arreter(r: "ferme" | "autre_onglet") {
     if (fin) return;
     fin = r;
+    rejeter(new Error(r));
     for (const t of [reconnexion, minuteurLu, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
     const s = ws;
     ws = null;
@@ -427,6 +491,27 @@ export function ouvrirTransport(d: Deps): Transport {
         if (e) return Date.now() - e.depuis >= REMIS_MS ? "pas_encore_remis" : "envoi";
       }
       return "depose";
+    },
+    async creer(ecriture, lecteurs, jeton) {
+      const d = await demander(CREER, ecriture, [lecteurs.length], ...lecteurs, enU16(jeton?.length ?? 0), jeton ?? []);
+      if (d.length !== 16) throw invalide();
+      return d;
+    },
+    async poserPoint(ecriture, point) {
+      if ((await demander(POSER_POINT, ecriture, point)).length !== 0) throw invalide();
+    },
+    async lirePoint(ecriture) {
+      let d: Uint8Array;
+      try {
+        d = await demander(LIRE_POINT, ecriture);
+      } catch (e) {
+        if (e instanceof Error && e.message === "no_point") return "absent";
+        if (e instanceof Error && e.message === "boite_inconnue") return "inconnue";
+        throw e;
+      }
+      const epoque = d.length === TAILLE_POINT ? u64(d, 4) : null;
+      if (epoque === null) throw invalide();
+      return { epoque, point: d };
     },
     fermer: () => arreter("ferme"),
   };

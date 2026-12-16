@@ -70,9 +70,15 @@ func (b *banc) ouvrir(t testing.TB, n int, depot func() bool) *client {
 // ouvrirOctets : ouvrir, avec les octets du jour de la connexion.
 func (b *banc) ouvrirOctets(t testing.TB, n int, depot func() bool, octets func(int) (func(), bool)) *client {
 	t.Helper()
+	return b.ouvrirLim(t, n, Limites{depot, octets, toujours, toujours})
+}
+
+// ouvrirLim : connexion servie sous les limites lim jusqu'à la fin du test ; sortie de capacité n.
+func (b *banc) ouvrirLim(t testing.TB, n int, lim Limites) *client {
+	t.Helper()
 	f := &faux{entree: make(chan []byte), sortie: make(chan []byte, n), ferme: make(chan struct{})}
 	c := &client{faux: f, fini: make(chan struct{})}
-	go func() { b.s.Servir(context.Background(), f, depot, octets, toujours); close(c.fini) }()
+	go func() { b.s.Servir(context.Background(), f, lim); close(c.fini) }()
 	t.Cleanup(func() { f.Fermer(CodeFin, ""); <-c.fini })
 	return c
 }
@@ -136,6 +142,23 @@ func msgDeposer(id [16]byte, e [32]byte, ts [][]byte) []byte {
 		m = append(m, x...)
 	}
 	return m
+}
+
+// msgCreer : 0x05 ; jeton nil : remplacement des lecteurs.
+func msgCreer(id [16]byte, e [32]byte, ls [][32]byte, j []byte) []byte {
+	m := append(append(append([]byte{DemCreer}, id[:]...), e[:]...), byte(len(ls)))
+	for _, l := range ls {
+		m = append(m, l[:]...)
+	}
+	return append(binary.BigEndian.AppendUint16(m, uint16(len(j))), j...)
+}
+
+func msgPoserPoint(id [16]byte, e [32]byte, p []byte) []byte {
+	return append(append(append([]byte{DemPoserPoint}, id[:]...), e[:]...), p...)
+}
+
+func msgLirePoint(id [16]byte, e [32]byte) []byte {
+	return append(append([]byte{DemLirePoint}, id[:]...), e[:]...)
 }
 
 func msgVolatil(e [32]byte, tr []byte) []byte {
@@ -581,8 +604,8 @@ func TestTrouPendantRattrapage(t *testing.T) {
 	}
 }
 
-// Toutes les trames suivantes effacées entre deux lots : le rattrapage finit vide (0x85), et la
-// trame déposée ensuite arrive précédée de 0x86.
+// Toutes les trames suivantes effacées entre deux lots : le rattrapage finit vide, 0x86 (trou relu
+// au passage au direct) puis 0x85 ; la trame déposée ensuite arrive seule.
 func TestTrouPendantRattrapageVide(t *testing.T) {
 	b := nouveauBanc(t)
 	l := alea32()
@@ -595,22 +618,18 @@ func TestTrouPendantRattrapageVide(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := c.recevoirTrames(t, id, lotRattrapage-1, true); !slices.Equal(r, suite(2, lotRattrapage)) {
+	if r, _ := c.recevoirTrames(t, id, lotRattrapage-1, false); !slices.Equal(r, suite(2, lotRattrapage)) {
 		t.Fatal(r)
+	}
+	for _, a := range [][]byte{enrBoite(EnrTrou, id), enrBoite(EnrAJour, id)} {
+		if m := c.lire(t); !bytes.Equal(m, a) {
+			t.Fatalf("%x, attendu %x", m[:min(len(m), 25)], a)
+		}
 	}
 	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1)); err != nil {
 		t.Fatal(err)
 	}
-	if m := c.lire(t); !bytes.Equal(m, append([]byte{EnrTrou}, id[:]...)) {
-		t.Fatalf("%x", m[:min(len(m), 25)])
-	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{lotRattrapage + 5}) {
-		t.Fatal(r)
-	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{2}, trames(1)); err != nil {
-		t.Fatal(err)
-	}
-	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{lotRattrapage + 6}) {
 		t.Fatal("0x86 une seule fois :", r)
 	}
 }
@@ -639,4 +658,75 @@ func TestFermerTout(t *testing.T) {
 	}
 	d := b.ouvrir(t, 10, toujours)
 	d.fermeture(t, CodeArret)
+}
+
+// 0x05 : création contre un jeton (0x87 boîte), remplacement des lecteurs sans jeton, refus
+// (jeton faux 5, aucun lecteur 8) ; 0x06 et 0x07 : point posé puis lu (0x87), époque déjà
+// atteinte 6, aucun point 7, boîte inconnue 1, point mal formé 8.
+func TestCreationEtPointParLaConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	c := b.ouvrir(t, 10, toujours)
+	e, l := alea32(), alea32()
+	reponse := func(m []byte) []byte {
+		t.Helper()
+		c.envoyer(t, m)
+		return c.lire(t)
+	}
+	_, id := deriver(e)
+	if r := reponse(msgCreer([16]byte{1}, e, [][32]byte{l}, jeton())); !bytes.Equal(r, EnrResultatDe([16]byte{1}, id[:])) {
+		t.Fatalf("%x", r)
+	}
+	for _, x := range []struct {
+		m []byte
+		r []byte
+	}{
+		{msgCreer([16]byte{2}, e, [][32]byte{alea32(), l}, nil), EnrResultatDe([16]byte{2}, id[:])},
+		{msgCreer([16]byte{3}, alea32(), [][32]byte{l}, nil), EnrRefusDe([16]byte{3}, RefusJeton)},
+		{msgCreer([16]byte{4}, alea32(), nil, jeton()), EnrRefusDe([16]byte{4}, RefusRequete)},
+		{msgLirePoint([16]byte{5}, e), EnrRefusDe([16]byte{5}, RefusNoPoint)},
+		{msgPoserPoint([16]byte{6}, e, point(3, 7)), EnrResultatDe([16]byte{6}, nil)},
+		{msgLirePoint([16]byte{7}, e), EnrResultatDe([16]byte{7}, point(3, 7))},
+		{msgPoserPoint([16]byte{8}, e, point(3, 8)), EnrRefusDe([16]byte{8}, RefusPerime)},
+		{msgPoserPoint([16]byte{9}, alea32(), point(4, 8)), EnrRefusDe([16]byte{9}, RefusBoite)},
+		{msgPoserPoint([16]byte{10}, e, make([]byte, TaillePoint)), EnrRefusDe([16]byte{10}, RefusRequete)},
+		{msgLirePoint([16]byte{11}, alea32()), EnrRefusDe([16]byte{11}, RefusBoite)},
+	} {
+		if r := reponse(x.m); !bytes.Equal(r, x.r) {
+			t.Fatalf("%x : %x, attendu %x", x.m[:17], r[:min(len(r), 40)], x.r[:min(len(x.r), 40)])
+		}
+	}
+	if n := b.compter(t, `SELECT count(*) FROM lecteurs WHERE boite=?`, id[:]); n != 2 {
+		t.Fatal("lecteurs :", n)
+	}
+}
+
+// Création comptée sur le seau des dépôts, point (pose et lecture) sur le sien : refus 4, rien
+// d'écrit.
+func TestCreationEtPointLimites(t *testing.T) {
+	b := nouveauBanc(t)
+	non := func() bool { return false }
+	c := b.ouvrirLim(t, 10, Limites{non, libres, toujours, non})
+	e := alea32()
+	for _, m := range [][]byte{msgCreer([16]byte{1}, e, [][32]byte{alea32()}, jeton()), msgPoserPoint([16]byte{2}, e, point(1, 1)),
+		msgLirePoint([16]byte{3}, e)} {
+		c.envoyer(t, m)
+		if r := c.lire(t); !bytes.Equal(r, EnrRefusDe([16]byte(m[1:17]), RefusLimite)) {
+			t.Fatalf("%x", r)
+		}
+	}
+	if n := b.compter(t, `SELECT count(*) FROM boites`); n != 0 {
+		t.Fatal(n)
+	}
+}
+
+// Création, pose et lecture du point mal formées (tailles inexactes) : 4003.
+func TestCreationEtPointInvalidesFerment(t *testing.T) {
+	b := nouveauBanc(t)
+	cr := msgCreer([16]byte{}, [32]byte{}, [][32]byte{{}}, []byte{1, 2})
+	for _, m := range [][]byte{cr[:len(cr)-1], append(cr, 0), cr[:49], msgPoserPoint([16]byte{}, [32]byte{}, make([]byte, TaillePoint-1)),
+		append(msgLirePoint([16]byte{}, [32]byte{}), 0)} {
+		c := b.ouvrir(t, 10, toujours)
+		c.envoyer(t, m)
+		c.fermeture(t, CodeInvalide)
+	}
 }

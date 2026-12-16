@@ -6,28 +6,40 @@ import (
 )
 
 // Protocole du WebSocket des boîtes (GET /api/boxes/ws ; plan de l'étape 2 de la messagerie,
-// tâche 7) : messages binaires, entiers gros-boutistes, aucune session ni accueil.
+// tâche 7 ; lot de corrections du 16 décembre, tâche 7 ; octets d'exemple :
+// engine/vectors/boites-ws-v1.json) : messages binaires, entiers gros-boutistes, aucune session
+// ni accueil. Toute opération qui nomme une boîte passe par lui, jamais par le HTTP de la session.
 //
-// Client → serveur :
+// Client → serveur (id : identifiant de requête de 16 octets, choisi par le client ; celui d'un
+// dépôt rend aussi le dépôt idempotent) :
 //   - 0x01 abonner : n u16 ‖ n × (boite 16 ‖ lecture 32 ‖ depuis u64), 1 ≤ n ≤ MaxAbonnerParMessage ;
-//   - 0x02 déposer : id 16 ‖ ecriture 32 ‖ k u8 ‖ k × trame, 1 ≤ k ≤ MaxDepot ;
+//   - 0x02 déposer : id ‖ ecriture 32 ‖ k u8 ‖ k × trame, 1 ≤ k ≤ MaxDepot ;
 //   - 0x03 lu : boite 16 ‖ lecture 32 ‖ rang u64 ;
-//   - 0x04 volatil : ecriture 32 ‖ trame (relayée aux abonnés en direct, jamais rangée).
+//   - 0x04 volatil : ecriture 32 ‖ trame (relayée aux abonnés en direct, jamais rangée) ;
+//   - 0x05 créer : id ‖ ecriture 32 ‖ n u8 ‖ n × lecture 32 ‖ longueur u16 ‖ jeton « demande »
+//     (longueur 0 : lecteurs d'une boîte existante remplacés) ;
+//   - 0x06 poser le point : id ‖ ecriture 32 ‖ point (TaillePoint) ;
+//   - 0x07 lire le point : id ‖ ecriture 32.
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt) ;
-//   - 0x83 refus : id ‖ code u8 (RefusBoite, RefusPleine, RefusTrame, RefusLimite ; id nul pour un 0x04) ;
-//     RefusPleine : boîte pleine, budget de la messagerie ou octets du jour de l'adresse atteints
-//     (renvoyer plus tard) ;
+//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x07 (id nul pour un 0x04) ; une seule table
+//     (Refus…) ; RefusPleine : boîte pleine, budget de la messagerie ou octets du jour de
+//     l'adresse atteints (renvoyer plus tard) ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
 //   - 0x85 à jour : boite (fin du rattrapage) ;
-//   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de reprise).
+//   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de
+//     reprise) ; à tout moment, avant ou après 0x85 ;
+//   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point).
 const (
-	DemAbonner = 0x01
-	DemDeposer = 0x02
-	DemLu      = 0x03
-	DemVolatil = 0x04
+	DemAbonner    = 0x01
+	DemDeposer    = 0x02
+	DemLu         = 0x03
+	DemVolatil    = 0x04
+	DemCreer      = 0x05
+	DemPoserPoint = 0x06
+	DemLirePoint  = 0x07
 
 	EnrTrame            = 0x81
 	EnrAccuse           = 0x82
@@ -35,13 +47,19 @@ const (
 	EnrAbonnementRefuse = 0x84
 	EnrAJour            = 0x85
 	EnrTrou             = 0x86
-	RefusBoite          = 1
-	RefusPleine         = 2
-	RefusTrame          = 3
-	RefusLimite         = 4
+	EnrResultat         = 0x87
+
+	RefusBoite   = 1 // boîte inconnue ou jeton d'écriture faux
+	RefusPleine  = 2
+	RefusTrame   = 3 // trame refusée (dépôt, volatile)
+	RefusLimite  = 4 // trop de requêtes, ou à refaire : renvoyer plus tard
+	RefusJeton   = 5 // jeton « demande » refusé
+	RefusPerime  = 6 // point d'une époque déjà atteinte
+	RefusNoPoint = 7 // boîte connue, aucun point encore
+	RefusRequete = 8 // requête refusée (lecteurs, point mal formé)
 
 	// LimiteLecture : SetReadLimit du WebSocket ; plus grande demande : un dépôt de MaxDepot
-	// trames (66 290 octets).
+	// trames (66 290 octets) ; la création borne son jeton à ce qui reste.
 	LimiteLecture = 66300
 	// MaxAbonnerParMessage : abonnements par message 0x01 ; MaxAbonnements : par WebSocket.
 	MaxAbonnerParMessage = 64
@@ -77,12 +95,15 @@ type Abonnement struct {
 type Demande struct {
 	Type        byte
 	Abonnements []Abonnement // 0x01
-	Depot       [16]byte     // 0x02
-	Ecriture    [32]byte     // 0x02, 0x04
+	Id          [16]byte     // 0x02, 0x05 à 0x07
+	Ecriture    [32]byte     // 0x02, 0x04 à 0x07
 	Trames      [][]byte     // 0x02 (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
 	Boite       [16]byte     // 0x03
 	Lecture     [32]byte     // 0x03
 	Rang        uint64       // 0x03
+	Lecteurs    [][32]byte   // 0x05
+	Jeton       []byte       // 0x05 (nil : remplacement) ; sous-tranche du message
+	Point       []byte       // 0x06 ; sous-tranche du message
 }
 
 // LireDemande : tailles exactes ; les en-têtes des trames sont vérifiés par Deposer et le relais.
@@ -114,7 +135,7 @@ func LireDemande(b []byte) (Demande, error) {
 		if k < 1 || k > MaxDepot || len(p) != 49+k*TailleTrame {
 			return Demande{}, ErrProtocole
 		}
-		d.Depot, d.Ecriture = [16]byte(p), [32]byte(p[16:])
+		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])
 		for i := range k {
 			o := 49 + i*TailleTrame
 			d.Trames = append(d.Trames, p[o:o+TailleTrame:o+TailleTrame])
@@ -129,6 +150,33 @@ func LireDemande(b []byte) (Demande, error) {
 			return Demande{}, ErrProtocole
 		}
 		d.Ecriture, d.Trames = [32]byte(p), [][]byte{p[32:]}
+	case DemCreer:
+		if len(p) < 49 {
+			return Demande{}, ErrProtocole
+		}
+		n := int(p[48])
+		o := 49 + n*32
+		if len(p) < o+2 || len(p) != o+2+int(binary.BigEndian.Uint16(p[o:])) {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])
+		d.Lecteurs = make([][32]byte, n)
+		for i := range n {
+			d.Lecteurs[i] = [32]byte(p[49+i*32:])
+		}
+		if len(p) > o+2 {
+			d.Jeton = p[o+2:]
+		}
+	case DemPoserPoint:
+		if len(p) != 48+TaillePoint {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Ecriture, d.Point = [16]byte(p), [32]byte(p[16:]), p[48:]
+	case DemLirePoint:
+		if len(p) != 48 {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])
 	default:
 		return Demande{}, ErrProtocole
 	}
@@ -151,6 +199,11 @@ func EnrAccuseDe(id [16]byte, premier uint64) []byte {
 // EnrRefusDe : 0x83 id ‖ code.
 func EnrRefusDe(id [16]byte, code byte) []byte {
 	return append(append([]byte{EnrRefus}, id[:]...), code)
+}
+
+// EnrResultatDe : 0x87 id ‖ données.
+func EnrResultatDe(id [16]byte, donnees []byte) []byte {
+	return append(append(append(make([]byte, 0, 17+len(donnees)), EnrResultat), id[:]...), donnees...)
 }
 
 // enrBoite : 0x84, 0x85 ou 0x86 suivi de la boîte.

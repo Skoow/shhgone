@@ -429,27 +429,29 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(contacts).toHaveLength(20);
   });
 
-  it("boîtes, ligne « Connexion d'un appareil » : routes et WebSocket des boîtes sans session ; ni IK, ni h, ni pseudo, ni S_conv, ni clé, ni texte ; toute trame 4 140 o, tout point 65 536 o", () => {
-    const boites = log.filter((r) => new URL(r.url).pathname.startsWith("/api/boxes"));
-    const routes = new Set(boites.map((r) => `${r.method} ${new URL(r.url).pathname}`));
-    expect([...routes].sort()).toEqual(["POST /api/boxes", "PUT /api/boxes/point"]);
+  it("boîtes, ligne « Connexion d'un appareil » : tout par le WebSocket des boîtes, sans session ; ni IK, ni h, ni pseudo, ni S_conv, ni clé, ni texte ; toute trame 4 140 o, tout point 65 536 o", () => {
+    expect(log.filter((r) => new URL(r.url).pathname.startsWith("/api/boxes")).map((r) => `${r.method} ${r.url}`)).toEqual([]);
     const interdits = [...jamaisRecus(), ...comptesCD, ...jetonsN()];
-    for (const r of boites) {
-      const ou = `${r.method} ${new URL(r.url).pathname}`;
-      expect(r.headers.map(([k]) => k).filter((k) => k === "x-shh-session" || k === "cookie" || k === "authorization"), ou).toEqual([]);
-      expect(findIn(Buffer.concat([Buffer.from(r.url), Buffer.from(r.headers.join("\n")), r.body, r.response, Buffer.from(r.responseHeaders)]), interdits), ou).toEqual([]);
-      // Création (avec un jeton `demande`) : le jeton d'écriture et les jetons de lecture, rien d'autre.
-      if (ou === "POST /api/boxes") expect(Object.keys(JSON.parse(r.body.toString("utf8"))).sort(), ou).toEqual(["ecriture", "jeton", "lecteurs"]);
-      // Point : écriture (32) ‖ époque (8) ‖ point scellé (65 536).
-      else expect(r.body.length, ou).toBe(40 + 65_536);
-    }
     // WebSocket : rien d'autre que l'en-tête Origin, que le navigateur pose.
     expect(reseauWs.connexions.length).toBeGreaterThan(0);
     for (const c of reseauWs.connexions) expect(c.options).toEqual({ headers: { Origin: web } });
     let depots = 0;
     let trames = 0;
+    let creations = 0;
+    let points = 0;
     for (const { envoye, m } of reseauWs.messages) {
       expect(findIn(Buffer.from(m), interdits)).toEqual([]);
+      // Création : 0x05 ‖ id (16) ‖ écriture (32) ‖ n ‖ n jetons de lecture (32) ‖ longueur u16 ‖ jeton `demande`, rien d'autre.
+      if (envoye && m[0] === 0x05) {
+        creations++;
+        const o = 50 + m[49]! * 32;
+        expect(m.length).toBe(o + 2 + ((m[o]! << 8) | m[o + 1]!));
+      }
+      // Point : 0x06 ‖ id (16) ‖ écriture (32) ‖ point scellé (65 536).
+      if (envoye && m[0] === 0x06) {
+        points++;
+        expect(m.length).toBe(49 + 65_536);
+      }
       // Dépôt : 0x02 ‖ id (16) ‖ écriture (32) ‖ n ‖ n trames ; trame relayée : 0x81 ‖ boîte (16) ‖ rang (8) ‖ trame.
       if (envoye && m[0] === 0x02) {
         depots += m[49]!;
@@ -466,6 +468,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(reseauWs.messages.some(({ envoye, m }) => envoye && m[0] === 0x02 && m[49]! >= 2)).toBe(true);
     expect(depots).toBeGreaterThan(3);
     expect(trames).toBeGreaterThan(3);
+    expect(creations).toBeGreaterThan(0);
+    expect(points).toBeGreaterThan(0);
   });
 
   it("boîtes, ligne « Conversation » : messagerie.db n'a que les colonnes de la tâche 6, des jours sans heure, des trames de 4 140 o et des points de 65 536 o ; ni compte, ni IK, ni pseudo, ni contenu ; coffre privé envoyé chiffré", async () => {

@@ -54,8 +54,9 @@ func headerAllowed(path, name string) bool {
 		slices.Contains(gardeHeaders, name) && filepath.Base(path) == "api.go" && strings.HasSuffix(filepath.ToSlash(path), "internal/api/api.go")
 }
 
-// wsHeaders : poignée de main du WebSocket du salon (spec §39.3.1 « Origine »), lus seulement
-// dans handlers_salon_ws.go (salonWS, poigneeWS) : Origin comparé à SHH_ORIGIN, les autres
+// wsHeaders : poignée de main des WebSocket du salon (spec §39.3.1 « Origine ») et anonymes, lus
+// seulement dans handlers_salon_ws.go (origineWS, origineAnonyme, poigneeWS) : Origin comparé à
+// SHH_ORIGIN (absente acceptée pour les anonymes), les autres
 // vérifiés (RFC 6455) avant toute place ; rien n'est gardé, journalisé ni recopié dans une
 // réponse. websocket.Accept (coder/websocket) relit ensuite Host, Connection, Upgrade, Origin
 // et Sec-WebSocket-* (Key, Version, Protocol, Extensions) pour la mise à niveau, sans rien
@@ -150,8 +151,8 @@ func TestNoHeaderReadOutsideAllowList(t *testing.T) {
 					switch {
 					case lit && headerAllowed(sf.path, name):
 					case lit && slices.Contains(wsHeaders, name) && filepath.Base(sf.path) == "handlers_salon_ws.go" &&
-						slices.Contains([]string{"origineWS", "poigneeWS"}, enclosing(sf.f, x.Pos())):
-						// Poignée de main des WebSocket du salon et des boîtes (wsHeaders).
+						slices.Contains([]string{"origineWS", "origineAnonyme", "poigneeWS"}, enclosing(sf.f, x.Pos())):
+						// Poignée de main des WebSocket du salon et des anonymes (wsHeaders).
 					case !lit && enclosing(sf.f, x.Pos()) == "headerSecret":
 						// nom passé par l'appelant : vérifié sur les appels de headerSecret
 					default:

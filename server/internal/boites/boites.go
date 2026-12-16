@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
 const (
@@ -55,6 +56,8 @@ var (
 	ErrPerime = errors.New("point_perime")
 	// ErrPasDePoint : boîte connue, aucun point posé encore (à relire plus tard, pas perdue).
 	ErrPasDePoint = errors.New("no_point")
+	// ErrJeton : jeton « demande » refusé par depenser (annuaire.ErrJeton).
+	ErrJeton = paiement.ErrJeton
 	// ErrReessayer : boîte effacée par la purge pendant Creer ; rien n'est créé, à refaire.
 	ErrReessayer = compte.ErrBusy
 )
@@ -323,6 +326,16 @@ func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, 
 		}
 	}
 	return uint64(c), uint64(r), uint64(t), nil
+}
+
+// trou : plus grand rang effacé par l'âge de la boîte id (0 : aucun, ou boîte effacée).
+func (s *Service) trou(id [16]byte) (uint64, error) {
+	var t int64
+	err := s.db.QueryRow(`SELECT trou FROM boites WHERE boite=?`, id[:]).Scan(&t)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return uint64(t), err
 }
 
 // Lire : au plus n trames de rang supérieur à apres, par rang croissant.

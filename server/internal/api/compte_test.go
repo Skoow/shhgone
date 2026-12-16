@@ -189,7 +189,11 @@ func TestRoutesCompteAbsentes(t *testing.T) {
 	e := newEnv(t, false, nil)
 	ref := e.do(req{method: "GET", path: "/api/inconnue"})
 	for _, r := range routesCompte {
-		w := e.do(req{method: r[0], path: r[1], body: []byte(`{}`), hdr: sess(enc.EncodeToString(rnd(32)))})
+		var body []byte
+		if r[0] != "GET" {
+			body = []byte(`{}`)
+		}
+		w := e.do(req{method: r[0], path: r[1], body: body, hdr: sess(enc.EncodeToString(rnd(32)))})
 		if w.Code != ref.Code || w.Body.String() != ref.Body.String() {
 			t.Fatalf("%s %s : %d %q", r[0], r[1], w.Code, w.Body.String())
 		}

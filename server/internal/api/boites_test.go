@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"encoding/json"
 	"go/ast"
 	"net/http"
 	"net/http/httptest"
@@ -55,122 +54,40 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	return e, b
 }
 
-// creerBoite : POST /api/boxes de la boîte d'écriture e et des lecteurs ls, avec un jeton neuf.
-func creerBoite(t testing.TB, e envCompte, ecriture []byte, ls ...[]byte) [16]byte {
+// creerBoite : boîte d'écriture e et des lecteurs ls, créée par le service contre un jeton neuf.
+func creerBoite(t testing.TB, b *boites.Service, ecriture []byte, ls ...[]byte) [16]byte {
 	t.Helper()
-	w := e.do(req{method: "POST", path: "/api/boxes", body: corpsBoite(ecriture, enc.EncodeToString(rnd(16)), ls...)})
-	var r struct {
-		Boite string `json:"boite"`
+	lec := make([][32]byte, len(ls))
+	for i, l := range ls {
+		lec[i] = [32]byte(l)
 	}
-	json.Unmarshal(w.Body.Bytes(), &r)
-	id, err := enc.DecodeString(r.Boite)
-	if w.Code != 200 || err != nil || len(id) != 16 {
-		t.Fatal(w.Code, w.Body.String())
+	id, err := b.Creer([32]byte(ecriture), lec, rnd(16))
+	if err != nil {
+		t.Fatal(err)
 	}
-	return [16]byte(id)
-}
-
-func corpsBoite(ecriture []byte, jeton string, ls ...[]byte) []byte {
-	b := map[string]any{"ecriture": enc.EncodeToString(ecriture), "lecteurs": []string{}}
-	for _, l := range ls {
-		b["lecteurs"] = append(b["lecteurs"].([]string), enc.EncodeToString(l))
-	}
-	if jeton != "" {
-		b["jeton"] = jeton
-	}
-	return mustJSON(b)
-}
-
-// corpsPoint : p (12 octets au moins) reçoit en place la marque « SHP1 » et l'époque, que le
-// service lit dans le point ; le champ séparé du corps n'est plus lu.
-func corpsPoint(ecriture []byte, epoque uint64, p []byte) []byte {
-	copy(p, "SHP1")
-	binary.BigEndian.PutUint64(p[4:12], epoque)
-	return append(binary.BigEndian.AppendUint64(bytes.Clone(ecriture), epoque), p...)
-}
-
-// POST /api/boxes contre un jeton, PUT et lecture du point : 404 sans point et pour un jeton
-// faux ; époque dépassée 409 ; taille fausse 400.
-func TestPointRoutes(t *testing.T) {
-	e, _ := newEnvBoites(t)
-	ecr := rnd(32)
-	w := e.do(req{method: "POST", path: "/api/boxes", body: corpsBoite(ecr, "", rnd(32))})
-	expect(t, w, 403, `{"error":"jeton"}`)
-	expect(t, e.do(req{method: "POST", path: "/api/boxes", body: corpsBoite(ecr, enc.EncodeToString(rnd(16)))}), 400, badRequest)
-	creerBoite(t, e, ecr, rnd(32))
-	lireP := func(ecriture []byte) *httptest.ResponseRecorder {
-		return e.do(req{method: "POST", path: "/api/boxes/point/read", body: mustJSON(map[string]string{"ecriture": enc.EncodeToString(ecriture)})})
-	}
-	expect(t, lireP(ecr), 404, notFound)
-	p := rnd(boites.TaillePoint)
-	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(ecr, 3, p)}), 200, `{}`)
-	w = lireP(ecr)
-	if w.Code != 200 || w.Header().Get("Content-Type") != "application/octet-stream" ||
-		!bytes.Equal(w.Body.Bytes(), append(binary.BigEndian.AppendUint64(nil, 3), p...)) {
-		t.Fatal(w.Code, w.Header(), w.Body.Len())
-	}
-	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(ecr, 3, p)}), 409, `{"error":"perime"}`)
-	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(rnd(32), 4, p)}), 404, notFound)
-	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(ecr, 4, p[1:])}), 400, badRequest)
-	expect(t, lireP(rnd(32)), 404, notFound)
-}
-
-// Premier point d'une boîte au-delà du budget de la messagerie : 507 boite_pleine.
-func TestPointBudgetAtteint(t *testing.T) {
-	e, _ := newEnvBoitesBudget(t, boites.TaillePoint)
-	a, b := rnd(32), rnd(32)
-	creerBoite(t, e, a, rnd(32))
-	creerBoite(t, e, b, rnd(32))
-	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(a, 1, rnd(boites.TaillePoint))}), 200, `{}`)
-	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(b, 1, rnd(boites.TaillePoint))}), 507,
-		`{"error":"boite_pleine"}`)
-}
-
-// POST /api/boxes : 1 par seconde, rafale 30, par connexion.
-func TestLimiteCreerBoites(t *testing.T) {
-	e, _ := newEnvBoites(t)
-	for range limits.CreerBoiteRafale {
-		creerBoite(t, e, rnd(32), rnd(32))
-	}
-	w := e.do(req{method: "POST", path: "/api/boxes", body: corpsBoite(rnd(32), enc.EncodeToString(rnd(16)), rnd(32))})
-	expect(t, w, 429, "")
-	if w.Header().Get("Retry-After") != "1" {
-		t.Fatal(w.Header())
-	}
-	expect(t, e.do(req{method: "POST", path: "/api/boxes", remote: "198.51.100.9:1", body: corpsBoite(rnd(32), enc.EncodeToString(rnd(16)), rnd(32))}), 200, "")
-	e.clk.Add(time.Second)
-	creerBoite(t, e, rnd(32), rnd(32))
-}
-
-// PUT /api/boxes/point : 2 par seconde, rafale 120, par connexion (compté avant la lecture du
-// corps).
-func TestLimitePoint(t *testing.T) {
-	e, _ := newEnvBoites(t)
-	for range limits.PointRafale {
-		expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: []byte{1}}), 400, badRequest)
-	}
-	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: []byte{1}}), 429, "")
-	e.clk.Add(time.Second)
-	for range limits.PointSeconde {
-		expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: []byte{1}}), 400, badRequest)
-	}
-	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: []byte{1}}), 429, "")
+	return id
 }
 
 // wsBoites : envBoites servi par un vrai serveur HTTP ; url du WebSocket des boîtes.
-func wsBoites(t *testing.T) (envCompte, *boites.Service, string) {
+func wsBoites(t testing.TB) (envCompte, *boites.Service, string) {
 	t.Helper()
-	e, b := newEnvBoites(t)
+	return wsBoitesBudget(t, 1<<40)
+}
+
+// wsBoitesBudget : wsBoites, budget de la messagerie de budget octets.
+func wsBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service, string) {
+	t.Helper()
+	e, b := newEnvBoitesBudget(t, budget)
 	ts := httptest.NewServer(e.h)
 	t.Cleanup(func() {
 		b.FermerTout()
-		attendre(t, 20*time.Second, func() bool { return e.srv.wsSlots.Len() == 0 })
+		attendre(t, 20*time.Second, func() bool { return e.srv.connexionsAnonymes.Len() == 0 })
 		ts.Close()
 	})
 	return e, b, "ws" + strings.TrimPrefix(ts.URL, "http") + "/api/boxes/ws"
 }
 
-func dialBoites(t *testing.T, url string, h http.Header) (*websocket.Conn, *http.Response, error) {
+func dialBoites(t testing.TB, url string, h http.Header) (*websocket.Conn, *http.Response, error) {
 	t.Helper()
 	if h == nil {
 		h = http.Header{"Origin": {origineSalon}}
@@ -185,7 +102,7 @@ func dialBoites(t *testing.T, url string, h http.Header) (*websocket.Conn, *http
 	return c, resp, err
 }
 
-func lireWS(t *testing.T, c *websocket.Conn) []byte {
+func lireWS(t testing.TB, c *websocket.Conn) []byte {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -196,7 +113,7 @@ func lireWS(t *testing.T, c *websocket.Conn) []byte {
 	return b
 }
 
-func ecrireWS(t *testing.T, c *websocket.Conn, b []byte) {
+func ecrireWS(t testing.TB, c *websocket.Conn, b []byte) {
 	t.Helper()
 	if err := c.Write(context.Background(), websocket.MessageBinary, b); err != nil {
 		t.Fatal(err)
@@ -218,12 +135,43 @@ func depotWS(id [16]byte, ecriture []byte, ts ...[]byte) []byte {
 	return m
 }
 
+// requeteWS : une requête, sa réponse.
+func requeteWS(t testing.TB, c *websocket.Conn, m []byte) []byte {
+	t.Helper()
+	ecrireWS(t, c, m)
+	return lireWS(t, c)
+}
+
+func creerWS(id [16]byte, ecriture []byte, jeton []byte, ls ...[]byte) []byte {
+	m := append(append(append([]byte{boites.DemCreer}, id[:]...), ecriture...), byte(len(ls)))
+	for _, l := range ls {
+		m = append(m, l...)
+	}
+	return append(binary.BigEndian.AppendUint16(m, uint16(len(jeton))), jeton...)
+}
+
+// pointSHP1 : point de l'époque ep, rempli au hasard.
+func pointSHP1(ep uint64) []byte {
+	p := rnd(boites.TaillePoint)
+	copy(p, "SHP1")
+	binary.BigEndian.PutUint64(p[4:12], ep)
+	return p
+}
+
+func poserPointWS(id [16]byte, ecriture, p []byte) []byte {
+	return append(append(append([]byte{boites.DemPoserPoint}, id[:]...), ecriture...), p...)
+}
+
+func lirePointWS(id [16]byte, ecriture []byte) []byte {
+	return append(append([]byte{boites.DemLirePoint}, id[:]...), ecriture...)
+}
+
 // Par le vrai WebSocket : abonnement, rattrapage, 0x85, dépôt, accusé, trame en direct ; Origin
 // étrangère : 403 ; message texte : 4003.
 func TestBoitesWS(t *testing.T) {
-	e, _, url := wsBoites(t)
+	_, b, url := wsBoites(t)
 	ecr, l := rnd(32), rnd(32)
-	id := creerBoite(t, e, ecr, l)
+	id := creerBoite(t, b, ecr, l)
 	if _, resp, err := dialBoites(t, url, http.Header{"Origin": {"https://evil.test"}}); err == nil || resp.StatusCode != 403 {
 		t.Fatal("Origin étrangère acceptée")
 	}
@@ -266,7 +214,7 @@ func TestBoitesWS(t *testing.T) {
 func TestLimiteDepots(t *testing.T) {
 	e, b, url := wsBoites(t)
 	ecr := rnd(32)
-	creerBoite(t, e, ecr, rnd(32))
+	creerBoite(t, b, ecr, rnd(32))
 	c, _, err := dialBoites(t, url, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -291,12 +239,117 @@ func TestLimiteDepots(t *testing.T) {
 	}
 }
 
-// 8 WebSocket de boîtes à la fois par connexion : le 9e reçoit 429 avant la mise à niveau ; une
-// place rendue se reprend.
-func TestHuitConnexionsParBloc(t *testing.T) {
+// Création par le WebSocket : contre un jeton (0x87 boîte), jeton refusé (0x83 code 5), lecteurs
+// remplacés sans jeton ; la boîte créée sert aussitôt (abonnement).
+func TestCreerParWebSocket(t *testing.T) {
+	_, b, url := wsBoites(t)
+	c, _, err := dialBoites(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecr, l := rnd(32), rnd(32)
+	if m := requeteWS(t, c, creerWS([16]byte{1}, ecr, nil, l)); !bytes.Equal(m, boites.EnrRefusDe([16]byte{1}, boites.RefusJeton)) {
+		t.Fatalf("%x", m)
+	}
+	m := requeteWS(t, c, creerWS([16]byte{2}, ecr, rnd(16), l))
+	if len(m) != 33 || !bytes.Equal(m[:17], append([]byte{boites.EnrResultat}, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) {
+		t.Fatalf("%x", m)
+	}
+	id := [16]byte(m[17:])
+	if v, err := b.Verifier([32]byte(ecr)); err != nil || v != id {
+		t.Fatal(v, err)
+	}
+	l2 := rnd(32)
+	if m := requeteWS(t, c, creerWS([16]byte{3}, ecr, nil, l2)); !bytes.Equal(m, boites.EnrResultatDe([16]byte{3}, id[:])) {
+		t.Fatalf("%x", m)
+	}
+	ab := binary.BigEndian.AppendUint64(append(append([]byte{boites.DemAbonner, 0, 1}, id[:]...), l2...), 0)
+	if m := requeteWS(t, c, ab); !bytes.Equal(m, append([]byte{boites.EnrAJour}, id[:]...)) {
+		t.Fatalf("%x", m)
+	}
+}
+
+// Point par le WebSocket : absent (7), posé, lu (0x87, octets exacts), époque déjà atteinte (6),
+// boîte inconnue (1) ; premier point au-delà du budget : « pleine » (2), à renvoyer plus tard.
+func TestPointParWebSocket(t *testing.T) {
+	_, b, url := wsBoitesBudget(t, boites.TaillePoint)
+	ecr, autre := rnd(32), rnd(32)
+	creerBoite(t, b, ecr, rnd(32))
+	creerBoite(t, b, autre, rnd(32))
+	c, _, err := dialBoites(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := pointSHP1(3)
+	for _, x := range []struct{ m, r []byte }{
+		{lirePointWS([16]byte{1}, ecr), boites.EnrRefusDe([16]byte{1}, boites.RefusNoPoint)},
+		{poserPointWS([16]byte{2}, ecr, p), boites.EnrResultatDe([16]byte{2}, nil)},
+		{lirePointWS([16]byte{3}, ecr), boites.EnrResultatDe([16]byte{3}, p)},
+		{poserPointWS([16]byte{4}, ecr, pointSHP1(3)), boites.EnrRefusDe([16]byte{4}, boites.RefusPerime)},
+		{poserPointWS([16]byte{5}, rnd(32), pointSHP1(4)), boites.EnrRefusDe([16]byte{5}, boites.RefusBoite)},
+		{lirePointWS([16]byte{6}, rnd(32)), boites.EnrRefusDe([16]byte{6}, boites.RefusBoite)},
+		{poserPointWS([16]byte{7}, autre, pointSHP1(1)), boites.EnrRefusDe([16]byte{7}, boites.RefusPleine)},
+	} {
+		if m := requeteWS(t, c, x.m); !bytes.Equal(m, x.r) {
+			t.Fatalf("%x : %x, attendu %x", x.m[:17], m[:min(len(m), 20)], x.r[:min(len(x.r), 20)])
+		}
+	}
+}
+
+// Point posé ou lu : 2 par seconde, rafale 120, par connexion (refus 0x83 code 4), toutes ses
+// WebSocket comprises.
+func TestLimitePointWS(t *testing.T) {
+	e, _, url := wsBoites(t)
+	c, _, err := dialBoites(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _, err := dialBoites(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range limits.PointRafale {
+		if m := requeteWS(t, []*websocket.Conn{c, d}[i%2], lirePointWS([16]byte{byte(i)}, rnd(32))); m[17] != boites.RefusBoite {
+			t.Fatalf("%d : %x", i, m)
+		}
+	}
+	if m := requeteWS(t, c, lirePointWS([16]byte{0xff}, rnd(32))); !bytes.Equal(m, boites.EnrRefusDe([16]byte{0xff}, boites.RefusLimite)) {
+		t.Fatalf("%x", m)
+	}
+	e.clk.Add(time.Second)
+	if m := requeteWS(t, d, lirePointWS([16]byte{0xfe}, rnd(32))); m[17] != boites.RefusBoite {
+		t.Fatalf("%x", m)
+	}
+}
+
+// Origin absente (apps) : acceptée.
+func TestOrigineAbsenteAcceptee(t *testing.T) {
 	_, _, url := wsBoites(t)
+	c, _, err := dialBoites(t, url, http.Header{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := requeteWS(t, c, lirePointWS([16]byte{1}, rnd(32))); !bytes.Equal(m, boites.EnrRefusDe([16]byte{1}, boites.RefusBoite)) {
+		t.Fatalf("%x", m)
+	}
+}
+
+// Origin d'un autre site, ou en double : 403 avant la mise à niveau.
+func TestOrigineDifferenteRefusee(t *testing.T) {
+	_, _, url := wsBoites(t)
+	for _, o := range [][]string{{"https://evil.test"}, {"null"}, {origineSalon, origineSalon}, {origineSalon + "/"}} {
+		if _, resp, err := dialBoites(t, url, http.Header{"Origin": o}); err == nil || resp == nil || resp.StatusCode != 403 {
+			t.Fatalf("Origin %q acceptée", o)
+		}
+	}
+}
+
+// 500 WebSocket anonymes à la fois par connexion : la 501e reçoit 429 avant la mise à niveau ;
+// une place rendue se reprend ; les places du salon ne sont pas prises.
+func TestConnexionsAnonymes500Par64(t *testing.T) {
+	e, _, url := wsBoites(t)
 	var cs []*websocket.Conn
-	for range limits.ConnexionsBoitesPer64 {
+	for range limits.ConnexionsAnonymesPer64 {
 		c, _, err := dialBoites(t, url, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -304,33 +357,46 @@ func TestHuitConnexionsParBloc(t *testing.T) {
 		cs = append(cs, c)
 	}
 	if _, resp, err := dialBoites(t, url, nil); err == nil || resp.StatusCode != 429 {
-		t.Fatal("9e connexion acceptée")
+		t.Fatal("501e connexion acceptée")
+	}
+	if n := e.srv.wsSlots.Len(); n != 0 {
+		t.Fatal("places du salon prises :", n)
 	}
 	cs[0].Close(websocket.StatusNormalClosure, "")
-	var err error
 	attendre(t, 5*time.Second, func() bool {
-		var c *websocket.Conn
-		c, _, err = dialBoites(t, url, nil)
+		c, _, err := dialBoites(t, url, nil)
 		return err == nil && c != nil
 	})
 }
 
-// Aucune route des boîtes ne lit X-Shh-Session : mêmes réponses avec et sans, octet pour octet ;
+// Routes HTTP des boîtes retirées (création, point) : 404 comme une route inconnue.
+func TestRoutesHTTPDesBoitesRetirees(t *testing.T) {
+	e, b := newEnvBoites(t)
+	ecr := rnd(32)
+	creerBoite(t, b, ecr, rnd(32))
+	for _, r := range []struct {
+		method, path string
+		body         []byte
+	}{
+		{"POST", "/api/boxes", mustJSON(map[string]any{"ecriture": enc.EncodeToString(ecr), "lecteurs": []string{enc.EncodeToString(rnd(32))}})},
+		{"PUT", "/api/boxes/point", append(bytes.Clone(ecr), pointSHP1(1)...)},
+		{"POST", "/api/boxes/point/read", mustJSON(map[string]string{"ecriture": enc.EncodeToString(ecr)})},
+	} {
+		expect(t, e.do(req{method: r.method, path: r.path, body: r.body}), 404, notFound)
+	}
+}
+
+// Le WebSocket des boîtes ne lit pas X-Shh-Session : mêmes réponses avec et sans, octet pour octet ;
 // handlers_boites.go n'appelle aucune fonction de session et ne nomme pas l'en-tête.
 func TestSessionJamaisLueBoites(t *testing.T) {
 	e, _ := newEnvBoites(t)
 	in := e.inscrire(t, remoteA, "lea")
-	ecr := rnd(32)
-	creerBoite(t, e, ecr, rnd(32))
 	routes := []struct {
 		method, path string
 		body         []byte
 	}{
-		{"POST", "/api/boxes", corpsBoite(rnd(32), "", rnd(32))},
-		{"POST", "/api/boxes", corpsBoite(ecr, "", rnd(32))},
-		{"PUT", "/api/boxes/point", corpsPoint(rnd(32), 1, rnd(boites.TaillePoint))},
-		{"POST", "/api/boxes/point/read", mustJSON(map[string]string{"ecriture": enc.EncodeToString(ecr)})},
 		{"GET", "/api/boxes/ws", nil},
+		{"POST", "/api/boxes", nil},
 	}
 	for _, r := range routes {
 		var rep [2]string
@@ -369,51 +435,54 @@ func TestSessionJamaisLueBoites(t *testing.T) {
 	t.Fatal("handlers_boites.go introuvable")
 }
 
-// Bancs des routes des boîtes par la pile HTTP entière (limiteurs, JSON) ; horloge avancée d'une
-// minute à chaque requête (seaux et fenêtres remis à neuf).
+// Bancs du WebSocket des boîtes : une requête et sa réponse par un vrai WebSocket (boucle
+// locale), limiteurs compris ; horloge avancée d'une minute à chaque requête (seaux remis à neuf).
 
-func BenchmarkRouteCreer(bm *testing.B) {
-	e, _ := newEnvBoites(bm)
-	corps := make([][]byte, bm.N)
-	for i := range corps {
-		corps[i] = corpsBoite(rnd(32), enc.EncodeToString(rnd(16)), rnd(32), rnd(32))
+func BenchmarkCreerWS(bm *testing.B) {
+	e, _, url := wsBoites(bm)
+	c, _, err := dialBoites(bm, url, nil)
+	if err != nil {
+		bm.Fatal(err)
+	}
+	ms := make([][]byte, bm.N)
+	for i := range ms {
+		ms[i] = creerWS([16]byte{1}, rnd(32), rnd(16), rnd(32), rnd(32))
 	}
 	bm.ResetTimer()
 	for i := range bm.N {
 		e.clk.Add(time.Minute)
-		if w := e.do(req{method: "POST", path: "/api/boxes", body: corps[i]}); w.Code != 200 {
-			bm.Fatal(w.Code, w.Body.String())
+		if m := requeteWS(bm, c, ms[i]); m[0] != boites.EnrResultat {
+			bm.Fatalf("%x", m)
 		}
 	}
 }
 
-func BenchmarkRoutePoint(bm *testing.B) {
-	e, _ := newEnvBoites(bm)
-	ecr := rnd(32)
-	creerBoite(bm, e, ecr, rnd(32))
-	p := rnd(boites.TaillePoint)
-	bm.ResetTimer()
-	for i := range bm.N {
-		e.clk.Add(time.Minute)
-		if w := e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(ecr, uint64(i+1), p)}); w.Code != 200 {
-			bm.Fatal(w.Code, w.Body.String())
-		}
-	}
-}
-
-func BenchmarkRouteLirePoint(bm *testing.B) {
-	e, _ := newEnvBoites(bm)
-	ecr := rnd(32)
-	creerBoite(bm, e, ecr, rnd(32))
-	if w := e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(ecr, 1, rnd(boites.TaillePoint))}); w.Code != 200 {
-		bm.Fatal(w.Code)
-	}
-	corps := mustJSON(map[string]string{"ecriture": enc.EncodeToString(ecr)})
-	bm.ResetTimer()
-	for range bm.N {
-		e.clk.Add(time.Minute)
-		if w := e.do(req{method: "POST", path: "/api/boxes/point/read", body: corps}); w.Code != 200 {
-			bm.Fatal(w.Code)
-		}
+func BenchmarkPointWS(bm *testing.B) {
+	for _, lire := range []bool{false, true} {
+		bm.Run(map[bool]string{false: "poser", true: "lire"}[lire], func(bm *testing.B) {
+			e, b, url := wsBoites(bm)
+			ecr := rnd(32)
+			creerBoite(bm, b, ecr, rnd(32))
+			c, _, err := dialBoites(bm, url, nil)
+			if err != nil {
+				bm.Fatal(err)
+			}
+			p := pointSHP1(1)
+			if m := requeteWS(bm, c, poserPointWS([16]byte{}, ecr, p)); m[0] != boites.EnrResultat {
+				bm.Fatalf("%x", m)
+			}
+			bm.ResetTimer()
+			for i := range bm.N {
+				e.clk.Add(time.Minute)
+				m := lirePointWS([16]byte{1}, ecr)
+				if !lire {
+					binary.BigEndian.PutUint64(p[4:12], uint64(i+2))
+					m = poserPointWS([16]byte{1}, ecr, p)
+				}
+				if r := requeteWS(bm, c, m); r[0] != boites.EnrResultat {
+					bm.Fatalf("%x", r[:18])
+				}
+			}
+		})
 	}
 }

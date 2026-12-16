@@ -62,14 +62,4 @@ func TestMesurer(t *testing.T) {
 	if n := s.usage.Snapshot().ErreursServeur; n != [usage.NbGroupes]int64{usage.GroupePartages: 2} {
 		t.Fatalf("WebSocket compté : %v", n)
 	}
-	// Routes des boîtes : durées notées, 5xx comptées.
-	faire("POST", "/api/boxes", 0)
-	faire("PUT", "/api/boxes/point", 0)
-	faire("POST", "/api/boxes/point/read", 500)
-	if n := s.latences.Lire().Requetes; n != 8 {
-		t.Fatalf("durées notées : %d, attendu 8", n)
-	}
-	if n := s.usage.Snapshot().ErreursServeur; n != [usage.NbGroupes]int64{usage.GroupePartages: 2, usage.GroupeAutres: 1} {
-		t.Fatalf("5xx des boîtes : %v", n)
-	}
 }

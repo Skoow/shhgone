@@ -47,11 +47,10 @@
 //   ouverte dans un autre onglet »). Arrêt : `fermer()` (transport d'abord) avant `Etat.fermer()` ;
 //   « Se déconnecter » (account/persist.ts, `effacer`) les fait dans cet ordre avant d'effacer.
 // SECRETS : `S_conv` (coffre, moteur) et le clair des envois (état chiffré), jamais journalisés.
-import { CompteError, type Net } from "../account/api";
+import type { Net } from "../account/api";
 import type { Coffre, CoffrePrive } from "../account/vaults";
 import type { Conversation, IdentiteCompte, Minuteur4, MoteurContacts, Recu } from "../contacts/moteur";
 import { loadSalonEngine, type SalonEngine } from "../salon/engine";
-import * as api from "./api";
 import { echeance, echu, purgerClairs, type ConvGardee, type Envoi, type Etat } from "./etat";
 import { ouvrirTransport, type EtatEnvoi, type Signal } from "./transport";
 
@@ -125,8 +124,6 @@ const unhex = (s: string) => new Uint8Array(s.match(/../g)!.map((x) => parseInt(
 const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const tirerId = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 const code = (e: unknown) => (e instanceof Error ? e.message : "");
-/** Point de reprise gardé, `absent` (boîte connue, aucun point encore) ou `inconnue` (boîte effacée). */
-type Point = { epoque: number; point: Uint8Array } | "absent" | "inconnue";
 
 /** Coffre avec la conversation (`ik`, `S_conv`, hex), qui remplace celle du même `ik`. */
 export function avecConversation(p: CoffrePrive, ik: string, sConv: string): CoffrePrive {
@@ -354,14 +351,15 @@ export async function ouvrirConversations(d: Deps) {
 
   /**
    * `f`, refaite (attente doublée jusqu'à 60 s, `ESSAIS` fois au plus : chaque essai dépense un
-   * jeton `demande`) tant que le réseau coupe et que la messagerie est ouverte.
+   * jeton `demande`) tant que le réseau coupe (ou que le serveur dit `limite` : à refaire) et que
+   * la messagerie est ouverte.
    */
   async function insister<T>(f: () => Promise<T>): Promise<T> {
     for (let essai = 1, attente = ATTENTE_MIN; ; essai++, attente = Math.min(attente * 2, ATTENTE_POINT)) {
       try {
         return await f();
       } catch (e) {
-        if (code(e) !== "reseau" || statut !== "ouverte" || essai === ESSAIS) throw e;
+        if ((code(e) !== "reseau" && code(e) !== "limite") || statut !== "ouverte" || essai === ESSAIS) throw e;
       }
       await dormir(attente);
       if (statut !== "ouverte") throw new Error(statut);
@@ -393,8 +391,8 @@ export async function ouvrirConversations(d: Deps) {
     } catch {
       return;
     }
-    api.poserPoint(d.net, g.ecriture, c.epoque(), p).catch((e: unknown) => {
-      if (e instanceof CompteError && e.code === "perime") return;
+    transport.poserPoint(g.ecriture, p).catch((e: unknown) => {
+      if (code(e) === "perime") return;
       points.set(
         boite,
         setTimeout(() => poserPoint(boite, Math.min(attente * 2, ATTENTE_POINT)), attente),
@@ -455,9 +453,6 @@ export async function ouvrirConversations(d: Deps) {
   /** Curseur seul écrit (trame refusée sans conversation lisible). */
   const curseurSeul = (boite: string, rang: number) => ecrire(boite, (g) => ({ ...g!, curseur: rang }));
 
-  /** La route HTTP ne distingue pas encore « pas de point » de « boîte inconnue » (tâche 7) : `absent`. */
-  const lirePoint = async (ecriture: Uint8Array): Promise<Point> => (await api.lirePoint(d.net, ecriture)) ?? "absent";
-
   /** Boîte oubliée ici : conversation libérée, point et transport arrêtés. */
   function lacher(boite: string) {
     oublier(boite);
@@ -501,7 +496,7 @@ export async function ouvrirConversations(d: Deps) {
       let debut = d.etat.conversations.get(boite)?.retourDepuis ?? null;
       for (let attente = ATTENTE_MIN, inconnues = 0; ; attente = Math.min(attente * 2, ATTENTE_RETOUR)) {
         if (statut !== "ouverte") throw new Error(statut);
-        const p = await lirePoint(ecriture).catch(() => null);
+        const p = await transport.lirePoint(ecriture).catch(() => null);
         if (p === "inconnue") inconnues++;
         else if (p !== null) inconnues = 0;
         if (typeof p === "object" && p !== null && p.epoque > apres) {
@@ -513,7 +508,7 @@ export async function ouvrirConversations(d: Deps) {
           }
           if (r) {
             try {
-              await api.creerBoite(d.net, ecriture, [r.conversation.lecture(), r.conversation.lectureAutre()]);
+              await transport.creer(ecriture, [r.conversation.lecture(), r.conversation.lectureAutre()]);
               break;
             } catch {
               r.conversation.free();
@@ -668,7 +663,10 @@ export async function ouvrirConversations(d: Deps) {
     });
   }
 
-  /** `fermeture` (4003, 4007) : comptée par le transport ; `envoi_refuse` : déjà gardé dans l'état (`refuses`). */
+  /**
+   * `fermeture` (4003, 4007) : comptée par le transport ; `envoi_refuse` : déjà gardé dans l'état
+   * (`refuses`) ; `trop_de_boites` : rien (pas une boîte inconnue, la conversation reste).
+   */
   async function signaler(s: Signal): Promise<void> {
     if (s.sorte === "autre_onglet") arreter("autre_onglet");
     else if (s.sorte === "refus") {
@@ -781,7 +779,7 @@ export async function ouvrirConversations(d: Deps) {
       const retirer = () => d.coffre.ecrire((p) => ({ ...p, conversations: p.conversations?.filter((x) => x.ik !== ik || x.sConv !== sConv) })).catch(() => undefined);
       try {
         await seq(boite, () => ecrire(boite, () => g));
-        await insister(() => avecJeton((j) => api.creerBoite(d.net, c.ecriture(), [c.lecture(), c.lectureAutre()], j)));
+        await insister(() => avecJeton((j) => transport.creer(c.ecriture(), [c.lecture(), c.lectureAutre()], j)));
       } catch (e) {
         await retirer();
         throw e;

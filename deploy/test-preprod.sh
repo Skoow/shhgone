@@ -25,7 +25,12 @@
 #      que soit Sec-Fetch-Mode ; avec le témoin : relayé ;
 #   7. aucun cache en préproduction : Cache-Control de l'amont (immutable) remplacé par no-store,
 #      une seule valeur ; sans préproduction (SHH_PREPROD absent), Cache-Control de l'amont
-#      inchangé, ni marqueur, /acces/<jeton> relayé comme tout chemin, aucun témoin posé.
+#      inchangé, ni marqueur, /acces/<jeton> relayé comme tout chemin, aucun témoin posé ;
+#   8. WebSocket anonymes jamais multiplexés (lot du 16 décembre, décision 14) : Caddy lancé avec
+#      le GODEBUG de compose.yaml n'annonce pas SETTINGS_ENABLE_CONNECT_PROTOCOL en HTTP/2 (RFC
+#      8441 ; cadre SETTINGS lu par python3) ; /api/boxes/ws et /api/directory/ws hors de
+#      HTTP/1.1 : 421 (règle commune à HTTP/2 et HTTP/3, essayée en HTTP/2 : curl n'a pas HTTP/3
+#      ici), en HTTP/1.1 : relayés ; /api/rooms/ws en HTTP/2 : relayé.
 # Pas prouvé ici : un vrai navigateur (WebAuthn, WebSocket du salon derrière la barrière : voir
 # README §15), le serveur Go réel derrière la barrière (test-proxy.sh le fait sans barrière).
 set -euo pipefail
@@ -104,7 +109,10 @@ http://:$p_echo {
 	file_server
 }
 EOF
-ce=(env -i PATH="$PATH" HOME="$work" XDG_CONFIG_HOME="$work/xdg")
+# GODEBUG du conteneur caddy (compose.yaml), une seule ligne attendue.
+godebug=$(sed -n 's/^      GODEBUG: //p' "$here/compose.yaml")
+[ "$(printf '%s\n' "$godebug" | wc -l)" = 1 ] && [ -n "$godebug" ] || die "GODEBUG de caddy illisible dans compose.yaml"
+ce=(env -i PATH="$PATH" HOME="$work" XDG_CONFIG_HOME="$work/xdg" GODEBUG="$godebug")
 lance() { # lance <nom> <port http> <port https> <variables…>
 	local n=$1 h=$2 s=$3
 	shift 3
@@ -245,6 +253,40 @@ check "production : /acces/<jeton> relayé comme tout chemin, aucun témoin pos�
 	bash -c "grep -q '^GET /acces/' '$work/b-prod2' && ! grep -qi '^set-cookie:' '$work/h-prod2'"
 check "production : X-Shh-Preprod retiré vers l'amont" bash -c "! curl -sS --noproxy '*' --cacert '$work/d-0/caddy/pki/authorities/local/root.crt' --resolve '$name:$p_https0:127.0.0.1' -H 'X-Shh-Preprod: $jeton' '$Q/' | grep -qiF x-shh-preprod"
 check "sorties de Caddy : aucune trace du jeton" bash -c "! grep -qF '$jeton' '$work'/c-*.log"
+
+# --- 8. WebSocket jamais multiplexé ------------------------------------------------------------------
+connect=$(python3 - 127.0.0.1 "$p_https0" "$name" "$work/d-0/caddy/pki/authorities/local/root.crt" <<'PY' 2>&1 || true
+import socket, ssl, sys
+hote, port, nom, ca = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+ctx = ssl.create_default_context(cafile=ca)
+ctx.set_alpn_protocols(["h2"])
+with socket.create_connection((hote, port), timeout=10) as s, ctx.wrap_socket(s, server_hostname=nom) as t:
+    if t.selected_alpn_protocol() != "h2":
+        sys.exit("pas de h2")
+    t.sendall(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00")
+    def lire(n):
+        b = b""
+        while len(b) < n:
+            x = t.recv(n - len(b))
+            if not x:
+                sys.exit("connexion fermée")
+            b += x
+        return b
+    e = lire(9)
+    corps = lire(int.from_bytes(e[:3], "big"))
+    if e[3] != 4:
+        sys.exit("premier cadre du serveur : %d, pas SETTINGS" % e[3])
+    r = {int.from_bytes(corps[i:i + 2], "big"): int.from_bytes(corps[i + 2:i + 6], "big") for i in range(0, len(corps), 6)}
+    print(r.get(8, 0))
+PY
+)
+check "HTTP/2 : SETTINGS_ENABLE_CONNECT_PROTOCOL absent ou 0 (GODEBUG=$godebug ; lu : $connect)" test "$connect" = 0
+for ch in /api/boxes/ws /api/directory/ws; do
+	check "$ch en HTTP/2 : 421" test "$(code c0 --http2 "$Q$ch")" = 421
+	check "$ch en HTTP/1.1 : relayé (200)" test "$(code c0 --http1.1 "$Q$ch")" = 200
+done
+check "/api/rooms/ws en HTTP/2 : relayé (200)" test "$(code c0 --http2 "$Q/api/rooms/ws")" = 200
+check "/API/BOXES/WS en HTTP/2 (casse) : 421" test "$(code c0 --http2 "$Q/API/BOXES/WS")" = 421
 
 echo
 if [ "$fails" -eq 0 ]; then

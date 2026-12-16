@@ -1,9 +1,9 @@
-// Boîtes simulées, pour les tests seulement : routes HTTP (POST /api/boxes, PUT /api/boxes/point,
-// POST /api/boxes/point/read) et WebSocket (GET /api/boxes/ws), mêmes formes et mêmes règles que
-// server/internal/boites (boîte tirée du jeton d'écriture, lecteurs gardés par empreinte, rattrapage
-// depuis max(curseur du lecteur, depuis), trou au rattrapage et en direct, dépôt rejoué reconnu tant
-// que sa dernière trame est gardée, acquittement borné au dernier rang, trames lues par tous
-// effacées, point de plus haute époque). Un message par code, dans `recevoir`.
+// Boîtes simulées, pour les tests seulement : WebSocket des boîtes (GET /api/boxes/ws), mêmes formes
+// et mêmes règles que server/internal/boites (boîte tirée du jeton d'écriture, lecteurs gardés par
+// empreinte, rattrapage depuis max(curseur du lecteur, depuis), trou au rattrapage et en direct,
+// dépôt rejoué reconnu tant que sa dernière trame est gardée, acquittement borné au dernier rang,
+// trames lues par tous effacées, création, point de plus haute époque lue dans le point ;
+// abonnement en double ou message mal formé : fermeture 4003). Un message par code, dans `recevoir`.
 // Messages remis dans l'ordre par des microtâches (horloge simulée de vitest comprise).
 import { createHash } from "node:crypto";
 
@@ -22,8 +22,9 @@ const u64 = (n: number) => {
 };
 const lireU64 = (b: Uint8Array, o: number) => Number(new DataView(b.buffer, b.byteOffset).getBigUint64(o));
 const cat = (...p: (Uint8Array | number[])[]) => Uint8Array.from(p.flatMap((x) => [...x])) as Bytes;
-const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
-const unb64 = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
+const POINT = 65536;
+export type Requete = "creer" | "poser_point" | "lire_point";
+export type Retenue = "attente" | "echec" | "pleine";
 
 /** Boîte (hex) et empreinte `v` du jeton d'écriture. */
 export function boiteDe(ecriture: Uint8Array): { boite: string; v: string } {
@@ -36,8 +37,8 @@ export class FauxBoites {
   readonly boites = new Map<string, Boite>();
   /** Dépôts reçus (boîte, nombre de trames), dans l'ordre. */
   readonly depots: { boite: string; trames: Uint8Array[] }[] = [];
-  /** Requêtes HTTP des boîtes (méthode et route). */
-  readonly requetes: string[] = [];
+  /** Requêtes 0x05 à 0x07 reçues, dans l'ordre. */
+  readonly requetes: Requete[] = [];
   /** Trames rangées et accusées, mais pas remises en direct (l'écho arrive au prochain abonnement). */
   sansEcho = false;
   /** Dépôts perdus en route : ni rangés ni accusés. */
@@ -51,6 +52,24 @@ export class FauxBoites {
   /** Jeton `demande` accepté (dépensé) ; par défaut, tout jeton non vide. */
   depenser: (jeton: string) => boolean = (j) => j !== "";
   private readonly connexions = new Set<Cnx>();
+  private readonly retenues = new Map<Requete, { mode: Retenue; porte: Promise<void>; r: { vues: number } }>();
+
+  /**
+   * Requêtes `sorte` retenues jusqu'à `lacher()` : `attente` (réponse différée), `echec` (connexion
+   * coupée en 1006, comme le réseau), `pleine` (refus 0x83 code 2) ; la requête n'est pas traitée.
+   */
+  retenir(sorte: Requete, mode: Retenue) {
+    let ouvrir!: () => void;
+    const r = {
+      vues: 0,
+      lacher: () => {
+        this.retenues.delete(sorte);
+        ouvrir();
+      },
+    };
+    this.retenues.set(sorte, { mode, porte: new Promise<void>((o) => (ouvrir = o)), r });
+    return r;
+  }
 
   /** Trames effacées par l'âge (rétention de 30 jours) : `trou` au rang le plus haut ; 0x86 au prochain dépôt remis en direct à qui ne les a pas eues. */
   purger(boite: string): void {
@@ -93,43 +112,51 @@ export class FauxBoites {
     for (const r of x.trames.keys()) if (r <= min) x.trames.delete(r);
   }
 
-  /** Réponse d'une route des boîtes (`route` après /api/), sinon null. */
-  http(route: string, init: RequestInit): Response | null {
-    if (!route.startsWith("boxes")) return null;
-    this.requetes.push(`${init.method} ${route}`);
-    const ok = (o: unknown) => new Response(JSON.stringify(o), { status: 200 });
-    const non = (status: number, error: string) => new Response(JSON.stringify({ error }), { status });
-    if (route === "boxes") {
-      const b = JSON.parse(init.body as string) as { ecriture: string; lecteurs: string[]; jeton?: string };
-      const { boite, v } = boiteDe(unb64(b.ecriture));
-      let x = this.boites.get(boite);
-      if (x === undefined) {
-        if (b.jeton === undefined || !this.depenser(b.jeton)) return non(403, "jeton");
-        x = { v, trames: new Map(), rang: 0, trou: 0, lecteurs: new Map(), point: null, depots: new Map() };
-        this.boites.set(boite, x);
-      }
-      const ls = b.lecteurs.map((l) => lecteur(unb64(l)));
-      for (const l of [...x.lecteurs.keys()]) if (!ls.includes(l)) x.lecteurs.delete(l);
-      for (const l of ls) if (!x.lecteurs.has(l)) x.lecteurs.set(l, x.rang);
-      this.effacerLus(x);
-      return ok({ boite: b64(Buffer.from(boite, "hex")) });
+  /** Boîte du jeton créée (contre `jeton`, base64url, comme les autres routes) ou lecteurs remplacés ; null : jeton refusé. */
+  creer(ecriture: Uint8Array, lecteurs: Uint8Array[], jeton: string): string | null {
+    const { boite, v } = boiteDe(ecriture);
+    let x = this.boites.get(boite);
+    if (x === undefined) {
+      if (!this.depenser(jeton)) return null;
+      x = { v, trames: new Map(), rang: 0, trou: 0, lecteurs: new Map(), point: null, depots: new Map() };
+      this.boites.set(boite, x);
     }
-    if (route === "boxes/point") {
-      const c = new Uint8Array(init.body as Uint8Array);
-      const x = this.boites.get(boiteDe(c.subarray(0, 32)).boite);
-      if (x === undefined) return non(404, "not_found");
-      const epoque = lireU64(c, 32);
-      if (c.length !== 40 + 65536) return non(400, "bad_request");
-      if (x.point !== null && epoque <= x.point.epoque) return non(409, "perime");
-      x.point = { epoque, point: c.slice(40) };
-      return ok({});
+    const ls = lecteurs.map(lecteur);
+    for (const l of [...x.lecteurs.keys()]) if (!ls.includes(l)) x.lecteurs.delete(l);
+    for (const l of ls) if (!x.lecteurs.has(l)) x.lecteurs.set(l, x.rang);
+    this.effacerLus(x);
+    return boite;
+  }
+
+  /** Réponse à une requête 0x05 à 0x07 : 0x87 (données) ou 0x83 (code). */
+  private repondre(m: Uint8Array): Uint8Array | null {
+    const id = m.subarray(1, 17);
+    const ecr = m.subarray(17, 49);
+    const res = (d: Uint8Array | number[] = []) => cat([0x87], id, d);
+    const refus = (code: number) => cat([0x83], id, [code]);
+    if (m[0] === 0x05) {
+      const n = m[49]!;
+      const o = 50 + n * 32;
+      if (m.length < o + 2 || m.length !== o + 2 + ((m[o]! << 8) | m[o + 1]!)) return null;
+      if (n === 0 || n > 200) return refus(8);
+      const boite = this.creer(ecr, Array.from({ length: n }, (_, i) => m.subarray(50 + i * 32, 82 + i * 32)), Buffer.from(m.subarray(o + 2)).toString("base64url"));
+      return boite === null ? refus(5) : res(Buffer.from(boite, "hex"));
     }
-    if (route === "boxes/point/read") {
-      const x = this.boites.get(boiteDe(unb64((JSON.parse(init.body as string) as { ecriture: string }).ecriture)).boite);
-      if (x?.point == null) return non(404, "not_found");
-      return new Response(cat(u64(x.point.epoque), x.point.point), { status: 200 });
+    const x = this.boites.get(boiteDe(ecr).boite);
+    if (m[0] === 0x06) {
+      if (m.length !== 49 + POINT) return null;
+      const p = m.slice(49);
+      if (x === undefined) return refus(1);
+      if (Buffer.from(p.subarray(0, 4)).toString() !== "SHP1") return refus(8);
+      const epoque = lireU64(p, 4);
+      if (x.point !== null && epoque <= x.point.epoque) return refus(6);
+      if (this.pleine && x.point === null) return refus(2);
+      x.point = { epoque, point: p };
+      return res();
     }
-    return non(404, "not_found");
+    if (m.length !== 49) return null;
+    if (x === undefined) return refus(1);
+    return x.point === null ? refus(7) : res(x.point.point);
   }
 
   /** Classe à poser comme WebSocket global (vi.stubGlobal). */
@@ -172,7 +199,21 @@ export class FauxBoites {
   }
 
   private recevoir(c: Cnx, m: Uint8Array) {
-    if (m[0] === 0x01) {
+    if (m[0] === 0x05 || m[0] === 0x06 || m[0] === 0x07) {
+      const sorte = (["creer", "poser_point", "lire_point"] as const)[m[0] - 5]!;
+      this.requetes.push(sorte);
+      const r = this.retenues.get(sorte);
+      if (r !== undefined) r.r.vues++;
+      if (r?.mode === "echec") return c.fermer(1006);
+      if (r?.mode === "pleine") return c.envoyer(cat([0x83], m.subarray(1, 17), [2]));
+      const repondre = () => {
+        const x = this.repondre(m);
+        if (x === null) c.fermer(4003);
+        else c.envoyer(x);
+      };
+      if (r === undefined) repondre();
+      else void r.porte.then(repondre);
+    } else if (m[0] === 0x01) {
       const n = (m[1]! << 8) | m[2]!;
       for (let i = 0; i < n; i++) {
         const o = 3 + i * 56;
@@ -184,7 +225,7 @@ export class FauxBoites {
           c.envoyer(cat([0x84], id));
           continue;
         }
-        if (c.abos.has(boite)) throw new Error("abonnement_en_double");
+        if (c.abos.has(boite)) return c.fermer(4003);
         const depuis = Math.max(x.lecteurs.get(l)!, Math.min(lireU64(m, o + 48), x.rang));
         if (depuis < x.trou) c.envoyer(cat([0x86], id));
         for (const [r, t] of [...x.trames].sort((a, b) => a[0] - b[0])) if (r > depuis) c.envoyer(cat([0x81], id, u64(r), t));
@@ -195,8 +236,8 @@ export class FauxBoites {
       if (this.perdreDepots) return;
       const id = m.subarray(1, 17);
       const k = m[49]!;
+      if (k < 1 || k > 16 || m.length !== 50 + k * TRAME) return c.fermer(4003);
       const trames = Array.from({ length: k }, (_, i) => m.slice(50 + i * TRAME, 50 + (i + 1) * TRAME));
-      if (m.length !== 50 + k * TRAME) throw new Error("depot_invalide");
       const { boite, v } = boiteDe(m.subarray(17, 49));
       const x = this.boites.get(boite);
       if (x === undefined || x.v !== v) return c.envoyer(cat([0x83], id, [1]));

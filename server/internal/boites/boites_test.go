@@ -36,7 +36,7 @@ type banc struct {
 	depenses []string
 }
 
-var errJeton = errors.New("jeton")
+var errJeton = ErrJeton
 
 func nouveauBanc(t testing.TB) *banc {
 	t.Helper()

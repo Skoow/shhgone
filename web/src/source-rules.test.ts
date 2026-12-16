@@ -286,10 +286,10 @@ describe("règles de sources", () => {
     const etat = files.find((f) => f.rel === "messagerie/etat.ts")!;
     expect([...etat.text.matchAll(RE_ACCOUNT)].map((m) => m[1])).toEqual(["persist"]);
     expect(etat.text).toMatch(/import \{ ecrireMessagerie, effacerMessagerie, inscrireAvantEffacer, lireMessagerie \} from "\.\.\/account\/persist";/);
-    // Exception écrite (messagerie, 15 décembre ; plan du transport, tâche 9) : les routes et la
-    // connexion des boîtes (messagerie/api.ts, messagerie/transport.ts) reprennent les erreurs et le
-    // Net de account/api.ts, comme contacts/ ; rien d'autre du compte.
-    const reseau = ["messagerie/api.ts", "messagerie/transport.ts"];
+    // Exception écrite (messagerie, 15 décembre ; plan du transport, tâche 9) : la connexion des
+    // boîtes (messagerie/transport.ts) reprend le Net de account/api.ts, comme contacts/ ; rien
+    // d'autre du compte.
+    const reseau = ["messagerie/transport.ts"];
     for (const rel of reseau) expect([...files.find((f) => f.rel === rel)!.text.matchAll(RE_ACCOUNT)].map((m) => m[1]), rel).toEqual(["api"]);
     // Exception écrite (messagerie, 15 décembre ; plan du transport, tâche 10) : les conversations
     // (messagerie/conversations.ts), ouvertes par contacts/, reprennent comme lui le Net de
@@ -305,11 +305,14 @@ describe("règles de sources", () => {
   });
   // Spec §41.4 : exception écrite, l'octroi d'ouverture de l'onglet (session/open-grant.ts),
   // et plus tard le salon (chat/session.ts, §39.13.3). Nulle part ailleurs.
-  // Messagerie (plan du transport, tâche 9) : requêtes seulement dans messagerie/api.ts, WebSocket
-  // seulement dans messagerie/transport.ts, aucun stockage navigateur (l'état passe par
+  // Messagerie (plan du transport, tâche 9 ; lot du 16 décembre, tâche 7) : aucune requête HTTP,
+  // tout passe par le WebSocket de messagerie/transport.ts (création et point compris) ; aucune
+  // requête HTTP vers /api/boxes nulle part ; aucun stockage navigateur (l'état passe par
   // account/persist.ts, messagerie/etat.ts).
-  it("messagerie : fetch seulement dans messagerie/api.ts, WebSocket seulement dans messagerie/transport.ts, aucun stockage navigateur", () => {
-    expect(offenders(/\bfetch\b|XMLHttpRequest|sendBeacon|EventSource/, (r) => r.startsWith("messagerie/") && r !== "messagerie/api.ts")).toEqual([]);
+  it("messagerie : aucun fetch, WebSocket seulement dans messagerie/transport.ts, aucune requête HTTP vers /api/boxes, aucun stockage navigateur", () => {
+    expect(offenders(/\bfetch\b|XMLHttpRequest|sendBeacon|EventSource/, (r) => r.startsWith("messagerie/"))).toEqual([]);
+    expect(offenders(/\/api\/boxes(?!\/ws\b)/, () => true)).toEqual([]);
+    expect(files.filter((f) => f.text.includes("/api/boxes/ws")).map((f) => f.rel)).toEqual(["messagerie/transport.ts"]);
     expect(offenders(/\bWebSocket\b/, (r) => r.startsWith("messagerie/") && !webSocketPermis(r))).toEqual([]);
     expect(offenders(/localStorage|sessionStorage|indexedDB|document\.cookie/, (r) => r.startsWith("messagerie/"))).toEqual([]);
   });
@@ -486,7 +489,7 @@ describe("motifs des règles", () => {
 
   it("WebSocket : un autre fichier de messagerie/ (ou hors de salon/) est refusé", () => {
     for (const r of ["messagerie/transport.ts", "salon/client.ts", "salon/salon.svelte.ts"]) expect(webSocketPermis(r), r).toBe(true);
-    for (const r of ["messagerie/conversations.ts", "messagerie/api.ts", "messagerie/etat.ts", "contacts/contacts.ts", "app/messagerie/transport.ts"]) expect(webSocketPermis(r), r).toBe(false);
+    for (const r of ["messagerie/conversations.ts", "messagerie/etat.ts", "contacts/contacts.ts", "app/messagerie/transport.ts"]) expect(webSocketPermis(r), r).toBe(false);
     for (const r of ["messagerie/transport.ts", "salon/salon.svelte.ts"]) expect(newWebSocketPermis(r), r).toBe(true);
     for (const r of ["salon/client.ts", "messagerie/conversations.ts"]) expect(newWebSocketPermis(r), r).toBe(false);
   });

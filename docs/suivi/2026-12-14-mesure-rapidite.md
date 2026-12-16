@@ -445,3 +445,34 @@ rapide : le lot est lu dans l'ordre de l'index `trames_jour` au lieu d'un regrou
 table. `Purger/25000_echues` reste dominé par l'effacement (`secure_delete`) ; une transaction par lot
 de 10 000 au lieu d'une seule. Aucune route n'est ajoutée ; `PUT /api/boxes/point` rend en plus 507
 `boite_pleine` (retirée à la tâche 7).
+
+## 21. Lot de corrections du 16 décembre, tâche 7 : création et point par le WebSocket anonyme
+
+Les routes HTTP `POST /api/boxes`, `PUT /api/boxes/point` et `POST /api/boxes/point/read` sont
+retirées avec leurs bancs. La création (`0x05`), la pose (`0x06`) et la lecture (`0x07`) du point
+passent par le WebSocket des boîtes, résultat `0x87`, refus `0x83`. Bancs neufs : `BenchmarkCreerWS`
+et `BenchmarkPointWS` (`internal/api`, une connexion ouverte, une requête et sa réponse par tour).
+Ils remplacent les bancs de route, mesurés avant dans le même conteneur. Commandes :
+`go test ./internal/api/ -run '^$' -bench 'BenchmarkCreerWS|BenchmarkPointWS' -benchmem -count 3`
+et `go test ./internal/boites/ -run '^$' -bench . -benchmem -count 3`.
+
+| Opération | Avant (route HTTP) ns/op | Après (WebSocket) ns/op | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| Créer une boîte | 608 894 (`RouteCreer`) | 597 926 / 568 200 / 513 669 (`CreerWS`) | 23 010 → 6 780 | 317 → 144 |
+| Poser le point | 571 296 (`RoutePoint`) | 716 833 / 651 095 / 687 565 (`PointWS/poser`) | 163 258 → 227 833 | 181 → 185 |
+| Lire le point | 216 446 (`RouteLirePoint`) | 293 237 / 296 279 / 315 543 (`PointWS/lire`) | 220 402 → 357 859 | 152 → 161 |
+
+Créer : plus de JSON ni de base64, ≈ 3,4 fois moins d'octets alloués. Poser et lire le point : un
+message WebSocket est lu en entier (65 536 octets copiés une fois de plus qu'avec un corps HTTP lu en
+flux), et les octets comptés incluent le client du banc, dans le même processus, qui lit aussi la
+réponse entière. Le temps de la pose est dominé par la transaction SQLite. Les mesures d'avant sont
+d'un seul passage : l'écart de la pose est dans le bruit de la machine ; celui de la lecture
+(≈ + 80 µs) vient des copies de 64 Kio. C'est acceptable pour une lecture faite seulement au retour
+d'une conversation perdue (lenteur justifiée, aucune boucle).
+
+Paquet `boites` (service inchangé sauf `rattraper`, qui relit `trou` seulement quand le rattrapage
+est vide) : `Creer` 402 712 / 321 892 / 378 201 (avant 494 764), `PoserPoint` 284 355 / 282 641 /
+307 904 (avant 380 442), `LirePoint` 47 062 / 46 875 / 47 587 (avant 106 649), `Relais4/2` 526 920 /
+500 148 / 408 046 (avant 769 025), `Relais4/200` 564 843 / 515 885 / 589 641 (avant 1 005 244) ;
+allocations identiques (113, 52, 32, 124, 519). Les écarts des temps viennent de la charge de la
+machine au moment de la mesure d'avant (un seul passage), pas du code.

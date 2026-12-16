@@ -334,6 +334,10 @@ services:
     environment:
       SHH_DOMAIN: ${SHH_DOMAIN:?SHH_DOMAIN manquant (nom du site)}
       SHH_UPSTREAM: 172.30.53.2:8080
+      # WebSocket jamais multiplexé sur une connexion HTTP/2 (RFC 8441) : sinon celui des boîtes
+      # partagerait la connexion de la session. Déjà la valeur par défaut de Go 1.26, écrit pour
+      # qu'un autre Go ne la change pas ; contrôlé par test-preprod.sh (HTTP/3 : Caddyfile).
+      GODEBUG: http2xconnect=0
       # Barrière de préproduction (Caddyfile, README §15) : posées par deploy.sh et preprod.sh
       # (SHH_PREPROD de deploy/.env ; jeton lu dans /etc/shhdrop/preprod-jeton). « 0 » : aucune.
       SHH_PREPROD: "${SHH_PREPROD:-0}"

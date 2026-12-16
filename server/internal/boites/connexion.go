@@ -22,9 +22,8 @@ import (
 // Fermetures (code, une seule fois) : message invalide ou abonnement en double → 4003 ; plus de
 // MaxAbonnements abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, ou plus de priveMax réponses en
 // attente → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
-// messagerie.db → 1011. Aucune adresse n'est gardée ici : les limites de la connexion sont des
-// seaux sans clé (limits.AllowDepot, limits.AllowLu) et les octets du jour de son adresse, tenus
-// par le limiteur (limits.AllowDepotOctets).
+// messagerie.db → 1011. Aucune adresse n'est gardée ici : les limites de la connexion (Limites)
+// sont tenues par le limiteur.
 
 const (
 	fileMax       = 256
@@ -87,14 +86,23 @@ type connexion struct {
 	ecritDepuis atomic.Int64 // début de l'Ecrire en cours, ns depuis t0 + 1 ; 0 sinon
 }
 
-// Servir sert le WebSocket l jusqu'à sa fermeture ; depot et lu (limits.AllowDepot, AllowLu)
-// sont consultés avant chaque dépôt ou trame volatile (refus : 0x83 code 4) et chaque
-// acquittement (refus : ignoré, le suivant le couvre) ; octets (limits.AllowDepotOctets) prend
-// les octets d'un dépôt avant son écriture (refus : 0x83 code 2, renvoyé plus tard comme une
-// boîte pleine ; dépôt refusé ensuite : rendus). ctx annulé : 1001. Rend nil, ou errPanique si
-// une panique a été récupérée.
-func (s *Service) Servir(ctx context.Context, l Lien, depot func() bool, octets func(n int) (rendre func(), ok bool),
-	lu func() bool) (err error) {
+// Limites d'une connexion, consultées par son lecteur seul :
+//   - Depot (limits.AllowDepot) : avant chaque dépôt, trame volatile ou création (refus : 0x83
+//     code 4) ;
+//   - Octets (limits.AllowDepotOctets) : prend les octets d'un dépôt avant son écriture (refus :
+//     0x83 code 2, renvoyé plus tard comme une boîte pleine ; dépôt refusé ensuite : rendus) ;
+//   - Lu (limits.AllowLu) : avant chaque acquittement (refus : ignoré, le suivant le couvre) ;
+//   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point (refus : 0x83 code 4).
+type Limites struct {
+	Depot  func() bool
+	Octets func(n int) (rendre func(), ok bool)
+	Lu     func() bool
+	Point  func() bool
+}
+
+// Servir sert le WebSocket l jusqu'à sa fermeture, sous les limites lim. ctx annulé : 1001. Rend
+// nil, ou errPanique si une panique a été récupérée.
+func (s *Service) Servir(ctx context.Context, l Lien, lim Limites) (err error) {
 	cctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	c := &connexion{s: s, l: l, ctx: cctx, t0: time.Now(), abos: map[[16]byte]*abonnement{},
@@ -119,7 +127,7 @@ func (s *Service) Servir(ctx context.Context, l Lien, depot func() bool, octets 
 	}()
 	wg.Add(3)
 	go func() { defer wg.Done(); c.ecrivain() }()
-	go func() { defer wg.Done(); c.lecteur(depot, octets, lu) }()
+	go func() { defer wg.Done(); c.lecteur(lim) }()
 	go func() { defer wg.Done(); c.pingeur() }()
 	c.veiller(ctx)
 	return nil
@@ -239,7 +247,7 @@ func (c *connexion) pingeur() {
 }
 
 // lecteur : demandes du client jusqu'à la fermeture.
-func (c *connexion) lecteur(depot func() bool, octets func(int) (func(), bool), lu func() bool) {
+func (c *connexion) lecteur(lim Limites) {
 	defer c.recuperer()
 	for {
 		b, err := c.l.Lire(c.ctx)
@@ -257,7 +265,7 @@ func (c *connexion) lecteur(depot func() bool, octets func(int) (func(), bool), 
 			c.arreter(CodeInvalide)
 			return
 		}
-		if code := c.traiter(d, depot, octets, lu); code != 0 {
+		if code := c.traiter(d, lim); code != 0 {
 			c.arreter(code)
 			return
 		}
@@ -265,45 +273,72 @@ func (c *connexion) lecteur(depot func() bool, octets func(int) (func(), bool), 
 }
 
 // traiter : une demande ; rend le code de fermeture, ou 0.
-func (c *connexion) traiter(d Demande, depot func() bool, octets func(int) (func(), bool), lu func() bool) int {
+func (c *connexion) traiter(d Demande, lim Limites) int {
 	switch d.Type {
 	case DemAbonner:
 		return c.abonner(d.Abonnements)
 	case DemDeposer:
-		if !depot() {
-			return c.repondre(EnrRefusDe(d.Depot, RefusLimite))
+		if !lim.Depot() {
+			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		rendre, ok := octets(len(d.Trames) * TailleTrame)
+		rendre, ok := lim.Octets(len(d.Trames) * TailleTrame)
 		if !ok {
-			return c.repondre(EnrRefusDe(d.Depot, RefusPleine))
+			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
 		}
-		premier, err := c.s.deposerRelayer(d.Ecriture, d.Depot, d.Trames)
+		premier, err := c.s.deposerRelayer(d.Ecriture, d.Id, d.Trames)
 		if err != nil {
 			rendre()
-			return c.refuser(d.Depot, err)
+			return c.refuser(d.Id, err, RefusTrame)
 		}
-		return c.repondre(EnrAccuseDe(d.Depot, premier))
+		return c.repondre(EnrAccuseDe(d.Id, premier))
 	case DemVolatil:
-		if !depot() {
+		if !lim.Depot() {
 			return c.repondre(EnrRefusDe([16]byte{}, RefusLimite))
 		}
 		if err := c.s.relayerVolatil(d.Ecriture, d.Trames[0], c); err != nil {
-			return c.refuser([16]byte{}, err)
+			return c.refuser([16]byte{}, err, RefusTrame)
 		}
 	case DemLu:
-		if !lu() {
+		if !lim.Lu() {
 			return 0
 		}
 		// Lecteur inconnu (lecteurs remplacés entre-temps) : rien.
 		if err := c.s.Acquitter(d.Boite, d.Lecture, d.Rang); err != nil && !errors.Is(err, ErrBoite) {
 			return CodeInterne
 		}
+	case DemCreer:
+		if !lim.Depot() {
+			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
+		}
+		id, err := c.s.Creer(d.Ecriture, d.Lecteurs, d.Jeton)
+		if err != nil {
+			return c.refuser(d.Id, err, RefusRequete)
+		}
+		return c.repondre(EnrResultatDe(d.Id, id[:]))
+	case DemPoserPoint:
+		if !lim.Point() {
+			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
+		}
+		if err := c.s.PoserPoint(d.Ecriture, d.Point); err != nil {
+			return c.refuser(d.Id, err, RefusRequete)
+		}
+		return c.repondre(EnrResultatDe(d.Id, nil))
+	case DemLirePoint:
+		if !lim.Point() {
+			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
+		}
+		_, p, err := c.s.LirePoint(d.Ecriture)
+		if err != nil {
+			return c.refuser(d.Id, err, RefusRequete)
+		}
+		return c.repondre(EnrResultatDe(d.Id, p))
 	}
 	return 0
 }
 
-// refuser : 0x83 pour une erreur du dépôt ou du relais ; toute autre erreur ferme en 1011.
-func (c *connexion) refuser(id [16]byte, err error) int {
+// refuser : 0x83 pour une erreur du service (ErrRequete : code requete, propre à la demande) ;
+// toute autre erreur ferme en 1011.
+func (c *connexion) refuser(id [16]byte, err error, requete byte) int {
 	var code byte
 	switch {
 	case errors.Is(err, ErrBoite):
@@ -311,7 +346,15 @@ func (c *connexion) refuser(id [16]byte, err error) int {
 	case errors.Is(err, ErrPleine):
 		code = RefusPleine
 	case errors.Is(err, ErrRequete):
-		code = RefusTrame
+		code = requete
+	case errors.Is(err, ErrReessayer):
+		code = RefusLimite
+	case errors.Is(err, ErrJeton):
+		code = RefusJeton
+	case errors.Is(err, ErrPerime):
+		code = RefusPerime
+	case errors.Is(err, ErrPasDePoint):
+		code = RefusNoPoint
 	default:
 		return CodeInterne
 	}
@@ -464,8 +507,8 @@ func (c *connexion) prochain() ([][]byte, *abonnement) {
 }
 
 // rattraper : lot suivant de l'abonnement a (en rattrapage, premier de c.retard), précédé de
-// 0x86 si sa première trame n'est pas celle qui suit le curseur (effacées par l'âge depuis le lot
-// précédent). Lot complet : a passe en fin de c.retard (chaque boîte à son tour) ; sinon le lot
+// 0x86 si sa première trame n'est pas celle qui suit le curseur, ou, lot vide, si le trou de la
+// boîte dépasse le curseur (trames effacées par l'âge depuis le lot précédent). Lot complet : a passe en fin de c.retard (chaque boîte à son tour) ; sinon le lot
 // est relu sous le verrou de la tranche et, s'il n'est toujours pas complet, a passe au direct
 // dans la même section, suivi de 0x85 la première fois.
 func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
@@ -486,6 +529,15 @@ func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
 	lot := make([][]byte, 0, len(ts)+2)
 	if len(ts) > 0 && ts[0].Rang != a.curseur+1 {
 		lot = append(lot, enrBoite(EnrTrou, a.boite))
+	} else if len(ts) == 0 && direct {
+		trou, err := c.s.trou(a.boite)
+		if err != nil {
+			return nil, err
+		}
+		if a.curseur < trou {
+			a.curseur = trou
+			lot = append(lot, enrBoite(EnrTrou, a.boite))
+		}
 	}
 	for _, x := range ts {
 		lot = append(lot, EnrTrameDe(a.boite, x.Rang, x.Trame))

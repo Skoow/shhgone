@@ -214,7 +214,7 @@ func TestPoigneesReelles(t *testing.T) {
 	}
 }
 
-func attendre(t *testing.T, d time.Duration, ok func() bool) {
+func attendre(t testing.TB, d time.Duration, ok func() bool) {
 	t.Helper()
 	fin := time.Now().Add(d)
 	for !ok() {

@@ -1,4 +1,5 @@
 // Transport des boîtes (plan du transport, tâche 9) : faux WebSocket, horloge simulée, faux état.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConvGardee, Envoi, Etat } from "./etat";
 import { FauxBoites, boiteDe } from "./faux-boites.test-helper";
@@ -597,7 +598,7 @@ describe("messagerie/transport", () => {
     expect(lireU64(ws.de(0x01)[0]!, 3 + 48)).toBe(0);
   });
 
-  it("au-delà de 1 024 boîtes : les suivantes signalées refusées, la connexion reste (jamais de 4007)", async () => {
+  it("au-delà de 1 024 boîtes : les suivantes signalées « trop_de_boites », la connexion reste (jamais de 4007)", async () => {
     const boites = Array.from({ length: 1026 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j < 2 ? (i >> (8 * j)) & 0xff : 0x40)));
     const { t, signaux } = monter(boites.map((b) => conv([], 0, b)));
     for (const b of boites.slice(0, 1025)) t.abonner(hex(b), LECTURE, 0);
@@ -610,8 +611,8 @@ describe("messagerie/transport", () => {
     expect(FauxWs.tous).toHaveLength(1);
     expect(ws.de(0x01)).toHaveLength(16);
     expect(signaux).toEqual([
-      { sorte: "refus", boite: hex(boites[1024]!) },
-      { sorte: "refus", boite: hex(boites[1025]!) },
+      { sorte: "trop_de_boites", boite: hex(boites[1024]!) },
+      { sorte: "trop_de_boites", boite: hex(boites[1025]!) },
     ]);
   });
 
@@ -713,8 +714,186 @@ describe("messagerie/transport", () => {
   });
 });
 
+/** Identifiants de requête (16 octets) tirés dans l'ordre de `ids`. */
+function tirer(ids: Uint8Array[]) {
+  const file = [...ids];
+  return vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint8Array) => {
+    a.set(file.shift()!);
+    return a;
+  }) as never);
+}
+
+describe("messagerie/transport : création et point", () => {
+  it("creation_et_point_passent_par_le_websocket : 0x05 à 0x07 sur la connexion des boîtes, résolues par 0x87 ; no_point → absent, boîte inconnue → inconnue, coupure → reseau", async () => {
+    const ids = [1, 2, 3, 4, 5, 6].map((x) => octets(16, x));
+    tirer(ids);
+    const { t } = monter();
+    const L2 = octets(32, 0xd2);
+    const cree = t.creer(ECRITURE, [LECTURE, L2], octets(3, 0x4a));
+    const ws = dernier();
+    expect(ws.url).toBe("wss://shhgone.test/api/boxes/ws");
+    ws.ouvrir();
+    expect(ws.envoyes).toEqual([cat([0x05], ids[0]!, ECRITURE, [2], LECTURE, L2, [0, 3], octets(3, 0x4a))]);
+    ws.recoit(cat([0x87], octets(16, 9), BOITE));
+    ws.recoit(cat([0x87], ids[0]!, BOITE));
+    expect(await cree).toEqual(BOITE);
+    const point = cat(Buffer.from("SHP1"), u64(9), octets(65536 - 12, 0x50));
+    const pose = t.poserPoint(ECRITURE, point);
+    expect(ws.de(0x06)).toEqual([cat([0x06], ids[1]!, ECRITURE, point)]);
+    ws.recoit(cat([0x87], ids[1]!));
+    await expect(pose).resolves.toBeUndefined();
+    const lu = t.lirePoint(ECRITURE);
+    expect(ws.de(0x07)).toEqual([cat([0x07], ids[2]!, ECRITURE)]);
+    ws.recoit(cat([0x87], ids[2]!, point));
+    expect(await lu).toEqual({ epoque: 9, point });
+    const absent = t.lirePoint(ECRITURE);
+    ws.recoit(enRefus(hex(ids[3]!), 7));
+    expect(await absent).toBe("absent");
+    const inconnue = t.lirePoint(ECRITURE);
+    ws.recoit(enRefus(hex(ids[4]!), 1));
+    expect(await inconnue).toBe("inconnue");
+    const coupee = t.poserPoint(ECRITURE, point);
+    ws.coupe();
+    await expect(coupee).rejects.toThrow("reseau");
+    t.fermer();
+  });
+
+  it("refus d'une requête : code de la table commune ; résultat de taille fausse : reponse_invalide", async () => {
+    const ids = [1, 2, 3].map((x) => octets(16, x));
+    tirer(ids);
+    const { t } = monter();
+    const pose = t.poserPoint(ECRITURE, octets(65536, 0));
+    const ws = dernier();
+    ws.ouvrir();
+    ws.recoit(enRefus(hex(ids[0]!), 2));
+    await expect(pose).rejects.toThrow("boite_pleine");
+    const cree = t.creer(ECRITURE, [LECTURE], octets(2, 1));
+    ws.recoit(enRefus(hex(ids[1]!), 5));
+    await expect(cree).rejects.toThrow("jeton");
+    const lu = t.lirePoint(ECRITURE);
+    ws.recoit(cat([0x87], ids[2]!, octets(10, 0)));
+    await expect(lu).rejects.toThrow("reponse_invalide");
+    t.fermer();
+  });
+});
+
+type Vecteur = { label: string; type: number; champs: Record<string, string>; octets: string };
+const VECTEURS = JSON.parse(readFileSync(new URL("../../../engine/vectors/boites-ws-v1.json", import.meta.url), "utf8")) as {
+  codes: Record<string, number>;
+  client: Vecteur[];
+  serveur: Vecteur[];
+};
+
+describe("vecteurs_boites_ws_v1 : engine/vectors/boites-ws-v1.json (écrit par le serveur Go)", () => {
+  const v = (l: Vecteur[], label: string) => {
+    const m = l.find((x) => x.label === label)!;
+    const c = Object.fromEntries(Object.entries(m.champs).map(([k, x]) => [k, Uint8Array.from(Buffer.from(x, "hex"))]));
+    return { m: Uint8Array.from(Buffer.from(m.octets, "hex")), c, n: (k: string) => Number(m.champs[k]) };
+  };
+  const client = (label: string) => v(VECTEURS.client, label);
+  const serveur = (label: string) => v(VECTEURS.serveur, label);
+
+  it("table des codes de refus", () => {
+    expect(VECTEURS.codes).toEqual({ boite: 1, pleine: 2, trame: 3, limite: 4, jeton: 5, perime: 6, no_point: 7, requete: 8 });
+  });
+
+  it("abonner, déposer, lu : octets du client", async () => {
+    const ab = client("abonner, deux boîtes");
+    const dep = client("déposer, une trame");
+    const lu = client("lu");
+    expect(hex(lu.c.boite!)).toBe(hex(ab.c.boite_0!));
+    const ecr = { ...conv([], 0, ab.c.boite_0!), ecriture: dep.c.ecriture! };
+    const recevoir = vi.fn(async () => undefined);
+    const { t, et } = monter([ecr, conv([], 0, ab.c.boite_1!)], { recevoir });
+    t.abonner(hex(ab.c.boite_0!), ab.c.lecture_0!, ab.n("depuis_0"));
+    t.abonner(hex(ab.c.boite_1!), ab.c.lecture_1!, ab.n("depuis_1"));
+    const ws = dernier();
+    ws.ouvrir();
+    expect(ws.envoyes).toEqual([ab.m]);
+    ws.recoit(enBoite(0x85, ab.c.boite_0!));
+    await tick();
+    ws.recoit(enTrame(ab.c.boite_0!, lu.n("rang"), T1));
+    await tick();
+    expect(ws.de(0x03).at(-1)).toEqual(lu.m);
+    const id = hex(dep.c.id!);
+    await et.e.ecrire(hex(ab.c.boite_0!), (c) => ({ ...c!, envois: [envoi(id, [dep.c.trame_0!])] }));
+    await t.envoyer(hex(ab.c.boite_0!), id);
+    expect(ws.de(0x02)).toEqual([dep.m]);
+    t.fermer();
+  });
+
+  it("créer, remplacer les lecteurs, poser et lire le point : octets du client, résultats et refus du serveur", async () => {
+    const cr = client("créer contre un jeton");
+    const rl = client("remplacer les lecteurs");
+    const po = client("poser le point");
+    const li = client("lire le point");
+    tirer([cr, rl, po, li, li, li].map((x) => x.c.id!));
+    const { t } = monter();
+    const cree = t.creer(cr.c.ecriture!, [cr.c.lecture_0!, cr.c.lecture_1!], cr.c.jeton!);
+    const ws = dernier();
+    ws.ouvrir();
+    expect(ws.envoyes).toEqual([cr.m]);
+    const rc = serveur("résultat de créer");
+    ws.recoit(rc.m);
+    expect(await cree).toEqual(rc.c.donnees);
+    const remplace = t.creer(rl.c.ecriture!, [rl.c.lecture_0!]);
+    expect(ws.de(0x05)[1]).toEqual(rl.m);
+    ws.recoit(rc.m);
+    await remplace;
+    const pose = t.poserPoint(po.c.ecriture!, po.c.point!);
+    expect(ws.de(0x06)).toEqual([po.m]);
+    ws.recoit(serveur("résultat de poser le point").m);
+    await expect(pose).resolves.toBeUndefined();
+    const lu = t.lirePoint(li.c.ecriture!);
+    expect(ws.de(0x07)).toEqual([li.m]);
+    const rl2 = serveur("résultat de lire le point");
+    ws.recoit(rl2.m);
+    expect(await lu).toEqual({ epoque: lireU64(rl2.c.donnees!, 4), point: rl2.c.donnees });
+    const absent = t.lirePoint(li.c.ecriture!);
+    ws.recoit(serveur("refus, aucun point").m);
+    expect(await absent).toBe("absent");
+    const plein = t.lirePoint(li.c.ecriture!);
+    ws.recoit(serveur("refus, boîte pleine").m);
+    await expect(plein).rejects.toThrow("boite_pleine");
+    t.fermer();
+  });
+
+  it("trame, trame volatile, accusé, à jour, trou, abonnement refusé : lus du serveur", async () => {
+    const tr = serveur("trame");
+    const vol = serveur("trame volatile (rang 0)");
+    const B0 = tr.c.boite!;
+    const dep = client("déposer, une trame");
+    const id = hex(dep.c.id!);
+    const recus: number[] = [];
+    const { t, et, signaux } = monter([{ ...conv([], 0, B0), ecriture: dep.c.ecriture! }], {
+      recevoir: async (_b, rang) => {
+        recus.push(rang);
+      },
+    });
+    t.abonner(hex(B0), LECTURE, 0);
+    const ws = dernier();
+    ws.ouvrir();
+    ws.recoit(serveur("trou").m);
+    ws.recoit(serveur("à jour").m);
+    await tick();
+    ws.recoit(tr.m);
+    ws.recoit(vol.m);
+    await tick();
+    expect(recus).toEqual([tr.n("rang")]);
+    expect(signaux).toContainEqual({ sorte: "trou", boite: hex(B0) });
+    await et.e.ecrire(hex(B0), (c) => ({ ...c!, envois: [envoi(id, [dep.c.trame_0!])] }));
+    await t.envoyer(hex(B0), id);
+    ws.recoit(serveur("accusé").m);
+    await tick();
+    expect(et.e.conversations.get(hex(B0))!.envois).toEqual([]);
+    ws.recoit(serveur("abonnement refusé").m);
+    await tick();
+    expect(signaux).toContainEqual({ sorte: "refus", boite: hex(B0) });
+    t.fermer();
+  });
+});
+
 describe("faux serveur des boîtes : mêmes règles que boites.go", () => {
-  const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
   const L1 = octets(32, 0x11);
   const L2 = octets(32, 0x22);
 
@@ -722,7 +901,7 @@ describe("faux serveur des boîtes : mêmes règles que boites.go", () => {
   async function boite() {
     vi.useRealTimers();
     const srv = new FauxBoites();
-    srv.http("boxes", { method: "POST", body: JSON.stringify({ ecriture: b64(ECRITURE), lecteurs: [b64(L1), b64(L2)], jeton: "j" }) });
+    srv.creer(ECRITURE, [L1, L2], "j");
     const x = srv.boites.get(boiteDe(ECRITURE).boite)!;
     const recus: Uint8Array[] = [];
     const ws = new srv.WebSocket("wss://shhgone.test/api/boxes/ws");

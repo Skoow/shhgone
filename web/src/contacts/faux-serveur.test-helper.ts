@@ -98,9 +98,6 @@ export class FauxServeur {
     const session = this.comptes.get(h["X-Shh-Session"] ?? "");
     if (h["X-Shh-Session"] !== undefined) this.sessionsVues.push(route);
     if (typeof init.body === "string") this.corps.push(init.body);
-    // Routes des boîtes : leur propre liste (boites.requetes), hors du journal.
-    const boites = this.boites.http(route, init);
-    if (boites !== null) return boites;
     this.journal.push(`${init.method} ${route.replace(/^requests\/[^/]+/, "requests/B")}`);
     const ok = (o: Obj) => new Response(JSON.stringify(o), { status: 200, headers: { Date: new Date(this.maintenant).toUTCString() } });
     const non = (status: number, error: string) => new Response(JSON.stringify({ error }), { status });

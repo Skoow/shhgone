@@ -38,7 +38,6 @@
 // L'identité reste une graine du coffre passée au moteur à chaque appel (copie effacée dans le
 // module) : une poignée ne l'effacerait pas plus tôt, le coffre ouvert la garde en JavaScript.
 import type { Net } from "../account/api";
-import { CompteError } from "../account/api";
 import type { Coffre, CoffrePrive } from "../account/vaults";
 import { avecConversation, ouvrirConversations, type Deps as DepsMessagerie, type Messagerie } from "../messagerie/conversations";
 import type { Etat } from "../messagerie/etat";
@@ -191,7 +190,8 @@ export async function ouvrirContacts(d: Deps) {
     try {
       return await f(jetons[s].shift()!);
     } catch (e) {
-      if (e instanceof CompteError && e.code === "jeton") jetons[s].length = 0;
+      // Refus « jeton » d’une route HTTP (CompteError) ou du transport des boîtes.
+      if (e instanceof Error && e.message === "jeton") jetons[s].length = 0;
       throw e;
     }
   }

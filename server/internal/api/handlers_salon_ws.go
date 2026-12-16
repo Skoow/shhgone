@@ -78,12 +78,23 @@ func (a salonAPI) salonWS(w http.ResponseWriter, r *http.Request) {
 }
 
 // origineWS : hôte de l'origine publique (origineHote) si Origin est présent une seule fois et
-// égal à origin octet pour octet ; "" sinon (403 forbidden). Salon et boîtes.
+// égal à origin octet pour octet ; "" sinon (403 forbidden). Salon.
 func origineWS(r *http.Request, origin string) string {
 	if o := r.Header.Values("Origin"); len(o) != 1 || o[0] != origin {
 		return ""
 	}
 	return origineHote(origin)
+}
+
+// origineAnonyme : Origin des WebSocket anonymes (boîtes, annuaire). Absente : acceptée (apps, qui
+// n'en envoient pas) ; présente une seule fois et égale à origin octet pour octet : acceptée ;
+// autrement (autre site, en double) : refusée (403 forbidden). hote : l'hôte de l'origine publique
+// (origineHote), pour Accept.
+func origineAnonyme(r *http.Request, origin string) (hote string, ok bool) {
+	if o := r.Header.Values("Origin"); len(o) > 1 || len(o) == 1 && o[0] != origin {
+		return "", false
+	}
+	return origineHote(origin), true
 }
 
 // poigneeWS : poignée de main WebSocket (RFC 6455 §4.2.1) au moins aussi stricte que celle

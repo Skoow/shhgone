@@ -198,11 +198,9 @@ type Limiter struct {
 	// wh64, wh48 : webhooks de paiement de la minute (AllowWebhook), à part des requêtes.
 	wh64, wh48  map[string]int
 	bannirHeure int // global, aucune clé
-	// creerBoite, pointBoite : seaux des routes des boîtes (compte.go), vidés à minuit à Paris,
-	// pleins oubliés à chaque minute ; cnxBoites : WebSocket de boîtes ouverts, jamais vidée
-	// (chaque place est rendue à la fermeture).
-	creerBoite, pointBoite map[string]*seau
-	cnxBoites              map[string]int
+	// creerBoite, pointBoite, pointBoite48 : seaux des boîtes (compte.go), vidés à minuit à
+	// Paris, pleins oubliés à chaque minute.
+	creerBoite, pointBoite, pointBoite48 map[string]*seau
 	// depot64, depot48 : octets déposés dans les boîtes du jour (AllowDepotOctets).
 	depot64, depot48 map[string]int64
 	// bytes64Max, bytes48Max : octets utiles par jour (BytesPer64, BytesPer48), ramenés à
@@ -284,8 +282,7 @@ func (l *Limiter) octets(u upload) (m64, m48 map[string]int64, max64, max48 int6
 
 func New(now func() time.Time) *Limiter {
 	l := &Limiter{now: now, day: -1, minute: -1, hour: -1, bloc: make([]byte, 32),
-		bytes64Max: BytesPer64, bytes48Max: BytesPer48, seg64Max: SegmentsPerMin, seg48Max: SegmentsPer48Min,
-		cnxBoites: map[string]int{}}
+		bytes64Max: BytesPer64, bytes48Max: BytesPer48, seg64Max: SegmentsPerMin, seg48Max: SegmentsPer48Min}
 	if _, err := rand.Read(l.bloc); err != nil {
 		panic(err) // crypto/rand ne renvoie pas d'erreur sous Linux
 	}
@@ -355,7 +352,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.frame48 = map[string]int{}
 		l.insc64, l.insc48 = map[string]int{}, map[string]int{}
 		l.jetonsJour = map[string]int{}
-		l.creerBoite, l.pointBoite = map[string]*seau{}, map[string]*seau{}
+		l.creerBoite, l.pointBoite, l.pointBoite48 = map[string]*seau{}, map[string]*seau{}, map[string]*seau{}
 		l.depot64, l.depot48 = map[string]int64{}, map[string]int64{}
 		// Les envois gardés repartent dans les compteurs du jour sous leurs clés de la veille
 		// (aucune adresse n'est gardée : BeginUpload recalcule ces clés avec l.prev). Les
@@ -406,6 +403,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.wh64, l.wh48 = map[string]int{}, map[string]int{}
 		oublierPleins(l.creerBoite, now, CreerBoiteSeconde, CreerBoiteRafale)
 		oublierPleins(l.pointBoite, now, PointSeconde, PointRafale)
+		oublierPleins(l.pointBoite48, now, 3*PointSeconde, 3*PointRafale)
 	}
 }
 

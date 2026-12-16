@@ -228,6 +228,17 @@ www.{$SHH_DOMAIN} {
 		header Cache-Control no-store
 	}
 
+	# WebSocket anonymes (boîtes, annuaire) en HTTP/1.1 seulement, sur leur propre connexion :
+	# multiplexé sur la connexion HTTP/2 ou HTTP/3 de la session (RFC 8441, RFC 9220), il la
+	# relierait aux boîtes. HTTP/2 : Caddy n'annonce pas le WebSocket (GODEBUG=http2xconnect=0,
+	# compose.yaml). HTTP/3 : Caddy 2.11.9 (quic-go) l'annonce toujours, sans réglage pour le
+	# couper ; refusé ici (421 : à refaire sur une autre connexion). Contrôlé par test-preprod.sh.
+	@ws_multiplexe {
+		path /api/boxes/ws /api/directory/ws
+		not protocol http/1.1
+	}
+	respond @ws_multiplexe 421
+
 	# Barrière de préproduction (plus haut) : vide en production.
 	import barriere-{$SHH_PREPROD:0}
 

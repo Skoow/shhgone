@@ -44,7 +44,8 @@ func TestCreerBoiteSeau(t *testing.T) {
 	}
 }
 
-// PUT /api/boxes/point : 2 par seconde, rafale 120, par /64.
+// Point de reprise : 2 par seconde, rafale 120, par /64 ; trois fois plus par /48 (un refus du
+// /64 ne prend rien au /48).
 func TestPointSeau(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -52,6 +53,13 @@ func TestPointSeau(t *testing.T) {
 	seauEpuise(t, "point", PointRafale, func() bool { return l.AllowPoint(a) })
 	now = now.Add(time.Second)
 	seauEpuise(t, "point", PointSeconde, func() bool { return l.AllowPoint(a) })
+	n := 0
+	for i := 2; l.AllowPoint(ip(fmt.Sprintf("2001:db8:1:%x::1", i))); i++ {
+		n++
+	}
+	if n != 3*PointRafale {
+		t.Fatal("par /48 :", n)
+	}
 	if PointSeconde != 2 || PointRafale != 120 {
 		t.Fatal("bornes : 2 par seconde, rafale 120")
 	}
@@ -95,43 +103,37 @@ func TestDepotsParConnexion(t *testing.T) {
 	}
 }
 
-// 8 connexions de boîtes à la fois par /64 ; une rendue libère sa place (une seule fois) ; le
-// changement de jour ne libère rien des places prises.
-func TestConnexionsBoitesPar64(t *testing.T) {
-	now := t0
-	l := newLim(&now)
+// Connexions anonymes (boîtes, annuaire) : 500 par /64, et par /48 la part équitable de 10 000
+// places (1 250, sous les 1 500 voulus), à part des places du salon.
+func TestConnexionsAnonymesPlaces(t *testing.T) {
+	s := NewFairSlots(ConnexionsAnonymes, ConnexionsAnonymesPer64, ConnexionsAnonymesPer48)
 	var rendres []func()
-	for i := range ConnexionsBoitesPer64 {
-		r, ok := l.AllowConnexionBoites(ip(fmt.Sprintf("2001:db8:1:1::%x", i+1)))
-		if !ok {
-			t.Fatalf("connexion %d refusée", i+1)
+	for i := range ConnexionsAnonymesPer64 {
+		r, err := s.Acquire("a", "x")
+		if err != nil {
+			t.Fatalf("connexion %d refusée : %v", i+1, err)
 		}
 		rendres = append(rendres, r)
 	}
-	if _, ok := l.AllowConnexionBoites(ip("2001:db8:1:1::ff")); ok {
-		t.Fatal("9e connexion du /64 acceptée")
+	if _, err := s.Acquire("a", "x"); err != ErrTooMany {
+		t.Fatal("501e connexion du /64 :", err)
 	}
-	if r, ok := l.AllowConnexionBoites(ip("2001:db8:1:2::1")); !ok {
-		t.Fatal("autre /64 refusé")
-	} else {
-		r()
+	for _, k := range []string{"b", "c"} {
+		for range ConnexionsAnonymesPer64 {
+			if _, err := s.Acquire(k, "x"); err != nil && k == "b" {
+				t.Fatal(err)
+			}
+		}
+	}
+	if n := s.Len(); n != ConnexionsAnonymes/FairShare {
+		t.Fatal("par /48 :", n)
 	}
 	rendres[0]()
-	rendres[0]()
-	if _, ok := l.AllowConnexionBoites(ip("2001:db8:1:1::ff")); !ok {
-		t.Fatal("place rendue non reprise")
+	if _, err := s.Acquire("c", "x"); err != nil {
+		t.Fatal("place rendue non reprise :", err)
 	}
-	if _, ok := l.AllowConnexionBoites(ip("2001:db8:1:1::fe")); ok {
-		t.Fatal("rendre compté deux fois")
-	}
-	for _, r := range rendres[1:] {
-		r()
-	}
-	if len(l.cnxBoites) != 1 {
-		t.Fatal("places rendues gardées :", len(l.cnxBoites))
-	}
-	if ConnexionsBoitesPer64 != 8 {
-		t.Fatal("borne : 8")
+	if ConnexionsAnonymes != 10000 || ConnexionsAnonymesPer64 != 500 || ConnexionsAnonymesPer48 != 1500 {
+		t.Fatal("bornes : 10 000, 500, 1 500")
 	}
 }
 

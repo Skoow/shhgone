@@ -249,7 +249,10 @@ func BenchmarkRelais4(bm *testing.B) {
 			for _, l := range ls {
 				p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
 				fini := make(chan struct{})
-				go func() { b.s.Servir(context.Background(), p, toujours, libres, toujours); close(fini) }()
+				go func() {
+					b.s.Servir(context.Background(), p, Limites{toujours, libres, toujours, toujours})
+					close(fini)
+				}()
 				bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })
 				p.entree <- msgAbonner(Abonnement{Boite: id, Lecture: l})
 			}

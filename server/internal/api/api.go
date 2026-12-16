@@ -259,6 +259,9 @@ type server struct {
 	watchSlots  *limits.Slots // surveillances tenues des destinataires (GET /api/shares/watch)
 	manageSlots *limits.Slots // surveillances tenues de « Mes partages » (POST /api/manage/watch)
 	wsSlots     *limits.Slots // WebSocket du salon ouverts
+	// connexionsAnonymes : WebSocket anonymes ouverts (boîtes, annuaire), à part des places du
+	// salon.
+	connexionsAnonymes *limits.Slots
 	// salons : gestionnaire du salon (nil : salon désactivé), pour validSegmentToken.
 	salons *salon.Manager
 	// wait : attente d'une surveillance (minuterie ; remplacée par les tests) ; stop la libère.
@@ -331,7 +334,9 @@ func newServerCap(svc *share.Service, sig *token.Signer, lim *limits.Limiter, ca
 		xfer: transfersFor(c), dlTTL: downloadTTL, watchSlots: limits.NewFairSlots(c.Watches, watchPer64, c.Watches),
 		manageSlots: limits.NewFairSlots(max(1, c.Watches/manageParts), watchPer64, max(1, c.Watches/manageParts)),
 		wsSlots:     limits.NewFairSlots(c.WebSockets, wsPer64, wsPer48),
-		wait:        timerWait, usage: &usage.Counters{}, latences: &usage.Latences{}}
+		connexionsAnonymes: limits.NewFairSlots(limits.ConnexionsAnonymes, limits.ConnexionsAnonymesPer64,
+			limits.ConnexionsAnonymesPer48),
+		wait: timerWait, usage: &usage.Counters{}, latences: &usage.Latences{}}
 	if svc != nil {
 		s.latences.Now = svc.Now
 	}
@@ -404,7 +409,7 @@ type Salons struct {
 	// Comptes : aucune route /api/directory/* (même 404 qu'une route inconnue).
 	Annuaire *annuaire.Service
 	// Boites : boîtes de conversation (SHH_COMPTES=1, messagerie.db) ; nil, ou sans Comptes :
-	// aucune route /api/boxes* (même 404 qu'une route inconnue).
+	// aucun WebSocket /api/boxes/ws (même 404 qu'une route inconnue).
 	Boites   *boites.Service
 	Paiement *paiement.Service
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
@@ -514,6 +519,23 @@ func (s *server) guard(next http.Handler) http.Handler {
 		// Derrière le proxy, seul Caddy (pair de confiance, avec X-Shh-Client-IP) doit parler
 		// au serveur : tout autre pair ou en-tête absent révèle une erreur de configuration.
 		if s.behindProxy && (!trusted || !proxied) {
+			writeErr(w, http.StatusInternalServerError, "internal")
+			return
+		}
+		// Corps au goutte-à-goutte (audit du 16 décembre, M1) : net/http lit et jette le corps
+		// qu'un gestionnaire n'a pas lu, jusqu'à ReadTimeout (300 s). Un GET ou un HEAD n'a pas de
+		// corps : refusé s'il en annonce un, connexion fermée aussitôt. Toute autre requête a
+		// jsonReadTimeout pour son corps ; les routes à gros corps repoussent l'échéance (lecture
+		// JSON selon le plafond, débit minimal des segments, webhook).
+		rc := http.NewResponseController(w)
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if r.ContentLength != 0 || len(r.TransferEncoding) > 0 {
+				_ = rc.SetReadDeadline(time.Now())
+				w.Header().Set("Connection", "close")
+				writeErr(w, http.StatusBadRequest, "bad_request")
+				return
+			}
+		} else if err := rc.SetReadDeadline(time.Now().Add(jsonReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			writeErr(w, http.StatusInternalServerError, "internal")
 			return
 		}
