@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Essai des WebSocket anonymes dans de vrais navigateurs à travers le Caddyfile de production (lot
-# de corrections du 16 décembre, tâche 7) : les WebSocket des boîtes et de l'annuaire ne doivent
+# Essai du WebSocket anonyme dans de vrais navigateurs à travers le Caddyfile de production (lot
+# de corrections du 16 décembre, tâche 7) : le WebSocket des boîtes ne doit
 # jamais partager la connexion HTTP/2 ou HTTP/3 de la page (décision 14). Sur la boucle locale :
 # le Caddyfile (plus les 2 lignes de l'autorité interne, comme test-preprod.sh) devant un amont
 # python3 qui répond aux WebSocket par un écho et note le protocole reçu par Caddy (en-tête de banc
@@ -13,8 +13,8 @@
 #
 # Ce qui est prouvé, pour chaque navigateur :
 #   1. page et fetch en HTTP/3 (QUIC forcé vers l'hôte de banc), GODEBUG de compose.yaml : les
-#      WebSocket de /api/boxes/ws, /api/directory/ws et /api/rooms/ws s'ouvrent et répondent ;
-#   2. même page sans la règle 421 du Caddyfile : les trois WebSocket arrivent quand même en
+#      WebSocket de /api/boxes/ws et /api/rooms/ws s'ouvrent et répondent ;
+#   2. même page sans la règle 421 du Caddyfile : les deux WebSocket arrivent quand même en
 #      HTTP/1.1 (le navigateur ne les multiplexe pas en HTTP/3, que Caddy annonce pourtant) ;
 #   3. page en HTTP/2 avec http2xconnect=1 (ce que GODEBUG coupe) : le navigateur multiplexe le
 #      WebSocket, reçoit 421 et ne réessaie pas ailleurs (échec) ; le salon passe en HTTP/2. D'où
@@ -135,7 +135,7 @@ const hote = new URL(origine).host;
       s.onerror = () => { clearTimeout(t); ok("erreur"); };
     });
     return { page: performance.getEntriesByType("navigation")[0].nextHopProtocol, fetch: performance.getEntriesByType("resource").at(-1).nextHopProtocol,
-      boites: await ws("/api/boxes/ws"), annuaire: await ws("/api/directory/ws"), salon: await ws("/api/rooms/ws") };
+      boites: await ws("/api/boxes/ws"), salon: await ws("/api/rooms/ws") };
   });
   r.version = b.version();
   console.log(JSON.stringify(r));
@@ -193,7 +193,7 @@ for nav in $navigateurs; do
 	r=$(essai "$nav" prod $((base + 2)) 1) || { ko "$nav : navigateur absent ou en échec"; continue; }
 	echo "$nav $(champ "$r" version)"
 	egal "$(champ "$r" page) $(champ "$r" fetch)" "h3 h3" "$nav : page et fetch en HTTP/3" "$nav : page et fetch en HTTP/3 ($r)"
-	for w in boites annuaire salon; do
+	for w in boites salon; do
 		egal "$(champ "$r" $w)" ouvert "$nav : WebSocket $w ouvert, écho reçu (configuration de production)" "$nav : WebSocket $w ($r)"
 	done
 	r=$(essai "$nav" sans421 $((base + 5)) 1) || { ko "$nav : essai sans la règle 421"; continue; }
@@ -201,13 +201,13 @@ for nav in $navigateurs; do
 		ko "$nav : sans la règle 421, page pas en HTTP/3 ($r) : rien de prouvé"
 		continue
 	fi
-	for c in /api/boxes/ws /api/directory/ws /api/rooms/ws; do
+	for c in /api/boxes/ws /api/rooms/ws; do
 		egal "$(recu sans421 $c)" HTTP/1.1 "$nav : sans la règle 421, page en HTTP/3, $c arrive en HTTP/1.1" \
 			"$nav : sans la règle 421, $c reçu en « $(recu sans421 $c) » ($r)"
 	done
 	r=$(essai "$nav" xconnect $((base + 8)) 0) || { ko "$nav : essai http2xconnect=1"; continue; }
-	egal "$(champ "$r" page) $(champ "$r" boites) $(champ "$r" annuaire) $(champ "$r" salon)" "h2 erreur erreur ouvert" \
-		"$nav : http2xconnect=1 : WebSocket multiplexé en HTTP/2, 421 non réessayé (boîtes et annuaire en échec), salon ouvert en $(recu xconnect /api/rooms/ws)" \
+	egal "$(champ "$r" page) $(champ "$r" boites) $(champ "$r" salon)" "h2 erreur ouvert" \
+		"$nav : http2xconnect=1 : WebSocket multiplexé en HTTP/2, 421 non réessayé (boîtes en échec), salon ouvert en $(recu xconnect /api/rooms/ws)" \
 		"$nav : http2xconnect=1 ($r ; salon reçu en $(recu xconnect /api/rooms/ws))"
 done
 

@@ -6,7 +6,7 @@
 // canonique) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
 // propriétaire du 14 décembre) ; aux autres niveaux, seulement p_empreinte et p_exact du compte ;
 // ni code, ni secret. Recherche, suggestions, jetons et clé par boîte (QR) : jetons.go,
-// recherche.go ; boîte de demandes : boites.go.
+// fenetre.go, recherche.go ; boîte de demandes : boites.go.
 package annuaire
 
 import (
@@ -62,12 +62,13 @@ type Config struct {
 // Service : écritures de l'annuaire d'un compte connecté, jetons anonymes et lectures sans
 // session.
 type Service struct {
-	db     *sql.DB
-	cles   compte.Cles
-	sig    Signataire
-	lim    *limits.Limiter
-	now    func() time.Time
-	jetons *jetons
+	db       *sql.DB
+	cles     compte.Cles
+	sig      Signataire
+	lim      *limits.Limiter
+	now      func() time.Time
+	jetons   *jetons
+	fenetres fenetres
 }
 
 // NewService : rien n'est lu ni écrit. Graine de l'annuaire nulle : refus (clé non dérivée).
@@ -80,7 +81,8 @@ func NewService(c Config) (*Service, error) {
 	}
 	sig := NouveauSignataire(c.Cles.Annuaire)
 	return &Service{db: c.DB, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
-		jetons: &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, places: paiement.NouvellesPlaces()}}, nil
+		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, places: paiement.NouvellesPlaces()},
+		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}}, nil
 }
 
 // Cle : clé publique Ed25519 qui signe les entrées (GET /api/directory/key).

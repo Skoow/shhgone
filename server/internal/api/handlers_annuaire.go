@@ -15,8 +15,9 @@ import (
 // l'étape 1, tâche 5), enregistrées seulement avec SHH_COMPTES=1 (sinon la 404 uniforme des
 // routes inconnues). JSON strict, sans `null` ; octets en base64url sans bourrage de longueur
 // exacte. Le pseudo affiché n'est que comparé aux empreintes du compte, jamais gardé ; l'entrée
-// signée est rendue, jamais gardée. Jetons anonymes émis au compte connecté ; recherche,
-// suggestions et clé par boîte (QR) sans session, contre un jeton (tâche 6) ; boîte de demandes
+// signée est rendue, jamais gardée. Jetons anonymes émis au compte connecté ; recherche et
+// suggestions sans session dans une fenêtre ouverte par un jeton (lot du 16 décembre, décision
+// 15), clé par boîte (QR, ou KeyPackage au moment d'envoyer) contre un jeton ; boîte de demandes
 // sans session (tâche 7) : dépôt contre un jeton, relevé et effacement par s_boite. Ces routes ne
 // lisent jamais X-Shh-Session (TestRechercheSansSession).
 
@@ -37,6 +38,7 @@ func (a annuaireAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/directory/keypackages", a.keyPackages)
 	mux.HandleFunc("GET /api/directory/token-keys", a.clesJetons)
 	mux.HandleFunc("POST /api/directory/tokens", a.jetons)
+	mux.HandleFunc("POST /api/directory/window", a.ouvrirFenetre)
 	mux.HandleFunc("POST /api/directory/search", a.rechercher)
 	mux.HandleFunc("POST /api/directory/suggest", a.suggerer)
 	mux.HandleFunc("POST /api/requests/{boite}/key", a.cleParBoite)
@@ -57,6 +59,8 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, annuaire.ErrJeton):
 		writeErr(w, http.StatusForbidden, "jeton")
+	case errors.Is(err, annuaire.ErrFenetre):
+		writeErr(w, http.StatusForbidden, "fenetre")
 	case errors.Is(err, annuaire.ErrPreuve):
 		writeErr(w, http.StatusForbidden, "preuve")
 	case errors.Is(err, paiement.ErrOccupe):
@@ -210,12 +214,13 @@ func (a annuaireAPI) clesJetons(w http.ResponseWriter, _ *http.Request) {
 	}{1, a.a.Emetteur(), out})
 }
 
-// maxJetonsJSON : 30 + 20 demandes de 259 octets (348 caractères base64url) et l'enveloppe.
-const maxJetonsJSON = 24 << 10
+// maxJetonsJSON : 100 + 150 demandes de 259 octets (348 caractères base64url, 351 avec
+// guillemets et virgule) et l'enveloppe.
+const maxJetonsJSON = 96 << 10
 
 // jetons : { recherche?: [TokenRequest], demande?: [TokenRequest] } → { recherche, demande }
-// (signatures aveugles, dans le même ordre) ; 30 de recherche et 20 de demande par compte et par
-// jour de Paris (429 jusqu'à minuit au-delà) ; 503 si les places de signature sont prises.
+// (signatures aveugles, dans le même ordre) ; 100 de recherche et 150 de demande par compte et
+// par jour de Paris (429 jusqu'à minuit au-delà) ; 503 si les places de signature sont prises.
 func (a annuaireAPI) jetons(w http.ResponseWriter, r *http.Request) {
 	c, err := sessionAnnuaire(a.c, r)
 	if err != nil {
@@ -275,7 +280,8 @@ func (a annuaireAPI) limiteConnexion(w http.ResponseWriter, r *http.Request) boo
 	return false
 }
 
-// repondreFiche : { trouve: false }, ou { trouve: true, ik, cle_demandes, cert_cle, boite, kp }.
+// repondreFiche : { trouve: false }, ou { trouve: true, ik, cle_demandes, cert_cle, boite, kp? }
+// (kp : clé par boîte seulement).
 func repondreFiche(w http.ResponseWriter, f *annuaire.Fiche, err error) {
 	if err != nil {
 		failAnnuaire(w, err)
@@ -293,46 +299,18 @@ func repondreFiche(w http.ResponseWriter, f *annuaire.Fiche, err error) {
 		CleDemandes string `json:"cle_demandes"`
 		CertCle     string `json:"cert_cle"`
 		Boite       string `json:"boite"`
-		KP          string `json:"kp"`
+		KP          string `json:"kp,omitempty"`
 	}{true, b64.EncodeToString(f.IK[:]), b64.EncodeToString(f.CleDemandes), b64.EncodeToString(f.CertCle[:]),
 		b64.EncodeToString(f.Boite[:]), b64.EncodeToString(f.KP)})
 }
 
-// rechercher (sans session) : { pseudo, code?, jeton } ; absent, « avec code » sans le bon code
-// et introuvable : la même réponse { trouve: false }, jeton dépensé.
-func (a annuaireAPI) rechercher(w http.ResponseWriter, r *http.Request) {
+// ouvrirFenetre (sans session) : { jeton } (jeton de recherche) → { fenetre } (16 octets, pour
+// 2 min de recherches et de suggestions) ; seule route de la recherche comptée par connexion.
+func (a annuaireAPI) ouvrirFenetre(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return
 	}
 	var b struct {
-		Pseudo string  `json:"pseudo"`
-		Code   *string `json:"code"`
-		Jeton  string  `json:"jeton"`
-	}
-	if err := lire(w, r, &b, maxJSON); err != nil {
-		failAnnuaire(w, err)
-		return
-	}
-	j, err := b64.DecodeString(b.Jeton)
-	if err != nil {
-		failAnnuaire(w, errBadRequest)
-		return
-	}
-	var code []byte
-	if b.Code != nil {
-		code = []byte(*b.Code)
-	}
-	f, err := a.a.Rechercher([]byte(b.Pseudo), code, j)
-	repondreFiche(w, f, err)
-}
-
-// suggerer (sans session) : { debut, jeton } → { pseudos } (5 au plus, comptes « trouvables »).
-func (a annuaireAPI) suggerer(w http.ResponseWriter, r *http.Request) {
-	if !a.limiteConnexion(w, r) {
-		return
-	}
-	var b struct {
-		Debut string `json:"debut"`
 		Jeton string `json:"jeton"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
@@ -344,7 +322,59 @@ func (a annuaireAPI) suggerer(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	p, err := a.a.Suggerer(b.Debut, j)
+	f, err := a.a.OuvrirFenetre(j)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Fenetre string `json:"fenetre"`
+	}{b64.EncodeToString(f[:])})
+}
+
+// rechercher (sans session) : { pseudo, code?, fenetre } ; absent, « avec code » sans le bon
+// code et introuvable : la même réponse { trouve: false } ; fenêtre échue ou épuisée : 403
+// fenetre.
+func (a annuaireAPI) rechercher(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Pseudo  string  `json:"pseudo"`
+		Code    *string `json:"code"`
+		Fenetre string  `json:"fenetre"`
+	}
+	if err := lire(w, r, &b, maxJSON); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	fen, err := secret(b.Fenetre, 16)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	var code []byte
+	if b.Code != nil {
+		code = []byte(*b.Code)
+	}
+	f, err := a.a.Rechercher([]byte(b.Pseudo), code, [16]byte(fen))
+	repondreFiche(w, f, err)
+}
+
+// suggerer (sans session) : { debut, fenetre } → { pseudos } (5 au plus, comptes
+// « trouvables ») ; fenêtre échue ou épuisée : 403 fenetre.
+func (a annuaireAPI) suggerer(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Debut   string `json:"debut"`
+		Fenetre string `json:"fenetre"`
+	}
+	if err := lire(w, r, &b, maxJSON); err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	fen, err := secret(b.Fenetre, 16)
+	if err != nil {
+		failAnnuaire(w, err)
+		return
+	}
+	p, err := a.a.Suggerer(b.Debut, [16]byte(fen))
 	if err != nil {
 		failAnnuaire(w, err)
 		return
@@ -354,8 +384,9 @@ func (a annuaireAPI) suggerer(w http.ResponseWriter, r *http.Request) {
 	}{p})
 }
 
-// cleParBoite (sans session, chemin du QR) : { jeton } (jeton de demande) → la réponse de
-// rechercher ; boîte inconnue : { trouve: false }, comme un pseudo absent.
+// cleParBoite (sans session ; QR, ou KeyPackage au moment d'envoyer une demande) : { jeton }
+// (jeton de demande) → la fiche et son KeyPackage ; boîte inconnue : { trouve: false }, comme un
+// pseudo absent.
 func (a annuaireAPI) cleParBoite(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return

@@ -4,7 +4,7 @@
 // écriture), boîtes des conversations (messagerie/faux-boites.test-helper.ts, WebSocket posé en
 // global à l'ouverture d'une page). Un journal commun range les écritures de coffre et les
 // requêtes, dans l'ordre.
-import { constants, createHash, createPrivateKey, generateKeyPairSync, privateDecrypt, sign } from "node:crypto";
+import { constants, createHash, createPrivateKey, generateKeyPairSync, privateDecrypt, randomBytes, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, vi } from "vitest";
 import { b64u, unb64u } from "../engine/pure";
@@ -39,6 +39,8 @@ export class FauxServeur {
   readonly annuaire = new Map<string, Fiche>();
   readonly depots = new Map<string, { n: number; blob: string; jour: number }[]>();
   readonly depenses = new Set<string>();
+  /** Fenêtres de recherche : échéance (heure du serveur) et requêtes restantes. */
+  readonly fenetres = new Map<string, { fin: number; suggestions: number; recherches: number; codes: number }>();
   readonly boites = new FauxBoites();
   /** Fiche rendue par la route du QR à la place de celle de la boîte (serveur menteur). */
   substitut: string | null = null;
@@ -88,8 +90,20 @@ export class FauxServeur {
     return kp!;
   }
 
-  private fiche(f: Fiche | undefined): Obj {
-    return f === undefined ? { trouve: false } : { trouve: true, ik: f.ik, cle_demandes: f.cle, cert_cle: f.cert, boite: f.boite, kp: this.kp(f) };
+  private fiche(f: Fiche | undefined, kp: boolean): Obj {
+    if (f === undefined) return { trouve: false };
+    const o: Obj = { trouve: true, ik: f.ik, cle_demandes: f.cle, cert_cle: f.cert, boite: f.boite };
+    if (kp) o.kp = this.kp(f);
+    return o;
+  }
+
+  /** Une requête de la fenêtre `id` (annuaire/fenetre.go) : ouverte, et `k` (et `codes`) pas épuisés. */
+  private prendre(id: unknown, k: "suggestions" | "recherches", code = false): boolean {
+    const w = this.fenetres.get(id as string);
+    if (w === undefined || this.maintenant >= w.fin || w[k] === 0 || (code && w.codes === 0)) return false;
+    w[k]--;
+    if (code) w.codes--;
+    return true;
   }
 
   private async repondre(url: string, init: RequestInit): Promise<Response> {
@@ -143,14 +157,20 @@ export class FauxServeur {
       const signer = (l: unknown) => (l as string[]).map((r) => b64u(new Uint8Array(privateDecrypt({ key: RSA, padding: constants.RSA_NO_PADDING }, unb64u(r).slice(3)))));
       return ok({ recherche: signer(b.recherche), demande: signer(b.demande) });
     }
-    if (route === "directory/search") {
+    if (route === "directory/window") {
       if (!this.jeton(b.jeton)) return non(403, "jeton");
+      const id = b64u(new Uint8Array(randomBytes(16)));
+      this.fenetres.set(id, { fin: this.maintenant + 120_000, suggestions: 60, recherches: 10, codes: 3 });
+      return ok({ fenetre: id });
+    }
+    if (route === "directory/search") {
+      if (!this.prendre(b.fenetre, "recherches", b.code !== undefined)) return non(403, "fenetre");
       const f = this.annuaire.get((b.pseudo as string).toLowerCase());
       const trouve = f !== undefined && (f.niveau === "trouvable" ? b.code === undefined : f.niveau === "code" && b.code === f.code);
-      return ok(this.fiche(trouve ? f : undefined));
+      return ok(this.fiche(trouve ? f : undefined, false));
     }
     if (route === "directory/suggest") {
-      if (!this.jeton(b.jeton)) return non(403, "jeton");
+      if (!this.prendre(b.fenetre, "suggestions")) return non(403, "fenetre");
       return ok({ pseudos: [...this.annuaire.values()].filter((f) => f.niveau === "trouvable" && f.pseudo.toLowerCase().startsWith(b.debut as string)).map((f) => f.pseudo) });
     }
     const m = /^requests\/([^/]+)(?:\/(key|read|ack))?$/.exec(route)!;
@@ -158,7 +178,7 @@ export class FauxServeur {
     const f = [...this.annuaire.values()].find((x) => x.boite === boite);
     if (m[2] === "key") {
       if (!this.jeton(b.jeton)) return non(403, "jeton");
-      return ok(this.fiche(this.substitut !== null ? this.ficheDe(this.substitut) : f));
+      return ok(this.fiche(this.substitut !== null ? this.ficheDe(this.substitut) : f, true));
     }
     if (m[2] === undefined) {
       if (!this.jeton(/^PrivateToken token=(.+)$/.exec(h.Authorization ?? "")?.[1])) return non(403, "jeton");

@@ -476,3 +476,24 @@ est vide) : `Creer` 402 712 / 321 892 / 378 201 (avant 494 764), `PoserPoint` 28
 500 148 / 408 046 (avant 769 025), `Relais4/200` 564 843 / 515 885 / 589 641 (avant 1 005 244) ;
 allocations identiques (113, 52, 32, 124, 519). Les écarts des temps viennent de la charge de la
 machine au moment de la mesure d'avant (un seul passage), pas du code.
+
+## 22. Lot de corrections du 16 décembre, tâche 8 : fenêtre de recherche, fiche sans KeyPackage
+
+Route neuve `POST /api/directory/window` (jeton de recherche vérifié et dépensé, identifiant de
+16 octets tiré, fenêtre gardée en mémoire 2 min) : banc `BenchmarkOuvrirFenetre`. `POST
+/api/directory/search` et `/suggest` ne vérifient plus de jeton : ils prennent une requête de la
+fenêtre (mémoire, un verrou), et la recherche ne lit plus de KeyPackage (ni jointure lue, ni
+transaction, ni effacement). La clé par boîte (`POST /api/requests/{boite}/key`) est inchangée. Même
+conteneur, avant puis après : `go test ./internal/annuaire/ -run '^$' -bench
+'BenchmarkRecherche|BenchmarkSuggerer|BenchmarkOuvrirFenetre' -benchmem -benchtime 2000x -count 3`.
+
+| Banc | Avant ns/op | Après ns/op | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| `Recherche` | 335 383 / 313 579 / 417 107 | 25 388 / 38 014 / 25 378 | 17 755 → 4 560 | 108 → 51 |
+| `Suggerer/1000` | 283 075 / 285 536 / 240 298 | 31 413 / 38 389 / 42 252 | 7 520 → 1 672 | 80 → 51 |
+| `Suggerer/aucune` | 389 754 / 385 418 / 365 595 | 168 606 / 167 795 / 111 885 | 7 231 → 1 384 | 68 → 39 |
+| `OuvrirFenetre` (neuf) | — | 229 728 / 214 202 / 212 461 | 6 002 | 30 |
+
+Le coût du jeton (vérification RSA, écriture de son empreinte) se paie une fois par fenêtre au lieu
+d'une fois par requête : une recherche complète (6 suggestions et la recherche exacte, par exemple)
+passe d'environ 2 ms à environ 0,45 ms de serveur. La lecture de la fiche n'écrit plus rien.

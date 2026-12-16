@@ -203,15 +203,16 @@ describe("transport de la messagerie de bout en bout", () => {
     await parler();
   });
 
-  it("rétrogradation : l'annuaire (réponse interceptée) sert pour D le KeyPackage 0x0001 du vecteur ; C refuse (suite_refusee), aucune boîte créée, aucun jeton dépensé", async () => {
+  it("rétrogradation : l'annuaire (réponse interceptée) sert pour D le KeyPackage 0x0001 du vecteur ; C refuse (suite_refusee), aucune boîte créée, rien déposé", async () => {
     const c = await ouvrir(await inscrire(n, W, n.origin, PSEUDO.c, { photo: null, appareil: "Appareil", passkey: "Passkey" }));
     // D a la clé d'identité du vecteur (graine_b) : le KeyPackage servi porte son certificat.
     const compteD = await inscrire(n, W, n.origin, PSEUDO.d, { photo: null, appareil: "Appareil", passkey: "Passkey" });
     const coffreD = await coffrePrive(n, W, compteD);
     await coffreD.ecrire((p) => ({ ...p, identite: VECTEUR.graine_b, boite: hex(alea(32)), qr: hex(alea(16)) }));
     await ouvrir(compteD, coffreD);
-    intercepter = async (chemin, corps, r) => {
-      if (chemin !== "/api/directory/search" || !corps.includes(`"${PSEUDO.d}"`)) return r;
+    intercepter = async (chemin, _, r) => {
+      // Seule clé par boîte de l'essai : celle de D, prise à l'envoi.
+      if (!/^\/api\/requests\/[^/]+\/key$/.test(chemin)) return r;
       const o = JSON.parse(await r.text()) as Record<string, unknown>;
       o.kp = b64u(new Uint8Array(Buffer.from(VECTEUR.key_package, "hex")));
       const h = new Headers(r.headers);
@@ -222,7 +223,6 @@ describe("transport de la messagerie de bout en bout", () => {
     try {
       const f = (await c.x.chercher(PSEUDO.d))!;
       expect(hex(f.ik)).toBe(VECTEUR.ik_b);
-      expect(hex(f.kp)).toBe(VECTEUR.key_package);
       await expect(c.x.envoyerDemande(f, "Bonjour")).rejects.toThrow(VECTEUR.erreur);
     } finally {
       intercepter = null;
@@ -230,8 +230,8 @@ describe("transport de la messagerie de bout en bout", () => {
     const apres = log.slice(debut);
     const routes = apres.map((r) => `${r.method} ${new URL(r.url).pathname}`);
     expect(routes).toContain("POST /api/directory/search");
-    expect(routes.filter((x) => /\/api\/boxes|\/api\/requests\//.test(x))).toEqual([]);
-    for (const r of apres.filter((x) => x.url.endsWith("/api/directory/tokens"))) expect(JSON.parse(r.body.toString("utf8")).demande).toEqual([]);
+    expect(routes.filter((x) => /\/api\/requests\/[^/]+\/key$/.test(x))).toHaveLength(1);
+    expect(routes.filter((x) => /\/api\/boxes|\/api\/requests\/[^/]+$/.test(x))).toEqual([]);
     expect(c.coffre.valeur.conversations ?? []).toEqual([]);
     expect([...c.etat.conversations.values()]).toEqual([]);
   });

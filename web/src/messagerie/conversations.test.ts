@@ -713,11 +713,11 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
       }
     }
     const lot0 = [...srv.ficheDe("bob").kps];
-    // Fiches servies sur le lot 0, demandes envoyées plus tard.
+    // Fiches avec KeyPackage (QR) servies sur le lot 0, demandes envoyées plus tard.
     const c = await compte(srv, "carole");
-    const fc = (await c.c.chercher("bob"))!;
+    const fc = (await c.c.chercherQr(b.c.monQr()))!;
     const e = await compte(srv, "emile");
-    const fe = (await e.c.chercher("bob"))!;
+    const fe = (await e.c.chercherQr(b.c.monQr()))!;
     await dixDecisions("u");
     const lot1 = srv.ficheDe("bob").kps;
     expect(lot1).toHaveLength(20);

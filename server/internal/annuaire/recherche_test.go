@@ -16,7 +16,6 @@ import (
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
 	"github.com/skoow/shhdrop/server/internal/compte"
-	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/store"
 	"modernc.org/sqlite"
@@ -139,30 +138,18 @@ func bancCompte(t *testing.T) *banc {
 	return bancSur(t, db)
 }
 
-// Absent, « avec code » cherché sans code ou avec un autre code, « introuvable », boîte inconnue :
-// même résultat (nil), même nombre de requêtes SQL, jeton dépensé à chaque fois.
+// Absent, « avec code » cherché sans code ou avec un autre code, « introuvable » : même résultat
+// (nil), même nombre de requêtes SQL ; boîte inconnue : nil, jeton de demande dépensé.
 func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 	b := bancCompte(t)
 	b.inscrit(t, "lea", AvecCode, "0042", 2)
 	b.inscrit(t, "bob", Introuvable, "", 2)
-	h := b.compte(t, "moi", false)
-	jr := b.jetonsDe(t, h, Recherche, 5)
-	jd := b.jetonsDe(t, h, Demande, 2)
-	var boite [16]byte
-	rand.Read(boite[:])
-	// Un jeton de chaque sorte dépensé hors mesure (clés de la veille lues une fois).
-	if f, err := b.a.Rechercher([]byte("personne"), nil, jr[4]); f != nil || err != nil {
-		t.Fatal(f, err)
-	}
-	if f, err := b.a.CleParBoite(boite, jd[1]); f != nil || err != nil {
-		t.Fatal(f, err)
-	}
+	f := b.fenetre(t)
 	cas := map[string]func() (*Fiche, error){
-		"absent":      func() (*Fiche, error) { return b.a.Rechercher([]byte("zoe"), nil, jr[0]) },
-		"sans code":   func() (*Fiche, error) { return b.a.Rechercher([]byte("lea"), nil, jr[1]) },
-		"autre code":  func() (*Fiche, error) { return b.a.Rechercher([]byte("lea"), []byte("0043"), jr[2]) },
-		"introuvable": func() (*Fiche, error) { return b.a.Rechercher([]byte("bob"), nil, jr[3]) },
-		"boîte":       func() (*Fiche, error) { return b.a.CleParBoite(boite, jd[0]) },
+		"absent":      func() (*Fiche, error) { return b.a.Rechercher([]byte("zoe"), nil, f) },
+		"sans code":   func() (*Fiche, error) { return b.a.Rechercher([]byte("lea"), nil, f) },
+		"autre code":  func() (*Fiche, error) { return b.a.Rechercher([]byte("lea"), []byte("0043"), f) },
+		"introuvable": func() (*Fiche, error) { return b.a.Rechercher([]byte("bob"), nil, f) },
 	}
 	n := map[string]int64{}
 	for nom, f := range cas {
@@ -178,13 +165,14 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 			t.Errorf("%s : %d requêtes, absent : %d", nom, x, n["absent"])
 		}
 	}
-	if got := b.compter(t, `SELECT count(*) FROM annuaire_depenses`); got != 7 {
-		t.Errorf("%d jetons dépensés, attendu 7", got)
+	var boite [16]byte
+	rand.Read(boite[:])
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 1)[0]
+	if r, err := b.a.CleParBoite(boite, j); r != nil || err != nil {
+		t.Fatal(r, err)
 	}
-	for _, j := range append(jr, jd...) {
-		if _, err := b.a.Rechercher([]byte("zoe"), nil, j); !errors.Is(err, ErrJeton) {
-			t.Error("jeton dépensé accepté de nouveau :", err)
-		}
+	if _, err := b.a.CleParBoite(boite, j); !errors.Is(err, ErrJeton) {
+		t.Fatal("jeton dépensé accepté de nouveau :", err)
 	}
 }
 
@@ -193,11 +181,11 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 func TestRechercheAvecCodeSansCodeAbsent(t *testing.T) {
 	b := nouveauBanc(t)
 	_, e, _ := b.inscrit(t, "Le-a", AvecCode, "0042", 2)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Recherche, 2)
-	if f, err := b.a.Rechercher([]byte("lea"), nil, j[0]); f != nil || err != nil {
+	w := b.fenetre(t)
+	if f, err := b.a.Rechercher([]byte("lea"), nil, w); f != nil || err != nil {
 		t.Fatal("sans code :", f, err)
 	}
-	f, err := b.a.Rechercher([]byte("LEA"), []byte("0042"), j[1])
+	f, err := b.a.Rechercher([]byte("LEA"), []byte("0042"), w)
 	if err != nil || f == nil || f.IK != e.IK || f.Boite != Boite(e.SBoite) || f.CertCle != e.CertCle || !bytes.Equal(f.CleDemandes, e.CleDemandes) {
 		t.Fatal("avec code :", f, err)
 	}
@@ -209,13 +197,13 @@ func TestJetonUneFois(t *testing.T) {
 	h := b.compte(t, "moi", false)
 	jr := b.jetonsDe(t, h, Recherche, 2)
 	jd := b.jetonsDe(t, h, Demande, 1)
-	if _, err := b.a.Rechercher([]byte("zoe"), nil, jr[0]); err != nil {
+	if _, err := b.a.OuvrirFenetre(jr[0]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.a.Rechercher([]byte("zoe"), nil, jr[0]); !errors.Is(err, ErrJeton) {
+	if _, err := b.a.OuvrirFenetre(jr[0]); !errors.Is(err, ErrJeton) {
 		t.Fatal("rejoué :", err)
 	}
-	if _, err := b.a.Rechercher([]byte("zoe"), nil, jd[0]); !errors.Is(err, ErrJeton) {
+	if _, err := b.a.OuvrirFenetre(jd[0]); !errors.Is(err, ErrJeton) {
 		t.Fatal("jeton de demande pour une recherche :", err)
 	}
 	if _, err := b.a.CleParBoite([16]byte{}, jr[1]); !errors.Is(err, ErrJeton) {
@@ -223,55 +211,20 @@ func TestJetonUneFois(t *testing.T) {
 	}
 	faux := bytes.Clone(jr[1])
 	faux[len(faux)-1] ^= 1
-	if _, err := b.a.Rechercher([]byte("zoe"), nil, faux); !errors.Is(err, ErrJeton) {
+	if _, err := b.a.OuvrirFenetre(faux); !errors.Is(err, ErrJeton) {
 		t.Fatal("signature fausse :", err)
 	}
-	// Forme fausse : refusée avant le jeton, qui reste.
-	if _, err := b.a.Rechercher([]byte("z"), nil, jr[1]); !errors.Is(err, ErrRequete) {
-		t.Fatal(err)
-	}
 	b.clk.Add(24 * time.Hour)
-	if _, err := b.a.Rechercher([]byte("zoe"), nil, jr[1]); err != nil {
+	if _, err := b.a.OuvrirFenetre(jr[1]); err != nil {
 		t.Fatal("lendemain :", err)
 	}
 	j := b.jetonsDe(t, h, Recherche, 1)
 	b.clk.Add(48 * time.Hour)
-	if _, err := b.a.Rechercher([]byte("zoe"), nil, j[0]); !errors.Is(err, ErrJeton) {
+	if _, err := b.a.OuvrirFenetre(j[0]); !errors.Is(err, ErrJeton) {
 		t.Fatal("surlendemain :", err)
 	}
 	if got := b.compter(t, `SELECT count(*) FROM annuaire_cles WHERE jour < ?`, b.clk.Now().Unix()/86400*86400-86400); got != 0 {
 		t.Errorf("%d clés anciennes gardées", got)
-	}
-}
-
-// 30 jetons de recherche et 20 de demande par compte et par jour de Paris, puis compte.ErrLimit
-// jusqu'à minuit ; une demande mal formée ne compte rien.
-func TestJetons30ParJour(t *testing.T) {
-	b := nouveauBanc(t)
-	h := b.compte(t, "moi", false)
-	b.jetonsDe(t, h, Recherche, 29)
-	b.jetonsDe(t, h, Demande, 20)
-	if _, _, err := b.a.EmettreJetons(h, [][]byte{make([]byte, 2+1+256)}, nil); !errors.Is(err, ErrRequete) {
-		t.Fatal("demande mal formée :", err)
-	}
-	if _, _, err := b.a.EmettreJetons(h, nil, nil); !errors.Is(err, ErrRequete) {
-		t.Fatal("lot vide :", err)
-	}
-	b.jetonsDe(t, h, Recherche, 1)
-	var lim compte.ErrLimit
-	cl, _ := b.a.Cles()
-	req := append([]byte{0, 2, sha256.Sum256(cl[0].SPKI)[31]}, make([]byte, 256)...)
-	if _, _, err := b.a.EmettreJetons(h, [][]byte{req}, nil); !errors.As(err, &lim) || lim.Retry <= 0 {
-		t.Fatal("31e jeton de recherche :", err)
-	}
-	if _, _, err := b.a.EmettreJetons(h, nil, [][]byte{append([]byte{0, 2, sha256.Sum256(cl[1].SPKI)[31]}, make([]byte, 256)...)}); !errors.As(err, &lim) {
-		t.Fatal("21e jeton de demande :", err)
-	}
-	b.jetonsDe(t, b.compte(t, "autre", false), Recherche, 30)
-	b.clk.Add(24 * time.Hour)
-	b.jetonsDe(t, h, Recherche, 30)
-	if limits.JetonsRechercheParJour != 30 || limits.JetonsDemandeParJour != 20 {
-		t.Fatal("bornes")
 	}
 }
 
@@ -298,9 +251,9 @@ func TestJetonsPlaces(t *testing.T) {
 func TestKeyPackageConsomme(t *testing.T) {
 	b := nouveauBanc(t)
 	hb, e, k := b.inscrit(t, "lea", Trouvable, "", 3)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Recherche, 4)
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 4)
 	for i, attendu := range [][]byte{k[0], k[1], k[2], k[2]} {
-		f, err := b.a.Rechercher([]byte("lea"), nil, j[i])
+		f, err := b.a.CleParBoite(Boite(e.SBoite), j[i])
 		if err != nil || f == nil || !bytes.Equal(f.KP, attendu) {
 			t.Fatalf("recherche %d : %v", i, err)
 		}
@@ -349,7 +302,7 @@ func TestIKChangeEffaceKeyPackages(t *testing.T) {
 
 func (b *banc) suggerer(t testing.TB, debut string) []string {
 	t.Helper()
-	out, err := b.a.Suggerer(debut, b.jetonsDe(t, b.compte(t, nom("s", int(numero.Add(1))), false), Recherche, 1)[0])
+	out, err := b.a.Suggerer(debut, b.fenetre(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +402,7 @@ func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 		canons = append(canons, string(c))
 		b.inscrit(t, string(p), Trouvable, "", 1)
 	}
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Recherche, 30)
+	f := b.fenetre(t)
 	essais := 0
 	for _, c := range canons {
 		for n := 3; n <= 6 && n <= len(c) && essais < 30; n += 3 {
@@ -457,7 +410,7 @@ func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 			if !debutCanonique(d) {
 				continue
 			}
-			got, err := b.a.Suggerer(d, j[essais])
+			got, err := b.a.Suggerer(d, f)
 			essais++
 			if err != nil {
 				t.Fatal(err)
@@ -485,30 +438,17 @@ func TestSuggestionsMemeOrdreQueLeTriComplet(t *testing.T) {
 
 func TestSuggestionsMoinsDe3Refusees(t *testing.T) {
 	b := nouveauBanc(t)
-	j := b.jetonsDe(t, b.compte(t, "moi", false), Recherche, 1)[0]
-	for _, d := range []string{"", "le", "Lea", "lea-", "lei", "lem", "le1", strings.Repeat("a", 49)} {
-		if _, err := b.a.Suggerer(d, j); !errors.Is(err, ErrRequete) {
-			t.Errorf("%q : %v", d, err)
+	f := b.fenetre(t)
+	for range SuggestionsParFenetre {
+		for _, d := range []string{"", "le", "Lea", "lea-", "lei", "lem", "le1", strings.Repeat("a", 49)} {
+			if _, err := b.a.Suggerer(d, f); !errors.Is(err, ErrRequete) {
+				t.Errorf("%q : %v", d, err)
+			}
 		}
 	}
-	// Refusés avant le jeton : il sert encore.
-	if _, err := b.a.Suggerer("lea", j); err != nil {
+	// Refusés avant la fenêtre : elle n'a rien compté.
+	if _, err := b.a.Suggerer("lea", f); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestSuggestionsJeton(t *testing.T) {
-	b := nouveauBanc(t)
-	h := b.compte(t, "moi", false)
-	j := b.jetonsDe(t, h, Recherche, 1)[0]
-	if _, err := b.a.Suggerer("lea", j); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := b.a.Suggerer("lea", j); !errors.Is(err, ErrJeton) {
-		t.Fatal("rejoué :", err)
-	}
-	if _, err := b.a.Suggerer("lea", b.jetonsDe(t, h, Demande, 1)[0]); !errors.Is(err, ErrJeton) {
-		t.Fatal("jeton de demande :", err)
 	}
 }
 
@@ -528,21 +468,34 @@ func TestDebutCanonique(t *testing.T) {
 	}
 }
 
-// BenchmarkRecherche : une recherche trouvée (jeton vérifié et dépensé, KeyPackage de dernier
-// recours rendu) sur un annuaire de 1 000 entrées.
+// fenetres : n fenêtres de recherche (OuvrirFenetre), une par jeton.
+func (b *banc) fenetres(t testing.TB, n int) [][16]byte {
+	t.Helper()
+	var out [][16]byte
+	for len(out) < n {
+		for _, j := range b.jetonsDe(t, b.compte(t, nom("w", int(numero.Add(1))), false), Recherche, min(100, n-len(out))) {
+			f, err := b.a.OuvrirFenetre(j)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// BenchmarkRecherche : POST /api/directory/search sans la pile HTTP, une recherche trouvée dans
+// une fenêtre ouverte (fiche sans KeyPackage) sur un annuaire de 1 000 entrées.
 func BenchmarkRecherche(bm *testing.B) {
 	b := nouveauBanc(bm)
 	for i := range 1000 {
 		b.inscrit(bm, nom("u", i), Trouvable, "", 1)
 	}
 	b.inscrit(bm, "lea", Trouvable, "", 1)
-	var j [][]byte
-	for k := 0; k < bm.N; k += 30 {
-		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k), false), Recherche, 30)...)
-	}
+	f := b.fenetres(bm, (bm.N+RecherchesParFenetre-1)/RecherchesParFenetre)
 	bm.ResetTimer()
 	for i := range bm.N {
-		if f, err := b.a.Rechercher([]byte("lea"), nil, j[i]); f == nil || err != nil {
+		if f, err := b.a.Rechercher([]byte("lea"), nil, f[i/RecherchesParFenetre]); f == nil || err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -553,7 +506,7 @@ func BenchmarkRecherche(bm *testing.B) {
 // RSA-2048 (clés du jour en cache).
 func BenchmarkEmettreJetons(bm *testing.B) {
 	b := nouveauBanc(bm)
-	// 4 lots par compte : 20 jetons de recherche sur 30, 8 de demande sur 20 par jour.
+	// 4 lots par compte : 20 jetons de recherche sur 100, 8 de demande sur 150 par jour.
 	hs := make([][16]byte, (bm.N+3)/4)
 	for i := range hs {
 		hs[i] = b.compte(bm, nom("j", i), false)
@@ -570,7 +523,7 @@ func BenchmarkEmettreJetons(bm *testing.B) {
 
 // BenchmarkSuggerer : POST /api/directory/suggest sur 1 000 entrées « trouvables » de même début
 // de 3 caractères : « lea » (1 000 commencent par lui, 5 rendues) ; « leao » (aucune, pire cas :
-// toutes les entrées de début « lea » lues dans l'index, sans table). Jeton vérifié et dépensé.
+// toutes les entrées de début « lea » lues dans l'index, sans table). Dans une fenêtre ouverte.
 func BenchmarkSuggerer(bm *testing.B) {
 	b := nouveauBanc(bm)
 	for i := range 1000 {
@@ -581,13 +534,10 @@ func BenchmarkSuggerer(bm *testing.B) {
 		n          int
 	}{{"1000", "lea", SuggestionsMax}, {"aucune", "leao", 0}} {
 		bm.Run(c.nom, func(bm *testing.B) {
-			var j [][]byte
-			for k := 0; k < bm.N; k += 30 {
-				j = append(j, b.jetonsDe(bm, b.compte(bm, nom(c.nom+"b", int(numero.Add(1))), false), Recherche, 30)...)
-			}
+			f := b.fenetres(bm, (bm.N+SuggestionsParFenetre-1)/SuggestionsParFenetre)
 			bm.ResetTimer()
 			for i := range bm.N {
-				if p, err := b.a.Suggerer(c.debut, j[i]); len(p) != c.n || err != nil {
+				if p, err := b.a.Suggerer(c.debut, f[i/SuggestionsParFenetre]); len(p) != c.n || err != nil {
 					bm.Fatal(len(p), err)
 				}
 			}

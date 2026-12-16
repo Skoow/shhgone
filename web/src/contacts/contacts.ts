@@ -2,9 +2,16 @@
 // tâche 8) : inscription à l'annuaire, recherche, QR, envoi et relève des demandes, décisions.
 // Chargé à la demande (import() d'un écran, jamais au chargement d'une page).
 //
+// Recherche (lot du 16 décembre, décision 15) : un jeton de recherche ouvre une fenêtre de 2 min
+// (60 suggestions, 10 recherches dont 3 avec code), partagée par la frappe ; échue ou épuisée, la
+// requête suivante en ouvre une autre, sans erreur. La fiche de recherche ne porte pas de
+// KeyPackage : il est pris à l'envoi, par la boîte de la fiche, contre un jeton de demande
+// (décision 16) ; celle d'un QR le porte déjà. Une demande coûte ainsi 3 jetons de demande.
+//
 // Authentification (ordre imposé) :
-// - envoi : `ik` du QR comparée à celle que rend le serveur (chercherQr), puis creerConversation
-//   (KeyPackage certifié par cette `ik`), puis scellerDemande (qui vérifie `cert_cle`) ;
+// - envoi : `ik` du QR, ou de la fiche de recherche, comparée à celle que rend le serveur avec le
+//   KeyPackage, puis creerConversation (KeyPackage certifié par cette `ik`), puis scellerDemande
+//   (qui vérifie `cert_cle`) ;
 // - réception : ouvrirDemande, verifierDemande au jour du dépôt rendu par le relevé (entrée vide,
 //   fausse ou de plus de 2 jours au dépôt : pseudo null, « non vérifié », la demande reste), puis
 //   rejoindreConversation avec l'`ik` de la demande ; rien n'est rendu avant. L'expéditeur réécrit
@@ -51,9 +58,9 @@ type Bytes = Uint8Array<ArrayBuffer>;
 export type { Fiche, Niveau } from "./api";
 /**
  * Fiche d'une recherche (`pseudo` : celui cherché, que l'annuaire a reconnu) ou d'un QR (`secretQr` :
- * QR scanné, preuve jointe à la demande ; un QR ne porte pas de pseudo).
+ * QR scanné, preuve jointe à la demande ; un QR ne porte pas de pseudo ; `kp` : pris au scan).
  */
-export type Resultat = api.Fiche & { pseudo?: string; secretQr?: Uint8Array };
+export type Resultat = api.Fiche & { kp?: Uint8Array; pseudo?: string; secretQr?: Uint8Array };
 /** Demande reçue, authentifiée ; `pseudo` null : « non vérifié » ; `qr` : preuve d'un QR en cours. */
 export type DemandeRecue = { n: number; ik: Uint8Array; sorte: "nouvelle" | "seconde"; pseudo: string | null; message: string; qr: boolean };
 
@@ -71,8 +78,8 @@ export type Deps = {
 };
 
 const SORTE = { recherche: 1, demande: 2 } as const;
-/** Jetons demandés à la fois (30 de recherche et 20 de demande par jour). */
-const LOT = { recherche: 5, demande: 2 } as const;
+/** Jetons demandés à la fois (100 de recherche et 150 de demande par jour). */
+const LOT = { recherche: 5, demande: 3 } as const;
 /** KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires (20 au plus). */
 const KP_ORDINAIRES = 19;
 /** Décisions (Welcomes ouverts et tranchés) après lesquelles les KeyPackages sont refaits et republiés. */
@@ -119,6 +126,8 @@ export async function ouvrirContacts(d: Deps) {
   const remplissage: Partial<Record<api.Sorte, Promise<void>>> = {};
   /** IK des demandes en cours d'envoi (réservées avant la première attente). */
   const envois = new Set<string>();
+  /** Fenêtre de recherche en cours, partagée par la frappe. */
+  let fenetre: Promise<Bytes> | undefined;
 
   const cleServeur = () =>
     (cle ??= api.cleAnnuaire(d.net).catch((e: unknown) => {
@@ -194,6 +203,28 @@ export async function ouvrirContacts(d: Deps) {
       if (e instanceof Error && e.message === "jeton") jetons[s].length = 0;
       throw e;
     }
+  }
+
+  /** `f` dans la fenêtre de recherche ; échue ou épuisée (`fenetre`) : une autre, une seule fois. */
+  async function dansFenetre<T>(f: (id: Bytes) => Promise<T>): Promise<T> {
+    for (let essai = 0; ; essai++) {
+      const p = (fenetre ??= depenser("recherche", (j) => api.ouvrirFenetre(d.net, j)));
+      try {
+        return await f(await p);
+      } catch (e) {
+        if (fenetre === p) fenetre = undefined;
+        if (essai > 0 || !(e instanceof Error && e.message === "fenetre")) throw e;
+      }
+    }
+  }
+
+  /** KeyPackage du compte de `f` : celui du QR, sinon pris par sa boîte (un jeton de demande), même `ik` exigée. */
+  async function keyPackage(f: Resultat): Promise<Uint8Array> {
+    if (f.kp !== undefined) return f.kp;
+    const x = await depenser("demande", (j) => api.cleParBoite(d.net, f.boite, j));
+    if (x === null) throw new Error("absent");
+    if (!egal(x.ik, f.ik)) throw new Error("ik_differente");
+    return x.kp;
   }
 
   /**
@@ -405,13 +436,13 @@ export async function ouvrirContacts(d: Deps) {
 
     /** Recherche par pseudo exact ; `code` envoyé seulement s'il a été saisi ; null : personne. */
     async chercher(pseudo: string, code?: string): Promise<Resultat | null> {
-      const f = await depenser("recherche", (j) => api.rechercher(d.net, pseudo, code === "" ? undefined : code, j));
+      const f = await dansFenetre((w) => api.rechercher(d.net, pseudo, code === "" ? undefined : code, w));
       return f && { ...f, pseudo };
     },
 
     /**
-     * Suggestions (comptes « trouvables ») après 300 ms sans frappe, à partir de 3 caractères ;
-     * un jeton de recherche par requête. null : remplacée par une frappe plus récente.
+     * Suggestions (comptes « trouvables ») après 300 ms sans frappe, à partir de 3 caractères,
+     * dans la fenêtre de recherche. null : remplacée par une frappe plus récente.
      */
     async suggerer(debut: string): Promise<string[] | null> {
       const t = ++frappe;
@@ -419,7 +450,7 @@ export async function ouvrirContacts(d: Deps) {
       if (!DEBUT.test(canon)) return [];
       await new Promise((r) => setTimeout(r, ATTENTE_MS));
       if (t !== frappe) return null;
-      return depenser("recherche", (j) => api.suggerer(d.net, canon, j));
+      return dansFenetre((w) => api.suggerer(d.net, canon, w));
     },
 
     /** Invitation QR du compte (« shg1: ») ; son secret change à la première demande acceptée par lui. */
@@ -444,11 +475,12 @@ export async function ouvrirContacts(d: Deps) {
     },
 
     /**
-     * Demande de contact (message : une ligne, 200 graphèmes, sans lien) : `S_conv` au coffre, boîte
-     * de la conversation créée (un jeton `demande`), demande déposée (un autre jeton), puis
+     * Demande de contact (message : une ligne, 200 graphèmes, sans lien) : KeyPackage pris (un jeton
+     * `demande`, sauf QR), `S_conv` au coffre, boîte de la conversation créée (un jeton `demande`),
+     * demande déposée (un autre jeton), puis
      * conversation gardée « pas encore acceptée » (messagerie/conversations.ts, `creer`) ; rien
      * n'est déposé dans la boîte avant l'acceptation. Vers soi : `meme_compte` ; conversation déjà
-     * gardée avec ce compte : `deja_demande`.
+     * gardée avec ce compte : `deja_demande` ; compte disparu depuis la recherche : `absent`.
      */
     async envoyerDemande(f: Resultat, message: string): Promise<void> {
       const ik = monIk();
@@ -460,7 +492,7 @@ export async function ouvrirContacts(d: Deps) {
         const nous = moi();
         jour = Math.max(jour, f.jour);
         const entreeSignee = await entreeDuJour(f.jour);
-        const { conversation, welcome } = M.creerConversation(nous, f.kp, f.ik);
+        const { conversation, welcome } = M.creerConversation(nous, await keyPackage(f), f.ik);
         try {
           const demande = { ik, entreeSignee, welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
           const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle);

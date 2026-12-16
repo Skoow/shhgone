@@ -7,13 +7,16 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
-// Lectures sans session (conception de la messagerie §6, §9 bis ; plan de l'étape 1, tâche 6),
-// chacune contre un jeton anonyme dépensé même quand rien n'est trouvé. « Absent », « avec code »
-// cherché sans le code ou avec un autre, « introuvable » et boîte inconnue suivent le même chemin
-// (aucune ligne pour la clé cherchée) : même réponse, mêmes requêtes.
+// Lectures sans session (conception de la messagerie §6, §9 bis ; plan de l'étape 1, tâche 6) :
+// recherche et suggestions dans une fenêtre de recherche (fenetre.go), clé par boîte contre un
+// jeton de demande dépensé même quand rien n'est trouvé. « Absent », « avec code » cherché sans
+// le code ou avec un autre, « introuvable » et boîte inconnue suivent le même chemin (aucune ligne
+// pour la clé cherchée) : même réponse, mêmes requêtes.
 
-// Fiche : ce qu'il faut pour écrire une demande au compte trouvé ; KP : un KeyPackage ordinaire,
-// effacé une fois rendu, sinon celui de dernier recours, qui reste.
+// Fiche : ce qu'il faut pour écrire une demande au compte trouvé ; KP (clé par boîte seulement,
+// lot du 16 décembre, décision 16 : sinon une fenêtre de 10 recherches viderait les KeyPackages
+// du compte cherché) : un KeyPackage ordinaire, effacé une fois rendu, sinon celui de dernier
+// recours, qui reste.
 type Fiche struct {
 	IK          [32]byte
 	CleDemandes []byte
@@ -25,48 +28,84 @@ type Fiche struct {
 // SuggestionsMax : pseudos rendus au plus par Suggerer.
 const SuggestionsMax = 5
 
-// Rechercher : fiche du compte au pseudo affiché pseudo (et au code, niveau « avec code »),
-// nil si aucune. Refus : pseudo ou code mal formé (ErrRequete, jeton non dépensé) ; jeton
-// (ErrJeton).
-func (s *Service) Rechercher(pseudo, code, jeton []byte) (*Fiche, error) {
+// sqlFiche : l'entrée d'une clé de recherche, si elle a un KeyPackage (sans KeyPackage,
+// inutilisable : absente).
+const sqlFiche = `SELECT a.ik, a.cle_demandes, a.cert_cle, a.boite FROM annuaire a
+	WHERE a.cle_recherche=? AND EXISTS (SELECT 1 FROM kp k WHERE k.h = a.h)`
+
+// Rechercher : fiche sans KeyPackage du compte au pseudo affiché pseudo (et au code, niveau
+// « avec code »), nil si aucune, dans la fenêtre fen. Au-delà de limits.CodesFauxParPseudoJour
+// codes faux pour ce pseudo aujourd'hui, toute recherche avec code est absente. Refus : pseudo ou
+// code mal formé (ErrRequete, rien de compté) ; fenêtre (ErrFenetre).
+func (s *Service) Rechercher(pseudo, code []byte, fen [16]byte) (*Fiche, error) {
 	canon, ok := compte.CanonPseudo(pseudo)
 	if !ok || code != nil && !compte.CodeRechercheValide(code) {
 		return nil, ErrRequete
 	}
-	if err := s.jetons.depenser(Recherche, jeton); err != nil {
+	err := s.prendre(fen, func(x *fenetre) bool {
+		if x.recherches >= RecherchesParFenetre || code != nil && x.codes >= CodesParFenetre {
+			return false
+		}
+		x.recherches++
+		if code != nil {
+			x.codes++
+		}
+		return true
+	})
+	if err != nil {
 		return nil, err
 	}
+	if code == nil {
+		return s.chercher(canon, nil)
+	}
+	rendre, ok := s.lim.ReserverCodeFaux(canon)
+	if !ok {
+		return nil, nil
+	}
+	f, err := s.chercher(canon, code)
+	if f != nil || err != nil {
+		rendre()
+	}
+	return f, err
+}
+
+func (s *Service) chercher(canon, code []byte) (*Fiche, error) {
 	cr, err := s.cles.EmpreinteRecherche(canon, code)
 	if err != nil {
 		// Pseudo réservé ou interdit : aucun compte ne le porte.
 		return nil, nil
 	}
-	return s.fiche(`a.cle_recherche=?`, cr[:])
+	var f Fiche
+	var ik, cert, boite []byte
+	switch err := s.db.QueryRow(sqlFiche, cr[:]).Scan(&ik, &f.CleDemandes, &cert, &boite); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	f.IK, f.CertCle, f.Boite = [32]byte(ik), [64]byte(cert), [16]byte(boite)
+	return &f, nil
 }
 
-// CleParBoite : fiche du compte de la boîte de demandes boite (QR : ik ‖ boîte ‖ secret), quel
-// que soit son niveau, nil si aucune ; jeton de demande.
+// CleParBoite : fiche du compte de la boîte de demandes boite (QR : ik ‖ boîte ‖ secret ; ou
+// boîte d'une fiche de recherche, au moment d'envoyer la demande), quel que soit son niveau, et
+// son premier KeyPackage ordinaire, effacé dans la même transaction, sinon celui de dernier
+// recours ; nil sans entrée ou sans KeyPackage ; jeton de demande.
 func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 	if err := s.jetons.depenser(Demande, jeton); err != nil {
 		return nil, err
 	}
-	return s.fiche(`a.boite=?`, boite[:])
-}
-
-// fiche : l'entrée qui remplit cond et son premier KeyPackage ordinaire, effacé dans la même
-// transaction, sinon celui de dernier recours ; nil sans entrée ou sans KeyPackage.
-func (s *Service) fiche(cond string, arg []byte) (*Fiche, error) {
 	var f Fiche
 	err := s.tx(func(tx *sql.Tx) error {
-		var h, ik, cert, boite []byte
+		var h, ik, cert, b []byte
 		var n, dernier int
 		err := tx.QueryRow(`SELECT a.h, a.ik, a.cle_demandes, a.cert_cle, a.boite, k.n, k.kp, k.dernier_recours
-			FROM annuaire a JOIN kp k ON k.h = a.h WHERE `+cond+` ORDER BY k.dernier_recours, k.n LIMIT 1`, arg).
-			Scan(&h, &ik, &f.CleDemandes, &cert, &boite, &n, &f.KP, &dernier)
+			FROM annuaire a JOIN kp k ON k.h = a.h WHERE a.boite=? ORDER BY k.dernier_recours, k.n LIMIT 1`, boite[:]).
+			Scan(&h, &ik, &f.CleDemandes, &cert, &b, &n, &f.KP, &dernier)
 		if err != nil {
 			return err
 		}
-		f.IK, f.CertCle, f.Boite = [32]byte(ik), [64]byte(cert), [16]byte(boite)
+		f.IK, f.CertCle, f.Boite = [32]byte(ik), [64]byte(cert), [16]byte(b)
 		if dernier == 1 {
 			return nil
 		}
@@ -94,13 +133,20 @@ const (
 
 // Suggerer : au plus SuggestionsMax pseudos affichés de comptes « trouvables » dont la forme
 // canonique commence par debut (forme canonique, 3 caractères ou plus) : l'égal d'abord, puis les
-// plus courts, puis l'ordre alphabétique des minuscules. Refus : debut mal formé (ErrRequete, jeton
-// non dépensé) ; jeton (ErrJeton).
-func (s *Service) Suggerer(debut string, jeton []byte) ([]string, error) {
+// plus courts, puis l'ordre alphabétique des minuscules, dans la fenêtre fen. Refus : debut mal
+// formé (ErrRequete, rien de compté) ; fenêtre (ErrFenetre).
+func (s *Service) Suggerer(debut string, fen [16]byte) ([]string, error) {
 	if !debutCanonique(debut) {
 		return nil, ErrRequete
 	}
-	if err := s.jetons.depenser(Recherche, jeton); err != nil {
+	err := s.prendre(fen, func(x *fenetre) bool {
+		if x.suggestions >= SuggestionsParFenetre {
+			return false
+		}
+		x.suggestions++
+		return true
+	})
+	if err != nil {
 		return nil, err
 	}
 	out := []string{}

@@ -521,29 +521,29 @@ func TestAllowVocal(t *testing.T) {
 	}
 }
 
-// Jetons anonymes de l'annuaire (messagerie étape 1, tâche 6) : 30 de recherche et 20 de demande
-// par compte et par jour de Paris, tout ou rien ; un refus ne compte rien.
+// Jetons anonymes de l'annuaire (lot du 16 décembre, décision 17) : 100 de recherche et 150 de
+// demande par compte et par jour de Paris, tout ou rien ; un refus ne compte rien.
 func TestAllowJetonsAnnuaire(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	h := hDe("compte-a")
-	if JetonsRechercheParJour != 30 || JetonsDemandeParJour != 20 {
-		t.Fatal("bornes : 30 jetons de recherche et 20 de demande par jour")
+	if JetonsRechercheParJour != 100 || JetonsDemandeParJour != 150 {
+		t.Fatal("bornes : 100 jetons de recherche et 150 de demande par jour")
 	}
-	if !l.AllowJetonsAnnuaire(h, 25, 0) || !l.AllowJetonsAnnuaire(h, 0, 20) {
+	if !l.AllowJetonsAnnuaire(h, 95, 0) || !l.AllowJetonsAnnuaire(h, 0, 150) {
 		t.Fatal("premiers lots refusés")
 	}
-	// 6 de recherche dépasseraient 30 : refus, et rien n'est compté (ni les 0 de demande).
+	// 6 de recherche dépasseraient 100 : refus, et rien n'est compté (ni les 0 de demande).
 	if l.AllowJetonsAnnuaire(h, 6, 0) || l.AllowJetonsAnnuaire(h, 1, 1) {
 		t.Fatal("lot au-delà de la borne accepté")
 	}
 	if !l.AllowJetonsAnnuaire(h, 5, 0) || l.AllowJetonsAnnuaire(h, 1, 0) || l.AllowJetonsAnnuaire(h, 0, 1) {
 		t.Fatal("tout ou rien faux")
 	}
-	if !l.AllowJetonsAnnuaire(hDe("compte-b"), 30, 20) {
+	if !l.AllowJetonsAnnuaire(hDe("compte-b"), 100, 150) {
 		t.Fatal("autre compte refusé")
 	}
-	for _, n := range [][2]int{{31, 0}, {0, 21}} {
+	for _, n := range [][2]int{{101, 0}, {0, 151}} {
 		if l.AllowJetonsAnnuaire(hDe("compte-c"), n[0], n[1]) {
 			t.Fatalf("lot %v accepté", n)
 		}
@@ -557,18 +557,55 @@ func TestAllowJetonsAnnuaire(t *testing.T) {
 		t.Fatal("délai jusqu'à minuit", l.JourRetry())
 	}
 	now = paris.ProchainMinuit(now)
-	if !l.AllowJetonsAnnuaire(h, 30, 20) {
+	if !l.AllowJetonsAnnuaire(h, 100, 150) {
 		t.Fatal("compteurs non remis à zéro à minuit à Paris")
 	}
 }
 
-// Recherche, suggestions et clé par boîte (sans session) : RecherchesPer64 par heure par
-// connexion et RecherchesPer48 par /48, comptées à l'appel.
+// Codes faux (lot du 16 décembre, décision 18) : 20 par pseudo et par jour de Paris ; un essai
+// rendu (code juste) ne compte pas ; un rendu après minuit ne touche pas le jour neuf.
+func TestReserverCodeFaux(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	if CodesFauxParPseudoJour != 20 {
+		t.Fatal("borne : 20 codes faux par pseudo et par jour")
+	}
+	rendre, ok := l.ReserverCodeFaux([]byte("lea"))
+	if !ok {
+		t.Fatal("premier essai refusé")
+	}
+	rendre()
+	rendre()
+	for i := range CodesFauxParPseudoJour {
+		if _, ok := l.ReserverCodeFaux([]byte("lea")); !ok {
+			t.Fatalf("essai %d refusé", i+1)
+		}
+	}
+	if _, ok := l.ReserverCodeFaux([]byte("lea")); ok {
+		t.Fatal("21e code faux accepté")
+	}
+	if _, ok := l.ReserverCodeFaux([]byte("leo")); !ok {
+		t.Fatal("autre pseudo refusé")
+	}
+	// Même table que les jetons, sorte séparée : aucun jeton pris.
+	if !l.AllowJetonsAnnuaire(hDe("lea"), JetonsRechercheParJour, JetonsDemandeParJour) {
+		t.Fatal("codes faux comptés comme jetons")
+	}
+	rendre, _ = l.ReserverCodeFaux([]byte("zoe"))
+	now = paris.ProchainMinuit(now)
+	rendre()
+	if _, ok := l.ReserverCodeFaux([]byte("lea")); !ok {
+		t.Fatal("non remis à zéro à minuit à Paris")
+	}
+}
+
+// Fenêtres de recherche, clé par boîte et boîtes de demandes (sans session) : RecherchesPer64
+// par heure par connexion et RecherchesPer48 par /48, comptées à l'appel.
 func TestAllowRecherche(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	if RecherchesPer64 != 120 || RecherchesPer48 != 360 {
-		t.Fatal("bornes : 120 par connexion et 360 par /48, par heure")
+	if RecherchesPer64 != 1000 || RecherchesPer48 != 3000 {
+		t.Fatal("bornes : 1 000 par connexion et 3 000 par /48, par heure")
 	}
 	for i := 0; i < RecherchesPer64; i++ {
 		if !l.AllowRecherche(ip("2001:db8:9:1::1")) {

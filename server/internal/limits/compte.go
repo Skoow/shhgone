@@ -54,16 +54,22 @@ const (
 	VocauxParHeure   = 60
 	VocauxPer48Heure = 180
 	// JetonsRechercheParJour, JetonsDemandeParJour : jetons anonymes de l'annuaire émis par compte
-	// et par jour de Paris (messagerie étape 1) : recherche par pseudo et suggestions (même
-	// budget), demandes de contact et clé par boîte (QR).
-	JetonsRechercheParJour = 30
-	JetonsDemandeParJour   = 20
-	// RecherchesPer64, RecherchesPer48 : recherches, suggestions, clés par boîte et boîtes de
-	// demandes (dépôt, relevé, effacement ; routes sans session) par heure, par connexion et par
-	// /48, en plus des jetons : bornent le coût des vérifications de jetons et des lectures de
-	// l'annuaire.
-	RecherchesPer64 = 120
-	RecherchesPer48 = 360
+	// et par jour de Paris (lot du 16 décembre, décision 17) : une fenêtre de recherche par jeton
+	// de recherche ; une demande de contact en dépense 3 de demande (KeyPackage, boîte, dépôt),
+	// donc 50 demandes par jour, QR compris.
+	JetonsRechercheParJour = 100
+	JetonsDemandeParJour   = 150
+	// CodesFauxParPseudoJour : recherches avec un code qui ne trouvent rien, par pseudo canonique
+	// et par jour de Paris (décision 18) ; au-delà, « absent » jusqu'à minuit, même avec le bon
+	// code (QR et lien restent).
+	CodesFauxParPseudoJour = 20
+	// RecherchesPer64, RecherchesPer48 : fenêtres de recherche ouvertes, clés par boîte et boîtes
+	// de demandes (dépôt, relevé, effacement ; routes sans session) par heure, par connexion et
+	// par /48, en plus des jetons : bornent le coût des vérifications de jetons et des lectures
+	// de l'annuaire. Une recherche complète compte une fois (sa fenêtre) ; 1 000 par heure pour
+	// les 500 connexions qu'une adresse peut porter (bureaux, écoles, décision 24).
+	RecherchesPer64 = 1000
+	RecherchesPer48 = 3000
 	// BannissementsParHeure : garde-fou global contre un jeton d'administration volé (§21.11).
 	BannissementsParHeure = 20
 )
@@ -234,6 +240,28 @@ func (l *Limiter) AllowJetonsAnnuaire(h [16]byte, nr, nd int) bool {
 	return true
 }
 
+// ReserverCodeFaux : un essai de code pour le pseudo canonique canon, compté tout de suite comme
+// faux s'il en reste sous CodesFauxParPseudoJour aujourd'hui ; rendre() le retire (code juste),
+// une seule fois, et après minuit ne touche que le jour passé. Même table que les jetons, sorte
+// « codes-faux », clé HMAC du jour : le pseudo n'y est jamais en clair.
+func (l *Limiter) ReserverCodeFaux(canon []byte) (rendre func(), ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	m, k := l.jetonsJour, l.cleLocked("codes-faux", canon)
+	if !allowUnLocked(m, k, CodesFauxParPseudoJour) {
+		return func() {}, false
+	}
+	var une sync.Once
+	return func() {
+		une.Do(func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			m[k]--
+		})
+	}, true
+}
+
 // JourRetry : délai jusqu'au prochain minuit de Paris (refus des limites du jour).
 func (l *Limiter) JourRetry() time.Duration {
 	l.mu.Lock()
@@ -243,8 +271,8 @@ func (l *Limiter) JourRetry() time.Duration {
 	return l.minuit.Sub(now)
 }
 
-// AllowRecherche : une requête sans session de l'annuaire (recherche, suggestions, clé par
-// boîte, boîte de demandes) depuis ip, RecherchesPer64 par heure par connexion et
+// AllowRecherche : une requête sans session de l'annuaire (fenêtre de recherche, clé par boîte,
+// boîte de demandes) depuis ip, RecherchesPer64 par heure par connexion et
 // RecherchesPer48 par /48, comptée à l'appel ; refus : JoinRetry donne le délai jusqu'à l'heure
 // suivante.
 func (l *Limiter) AllowRecherche(ip netip.Addr) bool {

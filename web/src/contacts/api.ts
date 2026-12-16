@@ -5,8 +5,8 @@
 // erreurs CompteError (code du serveur), coupure : Error("reseau"), réponse 2xx mal formée :
 // Error("reponse_invalide").
 // - Session (en-tête donné par account/api.ts, enteteSession) : seulement PUT /entry,
-//   POST /keypackages et POST /tokens. Recherche, suggestions, clé par boîte, dépôt, relevé et
-//   effacement partent SANS session.
+//   POST /keypackages et POST /tokens. Fenêtre de recherche, recherche, suggestions, clé par
+//   boîte, dépôt, relevé et effacement partent SANS session.
 // - Jour du serveur : en-tête `Date` (jours depuis le 1er janvier 1970 UTC), jamais l'horloge de
 //   l'appareil.
 import { b64u, unb64u } from "../engine/pure";
@@ -17,8 +17,10 @@ type Obj = Record<string, unknown>;
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Sorte = "recherche" | "demande";
 export type { Niveau } from "../account/vaults";
-/** Réponse de la recherche ou du QR : de quoi sceller une demande pour ce compte, et le jour du serveur. */
-export type Fiche = { ik: Bytes; cleDemandes: Bytes; certCle: Bytes; boite: Bytes; kp: Bytes; jour: number };
+/** Réponse de la recherche : de quoi trouver la clé et sceller une demande pour ce compte, et le jour du serveur. */
+export type Fiche = { ik: Bytes; cleDemandes: Bytes; certCle: Bytes; boite: Bytes; jour: number };
+/** Réponse de la clé par boîte (QR, ou au moment d'envoyer) : la fiche et un KeyPackage du compte. */
+export type FicheKp = Fiche & { kp: Bytes };
 type CleJetons = { jour: number; sorte: Sorte; spki: Bytes; sig: Bytes };
 
 const invalide = () => new Error("reponse_invalide");
@@ -120,29 +122,37 @@ export async function emettreJetons(n: Net, session: Readonly<Record<string, str
   return { recherche: lire("recherche"), demande: lire("demande") };
 }
 
-function fiche({ o, r }: { o: Obj; r: Response }): Fiche | null {
+/** Fiche de la réponse ; `kp` : la réponse porte un KeyPackage (clé par boîte), sinon il est refusé. */
+function fiche({ o, r }: { o: Obj; r: Response }, kp: boolean): Fiche | null {
   if (o.trouve === false) return null;
-  if (o.trouve !== true) throw invalide();
-  return { ik: octets(o, "ik", 32), cleDemandes: octets(o, "cle_demandes"), certCle: octets(o, "cert_cle", 64), boite: octets(o, "boite", 16), kp: octets(o, "kp"), jour: jourDe(r) };
+  if (o.trouve !== true || "kp" in o !== kp) throw invalide();
+  return { ik: octets(o, "ik", 32), cleDemandes: octets(o, "cle_demandes"), certCle: octets(o, "cert_cle", 64), boite: octets(o, "boite", 16), jour: jourDe(r) };
 }
 
-/** Recherche par pseudo (sans session) ; `code` seulement s'il a été saisi ; null : personne. */
-export async function rechercher(n: Net, pseudo: string, code: string | undefined, jeton: Uint8Array): Promise<Fiche | null> {
-  const body: Obj = { pseudo, jeton: b64(jeton) };
+/** Fenêtre de recherche (sans session, jeton de recherche) : 2 min de suggestions et de recherches. */
+export async function ouvrirFenetre(n: Net, jeton: Uint8Array): Promise<Bytes> {
+  return octets((await appel(n, "POST", "directory/window", { body: { jeton: b64(jeton) } })).o, "fenetre", 16);
+}
+
+/** Recherche par pseudo (sans session, dans une fenêtre) ; `code` seulement s'il a été saisi ; null : personne. */
+export async function rechercher(n: Net, pseudo: string, code: string | undefined, fenetre: Uint8Array): Promise<Fiche | null> {
+  const body: Obj = { pseudo, fenetre: b64(fenetre) };
   if (code !== undefined) body.code = code;
-  return fiche(await appel(n, "POST", "directory/search", { body }));
+  return fiche(await appel(n, "POST", "directory/search", { body }), false);
 }
 
-/** Suggestions (sans session) : 5 pseudos au plus de comptes « trouvables ». */
-export async function suggerer(n: Net, debut: string, jeton: Uint8Array): Promise<string[]> {
-  const { o } = await appel(n, "POST", "directory/suggest", { body: { debut, jeton: b64(jeton) } });
+/** Suggestions (sans session, dans une fenêtre) : 5 pseudos au plus de comptes « trouvables ». */
+export async function suggerer(n: Net, debut: string, fenetre: Uint8Array): Promise<string[]> {
+  const { o } = await appel(n, "POST", "directory/suggest", { body: { debut, fenetre: b64(fenetre) } });
   if (!Array.isArray(o.pseudos) || o.pseudos.some((p) => typeof p !== "string")) throw invalide();
   return o.pseudos as string[];
 }
 
-/** Clé de demandes par la boîte d'un QR (sans session, jeton de demande) ; null : boîte inconnue. */
-export async function cleParBoite(n: Net, boite: Uint8Array, jeton: Uint8Array): Promise<Fiche | null> {
-  return fiche(await appel(n, "POST", `requests/${b64(boite)}/key`, { body: { jeton: b64(jeton) } }));
+/** Fiche et KeyPackage par la boîte de demandes (sans session, jeton de demande) ; null : boîte inconnue. */
+export async function cleParBoite(n: Net, boite: Uint8Array, jeton: Uint8Array): Promise<FicheKp | null> {
+  const x = await appel(n, "POST", `requests/${b64(boite)}/key`, { body: { jeton: b64(jeton) } });
+  const f = fiche(x, true);
+  return f && { ...f, kp: octets(x.o, "kp") };
 }
 
 /** Dépôt d'une demande scellée (sans session, jeton de demande). */

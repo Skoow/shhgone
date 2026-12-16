@@ -26,9 +26,9 @@
 #   7. aucun cache en préproduction : Cache-Control de l'amont (immutable) remplacé par no-store,
 #      une seule valeur ; sans préproduction (SHH_PREPROD absent), Cache-Control de l'amont
 #      inchangé, ni marqueur, /acces/<jeton> relayé comme tout chemin, aucun témoin posé ;
-#   8. WebSocket anonymes jamais multiplexés (lot du 16 décembre, décision 14) : Caddy lancé avec
+#   8. WebSocket anonyme jamais multiplexé (lot du 16 décembre, décision 14) : Caddy lancé avec
 #      le GODEBUG de compose.yaml n'annonce pas SETTINGS_ENABLE_CONNECT_PROTOCOL en HTTP/2 (RFC
-#      8441 ; cadre SETTINGS lu par python3) ; /api/boxes/ws et /api/directory/ws hors de
+#      8441 ; cadre SETTINGS lu par python3) ; /api/boxes/ws hors de
 #      HTTP/1.1 : 421 (règle commune à HTTP/2 et HTTP/3, essayée en HTTP/2 : curl n'a pas HTTP/3
 #      ici ; HTTP/3 dans de vrais navigateurs : test-ws-navigateurs.sh), en HTTP/1.1 : relayés ;
 #      /api/rooms/ws en HTTP/2 : relayé.
@@ -282,10 +282,8 @@ with socket.create_connection((hote, port), timeout=10) as s, ctx.wrap_socket(s,
 PY
 )
 check "HTTP/2 : SETTINGS_ENABLE_CONNECT_PROTOCOL absent ou 0 (GODEBUG=$godebug ; lu : $connect)" test "$connect" = 0
-for ch in /api/boxes/ws /api/directory/ws; do
-	check "$ch en HTTP/2 : 421" test "$(code c0 --http2 "$Q$ch")" = 421
-	check "$ch en HTTP/1.1 : relayé (200)" test "$(code c0 --http1.1 "$Q$ch")" = 200
-done
+check "/api/boxes/ws en HTTP/2 : 421" test "$(code c0 --http2 "$Q/api/boxes/ws")" = 421
+check "/api/boxes/ws en HTTP/1.1 : relayé (200)" test "$(code c0 --http1.1 "$Q/api/boxes/ws")" = 200
 check "/api/rooms/ws en HTTP/2 : relayé (200)" test "$(code c0 --http2 "$Q/api/rooms/ws")" = 200
 check "/API/BOXES/WS en HTTP/2 (casse) : 421" test "$(code c0 --http2 "$Q/API/BOXES/WS")" = 421
 

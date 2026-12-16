@@ -77,6 +77,34 @@ describe("recherche", () => {
     expect(srv.journal.filter((x) => x === "POST directory/tokens")).toHaveLength(1);
   });
 
+  it("une_recherche_complete_un_jeton : frappe de 8 caractères, suggestions comprises, puis le pseudo exact", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "albertus");
+    const avant = srv.depenses.size;
+    for (let i = 3; i <= 8; i++) expect(await a.c.suggerer("albertus".slice(0, i))).toEqual(["albertus"]);
+    expect((await a.c.chercher("albertus"))?.ik).toEqual(unb64u(srv.ficheDe("albertus").ik));
+    expect(srv.depenses.size - avant).toBe(1);
+    expect(srv.journal.filter((x) => x === "POST directory/window")).toHaveLength(1);
+    // La fiche ne porte pas de KeyPackage : aucun n'est pris.
+    expect(srv.ficheDe("albertus").kps).toHaveLength(20);
+  });
+
+  it("fenetre_expiree_rouverte_sans_erreur : la frappe suivante ouvre une autre fenêtre avec un nouveau jeton", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "albert");
+    expect(await a.c.suggerer("alb")).toEqual(["albert"]);
+    const avant = srv.depenses.size;
+    srv.maintenant += 120_000;
+    expect(await a.c.suggerer("albe")).toEqual(["albert"]);
+    expect(await a.c.chercher("albert")).not.toBeNull();
+    expect(srv.depenses.size - avant).toBe(1);
+    // Épuisée (10 recherches) : de même.
+    for (let i = 0; i < 10; i++) await a.c.chercher("albert");
+    expect(srv.depenses.size - avant).toBe(2);
+  });
+
   it("suggestions : 300 ms après la frappe, une requête par rafale, rien sous 3 caractères", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
@@ -267,8 +295,8 @@ describe("demande, relève et décisions", () => {
     const f = (await a.c.chercher("bob"))!;
     const avant = srv.journal.length;
     await a.c.envoyerDemande(f, "");
-    // Entrée réécrite (coffre), puis S_conv au coffre, jetons, boîte (hors du journal), dépôt.
-    expect(srv.journal.slice(avant)).toEqual(["PUT directory/entry", "coffre", "coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
+    // Entrée réécrite (coffre), puis jetons, KeyPackage, S_conv au coffre, boîte (hors du journal), dépôt.
+    expect(srv.journal.slice(avant)).toEqual(["PUT directory/entry", "coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B/key", "coffre", "POST requests/B"]);
     expect(a.coffre.valeur.entree).not.toBe(e0);
     srv.maintenant = MAINTENANT + 3 * 86_400_000;
     expect((await b.c.releverDemandes())[0]!.pseudo).toBe("alice");
@@ -277,14 +305,14 @@ describe("demande, relève et décisions", () => {
     const g = (await c.c.chercher("bob"))!;
     const n = srv.journal.length;
     await c.c.envoyerDemande(g, "");
-    expect(srv.journal.slice(n)).toEqual(["coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
+    expect(srv.journal.slice(n)).toEqual(["GET directory/token-keys", "POST directory/tokens", "POST requests/B/key", "coffre", "POST requests/B"]);
     // Entrée du coffre abîmée : réécrite.
     const e = c.coffre.valeur.entree!;
     await c.coffre.ecrire((p) => ({ ...p, entree: e.slice(0, -2) + (e.endsWith("00") ? "01" : "00") }));
     const d = await compte(srv, "dan");
     const m = srv.journal.length;
     await c.c.envoyerDemande((await c.c.chercher("dan"))!, "");
-    expect(srv.journal.slice(m)).toEqual(["POST directory/search", "PUT directory/entry", "coffre", "coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B"]);
+    expect(srv.journal.slice(m)).toEqual(["POST directory/search", "PUT directory/entry", "coffre", "GET directory/token-keys", "POST directory/tokens", "POST requests/B/key", "coffre", "POST requests/B"]);
     expect((await d.c.releverDemandes())[0]!.pseudo).toBe("chloe");
   });
 
@@ -314,10 +342,9 @@ describe("demande, relève et décisions", () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b1 = await compte(srv, "bob");
-    const f = (await a.c.chercher("bob"))!;
-    // Un autre appareil de B republie ses KeyPackages : la fiche trouvée vise ceux de b1.
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "");
+    // Un autre appareil de B republie ses KeyPackages : la demande vise ceux de b1.
     const b2 = await rouvrir(srv, b1, "bob");
-    await a.c.envoyerDemande(f, "");
     expect(await b2.c.releverDemandes()).toEqual([]);
     expect(await b2.c.releverDemandes()).toEqual([]);
     expect(srv.journal).not.toContain("POST requests/B/ack");
