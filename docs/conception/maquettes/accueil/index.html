@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="fr" translate="no" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0B0D12" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
+<meta name="description" content="Messagerie chiffrée de bout en bout, sans numéro de téléphone. Chaque message s'efface à l'heure choisie ; notre serveur ne peut pas le lire. Hébergée en France.">
+<title>Shhgone · Messagerie sans numéro</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/mona-sans-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="accueil.css">
+<script src="accueil.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+
+<div class="split">
+  <div class="col" id="contenu">
+
+    <section class="chap hero" data-etat="chat" aria-labelledby="h-hero">
+      <nav class="nav" aria-label="Principal">
+        <a class="wordmark" href="#contenu" aria-label="Shhgone, accueil">
+          <svg viewBox="0 -34 194.556 45.7" aria-hidden="true"><use href="#logo"/></svg>
+        </a>
+        <ul>
+          <li><a href="#comparer">Comparer</a></li>
+          <li><a href="#verifier">Vérifier</a></li>
+          <li class="nav-file"><a href="/envoyer">Envoyer un fichier</a></li>
+        </ul>
+      </nav>
+      <div class="hero-body">
+        <h1 id="h-hero" class="reveal">Parlez. Puis ça s'efface.</h1>
+        <p class="lead reveal">Shhgone est une messagerie chiffrée de bout en bout, sans numéro de téléphone. Chaque message disparaît à l'heure choisie, et notre serveur ne peut pas le lire.</p>
+        <div class="actions reveal">
+          <button class="btn" type="button" data-show-server>Voir ce que reçoit le serveur</button>
+          <p class="soon-line">Sur iPhone et Android <span class="soon">bientôt</span>
+            <button class="i" type="button" popovertarget="i-apps" aria-label="En savoir plus sur la sortie">i</button></p>
+          <div class="tip" id="i-apps" popover>Gratuit. Le site sert à recevoir un fichier ou une invitation ; on discute dans l'app. Aucun téléchargement direct ici : seulement l'App Store et Google Play.</div>
+        </div>
+      </div>
+      <div class="slot" data-slot="chat"></div>
+    </section>
+
+    <section class="chap" data-etat="request" aria-labelledby="h-pseudo">
+      <h2 id="h-pseudo" class="reveal">Un pseudo, pas un numéro.</h2>
+      <p class="reveal">Pour créer un compte : un pseudo et une passkey. Ni numéro, ni e-mail, ni mot de passe.</p>
+      <ul class="ways reveal">
+        <li><strong>Par pseudo</strong>, si vous le voulez bien.</li>
+        <li><strong>Par QR code</strong>, en face à face.</li>
+        <li><strong>Par lien</strong>, que vous donnez vous-même.</li>
+      </ul>
+      <p class="reveal">Un inconnu ne peut envoyer qu'une demande : rien d'autre avant votre accord.
+        <button class="i" type="button" popovertarget="i-trouver" aria-label="Qui peut me trouver">i</button></p>
+      <div class="tip" id="i-trouver" popover>La demande porte un mot de 200 caractères au plus, sans lien ni image. Me trouver : par mon pseudo (par défaut), par pseudo et code à 4 chiffres, ou introuvable. Une personne bloquée n'est pas prévenue et ne peut plus rien demander.</div>
+      <div class="slot" data-slot="request"></div>
+    </section>
+
+    <section class="chap" data-etat="timer" aria-labelledby="h-fin">
+      <h2 id="h-fin" class="reveal">Chaque message a une fin.</h2>
+      <p class="reveal">Dès lu, 5 minutes, 1 heure, 1 jour, 7 jours ou 30 jours. Il n'existe pas de réglage « jamais ». À la fin, le message s'efface au même moment de chaque téléphone et du serveur.
+        <button class="i" type="button" popovertarget="i-fin" aria-label="Exceptions et limites">i</button></p>
+      <div class="tip" id="i-fin" popover>Seule exception : vos « Notes pour moi », gardées jusqu'à ce que vous les supprimiez. Une photo de l'écran prise avec un autre appareil reste possible.</div>
+      <p class="figure reveal"><span class="figure-n">1 h</span> par défaut, gratuit pour tous les minuteurs.</p>
+      <div class="slot" data-slot="timer"></div>
+    </section>
+
+    <section class="chap" data-etat="server" aria-labelledby="h-serveur">
+      <h2 id="h-serveur" class="reveal">Ce que notre serveur voit.</h2>
+      <p class="reveal">Vos messages sont chiffrés sur votre téléphone avec MLS, en suite post-quantique hybride (X25519 + ML-KEM-768), à deux comme en groupe. Le serveur ne relaie que des blocs illisibles de taille fixe.</p>
+      <table class="sees reveal">
+        <caption class="sr">Ce que le serveur voit et ne voit pas</caption>
+        <thead><tr><th scope="col">Il voit</th><th scope="col">Il ne voit pas</th></tr></thead>
+        <tbody>
+          <tr><td>Une boîte par conversation</td><td>Qui en fait partie</td></tr>
+          <tr><td>Des blocs de 4 140 octets, et leur jour</td><td>Le contenu, la vraie taille, le minuteur</td></tr>
+          <tr><td>Le pseudo cherché</td><td>Qui le cherche</td></tr>
+          <tr><td>Votre adresse IP, en mémoire</td><td>Le compte derrière la connexion</td></tr>
+        </tbody>
+      </table>
+      <p class="note reveal">Ses limites sont écrites aussi.
+        <button class="i" type="button" popovertarget="i-limite" aria-label="Limites connues">i</button></p>
+      <div class="tip" id="i-limite" popover>Un téléphone relève toutes ses conversations par une même connexion : un serveur malveillant pourrait voir qu'elles ont un membre commun, sans savoir lequel. Adresse IP : jamais écrite sur disque, sauf traces d'une attaque présumée, gardées pour l'enquête 6 mois au plus.</div>
+      <div class="slot" data-slot="server"></div>
+    </section>
+
+    <section class="chap" data-etat="attach" aria-labelledby="h-fichiers">
+      <h2 id="h-fichiers" class="reveal">Fichiers et appels aussi.</h2>
+      <p class="reveal">Photos, vidéos et documents jusqu'à 5 Go, vocaux, appels audio et vidéo : chiffrés de la même façon, et gratuits.</p>
+      <p class="reveal">Pour quelqu'un qui n'a pas Shhgone, un lien de téléchargement chiffré qui s'autodétruit.
+        <button class="i" type="button" popovertarget="i-lien" aria-label="Le lien aujourd'hui">i</button></p>
+      <div class="tip" id="i-lien" popover>Disponible dès aujourd'hui sur ce site, sans compte. À la sortie des apps, le lien se crée depuis l'app ; la page de réception reste ici.</div>
+      <p class="reveal"><a class="link" href="/envoyer">Envoyer un fichier maintenant</a></p>
+      <div class="slot" data-slot="attach"></div>
+    </section>
+
+  </div>
+
+  <aside class="stage" id="stage" data-state="chat" data-view="vous" aria-label="Aperçu de l'app Shhgone">
+    <div class="seg" role="radiogroup" aria-label="Point de vue">
+      <span class="seg-pill" aria-hidden="true"></span>
+      <button type="button" role="radio" aria-checked="true" data-view="vous">Vous</button>
+      <button type="button" role="radio" aria-checked="false" data-view="serveur">Le serveur</button>
+    </div>
+
+    <div class="app" data-ui>
+      <header class="bar">
+        <span class="av" aria-hidden="true"><span class="plain">L</span><span class="sealed">?</span></span>
+        <span class="who">
+          <span class="lay"><span class="plain">Léa</span><span class="sealed mono">Boîte b1c9…e04a</span></span>
+          <span class="lay sub"><span class="plain">Minuteur <span class="t-soft" id="timer-label">1 h</span></span><span class="sealed mono">membres : inconnus</span></span>
+        </span>
+        <span class="bar-act" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M15.5 10.2 20 7.5v9l-4.5-2.7M4 7.5h11.5v9H4z"/></svg>
+          <svg viewBox="0 0 24 24"><path d="M6.6 4.5h3l1.5 4-2 1.3a10 10 0 0 0 5.1 5.1l1.3-2 4 1.5v3c0 .8-.7 1.6-1.5 1.6A15.5 15.5 0 0 1 5 6c0-.8.7-1.5 1.6-1.5Z"/></svg>
+        </span>
+      </header>
+
+      <ol class="thread" aria-label="Conversation d'exemple">
+        <li class="m them" style="--i:0"><span class="plain">Tu as le plan de l'appart ?<small>reste 52 min</small></span><span class="sealed mono">trame chiffrée · 4 140 octets<small>16 déc.</small></span></li>
+        <li class="m me file" style="--i:1"><span class="plain"><span class="doc" aria-hidden="true">PDF</span><span>plan-appart.pdf<em>3,2 Mo</em></span><small>reste 54 min</small></span><span class="sealed mono">pièce chiffrée · taille arrondie<small>16 déc.</small></span></li>
+        <li class="m me" id="vanish" style="--i:2"><span class="plain">Le code de la porte : 4821<small>dès lu</small></span><span class="sealed mono">trame chiffrée · 4 140 octets<small>16 déc.</small></span></li>
+        <li class="m them" style="--i:3"><span class="plain">Parfait, j'arrive vers 19 h.<small>reste 58 min</small></span><span class="sealed mono">trame chiffrée · 4 140 octets<small>16 déc.</small></span></li>
+        <li class="m them voice" style="--i:4"><span class="plain"><span class="play" aria-hidden="true"></span><span class="wave" aria-hidden="true"></span><span>0:12</span><small>reste 59 min</small></span><span class="sealed mono">trame chiffrée · 4 140 octets<small>16 déc.</small></span></li>
+      </ol>
+
+      <footer class="composer">
+        <span class="plain"><span class="field">Message</span><span class="plus" aria-hidden="true">+</span></span>
+        <span class="sealed mono">rien de lisible ici</span>
+      </footer>
+
+      <div class="sheet" data-sheet="request" aria-label="Demande de contact">
+        <p class="sheet-t">Demande de contact</p>
+        <div class="req">
+          <span class="av big" aria-hidden="true">M</span>
+          <p><strong>mathis_r</strong> veut discuter avec vous.</p>
+          <p class="req-msg">Salut, c'est Mathis, du club d'escalade. On cale la sortie de samedi ?</p>
+        </div>
+        <div class="req-act">
+          <button type="button" class="btn small" tabindex="-1">Accepter</button>
+          <button type="button" class="btn small ghost" tabindex="-1">Refuser</button>
+          <button type="button" class="btn small ghost" tabindex="-1">Bloquer</button>
+        </div>
+      </div>
+
+      <div class="sheet" data-sheet="timer">
+        <p class="sheet-t" id="timer-t">Durée de vie de mes messages</p>
+        <div class="opts" role="radiogroup" aria-labelledby="timer-t">
+          <button type="button" role="radio" aria-checked="false">Dès lu</button>
+          <button type="button" role="radio" aria-checked="false">5 min</button>
+          <button type="button" role="radio" aria-checked="true">1 h</button>
+          <button type="button" role="radio" aria-checked="false">1 jour</button>
+          <button type="button" role="radio" aria-checked="false">7 jours</button>
+          <button type="button" role="radio" aria-checked="false">30 jours</button>
+        </div>
+      </div>
+
+      <div class="sheet" data-sheet="attach" aria-label="Joindre">
+        <p class="sheet-t">Joindre</p>
+        <ul class="attach">
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo ou vidéo</li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>Fichier<em>jusqu'à 5 Go</em></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Vocal<em>jusqu'à 10 min</em></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>Lien pour quelqu'un sans Shhgone</li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<section class="band" id="comparer" aria-labelledby="h-comparer">
+  <div class="band-head">
+    <h2 id="h-comparer" class="reveal">Comparer, faits à l'appui.</h2>
+    <p class="reveal">Des faits que chacun peut vérifier, au 16 décembre 2026.
+      <button class="i" type="button" popovertarget="i-methode" aria-label="Méthode de comparaison">i</button></p>
+    <div class="tip" id="i-methode" popover>« Messageries courantes » : les applications de messagerie les plus utilisées en France. Chaque ligne, ses sources et leur date sont sur la page Sécurité ; une ligne contestée est corrigée vite.</div>
+  </div>
+  <table class="cmp reveal">
+    <caption class="sr">Comparaison</caption>
+    <thead><tr><td></td><th scope="col">Shhgone</th><th scope="col">Messageries courantes</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Numéro de téléphone</th><td>Jamais demandé</td><td>Le plus souvent exigé</td></tr>
+      <tr><th scope="row">Message d'un inconnu</th><td>Une demande, puis votre accord</td><td>Souvent reçu directement</td></tr>
+      <tr><th scope="row">Ajout à un groupe</th><td>Vos contacts, ou sur demande</td><td>Souvent ouvert à tous par défaut</td></tr>
+      <tr><th scope="row">Messages éphémères</th><td>Toujours, 1 h par défaut</td><td>Le plus souvent en option</td></tr>
+      <tr><th scope="row">Qui parle à qui</th><td>Inconnu du serveur</td><td>Souvent connu du serveur</td></tr>
+      <tr><th scope="row">Copie de l'historique dans un cloud</th><td>Aucune</td><td>Parfois sans chiffrement de bout en bout par défaut</td></tr>
+      <tr><th scope="row">Publicité, mesure d'audience</th><td>Aucune</td><td>Parfois</td></tr>
+      <tr><th scope="row">Chiffrement post-quantique en groupe</th><td>Oui</td><td>Rare</td></tr>
+      <tr><th scope="row">Code ouvert, builds reproductibles</th><td>Oui</td><td>Variable</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="band proof" id="verifier" aria-labelledby="h-verifier">
+  <div class="proof-head">
+    <h2 id="h-verifier" class="reveal">Ne nous croyez pas sur parole.</h2>
+    <p class="reveal">Tout ce qui précède se vérifie dans le code, et le code est public.</p>
+  </div>
+  <dl class="checks">
+    <div class="reveal"><dt>Code ouvert</dt><dd>Moteur, serveur et site, sous licence AGPL-3.0. <a class="link" href="https://github.com/Skoow/shhgone">Voir le code</a></dd></div>
+    <div class="reveal"><dt>Builds reproductibles</dt><dd>Chaque version est construite sur deux machines ; les octets doivent être identiques, sinon rien n'est publié.</dd></div>
+    <div class="reveal"><dt>Versions signées</dt><dd>Signature publique, inscrite dans un journal ouvert. Le site en ligne est comparé chaque heure à la version signée.</dd></div>
+    <div class="reveal"><dt>« Le serveur ne voit rien »</dt><dd>Un test fouille la mémoire, la base et le disque du serveur ; s'il trouve un contenu, une clé ou un nom en clair, rien n'est mis en ligne.</dd></div>
+    <div class="reveal"><dt>Hébergé en France</dt><dd>Serveur en France, aucun traceur, aucune ressource d'un autre site sur ces pages.</dd></div>
+    <div class="reveal"><dt>Audit indépendant</dt><dd>Prévu avant la sortie, publié avec sa date et son périmètre. <span class="soon">bientôt</span></dd></div>
+  </dl>
+  <figure class="cmd reveal">
+    <figcaption>Vérifier la signature d'une version</figcaption>
+<pre><code>cosign verify-blob release.json \
+  --bundle release.json.sigstore.json \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/Skoow/shhgone/.github/workflows/release.yml@refs/tags/web-v&lt;version&gt;</code></pre>
+  </figure>
+</section>
+
+<section class="close" aria-labelledby="h-close">
+  <div class="close-text">
+    <h2 id="h-close" class="reveal">Gardez votre numéro.</h2>
+    <p class="reveal">Shhgone arrive sur iPhone et Android. Tout ce qui protège reste gratuit.
+      <button class="i on-accent" type="button" popovertarget="i-abo" aria-label="Ce que contient l'abonnement">i</button></p>
+    <div class="tip" id="i-abo" popover>Un abonnement facultatif vendra du confort (thèmes, messages programmés, pseudo jetable…), jamais de confidentialité : minuteurs, fichiers de 5 Go, groupes et appels restent gratuits.</div>
+  </div>
+  <div class="signup reveal" data-ui>
+    <p class="signup-t" id="pseudo-t">Choisissez un pseudo</p>
+    <label class="sr" for="pseudo">Pseudo</label>
+    <input id="pseudo" name="pseudo" value="lea.m" autocomplete="off" spellcheck="false" maxlength="24" aria-describedby="pseudo-n">
+    <p class="signup-n" id="pseudo-n">On vous trouvera sous <strong id="pseudo-echo">@lea.m</strong>. Rien n'est envoyé depuis cette page.</p>
+    <button class="btn wide" type="button" disabled>Créer avec une passkey · bientôt</button>
+  </div>
+</section>
+
+<footer class="foot">
+  <p>Shhgone, messagerie chiffrée</p>
+  <ul>
+    <li><a href="/security">Sécurité</a></li>
+    <li><a href="/privacy">Confidentialité</a></li>
+    <li><a href="https://github.com/Skoow/shhgone">Code source</a></li>
+    <li><a href="/contact">Contact</a></li>
+  </ul>
+  <p>2026 · <a href="/legal">Mentions légales</a></p>
+</footer>
+
+<svg width="0" height="0" class="sr" aria-hidden="true">
+  <symbol id="logo" viewBox="0 -34 194.556 45.7">
+    <path d="M19.344 -25.425A8.3 6.35 0 1 0 12.156 -15.9A8.8 7 0 0 1 18.897 -13.4" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <path d="M30.956 -34V0M30.956 -12A9.5 9.5 0 0 1 49.956 -12V0M59.456 -34V0M59.456 -12A9.5 9.5 0 0 1 78.456 -12V0" fill="none" stroke="currentColor" stroke-width="5"/>
+    <g fill="var(--logo-dot)"><circle cx="20.95" cy="-8.62" r="2.3"/><circle cx="18.71" cy="-4.13" r="2.04" opacity=".97"/><circle cx="14.32" cy="-1.82" r="1.78" opacity=".87"/><circle cx="9.29" cy="-1.61" r="1.52" opacity=".71"/><circle cx="4.36" cy="-3.82" r="1.26" opacity=".49"/><circle cx="1" cy="-8.48" r="1" opacity=".2"/></g>
+    <path fill="var(--logo-dot)" d="M85.58 -17a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 -12a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 -7a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 8a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M90.626 -22a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M90.626 -2a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M90.626 8a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M95.671 -22a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M95.671 -2a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M95.671 8a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M100.717 -22a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0M100.717 -2a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0M100.717 8a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0M105.763 -22a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -17a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -12a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -7a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -2a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 3a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 8a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M114.038 -17a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M114.038 -12a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M114.038 -7a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M119.084 -22a2.172 2.172 0 1 0 4.344 0a2.172 2.172 0 1 0 -4.344 0M119.084 -2a2.172 2.172 0 1 0 4.344 0a2.172 2.172 0 1 0 -4.344 0M124.13 -22a2.126 2.126 0 1 0 4.252 0a2.126 2.126 0 1 0 -4.252 0M124.13 -2a2.126 2.126 0 1 0 4.252 0a2.126 2.126 0 1 0 -4.252 0M129.176 -22a2.08 2.08 0 1 0 4.16 0a2.08 2.08 0 1 0 -4.16 0M129.176 -2a2.08 2.08 0 1 0 4.16 0a2.08 2.08 0 1 0 -4.16 0M134.222 -17a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0M134.222 -12a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0M134.222 -7a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0M142.396 -22a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -17a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -12a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -7a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -2a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M147.442 -22a1.914 1.914 0 1 0 3.829 0a1.914 1.914 0 1 0 -3.829 0M147.442 -17a1.914 1.914 0 1 0 3.829 0a1.914 1.914 0 1 0 -3.829 0M152.488 -22a1.868 1.868 0 1 0 3.737 0a1.868 1.868 0 1 0 -3.737 0M157.533 -22a1.823 1.823 0 1 0 3.645 0a1.823 1.823 0 1 0 -3.645 0M157.533 -17a1.823 1.823 0 1 0 3.645 0a1.823 1.823 0 1 0 -3.645 0M162.579 -17a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -12a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -7a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -2a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M170.249 -17a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0M170.249 -12a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0M170.249 -7a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0M175.295 -22a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M175.295 -12a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M175.295 -2a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M180.341 -22a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M180.341 -12a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M180.341 -2a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M185.386 -22a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M185.386 -12a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M185.386 -2a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M190.432 -17a1.524 1.524 0 1 0 3.048 0a1.524 1.524 0 1 0 -3.048 0M190.432 -12a1.524 1.524 0 1 0 3.048 0a1.524 1.524 0 1 0 -3.048 0"/>
+  </symbol>
+</svg>
+</body>
+</html>
