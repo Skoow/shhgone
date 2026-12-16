@@ -393,3 +393,6 @@ ou les utilisateurs contre le spam.
   vocal, document), **par celui qui envoie comme par celui qui reçoit**. Une question est toujours posée :
   **« Supprimer pour moi » ou « Supprimer pour les deux »**. « Pour les deux » efface aussi chez l'autre et sur le
   serveur (s'il n'a pas encore été relevé).
+- **« Supprimer pour moi »** efface aussi la copie du serveur si elle y est encore, comme sur le téléphone. Choisi par
+  l'expéditeur avant que l'autre ait reçu le message, il efface donc la copie du serveur : l'autre ne le recevra
+  jamais (décision du propriétaire, en connaissance de cause).
