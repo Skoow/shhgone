@@ -25,7 +25,7 @@
   import { BellOff, Crown, Hourglass, Plus, Search, Trash2, X } from "../../ui/Icon";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
   import DecorVerrou from "./DecorVerrou.svelte";
-  import { teinteSalon } from "./teinte";
+  import { initiale, teinteSalon } from "./teinte";
   import Anneau from "./Anneau.svelte";
   import { partRestante } from "./temps";
   import Reglages from "./Reglages.svelte";
@@ -112,7 +112,7 @@
     const reste = p.echeance - now;
     return reste > 0 && reste < 3_600_000 ? t("salons.reste.min", { n: Math.max(1, Math.ceil(reste / 60_000)) }) : "";
   }
-  const initiale = (p: Partage) => [...nomDe(p).trim()][0]?.toLocaleUpperCase(lang) ?? "S";
+
 
   async function retirer(p: Partage): Promise<void> {
     await retirerPartage(p.id);
@@ -196,7 +196,7 @@
             {@const courant = dansSalon && salonOuvert.id === p.id}
             <li class={["ligne", { courant, fini: !actif, neuf: !!a && a.nonLus > 0 }]} data-share-card data-sorte={p.sorte} data-state={actif ? "actif" : "termine"}>
               <button type="button" class="ouvrir" disabled={!peut} aria-current={courant ? "true" : undefined} onclick={() => ouvrir(p)} data-room-open>
-                <span class={["pastille", `c${teinteSalon(p.id)}`]} aria-hidden="true">{initiale(p)}{#if actif}<Anneau part={partRestante(p.creeLe, p.echeance, now)} rayon={35} />{/if}</span>
+                <span class={["pastille", `c${teinteSalon(p.id)}`]} aria-hidden="true">{initiale(nomDe(p), lang)}{#if actif}<Anneau part={partRestante(p.creeLe, p.echeance, now)} rayon={35} />{/if}</span>
                 <span class="corps">
                   <span class="haut">
                     <span class="nom" data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</span>

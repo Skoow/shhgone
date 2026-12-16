@@ -339,7 +339,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     const dlg = pageB.getByRole("dialog");
     // Demande du 9 décembre (M) : filtres sur une ligne, plus de filtre par membre ; les cases
     // n'apparaissent qu'après « Sélectionner » ; « Télécharger » devient une coche une fois fait.
-    await expect(dlg.getByRole("radiogroup").locator("label")).toHaveText(["Tout", "Photos", "Vidéos", "Documents"]);
+    await expect(dlg.getByRole("radiogroup").locator("label")).toHaveText(["Tout", "Photos", "Vidéos", "Docs"]);
     await expect(dlg.getByRole("checkbox")).toHaveCount(0);
     await expect(dlg.locator('[data-fichier-dl="a-faire"]')).toHaveCount(3);
     await dlg.getByRole("button", { name: "Sélectionner", exact: true }).click();

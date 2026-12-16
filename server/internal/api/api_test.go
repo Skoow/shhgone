@@ -155,7 +155,7 @@ func (e *env) do(r req) *httptest.ResponseRecorder {
 	return w
 }
 
-func jsonOf(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+func jsonOf(t testing.TB, w *httptest.ResponseRecorder) map[string]any {
 	t.Helper()
 	var m map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
@@ -164,7 +164,7 @@ func jsonOf(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 	return m
 }
 
-func expect(t *testing.T, w *httptest.ResponseRecorder, code int, body string) {
+func expect(t testing.TB, w *httptest.ResponseRecorder, code int, body string) {
 	t.Helper()
 	if w.Code != code || (body != "" && strings.TrimSpace(w.Body.String()) != body) {
 		t.Fatalf("attendu %d %s, reçu %d %q", code, body, w.Code, w.Body.String())
@@ -179,7 +179,7 @@ const (
 )
 
 // solve trouve le nombre par force brute, comme le widget ALTCHA.
-func solve(t *testing.T, ch captcha.Challenge) int64 {
+func solve(t testing.TB, ch captcha.Challenge) int64 {
 	t.Helper()
 	for n := int64(0); n <= ch.MaxNumber; n++ {
 		h := sha256.Sum256([]byte(ch.Salt + strconv.FormatInt(n, 10)))
@@ -192,7 +192,7 @@ func solve(t *testing.T, ch captcha.Challenge) int64 {
 }
 
 // captchaFor rend une solution ALTCHA et le jeton shown_at, après les 3 s minimales.
-func (e *env) captchaFor(t *testing.T, remote string) (string, string) {
+func (e *env) captchaFor(t testing.TB, remote string) (string, string) {
 	t.Helper()
 	w := e.do(req{method: "GET", path: "/api/captcha", remote: remote})
 	expect(t, w, 200, "")

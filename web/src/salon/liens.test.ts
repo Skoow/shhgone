@@ -1,6 +1,7 @@
 // Liens du salon (liens.ts) : lecture du fragment, et détection d'un lien de gestion dans un texte
 // tapé ou collé dans la conversation (32 : il ne part jamais dans un message).
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { b64u } from "../engine/pure";
 import { garderPourOnglet, lienDeLOnglet, lienGestionDans, lienSalon, oublierLienOnglet } from "./liens";
 
@@ -30,39 +31,66 @@ describe("lienGestionDans", () => {
 
 // Décision du propriétaire du 6 décembre (campagne d'essais, n° 4) : lien du salon gardé dans la
 // mémoire de l'onglet (sessionStorage), jamais dans l'adresse ; seulement une invitation « #c… ».
+// 16 décembre : chiffré par la clé non extractible de la base du salon, jamais en clair.
 describe("lien de l'onglet", () => {
+  let idb: FakeIdb;
+  beforeEach(() => {
+    idb = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", idb);
+  });
   afterEach(() => vi.unstubAllGlobals());
   function memoire(): Map<string, string> {
     const m = new Map<string, string>();
     vi.stubGlobal("sessionStorage", { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) });
     return m;
   }
-  it("garde l'invitation, la relit, l'oublie", () => {
+  const frag = invitation.slice(invitation.indexOf("#"));
+  it("garde l'invitation chiffrée (jamais en clair), la relit après un rechargement, l'oublie", async () => {
     const m = memoire();
-    const frag = invitation.slice(invitation.indexOf("#"));
-    garderPourOnglet(frag);
-    expect(lienDeLOnglet()).toBe(frag);
-    expect([...m.values()]).toEqual([frag]);
+    await garderPourOnglet(frag);
+    const garde = [...m.values()];
+    expect(garde).toHaveLength(1);
+    expect(garde[0]).not.toContain(frag.slice(2));
+    expect(garde[0]).not.toContain(b64u(cle as Uint8Array<ArrayBuffer>));
+    // Rechargement : la mémoire du module repart de zéro, la base et l'onglet restent.
+    vi.resetModules();
+    const relu = await import("./liens");
+    expect(await relu.lienDeLOnglet()).toBe(frag);
+    relu.oublierLienOnglet();
+    expect(await relu.lienDeLOnglet()).toBeNull();
+    expect(m.size).toBe(0);
+  });
+  it("un oubli pendant la garde l'emporte : rien n'est écrit", async () => {
+    const m = memoire();
+    const g = garderPourOnglet(frag);
     oublierLienOnglet();
-    expect(lienDeLOnglet()).toBeNull();
+    await g;
     expect(m.size).toBe(0);
   });
-  it("ne garde jamais un lien de gestion ni une forme fausse ; relit seulement une forme juste", () => {
+  it("base effacée (« Se déconnecter ») : le lien gardé ne se relit plus, et aucune clé n'est créée", async () => {
     const m = memoire();
-    garderPourOnglet(gestion.slice(gestion.indexOf("#")));
-    garderPourOnglet("#cabc");
-    garderPourOnglet(invitation);
-    expect(m.size).toBe(0);
-    m.set("shhdrop-salon-lien", "#c" + "x".repeat(10));
-    expect(lienDeLOnglet()).toBeNull();
+    await garderPourOnglet(frag);
+    idb.raw().get("shhdrop-salon")!.get("preuves")!.clear();
+    expect(await lienDeLOnglet()).toBeNull();
+    expect(idb.raw().get("shhdrop-salon")!.get("preuves")!.size).toBe(0);
+    expect(m.size).toBe(1);
   });
-  it("stockage refusé : rien n'est gardé, aucune erreur", () => {
+  it("ne garde jamais un lien de gestion ni une forme fausse ; relit seulement une forme juste", async () => {
+    const m = memoire();
+    await garderPourOnglet(gestion.slice(gestion.indexOf("#")));
+    await garderPourOnglet("#cabc");
+    await garderPourOnglet(invitation);
+    expect(m.size).toBe(0);
+    m.set("shhdrop-salon-lien", "#c" + "x".repeat(43));
+    expect(await lienDeLOnglet()).toBeNull();
+  });
+  it("stockage refusé : rien n'est gardé, aucune erreur", async () => {
     const refus = () => {
       throw new Error("refus");
     };
     vi.stubGlobal("sessionStorage", { getItem: refus, setItem: refus, removeItem: refus });
-    expect(() => garderPourOnglet(invitation.slice(invitation.indexOf("#")))).not.toThrow();
-    expect(lienDeLOnglet()).toBeNull();
+    await expect(garderPourOnglet(frag)).resolves.toBeUndefined();
+    expect(await lienDeLOnglet()).toBeNull();
     expect(() => oublierLienOnglet()).not.toThrow();
   });
 });

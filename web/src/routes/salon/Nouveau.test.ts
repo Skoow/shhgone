@@ -12,8 +12,8 @@ const C = vi.hoisted(() => ({ etatCompte: vi.fn() }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 const E = vi.hoisted(() => ({ loadSalonEngine: vi.fn() }));
 vi.mock("../../salon/engine", async (orig) => ({ ...(await orig<object>()), ...E }));
-const S = vi.hoisted(() => ({ creer: vi.fn() }));
-vi.mock("../../salon/salon.svelte", async (orig) => ({ ...(await orig<object>()), creer: (...a: unknown[]) => S.creer(...a) }));
+const S = vi.hoisted(() => ({ creer: vi.fn(), preparer: vi.fn(), arret: vi.fn() }));
+vi.mock("../../salon/salon.svelte", async (orig) => ({ ...(await orig<object>()), creer: (...a: unknown[]) => S.creer(...a), preparerPreuveCreation: () => (S.preparer(), S.arret) }));
 const { account } = await import("../../account/session.svelte");
 const { default: Nouveau } = await import("./Nouveau.svelte");
 
@@ -27,6 +27,8 @@ beforeEach(() => {
   C.etatCompte.mockReset();
   C.etatCompte.mockResolvedValue({ limites: { salons: 1, places: 4, heures: 24 } });
   E.loadSalonEngine.mockReset();
+  S.preparer.mockReset();
+  S.arret.mockReset();
 });
 afterEach(() => {
   demonter();
@@ -90,6 +92,7 @@ describe("Salon, sans session : vitrine et bloc d'action", () => {
     expect(fetchs).not.toHaveBeenCalled();
     expect(E.loadSalonEngine).not.toHaveBeenCalled();
     expect(C.etatCompte).not.toHaveBeenCalled();
+    expect(S.preparer).not.toHaveBeenCalled();
     expect(document.querySelector(".form")).toBeNull();
   });
 
@@ -115,6 +118,18 @@ describe("Salon, avec une session : l'écran de création", () => {
     expect(document.querySelector(".form")).not.toBeNull();
     expect([...document.querySelectorAll("button")].some((b) => b.textContent!.includes(fr["salon.new.create"]))).toBe(true);
     expect(C.etatCompte).toHaveBeenCalled();
+  });
+
+  // Audit visuel M8 : la preuve anti-robot part à l'ouverture du formulaire, sans attendre le clic ;
+  // formulaire quitté sans créer : arrêtée.
+  it("preuve_lancee_a_l_ouverture_du_formulaire", async () => {
+    vi.stubGlobal("__COMPTES__", true);
+    account.etat = "ouvert";
+    await monter(Nouveau);
+    expect(S.preparer).toHaveBeenCalledTimes(1);
+    expect(S.arret).not.toHaveBeenCalled();
+    demonter();
+    expect(S.arret).toHaveBeenCalledTimes(1);
   });
 
   it("nombre de personnes lu dans les limites du compte (gratuit 4, Plus et Pro 10), jamais deviné", async () => {

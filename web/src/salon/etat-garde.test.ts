@@ -172,7 +172,7 @@ function banc(o: { importerLeve?: boolean } = {}) {
       // Seule requête permise : la description (entrée libre, D42-113), absente ici (salon sans
       // description déposée : chemin d'avant, le créateur seul refonde).
       fetch: (async (url: string) => {
-        if (String(url).endsWith("/api/rooms/description")) return new Response(JSON.stringify({ error: "no_description" }), { status: 404 });
+        if (String(url).endsWith("/api/rooms/description")) return new Response(null, { status: 204 });
         throw new Error("aucun appel attendu");
       }) as unknown as typeof fetch,
     },
@@ -313,7 +313,7 @@ describe("retour sur le même appareil : état MLS gardé", () => {
     ws.recevoir(liste(41, [[0, NONCE0]]));
     const p = ws.envoyes.find((x) => x[0] === 0x04)!;
     ws.recevoir(pong(p.slice(1)));
-    await new Promise((r) => setTimeout(r, 0)); // lecture de la description (404 no_description)
+    await new Promise((r) => setTimeout(r, 0)); // lecture de la description (aucune : 204)
     expect(c.dansLeGroupe()).toBe(true);
     expect(b.f.fondations.at(-1)).toEqual({ fonder: true, nom: "Équipe" });
     expect(c.nom).toBe("Équipe");

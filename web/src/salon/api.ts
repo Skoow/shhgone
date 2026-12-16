@@ -78,10 +78,9 @@ export async function lireReponse(r: Response): Promise<Obj> {
   return o as Obj;
 }
 
-async function appel(n: Net, method: "GET" | "POST" | "PUT", path: string, headers: Record<string, string>, body?: unknown): Promise<Obj> {
-  let r: Response;
+async function requete(n: Net, method: "GET" | "POST" | "PUT", path: string, headers: Record<string, string>, body?: unknown): Promise<Response> {
   try {
-    r = await n.fetch(n.origin + "/api/rooms" + path, {
+    return await n.fetch(n.origin + "/api/rooms" + path, {
       method,
       headers: body === undefined ? headers : { ...headers, "Content-Type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -92,7 +91,10 @@ async function appel(n: Net, method: "GET" | "POST" | "PUT", path: string, heade
   } catch {
     throw new Error("reseau");
   }
-  return lireReponse(r);
+}
+
+async function appel(n: Net, method: "GET" | "POST" | "PUT", path: string, headers: Record<string, string>, body?: unknown): Promise<Obj> {
+  return lireReponse(await requete(n, method, path, headers, body));
 }
 
 /** En-tête d'un secret de 32 octets (base64url, 43 caractères). */
@@ -337,9 +339,11 @@ export async function decrireDeposer(n: Net, jeton: string, rD: number, blob: Ui
   await appel(n, "PUT", "/description", { "X-Shh-Membre": jeton }, { r_d: rD, description: b64u(blob as Bytes) });
 }
 
-/** GET /api/rooms/description : R_d et la description scellée ; aucune : SalonError 404 no_description. */
-export async function decrireLire(n: Net, jeton: string): Promise<{ rD: number; blob: Bytes }> {
-  const o = await appel(n, "GET", "/description", { "X-Shh-Membre": jeton });
+/** GET /api/rooms/description : R_d et la description scellée ; aucune (204) : null. */
+export async function decrireLire(n: Net, jeton: string): Promise<{ rD: number; blob: Bytes } | null> {
+  const r = await requete(n, "GET", "/description", { "X-Shh-Membre": jeton });
+  if (r.status === 204) return null;
+  const o = await lireReponse(r);
   return { rD: entier(o, "r_d"), blob: octets(o, "description", TAILLE_DESCRIPTION) };
 }
 

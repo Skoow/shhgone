@@ -19,6 +19,7 @@
   import Button from "../../ui/Button.svelte";
   import Banner from "../../ui/Banner.svelte";
   import AvantSalon from "./AvantSalon.svelte";
+  import Squelette from "./Squelette.svelte";
   import { confirmation, confirmationAvantSalon, confirmationAvantSalonRequise, confirmationEnPreparation, type Resultat } from "../../salon/confirmation.svelte";
   import { marquerEntree, salonOuvert } from "./ouvert.svelte";
 
@@ -63,7 +64,7 @@
 </script>
 
 {#if vue.pret && auto}
-  <p class="note" aria-busy="true" data-salon-entree-auto>…</p>
+  <Squelette />
 {:else if vue.pret}
   <!-- Point 18 (4 décembre) : plus de ligne des places ; l'heure de fin et le temps restant, et
        pourquoi il est un peu plus court que la durée choisie (fin arrondie au quart d'heure

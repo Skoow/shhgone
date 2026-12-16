@@ -67,3 +67,15 @@ describe("Inviter : mot de passe gardé (D42-113)", () => {
     expect(document.body.textContent).not.toContain(MDP);
   });
 });
+
+describe("Inviter : QR code (audit visuel B8)", () => {
+  it("« Afficher le QR code », puis « Masquer le QR code » une fois ouvert", async () => {
+    await montrer(entree());
+    const d = document.querySelector<HTMLDetailsElement>("details.qr")!;
+    expect(d.querySelector("summary")!.textContent).toBe("Afficher le QR code");
+    d.open = true;
+    d.dispatchEvent(new Event("toggle"));
+    flushSync();
+    expect(d.querySelector("summary")!.textContent).toBe("Masquer le QR code");
+  });
+});

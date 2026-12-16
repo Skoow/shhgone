@@ -337,10 +337,12 @@ describe("règles de sources", () => {
     expect(offenders(/localStorage|sessionStorage|indexedDB|document\.cookie/, (r) => (r.startsWith("salon/") && r !== "salon/preuve.ts" && r !== "salon/liens.ts") || r.startsWith("routes/salon/"))).toEqual([]);
     // Lien du salon de l'onglet (décision du propriétaire du 6 décembre, campagne d'essais, n° 4),
     // exception écrite : salon/liens.ts seul, sessionStorage seulement (jamais localStorage,
-    // IndexedDB ni cookie), une seule clé.
+    // IndexedDB ni cookie), une seule clé, chiffrée (16 décembre : clé non extractible de
+    // salon/preuve.ts, cleOnglet ; jamais le lien en clair).
     const li = files.find((f) => f.rel === "salon/liens.ts")!;
     expect(li.text).not.toMatch(/localStorage|indexedDB|document\.cookie/);
     expect(li.text.match(/sessionStorage\.setItem\(/g)?.length).toBe(1);
+    expect(li.text).toMatch(/sessionStorage\.setItem\(CLE_ONGLET, b64u\(iv\) \+ "\." \+ b64u\(ct\)\)/);
     // Preuve de membre (D41-26), exception écrite : base `shhdrop-salon` nommée et lue seulement
     // par salon/preuve.ts, jamais localStorage, sessionStorage ni cookie ; aucun mot de passe.
     const pv = files.find((f) => f.rel === "salon/preuve.ts")!;

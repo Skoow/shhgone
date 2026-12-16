@@ -95,7 +95,7 @@
     // sinon celui gardé pour cet onglet (page rechargée : décision n° 4 du 6 décembre).
     const confie = reprendreFragment();
     const deLaListe = prendreIdConfie();
-    const onglet = lienDeLOnglet();
+    let monte = true;
     // Salon ouvert depuis la liste : son entrée d'historique garde l'identifiant de l'entrée
     // (jamais le lien), pour que « Suivant » après « Précédent » le rouvre (conception du 9 décembre).
     if (confie !== null && deLaListe !== null) marquerEntree(deLaListe);
@@ -107,13 +107,21 @@
     // Seulement sans salon en cours dans la page : juste après « Créer le salon », la page arrive
     // ici sur « Salon prêt » (lien et mot de passe à copier) et ne doit pas le recouvrir par
     // l'écran du mot de passe de l'invitation.
-    else if (onglet !== null && untrack(() => vue.etape) === "vide") untrack(() => ouvrirFragment(onglet));
+    else if (untrack(() => vue.etape) === "vide") {
+      reouverture = "attente";
+      void lienDeLOnglet().then((onglet) => {
+        if (!monte) return;
+        reouverture = "non";
+        if (onglet !== null && untrack(() => vue.etape) === "vide") untrack(() => ouvrirFragment(onglet));
+      });
+    }
     const vis = () => {
       if (document.visibilityState === "visible") reveiller();
     };
     document.addEventListener("visibilitychange", vis);
     window.addEventListener("online", reveiller);
     return () => {
+      monte = false;
       document.removeEventListener("visibilitychange", vis);
       window.removeEventListener("online", reveiller);
     };

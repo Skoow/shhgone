@@ -202,7 +202,7 @@ function banc(o: { siege?: number; createur?: boolean; reponses?: Record<string,
         let r = reponses[cle] ?? [200, {}];
         if (Array.isArray(r[0])) r = (r as [number, unknown][]).length > 1 ? (r as [number, unknown][]).shift()! : (r as [number, unknown][])[0]!;
         const [statut, corps] = r as [number, unknown];
-        return new Response(JSON.stringify(corps), { status: statut });
+        return new Response(statut === 204 ? null : JSON.stringify(corps), { status: statut });
       }) as typeof fetch,
     },
     eng: m.eng,
@@ -304,7 +304,7 @@ describe("entrée libre : arrivant", () => {
   });
 
   it("salon sans description (ouvert avant l'entrée libre) : KeyPackage publié comme avant ; un 0x12 relance l'entrée libre", async () => {
-    const b = banc({ reponses: { "GET /description": [[404, { error: "no_description" }], DESC(8)] } });
+    const b = banc({ reponses: { "GET /description": [[204, null], DESC(8)] } });
     b.accueillir(6);
     await vide();
     expect(b.m.journal).toContain("keyPackage");
@@ -315,7 +315,7 @@ describe("entrée libre : arrivant", () => {
   });
 
   it("un arrivant n'est jamais ajouté par Welcome dans un groupe v4 (aucun Commit d'ajout)", async () => {
-    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": [404, { error: "no_description" }] } });
+    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": [204, null] } });
     b.accueillir(6);
     await vide();
     // Le créateur a déposé (description absente) ; un KeyPackage reçu ne déclenche aucun ajout.
@@ -328,7 +328,7 @@ describe("entrée libre : arrivant", () => {
 
 describe("entrée libre : créateur", () => {
   it("création : description (aucune) et clé de retour déposées à la fin du rattrapage, puis « prêt »", async () => {
-    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": [404, { error: "no_description" }] } });
+    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": [204, null] } });
     expect(b.c.pret).toBe(false);
     b.accueillir(3);
     await vide();

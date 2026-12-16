@@ -562,3 +562,18 @@ conteneur, `ab72d86` puis la correction : `go test ./internal/boites -run '^$' -
 `LuWS/avance` baisse parce que les acquittements d'un rang pas encore remis (le banc acquitte plus vite que l'écrivain ne
 remet) sont désormais bornés et, déjà couverts, ignorés sans transaction : ce n'est pas un gain sur un acquittement utile.
 Le reste est dans le bruit ; le verrou pris à chaque lot complet du rattrapage ne se voit pas.
+
+### Description d'un salon absente : 204 (lot du 16 décembre, tâche 14, décision 34)
+
+`GET /api/rooms/description` répond désormais 204 sans corps quand aucune description n'est déposée (404
+`no_description` avant). Banc neuf `BenchmarkDescription` (une adresse par requête, pour que la limite générale ne
+compte pas ; « déposée » : 64 Kio servis en base64url). Même conteneur : `go test ./internal/api -run '^$' -bench
+'BenchmarkDescription' -benchmem -count 3`.
+
+| Banc | Avant ns/op | Après ns/op | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| `Description/deposee` | 239 839 / 297 135 / 305 678 | 277 687 / 260 562 / 301 685 | 442 256 → 443 345 | 76 → 77 |
+| `Description/absente` (404 → 204) | 9 445 / 9 795 / 9 924 | 8 757 / 8 646 / 10 282 | 10 591 → 10 077 | 76 → 68 |
+
+La réponse vide évite l'encodage JSON de l'erreur (8 allocations de moins) ; le temps est dans le bruit du conteneur.
+La route déposée est faite de la copie et de l'encodage des 64 Kio : rien à corriger.

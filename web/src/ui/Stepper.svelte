@@ -2,8 +2,9 @@
   import { t } from "../i18n/i18n.svelte";
   import { Minus, Plus } from "./Icon";
 
-  type Props = { label: string; value: number; min?: number; max?: number };
-  let { label, value = $bindable(), min = 1, max = 10 }: Props = $props();
+  /** `unite` : mot écrit après le nombre (« 20 places »). */
+  type Props = { label: string; value: number; min?: number; max?: number; unite?: string };
+  let { label, value = $bindable(), min = 1, max = 10, unite }: Props = $props();
 
   const atMin = $derived(value <= min);
   const atMax = $derived(value >= max);
@@ -17,7 +18,7 @@
   <button type="button" class="b" aria-label={t("stepper.dec")} aria-disabled={atMin} onclick={() => step(-1)}>
     <Minus size={20} strokeWidth={1.75} aria-hidden="true" />
   </button>
-  <span class="value num" aria-live="polite" aria-atomic="true">{value}</span>
+  <span class="value num" aria-live="polite" aria-atomic="true">{value}{#if unite}<span class="unite">{" "}{unite}</span>{/if}</span>
   <button type="button" class="b" aria-label={t("stepper.inc")} aria-disabled={atMax} onclick={() => step(1)}>
     <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
   </button>
@@ -58,6 +59,11 @@
     text-align: center;
     font-size: var(--fs-h3);
     font-weight: 600;
+  }
+  .unite {
+    font-size: var(--fs-body, 1rem);
+    font-weight: 400;
+    color: var(--text-2);
   }
   @media (forced-colors: active) {
     .b[aria-disabled="true"] {

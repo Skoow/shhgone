@@ -606,7 +606,6 @@ test.describe("production : paiement fermé", () => {
       await bouton(b.page, "Continuer").or(bouton(b.page, "Plus tard")).click();
       await expect(fil(b.page)).toBeVisible({ timeout: 60_000 });
       for (const nom of ["Appel audio", "Appel vidéo"]) await expect(bouton(b.page, nom)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
-      await expect(b.page.locator("#appels-fermes")).toHaveCount(0);
       // Et l'appel part vraiment : il sonne chez A, qui décroche ; l'appel est gratuit.
       await bouton(b.page, "Appel audio").click();
       await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });

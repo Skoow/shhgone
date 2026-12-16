@@ -110,7 +110,7 @@
   <h2 id="salon-moi-titre" class="sr-only">{t("salon.moi.titre")}</h2>
   <AvatarPicker bind:photo initiale={[...(vue.monPseudo ?? "").trim()][0] ?? ""} libelle={t("salon.avatar.photo")} onchange={changerPhoto}>
     {#if pseudoCompte}
-      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong>{" "}({t("salon.room.you")}){#if vue.createur}<span class="couronne" role="img" aria-label={t("salon.room.creator")} data-couronne><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}</p>
+      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong>{#if vue.createur}<span class="couronne" role="img" aria-label={t("salon.room.creator")} data-couronne><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}{" "}({t("salon.room.you")})</p>
     {:else if edition}
       <div class="edition">
         <TextField
@@ -142,7 +142,7 @@
         </div>
       </div>
     {:else}
-      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong>{" "}({t("salon.room.you")}){#if vue.createur}<span class="couronne" role="img" aria-label={t("salon.room.creator")} data-couronne><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}</p>
+      <p class="compte"><strong><bdi>{vue.monPseudo}</bdi></strong>{#if vue.createur}<span class="couronne" role="img" aria-label={t("salon.room.creator")} data-couronne><Crown size={14} strokeWidth={2} aria-hidden="true" /></span>{/if}{" "}({t("salon.room.you")})</p>
       <Button dense variant="secondary" onpress={ouvrirEdition}>{t("salon.moi.pseudo.changer")}</Button>
     {/if}
   </AvatarPicker>
@@ -273,9 +273,8 @@
     padding-bottom: var(--sp-4);
     border-bottom: 1px solid var(--hair);
   }
+  /* Pseudo, couronne à côté, puis « (vous) » sur la même ligne (audit visuel M7). */
   .compte {
-    display: grid;
-    gap: 2px;
     margin: 0;
     overflow-wrap: anywhere;
   }

@@ -1232,6 +1232,13 @@ export class ClientSalon {
       .decrireLire(this.#deps.net, jeton)
       .then((d) => {
         this.#lectureDescription = false;
+        if (d === null) {
+          if (this.#fini || this.#salon !== s) return;
+          // Salon v3 (ou créateur pas encore revenu déposer) : chemin d'avant, et 0x12 attendu.
+          this.#v3 = true;
+          if (this.createur) return this.#planifierOrphelin();
+          return this.#publierKp(true);
+        }
         if (this.#fini || this.#salon !== s || jeton !== this.#jeton || this.dansLeGroupe() || this.#tampon) return;
         this.#rDConnu = Math.max(this.#rDConnu, d.rD);
         let t: Uint8Array[];
@@ -1252,12 +1259,6 @@ export class ClientSalon {
       .catch((e: unknown) => {
         this.#lectureDescription = false;
         if (this.#fini || this.#salon !== s) return;
-        if (e instanceof api.SalonError && e.status === 404 && e.code === "no_description") {
-          // Salon v3 (ou créateur pas encore revenu déposer) : chemin d'avant, et 0x12 attendu.
-          this.#v3 = true;
-          if (this.createur) return this.#planifierOrphelin();
-          return this.#publierKp(true);
-        }
         if (e instanceof api.SalonError && (e.status === 403 || e.status === 404)) return; // exclu ou siège perdu : le WebSocket le dira
         this.#attendreDescription();
       });
@@ -1288,9 +1289,9 @@ export class ClientSalon {
     if (!this.dansLeGroupe() || this.#fini) return;
     try {
       const d = await api.decrireLire(this.#deps.net, this.#jeton);
-      this.#rDConnu = Math.max(this.#rDConnu, d.rD);
-    } catch (e) {
-      if (!(e instanceof api.SalonError) || e.code !== "no_description") return;
+      if (d) this.#rDConnu = Math.max(this.#rDConnu, d.rD);
+    } catch {
+      return;
     }
     if (this.#rDConnu < this.#seqEpoque || this.#rDConnu < 0) await this.#deposerDescription();
     else this.#marquerDescription();

@@ -18,6 +18,7 @@
   import { messagerie, salonOuvert } from "./ouvert.svelte";
   import { confirmation } from "../../salon/confirmation.svelte";
   import { mesPartages } from "../../storage/partages.svelte";
+  import { estSalon } from "../../storage/partages";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
   import DecorVerrou from "./DecorVerrou.svelte";
   import { verrouPose } from "../../app/verrou.svelte";
@@ -59,6 +60,8 @@
     return () => html.classList.remove("messagerie-col");
   });
   const verrouille = $derived(mesPartages.mode === "compte" && confirmation.statut === "fermee");
+  /** Liste vide (audit visuel M2) : la colonne le dit et propose « Nouvelle discussion », la zone de droite se tait. */
+  const listeVide = $derived(mesPartages.statut === "pret" && mesPartages.mode !== "attente" && !mesPartages.liste.some(estSalon));
 </script>
 
 <div class={["messagerie", { plein, large }]} data-messagerie={ecran}>
@@ -80,7 +83,7 @@
       {:else}
         <div class="accueil" data-salons-accueil>
           <span class="logo" aria-hidden="true"><Logo variant="mark" /></span>
-          <p>{t("salons.accueil")}</p>
+          {#if !listeVide}<p>{t("salons.accueil")}</p>{/if}
         </div>
       {/if}
     </div>

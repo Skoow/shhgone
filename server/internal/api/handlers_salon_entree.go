@@ -26,16 +26,13 @@ func (a salonAPI) routesEntree(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/rooms/parcel", a.colis)
 }
 
-// failEntree404 : absences propres à l'entrée libre (404 avec leur code), sinon failSalon.
+// failEntreeLibre : colis absent (404 no_parcel), sinon failSalon.
 func failEntreeLibre(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, salon.ErrSansDescription):
-		writeErr(w, http.StatusNotFound, "no_description")
-	case errors.Is(err, salon.ErrSansColis):
+	if errors.Is(err, salon.ErrSansColis) {
 		writeErr(w, http.StatusNotFound, "no_parcel")
-	default:
-		failSalon(w, err)
+		return
 	}
+	failSalon(w, err)
 }
 
 // deposerDescription : PUT /api/rooms/description (X-Shh-Membre ; corps {r_d, description})
@@ -68,7 +65,7 @@ func (a salonAPI) deposerDescription(w http.ResponseWriter, r *http.Request) {
 }
 
 // lireDescription : GET /api/rooms/description (X-Shh-Membre) → {r_d, description} ; aucune :
-// 404 no_description.
+// 204 sans corps (décision 34 du 16 décembre : pas une erreur).
 func (a salonAPI) lireDescription(w http.ResponseWriter, r *http.Request) {
 	mb, _, err := a.membre(r)
 	if err != nil {
@@ -76,8 +73,12 @@ func (a salonAPI) lireDescription(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rD, d, err := a.m.Description(mb)
+	if errors.Is(err, salon.ErrSansDescription) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err != nil {
-		failEntreeLibre(w, err)
+		failSalon(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {

@@ -24,7 +24,7 @@ type membreSalon struct {
 }
 
 // salonExclusion : salon de k (max membres), créateur puis n invités entrés.
-func salonExclusion(t *testing.T, e *env, k keys, max, n int) []membreSalon {
+func salonExclusion(t testing.TB, e *env, k keys, max, n int) []membreSalon {
 	t.Helper()
 	e.creerSalon(t, k, max)
 	var out []membreSalon

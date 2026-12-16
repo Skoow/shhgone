@@ -33,7 +33,8 @@ import { stripMetadata } from "../media/strip";
 import { clickDownload, REVOKE_AFTER_MS } from "../viewers/save";
 import { preparer, oublier as oublierPreparation, type Duree } from "./creation";
 import { lienGestionDans, lienSalon } from "./liens";
-import { captcha as captchaDuServeur, ctx as transferCtx } from "../transfer/api";
+import { captcha as captchaDuServeur, ctx as transferCtx, type Captcha } from "../transfer/api";
+import type { CaptchaProof } from "../index";
 import { CAPTCHA_MIN_MS } from "../transfer/client";
 import { solvePow } from "../captcha/pow";
 import { b64u } from "../engine/pure";
@@ -352,7 +353,7 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   }
   s = { eng, kLien: kLien.slice(), stop: [] };
   // Lien gardé pour l'onglet : un rechargement rouvre ce salon (décision n° 4 du 6 décembre).
-  garderPourOnglet("#c" + b64u(kLien));
+  void garderPourOnglet("#c" + b64u(kLien));
   // Salon gardé dans « Mes salons » avec son retour (D42-69 ; scellé tant que la liste n'est pas
   // confirmée par la passkey dans cette page, décision du propriétaire du 6 décembre) : la place est reprise sans mot de passe, sans `meta` (après un
   // changement d'invitation, l'ancien lien n'y donne plus rien, le jeton si).
@@ -779,6 +780,31 @@ export type ErreurCreation =
   | { code: "compte_requis" | "limite" | "jour" | "debit" | "reseau" | "serveur" | "occupe" | "plein" | "robot" | "maintenance" | "nom" | "nom_vide"; retryS?: number };
 
 /**
+ * Preuve anti-robot de la création, lancée dès l'ouverture du formulaire (audit visuel M8 : 9 à
+ * 13 s d'attente au clic). Prise au clic si le défi vaut encore 15 s, sinon refaite.
+ */
+type PreuveCreation = { cap: Captcha; preuve: CaptchaProof };
+let preuveAvance: { p: Promise<PreuveCreation | null>; arret: AbortController } | null = null;
+const MARGE_DEFI_MS = 15_000;
+
+async function preuveCreation(signal?: AbortSignal): Promise<PreuveCreation> {
+  const cap = await captchaDuServeur(transferCtx(location.origin));
+  return { cap, preuve: await solvePow(cap.challenge, signal) };
+}
+
+/** Formulaire ouvert : calcule la preuve d'avance ; rend l'arrêt (formulaire quitté sans créer). */
+export function preparerPreuveCreation(): () => void {
+  const arret = new AbortController();
+  const a = { p: preuveCreation(arret.signal).catch(() => null), arret };
+  preuveAvance = a;
+  return () => {
+    if (preuveAvance !== a) return;
+    preuveAvance = null;
+    arret.abort();
+  };
+}
+
+/**
  * Crée le salon (compte exigé, conception §10.4) : clés et mot de passe tirés ici, preuve
  * anti-robot, création avec la session, entrée comme créateur (siège 0, il fonde le groupe),
  * puis « Salon prêt » (lien d'invitation, mot de passe et lien de gestion montrés, jamais gardés).
@@ -807,8 +833,9 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     p = await preparer(eng, mdp, o);
     o.onEtape?.("robot");
     const origin = location.origin;
-    const cap = await captchaDuServeur(transferCtx(origin));
-    const preuve = await solvePow(cap.challenge);
+    const avance = preuveAvance && (await preuveAvance.p);
+    preuveAvance = null;
+    const { cap, preuve } = avance && performance.now() < avance.cap.expiresAt - MARGE_DEFI_MS ? avance : await preuveCreation();
     // Le serveur refuse une création moins de 3 s après le défi (même règle que les partages).
     // (receivedAt : horloge monotone de la page, comme la validité du défi, transfer/api.ts).
     await new Promise((r) => setTimeout(r, Math.max(0, cap.receivedAt + CAPTCHA_MIN_MS - performance.now())));
@@ -818,7 +845,7 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     const lien = lienSalon(origin, "c", p.kLien, import.meta.env.BASE_URL);
     const gestion = lienSalon(origin, "s", p.sGestion, import.meta.env.BASE_URL);
     s = { eng, kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, kMaitre: p.kMaitre, mdp, preuve: { index: await indexMembre(p.kLien), cle: null, sel: null }, stop: [] };
-    garderPourOnglet("#c" + b64u(p.kLien)); // décision n° 4 du 6 décembre
+    void garderPourOnglet("#c" + b64u(p.kLien)); // décision n° 4 du 6 décembre
     void preparerPreuve(s, mdp);
     const x = s;
     const d = deps(eng, x);

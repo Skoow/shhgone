@@ -25,7 +25,7 @@
   import Invitez from "./Invitez.svelte";
   import MenuMessage, { type ActionMessage } from "./MenuMessage.svelte";
   import { brouillons, messagerie, noterApercu, salonOuvert, sourdines } from "./ouvert.svelte";
-  import { teinteSalon } from "./teinte";
+  import { initiale, teinteSalon } from "./teinte";
   import Anneau from "./Anneau.svelte";
   import { partRestante } from "./temps";
   import { mesPartages } from "../../storage/partages.svelte";
@@ -72,7 +72,7 @@
     ecrivent.length === 1 ? `${nom(ecrivent[0]!)} ${t(`salon.room.action.${conv.activite(ecrivent[0]!)}`)}…` : ecrivent.length <= 3 ? t("salon.room.typing.plusieurs", { noms: ecrivent.map(nom).join(", ") }) : t("salon.room.typing.beaucoup", { noms: ecrivent.slice(0, 3).map(nom).join(", "), n: ecrivent.length - 3 }),
   );
   /** Pastille du salon dans l'en-tête : l'initiale de son nom. */
-  const initialeSalon = $derived([...(vue.nom ?? "").trim()][0]?.toLocaleUpperCase(lang) ?? "#");
+  const initialeSalon = $derived(initiale(vue.nom || t("shares.room"), lang));
   const enLigne = $derived((void vue.rev, [...conv.presents].filter((s) => conv.presence.get(s)?.enLigne).length));
   /**
    * Connexion perdue (CONV-16) : la présence des autres n'est plus connue jusqu'au nouvel accueil
@@ -101,15 +101,14 @@
   let choixAppel = $state(false);
   let videoAppel = $state(false);
   const enLigneAutres = $derived(autres.filter((m) => m.enLigne).map((m) => m.s));
-  // Bouton d'appel indisponible (serveur sans relais, attente des appels gratuits) : pas
-  // `disabled`, qui ne dit rien au toucher ; `aria-disabled` et, touché, la raison affichée
-  // quelques secondes (APPELS-5, MOBILE-19).
+  // Bouton d'appel pendant l'attente des appels gratuits : pas `disabled`, qui ne dit rien au
+  // toucher ; `aria-disabled` et, touché, la raison affichée quelques secondes (APPELS-5, MOBILE-19).
   let avisAppel = $state<string | null>(null);
   let avisAppelMinuteur: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(avisAppelMinuteur));
   function appeler(video: boolean): void {
-    if (!vue.appels || attenteAppel > 0) {
-      avisAppel = !vue.appels ? t("salon.appel.fermes") : t("salon.appel.attente", { duree: formatDuration(attenteAppel, lang, { precise: true }) });
+    if (attenteAppel > 0) {
+      avisAppel = t("salon.appel.attente", { duree: formatDuration(attenteAppel, lang, { precise: true }) });
       announce(avisAppel);
       clearTimeout(avisAppelMinuteur);
       avisAppelMinuteur = setTimeout(() => (avisAppel = null), 5000);
@@ -311,7 +310,7 @@
         { id: "sourdine", lib: silencieux ? t("salon.son.reactiver") : t("salon.sourdine") },
         // Inviter (conception du 9 décembre, §1) : le créateur seul a le lien et peut en créer un nouveau.
         ...(vue.createur ? [{ id: "inviter", lib: t("salon.inviter.menu") }] : []),
-        ...(etroit.current ? [{ id: "fichiers", lib: t("salon.files.title") }, ...(etatAppel === "aucun" ? [{ id: "video", lib: t("salon.appel.video") }] : [])] : []),
+        ...(etroit.current ? [{ id: "fichiers", lib: t("salon.files.title") }, ...(etatAppel === "aucun" && vue.appels ? [{ id: "video", lib: t("salon.appel.video") }] : [])] : []),
       ],
       (x) => x.lib,
       lang,
@@ -327,6 +326,7 @@
   /** ⋮ → Inviter : la feuille ; la carte « Invitez » du fil, masquée par sa ×, ne revient pas. */
   let inviter = $state(false);
   let invitezMasquee = $state(false);
+  const carteInvitez = $derived(vue.createur && vue.pret && !invitezMasquee);
   let confirmerDetruire = $state(false);
   let confirmerQuitter = $state(false);
   function option(f: () => void): void {
@@ -1282,17 +1282,16 @@
       </div>
     </div>
     <div class="boutons">
-      {#if etatAppel === "aucun"}
+      {#if etatAppel === "aucun" && vue.appels}
         <!-- Lancer un appel (D42-66) : gratuit 2 min, sans limite avec un pass Plus ou Pro. Pendant
              l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
-             décompte est dit sous l'en-tête (Appel.svelte). Serveur sans relais d'appel : boutons
-             visibles mais inactifs, « bientôt » (point 23 du 4 décembre). Inactifs par
-             aria-disabled : touchés, ils disent pourquoi (APPELS-5, MOBILE-19). Icônes simples,
-             vidéo puis appel vocal, fichiers et ⋮ (maquette du 13 décembre). -->
-        <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels data-appels-ouverts={vue.appels}>
-          <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
-          <button type="button" class="ic video" aria-label={t("salon.appel.video")} aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} aria-describedby={!vue.appels ? "appels-fermes" : attenteAppel > 0 ? "appel-attente" : undefined} title={vue.appels ? undefined : t("salon.appel.fermes")} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
-          {#if !vue.appels}<span id="appels-fermes" class="sr-only">{t("salon.appel.fermes")}</span>{/if}
+             décompte est dit sous l'en-tête (Appel.svelte) ; inactifs par aria-disabled : touchés,
+             ils disent pourquoi (APPELS-5, MOBILE-19). Serveur sans relais d'appel : aucun bouton
+             (audit visuel B6). Icônes simples, vidéo puis appel vocal, fichiers et ⋮ (maquette du
+             13 décembre). -->
+        <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels>
+          <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={attenteAppel > 0 ? "true" : undefined} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
+          <button type="button" class="ic video" aria-label={t("salon.appel.video")} aria-disabled={attenteAppel > 0 ? "true" : undefined} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
           {#if avisAppel}<p class="avis-appel" aria-hidden="true" data-appels-avis>{avisAppel}</p>{/if}
         </div>
       {/if}
@@ -1313,7 +1312,7 @@
             {:else if o.id === "fichiers"}
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else if o.id === "video"}
-              <li><button type="button" aria-disabled={!vue.appels || attenteAppel > 0 ? "true" : undefined} onclick={() => option(() => appeler(true))} data-opt-video><Video size={18} aria-hidden="true" />{o.lib}</button></li>
+              <li><button type="button" aria-disabled={attenteAppel > 0 ? "true" : undefined} onclick={() => option(() => appeler(true))} data-opt-video><Video size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else if o.id === "chiffre"}
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (chiffrement = true))} data-opt-chiffre><ShieldCheck size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else}
@@ -1345,8 +1344,8 @@
     <div class="zone-fil">
       <div class="defile" role="log" aria-live="off" bind:this={zoneFil} onscroll={defile}>
         <!-- Salon tout juste créé : « Invitez » en tête du fil (la page « Salon prêt » a disparu). -->
-        {#if vue.createur && vue.pret && !invitezMasquee}<Invitez onfermer={() => (invitezMasquee = true)} />{/if}
-        <ol class="fil" bind:this={listeFil}>
+        {#if carteInvitez}<Invitez onfermer={() => (invitezMasquee = true)} />{/if}
+        <ol class={["fil", { "sous-invitez": carteInvitez }]} bind:this={listeFil}>
           {#each rangsFil as r (r.cle)}
             {#if r.k === "jour"}
               <li class="jour"><span>{jour(r.ms)}</span></li>
@@ -1588,7 +1587,7 @@
     <p class="note info-note">{t("salon.infos.note")}</p>
   {/if}
 </Sheet>
-<Sheet bind:open={fichiers} title={t("salon.files.title")}><Fichiers /></Sheet>
+<Panneau bind:open={fichiers} id="salon-fichiers" title={t("salon.files.title")}><Fichiers /></Panneau>
 <Sheet bind:open={chiffrement} title={t("salon.chiffre.titre")}><Chiffrement /></Sheet>
 {#if !vue.createur}
   <ReportSheet bind:open={signalement} sorte="salon" onconfirm={async (c) => ((await S.quitterEtSignaler(c)) ? null : t("salon.gestion.err.generique"))} />
@@ -2225,6 +2224,10 @@
     min-height: calc(100% - var(--ecrit-h));
     justify-content: flex-end;
     box-sizing: border-box;
+  }
+  /* Sous la carte « Invitez » (audit visuel H1) : le fil ne la pousse pas hors de l'écran. */
+  .fil.sous-invitez {
+    min-height: 0;
   }
   /* Jour : pastille centrée. */
   .jour {

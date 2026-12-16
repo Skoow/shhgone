@@ -62,13 +62,13 @@ func TestCSPWebSocket(t *testing.T) {
 
 // salonEnv : environnement de test avec le salon actif (gestionnaire sur la même base et la
 // même horloge que les partages).
-func salonEnv(t *testing.T) (*env, *salon.Manager) {
+func salonEnv(t testing.TB) (*env, *salon.Manager) {
 	t.Helper()
 	return salonEnvMax(t, 200)
 }
 
 // salonEnvMax : salonEnv avec SHH_SALONS_MAX = max.
-func salonEnvMax(t *testing.T, max int) (*env, *salon.Manager) {
+func salonEnvMax(t testing.TB, max int) (*env, *salon.Manager) {
 	t.Helper()
 	e := newEnv(t, false, nil)
 	m, err := salon.NewManager(salon.Config{DB: e.db, Pieces: &blob.Store{Dir: filepath.Join(e.dir, "salon-pieces")},
@@ -92,7 +92,7 @@ func acces(k keys) map[string]string {
 }
 
 // creerSalon : création réussie (201) depuis remote.
-func (e *env) creerSalon(t *testing.T, k keys, maxMembers int) *httptest.ResponseRecorder {
+func (e *env) creerSalon(t testing.TB, k keys, maxMembers int) *httptest.ResponseRecorder {
 	t.Helper()
 	alt, shown := e.captchaFor(t, "")
 	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(maxMembers, alt, shown))})

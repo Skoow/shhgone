@@ -1,7 +1,7 @@
 <script lang="ts">
   // « Fichiers » du salon (v3 §14.6 ; demande du propriétaire du 9 décembre, M) : photos, vidéos
   // et documents échangés, du plus récent au plus ancien, filtrés par type (« Tout · Photos ·
-  // Vidéos · Documents », une ligne). Les vocaux n'y sont plus, ni le filtre par membre. Chaque
+  // Vidéos · Docs », une ligne qui tient à 360 px). Les vocaux n'y sont plus, ni le filtre par membre. Chaque
   // ligne : à gauche une miniature (photo affichée) ou l'icône du type (PDF, texte, tableur,
   // présentation, archive, audio, autre) ; au centre le vrai nom (nettoyé par le moteur, coupé au
   // milieu, extension gardée), en petit l'auteur, l'heure et la taille ; à droite « Télécharger »,

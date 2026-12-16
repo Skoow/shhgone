@@ -2,12 +2,52 @@ package api
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 )
 
 // ---- Salon à entrée libre (handlers_salon_entree.go ; conception 2026-12-08 §7.4) ----
 
 func membre(m membreSalon) map[string]string { return map[string]string{"X-Shh-Membre": m.jeton} }
+
+// Décision 34 du 16 décembre (audit visuel B12) : aucune description encore déposée, 204 sans
+// corps (pas une erreur que le navigateur écrirait dans la console).
+func TestDescriptionAbsente204(t *testing.T) {
+	e, _ := salonEnv(t)
+	ms := salonExclusion(t, e, newKeys(), 4, 1)
+	w := e.do(req{method: "GET", path: "/api/rooms/description", hdr: membre(ms[1])})
+	if w.Code != 204 || w.Body.Len() != 0 {
+		t.Fatalf("attendu 204 sans corps, reçu %d %q", w.Code, w.Body.String())
+	}
+}
+
+// BenchmarkDescription : GET /api/rooms/description, description déposée (200) ou absente (204).
+func BenchmarkDescription(bm *testing.B) {
+	for _, depot := range []bool{true, false} {
+		bm.Run(map[bool]string{true: "deposee", false: "absente"}[depot], func(bm *testing.B) {
+			e, _ := salonEnv(bm)
+			ms := salonExclusion(bm, e, newKeys(), 4, 1)
+			if depot {
+				d := enc.EncodeToString(bytes.Repeat([]byte{1}, 65536))
+				expect(bm, e.do(req{method: "PUT", path: "/api/rooms/description", hdr: membre(ms[0]),
+					body: mustJSON(map[string]any{"r_d": 1, "description": d})}), 200, "")
+			}
+			code := map[bool]int{true: 200, false: 204}[depot]
+			// Une adresse par requête : la limite générale (600 par minute) ne compte pas dans le banc.
+			rs := make([]req, bm.N)
+			for i := range rs {
+				rs[i] = req{method: "GET", path: "/api/rooms/description", hdr: membre(ms[1]),
+					remote: fmt.Sprintf("10.%d.%d.%d:4444", i>>16&255, i>>8&255, i&255)}
+			}
+			bm.ResetTimer()
+			for _, r := range rs {
+				if w := e.do(r); w.Code != code {
+					bm.Fatal(w.Code)
+				}
+			}
+		})
+	}
+}
 
 func TestEntreeLibreHTTP(t *testing.T) {
 	e, _ := salonEnv(t)
@@ -17,8 +57,6 @@ func TestEntreeLibreHTTP(t *testing.T) {
 	put := func(m membreSalon, path string, body any) int {
 		return e.do(req{method: "PUT", path: path, hdr: membre(m), body: mustJSON(body)}).Code
 	}
-	expect(t, e.do(req{method: "GET", path: "/api/rooms/description", hdr: membre(ms[1])}), 404,
-		`{"error":"no_description"}`)
 	// Sans jeton, jeton inconnu : refus ; taille fausse, R_d absent : 400 ; R_d au-delà : 409.
 	expect(t, e.do(req{method: "GET", path: "/api/rooms/description"}), 400, "")
 	if c := put(membreSalon{jeton: enc.EncodeToString(rnd(32))}, "/api/rooms/description",

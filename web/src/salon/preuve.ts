@@ -38,6 +38,10 @@
 //   l'heure) pour la purge au démarrage. « Effacer l'historique » de « Salons » vide le journal
 //   des messages de chaque état et garde l'état MLS (effacerHistorique ; décision du propriétaire
 //   du 6 décembre).
+// Clé du lien de l'onglet (salon/liens.ts ; 16 décembre) : AES-256-GCM tirée par WebCrypto, NON
+// EXTRACTIBLE, une seule pour la base (entrée « onglet » du magasin `preuves`, jamais purgée) ; le
+// lien d'invitation de l'onglet est gardé chiffré par elle dans la mémoire de l'onglet, jamais en clair.
+//
 // Risque accepté (spec salon v3 §5.2) : sur un appareil volé ou prêté DÉVERROUILLÉ, ce navigateur
 // peut relire le salon (messages encore en vie, nouveaux messages) tant que le salon vit.
 import { b64u, unb64u, utf8 } from "../engine/pure";
@@ -121,6 +125,37 @@ async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequ
     });
   } catch {
     return undefined;
+  } finally {
+    db.close();
+  }
+}
+
+const ONGLET = "onglet";
+
+/**
+ * Clé du lien de l'onglet ; absente : créée si `creer` (deux onglets à la fois : la première
+ * écrite reste), sinon null. Stockage refusé : null.
+ */
+export async function cleOnglet(creer: boolean): Promise<CryptoKey | null> {
+  const neuve = creer ? await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]) : null;
+  const db = await ouvrirBase();
+  if (!db) return null;
+  try {
+    return await new Promise<CryptoKey | null>((ok) => {
+      const s = db.transaction(MAGASIN, neuve ? "readwrite" : "readonly").objectStore(MAGASIN);
+      const r = s.get(ONGLET);
+      r.onerror = () => ok(null);
+      r.onsuccess = () => {
+        const lue = (r.result as { cle?: unknown } | undefined)?.cle;
+        if (lue instanceof CryptoKey) return ok(lue);
+        if (!neuve) return ok(null);
+        const w = s.put({ cle: neuve, purge_apres: Number.MAX_SAFE_INTEGER }, ONGLET);
+        w.onsuccess = () => ok(neuve);
+        w.onerror = () => ok(null);
+      };
+    });
+  } catch {
+    return null;
   } finally {
     db.close();
   }

@@ -28,7 +28,8 @@
   });
   let places = $state(vue.places);
   let duree = $state<Duree>(24);
-  let message = $state("");
+  let messagePlaces = $state("");
+  let messageRenouveler = $state("");
   // Durées du renouvellement (décision du propriétaire du 6 décembre) : celles de l'offre gardée
   // sur cet appareil (3 jours : Plus ; 7 jours : Pro) ; les autres visibles, inactives, avec le nom
   // de l'offre. Le serveur vérifie l'offre du compte créateur (409 palier).
@@ -88,39 +89,44 @@
 </section>
 
 {#if vue.createur}
-  <section class="bloc centre" aria-labelledby="gestion-t">
-    <h2 id="gestion-t">{t("salon.gestion.titre")}</h2>
+  <!-- Places (audit visuel M7) : titre à gauche comme les autres sections, nombre avec son unité. -->
+  <section class="bloc" aria-labelledby="places-t">
+    <h2 id="places-t">{t("salon.gestion.titre")}</h2>
     <div class="ligne">
-      <Stepper label={t("salon.gestion.places")} bind:value={places} min={placesMin} max={PLACES_MAX} />
+      <Stepper label={t("salon.gestion.places")} unite={t("salon.gestion.places.unite")} bind:value={places} min={placesMin} max={PLACES_MAX} />
       <Button variant="secondary" dense disabled={places === vue.places} onpress={async () => {
           const e = await S.reglerPlaces(places);
-          message = e === null ? t("salon.gestion.places.fait") : erreur(e);
+          messagePlaces = e === null ? t("salon.gestion.places.fait") : erreur(e);
         }}>{t("salon.gestion.places.ok")}</Button>
     </div>
     {#if placesMin > PLACES_MIN}<p class="note info-note" data-places-min>{t("salon.gestion.places.min", { n: placesMin })}</p>{/if}
-    {#if vue.offrePayante}
-    <Segmented label={t("salon.gestion.renouveler.duree")} options={durees} bind:value={duree} columns={3} />
-    {#if renouvelerInutile}
-      <p class="note info-note" data-renouveler-inutile>{t("salon.gestion.renouveler.inutile")}</p>
-    {:else}
-    <InlineConfirm
-      label={t("salon.gestion.renouveler")}
-      message={t("salon.gestion.renouveler.confirm", { nouvelle: heureDeFin(nouvelleFin, Date.now(), lang), avant: heureDeFin(vue.finMs, Date.now(), lang) })}
-      confirmLabel={t("salon.gestion.renouveler")}
-      kind="warn"
-      triggerVariant="secondary"
-      onconfirm={async () => {
-        const e = await S.renouveler(duree);
-        message = e === null ? t("salon.gestion.renouveler.fait", { heure: heureDeFin(vue.finMs, Date.now(), lang) }) : erreur(e);
-      }}
-    />
-    {/if}
-    {:else}
-      <!-- Offre gratuite (D42-64) : pas de bouton, la raison et les offres (nouvel onglet : le salon reste ouvert ici). -->
-      <p class="note" data-renouveler-offre>{t("salon.gestion.renouveler.offre")} <a href={href("/pricing")} target="_blank" rel="noopener">{t("salon.gestion.renouveler.offres")}<span class="sr-only"> {t("salon.ready.kept.newTab")}</span></a></p>
-    {/if}
-    {#if message}<p class="note" role="status">{message}</p>{/if}
+    {#if messagePlaces}<p class="note" role="status">{messagePlaces}</p>{/if}
   </section>
+  {#if vue.offrePayante}
+    <section class="bloc" aria-labelledby="renouveler-t">
+      <h2 id="renouveler-t">{t("salon.gestion.renouveler.duree")}</h2>
+      <Segmented label={t("salon.gestion.renouveler.duree")} options={durees} bind:value={duree} columns={3} />
+      {#if renouvelerInutile}
+        <p class="note info-note" data-renouveler-inutile>{t("salon.gestion.renouveler.inutile")}</p>
+      {:else}
+        <InlineConfirm
+          label={t("salon.gestion.renouveler")}
+          message={t("salon.gestion.renouveler.confirm", { nouvelle: heureDeFin(nouvelleFin, Date.now(), lang), avant: heureDeFin(vue.finMs, Date.now(), lang) })}
+          confirmLabel={t("salon.gestion.renouveler")}
+          kind="warn"
+          triggerVariant="secondary"
+          onconfirm={async () => {
+            const e = await S.renouveler(duree);
+            messageRenouveler = e === null ? t("salon.gestion.renouveler.fait", { heure: heureDeFin(vue.finMs, Date.now(), lang) }) : erreur(e);
+          }}
+        />
+      {/if}
+      {#if messageRenouveler}<p class="note" role="status">{messageRenouveler}</p>{/if}
+    </section>
+  {:else}
+    <!-- Offre gratuite (D42-64) : pas de bouton ; la raison et les offres dans le « i » (nouvel onglet : le salon reste ouvert ici). -->
+    <div class="bloc"><p class="note info-note" data-renouveler-offre>{t("salon.gestion.renouveler.offre")} <a href={href("/pricing")} target="_blank" rel="noopener">{t("salon.gestion.renouveler.offres")}<span class="sr-only"> {t("salon.ready.kept.newTab")}</span></a></p></div>
+  {/if}
 {/if}
 
 <section class="bloc fin">
@@ -175,15 +181,11 @@
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
   }
-  /* Places, puis « Enregistrer les places » dessous ; Gestion du salon et Détruire centrés (lot 4). */
+  /* Places, puis « Enregistrer les places » dessous ; Détruire centré (lot 4). */
   .ligne {
     display: grid;
-    justify-items: center;
+    justify-items: start;
     gap: var(--sp-2);
-  }
-  .centre {
-    justify-items: center;
-    text-align: center;
   }
   .note {
     margin: 0;

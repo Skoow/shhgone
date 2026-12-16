@@ -9,3 +9,8 @@ export function teinteSalon(id: string | null): number {
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return TEINTES_SALON[h % TEINTES_SALON.length]!;
 }
+
+/** Initiale d'un salon (pastille de la liste et de l'en-tête) : première lettre du nom, en capitale. */
+export function initiale(nom: string, lang: string): string {
+  return [...nom.trim()][0]?.toLocaleUpperCase(lang) ?? "";
+}

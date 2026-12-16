@@ -43,7 +43,7 @@ const (
 
 var (
 	// ErrSansDescription : aucune description déposée pour ce salon (salon v3, ou créateur qui
-	// n'a pas encore ouvert son salon) : 404 no_description.
+	// n'a pas encore ouvert son salon) : 204 sans corps.
 	ErrSansDescription = errors.New("salon: aucune description")
 	// ErrSansColis : aucun colis pour ce titulaire : 404 no_parcel.
 	ErrSansColis = errors.New("salon: aucun colis")

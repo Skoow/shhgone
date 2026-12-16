@@ -31,11 +31,19 @@
     return p?.sorte === "salon" && p.retour?.mdp && f !== "" ? { lien: location.origin + SALON_PATH + f, mdp: p.retour.mdp } : null;
   });
   let message = $state("");
+  let qrOuvert = $state(false);
   async function nouveauLien(): Promise<void> {
     const e = await S.exclureSiege();
     message = e === null ? "" : e === "rate" ? texteDebit() : e === "occupied" || e === "offre_requise" || e === "palier" ? t(`salon.gestion.err.${e}`) : t("salon.gestion.err.generique");
   }
 </script>
+
+{#snippet qr(lien: string)}
+  <details class="qr" bind:open={qrOuvert}>
+    <summary>{t(qrOuvert ? "salon.inviter.qr.masquer" : "salon.inviter.qr")}</summary>
+    <QrCode text={lien} label={t("salon.ready.qr")} />
+  </details>
+{/snippet}
 
 <section class={["invitez", { carte: !!onfermer }]} aria-labelledby="{uid}-t" data-invitez={onfermer ? "carte" : "feuille"}>
   {#if onfermer}
@@ -54,18 +62,12 @@
     <CopyField label={t("salon.ready.link")} value={invitation.lien} />
     <CopyField label={t("salon.ready.password")} value={invitation.mdp} whole />
     <p class="info-note" data-mdp-note>{t("salon.ready.password.hint")}</p>
-    <details class="qr">
-      <summary>{t("salon.inviter.qr")}</summary>
-      <QrCode text={invitation.lien} label={t("salon.ready.qr")} />
-    </details>
+    {@render qr(invitation.lien)}
   {:else if garde}
     <CopyField label={t("salon.ready.link")} value={garde.lien} />
     <div data-room-password><CopyField label={t("rooms.password")} value={garde.mdp} whole secret /></div>
     <p class="info-note" data-mdp-note>{t("salon.ready.password.hint")}</p>
-    <details class="qr">
-      <summary>{t("salon.inviter.qr")}</summary>
-      <QrCode text={garde.lien} label={t("salon.ready.qr")} />
-    </details>
+    {@render qr(garde.lien)}
   {:else if vue.createur}
     <p class="info-note" data-invitez-sans>{t("salon.inviter.sans")}</p>
   {/if}
@@ -80,9 +82,10 @@
     display: grid;
     gap: var(--sp-3);
   }
+  /* Marge de 16 px sur les côtés au téléphone (audit visuel B9). */
   .carte {
     margin: var(--sp-3) auto;
-    width: min(100%, 440px);
+    width: min(100% - 32px, 440px);
     padding: var(--sp-4);
     border-radius: 16px;
     background: var(--surface-2);

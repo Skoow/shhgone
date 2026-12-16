@@ -131,7 +131,7 @@ HKDF-SHA-256 à sel vide, comme les autres dérivations du salon (`cles.rs`). No
 | Route ou enregistrement | Qui | Corps | Serveur |
 |---|---|---|---|
 | `PUT /api/rooms/description` | `X-Shh-Membre` | `R_d` (8) ‖ blob (65 536) | accepte si `R_d` ≤ dernier rang attribué et > `R_d` gardé (sinon 409 `stale`) ; remplace ; diffuse `0x12` |
-| `GET /api/rooms/description` | `X-Shh-Membre` | — | `R_d` ‖ blob, ou 404 `no_description` |
+| `GET /api/rooms/description` | `X-Shh-Membre` | — | `R_d` ‖ blob, ou 204 sans corps (aucune ; décision 34 du 16 décembre 2026, 404 `no_description` avant) |
 | `0x12` description à jour (serveur → client) | tous | `R_d` (8), sans rang, 17 o | ignoré par les anciens clients (`protocole.ts` l. 5) |
 | `PUT /api/rooms/return-key` | `X-Shh-Membre` | clé publique (1 216) ‖ signature (64) | gardée pour le titulaire du jeton |
 | `GET /api/rooms/return-keys` | `X-Shh-Manage` (`J_gestion`) | — | liste (siège, `nonce_arrivée`, clé, signature) des titulaires présents |

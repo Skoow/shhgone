@@ -13,7 +13,7 @@
   import { formatDuration } from "../../i18n/format";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { account, etatCompte, type EtatServeur } from "../../account/session.svelte";
-  import { creer, type ErreurCreation } from "../../salon/salon.svelte";
+  import { creer, preparerPreuveCreation, type ErreurCreation } from "../../salon/salon.svelte";
   import { creationRefusee, texteBandeau } from "../../maintenance/etat.svelte";
   import { DUREES, PLACES_MAX, PLACES_MIN, offreDeDuree, type Duree } from "../../salon/creation";
   import Cadre from "../compte/Cadre.svelte";
@@ -60,6 +60,10 @@
         maxHeures = e.limites.heures;
       })
       .catch(() => undefined);
+  });
+  // Preuve anti-robot calculée dès l'ouverture du formulaire (audit visuel M8), pas au clic.
+  $effect(() => {
+    if (connecte) return untrack(preparerPreuveCreation);
   });
   let etape = $state<"cles" | "robot" | "envoi" | null>(null);
   let erreur = $state<ErreurCreation | null>(null);

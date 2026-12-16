@@ -10,7 +10,7 @@ function net(status: number, body: unknown, headers: Record<string, string> = {}
     origin: "https://shhgone.test",
     fetch: async (url, init) => {
       vus.push({ url: String(url), init: init ?? {} });
-      return new Response(body === undefined ? "" : JSON.stringify(body), { status, headers });
+      return new Response(body === undefined ? null : JSON.stringify(body), { status, headers });
     },
   };
   return { n, vus };
@@ -125,7 +125,7 @@ describe("salon/api", () => {
 
 describe("salon/api entrée libre (D42-113)", () => {
   const J = "J".repeat(43);
-  it("description : PUT {r_d, description} et GET ; 404 no_description rendu tel quel", async () => {
+  it("description : PUT {r_d, description} et GET ; aucune (204) : null ; une erreur reste une erreur", async () => {
     const d = new Uint8Array(65536).fill(7);
     let r = net(200, {});
     await decrireDeposer(r.n, J, 12, d);
@@ -135,12 +135,13 @@ describe("salon/api entrée libre (D42-113)", () => {
     expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ r_d: 12, description: b64(d) });
     await expect(decrireDeposer(r.n, J, 12, new Uint8Array(10))).rejects.toThrow("argument_invalide");
     r = net(200, { r_d: 12, description: b64(d) });
-    const o = await decrireLire(r.n, J);
+    const o = (await decrireLire(r.n, J))!;
     expect(o.rD).toBe(12);
     expect(o.blob).toEqual(d);
     expect(r.vus[0]!.init.method).toBe("GET");
     await expect(decrireLire(net(200, { r_d: 12, description: b64(new Uint8Array(3)) }).n, J)).rejects.toThrow("reponse_invalide");
-    expect(await decrireLire(net(404, { error: "no_description" }).n, J).catch((x) => x)).toMatchObject({ status: 404, code: "no_description" });
+    expect(await decrireLire(net(204, undefined).n, J)).toBeNull();
+    expect(await decrireLire(net(403, { error: "excluded" }).n, J).catch((x) => x)).toMatchObject({ status: 403, code: "excluded" });
   });
   it("clé de retour (1 312 octets), clés de retour (créateur), colis (1 236 octets)", async () => {
     const k = new Uint8Array(1312).fill(3);
