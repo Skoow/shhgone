@@ -381,8 +381,8 @@ refuse "8 : envoi impossible : échec dit" envoyer_file "$work/env.panne"
 check "8 : envoi impossible : la file reste, rien dans la liste" test -f "$q" -a ! -s "$sup/liste"
 check "8 : envoi de la file" envoyer_file "$work/env"
 objet=$(find "$depot" -type f -name 'supprimes-*' | sed -n 1p)
-check "8 : un objet supprimes-<date>.txt.age, chiffré par age" \
-	bash -c '[[ ${1##*/} =~ ^supprimes-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.txt\.age$ ]] && [ "$(head -c 22 "$1")" = age-encryption.org/v1 ]' _ "$objet"
+check "8 : un objet supprimes-<date>.txt.age" grep -qE '/supprimes-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.txt\.age$' <<<"$objet"
+check "8 : l'objet est chiffré par age" grep -qxF age-encryption.org/v1 <(head -n 1 "$objet")
 # Le h est l'identifiant WebAuthn du compte (connu des appareils et des gestionnaires de passkeys) :
 # jamais en clair au stockage, ni en texte ni en octets.
 refuse "8 : l'objet ne contient pas le h (texte)" grep -qaiF -- "$h_hex" "$objet"
