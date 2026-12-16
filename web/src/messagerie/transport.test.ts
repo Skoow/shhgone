@@ -106,6 +106,7 @@ const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => (
   retenus: null,
   recents: [],
   expires: [],
+  refuses: [],
   vus: [],
   perdue: false,
   cree: 0,
@@ -402,6 +403,28 @@ describe("messagerie/transport", () => {
     t.abonner(B, LECTURE, 0);
     await expect(t.envoyer(B, ID)).resolves.toBeUndefined();
     expect([FauxWs.tous.length, ws.de(0x01).length]).toEqual([ECHECS_RECU_MAX, 1]);
+  });
+
+  it("erreur reseau de recevoir : jamais comptée, la boîte n'est pas suspendue et la trame passe quand le réseau revient", async () => {
+    let rejets = 0;
+    const { t, signaux } = monter([conv()], {
+      recevoir: async () => {
+        if (rejets++ < 2 * ECHECS_RECU_MAX) throw new Error("reseau");
+      },
+    });
+    let ws = await pret(t);
+    for (let i = 0; ; i++) {
+      ws.recoit(enTrame(BOITE, 1, T2));
+      await tick();
+      if (ws.ferme === undefined) break;
+      await vi.advanceTimersByTimeAsync(Math.min(2 ** i, 60) * 1000);
+      ws = dernier();
+      ws.ouvrir();
+      ws.recoit(enBoite(0x85, BOITE));
+      await tick();
+    }
+    expect([rejets, FauxWs.tous.length, signaux]).toEqual([2 * ECHECS_RECU_MAX + 1, 2 * ECHECS_RECU_MAX + 1, []]);
+    expect(ws.de(0x03).at(-1)).toEqual(cat([0x03], BOITE, LECTURE, u64(1)));
   });
 
   it("boîte oubliée pendant un recevoir qui sera rejeté : ni suspendue ni signalée, et réabonnable", async () => {

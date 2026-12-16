@@ -86,7 +86,7 @@ export type Deps = {
 export type Statut = "ouverte" | "autre_onglet" | "autre_appareil" | "moteur_casse" | "stockage" | "fermee";
 /**
  * `refuse_trame`, `refuse_boite` : dépôt refusé par le serveur (raison du refus), l'envoi est
- * retiré avec ses copies en clair (remise finale dans cette page) ; `refuse_boite` aussi pour un
+ * retiré avec ses copies en clair (remise finale, gardée dans l'état : `refuses`) ; `refuse_boite` aussi pour un
  * envoi gardé d'une boîte refusée à l'abonnement, jusqu'au rattrapage suivant ; `boite_suspendue` :
  * envoi gardé d'une boîte suspendue jusqu'à la prochaine ouverture (trame reçue impossible à
  * traiter) ; `expire` : minuteur fini avant la remise, à rechiffrer sans clair, retiré.
@@ -144,10 +144,9 @@ export async function ouvrirConversations(d: Deps) {
   /** Demandes abandonnées dans cette page (`ik` hex). */
   const abandonnees = new Set<string>();
   const points = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Boîtes refusées à l'abonnement (jusqu'au rattrapage suivant), suspendues ; envois refusés au dépôt (avec la raison). */
+  /** Boîtes refusées à l'abonnement (jusqu'au rattrapage suivant), suspendues. */
   const refusees = new Set<string>();
   const suspendues = new Set<string>();
-  const envoisRefuses = new Map<string, "boite" | "trame">();
   let purge: ReturnType<typeof setTimeout> | undefined;
   let attentePurge = ATTENTE_MIN;
   const sommeils = new Set<() => void>();
@@ -317,6 +316,7 @@ export async function ouvrirConversations(d: Deps) {
     retenus: null,
     recents: [],
     expires: [],
+    refuses: [],
     vus: [],
     perdue: false,
     cree: Date.now(),
@@ -472,7 +472,7 @@ export async function ouvrirConversations(d: Deps) {
    */
   function minimale(ik: Uint8Array, b: Uint8Array, ecriture: Uint8Array): ConvGardee {
     const vide = new Uint8Array(0);
-    return { ikAutre: ik, boite: b, ecriture, lecture: vide, mls: vide, curseur: 0, envois: [], accepte: true, qr: false, actif: false, maj: 0, pseudo: "", profil: true, retenus: null, recents: [], expires: [], vus: [], perdue: false, cree: Date.now(), retourDepuis: null };
+    return { ikAutre: ik, boite: b, ecriture, lecture: vide, mls: vide, curseur: 0, envois: [], accepte: true, qr: false, actif: false, maj: 0, pseudo: "", profil: true, retenus: null, recents: [], expires: [], refuses: [], vus: [], perdue: false, cree: Date.now(), retourDepuis: null };
   }
 
   /** Retour impossible : conversation gardée `perdue`, lâchée ; rejette `perdue`. */
@@ -557,6 +557,7 @@ export async function ouvrirConversations(d: Deps) {
         retenus: refaits,
         recents: refaits.map((e) => ({ ...e, trames: [] })),
         expires: expirer(x, echus),
+        refuses: x?.refuses ?? [],
         vus: x?.vus ?? [],
         perdue: false,
         cree: x?.cree ?? Date.now(),
@@ -667,14 +668,13 @@ export async function ouvrirConversations(d: Deps) {
     });
   }
 
-  /** `fermeture` (4003, 4007) : rien à faire ici, le transport la compte dans son attente. */
+  /** `fermeture` (4003, 4007) : comptée par le transport ; `envoi_refuse` : déjà gardé dans l'état (`refuses`). */
   async function signaler(s: Signal): Promise<void> {
     if (s.sorte === "autre_onglet") arreter("autre_onglet");
     else if (s.sorte === "refus") {
       refusees.add(s.boite);
       if (d.etat.conversations.get(s.boite)?.accepte === false) await abandonner(s.boite, true);
-    } else if (s.sorte === "envoi_refuse") envoisRefuses.set(s.id, s.raison);
-    else if (s.sorte === "boite_suspendue") suspendues.add(s.boite);
+    } else if (s.sorte === "boite_suspendue") suspendues.add(s.boite);
     else if (s.sorte === "trou") {
       const boite = s.boite;
       await seq(boite, async () => {
@@ -850,12 +850,12 @@ export async function ouvrirConversations(d: Deps) {
     remise(id: string): Remise {
       for (const [boite, g] of d.etat.conversations) {
         if (g.expires.includes(id)) return "expire";
+        const refus = g.refuses.find((r) => r.id === id);
+        if (refus) return refus.raison === "boite" ? "refuse_boite" : "refuse_trame";
         if (g.perdue && g.envois.some((e) => e.id === id)) return "perdue";
         if (refusees.has(boite) && g.envois.some((e) => e.id === id)) return "refuse_boite";
         if (suspendues.has(boite) && g.envois.some((e) => e.id === id)) return "boite_suspendue";
       }
-      const raison = envoisRefuses.get(id);
-      if (raison !== undefined) return raison === "boite" ? "refuse_boite" : "refuse_trame";
       return transport.etatEnvoi(id);
     },
 

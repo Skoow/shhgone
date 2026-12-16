@@ -59,6 +59,8 @@ export type ConvGardee = {
   recents: Envoi[];
   /** `id` des envois retirés à l'échéance de leur minuteur sans avoir été remis (`expire`), les plus récents. */
   expires: string[];
+  /** Envois dont le dépôt a été refusé par le serveur (retirés), avec la raison, les `REFUSES` plus récents. */
+  refuses: { id: string; raison: Refus }[];
   /** `id` (hex) des enveloppes reçues, les plus récentes : un message rechiffré déjà lu n'est pas rendu deux fois. */
   vus: string[];
   /** Retour par le point impossible : plus abonnée, ses envois restent (remise `perdue`). */
@@ -143,11 +145,20 @@ export function purgerClairs(c: ConvGardee, t: number): ConvGardee {
   };
 }
 
-/** Envoi `id` sorti de la file ; refusé par le serveur, ses copies en clair aussi. */
-export function sortir(c: ConvGardee, id: string, refuse: boolean): ConvGardee {
+export type Refus = "boite" | "trame";
+export const REFUSES = 100;
+
+/** Envoi `id` sorti de la file ; refusé par le serveur (`refus`), ses copies en clair aussi, et le refus gardé. */
+export function sortir(c: ConvGardee, id: string, refus: Refus | null): ConvGardee {
   const autre = (e: Envoi) => e.id !== id;
   const x = { ...c, envois: c.envois.filter(autre) };
-  return refuse ? { ...x, recents: c.recents.filter(autre), retenus: c.retenus && c.retenus.filter(autre) } : x;
+  return refus ? { ...x, recents: c.recents.filter(autre), retenus: c.retenus && c.retenus.filter(autre), refuses: [...c.refuses, { id, raison: refus }].slice(-REFUSES) } : x;
+}
+
+function deRefus(x: unknown): { id: string; raison: Refus } {
+  const r = x as Obj;
+  if (typeof r.id !== "string" || (r.raison !== "boite" && r.raison !== "trame")) throw new Error();
+  return { id: r.id, raison: r.raison };
 }
 
 const enAppareil = (a: Appareil): Obj => ({ identite: a.identite === null ? null : o(a.identite), kps: a.kps.map(o), vues: a.vues, decisions: a.decisions, publies: a.publies.map(o) });
@@ -182,6 +193,7 @@ const enConv = (c: ConvGardee): Obj => ({
   retenus: c.retenus?.map(enEnvoi) ?? null,
   recents: c.recents.map(enEnvoi),
   expires: c.expires,
+  refuses: c.refuses,
   vus: c.vus,
   perdue: c.perdue,
   cree: c.cree,
@@ -208,6 +220,7 @@ function deConv(j: Obj): ConvGardee {
     retenus: j.retenus === null ? null : liste(j.retenus).map(deEnvoi),
     recents: liste(j.recents).map(deEnvoi),
     expires: textes(j.expires ?? []),
+    refuses: liste(j.refuses ?? []).map(deRefus),
     vus: textes(j.vus),
     perdue: j.perdue ?? false,
     cree: j.cree === undefined ? maj : entier(j.cree),

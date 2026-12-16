@@ -853,7 +853,7 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     await dire(a, b, "toujours là");
   });
 
-  it("remise_refusee_finale : trame refusée ; envoi retiré avec sa copie en clair, « refuse_trame » rendue, le message suivant passe ; boîte refusée : « refuse_boite » jusqu'au réabonnement réussi", async () => {
+  it("remise_refusee_finale : trame refusée ; envoi retiré avec sa copie en clair, « refuse_trame » rendue (aussi après un rechargement), le message suivant passe ; boîte refusée : « refuse_boite » jusqu'au réabonnement réussi", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob");
@@ -877,6 +877,8 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     srv.boites.couper();
     await attendre(() => expect(b.recus).toContain("en attente"));
     await attendre(() => expect(a.c.messagerie().remise(id2)).toBe("depose"));
+    const a2 = await recharger(srv, a, "alice");
+    expect(a2.c.messagerie().remise(id)).toBe("refuse_trame");
   });
 
   it("boite_suspendue : recu rejeté trois fois de suite ; boîte suspendue jusqu'à la prochaine ouverture, nos envois « boite_suspendue », rien de perdu au rechargement", async () => {

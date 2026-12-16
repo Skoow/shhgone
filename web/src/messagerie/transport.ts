@@ -13,7 +13,8 @@
 //   identique à une trame d'un envoi → envoi retiré (état écrit) ; `recevoir` attendu (état
 //   écrit) ; puis acquittement du dernier rang du lot (20 par seconde, rafale 600, comme le
 //   serveur, qui ignore le surplus). `recevoir` rejeté : rien d'acquitté, connexion coupée, la
-//   boîte est relue depuis son curseur après l'attente ; rejeté `ECHECS_RECU_MAX` fois de suite :
+//   boîte est relue depuis son curseur après l'attente ; rejeté `ECHECS_RECU_MAX` fois de suite
+//   (une erreur `reseau` n'est pas comptée) :
 //   boîte suspendue jusqu'à la prochaine ouverture (plus abonnée, signalée), sans couper.
 // - Accusé (`0x82`) → envoi retiré, dépôt suivant ; refus « boîte pleine » ou « limite » → même
 //   envoi redéposé plus tard ; refus « boîte » ou « trame » → envoi retiré avec ses copies en
@@ -23,15 +24,15 @@
 //   (jamais remise à 1 s).
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../account/api";
-import { sortir, type Envoi, type Etat } from "./etat";
+import { sortir, type Envoi, type Etat, type Refus } from "./etat";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Signal =
   | { sorte: "trou" | "refus" | "boite_suspendue"; boite: string }
-  | { sorte: "envoi_refuse"; boite: string; id: string; raison: "boite" | "trame" }
+  | { sorte: "envoi_refuse"; boite: string; id: string; raison: Refus }
   | { sorte: "fermeture"; code: 4003 | 4007 }
   | { sorte: "autre_onglet" };
-/** `recevoir` rejeté pour une même boîte, de suite, avant de la suspendre. */
+/** `recevoir` rejeté pour une même boîte, de suite (hors erreur `reseau`), avant de la suspendre. */
 export const ECHECS_RECU_MAX = 3;
 export type EtatEnvoi = "envoi" | "depose" | "pas_encore_remis";
 
@@ -103,6 +104,7 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
 const deHex = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const conflit = (e: unknown) => e instanceof Error && e.message === "conflit";
+const reseau = (e: unknown) => e instanceof Error && e.message === "reseau";
 
 function u64(b: Uint8Array, o: number): number | null {
   const n = new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(o);
@@ -242,7 +244,7 @@ export function ouvrirTransport(d: Deps): Transport {
       b.file = [];
       if (conflit(e)) arreter("autre_onglet");
       else if (boites.get(b.hex) !== b) return;
-      else if (x!.m[0] === TRAME && ++b.echecs >= ECHECS_RECU_MAX) {
+      else if (x!.m[0] === TRAME && !reseau(e) && ++b.echecs >= ECHECS_RECU_MAX) {
         lacher(b);
         suspendues.add(b.hex);
         void d.signaler({ sorte: "boite_suspendue", boite: b.hex });
@@ -296,9 +298,10 @@ export function ouvrirTransport(d: Deps): Transport {
           b.enVol = null;
           return relancer(b, m[17] === REFUS_PLEINE ? RELANCE_PLEINE_MS : RELANCE_LIMITE_MS);
         }
-        await retirer(b.hex, id, true);
+        const raison = m[17] === REFUS_BOITE ? "boite" : "trame";
+        await retirer(b.hex, id, raison);
         b.enVol = null;
-        await d.signaler({ sorte: "envoi_refuse", boite: b.hex, id, raison: m[17] === REFUS_BOITE ? "boite" : "trame" });
+        await d.signaler({ sorte: "envoi_refuse", boite: b.hex, id, raison });
         return pousser(b);
       }
       case REFUSE:
@@ -318,9 +321,9 @@ export function ouvrirTransport(d: Deps): Transport {
     }
   }
 
-  /** `refuse` : copies en clair retirées aussi (refus du serveur, remise finale). */
-  async function retirer(boite: string, id: string, refuse = false) {
-    if (envoiDe(boite, id)) await d.etat.ecrire(boite, (c) => sortir(c!, id, refuse));
+  /** `refus` : copies en clair retirées aussi, refus gardé (remise finale). */
+  async function retirer(boite: string, id: string, refus: Refus | null = null) {
+    if (envoiDe(boite, id)) await d.etat.ecrire(boite, (c) => sortir(c!, id, refus));
   }
 
   function relancer(b: Boite, ms: number) {

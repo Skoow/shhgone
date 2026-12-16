@@ -30,6 +30,7 @@ const conv = (x = 1): ConvGardee => ({
   retenus: [{ id: "11".repeat(16), trames: [octets(4140, 0x74)], depuis: 1_700_000_000_003, echeance: 1_702_592_000_003, epoque: 5, clair: CLAIR, minuteur: 1, profil: true }],
   recents: [{ id: "33".repeat(16), trames: [], depuis: 1_700_000_000_004, echeance: 1_700_003_600_004, epoque: 5, clair: CLAIR, minuteur: 3, profil: false }],
   expires: ["44".repeat(16)],
+  refuses: [{ id: "55".repeat(16), raison: "boite" }],
   vus: ["22".repeat(16)],
   perdue: true,
   cree: 1_699_000_000_000,
@@ -232,13 +233,13 @@ describe("messagerie/etat", () => {
     const profil = { ...envoi("p", 1), profil: true };
     const c = avec({ envois: [envoi("a", 1)], retenus: [envoi("a", 1), envoi("b", 1), profil] });
     expect(purgerClairs(c, T).retenus).toEqual([c.retenus![0], profil]);
-    expect(purgerClairs(sortir(c, "a".repeat(32), false), T).retenus).toEqual([profil]);
+    expect(purgerClairs(sortir(c, "a".repeat(32), null), T).retenus).toEqual([profil]);
   });
 
   it("sortir : l'envoi quitte la file ; refusé par le serveur, ses copies en clair (récents, retenus) aussi", () => {
     const c = avec({ envois: [envoi("a", 3), envoi("b", 3)], recents: [envoi("a", 3)], retenus: [envoi("a", 3)] });
-    expect(sortir(c, "a".repeat(32), false)).toMatchObject({ envois: [c.envois[1]], recents: c.recents, retenus: c.retenus });
-    expect(sortir(c, "a".repeat(32), true)).toMatchObject({ envois: [c.envois[1]], recents: [], retenus: [] });
+    expect(sortir(c, "a".repeat(32), null)).toMatchObject({ envois: [c.envois[1]], recents: c.recents, retenus: c.retenus });
+    expect(sortir(c, "a".repeat(32), "trame")).toMatchObject({ envois: [c.envois[1]], recents: [], retenus: [], refuses: [...c.refuses, { id: "a".repeat(32), raison: "trame" }] });
   });
 
   it("effacer : la conversation quitte la base et la mémoire ; récrite ensuite depuis rien ; refusée après une écriture d'un autre onglet", async () => {
@@ -265,7 +266,7 @@ describe("messagerie/etat", () => {
     expect([...b.conversations.keys()].sort()).toEqual([cleDe(conv(1)), cleDe(conv(2))]);
   });
 
-  it("champs_absents_lus_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur (un ancien « 5 min » est échu), sans `profil` c'est un message, sans `expires` aucun, sans `perdue` pas perdue, sans `cree` créée à `maj`, sans `retour_depuis` aucun retour en cours", async () => {
+  it("champs_absents_lus_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur (un ancien « 5 min » est échu), sans `profil` c'est un message, sans `expires` ni `refuses` aucun, sans `perdue` pas perdue, sans `cree` créée à `maj`, sans `retour_depuis` aucun retour en cours", async () => {
     const idb = fakeIndexedDB();
     const a = await ouvrir(idb, fauxVerrous());
     await a.ecrire(cleDe(conv()), () => conv());
@@ -274,6 +275,7 @@ describe("messagerie/etat", () => {
     const [[cle, l]] = [...(await lireMessagerie(idb))].filter(([k]) => k.startsWith("messagerie/conv/"));
     const j = JSON.parse(new TextDecoder().decode(l!.valeur!)) as { envois: { echeance?: number }[]; recents: { echeance?: number }[]; retenus: { echeance?: number }[] };
     delete (j as { expires?: string[] }).expires;
+    delete (j as { refuses?: unknown[] }).refuses;
     delete (j as { perdue?: boolean }).perdue;
     delete (j as { cree?: number }).cree;
     delete (j as { retour_depuis?: number }).retour_depuis;
@@ -285,7 +287,7 @@ describe("messagerie/etat", () => {
     const b = await ouvrir(idb, fauxVerrous());
     const g = b.conversations.get(cleDe(conv()))!;
     const sansProfil = (l: Envoi[]) => l.map((e) => ({ ...e, profil: false }));
-    expect(g).toEqual({ ...conv(), envois: sansProfil(conv().envois), retenus: sansProfil(conv().retenus!), recents: sansProfil(conv().recents), expires: [], perdue: false, cree: conv().maj, retourDepuis: null });
+    expect(g).toEqual({ ...conv(), envois: sansProfil(conv().envois), retenus: sansProfil(conv().retenus!), recents: sansProfil(conv().recents), expires: [], refuses: [], perdue: false, cree: conv().maj, retourDepuis: null });
     expect(purgerClairs(g, T + 300_000).envois[0]!.clair).toBeNull();
   });
 });
