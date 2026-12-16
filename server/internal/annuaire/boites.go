@@ -68,13 +68,25 @@ func prouver(boite [16]byte, sb [32]byte) error {
 	return nil
 }
 
-// Relever : au plus LotDemandes dépôts de la boîte avec leur jour, du plus ancien jour au plus
-// récent (dans un jour, ordre du numéro, tiré au hasard) ; aucun : liste vide. Refus : sb faux (ErrPreuve).
-func (s *Service) Relever(boite [16]byte, sb [32]byte) ([]Depot, error) {
+// Curseur : dernier dépôt d'un lot relevé (jour, numéro).
+type Curseur struct {
+	Jour uint32 `json:"jour"`
+	N    int64  `json:"n"`
+}
+
+// Relever : au plus LotDemandes dépôts de la boîte avec leur jour, après apres (nil : depuis le
+// début), du plus ancien jour au plus récent (dans un jour, ordre du numéro, tiré au hasard) ;
+// aucun : liste vide. Refus : sb faux (ErrPreuve).
+func (s *Service) Relever(boite [16]byte, sb [32]byte, apres *Curseur) ([]Depot, error) {
 	if err := prouver(boite, sb); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(`SELECT n, blob, jour / ? FROM demandes WHERE boite=? ORDER BY jour, n LIMIT ?`, jourS, boite[:], LotDemandes)
+	j, n := int64(-1), int64(0)
+	if apres != nil {
+		j, n = int64(apres.Jour)*jourS, apres.N
+	}
+	rows, err := s.db.Query(`SELECT n, blob, jour / ? FROM demandes WHERE boite=? AND (jour, n) > (?, ?) ORDER BY jour, n LIMIT ?`,
+		jourS, boite[:], j, n, LotDemandes)
 	if err != nil {
 		return nil, err
 	}

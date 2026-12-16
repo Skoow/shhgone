@@ -54,11 +54,51 @@ func (b *banc) boite(t testing.TB, p string) [32]byte {
 
 func (b *banc) releve(t testing.TB, sb [32]byte) []Depot {
 	t.Helper()
-	d, err := b.a.Relever(Boite(sb), sb)
+	d, err := b.a.Relever(Boite(sb), sb, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d
+}
+
+// Relevé par curseur : 70 dépôts sur trois jours, laissés sans acquittement, rendus en trois lots
+// (32, 32, 6), chacun après le dernier dépôt du lot précédent, dans l'ordre (jour, n), sans doublon.
+func TestReleverCurseur(t *testing.T) {
+	b := nouveauBanc(t)
+	sb := b.boite(t, "lea")
+	bx := Boite(sb)
+	for n := range 70 {
+		if _, err := b.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) VALUES(?,?,?,?)`, bx[:], 1000-n, demande(), (20000+n%3)*jourS); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var lots []int
+	var vus []Depot
+	var apres *Curseur
+	for {
+		d, err := b.a.Relever(bx, sb, apres)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lots = append(lots, len(d))
+		vus = append(vus, d...)
+		if len(d) < LotDemandes {
+			break
+		}
+		apres = &Curseur{d[len(d)-1].Jour, d[len(d)-1].N}
+	}
+	if len(lots) != 3 || lots[0] != 32 || lots[1] != 32 || lots[2] != 6 {
+		t.Fatal(lots)
+	}
+	for i := 1; i < len(vus); i++ {
+		a, c := vus[i-1], vus[i]
+		if a.Jour > c.Jour || a.Jour == c.Jour && a.N >= c.N {
+			t.Fatalf("%d : (%d, %d) puis (%d, %d)", i, a.Jour, a.N, c.Jour, c.N)
+		}
+	}
+	if d := b.releve(t, sb); len(d) != LotDemandes || d[0].N != vus[0].N {
+		t.Fatal("sans curseur : premier lot attendu")
+	}
 }
 
 // Corps de 16 384 octets exactement ; sinon refusé sans dépenser le jeton.
@@ -161,7 +201,7 @@ func TestReleveSansSecretRefusee(t *testing.T) {
 		boite [16]byte
 		s     [32]byte
 	}{"secret faux": {Boite(sa), faux}, "autre boîte": {Boite(sa), sz}, "chemin d'une autre": {Boite(sz), sa}} {
-		if d, err := b.a.Relever(c.boite, c.s); !errors.Is(err, ErrPreuve) || d != nil {
+		if d, err := b.a.Relever(c.boite, c.s, nil); !errors.Is(err, ErrPreuve) || d != nil {
 			t.Errorf("%s : relevé %v", nom, err)
 		}
 		if err := b.a.Acquitter(c.boite, c.s, []int64{n}); !errors.Is(err, ErrPreuve) {
@@ -383,7 +423,26 @@ func BenchmarkReleve(bm *testing.B) {
 	}
 	bm.ResetTimer()
 	for range bm.N {
-		if d, err := b.a.Relever(bx, sb); err != nil || len(d) != LotDemandes {
+		if d, err := b.a.Relever(bx, sb, nil); err != nil || len(d) != LotDemandes {
+			bm.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkReleveSuite : second lot plein, après le curseur du premier (2 × LotDemandes dépôts).
+func BenchmarkReleveSuite(bm *testing.B) {
+	b := nouveauBanc(bm)
+	sb := b.boite(bm, "lea")
+	bx := Boite(sb)
+	for n := range 2 * LotDemandes {
+		if _, err := b.db.Exec(`INSERT INTO demandes(boite, n, blob, jour) VALUES(?,?,?,0)`, bx[:], n, demande()); err != nil {
+			bm.Fatal(err)
+		}
+	}
+	c := &Curseur{0, LotDemandes - 1}
+	bm.ResetTimer()
+	for range bm.N {
+		if d, err := b.a.Relever(bx, sb, c); err != nil || len(d) != LotDemandes || d[0].N != LotDemandes {
 			bm.Fatal(err)
 		}
 	}

@@ -485,6 +485,17 @@ func TestDemandesRoutes(t *testing.T) {
 	expect(t, ack(enc.EncodeToString(rnd(32))), 403, `{"error":"preuve"}`)
 	expect(t, ack(sb), 200, `{}`)
 	expect(t, lire(boite, sb), 200, `{"demandes":[]}`)
+
+	expect(t, deposer(boite, d, jd[2]), 200, `{}`)
+	apres := func(c any) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/requests/" + boite + "/read", body: mustJSON(map[string]any{"s_boite": sb, "apres": c})})
+	}
+	w = apres(map[string]int64{"jour": r.Demandes[0].Jour - 1, "n": 0})
+	if json.Unmarshal(w.Body.Bytes(), &r); w.Code != 200 || len(r.Demandes) != 1 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	expect(t, apres(map[string]int64{"jour": r.Demandes[0].Jour, "n": r.Demandes[0].N}), 200, `{"demandes":[]}`)
+	expect(t, apres(map[string]int64{"jour": -1, "n": 0}), 400, badRequest)
 }
 
 // Clés de jetons : chacune signée par la clé de GET /api/directory/key.

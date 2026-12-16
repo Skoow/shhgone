@@ -49,7 +49,9 @@ export class FauxServeur {
   kpsEnPanne = false;
   /** Heure du serveur (en-tête `Date`, jour des entrées signées). */
   maintenant = MAINTENANT;
-  private n = 1;
+  n = 1;
+  /** Numéros de chaque acquittement, dans l'ordre. */
+  readonly acquittes: number[][] = [];
   private readonly ed = generateKeyPairSync("ed25519");
   readonly net = { origin: `https://${PP.issuer_name}`, fetch: ((u: string, i: RequestInit) => this.repondre(u, i)) as unknown as typeof fetch };
 
@@ -190,7 +192,16 @@ export class FauxServeur {
     const sBoite = unb64u(b.s_boite as string);
     if (b64u(new Uint8Array(createHash("sha256").update(cat("shhgone/v1/boite-demandes", sBoite)).digest()).slice(0, 16)) !== boite) return non(403, "preuve");
     const l = this.depots.get(boite)!;
-    if (m[2] === "read") return ok({ demandes: l.map((x) => ({ n: x.n, demande: x.blob, jour: x.jour })) });
+    if (m[2] === "read") {
+      const c = b.apres as { jour: number; n: number } | undefined;
+      const lot = [...l]
+        .sort((x, y) => x.jour - y.jour || x.n - y.n)
+        .filter((x) => c === undefined || x.jour > c.jour || (x.jour === c.jour && x.n > c.n))
+        .slice(0, 32);
+      return ok({ demandes: lot.map((x) => ({ n: x.n, demande: x.blob, jour: x.jour })) });
+    }
+    expect((b.n as number[]).length).toBeLessThanOrEqual(32);
+    this.acquittes.push(b.n as number[]);
     this.depots.set(
       boite,
       l.filter((x) => !(b.n as number[]).includes(x.n)),

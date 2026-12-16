@@ -448,16 +448,17 @@ func preuveBoite(r *http.Request, s string) (boite [16]byte, sb [32]byte, err er
 	return [16]byte(b), [32]byte(x), nil
 }
 
-// relever (sans session) : { s_boite } → { demandes: [{ n, demande, jour }] } (jour du dépôt, en
-// jours depuis 1970 UTC, déjà gardé dans demandes.jour ; au plus
-// annuaire.LotDemandes, du plus ancien jour au plus récent ; relever encore après les avoir
-// effacées) ; s_boite d'une autre boîte : 403 preuve.
+// relever (sans session) : { s_boite, apres?: { jour, n } } → { demandes: [{ n, demande, jour }] }
+// (jour du dépôt, en jours depuis 1970 UTC, déjà gardé dans demandes.jour ; au plus
+// annuaire.LotDemandes, du plus ancien jour au plus récent, après le dépôt apres s'il est donné :
+// lot plein, relever encore après son dernier) ; s_boite d'une autre boîte : 403 preuve.
 func (a annuaireAPI) relever(w http.ResponseWriter, r *http.Request) {
 	if !a.limiteConnexion(w, r) {
 		return
 	}
 	var b struct {
-		SBoite string `json:"s_boite"`
+		SBoite string            `json:"s_boite"`
+		Apres  *annuaire.Curseur `json:"apres"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failAnnuaire(w, err)
@@ -468,7 +469,7 @@ func (a annuaireAPI) relever(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, err)
 		return
 	}
-	ds, err := a.a.Relever(boite, sb)
+	ds, err := a.a.Relever(boite, sb, b.Apres)
 	if err != nil {
 		failAnnuaire(w, err)
 		return

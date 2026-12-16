@@ -338,7 +338,7 @@ describe("demande, relève et décisions", () => {
     expect(srv.ficheDe("alice").niveau).toBe("introuvable");
   });
 
-  it("Welcome refusé (KeyPackage d'un autre appareil) : ni montré ni acquitté, laissé à la purge ; la relève suivante ne l'acquitte pas", async () => {
+  it("Welcome refusé (KeyPackage d'un autre appareil) : ni montré ni acquitté le jour même ; la relève suivante ne l'acquitte pas", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b1 = await compte(srv, "bob");
@@ -351,6 +351,37 @@ describe("demande, relève et décisions", () => {
     expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
     // L'appareil dont c'était le KeyPackage l'ouvre.
     expect(await b1.c.releverDemandes()).toMatchObject([{ pseudo: "alice" }]);
+  });
+
+  it("welcome_refuse_acquitte_apres_la_veille : laissé le jour du dépôt et le lendemain, acquitté ensuite", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b1 = await compte(srv, "bob");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "");
+    const b2 = await rouvrir(srv, b1, "bob");
+    for (const jours of [0, 1]) {
+      srv.maintenant = MAINTENANT + jours * 86_400_000;
+      expect(await b2.c.releverDemandes()).toEqual([]);
+      expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
+    }
+    srv.maintenant = MAINTENANT + 2 * 86_400_000;
+    expect(await b2.c.releverDemandes()).toEqual([]);
+    expect(srv.journal).toContain("POST requests/B/ack");
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
+  });
+
+  it("releve_tous_les_lots : 40 dépôts illisibles avant la demande, relevés par lots de 32 et acquittés par lot", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const l = srv.depots.get(boiteDe(srv, "bob"))!;
+    for (let i = 0; i < 40; i++) l.push({ n: srv.n++, blob: b64u(new Uint8Array(16_384).fill(i + 1)), jour: JOUR });
+    const lus = () => srv.journal.filter((x) => x === "POST requests/B/read").length;
+    const avant = lus();
+    expect(await demander(srv, a, "bob", b)).toMatchObject([{ pseudo: "alice", message: "Salut" }]);
+    expect(lus() - avant).toBe(2);
+    expect(srv.acquittes.map((x) => x.length)).toEqual([32, 8]);
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
   });
 
   it("coffre plein : rien n'est acquitté, la demande reste en attente", async () => {

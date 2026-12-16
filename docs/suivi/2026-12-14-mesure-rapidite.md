@@ -497,3 +497,19 @@ conteneur, avant puis après : `go test ./internal/annuaire/ -run '^$' -bench
 Le coût du jeton (vérification RSA, écriture de son empreinte) se paie une fois par fenêtre au lieu
 d'une fois par requête : une recherche complète (6 suggestions et la recherche exacte, par exemple)
 passe d'environ 2 ms à environ 0,45 ms de serveur. La lecture de la fiche n'écrit plus rien.
+
+## 23. Lot de corrections du 16 décembre, tâche 11 : relève des demandes par curseur
+
+`POST /api/requests/{boite}/read` prend `apres: {jour, n}` : la requête devient `WHERE boite=? AND (jour, n) >
+(?, ?) ORDER BY jour, n LIMIT 32`, toujours une recherche sur la clé primaire (boite, jour, n), sans tri (plan
+de SQLite : `SEARCH demandes USING PRIMARY KEY (boite=? AND (jour,n)>(?,?))`). `BenchmarkReleveSuite` (neuf) :
+second lot plein, après le curseur du premier. Même conteneur, avant puis après : `go test ./internal/annuaire/
+-run '^$' -bench 'Releve' -benchmem -count 3`.
+
+| Banc | Avant ns/op | Après ns/op | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| `Releve` (premier lot, sans curseur) | 454 886 / 452 163 / 463 338 | 467 577 / 518 321 / 496 485 | 1 054 431 → 1 054 517 | 155 → 156 |
+| `ReleveSuite` (neuf, second lot) | — | 616 802 / 527 921 / 534 019 | 1 054 511 | 155 |
+
+Écart dans le bruit du conteneur (le temps est fait de la copie de 512 Kio de demandes) : deux paramètres de plus,
+une allocation de plus. Le site lit désormais tous les lots (200 dépôts au plus par boîte, soit 7 relevés au plus).

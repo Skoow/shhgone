@@ -52,7 +52,7 @@ ou à l'étape indiquée :
   appareils : plan B, KeyPackages par appareil) : chaque `inscrireAnnuaire` remplace les KeyPackages du serveur ; une demande faite
   sur le KeyPackage d'un autre onglet échoue à `rejoindre` ici. Atténué dès l'étape 1 : un Welcome refusé n'est
   plus acquitté (il effaçait le dépôt) ; il est laissé à la purge des 30 jours et l'onglet qui a le KeyPackage peut
-  encore l'ouvrir. Revers (important, avant toute ouverture au public) : un dépôt au Welcome de pacotille reste lui aussi 30 jours, et `/read` rend toujours les 32 plus anciens ; un seul compte (20 jetons de demande par jour) remplit le lot en 2 jours et cache toutes les vraies demandes suivantes, tant qu'il en redépose. Correction : un curseur sur `/read` (lire après `{jour, n}`, le client lit tant que le lot revient plein) et l'acquittement d'un Welcome refusé dès que son jour de dépôt est plus ancien que la veille.
+  encore l'ouvrir. [x] (lot du 16 décembre, tâche 11) Revers corrigé : un dépôt au Welcome de pacotille restait 30 jours et `/read` rendait toujours les 32 plus anciens ; `/read` prend un curseur (`apres: {jour, n}`), le site lit tant que le lot revient plein, et un Welcome refusé est acquitté dès que son jour de dépôt est antérieur à la veille.
   Correction : un état d'appareil gardé (point plus bas) et des KeyPackages par appareil, publiés sans effacer ceux
   des autres.
 - Plan B, plusieurs appareils d'un compte (tâche 10 de l'étape 2) : une redemande faite d'un autre appareil remplace
@@ -76,7 +76,8 @@ ou à l'étape indiquée :
   consomme un, même sans demande (30 + 20 par jour et par compte qui cherche) ; ensuite, celui de dernier recours
   est resservi. Correction : la recherche et le QR ne rendent plus de KeyPackage ; il est servi à part, contre un
   jeton de demande, au moment d'envoyer ; l'appareil republie sa réserve quand elle baisse.
-- Relève d'un seul lot : les demandes pas encore tranchées n'étant pas acquittées, au-delà d'un lot les plus
+- [x] (lot du 16 décembre, tâche 11 : curseur sur `/read`, tous les lots lus, chacun acquitté avant le suivant)
+  Relève d'un seul lot : les demandes pas encore tranchées n'étant pas acquittées, au-delà d'un lot les plus
   récentes restent cachées jusqu'aux décisions. Correction : relire après acquittement, ou pagination côté serveur.
 - [x] (étape 2, tâche 8, sauf les jetons, toujours en mémoire : point des jetons plus haut) État de l'appareil en
   mémoire seulement (identité d'appareil et clés privées des KeyPackages, conversations,

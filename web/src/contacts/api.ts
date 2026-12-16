@@ -160,9 +160,20 @@ export async function deposer(n: Net, boite: Uint8Array, demande: Uint8Array, je
   await appel(n, "POST", `requests/${b64(boite)}`, { brut: demande, jeton });
 }
 
-/** Dépôts de la boîte avec leur jour de dépôt (preuve `s_boite`, sans session) et jour du serveur. */
-export async function relever(n: Net, boite: Uint8Array, sBoite: Uint8Array): Promise<{ depots: { n: number; demande: Bytes; jour: number }[]; jour: number }> {
-  const { o, r } = await appel(n, "POST", `requests/${b64(boite)}/read`, { body: { s_boite: b64(sBoite) } });
+/** Dépôts rendus au plus par relevé (annuaire.LotDemandes) ; lot plein : relever après son dernier. */
+export const LOT_DEMANDES = 32;
+
+/**
+ * Lot de dépôts de la boîte après le dépôt `apres` (jour, numéro), avec leur jour de dépôt
+ * (preuve `s_boite`, sans session) et jour du serveur.
+ */
+export async function relever(
+  n: Net,
+  boite: Uint8Array,
+  sBoite: Uint8Array,
+  apres?: { jour: number; n: number },
+): Promise<{ depots: { n: number; demande: Bytes; jour: number }[]; jour: number }> {
+  const { o, r } = await appel(n, "POST", `requests/${b64(boite)}/read`, { body: { s_boite: b64(sBoite), apres } });
   if (!Array.isArray(o.demandes)) throw invalide();
   const depots = (o.demandes as unknown[]).map((d) => {
     if (typeof d !== "object" || d === null) throw invalide();

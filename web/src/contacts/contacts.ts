@@ -40,8 +40,9 @@
 // Limites (docs/suivi/2026-12-14-liste-a-faire.md, §3) :
 // - en mémoire seulement : les jetons et les empreintes des demandes montrées mais pas encore
 //   tranchées (montrées de nouveau à la page suivante). Un Welcome fait pour les KeyPackages d'un
-//   autre appareil ne s'ouvre pas ici : le dépôt n'est pas acquitté, laissé à la purge des 30 jours ;
-// - jetons émis juste avant d'être dépensés (remplir) ; relève d'un seul lot (releverDemandes).
+//   autre appareil ne s'ouvre pas ici : le dépôt est laissé le jour du dépôt et le lendemain (l'autre
+//   appareil peut encore l'ouvrir), puis acquitté ;
+// - jetons émis juste avant d'être dépensés (remplir).
 // L'identité reste une graine du coffre passée au moteur à chaque appel (copie effacée dans le
 // module) : une poignée ne l'effacerait pas plus tôt, le coffre ouvert la garde en JavaScript.
 import type { Net } from "../account/api";
@@ -515,9 +516,10 @@ export async function ouvrirContacts(d: Deps) {
      * Demandes en attente d'une décision : celles de la boîte, authentifiées (règles : regles.ts),
      * et celles déjà rendues. Bloquées, déjà vues, illisibles ou remplacées par une demande plus
      * récente du même compte : effacées. Au Welcome refusé (KeyPackage d'une autre page ou d'un
-     * autre appareil, qui peut encore l'ouvrir) : ni rendue ni effacée, laissée à la purge. Celle
-     * d'un compte dont une demande est en cours de décision attend la relève suivante.
-     * Limite (étape 2) : un seul lot du serveur ; au-delà, les plus récentes attendent les décisions.
+     * autre appareil, qui peut encore l'ouvrir) : ni rendue ni effacée tant que son jour de dépôt
+     * n'est pas antérieur à la veille, effacée ensuite. Celle d'un compte dont une demande est en
+     * cours de décision attend la relève suivante. Tous les lots du serveur sont lus (curseur),
+     * chacun acquitté avant le suivant.
      */
     async releverDemandes(): Promise<DemandeRecue[]> {
       const nous = moi();
@@ -526,47 +528,59 @@ export async function ouvrirContacts(d: Deps) {
       const s = secret("boite");
       try {
         const b = M.boiteDemandes(s);
-        const { depots, jour: j } = await api.relever(d.net, b, s);
-        jour = j;
-        const jeter: number[] = [];
-        // Empreinte retenue une fois la demande jugée : une erreur imprévue la laisse à relever.
-        for (const { n, demande: blob, jour: depose } of depots) {
-          if (attente.has(n) || laisses.has(n)) continue;
-          let o: ReturnType<MoteurContacts["ouvrirDemande"]>;
-          try {
-            o = M.ouvrirDemande(g, blob);
-          } catch (e) {
-            refus(e, "demande_invalide");
-            jeter.push(n);
-            continue;
-          }
-          const dem = o.demande;
-          const empreinte = hex(o.empreinte);
-          const sorte = decider({ ik: hex(dem.ik), empreinte }, { ...d.coffre.valeur, vues });
-          if (sorte === "ignoree" || sorte === "deja_vue") {
+        let apres: { jour: number; n: number } | undefined;
+        for (;;) {
+          const { depots, jour: j } = await api.relever(d.net, b, s, apres);
+          jour = j;
+          const jeter: number[] = [];
+          // Empreinte retenue une fois la demande jugée : une erreur imprévue la laisse à relever.
+          for (const { n, demande: blob, jour: depose } of depots) {
+            if (attente.has(n)) continue;
+            const vieux = depose < jour - 1;
+            if (laisses.has(n)) {
+              if (vieux) jeter.push(n);
+              continue;
+            }
+            let o: ReturnType<MoteurContacts["ouvrirDemande"]>;
+            try {
+              o = M.ouvrirDemande(g, blob);
+            } catch (e) {
+              refus(e, "demande_invalide");
+              jeter.push(n);
+              continue;
+            }
+            const dem = o.demande;
+            const empreinte = hex(o.empreinte);
+            const sorte = decider({ ik: hex(dem.ik), empreinte }, { ...d.coffre.valeur, vues });
+            if (sorte === "ignoree" || sorte === "deja_vue") {
+              vues.add(empreinte);
+              jeter.push(n);
+              continue;
+            }
+            const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
+            if (avant?.enCours) continue;
+            const qr = d.coffre.valeur.qr;
+            const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr);
+            // Welcome ouvert (clé du KeyPackage consommée en mémoire) puis aussitôt mis en attente.
+            const a = authentifier(nous, dem, k, depose);
             vues.add(empreinte);
-            jeter.push(n);
-            continue;
+            if (a === null) {
+              if (vieux) jeter.push(n);
+              else laisses.add(n);
+              continue;
+            }
+            if (avant !== undefined) {
+              avant.conversation.free();
+              attente.delete(avant.recue.n);
+              jeter.push(avant.recue.n);
+            }
+            attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr, empreinte });
           }
-          const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
-          if (avant?.enCours) continue;
-          const qr = d.coffre.valeur.qr;
-          const valide = dem.preuveQr !== null && qr !== undefined && M.verifierPreuveQr(unhex(qr), dem.ik, dem.preuveQr);
-          // Welcome ouvert (clé du KeyPackage consommée en mémoire) puis aussitôt mis en attente.
-          const a = authentifier(nous, dem, k, depose);
-          vues.add(empreinte);
-          if (a === null) {
-            laisses.add(n);
-            continue;
-          }
-          if (avant !== undefined) {
-            avant.conversation.free();
-            attente.delete(avant.recue.n);
-            jeter.push(avant.recue.n);
-          }
-          attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr, empreinte });
+          if (jeter.length > 0) await api.acquitter(d.net, b, s, jeter);
+          if (depots.length < api.LOT_DEMANDES) break;
+          const x = depots[depots.length - 1]!;
+          apres = { jour: x.jour, n: x.n };
         }
-        if (jeter.length > 0) await api.acquitter(d.net, b, s, jeter);
         return [...attente.values()].filter((x) => !x.enCours).map((x) => x.recue);
       } finally {
         g.fill(0);
