@@ -119,6 +119,7 @@
   }
   .input.invalid {
     border-color: var(--danger);
+    outline-color: var(--danger);
   }
   .input[readonly] {
     color: var(--text-2);

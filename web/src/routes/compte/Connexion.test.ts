@@ -264,7 +264,7 @@ describe("récupération par la clé", () => {
     expect(texte()).toContain("Créez une passkey sur votre téléphone");
     expect(texte()).not.toContain("Créez une passkey sur cet appareil");
     // Encadré court (D42-65) : titre, deux étapes numérotées (liste ordonnée), note Bluetooth.
-    expect(document.querySelector("[data-indice-titre]")!.textContent).toBe("Utilisez votre téléphone");
+    expect(document.querySelector("[data-indice-titre]")).toBeNull(); // plus de titre (audit visuel B2)
     expect([...document.querySelectorAll("[data-indice-etapes] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(["1Scannez le QR code qui va s'afficher", "2Confirmez sur votre téléphone"]);
     expect(document.querySelector("[data-indice-note]")!.textContent).toBe("Bluetooth activé sur les deux appareils");
     await presser("Créer la passkey");
@@ -282,10 +282,9 @@ describe("connexion sur ordinateur", () => {
   it("« Se connecter avec mon téléphone » (hybride), le QR expliqué ; plus de passkey de cet ordinateur", async () => {
     await monter(Connexion);
     // Encadré court (D42-65) : titre, deux étapes numérotées (liste ordonnée), note Bluetooth.
-    expect(document.querySelector("[data-indice-titre]")!.textContent).toBe("Utilisez votre téléphone");
+    expect(document.querySelector("[data-indice-titre]")).toBeNull(); // plus de titre (audit visuel B2)
     expect([...document.querySelectorAll("[data-indice-etapes] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(["1Scannez le QR code qui va s'afficher", "2Confirmez sur votre téléphone"]);
     expect(document.querySelector("[data-indice-note]")!.textContent).toBe("Bluetooth activé sur les deux appareils");
-    expect(document.querySelector("[data-indice-suite]")).toBeNull(); // « Pas de Bluetooth ? » : inscription seulement
     expect(() => bouton("Se connecter avec une passkey")).toThrow();
     await presser("Se connecter avec mon téléphone");
     expect(C.seConnecter).toHaveBeenLastCalledWith("hybride", expect.any(Function));

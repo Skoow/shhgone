@@ -38,8 +38,10 @@ const settle = async (ms: number) => {
 const status = () => document.querySelector("[data-pseudo-status]")?.textContent?.trim() ?? "";
 const carre = () => document.querySelector("[data-field-status]")!.getAttribute("data-field-status");
 const regle = (id: string) => document.querySelector(`[data-regle=${id}]`)!.getAttribute("data-etat");
-/** Ligne rouge sous le champ (vide si rien ne va mal). */
+/** Ligne rouge sous la liste (vide si rien ne va mal), lecteurs d'écran compris. */
 const ligne = () => document.querySelector("[data-pseudo-err]")!.textContent!.trim();
+/** Ce que la ligne montre à l'écran (sans le texte réservé aux lecteurs d'écran). */
+const vue = () => [...document.querySelector("[data-pseudo-err]")!.querySelectorAll("span:not(.sr-only):not([aria-hidden])")].map((e) => e.textContent).join("");
 /** Bulle du carré : bouton nommé, et texte de la bulle (role="tooltip", reliée au bouton). */
 function bulle(): { nom: string; texte: string } | null {
   const b = document.querySelector<HTMLButtonElement>("[data-pseudo-tip]");
@@ -140,19 +142,20 @@ describe("PseudoField", () => {
     flushSync();
     expect(tip.hidden).toBe(false);
   });
-  it("forme refusée : motif précis sous le champ et dans la bulle, sans requête ; rien tant que le champ est vide", async () => {
+  it("forme refusée : motif précis dans la bulle et pour les lecteurs d'écran ; à l'écran, seulement s'il n'est pas déjà dans la liste ; rien tant que le champ est vide", async () => {
     const { input, v } = show(async () => "libre");
-    const cas: [string, string, string][] = [
-      ["Lea!", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés"],
-      ["Léa", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés"],
-      ["L", "2\u202fcaractères au moins", "Trop court"],
-      ["A".repeat(25), "24\u202fcaractères au plus", "Trop long"],
-      ["-Lea", "- et _ doivent être entre deux lettres ou chiffres", "Séparateur mal placé"],
-      ["Le__a", "- et _ doivent être entre deux lettres ou chiffres", "Séparateur mal placé"],
+    const cas: [string, string, string, boolean][] = [
+      ["Lea!", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés", false],
+      ["Léa", "Caractères non autorisés\u202f: seulement A-Z, 0-9, -\u00a0et\u00a0_", "Caractères non autorisés", false],
+      ["L", "2\u202fcaractères au moins", "Trop court", false],
+      ["A".repeat(25), "24\u202fcaractères au plus", "Trop long", false],
+      ["-Lea", "- et _ doivent être entre deux lettres ou chiffres", "Séparateur mal placé", true],
+      ["Le__a", "- et _ doivent être entre deux lettres ou chiffres", "Séparateur mal placé", true],
     ];
-    for (const [saisie, msg, court] of cas) {
+    for (const [saisie, msg, court, montre] of cas) {
       type(input, saisie);
       expect(ligne(), saisie).toBe(msg);
+      expect(vue(), saisie).toBe(montre ? msg : "");
       expect(bulle(), saisie).toEqual({ nom: court, texte: court });
       expect(input.getAttribute("aria-describedby"), saisie).toContain(document.querySelector("[data-pseudo-err]")!.id);
     }
@@ -170,6 +173,8 @@ describe("PseudoField", () => {
     await settle(400);
     expect(ligne()).toBe("This username is not available");
     expect(bulle()).toEqual({ nom: "Not available", texte: "Not available" });
+    type(input, "Le--a");
+    expect(vue()).toBe("- and _ must be between two letters or digits");
     type(input, "Lea!");
     expect(ligne()).toBe("Characters not allowed: only A-Z, 0-9, -\u00a0and\u00a0_");
     type(input, "Leo");

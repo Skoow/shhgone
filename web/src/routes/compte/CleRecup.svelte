@@ -5,13 +5,11 @@
   // depuis le 6 décembre, COMPTE-8 ; ni adresse du site), puis « Je l'ai notée ». Rien n'est envoyé ici. Demande du propriétaire
   // (25 novembre) : « Je l'ai notée » reste grisé (aria-disabled, focalisable) tant que ni
   // « Copier » ni « Télécharger » n'a servi ; cliqué quand même, une phrase courte dit pourquoi
-  // (role=status, annoncée) et le focus va sur « Copier ». 28 novembre (essais) : troisième geste
-  // « Je l'ai recopiée à la main », pour qui la note sur papier sans passer par le presse-papiers ;
-  // une phrase dit dès l'arrivée ce que le bouton attend. 8 décembre (propriétaire) : ce troisième
-  // geste est retiré (« ne fait rien ») ; « Télécharger (.txt) » centré ; la carte ne change plus
-  // de taille au clic sur « Copier ». 2 décembre (D42-65, demande du
-  // propriétaire) : « Copier » dans le champ de la clé, à droite (comme les champs de « Lien
-  // prêt ») ; « Télécharger (.txt) » juste dessous ; mêmes fichier et contenu qu'avant.
+  // (annoncée) et le focus va sur « Copier ». 8 décembre (propriétaire) : la carte ne change pas
+  // de taille au clic sur « Copier ». 16 décembre (audit visuel B3) : un seul paragraphe court,
+  // le reste dans le composant « i » ; « Copier » et « Télécharger (.txt) » côte à côte, même
+  // style, sous la clé ; le rappel prend la place de la ligne d'attente, sous les deux boutons
+  // (rien ne bouge). Mêmes fichier et contenu qu'avant.
   import { tick } from "svelte";
   import { fichierTexte, jourLocal, nomFichierCle } from "../../account/session.svelte";
   import { t } from "../../i18n/i18n.svelte";
@@ -66,47 +64,36 @@
 </script>
 
 <p class="note">{t("account.key.body")}</p>
-<!-- Juste au-dessus du champ (« Copier » y prend le focus) : visible sans défiler sur téléphone. -->
-<p class="note rappel" role="status" data-rappel>{rappel ? t("account.key.first") : ""}</p>
-<!-- Champ de la clé, « Copier » dedans, à droite (dessous sur un écran étroit). -->
-<div class="champ" data-cle-champ>
-  <p class="cle" data-cle translate="no">
-    {#each texte.split("-") as g, i (i)}<span class="g">{g}</span>{/each}
-  </p>
-  <Button variant="secondary" dense onpress={copier} bind:el={elCopier} data-cle-copier>
+<p class="cle" data-cle data-cle-champ translate="no">
+  {#each texte.split("-") as g, i (i)}<span class="g">{g}</span>{/each}
+</p>
+<div class="boutons">
+  <Button variant="secondary" onpress={copier} bind:el={elCopier} data-cle-copier>
     {#snippet icon()}{#if copiee}<Check size={18} strokeWidth={2.25} aria-hidden="true" />{:else}<Copy size={18} strokeWidth={1.75} aria-hidden="true" />{/if}{/snippet}
-    <!-- Les deux libellés occupent la même case : la largeur ne change pas à « Copié » (la carte ne bouge pas). -->
+    <!-- Les deux libellés occupent la même case : la largeur ne change pas à « Copié » (rien ne bouge). -->
     <span class="bascule" data-autre={copiee ? t("account.key.copy") : t("common.copied")}>{copiee ? t("common.copied") : t("account.key.copy")}</span>
   </Button>
-</div>
-<div class="sous">
   <Button variant="secondary" onpress={telecharger} data-cle-telecharger>
     {#snippet icon()}<Download size={18} strokeWidth={1.75} aria-hidden="true" />{/snippet}
     {t("account.key.download")}
   </Button>
 </div>
-<p class="note">{t("account.key.store")}</p>
-{#if avertissement}<p class="note warn" data-pas-encore>{avertissement}</p>{/if}
+<!-- Une seule ligne sous les deux boutons, place gardée : ce que « Je l'ai notée » attend, puis le
+     rappel s'il est pressé trop tôt (visible avec « Copier », qui prend le focus) ; masquée (non
+     annoncée) une fois la clé sauvée. -->
+<p class={["note", { rappel, cache: sauvee }]} data-attente aria-hidden={sauvee ? "true" : undefined}>{rappel ? t("account.key.first") : t("account.key.waiting")}</p>
+<p class="info-note">{t("account.key.store")}{#if avertissement}{" "}<span data-pas-encore>{avertissement}</span>{/if}</p>
 <div class="actions">
   <Button softDisabled={!sauvee} onpress={notee}>{t("account.key.noted")}</Button>
 </div>
-<!-- Place gardée une fois la clé sauvée : la carte garde sa taille (texte masqué, non annoncé). -->
-<p class={["note", { cache: sauvee || rappel }]} data-attente aria-hidden={sauvee || rappel ? "true" : undefined}>{t("account.key.waiting")}</p>
 
 <style>
-  .champ {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  .cle {
+    margin: 0;
+    padding: var(--sp-3) var(--sp-4);
     border-radius: var(--r-lg);
     background: rgb(var(--fg-rgb) / 0.04);
     box-shadow: inset 0 0 0 1px var(--line);
-  }
-  .cle {
-    flex: 1 1 16rem;
-    margin: 0;
     display: flex;
     flex-wrap: wrap;
     gap: var(--sp-2) var(--sp-3);
@@ -115,26 +102,19 @@
     letter-spacing: 0.06em;
     overflow-wrap: anywhere;
   }
-  /* Écran étroit : « Copier » sous la clé, toute la largeur du champ. */
-  @media (max-width: 479px) {
-    .champ {
-      padding: var(--sp-3);
-    }
-    .champ :global(button) {
-      flex: 1 1 100%;
-    }
+  .boutons {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: var(--sp-3);
   }
-  .sous {
-    display: flex;
-    justify-content: center;
+  /* Deux lignes gardées : le rappel, plus long, ne fait pas grandir la carte. */
+  [data-attente] {
+    min-height: calc(2em * var(--lh-small));
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    text-align: center;
   }
-  .rappel {
-    color: var(--warn);
-  }
-  .rappel:empty {
-    display: none;
-  }
-  .warn {
+  .note.rappel {
     color: var(--warn);
   }
   .bascule {

@@ -8,19 +8,18 @@
   // information non bloquante « 3 changements sur 12 mois au plus ». Chaque règle a sa coche verte ou
   // sa croix rouge ET son état dit en texte (lecteurs d'écran) ; avant toute frappe, rien n'est
   // coché ni barré.
-  // Dans le champ, à droite, un petit carré : coche blanche sur fond vert quand le pseudo est
+  // Dans le champ, à droite, un petit carré (rien tant que le champ est vide) : coche blanche sur fond vert quand le pseudo est
   // valide et libre, rond qui tourne pendant la vérification, croix rouge s'il est pris ou
   // invalide. Coche et croix ont une bulle (ui/Tip.svelte : survol, focus clavier, appui ; nommée
   // pour les lecteurs d'écran ; 2 décembre, décision du propriétaire) : « Disponible », « Déjà
   // pris », ou le motif précis du refus (« Caractères non autorisés », « Trop court »…).
-  // Sous le champ (2 décembre), une ligne rouge avec une petite croix dit précisément le problème
-  // (« Ce pseudo n'est pas disponible », « Caractères non autorisés : seulement A-Z, 0-9, - et _ »,
-  // « 2 caractères au moins », « - et _ doivent être entre deux lettres ou chiffres »), y
-  // compris pour la forme : la liste des règles dit ce qui est permis, la ligne dit ce qui ne va
-  // pas dans CE pseudo (le séparateur mal placé n'apparaît pas dans la liste, 8 décembre). Rien tant que le
-  // champ est vide (décision du 1er décembre), rien quand tout va bien (la coche suffit). Région
-  // polie (aria-live), reliée au champ par aria-describedby ; une autre région polie dit
-  // seulement « Disponible ».
+  // Sous la liste (16 décembre, audit visuel M1 ; sous le champ depuis le 2 décembre), une ligne
+  // rouge avec une petite croix dit le problème que la liste ne dit pas déjà : « Ce pseudo n'est
+  // pas disponible », « - et _ doivent être entre deux lettres ou chiffres », refus du moteur.
+  // Caractères et longueur : la règle rouge suffit, la ligne n'est lue que par les lecteurs
+  // d'écran. Sa place est gardée : rien ne bouge. Rien tant que le champ est vide, rien quand tout
+  // va bien (la coche suffit). Région polie (aria-live), reliée au champ par aria-describedby ;
+  // une autre région polie dit seulement « Disponible ».
   // Réponses de `verifier` : « libre », « actuel » (pseudo actuel du compte : rien à changer),
   // « pris », « plus_tard » (pas encore d'étape : rien n'est affirmé), un code pseudo_* (message
   // de §39.4) ou « erreur » (rien d'affirmé). Une réponse d'une frappe précédente est ignorée.
@@ -83,6 +82,8 @@
           : "",
   );
   const shown = $derived(error || mine);
+  /** Motif déjà dit par une règle rouge de la liste : la ligne n'est lue que par les lecteurs d'écran (audit visuel M1). */
+  const couverte = $derived(!error && (raison === "caracteres" || raison === "court" || raison === "long"));
   const libre = $derived(statut === "libre" || statut === "actuel");
   /** Refus : règle non tenue (après la frappe), pseudo pris ou refusé par le moteur, erreur de l'écran. */
   const refus = $derived(!!shown || (!vide && !reglesOk) || statut.startsWith("pseudo_"));
@@ -173,9 +174,6 @@
       <span class="coin fixe">{@render marqueCarre()}</span>
     {/if}
   </div>
-  <!-- Toujours présente (région polie annoncée à chaque changement) ; vide tant que rien ne va mal. -->
-  <p id="{uid}-err" class="err" aria-live="polite" data-pseudo-err>{#if shown}<span class="err-ic" aria-hidden="true"><X size={12} strokeWidth={3} /></span><span>{shown}</span>{/if}</p>
-  {#if proposer}<p class="proposition"><button type="button" class="lien-bouton" onclick={prendreSansAccent} data-sans-accent>{t("account.pseudo.noAccent", { pseudo: sansAccent })}</button></p>{/if}
   <!-- Région polie, sobre : elle ne dit que « Disponible » (ou « vérifié plus tard »). -->
   <p class="sr-only" role="status" data-dispo data-pseudo-status>{libre && !shown ? t("account.pseudo.free") : statut === "plus_tard" ? t("account.pseudo.later") : ""}</p>
   <ul id="{uid}-regles" class="regles" aria-label={t("account.pseudo.rules")} data-pseudo-regles>
@@ -195,6 +193,12 @@
       </li>
     {/if}
   </ul>
+  <!-- Sous la liste, place gardée (audit visuel M1) : ni la liste ni le bouton ne bougent quand
+       une erreur ou la proposition sans accent paraît. Région polie toujours présente. -->
+  <div class="bas">
+    <p id="{uid}-err" class="err" aria-live="polite" data-pseudo-err>{#if shown}{#if !couverte}<span class="err-ic" aria-hidden="true"><X size={12} strokeWidth={3} /></span>{/if}<span class={{ "sr-only": couverte }}>{shown}</span>{/if}</p>
+    {#if proposer}<p class="proposition"><button type="button" class="lien-bouton" onclick={prendreSansAccent} data-sans-accent>{t("account.pseudo.noAccent", { pseudo: sansAccent })}</button></p>{/if}
+  </div>
 </div>
 
 {#snippet marqueCarre()}
@@ -216,6 +220,11 @@
   .field {
     display: grid;
     gap: var(--sp-2);
+  }
+  .bas {
+    display: grid;
+    gap: var(--sp-2);
+    min-height: calc(var(--fs-small) * var(--lh-small));
   }
   .proposition {
     margin: 0;
@@ -262,6 +271,7 @@
   }
   .input.invalid {
     border-color: var(--danger);
+    outline-color: var(--danger);
   }
   /* Le petit carré dans le champ, à droite ; avec une bulle, dans un bouton de 44 px (Tip). */
   .coin {
@@ -291,6 +301,9 @@
     transition:
       background-color var(--dur-fast, 120ms) var(--ease-out, ease-out),
       box-shadow var(--dur-fast, 120ms) var(--ease-out, ease-out);
+  }
+  .carre.vide {
+    box-shadow: none;
   }
   .carre.ok {
     background: var(--accent-text);

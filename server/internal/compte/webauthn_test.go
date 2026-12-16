@@ -24,7 +24,7 @@ import (
 
 const origineTest = "http://localhost:8080"
 
-func ceremoniesTest(t *testing.T) *Ceremonies {
+func ceremoniesTest(t testing.TB) *Ceremonies {
 	t.Helper()
 	c, err := NouvellesCeremonies(origineTest, nil)
 	if err != nil {

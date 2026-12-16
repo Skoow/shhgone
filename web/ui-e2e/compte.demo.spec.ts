@@ -36,11 +36,11 @@ async function inscrire(page: Page, url: string): Promise<string> {
   await expect(page.getByRole("heading", { level: 1, name: "Votre clé de récupération" })).toBeVisible({ timeout: 30_000 });
   const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
   // La carte ne change pas de taille au clic sur « Copier » (retour du propriétaire, 8 décembre) :
-  // ni le champ (« Copier » → « Copié », même largeur), ni la carte (phrase d'attente gardée en place).
+  // ni la clé, ni « Copier » (→ « Copié », même largeur), ni la carte (phrase d'attente gardée en place).
   const taille = () => page.locator("[data-cle-champ]").evaluate((el) => {
     const carte = el.parentElement!.getBoundingClientRect();
     const champ = el.getBoundingClientRect();
-    const bouton = el.querySelector("button")!.getBoundingClientRect();
+    const bouton = el.parentElement!.querySelector("[data-cle-copier]")!.getBoundingClientRect();
     return [carte.width, carte.height, champ.height, bouton.width].map(Math.round);
   });
   const avant = await taille();

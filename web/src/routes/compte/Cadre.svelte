@@ -8,8 +8,7 @@
   //   données chiffrées et quelques dates : jamais « rien n'est gardé »). Téléphone et tablette
   //   (demande du 25 novembre) : le formulaire d'abord, centré et visible en entier dès l'arrivée ;
   //   la scène passe dessous, réduite aux trois points forts (ni surtitre ni promesse, qui
-  //   redisent le premier point), et chaque idée n'est dite qu'une fois : un sous-titre qui redit
-  //   les points (`sousRedit`) n'y est pas montré.
+  //   redisent le premier point), et chaque idée n'est dite qu'une fois.
   //   Dans le DOM, la scène vient APRÈS le formulaire (le titre, qui prend
   //   le focus, se lit en premier) ; seule la grille la place à gauche ou en haut.
   //   `etape` (1 à 4) : barre d'étapes de l'inscription (direction C) en tête du formulaire.
@@ -25,13 +24,11 @@
   type Props = {
     titre: string;
     sous?: string;
-    /** Panneaux : le sous-titre redit les points forts de la scène ; caché quand la scène est juste dessous (téléphone). */
-    sousRedit?: boolean;
     children: Snippet;
     forme?: "carte" | "panneaux" | "large";
     etape?: 1 | 2 | 3 | 4;
   };
-  let { titre, sous, sousRedit = false, children, forme = "carte", etape }: Props = $props();
+  let { titre, sous, children, forme = "carte", etape }: Props = $props();
   let h1: HTMLHeadingElement | undefined = $state();
   $effect(() => {
     if (h1) untrack(() => h1?.focus({ preventScroll: true }));
@@ -42,7 +39,7 @@
 {#snippet tete(bandeau: boolean)}
   <div class={["tete", { "titre-bandeau": bandeau }]}>
     <h1 id="compte-titre" class="titre" tabindex="-1" data-large-title bind:this={h1}>{titre}</h1>
-    {#if sous}<p class={["sous", { redit: sousRedit }]}>{sous}</p>{/if}
+    {#if sous}<p class="sous">{sous}</p>{/if}
   </div>
 {/snippet}
 
@@ -553,8 +550,7 @@
       padding: var(--sp-5) var(--sp-4) var(--sp-6);
       box-shadow: inset 0 1px 0 var(--hair);
     }
-    .promesse,
-    .panneau .sous.redit {
+    .promesse {
       display: none;
     }
     .promesse {
@@ -642,8 +638,17 @@
       clip-path: inset(50%);
       white-space: nowrap;
     }
+    /* L'étape en cours a la barre la plus large, où qu'elle soit : son nom tient sur une ligne
+       (audit visuel B3 : « Clé de récupération » se coupait sous la deuxième barre). */
     .rail {
-      grid-template-columns: 2fr 1fr 1fr 1fr;
+      display: flex;
+    }
+    .rail li {
+      flex: 1 1 0;
+    }
+    .rail li.on {
+      flex-grow: 2.5;
+      white-space: nowrap;
     }
     .carte {
       margin-block: var(--sp-3) var(--sp-6);

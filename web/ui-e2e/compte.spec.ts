@@ -206,17 +206,37 @@ test("inscription : sur ordinateur, passkey demandée au téléphone (cross-plat
   await expect(bouton(page, "Créer avec cet ordinateur")).toHaveCount(0);
   if (isMobile) await expect(page.locator("[data-indice-qr]")).toHaveCount(0);
   else {
-    // Encadré court (D42-65) : titre, deux étapes, note Bluetooth, et à l'inscription « Pas de Bluetooth ? ».
-    await expect(page.locator("[data-indice-titre]")).toHaveText("Utilisez votre téléphone");
+    // Encadré court (D42-65) : deux étapes et la note « i » (Bluetooth, sinon le téléphone) ; plus de titre (audit visuel B2).
     await expect(page.locator("[data-indice-etapes] li")).toHaveCount(2);
-    await expect(page.locator("[data-indice-note]")).toHaveText("Bluetooth activé sur les deux appareils");
-    await expect(page.locator("[data-indice-suite]")).toContainText("Créez le compte depuis votre téléphone");
+    await expect(page.locator("[data-indice-note]")).toHaveText("Bluetooth activé sur les deux appareils. Sinon, créez le compte depuis votre téléphone.");
   }
   await inscrire(page, shh.origin, `Tel${randomBytes(3).toString("hex")}`);
   const o = JSON.parse((await page.evaluate(() => sessionStorage.getItem("test-options"))) ?? "{}") as { attachement: string | null; indices: string[] | null };
   expect(o).toEqual(isMobile ? { attachement: null, indices: null } : { attachement: "cross-platform", indices: ["hybrid"] });
   // Passkey externe (le téléphone) : aucune offre « Ajouter mon téléphone » après la création.
   await expect(page.locator("[data-ajout-telephone]")).toHaveCount(0);
+});
+
+// Audit visuel M1 (16 décembre) : ni la liste des règles ni le bouton ne bougent quand une erreur
+// paraît ; « a » ne dit « trop court » qu'une fois à l'écran (la règle rouge) ; rien dans le champ vide.
+test("regles_ne_bougent_pas", async ({ page, shh }) => {
+  await page.goto(shh.origin + "/account/sign-up");
+  await expect(titre(page, "Créer un compte")).toBeVisible();
+  const positions = () =>
+    page.evaluate(() => [...document.querySelectorAll("[data-regle], form button[type=submit]")].map((e) => Math.round(e.getBoundingClientRect().top)));
+  const avant = await positions();
+  await expect(page.locator("[data-field-status=vide]")).toHaveCSS("box-shadow", "none");
+  for (const saisie of ["a", "-ab", "A".repeat(25), "Lea"]) {
+    await champ(page, "Pseudo").fill(saisie);
+    expect(await positions(), saisie).toEqual(avant);
+  }
+  await champ(page, "Pseudo").fill("a");
+  await expect(page.locator("[data-regle=longueur]")).toHaveAttribute("data-etat", "ko");
+  await expect(page.locator("[data-pseudo-err] .err-ic")).toHaveCount(0);
+  await expect(page.locator("[data-pseudo-err] .sr-only")).toHaveText("2\u202fcaractères au moins"); // lecteurs d'écran seulement
+  await champ(page, "Pseudo").fill("-ab");
+  await expect(page.getByText("- et _ doivent être entre deux lettres ou chiffres")).toBeVisible();
+  await capture(page, "inscription-erreur-separateur");
 });
 
 test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal recopiée refusée ; rappel dû 6 mois après, bandeau, puis plus après vérification", async ({ page, shh, requetes }) => {

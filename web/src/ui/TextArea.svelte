@@ -62,6 +62,7 @@
   }
   .input.invalid {
     border-color: var(--danger);
+    outline-color: var(--danger);
   }
   .input:disabled {
     color: var(--text-disabled);

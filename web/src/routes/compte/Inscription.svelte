@@ -64,10 +64,13 @@
   let attentePreuve = $state(false);
   /**
    * Limite des comptes créés depuis cette connexion (campagne d'essais du 6 décembre, COMPTE-13) :
-   * le formulaire, qui ne pourrait pas aboutir, laisse la place au bandeau seul (avec l'heure) ;
-   * la préparation, réessayée toutes les 15 s, le rend dès que la limite est passée.
+   * le formulaire, qui ne pourrait pas aboutir, laisse la place au bandeau seul (délai du
+   * Retry-After du serveur, tel quel) ; la préparation n'est réessayée qu'une fois ce délai passé
+   * (avant le 16 décembre : toutes les 15 s, preuve anti-robot comprise, pour rien).
    */
   let limite = $state(false);
+  /** Heure (Date.now()) avant laquelle la préparation n'est pas réessayée. */
+  let reprise = 0;
   /** Clé copiée ou téléchargée (CleRecup) : gardé ici, « Revoir la clé » ne le perd pas. */
   let cleSauvee = $state(false);
   let texte = $state("");
@@ -97,6 +100,7 @@
       attentePreuve = false;
       bandeau = erreur(e, "inscription").texte;
       limite = codeDe(e) === "limit" || codeDe(e) === "limite";
+      if (limite) reprise = Date.now() + ((e as { retryAfterS?: number }).retryAfterS ?? 60) * 1000;
     } finally {
       enPreparation = false;
     }
@@ -106,7 +110,7 @@
       if (!dispo) return;
       void preparer();
       minuterie = setInterval(() => {
-        if (etape === "saisie" && !inscriptionPrete()) {
+        if (etape === "saisie" && !inscriptionPrete() && Date.now() >= reprise) {
           pret = false;
           void preparer();
         }
@@ -301,7 +305,7 @@
     </CarteMessage>
   </div>
 {:else}
-<Cadre forme="panneaux" {titre} etape={numero} sous={etape === "saisie" ? t("account.signup.sub") : undefined} sousRedit>
+<Cadre forme="panneaux" {titre} etape={numero}>
   {#if bandeau}<Banner kind="danger">{bandeau}</Banner>{/if}
 
   {#if !dispo}
@@ -315,7 +319,7 @@
   {:else if etape === "saisie"}
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <PseudoField bind:value={pseudo} {verifier} info={false} autocomplete="username" error={errPseudo || undefined} {relance} bind:el={elPseudo} onstatut={(s) => (statutPseudo = s)} onsaisie={() => (errPseudo = "")} />
-      {#if !mobile}<IndiceQr suite={t("account.qr.sansBluetooth")} />{/if}
+      {#if !mobile}<IndiceQr note={t("account.qr.bluetooth.signup")} />{/if}
       <!-- Redémarrage annoncé (D42-32) : aucune inscription d'ici la fin de la maintenance (la passkey resterait orpheline). -->
       {#if creationsFermees()}<p class="note" id="inscription-fermee" data-maintenance>{texteBandeau()}</p>{/if}
       <Button type="submit" busy={attentePreuve} disabled={creationsFermees()} aria-describedby={creationsFermees() ? "inscription-fermee" : undefined} onpress={() => creer()}>{attentePreuve ? t("account.robot.wait") : (getDemo()?.signupPasskey ?? (mobile ? t("account.signup.passkey") : t("account.signup.phone")))}</Button>

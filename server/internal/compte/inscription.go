@@ -18,7 +18,7 @@ import (
 var errSansCeremonies = errors.New("compte : cérémonies WebAuthn absentes (Config.Ceremonies)")
 
 // InscriptionDebut : inscription/debut (l'anti-robot est vérifié avant, par l'API) : 20 par
-// heure par connexion ; plafonds des comptes (SHH_COMPTES_MAX, SHH_COMPTES_JOUR, 3 par jour par
+// heure par connexion ; plafonds des comptes (SHH_COMPTES_MAX, SHH_COMPTES_JOUR, 10 par jour par
 // connexion) dits dès ici pour ne pas faire créer une passkey qui ne servira pas ; h de 16 octets
 // tiré ici (user.id de WebAuthn). Rien n'est écrit.
 func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, error) {
@@ -26,11 +26,13 @@ func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, er
 		return [32]byte{}, nil, errSansCeremonies
 	}
 	now := s.now()
-	if !s.lim.AllowInscriptionDebut(ip) {
-		return [32]byte{}, nil, ErrLimit{heureSuivante(now)}
-	}
+	// Limite du jour d'abord, sans rien compter : sinon les essais refusés jusqu'à minuit usaient
+	// celle de l'heure, dont le délai plus court prenait le dessus (audit visuel du 15 décembre).
 	if !s.lim.PeutCreerCompte(ip) {
 		return [32]byte{}, nil, ErrLimit{jourSuivant(now)}
+	}
+	if !s.lim.AllowInscriptionDebut(ip) {
+		return [32]byte{}, nil, ErrLimit{heureSuivante(now)}
 	}
 	var n int
 	if err := s.db.QueryRow(`SELECT count(*) FROM comptes`).Scan(&n); err != nil {
@@ -78,7 +80,7 @@ type FinInscription struct {
 // InscriptionFin : la passkey est vérifiée pour le h de l'étape, puis le compte, la passkey et
 // une session sont créés dans une même transaction (le compte n'existe sur disque qu'ici).
 // Pseudo pris, réservé par une autre inscription ou interdit : ErrPseudoPris ; plafonds :
-// ErrBusy (SHH_COMPTES_MAX, SHH_COMPTES_JOUR) ou ErrLimit (3 par jour par connexion, 10 par
+// ErrBusy (SHH_COMPTES_MAX, SHH_COMPTES_JOUR) ou ErrLimit (10 par jour par connexion, 30 par
 // /48) ; corps faux : ErrRequete. Dans ces cas l'étape reste valable 5 min (même passkey : la
 // personne n'a pas à en recréer une). Une passkey refusée par la vérification consomme
 // l'étape ; le succès aussi.

@@ -577,3 +577,17 @@ compte pas ; « déposée » : 64 Kio servis en base64url). Même conteneur : `g
 
 La réponse vide évite l'encodage JSON de l'erreur (8 allocations de moins) ; le temps est dans le bruit du conteneur.
 La route déposée est faite de la copie et de l'encodage des 64 Kio : rien à corriger.
+
+### Inscription : limite du jour vérifiée avant celle de l'heure (lot du 16 décembre, tâche 15)
+
+`POST /api/account/signup/begin` regarde d'abord si la connexion a encore des comptes à créer aujourd'hui (lecture seule),
+puis compte le début dans la limite de l'heure : une connexion refusée jusqu'à minuit n'use plus la limite de l'heure, et
+« Trop de comptes créés » dit le même délai à chaque essai. Banc neuf `BenchmarkInscriptionDebutRefusJour` (le chemin
+changé : connexion à 10 comptes du jour). Même conteneur : `go test ./internal/compte -run '^$' -bench
+'InscriptionDebutRefusJour' -benchmem -count 3`, l'ancien ordre puis le nouveau.
+
+| Banc | Avant ns/op | Après ns/op | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| `InscriptionDebutRefusJour` | 1 673 / 1 740 / 2 011 | 1 656 / 1 770 / 1 710 | 1 376 → 1 376 | 21 → 21 |
+
+Deux lectures de compteurs en mémoire échangées : rien à gagner ni à perdre, le temps est dans le bruit.

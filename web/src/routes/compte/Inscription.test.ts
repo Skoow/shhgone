@@ -73,7 +73,8 @@ describe("inscription par passkey", () => {
   it("écran 1 : textes de la conception ; cérémonie chargée à l'ouverture avec la preuve anti-robot", async () => {
     await monter(Inscription);
     expect(texte()).toContain("Créer un compte");
-    expect(texte()).toContain("Sans e-mail ni mot de passe. Votre téléphone vous reconnaît.");
+    // Audit visuel B2 (16 décembre) : plus de sous-titre, la scène le dit déjà (une seule mention).
+    expect(texte()).not.toContain("Votre téléphone vous reconnaît");
     expect(texte()).toContain("En créant un compte, vous confirmez avoir au moins 15");
     expect(texte()).toContain("J'ai déjà un compte");
     // Même forme que les autres chemins de « Se connecter » : séparateur « ou », bouton secondaire avec icône.
@@ -123,6 +124,16 @@ describe("inscription par passkey", () => {
     }
   });
 
+  // Audit visuel M1 : « a » ne dit « trop court » qu'une fois à l'écran, par la règle rouge.
+  it("pseudo_court_une_seule_erreur", async () => {
+    await monter(Inscription);
+    saisir("Pseudo", "a");
+    expect(document.querySelector("[data-regle=longueur]")!.getAttribute("data-etat")).toBe("ko");
+    const err = document.querySelector("[data-pseudo-err]")!;
+    expect(err.querySelector(".err-ic")).toBeNull();
+    expect(err.querySelector(".sr-only")!.textContent).toBe("2\u202fcaractères au moins"); // lecteurs d'écran seulement
+  });
+
   it("pseudo invalide : croix dans le champ, raison visible, aucune requête de disponibilité", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -148,25 +159,35 @@ describe("inscription par passkey", () => {
     expect(C.creerPasskey).toHaveBeenCalledWith("Lea", "fr", "defaut");
     expect(C.preparerInscription).toHaveBeenCalledTimes(1);
     expect(texte()).toContain("Votre clé de récupération");
-    expect(texte()).toContain("Nous ne pouvons pas la retrouver");
-    expect(texte()).toContain("Le compte n'existe qu'après « Terminer ».");
+    // Audit visuel B3 : un seul paragraphe ; le reste, avertissement compris, dans le composant « i ».
+    expect([...document.querySelectorAll("p.note")].filter((p) => !p.hasAttribute("data-attente")).map((p) => p.textContent)).toEqual(["Elle remplace vos passkeys si vous les perdez toutes. Sans elle ni passkey, le compte et son offre sont perdus."]);
+    const info = document.querySelector("p.info-note")!;
+    expect(info.textContent).toContain("Nous ne pouvons pas la retrouver");
+    expect(info.querySelector("[data-pas-encore]")!.textContent!.replace(/\s+/g, " ")).toBe("Le compte n'existe qu'après « Terminer ».");
     expect([...document.querySelectorAll("[data-cle] .g")].map((g) => g.textContent)).toEqual(CLE.split("-"));
     expect(bouton("Copier")).toBeTruthy();
     expect(bouton("Télécharger (.txt)")).toBeTruthy();
-    // « Copier » dans le champ de la clé ; « Télécharger » juste dessous (2 décembre, D42-65).
+    // « Copier » et « Télécharger » côte à côte sous la clé, même style (audit visuel B3).
     const champ = document.querySelector("[data-cle-champ]")!;
-    expect(champ.contains(bouton("Copier"))).toBe(true);
-    expect(champ.contains(bouton("Télécharger (.txt)"))).toBe(false);
-    expect(champ.compareDocumentPosition(bouton("Télécharger (.txt)")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(champ.querySelector("button")).toBeNull();
+    expect(bouton("Copier").parentElement).toBe(bouton("Télécharger (.txt)").parentElement);
+    expect(bouton("Copier").className).toBe(bouton("Télécharger (.txt)").className);
+    expect(champ.compareDocumentPosition(bouton("Copier")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Demande du 25 novembre : « Je l'ai notée » grisé (aria-disabled, focalisable) tant que la clé
-    // n'a été ni copiée ni téléchargée ; cliqué quand même : la raison (role=status), focus sur « Copier ».
+    // n'a été ni copiée ni téléchargée ; cliqué quand même : la raison (annoncée, à la place de la
+    // ligne d'attente), focus sur « Copier ».
     const note = bouton("Je l'ai notée");
     expect(note.getAttribute("aria-disabled")).toBe("true");
     expect(note.disabled).toBe(false);
-    expect(document.querySelector("[data-rappel]")!.getAttribute("role")).toBe("status");
+    const attente = document.querySelector("[data-attente]")!;
+    expect(attente.textContent).toBe("« Je l'ai notée » s'active une fois la clé copiée ou téléchargée.");
+    const annonces: string[] = [];
+    const fin = onAnnounce((m) => annonces.push(m));
     await presser("Je l'ai notée");
+    fin();
     expect(document.querySelector("#compte-titre")!.textContent).toBe("Votre clé de récupération"); // on reste sur la clé
-    expect(document.querySelector("[data-rappel]")!.textContent).toBe("Copiez ou téléchargez d'abord votre clé : sans elle, le compte peut être perdu.");
+    expect(attente.textContent).toBe("Copiez ou téléchargez d'abord votre clé : sans elle, le compte peut être perdu.");
+    expect(annonces).toContain(attente.textContent);
     expect(document.activeElement).toBe(bouton("Copier"));
     // 8 décembre (propriétaire) : plus de « Je l'ai recopiée à la main ».
     expect(texte()).not.toContain("recopiée à la main");
@@ -175,7 +196,6 @@ describe("inscription par passkey", () => {
     // La phrase d'attente garde sa place (la carte ne change pas de taille), masquée et non annoncée.
     expect(document.querySelector("[data-attente]")!.classList.contains("cache")).toBe(true);
     expect(document.querySelector("[data-attente]")!.getAttribute("aria-hidden")).toBe("true");
-    expect(document.querySelector("[data-rappel]")!.textContent).toBe("");
     await presser("Je l'ai notée");
     expect(texte()).toContain("Vérification");
     saisir(LG, "cd35");
@@ -294,6 +314,33 @@ describe("inscription par passkey", () => {
     expect(document.querySelector("[data-inscription-limite] a[data-have]")).toBeTruthy();
   });
 
+  // « À vérifier » de l'audit visuel : le délai est celui du serveur, tel quel, et la préparation
+  // n'est pas réessayée avant (sinon chaque essai, preuve anti-robot comprise, use la limite).
+  it("meme_delai_telephone_et_ordinateur", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const vus: string[] = [];
+      for (const a of ["telephone", "ordinateur"] as const) {
+        appareil(a);
+        C.preparerInscription.mockReset();
+        C.inscriptionPrete.mockReturnValue(false);
+        C.preparerInscription.mockRejectedValue(new CompteError(429, "limit", { retryAfterS: 8460 }));
+        await monter(Inscription);
+        const bandeau = document.querySelector("[role=alert]")!.textContent!;
+        expect(bandeau).toContain("Réessayez dans 2\u202fh\u202f21");
+        vus.push(bandeau);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(C.preparerInscription).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(8460_000);
+        expect(C.preparerInscription).toHaveBeenCalledTimes(2);
+        demonter();
+      }
+      expect(vus[0]).toBe(vus[1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("navigateur sans passkeys : message de la conception §9, aucune cérémonie", async () => {
     C.passkeysDisponibles.mockReturnValue(false);
     await monter(Inscription);
@@ -316,11 +363,13 @@ describe("inscription sur ordinateur", () => {
 
   it("écran : « Créer avec mon téléphone » (parcours hybride), consigne du QR mise en avant, Bluetooth expliqué, aucun repli « cet ordinateur »", async () => {
     await monter(Inscription);
-    // Encadré court (D42-65) : titre, deux étapes numérotées (liste ordonnée), note Bluetooth.
-    expect(document.querySelector("[data-indice-titre]")!.textContent).toBe("Utilisez votre téléphone");
+    // Encadré court (D42-65) : deux étapes numérotées (liste ordonnée) ; plus de titre, il redisait le
+    // bouton ; l'autre chemin sans Bluetooth dans la note « i » (audit visuel B2).
+    expect(document.querySelector("[data-indice-titre]")).toBeNull();
     expect([...document.querySelectorAll("[data-indice-etapes] li")].map((l) => l.textContent!.replace(/\s+/g, " ").trim())).toEqual(["1Scannez le QR code qui va s'afficher", "2Confirmez sur votre téléphone"]);
-    expect(document.querySelector("[data-indice-note]")!.textContent).toBe("Bluetooth activé sur les deux appareils");
-    expect(document.querySelector("[data-indice-suite]")!.textContent).toBe("Pas de Bluetooth\u202f? Créez le compte depuis votre téléphone.");
+    const note = document.querySelector("[data-indice-note]")!;
+    expect(note.textContent).toBe("Bluetooth activé sur les deux appareils. Sinon, créez le compte depuis votre téléphone.");
+    expect(note.classList.contains("info-note")).toBe(true);
     expect(() => bouton("Créer avec une passkey")).toThrow();
     expect(() => bouton("Créer avec cet ordinateur")).toThrow();
     expect(document.querySelector("[data-autre]")).toBeNull();

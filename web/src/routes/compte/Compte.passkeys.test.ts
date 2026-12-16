@@ -308,7 +308,7 @@ describe("passkeys sur ordinateur", () => {
     await monter(Compte);
     await section("sec-passkeys");
     await presser("Ajouter mon téléphone");
-    expect(texte()).toContain("Utilisez votre téléphone");
+    expect(texte()).toContain("Scannez le QR code qui va s'afficher");
     expect(texte()).toContain("Bluetooth activé sur les deux appareils");
     await presser("Créer la passkey");
     expect(C.ajouterPasskey).toHaveBeenCalledWith("Téléphone", "hybride");
