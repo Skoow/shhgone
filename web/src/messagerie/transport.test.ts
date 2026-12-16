@@ -84,7 +84,7 @@ function fauxEtat(convs: ConvGardee[] = []) {
   return { e, journal, perdre: () => (conflit = true) };
 }
 
-const envoi = (id = ID, trames = [T1], depuis = Date.now()): Envoi => ({ id, trames, depuis, echeance: depuis, epoque: 1, clair: null, minuteur: 0 });
+const envoi = (id = ID, trames = [T1], depuis = Date.now()): Envoi => ({ id, trames, depuis, echeance: depuis, epoque: 1, clair: null, minuteur: 0, profil: false });
 const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => ({
   ikAutre: octets(32, 0xa1),
   boite,
@@ -101,6 +101,7 @@ const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => (
   profil: false,
   retenus: null,
   recents: [],
+  expires: [],
   vus: [],
 });
 

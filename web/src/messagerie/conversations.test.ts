@@ -1105,6 +1105,50 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
     await vi.advanceTimersByTimeAsync(HEURE + 60_000);
     await calme(a, b, 6);
     expect(b.recus).not.toContain("expiré");
+    // Gardé dans l'état chiffré : toujours « expire » après un rechargement.
+    a = await rechargerSimule(srv, a, "alice");
+    expect(a.c.messagerie().remise(id)).toBe("expire");
+  });
+
+  it("des_lu_hors_des_retenus_apres_l_accuse : retour par le point en cours (écho attendu), « Dès lu » accusé ; plus aucune copie en clair", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    tuer(b);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("dans le trou"), 6);
+    srv.boites.purger(boite(a, b)!);
+    srv.boites.sansEcho = true;
+    b = await recharger(srv, b, "bob");
+    await attendre(() => expect([gardee(b, a).retenus, gardee(b, a).envois]).toEqual([[], []]));
+    const id = await b.c.messagerie().ecrire(a.ik(), octetsDe("dès lu"), 1);
+    expect(gardee(b, a).retenus!.map((e) => e.id)).toEqual([id]);
+    await attendre(() => expect(gardee(b, a).envois).toEqual([]));
+    expect(gardee(b, a).retenus).toEqual([]);
+    expect(copies(b, a, "dès lu")).toEqual([]);
+  });
+
+  it("purge_ratee_refaite : l'écriture de la purge échoue une fois ; refaite après une attente, le clair est effacé", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("cinq minutes"), 2);
+    await attendre(() => expect([b.recus, gardee(a, b).envois]).toEqual([["cinq minutes"], []]));
+    const ecrire = a.etat.ecrire;
+    let ratees = 0;
+    a.etat.ecrire = (x, maj) => (ratees++ === 0 ? Promise.reject(new Error("disque")) : ecrire(x, maj));
+    const t = gardee(a, b).recents.find((e) => e.id === id)!.depuis;
+    await vi.advanceTimersByTimeAsync(t + 300_000 - Date.now());
+    expect(ratees).toBe(1);
+    expect(gardee(a, b).recents.map((e) => e.id)).toEqual([id]);
+    await vi.advanceTimersByTimeAsync(1000);
+    await attendre(() => expect(copies(a, b, "cinq minutes")).toEqual([]));
+    expect(ratees).toBe(2);
+    expect(a.c.messagerie().statut()).toBe("ouverte");
   });
 });
 

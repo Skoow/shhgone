@@ -18,8 +18,8 @@ const conv = (x = 1): ConvGardee => ({
   mls: new Uint8Array([...octets(40, 0x4d), ...S_CONV, ...octets(40, 0x4d)]),
   curseur: 7,
   envois: [
-    { id: "00".repeat(16), trames: [octets(4140, 0x71), octets(4140, 0x72)], depuis: 1_700_000_000_000, echeance: 1_700_000_300_000, epoque: 3, clair: CLAIR, minuteur: 2 },
-    { id: "ff".repeat(16), trames: [octets(4140, 0x73)], depuis: 1_700_000_000_001, echeance: 1_700_000_000_001, epoque: 4, clair: null, minuteur: 0 },
+    { id: "00".repeat(16), trames: [octets(4140, 0x71), octets(4140, 0x72)], depuis: 1_700_000_000_000, echeance: 1_700_000_300_000, epoque: 3, clair: CLAIR, minuteur: 2, profil: false },
+    { id: "ff".repeat(16), trames: [octets(4140, 0x73)], depuis: 1_700_000_000_001, echeance: 1_700_000_000_001, epoque: 4, clair: null, minuteur: 0, profil: false },
   ],
   accepte: false,
   qr: true,
@@ -27,8 +27,9 @@ const conv = (x = 1): ConvGardee => ({
   maj: 1_700_000_000_002,
   pseudo: "bob",
   profil: true,
-  retenus: [{ id: "11".repeat(16), trames: [octets(4140, 0x74)], depuis: 1_700_000_000_003, echeance: 1_702_592_000_003, epoque: 5, clair: CLAIR, minuteur: 1 }],
-  recents: [{ id: "33".repeat(16), trames: [], depuis: 1_700_000_000_004, echeance: 1_700_003_600_004, epoque: 5, clair: CLAIR, minuteur: 3 }],
+  retenus: [{ id: "11".repeat(16), trames: [octets(4140, 0x74)], depuis: 1_700_000_000_003, echeance: 1_702_592_000_003, epoque: 5, clair: CLAIR, minuteur: 1, profil: true }],
+  recents: [{ id: "33".repeat(16), trames: [], depuis: 1_700_000_000_004, echeance: 1_700_003_600_004, epoque: 5, clair: CLAIR, minuteur: 3, profil: false }],
+  expires: ["44".repeat(16)],
   vus: ["22".repeat(16)],
 });
 const cleDe = (c: ConvGardee) => Buffer.from(c.boite).toString("hex");
@@ -197,7 +198,7 @@ describe("messagerie/etat", () => {
   });
 
   const T = 1_700_000_000_000;
-  const envoi = (id: string, minuteur: number, trames: Uint8Array[] = []): Envoi => ({ id: id.repeat(32), trames, depuis: T, echeance: echeance(minuteur, T), epoque: 2, clair: minuteur === 0 ? null : CLAIR, minuteur });
+  const envoi = (id: string, minuteur: number, trames: Uint8Array[] = []): Envoi => ({ id: id.repeat(32), trames, depuis: T, echeance: echeance(minuteur, T), epoque: 2, clair: minuteur === 0 ? null : CLAIR, minuteur, profil: false });
   const avec = (e: Partial<ConvGardee>): ConvGardee => ({ ...conv(), envois: [], retenus: null, recents: [], ...e });
 
   it("envoi_non_remis_perd_son_clair_et_garde_ses_trames : à l'échéance, le clair part, les trames chiffrées restent ; un Commit reste tel quel", () => {
@@ -224,13 +225,20 @@ describe("messagerie/etat", () => {
     expect(purgerClairs(avec({ recents: [envoi("a", 1)] }), T).recents).toEqual([]);
   });
 
+  it("des_lu_retenu_jusqu_a_l_accuse : un « Dès lu » de l'utilisateur quitte les retenus avec la boîte d'envoi ; le profil y reste", () => {
+    const profil = { ...envoi("p", 1), profil: true };
+    const c = avec({ envois: [envoi("a", 1)], retenus: [envoi("a", 1), envoi("b", 1), profil] });
+    expect(purgerClairs(c, T).retenus).toEqual([c.retenus![0], profil]);
+    expect(purgerClairs(sortir(c, "a".repeat(32), false), T).retenus).toEqual([profil]);
+  });
+
   it("sortir : l'envoi quitte la file ; refusé par le serveur, ses copies en clair (récents, retenus) aussi", () => {
     const c = avec({ envois: [envoi("a", 3), envoi("b", 3)], recents: [envoi("a", 3)], retenus: [envoi("a", 3)] });
     expect(sortir(c, "a".repeat(32), false)).toMatchObject({ envois: [c.envois[1]], recents: c.recents, retenus: c.retenus });
     expect(sortir(c, "a".repeat(32), true)).toMatchObject({ envois: [c.envois[1]], recents: [], retenus: [] });
   });
 
-  it("echeance_absente_lue_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur ; un ancien « 5 min » est échu", async () => {
+  it("champs_absents_lus_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur (un ancien « 5 min » est échu), sans `profil` c'est un message, sans `expires` aucun", async () => {
     const idb = fakeIndexedDB();
     const a = await ouvrir(idb, fauxVerrous());
     await a.ecrire(cleDe(conv()), () => conv());
@@ -238,11 +246,16 @@ describe("messagerie/etat", () => {
     // Enregistrement écrit par la version d'avant (sans `echeance`) : réécrit tel quel, sans ce champ.
     const [[cle, l]] = [...(await lireMessagerie(idb))].filter(([k]) => k.startsWith("messagerie/conv/"));
     const j = JSON.parse(new TextDecoder().decode(l!.valeur!)) as { envois: { echeance?: number }[]; recents: { echeance?: number }[]; retenus: { echeance?: number }[] };
-    for (const e of [...j.envois, ...j.recents, ...j.retenus]) delete e.echeance;
+    delete (j as { expires?: string[] }).expires;
+    for (const e of [...j.envois, ...j.recents, ...j.retenus] as { echeance?: number; profil?: boolean }[]) {
+      delete e.echeance;
+      delete e.profil;
+    }
     await ecrireMessagerie(idb, cle!, new TextEncoder().encode(JSON.stringify(j)), l!.version);
     const b = await ouvrir(idb, fauxVerrous());
     const g = b.conversations.get(cleDe(conv()))!;
-    expect(g).toEqual(conv());
+    const sansProfil = (l: Envoi[]) => l.map((e) => ({ ...e, profil: false }));
+    expect(g).toEqual({ ...conv(), envois: sansProfil(conv().envois), retenus: sansProfil(conv().retenus!), recents: sansProfil(conv().recents), expires: [] });
     expect(purgerClairs(g, T + 300_000).envois[0]!.clair).toBeNull();
   });
 });

@@ -24,9 +24,10 @@ type Obj = Record<string, unknown>;
 /**
  * Envoi de la boîte d'envoi : `clair` : le message, null pour un Commit (décision 23) ou après
  * l'`echeance`, rechiffré avec son `minuteur` (0 : Commit) ; `epoque` : celle de la conversation à
- * sa mise en boîte ; `depuis` : mise en boîte (ms, horloge de l'appareil).
+ * sa mise en boîte ; `depuis` : mise en boîte (ms, horloge de l'appareil) ; `profil` : le profil
+ * de B (acceptation), pas un message de l'utilisateur.
  */
-export type Envoi = { id: string; trames: Uint8Array[]; depuis: number; echeance: number; epoque: number; clair: Uint8Array | null; minuteur: number };
+export type Envoi = { id: string; trames: Uint8Array[]; depuis: number; echeance: number; epoque: number; clair: Uint8Array | null; minuteur: number; profil: boolean };
 export type ConvGardee = {
   ikAutre: Uint8Array;
   boite: Uint8Array;
@@ -56,6 +57,8 @@ export type ConvGardee = {
    * et renvoyés si l'autre revient par le point de cette époque (il ne l'a jamais eue).
    */
   recents: Envoi[];
+  /** `id` des envois retirés à l'échéance de leur minuteur sans avoir été remis (`expire`), les plus récents. */
+  expires: string[];
   /** `id` (hex) des enveloppes reçues, les plus récentes : un message rechiffré déjà lu n'est pas rendu deux fois. */
   vus: string[];
 };
@@ -97,6 +100,12 @@ function liste(v: unknown): unknown[] {
   if (!Array.isArray(v)) throw new Error();
   return v;
 }
+function textes(v: unknown): string[] {
+  return liste(v).map((x) => {
+    if (typeof x !== "string") throw new Error();
+    return x;
+  });
+}
 
 const JOUR = 86_400_000;
 /** Durée de chaque minuteur ; 1 (« Dès lu ») : borne de la boîte d'envoi ; 0 : Commit, sans clair. */
@@ -110,17 +119,19 @@ export const echu = (e: Envoi, t: number) => t >= e.echeance || t < e.depuis - R
 
 /**
  * Copies en clair échues effacées à `t` : clair retiré des envois (leurs trames restent), récents
- * et retenus échus retirés ; « Dès lu » jamais dans les récents. Rien d'échu : `c` lui-même.
+ * et retenus échus retirés ; un « Dès lu » de l'utilisateur jamais dans les récents, ni dans les
+ * retenus une fois sorti de la boîte d'envoi (accusé). Rien d'échu : `c` lui-même.
  */
 export function purgerClairs(c: ConvGardee, t: number): ConvGardee {
   const garde = (e: Envoi) => !echu(e, t);
   const recent = (e: Envoi) => e.minuteur !== 1 && garde(e);
-  if (!c.envois.some((e) => e.clair !== null && echu(e, t)) && c.recents.every(recent) && (c.retenus?.every(garde) ?? true)) return c;
+  const retenu = (e: Envoi) => garde(e) && (e.minuteur !== 1 || e.profil || c.envois.some((v) => v.id === e.id));
+  if (!c.envois.some((e) => e.clair !== null && echu(e, t)) && c.recents.every(recent) && (c.retenus?.every(retenu) ?? true)) return c;
   return {
     ...c,
     envois: c.envois.map((e) => (e.clair !== null && echu(e, t) ? { ...e, clair: null } : e)),
     recents: c.recents.filter(recent),
-    retenus: c.retenus && c.retenus.filter(garde),
+    retenus: c.retenus && c.retenus.filter(retenu),
   };
 }
 
@@ -133,21 +144,17 @@ export function sortir(c: ConvGardee, id: string, refuse: boolean): ConvGardee {
 
 const enAppareil = (a: Appareil): Obj => ({ identite: a.identite === null ? null : o(a.identite), kps: a.kps.map(o), vues: a.vues, decisions: a.decisions, publies: a.publies.map(o) });
 function deAppareil(j: Obj): Appareil {
-  const vues = liste(j.vues).map((v) => {
-    if (typeof v !== "string") throw new Error();
-    return v;
-  });
-  return { identite: j.identite === null ? null : oc(j.identite), kps: liste(j.kps).map(oc), vues, decisions: entier(j.decisions), publies: liste(j.publies).map(oc) };
+  return { identite: j.identite === null ? null : oc(j.identite), kps: liste(j.kps).map(oc), vues: textes(j.vues), decisions: entier(j.decisions), publies: liste(j.publies).map(oc) };
 }
 
-const enEnvoi = (e: Envoi): Obj => ({ id: e.id, trames: e.trames.map(o), depuis: e.depuis, echeance: e.echeance, epoque: e.epoque, clair: e.clair === null ? null : o(e.clair), minuteur: e.minuteur });
+const enEnvoi = (e: Envoi): Obj => ({ id: e.id, trames: e.trames.map(o), depuis: e.depuis, echeance: e.echeance, epoque: e.epoque, clair: e.clair === null ? null : o(e.clair), minuteur: e.minuteur, profil: e.profil });
 function deEnvoi(x: unknown): Envoi {
   const e = x as Obj;
   const minuteur = entier(e.minuteur);
-  if (typeof e.id !== "string" || minuteur >= DUREES.length) throw new Error();
+  if (typeof e.id !== "string" || minuteur >= DUREES.length || (e.profil !== undefined && typeof e.profil !== "boolean")) throw new Error();
   const depuis = entier(e.depuis);
-  // Écrit avant le champ `echeance` : celle de son minuteur.
-  return { id: e.id, trames: liste(e.trames).map(oc), depuis, echeance: e.echeance === undefined ? echeance(minuteur, depuis) : entier(e.echeance), epoque: entier(e.epoque), clair: e.clair === null ? null : oc(e.clair), minuteur };
+  // Écrit avant les champs `echeance` et `profil` : celle de son minuteur, message de l'utilisateur.
+  return { id: e.id, trames: liste(e.trames).map(oc), depuis, echeance: e.echeance === undefined ? echeance(minuteur, depuis) : entier(e.echeance), epoque: entier(e.epoque), clair: e.clair === null ? null : oc(e.clair), minuteur, profil: e.profil ?? false };
 }
 
 const enConv = (c: ConvGardee): Obj => ({
@@ -166,6 +173,7 @@ const enConv = (c: ConvGardee): Obj => ({
   profil: c.profil,
   retenus: c.retenus?.map(enEnvoi) ?? null,
   recents: c.recents.map(enEnvoi),
+  expires: c.expires,
   vus: c.vus,
 });
 function deConv(j: Obj): ConvGardee {
@@ -186,10 +194,8 @@ function deConv(j: Obj): ConvGardee {
     profil: j.profil,
     retenus: j.retenus === null ? null : liste(j.retenus).map(deEnvoi),
     recents: liste(j.recents).map(deEnvoi),
-    vus: liste(j.vus).map((v) => {
-      if (typeof v !== "string") throw new Error();
-      return v;
-    }),
+    expires: textes(j.expires ?? []),
+    vus: textes(j.vus),
   };
 }
 
