@@ -17,7 +17,8 @@ vi.mock("../account/session.svelte", () => ({
   ecrireReglageVerrou: vi.fn(),
   surSessionOuverte: (f: (restauree: boolean) => void) => (h.ouvertures.push(f), () => undefined),
 }));
-vi.mock("../salon/confirmation.svelte", () => ({ confirmer: vi.fn() }));
+const branche: { v: { pose(): boolean; lever(): void } | null } = { v: null };
+vi.mock("../salon/confirmation.svelte", () => ({ confirmer: vi.fn(), brancherVerrou: (v: typeof branche.v) => void (branche.v = v) }));
 
 const V = await import("./verrou.svelte");
 const { pendantCeremonie } = await import("./arriere-plan");
@@ -157,6 +158,18 @@ describe("quand l'écran se verrouille", () => {
     expect(V.verrou.verrouille).toBe(true);
     expect(f).not.toHaveBeenCalled();
     await deverrouille();
+    expect(f).toHaveBeenCalledTimes(1);
+    arreter();
+  });
+
+  it("la carte « Confirmez que c'est vous » ou « Reprendre ma place » lève le verrou par le même geste (branché par veillerVerrou)", () => {
+    const f = vi.fn();
+    const arreter = V.surDeverrouillage(f);
+    expect(branche.v?.pose()).toBe(true);
+    branche.v?.lever();
+    expect(V.verrou.verrouille).toBe(false);
+    expect(branche.v?.pose()).toBe(false);
+    branche.v?.lever();
     expect(f).toHaveBeenCalledTimes(1);
     arreter();
   });

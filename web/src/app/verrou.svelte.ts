@@ -16,7 +16,7 @@
 // Honnêtement : c'est un verrou d'écran, comme chez les autres messageries ; les clés restent sur
 // l'appareil pour que les messages arrivent en arrière-plan.
 import { account, confirmerParPasskey, ecrireReglageVerrou, surSessionOuverte, type ReglageVerrou } from "../account/session.svelte";
-import { confirmer, type Resultat } from "../salon/confirmation.svelte";
+import { brancherVerrou, confirmer, type Resultat } from "../salon/confirmation.svelte";
 import { _remettre, causeeParLApp, noterFichier } from "./arriere-plan";
 import type { Route } from "./router.svelte";
 
@@ -71,6 +71,8 @@ export function changerVisibilite(visible: boolean): void {
  * par App.svelte seulement avec __COMPTES__ (par routes/compte/pages.ts), avant la restauration.
  */
 export function veillerVerrou(doc: Document = document): () => void {
+  // La carte « Confirmez que c'est vous » (et « Reprendre ma place ») lève aussi le verrou.
+  brancherVerrou({ pose: verrouPose, lever });
   const arret = surSessionOuverte((restauree) => {
     if (!restauree || !account.verrou.actif) verrou.verrouille = false;
   });
@@ -81,6 +83,7 @@ export function veillerVerrou(doc: Document = document): () => void {
   doc.addEventListener("visibilitychange", vis);
   doc.addEventListener("click", clic, true);
   return () => {
+    brancherVerrou(null);
     arret();
     doc.removeEventListener("visibilitychange", vis);
     doc.removeEventListener("click", clic, true);
@@ -96,12 +99,16 @@ export function surDeverrouillage(f: () => void): () => void {
   return () => void deverrouillages.delete(f);
 }
 
+function lever(): void {
+  if (!verrou.verrouille) return;
+  verrou.verrouille = false;
+  for (const f of deverrouillages) f();
+}
+
 /** « Déverrouiller » : la cérémonie part tout de suite (préparée par l'écran verrouillé). */
 export async function deverrouiller(): Promise<Resultat> {
   const r = await deps.confirmer();
-  if (r !== "ok") return r;
-  verrou.verrouille = false;
-  for (const f of deverrouillages) f();
+  if (r === "ok") lever();
   return r;
 }
 

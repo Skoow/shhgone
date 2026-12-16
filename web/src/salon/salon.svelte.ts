@@ -54,8 +54,8 @@ import { KDF_CREATE } from "../engine/pure";
 import { creerSalon as creerAvecSession, profilPourSalon, CompteError } from "../account/session.svelte";
 import { finirSalon, memoriserSalon, retourPour, retourFermePour, gestionPour } from "../storage/partages.svelte";
 import { surOuverture } from "../storage/cle-liste";
-import { listeApresChargement } from "./confirmation.svelte";
-import { surDeverrouillage, verrouPose } from "../app/verrou.svelte";
+import { listeApresChargement, verrouillee } from "./confirmation.svelte";
+import { surDeverrouillage } from "../app/verrou.svelte";
 import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
 import { maintenance, rafraichir as rafraichirEtat } from "../maintenance/etat.svelte";
@@ -364,7 +364,7 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   await listeApresChargement().catch(() => undefined);
   const garde = await retourPour(invitation).catch(() => null);
   // Verrou d'ouverture posé (onglet rechargé) : pas de retour d'un clic sans passkey.
-  const verrouille = verrouPose();
+  const verrouille = verrouillee();
   if (garde && !verrouille && s && (await reprendreParLeRetour(s, garde))) return;
   if (!s) return;
   // Retour gardé mais liste fermée dans cette page (onglet rechargé avant la confirmation), ou
@@ -505,7 +505,7 @@ export function reprendreApresConfirmation(): Promise<boolean> {
   return (reprise ??= reprendre().finally(() => (reprise = null)));
 }
 // Écran verrouillé levé : la place d'un salon rechargé est reprise sans second geste.
-surDeverrouillage(() => void (vue.retourFerme && reprendreApresConfirmation()));
+if (__COMPTES__) surDeverrouillage(() => void (vue.retourFerme && reprendreApresConfirmation()));
 async function reprendre(): Promise<boolean> {
   const x = s;
   if (!x || vue.etape !== "motdepasse" || vue.etapeEntree !== null) return false;

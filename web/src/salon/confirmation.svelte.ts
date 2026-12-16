@@ -83,6 +83,17 @@ const defaut = (): Deps => ({
 let deps: Deps = defaut();
 
 export type ErreurConfirmation = "" | "reseau" | "echec" | "stockage";
+/**
+ * Verrou d'ouverture (app/verrou.svelte.ts), branché par veillerVerrou, donc seulement avec
+ * __COMPTES__ : posé ? et levé par une confirmation réussie (le même geste).
+ */
+let verrouOuverture: { pose(): boolean; lever(): void } | null = null;
+export function brancherVerrou(v: typeof verrouOuverture): void {
+  verrouOuverture = v;
+}
+/** Verrou d'ouverture posé (réactif). */
+export const verrouillee = (): boolean => verrouOuverture?.pose() ?? false;
+
 export const confirmation = $state({
   /** « fermee » : carte affichée ; « ouverte » : K_L en mémoire, liste visible. */
   statut: "fermee" as "fermee" | "ouverte",
@@ -238,7 +249,9 @@ export async function confirmer(): Promise<Resultat> {
   }
   confirmation.prete = false;
   try {
-    return cleListe() ? "ok" : await ouvrirListe(e, r.credId, r.prf);
+    const res = cleListe() ? "ok" : await ouvrirListe(e, r.credId, r.prf);
+    if (res === "ok") verrouOuverture?.lever();
+    return res;
   } finally {
     r.prf?.fill(0);
     confirmation.enCours = false;
