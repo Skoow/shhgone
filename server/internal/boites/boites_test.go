@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -101,6 +102,20 @@ func (b *banc) deposer(t testing.TB, e [32]byte, ts [][]byte) uint64 {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return p
+}
+
+// abonner : curseur du lecteur j et trou (trames non acquittées effacées par l'âge).
+func (b *banc) abonner(id [16]byte, j [32]byte) (uint64, bool, error) {
+	c, _, trou, err := b.s.abonner(id, j)
+	return c, c < trou, err
+}
+
+// point : point SHP1 de l'époque ep, rempli de x.
+func point(ep uint64, x byte) []byte {
+	p := bytes.Repeat([]byte{x}, TaillePoint)
+	copy(p, marquePoint)
+	binary.BigEndian.PutUint64(p[4:12], ep)
 	return p
 }
 
@@ -203,7 +218,7 @@ func TestCreationContreJeton(t *testing.T) {
 	if len(b.depenses) != 1 {
 		t.Fatal(b.depenses)
 	}
-	if c, trou, err := b.s.Abonner(id, la); c != 0 || trou || err != nil {
+	if c, trou, err := b.abonner(id, la); c != 0 || trou || err != nil {
 		t.Fatal(c, trou, err)
 	}
 	var cree, dernier int64
@@ -213,7 +228,7 @@ func TestCreationContreJeton(t *testing.T) {
 	if j := b.clk.Now().Unix() / 86400; cree != j || dernier != j {
 		t.Fatal(cree, dernier, j)
 	}
-	if _, _, err := b.s.Abonner(id, alea32()); !errors.Is(err, ErrBoite) {
+	if _, _, err := b.abonner(id, alea32()); !errors.Is(err, ErrBoite) {
 		t.Fatal("lecteur inconnu :", err)
 	}
 }
@@ -235,11 +250,11 @@ func TestLecteursRemplacesCurseursGardes(t *testing.T) {
 		t.Fatal("jeton dépensé au remplacement")
 	}
 	for l, want := range map[[32]byte]uint64{la: 2, lc: 3} {
-		if c, _, err := b.s.Abonner(id, l); c != want || err != nil {
+		if c, _, err := b.abonner(id, l); c != want || err != nil {
 			t.Error(c, want, err)
 		}
 	}
-	if _, _, err := b.s.Abonner(id, lb); !errors.Is(err, ErrBoite) {
+	if _, _, err := b.abonner(id, lb); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 	// lb retiré : les trames lues par tous les lecteurs restants (rangs ≤ 2) sont effacées.
@@ -498,7 +513,7 @@ func TestEffaceQuandTousOntLu(t *testing.T) {
 	}
 }
 
-// Le curseur ne recule pas ; au-delà du dernier rang : refusé.
+// Le curseur ne recule pas.
 func TestCurseurNeReculePas(t *testing.T) {
 	b := nouveauBanc(t)
 	l := alea32()
@@ -510,11 +525,31 @@ func TestCurseurNeReculePas(t *testing.T) {
 	if err := b.s.Acquitter(id, l, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.s.Acquitter(id, l, 4); !errors.Is(err, ErrRequete) {
-		t.Fatal(err)
-	}
-	if c, _, _ := b.s.Abonner(id, l); c != 3 {
+	if c, _, _ := b.abonner(id, l); c != 3 {
 		t.Fatal(c)
+	}
+}
+
+// Acquittement au-delà du dernier rang (jusqu'à 2^64 - 1) : celui du dernier rang, sans erreur ;
+// les trames lues par tous sont effacées, les suivantes restent à lire.
+func TestAcquitterAuDelaDuDernier(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.deposer(t, e, trames(3))
+	for _, r := range []uint64{4, 1 << 63, ^uint64(0)} {
+		if err := b.s.Acquitter(id, l, r); err != nil {
+			t.Fatal(r, err)
+		}
+		if c, _, _ := b.abonner(id, l); c != 3 {
+			t.Fatal(r, c)
+		}
+	}
+	if r := b.rangs(t, id); len(r) != 0 {
+		t.Fatal(r)
+	}
+	if b.deposer(t, e, trames(1)) != 4 || !slices.Equal(b.rangs(t, id), []uint64{4}) {
+		t.Fatal(b.rangs(t, id))
 	}
 }
 
@@ -556,10 +591,10 @@ func TestTrouApresPurge(t *testing.T) {
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if c, trou, err := b.s.Abonner(id, la); c != 0 || !trou || err != nil {
+	if c, trou, err := b.abonner(id, la); c != 0 || !trou || err != nil {
 		t.Fatal(c, trou, err)
 	}
-	if _, trou, _ := b.s.Abonner(id, lb); trou {
+	if _, trou, _ := b.abonner(id, lb); trou {
 		t.Fatal("lecteur à jour")
 	}
 	if lus, _ := b.s.Lire(id, 0, 10); len(lus) != 1 || lus[0].Rang != 3 {
@@ -571,32 +606,72 @@ func TestTrouApresPurge(t *testing.T) {
 func TestPointPlusHautGarde(t *testing.T) {
 	b := nouveauBanc(t)
 	e, _ := b.boite(t, alea32())
-	point := func(x byte) []byte { return bytes.Repeat([]byte{x}, TaillePoint) }
-	if err := b.s.PoserPoint(e, 3, point(3)[:TaillePoint-1]); !errors.Is(err, ErrRequete) {
+	if err := b.s.PoserPoint(e, point(3, 3)[:TaillePoint-1]); !errors.Is(err, ErrRequete) {
 		t.Fatal(err)
 	}
-	if err := b.s.PoserPoint(e, 0, point(0)); !errors.Is(err, ErrPerime) {
+	if err := b.s.PoserPoint(e, point(0, 0)); !errors.Is(err, ErrPerime) {
 		t.Fatal(err)
 	}
-	if err := b.s.PoserPoint(e, 3, point(3)); err != nil {
+	if err := b.s.PoserPoint(e, point(3, 3)); err != nil {
 		t.Fatal(err)
 	}
 	for _, ep := range []uint64{3, 2} {
-		if err := b.s.PoserPoint(e, ep, point(9)); !errors.Is(err, ErrPerime) {
+		if err := b.s.PoserPoint(e, point(ep, 9)); !errors.Is(err, ErrPerime) {
 			t.Fatal(ep, err)
 		}
 	}
-	if ep, p, err := b.s.LirePoint(e); ep != 3 || !bytes.Equal(p, point(3)) || err != nil {
+	if ep, p, err := b.s.LirePoint(e); ep != 3 || !bytes.Equal(p, point(3, 3)) || err != nil {
 		t.Fatal(ep, err)
 	}
-	if err := b.s.PoserPoint(e, 1<<63+1, point(4)); err != nil {
+	if err := b.s.PoserPoint(alea32(), point(9, 9)); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
-	if ep, p, _ := b.s.LirePoint(e); ep != 1<<63+1 || !bytes.Equal(p, point(4)) {
+}
+
+// L'époque gardée est celle des octets 4 à 11 du point ; EpoqueMax (2^53) acceptée.
+func TestPointEpoqueLueDansLePoint(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	for _, ep := range []uint64{0x0102030405060708 & (EpoqueMax - 1), EpoqueMax} {
+		if err := b.s.PoserPoint(e, point(ep, 1)); err != nil {
+			t.Fatal(ep, err)
+		}
+		if got, p, err := b.s.LirePoint(e); got != ep || !bytes.Equal(p, point(ep, 1)) || err != nil {
+			t.Fatal(ep, got, err)
+		}
+	}
+}
+
+// Point sans la marque « SHP1 » : refusé, rien de gardé.
+func TestPointMarqueFausse(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	for _, m := range []string{"SHP0", "shp1", "SHC4", "\x00\x00\x00\x00"} {
+		p := point(1, 1)
+		copy(p, m)
+		if err := b.s.PoserPoint(e, p); !errors.Is(err, ErrRequete) {
+			t.Fatal(m, err)
+		}
+	}
+	if _, _, err := b.s.LirePoint(e); !errors.Is(err, ErrPasDePoint) {
+		t.Fatal(err)
+	}
+}
+
+// Époque au-delà de 2^53 (non exacte en JavaScript) : refusée, le point gardé reste.
+func TestPointEpoqueTropGrande(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	if err := b.s.PoserPoint(e, point(5, 5)); err != nil {
+		t.Fatal(err)
+	}
+	for _, ep := range []uint64{EpoqueMax + 1, 1 << 63, ^uint64(0)} {
+		if err := b.s.PoserPoint(e, point(ep, 9)); !errors.Is(err, ErrRequete) {
+			t.Fatal(ep, err)
+		}
+	}
+	if ep, p, _ := b.s.LirePoint(e); ep != 5 || !bytes.Equal(p, point(5, 5)) {
 		t.Fatal(ep)
-	}
-	if err := b.s.PoserPoint(alea32(), 9, point(9)); !errors.Is(err, ErrBoite) {
-		t.Fatal(err)
 	}
 }
 
@@ -616,7 +691,7 @@ func TestLirePointBoiteInconnue(t *testing.T) {
 		t.Fatal(err)
 	}
 	e, _ := b.boite(t, alea32())
-	if err := b.s.PoserPoint(e, 1, make([]byte, TaillePoint)); err != nil {
+	if err := b.s.PoserPoint(e, point(1, 0)); err != nil {
 		t.Fatal(err)
 	}
 	b.clk.Add(396 * 24 * time.Hour)
@@ -634,7 +709,7 @@ func TestBoite395Jours(t *testing.T) {
 	e, _ := b.boite(t, alea32())
 	b.clk.Add(10 * 24 * time.Hour)
 	b.deposer(t, e, trames(1))
-	if err := b.s.PoserPoint(e, 1, make([]byte, TaillePoint)); err != nil {
+	if err := b.s.PoserPoint(e, point(1, 0)); err != nil {
 		t.Fatal(err)
 	}
 	b.clk.Add(394 * 24 * time.Hour)

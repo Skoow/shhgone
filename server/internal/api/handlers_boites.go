@@ -132,7 +132,7 @@ func (a boitesAPI) poserPoint(w http.ResponseWriter, r *http.Request) {
 		failBoites(w, errBadRequest)
 		return
 	}
-	if err := a.b.PoserPoint([32]byte(c), binary.BigEndian.Uint64(c[32:]), c[40:]); err != nil {
+	if err := a.b.PoserPoint([32]byte(c), c[40:]); err != nil {
 		failBoites(w, err)
 		return
 	}

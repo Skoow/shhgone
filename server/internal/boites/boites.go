@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/binary"
 	"errors"
 	"strings"
 	"sync"
@@ -20,8 +21,10 @@ import (
 )
 
 const (
-	// TaillePoint : point de reprise scellé (« SHP1 »), octets exacts.
+	// TaillePoint : point de reprise scellé (« SHP1 » ‖ époque u64 ‖ …), octets exacts.
 	TaillePoint = 65536
+	// EpoqueMax : plus haute époque d'un point (entier exact en JavaScript).
+	EpoqueMax = 1 << 53
 	// MaxDepot : trames d'un dépôt au plus (un Commit découpé arrive d'un bloc).
 	MaxDepot = 16
 	// MaxTrames : trames gardées par boîte au plus (au-delà ErrPleine).
@@ -29,6 +32,7 @@ const (
 	// MaxLecteurs : lecteurs d'une boîte au plus.
 	MaxLecteurs = 200
 
+	marquePoint    = "SHP1"
 	prefixeVerif   = "shhgone/v1/boite/verif"
 	prefixeBoite   = "shhgone/v1/boite/id"
 	prefixeLecteur = "shhgone/v1/boite/lecteur"
@@ -254,13 +258,6 @@ func (s *Service) Verifier(e [32]byte) ([16]byte, error) {
 	return id, nil
 }
 
-// Abonner : curseur du lecteur au jeton de lecture j ; trou : des trames qu'il n'a pas acquittées
-// ont été effacées par l'âge (retour par le point de reprise). Lecteur inconnu : ErrBoite.
-func (s *Service) Abonner(id [16]byte, j [32]byte) (curseur uint64, trou bool, err error) {
-	c, _, t, err := s.abonner(id, j)
-	return c, c < t, err
-}
-
 // abonner : curseur du lecteur j, dernier rang donné de la boîte et plus grand rang effacé par
 // l'âge, d'une seule lecture. Lecteur inconnu : ErrBoite.
 func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, err error) {
@@ -295,9 +292,9 @@ func (s *Service) Lire(id [16]byte, apres uint64, n int) ([]Trame, error) {
 	return out, rows.Err()
 }
 
-// Acquitter : curseur du lecteur j porté à rang (jamais en arrière) ; trames lues par tous les
-// lecteurs effacées dans la même transaction. Refus : rang au-delà du dernier (ErrRequete) ;
-// lecteur inconnu (ErrBoite).
+// Acquitter : curseur du lecteur j porté à rang, borné au dernier rang (jamais en arrière) ;
+// trames lues par tous les lecteurs effacées dans la même transaction. Refus : lecteur inconnu
+// (ErrBoite).
 func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) error {
 	l := lecteur(j)
 	return s.tx(func(tx *sql.Tx) error {
@@ -309,22 +306,27 @@ func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) error {
 			return ErrBoite
 		case err != nil:
 			return err
-		case rang > uint64(dernier):
-			return ErrRequete
-		case int64(rang) <= c:
+		}
+		r := min(rang, uint64(dernier))
+		if r <= uint64(c) {
 			return nil
 		}
-		if _, err := tx.Exec(`UPDATE lecteurs SET curseur=? WHERE boite=? AND l=?`, int64(rang), id[:], l[:]); err != nil {
+		if _, err := tx.Exec(`UPDATE lecteurs SET curseur=? WHERE boite=? AND l=?`, int64(r), id[:], l[:]); err != nil {
 			return err
 		}
 		return effacerLus(tx, id)
 	})
 }
 
-// PoserPoint : point de reprise p (TaillePoint octets, scellé) de l'époque epoque, gardé s'il est
-// plus haut que le point gardé ; sinon ErrPerime, rien ne change. Refus : ErrRequete ; ErrBoite.
-func (s *Service) PoserPoint(e [32]byte, epoque uint64, p []byte) error {
-	if len(p) != TaillePoint {
+// PoserPoint : point de reprise p (TaillePoint octets, scellé), gardé si son époque (octets 4 à
+// 11) est plus haute que celle du point gardé ; sinon ErrPerime, rien ne change. Refus :
+// ErrRequete (taille, marque « SHP1 », époque au-delà d'EpoqueMax) ; ErrBoite.
+func (s *Service) PoserPoint(e [32]byte, p []byte) error {
+	if len(p) != TaillePoint || string(p[:4]) != marquePoint {
+		return ErrRequete
+	}
+	epoque := binary.BigEndian.Uint64(p[4:12])
+	if epoque > EpoqueMax {
 		return ErrRequete
 	}
 	v, id := deriver(e)

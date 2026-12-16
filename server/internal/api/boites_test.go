@@ -72,7 +72,11 @@ func corpsBoite(ecriture []byte, jeton string, ls ...[]byte) []byte {
 	return mustJSON(b)
 }
 
+// corpsPoint : p (12 octets au moins) reçoit en place la marque « SHP1 » et l'époque, que le
+// service lit dans le point ; le champ séparé du corps n'est plus lu.
 func corpsPoint(ecriture []byte, epoque uint64, p []byte) []byte {
+	copy(p, "SHP1")
+	binary.BigEndian.PutUint64(p[4:12], epoque)
 	return append(binary.BigEndian.AppendUint64(bytes.Clone(ecriture), epoque), p...)
 }
 

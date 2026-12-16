@@ -387,3 +387,26 @@ avant et après.
 | `LirePoint` | 42 920 / 44 493 / 45 690 | 48 707 / 43 717 / 45 585 | 132 072 | 32 |
 
 Allocations identiques ; écart des temps dans le bruit de la machine.
+
+## 19. Lot de corrections du 16 décembre, tâche 4 : trou pendant le rattrapage, acquittement, époque du point
+
+`boites.Service.PoserPoint(e, p)` lit l'époque dans le point (`"SHP1"` puis u64 aux octets 4 à 11 ;
+marque fausse ou époque au-delà de 2^53 : `ErrRequete`) : deux comparaisons de plus avant la même
+transaction. `Acquitter` borne le rang au dernier rang au lieu de refuser : même requête. Rattrapage
+(`rattraper`) et remise en direct (`remettre`) comparent le premier rang au curseur et ajoutent 0x86 s'il
+en manque : une comparaison par lot. `Lire` elle-même est inchangée (banc noté parce que le rattrapage
+s'appuie dessus) ; `Relais4` couvre `remettre`. Commande :
+`go test ./internal/boites/ -run '^$' -bench 'BenchmarkLire$|BenchmarkPoserPoint$|BenchmarkAcquitter$|BenchmarkRelais4$' -benchmem -count 3`,
+même conteneur, avant et après.
+
+| Banc | ns/op avant | ns/op après | B/op | allocs/op |
+|---|---|---|---:|---:|
+| `PoserPoint` | 267 244 / 257 529 / 287 932 | 300 093 / 305 293 / 284 605 | 1 870 | 51 |
+| `Lire` (16 trames) | 101 947 / 102 662 / 82 014 | 84 633 / 90 964 / 82 054 | 158 462 | 118 |
+| `Acquitter` | 379 376 / 363 305 / 392 777 | 346 126 / 376 748 / 320 457 | 2 038 | 61 |
+| `Relais4/2` | 410 077 / 414 446 / 419 207 | 411 067 / 394 953 / 382 143 | 9 289 | 124 |
+| `Relais4/200` | 581 648 / 563 057 / 581 675 | 563 955 / 565 643 / 580 713 | 18 805 à 18 871 | 518 à 519 |
+
+Allocations identiques ; écarts des temps dans le bruit de la machine (transaction SQLite sur disque).
+La route HTTP `PUT /api/boxes/point` n'est pas changée par cette tâche (corps inchangé, champ d'époque
+séparé ignoré) et sera retirée à la tâche 7 (WebSocket).

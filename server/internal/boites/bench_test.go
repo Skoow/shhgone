@@ -3,6 +3,7 @@ package boites
 import (
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"strconv"
 	"sync"
 	"testing"
@@ -44,7 +45,7 @@ func BenchmarkDeposer(bm *testing.B) {
 			es := b.boitesPour(bm, bm.N*c.n, alea32())
 			if c.point {
 				for _, e := range es {
-					if err := b.s.PoserPoint(e, 1, make([]byte, TaillePoint)); err != nil {
+					if err := b.s.PoserPoint(e, point(1, 0)); err != nil {
 						bm.Fatal(err)
 					}
 				}
@@ -100,9 +101,11 @@ func BenchmarkPoserPoint(bm *testing.B) {
 	e, _ := b.boite(bm, alea32())
 	p := make([]byte, TaillePoint)
 	rand.Read(p)
+	copy(p, marquePoint)
 	bm.ResetTimer()
 	for i := range bm.N {
-		if err := b.s.PoserPoint(e, uint64(i+1), p); err != nil {
+		binary.BigEndian.PutUint64(p[4:12], uint64(i+1))
+		if err := b.s.PoserPoint(e, p); err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -111,7 +114,7 @@ func BenchmarkPoserPoint(bm *testing.B) {
 func BenchmarkLirePoint(bm *testing.B) {
 	b := nouveauBanc(bm)
 	e, _ := b.boite(bm, alea32())
-	if err := b.s.PoserPoint(e, 1, make([]byte, TaillePoint)); err != nil {
+	if err := b.s.PoserPoint(e, point(1, 0)); err != nil {
 		bm.Fatal(err)
 	}
 	bm.ResetTimer()

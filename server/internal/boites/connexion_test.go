@@ -479,7 +479,8 @@ func TestDepotLimite(t *testing.T) {
 	}
 }
 
-// Acquittement par la connexion : curseur porté, trames lues effacées ; rang jamais donné : 4003.
+// Acquittement par la connexion : curseur porté, trames lues effacées ; rang jamais donné :
+// acquittement du dernier rang, la connexion reste ouverte.
 func TestLuParLaConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	l := alea32()
@@ -492,8 +493,82 @@ func TestLuParLaConnexion(t *testing.T) {
 	if r, _ := c.recevoirTrames(t, id, 1, true); !slices.Equal(r, []uint64{3}) {
 		t.Fatal(r)
 	}
-	c.envoyer(t, msgLu(id, l, 4))
-	c.fermeture(t, CodeInvalide)
+	c.envoyer(t, msgLu(id, l, 1<<63))
+	for fin := time.Now().Add(5 * time.Second); len(b.rangs(t, id)) != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(fin) {
+			t.Fatal("trame 3 non acquittée")
+		}
+	}
+	if c, _, _ := b.abonner(id, l); c != 3 {
+		t.Fatal(c)
+	}
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
+		t.Fatal(r)
+	}
+}
+
+// Trames effacées par l'âge entre deux lots du rattrapage (écrivain bloqué sur le premier) :
+// 0x86 avant la trame suivante gardée, puis 0x85 ; aucune trame effacée n'est remise.
+func TestTrouPendantRattrapage(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.deposer(t, e, trames(2*lotRattrapage))
+	b.clk.Add(JoursTrames * 24 * time.Hour)
+	b.deposer(t, e, trames(2))
+	c := b.ouvrir(t, 0, toujours)
+	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
+	r, _ := c.recevoirTrames(t, id, 1, false)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	r2, _ := c.recevoirTrames(t, id, lotRattrapage-1, false)
+	if r = append(r, r2...); !slices.Equal(r, suite(1, lotRattrapage)) {
+		t.Fatal(r)
+	}
+	if m := c.lire(t); !bytes.Equal(m, append([]byte{EnrTrou}, id[:]...)) {
+		t.Fatalf("%x", m[:min(len(m), 25)])
+	}
+	if r, _ := c.recevoirTrames(t, id, 2, true); !slices.Equal(r, suite(2*lotRattrapage+1, 2*lotRattrapage+2)) {
+		t.Fatal(r)
+	}
+}
+
+// Toutes les trames suivantes effacées entre deux lots : le rattrapage finit vide (0x85), et la
+// trame déposée ensuite arrive précédée de 0x86.
+func TestTrouPendantRattrapageVide(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.deposer(t, e, trames(lotRattrapage+4))
+	c := b.ouvrir(t, 0, toujours)
+	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
+	c.recevoirTrames(t, id, 1, false)
+	b.clk.Add(JoursTrames * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := c.recevoirTrames(t, id, lotRattrapage-1, true); !slices.Equal(r, suite(2, lotRattrapage)) {
+		t.Fatal(r)
+	}
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1)); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.lire(t); !bytes.Equal(m, append([]byte{EnrTrou}, id[:]...)) {
+		t.Fatalf("%x", m[:min(len(m), 25)])
+	}
+	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{lotRattrapage + 5}) {
+		t.Fatal(r)
+	}
+	if _, err := b.s.deposerRelayer(e, [16]byte{2}, trames(1)); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{lotRattrapage + 6}) {
+		t.Fatal("0x86 une seule fois :", r)
+	}
 }
 
 // Message invalide (type inconnu, taille inexacte, 0 ou 17 trames) : 4003.

@@ -285,11 +285,8 @@ func (c *connexion) traiter(d Demande, depot, lu func() bool) int {
 		if !lu() {
 			return 0
 		}
-		// Lecteur inconnu (lecteurs remplacés entre-temps) : rien ; rang jamais donné : 4003.
-		switch err := c.s.Acquitter(d.Boite, d.Lecture, d.Rang); {
-		case errors.Is(err, ErrRequete):
-			return CodeInvalide
-		case err != nil && !errors.Is(err, ErrBoite):
+		// Lecteur inconnu (lecteurs remplacés entre-temps) : rien.
+		if err := c.s.Acquitter(d.Boite, d.Lecture, d.Rang); err != nil && !errors.Is(err, ErrBoite) {
 			return CodeInterne
 		}
 	}
@@ -315,7 +312,7 @@ func (c *connexion) refuser(id [16]byte, err error) int {
 // abonner : chaque abonnement vérifié par Service.abonner, puis rattrapé par l'écrivain depuis
 // max(curseur du lecteur, depuis), depuis borné au dernier rang de la boîte (boîte effacée puis
 // recréée : rangs repartis de 1) ; boîte inconnue ou jeton faux : 0x84 ; trames effacées par
-// l'âge au-delà de ce point : 0x86 d'abord. Lire n'est jamais appelée pour une boîte sans cette
+// l'âge au-delà de ce point : 0x86 d'abord, et le rattrapage part du trou. Lire n'est jamais appelée pour une boîte sans cette
 // vérification réussie sur la connexion.
 func (c *connexion) abonner(l []Abonnement) int {
 	if c.demandes += len(l); c.demandes > MaxAbonnements {
@@ -339,6 +336,7 @@ func (c *connexion) abonner(l []Abonnement) int {
 		c.abos[x.Boite] = a
 		c.s.inscrire(a)
 		if a.curseur < trou {
+			a.curseur = trou
 			if code := c.repondre(enrBoite(EnrTrou, x.Boite)); code != 0 {
 				return code
 			}
@@ -375,8 +373,9 @@ func (c *connexion) ajouter(enr []byte) {
 }
 
 // remettre : trames déposées (enregistrements 0x81, rangs premier, premier+1…) mises dans la
-// file d'un abonnement en direct ; file pleine : retour au rattrapage. Un renvoi d'un dépôt
-// gardé (premier ≤ curseur) n'est jamais remis deux fois. Sous le verrou de la tranche.
+// file d'un abonnement en direct, précédées de 0x86 si des rangs manquent depuis le curseur
+// (effacés par l'âge pendant le rattrapage) ; file pleine : retour au rattrapage. Un renvoi d'un
+// dépôt gardé (premier ≤ curseur) n'est jamais remis deux fois. Sous le verrou de la tranche.
 func (a *abonnement) remettre(premier uint64, enrs [][]byte) {
 	if !a.direct || premier <= a.curseur {
 		return
@@ -387,12 +386,16 @@ func (a *abonnement) remettre(premier uint64, enrs [][]byte) {
 	if c.arrete.Load() {
 		return
 	}
+	dernier := premier + uint64(len(enrs)) - 1
+	if premier > a.curseur+1 {
+		enrs = append([][]byte{enrBoite(EnrTrou, a.boite)}, enrs...)
+	}
 	if len(c.file)+len(enrs) > fileMax {
 		a.direct = false
 		c.retard = append(c.retard, a)
 	} else {
 		c.file = append(c.file, enrs...)
-		a.curseur = premier + uint64(len(enrs)) - 1
+		a.curseur = dernier
 	}
 	c.signaler()
 }
@@ -451,10 +454,11 @@ func (c *connexion) prochain() ([][]byte, *abonnement) {
 	}
 }
 
-// rattraper : lot suivant de l'abonnement a (en rattrapage, premier de c.retard). Lot complet :
-// a passe en fin de c.retard (chaque boîte à son tour) ; sinon le lot est relu sous le verrou de
-// la tranche et, s'il n'est toujours pas complet, a passe au direct dans la même section, suivi
-// de 0x85 la première fois.
+// rattraper : lot suivant de l'abonnement a (en rattrapage, premier de c.retard), précédé de
+// 0x86 si sa première trame n'est pas celle qui suit le curseur (effacées par l'âge depuis le lot
+// précédent). Lot complet : a passe en fin de c.retard (chaque boîte à son tour) ; sinon le lot
+// est relu sous le verrou de la tranche et, s'il n'est toujours pas complet, a passe au direct
+// dans la même section, suivi de 0x85 la première fois.
 func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
 	ts, err := c.s.Lire(a.boite, a.curseur, lotRattrapage)
 	if err != nil {
@@ -470,9 +474,12 @@ func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
 		}
 		direct = len(ts) < lotRattrapage
 	}
-	lot := make([][]byte, len(ts), len(ts)+1)
-	for i, x := range ts {
-		lot[i] = EnrTrameDe(a.boite, x.Rang, x.Trame)
+	lot := make([][]byte, 0, len(ts)+2)
+	if len(ts) > 0 && ts[0].Rang != a.curseur+1 {
+		lot = append(lot, enrBoite(EnrTrou, a.boite))
+	}
+	for _, x := range ts {
+		lot = append(lot, EnrTrameDe(a.boite, x.Rang, x.Trame))
 	}
 	if len(ts) > 0 {
 		a.curseur = ts[len(ts)-1].Rang
