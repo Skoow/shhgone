@@ -30,7 +30,8 @@
 #      le GODEBUG de compose.yaml n'annonce pas SETTINGS_ENABLE_CONNECT_PROTOCOL en HTTP/2 (RFC
 #      8441 ; cadre SETTINGS lu par python3) ; /api/boxes/ws et /api/directory/ws hors de
 #      HTTP/1.1 : 421 (règle commune à HTTP/2 et HTTP/3, essayée en HTTP/2 : curl n'a pas HTTP/3
-#      ici), en HTTP/1.1 : relayés ; /api/rooms/ws en HTTP/2 : relayé.
+#      ici ; HTTP/3 dans de vrais navigateurs : test-ws-navigateurs.sh), en HTTP/1.1 : relayés ;
+#      /api/rooms/ws en HTTP/2 : relayé.
 # Pas prouvé ici : un vrai navigateur (WebAuthn, WebSocket du salon derrière la barrière : voir
 # README §15), le serveur Go réel derrière la barrière (test-proxy.sh le fait sans barrière).
 set -euo pipefail

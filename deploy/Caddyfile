@@ -232,7 +232,10 @@ www.{$SHH_DOMAIN} {
 	# multiplexé sur la connexion HTTP/2 ou HTTP/3 de la session (RFC 8441, RFC 9220), il la
 	# relierait aux boîtes. HTTP/2 : Caddy n'annonce pas le WebSocket (GODEBUG=http2xconnect=0,
 	# compose.yaml). HTTP/3 : Caddy 2.11.9 (quic-go) l'annonce toujours, sans réglage pour le
-	# couper ; refusé ici (421 : à refaire sur une autre connexion). Contrôlé par test-preprod.sh.
+	# couper ; refusé ici en dernier recours (421). Chromium et Firefox ne réessaient pas après un
+	# 421, mais ouvrent aujourd'hui ces WebSocket en HTTP/1.1 même quand la page est en HTTP/3
+	# (test-ws-navigateurs.sh, à refaire à chaque nouvelle version de Caddy ou des navigateurs).
+	# Contrôlé aussi par test-preprod.sh (HTTP/2).
 	@ws_multiplexe {
 		path /api/boxes/ws /api/directory/ws
 		not protocol http/1.1

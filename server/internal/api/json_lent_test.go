@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -123,6 +124,34 @@ func TestCorpsLentSansJSONCoupe(t *testing.T) {
 	defer cn.Close()
 	fmt.Fprintf(cn, "POST /api/manage/resume HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\nX-Shh-Manage: %s\r\n\r\n{", enc.EncodeToString(rnd(32)))
 	fermeeAvant(t, cn, "HTTP/1.1 400", 3*time.Second)
+}
+
+// Relecture de la tâche 7 (I1) : une requête sans corps n'a pas d'échéance de lecture. Sinon,
+// un gestionnaire plus long que l'échéance voit son contexte annulé par la lecture de fond de
+// net/http, et avec lui la connexion partagée derrière Caddy (requêtes suivantes annulées).
+func TestPostSansCorpsLentGardeSonContexte(t *testing.T) {
+	old := jsonReadTimeout
+	jsonReadTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { jsonReadTimeout = old })
+	e := newEnv(t, false, nil)
+	srv := prodServer(t, e.srv.guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/lent" {
+			time.Sleep(3 * jsonReadTimeout)
+		}
+		fmt.Fprint(w, r.Context().Err())
+	})))
+	c := &http.Client{Transport: &http.Transport{MaxConnsPerHost: 1}}
+	for _, p := range []string{"/api/lent", "/api/rapide"} {
+		resp, err := c.Post(srv.URL+p, "", nil)
+		if err != nil {
+			t.Fatal(p, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if string(b) != "<nil>" {
+			t.Fatalf("%s : contexte %s", p, b)
+		}
+	}
 }
 
 // Un GET ou un HEAD qui annonce un corps : 400 et connexion fermée aussitôt, sans attendre le corps.

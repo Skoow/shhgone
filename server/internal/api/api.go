@@ -524,20 +524,24 @@ func (s *server) guard(next http.Handler) http.Handler {
 		}
 		// Corps au goutte-à-goutte (audit du 16 décembre, M1) : net/http lit et jette le corps
 		// qu'un gestionnaire n'a pas lu, jusqu'à ReadTimeout (300 s). Un GET ou un HEAD n'a pas de
-		// corps : refusé s'il en annonce un, connexion fermée aussitôt. Toute autre requête a
-		// jsonReadTimeout pour son corps ; les routes à gros corps repoussent l'échéance (lecture
-		// JSON selon le plafond, débit minimal des segments, webhook).
+		// corps : refusé s'il en annonce un, connexion fermée aussitôt. Toute autre requête qui
+		// annonce un corps a jsonReadTimeout pour lui ; les routes à gros corps repoussent
+		// l'échéance (lecture JSON selon le plafond, débit minimal des segments, webhook). Sans
+		// corps, aucune échéance : elle annulerait le contexte d'un gestionnaire plus long.
 		rc := http.NewResponseController(w)
+		corps := r.ContentLength != 0 || len(r.TransferEncoding) > 0
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			if r.ContentLength != 0 || len(r.TransferEncoding) > 0 {
+			if corps {
 				_ = rc.SetReadDeadline(time.Now())
 				w.Header().Set("Connection", "close")
 				writeErr(w, http.StatusBadRequest, "bad_request")
 				return
 			}
-		} else if err := rc.SetReadDeadline(time.Now().Add(jsonReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-			writeErr(w, http.StatusInternalServerError, "internal")
-			return
+		} else if corps {
+			if err := rc.SetReadDeadline(time.Now().Add(jsonReadTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+				writeErr(w, http.StatusInternalServerError, "internal")
+				return
+			}
 		}
 		webhook := isWebhook(r)
 		// Requête d'un autre site (Sec-Fetch-Site posé par le navigateur, jamais par un

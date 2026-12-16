@@ -266,6 +266,16 @@ serveur malveillant peut relier cette boîte à la boîte de demandes du destina
 session sur la connexion des boîtes. (Corrigé le 15 décembre, plan de l'étape 2, décision 27 : « ne voit pas qui
 écrit » était faux ; validé par le propriétaire le 15 décembre.)
 
+**Connexion à part, mais pas indépendante** (lot de corrections du 16 décembre, tâche 7) : les WebSocket
+anonymes (boîtes, annuaire) passent par leur propre connexion HTTP/1.1, jamais multiplexés sur la connexion
+HTTP/2 ou HTTP/3 de la session (Caddy : `GODEBUG=http2xconnect=0`, 421 hors HTTP/1.1 ; vu le 16 décembre :
+Chromium 158 et Firefox 159 ouvrent ces WebSocket en HTTP/1.1 même quand la page est en HTTP/3). Limite :
+Caddy émet des tickets de reprise de session TLS (TLS 1.3) et son Caddyfile ne permet pas de les couper
+(seulement sa configuration JSON, `apps.tls.session_tickets.disabled`). Un navigateur qui ouvre la connexion
+du WebSocket en reprenant la session TLS de la page présente un ticket émis sur la connexion de la session :
+un serveur malveillant (qui tient Caddy) peut relier les deux connexions par ce ticket. Il le peut déjà par
+l'adresse IP et l'heure ; le ticket ne retire donc rien de plus à ce qui est dit ci-dessus.
+
 ## 12. Offres et paiement
 
 - **Gratuit** : tout ce qui touche à la confidentialité et à l'échange (messages, tous les minuteurs, groupes de

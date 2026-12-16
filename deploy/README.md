@@ -18,6 +18,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 | `verrous.sh`, `test-verrous.sh` | verrous de mise en ligne V1 à V3 (commits signés par une clé autorisée, aucune histoire réécrite, commit confirmé par le propriétaire), chargés par `deploy.sh` ; leur banc d'essai, avec un dépôt et des clés SSH temporaires (§3.5) |
 | `shhcheck/` | petit programme Go : santé du conteneur, test TLS hybride, relais de sortie vers l'API d'OxaPay (§13.1), contrôle d'un hôte joignable en TLS (`joindre`, preuve qu'Internet n'est joignable du serveur qu'à travers ce relais, `test-sortie.sh`), relais TURN (§14) ; `salonws_test.go` et `compte_test.go` : essais de banc (tests seulement, hors du binaire) |
 | `test-proxy.sh` | test du proxy : le Caddyfile devant le vrai serveur (salon activé), sur la boucle locale |
+| `test-ws-navigateurs.sh` | WebSocket anonymes (boîtes, annuaire) dans de vrais navigateurs à travers le Caddyfile : connexion HTTP/1.1 à part, même quand la page est en HTTP/3 (lot du 16 décembre, tâche 7) |
 | `journaux.sh`, `test-journaux.sh` | contrôles des journaux de la machine (aucune adresse IP sur le disque, une heure au plus en mémoire), bloquants dans `deploy.sh` ; leur banc d'essai, sur une machine factice (§1) |
 | `test-sortie.sh` | test des sorties : configuration résolue de `compose.yaml` (aucun relais SMTP, le seul relais d'OxaPay), puis réseau réel avec Docker (§12.1, §13) |
 | `systemd/shhdrop-journal.*`, `systemd/00-shhdrop-connexions.conf` | purge du journal de plus d'une heure, tous les quarts d'heure ; registres des connexions (`wtmp`, `btmp`, `lastlog`) vers `/dev/null` (§1) |
@@ -945,6 +946,7 @@ docker run --rm --network host --log-driver none -v /etc/ssl/certs/ca-certificat
 ```sh
 CADDY=/chemin/vers/caddy deploy/test-proxy.sh     # Caddy 2.10 ou plus, curl 7.83 ou plus, Go, python3, web/dist construit (≈ 2 min 30 : WebSocket gardé 75 s) ; lance aussi test-preprod.sh (barrière, §15)
 CADDY=/chemin/vers/caddy deploy/test-preprod.sh   # barrière de préproduction seule (≈ 10 s)
+CADDY=/chemin/vers/caddy deploy/test-ws-navigateurs.sh   # WebSocket anonymes dans Chromium et Firefox (Playwright de web/node_modules, node, python3, openssl ; ≈ 1 min) : jamais sur la connexion HTTP/2 ou HTTP/3 de la page ; à refaire à chaque nouvelle version de Caddy ou des navigateurs
 make lint-deploy                                  # bash -n, ShellCheck, bancs de l'alerte, des journaux, de l'image et de la provenance (Node exigé), des verrous (git, ssh-keygen ; partie préproduction de preprod.sh en root seulement : sudo deploy/test-verrous.sh) et des outils (test-outils.sh : deploy/.env, secrets ; commandes du quotidien pour de vrai en root seulement, avec python3 : sudo deploy/test-outils.sh), go vet et tests de shhcheck
 SHH_IMAGE=shhdrop:ci make test-sortie             # sorties : configuration, puis réseau réel (démon Docker ; code 3 sans démon)
 sudo make test-restauration                       # sauvegarde et restauration d'un compte de test, en mémoire (≈ 45 s)
