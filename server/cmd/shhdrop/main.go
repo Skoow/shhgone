@@ -271,15 +271,19 @@ const dirSalons, dirSalonPieces = "salons", "salon-pieces"
 // après 1 s).
 const salonWait = 5 * time.Second
 
-// setupSalons : sans SHH_SALONS=1, rien (nil : aucune route, ExtraUsed des partages non câblé,
-// aucun dossier créé). Sinon le gestionnaire du salon, dossiers en 0700, purge au démarrage
+// setupSalons : sans SHH_SALONS=1, rien (nil : aucune route, aucun dossier créé ; ExtraUsed des
+// partages : la messagerie seule, ou non câblé sans elle). Sinon le gestionnaire du salon, dossiers en 0700, purge au démarrage
 // faite (avant l'écoute), et l'usage du salon ajouté à celui des partages (ExtraUsed). Le
 // gestionnaire voit les partages par UsedShares, qui n'inclut jamais ExtraUsed : aucun double
 // compte. cpt (SHH_COMPTES=1, sinon nil) : le gestionnaire lit le palier d'un compte dans
-// cpt.svc, créé ensuite par brancherComptes (avant l'écoute).
+// cpt.svc, créé ensuite par brancherComptes (avant l'écoute), et les octets de la messagerie
+// sont vus des deux côtés.
 func setupSalons(cfg config.Config, db *sql.DB, svc *share.Service, lim *limits.Limiter, gate *blob.Gate,
 	vidage *store.Vidage, cpt *comptes) (*salon.Manager, error) {
 	if !cfg.Salons {
+		if cpt != nil {
+			svc.ExtraUsed = cpt.boites.Octets
+		}
 		return nil, nil
 	}
 	var palier func([16]byte) (salon.Palier, error)
@@ -296,10 +300,20 @@ func setupSalons(cfg config.Config, db *sql.DB, svc *share.Service, lim *limits.
 		}
 		cleReprise = &k
 	}
+	// Messagerie (SHH_COMPTES=1) : vue par les salons avec les partages, et par les partages avec
+	// les salons.
+	messagerie := func() int64 { return 0 }
+	if cpt != nil {
+		messagerie = cpt.boites.Octets
+	}
+	partages := func() (int64, error) {
+		u, err := svc.UsedShares()
+		return u + messagerie(), err
+	}
 	m, err := salon.NewManager(salon.Config{DB: db,
 		Pieces:               &blob.Store{Dir: filepath.Join(cfg.DataDir, dirSalonPieces), NoSparse: cfg.BehindProxy, Gate: gate},
 		DossierConversations: filepath.Join(cfg.DataDir, dirSalons), Now: cfg.Now, Max: cfg.SalonsMax,
-		StorageMax: cfg.StorageMaxBytes, UsedPartages: svc.UsedShares, OnAbandon: lim.AbandonUpload,
+		StorageMax: cfg.StorageMaxBytes, UsedPartages: partages, OnAbandon: lim.AbandonUpload,
 		SalonFramesTotal: cfg.Capacity.SalonFramesTotal,
 		ConvDiskOps:      cfg.Capacity.ConvDiskOps, Vidage: vidage, Palier: palier, CleReprise: cleReprise})
 	if err != nil {
@@ -308,7 +322,7 @@ func setupSalons(cfg config.Config, db *sql.DB, svc *share.Service, lim *limits.
 	if err := m.PurgerAuDemarrage(); err != nil {
 		return nil, err
 	}
-	svc.ExtraUsed = m.UsedBytes
+	svc.ExtraUsed = func() int64 { return m.UsedBytes() + messagerie() }
 	return m, nil
 }
 
@@ -327,8 +341,9 @@ type comptes struct {
 
 // setupComptes : sans SHH_COMPTES=1, rien (nil : aucun fichier lu ni créé). Sinon K_serveur lu
 // (refus de démarrer si le fichier est faux) et comptes.db ouverte (créée en 0600) dans
-// SHH_DATA_DIR, puis messagerie.db (boîtes de conversation). Messages pour l'exploitant : le
-// chemin donné par lui seulement.
+// SHH_DATA_DIR, puis messagerie.db (boîtes de conversation, SHH_STORAGE_MAX / PartMessagerie
+// octets au plus ; jetons « demande » dépensés par l'annuaire, posé par brancherComptes).
+// Messages pour l'exploitant : le chemin donné par lui seulement.
 func setupComptes(cfg config.Config) (*comptes, error) {
 	if !cfg.Comptes {
 		return nil, nil
@@ -352,7 +367,14 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 		db.Close()
 		return nil, err
 	}
-	return &comptes{db: db, cles: cles, msg: msg}, nil
+	c := &comptes{db: db, cles: cles, msg: msg}
+	if c.boites, err = boites.NewService(msg, func(j []byte) error { return c.annuaire.DepenserJeton(annuaire.Demande, j) },
+		cfg.Now, cfg.StorageMaxBytes/boites.PartMessagerie); err != nil {
+		msg.Close()
+		db.Close()
+		return nil, err
+	}
+	return c, nil
 }
 
 // brancherComptes : service du compte (aucune connexion sortante : plus d'e-mail), sur le
@@ -387,18 +409,23 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 			Now: cfg.Now, Emetteur: emetteurJetons(cfg.Origin)}); err != nil {
 			return err
 		}
-		cpt.boites = boites.NewService(cpt.msg, func(j []byte) error { return cpt.annuaire.DepenserJeton(annuaire.Demande, j) },
-			cfg.Now)
 	}
 	return nil
 }
 
-// usedAtStart : place déjà prise sous SHH_STORAGE_MAX au démarrage (checkStorage) : partages
-// et, salon actif, pièces et conversations (rien après la purge, compté quand même).
-func usedAtStart(svc *share.Service, m *salon.Manager) (int64, error) {
+// usedAtStart : place déjà prise sous SHH_STORAGE_MAX au démarrage (checkStorage) : partages,
+// salon actif, pièces et conversations (rien après la purge, compté quand même), et, compte actif,
+// trames et points de la messagerie.
+func usedAtStart(svc *share.Service, m *salon.Manager, cpt *comptes) (int64, error) {
 	used, err := svc.UsedShares()
-	if err != nil || m == nil {
-		return used, err
+	if err != nil {
+		return 0, err
+	}
+	if cpt != nil {
+		used += cpt.boites.Octets()
+	}
+	if m == nil {
+		return used, nil
 	}
 	u, err := m.Usage()
 	return used + u, err
@@ -524,7 +551,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	if err := store.Checkpoint(db); err != nil {
 		return err
 	}
-	used, err := usedAtStart(svc, sm)
+	used, err := usedAtStart(svc, sm, cpt)
 	if err != nil {
 		return err
 	}

@@ -44,6 +44,8 @@ export class FauxBoites {
   perdreDepots = false;
   /** Dépôts refusés (0x83, raison « trame ») : rien n'est rangé. */
   refuserTrames = false;
+  /** Dépôts refusés (0x83, raison « pleine » : budget de la messagerie atteint) : rien n'est rangé. */
+  pleine = false;
   /** Dépôts rangés et remis aux autres connexions, mais ni accusés ni remis à celle qui dépose. */
   perdreAccuses = false;
   /** Jeton `demande` accepté (dépensé) ; par défaut, tout jeton non vide. */
@@ -199,6 +201,7 @@ export class FauxBoites {
       const x = this.boites.get(boite);
       if (x === undefined || x.v !== v) return c.envoyer(cat([0x83], id, [1]));
       if (this.refuserTrames) return c.envoyer(cat([0x83], id, [3]));
+      if (this.pleine) return c.envoyer(cat([0x83], id, [2]));
       const der = x.depots.get(hex(id));
       if (der !== undefined && x.trames.has(der)) return c.envoyer(cat([0x82], id, u64(der - k + 1)));
       this.depots.push({ boite, trames });

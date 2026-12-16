@@ -18,6 +18,8 @@ import (
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt) ;
 //   - 0x83 refus : id ‖ code u8 (RefusBoite, RefusPleine, RefusTrame, RefusLimite ; id nul pour un 0x04) ;
+//     RefusPleine : boîte pleine, budget de la messagerie ou octets du jour de l'adresse atteints
+//     (renvoyer plus tard) ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
 //   - 0x85 à jour : boite (fin du rattrapage) ;
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de reprise).

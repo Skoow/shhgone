@@ -121,6 +121,8 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:creerBoite": "§9.5 seaux de POST /api/boxes par connexion (1/s, rafale de 30), HMAC du jour, pleins oubliés à la minute",
 	"limits/limits.go:pointBoite": "§9.5 seaux de PUT /api/boxes/point par connexion (2/s, rafale de 120), HMAC du jour, pleins oubliés à la minute",
 	"limits/limits.go:cnxBoites":  "§9.5 WebSocket de boîtes ouverts par connexion (8), HMAC du jour de l'ouverture, retirés à la fermeture",
+	"limits/limits.go:depot64":    "§9.5 octets déposés dans les boîtes du jour par connexion (256 Mio), HMAC du jour",
+	"limits/limits.go:depot48":    "§9.5 octets déposés dans les boîtes du jour par /48 (768 Mio), HMAC du jour",
 	// Boîtes de la messagerie (plan de l'étape 2, tâche 7) : état de transport en mémoire, aucune
 	// adresse ni trame, perdu au redémarrage.
 	"boites/boites.go:conns":   "§9.5 connexions uniques des boîtes en cours, retirées à leur fermeture (arrêt du serveur)",

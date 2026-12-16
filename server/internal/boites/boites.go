@@ -15,6 +15,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
@@ -31,6 +32,8 @@ const (
 	MaxTrames = 4096
 	// MaxLecteurs : lecteurs d'une boîte au plus.
 	MaxLecteurs = 200
+	// PartMessagerie : la messagerie garde au plus SHH_STORAGE_MAX / PartMessagerie octets (20 %).
+	PartMessagerie = 5
 
 	marquePoint    = "SHP1"
 	prefixeVerif   = "shhgone/v1/boite/verif"
@@ -45,7 +48,8 @@ var (
 	ErrRequete = compte.ErrRequete
 	// ErrBoite : boîte inconnue, jeton d'écriture faux ou lecteur inconnu (une seule erreur).
 	ErrBoite = errors.New("boite_inconnue")
-	// ErrPleine : MaxTrames gardées ; le message reste « pas encore remis » et repart plus tard.
+	// ErrPleine : MaxTrames gardées, ou budget de la messagerie atteint ; le message reste « pas
+	// encore remis » et repart plus tard.
 	ErrPleine = errors.New("boite_pleine")
 	// ErrPerime : point d'une époque inférieure ou égale à celle du point gardé.
 	ErrPerime = errors.New("point_perime")
@@ -71,6 +75,10 @@ type Service struct {
 	db       *sql.DB
 	depenser func(jeton []byte) error
 	now      func() time.Time
+	// budget : octets gardés au plus ; octets : trames × TailleTrame et points × TaillePoint
+	// gardés, réservés avant chaque écriture qui en ajoute (reserver).
+	budget int64
+	octets atomic.Int64
 	// Connexions des boîtes (connexion.go, relais.go).
 	tranches [nbTranches]tranche
 	cmu      sync.Mutex
@@ -78,9 +86,29 @@ type Service struct {
 	ferme    bool
 }
 
-// NewService : rien n'est lu ni écrit.
-func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time) *Service {
-	return &Service{db: db, depenser: depenser, now: now, conns: map[*connexion]struct{}{}}
+// NewService : octets gardés lus dans messagerie.db ; rien n'est écrit. budget : octets de
+// trames et de points gardés au plus (au-delà, ErrPleine).
+func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time, budget int64) (*Service, error) {
+	s := &Service{db: db, depenser: depenser, now: now, budget: budget, conns: map[*connexion]struct{}{}}
+	var o int64
+	if err := db.QueryRow(`SELECT (SELECT count(*) FROM trames) * ? + (SELECT count(point) FROM boites) * ?`,
+		TailleTrame, TaillePoint).Scan(&o); err != nil {
+		return nil, err
+	}
+	s.octets.Store(o)
+	return s, nil
+}
+
+// Octets : octets de trames et de points gardés (SHH_STORAGE_MAX).
+func (s *Service) Octets() int64 { return s.octets.Load() }
+
+// reserver : n octets de plus s'ils tiennent dans le budget.
+func (s *Service) reserver(n int64) bool {
+	if s.octets.Add(n) > s.budget {
+		s.octets.Add(-n)
+		return false
+	}
+	return true
 }
 
 // deriver : v = SHA-256(« …/verif » ‖ ecriture), boite = SHA-256(« …/id » ‖ v)[:16].
@@ -142,6 +170,7 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 		crochetCreer()
 	}
 	j := s.jour()
+	var lus int64
 	err = s.tx(func(tx *sql.Tx) error {
 		r, err := tx.Exec(`INSERT OR IGNORE INTO boites(boite, v, cree, dernier, rang, trou, epoque)
 			VALUES(?,?,?,?,0,0,0)`, id[:], v[:], j, j)
@@ -174,24 +203,30 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 			strings.Repeat(",(?,?,?)", len(ls))[1:], ins...); err != nil {
 			return err
 		}
-		return effacerLus(tx, id)
+		lus, err = effacerLus(tx, id)
+		return err
 	})
 	if err != nil {
 		return [16]byte{}, err
 	}
+	s.octets.Add(-lus * TailleTrame)
 	return id, nil
 }
 
-// effacerLus : trames de rang inférieur ou égal au plus petit curseur des lecteurs.
-func effacerLus(tx *sql.Tx, id [16]byte) error {
-	_, err := tx.Exec(`DELETE FROM trames WHERE boite=?1 AND rang <= (SELECT min(curseur) FROM lecteurs WHERE boite=?1)`, id[:])
-	return err
+// effacerLus : trames de rang inférieur ou égal au plus petit curseur des lecteurs ; rend leur
+// nombre.
+func effacerLus(tx *sql.Tx, id [16]byte) (int64, error) {
+	r, err := tx.Exec(`DELETE FROM trames WHERE boite=?1 AND rang <= (SELECT min(curseur) FROM lecteurs WHERE boite=?1)`, id[:])
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
 }
 
 // Deposer : range les trames ts (1 à MaxDepot, en-tête SHC4 valide et non volatil) à des rangs
 // consécutifs et rend le premier. Même id de dépôt qu'un dépôt encore gardé : même premier rang,
 // rien d'ajouté (renvoi après un accusé perdu ; id gardé sur la dernière trame du dépôt, effacée
-// la dernière). Refus : ErrRequete ; ErrBoite ; ErrPleine (MaxTrames gardées).
+// la dernière). Refus : ErrRequete ; ErrBoite ; ErrPleine (MaxTrames gardées, ou budget atteint).
 func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint64, err error) {
 	if len(ts) < 1 || len(ts) > MaxDepot {
 		return 0, ErrRequete
@@ -204,6 +239,7 @@ func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint
 	v, id := deriver(e)
 	n := int64(len(ts))
 	j := s.jour()
+	var pris int64
 	err = s.tx(func(tx *sql.Tx) error {
 		var g []byte
 		var rang int64
@@ -225,9 +261,10 @@ func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint
 		if err := tx.QueryRow(`SELECT coalesce(?1 - min(rang) + 1, 0) FROM trames WHERE boite=?2`, rang, id[:]).Scan(&gardees); err != nil {
 			return err
 		}
-		if gardees+n > MaxTrames {
+		if gardees+n > MaxTrames || !s.reserver(n*TailleTrame) {
 			return ErrPleine
 		}
+		pris = n * TailleTrame
 		args := make([]any, 0, 5*n)
 		for i, t := range ts {
 			var d any
@@ -244,6 +281,9 @@ func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint
 		_, err = tx.Exec(`UPDATE boites SET rang=?, dernier=? WHERE boite=?`, rang+n, j, id[:])
 		return err
 	})
+	if err != nil {
+		s.octets.Add(-pris)
+	}
 	return premier, err
 }
 
@@ -259,16 +299,25 @@ func (s *Service) Verifier(e [32]byte) ([16]byte, error) {
 }
 
 // abonner : curseur du lecteur j, dernier rang donné de la boîte et plus grand rang effacé par
-// l'âge, d'une seule lecture. Lecteur inconnu : ErrBoite.
+// l'âge, d'une seule lecture ; jour de la boîte (durée de vie, JoursBoite) porté à aujourd'hui,
+// au plus une écriture par jour. Lecteur inconnu : ErrBoite.
 func (s *Service) abonner(id [16]byte, j [32]byte) (curseur, rang, trou uint64, err error) {
 	l := lecteur(j)
-	var c, r, t int64
-	err = s.db.QueryRow(`SELECT l.curseur, b.rang, b.trou FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
-		id[:], l[:]).Scan(&c, &r, &t)
-	if errors.Is(err, sql.ErrNoRows) {
+	var c, r, t, d int64
+	err = s.db.QueryRow(`SELECT l.curseur, b.rang, b.trou, b.dernier FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
+		id[:], l[:]).Scan(&c, &r, &t, &d)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		return 0, 0, 0, ErrBoite
+	case err != nil:
+		return 0, 0, 0, err
 	}
-	return uint64(c), uint64(r), uint64(t), err
+	if jour := s.jour(); d < jour {
+		if _, err := s.db.Exec(`UPDATE boites SET dernier=?1 WHERE boite=?2 AND dernier<?1`, jour, id[:]); err != nil {
+			return 0, 0, 0, err
+		}
+	}
+	return uint64(c), uint64(r), uint64(t), nil
 }
 
 // Lire : au plus n trames de rang supérieur à apres, par rang croissant.
@@ -297,7 +346,8 @@ func (s *Service) Lire(id [16]byte, apres uint64, n int) ([]Trame, error) {
 // (ErrBoite).
 func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) error {
 	l := lecteur(j)
-	return s.tx(func(tx *sql.Tx) error {
+	var lus int64
+	err := s.tx(func(tx *sql.Tx) error {
 		var c, dernier int64
 		err := tx.QueryRow(`SELECT l.curseur, b.rang FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
 			id[:], l[:]).Scan(&c, &dernier)
@@ -314,13 +364,19 @@ func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) error {
 		if _, err := tx.Exec(`UPDATE lecteurs SET curseur=? WHERE boite=? AND l=?`, int64(r), id[:], l[:]); err != nil {
 			return err
 		}
-		return effacerLus(tx, id)
+		lus, err = effacerLus(tx, id)
+		return err
 	})
+	if err == nil {
+		s.octets.Add(-lus * TailleTrame)
+	}
+	return err
 }
 
 // PoserPoint : point de reprise p (TaillePoint octets, scellé), gardé si son époque (octets 4 à
 // 11) est plus haute que celle du point gardé ; sinon ErrPerime, rien ne change. Refus :
-// ErrRequete (taille, marque « SHP1 », époque au-delà d'EpoqueMax) ; ErrBoite.
+// ErrRequete (taille, marque « SHP1 », époque au-delà d'EpoqueMax) ; ErrBoite ; ErrPleine (premier
+// point de la boîte, budget atteint ; un point remplacé ne prend rien de plus).
 func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 	if len(p) != TaillePoint || string(p[:4]) != marquePoint {
 		return ErrRequete
@@ -330,19 +386,31 @@ func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 		return ErrRequete
 	}
 	v, id := deriver(e)
-	return s.tx(func(tx *sql.Tx) error {
+	var pris int64
+	err := s.tx(func(tx *sql.Tx) error {
 		var g []byte
 		var ep int64
-		err := tx.QueryRow(`SELECT v, epoque FROM boites WHERE boite=?`, id[:]).Scan(&g, &ep)
+		var premier bool
+		err := tx.QueryRow(`SELECT v, epoque, point IS NULL FROM boites WHERE boite=?`, id[:]).Scan(&g, &ep, &premier)
 		if err := verifie(v, g, err); err != nil {
 			return err
 		}
 		if epoque <= uint64(ep) {
 			return ErrPerime
 		}
+		if premier {
+			if !s.reserver(TaillePoint) {
+				return ErrPleine
+			}
+			pris = TaillePoint
+		}
 		_, err = tx.Exec(`UPDATE boites SET epoque=?, point=? WHERE boite=?`, int64(epoque), p, id[:])
 		return err
 	})
+	if err != nil {
+		s.octets.Add(-pris)
+	}
+	return err
 }
 
 // LirePoint : point gardé et son époque. Refus : ErrBoite ; ErrPasDePoint.

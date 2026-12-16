@@ -14,8 +14,8 @@ import (
 // (deploy/sauvegarder.sh) : la rétention de 30 jours vaut aussi pour les copies. Jours depuis
 // 1970 UTC ; aucune heure, aucun compte, aucune IP, aucun jeton.
 // boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
-// création ; jour du dernier dépôt ; dernier rang donné (0 : jamais utilisée) ; trou (plus grand
-// rang effacé par l'âge) ; point de reprise scellé (65 536) et son époque (u64, 0 : aucun).
+// création ; jour du dernier dépôt ou abonnement ; dernier rang donné (0 : jamais utilisée) ; trou
+// (plus grand rang effacé par l'âge) ; point de reprise scellé (65 536) et son époque (u64, 0 : aucun).
 // lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)) et curseur (dernier rang acquitté).
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres.

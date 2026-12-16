@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // Limites des boîtes de conversation (étape 2 de la messagerie, décisions 15 et 26).
@@ -130,5 +132,47 @@ func TestConnexionsBoitesPar64(t *testing.T) {
 	}
 	if ConnexionsBoitesPer64 != 8 {
 		t.Fatal("borne : 8")
+	}
+}
+
+// Octets déposés dans les boîtes par jour de Paris : 256 Mio par /64, 768 Mio par /48 ; un refus
+// ne compte rien ; rendre() les rend ; minuit remet à zéro.
+func TestDepotOctetsPar64EtPar48(t *testing.T) {
+	if DepotOctetsPer64Jour != 256<<20 || DepotOctetsPer48Jour != 768<<20 {
+		t.Fatal("bornes : 256 Mio par /64, 768 Mio par /48")
+	}
+	now := t0
+	l := newLim(&now)
+	a := l.AllowDepotOctets(ip("2001:db8:1:1::1"))
+	if _, ok := a(DepotOctetsPer64Jour); !ok {
+		t.Fatal("plafond du /64 refusé")
+	}
+	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:1::2"))(1); ok {
+		t.Fatal("même /64 : compteur commun attendu")
+	}
+	b := l.AllowDepotOctets(ip("2001:db8:1:2::1"))
+	rendre, ok := b(DepotOctetsPer64Jour)
+	if !ok {
+		t.Fatal("autre /64 refusé")
+	}
+	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:3::1"))(DepotOctetsPer64Jour + 1); ok {
+		t.Fatal("au-delà du /64 accepté")
+	}
+	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:3::1"))(DepotOctetsPer64Jour); !ok {
+		t.Fatal("troisième /64 refusé")
+	}
+	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:4::1"))(1); ok {
+		t.Fatal("plafond du /48 dépassé")
+	}
+	rendre()
+	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:4::1"))(DepotOctetsPer64Jour); !ok {
+		t.Fatal("octets rendus non repris")
+	}
+	if _, ok := l.AllowDepotOctets(ip("2001:db8:2::1"))(DepotOctetsPer64Jour); !ok {
+		t.Fatal("autre /48 refusé")
+	}
+	now = paris.ProchainMinuit(now)
+	if _, ok := a(DepotOctetsPer64Jour); !ok {
+		t.Fatal("minuit : compteurs du jour non remis à zéro")
 	}
 }

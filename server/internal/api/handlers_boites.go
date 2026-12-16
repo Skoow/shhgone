@@ -43,7 +43,7 @@ func (a boitesAPI) routes(mux *http.ServeMux) {
 }
 
 // failBoites : boîte inconnue ou jeton faux, et point absent : 404 not_found ; point d'une époque déjà
-// dépassée : 409 perime ; puis les erreurs de l'annuaire (jeton : 403) et du compte (requête :
+// dépassée : 409 perime ; budget de la messagerie atteint : 507 boite_pleine ; puis les erreurs de l'annuaire (jeton : 403) et du compte (requête :
 // 400 ; boîte effacée pendant la création : 503 busy, à refaire).
 func failBoites(w http.ResponseWriter, err error) {
 	switch {
@@ -51,6 +51,8 @@ func failBoites(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, boites.ErrPerime):
 		writeErr(w, http.StatusConflict, "perime")
+	case errors.Is(err, boites.ErrPleine):
+		writeErr(w, http.StatusInsufficientStorage, "boite_pleine")
 	default:
 		failAnnuaire(w, err)
 	}
@@ -168,7 +170,8 @@ func (a boitesAPI) lirePoint(w http.ResponseWriter, r *http.Request) {
 // ws : comme le WebSocket du salon (salonWS) : Origin exacte, poignée de main vérifiée, puis
 // une place de connexion de boîtes (8 par connexion, 429 limit) et une place de WebSocket
 // (wsSlots, communes avec les salons : mémoire budgétée), échéances effacées, compression
-// coupée. Les limites de la connexion sont des seaux sans clé ; l'adresse n'est lue qu'ici.
+// coupée. Les limites de la connexion sont des seaux sans clé, plus les octets déposés du jour de
+// son adresse (clés HMAC du jour, en mémoire) ; l'adresse n'est lue qu'ici.
 func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	hote := origineWS(r, a.origin)
 	if hote == "" {
@@ -207,5 +210,5 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.SetReadLimit(boites.LimiteLecture)
-	_ = a.b.Servir(r.Context(), wsLien{c, boites.ErrProtocole}, a.lim.AllowDepot(), a.lim.AllowLu())
+	_ = a.b.Servir(r.Context(), wsLien{c, boites.ErrProtocole}, a.lim.AllowDepot(), a.lim.AllowDepotOctets(ipOf(r)), a.lim.AllowLu())
 }

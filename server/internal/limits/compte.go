@@ -309,6 +309,11 @@ const (
 	LuSeconde, LuRafale = 20, 600
 	// ConnexionsBoitesPer64 : WebSocket de boîtes ouverts à la fois par connexion.
 	ConnexionsBoitesPer64 = 8
+	// DepotOctetsPer64Jour, DepotOctetsPer48Jour : octets de trames déposés dans les boîtes par jour
+	// de Paris, par connexion et par /48 (bureaux, écoles : jusqu'à 500 connexions derrière une
+	// adresse), sous le budget de la messagerie (boites.PartMessagerie).
+	DepotOctetsPer64Jour = 256 << 20
+	DepotOctetsPer48Jour = 768 << 20
 )
 
 // seau : jetons restants à l'instant dernier ; zéro : plein.
@@ -409,4 +414,29 @@ func (l *Limiter) AllowConnexionBoites(ip netip.Addr) (rendre func(), ok bool) {
 			decr(l.cnxBoites, k64)
 		})
 	}, true
+}
+
+// AllowDepotOctets : octets déposés du jour pour la connexion de ip (WebSocket de boîtes). La
+// fonction rendue prend n octets s'ils tiennent sous DepotOctetsPer64Jour et DepotOctetsPer48Jour
+// (un refus ne compte rien) ; rendre() les rend (dépôt refusé ensuite). Clés HMAC du jour de
+// l'appel : ip reste en mémoire, le temps du WebSocket.
+func (l *Limiter) AllowDepotOctets(ip netip.Addr) func(n int) (rendre func(), ok bool) {
+	return func(n int) (func(), bool) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.rotateLocked(l.now())
+		k64, k48 := l.keyLocked(ip)
+		m64, m48, x := l.depot64, l.depot48, int64(n)
+		if m64[k64]+x > DepotOctetsPer64Jour || m48[k48]+x > DepotOctetsPer48Jour {
+			return func() {}, false
+		}
+		m64[k64] += x
+		m48[k48] += x
+		return func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			m64[k64] -= x
+			m48[k48] -= x
+		}, true
+	}
 }

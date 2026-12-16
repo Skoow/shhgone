@@ -25,6 +25,12 @@ import (
 // « demande » sont faux : tout jeton non vide est bon une fois (sinon annuaire.ErrJeton).
 func newEnvBoites(t testing.TB) (envCompte, *boites.Service) {
 	t.Helper()
+	return newEnvBoitesBudget(t, 1<<40)
+}
+
+// newEnvBoitesBudget : newEnvBoites, budget de la messagerie de budget octets.
+func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service) {
+	t.Helper()
 	e := newEnvCompte(t)
 	db, err := boites.OuvrirBase(filepath.Join(e.dir, "messagerie.db"))
 	if err != nil {
@@ -33,7 +39,7 @@ func newEnvBoites(t testing.TB) (envCompte, *boites.Service) {
 	t.Cleanup(func() { db.Close() })
 	var mu sync.Mutex
 	vus := map[string]bool{}
-	b := boites.NewService(db, func(j []byte) error {
+	b, err := boites.NewService(db, func(j []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if len(j) == 0 || vus[string(j)] {
@@ -41,7 +47,10 @@ func newEnvBoites(t testing.TB) (envCompte, *boites.Service) {
 		}
 		vus[string(j)] = true
 		return nil
-	}, e.clk.Now)
+	}, e.clk.Now, budget)
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, Comptes: e.svc, Boites: b})
 	return e, b
 }
@@ -104,6 +113,17 @@ func TestPointRoutes(t *testing.T) {
 	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(rnd(32), 4, p)}), 404, notFound)
 	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(ecr, 4, p[1:])}), 400, badRequest)
 	expect(t, lireP(rnd(32)), 404, notFound)
+}
+
+// Premier point d'une boîte au-delà du budget de la messagerie : 507 boite_pleine.
+func TestPointBudgetAtteint(t *testing.T) {
+	e, _ := newEnvBoitesBudget(t, boites.TaillePoint)
+	a, b := rnd(32), rnd(32)
+	creerBoite(t, e, a, rnd(32))
+	creerBoite(t, e, b, rnd(32))
+	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(a, 1, rnd(boites.TaillePoint))}), 200, `{}`)
+	expect(t, e.do(req{method: "PUT", path: "/api/boxes/point", body: corpsPoint(b, 1, rnd(boites.TaillePoint))}), 507,
+		`{"error":"boite_pleine"}`)
 }
 
 // POST /api/boxes : 1 par seconde, rafale 30, par connexion.

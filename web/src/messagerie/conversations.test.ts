@@ -881,6 +881,28 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     expect(a2.c.messagerie().remise(id)).toBe("refuse_trame");
   });
 
+  it("budget_atteint_reste_pas_encore_remis : boîte pleine (budget du serveur) ; le message reste « pas encore remis », gardé, et repart quand la place revient", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    srv.boites.pleine = true;
+    const avant = srv.boites.depots.length;
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("plus tard"), 6);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(a.c.messagerie().remise(id)).toBe("pas_encore_remis");
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(a.c.messagerie().remise(id)).toBe("pas_encore_remis");
+    expect(gardee(a, b).envois.map((e) => e.id)).toEqual([id]);
+    expect(srv.boites.depots).toHaveLength(avant);
+    srv.boites.pleine = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await attendre(() => expect(b.recus.filter((t) => t === "plus tard")).toHaveLength(1));
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("depose"));
+  });
+
   it("boite_suspendue : recu rejeté trois fois de suite ; boîte suspendue jusqu'à la prochaine ouverture, nos envois « boite_suspendue », rien de perdu au rechargement", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");

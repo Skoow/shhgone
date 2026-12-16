@@ -203,6 +203,8 @@ type Limiter struct {
 	// (chaque place est rendue à la fermeture).
 	creerBoite, pointBoite map[string]*seau
 	cnxBoites              map[string]int
+	// depot64, depot48 : octets déposés dans les boîtes du jour (AllowDepotOctets).
+	depot64, depot48 map[string]int64
 	// bytes64Max, bytes48Max : octets utiles par jour (BytesPer64, BytesPer48), ramenés à
 	// StorageMax / FairShare par SetStorage (part équitable du stockage).
 	bytes64Max, bytes48Max int64
@@ -354,6 +356,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.insc64, l.insc48 = map[string]int{}, map[string]int{}
 		l.jetonsJour = map[string]int{}
 		l.creerBoite, l.pointBoite = map[string]*seau{}, map[string]*seau{}
+		l.depot64, l.depot48 = map[string]int64{}, map[string]int64{}
 		// Les envois gardés repartent dans les compteurs du jour sous leurs clés de la veille
 		// (aucune adresse n'est gardée : BeginUpload recalcule ces clés avec l.prev). Les
 		// envois terminés la veille, eux, sont oubliés avec leurs compteurs.

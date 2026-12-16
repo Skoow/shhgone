@@ -46,8 +46,18 @@ func nouveauBanc(t testing.TB) *banc {
 	}
 	t.Cleanup(func() { db.Close() })
 	b := &banc{db: db, clk: &horloge{t: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)}}
-	b.s = NewService(db, b.depenser, b.clk.Now)
+	b.s = b.service(t, 1<<40)
 	return b
+}
+
+// service : service neuf sur la base du banc, de budget octets.
+func (b *banc) service(t testing.TB, budget int64) *Service {
+	t.Helper()
+	s, err := NewService(b.db, b.depenser, b.clk.Now, budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 func (b *banc) depenser(j []byte) error {
@@ -828,5 +838,184 @@ func TestJetonsJamaisGardes(t *testing.T) {
 	v := sha256.Sum256(append([]byte(prefixeVerif), e[:]...))
 	if !bytes.Contains(raw, v[:]) {
 		t.Fatal("v absent : lecture de la base ratée")
+	}
+}
+
+// Budget de la messagerie : trames × 4 140 et points gardés × 65 536 ; au-delà, ErrPleine, rien
+// d'écrit ; un point remplacé ne prend rien de plus.
+func TestBudgetMessagerieRefuse(t *testing.T) {
+	b := nouveauBanc(t)
+	b.s = b.service(t, 3*TailleTrame+TaillePoint)
+	e, id := b.boite(t, alea32())
+	if err := b.s.PoserPoint(e, point(1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	b.deposer(t, e, trames(2))
+	if _, err := b.s.Deposer(e, [16]byte{1}, trames(2)); !errors.Is(err, ErrPleine) {
+		t.Fatal(err)
+	}
+	b.deposer(t, e, trames(1))
+	if o := b.s.Octets(); o != 3*TailleTrame+TaillePoint {
+		t.Fatal(o)
+	}
+	if err := b.s.PoserPoint(e, point(2, 2)); err != nil {
+		t.Fatal("point remplacé refusé :", err)
+	}
+	e2, _ := b.boite(t, alea32())
+	if err := b.s.PoserPoint(e2, point(1, 1)); !errors.Is(err, ErrPleine) {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Deposer(e, [16]byte{2}, trames(1)); !errors.Is(err, ErrPleine) {
+		t.Fatal(err)
+	}
+	if o := b.s.Octets(); o != 3*TailleTrame+TaillePoint || len(b.rangs(t, id)) != 3 {
+		t.Fatal(o, b.rangs(t, id))
+	}
+	if _, _, err := b.s.LirePoint(e2); !errors.Is(err, ErrPasDePoint) {
+		t.Fatal(err)
+	}
+}
+
+// La place revient quand les trames sont lues par tous, effacées par l'âge, ou que la boîte et
+// son point sont effacés ; un renvoi d'un dépôt gardé ne prend rien.
+func TestBudgetLibereApresEffacement(t *testing.T) {
+	b := nouveauBanc(t)
+	b.s = b.service(t, 2*TailleTrame+TaillePoint)
+	l := alea32()
+	e, id := b.boite(t, l)
+	if err := b.s.PoserPoint(e, point(1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	b.deposer(t, e, trames(2))
+	if _, err := b.s.Deposer(e, [16]byte{1}, trames(1)); !errors.Is(err, ErrPleine) {
+		t.Fatal(err)
+	}
+	if err := b.s.Acquitter(id, l, 2); err != nil {
+		t.Fatal(err)
+	}
+	if o := b.s.Octets(); o != TaillePoint {
+		t.Fatal("après lecture :", o)
+	}
+	if p, err := b.s.Deposer(e, [16]byte{1}, trames(2)); err != nil || p != 3 {
+		t.Fatal(p, err)
+	}
+	if p, err := b.s.Deposer(e, [16]byte{1}, trames(2)); err != nil || p != 3 || b.s.Octets() != 2*TailleTrame+TaillePoint {
+		t.Fatal("renvoi :", p, err, b.s.Octets())
+	}
+	b.clk.Add(JoursTrames * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if o := b.s.Octets(); o != TaillePoint {
+		t.Fatal("après la purge des trames :", o)
+	}
+	b.clk.Add(JoursBoite * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if o := b.s.Octets(); o != 0 || b.compter(t, `SELECT count(*) FROM boites`) != 0 {
+		t.Fatal("après l'effacement de la boîte :", o)
+	}
+	// Lecteurs remplacés : les trames que les lecteurs gardés ont toutes lues sont effacées.
+	l2 := alea32()
+	e, id = b.boite(t, l, l2)
+	b.deposer(t, e, trames(2))
+	if err := b.s.Acquitter(id, l, 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Creer(e, [][32]byte{l}, nil); err != nil || b.s.Octets() != 0 {
+		t.Fatal(err, b.s.Octets())
+	}
+}
+
+// Octets lus dans messagerie.db au démarrage du service.
+func TestOctetsAuDemarrage(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	b.deposer(t, e, trames(3))
+	if err := b.s.PoserPoint(e, point(1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	b.boite(t, alea32())
+	if o := b.service(t, 1).Octets(); o != 3*TailleTrame+TaillePoint {
+		t.Fatal(o)
+	}
+}
+
+// Purge par lots de PurgeLot trames, une transaction par lot ; après chaque lot, chaque boîte a
+// son trou au rang qui précède sa première trame gardée (trou et effacement du même lot dans la
+// même transaction).
+func TestPurgeParLots(t *testing.T) {
+	b := nouveauBanc(t)
+	const n = 25000
+	var ids [][16]byte
+	for i := 0; i < n; i += MaxTrames {
+		e, id := b.boite(t, alea32())
+		ids = append(ids, id)
+		for j := 0; j < min(MaxTrames, n-i); j += MaxDepot {
+			b.deposer(t, e, trames(min(MaxDepot, n-i-j)))
+		}
+	}
+	b.clk.Add(JoursTrames * 24 * time.Hour)
+	var restes []int
+	crochetPurge = func() {
+		restes = append(restes, b.compter(t, `SELECT count(*) FROM trames`))
+		for _, id := range ids {
+			var trou, rang int64
+			var premier sql.NullInt64
+			if err := b.db.QueryRow(`SELECT trou, rang, (SELECT min(rang) FROM trames WHERE boite=?1) FROM boites WHERE boite=?1`,
+				id[:]).Scan(&trou, &rang, &premier); err != nil {
+				t.Fatal(err)
+			}
+			if premier.Valid && premier.Int64 != trou+1 || !premier.Valid && trou != rang {
+				t.Fatalf("lot %d : trou %d, première trame %v, rang %d", len(restes), trou, premier, rang)
+			}
+		}
+	}
+	t.Cleanup(func() { crochetPurge = nil })
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(restes, []int{n - PurgeLot, n - 2*PurgeLot, 0}) || PurgeLot != 10000 {
+		t.Fatal(restes)
+	}
+	if o := b.s.Octets(); o != 0 {
+		t.Fatal(o)
+	}
+}
+
+// La durée de vie d'une boîte compte depuis son dernier dépôt ou abonnement : abonnée à J + 394,
+// gardée à J + 395 ; l'abonnement n'écrit qu'une fois par jour.
+func TestBoiteGardeeSiOuverte(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.deposer(t, e, trames(1))
+	b.clk.Add(394 * 24 * time.Hour)
+	changes := func() int { return b.compter(t, `SELECT total_changes()`) }
+	avant := changes()
+	if _, _, err := b.abonner(id, l); err != nil {
+		t.Fatal(err)
+	}
+	apres := changes()
+	if _, _, err := b.abonner(id, l); err != nil {
+		t.Fatal(err)
+	}
+	if apres != avant+1 || changes() != apres {
+		t.Fatal("écritures :", avant, apres, changes())
+	}
+	b.clk.Add(24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Verifier(e); err != nil {
+		t.Fatal("boîte ouverte effacée :", err)
+	}
+	b.clk.Add((JoursBoite - 1) * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Verifier(e); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
 	}
 }

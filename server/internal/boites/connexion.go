@@ -22,8 +22,9 @@ import (
 // Fermetures (code, une seule fois) : message invalide ou abonnement en double → 4003 ; plus de
 // MaxAbonnements abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, ou plus de priveMax réponses en
 // attente → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
-// messagerie.db → 1011. Aucune adresse n'est gardée : les limites de la connexion sont des seaux
-// sans clé (limits.AllowDepot, limits.AllowLu).
+// messagerie.db → 1011. Aucune adresse n'est gardée ici : les limites de la connexion sont des
+// seaux sans clé (limits.AllowDepot, limits.AllowLu) et les octets du jour de son adresse, tenus
+// par le limiteur (limits.AllowDepotOctets).
 
 const (
 	fileMax       = 256
@@ -88,9 +89,12 @@ type connexion struct {
 
 // Servir sert le WebSocket l jusqu'à sa fermeture ; depot et lu (limits.AllowDepot, AllowLu)
 // sont consultés avant chaque dépôt ou trame volatile (refus : 0x83 code 4) et chaque
-// acquittement (refus : ignoré, le suivant le couvre). ctx annulé : 1001. Rend nil, ou errPanique
-// si une panique a été récupérée.
-func (s *Service) Servir(ctx context.Context, l Lien, depot, lu func() bool) (err error) {
+// acquittement (refus : ignoré, le suivant le couvre) ; octets (limits.AllowDepotOctets) prend
+// les octets d'un dépôt avant son écriture (refus : 0x83 code 2, renvoyé plus tard comme une
+// boîte pleine ; dépôt refusé ensuite : rendus). ctx annulé : 1001. Rend nil, ou errPanique si
+// une panique a été récupérée.
+func (s *Service) Servir(ctx context.Context, l Lien, depot func() bool, octets func(n int) (rendre func(), ok bool),
+	lu func() bool) (err error) {
 	cctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	defer cancel()
 	c := &connexion{s: s, l: l, ctx: cctx, t0: time.Now(), abos: map[[16]byte]*abonnement{},
@@ -115,7 +119,7 @@ func (s *Service) Servir(ctx context.Context, l Lien, depot, lu func() bool) (er
 	}()
 	wg.Add(3)
 	go func() { defer wg.Done(); c.ecrivain() }()
-	go func() { defer wg.Done(); c.lecteur(depot, lu) }()
+	go func() { defer wg.Done(); c.lecteur(depot, octets, lu) }()
 	go func() { defer wg.Done(); c.pingeur() }()
 	c.veiller(ctx)
 	return nil
@@ -235,7 +239,7 @@ func (c *connexion) pingeur() {
 }
 
 // lecteur : demandes du client jusqu'à la fermeture.
-func (c *connexion) lecteur(depot, lu func() bool) {
+func (c *connexion) lecteur(depot func() bool, octets func(int) (func(), bool), lu func() bool) {
 	defer c.recuperer()
 	for {
 		b, err := c.l.Lire(c.ctx)
@@ -253,7 +257,7 @@ func (c *connexion) lecteur(depot, lu func() bool) {
 			c.arreter(CodeInvalide)
 			return
 		}
-		if code := c.traiter(d, depot, lu); code != 0 {
+		if code := c.traiter(d, depot, octets, lu); code != 0 {
 			c.arreter(code)
 			return
 		}
@@ -261,7 +265,7 @@ func (c *connexion) lecteur(depot, lu func() bool) {
 }
 
 // traiter : une demande ; rend le code de fermeture, ou 0.
-func (c *connexion) traiter(d Demande, depot, lu func() bool) int {
+func (c *connexion) traiter(d Demande, depot func() bool, octets func(int) (func(), bool), lu func() bool) int {
 	switch d.Type {
 	case DemAbonner:
 		return c.abonner(d.Abonnements)
@@ -269,8 +273,13 @@ func (c *connexion) traiter(d Demande, depot, lu func() bool) int {
 		if !depot() {
 			return c.repondre(EnrRefusDe(d.Depot, RefusLimite))
 		}
+		rendre, ok := octets(len(d.Trames) * TailleTrame)
+		if !ok {
+			return c.repondre(EnrRefusDe(d.Depot, RefusPleine))
+		}
 		premier, err := c.s.deposerRelayer(d.Ecriture, d.Depot, d.Trames)
 		if err != nil {
+			rendre()
 			return c.refuser(d.Depot, err)
 		}
 		return c.repondre(EnrAccuseDe(d.Depot, premier))

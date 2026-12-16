@@ -410,3 +410,38 @@ même conteneur, avant et après.
 Allocations identiques ; écarts des temps dans le bruit de la machine (transaction SQLite sur disque).
 La route HTTP `PUT /api/boxes/point` n'est pas changée par cette tâche (corps inchangé, champ d'époque
 séparé ignoré) et sera retirée à la tâche 7 (WebSocket).
+
+## 20. Lot de corrections du 16 décembre, tâche 6 : budget disque des boîtes, purge par lots
+
+`boites.Service` tient en mémoire les octets gardés (trames × 4 140 et points × 65 536, lus au
+démarrage par deux `count`) : `Deposer` et le premier `PoserPoint` d'une boîte réservent leurs octets
+sous le budget (une addition atomique), `Acquitter` et `Creer` retirent les trames effacées (nombre
+déjà rendu par le `DELETE`). `abonner` lit aussi le jour de la boîte et ne l'écrit qu'une fois par
+jour. `Purger` efface par lots de 10 000 trames dans l'ordre de l'index `trames_jour`, `trou` et
+effacement du lot dans la même transaction, puis les boîtes échues par lots. Le WebSocket des boîtes
+prend en plus les octets du jour de l'adresse (`limits.AllowDepotOctets`, un verrou et deux HMAC
+par dépôt). Commandes, même conteneur, avant et après :
+`go test ./internal/boites/ -run '^$' -bench 'BenchmarkDeposer$|BenchmarkPurger/rien|BenchmarkAcquitter$|BenchmarkPoserPoint$|BenchmarkCreer$|BenchmarkAbonner' -benchmem -count 3`
+et `go test ./internal/boites/ -run '^$' -bench 'BenchmarkPurger/25000' -benchtime 3x -benchmem -count 3`
+(`BenchmarkPurger/rien` est l'ancien `BenchmarkPurger` ; `25000_echues` et `BenchmarkAbonner` sont
+neufs, mesurés aussi sur le code d'avant).
+
+| Banc | ns/op avant | ns/op après | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| `Creer` | 338 881 / 348 166 / 341 087 | 345 754 / 351 869 / 347 414 | 4 184 → 4 186 | 113 → 113 |
+| `Deposer/1` | 376 233 / 390 510 / 393 674 | 394 442 / 392 279 / 397 918 | 4 176 → 4 176 | 116 → 116 |
+| `Deposer/1_avec_point` | 482 490 / 423 461 / 456 170 | 452 633 / 427 033 / 461 708 | 4 170 → 4 171 | 115 → 115 |
+| `Deposer/16` | 926 331 / 855 786 / 875 271 | 952 909 / 954 888 / 931 970 | 11 986 → 11 984 | 179 → 179 |
+| `Acquitter` | 346 071 / 322 796 / 323 750 | 358 548 / 392 048 / 371 427 | 2 038 → 2 038 | 61 → 61 |
+| `PoserPoint` | 233 650 / 209 653 / 221 299 | 254 389 / 256 483 / 258 552 | 1 871 → 1 935 | 51 → 52 |
+| `Abonner` | 11 320 / 10 888 / 11 042 | 11 789 / 11 745 / 11 585 | 928 → 1 008 | 28 → 31 |
+| `Purger/rien` (10 000 boîtes, rien d'échu) | 2 770 064 / 2 752 201 / 2 699 893 | 855 536 / 780 852 / 816 402 | 952 → 2 112 | 32 → 61 |
+| `Purger/25000_echues` (3 lots) | 594 156 518 / 614 439 001 / 614 384 837 | 615 656 478 / 638 266 726 / 662 394 820 | 960 → 3 786 | 32 → 118 |
+
+`PoserPoint` lit en plus `point IS NULL` (premier point) : ≈ 10 % de plus, dans la même transaction.
+`Abonner` lit une colonne de plus, sans écriture dans le même jour : ≈ 5 %. `Deposer` et `Acquitter` :
+écarts dans le bruit de la machine (transaction SQLite sur disque). `Purger/rien` est trois fois plus
+rapide : le lot est lu dans l'ordre de l'index `trames_jour` au lieu d'un regroupement sur toute la
+table. `Purger/25000_echues` reste dominé par l'effacement (`secure_delete`) ; une transaction par lot
+de 10 000 au lieu d'une seule. Aucune route n'est ajoutée ; `PUT /api/boxes/point` rend en plus 507
+`boite_pleine` (retirée à la tâche 7).

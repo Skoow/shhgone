@@ -59,12 +59,20 @@ type client struct {
 
 func toujours() bool { return true }
 
+func libres(int) (func(), bool) { return func() {}, true }
+
 // ouvrir : connexion servie jusqu'à la fin du test ; sortie de capacité n.
 func (b *banc) ouvrir(t testing.TB, n int, depot func() bool) *client {
 	t.Helper()
+	return b.ouvrirOctets(t, n, depot, libres)
+}
+
+// ouvrirOctets : ouvrir, avec les octets du jour de la connexion.
+func (b *banc) ouvrirOctets(t testing.TB, n int, depot func() bool, octets func(int) (func(), bool)) *client {
+	t.Helper()
 	f := &faux{entree: make(chan []byte), sortie: make(chan []byte, n), ferme: make(chan struct{})}
 	c := &client{faux: f, fini: make(chan struct{})}
-	go func() { b.s.Servir(context.Background(), f, depot, toujours); close(c.fini) }()
+	go func() { b.s.Servir(context.Background(), f, depot, octets, toujours); close(c.fini) }()
 	t.Cleanup(func() { f.Fermer(CodeFin, ""); <-c.fini })
 	return c
 }
@@ -476,6 +484,42 @@ func TestDepotLimite(t *testing.T) {
 	}
 	if n := b.compter(t, `SELECT count(*) FROM trames`); n != 0 {
 		t.Fatal(n)
+	}
+}
+
+// Octets du jour de l'adresse : n × 4 140 demandés avant le dépôt ; refus : 0x83 « pleine »
+// (le client renvoie plus tard), rien d'écrit ; dépôt refusé par le service : octets rendus ;
+// trame volatile jamais comptée.
+func TestDepotOctetsDuJour(t *testing.T) {
+	b := nouveauBanc(t)
+	b.s = b.service(t, 2*TailleTrame)
+	e, _ := b.boite(t, alea32())
+	var pris, rendus int
+	reste := 3 * TailleTrame
+	c := b.ouvrirOctets(t, 10, toujours, func(n int) (func(), bool) {
+		if n > reste {
+			return func() {}, false
+		}
+		reste -= n
+		pris += n
+		return func() { rendus += n; reste += n }, true
+	})
+	c.envoyer(t, msgDeposer([16]byte{1}, e, trames(2)))
+	if m := c.lire(t); !bytes.Equal(m, EnrAccuseDe([16]byte{1}, 1)) {
+		t.Fatalf("%x", m)
+	}
+	c.envoyer(t, msgDeposer([16]byte{2}, e, trames(1)))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{2}, RefusPleine)) || rendus != TailleTrame {
+		t.Fatalf("%x %d", m, rendus)
+	}
+	c.envoyer(t, msgDeposer([16]byte{3}, e, trames(2)))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{3}, RefusPleine)) || pris != 3*TailleTrame {
+		t.Fatalf("%x %d", m, pris)
+	}
+	c.envoyer(t, msgVolatil(e, trame(true)))
+	c.rien(t, 100*time.Millisecond)
+	if pris != 3*TailleTrame || b.compter(t, `SELECT count(*) FROM trames`) != 2 {
+		t.Fatal(pris)
 	}
 }
 

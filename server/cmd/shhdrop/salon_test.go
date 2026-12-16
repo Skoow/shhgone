@@ -23,6 +23,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/salon"
@@ -629,9 +630,65 @@ func TestUsageAuDemarrage(t *testing.T) {
 	if _, err := m.Recevoir(mb, trame(), nil); err != nil {
 		t.Fatal(err)
 	}
-	u, err := usedAtStart(svc, m)
+	u, err := usedAtStart(svc, m, nil)
 	if err != nil || u != share.TotalSize(1)+salon.TaillePalier {
 		t.Fatal("usage au démarrage :", u, err)
+	}
+}
+
+// Messagerie (SHH_COMPTES=1) : trames et points gardés comptés au démarrage, et vus des partages
+// (ExtraUsed), avec ou sans salons.
+func TestUsedAtStartCompteMessagerie(t *testing.T) {
+	for _, salons := range []bool{false, true} {
+		cfg, svc := adminSetup(t)
+		cle := filepath.Join(t.TempDir(), "cle")
+		if err := os.WriteFile(cle, bytes.Repeat([]byte{9}, 32), 0o400); err != nil {
+			t.Fatal(err)
+		}
+		cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax, cfg.Origin = true, cle, 10, origineTest
+		cfg.Salons, cfg.SalonsMax = salons, 200
+		// messagerie.db d'un démarrage précédent : une boîte, deux trames, un point.
+		msg, err := boites.OuvrirBase(filepath.Join(cfg.DataDir, "messagerie.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := boites.NewService(msg, func([]byte) error { return nil }, time.Now, 1<<40)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := [32]byte(alea(32))
+		tr := make([]byte, boites.TailleTrame)
+		copy(tr, "SHC4")
+		p := make([]byte, boites.TaillePoint)
+		copy(p, "SHP1")
+		p[11] = 1
+		if _, err := b.Creer(e, [][32]byte{[32]byte(alea(32))}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Deposer(e, [16]byte{1}, [][]byte{tr, tr}); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.PoserPoint(e, p); err != nil {
+			t.Fatal(err)
+		}
+		msg.Close()
+		cpt, err := setupComptes(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := setupSalons(cfg, svc.DB, svc, limits.New(time.Now), nil, nil, cpt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const want = 2*boites.TailleTrame + boites.TaillePoint
+		if u, err := usedAtStart(svc, m, cpt); err != nil || u != want {
+			t.Fatal("usage au démarrage :", salons, u, err)
+		}
+		if u := svc.ExtraUsed(); u != want {
+			t.Fatal("ExtraUsed :", salons, u)
+		}
+		cpt.msg.Close()
+		cpt.db.Close()
 	}
 }
 

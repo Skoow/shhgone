@@ -111,6 +111,19 @@ func BenchmarkPoserPoint(bm *testing.B) {
 	}
 }
 
+// Abonnement d'un lecteur (lecture du curseur, du rang et du trou), boîte déjà ouverte ce jour.
+func BenchmarkAbonner(bm *testing.B) {
+	b := nouveauBanc(bm)
+	l := alea32()
+	_, id := b.boite(bm, l)
+	bm.ResetTimer()
+	for range bm.N {
+		if _, _, _, err := b.s.abonner(id, l); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkLirePoint(bm *testing.B) {
 	b := nouveauBanc(bm)
 	e, _ := b.boite(bm, alea32())
@@ -125,24 +138,51 @@ func BenchmarkLirePoint(bm *testing.B) {
 	}
 }
 
-// Passe quotidienne sur 10 000 boîtes d'une trame du jour : rien à effacer (cas courant).
+// Passe quotidienne : 10 000 boîtes d'une trame du jour, rien à effacer (cas courant) ; 25 000
+// trames échues dans 1 600 boîtes (trois lots), redéposées hors mesure avant chaque passe.
 func BenchmarkPurger(bm *testing.B) {
-	b := nouveauBanc(bm)
-	t := trames(1)
-	for range 10000 {
-		e, _ := b.boite(bm, alea32())
-		var d [16]byte
-		rand.Read(d[:])
-		if _, err := b.s.Deposer(e, d, t); err != nil {
-			bm.Fatal(err)
+	bm.Run("rien", func(bm *testing.B) {
+		b := nouveauBanc(bm)
+		t := trames(1)
+		for range 10000 {
+			e, _ := b.boite(bm, alea32())
+			var d [16]byte
+			rand.Read(d[:])
+			if _, err := b.s.Deposer(e, d, t); err != nil {
+				bm.Fatal(err)
+			}
 		}
-	}
-	bm.ResetTimer()
-	for range bm.N {
-		if err := b.s.Purger(b.clk.Now()); err != nil {
-			bm.Fatal(err)
+		bm.ResetTimer()
+		for range bm.N {
+			if err := b.s.Purger(b.clk.Now()); err != nil {
+				bm.Fatal(err)
+			}
 		}
-	}
+	})
+	bm.Run("25000_echues", func(bm *testing.B) {
+		b := nouveauBanc(bm)
+		es := make([][32]byte, 25000/MaxDepot+1)
+		for i := range es {
+			es[i], _ = b.boite(bm, alea32())
+		}
+		ts := trames(MaxDepot)
+		bm.ResetTimer()
+		for range bm.N {
+			bm.StopTimer()
+			for i, e := range es {
+				n := MaxDepot
+				if i == len(es)-1 {
+					n = 25000 % MaxDepot
+				}
+				b.deposer(bm, e, ts[:n])
+			}
+			b.clk.Add(JoursTrames * 24 * time.Hour)
+			bm.StartTimer()
+			if err := b.s.Purger(b.clk.Now()); err != nil {
+				bm.Fatal(err)
+			}
+		}
+	})
 }
 
 // Dépôt d'une trame dans une boîte presque pleine (MaxTrames − 96 trames gardées) : le compte
@@ -209,7 +249,7 @@ func BenchmarkRelais4(bm *testing.B) {
 			for _, l := range ls {
 				p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
 				fini := make(chan struct{})
-				go func() { b.s.Servir(context.Background(), p, toujours, toujours); close(fini) }()
+				go func() { b.s.Servir(context.Background(), p, toujours, libres, toujours); close(fini) }()
 				bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })
 				p.entree <- msgAbonner(Abonnement{Boite: id, Lecture: l})
 			}
