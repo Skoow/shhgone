@@ -291,13 +291,14 @@ describe("connexion et réparation des enveloppes", () => {
     expect(C.account.recupere).toBe(false);
     expect(C.account.cleLocale).toBe(false);
     expect(compte().passkeys[0]!.envs).toHaveLength(avant + 1);
-    // L'enveloppe est partie avec la session de la passkey (liée), qui a été fermée ensuite.
-    const pose = srv.requetes.find((r) => r.path.endsWith("passkeys/envelope"))!;
-    const connexion = srv.requetes.findIndex((r) => r.path.endsWith("signin/finish"));
-    expect(pose.headers["X-Shh-Session"]).not.toBe(srv.requetes.find((r) => r.path.endsWith("/recovery"))!.headers["X-Shh-Session"]);
-    expect(connexion).toBeGreaterThan(-1);
-    expect([...srv.sessions.values()].filter((s) => s.cred !== null)).toEqual([]);
-    expect([...srv.sessions.values()].filter((s) => s.parRecup)).toHaveLength(1);
+    // Un seul appareil par compte (13 décembre) : pas de recup, qui fermerait la session de la
+    // passkey ; Env_r lue et l'enveloppe posée par cette session (liée), qui reste la seule.
+    expect(srv.requetes.some((r) => r.path.endsWith("/recovery"))).toBe(false);
+    const parPasskey = [...srv.sessions.values()];
+    expect(parPasskey).toHaveLength(1);
+    expect(parPasskey[0]!.cred).not.toBeNull();
+    expect(parPasskey[0]!.parRecup).toBe(false);
+    expect(srv.requetes.find((r) => r.path.endsWith("recovery/envelope"))!.headers["X-Shh-Session"]).toBe(srv.requetes.find((r) => r.path.endsWith("passkeys/envelope"))!.headers["X-Shh-Session"]);
     // La connexion suivante s'ouvre sans la clé.
     await C.seDeconnecter();
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");
@@ -888,6 +889,7 @@ describe("session et déconnexion", () => {
   });
 
   it("appareils : noms déchiffrés sur l'appareil, « cet appareil » ; déconnecter un appareil ou tous les autres", async () => {
+    srv.reglages.sessionsMax = 2; // sessions ouvertes avant le 13 décembre
     await inscription();
     recharger();
     await C.seConnecter("defaut", P);

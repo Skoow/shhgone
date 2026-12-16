@@ -151,7 +151,10 @@ export function fauxServeur() {
   const FAUSSE_ENTREE = b64u(rnd(32)); // le site doit l'ignorer (E_prf du moteur)
   const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
   const err = (status: number, error: string, extra = {}) => ok({ error, ...extra }, status);
+  // Un seul appareil par compte (serveur : sessionsMax = 1, 13 décembre) : une nouvelle session ferme les plus anciennes.
   const ouvrirSession = (h: string, cred: string | null, parRecup: boolean, persistante: boolean, etiquette: string) => {
+    const du = [...sessions].filter(([, x]) => x.h === h);
+    for (const [t] of du.slice(0, Math.max(0, du.length - reglages.sessionsMax + 1))) sessions.delete(t);
     const t = b64u(rnd(32));
     sessions.set(t, { h, cred, recente: true, parRecup, sid: b64u(rnd(16)), etiquette, persistante });
     return t;
@@ -178,7 +181,7 @@ export function fauxServeur() {
     extensions: { credProps: true, prf: { eval: { first: FAUSSE_ENTREE } } },
   });
   /** Limite d'enveloppes par passkey (4 au serveur ; réglable pour les tests). */
-  const reglages = { enveloppesMax: 4, passAutreCompte: new Set<string>() };
+  const reglages = { enveloppesMax: 4, sessionsMax: 1, passAutreCompte: new Set<string>() };
 
   const fetch = (async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
@@ -333,6 +336,9 @@ export function fauxServeur() {
         c.vR = body.v_r as string;
         c.envR = body.env_r as string;
         return ok({});
+      case "GET recovery/envelope":
+        if (!c) return err(401, "session");
+        return ok({ env_r: c.envR });
       case "POST username/available":
         return ok({ libre: !pseudos.has(body.p_canon as string) });
       case "POST username": {

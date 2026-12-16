@@ -130,6 +130,16 @@ async function parametres(page: Page, origin: string): Promise<void> {
   void origin;
 }
 
+/**
+ * Section de la page Compte. Téléphone (décision du propriétaire du 12 décembre) : liste façon app,
+ * une section ouverte cache la liste ; « ‹ Compte » y revient d'abord.
+ */
+async function section(page: Page, id: string): Promise<void> {
+  const retour = page.locator("[data-compte-retour]");
+  if (await retour.isVisible()) await retour.click();
+  await page.locator(`[data-onglet="${id}"]`).click();
+}
+
 async function deconnecter(page: Page, origin: string): Promise<void> {
   await parametres(page, origin);
   await ouvrirDeconnexion(page); // barre du bas ou menu du pseudo (point D du 9 décembre : plus sur la page)
@@ -239,7 +249,7 @@ test("regles_ne_bougent_pas", async ({ page, shh }) => {
   await capture(page, "inscription-erreur-separateur");
 });
 
-test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal recopiée refusée ; rappel dû 6 mois après, bandeau, puis plus après vérification", async ({ page, shh, requetes }) => {
+test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal recopiée refusée ; rappel dû 6 mois après, bandeau, puis plus après vérification", async ({ page, shh, requetes, isMobile }) => {
   await crochetPrf(page.context());
   await authentificateur(page, true);
   const pseudo = `Rap${randomBytes(3).toString("hex")}`;
@@ -248,7 +258,7 @@ test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal 
   // Juste après l'inscription : aucun rappel.
   await expect(page.locator("[data-rappel-cle]")).toHaveCount(0);
   // Mal recopiée (un caractère changé) : refusée sur l'appareil.
-  await page.locator('[data-onglet="sec-recovery"]').click(); // une section à la fois (4 décembre)
+  await section(page, "sec-recovery"); // une section à la fois (4 décembre)
   await bouton(page, "Vérifier ma clé").click();
   const faux = (cle[0] === "A" ? "B" : "A") + cle.slice(1);
   await champ(page, "Clé de récupération").fill(faux);
@@ -268,8 +278,11 @@ test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal 
   await page.locator("[data-rappel-cle-app]").getByRole("button", { name: "Vérifier" }).click();
   await expect(titre(page, "Compte")).toBeVisible();
   await expect(page.locator("[data-rappel-cle]")).toBeVisible();
-  // Rappel dû : la page s'ouvre sur « Clé de récupération » (4 décembre : une section à la fois).
-  await expect(page.locator('[data-onglet="sec-recovery"]')).toHaveAttribute("aria-current", "true");
+  // Rappel dû : la page s'ouvre sur « Clé de récupération » (4 décembre : une section à la fois ;
+  // téléphone, 12 décembre : la section en plein écran, la liste cachée).
+  await expect(bouton(page, "Vérifier ma clé")).toBeVisible();
+  if (isMobile) await expect(page.locator("[data-compte-retour]")).toBeVisible();
+  else await expect(page.locator('[data-onglet="sec-recovery"]')).toHaveAttribute("aria-current", "true");
   await page.waitForTimeout(800);
   await capture(page, "rappel-cle-section");
   // La bonne clé, en minuscules : vérifiée, le rappel disparaît (mois noté dans le coffre privé).
@@ -290,7 +303,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
   const cle = await inscrire(page, shh.origin, pseudo);
   // Passkey de ce premier appareil renommée (libellé chiffré sur l'appareil) : on la retrouve ensuite.
   await parametres(page, shh.origin);
-  await page.locator('[data-onglet="sec-passkeys"]').click(); // une section à la fois (4 décembre)
+  await section(page, "sec-passkeys"); // une section à la fois (4 décembre)
   await page.getByRole("button", { name: /^Renommer / }).click();
   await champ(page, "Nom de la passkey").fill("Premier appareil");
   await page.getByRole("region", { name: "Appareils et passkeys" }).getByRole("button", { name: "Enregistrer", exact: true }).click();
@@ -316,7 +329,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(p2.getByText(info.project.use.isMobile ? "Passkey ajoutée." : "Téléphone ajouté.").first()).toBeVisible({ timeout: 30_000 });
     await expect(p2.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
     await parametres(p2, shh.origin);
-    await p2.locator('[data-onglet="sec-passkeys"]').click(); // une section à la fois (4 décembre)
+    await section(p2, "sec-passkeys"); // la clé vient de servir : la page s'ouvre sur sa section
     const pks = p2.getByRole("region", { name: "Appareils et passkeys" }).locator("[data-passkeys] > li");
     await expect(pks).toHaveCount(2);
     // Retrait de la passkey du premier appareil ; session récente (clé de récupération).
@@ -329,7 +342,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(p2.locator("[data-passkey-seule]")).toHaveText("Ajoutez d'abord une autre passkey\u202f: la seule passkey du compte ne peut pas être retirée.");
     await expect(p2.locator("[data-retirer-seule]")).toBeDisabled();
     // Nouvelle clé de récupération (proposée après usage, Q10).
-    await p2.locator('[data-onglet="sec-recovery"]').click();
+    await section(p2, "sec-recovery");
     await bouton(p2, "Créer une nouvelle clé").click();
     const nouvelle = (await p2.locator("[data-cle] .g").allTextContents()).join("-");
     await bouton(p2, "Copier").click(); // « Je l\'ai notée » attend la clé copiée ou téléchargée
@@ -371,7 +384,10 @@ test("réparation des enveloppes : même passkey, autre sortie PRF → clé dema
   await deconnecter(page, shh.origin);
   expect(await connecter(page, shh.origin)).toBe("ouvert");
   expect(requetes.filter((r) => r.url.endsWith("/api/account/passkeys/envelope"))).toHaveLength(1);
-  expect(requetes.filter((r) => r.url.endsWith("/api/account/recovery"))).toHaveLength(1);
+  // Un seul appareil par compte (13 décembre) : la clé est vérifiée sur l'appareil contre Env_r, lue
+  // par la session de la passkey ; aucune recup, qui fermerait cette session avant la pose.
+  expect(requetes.filter((r) => r.url.endsWith("/api/account/recovery"))).toHaveLength(0);
+  expect(requetes.filter((r) => r.url.endsWith("/api/account/recovery/envelope"))).toHaveLength(1);
 });
 
 test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans clé ; « Se déconnecter » l'efface, la clé est redemandée", async ({ page, shh }) => {

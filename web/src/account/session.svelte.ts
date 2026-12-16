@@ -832,13 +832,11 @@ export async function annulerCle(): Promise<void> {
 /**
  * Clé de récupération tapée (§3.3 c, §3.4, §5.4) : contrôle local (erreurs cle_recup_*, sans
  * requête), puis recup avec A_r seulement. Après une connexion par passkey dont les données ne
- * s'ouvraient pas : la clé doit être celle du même compte (sinon cle_autre_compte), l'enveloppe
- * de la passkey est réparée par sa session (liée et récente), qui est ensuite fermée ; la session
- * gardée est celle de la clé (marquée « par la clé de récupération » pour les autres appareils).
- * Si aucune enveloppe ne marche après, la clé reste gardée sur l'appareil (§5.5).
+ * s'ouvraient pas : reparerParCle.
  */
 export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve>): Promise<Resultat | "recup"> {
   const r = await recupCle.lire(saisie);
+  if (cleAttendue) return reparerParCle(cleAttendue, r);
   // Preuve anti-robot de recup, demandée après le contrôle local de la clé (une clé mal recopiée
   // ne consomme pas de défi).
   let p: Preuve;
@@ -848,7 +846,6 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
     r.fill(0);
     throw e;
   }
-  const att = cleAttendue;
   const { aR, kekR, vR } = await recupCle.derivees(r);
   r.fill(0);
   vR.fill(0);
@@ -863,33 +860,63 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
   }
   let kCompte: Bytes;
   try {
-    if (att && o.h.some((x, i) => x !== att.ouv.h[i])) {
-      await revoquer(o.session);
-      throw new Error("cle_autre_compte");
-    }
     kCompte = await ouvrirRecup(kekR, o.h, o.envR);
   } finally {
     kekR.fill(0);
   }
-  let res: Resultat | "recup" = "recup";
-  if (att) {
-    cleAttendue = null;
-    res = await reparer({ h: o.h, kCompte, lien: { credId: att.ouv.credId, prf: att.prf, enveloppes: att.ouv.enveloppes }, poser: (env) => api.passkeysEnveloppe(deps.net, att.ouv.session, env) });
-    att.prf?.fill(0);
-    await revoquer(att.ouv.session);
-  }
-  const cleGardee = att !== null && res !== "posee" && res !== "deja";
-  if (cleGardee) await garderCle(o.h, kCompte);
   try {
-    // Clé retapée seulement pour réparer, après une connexion par passkey (att) : pas d'alerte
-    // « Votre clé de récupération a servi » (campagne d'essais du 6 décembre, COMPTE-14).
-    await garde(() => ouvrirSession({ jeton: o.session, h: o.h, kCompte, credId: null, recupere: att === null, cleLocale: cleGardee, profil: { blob: o.blobProfil, gen: o.genProfil }, prive: { blob: o.blobPrive, gen: o.genPrive } }));
+    await garde(() => ouvrirSession({ jeton: o.session, h: o.h, kCompte, credId: null, recupere: true, cleLocale: false, profil: { blob: o.blobProfil, gen: o.genProfil }, prive: { blob: o.blobPrive, gen: o.genPrive } }));
   } catch (e) {
     kCompte.fill(0);
     throw e;
   }
   await nommerSession(ouverte!);
   // La clé vient de servir : elle est donc en main (rappel des 6 mois).
+  void noterCleVerifiee({ differe: false }).catch(() => undefined);
+  return "recup";
+}
+
+/**
+ * Clé retapée après une connexion par passkey dont les données ne s'ouvraient pas : Env_r est lue
+ * par la session de la passkey et ouverte sur l'appareil (une autre clé : cle_autre_compte). Pas de
+ * recup : un seul appareil par compte (13 décembre), la session qu'elle ouvrirait fermerait celle
+ * de la passkey, seule à pouvoir poser l'enveloppe. L'enveloppe est réparée par cette session
+ * (liée et récente), qui reste la session gardée ; si aucune enveloppe ne marche après, la clé
+ * reste gardée sur l'appareil (§5.5). Pas d'alerte « Votre clé de récupération a servi »
+ * (COMPTE-14).
+ */
+async function reparerParCle(att: { ouv: api.Ouverture; prf: Bytes | null }, r: Bytes): Promise<Resultat> {
+  let envR: Bytes;
+  try {
+    envR = await api.recupEnveloppe(deps.net, att.ouv.session);
+  } catch (e) {
+    r.fill(0);
+    throw e;
+  }
+  const { aR, kekR, vR } = await recupCle.derivees(r);
+  r.fill(0);
+  aR.fill(0);
+  vR.fill(0);
+  let kCompte: Bytes;
+  try {
+    kCompte = await ouvrirRecup(kekR, att.ouv.h, envR);
+  } catch {
+    throw new Error("cle_autre_compte");
+  } finally {
+    kekR.fill(0);
+  }
+  cleAttendue = null;
+  const res = await reparer({ h: att.ouv.h, kCompte, lien: { credId: att.ouv.credId, prf: att.prf, enveloppes: att.ouv.enveloppes }, poser: (env) => api.passkeysEnveloppe(deps.net, att.ouv.session, env) });
+  att.prf?.fill(0);
+  const cleLocale = res !== "posee" && res !== "deja";
+  if (cleLocale) await garderCle(att.ouv.h, kCompte);
+  try {
+    await garde(() => ouvrirSession({ jeton: att.ouv.session, h: att.ouv.h, kCompte, credId: att.ouv.credId, recupere: false, cleLocale, profil: { blob: att.ouv.blobProfil, gen: att.ouv.genProfil }, prive: { blob: att.ouv.blobPrive, gen: att.ouv.genPrive } }));
+  } catch (e) {
+    kCompte.fill(0);
+    throw e;
+  }
+  await nommerSession(ouverte!);
   void noterCleVerifiee({ differe: false }).catch(() => undefined);
   return res;
 }

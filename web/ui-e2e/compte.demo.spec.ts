@@ -81,9 +81,10 @@ test.describe("compte de la démo", () => {
     await page.getByRole("banner").getByRole("link", { name: "Se connecter" }).click();
     await expect(page).toHaveURL(/\/account\/sign-in$/);
     const cle = await inscrire(page, demo.url);
-    // Menu du compte au nom du pseudo (4 décembre) : « Paramètres » et « Se déconnecter ».
+    // Menu du compte au nom du pseudo (4 décembre) : « Paramètres » et « Se déconnecter ». Avatar
+    // décoratif à gauche, badge de l'offre après le pseudo (retour du propriétaire du 10 décembre).
     const menu = page.getByRole("banner").locator("[data-nav-account]");
-    await expect(menu).toHaveText(PSEUDO);
+    await expect(menu).toHaveAccessibleName(`${PSEUDO} Basique`);
     await menu.click();
     await expect(page.getByRole("banner").getByRole("link", { name: "Paramètres" })).toBeVisible();
     await expect(page.getByRole("banner").locator("[data-nav-logout]")).toHaveText("Se déconnecter");
