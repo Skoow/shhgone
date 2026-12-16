@@ -47,7 +47,7 @@ serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = "1"
 # Texte du salon : graphèmes (UAX #29). unicode-normalization 0.1.26 est déjà dans l'arbre via
 # shhdrop-core. Version publiée le 1er juin 2026.
-unicode-segmentation = "=1.13.3"
+unicode-segmentation = "=1.14.0"
 unicode-normalization = { version = "=0.1.26", default-features = false }
 postcard = { version = "=1.2.0", default-features = false, features = ["alloc"] }
 # Nonces des trames et identifiants des messages : aléa du système (déjà dans l'arbre via OpenMLS,
