@@ -398,3 +398,9 @@ ou les utilisateurs contre le spam.
   jamais (décision du propriétaire, en connaissance de cause).
 - **Vocaux** : on ne peut pas les télécharger (aucun enregistrement hors de l'app) ; ils s'écoutent dans l'app et
   suivent le minuteur de la conversation.
+- **Pas de décalage dans le temps** des requêtes (création de conversation, premier envoi) : risque de retards et de
+  bugs, option que personne ne demande. La limite est écrite au §11 de la conception (le serveur pourrait rapprocher
+  par l'heure une session et une conversation).
+- **Récolte des pseudos** : pas un risque (aucun mot de passe à trouver) ; 60 suggestions par recherche.
+- **Lien d'invitation d'un salon** : gardé chiffré dans l'onglet (plus jamais lisible sur le disque).
+- **Fichiers** : effacés au plus tard 24 h après le dépôt si le destinataire ne revient jamais (confirmé).
