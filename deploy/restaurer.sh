@@ -12,8 +12,8 @@
 #   restaurer.sh installer [--remplacer] <sauvegarde.age> <identité age> <dossier de données>
 #       Sur la machine, SERVEUR ARRÊTÉ : déchiffre dans le dossier de données lui-même (le clair
 #       ne quitte pas le volume chiffré), vérifie, efface de nouveau les comptes supprimés depuis
-#       la copie (liste <dossier>/../comptes-supprimes/liste tenue par sauvegarder.sh, si elle
-#       existe), efface les sessions de la copie (chacun se reconnecte : une session fermée
+#       la copie (liste <dossier>/../comptes-supprimes/liste tenue par sauvegarder.sh, ou refaite
+#       depuis les objets supprimes-*.txt du stockage, README §12.5 ; si elle existe), efface les sessions de la copie (chacun se reconnecte : une session fermée
 #       depuis la sauvegarde ne revient pas), puis installe <dossier>/comptes.db
 #       (propriétaire du dossier, 0600). Refus si un processus a encore la base ouverte. Une
 #       base présente n'est remplacée qu'avec --remplacer : elle est alors gardée à côté
@@ -21,9 +21,9 @@
 #       compte de contrôle reconnecté. Un -wal ou un -shm orphelin est mis de côté aussi :
 #       SQLite l'appliquerait à la base restaurée.
 #
-# Règles (README §12) : de préférence la sauvegarde la PLUS RÉCENTE ; une plus ancienne (après
-# une compromission) ne fait pas revenir les comptes supprimés depuis tant que la liste des
-# comptes supprimés est là (même volume) ; les pass payés de ces comptes, eux, ne sont pas
+# Règles (README §12) : de préférence la sauvegarde la PLUS RÉCENTE ; ni elle ni une plus
+# ancienne (après une compromission) ne fait revenir un compte supprimé depuis, grâce à la liste
+# des comptes supprimés (sur le volume, et au stockage : D42-114) ; les pass payés de ces comptes, eux, ne sont pas
 # révoqués de nouveau dans paiements.db (README §12.5) ; sans la même clé du serveur (K_serveur, copie hors ligne), les comptes restent
 # utilisables mais l'unicité des pseudos est perdue (README §12.2). L'identité age peut être
 # protégée par une phrase (age la demande).
@@ -83,7 +83,7 @@ dechiffrer() {
 }
 
 # rejouer_supprimes <clair> <liste> : les comptes de la liste (« date h », écrite par
-# sauvegarder.sh) encore présents dans la copie sont effacés, avec leurs passkeys, enveloppes,
+# sauvegarder.sh, ou objets supprimes-*.txt du stockage mis bout à bout) encore présents dans la copie sont effacés, avec leurs passkeys, enveloppes,
 # sessions et liens de pass (clés étrangères en cascade, pages écrasées). Les h sont tirés au
 # hasard et jamais réutilisés : toute la liste est rejouée. Liste absente : rien à refaire.
 rejouer_supprimes() {

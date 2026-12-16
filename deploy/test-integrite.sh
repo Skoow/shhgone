@@ -611,6 +611,12 @@ grep -q '^UsePAM yes' "$s/etc/ssh/sshd_config" || ko "surv1 : configuration de s
 grep -q 'try-reload-or-restart ssh.service' "$w/systemctl.log" || ko "surv1 : sshd non rechargé"
 grep -qxF "ExecStart=$depot/deploy/integrite.sh verifier" "$s/etc/systemd/system/shhdrop-integrite.service" || ko "surv1 : unité d'intégrité (chemin)"
 grep -q 'enable --now shhdrop-integrite.timer' "$w/systemctl.log" || ko "surv1 : minuteur d'intégrité non activé"
+[ -e "$s/etc/systemd/system/shhdrop-supprimes.timer" ] && ko "surv1 : envoi des comptes supprimés posé sans sauvegarde"
+# Sauvegarde installée : l'envoi des comptes supprimés est posé et activé avec elle (D42-114).
+: >"$s/etc/systemd/system/shhdrop-sauvegarde.timer"
+surv surv1b || ko "surv1b : code ($(cat "$w/surv1b.err"))"
+grep -qxF "ExecStart=$depot/deploy/sauvegarder.sh supprimes" "$s/etc/systemd/system/shhdrop-supprimes.service" || ko "surv1b : unité d'envoi des comptes supprimés (chemin)"
+grep -q 'enable --now shhdrop-supprimes.timer' "$w/systemctl.log" || ko "surv1b : minuteur d'envoi des comptes supprimés non activé"
 # Deuxième passage : rien ne change (PAM identique, aucune unité réécrite).
 cp "$s/etc/pam.d/sshd" "$w/pam1"
 : >"$w/systemctl.log"

@@ -302,7 +302,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 		}
 	}
 	cs, err := compte.NewService(compte.Config{DB: cdb, Cles: cles, Limites: limits.New(now), Now: now,
-		Max: max(1, cfg.ComptesMax), RevoquerPass: revoquerPass,
+		Max: max(1, cfg.ComptesMax), RevoquerPass: revoquerPass, Supprimes: filepath.Join(dir, compte.DossierSupprimes),
 		FermerSalons: func(h [16]byte) (int, error) {
 			if err := store.RequireCurrent(svc.DB); err != nil {
 				return 0, err

@@ -2,8 +2,11 @@ package compte
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -32,6 +35,15 @@ func TestSuppressionEfface(t *testing.T) {
 		&vr, &envr, &pe, &bp, &bv)
 	b.db.QueryRow(`SELECT cred_id, cle_pub FROM passkeys WHERE h=?`, h[:]).Scan(&cred, &pub)
 	b.db.QueryRow(`SELECT env FROM enveloppes WHERE cred_id=?`, cred).Scan(&env)
+	// Entrée d'annuaire, KeyPackage, demande de contact et lien de pass : partent avec le compte.
+	boite, kp := alea32(), bytes.Repeat([]byte{0xd7}, KPTailleMin)
+	if _, err := b.db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour) VALUES(?,?,?,?,?,0);
+		INSERT INTO kp(h, n, kp, dernier_recours) VALUES(?1, 0, ?6, 1);
+		INSERT INTO demandes(boite, n, jour, blob) VALUES(?5, 1, 0, ?7);
+		INSERT INTO comptes_pass(q, h) VALUES(?8, ?1)`, h[:], make([]byte, 32), make([]byte, 1216), make([]byte, 64),
+		boite[:16], kp, make([]byte, TailleDemande), make([]byte, 32)); err != nil {
+		t.Fatal(err)
+	}
 	b.clk.Add(5 * time.Minute)
 	if _, err := b.s.Supprimer(b.session(t, j)); !errors.Is(err, ErrRecent) {
 		t.Fatal("non récente :", err)
@@ -41,13 +53,26 @@ func TestSuppressionEfface(t *testing.T) {
 	if err != nil || n != 2 || len(fermes) != 2 || fermes[0] != h || fermes[1] != h {
 		t.Fatal(n, err, fermes)
 	}
-	for _, table := range []string{"comptes", "sessions", "passkeys"} {
+	// Aucune ligne du compte dans aucune table (celles qui ont une colonne h, et les tables qui en
+	// dépendent : enveloppes par la passkey, demandes par la boîte).
+	for _, table := range lignes(t, b.db, `SELECT name FROM sqlite_schema WHERE type='table'`) {
 		var k int
-		b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE h=?`, h[:]).Scan(&k)
+		switch {
+		case slices.Contains(lignes(t, b.db, `SELECT name FROM pragma_table_info('`+table+`')`), "h"):
+			b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE h=?`, h[:]).Scan(&k)
+		case table == "enveloppes":
+			b.db.QueryRow(`SELECT count(*) FROM enveloppes WHERE cred_id=?`, cred).Scan(&k)
+		case table == "demandes":
+			b.db.QueryRow(`SELECT count(*) FROM demandes WHERE boite=?`, boite[:16]).Scan(&k)
+		}
 		if k != 0 {
 			t.Errorf("%s : %d lignes gardées", table, k)
 		}
 	}
+	if b.nComptes(t) != 1 {
+		t.Fatal("l'autre compte effacé")
+	}
+	b.exigerNote(t, h)
 	if _, err := b.s.Session(j); !errors.Is(err, ErrSession) {
 		t.Fatal(err)
 	}
@@ -58,7 +83,7 @@ func TestSuppressionEfface(t *testing.T) {
 	b.db.Close()
 	f := b.fichiers(t)
 	for nom, v := range map[string][]byte{"h": h[:], "v_r": vr, "env_r": envr, "p_empreinte": pe, "cred_id": cred,
-		"cle_pub": pub, "env": env, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045]} {
+		"cle_pub": pub, "env": env, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045], "boite": boite[:16], "kp": kp[:64]} {
 		if bytes.Contains(f, v) {
 			t.Errorf("%s encore dans les fichiers", nom)
 		}
@@ -112,6 +137,43 @@ func TestInactifs13Mois(t *testing.T) {
 	// Sessions échues (celles de 2026) effacées ; reste la session simple de décembre 2027.
 	if ns := b.nSessions(t); ns != 1 {
 		t.Fatal(ns, "sessions échues gardées")
+	}
+	b.exigerNote(t, h)
+	if notes := b.notes(t); len(notes) != 1 {
+		t.Fatal("file :", notes)
+	}
+}
+
+// File des comptes effacés (README §12.4) : un fichier vide, 0600, nommé par h, dans un dossier
+// 0700 ; file impossible à écrire : rien n'est effacé, rien n'est noté, on peut réessayer.
+func TestFileSupprimes(t *testing.T) {
+	b := nouveauBanc(t)
+	h, j, _ := b.inscrire(t, "lea")
+	if err := os.WriteFile(b.s.supprimes, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Supprimer(b.session(t, j)); err == nil || b.nComptes(t) != 1 {
+		t.Fatal("effacé sans être noté :", err)
+	}
+	os.Remove(b.s.supprimes)
+	if _, err := b.s.Supprimer(b.session(t, j)); err != nil || b.nComptes(t) != 0 {
+		t.Fatal(err)
+	}
+	b.exigerNote(t, h)
+	d, _ := os.Stat(b.s.supprimes)
+	f, _ := os.Stat(filepath.Join(b.s.supprimes, hex.EncodeToString(h[:])))
+	if d.Mode().Perm() != 0o700 || f.Mode().Perm() != 0o600 || f.Size() != 0 {
+		t.Fatal(d.Mode(), f.Mode(), f.Size())
+	}
+	// Sans dossier configuré (tests, ligne de commande sans base) : rien n'est noté.
+	h2, j2, _ := b.inscrire(t, "leo")
+	b.s.supprimes = ""
+	if _, err := b.s.Supprimer(b.session(t, j2)); err != nil {
+		t.Fatal(err)
+	}
+	b.s.supprimes = filepath.Join(filepath.Dir(b.chemin), DossierSupprimes)
+	if notes := b.notes(t); len(notes) != 1 || slices.Contains(notes, hex.EncodeToString(h2[:])) {
+		t.Fatal(notes)
 	}
 }
 

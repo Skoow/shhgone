@@ -1,0 +1,32 @@
+# Envoi de la file des comptes supprimés au stockage des sauvegardes (deploy/sauvegarder.sh
+# supprimes ; README §12.4). Posé et activé par deploy/installer-surveillance.sh, à chaque
+# deploy.sh, quand la sauvegarde quotidienne (shhdrop-sauvegarde.timer) est installée.
+# Sortie : journald, en mémoire ; elle ne contient que le nombre de comptes envoyés, ou la raison
+# d'un refus.
+[Unit]
+Description=Envoi des comptes supprimés au stockage des sauvegardes (Shhgone)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/shhdrop/deploy/sauvegarder.sh supprimes
+UMask=0077
+# Mêmes droits que la sauvegarde (shhdrop-sauvegarde.service) : root, lit la file du serveur et le
+# fichier d'accès au stockage, écrit la liste locale.
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_SETUID CAP_SETGID
+TimeoutStartSec=15min

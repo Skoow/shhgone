@@ -7,7 +7,8 @@
 #      est là, est masqué (il couvrirait tout /etc avec sa propre base : doublon bruyant) ;
 #   2. unités systemd de deploy/systemd : alerte (toutes les 15 min), purge du journal (tous les
 #      quarts d'heure), intégrité (chaque nuit), actions du tableau de bord (chaque minute,
-#      D42-72), surveillance des pièges (service activé ; lancé seulement si la liste
+#      D42-72), envoi des comptes supprimés (chaque minute, si la sauvegarde est installée,
+#      D42-114), surveillance des pièges (service activé ; lancé seulement si la liste
 #      /etc/shhdrop/pieges existe, relancé si son unité change ; paquet inotify-tools), avec le
 #      chemin de cette copie du dépôt ;
 #   3. alerte à chaque connexion SSH : ligne pam_exec « optional » dans /etc/pam.d/sshd, et
@@ -69,13 +70,18 @@ for u in dailyaidecheck.timer dailyaidecheck.service; do
 	fi
 done
 
-# 2. Unités systemd (chemin de cette copie du dépôt).
+# 2. Unités systemd (chemin de cette copie du dépôt) ; envoi des comptes supprimés seulement là où
+# la sauvegarde quotidienne est installée (README §12.4).
 recharger=0
 pieges_change=0
 actives=()
-for u in shhdrop-alerte.service shhdrop-alerte.timer shhdrop-journal.service shhdrop-journal.timer \
-	shhdrop-integrite.service shhdrop-integrite.timer shhdrop-action.service shhdrop-action.timer \
-	shhdrop-pieges.service; do
+unites=(shhdrop-alerte.service shhdrop-alerte.timer shhdrop-journal.service shhdrop-journal.timer
+	shhdrop-integrite.service shhdrop-integrite.timer shhdrop-action.service shhdrop-action.timer
+	shhdrop-pieges.service)
+if [ -e "$r/etc/systemd/system/shhdrop-sauvegarde.timer" ]; then
+	unites+=(shhdrop-supprimes.service shhdrop-supprimes.timer)
+fi
+for u in "${unites[@]}"; do
 	neuf=$(sed "s#/opt/shhdrop/#$depot/#g" "$here/systemd/$u") || {
 		pb "deploy/systemd/$u illisible"
 		continue

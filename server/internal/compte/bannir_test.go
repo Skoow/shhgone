@@ -103,6 +103,7 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	if r.SalonsFermes != 3 || len(passes) != 2 || passes[0] != h || passes[1] != h {
 		t.Fatalf("%+v %v", r, passes)
 	}
+	b.exigerNote(t, h)
 	auj := b.aujourdhui()
 	if r.Vue.Debut != dateJour(auj) || r.Vue.Motif != 6 || r.Vue.SalonsFermes != 3 || r.Vue.ID == "" {
 		t.Fatalf("%+v", r.Vue)

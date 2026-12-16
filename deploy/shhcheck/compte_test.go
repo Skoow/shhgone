@@ -3,13 +3,13 @@ package main
 // Compte de test pour deploy/test-restauration.sh : une inscription complète par passkey
 // (authentificateur ES256 joué ici, bibliothèque standard seulement) puis, après sauvegarde,
 // effacement et restauration de comptes.db, une connexion par la même passkey et une
-// récupération par la même clé. Lancé par le script, qui démarre le
+// récupération par la même clé ; enfin la suppression du compte (POST /api/account/delete). Lancé par le script, qui démarre le
 // vrai serveur (SHH_COMPTES=1, origine http://localhost:<port>) et pose les variables
 // ci-dessous ; sans elles, le test est sauté.
 //
 //	SHH_COMPTE_URL      http://127.0.0.1:port du serveur Go (sans proxy)
 //	SHH_COMPTE_ORIGINE  SHH_ORIGIN du serveur (origine WebAuthn, http://localhost:port)
-//	SHH_COMPTE_ETAPE    inscrire | connecter
+//	SHH_COMPTE_ETAPE    inscrire | connecter | supprimer
 //	SHH_COMPTE_ETAT     fichier JSON où l'étape « inscrire » range ce qu'il faut pour se reconnecter
 //
 // Le serveur n'ouvre ni les enveloppes ni les coffres : ils sont aléatoires, à la forme exacte.
@@ -50,6 +50,12 @@ type etatCompte struct {
 
 func appel(t *testing.T, url, chemin string, corps, sortie any) int {
 	t.Helper()
+	return appelSession(t, url, chemin, "", corps, sortie)
+}
+
+// appelSession : appel avec l'en-tête de session X-Shh-Session (vide : sans).
+func appelSession(t *testing.T, url, chemin, session string, corps, sortie any) int {
+	t.Helper()
 	var r io.Reader
 	if corps != nil {
 		j, _ := json.Marshal(corps)
@@ -65,6 +71,9 @@ func appel(t *testing.T, url, chemin string, corps, sortie any) int {
 	}
 	if corps != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if session != "" {
+		req.Header.Set("X-Shh-Session", session)
 	}
 	c := &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{Proxy: nil}}
 	resp, err := c.Do(req)
@@ -171,7 +180,15 @@ func TestCompteRestauration(t *testing.T) {
 	case "inscrire":
 		inscrire(t, url, origine, fichier)
 	case "connecter":
-		connecter(t, url, origine, fichier)
+		e := lireEtat(t, fichier)
+		seConnecter(t, url, origine, e)
+		recuperer(t, url, e)
+	case "supprimer":
+		// Session neuve, donc récente : la suppression est permise sans autre geste.
+		s := seConnecter(t, url, origine, lireEtat(t, fichier))
+		if st := appelSession(t, url, "/api/account/delete", s, map[string]any{}, nil); st != http.StatusOK {
+			t.Fatalf("suppression : %d", st)
+		}
 	default:
 		t.Fatalf("SHH_COMPTE_ETAPE %q", etape)
 	}
@@ -245,9 +262,7 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 	}
 }
 
-// connecter : connexion par la passkey de test (signature ES256), puis récupération par A_r :
-// mêmes h, enveloppe et coffre de profil qu'à l'inscription.
-func connecter(t *testing.T, url, origine, fichier string) {
+func lireEtat(t *testing.T, fichier string) etatCompte {
 	j, err := os.ReadFile(fichier)
 	if err != nil {
 		t.Fatal(err)
@@ -256,6 +271,12 @@ func connecter(t *testing.T, url, origine, fichier string) {
 	if err := json.Unmarshal(j, &e); err != nil {
 		t.Fatal(err)
 	}
+	return e
+}
+
+// seConnecter : connexion par la passkey de test (signature ES256) : mêmes h, enveloppe et coffre
+// de profil qu'à l'inscription ; rend la session.
+func seConnecter(t *testing.T, url, origine string, e etatCompte) string {
 	der, _ := b64u.DecodeString(e.Cle)
 	cle, err := x509.ParsePKCS8PrivateKey(der)
 	if err != nil {
@@ -304,6 +325,11 @@ func connecter(t *testing.T, url, origine, fichier string) {
 		hex.EncodeToString(s[:]) != e.ProfilHash || o.GenProfil != 1 {
 		t.Fatal("compte restauré différent du compte créé (h, passkey, enveloppe ou coffre de profil)")
 	}
+	return o.Session
+}
+
+// recuperer : récupération par A_r : même h.
+func recuperer(t *testing.T, url string, e etatCompte) {
 	var r struct {
 		H string `json:"h"`
 	}

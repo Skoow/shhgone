@@ -1136,11 +1136,13 @@ Mise en place, une fois :
    systemctl start shhdrop-sauvegarde.service && journalctl -u shhdrop-sauvegarde.service -n 5   # « sauvegarde envoyée : … »
    ```
 
+   Le `deploy.sh` suivant pose et active de lui-même l'envoi des comptes supprimés (`shhdrop-supprimes.timer`, paragraphe « Comptes supprimés » plus bas) : rien d'autre à faire.
+
 À savoir : le volume doit avoir deux fois la taille de `comptes.db` de libre (clair puis chiffré, un instant) ; au pire 10 000 comptes × deux coffres de 256 Kio ≈ 5 Go, soit jusqu'à 150 Go chez le fournisseur de stockage pour 30 copies. Une sauvegarde ratée se voit dans `systemctl status shhdrop-sauvegarde.service` et, après 26 h sans réussite, par l'alerte (§4, « Surveillance » : `sauvegarder.sh` écrit l'heure de sa dernière réussite dans `/var/lib/shhdrop-sauvegarde/ok`) ; vérifier aussi chaque semaine qu'un objet du jour est arrivé (accès en lecture). Machine redémarrée : rien n'est sauvegardé tant que le volume n'est pas déverrouillé (refus du script).
 
-**Ce que voit le fournisseur de stockage** : la taille de chaque copie et l'heure d'envoi (conception S79), jamais le contenu. **Effet sur le droit à l'effacement** : un compte supprimé reste dans les copies jusqu'à 30 jours (dit dans la page Confidentialité, conception §21.13), mais une restauration ne le fait pas revenir (paragraphe suivant).
+**Ce que voit le fournisseur de stockage** : la taille de chaque copie et l'heure d'envoi (conception S79), jamais le contenu ; pour les comptes supprimés, leur nombre, l'heure à la minute près et leurs identifiants `h` (tirés au hasard, sans lien avec un pseudo : sans les copies chiffrées, ils ne disent rien). **Effet sur le droit à l'effacement** : un compte supprimé est effacé du serveur tout de suite ; il reste, chiffré, dans les copies jusqu'à 30 jours (dit dans la page Confidentialité, conception §21.13), mais une restauration ne le fait jamais revenir (paragraphe suivant).
 
-**Comptes supprimés depuis la copie** (D42-110) : après chaque envoi de `comptes.db`, `sauvegarder.sh` compare les identifiants `h` des comptes de la copie (tirés au hasard par le serveur, jamais réutilisés, sans lien avec un pseudo) à ceux de la copie précédente, et ajoute ceux qui ont disparu (suppression par la personne, effacement après inactivité, bannissement), avec la date de la copie, à `/srv/shhdrop/comptes-supprimes/liste` (root 0600, sur le volume chiffré, **hors de toute sauvegarde**, jamais vu par le serveur). Les lignes de plus de 31 jours sont retirées (la plus vieille copie a 30 jours). `presents`, à côté, garde les `h` de la dernière copie. Rien à faire : `restaurer.sh installer` lit cette liste et efface de nouveau ces comptes de la copie restaurée (§12.5).
+**Comptes supprimés** (D42-114, remplace la comparaison des copies de D42-110) : à chaque compte qu'il efface (suppression par la personne, bannissement, effacement après inactivité), le serveur écrit, dans la même transaction, un fichier vide nommé par l'identifiant `h` du compte (16 octets tirés au hasard, jamais réutilisés, sans lien avec un pseudo) dans `/srv/shhdrop/data/supprimes/` (compte 65532, 0700) : rien d'autre, ni pseudo ni adresse IP. Chaque minute, `sauvegarder.sh supprimes` (minuteur `shhdrop-supprimes.timer`, posé par `deploy.sh` dès que la sauvegarde est installée) envoie ces `h`, datés de l'envoi, en un objet texte `supprimes-AAAA-MM-JJTHHMMSSZ-<8 premiers chiffres du premier h>.txt`, **au même stockage, par le même accès en écriture seule**, sous le même `SHH_SAUVEGARDE_URL` : la même règle de cycle de vie les efface après 30 jours, comme les copies. Il les ajoute ensuite à `/srv/shhdrop/comptes-supprimes/liste` (root 0600, sur le volume chiffré, **hors de toute sauvegarde**) et les retire de la file. Un envoi raté laisse la file intacte : le passage suivant la reprend ; la sauvegarde quotidienne vide aussi la file et **échoue si l'envoi échoue** (alerte après 26 h). La sauvegarde quotidienne retire de la liste locale les lignes de plus de 31 jours. Rien à faire : `restaurer.sh installer` lit cette liste et efface de nouveau ces comptes de la copie restaurée (§12.5).
 
 ### 12.5 Restauration
 
@@ -1165,16 +1167,21 @@ deploy/restaurer.sh verifier paiements-<date>.db.age sauvegarde.cle # « intégr
    deploy/deploy.sh "$(cat deploy/.release)"
    ```
 
-   Pour `comptes.db`, la commande efface d'abord de la copie les comptes supprimés depuis (liste `comptes-supprimes/liste`, §12.4) et le dit : « comptes supprimés depuis la sauvegarde, effacés de nouveau : N » (passkeys, enveloppes, sessions et liens de pass partent avec). Liste absente (volume perdu) : « pas de liste », rien n'est effacé ; liste mal formée ou pas en root 0600 : refus, rien n'est installé.
+   Pour `comptes.db`, la commande efface d'abord de la copie les comptes supprimés depuis (liste `comptes-supprimes/liste`, §12.4) et le dit : « comptes supprimés depuis la sauvegarde, effacés de nouveau : N » (passkeys, enveloppes, sessions, entrée d'annuaire et liens de pass partent avec). Liste mal formée ou pas en root 0600 : refus, rien n'est installé. Liste absente : « pas de liste », rien n'est effacé ; c'est pourquoi, **volume perdu ou après une compromission**, on la refait **avant** `installer` depuis le stockage seul (accès en lecture : télécharger tous les objets `supprimes-*.txt` à côté de la copie) :
+
+   ```sh
+   install -d -m 0700 /srv/shhdrop/comptes-supprimes
+   (umask 077 && cat supprimes-*.txt > /srv/shhdrop/comptes-supprimes/liste)
+   ```
 
    La même commande restaure `paiements-<date>.db.age` (la base est reconnue à ses tables et installée sous `paiements.db`). Le clair est déchiffré dans le dossier de données lui-même (volume chiffré), vérifié (`integrity_check`, tables), installé (compte 65532, 0600). `--remplacer` garde l'ancienne base à côté (`comptes.db.avant-restauration`, avec son `-wal`) : l'effacer une fois un compte de contrôle reconnecté.
 4. Se connecter avec un compte de contrôle (sa passkey).
 
 Règles et effets :
 
-- **de préférence la plus récente**. **Après une compromission** (§6, point 5), la plus récente a pu être falsifiée ; on reprend la dernière d'avant la date d'entrée (jusqu'à 30 jours en arrière). Les comptes supprimés depuis ne reviennent pas tant que la liste des comptes supprimés est là (même volume, §12.4) ; sans elle (volume perdu), ils reviennent : à écrire au registre des violations et à dire dans l'avis du site. Limites de la liste :
-  - un compte supprimé **depuis la dernière copie** (moins de 24 h) n'y est pas encore : il revient, comme avant ;
-  - **après une compromission**, l'intrus a pu modifier la liste (en retirer : des comptes supprimés reviennent ; en ajouter : des comptes effacés à tort) : la comparer à la liste tirée de deux copies d'avant l'entrée, au besoin, et le noter au registre de l'incident ;
+- **de préférence la plus récente**. **Après une compromission** (§6, point 5), la plus récente a pu être falsifiée ; on reprend la dernière d'avant la date d'entrée (jusqu'à 30 jours en arrière). Les comptes supprimés depuis ne reviennent pas : la liste des comptes supprimés est sur le volume et au stockage (§12.4). Limites de la liste :
+  - un compte supprimé **dans la minute** qui précède la perte du serveur (file pas encore envoyée, ou stockage injoignable depuis) n'est que dans la file du volume : volume perdu, il revient ; à écrire au registre des violations et à dire dans l'avis du site ;
+  - **après une compromission**, l'intrus a pu modifier la liste locale : on la refait depuis le stockage (ci-dessus), où l'accès en écriture seule ne permet ni de lire, ni d'effacer, ni d'écraser (versions) ; il a pu en revanche y **ajouter** des objets `supprimes-*.txt` (des comptes effacés à tort à la restauration) : ceux déposés après la date d'entrée sont à écarter, et c'est à noter au registre de l'incident ;
   - **les pass payés de ces comptes ne sont pas révoqués de nouveau** dans `paiements.db` (la révocation est faite par le serveur, pas par le script) : la commande en donne le nombre (« attention : N pass payé(s) ») ; ces pass redeviennent utilisables, détachés de tout compte. Aucun moyen de les révoquer de nouveau pour l'instant (il faut une commande du serveur, pas encore écrite) ;
 - **toutes les sessions sont effacées** à la restauration : chacun se reconnecte (une session fermée depuis la sauvegarde, après un vol par exemple, ne revient pas) ;
 - **ce qui a changé depuis la sauvegarde est perdu** (24 h au plus) :
@@ -1182,7 +1189,7 @@ Règles et effets :
   - **une clé de récupération renouvelée revient à l'ancienne** ;
   - une passkey ajoutée disparaît ;
   - un compte créé disparaît ;
-  - un compte supprimé depuis la dernière copie revient (ceux d'avant sont effacés de nouveau, voir plus haut) ;
+  - un compte supprimé depuis ne revient pas (effacé de nouveau, voir plus haut) ;
   - un bannissement posé depuis disparaît.
 
   Aucun moyen de prévenir les personnes : le serveur n'a aucune adresse. L'avis sur le site (§6) leur demande de vérifier leurs passkeys et, au besoin, de retirer de nouveau une passkey et de renouveler leur clé de récupération. À noter dans le registre de l'incident ; un bannissement se repose depuis le tableau de bord ;

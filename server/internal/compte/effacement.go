@@ -2,7 +2,11 @@ package compte
 
 import (
 	"database/sql"
+	"encoding/hex"
 	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -13,7 +17,9 @@ import (
 // d'abord les salons créés par le compte (crochet du salon ; un échec arrête tout, le
 // compte reste et la personne peut réessayer ; une seconde passe suit l'effacement), puis efface
 // dans une transaction la ligne du compte (empreinte du pseudo, v_r, Env_r, deux coffres), ses
-// passkeys (clés publiques, enveloppes) et ses sessions (cascade) ; WAL vidé ensuite. Les partages créés sont détruits
+// passkeys (clés publiques, enveloppes), ses sessions, son entrée d'annuaire, ses KeyPackages, ses
+// demandes de contact et ses liens de pass (cascade), et le note dans la file des comptes effacés
+// (noter) ; WAL vidé ensuite. Rien n'attend et rien ne se défait. Les partages créés sont détruits
 // par l'appareil avant cet appel (§21.12) : le serveur ne sait pas lesquels viennent du compte.
 // Rend le nombre de salons fermés.
 func (s *Service) Supprimer(c Courante) (int, error) {
@@ -41,15 +47,19 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 		return 0, err
 	}
 	var fermees [][32]byte
+	var note bool
 	err := s.tx(func(tx *sql.Tx) error {
 		var err error
 		if fermees, err = fermerSessionsTx(tx, c.H, nil); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`DELETE FROM comptes WHERE h=?`, c.H[:])
+		note, err = s.effacerTx(tx, c.H)
 		return err
 	})
 	if err != nil {
+		if note {
+			s.retirer([][16]byte{c.H})
+		}
 		return 0, err
 	}
 	// Seconde passe, le compte effacé : une création commencée avant (palier lu, compte encore
@@ -75,29 +85,89 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 const moisInactif = 14
 
 // Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois (et leurs
-// passkeys et sessions, par cascade), sessions échues, demandes de contact déposées depuis
-// DemandesJours jours ; WAL vidé ensuite. Les bannissements
-// n'échoient plus (définitifs, D42-60). Rend
-// le nombre de comptes effacés (aucun identifiant n'en sort).
+// passkeys et sessions, par cascade ; notés dans la file des comptes effacés), sessions échues,
+// demandes de contact déposées depuis DemandesJours jours ; WAL vidé ensuite. Les bannissements
+// n'échoient plus (définitifs, D42-60). Rend le nombre de comptes effacés (aucun identifiant n'en
+// sort).
 func (s *Service) Effacer(now time.Time) (int, error) {
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
-	var n int64
+	var hs [][16]byte
 	err := s.tx(func(tx *sql.Tx) error {
-		r, err := tx.Exec(`DELETE FROM comptes WHERE vu_mois<=?`, seuil)
+		rows, err := tx.Query(`DELETE FROM comptes WHERE vu_mois<=? RETURNING h`, seuil)
 		if err != nil {
 			return err
 		}
-		n, _ = r.RowsAffected()
+		for rows.Next() {
+			var h []byte
+			if err := rows.Scan(&h); err != nil {
+				rows.Close()
+				return err
+			}
+			hs = append(hs, [16]byte(h))
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
 		if _, err = tx.Exec(`DELETE FROM sessions WHERE expire_jour<=?`, now.Unix()); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`DELETE FROM demandes WHERE jour<=?`, jourDe(now)-DemandesJours*jourS)
-		return err
+		if _, err = tx.Exec(`DELETE FROM demandes WHERE jour<=?`, jourDe(now)-DemandesJours*jourS); err != nil {
+			return err
+		}
+		return s.noter(hs)
 	})
 	if err != nil {
+		s.retirer(hs)
 		return 0, err
 	}
 	s.vider()
-	s.cpt.effaces.Store(n)
-	return int(n), nil
+	s.cpt.effaces.Store(int64(len(hs)))
+	return len(hs), nil
+}
+
+// noter : file des comptes effacés (Config.Supprimes), dans la transaction qui les efface : un
+// fichier vide par compte, nommé par son h en hexadécimal (16 octets tirés au hasard, jamais
+// réutilisés, sans lien avec le pseudo), rendu durable avant la validation. deploy/sauvegarder.sh
+// les envoie au stockage des sauvegardes, pour qu'une copie plus ancienne restaurée les efface
+// de nouveau (README §12.5). Un échec annule l'effacement ; une validation ratée retire les
+// fichiers (retirer) : la file ne nomme jamais un compte encore là.
+func (s *Service) noter(hs [][16]byte) error {
+	if s.supprimes == "" || len(hs) == 0 {
+		return nil
+	}
+	if err := os.Mkdir(s.supprimes, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	for _, h := range hs {
+		if err := os.WriteFile(filepath.Join(s.supprimes, hex.EncodeToString(h[:])), nil, 0o600); err != nil {
+			return err
+		}
+	}
+	d, err := os.Open(s.supprimes)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
+}
+
+// effacerTx : efface le compte h (cascade) et, s'il était là, le note ; rend s'il l'a noté.
+func (s *Service) effacerTx(tx *sql.Tx, h [16]byte) (bool, error) {
+	r, err := tx.Exec(`DELETE FROM comptes WHERE h=?`, h[:])
+	if err != nil {
+		return false, err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	return true, s.noter([][16]byte{h})
+}
+
+func (s *Service) retirer(hs [][16]byte) {
+	if s.supprimes == "" {
+		return
+	}
+	for _, h := range hs {
+		os.Remove(filepath.Join(s.supprimes, hex.EncodeToString(h[:])))
+	}
 }

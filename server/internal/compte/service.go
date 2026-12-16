@@ -58,6 +58,8 @@ type Service struct {
 
 	// cpt : compteurs depuis le démarrage, pour le tableau de bord (agregats.go).
 	cpt compteurs
+	// supprimes : file des comptes effacés (Config.Supprimes).
+	supprimes string
 }
 
 // Config : base ouverte par OuvrirBase, sous-clé de K_serveur, limites (le même limiteur que
@@ -88,7 +90,15 @@ type Config struct {
 	// OffreDuPass (D42-86, SHH_PAIEMENT=1) : offre valable d'un pass par son empreinte et jour
 	// UTC de sa prochaine remise à neuf mensuelle (paiement.Service.OffreActive) ; (0, 0) sinon.
 	OffreDuPass func(q [32]byte) (int, int64, error)
+	// Supprimes : dossier de la file des comptes effacés (SHH_DATA_DIR/supprimes), relevée et
+	// envoyée au stockage des sauvegardes par deploy/sauvegarder.sh (README §12.4) ; vide : rien
+	// n'est noté (tests).
+	Supprimes string
 }
+
+// DossierSupprimes : nom du dossier de la file des comptes effacés dans SHH_DATA_DIR (lu par
+// deploy/sauvegarder.sh).
+const DossierSupprimes = "supprimes"
 
 // ComptesJourDefaut : plafond global de comptes créés par jour (conception §7.2).
 const ComptesJourDefaut = 500
@@ -106,7 +116,8 @@ func NewService(c Config) (*Service, error) {
 	}
 	s := &Service{db: c.DB, cles: c.Cles, wa: c.Ceremonies, lim: c.Limites, now: c.Now, max: c.Max, jour: c.Jour,
 		fermerSalons: c.FermerSalons, salonsActifs: c.SalonsActifs, salonsVivants: c.SalonsVivants,
-		detruireSalon: c.DetruireSalon, passConnu: c.PassConnu, revoquerPass: c.RevoquerPass, offreDuPass: c.OffreDuPass, refs: map[[16]byte]refSalon{}}
+		detruireSalon: c.DetruireSalon, passConnu: c.PassConnu, revoquerPass: c.RevoquerPass, offreDuPass: c.OffreDuPass, refs: map[[16]byte]refSalon{},
+		supprimes: c.Supprimes}
 	s.et.m = map[[32]byte]*etape{}
 	s.et.parBloc = map[string]int{}
 	s.act.m, s.act.debut = map[[32]byte]activite{}, c.Now()

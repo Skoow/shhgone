@@ -1147,7 +1147,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
           "Sur cet appareil, vous restez connecté jusqu'à « Se déconnecter », qui efface tout ce que le compte y garde.",
           "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo.",
           "Bannissement : définitif ; nous gardons sa date, sa catégorie et des codes à sens unique du pseudo exact et des passkeys, pour empêcher leur retour.",
-          "Copies de sécurité : un compte supprimé peut y rester 30 jours au plus.",
+          "Copies de sécurité : un compte supprimé peut y rester, chiffré, 30 jours au plus ; il n'en revient jamais.",
         ],
       }),
       {
@@ -1222,7 +1222,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
           "On this device, you stay signed in until “Sign out”, which erases everything the account keeps there.",
           "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname.",
           "Bans: permanent; we keep the date, the category and one-way codes of the exact nickname and of the passkeys, to prevent their return.",
-          "Safety copies: a deleted account can stay in them for 30 days at most.",
+          "Safety copies: a deleted account can stay in them, encrypted, for 30 days at most; it never comes back from them.",
         ],
       }),
       {

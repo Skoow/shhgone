@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -63,7 +64,8 @@ func nouveauBanc(t testing.TB) *banc {
 // relancer : un nouveau Service sur la même base (redémarrage : la mémoire est perdue).
 func (b *banc) relancer(t testing.TB) {
 	t.Helper()
-	s, err := NewService(Config{DB: b.db, Cles: b.cles, Limites: b.lim, Now: b.clk.Now, Max: 100})
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Limites: b.lim, Now: b.clk.Now, Max: 100,
+		Supprimes: filepath.Join(filepath.Dir(b.chemin), DossierSupprimes)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +168,28 @@ func (b *banc) session(t *testing.T, j [32]byte) Courante {
 		t.Fatal(err)
 	}
 	return c
+}
+
+// notes : noms des fichiers de la file des comptes effacés.
+func (b *banc) notes(t *testing.T) []string {
+	t.Helper()
+	e, err := os.ReadDir(b.s.supprimes)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	var n []string
+	for _, f := range e {
+		n = append(n, f.Name())
+	}
+	return n
+}
+
+// exigerNote : le compte h est dans la file des comptes effacés.
+func (b *banc) exigerNote(t *testing.T, h [16]byte) {
+	t.Helper()
+	if !slices.Contains(b.notes(t), hex.EncodeToString(h[:])) {
+		t.Fatal("compte effacé absent de la file")
+	}
 }
 
 func (b *banc) nComptes(t *testing.T) int {

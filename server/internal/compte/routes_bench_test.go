@@ -5,9 +5,12 @@ package compte
 // compte la fait) et la lecture d'un coffre (ouverture du compte sur un appareil). Base SQLite
 // sur le disque du dossier temporaire, comme en service.
 //
-//	go test -run '^$' -bench 'Session|LireCoffre' -benchmem ./internal/compte/
+//	go test -run '^$' -bench 'Session|LireCoffre|Supprimer' -benchmem ./internal/compte/
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
 
 func BenchmarkSession(b *testing.B) {
 	bc := nouveauBanc(b)
@@ -37,5 +40,24 @@ func BenchmarkLireCoffre(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// Suppression du compte (POST /api/account/delete), sans salon ni pass : une inscription par
+// tour, hors du temps mesuré.
+func BenchmarkSupprimer(b *testing.B) {
+	bc := nouveauBanc(b)
+	b.ReportAllocs()
+	for i := range b.N {
+		b.StopTimer()
+		_, tok, _ := bc.inscrire(b, "banc"+strconv.Itoa(i))
+		c, err := bc.s.Session(tok)
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+		if _, err := bc.s.Supprimer(c); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

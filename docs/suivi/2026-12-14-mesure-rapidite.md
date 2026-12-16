@@ -594,3 +594,18 @@ différente à chaque tour) et `BenchmarkInscriptionDebutRefusJour` (connexion �
 
 Début permis : un HMAC et deux entrées de compteur en moins par appel (≈ 1 µs, 1,5 Kio, 20 allocations). Refus du jour :
 chemin inchangé, l'écart est dans le bruit.
+
+### Suppression du compte : note dans la file des comptes supprimés (lot du 16 décembre, tâche 19)
+
+`POST /api/account/delete` (`compte.Service.Supprimer`) écrit en plus, dans la transaction qui efface le compte, un fichier
+vide nommé par son `h` dans `SHH_DATA_DIR/supprimes`, puis rend le dossier durable (`fsync`) avant la validation (D42-114 :
+la liste des comptes supprimés doit survivre à une panne). Banc `BenchmarkSupprimer`, neuf (sans salon ni pass ; une
+inscription par tour, hors du temps mesuré). Même conteneur : `go test ./internal/compte -run '^$' -bench Supprimer
+-benchmem -count 5`, l'ancien code puis le nouveau.
+
+| Banc | Avant ns/op | Après ns/op | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| `Supprimer` | 1 063 115 / 1 074 873 / 886 775 / 942 082 / 964 554 | 1 116 586 / 1 378 510 / 1 410 857 / 1 403 403 / 1 535 798 | 2 500 → 3 070 | 74 → 85 |
+
+≈ 0,4 ms de plus, dues au `fsync` du dossier : accepté (route rare, une fois par compte ; sans lui, une coupure de courant
+pourrait perdre la note d'un compte effacé, qu'une copie restaurée ferait revenir).

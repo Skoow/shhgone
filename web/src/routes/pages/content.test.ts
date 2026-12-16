@@ -519,7 +519,10 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
   test("durées et règles citées : lues dans le code serveur", () => {
     // Bannissement définitif (D42-60) : aucune échéance dans le code, compte effacé, levée à la main.
     expect(lire("server/internal/compte/bannir.go")).not.toMatch(/jusqu_jour|dureesBan/u);
-    expect(lire("server/internal/compte/bannir.go")).toMatch(/DELETE FROM comptes WHERE h=\?/u);
+    expect(lire("server/internal/compte/bannir.go")).toMatch(/s\.effacerTx\(tx, h\)/u);
+    expect(lire("server/internal/compte/effacement.go")).toMatch(/DELETE FROM comptes WHERE h=\?/u);
+    // Copies de sécurité : un compte supprimé n'en revient jamais (D42-114) : noté pour la restauration.
+    expect(lire("server/internal/compte/effacement.go")).toMatch(/func \(s \*Service\) noter/u);
     expect(lire("server/internal/compte/bannir.go")).toMatch(/func \(s \*Service\) LeverBan/u);
     expect(lire("server/internal/compte/effacement.go")).toMatch(/début du 14e mois/u);
     expect(lire("server/internal/salon/essais.go")).toMatch(/BlocageEssais\s+= 24 \* time\.Hour/u);

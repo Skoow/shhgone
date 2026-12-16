@@ -211,7 +211,8 @@ describe("suppression du compte", () => {
     await section("sec-data");
     await presser("Supprimer le compte");
     expect(texte()).toContain("Une confirmation par passkey vous sera demandée.");
-    expect(texte()).toContain("Cette action ne peut pas être annulée.");
+    expect(texte()).toContain("Supprimé tout de suite, sans retour possible.");
+    expect(texte()).not.toContain("sauvegarde");
     expect(texte()).toContain("fermées pour tous leurs membres");
     expect(document.querySelector("[data-delete-device]")!.textContent).toContain("Toutes les données du site sur cet appareil sont aussi effacées");
     expect(texte()).toContain("Ce qui ne peut pas être garanti");

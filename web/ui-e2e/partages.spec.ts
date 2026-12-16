@@ -282,8 +282,10 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const d = page.locator("main");
   await expect(d.locator("[data-delete-sub]")).toContainText(/Votre accès offert Pro, valable jusqu'au \d{1,2} \S+ \d{4}, est perdu\s*:\s*il s'arrête aujourd'hui\./);
-  await expect(d).toContainText("fermés pour tous leurs membres");
-  await expect(d).toContainText("Cette action ne peut pas être annulée.");
+  await expect(d).toContainText("fermées pour tous leurs membres");
+  // Supprimé tout de suite, jamais rendu par une copie de sauvegarde restaurée (tâche 19, 16 décembre).
+  await expect(d).toContainText("Supprimé tout de suite, sans retour possible.");
+  await expect(d).not.toContainText("sauvegarde");
   // Rien n'a été payé : aucune phrase sur les remboursements.
   await expect(d.locator("[data-delete-sub]")).not.toContainText("remboursement");
   await expect(d).not.toContainText(/[Tt]éléchargement|Supprimer définitivement/);

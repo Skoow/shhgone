@@ -388,7 +388,7 @@ func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *s
 			return shown(err.Error())
 		}
 		cc := compte.Config{DB: cpt.db, Cles: cpt.cles, Ceremonies: wa, Limites: lim, Now: cfg.Now, Max: cfg.ComptesMax,
-			Jour: cfg.ComptesJour}
+			Jour: cfg.ComptesJour, Supprimes: filepath.Join(cfg.DataDir, compte.DossierSupprimes)}
 		if sm != nil {
 			api.BrancherSalonsDuCompte(&cc, sm)
 		}

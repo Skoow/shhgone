@@ -21,12 +21,19 @@
 # la règle de cycle de vie du stockage, pas ce script : le compte en écriture seule ne peut ni
 # lister ni effacer.
 #
-# Comptes supprimés (README §12.5) : après l'envoi de comptes.db, les identifiants h (tirés au
-# hasard par le serveur, jamais réutilisés) des comptes présents dans la copie précédente et
-# absents de celle-ci sont ajoutés, avec la date de la copie, à <SHH_DATA_ROOT>/comptes-supprimes/
-# liste (root 0600, sur le volume chiffré, hors de toute sauvegarde) ; restaurer.sh les efface de
-# nouveau d'une copie plus ancienne. Lignes gardées 31 jours (la plus vieille copie a 30 jours),
-# puis retirées. Le fichier « presents » du même dossier garde les h de la dernière copie.
+# Comptes supprimés (README §12.4, §12.5 ; D42-114) : le serveur note chaque compte qu'il efface
+# (suppression, bannissement, inactivité) dans <SHH_DATA_ROOT>/data/supprimes/, un fichier vide
+# nommé par l'identifiant h du compte (16 octets tirés au hasard, jamais réutilisés, sans lien avec
+# le pseudo). « sauvegarder.sh supprimes » (minuteur shhdrop-supprimes.timer, chaque minute) les
+# envoie, datés de l'envoi, en un objet texte supprimes-<date>-<début du premier h>.txt, au même
+# stockage et par le même accès en écriture seule que les copies (30 jours, même règle de cycle
+# de vie), les ajoute à <SHH_DATA_ROOT>/comptes-supprimes/liste (root 0600, volume chiffré, hors de
+# toute sauvegarde ; lignes de plus de 31 jours retirées par la sauvegarde quotidienne), puis les
+# retire de la file. Un échec laisse la file intacte : le passage suivant la reprend ; la
+# sauvegarde quotidienne la vide aussi, et échoue (alerte après 26 h) si l'envoi échoue.
+# restaurer.sh efface ces comptes de nouveau d'une copie restaurée.
+#
+# Usage : sauvegarder.sh (sauvegarde quotidienne) | sauvegarder.sh supprimes (file seulement).
 #
 # Réglages, dans deploy/.env (ou le fichier désigné par SHH_ENV_FILE, pour les essais) :
 #   SHH_DATA_ROOT                 point de montage du volume chiffré (comme deploy.sh)
@@ -40,7 +47,7 @@
 #                                 <SHH_DATA_ROOT>/sauvegarde-acces.curl (README §12)
 #
 # Codes de sortie : 0 sauvegardes envoyées (ou rien à sauvegarder : compte et paiement
-# désactivés), 1 échec.
+# désactivés ; « supprimes » : file vide, envoyée, ou sauvegarde en cours qui s'en charge), 1 échec.
 # La sortie ne contient ni clé, ni adresse, ni contenu : le nom du fichier envoyé et sa taille.
 set -euo pipefail
 umask 077
@@ -59,6 +66,12 @@ die() {
 ok=${SHH_SAUVEGARDE_OK:-/var/lib/shhdrop-sauvegarde/ok}
 debut=$(date +%s)
 reussie=false
+mode=${1:-}
+case $mode in
+"") ;;
+supprimes) noter=0 ;; # seule la sauvegarde quotidienne est notée au tableau de bord
+*) die "usage : sauvegarder.sh [supprimes]" ;;
+esac
 noter_entretien() {
 	local r
 	[ "${noter:-1}" = 1 ] || return 0
@@ -81,6 +94,10 @@ dest=${SHH_SAUVEGARDE_DESTINATAIRE:-}
 url=${SHH_SAUVEGARDE_URL:-}
 version=${SHH_AGE_VERSION:-}
 [[ $root =~ ^/[A-Za-z0-9/._-]+$ ]] || die "SHH_DATA_ROOT manquant ou invalide (chemin absolu, [A-Za-z0-9/._-])"
+file=$root/data/supprimes
+if [ "$mode" = supprimes ] && [ -z "$(find "$file" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+	exit 0
+fi
 [[ $dest =~ ^age1[02-9ac-hj-np-z]{58}$ ]] ||
 	die "SHH_SAUVEGARDE_DESTINATAIRE manquant ou invalide (clé publique age X25519 : age1…)"
 case $url in
@@ -119,14 +136,18 @@ cible=$(findmnt -no TARGET -T "$root")
 
 # Une seule sauvegarde à la fois ; restes d'un passage interrompu (clair compris) effacés.
 exec 9<"$tmp"
-# Une autre sauvegarde en cours : c'est elle qui notera son résultat.
-flock -n 9 || { noter=0; die "une sauvegarde est déjà en cours"; }
+# Une autre sauvegarde en cours : c'est elle qui notera son résultat (et videra la file).
+if ! flock -n 9; then
+	[ "$mode" != supprimes ] || exit 0
+	noter=0
+	die "une sauvegarde est déjà en cours"
+fi
 # Liste des comptes supprimés : dossier root 0700 sur le volume chiffré, jamais un lien.
 sup=$root/comptes-supprimes
 [ ! -L "$sup" ] || die "$sup : lien symbolique refusé"
 [ -d "$sup" ] || mkdir -m 0700 -- "$sup" || die "$sup : création impossible"
 [ "$(findmnt -no TARGET -T "$sup")" = "$cible" ] || die "$sup n'est pas sur le volume chiffré $root : refus"
-rm -f -- "$sup/presents.nouveau" "$sup/liste.nouvelle"
+rm -f -- "$sup/presents" "$sup/presents.nouveau" "$sup/liste.nouvelle" "$sup/envoi"
 find "$tmp" -mindepth 1 -maxdepth 1 \( -name 'comptes-*' -o -name 'paiements-*' \) -exec rm -f -- {} + 2>/dev/null || true
 stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
 clair="" chiffre=""
@@ -193,16 +214,12 @@ sauver() {
 
 	# 2 ter. comptes.db : clés privées des jetons de l'annuaire retirées de la copie (même règle
 	# que 2 bis) ; demandes de contact scellées aussi (jamais dans une sauvegarde : une demande
-	# effacée par l'appareil n'y survit pas ; perdues à la restauration, README §12.5) ;
-	# identifiants des comptes de la copie (triés, en hexadécimal), comparés après l'envoi à ceux
-	# de la copie précédente (noter_supprimes).
+	# effacée par l'appareil n'y survit pas ; perdues à la restauration, README §12.5).
 	if [ "$base" = comptes ]; then
 		retirer_table annuaire_cles "clés de jetons de l'annuaire"
 		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes';")" = 1 ]; then
 			retirer_table demandes "demandes de contact"
 		fi
-		"${as_owner[@]}" sqlite3 -bail "$clair" "SELECT hex(h) FROM comptes ORDER BY 1;" >"$sup/presents.nouveau" ||
-			die "lecture des identifiants de la copie impossible : rien n'est envoyé"
 	fi
 
 	# 3. Chiffrement, puis effacement du clair.
@@ -211,10 +228,19 @@ sauver() {
 	[ "$(head -c 22 "$chiffre")" = "age-encryption.org/v1" ] || die "fichier chiffré inattendu (en-tête age absent)"
 	taille=$(stat -c %s "$chiffre")
 
-	# 4. Envoi du seul chiffré. Accès https : fichier de configuration curl (identifiants hors de la
-	#    ligne de commande, invisibles dans la liste des processus).
+	# 4. Envoi du seul chiffré.
+	envoyer "$chiffre" "$nom" 3600
+	printf 'sauvegarde envoyée : %s (%s octets)\n' "$nom" "$taille"
+	rm -f -- "$chiffre"
+	chiffre=
+}
+
+# envoyer <fichier> <nom> <délai max en s> : dépôt au stockage, sous $url<nom>. Accès https :
+# fichier de configuration curl (identifiants hors de la ligne de commande, invisibles dans la
+# liste des processus).
+envoyer() {
 	local args
-	args=(-sS --fail --max-time 3600 --retry 3 --retry-delay 30 -o /dev/null -T "$chiffre")
+	args=(-sS --fail --max-time "$3" --retry 3 --retry-delay 30 -o /dev/null -T "$1")
 	case $url in
 	https://*)
 		verifier_acces "$acces"
@@ -222,32 +248,44 @@ sauver() {
 		;;
 	file://*) args+=(--proto "=file") ;;
 	esac
-	curl "${args[@]}" "$url$nom" || die "envoi de $nom impossible"
-	printf 'sauvegarde envoyée : %s (%s octets)\n' "$nom" "$taille"
-	rm -f -- "$chiffre"
-	chiffre=
-	if [ "$base" = comptes ]; then noter_supprimes; fi
+	curl "${args[@]}" "$url$2" || die "envoi de $2 impossible"
 }
 
-# noter_supprimes : h présents dans la copie précédente et absents de celle qui vient de partir,
-# ajoutés à la liste avec la date de la copie ; lignes de plus de 31 jours retirées. Rien n'est
-# noté au premier passage (aucune copie précédente).
-noter_supprimes() {
-	local seuil
-	if [ -f "$sup/presents" ]; then
-		comm -23 -- "$sup/presents" "$sup/presents.nouveau" | sed "s/^/$stamp /" >>"$sup/liste" ||
-			die "liste des comptes supprimés : écriture impossible"
-	fi
-	seuil=$(date -u -d '31 days ago' +%Y-%m-%dT%H%M%SZ)
-	if [ -f "$sup/liste" ]; then
-		awk -v s="$seuil" '$1 >= s' "$sup/liste" >"$sup/liste.nouvelle" || die "liste des comptes supprimés : tri impossible"
-		mv -f -- "$sup/liste.nouvelle" "$sup/liste" || die "liste des comptes supprimés : écriture impossible"
-	fi
-	mv -f -- "$sup/presents.nouveau" "$sup/presents" || die "liste des comptes présents : écriture impossible"
+# envoyer_supprimes : file des comptes effacés par le serveur envoyée en un objet, ajoutée à la
+# liste locale, puis vidée de ce qui est parti (en-tête du script). Un nom inattendu arrête tout.
+envoyer_supprimes() {
+	local f n noms=()
+	[ -d "$file" ] && [ ! -L "$file" ] || return 0
+	for f in "$file"/*; do
+		[ -e "$f" ] || continue
+		n=${f##*/}
+		[[ $n =~ ^[0-9a-f]{32}$ ]] && [ -f "$f" ] && [ ! -L "$f" ] ||
+			die "file des comptes supprimés : $n inattendu (fichier vide nommé par 32 chiffres hexadécimaux)"
+		noms+=("$n")
+	done
+	[ ${#noms[@]} -gt 0 ] || return 0
+	printf '%s\n' "${noms[@]^^}" | sed "s/^/$stamp /" >"$sup/envoi" || die "liste des comptes supprimés : écriture impossible"
+	n=supprimes-$stamp-${noms[0]:0:8}.txt
+	envoyer "$sup/envoi" "$n" 600
+	cat -- "$sup/envoi" >>"$sup/liste" || die "liste des comptes supprimés : écriture impossible"
+	rm -f -- "$sup/envoi"
+	for n in "${noms[@]}"; do rm -f -- "${file:?}/$n"; done
+	printf 'comptes supprimés envoyés : %s\n' "${#noms[@]}"
 }
 
+if [ "$mode" = supprimes ]; then
+	envoyer_supprimes
+	exit 0
+fi
 sauver comptes comptes sessions bannis
 sauver paiements passes commandes refs
+envoyer_supprimes
+# Lignes de la liste locale de plus de 31 jours retirées (la plus vieille copie a 30 jours).
+if [ -f "$sup/liste" ]; then
+	awk -v s="$(date -u -d '31 days ago' +%Y-%m-%dT%H%M%SZ)" '$1 >= s' "$sup/liste" >"$sup/liste.nouvelle" ||
+		die "liste des comptes supprimés : tri impossible"
+	mv -f -- "$sup/liste.nouvelle" "$sup/liste" || die "liste des comptes supprimés : écriture impossible"
+fi
 # Réussite datée (heure Unix seulement), lue par alerte.sh : rien depuis 26 h → alerte.
 mkdir -p "$(dirname "$ok")"
 date +%s >"$ok"

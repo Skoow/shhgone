@@ -157,7 +157,7 @@ func credBannieTx(tx *sql.Tx, credID []byte) (bool, error) {
 // refaite) ; puis les pass rattachés au compte sont révoqués (crochet du paiement ; un échec
 // arrête tout de même) ; puis, dans une transaction, la ligne bannis (jour, motif, pseudo exact)
 // et ses passkeys (empreinte de l'identifiant, clé publique, algorithme, BE) sont écrites, et le compte est effacé (passkeys, enveloppes,
-// sessions par cascade) ; une seconde passe ferme un salon dont la création avait lu le palier
+// sessions par cascade) et noté dans la file des comptes effacés (noter) ; une seconde passe ferme un salon dont la création avait lu le palier
 // avant l'effacement (comme Supprimer) ; WAL vidé. Compte inconnu : ErrEtape. Au-delà de 20 par
 // heure : ErrLimit.
 func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
@@ -188,6 +188,7 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 	}
 	var l ligneBan
 	var fermees [][32]byte
+	var note bool
 	err = s.tx(func(tx *sql.Tx) error {
 		var px []byte
 		if err := tx.QueryRow(`SELECT p_exact FROM comptes WHERE h=?`, h[:]).Scan(&px); err != nil {
@@ -209,10 +210,13 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 		if fermees, err = fermerSessionsTx(tx, h, nil); err != nil {
 			return err
 		}
-		_, err = tx.Exec(`DELETE FROM comptes WHERE h=?`, h[:])
+		note, err = s.effacerTx(tx, h)
 		return err
 	})
 	if err != nil {
+		if note {
+			s.retirer([][16]byte{h})
+		}
 		return Ban{}, err
 	}
 	for _, tv := range fermees {

@@ -158,7 +158,6 @@
         <li>{t("account.delete.stays.messages")}</li>
         {#if nPartages === 0 || !avecPartages}<li data-delete-shares-stay>{t("account.delete.stays.shares")}</li>{/if}
         <li>{t("account.delete.stays.received")}</li>
-        <li>{t("account.delete.stays.kept")}</li>
       </ul>
     </div>
 

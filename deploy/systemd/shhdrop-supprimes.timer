@@ -1,0 +1,12 @@
+# Une minute après la fin du passage précédent (deploy/sauvegarder.sh supprimes) : un compte
+# supprimé part au stockage des sauvegardes dans la minute ; un envoi raté est repris.
+[Unit]
+Description=Envoi des comptes supprimés, chaque minute (Shhgone)
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
