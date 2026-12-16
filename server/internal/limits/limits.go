@@ -179,15 +179,15 @@ type Limiter struct {
 	// SetSegmentsPerMin).
 	seg64Max, seg48Max int
 	// Compte (conception du compte par passkey §7.2 ; compte.go) : comptes créés du jour ;
-	// inscriptions commencées, échecs de connexion, essais de la clé de récupération, écritures,
+	// échecs de connexion, essais de la clé de récupération, écritures,
 	// ajouts de passkey et vérifications de l'heure ; connexions commencées de la minute. Clés :
 	// HMAC du secret du jour sur le préfixe IP ou sur h (jamais en clair) ; vidées à la minute, à
 	// l'heure ou à minuit à Paris.
-	insc64, insc48                     map[string]int
-	inscD64, inscD48, echec64, echec48 map[string]int
-	recup64, recup48                   map[string]int
-	coffreCpt, pseudoCpt               map[string]int
-	cnx64, cnx48                       map[string]int
+	insc64, insc48       map[string]int
+	echec64, echec48     map[string]int
+	recup64, recup48     map[string]int
+	coffreCpt, pseudoCpt map[string]int
+	cnx64, cnx48         map[string]int
 	// jetonsJour : jetons anonymes de l'annuaire émis du jour, par compte et par sorte
 	// (AllowJetonsAnnuaire, HMAC du jour de h), codes faux, ajouts de passkey ; rech64, rech48 : requêtes sans session de
 	// l'annuaire de l'heure (AllowRecherche).
@@ -381,7 +381,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.join48 = map[string]int{}
 		l.inv64, l.inv48 = map[string]int{}, map[string]int{}
 		l.paie64, l.paie48 = map[string]int{}, map[string]int{}
-		l.inscD64, l.inscD48, l.echec64, l.echec48 = map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+		l.echec64, l.echec48 = map[string]int{}, map[string]int{}
 		l.recup64, l.recup48 = map[string]int{}, map[string]int{}
 		l.rech64, l.rech48 = map[string]int{}, map[string]int{}
 		l.coffreCpt, l.pseudoCpt = map[string]int{}, map[string]int{}

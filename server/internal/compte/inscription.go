@@ -17,22 +17,18 @@ import (
 
 var errSansCeremonies = errors.New("compte : cérémonies WebAuthn absentes (Config.Ceremonies)")
 
-// InscriptionDebut : inscription/debut (l'anti-robot est vérifié avant, par l'API) : 20 par
-// heure par connexion ; plafonds des comptes (SHH_COMPTES_MAX, SHH_COMPTES_JOUR, 10 par jour par
-// connexion) dits dès ici pour ne pas faire créer une passkey qui ne servira pas ; h de 16 octets
-// tiré ici (user.id de WebAuthn). Rien n'est écrit.
+// InscriptionDebut : inscription/debut (l'anti-robot est vérifié avant, par l'API). Ne compte dans
+// aucune limite (décision du propriétaire du 16 décembre : rien n'y est consommé, la page peut se
+// recharger sans fin) ; plafonds des comptes (SHH_COMPTES_MAX, SHH_COMPTES_JOUR, 10 par jour par
+// connexion) dits dès ici, sans rien compter, pour ne pas faire créer une passkey qui ne servira
+// pas ; h de 16 octets tiré ici (user.id de WebAuthn). Rien n'est écrit.
 func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, error) {
 	if s.wa == nil {
 		return [32]byte{}, nil, errSansCeremonies
 	}
 	now := s.now()
-	// Limite du jour d'abord, sans rien compter : sinon les essais refusés jusqu'à minuit usaient
-	// celle de l'heure, dont le délai plus court prenait le dessus (audit visuel du 15 décembre).
 	if !s.lim.PeutCreerCompte(ip) {
 		return [32]byte{}, nil, ErrLimit{jourSuivant(now)}
-	}
-	if !s.lim.AllowInscriptionDebut(ip) {
-		return [32]byte{}, nil, ErrLimit{heureSuivante(now)}
 	}
 	var n int
 	if err := s.db.QueryRow(`SELECT count(*) FROM comptes`).Scan(&n); err != nil {

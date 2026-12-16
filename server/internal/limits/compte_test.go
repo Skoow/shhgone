@@ -73,37 +73,22 @@ func allowN(t *testing.T, nom string, n int, f func() bool) {
 	}
 }
 
-// inscription/debut 20 par heure, connexion/debut 60 par minute (conception §7.2).
+// connexion/debut 60 par minute (conception §7.2). inscription/debut n'a plus de limite
+// (décision du propriétaire du 16 décembre).
 func TestDebutsDeCeremonie(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	a := ip("192.0.2.1")
-	allowN(t, "inscription/debut", InscriptionsDebutParHeure, func() bool { return l.AllowInscriptionDebut(a) })
 	allowN(t, "connexion/debut", ConnexionsDebutParMinute, func() bool { return l.AllowConnexionDebut(a) })
-	if !l.AllowInscriptionDebut(ip("192.0.2.2")) || !l.AllowConnexionDebut(ip("192.0.2.2")) {
+	if !l.AllowConnexionDebut(ip("192.0.2.2")) {
 		t.Fatal("autre connexion refusée")
 	}
 	now = t0.Add(time.Minute)
-	if !l.AllowConnexionDebut(a) || l.AllowInscriptionDebut(a) {
-		t.Fatal("connexion/debut non oublié à la minute, ou inscription/debut oublié")
+	if !l.AllowConnexionDebut(a) {
+		t.Fatal("connexion/debut non oublié à la minute")
 	}
-	now = t0.Add(time.Hour)
-	if !l.AllowInscriptionDebut(a) {
-		t.Fatal("limites de l'heure non oubliées")
-	}
-	// /48 : 60 par heure, même réparties sur des /64 différents ; un autre /48 passe.
-	now = t0.Add(2 * time.Hour)
-	n := 0
-	for i := 0; i < 200; i++ {
-		if l.AllowInscriptionDebut(ip(fmt.Sprintf("2001:db8:0:%x::1", i))) {
-			n++
-		}
-	}
-	if n != InscriptionsDebutPer48Heure || !l.AllowInscriptionDebut(ip("2001:db9::1")) {
-		t.Fatalf("inscription/debut par /48 : %d acceptées", n)
-	}
-	if InscriptionsDebutParHeure != 20 || ConnexionsDebutParMinute != 60 {
-		t.Fatal("bornes de la conception §7.2")
+	if ConnexionsDebutParMinute != 60 {
+		t.Fatal("borne de la conception §7.2")
 	}
 }
 
@@ -268,7 +253,7 @@ func TestAllowBannir(t *testing.T) {
 
 // mapsCompte : les compteurs du compte, par nom de champ ; tout champ ajouté au Limiter sans
 // être listé ici fait échouer TestLimitesCompteOublieesALaRotation (-1).
-var mapsCompte = []string{"insc64", "insc48", "inscD64", "inscD48", "echec64", "echec48", "recup64", "recup48", "coffreCpt",
+var mapsCompte = []string{"insc64", "insc48", "echec64", "echec48", "recup64", "recup48", "coffreCpt",
 	"pseudoCpt", "cnx64"}
 
 func compteMaps(l *Limiter) map[string]int {
@@ -298,7 +283,6 @@ func TestPlusDeLimitesEmail(t *testing.T) {
 func remplir(l *Limiter) {
 	a := ip("192.0.2.1")
 	l.NoterCompte(a)
-	l.AllowInscriptionDebut(a)
 	l.NoterEchecConnexion(a)
 	l.AllowRecup(a)
 	l.AllowEcritureCoffre(hDe("a"))
@@ -319,7 +303,7 @@ func TestLimitesCompteOublieesALaRotation(t *testing.T) {
 	// À la minute suivante : connexion/debut vidé.
 	now = t0.Add(time.Minute)
 	l.AllowBannir()
-	if m := compteMaps(l); m["cnx64"] != 0 || m["inscD64"] != 1 {
+	if m := compteMaps(l); m["cnx64"] != 0 || m["echec64"] != 1 {
 		t.Fatal("minute :", m)
 	}
 	// À l'heure suivante : les compteurs de l'heure sont vides, ceux du jour restent.
@@ -360,7 +344,6 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	h := hDe("h-du-compte-16oc")
 	a := ip("2001:db8:1:2::1")
 	l.NoterCompte(a)
-	l.AllowInscriptionDebut(a)
 	l.NoterEchecConnexion(a)
 	l.AllowRecup(a)
 	l.AllowConnexionDebut(a)

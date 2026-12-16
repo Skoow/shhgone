@@ -65,9 +65,12 @@
   /**
    * Limite des comptes créés depuis cette connexion (campagne d'essais du 6 décembre, COMPTE-13) :
    * le formulaire, qui ne pourrait pas aboutir, laisse la place au bandeau seul (délai du
-   * Retry-After du serveur, tel quel) ; la préparation est refaite une fois, ce délai passé.
+   * Retry-After du serveur, tel quel) ; la préparation n'est réessayée qu'une fois ce délai passé
+   * (avant le 16 décembre : toutes les 15 s, preuve anti-robot comprise, pour rien).
    */
   let limite = $state(false);
+  /** Heure (Date.now()) avant laquelle la préparation n'est pas réessayée. */
+  let reprise = 0;
   /** Clé copiée ou téléchargée (CleRecup) : gardé ici, « Revoir la clé » ne le perd pas. */
   let cleSauvee = $state(false);
   let texte = $state("");
@@ -77,11 +80,8 @@
   const groupe = $derived(texte ? groupeAVerifier() : undefined);
   let elPseudo: HTMLInputElement | undefined = $state();
 
-  // Cérémonie chargée à l'ouverture, jamais rechargée en fond (16 décembre : chaque rechargement
-  // comptait un début dans la limite de l'heure ; un onglet ouvert usait celle de toute la box).
-  // Échue (5 min au serveur), elle est refaite au clic, qui ne lance alors pas la feuille :
-  // « Vérification en cours… », puis « Appuyez de nouveau » (jamais de requête avant la cérémonie).
-  let minuterie: ReturnType<typeof setTimeout> | undefined;
+  // Cérémonie chargée d'avance, rechargée sans bruit avant son échéance (5 min au serveur).
+  let minuterie: ReturnType<typeof setInterval> | undefined;
   let enPreparation = false;
   async function preparer() {
     if (enPreparation || etape !== "saisie") return;
@@ -100,7 +100,7 @@
       attentePreuve = false;
       bandeau = erreur(e, "inscription").texte;
       limite = codeDe(e) === "limit" || codeDe(e) === "limite";
-      if (limite) minuterie = setTimeout(preparer, ((e as { retryAfterS?: number }).retryAfterS ?? 60) * 1000);
+      if (limite) reprise = Date.now() + ((e as { retryAfterS?: number }).retryAfterS ?? 60) * 1000;
     } finally {
       enPreparation = false;
     }
@@ -109,8 +109,14 @@
     untrack(() => {
       if (!dispo) return;
       void preparer();
+      minuterie = setInterval(() => {
+        if (etape === "saisie" && !inscriptionPrete() && Date.now() >= reprise) {
+          pret = false;
+          void preparer();
+        }
+      }, 15_000);
       return () => {
-        clearTimeout(minuterie);
+        clearInterval(minuterie);
         // Passkey créée, compte pas encore enregistré : le gestionnaire l'oublie (R11).
         if (etape === "second" || etape === "cle" || etape === "verif") void abandonnerInscription();
       };

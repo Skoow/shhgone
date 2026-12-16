@@ -101,8 +101,6 @@ var allowedMaps = map[string]string{
 	// HMAC du jour, aucune adresse IP ni h en clair, vidées à la minute, à l'heure ou à minuit à Paris.
 	"limits/limits.go:insc64":       "conception du compte par passkey §7.2 comptes créés du jour par connexion (3), minuit à Paris",
 	"limits/limits.go:insc48":       "conception du compte par passkey §7.2 comptes créés du jour par /48 (10), minuit à Paris",
-	"limits/limits.go:inscD64":      "conception du compte par passkey §7.2 inscription/debut de l'heure par connexion (20)",
-	"limits/limits.go:inscD48":      "conception du compte par passkey §7.2 inscription/debut de l'heure par /48 (60, audit du 5 décembre)",
 	"limits/limits.go:cnx48":        "connexion/debut de la minute par /48 (180)",
 	"limits/limits.go:wh64":         "webhooks de paiement de la minute par connexion (600)",
 	"limits/limits.go:wh48":         "webhooks de paiement de la minute par /48 (6 000)",

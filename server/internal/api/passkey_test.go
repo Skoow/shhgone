@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // Inscription et connexion par passkey, récupération par la clé (conception du compte
@@ -205,10 +208,10 @@ func TestPseudoReserveAEtape(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", body: mustJSON(map[string]any{"etape": e1, "p_canon": "zoe", "pseudo": "zoe"})}), 404, "")
 }
 
-// Limites §7.2 : 10 comptes par jour et par connexion (limits.InscriptionsPer64 ; inscription/debut
-// refusé ensuite) ; plafond
-// global SHH_COMPTES_JOUR (busy) ; connexion/debut 60 par minute ; connexion/fin 20 échecs par
-// heure par connexion ; inscription/debut 20 par heure.
+// Limites §7.2 : 10 comptes par jour et par connexion (limits.InscriptionsPer64) ; le 11e est
+// refusé à la fin (étape commencée avant) comme au début, 429 avec le délai jusqu'à minuit ;
+// plafond global SHH_COMPTES_JOUR (busy) ; connexion/debut 60 par minute ; connexion/fin 20 échecs
+// par heure par connexion.
 func TestLimitesPasskeyHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	const ip = "203.0.113.86:1"
@@ -216,13 +219,23 @@ func TestLimitesPasskeyHTTP(t *testing.T) {
 	if len(noms) != limits.InscriptionsPer64 {
 		t.Fatal("InscriptionsPer64", limits.InscriptionsPer64)
 	}
+	etape, opts := e.debutInscription(t, ip)
 	for _, p := range noms {
 		e.inscrire(t, ip, p)
 	}
+	cred, _, err := webauthntest.Nouveau(webauthntest.ES256).Creer(opts, origineCompte, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := e.do(req{method: "POST", path: "/api/account/signup/finish", remote: ip, body: mustJSON(corpsFin(etape, cred, "kkk", rnd(32)))})
+	fr := minuit(e)
 	alt, shown := e.captchaFor(t, ip)
 	w := e.do(req{method: "POST", path: "/api/account/signup/begin", remote: ip,
 		body: mustJSON(map[string]any{"altcha": alt, "hp": "", "shown_at": shown})})
-	expect(t, w, 429, "")
+	if f.Code != 429 || f.Header().Get("Retry-After") != fr || w.Code != 429 || w.Header().Get("Retry-After") != minuit(e) ||
+		!strings.Contains(f.Body.String(), `"error":"limit"`) {
+		t.Fatal(f.Code, f.Body.String(), f.Header().Get("Retry-After"), fr, w.Code, w.Header().Get("Retry-After"))
+	}
 	// connexion/debut : 60 par minute.
 	for i := 0; i < 60; i++ {
 		expect(t, e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "203.0.113.87:1", body: []byte(`{}`)}), 200, "")
@@ -250,9 +263,14 @@ func TestLimitesPasskeyHTTP(t *testing.T) {
 	json.Unmarshal(w.Body.Bytes(), &struct {
 		Options *json.RawMessage `json:"options"`
 	}{&o})
-	cred, _ := in.auth.Obtenir(o, origineCompte, in.pk)
+	cred, _ = in.auth.Obtenir(o, origineCompte, in.pk)
 	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: "203.0.113.89:1", body: mustJSON(e.preuve(t, "203.0.113.89:1", map[string]any{
 		"etape": d["etape"], "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))}), 429, "")
+}
+
+// minuit : Retry-After attendu d'un refus jusqu'à minuit à Paris.
+func minuit(e envCompte) string {
+	return strconv.FormatInt(int64(math.Ceil(paris.JusquaMinuit(e.clk.Now()).Seconds())), 10)
 }
 
 // Plafond global de comptes créés par jour (SHH_COMPTES_JOUR) : 503 busy, à inscription/debut et

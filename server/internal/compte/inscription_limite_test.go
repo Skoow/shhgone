@@ -9,11 +9,27 @@ import (
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
-// Audit visuel du 15 décembre (« À vérifier ») : même connexion, même moment, « Trop de comptes
-// créés » disait 2 h 21 sur un appareil et 21 min sur l'autre. Les essais refusés par la limite
-// du jour usaient celle des débuts par heure, dont le délai (heure suivante) prenait le dessus.
-// Une connexion qui a créé ses comptes du jour reçoit toujours le délai jusqu'à minuit, quel que
-// soit le nombre d'essais.
+// Décision du propriétaire du 16 décembre : la préparation (inscription/debut) ne compte dans
+// aucune limite, la page peut se recharger sans fin ; seuls les comptes créés sont comptés (10 par
+// jour par connexion). Avant, chaque préparation usait une limite de l'heure, dont le délai plus
+// court remplaçait celui de minuit (audit visuel du 15 décembre : 2 h 21 sur un appareil, 21 min
+// sur l'autre).
+func TestInscriptionDebutSansLimite(t *testing.T) {
+	b := nouveauBanc(t)
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("2001:db8:1:1::1")
+	for i := range 100 {
+		if _, _, err := s.InscriptionDebut(ip); err != nil {
+			t.Fatalf("préparation %d refusée : %v", i+1, err)
+		}
+	}
+}
+
+// Une connexion qui a créé ses comptes du jour reçoit le délai jusqu'à minuit, au début comme à
+// la fin (étape commencée avant), quel que soit le nombre d'essais.
 func TestInscriptionMemeDelaiTelephoneEtOrdinateur(t *testing.T) {
 	b := nouveauBanc(t)
 	b.clk.Add(11*time.Hour + 39*time.Minute) // 22 h 39 à Paris
@@ -22,19 +38,47 @@ func TestInscriptionMemeDelaiTelephoneEtOrdinateur(t *testing.T) {
 		t.Fatal(err)
 	}
 	ip := netip.MustParseAddr("2001:db8:1:1::1")
+	jeton, _, err := s.InscriptionDebut(ip)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range limits.InscriptionsPer64 {
 		b.lim.NoterCompte(ip)
 	}
 	minuit := jourSuivant(b.clk.Now())
-	for i := range 2 * limits.InscriptionsDebutParHeure {
+	for i := range 40 {
 		_, _, err := s.InscriptionDebut(ip)
 		var lim ErrLimit
 		if !errors.As(err, &lim) || lim.Retry != minuit {
 			t.Fatalf("essai %d : %v, attendu un délai de %v", i+1, err, minuit)
 		}
 	}
-	if !b.lim.AllowInscriptionDebut(ip) {
-		t.Fatal("les essais refusés pour la journée ont usé la limite des débuts par heure")
+	_, _, err = s.InscriptionFin(ip, jeton, nouveauCompteTest("lea"), FinInscription{}, OptionsSession{})
+	var lim ErrLimit
+	if !errors.As(err, &lim) || lim.Retry != minuit {
+		t.Fatalf("11e création : %v, attendu un délai de %v", err, minuit)
+	}
+}
+
+// BenchmarkInscriptionDebut : inscription/debut permis (options WebAuthn, étape en mémoire).
+//
+//	go test -run '^$' -bench 'InscriptionDebut' -benchmem ./internal/compte/
+func BenchmarkInscriptionDebut(b *testing.B) {
+	bc := nouveauBanc(b)
+	s, err := NewService(Config{DB: bc.db, Cles: bc.cles, Ceremonies: ceremoniesTest(b), Limites: bc.lim, Now: bc.clk.Now, Max: 100})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		ip := netip.AddrFrom4([4]byte{198, 51, byte(i >> 8), byte(i)})
+		if _, _, err := s.InscriptionDebut(ip); err != nil {
+			b.Fatal(err)
+		}
+		if i%1000 == 999 {
+			bc.clk.Add(16 * time.Minute)
+		}
 	}
 }
 
