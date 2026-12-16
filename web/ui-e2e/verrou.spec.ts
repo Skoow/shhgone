@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { devices, type Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { inscrireVite, quitterCompteCree } from "./inscription-helpers";
+import { creerSalonInvitez, inscrireVite, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures/verrou/", import.meta.url));
 const test = base.extend<object, { site: string }>({
@@ -147,3 +147,52 @@ for (const a of APPAREILS) {
     });
   });
 }
+
+test.describe("contournements fermés (relecture du 16 décembre)", () => {
+  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+
+  // I1 : sans service worker, une page ne se recharge pas hors ligne ; le cas réel est le compte
+  // injoignable au rechargement (réseau coupé après le chargement de la page, serveur en panne) :
+  // la relecture des coffres échoue, la session gardée reste, l'écran verrouillé aussi.
+  test("compte injoignable au rechargement : l'écran verrouillé reste sur « Partages », « Réessayer » rouvre", async ({ page, shh }) => {
+    await inscrireVite(page, shh.origin, false);
+    await quitterCompteCree(page);
+    await page.route("**/api/account/**", (r) => r.abort("internetdisconnected"));
+    await page.goto(shh.origin + "/shares");
+    const ecran = page.locator("[data-verrou]");
+    await expect(ecran).toBeVisible({ timeout: 30_000 });
+    await expect(ecran.locator("[data-verrou-erreur]")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("button[data-verrou-go]")).toBeDisabled();
+    await page.waitForTimeout(1500);
+    await expect(ecran).toBeVisible();
+    await page.unroute("**/api/account/**");
+    await ecran.getByRole("button", { name: "Réessayer" }).click();
+    await expect(page.locator("button[data-verrou-go]")).toBeEnabled({ timeout: 30_000 });
+    await page.locator("button[data-verrou-go]").click();
+    await expect(ecran).toHaveCount(0, { timeout: 30_000 });
+  });
+
+  // I2 : l'onglet d'un salon rechargé rouvre le salon (lien d'onglet) ; verrou posé, le retour d'un
+  // clic n'est pas pris sans passkey : l'écran verrouillé couvre le salon, aucune conversation n'est
+  // rendue dessous ; un seul geste lève le verrou et rend la place.
+  test("salon rechargé, verrou posé : aucune conversation sans passkey ; un geste lève le verrou et rend la place", async ({ page, shh }) => {
+    await inscrireVite(page, shh.origin, false);
+    await quitterCompteCree(page);
+    await aller(page, "/room/new");
+    await creerSalonInvitez(page);
+    await expect(page.getByRole("log")).toBeVisible();
+    await page.reload();
+    const ecran = page.locator("[data-verrou]");
+    await expect(ecran).toBeVisible({ timeout: 30_000 });
+    const go = page.locator("button[data-verrou-go]");
+    await expect(go).toBeEnabled({ timeout: 30_000 });
+    await page.waitForTimeout(1000);
+    await expect(page.getByRole("log")).toHaveCount(0);
+    await go.click();
+    await expect(ecran).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByRole("log")).toBeVisible({ timeout: 30_000 });
+    await aller(page, "/rooms");
+    await expect(page.locator("[data-shares-page=salon] [data-share-card]").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("[data-verrou]")).toHaveCount(0);
+  });
+});

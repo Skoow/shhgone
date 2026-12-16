@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReglageVerrou } from "../account/vaults";
 
 const h = vi.hoisted(() => ({
-  account: { etat: "ouvert" as string, verrou: { actif: true, delai: 300_000 } as { actif: boolean; delai: number } },
+  account: { etat: "ouvert" as string, sessionGardee: true, verrou: { actif: true, delai: 300_000 } as { actif: boolean; delai: number } },
   ouvertures: [] as ((restauree: boolean) => void)[],
 }));
 vi.mock("../account/session.svelte", () => ({
@@ -43,6 +43,7 @@ function arrierePlan(ms: number, o: { mono?: number; mur?: number } = {}): void 
 
 beforeEach(() => {
   h.account.etat = "ouvert";
+  h.account.sessionGardee = true;
   h.account.verrou = { actif: true, delai: 300_000 };
   confirmer.mockClear();
   passkey.mockClear();
@@ -63,9 +64,10 @@ describe("quand l'écran se verrouille", () => {
     expect(V.doitVerrouiller(null, { mono, mur }, 300_000)).toBe(true);
     expect(V.verrou.verrouille).toBe(true);
     expect(V.verrouVisible("envois", false)).toBe(true);
-    h.account.etat = "verrouille"; // session gardée, coffres en cours de lecture : déjà couvert
-    expect(V.verrouVisible("envois", false)).toBe(true);
+    // Session gardée dont la réouverture a échoué (hors ligne) : toujours couvert.
     h.account.etat = "absent";
+    expect(V.verrouVisible("envois", false)).toBe(true);
+    h.account.sessionGardee = false;
     expect(V.verrouVisible("envois", false)).toBe(false);
   });
 
@@ -147,10 +149,16 @@ describe("quand l'écran se verrouille", () => {
     champ.remove();
   });
 
-  it("échec ou annulation de la cérémonie : toujours verrouillé", async () => {
+  it("échec ou annulation de la cérémonie : toujours verrouillé, rien n'est prévenu ; réussite : prévenu une fois", async () => {
+    const f = vi.fn();
+    const arreter = V.surDeverrouillage(f);
     confirmer.mockResolvedValueOnce("annule" as never);
     expect(await V.deverrouiller()).toBe("annule");
     expect(V.verrou.verrouille).toBe(true);
+    expect(f).not.toHaveBeenCalled();
+    await deverrouille();
+    expect(f).toHaveBeenCalledTimes(1);
+    arreter();
   });
 });
 

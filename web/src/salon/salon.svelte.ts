@@ -55,6 +55,7 @@ import { creerSalon as creerAvecSession, profilPourSalon, CompteError } from "..
 import { finirSalon, memoriserSalon, retourPour, retourFermePour, gestionPour } from "../storage/partages.svelte";
 import { surOuverture } from "../storage/cle-liste";
 import { listeApresChargement } from "./confirmation.svelte";
+import { surDeverrouillage, verrouPose } from "../app/verrou.svelte";
 import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
 import { maintenance, rafraichir as rafraichirEtat } from "../maintenance/etat.svelte";
@@ -362,11 +363,13 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   // le retour d'un clic.
   await listeApresChargement().catch(() => undefined);
   const garde = await retourPour(invitation).catch(() => null);
-  if (garde && s && (await reprendreParLeRetour(s, garde))) return;
+  // Verrou d'ouverture posé (onglet rechargé) : pas de retour d'un clic sans passkey.
+  const verrouille = verrouPose();
+  if (garde && !verrouille && s && (await reprendreParLeRetour(s, garde))) return;
   if (!s) return;
-  // Retour gardé mais liste fermée dans cette page (onglet rechargé avant la confirmation) : la
-  // confirmation par passkey est proposée avant le mot de passe (décision du 6 décembre).
-  const ferme = await retourFermePour(invitation).catch(() => false);
+  // Retour gardé mais liste fermée dans cette page (onglet rechargé avant la confirmation), ou
+  // verrou posé : la confirmation par passkey est proposée avant le mot de passe (décision du 6 décembre).
+  const ferme = verrouille ? garde !== null : await retourFermePour(invitation).catch(() => false);
   if (!s) return;
   const acces = eng.cleAcces(kLien);
   try {
@@ -495,9 +498,15 @@ async function reprendreParLeRetour(x: Session, p: Partage): Promise<boolean> {
  * « Salons » est alors ouverte dans cette page : salon/confirmation.svelte.ts), le retour gardé
  * reprend la place, comme depuis « Salons ». Faux si aucun retour n'est revenu (salon absent de la
  * liste ou du coffre, retour jamais écrit) ou si la personne a déjà tapé le mot de passe : le mot
- * de passe reste le repli.
+ * de passe reste le repli. Un seul essai à la fois (carte et écran verrouillé, même geste).
  */
-export async function reprendreApresConfirmation(): Promise<boolean> {
+let reprise: Promise<boolean> | null = null;
+export function reprendreApresConfirmation(): Promise<boolean> {
+  return (reprise ??= reprendre().finally(() => (reprise = null)));
+}
+// Écran verrouillé levé : la place d'un salon rechargé est reprise sans second geste.
+surDeverrouillage(() => void (vue.retourFerme && reprendreApresConfirmation()));
+async function reprendre(): Promise<boolean> {
   const x = s;
   if (!x || vue.etape !== "motdepasse" || vue.etapeEntree !== null) return false;
   const garde = await retourPour(lienSalon(location.origin, "c", x.kLien, import.meta.env.BASE_URL)).catch(() => null);

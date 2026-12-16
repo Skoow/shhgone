@@ -1108,6 +1108,23 @@ describe("verrou d'ouverture : réglage dans le coffre de profil", () => {
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");
     expect(C.account.verrou).toEqual({ actif: false, delai: 60_000 });
   });
+
+  it("hors ligne : la session gardée reste, le verrou tient (sessionGardee) ; déconnexion : plus rien", async () => {
+    await inscription();
+    expect(C.account.sessionGardee).toBe(true);
+    recharger();
+    expect(C.account.sessionGardee).toBe(false);
+    let horsLigne = true;
+    C.configurerCompte({ net: { origin: "https://shh.test", fetch: (async (u: string, init?: RequestInit) => (horsLigne ? Promise.reject(new TypeError("réseau")) : srv.fetch(u as never, init as never))) as typeof fetch } });
+    await expect(C.restaurer()).rejects.toThrow();
+    expect(C.account.etat).toBe("absent");
+    expect(C.account.sessionGardee).toBe(true);
+    horsLigne = false;
+    await C.restaurer();
+    expect(C.account.etat).toBe("ouvert");
+    await C.seDeconnecter();
+    expect(C.account.sessionGardee).toBe(false);
+  });
 });
 
 // Décision du 26 novembre (conception du compte §19) : sur ordinateur, le chemin de passkey qui a

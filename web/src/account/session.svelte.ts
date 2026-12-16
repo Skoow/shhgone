@@ -170,6 +170,11 @@ class EtatCompte {
   supprime = $state(false);
   /** Réglage du verrou d'ouverture (coffre de profil ; avant sa lecture, copie de l'appareil). */
   verrou = $state.raw<ReglageVerrou>(VERROU_DEFAUT);
+  /**
+   * Session gardée sur l'appareil, même si sa réouverture a échoué faute de réseau : le verrou
+   * d'ouverture tient alors (la liste du compte se lit depuis le cache). Faux après oubli ou déconnexion.
+   */
+  sessionGardee = $state(false);
 }
 export const account = new EtatCompte();
 
@@ -249,6 +254,7 @@ function oublierMemoire(): void {
   account.recupere = false;
   account.cleLocale = false;
   account.verrou = VERROU_DEFAUT;
+  account.sessionGardee = false;
 }
 /** Tests : simule un rechargement de la page. */
 export const _oublierMemoire = oublierMemoire;
@@ -493,6 +499,7 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   const prive = await coffre<CoffrePrive>("prive", s.prive, priveEnJson, priveDeJson, priveVide());
   oublierMemoire();
   account.sessionFermee = false;
+  account.sessionGardee = true;
   ouverte = { jeton: s.jeton, h: s.h, kCompte: s.kCompte, cles, credId: s.credId, profil, prive };
   account.profil = profil.valeur;
   account.prive = prive.valeur;
@@ -1493,6 +1500,7 @@ async function restaurerSession(): Promise<void> {
   // carte « Confirmez que c'est vous » alors que la clé gardée va peut-être rouvrir la
   // liste (routes/ConfirmationSalons.svelte).
   account.etat = "verrouille";
+  account.sessionGardee = true;
   if (idb) account.verrou = await lireReglageVerrou(idb, s.h).catch(() => VERROU_DEFAUT);
   // Barre du haut pendant la réouverture (point 2 du 4 décembre, même règle que les pages
   // d'information) : une session gardée → « Mon compte », jamais « Se connecter » un instant.
@@ -1576,6 +1584,7 @@ export function ecouterAutresOnglets(): () => void {
   c.onmessage = (e) => {
     if (e.data !== "deconnexion") return;
     if (ouverte) oublierMemoire();
+    account.sessionGardee = false;
     void deps.partages.quitterCompte().catch(() => undefined);
   };
   return () => c.close();

@@ -11,7 +11,8 @@
   import { tick } from "svelte";
   import { t } from "../i18n/i18n.svelte";
   import { account, estMobile } from "../account/session.svelte";
-  import { confirmation, confirmer, garderConfirmationPrete, preparerConfirmation } from "../salon/confirmation.svelte";
+  import { deverrouiller, verrouPose } from "../app/verrou.svelte";
+  import { confirmation, garderConfirmationPrete, preparerConfirmation } from "../salon/confirmation.svelte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { KeyRound, Lock } from "../ui/Icon";
@@ -23,7 +24,7 @@
   // 4 min tant que la carte est là, et au retour sur l'onglet.
   $effect(() => {
     if (!__COMPTES__ || account.etat !== "ouvert") return;
-    return garderConfirmationPrete();
+    return garderConfirmationPrete(verrouPose());
   });
 
   const message = $derived(confirmation.erreur === "reseau" ? t("salons.confirmer.reseau") : confirmation.erreur === "stockage" ? t("salons.confirmer.stockage") : confirmation.erreur === "echec" ? t("salons.confirmer.echec") : "");
@@ -34,12 +35,13 @@
     document.querySelector<HTMLElement>("main h1")?.focus();
   }
   async function go() {
-    const r = await confirmer();
+    // Le même geste lève aussi le verrou d'ouverture (salon rechargé, verrou posé).
+    const r = await deverrouiller();
     if (r === "ok") {
       if (onok) return onok();
       announce(t("salons.confirmer.ok"));
       await focusTitre();
-    } else if (r === "annule" || r === "pas_prete") void preparerConfirmation();
+    } else if (r === "annule" || r === "pas_prete") void preparerConfirmation(verrouPose());
   }
 </script>
 
@@ -56,7 +58,7 @@
       {t("salons.confirmer.bouton")}
     </Button>
     {#if confirmation.erreur === "reseau"}
-      <Button variant="secondary" onpress={() => void preparerConfirmation()} data-rooms-confirm-retry>{t("salons.confirmer.reessayer")}</Button>
+      <Button variant="secondary" onpress={() => void preparerConfirmation(verrouPose())} data-rooms-confirm-retry>{t("salons.confirmer.reessayer")}</Button>
     {/if}
   </div>
   {#if message}<p class="err" role="alert" data-rooms-confirm-error>{message}</p>{/if}

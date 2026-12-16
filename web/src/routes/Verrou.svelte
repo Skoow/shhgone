@@ -7,7 +7,7 @@
   // de la liste des Salons.
   import { tick } from "svelte";
   import { t } from "../i18n/i18n.svelte";
-  import { account, estMobile, seDeconnecter } from "../account/session.svelte";
+  import { account, estMobile, restaurer, seDeconnecter } from "../account/session.svelte";
   import { deverrouiller } from "../app/verrou.svelte";
   import { confirmation, garderConfirmationPrete, preparerConfirmation } from "../salon/confirmation.svelte";
   import { announce } from "../ui/announce";
@@ -36,7 +36,9 @@
     };
   });
 
-  const message = $derived(confirmation.erreur === "reseau" ? t("salons.confirmer.reseau") : confirmation.erreur === "stockage" ? t("salons.confirmer.stockage") : confirmation.erreur === "echec" ? t("salons.confirmer.echec") : "");
+  // Session gardée pas encore rouverte faute de réseau : la cérémonie ne peut pas être chargée.
+  const horsLigne = $derived(account.etat === "absent");
+  const message = $derived(horsLigne || confirmation.erreur === "reseau" ? t("salons.confirmer.reseau") : confirmation.erreur === "stockage" ? t("salons.confirmer.stockage") : confirmation.erreur === "echec" ? t("salons.confirmer.echec") : "");
 
   async function go() {
     const r = await deverrouiller();
@@ -47,6 +49,7 @@
       document.querySelector<HTMLElement>("main h1")?.focus();
     } else if (r === "annule" || r === "pas_prete") void preparerConfirmation(true);
   }
+  const reessayer = () => void (horsLigne ? restaurer().catch(() => undefined) : preparerConfirmation(true));
   async function deconnecter() {
     await seDeconnecter();
     announce(t("account.logout.done"));
@@ -62,8 +65,8 @@
       {#snippet icon()}<KeyRound size={18} strokeWidth={1.9} />{/snippet}
       {t("verrou.bouton")}
     </Button>
-    {#if confirmation.erreur === "reseau"}
-      <Button variant="secondary" onpress={() => void preparerConfirmation(true)}>{t("salons.confirmer.reessayer")}</Button>
+    {#if horsLigne || confirmation.erreur === "reseau"}
+      <Button variant="secondary" onpress={reessayer}>{t("salons.confirmer.reessayer")}</Button>
     {/if}
     {#if message}<p class="err" role="alert" data-verrou-erreur>{message}</p>{/if}
     <div class="info-note" data-verrou-info>

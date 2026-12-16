@@ -34,8 +34,8 @@ export const couvre = (route: Route["name"], salonDeLaListe: boolean): boolean =
 
 export const verrou = $state({ verrouille: true });
 
-/** Verrou posé (session présente, réglage actif) ; réactif. */
-export const verrouPose = (): boolean => verrou.verrouille && account.verrou.actif && account.etat !== "absent";
+/** Verrou posé (session gardée sur l'appareil, même hors ligne ; réglage actif) ; réactif. */
+export const verrouPose = (): boolean => verrou.verrouille && account.verrou.actif && account.sessionGardee;
 /** Écran verrouillé à montrer sur cette route (réactif). */
 export const verrouVisible = (route: Route["name"], salonDeLaListe: boolean): boolean => verrouPose() && couvre(route, salonDeLaListe);
 
@@ -89,10 +89,19 @@ export function veillerVerrou(doc: Document = document): () => void {
 
 // --- Gestes ---------------------------------------------------------------------------------------
 
+const deverrouillages = new Set<() => void>();
+/** Appelé à chaque déverrouillage réussi ; rend l'arrêt. */
+export function surDeverrouillage(f: () => void): () => void {
+  deverrouillages.add(f);
+  return () => void deverrouillages.delete(f);
+}
+
 /** « Déverrouiller » : la cérémonie part tout de suite (préparée par l'écran verrouillé). */
 export async function deverrouiller(): Promise<Resultat> {
   const r = await deps.confirmer();
-  if (r === "ok") verrou.verrouille = false;
+  if (r !== "ok") return r;
+  verrou.verrouille = false;
+  for (const f of deverrouillages) f();
   return r;
 }
 
