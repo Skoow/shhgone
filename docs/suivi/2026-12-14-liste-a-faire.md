@@ -375,3 +375,8 @@ ou les utilisateurs contre le spam.
 - **Coffre de profil** gardé tel qu'il est ; tous les réglages neufs y vont.
 - **Pas de sauvegarde de l'historique des messages** pour le moment.
 - **Offres Plus et Pro** : n'existent plus ; textes du site et conception du paiement à nettoyer.
+- **Minuteur des messages** : choix ramenés à **Dès lu, 1 h, 1 jour, 7 jours** ; **5 min et 30 jours retirés** (pas
+  les capacités pour 30 jours). Un message ne vit donc jamais plus de 7 jours. Conséquence proposée par Claude : la
+  garde des messages non relevés sur le serveur passe de 30 à **7 jours** (au-delà, le message est échu de toute
+  façon). Les codes du format restent les mêmes (1 Dès lu, 3 1 h, 4 1 j, 5 7 j) ; 2 et 6 sont refusés à l'envoi.
+  À faire : tâche 12 du lot (serveur et site), conception §8 en tâche 17.
