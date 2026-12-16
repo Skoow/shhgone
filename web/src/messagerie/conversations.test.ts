@@ -1226,6 +1226,38 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     expect(b2.c.messagerie().remise(id)).toBe("perdue");
   });
 
+  it("retour_borne_survit_au_rechargement : retour commencé, page rechargée à 23 h (puis nouvel appareil sans état) ; perdue peu après les 24 h comptées du premier échec, jamais 24 h après le rechargement", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const { a, b: b0, x } = await sansPoint(srv);
+    let b = await rechargerSimule(srv, b0, "bob");
+    await attendre(() => expect(gardee(b, a).retourDepuis).not.toBeNull());
+    const debut = gardee(b, a).retourDepuis!;
+    expect(debut).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(23 * HEURE - (Date.now() - debut));
+    b = await rechargerSimule(srv, b, "bob");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(gardee(b, a)).toMatchObject({ perdue: false, retourDepuis: debut });
+    // Sans la borne gardée, le compte repartirait du rechargement : rien avant 47 h.
+    for (let i = 0; i < 12 && !gardee(b, a).perdue; i++) await vi.advanceTimersByTimeAsync(HEURE / 2);
+    expect(gardee(b, a).perdue).toBe(true);
+    expect(Date.now() - debut).toBeLessThanOrEqual(RETOUR_MAX_MS + 6 * HEURE);
+    // Sans état ici (nouvel appareil) : enregistrement minimal gardé, la borne survit aussi.
+    tuer(b);
+    const c0 = await rouvrir(srv, b, "bob");
+    await attendre(() => expect(c0.etat.conversations.get(x)?.retourDepuis).toBeTypeOf("number"));
+    const g = c0.etat.conversations.get(x)!;
+    expect(g).toMatchObject({ perdue: false, mls: new Uint8Array(0), profil: true });
+    const t0 = g.retourDepuis!;
+    await vi.advanceTimersByTimeAsync(23 * HEURE);
+    const c1 = await rechargerSimule(srv, c0, "bob");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c1.etat.conversations.get(x)!.retourDepuis).toBe(t0);
+    for (let i = 0; i < 12 && !c1.etat.conversations.get(x)!.perdue; i++) await vi.advanceTimersByTimeAsync(HEURE / 2);
+    expect(c1.etat.conversations.get(x)!.perdue).toBe(true);
+    expect(Date.now() - t0).toBeLessThanOrEqual(RETOUR_MAX_MS + 6 * HEURE);
+  });
+
   it("boite_inconnue_trois_fois_perdue : boîte effacée, nouvel appareil ; 3 lectures « boîte inconnue » de suite, perdue gardée, plus aucune lecture", async () => {
     vi.useFakeTimers(FAUX);
     const srv = new FauxServeur();
@@ -1251,15 +1283,14 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     srv.boites.boites.delete(x);
     point.srv = srv;
     const b = await rouvrir(srv, b0, "bob");
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(lectures(srv)).toBe(INCONNUE_MAX - 1);
+    await attendre(() => expect(lectures(srv)).toBe(INCONNUE_MAX - 1));
     srv.boites.boites.set(x, sauve);
     await vi.advanceTimersByTimeAsync(HEURE);
     expect(lectures(srv)).toBeGreaterThan(INCONNUE_MAX);
-    expect(b.etat.conversations.has(x)).toBe(false);
+    expect(b.etat.conversations.get(x)?.perdue).toBe(false);
     srv.boites.boites.delete(x);
     const n = lectures(srv);
-    for (let i = 0; i < 6 && !b.etat.conversations.has(x); i++) await vi.advanceTimersByTimeAsync(HEURE);
+    for (let i = 0; i < 6 && !b.etat.conversations.get(x)!.perdue; i++) await vi.advanceTimersByTimeAsync(HEURE);
     expect(gardee(b, a).perdue).toBe(true);
     expect(lectures(srv) - n).toBe(INCONNUE_MAX);
   });

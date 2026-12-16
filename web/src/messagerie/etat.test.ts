@@ -33,6 +33,7 @@ const conv = (x = 1): ConvGardee => ({
   vus: ["22".repeat(16)],
   perdue: true,
   cree: 1_699_000_000_000,
+  retourDepuis: 1_699_500_000_000,
 });
 const cleDe = (c: ConvGardee) => Buffer.from(c.boite).toString("hex");
 
@@ -264,7 +265,7 @@ describe("messagerie/etat", () => {
     expect([...b.conversations.keys()].sort()).toEqual([cleDe(conv(1)), cleDe(conv(2))]);
   });
 
-  it("champs_absents_lus_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur (un ancien « 5 min » est échu), sans `profil` c'est un message, sans `expires` aucun, sans `perdue` pas perdue, sans `cree` créée à `maj`", async () => {
+  it("champs_absents_lus_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur (un ancien « 5 min » est échu), sans `profil` c'est un message, sans `expires` aucun, sans `perdue` pas perdue, sans `cree` créée à `maj`, sans `retour_depuis` aucun retour en cours", async () => {
     const idb = fakeIndexedDB();
     const a = await ouvrir(idb, fauxVerrous());
     await a.ecrire(cleDe(conv()), () => conv());
@@ -275,6 +276,7 @@ describe("messagerie/etat", () => {
     delete (j as { expires?: string[] }).expires;
     delete (j as { perdue?: boolean }).perdue;
     delete (j as { cree?: number }).cree;
+    delete (j as { retour_depuis?: number }).retour_depuis;
     for (const e of [...j.envois, ...j.recents, ...j.retenus] as { echeance?: number; profil?: boolean }[]) {
       delete e.echeance;
       delete e.profil;
@@ -283,7 +285,7 @@ describe("messagerie/etat", () => {
     const b = await ouvrir(idb, fauxVerrous());
     const g = b.conversations.get(cleDe(conv()))!;
     const sansProfil = (l: Envoi[]) => l.map((e) => ({ ...e, profil: false }));
-    expect(g).toEqual({ ...conv(), envois: sansProfil(conv().envois), retenus: sansProfil(conv().retenus!), recents: sansProfil(conv().recents), expires: [], perdue: false, cree: conv().maj });
+    expect(g).toEqual({ ...conv(), envois: sansProfil(conv().envois), retenus: sansProfil(conv().retenus!), recents: sansProfil(conv().recents), expires: [], perdue: false, cree: conv().maj, retourDepuis: null });
     expect(purgerClairs(g, T + 300_000).envois[0]!.clair).toBeNull();
   });
 });

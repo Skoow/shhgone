@@ -108,6 +108,7 @@ const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => (
   vus: [],
   perdue: false,
   cree: 0,
+  retourDepuis: null,
 });
 
 function monter(convs: ConvGardee[] = [], o: Partial<Deps> = {}) {

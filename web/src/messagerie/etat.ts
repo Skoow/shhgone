@@ -65,6 +65,8 @@ export type ConvGardee = {
   perdue: boolean;
   /** Création (ms, horloge de l'appareil) : une demande jamais acceptée est abandonnée après `ABANDON_DEMANDE_MS`. */
   cree: number;
+  /** Premier échec du retour par le point en cours (ms, horloge de l'appareil), sinon null. */
+  retourDepuis: number | null;
 };
 /**
  * `kps` : KeyPackages faits mais pas encore publiés ; `vues` : empreintes (hex) des demandes vues ;
@@ -183,11 +185,12 @@ const enConv = (c: ConvGardee): Obj => ({
   vus: c.vus,
   perdue: c.perdue,
   cree: c.cree,
+  retour_depuis: c.retourDepuis,
 });
 function deConv(j: Obj): ConvGardee {
   if (typeof j.accepte !== "boolean" || typeof j.qr !== "boolean" || typeof j.actif !== "boolean" || typeof j.pseudo !== "string" || typeof j.profil !== "boolean" || (j.perdue !== undefined && typeof j.perdue !== "boolean")) throw new Error();
   const maj = entier(j.maj);
-  // Écrit avant les champs `perdue` et `cree` : pas perdue ; `cree` = `maj` (exacte pour une demande, sans Commit avant l'acceptation).
+  // Écrit avant les champs `perdue`, `cree` et `retour_depuis` : pas perdue, aucun retour en cours ; `cree` = `maj` (exacte pour une demande, sans Commit avant l'acceptation).
   return {
     ikAutre: oc(j.ik_autre),
     boite: oc(j.boite),
@@ -208,6 +211,7 @@ function deConv(j: Obj): ConvGardee {
     vus: textes(j.vus),
     perdue: j.perdue ?? false,
     cree: j.cree === undefined ? maj : entier(j.cree),
+    retourDepuis: j.retour_depuis == null ? null : entier(j.retour_depuis),
   };
 }
 

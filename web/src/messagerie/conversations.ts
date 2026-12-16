@@ -22,7 +22,8 @@
 //   contact prend celui de la recherche (annuaire), "" par un QR. Jamais acceptée après
 //   `ABANDON_DEMANDE_MS`, ou boîte inconnue à l'abonnement : abandonnée (`S_conv` retiré du coffre
 //   s'il est le sien, état effacé, plus abonnée).
-// - Retour borné : point relu pendant `RETOUR_MAX_MS` au plus, ou jusqu'à `INCONNUE_MAX` réponses
+// - Retour borné : point relu pendant `RETOUR_MAX_MS` au plus depuis le premier échec (gardé dans
+//   l'état, enregistrement minimal sans état ici : la borne survit au rechargement), ou jusqu'à `INCONNUE_MAX` réponses
 //   « boîte inconnue » de suite ; ensuite la conversation est gardée `perdue` (même sans état ici),
 //   plus abonnée, ses envois rendent `perdue` et ses opérations finissent par l'erreur `perdue`.
 // - B garde l'acceptation avec « profil dû », refait à l'ouverture si la page est coupée avant ; B
@@ -224,6 +225,8 @@ export async function ouvrirConversations(d: Deps) {
   function charger(boite: string, g: ConvGardee): Conversation | null {
     let c = convs.get(boite);
     if (c) return c;
+    // Enregistrement minimal (retour sans état ici) : rien à importer.
+    if (g.mls.length === 0) return null;
     try {
       c = M.importerConversation(g.mls);
     } catch (e) {
@@ -313,6 +316,7 @@ export async function ouvrirConversations(d: Deps) {
     vus: [],
     perdue: false,
     cree: Date.now(),
+    retourDepuis: null,
     ...o,
   });
 
@@ -459,16 +463,18 @@ export async function ouvrirConversations(d: Deps) {
   }
 
   /**
-   * Retour impossible : conversation gardée `perdue` (sans état ici : avec les seules clés de sa
-   * boîte), lâchée ; rejette `perdue`.
+   * Conversation acceptée sans état ici : enregistrement minimal, les seules clés de sa boîte (`mls`
+   * vide) ; notre profil reste dû (l'autre peut ne jamais l'avoir eu).
    */
+  function minimale(ik: Uint8Array, b: Uint8Array, ecriture: Uint8Array): ConvGardee {
+    const vide = new Uint8Array(0);
+    return { ikAutre: ik, boite: b, ecriture, lecture: vide, mls: vide, curseur: 0, envois: [], accepte: true, qr: false, actif: false, maj: 0, pseudo: "", profil: true, retenus: null, recents: [], expires: [], vus: [], perdue: false, cree: Date.now(), retourDepuis: null };
+  }
+
+  /** Retour impossible : conversation gardée `perdue`, lâchée ; rejette `perdue`. */
   async function perdre(ik: Uint8Array, b: Uint8Array, ecriture: Uint8Array): Promise<never> {
     const boite = hex(b);
-    const vide = new Uint8Array(0);
-    await ecrire(boite, (x) => ({
-      ...(x ?? { ikAutre: ik, boite: b, ecriture, lecture: vide, mls: vide, curseur: 0, envois: [], accepte: true, qr: false, actif: false, maj: 0, pseudo: "", profil: false, retenus: null, recents: [], expires: [], vus: [], cree: Date.now() }),
-      perdue: true,
-    }));
+    await ecrire(boite, (x) => ({ ...(x ?? minimale(ik, b, ecriture)), perdue: true }));
     lacher(boite);
     throw new Error("perdue");
   }
@@ -476,7 +482,7 @@ export async function ouvrirConversations(d: Deps) {
   /**
    * Retour d'une conversation acceptée par le point de reprise (`S_conv` du coffre) d'une époque
    * strictement supérieure à `apres` : point lu jusqu'à en avoir un (attente doublée jusqu'à une
-   * heure ; après `RETOUR_MAX_MS` ou `INCONNUE_MAX` « boîte inconnue » de suite : `perdre`),
+   * heure ; `RETOUR_MAX_MS` après le premier échec gardé, ou après `INCONNUE_MAX` « boîte inconnue » de suite : `perdre`),
    * lecteurs reposés. Gardés d'un bloc : la conversation, notre commit externe, puis nos messages
    * en attente ou retenus d'un retour perdu, rechiffrés à l'époque atteinte (jamais déposés avant
    * ce commit), puis notre profil si l'état était absent (page coupée entre le coffre et l'état chez
@@ -488,7 +494,7 @@ export async function ouvrirConversations(d: Deps) {
     const boite = hex(b);
     let r: { conversation: Conversation; commit: Uint8Array } | undefined;
     try {
-      const debut = Date.now();
+      let debut = d.etat.conversations.get(boite)?.retourDepuis ?? null;
       for (let attente = ATTENTE_MIN, inconnues = 0; ; attente = Math.min(attente * 2, ATTENTE_RETOUR)) {
         if (statut !== "ouverte") throw new Error(statut);
         const p = await lirePoint(ecriture).catch(() => null);
@@ -510,6 +516,11 @@ export async function ouvrirConversations(d: Deps) {
               r = undefined;
             }
           }
+        }
+        if (debut === null) {
+          const t = Date.now();
+          await ecrire(boite, (x) => ({ ...(x ?? minimale(ik, b, ecriture)), retourDepuis: t }));
+          debut = t;
         }
         if (inconnues >= INCONNUE_MAX || Date.now() - debut >= RETOUR_MAX_MS) break;
         await dormir(attente);
@@ -545,6 +556,7 @@ export async function ouvrirConversations(d: Deps) {
         vus: x?.vus ?? [],
         perdue: false,
         cree: x?.cree ?? Date.now(),
+        retourDepuis: null,
       }));
       if (statut !== "ouverte") throw new Error(statut);
     } catch (e) {
