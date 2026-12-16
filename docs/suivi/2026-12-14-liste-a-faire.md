@@ -396,3 +396,5 @@ ou les utilisateurs contre le spam.
 - **« Supprimer pour moi »** efface aussi la copie du serveur si elle y est encore, comme sur le téléphone. Choisi par
   l'expéditeur avant que l'autre ait reçu le message, il efface donc la copie du serveur : l'autre ne le recevra
   jamais (décision du propriétaire, en connaissance de cause).
+- **Vocaux** : on ne peut pas les télécharger (aucun enregistrement hors de l'app) ; ils s'écoutent dans l'app et
+  suivent le minuteur de la conversation.
