@@ -337,6 +337,8 @@ describe("salon : exclusion et nouvelle invitation", () => {
     // La nouvelle fait entrer D, ajouté au groupe refondé ; D lit la suite.
     const d = await mk(inv.kLien, { mdp: inv.mdp });
     await membres(d, [0, 1, d.c.siege]);
+    // B écrit seulement une fois l'ajout de D reçu : avant, son message part dans l'époque d'avant, que D ne lit pas.
+    await membres(b, [0, 1, d.c.siege]);
     b.c.envoyer({ k: "texte", x: "bienvenue D" }, 2);
     await attendre(d, texteRecu("bienvenue D"), 30_000);
   });
