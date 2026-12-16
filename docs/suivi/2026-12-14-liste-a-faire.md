@@ -345,3 +345,11 @@ ou les utilisateurs contre le spam.
 - le serveur voit le nombre de trames d'un dépôt (1 pour un message, 2 à 16 pour un Commit) : ligne à ajouter au §11 ;
 - ligne à proposer au propriétaire pour docs/regles-projet.md (rapport de la tâche 11) ;
 - tests du site sous Node 22 en local, Node 26 dans la CI (audit bugs M3).
+- **À corriger avant toute mise en ligne (écart à la décision du 16 décembre)** : l'état de l'appareil garde en
+  clair les messages déjà remis de l'époque courante (`recents`, pour les renvoyer après un retour de l'autre) et
+  la boîte d'envoi garde le clair d'un message pas encore remis ; ces copies peuvent survivre au minuteur (par
+  exemple « 5 min » gardé jusqu'au prochain renouvellement de clés). Correction : chaque copie en clair porte son
+  échéance et est effacée au plus tard à la fin du minuteur, compté dès l'envoi pour l'expéditeur (il ne sait pas
+  quand l'autre lit) ; « Dès lu » : effacée dès l'accusé du serveur.
+- Fichiers : le serveur ne voit pas le minuteur ; un fichier pas encore relevé par tous est effacé à la demande
+  de l'expéditeur à la fin du minuteur (§9 de la conception corrigé le 16 décembre).

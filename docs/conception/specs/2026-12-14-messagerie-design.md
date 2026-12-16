@@ -172,6 +172,12 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
   15 décembre : le serveur ne la voit pas, elle ne lui sert à rien) ; le serveur efface une trame quand tous les
   lecteurs l'ont relevée, et au plus tard 30 jours après dépôt (§7) ; l'effacement selon le minuteur se fait sur
   les appareils. Vecteurs neufs dans `engine/vectors/`.
+- **Effacement au même moment partout** (décision du propriétaire, 16 décembre) : à la fin du minuteur, un
+  message (texte, photo, vidéo, document, vocal) disparaît au même instant de l'écran, du stockage chiffré de
+  l'appareil (y compris toute copie en clair gardée pour un renvoi : boîte d'envoi, `recents`, aperçu de
+  notification) et du serveur. Côté serveur, la trame est déjà effacée dès que tous les lecteurs l'ont relevée,
+  donc avant la fin du minuteur ; un fichier non encore relevé par tous est effacé à la demande de l'expéditeur
+  à la fin de son minuteur (le serveur ne voit pas le minuteur, scellé).
 - **Vue unique** (photo, vidéo) : effacée après une ouverture ; capture bloquée sur Android, signalée sur iPhone.
 - **Modifier** (marqué « modifié ») et **supprimer pour tous**, sans limite de temps tant que le message existe.
 - **Message protégé** : l'expéditeur choisit d'exiger, pour l'ouvrir, Face ID / empreinte du destinataire ou un
@@ -194,8 +200,8 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 
 - **Fichiers** : format des partages (segments, paliers jusqu'à 20 Gio déjà prouvés, `share/tier.go`), plafonné
   à **5 Go par fichier** ; **10 Go par jour** en gratuit, compté par connexion (clés HMAC du jour, pas par compte).
-  Clé du fichier dans le message MLS. Effacé au premier arrivé : fin du minuteur du message, ou relevé par tous
-  les lecteurs de la boîte.
+  Clé du fichier dans le message MLS. Effacé au premier arrivé : relevé par tous les lecteurs de la boîte, ou
+  fin du minuteur du message (demande d'effacement de l'expéditeur : le serveur ne voit pas le minuteur, §8).
 - **Appels** : gratuits, audio et vidéo. À deux : direct (DTLS-SRTP), relais TURN si besoin ; groupe jusqu'à 8
   (maillage direct). Identifiants TURN demandés avec le jeton de lecture de la boîte, plus avec un siège.
 - **Notifications** (apps) : une inscription par appareil auprès d'Apple ou Google ; la notification est **vide**
