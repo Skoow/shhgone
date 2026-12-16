@@ -384,6 +384,23 @@ describe("demande, relève et décisions", () => {
     expect(srv.depots.get(boiteDe(srv, "bob"))).toHaveLength(1);
   });
 
+  it("releve_bornee : lot plein toujours le même, ou lots plein sans fin : la relève s'arrête (reponse_invalide)", async () => {
+    const srv = new FauxServeur();
+    const b = await compte(srv, "bob");
+    const lot = (n0: number) => Array.from({ length: 32 }, (_, i) => ({ n: n0 + i, blob: b64u(new Uint8Array(16_384).fill(1)), jour: JOUR }));
+    const lus = () => srv.journal.filter((x) => x === "POST requests/B/read").length;
+    srv.releve = () => lot(1);
+    let avant = lus();
+    await expect(b.c.releverDemandes()).rejects.toThrow("reponse_invalide");
+    expect(lus() - avant).toBe(2);
+    srv.releve = (c) => lot((c?.n ?? 0) + 1);
+    avant = lus();
+    await expect(b.c.releverDemandes()).rejects.toThrow("reponse_invalide");
+    expect(lus() - avant).toBe(8);
+    srv.releve = () => lot(1).concat(lot(33));
+    await expect(b.c.releverDemandes()).rejects.toThrow("reponse_invalide");
+  });
+
   it("coffre plein : rien n'est acquitté, la demande reste en attente", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");

@@ -47,6 +47,8 @@ export class FauxServeur {
   sigFausse = false;
   /** Publication des KeyPackages en panne (503). */
   kpsEnPanne = false;
+  /** Relevé remplacé (curseur reçu → lot rendu), pour un serveur qui ne finit pas. */
+  releve: ((apres?: { jour: number; n: number }) => { n: number; blob: string; jour: number }[]) | null = null;
   /** Heure du serveur (en-tête `Date`, jour des entrées signées). */
   maintenant = MAINTENANT;
   n = 1;
@@ -194,7 +196,7 @@ export class FauxServeur {
     const l = this.depots.get(boite)!;
     if (m[2] === "read") {
       const c = b.apres as { jour: number; n: number } | undefined;
-      const lot = [...l]
+      const lot = this.releve?.(c) ?? [...l]
         .sort((x, y) => x.jour - y.jour || x.n - y.n)
         .filter((x) => c === undefined || x.jour > c.jour || (x.jour === c.jour && x.n > c.n))
         .slice(0, 32);

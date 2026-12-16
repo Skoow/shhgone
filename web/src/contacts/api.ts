@@ -160,7 +160,10 @@ export async function deposer(n: Net, boite: Uint8Array, demande: Uint8Array, je
   await appel(n, "POST", `requests/${b64(boite)}`, { brut: demande, jeton });
 }
 
-/** Dépôts rendus au plus par relevé (annuaire.LotDemandes) ; lot plein : relever après son dernier. */
+/**
+ * Dépôts rendus au plus par relevé (annuaire.LotDemandes) ; lot plein : relever après son dernier.
+ * Plus de 32 dépôts, ou dernier dépôt pas après `apres` : `reponse_invalide`.
+ */
 export const LOT_DEMANDES = 32;
 
 /**
@@ -181,6 +184,8 @@ export async function relever(
     if (!Number.isSafeInteger(x.n) || !Number.isSafeInteger(x.jour) || (x.jour as number) < 0 || (x.jour as number) > 0xffff_ffff) throw invalide();
     return { n: x.n as number, demande: octets(x, "demande"), jour: x.jour as number };
   });
+  const z = depots[depots.length - 1];
+  if (depots.length > LOT_DEMANDES || (apres && z && (z.jour < apres.jour || (z.jour === apres.jour && z.n <= apres.n)))) throw invalide();
   return { depots, jour: jourDe(r) };
 }
 

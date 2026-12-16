@@ -529,7 +529,9 @@ export async function ouvrirContacts(d: Deps) {
       try {
         const b = M.boiteDemandes(s);
         let apres: { jour: number; n: number } | undefined;
-        for (;;) {
+        // 7 lots au plus (DemandesParBoite = 200) : un 9e relevé serait un serveur qui ne finit pas.
+        for (let tour = 0; ; tour++) {
+          if (tour === 8) throw new Error("reponse_invalide");
           const { depots, jour: j } = await api.relever(d.net, b, s, apres);
           jour = j;
           const jeter: number[] = [];
@@ -538,7 +540,10 @@ export async function ouvrirContacts(d: Deps) {
             if (attente.has(n)) continue;
             const vieux = depose < jour - 1;
             if (laisses.has(n)) {
-              if (vieux) jeter.push(n);
+              if (vieux) {
+                laisses.delete(n);
+                jeter.push(n);
+              }
               continue;
             }
             let o: ReturnType<MoteurContacts["ouvrirDemande"]>;
