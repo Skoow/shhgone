@@ -56,6 +56,8 @@ export type Transport = {
   /** Dépose l'envoi `id` gardé dans la boîte d'envoi ; refus : `envoi_absent`, `non_abonne`, `autre_onglet`, `ferme`. */
   envoyer(boite: string, id: string): Promise<void>;
   lu(boite: string, rang: number): void;
+  /** Boîte oubliée (conversation perdue) : trames en attente jetées, plus de dépôt ni d'acquittement, plus réabonnée. */
+  oublier(boite: string): void;
   etatEnvoi(id: string): EtatEnvoi;
   fermer(): void;
 };
@@ -287,7 +289,7 @@ export function ouvrirTransport(d: Deps): Transport {
       case A_JOUR:
         if (g !== gen) return;
         await d.aJour(b.hex);
-        if (g !== gen || fin) return;
+        if (g !== gen || fin || b.abonnee !== gen) return;
         b.pret = gen;
         b.aAcquitter = Math.max(b.aAcquitter, b.curseur);
         b.enVol = null;
@@ -389,6 +391,16 @@ export function ouvrirTransport(d: Deps): Transport {
       b.aAcquitter = rang;
       aAcquitter.add(b);
       acquitter();
+    },
+    oublier(boite) {
+      const b = boites.get(boite);
+      if (!b) return;
+      boites.delete(boite);
+      b.file = [];
+      b.abonnee = b.pret = 0;
+      clearTimeout(b.relance);
+      aAcquitter.delete(b);
+      aDeposer.delete(b);
     },
     etatEnvoi(id) {
       for (const c of d.etat.conversations.values()) {

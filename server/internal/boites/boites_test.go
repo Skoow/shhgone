@@ -571,9 +571,6 @@ func TestTrouApresPurge(t *testing.T) {
 func TestPointPlusHautGarde(t *testing.T) {
 	b := nouveauBanc(t)
 	e, _ := b.boite(t, alea32())
-	if ep, p, err := b.s.LirePoint(e); ep != 0 || p != nil || err != nil {
-		t.Fatal(ep, p, err)
-	}
 	point := func(x byte) []byte { return bytes.Repeat([]byte{x}, TaillePoint) }
 	if err := b.s.PoserPoint(e, 3, point(3)[:TaillePoint-1]); !errors.Is(err, ErrRequete) {
 		t.Fatal(err)
@@ -601,7 +598,32 @@ func TestPointPlusHautGarde(t *testing.T) {
 	if err := b.s.PoserPoint(alea32(), 9, point(9)); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
+}
+
+// Boîte connue sans point : ErrPasDePoint (à relire), distinct d'une boîte inconnue.
+func TestLirePointAbsent(t *testing.T) {
+	b := nouveauBanc(t)
+	e, _ := b.boite(t, alea32())
+	if ep, p, err := b.s.LirePoint(e); !errors.Is(err, ErrPasDePoint) || errors.Is(err, ErrBoite) || ep != 0 || p != nil {
+		t.Fatal(ep, p, err)
+	}
+}
+
+// Boîte inconnue (jamais créée, ou effacée par la purge) : ErrBoite, jamais ErrPasDePoint.
+func TestLirePointBoiteInconnue(t *testing.T) {
+	b := nouveauBanc(t)
 	if _, _, err := b.s.LirePoint(alea32()); !errors.Is(err, ErrBoite) {
+		t.Fatal(err)
+	}
+	e, _ := b.boite(t, alea32())
+	if err := b.s.PoserPoint(e, 1, make([]byte, TaillePoint)); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add(396 * 24 * time.Hour)
+	if err := b.s.Purger(b.clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := b.s.LirePoint(e); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 }

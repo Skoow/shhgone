@@ -78,6 +78,9 @@ function fauxEtat(convs: ConvGardee[] = []) {
       conversations.set(boite, maj(conversations.get(boite)));
       journal.push("ecrire");
     },
+    async effacer(boite) {
+      conversations.delete(boite);
+    },
     fermer() {},
     avantEffacer() {},
   };
@@ -103,6 +106,8 @@ const conv = (envois: Envoi[] = [], curseur = 0, boite = BOITE): ConvGardee => (
   recents: [],
   expires: [],
   vus: [],
+  perdue: false,
+  cree: 0,
 });
 
 function monter(convs: ConvGardee[] = [], o: Partial<Deps> = {}) {
@@ -396,6 +401,47 @@ describe("messagerie/transport", () => {
     fini();
     await tick();
     expect(recus).toEqual([[B, 9]]);
+  });
+
+  it("file_videe_quand_perdue : boîte oubliée pendant un trou ; trames en attente jetées, ni acquittement, ni dépôt, ni réabonnement", async () => {
+    let fini!: () => void;
+    const { t, recus } = monter([conv([envoi()])], { signaler: () => new Promise<void>((r) => (fini = r)) });
+    const ws = await pret(t);
+    expect(ws.de(0x02)).toHaveLength(1);
+    ws.recoit(enBoite(0x86, BOITE));
+    for (const r of [1, 2, 3]) ws.recoit(enTrame(BOITE, r, T1));
+    await tick();
+    t.oublier(B);
+    fini();
+    await tick();
+    expect(recus).toEqual([]);
+    expect(ws.de(0x03)).toEqual([]);
+    await expect(t.envoyer(B, ID)).rejects.toThrow("non_abonne");
+    ws.recoit(enTrame(BOITE, 4, T1));
+    ws.recoit(enRefus(ID, 2));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ws.de(0x02)).toHaveLength(1);
+    ws.coupe();
+    await vi.advanceTimersByTimeAsync(1000);
+    dernier().ouvrir();
+    await tick();
+    expect(dernier()).not.toBe(ws);
+    expect([dernier().de(0x01), dernier().de(0x02)]).toEqual([[], []]);
+    expect(recus).toEqual([]);
+  });
+
+  it("oublier pendant le rattrapage (aJour en cours) : rien n'est déposé ensuite", async () => {
+    let fini!: () => void;
+    const { t } = monter([conv([envoi()])], { aJour: () => new Promise<void>((r) => (fini = r)) });
+    t.abonner(B, LECTURE, 0);
+    const ws = dernier();
+    ws.ouvrir();
+    ws.recoit(enBoite(0x85, BOITE));
+    await tick();
+    t.oublier(B);
+    fini();
+    await tick();
+    expect(ws.de(0x02)).toEqual([]);
   });
 
   it("abonnement refusé (0x84) signalé", async () => {

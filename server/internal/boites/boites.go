@@ -45,6 +45,8 @@ var (
 	ErrPleine = errors.New("boite_pleine")
 	// ErrPerime : point d'une époque inférieure ou égale à celle du point gardé.
 	ErrPerime = errors.New("point_perime")
+	// ErrPasDePoint : boîte connue, aucun point posé encore (à relire plus tard, pas perdue).
+	ErrPasDePoint = errors.New("no_point")
 	// ErrReessayer : boîte effacée par la purge pendant Creer ; rien n'est créé, à refaire.
 	ErrReessayer = compte.ErrBusy
 )
@@ -341,7 +343,7 @@ func (s *Service) PoserPoint(e [32]byte, epoque uint64, p []byte) error {
 	})
 }
 
-// LirePoint : point gardé et son époque ; aucun : (0, nil). Refus : ErrBoite.
+// LirePoint : point gardé et son époque. Refus : ErrBoite ; ErrPasDePoint.
 func (s *Service) LirePoint(e [32]byte) (uint64, []byte, error) {
 	v, id := deriver(e)
 	var g, p []byte
@@ -349,6 +351,9 @@ func (s *Service) LirePoint(e [32]byte) (uint64, []byte, error) {
 	err := s.db.QueryRow(`SELECT v, epoque, point FROM boites WHERE boite=?`, id[:]).Scan(&g, &ep, &p)
 	if err := verifie(v, g, err); err != nil {
 		return 0, nil, err
+	}
+	if p == nil {
+		return 0, nil, ErrPasDePoint
 	}
 	return uint64(ep), p, nil
 }

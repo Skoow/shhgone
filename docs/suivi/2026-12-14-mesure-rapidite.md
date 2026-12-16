@@ -373,3 +373,17 @@ octets) que par le script principal, et n'est lu qu'au premier `loadSalonEngine(
 règles du pseudo du compte (inscription, changement de pseudo), contacts et messagerie (aucun écran
 encore : `contacts`, `conversations` et `transport` ne sont dans aucun script construit). Aucune autre
 page ne cite le module ; `s.html` et les pages d'information ne chargent aucun script qui le cite.
+
+## 18. Lot de corrections du 16 décembre, tâche 3 : `LirePoint` distingue « pas de point »
+
+`boites.Service.LirePoint` rend `ErrPasDePoint` (boîte connue, aucun point) au lieu de `(0, nil)` ;
+la même requête SQL, un test de plus sur une valeur déjà lue. Route HTTP inchangée (404 `not_found`
+dans les deux cas, retirée par la tâche 7). Commande :
+`go test ./internal/boites/ -run '^$' -bench 'BenchmarkLirePoint$' -benchmem -count 3`, même conteneur,
+avant et après.
+
+| Banc | ns/op avant | ns/op après | B/op | allocs/op |
+|---|---|---|---:|---:|
+| `LirePoint` | 42 920 / 44 493 / 45 690 | 48 707 / 43 717 / 45 585 | 132 072 | 32 |
+
+Allocations identiques ; écart des temps dans le bruit de la machine.

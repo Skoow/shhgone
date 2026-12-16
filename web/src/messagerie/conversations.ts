@@ -17,8 +17,14 @@
 //   B, jamais de retour par le point (le profil de B, chiffré à l'époque 1, deviendrait illisible).
 //   État illisible ou trou : la demande est laissée ; elle ne bloque pas une nouvelle demande d'une
 //   autre page (seule une demande faite dans cette page la bloque), qui remplace son `S_conv` au
-//   coffre ; la demande remplacée reste écoutée 30 jours (son profil la remet au coffre). Avant l'acceptation, seul le profil est lu ; son pseudo, déclaré par B, n'est pas
-//   gardé : le contact prend celui de la recherche (annuaire), "" par un QR.
+//   coffre ; la demande remplacée reste écoutée jusqu'à son abandon (son profil la remet au coffre).
+//   Avant l'acceptation, seul le profil est lu ; son pseudo, déclaré par B, n'est pas gardé : le
+//   contact prend celui de la recherche (annuaire), "" par un QR. Jamais acceptée après
+//   `ABANDON_DEMANDE_MS`, ou boîte inconnue à l'abonnement : abandonnée (`S_conv` retiré du coffre
+//   s'il est le sien, état effacé, plus abonnée).
+// - Retour borné : point relu pendant `RETOUR_MAX_MS` au plus, ou jusqu'à `INCONNUE_MAX` réponses
+//   « boîte inconnue » de suite ; ensuite la conversation est gardée `perdue` (même sans état ici),
+//   plus abonnée, ses envois rendent `perdue` et ses opérations finissent par l'erreur `perdue`.
 // - B garde l'acceptation avec « profil dû », refait à l'ouverture si la page est coupée avant ; B
 //   se met à jour aussitôt après (décision 18) ; ensuite, Commit de soi toutes les heures si des
 //   messages sont passés depuis le précédent. Point de reprise posé après chaque Commit fusionné,
@@ -81,12 +87,17 @@ export type Statut = "ouverte" | "autre_onglet" | "autre_appareil" | "moteur_cas
  * `refuse_boite`, `refuse_trame` : refusé par le serveur (raison du refus), l'envoi reste gardé ;
  * `expire` : minuteur fini avant la remise, à rechiffrer sans clair, retiré.
  */
-export type Remise = EtatEnvoi | "refuse_boite" | "refuse_trame" | "expire";
+export type Remise = EtatEnvoi | "refuse_boite" | "refuse_trame" | "expire" | "perdue";
+/** Demande envoyée : pas encore acceptée, ou abandonnée dans cette page (son état est effacé). */
+export type Sortante = "en_attente" | "abandonnee";
 export type Messagerie = Awaited<ReturnType<typeof ouvrirConversations>>;
 
 const HEURE = 3_600_000;
-/** Durée de vie d'une demande (et de sa boîte sans dépôt) : 30 jours. */
-const VIE_DEMANDE = 30 * 24 * HEURE;
+/** Retour par le point : essais pendant 24 h au plus, ou jusqu'à 3 « boîte inconnue » de suite. */
+export const RETOUR_MAX_MS = 86_400_000;
+export const INCONNUE_MAX = 3;
+/** Demande jamais acceptée : abandonnée après 29 jours (sa boîte vide est purgée entre 29 et 30 jours, au jour UTC du serveur). */
+export const ABANDON_DEMANDE_MS = 29 * 24 * HEURE;
 const TIC = 60_000;
 const ATTENTE_MIN = 1000;
 const ATTENTE_POINT = 60_000;
@@ -110,6 +121,8 @@ const unhex = (s: string) => new Uint8Array(s.match(/../g)!.map((x) => parseInt(
 const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const tirerId = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 const code = (e: unknown) => (e instanceof Error ? e.message : "");
+/** Point de reprise gardé, `absent` (boîte connue, aucun point encore) ou `inconnue` (boîte effacée). */
+type Point = { epoque: number; point: Uint8Array } | "absent" | "inconnue";
 
 /** Coffre avec la conversation (`ik`, `S_conv`, hex), qui remplace celle du même `ik`. */
 export function avecConversation(p: CoffrePrive, ik: string, sConv: string): CoffrePrive {
@@ -124,6 +137,8 @@ export async function ouvrirConversations(d: Deps) {
   const files = new Map<string, Promise<unknown>>();
   /** Demandes faites dans cette page (`ik` hex) : une seconde vers le même compte est refusée. */
   const demandees = new Set<string>();
+  /** Demandes abandonnées dans cette page (`ik` hex). */
+  const abandonnees = new Set<string>();
   const points = new Map<string, ReturnType<typeof setTimeout>>();
   /** Boîtes refusées à l'abonnement, envois refusés au dépôt (avec la raison) : jusqu'au rattrapage suivant. */
   const refusees = new Set<string>();
@@ -239,6 +254,7 @@ export async function ouvrirConversations(d: Deps) {
     return seq(boite, async () => {
       if (statut !== "ouverte") throw new Error(statut);
       const g = d.etat.conversations.get(boite);
+      if (g?.perdue) throw new Error("perdue");
       const c = g && charger(boite, g);
       if (!c) throw new Error("conversation_inconnue");
       try {
@@ -295,6 +311,8 @@ export async function ouvrirConversations(d: Deps) {
     recents: [],
     expires: [],
     vus: [],
+    perdue: false,
+    cree: Date.now(),
     ...o,
   });
 
@@ -338,6 +356,7 @@ export async function ouvrirConversations(d: Deps) {
         if (code(e) !== "reseau" || statut !== "ouverte" || essai === ESSAIS) throw e;
       }
       await dormir(attente);
+      if (statut !== "ouverte") throw new Error(statut);
     }
   }
 
@@ -401,16 +420,19 @@ export async function ouvrirConversations(d: Deps) {
 
   const contact = (ik: string) => d.coffre.valeur.contacts?.some((x) => x.ik === ik) ?? false;
 
-  /** Boîte (hex) de la conversation de `ik` (hex) gardée au coffre, sinon null. */
-  function boiteDuCoffre(ik: string): string | null {
-    const x = d.coffre.valeur.conversations?.find((c) => c.ik === ik);
-    if (x === undefined) return null;
-    const s = unhex(x.sConv);
+  function boiteDeSConv(sConv: string): string {
+    const s = unhex(sConv);
     try {
       return hex(M.clesBoite(s).boite);
     } finally {
       s.fill(0);
     }
+  }
+
+  /** Boîte (hex) de la conversation de `ik` (hex) gardée au coffre, sinon null. */
+  function boiteDuCoffre(ik: string): string | null {
+    const x = d.coffre.valeur.conversations?.find((c) => c.ik === ik);
+    return x === undefined ? null : boiteDeSConv(x.sConv);
   }
 
   /** Demande en cours encore la nôtre (son `S_conv` est celui du coffre) ; sinon remplacée ou ratée. */
@@ -425,13 +447,40 @@ export async function ouvrirConversations(d: Deps) {
   /** Curseur seul écrit (trame refusée sans conversation lisible). */
   const curseurSeul = (boite: string, rang: number) => ecrire(boite, (g) => ({ ...g!, curseur: rang }));
 
+  /** La route HTTP ne distingue pas encore « pas de point » de « boîte inconnue » (tâche 7) : `absent`. */
+  const lirePoint = async (ecriture: Uint8Array): Promise<Point> => (await api.lirePoint(d.net, ecriture)) ?? "absent";
+
+  /** Boîte oubliée ici : conversation libérée, point et transport arrêtés. */
+  function lacher(boite: string) {
+    oublier(boite);
+    clearTimeout(points.get(boite));
+    points.delete(boite);
+    transport.oublier(boite);
+  }
+
+  /**
+   * Retour impossible : conversation gardée `perdue` (sans état ici : avec les seules clés de sa
+   * boîte), lâchée ; rejette `perdue`.
+   */
+  async function perdre(ik: Uint8Array, b: Uint8Array, ecriture: Uint8Array): Promise<never> {
+    const boite = hex(b);
+    const vide = new Uint8Array(0);
+    await ecrire(boite, (x) => ({
+      ...(x ?? { ikAutre: ik, boite: b, ecriture, lecture: vide, mls: vide, curseur: 0, envois: [], accepte: true, qr: false, actif: false, maj: 0, pseudo: "", profil: false, retenus: null, recents: [], expires: [], vus: [], cree: Date.now() }),
+      perdue: true,
+    }));
+    lacher(boite);
+    throw new Error("perdue");
+  }
+
   /**
    * Retour d'une conversation acceptée par le point de reprise (`S_conv` du coffre) d'une époque
    * strictement supérieure à `apres` : point lu jusqu'à en avoir un (attente doublée jusqu'à une
-   * heure), lecteurs reposés. Gardés d'un bloc : la conversation, notre commit externe, puis nos
-   * messages en attente ou retenus d'un retour perdu, rechiffrés à l'époque atteinte (jamais
-   * déposés avant ce commit), puis notre profil si l'état était absent (page coupée entre le coffre
-   * et l'état chez B, ou nouvel appareil) ; puis déposés dans cet ordre. `curseur` : rang déjà traité.
+   * heure ; après `RETOUR_MAX_MS` ou `INCONNUE_MAX` « boîte inconnue » de suite : `perdre`),
+   * lecteurs reposés. Gardés d'un bloc : la conversation, notre commit externe, puis nos messages
+   * en attente ou retenus d'un retour perdu, rechiffrés à l'époque atteinte (jamais déposés avant
+   * ce commit), puis notre profil si l'état était absent (page coupée entre le coffre et l'état chez
+   * B, ou nouvel appareil) ; puis déposés dans cet ordre. `curseur` : rang déjà traité.
    */
   async function retour(ik: Uint8Array, apres: number, curseur?: number): Promise<void> {
     const s = sConvDe(ik);
@@ -439,10 +488,13 @@ export async function ouvrirConversations(d: Deps) {
     const boite = hex(b);
     let r: { conversation: Conversation; commit: Uint8Array } | undefined;
     try {
-      for (let attente = ATTENTE_MIN; ; attente = Math.min(attente * 2, ATTENTE_RETOUR)) {
+      const debut = Date.now();
+      for (let attente = ATTENTE_MIN, inconnues = 0; ; attente = Math.min(attente * 2, ATTENTE_RETOUR)) {
         if (statut !== "ouverte") throw new Error(statut);
-        const p = await api.lirePoint(d.net, ecriture).catch(() => null);
-        if (p !== null && p.epoque > apres) {
+        const p = await lirePoint(ecriture).catch(() => null);
+        if (p === "inconnue") inconnues++;
+        else if (p !== null) inconnues = 0;
+        if (typeof p === "object" && p !== null && p.epoque > apres) {
           try {
             r = M.revenir(d.identite, s, ik, p.point);
           } catch (e) {
@@ -459,12 +511,14 @@ export async function ouvrirConversations(d: Deps) {
             }
           }
         }
+        if (inconnues >= INCONNUE_MAX || Date.now() - debut >= RETOUR_MAX_MS) break;
         await dormir(attente);
       }
     } finally {
       s.fill(0);
     }
-    const { conversation: c, commit } = r!;
+    if (r === undefined) return perdre(ik, b, ecriture);
+    const { conversation: c, commit } = r;
     const g = d.etat.conversations.get(boite);
     let envois: Envoi[];
     try {
@@ -489,7 +543,10 @@ export async function ouvrirConversations(d: Deps) {
         recents: refaits.map((e) => ({ ...e, trames: [] })),
         expires: expirer(x, echus),
         vus: x?.vus ?? [],
+        perdue: false,
+        cree: x?.cree ?? Date.now(),
       }));
+      if (statut !== "ouverte") throw new Error(statut);
     } catch (e) {
       c.free();
       throw e;
@@ -501,9 +558,10 @@ export async function ouvrirConversations(d: Deps) {
     for (const e of envois) await deposer(boite, e.id);
   }
 
-  /** Retour d'une conversation acceptée ; sans `S_conv` au coffre (coffre changé ailleurs) : curseur seul. */
+  /** Retour d'une conversation acceptée ; sans `S_conv` au coffre (coffre changé ailleurs) : curseur seul ; perdue : rien. */
   function retourOuCurseur(boite: string, g: ConvGardee, apres: number, rang: number): Promise<void> {
     return retour(g.ikAutre, apres, rang).catch((e: unknown) => {
+      if (code(e) === "perdue") return;
       if (code(e) !== "s_conv_absent") throw e;
       return curseurSeul(boite, rang);
     });
@@ -597,8 +655,10 @@ export async function ouvrirConversations(d: Deps) {
 
   async function signaler(s: Signal): Promise<void> {
     if (s.sorte === "autre_onglet") arreter("autre_onglet");
-    else if (s.sorte === "refus") refusees.add(s.boite);
-    else if (s.sorte === "envoi_refuse") envoisRefuses.set(s.id, s.raison);
+    else if (s.sorte === "refus") {
+      refusees.add(s.boite);
+      if (d.etat.conversations.get(s.boite)?.accepte === false) await abandonner(s.boite, true);
+    } else if (s.sorte === "envoi_refuse") envoisRefuses.set(s.id, s.raison);
     else {
       const boite = s.boite;
       await seq(boite, async () => {
@@ -606,15 +666,39 @@ export async function ouvrirConversations(d: Deps) {
         // Demande en cours : pas de retour ; retour déjà fait : il attend l'écho de son commit.
         if (!g.accepte || g.retenus !== null) return;
         oublier(boite);
-        await retour(g.ikAutre, -1);
+        await retour(g.ikAutre, -1).catch((e: unknown) => {
+          if (code(e) !== "perdue") throw e;
+        });
       });
     }
   }
 
-  /** Commit de soi des conversations acceptées et actives, une heure après le précédent. */
+  const echue = (g: ConvGardee) => !g.accepte && Date.now() - g.cree >= ABANDON_DEMANDE_MS;
+
+  /**
+   * Demande jamais acceptée échue (`inconnue` : sa boîte, à tout âge) : `S_conv` retiré du coffre
+   * s'il est le sien, état effacé, lâchée ; une nouvelle demande au même compte est permise.
+   */
+  function abandonner(boite: string, inconnue = false): Promise<void> {
+    return seq(boite, async () => {
+      const g = d.etat.conversations.get(boite);
+      if (g === undefined || g.accepte || (!inconnue && !echue(g))) return;
+      const ik = hex(g.ikAutre);
+      if (courante(boite, g)) await d.coffre.ecrire((p) => ({ ...p, conversations: p.conversations?.filter((x) => x.ik !== ik || boiteDeSConv(x.sConv) !== boite) }));
+      await d.etat.effacer(boite);
+      lacher(boite);
+      demandees.delete(ik);
+      abandonnees.add(ik);
+    }).catch((e: unknown) => {
+      if (code(e) === "conflit") arreter("autre_onglet");
+    });
+  }
+
+  /** Demandes échues abandonnées ; Commit de soi des conversations acceptées et actives, une heure après le précédent. */
   function entretenir() {
     for (const [boite, g] of d.etat.conversations)
-      if (g.accepte && g.actif && Date.now() - g.maj >= HEURE) op(boite, (c) => mettreAJour(boite, c)).catch(() => undefined);
+      if (echue(g)) void abandonner(boite);
+      else if (g.accepte && g.actif && !g.perdue && Date.now() - g.maj >= HEURE) op(boite, (c) => mettreAJour(boite, c)).catch(() => undefined);
   }
 
   d.etat.avantEffacer(() => fermer());
@@ -623,9 +707,9 @@ export async function ouvrirConversations(d: Deps) {
   purger();
 
   for (const [boite, g] of d.etat.conversations) {
-    // Demande remplacée (redemande) : écoutée tant qu'elle peut être acceptée ; son profil
-    // remet son S_conv au coffre (ajouterContact).
-    if (!courante(boite, g) && Date.now() - g.maj >= VIE_DEMANDE) continue;
+    // Perdue ; demande échue (abandonnée par `entretenir`). Une demande remplacée (redemande) est
+    // écoutée jusque-là : son profil remet son S_conv au coffre (ajouterContact).
+    if (g.perdue || echue(g)) continue;
     if (charger(boite, g)) {
       transport.abonner(boite, g.lecture, g.curseur);
       if (g.profil) deposerProfil(boite).catch(() => undefined);
@@ -674,6 +758,7 @@ export async function ouvrirConversations(d: Deps) {
       const s = c.sConv();
       const sConv = hex(s);
       s.fill(0);
+      abandonnees.delete(ik);
       const g = nouvelle(c, { accepte: false, qr: o.qr, maj: Date.now(), pseudo: o.pseudo, profil: false });
       const boite = hex(g.boite);
       await d.coffre.ecrire((p) => avecConversation(p, ik, sConv));
@@ -697,6 +782,7 @@ export async function ouvrirConversations(d: Deps) {
         if (!ambigu && statut === "ouverte") await retirer();
         throw e;
       }
+      if (statut !== "ouverte") throw new Error(statut);
       demandees.add(ik);
       convs.set(boite, c);
       transport.abonner(boite, g.lecture, 0);
@@ -711,7 +797,13 @@ export async function ouvrirConversations(d: Deps) {
     async rejoindre(c: Conversation): Promise<void> {
       const g = nouvelle(c, { accepte: true, qr: false, maj: 0, pseudo: "", profil: true });
       const boite = hex(g.boite);
-      await seq(boite, () => ecrire(boite, () => g));
+      try {
+        await seq(boite, () => ecrire(boite, () => g));
+        if (statut !== "ouverte") throw new Error(statut);
+      } catch (e) {
+        c.free();
+        throw e;
+      }
       convs.set(boite, c);
       transport.abonner(boite, g.lecture, 0);
       await deposerProfil(boite);
@@ -732,10 +824,17 @@ export async function ouvrirConversations(d: Deps) {
       });
     },
 
+    /** Demande envoyée à `ik` (`en_attente`, `abandonnee`), sinon null. */
+    sortante(ik: Uint8Array): Sortante | null {
+      for (const [boite, g] of d.etat.conversations) if (!g.accepte && egal(g.ikAutre, ik) && courante(boite, g)) return "en_attente";
+      return abandonnees.has(hex(ik)) ? "abandonnee" : null;
+    },
+
     /** Où en est l'envoi `id` (à relire : aucun événement). */
     remise(id: string): Remise {
       for (const [boite, g] of d.etat.conversations) {
         if (g.expires.includes(id)) return "expire";
+        if (g.perdue && g.envois.some((e) => e.id === id)) return "perdue";
         if (refusees.has(boite) && g.envois.some((e) => e.id === id)) return "refuse_boite";
       }
       const raison = envoisRefuses.get(id);

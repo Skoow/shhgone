@@ -10,6 +10,22 @@ import { boiteDe, compte, etatDe, FauxServeur, hex, JOUR, recharger, rouvrir, ty
 import { COMPTE_DB, effacer } from "../account/persist";
 import { loadSalonEngine } from "../salon/engine";
 import type { ConvGardee } from "./etat";
+import { boiteDe as boiteDuJeton } from "./faux-boites.test-helper";
+import { ABANDON_DEMANDE_MS, INCONNUE_MAX, RETOUR_MAX_MS } from "./conversations";
+
+/**
+ * Lecture du point : la route HTTP ne rend pas encore « boîte inconnue » (tâche 7) ; avec
+ * `point.srv`, une boîte absente de ce faux serveur la rend, comme le fera le WebSocket.
+ */
+const point = vi.hoisted(() => ({ srv: null as { boites: { boites: Map<string, unknown> } } | null }));
+vi.mock("./api", async (orig) => {
+  const m = await orig<typeof import("./api")>();
+  return {
+    ...m,
+    lirePoint: async (n: Parameters<typeof m.lirePoint>[0], e: Uint8Array) =>
+      (await m.lirePoint(n, e)) ?? ((point.srv?.boites.boites.has(boiteDuJeton(e).boite) === false ? "inconnue" : null) as never),
+  };
+});
 
 const M = await chargerMoteurContacts();
 vi.setConfig({ testTimeout: 20_000 });
@@ -109,6 +125,7 @@ const corrompre = (x: Compte) => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  point.srv = null;
 });
 
 describe("messagerie/conversations : demande et acceptation", () => {
@@ -1152,3 +1169,188 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
   });
 });
 
+
+describe("messagerie/conversations : retour borné, conversation perdue, demande abandonnée, fermeture propre", () => {
+  const FAUX: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] };
+  const lectures = (srv: FauxServeur) => srv.boites.requetes.filter((r) => r === "POST boxes/point/read").length;
+
+  /** A et B liés, B avec un message jamais remis ; pages fermées, boîte purgée et sans point. */
+  async function sansPoint(srv: FauxServeur) {
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    srv.boites.perdreDepots = true;
+    const id = await b.c.messagerie().ecrire(a.ik(), octetsDe("jamais remis"), 6);
+    tuer(b);
+    srv.boites.perdreDepots = false;
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("effacé par l'âge"), 6);
+    await attendre(() => expect(gardee(a, b).envois).toEqual([]));
+    tuer(a);
+    const x = boite(a, b)!;
+    srv.boites.purger(x);
+    srv.boites.boites.get(x)!.point = null;
+    return { a, b, id, x };
+  }
+
+  it("retour_sans_point_finit_perdue_apres_24h et ecrire_sur_conversation_perdue_rejette_perdue : trou, aucun point ; essais pendant 24 h, puis perdue (gardée), plus abonnée ; l'écriture en attente finit par « perdue »", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const { a, b: b0, id, x } = await sansPoint(srv);
+    const b = await rechargerSimule(srv, b0, "bob");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lectures(srv)).toBe(1);
+    const debut = Date.now();
+    const ecrit = b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour"), 6);
+    const fin = expect(ecrit).rejects.toThrow("perdue");
+    await vi.advanceTimersByTimeAsync(RETOUR_MAX_MS - 2 * HEURE);
+    expect(gardee(b, a).perdue).toBe(false);
+    expect(b.c.messagerie().remise(id)).not.toBe("perdue");
+    await vi.advanceTimersByTimeAsync(Math.max(0, debut + RETOUR_MAX_MS + HEURE - Date.now()));
+    await fin;
+    expect(gardee(b, a)).toMatchObject({ perdue: true, accepte: true });
+    expect(b.c.messagerie().remise(id)).toBe("perdue");
+    await expect(b.c.messagerie().ecrire(a.ik(), octetsDe("après"), 6)).rejects.toThrow("perdue");
+    expect(b.c.messagerie().statut()).toBe("ouverte");
+    // Plus de lecture du point ni d'abonnement : une trame déposée ensuite n'est pas reçue.
+    const n = lectures(srv);
+    const curseur = gardee(b, a).curseur;
+    srv.boites.injecter(x, new Uint8Array(4140));
+    await vi.advanceTimersByTimeAsync(10 * HEURE);
+    expect(lectures(srv)).toBe(n);
+    expect(gardee(b, a).curseur).toBe(curseur);
+    // Gardée : rien ne repart au rechargement.
+    const b2 = await rechargerSimule(srv, b, "bob");
+    await vi.advanceTimersByTimeAsync(HEURE);
+    expect(lectures(srv)).toBe(n);
+    expect(b2.c.messagerie().remise(id)).toBe("perdue");
+  });
+
+  it("boite_inconnue_trois_fois_perdue : boîte effacée, nouvel appareil ; 3 lectures « boîte inconnue » de suite, perdue gardée, plus aucune lecture", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const { a, b: b0, x } = await sansPoint(srv);
+    srv.boites.boites.delete(x);
+    point.srv = srv;
+    let b = await rouvrir(srv, b0, "bob");
+    await vi.advanceTimersByTimeAsync(0);
+    await attendre(() => expect(b.etat.conversations.get(x)?.perdue).toBe(true));
+    expect(lectures(srv)).toBe(INCONNUE_MAX);
+    expect(b.etat.conversations.get(x)).toMatchObject({ ikAutre: a.ik(), accepte: true, envois: [] });
+    await expect(b.c.messagerie().ecrire(a.ik(), octetsDe("trop tard"), 6)).rejects.toThrow("perdue");
+    b = await rechargerSimule(srv, b, "bob");
+    await vi.advanceTimersByTimeAsync(HEURE);
+    expect(lectures(srv)).toBe(INCONNUE_MAX);
+  });
+
+  it("deux « boîte inconnue » puis « pas de point » : le compte repart de zéro", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const { a, b: b0, x } = await sansPoint(srv);
+    const sauve = srv.boites.boites.get(x)!;
+    srv.boites.boites.delete(x);
+    point.srv = srv;
+    const b = await rouvrir(srv, b0, "bob");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(lectures(srv)).toBe(INCONNUE_MAX - 1);
+    srv.boites.boites.set(x, sauve);
+    await vi.advanceTimersByTimeAsync(HEURE);
+    expect(lectures(srv)).toBeGreaterThan(INCONNUE_MAX);
+    expect(b.etat.conversations.has(x)).toBe(false);
+    srv.boites.boites.delete(x);
+    const n = lectures(srv);
+    for (let i = 0; i < 6 && !b.etat.conversations.has(x); i++) await vi.advanceTimersByTimeAsync(HEURE);
+    expect(gardee(b, a).perdue).toBe(true);
+    expect(lectures(srv) - n).toBe(INCONNUE_MAX);
+  });
+
+  it("demande_abandonnee_apres_30_jours : jamais acceptée ; encore là à 29 jours moins une minute, puis S_conv retiré du coffre, état effacé, « abandonnee » ; une nouvelle demande passe", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+    const x = boite(a, b)!;
+    const cree = gardee(a, b).cree;
+    expect(a.c.messagerie().sortante(b.ik())).toBe("en_attente");
+    tuer(a);
+    vi.setSystemTime(cree + ABANDON_DEMANDE_MS - 60_000);
+    a = await rechargerSimule(srv, a, "alice");
+    expect(a.coffre.valeur.conversations?.map((c) => c.ik)).toEqual([hex(b.ik())]);
+    expect(a.c.messagerie().sortante(b.ik())).toBe("en_attente");
+    await vi.advanceTimersByTimeAsync(60_000);
+    await attendre(() => expect(a.etat.conversations.has(x)).toBe(false));
+    expect(a.coffre.valeur.conversations).toEqual([]);
+    expect([...a.appareil.idb.raw().get(COMPTE_DB)!.get("entries")!.keys()].filter((k) => String(k).startsWith("messagerie/conv/"))).toEqual([]);
+    expect(a.c.messagerie().sortante(b.ik())).toBe("abandonnee");
+    expect(a.c.messagerie().avec(b.ik())).toBe(false);
+    // Acceptée trop tard (boîte encore là chez le faux serveur) : A n'écoute plus cette boîte.
+    const [r] = await b.c.releverDemandes();
+    await b.c.accepter(r!);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(a.etat.conversations.has(x)).toBe(false);
+    expect(contactDe(a, b)).toBeUndefined();
+    // Nouvelle demande au même compte.
+    a = await rechargerSimule(srv, a, "alice");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Encore");
+    expect(a.c.messagerie().sortante(b.ik())).toBe("en_attente");
+  });
+
+  it("demande dont la boîte est inconnue à l'abonnement : abandonnée tout de suite, pas perdue", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+    const x = boite(a, b)!;
+    tuer(a);
+    srv.boites.boites.delete(x);
+    a = await recharger(srv, a, "alice");
+    await attendre(() => expect(a.c.messagerie().sortante(b.ik())).toBe("abandonnee"));
+    expect(a.etat.conversations.has(x)).toBe(false);
+    expect(a.coffre.valeur.conversations).toEqual([]);
+    expect(lectures(srv)).toBe(0);
+  });
+
+  it("insister_ne_rappelle_pas_apres_fermeture : création de la boîte coupée par le réseau, messagerie fermée pendant l'attente ; aucun nouvel appel, aucun jeton", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "bob");
+    const f = await a.c.chercher("bob");
+    const creation = retenir(srv, "POST /api/boxes", "echec");
+    const demande = a.c.envoyerDemande(f!, "Salut");
+    const fin = expect(demande).rejects.toThrow("fermee");
+    await attendre(() => expect(creation.vues).toBe(1));
+    const jetons = srv.journal.filter((l) => l === "POST directory/tokens").length;
+    a.c.fermer();
+    await fin;
+    await new Promise((z) => setTimeout(z, 1500));
+    expect(creation.vues).toBe(1);
+    expect(srv.journal.filter((l) => l === "POST directory/tokens").length).toBe(jetons);
+  });
+
+  it("conversation_ajoutee_apres_fermer_liberee : messagerie fermée pendant l'écriture de l'acceptation ; la conversation est libérée", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+    const [r] = await b.c.releverDemandes();
+    const free = vi.spyOn(Conversation.prototype, "free");
+    const ecrire = b.etat.ecrire;
+    let lacher!: () => void;
+    const porte = new Promise<void>((z) => (lacher = z));
+    let tenue = false;
+    b.etat.ecrire = async (x, maj) => {
+      tenue = true;
+      await porte;
+      return ecrire(x, maj);
+    };
+    const accepte = b.c.accepter(r!);
+    const fin = expect(accepte).rejects.toThrow();
+    await attendre(() => expect(tenue).toBe(true));
+    b.c.fermer();
+    const avant = new Set(free.mock.contexts);
+    lacher();
+    await fin;
+    expect(free.mock.contexts.filter((c) => !avant.has(c))).toHaveLength(1);
+  });
+});

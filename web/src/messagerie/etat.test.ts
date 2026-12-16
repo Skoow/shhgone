@@ -31,6 +31,8 @@ const conv = (x = 1): ConvGardee => ({
   recents: [{ id: "33".repeat(16), trames: [], depuis: 1_700_000_000_004, echeance: 1_700_003_600_004, epoque: 5, clair: CLAIR, minuteur: 3, profil: false }],
   expires: ["44".repeat(16)],
   vus: ["22".repeat(16)],
+  perdue: true,
+  cree: 1_699_000_000_000,
 });
 const cleDe = (c: ConvGardee) => Buffer.from(c.boite).toString("hex");
 
@@ -238,7 +240,31 @@ describe("messagerie/etat", () => {
     expect(sortir(c, "a".repeat(32), true)).toMatchObject({ envois: [c.envois[1]], recents: [], retenus: [] });
   });
 
-  it("champs_absents_lus_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur (un ancien « 5 min » est échu), sans `profil` c'est un message, sans `expires` aucun", async () => {
+  it("effacer : la conversation quitte la base et la mémoire ; récrite ensuite depuis rien ; refusée après une écriture d'un autre onglet", async () => {
+    const idb = fakeIndexedDB();
+    const v = fauxVerrous();
+    const a = await ouvrir(idb, v);
+    await a.ecrire(cleDe(conv(1)), () => conv(1));
+    await a.ecrire(cleDe(conv(2)), () => conv(2));
+    await a.effacer(cleDe(conv(1)));
+    expect([...a.conversations.keys()]).toEqual([cleDe(conv(2))]);
+    expect([...entrees(idb).keys()]).toEqual(["messagerie/conv/" + cleDe(conv(2))]);
+    await a.ecrire(cleDe(conv(1)), (c) => {
+      expect(c).toBeUndefined();
+      return conv(1);
+    });
+    // Un autre onglet a écrit la conversation 2 : l'effacement est refusé, rien ne change.
+    const [, l] = [...(await lireMessagerie(idb))].find(([k]) => k.endsWith(cleDe(conv(2))))!;
+    await ecrireMessagerie(idb, "messagerie/conv/" + cleDe(conv(2)), l.valeur!, l.version);
+    await expect(a.effacer(cleDe(conv(2)))).rejects.toThrow("conflit");
+    expect(entrees(idb).has("messagerie/conv/" + cleDe(conv(2)))).toBe(true);
+    a.fermer();
+    await new Promise((r) => setTimeout(r, 0));
+    const b = await ouvrir(idb, v);
+    expect([...b.conversations.keys()].sort()).toEqual([cleDe(conv(1)), cleDe(conv(2))]);
+  });
+
+  it("champs_absents_lus_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur (un ancien « 5 min » est échu), sans `profil` c'est un message, sans `expires` aucun, sans `perdue` pas perdue, sans `cree` créée à `maj`", async () => {
     const idb = fakeIndexedDB();
     const a = await ouvrir(idb, fauxVerrous());
     await a.ecrire(cleDe(conv()), () => conv());
@@ -247,6 +273,8 @@ describe("messagerie/etat", () => {
     const [[cle, l]] = [...(await lireMessagerie(idb))].filter(([k]) => k.startsWith("messagerie/conv/"));
     const j = JSON.parse(new TextDecoder().decode(l!.valeur!)) as { envois: { echeance?: number }[]; recents: { echeance?: number }[]; retenus: { echeance?: number }[] };
     delete (j as { expires?: string[] }).expires;
+    delete (j as { perdue?: boolean }).perdue;
+    delete (j as { cree?: number }).cree;
     for (const e of [...j.envois, ...j.recents, ...j.retenus] as { echeance?: number; profil?: boolean }[]) {
       delete e.echeance;
       delete e.profil;
@@ -255,7 +283,7 @@ describe("messagerie/etat", () => {
     const b = await ouvrir(idb, fauxVerrous());
     const g = b.conversations.get(cleDe(conv()))!;
     const sansProfil = (l: Envoi[]) => l.map((e) => ({ ...e, profil: false }));
-    expect(g).toEqual({ ...conv(), envois: sansProfil(conv().envois), retenus: sansProfil(conv().retenus!), recents: sansProfil(conv().recents), expires: [] });
+    expect(g).toEqual({ ...conv(), envois: sansProfil(conv().envois), retenus: sansProfil(conv().retenus!), recents: sansProfil(conv().recents), expires: [], perdue: false, cree: conv().maj });
     expect(purgerClairs(g, T + 300_000).envois[0]!.clair).toBeNull();
   });
 });

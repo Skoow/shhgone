@@ -252,6 +252,7 @@ export async function etatDe(a: Appareil, journal: string[]): Promise<Etat> {
       journal.push("etat");
     },
     ecrire: (b, m) => e.ecrire(b, m),
+    effacer: (b) => e.effacer(b),
     fermer: () => e.fermer(),
     avantEffacer: (f) => e.avantEffacer(f),
   };

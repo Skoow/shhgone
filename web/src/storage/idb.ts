@@ -16,10 +16,10 @@ export type Backend = {
   all(): Promise<[string, Rec][]>;
   put(id: string, rec: Rec): Promise<void>;
   /**
-   * Écrit `rec` à la version `versionLue + 1` seulement si `id` est encore à `versionLue` (0 :
-   * absent, ou écrit sans version), en une transaction ; faux sinon (rien n'est écrit).
+   * Écrit `rec` à la version `versionLue + 1` (null : efface `id`) seulement si `id` est encore à
+   * `versionLue` (0 : absent, ou écrit sans version), en une transaction ; faux sinon (rien ne change).
    */
-  putSi(id: string, rec: Rec, versionLue: number): Promise<boolean>;
+  putSi(id: string, rec: Rec | null, versionLue: number): Promise<boolean>;
   del(id: string): Promise<void>;
   clear(): Promise<void>;
   flag(name: string): Promise<unknown>;
@@ -130,7 +130,8 @@ export function idbBackend(idb: IDBFactory, name: string): Backend {
         const g = s.get(id);
         g.onsuccess = () => {
           if (((g.result as Rec | undefined)?.v ?? 0) !== versionLue) return;
-          s.put({ ...rec, v: versionLue + 1 }, id);
+          if (rec === null) s.delete(id);
+          else s.put({ ...rec, v: versionLue + 1 }, id);
           ecrit = true;
         };
       });
@@ -170,7 +171,8 @@ export function memoryBackend(): Backend & { raw(): Map<string, Rec> } {
     put: async (id, rec) => void m.set(id, rec),
     async putSi(id, rec, versionLue) {
       if ((m.get(id)?.v ?? 0) !== versionLue) return false;
-      m.set(id, { ...rec, v: versionLue + 1 });
+      if (rec === null) m.delete(id);
+      else m.set(id, { ...rec, v: versionLue + 1 });
       return true;
     },
     del: async (id) => void m.delete(id),
@@ -251,7 +253,8 @@ export function ongletBackend(store: Storage, cles: Backend | null, prefixe: str
         // abîmé : sans version
       }
       if ((typeof v === "number" ? v : 0) !== versionLue) return false;
-      store.setItem(E + id, JSON.stringify({ iv: b64(rec.iv), ct: b64(rec.ct), v: versionLue + 1 }));
+      if (rec === null) store.removeItem(E + id);
+      else store.setItem(E + id, JSON.stringify({ iv: b64(rec.iv), ct: b64(rec.ct), v: versionLue + 1 }));
       return true;
     },
     del: async (id) => store.removeItem(E + id),

@@ -30,7 +30,7 @@
 // redemandée. Limite (faible) : le jeton et les clés passent par une chaîne JSON le temps du
 // chiffrement ; une chaîne JavaScript ne s'efface pas.
 // Apps (D42-20) : trousseau du système à la place, même contenu.
-import { idbBackend, type Backend } from "../storage/idb";
+import { idbBackend, type Backend, type Rec } from "../storage/idb";
 import { b64u, unb64u, utf8 } from "../engine/pure";
 
 export const COMPTE_DB = "shhdrop-compte";
@@ -274,14 +274,17 @@ export async function lireMessagerie(idb: IDBFactory): Promise<Map<string, LuMes
   return lus;
 }
 
-/** Écrit `valeur` sous `cle` (`messagerie/…`) si elle est encore à `versionLue` (0 : absente). */
-export async function ecrireMessagerie(idb: IDBFactory, cle: string, valeur: Uint8Array, versionLue: number): Promise<"ok" | "conflit"> {
+/** Écrit `valeur` (null : efface) sous `cle` (`messagerie/…`) si elle est encore à `versionLue` (0 : absente). */
+export async function ecrireMessagerie(idb: IDBFactory, cle: string, valeur: Uint8Array | null, versionLue: number): Promise<"ok" | "conflit"> {
   if (!cle.startsWith(MESSAGERIE)) throw new Error("cle_invalide");
   const b = base(idb);
-  const key = await cleDeLaBase(b);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: adMessagerie(cle) }, key, valeur as Bytes));
-  return (await b.putSi(cle, { iv, ct }, versionLue)) ? "ok" : "conflit";
+  let rec: Rec | null = null;
+  if (valeur !== null) {
+    const key = await cleDeLaBase(b);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    rec = { iv, ct: new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: adMessagerie(cle) }, key, valeur as Bytes)) };
+  }
+  return (await b.putSi(cle, rec, versionLue)) ? "ok" : "conflit";
 }
 
 /** Efface tout l'état de la messagerie (compte de l'appareil changé), sans toucher au reste. */

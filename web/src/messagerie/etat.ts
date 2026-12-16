@@ -61,6 +61,10 @@ export type ConvGardee = {
   expires: string[];
   /** `id` (hex) des enveloppes reçues, les plus récentes : un message rechiffré déjà lu n'est pas rendu deux fois. */
   vus: string[];
+  /** Retour par le point impossible : plus abonnée, ses envois restent (remise `perdue`). */
+  perdue: boolean;
+  /** Création (ms, horloge de l'appareil) : une demande jamais acceptée est abandonnée après `ABANDON_DEMANDE_MS`. */
+  cree: number;
 };
 /**
  * `kps` : KeyPackages faits mais pas encore publiés ; `vues` : empreintes (hex) des demandes vues ;
@@ -77,6 +81,8 @@ export type Etat = {
   /** Écritures rangées l'une après l'autre ; refus : `conflit` (et toutes les suivantes, comme après `fermer`). */
   ecrireAppareil(maj: (a: Appareil) => Appareil): Promise<void>;
   ecrire(boite: string, maj: (c: ConvGardee | undefined) => ConvGardee): Promise<void>;
+  /** Conversation de `boite` effacée (même file et mêmes refus que `ecrire`). */
+  effacer(boite: string): Promise<void>;
   /** Rend le verrou. */
   fermer(): void;
   /** `f` (arrêt de la messagerie) fait avant que « Se déconnecter » ferme l'état puis efface la base. */
@@ -175,9 +181,13 @@ const enConv = (c: ConvGardee): Obj => ({
   recents: c.recents.map(enEnvoi),
   expires: c.expires,
   vus: c.vus,
+  perdue: c.perdue,
+  cree: c.cree,
 });
 function deConv(j: Obj): ConvGardee {
-  if (typeof j.accepte !== "boolean" || typeof j.qr !== "boolean" || typeof j.actif !== "boolean" || typeof j.pseudo !== "string" || typeof j.profil !== "boolean") throw new Error();
+  if (typeof j.accepte !== "boolean" || typeof j.qr !== "boolean" || typeof j.actif !== "boolean" || typeof j.pseudo !== "string" || typeof j.profil !== "boolean" || (j.perdue !== undefined && typeof j.perdue !== "boolean")) throw new Error();
+  const maj = entier(j.maj);
+  // Écrit avant les champs `perdue` et `cree` : pas perdue ; `cree` = `maj` (exacte pour une demande, sans Commit avant l'acceptation).
   return {
     ikAutre: oc(j.ik_autre),
     boite: oc(j.boite),
@@ -189,13 +199,15 @@ function deConv(j: Obj): ConvGardee {
     accepte: j.accepte,
     qr: j.qr,
     actif: j.actif,
-    maj: entier(j.maj),
+    maj,
     pseudo: j.pseudo,
     profil: j.profil,
     retenus: j.retenus === null ? null : liste(j.retenus).map(deEnvoi),
     recents: liste(j.recents).map(deEnvoi),
     expires: textes(j.expires ?? []),
     vus: textes(j.vus),
+    perdue: j.perdue ?? false,
+    cree: j.cree === undefined ? maj : entier(j.cree),
   };
 }
 
@@ -272,18 +284,20 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
     file = fait.catch(() => undefined);
     return fait;
   };
-  async function poser(cle: string, contenu: Obj): Promise<void> {
+  /** `contenu` écrit sous `cle` ; null : `cle` effacée. */
+  async function poser(cle: string, contenu: Obj | null): Promise<void> {
     if (perdu) throw new Error("conflit");
-    const v = utf8(JSON.stringify({ c, ...contenu }));
+    const v = contenu && utf8(JSON.stringify({ c, ...contenu }));
     try {
       const lue = versions.get(cle) ?? 0;
       if ((await ecrireMessagerie(idb, cle, v, lue)) === "conflit") {
         perdu = true;
         throw new Error("conflit");
       }
-      versions.set(cle, lue + 1);
+      if (v) versions.set(cle, lue + 1);
+      else versions.delete(cle);
     } finally {
-      v.fill(0);
+      v?.fill(0);
     }
   }
 
@@ -312,6 +326,11 @@ async function charger(c: string, idb: IDBFactory, lacher: () => void): Promise<
         const x = maj(conversations.get(boite));
         await poser(CONV + boite, enConv(x));
         conversations.set(boite, x);
+      }),
+    effacer: (boite) =>
+      enFile(async () => {
+        await poser(CONV + boite, null);
+        conversations.delete(boite);
       }),
     fermer() {
       perdu = true;

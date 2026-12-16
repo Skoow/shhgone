@@ -42,12 +42,12 @@ func (a boitesAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/boxes/ws", a.ws)
 }
 
-// failBoites : boîte inconnue ou jeton faux (et point absent) : 404 ; point d'une époque déjà
+// failBoites : boîte inconnue ou jeton faux, et point absent : 404 not_found ; point d'une époque déjà
 // dépassée : 409 perime ; puis les erreurs de l'annuaire (jeton : 403) et du compte (requête :
 // 400 ; boîte effacée pendant la création : 503 busy, à refaire).
 func failBoites(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, boites.ErrBoite):
+	case errors.Is(err, boites.ErrBoite), errors.Is(err, boites.ErrPasDePoint):
 		writeErr(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, boites.ErrPerime):
 		writeErr(w, http.StatusConflict, "perime")
@@ -155,9 +155,6 @@ func (a boitesAPI) lirePoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ep, p, err := a.b.LirePoint([32]byte(e))
-	if err == nil && p == nil {
-		err = boites.ErrBoite
-	}
 	if err != nil {
 		failBoites(w, err)
 		return
