@@ -7,7 +7,8 @@
 # ajouté à une copie). Navigateurs de Playwright (web/node_modules) :
 #   CADDY=/chemin/vers/caddy deploy/test-ws-navigateurs.sh
 #   NAVIGATEURS="chromium firefox" (défaut) ; CHROMIUM_BIN, FIREFOX_BIN : exécutables à prendre à la
-#   place de ceux de Playwright ; PORT_BASE (défaut : 18480, 9 ports) ; KEEP=1 garde le dossier.
+#   place de ceux de Playwright ; PORT_BASE (défaut : 18480, 9 ports TCP, dont 3 aussi en UDP) ;
+#   KEEP=1 garde le dossier.
 # Exige caddy, node, python3 et openssl. Aucun navigateur ne manque en silence : absent, échec.
 #
 # Ce qui est prouvé, pour chaque navigateur :
@@ -53,6 +54,17 @@ trap 'exit 130' INT TERM HUP PIPE
 for port in $(seq "$base" $((base + 8))); do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then die "port $port déjà pris (PORT_BASE=…)"; fi
 done
+# Ports UDP de HTTP/3 (ports HTTPS des trois instances).
+python3 -I -c '
+import socket, sys
+for p in sys.argv[1:]:
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.bind(("127.0.0.1", int(p)))
+    except OSError:
+        sys.exit("port UDP %s déjà pris (PORT_BASE=…)" % p)
+    s.close()
+' $((base + 2)) $((base + 5)) $((base + 8)) || exit 2
 
 cat >"$work/amont.py" <<'EOF'
 import base64, hashlib, http.server, socketserver, struct, sys
@@ -185,8 +197,12 @@ for nav in $navigateurs; do
 		egal "$(champ "$r" $w)" ouvert "$nav : WebSocket $w ouvert, écho reçu (configuration de production)" "$nav : WebSocket $w ($r)"
 	done
 	r=$(essai "$nav" sans421 $((base + 5)) 1) || { ko "$nav : essai sans la règle 421"; continue; }
+	if [ "$(champ "$r" page)" != h3 ]; then
+		ko "$nav : sans la règle 421, page pas en HTTP/3 ($r) : rien de prouvé"
+		continue
+	fi
 	for c in /api/boxes/ws /api/directory/ws /api/rooms/ws; do
-		egal "$(recu sans421 $c)" HTTP/1.1 "$nav : sans la règle 421, $c arrive en HTTP/1.1 (page en $(champ "$r" page))" \
+		egal "$(recu sans421 $c)" HTTP/1.1 "$nav : sans la règle 421, page en HTTP/3, $c arrive en HTTP/1.1" \
 			"$nav : sans la règle 421, $c reçu en « $(recu sans421 $c) » ($r)"
 	done
 	r=$(essai "$nav" xconnect $((base + 8)) 0) || { ko "$nav : essai http2xconnect=1"; continue; }

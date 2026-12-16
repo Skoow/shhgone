@@ -269,12 +269,21 @@ session sur la connexion des boîtes. (Corrigé le 15 décembre, plan de l'étap
 **Connexion à part, mais pas indépendante** (lot de corrections du 16 décembre, tâche 7) : les WebSocket
 anonymes (boîtes, annuaire) passent par leur propre connexion HTTP/1.1, jamais multiplexés sur la connexion
 HTTP/2 ou HTTP/3 de la session (Caddy : `GODEBUG=http2xconnect=0`, 421 hors HTTP/1.1 ; vu le 16 décembre :
-Chromium 158 et Firefox 159 ouvrent ces WebSocket en HTTP/1.1 même quand la page est en HTTP/3). Limite :
-Caddy émet des tickets de reprise de session TLS (TLS 1.3) et son Caddyfile ne permet pas de les couper
-(seulement sa configuration JSON, `apps.tls.session_tickets.disabled`). Un navigateur qui ouvre la connexion
-du WebSocket en reprenant la session TLS de la page présente un ticket émis sur la connexion de la session :
-un serveur malveillant (qui tient Caddy) peut relier les deux connexions par ce ticket. Il le peut déjà par
-l'adresse IP et l'heure ; le ticket ne retire donc rien de plus à ce qui est dit ci-dessus.
+Chromium 158 et Firefox 159 ouvrent ces WebSocket en HTTP/1.1 même quand la page est en HTTP/3).
+
+**Limite, tickets de reprise TLS** (à décider par le propriétaire) : Caddy laisse Go émettre des tickets de
+reprise de session TLS 1.3 (aucun bloc `session_tickets` dans sa configuration : clés de Go, une nouvelle
+toutes les 24 h, chacune acceptée 7 jours ; un ticket vit au plus 7 jours). Un navigateur qui ouvre la connexion
+du WebSocket anonyme en reprenant la session TLS de la page présente un ticket émis sur une connexion de la
+session de compte. Un serveur malveillant (qui tient Caddy) relie alors les deux connexions **avec certitude**,
+ce que l'adresse IP et l'heure ne permettent pas : même derrière un NAT partagé par beaucoup de personnes, même
+après un changement d'adresse (autre réseau, téléphone qui passe du Wi-Fi au mobile), et tant que le
+navigateur réutilise des tickets de cette chaîne, jusqu'à 7 jours selon le navigateur. Le couper est possible :
+`apps.tls.session_tickets.disabled` dans la configuration JSON de Caddy (le Caddyfile n'a pas cette option ;
+passer Caddy en JSON, ou un module, ou une autre option à venir). Coût : une poignée de main TLS complète à
+chaque nouvelle connexion (pas d'aller-retour de plus en TLS 1.3, le 0-RTT étant déjà coupé ; certificat
+envoyé et signature calculée à chaque fois, quelques kilo-octets et un peu de calcul côté serveur). Non fait
+dans la tâche 7 (décision du contrôleur : Caddy reste en Caddyfile) ; à trancher par le propriétaire.
 
 ## 12. Offres et paiement
 
