@@ -380,3 +380,8 @@ ou les utilisateurs contre le spam.
   garde des messages non relevés sur le serveur passe de 30 à **7 jours** (au-delà, le message est échu de toute
   façon). Les codes du format restent les mêmes (1 Dès lu, 3 1 h, 4 1 j, 5 7 j) ; 2 et 6 sont refusés à l'envoi.
   À faire : tâche 12 du lot (serveur et site), conception §8 en tâche 17.
+- **Vidéos et documents envoyés dans une conversation** : règle à part, **effacés tout de suite une fois vus ou
+  téléchargés**, du chat, du stockage chiffré du téléphone et du serveur, même si le minuteur de la conversation est
+  de 7 jours. Choix de Claude, à confirmer : les **photos et les vocaux** suivent le minuteur de la conversation ;
+  « vu » = ouvert une première fois dans l'app ; « téléchargé » = enregistré hors de l'app (la copie enregistrée
+  par la personne n'est plus sous notre contrôle). À faire avec les fichiers de la messagerie (conception §9).
