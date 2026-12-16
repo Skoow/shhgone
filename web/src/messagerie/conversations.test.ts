@@ -77,10 +77,6 @@ async function rechargerSimule(srv: FauxServeur, x: Compte, pseudo: string): Pro
   return p;
 }
 
-/**
- * Requêtes `route` (« MÉTHODE /api/… ») retenues jusqu'à `lacher()` (`attente`) ou en échec réseau
- * (`echec`) ; `vues` : celles arrivées pendant ce temps.
- */
 /** Requête du WebSocket des boîtes retenue par le faux serveur (FauxBoites.retenir). */
 const retenir = (srv: FauxServeur, sorte: Requete, mode: Retenue) => srv.boites.retenir(sorte, mode);
 
@@ -1270,7 +1266,8 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     expect(gardee(b, a)).toMatchObject({ perdue: false, retourDepuis: debut });
     // Sans la borne gardée, le compte repartirait du rechargement : rien avant 47 h.
     for (let i = 0; i < 12 && !gardee(b, a).perdue; i++) await vi.advanceTimersByTimeAsync(HEURE / 2);
-    expect(gardee(b, a).perdue).toBe(true);
+    // L'état est chiffré par WebCrypto (vraies tâches, hors de l'horloge simulée) : écriture attendue.
+    await attendre(() => expect(gardee(b, a).perdue).toBe(true));
     expect(Date.now() - debut).toBeLessThanOrEqual(RETOUR_MAX_MS + 6 * HEURE);
     // Sans état ici (nouvel appareil) : enregistrement minimal gardé, la borne survit aussi.
     tuer(b);
@@ -1284,7 +1281,7 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     await vi.advanceTimersByTimeAsync(0);
     expect(c1.etat.conversations.get(x)!.retourDepuis).toBe(t0);
     for (let i = 0; i < 12 && !c1.etat.conversations.get(x)!.perdue; i++) await vi.advanceTimersByTimeAsync(HEURE / 2);
-    expect(c1.etat.conversations.get(x)!.perdue).toBe(true);
+    await attendre(() => expect(c1.etat.conversations.get(x)!.perdue).toBe(true));
     expect(Date.now() - t0).toBeLessThanOrEqual(RETOUR_MAX_MS + 6 * HEURE);
   });
 
