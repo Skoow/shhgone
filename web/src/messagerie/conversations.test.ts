@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { unb64u } from "../engine/pure";
 import { chargerMoteurContacts, Conversation } from "../contacts/moteur";
-import { boiteDe, compte, FauxServeur, hex, JOUR, recharger, rouvrir, type Compte } from "../contacts/faux-serveur.test-helper";
+import { boiteDe, compte, etatDe, FauxServeur, hex, JOUR, recharger, rouvrir, type Compte } from "../contacts/faux-serveur.test-helper";
 import { COMPTE_DB, effacer } from "../account/persist";
 import { loadSalonEngine } from "../salon/engine";
 import type { ConvGardee } from "./etat";
@@ -1001,3 +1001,110 @@ describe("messagerie/conversations : revue finale de la branche", () => {
     expect(a.appareil.idb.raw().get(COMPTE_DB)?.get("entries")).toBeUndefined();
   });
 });
+
+describe("messagerie/conversations : copies en clair effacées à la fin du minuteur", () => {
+  const FAUX: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] };
+  /** Copies gardées par x du message `texte` (boîte d'envoi, récents, retenus). */
+  const copies = (x: Compte, y: Compte, texte: string) => {
+    const g = gardee(x, y);
+    return [...g.envois, ...g.recents, ...(g.retenus ?? [])].filter((e) => e.clair !== null && new TextDecoder().decode(e.clair) === texte);
+  };
+
+  it("clair_efface_a_l_echeance_5_min : copie remise gardée dans les récents jusqu'à t + 299 999 ms, absente à t + 300 000, et de l'état relu", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("cinq minutes"), 2);
+    const t = gardee(a, b).envois.find((e) => e.id === id)!.depuis;
+    await attendre(() => expect([b.recus, gardee(a, b).envois]).toEqual([["cinq minutes"], []]));
+    await vi.advanceTimersByTimeAsync(t + 299_999 - Date.now());
+    expect(gardee(a, b).recents.map((e) => e.id)).toEqual([id]);
+    await vi.advanceTimersByTimeAsync(1);
+    await attendre(() => expect(gardee(a, b).recents).toEqual([]));
+    tuer(a);
+    await vi.advanceTimersByTimeAsync(0);
+    const relu = await etatDe(a.appareil, []);
+    for (const g of relu.conversations.values()) expect([...g.envois, ...g.recents, ...(g.retenus ?? [])].filter((e) => e.clair !== null)).toEqual([]);
+  });
+
+  it("des_lu_jamais_dans_recents : un message « Dès lu » n'entre pas dans les récents, ni avant ni après sa remise", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    srv.boites.perdreDepots = true;
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("dès lu"), 1);
+    expect(gardee(a, b).recents).toEqual([]);
+    srv.boites.perdreDepots = false;
+    srv.boites.couper();
+    await attendre(() => expect(b.recus).toEqual(["dès lu"]));
+    expect(gardee(a, b).recents).toEqual([]);
+  });
+
+  it("des_lu_quitte_la_boite_d_envoi_a_l_accuse : gardé avant l'accusé, plus aucune copie en clair après", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    srv.boites.perdreDepots = true;
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("dès lu"), 1);
+    expect(copies(a, b, "dès lu").map((e) => e.id)).toEqual([id]);
+    srv.boites.perdreDepots = false;
+    srv.boites.couper();
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("depose"));
+    expect(copies(a, b, "dès lu")).toEqual([]);
+  });
+
+  it("envoi_non_remis_perd_son_clair_et_garde_ses_trames : à l'échéance, le clair part, les trames restent et sont remises ensuite", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    srv.boites.perdreDepots = true;
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("pas encore remis"), 2);
+    const trames = gardee(a, b).envois.find((e) => e.id === id)!.trames;
+    await vi.advanceTimersByTimeAsync(300_000);
+    await attendre(() => expect(gardee(a, b).envois.find((e) => e.id === id)).toMatchObject({ clair: null, trames }));
+    expect(copies(a, b, "pas encore remis")).toEqual([]);
+    srv.boites.perdreDepots = false;
+    srv.boites.couper();
+    await attendre(() => expect(b.recus).toEqual(["pas encore remis"]));
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("depose"));
+  });
+
+  it("envoi_sans_clair_a_rechiffrer_rend_expire : message échu non remis, deux Commits de l'autre ; retiré, remise « expire », jamais déposé", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+    await calme(a, b, 3);
+    srv.boites.perdreDepots = true;
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("expiré"), 2);
+    tuer(a);
+    srv.boites.perdreDepots = false;
+    for (const m of ["m1", "m2"]) {
+      await b.c.messagerie().ecrire(a.ik(), octetsDe(m), 6);
+      await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+    }
+    await attendre(() => expect(epoque(b, a)).toBe(5));
+    a = await rechargerSimule(srv, a, "alice");
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("expire"));
+    expect(gardee(a, b).envois.some((e) => e.id === id)).toBe(false);
+    expect(a.recus).toEqual(expect.arrayContaining(["m1", "m2"]));
+    // A, actif depuis « expiré », fait son Commit (au plus tard à l'heure suivante).
+    await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+    await calme(a, b, 6);
+    expect(b.recus).not.toContain("expiré");
+  });
+});
+

@@ -30,6 +30,9 @@
 //   jamais de reconnexion sans fin.
 // - Rattrapage d'une boîte fini (`aJour`) : un message en attente de plus d'une époque de retard est
 //   rechiffré depuis son clair (après les envois restants), un Commit d'une époque passée retiré.
+// - Copies en clair (boîte d'envoi, `recents`, `retenus`) effacées à l'échéance de leur minuteur
+//   (etat.ts, `purgerClairs`) : à l'ouverture, à chaque écriture et par une minuterie sur la plus
+//   proche échéance. Un envoi échu garde ses trames ; à rechiffrer, il est retiré (`expire`).
 // - `conflit` (un autre onglet a pris la messagerie) : arrêt, statut `autre_onglet` (« Messagerie
 //   ouverte dans un autre onglet »). Arrêt : `fermer()` (transport d'abord) avant `Etat.fermer()` ;
 //   « Se déconnecter » (account/persist.ts, `effacer`) les fait dans cet ordre avant d'effacer.
@@ -39,7 +42,7 @@ import type { Coffre, CoffrePrive } from "../account/vaults";
 import type { Conversation, IdentiteCompte, Minuteur4, MoteurContacts, Recu } from "../contacts/moteur";
 import { loadSalonEngine, type SalonEngine } from "../salon/engine";
 import * as api from "./api";
-import type { ConvGardee, Envoi, Etat } from "./etat";
+import { echeance, echu, purgerClairs, type ConvGardee, type Envoi, type Etat } from "./etat";
 import { ouvrirTransport, type EtatEnvoi, type Signal } from "./transport";
 
 export type Deps = {
@@ -71,8 +74,11 @@ export type Deps = {
  * `ECHECS` fois de suite) : « Recharger ».
  */
 export type Statut = "ouverte" | "autre_onglet" | "autre_appareil" | "moteur_casse" | "stockage" | "fermee";
-/** `refuse_boite`, `refuse_trame` : refusé par le serveur (raison du refus), l'envoi reste gardé. */
-export type Remise = EtatEnvoi | "refuse_boite" | "refuse_trame";
+/**
+ * `refuse_boite`, `refuse_trame` : refusé par le serveur (raison du refus), l'envoi reste gardé ;
+ * `expire` : minuteur fini avant la remise, à rechiffrer sans clair, retiré.
+ */
+export type Remise = EtatEnvoi | "refuse_boite" | "refuse_trame" | "expire";
 export type Messagerie = Awaited<ReturnType<typeof ouvrirConversations>>;
 
 const HEURE = 3_600_000;
@@ -89,6 +95,8 @@ const ESSAIS = 5;
 const CONTROLE = { volatil: false, minuteur: 0 } as const;
 /** Enveloppes reçues retenues par conversation (doublons d'un retour). */
 const VUS = 1000;
+/** Plus longue attente d'une minuterie (2^31 − 1 ms). */
+const MAX_MINUTERIE = 2 ** 31 - 1;
 /** Point de reprise inutilisable : on attend un point d'une époque plus haute. */
 const POINT_REFUSE = ["point_invalide", "suite_refusee", "non_membre", "certificat_invalide"];
 
@@ -115,6 +123,9 @@ export async function ouvrirConversations(d: Deps) {
   /** Boîtes refusées à l'abonnement, envois refusés au dépôt (avec la raison) : jusqu'au rattrapage suivant. */
   const refusees = new Set<string>();
   const envoisRefuses = new Map<string, "boite" | "trame">();
+  /** Envois retirés à l'échéance de leur minuteur (`expire`). */
+  const expires = new Set<string>();
+  let purge: ReturnType<typeof setTimeout> | undefined;
   const sommeils = new Set<() => void>();
   /** Boîtes rattrapées depuis l'ouverture (`aJour`) : ce qui suit arrive en direct. */
   const rattrapees = new Set<string>();
@@ -145,15 +156,41 @@ export async function ouvrirConversations(d: Deps) {
     return p;
   }
 
-  /** Écriture de l'état (aussi celles du transport) ; `ECHECS` ratées de suite : arrêt. */
+  /**
+   * Écriture de l'état (aussi celles du transport), copies en clair échues effacées ; puis
+   * minuterie réglée sur la plus proche échéance. `ECHECS` ratées de suite : arrêt.
+   */
   function ecrire(boite: string, maj: (g: ConvGardee | undefined) => ConvGardee): Promise<void> {
-    return d.etat.ecrire(boite, maj).then(
-      () => void (echecs = 0),
+    return d.etat.ecrire(boite, (g) => purgerClairs(maj(g), Date.now())).then(
+      () => {
+        echecs = 0;
+        planifier();
+      },
       (e: unknown) => {
         if (code(e) !== "conflit" && ++echecs >= ECHECS) arreter("stockage");
         throw e;
       },
     );
+  }
+
+  function planifier() {
+    clearTimeout(purge);
+    if (statut !== "ouverte") return;
+    let t = Infinity;
+    for (const g of d.etat.conversations.values()) for (const e of [...g.envois, ...g.recents, ...(g.retenus ?? [])]) if (e.clair !== null) t = Math.min(t, e.echeance);
+    if (t !== Infinity) purge = setTimeout(purger, Math.min(Math.max(t - Date.now(), 0), MAX_MINUTERIE));
+  }
+
+  /** Conversations avec une copie échue réécrites (l'écriture efface et replanifie). */
+  function purger() {
+    const t = Date.now();
+    let echues = false;
+    for (const [boite, g] of d.etat.conversations)
+      if (purgerClairs(g, t) !== g) {
+        echues = true;
+        seq(boite, () => ecrire(boite, (x) => x!)).catch(() => undefined);
+      }
+    if (!echues) planifier();
   }
 
   function charger(boite: string, g: ConvGardee): Conversation | null {
@@ -178,6 +215,7 @@ export async function ouvrirConversations(d: Deps) {
     if (statut !== "ouverte") return;
     statut = s;
     clearInterval(tic);
+    clearTimeout(purge);
     for (const t of points.values()) clearTimeout(t);
     for (const f of [...sommeils]) f();
     transport.fermer();
@@ -214,11 +252,22 @@ export async function ouvrirConversations(d: Deps) {
     });
   }
 
-  /** Clairs de `l` rechiffrés à l'époque courante de `c` (un par clair, dans l'ordre). */
-  function rechiffrer(c: Conversation, l: Envoi[]): Envoi[] {
+  /**
+   * Clairs de `l` rechiffrés à l'époque courante de `c` (un par clair, dans l'ordre) ; `echus` :
+   * messages dont le minuteur est fini (sans clair), retirés au lieu d'être rechiffrés.
+   */
+  function rechiffrer(c: Conversation, l: Envoi[]): { refaits: Envoi[]; echus: string[] } {
+    const t = Date.now();
     const vus = new Set<string>();
-    return l.filter((e) => e.clair !== null && !vus.has(hex(e.clair)) && vus.add(hex(e.clair))).map((e) => ({ ...chiffrer(c, e.clair!, e.minuteur), depuis: e.depuis }));
+    const vifs = l.filter((e) => e.clair !== null && !echu(e, t));
+    return {
+      refaits: vifs.filter((e) => !vus.has(hex(e.clair!)) && vus.add(hex(e.clair!))).map((e) => ({ ...chiffrer(c, e.clair!, e.minuteur), depuis: e.depuis, echeance: e.echeance })),
+      echus: l.filter((e) => e.minuteur !== 0 && !vifs.includes(e)).map((e) => e.id),
+    };
   }
+
+  /** Retrait des `echus` rendu visible (`expire`), une fois l'état écrit. */
+  const expirer = (echus: string[]) => echus.forEach((id) => expires.add(id));
 
   /** Conversation neuve gardée telle que `c` l'a faite. */
   const nouvelle = (c: Conversation, o: Pick<ConvGardee, "accepte" | "qr" | "maj" | "pseudo" | "profil">): ConvGardee => ({
@@ -238,7 +287,14 @@ export async function ouvrirConversations(d: Deps) {
 
   /** Message `clair` (enveloppe du salon) chiffré à l'époque courante de `c`. */
   function chiffrer(c: Conversation, clair: Uint8Array, minuteur: number): Envoi {
-    return { id: tirerId(), trames: c.sceller({ volatil: false, minuteur: minuteur as Minuteur4 }, c.envoyer(d.identite, clair)), depuis: Date.now(), epoque: c.epoque(), clair, minuteur };
+    const depuis = Date.now();
+    return { id: tirerId(), trames: c.sceller({ volatil: false, minuteur: minuteur as Minuteur4 }, c.envoyer(d.identite, clair)), depuis, echeance: echeance(minuteur, depuis), epoque: c.epoque(), clair, minuteur };
+  }
+
+  /** Commit (sans clair) mis en boîte. */
+  function sceller(c: Conversation, commit: Uint8Array): Envoi {
+    const depuis = Date.now();
+    return { id: tirerId(), trames: c.sceller(CONTROLE, commit), depuis, echeance: depuis, epoque: c.epoque(), clair: null, minuteur: 0 };
   }
 
   /** Profil (enveloppe du salon) : le premier message de B, qui porte l'acceptation. */
@@ -311,7 +367,7 @@ export async function ouvrirConversations(d: Deps) {
       if (code(e) === "commit_en_cours") return;
       throw e;
     }
-    const envoi: Envoi = { id: tirerId(), trames: c.sceller(CONTROLE, commit), depuis: Date.now(), epoque: c.epoque(), clair: null, minuteur: 0 };
+    const envoi = sceller(c, commit);
     await garder(boite, c, (g) => ({ envois: [...g.envois, envoi], actif: false, maj: envoi.depuis }));
     await deposer(boite, envoi.id);
   }
@@ -395,10 +451,13 @@ export async function ouvrirConversations(d: Deps) {
     const { conversation: c, commit } = r!;
     const g = d.etat.conversations.get(boite);
     let envois: Envoi[];
+    let echus: string[];
     try {
-      const refaits = rechiffrer(c, [...(g?.envois ?? []), ...(g?.retenus ?? [])]);
+      const r = rechiffrer(c, [...(g?.envois ?? []), ...(g?.retenus ?? [])]);
+      const refaits = r.refaits;
+      echus = r.echus;
       if (g === undefined || g.profil) refaits.push(chiffrer(c, profil(), 1));
-      envois = [{ id: tirerId(), trames: c.sceller(CONTROLE, commit), depuis: Date.now(), epoque: c.epoque(), clair: null, minuteur: 0 }, ...refaits];
+      envois = [sceller(c, commit), ...refaits];
       await ecrire(boite, (x) => ({
         ikAutre: ik,
         boite: b,
@@ -421,6 +480,7 @@ export async function ouvrirConversations(d: Deps) {
       c.free();
       throw e;
     }
+    expirer(echus);
     oublier(boite);
     convs.set(boite, c);
     const x = d.etat.conversations.get(boite)!;
@@ -483,16 +543,17 @@ export async function ouvrirConversations(d: Deps) {
         // cette époque, en attente ou déjà remis, sont rechiffrés et renvoyés.
         if (message !== null && !leProfil && !doublon && g.accepte) await d.recu?.(g.ikAutre, message.donnees, message.minuteur!);
         const ep = c.epoque();
-        const refaits = r?.sorte === "commit" && r.externe && !r.deNous ? rechiffrer(c, [...g.envois, ...g.recents].filter((e) => e.epoque < ep)) : null;
+        const re = r?.sorte === "commit" && r.externe && !r.deNous ? rechiffrer(c, [...g.envois, ...g.recents].filter((e) => e.epoque < ep)) : null;
         await garder(boite, c, (x) => ({
           curseur: rang,
           accepte: x.accepte || leProfil,
           actif: x.actif || message !== null,
-          envois: refaits ? [...x.envois.filter((e) => e.epoque >= ep), ...refaits] : abandonne ? x.envois.filter((e) => e.clair !== null) : x.envois,
+          envois: re ? [...x.envois.filter((e) => e.epoque >= ep), ...re.refaits] : abandonne ? x.envois.filter((e) => e.minuteur !== 0) : x.envois,
           retenus: echo ? null : x.retenus,
           vus: env !== null && !doublon ? [...x.vus, env.id].slice(-VUS) : x.vus,
         }));
-        for (const e of refaits ?? []) await deposer(boite, e.id);
+        expirer(re?.echus ?? []);
+        for (const e of re?.refaits ?? []) await deposer(boite, e.id);
         if (r?.sorte === "commit") {
           if (abandonne) await mettreAJour(boite, c);
           poserPoint(boite);
@@ -513,11 +574,12 @@ export async function ouvrirConversations(d: Deps) {
     for (const e of g.envois) envoisRefuses.delete(e.id);
     await op(boite, async (c, g) => {
       const ep = c.epoque();
-      const vieux = g.envois.filter((e) => (e.clair === null ? e.epoque < ep : e.epoque < ep - 1));
+      const vieux = g.envois.filter((e) => (e.minuteur === 0 ? e.epoque < ep : e.epoque < ep - 1));
       if (vieux.length === 0) return;
-      const refaits = rechiffrer(c, vieux);
+      const { refaits, echus } = rechiffrer(c, vieux);
       const ids = new Set(vieux.map((e) => e.id));
       await garder(boite, c, (x) => ({ envois: [...x.envois.filter((e) => !ids.has(e.id)), ...refaits] }));
+      expirer(echus);
     });
   }
 
@@ -546,6 +608,7 @@ export async function ouvrirConversations(d: Deps) {
   d.etat.avantEffacer(() => fermer());
   const transport = ouvrirTransport({ net: d.net, etat: { conversations: d.etat.conversations, ecrire }, recevoir, aJour, signaler });
   const tic = setInterval(entretenir, TIC);
+  purger();
 
   for (const [boite, g] of d.etat.conversations) {
     // Demande remplacée (redemande) : écoutée tant qu'elle peut être acceptée ; son profil
@@ -659,6 +722,7 @@ export async function ouvrirConversations(d: Deps) {
 
     /** Où en est l'envoi `id` (à relire : aucun événement). */
     remise(id: string): Remise {
+      if (expires.has(id)) return "expire";
       for (const [boite, g] of d.etat.conversations) if (refusees.has(boite) && g.envois.some((e) => e.id === id)) return "refuse_boite";
       const raison = envoisRefuses.get(id);
       if (raison !== undefined) return raison === "boite" ? "refuse_boite" : "refuse_trame";

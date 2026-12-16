@@ -1,8 +1,8 @@
 // État de la messagerie gardé sur l'appareil (plan du transport, tâche 8 ; décisions 10, 16, 23, 28).
 import { describe, expect, it, vi } from "vitest";
-import { COMPTE_DB, effacer, sauver } from "../account/persist";
+import { COMPTE_DB, ecrireMessagerie, effacer, lireMessagerie, sauver } from "../account/persist";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
-import { ouvrirEtat, type ConvGardee, type Etat } from "./etat";
+import { echeance, ouvrirEtat, purgerClairs, sortir, type ConvGardee, type Envoi, type Etat } from "./etat";
 import { fauxVerrous } from "./faux-verrous.test-helper";
 
 const H = new Uint8Array(16).fill(0x11);
@@ -18,8 +18,8 @@ const conv = (x = 1): ConvGardee => ({
   mls: new Uint8Array([...octets(40, 0x4d), ...S_CONV, ...octets(40, 0x4d)]),
   curseur: 7,
   envois: [
-    { id: "00".repeat(16), trames: [octets(4140, 0x71), octets(4140, 0x72)], depuis: 1_700_000_000_000, epoque: 3, clair: CLAIR, minuteur: 2 },
-    { id: "ff".repeat(16), trames: [octets(4140, 0x73)], depuis: 1_700_000_000_001, epoque: 4, clair: null, minuteur: 0 },
+    { id: "00".repeat(16), trames: [octets(4140, 0x71), octets(4140, 0x72)], depuis: 1_700_000_000_000, echeance: 1_700_000_300_000, epoque: 3, clair: CLAIR, minuteur: 2 },
+    { id: "ff".repeat(16), trames: [octets(4140, 0x73)], depuis: 1_700_000_000_001, echeance: 1_700_000_000_001, epoque: 4, clair: null, minuteur: 0 },
   ],
   accepte: false,
   qr: true,
@@ -27,8 +27,8 @@ const conv = (x = 1): ConvGardee => ({
   maj: 1_700_000_000_002,
   pseudo: "bob",
   profil: true,
-  retenus: [{ id: "11".repeat(16), trames: [octets(4140, 0x74)], depuis: 1_700_000_000_003, epoque: 5, clair: CLAIR, minuteur: 1 }],
-  recents: [{ id: "33".repeat(16), trames: [], depuis: 1_700_000_000_004, epoque: 5, clair: CLAIR, minuteur: 3 }],
+  retenus: [{ id: "11".repeat(16), trames: [octets(4140, 0x74)], depuis: 1_700_000_000_003, echeance: 1_702_592_000_003, epoque: 5, clair: CLAIR, minuteur: 1 }],
+  recents: [{ id: "33".repeat(16), trames: [], depuis: 1_700_000_000_004, echeance: 1_700_003_600_004, epoque: 5, clair: CLAIR, minuteur: 3 }],
   vus: ["22".repeat(16)],
 });
 const cleDe = (c: ConvGardee) => Buffer.from(c.boite).toString("hex");
@@ -189,5 +189,60 @@ describe("messagerie/etat", () => {
     expect([...entrees(idb).keys()]).toEqual([]);
     const b = await ouvrir(idb, v);
     expect(b.conversations.size).toBe(0);
+  });
+
+  it("echeance_par_minuteur : Commit, « Dès lu » (borne de la boîte d'envoi, 30 j), 5 min, 1 h, 24 h, 7 j, 30 j", () => {
+    const t = 1_700_000_000_000;
+    expect([0, 1, 2, 3, 4, 5, 6].map((m) => echeance(m, t) - t)).toEqual([0, 2_592_000_000, 300_000, 3_600_000, 86_400_000, 604_800_000, 2_592_000_000]);
+  });
+
+  const T = 1_700_000_000_000;
+  const envoi = (id: string, minuteur: number, trames: Uint8Array[] = []): Envoi => ({ id: id.repeat(32), trames, depuis: T, echeance: echeance(minuteur, T), epoque: 2, clair: minuteur === 0 ? null : CLAIR, minuteur });
+  const avec = (e: Partial<ConvGardee>): ConvGardee => ({ ...conv(), envois: [], retenus: null, recents: [], ...e });
+
+  it("envoi_non_remis_perd_son_clair_et_garde_ses_trames : à l'échéance, le clair part, les trames chiffrées restent ; un Commit reste tel quel", () => {
+    const c = avec({ envois: [envoi("a", 2, [octets(4140, 0x71)]), envoi("b", 0, [octets(4140, 0x72)])] });
+    expect(purgerClairs(c, T + 299_999)).toBe(c);
+    expect(purgerClairs(c, T + 300_000).envois).toEqual([{ ...c.envois[0]!, clair: null }, c.envois[1]]);
+  });
+
+  it("horloge_reculee_efface : maintenant plus de 5 min sous `depuis` vaut échéance passée", () => {
+    const c = avec({ envois: [envoi("a", 6, [octets(4140, 0x71)])], recents: [envoi("b", 6)] });
+    expect(purgerClairs(c, T - 300_000)).toBe(c);
+    const x = purgerClairs(c, T - 300_001);
+    expect([x.envois[0]!.clair, x.recents]).toEqual([null, []]);
+  });
+
+  it("retenus_suivent_la_meme_regle : copie retenue d'un retour effacée à son échéance, comme les récents", () => {
+    const c = avec({ retenus: [envoi("a", 2), envoi("b", 3)], recents: [envoi("a", 2), envoi("b", 3)] });
+    const x = purgerClairs(c, T + 300_000);
+    expect([x.retenus, x.recents]).toEqual([[c.retenus![1]], [c.recents[1]]]);
+    expect(purgerClairs(c, T + 3_600_000)).toMatchObject({ retenus: [], recents: [] });
+  });
+
+  it("des_lu_jamais_dans_recents : une copie « Dès lu » n'est jamais gardée dans les récents", () => {
+    expect(purgerClairs(avec({ recents: [envoi("a", 1)] }), T).recents).toEqual([]);
+  });
+
+  it("sortir : l'envoi quitte la file ; refusé par le serveur, ses copies en clair (récents, retenus) aussi", () => {
+    const c = avec({ envois: [envoi("a", 3), envoi("b", 3)], recents: [envoi("a", 3)], retenus: [envoi("a", 3)] });
+    expect(sortir(c, "a".repeat(32), false)).toMatchObject({ envois: [c.envois[1]], recents: c.recents, retenus: c.retenus });
+    expect(sortir(c, "a".repeat(32), true)).toMatchObject({ envois: [c.envois[1]], recents: [], retenus: [] });
+  });
+
+  it("echeance_absente_lue_par_defaut : un envoi gardé avant l'échéance la reçoit de son minuteur ; un ancien « 5 min » est échu", async () => {
+    const idb = fakeIndexedDB();
+    const a = await ouvrir(idb, fauxVerrous());
+    await a.ecrire(cleDe(conv()), () => conv());
+    a.fermer();
+    // Enregistrement écrit par la version d'avant (sans `echeance`) : réécrit tel quel, sans ce champ.
+    const [[cle, l]] = [...(await lireMessagerie(idb))].filter(([k]) => k.startsWith("messagerie/conv/"));
+    const j = JSON.parse(new TextDecoder().decode(l!.valeur!)) as { envois: { echeance?: number }[]; recents: { echeance?: number }[]; retenus: { echeance?: number }[] };
+    for (const e of [...j.envois, ...j.recents, ...j.retenus]) delete e.echeance;
+    await ecrireMessagerie(idb, cle!, new TextEncoder().encode(JSON.stringify(j)), l!.version);
+    const b = await ouvrir(idb, fauxVerrous());
+    const g = b.conversations.get(cleDe(conv()))!;
+    expect(g).toEqual(conv());
+    expect(purgerClairs(g, T + 300_000).envois[0]!.clair).toBeNull();
   });
 });

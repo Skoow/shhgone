@@ -22,11 +22,11 @@ type Bytes = Uint8Array<ArrayBuffer>;
 type Obj = Record<string, unknown>;
 
 /**
- * Envoi de la boîte d'envoi : `clair` : le message, null pour un Commit (décision 23), rechiffré
- * avec son `minuteur` (0 : Commit) ; `epoque` : celle de la conversation à sa mise en boîte ;
- * `depuis` : mise en boîte (ms).
+ * Envoi de la boîte d'envoi : `clair` : le message, null pour un Commit (décision 23) ou après
+ * l'`echeance`, rechiffré avec son `minuteur` (0 : Commit) ; `epoque` : celle de la conversation à
+ * sa mise en boîte ; `depuis` : mise en boîte (ms, horloge de l'appareil).
  */
-export type Envoi = { id: string; trames: Uint8Array[]; depuis: number; epoque: number; clair: Uint8Array | null; minuteur: number };
+export type Envoi = { id: string; trames: Uint8Array[]; depuis: number; echeance: number; epoque: number; clair: Uint8Array | null; minuteur: number };
 export type ConvGardee = {
   ikAutre: Uint8Array;
   boite: Uint8Array;
@@ -98,6 +98,39 @@ function liste(v: unknown): unknown[] {
   return v;
 }
 
+const JOUR = 86_400_000;
+/** Durée de chaque minuteur ; 1 (« Dès lu ») : borne de la boîte d'envoi ; 0 : Commit, sans clair. */
+const DUREES = [0, 30 * JOUR, 300_000, 3_600_000, JOUR, 7 * JOUR, 30 * JOUR];
+/** Recul de l'horloge sous `depuis` au-delà duquel une copie est échue. */
+const RECUL = 300_000;
+
+export const echeance = (minuteur: number, depuis: number): number => depuis + DUREES[minuteur]!;
+/** Copie échue à `t` (horloge reculée de plus de `RECUL` comprise). */
+export const echu = (e: Envoi, t: number) => t >= e.echeance || t < e.depuis - RECUL;
+
+/**
+ * Copies en clair échues effacées à `t` : clair retiré des envois (leurs trames restent), récents
+ * et retenus échus retirés ; « Dès lu » jamais dans les récents. Rien d'échu : `c` lui-même.
+ */
+export function purgerClairs(c: ConvGardee, t: number): ConvGardee {
+  const garde = (e: Envoi) => !echu(e, t);
+  const recent = (e: Envoi) => e.minuteur !== 1 && garde(e);
+  if (!c.envois.some((e) => e.clair !== null && echu(e, t)) && c.recents.every(recent) && (c.retenus?.every(garde) ?? true)) return c;
+  return {
+    ...c,
+    envois: c.envois.map((e) => (e.clair !== null && echu(e, t) ? { ...e, clair: null } : e)),
+    recents: c.recents.filter(recent),
+    retenus: c.retenus && c.retenus.filter(garde),
+  };
+}
+
+/** Envoi `id` sorti de la file ; refusé par le serveur, ses copies en clair aussi. */
+export function sortir(c: ConvGardee, id: string, refuse: boolean): ConvGardee {
+  const autre = (e: Envoi) => e.id !== id;
+  const x = { ...c, envois: c.envois.filter(autre) };
+  return refuse ? { ...x, recents: c.recents.filter(autre), retenus: c.retenus && c.retenus.filter(autre) } : x;
+}
+
 const enAppareil = (a: Appareil): Obj => ({ identite: a.identite === null ? null : o(a.identite), kps: a.kps.map(o), vues: a.vues, decisions: a.decisions, publies: a.publies.map(o) });
 function deAppareil(j: Obj): Appareil {
   const vues = liste(j.vues).map((v) => {
@@ -107,11 +140,14 @@ function deAppareil(j: Obj): Appareil {
   return { identite: j.identite === null ? null : oc(j.identite), kps: liste(j.kps).map(oc), vues, decisions: entier(j.decisions), publies: liste(j.publies).map(oc) };
 }
 
-const enEnvoi = (e: Envoi): Obj => ({ id: e.id, trames: e.trames.map(o), depuis: e.depuis, epoque: e.epoque, clair: e.clair === null ? null : o(e.clair), minuteur: e.minuteur });
+const enEnvoi = (e: Envoi): Obj => ({ id: e.id, trames: e.trames.map(o), depuis: e.depuis, echeance: e.echeance, epoque: e.epoque, clair: e.clair === null ? null : o(e.clair), minuteur: e.minuteur });
 function deEnvoi(x: unknown): Envoi {
   const e = x as Obj;
-  if (typeof e.id !== "string") throw new Error();
-  return { id: e.id, trames: liste(e.trames).map(oc), depuis: entier(e.depuis), epoque: entier(e.epoque), clair: e.clair === null ? null : oc(e.clair), minuteur: entier(e.minuteur) };
+  const minuteur = entier(e.minuteur);
+  if (typeof e.id !== "string" || minuteur >= DUREES.length) throw new Error();
+  const depuis = entier(e.depuis);
+  // Écrit avant le champ `echeance` : celle de son minuteur.
+  return { id: e.id, trames: liste(e.trames).map(oc), depuis, echeance: e.echeance === undefined ? echeance(minuteur, depuis) : entier(e.echeance), epoque: entier(e.epoque), clair: e.clair === null ? null : oc(e.clair), minuteur };
 }
 
 const enConv = (c: ConvGardee): Obj => ({

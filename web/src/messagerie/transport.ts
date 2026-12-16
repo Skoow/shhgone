@@ -20,7 +20,7 @@
 // - Coupure : reconnexion après 1 s doublée jusqu'à 60 s, remise à 1 s après 60 s de connexion.
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../account/api";
-import type { Envoi, Etat } from "./etat";
+import { sortir, type Envoi, type Etat } from "./etat";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Signal =
@@ -299,7 +299,7 @@ export function ouvrirTransport(d: Deps): Transport {
   }
 
   async function retirer(boite: string, id: string) {
-    if (envoiDe(boite, id)) await d.etat.ecrire(boite, (c) => ({ ...c!, envois: c!.envois.filter((e) => e.id !== id) }));
+    if (envoiDe(boite, id)) await d.etat.ecrire(boite, (c) => sortir(c!, id, false));
   }
 
   function suspendre(b: Boite, ms: number) {
