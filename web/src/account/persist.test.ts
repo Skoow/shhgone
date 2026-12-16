@@ -4,7 +4,7 @@
 // rien en clair ; « Se déconnecter » supprime la base entière.
 import { describe, expect, it } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { COMPTE_DB, ecrireMessagerie, effacer, effacerMessagerie, lire, lireCle, lireGens, lireMessagerie, sauver, sauverCle, sauverGens, sessionGardee, type Sauvegarde } from "./persist";
+import { COMPTE_DB, ecrireMessagerie, ecrireReglageVerrou, effacer, effacerMessagerie, lire, lireCle, lireGens, lireMessagerie, lireReglageVerrou, sauver, sauverCle, sauverGens, sessionGardee, type Sauvegarde } from "./persist";
 
 const sv = (): Sauvegarde => ({
   jeton: "J".repeat(42) + "A", // base64url canonique de 32 octets
@@ -98,6 +98,24 @@ describe("gen vus des coffres", () => {
     expect(d.bytes.some((b) => Buffer.from(b).includes(Buffer.from(h)))).toBe(false);
     await effacer(idb);
     expect(await lireGens(idb, h)).toBeNull();
+  });
+});
+
+// Verrou d'ouverture (16 décembre) : copie du réglage du coffre de profil, pour décider au chargement.
+describe("copie du réglage du verrou", () => {
+  it("reglage_absent_actif_5_min : sans base (rien n'est créé), autre compte ou après « Se déconnecter » ; chiffrée, h jamais écrit", async () => {
+    const idb = fakeIndexedDB();
+    const h = new Uint8Array(16).fill(0xa7);
+    expect(await lireReglageVerrou(idb, h)).toEqual({ actif: true, delai: 300_000 });
+    expect([...idb.raw().keys()]).toEqual([]);
+    await ecrireReglageVerrou(idb, h, { actif: false, delai: 900_000 });
+    expect(await lireReglageVerrou(idb, h)).toEqual({ actif: false, delai: 900_000 });
+    expect(await lireReglageVerrou(idb, new Uint8Array(16).fill(1))).toEqual({ actif: true, delai: 300_000 });
+    const d = disque(idb);
+    expect(d.text).not.toContain("actif");
+    expect(d.bytes.some((b) => Buffer.from(b).includes(Buffer.from(h)))).toBe(false);
+    await effacer(idb);
+    expect(await lireReglageVerrou(idb, h)).toEqual({ actif: true, delai: 300_000 });
   });
 });
 

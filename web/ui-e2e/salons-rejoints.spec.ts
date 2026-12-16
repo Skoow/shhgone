@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { allerSansRecharger, confirmerSalons, decalerHeureServeur, quitterCompteCree } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, deverrouiller, oublierCleListe, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALONS_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 
@@ -148,9 +148,9 @@ async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string, 
   const compte = page.locator("[data-pseudo-compte]");
   await expect(compte.or(champ(page, "Pseudonyme pour cette discussion"))).toBeVisible();
   if (!(await compte.isVisible())) await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
-  // Avec un compte, liste fermée : la note dit que la passkey sera demandée au clic (option a).
-  if (await compte.isVisible()) await expect(page.locator("[data-salon-avant-note]")).toBeVisible();
-  else await expect(page.locator("[data-salon-avant-note]")).toHaveCount(0);
+  // Sans compte, ou avec la liste rouverte par la clé gardée (depuis l'inscription) : aucune passkey
+  // à demander au clic, donc pas de note.
+  await expect(page.locator("[data-salon-avant-note]")).toHaveCount(0);
   await bouton(page, "Entrer dans la discussion").click();
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
 }
@@ -163,13 +163,11 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
   // --- Création avec un nom (facultatif) -----------------------------------------------------------
   await inscrire(page, shh.origin, `Camille${r.slice(0, 2)}`);
   await quitterCompteCree(page);
-  // Juste après l'inscription, liste de « Salons » fermée (K_L absente) : « Créer le salon » demande
-  // d'abord la passkey du compte (décision du propriétaire du 6 décembre, campagne d'essais,
-  // « salon créé ou rejoint liste fermée, puis page rechargée tôt », option a) ; le salon est rangé
-  // scellé par K_L, comme liste ouverte, et survit à un rechargement fait avant l'écriture
-  // différée du coffre (2 à 12 min).
+  // Juste après l'inscription, la liste de « Salons » est ouverte (K_L neuve, la passkey vient de
+  // servir, M4) : « Créer la discussion » ne redemande rien ; le salon est rangé scellé par K_L et
+  // survit à un rechargement fait avant l'écriture différée du coffre (2 à 12 min).
   await expect(titre(page, "Créer une discussion")).toBeVisible();
-  await expect(page.locator("[data-salon-avant-note]")).toContainText("Votre passkey vous est d'abord demandée");
+  await expect(page.locator("[data-salon-avant-note]")).toHaveCount(0);
   await champ(page, "Nom de la discussion (facultatif)").fill(nom1);
   await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
@@ -181,7 +179,7 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
   await expect(fil(page)).toBeVisible();
   await expect(titre(page, "Une discussion qui s'efface")).toHaveCount(0);
   await expect(nomSalon(page)).toHaveText(nom1, { timeout: 30_000 });
-  // Page rechargée tout de suite (nouvelle page : liste rouverte sans passkey, clé gardée 60 min), puis « Salons » : le nom et
+  // Page rechargée tout de suite (nouvelle page : écran verrouillé, puis liste rouverte par la clé gardée), puis « Salons » : le nom et
   // « Ouvrir le salon » sont là, et le retour d'un clic rend la place sans mot de passe. Aucune
   // attente : l'état du groupe (MLS) est écrit dès l'entrée, et le créateur revenu sans état
   // (page quittée avant l'écriture) refonde le groupe avec le nom gardé (défaut du 6 décembre :
@@ -203,10 +201,6 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
   // comme s'il venait de Caddy (comme endoflife.spec.ts) : trois personnes distinctes, comme en vrai
   // (la limite générale est de 600 requêtes par minute et par connexion depuis le 7 décembre).
   await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.31" });
-  // Heure du serveur vue par B (en-tête Date des réponses du compte) : avancée plus bas de 61 min
-  // pour que la clé de la liste gardée 60 min ne serve plus (décision du 6 décembre).
-  let decalageB = 0;
-  await decalerHeureServeur(ctxB, () => decalageB);
   await ctxC.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.32" });
   try {
     // --- Un membre (avec compte) entre : il voit le nom ; pas de crayon pour lui -----------------
@@ -257,8 +251,7 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     // --- Salons du membre : le salon rejoint, son nom, sans couronne ; retour d'un clic -------
     await pageB.goto(shh.origin + "/rooms");
     await expect(titre(pageB, "Discussions")).toBeVisible();
-    // Nouvelle page : liste rouverte sans passkey si une activité a eu lieu depuis moins de 60 min
-    // (« Garder 60 min », décision du 6 décembre), sinon un geste avec la passkey du compte.
+    // Nouvelle page : écran verrouillé, un geste ; la liste se rouvre par la clé gardée.
     await confirmerSalons(pageB);
     const sB = cartes(pageB);
     await expect(sB).toHaveCount(1);
@@ -290,19 +283,19 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     expect(await axe(page)).toEqual([]);
 
     // --- Confirmation par passkey (décision du propriétaire du 6 décembre ; membre, téléphone) ----
-    // 61 min plus tard au serveur : la clé de la liste gardée 60 min ne sert plus.
-    decalageB = 61 * 60_000;
+    // Appareil sans clé de la liste gardée (autre appareil, base effacée).
+    await oublierCleListe(pageB);
     // Plus de « Code d'accès » dans Paramètres.
     await pageB.goto(shh.origin + "/account");
     await expect(pageB.locator("[data-onglet]").first()).toBeVisible({ timeout: 30_000 });
     expect(await pageB.locator("[data-onglet]").allTextContents()).not.toContain("Code d'accès");
     await expect(pageB.locator("[data-lock-settings], [data-lock-screen]")).toHaveCount(0);
-    // Nouvelle page : seulement la carte « Confirmez que c'est vous », ni liste ni retour d'un clic.
+    // Nouvelle page : l'écran verrouillé, ni liste ni retour d'un clic, aucun nom.
     await pageB.goto(shh.origin + "/rooms");
-    await expect(pageB.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
+    await expect(pageB.locator("[data-verrou]")).toBeVisible({ timeout: 30_000 });
+    await expect(pageB.locator("button[data-verrou-go]")).toBeEnabled({ timeout: 30_000 });
     await expect(cartes(pageB)).toHaveCount(0);
-    await expect(pageB.locator("main")).not.toContainText(nom2);
-    await expect(pageB.locator("button[data-rooms-confirm-go]")).toBeEnabled({ timeout: 30_000 });
+    expect(await pageB.content()).not.toContain(nom2);
     expect(await axe(pageB)).toEqual([]);
     await photo(pageB, "confirmer-tel");
     // Le lien d'invitation seul, dans une nouvelle page (retour scellé, liste fermée) : la page du
@@ -319,14 +312,15 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });
     await expect(champ(pageB, "Mot de passe de la discussion")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom2);
-    // Encore 61 min au serveur : la carte revient (la clé gardée ne sert plus), un geste.
-    decalageB = 2 * 61 * 60_000;
+    // De nouveau sans clé gardée : l'écran verrouillé, un geste ouvre la liste par l'enveloppe PRF.
+    await oublierCleListe(pageB);
     await pageB.goto(shh.origin + "/rooms");
-    await expect(pageB.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
+    await expect(pageB.locator("[data-verrou]")).toBeVisible({ timeout: 30_000 });
     await confirmerSalons(pageB);
+    await expect(pageB.locator("[data-rooms-confirm]")).toHaveCount(0);
     await expect(cartes(pageB)).toHaveCount(1, { timeout: 30_000 });
     await expect(cartes(pageB).locator("[data-room-name]")).toHaveText(nom2);
-    // Focus sur le titre de la page après la confirmation.
+    // Focus sur le titre de la page après le déverrouillage.
     await expect(pageB.locator("main h1")).toBeFocused();
     // Plus de « Verrouiller ».
     await expect(pageB.locator("[data-lock-now]")).toHaveCount(0);
@@ -362,6 +356,7 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     await ctxB.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.33" });
     await serie(pageB, "/shares", "partages-vide", async (p) => {
       await expect(p.locator("[data-shares-empty=envoi]")).toBeVisible();
+      await deverrouiller(p);
       const hd = await p.locator("[data-shares-empty=envoi] .hd").evaluate((e) => {
         const a = e.querySelector(".art")!.getBoundingClientRect();
         const t = e.querySelector(".et")!.getBoundingClientRect();

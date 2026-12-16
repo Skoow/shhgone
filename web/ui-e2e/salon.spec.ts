@@ -17,7 +17,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { findIn, needle, scanDir } from "../e2e/scan";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
-import { decalerHeureServeur, quitterCompteCree } from "./inscription-helpers";
+import { quitterCompteCree } from "./inscription-helpers";
 
 const FICHIERS = fileURLToPath(new URL("./files", import.meta.url));
 
@@ -117,17 +117,13 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   expect(lien).toMatch(new RegExp(`^${shh.origin.replace(/[.]/g, "\\.")}/room#c[A-Za-z0-9_-]{43}$`));
   expect(mdp).toMatch(/^.{11}$/);
   expect(page.url()).not.toContain("#");
-  // Lien de gestion gardé sur l'appareil (autre onglet du même navigateur). Nouvel onglet : la
-  // liste de « Salons » est fermée jusqu'à la passkey du compte (décision du propriétaire du
-  // 6 décembre : code d'accès retiré, confirmation par passkey sur Salons) ; le lien de gestion
-  // n'est jamais dans la page ni dans l'historique (audit du 5 décembre) : lu dans la base.
-  // La clé de la liste est gardée 60 min (« Garder 60 min », décision du 6 décembre) : l'heure
-  // du serveur vue par le site est avancée de 61 min pour que la carte revienne.
-  await decalerHeureServeur(page.context(), () => 61 * 60_000);
+  // Lien de gestion gardé sur l'appareil (autre onglet du même navigateur). Nouvel onglet : l'écran
+  // verrouillé couvre « Salons » jusqu'à la passkey du compte (verrou d'ouverture, décision du
+  // propriétaire du 16 décembre) ; le lien de gestion n'est jamais dans la page ni dans
+  // l'historique (audit du 5 décembre) : lu dans la base.
   const liste = await page.context().newPage();
   await liste.goto(shh.origin + "/rooms");
-  await expect(liste.locator("[data-rooms-confirm]")).toBeVisible({ timeout: 30_000 });
-  await expect(liste.locator("[data-share-card]")).toHaveCount(0);
+  await expect(liste.locator("[data-verrou]")).toBeVisible({ timeout: 30_000 });
   // Aucun lien à fragment, hormis « Aller au contenu » (#contenu, ancre de la page, AppShell).
   expect(await liste.locator("[href*='#']:not([href='#contenu'])").count()).toBe(0);
   const gestion = await liste.evaluate(async () => {

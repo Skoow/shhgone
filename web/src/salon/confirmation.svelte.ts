@@ -3,29 +3,23 @@
 // D42-105 ; conception du compte §5.7). La page « Salons » (/rooms), « Reprendre ma place » d'un
 // salon rechargé, et les gestes « Créer le salon » et « Entrer dans le salon » quand la liste est
 // fermée (confirmationAvantSalon, plus bas) : « Partages » et « Paramètres » ne demandent rien.
-// - La personne reste connectée. Après INACTIVITE_MS sans activité (app/activite.ts : sauf envoi
-//   ou appel en cours ; onglet caché compris, vérifié au retour ; mesurée par l'horloge monotone de
-//   la page), la liste est FERMÉE : K_L n'est pas en mémoire (storage/cle-liste.ts), retours et
-//   noms des salons restent scellés (storage/salons-cle.ts) et la page montre seulement la carte
-//   « Confirmez que c'est vous ».
-// - Clé gardée 60 min (décision du propriétaire du 6 décembre, « Garder 60 min ») : après une
-//   confirmation, K_L est gardée chiffrée dans la base du compte avec l'heure de la dernière
-//   activité, EN HEURE DU SERVEUR (account/liste-gardee.ts). Au chargement d'une page ou d'un
-//   onglet, une fois la session rouverte, la liste se rouvre SANS cérémonie ni requête de plus si
-//   une activité a eu lieu depuis moins de 60 min (fenêtre glissante) ; sinon l'enregistrement est
-//   effacé et la carte reste. Changer l'horloge de l'appareil ne dispense jamais de la passkey.
-//   Honnêtement : quelqu'un qui prend l'appareil déverrouillé dans les 60 min voit la liste.
-// - Un seul geste : la cérémonie WebAuthn (get) avec les passkeys du COMPTE (cérémonie de
+// - Clé gardée (décision du propriétaire du 16 décembre : le verrou d'ouverture, app/verrou.svelte.ts,
+//   remplace l'effacement après 60 min) : après une confirmation, K_L est gardée chiffrée dans la
+//   base du compte (account/liste-gardee.ts) ; au chargement, une fois la session rouverte, la liste
+//   se rouvre SANS cérémonie ni requête. Sans K_L gardée (aucune encore, autre appareil), la page
+//   montre seulement la carte « Confirmez que c'est vous » : retours et noms restent scellés
+//   (storage/salons-cle.ts). Après une connexion ou une inscription (la passkey vient de servir),
+//   une K_L neuve est posée tout de suite, sans seconde demande (audit visuel M4).
+// - Un seul geste, le même pour « Déverrouiller » (verrou d'ouverture) : la cérémonie WebAuthn (get) avec les passkeys du COMPTE (cérémonie de
 //   réauthentification chargée AVANT le geste, account/session.svelte.ts confirmerSalons ; aucune
 //   requête entre le geste et la cérémonie ; sur ordinateur, le QR du téléphone par le navigateur,
 //   ou une passkey d'ordinateur déjà existante ; aucune passkey créée). L'entrée PRF est le sel
 //   propre à la liste (`sel`, public, gardé ici) ; l'assertion est vérifiée par le serveur.
 // - Avec PRF : K_L s'ouvre par l'enveloppe gardée pour cette passkey. Sinon (pas de PRF, autre
 //   passkey, première fois, ancien code d'accès) : K_L NEUVE, enveloppée par la sortie PRF s'il y
-//   en a une, sinon tenue en mémoire seulement ; les entrées scellées par une autre clé perdent
+//   en a une, gardée sur l'appareil dans les deux cas ; les entrées scellées par une autre clé perdent
 //   leur scellé et sont refaites depuis le coffre privé du compte (refaireSalonsDepuisCoffre).
 // - La sortie PRF ne quitte jamais l'appareil : dérivée par le moteur (HKDF) puis effacée.
-// - Un salon ouvert (conversation) n'est pas coupé : seule la liste se ferme.
 // - Migration de l'ancien code d'accès : son état (réglage « verrou ») est effacé à la première
 //   lecture ; les salons qu'il avait scellés sont refaits depuis le coffre à la première confirmation.
 // - Démo : la passkey simulée (account/navigateur.demo.ts), comme le reste du compte.
@@ -35,9 +29,7 @@ import {
   confirmationSalonsPrete,
   connecteApresRestauration,
   confirmerSalons,
-  fermerCleListe,
   garderCleListe,
-  noterActiviteListe,
   preparerConfirmationSalons,
   refaireSalonsDepuisCoffre,
   rouvrirCleListe,
@@ -46,7 +38,6 @@ import {
 import { ecrireReglage, lireReglage, mesPartages, relireListe, resceller } from "../storage/partages.svelte";
 import { cleListe, poserCle, surOubli } from "../storage/cle-liste";
 import { REGLAGE_ANCIEN_VERROU, REGLAGE_CLE_SALONS, cleListeDepuisBrut, envelopperPrf, lireEtatCle, nouvelEtat, nouvelleCleListe, ouvrirPrfBrut, unb64u, type DerivationPrf, type EtatCle } from "../storage/salons-cle";
-import { INACTIVITE_MS, activiteEnCours } from "../app/activite";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 /** Ce que la confirmation demande au compte (account/session.svelte.ts), remplaçable en test. */
@@ -56,24 +47,16 @@ export type CompteConfirmation = {
   confirmer(sel: Uint8Array): Promise<{ credId: Bytes; prf: Bytes | null }>;
   refaire(): Promise<void>;
 };
-/**
- * K_L gardée 60 min sur l'appareil (account/liste-gardee.ts par account/session.svelte.ts),
- * remplaçable en test. `rouvrir` : K_L brute (à effacer) si la liste peut se rouvrir sans passkey.
- */
+/** K_L gardée sur l'appareil (account/session.svelte.ts), remplaçable en test. */
 export type GardeListe = {
   garder(kl: Uint8Array): Promise<void>;
-  activite(): Promise<void>;
+  /** K_L brute gardée (à effacer), ou null. */
   rouvrir(): Promise<Bytes | null>;
-  fermer(): Promise<void>;
-  /** Session rouverte au démarrage : la liste gardée peut alors se rouvrir. Rend l'arrêt. */
-  surRestauree(f: () => void): () => void;
+  /** Session ouverte (`restauree` : rouverte au chargement). Rend l'arrêt. */
+  surOuverte(f: (restauree: boolean) => void): () => void;
 };
-/**
- * `ouvert` : session du compte ouverte dans cette page (coffres lus ; la cérémonie peut être
- * chargée). `maintenant` : horloge MONOTONE de la page (`performance.now()`), pour l'inactivité :
- * un changement de l'heure de l'appareil ne la raccourcit ni ne l'allonge.
- */
-type Deps = { derivation: DerivationPrf; compte: CompteConfirmation; garde: GardeListe; maintenant: () => number; ouvert: () => boolean };
+/** `ouvert` : session du compte ouverte dans cette page (coffres lus ; la cérémonie peut être chargée). */
+type Deps = { derivation: DerivationPrf; compte: CompteConfirmation; garde: GardeListe; ouvert: () => boolean };
 /** Site sans comptes (__COMPTES__ faux) : aucune liste de salons, rien du compte dans le site. */
 const sansCompte: CompteConfirmation = {
   preparer: async () => {
@@ -87,19 +70,14 @@ const sansCompte: CompteConfirmation = {
 };
 const sansGarde: GardeListe = {
   garder: async () => undefined,
-  activite: async () => undefined,
   rouvrir: async () => null,
-  fermer: async () => undefined,
-  surRestauree: () => () => undefined,
+  surOuverte: () => () => undefined,
 };
 const defaut = (): Deps => ({
   derivation: cleListeSalonsPrf,
   compte: __COMPTES__ ? { preparer: preparerConfirmationSalons, prete: confirmationSalonsPrete, confirmer: confirmerSalons, refaire: refaireSalonsDepuisCoffre } : sansCompte,
   // Fonctions asynchrones : un échec devient un refus de promesse, jamais une exception au geste.
-  garde: __COMPTES__
-    ? { garder: async (k) => garderCleListe(k), activite: async () => noterActiviteListe(), rouvrir: async () => rouvrirCleListe(), fermer: async () => fermerCleListe(), surRestauree: (f) => surSessionOuverte(f) }
-    : sansGarde,
-  maintenant: () => performance.now(),
+  garde: __COMPTES__ ? { garder: async (k) => garderCleListe(k), rouvrir: async () => rouvrirCleListe(), surOuverte: (f) => surSessionOuverte(f) } : sansGarde,
   ouvert: () => __COMPTES__ && account.etat === "ouvert",
 });
 let deps: Deps = defaut();
@@ -118,8 +96,8 @@ export const confirmation = $state({
    */
   declinee: false,
   /**
-   * Réouverture sans passkey en cours (clé gardée 60 min, au chargement) : ni la carte ni la
-   * cérémonie au geste ne partent avant de savoir si la liste se rouvre.
+   * Réouverture sans passkey en cours (clé gardée, au chargement) : ni la carte ni la cérémonie au
+   * geste ne partent avant de savoir si la liste se rouvre.
    */
   reouverture: false,
 });
@@ -127,30 +105,26 @@ let etat: EtatCle | null = null;
 
 /** Tests : dépendances remplacées ; null : celles du site. Rend la réouverture lancée (chargement). */
 export function configurerConfirmation(d: Partial<Deps> | null): Promise<void> {
-  arretRestauree?.();
+  arretOuverte?.();
   deps = d === null ? defaut() : { ...defaut(), ...d };
   etat = null;
   poserCle(null);
-  veille?.();
-  derniereEcriture = -Infinity;
   Object.assign(confirmation, { statut: "fermee", prete: false, enCours: false, erreur: "", declinee: false, reouverture: false });
   return demarrerReouverture();
 }
 
-// --- Clé gardée 60 min (décision du propriétaire du 6 décembre, « Garder 60 min ») ----------------
-// Au chargement, une fois la session du compte rouverte (sa requête donne l'heure du serveur ;
-// aucune requête de plus), la liste se rouvre SANS cérémonie si une activité a eu lieu sur
-// l'appareil depuis moins de 60 min (heure du serveur, account/liste-gardee.ts) ; sinon
-// l'enregistrement est effacé et la carte « Confirmez que c'est vous » reste.
-let arretRestauree: (() => void) | undefined;
+// --- Clé gardée (décision du propriétaire du 16 décembre) ------------------------------------------
+// Une fois la session du compte ouverte, la liste se rouvre SANS cérémonie ni requête par la clé
+// gardée ; sans elle, après une connexion ou une inscription, une K_L neuve est posée.
+let arretOuverte: (() => void) | undefined;
 let reouvertureFaite: Promise<void> = Promise.resolve();
 function demarrerReouverture(): Promise<void> {
   try {
-    arretRestauree = deps.garde.surRestauree(() => void (reouvertureFaite = rouvrirSansPasskey().catch(() => undefined)));
+    arretOuverte = deps.garde.surOuverte((restauree) => void (reouvertureFaite = rouvrirSansPasskey(restauree).catch(() => undefined)));
   } catch {
-    arretRestauree = undefined;
+    arretOuverte = undefined;
   }
-  reouvertureFaite = deps.ouvert() ? rouvrirSansPasskey().catch(() => undefined) : Promise.resolve();
+  reouvertureFaite = deps.ouvert() ? rouvrirSansPasskey(true).catch(() => undefined) : Promise.resolve();
   return reouvertureFaite;
 }
 /** Réouverture du chargement terminée (tests, écrans). */
@@ -170,7 +144,7 @@ export async function listeApresChargement(): Promise<void> {
   await reouvertureFaite;
 }
 
-async function rouvrirSansPasskey(): Promise<void> {
+async function rouvrirSansPasskey(restauree: boolean): Promise<void> {
   if (cleListe() || confirmation.reouverture) return;
   confirmation.reouverture = true;
   try {
@@ -178,17 +152,24 @@ async function rouvrirSansPasskey(): Promise<void> {
       .then(() => deps.garde.rouvrir())
       .catch(() => null);
     const k = brut ? await cleListeDepuisBrut(brut).catch(() => null) : null;
-    if (!k || cleListe()) return;
+    if (cleListe()) return;
+    if (!k) {
+      if (!restauree) await cleNeuve().catch(() => undefined);
+      return;
+    }
     poserCle(k);
-    veiller();
-    // La visite compte comme activité (heure déjà réécrite par `rouvrir`).
-    derniereEcriture = deps.maintenant();
     refleter();
     await resceller();
     await relireListe();
   } finally {
     confirmation.reouverture = false;
   }
+}
+
+/** Connexion ou inscription sans K_L gardée : K_L neuve, sans enveloppe PRF (la passkey vient de servir). */
+async function cleNeuve(): Promise<void> {
+  const e = await lireEtat();
+  if (e) await poserNeuve(e, null, null);
 }
 
 function refleter(): void {
@@ -210,14 +191,14 @@ async function lireEtat(): Promise<EtatCle | null> {
 }
 
 /**
- * Page « Salons » affichée, liste fermée : prépare la carte (état local, cérémonie chargée du
- * serveur avant le geste). Au mieux : un échec réseau est dit sur la carte, « Réessayer » le refait.
+ * Liste fermée (carte affichée), ou écran verrouillé (`verrou`) : prépare l'état local et charge la
+ * cérémonie du serveur avant le geste. Au mieux : un échec réseau est dit, « Réessayer » le refait.
  */
-export async function preparerConfirmation(): Promise<void> {
-  // Liste peut-être rouverte sans passkey (clé gardée 60 min) : rien à préparer alors.
+export async function preparerConfirmation(verrou = false): Promise<void> {
+  // Liste peut-être rouverte sans passkey (clé gardée) : rien à préparer alors pour la carte.
   await reouvertureFaite;
   refleter();
-  if (confirmation.statut === "ouverte") return;
+  if (confirmation.statut === "ouverte" && !verrou) return;
   confirmation.erreur = "";
   try {
     if (!(await lireEtat())) {
@@ -235,8 +216,9 @@ export async function preparerConfirmation(): Promise<void> {
 export type Resultat = "ok" | "annule" | "pas_prete" | "reseau" | "echec" | "stockage";
 
 /**
- * Geste « Confirmer avec ma passkey » : la cérémonie part tout de suite (aucune requête avant).
- * « ok » : liste ouverte (et refaite depuis le coffre si K_L est neuve).
+ * Geste « Confirmer avec ma passkey » ou « Déverrouiller » : la cérémonie part tout de suite (aucune
+ * requête avant ; vérification de l'utilisateur exigée, assertion vérifiée par le serveur).
+ * « ok » : liste ouverte (et refaite depuis le coffre si K_L est neuve) ; déjà ouverte : rien de plus.
  */
 export async function confirmer(): Promise<Resultat> {
   const e = etat;
@@ -256,7 +238,7 @@ export async function confirmer(): Promise<Resultat> {
   }
   confirmation.prete = false;
   try {
-    return await ouvrirListe(e, r.credId, r.prf);
+    return cleListe() ? "ok" : await ouvrirListe(e, r.credId, r.prf);
   } finally {
     r.prf?.fill(0);
     confirmation.enCours = false;
@@ -265,32 +247,36 @@ export async function confirmer(): Promise<Resultat> {
 
 async function ouvrirListe(e: EtatCle, credId: Bytes, prf: Bytes | null): Promise<Resultat> {
   const brut = prf ? await ouvrirPrfBrut(e, credId, prf, deps.derivation).catch(() => null) : null;
-  let k: CryptoKey | null;
-  if (brut) {
-    // Gardée chiffrée 60 min sur l'appareil (« Garder 60 min ») ; la copie brute est effacée.
-    await deps.garde.garder(brut).catch(() => undefined);
-    k = await cleListeDepuisBrut(brut);
-  } else {
-    // K_L neuve : enveloppée par cette passkey si elle a rendu une sortie PRF ; sinon tenue en
-    // mémoire et gardée 60 min seulement (l'ancienne enveloppe, pour l'ancienne K_L, part).
-    const n = await nouvelleCleListe();
-    try {
-      const suivant: EtatCle = prf ? await envelopperPrf(e, credId, n.brut, prf, deps.derivation) : { v: 2, sel: e.sel };
-      if (!(await ecrireReglage(REGLAGE_CLE_SALONS, suivant))) {
-        confirmation.erreur = "stockage";
-        return "stockage";
-      }
-      etat = suivant;
-      await deps.garde.garder(n.brut).catch(() => undefined);
-    } finally {
-      n.brut.fill(0);
-    }
-    k = n.cle;
-  }
+  if (!brut) return poserNeuve(e, credId, prf);
+  // Gardée chiffrée sur l'appareil ; la copie brute est effacée.
+  await deps.garde.garder(brut).catch(() => undefined);
+  const k = await cleListeDepuisBrut(brut);
   if (!k) return "echec";
+  return poser(k);
+}
+
+/**
+ * K_L neuve, enveloppée par cette passkey si elle a rendu une sortie PRF, et gardée sur l'appareil
+ * (l'ancienne enveloppe, pour l'ancienne K_L, part).
+ */
+async function poserNeuve(e: EtatCle, credId: Bytes | null, prf: Bytes | null): Promise<Resultat> {
+  const n = await nouvelleCleListe();
+  try {
+    const suivant: EtatCle = prf && credId ? await envelopperPrf(e, credId, n.brut, prf, deps.derivation) : { v: 2, sel: e.sel };
+    if (!(await ecrireReglage(REGLAGE_CLE_SALONS, suivant))) {
+      confirmation.erreur = "stockage";
+      return "stockage";
+    }
+    etat = suivant;
+    await deps.garde.garder(n.brut).catch(() => undefined);
+  } finally {
+    n.brut.fill(0);
+  }
+  return poser(n.cle);
+}
+
+async function poser(k: CryptoKey): Promise<Resultat> {
   poserCle(k);
-  veiller();
-  derniereEcriture = deps.maintenant();
   refleter();
   // Scellés illisibles oubliés, entrées encore en clair scellées ; puis retours et noms manquants
   // repris du coffre privé (et salons gardés ici pendant que la liste était fermée écrits au coffre).
@@ -298,20 +284,6 @@ async function ouvrirListe(e: EtatCle, credId: Bytes, prf: Bytes | null): Promis
   await deps.compte.refaire().catch(() => undefined);
   await relireListe();
   return "ok";
-}
-
-/**
- * Referme la liste tout de suite (inactivité) : K_L oubliée de la mémoire, et la clé gardée sur
- * l'appareil effacée, sauf si un autre onglet a noté une activité depuis moins de 60 min
- * (account/liste-gardee.ts `fermer`).
- */
-export function fermerListe(): void {
-  if (!cleListe()) return;
-  poserCle(null);
-  confirmation.prete = false;
-  refleter();
-  void deps.garde.fermer().catch(() => undefined);
-  void relireListe();
 }
 
 // --- « Créer le salon », « Entrer dans le salon » avec la liste fermée -------------------------------
@@ -366,14 +338,14 @@ export function oublierDeclin(): void {
 /** Cérémonie rechargée avant ses 4 min 30 de validité (account/session.svelte.ts). */
 export const RECHARGE_MS = 240_000;
 /**
- * Garde la cérémonie chargée tant qu'un écran en a besoin : tout de suite, puis toutes les 4 min et
- * au retour sur l'onglet. Rend l'arrêt.
+ * Garde la cérémonie chargée tant qu'un écran en a besoin (`verrou` : écran verrouillé, liste
+ * ouverte ou non) : tout de suite, puis toutes les 4 min et au retour sur l'onglet. Rend l'arrêt.
  */
-export function garderConfirmationPrete(): () => void {
-  void preparerConfirmation();
-  const id = setInterval(() => void preparerConfirmation(), RECHARGE_MS);
+export function garderConfirmationPrete(verrou = false): () => void {
+  void preparerConfirmation(verrou);
+  const id = setInterval(() => void preparerConfirmation(verrou), RECHARGE_MS);
   const retour = () => {
-    if (document.visibilityState === "visible") void preparerConfirmation();
+    if (document.visibilityState === "visible") void preparerConfirmation(verrou);
   };
   document.addEventListener("visibilitychange", retour);
   return () => {
@@ -388,59 +360,6 @@ surOubli(() => {
   confirmation.prete = false;
   refleter();
 });
-
-let veille: (() => void) | undefined;
-let derniereActivite = 0;
-/** Gestes qui comptent comme une activité (n° 11). */
-const GESTES = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
-/**
- * Après INACTIVITE_MS sans geste, la liste se referme, sauf pendant un envoi ou un appel (n° 11) ;
- * vérifié chaque minute et au retour sur l'onglet (les minuteries dorment en arrière-plan).
- */
-function veiller(): void {
-  if (typeof document === "undefined") return;
-  derniereActivite = deps.maintenant();
-  if (veille) return;
-  const geste = () => {
-    derniereActivite = deps.maintenant();
-    noterActivite();
-  };
-  const retour = () => {
-    if (document.visibilityState === "visible") verifierInactivite();
-  };
-  for (const g of GESTES) document.addEventListener(g, geste, { passive: true, capture: true });
-  const chaqueMinute = setInterval(verifierInactivite, 60_000);
-  document.addEventListener("visibilitychange", retour);
-  veille = () => {
-    document.removeEventListener("visibilitychange", retour);
-    for (const g of GESTES) document.removeEventListener(g, geste, { capture: true });
-    clearInterval(chaqueMinute);
-    veille = undefined;
-  };
-}
-
-/** Contrôle d'inactivité (la minuterie d'une minute et le retour sur l'onglet l'appellent ; les tests aussi). */
-export function verifierInactivite(): void {
-  if (!cleListe()) return;
-  if (activiteEnCours()) {
-    derniereActivite = deps.maintenant();
-    noterActivite();
-    return;
-  }
-  if (deps.maintenant() - derniereActivite >= INACTIVITE_MS) fermerListe();
-}
-
-/** Écriture de l'heure d'activité sur l'appareil, au plus une fois par minute. */
-export const ACTIVITE_ECRITE_MS = 60_000;
-let derniereEcriture = -Infinity;
-/** Activité (geste, envoi, appel) : l'heure gardée avance, au plus une fois par minute. */
-function noterActivite(): void {
-  if (!cleListe()) return;
-  const t = deps.maintenant();
-  if (t - derniereEcriture < ACTIVITE_ECRITE_MS) return;
-  derniereEcriture = t;
-  void deps.garde.activite().catch(() => undefined);
-}
 
 // Chargement de la page : la liste se rouvre sans passkey si la clé gardée le permet.
 void demarrerReouverture();

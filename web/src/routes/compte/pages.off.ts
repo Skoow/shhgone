@@ -30,3 +30,6 @@ export const coffreRecule = (): boolean => false;
 export const sessionFermee = (): boolean => false;
 export const themeDuCompte = (): undefined => undefined;
 export const ecrireTheme = async (): Promise<void> => undefined;
+export const Verrou = absente;
+export const veillerVerrou = (): (() => void) => () => undefined;
+export const verrouVisible = (): boolean => false;

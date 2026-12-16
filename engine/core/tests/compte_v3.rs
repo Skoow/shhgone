@@ -439,6 +439,14 @@ fn section_coffre_profil() -> Value {
             1 << 40,
             &remplir(r#"{"v":1,"pseudo":"Alice""#, 4093)
         ),
+        coffre(
+            b"SHH-PROF1",
+            &cle_profil(&ka),
+            "reglages_verrou",
+            "a",
+            2,
+            r#"{"v":1,"pseudo":"Lea","photo":null,"langue":"fr","reglages":{"proposer_profil":true,"verrou":{"actif":false,"delai":60000}},"pass":null}"#
+        ),
     ])
 }
 

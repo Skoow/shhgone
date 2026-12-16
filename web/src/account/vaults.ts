@@ -88,7 +88,20 @@ export async function ouvrir(sorte: Sorte, cle: CryptoKey, h: Uint8Array, blob: 
 // absent = suivre le réglage de l'appareil. Écrit seulement s'il est choisi : un profil sans choix
 // garde exactement sa forme d'avant (vecteurs compte-v3.json, apps D42-20) ; une valeur inconnue
 // d'une version future est lue comme absente.
-export type Reglages = { proposerProfil: boolean; theme?: ThemeCompte };
+// `verrou` (16 décembre, décision du propriétaire) : verrou d'ouverture de l'app, `{ actif, delai }`
+// (délai en ms, l'un de DELAIS_VERROU) ; il suit la personne sur un nouvel appareil. Écrit
+// seulement s'il est choisi ; absent = actif, 5 min ; un délai inconnu d'une version future est lu
+// comme absent (le sens sûr).
+export type Reglages = { proposerProfil: boolean; theme?: ThemeCompte; verrou?: ReglageVerrou };
+export const DELAIS_VERROU = [0, 60_000, 300_000, 900_000, 3_600_000] as const;
+export const DELAI_DEFAUT = 300_000;
+export type ReglageVerrou = { actif: boolean; delai: number };
+export const VERROU_DEFAUT: ReglageVerrou = { actif: true, delai: DELAI_DEFAUT };
+/** Réglage lu (coffre, cache de l'appareil) : null si la forme est fausse ; délai inconnu : défaut. */
+export function lireVerrou(v: unknown): ReglageVerrou | null {
+  if (!isObj(v) || typeof v.actif !== "boolean" || typeof v.delai !== "number") return null;
+  return (DELAIS_VERROU as readonly number[]).includes(v.delai) ? { actif: v.actif, delai: v.delai } : VERROU_DEFAUT;
+}
 export type ThemeCompte = "light" | "dark";
 const THEMES: readonly string[] = ["light", "dark"];
 export const REGLAGES_DEFAUT: Reglages = { proposerProfil: true };
@@ -239,16 +252,23 @@ function lireJson(b: Uint8Array): Record<string, unknown> {
   return v;
 }
 
-/** JSON du coffre de profil : exactement v, pseudo, photo, langue, reglages (proposer_profil, theme s'il est choisi), pass. */
+/** JSON du coffre de profil : exactement v, pseudo, photo, langue, reglages (proposer_profil, theme et verrou s'ils sont choisis), pass. */
 export function profilEnJson(p: Profil): Bytes {
   if (typeof p.pseudo !== "string" || p.pseudo === "" || !LANGUES.includes(p.langue)) throw new Error("profil_invalide");
   if (p.photo !== null && p.photo.length > PHOTO_MAX) throw new Error("photo_trop_grande");
+  const reglages: Record<string, unknown> = { proposer_profil: true };
+  if (p.reglages.theme !== undefined && THEMES.includes(p.reglages.theme)) reglages.theme = p.reglages.theme;
+  if (p.reglages.verrou !== undefined) {
+    const v = lireVerrou(p.reglages.verrou);
+    if (v === null) throw new Error("profil_invalide");
+    reglages.verrou = { actif: v.actif, delai: v.delai };
+  }
   return enc({
     v: 1,
     pseudo: p.pseudo,
     photo: p.photo === null ? null : b64u(p.photo as Bytes),
     langue: p.langue,
-    reglages: p.reglages.theme !== undefined && THEMES.includes(p.reglages.theme) ? { proposer_profil: true, theme: p.reglages.theme } : { proposer_profil: true },
+    reglages,
     pass: typeof p.pass === "string" ? p.pass : null,
   });
 }
@@ -276,12 +296,14 @@ export function profilDeJson(b: Uint8Array): Profil {
   };
   if (r.theme !== undefined && typeof r.theme !== "string") throw illisible();
   const theme = typeof r.theme === "string" && THEMES.includes(r.theme) ? (r.theme as ThemeCompte) : undefined;
+  const verrou = r.verrou === undefined ? undefined : lireVerrou(r.verrou);
+  if (verrou === null) throw illisible();
   if (o.pass !== undefined && o.pass !== null && typeof o.pass !== "string") throw illisible();
   return {
     pseudo: o.pseudo,
     photo,
     langue: o.langue,
-    reglages: theme === undefined ? { proposerProfil: bool("proposer_profil", true) } : { proposerProfil: bool("proposer_profil", true), theme },
+    reglages: { proposerProfil: bool("proposer_profil", true), ...(theme && { theme }), ...(verrou && { verrou }) },
     pass: typeof o.pass === "string" ? o.pass : null,
   };
 }

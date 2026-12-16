@@ -1,15 +1,13 @@
 // Confirmation par passkey de la liste de « Salons » (décision du propriétaire du 6 décembre : code
-// d'accès retiré, confirmation par passkey sur Salons ; remplace ui-e2e/recus-verrou.spec.ts).
-// Vrai binaire Go, site avec compte (comptes-site.ts), paiement en bac à sable (pass offert),
-// passkey de l'authentificateur virtuel de Chromium (CDP), avec PRF. Prouve : plus aucun réglage
-// « Code d'accès » dans Paramètres ; Partages ne demande rien ; Salons au chargement : seulement
-// la carte « Confirmez que c'est vous » (ni liste, ni nom) ; un seul geste avec la passkey du
-// compte ; entre le geste et la cérémonie, aucune requête ; au geste, seulement
-// /api/account/reauth/finish, sans sortie PRF ; la liste revient. Clé gardée 60 min (décision du
-// propriétaire du 6 décembre, « Garder 60 min ») : nouvelle page et nouvel onglet rouvrent la liste
-// sans passkey ; horloge du navigateur déplacée (page.clock) sans effet ; 61 min au serveur (en-tête
-// Date réécrit) : la carte revient ; 61 min sans activité dans la page : la carte revient. Captures téléphone 390×844 :
-// test-results/captures/salons-confirmer-*.png.
+// d'accès retiré, confirmation par passkey sur Salons) et clé de la liste gardée sur l'appareil sans
+// limite de temps (décision du 16 décembre : le verrou d'ouverture remplace l'effacement après 60 min).
+// Vrai binaire Go, site avec compte (comptes-site.ts), paiement en bac à sable (pass offert), passkey
+// de l'authentificateur virtuel de Chromium (CDP), avec PRF. Prouve : inscription puis « Créer la
+// discussion » sans seconde demande de passkey (M4) ; plus aucun réglage « Code d'accès » ; Partages
+// ne demande rien ; page rechargée : l'écran verrouillé, un geste (seulement reauth/finish, sans sortie
+// PRF), la liste revient sans carte ; verrou désactivé : la liste se rouvre sans cérémonie ni requête ;
+// appareil sans clé gardée : seulement la carte « Confirmez que c'est vous » (ni liste, ni nom), un
+// geste, la liste revient. Captures téléphone 390×844 : test-results/captures/salons-confirmer-*.png.
 import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -17,7 +15,7 @@ import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
 import { passOffert } from "./pass-helpers";
-import { decalerHeureServeur, quitterCompteCree } from "./inscription-helpers";
+import { oublierCleListe, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const test = base.extend<object, { site: string }>({
@@ -37,10 +35,7 @@ const aller = (page: Page, chemin: string) =>
     dispatchEvent(new PopStateEvent("popstate"));
   }, chemin);
 
-test("Discussions : carte « Confirmez que c'est vous », un seul geste avec la passkey du compte ; Partages et Paramètres ne demandent rien", async ({ page, shh }) => {
-  // Heure du serveur vue par le site (en-tête Date des réponses du compte), décalable par le test.
-  let decalage = 0;
-  await decalerHeureServeur(page.context(), () => decalage);
+test("Discussions : clé de la liste gardée, verrou d'ouverture, carte « Confirmez que c'est vous » sans clé gardée ; Partages et Paramètres ne demandent rien", async ({ page, shh }) => {
   await passOffert(page, shh);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
@@ -68,16 +63,16 @@ test("Discussions : carte « Confirmez que c'est vous », un seul geste avec la 
   page.on("request", (q) => {
     if (q.url().startsWith(shh.origin + "/api/")) requetes.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() ?? ""}`);
   });
-  // Liste fermée juste après l'inscription : « Créer la discussion » demande d'abord la passkey
-  // (décision du propriétaire du 6 décembre, campagne d'essais, option a) ; la cérémonie est
-  // chargée avant le geste, et la première requête après le geste est reauth/finish.
+  const reauth = () => requetes.filter((r) => r.includes("/api/account/reauth/"));
+  // Juste après l'inscription, la liste est ouverte (la passkey vient de servir, M4) : « Créer la
+  // discussion » ne redemande rien.
+  await expect(page.locator("[data-salon-avant-note]")).toHaveCount(0);
   await expect(bouton(page, "Créer la discussion")).toBeEnabled({ timeout: 30_000 });
   requetes.length = 0;
   await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
   await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
-  expect(requetes[0]).toContain("/api/account/reauth/finish");
-  expect(requetes[0]).toContain('"but":"salons"');
+  expect(reauth()).toEqual([]);
 
   // --- Paramètres : plus de « Code d'accès » --------------------------------------------------
   await aller(page, "/account");
@@ -88,18 +83,60 @@ test("Discussions : carte « Confirmez que c'est vous », un seul geste avec la 
   // --- Partages : rien à confirmer -------------------------------------------------------------
   await aller(page, "/shares");
   await expect(titre(page, "Partages")).toBeVisible();
-  await expect(page.locator("[data-rooms-confirm], [data-lock-screen]")).toHaveCount(0);
+  await expect(page.locator("[data-rooms-confirm], [data-lock-screen], [data-verrou]")).toHaveCount(0);
 
-  // --- Salons, dans la page de l'inscription : liste ouverte par « Créer le salon » -------------
+  // --- Salons, dans la page de l'inscription : liste ouverte ---------------------------------------
   await aller(page, "/rooms");
   const carte = page.locator("[data-rooms-confirm]");
-  await expect(page.locator("[data-share-card][data-sorte=salon]")).toBeVisible({ timeout: 30_000 });
+  const salon = page.locator("[data-share-card][data-sorte=salon]");
+  await expect(salon).toBeVisible({ timeout: 30_000 });
   await expect(carte).toHaveCount(0);
 
-  // --- Nouvelle page, 61 min plus tard au serveur : la clé gardée ne sert plus, carte ------------
-  decalage = 61 * 60_000;
+  // --- Page rechargée : l'écran verrouillé, un geste, la liste sans carte ---------------------------
+  requetes.length = 0;
+  await page.reload();
+  const ecran = page.locator("[data-verrou]");
+  await expect(ecran).toBeVisible({ timeout: 30_000 });
+  const goVerrou = page.locator("button[data-verrou-go]");
+  await expect(goVerrou).toBeEnabled({ timeout: 30_000 });
+  expect(requetes.some((r) => r.startsWith("POST /api/account/reauth/begin"))).toBe(true);
+  requetes.length = 0;
+  await goVerrou.click();
+  await expect(ecran).toHaveCount(0, { timeout: 30_000 });
+  await expect(salon).toBeVisible({ timeout: 30_000 });
+  await expect(carte).toHaveCount(0);
+  const finish = reauth().filter((r) => r.includes("/finish"));
+  expect(finish).toHaveLength(1);
+  expect(reauth()[0]).toContain("/api/account/reauth/finish");
+  // But « salons » : le déverrouillage n'ouvre pas les actions sensibles du compte (6 décembre).
+  expect(finish[0]).toContain('"but":"salons"');
+  for (const r of requetes) expect(r).not.toMatch(/"results"|hmacGetSecret/);
+  mkdirSync(CAPTURES, { recursive: true });
+  await page.screenshot({ path: `${CAPTURES}/salons-confirmer-2-liste-390.png` });
+  // Nouvel onglet : verrouillé aussi (l'authentificateur virtuel n'est que dans le premier onglet).
+  const autre = await page.context().newPage();
+  await autre.goto(shh.origin + "/rooms");
+  await expect(autre.locator("[data-verrou]")).toBeVisible({ timeout: 30_000 });
+  await expect(autre.locator("[data-rooms-confirm]")).toHaveCount(0);
+  await autre.close();
+
+  // --- Verrou désactivé : la liste se rouvre sans cérémonie ni requête ---------------------------------
+  await aller(page, "/account");
+  await page.locator('[data-onglet="sec-passkeys"]').click();
+  const inter = page.locator("[data-verrou-reglage]").getByRole("switch", { name: "Verrouiller l'app" });
+  await inter.click();
+  await expect(inter).toHaveAttribute("aria-checked", "false", { timeout: 30_000 });
   requetes.length = 0;
   await page.goto(shh.origin + "/rooms");
+  await expect(salon).toBeVisible({ timeout: 30_000 });
+  await expect(carte).toHaveCount(0);
+  await expect(ecran).toHaveCount(0);
+  expect(reauth()).toEqual([]);
+
+  // --- Appareil sans clé gardée : seulement la carte, ni liste ni nom ----------------------------------
+  await oublierCleListe(page);
+  requetes.length = 0;
+  await page.reload();
   await expect(carte).toBeVisible({ timeout: 30_000 });
   await expect(carte.getByRole("heading", { level: 2 })).toHaveText("Confirmez que c'est vous");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
@@ -116,67 +153,16 @@ test("Discussions : carte « Confirmez que c'est vous », un seul geste avec la 
   await expect(go).toBeEnabled({ timeout: 30_000 });
   expect(requetes.some((r) => r.startsWith("POST /api/account/reauth/begin"))).toBe(true);
   expect(await axe(page)).toEqual([]);
-  mkdirSync(CAPTURES, { recursive: true });
   await page.screenshot({ path: `${CAPTURES}/salons-confirmer-1-carte-390.png` });
-
-  // --- Un seul geste : seulement reauth/finish, sans sortie PRF ---------------------------------
   requetes.length = 0;
   await go.click();
   await expect(carte).toHaveCount(0, { timeout: 30_000 });
-  const salon = page.locator("[data-share-card][data-sorte=salon]");
   await expect(salon).toBeVisible({ timeout: 30_000 });
-  const finish = requetes.filter((r) => r.includes("/api/account/reauth/finish"));
-  expect(finish).toHaveLength(1);
-  expect(requetes[0]).toContain("/api/account/reauth/finish");
-  // But « salons » : la confirmation n'ouvre pas les actions sensibles du compte (6 décembre).
-  expect(finish[0]).toContain('"but":"salons"');
+  expect(reauth()[0]).toContain("/api/account/reauth/finish");
+  expect(reauth()[0]).toContain('"but":"salons"');
   for (const r of requetes) expect(r).not.toMatch(/"results"|hmacGetSecret/);
-  await page.screenshot({ path: `${CAPTURES}/salons-confirmer-2-liste-390.png` });
-
-  // --- Clé gardée 60 min (décision du propriétaire du 6 décembre, « Garder 60 min ») ------------
-  // Nouvelle page : la liste se rouvre SANS passkey (aucune cérémonie chargée ni lancée).
-  requetes.length = 0;
+  // Clé gardée de nouveau : rechargée, la liste revient sans carte.
   await page.reload();
   await expect(salon).toBeVisible({ timeout: 30_000 });
   await expect(carte).toHaveCount(0);
-  expect(requetes.filter((r) => r.includes("/api/account/reauth/"))).toEqual([]);
-  // Nouvel onglet : ouvert aussi (même enregistrement sur l'appareil).
-  const autre = await page.context().newPage();
-  await autre.goto(shh.origin + "/rooms");
-  await expect(autre.locator("[data-share-card][data-sorte=salon]")).toBeVisible({ timeout: 30_000 });
-  await expect(autre.locator("[data-rooms-confirm]")).toHaveCount(0);
-  await autre.close();
-
-  // Horloge de l'appareil déplacée (3 h en arrière, puis 3 h en avant), heure du serveur
-  // inchangée : sans effet, la liste se rouvre (moins de 60 min au serveur).
-  const vrai = Date.now();
-  await page.clock.install({ time: vrai });
-  for (const t of [vrai - 3 * 3_600_000, vrai + 3 * 3_600_000]) {
-    await page.clock.setSystemTime(t);
-    await page.reload();
-    await expect(salon).toBeVisible({ timeout: 30_000 });
-    await expect(carte).toHaveCount(0);
-  }
-  // 61 min au serveur depuis la dernière activité, horloge de l'appareil remise juste après
-  // celle-ci : la passkey est redemandée (l'horloge de l'appareil ne dispense jamais d'elle).
-  decalage = 2 * 61 * 60_000;
-  await page.clock.setSystemTime(vrai + 60_000);
-  await page.reload();
-  await expect(carte).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-share-card]")).toHaveCount(0);
-  await expect(go).toBeEnabled({ timeout: 30_000 });
-  await go.click();
-  await expect(salon).toBeVisible({ timeout: 30_000 });
-
-  // Dans la page : 61 min sans activité (horloge monotone de la page avancée) : la liste se ferme,
-  // l'enregistrement est effacé ; rechargée, la carte revient. Le serveur avance avec la page
-  // (vraie heure qui passe) : une réponse reçue pendant l'attente ne le ramène pas en arrière.
-  await page.reload();
-  await expect(salon).toBeVisible({ timeout: 30_000 });
-  decalage += 61 * 60_000;
-  await page.clock.fastForward("01:01:00");
-  await expect(carte).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-share-card]")).toHaveCount(0);
-  await page.reload();
-  await expect(carte).toBeVisible({ timeout: 30_000 });
 });

@@ -18,7 +18,7 @@ import type { BrowserContext, CDPSession, Page, Request } from "@playwright/test
 import { findIn, needle, scanDir, type Needle } from "../e2e/scan";
 import { siteComptes } from "./comptes-site";
 import { capture, expect, test as base } from "./fixtures";
-import { ouvrirDeconnexion, versSuppression } from "./inscription-helpers";
+import { deverrouiller, ouvrirDeconnexion, versSuppression } from "./inscription-helpers";
 
 const test = base.extend<{ requetes: { url: string; body: string }[] }, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -154,6 +154,7 @@ test("inscription, déconnexion, connexion en un clic ; session gardée au recha
   await page.reload();
   await page.goto(shh.origin + "/account");
   await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 }); // session gardée (plus de case)
+  await deverrouiller(page); // verrou d'ouverture (16 décembre) : posé à chaque chargement
   await deconnecter(page, shh.origin);
   await page.reload();
   await page.goto(shh.origin + "/account");
@@ -365,6 +366,7 @@ test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans c
   // Déjà connecté (4 décembre) : « Se connecter » mène tout de suite ailleurs (l'accueil, rien avant).
   await expect(page).toHaveURL(shh.origin + "/", { timeout: 30_000 });
   await parametres(page, shh.origin);
+  await deverrouiller(page);
   await ouvrirDeconnexion(page);
   await expect(page.getByRole("dialog")).toContainText("ou votre clé de récupération si la passkey n'y ouvre pas vos données");
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // confirmé (COMPTE-15)
@@ -381,6 +383,7 @@ test("suppression du compte par un geste de passkey ; ensuite la passkey ne conn
   const cle = await inscrire(page, shh.origin, pseudo);
   await page.reload(); // session toujours gardée (D42-65)
   await parametres(page, shh.origin);
+  await deverrouiller(page);
   const reperes = [...(await sortiesPrf(page)), ...formesCle(cle), needle("pseudo affiché", pseudo)];
   expect(reperes.length).toBeGreaterThan(5);
   const dir = shh.server.dataDir;

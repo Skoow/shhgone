@@ -9,20 +9,19 @@
 //   engine/index.ts cleListeSalonsPrf) → enveloppe AES-256-GCM de K_L (AD « shhdrop/v3/salons/
 //   liste/cle »), gardée ici avec l'identifiant de la passkey qui l'a posée ;
 // - passkey sans PRF (ou autre passkey que celle de l'enveloppe) : l'assertion est vérifiée par le
-//   serveur (route de réauthentification existante) ; une K_L NEUVE est tirée, tenue en mémoire
-//   (et enveloppée si la passkey a rendu une sortie PRF) ; les entrées scellées par
+//   serveur (route de réauthentification existante) ; une K_L NEUVE est tirée (et enveloppée si
+//   la passkey a rendu une sortie PRF) ; les entrées scellées par
 //   l'ancienne K_L sont refaites depuis le coffre privé du compte (salon/confirmation.svelte.ts).
-// - dans les deux cas, K_L est aussi gardée 60 min (décision du propriétaire du 6 décembre,
-//   « Garder 60 min ») dans la base du compte, chiffrée par sa clé non extractible, avec l'heure de
-//   la dernière activité en heure du serveur (account/liste-gardee.ts) : un rechargement ou un
-//   autre onglet la rouvrent sans passkey tant qu'une activité a eu lieu depuis moins de 60 min.
+// - dans les deux cas, K_L est aussi gardée dans la base du compte, chiffrée par sa clé non
+//   extractible (account/liste-gardee.ts) : un rechargement ou un autre onglet la rouvrent sans
+//   passkey ; l'écran reste derrière le verrou d'ouverture (décision du propriétaire du 16 décembre).
 // La sortie PRF ne quitte jamais l'appareil et n'est gardée nulle part (effacée après la dérivation).
 // Format local à l'appareil (comme la preuve de membre) : aucun échange avec le serveur ni les apps.
 // Honnêtement : le coffre privé du compte garde aussi ces retours, sous la clé du compte, qui reste sur
 // l'appareil tant que la session est gardée (D42-65) ; la confirmation protège de quelqu'un qui
 // utilise l'appareil déverrouillé par l'interface, pas de quelqu'un qui copie les données du
-// navigateur et sait lire le coffre. Depuis « Garder 60 min », quelqu'un qui prend l'appareil
-// déverrouillé dans les 60 min qui suivent la dernière activité voit aussi la liste sans passkey.
+// navigateur et sait lire le coffre. Le verrou d'ouverture est un verrou d'écran : la clé reste
+// sur l'appareil.
 // La vraie protection reste le verrouillage de l'appareil.
 import type { Scelle } from "./partages";
 
@@ -123,7 +122,7 @@ export async function ouvrirPrf(etat: EtatCle, credId: Uint8Array, sortie: Uint8
   const kl = await ouvrirPrfBrut(etat, credId, sortie, d);
   return kl ? cleAes(kl) : null;
 }
-/** Clé non extractible depuis K_L brute (gardée 60 min, account/liste-gardee.ts) ; les octets sont effacés. */
+/** Clé non extractible depuis K_L brute (gardée, account/liste-gardee.ts) ; les octets sont effacés. */
 export async function cleListeDepuisBrut(brut: Uint8Array<ArrayBuffer>): Promise<CryptoKey | null> {
   if (brut.length !== 32) {
     brut.fill(0);

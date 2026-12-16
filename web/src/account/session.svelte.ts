@@ -30,9 +30,9 @@ import * as paiementApi from "../paiement/api";
 import { marquerRanges, synchroniserPass } from "./pass";
 import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { aleatoire32, clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
-import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller, type Coffre, type CoffrePrive, type Profil, type Sorte, type ThemeCompte } from "./vaults";
+import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller, VERROU_DEFAUT, type Coffre, type CoffrePrive, type Profil, type ReglageVerrou, type Sorte, type ThemeCompte } from "./vaults";
 import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
-import { effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
+import { ecrireReglageVerrou as ecrireReglageVerrouGarde, effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, lireReglageVerrou, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import * as listeGardee from "./liste-gardee";
 import * as recupCle from "./recup";
@@ -51,8 +51,8 @@ import { offresDe, passConnus, type OffreCompte } from "./offres";
 import { lireEtatGarde, lirePasses, oublierPassEtJetons, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
 import { dateParis } from "../jour-paris";
 
-export type { Profil, Reglages, CoffrePrive, ThemeCompte } from "./vaults";
-export { REGLAGES_DEFAUT } from "./vaults";
+export type { Profil, Reglages, CoffrePrive, ThemeCompte, ReglageVerrou } from "./vaults";
+export { DELAIS_VERROU, REGLAGES_DEFAUT } from "./vaults";
 export { CompteError, type Preuve, type EtatServeur } from "./api";
 export type { Progres } from "./suppression";
 export { ErreurPartages, ErreurPass } from "./suppression";
@@ -168,6 +168,8 @@ class EtatCompte {
   cleLocale = $state(false);
   /** Le compte vient d'être supprimé depuis cette page : l'écran de fin reste affiché. */
   supprime = $state(false);
+  /** Réglage du verrou d'ouverture (coffre de profil ; avant sa lecture, copie de l'appareil). */
+  verrou = $state.raw<ReglageVerrou>(VERROU_DEFAUT);
 }
 export const account = new EtatCompte();
 
@@ -246,6 +248,7 @@ function oublierMemoire(): void {
   account.profil = account.prive = account.erreur = undefined;
   account.recupere = false;
   account.cleLocale = false;
+  account.verrou = VERROU_DEFAUT;
 }
 /** Tests : simule un rechargement de la page. */
 export const _oublierMemoire = oublierMemoire;
@@ -466,7 +469,7 @@ function retenirGen(idb: IDBFactory, h: Uint8Array, sorte: Sorte, g: number): Pr
 }
 
 /** Ouvre la session : coffres déjà lus, à relire (`relire`) ou déjà en clair (`valeur`). */
-async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credId: Bytes | null; recupere: boolean; cleLocale: boolean; profil: Source<Profil>; prive: Source<CoffrePrive> }): Promise<void> {
+async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credId: Bytes | null; recupere: boolean; cleLocale: boolean; restauree?: boolean; profil: Source<Profil>; prive: Source<CoffrePrive> }): Promise<void> {
   const cles = await clesDuCompte(s.kCompte);
   // Coffres donnés par le serveur à la connexion : jamais plus anciens que les derniers vus sur
   // cet appareil pour ce compte (D42-43 ; sans base, ou autre compte : aucun contrôle).
@@ -493,14 +496,14 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   ouverte = { jeton: s.jeton, h: s.h, kCompte: s.kCompte, cles, credId: s.credId, profil, prive };
   account.profil = profil.valeur;
   account.prive = prive.valeur;
+  retenirReglage(idb, s.h, profil.valeur.reglages.verrou ?? VERROU_DEFAUT);
   account.etat = "ouvert";
   deps.signalerOuvert(true); // avec l'état, ni avant ni après (la barre du bas suit l'état)
-  // Clé de la liste de « Salons » gardée 60 min : la liste peut se rouvrir (l'heure du serveur
-  // vient des réponses qui ont rouvert les coffres). Dans le même tour que l'état « ouvert », pour
-  // que la carte « Confirmez que c'est vous » n'apparaisse pas un instant avant.
+  // Clé de la liste de « Salons » gardée et verrou d'ouverture : dans le même tour que l'état
+  // « ouvert », pour que ni la carte « Confirmez que c'est vous » ni l'écran ne paraissent un instant.
   for (const f of [...ouvertures])
     try {
-      f();
+      f(s.restauree === true);
     } catch {
       // un auditeur en échec n'empêche pas l'ouverture
     }
@@ -1293,7 +1296,7 @@ export async function ecrireProfil(patch: Partial<Profil>): Promise<void> {
 export async function ecrireTheme(theme: ThemeCompte | null): Promise<void> {
   const o = ouverteOuErreur();
   const v = await garde(() =>
-    o.profil.ecrire((v) => ({ ...v, reglages: theme === null ? { proposerProfil: v.reglages.proposerProfil } : { ...v.reglages, theme } })),
+    o.profil.ecrire((v) => ({ ...v, reglages: { ...v.reglages, theme: theme ?? undefined } })),
   );
   if (ouverte !== o) return;
   account.profil = v;
@@ -1413,43 +1416,51 @@ export async function rangerPassDansCompte(pass?: Uint8Array): Promise<boolean |
 
 // --- Rechargement, déconnexion ----------------------------------------------------------------
 
-// --- Clé de la liste de « Salons » gardée 60 min (décision du propriétaire du 6 décembre) --------
-// account/liste-gardee.ts ; heure du serveur lue sur les réponses du compte (api.heureServeur).
+// --- Clé de la liste de « Salons » gardée sur l'appareil (account/liste-gardee.ts) ------------------
 
 function contexteListe(): listeGardee.Contexte | null {
   const idb = deps.idb();
   const o = ouverte;
-  return idb && o ? { idb, h: o.h, serveur: api.heureServeur } : null;
+  return idb && o ? { idb, h: o.h } : null;
 }
-/** Confirmation réussie : K_L (octets bruts, effacés par l'appelant) gardée chiffrée avec l'heure. */
+/** Confirmation réussie : K_L (octets bruts, effacés par l'appelant) gardée chiffrée. */
 export async function garderCleListe(kl: Uint8Array): Promise<void> {
   const x = contexteListe();
   if (x) await listeGardee.garder(x, kl);
 }
-/** Activité : l'heure gardée avance (au plus une fois par minute, salon/confirmation.svelte.ts). */
-export async function noterActiviteListe(): Promise<void> {
-  const x = contexteListe();
-  if (x) await listeGardee.noterActivite(x);
-}
-/**
- * Chargement : K_L gardée si la liste peut se rouvrir sans passkey (aucune requête de plus : l'heure
- * du serveur vient de la réouverture de la session) ; sinon null et l'enregistrement est effacé.
- */
+/** Chargement : K_L gardée (aucune requête), ou null. */
 export async function rouvrirCleListe(): Promise<Bytes | null> {
   const x = contexteListe();
-  if (!x) return null;
-  return listeGardee.rouvrir(x);
+  return x ? listeGardee.rouvrir(x) : null;
 }
-/** Fermeture par inactivité dans cet onglet (liste-gardee.ts `fermer`). */
-export async function fermerCleListe(): Promise<void> {
-  const x = contexteListe();
-  if (x) await listeGardee.fermer(x);
-}
-/** Session ouverte (réouverture au démarrage, ou connexion) : la liste peut alors se rouvrir. */
-const ouvertures = new Set<() => void>();
-export function surSessionOuverte(f: () => void): () => void {
+/**
+ * Session ouverte : `restauree` vrai pour la session gardée rouverte au chargement, faux pour une
+ * connexion ou une inscription (la passkey, ou la clé de récupération, vient de servir).
+ */
+const ouvertures = new Set<(restauree: boolean) => void>();
+export function surSessionOuverte(f: (restauree: boolean) => void): () => void {
   ouvertures.add(f);
   return () => void ouvertures.delete(f);
+}
+
+// --- Verrou d'ouverture (décision du propriétaire du 16 décembre ; app/verrou.svelte.ts) ----------
+// Le réglage suit la personne : rangé dans les réglages du coffre de profil. Une copie dans la base
+// du compte (account/persist.ts) sert seulement à décider au chargement, avant la lecture du profil ;
+// elle est remplacée à chaque lecture du profil.
+
+function retenirReglage(idb: IDBFactory | null, h: Uint8Array, r: ReglageVerrou): void {
+  account.verrou = r;
+  if (idb) void ecrireReglageVerrouGarde(idb, h, r).catch(() => undefined);
+}
+
+/** Écrit le réglage dans le coffre de profil (puis dans la copie de l'appareil). */
+export async function ecrireReglageVerrou(r: ReglageVerrou): Promise<void> {
+  const o = ouverteOuErreur();
+  const v = await garde(() => o.profil.ecrire((v) => ({ ...v, reglages: { ...v.reglages, verrou: r } })));
+  if (ouverte !== o) return;
+  account.profil = v;
+  retenirReglage(deps.idb(), o.h, v.reglages.verrou ?? VERROU_DEFAUT);
+  await memoriser(o);
 }
 
 /** Dernière restauration lancée (démarrage) : connecteApresRestauration l'attend. */
@@ -1479,9 +1490,10 @@ async function restaurerSession(): Promise<void> {
     return void (await deps.partages.sansCompte().catch(() => undefined));
   }
   // Réouverture en cours, posée AVANT la liste du compte : « Salons » ne montre pas un instant la
-  // carte « Confirmez que c'est vous » alors que la clé gardée 60 min va peut-être rouvrir la
+  // carte « Confirmez que c'est vous » alors que la clé gardée va peut-être rouvrir la
   // liste (routes/ConfirmationSalons.svelte).
   account.etat = "verrouille";
+  if (idb) account.verrou = await lireReglageVerrou(idb, s.h).catch(() => VERROU_DEFAUT);
   // Barre du haut pendant la réouverture (point 2 du 4 décembre, même règle que les pages
   // d'information) : une session gardée → « Mon compte », jamais « Se connecter » un instant.
   // Session échue : oublierAppareil remet faux.
@@ -1492,7 +1504,7 @@ async function restaurerSession(): Promise<void> {
   const cleLocale = local !== null;
   local?.fill(0);
   try {
-    await ouvrirSession({ jeton: s.jeton, h: s.h as Bytes, kCompte: s.kCompte as Bytes, credId: s.credId as Bytes | null, recupere: s.parRecup, cleLocale, profil: { relire: s.genProfil }, prive: { relire: s.genPrive } });
+    await ouvrirSession({ jeton: s.jeton, h: s.h as Bytes, kCompte: s.kCompte as Bytes, credId: s.credId as Bytes | null, recupere: s.parRecup, cleLocale, restauree: true, profil: { relire: s.genProfil }, prive: { relire: s.genPrive } });
   } catch (e) {
     s.kCompte.fill(0);
     // Session échue ou fermée ailleurs : cas attendu, l'appareil oublie la session sans erreur.

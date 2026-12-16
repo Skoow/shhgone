@@ -114,6 +114,35 @@ func TestReauthBut(t *testing.T) {
 	expect(t, renouveler(), 200, `{}`)
 }
 
+// Verrou d'ouverture (décision du propriétaire du 16 décembre) : « Déverrouiller » est la
+// réauthentification de but « salons », et désactiver le verrou celle de but « compte » ; les deux
+// exigent la vérification de l'utilisateur (Face ID, empreinte, code) : options « required », et
+// une assertion sans le drapeau UV est refusée, rien n'est ouvert. Test de non-régression.
+func TestReauthExigeUV(t *testing.T) {
+	e := newEnvCompte(t)
+	in := e.inscrire(t, "203.0.113.124:1", "uv")
+	S := in.session
+	for _, but := range []string{"salons", "compte"} {
+		w := e.do(req{method: "POST", path: "/api/account/reauth/begin", hdr: sess(S), body: mustJSON(map[string]any{"but": but})})
+		expect(t, w, 200, "")
+		_, opts := etapeOptions(t, w.Body.Bytes())
+		var o struct {
+			UV string `json:"userVerification"`
+		}
+		if err := json.Unmarshal(opts, &o); err != nil || o.UV != "required" {
+			t.Fatalf("%s : userVerification %q (%v)", but, o.UV, err)
+		}
+		in.auth.UV = false
+		if code, body := e.reauthBut(t, S, but, but, in.auth, in.pk); code != 403 || body != `{"error":"identifiants"}` {
+			t.Fatal(but, "sans UV :", code, body)
+		}
+		in.auth.UV = true
+		if code, body := e.reauthBut(t, S, but, but, in.auth, in.pk); code != 200 {
+			t.Fatal(but, "avec UV :", code, body)
+		}
+	}
+}
+
 // 5 ajouts de passkey par jour et par compte (décision du propriétaire du 15 décembre) : 5
 // cérémonies annulées ne comptent pas ; après 5 ajouts, le 6e est refusé à la fin (cérémonie
 // commencée avant) comme au début : 429 limit, à réessayer après minuit à Paris.

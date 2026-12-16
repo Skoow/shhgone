@@ -16,7 +16,6 @@
 // lisibles sur cet appareil.
 import { generatePassword, passwordKey } from "../engine/index";
 import { loadSalonEngine, type ClesSalon, type ProfilSigne, type Regle, type SalonEngine } from "./engine";
-import { ajouterSonde } from "../app/activite";
 import * as api from "./api";
 import { SvelteSet } from "svelte/reactivity";
 import { ClientSalon, type EnveloppeRecue, type EvClient, type Fin } from "./client";
@@ -358,8 +357,8 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   // confirmée par la passkey dans cette page, décision du propriétaire du 6 décembre) : la place est reprise sans mot de passe, sans `meta` (après un
   // changement d'invitation, l'ancien lien n'y donne plus rien, le jeton si).
   const invitation = lienSalon(location.origin, "c", kLien, import.meta.env.BASE_URL);
-  // Liste peut-être rouverte sans passkey (clé gardée 60 min, « Garder 60 min », décision du
-  // 6 décembre) : attendue avant de chercher le retour d'un clic.
+  // Liste peut-être rouverte sans passkey (clé gardée sur l'appareil) : attendue avant de chercher
+  // le retour d'un clic.
   await listeApresChargement().catch(() => undefined);
   const garde = await retourPour(invitation).catch(() => null);
   if (garde && s && (await reprendreParLeRetour(s, garde))) return;
@@ -1906,12 +1905,6 @@ export function codeEchecPiece(e: unknown): string {
  * refus temporaires, « Réessayer », « Annuler » (SM-3, SM-4, SM-6, SM-8).
  */
 export const envois = new FileEnvois(codeEchecPiece);
-// Décision du propriétaire du 6 décembre (n° 11) : pas de reverrouillage par inactivité pendant
-// qu'une pièce part (en attente ou en cours ; un échec affiché ne compte pas).
-ajouterSonde(() => {
-  for (const e of envois.etats.values()) if (e.k !== "echec") return true;
-  return false;
-});
 
 const MIME = /^[a-z]+\/[a-z0-9][a-z0-9.+-]{0,80}$/;
 

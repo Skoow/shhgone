@@ -20,6 +20,7 @@
   import { mesPartages } from "../../storage/partages.svelte";
   import ConfirmationSalons from "../ConfirmationSalons.svelte";
   import DecorVerrou from "./DecorVerrou.svelte";
+  import { verrouPose } from "../../app/verrou.svelte";
 
   let { ecran, connecte }: { ecran: "salons" | "salon" | "salonnouveau"; connecte: boolean } = $props();
 
@@ -32,8 +33,9 @@
     return () => mq.removeEventListener("change", suivre);
   });
 
-  /** Colonne de la liste : sur « Salons » ; avec un compte, aussi à côté d'un salon sur ordinateur. */
-  const colonne = $derived(ecran === "salons" || (large && connecte));
+  /** Colonne de la liste : sur « Salons » ; avec un compte, aussi à côté d'un salon sur ordinateur,
+   *  sauf verrou posé (salon ouvert par un lien, que le verrou ne couvre pas). */
+  const colonne = $derived(ecran === "salons" || (large && connecte && !verrouPose()));
   /** Écran d'application (barre du site et pied de page cachés) : sans compte, un salon s'ouvre seul
    *  (page ordinaire) et, sur téléphone, la page « Salons » garde la barre du site (son menu ☰ est
    *  le seul chemin vers le reste du site). */

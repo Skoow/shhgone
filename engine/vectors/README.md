@@ -153,6 +153,8 @@ Référence du compte par passkey et clé de récupération (conception `docs/co
 
 **Régénéré le 1er décembre (D42-47).** Section `pseudo` seulement : 10 cas ajoutés (`-` et `_` entre deux lettres ou chiffres, et leurs refus) ; un cas changé, `reserve_espace_et_tiret` (« Shh-Drop » : `pseudo_caracteres` avant, réservé maintenant). Règle d'affichage du pseudo, pas un format sur le fil : remplacement ici plutôt qu'un nouveau fichier. Aucun `p_canon` d'un pseudo déjà acceptable ne change. Rien d'autre ne change d'un octet.
 
+**Régénéré le 16 décembre (verrou d'ouverture).** Section `coffre_profil` seulement : un cas ajouté (`reglages_verrou`), le JSON du profil tel que le site l'écrit avec le réglage du verrou d'ouverture (`reglages.verrou` = `{ "actif": booléen, "delai": ms }`, délai parmi 0, 60 000, 300 000, 900 000, 3 600 000 ; écrit seulement s'il est choisi ; absent = actif, 300 000 ; délai inconnu = absent). Rien d'autre ne change d'un octet.
+
 Mêmes conventions que `v2.json` (hex minuscule, JSON à clés triées, 2 espaces, LF final, `{ "error": "<message exact>" }`, règle anti-détecteur de secrets vérifiée avant commit). Textes d'entrée en hex UTF-8 (`entree_hex`, `json_hex`). Entrées fixes : SHA-256(UTF-8(`shhdrop/vecteurs/compte-v3/` + étiquette)), tronqué (`prf/a`, `k_compte/a` sur 32 octets ; `recup/a`, `h/a` sur 16 ; `nonce/prf/a`, `nonce/recup/a`, `nonce/SHH-PROF1/petit` sur 12…).
 
 | Clé | Contenu |

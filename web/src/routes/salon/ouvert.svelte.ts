@@ -2,8 +2,7 @@
 // ouvert, et ce que la ligne de chaque salon montre (aperçu du dernier message, nombre de non-lus,
 // heure de la dernière activité). Tout reste en mémoire de la page : rien n'est écrit sur
 // l'appareil, rien n'est envoyé. L'aperçu n'est calculé que sur l'appareil, à partir des messages
-// déjà déchiffrés (§1, « Ligne d'un salon ») ; il est vidé quand la liste se ferme (60 min sans
-// activité, déconnexion) et quand la page se ferme.
+// déjà déchiffrés (§1, « Ligne d'un salon ») ; il est vidé à la déconnexion et quand la page se ferme.
 //
 // Phase 1 : un seul salon est connecté à la fois (celui qui est ouvert) ; l'aperçu et les non-lus
 // des autres sont ceux vus pendant la visite de cette page. Phase 2 (§2, plus tard) : tous les

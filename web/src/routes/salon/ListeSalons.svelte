@@ -8,7 +8,7 @@
   // actif d'abord (liste de conversations, pas un menu : pas d'ordre alphabétique). L'aperçu et les
   // non-lus ne viennent que de messages déjà déchiffrés sur l'appareil (ouvert.svelte.ts).
   // Données de la liste : celles de l'ancienne page « Salons » (storage/partages.svelte.ts), avec
-  // la confirmation par passkey quand la liste est fermée (décision du 6 décembre, 60 min).
+  // la confirmation par passkey quand la liste est fermée (décision du 6 décembre).
   import { untrack } from "svelte";
   import { followLink, href, navigate } from "../../app/router.svelte";
   import { accountFlag } from "../../app/account-flag.svelte";
@@ -71,7 +71,7 @@
   });
 
   const sansCompte = $derived(mesPartages.mode === "onglet");
-  /** Liste fermée (passkey redemandée après 60 min sans activité, ou au chargement) : seulement la carte de confirmation. */
+  /** Liste fermée (aucune clé de la liste sur l'appareil) : seulement la carte de confirmation. */
   const cachee = $derived(mesPartages.mode === "compte" && confirmation.statut === "fermee");
   // Liste fermée ou compte quitté : les aperçus déjà déchiffrés sont oubliés.
   $effect(() => {

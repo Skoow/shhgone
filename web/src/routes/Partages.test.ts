@@ -359,18 +359,18 @@ describe("Partages", () => {
     expect(document.querySelector("[data-lock-setup], [data-lock-pages], [data-lock-screen], [data-lock-now]")).toBeNull();
   });
 
-  it("Salons, liste fermée (nouvelle page, une heure sans activité) : ni liste, ni onglets, ni nom ; carte « Confirmez que c'est vous » ; un geste rouvre la liste", async () => {
+  it("Salons, liste fermée (aucune clé de la liste sur l'appareil) : ni liste, ni onglets, ni nom ; carte « Confirmez que c'est vous » ; un geste rouvre la liste", async () => {
     const { memoriserSalon } = await import("../storage/partages.svelte");
     const C = await import("../salon/confirmation.svelte");
     await memoriserSalon({ invitation: SALON_I, nom: "Famille", retour: { jeton: "j".repeat(43), siege: 2, kMaitre: "k".repeat(43), pseudo: "Lou", couleur: 1 }, echeance: Date.now() + 3600_000 });
-    C.fermerListe();
+    (await import("../storage/cle-liste")).poserCle(null);
     await C.preparerConfirmation();
     await page("salon");
     const carte = document.querySelector("[data-rooms-confirm]")!;
     expect(carte).not.toBeNull();
     expect(carte.querySelector("h2")!.textContent).toBe("Confirmez que c'est vous");
     // Texte du 8 décembre (demande du propriétaire).
-    expect(carte.querySelector("p")!.textContent).toBe("Vos discussions sont protégées. Confirmez avec votre passkey pour les afficher. Sur ordinateur, votre téléphone vous la demandera.");
+    expect(carte.querySelector("p")!.textContent).toBe("Vos discussions sont protégées. Confirmez avec votre passkey pour les afficher.");
     expect(cartes()).toEqual([]);
     expect(document.querySelector("[data-tabs]")).toBeNull();
     expect(texte()).not.toContain("Famille");
@@ -624,7 +624,7 @@ describe("Reçus (D42-75)", () => {
     const { memoriserRecu } = await import("../storage/partages.svelte");
     const C = await import("../salon/confirmation.svelte");
     await memoriserRecu({ lien: LIEN, nom: "Photos de Lou", taille: 2048, elements: 3, echeance: Date.now() + 7200_000, restantes: 2 });
-    C.fermerListe();
+    (await import("../storage/cle-liste")).poserCle(null);
     await page();
     expect(document.querySelector("[data-rooms-confirm], [data-lock-screen]")).toBeNull();
     await onglet("open");

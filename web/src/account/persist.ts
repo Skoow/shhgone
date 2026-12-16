@@ -19,11 +19,13 @@
 // - « messagerie/… » (décision du propriétaire du 15 décembre) : l'état chiffré des conversations
 //   de la messagerie (identité d'appareil, conversations MLS, boîte d'envoi, curseurs), écrit
 //   seulement à la version lue ; effacé par « Se déconnecter » avec le reste.
-// - « liste » et « activite » (décision du propriétaire du 6 décembre, « Garder 60 min ») : la clé
-//   de la liste de « Salons » (K_L), chiffrée comme le reste, et l'heure de la dernière activité
-//   (heure du serveur) ; la liste se rouvre sans passkey tant qu'il y a eu une activité depuis
-//   moins de 60 min (account/liste-gardee.ts). Effacés à la fermeture par inactivité, à « Se
-//   déconnecter », à l'effacement du compte, et quand le compte de l'appareil change.
+// - « liste » (décision du propriétaire du 16 décembre) : la clé de la liste de « Salons » (K_L),
+//   chiffrée comme le reste, gardée sans limite de temps : le verrou d'ouverture (app/verrou.svelte.ts)
+//   protège l'écran. Effacée à « Se déconnecter », à l'effacement du compte, et quand le compte de
+//   l'appareil change.
+// - « verrou » (décision du propriétaire du 16 décembre) : copie du réglage du verrou d'ouverture
+//   (coffre de profil), seulement pour décider au chargement avant la lecture du profil ; remplacée
+//   à chaque lecture du profil. L'ancien enregistrement « activite » (60 min, retiré) est effacé.
 // Honnêtement : la clé de chiffrement est sur le même appareil ; cela ne protège que d'une
 // lecture naïve du stockage. La vraie protection est le verrouillage de l'appareil (R13).
 // « Se déconnecter » supprime la base entière (clé comprise) : la clé de récupération sera
@@ -32,6 +34,7 @@
 // Apps (D42-20) : trousseau du système à la place, même contenu.
 import { idbBackend, type Backend, type Rec } from "../storage/idb";
 import { b64u, unb64u, utf8 } from "../engine/pure";
+import { lireVerrou, VERROU_DEFAUT, type ReglageVerrou } from "./vaults";
 
 export const COMPTE_DB = "shhdrop-compte";
 const SESSION = "session";
@@ -39,15 +42,15 @@ const CLE = "cle";
 const PARCOURS = "parcours";
 const GENS = "gens";
 const LISTE = "liste";
-const ACTIVITE = "activite";
-type Id = typeof SESSION | typeof CLE | typeof PARCOURS | typeof GENS | typeof LISTE | typeof ACTIVITE;
+const VERROU = "verrou";
+type Id = typeof SESSION | typeof CLE | typeof PARCOURS | typeof GENS | typeof LISTE | typeof VERROU;
 const AAD = {
   [SESSION]: /* @__PURE__ */ utf8("shhdrop-compte/v2/session"),
   [CLE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/cle"),
   [PARCOURS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/parcours"),
   [GENS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/gens"),
   [LISTE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/liste"),
-  [ACTIVITE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/activite"),
+  [VERROU]: /* @__PURE__ */ utf8("shhdrop-compte/v2/verrou"),
 };
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -192,13 +195,8 @@ export async function sauverGens(idb: IDBFactory, h: Uint8Array, g: GensVus): Pr
   await ecrire(idb, GENS, { c: await empreinteCompte(h), gen_profil: n.genProfil, gen_prive: n.genPrive });
 }
 
-// --- Clé de la liste de « Salons » gardée 60 min (décision du propriétaire du 6 décembre) -------
-// « liste » : K_L (32 octets) du compte `c` (empreinte de h), écrite à la confirmation ;
-// « activite » : heure de la dernière activité, en heure du SERVEUR (ms UTC), et `c`. Deux
-// enregistrements, pour que l'heure se réécrive sans K_L (tenue non extractible en mémoire).
-// Décision d'ouvrir : account/liste-gardee.ts.
-
-export type ListeGardee = { kl: Bytes; c: string };
+// --- Clé de la liste de « Salons » et réglage du verrou (décision du propriétaire du 16 décembre) --
+// « liste » : K_L (32 octets) du compte `c` (empreinte de h), écrite à la confirmation.
 
 export async function sauverListe(idb: IDBFactory, h: Uint8Array, kl: Uint8Array): Promise<void> {
   if (kl.length !== 32) throw new Error("cle_invalide");
@@ -221,23 +219,27 @@ export async function lireListe(idb: IDBFactory, h: Uint8Array): Promise<Bytes |
   }
 }
 
-export async function sauverActivite(idb: IDBFactory, h: Uint8Array, serveurMs: number): Promise<void> {
-  await ecrire(idb, ACTIVITE, { d: Math.floor(serveurMs), c: await empreinteCompte(h) });
-}
-
-/** Dernière activité gardée pour le compte h (heure du serveur, ms), ou null. */
-export async function lireActivite(idb: IDBFactory, h: Uint8Array): Promise<number | null> {
-  const o = await relire(idb, ACTIVITE);
-  if (!o || o.c !== (await empreinteCompte(h)) || !Number.isSafeInteger(o.d) || (o.d as number) <= 0) return null;
-  return o.d as number;
-}
-
-/** Efface la clé de la liste et l'heure d'activité (rien n'est créé s'il n'y a pas de base). */
+/** Efface la clé de la liste (rien n'est créé s'il n'y a pas de base). */
 export async function effacerListe(idb: IDBFactory): Promise<void> {
   const b = base(idb);
-  if (!(await b.exists())) return;
-  await b.del(LISTE);
-  await b.del(ACTIVITE);
+  if (await b.exists()) await b.del(LISTE);
+}
+
+/** Retire l'enregistrement « activite » de l'ancienne règle des 60 min (rien n'est créé sans base). */
+export async function retirerActivite(idb: IDBFactory): Promise<void> {
+  const b = base(idb);
+  if (await b.exists()) await b.del("activite");
+}
+
+/** Réglage du verrou gardé pour le compte h ; absent, autre compte ou illisible : actif, 5 min. */
+export async function lireReglageVerrou(idb: IDBFactory, h: Uint8Array): Promise<ReglageVerrou> {
+  const o = await relire(idb, VERROU);
+  if (!o || o.c !== (await empreinteCompte(h))) return VERROU_DEFAUT;
+  return lireVerrou(o.r) ?? VERROU_DEFAUT;
+}
+
+export async function ecrireReglageVerrou(idb: IDBFactory, h: Uint8Array, r: ReglageVerrou): Promise<void> {
+  await ecrire(idb, VERROU, { r: { actif: r.actif, delai: r.delai }, c: await empreinteCompte(h) });
 }
 
 // --- État de la messagerie (plan du transport, décisions 16 et 28) -----------------------------

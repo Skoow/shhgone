@@ -258,7 +258,8 @@ describe("règles de sources", () => {
     // une attente avant elle (même lecture que pour Connexion.svelte).
     const avant = geste.slice(0, geste.search(/deps\.compte\.confirmer\(/));
     expect(avant.replace(/await $/, "")).not.toMatch(/\bawait\b/);
-    expect(files.map((f) => f.rel).filter((r) => /verrou|VerrouEcran|BoutonVerrouiller/.test(r))).toEqual([]);
+    // Le verrou d'ouverture (16 décembre) n'est pas l'ancien code d'accès : seuls ses deux fichiers.
+    expect(files.map((f) => f.rel).filter((r) => /verrou|VerrouEcran|BoutonVerrouiller/.test(r))).toEqual(["app/verrou.svelte.ts"]);
     expect(offenders(/cleVerrouCode|cleVerrouPrf|REGLAGE_VERROU|plateformeDisponible|isUserVerifyingPlatformAuthenticatorAvailable/, () => true)).toEqual([]);
   });
   it("compte : les écrans n'importent que account/session.svelte, et tout import du compte est derrière __COMPTES__", () => {

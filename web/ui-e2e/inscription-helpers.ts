@@ -3,35 +3,8 @@
 // récupération notée et vérifiée, « Compte créé. ». Ordinateur : authentificateur externe
 // (D42-59 : passkey créée sur le téléphone, cross-platform) ; téléphone : interne.
 import { randomBytes } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect } from "./fixtures";
-
-/**
- * Heure du serveur vue par le site, décalée de `decalage()` ms (décision du propriétaire du
- * 6 décembre, « Garder 60 min » : la clé de la liste gardée se juge sur l'en-tête `Date` des
- * réponses du compte). Seul l'en-tête `Date` des réponses /api/account/ du contexte est réécrit :
- * le serveur lui-même ne change pas d'heure (sessions et cérémonies restent valides).
- * Serveur injoignable (arrêté par la fixture `shh` à la fin du test, avant la fermeture du
- * contexte, alors qu'une page envoie encore une requête du compte, par exemple POST
- * /api/account/pass après un rechargement) : la requête échoue dans la page comme sans
- * interception (connexion refusée), au lieu d'une exception du gestionnaire qui ferait échouer
- * un test déjà fini.
- */
-export async function decalerHeureServeur(ctx: BrowserContext, decalage: () => number): Promise<void> {
-  await ctx.route("**/api/account/**", async (route) => {
-    let r: Awaited<ReturnType<typeof route.fetch>>;
-    try {
-      r = await route.fetch();
-    } catch {
-      await route.abort("connectionrefused").catch(() => undefined);
-      return;
-    }
-    const headers = { ...r.headers() };
-    const d = Date.parse(headers["date"] ?? "");
-    if (Number.isFinite(d)) headers["date"] = new Date(d + decalage()).toUTCString();
-    await route.fulfill({ response: r, headers });
-  });
-}
 
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
@@ -77,14 +50,29 @@ export async function allerSansRecharger(page: Page, chemin: string): Promise<vo
 }
 
 /**
- * Liste de « Salons » fermée (nouvelle page, nouvel onglet, une heure sans activité ; décision du
- * propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur Salons) : la
- * carte « Confirmez que c'est vous », puis un seul geste avec la passkey du compte
- * (authentificateur virtuel de la page) ; la liste s'affiche. Rien si la liste est déjà ouverte.
+ * Écran verrouillé (verrou d'ouverture, décision du propriétaire du 16 décembre) : « Déverrouiller »,
+ * un geste avec la passkey du compte (authentificateur virtuel de la page). Rien s'il n'est pas là.
+ */
+export async function deverrouiller(page: Page): Promise<void> {
+  const ecran = page.locator("[data-verrou]");
+  if ((await ecran.count()) === 0) return;
+  const go = page.locator("button[data-verrou-go]");
+  await expect(go).toBeEnabled({ timeout: 30_000 });
+  await go.click();
+  await expect(ecran).toHaveCount(0, { timeout: 30_000 });
+}
+
+/**
+ * Page « Salons » chargée avec une session : l'écran verrouillé d'abord (deverrouiller) ; puis, sans
+ * clé de la liste gardée sur l'appareil (autre appareil, première fois), la carte « Confirmez que
+ * c'est vous » et un geste avec la passkey du compte. La liste s'affiche. Rien si elle est déjà ouverte.
  */
 export async function confirmerSalons(page: Page): Promise<void> {
   const carte = page.locator("[data-rooms-confirm]");
-  await expect(carte.or(page.locator("[data-shares-page=salon] [data-share-card], [data-shares-page=salon] [data-shares-empty]")).first()).toBeVisible({ timeout: 30_000 });
+  const liste = page.locator("[data-shares-page=salon] [data-share-card], [data-shares-page=salon] [data-shares-empty]");
+  await expect(page.locator("[data-verrou]").or(carte).or(liste).first()).toBeVisible({ timeout: 30_000 });
+  await deverrouiller(page);
+  await expect(carte.or(liste).first()).toBeVisible({ timeout: 30_000 });
   if ((await carte.count()) === 0) return;
   const go = page.locator("button[data-rooms-confirm-go]");
   await expect(go).toBeEnabled({ timeout: 30_000 });
@@ -129,4 +117,24 @@ export async function creerSalonInvitez(page: Page): Promise<{ lien: string; mdp
   // QR replié, à scanner à l'écran seulement.
   await expect(invitez.locator("details.qr")).not.toHaveAttribute("open");
   return { lien, mdp };
+}
+
+/**
+ * Appareil sans clé de la liste de « Salons » gardée (autre appareil, base effacée) : l'enregistrement
+ * « liste » de la base du compte est retiré (le reste de la session reste).
+ */
+export async function oublierCleListe(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((ok, ko) => {
+        const r = indexedDB.open("shhdrop-compte", 1);
+        r.onerror = () => ko(r.error);
+        r.onsuccess = () => {
+          const tx = r.result.transaction("entries", "readwrite");
+          tx.objectStore("entries").delete("liste");
+          tx.oncomplete = () => (r.result.close(), ok());
+          tx.onerror = () => ko(tx.error);
+        };
+      }),
+  );
 }

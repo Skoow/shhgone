@@ -27,10 +27,10 @@
   // Pages du compte : seulement si __COMPTES__ (drapeau de construction,
   // faux par défaut et dans la démo). Sans lui, match() ne rend jamais ces routes et le greffon
   // shh-comptes remplace ce module par pages.off.ts : rien du compte dans le site (check-dist.mjs).
-  import { Compte, Connexion, Inscription, Recuperation, coffreRecule, sessionFermee, commanderOffre, connecte, connecteApresRestauration, pseudoCompte, photoCompte, offreCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour, ecrireTheme, themeDuCompte } from "./routes/compte/pages";
+  import { Compte, Connexion, Inscription, Recuperation, Verrou, coffreRecule, sessionFermee, commanderOffre, connecte, connecteApresRestauration, pseudoCompte, photoCompte, offreCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour, ecrireTheme, themeDuCompte, veillerVerrou, verrouVisible } from "./routes/compte/pages";
   // Écrans du salon : seulement si __SALONS__ (site avec compte, hors démo) ; sans lui,
   // le greffon shh-salons remplace ce module par pages.off.ts (aucun écran, aucun client).
-  import { Messagerie } from "./routes/salon/pages";
+  import { Messagerie, salonDeLaListe } from "./routes/salon/pages";
 
   // UI §9 : vérifié une fois, avant toute route. Sans ces capacités, aucune route ne démarre
   // (ni lecture du lien, ni requête).
@@ -65,6 +65,8 @@
   // Session fermée par le serveur (campagne d'essais du 6 décembre, COMPTE-7 et 22) : dit aussi
   // hors de la page de connexion (au rechargement, la personne arrivait sur « Salons » sans un mot).
   const fermee = $derived(__COMPTES__ && !recule && sessionFermee() && router.current.name !== "compte" && router.current.name !== "connexion");
+  // Verrou d'ouverture (décision du propriétaire du 16 décembre) : écrans du compte seulement.
+  const verrouille = $derived(__COMPTES__ && supported && verrouVisible(router.current.name, salonDeLaListe()));
   const tabs = $derived(tabBarVisible({ supported, route: router.current.name, sending, composing: chrome.composing, connected }));
 
   // « Tirer pour actualiser » (téléphone) bloqué seulement quand il ferait perdre la liste en
@@ -131,6 +133,8 @@
   // Listes « Partages » et « Salons » (D42-73) : la restauration dit si elles sont celles du compte ;
   // sans comptes (ou sans session lisible), elles vivent dans l'onglet, base durable effacée.
   if (__COMPTES__ && supported) {
+    // Verrou d'ouverture (16 décembre) : ouverture de la session et temps passé en arrière-plan.
+    veillerVerrou();
     restaurer().catch(() => {
       if (mesPartages.mode === "attente") void passerSansCompte();
     });
@@ -212,3 +216,4 @@
     <PageRedirect />
   {/if}
 </AppShell>
+{#if verrouille}<Verrou />{/if}

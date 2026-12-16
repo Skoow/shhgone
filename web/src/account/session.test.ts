@@ -1086,6 +1086,30 @@ describe("REGLAGES_DEFAUT", () => {
   });
 });
 
+// Décision du propriétaire du 16 décembre : le réglage du verrou d'ouverture suit la personne
+// (coffre de profil) ; la base de l'appareil n'en garde qu'une copie pour décider au chargement.
+describe("verrou d'ouverture : réglage dans le coffre de profil", () => {
+  it("reglage_absent_actif_5_min ; désactivé, il revient désactivé sur un nouvel appareil ; la copie de l'appareil suit chaque lecture du profil", async () => {
+    await inscription();
+    expect(C.account.verrou).toEqual({ actif: true, delai: 300_000 });
+    await C.ecrireReglageVerrou({ actif: false, delai: 60_000 });
+    expect(C.account.profil?.reglages.verrou).toEqual({ actif: false, delai: 60_000 });
+    // Le serveur ne voit qu'un coffre chiffré.
+    expect(srv.requetes.map((r) => r.brut).join("\n")).not.toMatch(/"actif"|"delai"/);
+    // Rechargement : rouvert désactivé.
+    recharger();
+    expect(C.account.verrou).toEqual({ actif: true, delai: 300_000 });
+    await C.restaurer();
+    expect(C.account.verrou).toEqual({ actif: false, delai: 60_000 });
+    // Nouvel appareil (base vide) : actif, 5 min jusqu'à la lecture du profil, puis désactivé.
+    recharger();
+    idb = fakeIndexedDB();
+    await C.preparerConnexion();
+    expect(await C.seConnecter("defaut", P)).toBe("ouvert");
+    expect(C.account.verrou).toEqual({ actif: false, delai: 60_000 });
+  });
+});
+
 // Décision du 26 novembre (conception du compte §19) : sur ordinateur, le chemin de passkey qui a
 // marché est retenu sur l'appareil (base shhdrop-compte, chiffré, jamais envoyé), effacé par « Se
 // déconnecter » ; rien sur téléphone (parcours « defaut »).

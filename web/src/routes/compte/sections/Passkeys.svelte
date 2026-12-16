@@ -14,8 +14,12 @@
   // session (sur ordinateur, c'est souvent celle du téléphone : « Cet appareil » serait faux) ;
   // nom proposé à l'ajout : navigateur et système (nomAppareilIci), modifiable ; la seule passkey
   // du compte : « Retirer » désactivé, avec la raison à côté.
+  // 16 décembre (décision du propriétaire) : réglage du verrou d'ouverture, avec les passkeys
+  // (app/verrou.svelte.ts) : interrupteur et cinq délais, toujours affichés (rien ne bouge) ;
+  // désactiver ou allonger le délai demande la passkey (cérémonie chargée avec la section).
   import { tick, untrack } from "svelte";
-  import { account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type ParcoursCreation, type PasskeyVue } from "../../../account/session.svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import { DELAIS_VERROU, account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type ParcoursCreation, type PasskeyVue, type ReglageVerrou } from "../../../account/session.svelte";
   import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
@@ -23,6 +27,9 @@
   import InlineConfirm from "../../../ui/InlineConfirm.svelte";
   import TextField from "../../../ui/TextField.svelte";
   import { annulee, codeDe, erreur, moisLong } from "../erreurs";
+  import { changerReglage } from "../../../app/verrou.svelte";
+  import Segmented from "../../../ui/Segmented.svelte";
+  import Switch from "../../../ui/Switch.svelte";
   import IndiceQr from "../IndiceQr.svelte";
   import Appareils from "./Appareils.svelte";
   import Section from "./Section.svelte";
@@ -157,6 +164,24 @@
     await charger();
   }
 
+  // --- Verrou d'ouverture -------------------------------------------------------------------------
+  let delai = $derived(account.verrou.delai);
+  let actif = $derived(account.verrou.actif);
+  // Téléphone : « Immédiat » ne tient pas dans un cinquième de la largeur.
+  const etroit = new MediaQuery("max-width: 479px");
+  const delais = $derived(DELAIS_VERROU.map((d) => ({ value: d, label: t(`verrou.delai.${d}`), disabled: !actif })));
+  async function reglerVerrou(r: ReglageVerrou) {
+    global = ok = "";
+    [actif, delai] = [r.actif, r.delai];
+    try {
+      await changerReglage(r);
+    } catch (e) {
+      [actif, delai] = [account.verrou.actif, account.verrou.delai];
+      montrer(e);
+    }
+    preparerReauth().catch(() => undefined);
+  }
+
   async function enregistrerNom(id: string) {
     global = "";
     try {
@@ -232,6 +257,11 @@
     <p class="note info-note">{t("account.second.body")}</p>
     <div class="actions"><Button onpress={second}>{t("account.second.go")}</Button></div>
   {/if}
+  <div class="verrou" data-verrou-reglage>
+    <Switch label={t("verrou.reglage")} checked={actif} onchange={(v) => void reglerVerrou({ actif: v, delai })} />
+    <Segmented label={t("verrou.reglage.delai")} options={delais} bind:value={() => delai, (d) => void reglerVerrou({ actif, delai: d })} columns={etroit.current ? 3 : 5} />
+    <p class="note info-note">{t("verrou.reglage.info")}</p>
+  </div>
   {#if ok}<p class="ok" role="status">{ok}</p>{/if}
   {#if ok && sansPrf}<p class="note info-note" data-sans-prf>{cible === "hybride" ? t("account.phone.noprf") : t("account.passkeys.noprf")}</p>{/if}
   {#if global}<p class="err" role="alert">{global}</p>{/if}
@@ -263,6 +293,11 @@
   .seule {
     flex-basis: 100%;
     margin: 0;
+  }
+  .verrou {
+    display: grid;
+    gap: var(--sp-2);
+    margin-block: var(--sp-3);
   }
   .acts {
     display: flex;

@@ -96,6 +96,17 @@ describe("contenu du coffre de profil", () => {
     expect(() => profilDeJson(enc({ ...base, reglages: { proposer_profil: true, theme: 1 } }))).toThrow();
   });
 
+  it("verrou d'ouverture : écrit seulement s'il est choisi, octet pour octet comme compte-v3.json (apps) ; délai inconnu lu comme absent ; mauvaise forme refusée", () => {
+    const cas = V.coffre_profil.find((c: { label: string }) => c.label === "reglages_verrou");
+    const p = profil({ pseudo: "Lea", reglages: { proposerProfil: true, verrou: { actif: false, delai: 60_000 } } });
+    expect(hex(profilEnJson(p))).toBe(cas.json_hex);
+    expect(profilDeJson(unhex(cas.json_hex))).toEqual(p);
+    const base = { v: 1, pseudo: "Léa", photo: null, langue: "fr", pass: null };
+    const enc = (o: unknown) => new TextEncoder().encode(JSON.stringify(o));
+    expect(profilDeJson(enc({ ...base, reglages: { proposer_profil: true, verrou: { actif: false, delai: 7_200_000 } } })).reglages.verrou).toEqual({ actif: true, delai: 300_000 });
+    for (const v of [{ actif: "non", delai: 0 }, { actif: true }, 1, null]) expect(() => profilDeJson(enc({ ...base, reglages: { proposer_profil: true, verrou: v } }))).toThrow("coffre_illisible");
+  });
+
   it("« garder_salons » et « garder_recus » retirés : un coffre ancien qui les porte se lit, et se réécrit sans eux", () => {
     const ancien = new TextEncoder().encode(JSON.stringify({ v: 1, pseudo: "Léa", photo: null, langue: "fr", reglages: { proposer_profil: true, garder_recus: false, garder_salons: true }, pass: null }));
     const p = profilDeJson(ancien);

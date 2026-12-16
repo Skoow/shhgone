@@ -31,6 +31,7 @@
 //   qui ne part pas du geste de l'utilisateur, conception §3).
 import { b64u, unb64u } from "../engine/pure";
 import { navigateurParDefaut, type Navigateur } from "./navigateur";
+import { pendantCeremonie } from "../app/arriere-plan";
 
 export type { Navigateur };
 
@@ -208,7 +209,7 @@ export async function creer(options: PublicKeyCredentialCreationOptions): Promis
   if (!c) throw new Error("webauthn_absent");
   let cred: Credential | null;
   try {
-    cred = await c.create({ publicKey: options });
+    cred = await pendantCeremonie(() => c.create({ publicKey: options }));
   } catch (e) {
     throw code(e);
   }
@@ -239,7 +240,7 @@ export async function obtenir(options: PublicKeyCredentialRequestOptions): Promi
   if (!c) throw new Error("webauthn_absent");
   let cred: Credential | null;
   try {
-    cred = await c.get({ publicKey: options });
+    cred = await pendantCeremonie(() => c.get({ publicKey: options }));
   } catch (e) {
     throw code(e);
   }

@@ -10,13 +10,14 @@
   // texte propres, `onok` reprend la place (routes/salon/Salon.svelte).
   import { tick } from "svelte";
   import { t } from "../i18n/i18n.svelte";
-  import { account } from "../account/session.svelte";
+  import { account, estMobile } from "../account/session.svelte";
   import { confirmation, confirmer, garderConfirmationPrete, preparerConfirmation } from "../salon/confirmation.svelte";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { KeyRound, Lock } from "../ui/Icon";
 
   let { titre, texte, onok }: { titre?: string; texte?: string; onok?: () => Promise<void> } = $props();
+  const mobile = estMobile();
 
   // Session du compte ouverte (coffres lus) : la cérémonie est chargée ; puis rechargée toutes les
   // 4 min tant que la carte est là, et au retour sur l'onglet.
@@ -43,7 +44,7 @@
 </script>
 
 <!-- Session du compte en cours de réouverture, ou réouverture sans passkey en cours (clé gardée
-     60 min) : la carte attend de savoir si elle sert. -->
+     sur l'appareil) : la carte attend de savoir si elle sert. -->
 {#if !confirmation.reouverture && account.etat !== "verrouille"}
 <section class="carte" aria-labelledby="confirmer-t" data-rooms-confirm>
   <span class="sceau" aria-hidden="true"><Lock size={28} strokeWidth={1.8} /></span>
@@ -59,6 +60,7 @@
     {/if}
   </div>
   {#if message}<p class="err" role="alert" data-rooms-confirm-error>{message}</p>{/if}
+  {#if !mobile}<p class="info-note" data-rooms-confirm-info>{t("verrou.info.ordinateur")}</p>{/if}
 </section>
 {/if}
 

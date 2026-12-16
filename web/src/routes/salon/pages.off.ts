@@ -8,3 +8,4 @@ const absente = (() => {
 export const Salon = absente;
 export const SalonNouveau = absente;
 export const Messagerie = absente;
+export const salonDeLaListe = (): boolean => false;

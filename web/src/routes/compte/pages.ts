@@ -29,3 +29,6 @@ export const coffreRecule = (): boolean => account.erreur === "coffre_recule";
 export const sessionFermee = (): boolean => account.sessionFermee && account.etat !== "ouvert";
 /** Thème du compte (UI §3.4) : lu et écrit dans les réglages chiffrés du profil. */
 export { ecrireTheme, themeDuCompte } from "../../account/session.svelte";
+/** Verrou d'ouverture (décision du propriétaire du 16 décembre) : écran verrouillé et sa veille. */
+export { default as Verrou } from "../Verrou.svelte";
+export { veillerVerrou, verrouVisible } from "../../app/verrou.svelte";
