@@ -18,8 +18,8 @@
 //   suivent). Dépôts étalés comme le seau du serveur (10 par seconde, rafale 30).
 // - Trame reçue (taille exacte, sinon connexion coupée) : rang 0 (volatile) ou ≤ curseur ignoré ;
 //   identique à une trame d'un envoi → envoi retiré (état écrit) ; `recevoir` attendu (état
-//   écrit) ; puis acquittement du dernier rang du lot (20 par seconde, rafale 600, comme le
-//   serveur, qui ignore le surplus). `recevoir` rejeté : rien d'acquitté, connexion coupée, la
+//   écrit) ; puis acquittement du dernier rang du lot, aussitôt (le serveur ignore sans
+//   transaction un rang déjà acquitté). `recevoir` rejeté : rien d'acquitté, connexion coupée, la
 //   boîte est relue depuis son curseur après l'attente ; rejeté `ECHECS_RECU_MAX` fois de suite
 //   (une erreur `reseau` n'est pas comptée) :
 //   boîte suspendue jusqu'à la prochaine ouverture (plus abonnée, signalée), sans couper.
@@ -94,7 +94,6 @@ const TAILLE_TRAME = 4140, TAILLE_POINT = 65536;
 const LOT = 64, MAX_ABONNEMENTS = 1024;
 const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 60_000;
 const REMIS_MS = 10_000, RELANCE_PLEINE_MS = 60_000, RELANCE_LIMITE_MS = 1000;
-const LU_PAR_S = 20, LU_RAFALE = 600;
 const DEPOT_PAR_S = 10, DEPOT_RAFALE = 30;
 
 type Message = { gen: number; m: Uint8Array };
@@ -171,7 +170,6 @@ export function ouvrirTransport(d: Deps): Transport {
   const requetes = new Map<string, Requete>();
   const aAcquitter = new Set<Boite>();
   const aDeposer = new Set<Boite>();
-  const jetonLu = seau(LU_PAR_S, LU_RAFALE);
   const jetonDepot = seau(DEPOT_PAR_S, DEPOT_RAFALE);
   let ws: WebSocket | null = null;
   let gen = 0;
@@ -179,7 +177,6 @@ export function ouvrirTransport(d: Deps): Transport {
   let attente = ATTENTE_MIN;
   let reconnexion: ReturnType<typeof setTimeout> | undefined;
   let ouverte = 0;
-  let minuteurLu: ReturnType<typeof setTimeout> | undefined;
   let minuteurDepot: ReturnType<typeof setTimeout> | undefined;
   let fin: "ferme" | "autre_onglet" | null = null;
 
@@ -419,27 +416,18 @@ export function ouvrirTransport(d: Deps): Transport {
   function acquitter() {
     if (!ouvert()) return;
     for (const b of aAcquitter) {
-      if (b.aAcquitter <= b.acquis || b.abonnee !== gen) {
-        aAcquitter.delete(b);
-        continue;
-      }
-      if (!jetonLu()) break;
       aAcquitter.delete(b);
+      if (b.aAcquitter <= b.acquis || b.abonnee !== gen) continue;
       ws!.send(message(LU, b.octets, b.lecture, enU64(b.aAcquitter)));
       b.acquis = b.aAcquitter;
     }
-    if (aAcquitter.size > 0 && minuteurLu === undefined)
-      minuteurLu = setTimeout(() => {
-        minuteurLu = undefined;
-        acquitter();
-      }, 1000 / LU_PAR_S);
   }
 
   function arreter(r: "ferme" | "autre_onglet") {
     if (fin) return;
     fin = r;
     rejeter(new Error(r));
-    for (const t of [reconnexion, minuteurLu, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
+    for (const t of [reconnexion, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
     const s = ws;
     ws = null;
     s?.close(1000);

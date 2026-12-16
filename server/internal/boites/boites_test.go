@@ -250,7 +250,7 @@ func TestLecteursRemplacesCurseursGardes(t *testing.T) {
 	la, lb, lc := alea32(), alea32(), alea32()
 	e, id := b.boite(t, la, lb)
 	b.deposer(t, e, trames(3))
-	if err := b.s.Acquitter(id, la, 2); err != nil {
+	if _, err := b.s.Acquitter(id, la, 2); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := b.s.Creer(e, [][32]byte{la, lc}, nil); err != nil || got != id {
@@ -436,7 +436,7 @@ func TestBoitePleine(t *testing.T) {
 	if _, err := b.s.Deposer(e, [16]byte{1}, trames(1)); !errors.Is(err, ErrPleine) {
 		t.Fatal(err)
 	}
-	if err := b.s.Acquitter(id, l, 1); err != nil {
+	if _, err := b.s.Acquitter(id, l, 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.s.Deposer(e, [16]byte{1}, trames(2)); !errors.Is(err, ErrPleine) {
@@ -459,7 +459,7 @@ func TestPleineApresPurge(t *testing.T) {
 	if _, err := b.s.Deposer(e, [16]byte{1}, trames(1)); !errors.Is(err, ErrPleine) {
 		t.Fatal(err)
 	}
-	b.clk.Add(29 * 24 * time.Hour)
+	b.clk.Add((JoursTrames - 1) * 24 * time.Hour)
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -506,19 +506,19 @@ func TestEffaceQuandTousOntLu(t *testing.T) {
 	la, lb := alea32(), alea32()
 	e, id := b.boite(t, la, lb)
 	b.deposer(t, e, trames(3))
-	if err := b.s.Acquitter(id, la, 3); err != nil {
+	if _, err := b.s.Acquitter(id, la, 3); err != nil {
 		t.Fatal(err)
 	}
 	if r := b.rangs(t, id); len(r) != 3 {
 		t.Fatal(r)
 	}
-	if err := b.s.Acquitter(id, lb, 2); err != nil {
+	if _, err := b.s.Acquitter(id, lb, 2); err != nil {
 		t.Fatal(err)
 	}
 	if r := b.rangs(t, id); !slices.Equal(r, []uint64{3}) {
 		t.Fatal(r)
 	}
-	if err := b.s.Acquitter(id, alea32(), 3); !errors.Is(err, ErrBoite) {
+	if _, err := b.s.Acquitter(id, alea32(), 3); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
 	}
 }
@@ -529,10 +529,10 @@ func TestCurseurNeReculePas(t *testing.T) {
 	l := alea32()
 	e, id := b.boite(t, l, alea32())
 	b.deposer(t, e, trames(3))
-	if err := b.s.Acquitter(id, l, 3); err != nil {
+	if _, err := b.s.Acquitter(id, l, 3); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.s.Acquitter(id, l, 1); err != nil {
+	if _, err := b.s.Acquitter(id, l, 1); err != nil {
 		t.Fatal(err)
 	}
 	if c, _, _ := b.abonner(id, l); c != 3 {
@@ -548,7 +548,7 @@ func TestAcquitterAuDelaDuDernier(t *testing.T) {
 	e, id := b.boite(t, l)
 	b.deposer(t, e, trames(3))
 	for _, r := range []uint64{4, 1 << 63, ^uint64(0)} {
-		if err := b.s.Acquitter(id, l, r); err != nil {
+		if _, err := b.s.Acquitter(id, l, r); err != nil {
 			t.Fatal(r, err)
 		}
 		if c, _, _ := b.abonner(id, l); c != 3 {
@@ -563,8 +563,12 @@ func TestAcquitterAuDelaDuDernier(t *testing.T) {
 	}
 }
 
-// Trame du jour J gardée à J+29, effacée à J+30 ; seul le jour est rangé.
-func TestPurge30Jours(t *testing.T) {
+// Trame du jour J gardée à J+6, effacée à J+7 (décision du propriétaire du 16 décembre) ; seul
+// le jour est rangé.
+func TestPurge7Jours(t *testing.T) {
+	if JoursTrames != 7 || JoursVide != 30 {
+		t.Fatal("bornes : 7 jours pour les trames, 30 pour une boîte jamais utilisée")
+	}
 	b := nouveauBanc(t)
 	e, id := b.boite(t, alea32())
 	b.deposer(t, e, trames(1))
@@ -573,7 +577,7 @@ func TestPurge30Jours(t *testing.T) {
 	if n := b.compter(t, `SELECT count(*) FROM trames WHERE jour=?`, b.clk.Now().Unix()/86400); n != 1 {
 		t.Fatal(n)
 	}
-	b.clk.Add(28 * 24 * time.Hour)
+	b.clk.Add((JoursTrames - 2) * 24 * time.Hour)
 	if err := b.s.Purger(b.clk.Now()); err != nil || len(b.rangs(t, id)) != 2 {
 		t.Fatal(err)
 	}
@@ -593,10 +597,10 @@ func TestTrouApresPurge(t *testing.T) {
 	la, lb := alea32(), alea32()
 	e, id := b.boite(t, la, lb)
 	b.deposer(t, e, trames(2))
-	if err := b.s.Acquitter(id, lb, 2); err != nil {
+	if _, err := b.s.Acquitter(id, lb, 2); err != nil {
 		t.Fatal(err)
 	}
-	b.clk.Add(30 * 24 * time.Hour)
+	b.clk.Add(JoursTrames * 24 * time.Hour)
 	b.deposer(t, e, trames(1))
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
@@ -890,7 +894,7 @@ func TestBudgetLibereApresEffacement(t *testing.T) {
 	if _, err := b.s.Deposer(e, [16]byte{1}, trames(1)); !errors.Is(err, ErrPleine) {
 		t.Fatal(err)
 	}
-	if err := b.s.Acquitter(id, l, 2); err != nil {
+	if _, err := b.s.Acquitter(id, l, 2); err != nil {
 		t.Fatal(err)
 	}
 	if o := b.s.Octets(); o != TaillePoint {
@@ -920,7 +924,7 @@ func TestBudgetLibereApresEffacement(t *testing.T) {
 	l2 := alea32()
 	e, id = b.boite(t, l, l2)
 	b.deposer(t, e, trames(2))
-	if err := b.s.Acquitter(id, l, 2); err != nil {
+	if _, err := b.s.Acquitter(id, l, 2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.s.Creer(e, [][32]byte{l}, nil); err != nil || b.s.Octets() != 0 {

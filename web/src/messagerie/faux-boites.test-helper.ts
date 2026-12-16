@@ -71,7 +71,7 @@ export class FauxBoites {
     return r;
   }
 
-  /** Trames effacées par l'âge (rétention de 30 jours) : `trou` au rang le plus haut ; 0x86 au prochain dépôt remis en direct à qui ne les a pas eues. */
+  /** Trames effacées par l'âge (rétention de 7 jours) : `trou` au rang le plus haut ; 0x86 au prochain dépôt remis en direct à qui ne les a pas eues. */
   purger(boite: string): void {
     const b = this.boites.get(boite)!;
     b.trou = b.rang;

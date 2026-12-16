@@ -14,7 +14,8 @@ import (
 // dépôt rend aussi le dépôt idempotent) :
 //   - 0x01 abonner : n u16 ‖ n × (boite 16 ‖ lecture 32 ‖ depuis u64), 1 ≤ n ≤ MaxAbonnerParMessage ;
 //   - 0x02 déposer : id ‖ ecriture 32 ‖ k u8 ‖ k × trame, 1 ≤ k ≤ MaxDepot ;
-//   - 0x03 lu : boite 16 ‖ lecture 32 ‖ rang u64 ;
+//   - 0x03 lu : boite 16 ‖ lecture 32 ‖ rang u64 (sans réponse ; pris en compte seulement pour
+//     une boîte abonnée sur cette connexion avec ce jeton de lecture) ;
 //   - 0x04 volatil : ecriture 32 ‖ trame (relayée aux abonnés en direct, jamais rangée) ;
 //   - 0x05 créer : id ‖ ecriture 32 ‖ n u8 ‖ n × lecture 32 ‖ longueur u16 ‖ jeton « demande »
 //     (longueur 0 : lecteurs d'une boîte existante remplacés) ;
@@ -25,8 +26,8 @@ import (
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt) ;
 //   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x07 (id nul pour un 0x04) ; une seule table
-//     (Refus…) ; RefusPleine : boîte pleine, budget de la messagerie ou octets du jour de
-//     l'adresse atteints (renvoyer plus tard) ;
+//     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
+//     tard) ; RefusLimite : seau de la connexion ou de la boîte (60 dépôts par minute) vide ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
 //   - 0x85 à jour : boite (fin du rattrapage) ;
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de

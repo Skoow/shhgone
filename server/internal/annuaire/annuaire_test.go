@@ -441,27 +441,26 @@ func TestEntreeFormat(t *testing.T) {
 	}
 }
 
-// Limite par compte (écritures de l'annuaire, limits.EcrituresAnnuaireParHeure).
-func TestEcrituresLimitees(t *testing.T) {
+// Aucune limite d'écriture par compte (décision du propriétaire du 15 décembre) : 200 écritures
+// de suite (entrée, KeyPackages, effacement) dans la même heure passent.
+func TestAnnuaireSansLimiteDEcriture(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "lea", false)
 	id := nouvelleIdentite()
 	e := id.ecriture("lea", Trouvable, "")
-	for i := range limits.EcrituresAnnuaireParHeure {
-		if _, err := b.a.EcrireEntree(h, e); err != nil {
+	for i := range 200 {
+		var err error
+		switch i % 3 {
+		case 0:
+			_, err = b.a.EcrireEntree(h, e)
+		case 1:
+			err = b.a.PoserKeyPackages(h, kps(2), 1)
+		case 2:
+			err = b.a.EffacerEntree(h)
+		}
+		if err != nil {
 			t.Fatal(i, err)
 		}
-	}
-	var lim compte.ErrLimit
-	if _, err := b.a.EcrireEntree(h, e); !errors.As(err, &lim) {
-		t.Fatal("limite :", err)
-	}
-	if err := b.a.EffacerEntree(h); !errors.As(err, &lim) {
-		t.Fatal("limite (effacer) :", err)
-	}
-	b.clk.Add(time.Hour)
-	if _, err := b.a.EcrireEntree(h, e); err != nil {
-		t.Fatal("heure suivante :", err)
 	}
 }
 
@@ -469,10 +468,7 @@ func BenchmarkEcrireEntree(bm *testing.B) {
 	b := nouveauBanc(bm)
 	h := b.compte(bm, "lea", false)
 	e := nouvelleIdentite().ecriture("lea", AvecCode, "1234")
-	for i := 0; bm.Loop(); i++ {
-		if i%limits.EcrituresAnnuaireParHeure == 0 {
-			b.clk.Add(time.Hour)
-		}
+	for bm.Loop() {
 		if _, err := b.a.EcrireEntree(h, e); err != nil {
 			bm.Fatal(err)
 		}

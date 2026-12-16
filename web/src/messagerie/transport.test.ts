@@ -616,7 +616,7 @@ describe("messagerie/transport", () => {
     ]);
   });
 
-  it("acquittements bornés à 600 d'un coup puis 20 par seconde", async () => {
+  it("acquittements envoyés d'un coup, sans seau (le serveur ignore sans transaction un rang déjà acquitté)", async () => {
     const boites = Array.from({ length: 700 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j < 2 ? (i >> (8 * j)) & 0xff : 0x40)));
     const { t } = monter(boites.map((b) => conv([], 3, b)));
     for (const b of boites) t.abonner(hex(b), LECTURE, 3);
@@ -624,10 +624,6 @@ describe("messagerie/transport", () => {
     ws.ouvrir();
     for (const b of boites) ws.recoit(enBoite(0x85, b));
     await tick();
-    expect(ws.de(0x03)).toHaveLength(600);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(ws.de(0x03)).toHaveLength(620);
-    await vi.advanceTimersByTimeAsync(4000);
     expect(ws.de(0x03)).toHaveLength(700);
   });
 

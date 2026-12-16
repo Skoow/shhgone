@@ -51,7 +51,7 @@ import type { Net } from "../account/api";
 import type { Coffre, CoffrePrive } from "../account/vaults";
 import type { Conversation, IdentiteCompte, Minuteur4, MoteurContacts, Recu } from "../contacts/moteur";
 import { loadSalonEngine, type SalonEngine } from "../salon/engine";
-import { echeance, echu, purgerClairs, type ConvGardee, type Envoi, type Etat } from "./etat";
+import { echeance, echu, MINUTEURS_ENVOI, purgerClairs, type ConvGardee, type Envoi, type Etat, type MinuteurEnvoi } from "./etat";
 import { ouvrirTransport, type EtatEnvoi, type Signal } from "./transport";
 
 export type Deps = {
@@ -824,10 +824,12 @@ export async function ouvrirConversations(d: Deps) {
     },
 
     /**
-     * Message (enveloppe du salon, octets) pour `ik`, minuteur 1 à 6 ; rend l'`id` de l'envoi, gardé
-     * avant d'être déposé (et retenu pendant un retour). Avant l'acceptation : `non_acceptee`.
+     * Message (enveloppe du salon, octets) pour `ik`, minuteur de `MINUTEURS_ENVOI` (sinon
+     * `minuteur_refuse`) ; rend l'`id` de l'envoi, gardé avant d'être déposé (et retenu pendant un
+     * retour). Avant l'acceptation : `non_acceptee`.
      */
-    ecrire(ik: Uint8Array, donnees: Uint8Array, minuteur: Exclude<Minuteur4, 0>): Promise<string> {
+    ecrire(ik: Uint8Array, donnees: Uint8Array, minuteur: MinuteurEnvoi): Promise<string> {
+      if (!(MINUTEURS_ENVOI as readonly number[]).includes(minuteur)) return Promise.reject(new Error("minuteur_refuse"));
       const boite = boiteDe(ik);
       return op(boite, async (c, g) => {
         if (!g.accepte) throw new Error("non_acceptee");

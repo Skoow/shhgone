@@ -1371,7 +1371,7 @@ export const en = {
   "account.err.etape": "The check has expired. Start again.",
   "account.err.limit.inscription": "Too many accounts created from this connection today. Devices on the same router or network (family, office, public wifi) count together. Try again in {duration}.",
   "account.err.limit": "Too many account changes from your connection. Try again in {duration}.",
-  "account.err.limit.connexion": "Too many sign-in attempts from your connection. Try again in {duration}.",
+  "account.err.limit.connexion": "Too many failed attempts. Try again at {heure}.",
   "account.err.limit.cle": "Too many recovery key attempts from your connection. Try again in {duration}.",
   "account.err.busy": "Sign-ups are closed for the moment. Try again later.",
   "account.err.busyAutre": "The service is busy for the moment. Try again later.",

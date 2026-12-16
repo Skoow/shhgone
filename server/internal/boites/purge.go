@@ -7,7 +7,7 @@ import (
 
 const (
 	// JoursTrames : une trame déposée le jour J est effacée au jour J + JoursTrames.
-	JoursTrames = 30
+	JoursTrames = 7
 	// JoursBoite : boîte effacée (lecteurs et point compris) ce nombre de jours après son dernier
 	// dépôt ou abonnement, plus que la suppression des comptes inactifs (12 mois).
 	JoursBoite = 395

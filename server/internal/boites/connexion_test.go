@@ -59,18 +59,12 @@ type client struct {
 
 func toujours() bool { return true }
 
-func libres(int) (func(), bool) { return func() {}, true }
+func libres([16]byte) (func(), bool) { return func() {}, true }
 
 // ouvrir : connexion servie jusqu'à la fin du test ; sortie de capacité n.
 func (b *banc) ouvrir(t testing.TB, n int, depot func() bool) *client {
 	t.Helper()
-	return b.ouvrirOctets(t, n, depot, libres)
-}
-
-// ouvrirOctets : ouvrir, avec les octets du jour de la connexion.
-func (b *banc) ouvrirOctets(t testing.TB, n int, depot func() bool, octets func(int) (func(), bool)) *client {
-	t.Helper()
-	return b.ouvrirLim(t, n, Limites{depot, octets, toujours, toujours})
+	return b.ouvrirLim(t, n, Limites{depot, libres, toujours})
 }
 
 // ouvrirLim : connexion servie sous les limites lim jusqu'à la fin du test ; sortie de capacité n.
@@ -210,7 +204,7 @@ func TestAbonnementRattrapagePuisDirect(t *testing.T) {
 		b.deposer(t, e, x)
 		ts = append(ts, x...)
 	}
-	if err := b.s.Acquitter(id, l, 3); err != nil {
+	if _, err := b.s.Acquitter(id, l, 3); err != nil {
 		t.Fatal(err)
 	}
 	c := b.ouvrir(t, 100, toujours)
@@ -253,7 +247,7 @@ func TestAucunTrouNiDoublon(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := range 20 {
-			if _, err := b.s.deposerRelayer(e, [16]byte{1, byte(i)}, trames(MaxDepot)); err != nil {
+			if _, err := b.s.deposerRelayer(e, [16]byte{1, byte(i)}, trames(MaxDepot), libres); err != nil {
 				t.Error(err)
 			}
 		}
@@ -267,7 +261,7 @@ func TestAucunTrouNiDoublon(t *testing.T) {
 	// Direct, puis plus aucune lecture : la file déborde (fileMax), l'abonnement repart en
 	// rattrapage sans attendre.
 	for i := range 2 * fileMax / MaxDepot {
-		if _, err := b.s.deposerRelayer(e, [16]byte{2, byte(i)}, trames(MaxDepot)); err != nil {
+		if _, err := b.s.deposerRelayer(e, [16]byte{2, byte(i)}, trames(MaxDepot), libres); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -364,7 +358,7 @@ func TestTrouSignale(t *testing.T) {
 	la, lb := alea32(), alea32()
 	e, id := b.boite(t, la, lb)
 	b.deposer(t, e, trames(2))
-	if err := b.s.Acquitter(id, lb, 2); err != nil {
+	if _, err := b.s.Acquitter(id, lb, 2); err != nil {
 		t.Fatal(err)
 	}
 	b.clk.Add(JoursTrames * 24 * time.Hour)
@@ -397,7 +391,7 @@ func TestDepuisBorneAuRang(t *testing.T) {
 	c := b.ouvrir(t, 10, toujours)
 	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l, Depuis: 50}))
 	c.recevoirTrames(t, id, 0, true)
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1)); err != nil {
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
@@ -510,56 +504,62 @@ func TestDepotLimite(t *testing.T) {
 	}
 }
 
-// Octets du jour de l'adresse : n × 4 140 demandés avant le dépôt ; refus : 0x83 « pleine »
-// (le client renvoie plus tard), rien d'écrit ; dépôt refusé par le service : octets rendus ;
+// Seau de la boîte (anti-spam) : pris pour la boîte du dépôt avant son écriture ; refus : 0x83
+// code 4 (le client renvoie plus tard), rien d'écrit ; dépôt refusé par le service : rendu ;
 // trame volatile jamais comptée.
-func TestDepotOctetsDuJour(t *testing.T) {
+func TestMessagesParBoite(t *testing.T) {
 	b := nouveauBanc(t)
 	b.s = b.service(t, 2*TailleTrame)
-	e, _ := b.boite(t, alea32())
+	e, id := b.boite(t, alea32())
 	var pris, rendus int
-	reste := 3 * TailleTrame
-	c := b.ouvrirOctets(t, 10, toujours, func(n int) (func(), bool) {
-		if n > reste {
-			return func() {}, false
+	reste := 2
+	c := b.ouvrirLim(t, 10, Limites{toujours, func(x [16]byte) (func(), bool) {
+		if x != id || reste == 0 {
+			return nil, false
 		}
-		reste -= n
-		pris += n
-		return func() { rendus += n; reste += n }, true
-	})
+		reste--
+		pris++
+		return func() { rendus++; reste++ }, true
+	}, toujours})
 	c.envoyer(t, msgDeposer([16]byte{1}, e, trames(2)))
 	if m := c.lire(t); !bytes.Equal(m, EnrAccuseDe([16]byte{1}, 1)) {
 		t.Fatalf("%x", m)
 	}
 	c.envoyer(t, msgDeposer([16]byte{2}, e, trames(1)))
-	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{2}, RefusPleine)) || rendus != TailleTrame {
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{2}, RefusPleine)) || rendus != 1 {
 		t.Fatalf("%x %d", m, rendus)
 	}
-	c.envoyer(t, msgDeposer([16]byte{3}, e, trames(2)))
-	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{3}, RefusPleine)) || pris != 3*TailleTrame {
-		t.Fatalf("%x %d", m, pris)
+	b.s.budget = 4 * TailleTrame
+	c.envoyer(t, msgDeposer([16]byte{3}, e, trames(1)))
+	if m := c.lire(t); !bytes.Equal(m, EnrAccuseDe([16]byte{3}, 3)) {
+		t.Fatalf("%x", m)
+	}
+	c.envoyer(t, msgDeposer([16]byte{4}, e, trames(1)))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{4}, RefusLimite)) {
+		t.Fatalf("%x", m)
 	}
 	c.envoyer(t, msgVolatil(e, trame(true)))
 	c.rien(t, 100*time.Millisecond)
-	if pris != 3*TailleTrame || b.compter(t, `SELECT count(*) FROM trames`) != 2 {
+	if pris != 3 || b.compter(t, `SELECT count(*) FROM trames`) != 3 {
 		t.Fatal(pris)
 	}
 }
 
-// Acquittement par la connexion : curseur porté, trames lues effacées ; rang jamais donné :
-// acquittement du dernier rang, la connexion reste ouverte.
+// Acquittement par la connexion : seulement pour une boîte abonnée sur elle, avec son jeton de
+// lecture (avant l'abonnement, ou lecteur inconnu : rien) ; curseur porté, trames lues
+// effacées ; rang jamais donné : acquittement du dernier rang, la connexion reste ouverte.
 func TestLuParLaConnexion(t *testing.T) {
 	b := nouveauBanc(t)
 	l := alea32()
 	e, id := b.boite(t, l)
 	b.deposer(t, e, trames(3))
 	c := b.ouvrir(t, 10, toujours)
-	c.envoyer(t, msgLu(id, alea32(), 2)) // lecteur inconnu : rien
 	c.envoyer(t, msgLu(id, l, 2))
 	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
-	if r, _ := c.recevoirTrames(t, id, 1, true); !slices.Equal(r, []uint64{3}) {
+	if r, _ := c.recevoirTrames(t, id, 3, true); !slices.Equal(r, []uint64{1, 2, 3}) {
 		t.Fatal(r)
 	}
+	c.envoyer(t, msgLu(id, alea32(), 2))
 	c.envoyer(t, msgLu(id, l, 1<<63))
 	for fin := time.Now().Add(5 * time.Second); len(b.rangs(t, id)) != 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(fin) {
@@ -569,12 +569,38 @@ func TestLuParLaConnexion(t *testing.T) {
 	if c, _, _ := b.abonner(id, l); c != 3 {
 		t.Fatal(c)
 	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1)); err != nil {
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{4}) {
 		t.Fatal(r)
 	}
+}
+
+// Acquittement d'un rang déjà couvert par le curseur connu de l'abonnement (ou d'une boîte non
+// abonnée, ou avec un autre jeton de lecture) : ignoré en mémoire, sans transaction (base fermée :
+// la connexion reste ouverte) ; un rang au-delà passe par messagerie.db (fermée : 1011).
+func TestAcquittementConnuSansTransaction(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.deposer(t, e, trames(3))
+	c := b.ouvrir(t, 10, toujours)
+	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
+	if r, _ := c.recevoirTrames(t, id, 3, true); !slices.Equal(r, []uint64{1, 2, 3}) {
+		t.Fatal(r)
+	}
+	c.envoyer(t, msgLu(id, l, 3))
+	for fin := time.Now().Add(5 * time.Second); len(b.rangs(t, id)) != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(fin) {
+			t.Fatal("trames non acquittées")
+		}
+	}
+	b.db.Close()
+	for _, m := range [][]byte{msgLu(id, l, 2), msgLu(id, l, 3), msgLu(id, alea32(), 9), msgLu([16]byte{7}, l, 9), msgLu(id, l, 4)} {
+		c.envoyer(t, m)
+	}
+	c.fermeture(t, CodeInterne)
 }
 
 // Trames effacées par l'âge entre deux lots du rattrapage (écrivain bloqué sur le premier) :
@@ -626,7 +652,7 @@ func TestTrouPendantRattrapageVide(t *testing.T) {
 			t.Fatalf("%x, attendu %x", m[:min(len(m), 25)], a)
 		}
 	}
-	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1)); err != nil {
+	if _, err := b.s.deposerRelayer(e, [16]byte{1}, trames(1), libres); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := c.recevoirTrames(t, id, 1, false); !slices.Equal(r, []uint64{lotRattrapage + 5}) {
@@ -705,7 +731,7 @@ func TestCreationEtPointParLaConnexion(t *testing.T) {
 func TestCreationEtPointLimites(t *testing.T) {
 	b := nouveauBanc(t)
 	non := func() bool { return false }
-	c := b.ouvrirLim(t, 10, Limites{non, libres, toujours, non})
+	c := b.ouvrirLim(t, 10, Limites{non, libres, non})
 	e := alea32()
 	for _, m := range [][]byte{msgCreer([16]byte{1}, e, [][32]byte{alea32()}, jeton()), msgPoserPoint([16]byte{2}, e, point(1, 1)),
 		msgLirePoint([16]byte{3}, e)} {

@@ -180,7 +180,7 @@ func (s *Service) ReauthFin(ip netip.Addr, c Courante, but But, jeton [32]byte, 
 	return s.enveloppesDe(cred)
 }
 
-// PasskeysDebut : passkeys/debut (session récente ; 10 par heure par compte ; 10 passkeys au
+// PasskeysDebut : passkeys/debut (session récente ; 5 par jour par compte ; 10 passkeys au
 // plus) : options de création, passkeys du compte exclues.
 func (s *Service) PasskeysDebut(c Courante) ([32]byte, json.RawMessage, error) {
 	if s.wa == nil {
@@ -198,7 +198,7 @@ func (s *Service) PasskeysDebut(c Courante) ([32]byte, json.RawMessage, error) {
 		return [32]byte{}, nil, ErrPasskeysMax
 	}
 	if !s.lim.AllowAjoutPasskey(c.H) {
-		return [32]byte{}, nil, ErrLimit{heureSuivante(now)}
+		return [32]byte{}, nil, ErrLimit{jourSuivant(now)}
 	}
 	opts, sd, err := s.wa.debutCreation(c.H, ps)
 	if err != nil {

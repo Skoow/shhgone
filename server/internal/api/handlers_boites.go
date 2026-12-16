@@ -66,9 +66,8 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	c.SetReadLimit(boites.LimiteLecture)
 	ip := ipOf(r)
 	_ = a.b.Servir(r.Context(), wsLien{c, boites.ErrProtocole}, boites.Limites{
-		Depot:  a.lim.AllowDepot(),
-		Octets: a.lim.AllowDepotOctets(ip),
-		Lu:     a.lim.AllowLu(),
-		Point:  func() bool { return a.lim.AllowPoint(ip) },
+		Depot:   a.lim.AllowDepot(),
+		Message: a.lim.AllowMessage,
+		Point:   func() bool { return a.lim.AllowPoint(ip) },
 	})
 }

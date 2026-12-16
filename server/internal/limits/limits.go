@@ -189,20 +189,17 @@ type Limiter struct {
 	coffreCpt, pseudoCpt               map[string]int
 	cnx64, cnx48                       map[string]int
 	// jetonsJour : jetons anonymes de l'annuaire émis du jour, par compte et par sorte
-	// (AllowJetonsAnnuaire, HMAC du jour de h) ; rech64, rech48 : requêtes sans session de
+	// (AllowJetonsAnnuaire, HMAC du jour de h), codes faux, ajouts de passkey ; rech64, rech48 : requêtes sans session de
 	// l'annuaire de l'heure (AllowRecherche).
 	jetonsJour     map[string]int
 	rech64, rech48 map[string]int
-	// vocal64, vocal48 : notes vocales commencées dans l'heure (AllowVocal).
-	vocal64, vocal48 map[string]int
 	// wh64, wh48 : webhooks de paiement de la minute (AllowWebhook), à part des requêtes.
 	wh64, wh48  map[string]int
 	bannirHeure int // global, aucune clé
-	// creerBoite, pointBoite, pointBoite48 : seaux des boîtes (compte.go), vidés à minuit à
-	// Paris, pleins oubliés à chaque minute.
-	creerBoite, pointBoite, pointBoite48 map[string]*seau
-	// depot64, depot48 : octets déposés dans les boîtes du jour (AllowDepotOctets).
-	depot64, depot48 map[string]int64
+	// pointBoite, pointBoite48 : seaux du point de reprise (compte.go), vidés à minuit à Paris ;
+	// messages : seaux des dépôts par boîte (AllowMessage). Pleins oubliés à chaque minute.
+	pointBoite, pointBoite48 map[string]*seau
+	messages                 map[string]*seau
 	// bytes64Max, bytes48Max : octets utiles par jour (BytesPer64, BytesPer48), ramenés à
 	// StorageMax / FairShare par SetStorage (part équitable du stockage).
 	bytes64Max, bytes48Max int64
@@ -282,7 +279,8 @@ func (l *Limiter) octets(u upload) (m64, m48 map[string]int64, max64, max48 int6
 
 func New(now func() time.Time) *Limiter {
 	l := &Limiter{now: now, day: -1, minute: -1, hour: -1, bloc: make([]byte, 32),
-		bytes64Max: BytesPer64, bytes48Max: BytesPer48, seg64Max: SegmentsPerMin, seg48Max: SegmentsPer48Min}
+		bytes64Max: BytesPer64, bytes48Max: BytesPer48, seg64Max: SegmentsPerMin, seg48Max: SegmentsPer48Min,
+		messages: map[string]*seau{}}
 	if _, err := rand.Read(l.bloc); err != nil {
 		panic(err) // crypto/rand ne renvoie pas d'erreur sous Linux
 	}
@@ -352,8 +350,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.frame48 = map[string]int{}
 		l.insc64, l.insc48 = map[string]int{}, map[string]int{}
 		l.jetonsJour = map[string]int{}
-		l.creerBoite, l.pointBoite, l.pointBoite48 = map[string]*seau{}, map[string]*seau{}, map[string]*seau{}
-		l.depot64, l.depot48 = map[string]int64{}, map[string]int64{}
+		l.pointBoite, l.pointBoite48 = map[string]*seau{}, map[string]*seau{}
 		// Les envois gardés repartent dans les compteurs du jour sous leurs clés de la veille
 		// (aucune adresse n'est gardée : BeginUpload recalcule ces clés avec l.prev). Les
 		// envois terminés la veille, eux, sont oubliés avec leurs compteurs.
@@ -386,7 +383,6 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.paie64, l.paie48 = map[string]int{}, map[string]int{}
 		l.inscD64, l.inscD48, l.echec64, l.echec48 = map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 		l.recup64, l.recup48 = map[string]int{}, map[string]int{}
-		l.vocal64, l.vocal48 = map[string]int{}, map[string]int{}
 		l.rech64, l.rech48 = map[string]int{}, map[string]int{}
 		l.coffreCpt, l.pseudoCpt = map[string]int{}, map[string]int{}
 		l.bannirHeure = 0
@@ -401,7 +397,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.frame48 = map[string]int{}
 		l.cnx64, l.cnx48 = map[string]int{}, map[string]int{}
 		l.wh64, l.wh48 = map[string]int{}, map[string]int{}
-		oublierPleins(l.creerBoite, now, CreerBoiteSeconde, CreerBoiteRafale)
+		oublierPleins(l.messages, now, MessagesSeconde, MessagesRafale)
 		oublierPleins(l.pointBoite, now, PointSeconde, PointRafale)
 		oublierPleins(l.pointBoite48, now, 3*PointSeconde, 3*PointRafale)
 	}

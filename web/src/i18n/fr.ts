@@ -1382,7 +1382,7 @@ export const fr = {
   "account.err.pseudoReserve": "Ce pseudo n'est pas disponible.",
   "account.err.etape": "La vérification a expiré. Recommencez.",
   "account.err.limit": "Trop de modifications du compte depuis votre connexion. Réessayez dans {duration}.",
-  "account.err.limit.connexion": "Trop d'essais de connexion depuis votre connexion. Réessayez dans {duration}.",
+  "account.err.limit.connexion": "Trop d'essais manqués. Réessayez à {heure}.",
   "account.err.limit.cle": "Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.",
   "account.err.limit.inscription": "Trop de comptes créés depuis cette connexion aujourd'hui. Les appareils d'une même box ou d'un même réseau (famille, bureau, wifi public) comptent ensemble. Réessayez dans {duration}.",
   "account.err.busy": "Les inscriptions sont momentanément fermées. Réessayez plus tard.",

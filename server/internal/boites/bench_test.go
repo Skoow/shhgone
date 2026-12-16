@@ -76,7 +76,7 @@ func BenchmarkAcquitter(bm *testing.B) {
 	}
 	bm.ResetTimer()
 	for i := range bm.N {
-		if err := b.s.Acquitter(ids[i/MaxTrames], l, uint64(i%MaxTrames+1)); err != nil {
+		if _, err := b.s.Acquitter(ids[i/MaxTrames], l, uint64(i%MaxTrames+1)); err != nil {
 			bm.Fatal(err)
 		}
 	}
@@ -205,7 +205,7 @@ func BenchmarkDeposerPresquePleine(bm *testing.B) {
 			bm.Fatal(err)
 		}
 		bm.StopTimer()
-		if err := b.s.Acquitter(id, l, uint64(i+1)); err != nil {
+		if _, err := b.s.Acquitter(id, l, uint64(i+1)); err != nil {
 			bm.Fatal(err)
 		}
 		bm.StartTimer()
@@ -250,7 +250,7 @@ func BenchmarkRelais4(bm *testing.B) {
 				p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
 				fini := make(chan struct{})
 				go func() {
-					b.s.Servir(context.Background(), p, Limites{toujours, libres, toujours, toujours})
+					b.s.Servir(context.Background(), p, Limites{toujours, libres, toujours})
 					close(fini)
 				}()
 				bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })
@@ -271,7 +271,7 @@ func BenchmarkRelais4(bm *testing.B) {
 				}
 				var d [16]byte
 				rand.Read(d[:])
-				if _, err := b.s.deposerRelayer(e, d, t); err != nil {
+				if _, err := b.s.deposerRelayer(e, d, t, libres); err != nil {
 					bm.Fatal(err)
 				}
 			}
@@ -291,4 +291,37 @@ func (s *Service) tousDirects(id [16]byte, n int) bool {
 		}
 	}
 	return k == n
+}
+
+// Acquittements reçus par la connexion : un même rang, déjà acquitté, renvoyé (« connu ») ; ou
+// un rang de plus à chaque fois (« avance »). Message suivant pris quand le lecteur a traité le
+// précédent.
+func BenchmarkLuWS(bm *testing.B) {
+	for _, connu := range []bool{true, false} {
+		bm.Run(map[bool]string{true: "connu", false: "avance"}[connu], func(bm *testing.B) {
+			b := nouveauBanc(bm)
+			l := alea32()
+			e, id := b.boite(bm, l)
+			for range MaxTrames / MaxDepot {
+				b.deposer(bm, e, trames(MaxDepot))
+			}
+			p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
+			fini := make(chan struct{})
+			go func() {
+				b.s.Servir(context.Background(), p, Limites{Depot: toujours, Message: libres, Point: toujours})
+				close(fini)
+			}()
+			bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })
+			p.entree <- msgAbonner(Abonnement{Boite: id, Lecture: l})
+			p.entree <- msgLu(id, l, 1)
+			bm.ResetTimer()
+			for i := range bm.N {
+				r := uint64(1)
+				if !connu {
+					r = uint64(i%(MaxTrames-1) + 2)
+				}
+				p.entree <- msgLu(id, l, r)
+			}
+		})
+	}
 }

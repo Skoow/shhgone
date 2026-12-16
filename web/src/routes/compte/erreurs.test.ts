@@ -31,7 +31,6 @@ describe("refus 429 du compte", () => {
   });
   it("limit : ce qui bloque selon le moment", () => {
     const lim = new CompteError(429, "limit", { retryAfterS: 60 });
-    expect(erreur(lim, "connexion").texte).toBe("Trop d'essais de connexion depuis votre connexion. Réessayez dans 1 min.");
     expect(erreur(lim, "cle").texte).toBe("Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans 1 min.");
     expect(erreur(lim, "parametres").texte).toBe("Trop de modifications du compte depuis votre connexion. Réessayez dans 1 min.");
     expect(erreur(lim, "inscription").texte).toMatch(/^Trop de comptes créés depuis cette connexion/u);

@@ -254,8 +254,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(D.coffre.valeur.contacts).toHaveLength(1);
     // Conversation de C et D par leur boîte : profil de D (acceptation), mise à jour de D, un message chacun.
     await vi.waitFor(() => expect(C.coffre.valeur.contacts).toHaveLength(1), { timeout: 30_000 });
-    await C.x.messagerie().ecrire(ficheD.ik, utf8(TEXTE_C), 6);
-    await D.x.messagerie().ecrire(recue!.ik, utf8(TEXTE_D), 6);
+    await C.x.messagerie().ecrire(ficheD.ik, utf8(TEXTE_C), 5);
+    await D.x.messagerie().ecrire(recue!.ik, utf8(TEXTE_D), 5);
     await vi.waitFor(() => expect([C.recus, D.recus]).toEqual([[TEXTE_D], [TEXTE_C]]), { timeout: 30_000 });
     const sConv = C.coffre.valeur.conversations![0]!.sConv;
     expect(D.coffre.valeur.conversations).toEqual([{ ik: hex(recue!.ik), sConv }]);

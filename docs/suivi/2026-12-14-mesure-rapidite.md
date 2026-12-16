@@ -513,3 +513,34 @@ second lot plein, après le curseur du premier. Même conteneur, avant puis apr�
 
 Écart dans le bruit du conteneur (le temps est fait de la copie de 512 Kio de demandes) : deux paramètres de plus,
 une allocation de plus. Le site lit désormais tous les lots (200 dépôts au plus par boîte, soit 7 relevés au plus).
+
+## 24. Lot de corrections du 16 décembre, tâche 12 : limites revues par le propriétaire
+
+Acquittement `0x03` sur le WebSocket des boîtes : plus de seau (20 par seconde, rafale 600) ; un rang déjà couvert par le
+curseur connu de l'abonnement (ou une boîte non abonnée sur la connexion, ou un autre jeton de lecture) est ignoré en
+mémoire, sans transaction de `messagerie.db`. Dépôt `0x02` : plus de compteur d'octets par adresse et par jour
+(`AllowDepotOctets`, deux tables sous HMAC du jour), mais un seau anti-spam par boîte (`AllowMessage`, 60 par minute,
+une table sous le même verrou). Écritures de l'annuaire, demandes d'identifiants d'appel, vocaux commencés : limites par
+heure retirées (un compteur de moins). Bancs neufs, écrits et mesurés sur le code d'avant puis sur le code d'après :
+`BenchmarkLuWS` (connexion servie, un acquittement par message, message suivant pris quand le lecteur a traité le
+précédent ; « connu » : même rang renvoyé ; « avance » : un rang de plus à chaque fois) et `BenchmarkDeposerWS` (dépôt
+d'une trame et son accusé, vrai WebSocket). Même conteneur : `go test ./internal/boites -run '^$' -bench
+'BenchmarkLuWS|BenchmarkRelais4|BenchmarkAcquitter$' -benchmem -count 3`, `go test ./internal/api -run '^$' -bench
+'BenchmarkDeposerWS|BenchmarkCreerWS' -benchmem -count 3`, `go test ./internal/annuaire -run '^$' -bench
+'BenchmarkEcrireEntree' -benchmem -count 3`.
+
+| Banc | Avant ns/op | Après ns/op | B/op avant → après | allocs/op avant → après |
+|---|---|---|---:|---:|
+| `LuWS/connu` (neuf) | 20 252 / 25 387 / 24 692 | 623 / 524 / 694 | 2 808 → 118 | 43 → 3 |
+| `LuWS/avance` (neuf) | 597 730 / 558 518 / 411 340 | 654 857 / 590 940 / 555 535 | 30 505 → 28 648 | 84 → 84 |
+| `Acquitter` (rend le curseur) | 494 791 / 384 783 / 444 120 | 432 140 / 440 182 / 346 896 | 2 038 → 2 038 | 61 → 61 |
+| `Relais4/2` (seau de la boîte compris) | 530 032 / 493 299 / 543 439 | 431 839 / 469 506 / 485 657 | 9 286 → 9 288 | 124 → 124 |
+| `Relais4/200` | 678 687 / 750 692 / 734 142 | 742 228 / 720 779 / 865 499 | 18 796 → 18 804 | 519 → 519 |
+| `DeposerWS` (neuf) | 751 686 / 736 328 / 791 243 | 795 627 / 822 045 / 731 802 | 25 270 → 23 920 | 219 → 200 |
+| `CreerWS` | 645 575 / 676 663 | 669 191 / 563 658 / 649 547 | 6 762 → 6 769 | 144 → 144 |
+| `EcrireEntree` (sans limite) | 593 101 / 583 586 / 518 990 | 592 093 / 692 810 / 695 679 | 7 920 → 7 220 | 138 → 129 |
+
+Un acquittement déjà connu coûte désormais environ 0,6 µs au lieu de 20 à 25 µs (une transaction en lecture) : un
+client qui en renvoie sans fin ne charge plus la connexion unique de SQLite. Le reste est dans le bruit du conteneur
+(le temps des dépôts est fait de la transaction) ; le dépôt fait 19 allocations de moins (plus de fermeture d'octets
+du jour par connexion, ni de clés HMAC calculées à chaque dépôt).

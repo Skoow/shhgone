@@ -11,7 +11,7 @@ import (
 
 // Schéma de messagerie.db, version 1 (plan de l'étape 2 de la messagerie, décisions 11 à 14).
 // Mêmes PRAGMA que shares.db (secure_delete compris), 0600, jamais sauvegardée
-// (deploy/sauvegarder.sh) : la rétention de 30 jours vaut aussi pour les copies. Jours depuis
+// (deploy/sauvegarder.sh) : la rétention de 7 jours vaut aussi pour les copies. Jours depuis
 // 1970 UTC ; aucune heure, aucun compte, aucune IP, aucun jeton.
 // boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
 // création ; jour du dernier dépôt ou abonnement ; dernier rang donné (0 : jamais utilisée) ; trou

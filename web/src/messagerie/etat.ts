@@ -118,6 +118,12 @@ function textes(v: unknown): string[] {
 }
 
 const JOUR = 86_400_000;
+/**
+ * Minuteurs proposés à l'envoi (décision du propriétaire du 16 décembre) : Dès lu, 1 h, 1 jour,
+ * 7 jours. 2 (5 min) et 6 (30 jours) ne partent plus, mais restent lus dans un état gardé.
+ */
+export const MINUTEURS_ENVOI = [1, 3, 4, 5] as const;
+export type MinuteurEnvoi = (typeof MINUTEURS_ENVOI)[number];
 /** Durée de chaque minuteur ; 1 (« Dès lu ») : borne de la boîte d'envoi ; 0 : Commit, sans clair. */
 const DUREES = [0, 30 * JOUR, 300_000, 3_600_000, JOUR, 7 * JOUR, 30 * JOUR];
 /** Recul de l'horloge sous `depuis` au-delà duquel une copie est échue. */

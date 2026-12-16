@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"testing"
 	"time"
-
-	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // Limites des boîtes de conversation (étape 2 de la messagerie, décisions 15 et 26).
@@ -20,27 +18,6 @@ func seauEpuise(t *testing.T, nom string, n int, allow func() bool) {
 	}
 	if allow() {
 		t.Fatalf("%s : %d accordé au-delà de la rafale", nom, n+1)
-	}
-}
-
-// POST /api/boxes : 1 par seconde, rafale 30, par /64 ; un autre /64 du même /48 a son seau.
-func TestCreerBoiteSeau(t *testing.T) {
-	now := t0
-	l := newLim(&now)
-	a := ip("2001:db8:1:1::1")
-	seauEpuise(t, "creer", CreerBoiteRafale, func() bool { return l.AllowCreerBoite(a) })
-	if l.AllowCreerBoite(ip("2001:db8:1:1::2")) {
-		t.Fatal("même /64 : seau commun attendu")
-	}
-	if !l.AllowCreerBoite(ip("2001:db8:1:2::1")) {
-		t.Fatal("autre /64 refusé")
-	}
-	now = now.Add(time.Second)
-	if !l.AllowCreerBoite(a) || l.AllowCreerBoite(a) {
-		t.Fatal("un jeton par seconde")
-	}
-	if CreerBoiteSeconde != 1 || CreerBoiteRafale != 30 {
-		t.Fatal("bornes : 1 par seconde, rafale 30")
 	}
 }
 
@@ -69,21 +46,51 @@ func TestPointSeau(t *testing.T) {
 func TestSeauxPleinsOublies(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	l.AllowCreerBoite(ip("192.0.2.1"))
-	for range CreerBoiteRafale {
-		l.AllowCreerBoite(ip("192.0.2.2"))
+	l.AllowMessage([16]byte{1})
+	now = now.Add(40 * time.Second)
+	for range MessagesRafale {
+		l.AllowMessage([16]byte{2})
 	}
-	now = now.Add(2 * time.Second)
 	l.AllowPoint(ip("192.0.2.3"))
-	now = now.Add(time.Minute)
+	now = now.Add(25 * time.Second)
 	l.AllowPoint(ip("192.0.2.3"))
-	if len(l.creerBoite) != 0 || len(l.pointBoite) != 1 {
-		t.Fatal(len(l.creerBoite), len(l.pointBoite))
+	if len(l.messages) != 1 || len(l.pointBoite) != 1 {
+		t.Fatal(len(l.messages), len(l.pointBoite))
 	}
 }
 
-// Dépôts : 10 par seconde, rafale 30, par connexion WebSocket (aucune adresse) ; acquittements :
-// 20 par seconde, rafale 600.
+// Anti-spam (décision du propriétaire du 16 décembre) : 60 dépôts par minute et par boîte,
+// rafale 60 puis 1 par seconde, quelle que soit la connexion ; une autre boîte a son seau ;
+// rendre() rend le jeton, et un seau redevenu plein est oublié aussitôt (boîte inconnue).
+func TestMessagesParBoite(t *testing.T) {
+	if MessagesSeconde != 1 || MessagesRafale != 60 {
+		t.Fatal("bornes : 1 par seconde, rafale 60")
+	}
+	now := t0
+	l := newLim(&now)
+	a := [16]byte{1}
+	prendre := func(id [16]byte) bool { _, ok := l.AllowMessage(id); return ok }
+	seauEpuise(t, "messages", MessagesRafale, func() bool { return prendre(a) })
+	if !prendre([16]byte{2}) {
+		t.Fatal("autre boîte refusée")
+	}
+	now = now.Add(time.Second)
+	rendre, ok := l.AllowMessage(a)
+	if !ok || prendre(a) {
+		t.Fatal("un dépôt par seconde")
+	}
+	rendre()
+	if !prendre(a) {
+		t.Fatal("jeton rendu non repris")
+	}
+	rendre, _ = l.AllowMessage([16]byte{3})
+	rendre()
+	if _, ok := l.messages[string([]byte{3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0})]; ok {
+		t.Fatal("seau d'une boîte refusée gardé")
+	}
+}
+
+// Dépôts : 10 par seconde, rafale 30, par connexion WebSocket (aucune adresse).
 func TestDepotsParConnexion(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -94,11 +101,7 @@ func TestDepotsParConnexion(t *testing.T) {
 	}
 	now = now.Add(time.Second)
 	seauEpuise(t, "dépôts", DepotSeconde, d1)
-	lu := l.AllowLu()
-	seauEpuise(t, "lus", LuRafale, lu)
-	now = now.Add(time.Second)
-	seauEpuise(t, "lus", LuSeconde, lu)
-	if DepotSeconde != 10 || DepotRafale != 30 || LuSeconde != 20 || LuRafale != 600 {
+	if DepotSeconde != 10 || DepotRafale != 30 {
 		t.Fatal("bornes")
 	}
 }
@@ -134,47 +137,5 @@ func TestConnexionsAnonymesPlaces(t *testing.T) {
 	}
 	if ConnexionsAnonymes != 10000 || ConnexionsAnonymesPer64 != 500 || ConnexionsAnonymesPer48 != 1500 {
 		t.Fatal("bornes : 10 000, 500, 1 500")
-	}
-}
-
-// Octets déposés dans les boîtes par jour de Paris : 256 Mio par /64, 768 Mio par /48 ; un refus
-// ne compte rien ; rendre() les rend ; minuit remet à zéro.
-func TestDepotOctetsPar64EtPar48(t *testing.T) {
-	if DepotOctetsPer64Jour != 256<<20 || DepotOctetsPer48Jour != 768<<20 {
-		t.Fatal("bornes : 256 Mio par /64, 768 Mio par /48")
-	}
-	now := t0
-	l := newLim(&now)
-	a := l.AllowDepotOctets(ip("2001:db8:1:1::1"))
-	if _, ok := a(DepotOctetsPer64Jour); !ok {
-		t.Fatal("plafond du /64 refusé")
-	}
-	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:1::2"))(1); ok {
-		t.Fatal("même /64 : compteur commun attendu")
-	}
-	b := l.AllowDepotOctets(ip("2001:db8:1:2::1"))
-	rendre, ok := b(DepotOctetsPer64Jour)
-	if !ok {
-		t.Fatal("autre /64 refusé")
-	}
-	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:3::1"))(DepotOctetsPer64Jour + 1); ok {
-		t.Fatal("au-delà du /64 accepté")
-	}
-	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:3::1"))(DepotOctetsPer64Jour); !ok {
-		t.Fatal("troisième /64 refusé")
-	}
-	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:4::1"))(1); ok {
-		t.Fatal("plafond du /48 dépassé")
-	}
-	rendre()
-	if _, ok := l.AllowDepotOctets(ip("2001:db8:1:4::1"))(DepotOctetsPer64Jour); !ok {
-		t.Fatal("octets rendus non repris")
-	}
-	if _, ok := l.AllowDepotOctets(ip("2001:db8:2::1"))(DepotOctetsPer64Jour); !ok {
-		t.Fatal("autre /48 refusé")
-	}
-	now = paris.ProchainMinuit(now)
-	if _, ok := a(DepotOctetsPer64Jour); !ok {
-		t.Fatal("minuit : compteurs du jour non remis à zéro")
 	}
 }

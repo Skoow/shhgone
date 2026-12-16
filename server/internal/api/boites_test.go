@@ -239,6 +239,47 @@ func TestLimiteDepots(t *testing.T) {
 	}
 }
 
+// Anti-spam (décision du propriétaire du 16 décembre) : 60 messages par minute et par
+// conversation, quelle que soit la connexion : deux connexions en déposent 30 chacune, le 61e
+// est refusé (0x83 code 4, rien de rangé) même sur une troisième ; une seconde plus tard, un de
+// plus passe ; une autre boîte n'est pas touchée.
+func TestAntiSpamParConversation(t *testing.T) {
+	e, b, url := wsBoites(t)
+	ecr, autre := rnd(32), rnd(32)
+	creerBoite(t, b, ecr, rnd(32))
+	creerBoite(t, b, autre, rnd(32))
+	var cs []*websocket.Conn
+	for range 3 {
+		c, _, err := dialBoites(t, url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cs = append(cs, c)
+	}
+	tr := trameSHC4()
+	for i := range limits.MessagesRafale {
+		if m := requeteWS(t, cs[i%2], depotWS([16]byte{1, byte(i)}, ecr, tr)); m[0] != boites.EnrAccuse {
+			t.Fatalf("dépôt %d : %x", i+1, m)
+		}
+	}
+	if m := requeteWS(t, cs[2], depotWS([16]byte{2}, ecr, tr)); !bytes.Equal(m, boites.EnrRefusDe([16]byte{2}, boites.RefusLimite)) {
+		t.Fatalf("61e : %x", m)
+	}
+	if m := requeteWS(t, cs[2], depotWS([16]byte{3}, autre, tr)); m[0] != boites.EnrAccuse {
+		t.Fatalf("autre boîte : %x", m)
+	}
+	e.clk.Add(time.Second)
+	if m := requeteWS(t, cs[2], depotWS([16]byte{4}, ecr, tr)); m[0] != boites.EnrAccuse {
+		t.Fatalf("seconde suivante : %x", m)
+	}
+	if m := requeteWS(t, cs[2], depotWS([16]byte{5}, ecr, tr)); m[0] != boites.EnrRefus {
+		t.Fatalf("un par seconde : %x", m)
+	}
+	if p, err := b.Deposer([32]byte(ecr), [16]byte{0xee}, [][]byte{tr}); err != nil || p != limits.MessagesRafale+2 {
+		t.Fatal("rangées :", p-1, err)
+	}
+}
+
 // Création par le WebSocket : contre un jeton (0x87 boîte), jeton refusé (0x83 code 5), lecteurs
 // remplacés sans jeton ; la boîte créée sert aussitôt (abonnement).
 func TestCreerParWebSocket(t *testing.T) {
@@ -484,5 +525,33 @@ func BenchmarkPointWS(bm *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// Un dépôt d'une trame et son accusé ; nouvelle boîte, hors du temps mesuré, avant que la
+// précédente soit pleine.
+func BenchmarkDeposerWS(bm *testing.B) {
+	e, b, url := wsBoites(bm)
+	ecr := rnd(32)
+	creerBoite(bm, b, ecr, rnd(32))
+	c, _, err := dialBoites(bm, url, nil)
+	if err != nil {
+		bm.Fatal(err)
+	}
+	tr := trameSHC4()
+	bm.ResetTimer()
+	for i := range bm.N {
+		if i%(boites.MaxTrames-1) == boites.MaxTrames-2 {
+			bm.StopTimer()
+			ecr = rnd(32)
+			creerBoite(bm, b, ecr, rnd(32))
+			bm.StartTimer()
+		}
+		e.clk.Add(time.Minute)
+		var id [16]byte
+		binary.BigEndian.PutUint64(id[:], uint64(i))
+		if m := requeteWS(bm, c, depotWS(id, ecr, tr)); m[0] != boites.EnrAccuse {
+			bm.Fatalf("%x", m)
+		}
 	}
 }

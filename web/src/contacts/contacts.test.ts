@@ -124,8 +124,8 @@ const octetsDe = (s: string) => new TextEncoder().encode(s);
 /** A voit l'acceptation de B (profil reçu par la boîte), puis un message passe dans chaque sens. */
 async function parler(a: Compte, b: Compte, n = 0) {
   await vi.waitFor(() => expect(a.coffre.valeur.contacts?.map((c) => c.ik)).toContain(hex(b.ik())));
-  await b.c.messagerie().ecrire(a.ik(), octetsDe(`bonjour ${n}`), 6);
-  await a.c.messagerie().ecrire(b.ik(), octetsDe(`salut ${n}`), 6);
+  await b.c.messagerie().ecrire(a.ik(), octetsDe(`bonjour ${n}`), 5);
+  await a.c.messagerie().ecrire(b.ik(), octetsDe(`salut ${n}`), 5);
   await vi.waitFor(() => {
     expect(a.recus).toContain(`bonjour ${n}`);
     expect(b.recus).toContain(`salut ${n}`);

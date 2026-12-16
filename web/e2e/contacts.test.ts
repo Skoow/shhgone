@@ -16,7 +16,7 @@ import { startServer, type TestServer } from "./server";
 const PSEUDO = { a: "AlexaQz", b: "BobetteVw", c: "ChloeKx", d: "DartagnanPy" };
 /** `x` écrit `texte` à `ik` ; `y` le reçoit. */
 async function dire(x: Page, ik: Uint8Array, y: Page, texte: string) {
-  await vi.waitFor(async () => expect(await x.x.messagerie().ecrire(ik, utf8(texte), 6)).toBeTruthy(), { timeout: 10_000 });
+  await vi.waitFor(async () => expect(await x.x.messagerie().ecrire(ik, utf8(texte), 5)).toBeTruthy(), { timeout: 10_000 });
   await vi.waitFor(() => expect(y.recus).toContain(texte), { timeout: 10_000 });
 }
 

@@ -90,15 +90,6 @@ func (s *Service) Cle() [32]byte { return s.sig.Publique() }
 
 const jourS = 86400
 
-// limite : une écriture de l'annuaire pour h, sinon ErrLimit jusqu'à l'heure suivante.
-func (s *Service) limite(h [16]byte) error {
-	if s.lim.AllowEcritureAnnuaire(h) {
-		return nil
-	}
-	now := s.now()
-	return compte.ErrLimit{Retry: now.Truncate(time.Hour).Add(time.Hour).Sub(now)}
-}
-
 func (s *Service) tx(f func(*sql.Tx) error) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -118,7 +109,7 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 // pas s'intercaler). Refus : requête mal formée, certificat de la clé de demandes faux
 // (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; autre pseudo
 // (compte.ErrPseudoAutre) ; boîte d'un autre compte (ErrBoitePrise) ; compte inconnu
-// (compte.ErrSession) ; limite (compte.ErrLimit).
+// (compte.ErrSession).
 func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 	switch {
 	case !compte.PseudoExactForme(e.Pseudo),
@@ -127,9 +118,6 @@ func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 		e.Code != nil && !compte.CodeRechercheValide(e.Code),
 		!CleDemandesCertifiee(e.IK[:], e.CleDemandes, e.CertCle[:]):
 		return nil, ErrRequete
-	}
-	if err := s.limite(h); err != nil {
-		return nil, err
 	}
 	now := s.now().UTC()
 	jour := now.Unix() / jourS
@@ -168,16 +156,13 @@ func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 // EffacerEntree : l'entrée du compte h et ses KeyPackages (sans entrée : rien). Le compte reste ;
 // il redevient absent de l'annuaire (ni recherche, ni QR).
 func (s *Service) EffacerEntree(h [16]byte) error {
-	if err := s.limite(h); err != nil {
-		return err
-	}
 	return s.tx(func(tx *sql.Tx) error { return effacerTx(tx, h) })
 }
 
 // PoserKeyPackages : remplace les KeyPackages du compte h par kps (1 à compte.KPMax, chacun de
 // compte.KPTailleMin à compte.KPTailleMax octets, opaques : le serveur ne lit pas MLS), kps[dernier]
 // étant celui de dernier recours. Entrée exigée
-// (ErrSansEntree) ; sinon ErrRequete ou compte.ErrLimit.
+// (ErrSansEntree) ; sinon ErrRequete.
 func (s *Service) PoserKeyPackages(h [16]byte, kps [][]byte, dernier int) error {
 	if len(kps) < 1 || len(kps) > compte.KPMax || dernier < 0 || dernier >= len(kps) {
 		return ErrRequete
@@ -186,9 +171,6 @@ func (s *Service) PoserKeyPackages(h [16]byte, kps [][]byte, dernier int) error 
 		if len(kp) < compte.KPTailleMin || len(kp) > compte.KPTailleMax {
 			return ErrRequete
 		}
-	}
-	if err := s.limite(h); err != nil {
-		return err
 	}
 	return s.tx(func(tx *sql.Tx) error { return poserKeyPackagesTx(tx, h, kps, dernier) })
 }

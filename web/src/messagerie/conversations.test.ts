@@ -58,7 +58,7 @@ async function calme(a: Compte, b: Compte, ep: number) {
 
 /** Un message de x à y, reçu une fois. */
 async function dire(x: Compte, y: Compte, texte: string) {
-  await x.c.messagerie().ecrire(y.ik(), octetsDe(texte), 6);
+  await x.c.messagerie().ecrire(y.ik(), octetsDe(texte), 5);
   await attendre(() => expect(y.recus.filter((t) => t === texte)).toHaveLength(1));
 }
 
@@ -136,13 +136,26 @@ describe("messagerie/conversations : demande et acceptation", () => {
     expect(vus).toEqual([true]);
   });
 
+  it("minuteur_2_et_6_refuses_a_l_envoi : 5 min et 30 jours ne partent plus (Dès lu, 1 h, 1 jour, 7 jours restent) ; rien de gardé ni de déposé", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const depots = srv.boites.depots.length;
+    for (const m of [2, 6, 0, 7]) await expect(a.c.messagerie().ecrire(b.ik(), octetsDe("refusé"), m as 1)).rejects.toThrow("minuteur_refuse");
+    expect([gardee(a, b).envois, srv.boites.depots.length]).toEqual([[], depots]);
+    for (const m of [1, 3, 4, 5] as const) await a.c.messagerie().ecrire(b.ik(), octetsDe(`minuteur ${m}`), m);
+    await attendre(() => expect(b.recus).toEqual(["minuteur 1", "minuteur 3", "minuteur 4", "minuteur 5"]));
+  });
+
   it("rien_avant_acceptation : A ne dépose rien dans la boîte avant le profil de B, et ne peut pas écrire", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob");
     await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
     expect(srv.boites.boites.size).toBe(1);
-    await expect(a.c.messagerie().ecrire(b.ik(), octetsDe("trop tôt"), 6)).rejects.toThrow("non_acceptee");
+    await expect(a.c.messagerie().ecrire(b.ik(), octetsDe("trop tôt"), 5)).rejects.toThrow("non_acceptee");
     expect(await b.c.releverDemandes()).toHaveLength(1);
     expect(srv.boites.depots).toEqual([]);
     // Point de l'époque 1 posé par A (retour possible avant même l'acceptation).
@@ -206,7 +219,7 @@ describe("messagerie/conversations : envois et mises à jour", () => {
     const b = await compte(srv, "bob");
     srv.boites.sansEcho = true;
     await lier(a, b);
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("écrit pendant le Commit"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("écrit pendant le Commit"), 5);
     expect(epoque(b, a)).toBe(1);
     srv.boites.sansEcho = false;
     srv.boites.couper();
@@ -273,12 +286,12 @@ describe("messagerie/conversations : envois et mises à jour", () => {
     await vi.advanceTimersByTimeAsync(HEURE + 60_000);
     await calme(a, b, 3);
     srv.boites.perdreDepots = true;
-    await a.c.messagerie().ecrire(b.ik(), octetsDe("en attente"), 6);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("en attente"), 5);
     expect(gardee(a, b).envois).toMatchObject([{ epoque: 3 }]);
     tuer(a);
     srv.boites.perdreDepots = false;
     for (const m of ["m1", "m2"]) {
-      await b.c.messagerie().ecrire(a.ik(), octetsDe(m), 6);
+      await b.c.messagerie().ecrire(a.ik(), octetsDe(m), 5);
       await vi.advanceTimersByTimeAsync(HEURE + 60_000);
     }
     await attendre(() => expect(epoque(b, a)).toBe(5));
@@ -315,7 +328,7 @@ describe("messagerie/conversations : retours par le point de reprise", () => {
     await lier(a, b);
     await calme(a, b, 2);
     tuer(b);
-    await a.c.messagerie().ecrire(b.ik(), octetsDe("perdu dans le trou"), 6);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("perdu dans le trou"), 5);
     srv.boites.purger(boite(a, b)!);
     b = await recharger(srv, b, "bob");
     // Commit externe de B, appliqué par A : époque 3, point reposé.
@@ -422,10 +435,10 @@ describe("messagerie/conversations : reprises sûres (relecture 1)", () => {
     await lier(a, b);
     await calme(a, b, 2);
     srv.boites.perdreDepots = true;
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("en attente"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("en attente"), 5);
     tuer(b);
     srv.boites.perdreDepots = false;
-    await a.c.messagerie().ecrire(b.ik(), octetsDe("pendant l'absence"), 6);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("pendant l'absence"), 5);
     await vi.advanceTimersByTimeAsync(HEURE + 60_000);
     await attendre(() => expect([epoque(a, b), pointDe(srv, a, b)]).toEqual([3, 3]));
     srv.boites.purger(boite(a, b)!);
@@ -444,7 +457,7 @@ describe("messagerie/conversations : reprises sûres (relecture 1)", () => {
     await calme(a, b, 2);
     await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
     tuer(b);
-    await a.c.messagerie().ecrire(b.ik(), octetsDe("avant le Commit de A"), 6);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("avant le Commit de A"), 5);
     srv.boites.purger(boite(a, b)!);
     // Le point de l'époque 3 de A ne passe pas encore : B reviendra par celui de l'époque 2.
     const pose = retenir(srv, "poser_point", "echec");
@@ -454,7 +467,7 @@ describe("messagerie/conversations : reprises sûres (relecture 1)", () => {
     const lecture = retenir(srv, "lire_point", "attente");
     b = await rechargerSimule(srv, b, "bob");
     await attendre(() => expect(lecture.vues).toBe(1));
-    const ecrit = b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour"), 6);
+    const ecrit = b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour"), 5);
     lecture.lacher();
     await ecrit;
     // Le Commit de A (rangé avant le commit externe de B) : entrée perdue, nouveau retour au point 3.
@@ -573,7 +586,7 @@ describe("messagerie/conversations : relecture 2", () => {
     await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
     // A absent, trames effacées par l'âge : retour par le point de la boîte 1.
     tuer(a);
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("pendant l'absence"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("pendant l'absence"), 5);
     srv.boites.purger(boite1);
     a = await recharger(srv, a, "alice");
     await calme(a, b, 3);
@@ -592,11 +605,11 @@ describe("messagerie/conversations : relecture 2", () => {
     const enveloppe = S.encoder({ id: crypto.getRandomValues(new Uint8Array(16)), heureMs: Date.now(), regle: 0, message: { k: "texte", x: "une seule fois" } });
     const texte = new TextDecoder().decode(enveloppe);
     srv.boites.perdreAccuses = true;
-    await b.c.messagerie().ecrire(a.ik(), enveloppe, 6);
+    await b.c.messagerie().ecrire(a.ik(), enveloppe, 5);
     await attendre(() => expect(a.recus).toContain(texte));
     tuer(b);
     srv.boites.perdreAccuses = false;
-    await a.c.messagerie().ecrire(b.ik(), octetsDe("après"), 6);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("après"), 5);
     srv.boites.purger(boite(a, b)!);
     b = await recharger(srv, b, "bob");
     await calme(a, b, 3);
@@ -759,7 +772,7 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
       if (r === rang && egal(this.ikAutre(), b.ik())) throw new Error("mls_interne");
       return vrai.call(this, r, t);
     });
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("perdu"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("perdu"), 5);
     await dire(b, a, "suivant");
     expect(a.recus).not.toContain("perdu");
     // Le message est remis avant l'écriture de son curseur.
@@ -833,7 +846,7 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     await lier(a, b);
     await calme(a, b, 2);
     srv.boites.refuserTrames = true;
-    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("refusé"), 6);
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("refusé"), 5);
     await attendre(() => expect(a.c.messagerie().remise(id)).toBe("refuse_trame"));
     expect([gardee(a, b).envois, gardee(a, b).recents].map((l) => l.some((e) => e.id === id))).toEqual([false, false]);
     srv.boites.refuserTrames = false;
@@ -844,7 +857,7 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     const lecteurs = new Map(x.lecteurs);
     x.lecteurs.clear();
     srv.boites.couper();
-    const id2 = await a.c.messagerie().ecrire(b.ik(), octetsDe("en attente"), 6);
+    const id2 = await a.c.messagerie().ecrire(b.ik(), octetsDe("en attente"), 5);
     await attendre(() => expect(a.c.messagerie().remise(id2)).toBe("refuse_boite"));
     for (const [l, c] of lecteurs) x.lecteurs.set(l, c);
     srv.boites.couper();
@@ -863,7 +876,7 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     await calme(a, b, 2);
     srv.boites.pleine = true;
     const avant = srv.boites.depots.length;
-    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("plus tard"), 6);
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("plus tard"), 5);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(a.c.messagerie().remise(id)).toBe("pas_encore_remis");
     await vi.advanceTimersByTimeAsync(5 * 60_000);
@@ -887,9 +900,9 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
       rejets++;
       throw new Error("historique");
     };
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("plus tard"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("plus tard"), 5);
     await vi.waitFor(() => expect(rejets).toBe(3), { timeout: 10_000 });
-    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("gardé"), 6);
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("gardé"), 5);
     await attendre(() => expect(a.c.messagerie().remise(id)).toBe("boite_suspendue"));
     await new Promise((r) => setTimeout(r, 4000));
     expect(rejets).toBe(3);
@@ -910,8 +923,8 @@ describe("messagerie/conversations : revue finale de la branche", () => {
     await calme(a, b, 2);
     await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
     srv.boites.perdreDepots = true;
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("hors ligne 1"), 6);
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("hors ligne 2"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("hors ligne 1"), 5);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("hors ligne 2"), 5);
     tuer(b);
     srv.boites.perdreDepots = false;
     tuer(a);
@@ -936,7 +949,7 @@ describe("messagerie/conversations : revue finale de la branche", () => {
     const lecture = retenir(srv, "lire_point", "attente");
     a = await rouvrir(srv, a, "alice");
     await attendre(() => expect(lecture.vues).toBe(1));
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour de A"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour de A"), 5);
     await attendre(() => expect(gardee(b, a).envois).toEqual([]));
     lecture.lacher();
     await attendre(() => expect(a.recus).toEqual(["pendant le retour de A"]));
@@ -961,7 +974,7 @@ describe("messagerie/conversations : revue finale de la branche", () => {
     await attendre(() => expect(gardee(a, b).curseur).toBe(srv.boites.boites.get(boite(a, b)!)!.rang));
     await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
     manquer = false;
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("après le Commit manqué"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("après le Commit manqué"), 5);
     await attendre(() => expect(a.recus).toEqual(["après le Commit manqué"]));
     await calme(a, b, 3);
     await dire(a, b, "revenue");
@@ -1007,7 +1020,7 @@ describe("messagerie/conversations : revue finale de la branche", () => {
       curseurs.push(gardee(a, b).curseur);
       if (echecs-- > 0) throw new Error("historique");
     };
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("au moins une fois"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("au moins une fois"), 5);
     await attendre(() => expect(a.recus).toEqual(["au moins une fois"]));
     expect(curseurs).toEqual([avant, avant]);
     await attendre(() => expect(gardee(a, b).curseur).toBe(avant + 1));
@@ -1038,7 +1051,7 @@ describe("messagerie/conversations : revue finale de la branche", () => {
     await calme(a, b, 2);
     await effacer(a.appareil.idb);
     expect(a.c.messagerie().statut()).toBe("fermee");
-    await b.c.messagerie().ecrire(a.ik(), octetsDe("après la déconnexion"), 6);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("après la déconnexion"), 5);
     await new Promise((x) => setTimeout(x, 50));
     expect(a.recus).toEqual([]);
     expect(a.appareil.idb.raw().get(COMPTE_DB)?.get("entries")).toBeUndefined();
@@ -1053,17 +1066,17 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
     return [...g.envois, ...g.recents, ...(g.retenus ?? [])].filter((e) => e.clair !== null && new TextDecoder().decode(e.clair) === texte);
   };
 
-  it("clair_efface_a_l_echeance_5_min : copie remise gardée dans les récents jusqu'à t + 299 999 ms, absente à t + 300 000, et de l'état relu", async () => {
+  it("clair_efface_a_l_echeance_1_h : copie remise gardée dans les récents jusqu'à t + 3 599 999 ms, absente à t + 3 600 000, et de l'état relu", async () => {
     vi.useFakeTimers(FAUX);
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
     const b = await compte(srv, "bob");
     await lier(a, b);
     await calme(a, b, 2);
-    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("cinq minutes"), 2);
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("une heure"), 3);
     const t = gardee(a, b).envois.find((e) => e.id === id)!.depuis;
-    await attendre(() => expect([b.recus, gardee(a, b).envois]).toEqual([["cinq minutes"], []]));
-    await vi.advanceTimersByTimeAsync(t + 299_999 - Date.now());
+    await attendre(() => expect([b.recus, gardee(a, b).envois]).toEqual([["une heure"], []]));
+    await vi.advanceTimersByTimeAsync(t + 3_599_999 - Date.now());
     expect(gardee(a, b).recents.map((e) => e.id)).toEqual([id]);
     await vi.advanceTimersByTimeAsync(1);
     await attendre(() => expect(gardee(a, b).recents).toEqual([]));
@@ -1111,9 +1124,9 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
     await lier(a, b);
     await calme(a, b, 2);
     srv.boites.perdreDepots = true;
-    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("pas encore remis"), 2);
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("pas encore remis"), 3);
     const trames = gardee(a, b).envois.find((e) => e.id === id)!.trames;
-    await vi.advanceTimersByTimeAsync(300_000);
+    await vi.advanceTimersByTimeAsync(HEURE);
     await attendre(() => expect(gardee(a, b).envois.find((e) => e.id === id)).toMatchObject({ clair: null, trames }));
     expect(copies(a, b, "pas encore remis")).toEqual([]);
     srv.boites.perdreDepots = false;
@@ -1132,11 +1145,11 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
     await vi.advanceTimersByTimeAsync(HEURE + 60_000);
     await calme(a, b, 3);
     srv.boites.perdreDepots = true;
-    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("expiré"), 2);
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("expiré"), 3);
     tuer(a);
     srv.boites.perdreDepots = false;
     for (const m of ["m1", "m2"]) {
-      await b.c.messagerie().ecrire(a.ik(), octetsDe(m), 6);
+      await b.c.messagerie().ecrire(a.ik(), octetsDe(m), 5);
       await vi.advanceTimersByTimeAsync(HEURE + 60_000);
     }
     await attendre(() => expect(epoque(b, a)).toBe(5));
@@ -1160,7 +1173,7 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
     await lier(a, b);
     await calme(a, b, 2);
     tuer(b);
-    await a.c.messagerie().ecrire(b.ik(), octetsDe("dans le trou"), 6);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("dans le trou"), 5);
     srv.boites.purger(boite(a, b)!);
     srv.boites.sansEcho = true;
     b = await recharger(srv, b, "bob");
@@ -1179,20 +1192,25 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
     const b = await compte(srv, "bob");
     await lier(a, b);
     await calme(a, b, 2);
-    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("cinq minutes"), 2);
-    await attendre(() => expect([b.recus, gardee(a, b).envois]).toEqual([["cinq minutes"], []]));
+    // Échéance à l'écart du Commit horaire, qui écrit aussi l'état ; message gardé dans la boîte
+    // d'envoi (pas encore remis) : les récents ne gardent que l'époque courante.
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
+    srv.boites.perdreDepots = true;
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("une heure"), 3);
+    const t = gardee(a, b).envois.find((e) => e.id === id)!.depuis;
+    // Première écriture après l'échéance (celle de la purge, ou toute autre : elle purge aussi)
+    // refusée.
     const ecrire = a.etat.ecrire;
-    let ratees = 0;
-    a.etat.ecrire = (x, maj) => (ratees++ === 0 ? Promise.reject(new Error("disque")) : ecrire(x, maj));
-    const t = gardee(a, b).recents.find((e) => e.id === id)!.depuis;
-    await vi.advanceTimersByTimeAsync(t + 300_000 - Date.now());
-    expect(ratees).toBe(1);
-    expect(gardee(a, b).recents.map((e) => e.id)).toEqual([id]);
+    let apres = 0;
+    a.etat.ecrire = (x, maj) => (Date.now() >= t + 3_600_000 && apres++ === 0 ? Promise.reject(new Error("disque")) : ecrire(x, maj));
+    await vi.advanceTimersByTimeAsync(t + 3_600_000 - Date.now());
+    await attendre(() => expect(apres).toBeGreaterThan(0));
     await vi.advanceTimersByTimeAsync(1000);
-    await attendre(() => expect(copies(a, b, "cinq minutes")).toEqual([]));
-    expect(ratees).toBe(2);
+    await attendre(() => expect(copies(a, b, "une heure")).toEqual([]));
+    expect(apres).toBeGreaterThan(1);
     expect(a.c.messagerie().statut()).toBe("ouverte");
   });
+
 });
 
 
@@ -1207,10 +1225,10 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     await lier(a, b);
     await calme(a, b, 2);
     srv.boites.perdreDepots = true;
-    const id = await b.c.messagerie().ecrire(a.ik(), octetsDe("jamais remis"), 6);
+    const id = await b.c.messagerie().ecrire(a.ik(), octetsDe("jamais remis"), 5);
     tuer(b);
     srv.boites.perdreDepots = false;
-    await a.c.messagerie().ecrire(b.ik(), octetsDe("effacé par l'âge"), 6);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("effacé par l'âge"), 5);
     await attendre(() => expect(gardee(a, b).envois).toEqual([]));
     tuer(a);
     const x = boite(a, b)!;
@@ -1227,7 +1245,7 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     await vi.advanceTimersByTimeAsync(0);
     expect(lectures(srv)).toBe(1);
     const debut = Date.now();
-    const ecrit = b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour"), 6);
+    const ecrit = b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour"), 5);
     const fin = expect(ecrit).rejects.toThrow("perdue");
     await vi.advanceTimersByTimeAsync(RETOUR_MAX_MS - 2 * HEURE);
     expect(gardee(b, a).perdue).toBe(false);
@@ -1236,7 +1254,7 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     await fin;
     expect(gardee(b, a)).toMatchObject({ perdue: true, accepte: true });
     expect(b.c.messagerie().remise(id)).toBe("perdue");
-    await expect(b.c.messagerie().ecrire(a.ik(), octetsDe("après"), 6)).rejects.toThrow("perdue");
+    await expect(b.c.messagerie().ecrire(a.ik(), octetsDe("après"), 5)).rejects.toThrow("perdue");
     expect(b.c.messagerie().statut()).toBe("ouverte");
     // Plus de lecture du point ni d'abonnement : une trame déposée ensuite n'est pas reçue.
     const n = lectures(srv);
@@ -1295,7 +1313,7 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     await attendre(() => expect(b.etat.conversations.get(x)?.perdue).toBe(true));
     expect(lectures(srv)).toBe(INCONNUE_MAX);
     expect(b.etat.conversations.get(x)).toMatchObject({ ikAutre: a.ik(), accepte: true, envois: [] });
-    await expect(b.c.messagerie().ecrire(a.ik(), octetsDe("trop tard"), 6)).rejects.toThrow("perdue");
+    await expect(b.c.messagerie().ecrire(a.ik(), octetsDe("trop tard"), 5)).rejects.toThrow("perdue");
     b = await rechargerSimule(srv, b, "bob");
     await vi.advanceTimersByTimeAsync(HEURE);
     expect(lectures(srv)).toBe(INCONNUE_MAX);

@@ -2,7 +2,7 @@
 // 2026-12-14-messagerie-design.md §7 ; plan de l'étape 2, décisions 3 à 15). Une boîte par
 // conversation, auto-certifiée : le serveur tire v et l'identifiant du jeton d'écriture, garde les
 // trames SHC4 telles que reçues, par rang, jusqu'à ce que tous les lecteurs les aient acquittées
-// ou au 30e jour, et le dernier point de reprise scellé. Il ne reçoit que le jeton d'écriture, des
+// ou au 7e jour, et le dernier point de reprise scellé. Il ne reçoit que le jeton d'écriture, des
 // jetons de lecture et des octets scellés ; il ne garde ni l'un ni les autres en clair.
 package boites
 
@@ -360,11 +360,12 @@ func (s *Service) Lire(id [16]byte, apres uint64, n int) ([]Trame, error) {
 }
 
 // Acquitter : curseur du lecteur j porté à rang, borné au dernier rang (jamais en arrière) ;
-// trames lues par tous les lecteurs effacées dans la même transaction. Refus : lecteur inconnu
-// (ErrBoite).
-func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) error {
+// trames lues par tous les lecteurs effacées dans la même transaction. Rend le curseur gardé.
+// Refus : lecteur inconnu (ErrBoite).
+func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) (uint64, error) {
 	l := lecteur(j)
 	var lus int64
+	var curseur uint64
 	err := s.tx(func(tx *sql.Tx) error {
 		var c, dernier int64
 		err := tx.QueryRow(`SELECT l.curseur, b.rang FROM lecteurs l JOIN boites b USING(boite) WHERE l.boite=? AND l.l=?`,
@@ -376,19 +377,21 @@ func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) error {
 			return err
 		}
 		r := min(rang, uint64(dernier))
-		if r <= uint64(c) {
+		if curseur = uint64(c); r <= curseur {
 			return nil
 		}
 		if _, err := tx.Exec(`UPDATE lecteurs SET curseur=? WHERE boite=? AND l=?`, int64(r), id[:], l[:]); err != nil {
 			return err
 		}
+		curseur = r
 		lus, err = effacerLus(tx, id)
 		return err
 	})
-	if err == nil {
-		s.octets.Add(-lus * TailleTrame)
+	if err != nil {
+		return 0, err
 	}
-	return err
+	s.octets.Add(-lus * TailleTrame)
+	return curseur, nil
 }
 
 // PoserPoint : point de reprise p (TaillePoint octets, scellé), gardé si son époque (octets 4 à

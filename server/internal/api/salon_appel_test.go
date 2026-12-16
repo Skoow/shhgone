@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/cloudflare/circl/blindsign/blindrsa"
-	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
@@ -175,11 +174,10 @@ func TestAppelSansPaiement(t *testing.T) {
 }
 
 // Siège sans droit payant : sans jeton, 402 offre_requise, et rien n'est ouvert (ni droit payant,
-// ni fenêtre gratuite : elle n'est ouverte que par {"gratuit":true}) ; un 402 ne compte pas dans
-// les 20 demandes par heure (APPELS-12).
+// ni fenêtre gratuite : elle n'est ouverte que par {"gratuit":true}).
 func TestAppelReserveAuxOffres(t *testing.T) {
 	e, _, tok := appelEnv(t)
-	for i := 0; i < limits.AppelsParHeure+5; i++ {
+	for i := range 65 {
 		if r := e.appel(map[string]string{"X-Shh-Membre": tok}, `{}`); r.code != 402 || strings.TrimSpace(r.body) != `{"error":"offre_requise"}` {
 			t.Fatalf("sans jeton (%d) : %d %q", i, r.code, r.body)
 		}
@@ -378,9 +376,9 @@ func TestAppelOuvertParPro(t *testing.T) {
 }
 
 // Jetons faux : 400, rien d'ouvert ; un vrai jeton refusé pour une autre raison (membre
-// inconnu, corps, limite, ancien lot de D42-97) n'est pas dépensé.
+// inconnu, corps, ancien lot de D42-97) n'est pas dépensé.
 func TestAppelJetonRefuse(t *testing.T) {
-	e, k, tok := appelEnv(t)
+	e, _, tok := appelEnv(t)
 	jeton := e.jetonsAppel(t, e.passPaye(t, 3, corpsCommande), 1)[0]
 	for _, h := range []string{"PrivateToken token=abc", "PrivateToken " + jeton, "Bearer x", "PrivateToken token=" + enc.EncodeToString(rnd(354))} {
 		if r := e.appel(map[string]string{"X-Shh-Membre": tok, "Authorization": h}, `{}`); r.code != 400 || strings.TrimSpace(r.body) != badRequest {
@@ -399,14 +397,6 @@ func TestAppelJetonRefuse(t *testing.T) {
 		if r := e.appel(avecJeton(tok, jeton), b); r.code != 400 {
 			t.Fatalf("corps %s : %d %q", b, r.code, r.body)
 		}
-	}
-	// Limite du membre atteinte (demandes gratuites comptées) : 429 avant toute dépense.
-	autre := entrerAppel(t, e.env, k)
-	for i := 0; i < limits.AppelsParHeure; i++ {
-		e.appel(map[string]string{"X-Shh-Membre": autre}, `{"gratuit":true}`)
-	}
-	if r := e.appelPaye(autre, jeton); r.code != 429 {
-		t.Fatalf("limite : %d %q", r.code, r.body)
 	}
 	// Le jeton n'a jamais été dépensé : il ouvre encore les appels.
 	if r := e.appelPaye(tok, jeton); r.code != 200 {
@@ -434,35 +424,21 @@ func TestAppelRefus(t *testing.T) {
 	}
 }
 
-// 20 demandes par heure et par membre, puis 429 ; seules comptent celles qui ouvrent ou dépensent
-// quelque chose (APPELS-12) : ni les sondes, ni les demandes d'un siège qui a déjà le droit
-// payant. Un autre membre n'est pas touché.
-func TestAppelLimite(t *testing.T) {
+// Aucune limite par heure (décision du propriétaire du 15 décembre) : 100 demandes gratuites
+// du même membre dans l'heure, puis 100 d'un siège payant, toutes servies.
+func TestAppelsSansLimiteParHeure(t *testing.T) {
 	e, k, tok := appelEnv(t)
-	gratuit := map[string]string{"X-Shh-Membre": tok}
-	for i := 0; i < limits.AppelsParHeure; i++ {
-		if r := e.appel(gratuit, `{"gratuit":true,"sonde":true}`); r.code != 200 {
-			t.Fatalf("sonde %d : %d %q", i, r.code, r.body)
-		}
-	}
-	for i := 0; i < limits.AppelsParHeure; i++ {
-		if r := e.appel(gratuit, `{"gratuit":true}`); r.code != 200 {
+	for i := range 100 {
+		if r := e.appel(map[string]string{"X-Shh-Membre": tok}, `{"gratuit":true}`); r.code != 200 {
 			t.Fatalf("demande %d : %d %q", i, r.code, r.body)
 		}
-	}
-	if r := e.appel(gratuit, `{"gratuit":true}`); r.code != 429 || !strings.Contains(r.body, `"error":"limit"`) {
-		t.Fatalf("au-delà : %d %q", r.code, r.body)
 	}
 	autre := entrerAppel(t, e.env, k)
 	j := e.jetonsAppel(t, e.passPaye(t, 4, corpsCommande), 1)
 	if r := e.appelPaye(autre, j[0]); r.code != 200 {
-		t.Fatalf("autre membre : %d %q", r.code, r.body)
+		t.Fatalf("siège payant : %d %q", r.code, r.body)
 	}
-	// Minute suivante : toutes ces requêtes viennent de la même adresse, et la limite générale de
-	// l'API (limits.RequestsPerMin par minute) serait atteinte avant celle des appels, que l'on
-	// veut éprouver ici (les sondes d'APPELS-12 ont ajouté 20 requêtes à ce test).
-	e.clk.Add(time.Minute)
-	for i := 0; i < limits.AppelsParHeure+5; i++ {
+	for i := range 100 {
 		if r := e.appel(map[string]string{"X-Shh-Membre": autre}, `{}`); r.code != 200 {
 			t.Fatalf("siège payant, demande %d : %d %q", i, r.code, r.body)
 		}

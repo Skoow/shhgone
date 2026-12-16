@@ -73,26 +73,22 @@ func allowN(t *testing.T, nom string, n int, f func() bool) {
 	}
 }
 
-// inscription/debut 20 par heure, connexion/debut 60 par minute, passkeys/debut 10 par heure et
-// par compte (conception §7.2).
+// inscription/debut 20 par heure, connexion/debut 60 par minute (conception §7.2).
 func TestDebutsDeCeremonie(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	a := ip("192.0.2.1")
 	allowN(t, "inscription/debut", InscriptionsDebutParHeure, func() bool { return l.AllowInscriptionDebut(a) })
 	allowN(t, "connexion/debut", ConnexionsDebutParMinute, func() bool { return l.AllowConnexionDebut(a) })
-	allowN(t, "passkeys/debut", AjoutsPasskeyParHeure, func() bool { return l.AllowAjoutPasskey(hDe("a")) })
-	if !l.AllowInscriptionDebut(ip("192.0.2.2")) || !l.AllowConnexionDebut(ip("192.0.2.2")) || !l.AllowAjoutPasskey(hDe("b")) {
-		t.Fatal("autre connexion ou autre compte refusé")
+	if !l.AllowInscriptionDebut(ip("192.0.2.2")) || !l.AllowConnexionDebut(ip("192.0.2.2")) {
+		t.Fatal("autre connexion refusée")
 	}
-	// Les ajouts de passkey ne prennent rien aux écritures des coffres (même table, sortes séparées).
-	allowN(t, "coffre", EcrituresCoffreParHeure, func() bool { return l.AllowEcritureCoffre(hDe("a")) })
 	now = t0.Add(time.Minute)
 	if !l.AllowConnexionDebut(a) || l.AllowInscriptionDebut(a) {
 		t.Fatal("connexion/debut non oublié à la minute, ou inscription/debut oublié")
 	}
 	now = t0.Add(time.Hour)
-	if !l.AllowInscriptionDebut(a) || !l.AllowAjoutPasskey(hDe("a")) {
+	if !l.AllowInscriptionDebut(a) {
 		t.Fatal("limites de l'heure non oubliées")
 	}
 	// /48 : 60 par heure, même réparties sur des /64 différents ; un autre /48 passe.
@@ -106,7 +102,7 @@ func TestDebutsDeCeremonie(t *testing.T) {
 	if n != InscriptionsDebutPer48Heure || !l.AllowInscriptionDebut(ip("2001:db9::1")) {
 		t.Fatalf("inscription/debut par /48 : %d acceptées", n)
 	}
-	if InscriptionsDebutParHeure != 20 || ConnexionsDebutParMinute != 60 || AjoutsPasskeyParHeure != 10 {
+	if InscriptionsDebutParHeure != 20 || ConnexionsDebutParMinute != 60 {
 		t.Fatal("bornes de la conception §7.2")
 	}
 }
@@ -168,22 +164,28 @@ func TestAllowRecup(t *testing.T) {
 	}
 }
 
-// Demandes d'identifiants du relais des appels : 60 par heure et par membre (décision du
-// propriétaire du 7 décembre), puis refus ; un autre membre n'est pas touché ; oubliées à
-// l'heure suivante.
-func TestAllowAppel(t *testing.T) {
-	if AppelsParHeure != 60 {
-		t.Fatal("borne : 60 demandes par heure", AppelsParHeure)
+// passkeys/debut : 5 par jour de Paris et par compte (décision du propriétaire du 15 décembre),
+// toujours refusé à l'heure suivante, rendu à minuit ; un autre compte n'est pas touché ; rien
+// de pris aux écritures des coffres.
+func TestAjoutPasskeyCinqParJour(t *testing.T) {
+	if AjoutsPasskeyParJour != 5 {
+		t.Fatal("borne : 5 par jour", AjoutsPasskeyParJour)
 	}
 	now := t0
 	l := newLim(&now)
-	allowN(t, "appel", AppelsParHeure, func() bool { return l.AllowAppel([]byte("membre-a")) })
-	if !l.AllowAppel([]byte("membre-b")) {
-		t.Fatal("autre membre refusé")
+	h := hDe("a")
+	allowN(t, "passkeys/debut", AjoutsPasskeyParJour, func() bool { return l.AllowAjoutPasskey(h) })
+	if !l.AllowAjoutPasskey(hDe("b")) {
+		t.Fatal("autre compte refusé")
 	}
+	allowN(t, "coffre", EcrituresCoffreParHeure, func() bool { return l.AllowEcritureCoffre(h) })
 	now = t0.Add(time.Hour)
-	if !l.AllowAppel([]byte("membre-a")) {
-		t.Fatal("demandes non oubliées à l'heure suivante")
+	if l.AllowAjoutPasskey(h) {
+		t.Fatal("6e ajout accepté l'heure suivante")
+	}
+	now = paris.ProchainMinuit(t0)
+	if !l.AllowAjoutPasskey(h) {
+		t.Fatal("ajouts non rendus à minuit")
 	}
 }
 
@@ -208,31 +210,6 @@ func TestAllowEcritureCoffre(t *testing.T) {
 	}
 	if EcrituresCoffreParHeure != 600 {
 		t.Fatal("borne : 600 écritures par heure (les deux coffres ensemble)")
-	}
-}
-
-// Annuaire : 60 écritures par heure et par compte, à part des coffres (même table, autre sorte).
-func TestAllowEcritureAnnuaire(t *testing.T) {
-	now := t0
-	l := newLim(&now)
-	h := hDe("compte-a")
-	for i := 0; i < EcrituresAnnuaireParHeure; i++ {
-		if !l.AllowEcritureAnnuaire(h) {
-			t.Fatalf("écriture %d refusée", i+1)
-		}
-	}
-	if l.AllowEcritureAnnuaire(h) {
-		t.Fatal("61e écriture de l'heure acceptée")
-	}
-	if !l.AllowEcritureCoffre(h) || !l.AllowEcritureAnnuaire(hDe("compte-b")) {
-		t.Fatal("coffre ou autre compte refusé")
-	}
-	now = t0.Add(time.Hour)
-	if !l.AllowEcritureAnnuaire(h) {
-		t.Fatal("écritures non oubliées à l'heure suivante")
-	}
-	if EcrituresAnnuaireParHeure != 60 {
-		t.Fatal("borne : 60 écritures par heure")
 	}
 }
 
@@ -382,11 +359,10 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	l.AllowEcritureCoffre(h)
 	l.AllowAjoutPasskey(h)
 	l.AllowPseudoVerifier(h[:])
-	l.AllowCreerBoite(a)
 	l.AllowPoint(a)
 	reperes := []string{string(h[:]), hex.EncodeToString(h[:]), "2001:db8:1:2", "2001:db8:1::"}
 	v := reflect.ValueOf(l).Elem()
-	for _, n := range append(mapsCompte, "creerBoite", "pointBoite", "pointBoite48") {
+	for _, n := range append(mapsCompte, "jetonsJour", "pointBoite", "pointBoite48") {
 		it := v.FieldByName(n).MapRange()
 		for it.Next() {
 			k := it.Key().String()
@@ -490,34 +466,6 @@ func TestReserverEchecConnexion(t *testing.T) {
 		if _, ok := l.ReserverEchecConnexion(a); !ok {
 			t.Fatalf("essai %d refusé dans une heure neuve", i)
 		}
-	}
-}
-
-// Notes vocales de salon commencées (audit du 12 décembre, point 12) : 60 par heure et par
-// connexion, 180 par /48 même répartis sur des /64 différents ; oubliées à l'heure suivante.
-func TestAllowVocal(t *testing.T) {
-	if VocauxParHeure != 60 || VocauxPer48Heure != 180 {
-		t.Fatal("bornes", VocauxParHeure, VocauxPer48Heure)
-	}
-	now := t0
-	l := newLim(&now)
-	a := ip("192.0.2.1")
-	allowN(t, "vocal", VocauxParHeure, func() bool { return l.AllowVocal(a) })
-	if !l.AllowVocal(ip("192.0.2.2")) {
-		t.Fatal("autre connexion refusée")
-	}
-	now = t0.Add(time.Hour)
-	if !l.AllowVocal(a) {
-		t.Fatal("vocaux non oubliés à l'heure suivante")
-	}
-	n := 0
-	for i := range 400 {
-		if l.AllowVocal(ip(fmt.Sprintf("2001:db8:0:%x::1", i))) {
-			n++
-		}
-	}
-	if n != VocauxPer48Heure {
-		t.Fatalf("vocaux par /48 : %d acceptés", n)
 	}
 }
 

@@ -3,12 +3,15 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"math"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
+	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
 // Passkeys du compte, réauthentification, nouvelle clé de récupération (conception du
@@ -111,6 +114,26 @@ func TestReauthBut(t *testing.T) {
 	expect(t, renouveler(), 200, `{}`)
 }
 
+// passkeys/begin : 5 par jour et par compte (décision du propriétaire du 15 décembre) ; le 6e :
+// 429 limit, à réessayer après minuit à Paris.
+func TestAjoutPasskeyCinqParJourHTTP(t *testing.T) {
+	e := newEnvCompte(t)
+	S := e.inscrire(t, "203.0.113.121:1", "zoe").session
+	debut := func() *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/account/passkeys/begin", hdr: sess(S), body: []byte(`{}`)})
+	}
+	for i := range 5 {
+		if w := debut(); w.Code != 200 {
+			t.Fatal(i, w.Code, w.Body.String())
+		}
+	}
+	w := debut()
+	r := strconv.FormatInt(int64(math.Ceil(paris.JusquaMinuit(e.clk.Now()).Seconds())), 10)
+	if w.Code != 429 || w.Header().Get("Retry-After") != r || !strings.Contains(w.Body.String(), `"error":"limit"`) {
+		t.Fatal(w.Code, w.Header().Get("Retry-After"), r, w.Body.String())
+	}
+}
+
 // Ajout, liste, nommage, enveloppe, retrait ; session non récente refusée partout où elle est
 // exigée ; reauth par une passkey du compte seulement ; onzième passkey refusée ; dernière
 // passkey non retirable.
@@ -168,8 +191,13 @@ func TestPasskeysDuCompteHTTP(t *testing.T) {
 	if code, body := e.reauth(t, S, a2, p2); code != 200 || body != `{"enveloppes":[]}` {
 		t.Fatal(code, body)
 	}
-	// Jusqu'à 10 passkeys, la onzième refusée.
+	// Jusqu'à 10 passkeys, la onzième refusée ; 5 ajouts par jour : la suite le lendemain, dans
+	// une nouvelle session.
 	for i := 2; i < 10; i++ {
+		if i == 6 {
+			e.clk.Add(paris.JusquaMinuit(e.clk.Now()))
+			S = e.connecter(t, "203.0.113.120:1", in)["session"].(string)
+		}
 		if code, body, _, _ := e.ajouter(t, S, webauthntest.ES256); code != 200 {
 			t.Fatal(i, code, body)
 		}

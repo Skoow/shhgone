@@ -105,6 +105,38 @@ describe("connexion par passkey", () => {
     expect(texte()).toContain("Cette passkey n'est liée à aucun compte.");
   });
 
+  // Décision du propriétaire du 15 décembre : 20 échecs par heure gardés ; sous la limite, un
+  // nouvel essai part tout de suite ; au-delà, l'écran dit l'heure du prochain essai.
+  it("echec_connexion_sous_la_limite_reessai_immediat : passkey refusée, le bouton reste actif et un second clic repart aussitôt", async () => {
+    C.seConnecter.mockRejectedValueOnce(new CompteError(403, "identifiants"));
+    await monter(Connexion);
+    await presser("Se connecter avec une passkey");
+    expect(texte()).toContain("Cette passkey n'est liée à aucun compte.");
+    expect(texte()).not.toContain("Réessayez");
+    expect(bouton("Se connecter avec une passkey").disabled).toBe(false);
+    await presser("Se connecter avec une passkey");
+    expect(C.seConnecter).toHaveBeenCalledTimes(2);
+    expect(account.etat).toBe("ouvert");
+  });
+
+  it("echec_connexion_au_dela_dit_l_heure : 429 limit, « Trop d'essais manqués. Réessayez à 15 h 00. » (minute au-dessus), en français et en anglais", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 16, 14, 23, 30));
+    try {
+      C.seConnecter.mockRejectedValue(new CompteError(429, "limit", { retryAfterS: 2190 }));
+      await monter(Connexion);
+      await presser("Se connecter avec une passkey");
+      expect(texte()).toContain("Trop d'essais manqués. Réessayez à 15 h 00.");
+      demonter();
+      setLang("en");
+      await monter(Connexion);
+      await presser("Sign in with a passkey");
+      expect(texte()).toContain("Too many failed attempts. Try again at 3:00 PM.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("passkey d'un compte banni (403 banni, signature vérifiée par le serveur, D42-61) : message clair, en français et en anglais", async () => {
     C.seConnecter.mockRejectedValue(new CompteError(403, "banni"));
     await monter(Connexion);

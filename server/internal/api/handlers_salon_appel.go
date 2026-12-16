@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/salon"
-	"github.com/skoow/shhdrop/server/internal/share"
 )
 
 // Appels audio et vidéo du salon (conception des appels). Le serveur ne voit ni
@@ -106,10 +105,9 @@ var errOffreRequise = errors.New("offre requise")
 //
 // En-tête absent ou mal formé, corps autre (dont l'ancien champ « jetons »), jeton invalide, déjà
 // dépensé ou d'une autre clé, jeton avec « gratuit » : 400 ; jeton de membre inconnu, salon
-// échu : 404 ; jeton révoqué : 403 excluded. Limite : 20 demandes par heure pour ce membre
-// (429 limit, avant toute dépense), comptées seulement quand quelque chose est ouvert ou dépensé
-// (identifiants gratuits, jeton présenté) : ni un 402, ni une sonde, ni un siège qui a déjà le
-// droit payant (campagne d'essais APPELS-12). Route absente (404 uniforme) sans relais.
+// échu : 404 ; jeton révoqué : 403 excluded. Aucune limite par heure (décision du propriétaire
+// du 15 décembre) : la fenêtre gratuite et les jetons bornent déjà les appels. Route absente (404
+// uniforme) sans relais.
 func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Gratuit *bool `json:"gratuit"`
@@ -125,12 +123,11 @@ func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 		failSalon(w, errBadRequest)
 		return
 	}
-	mb, jeton, err := a.membre(r)
+	mb, _, err := a.membre(r)
 	if err != nil {
 		failSalon(w, err)
 		return
 	}
-	v := share.Verifier(jeton)
 	reste, paye, err := a.m.AppelPaye(mb)
 	if err != nil {
 		failSalon(w, err)
@@ -162,10 +159,6 @@ func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 		}{true, int64(ttl / time.Second)})
 		return
 	case gratuit:
-		if !a.lim.AllowAppel(v[:]) {
-			writeLimit(w, time.Hour)
-			return
-		}
 		var nouveau, finit bool
 		reste, attente, nouveau, finit, err = a.m.AppelGratuit(mb)
 		if err != nil {
@@ -182,10 +175,6 @@ func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 	default:
 		if len(r.Header.Values("Authorization")) == 0 {
 			writeErr(w, http.StatusPaymentRequired, "offre_requise")
-			return
-		}
-		if !a.lim.AllowAppel(v[:]) {
-			writeLimit(w, time.Hour)
 			return
 		}
 		if reste, err = a.ouvrirAppelPaye(r, mb); err != nil {

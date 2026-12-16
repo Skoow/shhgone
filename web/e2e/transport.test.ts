@@ -5,7 +5,7 @@
 // fermée d'un coup : rien de plus ne part ; rouverte sur le même appareil, elle relit l'état gardé.
 // L'heure de l'appareil (Date.now) est avancée d'une heure pour faire venir la mise à jour horaire ;
 // le serveur garde la sienne. Coupures (a) et (d) : conversations.test.ts (décision 29) ; absence de
-// plus de 30 jours : TestTrouApresPurge (Go, horloge injectée) et retour_apres_trou (TS), aucune
+// plus de 7 jours : TestTrouApresPurge (Go, horloge injectée) et retour_apres_trou (TS), aucune
 // horloge réglable dans le binaire servi.
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -81,7 +81,7 @@ describe("transport de la messagerie de bout en bout", () => {
     return epoque(a, ikB);
   }
   const ecrire = async (p: Page, ik: Uint8Array, textes: string[]) => {
-    for (const t of textes) await p.x.messagerie().ecrire(ik, utf8(t), 6);
+    for (const t of textes) await p.x.messagerie().ecrire(ik, utf8(t), 5);
   };
   let tour = 0;
   /** Un message dans chaque sens, reçu une fois de l'autre côté. */

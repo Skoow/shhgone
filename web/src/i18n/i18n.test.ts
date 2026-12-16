@@ -112,7 +112,7 @@ describe("dictionnaires", () => {
       "account.delete.passkey": "Supprimez aussi la passkey « {pseudo} » de votre gestionnaire si elle y est encore.",
       // 7 décembre : chaque refus dit ce qui bloque (plus de « Trop de tentatives »).
       "account.err.limit": "Trop de modifications du compte depuis votre connexion. Réessayez dans {duration}.",
-      "account.err.limit.connexion": `Trop d'essais de connexion depuis votre connexion. Réessayez dans {duration}.`,
+      "account.err.limit.connexion": "Trop d'essais manqués. Réessayez à {heure}.",
       "account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
       "account.err.busy": "Les inscriptions sont momentanément fermées. Réessayez plus tard.",
       "account.err.reseau": "Connexion perdue. Vérifiez votre réseau et réessayez.",

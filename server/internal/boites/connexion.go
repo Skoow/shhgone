@@ -55,13 +55,15 @@ type Lien interface {
 }
 
 // abonnement d'une connexion à une boîte. direct et curseur : sous le verrou de la tranche de
-// la boîte ; hors du direct, seul l'écrivain les change.
+// la boîte ; hors du direct, seul l'écrivain les change. lecteur et lu : lecteur seulement.
 type abonnement struct {
 	c       *connexion
 	boite   [16]byte
 	direct  bool
-	curseur uint64 // dernier rang remis à l'écrivain (lu ou mis dans la file)
-	aJour   bool   // 0x85 écrit (écrivain seulement)
+	curseur uint64   // dernier rang remis à l'écrivain (lu ou mis dans la file)
+	aJour   bool     // 0x85 écrit (écrivain seulement)
+	lecteur [32]byte // empreinte du jeton de lecture (lecteur)
+	lu      uint64   // curseur de ce lecteur gardé en base, connu de la connexion
 }
 
 type connexion struct {
@@ -89,15 +91,16 @@ type connexion struct {
 // Limites d'une connexion, consultées par son lecteur seul :
 //   - Depot (limits.AllowDepot) : avant chaque dépôt, trame volatile ou création (refus : 0x83
 //     code 4) ;
-//   - Octets (limits.AllowDepotOctets) : prend les octets d'un dépôt avant son écriture (refus :
-//     0x83 code 2, renvoyé plus tard comme une boîte pleine ; dépôt refusé ensuite : rendus) ;
-//   - Lu (limits.AllowLu) : avant chaque acquittement (refus : ignoré, le suivant le couvre) ;
+//   - Message (limits.AllowMessage) : seau de la boîte, pris avant l'écriture d'un dépôt (refus :
+//     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
 //   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point (refus : 0x83 code 4).
+//
+// Aucune limite d'acquittements : seul un acquittement qui avance le curseur connu de
+// l'abonnement touche messagerie.db.
 type Limites struct {
-	Depot  func() bool
-	Octets func(n int) (rendre func(), ok bool)
-	Lu     func() bool
-	Point  func() bool
+	Depot   func() bool
+	Message func(boite [16]byte) (rendre func(), ok bool)
+	Point   func() bool
 }
 
 // Servir sert le WebSocket l jusqu'à sa fermeture, sous les limites lim. ctx annulé : 1001. Rend
@@ -281,13 +284,8 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !lim.Depot() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
-		rendre, ok := lim.Octets(len(d.Trames) * TailleTrame)
-		if !ok {
-			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
-		}
-		premier, err := c.s.deposerRelayer(d.Ecriture, d.Id, d.Trames)
+		premier, err := c.s.deposerRelayer(d.Ecriture, d.Id, d.Trames, lim.Message)
 		if err != nil {
-			rendre()
 			return c.refuser(d.Id, err, RefusTrame)
 		}
 		return c.repondre(EnrAccuseDe(d.Id, premier))
@@ -299,13 +297,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 			return c.refuser([16]byte{}, err, RefusTrame)
 		}
 	case DemLu:
-		if !lim.Lu() {
-			return 0
-		}
-		// Lecteur inconnu (lecteurs remplacés entre-temps) : rien.
-		if err := c.s.Acquitter(d.Boite, d.Lecture, d.Rang); err != nil && !errors.Is(err, ErrBoite) {
-			return CodeInterne
-		}
+		return c.acquitter(d.Boite, d.Lecture, d.Rang)
 	case DemCreer:
 		if !lim.Depot() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
@@ -332,6 +324,24 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 			return c.refuser(d.Id, err, RefusRequete)
 		}
 		return c.repondre(EnrResultatDe(d.Id, p))
+	}
+	return 0
+}
+
+// acquitter : rang acquitté pour l'abonnement de la connexion à la boîte id, de jeton de lecture
+// j ; sans un tel abonnement, ou rang déjà couvert par le curseur connu : rien, sans
+// transaction. Lecteur inconnu (lecteurs remplacés entre-temps) : rien.
+func (c *connexion) acquitter(id [16]byte, j [32]byte, rang uint64) int {
+	a := c.abos[id]
+	if a == nil || rang <= a.lu || a.lecteur != lecteur(j) {
+		return 0
+	}
+	lu, err := c.s.Acquitter(id, j, rang)
+	switch {
+	case err == nil:
+		a.lu = lu
+	case !errors.Is(err, ErrBoite):
+		return CodeInterne
 	}
 	return 0
 }
@@ -384,7 +394,7 @@ func (c *connexion) abonner(l []Abonnement) int {
 		if err != nil {
 			return CodeInterne
 		}
-		a := &abonnement{c: c, boite: x.Boite, curseur: max(curseur, min(x.Depuis, rang))}
+		a := &abonnement{c: c, boite: x.Boite, curseur: max(curseur, min(x.Depuis, rang)), lecteur: lecteur(x.Lecture), lu: curseur}
 		c.abos[x.Boite] = a
 		c.s.inscrire(a)
 		if a.curseur < trou {

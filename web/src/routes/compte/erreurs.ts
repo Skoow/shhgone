@@ -3,7 +3,7 @@
 // devient le message exact, rattaché à son champ quand il en a un. Rien d'autre que des textes
 // fixes et des nombres : jamais le pseudo, la clé ni la réponse brute du serveur.
 // Annulation de la feuille de passkey (« annule ») : AUCUN message (conception §3).
-import { formatDuration } from "../../i18n/format";
+import { formatClock, formatDuration } from "../../i18n/format";
 import { getLang, t } from "../../i18n/i18n.svelte";
 import { texteBandeau } from "../../maintenance/etat.svelte";
 import { texteDebit } from "../../ui/debit-texte";
@@ -28,10 +28,9 @@ const CHAMP_CODE: Record<string, [Champ, Parameters<typeof t>[0]]> = {
 
 const LIMITE = {
   inscription: "account.err.limit.inscription",
-  connexion: "account.err.limit.connexion",
   cle: "account.err.limit.cle",
   parametres: "account.err.limit",
-} as const satisfies Record<Moment, Parameters<typeof t>[0]>;
+} as const satisfies Record<Exclude<Moment, "connexion">, Parameters<typeof t>[0]>;
 
 const ILLISIBLE = new Set(["coffre_illisible", "coffre_recule", "coffre_version", "enveloppe_invalide"]);
 
@@ -77,10 +76,13 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
       return { texte: texteDebit(x.retryAfterS) };
     case "limit":
     case "limite":
-      // Inscription : la limite porte sur les comptes créés depuis la connexion (essais du 28
-      // novembre : « Trop de tentatives » ne disait ni quoi, ni que tout un réseau compte ensemble).
-      // Connexion et clé de récupération : les essais ; paramètres : les modifications du compte
-      // (7 décembre : chaque refus dit ce qui bloque, plus de « Trop de tentatives »).
+      // Connexion (décision du propriétaire du 15 décembre) : 20 échecs par heure ; au-delà, l'heure
+      // du prochain essai, arrondie à la minute au-dessus. Inscription : la limite porte sur les
+      // comptes créés depuis la connexion (essais du 28 novembre : « Trop de tentatives » ne disait
+      // ni quoi, ni que tout un réseau compte ensemble). Clé de récupération : les essais ;
+      // paramètres : les modifications du compte (7 décembre : chaque refus dit ce qui bloque).
+      if (moment === "connexion")
+        return { texte: t("account.err.limit.connexion", { heure: formatClock(Math.ceil((Date.now() + (x.retryAfterS ?? 60) * 1000) / 60_000) * 60_000, getLang()) }) };
       return { texte: t(LIMITE[moment], { duration: formatDuration(x.retryAfterS ?? 60, getLang()) }) };
     case "busy":
       return { texte: t(moment === "inscription" ? "account.err.busy" : "account.err.busyAutre") };

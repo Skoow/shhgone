@@ -336,6 +336,21 @@ func TestQuotasPieces(t *testing.T) {
 	expect(t, e.creerPieceHTTP(j[0], 1, false), 429, "")
 }
 
+// Aucune limite de vocaux commencés par heure (décision du propriétaire du 15 décembre) : 70
+// vocaux envoyés de suite depuis la même adresse, chacun fini avant le suivant, passent tous.
+func TestVocauxSansLimiteParHeure(t *testing.T) {
+	b := nouveauWS(t, nil)
+	e := b.e
+	j := b.membres(t, 1)
+	for i := range 70 {
+		_, tok := e.pieceCreee(t, j[0], 1, true)
+		expect(t, e.putPiece(tok, 0, rnd(share.SegmentSize(1, 0))), 204, "")
+		if w := e.finaliserPiece(tok, 0, 0); w.Code != 200 {
+			t.Fatalf("vocal %d : %d %s", i, w.Code, w.Body)
+		}
+	}
+}
+
 // Segments de pièces : compteur des segments (SegmentsPerMin par minute), pas celui des requêtes ;
 // un jeton invalide ou un membre inconnu reste sous la limite ordinaire.
 func TestSegmentsPiecesHorsLimite(t *testing.T) {

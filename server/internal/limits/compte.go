@@ -34,25 +34,14 @@ const (
 	// protège la machine, pas la clé).
 	RecupPer64 = 10
 	RecupPer48 = 30
-	// AjoutsPasskeyParHeure : passkeys/debut par heure et par compte.
-	AjoutsPasskeyParHeure = 10
+	// AjoutsPasskeyParJour : passkeys/debut par jour de Paris et par compte (décision du
+	// propriétaire du 15 décembre).
+	AjoutsPasskeyParJour = 5
 	// EcrituresCoffreParHeure : écritures des deux coffres ensemble, par heure et par compte
 	// (relevées le 7 décembre, décision du propriétaire).
 	EcrituresCoffreParHeure = 600
-	// EcrituresAnnuaireParHeure : écritures de l'annuaire (entrée, KeyPackages, effacement),
-	// ensemble, par heure et par compte (messagerie étape 1) : chaque écriture signe et écrit sur
-	// le disque ; un appareil n'en fait que quelques-unes par jour.
-	EcrituresAnnuaireParHeure = 60
 	// PseudoVerifierParHeure : vérifications de pseudo par heure, par étape ou par compte.
 	PseudoVerifierParHeure = 30
-	// AppelsParHeure : demandes d'identifiants du relais des appels, par heure et par membre
-	// (relevées le 7 décembre, décision du propriétaire).
-	AppelsParHeure = 60
-	// VocauxParHeure : notes vocales de salon commencées par heure et par connexion, VocauxPer48Heure
-	// par bloc /48 (audit du 12 décembre, point 12 ; décision du propriétaire : chaque vocal réserve
-	// sa taille maximale, 10 Mo, sur le disque, sans budget d'octets).
-	VocauxParHeure   = 60
-	VocauxPer48Heure = 180
 	// JetonsRechercheParJour, JetonsDemandeParJour : jetons anonymes de l'annuaire émis par compte
 	// et par jour de Paris (lot du 16 décembre, décision 17) : une fenêtre de recherche par jeton
 	// de recherche ; une demande de contact en dépense 3 de demande (KeyPackage, boîte, dépôt),
@@ -193,13 +182,13 @@ func (l *Limiter) AllowRecup(ip netip.Addr) bool {
 	return l.allowPairLocked(ip, l.recup64, l.recup48, RecupPer64, RecupPer48)
 }
 
-// AllowAjoutPasskey : passkeys/debut pour le compte h, 10 par heure, compté à l'appel. Même
-// table que les écritures des coffres : les clés sont séparées par sorte (cleLocked).
+// AllowAjoutPasskey : passkeys/debut pour le compte h, AjoutsPasskeyParJour par jour de Paris,
+// compté à l'appel ; refus : JourRetry. Même table que les jetons de l'annuaire, sorte « passkey ».
 func (l *Limiter) AllowAjoutPasskey(h [16]byte) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
-	return allowUnLocked(l.coffreCpt, l.cleLocked("passkey", h[:]), AjoutsPasskeyParHeure)
+	return allowUnLocked(l.jetonsJour, l.cleLocked("passkey", h[:]), AjoutsPasskeyParJour)
 }
 
 // AllowEcritureCoffre : une écriture d'un des deux coffres du compte h (EcrituresCoffreParHeure
@@ -209,15 +198,6 @@ func (l *Limiter) AllowEcritureCoffre(h [16]byte) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return allowUnLocked(l.coffreCpt, l.cleLocked("coffre", h[:]), EcrituresCoffreParHeure)
-}
-
-// AllowEcritureAnnuaire : une écriture de l'annuaire du compte h (EcrituresAnnuaireParHeure par
-// heure), comptée à l'appel. Même table que les écritures des coffres, sorte « annuaire ».
-func (l *Limiter) AllowEcritureAnnuaire(h [16]byte) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	return allowUnLocked(l.coffreCpt, l.cleLocked("annuaire", h[:]), EcrituresAnnuaireParHeure)
 }
 
 // AllowJetonsAnnuaire : nr jetons de recherche et nd jetons de demande émis pour le compte h,
@@ -291,25 +271,6 @@ func (l *Limiter) AllowPseudoVerifier(id []byte) bool {
 	return allowUnLocked(l.pseudoCpt, l.cleLocked("pseudo", id), PseudoVerifierParHeure)
 }
 
-// AllowAppel : une demande d'identifiants du relais des appels pour le membre id (empreinte de
-// son jeton), AppelsParHeure par heure, comptée à l'appel. Même table que les vérifications de pseudo : les
-// clés sont séparées par sorte (cleLocked).
-func (l *Limiter) AllowAppel(id []byte) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	return allowUnLocked(l.pseudoCpt, l.cleLocked("appel", id), AppelsParHeure)
-}
-
-// AllowVocal : une note vocale de salon commencée depuis ip, VocauxParHeure par connexion et
-// VocauxPer48Heure par /48, comptée à l'appel.
-func (l *Limiter) AllowVocal(ip netip.Addr) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	return l.allowPairLocked(ip, l.vocal64, l.vocal48, VocauxParHeure, VocauxPer48Heure)
-}
-
 // AllowBannir : un bannissement, 20 par heure au plus pour tout le serveur, compté à l'appel.
 func (l *Limiter) AllowBannir() bool {
 	l.mu.Lock()
@@ -324,19 +285,17 @@ func (l *Limiter) AllowBannir() bool {
 
 // Boîtes de conversation (plan de l'étape 2 de la messagerie, décisions 15 et 26 ; lot de
 // corrections du 16 décembre, décision 24) : seaux à jetons (rafale, puis tant par seconde) en
-// mémoire seulement, par connexion (/64 ou IPv4) et par /48 sous la clé HMAC du jour, ou par
-// WebSocket sans aucune clé.
+// mémoire seulement, par connexion (/64 ou IPv4) et par /48 sous la clé HMAC du jour, par
+// boîte, ou par WebSocket sans aucune clé.
 const (
-	// POST /api/boxes (création ou remplacement des lecteurs, qui ne coûte pas de jeton).
-	CreerBoiteSeconde, CreerBoiteRafale = 1, 30
 	// Point de reprise posé ou lu (WebSocket des boîtes ; un point par Commit, au plus un Commit
 	// horaire par conversation active), par connexion ; trois fois plus par /48.
 	PointSeconde, PointRafale = 2, 120
 	// Dépôts, trames volatiles et créations par WebSocket de boîtes.
 	DepotSeconde, DepotRafale = 10, 30
-	// LuSeconde, LuRafale : acquittements par WebSocket de boîtes ; chacun est une transaction de
-	// messagerie.db (une seule connexion SQLite pour tous).
-	LuSeconde, LuRafale = 20, 600
+	// MessagesSeconde, MessagesRafale : dépôts par boîte, donc par conversation (anti-spam,
+	// décision du propriétaire du 16 décembre : 60 messages par minute).
+	MessagesSeconde, MessagesRafale = 1, 60
 	// ConnexionsAnonymes : WebSocket anonymes ouverts (boîtes, annuaire) sur le serveur, à part
 	// des places du salon ; ConnexionsAnonymesPer64, ConnexionsAnonymesPer48 : par connexion et par
 	// /48 (décision du propriétaire : 500 par adresse, bureaux, écoles). Places de
@@ -344,11 +303,6 @@ const (
 	ConnexionsAnonymes      = 10000
 	ConnexionsAnonymesPer64 = 500
 	ConnexionsAnonymesPer48 = 1500
-	// DepotOctetsPer64Jour, DepotOctetsPer48Jour : octets de trames déposés dans les boîtes par jour
-	// de Paris, par connexion et par /48 (bureaux, écoles : jusqu'à 500 connexions derrière une
-	// adresse), sous le budget de la messagerie (boites.PartMessagerie).
-	DepotOctetsPer64Jour = 256 << 20
-	DepotOctetsPer48Jour = 768 << 20
 )
 
 // seau : jetons restants à l'instant dernier ; zéro : plein.
@@ -386,20 +340,6 @@ func oublierPleins(m map[string]*seau, now time.Time, parSeconde, rafale float64
 			delete(m, k)
 		}
 	}
-}
-
-func (l *Limiter) allowSeauLocked(m map[string]*seau, ip netip.Addr, parSeconde, rafale float64) bool {
-	now := l.now()
-	l.rotateLocked(now)
-	k64, _ := l.keyLocked(ip)
-	return prendreSeau(m, k64).prendre(now, parSeconde, rafale)
-}
-
-// AllowCreerBoite : un POST /api/boxes depuis ip, compté à l'appel ; refus : réessayer dans 1 s.
-func (l *Limiter) AllowCreerBoite(ip netip.Addr) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.allowSeauLocked(l.creerBoite, ip, CreerBoiteSeconde, CreerBoiteRafale)
 }
 
 // AllowPoint : un point de reprise posé ou lu depuis ip, compté à l'appel sous les seaux de sa
@@ -442,30 +382,29 @@ func (l *Limiter) seauConnexion(parSeconde, rafale float64) func() bool {
 // par WebSocket (seauConnexion).
 func (l *Limiter) AllowDepot() func() bool { return l.seauConnexion(DepotSeconde, DepotRafale) }
 
-// AllowLu : autorisation des acquittements d'un WebSocket de boîtes (seauConnexion).
-func (l *Limiter) AllowLu() func() bool { return l.seauConnexion(LuSeconde, LuRafale) }
-
-// AllowDepotOctets : octets déposés du jour pour la connexion de ip (WebSocket de boîtes). La
-// fonction rendue prend n octets s'ils tiennent sous DepotOctetsPer64Jour et DepotOctetsPer48Jour
-// (un refus ne compte rien) ; rendre() les rend (dépôt refusé ensuite). Clés HMAC du jour de
-// l'appel : ip reste en mémoire, le temps du WebSocket.
-func (l *Limiter) AllowDepotOctets(ip netip.Addr) func(n int) (rendre func(), ok bool) {
-	return func(n int) (func(), bool) {
+// AllowMessage : un dépôt dans la boîte id, compté à l'appel sous son seau (MessagesSeconde,
+// MessagesRafale), quelle que soit la connexion ; rendre() le rend (dépôt refusé ensuite) et
+// oublie un seau redevenu plein (boîte inconnue : rien ne reste). Clé : l'identifiant de la
+// boîte, jamais une adresse.
+func (l *Limiter) AllowMessage(id [16]byte) (rendre func(), ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	l.rotateLocked(now)
+	k := string(id[:])
+	b := prendreSeau(l.messages, k)
+	if !b.prendre(now, MessagesSeconde, MessagesRafale) {
+		return nil, false
+	}
+	return func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		l.rotateLocked(l.now())
-		k64, k48 := l.keyLocked(ip)
-		m64, m48, x := l.depot64, l.depot48, int64(n)
-		if m64[k64]+x > DepotOctetsPer64Jour || m48[k48]+x > DepotOctetsPer48Jour {
-			return func() {}, false
+		if l.messages[k] != b {
+			return
 		}
-		m64[k64] += x
-		m48[k48] += x
-		return func() {
-			l.mu.Lock()
-			defer l.mu.Unlock()
-			m64[k64] -= x
-			m48[k48] -= x
-		}, true
-	}
+		b.jetons++
+		if b.plein(l.now(), MessagesSeconde, MessagesRafale) {
+			delete(l.messages, k)
+		}
+	}, true
 }
