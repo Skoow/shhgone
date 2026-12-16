@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -636,42 +637,58 @@ func TestUsageAuDemarrage(t *testing.T) {
 	}
 }
 
-// Messagerie (SHH_COMPTES=1) : trames et points gardés comptés au démarrage, et vus des partages
-// (ExtraUsed), avec ou sans salons.
-func TestUsedAtStartCompteMessagerie(t *testing.T) {
-	for _, salons := range []bool{false, true} {
-		cfg, svc := adminSetup(t)
-		cle := filepath.Join(t.TempDir(), "cle")
-		if err := os.WriteFile(cle, bytes.Repeat([]byte{9}, 32), 0o400); err != nil {
+// comptesMessagerie : cfg avec SHH_COMPTES=1, et une messagerie.db d'un démarrage précédent : une
+// boîte (rend son jeton d'écriture) de n trames et, si point, un point.
+func comptesMessagerie(t *testing.T, cfg *config.Config, n int, point bool) [32]byte {
+	t.Helper()
+	cle := filepath.Join(t.TempDir(), "cle")
+	if err := os.WriteFile(cle, bytes.Repeat([]byte{9}, 32), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax, cfg.Origin = true, cle, 10, origineTest
+	msg, err := boites.OuvrirBase(filepath.Join(cfg.DataDir, "messagerie.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer msg.Close()
+	b, err := boites.NewService(msg, func([]byte) error { return nil }, time.Now, 1<<40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := [32]byte(alea(32))
+	if _, err := b.Creer(e, [][32]byte{[32]byte(alea(32))}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n > 0 {
+		if _, err := b.Deposer(e, [16]byte{1}, slices.Repeat([][]byte{trame4()}, n)); err != nil {
 			t.Fatal(err)
 		}
-		cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax, cfg.Origin = true, cle, 10, origineTest
-		cfg.Salons, cfg.SalonsMax = salons, 200
-		// messagerie.db d'un démarrage précédent : une boîte, deux trames, un point.
-		msg, err := boites.OuvrirBase(filepath.Join(cfg.DataDir, "messagerie.db"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := boites.NewService(msg, func([]byte) error { return nil }, time.Now, 1<<40)
-		if err != nil {
-			t.Fatal(err)
-		}
-		e := [32]byte(alea(32))
-		tr := make([]byte, boites.TailleTrame)
-		copy(tr, "SHC4")
+	}
+	if point {
 		p := make([]byte, boites.TaillePoint)
 		copy(p, "SHP1")
 		p[11] = 1
-		if _, err := b.Creer(e, [][32]byte{[32]byte(alea(32))}, nil); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := b.Deposer(e, [16]byte{1}, [][]byte{tr, tr}); err != nil {
-			t.Fatal(err)
-		}
 		if err := b.PoserPoint(e, p); err != nil {
 			t.Fatal(err)
 		}
-		msg.Close()
+	}
+	return e
+}
+
+// trame4 : trame SHC4 non volatile.
+func trame4() []byte {
+	tr := make([]byte, boites.TailleTrame)
+	copy(tr, "SHC4")
+	return tr
+}
+
+// Messagerie (SHH_COMPTES=1) : trames et points gardés comptés au démarrage ; les partages voient
+// sa place réservée (ExtraUsed), avec ou sans salons.
+func TestUsedAtStartCompteMessagerie(t *testing.T) {
+	for _, salons := range []bool{false, true} {
+		cfg, svc := adminSetup(t)
+		cfg.Salons, cfg.SalonsMax = salons, 200
+		comptesMessagerie(t, &cfg, 2, true)
 		cpt, err := setupComptes(cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -680,12 +697,48 @@ func TestUsedAtStartCompteMessagerie(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		const want = 2*boites.TailleTrame + boites.TaillePoint
-		if u, err := usedAtStart(svc, m, cpt); err != nil || u != want {
+		if u, err := usedAtStart(svc, m, cpt); err != nil || u != 2*boites.TailleTrame+boites.TaillePoint {
 			t.Fatal("usage au démarrage :", salons, u, err)
 		}
-		if u := svc.ExtraUsed(); u != want {
+		if u := svc.ExtraUsed(); u != cfg.StorageMaxBytes/boites.PartMessagerie {
 			t.Fatal("ExtraUsed :", salons, u)
+		}
+		cpt.msg.Close()
+		cpt.db.Close()
+	}
+}
+
+// Les 20 % de la messagerie sont réservés même vides : un partage qui tient dans
+// SHH_STORAGE_MAX − budget passe, un octet de moins le refuse ; la messagerie dépose ensuite
+// toujours (partages et messagerie pleins ensemble ne dépassent jamais SHH_STORAGE_MAX).
+func TestMessagerieReserveeAuxPartages(t *testing.T) {
+	partage := share.TotalSize(1)
+	// Plus petit plafond dont la part hors messagerie tient le partage.
+	plafond := partage*boites.PartMessagerie/(boites.PartMessagerie-1) - boites.PartMessagerie
+	for plafond-plafond/boites.PartMessagerie < partage {
+		plafond++
+	}
+	for _, marge := range []int64{0, -1} {
+		cfg, svc := adminSetup(t)
+		e := comptesMessagerie(t, &cfg, 0, false)
+		cfg.StorageMaxBytes = plafond + marge
+		svc.StorageMax, svc.GratuitPart = cfg.StorageMaxBytes, 100
+		cpt, err := setupComptes(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := setupSalons(cfg, svc.DB, svc, limits.New(time.Now), nil, nil, cpt); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = svc.Create(share.CreateReq{ID: share.NewID(), Bucket: 1, AccessV: hash(alea(32)), ManageV: hash(alea(32))})
+		switch {
+		case marge == 0 && err != nil:
+			t.Fatal("partage dans SHH_STORAGE_MAX − budget refusé :", err)
+		case marge < 0 && !errors.Is(err, share.ErrFull):
+			t.Fatal("partage sur la place de la messagerie accepté :", err)
+		}
+		if _, err := cpt.boites.Deposer(e, [16]byte{2}, [][]byte{trame4()}); err != nil {
+			t.Fatal("messagerie refusée sous son budget :", err)
 		}
 		cpt.msg.Close()
 		cpt.db.Close()

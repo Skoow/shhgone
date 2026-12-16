@@ -102,6 +102,11 @@ func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.T
 // Octets : octets de trames et de points gardés (SHH_STORAGE_MAX).
 func (s *Service) Octets() int64 { return s.octets.Load() }
 
+// Place : octets tenus pour la messagerie sous SHH_STORAGE_MAX, vus des partages et des salons :
+// son budget entier, même vide (sinon les partages prendraient la place qu'elle peut encore
+// remplir), ou ses octets s'ils le dépassent (budget abaissé depuis le dernier démarrage).
+func (s *Service) Place() int64 { return max(s.budget, s.octets.Load()) }
+
 // reserver : n octets de plus s'ils tiennent dans le budget.
 func (s *Service) reserver(n int64) bool {
 	if s.octets.Add(n) > s.budget {

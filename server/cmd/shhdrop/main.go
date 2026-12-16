@@ -272,17 +272,17 @@ const dirSalons, dirSalonPieces = "salons", "salon-pieces"
 const salonWait = 5 * time.Second
 
 // setupSalons : sans SHH_SALONS=1, rien (nil : aucune route, aucun dossier créé ; ExtraUsed des
-// partages : la messagerie seule, ou non câblé sans elle). Sinon le gestionnaire du salon, dossiers en 0700, purge au démarrage
+// partages : la place réservée de la messagerie seule, ou non câblé sans elle). Sinon le gestionnaire du salon, dossiers en 0700, purge au démarrage
 // faite (avant l'écoute), et l'usage du salon ajouté à celui des partages (ExtraUsed). Le
 // gestionnaire voit les partages par UsedShares, qui n'inclut jamais ExtraUsed : aucun double
 // compte. cpt (SHH_COMPTES=1, sinon nil) : le gestionnaire lit le palier d'un compte dans
-// cpt.svc, créé ensuite par brancherComptes (avant l'écoute), et les octets de la messagerie
-// sont vus des deux côtés.
+// cpt.svc, créé ensuite par brancherComptes (avant l'écoute), et la place réservée de la
+// messagerie (son budget) est vue des deux côtés.
 func setupSalons(cfg config.Config, db *sql.DB, svc *share.Service, lim *limits.Limiter, gate *blob.Gate,
 	vidage *store.Vidage, cpt *comptes) (*salon.Manager, error) {
 	if !cfg.Salons {
 		if cpt != nil {
-			svc.ExtraUsed = cpt.boites.Octets
+			svc.ExtraUsed = cpt.boites.Place
 		}
 		return nil, nil
 	}
@@ -300,11 +300,11 @@ func setupSalons(cfg config.Config, db *sql.DB, svc *share.Service, lim *limits.
 		}
 		cleReprise = &k
 	}
-	// Messagerie (SHH_COMPTES=1) : vue par les salons avec les partages, et par les partages avec
-	// les salons.
+	// Messagerie (SHH_COMPTES=1) : sa place réservée (boites.Service.Place) vue par les salons avec
+	// les partages, et par les partages avec les salons.
 	messagerie := func() int64 { return 0 }
 	if cpt != nil {
-		messagerie = cpt.boites.Octets
+		messagerie = cpt.boites.Place
 	}
 	partages := func() (int64, error) {
 		u, err := svc.UsedShares()

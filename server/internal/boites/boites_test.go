@@ -928,7 +928,8 @@ func TestBudgetLibereApresEffacement(t *testing.T) {
 	}
 }
 
-// Octets lus dans messagerie.db au démarrage du service.
+// Octets lus dans messagerie.db au démarrage du service ; place réservée : le budget, ou les octets
+// s'ils le dépassent.
 func TestOctetsAuDemarrage(t *testing.T) {
 	b := nouveauBanc(t)
 	e, _ := b.boite(t, alea32())
@@ -937,8 +938,12 @@ func TestOctetsAuDemarrage(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.boite(t, alea32())
-	if o := b.service(t, 1).Octets(); o != 3*TailleTrame+TaillePoint {
-		t.Fatal(o)
+	s := b.service(t, 1)
+	if o := s.Octets(); o != 3*TailleTrame+TaillePoint || s.Place() != o {
+		t.Fatal(o, s.Place())
+	}
+	if p := b.s.Place(); p != 1<<40 {
+		t.Fatal("place réservée :", p)
 	}
 }
 
