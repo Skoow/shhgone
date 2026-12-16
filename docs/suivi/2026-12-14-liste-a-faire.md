@@ -410,3 +410,9 @@ ou les utilisateurs contre le spam.
   sortie).
 - **Audit indépendant** : fait par Claude une fois toute l'app finie, en une ou plusieurs passes complètes.
 - **Tickets TLS** (reprise de session de Caddy) : gardés ; la limite est écrite au §11 (règle « juste milieu »).
+- **Suppression du compte** : supprimé du serveur **tout de suite, sans retour en arrière**. Si une copie de secours
+  plus ancienne doit être remise après une panne, **un script fait le ménage avant la remise en ligne** : tout compte
+  supprimé depuis la date de la copie est effacé de la copie restaurée. La liste des comptes supprimés (empreintes
+  seulement, jamais de pseudo en clair) doit survivre à la panne : elle part avec chaque suppression vers le stockage
+  des sauvegardes, en écriture seule, et vit 30 jours comme les copies. L'écran dit : « Supprimé tout de suite, sans
+  retour possible. » (au lieu de « copies de sauvegarde, jusqu'à 7 jours »).
