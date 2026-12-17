@@ -492,3 +492,12 @@ Pour les apps iOS et Android seulement (le site ne le fait pas : un code à 4 ch
   autorité (art. 434-15-2 et 434-4 du Code pénal). On ne promet pas que l'effacement passe inaperçu : le compte existe
   toujours et quelqu'un qui connaît Shhgone sait que ce code existe.
 - Le code de détresse prend le même temps et la même animation que le bon code.
+- **Compléments du 17 décembre** :
+  - Le « i » du réglage rappelle le geste d'urgence du téléphone (iPhone : 5 appuis sur le bouton latéral ; Android :
+    « Verrouillage ») qui coupe Face ID ou l'empreinte et rend le code obligatoire.
+  - **Effacement à distance** : se connecter sur le site ferme la session du téléphone (un seul appareil par compte) ;
+    à sa prochaine connexion, le téléphone efface ses conversations, appels et fichiers. Le compte reste.
+  - **Tout est effacé** (pas de variante « cacher seulement les conversations secrètes ») : le plus simple et le plus
+    logique, sans détails à expliquer publiquement.
+  - **L'effacement quitte les groupes et les conversations** : les autres voient que la personne est partie, ce qui
+    alerte ses amis qu'il s'est passé quelque chose. Hors ligne, le départ est envoyé à la prochaine connexion.
