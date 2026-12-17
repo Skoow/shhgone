@@ -63,8 +63,9 @@ async function deconnecter(page: Page, url: string) {
   await expect(page.getByRole("banner").getByRole("link", { name: "Se connecter" })).toBeVisible();
   // Depuis la page Compte ou le menu : la page de connexion (la session est révoquée avant).
   await expect(page.getByRole("heading", { level: 1, name: "Se connecter" })).toBeVisible({ timeout: 30_000 });
-  // Retour à l'accueil : la suite ouvre une autre page du compte depuis un écran neuf.
-  await aller(page, url, "");
+  // Retour à un écran de l'app (l'accueil est une page à part : y aller rechargerait et fermerait
+  // la session de la démo) ; la suite ouvre une autre page du compte depuis un écran neuf.
+  await aller(page, url, "send");
 }
 
 test.describe("compte de la démo", () => {
@@ -100,7 +101,8 @@ test.describe("compte de la démo", () => {
   });
 
   test("clé de récupération (aucune passkey sur cet « appareil »), puis suppression du compte par un geste", async ({ page, demo }) => {
-    await page.goto(demo.url);
+    // Un écran de l'app (l'accueil, page à part, n'a pas le routeur de l'app).
+    await page.goto(demo.url + "send");
     const cle = await inscrire(page, demo.url);
     await deconnecter(page, demo.url);
     await aller(page, demo.url, "account/recovery");
