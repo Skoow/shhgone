@@ -196,8 +196,10 @@
     font-size: 1.0625rem;
     line-height: 1.55;
   }
+  /* En em, pas en ch : le « 0 » du repli est plus large que celui de Mona Sans, 30ch y donnait
+     une colonne 6 % plus étroite (380 px contre 406), une ligne de plus avant l'arrivée de la police. */
   .lede {
-    max-width: 30ch;
+    max-width: 18.5em;
     color: var(--text);
     font-size: 1.375rem;
     line-height: 1.45;
