@@ -189,11 +189,12 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     expect(["rgb(108, 182, 255)", "rgb(29, 99, 184)"]).toContain(bleu.vu);
     expect(bleu.vu).toBe(bleu.attendu);
     // Présence (Paramètres du salon, 9 décembre) : la photo de B (déchiffrée, adresse blob:) et sa
-    // pastille verte, chez A ; « en ligne » en texte ; « 1 en ligne » sous le nom du salon.
-    await expect(page.locator("[data-salon-etat]")).toContainText(/\d\s*en ligne/u);
+    // pastille verte, chez A ; « en ligne » en texte ; sous le nom du salon, peu de monde en ligne :
+    // les pseudos (« B en ligne ») ; plus de 3 autres : le nombre.
+    await expect(page.locator("[data-salon-etat] [data-en-ligne-texte]")).toHaveText(`${pseudoB} en ligne`);
     await expect(pageB.locator("[data-salon-accueil]")).toBeVisible(); // téléphone aussi (8 décembre)
     await expect(pageB.locator("[data-salon-accueil]")).toContainText("Retour");
-    await option(pageB, "Paramètres de la discussion");
+    await option(pageB, "Membres");
     await expect(pageB.locator("#salon-params [data-membres] li").filter({ hasText: pseudoA }).locator("[data-couronne]")).toHaveCount(1); // couronne du créateur
     await pageB.keyboard.press("Escape");
     await option(page, "Paramètres de la discussion");
@@ -210,10 +211,10 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await zone(pageB).getByRole("button", { name: "Envoyer", exact: true }).click();
     await expect(bulle(page, t2b).locator(".modifie")).toHaveText("modifié", { timeout: 30_000 });
     expect(await bulle(page, t2b).locator(".meta > :not(.minuteur, .sep-m)").evaluateAll((els) => els.map((e) => (e.tagName === "TIME" ? "time" : e.className.split(" ")[0])))).toEqual(["modifie", "time"]);
-    // Décompte de l'effacement (règle par défaut : 5 min après lecture) : petit sablier dans la
-    // ligne du bas, avant l'heure (cartes de message du 6 décembre ; plus « en haut de la bulle »).
-    await expect(bulle(page, t2b).locator(".meta [data-decompte]")).toBeVisible({ timeout: 30_000 });
-    await expect(bulle(page, t2b).locator("[data-decompte]")).toContainText(/\d\s(min|s)/u);
+    // Décompte de l'effacement (règle par défaut : 5 min après lecture) : un fil au pied de la bulle
+    // (12 décembre), le temps en texte pour les lecteurs d'écran.
+    await expect(bulle(page, t2b).locator(".bulle > [data-decompte]")).toBeVisible({ timeout: 30_000 });
+    await expect(bulle(page, t2b).locator("[data-decompte] + .sr-only")).toContainText(/\d\s(min|s)/u);
     const t3 = `Je garde une place près de l'allée ${r}`;
     await envoyer(page, t3);
     await expect(bulle(pageB, t3)).toBeVisible({ timeout: 30_000 });
@@ -275,18 +276,20 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await page.keyboard.press("Escape");
     await expect(panneau).toHaveCount(0);
     await expect(params).toBeFocused();
-    await option(pageB, "Paramètres de la discussion");
-    const feuille = pageB.getByRole("dialog", { name: "Paramètres de la discussion" });
+    // Participant : « Membres » (règle d'effacement comprise, ouverte à tous).
+    await option(pageB, "Membres");
+    const feuille = pageB.getByRole("dialog", { name: "Membres" });
     await expect(feuille).toBeVisible();
     await fini(pageB);
     const bf = (await feuille.boundingBox())!;
     expect(Math.round(bf.y + bf.height)).toBe(844);
     await photo(pageB, "salon2-parametres-tel");
-    // Règle d'effacement à 1 min (depuis la feuille), puis un message qui s'efface pour de bon.
-    await feuille.getByRole("radio", { name: "1 min après lecture" }).click();
+    // Règle d'effacement « Dès lu » (depuis la feuille ; plus de « 1 min » depuis le 12 décembre),
+    // puis un message qui s'efface pour de bon.
+    await feuille.getByRole("radio", { name: "Dès lu" }).click();
     await pageB.keyboard.press("Escape");
-    await expect(fil(page).getByText(`${pseudoB} a réglé l'effacement des messages`)).toBeVisible({ timeout: 30_000 });
-    const t4 = `Ce message part dans une minute ${r}`;
+    await expect(fil(page).getByText(`${pseudoB} a réglé l'effacement après lecture\u202f: Dès lu`)).toBeVisible({ timeout: 30_000 });
+    const t4 = `Ce message part dès qu'il est lu ${r}`;
     await envoyer(pageB, t4);
     await expect(bulle(page, t4)).toBeVisible({ timeout: 30_000 });
     // Lu chez A (« vu » après 1 s à l'écran) : la photo au-dessus a pu grandir après le défilement.
@@ -309,7 +312,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
       await bouton(pageC, "Entrer dans la discussion").click();
       await expect(fil(pageC)).toBeVisible();
       await option(page, "Paramètres de la discussion");
-      await option(pageB, "Paramètres de la discussion");
+      await option(pageB, "Membres");
       const presC = page.locator("#salon-params [data-membres] li").filter({ hasText: pseudoC });
       await expect(presC.locator(".point.en")).toHaveCount(1, { timeout: 30_000 });
       await ctxC.close();
