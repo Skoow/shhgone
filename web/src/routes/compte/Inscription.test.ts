@@ -215,17 +215,18 @@ describe("inscription par passkey", () => {
     expect(texte()).toContain("Compte créé.");
     expect(texte()).not.toMatch(/Rester connecté|sur cette page seulement/);
     // Écran final (D42-65) : sans barre d'étapes, centré ; connecté sur cet appareil ;
-    // « Continuer » mène à l'accueil.
+    // « Continuer » mène à la page d'envoi.
     expect(document.querySelector("[data-etapes]")).toBeNull();
     expect(document.querySelector("[data-fin-inscription]")).not.toBeNull();
     expect(document.querySelector("[data-session-note]")!.textContent).toBe("Vous êtes connecté sur cet appareil.");
-    // « Continuer » : l'accueil (apresConnexion(null, "/"), router.test.ts) ; boutons de la carte de message commune (.act).
+    // « Continuer » : la page d'envoi (apresConnexion(null, "/send"), router.test.ts) ; boutons de la carte de message commune (.act).
     expect(document.querySelector("[data-fin-inscription] .act")!.textContent).toContain("Continuer");
   });
 
   // Demande du propriétaire (8 décembre) : « Compte créé » part seul après 2 s vers la même suite
-  // que « Continuer » (ici l'accueil), sauf geste attendu ou note à lire.
-  it("« Compte créé » : départ seul après 2 s vers l'accueil", async () => {
+  // que « Continuer » (ici la page d'envoi, écran de l'application : l'accueil rechargerait la page
+  // et poserait le verrou juste après la passkey), sauf geste attendu ou note à lire.
+  it("« Compte créé » : départ seul après 2 s vers la page d'envoi", async () => {
     await jusquALaCle();
     await noterCle();
     saisir(LG, "CD34");
@@ -233,7 +234,7 @@ describe("inscription par passkey", () => {
     expect(texte()).toContain("Compte créé.");
     await new Promise((r) => setTimeout(r, 1500));
     expect(N.navigate).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(N.navigate).toHaveBeenCalledWith("/", { replace: true }), { timeout: 2000 });
+    await vi.waitFor(() => expect(N.navigate).toHaveBeenCalledWith("/send", { replace: true }), { timeout: 2000 });
     expect(N.navigate).toHaveBeenCalledTimes(1);
   });
 

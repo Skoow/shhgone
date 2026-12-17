@@ -214,12 +214,15 @@
     finDecidee = true;
   }
 
-  /** « Continuer » : l'accueil, ou la suite demandée (achat d'une offre, création d'un salon). */
+  /**
+   * « Continuer » : la page d'envoi (écran de l'application : l'accueil, page à part, rechargerait
+   * et verrouillerait), ou la suite demandée (achat d'une offre, création d'un salon).
+   */
   let parti = false;
   function continuer() {
     if (parti) return;
     parti = true;
-    navigate(apresConnexion(apres, pagePrecedente() ?? "/"), { replace: true });
+    navigate(apresConnexion(apres, pagePrecedente() ?? "/send"), { replace: true });
   }
   // « Compte créé » ne retient pas (demande du propriétaire, 8 décembre) : départ seul après 2 s
   // vers la même suite que « Continuer », sauf si l'écran attend un geste (« Ajouter mon
@@ -277,7 +280,7 @@
 
 {#if etape === "fini"}
   <!-- Écran final (2 décembre, D42-65) : sans barre d'étapes, centré dans la page ; la session
-       est gardée sur l'appareil ; « Continuer » mène à l'accueil (ou reprend l'achat d'une offre
+       est gardée sur l'appareil ; « Continuer » mène à la page d'envoi (ou reprend l'achat d'une offre
        choisie, ou la création d'un salon). -->
   <div class="centre" data-fin-inscription>
     <!-- Carte de message commune (4 décembre, point 24) ; annoncée par terminer(). -->
