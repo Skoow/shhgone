@@ -240,7 +240,10 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
    */
   shhServer: [{}, { option: true }],
   shh: async ({ page, shhServer }, use) => {
-    const server = await startServer({ binary: shhServer.binary, comptes: shhServer.comptes, paiement: shhServer.paiement, env: { SHH_STATIC_DIR: DIST, ...shhServer.env } });
+    // 30 s : dans la CI, sous la charge des navigateurs, deux démarrages ont dépassé 10 s (job
+    // appels, 17 décembre 2026 ; le serveur fait ≈ 100 fsync en démarrant). Un serveur qui
+    // s'arrête échoue toujours aussitôt.
+    const server = await startServer({ binary: shhServer.binary, comptes: shhServer.comptes, paiement: shhServer.paiement, env: { SHH_STATIC_DIR: DIST, ...shhServer.env }, timeoutMs: 30_000 });
     // Compte activé : le site est ouvert sur http://localhost:<port> (SHH_ORIGIN du serveur de
     // test) : c'est le rp.id des passkeys, et les navigateurs refusent une adresse IP comme rp.id.
     const origin = shhServer.comptes ? server.origin.replace("//127.0.0.1:", "//localhost:") : server.origin;
