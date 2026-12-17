@@ -74,7 +74,7 @@ jobs:
             { echo "le commit $(git rev-parse HEAD) n'est pas dans main : aucune Release" >&2; exit 1; }
           echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
       # Pas de cache npm : ce job produit ce qui est signé (même règle que pages.yml).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: web/.node-version
           package-manager-cache: false
