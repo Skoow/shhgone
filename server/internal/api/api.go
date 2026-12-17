@@ -259,7 +259,7 @@ type server struct {
 	watchSlots  *limits.Slots // surveillances tenues des destinataires (GET /api/shares/watch)
 	manageSlots *limits.Slots // surveillances tenues de « Mes partages » (POST /api/manage/watch)
 	wsSlots     *limits.Slots // WebSocket du salon ouverts
-	// connexionsAnonymes : WebSocket anonymes ouverts (boîtes, annuaire), à part des places du
+	// connexionsAnonymes : WebSocket anonymes ouverts (boîtes), à part des places du
 	// salon.
 	connexionsAnonymes *limits.Slots
 	// salons : gestionnaire du salon (nil : salon désactivé), pour validSegmentToken.

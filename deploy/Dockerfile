@@ -16,7 +16,7 @@
 # correctif de sécurité GO-2026-7052 : relevée le 11 décembre 2026, identique sur les deux). À chaque montée de version :
 # changer l'étiquette ET l'empreinte, ensemble. La version de Go doit rester celle de
 # « toolchain » dans server/go.mod (GOTOOLCHAIN=local : sinon le build échoue, il ne
-# télécharge rien). Node : version exacte, ≥ 22.2.0 (web/package.json), majeure de la CI.
+# télécharge rien). Node : version exacte, celle de web/.node-version (26.13.1, la CI ; engines de web/package.json).
 # Rust : la version de engine/rust-toolchain.toml (relevée le 11 novembre 2026).
 #
 # Reproductibilité (spec §28.1, §28.7) : -trimpath, -buildvcs=false, identifiant de build

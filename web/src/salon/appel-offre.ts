@@ -19,14 +19,13 @@ export type SondeAppel = () => Promise<{ gratuit: boolean; ttlS: number }>;
 
 const refus = (e: unknown, ...statuts: number[]) => e instanceof SalonError && statuts.includes(e.status);
 
-/** Refus du serveur traduits pour appel.ts : attente ou fin proche de l'appel gratuit, trop de demandes ; le reste tel quel. */
+/** Refus du serveur traduits pour appel.ts : attente ou fin proche de l'appel gratuit, trop de requêtes ; le reste tel quel. */
 export function erreurAppel(e: unknown): unknown {
   if (!(e instanceof SalonError) || e.status !== 429) return e;
   const s = Math.max(1, e.retryS ?? 60);
   if (e.code === "appel_attente") return new AttenteAppel(s, false);
   if (e.code === "appel_se_termine") return new AttenteAppel(s, true);
-  if (e.code === "limit") return new TropDAppels(s);
-  if (e.code === "rate") return new TropDAppels(s, true); // limite générale des requêtes (7 décembre)
+  if (e.code === "rate") return new TropDAppels(s);
   return e;
 }
 

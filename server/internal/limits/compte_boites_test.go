@@ -106,7 +106,7 @@ func TestDepotsParConnexion(t *testing.T) {
 	}
 }
 
-// Connexions anonymes (boîtes, annuaire) : 500 par /64, et par /48 la part équitable de 10 000
+// Connexions anonymes (boîtes) : 500 par /64, et par /48 la part équitable de 10 000
 // places (1 250, sous les 1 500 voulus), à part des places du salon.
 func TestConnexionsAnonymesPlaces(t *testing.T) {
 	s := NewFairSlots(ConnexionsAnonymes, ConnexionsAnonymesPer64, ConnexionsAnonymesPer48)

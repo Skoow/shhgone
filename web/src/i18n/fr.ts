@@ -1728,7 +1728,6 @@ export const fr = {
   "salon.appel.note": "Chiffré de bout en bout. Le son et l'image passent par notre relais\u202f: les autres participants ne voient pas votre adresse IP.",
   "salon.appel.err.micro": "Micro ou caméra refusés. Autorisez-les dans votre navigateur, puis réessayez.",
   "salon.appel.err.relais": "Appel indisponible pour l'instant. Réessayez dans un moment.",
-  "salon.appel.err.limite": "Trop d'appels en peu de temps. Réessayez dans {duree}.",
   "salon.appel.err.finit": "Cet appel gratuit se termine dans quelques secondes\u202f: impossible de le rejoindre.",
   "salon.appel.err.seul": "Vous étiez seul dans l'appel depuis une minute\u202f: il s'est terminé.",
   "salon.appel.seul.fin": "Seul dans l'appel\u202f: il se terminera dans {duree}.",

@@ -86,7 +86,7 @@ func origineWS(r *http.Request, origin string) string {
 	return origineHote(origin)
 }
 
-// origineAnonyme : Origin des WebSocket anonymes (boîtes, annuaire). Absente : acceptée (apps, qui
+// origineAnonyme : Origin du WebSocket anonyme des boîtes. Absente : acceptée (apps, qui
 // n'en envoient pas) ; présente une seule fois et égale à origin octet pour octet : acceptée ;
 // autrement (autre site, en double) : refusée (403 forbidden). hote : l'hôte de l'origine publique
 // (origineHote), pour Accept.

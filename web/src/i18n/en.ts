@@ -1716,7 +1716,6 @@ export const en = {
   "salon.appel.note": "End-to-end encrypted. Audio and video go through our relay: other participants do not see your IP address.",
   "salon.appel.err.micro": "Microphone or camera blocked. Allow them in your browser, then try again.",
   "salon.appel.err.relais": "Calls are unavailable right now. Try again in a moment.",
-  "salon.appel.err.limite": "Too many calls in a short time. Try again in {duree}.",
   "salon.appel.err.finit": "This free call ends in a few seconds: you can't join it.",
   "salon.appel.err.seul": "You were alone in the call for a minute, so it ended.",
   "salon.appel.seul.fin": "Alone in the call: it will end in {duree}.",

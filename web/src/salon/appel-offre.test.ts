@@ -108,11 +108,11 @@ describe("droitAppel : payant, jeton d'appel, puis sonde gratuite", () => {
     expect((f as AttenteAppel).finit).toBe(true);
   });
 
-  it("trop de demandes : TropDAppels avec la durée ; autre erreur telle quelle, sans jeton", async () => {
+  it("trop de requêtes : TropDAppels avec la durée ; autre erreur telle quelle, sans jeton", async () => {
     let pris = 0;
     const e = await droitAppel(
       async () => {
-        throw new SalonError(429, "limit", undefined, 3600);
+        throw new SalonError(429, "rate", undefined, 3600);
       },
       async () => ({ gratuit: true, ttlS: 120 }),
       async () => (pris++, jeton("J")),

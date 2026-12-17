@@ -292,7 +292,7 @@ const (
 	// MessagesSeconde, MessagesRafale : dépôts par boîte, donc par conversation (anti-spam,
 	// décision du propriétaire du 16 décembre : 60 messages par minute).
 	MessagesSeconde, MessagesRafale = 1, 60
-	// ConnexionsAnonymes : WebSocket anonymes ouverts (boîtes, annuaire) sur le serveur, à part
+	// ConnexionsAnonymes : WebSocket anonymes ouverts (boîtes) sur le serveur, à part
 	// des places du salon ; ConnexionsAnonymesPer64, ConnexionsAnonymesPer48 : par connexion et par
 	// /48 (décision du propriétaire : 500 par adresse, bureaux, écoles). Places de
 	// NewFairSlots : par /48, ramené à la part équitable (ConnexionsAnonymes / FairShare = 1 250).

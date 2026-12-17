@@ -144,16 +144,10 @@ export class AttenteAppel extends Error {
   }
 }
 
-/**
- * Trop de demandes d'appel en peu de temps (60 par heure) : réessayer dans `secondes` (APPELS-12).
- * `debit` : refus de la limite générale des requêtes de la connexion (429 « rate », 7 décembre).
- */
+/** Limite générale des requêtes de la connexion (429 « rate », 7 décembre) : réessayer dans `secondes`. */
 export class TropDAppels extends Error {
-  constructor(
-    readonly secondes: number,
-    readonly debit = false,
-  ) {
-    super("limit");
+  constructor(readonly secondes: number) {
+    super("rate");
   }
 }
 
@@ -175,11 +169,11 @@ export type Energie = { e: number; d: number };
  * « perdu » : le micro s'est arrêté en cours d'appel (débranché, autorisation retirée) ;
  * « gratuit » : l'appel gratuit a atteint sa durée (2 min) ; « attente » : appel gratuit refusé
  * pendant l'attente (`rappel` dit quand) ; « finit » : l'appel gratuit en cours se termine dans
- * quelques secondes (APPELS-3) ; « limite » : trop de demandes (`rappelLimite`) ; « debit » : trop
- * de requêtes depuis la connexion (`rappelLimite`) ; « seul » :
+ * quelques secondes (APPELS-3) ; « debit » : trop de requêtes depuis la connexion (`rappelLimite`) ;
+ * « seul » :
  * raccroché après une minute seul (n° 29).
  */
-export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente" | "finit" | "limite" | "debit" | "seul";
+export type ErreurAppel = "micro" | "relais" | "complet" | "perdu" | "duree" | "gratuit" | "attente" | "finit" | "debit" | "seul";
 /** Départ récent d'un participant, montré quelques secondes (APPELS-10) : `gratuit` si son appel gratuit est fini. */
 export type Depart = { siege: number; gratuit: boolean };
 /**
@@ -308,7 +302,7 @@ export class Appel {
   finGratuite: number | null = null;
   /** Prochain appel gratuit possible à cette heure (horloge des dépendances) ; null : pas d'attente connue. */
   rappel: number | null = null;
-  /** Trop de demandes : réessayer à cette heure (horloge des dépendances ; APPELS-12). */
+  /** Trop de requêtes depuis la connexion : réessayer à cette heure (horloge des dépendances). */
   rappelLimite: number | null = null;
   /** Plafond du jour des salons avec appels atteint (n° 30) : jusqu'à cette heure ; null sinon. */
   limiteJour: number | null = null;
@@ -470,13 +464,13 @@ export class Appel {
     this.#d.change();
   }
 
-  /** Refus du droit d'appel : attente des appels gratuits, fin proche, trop de demandes, relais. */
+  /** Refus du droit d'appel : attente des appels gratuits, fin proche, trop de requêtes, relais. */
   #refus(e: unknown): void {
     if (e instanceof AttenteAppel) {
       this.erreur = e.finit ? "finit" : "attente";
       this.rappel = this.#d.maintenant() + e.secondes * 1000;
     } else if (e instanceof TropDAppels) {
-      this.erreur = e.debit ? "debit" : "limite";
+      this.erreur = "debit";
       this.rappelLimite = this.#d.maintenant() + e.secondes * 1000;
     } else this.erreur = "relais";
   }
