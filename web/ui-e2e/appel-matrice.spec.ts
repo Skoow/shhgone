@@ -435,13 +435,10 @@ async function appeler(p: Page, q: Page, video: boolean, exclus: string): Promis
   const choix = p.getByRole("dialog", { name: "Qui appeler ?" });
   await expect(choix.or(appel(p))).toBeVisible({ timeout: 30_000 });
   if (await choix.isVisible()) {
-    // La feuille s'ouvre en glissant, et sa liste peut se redessiner (présences) : décocher
-    // jusqu'à ce que la case reste décochée.
+    // La liste se redessine à chaque présence : la case décochée doit le rester.
     const cb = choix.getByRole("checkbox", { name: exclus, exact: true });
-    await expect(async () => {
-      await cb.uncheck({ timeout: 5_000 });
-      await expect(cb).not.toBeChecked({ timeout: 1_000 });
-    }).toPass({ timeout: 30_000 });
+    await cb.uncheck();
+    await expect(cb).not.toBeChecked();
     await choix.getByRole("button", { name: "Appeler", exact: true }).click();
   }
   await expect(appel(p)).toBeVisible({ timeout: 30_000 });

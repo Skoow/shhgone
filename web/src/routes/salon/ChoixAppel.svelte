@@ -5,6 +5,7 @@
   // le serveur ne sait pas qui appelle qui. Pas plus de cases cochées que de places restantes
   // dans l'appel (6 au plus, l'appelant compris ; décision du propriétaire du 6 décembre,
   // campagne d'essais n° 28, APPELS-8).
+  import { untrack } from "svelte";
   import { t } from "../../i18n/i18n.svelte";
   import * as S from "../../salon/salon.svelte";
   import { APPEL_MAX } from "../../salon/appel";
@@ -25,27 +26,30 @@
 
   const conv = S.conversation()!;
   let coches = $state(new Set<number>());
-  // À chaque ouverture : tout le monde coché (le cas le plus courant), dans la limite des places.
+  // À chaque ouverture seulement : tout le monde coché (le cas le plus courant), dans la limite des
+  // places. La liste se redessine à chaque présence : une case décochée le reste.
   $effect(() => {
-    if (open) coches = new Set(sieges.slice(0, Math.max(0, places)));
+    if (open) untrack(() => (coches = new Set(sieges.slice(0, Math.max(0, places)))));
   });
-  const tous = $derived(sieges.length > 0 && sieges.every((s) => coches.has(s)));
+  // Qui est parti pendant le choix n'est plus compté.
+  const choisis = $derived(sieges.filter((s) => coches.has(s)));
+  const tous = $derived(sieges.length > 0 && choisis.length === sieges.length);
   // « Tout le monde » seulement si tout le monde tient dans l'appel.
   const tousPossible = $derived(sieges.length > 1 && sieges.length <= places);
-  const plein = $derived(coches.size >= places);
+  const plein = $derived(choisis.length >= places);
 
   function nom(s: number): string {
     const n = conv.nom(s);
     return n.pseudo ?? t("salon.room.participant", { n: n.numero });
   }
   function basculer(s: number): void {
-    const c = new Set(coches);
+    const c = new Set(choisis);
     if (c.has(s)) c.delete(s);
     else if (c.size < places) c.add(s);
     coches = c;
   }
   function appeler(): void {
-    const pour = sieges.filter((s) => coches.has(s)).slice(0, Math.max(0, places));
+    const pour = choisis.slice(0, Math.max(0, places));
     if (pour.length === 0) return;
     open = false;
     onchoix(pour);
@@ -80,12 +84,12 @@
         {/each}
       </ul>
       {#if !ajouter}<p class="note info-note">{t("salon.appel.choix.hors")}</p>{/if}
-      {#if coches.size === 0}<p class="note" role="status">{t("salon.appel.choix.aucun")}</p>{/if}
+      {#if choisis.length === 0}<p class="note" role="status">{t("salon.appel.choix.aucun")}</p>{/if}
       <div class="actions">
         <Button variant="secondary" onpress={() => {
             open = false;
           }}>{t("salon.appel.choix.annuler")}</Button>
-        <Button disabled={coches.size === 0} onpress={appeler}>{t("salon.appel.choix.appeler")}</Button>
+        <Button disabled={choisis.length === 0} onpress={appeler}>{t("salon.appel.choix.appeler")}</Button>
       </div>
     </div>
   {/if}
