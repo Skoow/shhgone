@@ -1,10 +1,10 @@
 <script lang="ts">
   // Colonne « Salons » de l'écran de messagerie (conception du 9 décembre, §1), sur le modèle d'une
   // messagerie connue (disposition et usages seulement ; ni son logo ni ses couleurs) : en tête
-  // « Salons », « + » (nouveau salon), la recherche et les filtres « Tous · Non lus · Créés par
-  // moi » ; la liste des salons ; en pied de colonne (ordinateur), ma pastille, mon pseudo, le logo
-  // (retour au site) et ⚙. Une ligne : pastille du salon, nom, couronne si je l'ai créé, aperçu du
-  // dernier message, heure ou « hier », pastille du nombre de non-lus. Tri : le plus récemment
+  // « Salons », « + » (nouveau salon) et la recherche, sans filtres ; la liste des salons ; en
+  // pied de colonne (ordinateur), ma pastille, mon pseudo, le logo (retour au site) et ⚙. Une
+  // ligne : pastille du salon, nom, couronne si je l'ai créé, aperçu du dernier message, heure ou
+  // « hier », pastille du nombre de non-lus. Tri : le plus récemment
   // actif d'abord (liste de conversations, pas un menu : pas d'ordre alphabétique). L'aperçu et les
   // non-lus ne viennent que de messages déjà déchiffrés sur l'appareil (ouvert.svelte.ts).
   // Données de la liste : celles de l'ancienne page « Salons » (storage/partages.svelte.ts), avec
@@ -320,16 +320,6 @@
     color: var(--text);
     font: inherit;
     outline: none;
-  }
-  /* « Tous · Non lus · Créés par moi » sur une seule ligne (conception de la messagerie, §1) :
-     toute la largeur de la colonne, libellés jamais coupés en deux lignes. */
-  .filtres :global(.seg) {
-    width: 100%;
-    box-sizing: border-box;
-  }
-  .filtres :global(.face) {
-    padding: 0 var(--sp-2);
-    white-space: nowrap;
   }
   .defile {
     flex: 1;
