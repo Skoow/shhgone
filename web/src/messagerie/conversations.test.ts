@@ -1334,7 +1334,8 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     srv.boites.boites.delete(x);
     const n = lectures(srv);
     for (let i = 0; i < 6 && !b.etat.conversations.get(x)!.perdue; i++) await vi.advanceTimersByTimeAsync(HEURE);
-    expect(gardee(b, a).perdue).toBe(true);
+    // Lectures et état chiffrés par WebCrypto (vraies tâches, hors de l'horloge simulée) : attendus.
+    await attendre(() => expect(gardee(b, a).perdue).toBe(true));
     expect(lectures(srv) - n).toBe(INCONNUE_MAX);
   });
 
