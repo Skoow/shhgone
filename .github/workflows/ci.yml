@@ -156,6 +156,8 @@ jobs:
       - run: cd web && npx playwright install --with-deps chromium webkit
         # Miroir apt bloqué : échec rapide plutôt qu'une attente de plusieurs heures.
         timeout-minutes: 15
+      # SONDE TEMPORAIRE (diagnostic WebKit) : gdb pour les piles d'une page bloquée.
+      - run: sudo apt-get install -y gdb
       # Le filtre passe par l'environnement, jamais par le texte du script (pas d'injection).
       - run: |
           if [ -n "$UI_FILTRE" ]; then cd web && npm run test:ui -- --grep "$UI_FILTRE"; else make test-ui; fi
@@ -211,6 +213,8 @@ jobs:
       - run: cd web && npm ci --ignore-scripts
       - run: cd web && npx playwright install --with-deps chromium webkit
         timeout-minutes: 15
+      # SONDE TEMPORAIRE (diagnostic WebKit) : gdb pour les piles d'une page bloquée.
+      - run: sudo apt-get install -y gdb
       - run: cd web && npm run test:ui -- ui-e2e/appel.spec.ts ui-e2e/appel-matrice.spec.ts ui-e2e/appel-webkit.spec.ts ui-e2e/salon4.spec.ts
       # Traces des tests d'appel échoués (pages de A, X et Y), mêmes raisons que rapport-ui.
       - name: Traces et rapports en cas d'échec

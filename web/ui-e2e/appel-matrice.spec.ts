@@ -536,7 +536,14 @@ for (const [mx, my] of PAIRES) {
       const delai = <T>(p: Promise<T>, ms: number) => Promise.race([p, attendre(ms).then(() => null)]);
       for (const [qui, v] of [["X", x], ["Y", y]] as const) {
         const repond = await delai(v.page.evaluate(() => true).catch(() => false), 5_000);
-        test.info().annotations.push({ type: `page de ${qui} à l'échec`, description: repond ? "répond" : "ne répond plus" });
+        console.log(`--- page de ${qui} à l'échec : ${repond ? "répond" : "ne répond plus"}`);
+        // SONDE TEMPORAIRE : piles des processus WebKit quand une page ne répond plus (CI).
+        if (!repond && process.env.CI)
+          try {
+            console.log(execFileSync("bash", ["-c", "for p in $(pgrep -f ms-playwright/webkit); do echo \"=== $p $(tr '\\0' ' ' < /proc/$p/cmdline | cut -c1-120)\"; sudo gdb -p $p -batch -ex 'thread apply 1 bt 60' -ex 'thread apply all bt 10' 2>/dev/null | grep -E '^(Thread|#)'; done"], { encoding: "utf8", timeout: 240_000, maxBuffer: 1 << 26 }));
+          } catch (e) {
+            console.log(`gdb : ${e}`);
+          }
         const png = await v.page.screenshot({ timeout: 10_000 }).catch(() => null);
         if (png) await test.info().attach(`écran de ${qui} à l'échec`, { body: png, contentType: "image/png" });
         const l = v.journal.filter((x) => !x.includes("[sonde] tic"));
