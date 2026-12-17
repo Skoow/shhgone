@@ -368,9 +368,6 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Le nom affiché est choisi librement : personne n'est vérifié.",
           "Les autres voient quand vous écrivez, lisez et étiez en ligne.",
           "Le créateur peut exclure quelqu'un ; lui seul peut détruire la discussion.",
-          "Le serveur peut rapprocher, par votre adresse IP et l'heure, votre compte et la connexion anonyme de la messagerie.",
-          "Dans une conversation à deux, le serveur sait lequel des deux appareils écrit.",
-          "Le serveur connaît le nombre de membres d'un groupe.",
         ],
       },
       {
@@ -792,9 +789,6 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "The displayed name is freely chosen: nobody is verified.",
           "Others see when you type, read and were last online.",
           "The creator can remove someone; only they can destroy the chat.",
-          "The server can link your account and the anonymous messaging connection by your IP address and the time.",
-          "In a one-to-one conversation, the server knows which of the two devices is writing.",
-          "The server knows how many members a group has.",
         ],
       },
       {
@@ -1166,7 +1160,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
             "Une demande de contact est scellée pour vous seul : nous ne savons ni qui l'envoie, ni ce qu'elle dit. Elle attend votre appareil 30 jours au plus.",
             "Chaque conversation passe par une boîte anonyme, que rien ne relie à un compte. Les messages y sont chiffrés de bout en bout et y restent jusqu'à ce que chacun les ait reçus, 7 jours au plus.",
             "Recherches et demandes utilisent des preuves anonymes : nous savons combien votre compte en prend par jour, pas où il les utilise.",
-            "Limite : votre appareil joint vos conversations et votre compte depuis la même adresse, presque au même moment. Un serveur malveillant pourrait ainsi rapprocher vos conversations de votre compte, sans pouvoir les lire.",
+            "Limite : votre appareil joint vos conversations et votre compte depuis la même adresse, presque au même moment. Un serveur malveillant pourrait ainsi rapprocher de votre compte vos conversations, vos recherches et vos demandes de contact, sans pouvoir les lire.",
           ],
         },
       ),
@@ -1201,16 +1195,30 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
   }),
   securite: (p) => ({
     ...p,
-    blocks: inserer(p.blocks, "Ce que Shhgone ne peut pas faire", {
-      id: "compte",
-      h: "Ce que le compte ne protège pas",
-      list: [
-        "Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte. Rangez-la hors ligne ; si elle a pu être vue, créez-en une nouvelle.",
-        "Qui peut utiliser une de vos passkeys (téléphone déverrouillé, gestionnaire de mots de passe) a aussi votre compte.",
-        "Sans passkey ni clé de récupération, le compte et ses données sont perdus.",
-        "Un pseudo ne prouve pas une identité : n'importe qui peut choisir le même dans une discussion.",
-      ],
-    }),
+    blocks: inserer(
+      inserer(p.blocks, "Ce que Shhgone ne peut pas faire", {
+        id: "compte",
+        h: "Ce que le compte ne protège pas",
+        list: [
+          "Votre clé de récupération est la clé du compte : qui la lit peut prendre le compte. Rangez-la hors ligne ; si elle a pu être vue, créez-en une nouvelle.",
+          "Qui peut utiliser une de vos passkeys (téléphone déverrouillé, gestionnaire de mots de passe) a aussi votre compte.",
+          "Sans passkey ni clé de récupération, le compte et ses données sont perdus.",
+          "Un pseudo ne prouve pas une identité : n'importe qui peut choisir le même dans une discussion.",
+        ],
+      }),
+      "Ce que le compte ne protège pas",
+      {
+        id: "messagerie",
+        h: "Dans la messagerie",
+        list: [
+          "Un message non relevé reste chiffré sur le serveur 7 jours au plus, puis il est effacé.",
+          "Pas de « en ligne » : personne ne voit quand vous êtes connecté.",
+          "Le serveur peut rapprocher, par votre adresse IP et l'heure, votre compte et la connexion anonyme de la messagerie, même si votre adresse change.",
+          "Dans une conversation à deux, le serveur sait lequel des deux appareils écrit.",
+          "Le serveur connaîtra le nombre de membres d'un groupe.",
+        ],
+      },
+    ),
   }),
   contact: (p) => ({
     ...p,
@@ -1256,7 +1264,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
             "A contact request is sealed for you alone: we know neither who sends it nor what it says. It waits for your device for 30 days at most.",
             "Each conversation goes through an anonymous box that nothing links to an account. Messages there are end-to-end encrypted and stay until everyone has received them, 7 days at most.",
             "Searches and requests use anonymous proofs: we know how many your account takes per day, not where it uses them.",
-            "Limit: your device reaches your conversations and your account from the same address, at almost the same time. A malicious server could thus link your conversations to your account, without being able to read them.",
+            "Limit: your device reaches your conversations and your account from the same address, at almost the same time. A malicious server could thus link your conversations, your searches and your contact requests to your account, without being able to read them.",
           ],
         },
       ),
@@ -1289,16 +1297,30 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
   }),
   securite: (p) => ({
     ...p,
-    blocks: inserer(p.blocks, "What Shhgone cannot do", {
-      id: "compte",
-      h: "What the account does not protect",
-      list: [
-        "Your recovery key is the key to the account: whoever reads it can take over the account. Keep it offline; if it may have been seen, create a new one.",
-        "Whoever can use one of your passkeys (unlocked phone, password manager) also has your account.",
-        "Without a passkey or the recovery key, the account and its data are lost.",
-        "A nickname does not prove an identity: anyone can pick the same one in a chat.",
-      ],
-    }),
+    blocks: inserer(
+      inserer(p.blocks, "What Shhgone cannot do", {
+        id: "compte",
+        h: "What the account does not protect",
+        list: [
+          "Your recovery key is the key to the account: whoever reads it can take over the account. Keep it offline; if it may have been seen, create a new one.",
+          "Whoever can use one of your passkeys (unlocked phone, password manager) also has your account.",
+          "Without a passkey or the recovery key, the account and its data are lost.",
+          "A nickname does not prove an identity: anyone can pick the same one in a chat.",
+        ],
+      }),
+      "What the account does not protect",
+      {
+        id: "messagerie",
+        h: "In messaging",
+        list: [
+          "A message not yet collected stays encrypted on the server for 7 days at most, then it is erased.",
+          "No “online” status: nobody sees when you are connected.",
+          "The server can link your account and the anonymous messaging connection by your IP address and the time, even if your address changes.",
+          "In a one-to-one conversation, the server knows which of the two devices is writing.",
+          "The server will know how many members a group has.",
+        ],
+      },
+    ),
   }),
   contact: (p) => ({
     ...p,

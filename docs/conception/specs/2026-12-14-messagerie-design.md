@@ -189,9 +189,9 @@ lot de corrections du 16 décembre.
 - **Boîte de demandes** : relevée **sans session**, par la preuve `s_boite` (le secret de la boîte, que le serveur
   ne garde pas ; il garde la boîte qui en est tirée), par curseur (32 demandes par lot, tous les lots lus), et
   jamais par la connexion des conversations ni dans l'inscription aux notifications des conversations ; une
-  seconde inscription aux notifications, propre aux demandes. **Écart à un choix validé, à faire confirmer par le
-  propriétaire** : la conception du 14 décembre disait « relevée par une autre connexion, courte, ouverte avec la
-  session du compte » ; le code relève sans session depuis l'étape 1 (tâche 7). La boîte de demandes désigne déjà
+  seconde inscription aux notifications, propre aux demandes. **Décision du propriétaire du 17 décembre** : relève
+  sans session gardée, plus discrète (la conception du 14 décembre disait « relevée par une autre connexion, courte,
+  ouverte avec la session du compte » ; le code relève sans session depuis l'étape 1, tâche 7). La boîte de demandes désigne déjà
   le compte (annuaire) : la relever sans session n'apprend rien de plus au serveur et ne la relie pas aux
   conversations. Limite restante : la même adresse IP (§11).
 - **Présence, « écrit… », accusés de lecture** : seulement à l'intérieur de MLS (chiffrés), jamais lus par le
@@ -408,9 +408,11 @@ de A lui est fermé) ; sans format de révocation commun, une demi-mesure ne ret
 messageries, il arrête quelqu'un qui prend l'écran, pas quelqu'un qui lit le stockage du navigateur. L'écran est
 posé par-dessus la page : les écrans couverts restent ouverts dessous (pour ne pas couper un appel ni un envoi),
 donc les noms des salons restent dans le document sous l'écran. Les clés de la messagerie et la clé de la liste des
-salons restent gardées sur l'appareil (clé non extractible), pour relever en arrière-plan. Le temps passé en
-arrière-plan pendant une demande de passkey, et dans les 3 s qui suivent le choix d'un fichier, ne compte pas (sinon
-« Immédiat » reverrouillerait au retour de la cérémonie). La vraie protection reste le verrouillage de l'appareil.
+salons restent gardées sur l'appareil (clé non extractible), pour relever en arrière-plan. Une période
+d'arrière-plan qui commence pendant une demande de passkey, ou dans les 3 s qui suivent un appui sur un champ de
+fichier (sélecteur, appareil photo), a 5 min de plus que le délai réglé : sinon « Immédiat » reverrouillerait au retour
+de la cérémonie ou du sélecteur. Au-delà du délai + 5 min, le verrou se pose quand même. Pendant cette marge,
+quelqu'un qui prend l'écran le trouve ouvert. La vraie protection reste le verrouillage de l'appareil.
 
 **Connexion à part, mais pas indépendante** (lot de corrections du 16 décembre, tâche 7) : le WebSocket anonyme des
 boîtes passe par sa propre connexion HTTP/1.1, jamais multiplexé sur la connexion HTTP/2 ou HTTP/3 de la session
