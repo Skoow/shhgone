@@ -1,7 +1,7 @@
 // Arrière-plan causé par l'app elle-même (décision du propriétaire du 16 décembre, verrou
 // d'ouverture, app/verrou.svelte.ts) : la feuille d'une cérémonie de passkey, le sélecteur de
-// fichier ou l'appareil photo font passer la page en arrière-plan sur téléphone ; le verrou ne les
-// compte pas. Module sans dépendance : account/webauthn.ts l'utilise sans importer le compte.
+// fichier ou l'appareil photo font passer la page en arrière-plan sur téléphone ; le verrou leur
+// laisse 5 min de plus que le délai. Module sans dépendance : account/webauthn.ts l'utilise sans importer le compte.
 let ceremonies = 0;
 let fichier = -Infinity;
 /** Un champ de fichier ouvre le sélecteur ou l'appareil photo dans ce délai. */

@@ -8,8 +8,9 @@
 //   arrière-plan ; temps passé = le plus grand des écarts de l'horloge monotone et de l'heure murale
 //   (une page gelée ou une heure reculée ne dispense pas). Déverrouillé après une connexion ou une
 //   inscription (la passkey vient de servir).
-// - L'arrière-plan causé par l'app elle-même ne compte pas : cérémonie de passkey en cours
-//   (app/arriere-plan.ts), sélecteur de fichier ou appareil photo ouvert par un champ de fichier.
+// - L'arrière-plan causé par l'app elle-même (cérémonie de passkey en cours, app/arriere-plan.ts ;
+//   sélecteur de fichier ou appareil photo ouvert par un champ de fichier) a 5 min de plus que le délai :
+//   « Immédiat » ne reverrouille pas au retour de la feuille, mais une longue absence verrouille quand même.
 // - Couvre les écrans du compte (Partages, Discussions, Compte, un salon ouvert depuis la liste),
 //   jamais les pages ouvertes par un lien (réception d'un partage, entrée d'un salon par lien).
 // - Désactiver ou allonger le délai demande la passkey ; activer ou raccourcir, non.
@@ -53,17 +54,21 @@ export function configurerVerrou(d: Partial<Deps> | null): void {
 
 // --- Arrière-plan ---------------------------------------------------------------------------------
 let parti: Instant | null = null;
+/** Marge d'une période d'arrière-plan causée par l'app (contrôleur du lot, 17 décembre). */
+const MARGE_APP_MS = 300_000;
+let marge = 0;
 
 /** Page cachée (`visible` faux) ou revenue. */
 export function changerVisibilite(visible: boolean): void {
   const t = deps.instant();
   if (!visible) {
-    parti = causeeParLApp(t.mono) ? null : t;
+    parti = t;
+    marge = causeeParLApp(t.mono) ? MARGE_APP_MS : 0;
     return;
   }
   const p = parti;
   parti = null;
-  if (p && account.verrou.actif && doitVerrouiller(p, t, account.verrou.delai)) verrou.verrouille = true;
+  if (p && account.verrou.actif && doitVerrouiller(p, t, account.verrou.delai + marge)) verrou.verrouille = true;
 }
 
 /**

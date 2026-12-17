@@ -135,19 +135,39 @@ describe("quand l'écran se verrouille", () => {
     expect(V.verrou.verrouille).toBe(true);
   });
 
-  it("sélecteur de fichier ou appareil photo ouverts par l'app : pas de verrou au retour", async () => {
+  it("sélecteur de fichier ou appareil photo ouverts par l'app : délai + 5 min de marge, puis verrou", async () => {
     h.account.verrou = { actif: true, delai: 0 };
     await deverrouille();
     const champ = document.createElement("input");
     champ.type = "file";
     document.body.append(champ);
     champ.click();
-    arrierePlan(10 * MIN);
+    arrierePlan(30_000);
     expect(V.verrou.verrouille).toBe(false);
     mono += 5_000;
     arrierePlan(1);
     expect(V.verrou.verrouille).toBe(true);
+    await deverrouille();
+    champ.click();
+    arrierePlan(5 * MIN - 1);
+    expect(V.verrou.verrouille).toBe(false);
+    champ.click();
+    arrierePlan(60 * MIN);
+    expect(V.verrou.verrouille).toBe(true);
     champ.remove();
+  });
+
+  it("ceremonie_longue_en_arriere_plan_verrouille (délai 5 min : 10 min − 1 ms, non ; 1 h, oui)", async () => {
+    await deverrouille();
+    for (const [ms, attendu] of [[10 * MIN - 1, false], [60 * MIN, true]] as const) {
+      await pendantCeremonie(async () => {
+        V.changerVisibilite(false);
+      });
+      mono += ms;
+      mur += ms;
+      V.changerVisibilite(true);
+      expect(V.verrou.verrouille).toBe(attendu);
+    }
   });
 
   it("échec ou annulation de la cérémonie : toujours verrouillé, rien n'est prévenu ; réussite : prévenu une fois", async () => {
