@@ -587,6 +587,15 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     // personne, elle, peut le toucher (c'est ce qu'on vérifie).
     await bouton(b.page, "Appel audio").click({ force: true });
     await expect(b.page.locator("[data-appels-avis]")).toContainText("Prochain appel gratuit dans cette discussion");
+    // Téléphone : « Appel vidéo » du ⋮, inactif de même, renvoie au même décompte.
+    if (info.project.use.isMobile) {
+      await b.page.locator("[data-salon-options]").click();
+      const video = b.page.locator("[data-opt-video]");
+      await expect(video).toHaveAttribute("aria-disabled", "true");
+      await expect(video).toHaveAttribute("aria-describedby", "appel-attente");
+      await expect(b.page.locator("#appel-attente")).toHaveCount(1);
+      await b.page.keyboard.press("Escape");
+    }
     await expect(appel(b.page)).toHaveCount(0);
     expect(b.erreurs).toEqual([]);
   } finally {

@@ -1287,8 +1287,9 @@
              l'attente des appels gratuits (30 min), sans pass, les boutons sont inactifs et le
              décompte est dit sous l'en-tête (Appel.svelte) ; inactifs par aria-disabled : touchés,
              ils disent pourquoi (APPELS-5, MOBILE-19). Serveur sans relais d'appel : aucun bouton
-             (audit visuel B6). Icônes simples, vidéo puis appel vocal, fichiers et ⋮ (maquette du
-             13 décembre). -->
+             (audit visuel B6). Icônes simples (maquette du 13 décembre) : l'appel vocal puis la
+             vidéo dans le balisage, la vidéo d'abord à l'écran (.appels en row-reverse) ; puis
+             fichiers et ⋮. -->
         <div class="appels" role="group" aria-label={t("salon.appel.groupe")} data-appels>
           <button type="button" class="ic" aria-label={t("salon.appel.audio")} aria-disabled={attenteAppel > 0 ? "true" : undefined} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => appeler(false)}><Phone size={20} aria-hidden="true" /></button>
           <button type="button" class="ic video" aria-label={t("salon.appel.video")} aria-disabled={attenteAppel > 0 ? "true" : undefined} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => appeler(true)}><Video size={20} aria-hidden="true" /></button>
@@ -1312,7 +1313,7 @@
             {:else if o.id === "fichiers"}
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (fichiers = true))} data-opt-fichiers><Folder size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else if o.id === "video"}
-              <li><button type="button" aria-disabled={attenteAppel > 0 ? "true" : undefined} onclick={() => option(() => appeler(true))} data-opt-video><Video size={18} aria-hidden="true" />{o.lib}</button></li>
+              <li><button type="button" aria-disabled={attenteAppel > 0 ? "true" : undefined} aria-describedby={attenteAppel > 0 ? "appel-attente" : undefined} onclick={() => option(() => appeler(true))} data-opt-video><Video size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else if o.id === "chiffre"}
               <li><button type="button" aria-haspopup="dialog" onclick={() => option(() => (chiffrement = true))} data-opt-chiffre><ShieldCheck size={18} aria-hidden="true" />{o.lib}</button></li>
             {:else}
@@ -2106,8 +2107,8 @@
     color: var(--text);
     font-size: var(--fs-small);
   }
-  /* Pilule des appels (H2) : vocal à gauche, vidéo à droite, un trait entre les deux. */
-  /* Appels (13 décembre) : de simples boutons, comme Fichiers et ⋮ (plus de pilule). */
+  /* Appels (13 décembre) : de simples boutons, comme Fichiers et ⋮ (plus de pilule) ; la vidéo
+     à gauche. */
   .appels {
     position: relative;
     display: flex;
