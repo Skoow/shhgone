@@ -174,6 +174,7 @@
   h1,
   h2 {
     margin: 0;
+    font-family: var(--font-display);
     font-stretch: var(--wd-display);
     font-weight: 640;
     letter-spacing: -0.03em;

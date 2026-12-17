@@ -209,12 +209,14 @@ test.describe("police tardive", () => {
             }).join(" ; ");
           const mona = w.lignes();
           const blocsMona = blocs();
-          // Les mêmes mesures dans la police de repli seule (toute la page).
+          // Les mêmes mesures dans les polices de repli seules (toute la page ; titres : repli large).
           const racine = document.documentElement;
           racine.style.setProperty("--font-sans", '"Mona Sans repli", system-ui, sans-serif');
+          racine.style.setProperty("--font-display", '"Mona Sans repli large", system-ui, sans-serif');
           const repli = w.lignes();
           const blocsRepli = blocs();
           racine.style.removeProperty("--font-sans");
+          racine.style.removeProperty("--font-display");
           return { cls: w.cls, qui: w.clsQui.slice(0, 12), mona, repli, blocsMona, blocsRepli };
         });
         // Ce qui compte d'abord : le titre garde sa place et sa hauteur (le défaut d'origine : un

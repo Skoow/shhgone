@@ -152,6 +152,8 @@
 
   /* §4.1 familles */
   --font-sans: "Mona Sans", "Mona Sans repli", system-ui, sans-serif;
+  /* Titres en largeur 116 % : repli élargi (fonts.css). */
+  --font-display: "Mona Sans", "Mona Sans repli large", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   /* §4.2 échelle : taille, interligne, poids, largeur (font-stretch) */

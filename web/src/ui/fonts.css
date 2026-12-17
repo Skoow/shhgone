@@ -50,3 +50,19 @@
   descent-override: 31.57%;
   line-gap-override: 0%;
 }
+
+/* Titres de l'accueil en largeur 116 % (--wd-display) : Mona Sans s'y élargit, Arial non ; avec le
+   repli des titres (largeur 104 %), « Talk. Then it's gone. » tenait sur une ligne puis passait sur
+   deux à l'arrivée de Mona Sans. Même source, size-adjust réglé sur les titres du héros (wght 640,
+   wdth 116) : Mona Sans y est 3,6 % (français) et 2,1 % (anglais) plus large qu'Arial gras ajusté
+   à 101,35 % ; 101,35 × 1,029 = 104,29 %, au milieu ; ascent et descent ÷ size-adjust comme plus haut. */
+@font-face {
+  font-family: "Mona Sans repli large";
+  font-style: normal;
+  font-weight: 550 1000;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold");
+  size-adjust: 104.29%;
+  ascent-override: 104.52%;
+  descent-override: 30.68%;
+  line-gap-override: 0%;
+}

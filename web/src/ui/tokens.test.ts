@@ -173,7 +173,7 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--bg-deep", "--hair", "--hair-2", "--vessel", "--edge-hi", "--seal-light",
       "--paper", "--ink", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o",
       // §4.1 familles
-      "--font-sans", "--font-mono",
+      "--font-sans", "--font-display", "--font-mono",
       // §4.2
       "--wd-display",
       "--fs-h1", "--lh-h1", "--fw-h1", "--wd-h1",
@@ -423,6 +423,13 @@ describe("polices hébergées (UI §4.1)", () => {
     expect(faces[1]).toMatch(/font-weight:\s*550 1000;/);
     expect(faces[1]).toMatch(/size-adjust:\s*101\.35%/);
     expect(T.get("--font-sans")).toBe('"Mona Sans", "Mona Sans repli", system-ui, sans-serif');
+    // Titres en largeur 116 % (accueil) : la même police gras, plus grande.
+    const large = [...t.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]!).filter((b) => b.includes('"Mona Sans repli large"'));
+    expect(large.length).toBe(1);
+    expect(/src:\s*([^;]*);/.exec(large[0]!)![1]).toBe(/src:\s*([^;]*);/.exec(faces[1]!)![1]);
+    expect(large[0]).toMatch(/font-weight:\s*550 1000;/);
+    expect(large[0]).toMatch(/size-adjust:\s*104\.29%/);
+    expect(T.get("--font-display")).toBe('"Mona Sans", "Mona Sans repli large", system-ui, sans-serif');
   });
   // Mesuré : le préchargement de la police retardait le premier affichage (index.html).
   it("index.html, page.html, s.html : aucun préchargement (la police vient par sa feuille de style)", () => {
