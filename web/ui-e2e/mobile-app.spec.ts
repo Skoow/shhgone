@@ -98,16 +98,16 @@ test.describe("téléphone façon app", () => {
     const menu = page.locator("[data-menu]");
     // Menu (25 novembre : plus de « Nouveau partage » ni d'« Accueil » ; 26 novembre, D42-30 :
     // « Partages » en tête) : Partages, Offres, « Se connecter » (bientôt) ; le reste est
-    // dans le pied de page. 2 décembre (décision du propriétaire) : plus de « Sécurité » (pied de
-    // page) ni de « Salon » sur le téléphone.
+    // dans le pied de page. 2 décembre (décision du propriétaire) : plus de « Salon » sur le téléphone.
     // 6 décembre (campagne d'essais, MOBILE-15) : sans barre du bas, « Nouveau partage » revient en tête.
     // Plus de lien « English » dans le menu (D42-108, 8 décembre).
-    // Ordre alphabétique (9 décembre).
-    await expect(menu.locator("a")).toHaveText(["Nouveau partage", "Offres", "Partages"]);
+    // Ordre alphabétique (9 décembre). « Sécurité » revient (décision du propriétaire, 17 décembre).
+    await expect(menu.locator("a")).toHaveText(["Nouveau partage", "Offres", "Partages", "Sécurité"]);
+    await expect(menu.getByRole("link", { name: "Sécurité" })).toHaveAttribute("href", "/security");
     // Plus de thème dans le menu : interrupteur du pied de page (9 décembre).
     await expect(menu.getByRole("button")).toHaveText([/^\s*Se connecter/]);
     await expect(menu.locator("[data-theme-toggle]")).toHaveCount(0);
-    await expect(menu.getByText(/^\s*(Sécurité|Salon)/)).toHaveCount(0);
+    await expect(menu.getByText(/^\s*Salon/)).toHaveCount(0);
     await expect(menu.getByRole("link", { name: /^Téléchargements/ })).toHaveCount(0);
     expect(await smallTargets(page, "header")).toEqual([]);
     await shot(page, "menu-ouvert");

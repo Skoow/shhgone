@@ -44,12 +44,12 @@ describe("ordre alphabétique des menus", () => {
 
   it("menu du téléphone, en français puis en anglais", async () => {
     for (const [lang, attendu] of [
-      ["fr", ["Nouveau partage", "Offres", "Partages", "Salons"]],
-      ["en", ["New share", "Plans", "Rooms", "Shares"]],
+      ["fr", ["Discussions", "Nouveau partage", "Offres", "Partages", "Sécurité"]],
+      ["en", ["Chats", "New share", "Plans", "Security", "Shares"]],
     ] as const) {
       await setLang(lang);
       show(MobileMenu);
-      expect(txt("[data-menu] .mm-list > li > a .mm-t")).toEqual(attendu.filter((x) => __SALONS__ || !/^(Salons|Rooms)$/.test(x)));
+      expect(txt("[data-menu] .mm-list > li > a .mm-t")).toEqual(attendu.filter((x) => __SALONS__ || !/^(Discussions|Chats)$/.test(x)));
       void unmount(c!);
       c = null;
     }

@@ -247,13 +247,14 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await shot(page, "barre-du-bas-320", isMobile);
     await page.setViewportSize({ width: 390, height: 844 });
-    // Menu ☰ : Discussions, Offres, Partages (ordre alphabétique, 9 décembre), puis Mon compte ; plus de
-    // Téléchargements, ni de Sécurité (pied de page) ni de Salon (Salons → Nouveau salon), décision du 2 décembre.
+    // Menu ☰ : Discussions, Offres, Partages, Sécurité (ordre alphabétique, 9 décembre ; Sécurité,
+    // décision du propriétaire du 17 décembre), puis Mon compte ; plus de Téléchargements ni de Salon
+    // (Salons → Nouveau salon), décision du 2 décembre.
     // « Salons » est plein écran, sans barre du site (9 décembre) : le menu ☰ se voit sur « Partages ».
     await aller(page, "/shares");
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
-    await expect(menu.getByRole("link")).toHaveText(["Discussions", "Offres", "Partages", "Mon compte"]);
+    await expect(menu.getByRole("link")).toHaveText(["Discussions", "Offres", "Partages", "Sécurité", "Mon compte"]);
     // Aucun bouton : le thème est dans le pied de page (9 décembre) ; plus de lien de langue (D42-108).
     await expect(menu.getByRole("button")).toHaveCount(0);
     await shot(page, "menu-telephone", isMobile);

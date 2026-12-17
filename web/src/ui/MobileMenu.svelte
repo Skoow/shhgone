@@ -13,7 +13,7 @@
   import { ouvrirCouche } from "../app/precedent";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { announce } from "./announce";
-  import { ChevronRight, Clock, Plus, Tag, User, Users } from "./Icon";
+  import { ChevronRight, Clock, Plus, ShieldCheck, Tag, User, Users } from "./Icon";
   import { untrack, type Component } from "svelte";
 
   let { busy = false }: { busy?: boolean } = $props();
@@ -29,14 +29,14 @@
   // connecté, « Se déconnecter » est dans la barre du bas, 26 novembre). « Mes partages » en tête
   // (D42-30), avec ou sans compte. Confidentialité, Conditions, Signaler…
   // restent dans le pied de page.
-  // Plus de « Sécurité » ni de « Salon » sur le téléphone (décision du propriétaire, 2 décembre) :
-  // la Sécurité est dans le pied de page ; un salon se crée depuis « Mes salons » (onglet
-  // « Salons » de la barre du bas, ou l'entrée ci-dessous). Le menu de l'ordinateur (TopNav.svelte)
-  // garde les deux.
+  // Plus de « Salon » sur le téléphone (décision du propriétaire, 2 décembre) : un salon se crée
+  // depuis « Mes salons » (onglet « Salons » de la barre du bas, ou l'entrée ci-dessous).
+  // « Sécurité » revient (décision du propriétaire, 17 décembre) : les écrans de l'app n'ont pas de
+  // pied de page, la page Sécurité n'y était joignable que depuis l'accueil ; un lien vers la page,
+  // comme celle du menu Sécurité de l'ordinateur (TopNav.svelte).
   // Campagne d'essais (6 décembre) : sans barre du bas (sans compte), « Nouveau partage » revient
-  // en tête (MOBILE-15, TRANS-16) ; « Sécurité » n'est PAS remis (décision du propriétaire du
-  // 2 décembre ci-dessus, que TRANS-16 contredisait). Connecté, « Offres » reste dans
-  // l'application (« /pricing/buy » : barre du bas, offre du compte ; MOBILE-11).
+  // en tête (MOBILE-15, TRANS-16). Connecté, « Offres » reste dans l'application (« /pricing/buy » :
+  // barre du bas, offre du compte ; MOBILE-11).
   // Ordre alphabétique dans la langue affichée (décision du propriétaire du 9 décembre).
   type Link = { label: string; path: string; icon: Component; soon?: string };
   const links = $derived<Link[]>(parOrdreAlpha([
@@ -44,6 +44,7 @@
     { label: t("nav.shares"), path: "/shares", icon: Clock },
     ...(__SALONS__ ? [{ label: t("nav.rooms"), path: "/rooms", icon: Users }] : []),
     { label: t("nav.offers"), path: __COMPTES__ && accountFlag.connected ? "/pricing/buy" : "/pricing", icon: Tag },
+    { label: t("nav.security"), path: "/security", icon: ShieldCheck },
     // Compte pas encore ouvert (D8) : « Se connecter » visible, bientôt.
     ...(__COMPTES__ ? [] : [{ label: t("account.login.title"), path: "", icon: User, soon: t("nav.login.soon") }]),
   ] as Link[], (l) => l.label, getLang()));
