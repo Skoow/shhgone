@@ -501,3 +501,9 @@ Pour les apps iOS et Android seulement (le site ne le fait pas : un code à 4 ch
     logique, sans détails à expliquer publiquement.
   - **L'effacement quitte les groupes et les conversations** : les autres voient que la personne est partie, ce qui
     alerte ses amis qu'il s'est passé quelque chose. Hors ligne, le départ est envoyé à la prochaine connexion.
+- **Alerte de sécurité (17 décembre)** : envoyée par le téléphone (le serveur ne voit qu'un message chiffré ordinaire),
+  affichée à part (bandeau, ni message de la personne ni message du serveur), avec la date et l'heure, **sans
+  localisation**. Un seul texte neutre pour les trois causes (code de détresse, 3 codes faux, effacement à distance).
+  En mode avion : effacement immédiat ; l'alerte part **en premier dès le retour du réseau**, l'app ne permet rien
+  d'autre avant. Pas de signal périodique au serveur. Limite : connexion forcée sur un autre appareil par la passkey
+  (l'alerte du premier téléphone ne part pas). L'effacement à distance depuis le site : envoi de l'alerte à concevoir.
