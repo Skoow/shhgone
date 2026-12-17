@@ -282,17 +282,28 @@
       --bord: calc(max(0px, (100cqw - 1520px) / 2) + 40px);
     }
   }
-  /* Grand écran : le bloc d'action dans une carte en relief, comme le formulaire du compte. */
+  /* Grand écran : le bloc d'action dans une carte en relief, comme le formulaire du compte,
+     resserrée pour tenir dans 1440 × 900 sans défiler (décision du propriétaire, 17 décembre). */
   @media (min-width: 900px) {
+    .action {
+      padding-block: var(--sp-5);
+    }
     .action .col {
       box-sizing: content-box;
-      padding: clamp(24px, 2.4vw, 36px);
+      gap: var(--sp-4);
+      padding: clamp(24px, 2vw, 32px);
       border-radius: 28px;
       background: var(--card-grad);
       box-shadow:
         inset 0 1px 0 rgb(255 255 255 / 0.08),
         inset 0 0 0 1px rgb(var(--fg-rgb) / 0.08),
         0 40px 80px -40px rgb(var(--shadow-rgb) / 0.9);
+    }
+    .col .points {
+      gap: var(--sp-3);
+    }
+    .col .rejoindre {
+      margin-top: 0;
     }
   }
   .tete {
