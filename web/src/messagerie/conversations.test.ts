@@ -290,11 +290,13 @@ describe("messagerie/conversations : envois et mises à jour", () => {
     expect(gardee(a, b).envois).toMatchObject([{ epoque: 3 }]);
     tuer(a);
     srv.boites.perdreDepots = false;
-    for (const m of ["m1", "m2"]) {
+    // Chaque Commit attendu avant l'heure suivante : fini hors de l'horloge simulée (WebCrypto), il
+    // date le prochain d'une heure après lui (CI chargée : un seul Commit en deux heures).
+    for (const [i, m] of ["m1", "m2"].entries()) {
       await b.c.messagerie().ecrire(a.ik(), octetsDe(m), 5);
       await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+      await attendre(() => expect(epoque(b, a)).toBe(4 + i));
     }
-    await attendre(() => expect(epoque(b, a)).toBe(5));
     const p = recharger(srv, a, "alice");
     await vi.advanceTimersByTimeAsync(0);
     a = await p;
@@ -1148,11 +1150,13 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
     const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("expiré"), 3);
     tuer(a);
     srv.boites.perdreDepots = false;
-    for (const m of ["m1", "m2"]) {
+    // Chaque Commit attendu avant l'heure suivante : fini hors de l'horloge simulée (WebCrypto), il
+    // date le prochain d'une heure après lui (CI chargée : un seul Commit en deux heures).
+    for (const [i, m] of ["m1", "m2"].entries()) {
       await b.c.messagerie().ecrire(a.ik(), octetsDe(m), 5);
       await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+      await attendre(() => expect(epoque(b, a)).toBe(4 + i));
     }
-    await attendre(() => expect(epoque(b, a)).toBe(5));
     a = await rechargerSimule(srv, a, "alice");
     await attendre(() => expect(a.c.messagerie().remise(id)).toBe("expire"));
     expect(gardee(a, b).envois.some((e) => e.id === id)).toBe(false);
