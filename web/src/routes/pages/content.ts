@@ -368,6 +368,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           "Le nom affiché est choisi librement : personne n'est vérifié.",
           "Les autres voient quand vous écrivez, lisez et étiez en ligne.",
           "Le créateur peut exclure quelqu'un ; lui seul peut détruire la discussion.",
+          "Le serveur peut rapprocher, par votre adresse IP et l'heure, votre compte et la connexion anonyme de la messagerie.",
+          "Dans une conversation à deux, le serveur sait lequel des deux appareils écrit.",
+          "Le serveur connaît le nombre de membres d'un groupe.",
         ],
       },
       {
@@ -789,6 +792,9 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           "The displayed name is freely chosen: nobody is verified.",
           "Others see when you type, read and were last online.",
           "The creator can remove someone; only they can destroy the chat.",
+          "The server can link your account and the anonymous messaging connection by your IP address and the time.",
+          "In a one-to-one conversation, the server knows which of the two devices is writing.",
+          "The server knows how many members a group has.",
         ],
       },
       {
