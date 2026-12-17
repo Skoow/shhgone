@@ -888,7 +888,7 @@ export const fr = {
   "foot.tagline": "Partage et messagerie chiffrés de bout en bout, avec des liens qui s'autodétruisent.",
   "foot.copy": "©\u00a02026",
   "foot.version": "Version {v}",
-  "foot.busy": "Liens du pied de page désactivés pendant l'envoi, pour ne rien interrompre.",
+  "foot.busy": "Liens désactivés pendant l'envoi, pour ne rien interrompre.",
   "info.draft": "En cours de rédaction",
   "info.toc": "Sommaire",
   "info.commands": "Commandes à recopier",

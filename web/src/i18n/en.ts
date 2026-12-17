@@ -879,7 +879,7 @@ export const en = {
   "foot.tagline": "End-to-end encrypted file sharing and chat, with links that self-destruct.",
   "foot.copy": "©\u00a02026",
   "foot.version": "Version {v}",
-  "foot.busy": "Footer links are disabled while sending, so nothing is interrupted.",
+  "foot.busy": "Links are disabled while sending, so nothing is interrupted.",
   "info.draft": "Being drafted",
   "info.toc": "Contents",
   "info.commands": "Commands to copy",

@@ -1764,9 +1764,9 @@
     .dropzone.ghost .dz-t {
       font-weight: 560;
     }
+    /* Sans opacité réduite : 3,7:1 seulement (axe, contraste AA). */
     .dropzone.ghost .dz-s {
       color: var(--text-3);
-      opacity: 0.8;
     }
     .dropzone.ghost:active {
       transform: none;

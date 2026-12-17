@@ -194,6 +194,12 @@
   </div>
 </header>
 
+{#if busy}
+  <!-- Envoi en cours : la raison des liens désactivés (en-tête, menu), lue par les lecteurs d'écran
+       (aria-describedby) et en bulle au survol. Hors du pied : la page d'envoi n'en a plus (12 décembre). -->
+  <p id="foot-busy" class="sr-only" data-foot-busy>{t("foot.busy")}</p>
+{/if}
+
 <main id="contenu" tabindex="-1" bind:this={main} class="wrap">
   {@render children()}
 </main>
@@ -203,11 +209,6 @@
 {#if pied}
 <footer class={["foot", { busy }]} data-foot>
   <div class="wrap foot-in">
-    {#if busy}
-      <!-- Envoi en cours : la raison des liens désactivés, lue par les lecteurs d'écran (aria-describedby)
-           et en bulle au survol ; plus de bandeau visible. -->
-      <p id="foot-busy" class="sr-only" data-foot-busy>{t("foot.busy")}</p>
-    {/if}
     <div class="brand">
       <a class="foot-logo" href={href("/")} aria-label={t("shell.home")} {...off} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/"))}><Logo /></a>
       <p class="tag">{t("foot.tagline")}</p>
