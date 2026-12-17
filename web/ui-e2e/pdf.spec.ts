@@ -11,7 +11,7 @@ test.use({ locale: "fr-FR" });
 test("PDF : affiché dans le cadre isolé (2 pages), JavaScript du PDF jamais exécuté ; capture", async ({ page, shh, browser }) => {
   test.setTimeout(120_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { files: [file("simple.pdf"), file("js.pdf")] });
+  const sent = await sendShare(s.page, shh.origin + "/send", { files: [file("simple.pdf"), file("js.pdf")] });
   await s.ctx.close();
   const foreign: string[] = [];
   const dialogs: string[] = [];

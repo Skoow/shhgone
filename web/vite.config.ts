@@ -396,7 +396,7 @@ export function infoPages(base: string, demo: boolean): Plugin {
   let mode = "";
   return {
     name: "shh-info-pages",
-    config: () => ({ build: { rollupOptions: { input: { index: join(here, "index.html"), page: join(here, "page.html"), s: join(here, "s.html") } } } }),
+    config: () => ({ build: { rollupOptions: { input: { index: join(here, "index.html"), accueil: join(here, "accueil.html"), page: join(here, "page.html"), s: join(here, "s.html") } } } }),
     configResolved(c) {
       outDir = join(c.root, c.build.outDir);
       configFile = c.configFile;
@@ -409,7 +409,8 @@ export function infoPages(base: string, demo: boolean): Plugin {
         const rest = p.startsWith(base) ? "/" + p.slice(base.length) : p;
         const sansEn = rest === "/en" ? "/" : rest.startsWith("/en/") ? rest.slice(3) : rest;
         if ((PAGE_PATHS as readonly string[]).includes(sansEn.replace(/\.html$/, ""))) req.url = base + "page.html";
-        else if (rest === "/en") req.url = base;
+        // Accueil : sa propre page (src/accueil/main.ts).
+        else if (sansEn === "/") req.url = base + "accueil.html";
         // Liens sous « /s » : la page d'ouverture et de gestion.
         else if (rest === "/s") req.url = base + "s.html";
         next();
@@ -469,28 +470,28 @@ export function infoPages(base: string, demo: boolean): Plugin {
             if (!out.includes(`<html lang="${lang}"`)) throw new Error("pages séparées : <html lang> introuvable");
             return out;
           };
-          // Accueil (référencement) : son contenu écrit dans index.html, entre deux
-          // repères (le 404, copié d'index.html, les retire : shh-404).
+          // Accueil (référencement) : sa page (accueil.html, script src/accueil/main.ts) devient
+          // index.html et en.html, son contenu écrit entre deux repères. L'application (index.html
+          // construit) devient app.html.
           {
             const indexFile = join(outDir, "index.html");
-            // app.html : la même page sans l'accueil écrit, servie pour les autres adresses de
-            // l'application (« /send », « /shares »…) et le 404 (serveur Go, static.go) :
-            // l'accueil ne s'y affiche jamais avant le script.
-            // « noindex » : ni l'envoi, ni un partage, ni le 404 ne sont des pages à indexer.
-            // Squelette (U13) : la coque sans contenu (ambiance et logo visibles, le reste caché par
-            // base.css tant que #app porte data-squelette), au lieu d'un écran vide avant le script.
+            const accueilFile = join(outDir, "accueil.html");
+            // app.html : servie pour les adresses de l'application (« /send », « /shares »…) et le
+            // 404 (serveur Go, static.go). « noindex » : ni l'envoi, ni un partage, ni le 404 ne
+            // sont des pages à indexer. Squelette (U13) : la coque sans contenu (ambiance et logo
+            // visibles, le reste caché par base.css tant que #app porte data-squelette), au lieu
+            // d'un écran vide avant le script.
             const appHtml = readFileSync(indexFile, "utf8");
             const vide = '<div id="app"><!--shh-home--></div>';
             if (!appHtml.includes(vide)) throw new Error(`index.html sans ${vide}`);
             const squelette = `<div id="app" data-squelette><!--shh-shell-->${clean(renderShell(), "app.html")}<!--/shh-shell--></div>`;
             writeFileSync(join(outDir, "app.html"), appHtml.replace("</head>", robots(undefined) + "</head>").replace(vide, squelette));
+            const html = readFileSync(accueilFile, "utf8");
+            if (!html.includes(vide)) throw new Error(`accueil.html sans ${vide}`);
             const r = renderHome();
-            const body = clean(r.body, "index.html");
-            const html = readFileSync(indexFile, "utf8");
-            if (!html.includes("<!--shh-home-->")) throw new Error("index.html sans repère <!--shh-home-->");
-            // Titre d'onglet inchangé (celui d'index.html, aussi en démo) ; description de la page.
+            // Titre d'onglet : celui d'accueil.html (aussi en démo) ; description de la page.
             const desc = (h: string, d: string) => h.replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, (_m, a: string, b: string) => a + esc(d) + b);
-            writeFileSync(indexFile, basse(desc(html, r.description)).replace("</head>", robots(r.path, "fr", r.title, r.description) + "</head>").replace("<!--shh-home-->", `<!--shh-home-->${body}<!--/shh-home-->`));
+            writeFileSync(indexFile, basse(desc(html, r.description)).replace("</head>", robots(r.path, "fr", r.title, r.description) + "</head>").replace("<!--shh-home-->", `<!--shh-home-->${clean(r.body, "index.html")}<!--/shh-home-->`));
             // Version anglaise de l'accueil : en.html, servie sous « /en » (static.go).
             if (!demo) {
               const e = renderHome("en");
@@ -501,6 +502,7 @@ export function infoPages(base: string, demo: boolean): Plugin {
                   .replace("<!--shh-home-->", `<!--shh-home-->${clean(e.body, "en.html")}<!--/shh-home-->`),
               );
             }
+            rmSync(accueilFile);
           }
           // Version anglaise : « en-<fichier> » (en-security.html…), servie sous « /en/<page> ».
           for (const lang of demo ? (["fr"] as const) : (["fr", "en"] as const))

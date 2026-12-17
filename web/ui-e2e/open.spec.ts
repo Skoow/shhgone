@@ -25,7 +25,7 @@ test.use({ locale: "fr-FR" });
 test("mauvais mot de passe deux fois → « 3 essais restants », bon → contenu ; capsule locked → open ; M9 ; axe ; captures", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 3 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 3 });
   await s.ctx.close();
 
   const api = apiPaths(page);
@@ -108,7 +108,7 @@ test("mauvais mot de passe deux fois → « 3 essais restants », bon → conten
 test("cinq mauvais mots de passe → connexion bloquée pour ce partage, qui reste (campagne d'essais, n° 22)", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT });
   await s.ctx.close();
   await page.goto(sent.link);
   for (let k = PW_TRIES - 1; k >= 1; k--) {
@@ -167,7 +167,7 @@ test("lien inconnu → « Lien invalide » (message unique), sans phrase de dém
 test("compte à rebours dépassé sur l'écran verrouillé → « Lien invalide », sans requête", async ({ page, shh, browser }) => {
   test.setTimeout(120_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT });
   await s.ctx.close();
   await page.clock.install();
   await page.goto(sent.link);
@@ -184,7 +184,7 @@ test.describe("navigateur intégré (Instagram)", () => {
   test("bandeau, # gardé, « Copier le lien » donne le lien avec sa clé ; « Continuer ici » l'efface ; capture", async ({ page, shh, browser, context }) => {
     test.setTimeout(120_000);
     const s = await freshPage(browser);
-    const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT });
+    const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT });
     await s.ctx.close();
     await grantClipboard(context, shh.origin);
     const api = apiPaths(page);
@@ -208,7 +208,7 @@ test.describe("390 × 844", () => {
   test("écran verrouillé au téléphone : pas de défilement horizontal ; capture", async ({ page, shh, browser }) => {
     test.setTimeout(120_000);
     const s = await freshPage(browser);
-    const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT });
+    const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT });
     await s.ctx.close();
     await page.goto(sent.link);
     await expect(pwField(page)).toBeVisible();

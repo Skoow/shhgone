@@ -130,10 +130,13 @@ describe("check-dist.mjs, production", () => {
     expect(checkDist(site({ ...ok, "s.html": S(undefined, "index-a.js"), "assets/index-a.js": "1" }), false, false, ["security.html"])).toContain("s.html : charge le script de l'application d'envoi");
     // Exigence C-3 1 : la page d'ouverture ne charge pas le module du salon.
     expect(checkDist(site({ ...ok, "assets/s-a.js": 'const s="/assets/salon-x.wasm";' }), false, false, ["security.html"]).join("\n")).toMatch(/s\.html : assets\/s-a\.js charge le module du salon/);
-    // Module du salon : seules les pages de l'application (index.html, en.html, app.html) le citent,
-    // même par un import statique d'un autre morceau (rapidité, 14 décembre ; revue finale, T5).
+    // Module du salon : seule l'application (app.html) le cite, même par un import statique d'un
+    // autre morceau (rapidité, 14 décembre ; revue finale, T5) ; l'accueil non plus (16 décembre).
     const salon = 'const s="/assets/salon-AbCd1234.wasm";';
-    expect(checkDist(site({ ...ok, "assets/index-a.js": 'import"./chunk-b.js";', "assets/chunk-b.js": salon }), false, false, ["security.html"]).join("\n")).not.toMatch(/module du salon/);
+    const appSalon = { ...ok, "app.html": APP.replace("index-a.js", "app-a.js"), "assets/app-a.js": 'import"./chunk-b.js";', "assets/chunk-b.js": salon };
+    expect(checkDist(site(appSalon), false, false, ["security.html"]).join("\n")).not.toMatch(/module du salon/);
+    expect(checkDist(site({ ...appSalon, "assets/index-a.js": 'import"./chunk-b.js";' }), false, false, ["security.html"]).join("\n")).toMatch(/index\.html : assets\/chunk-b\.js charge le module du salon/);
+    expect(checkDist(site({ ...ok, "assets/index-a.js": 'const e="/assets/engine-AbCd1234.wasm";' }), false, false, ["security.html"]).join("\n")).toMatch(/index\.html : assets\/index-a\.js cite le moteur de chiffrement/);
     expect(checkDist(site({ ...ok, "assets/s-a.js": 'import{a as b}from"./chunk-b.js";b();', "assets/chunk-b.js": salon }), false, false, ["security.html"]).join("\n")).toMatch(/s\.html : assets\/chunk-b\.js charge le module du salon/);
     expect(checkDist(site({ ...ok, "assets/page-a.js": 'import"./chunk-b.js";', "assets/chunk-b.js": salon }), false, false, ["security.html"]).join("\n")).toMatch(/security\.html : assets\/chunk-b\.js charge le module du salon/);
     expect(checkDist(site({ ...ok, "pdf-frame.js": "shhdrop_salon_wasm" }), false, false, ["security.html"]).join("\n")).toMatch(/pdf-frame\.html : pdf-frame\.js charge le module du salon/);
@@ -151,14 +154,14 @@ describe("check-dist.mjs, production", () => {
   });
 
   it("D4 : fichier de langue cité avec son empreinte, jamais orphelin ; anglais absent du script principal", () => {
-    const lang = '{"hero.title":"One encrypted link, then it\'s gone."}';
+    const lang = '{"accueil.h1":"Talk. Then it\'s gone."}';
     const ok = site({ "index.html": PROD_INDEX, "assets/index-a.js": `const s="/assets/locale-en-AbCdEf12.js",i="${sha384(Buffer.from(lang))}";`, "assets/locale-en-AbCdEf12.js": lang });
     expect(checkDist(ok, false)).toEqual([]);
     const orphan = site({ "index.html": PROD_INDEX, "assets/locale-en-AbCdEf12.js": lang });
     expect(checkDist(orphan, false).join("\n")).toContain("assets/locale-en-AbCdEf12.js : orphelin");
     const noSri = site({ "index.html": PROD_INDEX, "assets/index-a.js": 'const s="/assets/locale-en-AbCdEf12.js";', "assets/locale-en-AbCdEf12.js": lang });
     expect(checkDist(noSri, false).join("\n")).toContain("assets/locale-en-AbCdEf12.js : son empreinte SHA-384");
-    const both = site({ "index.html": PROD_INDEX, "assets/index-a.js": `const s="/assets/locale-en-AbCdEf12.js",i="${sha384(Buffer.from(lang))}",t="One encrypted link, then it's gone.";`, "assets/locale-en-AbCdEf12.js": lang });
+    const both = site({ "index.html": PROD_INDEX, "assets/index-a.js": `const s="/assets/locale-en-AbCdEf12.js",i="${sha384(Buffer.from(lang))}",t="Talk. Then it's gone.";`, "assets/locale-en-AbCdEf12.js": lang });
     expect(checkDist(both, false).join("\n")).toContain("dictionnaire anglais dans le script principal");
   });
 

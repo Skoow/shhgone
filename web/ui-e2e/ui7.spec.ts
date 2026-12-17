@@ -26,7 +26,7 @@ async function openTip(page: Page, btn: ReturnType<Page["locator"]>, isMobile: b
 test("composeur : libellés dans l'icône, bulle du cadenas à deux lignes, étincelle / pastille ambre / rien ; capture", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const jpg = readFileSync(file("plage-nuit.jpg"));
   await (await openFilePicker(page)).setFiles([
     { name: "plage-nuit.jpg", mimeType: "image/jpeg", buffer: jpg },
@@ -93,7 +93,7 @@ test("composeur : libellés dans l'icône, bulle du cadenas à deux lignes, éti
 test("destinataire : plus de « Signaler » en haut ; le lien du pied ouvre la confirmation de CE partage ; capture", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("contrat.pdf")], opens: 2 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("contrat.pdf")], opens: 2 });
   await s.ctx.close();
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   await page.goto(sent.link);

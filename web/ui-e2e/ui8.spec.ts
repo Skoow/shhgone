@@ -1,4 +1,4 @@
-// Retours UI8, sur le vrai serveur : fond sobre de « Comment ça marche », pied de
+// Retours UI8, sur le vrai serveur : pied de
 // page sans aucun soulignement (couleur et anneau de focus), pastilles qui rentrent dans l'icône
 // de format (découpe de la couleur du fond), bouclier de nettoyage avec sa bulle, nettoyage dit au
 // destinataire par le manifeste chiffré, icônes maison. Captures fr-FR ×2 à 390 et 1440 px.
@@ -35,19 +35,6 @@ async function insideIcon(row: Locator, pill: string) {
   expect(p!.height).toBeCloseTo(18, 0);
 }
 
-test("accueil : « Comment ça marche » sur un fond sobre (ni biais, ni réglure, ni motif) ; capture", async ({ page, shh, isMobile }) => {
-  await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
-  await page.goto(shh.origin + "/");
-  const how = page.locator("#comment");
-  await how.scrollIntoViewIfNeeded();
-  // Plus de fond propre à la section, seul le fond de page (nuit, trame).
-  const st = await how.evaluate((e) => ({ clip: getComputedStyle(e).clipPath, tex: getComputedStyle(e).backgroundImage }));
-  expect(st.clip).toBe("none");
-  expect(st.tex).toBe("none");
-  await settle(page);
-  await captureOf(how, { path: `${SHOTS}accueil-comment-${w(isMobile)}.png`, animations: "disabled" });
-});
-
 test("pied de page : aucun soulignement (repos, survol, focus), couleur et anneau de focus au clavier ; capture", async ({ page, shh, isMobile }) => {
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   await page.goto(shh.origin + "/");
@@ -82,7 +69,7 @@ test("pied de page : aucun soulignement (repos, survol, focus), couleur et annea
 test("composeur : bouclier de nettoyage avant le nom avec sa bulle, pastille cadenas dans l'icône ; capture", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const jpg = readFileSync(file("plage-nuit.jpg"));
   await (await openFilePicker(page)).setFiles([
     { name: "plage-nuit.jpg", mimeType: "image/jpeg", buffer: jpg },
@@ -130,7 +117,7 @@ test("composeur : bouclier de nettoyage avant le nom avec sa bulle, pastille cad
 test("destinataire : nettoyage dit par le manifeste (2ᵉ ligne du cadenas, bouclier), pastilles dans l'icône ; capture", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("archive.zip")], opens: 2, clean: true });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("archive.zip")], opens: 2, clean: true });
   await s.ctx.close();
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   await page.addInitScript(() => {

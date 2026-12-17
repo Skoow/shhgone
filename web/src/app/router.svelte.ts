@@ -236,20 +236,21 @@ const base = () => import.meta.env.BASE_URL;
 
 /**
  * Pages servies par leur propre fichier HTML (pages séparées) : le
- * serveur répond « security.html » à « /security ». Entre l'application (index.html) et ces
- * pages, un lien charge l'autre page (navigation complète) ; à l'intérieur de l'une ou de
+ * serveur répond « security.html » à « /security ». L'accueil (« / », index.html) a aussi son
+ * propre fichier et son script (src/accueil/main.ts). Entre l'application (app.html), ces pages et
+ * l'accueil, un lien charge l'autre page (navigation complète) ; à l'intérieur de l'une ou de
  * l'autre, rien ne change.
  */
 export const PAGE_ROUTES: ReadonlySet<Route["name"]> = new Set<Route["name"]>(["securite", "confidentialite", "conditions", "mentions", "signaler", "verifier", "contact", "etat", "offres"]);
 /** Écrans de la page « /s » (s.html) : ouverture et gestion d'un partage. */
 export const LINK_ROUTES: ReadonlySet<Route["name"]> = new Set<Route["name"]>(["open", "manage"]);
-type Entry = "app" | "pages" | "s";
+type Entry = "app" | "pages" | "s" | "accueil";
 let entry: Entry = "app";
-/** Appelé une fois par le point d'entrée des pages d'information (src/pages/main.ts) et de /s (src/open/main.ts). */
+/** Appelé une fois par le point d'entrée des pages d'information (src/pages/main.ts), de l'accueil (src/accueil/main.ts) et de /s (src/open/main.ts). */
 export function setEntry(e: Entry): void {
   entry = e;
 }
-const entryOf = (name: Route["name"]): Entry => (PAGE_ROUTES.has(name) ? "pages" : LINK_ROUTES.has(name) ? "s" : "app");
+const entryOf = (name: Route["name"]): Entry => (name === "home" ? "accueil" : PAGE_ROUTES.has(name) ? "pages" : LINK_ROUTES.has(name) ? "s" : "app");
 /** Vrai si `path` est servi par un autre fichier HTML que la page courante. */
 export function otherEntry(path: string): boolean {
   return entryOf(match(href(path), "").name) !== entry;
@@ -264,7 +265,7 @@ export function moveToLinkPage(loc: Pick<Location, "pathname" | "hash" | "replac
   const name = match(loc.pathname, loc.hash, undefined, reopen).name;
   // Déjà sur « /s » (serveur sans s.html, qui rendrait index.html) : jamais de boucle.
   const onS = loc.pathname === href("/s") || loc.pathname === href("/s.html");
-  if (!LINK_ROUTES.has(name) || entry !== "app" || onS) return false;
+  if (!LINK_ROUTES.has(name) || (entry !== "app" && entry !== "accueil") || onS) return false;
   loc.replace(href("/s"));
   return true;
 }

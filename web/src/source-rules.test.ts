@@ -267,9 +267,9 @@ describe("règles de sources", () => {
     // Exception écrite (D42-75) : la page « /s » (open/main.ts) lit LOCALEMENT si une session est
     // gardée (account/persist.ts, sessionGardee : rien de déchiffré, aucune requête), pour garder
     // un partage reçu seulement avec un compte connecté ; jamais le reste du compte.
-    // Même exception pour les pages d'information (pages/main.ts, 5 décembre) : la barre du haut
-    // dit « Mon compte » au lieu de « Se connecter » quand une session est gardée.
-    for (const rel of ["open/main.ts", "pages/main.ts"]) {
+    // Même exception pour les pages d'information et l'accueil (pages/demarrer.ts, 5 décembre) : la
+    // barre du haut dit « Mon compte » au lieu de « Se connecter » quand une session est gardée.
+    for (const rel of ["open/main.ts", "pages/demarrer.ts"]) {
       const o = files.find((f) => f.rel === rel)!;
       expect([...o.text.matchAll(RE_ACCOUNT)].map((m) => m[1]), rel).toEqual(["persist"]);
       expect(o.text, rel).toMatch(/import \{ idbDuNavigateur, sessionGardee \} from "\.\.\/account\/persist";/);
@@ -297,7 +297,7 @@ describe("règles de sources", () => {
     // account/api.ts et le coffre privé (account/vaults.ts : S_conv) ; rien d'autre du compte.
     const conversations = files.find((f) => f.rel === "messagerie/conversations.ts")!;
     expect([...new Set([...conversations.text.matchAll(RE_ACCOUNT)].map((m) => m[1]))].sort()).toEqual(["api", "vaults"]);
-    for (const f of files.filter((x) => !x.rel.startsWith("account/") && !x.rel.startsWith("contacts/") && x.rel !== "open/main.ts" && x.rel !== "pages/main.ts" && x.rel !== "messagerie/etat.ts" && x.rel !== conversations.rel && !reseau.includes(x.rel))) {
+    for (const f of files.filter((x) => !x.rel.startsWith("account/") && !x.rel.startsWith("contacts/") && x.rel !== "open/main.ts" && x.rel !== "pages/demarrer.ts" && x.rel !== "messagerie/etat.ts" && x.rel !== conversations.rel && !reseau.includes(x.rel))) {
       const targets = [...f.text.matchAll(RE_ACCOUNT)].map((m) => m[1]);
       if (targets.length === 0) continue;
       expect(targets.filter((t) => !/^session\.svelte(?:\.ts|\.js)?$/.test(t!)), f.rel).toEqual([]);
@@ -454,12 +454,12 @@ describe("règles de sources", () => {
         .map((f) => f.rel),
     ).toEqual([]));
 
-  it("demo/ importé seulement par main.ts, pages/main.ts et open/main.ts, sous la forme import(\"…/demo/install\")", () => {
+  it("demo/ importé seulement par main.ts, pages/demarrer.ts et open/main.ts, sous la forme import(\"…/demo/install\")", () => {
     for (const f of files) {
       const found = f.text.match(RE_DEMO_IMPORT) ?? [];
       if (f.rel === "main.ts") {
         for (const m of found) expect(m).toBe('import("./demo/install")');
-      } else if (f.rel === "pages/main.ts" || f.rel === "open/main.ts") {
+      } else if (f.rel === "pages/demarrer.ts" || f.rel === "open/main.ts") {
         // Pages séparées et page « /s » : même installation de la démo, même condition.
         for (const m of found) expect(m).toBe('import("../demo/install")');
       } else {

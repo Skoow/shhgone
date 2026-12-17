@@ -10,7 +10,7 @@ test.use({ locale: "fr-FR" });
 test("lien /s#… : ouverture dans la page /s, sans le script d'envoi ; ancienne forme /#… : accueil, rien ouvert", async ({ browser, shh }) => {
   test.setTimeout(120_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Bonjour", files: [file("contrat.pdf")], opens: 3 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Bonjour", files: [file("contrat.pdf")], opens: 3 });
   await s.ctx.close();
   expect(sent.link).toMatch(new RegExp(`^${shh.origin}/s#[A-Za-z0-9_-]{43}$`));
   expect(sent.manage).toMatch(new RegExp(`^${shh.origin}/s#m[A-Za-z0-9_-]{43}$`));
@@ -43,7 +43,7 @@ test("lien /s#… : ouverture dans la page /s, sans le script d'envoi ; ancienne
     if (apiComptee(r.url(), r.method())) api.push(r.url());
   });
   await b.page.goto(sent.link.replace("/s#", "/#"));
-  await expect(b.page.locator("[data-pick]")).toBeVisible({ timeout: 30_000 });
+  await expect(b.page.getByRole("heading", { level: 1 })).toHaveText(/^(Parlez|Talk)\./, { timeout: 30_000 });
   await expect.poll(() => new URL(b.page.url()).hash).toBe("");
   await expect(b.page.getByRole("button", { name: /^(Déverrouiller|Déchiffrement)/ })).toHaveCount(0);
   expect(api).toEqual([]);

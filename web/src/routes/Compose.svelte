@@ -63,8 +63,6 @@
     dayOf?: () => { fits: (segments: number) => boolean; left: number } | undefined;
     onretry?: (id: string) => void;
     removing?: number;
-    /** Page d'envoi « /send » (retours DROP) : composeur affiché même vide, grand cadre de dépôt au centre. */
-    sendPage?: boolean;
     /** Mot de passe généré, à chaque changement : K_mdp calculé pendant la composition (spec §29.4.4). */
     onpassword?: (password: string | null) => void;
     /**
@@ -76,7 +74,7 @@
     /** D42-81, D42-97 : jetons (10 Mo) encore disponibles ce mois-ci par formule payante (estimés sur cet appareil). */
     jetonsRestants?: Partial<Record<"plus" | "pro", { reste: number; recharge: string } | null>>;
   };
-  let { onsend, active = true, onitems, uploadOf, uploadVersion = 0, dayOf, onretry, removing = 0, sendPage = false, onpassword, onformule, formules = [], jetonsRestants = {} }: Props = $props();
+  let { onsend, active = true, onitems, uploadOf, uploadVersion = 0, dayOf, onretry, removing = 0, onpassword, onformule, formules = [], jetonsRestants = {} }: Props = $props();
   // « Ce partage utilisera {x} Go sur vos {n} Go restants » (formule payante choisie). D42-97 :
   // x = jetons de 10 Mo des segments envoyés (le serveur fait payer ce qui est envoyé, plus le
   // palier) ; x et n en jetons, affichés en Go par Options.
@@ -136,7 +134,7 @@
       octetsMax = j?.max ?? null;
     });
   $effect(() => {
-    if (!sendPage || options.limites.palier !== 0 || typeof location === "undefined") return;
+    if (options.limites.palier !== 0 || typeof location === "undefined") return;
     jourVivant = true;
     lireJour();
     return () => {
@@ -150,7 +148,7 @@
   $effect(() => {
     void uploadVersion;
     void removing;
-    if (!sendPage || options.limites.palier !== 0 || typeof location === "undefined" || jourAttente !== null) return;
+    if (options.limites.palier !== 0 || typeof location === "undefined" || jourAttente !== null) return;
     jourAttente = setTimeout(() => {
       jourAttente = null;
       if (jourVivant) lireJour();
@@ -158,7 +156,6 @@
   });
   // Barres de quota (9 décembre, style A) : « Envois du jour », plus « Envois du mois » s'il est plus près de sa limite.
   const quotas = $derived.by(() => {
-    if (!sendPage) return [];
     const f = options.formule;
     return quotasEnvoi(quotasDe(f, { octetsJour, octetsMax, go: f === "free" ? null : (jetonsRestants[f] ?? null) }, lang));
   });
@@ -178,8 +175,6 @@
   $effect(() => onformule?.(options.formule));
 
   const filled = $derived(composer.count > 0);
-  // Composeur à l'écran : dès le premier élément, ou d'emblée sur la page d'envoi (même vide).
-  const shown = $derived(filled || sendPage);
   const lang = $derived(getLang());
   const num = (n: number) => new Intl.NumberFormat(lang).format(n);
 
@@ -396,34 +391,18 @@
   });
   $effect(() => {
     const g = chrome.pending;
-    if (!g || !active || !shown) return;
+    if (!g || !active) return;
     untrack(() => {
       chrome.pending = null;
       runGesture(g);
     });
   });
-  // Accueil → page d'envoi : « Choisir des fichiers » ouvre le sélecteur (même
-  // geste) et mène à la page d'envoi, zone de dépôt mise en avant ; « Créer sur place » y mène,
-  // actions mises en avant (téléphone : la feuille « Ajouter » s'ouvre). Un instant seulement.
-  let spot = $state<"drop" | "make" | null>(null);
-  function pickFromHome() {
-    filesIn?.click();
-    chrome.spot = "drop";
-    navigate("/send");
-  }
-  // Accueil, « Ou créez sur place » : la page d'envoi s'ouvre avec ce geste déjà
-  // lancé (caméra, enregistreur) ; Salon (bientôt) : sa tuile est mise en avant, et dit « bientôt ».
-  function make(g: "media" | "room") {
-    if (g === "room") {
-      if (__SALONS__) return navigate("/room/new");
-      chrome.spot = "make";
-      say(t("tabs.soon.chat"));
-    } else chrome.pending = g;
-    navigate("/send");
-  }
+  // Geste venu de l'adresse (« /send?ajout=media », app/chrome.svelte.ts) : les actions sont mises
+  // en avant un instant (téléphone : la feuille « Ajouter » s'ouvre).
+  let spot = $state<"make" | null>(null);
   $effect(() => {
     const s = chrome.spot;
-    if (!s || !shown) return;
+    if (!s) return;
     chrome.spot = null;
     spot = s;
     if (s === "make" && narrow) addOpen = true;
@@ -432,8 +411,8 @@
   });
   // Ordinateur, composeur ouvert : <main> resserré (règle globale plus bas).
   $effect(() => {
-    document.documentElement.classList.toggle("composing", shown && !narrow);
-    chrome.composing = shown; // téléphone : la barre d'onglets cède la place à la barre d'envoi
+    document.documentElement.classList.toggle("composing", !narrow);
+    chrome.composing = true; // téléphone : la barre d'onglets cède la place à la barre d'envoi
     return () => {
       document.documentElement.classList.remove("composing");
       chrome.composing = false;
@@ -901,7 +880,7 @@
           <!-- Liste vide : le cadre remplit la colonne, son contenu au centre. Les assurances
                (« Chiffré · Sans compte · S'autodétruit ») ne sont plus répétées ici : seulement sous
                le héros de l'accueil (25 novembre). -->
-          <div class={["dz-box fill", { spot: spot === "drop" }]} data-dz-box>
+          <div class="dz-box fill" data-dz-box>
             {@render zone()}
           </div>
         {/if}
@@ -958,7 +937,7 @@
 <input bind:this={videoIn} type="file" accept="video/*" capture="environment" hidden tabindex="-1" onchange={(e) => picked(e.currentTarget, "video")} />
 
 <!-- « Commencer » (accueil) mène à la page d'envoi « /send » (retours DROP). -->
-<Home {active} compact={shown} onpick={pickFromHome} children={shown ? app : undefined} onfiles={(f, s, folders) => void addFiles(f, s, folders)} onmake={make} />
+<Home {active} children={app} onfiles={(f, s, folders) => void addFiles(f, s, folders)} />
 
 <Sheet bind:open={editorOpen} title={editorId ? t("text.title.edit") : t("text.title.new")}>
   <div class="editor">
@@ -1073,7 +1052,7 @@
 
 
 {#if toast}
-  <div class="toast-slot" style:--lift="{shown ? barH : 0}px">
+  <div class="toast-slot" style:--lift="{barH}px">
     {#key toast.id}
       <UndoToast message={toast.message} durationMs={narrow ? 5000 : 6000} onundo={undo} ondismiss={() => (toast = null)} onclose={() => undefined} />
     {/key}
@@ -1241,13 +1220,10 @@
     border-radius: var(--r-xl);
     transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   }
-  /* Mise en avant à l'arrivée depuis l'accueil : deux pulsations douces. */
-  .dz-box.spot,
+  /* Mise en avant à l'arrivée par « /send?ajout=media » : deux pulsations douces. */
   .make.spot {
     border-color: var(--accent-text);
     animation: spot-pulse 1100ms var(--ease-out) 2;
-  }
-  .make.spot {
     border-radius: 18px;
     outline: 2px solid rgb(var(--accent-rgb) / 0.55);
     outline-offset: 6px;
@@ -1261,7 +1237,6 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .dz-box.spot,
     .make.spot {
       animation: none;
     }

@@ -203,9 +203,9 @@
     }
   }
   /** Section de l'accueil (ui/section.ts). */
-  function section(id: string, faq = false) {
+  function section(id: string) {
     close();
-    return allerSection(id, faq);
+    return allerSection(id);
   }
 
   type Item = { id: string; icon: Component<{ size?: number; strokeWidth?: number }> | null; add?: "media"; tint: string; title: string; desc: string; run?: () => void; path?: string };
@@ -217,7 +217,7 @@
     { id: "media", icon: null, add: "media", tint: "amber", title: t("nav.share.media.t"), desc: t("nav.share.media.d"), run: () => share("media") },
   ]));
   const secItems = $derived<Item[]>(alpha([
-    { id: "how", icon: Compass, tint: "mint", title: t("nav.sec.how.t"), desc: t("nav.sec.how.d"), run: () => void section("comment") },
+    { id: "how", icon: Compass, tint: "mint", title: t("nav.sec.how.t"), desc: t("nav.sec.how.d"), run: () => void section("verifier") },
     { id: "server", icon: Server, tint: "blue", title: t("nav.sec.server.t"), desc: t("nav.sec.server.d"), run: () => void section("serveur") },
     { id: "page", icon: ShieldCheck, tint: "cyan", title: t("nav.sec.page.t"), desc: t("nav.sec.page.d"), path: "/security" },
     { id: "privacy", icon: EyeOff, tint: "blue", title: t("nav.sec.privacy.t"), desc: t("nav.sec.privacy.d"), path: "/privacy" },

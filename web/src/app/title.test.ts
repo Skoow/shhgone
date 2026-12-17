@@ -10,7 +10,7 @@ describe("titre de l'onglet", () => {
   it("par route, en français et en anglais", () => {
     setLang("fr");
     expect(routeTitle("home")).toBe("Envoyer · Shhgone");
-    expect(routeTitle("landing")).toBe("Shhgone · Partage et messagerie chiffrés de bout en bout");
+    expect(routeTitle("landing")).toBe("Shhgone · Messagerie chiffrée, sans numéro");
     expect(routeTitle("ready")).toBe("Lien prêt · Shhgone");
     expect(routeTitle("open")).toBe("Ouvrir un partage · Shhgone");
     expect(routeTitle("manage")).toBe("Suivi du partage · Shhgone");

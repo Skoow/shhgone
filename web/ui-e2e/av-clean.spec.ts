@@ -36,7 +36,7 @@ const AV: [string, string, "video" | "audio"][] = [
 
 test("vidéos et sons nettoyés : lisibles, même durée, mêmes dimensions", async ({ page, shh }) => {
   test.setTimeout(90_000);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const probe = (b: Buffer, type: string, tag: string) =>
     page.evaluate(
       async ([data, type, tag]) => {
@@ -92,7 +92,7 @@ test("vidéos et sons nettoyés : lisibles, même durée, mêmes dimensions", as
 });
 
 test("MOV de téléphone déposé dans le composeur : « Nettoyé » (position, appareil, dates)", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await enterComposer(page);
   await (await openFilePicker(page)).setFiles([PATH("phone.mov")]);
   await cleanAll(page);

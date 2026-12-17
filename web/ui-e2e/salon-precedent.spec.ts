@@ -140,7 +140,7 @@ test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitt
   try {
     const b = await ctxB.newPage();
     const nDeparts = departs(b);
-    await b.goto(shh.origin + "/");
+    await b.goto(shh.origin + "/send");
     await b.goto(lien);
     await champ(b, "Mot de passe de la discussion").fill(mdp);
     await bouton(b, "Continuer").click();
@@ -148,7 +148,7 @@ test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitt
     // Explication : Précédent revient à la page d'avant, sans question.
     await b.goBack();
     await expect(question(b)).toHaveCount(0);
-    await expect(b).toHaveURL(shh.origin + "/");
+    await expect(b).toHaveURL(shh.origin + "/send");
     await b.goto(lien);
     await champ(b, "Mot de passe de la discussion").fill(mdp);
     await bouton(b, "Continuer").click();

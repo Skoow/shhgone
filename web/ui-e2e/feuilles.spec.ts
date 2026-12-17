@@ -27,7 +27,7 @@ async function surUneLigne(h2: Locator): Promise<void> {
 
 test("le titre d'une feuille de confirmation tient sur une ligne, même hors de la couche du dessus", async ({ page, shh, browserName }) => {
   mkdirSync(SHOTS, { recursive: true });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await addText(page, "Note");
   await (await sendButton(page)).click();
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
@@ -79,7 +79,7 @@ async function position(dlg: Locator): Promise<{ haut: number; attendu: number; 
 // contenu est un fichier texte choisi par « Fichiers ».
 test("fenêtres du téléphone : même hauteur (--haut-carte), titre centré", async ({ page, shh, browserName }) => {
   mkdirSync(SHOTS, { recursive: true });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await enterComposer(page);
   const vues: string[] = [];
   const verifier = async (nom: string, dlg: Locator) => {

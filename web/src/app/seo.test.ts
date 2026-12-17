@@ -43,7 +43,7 @@ describe("applySeo", () => {
   it("anglais : description traduite", () => {
     setLang("en");
     applySeo("home", document, ENV);
-    expect(desc()).toMatch(/^Send files/);
+    expect(desc()).toMatch(/^End-to-end encrypted messenger/);
   });
   it("pages bilingues : canonique dans la langue affichée, hreflang fr, en et x-default", () => {
     const alt = () => [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"]')].map((l) => [l.hreflang, l.getAttribute("href")]);

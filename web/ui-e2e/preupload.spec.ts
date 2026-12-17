@@ -46,7 +46,7 @@ test.describe("fr-FR", () => {
     // Aucune erreur de page (une boucle d'effets Svelte, par exemple, figerait les lignes).
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     const chooser = openFilePicker(page);
     await (await chooser).setFiles([
       { name: "garde.bin", mimeType: "application/octet-stream", buffer: fill(3 * MIB, 3) },
@@ -127,7 +127,7 @@ test.describe("fr-FR", () => {
       if (path === "/api/shares/erase") erases.push(r.postDataJSON());
       if (path === "/api/shares/finalize") finalize = r.postDataJSON() as Record<string, unknown>;
     });
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     const files = Array.from({ length: 20 }, (_, i) => ({ name: `photo-${String(i + 1).padStart(2, "0")}.bin`, mimeType: "application/octet-stream", buffer: fill(1_000_000, i + 2) }));
     await (await openFilePicker(page)).setFiles(files);
     await expect(page.locator("[data-row]")).toHaveCount(20);

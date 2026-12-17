@@ -31,7 +31,7 @@ describe("langue chargée à la demande", () => {
     await m.langReady;
     expect(src.calls).toBe(0);
     expect(m.getLang()).toBe("fr");
-    expect(m.t("hero.pick")).toBe("Choisir des fichiers");
+    expect(m.t("accueil.voir")).toBe("Voir ce que reçoit le serveur");
   });
 
   it("navigateur en anglais : lu une fois avant l'affichage ; html lang=en", async () => {
@@ -39,7 +39,7 @@ describe("langue chargée à la demande", () => {
     await m.langReady;
     expect(src.calls).toBe(1);
     expect(m.getLang()).toBe("en");
-    expect(m.t("hero.pick")).toBe(en["hero.pick"]);
+    expect(m.t("accueil.voir")).toBe(en["accueil.voir"]);
     expect(document.documentElement.lang).toBe("en");
   });
 
@@ -67,8 +67,8 @@ describe("langue chargée à la demande", () => {
   it("lecture en échec ou dictionnaire invalide : on reste en français, sans erreur", async () => {
     for (const reply of [
       () => Promise.reject(new Error("reseau")),
-      () => Promise.resolve({ "hero.pick": "x" }), // clés manquantes
-      () => Promise.resolve({ ...en, "hero.pick": 1 }), // valeur non texte
+      () => Promise.resolve({ "accueil.voir": "x" }), // clés manquantes
+      () => Promise.resolve({ ...en, "accueil.voir": 1 }), // valeur non texte
       () => Promise.resolve({ ...en, intrus: "x" }), // clé en trop
       () => Promise.resolve([]),
     ]) {
@@ -76,7 +76,7 @@ describe("langue chargée à la demande", () => {
       const m = await fresh(["en"]);
       await m.langReady;
       expect(m.getLang()).toBe("fr");
-      expect(m.t("hero.pick")).toBe("Choisir des fichiers");
+      expect(m.t("accueil.voir")).toBe("Voir ce que reçoit le serveur");
       expect(document.documentElement.lang).toBe("fr");
     }
   });

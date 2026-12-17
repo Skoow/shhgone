@@ -24,7 +24,7 @@ async function sentBytes(n: string): Promise<Buffer> {
 
 async function share(browser: Browser, origin: string, o: { download?: boolean } = {}): Promise<Sent> {
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, origin + "/", { text: TEXT, files: NAMES.map(file), opens: 5, download: o.download });
+  const sent = await sendShare(s.page, origin + "/send", { text: TEXT, files: NAMES.map(file), opens: 5, download: o.download });
   await s.ctx.close();
   return sent;
 }
@@ -139,7 +139,7 @@ const C = big(9);
 test("contrôles à trois niveaux : fichier, catégorie, tout ; pause sans relecture, reprise, arrêt ; captures", async ({ page, shh, browser }) => {
   test.setTimeout(240_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", {
+  const sent = await sendShare(s.page, shh.origin + "/send", {
     files: [
       { name: "a.bin", mimeType: "application/octet-stream", buffer: A },
       { name: "b.bin", mimeType: "application/octet-stream", buffer: B },
@@ -306,7 +306,7 @@ test("archive .zip sans sélecteur : confirmation des fichiers à risque, archiv
 test("« voir seulement » : aucune action de téléchargement ni de copie dans tout le DOM, visionneuse comprise ; mention honnête", async ({ page, shh, browser }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, files: [file("foret-brume.jpg"), file("vocal.ogg")], download: false });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, files: [file("foret-brume.jpg"), file("vocal.ogg")], download: false });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
@@ -329,7 +329,7 @@ test("« voir seulement » : aucune action de téléchargement ni de copie dans 
 test("« voir seulement » renforcé : impression bloquée, copie et coupe bloquées, image et vidéo protégées ; téléchargement permis : rien de bloqué", async ({ page, shh, browser }) => {
   test.setTimeout(240_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, files: [file("foret-brume.jpg"), file("anniversaire-lou.webm")], download: false });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, files: [file("foret-brume.jpg"), file("anniversaire-lou.webm")], download: false });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
@@ -393,7 +393,7 @@ test("« voir seulement » renforcé : impression bloquée, copie et coupe bloqu
 
   // Téléchargement permis : la liste s'imprime, le texte (« note.txt ») se sélectionne et se copie.
   const s2 = await freshPage(browser);
-  const sent2 = await sendShare(s2.page, shh.origin + "/", { text: TEXT, files: [file("foret-brume.jpg")] });
+  const sent2 = await sendShare(s2.page, shh.origin + "/send", { text: TEXT, files: [file("foret-brume.jpg")] });
   await s2.ctx.close();
   const p2 = (await freshPage(browser)).page;
   await p2.goto(sent2.link);
@@ -413,7 +413,7 @@ test("« voir seulement » renforcé : impression bloquée, copie et coupe bloqu
 test("destruction ici : illustration du document qui se défait, aucun cadenas ; mouvement réduit fixe ; axe ; captures", async ({ page, shh, browser }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
@@ -439,7 +439,7 @@ test.describe("mouvement réduit", () => {
   test("illustration « détruit » sans aucune animation", async ({ page, shh, browser }) => {
     test.setTimeout(180_000);
     const s = await freshPage(browser);
-    const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT });
+    const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT });
     await s.ctx.close();
     await page.goto(sent.link);
     await unlock(page, sent.password);
@@ -455,7 +455,7 @@ test("mémo vocal WebM (audio/webm) : « Audio » chez l'expéditeur et chez le 
   test.setTimeout(120_000);
   const memo = { name: "Mémo vocal 1.webm", mimeType: "audio/webm", buffer: readFileSync(new URL("../src/media/fixtures/chromium-audio.webm", import.meta.url)) };
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { files: [memo], opens: 5 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { files: [memo], opens: 5 });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);

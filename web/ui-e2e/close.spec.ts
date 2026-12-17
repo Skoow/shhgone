@@ -75,7 +75,7 @@ async function openAdd(page: Page) {
 
 test("expéditeur : chaque fenêtre a « Fermer » en haut à droite", async ({ page, shh }) => {
   test.setTimeout(120_000);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
 
   // Plus de panneau Réglages : son contenu est dans le pied de page.
   await expect(page.getByRole("button", { name: "Réglages" })).toHaveCount(0);
@@ -118,7 +118,7 @@ test("expéditeur : chaque fenêtre a « Fermer » en haut à droite", async ({ 
 test("destinataire : visionneuse et Signaler ont « Fermer » en haut à droite", async ({ page, shh, browser }) => {
   test.setTimeout(120_000);
   const { ctx, page: sender } = await freshPage(browser);
-  const s = await sendShare(sender, shh.origin + "/", { files: [file("foret-brume.jpg")] });
+  const s = await sendShare(sender, shh.origin + "/send", { files: [file("foret-brume.jpg")] });
   await ctx.close();
   await page.goto(s.link);
 

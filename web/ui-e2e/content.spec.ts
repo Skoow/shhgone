@@ -15,7 +15,7 @@ test.use({ locale: "fr-FR" });
 
 async function share(browser: import("@playwright/test").Browser, origin: string): Promise<Sent> {
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, origin + "/", { text: TEXT, files: FILES, opens: 3 });
+  const sent = await sendShare(s.page, origin + "/send", { text: TEXT, files: FILES, opens: 3 });
   await s.ctx.close();
   return sent;
 }
@@ -120,7 +120,7 @@ test("expiration pendant la lecture, rien en cours → l'interface se ferme auss
 test("destruction par l'expéditeur pendant la lecture → l'interface se ferme (« supprimé ») ; Retour → plus rien", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, files: [file("anniversaire-lou.webm"), LONG] });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, files: [file("anniversaire-lou.webm"), LONG] });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
@@ -153,7 +153,7 @@ test.describe("390 × 844", () => {
   test("contenu puis destruction au téléphone : sans défilement horizontal, actions au clavier ; captures", async ({ page, shh, browser }) => {
     test.setTimeout(150_000);
     const s = await freshPage(browser);
-    const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, files: [file("foret-brume.jpg"), file("anniversaire-lou.webm")] });
+    const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, files: [file("foret-brume.jpg"), file("anniversaire-lou.webm")] });
     await s.ctx.close();
     await page.goto(sent.link);
     await unlock(page, sent.password);
@@ -178,7 +178,7 @@ test.describe("en-US", () => {
   test("locked screen and content in English ; captures", async ({ page, shh, browser }) => {
     test.setTimeout(150_000);
     const s = await freshPage(browser);
-    const sent = await sendShare(s.page, shh.origin + "/", { text: "Door code: 4471." });
+    const sent = await sendShare(s.page, shh.origin + "/send", { text: "Door code: 4471." });
     await s.ctx.close();
     await page.goto(sent.link);
     await expect(page.getByRole("heading", { name: "An encrypted share is waiting for you" })).toBeVisible();

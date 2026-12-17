@@ -24,7 +24,7 @@ test.use({ locale: "fr-FR" });
 test("recharger rouvre sans consommer (1 / 3 avant et après), vingt fois (D42-22) ; le vingt et unième demande une nouvelle ouverture", async ({ page, shh, browser }) => {
   test.setTimeout(600_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 3 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 3 });
   await s.ctx.close();
   acceptUnload(page);
 
@@ -83,7 +83,7 @@ test("recharger rouvre sans consommer (1 / 3 avant et après), vingt fois (D42-2
 test("deuxième onglet : avec le premier ouvert, même ouverture ; sans premier onglet, une de plus, annoncée", async ({ page, shh, browser }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 3 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 3 });
   await s.ctx.close();
 
   await page.goto(sent.link);
@@ -114,7 +114,7 @@ test("deuxième onglet : avec le premier ouvert, même ouverture ; sans premier 
 test("dernière ouverture prise (draining) : recharger rouvre, le partage reste ; 30 min sans activité → octroi effacé", async ({ page, shh, browser }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 1 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 1 });
   await s.ctx.close();
   acceptUnload(page);
 

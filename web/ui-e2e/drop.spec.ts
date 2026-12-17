@@ -9,7 +9,7 @@ import type { Page } from "@playwright/test";
 import { openShare } from "../src/index";
 import { captureOf, expect, test } from "./fixtures";
 import { file, freshPage, unlock } from "./open-helpers";
-import { addText, closeAddSheet, noViewTransition, openFilePicker, readyHeading, sendButton, protectOn } from "./send-helpers";
+import { addText, openFilePicker, readyHeading, sendButton, protectOn } from "./send-helpers";
 
 const SHOTS = fileURLToPath(new URL("../test-results/captures/DROP/", import.meta.url));
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", deviceScaleFactor: 2 });
@@ -22,7 +22,7 @@ test("fichier texte : cadenas vert avant le clic, rien de plus au clic ; jamais 
   page.on("request", (r) => {
     if (r.method() === "PUT") puts.push(r.url());
   });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await addText(page, "contenu-secret-v2");
   const row = noteRow(page);
   await expect(row.locator("[data-up]")).toHaveAttribute("data-up", "pret", { timeout: 30_000 });
@@ -108,13 +108,9 @@ test("ordinateur : filigrane de dépôt dans la liste (texte entier, clic → ch
   await ctx.close();
 });
 
-test("page d'envoi vide « /send » : atteinte par « Commencer » ou directement ; cadre compact en tête de liste (ordinateur), « Ajouter » (téléphone) ; captures", async ({ page, shh, isMobile }) => {
+test("page d'envoi vide « /send » : cadre compact en tête de liste (ordinateur), « Ajouter » (téléphone) ; captures", async ({ page, shh, isMobile }) => {
   await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 });
-  await page.goto(shh.origin + "/");
-  await page.locator('[data-make="room"]').click();
-  await expect(page).toHaveURL(shh.origin + "/send");
-  await noViewTransition(page);
-  await closeAddSheet(page);
+  await page.goto(shh.origin + "/send");
   await expect(page.getByRole("heading", { name: "Votre partage" })).toBeVisible();
   await expect(page.locator("[data-row]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tout supprimer" })).toHaveCount(0);

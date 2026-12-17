@@ -51,7 +51,7 @@ const camera = (page: Page) => page.locator("dialog[data-capture]");
 
 test("photo prise ici → ajoutée au composeur (Photos, sans métadonnées), caméra éteinte", async ({ page, shh }) => {
   await spyStreams(page);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await pick(page, "Photo ou vidéo");
   const cam = page.getByRole("dialog", { name: "Prendre une photo" });
   await expect(cam).toBeVisible();
@@ -90,7 +90,7 @@ test("vidéo : bascule Photo → Vidéo, minuteur « 0:01 / 5:00 maximum », san
       return orig(o);
     };
   });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await pick(page, "Photo ou vidéo");
   await camera(page).getByRole("button", { name: "Vidéo", exact: true }).click();
   const cam = page.getByRole("dialog", { name: "Filmer une vidéo" });
@@ -124,7 +124,7 @@ test("vidéo : bascule Photo → Vidéo, minuteur « 0:01 / 5:00 maximum », san
 
 test("vignette « Galerie » : caméra éteinte, sélecteur photos et vidéos du système (plusieurs)", async ({ page, shh }) => {
   await spyStreams(page);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await pick(page, "Photo ou vidéo");
   const cam = camera(page);
   await expect(cam.getByRole("button", { name: "Prendre la photo" })).toBeEnabled({ timeout: 15_000 });
@@ -140,7 +140,7 @@ test("vignette « Galerie » : caméra éteinte, sélecteur photos et vidéos du
 
 test("fermer sans prendre : rien n'est ajouté, toutes les pistes s'arrêtent", async ({ page, shh }) => {
   await spyStreams(page);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await pick(page, "Photo ou vidéo");
   const cam = page.getByRole("dialog", { name: "Prendre une photo" });
   await expect(cam.getByRole("button", { name: "Prendre la photo" })).toBeEnabled({ timeout: 15_000 });
@@ -153,7 +153,7 @@ test("fermer sans prendre : rien n'est ajouté, toutes les pistes s'arrêtent", 
 
 test("Échap ferme la caméra ; un nouveau clic la rouvre toujours (open remis à faux dès la fermeture voulue)", async ({ page, shh }) => {
   await spyStreams(page);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const cam = page.getByRole("dialog", { name: "Prendre une photo" });
   for (let i = 0; i < 3; i++) {
     await pick(page, "Photo ou vidéo");
@@ -175,7 +175,7 @@ test("pas d'enregistrement vidéo dans ce navigateur, caméra refusée : l'erreu
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("non", "NotAllowedError"));
     Object.defineProperty(window, "MediaRecorder", { value: undefined, configurable: true });
   });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await pick(page, "Photo ou vidéo");
   const cam = page.getByRole("dialog", { name: "Prendre une photo" });
   await expect(cam.getByRole("alert")).toContainText("L'accès à la caméra a été refusé.");
@@ -193,7 +193,7 @@ test("permission refusée : message clair, repli sur l'appareil photo du systèm
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("non", "NotAllowedError"));
   });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await pick(page, "Photo ou vidéo");
   const cam = page.getByRole("dialog", { name: "Prendre une photo" });
   await expect(cam.getByRole("alert")).toContainText("L'accès à la caméra a été refusé.");
@@ -208,7 +208,7 @@ test("API absente : « Photo ou vidéo » ouvre directement la galerie", async (
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "mediaDevices", { value: undefined, configurable: true });
   });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const add = page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first();
   test.skip(!(await add.isVisible()), "feuille d'ajout : téléphone");
   await add.click();
@@ -223,16 +223,10 @@ test("API absente : « Photo ou vidéo » ouvre directement la galerie", async (
 });
 
 test("en-têtes : caméra et micro permis à la page, jamais au cadre PDF", async ({ page, shh }) => {
-  const r = await page.request.get(shh.origin + "/");
+  const r = await page.request.get(shh.origin + "/send");
   // Passkeys du compte posées à self (22 novembre, conception du compte §6.5), géolocalisation refusée.
   expect(r.headers()["permissions-policy"]).toMatch(/^microphone=\(self\), camera=\(self\), publickey-credentials-create=\(self\), publickey-credentials-get=\(self\), geolocation=\(\), /);
   const f = await page.request.get(shh.origin + "/pdf-frame.html");
   expect(f.headers()["permissions-policy"]).toMatch(/^microphone=\(\), camera=\(\), publickey-credentials-create=\(\), publickey-credentials-get=\(\), geolocation=\(\), /);
 });
 
-test("accueil : « Photo ou vidéo » mène à la page d'envoi, caméra déjà ouverte", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
-  await page.locator('[data-make="media"]').click();
-  await expect(page).toHaveURL(/\/send$/);
-  await expect(page.getByRole("dialog", { name: "Prendre une photo" })).toBeVisible();
-});

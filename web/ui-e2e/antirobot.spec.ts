@@ -17,7 +17,7 @@ for (const ralenti of [1, 4]) {
       if (r.method() === "POST" && new URL(r.url()).pathname === "/api/shares") corps.push(r.postData() ?? "");
     });
     if (ralenti > 1) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: ralenti });
-    const sent = await sendShare(page, shh.origin + "/", { text: "Repère anti-robot 5c1e.", protect: false, isMobile });
+    const sent = await sendShare(page, shh.origin + "/send", { text: "Repère anti-robot 5c1e.", protect: false, isMobile });
     expect(sent.link).toMatch(/\/s#l/);
     expect(corps).toHaveLength(1);
     const j = JSON.parse(corps[0]!) as { altcha: string; hp: string; shown_at: string };

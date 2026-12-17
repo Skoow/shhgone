@@ -24,7 +24,7 @@ async function afterName(row: Locator, name: string) {
 test("composeur : bouclier juste avant le nom, jamais repoussé par un nom long (ellipse au milieu) ; capture", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const jpg = readFileSync(file("plage-nuit.jpg"));
   const long = "vacances-ete-2026-plage-de-nuit-sous-les-etoiles-photo-originale-tres-longue.jpg";
   await (await openFilePicker(page)).setFiles([
@@ -55,7 +55,7 @@ test("composeur : bouclier juste avant le nom, jamais repoussé par un nom long 
 test("destinataire : bouclier juste avant le nom ; capture", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("archive.zip")], opens: 2, clean: true });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("archive.zip")], opens: 2, clean: true });
   await s.ctx.close();
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   await page.goto(sent.link);

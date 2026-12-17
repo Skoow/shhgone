@@ -15,14 +15,16 @@ async function shot(page: Page, name: string, isMobile: boolean, full = false) {
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
 async function toReady(page: Page, origin: string) {
-  await page.goto(origin + "/");
+  await page.goto(origin + "/send");
   await addText(page, "Le code de la porte est 4471.");
   await sendButton(page).filter({ visible: true }).first().click();
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
 }
 
-test("I2 : Retour sur « Lien prêt » : confirmation ; refus → on reste, lien intact ; accord → composeur vide", async ({ page, shh }) => {
+test("I2 : Retour sur « Lien prêt » : confirmation ; refus → on reste, lien intact ; accord → page précédente", async ({ page, shh }) => {
   test.setTimeout(120_000);
+  // L'accueil avant le composeur : le Retour accepté y revient.
+  await page.goto(shh.origin + "/");
   await toReady(page, shh.origin);
   const url = page.url();
   // Logo de l'en-tête actif : il passe par la même garde (confirmation tant que rien n'est copié).
@@ -71,7 +73,7 @@ test("I2 : Nouveau partage retire l'entrée de garde : Retour ne demande plus ri
 test("I4 : « Détruire » depuis le bas du contenu : l'écran « Détruit » arrive en haut, titre au focus ; I5 : texte exact, dit aussi en haut", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Le code de la porte est 4471." });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Le code de la porte est 4471." });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
@@ -96,7 +98,7 @@ test("I4 : « Détruire » depuis le bas du contenu : l'écran « Détruit » ar
 test("M20 : page du mot de passe : coût d'ouverture en une ligne ; dernier essai : une seule ligne d'erreur ; écran « détruit » lisible", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "x" });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "x" });
   await s.ctx.close();
   await page.goto(sent.link);
   await expect(page.locator("#open-cost")).toHaveText("Dernière ouverture possible. Ensuite, vous pourrez y revenir depuis ce navigateur jusqu'à l'échéance.");
@@ -118,7 +120,7 @@ test("M20 : page du mot de passe : coût d'ouverture en une ligne ; dernier essa
 
 test("M17, M18, coffre : bloc des offres (remplace la ligne Plus et Pro), aucune option verrouillée ni copie chiffrée ; barre d'onglets sur téléphone seulement (deux onglets utiles) ; captures", async ({ page, shh, isMobile }) => {
   test.setTimeout(90_000);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   // M18 (règle) : visible dès deux onglets utiles ; sans compte, aucun onglet : pas de barre, le
   // menu ☰ la remplace (Partages y est).
   await expect(page.getByRole("navigation", { name: "Navigation principale" })).toHaveCount(0);

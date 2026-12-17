@@ -12,7 +12,7 @@ const FX = (n: string) => readFileSync(fileURLToPath(new URL(`../src/media/fixtu
 test("sans aperçu : Télécharger seulement ; HEIC illisible ici : format et navigateur à essayer", async ({ page, shh, browser, browserName }) => {
   test.setTimeout(120_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", {
+  const sent = await sendShare(s.page, shh.origin + "/send", {
     files: [file("foret-brume.jpg"), { name: "rapport.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: FX("meta.docx") }, { name: "IMG_0001.heic", mimeType: "image/heic", buffer: FX("meta.heic") }],
   });
   await s.ctx.close();
@@ -31,7 +31,7 @@ test("FLAC et MKV : « Écouter », « Voir » et lecture dans la page (Chromium
   test.setTimeout(120_000);
   test.skip(browserName !== "chromium", "MKV : Chromium seulement");
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", {
+  const sent = await sendShare(s.page, shh.origin + "/send", {
     files: [{ name: "concert.flac", mimeType: "", buffer: FX("meta.flac") }, { name: "film.mkv", mimeType: "", buffer: FX("meta.mkv") }],
   });
   await s.ctx.close();
@@ -48,7 +48,7 @@ test("FLAC et MKV : « Écouter », « Voir » et lecture dans la page (Chromium
 test("lecteur bloqué (ni lecture ni erreur, WebKit sans décodeur) : après 10 s, format et Télécharger", async ({ page, shh, browser }) => {
   test.setTimeout(120_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { files: [{ name: "film.mov", mimeType: "video/quicktime", buffer: FX("phone.mov") }] });
+  const sent = await sendShare(s.page, shh.origin + "/send", { files: [{ name: "film.mov", mimeType: "video/quicktime", buffer: FX("phone.mov") }] });
   await s.ctx.close();
   // Le navigateur ne charge jamais rien et ne signale aucune erreur (readyState reste à 0).
   await page.addInitScript(() => {
@@ -85,7 +85,7 @@ function bombJpeg(): Buffer {
 test("image de plus de 50 mégapixels : jamais décodée, « pas d'aperçu », Télécharger reste", async ({ page, shh, browser }) => {
   test.setTimeout(120_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { files: [{ name: "bombe.jpg", mimeType: "image/jpeg", buffer: bombJpeg() }, file("foret-brume.jpg")] });
+  const sent = await sendShare(s.page, shh.origin + "/send", { files: [{ name: "bombe.jpg", mimeType: "image/jpeg", buffer: bombJpeg() }, file("foret-brume.jpg")] });
   await s.ctx.close();
   // Toute <img> insérée dans la visionneuse est notée, même si elle disparaît aussitôt (onerror).
   await page.addInitScript(() => {

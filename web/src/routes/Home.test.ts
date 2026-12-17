@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { GO_PAR_JOUR, MAX_OPENS, PAID, PW_TRIES_TOTAL, TTL_HOURS } from "../limits";
-import { formatDuration } from "../i18n/format";
+// Page d'envoi (« /send ») : titre pour les lecteurs d'écran, composeur dans son réceptacle, dépôt
+// de fichiers sur toute la page. L'accueil (« / ») est sa propre page (src/accueil/).
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
@@ -13,200 +13,26 @@ function show(props: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => setLang("fr"));
-/** Nom lu par les lecteurs d'écran : le texte hors des parties aria-hidden (K8). */
-function title(h1: Element): string {
-  const c = h1.cloneNode(true) as Element;
-  c.querySelectorAll('[aria-hidden="true"]').forEach((e) => e.remove());
-  return c.textContent!.trim();
-}
 afterEach(() => {
   if (c) void unmount(c);
   c = null;
   document.body.innerHTML = "";
 });
 
-describe("Home (UI §9.1)", () => {
-  it("lot 2 : chiffres clés et vie d'un lien lus dans limits.ts, aucun nom d'algorithme ; lien en deux, ce que voit le serveur ; vérification", () => {
+describe("Home (page d'envoi, UI §9.2)", () => {
+  it("un h1 « Nouveau partage » pour les lecteurs d'écran (« Votre envoi » est le titre visible) ; rien de l'ancien accueil", () => {
     show();
-    const n = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
-    // Plus de bande de chiffres clés : chaque chiffre n'est dit qu'une fois (offres, vie d'un lien).
-    expect(document.querySelector(".stats")).toBeNull();
-    expect(document.body.textContent).not.toMatch(/AES|GCM|ne voit rien/u);
-    const rules = n(document.querySelector(".life .rules")!.textContent);
-    for (const h of TTL_HOURS) expect(rules).toContain(n(formatDuration(h * 3600, "fr")));
-    expect(rules).toContain(`à ${MAX_OPENS}.`);
-    // Le compte à rebours part dès que le lien est prêt (retour du propriétaire, 2 décembre).
-    expect(rules).toContain("Le compte à rebours démarre dès que le lien est prêt.");
-    // Campagne d'essais, n° 22 : 50 essais faux suppriment le partage. Texte raccourci le
-    // 12 décembre (d8898079) : le blocage d'une connexion après quelques essais (PW_TRIES) est dit dans les
-    // options du mot de passe (options.tries), plus sur l'accueil.
-    expect(rules).toContain(`après ${PW_TRIES_TOTAL} mots de passe faux`);
-    // Après la dernière ouverture, le destinataire peut revenir jusqu'à l'échéance (pages
-    // « Confidentialité ») : jamais « effacé après l'ouverture ».
-    expect(rules).toContain("Le destinataire peut y revenir jusqu'à l'échéance.");
-    expect(rules).not.toMatch(/effacé après l'ouverture/iu);
-    // « La vie d'un lien » en texte seul (retour du propriétaire du 11 décembre, d8898079) : plus de
-    // schéma animé (.track, .ends, choix du nombre d'ouvertures).
-    expect(document.querySelector(".life .track, .life .ends, .life [data-ouvertures]")).toBeNull();
-    expect([...document.querySelectorAll(".sees .sv-col li")].map((l) => l.textContent)).toEqual([
-      "des données chiffrées", "leur taille approximative", "l'échéance, au quart d'heure près", "les ouvertures et les essais restants",
-      "votre adresse IP", "l'heure des envois et des ouvertures",
-      "le contenu", "les noms des fichiers", "le mot de passe", "la clé",
-    ]);
-    const links = [...document.querySelectorAll(".tcards a")];
-    expect(links.map((a) => a.getAttribute("href"))).toEqual(["https://github.com/Skoow/shhgone", "/verify"]);
-    expect(links[0]!.getAttribute("rel")).toBe("noopener noreferrer");
-    // Mini-schémas de « Comment ça marche » : animés en CSS seulement, aucun SMIL.
-    expect(document.querySelectorAll("#comment animate, #comment animateTransform")).toHaveLength(0);
-  });
-
-  it("accueil : sur-titre, titre, phrase, deux boutons, méta, infographie, composeur, sections", () => {
-    show();
-    const h1 = document.querySelector("h1")!;
-    expect(title(h1)).toBe("Un lien chiffré, puis ça s'efface.");
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
-    expect(h1.getAttribute("tabindex")).toBe("-1");
-    expect(h1.classList.contains("compact")).toBe(false);
-    // Plus de sur-titre. Cadre d'envoi (« Le chiffré ») :
-    // « Choisir des fichiers », puis Photo ou vidéo, Discussion (plus de Vocal, 13 décembre).
-    expect(document.querySelector("[data-eyebrow]")).toBeNull();
-    expect(document.querySelector("[data-ctas] [data-pick]")).not.toBeNull();
-    expect([...document.querySelectorAll("[data-ctas] [data-make]")].map((b) => b.getAttribute("data-make"))).toEqual(["media", "room"]);
-    expect(document.querySelectorAll("[data-ctas] button")).toHaveLength(3);
-    expect(document.querySelector("[data-room]")).toBeNull();
-    expect(document.querySelector("[data-more]")).toBeNull();
-    // Phrase : les fonctions moins visibles mises en avant.
-    const lede = document.querySelector("[data-lede]")!;
-    expect(lede.textContent).toMatch(/^Fichiers, photos, vidéos et bientôt une discussion\u202f: /);
-    expect([...lede.querySelectorAll("b.hl")].map((b) => b.textContent)).toEqual(["discussion"]);
-    const pick = document.querySelector<HTMLButtonElement>("[data-pick]")!;
-    expect(pick.textContent!.trim()).toBe("Choisir des fichiers");
-    expect(pick.querySelector("svg")).not.toBeNull();
-    expect(document.querySelector("[data-ctas] .bx-s")!.textContent).toMatch(/^200\séléments · 2\sGo au total$/);
-    expect(document.querySelector('[data-make="room"]')!.textContent).toContain("bientôt");
-    const meta = [...document.querySelectorAll("[data-meta] li")].map((l) => l.textContent!.trim());
-    expect(meta).toEqual(["Gratuit", "Partage sans compte", "Effacement automatique"]);
-    expect(document.querySelector("[data-demo]")).not.toBeNull();
-    const a = [...document.querySelectorAll("a")].find((x) => x.textContent?.trim() === "Tous les détails de sécurité")!;
-    expect(a.getAttribute("href")).toBe("/security");
-    expect([...document.querySelectorAll("a")].some((x) => x.getAttribute("href")?.includes("#"))).toBe(false);
-    // Sections sous le pli, chacune titrée.
-    const h2 = [...document.querySelectorAll("h2")].map((h) => h.textContent!.trim());
-    expect(h2).toEqual([
-      "Comment ça marche",
-      "La vie d'un lien",
-      "Ce qui reste hors de notre portée",
-      "Vous n'avez pas à nous croire sur parole.",
-      "Offres",
-      "Vos questions",
-    ]);
-    // « Comment ça marche » : l'infographie seule (sept étapes), titrée par le h2 de la section ;
-    // plus de frise en quatre étapes qui disait la même chose.
-    expect(document.querySelector("[data-how-card]")).toBeNull();
-    expect(document.querySelector(".hero [data-demo]")).toBeNull();
-    expect(document.querySelector("#comment [data-demo]")!.getAttribute("aria-labelledby")).toBe("how-title");
-    const priv = [...document.querySelectorAll("[data-priv-card]")];
-    expect(priv).toHaveLength(3);
-    expect(priv.map((c) => c.querySelector("h3")!.textContent!.trim())).toEqual(["Aucune identité demandée", "Fichiers nettoyés", "Discussion éphémère"]);
-    // Salon : avec une personne ou à plusieurs (retour du propriétaire, 2 décembre).
-    expect(priv[2]!.querySelector("p")!.textContent).toMatch(/avec une personne ou à plusieurs/);
-    // « Comment ça marche » : titre centré au-dessus de l'infographie, à toutes les largeurs.
-    expect(document.querySelector("#comment > .head")!.classList.contains("centre")).toBe(true);
-    // Questions : seulement ce qui n'est dit nulle part ailleurs sur la page.
-    expect([...document.querySelectorAll("#faq details")].map((d) => d.id)).toEqual(["faq-lost", "faq-copy", "faq-liste"]); // sans __COMPTES__ (tests) : pas la question du compte
-    expect(document.getElementById("serveur")!.querySelector("h2")!.id).toBe("priv-title");
-    for (const c of [...document.querySelectorAll("[data-priv-card]")]) expect(c.querySelector(".tile-ic svg")).not.toBeNull();
-
-    // Le lien en deux : l'adresse au serveur,
-    // la clé après le « # » dans le navigateur ; un exemple, jamais une vraie clé.
-    expect(document.querySelector("[data-key-note] figcaption")!.textContent).toMatch(/^La clé du lien est après le «\s#\s»/);
-    expect([...document.querySelectorAll("[data-offer]")].map((o) => o.getAttribute("data-offer"))).toEqual(["free", "plus", "pro"]);
-    // Prix prévu et sens de chaque chiffre dans les cartes (lus dans PAID).
-    const card = (x: string) => document.querySelector(`[data-offer="${x}"]`)!;
-    const norm = (s: string | null | undefined) => (s ?? "").replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim();
-    expect(norm(card("free").querySelector("[data-price]")!.textContent)).toBe("0 € sans compte"); // « Gratuit » une seule fois par carte (8 décembre)
-    expect(norm(card("plus").querySelector("[data-price]")!.textContent)).toBe(`${PAID.plus.month} € pour 1 mois ou ${PAID.plus.year} € pour 1 an`);
-    // D42-104 : prix en tête, puis les lignes (taille, durée, volume, salons ouverts, appels) ; durée
-    // d'un salon par offre ajoutée le 6 décembre (décision du propriétaire).
-    expect([...card("pro").querySelectorAll(".dk")].map((d) => d.textContent)).toEqual(["Taille d'un partage", "Durée d'un partage", "Envois par jour", "Discussions", "Durée d'une discussion", "Appels"]);
-    // Volume : Go par mois pour les offres payantes (D42-81), Go par jour en gratuit (D42-104).
-    expect(norm(card("pro").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.pro.goMois / 10} Go au total, ${PAID.pro.goMois} Go par mois`);
-    expect(norm(card("plus").querySelectorAll(".dv")[2]!.textContent)).toBe(`${PAID.plus.goMois / 10} Go au total, ${PAID.plus.goMois} Go par mois`);
-    expect(norm(card("free").querySelectorAll(".dv")[2]!.textContent)).toBe(`${GO_PAR_JOUR} Go au total`);
-    expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[3]!.textContent))).toEqual(["1 discussion créée par jour", "Illimité", "Illimité"]); // D42-109 : rejoindre sans limite
-    // Durée d'une discussion par offre (décision du propriétaire du 6 décembre).
-    expect(["free", "plus", "pro"].map((x) => norm(card(x).querySelectorAll(".dv")[4]!.textContent))).toEqual(["24 h", "3 jours", "7 jours"]);
-    expect(card("pro").textContent).not.toMatch(/ouverture/iu);
-    // Appels (D42-66, D42-91) : 2 min par salon en gratuit (APPELS-6) ; sans limite de durée avec
-    // Plus et Pro (D42-111 : plafond anti-abus seulement, jamais affiché).
-    expect(norm(card("free").querySelector("[data-calls] .dv")!.textContent)).toBe("2 min");
-    // Phrases sous les offres retirées de l'accueil (lot 1, 12 décembre, d8898079) : « Pour tous » et
-    // l'espace des fichiers des discussions sont dits sur la page Offres seulement.
-    expect(document.querySelector("[data-offers-all], [data-offers-pieces]")).toBeNull();
-    expect(["plus", "pro"].map((x) => norm(card(x).querySelector("[data-calls] .dv")!.textContent))).toEqual(["Illimité", "Illimité"]);
-    expect(document.querySelectorAll("details[name=faq]")).toHaveLength(3);
-    expect(document.querySelector('[data-slot="compose"]')).toBeNull(); // composeur : page d'envoi seulement
-  });
-
-  it("compact (page d'envoi) : plus le slogan de l'accueil, un h1 « Nouveau partage » pour les lecteurs d'écran (« Votre envoi » est le titre visible) ; phrase et schéma retirés", () => {
-    show({ compact: true });
     const h1 = document.querySelector("h1")!;
     expect(h1.textContent).toBe("Nouveau partage");
     expect(h1.classList.contains("sr-only")).toBe(true);
     expect(h1.id).toBe("hero-title");
-    // Assurances dites une seule fois, sous le héros de l'accueil (pas en mode compact ni dans le composeur).
-    expect(document.querySelector("[data-assure]")).toBeNull();
-    expect(document.querySelector("[data-demo]")).toBeNull();
-    expect(document.querySelector("[data-pick]")).toBeNull();
-    expect(document.querySelector("[data-eyebrow]")).toBeNull();
-    expect(document.querySelector("a")).toBeNull();
+    expect(document.querySelector("[data-pick], [data-ctas], [data-meta], a")).toBeNull();
   });
 
-  it("le composeur fourni remplace l'emplacement réservé", () => {
+  it("le composeur fourni est posé dans le réceptacle", () => {
     const children = createRawSnippet(() => ({ render: () => `<div id="composeur">c</div>` }));
     show({ children });
-    expect(document.getElementById("composeur")).not.toBeNull();
     expect(document.querySelector('[data-slot="compose"] #composeur')).not.toBeNull();
-  });
-
-  it("titre (K1, K8) : phrase entière lisible, copie mot par mot cachée, respiration avant « puis »", () => {
-    show();
-    const h1 = document.querySelector("h1")!;
-    expect(h1.querySelector(".sr-only")!.textContent).toBe("Un lien chiffré, puis ça s'efface.");
-    const copy = h1.querySelector('[aria-hidden="true"]')!;
-    const words = [...copy.querySelectorAll<HTMLElement>(".w")];
-    expect(words.map((w) => w.textContent)).toEqual(["Un", "lien", "chiffré,", "puis", "ça", "s'efface."]);
-    // Titre affiché d'emblée dans son état final : aucun délai d'entrée par mot.
-    expect(words.map((w) => w.style.getPropertyValue("--d"))).toEqual(words.map(() => ""));
-    // « plus rien. » (« La trame » ; « puis » reste plein) : chaque lettre a son rang, qui décale son
-    // effacement en trame de points.
-    const letters = [...copy.querySelectorAll<HTMLElement>(".l")];
-    expect(letters.map((l) => l.textContent).join("")).toBe("ças'efface.");
-    // Figé : « p » en trame serrée, « lus » blanc, « rie » menthe, « n. » qui s'envole.
-    expect(letters.map((l) => [...l.classList].find((c) => /^s\d$/.test(c)))).toEqual(["s1", "s1", "s2", "s2", "s2", "s3", "s3", "s3", "s4", "s4", "s4"]);
-  });
-
-  it("plus d'entrée animée (accueil écrit au build, affiché avant le script)", () => {
-    show();
-    expect(document.querySelector(".home")!.classList.contains("reveal")).toBe(false);
-  });
-
-
-  it("« Choisir des fichiers » ouvre le sélecteur du composeur (onpick) ; Photo ou vidéo et Discussion appellent onmake ; plus de carte de dépôt sur l'accueil", () => {
-    const onfiles = vi.fn();
-    const onmake = vi.fn();
-    const onpick = vi.fn();
-    show({ onfiles, onmake, onpick });
-    // Plus de sélecteur propre à l'accueil : le composeur tient le seul champ fichier.
-    expect(document.querySelectorAll('input[type="file"]')).toHaveLength(0);
-    (document.querySelector("[data-pick]") as HTMLButtonElement).click();
-    expect(onpick).toHaveBeenCalledTimes(1);
-    for (const g of ["media", "room"]) (document.querySelector(`[data-make="${g}"]`) as HTMLButtonElement).click();
-    expect(onmake.mock.calls).toEqual([["media"], ["room"]]);
-    // Ni « Commencer », ni carte « Glissez vos fichiers ici » : doublons des deux boutons du héros.
-    expect([...document.querySelectorAll("button")].some((b) => b.textContent!.trim().startsWith("Commencer"))).toBe(false);
-    expect(document.querySelector('[data-slot="compose"]')).toBeNull();
-    expect(onfiles).not.toHaveBeenCalled();
   });
 
   it("dépôt : les fichiers vont à onfiles, les dossiers sont remis à part (refusés, pas aplatis)", async () => {
@@ -226,28 +52,13 @@ describe("Home (UI §9.1)", () => {
     expect(onfiles).toHaveBeenCalledWith([a], "depot", ["Vacances"]);
   });
 
-  it("démo (GitHub Pages, hors d'Europe) : jamais « Europe », en français comme en anglais", () => {
-    vi.stubEnv("MODE", "demo");
-    try {
-      show();
-      expect(document.body.textContent).not.toMatch(/Europe/);
-      if (c) void unmount(c);
-      document.body.innerHTML = "";
-      setLang("en");
-      show();
-      expect(document.body.textContent).not.toMatch(/Europe/);
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
-  it("anglais", () => {
-    setLang("en");
-    show();
-    expect(title(document.querySelector("h1")!)).toBe("One encrypted link, then it's gone.");
-    expect(document.querySelector("#hero-make")!.textContent).toBe("Or create something here");
-    expect([...document.querySelectorAll("[data-lede] b.hl")].map((b) => b.textContent)).toEqual(["chat"]);
-    expect(document.querySelector("[data-pick]")!.textContent!.trim()).toBe("Choose files");
-    expect([...document.querySelectorAll("[data-meta] li")].map((l) => l.textContent!.trim())).toEqual(["Free", "Share without an account", "Erased automatically"]);
+  it("dépôt ignoré pendant un envoi (active = faux)", () => {
+    const onfiles = vi.fn();
+    show({ onfiles, active: false });
+    const e = new Event("drop", { bubbles: true, cancelable: true }) as unknown as DragEvent;
+    Object.defineProperty(e, "dataTransfer", { value: { types: ["Files"], items: [], files: [] } });
+    window.dispatchEvent(e as unknown as Event);
+    expect(e.defaultPrevented).toBe(false);
+    expect(onfiles).not.toHaveBeenCalled();
   });
 });

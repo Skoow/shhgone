@@ -138,7 +138,8 @@ describe("pages du compte", () => {
     expect(location.search).toBe("?next=plus-month");
     for (const p of ["/account/sign-in?next=x", "/account/sign-in?email=a@b.fr", "/security?next=room", "/account/sign-in?next=room#k", "/account/sign-in?next=plus", "/pricing?offer=plus-month", "/pricing/buy?offer=gold-month", "/account?next=plus-month"])
       expect(() => navigate(p), p).toThrow();
-    navigate("/");
+    history.replaceState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
   });
 });
 
@@ -150,7 +151,17 @@ describe("navigate", () => {
     navigate("/shares");
     expect(location.pathname).toBe("/shares");
     expect(router.current).toEqual({ name: "envois" });
-    navigate("/");
+    // L'accueil a sa propre page (src/accueil/main.ts) : chargement complet.
+    const assign = vi.spyOn(location, "assign").mockImplementation(() => undefined);
+    try {
+      navigate("/");
+      expect(assign).toHaveBeenCalledWith("/");
+      expect(router.current).toEqual({ name: "envois" });
+    } finally {
+      assign.mockRestore();
+    }
+    history.replaceState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
     expect(router.current).toEqual({ name: "home" });
   });
 
@@ -172,6 +183,13 @@ describe("navigate", () => {
       // Accès offert : écran de l'application (le compte y est ouvert), le pass après « # ».
       expect(match("/pricing/gift", "#" + "A".repeat(43))).toEqual({ name: "offert" });
       expect(otherEntry("/pricing/gift")).toBe(true);
+      // Accueil : sa propre page, autre fichier que l'application et les pages d'information.
+      setEntry("accueil");
+      expect(otherEntry("/")).toBe(false);
+      expect(otherEntry("/send")).toBe(true);
+      expect(otherEntry("/security")).toBe(true);
+      setEntry("app");
+      expect(otherEntry("/")).toBe(true);
     } finally {
       setEntry("app");
       assign.mockRestore();
@@ -216,7 +234,13 @@ describe("navigate", () => {
     expect(moveToLinkPage(loc("/", ""), false)).toBe(false);
     expect(moveToLinkPage(loc("/send", ""), true)).toBe(false);
     expect(moveToLinkPage(loc("/s", ""), true)).toBe(false); // déjà sur /s : jamais de boucle
-    expect(calls).toEqual(["/s"]);
+    // L'accueil a sa propre page : la même reprise ; une page d'information, jamais.
+    setEntry("accueil");
+    expect(moveToLinkPage(loc("/", ""), true)).toBe(true);
+    setEntry("pages");
+    expect(moveToLinkPage(loc("/", ""), true)).toBe(false);
+    setEntry("app");
+    expect(calls).toEqual(["/s", "/s"]);
   });
 
   it("refuse tout ce qui n'est pas un chemin interne", () => {
@@ -244,7 +268,8 @@ describe("navigate", () => {
     expect(router.current).toBe(before);
     navigate("/send");
     expect(router.current).not.toBe(before);
-    navigate("/");
+    history.replaceState(null, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
   });
 
   it("href préfixe la base", () => {

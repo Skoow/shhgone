@@ -16,7 +16,7 @@ const row = (page: Page, name: string) => page.locator("[data-row]").filter({ ha
 test("composeur : icônes en couleur, menu « … », aperçu par l'icône, Nettoyer d'un élément tel quel ; captures", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await addText(page, "Code de la porte : 4512B");
   await (await openFilePicker(page)).setFiles(["plage-nuit.jpg", "contrat.pdf", "budget-2026.xlsx", "archive.zip", "anniversaire-lou.webm", "vocal.ogg", "schema.png"].map(file));
   await expect(page.locator("[data-row]")).toHaveCount(8);
@@ -79,7 +79,7 @@ test("composeur : icônes en couleur, menu « … », aperçu par l'icône, Nett
 test("destinataire : pastille « Téléchargé » au coin de l'icône (cadenas à l'autre coin), bulle ; icône des noms ; captures", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("contrat.pdf"), file("budget-2026.xlsx")], opens: 2 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Code de la porte : 4512B", files: [file("foret-brume.jpg"), file("contrat.pdf"), file("budget-2026.xlsx")], opens: 2 });
   await s.ctx.close();
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   // Faux sélecteur de fichier (les octets sont jetés) : le téléchargement va jusqu'au bout.

@@ -75,7 +75,7 @@ test.describe("fr-FR", () => {
       await finalizeGate;
       await route.continue();
     });
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "Le code de la porte est 4471.");
     await addRealFile(page, "plage-nuit.jpg");
     await addFile(page, "archive-photos.bin", 3 * MIB);
@@ -157,7 +157,7 @@ test.describe("fr-FR", () => {
     // Barrière posée AVANT les ajouts (comme au commit 3fa680f) : le brouillon envoie chaque
     // fichier dès son ajout (spec §41.14) ; posée après, tout pouvait être déjà parti.
     const puts = await slowSegments(page, 900);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     // 30 Mio (8 segments) : avec 2 envois en vol (A13), 14 Mio (4 segments) pouvaient être tous
     // partis avant l'appui sur Pause ; il ne restait alors rien à mettre en pause.
     await addFile(page, "video.bin", 30 * MIB);
@@ -183,7 +183,7 @@ test.describe("fr-FR", () => {
 
   test("coupure de 60 s pendant l'envoi : bandeau avec compte à rebours, puis succès", async ({ page, shh, context }) => {
     test.setTimeout(180_000);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addFile(page, "gros.bin", 20 * MIB);
     // Coupure APRÈS le clic : l'envoi part dès l'ajout (§41.14) et, depuis les corps en Blob (A1),
     // 20 Mio partent en quelques centaines de millisecondes ; sans cette barrière, la coupure
@@ -224,7 +224,7 @@ test.describe("fr-FR", () => {
     // WebKit avait parfois fini l'envoi avant le clic sur « Annuler ». 40 Mio : 10 segments, au
     // moins 4 tours, soit 6 s ou plus d'envoi.
     await slowSegments(page, 1500);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "Texte à garder");
     await addFile(page, "doc.bin", 40 * MIB);
     await sendButton(page).click();
@@ -270,7 +270,7 @@ test.describe("fr-FR", () => {
     // Barrière posée AVANT les ajouts (comme au commit 3fa680f) : le brouillon envoie chaque
     // fichier dès son ajout (spec §41.14) ; posée après, tout pouvait être déjà parti.
     await slowSegments(page, 60_000, [], 1);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addFile(page, "doc.bin", 10 * MIB);
     await sendButton(page).click();
     await expect(page.getByText(/^Blocs reçus par le serveur\s: \d+ \/ \d+$/)).toBeVisible({ timeout: 30_000 });
@@ -292,7 +292,7 @@ test.describe("fr-FR", () => {
     // Écoute posée AVANT tout ajout : l'envoi démarre dès l'ajout (§41.14), la création du
     // partage peut donc partir avant « Chiffrer et envoyer » (test instable sinon).
     const m = manageFrom(page, shh.origin);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "double");
     await sendButton(page).dblclick();
     await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
@@ -316,7 +316,7 @@ test.describe("fr-FR", () => {
     page.on("request", (r) => {
       if (r.method() === "POST" && new URL(r.url()).pathname === "/api/shares/finalize") finalizes++;
     });
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "double");
     await sendButton(page).dblclick();
     await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
@@ -325,7 +325,7 @@ test.describe("fr-FR", () => {
 
   test("partage disparu pendant l'envoi (404 aux PUT) → « Le transfert a été interrompu »", async ({ page, shh }) => {
     test.setTimeout(90_000);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     // Un fichier (un texte seul ne fait aucun PUT, spec §41.14) ; 404 dès l'envoi anticipé.
     await page.route(SEG, (route) => route.fulfill({ status: 404, contentType: "application/json", body: '{"error":"not_found"}' }));
     await addFile(page, "disparu.bin", 1000);
@@ -344,7 +344,7 @@ test.describe("fr-FR", () => {
       // @ts-expect-error retrait volontaire
       delete window.Worker;
     });
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "sans worker");
     await sendButton(page).click();
     await expect(page.getByRole("alert")).toHaveText(
@@ -363,7 +363,7 @@ test.describe("fr-FR", () => {
         ? route.fulfill({ status: 429, contentType: "application/json", body: '{"error":"rate_limited","retry_after_s":120}' })
         : route.continue(),
     );
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "limite");
     await sendButton(page).click();
     // La règle d'abord : refus à la création au-delà de 60 s → quota du jour.
@@ -382,7 +382,7 @@ test.describe("fr-FR", () => {
       // Barrière posée AVANT les ajouts (comme au commit 3fa680f) : le brouillon envoie chaque
       // fichier dès son ajout (spec §41.14) ; posée après, tout pouvait être déjà parti.
       await slowSegments(page, 1500);
-      await page.goto(shh.origin + "/");
+      await page.goto(shh.origin + "/send");
       await addText(page, "petit écran");
       await addFile(page, "un-nom-de-fichier-vraiment-tres-long-pour-voir.bin", 2 * MIB);
       await sendButton(page).click();
@@ -396,7 +396,7 @@ test.describe("fr-FR", () => {
   test("mouvement réduit : sceau fermé sans animation (capture seal-sealed)", async ({ page, shh }) => {
     test.setTimeout(150_000);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "réduit");
     await page.route("**/api/shares/finalize", async (route) => {
       await sleep(1500);
@@ -431,7 +431,7 @@ test.describe("captures 390", () => {
   test("scellement en cours à 390 × 844", async ({ page, shh }) => {
     test.setTimeout(90_000);
     await slowSegments(page, 8000, [], 1);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "Le code de la porte est 4471.");
     await addRealFile(page, "toits-belleville.jpg");
     await addRealFile(page, "anniversaire-lou.webm");

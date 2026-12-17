@@ -12,7 +12,7 @@ const LINK_RE = /^http:\/\/127\.0\.0\.1:\d+\/s#[A-Za-z0-9_-]{43}$/;
 
 async function toReady(page: Page, context: BrowserContext, origin: string, text = "Le code de la porte est 4471.") {
   await grantClipboard(context, origin);
-  await page.goto(origin + "/");
+  await page.goto(origin + "/send");
   await addText(page, text);
   await protectOn(page); // D42-28 : mot de passe désactivé par défaut
   await sendButton(page).click();
@@ -286,7 +286,7 @@ test.describe("fr-FR", () => {
     const p2 = await context.newPage();
     await exact(p2);
     await p2.clock.setFixedTime(new Date("2026-11-05T21:36:00+01:00"));
-    await p2.goto(shh.origin + "/");
+    await p2.goto(shh.origin + "/send");
     await addText(p2, "options");
     if (isMobile) await p2.getByRole("button", { name: /^Options · / }).click(); // téléphone : options en feuille
     await p2.getByRole("radiogroup", { name: "Durée" }).getByRole("radio", { name: /^6\sh$/ }).evaluate((e: HTMLInputElement) => e.click());
@@ -340,7 +340,7 @@ test.describe("fr-FR", () => {
     const p2 = await context.newPage();
     await p2.bringToFront();
     await p2.emulateMedia({ reducedMotion: "reduce" });
-    await p2.goto(shh.origin + "/");
+    await p2.goto(shh.origin + "/send");
     await addText(p2, "réduit");
     await protectOn(p2); // D42-28 : mot de passe désactivé par défaut
     await sendButton(p2).click();

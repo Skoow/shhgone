@@ -13,7 +13,7 @@ const w = (isMobile: boolean) => (isMobile ? 390 : 1440);
 test("haut du composeur : « Votre offre : Gratuit » dans un petit cadre ; aucun verrou ; rien ne déborde", async ({ page, shh, isMobile }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 900 });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await addText(page, "Le code de la porte est 4471.");
   await expect(page.locator("[data-paid-space], [data-locked], [data-offer-strip]")).toHaveCount(0);
   await expect(page.locator("[data-current-offer]").filter({ visible: true })).toContainText("Gratuit");

@@ -57,7 +57,7 @@ async function comeBack(page: Page, link: string, password: string) {
 test("dernière ouverture : fermer l'onglet puis rouvrir le lien revient sans consommer ; personne d'autre n'entre ; Détruire supprime", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 1 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 1 });
   await s.ctx.close();
   let leaves = 0;
   page.context().on("request", (r) => void (/\/api\/shares\/(leave|regrant)$/.test(r.url()) && leaves++));
@@ -108,7 +108,7 @@ test("dernière ouverture : fermer l'onglet puis rouvrir le lien revient sans co
 test("retour impossible : octroi gardé, partage supprimé entre-temps → écran clair ; ouverture non dernière : rien n'est supprimé au départ", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 2 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 2 });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
@@ -137,7 +137,7 @@ test("retour impossible : octroi gardé, partage supprimé entre-temps → écra
 test("D42-22 : la première personne revient après la dernière : ni « dernière personne » ni Détruire ; « Toutes les ouvertures sont prises. »", async ({ page, shh, browser }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 2 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 2 });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
@@ -158,7 +158,7 @@ test("D42-22 : la première personne revient après la dernière : ni « derniè
 test("D42-22 : limite des retours atteinte sur un partage sans ouverture restante → « Impossible de revenir », cause dite", async ({ page, shh, browser }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 1 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 1 });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
@@ -177,7 +177,7 @@ test("D42-22 : limite des retours atteinte sur un partage sans ouverture restant
 test("« Oublier ce partage sur cet appareil » efface le retour gardé (base supprimée) et l'entrée de l'onglet ; le contenu reste affiché ; rouvrir le lien demande une nouvelle ouverture", async ({ page, shh, browser }) => {
   test.setTimeout(180_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 3 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 3 });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);

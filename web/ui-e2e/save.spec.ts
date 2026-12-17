@@ -44,7 +44,7 @@ const win = (page: Page, k: string) => page.evaluate((key) => (window as unknown
 test("sélecteur de fichier : nom nettoyé, octets identiques, progression tabulaire, « Enregistré » ; captures", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { files: [{ name: "rapport.bin", mimeType: "application/octet-stream", buffer: BIG }] });
+  const sent = await sendShare(s.page, shh.origin + "/send", { files: [{ name: "rapport.bin", mimeType: "application/octet-stream", buffer: BIG }] });
   await s.ctx.close();
   await fakePicker(page);
   await page.goto(sent.link);
@@ -70,7 +70,7 @@ test("sélecteur de fichier : nom nettoyé, octets identiques, progression tabul
 test("coupure du 2ᵉ segment au-delà des essais → partiel gardé, message ; Réessayer reprend et finit, octets identiques", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { files: [{ name: "rapport.bin", mimeType: "application/octet-stream", buffer: BIG }] });
+  const sent = await sendShare(s.page, shh.origin + "/send", { files: [{ name: "rapport.bin", mimeType: "application/octet-stream", buffer: BIG }] });
   await s.ctx.close();
   await fakePicker(page);
   await page.goto(sent.link);
@@ -91,7 +91,7 @@ test("sans sélecteur : avertissement avant un fichier à risque, téléchargeme
   test.setTimeout(150_000);
   const exe = readFileSync(file("installer.exe"));
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { files: [{ name: "facture‮fdp.exe", mimeType: "application/octet-stream", buffer: exe }] });
+  const sent = await sendShare(s.page, shh.origin + "/send", { files: [{ name: "facture‮fdp.exe", mimeType: "application/octet-stream", buffer: exe }] });
   await s.ctx.close();
   await page.addInitScript(() => void delete (window as unknown as Record<string, unknown>).showSaveFilePicker);
   await page.goto(sent.link);
@@ -116,7 +116,7 @@ test("sans sélecteur : avertissement avant un fichier à risque, téléchargeme
 test("« voir seulement » : aucun Télécharger ni Copier, mention honnête de la capture d'écran", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Rendez-vous à 18 h.", files: [file("foret-brume.jpg")], download: false });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Rendez-vous à 18 h.", files: [file("foret-brume.jpg")], download: false });
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);

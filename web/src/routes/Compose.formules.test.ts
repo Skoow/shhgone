@@ -18,7 +18,7 @@ afterEach(() => {
 it("formules [plus, pro] : Pro choisi une fois, aucune boucle", () => {
   setLang("fr");
   const vues: Formule[] = [];
-  c = mount(Compose as never, { target: document.body, props: { sendPage: true, formules: ["plus", "pro"], onformule: (f: Formule) => vues.push(f) } }) as Record<string, unknown>;
+  c = mount(Compose as never, { target: document.body, props: { formules: ["plus", "pro"], onformule: (f: Formule) => vues.push(f) } }) as Record<string, unknown>;
   expect(() => flushSync()).not.toThrow();
   expect(vues.at(-1)).toBe("pro");
   expect(vues.filter((f) => f === "pro")).toHaveLength(1);

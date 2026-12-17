@@ -8,7 +8,7 @@ test.use({ locale: "fr-FR" });
 test("segment 0 altéré en route : « Le contenu a été modifié en route ; il n'a pas été ouvert. »", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Contenu authentique", opens: 2 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Contenu authentique", opens: 2 });
   await s.ctx.close();
   await page.route(/\/api\/shares\/segments\/0$/, async (route) => {
     const res = await route.fetch();

@@ -57,7 +57,7 @@ test("premier écran : titre, zone de dépôt compacte, offres et Discussion, sa
   await expect(page.getByRole("heading", { level: 1, name: "Nouveau partage" })).toHaveCount(1);
   await expect(page.locator("[data-assure]")).toHaveCount(0);
   await expect(page.getByRole("list", { name: "En bref" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { level: 1, name: "Un lien chiffré, puis ça s'efface." })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Parlez. Puis ça s'efface." })).toHaveCount(0);
   const dz = page.locator(".dropzone").filter({ visible: true });
   await expect(dz).toBeInViewport({ ratio: 1 });
   const h = await dz.evaluate((e) => e.getBoundingClientRect().height);

@@ -366,7 +366,7 @@
       </details>
     {:else if r.state === "vanished"}
       <p class="intro">{t("open.vanished.body")}</p>
-      <p><a class="send" href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a></p>
+      <p><a class="send" href={href("/send")} onclick={(e) => followLink(e, "/send")}>{t("invalid.send")}</a></p>
     {:else if gone.cause !== null}
       <GoneScreen cause={gone.cause} finishing={gone.finishing} />
     {:else if end !== null}

@@ -1,17 +1,15 @@
 // Défilement vers une section de l'accueil depuis n'importe quel écran, sans « # » dans
-// l'adresse (le « # » est réservé aux clés). Depuis une autre entrée (pages d'information,
-// offres), la page se recharge : la section voulue passe alors par sessionStorage, le temps
-// d'un chargement, et l'accueil la reprend au montage.
+// l'adresse (le « # » est réservé aux clés). L'accueil a sa propre page : depuis une autre, elle se
+// charge, et la section voulue passe par sessionStorage, le temps d'un chargement ; l'accueil la
+// reprend au montage.
 import { tick } from "svelte";
-import { navigate, otherEntry, router } from "../app/router.svelte";
+import { navigate, router } from "../app/router.svelte";
 import { reducedMotion } from "./motion";
 
 const CLE = "shh-section";
 const ATTENTE_MS = 2000;
 
-type Cible = { id: string; faq: boolean };
-
-/** Attend que l'élément existe (écran monté, transition finie), au plus ATTENTE_MS. */
+/** Attend que l'élément existe (écran monté), au plus ATTENTE_MS. */
 async function trouver(id: string): Promise<HTMLElement | null> {
   const fin = performance.now() + ATTENTE_MS;
   for (;;) {
@@ -22,48 +20,35 @@ async function trouver(id: string): Promise<HTMLElement | null> {
   }
 }
 
-async function defiler({ id, faq }: Cible): Promise<void> {
+async function defiler(id: string): Promise<void> {
   await tick();
   const el = await trouver(id);
   if (!el) return;
-  if (faq && el instanceof HTMLDetailsElement) el.open = true;
   // Une image après, pour passer après le retour en haut de la navigation.
   await new Promise((r) => requestAnimationFrame(() => r(null)));
   el.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
-  const cible = faq ? el.querySelector<HTMLElement>("summary") : el.querySelector<HTMLElement>("h2");
-  cible?.focus({ preventScroll: true });
+  el.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
 }
 
-/** Va à la section `id` de l'accueil ; `faq` : ouvre la question (élément <details>). */
-export async function allerSection(id: string, faq = false): Promise<void> {
-  const c: Cible = { id, faq };
-  if (router.current.name !== "home") {
-    if (otherEntry("/")) {
-      try {
-        sessionStorage.setItem(CLE, JSON.stringify(c));
-      } catch {
-        // Stockage refusé : l'accueil s'ouvre en haut.
-      }
-      navigate("/");
-      return;
-    }
-    navigate("/");
+/** Va à la section `id` de l'accueil. */
+export async function allerSection(id: string): Promise<void> {
+  if (router.current.name === "home") return defiler(id);
+  try {
+    sessionStorage.setItem(CLE, id);
+  } catch {
+    // Stockage refusé : l'accueil s'ouvre en haut.
   }
-  await defiler(c);
+  navigate("/");
 }
 
 /** À l'accueil, au montage : reprend la section demandée avant un rechargement. */
 export function reprendreSection(): void {
-  let c: Cible | null = null;
+  let id: string | null = null;
   try {
-    const brut = sessionStorage.getItem(CLE);
+    id = sessionStorage.getItem(CLE);
     sessionStorage.removeItem(CLE);
-    const v = brut ? (JSON.parse(brut) as unknown) : null;
-    if (v && typeof v === "object" && typeof (v as Cible).id === "string" && /^[a-z0-9-]{1,40}$/.test((v as Cible).id)) {
-      c = { id: (v as Cible).id, faq: (v as Cible).faq === true };
-    }
   } catch {
     return;
   }
-  if (c) void defiler(c);
+  if (id !== null && /^[a-z0-9-]{1,40}$/.test(id)) void defiler(id);
 }

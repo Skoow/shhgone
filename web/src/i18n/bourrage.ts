@@ -6,7 +6,7 @@
 import { CREATION_SANS_BOURRAGE } from "../engine/pure";
 
 /** Clés qui ont une variante « .sans » (fr.ts et en.ts ; test : bourrage.test.ts). */
-export const CLES_TAILLE = ["seal.padding", "demo.s4.d", "home.sees.keep.2"] as const;
+export const CLES_TAILLE = ["seal.padding"] as const;
 
 /** La clé à afficher pour l'état du réglage (`sans` : pour les essais). */
 export function cleTaille<K extends string>(k: K, sans: boolean = CREATION_SANS_BOURRAGE): K {

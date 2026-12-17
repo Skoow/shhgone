@@ -46,8 +46,8 @@ describe("seo-head", () => {
     setLang("fr");
   });
 
-  it("gabarits (index.html, page.html, s.html) : description par défaut = seo.home, aucun aperçu de lien écrit à la main", () => {
-    for (const f of ["index.html", "page.html", "s.html"]) {
+  it("gabarits (accueil.html, index.html, page.html, s.html) : description par défaut = seo.home, aucun aperçu de lien écrit à la main", () => {
+    for (const f of ["accueil.html", "index.html", "page.html", "s.html"]) {
       const html = read(f);
       expect(html, f).toContain(`content="${fr["seo.home"]}"`);
       expect(html, f).not.toMatch(/property="og:|name="twitter:|ld\+json/);

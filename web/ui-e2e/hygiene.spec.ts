@@ -293,7 +293,7 @@ test("ancien lien /#<clé> et /#m<clé> : accueil, # retiré de l'adresse, aucun
   const api = apiRequests(page);
   for (const frag of [`#${KEY}`, `#m${KEY}`]) {
     await page.goto(`${shh.origin}/${frag}`);
-    await expect(page.locator("[data-pick]")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Parlez. Puis ça s'efface." })).toBeVisible();
     await expect.poll(() => page.url()).toBe(`${shh.origin}/`);
   }
   expect(api).toEqual([]);
@@ -307,7 +307,7 @@ test("/s?fbclid=x#<clé> : requête et # retirés, adresse = / ; ancien /?fbclid
   await expect.poll(() => api.map((u) => new URL(u).pathname + new URL(u).search)).toEqual(["/api/shares/meta"]);
   api.length = 0;
   await page.goto(`${shh.origin}/?fbclid=x#${KEY}`);
-  await expect(page.locator("[data-pick]")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Parlez. Puis ça s'efface." })).toBeVisible();
   await expect.poll(() => new URL(page.url()).hash).toBe("");
   expect(api).toEqual([]);
 });
@@ -334,7 +334,7 @@ test.describe("navigateur intégré (Facebook) avec ?fbclid=", () => {
 
 // m2 : la hauteur visible réduite de plus de 25 % n'est un clavier qu'avec un pointeur grossier.
 test("kbd-open seulement sur écran tactile (pointer: coarse)", async ({ page, shh }) => {
-  await page.goto(`${shh.origin}/`);
+  await page.goto(`${shh.origin}/send`);
   const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
   const size = page.viewportSize()!;
   await expect(page.locator("html")).not.toHaveClass(/kbd-open/);
@@ -355,7 +355,7 @@ test("Permissions-Policy : refus explicites reconnus, presse-papiers illisible, 
   page.on("console", (m) => {
     if (/permissions.policy/i.test(m.text())) policyMsgs.push(m.text());
   });
-  const resp = await page.goto(shh.origin + "/");
+  const resp = await page.goto(shh.origin + "/send");
   expect(resp?.headers()["permissions-policy"]).toContain("clipboard-read=()");
   await expect(page.locator("main")).toBeVisible();
   if (browserName === "chromium") {
@@ -420,7 +420,7 @@ test.describe("Argon2id à la demande, hors du fil principal (moteur WebAssembly
     expect(kdf).toEqual([]);
     const s = await freshPage(browser);
     watch(s.page);
-    const sent = await sendShare(s.page, shh.origin + "/", { text: "Argon2id dans un Worker" });
+    const sent = await sendShare(s.page, shh.origin + "/send", { text: "Argon2id dans un Worker" });
     await s.ctx.close();
     expect(kdf.length).toBe(1);
     // W3 : le Worker anti-robot aussi vient d'un script lu avec son
@@ -437,7 +437,7 @@ test.describe("Argon2id à la demande, hors du fil principal (moteur WebAssembly
   test("repli : sans Worker depuis un Blob, le calcul se fait dans la page avec le moteur vérifié et l'ouverture marche", async ({ page, shh, browser }) => {
     test.setTimeout(120_000);
     const s = await freshPage(browser);
-    const sent = await sendShare(s.page, shh.origin + "/", { text: "repli sans Worker" });
+    const sent = await sendShare(s.page, shh.origin + "/send", { text: "repli sans Worker" });
     await s.ctx.close();
     await page.addInitScript(() => {
       const Real = window.Worker;
@@ -465,7 +465,7 @@ test("vrai parcours d'ouverture : .wasm modifié d'un octet en route : aucun dé
   test.skip(browserName !== "chromium", "chemin de production vérifié sous Chromium");
   test.setTimeout(120_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "moteur modifié en route" });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "moteur modifié en route" });
   await s.ctx.close();
   let trapped = 0;
   const trap = async (route: import("@playwright/test").Route) => {
@@ -496,7 +496,7 @@ test("vrai parcours d'ouverture : .wasm modifié d'un octet en route : aucun dé
 
 test("Trusted Types : une chaîne brute donnée à innerHTML ou à new Worker est refusée ; seules deux politiques existent", async ({ page, shh, browserName }) => {
   test.skip(browserName !== "chromium", "Trusted Types : vérifié sous Chromium (les autres moteurs l'appliquent selon leur version)");
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await expect(page.locator("main h1").first()).toBeVisible();
   const r = await page.evaluate(() => {
     const tryIt = (f: () => void) => {

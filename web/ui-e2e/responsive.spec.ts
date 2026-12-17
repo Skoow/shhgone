@@ -98,16 +98,10 @@ test.describe("libellés courts sur une ligne (téléphone, point 8)", () => {
   test.use({ locale: "fr-FR" });
   test("390 et 320 px", async ({ page, shh }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(shh.origin + "/");
-    await page.evaluate(() => document.fonts.ready);
-    expect(await lignes(page, "button.mk[data-make=media] > span")).toBe(1);
     await page.goto(shh.origin + "/security");
     await page.evaluate(() => document.fonts.ready);
     expect(await lignes(page, ".tech summary")).toBe(1);
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.goto(shh.origin + "/");
-    await page.evaluate(() => document.fonts.ready);
-    expect(await lignes(page, "#how-title")).toBe(1);
     await page.goto(shh.origin + "/report");
     await page.evaluate(() => document.fonts.ready);
     expect(await lignes(page, "main h1")).toBe(1);

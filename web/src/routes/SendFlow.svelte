@@ -34,10 +34,8 @@
     /** Vrai pendant le scellement seulement : menus et pied désactivés. Sur « Lien prêt », ils
      *  restent actifs et passent par la garde de sortie (confirmation si rien n'est copié). */
     onlock?: (locked: boolean) => void;
-    /** Page d'envoi « /send » : composeur affiché même vide (retours DROP). */
-    sendPage?: boolean;
   };
-  let { onbusy, onlock, sendPage = false }: Props = $props();
+  let { onbusy, onlock }: Props = $props();
 
   type View = "compose" | "sealing" | "ready";
   let view = $state<View>("compose");
@@ -163,7 +161,7 @@
     void draft.abandon();
     draft = newDraft();
     if (shownPassword !== undefined) draft.password(shownPassword);
-    if (sendPage) draft.warm();
+    draft.warm();
     if (draftUsed) draft.sync(lastList);
     removing = 0;
     uploadVersion++;
@@ -193,7 +191,7 @@
   // Page d'envoi (« /send ») : défi anti-robot demandé dès l'arrivée (A6) ; le minimum de 3 s
   // du serveur s'écoule pendant que la personne choisit ses fichiers.
   $effect(() => {
-    if (sendPage) draft.warm();
+    draft.warm();
   });
   // Mot de passe affiché par le composeur : K_mdp calculé pendant la composition (A5). Le
   // brouillon le reçoit de nouveau quand il est remplacé (liste vidée, envoi fini).
@@ -209,7 +207,7 @@
       void draft.abandon();
       draft = newDraft();
       if (shownPassword !== undefined) draft.password(shownPassword);
-      if (sendPage) draft.warm();
+      draft.warm();
       draftUsed = false;
       removing = 0;
       uploadVersion++;
@@ -412,8 +410,7 @@
   // Titre de l'onglet (scan UX B9) ; pendant le scellement, Sealing.svelte le tient.
   $effect(() => {
     void lang;
-    // Accueil (« / ») : titre descriptif pour les moteurs de recherche ; page d'envoi : « Envoyer ».
-    if (view === "compose") setScreenTitle(router.current.name === "home" ? "landing" : "home");
+    if (view === "compose") setScreenTitle("home");
     else if (view === "ready") setScreenTitle("ready");
   });
   const summary = $derived(sent ? t("seal.summary", { n: sent.names.length, size: formatBytes(sent.bytes, lang) }) : "");
@@ -433,7 +430,6 @@
   {/if}
   {#key composeKey}
     <Compose
-      {sendPage}
       active={view === "compose"}
       onsend={start}
       {onitems}

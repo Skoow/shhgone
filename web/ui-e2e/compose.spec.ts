@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
-import { clearAll, closeAddSheet, composerFits, openFilePicker } from "./send-helpers";
+import { clearAll, composerFits, openFilePicker } from "./send-helpers";
 
 // Plus de Note ni de Vocal dans les partages (13 décembre) : un texte part comme fichier « .txt »
 // (catégorie Documents), le texte collé devient « Texte collé N.txt ».
@@ -22,9 +22,8 @@ const PHOTOS = ["plage-nuit.jpg", "toits-belleville.jpg", "marche-matin.jpg", "f
 const MIXED = [...PHOTOS, f("anniversaire-lou.webm"), f("contrat.pdf"), f("archive.zip")];
 
 async function open(page: Page, origin: string) {
-  await page.goto(origin + "/");
-  // Accueil : « Commencer » (mène à la page d'envoi, D41-37).
-  await expect(page.locator('[data-make="room"]').filter({ visible: true }).first()).toBeVisible();
+  await page.goto(origin + "/send");
+  await expect(page.getByRole("heading", { name: "Votre partage" })).toBeVisible();
 }
 /** Choisit des fichiers par la feuille d'ajout (« Commencer » ou « Ajouter ») ou la zone de dépôt (composeur). */
 async function browse(page: Page, files: string[] | { name: string; mimeType: string; buffer: Buffer }[], wait = true) {
@@ -626,12 +625,9 @@ test.describe("en-US", () => {
 
   test("composer in English ; capture", async ({ page, shh, isMobile }) => {
     if (isMobile) await page.setViewportSize({ width: 390, height: 844 });
-    // Accueil anglais : « /en » (pages bilingues : « / » reste en français).
-    await page.goto(shh.origin + "/en");
-    // « Get started » mène à la page d'envoi (D41-37) ; puis « Add » (téléphone) ou la zone de dépôt.
-    await page.locator('[data-make="room"]').click();
+    // Page d'envoi en anglais : « /en/send » ; puis « Add » (téléphone) ou la zone de dépôt.
+    await page.goto(shh.origin + "/en/send");
     await expect(page).toHaveURL(/\/send$/);
-    await closeAddSheet(page);
     const chooser = page.waitForEvent("filechooser");
     if (isMobile) {
       await page.getByRole("button", { name: "Add", exact: true }).click();

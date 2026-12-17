@@ -11,14 +11,14 @@ const logoAnimations = (page: Page) =>
   });
 
 test("en-tête : le logo est une image nommée « Shhgone », dans le lien d'accueil", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const logo = page.locator("header").getByRole("img", { name: "Shhgone" });
   await expect(logo).toBeVisible();
   await expect(page.locator("header a").first().locator("svg[role='img']")).toHaveAttribute("aria-label", "Shhgone");
 });
 
 test("logo : statique à l'arrivée, aucune animation en cours, nom accessible « Shhgone »", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const logo = page.locator("header svg[role='img']");
   await expect(logo).toHaveAttribute("aria-label", "Shhgone");
   expect(await logoAnimations(page)).toBe(0);
@@ -29,7 +29,7 @@ test("logo : statique à l'arrivée, aucune animation en cours, nom accessible �
 });
 
 test("logo : l'élément LCP de l'accueil n'est pas le logo", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await page.waitForTimeout(2500);
   const lcp = await page.evaluate(
     () =>
@@ -45,14 +45,14 @@ test("logo : l'élément LCP de l'accueil n'est pas le logo", async ({ page, shh
 
 test("logo : aucune animation en mouvement réduit", async ({ page, shh }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const logo = page.locator("header").getByRole("img", { name: "Shhgone" });
   await expect(logo).toBeVisible();
   expect(await logoAnimations(page)).toBe(0);
 });
 
 test("icônes : liens présents dans <head>, fichiers servis (200, bon type)", async ({ page, request, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const links = await page.$$eval("link[rel~='icon'], link[rel='apple-touch-icon']", (ls) =>
     ls.map((l) => (l as HTMLLinkElement).getAttribute("href")!),
   );

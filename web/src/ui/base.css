@@ -286,12 +286,12 @@ html.kbd-open .dock {
   }
 }
 
-/* Accueil v3 : révélations au défilement (UI §20.4). Animées par la vue où le navigateur sait
-   le faire (animation-timeline: view()) ; sinon repli IntersectionObserver (ui/attach.ts,
-   classes rv-wait puis in). Jamais en mouvement réduit ; le contenu n'est jamais caché sans JS.
-   Jamais caché non plus hors du défilement (audit du 25 novembre) : `forwards` et non `both`,
-   donc rien n'est appliqué avant l'entrée dans l'écran (capture pleine page, élément plus bas
-   que l'écran) ; l'élément visé par l'ancre, et tout à l'impression, sans animation. */
+/* Accueil : révélations au défilement (UI §20.4), en CSS seul, là où le navigateur sait animer
+   par la vue (animation-timeline: view()) ; ailleurs, rien ne bouge. Jamais en mouvement réduit ;
+   le contenu n'est jamais caché sans JS. Jamais caché non plus hors du défilement (audit du
+   25 novembre) : `forwards` et non `both`, donc rien n'est appliqué avant l'entrée dans l'écran
+   (capture pleine page, élément plus bas que l'écran) ; l'élément visé par l'ancre, et tout à
+   l'impression, sans animation. */
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
     .rv {
@@ -300,35 +300,14 @@ html.kbd-open .dock {
       animation-range: entry 0% entry 25%;
     }
   }
-  .rv-wait {
-    transition:
-      opacity 380ms var(--ease-out),
-      transform 440ms var(--ease-settle);
-    /* Cartes d'une même rangée : légèrement décalées (--i). */
-    transition-delay: var(--i, 0ms);
-  }
-  .rv-wait:not(.in) {
-    opacity: 0;
-    transform: translateY(16px);
-  }
 }
 .rv:target,
 :target .rv {
   animation: none;
 }
-.rv-wait:target,
-:target .rv-wait {
-  opacity: 1;
-  transform: none;
-}
 @media print {
   .rv {
     animation: none !important;
-  }
-  .rv-wait {
-    opacity: 1 !important;
-    transform: none !important;
-    transition: none !important;
   }
 }
 @keyframes rv-in {

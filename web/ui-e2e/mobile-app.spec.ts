@@ -60,7 +60,7 @@ test.describe("téléphone façon app", () => {
   test.beforeEach(({}, info) => test.skip(!info.project.name.endsWith("-mobile"), "téléphone seulement"));
 
   test("PWA : manifeste valide (standalone, couleurs de la DA, icônes locales) et méta d'app", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     const href = await page.locator('link[rel="manifest"]').getAttribute("href");
     expect(href).toBe("/manifest.webmanifest");
     const m = await page.evaluate(async (u) => (await fetch(u)).json(), href!);
@@ -142,7 +142,7 @@ test.describe("téléphone façon app", () => {
     await expect(page.getByRole("banner").getByRole("link", { name: "Shhgone, accueil" })).toBeVisible();
     await expect(page.getByRole("banner").getByRole("button", { name: "Retour" })).toHaveCount(0);
     await page.goto(shh.origin + "/");
-    // Entrée de l'accueil finie (le cadre de l'infographie grandit un instant) avant de mesurer.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page.waitForTimeout(1500);
     expect(await smallTargets(page, "body")).toEqual([]);
     // Accueil vide : « tirer pour actualiser » permis (rien à perdre).
@@ -172,24 +172,23 @@ test.describe("téléphone façon app", () => {
   test("menu ☰ → Offres : la page Offres s'ouvre, « Précédent » revient à l'accueil", async ({ page, shh }) => {
     // Le menu ferme sa couche d'historique en reculant : ce recul annulait le chargement de
     // /pricing (autre fichier HTML), la page restait sur l'accueil (9 décembre).
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     await page.locator("[data-menu]").getByRole("link", { name: "Offres" }).click();
     await expect(page).toHaveURL(/\/pricing$/);
     await expect(page.getByRole("heading", { level: 1, name: "Offres" })).toBeVisible();
     // Une seule entrée : celle de la couche du menu est remplacée.
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`^${shh.origin}/$`));
+    await expect(page).toHaveURL(shh.origin + "/send");
     await expect(page.locator("[data-menu]")).toBeHidden();
   });
 
   test("composeur → options → envoi → lien prêt : onglets masqués, action en bas, champs ≥ 16 px, feuille de confirmation", async ({ page, shh }) => {
     test.setTimeout(90_000);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await shot(page, "accueil-ajouter");
-    // « Créer sur place » → page d'envoi, feuille « Ajouter » déjà ouverte : liste groupée, avec poignée.
-    await page.locator('[data-make="room"]').click();
-    await expect(page).toHaveURL(/\/send$/);
+    // « Ajouter » : feuille, liste groupée, avec poignée.
+    await page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first().click();
     const add = page.getByRole("dialog", { name: "Ajouter" });
     await expect(add).toBeVisible();
     expect(await smallTargets(page, "dialog[open]")).toEqual([]);
@@ -254,7 +253,7 @@ test.describe("téléphone façon app", () => {
   });
 
   test("composeur : glisser une ligne vers la gauche la retire, « Annuler » la remet ; le bouton reste au menu", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "Première note");
     await addText(page, "Seconde note");
     await expect(page.locator("[data-row]")).toHaveCount(2);
@@ -289,7 +288,7 @@ test.describe("téléphone façon app", () => {
   test("destinataire : ouverture et contenu sans onglets, Déverrouiller en bas, champ ≥ 16 px", async ({ page, shh, browser }) => {
     test.setTimeout(90_000);
     const { ctx, page: sender } = await freshPage(browser);
-    const s = await sendShare(sender, shh.origin + "/", { text: "Le code de la porte est 4471." });
+    const s = await sendShare(sender, shh.origin + "/send", { text: "Le code de la porte est 4471." });
     await ctx.close();
     await page.goto(s.link);
     await expect(pwField(page)).toBeVisible();

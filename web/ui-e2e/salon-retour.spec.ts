@@ -141,7 +141,7 @@ test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous
   await pageB.waitForTimeout(2_500);
 
   // B s'absente (même navigateur, état gardé) ; A écrit beaucoup.
-  await pageB.goto(new URL(lien).origin + "/");
+  await pageB.goto(new URL(lien).origin + "/send");
   for (let i = 1; i <= 40; i++) await envoyer(page, `pendant l'absence ${i}`);
 
   await pageB.goto(lien);

@@ -1,155 +1,205 @@
-// Refonte de l'accueil (UI §) : barre du haut et ses menus au clavier, bouton
-// « Choisir des fichiers » qui ouvre le sélecteur du composeur, premier écran, infographie
-// (pause, survol, hors écran, mouvement réduit), accessibilité.
-import { STEP_MS } from "../src/ui/demo-steps";
-import { readFileSync } from "node:fs";
+// Page d'accueil (tâche 18, 16 décembre) : la messagerie présentée par une scène d'app, sur
+// téléphone et sur ordinateur, en français et en anglais. Aucun concurrent ni comparaison, aucune
+// requête vers un autre domaine, ni moteur, ni compte, ni salon chargés ; menus et clavier ;
+// mouvement réduit ; captures.
 import type { Page } from "@playwright/test";
-import { axe, expect, test } from "./fixtures";
-import { file } from "./open-helpers";
+import { axe, capture, expect, test } from "./fixtures";
 
-test.use({ locale: "fr-FR" });
+const CONCURRENTS = /WhatsApp|Signal|Telegram|iMessage|Threema|Olvid|SimpleX|\bSession\b|\bWire\b|Element|Messenger|[Cc]oncurren|[Cc]ompetitor|100\s*%/;
 
-const step = (page: Page) => page.locator("[data-demo]").getAttribute("data-step");
-const inView = (page: Page, sel: string) =>
-  page.locator(sel).first().evaluate((e) => {
-    const r = e.getBoundingClientRect();
-    return r.top >= 0 && r.bottom <= innerHeight && r.width > 0;
+const noHScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+const scene = (page: Page) => page.locator(".stage .scene");
+
+const LANGUES = [
+  {
+    lang: "fr-FR",
+    path: "/",
+    h1: "Parlez. Puis ça s'efface.",
+    h2: ["Un pseudo, pas un numéro.", "Chaque message a une fin.", "Ce que notre serveur voit.", "Fichiers et appels aussi.", "Ne nous croyez pas sur parole.", "Gardez votre numéro."],
+    voir: "Voir ce que reçoit le serveur",
+    boite: "Boîte b1c9…e04a",
+    titre: "Shhgone · Messagerie chiffrée, sans numéro",
+  },
+  {
+    lang: "en-US",
+    path: "/en",
+    h1: "Talk. Then it's gone.",
+    h2: ["A username, not a number.", "Every message has an end.", "What our server sees.", "Files and calls too.", "Don't take our word for it.", "Keep your number."],
+    voir: "See what the server receives",
+    boite: "Box b1c9…e04a",
+    titre: "Shhgone · Encrypted messenger, no phone number",
+  },
+] as const;
+
+for (const l of LANGUES)
+  test.describe(l.lang, () => {
+    test.use({ locale: l.lang });
+
+    test("textes clés, titres, aucun concurrent ; rien d'un autre domaine, ni moteur, ni compte, ni salon ; axe ; capture", async ({ page, shh, isMobile }) => {
+      const requetes: string[] = [];
+      page.on("request", (r) => requetes.push(r.url()));
+      await page.goto(shh.origin + l.path);
+      await expect(page).toHaveTitle(l.titre);
+      await expect(page.locator("html")).toHaveAttribute("lang", l.lang.slice(0, 2));
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(l.h1);
+      await expect(page.locator("main h2")).toHaveText([...l.h2]);
+      await expect(page.getByRole("button", { name: l.voir })).toBeVisible();
+      expect(await page.locator("main").innerText()).not.toMatch(CONCURRENTS);
+      expect(await page.locator('meta[property="og:image"]').getAttribute("content")).toMatch(/^https:\/\/shhgone\.com\//);
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+      await page.waitForLoadState("networkidle");
+      const ailleurs = requetes.filter((u) => !u.startsWith(shh.origin + "/") && !/^(data|blob):/.test(u));
+      expect(ailleurs).toEqual([]);
+      expect(requetes.filter((u) => /\.wasm$|\/api\/account|salon/i.test(u))).toEqual([]);
+      expect(await noHScroll(page)).toBe(true);
+      expect(await axe(page)).toEqual([]);
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.waitForTimeout(600);
+      await capture(page, `accueil-${l.lang}-${isMobile ? "telephone" : "ordinateur"}`);
+    });
+
+    test("« Voir ce que reçoit le serveur » : la scène bascule, et revient", async ({ page, shh }) => {
+      await page.goto(shh.origin + l.path);
+      const b = page.getByRole("button", { name: l.voir });
+      await expect(scene(page)).toHaveAttribute("data-vue", "vous");
+      await b.click();
+      await expect(b).toHaveAttribute("aria-pressed", "true");
+      await expect(scene(page)).toHaveAttribute("data-vue", "serveur");
+      await expect(scene(page).getByText(l.boite)).toBeVisible();
+      await expect(scene(page)).toBeInViewport();
+      await b.click();
+      await expect(scene(page)).toHaveAttribute("data-vue", "vous");
+    });
   });
 
-test("premier écran : « Choisir des fichiers » et « Créer sur place » visibles ; plus de carte de dépôt", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
-  await expect(page.getByRole("button", { name: "Choisir des fichiers" })).toBeVisible();
-  expect(await inView(page, "[data-pick]")).toBe(true);
-  expect(await inView(page, '[data-make="room"]')).toBe(true);
-  await expect(page.locator('[data-slot="compose"]')).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
+test.describe("ordinateur", () => {
+  test.use({ locale: "fr-FR" });
+  test.skip(({ isMobile }) => isMobile, "téléphone : une copie fixe de la scène par section");
 
-test("« Choisir des fichiers » ouvre directement le sélecteur et mène à la page d'envoi (zone de dépôt en avant) ; les fichiers vont au composeur", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Choisir des fichiers" }).click();
-  const fc = await chooser;
-  expect(fc.isMultiple()).toBe(true);
-  await fc.setFiles({ name: "foret-brume.jpg", mimeType: "image/jpeg", buffer: readFileSync(file("foret-brume.jpg")) });
-  await expect(page.locator("[data-row]").filter({ hasText: "foret-brume" }).first()).toBeVisible();
-  await expect(page).toHaveURL(shh.origin + "/send");
-});
-
-test.describe("barre du haut (ordinateur)", () => {
-  test.skip(({ isMobile }) => isMobile, "téléphone : barre d'onglets");
-
-  test("menus au clavier : Entrée, flèches, Échap ; focus visible ; un seul ouvert ; clic extérieur ; axe", async ({ page, shh }) => {
+  test("au défilement, la scène suit la section ; le minuteur se choisit dans la feuille", async ({ page, shh }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(shh.origin + "/");
-    const share = page.getByRole("navigation", { name: "Menu principal" }).getByRole("button", { name: "Envoyer", exact: true });
+    for (const [id, etat, vue] of [["pseudo", "demande", "vous"], ["minuteur", "minuteur", "vous"], ["serveur", "serveur", "serveur"], ["fichiers", "joindre", "vous"]] as const) {
+      await page.locator("#" + id).evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await expect(scene(page), id).toHaveAttribute("data-etat", etat);
+      await expect(scene(page), id).toHaveAttribute("data-vue", vue);
+      await expect(scene(page)).toBeInViewport({ ratio: 0.9 });
+    }
+    await page.locator("#minuteur").evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await expect(scene(page).locator('[data-feuille="minuteur"]')).toBeVisible();
+    await scene(page).locator("label").filter({ hasText: "1 jour" }).click();
+    await expect(scene(page)).toContainText("Minuteur 1 jour");
+    await expect(scene(page).locator('[data-feuille="minuteur"] label')).toHaveText(["Dès lu", "1 h", "1 jour", "7 jours"]);
+  });
+
+  test("menus : Sécurité › Ce que voit le serveur et Vérifier par vous-même descendent à leur section ; depuis une autre page aussi", async ({ page, shh }) => {
+    await page.goto(shh.origin + "/");
     const sec = page.getByRole("button", { name: "Sécurité" });
-    await share.focus();
-    await page.keyboard.press("Enter");
-    await expect(share).toHaveAttribute("aria-expanded", "true");
-    await page.keyboard.press("ArrowDown");
-    const first = page.getByRole("button", { name: /^Fichiers / });
-    await expect(first).toBeFocused();
-    expect(await first.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");
-    await page.keyboard.press("ArrowDown");
-    // Plus de Note ni de Vocal dans les partages (13 décembre) : Fichiers, puis Photo ou vidéo.
-    await expect(page.getByRole("button", { name: /^Photo ou vidéo / })).toBeFocused();
-    expect(await axe(page)).toEqual([]);
-    await page.keyboard.press("Escape");
-    await expect(share).toHaveAttribute("aria-expanded", "false");
-    await expect(share).toBeFocused();
-    await share.click();
     await sec.click();
-    await expect(share).toHaveAttribute("aria-expanded", "false");
-    await expect(sec).toHaveAttribute("aria-expanded", "true");
-    await page.mouse.click(700, 860);
-    await expect(sec).toHaveAttribute("aria-expanded", "false");
-    // Tab hors du menu : fermé.
-    await sec.focus();
-    await page.keyboard.press("ArrowUp");
-    await expect(page.locator("[data-nav-item]").filter({ hasText: "Signaler un abus" })).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(sec).toHaveAttribute("aria-expanded", "false");
-  });
-
-  // Plus de Note ni de Vocal dans les partages (13 décembre) : « Envoyer › Fichiers » à la place de
-  // « Envoyer › Note » (l'éditeur de note n'existe plus).
-  test("Envoyer › Fichiers ouvre le sélecteur ; Sécurité › Ce que voit le serveur descend à la carte du serveur ; Offres", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/");
-    await page.getByRole("navigation", { name: "Menu principal" }).getByRole("button", { name: "Envoyer", exact: true }).click();
-    const chooser = page.waitForEvent("filechooser");
-    await page.getByRole("button", { name: /^Fichiers / }).click();
-    await chooser;
+    await page.locator("[data-nav-item]").filter({ hasText: "Ce que voit le serveur" }).click();
+    await expect(page.locator("#accueil-serveur")).toBeFocused();
+    await expect(page.locator("#accueil-serveur")).toBeInViewport();
+    await sec.click();
+    await page.locator("[data-nav-item]").filter({ hasText: "Vérifier par vous-même" }).click();
+    await expect(page.locator("#accueil-verifier")).toBeFocused();
+    await page.goto(shh.origin + "/security");
     await page.getByRole("button", { name: "Sécurité" }).click();
     await page.locator("[data-nav-item]").filter({ hasText: "Ce que voit le serveur" }).click();
-    await expect(page.locator("#priv-title")).toBeFocused();
-    await expect(page.locator("#serveur [data-key-note]")).toBeAttached();
-    await page.getByRole("link", { name: "Offres", exact: true }).click();
-    await expect(page).toHaveURL(shh.origin + "/pricing");
-    // Ailleurs que sur l'accueil : « Envoyer › Fichiers » mène à la page d'envoi (le sélecteur,
-    // ouvert après le chargement, n'a plus le geste de la personne : il n'est pas attendu ici).
-    await page.getByRole("navigation", { name: "Menu principal" }).getByRole("button", { name: "Envoyer", exact: true }).click();
-    await page.getByRole("button", { name: /^Fichiers / }).click();
+    await expect(page).toHaveURL(shh.origin + "/");
+    await expect(page.locator("#accueil-serveur")).toBeFocused();
+    expect(page.url()).not.toContain("#");
+  });
+
+  test("clavier : le bouton de la scène, le lien d'envoi, la vérification ; focus visible", async ({ page, shh }) => {
+    await page.goto(shh.origin + "/");
+    const voir = page.getByRole("button", { name: "Voir ce que reçoit le serveur" });
+    await voir.focus();
+    expect(await voir.evaluate((e) => getComputedStyle(e).outlineStyle)).not.toBe("none");
+    await page.keyboard.press("Enter");
+    await expect(voir).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Space");
+    await expect(voir).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".stage .scene [tabindex], .stage .scene a")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Vérifier cette version", exact: true })).toHaveAttribute("href", "/verify");
+    await expect(page.getByRole("link", { name: "Voir le code" })).toHaveAttribute("rel", "noopener noreferrer");
+    const envoyer = page.getByRole("link", { name: "Envoyer un fichier" });
+    await envoyer.focus();
+    await page.keyboard.press("Enter");
     await expect(page).toHaveURL(shh.origin + "/send");
     await expect(page.getByRole("heading", { level: 2, name: "Votre partage" })).toBeVisible();
   });
 });
 
-test("infographie : la boucle démarre seule, le bouton pause l'arrête, le survol à la souris aussi ; hors écran, arrêtée", async ({ page, shh }) => {
-  test.setTimeout(120_000); // une étape dure jusqu'à STEP_MS (5,5 s, selon son texte :)
-  await page.goto(shh.origin + "/");
-  const demo = page.locator("[data-demo]");
-  await demo.scrollIntoViewIfNeeded();
-  await page.mouse.move(1, 1);
-  const s0 = await step(page);
-  await expect.poll(() => step(page), { timeout: STEP_MS + 2500 }).not.toBe(s0);
-  await page.locator("[data-demo-toggle]").click();
-  await expect(page.locator("[data-demo-toggle]")).toHaveAttribute("aria-label", "Lire l'animation");
-  await page.mouse.move(1, 1);
-  const frozen = await step(page);
-  await page.waitForTimeout(STEP_MS + 600);
-  expect(await step(page)).toBe(frozen);
-  await page.locator("[data-demo-toggle]").click();
-  await page.mouse.move(1, 1);
-  await expect.poll(() => step(page), { timeout: STEP_MS + 2500 }).not.toBe(frozen);
-  // Survol de la scène : arrêt.
-  await page.locator("[data-demo-view]").hover();
-  const held = await step(page);
-  await page.waitForTimeout(STEP_MS + 600);
-  expect(await step(page)).toBe(held);
-  // Hors écran : arrêt.
-  await page.mouse.move(1, 1);
-  await page.locator("footer[data-foot]").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(300);
-  const away = await step(page);
-  await page.waitForTimeout(STEP_MS + 600);
-  expect(await step(page)).toBe(away);
-  expect(await demo.evaluate((e) => e.classList.contains("paused"))).toBe(true);
+test.describe("téléphone", () => {
+  test.use({ locale: "fr-FR" });
+  test.skip(({ isMobile }) => !isMobile, "projets téléphone seulement");
+
+  test("une scène fixe sous chaque section, cachée aux lecteurs d'écran et hors du clavier ; aucun débordement à 320 px", async ({ page, shh }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(shh.origin + "/");
+    const copies = page.locator(".copie .scene");
+    await expect(copies).toHaveCount(4);
+    for (const [i, etat] of ["demande", "minuteur", "serveur", "joindre"].entries()) await expect(copies.nth(i)).toHaveAttribute("data-etat", etat);
+    for (const c of await copies.all()) {
+      await expect(c).toHaveAttribute("aria-hidden", "true");
+      expect(await c.evaluate((e) => (e as HTMLElement).inert)).toBe(true);
+    }
+    await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Voir ce que reçoit le serveur" })).toBeInViewport();
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect(await noHScroll(page)).toBe(true);
+  });
 });
 
-test("mouvement réduit : storyboard statique, aucune animation dans l'infographie", async ({ page, shh }) => {
+test("texte à 200 % sur 320 px : aucun débordement", async ({ page, shh }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(shh.origin + "/");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await noHScroll(page)).toBe(true);
+  const deborde = await page.evaluate(() =>
+    [...document.querySelectorAll(".accueil section *")]
+      .filter((e) => getComputedStyle(e).overflowX === "visible" && !e.closest(".scene, .sr-only, svg"))
+      .filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0)
+      .map((e) => `${e.tagName}.${(e as HTMLElement).className} ${e.scrollWidth} > ${e.clientWidth}`),
+  );
+  expect(deborde).toEqual([]);
+});
+
+test("mouvement réduit : aucune animation, ni au chargement, ni au défilement, ni à la bascule", async ({ page, shh }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(shh.origin + "/");
-  const demo = page.locator("[data-demo]");
-  await expect(demo).toHaveClass(/board/);
-  await expect(page.locator("[data-demo-steps] li")).toHaveCount(7);
-  await expect(page.locator("[data-demo-steps] li").first()).toBeVisible();
-  await page.waitForTimeout(2200);
-  const running = await page.evaluate(
-    () => document.getAnimations().filter((a) => a.playState === "running" && ((a.effect as KeyframeEffect).target as Element | null)?.closest("[data-demo]")).length,
-  );
-  expect(running).toBe(0);
-  expect(await axe(page)).toEqual([]);
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  await page.getByRole("button", { name: "Voir ce que reçoit le serveur" }).click();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(200);
+  expect(
+    await page.evaluate(() =>
+      document.getAnimations().filter((a) => !(a instanceof CSSTransition) || /transform|translate|scale|rotate|filter/.test(a.transitionProperty)).length,
+    ),
+  ).toBe(0);
 });
 
-test("rien n'a l'air d'une commande sans en être une : tout ce qui montre une main est un lien, un bouton ou une question", async ({ page, shh }) => {
+test("contraste forcé : ambiance retirée, bouton et scène lisibles ; capture", async ({ page, shh, browserName, isMobile }) => {
+  test.skip(browserName !== "chromium", "forcedColors : Chromium seulement");
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto(shh.origin + "/");
+  for (const sel of [".aurora", ".grain"]) expect(await page.locator(sel).first().evaluate((e) => getComputedStyle(e).display), sel).toBe("none");
+  expect(await page.getByRole("button", { name: "Voir ce que reçoit le serveur" }).evaluate((e) => getComputedStyle(e).borderTopStyle)).toBe("solid");
+  await page.waitForTimeout(600);
+  await capture(page, `accueil-contraste-${isMobile ? "telephone" : "ordinateur"}`);
+});
+
+test("rien n'a l'air d'une commande sans en être une", async ({ page, shh }) => {
   await page.goto(shh.origin + "/");
   const bad = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("body *")]
+    [...document.querySelectorAll<HTMLElement>("main *")]
       .filter((e) => e.getClientRects().length > 0 && getComputedStyle(e).cursor === "pointer")
-      .filter((e) => !e.closest("a[href], button, summary, label, input, [role=button], [role=switch], [role=radio]"))
+      .filter((e) => !e.closest("a[href], button, summary, label, input, [role=button], [role=radio]"))
       .map((e) => `${e.tagName}.${e.className}`),
   );
   expect(bad).toEqual([]);
-  // Aucune rangée de pastilles ou de tirets façon carrousel : l'infographie dit son étape par son journal.
-  await expect(page.locator("[data-demo] .dots")).toHaveCount(0);
 });

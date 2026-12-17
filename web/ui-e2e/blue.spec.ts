@@ -21,7 +21,7 @@ const color = (e: Element) => getComputedStyle(e).color;
 test("composeur et options : aucun choix payant verrouillé ; l'offre en cours dans un petit cadre ; captures", async ({ page, shh, isMobile }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 900 });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await addText(page, "Le code de la porte est 4471.");
   await expect(page.locator("[data-paid-space], [data-locked]")).toHaveCount(0);
   // Plus de bande des offres dans le composeur : « Votre offre : Gratuit ».

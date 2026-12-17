@@ -57,7 +57,7 @@
   // elle, n'est pas suivie par Svelte).
   const rappel = $derived.by(() => {
     const ecran = router.current.name;
-    return __COMPTES__ && (ecran === "home" || ecran === "envois" || ecran === "salons") && rappelCle();
+    return __COMPTES__ && (ecran === "envois" || ecran === "salons") && rappelCle();
   });
   // Coffre plus ancien que celui déjà vu (décision du propriétaire du 6 décembre, n° 12) : dit sur
   // toutes les pages ; l'explication et « Se déconnecter » sont sur la page du compte.
@@ -110,16 +110,16 @@
     if (supported && location.hash !== "") onRoute();
   }
 
-  // UI §9.2.2 : hors de l'accueil, un fichier déposé ne fait jamais naviguer l'onglet. Sur
-  // l'accueil, Home reçoit le dépôt (voile pleine page), sauf pendant un envoi.
-  $effect(() => guardFileDrop(window, () => supported && (router.current.name === "home" || router.current.name === "envoyer") && !sending));
+  // UI §9.2.2 : hors de la page d'envoi, un fichier déposé ne fait jamais naviguer l'onglet. Sur
+  // la page d'envoi, Home reçoit le dépôt (voile pleine page), sauf pendant un envoi.
+  $effect(() => guardFileDrop(window, () => supported && router.current.name === "envoyer" && !sending));
 
-  // Titre de l'onglet par route et par langue (scan UX B9) ; l'accueil (SendFlow) tient le sien.
+  // Titre de l'onglet par route et par langue (scan UX B9) ; la page d'envoi (SendFlow) tient le sien.
   $effect(() => {
     void getLang();
     const name = router.current.name;
     if (!supported) setScreenTitle("unsupported");
-    else if (name !== "home" && name !== "envoyer") setScreenTitle(name);
+    else if (name !== "envoyer") setScreenTitle(name);
     // Référencement : description, canonique et noindex par route (app/seo.ts).
     applySeo(supported ? name : "unsupported");
   });
@@ -176,11 +176,9 @@
     <Unsupported />
   {:else if router.current.name === "notfound"}
     <NotFound />
-  {:else if router.current.name === "home" || router.current.name === "envoyer"}
-    <!-- Accueil, puis composeur dès le premier élément (UI §9.1, §9.2) ; « /send » : composeur
-         même vide (retours DROP). Un seul SendFlow pour les deux : passer de l'un à l'autre garde
-         la liste. -->
-    <SendFlow sendPage={router.current.name === "envoyer"} onbusy={(b) => (sending = b)} onlock={(l) => (locked = l)} />
+  {:else if router.current.name === "envoyer"}
+    <!-- Page d'envoi « /send » : composeur, même vide (UI §9.2 ; retours DROP). -->
+    <SendFlow onbusy={(b) => (sending = b)} onlock={(l) => (locked = l)} />
   {:else if LINK_ROUTES.has(router.current.name)}
     <!-- Ouverture rechargée sous « / » : la page part vers « /s » (onRoute), rien n'est affiché ici. -->
   {:else if router.current.name === "envois"}
@@ -209,8 +207,8 @@
     <Achat compte={{ connecte, commander: commanderOffre }} {connecteApresRestauration} />
   {:else if router.current.name === "offert"}
     <Offert compte={__COMPTES__ ? { connecte, ranger: rangerPassDansCompte } : undefined} />
-  {:else if PAGE_ROUTES.has(router.current.name)}
-    <!-- Pages d'information : leur propre fichier HTML (pages séparées). Le serveur
+  {:else if PAGE_ROUTES.has(router.current.name) || router.current.name === "home"}
+    <!-- Pages d'information et accueil : leur propre fichier HTML (pages séparées). Le serveur
          le sert déjà à cette adresse ; si ce script arrive quand même ici (ancien serveur), il
          recharge l'adresse pour obtenir ce fichier, une fois. -->
     <PageRedirect />

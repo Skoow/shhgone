@@ -43,7 +43,7 @@ test.describe("fr-FR", () => {
       answers.push({ label: `réponse ${new URL(r.url()).pathname}`, data: await r.body().catch(() => Buffer.alloc(0)) });
     });
 
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, TEXT);
     // Geste visible (téléphone : feuille « Ajouter » ; le .dropzone de l'ordinateur y est absent).
     const chooser = openFilePicker(page);

@@ -142,7 +142,7 @@ for (const size of [
     test.skip(isMobile !== size.width < 600, "390 px sur le projet téléphone, 1440 px sur le projet ordinateur");
     test.slow(); // 16 captures d'écran (≈ 0,4 s chacune au repos, bien plus sous charge) : délai × 3
     await page.setViewportSize(size);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await expect(page.locator(".aurora img")).toHaveCount(4);
     await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".aurora img")].every((i) => i.complete && i.naturalWidth === 128));
     await hideContent(page);
@@ -183,7 +183,7 @@ for (const size of [
 }
 
 test("onglet caché : les animations de l'aurore se mettent en pause, et reprennent", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const states = () =>
     page.evaluate(() =>
       document
@@ -206,7 +206,7 @@ test("onglet caché : les animations de l'aurore se mettent en pause, et reprenn
 test("K11 : nappes posées à 128 px, agrandies par transform ; mémoire des calques ≤ 32 Mo", async ({ page, shh, isMobile }) => {
   test.skip(!isMobile, "Pixel 7 émulé (projet chromium-mobile)");
   await page.setViewportSize({ width: 412, height: 915 }); // Pixel 7
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const boxes = await page.locator(".aurora img").evaluateAll((imgs) =>
     imgs.map((i) => ({ w: (i as HTMLElement).offsetWidth, h: (i as HTMLElement).offsetHeight, t: getComputedStyle(i).transform })),
   );

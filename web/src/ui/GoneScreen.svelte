@@ -64,7 +64,7 @@
       </ul>
       {#if finishing.some((x) => x.state === "running")}<p class="keep">{t("gone.keepOpen")}</p>{/if}
     {/if}
-    {#snippet actions()}<a href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>{/snippet}
+    {#snippet actions()}<a href={href("/send")} onclick={(e) => followLink(e, "/send")}>{t("invalid.send")}</a>{/snippet}
   </CarteMessage>
 </div>
 

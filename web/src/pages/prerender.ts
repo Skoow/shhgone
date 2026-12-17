@@ -7,7 +7,7 @@ import { INDEXED } from "../app/seo";
 import { routeTitle } from "../app/title";
 import type { Lang } from "../i18n/format";
 import { setLang, t } from "../i18n/i18n.svelte";
-import HomeStatic from "./HomeStatic.svelte";
+import AccueilApp from "../accueil/AccueilApp.svelte";
 import PagesApp from "./PagesApp.svelte";
 import ShellStatic from "./ShellStatic.svelte";
 
@@ -45,8 +45,8 @@ export function renderPage(name: Route["name"], lang: Lang = "fr"): Rendered {
 export function renderHome(lang: Lang = "fr"): Rendered {
   void setLang(lang);
   router.current = { name: "home" };
-  const { body } = render(HomeStatic);
-  // Titre de l'accueil : « landing » (celui d'index.html), « home » étant l'écran d'envoi.
+  const { body } = render(AccueilApp);
+  // Titre de l'accueil : « landing », « home » étant l'écran d'envoi.
   return { body, title: routeTitle("landing"), description: t("seo.home"), path: INDEXED.home };
 }
 

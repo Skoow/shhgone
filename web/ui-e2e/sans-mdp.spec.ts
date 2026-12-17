@@ -30,7 +30,7 @@ async function options(page: Page, isMobile: boolean) {
 
 test("création sans mot de passe (défaut) : interrupteur désactivé, avertissement ; « Lien prêt » ne montre que le lien", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await enterComposer(page);
   await addText(page, TEXT);
   const opts = await options(page, isMobile);
@@ -40,7 +40,7 @@ test("création sans mot de passe (défaut) : interrupteur désactivé, avertiss
   await expect(opts.getByRole("button", { name: "Générer un autre" })).toHaveCount(0);
   await shot(page, "1-creation-sans-mdp", opts.locator("[data-protect]"));
   if (isMobile) await page.keyboard.press("Escape");
-  const sent = await sendShare(page, shh.origin + "/", { text: TEXT, protect: false, isMobile });
+  const sent = await sendShare(page, shh.origin + "/send", { text: TEXT, protect: false, isMobile });
   expect(sent.password).toBe("");
   expect(sent.link).toMatch(/\/s#l[A-Za-z0-9_-]{43}$/);
   await expect(page.getByRole("group", { name: "Mot de passe", exact: true })).toHaveCount(0);
@@ -59,7 +59,7 @@ test("création sans mot de passe (défaut) : interrupteur désactivé, avertiss
 test("ouverture sans mot de passe : aucun champ, jamais ouvert au chargement ; « Ouvrir » ouvre et consomme une ouverture", async ({ page, shh, browser }) => {
   test.setTimeout(120_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 2, protect: false });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 2, protect: false });
   await s.ctx.close();
   // Le chargement seul (comme un aperçu de messagerie qui exécute la page) ne prend rien.
   const unlocks: string[] = [];
@@ -90,7 +90,7 @@ test("ouverture sans mot de passe : aucun champ, jamais ouvert au chargement ; �
 
 test("création avec mot de passe : interrupteur activé, mot de passe généré, « Générer un autre » ; ouverture avec le champ", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await enterComposer(page);
   await addText(page, TEXT);
   const opts = await options(page, isMobile);

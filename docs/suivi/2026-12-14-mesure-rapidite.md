@@ -609,3 +609,22 @@ inscription par tour, hors du temps mesuré). Même conteneur : `go test ./inter
 
 ≈ 0,4 ms de plus, dues au `fsync` du dossier : accepté (route rare, une fois par compte ; sans lui, une coupure de courant
 pourrait perdre la note d'un compte effacé, qu'une copie restaurée ferait revenir).
+
+### Page d'accueil : sa propre entrée, sans l'application d'envoi (lot du 16 décembre, tâche 18)
+
+L'accueil (« / », « /en ») devient la présentation de la messagerie, avec son propre point d'entrée (`accueil.html` →
+`index.html` et `en.html` au build, script `src/accueil/main.ts`) : il ne charge plus le composeur, le client d'envoi, les
+Offres ni l'écran « navigateur non pris en charge » ; ni moteur wasm, ni salon, ni compte (vérifié par `check-dist`, qui
+contrôle désormais aussi index.html et en.html). L'application d'envoi reste sur `/send` (app.html). Mesure : `dist` de
+production servi en statique, Chromium, page chargée jusqu'au repos du réseau, tout ce qui est demandé (HTML, scripts,
+styles, polices, images) compté brut et en gzip -9 (polices et images non recompressées). Même conteneur, avant (commit
+précédent) puis après.
+
+| Page | Requêtes avant → après | Brut avant → après | gzip avant → après |
+|---|---:|---:|---:|
+| `/` (390 px) | 19 → 20 | 1 264,8 → 597,6 Ko | 478,7 → 292,6 Ko (−39 %) |
+| `/` (1 440 px) | — → 20 | — → 597,6 Ko | — → 292,6 Ko |
+| `/en` (390 px) | — → 21 | — → 716,2 Ko | — → 326,0 Ko (dictionnaire anglais en plus) |
+
+Plus gros restes : la coque commune (`AppShell`, 93 Ko gzip, barre du haut, pied de page, ambiance, partagée avec les pages
+d'information) et les deux polices (138 Ko). Le script propre à l'accueil pèse 4,9 Ko gzip. Aucun fichier `.wasm` demandé.

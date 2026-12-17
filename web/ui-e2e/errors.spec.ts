@@ -87,7 +87,7 @@ test.describe("pages d'erreur", () => {
     await page.route("**/api/shares", (r) =>
       r.request().method() === "POST" ? r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"frozen"}' }) : r.fallback(),
     );
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await addText(page, "note gardée");
     await sendButton(page).click();
     // Titre « Envois suspendus » depuis le 5 décembre (gel annoncé : envois et salons fermés).
@@ -106,7 +106,7 @@ test.describe("navigateur sans crypto.subtle", () => {
     await page.addInitScript(() => Object.defineProperty(Crypto.prototype, "subtle", { get: () => undefined, configurable: true }));
   });
   test("« non pris en charge » : titre, aucune requête", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await expect(page.getByRole("heading", { level: 1, name: "Navigateur inadapté" })).toBeVisible();
     await expect(page).toHaveTitle("Navigateur non pris en charge · Shhgone");
     await shot(page, "erreur-navigateur");

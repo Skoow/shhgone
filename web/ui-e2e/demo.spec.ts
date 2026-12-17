@@ -10,7 +10,7 @@ import { addFile, addText, readyHeading, sendButton, protectOn } from "./send-he
 // origine partagée par tous les sites GitHub Pages du compte : « ne mettez rien de réel ».
 const BANNER_FR = "Démo : rien n'est envoyé, le lien ne marche que dans cet onglet. N'y mettez rien de réel.";
 const BANNER_EN = "Demo: nothing is sent, the link only works in this tab. Don't put anything real in it.";
-const TITLE_FR = "Un lien chiffré, puis ça s'efface.";
+const TITLE_FR = "Parlez. Puis ça s'efface.";
 
 const ID = Buffer.from(Uint8Array.from({ length: 16 }, (_, i) => i * 11 + 3)).toString("base64url");
 const KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => 200 - i * 5)).toString("base64url");
@@ -33,7 +33,7 @@ test.describe("fr-FR", () => {
     // Tout en haut de la page, avant l'en-tête, sans bouton de fermeture.
     expect((await banner.boundingBox())!.y).toBe(0);
     await expect(banner.getByRole("button")).toHaveCount(0);
-    await expect(page).toHaveTitle("Shhgone · Partage et messagerie chiffrés de bout en bout");
+    await expect(page).toHaveTitle("Shhgone · Messagerie chiffrée, sans numéro");
     // La démo est servie par GitHub Pages, hors d'Europe : rien ne prétend le contraire (plus de
     // sur-titre).
     await expect(page.locator("[data-eyebrow]")).toHaveCount(0);
@@ -53,7 +53,6 @@ test.describe("fr-FR", () => {
     expect(head[2]).toBe('<meta name="robots" content="noindex">');
     expect(await storage(page)).toBe(0);
     expect(await axe(page)).toEqual([]);
-    await page.waitForTimeout(700); // tracé du schéma
     await capture(page, "demo-home");
 
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -98,10 +97,10 @@ test.describe("fr-FR", () => {
     });
   }
 
-  test("liens internes sous la base : « Tous les détails de sécurité » → /shhgone/security, logo → /shhgone/", async ({ page, demo }) => {
+  test("liens internes sous la base : « Envoyer un fichier » → /shhgone/send, logo → /shhgone/", async ({ page, demo }) => {
     await page.goto(demo.url);
-    await page.getByRole("link", { name: "Tous les détails de sécurité" }).click();
-    await expect(page).toHaveURL(`${demo.url}security`);
+    await page.getByRole("link", { name: "Envoyer un fichier" }).click();
+    await expect(page).toHaveURL(`${demo.url}send`);
     await expect(page.getByRole("note")).toHaveText(BANNER_FR); // sur toutes les pages
     // Le logo de l'en-tête, sur téléphone aussi (TRANS-15 : plus de « Retour » à sa place).
     // Celui de l'en-tête : le pied de page a aussi un logo (même nom).
@@ -254,7 +253,7 @@ test.describe("fr-FR", () => {
 
   // Composeur : ajouter (dépôt, collage), réordonner, retirer ; pas de coffre en démo (spec §27.6).
   test("composeur : dépôt, collage, réordonner, retirer et annuler ; aucun droit « coffre » ; rien n'est stocké", async ({ page, demo, isMobile }) => {
-    await page.goto(demo.url);
+    await page.goto(demo.url + "send");
     await page.evaluate(() => {
       const dt = new DataTransfer();
       for (const n of ["a.txt", "b.txt"]) dt.items.add(new File([n], n, { type: "text/plain" }));
@@ -303,7 +302,7 @@ test.describe("fr-FR : envoi (–18)", () => {
 
   test("Chiffrer et envoyer : progression, Lien prêt avec un lien /shhgone/s#<43>, ouvrir comme destinataire", async ({ page, demo }) => {
     test.setTimeout(90_000);
-    await page.goto(demo.url);
+    await page.goto(demo.url + "send");
     await addText(page, "Le code de la porte est 4471.");
     await addFile(page, "releve.bin", 2 * 1048576);
     await protectOn(page); // D42-28 : mot de passe désactivé par défaut
@@ -366,7 +365,7 @@ test.describe("fr-FR : envoi (–18)", () => {
 
   test("« Supprimer ce partage » depuis « Lien prêt », puis le lien de gestion : supprimé (scan, F2)", async ({ page, demo }) => {
     test.setTimeout(90_000);
-    await page.goto(demo.url);
+    await page.goto(demo.url + "send");
     await addText(page, "À supprimer.");
     await protectOn(page); // D42-28 : mot de passe désactivé par défaut
     await sendButton(page).click();
@@ -384,7 +383,7 @@ test.describe("fr-FR : envoi (–18)", () => {
 
   test("?coupure : bandeau de coupure, puis reprise et Lien prêt", async ({ page, demo }) => {
     test.setTimeout(120_000);
-    await page.goto(demo.url + "?coupure");
+    await page.goto(demo.url + "send?coupure");
     await addFile(page, "releve.bin", 3 * 1048576);
     await protectOn(page); // D42-28 : mot de passe désactivé par défaut
     await sendButton(page).click();
@@ -401,7 +400,7 @@ test.describe("en-US", () => {
     await page.goto(demo.url);
     await expect(page.getByRole("note")).toHaveText(BANNER_EN);
     await expect(page.locator("footer[data-foot] [data-demo-host]")).toHaveText("Demo hosted by GitHub, which sees your IP address.");
-    await expect(page).toHaveTitle("Shhgone · End-to-end encrypted file sharing and chat");
+    await expect(page).toHaveTitle("Shhgone · Encrypted messenger, no phone number");
     await page.waitForTimeout(700);
     await capture(page, "demo-home-en");
   });

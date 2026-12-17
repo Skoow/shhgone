@@ -47,7 +47,7 @@ const win = (page: Page, k: string) => page.evaluate((key) => (window as unknown
 
 async function opened(page: Page, browser: import("@playwright/test").Browser, origin: string, clock = true) {
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, origin + "/", { text: "secret 4471", files: [{ name: "rapport.bin", mimeType: "application/octet-stream", buffer: BIG }] });
+  const sent = await sendShare(s.page, origin + "/send", { text: "secret 4471", files: [{ name: "rapport.bin", mimeType: "application/octet-stream", buffer: BIG }] });
   await s.ctx.close();
   await fakePicker(page);
   if (clock) await page.clock.install();

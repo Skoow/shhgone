@@ -54,7 +54,7 @@ test("destinataire, dernière ouverture : bulle du cadenas, groupes, « Détruir
 test("destinataire, ouverture non dernière : « Ce lien peut encore être ouvert 2 fois. », sans Détruire", async ({ page, shh, browser, isMobile }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, files: [file("foret-brume.jpg")], opens: 3 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, files: [file("foret-brume.jpg")], opens: 3 });
   await s.ctx.close();
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   await page.goto(sent.link);
@@ -68,7 +68,7 @@ test("destinataire, ouverture non dernière : « Ce lien peut encore être ouver
 test("Lien prêt : échéance en deux lignes", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await addText(page, "Le code de la porte est 4471.");
   await sendButton(page).filter({ visible: true }).click();
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });

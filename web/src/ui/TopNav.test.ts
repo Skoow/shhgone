@@ -63,13 +63,13 @@ describe("TopNav", () => {
     expect(items[0]!.querySelector(".it-d")!.textContent).toContain("2 Go");
   });
 
-  it("Sécurité : comment ça marche, ce que voit le serveur et les pages existantes", () => {
+  it("Sécurité : vérifier par vous-même, ce que voit le serveur et les pages existantes", () => {
     show();
     btn("Sécurité").click();
     flushSync();
     const p = panel(btn("Sécurité"));
     const titles = [...p.querySelectorAll(".it-t")].map((e) => e.textContent);
-    expect(titles).toEqual(["Ce que voit le serveur", "Comment ça marche", "Confidentialité", "Sécurité en détail", "Signaler un abus"]); // ordre alphabétique (9 décembre)
+    expect(titles).toEqual(["Ce que voit le serveur", "Confidentialité", "Sécurité en détail", "Signaler un abus", "Vérifier par vous-même"]); // ordre alphabétique (9 décembre)
     const hrefs = [...p.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(expect.arrayContaining(["/security", "/privacy", "/report"]));
     expect(hrefs.some((h) => h?.includes("#"))).toBe(false);
@@ -288,7 +288,7 @@ describe("TopNav au survol", () => {
     expect(expanded("Envoyer")).toBe("false");
     ptr(dd("Sécurité"), "pointerenter");
     wait(50);
-    navigate("/");
+    navigate("/send");
     flushSync();
     wait(1000);
     expect(expanded("Sécurité")).toBe("false");

@@ -19,7 +19,7 @@ test.describe("fr-FR", () => {
 
   test("nom du partage : Lien prêt, ouverture, contenu ; rien gardé chez l'expéditeur", async ({ page, shh, browser, isMobile }) => {
     test.setTimeout(180_000);
-    const sent = await sendShare(page, shh.origin + "/", { text: "Le code est 4471.", title: TYPED, isMobile });
+    const sent = await sendShare(page, shh.origin + "/send", { text: "Le code est 4471.", title: TYPED, isMobile });
 
     // « Lien prêt » : le nom (nettoyé par le moteur) sous le titre (28 novembre, constat n° 16), en texte brut.
     const name = page.locator("[data-ready-name]");
@@ -51,7 +51,7 @@ test.describe("fr-FR", () => {
 
   test("sans nom : rien sur « Lien prêt », « Contenu » chez le destinataire", async ({ page, shh, browser, isMobile }) => {
     test.setTimeout(120_000);
-    const sent = await sendShare(page, shh.origin + "/", { text: "Sans nom.", isMobile });
+    const sent = await sendShare(page, shh.origin + "/send", { text: "Sans nom.", isMobile });
     await expect(page.locator("[data-ready-name]")).toHaveCount(0);
     const r = await freshPage(browser);
     await r.page.goto(sent.link);

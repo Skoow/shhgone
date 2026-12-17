@@ -50,7 +50,7 @@ test("photo avec GPS : « Nettoyé » par « Tout nettoyer », le destinataire r
   test.setTimeout(120_000);
   const s = await freshPage(browser);
   const photo = { name: "IMG_GPS.jpg", mimeType: "image/jpeg", buffer: FX("iphone-like.jpg") };
-  await s.page.goto(shh.origin + "/");
+  await s.page.goto(shh.origin + "/send");
   await (await openFilePicker(s.page)).setFiles(photo);
   await cleanAll(s.page);
   const r = row(s.page, "IMG_GPS");
@@ -59,7 +59,7 @@ test("photo avec GPS : « Nettoyé » par « Tout nettoyer », le destinataire r
   await expect(lock(s.page, "IMG_GPS")).toHaveAccessibleName(detail("Nettoyé : position, appareil et dates retirés, vignette d'aperçu gardée"));
   await s.ctx.close();
   const s2 = await freshPage(browser);
-  const sent = await sendShare(s2.page, shh.origin + "/", { files: [photo], clean: true });
+  const sent = await sendShare(s2.page, shh.origin + "/send", { files: [photo], clean: true });
   await s2.ctx.close();
   await fakePicker(page);
   await page.goto(sent.link);
@@ -80,7 +80,7 @@ test("états à l'écran (D41-34) après « Tout nettoyer » : nettoyé (photo, 
   page.on("request", (q) => {
     if (q.method() === "PUT" && q.url().includes("/api/shares/segments/")) puts.push(q.url());
   });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const jpg = FX("iphone-like.jpg");
   await (await openFilePicker(page)).setFiles([
     { name: "IMG_GPS.jpg", mimeType: "image/jpeg", buffer: jpg },
@@ -130,7 +130,7 @@ test("document Word avec auteur (-27) : « Nettoyé » au balai, aucune remarque
   test.setTimeout(120_000);
   const doc = { name: "rapport.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: FX("meta.docx") };
   const s = await freshPage(browser);
-  await s.page.goto(shh.origin + "/");
+  await s.page.goto(shh.origin + "/send");
   await (await openFilePicker(s.page)).setFiles(doc);
   const r = row(s.page, "rapport");
   await r.getByRole("button", { name: "Nettoyer ce fichier" }).click();
@@ -141,7 +141,7 @@ test("document Word avec auteur (-27) : « Nettoyé » au balai, aucune remarque
   await expect(r.getByText(/modifications suivies|commentaires/).and(s.page.locator(":not([data-lock] *, [data-clean] *)"))).toHaveCount(0);
   await s.ctx.close();
   const s2 = await freshPage(browser);
-  const sent = await sendShare(s2.page, shh.origin + "/", { files: [doc], clean: true });
+  const sent = await sendShare(s2.page, shh.origin + "/send", { files: [doc], clean: true });
   await s2.ctx.close();
   await fakePicker(page);
   await page.goto(sent.link);
@@ -157,7 +157,7 @@ test("document Word avec auteur (-27) : « Nettoyé » au balai, aucune remarque
 });
 
 test("rien n'est nettoyé à l'ajout (plus de réglage) : « Fichier tel quel » dans la bulle, rien sur la ligne, rien de modifié", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await expect(page.locator("footer[data-foot] [role=switch]:not([data-theme-toggle])")).toHaveCount(0);
   await (await openFilePicker(page)).setFiles({ name: "IMG_GPS.jpg", mimeType: "image/jpeg", buffer: FX("iphone-like.jpg") });
   await expect(lock(page, "IMG_GPS")).toHaveAccessibleName(detail("Fichier tel quel (non modifié)"));
@@ -168,7 +168,7 @@ test("rien n'est nettoyé à l'ajout (plus de réglage) : « Fichier tel quel »
 });
 
 test("images nettoyées toujours décodables (createImageBitmap), orientation gardée", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   const cases: [string, string][] = [
     ["iphone-like.jpg", "image/jpeg"],
     ["progressive.jpg", "image/jpeg"],

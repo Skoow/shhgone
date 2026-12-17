@@ -24,7 +24,7 @@
 
 <CarteMessage data-end={kind} niveau={2} icone={Trash2} visuel={kind === "destroyed" ? gomme : undefined} titre={kind === "destroyed" ? t("destroyed.title") : t("gone.title")} lignes={[t("destroyed.body")]}>
   {#if kind === "destroyed"}<DestroyReceipt />{/if}
-  {#snippet actions()}<a class="send" href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>{/snippet}
+  {#snippet actions()}<a class="send" href={href("/send")} onclick={(e) => followLink(e, "/send")}>{t("invalid.send")}</a>{/snippet}
 </CarteMessage>
 
 <style>

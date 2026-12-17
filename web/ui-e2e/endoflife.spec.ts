@@ -9,7 +9,7 @@ test.use({ locale: "fr-FR" });
 
 async function opened(browser: import("@playwright/test").Browser, origin: string, opens = 3) {
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, origin + "/", { text: TEXT, opens });
+  const sent = await sendShare(s.page, origin + "/send", { text: TEXT, opens });
   await s.ctx.close();
   return sent;
 }

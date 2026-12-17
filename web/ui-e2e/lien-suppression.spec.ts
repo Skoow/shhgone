@@ -95,7 +95,7 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
       if (l) Object.defineProperty(navigator, "languages", { get: () => [l] });
     });
     for (const lang of ["fr", "en"] as const) {
-      await g.goto(shh.origin + "/");
+      await g.goto(shh.origin + "/send");
       await g.evaluate((l) => sessionStorage.setItem("pw-langue", l), lang === "fr" ? "fr-FR" : "en-US");
       await g.goto(suppression!);
       await expect(g.locator("html")).toHaveAttribute("lang", lang);
@@ -124,7 +124,7 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
       }
     }
     // Supprimer (avec confirmation) : « Supprimé », et le serveur ne le connaît plus.
-    await g.goto(shh.origin + "/");
+    await g.goto(shh.origin + "/send");
     await g.evaluate(() => sessionStorage.setItem("pw-langue", "fr-FR"));
     await g.goto(suppression!);
     await g.setViewportSize({ width: 402, height: 874 });

@@ -208,7 +208,7 @@
       <div class="gone-logo"><Logo bind:this={logo} /></div>
       <DestroyedArt />
     {/snippet}
-    {#snippet actions()}<a href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>{/snippet}
+    {#snippet actions()}<a href={href("/send")} onclick={(e) => followLink(e, "/send")}>{t("invalid.send")}</a>{/snippet}
   </CarteMessage>
 {:else}
   <section class="manage live" aria-labelledby="m-title" aria-busy={phase === "loading" ? "true" : undefined}>
@@ -242,7 +242,7 @@
       {#if error}<p class="stale" role="alert">{error}</p>{/if}
       {#if phase === "fini"}
         <div class="acts">
-          <a class="act" href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>
+          <a class="act" href={href("/send")} onclick={(e) => followLink(e, "/send")}>{t("invalid.send")}</a>
         </div>
       {:else if status && enCours}
         <div class="acts">

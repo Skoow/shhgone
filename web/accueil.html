@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr" translate="no">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="google" content="notranslate" />
+    <!-- Thème : celui de l'appareil (UI §3.4) ; app/theme.svelte.ts règle les deux couleurs sur un choix explicite. -->
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0B0D12" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Shhgone" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <!-- Mona Sans n'est pas préchargée : mesuré (mobile, 4G lente), le préchargement prenait la bande
+         passante des feuilles de style et des scripts et retardait le premier affichage (FCP de /s
+         2,1 s → 1,65 s, de /pricing 0,92 s → 0,79 s sans lui) ; décalage (CLS) inchangé, grâce au
+         repli métrique « Mona Sans repli » (ui/fonts.css). -->
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="icon" href="/icon-192.png" sizes="192x192" type="image/png" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- PWA installable (avancée) : URL relatives dans le manifeste (base / ou /Shhdrop/). Aucun service worker ici. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/src/ui/fonts.css" />
+    <link rel="stylesheet" href="/src/ui/tokens.css" />
+    <link rel="stylesheet" href="/src/ui/base.css" />
+    <!-- Thème choisi (décision du 6 décembre, n° 17) : appliqué avant le premier affichage, sans éclair. -->
+    <script src="/prefs.js"></script>
+    <!-- Référencement : description par défaut (fr.ts, seo.home) ; app/seo.ts la met à jour par page,
+         avec l'adresse canonique et « noindex » hors des pages publiques. Aperçu de lien (og:*) écrit
+         au build sur les pages indexées seulement (scripts/seo-head.mjs), jamais sur s.html ni app.html. -->
+    <meta
+      name="description"
+      content="Messagerie chiffrée de bout en bout, sans numéro de téléphone : chaque message s'efface à l'heure choisie. Fichiers par lien chiffré dès aujourd'hui."
+    />
+    <title>Shhgone · Messagerie chiffrée, sans numéro</title>
+  </head>
+  <body>
+    <!-- Accueil (« / », « /en ») : contenu écrit au build (vite.config.ts, infoPages), devenu
+         index.html et en.html ; le script le remplace au montage. -->
+    <div id="app"><!--shh-home--></div>
+    <script type="module" src="/src/accueil/main.ts"></script>
+  </body>
+</html>

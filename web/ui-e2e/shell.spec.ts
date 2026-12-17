@@ -36,9 +36,10 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
     await expect(foot.getByRole("list", { name: c })).toBeVisible();
   }
   if (isMobile) {
-    // Téléphone : liens alignés à gauche de leur colonne, deux colonnes, cibles de 44 px, sans défilement horizontal.
-    const boites = await foot.locator(".fl").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: Math.round(r.left), h: r.height })));
-    expect(new Set(boites.map((b) => b.x)).size).toBe(2);
+    // Téléphone (12 décembre) : trois colonnes côte à côte, liens centrés dans leur colonne, cibles
+    // de 44 px, sans défilement horizontal.
+    const boites = await foot.locator(".fl").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: Math.round((r.left + r.width / 2) / 8), h: r.height })));
+    expect(new Set(boites.map((b) => b.x)).size).toBe(3);
     for (const b of boites) expect(b.h).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
@@ -168,14 +169,14 @@ test("référencement : robots.txt et sitemap.xml ; pages publiques indexées, p
 });
 
 test("translate=no et meta notranslate", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await expect(page.locator("html")).toHaveAttribute("translate", "no");
   await expect(page.locator('meta[name="google"]')).toHaveAttribute("content", "notranslate");
 });
 
 test("les gardes enregistrent une requête tierce et une violation CSP", async ({ page, shh }) => {
   // Preuve que les gardes de fin de test fonctionnent ; on les vide ensuite pour ne pas échouer.
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await page.evaluate(() => void fetch("http://127.0.0.1:1/x").catch(() => {}));
   await expect.poll(() => shh.cspViolations.length).toBeGreaterThan(0);
   // Navigation du cadre principal vers une origine tierce, servie par route() : aucun réseau,
@@ -188,7 +189,7 @@ test("les gardes enregistrent une requête tierce et une violation CSP", async (
 });
 
 test("capture() n'avale pas une vraie violation CSP", async ({ page, shh }) => {
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   // Violation réelle de la page avant la capture, puis capture : elle doit rester enregistrée.
   await page.evaluate(() => void fetch("http://127.0.0.1:1/x").catch(() => {}));
   await expect.poll(() => shh.cspViolations.length).toBeGreaterThan(0);
@@ -213,7 +214,7 @@ test("vitesse : JS et CSS servis compressés (brotli) ; fichiers à empreinte en
       seen.push({ url: r.url(), enc: h["content-encoding"] ?? "", cache: h["cache-control"] ?? "" });
     }
   });
-  const doc = await page.goto(shh.origin + "/");
+  const doc = await page.goto(shh.origin + "/send");
   expect((await doc!.allHeaders())["cache-control"]).toBe("no-store");
   // L'application démarre : le JS compressé a été décodé et exécuté.
   await expect(page.locator("main h1").first()).toBeVisible();

@@ -35,7 +35,7 @@ test("finition : pages d'information, pied, menu, erreurs", async ({ page, shh, 
     await shot(page, isMobile, `info-${p}`);
     if (p === "securite") await shot(page, isMobile, `info-${p}-page`, true);
   }
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await page.locator("footer[data-foot]").scrollIntoViewIfNeeded();
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await shot(page, isMobile, "pied");

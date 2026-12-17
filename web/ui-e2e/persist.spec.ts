@@ -75,7 +75,7 @@ for (const late of [false, true]) {
     test.skip(browserName !== "chromium" || test.info().project.name !== "chromium-desktop", "contexte persistant Chromium, un seul projet (il ne suit pas l'appareil du projet)");
     test.setTimeout(300_000);
     const s = await freshPage(browser);
-    const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 3 });
+    const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 3 });
     await s.ctx.close();
     const key = sent.link.slice(sent.link.indexOf("#") + 1);
     const dir = mkdtempSync(join(tmpdir(), "shh-profile-"));
@@ -139,7 +139,7 @@ test("profil persistant : navigateur fermé puis relancé, rouvrir le lien revie
   test.skip(browserName !== "chromium" || test.info().project.name !== "chromium-desktop", "contexte persistant Chromium, un seul projet");
   test.setTimeout(300_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: TEXT, opens: 1 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 1 });
   await s.ctx.close();
   const dir = mkdtempSync(join(tmpdir(), "shh-profile-"));
   try {

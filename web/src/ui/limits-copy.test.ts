@@ -8,7 +8,6 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONTENT_MAX, MAX_ITEMS } from "../limits";
 import { setLang } from "../i18n/i18n.svelte";
-import Home from "../routes/Home.svelte";
 import CapacityGauge from "./CapacityGauge.svelte";
 
 const src = (f: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", f), "utf8");
@@ -31,15 +30,6 @@ describe("limites : 200 éléments (toutes formules), 2 Go gratuits", () => {
   it("constantes", () => {
     expect(MAX_ITEMS).toBe(200);
     expect(CONTENT_MAX).toBe(2 * 1024 * MIB);
-  });
-
-  it("accueil : ligne de preuves, en français et en anglais", () => {
-    show(Home);
-    // Ligne du héros (la carte de dépôt « Jusqu'à 2 Go au total » est retirée).
-    expect(document.querySelector("[data-ctas] .bx-s")!.textContent).toMatch(/2\sGo au total/);
-    setLang("en");
-    flushSync();
-    expect(document.querySelector("[data-ctas] .bx-s")!.textContent).toMatch(/2\sGB in all/);
   });
 
   it("jauge : « 340 Mo / 2 Go » et « 3 / 200 », barre du nombre (plus de crans)", () => {

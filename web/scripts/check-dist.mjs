@@ -17,7 +17,7 @@ import { checkSri, sha384 } from "./sri.mjs";
 const MARK = "__SHH_DEMO__";
 /** Phrase du dictionnaire anglais (titre de l'accueil) : absente du script principal de production. */
 // Phrase propre au dictionnaire anglais (titre de l'accueil), à garder égale à en.ts (test).
-const EN_PROBE = "One encrypted link, then it's gone.";
+const EN_PROBE = "Talk. Then it's gone.";
 /**
  * Appel des passkeys du navigateur (account/navigateur.ts) : jamais dans la démo, qui simule la
  * passkey (conception du compte par passkey §11, Q8 : aucune passkey de démo laissée dans le
@@ -269,7 +269,17 @@ export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
 
   // Pages séparées : chaque page d'information a son fichier, ses
   // empreintes SRI, son contenu déjà écrit (titre h1) avant tout script, son titre d'onglet, et
-  // ne charge ni le moteur ni le client d'envoi (aucun script qu'elle cite ne les cite).
+  // ne charge pas le moteur (aucun script qu'elle cite ne le cite). L'accueil (index.html, en.html)
+  // non plus (tâche 18, 16 décembre).
+  const sansMoteur = (page, html) => {
+    const base = demo ? DEMO_BASE : "/";
+    const scripts = [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+\.js)"/g)].map((m) => (m[1].startsWith(base) ? m[1].slice(base.length) : m[1]));
+    for (const rel of scripts) {
+      const text = byRel.get(rel)?.toString("utf8") ?? "";
+      if (/assets\/(?:engine-[^"'\s]+|[^"'\s/]+\.wasm)/.test(text)) problems.push(`${page} : ${rel} cite le moteur de chiffrement`);
+    }
+  };
+  if (pages.length > 0) sansMoteur("index.html", index);
   for (const page of pages) {
     const html = byRel.get(page)?.toString("utf8");
     if (html === undefined) {
@@ -277,26 +287,15 @@ export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
       continue;
     }
     problems.push(...checkSri(page, html, (rel) => byRel.get(rel) ?? null, demo ? DEMO_BASE : "/"));
-    // Version anglaise : <html lang="en"> ; l'accueil anglais (en.html) est l'application avec
-    // son accueil écrit, comme index.html (il charge donc le moteur).
+    // Version anglaise : <html lang="en"> ; l'accueil anglais (en.html) entre ses repères.
     if (page.startsWith("en") && !/<html lang="en"/.test(html)) problems.push(`${page} : version anglaise sans <html lang="en">`);
-    if (page === "en.html") {
-      const home = /<!--shh-home-->([\s\S]*?)<!--\/shh-home-->/.exec(html)?.[1];
-      if (home === undefined || !/<h1[^>]*>/.test(home)) problems.push("en.html : accueil anglais non écrit (sans titre h1)");
-      else if (/\sstyle="/.test(home) || /\/src\//.test(home)) problems.push("en.html : style en ligne ou adresse de développement dans l'accueil écrit");
-      continue;
-    }
+    if (page === "en.html" && !/<!--shh-home-->[\s\S]*?<h1[^>]*>[\s\S]*?<!--\/shh-home-->/.test(html)) problems.push("en.html : accueil anglais non écrit (sans titre h1)");
+    sansMoteur(page, html);
     const app = /<div id="app">([\s\S]*?)<\/body>/.exec(html)?.[1] ?? "";
     if (!/<h1[^>]*>[^<]+/.test(app)) problems.push(`${page} : contenu non écrit dans le HTML (aucun titre h1 avant le script)`);
     if (/<!--shh-page-->/.test(html)) problems.push(`${page} : gabarit non rempli`);
     if (/\/src\//.test(app)) problems.push(`${page} : adresse de développement (/src/) dans le contenu`);
     if (/\sstyle="/.test(app)) problems.push(`${page} : attribut style dans le contenu (la CSP n'admet aucun style en ligne)`);
-    const base = demo ? DEMO_BASE : "/";
-    const scripts = [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="([^"]+\.js)"/g)].map((m) => (m[1].startsWith(base) ? m[1].slice(base.length) : m[1]));
-    for (const rel of scripts) {
-      const text = byRel.get(rel)?.toString("utf8") ?? "";
-      if (/assets\/(?:engine-[^"'\s]+|[^"'\s/]+\.wasm)/.test(text)) problems.push(`${page} : ${rel} cite le moteur de chiffrement (une page d'information ne le charge pas)`);
-    }
   }
 
   // Accueil écrit au build (référencement) : index.html porte le contenu de
@@ -344,12 +343,14 @@ export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
     }
   }
 
-  // Module du salon (et sa colle) : chargé seulement par l'application (index.html, en.html,
-  // app.html, et 404.html, sa copie dans la démo) ; aucune autre page (s.html : exigence C-3 1,
+  // Module du salon (et sa colle) : chargé seulement par l'application (app.html, et 404.html,
+  // sa copie dans la démo) ; aucune autre page (s.html : exigence C-3 1,
   // spec salon v3 §3.6.1 ; pages d'information, pdf-frame.html : rapidité, 14 décembre) ne charge
   // un script qui le cite, directement ou par un import statique.
+  // Sans pages d'information (petits sites des tests), index.html est l'application.
+  const app = pages.length > 0 ? ["app.html", "404.html"] : ["index.html", "app.html", "404.html"];
   for (const f of all) {
-    if (!f.rel.endsWith(".html") || ["index.html", "en.html", "app.html", "404.html"].includes(f.rel)) continue;
+    if (!f.rel.endsWith(".html") || app.includes(f.rel)) continue;
     for (const rel of scriptsCharges(f.data.toString("utf8"), byRel, demo ? DEMO_BASE : "/"))
       if (/assets\/salon-[^"'\s/]+\.wasm|shhdrop_salon_wasm|recevoirTrame/.test(byRel.get(rel)?.toString("utf8") ?? "")) problems.push(`${f.rel} : ${rel} charge le module du salon`);
   }

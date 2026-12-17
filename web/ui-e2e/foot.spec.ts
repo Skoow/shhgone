@@ -41,7 +41,7 @@ test.describe("fr-FR", () => {
 
   test("pied de page sur l'accueil, le composeur, une page d'info et un partage ouvert ; aucune entrée Réglages", async ({ page, shh, browser, isMobile }) => {
     test.setTimeout(120_000);
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await noSettings(page);
     await fullFoot(page);
 
@@ -57,7 +57,7 @@ test.describe("fr-FR", () => {
     await expect(page.getByRole("button", { name: /^(Réglages|Settings)$/ })).toHaveCount(0);
 
     const { ctx, page: sender } = await freshPage(browser);
-    const s = await sendShare(sender, shh.origin + "/", { text: "Le code de la porte est 4471." });
+    const s = await sendShare(sender, shh.origin + "/send", { text: "Le code de la porte est 4471." });
     await ctx.close();
     await page.goto(s.link);
     await noSettings(page);
@@ -105,16 +105,9 @@ test.describe("fr-FR", () => {
     await expect(readyHeading(page)).toBeVisible({ timeout: 90_000 });
   });
 
-  test("Discussion : plus de bouton à part sur l'accueil ; avec les autres actions de « Créer sur place », « bientôt », désactivé avec sa raison", async ({ page, shh, isMobile }) => {
-    await page.goto(shh.origin + "/");
-    // Deux boutons seulement dans le héros (fichiers, créer sur place).
-    await expect(page.locator("[data-room]")).toHaveCount(0);
-    // Cadre d'envoi : Choisir des fichiers, Photo ou vidéo, Salon (bientôt). Plus de Note ni de
-    // Vocal dans les partages (13 décembre).
-    await expect(page.locator("[data-ctas] button")).toHaveCount(3);
-    await expect(page.locator('[data-make="room"]')).toContainText("bientôt");
-    await page.locator('[data-make="room"]').click();
-    await expect(page).toHaveURL(shh.origin + "/send");
+  test("Discussion : avec les autres actions de « Créer sur place », « bientôt », désactivé avec sa raison", async ({ page, shh, isMobile }) => {
+    await page.goto(shh.origin + "/send");
+    if (isMobile) await page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first().click();
     // Téléphone : la feuille « Ajouter » s'ouvre ; ordinateur : la rangée « Créer sur place ».
     const scope = isMobile ? page.getByRole("dialog", { name: "Ajouter" }) : page.getByRole("group", { name: "Créer sur place" });
     const room = scope.getByRole("button", { name: /^Salon/ });

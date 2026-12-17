@@ -8,7 +8,7 @@ test.use({ locale: "fr-FR" });
 test("contenu ouvert, retour à l'accueil, 31 min sans activité : shh.og effacé", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
-  const sent = await sendShare(s.page, shh.origin + "/", { text: "Inactivité", opens: 3 });
+  const sent = await sendShare(s.page, shh.origin + "/send", { text: "Inactivité", opens: 3 });
   await s.ctx.close();
   await page.clock.install();
   await page.goto(sent.link);

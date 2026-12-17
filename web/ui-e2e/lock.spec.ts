@@ -23,7 +23,7 @@ test("envoi : cadenas gris tant que le segment n'est pas confirmé, vert après 
     if (route.request().method() === "PUT" && seen++ === 0) await held;
     await route.continue();
   });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await (await openFilePicker(page)).setFiles({ name: "notes.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(3000, 7) });
   const r = page.locator("[data-row]").filter({ hasText: "notes" });
   // Segment parti, réponse retenue : l'élément n'est pas confirmé, le cadenas n'est pas vert.

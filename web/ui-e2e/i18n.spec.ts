@@ -59,11 +59,11 @@ test.describe("français par défaut", () => {
     await en2.page.goto(shh.origin + "/");
     await en2.page.locator("[data-english-link]").click();
     await expect(en2.page).toHaveURL(shh.origin + "/en");
-    await expect(en2.page).toHaveTitle("Shhgone · End-to-end encrypted file sharing and chat");
+    await expect(en2.page).toHaveTitle("Shhgone · Encrypted messenger, no phone number");
     await en2.ctx.close();
     // Accueil : titre descriptif (référencement, retours CLEAN2) ; page d'envoi : « Envoyer ».
     await page.goto(shh.origin + "/");
-    await expect(page).toHaveTitle("Shhgone · Partage et messagerie chiffrés de bout en bout");
+    await expect(page).toHaveTitle("Shhgone · Messagerie chiffrée, sans numéro");
     await page.goto(shh.origin + "/send");
     await expect(page).toHaveTitle("Envoyer · Shhgone");
 
@@ -79,7 +79,7 @@ test.describe("français par défaut", () => {
 
 
   test("lien d'évitement : focus sur le contenu, aucun # dans l'adresse", async ({ page, shh }) => {
-    await page.goto(shh.origin + "/");
+    await page.goto(shh.origin + "/send");
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: "Aller au contenu" });
     await expect(skip).toBeFocused();
@@ -89,14 +89,16 @@ test.describe("français par défaut", () => {
     expect(new URL(page.url()).hash).toBe("");
   });
 
-  // Pages d'information séparées : « Sécurité » charge sa page ; la navigation
-  // interne sans rechargement se vérifie donc dans l'application, de la page d'envoi vers l'accueil.
+  // Accueil et pages d'information ont leur propre fichier ; la navigation interne sans
+  // rechargement se vérifie donc dans l'application, de la page d'envoi vers « Partages ».
   test("navigation interne sans rechargement, focus sur le contenu, retour arrière", async ({ page, shh, isMobile }) => {
-    // De la page d'envoi à l'accueil par le logo (lien de l'application, toujours présent).
     await page.goto(shh.origin + "/send");
     await page.evaluate(() => ((window as unknown as { __marque: number }).__marque = 1));
-    await page.locator("a.logo").click();
-    await expect(page).toHaveURL(shh.origin + "/");
+    if (isMobile) {
+      await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
+      await page.locator("[data-menu]").getByRole("link", { name: "Partages" }).click();
+    } else await page.locator("[data-nav-shares]").click();
+    await expect(page).toHaveURL(shh.origin + "/shares");
     // Focus dans le contenu : sur <main>, ou sur le titre de l'écran qui l'a pris (téléphone).
     await expect.poll(() => page.evaluate(() => document.querySelector("main#contenu")?.contains(document.activeElement) ?? false)).toBe(true);
     await page.goBack();

@@ -48,6 +48,6 @@
     lignes={(kind === "return_lost" && limit ? LOST_LIMIT : CORPS[kind]).map((k) => t(k))}
   >
     {#if kind === "invalid" && demo}<p class="demo-note">{demo.invalidLinkNote}</p>{/if}
-    {#snippet actions()}<a class="send" href={href("/")} onclick={(e) => followLink(e, "/")}>{t("invalid.send")}</a>{/snippet}
+    {#snippet actions()}<a class="send" href={href("/send")} onclick={(e) => followLink(e, "/send")}>{t("invalid.send")}</a>{/snippet}
   </CarteMessage>
 </div>

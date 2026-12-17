@@ -1,7 +1,10 @@
 # Nouvel accueil Shhgone : conception (16 décembre 2026)
 
-Statut : **proposition, à relire par le propriétaire**. Rien n'est branché sur le site : la page en ligne
-(`web/index.html`, `web/src/routes/Home.svelte`) reste telle quelle.
+Statut : **branchée sur le site le 16 décembre 2026** (lot de corrections, tâche 18 : `web/accueil.html`,
+`web/src/accueil/`), avec les décisions du propriétaire du 16 décembre, qui l'emportent sur cette proposition : aucune
+comparaison ni concurrent affiché (même sans nom : la bande comparative du §4.7 n'est pas reprise), pas d'avocat, aucun
+e-mail demandé, audit indépendant non annoncé. Seul ce que le code fait aujourd'hui est dit ; les apps sont
+« bientôt ». L'envoi de fichiers par lien est passé de « / » à « /send ».
 Maquette : `docs/conception/maquettes/accueil/index.html` (HTML, CSS et JS à part, aucune ressource extérieure,
 aucune requête réseau), captures dans le même dossier.
 Demande : liste à faire du 14 décembre, §3.10 (« nouvel accueil ») et consignes du 15 décembre (« nouvelle page

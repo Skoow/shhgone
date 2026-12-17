@@ -49,7 +49,7 @@ async function addLongFiles(page: Page) {
 
 test("audit : tous les écrans", async ({ page, shh, browser }) => {
   test.setTimeout(240_000);
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await shot(page, "01-accueil");
   await shot(page, "01b-accueil-page", true);
   await page.locator("section.priv").scrollIntoViewIfNeeded();
@@ -94,7 +94,7 @@ test("audit : tous les écrans", async ({ page, shh, browser }) => {
     const u = new URL(q.url());
     if (q.method() === "POST" && u.pathname === "/api/shares") void q.allHeaders().then((h) => (manage = h["x-shh-manage"] ? `${u.origin}/s#m${h["x-shh-manage"]}` : manage));
   });
-  await page.goto(shh.origin + "/");
+  await page.goto(shh.origin + "/send");
   await addText(page, "Le code de la porte est 4471. Le digicode change lundi, je te renvoie le nouveau.");
   await addLongFiles(page);
   await page.evaluate(() => scrollTo(0, 0));
