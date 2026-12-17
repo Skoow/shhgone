@@ -471,3 +471,24 @@ Bilan : lot de corrections du 16 décembre (plan `docs/superpowers/plans/2026-12
   seulement, jamais de pseudo en clair) doit survivre à la panne : elle part avec chaque suppression vers le stockage
   des sauvegardes, en écriture seule, et vit 30 jours comme les copies. L'écran dit : « Supprimé tout de suite, sans
   retour possible. » (au lieu de « copies de sauvegarde, jusqu'à 7 jours »).
+
+## Décisions du propriétaire du 17 décembre 2026 : déverrouillage sur téléphone et code de détresse
+
+Pour les apps iOS et Android seulement (le site ne le fait pas : un code à 4 chiffres y serait essayé hors ligne
+10 000 fois ; dans les apps, la puce de sécurité du téléphone borne les essais).
+
+- **Choix exclusif** : Face ID ou empreinte (selon le téléphone), **ou** un code à 4 chiffres, jamais les deux.
+  Sur le site (ordinateur), rien ne change : la passkey ouvre les Discussions.
+- **Deux codes** : le premier ouvre normalement. Le second (code de détresse) est proposé d'abord comme l'inverse du
+  premier, ou choisi librement ; un code qui se lit pareil dans les deux sens (1221, 1111) oblige à en choisir un autre.
+  Taper le second ouvre l'app et efface sur le téléphone conversations, appels, fichiers et partages ; **contacts et
+  réglages sont gardés** (l'app paraît normale, sans reconnexion). Les messages en attente sur le serveur pour cet
+  appareil sont effacés aussi.
+- **3 codes faux** : même effacement, **réglable** (activé ou non), à cause des déclenchements involontaires (enfant,
+  poche).
+- **Délai avant de redemander** : désactivé (jamais demandé), 30 min, 1 h, ou un nombre de minutes choisi de 1 à 59.
+- **Suppression du compte à distance** depuis le site : toujours possible.
+- **Présentation** (risque juridique) : protection contre un voleur, un proche violent ou un racket ; jamais contre une
+  autorité (art. 434-15-2 et 434-4 du Code pénal). On ne promet pas que l'effacement passe inaperçu : le compte existe
+  toujours et quelqu'un qui connaît Shhgone sait que ce code existe.
+- Le code de détresse prend le même temps et la même animation que le bon code.
