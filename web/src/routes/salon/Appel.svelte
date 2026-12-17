@@ -39,7 +39,7 @@
   const finProche = $derived((void vue.rev, S.appel()?.finProche ?? false));
   const micro = $derived((void vue.rev, S.appel()?.micro ?? true));
   const camera = $derived((void vue.rev, S.appel()?.camera ?? false));
-  const local = $derived((void vue.rev, S.appel()?.local ?? null));
+  const apercu = $derived((void vue.rev, S.appel()?.apercu ?? null));
   const face = $derived((void vue.rev, S.appel()?.face ?? "user"));
   const sonnerie = $derived((void vue.rev, S.appel()?.sonnerie ?? null));
   const appeles = $derived((void vue.rev, [...(S.appel()?.appeles ?? new Map<number, Appele>())]));
@@ -386,9 +386,9 @@
       <!-- Les tuiles restent montées en réduit : le son des autres passe par leur <audio>. -->
       <!-- À deux, l'autre filmé : son image en grand, la nôtre en vignette dans un coin. -->
       <ul class={["tuiles", { duo: participants.length === 1 && participants[0]!.video }]} data-n={participants.length + 1}>
-        <li class={["tuile moi", `c${conv.couleur(conv.moi)}`, { video: camera && local }]} use:parole={micro ? "moi" : null}>
-          {#if camera && local}
-            <video use:image={local} muted playsinline autoplay class:miroir={face === "user"} aria-hidden="true"></video>
+        <li class={["tuile moi", `c${conv.couleur(conv.moi)}`, { video: camera && apercu }]} use:parole={micro ? "moi" : null}>
+          {#if camera && apercu}
+            <video use:image={apercu} muted playsinline autoplay class:miroir={face === "user"} aria-hidden="true"></video>
           {:else}
             <Avatar siege={conv.moi} nom={vue.monPseudo ?? ""} taille={88} />
           {/if}

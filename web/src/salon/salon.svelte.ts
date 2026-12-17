@@ -1055,6 +1055,10 @@ function nouvelAppel(x: Session, c: ClientSalon): Appel {
       vue.rev++;
       suivreAppel(x);
     },
+    liberer: (pistes) => {
+      for (const el of document.querySelectorAll<HTMLMediaElement>("audio, video"))
+        if (el.srcObject instanceof MediaStream && el.srcObject.getTracks().some((t) => pistes.includes(t))) el.srcObject = null;
+    },
     annonce: (a) => signalAppel(a),
     // Mode silencieux : la carte d'appel s'affiche, sans son ni vibration (APPELS-11).
     sonnerie: (m) => sonnerieAppel(m === "entrant" && enSilence(vue.silence, Date.now()) ? null : m),

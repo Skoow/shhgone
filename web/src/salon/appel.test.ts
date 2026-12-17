@@ -138,6 +138,8 @@ class Monde {
   limiteJour = new Map<number, number>();
   /** Codecs audio de l'appareil (RTCRtpReceiver.getCapabilities) ; null : inconnus. */
   codecs: RTCRtpCodec[] | null = null;
+  /** Pistes lâchées par les éléments (liberer) ; `trop tard` : déjà arrêtée, ou sa connexion déjà fermée. */
+  liberees: { siege: number; piste: unknown; tropTard: boolean }[] = [];
 
   identifiants(gratuit: boolean) {
     return { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: this.ttlS, gratuit, attenteS: gratuit ? this.attenteS : 0 };
@@ -187,6 +189,12 @@ class Monde {
         return () => void (m.morte = true);
       },
       change: () => {},
+      liberer: (l) => {
+        for (const p of l) {
+          const pc = [...this.pcs.values()].flat().find((x) => x.transceivers.some((t) => t.receiver.track === p));
+          this.liberees.push({ siege, piste: p, tropTard: (p as unknown as Piste).arretee === true || pc?.fermee === true });
+        }
+      },
       annonce: (a) => void this.annonces.push({ de: siege, a }),
       sonnerie: (mode) => void this.sons.push({ de: siege, mode }),
     };
@@ -586,6 +594,35 @@ describe("appareils", () => {
     expect(pistes.every((p) => p.arretee)).toBe(true);
     expect(w.envoyes.some((e) => e.de === 0 && e.m.k === "appel_fin")).toBe(true);
     expect(b.participants).toEqual([]);
+  });
+
+  it("chaque piste est retirée des éléments qui la jouent avant de s'arrêter ou que sa connexion se ferme (WebKit sous Linux)", async () => {
+    const { w, a, b } = await deux();
+    const lachees = (siege: number) => w.liberees.filter((x) => x.siege === siege).map((x) => x.piste);
+    const cam = w.locaux.get(0)![0]!.getVideoTracks()[0]!;
+    const apercu = a.apercu!;
+    expect(apercu.getTracks()).toEqual([cam]);
+    await a.retournerCamera();
+    expect(lachees(0)).toEqual([cam]);
+    const dos = w.locaux.get(0)![0]!.getVideoTracks()[0]!;
+    // Flux neuf : l'élément reçoit la nouvelle image.
+    expect(a.apercu).not.toBe(apercu);
+    expect(a.apercu!.getTracks()).toEqual([dos]);
+    await a.basculerCamera();
+    expect(lachees(0)).toEqual([cam, dos]);
+    expect(a.apercu).toBe(null);
+    await a.basculerCamera();
+    expect(a.apercu!.getVideoTracks()).toHaveLength(1);
+    const recuesB = w.pc(1).transceivers.map((t) => t.receiver.track);
+    const locales = w.locaux.get(0)![0]!.getTracks();
+    a.quitter();
+    expect(lachees(0)).toEqual(expect.arrayContaining([...w.pc(0).transceivers.map((t) => t.receiver.track), ...locales]));
+    expect(a.apercu).toBe(null);
+    await w.avancer(2_000);
+    // B voit A partir : ce qu'il recevait de A est lâché avant la fermeture.
+    expect(lachees(1)).toEqual(recuesB);
+    expect(w.liberees.filter((x) => x.tropTard)).toEqual([]);
+    expect(b.etat).toBe("dans");
   });
 
   it("une piste arrêtée par nous (raccrocher) ne déclenche rien après coup", async () => {

@@ -112,6 +112,13 @@ export type DepsAppel = {
   /** L'état affiché a changé. */
   change(): void;
   /**
+   * Détache les éléments <audio> et <video> qui jouent ces pistes (facultatif), avant qu'elles ne
+   * s'arrêtent ou que leur connexion ne se ferme. WebKit sous Linux (GStreamer : GNOME Web, et le
+   * WebKit des tests) bloque la page pour de bon quand une piste en cours de lecture se termine
+   * (piles relevées dans la CI le 17 décembre 2026).
+   */
+  liberer?(pistes: MediaStreamTrack[]): void;
+  /**
    * Signal sonore ou vocal (facultatif) : « arrivee » / « depart » d'un participant pendant que
    * nous sommes dans l'appel ; « fin » : bips de fin, 3 s avant la coupure d'un appel gratuit ;
    * « gratuit » : appel gratuit terminé (message dit à voix haute).
@@ -282,6 +289,7 @@ export class Appel {
   /** Candidats d'un siège arrivés avant son offre (l'ordre d'arrivée n'est pas garanti). */
   #tot = new Map<number, RTCIceCandidateInit[]>();
   #local: MediaStream | null = null;
+  #apercu: MediaStream | null = null;
   #relais: Relais | null = null;
   #file: { m: MessageAppel; depuis: number }[] = [];
   #jetons = RAFALE;
@@ -335,8 +343,26 @@ export class Appel {
     return this.#presents.size > 0 ? "sonne" : "aucun";
   }
 
-  get local(): MediaStream | null {
-    return this.#local;
+  /** Notre image (caméra seule), dans un flux neuf à chaque nouvelle piste ; null sans caméra. */
+  get apercu(): MediaStream | null {
+    return this.#apercu;
+  }
+
+  #voir(): void {
+    const v = this.#local?.getVideoTracks()[0];
+    this.#apercu = null;
+    if (!v) return;
+    this.#apercu = this.#d.flux();
+    this.#apercu.addTrack(v);
+  }
+
+  /** Arrête des pistes locales, après les avoir retirées des éléments qui les jouent. */
+  #arreter(pistes: MediaStreamTrack[]): void {
+    this.#d.liberer?.(pistes);
+    for (const t of pistes) {
+      t.onended = null;
+      t.stop();
+    }
   }
 
   /**
@@ -450,6 +476,7 @@ export class Appel {
     this.#local = flux;
     this.micro = true;
     this.camera = flux.getVideoTracks().length > 0;
+    this.#voir();
     for (const t of flux.getTracks()) this.#surveiller(t);
     this.#entree = false;
     this.#dans = true;
@@ -690,11 +717,10 @@ export class Appel {
     const local = this.#local;
     if (!local || !this.#dans) return;
     if (this.camera) {
-      for (const t of local.getVideoTracks()) {
-        t.onended = null;
-        t.stop();
-        local.removeTrack(t);
-      }
+      const v = local.getVideoTracks();
+      this.#arreter(v);
+      for (const t of v) local.removeTrack(t);
+      this.#voir();
       this.camera = false;
       for (const p of this.#paires.values()) void p.video?.replaceTrack(null).catch(() => {});
     } else {
@@ -715,6 +741,7 @@ export class Appel {
       }
       local.addTrack(piste);
       this.#surveiller(piste);
+      this.#voir();
       this.camera = true;
       for (const p of this.#paires.values()) void p.video?.replaceTrack(piste).catch(() => {});
     }
@@ -741,13 +768,12 @@ export class Appel {
       piste.stop();
       return;
     }
-    for (const t of local.getVideoTracks()) {
-      t.onended = null;
-      t.stop();
-      local.removeTrack(t);
-    }
+    const v = local.getVideoTracks();
+    this.#arreter(v);
+    for (const t of v) local.removeTrack(t);
     local.addTrack(piste);
     this.#surveiller(piste);
+    this.#voir();
     this.face = face;
     for (const p of this.#paires.values()) void p.video?.replaceTrack(piste).catch(() => {});
     this.#d.change();
@@ -768,6 +794,7 @@ export class Appel {
         return;
       }
       local.removeTrack(t);
+      this.#voir();
       this.camera = local.getVideoTracks().length > 0;
       if (!this.camera) for (const p of this.#paires.values()) void p.video?.replaceTrack(null).catch(() => {});
       this.#annoncer(true);
@@ -1126,6 +1153,7 @@ export class Appel {
     this.#morceaux.delete(`${siege}:offre`);
     this.#morceaux.delete(`${siege}:reponse`);
     p.pc.onicecandidate = p.pc.ontrack = p.pc.onconnectionstatechange = null;
+    this.#d.liberer?.(p.pc.getTransceivers().map((t) => t.receiver.track));
     try {
       p.pc.close();
     } catch {
@@ -1137,11 +1165,9 @@ export class Appel {
   }
 
   #lacher(): void {
-    for (const t of this.#local?.getTracks() ?? []) {
-      t.onended = null;
-      t.stop();
-    }
+    this.#arreter(this.#local?.getTracks() ?? []);
     this.#local = null;
+    this.#apercu = null;
     this.#relais = null;
     this.micro = true;
     this.camera = false;
