@@ -58,9 +58,6 @@ function portLibre(): Promise<number> {
   });
 }
 
-// SONDE TEMPORAIRE (diagnostic WebKit, à retirer) : journal GStreamer de WebKit.
-const SONDE_GST = mkdtempSync(join(tmpdir(), "shh-gst-"));
-
 const LOCAL_CHROMIUM = process.env.PW_LOCAL_CHROMIUM === "1" ? { executablePath: "/opt/pw-browsers/chromium" } : {};
 
 /** Lance un moteur avec micro et caméra factices (chacun émet un son et une image). */
@@ -69,7 +66,7 @@ function lancer(m: Moteur): Promise<Browser> {
   // Le banc fusionne les options de lancement du projet (chemin local de Chromium) avec celles
   // données ici : le chemin est donc remis à vide pour les autres moteurs.
   // WebKit de Playwright : périphériques factices d'office (MockRealtimeMediaSource).
-  if (m === "webkit") return webkit.launch({ executablePath: undefined, env: { ...process.env, GST_DEBUG: "2,webkit*:4", GST_DEBUG_NO_COLOR: "1", GST_DEBUG_FILE: join(SONDE_GST, "gst-%p.log") } });
+  if (m === "webkit") return webkit.launch({ executablePath: undefined });
   return firefox.launch({ executablePath: undefined, firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true } });
 }
 
@@ -161,31 +158,6 @@ async function espionner(ctx: BrowserContext): Promise<void> {
         w.__pcs.push(this);
       }
     };
-    // SONDE TEMPORAIRE (diagnostic WebKit, à retirer).
-    const sonde = (o: object, nom: string, quoi: (x: unknown, a: unknown[]) => string) => {
-      try {
-        const d = Object.getOwnPropertyDescriptor(o, nom);
-        if (!d) return console.log(`[sonde] pas de ${nom}`);
-        const f = d.value as (...a: unknown[]) => unknown;
-        d.value = function (this: unknown, ...a: unknown[]) {
-          const q = `${nom} ${quoi(this, a)}`;
-          console.log(`[sonde] → ${q} ${performance.now().toFixed(0)}`);
-          const r = f.apply(this, a);
-          console.log(`[sonde] ← ${q} ${performance.now().toFixed(0)}`);
-          if (r instanceof Promise) void r.then(() => console.log(`[sonde] ⇐ ${q} ${performance.now().toFixed(0)}`), (e) => console.log(`[sonde] ✗ ${q} ${e}`));
-          return r;
-        };
-        Object.defineProperty(o, nom, d);
-      } catch (e) {
-        console.log(`[sonde] erreur ${nom} ${e}`);
-      }
-    };
-    console.log(`[sonde] prête ${location.href.slice(0, 40)}`);
-    sonde(MediaStreamTrack.prototype, "stop", (t) => `${(t as MediaStreamTrack).kind} ${(t as MediaStreamTrack).readyState}`);
-    sonde(Vrai.prototype, "close", (p) => (p as RTCPeerConnection).connectionState);
-    sonde(RTCRtpSender.prototype, "replaceTrack", (_s, a) => String((a[0] as MediaStreamTrack | null)?.kind ?? null));
-    for (const e of ["pointerdown", "pointerup", "click"]) document.addEventListener(e, (ev) => console.log(`[sonde] ${e} ${(ev.target as Element)?.closest?.("button")?.getAttribute("aria-label")} ${performance.now().toFixed(0)}`), true);
-    setInterval(() => console.log(`[sonde] tic ${performance.now().toFixed(0)}`), 2000);
   });
 }
 
@@ -222,8 +194,6 @@ async function invite(b: Browser, m: Moteur, shh: Parameters<typeof passOffert>[
   const page = await ctx.newPage();
   const erreurs: string[] = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
-  const journal: string[] = [];
-  page.on("console", (c) => journal.push(`${new Date().toISOString()} ${c.type()} ${c.text()}`));
   await passOffert(page, shh);
   await page.goto(lien);
   await champ(page, "Mot de passe de la discussion").fill(mdp);
@@ -232,7 +202,7 @@ async function invite(b: Browser, m: Moteur, shh: Parameters<typeof passOffert>[
   await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
   await bouton(page, "Entrer dans la discussion").click();
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
-  return { ctx, page, erreurs, journal };
+  return { ctx, page, erreurs };
 }
 
 type Mesure = {
@@ -334,7 +304,6 @@ async function entend(page: Page, nom: string, quoi: string): Promise<Mesure> {
   let derniere: Mesure | null = null;
   const enCasDEchec = (e: unknown) => {
     test.info().annotations.push({ type: `élément <audio> à l'échec (${quoi})`, description: (derniere as Mesure | null)?.etat ?? "absent" });
-    console.log(`--- élément <audio> à l'échec (${quoi}) : ${(derniere as Mesure | null)?.etat ?? "absent"}`);
     throw e;
   };
   await expect
@@ -533,27 +502,10 @@ for (const [mx, my] of PAIRES) {
       expect(x.erreurs, `erreurs de page chez X (${mx})`).toEqual([]);
       expect(y.erreurs, `erreurs de page chez Y (${my})`).toEqual([]);
     } catch (e) {
-      // Ce que voyaient X et Y à l'échec (la trace ne garde que la page de A).
-      const delai = <T>(p: Promise<T>, ms: number) => Promise.race([p, attendre(ms).then(() => null)]);
-      for (const [qui, v] of [["X", x], ["Y", y]] as const) {
-        const repond = await delai(v.page.evaluate(() => true).catch(() => false), 5_000);
-        console.log(`--- page de ${qui} à l'échec : ${repond ? "répond" : "ne répond plus"}`);
-        // SONDE TEMPORAIRE : piles des processus WebKit quand une page ne répond plus (CI).
-        if (!repond && process.env.CI)
-          try {
-            console.log(execFileSync("bash", ["-c", "for p in $(pgrep -f ms-playwright/webkit); do echo \"=== $p $(tr '\\0' ' ' < /proc/$p/cmdline | cut -c1-120)\"; sudo gdb -p $p -batch -ex 'thread apply 1 bt 60' -ex 'thread apply all bt 10' 2>/dev/null | grep -E '^(Thread|#)'; done"], { encoding: "utf8", timeout: 240_000, maxBuffer: 1 << 26 }));
-          } catch (e) {
-            console.log(`gdb : ${e}`);
-          }
-        const png = await v.page.screenshot({ timeout: 10_000 }).catch(() => null);
+      // Ce que voyaient X et Y à l'échec.
+      for (const [qui, p] of [["X", x.page], ["Y", y.page]] as const) {
+        const png = await p.screenshot({ timeout: 10_000 }).catch(() => null);
         if (png) await test.info().attach(`écran de ${qui} à l'échec`, { body: png, contentType: "image/png" });
-        const l = v.journal.filter((x) => !x.includes("[sonde] tic"));
-        console.log(`--- console de ${qui} (${v.journal.length} lignes) ---\n${l.slice(-80).join("\n")}\n--- derniers tics : ${v.journal.filter((x) => x.includes("[sonde] tic")).slice(-3).join(" | ")}`);
-      }
-      try {
-        console.log(execFileSync("bash", ["-c", `for f in ${SONDE_GST}/gst-*.log; do echo "=== $f $(wc -l < $f)"; grep -v -i "pulse\\|v4l2" $f | tail -n 120 | cut -c1-260; done`], { encoding: "utf8", maxBuffer: 1 << 26 }));
-      } catch (e) {
-        console.log(`gst : ${e}`);
       }
       throw e;
     } finally {
