@@ -1,9 +1,9 @@
 <script lang="ts">
   // « Partages » (/shares) et « Salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
   // 28 novembre, décision du propriétaire ; noms courts et listes revues le 3 décembre, D42-73) :
-  // une page par sorte, rien de mélangé. Partages : les partages que la personne a ELLE-MÊME
-  // envoyés ; sans compte, la liste ne vit que dans l'onglet (une ligne le dit) ; avec un compte,
-  // dans son coffre. Salons (D42-69) : seulement AVEC un compte, une seule liste des salons qu'elle
+  // une page par sorte, rien de mélangé. Partages : ceux que la personne a envoyés et, avec un
+  // compte, ceux qu'elle a reçus ; sans compte, la liste ne vit que dans l'onglet (une ligne le dit) ;
+  // avec un compte, dans son coffre. Salons (D42-69) : seulement AVEC un compte, une seule liste des salons qu'elle
   // a créés (couronne « Vous êtes l'admin ») et de ceux où elle est entrée, avec leur nom et le
   // retour d'un clic, sans mot de passe, tant que le salon dure ; sans compte, la page invite à se
   // connecter. Reçus : voir plus bas (D42-75, avec un compte seulement). Gardés d'office (storage/partages.svelte.ts).
@@ -25,37 +25,36 @@
   // suppression est dite si le serveur la donne (PG-6) ; un envoi échu selon l'horloge de
   // l'appareil garde « Supprimer » tant que le serveur ne l'a pas dit absent (PG-13) ; recherche
   // locale par nom dès 10 entrées (PG-18) ; actions décrites par le titre de leur carte (PG-11).
-  // Onglets « En cours (n) » et « Terminés (n) » (3 décembre). Par carte : l'icône du type, le nom,
+  // Onglets « En cours (n) », « Ouverts (n) » (Partages seulement, 12 décembre) et « Terminés (n) »
+  // (3 décembre). Par carte : l'icône du type, le nom,
   // une étiquette d'état en mot (« En cours » en vert, « Terminé » grisé : le mot se lit, la
   // couleur ne fait que l'appuyer), la fin : « Se termine le 3 déc. à 16 h 15 (dans 8 h 26) »,
   // « Terminé le … (il y a …) », le temps entre parenthèses en italique, mis à jour chaque minute ;
   // pour un envoi, les ouvertures, le nombre d'éléments et la taille. Une rangée de boutons de même
-  // hauteur, l'action qui retire de la liste discrète, en dernier.
+  // hauteur ; dans Salons, l'action qui retire de la liste, discrète, en dernier.
   // Actions, dites pour qui elles comptent :
   //   - « Vérifier le contenu » (envoi, 5 décembre 2026) : l'expéditeur entre dans son partage par
   //     le lien gardé, sans compter d'ouverture ; mot de passe redemandé ;
   //   - « Supprimer le partage » : détruit le partage pour tout le monde (lien de gestion) ;
-  //   - « Retirer de la liste » : l'enlève seulement de cette liste (appareil et compte), le partage
-  //     ou le salon continue jusqu'à son échéance ;
+  //   - « Retirer de la liste » (salon rejoint encore ouvert) : l'enlève seulement de cette liste
+  //     (appareil et compte), le salon continue jusqu'à son échéance ;
   //   - « Ouvrir le salon » : y revient d'un clic (retour gardé) ; « Gérer le salon » : la page de
   //     gestion du créateur (elle seule peut le fermer) ;
-  //   - terminé : « Retirer » un par un, et « Effacer l'historique » (Oui / Non) retire tous les
+  //   - terminé : « Retirer » un par un dans Salons ; partout, « Effacer l'historique » (Oui / Non) retire tous les
   //     terminés de la page, les actifs restent ; dans « Salons », il vide aussi la base
   //     `shhdrop-salon` de tous les messages et pièces jointes gardés (salon/preuve.ts,
   //     effacerHistorique ; décision du propriétaire du 6 décembre), l'état MLS des salons en
   //     cours restant.
   // Une entrée finie est aussi retirée seule 7 jours après sa fin. Jamais le mot de passe.
-  // Reçus (D42-75, demande du propriétaire du 3 décembre) : AVEC un compte connecté, la page
-  // Partages a deux vues, « Envoyés (n) » et « Reçus (n) », choisies par un sélecteur en tête
-  // (ligne d'onglets soulignés, premier niveau), au-dessus des onglets « En cours » / « Terminés »
-  // (pastilles, second niveau) : on choisit d'abord QUOI (ce que j'ai envoyé, ce qu'on m'a
-  // envoyé), puis QUAND ; les deux niveaux ont deux formes différentes pour ne pas se confondre.
-  // Sans compte, aucun sélecteur (aucun reçu n'est gardé). Carte d'un reçu : même forme ; l'état
-  // est celui du DERNIER passage (ouverture ou retour), dit avec sa date, jamais relu en
-  // arrière-plan (aucune requête qui relierait ces partages entre eux ou au compte) ; actions
-  // « Rouvrir » (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé) et
-  // « Retirer de ma liste ». Supprimer un reçu reste à l'expéditeur, sauf la dernière ouverture
-  // permise (D42-22), qui le peut depuis le contenu rouvert.
+  // Partages : aucun retrait un par un, ni d'un envoi ni d'un reçu (12 décembre, confirmé pour les
+  // reçus le 17 décembre) ; la fin les range seule dans « Terminés », « Effacer l'historique » les retire.
+  // Reçus (D42-75, demande du propriétaire du 3 décembre) : AVEC un compte connecté seulement
+  // (sans compte, aucun reçu n'est gardé), dans la même liste que les envois depuis le 12 décembre,
+  // une icône ↓ dans la carte. Carte d'un reçu : même forme ; l'état est celui du DERNIER passage
+  // (ouverture ou retour), dit avec sa date, jamais relu en arrière-plan (aucune requête qui
+  // relierait ces partages entre eux ou au compte) ; action « Rouvrir » (le lien gardé ; mot de
+  // passe redemandé s'il y en a un, jamais gardé). Supprimer un reçu reste à l'expéditeur, sauf la
+  // dernière ouverture permise (D42-22), qui le peut depuis le contenu rouvert.
   import { effacerHistorique as effacerHistoriqueSalons } from "../salon/historique";
   import { untrack } from "svelte";
   import { followLink, href, navigate } from "../app/router.svelte";
@@ -505,8 +504,8 @@
                de gestion, où la destruction est confirmée. -->
           <button type="button" class="act" onclick={() => ouvrirSalonIci(p.gestion.slice(p.gestion.lastIndexOf("#")))} aria-describedby={tid} data-room-manage><Trash2 size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></button>
         {:else if !sal}
-          <!-- Partages : plus de « Retirer de la liste » (12 décembre) ; la fin les range seule
-               dans « Terminés », « Effacer l'historique » les retire. -->
+          <!-- Partages (envois et reçus) : plus de « Retirer de la liste » (12 décembre) ; la fin les
+               range seule dans « Terminés », « Effacer l'historique » les retire. -->
         {:else if actif}
           <InlineConfirm label={t(recu ? "shares.recu.remove" : "shares.remove")} message={t(recu ? "shares.recu.remove.confirm" : p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense describedby={tid} onconfirm={() => retirer(p)}>
             {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
