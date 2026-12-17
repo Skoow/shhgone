@@ -212,6 +212,14 @@ jobs:
       - run: cd web && npx playwright install --with-deps chromium webkit
         timeout-minutes: 15
       - run: cd web && npm run test:ui -- ui-e2e/appel.spec.ts ui-e2e/appel-matrice.spec.ts ui-e2e/appel-webkit.spec.ts ui-e2e/salon4.spec.ts
+      # Traces des tests d'appel échoués (pages de A, X et Y), mêmes raisons que rapport-ui.
+      - name: Traces et rapports en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rapport-appels
+          path: web/test-results/
+          if-no-files-found: ignore
   # Build reproductible (spec §28.1) : sur deux machines différentes, deux builds chacun dans
   # deux dossiers différents ; les quatre doivent donner les mêmes empreintes. Obligatoire.
   repro:

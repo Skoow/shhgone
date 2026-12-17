@@ -58,6 +58,9 @@ function portLibre(): Promise<number> {
   });
 }
 
+// SONDE TEMPORAIRE (diagnostic WebKit, à retirer) : sortie du navigateur WebKit.
+const SONDE_NAV: string[] = [];
+
 const LOCAL_CHROMIUM = process.env.PW_LOCAL_CHROMIUM === "1" ? { executablePath: "/opt/pw-browsers/chromium" } : {};
 
 /** Lance un moteur avec micro et caméra factices (chacun émet un son et une image). */
@@ -66,7 +69,7 @@ function lancer(m: Moteur): Promise<Browser> {
   // Le banc fusionne les options de lancement du projet (chemin local de Chromium) avec celles
   // données ici : le chemin est donc remis à vide pour les autres moteurs.
   // WebKit de Playwright : périphériques factices d'office (MockRealtimeMediaSource).
-  if (m === "webkit") return webkit.launch({ executablePath: undefined });
+  if (m === "webkit") return webkit.launch({ executablePath: undefined, logger: { isEnabled: (n) => n === "browser", log: (_n, _s, msg) => void SONDE_NAV.push(`${new Date().toISOString()} ${String(msg)}`) } });
   return firefox.launch({ executablePath: undefined, firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true } });
 }
 
@@ -158,6 +161,25 @@ async function espionner(ctx: BrowserContext): Promise<void> {
         w.__pcs.push(this);
       }
     };
+    // SONDE TEMPORAIRE (diagnostic WebKit, à retirer).
+    const sonde = (o: object, nom: string, quoi: (x: unknown, a: unknown[]) => string) => {
+      const d = Object.getOwnPropertyDescriptor(o, nom)!;
+      const f = d.value as (...a: unknown[]) => unknown;
+      d.value = function (this: unknown, ...a: unknown[]) {
+        const q = `${nom} ${quoi(this, a)}`;
+        console.log(`[sonde] → ${q} ${performance.now().toFixed(0)}`);
+        const r = f.apply(this, a);
+        console.log(`[sonde] ← ${q} ${performance.now().toFixed(0)}`);
+        if (r instanceof Promise) void r.then(() => console.log(`[sonde] ⇐ ${q} ${performance.now().toFixed(0)}`), (e) => console.log(`[sonde] ✗ ${q} ${e}`));
+        return r;
+      };
+      Object.defineProperty(o, nom, d);
+    };
+    sonde(MediaStreamTrack.prototype, "stop", (t) => `${(t as MediaStreamTrack).kind} ${(t as MediaStreamTrack).readyState}`);
+    sonde(Vrai.prototype, "close", (p) => (p as RTCPeerConnection).connectionState);
+    sonde(RTCRtpSender.prototype, "replaceTrack", (_s, a) => String((a[0] as MediaStreamTrack | null)?.kind ?? null));
+    for (const e of ["pointerdown", "pointerup", "click"]) document.addEventListener(e, (ev) => console.log(`[sonde] ${e} ${(ev.target as Element)?.closest?.("button")?.getAttribute("aria-label")} ${performance.now().toFixed(0)}`), true);
+    setInterval(() => console.log(`[sonde] tic ${performance.now().toFixed(0)}`), 2000);
   });
 }
 
@@ -194,6 +216,8 @@ async function invite(b: Browser, m: Moteur, shh: Parameters<typeof passOffert>[
   const page = await ctx.newPage();
   const erreurs: string[] = [];
   page.on("pageerror", (e) => erreurs.push(e.message));
+  const journal: string[] = [];
+  page.on("console", (c) => journal.push(`${new Date().toISOString()} ${c.type()} ${c.text()}`));
   await passOffert(page, shh);
   await page.goto(lien);
   await champ(page, "Mot de passe de la discussion").fill(mdp);
@@ -202,7 +226,7 @@ async function invite(b: Browser, m: Moteur, shh: Parameters<typeof passOffert>[
   await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
   await bouton(page, "Entrer dans la discussion").click();
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
-  return { ctx, page, erreurs };
+  return { ctx, page, erreurs, journal };
 }
 
 type Mesure = {
@@ -506,10 +530,15 @@ for (const [mx, my] of PAIRES) {
       expect(y.erreurs, `erreurs de page chez Y (${my})`).toEqual([]);
     } catch (e) {
       // Ce que voyaient X et Y à l'échec (la trace ne garde que la page de A).
-      for (const [qui, p] of [["X", x.page], ["Y", y.page]] as const) {
-        const png = await p.screenshot({ timeout: 10_000 }).catch(() => null);
+      const delai = <T>(p: Promise<T>, ms: number) => Promise.race([p, attendre(ms).then(() => null)]);
+      for (const [qui, v] of [["X", x], ["Y", y]] as const) {
+        const repond = await delai(v.page.evaluate(() => true).catch(() => false), 5_000);
+        test.info().annotations.push({ type: `page de ${qui} à l'échec`, description: repond ? "répond" : "ne répond plus" });
+        const png = await v.page.screenshot({ timeout: 10_000 }).catch(() => null);
         if (png) await test.info().attach(`écran de ${qui} à l'échec`, { body: png, contentType: "image/png" });
+        await test.info().attach(`console de ${qui}`, { body: v.journal.join("\n"), contentType: "text/plain" });
       }
+      await test.info().attach("sortie de WebKit", { body: SONDE_NAV.join("\n"), contentType: "text/plain" });
       throw e;
     } finally {
       await x.ctx.close();
