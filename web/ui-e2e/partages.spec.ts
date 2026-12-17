@@ -116,9 +116,12 @@ const onglet = (page: Page, nom: "En cours" | "Terminés") => page.getByRole("ta
 test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, Effacer l'historique ; Discussions à part", async ({ page, shh, isMobile }) => {
   await page.goto(shh.origin + "/shares");
   await expect(titre(page, "Partages")).toBeVisible();
-  await expect(page.locator("main")).toContainText("Les partages envoyés depuis cet onglet, effacés quand vous le fermez.");
+  // Plus de phrase sous le titre (décision du propriétaire du 12 décembre) ; l'effacement avec
+  // l'onglet est dit sous la liste dès qu'elle a un partage (plus bas, après le rechargement).
+  await expect(page.locator("main")).not.toContainText("Les partages envoyés depuis cet onglet");
   // Sans compte, liste vide : la seule carte « Gardez vos partages », avec « Créer un compte » dedans (5 décembre).
   await expect(page.locator("[data-shares-session]")).toBeVisible();
+  await expect(page.locator("[data-shares-session]")).toContainText("Un compte gratuit les garde sur vos appareils.");
   await expect(page.locator("[data-shares-empty]")).toHaveCount(0);
   // Plus de phrase du bas sur la liste et le compte (3 décembre).
   await expect(page.locator("[data-shares-device]")).toHaveCount(0);
@@ -126,7 +129,8 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await shot(page, "mes-partages-vide", isMobile);
 
   const sent = await sendShare(page, shh.origin + "/send", { text: "Le code de la porte est 4471.", title: "Code de la porte", opens: 3, isMobile });
-  await expect(page.locator("[data-kept]")).toContainText("Retrouvez le lien dans Partages tant que le partage est actif.");
+  // Retour à la ligne après « Partages » (<br>, 12 décembre) : texte tel qu'affiché.
+  await expect.poll(async () => (await page.locator("[data-kept]").innerText()).replace(/\s+/g, " ")).toContain("Retrouvez le lien dans Partages tant que le partage est actif.");
   await expect(page.locator(".ready")).not.toContainText(sent.manage.slice(sent.manage.indexOf("#")));
   await sendShare(page, shh.origin + "/send", { text: "Deuxième note.", title: "Deuxième note", isMobile });
   page.once("dialog", (d) => void d.accept());
@@ -136,7 +140,9 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await expect(cartes).toHaveCount(2);
   const c = cartes.filter({ hasText: "Code de la porte" });
   await expect(c).toContainText("Ouvert 0 / 3");
-  await expect(c.locator("[data-share-tag]")).toHaveText("En cours");
+  // Plus d'étiquette « En cours » ni « Terminé » (PG-19 : l'onglet le dit) ; l'état reste sur la carte.
+  await expect(c).toHaveAttribute("data-state", "actif");
+  await expect(c.locator("[data-share-tag]")).toHaveCount(0);
   await expect(c.locator("[data-share-end]")).toHaveText(FIN);
   await expect(c.locator("[data-share-end]")).toContainText("Se termine le");
   await expect(page.locator("main")).not.toContainText(/S'efface dans|Créé le/);
@@ -156,11 +162,12 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await expect(onglet(page, "Terminés")).toHaveAttribute("aria-selected", "true");
   await expect(cartes).toHaveCount(1);
   await expect(c).toHaveAttribute("data-state", "detruit");
-  await expect(c.locator("[data-share-tag]")).toHaveText("Terminé");
+  await expect(c.locator("[data-share-tag]")).toHaveCount(0);
   await expect(c.locator("[data-share-end]")).toContainText("Terminé le");
   const r = await fetch(shh.origin + "/api/manage/status", { headers: { "X-Shh-Manage": sent.manage.slice(sent.manage.indexOf("#m") + 2) } });
   expect(r.status).toBe(404);
-  await expect(c.locator("[data-share-remove]")).toHaveText("Retirer");
+  // Plus de « Retirer » un par un (12 décembre) : « Effacer l'historique » les retire (plus bas).
+  await expect(c.locator("[data-share-remove]")).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-partages-en-cours-et-termine", isMobile);
   // « Effacer l'historique » : Oui / Non ; « Non » ne fait rien ; « Oui » retire le terminé, garde l'actif.
@@ -189,7 +196,7 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await page.goto(shh.origin + "/rooms");
   await expect(titre(page, "Discussions")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
-  await expect(page.locator("[data-rooms-signin]")).toContainText("Un compte gratuit garde les salons");
+  await expect(page.locator("[data-rooms-signin]")).toContainText("Un compte gratuit garde les discussions");
   // 5 décembre : « Créer un compte » est dans la carte (plus dans la zone du titre), comme sur
   // Partages ; « Se connecter » en haut à droite.
   await expect(page.locator("[data-rooms-signin] a")).toHaveCount(1);
@@ -240,13 +247,13 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await shot(page, "barre-du-bas-320", isMobile);
     await page.setViewportSize({ width: 390, height: 844 });
-    // Menu ☰ : Offres, Partages, Salons (ordre alphabétique, 9 décembre), puis Mon compte ; plus de
+    // Menu ☰ : Discussions, Offres, Partages (ordre alphabétique, 9 décembre), puis Mon compte ; plus de
     // Téléchargements, ni de Sécurité (pied de page) ni de Salon (Salons → Nouveau salon), décision du 2 décembre.
     // « Salons » est plein écran, sans barre du site (9 décembre) : le menu ☰ se voit sur « Partages ».
     await aller(page, "/shares");
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
-    await expect(menu.getByRole("link")).toHaveText(["Offres", "Partages", "Discussions", "Mon compte"]);
+    await expect(menu.getByRole("link")).toHaveText(["Discussions", "Offres", "Partages", "Mon compte"]);
     // Aucun bouton : le thème est dans le pied de page (9 décembre) ; plus de lien de langue (D42-108).
     await expect(menu.getByRole("button")).toHaveCount(0);
     await shot(page, "menu-telephone", isMobile);
@@ -298,6 +305,8 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
   // Un partage envoyé connecté : il appartient au compte (D42-73).
   await sendShare(page, shh.origin + "/send", { text: "Note du compte.", title: "Note du compte", isMobile });
   await expect(page.locator("[data-deletion]")).toHaveAttribute("data-deletion", "discret");
+  // Lien de gestion : il sert aussi à suivre le partage (TEXTES-20, campagne d'essais du 6 décembre).
+  await expect(page.locator("[data-deletion-warn]")).toHaveText("Ne l'envoyez à personne\u202f: il permet de suivre et de supprimer le partage.");
   page.once("dialog", (d) => void d.accept());
   await page.locator("[data-kept] a[data-shares-link]").click();
   await expect(page.locator("[data-share-card]").filter({ hasText: "Note du compte" })).toHaveCount(1);
@@ -312,7 +321,8 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
   await expect(page.locator("[data-nav-logout], [data-compte-sortie]")).toHaveCount(0);
   // La fenêtre fermée rend son entrée d'historique (retour arrière) : attendre qu'elle soit partie.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  if (!isMobile) await expect(page).toHaveURL(/\/shares$/);
+  // Ordinateur : la page reste ; téléphone (depuis la page Compte) : « Se connecter ».
+  await expect(page).toHaveURL(isMobile ? /\/account\/sign-in$/ : /\/shares$/);
   await aller(page, "/rooms");
   await expect(page.locator("[data-rooms-signin]")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);

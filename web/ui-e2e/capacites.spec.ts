@@ -76,14 +76,12 @@ test("Gratuit : barres de quota (Envois du jour, Discussions créées aujourd'hu
   expect(await axe(page)).toEqual([]);
   await capture(sec, "capacites-gratuit");
 
-  // Page d'envoi : barre fine « Envois du jour » dans le cadre « Votre offre » (style A).
+  // Page d'envoi : « Envois du jour » seulement près de la limite (12 décembre ; dès 80 % :
+  // CurrentOffer.test.ts) ; ici 0 sur 0,5 Go, aucune barre ; les limites de l'offre.
   await allerSansRecharger(page, "/send");
   const offre = page.locator("[data-current-offer]").filter({ visible: true });
-  const mEnvoi = offre.locator("[data-envoi-quotas] [data-quota=jour]").getByRole("progressbar", { name: "Envois du jour" });
-  await expect(mEnvoi).toHaveAttribute("aria-valuenow", "0");
-  await expect(mEnvoi).toHaveAttribute("aria-valuetext", /^0\sGo sur 0,5\sGo$/u);
-  await expect(offre.locator("[data-quota=mois]")).toHaveCount(0);
-  await expect(offre.locator(".lim")).toHaveText("2 Go · 24 h · 10 ouvertures");
+  await expect(offre.locator(".lim")).toHaveText("2\u202fGo par partage · 24\u202fh · 10\u202fouvertures");
+  await expect(offre.locator("[data-quota]")).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
   await capture(offre, "envoi-cadran");
 

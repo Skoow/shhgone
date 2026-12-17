@@ -104,8 +104,9 @@ test.describe("compte et cadre", () => {
         } else await expect(sortie).toHaveCount(0);
 
         mkdirSync(CADRE, { recursive: true });
-        // B11 : libellé « Thème » fixe, l'interrupteur dit l'état (pied de l'accueil).
-        await allerSansRecharger(page, "/");
+        // B11 : libellé « Thème » fixe, l'interrupteur dit l'état (pied de page ; l'accueil est une
+        // page à part et les écrans de l'app n'ont pas de pied : page introuvable de l'app).
+        await allerSansRecharger(page, "/page-inconnue");
         const theme = page.locator("footer[data-foot] [data-theme-toggle]");
         await expect(theme).toHaveRole("switch");
         await expect(theme.locator(".lib")).toHaveText("Thème");
@@ -185,6 +186,8 @@ test.describe("compte et cadre", () => {
         await page.keyboard.press("Shift+Tab");
         await page.keyboard.press("Tab");
         await expect(ouvrir).toBeFocused();
+        // L'anneau s'accroche en 180 ms (base.css, focus-snap) : mesuré une fois posé.
+        await ouvrir.evaluate((b) => Promise.all(b.getAnimations().map((x) => x.finished)));
         // Pixels de la capture : la couleur de l'anneau au milieu de chacun des quatre côtés.
         const r = (await ouvrir.boundingBox())!;
         const couleur = (await ouvrir.evaluate((b) => getComputedStyle(b).outlineColor)).match(/\d+/gu)!.map(Number);

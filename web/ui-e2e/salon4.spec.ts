@@ -186,10 +186,13 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await expect(bulle(page, m[1][1]).locator("[data-menu-msg]")).toHaveCount(1);
     await page.keyboard.press("Escape");
     await expect(menus).toHaveCount(0);
-    // Retour au dernier message (le clic sur m[1][1] a fait défiler le fil vers le haut).
+    // Retour au dernier message (le clic sur m[1][1] a fait défiler le fil vers le haut). Le clic
+    // sur son ⋮ ne fait défiler que jusqu'au bouton : le fil est ramené en bas comme le ferait la
+    // personne ; le site doit ensuite l'y garder.
     await bulle(page, fin).getByRole("button", { name: "Actions du message" }).click();
     await page.keyboard.press("Escape");
     await expect(menus).toHaveCount(0);
+    await fil(page).evaluate((z) => (z.scrollTop = z.scrollHeight));
     await expect(bulle(page, m[1][1]).locator(".coche")).toHaveText(/Vu/, { timeout: 30_000 });
 
     // Mise en page d'application : la page ne défile pas, le fil oui ; en-tête en haut, saisie
@@ -219,13 +222,14 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
       expect(Math.round(mes.saisie)).toBe(h);
       expect(mes.tete).toBeLessThanOrEqual(w < 900 ? 0 : 64); // téléphone : plein écran ; ordinateur : sous la barre du site
     }
-    // Séries : nom et photo sur le premier message d'une série seulement ; jour « Aujourd'hui ».
+    // Séries : le nom sur le premier message d'une série, la photo au pied de la série (sur son
+    // dernier message) ; jour « Aujourd'hui ».
     await fil(pageC).evaluate((z) => (z.scrollTop = 0));
     for (const q of [pageB, pageC]) {
       await expect(bulle(q, m[0][1]).locator(".auteur")).toHaveText(pseudoA);
-      await expect(bulle(q, m[0][1]).locator(".gout .avatar")).toHaveCount(1);
+      await expect(bulle(q, m[0][1]).locator(".gout .avatar")).toHaveCount(0);
       await expect(bulle(q, m[1][1]).locator(".auteur")).toHaveCount(0);
-      await expect(bulle(q, m[1][1]).locator(".gout .avatar")).toHaveCount(0);
+      await expect(bulle(q, m[1][1]).locator(".gout .avatar")).toHaveCount(1);
       await expect(fil(q).locator("li.jour")).toHaveText(["Aujourd'hui"]);
     }
     const ecart = async (q: Page, a: string, b: string) => (await bulle(q, b).boundingBox())!.y - ((await bulle(q, a).boundingBox())!.y + (await bulle(q, a).boundingBox())!.height);
@@ -306,13 +310,21 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     expect(choixGal.isMultiple()).toBe(true);
     await expect(feuille).toBeHidden();
     await choixGal.setFiles([]);
-    // En-tête (9 décembre, H2) : une pilule, appel vocal à gauche et vidéo à droite, puis le « ⋮ » à part.
-    for (const q of [page, pageB]) {
+    // En-tête (maquette du 13 décembre) : appel vocal, vidéo, Fichiers, puis « ⋮ » ; sur téléphone,
+    // l'appel vocal et « ⋮ », qui porte Fichiers et l'appel vidéo.
+    for (const [q, attendus] of [
+      [page, ["Appel audio", "Appel vidéo", "Fichiers", "Options de la discussion"]],
+      [pageB, ["Appel audio", "Options de la discussion"]],
+    ] as const) {
       const noms = await q.locator(".tete .boutons").evaluate((b) => [...b.querySelectorAll<HTMLElement>("button")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getAttribute("aria-label")));
-      expect(noms.slice(0, 2)).toEqual(["Appel audio", "Appel vidéo"]);
+      expect(noms).toEqual(attendus);
       await expect(q.locator(".tete [data-appels] button")).toHaveCount(2);
-      expect(noms.at(-1)).toBe("Options de la discussion");
     }
+    await pageB.locator("[data-salon-options]").click();
+    await expect(pageB.locator("[data-opt-fichiers]")).toBeVisible();
+    await expect(pageB.locator("[data-opt-video]")).toBeVisible();
+    await pageB.keyboard.press("Escape");
+    await expect(pageB.locator("[data-opt-fichiers]")).toBeHidden();
 
     await photo(page, "conversation-pc");
     await photo(pageB, "conversation-tel");
@@ -341,13 +353,13 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await saisie(pageB).fill("");
     await pageB.setViewportSize({ width: 390, height: 844 });
 
-    // Paramètres du salon (ordinateur, téléphone).
+    // Paramètres de la discussion (créatrice, ordinateur) ; « Membres » pour les autres (téléphone).
     await option(page, "Paramètres de la discussion");
     await expect(page.getByRole("dialog", { name: "Paramètres de la discussion" })).toBeVisible();
     await photo(page, "parametres-pc");
     await page.keyboard.press("Escape");
-    await option(pageB, "Paramètres de la discussion");
-    await expect(pageB.getByRole("dialog", { name: "Paramètres de la discussion" })).toBeVisible();
+    await option(pageB, "Membres");
+    await expect(pageB.getByRole("dialog", { name: "Membres" })).toBeVisible();
     await photo(pageB, "parametres-tel");
     await pageB.keyboard.press("Escape");
 

@@ -83,8 +83,10 @@ export async function confirmerSalons(page: Page): Promise<void> {
 /**
  * « Se déconnecter » : menu du pseudo sur ordinateur ; sur téléphone, sous la liste des sections de
  * la page Compte (audit visuel B13 : plus dans la barre du bas). Ouvre la confirmation, sans la valider.
+ * Page rechargée avant (verrou d'ouverture, 16 décembre) : déverrouillée d'abord.
  */
 export async function ouvrirDeconnexion(page: Page): Promise<void> {
+  await deverrouiller(page);
   if (page.viewportSize()!.width >= 768) {
     await page.locator("[data-nav-account]").click();
     return page.locator("[data-nav-logout]").click();

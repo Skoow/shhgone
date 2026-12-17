@@ -2,13 +2,13 @@
 // question et sans quitter le salon (décision du propriétaire du 9 décembre, qui remplace le n° 9
 // du 6 décembre pour le salon). Quitter la page ne libère jamais la place : aucun départ (trame
 // 0x03 du protocole) n'est envoyé. Seul « Quitter la discussion », dans le « ⋮ » de l'en-tête et pour
-// les non-admins, la libère, après UNE confirmation ; le créateur y a « Détruire le salon », une
-// confirmation, puis la destruction tout de suite (N1).
+// les non-admins, la libère, après UNE confirmation ; le créateur a « Détruire la discussion » dans
+// les Paramètres (12 décembre), une confirmation, puis la destruction tout de suite (N1).
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
-import { confirmerSalons, quitterCompteCree } from "./inscription-helpers";
+import { confirmerSalons, deverrouiller, quitterCompteCree } from "./inscription-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -63,7 +63,7 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
 }
 
-test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « Détruire la discussion » en dernier, une confirmation", async ({ page, shh }) => {
+test("créateur : Précédent quitte la page sans question ni départ ; « Détruire la discussion » dans les Paramètres, une confirmation", async ({ page, shh }) => {
   const nDeparts = departs(page);
   await inscrire(page, shh.origin, `Alice${randomBytes(2).toString("hex")}`);
   await quitterCompteCree(page);
@@ -75,12 +75,14 @@ test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « D
   await zone(page).getByRole("button", { name: "Envoyer", exact: true }).click();
   await expect(fil(page).locator("p.texte").getByText("bonjour", { exact: true })).toBeVisible();
 
-  // ⋮ : entrées triées, puis le trait et « Détruire le salon » (rouge, en dernier) ; pas de « Quitter ».
+  // ⋮ du créateur : entrées triées, sans trait ; ni « Quitter » ni « Détruire » (dans les
+  // Paramètres seulement, lot 4 du 12 décembre).
   const opts = await menu(page);
   const libelles = (await opts.locator("button").allTextContents()).map((x) => x.trim());
-  expect(libelles.at(-1)).toBe("Détruire la discussion");
+  expect(libelles).toEqual([...libelles].sort((a, b) => a.localeCompare(b, "fr")));
+  expect(libelles).not.toContain("Détruire la discussion");
   expect(libelles).not.toContain("Quitter la discussion");
-  await expect(opts.getByRole("separator")).toHaveCount(1);
+  await expect(opts.getByRole("separator")).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // Précédent : aucune question, la page du salon est quittée, aucun départ envoyé.
@@ -91,8 +93,11 @@ test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « D
   expect(nDeparts()).toBe(0);
   // « Suivant » (défaut vu le 9 décembre : « Lien incomplet », la clé n'étant plus dans l'adresse) :
   // le salon est rouvert depuis la liste du compte, sans page d'erreur ; toujours le créateur, sa
-  // place n'a pas été libérée et son message est là.
+  // place n'a pas été libérée et son message est là. Page rechargée (le salon a sa propre page) :
+  // l'écran verrouillé d'abord (verrou d'ouverture, 16 décembre), un geste.
   await page.goForward();
+  await expect(page.locator("[data-verrou]").or(fil(page)).first()).toBeVisible({ timeout: 30_000 });
+  await deverrouiller(page);
   await expect(fil(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.locator("[data-salon-message]")).toHaveCount(0);
   await expect(fil(page).locator("p.texte").getByText("bonjour", { exact: true })).toBeVisible();
@@ -115,13 +120,14 @@ test("créateur : Précédent quitte la page sans question ni départ ; ⋮ « D
   await expect(fil(page).locator("p.texte").getByText("bonjour", { exact: true })).toBeVisible();
   expect(nDeparts()).toBe(0);
 
-  // Détruire : une seule confirmation (texte court, « Détruire » et « Annuler »), puis c'est fait.
-  await (await menu(page)).getByRole("button", { name: "Détruire la discussion", exact: true }).click();
+  // Détruire, depuis les Paramètres : une seule confirmation (texte court, « Détruire la discussion »
+  // et « Annuler »), puis c'est fait.
+  await (await menu(page)).getByRole("button", { name: "Paramètres de la discussion", exact: true }).click();
+  await page.locator("#salon-params").getByRole("button", { name: "Détruire la discussion", exact: true }).click();
   const conf = page.getByRole("dialog", { name: "Détruire la discussion", exact: true });
   await expect(conf).toContainText("Toute la discussion sera supprimée pour tout le monde.");
-  await expect(conf.getByRole("button")).toHaveCount(3);
-  for (const n of ["Fermer", "Annuler", "Détruire"]) await expect(conf.getByRole("button", { name: n, exact: true })).toHaveCount(1);
-  await conf.getByRole("button", { name: "Détruire", exact: true }).click();
+  for (const n of ["Annuler", "Détruire la discussion"]) await expect(conf.getByRole("button", { name: n, exact: true })).toHaveCount(1);
+  await conf.getByRole("button", { name: "Détruire la discussion", exact: true }).click();
   await expect(page.getByText("Cette discussion a été détruite.", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

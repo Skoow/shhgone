@@ -1,6 +1,6 @@
-// « Partages », onglet « Reçus » (D42-75, demande du propriétaire du 3 décembre) : un partage
-// ouvert avec un compte connecté est gardé (lien chiffré dans le coffre du compte, jamais le mot de
-// passe) ; « Rouvrir » (mot de passe redemandé s'il y en a un) ; « Retirer de ma liste » ;
+// « Partages », reçus (D42-75, demande du propriétaire du 3 décembre ; onglet « Ouverts » depuis le
+// 12 décembre) : un partage ouvert avec un compte connecté est gardé (lien chiffré dans le coffre du
+// compte, jamais le mot de passe) ; « Rouvrir » (mot de passe redemandé s'il y en a un) ;
 // « Se déconnecter » : plus rien sur l'appareil ; reconnexion : il revient ; sans compte : jamais
 // listé. Vrai binaire Go, site avec compte (comptes-site.ts), passkey de l'authentificateur
 // virtuel de Chromium. Captures test-results/captures/recus-*.png à 320, 402 et 1280 de large, en
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
+import { deverrouiller } from "./inscription-helpers";
 import { openButton, pwField, sendShare, unlock } from "./open-helpers";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
@@ -64,17 +65,24 @@ async function connecter(page: Page, origin: string, cle: string): Promise<void>
   }
   await expect(ouvert).toBeVisible({ timeout: 30_000 });
 }
-async function recus(page: Page, origin: string): Promise<void> {
+/** « /shares » chargée avec une session : l'écran verrouillé d'abord (verrou d'ouverture, 16 décembre). */
+async function partages(page: Page, origin: string): Promise<void> {
   // Juste après une connexion, la page peut encore changer d'adresse d'elle-même : un goto lancé à
   // ce moment est interrompu (ERR_ABORTED) ; on le relance.
   await expect(async () => {
     await page.goto(origin + "/shares");
   }).toPass({ timeout: 30_000 });
-  await page.locator("[data-vue=recu]").click();
-  await expect(page.locator("[data-vue=recu]")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("[data-verrou], [data-tabs]").first()).toBeVisible({ timeout: 30_000 });
+  await deverrouiller(page);
+}
+async function recus(page: Page, origin: string): Promise<void> {
+  await partages(page, origin);
+  // « Ouverts » (12 décembre) : les reçus et les envois déjà ouverts ; plus de vues Envoyés / Reçus.
+  await page.locator("[data-tab=open]").click();
+  await expect(page.locator("[data-tab=open]")).toHaveAttribute("aria-selected", "true");
 }
 
-test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) ; Retirer de ma liste ; déconnexion → effacé ; reconnexion → revient ; sans compte → jamais", async ({ page, shh, browser }) => {
+test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) ; pas de retrait un par un ; déconnexion → effacé ; reconnexion → revient ; sans compte → jamais", async ({ page, shh, browser }) => {
   const r = randomBytes(3).toString("hex");
   // L'expéditeur (sans compte) : un partage avec mot de passe, un sans (quitter « Lien prêt » : accepté).
   page.on("dialog", (d) => void d.accept());
@@ -99,15 +107,17 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await p.goto(sans.link);
     await openButton(p).click();
     await expect(contenu(p)).toBeVisible({ timeout: 30_000 });
-    await p.goto(shh.origin + "/shares");
-    await expect(p.locator("[data-vue=envoi]")).toHaveText("Envoyés (0)");
-    await expect(p.locator("[data-vue=recu]")).toHaveText("Reçus (2)");
+    await partages(p, shh.origin);
+    await expect(p.locator("[data-tab=on]")).toHaveText("En cours (0)");
+    await expect(p.locator("[data-tab=open]")).toHaveText("Ouverts (2)");
     await recus(p, shh.origin);
     await expect(cartes(p)).toHaveCount(2);
     const c1 = cartes(p).filter({ hasText: `Photos ${r}` });
     const c2 = cartes(p).filter({ hasText: `Adresse ${r}` });
     await expect(c1).toHaveAttribute("data-sorte", "recu");
-    await expect(c1.locator("[data-share-tag]")).toHaveText("En cours");
+    // Plus d'étiquette « En cours » (PG-19 : l'onglet le dit) ; l'état reste sur la carte.
+    await expect(c1).toHaveAttribute("data-state", "actif");
+    await expect(c1.locator("[data-share-tag]")).toHaveCount(0);
     await expect(c1.locator("[data-share-end]")).toHaveText(FIN);
     await expect(c1.locator("[data-share-end] .rel")).toHaveCSS("font-style", "italic");
     await expect(c1.locator("[data-recu-vu]")).toHaveText(/^État au .+ : encore 2 nouvelles ouvertures possibles$/u);
@@ -124,9 +134,9 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     mkdirSync(CAPTURES, { recursive: true });
     for (const lang of ["fr", "en"] as const) {
       await p.evaluate((l) => sessionStorage.setItem("pw-langue", l), lang === "fr" ? "fr-FR" : "en-US");
-      await p.goto(shh.origin + "/shares");
+      await partages(p, shh.origin);
       await expect(p.locator("html")).toHaveAttribute("lang", lang);
-      await p.locator("[data-vue=recu]").click();
+      await p.locator("[data-tab=open]").click();
       await expect(cartes(p)).toHaveCount(2);
       for (const [w, h] of [
         [320, 700],
@@ -170,15 +180,12 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await recus(p, shh.origin);
     await expect(cartes(p).filter({ hasText: `Photos ${r}` }).locator("[data-recu-vu]")).toHaveText(/encore 2 nouvelles ouvertures possibles$/u);
 
-    // --- Retirer de ma liste : le partage continue ---------------------------------------------------
-    const c = cartes(p).filter({ hasText: `Adresse ${r}` });
-    await c.getByRole("button", { name: "Retirer de ma liste", exact: true }).click();
-    await expect(c).toContainText("Il reste disponible jusqu'à son échéance pour ceux qui ont le lien");
-    await c.getByRole("button", { name: "Retirer", exact: true }).click();
-    await expect(cartes(p)).toHaveCount(1);
-    await expect(p.locator("[data-vue=recu]")).toHaveText("Reçus (1)");
-    const st = await fetch(shh.origin + "/api/manage/status", { headers: { "X-Shh-Manage": sans.manage.slice(sans.manage.indexOf("#m") + 2) } });
-    expect(st.status).toBe(200);
+    // --- Plus de « Retirer de ma liste » (12 décembre) : un reçu reste jusqu'à sa fin, puis passe
+    // dans « Terminés », d'où « Effacer l'historique » le retire.
+    for (const c of [cartes(p).filter({ hasText: `Photos ${r}` }), cartes(p).filter({ hasText: `Adresse ${r}` })]) {
+      await expect(c.getByRole("button", { name: "Retirer de ma liste", exact: true })).toHaveCount(0);
+      await expect(c.locator("[data-share-remove]")).toHaveCount(0);
+    }
 
     // --- Se déconnecter : plus rien sur l'appareil ---------------------------------------------------
     await p.locator("[data-nav-account]").click(); // menu du compte (4 décembre)
@@ -191,7 +198,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
       await p.goto(shh.origin + "/shares");
     }).toPass({ timeout: 30_000 });
     await expect(p.locator("[data-shares-session]")).toBeVisible();
-    await expect(p.locator("[data-vues]")).toHaveCount(0);
+    await expect(p.locator("[data-tabs]")).toHaveCount(0);
     await expect(cartes(p)).toHaveCount(0);
     expect(await bases(p)).not.toContain("shhdrop-partages");
     expect(await p.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("shhdrop-partages:e:")).length)).toBe(0);
@@ -199,9 +206,9 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     // --- Reconnexion : il revient du coffre, sans mot de passe --------------------------------------
     await connecter(p, shh.origin, cle);
     await recus(p, shh.origin);
-    await expect(cartes(p)).toHaveCount(1, { timeout: 30_000 });
-    await expect(cartes(p).locator("h3")).toHaveText(`Photos ${r}`);
-    await expect(cartes(p).locator("[data-recu-mdp]")).toBeVisible();
+    await expect(cartes(p)).toHaveCount(2, { timeout: 30_000 });
+    await expect(cartes(p).filter({ hasText: `Photos ${r}` }).locator("[data-recu-mdp]")).toBeVisible();
+    await expect(cartes(p).filter({ hasText: `Adresse ${r}` }).locator("[data-recu-mdp]")).toHaveCount(0);
 
     // --- Sans compte : jamais listé -----------------------------------------------------------------
     const q = await ctx3.newPage();
@@ -209,8 +216,10 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await unlock(q, avec.password);
     await q.goto(shh.origin + "/shares");
     await expect(q.locator("[data-shares-session]")).toBeVisible();
-    await expect(q.locator("[data-vues]")).toHaveCount(0);
-    await expect(q.locator("main")).toContainText("Les partages envoyés depuis cet onglet, effacés quand vous le fermez.");
+    await expect(q.locator("[data-tabs]")).toHaveCount(0);
+    // Plus de phrase sous le titre (12 décembre) : la carte « Gardez vos partages ».
+    await expect(q.locator("main")).not.toContainText("Les partages envoyés depuis cet onglet");
+    await expect(q.locator("[data-shares-session]")).toContainText("Un compte gratuit les garde sur vos appareils.");
     await expect(cartes(q)).toHaveCount(0);
     expect(await bases(q)).not.toContain("shhdrop-partages");
     expect(await q.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("shhdrop-partages:e:")).length)).toBe(0);

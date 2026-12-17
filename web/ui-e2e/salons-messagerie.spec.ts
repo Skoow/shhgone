@@ -64,22 +64,19 @@ async function deuxThemes(page: Page, nom: string): Promise<void> {
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 }
 
-/** Menu d'un message, Paramètres du salon et Fichiers, photographiés dans les deux thèmes. */
-/** « Tous · Non lus · Créés par moi » sur une seule ligne, sans défilement, dans la colonne. */
-async function filtresSurUneLigne(page: Page): Promise<void> {
-  const g = liste(page).getByRole("radiogroup", { name: "Afficher" });
-  const faces = await g.locator(".face").evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent!.trim(), top: Math.round(r.top), h: r.height, sw: e.scrollWidth, cw: e.clientWidth }; }));
-  expect(faces.map((f) => f.t)).toEqual(["Tous", "Non lus", "Créés par moi"]);
-  for (const f of faces) {
-    expect(f.top, f.t).toBe(faces[0]!.top);
-    expect(f.h, `${f.t} : une seule ligne`).toBeLessThanOrEqual(48);
-    expect(f.sw, `${f.t} : rien de coupé`).toBeLessThanOrEqual(f.cw);
-  }
-  const gb = (await g.boundingBox())!;
+/**
+ * Plus de filtres « Tous · Non lus · Créés par moi » (retirés le 12 décembre) : la recherche seule,
+ * entière dans la colonne.
+ */
+async function rechercheDansLaColonne(page: Page): Promise<void> {
+  await expect(liste(page).getByRole("radiogroup")).toHaveCount(0);
+  const r = (await page.locator("[data-salons-chercher]").boundingBox())!;
   const lb = (await liste(page).boundingBox())!;
-  expect(gb.x + gb.width).toBeLessThanOrEqual(lb.x + lb.width);
+  expect(r.x).toBeGreaterThanOrEqual(lb.x);
+  expect(r.x + r.width).toBeLessThanOrEqual(lb.x + lb.width);
 }
 
+/** Menu d'un message, Paramètres, chiffrement et Fichiers, photographiés dans les deux thèmes. */
 async function ecransSalon(page: Page, w: number): Promise<void> {
   const b = fil(page).locator("li").filter({ has: page.locator("p.texte", { hasText: "bonjour" }) });
   await b.getByRole("button", { name: "Actions du message" }).click();
@@ -94,13 +91,24 @@ async function ecransSalon(page: Page, w: number): Promise<void> {
   // K : une ligne par membre (la mienne seule ici), ni doublon ni « Pseudo de votre compte ».
   await expect(params.locator("[data-salon-moi]")).toContainText(pseudoDe(page));
   await expect(params.locator("[data-membres] li")).toHaveCount(0);
-  await expect(params.locator("[data-codes-note]")).toHaveClass(/info-note/);
+  // Le code de vérification n'est plus dans les paramètres : ⋮ → « Vérifier le chiffrement » (12 décembre).
+  await expect(params.locator("[data-codes-note]")).toHaveCount(0);
   await page.waitForTimeout(400);
   await deuxThemes(page, `${w}-parametres`);
   await page.keyboard.press("Escape");
   await expect(params).toBeHidden();
   await page.locator("[data-salon-options]").click();
-  await page.locator("[data-opt-fichiers]").click();
+  await page.locator("[data-opt-chiffre]").click();
+  await expect(page.locator("[data-chiffrement] [data-codes-note]")).toHaveClass(/info-note/);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-chiffrement]")).toBeHidden();
+  // Fichiers : dans l'en-tête sur ordinateur, dans ⋮ sur téléphone.
+  const enTete = page.locator("[data-salon-fichiers]");
+  if (await enTete.isVisible()) await enTete.click();
+  else {
+    await page.locator("[data-salon-options]").click();
+    await page.locator("[data-opt-fichiers]").click();
+  }
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(400);
   await deuxThemes(page, `${w}-fichiers`);
@@ -160,22 +168,19 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   // Message système : pastille centrée avec son icône (maquette du 13 décembre), pas de ⋮.
   await page.locator("[data-salon-options]").click();
   await page.locator("[data-opt-params]").click();
-  await page.locator("#salon-params").getByRole("radio", { name: "5 min", exact: true }).click();
+  // « 5 min » est déjà le réglage par défaut : « 1 h » change la règle (message système).
+  await expect(page.locator("#salon-params").getByRole("radio", { name: "5\u202fmin", exact: true })).toBeChecked();
+  await page.locator("#salon-params").getByRole("radio", { name: "1\u202fh", exact: true }).click();
   await page.keyboard.press("Escape");
   const sys = fil(page).locator("[data-sys=regle]");
   await expect(sys).toContainText("a réglé l'effacement après lecture");
   await expect(sys.locator("svg")).toHaveCount(1);
   await expect(sys.locator("[data-plus]")).toHaveCount(0);
-  expect(await sys.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  // L'étiquette (le span) porte le fond (13 décembre : même apparence que le jour).
+  expect(await sys.locator(":scope > span").evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
   await ecransSalon(page, 1280);
 
-  // Filtres : « Créés par moi » garde le salon, « Non lus » n'en a aucun.
-  await filtresSurUneLigne(page);
-  await liste(page).getByRole("radiogroup").locator("label").filter({ hasText: "Non lus" }).click();
-  await expect(ligne).toHaveCount(0);
-  await liste(page).getByRole("radiogroup").locator("label").filter({ hasText: "Créés par moi" }).click();
-  await expect(ligne).toHaveCount(1);
-  await liste(page).getByRole("radiogroup").locator("label").filter({ hasText: "Tous" }).click();
+  await rechercheDansLaColonne(page);
   // Recherche locale, sans accents ni casse.
   await page.locator("[data-salons-chercher]").fill("JEUDI");
   await expect(ligne).toHaveCount(1);
@@ -207,7 +212,7 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   await expect(fil(page)).toHaveCount(0);
   const l = (await liste(page).boundingBox())!;
   expect(Math.round(l.width)).toBe(390);
-  await filtresSurUneLigne(page);
+  await rechercheDansLaColonne(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await deuxThemes(page, "390-liste");
   // Précédent puis Suivant : la conversation revient, sans « Lien incomplet ».

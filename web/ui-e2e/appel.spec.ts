@@ -111,6 +111,14 @@ test.setTimeout(420_000);
 
 const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** « Appel vidéo » : bouton de l'en-tête ; sur téléphone (moins de 600 px), dans le ⋮ (13 décembre), ouvert ici. */
+async function boutonVideo(page: Page): Promise<Locator> {
+  const b = bouton(page, "Appel vidéo");
+  if (await b.isVisible()) return b;
+  await page.locator("[data-salon-options]").click();
+  return page.locator("#salon-options").getByRole("button", { name: "Appel vidéo", exact: true });
+}
+const appelVideo = async (page: Page) => (await boutonVideo(page)).click();
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const fil = (page: Page) => page.getByRole("log");
 const appel = (page: Page) => page.locator("section[data-appel='dans']");
@@ -330,7 +338,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     // --- A choisit qui appeler (D42-67) : B seulement ; ça sonne chez B, pas chez C ---------------
     const nomB = `Hugo${r.slice(4, 8)}`;
     const nomC = `Nora${r.slice(2, 6)}`;
-    await bouton(page, "Appel vidéo").click();
+    await appelVideo(page);
     const choix = page.getByRole("dialog", { name: "Qui appeler\u202f?" });
     await expect(choix).toBeVisible();
     await expect(choix.getByRole("checkbox", { name: "Tout le monde", exact: true })).toBeChecked();
@@ -560,7 +568,7 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     await expect(appel(b.page)).toHaveCount(0, { timeout: 150_000 });
     const attente = b.page.locator("[data-appel-attente]");
     await expect(attente).toContainText("Appel gratuit terminé");
-    await expect(attente).toContainText(/Prochain appel gratuit dans ce salon dans (29|30):\d\d/u);
+    await expect(attente).toContainText(/Prochain appel gratuit dans cette discussion dans (29|30):\d\d/u);
     await expect(attente.getByRole("link", { name: "Voir les offres", exact: true })).toHaveAttribute("href", "/pricing");
     await expect(appel(page)).toBeVisible();
     await expect(appel(page).locator("[data-appel-depart]")).toContainText("fin de son appel gratuit", { timeout: 30_000 });
@@ -578,7 +586,7 @@ test("appel gratuit : 2 minutes, coupé pour le gratuit seulement, décompte de 
     // force : Playwright tient un bouton aria-disabled pour inactif et attendrait sans fin ; la
     // personne, elle, peut le toucher (c'est ce qu'on vérifie).
     await bouton(b.page, "Appel audio").click({ force: true });
-    await expect(b.page.locator("[data-appels-avis]")).toContainText("Prochain appel gratuit dans ce salon");
+    await expect(b.page.locator("[data-appels-avis]")).toContainText("Prochain appel gratuit dans cette discussion");
     await expect(appel(b.page)).toHaveCount(0);
     expect(b.erreurs).toEqual([]);
   } finally {
@@ -605,7 +613,9 @@ test.describe("production : paiement fermé", () => {
       await champ(b.page, "Mot de passe de la discussion").fill(mdp);
       await bouton(b.page, "Continuer").or(bouton(b.page, "Plus tard")).click();
       await expect(fil(b.page)).toBeVisible({ timeout: 60_000 });
-      for (const nom of ["Appel audio", "Appel vidéo"]) await expect(bouton(b.page, nom)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+      await expect(bouton(b.page, "Appel audio")).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+      await expect(await boutonVideo(b.page)).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+      if (await b.page.locator("#salon-options").isVisible()) await b.page.keyboard.press("Escape");
       // Et l'appel part vraiment : il sonne chez A, qui décroche ; l'appel est gratuit.
       await bouton(b.page, "Appel audio").click();
       await expect(appel(b.page)).toBeVisible({ timeout: 30_000 });
@@ -653,7 +663,7 @@ test("image en hauteur (téléphone tenu droit), à deux : l'image de l'autre en
     const page = await ctx.newPage();
     const { lien, mdp } = await salonDeA(page, shh, r);
     const b = await inviter(nav, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`, shh);
-    await bouton(page, "Appel vidéo").click();
+    await appelVideo(page);
     const choix = page.getByRole("dialog", { name: "Qui appeler\u202f?" });
     await expect(choix.or(appel(page))).toBeVisible({ timeout: 30_000 });
     if (await choix.isVisible()) await choix.getByRole("button", { name: "Appeler", exact: true }).click();
