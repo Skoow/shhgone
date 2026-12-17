@@ -82,8 +82,13 @@ le reste.
     posé par l'auteur de **chaque** Commit après fusion ; époque en clair (u64), le serveur garde le plus haut.
     Renouvellement de soi toutes les heures **seulement** si la conversation a eu des messages depuis le dernier
     Commit de l'appareil (« borné aux conversations actives »). **Signalé (bas, plan B)** : un membre peut poser
-    l'époque 2^64−1 et bloquer tout point ; sans effet à deux (seul l'autre le pourrait, contre lui-même), à
-    reprendre avec les groupes.
+    l'époque 2^64−1 et bloquer tout point. *Phrase corrigée le 17 décembre 2026 (audit de bugs du 15 décembre, B3) :*
+    ce n'est pas sans effet à deux : l'autre membre peut ainsi bloquer **notre** retour (aucun point plus récent
+    n'est accepté, et le site refuse une époque au-delà de 2^53). Corrigé en partie par le lot du 16 décembre
+    (tâche 4) : le serveur lit l'époque dans le point scellé (`"SHP1"` puis u64), sans champ séparé, et refuse
+    une époque au-delà de 2^53 ; le retour est borné (décision 3 de ce lot : conversation « perdue », visible).
+    Reste : un membre, qui connaît `S_conv`, peut encore sceller un point d'époque 2^53 ; à reprendre avec les
+    groupes.
 14. **Vie d'une boîte** : effacée (lecteurs et point compris) 395 jours après son dernier dépôt (plus que la
     suppression des comptes inactifs à 12 mois) ; une boîte jamais utilisée, 30 jours après sa création.
 15. **Limites** : 1 024 boîtes par connexion ; 4 096 trames gardées par boîte (au-delà `boite_pleine`, le message

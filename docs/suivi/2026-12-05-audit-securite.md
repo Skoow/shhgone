@@ -53,3 +53,12 @@ Restent :
 - **Serveur** : aucune adresse IP sur disque, aucun contenu ni nom en clair.
 - **Relais** : il ne joint aucune adresse privée ni la boucle locale.
 - **Compte** : la sortie PRF ne quitte jamais l'appareil.
+
+## Note du 17 décembre 2026
+
+La ligne « `inscription/debut` limité par connexion seulement » du §1 (20 par heure par connexion, puis 60 par heure
+par /48 ajoutés par cet audit) ne vaut plus : le 16 décembre, le propriétaire a décidé que le rechargement de la page
+et la préparation de l'inscription ne sont jamais limités (« le nombre de rechargements ne doit pas être limité »).
+Les deux compteurs sont retirés ; seule reste la limite des comptes créés (10 par jour et par connexion, 30 par /48,
+lue au début, comptée à la création ; preuve de travail inchangée). Lot de corrections du 16 décembre, tâche 15,
+commit `853e5d6` ; conception du compte par passkey §7.2. Le reste de cet audit n'est pas réécrit.

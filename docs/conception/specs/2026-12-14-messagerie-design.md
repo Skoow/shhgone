@@ -6,6 +6,11 @@ fonctions, limites) priment sur ce document en cas d'écart ; elles y seront rep
 de passe ». Sources : `docs/suivi/2026-12-14-bilan-et-tournant.md`, `docs/suivi/2026-12-14-etat-des-lieux-messagerie.md`
 (noté « EDL » ci-dessous, avec ses références de code), `docs/recherche/Messagerie privée concurrents et attentes.md`.
 
+**Mis à jour le 17 décembre 2026** (lot de corrections du 16 décembre, plan
+`docs/superpowers/plans/2026-12-16-lot-corrections-messagerie.md`, et décisions du propriétaire des 15 et 16 décembre) :
+§5 (clé d'appareil, écart du code), §6, §7, §8, §9, §9 bis, §11. Une décision de conception pas encore codée est
+écrite comme telle.
+
 ## 1. Intention
 
 Faire de Shhgone une vraie messagerie, sans numéro de téléphone : on s'ajoute par pseudo, QR code ou lien, on
@@ -73,6 +78,9 @@ Choix du propriétaire (14 décembre) : **C**, « il faut recherche par pseudo �
   `IK → clé d'appareil`, avec date : le jour du serveur, lu dans l'en-tête `Date` de sa réponse, en jours depuis le
   1er janvier 1970 UTC, jamais l'horloge de l'appareil). C'est la clé de signature MLS ; la credential MLS contient `IK`, la clé
   d'appareil et le certificat. Remplace la credential « siège ‖ nonce » donnée par le serveur (EDL §1.1, bloquant).
+  **Écart du code, connu** (audit du 15 décembre, M1 ; reporté au changement de téléphone, §14 point 4) :
+  aujourd'hui, la clé d'appareil est rangée dans le coffre privé et reprise par tout nouvel appareil du compte
+  (`web/src/contacts/contacts.ts`). Limite écrite au §11.
 - **Adhésion jugée par les membres, plus par le serveur** : un membre n'est accepté que si sa credential est
   valide (certificat signé par une `IK` connue ou présentée dans la demande). Le serveur ne numérote plus de
   sièges ; `politique.rs` ne s'appuie plus sur ses annonces.
@@ -93,8 +101,8 @@ membre** : le Commit de retrait porte, chiffré par MLS, le nouveau `S_conv` ; l
 retiré ou bloqué garde l'ancien secret, qui n'ouvre plus rien.
 
 **Commit externe accepté** seulement si la credential présente une `IK` qui figure dans la liste des membres du
-groupe (extension du contexte de groupe, chiffrée par MLS) : on peut revenir (nouveau téléphone, absence de plus
-de 30 jours : la feuille n'est jamais retirée pour absence), on ne peut pas entrer si l'on n'y était pas.
+groupe (extension du contexte de groupe, chiffrée par MLS) : on peut revenir (nouveau téléphone, absence plus
+longue que la rétention des trames, 7 jours depuis le 16 décembre : la feuille n'est jamais retirée pour absence), on ne peut pas entrer si l'on n'y était pas.
 
 ## 6. Annuaire et contacts
 
@@ -103,21 +111,33 @@ une entrée sous `p_empreinte` (déjà unique, EDL §3.2) : `IK`, l'identifiant 
 KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutilisable).
 
 **Recherche par pseudo exact**
-- Requête **sans session de compte**, avec un jeton anonyme de recherche (jetons aveugles déjà dans le projet),
-  limitée par jour et par connexion (clés HMAC du jour, comme les autres limites).
+- Requêtes **sans session de compte**. Un jeton anonyme de recherche (jetons aveugles déjà dans le projet) ouvre
+  une **fenêtre de recherche** de 2 min (`POST /api/directory/window` : identifiant tiré au hasard, gardé en
+  mémoire, rien sur disque, `server/internal/annuaire/fenetre.go`). Dans une fenêtre : 60 suggestions et
+  10 recherches exactes, dont 3 avec code, au plus. Une recherche complète (toute la frappe, suggestions
+  comprises) coûte donc un seul jeton. Fenêtre expirée : la frappe suivante en ouvre une autre, sans erreur. En
+  plus, 1 000 requêtes sans session par heure et par connexion, 3 000 par /48 (clés HMAC du jour).
 - Réponse identique en forme, taille et temps pour « absent » et « non trouvable » : une personne qui a coupé
   « me trouver par mon pseudo » est **introuvable par la recherche** (décision du 14 décembre) ; elle reste
   joignable par son QR code ou un lien d'invitation qu'elle donne elle-même.
 - Le serveur voit le pseudo cherché, pas quel compte cherche (limite honnête §11 : il voit l'adresse IP).
 - **Jetons anonymes** (recherche, dépôt de demande, fichiers) : délivrés par lots à un compte connecté (session),
   par signature aveugle (déjà dans le projet) : le serveur sait combien un compte en a pris, jamais lequel est
-  dépensé où. Nombre par jour à fixer dans le plan ; la création de comptes reste limitée (anti-multicomptes).
+  dépensé où (limite : §11, jetons pris juste avant d'être dépensés, clés non épinglées). Par compte et par jour
+  de Paris : **100 jetons de recherche** (100 recherches complètes) et **150 jetons de demande** (lot du
+  16 décembre, décision 17 ; `server/internal/limits/compte.go`). La création de comptes reste limitée
+  (anti-multicomptes : 10 comptes par jour et par connexion, comptés à la création).
 
 **Demande de contact**
-1. A trouve B (pseudo, QR ou lien) et obtient `IK_B`, un KeyPackage de B et la boîte de demandes de B.
+1. A trouve B (pseudo, QR ou lien) et obtient `IK_B` et la boîte de demandes de B. Le KeyPackage de B n'est
+   plus dans la fiche de recherche : il est pris au moment d'envoyer, contre un jeton de demande
+   (`POST /api/requests/{boite}/key`), pour qu'une recherche ne vide pas les KeyPackages de B (lot du
+   16 décembre, décision 16). La fiche lue par un QR le porte encore.
 2. A crée la conversation MLS à deux (groupe avec B), et dépose dans la boîte de demandes de B, chiffré pour B
    (HPKE sur la clé du KeyPackage, comme le Welcome MLS) : le Welcome, l'`IK_A`, le profil de A (pseudo, photo).
-   Dépôt **sans session**, contre un jeton anonyme de dépôt (anti-spam), limité par jour.
+   Dépôt **sans session**, contre un jeton anonyme de demande (anti-spam). Une demande dépense 3 jetons de
+   demande (KeyPackage, boîte, dépôt) : **50 demandes par jour**, QR compris (décision du propriétaire du
+   15 décembre).
    La demande joint l'**entrée d'annuaire de A signée par le serveur** (pseudo ↔ `IK_A`, avec date) : B vérifie
    le pseudo sans nouvelle recherche (qui dirait au serveur que B s'intéresse à A). Un compte non trouvable joint
    une entrée signée obtenue à l'inscription ; sans entrée valide, le pseudo s'affiche « non vérifié ».
@@ -136,50 +156,103 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 
 ## 7. Transport : boîtes anonymes
 
-- Chaque conversation a **une boîte** sur le serveur, identifiée par une valeur tirée du groupe MLS (exporteur
-  MLS) ; le serveur ne sait pas à quels comptes elle appartient.
-- **Dépôt** : trame de taille fixe (format actuel, 4 140 octets, nouvelle version §8) ; le serveur donne un rang
-  `seq` par boîte (ordre des Commits, « le premier gagne », comme aujourd'hui).
-- **Écriture** : seul qui connaît `S_conv` dépose (jeton d'écriture tiré de `S_conv`, vérifié par le serveur) ;
-  un inconnu qui devine l'identifiant ne peut rien déposer.
-- **Lecture** : le serveur tient le **nombre de lecteurs** de la boîte (pour l'effacement), pas leur identité. Ce
-  nombre est posé par une requête signée par le jeton d'écriture, envoyée par l'auteur de chaque Commit d'ajout
-  ou de retrait ; un faux lecteur ne peut donc être inscrit que par un membre. Chaque lecteur relève avec un
-  jeton tiré de sa feuille et de `S_conv`.
-- **Une seule connexion par appareil** (WebSocket), sans session de compte, qui s'abonne à toutes ses boîtes
-  de conversation (remplace « un WebSocket par salon et par siège », EDL §2.4). Limite honnête §11.
-- **Boîte de demandes** : relevée par une **autre** connexion, courte, ouverte avec la session du compte, jamais
-  par la connexion des conversations ni dans l'inscription aux notifications des conversations ; une seconde
-  inscription aux notifications, propre aux demandes. Sinon, le pseudo serait relié à toutes les conversations.
-  Limite restante : la même adresse IP (§11).
+Mis à jour le 17 décembre 2026 : étape 2 (plan `docs/superpowers/plans/2026-12-15-messagerie-etape2-transport.md`) et
+lot de corrections du 16 décembre.
+
+- Chaque conversation a **une boîte** sur le serveur, tirée de `S_conv` (§5) : `ecriture` = HKDF(`S_conv`),
+  `v` = SHA-256(« shhgone/v1/boite/verif » ‖ `ecriture`), boîte = SHA-256(« shhgone/v1/boite/id » ‖ `v`), 16
+  premiers octets (vecteurs `engine/vectors/transport-v1.json`). Le serveur ne garde que la boîte et `v` ; il ne
+  sait pas à quels comptes elle appartient.
+- **Dépôt** : trame de taille fixe (4 140 octets, `SHC4`, §8), 1 à 16 trames d'un bloc (un Commit découpé) ; le
+  serveur donne un rang `seq` par boîte (ordre des Commits, « le premier gagne », comme aujourd'hui).
+- **Écriture** : seul qui connaît `S_conv` dépose (jeton d'écriture `ecriture`, vérifié par le serveur contre
+  `v`) ; un inconnu qui devine l'identifiant ne peut rien déposer.
+- **Lecteurs pseudonymes** : le serveur garde, par boîte, l'empreinte du jeton de lecture de chaque membre et son
+  curseur (dernier rang acquitté), jamais un compte. La liste est posée à la création de la boîte et **remplacée
+  d'un bloc** par l'auteur de chaque Commit d'ajout ou de retrait (même requête, avec le jeton d'écriture) ; un
+  faux lecteur ne peut donc être inscrit que par un membre. Le jeton de lecture d'un membre est tiré de `S_conv` et
+  de la clé de sa feuille (`transport-v1.json`) : tout membre peut le calculer, donc acquitter à sa place (plan de
+  l'étape 2, décision 4). 200 lecteurs au plus. Une trame relevée par tous est effacée.
+- **Une seule connexion anonyme par appareil** : le WebSocket des boîtes (`GET /api/boxes/ws`), sans session de
+  compte ni accueil. Toute opération qui nomme une boîte passe par lui : abonnement (1 024 boîtes au plus par
+  connexion), dépôt, accusé de lecture, trame volatile, création, pose et lecture du point de reprise (protocole :
+  `server/internal/boites/protocole.go`, octets d'exemple `engine/vectors/boites-ws-v1.json`, rejoués en Go et en
+  TypeScript, pour les apps). Il passe par sa propre connexion HTTP/1.1, jamais multiplexé sur la connexion
+  HTTP/2 ou HTTP/3 de la session (§11). 500 connexions anonymes par /64, 1 500 voulues par /48 (1 250 par la part
+  équitable), 10 000 en tout, à part des places des salons ; `Origin` absente acceptée (apps), présente et
+  différente refusée. Remplace « un WebSocket par salon et par siège » (EDL §2.4). Limite honnête §11.
+- **Annuaire** : en HTTP, sans session (fenêtre, recherche, suggestions, KeyPackage, dépôt de demande ; §6). Le
+  plan du lot du 16 décembre prévoyait un second WebSocket anonyme pour l'annuaire (décision 13) : retiré par le
+  tri « juste milieu » du 16 décembre, car son seul gain (ne pas partager la connexion HTTP/2 de la session) est
+  annulé par les tickets TLS gardés (§11). Ces requêtes partent sans en-tête de session, mais peuvent passer par
+  la même connexion HTTP/2 que la session.
+- **Boîte de demandes** : relevée **sans session**, par la preuve `s_boite` (le secret de la boîte, que le serveur
+  ne garde pas ; il garde la boîte qui en est tirée), par curseur (32 demandes par lot, tous les lots lus), et
+  jamais par la connexion des conversations ni dans l'inscription aux notifications des conversations ; une
+  seconde inscription aux notifications, propre aux demandes. **Écart à un choix validé, à faire confirmer par le
+  propriétaire** : la conception du 14 décembre disait « relevée par une autre connexion, courte, ouverte avec la
+  session du compte » ; le code relève sans session depuis l'étape 1 (tâche 7). La boîte de demandes désigne déjà
+  le compte (annuaire) : la relever sans session n'apprend rien de plus au serveur et ne la relie pas aux
+  conversations. Limite restante : la même adresse IP (§11).
 - **Présence, « écrit… », accusés de lecture** : seulement à l'intérieur de MLS (chiffrés), jamais lus par le
   serveur. Pas de « en ligne » ni de « vu à » (décision du 14 décembre) ; « écrit… » et accusés activés mais
   désactivables.
-- **Rétention** : le serveur garde une trame jusqu'à ce que tous les lecteurs l'aient relevée, **au plus 30 jours
-  après son dépôt**, quelle que soit la règle (un message « 7 jours » non relevé en 30 jours disparaît).
-  Un membre absent plus longtemps rejoint par commit externe (comme un changement de téléphone).
+- **Rétention** : le serveur garde une trame jusqu'à ce que tous les lecteurs l'aient relevée, **au plus 7 jours
+  après son dépôt** (30 jusqu'au 16 décembre ; le minuteur le plus long est désormais 7 jours, §8), purgée à chaque
+  changement de jour UTC par lots de 10 000 (`server/internal/boites/purge.go`). Un lecteur dont des trames non
+  relevées ont été purgées l'apprend (`0x86` « trou ») et revient par le point de reprise, comme un membre absent
+  plus longtemps (commit externe). **Retour borné** : 24 h d'essais depuis le premier échec, ou 3 réponses « boîte
+  inconnue » de suite ; ensuite la conversation est « perdue » (visible), ses envois aussi, et elle n'est plus
+  écoutée (lot du 16 décembre, décision 3).
+- **Vie d'une boîte** : effacée (lecteurs et point compris) **13 mois** (395 jours) après sa dernière ouverture,
+  c'est-à-dire le dernier dépôt ou abonnement (noté au plus une fois par jour), pour qu'une conversation gardée
+  puisse toujours reprendre ; une boîte jamais utilisée, 30 jours après sa création. Une demande jamais acceptée
+  est abandonnée chez l'expéditeur après 29 jours (avant la purge du serveur, comptée au jour UTC).
+- **Place sur le disque** : 4 096 trames gardées par boîte (≈ 16 Mo de messages en attente par conversation) ;
+  budget de toute la messagerie : 20 % de `SHH_STORAGE_MAX` (trames et points, comptés au démarrage puis tenus en
+  mémoire). Au-delà, refus « pleine » : le message reste « pas encore remis » et repart quand la place revient,
+  jamais jeté en silence. **Anti-spam** : 60 messages par minute et par conversation (seau en mémoire par boîte ;
+  au-delà, l'envoi attend quelques secondes) et 10 dépôts par seconde par connexion (rafale 30) ; aucun plafond
+  par jour (décision du propriétaire du 16 décembre).
 - **Trames de contrôle** (Commits) : plus « jusqu'à la fin du salon » (il n'y a plus de fin) ; un **point de
-  reprise** périodique (description scellée du groupe) remplace l'historique des Commits ; les Commits plus vieux
-  que le point de reprise sont effacés. Le renouvellement des clés toutes les heures est gardé, borné aux
-  conversations actives.
+  reprise** (description scellée du groupe, 65 536 octets, « SHP1 » puis l'époque sur 8 octets) est posé par
+  l'auteur de chaque Commit et remplace l'historique des Commits ; le serveur lit l'époque dans le point, garde
+  le plus haut et refuse une époque au-delà de 2^53. Limite (plan B, groupes) : un membre, qui connaît `S_conv`,
+  peut sceller un point d'époque 2^53 et bloquer les points suivants, donc le retour des autres. Le renouvellement
+  des clés toutes les heures est gardé, borné aux conversations actives.
 
 ## 8. Messages et minuteurs
 
 - **Minuteur par conversation** (réglable par chaque membre pour ses envois ; valeur par défaut de la conversation
-  par les deux membres à deux, par les administrateurs dans un groupe) : Dès lu (30 s après lecture), 5 min, **1 h (défaut, décision du 14 décembre)**, 1 jour,
-  7 jours et 30 jours (ajouté par le propriétaire le 15 décembre), **gratuits pour tous** (décision du 14 décembre : l'abonnement vend du confort, jamais de la confidentialité).
+  par les deux membres à deux, par les administrateurs dans un groupe) : Dès lu (30 s après lecture),
+  **1 h (défaut, décision du 14 décembre)**, 1 jour, 7 jours, **gratuits pour tous** (décision du 14 décembre :
+  l'abonnement vend du confort, jamais de la confidentialité). 5 min et 30 jours, ajoutés le 15 décembre, sont
+  retirés le 16 décembre (décision du propriétaire) : un message ne vit jamais plus de 7 jours.
 - Nouvelle version de trame `SHC4` : règle d'effacement sur 3 bits (EDL §1.3), **scellée** (décision du
-  15 décembre : le serveur ne la voit pas, elle ne lui sert à rien) ; le serveur efface une trame quand tous les
-  lecteurs l'ont relevée, et au plus tard 30 jours après dépôt (§7) ; l'effacement selon le minuteur se fait sur
-  les appareils. Vecteurs neufs dans `engine/vectors/`.
+  15 décembre : le serveur ne la voit pas, elle ne lui sert à rien) ; codes 1 Dès lu, 3 1 h, 4 1 jour, 5 7 jours ;
+  2 (5 min) et 6 (30 jours) sont refusés à l'envoi par le site et encore lus dans un état gardé (format inchangé,
+  vecteurs `engine/vectors/shc4-v1.json`). Le serveur efface une trame quand tous les lecteurs l'ont relevée, et
+  au plus tard 7 jours après dépôt (§7) ; l'effacement selon le minuteur se fait sur les appareils.
 - **Effacement au même moment partout** (décision du propriétaire, 16 décembre) : à la fin du minuteur, un
   message (texte, photo, vidéo, document, vocal) disparaît au même instant de l'écran, du stockage chiffré de
   l'appareil (y compris toute copie en clair gardée pour un renvoi : boîte d'envoi, `recents`, aperçu de
   notification) et du serveur. Côté serveur, la trame est déjà effacée dès que tous les lecteurs l'ont relevée,
   donc avant la fin du minuteur ; un fichier non encore relevé par tous est effacé à la demande de l'expéditeur
   à la fin de son minuteur (le serveur ne voit pas le minuteur, scellé).
+  Copies en clair (lot du 16 décembre, décisions 1 et 2) : chaque copie gardée pour un renvoi porte son échéance,
+  comptée dès l'envoi pour l'expéditeur (il ne sait pas quand l'autre lit), selon l'horloge de l'appareil ; une
+  horloge qui recule de plus de 5 min vaut échéance passée. « Dès lu » : le clair n'entre jamais dans les messages
+  gardés pour un renvoi et quitte la boîte d'envoi à l'accusé du serveur. Après l'échéance, un envoi pas encore
+  remis garde ses trames chiffrées (aucun message jeté) ; s'il doit être rechiffré sans clair, il est retiré et
+  l'écran le dit (« expiré »). Revers : un message « Dès lu » ou échu, déjà déposé, n'est plus renvoyé si l'autre
+  revient par le point de reprise ; il est perdu pour lui.
 - **Vue unique** (photo, vidéo) : effacée après une ouverture ; capture bloquée sur Android, signalée sur iPhone.
-- **Modifier** (marqué « modifié ») et **supprimer pour tous**, sans limite de temps tant que le message existe.
+- **Modifier** (marqué « modifié ») tant que le destinataire ne l'a pas vu ; une fois vu, plus de modification
+  (décision du propriétaire du 16 décembre, qui remplace « sans limite de temps »). **Supprimer** à tout moment,
+  par l'expéditeur comme par le destinataire, avec toujours la question « Supprimer pour moi » ou « Supprimer pour
+  les deux » (même décision) ; « pour les deux » efface aussi chez l'autre et sur le serveur s'il n'a pas encore
+  été relevé ; « pour moi » efface aussi la copie du serveur si elle y est encore (choisi par l'expéditeur avant
+  la réception, l'autre ne le recevra jamais). Décisions de conception, **pas encore codées**.
 - **Message protégé** : l'expéditeur choisit d'exiger, pour l'ouvrir, Face ID / empreinte du destinataire ou un
   mot de passe convenu entre eux (dérivé par Argon2id, jamais envoyé ; une couche de chiffrement en plus de MLS).
 - **Notes pour moi** : conversation avec soi-même, chiffrée, dans le coffre ou une boîte à un seul membre.
@@ -198,10 +271,27 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 
 ## 9. Fichiers, appels, notifications
 
-- **Fichiers** : format des partages (segments, paliers jusqu'à 20 Gio déjà prouvés, `share/tier.go`), plafonné
-  à **5 Go par fichier** ; **10 Go par jour** en gratuit, compté par connexion (clés HMAC du jour, pas par compte).
-  Clé du fichier dans le message MLS. Effacé au premier arrivé : relevé par tous les lecteurs de la boîte, ou
-  fin du minuteur du message (demande d'effacement de l'expéditeur : le serveur ne voit pas le minuteur, §8).
+- **Fichiers** (photos, vocaux, vidéos, documents ; décisions du propriétaire du 16 décembre au soir,
+  `docs/suivi/2026-12-14-liste-a-faire.md` ; **décisions de conception, pas encore codées** : aucun transport de
+  fichier n'existe encore dans la messagerie, étape 5 du §14). Remplacent « 10 Go par jour » et « 5 Go en attente
+  gardés 30 jours ».
+  - Format des partages (segments, paliers jusqu'à 20 Gio déjà prouvés, `share/tier.go`), **5 Go par fichier** ;
+    clé du fichier dans le message MLS.
+  - **5 Go en attente au plus par compte, en même temps**, en un ou plusieurs fichiers ; pour en envoyer d'autres,
+    attendre que la place se libère (compté par jetons anonymes, sans relier un fichier à un compte : à préciser
+    au plan de l'étape 5).
+  - À l'arrivée, le destinataire reçoit une demande « Télécharger ? ». Refus : effacé du serveur. Téléchargé :
+    l'app prévient que la copie du serveur va être effacée, puis l'efface. Sans réponse : effacé 5 min après que
+    la demande s'affiche chez le destinataire (choix à confirmer). S'il ne revient jamais : effacé à la fin du
+    minuteur du message, et **au plus 24 h** après le dépôt (confirmé), pour que le disque ne se remplisse pas.
+  - **Vidéos et documents** : effacés dès qu'ils sont vus (ouverts une première fois dans l'app) ou téléchargés
+    (enregistrés hors de l'app), du fil, du stockage chiffré du téléphone et du serveur, même si le minuteur de la
+    conversation est plus long. **Photos et vocaux** : minuteur de la conversation. **Vocaux** : jamais
+    téléchargeables, écoutés dans l'app seulement.
+  - Modifier tant que le destinataire ne l'a pas vu ; « Supprimer pour moi » ou « pour les deux » à tout moment
+    (§8).
+  - Effacement à la fin du minuteur : à la demande de l'expéditeur (le serveur ne voit pas le minuteur, §8).
+    Exigence et test posés pour l'étape 5 : `fichier_efface_a_la_fin_du_minuteur`.
 - **Appels** : gratuits, audio et vidéo. À deux : direct (DTLS-SRTP), relais TURN si besoin ; groupe jusqu'à 8
   (maillage direct). Identifiants TURN demandés avec le jeton de lecture de la boîte, plus avec un siège.
 - **Notifications** (apps) : une inscription par appareil auprès d'Apple ou Google ; la notification est **vide**
@@ -212,22 +302,35 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
 
 Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
 - **Me trouver** (trois niveaux, décision du 14 décembre) : par mon pseudo (défaut) / par pseudo + code à 4
-  chiffres que je donne / introuvable (QR et lien seulement).
+  chiffres que je donne / introuvable (QR et lien seulement). Code à 4 chiffres (lot du 16 décembre, décision 18) :
+  au plus **20 codes faux par pseudo et par jour** (compteur en mémoire, sous la clé HMAC du jour du pseudo) ;
+  au-delà, « absent » jusqu'à minuit, même avec le bon code. Revers : quelqu'un peut rendre un compte introuvable
+  par code pour la journée ; le QR et le lien restent. À dire dans le « i » du niveau « avec code » quand son écran
+  sera fait (pas encore à l'écran au 17 décembre).
 - **Suggestions en tapant** (décision du propriétaire, 14 décembre) : à partir de 3 caractères, au plus 5 pseudos de
   comptes « trouvables » qui commencent par ce qui est tapé, les plus proches d'abord (le pseudo exact, puis les plus
   courts, puis l'ordre alphabétique), ajustées à chaque caractère (attente de 300 ms après la frappe : une rafale = une
-  requête). Chaque requête dépense un jeton de recherche (30 par jour). Seuls les pseudos des comptes « trouvables » sont
-  gardés en clair par le serveur, pour ces suggestions ; « avec code » et « introuvable » n'y apparaissent jamais et
-  restent sous empreinte seulement. Risque accepté : un listage lent des comptes trouvables reste possible (30 par jour
-  et par compte). Majuscules : un seul compte pour « Eric33 » et « eric33 », la recherche ignore la casse, l'affichage
-  garde les majuscules choisies.
+  requête). Suggestions et recherches se font dans une **fenêtre de recherche** de 2 min payée par un seul jeton (§6) :
+  60 suggestions et 10 recherches exactes, dont 3 avec code, au plus ; **100 recherches complètes par jour** et par
+  compte (décision du propriétaire du 15 décembre ; avant : 30 requêtes). Seuls les pseudos des comptes « trouvables »
+  sont gardés en clair par le serveur, pour ces suggestions ; « avec code » et « introuvable » n'y apparaissent jamais
+  et restent sous empreinte seulement. Risque accepté par le propriétaire (16 décembre : un pseudo seul n'ouvre rien,
+  il n'y a aucun mot de passe à trouver) : un listage des comptes trouvables est possible, plus vite qu'avant
+  (60 suggestions de 5 pseudos par fenêtre, 100 fenêtres par jour et par compte, contre 30 requêtes avant).
+  Majuscules : un seul compte pour « Eric33 » et « eric33 », la recherche ignore la casse, l'affichage garde les
+  majuscules choisies.
 - **Qui peut m'envoyer une demande** : tout le monde (défaut) / personne (QR et liens que je donne seulement).
 - **Qui peut m'ajouter à un groupe** : mes contacts (défaut) / personne sans mon accord.
 - **Appels** : de mes contacts seulement (toujours) ; appels manqués d'un non-contact jamais affichés.
 - **Accusés de lecture**, **« écrit… »** : activés par défaut, désactivables (réciproque : qui les coupe ne voit
   plus ceux des autres).
 - **Photo et nom du profil** : visibles par mes contacts seulement (défaut) ou par tous ceux qui me trouvent.
-- **Verrou de l'app** (empreinte, visage, code) et **verrou par conversation** (apps).
+- **Verrou de l'app** (empreinte, visage, code) et **verrou par conversation** (apps). Sur le site, le **verrou
+  d'ouverture** est codé (lot du 16 décembre, tâche 13 ; conception du compte par passkey §5.8) : déverrouillé par
+  la passkey du compte (Face ID, empreinte ou code du téléphone), activé par défaut, redemandé après 5 min en
+  arrière-plan (délai réglable : immédiat, 1 min, 5 min, 15 min, 1 h), désactivable ; le réglage est rangé dans le
+  coffre de profil chiffré et suit la personne sur un nouvel appareil. Il remplace l'effacement de la liste des
+  salons après 60 min sans activité. C'est un verrou d'écran (limite au §11).
 - **Aperçu des notifications** : aucun contenu (toujours) ; option « nom de l'expéditeur » désactivée par défaut.
 - **Captures d'écran** : bloquées sur Android (`FLAG_SECURE`), voile et alerte sur iPhone ; dit honnêtement
   contournable (photo d'un autre téléphone) ; impossible sur le site.
@@ -247,15 +350,20 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
 
 ## 11. Ce que le serveur voit (tableau à tenir à jour, un test par ligne)
 
+Mis à jour le 17 décembre 2026 (lot de corrections du 16 décembre). Tests : `web/e2e/sees-nothing.test.ts`,
+`web/e2e/compte-sees-nothing.test.ts` (aucune session sur les routes anonymes, ni contenu, ni `S_conv`, ni clé),
+`server/internal/api` (`TestRechercheSansSession`, `TestRoutesCompteAbsentes`), `web/e2e/transport.test.ts`.
+
 | Donnée | Le serveur voit | Il ne voit pas |
 |---|---|---|
-| Annuaire | pseudo (empreinte), `IK`, KeyPackages, boîte de demandes | qui cherche (pas de session) |
-| Recherche | le pseudo cherché, l'heure, l'IP en mémoire | le compte qui cherche |
-| Demande de contact | qu'une demande arrive dans la boîte de demandes de B | qui l'envoie, son contenu |
-| Conversation | une boîte, ses lecteurs (un jeton pseudonyme et un curseur par membre), nombre et jour des trames (l'heure en mémoire seulement), époque du point de reprise | quels comptes, le contenu, la taille réelle |
+| Annuaire | pseudo (empreinte ; en clair pour un compte « trouvable »), `IK`, KeyPackages, boîte de demandes | qui cherche (pas de session) |
+| Recherche | chaque préfixe tapé (suggestions) et le pseudo cherché, quelles frappes vont ensemble (même fenêtre), l'heure, l'IP en mémoire | le compte qui cherche (sauf par l'heure, ci-dessous) |
+| Demande de contact | qu'une demande arrive dans la boîte de demandes de B ; par l'heure et l'IP en mémoire, la boîte de conversation créée juste avant par le même appareil : il peut relier cette boîte à la boîte de demandes de B, donc au compte de B | qui l'envoie (sauf par l'heure et l'IP), son contenu |
+| Conversation | une boîte, ses lecteurs (un jeton pseudonyme et un curseur par membre), nombre et jour des trames (l'heure en mémoire seulement), **nombre de trames de chaque dépôt** (1 pour un message, jusqu'à 16 pour un Commit, suivi aussitôt d'un point de reprise : il distingue un Commit d'un message, voit l'heure des renouvellements horaires et, dans un groupe, devine le nombre de membres par la taille d'un Commit), époque du point de reprise | quels comptes, le contenu, le minuteur, la taille réelle d'un message |
 | Connexion d'un appareil | **l'ensemble des boîtes qu'il écoute et les trames qu'il y dépose**, son IP en mémoire | les comptes derrière |
 | Notifications | le jeton Apple/Google de l'appareil et ses boîtes | le contenu (vide) |
 | Signalement | ce que la personne choisit d'envoyer | le reste |
+| Réglage du verrou d'ouverture | rien : il est dans le coffre de profil chiffré | s'il est activé, son délai |
 
 **Limite à dire honnêtement** : un appareil relève toutes ses boîtes par la même connexion ; un serveur
 malveillant peut donc savoir que ces conversations ont un membre commun (sans savoir lequel), et rapprocher par
@@ -266,24 +374,61 @@ serveur malveillant peut relier cette boîte à la boîte de demandes du destina
 session sur la connexion des boîtes. (Corrigé le 15 décembre, plan de l'étape 2, décision 27 : « ne voit pas qui
 écrit » était faux ; validé par le propriétaire le 15 décembre.)
 
-**Connexion à part, mais pas indépendante** (lot de corrections du 16 décembre, tâche 7) : les WebSocket
-anonymes (boîtes, annuaire) passent par leur propre connexion HTTP/1.1, jamais multiplexés sur la connexion
-HTTP/2 ou HTTP/3 de la session (Caddy : `GODEBUG=http2xconnect=0`, 421 hors HTTP/1.1 ; vu le 16 décembre :
-Chromium 158 et Firefox 159 ouvrent ces WebSocket en HTTP/1.1 même quand la page est en HTTP/3).
+**Aucun décalage dans le temps** (décision du propriétaire du 16 décembre : risque de retards et de bugs, option que
+personne ne demande ; décisions 21 et 22 du plan du lot) : la boîte est créée, la demande déposée et le coffre écrit
+juste après le geste, et la connexion des boîtes s'ouvre à l'ouverture de l'app, comme la session. Par l'heure et
+l'IP, un serveur malveillant peut donc rapprocher une session de compte, l'ensemble des boîtes d'un appareil, et
+une boîte neuve de la boîte de demandes de son destinataire. Avec les tickets TLS (plus bas), le rapprochement des
+connexions est même certain.
 
-**Limite, tickets de reprise TLS** (à décider par le propriétaire) : Caddy laisse Go émettre des tickets de
-reprise de session TLS 1.3 (aucun bloc `session_tickets` dans sa configuration : clés de Go, une nouvelle
-toutes les 24 h, chacune acceptée 7 jours ; un ticket vit au plus 7 jours). Un navigateur qui ouvre la connexion
-du WebSocket anonyme en reprenant la session TLS de la page présente un ticket émis sur une connexion de la
-session de compte. Un serveur malveillant (qui tient Caddy) relie alors les deux connexions **avec certitude**,
-ce que l'adresse IP et l'heure ne permettent pas : même derrière un NAT partagé par beaucoup de personnes, même
-après un changement d'adresse (autre réseau, téléphone qui passe du Wi-Fi au mobile), et tant que le
-navigateur réutilise des tickets de cette chaîne, jusqu'à 7 jours selon le navigateur. Le couper est possible :
-`apps.tls.session_tickets.disabled` dans la configuration JSON de Caddy (le Caddyfile n'a pas cette option ;
-passer Caddy en JSON, ou un module, ou une autre option à venir). Coût : une poignée de main TLS complète à
-chaque nouvelle connexion (pas d'aller-retour de plus en TLS 1.3, le 0-RTT étant déjà coupé ; certificat
-envoyé et signature calculée à chaque fois, quelques kilo-octets et un peu de calcul côté serveur). Non fait
-dans la tâche 7 (décision du contrôleur : Caddy reste en Caddyfile) ; à trancher par le propriétaire.
+**Jetons pris juste avant d'être dépensés** (décision 19 du plan du lot, non faite : tâche 9 retirée par le tri du
+16 décembre) : le site demande ses jetons anonymes avec la session, juste avant la recherche ou la demande. Une
+demande prend un lot de 3 jetons de demande juste avant de lire la fiche de B (`POST /api/requests/{boîte de B}/key`,
+sans session) : par l'ordre des requêtes, un serveur malveillant relie A à B. Ce n'était pas mieux avant (le
+remplissage était déjà suivi du dépôt dans la boîte de B). Correction écartée pour l'instant (juste milieu) : un lot
+plus grand, ou une réserve remplie à une heure tirée au hasard.
+
+**Clés des jetons et de l'annuaire non épinglées** (audit de sécurité du 15 décembre, M2 ; décision 20 du plan du
+lot, reportée) : le site relit la clé de l'annuaire à chaque page et accepte toute clé de jetons signée par elle.
+Un serveur malveillant peut donc donner à un compte sa propre clé de jetons et reconnaître ses jetons à la
+dépense : l'anonymat des jetons ne tient que face à un serveur honnête. Correction prévue (choix A du propriétaire,
+15 décembre) : clé de l'annuaire épinglée, clés de jetons vues gardées par jour sur l'appareil, autre clé refusée
+sans annonce de restauration signée hors du serveur ; reportée par le tri du 16 décembre (elle ne coupait pas le
+lien par l'heure, qui reste).
+
+**Clé d'appareil partagée par le coffre** (audit de sécurité du 15 décembre, M1 ; décision 23 du plan du lot,
+reportée au changement de téléphone, §14 point 4) : tous les appareils d'un compte reprennent la même clé d'appareil
+par le coffre privé (§5). Un ancien appareil (perdu, volé, ou déconnecté) qui garde sa base peut lire le point de
+reprise et revenir dans une conversation par un commit externe, accepté par l'autre membre (même `IK`), jusqu'à
+évincer le nouveau téléphone ; aucune clé d'appareil n'est révocable. Pourquoi reporté : pour le corriger, l'autre
+membre doit savoir quelles clés d'appareil sont révoquées, ce qu'il ne peut lire nulle part aujourd'hui (le coffre
+de A lui est fermé) ; sans format de révocation commun, une demi-mesure ne retirerait rien.
+
+**Verrou d'ouverture : un verrou d'écran** (lot du 16 décembre, tâche 13 ; §9 bis) : comme chez les autres
+messageries, il arrête quelqu'un qui prend l'écran, pas quelqu'un qui lit le stockage du navigateur. L'écran est
+posé par-dessus la page : les écrans couverts restent ouverts dessous (pour ne pas couper un appel ni un envoi),
+donc les noms des salons restent dans le document sous l'écran. Les clés de la messagerie et la clé de la liste des
+salons restent gardées sur l'appareil (clé non extractible), pour relever en arrière-plan. Le temps passé en
+arrière-plan pendant une demande de passkey, et dans les 3 s qui suivent le choix d'un fichier, ne compte pas (sinon
+« Immédiat » reverrouillerait au retour de la cérémonie). La vraie protection reste le verrouillage de l'appareil.
+
+**Connexion à part, mais pas indépendante** (lot de corrections du 16 décembre, tâche 7) : le WebSocket anonyme des
+boîtes passe par sa propre connexion HTTP/1.1, jamais multiplexé sur la connexion HTTP/2 ou HTTP/3 de la session
+(Caddy : `GODEBUG=http2xconnect=0`, 421 hors HTTP/1.1 ; vu le 16 décembre : Chromium 158 et Firefox 159 ouvrent ce
+WebSocket en HTTP/1.1 même quand la page est en HTTP/3). Les requêtes de l'annuaire, sans session, sont en HTTP et
+peuvent partager la connexion de la session (§7).
+
+**Limite, tickets de reprise TLS** (décidé le 16 décembre par le propriétaire : **gardés**, règle « juste milieu ») :
+Caddy laisse Go émettre des tickets de reprise de session TLS 1.3 (aucun bloc `session_tickets` dans sa
+configuration : clés de Go, une nouvelle toutes les 24 h, chacune acceptée 7 jours ; un ticket vit au plus 7 jours).
+Un navigateur qui ouvre la connexion du WebSocket anonyme en reprenant la session TLS de la page présente un ticket
+émis sur une connexion de la session de compte. Un serveur malveillant (qui tient Caddy) relie alors les deux
+connexions **avec certitude**, ce que l'adresse IP et l'heure ne permettent pas : même derrière un NAT partagé par
+beaucoup de personnes, même après un changement d'adresse (autre réseau, téléphone qui passe du Wi-Fi au mobile),
+et tant que le navigateur réutilise des tickets de cette chaîne, jusqu'à 7 jours selon le navigateur. Le couper
+reste possible : `apps.tls.session_tickets.disabled` dans la configuration JSON de Caddy (le Caddyfile n'a pas
+cette option). Coût : une poignée de main TLS complète à chaque nouvelle connexion (certificat envoyé et signature
+calculée à chaque fois), et Caddy à passer en JSON ; écarté par le propriétaire.
 
 ## 12. Offres et paiement
 
@@ -314,7 +459,7 @@ dans la tâche 7 (décision du contrôleur : Caddy reste en Caddyfile) ; à tran
   après redémarrage, pièces chiffrées par segments, compte par passkey et coffres, jetons aveugles, TURN, limites
   HMAC du jour, modération (tableau de bord), « Envoyer par lien » sans compte.
 - **Changer** : credential MLS, clés de trame (tirées du groupe, plus du lien et du mot de passe), un WebSocket
-  par appareil, rétention (30 jours, plus 24 h), coffre privé (contacts, blocages, conversations : nouvelle
+  par appareil, rétention (7 jours depuis le 16 décembre, 30 avant ; plus 24 h), coffre privé (contacts, blocages, conversations : nouvelle
   version du JSON, l'ancienne lue puis réécrite).
 - **Disparaît** : salons par lien et mot de passe, **pour tous, avec ou sans compte** (décision du 14 décembre ;
   création désactivée, salons en cours laissés finir, puis code retiré), sièges numérotés, Argon2 du mot de passe de salon, Plus et Pro, OxaPay, `comptes_pass`.
@@ -325,7 +470,8 @@ dans la tâche 7 (décision du contrôleur : Caddy reste en Caddyfile) ; à tran
    vecteurs communs.
 2. **Annuaire et demandes** : recherche sans session, boîte de demandes, KeyPackages, demande / acceptation /
    refus / blocage, QR ; tests « le serveur ne voit rien ».
-3. **Transport** : boîtes anonymes, connexion unique, `SHC4`, rétention 30 jours, point de reprise.
+3. **Transport** : boîtes anonymes, connexion unique, `SHC4`, rétention (7 jours depuis le 16 décembre), point de
+   reprise.
 4. **Conversations à deux** sur le site (banc d'essai), puis **groupes** (200), puis changement de téléphone.
 5. **Fichiers 5 Go**, **appels** (à deux, puis groupe de 8).
 6. **Signaler, bloquer, supprimer le compte** ; nouvel accueil.

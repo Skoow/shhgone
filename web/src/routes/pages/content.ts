@@ -1135,25 +1135,40 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
     ...p,
     lede: "Sans compte pour envoyer, recevoir ou rejoindre une discussion. Aucun traceur, aucune mesure d'audience, aucune publicité.",
     blocks: avecCompte(
-      inserer(p.blocks, "Ce que nous ne gardons pas", {
-        id: "compte",
-        h: "Si vous créez un compte",
-        list: [
-          "Pour créer une discussion ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
-          "Nous gardons la clé publique de chaque passkey et le mois de son ajout, un code à sens unique tiré de votre clé de récupération et de votre pseudo, la date de création (au jour) et de dernière connexion (au mois). Ce sont des données pseudonymes, mais personnelles.",
-          "Votre pseudo, votre photo, votre offre et vos listes « Partages » et « Discussions » sont chiffrés sur vos appareils : le service ne peut pas les lire. Jamais un mot de passe de partage.",
-          "Nous savons quelles discussions votre compte a créées, le temps de leur vie ; jamais quels partages.",
-          "Une offre payante s'achète avec un compte et lui est reliée : nous savons donc quelle offre votre compte a achetée, et quand. Ce lien sert à l'arrêter si le compte est supprimé ou banni.",
-          "Sur cet appareil, vous restez connecté jusqu'à « Se déconnecter », qui efface tout ce que le compte y garde.",
-          "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo.",
-          "Bannissement : définitif ; nous gardons sa date, sa catégorie et des codes à sens unique du pseudo exact et des passkeys, pour empêcher leur retour.",
-          "Copies de sécurité : un compte supprimé peut y rester, chiffré, 30 jours au plus ; il n'en revient jamais.",
-        ],
-      }),
+      inserer(
+        inserer(p.blocks, "Ce que nous ne gardons pas", {
+          id: "compte",
+          h: "Si vous créez un compte",
+          list: [
+            "Pour créer une discussion ou acheter une offre, un compte sans e-mail ni mot de passe, par passkey. Nous ne demandons ni adresse, ni numéro de téléphone, ni nom.",
+            "Nous gardons la clé publique de chaque passkey et le mois de son ajout, un code à sens unique tiré de votre clé de récupération et de votre pseudo, la date de création (au jour) et de dernière connexion (au mois). Ce sont des données pseudonymes, mais personnelles.",
+            "Votre pseudo, votre photo, votre offre et vos listes « Partages » et « Discussions » sont chiffrés sur vos appareils : le service ne peut pas les lire. Jamais un mot de passe de partage.",
+            "Nous savons quelles discussions votre compte a créées, le temps de leur vie ; jamais quels partages.",
+            "Une offre payante s'achète avec un compte et lui est reliée : nous savons donc quelle offre votre compte a achetée, et quand. Ce lien sert à l'arrêter si le compte est supprimé ou banni.",
+            "Sur cet appareil, vous restez connecté jusqu'à « Se déconnecter », qui efface tout ce que le compte y garde.",
+            "Apple, Google ou votre gestionnaire de mots de passe gardent la passkey : ils apprennent que vous avez un compte Shhgone et votre pseudo.",
+            "Bannissement : définitif ; nous gardons sa date, sa catégorie et des codes à sens unique du pseudo exact et des passkeys, pour empêcher leur retour.",
+            "Copies de sécurité : un compte supprimé peut y rester, chiffré, 30 jours au plus ; il n'en revient jamais.",
+          ],
+        }),
+        "Si vous créez un compte",
+        {
+          id: "messagerie",
+          h: "Messagerie",
+          list: [
+            "L'annuaire garde votre clé publique et de quoi vous envoyer une demande. Trouvable par votre pseudo : le pseudo en clair, pour les suggestions. Avec code ou introuvable : jamais en clair.",
+            "Une demande de contact est scellée pour vous seul : nous ne savons ni qui l'envoie, ni ce qu'elle dit. Elle attend votre appareil 30 jours au plus.",
+            "Chaque conversation passe par une boîte anonyme, que rien ne relie à un compte. Les messages y sont chiffrés de bout en bout et y restent jusqu'à ce que chacun les ait reçus, 7 jours au plus.",
+            "Recherches et demandes utilisent des preuves anonymes : nous savons combien votre compte en prend par jour, pas où il les utilise.",
+            "Limite : votre appareil joint vos conversations et votre compte depuis la même adresse, presque au même moment. Un serveur malveillant pourrait ainsi rapprocher vos conversations de votre compte, sans pouvoir les lire.",
+          ],
+        },
+      ),
       {
         droits: "Avec un compte : la page Compte montre ce que nous gardons ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment.",
         bases: [
           "Compte : l'exécution du service (article 6.1.b). Jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion (13 mois).",
+          "Messagerie : l'exécution du service (article 6.1.b). Un message, 7 jours au plus ; une demande de contact, 30 jours au plus ; une conversation, 13 mois après sa dernière ouverture ; l'annuaire, jusqu'à la suppression du compte.",
           "Bannissements : notre intérêt légitime à protéger le service et ses utilisateurs (article 6.1.f). Gardés tant que le bannissement n'est pas levé.",
         ],
       },
@@ -1210,25 +1225,40 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
     ...p,
     lede: "No account to send, to receive or to join a chat. No trackers, no audience measurement, no ads.",
     blocks: avecCompte(
-      inserer(p.blocks, "What we don't keep", {
-        id: "compte",
-        h: "If you create an account",
-        list: [
-          "To create a chat or buy a plan, an account with neither email nor password, using a passkey. We ask for no address, no phone number and no name.",
-          "We keep each passkey's public key and the month it was added, a one-way code derived from your recovery key and from your nickname, the creation date (to the day) and the last sign-in (to the month). This is pseudonymous data, but personal.",
-          "Your nickname, photo, plan and your “Shares” and “Chats” lists are encrypted on your devices: the service cannot read them. Never a share's password.",
-          "We know which chats your account created, for as long as they live; never which shares.",
-          "A paid plan is bought with an account and linked to it: we therefore know which plan your account bought, and when. This link is used to stop it if the account is deleted or banned.",
-          "On this device, you stay signed in until “Sign out”, which erases everything the account keeps there.",
-          "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname.",
-          "Bans: permanent; we keep the date, the category and one-way codes of the exact nickname and of the passkeys, to prevent their return.",
-          "Safety copies: a deleted account can stay in them, encrypted, for 30 days at most; it never comes back from them.",
-        ],
-      }),
+      inserer(
+        inserer(p.blocks, "What we don't keep", {
+          id: "compte",
+          h: "If you create an account",
+          list: [
+            "To create a chat or buy a plan, an account with neither email nor password, using a passkey. We ask for no address, no phone number and no name.",
+            "We keep each passkey's public key and the month it was added, a one-way code derived from your recovery key and from your nickname, the creation date (to the day) and the last sign-in (to the month). This is pseudonymous data, but personal.",
+            "Your nickname, photo, plan and your “Shares” and “Chats” lists are encrypted on your devices: the service cannot read them. Never a share's password.",
+            "We know which chats your account created, for as long as they live; never which shares.",
+            "A paid plan is bought with an account and linked to it: we therefore know which plan your account bought, and when. This link is used to stop it if the account is deleted or banned.",
+            "On this device, you stay signed in until “Sign out”, which erases everything the account keeps there.",
+            "Apple, Google or your password manager keep the passkey: they learn that you have a Shhgone account and your nickname.",
+            "Bans: permanent; we keep the date, the category and one-way codes of the exact nickname and of the passkeys, to prevent their return.",
+            "Safety copies: a deleted account can stay in them, encrypted, for 30 days at most; it never comes back from them.",
+          ],
+        }),
+        "If you create an account",
+        {
+          id: "messagerie",
+          h: "Messaging",
+          list: [
+            "The directory keeps your public key and what is needed to send you a request. Findable by your nickname: the nickname in clear, for suggestions. With a code or unfindable: never in clear.",
+            "A contact request is sealed for you alone: we know neither who sends it nor what it says. It waits for your device for 30 days at most.",
+            "Each conversation goes through an anonymous box that nothing links to an account. Messages there are end-to-end encrypted and stay until everyone has received them, 7 days at most.",
+            "Searches and requests use anonymous proofs: we know how many your account takes per day, not where it uses them.",
+            "Limit: your device reaches your conversations and your account from the same address, at almost the same time. A malicious server could thus link your conversations to your account, without being able to read them.",
+          ],
+        },
+      ),
       {
         droits: "With an account: the Account page shows what we keep; you correct your nickname and photo there, and you can delete your account at any time.",
         bases: [
           "Account: performing the service (article 6.1.b). Until it is deleted, or erased at the latest at the start of the 14th month without sign-in (13 months).",
+          "Messaging: performing the service (article 6.1.b). A message, 7 days at most; a contact request, 30 days at most; a conversation, 13 months after it was last opened; the directory, until the account is deleted.",
           "Bans: our legitimate interest in protecting the service and its users (article 6.1.f). Kept as long as the ban is not lifted.",
         ],
       },

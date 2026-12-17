@@ -1678,6 +1678,8 @@ Décision du propriétaire du 6 décembre (campagne d'essais, n° 9) et proposit
 
 ### 29.1 Code d'accès (campagne d'essais, 6 décembre)
 
+*Note du 17 décembre 2026 : l'inactivité d'1 h qui refermait la liste de « Salons » (`INACTIVITE_MS`, `web/src/app/activite.ts`, retiré) est remplacée le 16 décembre par le verrou d'ouverture (décision du propriétaire ; conception du compte par passkey §5.8).*
+
 *Retiré le même jour : décision du propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur Salons (conception du compte par passkey §5.7). Seuls restent : l'inactivité d'1 h (`INACTIVITE_MS`, `web/src/app/activite.ts`, jamais pendant un envoi ou un appel), qui referme la liste de « Salons » ; le focus sur le titre de la page après la confirmation. Plus de bouton « Verrouiller », d'essais, de code ni de passkey locale. Le reste de cette section est l'historique.*
 
 Modifie D42-79, D42-88 (« aucun texte explicatif ») et D42-91.

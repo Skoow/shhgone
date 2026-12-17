@@ -42,12 +42,17 @@ ou à l'étape indiquée :
 - Jetons émis juste avant d'être dépensés : le serveur peut relier une recherche ou une demande au compte par
   l'heure (et l'IP), comme l'écart S16 des offres. Correction : lot obtenu à une heure tirée au hasard, gardé
   chiffré sur l'appareil, dépensé plus tard.
+  Lot du 16 décembre : non fait (tâche 9 retirée par le tri « juste milieu » ; les tickets TLS gardés relient déjà
+  la session et les connexions anonymes). Limite écrite au §11 de la conception.
 - Clé de jetons signée par la clé de l'annuaire : l'appareil accepte toute clé ainsi signée et ne garde aucune clé
   vue (rattrapage signé après une restauration, décidé par le propriétaire). Or le signataire est le serveur
   lui-même : ce rattrapage annule S17 face à un serveur qui donnerait une clé propre à un compte pour relier
   émission et dépense. Décidé par le propriétaire le 15 décembre (choix A) : clé de l'annuaire épinglée
   (apps, coffre privé), clés vues gardées sur l'appareil, et une autre clé pour un jour déjà vu acceptée seulement
   avec une annonce de restauration signée par une clé gardée hors du serveur.
+  **Reporté** (décision 20 du lot du 16 décembre, tâche 9 retirée) : l'épingle seule ne coupe pas le lien par
+  l'heure, qui reste ; sans l'annonce de restauration, elle bloquerait aussi les comptes après une restauration du
+  serveur. Limite écrite au §11 de la conception (M2).
 - Plusieurs onglets ou appareils (onglets : [x] étape 2, un seul onglet tient la messagerie, état gardé ;
   appareils : plan B, KeyPackages par appareil) : chaque `inscrireAnnuaire` remplace les KeyPackages du serveur ; une demande faite
   sur le KeyPackage d'un autre onglet échoue à `rejoindre` ici. Atténué dès l'étape 1 : un Welcome refusé n'est
@@ -72,7 +77,9 @@ ou à l'étape indiquée :
   après l'entrée dans la conversation.
 - Clé de demandes statique : pas de confidentialité persistante des demandes (qui obtient un jour la graine
   d'identité ouvre toutes les demandes gardées). Correction : clé de demandes tournante, certifiée par l'`IK`.
-- KeyPackages ordinaires d'un compte « trouvable » vidés par n'importe qui : chaque recherche ou lecture de QR en
+- [x] (lot du 16 décembre, tâche 8 : `TestFicheSansKeyPackage`, KeyPackage pris contre 3 jetons de demande par
+  `POST /api/requests/{boîte}/key` au moment d'envoyer)
+  KeyPackages ordinaires d'un compte « trouvable » vidés par n'importe qui : chaque recherche ou lecture de QR en
   consomme un, même sans demande (30 + 20 par jour et par compte qui cherche) ; ensuite, celui de dernier recours
   est resservi. Correction : la recherche et le QR ne rendent plus de KeyPackage ; il est servi à part, contre un
   jeton de demande, au moment d'envoyer ; l'appareil republie sa réserve quand elle baisse.
@@ -89,7 +96,8 @@ ou à l'étape indiquée :
   d'appareil, une reprise prévue par la conception (pas une nouvelle demande).
 - Demandes croisées (chacun envoie avant d'avoir vu celle de l'autre) : deux groupes, l'un des deux côtés garde le
   mauvais. Correction : règle de départage (la demande de la plus petite `IK` gagne, l'autre est abandonnée).
-- Demande refusée : l'expéditeur, qui n'en sait rien, ne peut pas en renvoyer une dans la même page
+- [x] (lot du 16 décembre, tâche 3 : `demande_abandonnee_apres_30_jours`, demande sortante abandonnée après
+  29 jours) Demande refusée : l'expéditeur, qui n'en sait rien, ne peut pas en renvoyer une dans la même page
   (`deja_demande`) ; il le peut après un rechargement. Correction : conversation sortante abandonnée après un délai
   ou par « Annuler la demande ».
 
@@ -317,35 +325,80 @@ Fonctions retenues par le propriétaire (15 décembre 2026), aucune étape de pl
 Principe : aucune limite là où rien n'est consommé ; on garde seulement ce qui protège le disque, la vie privée
 ou les utilisateurs contre le spam.
 
-- Demandes de contact (et QR) : 50 par jour (au lieu de 20).
-- Recherche de pseudo : une recherche complète (toutes les lettres tapées pendant 2 minutes, suggestions
+[x] Toutes appliquées par le lot du 16 décembre (tâches 6, 8 et 12), avec les décisions du 16 au soir (plus de
+plafond par jour, garde de 7 jours) :
+
+- Demandes de contact (et QR) : 50 par jour (au lieu de 20). Tâche 8 : `TestJetonsParJour100Et150` (une demande
+  coûte 3 jetons de demande sur 150).
+- Recherche de pseudo (tâche 8 : `TestFenetreUnJetonPourTouteLaFrappe`, `fenetre_expiree_rouverte_sans_erreur`) :
+  une recherche complète (toutes les lettres tapées pendant 2 minutes, suggestions
   comprises) compte pour 1 ; 100 par jour (au lieu de 30 recherches).
 - Messages en attente pour un contact hors ligne : 16 Mo de texte par conversation gardés (photos et vocaux à
   part, par fichiers) ; jamais de message jeté en silence. Garde 30 jours d'un message non remis ; le minuteur
-  de la conversation compte à partir de la lecture.
-- Connexions de messagerie par adresse : 500 (au lieu de 8 : bureaux, écoles).
+  de la conversation compte à partir de la lecture. Remplacé le 16 décembre au soir : garde de 7 jours
+  (`TestPurge7Jours`), anti-spam de 60 messages par minute et par conversation (`TestAntiSpamParConversation`),
+  budget disque de la messagerie (`TestBudgetMessagerieRefuse`, `budget_atteint_reste_pas_encore_remis`) ;
+  tâches 6 et 12.
+- Connexions de messagerie par adresse : 500 (au lieu de 8 : bureaux, écoles). Tâche 7 :
+  `TestConnexionsAnonymes500Par64` (et 1 500 par /48).
 - Retirées : accusés de lecture (un accusé déjà connu est ignoré en mémoire), création de conversation par
   seconde (déjà payée par un jeton), appels par heure, vocaux de salon par heure (disque protégé par la limite
   globale), écritures de l'annuaire par heure.
 - Boîte effacée seulement si personne ne l'a ouverte depuis 13 mois (toute ouverture de l'app compte, pas
-  seulement un message) ; sinon une conversation gardée ne pourrait plus reprendre.
-- Ajout de passkeys : 5 par jour (au lieu de 10 par heure).
+  seulement un message) ; sinon une conversation gardée ne pourrait plus reprendre. Tâche 12 (`JoursBoite` 395).
+- Ajout de passkeys : 5 par jour (au lieu de 10 par heure). Tâche 12 : `TestAjoutPasskeyCinqParJour`, compté à
+  l'ajout réussi.
 - Échecs de connexion : limite gardée (20 par heure), avec un message clair sur la cause et un nouvel essai
-  possible tout de suite sous la limite.
+  possible tout de suite sous la limite. Tâche 12 : `echec_connexion_au_dela_dit_l_heure`.
 - Coffre : petit fichier chiffré (contacts, réglages, une clé par conversation), jamais de messages ni de
-  fichiers ; contenu et taille à revoir ensemble.
+  fichiers ; contenu et taille à revoir ensemble. **Reporté** au plan B (décision 33 du lot du 16 décembre).
 
 ## Messagerie étape 2 : restes de la revue finale (15 décembre 2026)
 
 À traiter avec le lot des audits du 15 décembre (docs/suivi/2026-12-15-audit-*.md) et des limites revues :
-- retour après `epoque_perdue` sans limite d'essais (audit bugs M2) ;
-- `epoque_perdue` : c'est le dernier appareil reconnecté qui reprend, pas le dernier ouvert ;
-- `recu` rejeté durablement : reconnexions en boucle hors du compteur d'échecs ;
-- refus `boite` ou `trame` : toute la boîte bloquée derrière le premier envoi ;
-- deux décisions de demandes entremêlées peuvent ramener des clés de KeyPackages élaguées (exposition pas pire qu'avant) ;
-- le serveur voit le nombre de trames d'un dépôt (1 pour un message, 2 à 16 pour un Commit) : ligne à ajouter au §11 ;
-- ligne à proposer au propriétaire pour docs/regles-projet.md (rapport de la tâche 11) ;
-- tests du site sous Node 22 en local, Node 26 dans la CI (audit bugs M3).
+Bilan : lot de corrections du 16 décembre (plan `docs/superpowers/plans/2026-12-16-lot-corrections-messagerie.md`).
+
+- [x] retour après `epoque_perdue` sans limite d'essais (audit bugs M2) : tâche 3, `retour_borne`,
+  `boite_inconnue_trois_fois_perdue` ;
+- `epoque_perdue` : c'est le dernier appareil reconnecté qui reprend, pas le dernier ouvert. **Reporté** au plan B
+  (décision 33 : un seul appareil par compte aujourd'hui, risque inchangé) ;
+- [x] `recu` rejeté durablement : reconnexions en boucle hors du compteur d'échecs : tâche 5,
+  `recu_rejete_trois_fois_suspend_la_boite_sans_boucle` ;
+- [x] refus `boite` ou `trame` : toute la boîte bloquée derrière le premier envoi : tâche 5,
+  `refus_d_un_envoi_ne_bloque_pas_les_suivants` ;
+- deux décisions de demandes entremêlées peuvent ramener des clés de KeyPackages élaguées (exposition pas pire
+  qu'avant). **Reporté** au plan B (décision 33, risque inchangé) ;
+- [x] le serveur voit le nombre de trames d'un dépôt (1 pour un message, 1 à 16 pour un Commit) : ligne écrite au §11
+  de la conception (tâche 17). Bourrage des Commits de groupe (audit B2) **reporté** au plan B (décision 33) ;
+- ligne à proposer au propriétaire pour docs/regles-projet.md (rapport de la tâche 11) : proposée de nouveau dans le
+  rapport de la tâche 17 (base `shhdrop-compte` : réglage du verrou d'ouverture), en attente du propriétaire ;
+- [x] tests du site sous Node 22 en local, Node 26 dans la CI (audit bugs M3) : tâche 1, Node 26.13.1 partout,
+  `npm test` refuse une autre version (`refuse_une_autre_version`).
+- [x] Découplage dans le temps (décision 21) : **retiré** (propriétaire, 16 décembre : aucun décalage) ; limite
+  écrite au §11.
+- Clé d'appareil partagée par le coffre (audit sécurité M1, décision 23) : **reportée** au changement de téléphone
+  (§3 point 4) : l'autre membre devrait savoir quelles clés d'appareil sont révoquées, ce qu'il ne peut lire nulle
+  part aujourd'hui ; une demi-mesure ne retirerait rien. Limite écrite au §11 et au §5 de la conception.
+- Écrans voués au retrait au lancement (décision 31) : **reportés** Partages vide (B10, page retirée au lancement),
+  Offres (B14, Plus et Pro retirés avec le paiement) et Accueil (B15 ; l'accueil a depuis été refait, tâche 18) :
+  le reste des salons, en ligne aujourd'hui, est corrigé (tâche 14).
+- [x] Verrou d'ouverture à la place de l'effacement après 60 min : tâche 13,
+  `verrou_horloge_monotone_figee_utilise_l_heure_murale`, `reglage_absent_actif_5_min`, `TestReauthExigeUV`.
+- [x] Description d'un salon absente : 204 au lieu de 404 : tâche 14, `TestDescriptionAbsente204`. Passage en
+  production noté dans `docs/suivi/avant-production.md` (ancien client en cache).
+- [x] Lien d'invitation d'un salon gardé chiffré dans l'onglet : tâche 14, « garde l'invitation chiffrée (jamais en
+  clair), la relit après un rechargement, l'oublie » (`web/src/salon`).
+- [x] Boîte de demandes relevée par curseur : tâche 11, `TestReleverCurseur`.
+- [x] Trou pendant le rattrapage, acquittement borné, époque lue dans le point : tâche 4, `TestTrouPendantRattrapage`,
+  `TestAcquitterAuDelaDuDernier`, `TestPointEpoqueTropGrande`.
+- [x] Inscription (décision du propriétaire, 16 décembre : « le nombre de rechargements ne doit pas être limité ») : la
+  préparation n'est comptée dans aucune limite ; seule reste la limite de 10 comptes par jour (et par /64, 30 par
+  /48), comptée à la création. Tâche 15 : `TestInscriptionDebutSansLimite` (commit `853e5d6`).
+- [x] **Corrigé (tâche 2)** : écart à la décision du 16 décembre ci-dessous, `clair_efface_a_l_echeance_1_h`,
+  `des_lu_quitte_la_boite_d_envoi_a_l_accuse`.
+- Fichiers de la messagerie (décision 32) : aucun transport de fichier n'existe encore ; **exigence de l'étape 5** :
+  test `fichier_efface_a_la_fin_du_minuteur` (un fichier pas encore relevé est effacé du serveur à la demande de
+  l'expéditeur à la fin du minuteur, et au plus tard 24 h après le dépôt).
 - **À corriger avant toute mise en ligne (écart à la décision du 16 décembre)** : l'état de l'appareil garde en
   clair les messages déjà remis de l'époque courante (`recents`, pour les renvoyer après un retour de l'autre) et
   la boîte d'envoi garde le clair d'un message pas encore remis ; ces copies peuvent survivre au minuteur (par
@@ -359,7 +412,8 @@ ou les utilisateurs contre le spam.
 
 - **Messages, volume** : plus de plafond par jour (le 256 Mio par /64 et 768 Mio par /48 posé par la tâche 6 est
   retiré) ; seulement un anti-spam : **60 messages par minute et par conversation**, au-delà l'envoi attend quelques
-  secondes. Le budget disque global de la messagerie (20 % de `SHH_STORAGE_MAX`) reste. À faire : tâche 12 du lot.
+  secondes. Le budget disque global de la messagerie (20 % de `SHH_STORAGE_MAX`) reste. [x] Fait : tâche 12
+  (`TestAntiSpamParConversation`).
 - **Fichiers de la messagerie** (photos, vocaux, vidéos, documents) :
   - **5 Go en attente au plus par compte, en même temps**, en un ou plusieurs fichiers (un fichier de 5 Go ou
     plusieurs qui font 5 Go en tout) ; pour en envoyer d'autres, attendre que la place se libère ;
@@ -380,7 +434,7 @@ ou les utilisateurs contre le spam.
   les capacités pour 30 jours). Un message ne vit donc jamais plus de 7 jours. Conséquence proposée par Claude : la
   garde des messages non relevés sur le serveur passe de 30 à **7 jours** (au-delà, le message est échu de toute
   façon). Les codes du format restent les mêmes (1 Dès lu, 3 1 h, 4 1 j, 5 7 j) ; 2 et 6 sont refusés à l'envoi.
-  À faire : tâche 12 du lot (serveur et site), conception §8 en tâche 17.
+  [x] Fait : tâche 12 (`minuteur_2_et_6_refuses_a_l_envoi`, `TestPurge7Jours`), conception §8 (tâche 17).
 - **Vidéos et documents envoyés dans une conversation** : règle à part, **effacés tout de suite une fois vus ou
   téléchargés**, du chat, du stockage chiffré du téléphone et du serveur, même si le minuteur de la conversation est
   de 7 jours. Choix de Claude, à confirmer : les **photos et les vocaux** suivent le minuteur de la conversation ;

@@ -34,6 +34,10 @@ Rien n'a été rejoué sur le serveur depuis le renommage des adresses en anglai
   - créer un salon, y entrer depuis l'autre appareil, messages, photo, vocal ; 3 mots de passe faux depuis un troisième réseau (blocage de 24 h de cette connexion seulement) ;
   - couper le réseau pendant un envoi, le remettre (reprise) ; fermer puis rouvrir l'onglet d'un salon (retour sans mot de passe).
 - [ ] Redémarrer la machine (README §5) : partages, salons et sessions retrouvés.
+- [ ] Première installation qui suit le lot de corrections du 16 décembre (tâche 14, décision 34 : description d'un
+  salon absente → 204 au lieu de 404) : une page de salon ouverte avant l'installation (ancien script en cache) prend
+  ce 204 pour une erreur et ne peut plus créer la description du salon jusqu'au rechargement de la page. Rien de
+  perdu ; recharger la page suffit. À vérifier sur un salon ouvert pendant l'installation en préproduction.
 
 ## 4. Textes légaux (propriétaire, juriste)
 

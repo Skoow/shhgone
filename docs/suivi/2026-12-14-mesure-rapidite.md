@@ -628,3 +628,27 @@ précédent) puis après.
 
 Plus gros restes : la coque commune (`AppShell`, 93 Ko gzip, barre du haut, pied de page, ambiance, partagée avec les pages
 d'information) et les deux polices (138 Ko). Le script propre à l'accueil pèse 4,9 Ko gzip. Aucun fichier `.wasm` demandé.
+
+## 25. Lot de corrections du 16 décembre : bilan (tâche 17, 17 décembre)
+
+Chaque route ou opération du lot nouvelle ou changée a son banc, mesuré avant et après dans le même conteneur :
+
+| Tâche | Ce qui change | Où |
+|---|---|---|
+| 3 | `LirePoint` distingue « pas de point » | §18 |
+| 4 | trou pendant le rattrapage, acquittement borné, époque lue dans le point | §19 |
+| 6 | budget disque des boîtes, purge par lots | §20 |
+| 7 | création et point par le WebSocket anonyme | §21 |
+| 8 | fenêtre de recherche, fiche sans KeyPackage | §22 |
+| 11 | relève des demandes par curseur | §23 |
+| 12 | limites revues (acquittement connu, anti-spam par boîte, limites par heure retirées) | §24 |
+| 14 | description d'un salon absente : 204 | §24, « Description d'un salon absente » |
+| 15 | préparation de l'inscription sans limite | §24, « Inscription » |
+| 19 | note dans la file des comptes supprimés (+0,4 ms, `fsync`, accepté) | §24, « Suppression du compte » |
+| 18 | accueil sur sa propre entrée (`/` : 478,7 → 292,6 Ko gzip) | §24, « Page d'accueil » |
+
+Sans banc, rien de neuf côté serveur : tâches 1 (Node 26), 2 (copies en clair effacées, site), 5 (transport du site),
+13 (verrou d'ouverture : site seulement, la confirmation `reauth` existante sert telle quelle, un test la
+vérifie), 16 (écrans du compte), 17 (documents). Tâches 9 et 10 retirées par le tri du 16 décembre : rien à
+mesurer. Aucune route n'a été jugée lente ; seule la suppression du compte prend un peu plus de temps, pour une raison
+écrite plus haut.

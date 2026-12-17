@@ -3,6 +3,11 @@
 Décisions du propriétaire du 9 décembre : « prends les meilleures décisions, cale-toi au mieux sur
 l'interface de WhatsApp ». On reprend la disposition et les usages de WhatsApp. On ne reprend jamais
 son logo ni ses couleurs (décision n° 4 du 9 décembre) : les couleurs restent celles de Shhdrop.
+> **Note du 17 décembre 2026** : la « fenêtre glissante de 60 min » et « liste fermée après 60 min » citées
+> ci-dessous sont remplacées le 16 décembre par le verrou d'ouverture (décision du propriétaire ; conception du
+> compte par passkey §5.8) : la liste ne se ferme plus d'elle-même, l'app se verrouille ; l'heure du serveur ne sert
+> plus à la passkey.
+
 Les décisions marquées « décision de l'assistant » ont été prises sur délégation du propriétaire et
 peuvent être revues.
 
