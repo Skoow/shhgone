@@ -367,9 +367,10 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   const verrouille = verrouillee();
   if (garde && !verrouille && s && (await reprendreParLeRetour(s, garde))) return;
   if (!s) return;
-  // Retour gardé mais liste fermée dans cette page (onglet rechargé avant la confirmation), ou
-  // verrou posé : la confirmation par passkey est proposée avant le mot de passe (décision du 6 décembre).
-  const ferme = verrouille ? garde !== null : await retourFermePour(invitation).catch(() => false);
+  // Retour gardé mais liste fermée dans cette page (onglet rechargé avant la confirmation, ou
+  // appareil sans clé de la liste, verrou posé ou non), ou verrou posé : la confirmation par
+  // passkey est proposée avant le mot de passe (décision du 6 décembre).
+  const ferme = (verrouille && garde !== null) || (await retourFermePour(invitation).catch(() => false));
   if (!s) return;
   const acces = eng.cleAcces(kLien);
   try {

@@ -124,8 +124,13 @@ test("Discussions : clé de la liste gardée, verrou d'ouverture, carte « Confi
   await aller(page, "/account");
   await page.locator('[data-onglet="sec-passkeys"]').click();
   const inter = page.locator("[data-verrou-reglage]").getByRole("switch", { name: "Verrouiller l'app" });
+  // L'interrupteur bascule tout de suite ; le réglage est écrit après la passkey (coffre de profil).
+  const ecrit = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/api/account/vault/profile");
   await inter.click();
   await expect(inter).toHaveAttribute("aria-checked", "false", { timeout: 30_000 });
+  expect((await ecrit).ok()).toBe(true);
+  // Puis la cérémonie suivante est rechargée (reauth/begin après la passkey) : rien ne part plus après.
+  await expect.poll(() => reauth()[reauth().length - 1] ?? "").toMatch(/^POST \/api\/account\/reauth\/begin/);
   requetes.length = 0;
   await page.goto(shh.origin + "/rooms");
   await expect(salon).toBeVisible({ timeout: 30_000 });

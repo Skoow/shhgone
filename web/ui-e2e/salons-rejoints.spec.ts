@@ -226,13 +226,18 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     await expect(pageB.getByRole("button", { name: /^(Renommer|Nommer) le salon$/ })).toHaveCount(0);
 
     // --- L'admin renomme : vu par le membre déjà présent ------------------------------------------
-    await page.getByRole("button", { name: "Renommer la discussion", exact: true }).click();
+    // Renommer : dans les Paramètres de la discussion (lot 4, 12 décembre : plus de crayon dans l'en-tête).
+    await expect(page.locator("[data-salon] .tete [data-salon-renommer]")).toHaveCount(0);
+    await page.locator("[data-salon-options]").click();
+    await page.locator("[data-opt-params]").click();
+    await page.locator("#salon-params").getByRole("button", { name: "Renommer la discussion", exact: true }).click();
     const saisieNom = page.getByLabel("Nom de la discussion", { exact: true });
     await saisieNom.fill("");
     await page.getByRole("button", { name: "Enregistrer le nom", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Le nom ne peut pas être vide" })).toBeVisible();
     await saisieNom.fill(`  ${nom2}‮ `);
     await page.getByRole("button", { name: "Enregistrer le nom", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(nomSalon(page)).toHaveText(nom2, { timeout: 30_000 });
     await expect(nomSalon(pageB)).toHaveText(nom2, { timeout: 30_000 });
     await photo(page, "renomme-pc");
@@ -329,6 +334,8 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     await ouvrirDeconnexion(pageB);
     await pageB.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
     await expect(pageB.locator("[data-compte-sortie]")).toHaveCount(0);
+    // Déconnecté depuis la page Compte : la page de connexion (l'écran glisse sur téléphone).
+    await expect(pageB).toHaveURL(/\/account\/sign-in$/);
     await allerSansRecharger(pageB, "/rooms");
     await expect(pageB.locator("[data-rooms-signin]")).toBeVisible();
     await expect(cartes(pageB)).toHaveCount(0);

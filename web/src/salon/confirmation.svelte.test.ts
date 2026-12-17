@@ -446,6 +446,25 @@ describe("liste de Salons : clé gardée sur l'appareil", () => {
     expect(C.confirmation.statut).toBe("ouverte");
   });
 
+  it("deverrouiller_enveloppe : K_L posée à la connexion, sans enveloppe ; « Déverrouiller » avec PRF l'enveloppe ; clé gardée perdue : la passkey rouvre la même liste, sans le coffre", async () => {
+    compteOuvert = false;
+    await monterGarde();
+    await rejoindre();
+    ouverture(false);
+    await C.reouvertureTerminee();
+    expect(C.confirmation.statut).toBe("ouverte");
+    expect(await C.confirmer()).toBe("ok");
+    expect(((await P.lireReglage("salons-cle")) as { prf?: { id: string } }).prf?.id).toBe("BwcH");
+    expect(vues.every((s) => s.every((x) => x === 0))).toBe(true);
+    const { effacerListe } = await import("../account/persist");
+    await effacerListe(compteIdb);
+    coffre.clear();
+    await rechargerGarde();
+    expect(C.confirmation.statut).toBe("fermee");
+    expect(await C.confirmer()).toBe("ok");
+    expect(await retourDe()).toEqual(RETOUR);
+  });
+
   it("« Se déconnecter » : la base du compte (clé gardée comprise) part, plus rien ne se rouvre", async () => {
     await monterGarde();
     await C.confirmer();

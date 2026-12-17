@@ -249,13 +249,34 @@ export async function confirmer(): Promise<Resultat> {
   }
   confirmation.prete = false;
   try {
-    const res = cleListe() ? "ok" : await ouvrirListe(e, r.credId, r.prf);
+    const res = cleListe() ? await envelopperGardee(e, r.credId, r.prf) : await ouvrirListe(e, r.credId, r.prf);
     if (res === "ok") verrouOuverture?.lever();
     return res;
   } finally {
     r.prf?.fill(0);
     confirmation.enCours = false;
   }
+}
+
+/**
+ * Liste déjà ouverte (« Déverrouiller ») : K_L posée à la connexion n'a pas d'enveloppe PRF ; la
+ * K_L gardée est enveloppée par cette passkey, pour la rouvrir si la clé gardée se perd.
+ */
+async function envelopperGardee(e: EtatCle, credId: Bytes, prf: Bytes | null): Promise<"ok"> {
+  if (!prf || e.prf) return "ok";
+  const brut = await Promise.resolve()
+    .then(() => deps.garde.rouvrir())
+    .catch(() => null);
+  if (!brut) return "ok";
+  try {
+    const suivant = await envelopperPrf(e, credId, brut, prf, deps.derivation);
+    if (await ecrireReglage(REGLAGE_CLE_SALONS, suivant)) etat = suivant;
+  } catch {
+    // Au mieux : sans enveloppe, une clé gardée perdue donne une K_L neuve refaite depuis le coffre.
+  } finally {
+    brut.fill(0);
+  }
+  return "ok";
 }
 
 async function ouvrirListe(e: EtatCle, credId: Bytes, prf: Bytes | null): Promise<Resultat> {
