@@ -119,6 +119,11 @@ export function offreChoisie(search: string): Achat | null {
 export function avecSuite(chemin: string, s: Suite | null): string {
   return s === null ? chemin : `${chemin}?next=${s === "salon" ? "room" : s === "offres" ? "pricing" : s}`;
 }
+/**
+ * Écran d'arrivée après la connexion ou l'inscription (décision du propriétaire, 17 décembre) : les
+ * Discussions, sinon la page d'envoi ; jamais l'accueil, page à part qui rechargerait et poserait le verrou.
+ */
+export const arrivee = (salons: boolean = __SALONS__): string => (salons ? "/rooms" : "/send");
 /** Où « Continuer » mène après la connexion : le salon à créer, l'offre choisie, sinon `defaut`. */
 export function apresConnexion(s: Suite | null, defaut: string, salons: boolean = __SALONS__): string {
   if (s === "salon") return salons ? "/room/new" : defaut;

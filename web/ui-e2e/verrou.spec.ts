@@ -69,6 +69,8 @@ for (const a of APPAREILS) {
       // --- Inscription : la passkey vient de servir, rien n'est redemandé (M4) --------------------
       await inscrireVite(page, shh.origin, a.mobile);
       await quitterCompteCree(page);
+      // Arrivée sur les Discussions (décision du propriétaire du 17 décembre), sans rechargement.
+      await expect(page).toHaveURL(shh.origin + "/rooms");
       requetes.length = 0;
       await aller(page, "/rooms");
       await expect(page.locator("[data-shares-page=salon] [data-shares-empty], [data-shares-page=salon] [data-share-card]").first()).toBeVisible({ timeout: 30_000 });

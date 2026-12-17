@@ -21,7 +21,7 @@
   // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
   import { tick, untrack } from "svelte";
   import { account, annulerCle, cleRequise, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter, type Parcours, type ParcoursRetenu, type Preuve } from "../../account/session.svelte";
-  import { apresConnexion, avecSuite, followLink, href, navigate, pagePrecedente, suite } from "../../app/router.svelte";
+  import { apresConnexion, arrivee, avecSuite, followLink, href, navigate, pagePrecedente, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Banner from "../../ui/Banner.svelte";
@@ -49,12 +49,11 @@
 
   let vue = $state<"form" | "cle" | "connecte">("form");
   /**
-   * Après la connexion (4 décembre) : la page d'où l'on venait, sinon la page d'envoi (l'accueil,
-   * page à part, rechargerait et poserait le verrou), ou la suite demandée : salon à créer, offre
-   * à acheter. « Se connecter » remplacé dans l'historique : le
-   * Retour ne ramène pas sur une connexion déjà faite.
+   * Après la connexion (4 décembre) : la page d'où l'on venait, sinon les Discussions (arrivee()),
+   * ou la suite demandée : salon à créer, offre à acheter. « Se connecter » remplacé dans
+   * l'historique : le Retour ne ramène pas sur une connexion déjà faite.
    */
-  const destination = () => apresConnexion(apres, pagePrecedente() ?? "/send");
+  const destination = () => apresConnexion(apres, pagePrecedente() ?? arrivee());
   /** Coche et « Connexion réussie » le temps de les lire (1,5 s), puis la page d'avant. */
   const REUSSITE_MS = 1500;
   let minuteur: ReturnType<typeof setTimeout> | undefined;

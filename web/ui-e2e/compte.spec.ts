@@ -398,9 +398,9 @@ test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans c
   // Session gardée (D42-65) : rouverte au rechargement, la clé locale ouvre les données, sans clé de récupération.
   await page.reload();
   await page.goto(shh.origin + "/account/sign-in");
-  // Déjà connecté (4 décembre) : « Se connecter » mène tout de suite ailleurs (rien avant : la page
-  // d'envoi, écran de l'app ; l'accueil, page à part, rechargerait et poserait le verrou).
-  await expect(page).toHaveURL(shh.origin + "/send", { timeout: 30_000 });
+  // Déjà connecté (4 décembre) : « Se connecter » mène tout de suite ailleurs (rien avant : les
+  // Discussions, décision du propriétaire du 17 décembre).
+  await expect(page).toHaveURL(shh.origin + "/rooms", { timeout: 30_000 });
   await parametres(page, shh.origin);
   await deverrouiller(page);
   await ouvrirDeconnexion(page);

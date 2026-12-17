@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { apresConnexion, avecSuite, href, match, moveToLinkPage, navigate, offreChoisie, otherEntry, router, setEntry, shownPath, suite } from "./router.svelte";
+import { apresConnexion, arrivee, avecSuite, href, match, moveToLinkPage, navigate, offreChoisie, otherEntry, router, setEntry, shownPath, suite } from "./router.svelte";
 
 const KEY = "A".repeat(42) + "Q"; // 43 caractères base64url (forme seulement)
 
@@ -121,6 +121,8 @@ describe("pages du compte", () => {
     expect(apresConnexion("salon", "/", true)).toBe("/room/new");
     expect(apresConnexion("salon", "/", false)).toBe("/");
     expect(apresConnexion(null, "/")).toBe("/");
+    expect(arrivee(true)).toBe("/rooms");
+    expect(arrivee(false)).toBe("/send");
     // COMPTE-21 (6 décembre) : « ?next=pricing » ramène à la page Offres.
     expect(suite("?next=pricing")).toBe("offres");
     expect(avecSuite("/account/sign-in", "offres")).toBe("/account/sign-in?next=pricing");

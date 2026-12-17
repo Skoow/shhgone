@@ -215,18 +215,18 @@ describe("inscription par passkey", () => {
     expect(texte()).toContain("Compte créé.");
     expect(texte()).not.toMatch(/Rester connecté|sur cette page seulement/);
     // Écran final (D42-65) : sans barre d'étapes, centré ; connecté sur cet appareil ;
-    // « Continuer » mène à la page d'envoi.
+    // « Continuer » mène aux Discussions (sans salons, comme ici : la page d'envoi).
     expect(document.querySelector("[data-etapes]")).toBeNull();
     expect(document.querySelector("[data-fin-inscription]")).not.toBeNull();
     expect(document.querySelector("[data-session-note]")!.textContent).toBe("Vous êtes connecté sur cet appareil.");
-    // « Continuer » : la page d'envoi (apresConnexion(null, "/send"), router.test.ts) ; boutons de la carte de message commune (.act).
+    // « Continuer » : arrivee(), router.test.ts ; boutons de la carte de message commune (.act).
     expect(document.querySelector("[data-fin-inscription] .act")!.textContent).toContain("Continuer");
   });
 
   // Demande du propriétaire (8 décembre) : « Compte créé » part seul après 2 s vers la même suite
-  // que « Continuer » (ici la page d'envoi, écran de l'application : l'accueil rechargerait la page
-  // et poserait le verrou juste après la passkey), sauf geste attendu ou note à lire.
-  it("« Compte créé » : départ seul après 2 s vers la page d'envoi", async () => {
+  // que « Continuer » (les Discussions, décision du 17 décembre ; ici, sans salons, la page d'envoi),
+  // sauf geste attendu ou note à lire.
+  it("« Compte créé » : départ seul après 2 s vers l'écran d'arrivée", async () => {
     await jusquALaCle();
     await noterCle();
     saisir(LG, "CD34");
