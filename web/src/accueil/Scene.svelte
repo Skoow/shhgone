@@ -105,6 +105,9 @@
 </div>
 
 <style>
+  .scene > :global(.seg) {
+    white-space: nowrap;
+  }
   .scene {
     display: grid;
     justify-items: center;

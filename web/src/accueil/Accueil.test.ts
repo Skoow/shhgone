@@ -50,10 +50,11 @@ describe("accueil", () => {
       for (const [k, v] of Object.entries(d)) if (k.startsWith("accueil.")) expect(v, k).not.toMatch(CONCURRENTS);
     });
 
-  it("liens : la page d'envoi, la vérification, et le dépôt du code (seul lien sortant)", () => {
+  it("liens : la page d'envoi, les limites (page Sécurité), la vérification, et le dépôt du code (seul lien sortant)", () => {
     show();
     const liens = [...document.querySelectorAll("a")].map((a) => a.getAttribute("href"));
     expect(liens).toContain("/send");
+    expect(document.querySelector("[data-limites]")!.getAttribute("href")).toBe("/security");
     expect(liens).toContain("/verify");
     expect(liens.filter((h) => /^https?:/.test(h!))).toEqual([SOURCE_URL]);
   });
@@ -68,6 +69,16 @@ describe("accueil", () => {
     for (const n of scene.querySelectorAll(".plain")) expect(n.getAttribute("aria-hidden")).toBe("true");
     for (const n of scene.querySelectorAll(".sealed")) expect(n.getAttribute("aria-hidden")).toBe("false");
   });
+
+  // Revue du 17 décembre : seuls les messages ont une taille unique ; pièces et vocaux vont par paliers,
+  // et le menu vaut aussi pour les partages.
+  for (const [lang, d] of [["fr", fr], ["en", en]] as const)
+    it(`${lang} : taille des blocs dite sans exagérer, membres anonymes, traces d'incident jusqu'à la procédure`, () => {
+      expect(d["nav.sec.server.d"]).not.toMatch(/même taille|same size|taille fixe|fixed-size/iu);
+      expect(d["accueil.serveur.p"]).toMatch(lang === "fr" ? /paliers/u : /steps/u);
+      expect(d["accueil.scene.membres"]).toMatch(lang === "fr" ? /anonymes/u : /anonymous/u);
+      expect(d["accueil.serveur.i"]).toMatch(lang === "fr" ? /plainte/u : /complaint/u);
+    });
 
   it("minuteurs : ceux que la messagerie propose à l'envoi, aucun réglage « jamais »", () => {
     expect([...MINUTEURS]).toEqual([...MINUTEURS_ENVOI]);

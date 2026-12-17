@@ -67,58 +67,60 @@
 {/snippet}
 
 <div class="accueil" data-accueil>
-  <div class="col" {@attach suivre}>
-    <section class="hero" data-etat="chat" aria-labelledby="accueil-h1">
-      <h1 id="accueil-h1">{t("accueil.h1")}</h1>
-      <p class="lede" data-lede>{t("accueil.lede")}</p>
-      <div class="actions">
-        <Button onpress={voirServeur} aria-pressed={vue === "serveur"} data-voir-serveur>{t("accueil.voir")}</Button>
-        <p class="apps">{t("accueil.apps")} <span class="bientot">{t("foot.soon")}</span>{@render info(t("accueil.apps.i"))}</p>
-      </div>
-    </section>
+  <div class="duo">
+    <div class="col" {@attach suivre}>
+      <section class="hero" data-etat="chat" aria-labelledby="accueil-h1">
+        <h1 id="accueil-h1">{t("accueil.h1")}</h1>
+        <p class="lede" data-lede>{t("accueil.lede")}</p>
+        <div class="actions">
+          <Button onpress={voirServeur} aria-pressed={vue === "serveur"} data-voir-serveur>{t("accueil.voir")}</Button>
+          <p class="apps">{t("accueil.apps")} <span class="bientot">{t("foot.soon")}</span>{@render info(t("accueil.apps.i"))}</p>
+        </div>
+      </section>
 
-    <section id="pseudo" class="chap" data-etat="demande" aria-labelledby="accueil-pseudo">
-      <h2 class="rv" id="accueil-pseudo" tabindex="-1">{t("accueil.pseudo.h")}</h2>
-      <p>{t("accueil.pseudo.p")}</p>
-      <ul class="facons">
-        <li><strong>{t("accueil.pseudo.par")}</strong>{t("accueil.pseudo.par.d")}</li>
-        <li><strong>{t("accueil.pseudo.qr")}</strong>{t("accueil.pseudo.qr.d")}</li>
-      </ul>
-      <p>{t("accueil.pseudo.inconnu")}{@render info(t("accueil.pseudo.i"))}</p>
-      {@render copie("demande")}
-    </section>
+      <section id="pseudo" class="chap" data-etat="demande" aria-labelledby="accueil-pseudo">
+        <h2 class="rv" id="accueil-pseudo" tabindex="-1">{t("accueil.pseudo.h")}</h2>
+        <p>{t("accueil.pseudo.p")}</p>
+        <ul class="facons">
+          <li><strong>{t("accueil.pseudo.par")}</strong>{t("accueil.pseudo.par.d")}</li>
+          <li><strong>{t("accueil.pseudo.qr")}</strong>{t("accueil.pseudo.qr.d")}</li>
+        </ul>
+        <p>{t("accueil.pseudo.inconnu")}{@render info(t("accueil.pseudo.i"))}</p>
+        {@render copie("demande")}
+      </section>
 
-    <section id="minuteur" class="chap" data-etat="minuteur" aria-labelledby="accueil-fin">
-      <h2 class="rv" id="accueil-fin" tabindex="-1">{t("accueil.fin.h")}</h2>
-      <p>{t("accueil.fin.p")}{@render info(t("accueil.fin.i"))}</p>
-      {@render copie("minuteur")}
-    </section>
+      <section id="minuteur" class="chap" data-etat="minuteur" aria-labelledby="accueil-fin">
+        <h2 class="rv" id="accueil-fin" tabindex="-1">{t("accueil.fin.h")}</h2>
+        <p>{t("accueil.fin.p")}{@render info(t("accueil.fin.i"))}</p>
+        {@render copie("minuteur")}
+      </section>
 
-    <section id="serveur" class="chap" data-etat="serveur" aria-labelledby="accueil-serveur">
-      <h2 class="rv" id="accueil-serveur" tabindex="-1">{t("accueil.serveur.h")}</h2>
-      <p>{t("accueil.serveur.p")}</p>
-      <table class="voit rv">
-        <thead><tr><th scope="col">{t("accueil.serveur.voit")}</th><th scope="col">{t("accueil.serveur.voitPas")}</th></tr></thead>
-        <tbody>
-          <tr><td>{t("accueil.serveur.l1")}</td><td>{t("accueil.serveur.l1.pas")}</td></tr>
-          <tr><td>{t("accueil.serveur.l2")}</td><td>{t("accueil.serveur.l2.pas")}</td></tr>
-        </tbody>
-      </table>
-      <p class="note">{t("accueil.serveur.limites")}{@render info(t("accueil.serveur.i"))}</p>
-      {@render copie("serveur")}
-    </section>
+      <section id="serveur" class="chap" data-etat="serveur" aria-labelledby="accueil-serveur">
+        <h2 class="rv" id="accueil-serveur" tabindex="-1">{t("accueil.serveur.h")}</h2>
+        <p>{t("accueil.serveur.p")}</p>
+        <table class="voit rv">
+          <thead><tr><th scope="col">{t("accueil.serveur.voit")}</th><th scope="col">{t("accueil.serveur.voitPas")}</th></tr></thead>
+          <tbody>
+            <tr><td>{t("accueil.serveur.l1")}</td><td>{t("accueil.serveur.l1.pas")}</td></tr>
+            <tr><td>{t("accueil.serveur.l2")}</td><td>{t("accueil.serveur.l2.pas")}</td></tr>
+          </tbody>
+        </table>
+        <p class="note">{t("accueil.serveur.limites")} <a class="lien" href={href("/security")} onclick={(e) => followLink(e, "/security")} data-limites>{t("accueil.serveur.limites.lien")}</a>.{@render info(t("accueil.serveur.i"))}</p>
+        {@render copie("serveur")}
+      </section>
 
-    <section id="fichiers" class="chap" data-etat="joindre" aria-labelledby="accueil-fichiers">
-      <h2 class="rv" id="accueil-fichiers" tabindex="-1">{t("accueil.fichiers.h")}</h2>
-      <p>{t("accueil.fichiers.p")}</p>
-      <p>{t("accueil.fichiers.lien")}</p>
-      <p><a class="lien" href={href("/send")} onclick={(e) => followLink(e, "/send")} data-envoyer>{t("accueil.fichiers.envoyer")}</a></p>
-      {@render copie("joindre")}
-    </section>
-  </div>
+      <section id="fichiers" class="chap" data-etat="joindre" aria-labelledby="accueil-fichiers">
+        <h2 class="rv" id="accueil-fichiers" tabindex="-1">{t("accueil.fichiers.h")}</h2>
+        <p>{t("accueil.fichiers.p")}</p>
+        <p>{t("accueil.fichiers.lien")}</p>
+        <p><a class="lien" href={href("/send")} onclick={(e) => followLink(e, "/send")} data-envoyer>{t("accueil.fichiers.envoyer")}</a></p>
+        {@render copie("joindre")}
+      </section>
+    </div>
 
-  <div class="stage" bind:this={scene}>
-    <Scene {etat} bind:vue bind:minuteur />
+    <div class="stage" bind:this={scene}>
+      <Scene {etat} bind:vue bind:minuteur />
+    </div>
   </div>
 
   <section id="verifier" class="bande preuves" aria-labelledby="accueil-verifier">
@@ -142,7 +144,11 @@
 </div>
 
 <style>
+  /* La scène collée ne vit que dans .duo : elle s'arrête avant les bandes du bas. */
   .accueil {
+    display: grid;
+  }
+  .duo {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--sp-3);
@@ -266,7 +272,6 @@
     align-content: center;
   }
   .bande {
-    grid-column: 1 / -1;
     margin-block-start: var(--sp-8);
   }
   .preuves {
@@ -324,10 +329,7 @@
 
   /* Téléphone : sa propre composition, pas de moitié fixe. */
   @media (max-width: 899px) {
-    .accueil {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0;
-    }
+    .duo,
     .col {
       display: contents;
     }

@@ -92,6 +92,18 @@ test.describe("ordinateur", () => {
     await expect(scene(page).locator('[data-feuille="minuteur"] label')).toHaveText(["Dès lu", "1 h", "1 jour", "7 jours"]);
   });
 
+  test("au défilement jusqu'aux bandes du bas, la scène ne recouvre jamais « Ne nous croyez pas sur parole »", async ({ page, shh }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(shh.origin + "/");
+    const dl = page.locator("#verifier dl");
+    for (const block of ["end", "center", "start"] as const) {
+      await dl.evaluate((e, b) => e.scrollIntoView({ block: b }), block);
+      const [a, b] = await Promise.all([scene(page).boundingBox(), dl.boundingBox()]);
+      const croise = a!.x < b!.x + b!.width && b!.x < a!.x + a!.width && a!.y < b!.y + b!.height && b!.y < a!.y + a!.height;
+      expect(croise, block).toBe(false);
+    }
+  });
+
   test("menus : Sécurité › Ce que voit le serveur et Vérifier par vous-même descendent à leur section ; depuis une autre page aussi", async ({ page, shh }) => {
     await page.goto(shh.origin + "/");
     const sec = page.getByRole("button", { name: "Sécurité" });
