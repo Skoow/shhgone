@@ -37,6 +37,8 @@ async function addTextFile(page: Page, body: string, name = "note") {
   await browse(page, [{ name: `${name}.txt`, mimeType: "text/plain", buffer: Buffer.from(body, "utf8") }]);
 }
 const rows = (page: Page) => page.locator("[data-row]");
+/** Jauge de capacité : en tête (téléphone) ou dans la barre d'outils sous « Créer sur place » (ordinateur, 12 décembre). */
+const jauge = (page: Page) => page.locator(".top .capg, [data-outils] .og").filter({ visible: true });
 const names = (page: Page) => page.locator("[data-row] .nm").allTextContents();
 const settle = (page: Page) =>
   page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
@@ -75,8 +77,10 @@ const longParagraphs = (scope: Locator) =>
       // 12 h, ou plus tôt si vous le supprimez. », campagne d'essais du 6 décembre, TEXTES-13).
       .filter((e) => (e as HTMLElement).offsetParent !== null && !e.closest(".sr-only, .cnote, [data-protect], .summary") && e.textContent!.trim() !== "")
       .filter((e) => {
-        const lh = parseFloat(getComputedStyle(e).lineHeight) || 20;
-        return e.getBoundingClientRect().height > lh * 2 + 4;
+        // Hauteur du texte seul : le bloc d'information (« i », .info-note) a des marges intérieures.
+        const cs = getComputedStyle(e);
+        const lh = parseFloat(cs.lineHeight) || 20;
+        return e.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) > lh * 2 + 4;
       })
       .map((e) => e.textContent!.trim()),
   );
@@ -110,10 +114,10 @@ test.describe("fr-FR", () => {
 
     // Capacité en tête, à côté de « Votre envoi ».
     // Le nombre d'éléments n'apparaît qu'à l'approche de la limite.
-    await expect(page.locator(".top .ht")).toHaveText(/^[\d,]+\s(?:Ko|Mo) \/ 2\sGo$/);
+    await expect(jauge(page).locator(".ht")).toHaveText(/^[\d,]+\s(?:Ko|Mo) \/ 2\sGo$/);
     // Loin de la limite (10 sur 200) : pas de compteur d'éléments.
     await expect(page.getByRole("meter", { name: "Nombre d'éléments" })).toHaveCount(0);
-    expect(await page.locator(".top .gh").evaluate((e) => getComputedStyle(e).fontVariantNumeric)).toContain("tabular-nums");
+    expect(await jauge(page).locator(".gh").evaluate((e) => getComputedStyle(e).fontVariantNumeric)).toContain("tabular-nums");
     expect(await page.locator(".group h3").allTextContents()).toEqual(["Photos", "Vidéos", "Documents", "Archives"]);
     // Fichier texte : son nom et « Texte · taille » seulement, jamais le contenu.
     const note = rows(page).filter({ has: page.locator('.nm[title="Code de la porte.txt"]') });
@@ -141,7 +145,12 @@ test.describe("fr-FR", () => {
     const clear = page.getByRole("button", { name: "Tout supprimer" });
     await expect(clear.locator("svg")).toHaveCount(1);
     expect((await clear.boundingBox())!.width).toBeLessThanOrEqual(44);
-    expect((await clear.boundingBox())!.y).toBeLessThan((await page.locator(".cap").boundingBox())!.y);
+    // Téléphone : au-dessus de la jauge ; ordinateur : dans la même barre, à droite de la jauge (12 décembre).
+    if (isMobile) expect((await clear.boundingBox())!.y).toBeLessThan((await page.locator(".cap").boundingBox())!.y);
+    else {
+      await expect(page.locator("[data-outils]").getByRole("button", { name: "Tout supprimer" })).toHaveCount(1);
+      expect((await clear.boundingBox())!.x).toBeGreaterThan((await jauge(page).boundingBox())!.x);
+    }
     await expect(rows(page).filter({ hasText: "anniversaire-lou.webm" })).toContainText("1:12");
     // Un seul élément dans la catégorie : ni nombre ni total redits dans son en-tête.
     await expect(page.locator(".group").filter({ has: page.locator("h3", { hasText: "Archives" }) }).locator(".head .meta")).toHaveCount(0);
@@ -159,8 +168,8 @@ test.describe("fr-FR", () => {
       // Ordinateur : une seule présentation (ni grille ni tableau) ; « Créer sur place » sans Photo ni Vidéo.
       await expect(page.locator(".groups .grid, .groups table, .groups .tile")).toHaveCount(0);
       // Même liste d'actions que la feuille du téléphone ; la zone de dépôt tient lieu de « Fichiers ».
-      // Salon avec les autres actions, « bientôt ».
-      await expect(page.getByRole("group", { name: "Créer sur place" }).getByRole("button")).toHaveText(["Photo ou vidéo", "Discussionbientôt"]);
+      // Plus de Discussion parmi les actions d'un partage (11 et 12 décembre).
+      await expect(page.getByRole("group", { name: "Créer sur place" }).getByRole("button")).toHaveText(["Photo ou vidéo"]);
       await expect(page.getByRole("button", { name: /^Déposez des fichiers n'importe où sur la page/ })).toBeVisible();
       // Tout le composeur tient dans l'écran (le pied de page est dessous) ; le bouton
       // d'envoi est entièrement visible (1440 × 900 puis 1920 × 1080).
@@ -169,7 +178,9 @@ test.describe("fr-FR", () => {
         await page.waitForTimeout(700);
         expect(await composerFits(page), `${size.width} : le composeur tient dans l'écran, pied dessous`).toBe(true);
         expect(await inViewport(send(page)), `${size.width} : bouton visible`).toBe(true);
-        for (const l of [page.locator(".top .ht"), page.getByRole("radiogroup", { name: "Durée" }), page.getByRole("group", { name: "Ouvertures" }), page.getByRole("switch", { name: "Autoriser le téléchargement" }), page.locator(".summary")])
+        // Plus de résumé « 1 ouverture maximum, pendant 12 h » sur ordinateur : il redisait les réglages juste au-dessus (12 décembre).
+        await expect(page.locator(".summary")).toHaveCount(0);
+        for (const l of [jauge(page).locator(".ht"), page.getByRole("radiogroup", { name: "Durée" }), page.getByRole("group", { name: "Ouvertures" }), page.getByRole("switch", { name: "Autoriser le téléchargement" })])
           expect(await inViewport(l), `${size.width} : ${await l.first().evaluate((e) => e.className)}`).toBe(true);
       }
       await page.setViewportSize({ width: 1440, height: 900 });
@@ -254,22 +265,18 @@ test.describe("fr-FR", () => {
   // Un bloc compact
   // Gratuit, Plus, Pro (limites lues dans les constantes) remplace la ligne discrète ; Plus et Pro
   // ouvrent la feuille d'information, qui dit « Bientôt disponible » en tête.
-  test("limites gratuites en clair : « Votre offre : Gratuit » dans un petit cadre, lien vers les offres", async ({ page, shh, isMobile }) => {
+  test("limites gratuites en clair : « Votre offre : Basique » dans un petit cadre, lien vers les offres", async ({ page, shh, isMobile }) => {
     await open(page, shh.origin);
     await browse(page, [f("contrat.pdf")]);
     const cur = page.locator("[data-current-offer]").filter({ visible: true });
-    await expect(cur.locator(".nm")).toHaveText(/^Votre offre\u202f:\s*Gratuit$/);
-    await expect(cur.locator(".lim")).toHaveText("2\u202fGo · 24\u202fh · 10\u202fouvertures");
-    // Barre de quota (style A, 9 décembre ; D42-104) : « Envois du jour », ce qui est UTILISÉ, sur
-    // 4 Go au plus ; plus bas quand le serveur le dit (ENVOI-1, petit serveur d'essai).
-    const q = cur.locator("[data-envoi-quotas] [data-quota=jour]");
-    await expect(q).toContainText("Envois du jour");
-    const m = q.getByRole("progressbar", { name: "Envois du jour" });
-    const max = Number(await m.getAttribute("aria-valuemax"));
-    expect(max).toBeGreaterThan(0);
-    expect(max).toBeLessThanOrEqual(4);
-    const maxFr = String(max).replace(".", ",");
-    await expect(m).toHaveAttribute("aria-valuetext", new RegExp(`^[\\d,]+\u202fGo sur ${maxFr}\u202fGo$`, "u"));
+    // Offre gratuite nommée « Basique » ; ordinateur : en une ligne, « Votre offre : » caché (12 décembre).
+    await expect(cur.locator(".nm")).toHaveText(/^Votre offre\u202f:\s*Basique$/);
+    await expect(cur.locator(".nm .k")).toBeVisible({ visible: isMobile });
+    await expect(cur.locator(".lim")).toHaveText("2\u202fGo par partage · 24\u202fh · 10\u202fouvertures");
+    // Barre « Envois du jour » : seulement près de la limite (décision du propriétaire du
+    // 12 décembre, CurrentOffer.svelte) ; rien d'envoyé ici. Son plafond (0,5 Go sur le serveur
+    // d'essai, au plus 4 Go) est vérifié sur la page du compte (capacites.spec.ts).
+    await expect(cur.locator("[data-envoi-quotas]")).toHaveCount(0);
     await expect(cur.locator("[data-cadran]")).toHaveCount(0);
     await expect(page.locator("[data-offer-strip], [data-locked], [data-paid-space]")).toHaveCount(0);
     // Empreinte SHA-256 du fichier sur sa ligne : exactement celle de node:crypto.
@@ -295,18 +302,20 @@ test.describe("fr-FR", () => {
     await expect(ttl.getByRole("radio", { name: "12 h" })).toBeChecked();
     await expect(opens.locator(".value")).toHaveText("1");
     await expect(opens.getByRole("button", { name: "Diminuer" })).toHaveAttribute("aria-disabled", "true");
+    // Résumé : feuille du téléphone seulement (ordinateur : il redisait les réglages juste au-dessus, 12 décembre).
     const summary = opts.locator(".summary");
-    await expect(summary).toHaveText(/^1\souverture au plus, pendant 12\sh\. Effacé du serveur au bout de 12\sh, ou plus tôt si vous le supprimez\.$/u);
+    const resume = async (re: RegExp) => (isMobile ? expect(summary).toHaveText(re) : expect(summary).toHaveCount(0));
+    await resume(/^1\souverture maximum, pendant 12\sh\.$/u);
     await ttl.getByRole("radio", { name: "12 h" }).focus();
     await page.keyboard.press("ArrowRight");
     await opens.getByRole("button", { name: "Augmenter" }).click();
     await opens.getByRole("button", { name: "Augmenter" }).click();
-    await expect(summary).toHaveText(/^3\souvertures au plus, pendant 24\sh\. Effacé du serveur au bout de 24\sh, ou plus tôt si vous le supprimez\.$/u);
+    await resume(/^3\souvertures maximum, pendant 24\sh\.$/u);
     for (let k = 0; k < 7; k++) await opens.getByRole("button", { name: "Augmenter" }).click();
     await expect(opens.locator(".value")).toHaveText("10");
     await expect(opens.getByRole("button", { name: "Augmenter" })).toHaveAttribute("aria-disabled", "true");
     for (let k = 0; k < 7; k++) await opens.getByRole("button", { name: "Diminuer" }).click();
-    await expect(summary).toHaveText(/^3\souvertures au plus, pendant 24\sh\. Effacé du serveur au bout de 24\sh, ou plus tôt si vous le supprimez\.$/u);
+    await resume(/^3\souvertures maximum, pendant 24\sh\.$/u);
     const dl = opts.getByRole("switch", { name: "Autoriser le téléchargement" });
     await expect(dl).toHaveAttribute("aria-checked", "true");
     await expect(dl).toHaveAccessibleDescription("Sans téléchargement, une capture d'écran reste possible.");
@@ -464,7 +473,7 @@ test.describe("fr-FR", () => {
     await browse(page, Array.from({ length: 200 }, (_, i) => note(i)));
     await expect(rows(page)).toHaveCount(200);
     await expect(page.getByRole("meter", { name: "Nombre d'éléments" })).toHaveAttribute("aria-valuenow", "200");
-    await expect(page.locator(".top .ht")).toHaveText(/^200\s\/\s200\séléments · /);
+    await expect(jauge(page).locator(".ht")).toHaveText(/^200\s\/\s200\séléments · /);
     await expect(page.locator(".cnote")).toHaveCount(0);
     await expect(send(page)).toBeEnabled();
     await browse(page, [note(200)], false);
@@ -498,7 +507,7 @@ test.describe("fr-FR", () => {
       await expect(rows(page)).toHaveCount(1);
       await expect(page.getByRole("alert").filter({ hasText: /^Trop gros\s:\s[\d,]+\s(?:octets?|Ko) de trop \(limite\s:\s2\sGo\)\.$/ }).first()).toBeVisible();
       // Couleur « danger » du thème de l'appareil (UI §28) : #B8322A en clair, #FF8A80 en sombre.
-      const fond = () => page.locator(".top .fill").evaluate((e) => getComputedStyle(e).backgroundColor);
+      const fond = () => jauge(page).locator(".fill").evaluate((e) => getComputedStyle(e).backgroundColor);
       await page.emulateMedia({ colorScheme: "light" });
       await expect.poll(fond).toBe("rgb(184, 50, 42)");
       await page.emulateMedia({ colorScheme: "dark" });
@@ -510,7 +519,7 @@ test.describe("fr-FR", () => {
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await page.waitForTimeout(6500);
       await capture(page, "compose-limit-size");
-      await expect(page.locator("[data-current-offer]").filter({ visible: true })).toContainText("Gratuit");
+      await expect(page.locator("[data-current-offer]").filter({ visible: true })).toContainText("Basique");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -630,14 +639,17 @@ test.describe("en-US", () => {
     await expect(page).toHaveURL(/\/send$/);
     const chooser = page.waitForEvent("filechooser");
     if (isMobile) {
-      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await page.getByRole("button", { name: "Add", exact: true }).filter({ visible: true }).first().click();
       await page.getByRole("dialog", { name: "Add" }).getByRole("button", { name: /^Files/ }).click();
     } else await page.locator(".dropzone.empty").click();
     await (await chooser).setFiles(MIXED.slice(0, 8));
     await expect(page.getByRole("heading", { level: 2, name: "Your share" })).toBeVisible();
-    await expect(page.locator(".top .ht")).toHaveText(/^[\d,]+\s(?:KB|MB) \/ 2\sGB$/);
+    await expect(jauge(page).locator(".ht")).toHaveText(/^[\d,]+\s(?:KB|MB) \/ 2\sGB$/);
     if (isMobile) await expect(page.getByRole("button", { name: /^Options · 12h · 1\sopen · download allowed$/ })).toBeVisible();
-    else await expect(page.locator(".summary")).toHaveText(/^1\sopen at most, for 12\s?h\. Erased from the server after 12\s?h, or sooner if you delete it\.$/u);
+    else {
+      await expect(page.locator(".summary")).toHaveCount(0); // ordinateur : plus de résumé (12 décembre)
+      await expect(page.getByRole("radiogroup", { name: "Duration" }).getByRole("radio", { name: "12h" })).toBeChecked();
+    }
     expect(await axe(page)).toEqual([]);
     await capture(page, "compose-filled-en");
   });

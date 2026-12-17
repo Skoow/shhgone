@@ -24,8 +24,8 @@ test("composeur et options : aucun choix payant verrouillé ; l'offre en cours d
   await page.goto(shh.origin + "/send");
   await addText(page, "Le code de la porte est 4471.");
   await expect(page.locator("[data-paid-space], [data-locked]")).toHaveCount(0);
-  // Plus de bande des offres dans le composeur : « Votre offre : Gratuit ».
-  await expect(page.locator("[data-current-offer]").filter({ visible: true })).toContainText("Gratuit");
+  // Plus de bande des offres dans le composeur : « Votre offre : Basique ».
+  await expect(page.locator("[data-current-offer]").filter({ visible: true })).toContainText("Basique");
   await settle(page);
   await page.screenshot({ path: `${SHOTS}compose-top-${w(isMobile)}.png` });
   if (isMobile) await page.getByRole("button", { name: /^Options · / }).click();

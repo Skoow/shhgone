@@ -25,6 +25,8 @@ async function addPdfAndPhoto(page: Page) {
 
 test("molette au centre de la zone de dépôt, puis sur la liste : la page défile", async ({ page, shh, isMobile }) => {
   test.skip(isMobile, "molette : ordinateur");
+  // Écran bas : sans pied de page sur la page d'envoi (12 décembre), la page ne déborde qu'ici.
+  await page.setViewportSize({ width: 1440, height: 560 });
   await openSend(page, shh.origin);
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
   const box = (await page.locator(".dropzone").boundingBox())!;
@@ -49,7 +51,7 @@ test("ordinateur : la carte du composeur a un contour entier (pas d'ouverture en
   expect(await track.evaluate((e) => getComputedStyle(e).strokeDasharray)).toBe("none");
 });
 
-test("premier écran : titre, zone de dépôt compacte, offres et Discussion, sans défiler ; assurances dites une seule fois (héros de l'accueil)", async ({ page, shh, isMobile }) => {
+test("premier écran : titre, zone de dépôt compacte, offres, plus de Discussion, sans défiler ; assurances dites une seule fois (héros de l'accueil)", async ({ page, shh, isMobile }) => {
   await openSend(page, shh.origin);
   // Plus le slogan de l'accueil : h1 « Nouveau partage » pour les lecteurs d'écran ;
   // « Votre envoi » est le titre visible. Plus de pastilles « Chiffré · Sans compte ·
@@ -74,21 +76,14 @@ test("premier écran : titre, zone de dépôt compacte, offres et Discussion, sa
   const offers = page.locator("[data-current-offer]");
   await expect(offers).toBeInViewport({ ratio: 1 });
   const norm = (s: string) => s.replace(/[\u202f\u00a0]/g, " ");
-  expect(norm(await offers.locator(".nm, .lim").allInnerTexts().then((l) => l.join("\n")))).toMatch(/Votre offre :[\s\S]*Gratuit[\s\S]*2 Go · 24 h · 10 ouvertures/);
+  // Offre gratuite nommée « Basique » ; ordinateur : en une ligne dans l'en-tête, sans « Votre offre : » (12 décembre).
+  expect(norm(await offers.locator(".nm, .lim").allInnerTexts().then((l) => l.join("\n")))).toMatch(isMobile ? /^Votre offre : Basique\n2 Go par partage · 24 h · 10 ouvertures$/ : /^Basique\n2 Go par partage · 24 h · 10 ouvertures$/);
   await expect(offers.getByRole("link", { name: /^Voir les offres/ })).toHaveAttribute("href", "/pricing");
   await expect(offers.locator("input, form, button")).toHaveCount(0);
-  // Salon : plus en haut de la page ; avec les autres actions (rangée sur
-  // ordinateur, menu « + » sur téléphone), « bientôt », désactivé avec sa raison.
-  await expect(page.locator("[data-room]")).toHaveCount(0);
-  if (!isMobile) {
-    const room = page.locator("[data-add=room]");
-    await expect(room).toBeInViewport({ ratio: 1 });
-    await expect(room).toHaveAttribute("aria-disabled", "true");
-    await expect(room).toContainText("bientôt");
-    await expect(room).toHaveAccessibleDescription("Bientôt : un discussion chiffré et éphémère.");
-    await room.click({ force: true });
-    await expect(page).toHaveURL(/\/send$/);
-  }
+  // Discussion : plus du tout dans la page d'envoi (décisions du 11 et du 12 décembre : une
+  // discussion se crée depuis « Discussions », jamais depuis un partage).
+  await expect(page.locator("[data-room], [data-add=room]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Discussion/ })).toHaveCount(0);
   // Téléphone : plus de ligne « Rien à envoyer… » (la limite est dans « Votre offre »).
   if (isMobile) await expect(page.getByText(/^Rien à envoyer pour l'instant/)).toBeHidden();
   await axe(page);
@@ -105,20 +100,20 @@ test("balai : bulle au survol (ordinateur), confirmation au clic, rien de nettoy
   const photoRow = rows(page).filter({ hasText: "foret-brume" });
   const broom = photoRow.getByRole("button", { name: /^Nettoyer ce fichier\s:\sforet-brume\.jpg$/ });
   await expect(rows(page).filter({ hasText: "contrat" }).getByRole("button", { name: /^Nettoyer ce fichier\s:\scontrat\.pdf$/ })).toHaveCount(1);
-  await expect(broom).toHaveAccessibleDescription(/lieu, appareil et dates/);
+  await expect(broom).toHaveAccessibleDescription(/lieu, appareil et dates/i);
   if (!isMobile) {
     // La bulle se ferme au défilement de la fenêtre (Tip) : un défilement tardif après l'ajout
     // peut la refermer sous charge ; on ressort et on resurvole.
     await expect(async () => {
       await page.mouse.move(2, 2);
       await broom.hover();
-      await expect(page.getByRole("tooltip").filter({ visible: true })).toContainText("lieu, appareil et dates", { timeout: 1500 });
+      await expect(page.getByRole("tooltip").filter({ visible: true })).toContainText(/lieu, appareil et dates/i, { timeout: 1500 });
     }).toPass({ timeout: 10_000 });
   }
   await broom.click();
   const dlg = page.getByRole("dialog", { name: "Nettoyer ce fichier ?" });
   await expect(dlg).toBeVisible();
-  await expect(dlg).toContainText("lieu, appareil et dates");
+  await expect(dlg).toContainText(/lieu, appareil et dates/i);
   await expect(dlg.getByRole("button", { name: "Annuler" })).toBeFocused();
   await axe(page);
   await dlg.getByRole("button", { name: "Annuler" }).click();
@@ -141,7 +136,8 @@ test("balai : bulle au survol (ordinateur), confirmation au clic, rien de nettoy
 
 test("« Tout nettoyer » : seulement s'il reste un fichier à nettoyer, même confirmation", async ({ page, shh }) => {
   await openSend(page, shh.origin);
-  const all = page.getByRole("button", { name: "Tout nettoyer" });
+  // Rien à nettoyer : bouton retiré (téléphone) ou désactivé dans la barre d'outils (ordinateur, 12 décembre).
+  const all = page.getByRole("button", { name: "Tout nettoyer", disabled: false });
   await expect(all).toHaveCount(0);
   await addPdfAndPhoto(page);
   await expect(all).toBeVisible();
@@ -181,7 +177,7 @@ test("photo, vidéo ou son d'un format que le nettoyage ne lit pas : « format n
   await expect(row).toHaveCount(1);
   await expect(row.locator('[data-clean="echec"] button')).toHaveAccessibleName(/^Nettoyage impossible\s: format non pris en charge$/);
   await expect(row.getByRole("button", { name: /^Nettoyer ce fichier/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tout nettoyer" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Tout nettoyer", disabled: false })).toHaveCount(0);
   // Rien n'a été tenté : jamais « n'a pas pu ».
   await expect(page.locator("[data-unclean-sum]").filter({ visible: true })).toHaveText("1\u202ffichier ne peut pas être nettoyé (format non pris en charge)");
 });
@@ -259,11 +255,12 @@ for (const vp of [null, { width: 720, height: 450 }]) {
       expect(o.y + o.height).toBeLessThanOrEqual(h.y);
       expect(h.y).toBeLessThan(c.y);
     };
-    // Liste vide, téléphone : le cadre passe sous « Ajouter », qui tient
-    // au-dessus de la barre d'envoi.
+    // Liste vide : l'offre toujours en haut, à la même place que liste remplie (Compose.svelte) ;
+    // « Ajouter » tient au-dessus de la barre d'envoi.
     {
+      await check();
       const add = (await page.locator(".dropzone.empty").filter({ visible: true }).boundingBox())!;
-      expect((await strip.boundingBox())!.y).toBeGreaterThan(add.y + add.height);
+      expect((await strip.boundingBox())!.y + (await strip.boundingBox())!.height).toBeLessThanOrEqual(add.y);
       const bar = await page.evaluate(() => Math.min(...[...document.querySelectorAll<HTMLElement>("*")].filter((e) => ["fixed", "sticky"].includes(getComputedStyle(e).position) && e.getBoundingClientRect().bottom >= innerHeight - 1 && e.getBoundingClientRect().top > innerHeight / 2).map((e) => e.getBoundingClientRect().top)));
       expect(add.y + add.height).toBeLessThanOrEqual(bar);
     }

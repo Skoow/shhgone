@@ -20,7 +20,8 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
     const basculer = async () => {
       await page.locator("footer[data-foot] [data-theme-toggle]").click();
     };
-    await page.goto(shh.origin + "/shares");
+    // Page d'information : « Partages », écran de l'application, n'a plus de pied (12 décembre).
+    await page.goto(shh.origin + "/contact");
     await basculer();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ "shh-theme": "light" });
@@ -36,7 +37,7 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
     expect(await page.locator("html").getAttribute("data-theme")).toBe("light");
     await calme(page);
     // Retour au réglage de l'appareil : la clé est retirée ; plus de langue gardée (D42-108).
-    await page.goto(shh.origin + "/shares");
+    await page.goto(shh.origin + "/contact");
     await basculer();
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
     expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({});

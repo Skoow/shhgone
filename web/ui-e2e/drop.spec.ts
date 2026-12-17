@@ -71,10 +71,11 @@ test("ordinateur : filigrane de dépôt dans la liste (texte entier, clic → ch
   // Sous la liste, dans l'espace vide ; texte plus clair que les noms des lignes.
   const [rows, zone] = [await page.locator(".groups").boundingBox(), await dz.boundingBox()];
   expect(zone!.y).toBeGreaterThanOrEqual(rows!.y + rows!.height);
-  // Une ligne de 64 px au moins dès qu'un élément est ajouté (audit du 25 novembre : plus de grand
-  // cadre vide sous la liste).
+  // 64 px au moins ; depuis le 12 décembre, le filigrane occupe la place libre sous la liste,
+  // jusqu'au bas de la colonne (plus une ligne de 64 à 120 px).
   expect(zone!.height).toBeGreaterThanOrEqual(64);
-  expect(zone!.height).toBeLessThan(120);
+  const col = (await page.locator(".lc-scroll").boundingBox())!;
+  expect(Math.abs(col.y + col.height - (zone!.y + zone!.height))).toBeLessThanOrEqual(2);
   const light = (sel: string) => page.locator(sel).first().evaluate((n) => getComputedStyle(n).color);
   expect(await light(".lc-scroll .dropzone .dz-t")).not.toBe(await light("[data-row] .nm"));
   const chooser = page.waitForEvent("filechooser");

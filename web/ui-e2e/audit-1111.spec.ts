@@ -126,8 +126,8 @@ test("M17, M18, coffre : bloc des offres (remplace la ligne Plus et Pro), aucune
   await expect(page.getByRole("navigation", { name: "Navigation principale" })).toHaveCount(0);
   await shot(page, "m18-accueil-onglets", isMobile);
   await addText(page, "Le code de la porte est 4471.");
-  // Offre en cours : un petit cadre « Votre offre : Gratuit », plus la bande Gratuit / Plus / Pro.
-  await expect(page.locator("[data-current-offer]").filter({ visible: true })).toContainText("Gratuit");
+  // Offre en cours : un petit cadre « Votre offre : Basique », plus la bande Gratuit / Plus / Pro.
+  await expect(page.locator("[data-current-offer]").filter({ visible: true })).toContainText("Basique");
   await expect(page.locator("[data-offer-strip]")).toHaveCount(0);
   await expect(page.locator("[data-locked], [data-paid-space]")).toHaveCount(0);
   await expect(page.getByText(/copie chiffrée/)).toHaveCount(0);
@@ -139,21 +139,20 @@ test("M17, M18, coffre : bloc des offres (remplace la ligne Plus et Pro), aucune
   }
 });
 
-test("M16, M22, I2 : « Lien prêt » : heure de fin seule et arrondi dit ; h1 ; Tab atteint le pied, actif, qui demande confirmation (refus : rien ne part)", async ({ page, shh, isMobile }) => {
+test("M16, M22, I2 : « Lien prêt » : heure de fin seule ; h1 ; liens de l'en-tête actifs, qui demandent confirmation (refus : rien ne part)", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
   await toReady(page, shh.origin);
   await expect(page.locator("h1", { hasText: "Lien prêt" })).toBeVisible();
+  // Heure de fin seule, celle du serveur (déjà arrondie par lui) : plus de décompte à part ni de
+  // phrase sur l'arrondi (ligne de fin du 12 décembre).
   await expect(page.locator("[data-deadline] .left")).toHaveCount(0);
-  await expect(page.getByText(/arrondie au quart d'heure supérieur/)).toBeVisible();
+  await expect(page.locator("[data-ready-left]")).toHaveText(/^Actif encore \d+\s(h|min)\s·\sjusqu\u2019au\s\d{1,2}\s\S+\sà\s\d{1,2}\sh\s\d\d$/u);
   await shot(page, "m16-lien-pret", isMobile);
-  // De « Nouveau partage », Tab mène au pied : liens actifs, par la garde de sortie (rien de copié : confirmation).
-  await page.locator(".ready .done").getByRole("button", { name: "Nouveau partage", exact: true }).focus();
-  let inFoot = false;
-  for (let k = 0; k < 8 && !inFoot; k++) {
-    await page.keyboard.press("Tab");
-    inFoot = await page.evaluate(() => !!document.activeElement?.closest("footer.foot"));
-  }
-  expect(inFoot).toBe(true);
+  // Plus de pied sur la page d'envoi (12 décembre) : le logo de l'en-tête, atteint au clavier,
+  // est actif et passe par la garde de sortie (rien de copié : confirmation).
+  const logo = page.getByRole("banner").getByRole("link", { name: "Shhgone, accueil" });
+  await logo.focus();
+  await expect(logo).toBeFocused();
   expect(await page.evaluate(() => document.activeElement?.getAttribute("aria-disabled"))).toBeNull();
   let msg = "";
   page.once("dialog", (d) => {
@@ -163,8 +162,8 @@ test("M16, M22, I2 : « Lien prêt » : heure de fin seule et arrondi dit ; h1 ;
   await page.keyboard.press("Enter");
   await expect.poll(() => msg).toContain("Quitter cette page");
   await expect(readyHeading(page)).toBeVisible();
-  await page.locator("footer.foot").scrollIntoViewIfNeeded();
-  await shot(page, "m22-pied-lien-pret", isMobile, true);
+  await expect(page.locator("footer[data-foot]")).toHaveCount(0);
+  await shot(page, "m22-lien-pret-en-tete", isMobile, true);
 });
 
 // M19 (pied : « Nettoyage automatique » et son « En savoir plus ») : réglage retiré ; son explication est dans la bulle du balai (envoi.spec.ts).

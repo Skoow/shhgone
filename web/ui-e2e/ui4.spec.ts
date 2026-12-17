@@ -65,18 +65,19 @@ test("destinataire, ouverture non dernière : « Ce lien peut encore être ouver
   await page.screenshot({ path: `${SHOTS}content-not-last-${w(isMobile)}.png`, fullPage: true });
 });
 
-test("Lien prêt : échéance en deux lignes", async ({ page, shh, isMobile }) => {
+test("Lien prêt : échéance sur une ligne, en haut", async ({ page, shh, isMobile }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: w(isMobile), height: isMobile ? 844 : 1000 });
   await page.goto(shh.origin + "/send");
   await addText(page, "Le code de la porte est 4471.");
   await sendButton(page).filter({ visible: true }).click();
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
-  const dl = page.locator("[data-deadline]");
-  await expect(dl.locator(".ends")).toHaveText(/^Se termine le \d+\s\S+ à \d+\sh\s\d{2}$/);
-  // Heure de fin seule ; l'arrondi est dit dans la phrase.
-  await expect(dl.locator(".left")).toHaveCount(0);
-  await expect(page.getByText(/arrondie au quart d'heure supérieur/)).toBeVisible();
+  // Ligne de fin à côté du titre (11 et 12 décembre) : la durée qui reste, puis l'heure de fin
+  // donnée par le serveur (déjà arrondie par lui) ; plus de décompte à part.
+  const fin = page.locator("[data-ready-facts]");
+  await expect(fin.locator("[data-ready-left]")).toHaveText(/^Actif encore \d+\s(h|min)\s·\sjusqu\u2019au\s\d+\s\S+\sà\s\d+\sh\s\d{2}$/u);
+  await expect(page.locator("[data-deadline] .left")).toHaveCount(0);
+  expect((await fin.boundingBox())!.y).toBeLessThan((await page.getByRole("group", { name: "Lien", exact: true }).boundingBox())!.y);
   await settle(page);
   await page.screenshot({ path: `${SHOTS}ready-deadline-${w(isMobile)}.png` });
 });

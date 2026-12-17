@@ -63,13 +63,13 @@ test.describe("fr-FR", () => {
     await toReady(page, context, shh.origin);
     await expect(readyHeading(page)).toBeFocused();
 
-    // Ordre du DOM : un seul cadre (lien, mot de passe, infos) →
-    // Supprimer → Nouveau partage ; plus de « Gérer ce partage ».
+    // Ordre du DOM : l'échéance dans l'en-tête, à côté de « Lien prêt » (11 décembre), puis un seul
+    // cadre (lien, mot de passe) → Supprimer → Nouveau partage ; plus de « Gérer ce partage ».
     const order = await page.evaluate(() => {
       const els = [...document.querySelectorAll(".ready [data-ready-card] [role=group][aria-label], .ready [data-ready-facts], .ready .danger-zone, .ready .done")];
       return els.map((e) => e.getAttribute("aria-label") ?? e.className.split(" ").find((c) => c && !c.startsWith("svelte-")));
     });
-    expect(order).toEqual(["Lien", "Mot de passe", "facts", "danger-zone", "done"]);
+    expect(order).toEqual(["fin", "Lien", "Mot de passe", "danger-zone", "done"]);
     await expect(page.getByText("Gérer ce partage")).toHaveCount(0);
     await expect(page.locator(".ready p.never")).toHaveCount(0);
     // Aucune action principale en bas : « Nouveau partage » discret (fantôme), Supprimer aussi.
@@ -87,15 +87,17 @@ test.describe("fr-FR", () => {
     // Mot de passe masqué à l'arrivée (28 novembre, soir) ; l'œil l'affiche ; « Copier » donne la vraie valeur, même masquée.
     await expect(pwCard(page).locator("[data-masked]")).toHaveCount(1);
     await expect(pwCard(page).locator("[data-reveal]")).toHaveAttribute("aria-pressed", "false");
-    await expect(page.locator("[data-ready-left]")).toHaveText(/^\(dans \d+\u202f(h|min)\)$/);
+    // Ligne de fin (12 décembre) : « Actif encore 12 h · jusqu'au 6 nov. à 9 h 45 ».
+    await expect(page.locator("[data-ready-left]")).toHaveText(/^Actif encore \d+\s(h|min)\s·\sjusqu\u2019au\s\d{1,2}\s\S+\sà\s\d{1,2}\sh\s\d\d$/u);
     // D42-30 : gardé d'office dans « Partages » ; plus de lien de gestion affiché ni d'interrupteur.
     await expect(page.getByRole("switch", { name: "Garder dans mon historique" })).toHaveCount(0);
     await expect(page.locator("[data-manage]")).toHaveCount(0);
     // Campagne d'essais, n° 20.
-    await expect(page.locator("[data-kept]")).toContainText("Retrouvez le lien dans Partages tant que le partage est actif.");
+    // Retour à la ligne après « Partages » (<br>, 12 décembre) : texte tel qu'affiché.
+  await expect.poll(async () => (await page.locator("[data-kept]").innerText()).replace(/\s+/g, " ")).toContain("Retrouvez le lien dans Partages tant que le partage est actif.");
     await expect(page.locator("[data-kept] a[data-shares-link]")).toHaveAttribute("href", "/shares");
     // Sans compte : liste propre à l'onglet (campagne d'essais, n° 18) ; lien de suppression à part.
-    await expect(page.locator("[data-deletion-keep]")).toContainText("sans compte, la liste ne vit que dans cet onglet et s'efface quand vous le fermez.");
+    await expect(page.locator("[data-deletion-warn]")).toContainText("sans compte, la liste s'efface avec l'onglet");
     // Le rappel « par un autre moyen » revient sous les boutons (campagne d'essais, n° 19).
     await expect(page.locator("[data-ready-advice]")).toContainText("Envoyez le mot de passe par un autre moyen que le lien");
 
@@ -109,14 +111,15 @@ test.describe("fr-FR", () => {
     expect(await linkCard(page).innerText()).not.toContain(password);
 
     // Copier lit l'état, jamais le DOM.
+    // Plus de bouton « Copier » dans les cartes (12 décembre) : ceux sous les valeurs.
     await page.evaluate(() => document.querySelectorAll(".cf .val").forEach((e) => (e.textContent = "x")));
-    await linkCard(page).getByRole("button", { name: /^Copier/ }).click();
+    await page.locator(".send").getByRole("button", { name: "Copier le lien", exact: true }).click();
     expect(await clip(page)).toBe(link);
     // Le lien seul : sa coche ; toujours l'avertissement (le mot de passe manque).
     await expect(linkCard(page).locator("[data-ready-copied]")).toBeVisible();
     await expect(pwCard(page).locator("[data-ready-copied]")).toHaveCount(0);
     expect(await armed(page)).toBe(true);
-    await pwCard(page).getByRole("button", { name: /^Copier/ }).click();
+    await page.locator(".send").getByRole("button", { name: "Copier le mot de passe", exact: true }).click();
     expect(await clip(page)).toBe(password);
     // Les deux : deux coches, plus d'avertissement.
     await expect(pwCard(page).locator("[data-ready-copied]")).toBeVisible();
@@ -207,9 +210,11 @@ test.describe("fr-FR", () => {
     expect(dialogs).toHaveLength(2);
 
     // Page d'information (autre fichier HTML, chargement complet) : une seule question aussi.
+    // Plus de pied sur la page d'envoi (12 décembre) : « Offres » de l'en-tête (téléphone : menu ☰).
     await toReady(page, context, shh.origin);
-    await page.locator("footer.foot").getByRole("link", { name: "Sécurité", exact: true }).click();
-    await expect(page).toHaveURL(/\/security$/);
+    if (isMobile) await page.locator("[data-menu-button]").click();
+    await page.locator(isMobile ? "[data-menu]" : "header.top").getByRole("link", { name: "Offres", exact: true }).click();
+    await expect(page).toHaveURL(/\/pricing$/);
     expect(dialogs).toHaveLength(3);
     expect(dialogs[2]).toMatch(/^confirm:/);
 
@@ -260,14 +265,15 @@ test.describe("fr-FR", () => {
     expect(gen).toHaveLength(11);
     // Affiché tout collé, sans groupe ni séparateur : ce qu'on lit = la copie.
     await expect(pwCard(page).locator(".val.vis")).toHaveText(gen);
-    await pwCard(page).getByRole("button", { name: /^Copier/ }).click();
+    await page.locator(".send").getByRole("button", { name: "Copier le mot de passe", exact: true }).click();
     expect(await clip(page)).toBe(gen);
   });
 
-  test("échéance en deux lignes (date et heure exactes, puis décompte) et durée de vie choisie (3 ouvertures, 6 h)", async ({ page, shh, context, isMobile }) => {
+  test("échéance : « Actif encore … · jusqu'au » à l'heure exacte du serveur, et durée de vie choisie (3 ouvertures, 6 h)", async ({ page, shh, context, isMobile }) => {
     test.setTimeout(120_000);
     // Date.now() figé et durée exacte : le serveur arrondit l'échéance au quart d'heure SUPÉRIEUR
-    // de son heure réelle ; la réponse de finalize est fixée ici à 12 h (ou 6 h) pile.
+    // de son heure réelle ; la réponse de finalize est fixée ici à 12 h (ou 6 h) pile. L'heure
+    // montrée est celle du serveur : plus de phrase sur l'arrondi ni sur les ouvertures (12 décembre).
     const exact = async (p: Page) =>
       p.route("**/api/shares/finalize", async (route) => {
         const r = await route.fetch();
@@ -277,10 +283,7 @@ test.describe("fr-FR", () => {
     await exact(page);
     await page.clock.setFixedTime(new Date("2026-11-05T21:41:00+01:00"));
     await toReady(page, context, shh.origin);
-    await expect(page.getByText("Actif", { exact: true })).toBeVisible();
-    await expect(page.locator("[data-deadline] .ends")).toHaveText(/^Se termine le 6\snov\. à 9\sh\s41$/);
-    await expect(page.locator("[data-deadline] .left")).toHaveCount(0); // heure de fin seule
-    await expect(page.getByText(/^Plus personne d'autre ne peut l'ouvrir après 1\souverture\. Effacé du serveur à cette heure \(12\sh après l'envoi, arrondie au quart d'heure supérieur\), ou plus tôt si vous le supprimez\.$/)).toBeVisible();
+    await expect(page.locator("[data-ready-left]")).toHaveText(/^Actif encore 12\sh\s·\sjusqu\u2019au\s6\snov\.\sà\s9\sh\s41$/u);
     await expect(page.getByText(/disparaît de partout/)).toHaveCount(0);
 
     const p2 = await context.newPage();
@@ -296,9 +299,12 @@ test.describe("fr-FR", () => {
     await protectOn(p2); // D42-28 : mot de passe désactivé par défaut
     await sendButton(p2).click();
     await expect(readyHeading(p2)).toBeVisible({ timeout: 60_000 });
-    await expect(p2.getByText(/^Plus personne d'autre ne peut l'ouvrir après 3\souvertures\. Effacé du serveur à cette heure \(6\sh après l'envoi, arrondie au quart d'heure supérieur\), ou plus tôt si vous le supprimez\.$/)).toBeVisible();
-    await expect(p2.locator("[data-deadline] .ends")).toHaveText(/^Se termine le 6\snov\. à 3\sh\s36$/);
-    await expect(p2.locator("[data-deadline] .left")).toHaveCount(0);
+    await expect(p2.locator("[data-ready-left]")).toHaveText(/^Actif encore 6\sh\s·\sjusqu\u2019au\s6\snov\.\sà\s3\sh\s36$/u);
+    // Les 3 ouvertures : dites dans Partages (la carte du partage gardé).
+    await expect(p2.locator("[data-kept]")).toBeAttached({ timeout: 30_000 });
+    p2.once("dialog", (d) => void d.accept());
+    await p2.locator("[data-kept] a[data-shares-link]").click();
+    await expect(p2.locator("[data-share-card]").filter({ hasText: "Ouvert 0 / 3" })).toHaveCount(1);
   });
 
   test("mot de passe affiché tout collé (11 caractères, sans groupe ni point), sans « Épeler » ; rien dans la console ni le stockage", async ({ page, shh, context }) => {
@@ -333,7 +339,7 @@ test.describe("fr-FR", () => {
     expect(runs.length).toBeGreaterThanOrEqual(3);
     for (const d of runs) expect(d).toBeLessThanOrEqual(640);
     // Boutons cliquables pendant l'animation : la copie répond tout de suite.
-    await page.getByRole("group", { name: "Lien", exact: true }).getByRole("button", { name: /^Copier/ }).click();
+    await page.locator(".send").getByRole("button", { name: "Copier le lien", exact: true }).click();
 
     // Seconde page au premier plan : sinon l'onglet est en arrière-plan, requestAnimationFrame
     // y est suspendu et Playwright ne voit jamais un bouton « stable » (S11, téléphone).

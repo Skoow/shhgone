@@ -196,9 +196,10 @@ test.describe("téléphone façon app", () => {
     await page.keyboard.press("Escape");
     await addText(page, "Le code de la porte est 4471.");
     await expect(tabbar(page)).toHaveCount(0);
-    // Composeur (sans onglets) : rien en haut à droite, ni langue ni Réglages ; pied de page dessous.
+    // Composeur (sans onglets) : rien en haut à droite, ni langue ni Réglages ; plus de pied de page,
+    // écran de l'application (12 décembre).
     await expect(page.getByRole("banner").getByRole("button", { name: /Réglages|English|Français/ })).toBeHidden();
-    await expect(foot(page)).toBeAttached();
+    await expect(foot(page)).toHaveCount(0);
     const send = sendButton(page);
     expect(await inViewport(page, send)).toBe(true);
     // « + » (Ajouter) collé à gauche de l'envoi, même hauteur, sous le pouce.

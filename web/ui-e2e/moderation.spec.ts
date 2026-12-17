@@ -16,10 +16,11 @@ const FR = "Ce lien a été supprimé par Shhgone pour une utilisation non confo
 const EN = "This link was removed by Shhgone for use that does not comply with the terms of use.";
 
 base.describe("partage", () => {
-  base.use({ shhServer: { comptes: { cle: new Uint8Array(randomBytes(32)), admin: ADMIN } } });
+  // Envoi par l'interface en français (sendShare) ; les lecteurs ont chacun leur langue.
+  base.use({ locale: "fr-FR", shhServer: { comptes: { cle: new Uint8Array(randomBytes(32)), admin: ADMIN } } });
 
   base("détruit depuis le tableau de bord : le lien affiche le motif ; un lien inconnu ne l'affiche pas", async ({ page, shh, browser }) => {
-    const sent = await sendShare(page, shh.origin, { text: "message à modérer", protect: false });
+    const sent = await sendShare(page, shh.origin + "/send", { text: "message à modérer", protect: false });
     const r = await fetch(`${shh.server.adminOrigin}/api/destroy`, {
       method: "POST",
       headers: { Authorization: `Bearer ${ADMIN}`, "Content-Type": "text/plain" },
@@ -63,7 +64,7 @@ testSalon.describe("salon", () => {
     await page.goto(lien);
     // Texte de la campagne d'essais du 6 décembre (SALON-ACCES-1, CONV-19) : « Salon introuvable ».
     await expect(page.getByRole("heading", { level: 1, name: "Discussion introuvable", exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("salon terminé, ou invitation changée.")).toBeVisible();
+    await expect(page.getByText("discussion terminée, ou invitation changée.")).toBeVisible();
     await expect(page.locator("body")).not.toContainText(FR);
 
     await page.route("**/api/rooms/meta", (route) =>

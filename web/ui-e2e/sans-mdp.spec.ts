@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { freshPage, noteRow, openButton, openNoPassword, pwField, sendShare, unlock, unlockButton } from "./open-helpers";
-import { addText, enterComposer } from "./send-helpers";
+import { addText, clearAll, enterComposer } from "./send-helpers";
 
 test.use({ locale: "fr-FR" });
 const TEXT = "Repère sans mot de passe 8b2d.";
@@ -40,6 +40,9 @@ test("création sans mot de passe (défaut) : interrupteur désactivé, avertiss
   await expect(opts.getByRole("button", { name: "Générer un autre" })).toHaveCount(0);
   await shot(page, "1-creation-sans-mdp", opts.locator("[data-protect]"));
   if (isMobile) await page.keyboard.press("Escape");
+  // Liste vidée avant de recharger la page : sinon la garde de sortie (liste non vide) arrête la
+  // navigation quand le navigateur montre sa question (instable selon le moment, ERR_ABORTED).
+  await clearAll(page);
   const sent = await sendShare(page, shh.origin + "/send", { text: TEXT, protect: false, isMobile });
   expect(sent.password).toBe("");
   expect(sent.link).toMatch(/\/s#l[A-Za-z0-9_-]{43}$/);
@@ -99,7 +102,8 @@ test("création avec mot de passe : interrupteur activé, mot de passe généré
   await expect(sw).toHaveAttribute("aria-checked", "true");
   const field = opts.locator("[data-pw]");
   await expect(field).toBeVisible();
-  await expect(opts.getByText("Envoyez-le par un autre moyen que le lien.", { exact: false })).toBeVisible();
+  // Plus de rappel sous le mot de passe (11 décembre) : il est dit sur « Lien prêt » (plus bas).
+  await expect(opts.getByText("par un autre moyen que le lien", { exact: false })).toHaveCount(0);
   const read = async () => ((await field.locator(".sr-only").first().textContent()) ?? "").trim();
   const before = await read();
   expect(before).toHaveLength(11);
@@ -117,6 +121,7 @@ test("création avec mot de passe : interrupteur activé, mot de passe généré
   await expect(pw.locator("[data-masked]")).toHaveCount(1);
   await pw.locator("[data-reveal]").click();
   await expect(pw.locator(".sr-only").first()).toHaveText(shown);
+  await expect(page.locator("[data-ready-advice]")).toContainText("Envoyez le mot de passe par un autre moyen que le lien");
   await shot(page, "6-lien-pret-avec-mdp");
   const link = (await page.getByRole("group", { name: "Lien", exact: true }).locator(".sr-only").first().textContent()) ?? "";
   expect(link).toMatch(/\/s#[A-Za-z0-9_-]{43}$/);

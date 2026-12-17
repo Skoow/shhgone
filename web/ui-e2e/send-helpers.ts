@@ -132,20 +132,19 @@ export async function cleanAll(page: Page) {
   const all = page.getByRole("button", { name: "Tout nettoyer" });
   await all.click();
   await page.getByRole("dialog", { name: /^Nettoyer \d+\s*fichiers?\s*\?$/ }).getByRole("button", { name: "Nettoyer", exact: true }).click();
-  await expect(all).toHaveCount(0);
+  // Plus rien à nettoyer : retiré (téléphone) ou désactivé dans la barre d'outils (ordinateur, 12 décembre).
+  await expect(page.getByRole("button", { name: "Tout nettoyer", disabled: false })).toHaveCount(0);
 }
 
 /**
- * Ordinateur : l'écran d'envoi tient entier dans la hauteur de l'écran (page en haut) et le pied
- * de page vient juste dessous, sans le tasser.
- * Remplace l'ancienne vérification « la page ne défile pas » (le pied est désormais affiché).
+ * Ordinateur : l'écran d'envoi tient entier dans la hauteur de l'écran (page en haut). Plus de pied
+ * de page sur la page d'envoi, écran de l'application (12 décembre) : il n'y en a aucun.
  */
 export const composerFits = (page: Page) =>
   page.evaluate(() => {
     scrollTo(0, 0);
     const app = document.querySelector("[data-composer]")!.getBoundingClientRect();
-    const foot = document.querySelector("footer[data-foot]")!.getBoundingClientRect();
-    return app.top >= 0 && app.bottom <= innerHeight && foot.top >= app.bottom;
+    return app.top >= 0 && app.bottom <= innerHeight && document.querySelector("footer[data-foot]") === null;
   });
 
 /**

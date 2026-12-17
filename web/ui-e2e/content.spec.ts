@@ -27,13 +27,15 @@ test("groupes et ordre de l'envoi ; texte, image, audio, vidéo ; pièges jamais
   await page.goto(sent.link);
   await unlock(page, sent.password);
   const groups = await page.locator("section.group h2").allTextContents();
-  expect(groups).toEqual(["Texte", "Photos", "Vidéos", "Audio et vocaux", "Documents"]);
+  // Le texte est un fichier « note.txt » (plus de Note dans les partages, 13 décembre) : rangé
+  // dans les documents, avant le reste (ordre de l'envoi).
+  expect(groups).toEqual(["Photos", "Vidéos", "Audio et vocaux", "Documents"]);
   const names = await page.locator("li.row .name").allTextContents();
-  expect(names.slice(1)).toEqual(["foret-brume.jpg", "trap.svg", "anniversaire-lou.webm", "hevc.mov", "vocal.ogg", "trap.html"]);
+  expect(names).toEqual(["foret-brume.jpg", "trap.svg", "anniversaire-lou.webm", "hevc.mov", "vocal.ogg", "note.txt", "trap.html"]);
   const viewer = page.getByRole("dialog");
 
   // Texte brut dans la visionneuse, sens automatique, jamais de HTML.
-  await page.getByRole("button", { name: `Voir ${names[0]}` }).click();
+  await page.getByRole("button", { name: "Voir note.txt" }).click();
   const pre = viewer.locator("pre[dir=auto]");
   await expect(pre).toHaveText(TEXT);
   expect(await pre.evaluate((e) => e.children.length)).toBe(0);

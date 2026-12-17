@@ -192,10 +192,20 @@ export const legacyNoteRow = (page: Page, title = "Note") => page.locator('li.ro
 
 /** Aller à la page Sécurité : lien du pied de page s'il est visible, sinon Réglages (onglet ou en-tête). */
 export async function goSecurity(page: Page) {
-  // Pied de page sur toutes les pages, ordinateur et téléphone.
+  // Pied de page chez le destinataire et sur les pages d'information ; plus sur les écrans de
+  // l'application (gestion d'un partage…, 12 décembre) : menu « Sécurité » de l'en-tête sur
+  // ordinateur ; sur téléphone, le menu ☰ n'y mène pas (2 décembre) : adresse tapée.
   const foot = page.locator("footer.foot").getByRole("link", { name: "Sécurité", exact: true });
-  await foot.scrollIntoViewIfNeeded();
-  await foot.click();
+  if ((await foot.count()) > 0) {
+    await foot.scrollIntoViewIfNeeded();
+    return foot.click();
+  }
+  const menu = page.getByRole("banner").getByRole("button", { name: "Sécurité", exact: true });
+  if (await menu.isVisible()) {
+    await menu.click();
+    return page.getByRole("banner").getByRole("link", { name: /^Sécurité en détail/ }).click();
+  }
+  await page.goto(new URL("/security", page.url()).href);
 }
 
 /**

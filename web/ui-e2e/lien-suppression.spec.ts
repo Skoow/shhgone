@@ -39,10 +39,10 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
   const sent = await sendShare(page, shh.origin + "/send", { text: "Code 4471.", title: "Code de la porte", opens: 3 });
   const zone = page.locator("[data-deletion]");
   await expect(zone).toHaveAttribute("data-deletion", "avant");
-  // Liste propre à l'onglet, texte « cet onglet » (décision du propriétaire du 6 décembre, campagne d'essais, n° 18).
-  await expect(zone.locator("[data-deletion-keep]")).toHaveText("Gardez-le pour supprimer ce partage plus tard\u202f: sans compte, la liste ne vit que dans cet onglet et s'efface quand vous le fermez.");
-  // Lien de gestion : il sert aussi à suivre le partage (TEXTES-20, campagne d'essais du 6 décembre).
-  await expect(zone.locator("[data-deletion-warn]")).toHaveText("Ne l'envoyez à personne\u202f: il permet de suivre et de supprimer le partage.");
+  // Liste propre à l'onglet (décision du propriétaire du 6 décembre, campagne d'essais, n° 18) et
+  // lien de gestion à ne donner à personne : une seule phrase sans compte (12 décembre).
+  await expect(zone.locator("[data-deletion-keep]")).toHaveCount(0);
+  await expect(zone.locator("[data-deletion-warn]")).toHaveText("Gardez-le pour supprimer le partage plus tard (sans compte, la liste s'efface avec l'onglet)\u202f; ne l'envoyez à personne.");
   await expect(page.locator(".ready")).not.toContainText(sent.manage.slice(sent.manage.indexOf("#")));
   await zone.getByRole("button", { name: "Copier le lien de gestion", exact: true }).click();
   await expect(zone.locator("[data-deletion-note]")).toHaveText("Lien de gestion copié. Ne l'envoyez à personne.");
@@ -79,7 +79,7 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
     await expect(p2.locator("[data-share-card]")).toHaveCount(0);
     // Salons sans compte : la page invite à se connecter, aucune liste.
     await p2.goto(shh.origin + "/rooms");
-    await expect(p2.locator("[data-rooms-signin]")).toContainText("Un compte gratuit garde les salons");
+    await expect(p2.locator("[data-rooms-signin]")).toContainText("Un compte gratuit garde les discussions");
     await expect(p2.locator("[data-share-card]")).toHaveCount(0);
     expect(await axe(p2)).toEqual([]);
   } finally {

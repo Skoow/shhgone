@@ -154,7 +154,7 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
   await page.screenshot({ path: `${CAPTURES}contact-en-${w(isMobile)}.png`, fullPage: true });
 });
 
-test("pied de page : colonnes équilibrées (ordinateur), groupes titrés sur deux colonnes (téléphone, 390 et 360) ; captures", async ({ page, shh, isMobile }) => {
+test("pied de page : trois colonnes titrées (ordinateur et téléphone, 390 et 360) ; captures", async ({ page, shh, isMobile }) => {
   for (const width of isMobile ? [390, 360] : [1440]) {
     await page.setViewportSize({ width, height: isMobile ? 844 : 900 });
     await page.goto(shh.origin + "/contact");
@@ -163,7 +163,8 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes titrés sur de
     const lists = foot.getByRole("list");
     // Trois colonnes (1er décembre), liens par ordre alphabétique : Confiance (Confidentialité,
     // Open source, Sécurité) ; Légal (Conditions, Mentions) ; Aide (Contact, État du service, Signaler).
-    const libelles = (nom: string) => foot.getByRole("list", { name: nom }).getByRole("listitem").allTextContents();
+    // Libellé entier (lu par les lecteurs d'écran) ; sur téléphone, un libellé court est affiché à la place.
+    const libelles = (nom: string) => foot.getByRole("list", { name: nom }).getByRole("listitem").evaluateAll((lis) => lis.map((li) => (li.querySelector(".lg") ?? li).textContent ?? ""));
     const confiance = (await libelles("Confiance")).map((x) => x.trim());
     expect(confiance).toHaveLength(3);
     expect(confiance[0]).toBe("Confidentialité");
@@ -184,30 +185,41 @@ test("pied de page : colonnes équilibrées (ordinateur), groupes titrés sur de
     await expect(page.locator("html")).toHaveAttribute("data-theme", avant === "true" ? "light" : "dark");
     await page.keyboard.press("Space");
     await expect(sw).toHaveAttribute("aria-checked", avant!);
-    const tag = await foot.locator(".tag").boundingBox();
-    const swb = await sw.boundingBox();
-    expect(swb!.y).toBeGreaterThan(tag!.y);
-    expect(Math.abs(swb!.x - tag!.x)).toBeLessThan(2);
+    const swb = (await sw.boundingBox())!;
+    if (isMobile) {
+      // Téléphone (12 décembre) : le logo et « Thème » sur une ligne ; plus de phrase de la marque.
+      await expect(foot.locator(".tag")).toBeHidden();
+      const logo = (await foot.locator(".foot-logo").boundingBox())!;
+      expect(Math.abs(swb.y + swb.height / 2 - (logo.y + logo.height / 2))).toBeLessThan(4);
+      expect(swb.x).toBeGreaterThan(logo.x + logo.width);
+    } else {
+      const tag = (await foot.locator(".tag").boundingBox())!;
+      expect(swb.y).toBeGreaterThan(tag.y);
+      expect(Math.abs(swb.x - tag.x)).toBeLessThan(2);
+    }
     const rows = await lists.evaluateAll((uls) =>
       uls.flatMap((ul) => [...ul.querySelectorAll("li")].map((li) => {
         const r = li.getBoundingClientRect();
         return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) };
       })),
     );
-    if (isMobile) {
-      // Téléphone (2 décembre) : groupes titrés sur deux colonnes, alignés à gauche ; cibles
-      // tactiles de 44 px au moins ; aucun lien seul au milieu d'une ligne.
-      expect(rows).toHaveLength(8);
-      for (const r of rows) expect(r.bottom - r.top, `${width} : hauteur d'un lien`).toBeGreaterThanOrEqual(44);
-      const gauches = [...new Set(rows.map((r) => r.left))];
-      expect(gauches.length, `${width} : colonnes ${gauches.join(", ")}`).toBe(2);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    } else {
-      // Ordinateur : trois colonnes titrées, alignées en haut, côte à côte.
+    // Trois colonnes titrées, alignées en haut, côte à côte, sur ordinateur comme sur téléphone
+    // (retour du propriétaire du 12 décembre : libellés courts sur téléphone pour tenir).
+    {
       const cols = await foot.locator(".col").evaluateAll((c) => c.map((e) => e.getBoundingClientRect()).map((r) => ({ top: Math.round(r.top), left: Math.round(r.left) })));
       expect(cols).toHaveLength(3);
       expect(new Set(cols.map((c) => c.top)).size).toBe(1);
       expect(cols[0]!.left < cols[1]!.left && cols[1]!.left < cols[2]!.left).toBe(true);
+    }
+    if (isMobile) {
+      // Cibles tactiles de 44 px au moins ; rien ne dépasse de l'écran.
+      expect(rows).toHaveLength(8);
+      for (const r of rows) expect(r.bottom - r.top, `${width} : hauteur d'un lien`).toBeGreaterThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      // Libellés courts affichés (le libellé entier reste lu par les lecteurs d'écran).
+      const courts = foot.getByRole("list", { name: "Légal" }).locator(".ct");
+      await expect(courts).toHaveText(["CGV", "Mentions"]);
+      for (const c of await courts.all()) await expect(c).toBeVisible();
     }
     await captureOf(foot, { path: `${CAPTURES}contact-pied-${width}.png` });
   }

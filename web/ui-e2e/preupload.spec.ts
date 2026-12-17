@@ -91,8 +91,10 @@ test.describe("fr-FR", () => {
     expect(removed.every((x) => x === 0)).toBe(true);
     expect(raw.subarray(48, SEG).some((x) => x !== 0)).toBe(true);
     // Place rendue : la jauge ne compte plus que le fichier gardé.
-    await expect(page.locator(".cap")).toContainText("3");
-    await expect(page.locator(".cap")).not.toContainText("16");
+    // Jauge : en tête (téléphone) ou dans la barre d'outils (ordinateur, 12 décembre).
+    const jauge = page.locator(".cap, [data-outils] .og").filter({ visible: true });
+    await expect(jauge).toContainText("3");
+    await expect(jauge).not.toContainText("16");
 
     await protectOn(page); // D42-28 : mot de passe désactivé par défaut
     await sendButton(page).click();
