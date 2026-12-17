@@ -322,17 +322,19 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await bouton(pageB, "Envoyer en fichier .txt").click();
     await expect(fil(page).getByText("message.txt", { exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(saisie(pageB)).toHaveValue("");
-    // Silencieux (v3 §14.4) : 1 h, puis son réactivé.
-    await option(page, "Paramètres de la discussion");
-    await page.locator('[data-opt-notif="couper"]').click();
+    // Silencieux (v3 §14.4) : 1 h, puis son réactivé ; dans le ⋮ (lot 4, 12 décembre).
+    await expect(page.locator('[data-opt-notif="couper"]')).toHaveText("Mettre en sourdine");
+    await option(page, "Mettre en sourdine");
     await bouton(page, "Pendant 1\u202fh").click();
     await expect(page.locator("[data-salon] .muet")).toBeVisible(); // cloche barrée sous le titre
-    await option(page, "Paramètres de la discussion");
-    await page.locator('[data-opt-notif="reactiver"]').click();
+    await expect(page.locator('[data-opt-notif="reactiver"]')).toHaveText("Réactiver le son");
+    await option(page, "Réactiver le son");
     await expect(page.locator("[data-salon] .muet")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    // Écran « Fichiers » : les pièces, du plus récent au plus ancien.
-    await option(pageB, "Fichiers");
+    // Écran « Fichiers » : les pièces, du plus récent au plus ancien ; bouton de l'en-tête, dans le
+    // ⋮ sur téléphone (13 décembre).
+    const fichiersB = pageB.locator("[data-salon-fichiers]");
+    if (await fichiersB.isVisible()) await fichiersB.click();
+    else await option(pageB, "Fichiers");
     await expect(pageB.getByRole("dialog").getByText(nomDoc, { exact: true })).toBeVisible();
     await captureB("salon-fichiers");
     // Sélection multiple (v3 §14.3) : une archive .zip faite sur l'appareil, sans compression.
@@ -402,31 +404,45 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     if (!(await page.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible())) await option(page, "Paramètres de la discussion");
     await expect(page.getByText(pseudoB, { exact: true }).last()).toBeVisible();
 
-    // --- règle d'effacement, codes de vérification, destruction ----------------------------
-    await page.getByRole("radio", { name: "1 min après lecture" }).click();
-    await expect(fil(pageB).getByText(`${pseudoA} a réglé l'effacement des messages`)).toBeVisible({ timeout: 30_000 });
-    // Le code de A vu par A et par B est le même (5 groupes de 5 chiffres).
-    await page.getByText(`Code de vérification — ${pseudoA}`).click();
-    // Mon code est dans ma ligne (9 décembre, K) ; chaque code se lit dans son propre détail.
-    const codeDe = (p: Page, nom: string) => p.locator("details").filter({ hasText: `Code de vérification — ${nom}` }).locator(".chiffres");
-    const codeChezA = (await codeDe(page, pseudoA).textContent())!.trim();
-    expect(codeChezA).toMatch(/^\d{5}( \d{5}){4}$/);
-    if (!(await pageB.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible())) await option(pageB, "Paramètres de la discussion");
-    await pageB.getByText(`Code de vérification — ${pseudoA}`).click();
-    await expect(codeDe(pageB, pseudoA)).toHaveText(codeChezA);
-    await bouton(pageB, "J'ai comparé ce code").click();
-    await expect(pageB.getByText(`Code de vérification — ${pseudoA} · Code vérifié`)).toBeVisible();
+    // --- règle d'effacement, code de vérification, destruction ----------------------------
+    await page.locator("#salon-params").getByRole("radio", { name: "1\u202fh", exact: true }).click();
+    await expect(fil(pageB).getByText(`${pseudoA} a réglé l'effacement après lecture\u202f: 1\u202fh`)).toBeVisible({ timeout: 30_000 });
+    // Un seul code, le même chez tous (décision du 12 décembre ; ⋮ → « Vérifier le chiffrement ») :
+    // 5 groupes de 5 chiffres, marqué comparé sur l'appareil.
+    await page.keyboard.press("Escape");
+    await option(page, "Vérifier le chiffrement");
+    const codeDe = (p: Page) => p.locator("[data-chiffrement] [data-code-salon]");
+    await expect(codeDe(page)).toHaveText(/^\d{5}( \d{5}){4}$/);
+    const codeChezA = (await codeDe(page).textContent())!.trim();
+    await page.keyboard.press("Escape");
+    if (await pageB.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible()) await pageB.keyboard.press("Escape");
+    await option(pageB, "Vérifier le chiffrement");
+    await expect(codeDe(pageB)).toHaveText(codeChezA);
+    const marque = pageB.locator("[data-chiffrement]").getByRole("button", { name: "J'ai comparé ce code", exact: true });
+    await expect(marque).toHaveAttribute("aria-pressed", "false");
+    await marque.click();
+    await expect(pageB.locator("[data-chiffrement]").getByRole("button", { name: "Code vérifié", exact: true })).toHaveAttribute("aria-pressed", "true");
     await captureB("salon-participants");
     expect(await axe(pageB)).toEqual([]);
-    // Destruction : créateur seulement (D42-62) ; « Signaler ce salon » : participants seulement (D42-63).
-    const panneauB = pageB.getByRole("dialog", { name: "Paramètres de la discussion" });
+    await pageB.keyboard.press("Escape");
+    // Destruction : créateur seulement, dans ses Paramètres (D42-62) ; « Signaler cette discussion » :
+    // membres seulement, dans le ⋮ (D42-63 ; lot 4, 12 décembre).
+    await option(pageB, "Membres");
+    const panneauB = pageB.getByRole("dialog", { name: "Membres" });
     await expect(panneauB.getByRole("button", { name: "Détruire la discussion" })).toHaveCount(0);
-    await expect(panneauB.getByRole("button", { name: "Signaler cette discussion" })).toBeVisible();
-    await expect(panneauB.getByRole("button", { name: "Quitter et signaler" })).toHaveCount(0);
+    await pageB.keyboard.press("Escape");
+    await pageB.locator("[data-salon-options]").click();
+    await expect(pageB.locator("#salon-options").getByRole("button", { name: "Signaler cette discussion", exact: true })).toBeVisible();
+    await expect(pageB.locator("#salon-options").getByRole("button", { name: "Quitter et signaler" })).toHaveCount(0);
+    await pageB.keyboard.press("Escape");
+    await option(page, "Paramètres de la discussion");
     const panneauA = page.getByRole("dialog", { name: "Paramètres de la discussion" });
-    if (!(await panneauA.isVisible())) await option(page, "Paramètres de la discussion");
     await expect(panneauA.getByRole("button", { name: "Détruire la discussion" })).toBeVisible();
     await expect(panneauA.getByRole("button", { name: "Signaler cette discussion" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.locator("[data-salon-options]").click();
+    await expect(page.locator("#salon-options").getByRole("button", { name: "Signaler cette discussion" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     expect(erreursB).toEqual([]);
 
     const cle = (l: string) => l.slice(l.lastIndexOf("#") + 2);
@@ -456,9 +472,12 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await page.getByRole("button", { name: "Exclure", exact: true }).last().click(); // confirmation
     await expect(titre(pageB, "Exclu de la discussion")).toBeVisible({ timeout: 30_000 }); // titre propre à l'exclusion (CONV-19)
     await expect(pageB.getByText("Vous avez été exclu de cette discussion.")).toBeVisible();
-    await expect(page.getByText(`${pseudoB} ne fait plus partie de la discussion. La nouvelle invitation est dans les réglages`, { exact: false })).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByRole("heading", { name: "Nouvelle invitation" })).toBeVisible();
-    const invit = page.locator("section").filter({ has: page.getByRole("heading", { name: "Nouvelle invitation" }) });
+    // La nouvelle invitation : ⋮ → « Inviter » (et la carte « Invitez » du fil), dit par la confirmation.
+    await expect(page.getByText(`${pseudoB} ne fait plus partie de la discussion. La nouvelle invitation est dans ⋮ → « Inviter ».`, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.press("Escape");
+    await option(page, "Inviter");
+    const invit = page.locator("[data-invitez=feuille]");
+    await expect(invit.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val")).not.toHaveText(lien, { timeout: 30_000 });
     const lien2 = (await invit.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
     const mdp2 = (await invit.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
     expect(lien2).toMatch(/\/room#c[A-Za-z0-9_-]{43}$/);
@@ -466,6 +485,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     expect(mdp2).not.toBe(mdp);
     await capture(page, "salon-nouvelle-invitation");
     expect(await axe(page)).toEqual([]);
+    await page.keyboard.press("Escape");
     await expect(fil(page).getByText("L'invitation a changé", { exact: false })).toBeVisible({ timeout: 30_000 });
     // L'exclu, avec l'ancien lien et l'ancien mot de passe : plus rien.
     await pageB.goto(lien);
@@ -510,11 +530,12 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await bouton(pageE, "Entrer dans la discussion").click();
     await expect(fil(pageE)).toBeVisible();
     await expect(fil(page).getByText(`${pseudoE} a rejoint la discussion`)).toBeVisible({ timeout: 60_000 });
-    if (!(await pageE.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible())) await option(pageE, "Paramètres de la discussion");
-    await pageE.getByText("Vous avez créé ce salon\u202f?").click();
+    // Simple membre : « Membres » (les Paramètres de la discussion sont au créateur).
+    await option(pageE, "Membres");
+    await pageE.getByText("Vous avez créé cette discussion\u202f?").click();
     await expect(pageE.getByText("Vous êtes revenu sans votre lien de gestion\u202f: vous ne pouvez plus exclure ni changer l'invitation. Collez votre lien de gestion pour retrouver ces droits.")).toBeVisible();
     await expect(pageE.getByRole("button", { name: `Exclure ${pseudoC}`, exact: true })).toHaveCount(0);
-    if (await pageE.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible()) await pageE.keyboard.press("Escape");
+    await pageE.keyboard.press("Escape");
     // Collé dans la saisie : vidée aussitôt, rien envoyé, choix proposé.
     await saisie(pageE).fill(`mon lien ${gestion}`);
     await expect(saisie(pageE)).toHaveValue("");
@@ -528,12 +549,12 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(page.getByText("Votre place de créateur a été reprise", { exact: false })).toBeVisible();
     // Restes, point 3 : S_gestion encore en mémoire de l'onglet de A → « Détruire le salon » proposé.
     await expect(bouton(page, "Détruire la discussion")).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText("Pour détruire le salon, ouvrez votre lien de gestion", { exact: false })).toHaveCount(0);
+    await expect(page.getByText("Pour détruire la discussion, ouvrez votre lien de gestion", { exact: false })).toHaveCount(0);
     await capture(page, "salon-fin-deloge");
     expect(await axe(page)).toEqual([]);
     if (!(await pageE.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible())) await option(pageE, "Paramètres de la discussion");
     await expect(pageE.getByRole("button", { name: `Exclure ${pseudoC}`, exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(pageE.getByText("Vous avez créé ce salon\u202f?")).toHaveCount(0);
+    await expect(pageE.getByText("Vous avez créé cette discussion\u202f?")).toHaveCount(0);
     if (await pageE.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible()) await pageE.keyboard.press("Escape");
     const t6 = `Créatrice de retour ${r}`;
     await envoyer(pageE, t6);
@@ -578,7 +599,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
       await pageD.goto(gestion);
       await expect(titre(pageD, "Lien de gestion")).toBeVisible({ timeout: 30_000 });
       expect(pageD.url()).toBe(shh.origin + "/room");
-      await expect(pageD.getByText("Personnes dans le salon\u202f: 2", { exact: false })).toBeVisible();
+      await expect(pageD.getByText("Personnes dans la discussion\u202f: 2", { exact: false })).toBeVisible();
       await expect(fil(pageD)).toHaveCount(0);
       expect(await axe(pageD)).toEqual([]);
       await bouton(pageD, "Détruire la discussion").first().click();

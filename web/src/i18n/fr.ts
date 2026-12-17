@@ -1627,7 +1627,7 @@ export const fr = {
   "salon.exclure": "Exclure",
   "salon.exclure.nom": "Exclure {nom}",
   "salon.exclure.confirm": "Exclure {nom}\u202f? Elle ou il garde ce qui a déjà été vu, mais ne pourra plus lire les messages suivants. L'invitation change\u202f: l'ancien lien et l'ancien mot de passe ne marchent plus.",
-  "salon.exclure.fait": "{nom} ne fait plus partie de la discussion. La nouvelle invitation est dans les réglages, plus bas.",
+  "salon.exclure.fait": "{nom} ne fait plus partie de la discussion. La nouvelle invitation est dans ⋮ → « Inviter ».",
   "salon.invitation.nouvelle": "Nouveau lien d'invitation",
   "salon.invitation.confirm": "Créer un nouveau lien et un nouveau mot de passe\u202f? L'ancien lien et l'ancien mot de passe ne fonctionneront plus pour personne. Les personnes dans la discussion y restent, mais un invité sans compte qui la quitte devra recevoir le nouveau lien pour revenir.",
   "salon.invitation.sansColis.one": "{n}\u202fparticipant n'a pas pu suivre seul ce changement\u202f: donnez-lui ce nouveau lien et ce mot de passe.",

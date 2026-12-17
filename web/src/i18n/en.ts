@@ -1617,7 +1617,7 @@ export const en = {
   "salon.exclure": "Remove",
   "salon.exclure.nom": "Remove {nom}",
   "salon.exclure.confirm": "Remove {nom}? They keep what they have already seen, but will not be able to read the following messages. The invitation changes: the old link and the old password stop working.",
-  "salon.exclure.fait": "{nom} is no longer in the chat. The new invitation is in the settings, below.",
+  "salon.exclure.fait": "{nom} is no longer in the chat. The new invitation is in ⋮ → “Invite”.",
   "salon.invitation.nouvelle": "New invitation link",
   "salon.invitation.confirm": "Create a new link and a new password? The old link and the old password will no longer work for anyone. People in the chat stay, but a guest without an account who leaves will need the new link to come back.",
   "salon.invitation.sansColis.one": "{n}\u00a0participant could not follow this change automatically: give them this new link and password.",

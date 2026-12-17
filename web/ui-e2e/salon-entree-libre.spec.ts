@@ -34,11 +34,13 @@ const option = async (page: Page, name: string) => {
 };
 
 /**
- * Nombre des autres sièges occupés, lu dans « Paramètres du salon » (messagerie du 9 décembre : l'en-tête
- * ne montre plus les places libres) ; la feuille est refermée.
+ * Nombre des autres sièges occupés, lu dans « Membres » (« Paramètres de la discussion » pour la
+ * créatrice ; messagerie du 9 décembre : l'en-tête ne montre plus les places libres) ; la feuille
+ * est refermée.
  */
 async function sieges(page: Page): Promise<number> {
-  await option(page, "Paramètres de la discussion");
+  await page.locator("[data-salon-options]").click();
+  await page.locator("[data-opt-params]").click();
   const l = page.locator("[data-membres] > li");
   await expect(l.first()).toBeVisible({ timeout: 30_000 });
   const n = await l.count();
@@ -130,8 +132,9 @@ test("personne en ligne : un invité entre seul ; fermer la page puis revenir re
   const pageC = await personne(browser as Browser, "198.51.100.62");
   await entrer(pageC, lien, mdp, pseudoC);
   // Pseudonymes connus par la description, jamais « Participant 1 » pour la créatrice absente.
-  // Membres dans « Paramètres du salon » (messagerie du 9 décembre, H2 : plus de colonne des participants).
-  await option(pageC, "Paramètres de la discussion");
+  // Membres (messagerie du 9 décembre, H2 : plus de colonne des participants) : « Membres » dans le ⋮
+  // d'un invité, « Paramètres de la discussion » pour la créatrice.
+  await option(pageC, "Membres");
   const participants = pageC.locator("[data-membres]");
   await expect(participants.locator(".nom").getByText(pseudoB, { exact: false })).toBeVisible({ timeout: 60_000 });
   await expect(participants.locator(".nom").getByText(pseudoA, { exact: false })).toBeVisible({ timeout: 60_000 });
@@ -197,15 +200,20 @@ test("exclusion : l'exclu est refusé avec l'ancien lien et l'ancien mot de pass
   await exclureC.click();
   await page.getByRole("button", { name: "Exclure", exact: true }).last().click(); // confirmation
   await expect(titre(pageC, "Exclu de la discussion")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("heading", { name: "Nouvelle invitation" })).toBeVisible({ timeout: 60_000 });
-  const invit = page.locator("section").filter({ has: page.getByRole("heading", { name: "Nouvelle invitation" }) });
+  // La nouvelle invitation : dans la carte « Invitez » du fil et dans ⋮ → « Inviter » (plus de
+  // section « Nouvelle invitation » dans les Paramètres) ; la confirmation le dit.
+  await expect(page.getByRole("dialog", { name: "Paramètres de la discussion" }).getByRole("status")).toHaveText(`${pseudoC} ne fait plus partie de la discussion. La nouvelle invitation est dans ⋮ → « Inviter ».`, { timeout: 60_000 });
+  await page.keyboard.press("Escape");
+  await option(page, "Inviter");
+  const invit = page.locator("[data-invitez=feuille]");
+  await expect(invit.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val")).not.toHaveText(lien, { timeout: 60_000 });
   const lien2 = (await invit.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
   const mdp2 = (await invit.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
   expect(lien2).not.toBe(lien);
   expect(mdp2).not.toBe(mdp);
   // B avait publié sa clé de retour : aucune mention « n'a pas pu suivre seul ».
   await expect(page.locator("[data-sans-colis]")).toHaveCount(0);
-  if (await page.getByRole("dialog", { name: "Paramètres de la discussion" }).isVisible()) await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
 
   // L'exclu, avec l'ancien lien et l'ancien mot de passe : sur son appareil, puis sur un autre.
   await pageC.goto(lien);
