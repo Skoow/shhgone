@@ -163,18 +163,24 @@ async function espionner(ctx: BrowserContext): Promise<void> {
     };
     // SONDE TEMPORAIRE (diagnostic WebKit, à retirer).
     const sonde = (o: object, nom: string, quoi: (x: unknown, a: unknown[]) => string) => {
-      const d = Object.getOwnPropertyDescriptor(o, nom)!;
-      const f = d.value as (...a: unknown[]) => unknown;
-      d.value = function (this: unknown, ...a: unknown[]) {
-        const q = `${nom} ${quoi(this, a)}`;
-        console.log(`[sonde] → ${q} ${performance.now().toFixed(0)}`);
-        const r = f.apply(this, a);
-        console.log(`[sonde] ← ${q} ${performance.now().toFixed(0)}`);
-        if (r instanceof Promise) void r.then(() => console.log(`[sonde] ⇐ ${q} ${performance.now().toFixed(0)}`), (e) => console.log(`[sonde] ✗ ${q} ${e}`));
-        return r;
-      };
-      Object.defineProperty(o, nom, d);
+      try {
+        const d = Object.getOwnPropertyDescriptor(o, nom);
+        if (!d) return console.log(`[sonde] pas de ${nom}`);
+        const f = d.value as (...a: unknown[]) => unknown;
+        d.value = function (this: unknown, ...a: unknown[]) {
+          const q = `${nom} ${quoi(this, a)}`;
+          console.log(`[sonde] → ${q} ${performance.now().toFixed(0)}`);
+          const r = f.apply(this, a);
+          console.log(`[sonde] ← ${q} ${performance.now().toFixed(0)}`);
+          if (r instanceof Promise) void r.then(() => console.log(`[sonde] ⇐ ${q} ${performance.now().toFixed(0)}`), (e) => console.log(`[sonde] ✗ ${q} ${e}`));
+          return r;
+        };
+        Object.defineProperty(o, nom, d);
+      } catch (e) {
+        console.log(`[sonde] erreur ${nom} ${e}`);
+      }
     };
+    console.log(`[sonde] prête ${location.href.slice(0, 40)}`);
     sonde(MediaStreamTrack.prototype, "stop", (t) => `${(t as MediaStreamTrack).kind} ${(t as MediaStreamTrack).readyState}`);
     sonde(Vrai.prototype, "close", (p) => (p as RTCPeerConnection).connectionState);
     sonde(RTCRtpSender.prototype, "replaceTrack", (_s, a) => String((a[0] as MediaStreamTrack | null)?.kind ?? null));
@@ -536,9 +542,10 @@ for (const [mx, my] of PAIRES) {
         test.info().annotations.push({ type: `page de ${qui} à l'échec`, description: repond ? "répond" : "ne répond plus" });
         const png = await v.page.screenshot({ timeout: 10_000 }).catch(() => null);
         if (png) await test.info().attach(`écran de ${qui} à l'échec`, { body: png, contentType: "image/png" });
-        await test.info().attach(`console de ${qui}`, { body: v.journal.join("\n"), contentType: "text/plain" });
+        const l = v.journal.filter((x) => !x.includes("[sonde] tic"));
+        console.log(`--- console de ${qui} (${v.journal.length} lignes) ---\n${l.slice(-80).join("\n")}\n--- derniers tics : ${v.journal.filter((x) => x.includes("[sonde] tic")).slice(-3).join(" | ")}`);
       }
-      await test.info().attach("sortie de WebKit", { body: SONDE_NAV.join("\n"), contentType: "text/plain" });
+      console.log(`--- sortie de WebKit ---\n${SONDE_NAV.slice(-60).join("\n")}`);
       throw e;
     } finally {
       await x.ctx.close();
