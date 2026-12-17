@@ -58,8 +58,8 @@ function portLibre(): Promise<number> {
   });
 }
 
-// SONDE TEMPORAIRE (diagnostic WebKit, à retirer) : sortie du navigateur WebKit.
-const SONDE_NAV: string[] = [];
+// SONDE TEMPORAIRE (diagnostic WebKit, à retirer) : journal GStreamer de WebKit.
+const SONDE_GST = mkdtempSync(join(tmpdir(), "shh-gst-"));
 
 const LOCAL_CHROMIUM = process.env.PW_LOCAL_CHROMIUM === "1" ? { executablePath: "/opt/pw-browsers/chromium" } : {};
 
@@ -69,7 +69,7 @@ function lancer(m: Moteur): Promise<Browser> {
   // Le banc fusionne les options de lancement du projet (chemin local de Chromium) avec celles
   // données ici : le chemin est donc remis à vide pour les autres moteurs.
   // WebKit de Playwright : périphériques factices d'office (MockRealtimeMediaSource).
-  if (m === "webkit") return webkit.launch({ executablePath: undefined, logger: { isEnabled: (n) => n === "browser", log: (_n, _s, msg) => void SONDE_NAV.push(`${new Date().toISOString()} ${String(msg)}`) } });
+  if (m === "webkit") return webkit.launch({ executablePath: undefined, env: { ...process.env, GST_DEBUG: "2,webkit*:4", GST_DEBUG_NO_COLOR: "1", GST_DEBUG_FILE: join(SONDE_GST, "gst-%p.log") } });
   return firefox.launch({ executablePath: undefined, firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true } });
 }
 
@@ -334,6 +334,7 @@ async function entend(page: Page, nom: string, quoi: string): Promise<Mesure> {
   let derniere: Mesure | null = null;
   const enCasDEchec = (e: unknown) => {
     test.info().annotations.push({ type: `élément <audio> à l'échec (${quoi})`, description: (derniere as Mesure | null)?.etat ?? "absent" });
+    console.log(`--- élément <audio> à l'échec (${quoi}) : ${(derniere as Mesure | null)?.etat ?? "absent"}`);
     throw e;
   };
   await expect
@@ -549,7 +550,11 @@ for (const [mx, my] of PAIRES) {
         const l = v.journal.filter((x) => !x.includes("[sonde] tic"));
         console.log(`--- console de ${qui} (${v.journal.length} lignes) ---\n${l.slice(-80).join("\n")}\n--- derniers tics : ${v.journal.filter((x) => x.includes("[sonde] tic")).slice(-3).join(" | ")}`);
       }
-      console.log(`--- sortie de WebKit ---\n${SONDE_NAV.slice(-60).join("\n")}`);
+      try {
+        console.log(execFileSync("bash", ["-c", `for f in ${SONDE_GST}/gst-*.log; do echo "=== $f $(wc -l < $f)"; grep -v -i "pulse\\|v4l2" $f | tail -n 120 | cut -c1-260; done`], { encoding: "utf8", maxBuffer: 1 << 26 }));
+      } catch (e) {
+        console.log(`gst : ${e}`);
+      }
       throw e;
     } finally {
       await x.ctx.close();
