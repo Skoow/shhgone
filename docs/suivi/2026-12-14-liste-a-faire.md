@@ -509,3 +509,18 @@ Pour les apps iOS et Android seulement (le site ne le fait pas : un code à 4 ch
   En mode avion : effacement immédiat ; l'alerte part **en premier dès le retour du réseau**, l'app ne permet rien
   d'autre avant. Pas de signal périodique au serveur. Limite : connexion forcée sur un autre appareil par la passkey
   (l'alerte du premier téléphone ne part pas). L'effacement à distance depuis le site : envoi de l'alerte à concevoir.
+
+## Décisions du propriétaire du 19 décembre 2026 : appels
+
+1. **Jamais de verrou d'ouverture pendant un appel** : l'app est utilisée (fait, c49a3b4). Seul le verrouillage du
+   téléphone par son bouton s'applique ; l'appel doit alors s'afficher sur l'écran verrouillé comme un appel normal.
+2. **Écran d'appel** : Raccrocher ; Micro (couper, réactiver) ; Caméra (allumée, l'appel audio devient vidéo ;
+   éteinte, l'écran repasse en appel audio) ; Haut-parleur (haut-parleur du téléphone pour les mains libres, ou
+   écouteur du haut, à l'oreille, pour que les gens autour n'entendent pas) ; Ajouter à l'appel (un contact de plus,
+   appel à 3 et plus).
+   - Site : Raccrocher, Micro, Caméra, Ajouter existent ; « Sortie du son » existe seulement là où le navigateur
+     sait choisir (ordinateur, Android). **Limite** : Safari sur iPhone ne laisse pas choisir haut-parleur ou
+     écouteur, ni afficher l'appel sur l'écran verrouillé.
+   - Apps iOS et Android : haut-parleur et écouteur, et l'appel sur l'écran verrouillé, par les services d'appel du
+     système (CallKit sur iOS, ConnectionService sur Android). À prévoir dans la conception des appels de la
+     messagerie et des apps.
