@@ -94,6 +94,8 @@ type connexion struct {
 // Limites d'une connexion, consultées par son lecteur seul :
 //   - Depot (limits.AllowDepot) : avant chaque dépôt, trame volatile ou création (refus : 0x83
 //     code 4) ;
+//   - Octets (limits.AllowDepotOctets) : prend les octets d'un dépôt avant son écriture (refus :
+//     0x83 code 2, renvoyé plus tard comme une boîte pleine ; dépôt refusé ensuite : rendus) ;
 //   - Message (limits.AllowMessage) : seau de la boîte, pris avant l'écriture d'un dépôt (refus :
 //     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
 //   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point (refus : 0x83 code 4).
@@ -104,6 +106,7 @@ type connexion struct {
 // l'abonnement touche messagerie.db.
 type Limites struct {
 	Depot   func() bool
+	Octets  func(n int) (rendre func(), ok bool)
 	Message func(boite [16]byte) (rendre func(), ok bool)
 	Point   func() bool
 	Jeton   func() bool
@@ -290,8 +293,13 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !lim.Depot() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
+		rendre, ok := lim.Octets(len(d.Trames) * TailleTrame)
+		if !ok {
+			return c.repondre(EnrRefusDe(d.Id, RefusPleine))
+		}
 		premier, err := c.s.deposerRelayer(d.Ecriture, d.Id, d.Trames, lim.Message)
 		if err != nil {
+			rendre()
 			return c.refuser(d.Id, err, RefusTrame)
 		}
 		return c.repondre(EnrAccuseDe(d.Id, premier))

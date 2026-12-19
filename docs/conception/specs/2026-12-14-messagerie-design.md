@@ -208,12 +208,18 @@ lot de corrections du 16 décembre.
   c'est-à-dire le dernier dépôt ou abonnement (noté au plus une fois par jour), pour qu'une conversation gardée
   puisse toujours reprendre ; une boîte jamais utilisée, 30 jours après sa création. Une demande jamais acceptée
   est abandonnée chez l'expéditeur après 29 jours (avant la purge du serveur, comptée au jour UTC).
-- **Place sur le disque** : 4 096 trames gardées par boîte (≈ 16 Mo de messages en attente par conversation) ;
+- **Place sur le disque** : 6 288 trames gardées par boîte (≈ 26 Mo de messages en attente par conversation ;
+  4 096, ≈ 16 Mo, jusqu'au 19 décembre, décision du propriétaire) ;
   budget de toute la messagerie : 20 % de `SHH_STORAGE_MAX` (trames et points, comptés au démarrage puis tenus en
   mémoire). Au-delà, refus « pleine » : le message reste « pas encore remis » et repart quand la place revient,
   jamais jeté en silence. **Anti-spam** : 60 messages par minute et par conversation (seau en mémoire par boîte ;
-  au-delà, l'envoi attend quelques secondes) et 10 dépôts par seconde par connexion (rafale 30) ; aucun plafond
-  par jour (décision du propriétaire du 16 décembre).
+  au-delà, l'envoi attend quelques secondes) et 10 dépôts par seconde par connexion (rafale 30). **Plafond par
+  jour** (retiré le 16 décembre, remis le 19 décembre, décision du propriétaire, D42-116) : 256 Mio de trames
+  déposées par jour de Paris et par connexion, 768 Mio par /48, comptés en mémoire sous la clé HMAC du jour,
+  jamais une adresse ; au-delà, même refus « pleine » et même renvoi. Le compteur n'est pas libéré quand les
+  messages sont lus : il faudrait relier chaque message à l'adresse qui l'a déposé. Limite restante : avec un budget
+  de 40 Gio, environ 160 connexions différentes (ou 53 blocs /48) le remplissent encore en un jour ; les messages des autres
+  restent alors « pas encore remis » jusqu'à ce que la place revienne (7 jours au plus).
 - **Trames de contrôle** (Commits) : plus « jusqu'à la fin du salon » (il n'y a plus de fin) ; un **point de
   reprise** (description scellée du groupe, 65 536 octets, « SHP1 » puis l'époque sur 8 octets) est posé par
   l'auteur de chaque Commit et remplace l'historique des Commits ; le serveur lit l'époque dans le point, garde
@@ -246,6 +252,12 @@ lot de corrections du 16 décembre.
   remis garde ses trames chiffrées (aucun message jeté) ; s'il doit être rechiffré sans clair, il est retiré et
   l'écran le dit (« expiré »). Revers : un message « Dès lu » ou échu, déjà déposé, n'est plus renvoyé si l'autre
   revient par le point de reprise ; il est perdu pour lui.
+- **Deux durées à l'écran** (décision du propriétaire du 19 décembre, à faire avec l'écran de conversation) :
+  un message **pas encore ouvert** attend 7 jours au plus ; passé 24 h sans ouverture, un sablier et le temps
+  restant (« 5 j ») s'affichent sur la bulle de l'expéditeur et sur la ligne de la conversation chez le
+  destinataire. **À l'ouverture**, le sablier disparaît et la barre du minuteur choisi (Dès lu, 1 h, 1 jour,
+  7 jours) prend le relais. Une seule explication, par le « i » du réglage du minuteur : « Après lecture : 1 h.
+  Pas ouvert : effacé au bout de 7 jours. »
 - **Vue unique** (photo, vidéo) : effacée après une ouverture ; capture bloquée sur Android, signalée sur iPhone.
 - **Modifier** (marqué « modifié ») tant que le destinataire ne l'a pas vu ; une fois vu, plus de modification
   (décision du propriétaire du 16 décembre, qui remplace « sans limite de temps »). **Supprimer** à tout moment,

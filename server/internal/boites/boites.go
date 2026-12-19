@@ -29,8 +29,9 @@ const (
 	EpoqueMax = 1 << 53
 	// MaxDepot : trames d'un dépôt au plus (un Commit découpé arrive d'un bloc).
 	MaxDepot = 16
-	// MaxTrames : trames gardées par boîte au plus (au-delà ErrPleine).
-	MaxTrames = 4096
+	// MaxTrames : trames gardées par boîte au plus (au-delà ErrPleine) : ≈ 26 Mo en attente par
+	// conversation (décision du propriétaire du 19 décembre ; multiple de MaxDepot).
+	MaxTrames = 6288
 	// MaxLecteurs : lecteurs d'une boîte au plus.
 	MaxLecteurs = 200
 	// PartMessagerie : la messagerie garde au plus SHH_STORAGE_MAX / PartMessagerie octets (20 %).

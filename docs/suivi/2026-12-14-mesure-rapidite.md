@@ -661,3 +661,15 @@ remplace la plus ancienne du groupe. Premier essai, plus ancienne cherchée en p
 349 042 ns/op (écarté : verrou du service tenu 0,35 ms). Retenu, clés de chaque groupe rangées de la plus
 ancienne à la plus récente : 814 ns/op, 112 o/op, 1 allocation. Hors plafond, la création d'une étape ne change
 pas (aucun parcours de plus).
+
+## 27. Plafond d'octets par jour des boîtes remis, 26 Mo par conversation (19 décembre)
+
+Conteneur de développement (4 cœurs), `-count 3`.
+
+| Banc | Avant | Après |
+|---|---|---|
+| `limits` `BenchmarkAllowDepotOctets` (prendre puis rendre les octets d'un dépôt de 16 trames, clés HMAC du /64 et du /48) | — (retiré le 16 décembre) | 1 917 / 1 721 / 1 689 ns/op, 1 448 o, 21 allocations |
+| `boites` `BenchmarkDeposerPresquePleine` (MaxTrames − 96 trames gardées) | 4 096 : 512 609 / 556 451 / 521 134 ns/op, 116 allocations | 6 288 : 515 627 / 460 982 / 402 841 ns/op, 116 allocations |
+
+Le plafond ajoute moins de 2 µs à un dépôt d'environ 0,5 ms (0,4 %) ; le passage à 6 288 trames par boîte ne change
+pas le coût d'un dépôt dans une boîte presque pleine (même requête de compte, indexée).

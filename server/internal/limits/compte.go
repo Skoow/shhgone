@@ -292,6 +292,12 @@ const (
 	// MessagesSeconde, MessagesRafale : dépôts par boîte, donc par conversation (anti-spam,
 	// décision du propriétaire du 16 décembre : 60 messages par minute).
 	MessagesSeconde, MessagesRafale = 1, 60
+	// DepotOctetsPer64Jour, DepotOctetsPer48Jour : octets de trames déposés dans les boîtes par jour
+	// de Paris, par connexion et par /48 (bureaux, écoles), sous le budget de la messagerie
+	// (boites.PartMessagerie) : remis le 19 décembre (décision du propriétaire), une quinzaine de
+	// comptes remplissait le budget en un jour.
+	DepotOctetsPer64Jour = 256 << 20
+	DepotOctetsPer48Jour = 768 << 20
 	// ConnexionsAnonymes : WebSocket anonymes ouverts (boîtes) sur le serveur, à part
 	// des places du salon ; ConnexionsAnonymesPer64, ConnexionsAnonymesPer48 : par connexion et par
 	// /48 (décision du propriétaire : 500 par adresse, bureaux, écoles). Places de
@@ -377,6 +383,31 @@ func (l *Limiter) seauConnexion(parSeconde, rafale float64) func() bool {
 // AllowDepot : autorisation des dépôts (et trames volatiles) d'un WebSocket de boîtes, un seau
 // par WebSocket (seauConnexion).
 func (l *Limiter) AllowDepot() func() bool { return l.seauConnexion(DepotSeconde, DepotRafale) }
+
+// AllowDepotOctets : octets déposés du jour pour la connexion de ip (WebSocket de boîtes). La
+// fonction rendue prend n octets s'ils tiennent sous DepotOctetsPer64Jour et DepotOctetsPer48Jour
+// (un refus ne compte rien) ; rendre() les rend (dépôt refusé ensuite). Clés HMAC du jour de
+// l'appel : ip reste en mémoire, le temps du WebSocket.
+func (l *Limiter) AllowDepotOctets(ip netip.Addr) func(n int) (rendre func(), ok bool) {
+	return func(n int) (func(), bool) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.rotateLocked(l.now())
+		k64, k48 := l.keyLocked(ip)
+		m64, m48, x := l.depot64, l.depot48, int64(n)
+		if m64[k64]+x > DepotOctetsPer64Jour || m48[k48]+x > DepotOctetsPer48Jour {
+			return func() {}, false
+		}
+		m64[k64] += x
+		m48[k48] += x
+		return func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			m64[k64] -= x
+			m48[k48] -= x
+		}, true
+	}
+}
 
 // AllowMessage : un dépôt dans la boîte id, compté à l'appel sous son seau (MessagesSeconde,
 // MessagesRafale), quelle que soit la connexion ; rendre() le rend (dépôt refusé ensuite) et

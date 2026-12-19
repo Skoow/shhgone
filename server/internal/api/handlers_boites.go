@@ -67,6 +67,7 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	ip := ipOf(r)
 	_ = a.b.Servir(r.Context(), wsLien{c, boites.ErrProtocole}, boites.Limites{
 		Depot:   a.lim.AllowDepot(),
+		Octets:  a.lim.AllowDepotOctets(ip),
 		Message: a.lim.AllowMessage,
 		Point:   func() bool { return a.lim.AllowPoint(ip) },
 		Jeton:   func() bool { return a.lim.AllowRecherche(ip) },

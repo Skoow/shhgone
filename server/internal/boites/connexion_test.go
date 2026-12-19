@@ -62,10 +62,12 @@ func toujours() bool { return true }
 
 func libres([16]byte) (func(), bool) { return func() {}, true }
 
+func octetsLibres(int) (func(), bool) { return func() {}, true }
+
 // ouvrir : connexion servie jusqu'à la fin du test ; sortie de capacité n.
 func (b *banc) ouvrir(t testing.TB, n int, depot func() bool) *client {
 	t.Helper()
-	return b.ouvrirLim(t, n, Limites{depot, libres, toujours, toujours})
+	return b.ouvrirLim(t, n, Limites{Depot: depot, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours})
 }
 
 // ouvrirLim : connexion servie sous les limites lim jusqu'à la fin du test ; sortie de capacité n.
@@ -514,14 +516,14 @@ func TestMessagesParBoite(t *testing.T) {
 	e, id := b.boite(t, alea32())
 	var pris, rendus int
 	reste := 2
-	c := b.ouvrirLim(t, 10, Limites{toujours, func(x [16]byte) (func(), bool) {
+	c := b.ouvrirLim(t, 10, Limites{Depot: toujours, Octets: octetsLibres, Message: func(x [16]byte) (func(), bool) {
 		if x != id || reste == 0 {
 			return nil, false
 		}
 		reste--
 		pris++
 		return func() { rendus++; reste++ }, true
-	}, toujours, toujours})
+	}, Point: toujours, Jeton: toujours})
 	c.envoyer(t, msgDeposer([16]byte{1}, e, trames(2)))
 	if m := c.lire(t); !bytes.Equal(m, EnrAccuseDe([16]byte{1}, 1)) {
 		t.Fatalf("%x", m)
@@ -766,7 +768,7 @@ func TestCreationEtPointParLaConnexion(t *testing.T) {
 func TestCreationEtPointLimites(t *testing.T) {
 	b := nouveauBanc(t)
 	non := func() bool { return false }
-	c := b.ouvrirLim(t, 10, Limites{non, libres, non, non})
+	c := b.ouvrirLim(t, 10, Limites{Depot: non, Octets: octetsLibres, Message: libres, Point: non, Jeton: non})
 	e := alea32()
 	for _, m := range [][]byte{msgCreer([16]byte{1}, e, [][32]byte{alea32()}, jeton()), msgPoserPoint([16]byte{2}, e, point(1, 1)),
 		msgLirePoint([16]byte{3}, e)} {
@@ -797,7 +799,7 @@ func TestCreationEtPointInvalidesFerment(t *testing.T) {
 func TestCreerLimiteJeton(t *testing.T) {
 	b := nouveauBanc(t)
 	jetons := 0
-	c := b.ouvrirLim(t, 10, Limites{toujours, libres, toujours, func() bool { jetons++; return false }})
+	c := b.ouvrirLim(t, 10, Limites{Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: func() bool { jetons++; return false }})
 	e := alea32()
 	c.envoyer(t, msgCreer([16]byte{1}, e, [][32]byte{alea32()}, jeton()))
 	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{1}, RefusLimite)) {
@@ -810,5 +812,41 @@ func TestCreerLimiteJeton(t *testing.T) {
 	c.lire(t)
 	if jetons != 1 {
 		t.Fatal("limite des jetons consultée sans jeton :", jetons)
+	}
+}
+
+// Octets du jour de l'adresse : n × 4 140 demandés avant le dépôt ; refus : 0x83 « pleine »
+// (le client renvoie plus tard), rien d'écrit ; dépôt refusé par le service : octets rendus ;
+// trame volatile jamais comptée.
+func TestDepotOctetsDuJour(t *testing.T) {
+	b := nouveauBanc(t)
+	b.s = b.service(t, 2*TailleTrame)
+	e, _ := b.boite(t, alea32())
+	var pris, rendus int
+	reste := 3 * TailleTrame
+	c := b.ouvrirLim(t, 10, Limites{Depot: toujours, Octets: func(n int) (func(), bool) {
+		if n > reste {
+			return func() {}, false
+		}
+		reste -= n
+		pris += n
+		return func() { rendus += n; reste += n }, true
+	}, Message: libres, Point: toujours, Jeton: toujours})
+	c.envoyer(t, msgDeposer([16]byte{1}, e, trames(2)))
+	if m := c.lire(t); !bytes.Equal(m, EnrAccuseDe([16]byte{1}, 1)) {
+		t.Fatalf("%x", m)
+	}
+	c.envoyer(t, msgDeposer([16]byte{2}, e, trames(1)))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{2}, RefusPleine)) || rendus != TailleTrame {
+		t.Fatalf("%x %d", m, rendus)
+	}
+	c.envoyer(t, msgDeposer([16]byte{3}, e, trames(2)))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{3}, RefusPleine)) || pris != 3*TailleTrame {
+		t.Fatalf("%x %d", m, pris)
+	}
+	c.envoyer(t, msgVolatil(e, trame(true)))
+	c.rien(t, 100*time.Millisecond)
+	if pris != 3*TailleTrame || b.compter(t, `SELECT count(*) FROM trames`) != 2 {
+		t.Fatal(pris)
 	}
 }

@@ -117,6 +117,8 @@ var allowedMaps = map[string]string{
 	"limits/limits.go:pseudoCpt":    "conception du compte §21.5 vérifications de pseudo de l'heure (30), HMAC du jour de h ou de l'étape",
 	"limits/limits.go:pointBoite":   "§9.5 seaux du point de reprise (WebSocket des boîtes) par connexion (2/s, rafale de 120), HMAC du jour, pleins oubliés à la minute",
 	"limits/limits.go:messages":     "§9.5 seaux anti-spam des dépôts par boîte (1/s, rafale de 60), id de boîte, aucune adresse, pleins oubliés à la minute",
+	"limits/limits.go:depot64":      "§9.5 octets déposés dans les boîtes du jour par connexion (256 Mio), HMAC du jour",
+	"limits/limits.go:depot48":      "§9.5 octets déposés dans les boîtes du jour par /48 (768 Mio), HMAC du jour",
 	"limits/limits.go:pointBoite48": "§9.5 seaux du point de reprise (WebSocket des boîtes) par /48 (6/s, rafale de 360), HMAC du jour, pleins oubliés à la minute",
 	// Boîtes de la messagerie (plan de l'étape 2, tâche 7) : état de transport en mémoire, aucune
 	// adresse ni trame, perdu au redémarrage.
