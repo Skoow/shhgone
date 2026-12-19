@@ -195,8 +195,8 @@ lot de corrections du 16 décembre.
   le compte (annuaire) : la relever sans session n'apprend rien de plus au serveur et ne la relie pas aux
   conversations. Limite restante : la même adresse IP (§11).
 - **Présence, « écrit… », accusés de lecture** : seulement à l'intérieur de MLS (chiffrés), jamais lus par le
-  serveur. Pas de « en ligne » ni de « vu à » (décision du 14 décembre) ; « écrit… » et accusés activés mais
-  désactivables.
+  serveur. Pas de « en ligne » ni de « vu à » (décision du 14 décembre) ; « écrit… » activé mais désactivable ;
+  accusés de lecture toujours activés (décision du propriétaire du 19 décembre, D42-117).
 - **Rétention** : le serveur garde une trame jusqu'à ce que tous les lecteurs l'aient relevée, **au plus 7 jours
   après son dépôt** (30 jusqu'au 16 décembre ; le minuteur le plus long est désormais 7 jours, §8), purgée à chaque
   changement de jour UTC par lots de 10 000 (`server/internal/boites/purge.go`). Un lecteur dont des trames non
@@ -258,6 +258,17 @@ lot de corrections du 16 décembre.
   destinataire. **À l'ouverture**, le sablier disparaît et la barre du minuteur choisi (Dès lu, 1 h, 1 jour,
   7 jours) prend le relais. Une seule explication, par le « i » du réglage du minuteur : « Après lecture : 1 h.
   Pas ouvert : effacé au bout de 7 jours. »
+- **Messages effacés sans avoir été vus** (décision du propriétaire du 19 décembre, D42-117 ; à faire avec
+  l'écran de conversation) : 7 jours après l'envoi, un message sans accusé de lecture est effacé partout.
+  - **Chez l'expéditeur** : une ligne de système dans la conversation, « 3 messages non vus ont été effacés ·
+    Renvoyer » ; un toucher les renvoie tous, comme de nouveaux messages, avec un nouveau délai de 7 jours. Pour
+    cela, son appareil garde la copie chiffrée (texte, photo, vocal, fichier) **24 h de plus**, puis l'efface avec
+    la ligne. C'est la seule exception à « un message ne vit jamais plus de 7 jours », et seulement sur l'appareil
+    de l'expéditeur.
+  - **« Dès lu »** : aucune copie n'est gardée (§8, copies en clair) ; la bulle reste marquée « non vu, effacé »
+    sans bouton, et l'expéditeur le renvoie lui-même s'il le veut.
+  - **Chez le destinataire** revenu trop tard (« trou » `0x86`) : une ligne « Des messages ont expiré avant
+    d'arriver ».
 - **Vue unique** (photo, vidéo) : effacée après une ouverture ; capture bloquée sur Android, signalée sur iPhone.
 - **Modifier** (marqué « modifié ») tant que le destinataire ne l'a pas vu ; une fois vu, plus de modification
   (décision du propriétaire du 16 décembre, qui remplace « sans limite de temps »). **Supprimer** à tout moment,
@@ -334,8 +345,10 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
 - **Qui peut m'envoyer une demande** : tout le monde (défaut) / personne (QR et liens que je donne seulement).
 - **Qui peut m'ajouter à un groupe** : mes contacts (défaut) / personne sans mon accord.
 - **Appels** : de mes contacts seulement (toujours) ; appels manqués d'un non-contact jamais affichés.
-- **Accusés de lecture**, **« écrit… »** : activés par défaut, désactivables (réciproque : qui les coupe ne voit
-  plus ceux des autres).
+- **« écrit… »** : activé par défaut, désactivable (réciproque : qui le coupe ne voit plus celui des autres).
+  **Accusés de lecture** : toujours activés, sans réglage (décision du propriétaire du 19 décembre, D42-117 : ils
+  disent à l'expéditeur quels messages ont été effacés sans avoir été vus, §8). Revers, dit honnêtement : on ne
+  peut pas lire un message sans que l'autre le sache, ce que d'autres messageries permettent.
 - **Photo et nom du profil** : visibles par mes contacts seulement (défaut) ou par tous ceux qui me trouvent.
 - **Verrou de l'app** (empreinte, visage, code) et **verrou par conversation** (apps). Sur le site, le **verrou
   d'ouverture** est codé (lot du 16 décembre, tâche 13 ; conception du compte par passkey §5.8) : déverrouillé par
