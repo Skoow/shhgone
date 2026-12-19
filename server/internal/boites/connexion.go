@@ -97,6 +97,8 @@ type connexion struct {
 //   - Message (limits.AllowMessage) : seau de la boîte, pris avant l'écriture d'un dépôt (refus :
 //     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
 //   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point (refus : 0x83 code 4).
+//   - Jeton (limits.AllowRecherche de l'adresse) : avant la vérification d'un jeton « demande »
+//     (création, signature RSA), comme les routes de l'annuaire sans session (refus : 0x83 code 4).
 //
 // Aucune limite d'acquittements : seul un acquittement qui avance le curseur connu de
 // l'abonnement touche messagerie.db.
@@ -104,6 +106,7 @@ type Limites struct {
 	Depot   func() bool
 	Message func(boite [16]byte) (rendre func(), ok bool)
 	Point   func() bool
+	Jeton   func() bool
 }
 
 // Servir sert le WebSocket l jusqu'à sa fermeture, sous les limites lim. ctx annulé : 1001. Rend
@@ -302,7 +305,7 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 	case DemLu:
 		return c.acquitter(d.Boite, d.Lecture, d.Rang)
 	case DemCreer:
-		if !lim.Depot() {
+		if !lim.Depot() || len(d.Jeton) > 0 && !lim.Jeton() {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
 		id, err := c.s.Creer(d.Ecriture, d.Lecteurs, d.Jeton)

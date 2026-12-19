@@ -30,8 +30,8 @@ func (a boitesAPI) routes(mux *http.ServeMux) {
 // ws : Origin (origineAnonyme), poignée de main vérifiée, puis une place de connexion anonyme
 // (connexionsAnonymes : 500 par connexion, 1 500 par /48, à part des places du salon ; 429 limit
 // ou 503 busy), échéances effacées, compression coupée. Les limites de la connexion sont des
-// seaux sans clé, plus le point de son adresse (clés HMAC du jour, en mémoire) ; l'adresse n'est
-// lue qu'ici.
+// seaux sans clé, plus le point et les jetons vérifiés à la création (AllowRecherche) de son
+// adresse (clés HMAC du jour, en mémoire) ; l'adresse n'est lue qu'ici.
 func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	hote, ok := origineAnonyme(r, a.origin)
 	if !ok {
@@ -69,5 +69,6 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 		Depot:   a.lim.AllowDepot(),
 		Message: a.lim.AllowMessage,
 		Point:   func() bool { return a.lim.AllowPoint(ip) },
+		Jeton:   func() bool { return a.lim.AllowRecherche(ip) },
 	})
 }

@@ -250,7 +250,7 @@ func BenchmarkRelais4(bm *testing.B) {
 				p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
 				fini := make(chan struct{})
 				go func() {
-					b.s.Servir(context.Background(), p, Limites{toujours, libres, toujours})
+					b.s.Servir(context.Background(), p, Limites{toujours, libres, toujours, toujours})
 					close(fini)
 				}()
 				bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })
@@ -308,7 +308,7 @@ func BenchmarkLuWS(bm *testing.B) {
 			p := puits{make(chan []byte), make(chan struct{}), new(sync.Once)}
 			fini := make(chan struct{})
 			go func() {
-				b.s.Servir(context.Background(), p, Limites{Depot: toujours, Message: libres, Point: toujours})
+				b.s.Servir(context.Background(), p, Limites{Depot: toujours, Message: libres, Point: toujours, Jeton: toujours})
 				close(fini)
 			}()
 			bm.Cleanup(func() { p.Fermer(CodeFin, ""); <-fini })

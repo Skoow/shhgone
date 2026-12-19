@@ -65,7 +65,7 @@ func libres([16]byte) (func(), bool) { return func() {}, true }
 // ouvrir : connexion servie jusqu'à la fin du test ; sortie de capacité n.
 func (b *banc) ouvrir(t testing.TB, n int, depot func() bool) *client {
 	t.Helper()
-	return b.ouvrirLim(t, n, Limites{depot, libres, toujours})
+	return b.ouvrirLim(t, n, Limites{depot, libres, toujours, toujours})
 }
 
 // ouvrirLim : connexion servie sous les limites lim jusqu'à la fin du test ; sortie de capacité n.
@@ -521,7 +521,7 @@ func TestMessagesParBoite(t *testing.T) {
 		reste--
 		pris++
 		return func() { rendus++; reste++ }, true
-	}, toujours})
+	}, toujours, toujours})
 	c.envoyer(t, msgDeposer([16]byte{1}, e, trames(2)))
 	if m := c.lire(t); !bytes.Equal(m, EnrAccuseDe([16]byte{1}, 1)) {
 		t.Fatalf("%x", m)
@@ -766,7 +766,7 @@ func TestCreationEtPointParLaConnexion(t *testing.T) {
 func TestCreationEtPointLimites(t *testing.T) {
 	b := nouveauBanc(t)
 	non := func() bool { return false }
-	c := b.ouvrirLim(t, 10, Limites{non, libres, non})
+	c := b.ouvrirLim(t, 10, Limites{non, libres, non, non})
 	e := alea32()
 	for _, m := range [][]byte{msgCreer([16]byte{1}, e, [][32]byte{alea32()}, jeton()), msgPoserPoint([16]byte{2}, e, point(1, 1)),
 		msgLirePoint([16]byte{3}, e)} {
@@ -789,5 +789,26 @@ func TestCreationEtPointInvalidesFerment(t *testing.T) {
 		c := b.ouvrir(t, 10, toujours)
 		c.envoyer(t, m)
 		c.fermeture(t, CodeInvalide)
+	}
+}
+
+// Création contre un jeton refusée par la limite de l'adresse (vérification RSA bornée comme les
+// routes de l'annuaire) : 0x83 code 4, aucune boîte ; sans jeton (lecteurs remplacés), pas comptée.
+func TestCreerLimiteJeton(t *testing.T) {
+	b := nouveauBanc(t)
+	jetons := 0
+	c := b.ouvrirLim(t, 10, Limites{toujours, libres, toujours, func() bool { jetons++; return false }})
+	e := alea32()
+	c.envoyer(t, msgCreer([16]byte{1}, e, [][32]byte{alea32()}, jeton()))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{1}, RefusLimite)) {
+		t.Fatalf("%x", m)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM boites`); n != 0 {
+		t.Fatal(n)
+	}
+	c.envoyer(t, msgCreer([16]byte{2}, e, [][32]byte{alea32()}, nil))
+	c.lire(t)
+	if jetons != 1 {
+		t.Fatal("limite des jetons consultée sans jeton :", jetons)
 	}
 }
