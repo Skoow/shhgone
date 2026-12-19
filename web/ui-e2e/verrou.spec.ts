@@ -197,4 +197,35 @@ test.describe("contournements fermés (relecture du 16 décembre)", () => {
     await expect(page.locator("[data-shares-page=salon] [data-share-card]").first()).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("[data-verrou]")).toHaveCount(0);
   });
+  // Revue finale du lot : le verrou est dans la couche supérieure du navigateur (dialog modal) ;
+  // une fenêtre ouverte dessous (ici la feuille d'invitation, lien et mot de passe) est fermée et ne
+  // reste pas devant lui ; Échap ne le retire pas.
+  test("fenêtre ouverte au verrouillage : fermée, le verrou devant ; Échap ne le retire pas", async ({ page, shh }) => {
+    await page.clock.install({ time: Date.now() });
+    await inscrireVite(page, shh.origin, false);
+    await quitterCompteCree(page);
+    await aller(page, "/room/new");
+    await creerSalonInvitez(page);
+    await page.locator("[data-salon-options]").click();
+    await page.locator("[data-opt-inviter]").click();
+    const fenetres = page.locator("dialog[open]:not([data-verrou])");
+    await expect(fenetres).toHaveCount(1);
+    await cacher(page, true);
+    await page.clock.fastForward("05:00");
+    await cacher(page, false);
+    const ecran = page.locator("[data-verrou]");
+    await expect(ecran).toBeVisible();
+    await expect(fenetres).toHaveCount(0);
+    const devant = () => page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("[data-verrou]"));
+    expect(await devant()).toBe(true);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(ecran).toBeVisible();
+    expect(await devant()).toBe(true);
+    const go = page.locator("button[data-verrou-go]");
+    await expect(go).toBeEnabled({ timeout: 30_000 });
+    await go.click();
+    await expect(ecran).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByRole("log")).toBeVisible();
+  });
 });

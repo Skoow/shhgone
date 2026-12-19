@@ -17,24 +17,28 @@
   import DecorVerrou from "./salon/DecorVerrou.svelte";
 
   const mobile = estMobile();
-  let racine: HTMLElement | undefined = $state();
+  let racine: HTMLDialogElement | undefined = $state();
   let sortir = $state(false);
 
   $effect(() => {
     if (account.etat === "ouvert") return garderConfirmationPrete(true);
   });
 
-  // Le reste de la page est inerte et ne défile plus tant que l'écran est là.
+  // Couche supérieure du navigateur (showModal) : au-dessus de tout, fenêtres et appel en plein
+  // écran compris, et le reste de la page inerte. Les fenêtres ouvertes dessous sont fermées (une
+  // feuille d'invitation ne reste pas affichée). Échap ne le ferme pas ; fermé quand même (Échap
+  // répété), il se rouvre.
   $effect(() => {
-    const autres = [...(racine?.parentElement?.children ?? [])].filter((e): e is HTMLElement => e !== racine && e instanceof HTMLElement && !e.inert);
-    for (const e of autres) e.inert = true;
+    const d = racine!;
+    for (const x of document.querySelectorAll("dialog[open]")) if (x !== d) (x as HTMLDialogElement).close();
+    d.showModal();
     document.documentElement.classList.add("verrouille");
     racine?.querySelector<HTMLElement>("#verrou-t")?.focus();
-    return () => {
-      for (const e of autres) e.inert = false;
-      document.documentElement.classList.remove("verrouille");
-    };
+    return () => document.documentElement.classList.remove("verrouille");
   });
+  const rouvrir = (e: Event) => {
+    if (e.target === racine && racine?.isConnected) racine.showModal();
+  };
 
   // Session gardée pas encore rouverte faute de réseau : la cérémonie ne peut pas être chargée.
   const horsLigne = $derived(account.etat === "absent");
@@ -56,7 +60,7 @@
   }
 </script>
 
-<div class="verrou" bind:this={racine} role="dialog" aria-modal="true" aria-labelledby="verrou-t" data-verrou>
+<dialog class="verrou" bind:this={racine} aria-labelledby="verrou-t" data-verrou oncancel={(e) => e.preventDefault()} onclose={rouvrir}>
   <DecorVerrou /><span class="voile" aria-hidden="true"></span>
   <section class="carte">
     <span class="sceau" aria-hidden="true"><Lock size={28} strokeWidth={1.8} /></span>
@@ -75,18 +79,27 @@
     </div>
   </section>
   <ConfirmDialog bind:open={sortir} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
-</div>
+</dialog>
 
 <style>
   .verrou {
     position: fixed;
     inset: 0;
-    z-index: 50;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
+    color: inherit;
     isolation: isolate;
     overflow: hidden;
     display: grid;
     place-items: center;
     padding: max(var(--sp-4), env(safe-area-inset-top)) var(--sp-4) max(var(--sp-4), env(safe-area-inset-bottom));
+    background: var(--bg);
+  }
+  .verrou::backdrop {
     background: var(--bg);
   }
   .voile {
