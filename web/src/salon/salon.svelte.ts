@@ -55,6 +55,7 @@ import { creerSalon as creerAvecSession, profilPourSalon, CompteError } from "..
 import { finirSalon, memoriserSalon, retourPour, retourFermePour, gestionPour } from "../storage/partages.svelte";
 import { surOuverture } from "../storage/cle-liste";
 import { listeApresChargement, verrouillee } from "./confirmation.svelte";
+import { brancherAppel } from "../app/arriere-plan";
 import { surDeverrouillage } from "../app/verrou.svelte";
 import type { Partage } from "../storage/partages";
 import { unb64u } from "../engine/pure";
@@ -297,6 +298,8 @@ export function conversation(): Conversation | null {
 export function appel(): Appel | null {
   return s?.appel ?? null;
 }
+// En appel (micro demandé ou appel en cours), l'app n'est jamais verrouillée (app/verrou.svelte.ts).
+brancherAppel(() => s?.appel?.etat === "dans" || s?.appel?.etat === "entree");
 
 // Lignes système des appels (conception du 9 décembre, §3), une suite par session, locale.
 const suivis = new WeakMap<Session, SuiviAppel>();

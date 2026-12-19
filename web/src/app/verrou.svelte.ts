@@ -18,7 +18,7 @@
 // l'appareil pour que les messages arrivent en arrière-plan.
 import { account, confirmerParPasskey, ecrireReglageVerrou, surSessionOuverte, type ReglageVerrou } from "../account/session.svelte";
 import { brancherVerrou, confirmer, type Resultat } from "../salon/confirmation.svelte";
-import { _remettre, causeeParLApp, noterFichier } from "./arriere-plan";
+import { _remettre, causeeParLApp, enAppel, noterFichier } from "./arriere-plan";
 import type { Route } from "./router.svelte";
 
 export type Instant = { mono: number; mur: number };
@@ -62,13 +62,14 @@ let marge = 0;
 export function changerVisibilite(visible: boolean): void {
   const t = deps.instant();
   if (!visible) {
-    parti = t;
+    // Parti pendant un appel : l'app était utilisée, rien à compter.
+    parti = enAppel() ? null : t;
     marge = causeeParLApp(t.mono) ? MARGE_APP_MS : 0;
     return;
   }
   const p = parti;
   parti = null;
-  if (p && account.verrou.actif && doitVerrouiller(p, t, account.verrou.delai + marge)) verrou.verrouille = true;
+  if (p && !enAppel() && account.verrou.actif && doitVerrouiller(p, t, account.verrou.delai + marge)) verrou.verrouille = true;
 }
 
 /**

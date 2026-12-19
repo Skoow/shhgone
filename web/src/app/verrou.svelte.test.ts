@@ -157,6 +157,26 @@ describe("quand l'écran se verrouille", () => {
     champ.remove();
   });
 
+  it("jamais_pendant_un_appel (décision du propriétaire du 19 décembre) : en appel au départ ou au retour, pas de verrou ; appel fini, le délai revient", async () => {
+    const { brancherAppel } = await import("./arriere-plan");
+    let enAppel = true;
+    brancherAppel(() => enAppel);
+    h.account.verrou = { actif: true, delai: 0 };
+    await deverrouille();
+    arrierePlan(60 * MIN);
+    expect(V.verrou.verrouille).toBe(false);
+    // Parti en appel, revenu appel fini.
+    V.changerVisibilite(false);
+    enAppel = false;
+    mono += MIN;
+    mur += MIN;
+    V.changerVisibilite(true);
+    expect(V.verrou.verrouille).toBe(false);
+    arrierePlan(0);
+    expect(V.verrou.verrouille).toBe(true);
+    brancherAppel(null);
+  });
+
   it("ceremonie_longue_en_arriere_plan_verrouille (délai 5 min : 10 min − 1 ms, non ; 1 h, oui)", async () => {
     await deverrouille();
     for (const [ms, attendu] of [[10 * MIN - 1, false], [60 * MIN, true]] as const) {

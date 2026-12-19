@@ -22,6 +22,14 @@ export function noterFichier(mono: number): void {
   fichier = mono;
 }
 
+// Appel en cours (salon/salon.svelte.ts) : l'app est utilisée, jamais verrouillée (décision du
+// propriétaire du 19 décembre).
+let appel: (() => boolean) | null = null;
+export function brancherAppel(f: (() => boolean) | null): void {
+  appel = f;
+}
+export const enAppel = (): boolean => appel?.() ?? false;
+
 /** Page passée en arrière-plan à l'instant `mono` : à cause de l'app ? */
 export const causeeParLApp = (mono: number): boolean => ceremonies > 0 || mono - fichier < FICHIER_MS;
 
