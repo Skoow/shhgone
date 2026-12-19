@@ -119,7 +119,7 @@ func NewService(c Config) (*Service, error) {
 		detruireSalon: c.DetruireSalon, passConnu: c.PassConnu, revoquerPass: c.RevoquerPass, offreDuPass: c.OffreDuPass, refs: map[[16]byte]refSalon{},
 		supprimes: c.Supprimes}
 	s.et.m = map[[32]byte]*etape{}
-	s.et.parBloc = map[string]int{}
+	s.et.parGroupe = map[groupe][][32]byte{}
 	s.act.m, s.act.debut = map[[32]byte]activite{}, c.Now()
 	return s, nil
 }

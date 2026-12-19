@@ -8,58 +8,99 @@ import (
 	"time"
 )
 
-// Table des étapes WebAuthn (20 000) : environ 7 blocs /48 la remplissaient et plus personne ne
-// pouvait se connecter. Part équitable : 2 500 étapes au plus par bloc, et le dernier quart ne va
-// qu'à un bloc qui n'en tient aucune.
-func TestEtapesPartEquitable(t *testing.T) {
+// Table des étapes WebAuthn (20 000). Avant le 19 décembre : 2 500 étapes par bloc, et
+// connexion/debut (sans preuve, 180 par minute par /48) remplissait les trois quarts partagés avec
+// environ 17 blocs ; dès lors, toute personne qui tenait déjà une étape (connexion préchargée par
+// la page) recevait « occupé » à l'inscription comme à la connexion. Maintenant : 60 étapes au plus
+// par bloc et par sorte, la plus ancienne remplacée au-delà ; un bloc qui tient déjà une étape de
+// cette sorte remplace la plus ancienne au lieu d'être refusé ; le dernier quart ne va qu'à un
+// bloc qui ne tient aucune étape de cette sorte.
+func TestEtapesPlafondParBloc(t *testing.T) {
 	b := nouveauBanc(t)
 	s := b.s
 	now := b.clk.Now()
-	ajouter := func(bloc string) error {
+	ajouter := func(bloc string, sorte sorteEtape) ([32]byte, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		_, err := s.nouvelleEtapeLocked(&etape{sorte: etapeConnexion, bloc: bloc}, now)
-		return err
+		return s.nouvelleEtapeLocked(&etape{sorte: sorte, bloc: bloc}, now)
 	}
-	// Un bloc : sa part, pas plus.
-	for i := range partEtapes {
-		if err := ajouter("a"); err != nil {
-			t.Fatalf("étape %d du bloc refusée : %v", i+1, err)
+	vivante := func(j [32]byte, sorte sorteEtape) bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.et.trouverLocked(j, sorte, now) != nil
+	}
+	insc, err := ajouter("a", etapeInscription)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jetons [][32]byte
+	for i := range plafondEtapes + 3 {
+		j, err := ajouter("a", etapeConnexion)
+		if err != nil {
+			t.Fatalf("connexion %d du bloc refusée : %v", i+1, err)
+		}
+		jetons = append(jetons, j)
+	}
+	// Les trois plus anciennes connexions sont remplacées ; l'inscription du bloc reste.
+	for i, j := range jetons {
+		if vivante(j, etapeConnexion) != (i >= 3) {
+			t.Fatalf("connexion %d : vivante %v", i+1, i < 3)
 		}
 	}
-	if err := ajouter("a"); !errors.Is(err, ErrBusy) {
-		t.Fatal("étape au-delà de la part du bloc acceptée :", err)
+	if !vivante(insc, etapeInscription) {
+		t.Fatal("inscription du bloc remplacée par ses connexions")
 	}
+	s.mu.Lock()
+	n, na := len(s.et.m), len(s.et.parGroupe[groupe{"a", etapeConnexion}])
+	s.mu.Unlock()
+	if n != plafondEtapes+1 || na != plafondEtapes {
+		t.Fatalf("%d étapes, %d connexions du bloc", n, na)
+	}
+
 	// D'autres blocs remplissent la partie partagée (les 3/4).
 	for i := 0; len(s.et.m) < etapesMax-reserveEtapes; i++ {
-		if err := ajouter(fmt.Sprint("b", i/partEtapes)); err != nil {
+		if _, err := ajouter(fmt.Sprint("b", i/plafondEtapes), etapeConnexion); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Réserve : refusée à un bloc qui tient déjà une étape, ouverte à un nouveau venu (une
-	// chacun).
-	if err := ajouter("b0"); !errors.Is(err, ErrBusy) {
-		t.Fatal("réserve prise par un bloc qui tient déjà des étapes :", err)
+	// Réserve : un bloc qui tient déjà une connexion y prend sa première étape d'une autre sorte ;
+	// une connexion de plus remplace sa plus ancienne (la table ne grandit pas).
+	if _, err := ajouter("b0", etapeInscription); err != nil {
+		t.Fatal("inscription refusée à un bloc qui tient une connexion :", err)
 	}
-	if err := ajouter("nouveau"); err != nil {
-		t.Fatal("nouveau venu refusé :", err)
+	avant := len(s.et.m)
+	if _, err := ajouter("b0", etapeConnexion); err != nil {
+		t.Fatal("connexion refusée au lieu de remplacer :", err)
 	}
-	if err := ajouter("nouveau"); !errors.Is(err, ErrBusy) {
-		t.Fatal("deuxième étape d'un nouveau venu prise dans la réserve :", err)
+	if len(s.et.m) != avant {
+		t.Fatal("la réserve a servi à un bloc qui tenait déjà une connexion")
 	}
-	// Échéance : les places reviennent, celles du bloc comprises (aucune fuite du compte par bloc).
-	b.clk.Add(dureeInscription + time.Second)
-	now = b.clk.Now()
-	for range partEtapes {
-		if err := ajouter("a"); err != nil {
-			t.Fatal("places non rendues à l'échéance :", err)
+	// Table pleine : un nouveau venu est refusé ; un bloc qui tient une étape de la sorte remplace.
+	for i := 0; len(s.et.m) < etapesMax; i++ {
+		if _, err := ajouter(fmt.Sprint("r", i), etapeConnexion); err != nil {
+			t.Fatal(err)
 		}
 	}
+	if _, err := ajouter("nouveau", etapeConnexion); !errors.Is(err, ErrBusy) {
+		t.Fatal("table pleine : nouveau venu accepté :", err)
+	}
+	if _, err := ajouter("a", etapeInscription); err != nil {
+		t.Fatal("table pleine : le bloc a perdu son inscription :", err)
+	}
+	if len(s.et.m) != etapesMax {
+		t.Fatal("table au-delà de son plafond :", len(s.et.m))
+	}
+	// Échéance : les places reviennent (aucune fuite du compte par groupe).
+	b.clk.Add(dureeInscription + time.Second)
+	now = b.clk.Now()
+	if _, err := ajouter("nouveau", etapeConnexion); err != nil {
+		t.Fatal("places non rendues à l'échéance :", err)
+	}
 	s.mu.Lock()
-	n, nb := len(s.et.m), s.et.parBloc["a"]
+	n, ng := len(s.et.m), len(s.et.parGroupe)
 	s.mu.Unlock()
-	if n != partEtapes || nb != partEtapes || len(s.et.parBloc) != 1 {
-		t.Fatalf("après échéance : %d étapes, %d pour le bloc, %d blocs", n, nb, len(s.et.parBloc))
+	if n != 1 || ng != 1 {
+		t.Fatalf("après échéance : %d étapes, %d groupes", n, ng)
 	}
 }
 
@@ -74,16 +115,16 @@ func TestEtapesBlocIP(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.s.mu.Lock()
-	for k := range b.s.et.parBloc {
-		if k == ip.String() || len(k) < 10 {
+	for k := range b.s.et.parGroupe {
+		if k.bloc == ip.String() || len(k.bloc) < 10 {
 			t.Errorf("clé de bloc %q", k)
 		}
 	}
-	if len(b.s.et.parBloc) != 1 {
-		t.Error("blocs :", len(b.s.et.parBloc))
+	if len(b.s.et.parGroupe) != 1 {
+		t.Error("blocs :", len(b.s.et.parGroupe))
 	}
 	b.s.et.retirerLocked(jeton)
-	if len(b.s.et.parBloc) != 0 || len(b.s.et.m) != 0 {
+	if len(b.s.et.parGroupe) != 0 || len(b.s.et.m) != 0 {
 		t.Error("place du bloc non rendue au retrait")
 	}
 	b.s.mu.Unlock()
@@ -92,7 +133,27 @@ func TestEtapesBlocIP(t *testing.T) {
 	b.s.ConnexionDebut(netip.MustParseAddr("2001:db8:5:2::1"))
 	b.s.mu.Lock()
 	defer b.s.mu.Unlock()
-	if len(b.s.et.parBloc) != 1 {
-		t.Fatal("un /48 compté comme plusieurs blocs :", len(b.s.et.parBloc))
+	if len(b.s.et.parGroupe) != 1 {
+		t.Fatal("un /48 compté comme plusieurs blocs :", len(b.s.et.parGroupe))
+	}
+}
+
+// Pire cas du remplacement : table remplie aux trois quarts, groupe au plafond ; chaque nouvelle
+// étape parcourt la table pour trouver la plus ancienne du groupe.
+func BenchmarkEtapeRemplacee(b *testing.B) {
+	bc := nouveauBanc(b)
+	s := bc.s
+	now := bc.clk.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := 0; len(s.et.m) < etapesMax-reserveEtapes; i++ {
+		if _, err := s.nouvelleEtapeLocked(&etape{sorte: etapeConnexion, bloc: fmt.Sprint("b", i/plafondEtapes)}, now); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for b.Loop() {
+		if _, err := s.nouvelleEtapeLocked(&etape{sorte: etapeConnexion, bloc: "b0"}, now); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -12,9 +13,8 @@ import (
 // Étapes en mémoire (conception du compte par passkey §6.2) : une cérémonie WebAuthn commencée
 // (inscription, connexion, réauthentification, ajout de passkey), désignée par un jeton de
 // 32 octets rendu au client ; la table ne garde que SHA-256 du jeton. Usage unique, 5 min (15 pour l'inscription)
-// (contrainte de Safari, §3 : les options sont chargées avant le clic), 20 000 vivantes au plus
-// (au-delà : busy), partagées équitablement entre les blocs (partEtapes). Rien sur disque : un
-// redémarrage les perd.
+// (contrainte de Safari, §3 : les options sont chargées avant le clic), 20 000 vivantes au plus.
+// Rien sur disque : un redémarrage les perd.
 const (
 	dureeEtape = 5 * time.Minute
 	// dureeInscription : l'étape d'inscription couvre aussi le temps de noter puis de vérifier la
@@ -22,12 +22,13 @@ const (
 	// toujours : la passkey resterait orpheline). Le pseudo reste réservé autant.
 	dureeInscription = 15 * time.Minute
 	etapesMax        = 20000
-	// partEtapes, reserveEtapes : part équitable de la table, comme limits.NewFairSlots. Un
-	// bloc (/48, ou compte pour un ajout de passkey) tient au plus etapesMax / FairShare étapes
-	// (2 500) ; le dernier quart (5 000) ne va qu'à un bloc qui n'en tient aucune. Sans cela,
-	// environ 7 blocs /48 remplissaient la table et plus personne ne pouvait se connecter ;
-	// il en faut maintenant 5 000 de plus pour fermer la porte aux nouveaux venus.
-	partEtapes    = etapesMax / limits.FairShare
+	// plafondEtapes : étapes vivantes par bloc (/48, ou compte pour un ajout de passkey) et par
+	// sorte ; au-delà, la plus ancienne du groupe est remplacée. Un bloc qui tient déjà une étape
+	// de cette sorte remplace aussi sa plus ancienne quand la table est pleine, au lieu d'être
+	// refusé ; reserveEtapes : le dernier quart ne va qu'à un groupe vide. Avant (2 500 par bloc,
+	// refus au-delà), environ 17 blocs remplissaient la table par connexion/debut, et toute
+	// personne qui tenait déjà une étape recevait « occupé » (19 décembre).
+	plafondEtapes = 60
 	reserveEtapes = etapesMax / limits.FairReserve
 )
 
@@ -52,27 +53,37 @@ type etape struct {
 	pe     [32]byte
 	defi   *defi
 	expire time.Time
-	// bloc : clé du bloc qui l'a commencée (part équitable) : clé HMAC du jour du /48
+	// bloc : clé du bloc qui l'a commencée (plafondEtapes) : clé HMAC du jour du /48
 	// (limits.Limiter.Key, jamais le préfixe en clair) ou, pour un ajout de passkey, le compte.
 	bloc string
 }
 
-// etapes : SHA-256 du jeton → étape ; parBloc : étapes vivantes par bloc (allowedMaps de
-// stats_test.go).
-type etapes struct {
-	m       map[[32]byte]*etape
-	parBloc map[string]int
+// groupe : les étapes d'une sorte commencées par un bloc.
+type groupe struct {
+	bloc  string
+	sorte sorteEtape
 }
 
-// oterLocked : retire l'étape de clé k (et sa place dans son bloc).
+// etapes : SHA-256 du jeton → étape ; parGroupe : clés des étapes vivantes de chaque groupe, de
+// la plus ancienne à la plus récente (allowedMaps de stats_test.go).
+type etapes struct {
+	m         map[[32]byte]*etape
+	parGroupe map[groupe][][32]byte
+}
+
+// oterLocked : retire l'étape de clé k (et sa place dans son groupe).
 func (t *etapes) oterLocked(k [32]byte) {
 	e := t.m[k]
 	if e == nil {
 		return
 	}
 	delete(t.m, k)
-	if t.parBloc[e.bloc]--; t.parBloc[e.bloc] <= 0 {
-		delete(t.parBloc, e.bloc)
+	g := groupe{e.bloc, e.sorte}
+	l := slices.DeleteFunc(t.parGroupe[g], func(c [32]byte) bool { return c == k })
+	if len(l) == 0 {
+		delete(t.parGroupe, g)
+	} else {
+		t.parGroupe[g] = l
 	}
 }
 
@@ -107,13 +118,20 @@ func (t *etapes) balayerLocked(now time.Time) {
 }
 
 // nouvelleEtapeLocked : jeton tiré, étape gardée 5 min, 15 pour l'inscription (s.mu tenu),
-// comptée dans le bloc e.bloc ; 20 000 vivantes, part du bloc atteinte, ou réserve des nouveaux
-// venus pour un bloc qui en tient déjà : busy.
+// comptée dans son groupe (bloc, sorte). Groupe au plafond, ou table pleine pour un groupe qui
+// tient déjà une étape : sa plus ancienne est remplacée. Table pleine (réserve comprise) pour un
+// groupe vide : busy.
 func (s *Service) nouvelleEtapeLocked(e *etape, now time.Time) ([32]byte, error) {
-	if !s.et.placeLocked(e.bloc) {
+	g := groupe{e.bloc, e.sorte}
+	if len(s.et.parGroupe[g]) >= plafondEtapes {
+		s.et.oterLocked(s.et.parGroupe[g][0])
+	} else if !s.et.placeLocked(g) {
 		s.et.balayerLocked(now)
-		if !s.et.placeLocked(e.bloc) {
-			return [32]byte{}, ErrBusy
+		if !s.et.placeLocked(g) {
+			if len(s.et.parGroupe[g]) == 0 {
+				return [32]byte{}, ErrBusy
+			}
+			s.et.oterLocked(s.et.parGroupe[g][0])
 		}
 	}
 	var jeton [32]byte
@@ -123,15 +141,17 @@ func (s *Service) nouvelleEtapeLocked(e *etape, now time.Time) ([32]byte, error)
 	} else {
 		e.expire = now.Add(dureeEtape)
 	}
-	s.et.m[cleEtape(jeton)] = e
-	s.et.parBloc[e.bloc]++
+	k := cleEtape(jeton)
+	s.et.m[k] = e
+	s.et.parGroupe[g] = append(s.et.parGroupe[g], k)
 	return jeton, nil
 }
 
-// placeLocked : une étape de plus pour le bloc tient dans la table (part équitable).
-func (t *etapes) placeLocked(bloc string) bool {
-	n, b := len(t.m), t.parBloc[bloc]
-	return n < etapesMax && b < partEtapes && (n < etapesMax-reserveEtapes || b == 0)
+// placeLocked : une étape de plus du groupe g tient dans la table, hors du dernier quart s'il en
+// tient déjà une.
+func (t *etapes) placeLocked(g groupe) bool {
+	n := len(t.m)
+	return n < etapesMax && (n < etapesMax-reserveEtapes || len(t.parGroupe[g]) == 0)
 }
 
 // blocIP : clé du bloc /48 de ip pour la part équitable des étapes.
