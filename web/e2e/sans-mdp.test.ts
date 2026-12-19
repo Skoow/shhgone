@@ -142,7 +142,13 @@ describe("partage sans mot de passe : le serveur ne voit rien et ne distingue pa
   });
 
   it("mêmes routes, dans le même ordre, pour les deux sortes de partage", () => {
-    const routes = (l: Captured[]) => l.map((r) => `${r.method} ${r.url.replace(/^https?:\/\/[^/]+/, "")}`);
+    // Les morceaux d'un segment partent en parallèle : leur ordre entre eux n'est pas fixe.
+    const routes = (l: Captured[]) => {
+      const r = l.map((q) => `${q.method} ${q.url.replace(/^https?:\/\/[^/]+/, "")}`);
+      const morceau = (x: string) => x.startsWith("PUT /api/shares/segments/");
+      const tries = r.filter(morceau).sort();
+      return r.map((x) => (morceau(x) ? tries.shift()! : x));
+    };
     expect(routes(logOpen)).toEqual(routes(logProtected));
     expect(routes(logOpen)).toContain("POST /api/shares/finalize");
     expect(routes(logOpen)).toContain("POST /api/shares/unlock");
