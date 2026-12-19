@@ -248,10 +248,10 @@ export async function confirmer(): Promise<Resultat> {
     return confirmation.erreur as Resultat;
   }
   confirmation.prete = false;
+  // Passkey vérifiée : le verrou d'ouverture se lève, que la liste s'ouvre ou non.
+  verrouOuverture?.lever();
   try {
-    const res = cleListe() ? await envelopperGardee(e, r.credId, r.prf) : await ouvrirListe(e, r.credId, r.prf);
-    if (res === "ok") verrouOuverture?.lever();
-    return res;
+    return cleListe() ? await envelopperGardee(e, r.credId, r.prf) : await ouvrirListe(e, r.credId, r.prf);
   } finally {
     r.prf?.fill(0);
     confirmation.enCours = false;

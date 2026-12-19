@@ -2048,7 +2048,7 @@ export const en = {
   "accueil.serveur.l2.pas": "The content, its real size, its timer",
   "accueil.serveur.limites": "Its limits are written down on the",
   "accueil.serveur.limites.lien": "Security page",
-  "accueil.serveur.i": "A phone collects all its conversations over a single connection: a malicious server could tell they share a member, without knowing who. Your IP address is never written to disk, except for traces of a suspected attack, kept for the investigation for 6\u00a0months at most, or until the end of proceedings if a complaint is filed.",
+  "accueil.serveur.i": "A malicious server could link your conversations to each other and to your account, without being able to read them. Your IP address is never written to disk, except for traces of a suspected attack, kept for the investigation for 6\u00a0months at most, or until the end of proceedings if a complaint is filed.",
   "accueil.fichiers.h": "Files and calls too.",
   "accueil.fichiers.p": "Photos, videos, documents, voice messages, audio and video calls: everything is end-to-end encrypted.",
   "accueil.fichiers.lien": "For someone who doesn't have Shhgone: an encrypted, self-destructing link, available today on this site, no account needed.",

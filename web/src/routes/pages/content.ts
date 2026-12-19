@@ -1209,7 +1209,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       "Ce que le compte ne protège pas",
       {
         id: "messagerie",
-        h: "Dans la messagerie",
+        h: "Dans les conversations par pseudo",
         list: [
           "Un message non relevé reste chiffré sur le serveur 7 jours au plus, puis il est effacé.",
           "Pas de « en ligne » : personne ne voit quand vous êtes connecté.",
@@ -1311,7 +1311,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       "What the account does not protect",
       {
         id: "messagerie",
-        h: "In messaging",
+        h: "In conversations by nickname",
         list: [
           "A message not yet collected stays encrypted on the server for 7 days at most, then it is erased.",
           "No “online” status: nobody sees when you are connected.",

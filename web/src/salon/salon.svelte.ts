@@ -806,6 +806,7 @@ async function preuveCreation(signal?: AbortSignal): Promise<PreuveCreation> {
 export function preparerPreuveCreation(): () => void {
   const arret = new AbortController();
   const a = { p: preuveCreation(arret.signal).catch(() => null), arret };
+  preuveAvance?.arret.abort();
   preuveAvance = a;
   return () => {
     if (preuveAvance !== a) return;

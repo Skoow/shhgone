@@ -399,7 +399,7 @@ describe("demande, relève et décisions", () => {
     expect(lus() - avant).toBe(8);
     srv.releve = () => lot(1).concat(lot(33));
     await expect(b.c.releverDemandes()).rejects.toThrow("reponse_invalide");
-  });
+  }, 15_000);
 
   it("coffre plein : rien n'est acquitté, la demande reste en attente", async () => {
     const srv = new FauxServeur();

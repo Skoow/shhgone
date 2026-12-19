@@ -49,7 +49,9 @@ const refaire = vi.fn(async () => {
 const derivation = (s: Uint8Array) => sha(enc("hkdf"), s);
 /** Sorties PRF données à la dérivation, pour vérifier qu'elles sont effacées après. */
 const vues: Uint8Array[] = [];
+let deriverCasse = false;
 const deriver = async (s: Uint8Array) => {
+  if (deriverCasse) throw new Error("derivation");
   vues.push(s);
   return derivation(s);
 };
@@ -92,6 +94,7 @@ beforeEach(() => {
   coffre.set(INV, { nom: "Projet", retour: RETOUR });
   passkey = { id: ID_A, prf: true };
   compteOuvert = true;
+  deriverCasse = false;
   preparer.mockClear();
 });
 afterEach(() => {
@@ -246,6 +249,17 @@ describe("liste de Salons : confirmation par passkey", () => {
       expect(p.nom).toBe("");
       expect(p.scelle).toBeDefined();
     }
+  });
+
+  it("verrou d'ouverture levé dès que la passkey est vérifiée, même si la liste ne s'ouvre pas", async () => {
+    await monter();
+    const lever = vi.fn();
+    C.brancherVerrou({ pose: () => true, lever });
+    deriverCasse = true;
+    await C.confirmer().catch(() => undefined);
+    expect(ceremonie).toHaveBeenCalledTimes(1);
+    expect(lever).toHaveBeenCalledTimes(1);
+    expect(C.confirmation.statut).toBe("fermee");
   });
 
   it("déconnexion : la base (clé de la liste comprise) et la mémoire sont effacées", async () => {

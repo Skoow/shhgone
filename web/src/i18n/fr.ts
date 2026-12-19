@@ -2061,7 +2061,7 @@ export const fr = {
   "accueil.serveur.l2.pas": "Le contenu, sa vraie taille, son minuteur",
   "accueil.serveur.limites": "Ses limites sont écrites sur la",
   "accueil.serveur.limites.lien": "page Sécurité",
-  "accueil.serveur.i": "Un téléphone relève toutes ses conversations par une même connexion\u202f: un serveur malveillant pourrait voir qu'elles ont un membre commun, sans savoir lequel. Votre adresse IP n'est jamais écrite sur disque, sauf les traces d'une attaque présumée, gardées pour l'enquête 6\u202fmois au plus, ou jusqu'à la fin de la procédure si une plainte est déposée.",
+  "accueil.serveur.i": "Un serveur malveillant pourrait relier vos conversations entre elles et à votre compte, sans pouvoir les lire. Votre adresse IP n'est jamais écrite sur disque, sauf les traces d'une attaque présumée, gardées pour l'enquête 6\u202fmois au plus, ou jusqu'à la fin de la procédure si une plainte est déposée.",
   "accueil.fichiers.h": "Fichiers et appels aussi.",
   "accueil.fichiers.p": "Photos, vidéos, documents, vocaux, appels audio et vidéo\u202f: tout est chiffré de bout en bout.",
   "accueil.fichiers.lien": "Pour quelqu'un qui n'a pas Shhgone\u202f: un lien chiffré qui s'autodétruit, à créer dès aujourd'hui sur ce site, sans compte.",
