@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 describe("page Compte : une seule page, sans doublon", () => {
-  it("titre « Compte » ; sections dans l'ordre, sans Offre à part ; ni « Se déconnecter » (barre du bas, menu du pseudo), ni export, ni « Garder les liens »", async () => {
+  it("titre « Compte » ; sections dans l'ordre, sans Offre à part ; sur ordinateur, ni « Se déconnecter » (menu du pseudo), ni export, ni « Garder les liens »", async () => {
     await monter(Compte);
     expect(document.querySelector("h1")!.textContent).toBe("Compte");
     // 2 décembre (D42-65) : Appareils et Passkeys réunis ; plus de Confidentialité (ni « Proposer
@@ -103,8 +103,8 @@ describe("page Compte : une seule page, sans doublon", () => {
     expect([...document.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Clé de récupération"]);
     expect(document.activeElement!.id).toBe("sec-recovery");
     expect(texte()).not.toMatch(/Proposer mon pseudo|Rester connecté|Effacer les données de cet appareil/);
-    // Point D (9 décembre) : « Se déconnecter » n'est plus sur la page ; « Supprimer le compte »
-    // seulement dans « Vos données ».
+    // Sur ordinateur, « Se déconnecter » est dans le menu du pseudo, pas sur la page (sur téléphone :
+    // en bas de la liste des sections) ; « Supprimer le compte » seulement dans « Vos données ».
     expect([...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Se déconnecter")).toHaveLength(0);
     const supprimer = () => [...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === "Supprimer le compte");
     expect(supprimer()).toHaveLength(0);

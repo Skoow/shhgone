@@ -26,7 +26,7 @@
   // Les écrans du site, chacun avec son icône ; puis le compte (seulement avec __COMPTES__) :
   // « Se connecter » et « Créer un compte », ou, connecté, « Mon compte » seul (25 novembre :
   // plus de « Nouveau partage » ici, c'est le bouton du bas ; plus d'« Accueil », c'est le logo ;
-  // connecté, « Se déconnecter » est dans la barre du bas, 26 novembre). « Mes partages » en tête
+  // connecté, « Se déconnecter » est en bas de la page Compte). « Mes partages » en tête
   // (D42-30), avec ou sans compte. Confidentialité, Conditions, Signaler…
   // restent dans le pied de page.
   // Plus de « Salon » sur le téléphone (décision du propriétaire, 2 décembre) : un salon se crée
