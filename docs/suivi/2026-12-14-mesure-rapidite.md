@@ -652,3 +652,12 @@ Sans banc, rien de neuf côté serveur : tâches 1 (Node 26), 2 (copies en clair
 vérifie), 16 (écrans du compte), 17 (documents). Tâches 9 et 10 retirées par le tri du 16 décembre : rien à
 mesurer. Aucune route n'a été jugée lente ; seule la suppression du compte prend un peu plus de temps, pour une raison
 écrite plus haut.
+
+## 26. Étapes WebAuthn plafonnées par groupe (19 décembre, après le lot)
+
+`go test ./internal/compte/ -run '^$' -bench 'BenchmarkEtapeRemplacee' -benchmem`, conteneur de développement
+(4 cœurs). Pire cas : table remplie aux trois quarts, groupe (bloc, sorte) au plafond de 60 ; chaque nouvelle étape
+remplace la plus ancienne du groupe. Premier essai, plus ancienne cherchée en parcourant toute la table :
+349 042 ns/op (écarté : verrou du service tenu 0,35 ms). Retenu, clés de chaque groupe rangées de la plus
+ancienne à la plus récente : 814 ns/op, 112 o/op, 1 allocation. Hors plafond, la création d'une étape ne change
+pas (aucun parcours de plus).

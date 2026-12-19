@@ -139,7 +139,7 @@ func TestEtapesBlocIP(t *testing.T) {
 }
 
 // Pire cas du remplacement : table remplie aux trois quarts, groupe au plafond ; chaque nouvelle
-// étape parcourt la table pour trouver la plus ancienne du groupe.
+// étape remplace la plus ancienne du groupe (tête de sa liste, 60 clés au plus).
 func BenchmarkEtapeRemplacee(b *testing.B) {
 	bc := nouveauBanc(b)
 	s := bc.s
@@ -155,5 +155,30 @@ func BenchmarkEtapeRemplacee(b *testing.B) {
 		if _, err := s.nouvelleEtapeLocked(&etape{sorte: etapeConnexion, bloc: "b0"}, now); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+// Réauthentification (déverrouillage, salons) : étapes comptées par compte, pas par adresse ;
+// des comptes derrière une même adresse ne remplacent jamais l'étape d'un autre.
+func TestEtapesReauthParCompte(t *testing.T) {
+	b := nouveauBanc(t)
+	b.s.wa = ceremoniesTest(t)
+	var premier [32]byte
+	for i := range plafondEtapes + 1 {
+		_, tok, _ := b.inscrire(t, fmt.Sprintf("reauth%02d", i))
+		// Même /48 (même bloc), une connexion /64 par compte (limite par minute de chacune).
+		ip := netip.MustParseAddr(fmt.Sprintf("2001:db8:5:%x::1", i))
+		j, _, err := b.s.ReauthDebut(ip, b.session(t, tok), ButSalons)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			premier = j
+		}
+	}
+	b.s.mu.Lock()
+	defer b.s.mu.Unlock()
+	if b.s.et.trouverLocked(premier, etapeReauthSalons, b.clk.Now()) == nil {
+		t.Fatal("étape d'un compte remplacée par celles d'autres comptes de la même adresse")
 	}
 }

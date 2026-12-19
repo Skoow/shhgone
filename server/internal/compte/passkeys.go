@@ -120,7 +120,9 @@ func (s *Service) ReauthDebut(ip netip.Addr, c Courante, but But) ([32]byte, jso
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	jeton, err := s.nouvelleEtapeLocked(&etape{sorte: but.sorte(), h: c.H, defi: sd, bloc: s.blocIP(ip)}, now)
+	// Comptée par compte (session connue) : d'autres comptes derrière la même adresse ne
+	// remplacent jamais l'étape de l'écran verrouillé.
+	jeton, err := s.nouvelleEtapeLocked(&etape{sorte: but.sorte(), h: c.H, defi: sd, bloc: blocCompte(c.H)}, now)
 	return jeton, opts, err
 }
 
