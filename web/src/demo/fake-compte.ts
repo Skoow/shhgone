@@ -27,6 +27,8 @@ export type CompteDemo = {
   prive: { blob: string; gen: number };
   passkeys: PasskeyDemo[];
   creeLe: string;
+  /** Fin de l'attente après la clé de récupération (secondes Unix ; absente : aucune), comme le serveur. */
+  recupFin?: number;
 };
 type Etape = { sorte: "inscription" | "connexion" | "reauth" | "reauth_salons" | "ajout"; h: string; fin: number; pseudo?: string };
 type Session = { h: string; sid: string; ajoutee: string; persistante: boolean; etiquette: string; auth: number; cred: string | null; parRecup: boolean };
@@ -162,6 +164,13 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
   const recente = (s: Session) => {
     if (now() - s.auth > RECENT_MS) throw new HttpErr(403, "recent");
   };
+  // Attente après la clé de récupération (20 décembre 2026) : la démo ne bloque que les sessions
+  // ouvertes par la clé (le serveur bloque aussi les passkeys ajoutées pendant l'attente).
+  const JOUR_S = 86_400;
+  const enAttente = (c: CompteDemo) => (c.recupFin ?? 0) > now() / 1000;
+  const horsAttente = (s: Session, c: CompteDemo) => {
+    if (s.parRecup && enAttente(c)) throw new HttpErr(403, "attente_recup", { fin: c.recupFin });
+  };
   const fermerSessionsDe = (h: string) => {
     for (const [t, s] of sessions) if (s.h === h) sessions.delete(t);
   };
@@ -217,6 +226,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         const vR = b64u(await sha256(unb64u(octetsB64(b.a_r, 32))));
         const c = [...comptes.values()].find((x) => x.vR === vR);
         if (!c) throw new HttpErr(403, "identifiants");
+        c.recupFin = Math.max(c.recupFin ?? 0, (Math.floor(now() / 1000 / JOUR_S) + 3) * JOUR_S);
         return { session: ouvrirSession(c.h, booleen(b.persistante), optionnel(b.etiquette, 64), null, true), h: c.h, env_r: c.envR, ...coffres(c) };
       }
       case "POST username/check": {
@@ -238,7 +248,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
     switch (`${req.method} ${r}`) {
       case "GET ":
         // D42-94 : plus de paliers « neuf » ni « confirmé » ; limites gratuites (D42-87).
-        return { h: c.h, cree_le: c.creeLe, limites: { salons: 1, places: 20, heures: 24 } /* compte.limitesGratuit (D42-102) */, salons_actifs: 0 };
+        return { h: c.h, cree_le: c.creeLe, limites: { salons: 1, places: 20, heures: 24 } /* compte.limitesGratuit (D42-102) */, salons_actifs: 0, recup_fin: enAttente(c) ? c.recupFin : 0 };
       case "POST reauth/begin": {
         // But (décision du propriétaire du 6 décembre) : « salons » ne rend pas la session récente.
         if (b.but !== "compte" && b.but !== "salons") throw requete();
@@ -287,6 +297,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
       }
       case "POST passkeys/remove": {
         recente(s);
+        horsAttente(s, c);
         if (!c.passkeys.some((x) => x.credId === b.cred_id)) throw new HttpErr(404, "not_found");
         if (c.passkeys.length <= 1) throw new HttpErr(409, "derniere");
         c.passkeys = c.passkeys.filter((x) => x.credId !== b.cred_id);
@@ -295,6 +306,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
       }
       case "POST recovery/renew":
         recente(s);
+        horsAttente(s, c);
         c.vR = octetsB64(b.v_r, 32);
         c.envR = octetsB64(b.env_r, 60);
         return {};
@@ -347,6 +359,7 @@ export function createFauxCompte(opts: FauxCompteOpts = {}): FauxCompte {
         };
       case "POST delete":
         recente(s);
+        horsAttente(s, c);
         pseudos.delete(c.pCanon);
         comptes.delete(c.h);
         fermerSessionsDe(c.h);

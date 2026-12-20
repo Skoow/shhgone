@@ -139,7 +139,7 @@
   {:else}
     {#if ajoutee}<p class="note" role="status">{mobile ? t("account.passkeys.added") : t("account.phone.added")}</p>{/if}
     {#if ajoutee && sansPrf && !mobile}<p class="note info-note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
-    {#if account.recupere}<p class="note" data-recupere>{t("account.recovered.banner")}</p>{/if}
+    {#if account.recupere}<p class="note" data-recupere>{t("account.recovered.attente")}</p>{/if}
     <div class="actions"><Button onpress={continuer}>{t("account.continue")}</Button></div>
   {/if}
 </Cadre>

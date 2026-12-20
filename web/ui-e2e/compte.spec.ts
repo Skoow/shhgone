@@ -295,7 +295,7 @@ test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal 
   for (const r of requetes) expect(findIn(Buffer.from(r.body), formesCle(cle)), r.url).toEqual([]);
 });
 
-test("nouvel appareil par la clé de récupération : passkey créée ici, ancienne retirée, nouvelle clé ; l'ancienne clé ne sert plus", async ({ page, shh, browser }, info) => {
+test("nouvel appareil par la clé de récupération : passkey créée ici, attente (D42-118) ; la passkey d'avant retire l'inconnue, nouvelle clé ; l'ancienne clé ne sert plus", async ({ page, shh, browser }, info) => {
   await crochetPrf(page.context());
   await authentificateur(page, true);
   const pseudo = `Leo${randomBytes(3).toString("hex")}`;
@@ -326,42 +326,65 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await expect(titre(p2, info.project.use.isMobile ? "Créez une passkey sur cet appareil" : "Créez une passkey sur votre téléphone")).toBeVisible({ timeout: 30_000 });
     await bouton(p2, "Créer la passkey").click();
     await expect(p2.getByText(info.project.use.isMobile ? "Passkey ajoutée." : "Téléphone ajouté.").first()).toBeVisible({ timeout: 30_000 });
-    await expect(p2.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
+    await expect(p2.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi. Par sécurité");
     await parametres(p2, shh.origin);
     await section(p2, "sec-passkeys"); // la clé vient de servir : la page s'ouvre sur sa section
     const pks = p2.getByRole("region", { name: "Appareils et passkeys" }).locator("[data-passkeys] > li");
     await expect(pks).toHaveCount(2);
-    // Retrait de la passkey du premier appareil ; session récente (clé de récupération).
-    await expect(p2.getByRole("region", { name: "Appareils et passkeys" }).getByText("Premier appareil")).toBeVisible();
+    // Attente après la clé (D42-118) : la session de la clé ne retire pas la passkey d'avant.
+    const region2 = p2.getByRole("region", { name: "Appareils et passkeys" });
+    await expect(region2.getByText("Premier appareil")).toBeVisible();
     await bouton(p2, "Retirer Premier appareil").click();
     await expect(p2.getByText("Retirer cette passkey ? Elle ne pourra plus ouvrir ce compte.")).toBeVisible();
-    await p2.getByRole("region", { name: "Appareils et passkeys" }).getByRole("button", { name: "Retirer", exact: true }).last().click();
-    await expect(p2.getByRole("region", { name: "Appareils et passkeys" }).locator("p.ok")).toContainText("Passkey retirée", { timeout: 30_000 });
-    await expect(pks).toHaveCount(1);
-    await expect(p2.locator("[data-passkey-seule]")).toHaveText("Ajoutez d'abord une autre passkey\u202f: la seule passkey du compte ne peut pas être retirée.");
-    await expect(p2.locator("[data-retirer-seule]")).toBeDisabled();
-    // Nouvelle clé de récupération (proposée après usage, Q10).
+    await region2.getByRole("button", { name: "Retirer", exact: true }).last().click();
+    await expect(region2.getByText(/^Possible à partir du /u)).toBeVisible({ timeout: 30_000 });
+    await expect(pks).toHaveCount(2);
     await section(p2, "sec-recovery");
-    await bouton(p2, "Créer une nouvelle clé").click();
-    const nouvelle = (await p2.locator("[data-cle] .g").allTextContents()).join("-");
-    await bouton(p2, "Copier").click(); // « Je l\'ai notée » attend la clé copiée ou téléchargée
-    await bouton(p2, "Je l\'ai notée").click();
-    const label = (await p2.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-    await p2.getByLabel(label.trim(), { exact: true }).fill(nouvelle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-    await bouton(p2, "Enregistrer la nouvelle clé").click();
-    await expect(p2.getByText("Nouvelle clé enregistrée. L'ancienne ne sert plus.").first()).toBeVisible({ timeout: 30_000 });
-    // L'ancienne clé ne sert plus ; la passkey retirée ne connecte plus le premier appareil.
-    await deconnecter(p2, shh.origin);
-    await p2.getByRole("link", { name: "J'ai ma clé de récupération" }).click();
-    await champ(p2, "Clé de récupération").fill(cle);
-    await bouton(p2, "Ouvrir").click();
-    await expect(p2.getByText("Cette clé de récupération n'ouvre aucun compte.")).toBeVisible({ timeout: 30_000 });
+    await expect(p2.locator("[data-recupere-le]")).toContainText("votre clé de récupération a servi. Si ce n'était pas vous");
   } finally {
     await ctx.close();
   }
-  await page.goto(shh.origin + "/account/sign-in");
-  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
-  await expect(page.getByText("Cette passkey n'est liée à aucun compte.")).toBeVisible({ timeout: 30_000 });
+  // Le premier appareil (passkey d'avant), dont la session a été fermée par la récupération (un seul
+  // appareil à la fois), se reconnecte ; il n'attend pas : il retire la passkey inconnue et change de clé.
+  expect(await connecter(page, shh.origin)).toBe("ouvert");
+  await deverrouiller(page);
+  await parametres(page, shh.origin);
+  await section(page, "sec-passkeys");
+  const region = page.getByRole("region", { name: "Appareils et passkeys" });
+  const pks1 = region.locator("[data-passkeys] > li");
+  await expect(pks1).toHaveCount(2);
+  await region.getByRole("button", { name: /^Retirer (?!Premier appareil)/u }).click();
+  await region.getByRole("button", { name: "Retirer", exact: true }).last().click();
+  const reauth = bouton(page, "Confirmer avec une passkey");
+  await expect(region.locator("p.ok").or(reauth)).toBeVisible({ timeout: 30_000 });
+  if (await reauth.isVisible()) await reauth.click();
+  await expect(region.locator("p.ok")).toContainText("Passkey retirée", { timeout: 30_000 });
+  await expect(pks1).toHaveCount(1);
+  await section(page, "sec-recovery");
+  await expect(page.locator("[data-recupere-le]")).toBeVisible();
+  await bouton(page, "Créer une nouvelle clé").click();
+  const nouvelle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
+  await bouton(page, "Copier").click(); // « Je l'ai notée » attend la clé copiée ou téléchargée
+  await bouton(page, "Je l'ai notée").click();
+  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
+  await page.getByLabel(label.trim(), { exact: true }).fill(nouvelle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
+  await bouton(page, "Enregistrer la nouvelle clé").click();
+  const fini = page.getByText("Nouvelle clé enregistrée. L'ancienne ne sert plus.").first();
+  await expect(fini.or(reauth)).toBeVisible({ timeout: 30_000 });
+  if (await reauth.isVisible()) await reauth.click();
+  await expect(fini).toBeVisible({ timeout: 30_000 });
+  // L'ancienne clé ne sert plus.
+  const ctx3 = await browser.newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris" });
+  try {
+    const p3 = await ctx3.newPage();
+    await p3.goto(shh.origin + "/account/sign-in");
+    await p3.getByRole("link", { name: "J'ai ma clé de récupération" }).click();
+    await champ(p3, "Clé de récupération").fill(cle);
+    await bouton(p3, "Ouvrir").click();
+    await expect(p3.getByText("Cette clé de récupération n'ouvre aucun compte.")).toBeVisible({ timeout: 30_000 });
+  } finally {
+    await ctx3.close();
+  }
 });
 
 test("réparation des enveloppes : même passkey, autre sortie PRF → clé demandée une fois, enveloppe ajoutée → connexion suivante sans la clé", async ({ page, shh, requetes }) => {

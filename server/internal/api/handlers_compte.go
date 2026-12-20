@@ -74,7 +74,14 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 func failCompte(w http.ResponseWriter, err error) {
 	var lim compte.ErrLimit
 	var cl compte.ErrConflit
+	var at compte.ErrAttenteRecup
 	switch {
+	case errors.As(err, &at):
+		// Action sensible pendant l'attente qui suit une récupération : possible à partir de fin.
+		writeJSON(w, http.StatusForbidden, struct {
+			Error string `json:"error"`
+			Fin   int64  `json:"fin"`
+		}{"attente_recup", at.Fin})
 	case errors.As(err, &lim):
 		writeLimit(w, lim.Retry)
 	case errors.As(err, &cl):
@@ -627,8 +634,11 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		// personne la connaît déjà ; rien d'écrit). D42-87 : plus de compteurs de nouveaux salons
 		// du jour ni du mois (salons_jour, salons_mois, salons_mois_max, recharge retirés).
 		Offre int `json:"offre"`
+		// Fin (secondes Unix, minuit UTC) de l'attente après une ouverture par la clé de
+		// récupération, 0 sans attente (décision du propriétaire du 20 décembre).
+		RecupFin int64 `json:"recup_fin"`
 	}{b64.EncodeToString(et.H[:]), et.CreeLe,
-		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Limites.Offre})
+		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Limites.Offre, et.RecupFin})
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :

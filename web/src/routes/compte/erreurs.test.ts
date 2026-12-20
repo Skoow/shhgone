@@ -37,3 +37,14 @@ describe("refus 429 du compte", () => {
     for (const m of ["connexion", "cle", "parametres", "inscription"] as const) expect(erreur(lim, m).texte).not.toMatch(/tentative/iu);
   });
 });
+
+// Décision du propriétaire du 20 décembre 2026 : après la clé de récupération, le refus dit le jour.
+describe("attente après la clé de récupération", () => {
+  it("le jour de fin, FR et EN ; sans jour : 2 à 3 jours", () => {
+    const fin = Date.UTC(2026, 11, 23) / 1000;
+    expect(erreur(new CompteError(403, "attente_recup", { fin }), "parametres").texte).toBe("Possible à partir du 23\u00a0déc.\u202f: par sécurité, la clé de récupération a servi récemment.");
+    expect(erreur(new CompteError(403, "attente_recup"), "parametres").texte).toMatch(/2\u202fà\u202f3\u202fjours/u);
+    setLang("en");
+    expect(erreur(new CompteError(403, "attente_recup", { fin }), "parametres").texte).toBe("Possible from Dec 23: for security, the recovery key was used recently.");
+  });
+});

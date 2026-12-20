@@ -424,7 +424,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
-	if cles(et) != "cree_le,h,limites,offre,salons_actifs" || et["offre"] != 0.0 ||
+	if cles(et) != "cree_le,h,limites,offre,recup_fin,salons_actifs" || et["offre"] != 0.0 || et["recup_fin"] != 0.0 ||
 		et["h"] != a.h ||
 		fmt.Sprint(et["limites"]) != "map[heures:24 places:20 salons:1]" { // 20 places (D42-102)
 		t.Fatal(w.Body.String())
@@ -440,7 +440,16 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	// Suppression : session récente (5 min), sans attente.
 	e.clk.Add(6 * time.Minute)
 	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 403, `{"error":"recent"}`)
+	// Par la clé de récupération : refusée pendant l'attente (48 à 72 h, décision du propriétaire
+	// du 20 décembre), dite par l'état du compte ; permise par une passkey d'avant.
 	S = sess(e.recup(t, ip, a))
+	fin := (e.clk.Now().Unix()/86400 + 3) * 86400
+	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 403, fmt.Sprintf(`{"error":"attente_recup","fin":%d}`, fin))
+	if et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: S})); et["recup_fin"] != float64(fin) {
+		t.Fatal(et)
+	}
+	// La passkey d'avant la récupération n'attend pas.
+	S = sess(e.connecter(t, ip, a)["session"].(string))
 	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 200, `{"salons_fermes":0}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,

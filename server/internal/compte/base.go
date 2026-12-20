@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS comptes(
   vu_mois INTEGER NOT NULL CHECK(` + moisCheck("vu_mois") + `),
   ` + colonnePExact + `,
   ` + colonnePseudoJour2 + `,
-  ` + colonnePseudoJour3 + `) WITHOUT ROWID;
+  ` + colonnePseudoJour3 + `,
+  ` + colonneRecupFin + `) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS comptes_p_empreinte ON comptes(p_empreinte);
 CREATE UNIQUE INDEX IF NOT EXISTS comptes_v_r ON comptes(v_r);
 CREATE TABLE IF NOT EXISTS passkeys(
@@ -83,7 +84,8 @@ CREATE TABLE IF NOT EXISTS passkeys(
   be INTEGER NOT NULL CHECK(be IN (0,1)),
   etiquette BLOB CHECK(etiquette IS NULL OR (` + blobN("etiquette", 64) + `)),
   ajoutee_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoutee_mois") + `),
-  sign_count INTEGER NOT NULL DEFAULT 0 CHECK(` + signCountCheck + `)) WITHOUT ROWID;
+  sign_count INTEGER NOT NULL DEFAULT 0 CHECK(` + signCountCheck + `),
+  ` + colonneApresRecup + `) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS passkeys_h ON passkeys(h);
 CREATE TABLE IF NOT EXISTS enveloppes(
   cred_id BLOB NOT NULL REFERENCES passkeys(cred_id) ON DELETE CASCADE,
@@ -222,6 +224,14 @@ var (
 	colonnePseudoJour3 = `pseudo_jour3 INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("pseudo_jour3") + `)`
 )
 
+// colonneRecupFin, colonneApresRecup (schéma 15, décision du propriétaire du 20 décembre) :
+// comptes.recup_fin, fin (jour) de l'attente qui suit une ouverture par la clé de récupération
+// (0 : aucune) ; passkeys.apres_recup, passkey ajoutée pendant cette attente (AttenteRecup).
+var (
+	colonneRecupFin   = `recup_fin INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("recup_fin") + `)`
+	colonneApresRecup = `apres_recup INTEGER NOT NULL DEFAULT 0 CHECK(apres_recup IN (0,1))`
+)
+
 // ddlBannis : table des bannissements définitifs (schéma 9), créée avec ce même texte par une
 // base neuve et par les migrations 7 → 9 et 8 → 9 (recreerBannisTx).
 var ddlBannis = `CREATE TABLE IF NOT EXISTS bannis(
@@ -293,7 +303,9 @@ func coffreCheck(col string) string {
 // libéré avant 30 jours : refusé par ErrBasePlusRecente.
 // 14 (20 décembre) : table kp_pris, créée vide ; un binaire d'avant redonnerait un KeyPackage
 // reposé : refusé par ErrBasePlusRecente.
-const VersionBase = 14
+// 15 (20 décembre, décision du propriétaire) : comptes.recup_fin et passkeys.apres_recup
+// (AttenteRecup) ; un binaire d'avant laisserait une clé de récupération volée tout verrouiller.
+const VersionBase = 15
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -383,6 +395,15 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
 				db.Close()
 				return nil, fmt.Errorf("migration 9 → 10 de comptes.db (pseudo) : %w", err)
+			}
+		}
+	}
+	if colonne(db, "comptes", "h") && !colonne(db, "comptes", "recup_fin") {
+		// Version 14 (ou avant) → 15 : attente après une récupération, aucune pour l'existant.
+		for _, q := range []string{`ALTER TABLE comptes ADD COLUMN ` + colonneRecupFin, `ALTER TABLE passkeys ADD COLUMN ` + colonneApresRecup} {
+			if _, err := db.Exec(q); err != nil {
+				db.Close()
+				return nil, fmt.Errorf("migration 14 → 15 de comptes.db (récupération) : %w", err)
 			}
 		}
 	}

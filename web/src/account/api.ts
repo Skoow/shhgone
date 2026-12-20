@@ -28,10 +28,12 @@ export class CompteError extends Error {
   readonly retryAfterS?: number;
   /** Refus `palier` d'une création de salon (409) : limites du palier du compte. */
   readonly palier?: { salons: number; places: number; heures: number };
+  /** Refus `attente_recup` (403) : fin de l'attente après une récupération, secondes Unix. */
+  readonly fin?: number;
   constructor(
     readonly status: number,
     readonly code: string,
-    extra: { gen?: number; retryAfterS?: number; palier?: { salons: number; places: number; heures: number } } = {},
+    extra: { gen?: number; retryAfterS?: number; palier?: { salons: number; places: number; heures: number }; fin?: number } = {},
   ) {
     super(code);
     Object.assign(this, extra);
@@ -87,6 +89,7 @@ export async function erreur(r: Response): Promise<CompteError> {
       j.error === "palier" && int(j.salons) !== undefined && int(j.places) !== undefined && int(j.heures) !== undefined
         ? { salons: j.salons as number, places: j.places as number, heures: j.heures as number }
         : undefined,
+    fin: j.error === "attente_recup" ? int(j.fin) : undefined,
   });
 }
 
@@ -334,6 +337,12 @@ export type EtatServeur = {
    * ignorés).
    */
   offre: 0 | 1 | 2;
+  /**
+   * Fin de l'attente après un usage de la clé de récupération (secondes Unix, minuit UTC ; 0 :
+   * aucune) : retirer une passkey, changer de clé, supprimer le compte attendent jusque-là, sauf
+   * avec une passkey d'avant (décision du propriétaire du 20 décembre 2026).
+   */
+  recupFin: number;
 };
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -353,6 +362,7 @@ export async function etat(n: Net, session: string): Promise<EtatServeur> {
     limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
     salonsActifs: entier(o, "salons_actifs"),
     offre: offreDe(o),
+    recupFin: o.recup_fin === undefined ? 0 : entier(o, "recup_fin"),
   };
 }
 

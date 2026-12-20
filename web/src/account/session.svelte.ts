@@ -164,6 +164,8 @@ class EtatCompte {
   sessionFermee = $state(false);
   /** Session ouverte par la clé de récupération, pas encore renouvelée (Q10 : bandeau). */
   recupere = $state(false);
+  /** Fin de l'attente après un usage de la clé de récupération (EtatServeur.recupFin), lue avec l'état. */
+  recupFin = $state(0);
   /** Les données s'ouvrent ici grâce à une clé gardée sur l'appareil (§5.5 : dit à l'écran). */
   cleLocale = $state(false);
   /** Le compte vient d'être supprimé depuis cette page : l'écran de fin reste affiché. */
@@ -252,6 +254,7 @@ function oublierMemoire(): void {
   deps.signalerOuvert(false);
   account.profil = account.prive = account.erreur = undefined;
   account.recupere = false;
+  account.recupFin = 0;
   account.cleLocale = false;
   account.verrou = VERROU_DEFAUT;
   account.sessionGardee = false;
@@ -1217,7 +1220,9 @@ export { groupeAVerifier, groupeJuste, fichierTexte, jourLocal, nomFichierCle } 
 /** GET /api/account : palier, dates. */
 export async function etatCompte(): Promise<api.EtatServeur> {
   const o = ouverteOuErreur();
-  return garde(() => api.etat(deps.net, o.jeton));
+  const e = await garde(() => api.etat(deps.net, o.jeton));
+  account.recupFin = e.recupFin;
+  return e;
 }
 
 // --- Pseudo ----------------------------------------------------------------------------------

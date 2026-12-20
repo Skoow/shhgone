@@ -102,6 +102,9 @@ type Etat struct {
 	CreeLe       string
 	Limites      Limites
 	SalonsActifs int
+	// RecupFin : fin de l'attente qui suit une ouverture par la clé de récupération (AttenteRecup),
+	// 0 sans attente : l'appareil dit « Votre clé de récupération a servi le … ».
+	RecupFin int64
 }
 
 // ligneEtat : ce que l'état et l'export lisent du compte.
@@ -139,7 +142,11 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	if err != nil {
 		return Etat{}, err
 	}
-	return Etat{H: c.H, CreeLe: dateJour(l.cree), Limites: limitesDe(o, r), SalonsActifs: n}, nil
+	fin, err := s.recupFin(c.H)
+	if err != nil {
+		return Etat{}, err
+	}
+	return Etat{H: c.H, CreeLe: dateJour(l.cree), Limites: limitesDe(o, r), SalonsActifs: n, RecupFin: fin}, nil
 }
 
 // SessionExport : un appareil, au mois, sans nom (le nom chiffré n'est lisible que par

@@ -261,7 +261,10 @@ func (s *Service) PasskeysFin(c Courante, jeton [32]byte, credential, env, etiqu
 		if !s.lim.AllowAjoutPasskey(c.H) {
 			return ErrLimit{jourSuivant(now)}
 		}
-		return insererPasskeyTx(tx, c.H, pk, now)
+		if err := insererPasskeyTx(tx, c.H, pk, now); err != nil {
+			return err
+		}
+		return marquerSiAttenteTx(tx, c.H, pk.CredID, now)
 	})
 }
 
@@ -357,7 +360,7 @@ func (s *Service) PasskeysNommer(c Courante, credID, etiquette []byte) error {
 	return s.majPasskey(c, "etiquette", credID, etiquette)
 }
 
-// PasskeysRetirer : passkeys/retirer (session récente) ; la dernière ne se retire pas
+// PasskeysRetirer : passkeys/retirer (session récente, hors attente : horsAttente) ; la dernière ne se retire pas
 // (ErrDerniere : « Ajoutez d'abord une autre passkey »). WAL vidé ensuite (clé publique effacée).
 func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 	if !c.Recente {
@@ -365,6 +368,9 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 	}
 	if len(credID) < 1 || len(credID) > CredIDMax {
 		return ErrRequete
+	}
+	if err := s.horsAttente(c); err != nil {
+		return err
 	}
 	err := s.tx(func(tx *sql.Tx) error {
 		var n, x int
@@ -443,11 +449,14 @@ func (s *Service) EnveloppeRecup(c Courante) ([]byte, error) {
 	return env, err
 }
 
-// RecupRenouveler : recup/renouveler (session récente) : nouvelle clé de récupération (v_r, Env_r
+// RecupRenouveler : recup/renouveler (session récente, hors attente : horsAttente) : nouvelle clé de récupération (v_r, Env_r
 // de la nouvelle R) ; l'ancienne ne sert plus. v_r déjà pris : ErrRequete.
 func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error {
 	if !c.Recente {
 		return ErrRecent
+	}
+	if err := s.horsAttente(c); err != nil {
+		return err
 	}
 	err := s.tx(func(tx *sql.Tx) error {
 		var x int

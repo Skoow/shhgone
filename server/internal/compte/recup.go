@@ -69,6 +69,11 @@ func (s *Service) ouvrirSession(h [16]byte, vuMois int64, o OptionsSession, parR
 				return err
 			}
 		}
+		if parRecup {
+			if err := commencerAttenteTx(tx, h, now); err != nil {
+				return err
+			}
+		}
 		var err error
 		tok, err = s.creerSessionTx(tx, h, o, parRecup, now)
 		return err

@@ -70,6 +70,7 @@ afterEach(() => {
   account.etat = "absent";
   account.profil = undefined;
   account.cleLocale = account.recupere = false;
+  account.recupFin = 0;
 });
 
 describe("paramètres", () => {
@@ -146,9 +147,11 @@ describe("paramètres", () => {
   });
 
   it("clé de récupération : nouvelle clé montrée, un groupe retapé, enregistrée ; bandeau après usage de la clé", async () => {
+    // Bandeau tant que dure l'attente après la clé (D42-118), avec le jour où elle a servi.
     account.recupere = true;
+    account.recupFin = Date.UTC(2026, 11, 23) / 1000;
     await monter(Compte);
-    expect(texte()).toContain("Votre clé de récupération a servi.");
+    expect(texte()).toMatch(/Le 20\sdéc\., votre clé de récupération a servi\. Si ce n'était pas vous/u);
     await presser("Créer une nouvelle clé");
     expect([...document.querySelectorAll("[data-cle] .g")].map((g) => g.textContent)).toEqual(CLE.split("-"));
     expect(texte()).toContain("L'ancienne clé sert encore");

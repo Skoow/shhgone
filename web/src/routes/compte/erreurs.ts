@@ -3,7 +3,7 @@
 // devient le message exact, rattaché à son champ quand il en a un. Rien d'autre que des textes
 // fixes et des nombres : jamais le pseudo, la clé ni la réponse brute du serveur.
 // Annulation de la feuille de passkey (« annule ») : AUCUN message (conception §3).
-import { formatClock, formatDuration } from "../../i18n/format";
+import { formatClock, formatDay, formatDuration } from "../../i18n/format";
 import { getLang, t } from "../../i18n/i18n.svelte";
 import { texteBandeau } from "../../maintenance/etat.svelte";
 import { texteDebit } from "../../ui/debit-texte";
@@ -93,6 +93,10 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
     case "recent":
     case "sans_passkey":
       return { texte: t("account.reauth.needed") };
+    case "attente_recup": {
+      const fin = (e as { fin?: number }).fin;
+      return { texte: fin ? t("account.err.attente", { date: formatDay(fin * 1000, getLang()) }) : t("account.recovered.attente") };
+    }
     case "derniere":
       return { texte: t("account.passkeys.last") };
     case "passkeys_max":

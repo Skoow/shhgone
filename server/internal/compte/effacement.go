@@ -26,6 +26,9 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 	if !c.Recente {
 		return 0, ErrRecent
 	}
+	if err := s.horsAttente(c); err != nil {
+		return 0, err
+	}
 	var x int
 	if err := s.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, c.H[:]).Scan(&x); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

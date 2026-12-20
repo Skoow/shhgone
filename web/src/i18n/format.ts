@@ -132,13 +132,14 @@ export function formatClock(epochMs: number, lang: Lang): string {
  * état lu) : « 5 nov. à 21 h 14 » ; « Nov 5 at 9:14 PM ». Insécable entre le jour et le mois.
  */
 export function formatDayTime(epochMs: number, lang: Lang): string {
+  return `${formatDay(epochMs, lang)} ${lang === "fr" ? "à" : "at"} ${formatClock(epochMs, lang)}`;
+}
+
+/** Jour seul : « 5 nov. » ; « Nov 5 ». */
+export function formatDay(epochMs: number, lang: Lang): string {
   const d = new Date(epochMs);
-  if (lang === "fr") {
-    const month = new Intl.DateTimeFormat("fr", { month: "short" }).format(d);
-    return `${d.getDate()} ${month} à ${formatClock(epochMs, lang)}`;
-  }
-  const date = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(d);
-  return `${date} at ${formatClock(epochMs, lang)}`;
+  if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+  return new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(d);
 }
 
 /**

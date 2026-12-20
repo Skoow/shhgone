@@ -100,7 +100,8 @@ describe("dictionnaires", () => {
       "account.nopasskey": `Ce navigateur ne gère pas les passkeys. Les partages marchent sans compte${N}; pour une discussion ou une offre payante, ouvrez Shhgone dans un navigateur récent ou sur votre téléphone.`,
       "account.localKey": "Sur cet appareil, vos données s'ouvrent grâce à une clé gardée ici, protégée par le verrouillage de l'appareil.",
       "account.recover.passkey.title": "Créez une passkey sur cet appareil",
-      "account.recovered.banner": "Votre clé de récupération a servi. Si elle a pu être vue, créez-en une nouvelle\u202f: page Compte, section « Clé de récupération ».",
+      // Décision du propriétaire du 20 décembre 2026 : attente de 2 à 3 jours après la clé.
+      "account.recovered.banner": "Le {date}, votre clé de récupération a servi. Si ce n'était pas vous, créez-en une nouvelle et retirez les passkeys inconnues.",
       "account.passkeys.remove.confirm": `Retirer cette passkey${N}? Elle ne pourra plus ouvrir ce compte.`,
       "account.passkeys.last": `Ajoutez d'abord une autre passkey${N}: la seule passkey du compte ne peut pas être retirée.`,
       "account.passkeys.removed.manual": "Passkey retirée. Supprimez-la aussi de votre gestionnaire.",

@@ -153,15 +153,17 @@ describe("réponses", () => {
   });
 
   it("GET /api/account : état décodé (dates ou null), forme stricte ; plus de bannissement (compte banni effacé, D42-60)", async () => {
-    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0 });
+    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0, recupFin: 0 });
     // D42-94 : `palier` et `confirme_le` (gardés pour un site ancien) ne sont pas lus ; leur absence est acceptée.
     const { palier: _p, confirme_le: _c, ...sans } = ETAT;
-    expect(await A.etat(net(() => ok(sans)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0 });
+    expect(await A.etat(net(() => ok(sans)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0, recupFin: 0 });
     // D42-86 : offre du compte ; D42-87 : compteurs de nouveaux salons retirés (ceux d'un serveur plus ancien sont ignorés).
     expect(await A.etat(net(() => ok({ ...ETAT, offre: 2 })).n, JETON)).toMatchObject({ offre: 2 });
     const ancien = await A.etat(net(() => ok({ ...ETAT, offre: 1, salons_jour: 1, salons_mois: 2, salons_mois_max: 60, recharge: "2027-01-03" })).n, JETON);
-    expect(ancien).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 1 });
-    for (const bad of [{ offre: 3 }, { offre: "1" }])
+    expect(ancien).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 1, recupFin: 0 });
+    // 20 décembre 2026 : fin de l'attente après la clé de récupération (absente : 0).
+    expect(await A.etat(net(() => ok({ ...ETAT, recup_fin: 1797984000 })).n, JETON)).toMatchObject({ recupFin: 1797984000 });
+    for (const bad of [{ offre: 3 }, { offre: "1" }, { recup_fin: -1 }, { recup_fin: "1" }])
       await expect(A.etat(net(() => ok({ ...ETAT, ...bad })).n, JETON)).rejects.toThrow();
     for (const bad of [{ ...ETAT, cree_le: 3 }, { ...ETAT, limites: null }, { ...ETAT, salons_actifs: -1 }])
       await expect(A.etat(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
@@ -188,6 +190,8 @@ describe("réponses", () => {
     const lim = await err(new Response(JSON.stringify({ error: "limit" }), { status: 429, headers: { "Retry-After": "120" } }));
     expect([lim.code, lim.retryAfterS]).toEqual(["limit", 120]);
     expect((await err(new Response("", { status: 401 }))).code).toBe("http_401");
+    expect((await err(ok({ error: "attente_recup", fin: 1797984000 }, 403))).fin).toBe(1797984000);
+    expect((await err(ok({ error: "recent", fin: 1797984000 }, 403))).fin).toBeUndefined();
   });
 
   it("coupure réseau : Error(\"reseau\"), sans nouvel essai", async () => {
