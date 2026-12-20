@@ -673,3 +673,9 @@ Conteneur de développement (4 cœurs), `-count 3`.
 
 Le plafond ajoute moins de 2 µs à un dépôt d'environ 0,5 ms (0,4 %) ; le passage à 6 288 trames par boîte ne change
 pas le coût d'un dépôt dans une boîte presque pleine (même requête de compte, indexée).
+
+## 28. `GET /.well-known/security.txt` (20 décembre)
+
+Nouvelle route. `go test ./internal/api -run '^$' -bench SecurityTxt -benchmem -count 3` : 1 085 / 1 121 / 1 104 ns/op,
+1 288 o, 11 allocations (enregistreur httptest compris). Texte bâti à chaque requête (date du jour) : rien à gagner
+à le garder en mémoire.

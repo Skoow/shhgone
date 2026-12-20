@@ -482,6 +482,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	root.HandleFunc("GET /healthz", s.healthz)
 	root.HandleFunc("GET /healthz/admin", s.etatLocal(sal.Comptes, sal.Paiement))
 	routesApps(root, sal.Apps)
+	routeSecurityTxt(root, sal.Origin)
 	root.Handle("/api/", s.mesurer(s.guard(api)))
 	root.Handle("/api", s.mesurer(s.guard(http.HandlerFunc(notFoundAPI)))) // sans cela : 307 vers /api/
 	// /API/x, /Api… : jamais le repli SPA (200 + index.html), la même 404 que /api/… (limites comprises).

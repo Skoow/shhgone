@@ -529,5 +529,5 @@ Pour les apps iOS et Android seulement (le site ne le fait pas : un code à 4 ch
 
 Le dépôt `Skoow/privixa` a été relu en entier avant sa suppression ; ce qui a de la valeur est gardé dans
 `docs/recherche/privixa/` (README : 10 points par priorité, fichiers copiés pour référence). À faire en premier :
-servir `/.well-known/security.txt` (prévu par la spécification, absent), écrire le plan de continuité, ajouter un
+`/.well-known/security.txt` (servi depuis le 20 décembre ; reste la page de politique de divulgation, champ Policy), écrire le plan de continuité, ajouter un
 scan de secrets à la CI, prévoir la version minimale des apps dans l'API avant la première app.
