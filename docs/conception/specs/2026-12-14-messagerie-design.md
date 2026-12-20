@@ -310,6 +310,13 @@ lot de corrections du 16 décembre.
   attente ; « Tout accepter », ou accepter / refuser une par une. La demande d'un ancien membre retiré porte
   « Retiré du groupe le … » (reconnu par les appareils des administrateurs, qui gardent l'historique du groupe ;
   le serveur ne sait pas qui est membre) ; « Refuser et bloquer » : plus de demande de ce compte pour ce groupe.
+- **Dernier administrateur qui part** (décision du propriétaire du 20 décembre) : le membre présent depuis le plus
+  longtemps devient administrateur, sans geste de personne, et une ligne du fil le dit (« X est maintenant
+  administrateur »). Règle vérifiée par chaque membre (`politique.rs`) : l'extension des rôles garde l'époque
+  d'entrée de chaque membre ; le Commit qui retire le dernier administrateur doit nommer le plus ancien des
+  membres restants (même époque : le plus petit indice de feuille), sinon il est refusé. Groupe vidé : fermé.
+  **Limite** : un administrateur qui ne part pas (appareil perdu, compte abandonné) reste administrateur ; les
+  autres administrateurs, s'il y en a, gardent la main.
 - 200 membres au plus.
 
 ## 9. Fichiers, appels, notifications
