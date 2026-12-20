@@ -151,6 +151,9 @@ func TestPseudoInterdits(t *testing.T) {
 		"nazl", "raplst", "pute", "kkk", "l488",
 		// COMPTE-11 (6 décembre) : rôles au début ou à la fin.
 		"adrnlnl", "theadrnln", "supportteam", "support1", "rnoderateur2", "offlclelshh", "lesupport",
+		// Revue Privixa (20 décembre) : mots qui imitent l'interface.
+		"supprlrne", "cornptesupprlrne", "deleteduser", "lnconnu", "unknown", "anonyrne", "anonyrnous", "null",
+		"undeflned", "tous", "everyone", "all", "personne", "self", "bot", "legal", "prlvacy", "drnca", "operator",
 	} {
 		if _, err := c.EmpreintePseudo([]byte(p)); !errors.Is(err, ErrPseudoReserve) {
 			t.Errorf("%q accepté (%v)", p, err)
@@ -159,7 +162,7 @@ func TestPseudoInterdits(t *testing.T) {
 	for _, p := range []string{
 		"lea", "constance", "dlspute", "badrnlnton", "technlque", "nazlrn", "scunthorpe", "theraplst",
 		"cornputer", "grape", "rooted", "staffan", "pollces", "connaltre", "retardatalre", "shhg", "drop",
-		"lesupportersduclub",
+		"lesupportersduclub", "robot", "ballon", "tousslnt", "selfle", "nullard",
 	} {
 		if _, err := c.EmpreintePseudo([]byte(p)); err != nil {
 			t.Errorf("%q refusé (%v)", p, err)

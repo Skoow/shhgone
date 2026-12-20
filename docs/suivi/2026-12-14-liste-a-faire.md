@@ -542,7 +542,7 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
    changement de pseudo, suppression et purge des inactifs ; au jour près : 30 à 31 jours).
 3. ~~**Reconnexion de la messagerie**~~ **fait le 20 décembre** (`web/src/messagerie/transport.ts`) : aléa,
    `online`, page revenue après 30 s ; connexion morte au premier plan : limite écrite (conception §7).
-4. **Pseudos qui imitent l'interface** à réserver : supprimé, inconnu, anonyme, tous, personne, deleted, unknown,
+4. ~~**Pseudos qui imitent l'interface**~~ **fait le 20 décembre** (`interdits.txt`, serveur seul) à réserver : supprimé, inconnu, anonyme, tous, personne, deleted, unknown,
    anonymous, null, undefined, everyone, all, self, bot, legal, privacy, dmca, operator.
 5. **KeyPackage déjà distribué** : le serveur ne refuse pas qu'on le repose (`annuaire/base.go`
    `poserKeyPackagesTx`) ; garder 7 jours l'empreinte des KeyPackages distribués.

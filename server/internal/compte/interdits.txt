@@ -38,6 +38,28 @@ exact securlty
 exact systern  system
 exact adrnlnlstrator  administrator
 exact rnoderator  moderator
+# Mots qui imitent l'interface ou une fonction (revue Privixa du 20 décembre) : un compte « Supprimé »,
+# « Inconnu » ou « Everyone » se ferait passer pour un message du système, un compte effacé ou tout un
+# groupe. « bord » pour « supprimé » et « deleted » seulement (« deleteduser », « comptesupprime ») :
+# les autres mots, plus courts ou plus courants, en « exact ».
+bord supprlrne  supprime
+bord deleted
+exact lnconnu  inconnu
+exact unknown
+exact anonyrne  anonyme
+exact anonyrnous  anonymous
+exact null
+exact undeflned  undefined
+exact tous
+exact everyone
+exact all
+exact personne
+exact self
+exact bot
+exact legal
+exact prlvacy  privacy
+exact drnca  dmca
+exact operator
 exact webrnaster  webmaster
 exact hostrnaster  hostmaster
 exact sysadrnln  sysadmin
