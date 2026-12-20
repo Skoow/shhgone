@@ -198,3 +198,117 @@ seulement.
 - Hooks git, contraires au travail sur `main`.
 - Warrant canary, PIN de contrainte, détection de jailbreak, App Attest.
 - CGU, confidentialité et mentions : celles de Shhgone sont plus complètes.
+
+## Troisième passe : tout le code lu ligne par ligne (20 décembre)
+
+649 fichiers de code (≈ 165 000 lignes) répartis en 7 lots, chacun lu en entier. Seulement ce qui n'était pas
+déjà noté plus haut.
+
+### Lot 2 : iOS, appels, réglages, inscription, composants (58 fichiers sur 58, 18 744 lignes)
+
+- **Récupération sous contrôle de l'appareil en place** (`PrivixaUI.swift:518-541`, `RecoveryRestoreView.swift`,
+  `PrixivaApp.swift:546-591, 754-811`, `DeviceManagementView.swift:137-166`). Aujourd'hui, dans Shhgone, une clé
+  de récupération volée prend le compte tout de suite : l'attente de 7 jours a été retirée le 22 novembre
+  (`compte-passkey-design.md`). Privixa faisait autrement, à proposer en option :
+  - l'appareil connecté est prévenu et peut accepter ou refuser pendant 48 h (bandeau les 24 premières heures,
+    écran bloquant ensuite) ;
+  - pour aller plus vite, il peut afficher un code à 8 chiffres valable 10 min ;
+  - après une récupération, une seconde est bloquée 48 h ;
+  - seul un appareil ancien peut en approuver ou en retirer un autre.
+- **Notification touchée pendant que l'app est verrouillée** (`PrixivaApp.swift:464-477, 860-884`) : la
+  conversation demandée est gardée dans un emplacement à usage unique, et ne s'ouvre qu'après le déverrouillage.
+  Sinon, elle s'ouvre derrière le voile. À prévoir avec le verrou d'ouverture.
+- **Appels, courses à éviter** (`CallManager.swift`) :
+  - vérifier l'annulation avant l'offre, après l'offre et juste avant l'envoi, sinon une invitation « fantôme »
+    part si l'on raccroche pendant l'aller-retour ;
+  - ne pas garder l'état « fini » 1,5 s pour une animation : cela refusait un rappel immédiat ;
+  - fermer l'écran « ça sonne » dès que l'appel n'est plus sortant (appels croisés) ;
+  - ne commencer ICE qu'après le décroché.
+- **Saisie** :
+  - un code à chiffres n'accepte que l'ASCII (`isNumber` laisse passer les chiffres arabes-indiens) ;
+  - un fichier importé est plafonné à 64 Kio, vérifié par sa taille avant lecture ;
+  - les erreurs du serveur sont précises, mais un échec de déchiffrement reste générique ;
+  - un QR ou un NFC lu est plafonné en taille et refusé s'il contient des caractères de contrôle (retours à la
+    ligne, inversion de sens). Vaut pour les liens d'invitation scannés.
+- **Journal d'appels minimal**, si les apps en ont un (`CallHistoryStore.swift`) :
+  - heure arrondie à l'heure pleine ;
+  - durée en classes : 0, moins d'une minute, quelques minutes, long ;
+  - 300 entrées et 7 jours au plus, hors des sauvegardes.
+- **États de connexion** (`PrivixaUI.swift:448-562, 664-846`) :
+  - « reconnexion » (orange, animé) est distincte de « hors ligne » (gris, messages en file) ;
+  - le toast « Reconnecté » dure 2 s, seulement sur un vrai retour du réseau ;
+  - « Réessayer » attend 0, 5 puis 15 s, puis dit « vérifiez votre réseau ».
+- **Pièges** :
+  - `.privacySensitive()` n'empêche pas les captures d'écran ;
+  - une propriété oubliée dans `CodingKeys` est perdue au redémarrage sans erreur ;
+  - un `try?` sur toute une liste vide tous les contacts dès qu'une seule entrée est illisible. Décoder entrée
+    par entrée.
+
+### Lot 5 : serveur Go hors API (voir aussi le lot 5 bis)
+
+- **Groupe sans administrateur** (`store/group_store.go:161-212`, `postgres.go:2735-2825`). Chez Privixa :
+  - le dernier administrateur qui part fait du membre le plus ancien un administrateur ;
+  - le compte seul administrateur d'un canal ne peut pas être supprimé ;
+  - une course est corrigée : deux administrateurs qui partaient en même temps laissaient le groupe sans aucun
+    administrateur.
+
+  Shhgone ne prévoit rien pour ce cas (conception de la messagerie §8 bis) : à décider, et la règle doit être
+  appliquée de la même façon par chaque appareil (`politique.rs`).
+- **Même clé d'identité sous deux pseudos** (`postgres.go:334-340`, contrainte d'unicité). À vérifier dans
+  Shhgone, voir le suivi.
+- **Lien d'invitation à usage unique** (`channels_pg.go:245-300`, défaut de Privixa) : le lien était marqué
+  « utilisé », puis remis à « non utilisé » si le salon ne correspondait pas, donc réutilisable sans fin. À faire
+  en une seule requête conditionnelle (`UPDATE … WHERE NOT consommé AND salon = ?`), sans jamais rien défaire.
+- **APNs** (`push/voip.go:216-221`) :
+  - la bibliothèque apns2 n'envoie pas `apns-expiration` quand la date est vide : Apple garde alors la
+    notification, et l'appel sonne en retard. Mettre 0 explicitement, avec un test ;
+  - ne pas mettre l'expéditeur (`from`) dans la notification VoIP.
+- **Journal d'administration chaîné par HMAC**, si l'option future n° 10 est faite (`auditlog.go`) :
+  - préfixer chaque champ par sa longueur ;
+  - garder le dernier numéro hors du journal, sinon les dernières lignes effacées passent inaperçues ;
+  - écrire chaque ligne sur le disque (fsync) avant la suivante ;
+  - garder la clé hors du serveur ;
+  - revérifier la chaîne régulièrement et alerter si elle casse.
+- **Alertes** :
+  - plus de 5 % des notifications VoIP en échec pendant 10 min, sinon des appels se perdent sans bruit ;
+  - ne jamais étiqueter une mesure avec une valeur choisie par le client (sa version, par exemple).
+- **Contrôle de la base au démarrage** (`schema_verify.go`) : refuser de servir si un déclencheur ou une vue
+  inattendus sont présents (avec SQLite, en lisant `sqlite_master`). Intérêt faible.
+- **Pièges** :
+  - `time.Duration(x)*time.Second` peut déborder et devenir négatif, et le message expire alors tout de suite ;
+  - une valeur réservée (`_sealed_`) doit être interdite comme pseudo ;
+  - la suppression de compte doit rendre une erreur si l'écriture échoue, sinon l'appareil efface tout alors que
+    le compte existe encore.
+
+### Lot 4 : API du serveur (94 fichiers sur 94, 26 160 lignes)
+
+- **Pseudos qui imitent l'interface** (`handlers.go:1657-1700`) : Privixa réservait deleted, unknown, anonymous,
+  null, undefined, everyone, all, self, bot, legal, privacy, dmca et operator. Voir le suivi (`reserves.txt` de
+  Shhgone).
+- **Version minimale** (complète le point 6) : un en-tête de version absent ou malformé est refusé, jamais tenu
+  pour acceptable, et un seul analyseur de version sert à tout le serveur (Privixa en avait deux, en désaccord).
+- **Blocage après des codes faux** : le compteur ne monte que sur une preuve fausse, et le contrôle du blocage à
+  l'entrée ne fait que lire. Un tiers ne peut donc pas pousser la victime vers le blocage.
+- **Chaque table de limiteurs a sa purge**, prouvée par un test : Privixa en avait oublié deux, d'où une fuite
+  de mémoire.
+
+### Lot 6 : Android et `shared/` (100 fichiers sur 100, 18 030 lignes)
+
+- **Aléa dans la reconnexion** (`WebSocketClient.kt:176-208`) : délai tiré au hasard dans [0, base], 500 ms au
+  moins, base doublée jusqu'à 60 s et remise à zéro à l'ouverture. Sinon, tous les clients se reconnectent en
+  même temps après un redémarrage. Voir le suivi pour Shhgone.
+- **Règle** : un mauvais code ne doit jamais pouvoir être testé plus vite qu'Argon2. Chez Privixa (fichier de
+  récupération V5), un HMAC d'en-tête tiré du code par HKDF seul permettait de tester les codes hors ligne à la
+  vitesse d'un HMAC ; la V6 tire cette clé de la sortie d'Argon2. Shhgone n'est pas touché (clé de récupération
+  aléatoire), mais la règle vaut pour tout futur fichier protégé par mot de passe.
+- **Pièges pour les apps** :
+  - la relève en arrière-plan doit avoir sa propre connexion et renvoyer `Result.retry()` en cas d'échec ;
+  - le trafic en clair vers localhost doit rester dans `<debug-overrides>` seulement ;
+  - si le stockage chiffré échoue, refuser plutôt que se rabattre sur des préférences en clair (vaut pour
+    `flutter_secure_storage`) ;
+  - n'effacer le presse-papiers que s'il contient encore ce que l'app y a mis ;
+  - `auto_vacuum=FULL` ne prend effet qu'avant la première table (sinon, `VACUUM`) ; ajouter
+    `cipher_memory_security`.
+- **Message d'une sorte inconnue** (venu d'une version plus récente) : Privixa affichait une bulle. Shhgone
+  l'ignore sans trace (`engine/salon/src/message.rs`). Proposition : « Message illisible par cette version,
+  mettez à jour ».
