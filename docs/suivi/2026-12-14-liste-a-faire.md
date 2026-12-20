@@ -547,8 +547,8 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 5. ~~**KeyPackage déjà distribué**~~ **fait le 20 décembre** (`comptes.db` schéma 14, `kp_pris`) : écarté sans
    erreur s'il est reposé ; empreinte gardée tant que le lot reposé le contient (pas 7 jours : un lot reposé après
    7 jours l'aurait redonné), oubliée au premier lot neuf.
-6. **Heures d'un autre membre** non bornées à l'affichage (`web/src/salon/conversation.ts`) : borner de −7 jours à
-   +5 min.
+6. ~~**Heures d'un autre membre**~~ **fait le 20 décembre** (`web/src/salon/conversation.ts`) : bornées de −7 jours
+   à +5 min à l'affichage (salon ; la messagerie n'affiche pas encore d'heure d'un autre appareil).
 7. **À décider** : actions sensibles bloquées 48 h après une connexion par clé de récupération ; membre retiré
    d'un groupe qui redemande à entrer, plafond des demandes ; message d'une sorte inconnue affiché « mettez à
    jour » ; groupe dont le dernier administrateur part.

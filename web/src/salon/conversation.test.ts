@@ -102,6 +102,17 @@ describe("conversation", () => {
     c.message(24, 0, 3, env(33, { k: "piece_ouverte", ids: [id(2)] }));
     expect(bulles(c)[1]!.ouverts).toEqual([]);
   });
+  it("heure d'un autre membre bornée à l'affichage : 7 jours avant la nôtre au plus, 5 min après ; la nôtre telle quelle", () => {
+    const JOUR = 86_400_000;
+    const t = { v: 30 * JOUR };
+    const c = conv(0, t);
+    const a = (n: number, heureMs: number): EnveloppeRecue => ({ id: id(n), heureMs, regle: 0, message: { k: "texte", x: "x" } });
+    c.message(1, 1, 3, a(1, 1e15));
+    c.message(2, 1, 3, a(2, 0));
+    c.message(3, 1, 3, a(3, 30 * JOUR - 3 * JOUR));
+    c.message(4, 0, 3, a(4, 1e15));
+    expect(bulles(c).map((b) => b.heureMs)).toEqual([30 * JOUR + 300_000, 23 * JOUR, 27 * JOUR, 1e15]);
+  });
   it("fiche « Infos » (v3 §14.2) : heure de l'envoi, puis de chaque accusé, par lecteur ; le premier compte", () => {
     const t = { v: 5_000 };
     const c = conv(0, t);

@@ -418,6 +418,12 @@ export class Conversation {
     const m = env.message;
     const id = hex(env.id);
     const autre = siege !== this.moi;
+    // Heure écrite par l'appareil d'un autre membre (horloge fausse ou mensongère) : bornée à
+    // l'affichage, de HEURE_AVANT_MS avant à HEURE_APRES_MS après la nôtre.
+    if (autre) {
+      const t = this.maintenant();
+      env = { ...env, heureMs: Math.min(Math.max(env.heureMs, t - HEURE_AVANT_MS), t + HEURE_APRES_MS) };
+    }
     if (this.#regleSeq === 0 && env.regle >= 1 && (m.k === "texte" || m.k === "reponse")) this.regle = env.regle;
     switch (m.k) {
       case "texte":
@@ -1015,6 +1021,9 @@ function decouper(texte: string): Morceau[] {
 }
 
 /** Première heure d'un accusé pour ce siège (les suivantes ne la changent pas). */
+/** Heure d'un autre membre : au plus 7 jours avant la nôtre (durée de vie d'un salon), 5 min après. */
+const HEURE_AVANT_MS = 7 * 86_400_000, HEURE_APRES_MS = 5 * 60_000;
+
 function noter(m: Map<number, number>, siege: number, ms: number): void {
   if (!m.has(siege) && Number.isSafeInteger(ms)) m.set(siege, ms);
 }
