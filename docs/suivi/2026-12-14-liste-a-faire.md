@@ -531,3 +531,22 @@ Le dépôt `Skoow/privixa` a été relu en entier avant sa suppression ; ce qui 
 `docs/recherche/privixa/` (README : 10 points par priorité, fichiers copiés pour référence). À faire en premier :
 `/.well-known/security.txt` (servi depuis le 20 décembre ; reste la page de politique de divulgation, champ Policy), écrire le plan de continuité, ajouter un
 scan de secrets à la CI, prévoir la version minimale des apps dans l'API avant la première app.
+
+Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détail dans `docs/recherche/privixa/README.md`) :
+1. **Même `IK` sous deux pseudos** (à analyser) : l'annuaire accepte la clé d'identité, la clé de demandes et le
+   certificat d'un autre compte sous un autre pseudo (pas d'unicité de `ik`, certificat sans pseudo). Le serveur
+   signe alors (pseudo B, ik de A) : qui écrit à B peut finir par parler à A en croyant parler à B. Correction
+   probable : `ik` unique dans `annuaire`, et vérification par l'appareil que la demande vise son propre pseudo.
+2. **Pseudo libéré gardé 30 jours** : prévu (conception de la messagerie §6), absent du code (`pseudoPrisTx` ne
+   regarde que `comptes` et `bannis`).
+3. **Reconnexion de la messagerie** (`web/src/messagerie/transport.ts`) : aucun aléa (tous les clients reviennent
+   ensemble après un redémarrage) ; ni `online` ni `visibilitychange` ; aucune détection d'une connexion morte.
+4. **Pseudos qui imitent l'interface** à réserver : supprimé, inconnu, anonyme, tous, personne, deleted, unknown,
+   anonymous, null, undefined, everyone, all, self, bot, legal, privacy, dmca, operator.
+5. **KeyPackage déjà distribué** : le serveur ne refuse pas qu'on le repose (`annuaire/base.go`
+   `poserKeyPackagesTx`) ; garder 7 jours l'empreinte des KeyPackages distribués.
+6. **Heures d'un autre membre** non bornées à l'affichage (`web/src/salon/conversation.ts`) : borner de −7 jours à
+   +5 min.
+7. **À décider** : actions sensibles bloquées 48 h après une connexion par clé de récupération ; membre retiré
+   d'un groupe qui redemande à entrer, plafond des demandes ; message d'une sorte inconnue affiché « mettez à
+   jour » ; groupe dont le dernier administrateur part.

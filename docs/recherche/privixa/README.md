@@ -312,3 +312,122 @@ déjà noté plus haut.
 - **Message d'une sorte inconnue** (venu d'une version plus récente) : Privixa affichait une bulle. Shhgone
   l'ignore sans trace (`engine/salon/src/message.rs`). Proposition : « Message illisible par cette version,
   mettez à jour ».
+
+### Lot 1 : iOS, conversation, contacts, canaux, liaison d'appareil (52 fichiers sur 52, 18 127 lignes)
+
+- **Coches** (`ChatViewModel.swift:858-871, 939-960`) :
+  - une coche pour l'accusé du serveur (« déposé ») ; deux seulement avec l'accusé de l'appareil du
+    destinataire ;
+  - un message resté « en envoi » plus de 60 s passe en « échec » avec « Réessayer » (contrôle toutes les 10 s).
+- **Clé d'un contact changée** (`KeyChangeAlertView.swift:150-185`) : bandeau orange, envoi bloqué jusqu'à ce
+  que la personne touche ×, sans fermeture automatique (réponse de Privixa à la question ouverte n° 2 des idées).
+- **Transfert de fichier** : toujours renvoyer avec une nouvelle clé, jamais le même chiffré ni le même
+  identifiant. Sinon, le serveur relie la copie à l'original.
+- **Position partagée** : arrondie à environ 100 m, mais le géocodage et l'aperçu de carte d'Apple reçoivent la
+  position. Pas de géocodage ni de tuiles distantes, ou le dire.
+- **Masquage sur une photo** :
+  - un aplat opaque, pas un flou (rayon 18, trop faible) ;
+  - refuser l'envoi si le montage échoue. Privixa envoyait alors l'original.
+- **Transfert d'appareil par QR**, plus tard :
+  - n'envoyer aucun secret avant les deux confirmations et le MAC vérifié ;
+  - données associées liées au créneau ;
+  - QR valable 5 min ;
+  - code à 6 chiffres sur les deux appareils.
+- **Recherche** :
+  - repérer les extraits dans le texte d'origine, sans tenir compte de la casse (« ß » devient « ss » en
+    minuscules et décale les positions) ;
+  - 2 caractères au moins, 300 ms d'attente, 200 résultats au plus avec « tronqué » ;
+  - exclure les messages expirés, vus une fois ou bloqués.
+- **Petits points** :
+  - fusionner les alertes de capture répétées, avec un compteur ;
+  - « Bloquer pour harcèlement » seulement à la deuxième demande après un refus ;
+  - le bandeau « compte verrouillé » reste net sous le flou.
+
+### Lot 7 : tests iOS, extensions, CI, outils, web, infra (135 fichiers sur 140 en entier ; les 5 autres sont du code généré par UniFFI et la mise en page d'un tableau Grafana, lus par leur API et leurs requêtes)
+
+- **Une clé épinglée vide bloque, elle ne laisse jamais passer.** Privixa acceptait un certificat sans vérifier
+  sa signature quand la clé épinglée était vide. Vaut pour toute clé posée à la compilation (annuaire, cosign) :
+  vide, l'app ou le serveur refuse de démarrer.
+- **Licences vérifiées par la CI** (`dependency-review.yml` : `deny-licenses`, `fail-on-severity: high`).
+  `THIRD_PARTY_LICENSES.md` est tenu à la main et a déjà eu du retard : un test pourrait le comparer à `go.mod`,
+  `Cargo.lock` et `package-lock`, avec une liste de licences permises.
+- **Code de sécurité lu à voix haute** avec la liste de mots PGP : deux listes de 256 mots sans mot commun,
+  alternées selon la position, pour repérer un mot inversé ou sauté. Une liste de mots doit être épinglée par
+  son SHA-256 et testée contre les vecteurs officiels : une copie à la main de BIP-39 avait perdu « affair ».
+- **Champs retirés réservés**, pour qu'ils ne soient jamais réutilisés par erreur (formats binaires, API).
+- **CI iOS** :
+  - créer un simulateur avec `simctl create` (le runner n'en a parfois aucun) ;
+  - garder le journal brut avec `tee` (xcpretty cache les erreurs) ;
+  - minutes macOS comptées ×10 sur un dépôt privé ;
+  - avec xcodegen, l'extension de notification doit déclarer `NSExtension` ;
+  - l'éditeur de liens d'iOS 26.2 refuse CommonCrypto déclaré comme framework.
+- **Essai de charge** :
+  - connexions étalées sur la chauffe ;
+  - 100 000 mesures au plus ;
+  - échec si plus de 1 % d'erreurs, si moins de 99 % des messages reviennent ou si p99 > 1 s ;
+  - écart des compteurs de messages abandonnés.
+- **Heure de l'expéditeur** bornée de 7 jours dans le passé à 5 min dans le futur, et ramenée dans ces bornes
+  au-delà.
+- **Petites règles** :
+  - l'état de livraison ne fait qu'avancer (sauf « échec ») ;
+  - l'extrait d'une réponse est coupé à 240 octets sans casser un emoji.
+
+### Lot 3 : iOS, cœur de l'app (99 fichiers sur 99, 27 157 lignes)
+
+- **Reconnexion** (`WebSocketClient.swift:61-67, 889-922`) :
+  - délai tiré au hasard entre 0,5 s et min(plafond, 1 s × 2^n) ;
+  - plafond porté de 60 s à 10 min après 3 coupures en moins de 60 s ;
+  - compteur remis à zéro à l'ouverture.
+- **Retour immédiat et connexion morte** (`WebSocketClient.swift:219-228, 86-92, 824-840`) :
+  - reconnexion dès le retour au premier plan ;
+  - connexion jetée si rien n'est reçu pendant 90 s.
+
+  Voir le suivi pour le site Shhgone. Dans les apps : `AppLifecycleState.resumed`.
+- **Une erreur de lecture passagère n'est pas une absence** (`MessageStore.swift:705-712, 789-836`,
+  `SignalProtocolStore.swift`, `KeyPair.swift`). Au démarrage à froid, téléphone verrouillé, le trousseau peut
+  répondre par une erreur ; seul « élément absent » veut dire première installation. Donc :
+  - ne jamais régénérer la clé d'identité ;
+  - ne jamais écrire un état vide par-dessus un état illisible ;
+  - bloquer toute écriture jusqu'à une lecture réussie.
+
+  Vaut pour `flutter_secure_storage`.
+- **Session HTTP sans cache disque** : `urlCache = nil`, `urlCredentialStorage = nil`, TLS 1.3 au moins. Sinon,
+  iOS écrit les réponses dans `Cache.db`, lisible lors d'un examen du téléphone.
+- **Heures données par un autre membre** bornées à l'affichage, de 7 jours dans le passé à 5 min dans le futur
+  (`MessageRouter.swift:1632-1651`). Voir le suivi pour Shhgone.
+- **Petits points** :
+  - écritures de l'état regroupées sur 300 ms, jamais plus d'1 s de retard, et immédiates au passage en
+    arrière-plan ;
+  - en cas de changement de la clé locale, garder l'ancienne en `.prev` jusqu'à la lecture suivante réussie ;
+  - renvoyer le jeton de notification seulement s'il a changé, et l'oublier à la déconnexion.
+
+### Lot 5 bis : base du serveur et portefeuille (33 fichiers sur 33, 12 297 lignes)
+
+- **Pseudo libéré gardé 30 jours** : la ligne qui le garde est écrite dans la même transaction que la
+  suppression ou le changement. Sinon, un plantage entre les deux rend le pseudo reprenable. Seul l'ancien
+  propriétaire peut le reprendre pendant ces 30 jours ; une ligne échue est effacée quand on la consulte. Voir le
+  suivi pour Shhgone.
+- **« Anciennement X »** affiché 10 jours aux contacts après un changement de pseudo (sur l'appareil dans
+  Shhgone).
+- **Après une récupération** :
+  - pendant 48 h, le nouvel appareil ne peut ni supprimer le compte ni refaire la récupération ;
+  - une nouvelle demande est refusée 15 min après un refus ;
+  - une demande en cours ne peut pas être écrasée avant 10 min.
+- **Groupes** :
+  - l'exclusion est gardée, même pour quelqu'un qui n'est pas membre : un lien encore valide ne permet pas de
+    revenir ;
+  - 50 demandes d'entrée en attente au plus, une seule par demandeur ;
+  - acceptation et refus en un seul `DELETE … RETURNING`, pour que deux administrateurs n'acceptent pas la même
+    demande deux fois ;
+  - un administrateur qui cède son rôle reste membre ;
+  - idées : des permissions par groupe (mode annonce) et une sourdine d'un membre jusqu'à une date.
+- **KeyPackages** :
+  - une clé déjà vue pour ce compte est refusée sans message d'erreur ;
+  - la plus ancienne est distribuée en premier ;
+  - une clé distribuée est gardée 7 jours, contre le rejeu.
+
+## Bilan de la troisième passe
+
+7 lots et un complément. Tout le code a été lu ligne par ligne, sauf 4 fichiers générés par UniFFI et la mise en
+page JSON d'un tableau Grafana, lus par leur API et leurs requêtes. Les points qui touchent Shhgone lui-même sont
+dans `docs/suivi/2026-12-14-liste-a-faire.md`, section « Reprise de Privixa ».
