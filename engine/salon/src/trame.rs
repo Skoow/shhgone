@@ -597,6 +597,7 @@ mod tests {
                 regle,
                 Message::Inconnu {
                     sorte: "appel".into(),
+                    bulle: false,
                 },
             );
             for v in [false, true] {

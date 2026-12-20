@@ -1567,6 +1567,37 @@
       },
       {
         "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"sondage\",\"bulle\":true,\"q\":\"?\"}"
+        },
+        "envelope": {
+          "e": 0,
+          "id": "dd39dde1585f61b9561af2261521779d",
+          "message": {
+            "bulle": true,
+            "k": "inconnu",
+            "sorte": "sondage"
+          },
+          "t": 1700000000000
+        },
+        "label": "sorte_inconnue_bulle"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"sondage\",\"bulle\":1}"
+        },
+        "envelope": {
+          "e": 0,
+          "id": "dd39dde1585f61b9561af2261521779d",
+          "message": {
+            "k": "inconnu",
+            "sorte": "sondage"
+          },
+          "t": 1700000000000
+        },
+        "label": "sorte_inconnue_bulle_non_booleenne"
+      },
+      {
+        "bytes": {
           "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"\"}"
         },
         "error": "message_invalide",

@@ -1490,6 +1490,8 @@ export const fr = {
   "salon.room.edit.note": "Modifié pour tout le monde. Ceux qui ont vu l'ancienne version ont pu la copier.",
   "salon.room.retract.confirm": "Retirer pour tout le monde\u202f? Ceux qui l'ont déjà lu ont pu le copier.",
   "salon.room.retracted": "Message retiré",
+  "salon.room.maj": "Ce message demande une version plus récente de Shhgone. Mettez à jour pour le lire.",
+  "salon.room.maj.court": "Mettez à jour pour lire ce message",
   "salon.room.edited": "modifié",
   "salon.room.action.texte": "écrit",
   "salon.room.action.vocal": "enregistre un vocal",

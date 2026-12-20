@@ -25,6 +25,16 @@ describe("conversation", () => {
     expect(c.message(9, 1, 3, env(1, { k: "texte", x: "autre" }))).toBeNull();
     expect(bulles(c).map((b) => [b.texte, b.seq, b.attendus])).toEqual([["salut", 5, [0, 2]]]);
   });
+  it("sorte d'une version plus récente : bulle « mettez à jour » si elle se dit affichée, sinon ignorée", () => {
+    const c = conv();
+    expect(c.message(5, 1, 3, env(1, { k: "inconnu", sorte: "sondage", bulle: true }))).toEqual({ recu: id(1) });
+    expect(c.message(6, 1, 3, env(1, { k: "inconnu", sorte: "sondage", bulle: true }))).toBeNull();
+    expect(c.message(7, 1, 3, env(2, { k: "inconnu", sorte: "appel_v2", bulle: false }))).toBeNull();
+    expect(bulles(c).map((b) => [b.maj, b.texte, b.seq, b.attendus])).toEqual([[true, "", 5, [0, 2]]]);
+    // Retirée par son auteur comme un autre message.
+    c.message(8, 1, 3, env(3, { k: "retrait", cible: id(1) }));
+    expect(bulles(c)[0]!.retire).toBe(true);
+  });
   it("alerte de fin : ligne du salon, pas une bulle de membre", () => {
     const c = conv();
     c.fermeture(15);

@@ -295,9 +295,13 @@ pub enum Message {
         n: u8,
         x: String,
     },
-    /// Sorte inconnue de ce moteur (autres versions) : ignorée, jamais une erreur.
+    /// Sorte inconnue de ce moteur (autres versions) : jamais une erreur. `bulle` : la version
+    /// plus récente l'affiche comme un message (`"bulle": true`, règle de toute sorte future
+    /// affichée, décision du propriétaire du 20 décembre 2026) ; ici, une bulle « Mettez à jour
+    /// Shhgone pour le lire ». Sinon (contrôle, signal) : ignorée.
     Inconnu {
         sorte: String,
+        bulle: bool,
     },
 }
 
@@ -1014,6 +1018,7 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
             }
             return Ok(Message::Inconnu {
                 sorte: autre.to_string(),
+                bulle: o.get("bulle") == Some(&Value::Bool(true)),
             });
         }
     };
@@ -1325,10 +1330,30 @@ mod tests {
         assert_eq!(
             e.message,
             Message::Inconnu {
-                sorte: "appel_invite".into()
+                sorte: "appel_invite".into(),
+                bulle: false
             }
         );
         assert_eq!(e.regle, Regle::DesLu);
+        // « bulle » : true seul compte (autre valeur : ignorée comme tout champ d'une sorte inconnue)
+        for (b, attendu) in [
+            ("true", true),
+            ("false", false),
+            ("1", false),
+            ("\"oui\"", false),
+        ] {
+            let j = format!(
+                r#"{{"v":3,"id":"BwcHBwcHBwcHBwcHBwcHBw","t":5,"e":1,"k":"sondage","bulle":{b}}}"#
+            );
+            assert_eq!(
+                decoder(j.as_bytes()).unwrap().message,
+                Message::Inconnu {
+                    sorte: "sondage".into(),
+                    bulle: attendu
+                },
+                "{j}"
+            );
+        }
         // l'enveloppe reste vérifiée même pour une sorte inconnue
         for ko in [
             &br#"{"v":3,"id":"BwcHBwcHBwcHBwcHBwcHBw","t":5,"k":"appel_invite"}"#[..],
@@ -1347,7 +1372,8 @@ mod tests {
         // une sorte inconnue ne se ré-encode pas
         assert_eq!(
             encoder(&env(Message::Inconnu {
-                sorte: "texte".into()
+                sorte: "texte".into(),
+                bulle: true
             }))
             .unwrap_err(),
             Error::MessageInvalide
@@ -1844,7 +1870,8 @@ mod tests {
             assert_eq!(est_volatile(&m), attendu, "{m:?}");
         }
         assert!(!est_volatile(&Message::Inconnu {
-            sorte: "appel_invite".into()
+            sorte: "appel_invite".into(),
+            bulle: false
         }));
     }
 

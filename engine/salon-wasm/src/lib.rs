@@ -85,8 +85,8 @@ export type Message =
   | { k: "carnet"; p: ProfilSigne[] }
   /** Rotation de l'invitation : numéro `n` (le `r` du dernier 0x09, donné par `marquerExclu` : le moteur le vérifie) et `K_maître_s'` (32 octets, SECRET : à mettre à zéro après `clesDepuisMaitre`). Envoyée par le créateur seulement ; lue seulement à l'époque courante. */
   | { k: "rotation"; n: number; cle: Uint8Array }
-  /** Sorte inconnue de ce moteur (lue, ignorée ; jamais encodée). */
-  | { k: "inconnu"; sorte: string };
+  /** Sorte inconnue de ce moteur (jamais encodée) ; `bulle` : message d'une version plus récente, affiché « Mettez à jour Shhgone pour le lire » ; sinon ignorée. */
+  | { k: "inconnu"; sorte: string; bulle: boolean };
 export type ProfilSigne = { siege: number; pseudo: string; couleur: number; sig: Uint8Array };
 export type Enveloppe = { id: Uint8Array; heureMs: number; regle: Regle; message: Message };
 /** Résultat de Salon.recevoirTrame (engine/salon/src/groupe.rs, `Evenement`). */
@@ -420,6 +420,7 @@ fn lire_message(m: &JsValue) -> Option<Message> {
         },
         "inconnu" => Message::Inconnu {
             sorte: texte(m, "sorte")?,
+            bulle: get(m, "bulle").as_bool().unwrap_or(false),
         },
         _ => return None,
     })
@@ -605,9 +606,10 @@ fn message_js(m: &Message) -> Object {
             set(&o, "n", *n);
             set(&o, "cle", octets(cle.as_bytes()));
         }
-        Message::Inconnu { sorte } => {
+        Message::Inconnu { sorte, bulle } => {
             k(&o, "inconnu");
             set(&o, "sorte", sorte.as_str());
+            set(&o, "bulle", *bulle);
         }
     }
     o
