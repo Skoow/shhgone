@@ -12,6 +12,7 @@ import { enteteSession, lireCoffre, ecrireCoffre, type Net } from "../src/accoun
 import { creerCoffre, priveDeJson, priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller, type Coffre, type CoffrePrive } from "../src/account/vaults";
 import { ouvrirContacts, type Contacts } from "../src/contacts/contacts";
 import { ouvrirEtat, type Etat } from "../src/messagerie/etat";
+import { fausseFenetre } from "../src/messagerie/faux-boites.test-helper";
 import { fauxVerrous } from "../src/messagerie/faux-verrous.test-helper";
 import { fakeIndexedDB } from "../src/storage/fake-idb.test-helper";
 import type { Niveau } from "../src/contacts/api";
@@ -202,6 +203,10 @@ export async function page(n: Net, W: Wasm, compte: Compte, niveau: Niveau = "tr
   const etat = await ouvrirEtat(compte.h, appareil.idb, appareil.verrous);
   if (etat === "autre_onglet") throw new Error("autre_onglet");
   vi.stubGlobal("WebSocket", websocketDe(n.origin));
+  const f = fausseFenetre();
+  vi.stubGlobal("document", f.document);
+  vi.stubGlobal("addEventListener", f.fenetre.addEventListener.bind(f.fenetre));
+  vi.stubGlobal("removeEventListener", f.fenetre.removeEventListener.bind(f.fenetre));
   const recus: string[] = [];
   const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat, recu: async (_, b) => void recus.push(new TextDecoder().decode(b)) });
   await x.inscrireAnnuaire(niveau);
