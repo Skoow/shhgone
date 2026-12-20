@@ -1,7 +1,12 @@
 # Étude : Web Push pour la demande d'un nouvel appareil (20 décembre 2026)
 
 Demandée par le propriétaire le 20 décembre 2026, après D42-119. Question : prévenir l'appareil connu d'une
-demande de nouvel appareil **même app fermée**. Rien n'est codé ; décision à prendre (Q-F3).
+demande de nouvel appareil **même app fermée**. Rien n'est codé.
+
+**Décision du propriétaire (20 décembre 2026) : pas de Web Push ni de notification du navigateur sur le site ; seules
+comptent les apps natives.** La demande se voit sur le site app ouverte (au plus 20 s) ou en y revenant. Les apps
+natives préviendront l'appareil connu par une notification vide à texte fixe (iOS : service d'Apple, seul moyen ;
+Android : UnifiedPush ou Google, à choisir à la construction des apps). L'étude ci-dessous reste pour mémoire.
 
 ## 1. Comment ça marche
 

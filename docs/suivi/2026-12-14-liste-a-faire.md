@@ -554,3 +554,11 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
    « Tout accepter », ou accepter / refuser une par une ; la demande d'un ancien membre dit « Retiré du groupe le … »,
    « Refuser et bloquer » possible (conception de la messagerie §8 bis). **À décider** : message d'une sorte inconnue affiché « mettez à
    jour » ; groupe dont le dernier administrateur part.
+
+## Décision du propriétaire du 20 décembre 2026 : notifications
+
+- Site : pas de Web Push, pas de notification du navigateur (« tout ce qui compte, ce sont les apps ») ; la demande
+  d'un nouvel appareil se voit app ouverte (relue toutes les 20 s) ou au retour dans l'app.
+- Apps natives (à construire) : notification vide à texte fixe « Un nouvel appareil demande à entrer dans votre
+  compte. » sur l'appareil connu ; iOS par le service d'Apple (seul moyen) ; Android : UnifiedPush ou Google, à
+  décider à ce moment-là. Étude : `docs/conception/revues/2026-12-20-etude-web-push.md`.
