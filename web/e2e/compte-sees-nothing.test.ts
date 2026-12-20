@@ -190,16 +190,26 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     jetons.push(rc.corps.session);
     expect(await ouvrirEnv(A.kekR, W.adEnveloppeRecup(A.h), unb64u(rc.corps.env_r))).toEqual(A.kCompte);
     const SR = rc.corps.session as string;
-    // Nouvelle clé de récupération (proposée après usage, Q10) : seul v_r part.
+    // Nouvelle clé de récupération : seul v_r part ; refusée à la session de la clé pendant
+    // l'attente (D42-118), faite plus bas par la passkey d'avant.
     r2 = alea(16);
     const d2 = W.cleRecupDerivees(r2);
     aR2 = d2.aR as Bytes;
-    expect((await json("POST", "/api/account/recovery/renew", { v_r: b64u(d2.vR as Bytes), env_r: b64u(await envelopper(d2.kekR, W.adEnveloppeRecup(A.h), A.kCompte)) }, SR)).corps).toEqual({});
+    const renouveler = async (s: string) => json("POST", "/api/account/recovery/renew", { v_r: b64u(d2.vR as Bytes), env_r: b64u(await envelopper(d2.kekR, W.adEnveloppeRecup(A.h), A.kCompte)) }, s);
+    const refus = await renouveler(SR);
+    expect([refus.status, refus.corps.error]).toEqual([403, "attente_recup"]);
     etat.sessions = (await json("GET", "/api/account/sessions", undefined, SR)).corps;
 
     // ---- Salon créé avec la session ; export ; tableau de bord ---------------------------------
     await ClientSalon.creer({ origin: web, fetch: marked }, { maxMembers: 4, session: SR }); // origine du WebSocket = SHH_ORIGIN
     etat.export = (await json("GET", "/api/account/export", undefined, SR)).corps;
+    const cd2 = await json("POST", "/api/account/signin/begin", {});
+    const g2 = A.auth.obtenir(cd2.corps.options, web, A.pk);
+    A.sorties.push(g2.sortie!);
+    const cf2 = await json("POST", "/api/account/signin/finish", { etape: cd2.corps.etape, credential: sansSortiePrf(g2.credential), persistante: false, etiquette: "", ...(await preuve()) });
+    expect(cf2.status).toBe(200);
+    jetons.push(cf2.corps.session);
+    expect((await renouveler(cf2.corps.session as string)).corps).toEqual({});
     await admin("GET", "/api/accounts");
     await admin("POST", "/api/banned", { filtre: "", page: 0 });
 
@@ -210,7 +220,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect((await json("GET", "/api/account", undefined, B.session)).status).toBe(401);
     etat.colonnes = await base((db) => db.prepare("SELECT m.name AS t, p.name AS c, p.type AS ty FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, p.cid").all());
     etat.dates = await base((db) => ({
-      comptes: db.prepare("SELECT cree_jour, pseudo_jour, pseudo_jour2, pseudo_jour3, vu_mois FROM comptes").all(),
+      comptes: db.prepare("SELECT cree_jour, pseudo_jour, pseudo_jour2, pseudo_jour3, vu_mois, recup_fin FROM comptes").all(),
       passkeys: db.prepare("SELECT ajoutee_mois FROM passkeys").all(),
       sessions: db.prepare("SELECT cree_mois, expire_jour FROM sessions").all(),
     }));
@@ -377,7 +387,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const mois = (v: number) => new Date(v * 1000).toISOString().endsWith("-01T00:00:00.000Z");
     const d = etat.dates as { comptes: any[]; passkeys: any[]; sessions: any[] };
     expect(d.comptes).toHaveLength(1); // B supprimé
-    for (const l of d.comptes) expect(jour(l.cree_jour) && jour(l.pseudo_jour) && jour(l.pseudo_jour2) && jour(l.pseudo_jour3) && mois(l.vu_mois)).toBe(true);
+    for (const l of d.comptes) expect(jour(l.cree_jour) && jour(l.pseudo_jour) && jour(l.pseudo_jour2) && jour(l.pseudo_jour3) && mois(l.vu_mois) && jour(l.recup_fin)).toBe(true);
     expect(d.passkeys).toHaveLength(2);
     for (const l of d.passkeys) expect(mois(l.ajoutee_mois)).toBe(true);
     for (const l of d.sessions) expect(jour(l.expire_jour) && mois(l.cree_mois)).toBe(true);
