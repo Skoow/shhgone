@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConvGardee, Envoi, Etat } from "./etat";
-import { FauxBoites, boiteDe } from "./faux-boites.test-helper";
+import { FauxBoites, boiteDe, fausseFenetre } from "./faux-boites.test-helper";
 import { ECHECS_RECU_MAX, ouvrirTransport, type Deps, type Signal } from "./transport";
 
 class FauxWs {
@@ -146,12 +146,28 @@ async function pret(t: ReturnType<typeof ouvrirTransport>, curseur = 0) {
   return ws;
 }
 
+let fen: ReturnType<typeof fausseFenetre>;
+/** Tirage du délai de reconnexion (Uint16Array) : `alea`, 0 par défaut (délai plein). */
+let alea = 0;
+const vraiAlea = crypto.getRandomValues.bind(crypto);
+
 beforeEach(() => {
-  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
   FauxWs.tous = [];
   vi.stubGlobal("WebSocket", FauxWs);
+  fen = fausseFenetre();
+  vi.stubGlobal("document", fen.document);
+  vi.stubGlobal("addEventListener", fen.fenetre.addEventListener.bind(fen.fenetre));
+  vi.stubGlobal("removeEventListener", fen.fenetre.removeEventListener.bind(fen.fenetre));
+  alea = 0;
+  vi.spyOn(crypto, "getRandomValues").mockImplementation(<T extends ArrayBufferView | null>(b: T): T => {
+    if (b instanceof Uint16Array) b.fill(alea);
+    else vraiAlea(b as Uint8Array<ArrayBuffer>);
+    return b;
+  });
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -585,6 +601,64 @@ describe("messagerie/transport", () => {
     expect(FauxWs.tous).toHaveLength(n + 1);
   });
 
+  it("attente_tiree : délai tiré entre la moitié et le tout de l'attente (appareils étalés après un redémarrage)", async () => {
+    const { t } = monter([conv()]);
+    t.abonner(B, LECTURE, 0);
+    alea = 0xffff;
+    dernier().coupe();
+    await vi.advanceTimersByTimeAsync(499);
+    expect(FauxWs.tous).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FauxWs.tous).toHaveLength(2);
+    alea = 0x8000;
+    dernier().coupe();
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(FauxWs.tous).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(FauxWs.tous).toHaveLength(3);
+  });
+
+  it("reseau_revenu : `online` ouvre aussitôt la connexion attendue et renouvelle celle qui est ouverte ; rien après fermer()", async () => {
+    const { t } = monter([conv()]);
+    const ws = await pret(t);
+    for (let i = 0; i < 4; i++) dernier().coupe();
+    expect(FauxWs.tous).toHaveLength(1);
+    fen.fenetre.dispatchEvent(new Event("online"));
+    expect(FauxWs.tous).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(FauxWs.tous).toHaveLength(2);
+    dernier().ouvrir();
+    expect(dernier().de(0x01)).toHaveLength(1);
+    fen.fenetre.dispatchEvent(new Event("online"));
+    expect(FauxWs.tous[1]!.ferme).toBe(1000);
+    expect(FauxWs.tous).toHaveLength(3);
+    expect(ws.ferme).toBeUndefined();
+    t.fermer();
+    fen.fenetre.dispatchEvent(new Event("online"));
+    fen.montrer(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    fen.montrer(true);
+    expect(FauxWs.tous).toHaveLength(3);
+  });
+
+  it("page_revenue : renouvelée après 30 s cachée, gardée avant ; connexion attendue ouverte aussitôt", async () => {
+    const { t } = monter([conv()]);
+    await pret(t);
+    fen.montrer(false);
+    await vi.advanceTimersByTimeAsync(29_999);
+    fen.montrer(true);
+    expect(FauxWs.tous).toHaveLength(1);
+    fen.montrer(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    fen.montrer(true);
+    expect(FauxWs.tous[0]!.ferme).toBe(1000);
+    expect(FauxWs.tous).toHaveLength(2);
+    dernier().coupe();
+    fen.montrer(false);
+    fen.montrer(true);
+    expect(FauxWs.tous).toHaveLength(3);
+  });
+
   it("abonnement_par_lots_64 : toutes les boîtes à l'ouverture, par messages de 64 au plus", async () => {
     const boites = Array.from({ length: 130 }, (_, i) => Uint8Array.from({ length: 16 }, (_, j) => (j === 0 ? i : 0x40)));
     const { t } = monter(boites.map((b) => conv([], 0, b)));
@@ -710,11 +784,12 @@ describe("messagerie/transport", () => {
   });
 });
 
-/** Identifiants de requête (16 octets) tirés dans l'ordre de `ids`. */
+/** Identifiants de requête (16 octets) tirés dans l'ordre de `ids` (délai de reconnexion : plein). */
 function tirer(ids: Uint8Array[]) {
   const file = [...ids];
-  return vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint8Array) => {
-    a.set(file.shift()!);
+  return vi.spyOn(crypto, "getRandomValues").mockImplementation(((a: Uint8Array | Uint16Array) => {
+    if (a instanceof Uint16Array) a.fill(0);
+    else a.set(file.shift()!);
     return a;
   }) as never);
 }

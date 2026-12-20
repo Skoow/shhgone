@@ -263,3 +263,21 @@ export class FauxBoites {
     }
   }
 }
+
+/**
+ * Fenêtre simulée pour le transport (environnement node) : `online` sur `globalThis`, `document`
+ * avec `visibilityState` ; `montrer(false)` cache la page, `montrer(true)` la remontre. À poser
+ * avec `vi.stubGlobal` (retiré par `vi.unstubAllGlobals`).
+ */
+export function fausseFenetre(): { fenetre: EventTarget; document: EventTarget & { visibilityState: string }; montrer: (v: boolean) => void } {
+  const fenetre = new EventTarget();
+  const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  return {
+    fenetre,
+    document,
+    montrer(v) {
+      document.visibilityState = v ? "visible" : "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+    },
+  };
+}

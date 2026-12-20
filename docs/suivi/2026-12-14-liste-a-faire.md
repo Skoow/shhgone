@@ -540,8 +540,8 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
    son pseudo la clé de A ; les demandes qu'il reçoit ainsi ne lui servent à rien (il ne peut pas les ouvrir).
 2. ~~**Pseudo libéré gardé 30 jours**~~ **fait le 20 décembre** (`comptes.db` schéma 13, `pseudos_liberes` ;
    changement de pseudo, suppression et purge des inactifs ; au jour près : 30 à 31 jours).
-3. **Reconnexion de la messagerie** (`web/src/messagerie/transport.ts`) : aucun aléa (tous les clients reviennent
-   ensemble après un redémarrage) ; ni `online` ni `visibilitychange` ; aucune détection d'une connexion morte.
+3. ~~**Reconnexion de la messagerie**~~ **fait le 20 décembre** (`web/src/messagerie/transport.ts`) : aléa,
+   `online`, page revenue après 30 s ; connexion morte au premier plan : limite écrite (conception §7).
 4. **Pseudos qui imitent l'interface** à réserver : supprimé, inconnu, anonyme, tous, personne, deleted, unknown,
    anonymous, null, undefined, everyone, all, self, bot, legal, privacy, dmca, operator.
 5. **KeyPackage déjà distribué** : le serveur ne refuse pas qu'on le repose (`annuaire/base.go`

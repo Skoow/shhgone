@@ -188,6 +188,12 @@ lot de corrections du 16 décembre.
   HTTP/2 ou HTTP/3 de la session (§11). 500 connexions anonymes par /64, 1 500 voulues par /48 (1 250 par la part
   équitable), 10 000 en tout, à part des places des salons ; `Origin` absente acceptée (apps), présente et
   différente refusée. Remplace « un WebSocket par salon et par siège » (EDL §2.4). Limite honnête §11.
+  Reconnexion (20 décembre, revue Privixa) : délai tiré entre la moitié et le tout de 1 s doublée jusqu'à 60 s
+  (après un redémarrage du serveur, les appareils ne reviennent pas tous ensemble) ; réseau revenu (`online`) ou
+  page revenue au premier plan après 30 s : connexion ouverte aussitôt, ou renouvelée (une mise en veille ou un
+  changement de réseau peut la laisser morte). Limite : une connexion morte au premier plan, sans changement de
+  réseau, n'est vue qu'à sa fermeture par le système (le serveur ne ping qu'au niveau WebSocket, invisible pour la
+  page ; un ping applicatif changerait le protocole, écarté).
 - **Annuaire** : en HTTP, sans session (fenêtre, recherche, suggestions, KeyPackage, dépôt de demande ; §6). Le
   plan du lot du 16 décembre prévoyait un second WebSocket anonyme pour l'annuaire (décision 13) : retiré par le
   tri « juste milieu » du 16 décembre, car son seul gain (ne pas partager la connexion HTTP/2 de la session) est

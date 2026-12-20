@@ -26,9 +26,15 @@
 // - Accusé (`0x82`) → envoi retiré, dépôt suivant ; refus « boîte pleine » ou « limite » → même
 //   envoi redéposé plus tard ; refus « boîte » ou « trame » → envoi retiré avec ses copies en
 //   clair, signalé, dépôt suivant.
-// - Coupure : reconnexion après 1 s doublée jusqu'à 60 s, remise à 1 s si la connexion a duré
-//   60 s ; fermée en 4003 ou 4007 (refus du protocole) : signalée, et comptée comme un échec
-//   (jamais remise à 1 s).
+// - Coupure : reconnexion après un délai tiré entre la moitié et le tout de 1 s doublée jusqu'à
+//   60 s (`crypto.getRandomValues` : après un redémarrage du serveur, les appareils ne reviennent
+//   pas tous ensemble), remise à 1 s si la connexion a duré 60 s ; fermée en 4003 ou 4007 (refus
+//   du protocole) : signalée, et comptée comme un échec (jamais remise à 1 s). Réseau revenu
+//   (`online`) ou page revenue au premier plan après `CACHEE_MS` (`visibilitychange`) : la
+//   connexion attendue est ouverte aussitôt, celle qui est ouverte est renouvelée (après une mise
+//   en veille ou un changement de réseau, elle peut être morte sans que le navigateur le sache).
+//   Limite : une connexion morte au premier plan, sans changement de réseau, n'est vue qu'à sa
+//   fermeture par le navigateur (le serveur ne ping qu'au niveau WebSocket, invisible ici).
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../account/api";
 import { sortir, type Envoi, type Etat, type Refus } from "./etat";
@@ -92,7 +98,7 @@ const REFUS_BOITE = 1, REFUS_PLEINE = 2, REFUS_LIMITE = 4;
 const CODES = ["", "boite_inconnue", "boite_pleine", "trame", "limite", "jeton", "perime", "no_point", "requete"];
 const TAILLE_TRAME = 4140, TAILLE_POINT = 65536;
 const LOT = 64, MAX_ABONNEMENTS = 1024;
-const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 60_000;
+const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 60_000, CACHEE_MS = 30_000;
 const REMIS_MS = 10_000, RELANCE_PLEINE_MS = 60_000, RELANCE_LIMITE_MS = 1000;
 const DEPOT_PAR_S = 10, DEPOT_RAFALE = 30;
 
@@ -143,9 +149,9 @@ function message(t: number, ...p: (Uint8Array | number[])[]): Bytes {
 /** Seau de jetons : `prendre()` vrai s'il en reste un (rempli de `parS` par seconde, `rafale` au plus). */
 function seau(parS: number, rafale: number): () => boolean {
   let jetons = rafale;
-  let t0 = Date.now();
+  let t0 = performance.now();
   return () => {
-    const t = Date.now();
+    const t = performance.now();
     jetons = Math.min(rafale, jetons + ((t - t0) * parS) / 1000);
     t0 = t;
     if (jetons < 1) return false;
@@ -179,6 +185,7 @@ export function ouvrirTransport(d: Deps): Transport {
   let ouverte = 0;
   let minuteurDepot: ReturnType<typeof setTimeout> | undefined;
   let fin: "ferme" | "autre_onglet" | null = null;
+  let cachee = 0;
 
   const ouvert = () => ws !== null && ws.readyState === WebSocket.OPEN;
   const envoiDe = (boite: string, id: string): Envoi | undefined => d.etat.conversations.get(boite)?.envois.find((e) => e.id === id);
@@ -192,7 +199,7 @@ export function ouvrirTransport(d: Deps): Transport {
     s.binaryType = "arraybuffer";
     ws = s;
     s.onopen = () => {
-      ouverte = Date.now();
+      ouverte = performance.now();
       abonnerSur([...boites.values()]);
       for (const r of requetes.values()) envoyerRequete(r);
     };
@@ -203,7 +210,7 @@ export function ouvrirTransport(d: Deps): Transport {
       if (ws !== s) return;
       const refus = e.code === 4003 || e.code === 4007;
       if (refus) void d.signaler({ sorte: "fermeture", code: e.code as 4003 | 4007 });
-      else if (ouverte > 0 && Date.now() - ouverte >= STABLE_MS) attente = ATTENTE_MIN;
+      else if (ouverte > 0 && performance.now() - ouverte >= STABLE_MS) attente = ATTENTE_MIN;
       perdue();
     };
   }
@@ -213,9 +220,29 @@ export function ouvrirTransport(d: Deps): Transport {
     ouverte = 0;
     rejeter(new Error("reseau"));
     if (fin) return;
-    reconnexion = setTimeout(connecter, attente);
+    const moitie = attente / 2;
+    reconnexion = setTimeout(connecter, attente - (crypto.getRandomValues(new Uint16Array(1))[0]! * moitie) / 65536);
     attente = Math.min(attente * 2, ATTENTE_MAX);
   }
+
+  /** Réseau ou page revenus (`renouveler` : la connexion ouverte peut être morte). */
+  function reveiller(renouvelle: boolean) {
+    if (fin) return;
+    if (ws === null && reconnexion !== undefined) {
+      clearTimeout(reconnexion);
+      connecter();
+    } else if (ws !== null && renouvelle) renouveler();
+  }
+  const enLigne = () => reveiller(true);
+  function visibilite() {
+    if (document.visibilityState === "hidden") cachee = performance.now();
+    else if (cachee > 0) {
+      reveiller(performance.now() - cachee >= CACHEE_MS);
+      cachee = 0;
+    }
+  }
+  addEventListener("online", enLigne);
+  document.addEventListener("visibilitychange", visibilite);
 
   /** Ferme la connexion et en ouvre une neuve aussitôt (abonnements à refaire, requêtes parties rejetées `reseau`). */
   function renouveler() {
@@ -426,6 +453,8 @@ export function ouvrirTransport(d: Deps): Transport {
   function arreter(r: "ferme" | "autre_onglet") {
     if (fin) return;
     fin = r;
+    removeEventListener("online", enLigne);
+    document.removeEventListener("visibilitychange", visibilite);
     rejeter(new Error(r));
     for (const t of [reconnexion, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
     const s = ws;

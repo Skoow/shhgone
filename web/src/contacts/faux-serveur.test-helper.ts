@@ -11,7 +11,7 @@ import { b64u, unb64u } from "../engine/pure";
 import { enteteSession } from "../account/api";
 import { priveEnJson, priveVide, type Coffre, type CoffrePrive } from "../account/vaults";
 import { ouvrirEtat, type Etat } from "../messagerie/etat";
-import { FauxBoites } from "../messagerie/faux-boites.test-helper";
+import { FauxBoites, fausseFenetre } from "../messagerie/faux-boites.test-helper";
 import { fauxVerrous } from "../messagerie/faux-verrous.test-helper";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import { ouvrirContacts, type Contacts } from "./contacts";
@@ -291,6 +291,10 @@ export async function etatDe(a: Appareil, journal: string[]): Promise<Etat> {
 /** Page d'un compte sur l'appareil `appareil`, puis inscription. */
 export async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<typeof fauxCoffre>, appareil: Appareil, niveau: "trouvable" | "code" | "introuvable" = "trouvable", code?: string): Promise<Compte> {
   vi.stubGlobal("WebSocket", srv.boites.WebSocket);
+  const f = fausseFenetre();
+  vi.stubGlobal("document", f.document);
+  vi.stubGlobal("addEventListener", f.fenetre.addEventListener.bind(f.fenetre));
+  vi.stubGlobal("removeEventListener", f.fenetre.removeEventListener.bind(f.fenetre));
   const etat = await etatDe(appareil, srv.journal);
   const recus: string[] = [];
   let nom = pseudo;
