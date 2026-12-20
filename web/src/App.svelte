@@ -27,7 +27,7 @@
   // Pages du compte : seulement si __COMPTES__ (drapeau de construction,
   // faux par défaut et dans la démo). Sans lui, match() ne rend jamais ces routes et le greffon
   // shh-comptes remplace ce module par pages.off.ts : rien du compte dans le site (check-dist.mjs).
-  import { Compte, Connexion, Inscription, Recuperation, Verrou, coffreRecule, sessionFermee, commanderOffre, connecte, connecteApresRestauration, pseudoCompte, photoCompte, offreCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour, ecrireTheme, themeDuCompte, veillerVerrou, verrouVisible } from "./routes/compte/pages";
+  import { Compte, Connexion, Inscription, Recuperation, Verrou, coffreRecule, sessionFermee, demandeAppareil, lireDemande, commanderOffre, connecte, connecteApresRestauration, pseudoCompte, photoCompte, offreCompte, rappelCle, ecouterAutresOnglets, rangerPassDansCompte, restaurer, seDeconnecter, supprime, verifierAuRetour, ecrireTheme, themeDuCompte, veillerVerrou, verrouVisible } from "./routes/compte/pages";
   // Écrans du salon : seulement si __SALONS__ (site avec compte, hors démo) ; sans lui,
   // le greffon shh-salons remplace ce module par pages.off.ts (aucun écran, aucun client).
   import { Messagerie, salonDeLaListe } from "./routes/salon/pages";
@@ -64,6 +64,8 @@
   const recule = $derived(__COMPTES__ && coffreRecule() && router.current.name !== "compte" && router.current.name !== "connexion");
   // Session fermée par le serveur (campagne d'essais du 6 décembre, COMPTE-7 et 22) : dit aussi
   // hors de la page de connexion (au rechargement, la personne arrivait sur « Salons » sans un mot).
+  // Nouvel appareil en attente (D42-119) : dit partout sauf sur la page Compte, qui montre la demande.
+  const demande = $derived(__COMPTES__ && !recule && demandeAppareil() && router.current.name !== "compte");
   const fermee = $derived(__COMPTES__ && !recule && sessionFermee() && router.current.name !== "compte" && router.current.name !== "connexion");
   // Verrou d'ouverture (décision du propriétaire du 16 décembre) : écrans du compte seulement.
   const verrouille = $derived(__COMPTES__ && supported && verrouVisible(router.current.name, salonDeLaListe()));
@@ -135,9 +137,11 @@
   if (__COMPTES__ && supported) {
     // Verrou d'ouverture (16 décembre) : ouverture de la session et temps passé en arrière-plan.
     veillerVerrou();
-    restaurer().catch(() => {
+    restaurer().then(lireDemande, () => {
       if (mesPartages.mode === "attente") void passerSansCompte();
     });
+    // Demande d'un nouvel appareil (D42-119) : relue chaque minute tant que l'onglet est visible.
+    setInterval(() => document.visibilityState === "visible" && void lireDemande(), 60_000);
     // Déconnexion faite dans un autre onglet, session fermée ailleurs.
     ecouterAutresOnglets();
     document.addEventListener("visibilitychange", () => {
@@ -166,12 +170,13 @@
   {#if demo}<demo.Banner />{/if}
   {#if recule}<div data-coffre-recule-app><Banner kind="danger" action={{ label: t("account.reminder.go"), onpress: () => navigate("/account") }}>{t("account.err.recule.court")}</Banner></div>{/if}
   {#if fermee}<div data-session-fermee-app><Banner kind="info" action={{ label: t("account.login.title"), onpress: () => navigate("/account/sign-in") }}>{t("account.session.closed")}</Banner></div>{/if}
+  {#if demande}<div data-demande-appareil-app><Banner kind="danger" action={{ label: t("account.device.request.go"), onpress: () => navigate("/account") }}>{t("account.device.request.banner")}</Banner></div>{/if}
   {#if rappel && !recule}<div data-rappel-cle-app><Banner kind="info" action={{ label: t("account.reminder.go"), onpress: () => navigate("/account") }}>{t("account.reminder.banner")}</Banner></div>{/if}
 {/snippet}
 
 <!-- Pied de page sur toutes les pages ; pendant le scellement, ses liens et
      réglages sont désactivés (busy). Ordinateur : le composeur tient dans l'écran, le pied dessous. -->
-<AppShell banner={demo || rappel || recule || fermee ? appBanner : undefined} busy={locked} {tabs}>
+<AppShell banner={demo || rappel || recule || fermee || demande ? appBanner : undefined} busy={locked} {tabs}>
   {#if !supported}
     <Unsupported />
   {:else if router.current.name === "notfound"}

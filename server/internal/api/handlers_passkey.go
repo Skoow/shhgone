@@ -98,12 +98,13 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 		Persistante   *bool           `json:"persistante"`
 		Etiquette     *string         `json:"etiquette"`
 		CredEtiquette *string         `json:"cred_etiquette"`
+		Appareil      *appareilJSON   `json:"appareil"`
 	}
 	if err := a.lireGros(w, r, &b, maxInscriptionJSON); err != nil {
 		failCompte(w, err)
 		return
 	}
-	var errs [9]error
+	var errs [10]error
 	var e, vr [32]byte
 	var nc compte.NouveauCompte
 	var f compte.FinInscription
@@ -118,13 +119,15 @@ func (a compteAPI) inscriptionFin(w http.ResponseWriter, r *http.Request) {
 	o, err := options(b.Persistante, b.Etiquette)
 	errs[7] = err
 	f.CredEtiquette, errs[8] = etiquetteOpt(b.CredEtiquette)
-	if errs != [9]error{} || b.PCanon == "" {
+	app, err := b.Appareil.lire()
+	errs[9] = err
+	if errs != [10]error{} || b.PCanon == "" {
 		failCompte(w, errBadRequest)
 		return
 	}
 	nc.PCanon, nc.PExact, nc.VR, nc.EnvR = []byte(b.PCanon), []byte(b.Pseudo), vr, [60]byte(envR)
 	ip := ipOf(r)
-	tok, h, err := a.c.InscriptionFin(ip, e, nc, f, o)
+	tok, h, err := a.c.InscriptionFin(ip, e, nc, f, o, app)
 	if err != nil {
 		failCompte(w, err)
 		return
@@ -170,6 +173,7 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 		Altcha      string          `json:"altcha"`
 		HP          string          `json:"hp"`
 		ShownAt     string          `json:"shown_at"`
+		Appareil    *appareilJSON   `json:"appareil"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failCompte(w, err)
@@ -178,7 +182,8 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 	e, err1 := b32(b.Etape)
 	cr, err2 := objetJSON(b.Credential)
 	o, err3 := options(b.Persistante, b.Etiquette)
-	if err1 != nil || err2 != nil || err3 != nil {
+	app, err4 := b.Appareil.lire()
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
 		failCompte(w, errBadRequest)
 		return
 	}
@@ -187,9 +192,28 @@ func (a compteAPI) connexionFin(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
-	ov, err := a.c.ConnexionFin(ip, e, cr, o)
+	ov, err := a.c.ConnexionFin(ip, e, cr, o, app)
 	if err != nil {
 		failCompte(w, err)
+		return
+	}
+	ecrireOuverture(w, ov)
+}
+
+// ecrireOuverture : réponse d'une connexion par passkey (cred_id, enveloppes) ou par la clé de
+// récupération (env_r), aussi rendue par device/wait.
+func ecrireOuverture(w http.ResponseWriter, ov compte.Ouverture) {
+	if ov.CredID == nil {
+		writeJSON(w, http.StatusOK, struct {
+			Session    string `json:"session"`
+			H          string `json:"h"`
+			EnvR       string `json:"env_r"`
+			BlobProfil string `json:"blob_profil"`
+			GenProfil  uint64 `json:"gen_profil"`
+			BlobPrive  string `json:"blob_prive"`
+			GenPrive   uint64 `json:"gen_prive"`
+		}{b64.EncodeToString(ov.Jeton[:]), b64.EncodeToString(ov.H[:]), b64.EncodeToString(ov.EnvR),
+			b64.EncodeToString(ov.BlobProfil), ov.GenProfil, b64.EncodeToString(ov.BlobPrive), ov.GenPrive})
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {

@@ -180,6 +180,32 @@ export function fauxServeur() {
     attestation: "none",
     extensions: { credProps: true, prf: { eval: { first: FAUSSE_ENTREE } } },
   });
+  // Appareil connu (D42-119), comme le serveur : signature vérifiée (ECDSA P-256, SHA-256 de
+  // « shhdrop/v3/compte/appareil\0 » ‖ défi) ; un nouvel appareil attend (202) l'accord du connu.
+  const appareils = new Map<string, Set<string>>(); // b64u(h) → clés connues
+  type Demande = { h: string; cle: string; sorte: "passkey" | "cle"; accepte: boolean; fin: number; ouvrir: () => Obj };
+  const demandes = new Map<string, Demande>(); // jeton → demande
+  const FIN = 1_797_984_000;
+  const appareilVerifie = async (b: Obj, defi: Uint8Array): Promise<string | null> => {
+    const a = b.appareil as Obj | undefined;
+    if (typeof a?.cle !== "string" || typeof a.sig !== "string") return null;
+    const cle = unb64u(a.cle), sig = unb64u(a.sig);
+    if (cle.length !== 65 || sig.length !== 64) return null;
+    const pub = await crypto.subtle.importKey("raw", cle, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const msg = new Uint8Array([...new TextEncoder().encode("shhdrop/v3/compte/appareil\0"), ...defi]);
+    return (await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, sig, msg)) ? a.cle : null;
+  };
+  /** Connu (ou premier appareil du compte) : null, ouvrir tout de suite ; sinon la réponse 202. */
+  const admettre = (h: string, cle: string, sorte: Demande["sorte"], ouvrir: () => Obj): Response | null => {
+    const connus = appareils.get(h) ?? new Set<string>();
+    appareils.set(h, connus);
+    if (connus.size === 0) connus.add(cle);
+    if (connus.has(cle)) return null;
+    const jeton = b64u(rnd(32));
+    for (const [j, d] of demandes) if (d.h === h) demandes.delete(j);
+    demandes.set(jeton, { h, cle, sorte, accepte: false, fin: FIN, ouvrir });
+    return ok({ attente: true, jeton, fin: FIN }, 202);
+  };
   /** Limite d'enveloppes par passkey (4 au serveur ; réglable pour les tests). */
   const reglages = { enveloppesMax: 4, sessionsMax: 1, passAutreCompte: new Set<string>() };
 
@@ -213,6 +239,8 @@ export function fauxServeur() {
       case "POST signup/finish": {
         const e = etapes.get(body.etape as string);
         if (!e || e.sorte !== "inscription") return err(404, "not_found");
+        const app = await appareilVerifie(body, unb64u(body.etape as string));
+        if (!app) return err(400, "bad_request");
         const cr = body.credential as Obj;
         if (!sansSortie(cr) || typeof cr?.rawId !== "string") return err(400, "bad_request");
         for (const k of ["env", "etiquette", "cred_etiquette"]) if (typeof body[k] !== "string") return err(400, "bad_request");
@@ -229,6 +257,7 @@ export function fauxServeur() {
           passkeys: [{ credId: cr.rawId as string, userHandle: b64u(h), envs: body.env ? [body.env as string] : [], etiquette: body.cred_etiquette as string, be: true }],
         });
         etapes.delete(body.etape as string);
+        appareils.set(b64u(h), new Set([app]));
         return ok({ session: ouvrirSession(b64u(h), cr.rawId as string, false, body.persistante === true, body.etiquette as string), h: b64u(h) }, 201);
       }
       case "POST signin/begin": {
@@ -241,6 +270,8 @@ export function fauxServeur() {
         if (!preuveOk(body)) return err(400, "bad_request");
         const e = etapes.get(body.etape as string);
         if (!e || e.sorte !== "connexion") return err(404, "not_found");
+        const app = await appareilVerifie(body, unb64u(body.etape as string));
+        if (!app) return err(400, "bad_request");
         etapes.delete(body.etape as string);
         const cr = body.credential as Obj;
         if (!sansSortie(cr)) return err(400, "bad_request");
@@ -248,16 +279,36 @@ export function fauxServeur() {
         const uh = (cr.response as Obj | undefined)?.userHandle;
         if (!t || uh !== t[1].userHandle) return err(403, "identifiants");
         const [cc, p] = t;
-        const ses = ouvrirSession(b64u(cc.h), p.credId, false, body.persistante === true, body.etiquette as string);
-        return ok({ session: ses, h: b64u(cc.h), cred_id: p.credId, enveloppes: p.envs, ...coffres(cc) });
+        const ouvrir = () => ({ session: ouvrirSession(b64u(cc.h), p.credId, false, body.persistante === true, body.etiquette as string), h: b64u(cc.h), cred_id: p.credId, enveloppes: p.envs, ...coffres(cc) });
+        return admettre(b64u(cc.h), app, "passkey", ouvrir) ?? ok(ouvrir());
       }
       case "POST recovery": {
         if (!preuveOk(body)) return err(400, "bad_request");
+        const app = await appareilVerifie(body, sha256(new TextEncoder().encode(body.altcha as string)));
+        if (!app) return err(400, "bad_request");
         const vR = b64u(sha256(unb64u(body.a_r as string)));
         const cc = [...comptes.values()].find((x) => x.vR === vR);
         if (!cc) return err(403, "identifiants");
-        const ses = ouvrirSession(b64u(cc.h), null, true, body.persistante === true, body.etiquette as string);
-        return ok({ session: ses, h: b64u(cc.h), env_r: cc.envR, ...coffres(cc) });
+        const ouvrir = () => ({ session: ouvrirSession(b64u(cc.h), null, true, body.persistante === true, body.etiquette as string), h: b64u(cc.h), env_r: cc.envR, ...coffres(cc) });
+        return admettre(b64u(cc.h), app, "cle", ouvrir) ?? ok(ouvrir());
+      }
+      case "POST device/wait": {
+        const d = demandes.get(body.jeton as string);
+        if (!d) return err(403, "appareil_refuse");
+        if (!d.accepte) return ok({ attente: true, fin: d.fin }, 202);
+        demandes.delete(body.jeton as string);
+        appareils.get(d.h)!.add(d.cle);
+        return ok(d.ouvrir());
+      }
+      case "POST device/answer": {
+        if (!s) return err(401, "session");
+        const j = [...demandes].find(([, d]) => d.h === s.h && !d.accepte)?.[0];
+        if (!j) return err(404, "not_found");
+        if (body.accepter === true) {
+          if (!recente()) return err(403, "recent");
+          demandes.get(j)!.accepte = true;
+        } else demandes.delete(j);
+        return ok({});
       }
       case "POST reauth/begin": {
         if (!c) return err(401, "session");
@@ -365,7 +416,8 @@ export function fauxServeur() {
       }
       case "GET ":
         if (!c) return err(401, "session");
-        return ok({ h: b64u(c.h), cree_le: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 });
+        const d = [...demandes.values()].find((x) => x.h === s!.h && !x.accepte);
+        return ok({ h: b64u(c.h), cree_le: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, demande: d ? { sorte: d.sorte, fin: d.fin } : null });
       case "POST sessions/label":
         if (!s) return err(401, "session");
         s.etiquette = body.etiquette as string;
@@ -405,5 +457,5 @@ export function fauxServeur() {
   };
   /** Redémarrage du serveur : les étapes en cours (en mémoire) sont perdues, le reste est en base. */
   const redemarrer = () => etapes.clear();
-  return { comptes, sessions, pseudos, requetes, fetch, vieillir, redemarrer, reglages, FAUSSE_ENTREE };
+  return { comptes, sessions, pseudos, requetes, fetch, vieillir, redemarrer, reglages, appareils, demandes, FAUSSE_ENTREE };
 }

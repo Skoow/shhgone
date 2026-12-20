@@ -306,6 +306,10 @@ lot de corrections du 16 décembre.
   d'ajout ou de retrait signé par un non-administrateur est refusé (`politique.rs`).
 - **Lien d'invitation à un groupe** : il dépose une demande d'entrée ; un administrateur l'accepte (ajout normal).
   Jamais d'entrée sans accord, conformément à l'anti-objectif.
+- **Demandes d'entrée** (décision du propriétaire du 20 décembre) : aucun plafond du nombre de demandes en
+  attente ; « Tout accepter », ou accepter / refuser une par une. La demande d'un ancien membre retiré porte
+  « Retiré du groupe le … » (reconnu par les appareils des administrateurs, qui gardent l'historique du groupe ;
+  le serveur ne sait pas qui est membre) ; « Refuser et bloquer » : plus de demande de ce compte pour ce groupe.
 - 200 membres au plus.
 
 ## 9. Fichiers, appels, notifications

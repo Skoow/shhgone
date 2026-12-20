@@ -32,6 +32,8 @@ async function cred(c: Credential): Promise<Record<string, unknown>> {
   return { id: b(r.rawId), rawId: b(r.rawId), type: "public-key", response, clientExtensionResults: {} };
 }
 const E = new Uint8Array(32).fill(0xe1);
+/** Clé d'appareil (D42-119) : forme vérifiée par la démo, signature non. */
+const APP = { cle: octets(65, 4), sig: octets(64, 5) };
 const creation = (o: Record<string, unknown>) => optionsCreation(o, "Lea", E);
 const assertion = (o: Record<string, unknown>) => optionsAssertion(o, E);
 
@@ -39,7 +41,7 @@ async function inscrire(net: A.Net, pk = passkeysSimulees(), pCanon = "lea") {
   const { etape, options } = await A.inscriptionDebut(net, PREUVE);
   expect(await A.pseudoVerifier(net, { etape }, pCanon, pCanon)).toBe(true);
   const c = await pk.credentials.create({ publicKey: creation(options) });
-  const r = await A.inscriptionFin(net, { etape, credential: await cred(c), pCanon, pseudo: pCanon, env: octets(60, 1), vR: VR, envR: octets(60, 2), blobProfil: octets(50), blobPrive: octets(40), persistante: false, etiquette: null, credEtiquette: octets(64) });
+  const r = await A.inscriptionFin(net, { etape, credential: await cred(c), pCanon, pseudo: pCanon, env: octets(60, 1), vR: VR, envR: octets(60, 2), blobProfil: octets(50), blobPrive: octets(40), persistante: false, etiquette: null, credEtiquette: octets(64), appareil: APP });
   return { ...r, pk };
 }
 
@@ -51,12 +53,12 @@ describe("faux serveur du compte (démo)", () => {
     await A.deconnexion(net, session);
     const d = await A.connexionDebut(net);
     const g = await pk.credentials.get({ publicKey: assertion(d.options) });
-    const o = await A.connexionFin(net, { etape: d.etape, credential: await cred(g), persistante: false, etiquette: null }, PREUVE);
+    const o = ((await A.connexionFin(net, { etape: d.etape, credential: await cred(g), persistante: false, etiquette: null, appareil: APP }, PREUVE)) as A.Ouverture);
     expect(o.h).toEqual(h);
     expect(o.enveloppes).toEqual([octets(60, 1)]);
-    const r = await A.recup(net, { aR: AR, persistante: false, etiquette: null }, PREUVE);
+    const r = ((await A.recup(net, { aR: AR, persistante: false, etiquette: null, appareil: APP }, PREUVE)) as A.OuvertureRecup);
     expect(r.envR).toEqual(octets(60, 2));
-    await expect(A.recup(net, { aR: octets(32, 1), persistante: false, etiquette: null }, PREUVE)).rejects.toMatchObject({ code: "identifiants" });
+    await expect(A.recup(net, { aR: octets(32, 1), persistante: false, etiquette: null, appareil: APP }, PREUVE)).rejects.toMatchObject({ code: "identifiants" });
     expect((await A.sessions(net, r.session)).filter((s) => s.parRecup)).toHaveLength(1);
   });
 
@@ -76,7 +78,7 @@ describe("faux serveur du compte (démo)", () => {
     await A.passkeysEnveloppe(net, session, octets(60, 1)); // doublon : sans effet
     for (const v of [3, 4, 5]) await A.passkeysEnveloppe(net, session, octets(60, v));
     await expect(A.passkeysEnveloppe(net, session, octets(60, 6))).rejects.toMatchObject({ code: "enveloppes_max" });
-    const r = await A.recup(net, { aR: AR, persistante: false, etiquette: null }, PREUVE);
+    const r = ((await A.recup(net, { aR: AR, persistante: false, etiquette: null, appareil: APP }, PREUVE)) as A.OuvertureRecup);
     await expect(A.passkeysEnveloppe(net, r.session, octets(60, 8))).rejects.toMatchObject({ code: "sans_passkey" });
     t += 6 * 60_000;
     await expect(A.passkeysEnveloppe(net, session, octets(60, 9))).rejects.toMatchObject({ code: "recent" });
@@ -97,7 +99,7 @@ describe("faux serveur du compte (démo)", () => {
     await A.passkeysRetirer(net, session, l[1]!.credId);
     await expect(A.passkeysRetirer(net, session, l[0]!.credId)).rejects.toMatchObject({ code: "derniere" });
     await A.recupRenouveler(net, session, octets(32, 4), octets(60, 4));
-    await expect(A.recup(net, { aR: AR, persistante: false, etiquette: null }, PREUVE)).rejects.toMatchObject({ code: "identifiants" });
+    await expect(A.recup(net, { aR: AR, persistante: false, etiquette: null, appareil: APP }, PREUVE)).rejects.toMatchObject({ code: "identifiants" });
   });
 
   it("pseudo réservé à l'étape ; état de l'onglet rechargé tel quel ; suppression libère le pseudo", async () => {

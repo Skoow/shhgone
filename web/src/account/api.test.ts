@@ -20,6 +20,9 @@ const PREUVE_A: A.Preuve = { altcha: "cHJldXZl", hp: "", shown_at: "jeton" };
 const CRED = { id: S(20, 5), rawId: S(20, 5), type: "public-key", response: { clientDataJSON: S(10) }, clientExtensionResults: { prf: { enabled: true, results: { first: S(32, 0xee) } }, hmacGetSecret: { output1: S(32, 0xee) } } };
 const CRED_NET = { ...CRED, clientExtensionResults: { prf: { enabled: true } } };
 const SORTIE = S(32, 0xee);
+/** Clé d'appareil et signature (D42-119). */
+const APP = { cle: B(65, 4), sig: B(64, 5) };
+const APP_NET = { cle: S(65, 4), sig: S(64, 5) };
 
 const ETAT = { h: S(16, 3), cree_le: "2026-11-14", palier: "confirme", confirme_le: null, limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 };
 
@@ -39,15 +42,17 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["inscriptionDebut", (n) => A.inscriptionDebut(n, { altcha: "x", hp: "", shown_at: "t" }), "POST signup/begin", { altcha: "x", hp: "", shown_at: "t" }, CEREMONIE],
   [
     "inscriptionFin",
-    (n) => A.inscriptionFin(n, { etape: S(32), credential: CRED, pCanon: "lea", pseudo: "Lea", env: null, vR: B(32), envR: B(60), blobProfil: B(4141), blobPrive: B(4141), persistante: false, etiquette: B(64), credEtiquette: null }),
+    (n) => A.inscriptionFin(n, { etape: S(32), credential: CRED, pCanon: "lea", pseudo: "Lea", env: null, vR: B(32), envR: B(60), blobProfil: B(4141), blobPrive: B(4141), persistante: false, etiquette: B(64), credEtiquette: null, appareil: APP }),
     "POST signup/finish",
-    { etape: S(32), credential: CRED_NET, p_canon: "lea", pseudo: "lea", env: "", v_r: S(32), env_r: S(60), blob_profil: S(4141), blob_prive: S(4141), persistante: false, etiquette: S(64), cred_etiquette: "" },
+    { etape: S(32), credential: CRED_NET, p_canon: "lea", pseudo: "lea", env: "", v_r: S(32), env_r: S(60), blob_profil: S(4141), blob_prive: S(4141), persistante: false, etiquette: S(64), cred_etiquette: "", appareil: APP_NET },
     { session: S(32), h: S(16) },
   ],
   ["connexionDebut", (n) => A.connexionDebut(n), "POST signin/begin", {}, CEREMONIE],
   // Preuve anti-robot jointe à connexion/fin (après le geste) et à recup : ses trois champs seulement.
-  ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true, etiquette: null }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, etiquette: "", ...PREUVE_A }, OUV],
-  ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false, etiquette: null }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, etiquette: "", ...PREUVE_A }, RECUP],
+  ["connexionFin", (n) => A.connexionFin(n, { etape: S(32), credential: CRED, persistante: true, etiquette: null, appareil: APP }, { ...PREUVE_A, autre: "x" } as A.Preuve), "POST signin/finish", { etape: S(32), credential: CRED_NET, persistante: true, etiquette: "", ...PREUVE_A, appareil: APP_NET }, OUV],
+  ["recup", (n) => A.recup(n, { aR: B(32, 2), persistante: false, etiquette: null, appareil: APP }, PREUVE_A), "POST recovery", { a_r: S(32, 2), persistante: false, etiquette: "", ...PREUVE_A, appareil: APP_NET }, RECUP],
+  ["attendre", (n) => A.attendre(n, S(32, 6), "passkey"), "POST device/wait", { jeton: S(32, 6) }, OUV],
+  ["repondre", (n) => A.repondre(n, JETON, false), "POST device/answer", { accepter: false }, {}],
   ["reauthDebut", (n) => A.reauthDebut(n, JETON, "compte"), "POST reauth/begin", { but: "compte" }, CEREMONIE],
   ["reauthDebut salons", (n) => A.reauthDebut(n, JETON, "salons"), "POST reauth/begin", { but: "salons" }, CEREMONIE],
   ["reauthFin", (n) => A.reauthFin(n, JETON, "compte", S(32), CRED), "POST reauth/finish", { but: "compte", etape: S(32), credential: CRED_NET }, { enveloppes: [] }],
@@ -72,7 +77,7 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["fermerAutres", (n) => A.fermerSession(n, JETON, { autres: true }), "POST sessions/close", { autres: true }, {}],
   ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, { salons_fermes: 2 }],
 ];
-const SANS_SESSION = new Set(["inscriptionDebut", "inscriptionFin", "connexionDebut", "connexionFin", "recup", "pseudoVerifier (étape)"]);
+const SANS_SESSION = new Set(["attendre", "inscriptionDebut", "inscriptionFin", "connexionDebut", "connexionFin", "recup", "pseudoVerifier (étape)"]);
 
 describe("routes et en-têtes", () => {
   it("toutes les requêtes vont à /api/account*, méthode, chemin et corps exacts, même origine, sans redirection, rien dans l'URL, aucun null", async () => {
@@ -126,15 +131,30 @@ describe("réponses", () => {
   });
 
   it("connexion : session, h, passkey, 0 à 4 enveloppes de 60 octets, coffres", async () => {
-    const o = await A.connexionFin(net(() => ok(OUV)).n, { etape: S(32), credential: CRED, persistante: false, etiquette: null }, PREUVE_A);
+    const o = await A.connexionFin(net(() => ok(OUV)).n, { etape: S(32), credential: CRED, persistante: false, etiquette: null, appareil: APP }, PREUVE_A);
     expect(o).toEqual({ session: S(32, 2), h: B(16, 3), credId: B(20, 5), enveloppes: [B(60, 4), B(60, 8)], blobProfil: B(4141, 6), genProfil: 1, blobPrive: B(4141, 7), genPrive: 2 });
     for (const bad of [{ ...OUV, enveloppes: [S(59)] }, { ...OUV, enveloppes: [S(60), S(60), S(60), S(60), S(60)] }, { ...OUV, enveloppes: null }, { ...OUV, cred_id: "" }, { ...OUV, h: S(15) }])
-      await expect(A.connexionFin(net(() => ok(bad)).n, { etape: S(32), credential: CRED, persistante: false, etiquette: null }, PREUVE_A)).rejects.toThrow("reponse_invalide");
+      await expect(A.connexionFin(net(() => ok(bad)).n, { etape: S(32), credential: CRED, persistante: false, etiquette: null, appareil: APP }, PREUVE_A)).rejects.toThrow("reponse_invalide");
+  });
+
+  // D42-119 : nouvel appareil, 202 { attente, jeton, fin } ; device/wait rend la même forme sans
+  // jeton (gardé), ou la connexion ouverte (forme de connexion/fin ou de recup).
+  it("attente d'un nouvel appareil : jeton et fin ; device/wait", async () => {
+    const att = { attente: true, jeton: S(32, 6), fin: 1797984000 };
+    const corps = { etape: S(32), credential: CRED, persistante: false, etiquette: null, appareil: APP };
+    expect(await A.connexionFin(net(() => ok(att, 202)).n, corps, PREUVE_A)).toEqual(att);
+    expect(await A.recup(net(() => ok(att, 202)).n, { aR: B(32), persistante: false, etiquette: null, appareil: APP }, PREUVE_A)).toEqual(att);
+    for (const bad of [{ ...att, jeton: S(31) }, { ...att, fin: -1 }, { attente: true, fin: 1 }])
+      await expect(A.connexionFin(net(() => ok(bad, 202)).n, corps, PREUVE_A)).rejects.toThrow("reponse_invalide");
+    expect(await A.attendre(net(() => ok({ attente: true, fin: 5 }, 202)).n, S(32, 6), "cle")).toEqual({ attente: true, jeton: S(32, 6), fin: 5 });
+    expect(await A.attendre(net(() => ok(RECUP)).n, S(32, 6), "cle")).toMatchObject({ envR: B(60, 4) });
+    expect(await A.attendre(net(() => ok(OUV)).n, S(32, 6), "passkey")).toMatchObject({ credId: B(20, 5) });
+    await expect(A.attendre(net(() => ok(RECUP)).n, S(32, 6), "passkey")).rejects.toThrow("reponse_invalide");
   });
 
   it("recup : Env_r de 60 octets ; passkeys : libellé de 64 octets ou aucun", async () => {
-    expect(await A.recup(net(() => ok(RECUP)).n, { aR: B(32), persistante: false, etiquette: null }, PREUVE_A)).toMatchObject({ envR: B(60, 4), h: B(16, 3) });
-    await expect(A.recup(net(() => ok({ ...RECUP, env_r: S(61) })).n, { aR: B(32), persistante: false, etiquette: null }, PREUVE_A)).rejects.toThrow("reponse_invalide");
+    expect(await A.recup(net(() => ok(RECUP)).n, { aR: B(32), persistante: false, etiquette: null, appareil: APP }, PREUVE_A)).toMatchObject({ envR: B(60, 4), h: B(16, 3) });
+    await expect(A.recup(net(() => ok({ ...RECUP, env_r: S(61) })).n, { aR: B(32), persistante: false, etiquette: null, appareil: APP }, PREUVE_A)).rejects.toThrow("reponse_invalide");
     expect(await A.passkeys(net(() => ok({ passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: S(64, 2), be: true, prf: false }] })).n, JETON)).toEqual([{ credId: B(20), ajoutee: "2026-11", etiquette: B(64, 2), be: true, prf: false }]);
     for (const bad of [{ passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: S(63), be: true, prf: false }] }, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11-02", etiquette: "", be: true, prf: false }] }, { passkeys: [{ cred_id: S(20), ajoutee: "2026-11", etiquette: "", be: "oui", prf: false }] }, { passkeys: {} }])
       await expect(A.passkeys(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
@@ -153,17 +173,18 @@ describe("réponses", () => {
   });
 
   it("GET /api/account : état décodé (dates ou null), forme stricte ; plus de bannissement (compte banni effacé, D42-60)", async () => {
-    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0, recupFin: 0 });
+    expect(await A.etat(net(() => ok(ETAT)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0, demande: null });
     // D42-94 : `palier` et `confirme_le` (gardés pour un site ancien) ne sont pas lus ; leur absence est acceptée.
     const { palier: _p, confirme_le: _c, ...sans } = ETAT;
-    expect(await A.etat(net(() => ok(sans)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0, recupFin: 0 });
+    expect(await A.etat(net(() => ok(sans)).n, JETON)).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 0, demande: null });
     // D42-86 : offre du compte ; D42-87 : compteurs de nouveaux salons retirés (ceux d'un serveur plus ancien sont ignorés).
     expect(await A.etat(net(() => ok({ ...ETAT, offre: 2 })).n, JETON)).toMatchObject({ offre: 2 });
     const ancien = await A.etat(net(() => ok({ ...ETAT, offre: 1, salons_jour: 1, salons_mois: 2, salons_mois_max: 60, recharge: "2027-01-03" })).n, JETON);
-    expect(ancien).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 1, recupFin: 0 });
-    // 20 décembre 2026 : fin de l'attente après la clé de récupération (absente : 0).
-    expect(await A.etat(net(() => ok({ ...ETAT, recup_fin: 1797984000 })).n, JETON)).toMatchObject({ recupFin: 1797984000 });
-    for (const bad of [{ offre: 3 }, { offre: "1" }, { recup_fin: -1 }, { recup_fin: "1" }])
+    expect(ancien).toEqual({ creeLe: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 0, offre: 1, demande: null });
+    // D42-119 : demande d'un nouvel appareil (null : aucune).
+    expect(await A.etat(net(() => ok({ ...ETAT, demande: { sorte: "cle", fin: 1797984000 } })).n, JETON)).toMatchObject({ demande: { sorte: "cle", fin: 1797984000 } });
+    expect(await A.etat(net(() => ok({ ...ETAT, demande: null })).n, JETON)).toMatchObject({ demande: null });
+    for (const bad of [{ offre: 3 }, { offre: "1" }, { demande: { sorte: "x", fin: 1 } }, { demande: { sorte: "cle", fin: -1 } }, { demande: "cle" }])
       await expect(A.etat(net(() => ok({ ...ETAT, ...bad })).n, JETON)).rejects.toThrow();
     for (const bad of [{ ...ETAT, cree_le: 3 }, { ...ETAT, limites: null }, { ...ETAT, salons_actifs: -1 }])
       await expect(A.etat(net(() => ok(bad)).n, JETON)).rejects.toThrow("reponse_invalide");
@@ -190,7 +211,7 @@ describe("réponses", () => {
     const lim = await err(new Response(JSON.stringify({ error: "limit" }), { status: 429, headers: { "Retry-After": "120" } }));
     expect([lim.code, lim.retryAfterS]).toEqual(["limit", 120]);
     expect((await err(new Response("", { status: 401 }))).code).toBe("http_401");
-    expect((await err(ok({ error: "attente_recup", fin: 1797984000 }, 403))).fin).toBe(1797984000);
+    expect((await err(ok({ error: "pause_appareil", fin: 1797984000 }, 403))).fin).toBe(1797984000);
     expect((await err(ok({ error: "recent", fin: 1797984000 }, 403))).fin).toBeUndefined();
   });
 

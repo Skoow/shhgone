@@ -33,6 +33,7 @@
   import Cadre from "./Cadre.svelte";
   import CarteCompte from "./CarteCompte.svelte";
   import CoffreRecule from "./CoffreRecule.svelte";
+  import DemandeAppareil from "./DemandeAppareil.svelte";
   import Capacites from "./sections/Capacites.svelte";
   import { codeDe, erreur, jourLong } from "./erreurs";
   import Donnees from "./sections/Donnees.svelte";
@@ -193,6 +194,7 @@
   <Cadre forme="large" titre={t("account.page.title")}>
     {#if account.erreur === "coffre_illisible"}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
     <CoffreRecule />
+    <DemandeAppareil onaller={(id) => void aller(id)} />
 
     <!-- Profil en tête (4 décembre) : la photo (un clic la change), le pseudo bien visible avec
          son crayon, « Membre depuis » dessous. -->

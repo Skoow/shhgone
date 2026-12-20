@@ -242,6 +242,14 @@ describe("règles de sources", () => {
     expect(p.text).toMatch(/indexedDB/);
     expect(offenders(/localStorage|sessionStorage|document\.cookie/, (r) => r.startsWith("account/"))).toEqual([]);
   });
+  // D42-119 : la clé d'appareil vit dans sa propre base, nommée seulement par account/appareil.ts,
+  // créée non extractible ; jamais effacée par « Se déconnecter » (persist.ts ne la nomme pas).
+  it("compte : base shhdrop-appareil nommée seulement par account/appareil.ts, clé ECDSA non extractible", () => {
+    expect(offenders(/shhdrop-appareil/, (r) => r !== "account/appareil.ts")).toEqual([]);
+    const a = files.find((f) => f.rel === "account/appareil.ts")!.text;
+    expect(a).toMatch(/generateKey\(ALGO, false, \["sign"\]\)/);
+    expect(a).not.toMatch(/exportKey\("(pkcs8|jwk)"/);
+  });
   // Les écrans ne voient du compte que son état (account/session.svelte.ts), et seulement derrière
   // le drapeau de construction __COMPTES__ (faux par défaut : aucun code du compte dans le site).
   // Décision du propriétaire du 6 décembre : code d'accès retiré, confirmation par passkey sur

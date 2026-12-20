@@ -76,7 +76,8 @@ func avec(m, p map[string]any) map[string]any {
 	for k, v := range p {
 		out[k] = v
 	}
-	return out
+	delete(out, "appareil")
+	return appareil(appTest, out)
 }
 
 func TestAntiRobotInscriptionDebut(t *testing.T) {

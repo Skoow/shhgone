@@ -33,6 +33,7 @@ const C = vi.hoisted(() => ({
   supprimerTout: vi.fn(),
   seDeconnecter: vi.fn(),
   offresDuCompte: vi.fn(),
+  repondreDemande: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 // L'illustration de fin ne s'anime pas ici (happy-dom rejette les animations annulées au démontage).
@@ -70,7 +71,36 @@ afterEach(() => {
   account.etat = "absent";
   account.profil = undefined;
   account.cleLocale = account.recupere = false;
-  account.recupFin = 0;
+  account.demande = null;
+});
+
+// D42-119 : la demande d'un nouvel appareil en tête de la page Compte ; refuser propose une
+// nouvelle clé et les passkeys ; accepter sans session récente demande une passkey d'abord.
+describe("demande d'un nouvel appareil", () => {
+  it("refuser : appareil refusé, puis « Créer une nouvelle clé » mène à sa section", async () => {
+    account.demande = { sorte: "cle", fin: Date.UTC(2026, 11, 23) / 1000 };
+    C.repondreDemande.mockImplementation(async () => void (account.demande = null));
+    await monter(Compte);
+    expect(texte()).toMatch(/Un nouvel appareil veut entrer dans votre compte avec votre clé de récupération\. Il entrera le 23\sdéc\. à \d{1,2}\sh\s\d\d si vous ne répondez pas\./u);
+    await presser("Refuser");
+    expect(C.repondreDemande).toHaveBeenCalledWith(false);
+    expect(texte()).toContain("Appareil refusé. Si ce n'était pas vous, créez une nouvelle clé de récupération et vérifiez vos passkeys.");
+    await presser("Créer une nouvelle clé");
+    expect(document.querySelector("#sec-recovery")).not.toBeNull();
+  });
+
+  it("accepter sans session récente : confirmer avec une passkey, puis accepté", async () => {
+    account.demande = { sorte: "passkey", fin: Date.UTC(2026, 11, 23) / 1000 };
+    C.repondreDemande.mockRejectedValueOnce(new CompteError(403, "recent")).mockImplementation(async () => void (account.demande = null));
+    await monter(Compte);
+    expect(texte()).toContain("avec une passkey");
+    await presser("Accepter");
+    expect(texte()).toContain("Pour continuer, confirmez avec une passkey.");
+    await presser("Confirmer avec une passkey");
+    expect(C.confirmerParPasskey).toHaveBeenCalled();
+    expect(C.repondreDemande.mock.calls).toEqual([[true], [true]]);
+    expect(texte()).toContain("Appareil accepté.");
+  });
 });
 
 describe("paramètres", () => {
@@ -147,11 +177,9 @@ describe("paramètres", () => {
   });
 
   it("clé de récupération : nouvelle clé montrée, un groupe retapé, enregistrée ; bandeau après usage de la clé", async () => {
-    // Bandeau tant que dure l'attente après la clé (D42-118), avec le jour où elle a servi.
     account.recupere = true;
-    account.recupFin = Date.UTC(2026, 11, 23) / 1000;
     await monter(Compte);
-    expect(texte()).toMatch(/Le 20\sdéc\., votre clé de récupération a servi\. Si ce n'était pas vous/u);
+    expect(texte()).toContain("Votre clé de récupération a servi.");
     await presser("Créer une nouvelle clé");
     expect([...document.querySelectorAll("[data-cle] .g")].map((g) => g.textContent)).toEqual(CLE.split("-"));
     expect(texte()).toContain("L'ancienne clé sert encore");

@@ -8,6 +8,7 @@ import type { Wasm } from "../src/engine/load";
 import { loadSalonEngine } from "../src/salon/engine";
 import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
 import { sansSortiePrf } from "../src/account/webauthn";
+import { signerAppareil } from "../src/account/appareil";
 import { enteteSession, lireCoffre, ecrireCoffre, type Net } from "../src/account/api";
 import { creerCoffre, priveDeJson, priveEnJson, priveVide, profilEnJson, REGLAGES_DEFAUT, sceller, type Coffre, type CoffrePrive } from "../src/account/vaults";
 import { ouvrirContacts, type Contacts } from "../src/contacts/contacts";
@@ -20,6 +21,12 @@ import { solveAltcha } from "./altcha";
 import { Authentificateur, type Passkey } from "./webauthn";
 
 type Bytes = Uint8Array<ArrayBuffer>;
+
+/** Clé d'appareil du site (D42-119, account/appareil.ts) : champ `appareil`, signature du défi. */
+export async function appareil(idb: IDBFactory, defi: Uint8Array) {
+  const a = await signerAppareil(idb, defi);
+  return { cle: b64u(a.cle), sig: b64u(a.sig) };
+}
 export const alea = (n: number) => new Uint8Array(randomBytes(n)) as Bytes;
 export const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -74,6 +81,8 @@ export type Compte = {
   sorties: Bytes[];
   kekPrf: Bytes[];
   session: string;
+  /** Base de l'appareil qui a créé le compte (clé d'appareil, D42-119). */
+  idbApp: IDBFactory;
 };
 
 /**
@@ -107,6 +116,7 @@ export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: 
   const kPrive = await cleAes(W.clePrive(kCompte));
   const kEtiq = await cleAes(W.cleAppareil(kCompte));
   const profil = profilEnJson({ pseudo, photo: o.photo, langue: "fr", reglages: REGLAGES_DEFAUT, pass: null });
+  const idbApp = fakeIndexedDB();
   const f = await json(n, "POST", "/api/account/signup/finish", {
     etape,
     credential,
@@ -120,10 +130,11 @@ export async function inscrire(n: Net, W: Wasm, web: string, pseudo: string, o: 
     persistante: false,
     etiquette: b64u(await scellerEtiquette(kEtiq, h, lienSession(new Uint8Array(16)), o.appareil)),
     cred_etiquette: b64u(await scellerEtiquette(kEtiq, h, lienPasskey(new Uint8Array(16)), o.passkey)),
+    appareil: await appareil(idbApp, unb64u(etape)),
   });
   expect(f.status).toBe(201);
   expect(f.corps.h).toBe(b64u(h));
-  return { pseudo, pCanon, h, kCompte, r, aR: aR as Bytes, kekR: kekR as Bytes, auth, pk: passkey, sorties: [sortie!], kekPrf: [kekPrf], session: f.corps.session };
+  return { pseudo, pCanon, h, kCompte, r, aR: aR as Bytes, kekR: kekR as Bytes, auth, pk: passkey, sorties: [sortie!], kekPrf: [kekPrf], session: f.corps.session, idbApp };
 }
 
 /** Coffre privé d'un compte juste inscrit (vide, gen 1), écrit par la session comme le site. */

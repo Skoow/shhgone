@@ -100,7 +100,7 @@ test.describe("compte de la démo", () => {
     expect(garde).not.toMatch(/"results"/);
   });
 
-  test("clé de récupération (aucune passkey sur cet « appareil »), puis suppression refusée pendant l'attente (D42-118)", async ({ page, demo }) => {
+  test("clé de récupération (aucune passkey sur cet « appareil »), puis suppression du compte par un geste", async ({ page, demo }) => {
     // Un écran de l'app (l'accueil, page à part, n'a pas le routeur de l'app).
     await page.goto(demo.url + "send");
     const cle = await inscrire(page, demo.url);
@@ -111,12 +111,16 @@ test.describe("compte de la démo", () => {
     // Ordinateur (D42-59) : la passkey est demandée au téléphone (QR), simulée ici.
     await expect(page.getByRole("heading", { level: 1, name: "Créez une passkey sur votre téléphone" })).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Plus tard", exact: true }).click();
-    await expect(page.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi. Par sécurité");
+    await expect(page.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
 
     await aller(page, demo.url, "account");
     // Suppression en 2 étapes (2 décembre) : le bouton des paramètres, puis la confirmation.
     await versSuppression(page);
     await page.getByRole("button", { name: "Confirmer la suppression de mon compte" }).click();
-    await expect(page.getByText(/^Possible à partir du /u)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Compte supprimé." })).toBeVisible({ timeout: 30_000 });
+    await aller(page, demo.url, "account/recovery");
+    await page.getByLabel("Clé de récupération", { exact: true }).and(page.locator("input")).fill(cle);
+    await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
+    await expect(page.getByText("Cette clé de récupération n'ouvre aucun compte.")).toBeVisible({ timeout: 30_000 });
   });
 });

@@ -50,11 +50,11 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 func TestSchemaComptes(t *testing.T) {
 	db, _ := ouvrir(t)
 	const wantMaster = "index:bannis_p_exact,index:bannis_passkeys_id,index:comptes_p_empreinte,index:comptes_pass_h," +
-		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,table:bannis,table:bannis_passkeys," +
+		"index:comptes_v_r,index:passkeys_h,index:sessions_h,index:sessions_sid,index:sqlite_autoindex_appareils_1,table:appareils,table:bannis,table:bannis_passkeys," +
 		"table:comptes,table:comptes_pass,table:enveloppes,table:passkeys,table:pseudos_liberes,table:sessions"
 	// Annuaire (schéma 12, messagerie étape 1) : tables à part (internal/annuaire, TestRienDeSecretStocke).
-	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_suggestions,index:demandes_jour," +
-		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:kp,table:kp_pris"
+	const wantAnnuaire = "index:annuaire_boite,index:annuaire_canon,index:annuaire_cle_recherche,index:annuaire_suggestions,index:demandes_appareil_t_v,index:demandes_jour," +
+		"index:kp_dernier_recours,table:annuaire,table:annuaire_cles,table:annuaire_depenses,table:demandes,table:demandes_appareil,table:kp,table:kp_pris"
 	if got := strings.Join(lignes(t, db, `SELECT type || ':' || name FROM sqlite_master WHERE name NOT LIKE 'annuaire%' AND name NOT LIKE 'kp%' AND name NOT LIKE 'demandes%' ORDER BY 1`), ","); got != wantMaster {
 		t.Fatalf("sqlite_master = %s\nattendu        %s", got, wantMaster)
 	}
@@ -63,8 +63,8 @@ func TestSchemaComptes(t *testing.T) {
 	}
 	want := map[string]string{
 		"comptes": "h:BLOB,p_empreinte:BLOB,pseudo_jour:INTEGER,v_r:BLOB,env_r:BLOB,blob_profil:BLOB,gen_profil:INTEGER," +
-			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,p_exact:BLOB,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER,recup_fin:INTEGER",
-		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER,apres_recup:INTEGER",
+			"blob_prive:BLOB,gen_prive:INTEGER,cree_jour:INTEGER,vu_mois:INTEGER,p_exact:BLOB,pseudo_jour2:INTEGER,pseudo_jour3:INTEGER,refus_fin:INTEGER",
+		"passkeys":   "cred_id:BLOB,h:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER,etiquette:BLOB,ajoutee_mois:INTEGER,sign_count:INTEGER",
 		"enveloppes": "cred_id:BLOB,n:INTEGER,env:BLOB",
 		"sessions": "t_v:BLOB,sid:BLOB,h:BLOB,etiquette:BLOB,cree_mois:INTEGER,expire_jour:INTEGER,persistante:INTEGER," +
 			"par_recup:INTEGER,cred:BLOB",
@@ -72,6 +72,10 @@ func TestSchemaComptes(t *testing.T) {
 		"comptes_pass":    "q:BLOB,h:BLOB",
 		"bannis_passkeys": "cred_e:BLOB,id:BLOB,cle_pub:BLOB,alg:INTEGER,be:INTEGER",
 		"pseudos_liberes": "p_empreinte:BLOB,fin_jour:INTEGER",
+		// Appareil connu (schéma 15, D42-119) : clés publiques seulement, rien qui décrive l'appareil.
+		"appareils": "h:BLOB,e:BLOB,cle_pub:BLOB,refuse:INTEGER,ajoute_mois:INTEGER",
+		"demandes_appareil": "h:BLOB,e:BLOB,cle_pub:BLOB,t_v:BLOB,sorte:INTEGER,cred_id:BLOB,persistante:INTEGER," +
+			"etiquette:BLOB,fin_jour:INTEGER,accepte:INTEGER",
 		"annuaire": "h:BLOB,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
 		"kp":                "h:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",

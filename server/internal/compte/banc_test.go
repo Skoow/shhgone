@@ -1,6 +1,8 @@
 package compte
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -365,4 +367,23 @@ func TestUnSeulAppareilParCompte(t *testing.T) {
 	if err := b.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE h=?`, h[:]).Scan(&n); err != nil || n != 1 {
 		t.Fatal("sessions du compte :", n, err)
 	}
+}
+
+// appareilTest : un appareil (clé ECDSA P-256) qui signe les défis comme le site.
+type appareilTest struct{ k *ecdsa.PrivateKey }
+
+func nouvelAppareil() appareilTest {
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return appareilTest{k}
+}
+
+func (a appareilTest) signer(defi [32]byte) Appareil {
+	var x Appareil
+	pub, _ := a.k.PublicKey.Bytes()
+	copy(x.Cle[:], pub)
+	d := sha256.Sum256(append(append([]byte{}, domaineAppareil...), defi[:]...))
+	r, s, _ := ecdsa.Sign(rand.Reader, a.k, d[:])
+	r.FillBytes(x.Sig[:32])
+	s.FillBytes(x.Sig[32:])
+	return x
 }

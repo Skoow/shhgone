@@ -102,9 +102,7 @@ type Etat struct {
 	CreeLe       string
 	Limites      Limites
 	SalonsActifs int
-	// RecupFin : fin de l'attente qui suit une ouverture par la clé de récupération (AttenteRecup),
-	// 0 sans attente : l'appareil dit « Votre clé de récupération a servi le … ».
-	RecupFin int64
+	Demande      *DemandeVue // nouvel appareil en attente (D42-119), nil : aucune
 }
 
 // ligneEtat : ce que l'état et l'export lisent du compte.
@@ -142,11 +140,11 @@ func (s *Service) Etat(c Courante) (Etat, error) {
 	if err != nil {
 		return Etat{}, err
 	}
-	fin, err := s.recupFin(c.H)
+	d, err := s.demandeDe(c.H)
 	if err != nil {
 		return Etat{}, err
 	}
-	return Etat{H: c.H, CreeLe: dateJour(l.cree), Limites: limitesDe(o, r), SalonsActifs: n, RecupFin: fin}, nil
+	return Etat{H: c.H, CreeLe: dateJour(l.cree), Limites: limitesDe(o, r), SalonsActifs: n, Demande: d}, nil
 }
 
 // SessionExport : un appareil, au mois, sans nom (le nom chiffré n'est lisible que par
@@ -165,6 +163,13 @@ type PasskeyExport struct {
 	ClePub  []byte
 }
 
+// AppareilExport : un appareil connu ou refusé (D42-119) : mois d'ajout, clé publique.
+type AppareilExport struct {
+	Ajoute string
+	Refuse bool
+	ClePub []byte
+}
+
 // Export : données du serveur sur ce compte (§12.4) : jours, mois, appareils, passkeys, salons,
 // entrée de l'annuaire.
 // Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
@@ -175,6 +180,7 @@ type Export struct {
 	SalonsActifs   int
 	Sessions       []SessionExport
 	Passkeys       []PasskeyExport
+	Appareils      []AppareilExport
 	Annuaire       *AnnuaireExport // nil : aucune entrée
 }
 
@@ -204,7 +210,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 		return Export{}, err
 	}
 	x := Export{CreeLe: et.CreeLe, VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
-		SalonsActifs: et.SalonsActifs, Sessions: []SessionExport{}, Passkeys: []PasskeyExport{}}
+		SalonsActifs: et.SalonsActifs, Sessions: []SessionExport{}, Passkeys: []PasskeyExport{}, Appareils: []AppareilExport{}}
 	for _, v := range vs {
 		x.Sessions = append(x.Sessions, SessionExport{v.Ajoutee, v.Persistante, v.ParRecup})
 	}
@@ -224,6 +230,9 @@ func (s *Service) Export(c Courante) (Export, error) {
 		x.Passkeys = append(x.Passkeys, p)
 	}
 	if err := rows.Err(); err != nil {
+		return Export{}, err
+	}
+	if x.Appareils, err = s.appareilsExport(c.H); err != nil {
 		return Export{}, err
 	}
 	var a AnnuaireExport

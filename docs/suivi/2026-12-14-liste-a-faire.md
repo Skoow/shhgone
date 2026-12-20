@@ -549,7 +549,8 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
    7 jours l'aurait redonné), oubliée au premier lot neuf.
 6. ~~**Heures d'un autre membre**~~ **fait le 20 décembre** (`web/src/salon/conversation.ts`) : bornées de −7 jours
    à +5 min à l'affichage (salon ; la messagerie n'affiche pas encore d'heure d'un autre appareil).
-7. ~~**Actions sensibles après la clé de récupération**~~ **fait le 20 décembre** (D42-118) : bloquées 48 à 72 h,
-   sauf pour les passkeys d'avant. **À décider** : membre retiré
-   d'un groupe qui redemande à entrer, plafond des demandes ; message d'une sorte inconnue affiché « mettez à
+7. ~~**Actions sensibles après la clé de récupération**~~ **fait le 20 décembre** : appareil connu (D42-119, qui
+   remplace D42-118). ~~Membre retiré d'un groupe, plafond des demandes~~ **décidé le 20 décembre** : aucun plafond ;
+   « Tout accepter », ou accepter / refuser une par une ; la demande d'un ancien membre dit « Retiré du groupe le … »,
+   « Refuser et bloquer » possible (conception de la messagerie §8 bis). **À décider** : message d'une sorte inconnue affiché « mettez à
    jour » ; groupe dont le dernier administrateur part.

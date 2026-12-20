@@ -33,7 +33,9 @@ import { sansSortiePrf } from "../src/account/webauthn";
 import type { Net } from "../src/account/api";
 import { priveEnJson, priveVide, sceller, type CoffrePrive } from "../src/account/vaults";
 import type { Niveau } from "../src/contacts/api";
-import { alea, cleAes, envelopper, hex, page, reseauWs, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte, type Page } from "./compte-client";
+import { defiRecup } from "../src/account/appareil";
+import { fakeIndexedDB } from "../src/storage/fake-idb.test-helper";
+import { alea, appareil, cleAes, envelopper, hex, page, reseauWs, inscrire as inscrireH, json as jsonH, preuve as preuveH, type Compte, type Page } from "./compte-client";
 import { ClientSalon } from "./salon-client";
 import { capturingFetch, findIn, listFiles, needle, scanDir, scanProcessMemory, type Captured, type Needle } from "./scan";
 import { startServer, type TestServer } from "./server";
@@ -148,7 +150,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const g = A.auth.obtenir(cd.corps.options, web, A.pk);
     A.sorties.push(g.sortie!);
     const kekEtiq = await cleAes(W.cleAppareil(A.kCompte));
-    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, lienSession(new Uint8Array(16)), ETIQ_APPAREIL)), ...(await preuve()) });
+    const cf = await json("POST", "/api/account/signin/finish", { etape: cd.corps.etape, credential: sansSortiePrf(g.credential), persistante: true, etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, lienSession(new Uint8Array(16)), ETIQ_APPAREIL)), ...(await preuve()), appareil: await appareil(A.idbApp, unb64u(cd.corps.etape)) });
     expect(cf.status).toBe(200);
     jetons.push(cf.corps.session);
     const kekC = W.kekPrf(g.sortie!) as Bytes;
@@ -181,35 +183,34 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect((await json("POST", "/api/account/passkeys/finish", { etape: pd.corps.etape, credential: sansSortiePrf(c2.credential), env: "", etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, lienPasskey(new Uint8Array(16)), ETIQ_PK_A2)) }, S)).corps).toEqual({});
     etat.passkeys = (await json("GET", "/api/account/passkeys", undefined, S)).corps;
 
-    // ---- Nouvel appareil : la clé de récupération, tapée en minuscules -------------------------
+    // ---- Nouvel appareil : la clé de récupération, tapée en minuscules ; il attend l'accord de
+    // l'appareil connu (D42-119), donné par la session S (récente) -----------------------------
     const tapee = W.cleRecupAffichage(A.r).toLowerCase();
     const r = W.cleRecupLire(utf8(tapee));
     expect(r).toEqual(A.r);
-    const rc = await json("POST", "/api/account/recovery", { a_r: b64u(W.cleRecupDerivees(r).aR as Bytes), persistante: false, etiquette: "", ...(await preuve()) });
+    const idbB = fakeIndexedDB();
+    const pr = await preuve();
+    const att = await json("POST", "/api/account/recovery", { a_r: b64u(W.cleRecupDerivees(r).aR as Bytes), persistante: false, etiquette: "", ...pr, appareil: await appareil(idbB, await defiRecup(pr.altcha)) });
+    expect([att.status, att.corps.attente, Object.keys(att.corps).sort()]).toEqual([202, true, ["attente", "fin", "jeton"]]);
+    const attendre = () => json("POST", "/api/account/device/wait", { jeton: att.corps.jeton });
+    expect((await attendre()).status).toBe(202);
+    expect((await json("GET", "/api/account", undefined, S)).corps.demande).toEqual({ sorte: "cle", fin: att.corps.fin });
+    expect((await json("POST", "/api/account/device/answer", { accepter: true }, S)).corps).toEqual({});
+    const rc = await attendre();
     expect(rc.status).toBe(200);
     jetons.push(rc.corps.session);
     expect(await ouvrirEnv(A.kekR, W.adEnveloppeRecup(A.h), unb64u(rc.corps.env_r))).toEqual(A.kCompte);
     const SR = rc.corps.session as string;
-    // Nouvelle clé de récupération : seul v_r part ; refusée à la session de la clé pendant
-    // l'attente (D42-118), faite plus bas par la passkey d'avant.
+    // Nouvelle clé de récupération (proposée après usage, Q10) : seul v_r part.
     r2 = alea(16);
     const d2 = W.cleRecupDerivees(r2);
     aR2 = d2.aR as Bytes;
-    const renouveler = async (s: string) => json("POST", "/api/account/recovery/renew", { v_r: b64u(d2.vR as Bytes), env_r: b64u(await envelopper(d2.kekR, W.adEnveloppeRecup(A.h), A.kCompte)) }, s);
-    const refus = await renouveler(SR);
-    expect([refus.status, refus.corps.error]).toEqual([403, "attente_recup"]);
+    expect((await json("POST", "/api/account/recovery/renew", { v_r: b64u(d2.vR as Bytes), env_r: b64u(await envelopper(d2.kekR, W.adEnveloppeRecup(A.h), A.kCompte)) }, SR)).corps).toEqual({});
     etat.sessions = (await json("GET", "/api/account/sessions", undefined, SR)).corps;
 
     // ---- Salon créé avec la session ; export ; tableau de bord ---------------------------------
     await ClientSalon.creer({ origin: web, fetch: marked }, { maxMembers: 4, session: SR }); // origine du WebSocket = SHH_ORIGIN
     etat.export = (await json("GET", "/api/account/export", undefined, SR)).corps;
-    const cd2 = await json("POST", "/api/account/signin/begin", {});
-    const g2 = A.auth.obtenir(cd2.corps.options, web, A.pk);
-    A.sorties.push(g2.sortie!);
-    const cf2 = await json("POST", "/api/account/signin/finish", { etape: cd2.corps.etape, credential: sansSortiePrf(g2.credential), persistante: false, etiquette: "", ...(await preuve()) });
-    expect(cf2.status).toBe(200);
-    jetons.push(cf2.corps.session);
-    expect((await renouveler(cf2.corps.session as string)).corps).toEqual({});
     await admin("GET", "/api/accounts");
     await admin("POST", "/api/banned", { filtre: "", page: 0 });
 
@@ -220,7 +221,9 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect((await json("GET", "/api/account", undefined, B.session)).status).toBe(401);
     etat.colonnes = await base((db) => db.prepare("SELECT m.name AS t, p.name AS c, p.type AS ty FROM sqlite_master m, pragma_table_info(m.name) p WHERE m.type = 'table' ORDER BY 1, p.cid").all());
     etat.dates = await base((db) => ({
-      comptes: db.prepare("SELECT cree_jour, pseudo_jour, pseudo_jour2, pseudo_jour3, vu_mois, recup_fin FROM comptes").all(),
+      comptes: db.prepare("SELECT cree_jour, pseudo_jour, pseudo_jour2, pseudo_jour3, vu_mois, refus_fin FROM comptes").all(),
+      appareils: db.prepare("SELECT ajoute_mois FROM appareils").all(),
+      demandes: db.prepare("SELECT fin_jour FROM demandes_appareil").all(),
       passkeys: db.prepare("SELECT ajoutee_mois FROM passkeys").all(),
       sessions: db.prepare("SELECT cree_mois, expire_jour FROM sessions").all(),
     }));
@@ -385,12 +388,16 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(cols.some((x) => x.t === "passkeys" && x.c === "sign_count" && x.ty === "INTEGER")).toBe(true);
     const jour = (v: number) => v % 86_400 === 0;
     const mois = (v: number) => new Date(v * 1000).toISOString().endsWith("-01T00:00:00.000Z");
-    const d = etat.dates as { comptes: any[]; passkeys: any[]; sessions: any[] };
+    const d = etat.dates as { comptes: any[]; passkeys: any[]; sessions: any[]; appareils: any[]; demandes: any[] };
     expect(d.comptes).toHaveLength(1); // B supprimé
-    for (const l of d.comptes) expect(jour(l.cree_jour) && jour(l.pseudo_jour) && jour(l.pseudo_jour2) && jour(l.pseudo_jour3) && mois(l.vu_mois) && jour(l.recup_fin)).toBe(true);
+    for (const l of d.comptes) expect(jour(l.cree_jour) && jour(l.pseudo_jour) && jour(l.pseudo_jour2) && jour(l.pseudo_jour3) && mois(l.vu_mois) && jour(l.refus_fin)).toBe(true);
     expect(d.passkeys).toHaveLength(2);
     for (const l of d.passkeys) expect(mois(l.ajoutee_mois)).toBe(true);
     for (const l of d.sessions) expect(jour(l.expire_jour) && mois(l.cree_mois)).toBe(true);
+    // Appareils connus (D42-119) : clé publique et mois d'ajout ; aucune demande restée.
+    expect(d.appareils).toHaveLength(2);
+    for (const l of d.appareils) expect(mois(l.ajoute_mois)).toBe(true);
+    expect(d.demandes).toEqual([]);
   });
 
   it("requêtes et réponses : rien qui ouvre un coffre ; A_r seulement dans recup ; p_canon seulement où il sert ; X-Shh-Session seulement vers /api/account/*, POST /api/rooms et l'écriture de l'annuaire", () => {
@@ -523,6 +530,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const x = Buffer.from(JSON.stringify(etat.export));
     expect(findIn(x, [...jamaisRecus(), ...jetonsN(), octets("h de A", A.h)])).toEqual([]);
     expect(etat.export.passkeys).toHaveLength(2);
+    // Appareils connus (D42-119) : celui de l'inscription et celui accepté pour la clé.
+    expect(etat.export.appareils.map((a: Record<string, unknown>) => [a.refuse, (a.cle_pub as string).length])).toEqual([[false, 87], [false, 87]]);
   });
 
   it("tableau de bord : jamais un h, un pseudo, un identifiant ou une clé de passkey", () => {

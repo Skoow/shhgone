@@ -34,6 +34,7 @@ import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson,
 import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 import { ecrireReglageVerrou as ecrireReglageVerrouGarde, effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, lireReglageVerrou, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
+import { defiRecup, signerAppareil } from "./appareil";
 import * as listeGardee from "./liste-gardee";
 import * as recupCle from "./recup";
 import { creer, obtenir, optionsAssertion, optionsCreation, passkeysDisponibles, prfApresCreation, signalerInconnue, type Creation, type Parcours, type ParcoursCreation } from "./webauthn";
@@ -164,8 +165,13 @@ class EtatCompte {
   sessionFermee = $state(false);
   /** Session ouverte par la clé de récupération, pas encore renouvelée (Q10 : bandeau). */
   recupere = $state(false);
-  /** Fin de l'attente après un usage de la clé de récupération (EtatServeur.recupFin), lue avec l'état. */
-  recupFin = $state(0);
+  /**
+   * Nouvel appareil (D42-119) : connexion en attente de l'accord de l'appareil connu, ou de `fin`
+   * (secondes Unix, minuit UTC) ; null sinon.
+   */
+  attente = $state.raw<{ fin: number } | null>(null);
+  /** Appareil connu (D42-119) : demande d'un nouvel appareil à accepter ou refuser (GET /api/account). */
+  demande = $state.raw<api.EtatServeur["demande"]>(null);
   /** Les données s'ouvrent ici grâce à une clé gardée sur l'appareil (§5.5 : dit à l'écran). */
   cleLocale = $state(false);
   /** Le compte vient d'être supprimé depuis cette page : l'écran de fin reste affiché. */
@@ -214,6 +220,11 @@ type Creee = { etape: string; h: Bytes; c: Creation; parcours: ParcoursCreation;
 let creee: Creee | null = null;
 /** Ajout de passkey en cours (deuxième geste attendu pour la sortie PRF). */
 let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: ParcoursCreation; incertain?: boolean } | null = null;
+/**
+ * Nouvel appareil en attente (D42-119) : jeton de device/wait et ce qu'il faut pour finir la
+ * connexion à l'arrivée (sortie PRF de la passkey, ou KEK_r de la clé), en mémoire seulement.
+ */
+let enAttente: { jeton: string; sorte: "passkey"; a: { prf: Bytes | null; attachement: "platform" | "cross-platform" | null }; parcours: Parcours } | { jeton: string; sorte: "cle"; kekR: Bytes } | null = null;
 /** Connexion par passkey dont les données ne s'ouvrent pas ici : clé de récupération attendue. */
 let cleAttendue: { ouv: api.Ouverture; prf: Bytes | null } | null = null;
 /** Nouvelle clé de récupération montrée, pas encore enregistrée. */
@@ -233,7 +244,10 @@ function oublierEtapes(): void {
   creee?.prf?.fill(0);
   cleAttendue?.prf?.fill(0);
   nouvelleCle?.r.fill(0);
-  creee = cleAttendue = nouvelleCle = ajoutEnCours = null;
+  if (enAttente?.sorte === "passkey") enAttente.a.prf?.fill(0);
+  if (enAttente?.sorte === "cle") enAttente.kekR.fill(0);
+  account.attente = null;
+  creee = cleAttendue = nouvelleCle = ajoutEnCours = enAttente = null;
   inscription = connexionPrete = reauthPrete = ajoutPret = salonsPrete = null;
 }
 
@@ -254,7 +268,7 @@ function oublierMemoire(): void {
   deps.signalerOuvert(false);
   account.profil = account.prive = account.erreur = undefined;
   account.recupere = false;
-  account.recupFin = 0;
+  account.demande = null;
   account.cleLocale = false;
   account.verrou = VERROU_DEFAUT;
   account.sessionGardee = false;
@@ -668,6 +682,7 @@ export async function terminerInscription(): Promise<void> {
     // Nom de la session : posé après la création (son sid n'existe pas encore, CETQ2).
     const etiquetteSession = null;
     const credEtiquette = await etiquette(cles.etiquette, h, lienPasskey(c.c.credId));
+    const appareil = await signerAppareil(deps.idb(), unb64u(c.etape));
     const r = await sansIssue(c, () =>
       api.inscriptionFin(deps.net, {
         etape: c.etape,
@@ -682,6 +697,7 @@ export async function terminerInscription(): Promise<void> {
         persistante: true,
         etiquette: etiquetteSession,
         credEtiquette,
+        appareil,
       }),
     );
     if (r.h.some((x, i) => x !== h[i])) throw new Error("reponse_invalide");
@@ -779,18 +795,27 @@ export async function preparerConnexion(): Promise<void> {
  * fond depuis l'ouverture de l'écran) et jointe à connexion/fin : rien entre le geste et
  * navigator.credentials.get.
  */
-export async function seConnecter(parcours: Parcours, preuve: () => Promise<Preuve>): Promise<"ouvert" | "cle_requise"> {
+export async function seConnecter(parcours: Parcours, preuve: () => Promise<Preuve>): Promise<"ouvert" | "cle_requise" | "attente"> {
   let c = connexionPrete;
   connexionPrete = null;
   if (!fraiche(c)) c = { ...(await api.connexionDebut(deps.net)), recue: deps.maintenant() };
   const a = await obtenir(optionsAssertion(c.options, await ePrf(), parcours));
-  let ouv: api.Ouverture;
+  let ouv: api.Ouverture | api.Attente;
   try {
-    ouv = await api.connexionFin(deps.net, { etape: c.etape, credential: a.credential, persistante: true, etiquette: null }, await preuve());
+    const appareil = await signerAppareil(deps.idb(), unb64u(c.etape));
+    ouv = await api.connexionFin(deps.net, { etape: c.etape, credential: a.credential, persistante: true, etiquette: null, appareil }, await preuve());
   } catch (e) {
     a.prf?.fill(0);
     throw e;
   }
+  if ("attente" in ouv) {
+    attendreAccord({ jeton: ouv.jeton, sorte: "passkey", a: { prf: a.prf, attachement: a.attachement }, parcours }, ouv.fin);
+    return "attente";
+  }
+  return finirConnexion(ouv, a, parcours);
+}
+
+async function finirConnexion(ouv: api.Ouverture, a: { prf: Bytes | null; attachement: "platform" | "cross-platform" | null }, parcours: Parcours): Promise<"ouvert" | "cle_requise"> {
   await retenirParcours(parcours, a.attachement);
   const parEnveloppe = a.prf ? await ouvrirEnveloppesPrf(a.prf, ouv.h, ouv.credId, ouv.enveloppes) : null;
   let kCompte: Bytes | null = parEnveloppe;
@@ -837,7 +862,7 @@ export async function annulerCle(): Promise<void> {
  * requête), puis recup avec A_r seulement. Après une connexion par passkey dont les données ne
  * s'ouvraient pas : reparerParCle.
  */
-export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve>): Promise<Resultat | "recup"> {
+export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve>): Promise<Resultat | "recup" | "attente"> {
   const r = await recupCle.lire(saisie);
   if (cleAttendue) return reparerParCle(cleAttendue, r);
   // Preuve anti-robot de recup, demandée après le contrôle local de la clé (une clé mal recopiée
@@ -852,15 +877,24 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
   const { aR, kekR, vR } = await recupCle.derivees(r);
   r.fill(0);
   vR.fill(0);
-  let o: api.OuvertureRecup;
+  let o: api.OuvertureRecup | api.Attente;
   try {
-    o = await api.recup(deps.net, { aR, persistante: true, etiquette: null }, p);
+    const appareil = await signerAppareil(deps.idb(), await defiRecup(p.altcha));
+    o = await api.recup(deps.net, { aR, persistante: true, etiquette: null, appareil }, p);
   } catch (e) {
     kekR.fill(0);
     throw e;
   } finally {
     aR.fill(0);
   }
+  if ("attente" in o) {
+    attendreAccord({ jeton: o.jeton, sorte: "cle", kekR }, o.fin);
+    return "attente";
+  }
+  return finirRecup(o, kekR);
+}
+
+async function finirRecup(o: api.OuvertureRecup, kekR: Bytes): Promise<"recup"> {
   let kCompte: Bytes;
   try {
     kCompte = await ouvrirRecup(kekR, o.h, o.envR);
@@ -877,6 +911,64 @@ export async function ouvrirAvecCle(saisie: string, preuve: () => Promise<Preuve
   // La clé vient de servir : elle est donc en main (rappel des 6 mois).
   void noterCleVerifiee({ differe: false }).catch(() => undefined);
   return "recup";
+}
+
+// --- Nouvel appareil (D42-119 ; conception du compte par passkey §3.7) ---------------------------
+
+function attendreAccord(e: NonNullable<typeof enAttente>, fin: number): void {
+  annulerAttente();
+  enAttente = e;
+  account.attente = { fin };
+}
+
+/**
+ * Nouvel appareil en attente : device/wait (l'écran l'appelle toutes les 5 s). « attente » ;
+ * sinon la connexion se finit comme seConnecter ou ouvrirAvecCle. Refusée (appareil_refuse) :
+ * l'attente est oubliée et l'erreur remonte.
+ */
+export async function verifierAttente(): Promise<"attente" | "ouvert" | "cle_requise" | "recup"> {
+  const e = enAttente;
+  if (!e) throw new Error("aucune_etape");
+  let r: api.Ouverture | api.OuvertureRecup | api.Attente;
+  try {
+    r = e.sorte === "passkey" ? await api.attendre(deps.net, e.jeton, "passkey") : await api.attendre(deps.net, e.jeton, "cle");
+  } catch (x) {
+    if (x instanceof api.CompteError && x.code === "appareil_refuse") annulerAttente();
+    throw x;
+  }
+  if (enAttente !== e) throw new Error("aucune_etape");
+  if ("attente" in r) {
+    account.attente = { fin: r.fin };
+    return "attente";
+  }
+  enAttente = null;
+  account.attente = null;
+  if (e.sorte === "passkey") return finirConnexion(r as api.Ouverture, e.a, e.parcours);
+  return finirRecup(r as api.OuvertureRecup, e.kekR);
+}
+
+/** Appareil connu : demande d'un nouvel appareil relue (au démarrage, puis chaque minute, onglet visible). */
+export async function lireDemande(): Promise<void> {
+  if (ouverte) await etatCompte().catch(() => undefined);
+}
+
+/** Renonce à attendre ici (la demande reste au serveur : la même connexion refaite la retrouve). */
+export function annulerAttente(): void {
+  if (enAttente?.sorte === "passkey") enAttente.a.prf?.fill(0);
+  if (enAttente?.sorte === "cle") enAttente.kekR.fill(0);
+  enAttente = null;
+  account.attente = null;
+}
+
+/**
+ * Appareil connu : accepter (session récente, sinon « Confirmer avec une passkey » d'abord) ou
+ * refuser la demande d'un nouvel appareil. Refusée : cet appareil-là ne peut plus demander, et
+ * aucune demande n'est reçue pendant 2 à 3 jours.
+ */
+export async function repondreDemande(accepter: boolean): Promise<void> {
+  const o = ouverteOuErreur();
+  await garde(() => api.repondre(deps.net, o.jeton, accepter));
+  account.demande = null;
 }
 
 /**
@@ -1221,7 +1313,7 @@ export { groupeAVerifier, groupeJuste, fichierTexte, jourLocal, nomFichierCle } 
 export async function etatCompte(): Promise<api.EtatServeur> {
   const o = ouverteOuErreur();
   const e = await garde(() => api.etat(deps.net, o.jeton));
-  account.recupFin = e.recupFin;
+  if (ouverte === o) account.demande = e.demande;
   return e;
 }
 

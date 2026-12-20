@@ -31,6 +31,7 @@
   import TextField from "../../ui/TextField.svelte";
   import CarteMessage from "../../ui/CarteMessage.svelte";
   import Cadre from "./Cadre.svelte";
+  import AttenteAccord from "./AttenteAccord.svelte";
   import CoffreRecule from "./CoffreRecule.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
@@ -47,7 +48,8 @@
   // synchronisée sur l'ordinateur s'il en a une).
   const prefere: ParcoursRetenu = "hybride";
 
-  let vue = $state<"form" | "cle" | "connecte">("form");
+  // « attente » : nouvel appareil, accord de l'appareil habituel attendu (D42-119).
+  let vue = $state<"form" | "cle" | "attente" | "connecte">("form");
   /**
    * Après la connexion (4 décembre) : la page d'où l'on venait, sinon les Discussions (arrivee()),
    * ou la suite demandée : salon à créer, offre à acheter. « Se connecter » remplacé dans
@@ -124,18 +126,23 @@
     envoi = true;
     try {
       const r = await seConnecter(parcours, preuve);
-      if (r === "cle_requise") {
-        vue = "cle";
-        announce(t("account.fallback.body"));
-        await tick();
-        elCle?.focus();
-      } else await ouvert();
+      if (r === "attente") vue = "attente";
+      else await conclure(r);
     } catch (e) {
       if (!annulee(e)) bandeau = { kind: "danger", texte: erreur(e, "connexion").texte };
       preparer();
     } finally {
       envoi = false;
     }
+  }
+
+  async function conclure(r: "ouvert" | "cle_requise" | "recup") {
+    if (r === "cle_requise") {
+      vue = "cle";
+      announce(t("account.fallback.body"));
+      await tick();
+      elCle?.focus();
+    } else await ouvert();
   }
 
   async function ouvrir() {
@@ -174,14 +181,16 @@
     {#if account.cleLocale}<p data-cle-locale>{t("account.localKey")}</p>{/if}
   </CarteMessage>
 {:else}
-<Cadre forme="panneaux" titre={t("account.login.title")}>
+<Cadre forme="panneaux" titre={vue === "attente" ? t("account.device.wait.title") : t("account.login.title")}>
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
   {#if bandeau && !(account.erreur === "coffre_recule" && bandeau.texte === t("account.err.recule"))}<Banner kind={bandeau.kind}>{bandeau.texte}</Banner>{/if}
   <CoffreRecule />
   {#if account.sessionFermee && account.etat !== "ouvert"}<div data-session-fermee><Banner kind="info">{t("account.session.closed")}</Banner></div>{/if}
   {#if account.erreur === "coffre_illisible" && bandeau?.texte !== t("account.err.coffre")}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
 
-  {#if vue === "cle"}
+  {#if vue === "attente"}
+    <AttenteAccord onfin={(r) => void conclure(r)} onerreur={(x) => ((bandeau = { kind: "danger", texte: x }), (vue = "form"), preparer())} onannuler={() => ((vue = "form"), preparer())} />
+  {:else if vue === "cle"}
     <p class="note info-note" data-repli>{t("account.fallback.body")}</p>
     <form novalidate onsubmit={(e) => e.preventDefault()}>
       <TextField label={t("account.key.field")} hint={t("account.key.field.hint")} autocomplete="off" autocapitalize="characters" spellcheck="false" error={errCle || undefined} bind:value={cle} bind:el={elCle} oninput={() => (errCle = "")} />

@@ -11,6 +11,8 @@ export const Recuperation = absente;
 export const restaurer = async (): Promise<void> => undefined;
 export const ecouterAutresOnglets = (): (() => void) => () => undefined;
 export const verifierAuRetour = async (): Promise<void> => undefined;
+export const lireDemande = async (): Promise<void> => undefined;
+export const demandeAppareil = (): boolean => false;
 export const seDeconnecter = async (): Promise<void> => undefined;
 export const Compte = absente;
 export const etatCompte = async (): Promise<never> => {

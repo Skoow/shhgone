@@ -18,6 +18,7 @@
   import Banner from "../../ui/Banner.svelte";
   import Button from "../../ui/Button.svelte";
   import TextField from "../../ui/TextField.svelte";
+  import AttenteAccord from "./AttenteAccord.svelte";
   import Cadre from "./Cadre.svelte";
   import DejaConnecte from "./DejaConnecte.svelte";
   import IndiceQr from "./IndiceQr.svelte";
@@ -30,7 +31,8 @@
   const mobile = estMobile();
 
   // Déjà connecté (décision du propriétaire du 6 décembre, n° 15) : « cle » avec DejaConnecte.
-  let vue = $state<"cle" | "passkey" | "second" | "fini">("cle");
+  // « attente » : nouvel appareil, accord de l'appareil habituel attendu (D42-119).
+  let vue = $state<"cle" | "attente" | "passkey" | "second" | "fini">("cle");
   let cle = $state("");
   let errCle = $state("");
   let bandeau = $state("");
@@ -65,8 +67,9 @@
     errCle = "";
     bandeau = "";
     envoi = true;
+    let r: Awaited<ReturnType<typeof ouvrirAvecCle>>;
     try {
-      await ouvrirAvecCle(cle, preuve);
+      r = await ouvrirAvecCle(cle, preuve);
     } catch (e) {
       const x = erreur(e, "cle", cle);
       if (x.champ === "cle") {
@@ -79,6 +82,11 @@
       envoi = false;
     }
     cle = "";
+    if (r === "attente") return void (vue = "attente");
+    await ouverte();
+  }
+
+  async function ouverte() {
     announce(t("account.connected"));
     if (!dispo) return void (vue = "fini");
     vue = "passkey";
@@ -114,7 +122,7 @@
   const continuer = () => navigate(apresConnexion(apres, "/account"));
 </script>
 
-<Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "fini" ? t("account.connected.title") : mobile ? t("account.recover.passkey.title") : t("account.recover.passkey.title.phone")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>
+<Cadre forme="panneaux" titre={vue === "cle" ? t("account.recover.title") : vue === "attente" ? t("account.device.wait.title") : vue === "fini" ? t("account.connected.title") : mobile ? t("account.recover.passkey.title") : t("account.recover.passkey.title.phone")} sous={vue === "cle" ? t("account.recover.sub") : undefined}>
   {#if bandeau}<Banner kind="danger">{bandeau}</Banner>{/if}
   <p class="sr-only" role="status" data-attente-preuve>{attente ? t("account.robot.wait") : ""}</p>
 
@@ -126,6 +134,8 @@
       <Button type="submit" busy={attente} onpress={ouvrir}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : t("account.key.open")}</Button>
       <NoteDemo />
     </form>
+  {:else if vue === "attente"}
+    <AttenteAccord onfin={() => void ouverte()} onerreur={(x) => ((bandeau = x), (vue = "cle"))} onannuler={() => void (vue = "cle")} />
   {:else if vue === "passkey"}
     <p class="note info-note">{t("account.recover.passkey.body")}</p>
     {#if !mobile}<IndiceQr />{/if}
@@ -139,7 +149,7 @@
   {:else}
     {#if ajoutee}<p class="note" role="status">{mobile ? t("account.passkeys.added") : t("account.phone.added")}</p>{/if}
     {#if ajoutee && sansPrf && !mobile}<p class="note info-note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
-    {#if account.recupere}<p class="note" data-recupere>{t("account.recovered.attente")}</p>{/if}
+    {#if account.recupere}<p class="note" data-recupere>{t("account.recovered.banner")}</p>{/if}
     <div class="actions"><Button onpress={continuer}>{t("account.continue")}</Button></div>
   {/if}
 </Cadre>

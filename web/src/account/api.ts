@@ -15,6 +15,7 @@ import { b64u, unb64u } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
 import { estDebit, noterDebit } from "../debit";
 import { sansSortiePrf } from "./webauthn";
+import type { SignatureAppareil } from "./appareil";
 
 export type Net = { origin: string; fetch: typeof fetch };
 
@@ -28,7 +29,7 @@ export class CompteError extends Error {
   readonly retryAfterS?: number;
   /** Refus `palier` d'une création de salon (409) : limites du palier du compte. */
   readonly palier?: { salons: number; places: number; heures: number };
-  /** Refus `attente_recup` (403) : fin de l'attente après une récupération, secondes Unix. */
+  /** Refus `demande_en_cours` (409) et `pause_appareil` (403) : fin, secondes Unix (D42-119). */
   readonly fin?: number;
   constructor(
     readonly status: number,
@@ -89,7 +90,7 @@ export async function erreur(r: Response): Promise<CompteError> {
       j.error === "palier" && int(j.salons) !== undefined && int(j.places) !== undefined && int(j.heures) !== undefined
         ? { salons: j.salons as number, places: j.places as number, heures: j.heures as number }
         : undefined,
-    fin: j.error === "attente_recup" ? int(j.fin) : undefined,
+    fin: j.error === "demande_en_cours" || j.error === "pause_appareil" ? int(j.fin) : undefined,
   });
 }
 
@@ -149,6 +150,17 @@ function ceremonie(o: Obj): Ceremonie {
 /** Rien de la sortie PRF ne part : credential nettoyé ici aussi (webauthn.ts l'a déjà fait). */
 const cred = (c: Obj) => sansSortiePrf(c);
 const opt = (b: Bytes | null) => (b === null ? "" : b64u(b));
+const appareil = (a: SignatureAppareil) => ({ cle: b64u(a.cle), sig: b64u(a.sig) });
+
+/**
+ * Nouvel appareil (D42-119, 202) : la session attend l'accord de l'appareil connu, ou `fin`
+ * (secondes Unix, minuit UTC) ; `jeton` : pour device/wait, gardé en mémoire seulement.
+ */
+export type Attente = { attente: true; jeton: string; fin: number };
+function attente(o: Obj, jt: string | null): Attente | null {
+  if (o.attente !== true) return null;
+  return { attente: true, jeton: jt ?? jeton(o, "jeton"), fin: entier(o, "fin") };
+}
 
 export async function inscriptionDebut(n: Net, p: Preuve): Promise<Ceremonie> {
   return ceremonie(await appel(n, "POST", "signup/begin", { body: champsPreuve(p) }));
@@ -171,6 +183,8 @@ export type FinInscription = {
   etiquette: Bytes | null;
   /** Libellé de la passkey chiffré (64 octets) ou null. */
   credEtiquette: Bytes | null;
+  /** Clé de l'appareil et signature de l'étape (D42-119). */
+  appareil: SignatureAppareil;
 };
 
 export async function inscriptionFin(n: Net, b: FinInscription): Promise<{ session: string; h: Bytes }> {
@@ -188,6 +202,7 @@ export async function inscriptionFin(n: Net, b: FinInscription): Promise<{ sessi
       persistante: b.persistante,
       etiquette: opt(b.etiquette),
       cred_etiquette: opt(b.credEtiquette),
+      appareil: appareil(b.appareil),
     },
   });
   return { session: jeton(o, "session"), h: octets(o, "h", 16) };
@@ -213,8 +228,12 @@ export type Ouverture = { session: string; h: Bytes; credId: Bytes; enveloppes: 
  * Fin de connexion, avec la preuve anti-robot (décision du 26 novembre) : elle part ici, APRÈS
  * le geste, jamais avec connexion/debut, chargée avant le geste.
  */
-export async function connexionFin(n: Net, b: { etape: string; credential: Obj; persistante: boolean; etiquette: Bytes | null }, p: Preuve): Promise<Ouverture> {
-  const o = await appel(n, "POST", "signin/finish", { body: { etape: b.etape, credential: cred(b.credential), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p) } });
+export async function connexionFin(n: Net, b: { etape: string; credential: Obj; persistante: boolean; etiquette: Bytes | null; appareil: SignatureAppareil }, p: Preuve): Promise<Ouverture | Attente> {
+  const o = await appel(n, "POST", "signin/finish", { body: { etape: b.etape, credential: cred(b.credential), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p), appareil: appareil(b.appareil) } });
+  return attente(o, null) ?? ouverture(o);
+}
+
+function ouverture(o: Obj): Ouverture {
   const id = octets(o, "cred_id");
   if (id.length < 1 || id.length > 1023) throw invalide();
   return {
@@ -232,8 +251,12 @@ export async function connexionFin(n: Net, b: { etape: string; credential: Obj; 
 /** Par la clé de récupération : A_r seulement (jamais R ni KEK_r) ; session récente, marquée « par la clé ». */
 export type OuvertureRecup = { session: string; h: Bytes; envR: Bytes; blobProfil: Bytes; genProfil: number; blobPrive: Bytes; genPrive: number };
 
-export async function recup(n: Net, b: { aR: Bytes; persistante: boolean; etiquette: Bytes | null }, p: Preuve): Promise<OuvertureRecup> {
-  const o = await appel(n, "POST", "recovery", { body: { a_r: b64u(b.aR), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p) } });
+export async function recup(n: Net, b: { aR: Bytes; persistante: boolean; etiquette: Bytes | null; appareil: SignatureAppareil }, p: Preuve): Promise<OuvertureRecup | Attente> {
+  const o = await appel(n, "POST", "recovery", { body: { a_r: b64u(b.aR), persistante: b.persistante, etiquette: opt(b.etiquette), ...champsPreuve(p), appareil: appareil(b.appareil) } });
+  return attente(o, null) ?? ouvertureRecup(o);
+}
+
+function ouvertureRecup(o: Obj): OuvertureRecup {
   return {
     session: jeton(o, "session"),
     h: octets(o, "h", 16),
@@ -243,6 +266,22 @@ export async function recup(n: Net, b: { aR: Bytes; persistante: boolean; etique
     blobPrive: octets(o, "blob_prive"),
     genPrive: entier(o, "gen_prive"),
   };
+}
+
+/**
+ * device/wait (D42-119) : encore en attente (même jeton), ou la connexion ouverte (forme de
+ * connexion/fin ou de recup, selon `sorte`) ; refusée : CompteError `appareil_refuse`.
+ */
+export async function attendre(n: Net, jt: string, sorte: "passkey"): Promise<Ouverture | Attente>;
+export async function attendre(n: Net, jt: string, sorte: "cle"): Promise<OuvertureRecup | Attente>;
+export async function attendre(n: Net, jt: string, sorte: "passkey" | "cle"): Promise<Ouverture | OuvertureRecup | Attente> {
+  const o = await appel(n, "POST", "device/wait", { body: { jeton: jt } });
+  return attente(o, jt) ?? (sorte === "passkey" ? ouverture(o) : ouvertureRecup(o));
+}
+
+/** device/answer (D42-119) : accepter (session récente) ou refuser la demande d'un nouvel appareil. */
+export async function repondre(n: Net, session: string, accepter: boolean): Promise<void> {
+  await appel(n, "POST", "device/answer", { session, body: { accepter } });
 }
 
 // --- Réauthentification, passkeys, clé de récupération (session) ------------------------------
@@ -337,12 +376,8 @@ export type EtatServeur = {
    * ignorés).
    */
   offre: 0 | 1 | 2;
-  /**
-   * Fin de l'attente après un usage de la clé de récupération (secondes Unix, minuit UTC ; 0 :
-   * aucune) : retirer une passkey, changer de clé, supprimer le compte attendent jusque-là, sauf
-   * avec une passkey d'avant (décision du propriétaire du 20 décembre 2026).
-   */
-  recupFin: number;
+  /** Demande d'un nouvel appareil en attente (D42-119) : par passkey ou par la clé ; fin, secondes Unix. */
+  demande: { sorte: "passkey" | "cle"; fin: number } | null;
 };
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -362,8 +397,14 @@ export async function etat(n: Net, session: string): Promise<EtatServeur> {
     limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
     salonsActifs: entier(o, "salons_actifs"),
     offre: offreDe(o),
-    recupFin: o.recup_fin === undefined ? 0 : entier(o, "recup_fin"),
+    demande: demandeDe(o.demande),
   };
+}
+
+function demandeDe(d: unknown): EtatServeur["demande"] {
+  if (d === undefined || d === null) return null;
+  if (typeof d !== "object" || ((d as Obj).sorte !== "passkey" && (d as Obj).sorte !== "cle")) throw invalide();
+  return { sorte: (d as Obj).sorte as "passkey" | "cle", fin: entier(d as Obj, "fin") };
 }
 
 function offreDe(o: Obj): 0 | 1 | 2 {

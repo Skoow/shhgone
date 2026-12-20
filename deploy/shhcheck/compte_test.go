@@ -43,6 +43,7 @@ type etatCompte struct {
 	HHex       string `json:"h_hex"` // les 16 octets de h, cherchés par le script dans les fichiers
 	CredID     string `json:"cred_id"`
 	Cle        string `json:"cle"` // clé privée ES256 de la passkey de test (PKCS #8), hors du serveur
+	App        string `json:"app"` // clé privée de l'appareil de test (PKCS #8), hors du serveur
 	Env        string `json:"env"`
 	AR         string `json:"a_r"`
 	ProfilHash string `json:"blob_profil_sha256"`
@@ -241,8 +242,12 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 		Session string `json:"session"`
 		H       string `json:"h"`
 	}
+	ka, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	dera, _ := x509.MarshalPKCS8PrivateKey(ka)
+	app := b64u.EncodeToString(dera)
 	if st := appel(t, url, "/api/account/signup/finish", map[string]any{"etape": d.Etape, "credential": reponse,
-		"p_canon": comptePseudo, "pseudo": comptePseudo, "env": env, "v_r": b64u.EncodeToString(vr[:]), "env_r": b64u.EncodeToString(alea(60)),
+		"appareil": appareil(t, app, etapeOctets(t, d.Etape)),
+		"p_canon":  comptePseudo, "pseudo": comptePseudo, "env": env, "v_r": b64u.EncodeToString(vr[:]), "env_r": b64u.EncodeToString(alea(60)),
 		"blob_profil": profil, "blob_prive": coffre("SHH-ACCT1"), "persistante": false, "etiquette": "",
 		"cred_etiquette": ""}, &f); st != http.StatusCreated {
 		t.Fatalf("inscription/fin : %d", st)
@@ -254,12 +259,41 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 	der, _ := x509.MarshalPKCS8PrivateKey(k)
 	raw, _ := b64u.DecodeString(profil)
 	s := sha256.Sum256(raw)
-	e := etatCompte{H: f.H, HHex: hex.EncodeToString(hb), CredID: b64u.EncodeToString(cred), Cle: b64u.EncodeToString(der),
+	e := etatCompte{H: f.H, HHex: hex.EncodeToString(hb), CredID: b64u.EncodeToString(cred), Cle: b64u.EncodeToString(der), App: app,
 		Env: env, AR: b64u.EncodeToString(aR), ProfilHash: hex.EncodeToString(s[:])}
 	j, _ := json.Marshal(e)
 	if err := os.WriteFile(fichier, j, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// appareil : clé publique de l'appareil et signature du défi (l'étape, ou SHA-256 de la preuve
+// ALTCHA pour recup), comme le site (D42-119).
+func appareil(t *testing.T, der string, defi []byte) map[string]string {
+	b, _ := b64u.DecodeString(der)
+	k, err := x509.ParsePKCS8PrivateKey(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := k.(*ecdsa.PrivateKey)
+	d := sha256.Sum256(append([]byte("shhdrop/v3/compte/appareil\x00"), defi...))
+	r, s, err := ecdsa.Sign(rand.Reader, p, d[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	pub, _ := p.PublicKey.Bytes()
+	return map[string]string{"cle": b64u.EncodeToString(pub), "sig": b64u.EncodeToString(sig)}
+}
+
+func etapeOctets(t *testing.T, etape string) []byte {
+	b, err := b64u.DecodeString(etape)
+	if err != nil || len(b) != 32 {
+		t.Fatal("étape illisible")
+	}
+	return b
 }
 
 func lireEtat(t *testing.T, fichier string) etatCompte {
@@ -316,7 +350,8 @@ func seConnecter(t *testing.T, url, origine string, e etatCompte) string {
 	// Preuve anti-robot exigée par la connexion (décision du 26 novembre), après le geste.
 	preuve, shownAt := preuveAltcha(t, url)
 	if st := appel(t, url, "/api/account/signin/finish", map[string]any{"etape": d.Etape, "credential": reponse,
-		"persistante": false, "etiquette": "", "altcha": preuve, "hp": "", "shown_at": shownAt}, &o); st != http.StatusOK || len(o.Session) != 43 {
+		"persistante": false, "etiquette": "", "altcha": preuve, "hp": "", "shown_at": shownAt,
+		"appareil": appareil(t, e.App, etapeOctets(t, d.Etape))}, &o); st != http.StatusOK || len(o.Session) != 43 {
 		t.Fatalf("connexion/fin : %d, session de %d caractères", st, len(o.Session))
 	}
 	raw, _ := b64u.DecodeString(o.BlobProfil)
@@ -335,9 +370,14 @@ func recuperer(t *testing.T, url string, e etatCompte) {
 	}
 	preuveR, shownAtR := preuveAltcha(t, url) // recup : preuve anti-robot exigée aussi
 	if st := appel(t, url, "/api/account/recovery", map[string]any{"a_r": e.AR, "persistante": false, "etiquette": "",
-		"altcha": preuveR, "hp": "", "shown_at": shownAtR}, &r); st != http.StatusOK || r.H != e.H {
+		"altcha": preuveR, "hp": "", "shown_at": shownAtR, "appareil": appareil(t, e.App, defiRecup(preuveR))}, &r); st != http.StatusOK || r.H != e.H {
 		t.Fatalf("recup : %d", st)
 	}
+}
+
+func defiRecup(altcha string) []byte {
+	d := sha256.Sum256([]byte(altcha))
+	return d[:]
 }
 
 // compteurSignatures : rang ajouté à l'heure dans le compteur de signatures des passkeys d'essai

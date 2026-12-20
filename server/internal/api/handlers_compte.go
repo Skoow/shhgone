@@ -39,6 +39,8 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/account/signin/begin", a.connexionDebut)
 	mux.HandleFunc("POST /api/account/signin/finish", a.connexionFin)
 	mux.HandleFunc("POST /api/account/recovery", a.recup)
+	mux.HandleFunc("POST /api/account/device/wait", a.attendre)
+	mux.HandleFunc("POST /api/account/device/answer", a.repondre)
 	// Passkeys du compte, réauthentification, nouvelle clé de récupération.
 	mux.HandleFunc("POST /api/account/reauth/begin", a.reauthDebut)
 	mux.HandleFunc("POST /api/account/reauth/finish", a.reauthFin)
@@ -74,14 +76,31 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 func failCompte(w http.ResponseWriter, err error) {
 	var lim compte.ErrLimit
 	var cl compte.ErrConflit
-	var at compte.ErrAttenteRecup
+	var at compte.ErrEnAttente
+	var dc compte.ErrDemandeEnCours
+	var pa compte.ErrPauseAppareil
+	type finJSON struct {
+		Error string `json:"error"`
+		Fin   int64  `json:"fin"`
+	}
 	switch {
 	case errors.As(err, &at):
-		// Action sensible pendant l'attente qui suit une récupération : possible à partir de fin.
-		writeJSON(w, http.StatusForbidden, struct {
-			Error string `json:"error"`
-			Fin   int64  `json:"fin"`
-		}{"attente_recup", at.Fin})
+		// Nouvel appareil (D42-119) : aucune session, demande en attente ; pas une erreur.
+		var jeton string
+		if at.Jeton != ([32]byte{}) {
+			jeton = b64.EncodeToString(at.Jeton[:])
+		}
+		writeJSON(w, http.StatusAccepted, struct {
+			Attente bool   `json:"attente"`
+			Jeton   string `json:"jeton,omitempty"`
+			Fin     int64  `json:"fin"`
+		}{true, jeton, at.Fin})
+	case errors.As(err, &dc):
+		writeJSON(w, http.StatusConflict, finJSON{"demande_en_cours", dc.Fin})
+	case errors.As(err, &pa):
+		writeJSON(w, http.StatusForbidden, finJSON{"pause_appareil", pa.Fin})
+	case errors.Is(err, compte.ErrAppareilRefuse):
+		writeErr(w, http.StatusForbidden, "appareil_refuse")
 	case errors.As(err, &lim):
 		writeLimit(w, lim.Retry)
 	case errors.As(err, &cl):
@@ -263,12 +282,13 @@ func options(pers *bool, etiq *string) (compte.OptionsSession, error) {
 // ralentit les essais en série en plus des 10 essais par heure.
 func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		AR          string  `json:"a_r"`
-		Persistante *bool   `json:"persistante"`
-		Etiquette   *string `json:"etiquette"`
-		Altcha      string  `json:"altcha"`
-		HP          string  `json:"hp"`
-		ShownAt     string  `json:"shown_at"`
+		AR          string        `json:"a_r"`
+		Persistante *bool         `json:"persistante"`
+		Etiquette   *string       `json:"etiquette"`
+		Altcha      string        `json:"altcha"`
+		HP          string        `json:"hp"`
+		ShownAt     string        `json:"shown_at"`
+		Appareil    *appareilJSON `json:"appareil"`
 	}
 	if err := lire(w, r, &b, maxJSON); err != nil {
 		failCompte(w, err)
@@ -277,7 +297,8 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 	aR, err := b32(b.AR)
 	b.AR = ""
 	o, err2 := options(b.Persistante, b.Etiquette)
-	if err != nil || err2 != nil {
+	app, err3 := b.Appareil.lire()
+	if err != nil || err2 != nil || err3 != nil {
 		clear(aR[:])
 		failCompte(w, errBadRequest)
 		return
@@ -288,7 +309,7 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
-	ov, err := a.c.Recup(ip, aR, o)
+	ov, err := a.c.Recup(ip, aR, o, app, compte.DefiRecup(b.Altcha))
 	clear(aR[:])
 	if errors.Is(err, compte.ErrIdentifiants) {
 		a.cap.RecordCreate(ip)
@@ -297,16 +318,7 @@ func (a compteAPI) recup(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		Session    string `json:"session"`
-		H          string `json:"h"`
-		EnvR       string `json:"env_r"`
-		BlobProfil string `json:"blob_profil"`
-		GenProfil  uint64 `json:"gen_profil"`
-		BlobPrive  string `json:"blob_prive"`
-		GenPrive   uint64 `json:"gen_prive"`
-	}{b64.EncodeToString(ov.Jeton[:]), b64.EncodeToString(ov.H[:]), b64.EncodeToString(ov.EnvR),
-		b64.EncodeToString(ov.BlobProfil), ov.GenProfil, b64.EncodeToString(ov.BlobPrive), ov.GenPrive})
+	ecrireOuverture(w, ov)
 }
 
 type sessionJSON struct {
@@ -634,11 +646,10 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		// personne la connaît déjà ; rien d'écrit). D42-87 : plus de compteurs de nouveaux salons
 		// du jour ni du mois (salons_jour, salons_mois, salons_mois_max, recharge retirés).
 		Offre int `json:"offre"`
-		// Fin (secondes Unix, minuit UTC) de l'attente après une ouverture par la clé de
-		// récupération, 0 sans attente (décision du propriétaire du 20 décembre).
-		RecupFin int64 `json:"recup_fin"`
+		// D42-119 : demande d'un nouvel appareil, à accepter ou refuser (null : aucune).
+		Demande *demandeJSON `json:"demande"`
 	}{b64.EncodeToString(et.H[:]), et.CreeLe,
-		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Limites.Offre, et.RecupFin})
+		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Limites.Offre, demandeDe(et.Demande)})
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :
@@ -675,6 +686,15 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 	for _, v := range x.Passkeys {
 		ps = append(ps, passkey{v.Ajoutee, v.BE, v.PRF, b64.EncodeToString(v.ClePub)})
 	}
+	type connu struct {
+		Ajoute string `json:"ajoute"`
+		Refuse bool   `json:"refuse"`
+		ClePub string `json:"cle_pub"`
+	}
+	as := make([]connu, 0, len(x.Appareils))
+	for _, v := range x.Appareils {
+		as = append(as, connu{v.Ajoute, v.Refuse, b64.EncodeToString(v.ClePub)})
+	}
 	type entree struct {
 		Niveau      string `json:"niveau"`
 		Pseudo      string `json:"pseudo,omitempty"`
@@ -693,8 +713,9 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		SalonsActifs int        `json:"salons_actifs"`
 		Sessions     []appareil `json:"sessions"`
 		Passkeys     []passkey  `json:"passkeys"`
+		Appareils    []connu    `json:"appareils"`
 		Annuaire     *entree    `json:"annuaire,omitempty"`
-	}{x.CreeLe, x.VuMois, x.SalonsActifs, ss, ps, an})
+	}{x.CreeLe, x.VuMois, x.SalonsActifs, ss, ps, as, an})
 }
 
 // supprimer : {} → { salons_fermes } (session récente ; plus d'attente).

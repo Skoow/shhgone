@@ -38,13 +38,15 @@ describe("refus 429 du compte", () => {
   });
 });
 
-// Décision du propriétaire du 20 décembre 2026 : après la clé de récupération, le refus dit le jour.
-describe("attente après la clé de récupération", () => {
-  it("le jour de fin, FR et EN ; sans jour : 2 à 3 jours", () => {
-    const fin = Date.UTC(2026, 11, 23) / 1000;
-    expect(erreur(new CompteError(403, "attente_recup", { fin }), "parametres").texte).toBe("Possible à partir du 23\u00a0déc.\u202f: par sécurité, la clé de récupération a servi récemment.");
-    expect(erreur(new CompteError(403, "attente_recup"), "parametres").texte).toMatch(/2\u202fà\u202f3\u202fjours/u);
+// D42-119 : nouvel appareil refusé, autre demande en cours, pause après un refus (avec sa fin).
+describe("nouvel appareil", () => {
+  it("refusé, demande en cours, pause datée ou non, FR et EN", () => {
+    expect(erreur(new CompteError(403, "appareil_refuse"), "connexion").texte).toBe("Connexion refusée par l'appareil habituel du compte.");
+    expect(erreur(new CompteError(409, "demande_en_cours"), "cle").texte).toBe("Un autre appareil attend déjà l'accord de ce compte.");
+    const fin = Date.UTC(2026, 11, 22) / 1000;
+    expect(erreur(new CompteError(403, "pause_appareil", { fin }), "cle").texte).toMatch(/^Jusqu'au 22\sdéc\. à \d{1,2}\sh\s\d\d, ce compte n'accepte aucun nouvel appareil\.$/u);
+    expect(erreur(new CompteError(403, "pause_appareil"), "cle").texte).toBe("Ce compte n'accepte pas de nouvel appareil pour l'instant. Réessayez dans 2\u202fà\u202f3\u202fjours.");
     setLang("en");
-    expect(erreur(new CompteError(403, "attente_recup", { fin }), "parametres").texte).toBe("Possible from Dec 23: for security, the recovery key was used recently.");
+    expect(erreur(new CompteError(403, "appareil_refuse"), "connexion").texte).toBe("Sign-in refused by the account's usual device.");
   });
 });

@@ -39,16 +39,11 @@ func TestEtatCompte(t *testing.T) {
 	}
 }
 
-// L'état ne porte plus rien du compte par e-mail. Seule exception : Etat.RecupFin, l'attente de
-// 48 h qui suit une ouverture par la clé de récupération (décision du propriétaire du 20 décembre ;
-// pas l'attente de 7 jours avant la récupération, retirée le 22 novembre).
+// L'état ne porte plus rien du compte par e-mail.
 func TestEtatSansTOTPNiAttente(t *testing.T) {
 	for _, ty := range []reflect.Type{reflect.TypeFor[Etat](), reflect.TypeFor[Export]()} {
 		for i := range ty.NumField() {
 			n := strings.ToLower(ty.Field(i).Name)
-			if ty == reflect.TypeFor[Etat]() && n == "recupfin" {
-				continue
-			}
 			for _, mot := range []string{"totp", "recup", "retrait", "email", "adresse", "attente", "mdp"} {
 				if strings.Contains(n, mot) {
 					t.Errorf("%s.%s", ty.Name(), ty.Field(i).Name)

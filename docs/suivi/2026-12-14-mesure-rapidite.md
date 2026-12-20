@@ -692,3 +692,17 @@ suppression d'un compte ou un changement de pseudo. `BenchmarkSupprimer` (2 000 
 donnés, 3 000 tours, 3 mesures) : avant 0,59 à 0,63 ms (20 KeyPackages réinsérés) ; après 0,51 à 0,53 ms (19
 empreintes lues, 1 KeyPackage réinséré, 19 empreintes réécrites). `CleParBoite` : un `INSERT` de 32 octets de plus
 dans la transaction qui efface le KeyPackage donné ; pas de banc à part (route à jeton de demande).
+
+## 31. Appareil connu (D42-119, 20 décembre)
+
+`go test ./internal/compte/ -run '^$' -bench 'VerifierAppareil|RecupAppareilConnu|AttendreDemande' -benchmem -count 3`,
+conteneur de développement. Bancs neufs :
+
+| Banc | Mesure |
+|---|---|
+| `BenchmarkVerifierAppareil` (signature ECDSA P-256 vérifiée, ajoutée à inscription/fin, connexion/fin et recup) | 65 à 66 µs, 30 allocations |
+| `BenchmarkRecupAppareilConnu` (recup depuis un appareil connu ; signature du banc et mise à jour de `v_r` comprises) | 0,72 à 0,74 ms, 264 allocations |
+| `BenchmarkAttendreDemande` (`POST device/wait`, demande en attente ; appelée toutes les 5 s par le nouvel appareil) | 27 µs, 71 allocations |
+
+Le coût ajouté aux trois routes est la vérification de la signature (≈ 66 µs), à côté de la vérification de la
+passkey et de la preuve anti-robot déjà faites ; `device/answer` est un geste rare (une écriture). Rien à corriger.

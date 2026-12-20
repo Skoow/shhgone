@@ -53,7 +53,7 @@ func TestInscriptionMemeDelaiTelephoneEtOrdinateur(t *testing.T) {
 			t.Fatalf("essai %d : %v, attendu un délai de %v", i+1, err, minuit)
 		}
 	}
-	_, _, err = s.InscriptionFin(ip, jeton, nouveauCompteTest("lea"), FinInscription{}, OptionsSession{})
+	_, _, err = s.InscriptionFin(ip, jeton, nouveauCompteTest("lea"), FinInscription{}, OptionsSession{}, nouvelAppareil().signer(jeton))
 	var lim ErrLimit
 	if !errors.As(err, &lim) || lim.Retry != minuit {
 		t.Fatalf("11e création : %v, attendu un délai de %v", err, minuit)

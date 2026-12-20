@@ -2,6 +2,8 @@ package api
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -9,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"go/ast"
+	"net/http/httptest"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -102,6 +105,35 @@ func (e envCompte) preuve(t *testing.T, remote string, m map[string]any) map[str
 	t.Helper()
 	alt, shown := e.captchaFor(t, remote)
 	m["altcha"], m["hp"], m["shown_at"] = alt, "", shown
+	if _, ok := m["appareil"]; !ok {
+		appareil(appTest, m)
+	}
+	return m
+}
+
+// appTest : la clé d'appareil des tests (un seul appareil, connu de chaque compte dès son
+// inscription) ; un test d'un nouvel appareil tire la sienne.
+var appTest, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+
+// appareil : m complété de la signature du défi par k, comme le site : l'étape (inscription/fin,
+// connexion/fin) ou SHA-256 de la preuve ALTCHA (recup) ; m inchangé sans l'un ni l'autre.
+func appareil(k *ecdsa.PrivateKey, m map[string]any) map[string]any {
+	var defi [32]byte
+	if s, ok := m["etape"].(string); ok {
+		b, _ := enc.DecodeString(s)
+		copy(defi[:], b)
+	} else if alt, ok := m["altcha"].(string); ok && m["a_r"] != nil {
+		defi = compte.DefiRecup(alt)
+	} else {
+		return m
+	}
+	pub, _ := k.PublicKey.Bytes()
+	d := sha256.Sum256(append([]byte("shhdrop/v3/compte/appareil\x00"), defi[:]...))
+	r, s, _ := ecdsa.Sign(rand.Reader, k, d[:])
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	m["appareil"] = map[string]string{"cle": enc.EncodeToString(pub), "sig": enc.EncodeToString(sig)}
 	return m
 }
 
@@ -109,10 +141,10 @@ func (e envCompte) preuve(t *testing.T, remote string, m map[string]any) map[str
 // ouvre jamais) ; aR : A_r tiré pour ce compte.
 func corpsFin(etape string, cred []byte, pseudo string, aR []byte) map[string]any {
 	vr := sha256.Sum256(aR)
-	return map[string]any{"etape": etape, "credential": json.RawMessage(cred), "p_canon": pseudo, "pseudo": pseudo,
+	return appareil(appTest, map[string]any{"etape": etape, "credential": json.RawMessage(cred), "p_canon": pseudo, "pseudo": pseudo,
 		"env": enc.EncodeToString(rnd(60)), "v_r": enc.EncodeToString(vr[:]), "env_r": enc.EncodeToString(rnd(60)),
 		"blob_profil": coffreB64("SHH-PROF1", 1), "blob_prive": coffreB64("SHH-ACCT1", 1), "persistante": false,
-		"etiquette": "", "cred_etiquette": enc.EncodeToString(rnd(64))}
+		"etiquette": "", "cred_etiquette": enc.EncodeToString(rnd(64))})
 }
 
 // inscrire : parcours complet par HTTP (ALTCHA, inscription/debut, pseudo/verifier, passkey de
@@ -211,6 +243,7 @@ var routesCompte = [][2]string{
 	{"GET", "/api/account/vault/profile"}, {"PUT", "/api/account/vault/profile"}, {"GET", "/api/account/vault/private"},
 	{"PUT", "/api/account/vault/private"}, {"POST", "/api/account/username/check"}, {"POST", "/api/account/username"}, {"POST", "/api/account/username/available"},
 	{"GET", "/api/account"}, {"GET", "/api/account/export"}, {"POST", "/api/account/delete"},
+	{"POST", "/api/account/device/wait"}, {"POST", "/api/account/device/answer"},
 	{"GET", "/api/account/rooms"}, {"POST", "/api/account/rooms/destroy"},
 }
 
@@ -424,7 +457,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w := e.do(req{method: "GET", path: "/api/account", hdr: S})
 	expect(t, w, 200, "")
 	et := jsonOf(t, w)
-	if cles(et) != "cree_le,h,limites,offre,recup_fin,salons_actifs" || et["offre"] != 0.0 || et["recup_fin"] != 0.0 ||
+	if cles(et) != "cree_le,demande,h,limites,offre,salons_actifs" || et["offre"] != 0.0 || et["demande"] != nil ||
 		et["h"] != a.h ||
 		fmt.Sprint(et["limites"]) != "map[heures:24 places:20 salons:1]" { // 20 places (D42-102)
 		t.Fatal(w.Body.String())
@@ -432,7 +465,8 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w = e.do(req{method: "GET", path: "/api/account/export", hdr: S})
 	expect(t, w, 200, "")
 	x := jsonOf(t, w)
-	if cles(x) != "cree_le,passkeys,salons_actifs,sessions,vu_mois" ||
+	if cles(x) != "appareils,cree_le,passkeys,salons_actifs,sessions,vu_mois" ||
+		!strings.Contains(w.Body.String(), `"refuse":false,"cle_pub":"`) ||
 		strings.Contains(w.Body.String(), "lea") || !strings.Contains(w.Body.String(), `"par_recup":false`) ||
 		!strings.Contains(w.Body.String(), `"be":true,"prf":true,"cle_pub":"`) {
 		t.Fatal(w.Body.String())
@@ -440,16 +474,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	// Suppression : session récente (5 min), sans attente.
 	e.clk.Add(6 * time.Minute)
 	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 403, `{"error":"recent"}`)
-	// Par la clé de récupération : refusée pendant l'attente (48 à 72 h, décision du propriétaire
-	// du 20 décembre), dite par l'état du compte ; permise par une passkey d'avant.
 	S = sess(e.recup(t, ip, a))
-	fin := (e.clk.Now().Unix()/86400 + 3) * 86400
-	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 403, fmt.Sprintf(`{"error":"attente_recup","fin":%d}`, fin))
-	if et := jsonOf(t, e.do(req{method: "GET", path: "/api/account", hdr: S})); et["recup_fin"] != float64(fin) {
-		t.Fatal(et)
-	}
-	// La passkey d'avant la récupération n'attend pas.
-	S = sess(e.connecter(t, ip, a)["session"].(string))
 	expect(t, e.do(req{method: "POST", path: "/api/account/delete", hdr: S, body: []byte(`{}`)}), 200, `{"salons_fermes":0}`)
 	expect(t, e.do(req{method: "GET", path: "/api/account", hdr: S}), 401, `{"error":"session"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
@@ -532,4 +557,78 @@ func TestPseudoCanonRecalculeHTTP(t *testing.T) {
 		body: []byte(`{"p_canon":"bobl","pseudo":"b0b1"}`)}), 200, `{}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", remote: remote,
 		body: []byte(`{"p_canon":"bobl","pseudo":"bob1"}`)}), 200, `{"libre":false}`)
+}
+
+// Appareil connu par HTTP (D42-119) : un nouvel appareil attend (202), l'appareil connu voit la
+// demande et l'accepte (session récente) ; le nouveau entre par device/wait. Un refus bloque
+// l'appareil et met en pause les demandes.
+func TestAppareilHTTP(t *testing.T) {
+	e := newEnvCompte(t)
+	const ip = "203.0.113.150:1"
+	a := e.inscrire(t, ip, "lea")
+	S := sess(a.session)
+	b, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	demander := func(k *ecdsa.PrivateKey) *httptest.ResponseRecorder {
+		m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false, "etiquette": ""})
+		delete(m, "appareil")
+		return e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(appareil(k, m))})
+	}
+	w := demander(b)
+	expect(t, w, 202, "")
+	d := jsonOf(t, w)
+	jeton, _ := d["jeton"].(string)
+	if cles(d) != "attente,fin,jeton" || d["attente"] != true || len(jeton) != 43 {
+		t.Fatal(w.Body.String())
+	}
+	attendre := func() *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/account/device/wait", body: mustJSON(map[string]string{"jeton": jeton})})
+	}
+	w = attendre()
+	expect(t, w, 202, "")
+	if cles(jsonOf(t, w)) != "attente,fin" {
+		t.Fatal(w.Body.String())
+	}
+	// L'appareil connu reste connecté et voit la demande.
+	w = e.do(req{method: "GET", path: "/api/account", hdr: S})
+	expect(t, w, 200, "")
+	if fmt.Sprint(jsonOf(t, w)["demande"]) != fmt.Sprintf("map[fin:%v sorte:cle]", d["fin"]) {
+		t.Fatal(w.Body.String())
+	}
+	// Un autre nouvel appareil : une demande à la fois.
+	c, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	expect(t, demander(c), 409, "")
+	for _, x := range []string{`{}`, `{"accepter":null}`} {
+		expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(x)}), 400, badRequest)
+	}
+	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", body: []byte(`{"accepter":true}`)}), 401, `{"error":"session"}`)
+	e.clk.Add(6 * time.Minute)
+	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 403, `{"error":"recent"}`)
+	S = sess(e.recup(t, ip, a))
+	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 200, `{}`)
+	w = attendre()
+	expect(t, w, 200, "")
+	if cles(jsonOf(t, w)) != "blob_prive,blob_profil,env_r,gen_prive,gen_profil,h,session" {
+		t.Fatal(w.Body.String())
+	}
+	expect(t, attendre(), 403, `{"error":"appareil_refuse"}`) // jeton déjà servi
+	// b est connu : il entre aussitôt. c demande, a refuse : c bloqué, pause des demandes.
+	S = sess(e.recup(t, ip, a))
+	if w := demander(b); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	S = sess(e.recup(t, ip, a))
+	expect(t, demander(c), 202, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":false}`)}), 200, `{}`)
+	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":false}`)}), 404, `{"error":"not_found"}`)
+	expect(t, demander(c), 403, `{"error":"appareil_refuse"}`)
+	d2, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	w = demander(d2)
+	expect(t, w, 403, "")
+	if jsonOf(t, w)["error"] != "pause_appareil" {
+		t.Fatal(w.Body.String())
+	}
+	// Signature fausse : 400.
+	m := e.preuve(t, ip, map[string]any{"a_r": a.aR, "persistante": false, "etiquette": ""})
+	m["appareil"].(map[string]string)["sig"] = enc.EncodeToString(rnd(64))
+	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(m)}), 400, badRequest)
 }

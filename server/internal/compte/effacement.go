@@ -26,9 +26,6 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 	if !c.Recente {
 		return 0, ErrRecent
 	}
-	if err := s.horsAttente(c); err != nil {
-		return 0, err
-	}
 	var x int
 	if err := s.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, c.H[:]).Scan(&x); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -126,6 +123,9 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			return err
 		}
 		if _, err = tx.Exec(`DELETE FROM pseudos_liberes WHERE fin_jour<=?`, jourDe(now)); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(`DELETE FROM demandes_appareil WHERE fin_jour<=?`, now.Unix()-DemandeOubliJours*jourS); err != nil {
 			return err
 		}
 		return s.noter(hs)

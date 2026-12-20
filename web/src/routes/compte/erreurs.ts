@@ -3,7 +3,7 @@
 // devient le message exact, rattaché à son champ quand il en a un. Rien d'autre que des textes
 // fixes et des nombres : jamais le pseudo, la clé ni la réponse brute du serveur.
 // Annulation de la feuille de passkey (« annule ») : AUCUN message (conception §3).
-import { formatClock, formatDay, formatDuration } from "../../i18n/format";
+import { formatClock, formatDayTime, formatDuration } from "../../i18n/format";
 import { getLang, t } from "../../i18n/i18n.svelte";
 import { texteBandeau } from "../../maintenance/etat.svelte";
 import { texteDebit } from "../../ui/debit-texte";
@@ -93,9 +93,13 @@ export function erreur(e: unknown, moment: Moment, saisie?: string): Erreur {
     case "recent":
     case "sans_passkey":
       return { texte: t("account.reauth.needed") };
-    case "attente_recup": {
+    // Nouvel appareil (D42-119) : refusé par l'appareil habituel, une autre demande en cours, ou pause après un refus.
+    case "appareil_refuse":
+    case "demande_en_cours":
+      return { texte: t(code === "appareil_refuse" ? "account.err.appareil_refuse" : "account.err.demande_en_cours") };
+    case "pause_appareil": {
       const fin = (e as { fin?: number }).fin;
-      return { texte: fin ? t("account.err.attente", { date: formatDay(fin * 1000, getLang()) }) : t("account.recovered.attente") };
+      return { texte: fin ? t("account.err.pause_appareil", { date: formatDayTime(fin * 1000, getLang()) }) : t("account.err.pause_appareil.court") };
     }
     case "derniere":
       return { texte: t("account.passkeys.last") };

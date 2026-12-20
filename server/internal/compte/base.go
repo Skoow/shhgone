@@ -52,6 +52,13 @@ import (
 // personne ou après 13 mois sans usage ; pas par un bannissement, D42-61), pris par personne,
 // pas même son ancien titulaire, avant fin_jour (30 jours) ; effacée ensuite (Effacer). Ni h ni
 // autre lien vers le compte.
+// appareils (schéma 15, D42-119, conception du compte par passkey §3.7) : clés publiques
+// d'appareil (ECDSA P-256, 65) d'un compte, par leur empreinte e ; refuse 0 : appareil connu
+// (AppareilsMax), 1 : refusé (RefusesMax) ; mois d'ajout. Rien qui décrive l'appareil.
+// demandes_appareil (schéma 15) : la demande d'un nouvel appareil, une par compte : sa clé ;
+// t_v (SHA-256 du jeton d'attente) ; sorte (0 passkey, 1 clé de récupération) ; cred_id de la
+// passkey (sorte 0) ; options de la session à ouvrir ; fin_jour (entrée sans réponse) ; accepte.
+// comptes.refus_fin (schéma 15) : pas de nouvelle demande avant ce jour (0 : aucun refus récent).
 // bannis_passkeys : SHA-256 de l'identifiant de chaque passkey du compte banni (cred_e, 32),
 // refusée ensuite à l'inscription et à l'ajout, avec sa clé publique COSE, son algorithme et son
 // drapeau BE (D42-61) : seule une signature vérifiée de cette passkey reçoit « banni » à la
@@ -73,7 +80,7 @@ CREATE TABLE IF NOT EXISTS comptes(
   ` + colonnePExact + `,
   ` + colonnePseudoJour2 + `,
   ` + colonnePseudoJour3 + `,
-  ` + colonneRecupFin + `) WITHOUT ROWID;
+  ` + colonneRefusFin + `) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS comptes_p_empreinte ON comptes(p_empreinte);
 CREATE UNIQUE INDEX IF NOT EXISTS comptes_v_r ON comptes(v_r);
 CREATE TABLE IF NOT EXISTS passkeys(
@@ -84,8 +91,7 @@ CREATE TABLE IF NOT EXISTS passkeys(
   be INTEGER NOT NULL CHECK(be IN (0,1)),
   etiquette BLOB CHECK(etiquette IS NULL OR (` + blobN("etiquette", 64) + `)),
   ajoutee_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoutee_mois") + `),
-  sign_count INTEGER NOT NULL DEFAULT 0 CHECK(` + signCountCheck + `),
-  ` + colonneApresRecup + `) WITHOUT ROWID;
+  sign_count INTEGER NOT NULL DEFAULT 0 CHECK(` + signCountCheck + `)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS passkeys_h ON passkeys(h);
 CREATE TABLE IF NOT EXISTS enveloppes(
   cred_id BLOB NOT NULL REFERENCES passkeys(cred_id) ON DELETE CASCADE,
@@ -115,7 +121,7 @@ CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h);
 CREATE TABLE IF NOT EXISTS pseudos_liberes(
   p_empreinte BLOB PRIMARY KEY CHECK(` + blobN("p_empreinte", 32) + `),
   fin_jour INTEGER NOT NULL CHECK(` + jourCheck("fin_jour") + `)) WITHOUT ROWID;
-` + ddlAnnuaire
+` + ddlAppareils + ddlAnnuaire
 
 // ddlAnnuaire (schéma 12, messagerie étape 1 ; conception de la messagerie §6 ; accès par
 // internal/annuaire) : dans comptes.db pour que l'entrée et les KeyPackages partent avec le compte
@@ -224,12 +230,29 @@ var (
 	colonnePseudoJour3 = `pseudo_jour3 INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("pseudo_jour3") + `)`
 )
 
-// colonneRecupFin, colonneApresRecup (schéma 15, décision du propriétaire du 20 décembre) :
-// comptes.recup_fin, fin (jour) de l'attente qui suit une ouverture par la clé de récupération
-// (0 : aucune) ; passkeys.apres_recup, passkey ajoutée pendant cette attente (AttenteRecup).
+// colonneRefusFin, ddlAppareils : schéma 15 (D42-119).
 var (
-	colonneRecupFin   = `recup_fin INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("recup_fin") + `)`
-	colonneApresRecup = `apres_recup INTEGER NOT NULL DEFAULT 0 CHECK(apres_recup IN (0,1))`
+	colonneRefusFin = `refus_fin INTEGER NOT NULL DEFAULT 0 CHECK(` + jourCheck("refus_fin") + `)`
+	ddlAppareils    = `CREATE TABLE IF NOT EXISTS appareils(
+  h BLOB NOT NULL REFERENCES comptes(h) ON DELETE CASCADE,
+  e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
+  cle_pub BLOB NOT NULL CHECK(` + blobN("cle_pub", 65) + `),
+  refuse INTEGER NOT NULL CHECK(refuse IN (0,1)),
+  ajoute_mois INTEGER NOT NULL CHECK(` + moisCheck("ajoute_mois") + `),
+  PRIMARY KEY(h, e));
+CREATE TABLE IF NOT EXISTS demandes_appareil(
+  h BLOB PRIMARY KEY REFERENCES comptes(h) ON DELETE CASCADE,
+  e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
+  cle_pub BLOB NOT NULL CHECK(` + blobN("cle_pub", 65) + `),
+  t_v BLOB NOT NULL CHECK(` + blobN("t_v", 32) + `),
+  sorte INTEGER NOT NULL CHECK(sorte IN (0,1)),
+  cred_id BLOB CHECK((sorte = 0) = (cred_id IS NOT NULL) AND (cred_id IS NULL OR (typeof(cred_id)='blob' AND length(cred_id) BETWEEN 1 AND 1023))),
+  persistante INTEGER NOT NULL CHECK(persistante IN (0,1)),
+  etiquette BLOB CHECK(etiquette IS NULL OR (` + blobN("etiquette", 64) + `)),
+  fin_jour INTEGER NOT NULL CHECK(` + jourCheck("fin_jour") + `),
+  accepte INTEGER NOT NULL CHECK(accepte IN (0,1))) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS demandes_appareil_t_v ON demandes_appareil(t_v);
+`
 )
 
 // ddlBannis : table des bannissements définitifs (schéma 9), créée avec ce même texte par une
@@ -303,8 +326,9 @@ func coffreCheck(col string) string {
 // libéré avant 30 jours : refusé par ErrBasePlusRecente.
 // 14 (20 décembre) : table kp_pris, créée vide ; un binaire d'avant redonnerait un KeyPackage
 // reposé : refusé par ErrBasePlusRecente.
-// 15 (20 décembre, décision du propriétaire) : comptes.recup_fin et passkeys.apres_recup
-// (AttenteRecup) ; un binaire d'avant laisserait une clé de récupération volée tout verrouiller.
+// 15 (20 décembre, D42-119) : tables appareils et demandes_appareil, créées vides, colonne
+// comptes.refus_fin (0) ; un binaire d'avant ouvrirait une session à un nouvel appareil : refusé
+// par ErrBasePlusRecente.
 const VersionBase = 15
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
@@ -398,13 +422,11 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			}
 		}
 	}
-	if colonne(db, "comptes", "h") && !colonne(db, "comptes", "recup_fin") {
-		// Version 14 (ou avant) → 15 : attente après une récupération, aucune pour l'existant.
-		for _, q := range []string{`ALTER TABLE comptes ADD COLUMN ` + colonneRecupFin, `ALTER TABLE passkeys ADD COLUMN ` + colonneApresRecup} {
-			if _, err := db.Exec(q); err != nil {
-				db.Close()
-				return nil, fmt.Errorf("migration 14 → 15 de comptes.db (récupération) : %w", err)
-			}
+	if colonne(db, "comptes", "h") && !colonne(db, "comptes", "refus_fin") {
+		// Version 14 (ou avant) → 15 : aucun refus d'appareil.
+		if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonneRefusFin); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("migration 14 → 15 de comptes.db (appareils) : %w", err)
 		}
 	}
 	if colonne(db, "comptes", "compte_des") {

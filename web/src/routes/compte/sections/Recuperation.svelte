@@ -3,14 +3,13 @@
   // __COMPTES__) : ce qu'elle permet, et « Créer une nouvelle clé » : nouvelle clé tirée sur
   // l'appareil, montrée une fois, un groupe retapé, puis seuls v_r et l'enveloppe partent (session
   // récente, sinon « Confirmer avec une passkey » d'abord) ; l'ancienne clé ne sert plus.
-  // Après un usage de la clé, un bandeau le dit avec son jour, tant que dure l'attente (20 décembre).
+  // Après un usage de la clé, un bandeau le propose jusqu'à ce que ce soit fait.
   // « Vérifier ma clé » (rappel des 6 mois, 28 novembre) : la clé retapée est vérifiée sur
   // l'appareil (verifierCle : l'enveloppe du compte ouverte par elle), jamais envoyée ; rappel dû :
   // bandeau, et « Vous ne l'avez plus ? » mène à « Créer une nouvelle clé ».
   import { tick } from "svelte";
   import { account, groupeAVerifier, confirmerParPasskey, enregistrerNouvelleCle, preparerNouvelleCle, preparerReauth, rappelCle, verifierCle } from "../../../account/session.svelte";
-  import { formatDay } from "../../../i18n/format";
-  import { getLang, t } from "../../../i18n/i18n.svelte";
+  import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
   import Button from "../../../ui/Button.svelte";
@@ -96,7 +95,7 @@
 </script>
 
 <Section id="sec-recovery" titre={t("account.section.recovery")}>
-  {#if account.recupFin > 0 && vue !== "fini"}<div data-recupere-le><Banner kind="warn">{t("account.recovered.banner", { date: formatDay((account.recupFin - 3 * 86400) * 1000, getLang()) })}</Banner></div>{/if}
+  {#if account.recupere && vue !== "fini"}<Banner kind="warn">{t("account.recovered.banner")}</Banner>{/if}
   {#if rappelCle() && (vue === "ferme" || vue === "controle")}<div data-rappel-cle><Banner kind="warn">{t("account.recovery.reminder")}</Banner></div>{/if}
   <!-- Explication affichée directement, sans titre « À quoi sert-elle ? » (10 décembre). Pendant la création d'une clé, l'écran de la clé dit déjà ce qu'elle permet (pas de doublon). -->
   {#if vue !== "cle" && vue !== "verif"}<p class="note info-note" data-recovery-body>{t("account.recovery.body")}</p>{/if}

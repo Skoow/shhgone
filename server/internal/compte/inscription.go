@@ -80,11 +80,12 @@ type FinInscription struct {
 // /48) ; corps faux : ErrRequete. Dans ces cas l'étape reste valable 5 min (même passkey : la
 // personne n'a pas à en recréer une). Une passkey refusée par la vérification consomme
 // l'étape ; le succès aussi.
-func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte, f FinInscription, o OptionsSession) ([32]byte, [16]byte, error) {
+func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte, f FinInscription, o OptionsSession, app Appareil) ([32]byte, [16]byte, error) {
 	if s.wa == nil {
 		return [32]byte{}, [16]byte{}, errSansCeremonies
 	}
-	if (f.Env != nil && len(f.Env) != EnveloppeLen) || (f.CredEtiquette != nil && len(f.CredEtiquette) != 64) || !o.valide() {
+	a, err := app.vu(jeton)
+	if err != nil || (f.Env != nil && len(f.Env) != EnveloppeLen) || (f.CredEtiquette != nil && len(f.CredEtiquette) != 64) || !o.valide() {
 		return [32]byte{}, [16]byte{}, ErrRequete
 	}
 	now := s.now()
@@ -139,8 +140,10 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	var tok [32]byte
 	err = s.tx(func(tx *sql.Tx) error {
 		var err error
-		tok, err = s.creerCompteTx(tx, h, nc, pk, o, now)
-		return err
+		if tok, err = s.creerCompteTx(tx, h, nc, pk, o, now); err != nil {
+			return err
+		}
+		return ajouterConnuTx(tx, h, a, now)
 	})
 	if err != nil {
 		return [32]byte{}, [16]byte{}, err
@@ -207,11 +210,12 @@ func (s *Service) chercherConnexion(credID []byte) ([16]byte, Passkey, bool, err
 // (D42-60) : sa passkey, gardée avec sa clé publique, reçoit ErrBanni après la vérification de sa
 // signature (D42-61 ; aucune session, rien n'est compté comme échec) ; une passkey bannie gardée
 // sans clé (schéma 8) est inconnue (ErrIdentifiants). La session est liée à cette passkey (passkeys/enveloppe).
-func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession) (Ouverture, error) {
+func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte, o OptionsSession, app Appareil) (Ouverture, error) {
 	if s.wa == nil {
 		return Ouverture{}, errSansCeremonies
 	}
-	if !o.valide() {
+	a, err := app.vu(jeton)
+	if err != nil || !o.valide() {
 		return Ouverture{}, ErrRequete
 	}
 	now := s.now()
@@ -255,7 +259,7 @@ func (s *Service) ConnexionFin(ip netip.Addr, jeton [32]byte, credential []byte,
 		}
 		return Ouverture{}, err
 	}
-	if ov.Jeton, err = s.ouvrirSession(h, vuMois, o, false, now); err != nil {
+	if ov.Jeton, err = s.ouvrirSession(h, vuMois, a, entree{cred: credID, o: o}, now); err != nil {
 		return Ouverture{}, err
 	}
 	s.lierPasskey(ov.Jeton, credID)
