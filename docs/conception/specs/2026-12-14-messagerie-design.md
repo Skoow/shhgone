@@ -135,6 +135,10 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
    16 décembre, décision 16). La fiche lue par un QR le porte encore.
 2. A crée la conversation MLS à deux (groupe avec B), et dépose dans la boîte de demandes de B, chiffré pour B
    (HPKE sur la clé du KeyPackage, comme le Welcome MLS) : le Welcome, l'`IK_A`, le profil de A (pseudo, photo).
+   La demande scellée est **liée à la boîte de B** (identifiant de 16 octets en AAD HPKE, revue Privixa du
+   20 décembre) : un compte M qui republie sous son pseudo l'`IK`, la clé de demandes et le certificat de B
+   (rejouables) reçoit les demandes scellées pour B, mais ne peut pas les recopier dans la boîte de B, où elles
+   ne s'ouvrent plus ; B ne parle donc jamais à quelqu'un qui croit parler à M.
    Dépôt **sans session**, contre un jeton anonyme de demande (anti-spam). Une demande dépense 3 jetons de
    demande (KeyPackage, boîte, dépôt) : **50 demandes par jour**, QR compris (décision du propriétaire du
    15 décembre).

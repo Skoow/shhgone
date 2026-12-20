@@ -533,10 +533,11 @@ Le dépôt `Skoow/privixa` a été relu en entier avant sa suppression ; ce qui 
 scan de secrets à la CI, prévoir la version minimale des apps dans l'API avant la première app.
 
 Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détail dans `docs/recherche/privixa/README.md`) :
-1. **Même `IK` sous deux pseudos** (à analyser) : l'annuaire accepte la clé d'identité, la clé de demandes et le
-   certificat d'un autre compte sous un autre pseudo (pas d'unicité de `ik`, certificat sans pseudo). Le serveur
-   signe alors (pseudo B, ik de A) : qui écrit à B peut finir par parler à A en croyant parler à B. Correction
-   probable : `ik` unique dans `annuaire`, et vérification par l'appareil que la demande vise son propre pseudo.
+1. ~~**Même `IK` sous deux pseudos**~~ **fait le 20 décembre** : la demande scellée est liée à la boîte visée
+   (AAD HPKE), une demande recopiée dans la boîte d'un autre compte ne s'ouvre plus (conception de la messagerie
+   §6, vecteurs `demande-v1.json` regénérés, cas `autre_boite`). `ik` unique écarté : un compte qui efface son
+   entrée verrait son `ik` pris par un autre et ne pourrait plus se republier. Reste vrai : M peut afficher sous
+   son pseudo la clé de A ; les demandes qu'il reçoit ainsi ne lui servent à rien (il ne peut pas les ouvrir).
 2. **Pseudo libéré gardé 30 jours** : prévu (conception de la messagerie §6), absent du code (`pseudoPrisTx` ne
    regarde que `comptes` et `bannis`).
 3. **Reconnexion de la messagerie** (`web/src/messagerie/transport.ts`) : aucun aléa (tous les clients reviennent

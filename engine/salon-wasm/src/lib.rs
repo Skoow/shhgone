@@ -1726,30 +1726,33 @@ pub fn message_demande(s: &str) -> R<String> {
 }
 
 /// Scelle une demande (16 384 octets) pour le compte `ikB`, après avoir vérifié le certificat
-/// `certB` de sa clé de demandes `cleB` (`cle_demandes_invalide`).
+/// `certB` de sa clé de demandes `cleB` (`cle_demandes_invalide`), liée à sa boîte `boiteB` (16).
 #[wasm_bindgen(js_name = scellerDemande)]
 pub fn sceller_demande(
     #[wasm_bindgen(unchecked_param_type = "Demande")] d: &JsValue,
     ik_b: &[u8],
     cle_b: &[u8],
     cert_b: &[u8],
+    boite_b: &[u8],
 ) -> R<Uint8Array> {
     let d = demande_lue(d)?;
     let ik_b = fixe_arg::<32>(ik_b)?;
     let cert_b = fixe_arg::<64>(cert_b)?;
-    salon::sceller_demande(&d, &ik_b, cle_b, &cert_b)
+    let boite_b = fixe_arg::<16>(boite_b)?;
+    salon::sceller_demande(&d, &ik_b, cle_b, &cert_b, &boite_b)
         .map(|b| octets(&b))
         .map_err(js_err)
 }
 
 /// Ouvre une demande avec la clé de demandes du compte : demande (NON authentifiée : voir
-/// `verifierDemande`) et empreinte, sinon `demande_invalide`.
+/// `verifierDemande`) et empreinte, sinon `demande_invalide` (aussi si relevée hors de `boite`).
 #[wasm_bindgen(
     js_name = ouvrirDemande,
     unchecked_return_type = "{ demande: Demande; empreinte: Uint8Array }"
 )]
-pub fn ouvrir_demande(graine: &Uint8Array, blob: &[u8]) -> R<Object> {
-    let (d, e) = salon::ouvrir_demande(&cle_identite(graine)?, blob).map_err(js_err)?;
+pub fn ouvrir_demande(graine: &Uint8Array, blob: &[u8], boite: &[u8]) -> R<Object> {
+    let boite = fixe_arg::<16>(boite)?;
+    let (d, e) = salon::ouvrir_demande(&cle_identite(graine)?, blob, &boite).map_err(js_err)?;
     let o = Object::new();
     set(&o, "demande", demande_js(&d));
     set(&o, "empreinte", octets(&e));

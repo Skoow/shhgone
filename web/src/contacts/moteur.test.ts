@@ -71,9 +71,9 @@ const REFUS: Record<string, Record<string, (c: Cas) => unknown>> = {
         b.set(blob.subarray(0, b.length));
         blob = b;
       }
-      return M.ouvrirDemande(unhex(c.graine), blob);
+      return M.ouvrirDemande(unhex(c.graine), blob, unhex(c.boite));
     },
-    refus_scellement: (c) => M.scellerDemande(demandeDe(c.demande as Record<string, unknown>), unhex(c.ik), unhex(c.cle_demandes), unhex(c.cert)),
+    refus_scellement: (c) => M.scellerDemande(demandeDe(c.demande as Record<string, unknown>), unhex(c.ik), unhex(c.cle_demandes), unhex(c.cert), unhex(c.boite)),
     refus_qr: (c) => M.lireInvitationQr(c.qr as string),
     refus_age_entree: (c) => M.verifierDemande(demandeDe(c.demande as Record<string, unknown>), SERVEUR, c.jour_depot as number),
     refus_cles_jetons: (c) => M.verifierCleJetons(SERVEUR, c.sorte as number, c.jour as number, unhex(c.spki), unhex(c.sig)),
@@ -162,7 +162,7 @@ describe("vecteurs demande-v1.json", () => {
 
   it("ouvertures : demande et empreinte (jamais rescellées)", () => {
     for (const c of D.ouvertures) {
-      const o = M.ouvrirDemande(unhex(c.graine), unb64u(c.blob_b64u));
+      const o = M.ouvrirDemande(unhex(c.graine), unb64u(c.blob_b64u), unhex(c.boite));
       expect(enClair(o.demande), c.label).toEqual(c.demande);
       expect(hex(o.empreinte), c.label).toBe(c.empreinte);
     }
@@ -524,18 +524,21 @@ describe("liaison", () => {
     b.graine.fill(0);
   });
 
-  it("demande scellée pour B, ouverte par B seul, empreinte stable", () => {
+  it("demande scellée pour B, ouverte par B seul dans sa boîte, empreinte stable", () => {
     const a = M.identiteNouvelle();
     const b = M.identiteNouvelle();
+    const boite = M.boiteDemandes(new Uint8Array(32).fill(2));
     const d: Demande = { ik: a.ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array([1, 2, 3]), message: "  Salut  ", preuveQr: M.preuveQr(new Uint8Array(16).fill(7), a.ik) };
-    const blob = M.scellerDemande(d, b.ik, M.cleDemandesPublique(b.graine), M.certifierCleDemandes(b.graine));
+    const blob = M.scellerDemande(d, b.ik, M.cleDemandesPublique(b.graine), M.certifierCleDemandes(b.graine), boite);
     expect(blob.length).toBe(D.constants.taille_demande);
-    const o = M.ouvrirDemande(b.graine, blob);
+    const o = M.ouvrirDemande(b.graine, blob, boite);
     expect(enClair(o.demande)).toEqual(enClair({ ...d, message: "Salut" }));
-    expect(hex(M.ouvrirDemande(b.graine, blob).empreinte)).toBe(hex(o.empreinte));
-    expect(erreur(() => M.ouvrirDemande(a.graine, blob))).toBe("demande_invalide");
+    expect(hex(M.ouvrirDemande(b.graine, blob, boite).empreinte)).toBe(hex(o.empreinte));
+    expect(erreur(() => M.ouvrirDemande(a.graine, blob, boite))).toBe("demande_invalide");
+    // Recopiée dans la boîte d'un autre compte (qui aurait republié l'IK et la clé de B) : refusée.
+    expect(erreur(() => M.ouvrirDemande(b.graine, blob, M.boiteDemandes(new Uint8Array(32).fill(3))))).toBe("demande_invalide");
     // Clé de demandes de B certifiée par A : refusée avant tout chiffrement.
-    expect(erreur(() => M.scellerDemande(d, b.ik, M.cleDemandesPublique(b.graine), M.certifierCleDemandes(a.graine)))).toBe("cle_demandes_invalide");
+    expect(erreur(() => M.scellerDemande(d, b.ik, M.cleDemandesPublique(b.graine), M.certifierCleDemandes(a.graine), boite))).toBe("cle_demandes_invalide");
   });
 
   it("IdentiteCompte : certificat de la clé d'appareil (ik, jour) et KeyPackage ; free() libère", () => {
@@ -597,8 +600,9 @@ describe("liaison", () => {
       () => M.boiteDemandes(new Uint8Array(16)),
       () => M.invitationQr(g, new Uint8Array(16), new Uint8Array(17)),
       () => M.identiteCompte(g, Number.NaN),
-      () => M.ouvrirDemande("x" as unknown as Uint8Array, new Uint8Array(0)),
-      () => M.scellerDemande({ ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array(1), message: "", preuveQr: new Uint8Array(31) }, ik, new Uint8Array(0), new Uint8Array(64)),
+      () => M.ouvrirDemande("x" as unknown as Uint8Array, new Uint8Array(0), new Uint8Array(16)),
+      () => M.ouvrirDemande(g, new Uint8Array(0), new Uint8Array(15)),
+      () => M.scellerDemande({ ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array(1), message: "", preuveQr: new Uint8Array(31) }, ik, new Uint8Array(0), new Uint8Array(64), new Uint8Array(16)),
       () => M.keyPackageCompte({} as never),
       () => M.keyPackageCompteOrdinaire({} as never),
       () => M.verifierCleJetons(SERVEUR, 256, 0, new Uint8Array(1), new Uint8Array(64)),

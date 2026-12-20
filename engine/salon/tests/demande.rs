@@ -87,6 +87,11 @@ fn cert_b() -> [u8; 64] {
     certifier_cle_demandes(&cle("graine/b")).unwrap()
 }
 
+/// Boîte de demandes du destinataire des vecteurs, liée à chaque demande par l'AAD.
+fn boite_b() -> [u8; 16] {
+    boite_demandes(&derive("boite/b"))
+}
+
 /// HMAC-SHA-256 écrit à part (RFC 2104), avec SHA-256 seul.
 fn hmac(cle: &[u8], msg: &[u8]) -> [u8; 32] {
     assert!(cle.len() <= 64);
@@ -540,13 +545,14 @@ fn ouvertures(ancien: Option<&Value>) -> Value {
                     .map(|o| s(&o["blob_b64u"]).to_owned());
                 let blob = match garde {
                     Some(b) => unb64u(&b).unwrap(),
-                    None => sceller_demande(&d, &ik_b(), &pk_b, &cert_b())
+                    None => sceller_demande(&d, &ik_b(), &pk_b, &cert_b(), &boite_b())
                         .unwrap()
                         .to_vec(),
                 };
                 json!({
                     "label": label,
                     "graine": hex(&derive("graine/b")),
+                    "boite": hex(&boite_b()),
                     "demande": demande_json(&d),
                     "blob_b64u": b64u(&blob),
                     "empreinte": hex(&Sha256::digest(&blob)),
@@ -615,11 +621,14 @@ fn refus_age_entree() -> Value {
 
 /// Ouverture refusée (`demande_invalide`) : demande scellée n° `ouverture`, un octet changé
 /// (`xor_octet` : indice, `xor` : masque), ou tronquée / allongée de zéros (`longueur`), ou ouverte
-/// avec une autre graine.
+/// avec une autre graine, ou relevée dans une autre boîte (demande recopiée sous un autre compte).
 fn refus_ouverture() -> Value {
     let b = hex(&derive("graine/b"));
     let a = hex(&derive("graine/a"));
-    let mut v = vec![json!({"label": "autre_compte", "ouverture": 0, "graine": a})];
+    let mut v = vec![
+        json!({"label": "autre_compte", "ouverture": 0, "graine": a}),
+        json!({"label": "autre_boite", "ouverture": 0, "graine": b, "boite": hex(&boite_demandes(&derive("boite/a")))}),
+    ];
     for (label, i, x) in [
         ("enc_premier", 0, 1),
         ("enc_dernier", 1119, 1),
@@ -638,6 +647,9 @@ fn refus_ouverture() -> Value {
         v.push(json!({"label": label, "ouverture": 0, "graine": b, "longueur": n}));
     }
     for c in &mut v {
+        if c.get("boite").is_none() {
+            c["boite"] = hex(&boite_b()).into();
+        }
         c["error"] = "demande_invalide".into();
     }
     Value::Array(v)
@@ -714,7 +726,8 @@ fn refus_scellement() -> Value {
                     "ik": hex(&ik),
                     "cle_demandes": hex(&pk),
                     "cert": hex(&cert),
-                    "error": sceller_demande(&d, &ik, &pk, &cert).unwrap_err().to_string(),
+                    "boite": hex(&boite_b()),
+                    "error": sceller_demande(&d, &ik, &pk, &cert, &boite_b()).unwrap_err().to_string(),
                 })
             })
             .collect(),
@@ -794,12 +807,12 @@ fn build(ancien: Option<&Value>) -> Value {
         "about".into(),
         "Demande de contact Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). \
 Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(ikm, 32) = graine X-Wing) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). \
-Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
+Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b, boite_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
 Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
 Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande(demande, cle_serveur, jour_depot) : entrée valide ET entrée.ik = demande.ik ET jour_depot − 2 ≤ jour de l'entrée ≤ jour_depot + 1 (jour du dépôt, rendu par le relevé de la boîte) ; entrée vide, fausse ou hors d'âge : même erreur, la demande reste affichée « non vérifié ». \
 Clé de jetons de l'annuaire (recherche : sorte 1, demande : sorte 2) : sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), verify_strict ; sinon « cle_jetons_invalide ». \
 Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
-Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD vide. \
+Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD = identifiant (16) de la boîte de demandes où elle est déposée (une demande recopiée dans la boîte d'un autre compte ne s'ouvre pas). \
 Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. \
 Empreinte = SHA-256(16 384 octets scellés). \
 Message : vide (aucun) ou règle du texte du salon (preparer_texte : NFC, contrôles sauf \\n, inversions de sens et étiquettes retirés, NFC, blancs rognés, 3 500 octets au plus), puis « texte_invalide » s'il reste un contrôle (\\n), « lien_interdit » si la forme NFKC en minuscules contient « :// » ou « www. », « texte_trop_long » au-delà de 200 graphèmes (UAX #29). \
@@ -942,8 +955,12 @@ fn vecteurs_demande() {
     for c in ouv {
         let blob = unb64u(s(&c["blob_b64u"])).unwrap();
         assert_eq!(blob.len(), TAILLE_DEMANDE);
-        let (d, empreinte) =
-            ouvrir_demande(&CleIdentite::depuis_graine(&arr(&c["graine"])), &blob).unwrap();
+        let (d, empreinte) = ouvrir_demande(
+            &CleIdentite::depuis_graine(&arr(&c["graine"])),
+            &blob,
+            &arr(&c["boite"]),
+        )
+        .unwrap();
         assert_eq!(d, demande_de(&c["demande"]), "{}", c["label"]);
         assert_eq!(hex(&empreinte), s(&c["empreinte"]));
         assert_eq!(empreinte, <[u8; 32]>::from(Sha256::digest(&blob)));
@@ -974,7 +991,12 @@ fn vecteurs_demande() {
         if let Some(n) = c["longueur"].as_u64() {
             blob.resize(n as usize, 0);
         }
-        let e = ouvrir_demande(&CleIdentite::depuis_graine(&arr(&c["graine"])), &blob).unwrap_err();
+        let e = ouvrir_demande(
+            &CleIdentite::depuis_graine(&arr(&c["graine"])),
+            &blob,
+            &arr(&c["boite"]),
+        )
+        .unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
     }
     for c in v["refus_scellement"].as_array().unwrap() {
@@ -983,6 +1005,7 @@ fn vecteurs_demande() {
             &arr(&c["ik"]),
             &unhex(s(&c["cle_demandes"])),
             &arr(&c["cert"]),
+            &arr(&c["boite"]),
         )
         .unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
@@ -1010,10 +1033,10 @@ fn demande_rejouee_meme_empreinte() {
     let b = cle("graine/b");
     let (_, d) = demandes().remove(0);
     let pk = cle_demandes_publique(&b).unwrap();
-    let blob = sceller_demande(&d, &b.ik(), &pk, &cert_b()).unwrap();
-    let (_, e1) = ouvrir_demande(&b, &blob).unwrap();
-    let (_, e2) = ouvrir_demande(&b, &blob).unwrap();
+    let blob = sceller_demande(&d, &b.ik(), &pk, &cert_b(), &boite_b()).unwrap();
+    let (_, e1) = ouvrir_demande(&b, &blob, &boite_b()).unwrap();
+    let (_, e2) = ouvrir_demande(&b, &blob, &boite_b()).unwrap();
     assert_eq!(e1, e2);
-    let autre = sceller_demande(&d, &b.ik(), &pk, &cert_b()).unwrap();
-    assert_ne!(ouvrir_demande(&b, &autre).unwrap().1, e1);
+    let autre = sceller_demande(&d, &b.ik(), &pk, &cert_b(), &boite_b()).unwrap();
+    assert_ne!(ouvrir_demande(&b, &autre, &boite_b()).unwrap().1, e1);
 }

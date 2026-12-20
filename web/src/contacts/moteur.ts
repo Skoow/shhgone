@@ -185,9 +185,9 @@ export type MoteurContacts = {
   /** Message de demande nettoyé (une ligne, 200 graphèmes, sans lien), sinon l'erreur de la règle. */
   messageDemande(s: string): string;
   /** Demande scellée (16 384 octets) pour `ikB`, après vérification du certificat de sa clé. */
-  scellerDemande(d: Demande, ikB: Uint8Array, cleB: Uint8Array, certB: Uint8Array): Uint8Array;
+  scellerDemande(d: Demande, ikB: Uint8Array, cleB: Uint8Array, certB: Uint8Array, boiteB: Uint8Array): Uint8Array;
   /** Demande ouverte (NON authentifiée) et son empreinte (demande rejouée), sinon `demande_invalide`. */
-  ouvrirDemande(graine: Uint8Array, blob: Uint8Array): { demande: Demande; empreinte: Uint8Array };
+  ouvrirDemande(graine: Uint8Array, blob: Uint8Array, boite: Uint8Array): { demande: Demande; empreinte: Uint8Array };
   /** Entrée signée de la demande, pour son `ik`, du jour du dépôt − 2 à + 1, sinon `entree_invalide` (« non vérifié »). */
   verifierDemande(d: Demande, cleServeur: Uint8Array, jourDepot: number): EntreeSignee;
   /** Entrée d'annuaire signée par le serveur, sinon `entree_invalide`. */
@@ -235,8 +235,8 @@ function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
     certifierCleDemandes: (gr) => (octets(gr), a(() => wasm.certifierCleDemandes(gr))),
     verifierCleDemandes: (ik, c, s) => (octets(ik), octets(c), octets(s), a(() => wasm.verifierCleDemandes(ik, c, s))),
     messageDemande: (s) => (texte(s), a(() => wasm.messageDemande(s))),
-    scellerDemande: (d, ik, c, s) => (demande(d), octets(ik), octets(c), octets(s), a(() => wasm.scellerDemande(d, ik, c, s))),
-    ouvrirDemande: (gr, b) => (octets(gr), octets(b), a(() => wasm.ouvrirDemande(gr, b))),
+    scellerDemande: (d, ik, c, s, bo) => (demande(d), octets(ik), octets(c), octets(s), octets(bo), a(() => wasm.scellerDemande(d, ik, c, s, bo))),
+    ouvrirDemande: (gr, b, bo) => (octets(gr), octets(b), octets(bo), a(() => wasm.ouvrirDemande(gr, b, bo))),
     verifierDemande: (d, k, j) => (demande(d), octets(k), nombre(j), a(() => wasm.verifierDemande(d, k, j))),
     lireEntreeSignee: (o, k) => (octets(o), octets(k), a(() => wasm.lireEntreeSignee(o, k))),
     preuveQr: (s, ik) => (octets(s), octets(ik), a(() => wasm.preuveQr(s, ik))),

@@ -21,7 +21,11 @@
 //!   1970 UTC. Valable pour une demande déposée de son jour − 1 à son jour + 2.
 //! - **Demande scellée** (`TAILLE_DEMANDE` = 16 384 octets, toujours) : `enc` (1 120) ‖
 //!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v1/demande/scellee »,
-//!   AAD vide. Clair (15 248 octets) : version (1, = 1) ‖ `ik` (32) ‖ présence de la preuve QR
+//!   AAD = identifiant de la boîte de demandes visée (16 octets ; lot du 20 décembre 2026) : une
+//!   demande recopiée dans la boîte d'un autre compte ne s'ouvre pas. Sans cela, un compte qui
+//!   publie l'`ik`, la clé de demandes et le certificat d'un autre sous son propre pseudo
+//!   pourrait faire suivre à ce dernier les demandes faites pour lui : l'expéditeur parlerait à
+//!   l'un en croyant parler à l'autre. Clair (15 248 octets) : version (1, = 1) ‖ `ik` (32) ‖ présence de la preuve QR
 //!   (1 : 0 ou 1) ‖ preuve QR (32, zéros si absente) ‖ longueur de l'entrée signée (u16
 //!   gros-boutiste) ‖ entrée signée ‖ longueur du Welcome (u16) ‖ Welcome ‖ longueur du message
 //!   (u16) ‖ message (UTF-8) ‖ zéros jusqu'au bout. Lecture stricte : version, présence 0 ou 1
@@ -329,7 +333,8 @@ pub fn verifier_demande(
     Ok(e)
 }
 
-/// Scelle une demande pour la clé de demandes `cle_pub_b` du compte `ik_b`. Le certificat
+/// Scelle une demande pour la clé de demandes `cle_pub_b` du compte `ik_b`, à déposer dans sa boîte
+/// `boite_b` (liée par l'AAD). Le certificat
 /// `cert_b` est vérifié ici (`verifier_cle_demandes`) **avant tout** : une clé substituée (par le
 /// serveur) ou non certifiée par `ik_b` est refusée (`cle_demandes_invalide`) ; il n'y a pas
 /// d'autre chemin de scellement. Aléa d'encapsulation tiré par le fournisseur. Le message est
@@ -341,6 +346,7 @@ pub fn sceller_demande(
     ik_b: &[u8; 32],
     cle_pub_b: &[u8],
     cert_b: &[u8; 64],
+    boite_b: &[u8; 16],
 ) -> Result<[u8; TAILLE_DEMANDE]> {
     verifier_cle_demandes(ik_b, cle_pub_b, cert_b)?;
     let message = message_demande(&d.message)?;
@@ -364,7 +370,13 @@ pub fn sceller_demande(
     }
     clair.resize(TAILLE_CLAIR, 0);
     let ct = RustCrypto::default()
-        .hpke_seal(SUITE.hpke_config(), cle_pub_b, INFO_DEMANDE, &[], &clair)
+        .hpke_seal(
+            SUITE.hpke_config(),
+            cle_pub_b,
+            INFO_DEMANDE,
+            boite_b,
+            &clair,
+        )
         .map_err(|_| Error::DemandeInvalide)?;
     let (enc, chiffre) = (ct.kem_output.as_slice(), ct.ciphertext.as_slice());
     if enc.len() != TAILLE_ENC || chiffre.len() != TAILLE_CLAIR + TAILLE_TAG {
@@ -409,11 +421,16 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
         })
 }
 
-/// Ouvre une demande avec la clé de demandes du compte ; rend la demande et son empreinte
+/// Ouvre une demande relevée dans la boîte `boite` du compte, avec sa clé de demandes ; rend la
+/// demande et son empreinte
 /// (SHA-256 des 16 384 octets scellés). Toute erreur : `demande_invalide`, sans détail. La demande
 /// rendue n'est **pas authentifiée** : voir `Demande` (`verifier_demande` puis
 /// `rejoindre_conversation` avec `ik_attendue = demande.ik`).
-pub fn ouvrir_demande(cle: &CleIdentite, blob: &[u8]) -> Result<(Demande, [u8; 32])> {
+pub fn ouvrir_demande(
+    cle: &CleIdentite,
+    blob: &[u8],
+    boite: &[u8; 16],
+) -> Result<(Demande, [u8; 32])> {
     if blob.len() != TAILLE_DEMANDE {
         return Err(Error::DemandeInvalide);
     }
@@ -424,7 +441,7 @@ pub fn ouvrir_demande(cle: &CleIdentite, blob: &[u8]) -> Result<(Demande, [u8; 3
     };
     let clair = Zeroizing::new(
         RustCrypto::default()
-            .hpke_open(SUITE.hpke_config(), &ct, &prive, INFO_DEMANDE, &[])
+            .hpke_open(SUITE.hpke_config(), &ct, &prive, INFO_DEMANDE, boite)
             .map_err(|_| Error::DemandeInvalide)?,
     );
     if clair.len() != TAILLE_CLAIR {
@@ -467,6 +484,7 @@ mod tests {
     use ed25519_dalek::SigningKey;
 
     const JOUR: u32 = 20_801;
+    const BOITE: [u8; 16] = [7; 16];
 
     fn cle(n: u8) -> CleIdentite {
         CleIdentite::depuis_graine(&[n; 32])
@@ -486,7 +504,7 @@ mod tests {
     /// Scelle pour la clé `pk`, présentée comme celle de `cle(2)` avec son certificat.
     fn sc(d: &Demande, pk: &[u8]) -> Result<[u8; TAILLE_DEMANDE]> {
         let b = cle(2);
-        sceller_demande(d, &b.ik(), pk, &certifier_cle_demandes(&b).unwrap())
+        sceller_demande(d, &b.ik(), pk, &certifier_cle_demandes(&b).unwrap(), &BOITE)
     }
 
     fn demande(message: &str) -> Demande {
@@ -543,28 +561,28 @@ mod tests {
         assert_ne!(pk, cle_demandes_publique(&cle(3)).unwrap());
         let d = demande("Salut, c'est Chloé 👋");
         let blob = sc(&d, &pk).unwrap();
-        let (o, empreinte) = ouvrir_demande(&b, &blob).unwrap();
+        let (o, empreinte) = ouvrir_demande(&b, &blob, &BOITE).unwrap();
         assert_eq!(o, d);
         assert_eq!(empreinte, sha256(&blob));
         // Même demande scellée deux fois : blobs et empreintes différents (aléa HPKE) ; le même
         // blob ouvert deux fois : même empreinte (demande rejouée reconnue).
         let blob2 = sc(&d, &pk).unwrap();
         assert_ne!(blob, blob2);
-        assert_eq!(ouvrir_demande(&b, &blob).unwrap().1, empreinte);
+        assert_eq!(ouvrir_demande(&b, &blob, &BOITE).unwrap().1, empreinte);
         // Message nettoyé à l'envoi ; message vide permis ; entrée signée vide permise.
         let mut d = demande("  bonjour\u{202E}  ");
         d.entree_signee.clear();
-        let (o, _) = ouvrir_demande(&b, &sc(&d, &pk).unwrap()).unwrap();
+        let (o, _) = ouvrir_demande(&b, &sc(&d, &pk).unwrap(), &BOITE).unwrap();
         assert_eq!(o.message, "bonjour");
         assert!(o.entree_signee.is_empty());
-        let (o, _) = ouvrir_demande(&b, &sc(&demande(""), &pk).unwrap()).unwrap();
+        let (o, _) = ouvrir_demande(&b, &sc(&demande(""), &pk).unwrap(), &BOITE).unwrap();
         assert_eq!(o.message, "");
         // Avec preuve QR.
         let d = Demande {
             preuve_qr: Some(preuve_qr(&[9; 16], &cle(1).ik())),
             ..demande("vu au café")
         };
-        let (o, _) = ouvrir_demande(&b, &sc(&d, &pk).unwrap()).unwrap();
+        let (o, _) = ouvrir_demande(&b, &sc(&d, &pk).unwrap(), &BOITE).unwrap();
         assert_eq!(o, d);
         assert!(verifier_preuve_qr(&[9; 16], &o.ik, &o.preuve_qr.unwrap()));
     }
@@ -582,7 +600,7 @@ mod tests {
             ..demande("hello")
         };
         let pk = cle_demandes_publique(&cle(2)).unwrap();
-        let (o, _) = ouvrir_demande(&cle(2), &sc(&d, &pk).unwrap()).unwrap();
+        let (o, _) = ouvrir_demande(&cle(2), &sc(&d, &pk).unwrap(), &BOITE).unwrap();
         assert_eq!(o, d);
         let e = verifier_demande(&o, &serveur().verifying_key().to_bytes(), JOUR).unwrap();
         assert_eq!((e.pseudo.as_str(), e.ik, e.jour), ("Chloé", o.ik, JOUR));
@@ -606,7 +624,7 @@ mod tests {
         let pleine = sc(&d, &pk).unwrap();
         assert_eq!(petite.len(), TAILLE_DEMANDE);
         assert_eq!(pleine.len(), TAILLE_DEMANDE);
-        assert_eq!(ouvrir_demande(&cle(2), &pleine).unwrap().0, d);
+        assert_eq!(ouvrir_demande(&cle(2), &pleine, &BOITE).unwrap().0, d);
         // Un octet de plus : refusé avant tout chiffrement.
         d.welcome.push(1);
         assert_eq!(sc(&d, &pk), Err(Error::TropGrand));
@@ -681,7 +699,7 @@ mod tests {
         let blob = sc(&demande("salut"), &pk).unwrap();
         // Autre compte.
         assert_eq!(
-            ouvrir_demande(&cle(3), &blob).unwrap_err(),
+            ouvrir_demande(&cle(3), &blob, &BOITE).unwrap_err(),
             Error::DemandeInvalide
         );
         // Un bit changé dans enc (dont le bit haut du dernier octet X25519), dans le chiffré,
@@ -697,19 +715,19 @@ mod tests {
             let mut b = blob;
             b[i] ^= x;
             assert_eq!(
-                ouvrir_demande(&cle(2), &b).unwrap_err(),
+                ouvrir_demande(&cle(2), &b, &BOITE).unwrap_err(),
                 Error::DemandeInvalide,
                 "{i} {x}"
             );
         }
         assert_eq!(
-            ouvrir_demande(&cle(2), &blob[1..]).unwrap_err(),
+            ouvrir_demande(&cle(2), &blob[1..], &BOITE).unwrap_err(),
             Error::DemandeInvalide
         );
         let mut long = blob.to_vec();
         long.push(0);
         assert_eq!(
-            ouvrir_demande(&cle(2), &long).unwrap_err(),
+            ouvrir_demande(&cle(2), &long, &BOITE).unwrap_err(),
             Error::DemandeInvalide
         );
         // Clé publique de mauvaise taille au scellement.
@@ -722,7 +740,7 @@ mod tests {
         let b = cle(2);
         let pk = cle_demandes_publique(&b).unwrap();
         let bon = clair(&demande("salut"));
-        assert!(ouvrir_demande(&b, &sceller_clair(&bon, &pk)).is_ok());
+        assert!(ouvrir_demande(&b, &sceller_clair(&bon, &pk), &BOITE).is_ok());
         let mut cas: Vec<Vec<u8>> = Vec::new();
         let mut c = bon.clone();
         c[0] = 2; // version
@@ -751,7 +769,7 @@ mod tests {
         cas.push(c);
         for (i, c) in cas.iter().enumerate() {
             assert_eq!(
-                ouvrir_demande(&b, &sceller_clair(c, &pk)).unwrap_err(),
+                ouvrir_demande(&b, &sceller_clair(c, &pk), &BOITE).unwrap_err(),
                 Error::DemandeInvalide,
                 "cas {i}"
             );
@@ -774,7 +792,7 @@ mod tests {
 
     fn sceller_clair(c: &[u8], pk: &[u8]) -> Vec<u8> {
         let ct = RustCrypto::default()
-            .hpke_seal(SUITE.hpke_config(), pk, INFO_DEMANDE, &[], c)
+            .hpke_seal(SUITE.hpke_config(), pk, INFO_DEMANDE, &BOITE, c)
             .unwrap();
         [ct.kem_output.as_slice(), ct.ciphertext.as_slice()].concat()
     }
@@ -828,20 +846,23 @@ mod tests {
         );
         let refus = Err(Error::CleDemandesInvalide);
         // Bon chemin.
-        let blob = sceller_demande(&d, &b.ik(), &pk_b, &cert_b).unwrap();
-        assert_eq!(ouvrir_demande(&b, &blob).unwrap().0, d);
+        let blob = sceller_demande(&d, &b.ik(), &pk_b, &cert_b, &BOITE).unwrap();
+        assert_eq!(ouvrir_demande(&b, &blob, &BOITE).unwrap().0, d);
         // Clé d'un autre compte (substituée), avec son propre certificat ou celui de B.
-        assert_eq!(sceller_demande(&d, &b.ik(), &pk_c, &cert_c), refus);
-        assert_eq!(sceller_demande(&d, &b.ik(), &pk_c, &cert_b), refus);
+        assert_eq!(sceller_demande(&d, &b.ik(), &pk_c, &cert_c, &BOITE), refus);
+        assert_eq!(sceller_demande(&d, &b.ik(), &pk_c, &cert_b, &BOITE), refus);
         // Certificat faux, `IK` attendue autre, clé modifiée, taille fausse.
         let mut f = cert_b;
         f[0] ^= 1;
-        assert_eq!(sceller_demande(&d, &b.ik(), &pk_b, &f), refus);
-        assert_eq!(sceller_demande(&d, &c.ik(), &pk_b, &cert_b), refus);
+        assert_eq!(sceller_demande(&d, &b.ik(), &pk_b, &f, &BOITE), refus);
+        assert_eq!(sceller_demande(&d, &c.ik(), &pk_b, &cert_b, &BOITE), refus);
         let mut m = pk_b.clone();
         m[0] ^= 1;
-        assert_eq!(sceller_demande(&d, &b.ik(), &m, &cert_b), refus);
-        assert_eq!(sceller_demande(&d, &b.ik(), &pk_b[1..], &cert_b), refus);
+        assert_eq!(sceller_demande(&d, &b.ik(), &m, &cert_b, &BOITE), refus);
+        assert_eq!(
+            sceller_demande(&d, &b.ik(), &pk_b[1..], &cert_b, &BOITE),
+            refus
+        );
     }
 
     #[test]

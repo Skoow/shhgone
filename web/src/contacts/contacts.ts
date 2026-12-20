@@ -496,7 +496,7 @@ export async function ouvrirContacts(d: Deps) {
         const { conversation, welcome } = M.creerConversation(nous, await keyPackage(f), f.ik);
         try {
           const demande = { ik, entreeSignee, welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
-          const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle);
+          const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle, f.boite);
           await conversations().creer(
             conversation,
             { qr: f.secretQr !== undefined, pseudo: f.pseudo ?? "" },
@@ -548,7 +548,7 @@ export async function ouvrirContacts(d: Deps) {
             }
             let o: ReturnType<MoteurContacts["ouvrirDemande"]>;
             try {
-              o = M.ouvrirDemande(g, blob);
+              o = M.ouvrirDemande(g, blob, b);
             } catch (e) {
               refus(e, "demande_invalide");
               jeter.push(n);
