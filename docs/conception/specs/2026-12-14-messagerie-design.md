@@ -108,7 +108,10 @@ longue que la rétention des trames, 7 jours depuis le 16 décembre : la feuille
 
 **Annuaire** (serveur) : pour chaque compte « trouvable » (réglage, **oui par défaut**, décision du 14 décembre),
 une entrée sous `p_empreinte` (déjà unique, EDL §3.2) : `IK`, l'identifiant de sa **boîte de demandes** et des
-KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutilisable).
+KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutilisable). Un KeyPackage ordinaire donné
+n'est jamais redonné, même si l'appareil republie son lot tel quel (état écrit avant la fin de la publication,
+puis relu) : le serveur garde son empreinte (SHA-256, `kp_pris`) tant que le lot reposé le contient, et l'écarte
+sans erreur (20 décembre, revue Privixa).
 
 **Recherche par pseudo exact**
 - Requêtes **sans session de compte**. Un jeton anonyme de recherche (jetons aveugles déjà dans le projet) ouvre
@@ -394,7 +397,7 @@ Mis à jour le 17 décembre 2026 (lot de corrections du 16 décembre). Tests : `
 
 | Donnée | Le serveur voit | Il ne voit pas |
 |---|---|---|
-| Annuaire | pseudo (empreinte ; en clair pour un compte « trouvable »), `IK`, KeyPackages, boîte de demandes | qui cherche (pas de session) |
+| Annuaire | pseudo (empreinte ; en clair pour un compte « trouvable »), `IK`, KeyPackages (et empreintes de ceux déjà donnés), boîte de demandes | qui cherche (pas de session) |
 | Recherche | chaque préfixe tapé (suggestions) et le pseudo cherché, quelles frappes vont ensemble (même fenêtre), l'heure, l'IP en mémoire | le compte qui cherche (sauf par l'heure, ci-dessous) |
 | Demande de contact | qu'une demande arrive dans la boîte de demandes de B ; par l'heure et l'IP en mémoire, la boîte de conversation créée juste avant par le même appareil : il peut relier cette boîte à la boîte de demandes de B, donc au compte de B | qui l'envoie (sauf par l'heure et l'IP), son contenu |
 | Conversation | une boîte, ses lecteurs (un jeton pseudonyme et un curseur par membre), nombre et jour des trames (l'heure en mémoire seulement), **nombre de trames de chaque dépôt** (1 pour un message, jusqu'à 16 pour un Commit, suivi aussitôt d'un point de reprise : il distingue un Commit d'un message, voit l'heure des renouvellements horaires et, dans un groupe, devine le nombre de membres par la taille d'un Commit), époque du point de reprise | quels comptes, le contenu, le minuteur, la taille réelle d'un message |

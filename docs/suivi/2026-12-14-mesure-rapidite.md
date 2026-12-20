@@ -685,3 +685,10 @@ Nouvelle route. `go test ./internal/api -run '^$' -bench SecurityTxt -benchmem -
 Une requête de plus dans `pseudoPrisTx` (table `pseudos_liberes`, clé primaire) et un `INSERT … SELECT` avant la
 suppression d'un compte ou un changement de pseudo. `BenchmarkSupprimer` (2 000 tours, 3 mesures) : avant 1,03 à
 1,27 ms, 85 allocations ; après 1,15 à 1,21 ms, 96 allocations. Écart dans le bruit ; rien à corriger.
+
+## 30. KeyPackage déjà donné jamais redonné (20 décembre)
+
+`BenchmarkPoserKeyPackages` (nouveau ; 20 KeyPackages, pire cas : lot reposé après que ses 19 ordinaires ont été
+donnés, 3 000 tours, 3 mesures) : avant 0,59 à 0,63 ms (20 KeyPackages réinsérés) ; après 0,51 à 0,53 ms (19
+empreintes lues, 1 KeyPackage réinséré, 19 empreintes réécrites). `CleParBoite` : un `INSERT` de 32 octets de plus
+dans la transaction qui efface le KeyPackage donné ; pas de banc (route à jeton, déjà mesurée par l'étape 1).

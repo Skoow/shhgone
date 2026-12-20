@@ -131,7 +131,9 @@ CREATE TABLE IF NOT EXISTS pseudos_liberes(
 // (rendue à l'appareil, jamais gardée), ni secret.
 // kp : KeyPackages MLS publiés d'avance (opaques pour le serveur, bornés en taille), n de 0 à 19,
 // exactement un « de dernier recours » (index unique partiel ; le « au moins un » est vérifié à
-// l'écriture), effacés avec l'entrée.
+// l'écriture), effacés avec l'entrée. kp_pris : SHA-256 des KeyPackages ordinaires déjà donnés,
+// gardé tant que l'appareil les repose (lot republié tel quel) pour qu'ils ne soient jamais redonnés ;
+// oublié au premier lot qui ne les contient plus, ou avec l'entrée.
 // annuaire_cles : clé privée RSA (PKCS #1) des jetons anonymes de l'annuaire, par jour de Paris
 // et par sorte (1 recherche, 2 demande), effacée après le lendemain ; jamais sauvegardée
 // (deploy/sauvegarder.sh la retire de la copie). annuaire_depenses : SHA-256 des jetons dépensés,
@@ -167,6 +169,10 @@ CREATE TABLE IF NOT EXISTS kp(
   dernier_recours INTEGER NOT NULL CHECK(dernier_recours IN (0,1)),
   PRIMARY KEY(h, n)) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS kp_dernier_recours ON kp(h) WHERE dernier_recours=1;
+CREATE TABLE IF NOT EXISTS kp_pris(
+  h BLOB NOT NULL REFERENCES annuaire(h) ON DELETE CASCADE,
+  e BLOB NOT NULL CHECK(` + blobN("e", 32) + `),
+  PRIMARY KEY(h, e)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS annuaire_cles(
   jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
   sorte INTEGER NOT NULL CHECK(sorte IN (1,2)),
@@ -285,7 +291,9 @@ func coffreCheck(col string) string {
 // changement de pseudo : refusé par ErrBasePlusRecente.
 // 13 (20 décembre) : table pseudos_liberes, créée vide ; un binaire d'avant rendrait un pseudo
 // libéré avant 30 jours : refusé par ErrBasePlusRecente.
-const VersionBase = 13
+// 14 (20 décembre) : table kp_pris, créée vide ; un binaire d'avant redonnerait un KeyPackage
+// reposé : refusé par ErrBasePlusRecente.
+const VersionBase = 14
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`

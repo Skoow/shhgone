@@ -1,6 +1,7 @@
 package annuaire
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"strings"
@@ -62,7 +63,10 @@ func effacerTx(tx *sql.Tx, h [16]byte) error {
 }
 
 // poserKeyPackagesTx : les KeyPackages du compte remplacés par kps (n = rang dans la liste),
-// dernier étant celui de dernier recours. Sans entrée : ErrSansEntree.
+// dernier étant celui de dernier recours, sauf ceux déjà donnés (kp_pris), écartés sans erreur :
+// un lot reposé tel quel (état de l'appareil écrit avant la fin de la publication, puis relu)
+// ne redonne jamais un KeyPackage ordinaire déjà donné. kp_pris ne garde que les empreintes du
+// lot reposé. Sans entrée : ErrSansEntree.
 func poserKeyPackagesTx(tx *sql.Tx, h [16]byte, kps [][]byte, dernier int) error {
 	var x int
 	if err := tx.QueryRow(`SELECT 1 FROM annuaire WHERE h=?`, h[:]).Scan(&x); err != nil {
@@ -71,18 +75,47 @@ func poserKeyPackagesTx(tx *sql.Tx, h [16]byte, kps [][]byte, dernier int) error
 		}
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM kp WHERE h=?`, h[:]); err != nil {
+	donnes := map[[32]byte]bool{}
+	rows, err := tx.Query(`SELECT e FROM kp_pris WHERE h=?`, h[:])
+	if err != nil {
 		return err
 	}
-	q := `INSERT INTO kp(h, n, kp, dernier_recours) VALUES` + strings.Repeat(`(?,?,?,?),`, len(kps)-1) + `(?,?,?,?)`
+	for rows.Next() {
+		var e []byte
+		if err := rows.Scan(&e); err != nil {
+			rows.Close()
+			return err
+		}
+		donnes[[32]byte(e)] = true
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, q := range []string{`DELETE FROM kp WHERE h=?`, `DELETE FROM kp_pris WHERE h=?`} {
+		if _, err := tx.Exec(q, h[:]); err != nil {
+			return err
+		}
+	}
+	var reposes [][32]byte
 	args := make([]any, 0, 4*len(kps))
 	for n, kp := range kps {
 		d := 0
 		if n == dernier {
 			d = 1
+		} else if e := sha256.Sum256(kp); donnes[e] {
+			reposes = append(reposes, e)
+			continue
 		}
 		args = append(args, h[:], n, kp, d)
 	}
-	_, err := tx.Exec(q, args...)
-	return err
+	q := `INSERT INTO kp(h, n, kp, dernier_recours) VALUES` + strings.Repeat(`(?,?,?,?),`, len(args)/4-1) + `(?,?,?,?)`
+	if _, err := tx.Exec(q, args...); err != nil {
+		return err
+	}
+	for _, e := range reposes {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO kp_pris(h, e) VALUES(?,?)`, h[:], e[:]); err != nil {
+			return err
+		}
+	}
+	return nil
 }

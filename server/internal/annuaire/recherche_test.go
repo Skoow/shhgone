@@ -271,6 +271,39 @@ func TestKeyPackageConsomme(t *testing.T) {
 	}
 }
 
+// Lot reposé tel quel (appareil qui republie après une écriture perdue) : un KeyPackage ordinaire
+// déjà donné n'est jamais redonné ; un lot neuf oublie leurs empreintes.
+func TestKeyPackageReposeJamaisRedonne(t *testing.T) {
+	b := nouveauBanc(t)
+	hb, e, k := b.inscrit(t, "lea", Trouvable, "", 3)
+	j := b.jetonsDe(t, b.compte(t, "moi", false), Demande, 3)
+	donne := func(i int, attendu []byte) {
+		t.Helper()
+		if f, err := b.a.CleParBoite(Boite(e.SBoite), j[i]); err != nil || f == nil || !bytes.Equal(f.KP, attendu) {
+			t.Fatalf("demande %d : %v", i, err)
+		}
+	}
+	donne(0, k[0])
+	if err := b.a.PoserKeyPackages(hb, k, 2); err != nil {
+		t.Fatal(err)
+	}
+	donne(1, k[1])
+	if err := b.a.PoserKeyPackages(hb, k, 2); err != nil {
+		t.Fatal(err)
+	}
+	donne(2, k[2])
+	if got := b.compter(t, `SELECT count(*) FROM kp_pris WHERE h=?`, hb[:]); got != 2 {
+		t.Fatal(got, "empreintes")
+	}
+	neufs := kps(3)
+	if err := b.a.PoserKeyPackages(hb, neufs, 2); err != nil {
+		t.Fatal(err)
+	}
+	if b.compter(t, `SELECT count(*) FROM kp_pris WHERE h=?`, hb[:]) != 0 || b.compter(t, `SELECT count(*) FROM kp WHERE h=?`, hb[:]) != 3 {
+		t.Fatal("lot neuf : empreintes gardées ou KeyPackages écartés")
+	}
+}
+
 // Clé par boîte (QR) : tout niveau, jeton de demande, KeyPackage consommé comme la recherche.
 func TestCleParBoite(t *testing.T) {
 	b := nouveauBanc(t)
@@ -554,6 +587,25 @@ func nom(prefixe string, i int) string {
 		p += string(alpha[i%len(alpha)])
 		if i /= len(alpha); i == 0 {
 			return p
+		}
+	}
+}
+
+// BenchmarkPoserKeyPackages : PUT des 20 KeyPackages du compte, pire cas : lot reposé tel quel
+// après que ses 19 ordinaires ont été donnés (19 empreintes lues, toutes regardées, gardées).
+func BenchmarkPoserKeyPackages(bm *testing.B) {
+	b := nouveauBanc(bm)
+	h, _, k := b.inscrit(bm, "lea", Trouvable, "", 20)
+	for _, kp := range k[:19] {
+		e := sha256.Sum256(kp)
+		if _, err := b.db.Exec(`INSERT INTO kp_pris(h, e) VALUES(?,?)`, h[:], e[:]); err != nil {
+			bm.Fatal(err)
+		}
+	}
+	bm.ResetTimer()
+	for range bm.N {
+		if err := b.a.PoserKeyPackages(h, k, 19); err != nil {
+			bm.Fatal(err)
 		}
 	}
 }

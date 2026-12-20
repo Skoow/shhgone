@@ -1,6 +1,7 @@
 package annuaire
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 
@@ -89,7 +90,8 @@ func (s *Service) chercher(canon, code []byte) (*Fiche, error) {
 
 // CleParBoite : fiche du compte de la boîte de demandes boite (QR : ik ‖ boîte ‖ secret ; ou
 // boîte d'une fiche de recherche, au moment d'envoyer la demande), quel que soit son niveau, et
-// son premier KeyPackage ordinaire, effacé dans la même transaction, sinon celui de dernier
+// son premier KeyPackage ordinaire, effacé dans la même transaction (son empreinte gardée dans
+// kp_pris : poserKeyPackagesTx), sinon celui de dernier
 // recours ; nil sans entrée ou sans KeyPackage ; jeton de demande.
 func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 	if err := s.jetons.depenser(Demande, jeton); err != nil {
@@ -109,7 +111,11 @@ func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 		if dernier == 1 {
 			return nil
 		}
-		_, err = tx.Exec(`DELETE FROM kp WHERE h=? AND n=?`, h, n)
+		if _, err = tx.Exec(`DELETE FROM kp WHERE h=? AND n=?`, h, n); err != nil {
+			return err
+		}
+		e := sha256.Sum256(f.KP)
+		_, err = tx.Exec(`INSERT OR IGNORE INTO kp_pris(h, e) VALUES(?,?)`, h, e[:])
 		return err
 	})
 	if errors.Is(err, sql.ErrNoRows) {

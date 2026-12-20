@@ -544,8 +544,9 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
    `online`, page revenue après 30 s ; connexion morte au premier plan : limite écrite (conception §7).
 4. ~~**Pseudos qui imitent l'interface**~~ **fait le 20 décembre** (`interdits.txt`, serveur seul) à réserver : supprimé, inconnu, anonyme, tous, personne, deleted, unknown,
    anonymous, null, undefined, everyone, all, self, bot, legal, privacy, dmca, operator.
-5. **KeyPackage déjà distribué** : le serveur ne refuse pas qu'on le repose (`annuaire/base.go`
-   `poserKeyPackagesTx`) ; garder 7 jours l'empreinte des KeyPackages distribués.
+5. ~~**KeyPackage déjà distribué**~~ **fait le 20 décembre** (`comptes.db` schéma 14, `kp_pris`) : écarté sans
+   erreur s'il est reposé ; empreinte gardée tant que le lot reposé le contient (pas 7 jours : un lot reposé après
+   7 jours l'aurait redonné), oubliée au premier lot neuf.
 6. **Heures d'un autre membre** non bornées à l'affichage (`web/src/salon/conversation.ts`) : borner de −7 jours à
    +5 min.
 7. **À décider** : actions sensibles bloquées 48 h après une connexion par clé de récupération ; membre retiré
