@@ -140,8 +140,9 @@
     restaurer().then(lireDemande, () => {
       if (mesPartages.mode === "attente") void passerSansCompte();
     });
-    // Demande d'un nouvel appareil (D42-119) : relue chaque minute tant que l'onglet est visible.
-    setInterval(() => document.visibilityState === "visible" && void lireDemande(), 60_000);
+    // Demande d'un nouvel appareil (D42-119) : relue toutes les 20 s tant que l'onglet est visible
+    // (et au retour dans l'app, verifierAuRetour) ; pas de notification système sans Web Push (Q-F3).
+    setInterval(() => document.visibilityState === "visible" && void lireDemande(), 20_000);
     // Déconnexion faite dans un autre onglet, session fermée ailleurs.
     ecouterAutresOnglets();
     document.addEventListener("visibilitychange", () => {

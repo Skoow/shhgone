@@ -245,15 +245,16 @@ func (s *Service) demandeDe(h [16]byte) (*DemandeVue, error) {
 	return &d, err
 }
 
-// Repondre : device/answer, par l'appareil qui a la session. Accepter demande une session
-// récente (confirmation par passkey) ; refuser : la clé du nouvel appareil est refusée pour ce
+// Repondre : device/answer, par l'appareil qui a la session. Accepter demande un geste de
+// passkey juste fait (reauth de moins de 2 min, Face ID ou code du téléphone), consommé ici, même
+// si la session est récente pour une autre raison (connexion par la clé) ; refuser : la clé du nouvel appareil est refusée pour ce
 // compte et plus aucune demande n'est reçue avant la fin de la pause. Aucune demande : ErrEtape.
 func (s *Service) Repondre(c Courante, accepter bool) error {
-	if accepter && !c.Recente {
+	if accepter && !c.Geste {
 		return ErrRecent
 	}
 	now := s.now()
-	return s.tx(func(tx *sql.Tx) error {
+	err := s.tx(func(tx *sql.Tx) error {
 		var e, cle []byte
 		err := tx.QueryRow(`SELECT e, cle_pub FROM demandes_appareil WHERE h=? AND accepte=0`, c.H[:]).Scan(&e, &cle)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -280,6 +281,10 @@ func (s *Service) Repondre(c Courante, accepter bool) error {
 		}
 		return oublierAnciensTx(tx, c.H, 1, RefusesMax)
 	})
+	if err == nil && accepter {
+		s.oublierGeste(c)
+	}
+	return err
 }
 
 func (s *Service) appareilsExport(h [16]byte) ([]AppareilExport, error) {

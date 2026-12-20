@@ -1,20 +1,27 @@
 <script lang="ts">
   // Demande d'un nouvel appareil, sur l'appareil connu (D42-119, monté seulement avec __COMPTES__ ; conception du compte par passkey
-  // §3.7) : en tête de la page Compte, lue avec l'état du compte. « Accepter » demande une session
-  // récente (sinon « Confirmer avec une passkey » d'abord) ; « Refuser » bloque cet appareil et
-  // propose aussitôt une nouvelle clé de récupération et la liste des passkeys.
-  import { account, confirmerParPasskey, preparerReauth, repondreDemande } from "../../account/session.svelte";
+  // §3.7) : en tête de la page Compte, lue avec l'état du compte. « Accepter » passe toujours par
+  // la passkey (Face ID, empreinte ou code), préparée dès l'affichage (aucune requête entre le
+  // geste et la cérémonie) ; « Refuser », sans geste, bloque cet appareil et propose aussitôt une
+  // nouvelle clé de récupération et la liste des passkeys.
+  import { account, preparerReauth, repondreDemande } from "../../account/session.svelte";
   import { formatDayTime } from "../../i18n/format";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Button from "../../ui/Button.svelte";
-  import { annulee, codeDe, erreur } from "./erreurs";
+  import { annulee, erreur } from "./erreurs";
 
   let { onaller }: { onaller: (id: "sec-recovery" | "sec-passkeys") => void } = $props();
 
-  let vue = $state<"demande" | "recent" | "acceptee" | "refusee">("demande");
+  let vue = $state<"demande" | "acceptee" | "refusee">("demande");
   let envoi = $state(false);
   let err = $state("");
+
+  // Une fois par demande affichée (l'état relu toutes les 20 s en rend une copie).
+  const affichee = $derived(account.demande !== null);
+  $effect(() => {
+    if (affichee) preparerReauth().catch(() => undefined);
+  });
 
   async function repondre(accepter: boolean) {
     if (envoi) return;
@@ -25,24 +32,11 @@
       vue = accepter ? "acceptee" : "refusee";
       announce(t(accepter ? "account.device.accepted" : "account.device.refused"));
     } catch (e) {
-      if (accepter && codeDe(e) === "recent") {
-        vue = "recent";
-        preparerReauth().catch(() => undefined);
-      } else err = erreur(e, "parametres").texte;
+      if (!annulee(e)) err = erreur(e, "parametres").texte;
+      if (accepter) preparerReauth().catch(() => undefined);
     } finally {
       envoi = false;
     }
-  }
-  async function confirmer() {
-    err = "";
-    try {
-      await confirmerParPasskey();
-    } catch (e) {
-      if (!annulee(e)) err = erreur(e, "parametres").texte;
-      preparerReauth().catch(() => undefined);
-      return;
-    }
-    await repondre(true);
   }
 </script>
 
@@ -56,12 +50,6 @@
       <div class="actions">
         <Button onpress={() => onaller("sec-recovery")}>{t("account.recovery.new")}</Button>
         <Button variant="secondary" onpress={() => onaller("sec-passkeys")}>{t("account.device.passkeys")}</Button>
-      </div>
-    {:else if vue === "recent"}
-      <p>{t("account.reauth.needed")}</p>
-      <div class="actions">
-        <Button onpress={confirmer}>{t("account.reauth.go")}</Button>
-        <Button variant="ghost" onpress={() => void (vue = "demande")}>{t("common.cancel")}</Button>
       </div>
     {:else if account.demande}
       <p>{t(account.demande.sorte === "cle" ? "account.device.request.cle" : "account.device.request.passkey", { date: formatDayTime(account.demande.fin * 1000, getLang()) })}</p>

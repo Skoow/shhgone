@@ -140,7 +140,7 @@ export class FauxAuthentificateur {
 
 type PasskeyServeur = { credId: string; userHandle: string; envs: string[]; etiquette: string; be: boolean };
 export type CompteFaux = { h: Bytes; pCanon: string; vR: string; envR: string; coffres: Record<"profil" | "prive", { blob: Uint8Array; gen: number }>; passkeys: PasskeyServeur[] };
-type SessionFausse = { h: string; cred: string | null; recente: boolean; parRecup: boolean; sid: string; etiquette: string; persistante: boolean };
+type SessionFausse = { h: string; cred: string | null; recente: boolean; geste?: boolean; parRecup: boolean; sid: string; etiquette: string; persistante: boolean };
 
 export function fauxServeur() {
   const comptes = new Map<string, CompteFaux>(); // b64u(h) → compte
@@ -305,7 +305,8 @@ export function fauxServeur() {
         const j = [...demandes].find(([, d]) => d.h === s.h && !d.accepte)?.[0];
         if (!j) return err(404, "not_found");
         if (body.accepter === true) {
-          if (!recente()) return err(403, "recent");
+          if (!s.geste) return err(403, "recent");
+          s.geste = false;
           demandes.get(j)!.accepte = true;
         } else demandes.delete(j);
         return ok({});
@@ -329,7 +330,7 @@ export function fauxServeur() {
         const p = c.passkeys.find((x) => x.credId === cr.rawId);
         if (!p) return err(403, "identifiants");
         if (body.but === "salons") return ok({ enveloppes: [] });
-        s.recente = true;
+        s.recente = s.geste = true;
         s.cred = p.credId;
         return ok({ enveloppes: p.envs });
       }

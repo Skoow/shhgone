@@ -89,15 +89,17 @@ describe("demande d'un nouvel appareil", () => {
     expect(document.querySelector("#sec-recovery")).not.toBeNull();
   });
 
-  it("accepter sans session récente : confirmer avec une passkey, puis accepté", async () => {
+  it("accepter : passkey préparée dès l'affichage, geste annulé : rien, sans message ; puis accepté", async () => {
     account.demande = { sorte: "passkey", fin: Date.UTC(2026, 11, 23) / 1000 };
-    C.repondreDemande.mockRejectedValueOnce(new CompteError(403, "recent")).mockImplementation(async () => void (account.demande = null));
+    C.repondreDemande.mockRejectedValueOnce(Object.assign(new Error("annule"), { code: "annule" })).mockImplementation(async () => void (account.demande = null));
     await monter(Compte);
+    expect(C.preparerReauth).toHaveBeenCalledTimes(1);
     expect(texte()).toContain("avec une passkey");
     await presser("Accepter");
-    expect(texte()).toContain("Pour continuer, confirmez avec une passkey.");
-    await presser("Confirmer avec une passkey");
-    expect(C.confirmerParPasskey).toHaveBeenCalled();
+    expect(texte()).not.toContain("Appareil accepté.");
+    expect(document.querySelector("[data-demande-appareil] [role=alert]")).toBeNull();
+    expect(C.preparerReauth).toHaveBeenCalledTimes(2);
+    await presser("Accepter");
     expect(C.repondreDemande.mock.calls).toEqual([[true], [true]]);
     expect(texte()).toContain("Appareil accepté.");
   });

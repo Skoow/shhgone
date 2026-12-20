@@ -184,7 +184,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     etat.passkeys = (await json("GET", "/api/account/passkeys", undefined, S)).corps;
 
     // ---- Nouvel appareil : la clé de récupération, tapée en minuscules ; il attend l'accord de
-    // l'appareil connu (D42-119), donné par la session S (récente) -----------------------------
+    // l'appareil connu (D42-119), donné par la session S après un geste de passkey ----------------
     const tapee = W.cleRecupAffichage(A.r).toLowerCase();
     const r = W.cleRecupLire(utf8(tapee));
     expect(r).toEqual(A.r);
@@ -195,6 +195,11 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     const attendre = () => json("POST", "/api/account/device/wait", { jeton: att.corps.jeton });
     expect((await attendre()).status).toBe(202);
     expect((await json("GET", "/api/account", undefined, S)).corps.demande).toEqual({ sorte: "cle", fin: att.corps.fin });
+    // Session récente sans geste : refusée ; geste de passkey (reauth) de moins de 2 min : accepté.
+    expect((await json("POST", "/api/account/device/answer", { accepter: true }, S)).corps).toEqual({ error: "recent" });
+    const rd = await json("POST", "/api/account/reauth/begin", { but: "compte" }, S);
+    const rg = A.auth.obtenir(rd.corps.options, web, A.pk);
+    expect((await json("POST", "/api/account/reauth/finish", { but: "compte", etape: rd.corps.etape, credential: sansSortiePrf(rg.credential) }, S)).status).toBe(200);
     expect((await json("POST", "/api/account/device/answer", { accepter: true }, S)).corps).toEqual({});
     const rc = await attendre();
     expect(rc.status).toBe(200);

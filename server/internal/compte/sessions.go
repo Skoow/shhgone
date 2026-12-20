@@ -30,6 +30,8 @@ import (
 const (
 	inactiviteSimple = 2 * time.Hour
 	dureeRecente     = 5 * time.Minute
+	// Accord d'un nouvel appareil (D42-119) : un geste de passkey de moins de 2 min, pour lui seul.
+	dureeGeste = 2 * time.Minute
 	joursSansUsage   = 30
 	joursPlafond     = 90
 	// Un seul appareil par compte (décision du propriétaire du 13 décembre) : une nouvelle
@@ -40,10 +42,11 @@ const (
 // activite : dernier usage et fin de la « session récente », en mémoire ; cred : la passkey qui
 // a signé la dernière assertion de cette session (inscription, connexion, reauth), seule à qui
 // une enveloppe PRF peut être ajoutée (passkeys/enveloppe) ; nil : session ouverte par la clé de
-// récupération, ou perdue au redémarrage (reauth la rétablit).
+// récupération, ou perdue au redémarrage (reauth la rétablit) ; geste : fin de validité du
+// dernier geste de passkey (reauth), consommé par l'accord d'un nouvel appareil.
 type activite struct {
-	vu, recente time.Time
-	cred        []byte
+	vu, recente, geste time.Time
+	cred               []byte
 }
 
 // activites : t_v → activité (allowedMaps de stats_test.go), son propre verrou (appelé sous
@@ -99,6 +102,7 @@ type Courante struct {
 	H       [16]byte
 	Sid     [16]byte
 	Recente bool
+	Geste   bool // geste de passkey (reauth) de moins de 2 min, pas encore consommé
 	tv      [32]byte
 }
 
@@ -235,7 +239,7 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 			return Courante{}, err
 		}
 	}
-	c.Recente, c.tv = now.Before(a.recente), tv
+	c.Recente, c.Geste, c.tv = now.Before(a.recente), now.Before(a.geste), tv
 	return c, nil
 }
 
@@ -244,11 +248,19 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 func (s *Service) rendreRecente(c Courante, cred []byte) {
 	now := s.now()
 	a := s.act.lire(c.tv, now)
-	a.recente = now.Add(dureeRecente)
+	a.recente, a.geste = now.Add(dureeRecente), now.Add(dureeGeste)
 	if cred != nil {
 		a.cred = bytes.Clone(cred)
 		s.garderCred(c.tv, cred)
 	}
+	s.act.ecrire(c.tv, a)
+}
+
+// oublierGeste : le geste de passkey a servi (accord d'un nouvel appareil) ; un autre accord en
+// demande un nouveau.
+func (s *Service) oublierGeste(c Courante) {
+	a := s.act.lire(c.tv, s.now())
+	a.geste = time.Time{}
 	s.act.ecrire(c.tv, a)
 }
 

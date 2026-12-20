@@ -80,15 +80,25 @@ func TestAppareilConnu(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Accepter : session récente exigée ; puis B entre, A est fermée (un seul appareil).
-	b.clk.Add(6 * time.Minute)
-	ca = b.session(t, oa.Jeton)
+	// Accepter : un geste de passkey de moins de 2 min, même si la session est récente (ouverte à
+	// l'instant), consommé par l'accord ; puis B entre, A est fermée (un seul appareil).
+	if ca = b.session(t, oa.Jeton); !ca.Recente || ca.Geste {
+		t.Fatalf("session juste ouverte : %+v", ca)
+	}
 	if err := b.s.Repondre(ca, true); !errors.Is(err, ErrRecent) {
 		t.Fatal(err)
 	}
 	b.s.rendreRecente(ca, nil)
+	b.clk.Add(dureeGeste + time.Second)
+	if err := b.s.Repondre(b.session(t, oa.Jeton), true); !errors.Is(err, ErrRecent) {
+		t.Fatal("geste de plus de 2 min :", err)
+	}
+	b.s.rendreRecente(ca, nil)
 	if err := b.s.Repondre(b.session(t, oa.Jeton), true); err != nil {
 		t.Fatal(err)
+	}
+	if b.session(t, oa.Jeton).Geste {
+		t.Fatal("geste non consommé")
 	}
 	ob, err := b.s.Attendre(at2.Jeton)
 	if err != nil || ob.H != h || len(ob.EnvR) != 60 || ob.CredID != nil {

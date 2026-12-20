@@ -603,7 +603,13 @@ func TestAppareilHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", body: []byte(`{"accepter":true}`)}), 401, `{"error":"session"}`)
 	e.clk.Add(6 * time.Minute)
 	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 403, `{"error":"recent"}`)
-	S = sess(e.recup(t, ip, a))
+	// Session rouverte par la clé : récente, mais sans geste de passkey (Face ID) : refusée.
+	r := e.recup(t, ip, a)
+	S = sess(r)
+	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 403, `{"error":"recent"}`)
+	if c, _ := e.reauth(t, r, a.auth, a.pk); c != 200 {
+		t.Fatal(c)
+	}
 	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 200, `{}`)
 	w = attendre()
 	expect(t, w, 200, "")

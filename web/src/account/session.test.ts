@@ -901,18 +901,36 @@ describe("appareil connu (D42-119)", () => {
     expect(srv.appareils.get(b64u(compte().h))!.size).toBe(2);
   });
 
-  it("appareil connu : la demande se lit avec l'état ; accepter demande une session récente ; refuser l'efface", async () => {
+  it("appareil connu : la demande se lit avec l'état ; refuser sans geste l'efface", async () => {
     await inscription();
     const h = b64u(compte().h);
     srv.demandes.set("j", { h, cle: "x", sorte: "cle", accepte: false, fin: 1_797_984_000, ouvrir: () => ({}) });
     await C.lireDemande();
     expect(C.account.demande).toEqual({ sorte: "cle", fin: 1_797_984_000 });
-    srv.vieillir();
-    await expect(C.repondreDemande(true)).rejects.toMatchObject({ code: "recent" });
-    expect(C.account.demande).not.toBeNull();
+    const n = srv.requetes.length;
     await C.repondreDemande(false);
+    expect(srv.requetes.slice(n).map((r) => r.path)).toEqual(["/api/account/device/answer"]);
     expect(C.account.demande).toBeNull();
     expect(srv.demandes.size).toBe(0);
+  });
+
+  it("accepter : toujours un geste de passkey, même session récente (juste inscrite) ; geste annulé : rien n'est envoyé", async () => {
+    await inscription();
+    const h = b64u(compte().h);
+    srv.demandes.set("j", { h, cle: "x", sorte: "cle", accepte: false, fin: 1_797_984_000, ouvrir: () => ({}) });
+    await C.lireDemande();
+    await C.preparerReauth();
+    auth.o.annuler = true;
+    const n0 = srv.requetes.length;
+    await expect(C.repondreDemande(true)).rejects.toBeDefined();
+    expect(srv.requetes.slice(n0).some((r) => r.path.endsWith("device/answer"))).toBe(false);
+    expect(srv.demandes.get("j")!.accepte).toBe(false);
+    await C.preparerReauth();
+    const n = srv.requetes.length;
+    await C.repondreDemande(true);
+    expect(srv.requetes.slice(n).map((r) => r.path)).toEqual(["/api/account/reauth/finish", "/api/account/device/answer"]);
+    expect(srv.demandes.get("j")!.accepte).toBe(true);
+    expect(C.account.demande).toBeNull();
   });
 });
 

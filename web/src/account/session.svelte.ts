@@ -947,7 +947,7 @@ export async function verifierAttente(): Promise<"attente" | "ouvert" | "cle_req
   return finirRecup(r as api.OuvertureRecup, e.kekR);
 }
 
-/** Appareil connu : demande d'un nouvel appareil relue (au démarrage, puis chaque minute, onglet visible). */
+/** Appareil connu : demande d'un nouvel appareil relue (au démarrage, au retour dans l'app, puis toutes les 20 s, onglet visible). */
 export async function lireDemande(): Promise<void> {
   if (ouverte) await etatCompte().catch(() => undefined);
 }
@@ -961,12 +961,15 @@ export function annulerAttente(): void {
 }
 
 /**
- * Appareil connu : accepter (session récente, sinon « Confirmer avec une passkey » d'abord) ou
- * refuser la demande d'un nouvel appareil. Refusée : cet appareil-là ne peut plus demander, et
- * aucune demande n'est reçue pendant 2 à 3 jours.
+ * Appareil connu : accepter ou refuser la demande d'un nouvel appareil. Accepter passe toujours
+ * par un geste de passkey (Face ID, empreinte ou code du téléphone), même verrou d'ouverture
+ * désactivé : le serveur exige une reauth de moins de 2 min, consommée par l'accord ; appeler
+ * `preparerReauth` avant le geste. Refusée (sans geste) : cet appareil-là ne peut plus demander,
+ * et aucune demande n'est reçue pendant 2 à 3 jours.
  */
 export async function repondreDemande(accepter: boolean): Promise<void> {
   const o = ouverteOuErreur();
+  if (accepter) await confirmerParPasskey();
   await garde(() => api.repondre(deps.net, o.jeton, accepter));
   account.demande = null;
 }
