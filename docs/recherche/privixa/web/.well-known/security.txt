@@ -1,0 +1,34 @@
+# Privixa — security.txt (RFC 9116)
+#
+# Machine-readable point of contact for security researchers. Served at
+# https://privixa.app/.well-known/security.txt
+#
+# AUDIT V1.0.1 : ce fichier standardisé manquait. Les chercheurs en
+# sécurité s'attendent à le trouver AVANT de rapporter une faille ; son
+# absence pousse à la divulgation publique. Le contenu reflète la
+# politique déjà décrite dans /SECURITY.md.
+
+Contact: mailto:security@privixa.app
+Contact: https://privixa.app/.well-known/pgp-key.asc
+
+# Divulgation coordonnée : voir la politique complète.
+Policy: https://privixa.app/security/policy
+Policy: https://github.com/skoow/privixa/blob/main/SECURITY.md
+
+# Remerciements aux chercheurs.
+Acknowledgments: https://privixa.app/security/hall-of-fame/
+
+# Langues acceptées pour un rapport.
+Preferred-Languages: fr, en
+
+# Clé PGP pour un rapport chiffré (recommandé pour toute faille sensible).
+Encryption: https://privixa.app/.well-known/pgp-key.asc
+
+# Domaine canonique de ce fichier.
+Canonical: https://privixa.app/.well-known/security.txt
+
+# IMPORTANT — champ obligatoire RFC 9116 : date d'expiration.
+# À REGÉNÉRER périodiquement (< 1 an) sinon les scanners le considèrent
+# périmé. Placeholder ci-dessous à remplacer par une vraie date ISO 8601
+# au moment de la publication (ex : 2027-01-01T00:00:00.000Z).
+Expires: 2027-01-01T00:00:00.000Z

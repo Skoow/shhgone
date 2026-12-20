@@ -524,3 +524,10 @@ Pour les apps iOS et Android seulement (le site ne le fait pas : un code à 4 ch
    - Apps iOS et Android : haut-parleur et écouteur, et l'appel sur l'écran verrouillé, par les services d'appel du
      système (CallKit sur iOS, ConnectionService sur Android). À prévoir dans la conception des appels de la
      messagerie et des apps.
+
+## Reprise de Privixa (20 décembre 2026)
+
+Le dépôt `Skoow/privixa` a été relu en entier avant sa suppression ; ce qui a de la valeur est gardé dans
+`docs/recherche/privixa/` (README : 10 points par priorité, fichiers copiés pour référence). À faire en premier :
+servir `/.well-known/security.txt` (prévu par la spécification, absent), écrire le plan de continuité, ajouter un
+scan de secrets à la CI, prévoir la version minimale des apps dans l'API avant la première app.
