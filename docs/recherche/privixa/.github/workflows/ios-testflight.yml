@@ -1,0 +1,117 @@
+name: iOS TestFlight upload
+
+on:
+  # Manual trigger only — TestFlight uploads cost time + a build slot
+  # and we don't want one per push. Trigger from the Actions tab.
+  workflow_dispatch:
+    inputs:
+      changelog:
+        description: "TestFlight changelog (visible to internal testers)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+# Save Actions minutes : when a newer push lands on the same
+# branch, cancel the older in-progress run. Audit B77 (cost
+# optimization after running out of monthly quota).
+concurrency:
+  group: ios-testflight-${{ github.ref }}
+  cancel-in-progress: true
+
+
+
+jobs:
+  beta:
+    name: Build + upload to TestFlight
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Select Xcode
+        run: |
+          XCODE=$(ls /Applications | grep -E '^Xcode_[0-9]+' | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then
+            sudo xcode-select -s "/Applications/$XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Set up Ruby + bundler
+        # TODO(actor): pin SHA — ruby/setup-ruby@v1.221.0 (SH4)
+        uses: ruby/setup-ruby@a4effe49ee8ee5b8b5091268c473a4628afb5651 # v1.221.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: ios
+
+      # Audit SH5: ephemeral build keychain — never re-use across runs.
+      - name: Import signing certificate
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APPLE_CERTIFICATE_BASE64" ]; then
+            echo "::error::APPLE_CERTIFICATE_BASE64 secret is required for TestFlight uploads"
+            exit 1
+          fi
+          CERT_FILE="/tmp/cert_${{ github.run_id }}.p12"
+          KEYCHAIN="build-${{ github.run_id }}.keychain"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          echo "$APPLE_CERTIFICATE_BASE64" | base64 -d > "$CERT_FILE"
+          chmod 600 "$CERT_FILE"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$CERT_FILE" -k "$KEYCHAIN" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed -e 's/"//g')
+          rm -f "$CERT_FILE"
+
+      - name: Run fastlane beta
+        working-directory: ios
+        env:
+          APPLE_TEAM_ID:               ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID:                  ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID:               ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT:             ${{ secrets.ASC_KEY_CONTENT }}
+          PRIVIXA_TESTFLIGHT_CHANGELOG: ${{ inputs.changelog }}
+        run: bundle exec fastlane beta
+
+  check:
+    name: fastlane check (no secrets)
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Select Xcode
+        run: |
+          XCODE=$(ls /Applications | grep -E '^Xcode_[0-9]+' | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then
+            sudo xcode-select -s "/Applications/$XCODE/Contents/Developer"
+          fi
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Set up Ruby + bundler
+        # TODO(actor): pin SHA — ruby/setup-ruby@v1.221.0 (SH4)
+        uses: ruby/setup-ruby@a4effe49ee8ee5b8b5091268c473a4628afb5651 # v1.221.0
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: ios
+
+      - name: fastlane check
+        working-directory: ios
+        run: bundle exec fastlane check

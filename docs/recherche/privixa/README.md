@@ -112,6 +112,82 @@ Aucun secret dans ce qui est copié (vérifié) : seules des adresses de contact
     - noter chaque rotation de clé : empreinte ancienne et nouvelle, et date ;
     - ajouter un scan de secrets (gitleaks) dans la CI de Shhgone, qui n'en a pas.
 
+## Code relu (deuxième passe, 20 décembre)
+
+Côté serveur, Shhgone fait déjà mieux que Privixa. Ce qui suit vaut surtout pour les futures apps.
+
+**iOS**
+
+11. **Trousseau gardé après une désinstallation** (`IdentityStore.swift`, `firstLaunchWipeIfNeeded`). Au
+    premier lancement, si un marqueur rangé dans UserDefaults est absent (iOS les efface à la désinstallation),
+    on vide nos entrées du trousseau. Sinon, une réinstallation hérite de l'ancien compte. Vaut aussi pour
+    `flutter_secure_storage`.
+12. **Classes du trousseau et protection des fichiers** :
+    - `WhenUnlockedThisDeviceOnly` pour les secrets de long terme ;
+    - `AfterFirstUnlock` seulement pour ce que l'arrière-plan doit lire ;
+    - l'extension de notification a son propre entitlement de protection ;
+    - un fichier en protection `Complete` ne s'écrit pas quand le téléphone est verrouillé : la file des messages
+      reçus en arrière-plan doit utiliser `CompleteUnlessOpen` ou `AfterFirstUnlock`.
+13. **Voile du sélecteur d'apps** (`ScreenProtection.swift`) : le poser de façon synchrone dans
+    `willResignActive`, sans `Task`. Sinon, iOS prend la capture avant (écrans à 120 Hz).
+14. **Épinglage TLS** (`CertPinning.swift`) :
+    - au moins 2 empreintes exigées en version publiée, sinon l'app ne démarre pas ;
+    - couper l'URI de rapport de TrustKit, qui envoie à un tiers ;
+    - refuser la connexion si l'épinglage ne peut pas être évalué ;
+    - chaque `URLSession` appelle le contrôle elle-même.
+15. **Appels VoIP** (`ios/Privixa/Core/Network/VoIPPushManager.swift`, copié) :
+    - budget de 4,5 s ;
+    - toujours signaler l'appel à CallKit, même illisible (« inconnu », puis fin immédiate), sinon le jeton est
+      révoqué ;
+    - si le signalement échoue (Ne pas déranger), noter un appel manqué ;
+    - lire le détail de l'appel par la connexion, pas dans la notification ;
+    - côté serveur : `apns-push-type: voip`, priorité 10, `apns-expiration: 0`, sujet `<bundle>.voip`.
+16. **Relève quand la notification n'arrive pas** :
+    - iOS (`ios/Privixa/Core/Network/BackgroundPoller.swift`, copié) : `BGAppRefreshTask` inscrite dans
+      `didFinishLaunching`, tâche suivante reprogrammée d'abord, 25 s de travail sur 30 ;
+    - Android : WorkManager toutes les 15 min, 20 s de connexion.
+17. **Envoi de fichiers en arrière-plan** : une session `URLSession` d'arrière-plan, en gardant le gestionnaire de
+    `handleEventsForBackgroundURLSession`. Une session `.default` coupe environ 30 s après le passage en
+    arrière-plan.
+18. **Accessibilité des contenus secrets** :
+    - aplat opaque à la place du flou si « Réduire la transparence » est activé ;
+    - VoiceOver ne lit ni les vues uniques, ni les numéros de sécurité, ni les noms des votants ;
+    - chaque geste de glissement a aussi une action d'accessibilité (sur le site : un équivalent au clavier) ;
+    - le sablier et le minuteur annoncent le temps restant.
+19. **Claviers tiers** refusés (`shouldAllowExtensionPointIdentifier` pour `.keyboard`), et sur Android
+    `IME_FLAG_NO_PERSONALIZED_LEARNING` : un compromis (accessibilité, certaines langues), à décider.
+20. **Journaux** :
+    - Android : `-assumenosideeffects android.util.Log` dans ProGuard retire tous les `Log.*` de la version
+      publiée ;
+    - iOS : `os.Logger` avec `privacy: .private`.
+21. **Base locale Android** : SQLCipher avec `secure_delete=ON` et `auto_vacuum=FULL`, clés en StrongBox,
+    effacement en supprimant les alias du Keystore.
+22. **Compiler iOS sans Mac** (`.github/workflows/ios-testflight.yml`, `ios/fastlane/Fastfile`, copiés) :
+    - runner `macos-15` ;
+    - trousseau temporaire au mot de passe aléatoire ;
+    - clé API App Store Connect `.p8`, donc ni identifiant Apple ni 2FA ;
+    - numéro de build = `GITHUB_RUN_NUMBER` ;
+    - déclenché à la main.
+
+**Petits points**
+
+23. **Notifications côté serveur** :
+    - plafond de réveils par destinataire, toutes sources confondues (60 par minute, rafale de 10) ;
+    - `recover` pour chaque envoi, pas pour chaque worker ;
+    - jeton invalidé sur `BadDeviceToken` ou `Unregistered` ;
+    - file pleine : notification abandonnée et comptée ;
+    - jeton jamais écrit dans les journaux.
+24. **Compteur de transferts** chiffré dans le message : badge « transféré de nombreuses fois » dès 5, et les vues
+    uniques ne se transfèrent pas. Si Shhgone ajoute le transfert.
+25. **Tests de migration** de l'état local : un ancien état doit toujours se décoder après l'ajout de champs.
+26. **`robots.txt`** refusant les robots d'IA (GPTBot, ClaudeBot, Google-Extended, CCBot, PerplexityBot) : un choix
+    du propriétaire.
+27. **CodeQL** dans la CI, en plus de gitleaks (point 10).
+
+Couverture de cette passe : 684 fichiers de code ouverts sur 684. Les gros fichiers propres au protocole de
+Privixa (`WebSocketClient`, `MessageRouter`, `handlers.go`, `postgres.go`) ont été lus par leurs commentaires
+seulement.
+
 ## Laissé de côté
 
 - Portefeuilles Bitcoin, Lightning et Monero.
