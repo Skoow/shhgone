@@ -19,7 +19,7 @@ import (
 // dans une transaction la ligne du compte (empreinte du pseudo, v_r, Env_r, deux coffres), ses
 // passkeys (clés publiques, enveloppes), ses sessions, son entrée d'annuaire, ses KeyPackages, ses
 // demandes de contact et ses liens de pass (cascade), et le note dans la file des comptes effacés
-// (noter) ; WAL vidé ensuite. Rien n'attend et rien ne se défait. Les partages créés sont détruits
+// (noter) ; son pseudo reste pris PseudoGardeJours jours ; WAL vidé ensuite. Rien n'attend et rien ne se défait. Les partages créés sont détruits
 // par l'appareil avant cet appel (§21.12) : le serveur ne sait pas lesquels viennent du compte.
 // Rend le nombre de salons fermés.
 func (s *Service) Supprimer(c Courante) (int, error) {
@@ -51,6 +51,9 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 	err := s.tx(func(tx *sql.Tx) error {
 		var err error
 		if fermees, err = fermerSessionsTx(tx, c.H, nil); err != nil {
+			return err
+		}
+		if err := libererPseudoTx(tx, s.now(), c.H); err != nil {
 			return err
 		}
 		note, err = s.effacerTx(tx, c.H)
@@ -85,7 +88,8 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 const moisInactif = 14
 
 // Effacer : passe quotidienne (janitor) : comptes sans usage depuis 13 mois (et leurs
-// passkeys et sessions, par cascade ; notés dans la file des comptes effacés), sessions échues,
+// passkeys et sessions, par cascade ; notés dans la file des comptes effacés ; leur pseudo
+// gardé PseudoGardeJours jours), pseudos libérés échus, sessions échues,
 // demandes de contact déposées depuis DemandesJours jours ; WAL vidé ensuite. Les bannissements
 // n'échoient plus (définitifs, D42-60). Rend le nombre de comptes effacés (aucun identifiant n'en
 // sort).
@@ -93,6 +97,10 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 	seuil := time.Unix(moisDe(now), 0).UTC().AddDate(0, -moisInactif, 0).Unix()
 	var hs [][16]byte
 	err := s.tx(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM comptes WHERE vu_mois<=?`,
+			finGarde(now), seuil); err != nil {
+			return err
+		}
 		rows, err := tx.Query(`DELETE FROM comptes WHERE vu_mois<=? RETURNING h`, seuil)
 		if err != nil {
 			return err
@@ -112,6 +120,9 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			return err
 		}
 		if _, err = tx.Exec(`DELETE FROM demandes WHERE jour<=?`, jourDe(now)-DemandesJours*jourS); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(`DELETE FROM pseudos_liberes WHERE fin_jour<=?`, jourDe(now)); err != nil {
 			return err
 		}
 		return s.noter(hs)

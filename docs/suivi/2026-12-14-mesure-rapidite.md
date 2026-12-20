@@ -679,3 +679,9 @@ pas le coût d'un dépôt dans une boîte presque pleine (même requête de comp
 Nouvelle route. `go test ./internal/api -run '^$' -bench SecurityTxt -benchmem -count 3` : 1 085 / 1 121 / 1 104 ns/op,
 1 288 o, 11 allocations (enregistreur httptest compris). Texte bâti à chaque requête (date du jour) : rien à gagner
 à le garder en mémoire.
+
+## 29. Pseudo libéré gardé 30 jours (20 décembre)
+
+Une requête de plus dans `pseudoPrisTx` (table `pseudos_liberes`, clé primaire) et un `INSERT … SELECT` avant la
+suppression d'un compte ou un changement de pseudo. `BenchmarkSupprimer` (2 000 tours, 3 mesures) : avant 1,03 à
+1,27 ms, 85 allocations ; après 1,15 à 1,21 ms, 96 allocations. Écart dans le bruit ; rien à corriger.

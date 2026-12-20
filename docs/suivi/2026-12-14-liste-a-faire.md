@@ -538,8 +538,8 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
    §6, vecteurs `demande-v1.json` regénérés, cas `autre_boite`). `ik` unique écarté : un compte qui efface son
    entrée verrait son `ik` pris par un autre et ne pourrait plus se republier. Reste vrai : M peut afficher sous
    son pseudo la clé de A ; les demandes qu'il reçoit ainsi ne lui servent à rien (il ne peut pas les ouvrir).
-2. **Pseudo libéré gardé 30 jours** : prévu (conception de la messagerie §6), absent du code (`pseudoPrisTx` ne
-   regarde que `comptes` et `bannis`).
+2. ~~**Pseudo libéré gardé 30 jours**~~ **fait le 20 décembre** (`comptes.db` schéma 13, `pseudos_liberes` ;
+   changement de pseudo, suppression et purge des inactifs ; au jour près : 30 à 31 jours).
 3. **Reconnexion de la messagerie** (`web/src/messagerie/transport.ts`) : aucun aléa (tous les clients reviennent
    ensemble après un redémarrage) ; ni `online` ni `visibilitychange` ; aucune détection d'une connexion morte.
 4. **Pseudos qui imitent l'interface** à réserver : supprimé, inconnu, anonyme, tous, personne, deleted, unknown,

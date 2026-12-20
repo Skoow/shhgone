@@ -272,7 +272,7 @@ func (s *Service) creerCompteTx(tx *sql.Tx, h [16]byte, nc NouveauCompte, pk Pas
 	if err != nil {
 		return [32]byte{}, ErrRequete
 	}
-	if pris, err := pseudoPrisTx(tx, pe, px); err != nil {
+	if pris, err := pseudoPrisTx(tx, pe, px, now); err != nil {
 		return [32]byte{}, err
 	} else if pris || pe == [32]byte{} {
 		return [32]byte{}, ErrPseudoPris
@@ -353,17 +353,32 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 }
 
 // pseudoPrisTx : un compte a déjà cette empreinte de pseudo (forme canonique : sosies compris),
-// ou un bannissement garde ce pseudo exact (px, casse comprise ; D42-61 : seulement le pseudo
-// exact du banni, jamais ses sosies) : même réponse qu'un pseudo pris, « pas disponible ».
-// Empreinte nulle : jamais.
-func pseudoPrisTx(tx *sql.Tx, pe, px [32]byte) (bool, error) {
+// ou l'a libérée il y a moins de PseudoGardeJours jours, ou un bannissement garde ce pseudo exact
+// (px, casse comprise ; D42-61 : seulement le pseudo exact du banni, jamais ses sosies) : même
+// réponse qu'un pseudo pris, « pas disponible ». Empreinte nulle : jamais.
+func pseudoPrisTx(tx *sql.Tx, pe, px [32]byte, now time.Time) (bool, error) {
 	var x int
-	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=? UNION ALL SELECT 1 FROM bannis WHERE p_exact=? LIMIT 1`,
-		pe[:], px[:]).Scan(&x)
+	err := tx.QueryRow(`SELECT 1 FROM comptes WHERE p_empreinte=? UNION ALL SELECT 1 FROM pseudos_liberes WHERE p_empreinte=? AND fin_jour>?
+UNION ALL SELECT 1 FROM bannis WHERE p_exact=? LIMIT 1`, pe[:], pe[:], jourDe(now), px[:]).Scan(&x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// PseudoGardeJours : un pseudo libéré (changement de pseudo, compte effacé) n'est repris par
+// personne avant 30 jours (conception de la messagerie §6, anti-usurpation).
+const PseudoGardeJours = 30
+
+// finGarde : fin de la garde d'un pseudo libéré maintenant : fin du jour UTC PseudoGardeJours
+// jours après (la base ne garde que des jours), 30 jours pleins au moins, 31 au plus.
+func finGarde(now time.Time) int64 { return jourDe(now) + (PseudoGardeJours+1)*jourS }
+
+// libererPseudoTx : garde le pseudo du compte h, avant qu'il ne le quitte.
+func libererPseudoTx(tx *sql.Tx, now time.Time, h [16]byte) error {
+	_, err := tx.Exec(`INSERT OR REPLACE INTO pseudos_liberes(p_empreinte, fin_jour) SELECT p_empreinte, ? FROM comptes WHERE h=?`,
+		finGarde(now), h[:])
+	return err
 }
 
 // pseudoExactBanniTx : un bannissement garde ce pseudo exact.
@@ -407,7 +422,7 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 	var pris bool
 	err = s.tx(func(tx *sql.Tx) error {
 		var err error
-		pris, err = pseudoPrisTx(tx, pe, px)
+		pris, err = pseudoPrisTx(tx, pe, px, s.now())
 		return err
 	})
 	return err == nil && !pris && pe != [32]byte{}, err
@@ -564,10 +579,13 @@ func (s *Service) ChangerPseudo(c Courante, pCanon, exact []byte) error {
 		if !s.lim.AllowPseudoVerifier(c.H[:]) {
 			return ErrLimit{heureSuivante(now)}
 		}
-		if pris, err := pseudoPrisTx(tx, pe, px); err != nil {
+		if pris, err := pseudoPrisTx(tx, pe, px, now); err != nil {
 			return err
 		} else if pris || pe == [32]byte{} {
 			return ErrPseudoPris
+		}
+		if err := libererPseudoTx(tx, now, c.H); err != nil {
+			return err
 		}
 		if libre {
 			return pseudoChangeTx(tx, c.H, `UPDATE comptes SET p_empreinte=?, p_exact=? WHERE h=?`, pe[:], px[:], c.H[:])

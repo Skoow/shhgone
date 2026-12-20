@@ -76,9 +76,22 @@ func TestSuppressionEfface(t *testing.T) {
 	if _, err := b.s.Session(j); !errors.Is(err, ErrSession) {
 		t.Fatal(err)
 	}
-	// Pseudo libre aussitôt.
-	if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte("lea")); err != nil || !libre {
-		t.Fatal("pseudo encore pris :", err)
+	// Pseudo gardé 30 jours (anti-usurpation), sosies compris, puis libre et oublié.
+	for _, p := range []string{"lea", "Lea"} {
+		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(p)); err != nil || libre {
+			t.Fatal("pseudo libéré aussitôt :", p, err)
+		}
+	}
+	b.clk.Add(PseudoGardeJours*24*time.Hour - time.Hour)
+	if libre, _ := b.s.pseudoLibre([]byte("lea"), []byte("lea")); libre {
+		t.Fatal("pseudo libéré avant 30 jours")
+	}
+	b.clk.Add(24 * time.Hour) // au jour près (la base ne garde que des jours) : 30 à 31 jours
+	if libre, err := b.s.pseudoLibre([]byte("lea"), []byte("lea")); err != nil || !libre {
+		t.Fatal("pseudo encore pris après 30 jours :", err)
+	}
+	if _, err := b.s.Effacer(b.clk.Now()); err != nil || lignes(t, b.db, `SELECT count(*) FROM pseudos_liberes`)[0] != "0" {
+		t.Fatal("pseudo échu gardé :", err)
 	}
 	b.db.Close()
 	f := b.fichiers(t)
@@ -194,3 +207,30 @@ func TestBannisSansEcheance(t *testing.T) {
 }
 
 func alea8() []byte { k := alea32(); return k[:8] }
+
+// Pseudo changé : l'ancien reste pris 30 jours, même pour son ancien titulaire (conception de la
+// messagerie §6) ; compte inactif effacé : pareil.
+func TestPseudoLibereGarde(t *testing.T) {
+	b := nouveauBanc(t)
+	_, j, _ := b.inscrire(t, "lea")
+	if err := b.s.ChangerPseudo(b.session(t, j), []byte("lou"), []byte("lou")); err != nil {
+		t.Fatal(err)
+	}
+	if libre, err := b.s.pseudoLibre([]byte("lea"), []byte("lea")); err != nil || libre {
+		t.Fatal("ancien pseudo libre aussitôt :", err)
+	}
+	if err := b.s.ChangerPseudo(b.session(t, j), []byte("lea"), []byte("lea")); !errors.Is(err, ErrPseudoPris) {
+		t.Fatal("ancien pseudo repris :", err)
+	}
+	b.clk.Add((PseudoGardeJours + 1) * 24 * time.Hour)
+	if libre, err := b.s.pseudoLibre([]byte("lea"), []byte("lea")); err != nil || !libre {
+		t.Fatal("ancien pseudo encore pris :", err)
+	}
+	b.clk.Add(time.Date(2028, 3, 1, 0, 0, 0, 0, time.UTC).Sub(b.clk.Now()))
+	if n, err := b.s.Effacer(b.clk.Now()); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if libre, err := b.s.pseudoLibre([]byte("lou"), []byte("lou")); err != nil || libre {
+		t.Fatal("pseudo d'un compte inactif libre aussitôt :", err)
+	}
+}

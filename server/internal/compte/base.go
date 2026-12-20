@@ -47,6 +47,11 @@ import (
 // paiements.db : SHA-256 de « shhdrop/v2/pass » ‖ 0x00 ‖ P) → compte qui le détient, rattachée
 // par l'appareil connecté ; le pass est révoqué au bannissement et à la suppression par la
 // personne, puis le lien part avec le compte. Ni montant, ni date, ni identité.
+// pseudos_liberes (schéma 13, conception de la messagerie §6, anti-usurpation) : empreinte de la
+// forme canonique d'un pseudo libéré par un changement de pseudo ou un compte effacé (par la
+// personne ou après 13 mois sans usage ; pas par un bannissement, D42-61), pris par personne,
+// pas même son ancien titulaire, avant fin_jour (30 jours) ; effacée ensuite (Effacer). Ni h ni
+// autre lien vers le compte.
 // bannis_passkeys : SHA-256 de l'identifiant de chaque passkey du compte banni (cred_e, 32),
 // refusée ensuite à l'inscription et à l'ajout, avec sa clé publique COSE, son algorithme et son
 // drapeau BE (D42-61) : seule une signature vérifiée de cette passkey reçoit « banni » à la
@@ -105,6 +110,9 @@ CREATE TABLE IF NOT EXISTS comptes_pass(
   q BLOB PRIMARY KEY CHECK(` + blobN("q", 32) + `),
   h BLOB NOT NULL REFERENCES comptes(h) ON DELETE CASCADE) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS comptes_pass_h ON comptes_pass(h);
+CREATE TABLE IF NOT EXISTS pseudos_liberes(
+  p_empreinte BLOB PRIMARY KEY CHECK(` + blobN("p_empreinte", 32) + `),
+  fin_jour INTEGER NOT NULL CHECK(` + jourCheck("fin_jour") + `)) WITHOUT ROWID;
 ` + ddlAnnuaire
 
 // ddlAnnuaire (schéma 12, messagerie étape 1 ; conception de la messagerie §6 ; accès par
@@ -275,7 +283,9 @@ func coffreCheck(col string) string {
 // 12 (messagerie étape 1, 14 décembre) : tables annuaire, kp, annuaire_cles, annuaire_depenses et
 // demandes (ddlAnnuaire), créées vides ; un binaire d'avant ne remettrait pas cle_recherche à NULL au
 // changement de pseudo : refusé par ErrBasePlusRecente.
-const VersionBase = 12
+// 13 (20 décembre) : table pseudos_liberes, créée vide ; un binaire d'avant rendrait un pseudo
+// libéré avant 30 jours : refusé par ErrBasePlusRecente.
+const VersionBase = 13
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`

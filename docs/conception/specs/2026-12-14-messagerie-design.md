@@ -156,7 +156,10 @@ KeyPackages MLS publiés d'avance (au moins un « de dernier recours » réutili
   traverse pas l'installation ; la page affiche un code court à saisir au premier lancement (ou on rouvre le lien).
 - **Liste des contacts et des blocages** : dans le coffre privé (256 Kio suffisent ; EDL §3.1), jamais sur le
   serveur en clair.
-- Pseudo libéré (compte supprimé ou pseudo changé) : repris au plus tôt 30 jours après (anti-usurpation).
+- Pseudo libéré (compte supprimé, effacé après 13 mois sans usage, ou pseudo changé) : repris au plus tôt 30 jours
+  après (anti-usurpation), sosies compris, par personne, pas même son ancien titulaire (il suffit d'attendre ; pas de
+  lien gardé entre le compte et son ancien pseudo). Pas après un bannissement (D42-61 : le pseudo exact reste pris,
+  les sosies sont libres). Codé le 20 décembre (`comptes.db` schéma 13, table `pseudos_liberes`).
 
 ## 7. Transport : boîtes anonymes
 
