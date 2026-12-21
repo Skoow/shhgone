@@ -32,9 +32,10 @@ detect-redos	web/src/engine/pure.ts	if (!BASE.test(base)) throw new Error("base_
 detect-redos	web/src/ui/regles-pseudo.ts	const separateur = p !== "" && /^[^-_]+(?:[-_][^-_]+)*$/.test(p);
 detect-redos	web/src/ui/regles-pseudo.ts	if (!/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(p)) return "separateur";
 
-# gosql-sqli (6) : Faux positif : PRAGMA user_version / application_id avec des constantes entières du code, ou ALTER TABLE
+# gosql-sqli (7) : Faux positif : PRAGMA user_version / application_id avec des constantes entières du code, ou ALTER TABLE
 # ADD COLUMN avec une définition de colonne constante du code, à la migration.
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
+gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonneRefusFin); err != nil {
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 gosql-sqli	server/internal/compte/base.go	if _, err := db.Exec(schemaComptes); err != nil {
 gosql-sqli	server/internal/paiement/base.go	_, err := db.Exec(fmt.Sprintf(`PRAGMA application_id=%d`, voulu))
@@ -176,13 +177,14 @@ i18next-key-format	web/src/ui/quotas.ts	fait({ id: "mois", lib: t("quota.mois"),
 i18next-key-format	web/src/ui/quotas.ts	fait({ id: "salons", lib: t("quota.salons"), utilise: n === null ? null : Math.min(n, salons), max: salons, valeur: n === null ? t("quota.parJour", { max: String(salons) }) : sur(String(Math.min(n, salons)), String(salons)), detail: n !== null && n >= salons ? minuit : undefined }),
 i18next-key-format	web/src/ui/quotas.ts	fait({ id: "salons", lib: t("quota.salons"), utilise: n === null ? null : Math.min(n, salons), max: salons, valeur: n === null ? t("quota.parJour", { max: String(salons) }) : sur(String(Math.min(n, salons)), String(salons)), detail: n !== null && n >= salons ? minuit : undefined }),
 
-# incorrect-default-permission (12) : Faux positif : 0700 pour des dossiers, 0600/0400 pour les fichiers (règle pensée pour les fichiers).
+# incorrect-default-permission (13) : Faux positif : 0700 pour des dossiers, 0600/0400 pour les fichiers (règle pensée pour les fichiers).
 incorrect-default-permission	server/cmd/shhdrop/main.go	if err := os.Chmod(d, 0o700); err != nil {
 incorrect-default-permission	server/cmd/shhdrop/main.go	if err := os.MkdirAll(blobs, 0o700); err != nil {
 incorrect-default-permission	server/cmd/shhdrop/main.go	return os.MkdirAll(dir, 0o700)
 incorrect-default-permission	server/internal/adminui/actions.go	f, err := os.OpenFile(filepath.Join(a.c.DemandesDir, nom), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 incorrect-default-permission	server/internal/blob/blob.go	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 incorrect-default-permission	server/internal/blob/blob.go	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+incorrect-default-permission	server/internal/compte/effacement.go	if err := os.Mkdir(s.supprimes, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 incorrect-default-permission	server/internal/salon/conversation.go	if err := os.MkdirAll(dossier, 0o700); err != nil {
 incorrect-default-permission	server/internal/salon/fin.go	if err := os.MkdirAll(d, 0o700); err != nil {
 incorrect-default-permission	server/internal/salon/fin.go	return es(os.Chmod(d, 0o700))
@@ -228,7 +230,8 @@ jquery-insecure-selector	server/internal/adminui/page/admin.js	const p = $(id);
 # js-open-redirect-from-function (1) : Faux positif : chemin interne vérifié juste avant (/^\/(?!\/)[^\\#?]*$/), jamais une autre origine.
 js-open-redirect-from-function	web/src/app/router.svelte.ts	if (partirVersAutrePage() || leave.replace) location.replace(href(path));
 
-# missing-template-string-indicator (51) : Faux positif : « ${…} » écrit exprès dans du texte (scripts, tests, messages).
+# missing-template-string-indicator (50) : Faux positif : « ${…} » écrit exprès dans du texte (scripts, tests, messages),
+# ou objet littéral à l'intérieur d'un « ${…} » (format.ts : { month: "short" }).
 missing-template-string-indicator	web/scripts/check-dist.test.ts	`<!doctype html><html lang="${lang}"><head><meta name="description" content="${description}" /><title>${title}</title>${seoHead({ path, lang, title, description })}</head><body></body></html>`;
 missing-template-string-indicator	web/scripts/check-dist.test.ts	`<!doctype html><html lang="${lang}"><head><meta name="description" content="${description}" /><title>${title}</title>${seoHead({ path, lang, title, description })}</head><body></body></html>`;
 missing-template-string-indicator	web/scripts/check-dist.test.ts	const demo = site({ "index.html": DEMO_INDEX, "404.html": DEMO_INDEX, "assets/index-a.js": `const MARK="__SHH_DEMO__";${DEMO_ENGINE};navigator.credentials.get({})` });
@@ -259,10 +262,12 @@ missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const LOGO_CA
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const LOGO_CAP_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(fading(b.capDots, b.capAlpha))};\n` +
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
 missing-template-string-indicator	web/scripts/gen-logo.mjs	`export const MARK_DOTS: readonly { d: string; o: number }[] = ${JSON.stringify(mark().dots)};\n`
+missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+missing-template-string-indicator	web/src/i18n/format.ts	if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
 missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
 missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.cle": `Trop d'essais de clé de récupération depuis votre connexion. Réessayez dans {duration}.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.connexion": `Trop d'essais de connexion depuis votre connexion. Réessayez dans {duration}.`,
-missing-template-string-indicator	web/src/i18n/i18n.test.ts	"account.err.limit.connexion": `Trop d'essais de connexion depuis votre connexion. Réessayez dans {duration}.`,
 missing-template-string-indicator	web/src/i18n/i18n.test.ts	expect(fr["offers.cmp.perPeriod"]).toBe(`{n}${NNBSP}Go par mois`);
 missing-template-string-indicator	web/src/i18n/i18n.test.ts	expect(fr["offers.cmp.perPeriodDay"]).toBe(`{j}${NNBSP}Go au total, {n}${NNBSP}Go par mois`);
 missing-template-string-indicator	web/src/i18n/i18n.test.ts	expect(fr["offers.cmp.perPeriodDay"]).toBe(`{j}${NNBSP}Go au total, {n}${NNBSP}Go par mois`);
@@ -273,19 +278,17 @@ missing-template-string-indicator	web/src/routes/Partages.test.ts	return `${d.ge
 missing-template-string-indicator	web/src/routes/Partages.test.ts	return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
 missing-template-string-indicator	web/src/routes/Partages.test.ts	return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
 missing-template-string-indicator	web/src/routes/Partages.test.ts	return `${d.getDate()}\u00a0${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)} à ${d.getHours()}\u202fh\u202f${String(d.getMinutes()).padStart(2, "0")}`;
-missing-template-string-indicator	web/src/ui/offers-soon.test.ts	expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
-missing-template-string-indicator	web/src/ui/offers-soon.test.ts	expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
-missing-template-string-indicator	web/src/ui/offers-soon.test.ts	expect(document.querySelector('[data-calls="free"]')!.textContent!.replace(/\s+/g, " ").trim()).toBe(`${d["offers.cmp.calls"]} ${d["offers.cmp.callsFree"].replace("{min}", "2")}`.replace(/\s+/g, " "));
 missing-template-string-indicator	web/src/ui/tokens.test.ts	expect(f).toContain(`<Glyph {...props} name="${slug}" />`);
 missing-template-string-indicator	web/src/ui/tokens.test.ts	expect(f).toContain(`<Glyph {...props} name="${slug}" />`);
 missing-template-string-indicator	web/src/zip/store-zip.test.ts	const PY_READ = `
 missing-template-string-indicator	web/src/zip/store-zip.test.ts	const PY_READ = `
 
-# no-direct-write-to-responsewriter (4) : Faux positif : corps fixes ou JSON du serveur, en-têtes (CSP, nosniff) posés par le serveur.
+# no-direct-write-to-responsewriter (5) : Faux positif : corps fixes ou JSON du serveur, en-têtes (CSP, nosniff) posés par le serveur.
 no-direct-write-to-responsewriter	server/internal/adminui/adminui.go	w.Write(body)
 no-direct-write-to-responsewriter	server/internal/adminui/adminui.go	w.Write(f.body)
 no-direct-write-to-responsewriter	server/internal/api/api.go	w.Write(b)
 no-direct-write-to-responsewriter	server/internal/api/apps.go	w.Write(corps)
+no-direct-write-to-responsewriter	server/internal/api/securitytxt.go	w.Write([]byte(tete + jour.AddDate(0, 0, 180).Format(time.RFC3339) + "\n"))
 
 # no-replaceall (7) : Style : replaceAll est disponible dans tous les navigateurs visés (ES2021).
 no-replaceall	web/scripts/check-dist.mjs	const quoted = new RegExp("[\"'`]" + version.replaceAll(".", "\\.") + "[\"'`]");
@@ -307,8 +310,9 @@ no-stringify-keys	web/src/transfer/api.test.ts	expect(JSON.stringify([...new Req
 open-redirect	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusMovedPermanently)
 open-redirect	server/cmd/shhdrop/static.go	http.Redirect(w, r, to, http.StatusPermanentRedirect)
 
-# string-formatted-query (8) : Faux positif : mêmes PRAGMA et ALTER TABLE ; noms de colonnes de la liste fixe champs, « ?,?,… ».
+# string-formatted-query (9) : Faux positif : mêmes PRAGMA et ALTER TABLE ; noms de colonnes de la liste fixe champs, « ?,?,… ».
 string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + c); err != nil {
+string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonneRefusFin); err != nil {
 string-formatted-query	server/internal/compte/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 string-formatted-query	server/internal/historique/historique.go	_, err = h.db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, Version))
 string-formatted-query	server/internal/historique/historique.go	if _, err := h.db.Exec(`ALTER TABLE jours ADD COLUMN ` + colonne(f.col)); err != nil {

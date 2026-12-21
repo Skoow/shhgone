@@ -235,7 +235,7 @@ func effacerLus(tx *sql.Tx, id [16]byte) (int64, error) {
 // Deposer : range les trames ts (1 à MaxDepot, en-tête SHC4 valide et non volatil) à des rangs
 // consécutifs et rend le premier. Même id de dépôt qu'un dépôt encore gardé : même premier rang,
 // rien d'ajouté (renvoi après un accusé perdu ; id gardé sur la dernière trame du dépôt, effacée
-// la dernière). Refus : ErrRequete ; ErrBoite ; ErrPleine (MaxTrames gardées, ou budget atteint).
+// la dernière). Refus : ErrRequete (dont un renvoi plus long que les rangs avant lui) ; ErrBoite ; ErrPleine (MaxTrames gardées, ou budget atteint).
 func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint64, err error) {
 	if len(ts) < 1 || len(ts) > MaxDepot {
 		return 0, ErrRequete
@@ -259,6 +259,10 @@ func (s *Service) Deposer(e [32]byte, depot [16]byte, ts [][]byte) (premier uint
 		var der int64
 		switch err := tx.QueryRow(`SELECT rang FROM trames WHERE boite=? AND id=?`, id[:], depot[:]).Scan(&der); {
 		case err == nil:
+			// Renvoi plus long que le dépôt gardé : pas le même dépôt.
+			if der < n {
+				return ErrRequete
+			}
 			premier = uint64(der - n + 1)
 			return nil
 		case !errors.Is(err, sql.ErrNoRows):

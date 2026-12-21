@@ -295,6 +295,23 @@ func TestDepotIdempotent(t *testing.T) {
 	}
 }
 
+// Même id de dépôt avec plus de trames que de rangs avant lui : refusé, jamais un rang négatif.
+func TestDepotRenvoiPlusLong(t *testing.T) {
+	b := nouveauBanc(t)
+	e, id := b.boite(t, alea32())
+	var d [16]byte
+	rand.Read(d[:])
+	if p, err := b.s.Deposer(e, d, trames(2)); err != nil || p != 1 {
+		t.Fatal(p, err)
+	}
+	if p, err := b.s.Deposer(e, d, trames(3)); !errors.Is(err, ErrRequete) {
+		t.Fatal(p, err)
+	}
+	if r := b.rangs(t, id); !slices.Equal(r, []uint64{1, 2}) {
+		t.Fatal(r)
+	}
+}
+
 // 16 trames d'un bloc : rangs consécutifs, dans l'ordre, telles que reçues.
 func TestDepotAtomique16(t *testing.T) {
 	b := nouveauBanc(t)
