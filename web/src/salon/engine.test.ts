@@ -93,7 +93,7 @@ function envDe(v: Cas): Enveloppe {
     profil: () => ({ k: "profil", pseudo: m.pseudo, couleur: m.couleur, avatar: m.avatar && { r: unhex(m.avatar.r), piece: unhex(m.avatar.piece), palier: m.avatar.palier } }),
     depart: () => ({ k: "depart" }),
     rotation: () => ({ k: "rotation", n: m.n, cle: id("cle") }),
-    inconnu: () => ({ k: "inconnu", sorte: m.sorte, bulle: m.bulle === true }),
+    inconnu: () => ({ k: "inconnu", sorte: m.sorte, ...(m.x === undefined ? {} : { x: m.x }) }),
   };
   return { id: unhex(v.id), heureMs: Number(v.t), regle: v.e, message: messages[m.k]!() };
 }
@@ -107,9 +107,9 @@ function envVers(e: Enveloppe): Cas {
     else if (k === "ids") out[k] = (v as Uint8Array[]).map(hex);
     else if (k === "dureeMs") out.duree_ms = v;
     else if (k === "avatar") out[k] = v && { r: hex(v.r), piece: hex(v.piece), palier: v.palier };
-    // Drapeaux facultatifs (appels : muet, gratuit, attente ; sorte inconnue : bulle) : absents du
-    // fichier quand faux, comme dans env_vers du moteur (engine/salon/tests/vecteurs.rs).
-    else if ((k === "muet" || k === "gratuit" || k === "attente" || k === "bulle") && v === false) continue;
+    // Drapeaux facultatifs des appels (muet, gratuit, attente) : absents du fichier quand faux,
+    // comme dans env_vers du moteur (engine/salon/tests/vecteurs.rs).
+    else if ((k === "muet" || k === "gratuit" || k === "attente") && v === false) continue;
     else out[k] = v;
   }
   return { e: e.regle, id: hex(e.id), message: out, t: e.heureMs };
@@ -663,7 +663,7 @@ describe("frontières du module", () => {
       { ...ok, regle: 4 },
       { ...ok, message: { k: "texte" } },
       { ...ok, message: { k: "texte", x: 3 } },
-      { ...ok, message: { k: "inconnu", sorte: "appel", bulle: true } },
+      { ...ok, message: { k: "inconnu", sorte: "appel", x: "a" } },
       { ...ok, message: { k: "vu", ids: [] } },
       { ...ok, message: { k: "rotation", n: 1, cle: new Uint8Array(31) } },
       { ...ok, message: { k: "rotation", n: 2 ** 32, cle: new Uint8Array(32) } },

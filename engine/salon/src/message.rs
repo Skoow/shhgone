@@ -295,13 +295,13 @@ pub enum Message {
         n: u8,
         x: String,
     },
-    /// Sorte inconnue de ce moteur (autres versions) : jamais une erreur. `bulle` : la version
-    /// plus récente l'affiche comme un message (`"bulle": true`, règle de toute sorte future
-    /// affichée, décision du propriétaire du 20 décembre 2026) ; ici, une bulle « Mettez à jour
-    /// Shhgone pour le lire ». Sinon (contrôle, signal) : ignorée.
+    /// Sorte inconnue de ce moteur (autres versions) : jamais une erreur. `x` : texte de secours
+    /// que toute sorte future affichée porte (`"x"`, mêmes règles qu'un texte ; décision du
+    /// propriétaire du 20 décembre 2026), affiché comme un texte par une version plus ancienne ;
+    /// absent ou invalide : ignorée (contrôle, signal).
     Inconnu {
         sorte: String,
-        bulle: bool,
+        x: Option<String>,
     },
 }
 
@@ -1018,7 +1018,10 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
             }
             return Ok(Message::Inconnu {
                 sorte: autre.to_string(),
-                bulle: o.get("bulle") == Some(&Value::Bool(true)),
+                x: o.get("x")
+                    .and_then(Value::as_str)
+                    .filter(|x| propre(x, nettoyer_texte).is_ok())
+                    .map(str::to_string),
             });
         }
     };
@@ -1331,25 +1334,24 @@ mod tests {
             e.message,
             Message::Inconnu {
                 sorte: "appel_invite".into(),
-                bulle: false
+                x: None
             }
         );
         assert_eq!(e.regle, Regle::DesLu);
-        // « bulle » : true seul compte (autre valeur : ignorée comme tout champ d'une sorte inconnue)
-        for (b, attendu) in [
-            ("true", true),
-            ("false", false),
-            ("1", false),
-            ("\"oui\"", false),
+        // « x » : texte de secours gardé s'il suit les règles d'un texte, sinon ignoré
+        for (x, attendu) in [
+            (r#""Sondage : pizza ?""#, Some("Sondage : pizza ?")),
+            ("1", None),
+            (r#""a\u0000b""#, None),
         ] {
             let j = format!(
-                r#"{{"v":3,"id":"BwcHBwcHBwcHBwcHBwcHBw","t":5,"e":1,"k":"sondage","bulle":{b}}}"#
+                r#"{{"v":3,"id":"BwcHBwcHBwcHBwcHBwcHBw","t":5,"e":1,"k":"sondage","x":{x}}}"#
             );
             assert_eq!(
                 decoder(j.as_bytes()).unwrap().message,
                 Message::Inconnu {
                     sorte: "sondage".into(),
-                    bulle: attendu
+                    x: attendu.map(String::from)
                 },
                 "{j}"
             );
@@ -1373,7 +1375,7 @@ mod tests {
         assert_eq!(
             encoder(&env(Message::Inconnu {
                 sorte: "texte".into(),
-                bulle: true
+                x: Some("a".into())
             }))
             .unwrap_err(),
             Error::MessageInvalide
@@ -1871,7 +1873,7 @@ mod tests {
         }
         assert!(!est_volatile(&Message::Inconnu {
             sorte: "appel_invite".into(),
-            bulle: false
+            x: None
         }));
     }
 

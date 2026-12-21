@@ -656,7 +656,7 @@ fn env_de(v: &Value) -> Enveloppe {
         },
         "inconnu" => Message::Inconnu {
             sorte: s("sorte"),
-            bulle: m["bulle"].as_bool().unwrap_or(false),
+            x: m["x"].as_str().map(String::from),
         },
         k => panic!("sorte {k}"),
     };
@@ -745,14 +745,9 @@ fn env_vers(e: &Enveloppe) -> Value {
         Message::Rotation { n, cle } => {
             json!({ "k": "rotation", "n": n, "cle": hex(cle.as_bytes()) })
         }
-        // « bulle » écrit seulement quand vrai : les cas d'avant ne changent pas.
-        Message::Inconnu {
-            sorte,
-            bulle: false,
-        } => json!({ "k": "inconnu", "sorte": sorte }),
-        Message::Inconnu { sorte, bulle: true } => {
-            json!({ "k": "inconnu", "sorte": sorte, "bulle": true })
-        }
+        // « x » écrit seulement s'il est là : les cas d'avant ne changent pas.
+        Message::Inconnu { sorte, x: None } => json!({ "k": "inconnu", "sorte": sorte }),
+        Message::Inconnu { sorte, x: Some(x) } => json!({ "k": "inconnu", "sorte": sorte, "x": x }),
     };
     json!({ "id": hex(&e.id), "t": e.heure_ms, "e": e.regle as u8, "message": message })
 }
@@ -1176,12 +1171,12 @@ fn messages() -> Value {
             json!({ "utf8": format!("{}}}", head(&"a".repeat(32))) }),
         ),
         (
-            "sorte_inconnue_bulle",
-            json!({ "utf8": format!("{},\"bulle\":true,\"q\":\"?\"}}", head("sondage")) }),
+            "sorte_inconnue_texte_de_secours",
+            json!({ "utf8": format!("{},\"x\":\"Sondage : pizza ?\",\"q\":[1]}}", head("sondage")) }),
         ),
         (
-            "sorte_inconnue_bulle_non_booleenne",
-            json!({ "utf8": format!("{},\"bulle\":1}}", head("sondage")) }),
+            "sorte_inconnue_texte_de_secours_invalide",
+            json!({ "utf8": format!("{},\"x\":1}}", head("sondage")) }),
         ),
         ("sorte_vide", json!({ "utf8": format!("{}}}", head("")) })),
         (

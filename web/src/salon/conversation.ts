@@ -72,8 +72,6 @@ export type Bulle = {
   reactions: { emoji: string; sieges: number[] }[];
   /** Pièce : fichier, image, vidéo ou vocal ; null pour un texte. */
   piece: PieceInfo | null;
-  /** Message d'une version plus récente (sorte inconnue avec `bulle`) : « Mettez à jour… » (20 décembre 2026). */
-  maj?: true;
 };
 
 export type Heures = { recu: Map<number, number>; vu: Map<number, number>; ouvert: Map<number, number>; telecharge: Map<number, number> };
@@ -540,12 +538,11 @@ export class Conversation {
         return autre ? { recu: env.id } : null;
       }
       case "inconnu": {
-        // Sorte d'une version plus récente : bulle « Mettez à jour » si elle se dit affichée,
-        // sinon ignorée (contrôle, signal). Accusée reçue comme un message.
-        if (!m.bulle || this.#parId.has(id)) return null;
+        // Sorte d'une version plus récente : son texte de secours, comme un texte (20 décembre
+        // 2026) ; sans texte de secours (contrôle, signal) : ignorée.
+        if (m.x === undefined || this.#parId.has(id)) return null;
         this.ecrit.delete(siege);
-        const b = this.#nouvelle(id, seq, siege, epoque, env, "", null);
-        b.maj = true;
+        const b = this.#nouvelle(id, seq, siege, epoque, env, m.x, null);
         this.elements.push(b);
         this.#parId.set(id, b);
         this.#change();

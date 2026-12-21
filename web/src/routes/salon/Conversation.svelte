@@ -612,7 +612,7 @@
     const a: ActionMessage[] = [{ id: "repondre", lib: t("salon.room.reply"), icone: Reply, onpress: () => repondre(e) }];
     if (e.texte) a.push({ id: "copier", lib: t("salon.room.copy"), icone: Copy, rendre: true, onpress: () => void copier(e) });
     if (e.moi && e.seq !== null) {
-      if (!e.piece && !e.maj) a.push({ id: "modifier", lib: t("salon.room.edit"), icone: Pencil, onpress: () => editer(e) });
+      if (!e.piece) a.push({ id: "modifier", lib: t("salon.room.edit"), icone: Pencil, onpress: () => editer(e) });
       a.push({ id: "infos", lib: t("salon.infos"), icone: Info, rendre: true, onpress: () => ouvrirInfos(e) });
       a.push({
         id: "retirer",
@@ -767,7 +767,7 @@
       if (e.k === "bulle" && !e.retire) dernier = e;
     }
     if (!dernier) return;
-    const corps = dernier.piece ? t(`salon.cite.${dernier.piece.sorte}`) : dernier.maj ? t("salon.room.maj.court") : dernier.texte;
+    const corps = dernier.piece ? t(`salon.cite.${dernier.piece.sorte}`) : dernier.texte;
     const texte = dernier.moi ? t("salons.apercu.moi", { texte: corps }) : t("salons.apercu.autre", { nom: nomDe(dernier), texte: corps });
     noterApercu(id, { texte, ms: dernier.heureMs, nonLus: nonLusDuFil().length });
   });
@@ -878,7 +878,7 @@
       if (tps - rafale.t > 2000) rafale = { n: 0, t: tps };
       rafale.n += nouveaux.length;
       if (rafale.n > 3) announce(t("salon.room.announce.many", { n: rafale.n }));
-      else for (const b of nouveaux) announce(t("salon.room.announce", { nom: nom(b.siege), texte: b.maj ? t("salon.room.maj") : b.texte }));
+      else for (const b of nouveaux) announce(t("salon.room.announce", { nom: nom(b.siege), texte: b.texte }));
       const visible = document.visibilityState === "visible";
       if (!ouverture && (!enBas || !visible)) {
         if (nonLus === 0) separateur = nouveaux[0]!.cle;
@@ -969,7 +969,7 @@
     if (!o || o.retire) return { nom: "", texte: t("salon.room.quote.gone") };
     // Réponse à une pièce (SM-21) : sa sorte et son nom, avec la vignette déjà en mémoire.
     if (o.piece) return { nom: nomDe(o), texte: `${t(`salon.cite.${o.piece.sorte}`)} · ${nomPiece(o)}`, cle: o.cle, vignette: o.piece.sorte === "image" ? S.pieces.urls[o.cle] : undefined };
-    return { nom: nomDe(o), texte: o.maj ? t("salon.room.maj.court") : o.texte, cle: o.cle };
+    return { nom: nomDe(o), texte: o.texte, cle: o.cle };
   }
   function ligne(e: Extract<Element, { k: "sys" }>): string {
     if (e.quoi === "pseudo") return t("salon.room.sys.pseudo", { avant: e.avant, apres: e.apres });
@@ -1101,7 +1101,7 @@
   }
   /** Nom du « ⋮ » : auteur, heure et début du message (CONV-15). */
   function nomActions(b: Bulle): string {
-    const brut = b.piece ? nomPiece(b) : b.maj ? t("salon.room.maj.court") : b.texte;
+    const brut = b.piece ? nomPiece(b) : b.texte;
     const extrait = [...brut.replace(/\s+/g, " ").trim()].slice(0, 40).join("") + ([...brut].length > 40 ? "…" : "");
     const heure = formatClock(b.heureMs, lang);
     return b.moi ? t("salon.room.actions.moi", { heure, extrait }) : t("salon.room.actions.de", { nom: nomDe(b), heure, extrait });
@@ -1167,8 +1167,6 @@
             {:else if q}<blockquote class="cite">{#if q.vignette}<img class="qv" src={q.vignette} alt="" />{/if}<span class="qn">{q.nom}</span> <bdi>{q.texte}</bdi></blockquote>{/if}
             {#if e.piece}
               <Piece b={e} {album} />
-            {:else if e.maj}
-              <p class="retire" data-maj>{t("salon.room.maj")}</p>
             {:else}
               <p class="texte"><bdi
                   >{#each morceaux(e.texte) as m, i (i)}{#if m.lien}<a href={m.t} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{m.t}</a>{:else if m.mention}{@const s = conv.siegeMentionne(m.t.slice(1))}<span class={["mention", { moi: s === conv.moi }]}>{m.t}</span>{:else}{m.t}{/if}{/each}</bdi

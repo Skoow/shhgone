@@ -552,8 +552,8 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 7. ~~**Actions sensibles après la clé de récupération**~~ **fait le 20 décembre** : appareil connu (D42-119, qui
    remplace D42-118). ~~Membre retiré d'un groupe, plafond des demandes~~ **décidé le 20 décembre** : aucun plafond ;
    « Tout accepter », ou accepter / refuser une par une ; la demande d'un ancien membre dit « Retiré du groupe le … »,
-   « Refuser et bloquer » possible (conception de la messagerie §8 bis). ~~Message d'une sorte inconnue~~ **fait le 20 décembre** : bulle « Mettez à jour pour le lire » (`"bulle": true`,
-   conception du salon v3) ; ~~groupe dont le dernier administrateur part~~ **décidé le 20 décembre** : le membre le
+   « Refuser et bloquer » possible (conception de la messagerie §8 bis). ~~Message d'une sorte inconnue~~ **fait le 20 décembre** : texte de secours `"x"` affiché comme un texte par une ancienne
+   version (conception du salon v3) ; ~~groupe dont le dernier administrateur part~~ **décidé le 20 décembre** : le membre le
    plus ancien devient administrateur (conception de la messagerie §8 bis).
 
 ## Décision du propriétaire du 20 décembre 2026 : notifications

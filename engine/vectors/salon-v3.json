@@ -1567,23 +1567,23 @@
       },
       {
         "bytes": {
-          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"sondage\",\"bulle\":true,\"q\":\"?\"}"
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"sondage\",\"x\":\"Sondage : pizza ?\",\"q\":[1]}"
         },
         "envelope": {
           "e": 0,
           "id": "dd39dde1585f61b9561af2261521779d",
           "message": {
-            "bulle": true,
             "k": "inconnu",
-            "sorte": "sondage"
+            "sorte": "sondage",
+            "x": "Sondage : pizza ?"
           },
           "t": 1700000000000
         },
-        "label": "sorte_inconnue_bulle"
+        "label": "sorte_inconnue_texte_de_secours"
       },
       {
         "bytes": {
-          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"sondage\",\"bulle\":1}"
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"sondage\",\"x\":1}"
         },
         "envelope": {
           "e": 0,
@@ -1594,7 +1594,7 @@
           },
           "t": 1700000000000
         },
-        "label": "sorte_inconnue_bulle_non_booleenne"
+        "label": "sorte_inconnue_texte_de_secours_invalide"
       },
       {
         "bytes": {

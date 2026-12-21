@@ -1480,8 +1480,6 @@ export const en = {
   "salon.room.edit.note": "Edited for everyone. Those who saw the old version may have copied it.",
   "salon.room.retract.confirm": "Remove for everyone? Those who already read it may have copied it.",
   "salon.room.retracted": "Message removed",
-  "salon.room.maj": "This message needs a newer version of Shhgone. Update to read it.",
-  "salon.room.maj.court": "Update to read this message",
   "salon.room.edited": "edited",
   "salon.room.action.texte": "is typing",
   "salon.room.action.vocal": "is recording a voice message",
