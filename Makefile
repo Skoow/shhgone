@@ -59,7 +59,7 @@ lint-deploy:
 	cd deploy/shhcheck && go vet ./... && go test -race -count=1 ./...
 
 # Test du proxy (deploy/test-proxy.sh) : Caddy 2.10 ou plus dans le PATH (ou CADDY=…), site
-# construit. La CI le lance avec l'image complète et le Caddy de compose.yaml (job repro-docker).
+# construit. La CI le lance avec l'image complète et son Caddy (/caddy ; job repro-docker).
 test-proxy:
 	cd web && npm run build
 	deploy/test-proxy.sh

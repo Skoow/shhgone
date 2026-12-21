@@ -116,8 +116,8 @@ check "aucune variable de secret en valeur (mot de passe, clé, jeton) : des che
 check "profil « appels » : le seul relais TURN" j '(.services | keys) == ["caddy","relais-turn","shhdrop"]' "$P"
 check "relais TURN : même image, /shhcheck turn, réseau de la machine" \
 	j '.services["relais-turn"].image == .services.shhdrop.image and (.services["relais-turn"] | .entrypoint == ["/shhcheck"] and .command == ["turn"] and .network_mode == "host" and .profiles == ["appels"])' "$P"
-check "relais TURN : compte 65532, lecture seule, sans capacité, no-new-privileges, sans journal" \
-	j '.services["relais-turn"] | .user == "65532:65532" and .read_only == true and .cap_drop == ["ALL"] and .security_opt == ["no-new-privileges:true"] and .logging.driver == "none" and .cap_add == null and .privileged != true' "$P"
+check "relais TURN : compte 65533 (pas celui de Caddy), lecture seule, sans capacité, no-new-privileges, sans journal" \
+	j '.services["relais-turn"] | .user == "65533:65532" and .read_only == true and .cap_drop == ["ALL"] and .security_opt == ["no-new-privileges:true"] and .logging.driver == "none" and .cap_add == null and .privileged != true' "$P"
 check "relais TURN : seul montage, son seul secret en lecture seule (ni les autres secrets, ni données, ni socket Docker)" \
 	j '[.services["relais-turn"].volumes[] | .target] == ["/run/secrets/shh_turn_secret"] and (.services["relais-turn"].volumes[0].source | endswith("/secrets/shh_turn_secret")) and (.services["relais-turn"].volumes[0].read_only == true)' "$P"
 check "relais TURN : secret par fichier seulement" \
@@ -138,6 +138,8 @@ check "tous les profils : aucune variable de secret en valeur" \
 # shellcheck disable=SC2016 # filtre jq
 check "caddy : non root (65532), aucune capacité, no-new-privileges, lecture seule" \
 	j '.services.caddy | .user == "65532:65532" and .cap_drop == ["ALL"] and (.cap_add // [] | length) == 0 and (.security_opt | index("no-new-privileges:true")) != null and .read_only == true' "$T"
+check "caddy : même image que le serveur, /caddy run, dossiers /config et /data" \
+	j '.services.caddy.image == .services.shhdrop.image and (.services.caddy | .entrypoint == ["/caddy"] and .command == ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"] and .environment.XDG_CONFIG_HOME == "/config" and .environment.XDG_DATA_HOME == "/data")' "$T"
 # jr <filtre> : filtre jq sur la configuration de tous les profils, avec $n (relais), $ip et $h.
 jr() { jq -e --arg n "$n" --arg ip "$ip" --arg h "$h" "$1" "$T" >/dev/null; }
 n=oxapay ip=172.30.53.6 h=api.oxapay.com

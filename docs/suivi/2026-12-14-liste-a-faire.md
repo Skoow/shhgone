@@ -18,6 +18,8 @@ Les décisions encore ouvertes sont posées au propriétaire avant tout dévelop
 ## 2. Propriétaire, sur le serveur
 - Installer la 1.0.8, puis `urgence.sh reglages` (fin de location 2027-11-24), DKIM chez OVH, enregistrement CAA.
 - Sauvegardes : rétention de 30 jours chez le fournisseur de stockage.
+- Réinstaller avec la prochaine Release (`deploy.sh`) : Caddy vient désormais de l'image du site (`/caddy`, 21 décembre),
+  plus de l'image officielle ; son conteneur est recréé, puis redémarré à chaque mise en ligne.
 - Déclaration de moyen de cryptologie auprès de l'ANSSI ; adresse publiée pour les autorités.
 
 ## 3. Messagerie : à construire (ordre de la conception §14)
@@ -264,6 +266,9 @@ Caddy (15 décembre) : l'image officielle 2.11.9 (la dernière) est compilée av
 de service, aucune lecture de données. Décision du propriétaire : on attend la prochaine version officielle, sans
 exception ajoutée ; la monter dès sa sortie. Repli si elle tarde : compiler Caddy 2.11.9 avec un Go à jour dans la
 CI, image signée et vérifiée comme celle du serveur (3 à 5 h).
+Fait le 21 décembre (repli) : `deploy/caddy`, Go 1.27.5 et modules montés, dans l'image du site. Restent 4 avis de
+`go-jose/v3` (GO-2026-6810 à 6813, aucune version corrigée en v3) : à partir du 23 décembre, monter
+`github.com/smallstep/certificates` en v0.31.0 (publiée le 16 décembre ; essayée : compile, govulncheck vide).
 
 Réponses du propriétaire (15 décembre 2026) :
 

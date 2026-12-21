@@ -198,7 +198,7 @@ jobs:
           echo "image reproductible : $a"
           echo "empreinte=$a" >> "$GITHUB_OUTPUT"
       # Ce que vérifiera deploy.sh, avant de publier : le /site de l'image est le manifeste, octet
-      # pour octet (controle_site), et l'image a ses deux binaires. Couches lues sans les lancer ;
+      # pour octet (controle_site), et l'image a ses trois binaires. Couches lues sans les lancer ;
       # aucun lien (une couche ne peut rien écrire hors du dossier), aucune suppression (.wh.).
       - name: Contenu de l'image conforme au manifeste
         env:
@@ -221,7 +221,7 @@ jobs:
             if tar -tzf "$c" | grep -qE '(^|/)\.wh\.|(^|/)\.\.(/|$)'; then echo "couche $l : nom refusé" >&2; exit 1; fi
             tar -xzf "$c" -C "$racine" --no-same-owner
           done
-          [ -f "$racine/shhdrop" ] && [ -f "$racine/shhcheck" ] || { echo "binaires absents de l'image" >&2; exit 1; }
+          [ -f "$racine/shhdrop" ] && [ -f "$racine/shhcheck" ] && [ -f "$racine/caddy" ] || { echo "binaires absents de l'image" >&2; exit 1; }
           controle_site "$racine/site" "$RUNNER_TEMP/release/release.json" "$NUMERO"
           echo "site de l'image conforme à release.json ($(grep -c '"path"' "$RUNNER_TEMP/release/release.json") fichiers)"
       # crane v0.22.1 (go-containerregistry, publiée le 4 septembre 2026) : empreinte de l'archive

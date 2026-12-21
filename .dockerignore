@@ -1,5 +1,5 @@
 # Contexte de build de deploy/Dockerfile (docker build -f deploy/Dockerfile .) :
-# tout est exclu, sauf les sources du serveur, du site, du moteur et de shhcheck.
+# tout est exclu, sauf les sources du serveur, du site, du moteur, de shhcheck et de Caddy.
 *
 !server/
 !web/
@@ -7,6 +7,7 @@
 !deploy/
 deploy/*
 !deploy/shhcheck/
+!deploy/caddy/
 
 # Jamais dans l'image : dépendances installées, sorties de build, binaires, bases, captures.
 **/node_modules/

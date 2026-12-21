@@ -66,10 +66,13 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
-  # Image de Caddy de deploy/compose.yaml (2.10 au minimum). Avant fusion : relancer
-  # deploy/test-proxy.sh avec ce binaire (la CI le fait, job repro-docker).
-  - package-ecosystem: docker-compose
-    directory: /deploy
+  # Caddy (deploy/caddy, compilé dans l'image depuis le 21 décembre 2026 ; 2.10 au minimum). Une
+  # nouvelle version : retirer de deploy/caddy/go.mod les montées devenues inutiles (go mod tidy) ;
+  # la CI relance deploy/test-proxy.sh avec ce binaire (job repro-docker).
+  - package-ecosystem: gomod
+    directory: /deploy/caddy
+    allow:
+      - dependency-name: github.com/caddyserver/caddy/v2
     schedule:
       interval: weekly
     cooldown:

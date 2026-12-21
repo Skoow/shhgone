@@ -1101,7 +1101,7 @@ github() { # <chemin sous /repos/<dépôt>> : JSON sur la sortie ; code non nul 
 nom_job() {
 	case $1 in
 	go) echo "failles des dépendances Go (govulncheck : serveur, relais TURN)" ;;
-	caddy) echo "failles du binaire de Caddy (govulncheck)" ;;
+	caddy) echo "failles de Caddy et de ses dépendances (govulncheck)" ;;
 	outils) echo "outils épinglés à jour (deploy/outils-a-jour.sh)" ;;
 	fuzz) echo "fuzzing des analyseurs" ;;
 	web) echo "failles des dépendances du site (npm audit)" ;;
@@ -1244,7 +1244,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			if [ "$prs" = "?" ]; then
 				v av "Dependabot : propositions illisibles (jeton sans droit Pull requests ?)"
 			elif [ -z "$prs" ]; then
-				v ok "Dependabot : aucune proposition ouverte (dont l'image de Caddy)"
+				v ok "Dependabot : aucune proposition ouverte (dont Caddy)"
 			else
 				n=$(printf '%s\n' "$prs" | grep -c .)
 				v av "Dependabot : $n proposition(s) ouverte(s), à relire puis fusionner :"

@@ -34,8 +34,8 @@
 #      version du schéma (en-tête du fichier, lu sans ouvrir SQLite : aucun verrou) égale à celle
 #      du code installé, et aucun autre programme que le serveur (ou la sauvegarde) qui les a
 #      ouvertes en écriture ;
-#   4. conteneurs en marche = image signée vérifiée par deploy.sh (deploy/.release) et Caddy
-#      épinglé par compose.yaml ; aucun autre conteneur ;
+#   4. conteneurs en marche (serveur, Caddy, relais) = image signée vérifiée par deploy.sh
+#      (deploy/.release) ; aucun autre conteneur ;
 #   5. conformité : SFTP coupé, alerte de connexion SSH en place, journaux sans adresse IP
 #      (journaux.sh, comme deploy.sh).
 #
@@ -371,7 +371,7 @@ controle_ecrivains() {
 }
 image_etat="" # ok, ou la raison de l'écart (sans chemin ni adresse)
 controle_images() {
-	local docker=${SHH_INTEGRITE_DOCKER:-docker} cur attendue caddy id nom ref img voulu vu=0
+	local docker=${SHH_INTEGRITE_DOCKER:-docker} cur attendue id nom ref img voulu vu=0
 	cur=$(cat "$here/.release" 2>/dev/null || true)
 	case $cur in
 	sha256:*) attendue="ghcr.io/skoow/shhgone@$cur" ;;
@@ -381,13 +381,12 @@ controle_images() {
 		return 0
 		;;
 	esac
-	caddy=$(grep -m1 -oE 'caddy:[0-9.]+@sha256:[0-9a-f]{64}' "$here/compose.yaml" || true)
 	image_etat=ok
 	for id in $("$docker" ps -q 2>/dev/null); do
 		read -r nom ref img < <("$docker" inspect -f '{{.Name}} {{.Config.Image}} {{.Image}}' "$id" 2>/dev/null) || continue
 		nom=${nom#/}
-		if [ "$ref" != "$attendue" ] && [ "$ref" != "$caddy" ]; then
-			echo "conteneur $(propre "$nom") : image $(propre "$ref") inattendue (ni la version vérifiée par deploy.sh, ni Caddy de compose.yaml)"
+		if [ "$ref" != "$attendue" ]; then
+			echo "conteneur $(propre "$nom") : image $(propre "$ref") inattendue (pas la version vérifiée par deploy.sh)"
 			image_etat="conteneur inattendu"
 			continue
 		fi
@@ -396,7 +395,7 @@ controle_images() {
 			echo "conteneur $(propre "$nom") : ne tourne pas sur l'image $(propre "$ref") (empreinte différente)"
 			image_etat="empreinte différente"
 		fi
-		[ "$ref" = "$attendue" ] && vu=1
+		if [ "$ref" = "$attendue" ] && [[ $nom =~ ^shhdrop-shhdrop-[0-9]+$ ]]; then vu=1; fi
 	done
 	if [ "$vu" = 0 ] && [ "$image_etat" = ok ]; then image_etat="serveur arrêté"; fi
 }

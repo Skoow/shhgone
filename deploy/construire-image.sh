@@ -22,10 +22,10 @@
 # elles portent l'heure du build).
 set -euo pipefail
 
-# BuildKit v0.34.2 (publié le 3 novembre 2026), index multi-architecture relevé le 25 novembre
+# BuildKit v0.35.2 (publié le 10 décembre 2026), index multi-architecture relevé le 21 décembre
 # 2026 sur registry-1.docker.io et mirror.gcr.io (identiques). Le changer change l'empreinte
 # de l'image : à monter avec une Release.
-readonly BUILDKIT_IMAGE=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
+readonly BUILDKIT_IMAGE=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 readonly CONSTRUCTEUR=shhdrop-repro
 
 die() {

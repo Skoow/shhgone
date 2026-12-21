@@ -220,7 +220,6 @@ etat=${SHH_ALERTE_ETAT:-/var/lib/shhdrop-alerte}
 etat_secours=${SHH_ALERTE_ETAT_SECOURS:-/run/shhdrop-alerte}
 cur=$(cat "$here/.release" 2>/dev/null || true)
 prev=$(cat "$here/.release.prev" 2>/dev/null || true)
-caddy_ref=$(grep -m1 -oE 'caddy:[0-9.]+@sha256:[0-9a-f]{64}' "$here/compose.yaml" 2>/dev/null || true)
 run=${SHH_URGENCE_RUN:-/run}
 # Dernier contrôle d'intégrité propre, lu AVANT tout contrôle lancé ici (un contrôle propre
 # l'avance à maintenant : la fenêtre de l'enquête se refermerait sur l'instant, A10).
@@ -560,8 +559,8 @@ garde() {
 }
 
 # conteneur <service> : « état conformité » (conformité : ok, autre, absent) ; l'image doit être
-# celle de .release (serveur) ou celle épinglée par compose.yaml (Caddy), par référence ET par
-# empreinte réelle (comme integrite.sh).
+# celle de .release (serveur et Caddy, même image), par référence ET par empreinte réelle (comme
+# integrite.sh).
 conteneur() {
 	local id e ref img voulu attendu
 	id=$(x DOCKER docker ps -aq --filter label=com.docker.compose.project=shhdrop \
@@ -571,7 +570,7 @@ conteneur() {
 		return
 	fi
 	read -r e ref img < <(x DOCKER docker inspect -f '{{.State.Status}} {{.Config.Image}} {{.Image}}' "$id" </dev/null 2>/dev/null) || true
-	if [ "$1" = caddy ]; then attendu=$caddy_ref; else attendu=$(ref_image "$cur" || echo "?"); fi
+	attendu=$(ref_image "$cur" || echo "?")
 	voulu=$(x DOCKER docker image inspect -f '{{.Id}}' "${ref:-?}" </dev/null 2>/dev/null) || voulu=
 	if [ -n "$ref" ] && [ "$ref" = "$attendu" ] && [ -n "$voulu" ] && [ "$img" = "$voulu" ]; then
 		echo "${e:-?} ok"
@@ -917,9 +916,9 @@ trier_integrite() {
 			# Piège touché (integrite.sh écrit « piège n°k ») ou ouvert (drapeau de pieges.sh) :
 			# toujours (c), jamais (a) ni (b).
 			n_c=$((n_c + 1))
-		elif [[ $l =~ ^conteneur\ shhdrop-(shhdrop|caddy|relais-turn|relais-oxapay)-[0-9]+\ :\ (ne\ tourne\ pas\ sur\ l\'image\ |image\ (ghcr\.io/skoow/shhgone|caddy:[0-9.]+)@sha256:[0-9a-f]{64}\ inattendue) ]]; then
+		elif [[ $l =~ ^conteneur\ shhdrop-(shhdrop|caddy|relais-turn|relais-oxapay)-[0-9]+\ :\ (ne\ tourne\ pas\ sur\ l\'image\ |image\ ghcr\.io/skoow/shhgone@sha256:[0-9a-f]{64}\ inattendue) ]]; then
 			# (a) seulement pour un de nos conteneurs (projet shhdrop de compose.yaml) : sur une
-			# autre empreinte que son image, ou sur une autre de nos images signées (site, Caddy).
+			# autre empreinte que son image, ou sur une autre de nos images signées.
 			# Tout autre conteneur (nom hors du projet, image étrangère : mineur, porte dérobée) :
 			# (c) ; la remise rapide le laisserait tourner, ou le supprimerait sans copie (I4).
 			n_image=$((n_image + 1))
@@ -1233,7 +1232,7 @@ cas_hors_ligne() {
 	read -r cs ok_c < <(conteneur caddy)
 	dire "Serveur : $es (image : $ok_s) ; Caddy : $cs (image : $ok_c)."
 	if [ "$ok_s" = autre ] || [ "$ok_c" = autre ]; then
-		dire "Un conteneur ne tourne pas sur l'image vérifiée (deploy/.release, ou Caddy de compose.yaml) : on passe au cas intégrité."
+		dire "Un conteneur ne tourne pas sur l'image vérifiée (deploy/.release) : on passe au cas intégrité."
 		cas_integrite
 		return 0
 	fi

@@ -23,7 +23,6 @@ SECRET='SECRET-ESSAI-0123456789'
 CUR=sha256:$(printf 'a%.0s' {1..64})
 PREV=sha256:$(printf 'b%.0s' {1..64})
 AUTRE=sha256:$(printf 'c%.0s' {1..64})
-CADDY=$(grep -m1 -oE 'caddy:[0-9.]+@sha256:[0-9a-f]{64}' "$here/compose.yaml")
 
 # --- Copie du dépôt (dépôt git temporaire) ------------------------------------------------------
 dep=$work/depot
@@ -92,7 +91,7 @@ case "\$nom \$*" in
 	echo "\$e \$ref id-\${ref: -8}" ;;
 "docker inspect"*c-caddy)
 	e=exited; [ "\$(mode conteneurs arretes)" = marche ] && e=running
-	echo "\$e $CADDY id-\$(printf '%s' "$CADDY" | tail -c 8)" ;;
+	echo "\$e ghcr.io/skoow/shhgone@$CUR id-${CUR: -8}" ;;
 "docker compose"*" up "*) [ "\$(mode compose ok)" = echec ] && exit 1 ;;
 "docker ps -q"*service=caddy*) [ "\$(mode conteneurs arretes)" = marche ] && echo c-caddy ;;
 "docker ps -q"*service=relais-turn*) [ "\$(mode conteneurs arretes)" = marche ] && echo c-turn ;;
@@ -115,10 +114,10 @@ case "\$nom \$*" in
 	panne) echo "intégrité : un autre contrôle d'intégrité est en cours" >&2; exit 1 ;;
 	ac) printf 'En cause :\n- conteneur shhdrop-shhdrop-1 : ne tourne pas sur l%simage x (empreinte différente)\n- changé : /etc/sudoers\n\n' "'" ;;
 	piege) printf 'En cause :\n- changé : piège n°1\n\n' ;;
-	etranger) printf 'En cause :\n- conteneur mineur : image xmrig/xmrig:latest inattendue (ni la version vérifiée par deploy.sh, ni Caddy de compose.yaml)\n\n' ;;
-	etranger-nom) printf 'En cause :\n- conteneur shhdrop-shhdrop-2 : image xmrig/xmrig:latest inattendue (ni la version vérifiée par deploy.sh, ni Caddy de compose.yaml)\n\n' ;;
+	etranger) printf 'En cause :\n- conteneur mineur : image xmrig/xmrig:latest inattendue (pas la version vérifiée par deploy.sh)\n\n' ;;
+	etranger-nom) printf 'En cause :\n- conteneur shhdrop-shhdrop-2 : image xmrig/xmrig:latest inattendue (pas la version vérifiée par deploy.sh)\n\n' ;;
 	etranger-sain) printf 'En cause :\n- conteneur porte : ne tourne pas sur l%simage ghcr.io/skoow/shhgone@$CUR (empreinte différente)\n\n' "'" ;;
-	ancienne) printf 'En cause :\n- conteneur shhdrop-shhdrop-1 : image ghcr.io/skoow/shhgone@$PREV inattendue (ni la version vérifiée par deploy.sh, ni Caddy de compose.yaml)\n\n' ;;
+	ancienne) printf 'En cause :\n- conteneur shhdrop-shhdrop-1 : image ghcr.io/skoow/shhgone@$PREV inattendue (pas la version vérifiée par deploy.sh)\n\n' ;;
 	dossier) printf 'En cause :\n- changé-droits : dossier d%sun piège\n\n' "'" ;;
 	esac ;;
 "integrite refaire"*)

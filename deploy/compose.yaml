@@ -302,11 +302,15 @@ services:
       driver: none
 
   caddy:
-    # Caddy 2.11.9 officiel (2.10 au minimum pour x25519mlkem768), épinglé par empreinte,
-    # relevée le 2 décembre 2026 (image reconstruite le 16 novembre). Changer l'étiquette ET l'empreinte ensemble, puis
-    # relancer deploy/test-proxy.sh avec ce binaire.
-    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    # Caddy 2.11.9 (2.10 au minimum pour x25519mlkem768), compilé dans l'image du serveur
+    # (binaire /caddy, deploy/caddy ; depuis le 21 décembre 2026, à la place de l'image officielle,
+    # dont les modules avaient des failles connues) : même image signée et vérifiée par deploy.sh,
+    # aucune image de plus à épingler. Changer de version : deploy/caddy/go.mod, puis
+    # deploy/test-proxy.sh avec ce binaire.
+    image: ${SHH_IMAGE:?SHH_IMAGE manquant (dépôt@sha256:…)}
     restart: unless-stopped
+    entrypoint: ["/caddy"]
+    command: ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
     # Réseau de la machine : Caddy écoute directement sur 80/tcp, 443/tcp et 443/udp (HTTP/3,
     # QUIC). Aucune ligne « ports: » : Docker l'ignore avec
     # network_mode: host (rien n'est publié ni traduit). Le pare-feu de la machine doit laisser
@@ -315,8 +319,8 @@ services:
     read_only: true
     # Non root : compte 65532, aucune
     # capacité. Écouter sur 80 et 443 vient du réglage de la machine
-    # net.ipv4.ip_unprivileged_port_start=80 (README §1, vérifié par deploy.sh) : la capacité de
-    # fichier de l'image (« +p ») est ignorée sous no-new-privileges.
+    # net.ipv4.ip_unprivileged_port_start=80 (README §1, vérifié par deploy.sh) ; le binaire n'a
+    # aucune capacité de fichier.
     user: "65532:65532"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -332,6 +336,10 @@ services:
     memswap_limit: ${SHH_CADDY_MEM:-512m}
     cpus: ${SHH_CADDY_CPUS:-2}
     environment:
+      # Dossiers de Caddy (ceux de l'image officielle) : données (certificats) sur /data, réglages
+      # sur le tmpfs /config.
+      XDG_CONFIG_HOME: /config
+      XDG_DATA_HOME: /data
       SHH_DOMAIN: ${SHH_DOMAIN:?SHH_DOMAIN manquant (nom du site)}
       SHH_UPSTREAM: 172.30.53.2:8080
       # WebSocket jamais multiplexé sur une connexion HTTP/2 (RFC 8441) : sinon celui des boîtes

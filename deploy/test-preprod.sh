@@ -3,7 +3,7 @@
 # le Caddyfile de production (plus les 2 lignes de l'autorité interne, comme test-proxy.sh) devant
 # un amont « écho » qui rend la méthode, le chemin et les en-têtes reçus. Lancé par
 # test-proxy.sh, ou seul :
-#   CADDY=/chemin/vers/caddy deploy/test-preprod.sh      (Caddy de l'image épinglée de compose.yaml)
+#   CADDY=/chemin/vers/caddy deploy/test-preprod.sh      (Caddy de l'image, /caddy, ou de deploy/caddy)
 #   PORT_BASE=…  premier de 7 ports locaux libres (défaut : 18460) ; KEEP=1 garde le dossier
 # Exige caddy, curl et python3 (empreinte du <style> de la page).
 #

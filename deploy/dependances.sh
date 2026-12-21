@@ -8,7 +8,7 @@
 #   dependances_verifier <copie du dépôt> <commit en service>   JSON de la section sur la sortie
 #
 # Paquets vérifiés, lus dans le commit en service (git show, rien n'est construit ni exécuté) :
-#   go      modules de server/go.mod et deploy/shhcheck/go.mod (tous les modules requis, y compris
+#   go      modules de server/go.mod, deploy/shhcheck/go.mod et deploy/caddy/go.mod (tous les modules requis, y compris
 #           ceux des seuls essais : « toutes ») et la bibliothèque standard (stdlib) de la
 #           version de « toolchain » (celle de l'image, GOTOOLCHAIN=local) ;
 #   npm     paquets de web/package-lock.json SANS les dépendances de développement (« dev ») :
@@ -56,8 +56,9 @@ _osv() {
 # _deps_liste <copie> <commit> : « eco<TAB>nom<TAB>version », une ligne par paquet, sans doublon.
 _deps_liste() {
 	local depot=$1 c=$2 f
-	for f in server/go.mod deploy/shhcheck/go.mod; do
-		git -C "$depot" show "$c:$f" 2>/dev/null | awk '
+	# deploy/caddy/go.mod : absent des versions d'avant le 21 décembre 2026.
+	for f in server/go.mod deploy/shhcheck/go.mod deploy/caddy/go.mod; do
+		{ git -C "$depot" show "$c:$f" 2>/dev/null || true; } | awk '
 			$1 == "require" && $2 == "(" { b = 1; next }
 			b && $1 == ")" { b = 0; next }
 			b && $1 !~ /^\/\// && NF >= 2 { print "go\t" $1 "\t" $2; next }

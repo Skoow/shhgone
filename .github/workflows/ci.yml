@@ -47,11 +47,11 @@ jobs:
       - run: cd server && go vet ./... && go test -race ./...
       - name: govulncheck
         working-directory: server
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       # Relais TURN des appels (deploy/shhcheck : pion/turn et ses dépendances).
       - name: govulncheck (relais TURN)
         working-directory: deploy/shhcheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
   # Moteur Rust (engine/) : format, clippy (hôte et wasm32), tests, avis de sécurité RustSec.
   engine:
     runs-on: ubuntu-latest
@@ -279,8 +279,8 @@ jobs:
   #   web/scripts/build-engine.mjs, sans Node) et tout son site (étape « web », dist/ entier)
   #   doivent être identiques, octet pour octet, à ceux des builds de la CI (SHA256SUMS du job
   #   repro) : sinon le site servi ne serait pas le build public vérifiable (spec §28) ;
-  # - l'image complète, puis le test du proxy (deploy/test-proxy.sh) avec ses deux binaires, son
-  #   site et le binaire Caddy de l'image épinglée dans deploy/compose.yaml.
+  # - l'image complète, puis le test du proxy (deploy/test-proxy.sh) avec ses trois binaires
+  #   (serveur, shhcheck, Caddy) et son site.
   repro-docker:
     needs: repro
     runs-on: ubuntu-latest
@@ -345,7 +345,7 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - name: Test du proxy avec l'image et le Caddy de compose.yaml
+      - name: Test du proxy avec l'image (serveur et Caddy)
         run: |
           # Tampons UDP de deploy/README.md (QUIC) : sans eux, Caddy avertit sur sa sortie d'erreur.
           sudo sysctl -w net.core.rmem_max=7500000 net.core.wmem_max=7500000
@@ -354,12 +354,8 @@ jobs:
           id=$(docker create shhdrop:ci)
           docker cp "$id:/shhdrop" "$out/shhdrop"
           docker cp "$id:/shhcheck" "$out/shhcheck"
+          docker cp "$id:/caddy" "$out/caddy"
           docker cp "$id:/site" "$out/site"
-          docker rm "$id"
-          caddy_image=$(grep -oE 'caddy:[0-9][^ ]*@sha256:[0-9a-f]{64}' deploy/compose.yaml)
-          [ "$(printf '%s\n' "$caddy_image" | wc -l)" = 1 ] || { echo "image caddy introuvable dans compose.yaml" >&2; exit 1; }
-          id=$(docker create "$caddy_image")
-          docker cp "$id:/usr/bin/caddy" "$out/caddy"
           docker rm "$id"
           CADDY="$out/caddy" SHHDROP_BIN="$out/shhdrop" SHHCHECK_BIN="$out/shhcheck" STATIC_DIR="$out/site" deploy/test-proxy.sh
   # Scripts de déploiement et de build : ShellCheck épinglé (archive vérifiée par son

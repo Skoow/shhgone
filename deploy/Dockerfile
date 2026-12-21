@@ -1,4 +1,4 @@
-# Image du serveur Shhdrop : binaire Go statique + site construit (web/dist).
+# Image du serveur Shhdrop : binaires Go statiques (serveur, shhcheck, Caddy) + site construit (web/dist).
 # Contexte : la racine du dépôt.
 #
 #   docker build -f deploy/Dockerfile --build-arg SHH_BUILD_ID=$(git rev-parse --short=7 HEAD) -t shhdrop:local .
@@ -125,21 +125,29 @@ COPY deploy/shhcheck/go.mod deploy/shhcheck/go.sum ./
 RUN go mod download && go mod verify
 COPY deploy/shhcheck/ ./
 RUN go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/shhcheck .
+# Caddy (proxy TLS de compose.yaml), compilé ici depuis deploy/caddy plutôt que pris dans l'image
+# officielle : ses modules à failles connues y sont montés (deploy/caddy/go.mod) et il est signé
+# avec le reste de l'image (21 décembre 2026).
+WORKDIR /src/caddy
+COPY deploy/caddy/go.mod deploy/caddy/go.sum ./
+RUN go mod download && go mod verify
+COPY deploy/caddy/ ./
+RUN go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/caddy .
 # Dossier de données vide (0700), pour un point de montage qui appartienne déjà au bon compte.
 RUN mkdir -m 0700 /out/data
 
-# --- Image finale : rien d'autre que deux binaires, le site et les certificats racine -----
+# --- Image finale : rien d'autre que trois binaires, le site et les certificats racine ----
 # scratch : ni shell, ni bibliothèque, ni gestionnaire de paquets. Le serveur n'a aucune
 # connexion sortante que l'API d'OxaPay, à travers son relais (D42-54 ; le compte par passkey n'a
 # aucune sortie). Certificats racine (serveur : API d'OxaPay ; shhcheck : test TLS, contrôle
-# « joindre » de test-sortie.sh), copiés de l'étape
+# « joindre » de test-sortie.sh ; Caddy : Let's Encrypt), copiés de l'étape
 # server (paquet ca-certificates de l'image golang épinglée ci-dessus), au chemin que lit
 # crypto/x509 sous Linux.
 FROM scratch
 # Relie le paquet ghcr.io/skoow/shhgone à son dépôt (page du paquet sur GitHub).
 LABEL org.opencontainers.image.source=https://github.com/Skoow/shhgone
 COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=server /out/shhdrop /out/shhcheck /
+COPY --from=server /out/shhdrop /out/shhcheck /out/caddy /
 COPY --from=web /src/web/dist /site
 COPY --from=server --chown=65532:65532 /out/data /data
 # Compte sans privilège, numérique (pas de /etc/passwd dans l'image).

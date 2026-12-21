@@ -474,7 +474,7 @@ chmod +x "$work/bin/docker"
 FAUX_OCI=$work/oci.tar PATH=$work/bin:$PATH env -u SHH_VERSION "$cr/deploy/construire-image.sh" "$work/sortie" >"$work/cr.out" 2>&1 || ko "construire-image : échec ($(cat "$work/cr.out"))"
 [ "$(cat "$work/sortie/empreinte" 2>/dev/null)" = "sha256:$hm" ] || ko "construire-image : empreinte écrite $(cat "$work/sortie/empreinte" 2>&1)"
 cid=$(git -C "$cr" rev-parse --short=7 HEAD)
-grep -qx -- "buildx create --name shhdrop-repro --driver docker-container --driver-opt image=moby/buildkit:v0.34.2@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe --bootstrap | .*" "$FAUX_JOURNAL" ||
+grep -qx -- "buildx create --name shhdrop-repro --driver docker-container --driver-opt image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c --bootstrap | .*" "$FAUX_JOURNAL" ||
 	ko "construire-image : BuildKit non épinglé ($(grep create "$FAUX_JOURNAL"))"
 grep -qx -- "buildx build --builder shhdrop-repro -f deploy/Dockerfile --build-arg SHH_BUILD_ID --build-arg SHH_VERSION --build-arg SOURCE_DATE_EPOCH --platform linux/amd64 --provenance=false --sbom=false --output type=oci,dest=$work/sortie/image.tar,rewrite-timestamp=true . | SHH_BUILD_ID=$cid SHH_VERSION= SOURCE_DATE_EPOCH=1790000000" "$FAUX_JOURNAL" ||
 	ko "construire-image : build inattendu ($(grep ' build ' "$FAUX_JOURNAL"))"

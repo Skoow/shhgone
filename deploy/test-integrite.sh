@@ -35,7 +35,6 @@ printf 'package paiement\n\nconst VersionBase = 4\n' >"$depot/server/internal/pa
 printf 'package boites\n\nconst VersionBase = 1\n' >"$depot/server/internal/boites/base.go"
 D=sha256:$(printf 'a%.0s' {1..64})
 printf '%s\n' "$D" >"$depot/deploy/.release"
-CADDY=$(grep -m1 -oE 'caddy:[0-9.]+@sha256:[0-9a-f]{64}' "$here/compose.yaml")
 
 # Faux système.
 r=$w/r
@@ -79,18 +78,18 @@ mkdir -p "$proc/100/fd" "$proc/100/fdinfo"
 ln -s /shhdrop "$proc/100/exe"
 ln -s /srv/shhdrop/data/comptes.db "$proc/100/fd/3"
 printf 'pos:\t0\nflags:\t0100002\n' >"$proc/100/fdinfo/3"
-# Docker : le serveur sur l'image vérifiée, et Caddy.
+# Docker : le serveur et Caddy sur l'image vérifiée.
 cat >"$w/docker" <<EOF
 #!/usr/bin/env bash
 case "\$1 \$2" in
 "ps -q") cat "$w/docker-ps" ;;
 "inspect -f") grep "^\$4 " "$w/docker-inspect" | cut -d' ' -f2- ;;
-"image inspect") case "\$5" in "ghcr.io/skoow/shhgone@$D") echo sha256:image-serveur ;; "$CADDY") echo sha256:image-caddy ;; *) exit 1 ;; esac ;;
+"image inspect") case "\$5" in "ghcr.io/skoow/shhgone@$D") echo sha256:image-serveur ;; *) exit 1 ;; esac ;;
 esac
 EOF
 chmod +x "$w/docker"
 printf 'c1\nc2\n' >"$w/docker-ps"
-printf 'c1 /shhdrop-shhdrop-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\nc2 /shhdrop-caddy-1 %s sha256:image-caddy\n' "$D" "$CADDY" >"$w/docker-inspect"
+printf 'c1 /shhdrop-shhdrop-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\nc2 /shhdrop-caddy-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\n' "$D" "$D" >"$w/docker-inspect"
 
 cat >"$w/env" <<EOF
 SHH_DATA_ROOT=/srv/shhdrop
@@ -410,13 +409,23 @@ grep -qF -- "/etc/ssh/moduli" "$w/dpkg.mail" && ko "dpkg : fichier de configurat
 export SHH_INTEGRITE_DPKG_VERIFY='true'
 
 # 7. Conteneurs : image différente, conteneur en plus.
-printf 'c1 /shhdrop-shhdrop-1 ghcr.io/skoow/shhgone@%s sha256:autre\nc2 /shhdrop-caddy-1 %s sha256:image-caddy\nc3 /mineur alpine:latest sha256:x\n' "$D" "$CADDY" >"$w/docker-inspect"
+printf 'c1 /shhdrop-shhdrop-1 ghcr.io/skoow/shhgone@%s sha256:autre\nc2 /shhdrop-caddy-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\nc3 /mineur alpine:latest sha256:x\n' "$D" "$D" >"$w/docker-inspect"
 printf 'c1\nc2\nc3\n' >"$w/docker-ps"
 lance image verifier
 grep -qF "conteneur shhdrop-shhdrop-1 : ne tourne pas sur l'image" "$w/image.mail" || ko "image : empreinte différente non signalée"
 grep -qF "conteneur mineur : image alpine:latest inattendue" "$w/image.mail" || ko "image : conteneur en plus non signalé"
 [ "$(etat image)" != ok ] || ko "image : état ok"
-printf 'c1 /shhdrop-shhdrop-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\nc2 /shhdrop-caddy-1 %s sha256:image-caddy\n' "$D" "$CADDY" >"$w/docker-inspect"
+# Caddy sur une autre image que celle du serveur (l'officielle d'avant le 21 décembre 2026) :
+# inattendue ; Caddy seul en marche : serveur arrêté.
+printf 'c1 /shhdrop-shhdrop-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\nc2 /shhdrop-caddy-1 caddy:2.11.9@sha256:%s sha256:image-caddy\n' "$D" "$(printf 'e%.0s' {1..64})" >"$w/docker-inspect"
+printf 'c1\nc2\n' >"$w/docker-ps"
+lance image verifier
+grep -qF "conteneur shhdrop-caddy-1 : image caddy:2.11.9@sha256:" "$w/image.mail" || ko "image : Caddy sur une autre image non signalé"
+printf 'c2 /shhdrop-caddy-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\n' "$D" >"$w/docker-inspect"
+printf 'c2\n' >"$w/docker-ps"
+lance image verifier
+[ "$(etat image)" = "serveur arrêté" ] || ko "image : Caddy seul en marche, état $(etat image)"
+printf 'c1 /shhdrop-shhdrop-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\nc2 /shhdrop-caddy-1 ghcr.io/skoow/shhgone@%s sha256:image-serveur\n' "$D" "$D" >"$w/docker-inspect"
 printf 'c1\nc2\n' >"$w/docker-ps"
 
 # 8. Bases de données : version, droits, autre programme en écriture.
