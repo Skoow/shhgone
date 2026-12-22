@@ -9,7 +9,8 @@ import { expect } from "./fixtures";
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
-export async function inscrireVite(page: Page, origin: string, mobile: boolean): Promise<void> {
+/** Rend la clé de récupération. */
+export async function inscrireVite(page: Page, origin: string, mobile: boolean): Promise<string> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
@@ -27,6 +28,7 @@ export async function inscrireVite(page: Page, origin: string, mobile: boolean):
   await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
   await bouton(page, "Terminer").click();
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
+  return cle;
 }
 
 /**

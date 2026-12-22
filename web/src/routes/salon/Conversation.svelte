@@ -1637,7 +1637,7 @@
   }
   .salon {
     position: fixed;
-    inset: 0;
+    inset: var(--banner-h, 0px) 0 0;
     z-index: 30;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -1698,8 +1698,8 @@
   }
   @media (max-width: 899px) {
     .salon {
-      inset: var(--vv-top, 0px) 0 auto 0;
-      height: var(--vv-h, 100dvh);
+      inset: max(var(--vv-top, 0px), var(--banner-h, 0px)) 0 auto 0;
+      height: calc(var(--vv-top, 0px) + var(--vv-h, 100dvh) - max(var(--vv-top, 0px), var(--banner-h, 0px)));
       z-index: 30;
       box-shadow: none;
       --gout: 36px;
@@ -2119,7 +2119,7 @@
   @media (max-width: 599px) {
     .tete {
       gap: var(--sp-2);
-      padding-top: calc(12px + env(safe-area-inset-top, 0px));
+      padding-top: calc(12px + max(0px, env(safe-area-inset-top, 0px) - var(--banner-h, 0px)));
     }
     .ident {
       gap: 10px;
@@ -2151,7 +2151,7 @@
   }
   @media (max-width: 899px) and (min-width: 600px) {
     .tete {
-      padding-top: calc(12px + env(safe-area-inset-top, 0px));
+      padding-top: calc(12px + max(0px, env(safe-area-inset-top, 0px) - var(--banner-h, 0px)));
     }
   }
 

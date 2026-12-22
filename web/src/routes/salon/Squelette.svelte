@@ -21,7 +21,7 @@
 <style>
   .salon {
     position: fixed;
-    inset: 0;
+    inset: var(--banner-h, 0px) 0 0;
     z-index: 30;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -35,8 +35,8 @@
   }
   @media (max-width: 899px) {
     .salon {
-      inset: var(--vv-top, 0px) 0 auto 0;
-      height: var(--vv-h, 100dvh);
+      inset: max(var(--vv-top, 0px), var(--banner-h, 0px)) 0 auto 0;
+      height: calc(var(--vv-top, 0px) + var(--vv-h, 100dvh) - max(var(--vv-top, 0px), var(--banner-h, 0px)));
       --marge: 12px;
     }
   }

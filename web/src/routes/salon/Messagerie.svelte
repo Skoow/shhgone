@@ -105,12 +105,17 @@
   :global(html.messagerie footer[data-foot]) {
     display: none;
   }
+  /* Bandeaux (nouvel appareil, entretien…) : au-dessus de l'écran, qui commence dessous. */
+  :global(html:is(.messagerie, .salon-app) .banner-slot) {
+    position: fixed;
+    inset: 0 0 auto;
+  }
   .messagerie:not(.plein) {
     display: contents;
   }
   .messagerie.plein {
     position: fixed;
-    inset: 0;
+    inset: var(--banner-h, 0px) 0 0;
     z-index: 15;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -180,7 +185,7 @@
     grid-column: 1 / -1;
     display: grid;
     place-items: center;
-    min-height: 100dvh;
+    min-height: 100%;
     padding: var(--sp-4);
     background: var(--bg);
   }

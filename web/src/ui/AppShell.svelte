@@ -49,8 +49,12 @@
   let main: HTMLElement | undefined = $state();
   let sentinel: HTMLElement | undefined = $state();
   let scrolled = $state(false);
-  // Hauteur du bandeau collant (varie avec la largeur et la taille du texte) : l'en-tête se colle dessous.
+  // Hauteur du bandeau collant (varie avec la largeur et la taille du texte) : l'en-tête se colle
+  // dessous, les écrans fixes (Discussions) commencent dessous.
   let bannerH = $state(0);
+  $effect(() => {
+    document.documentElement.style.setProperty("--banner-h", `${bandeau ? bannerH : 0}px`);
+  });
 
   // Verre de l'en-tête seulement une fois la page défilée (UI §5.4).
   $effect(() => {
@@ -179,7 +183,7 @@
 
 <svelte:window onscroll={queue} onresize={queue} />
 
-<header class={["top", { scrolled, tabs }]} style:--banner-h={bandeau ? `${bannerH}px` : undefined}>
+<header class={["top", { scrolled, tabs }]}>
   <div class="bar wrap">
     <p class={["small", { on: small !== "" }]} aria-hidden="true">{small}</p>
     <!-- Pendant un envoi et sur « Lien prêt » : désactivé comme le pied. -->
