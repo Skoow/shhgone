@@ -642,6 +642,26 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       - logo : « le S » (proposition 2), sur bleu nuit ; ouverture : le nom entier d'abord, qui s'efface comme un
         message, remplacé par le logo, puis la demande de déverrouillage. Reste à remplacer le logo du site
         (`web/src/ui/Logo.svelte`) au moment du code.
+    - huitième retour (22 décembre), dans la maquette :
+      - réaction : le côté de la bulle s'arrondit vers l'intérieur pour la loger (l'ancienne encoche du bas, sur le côté) ;
+      - anneau de temps autour de l'image (ancienne décision : conception du 14 novembre, §21.15.1) : repris pour les
+        groupes à durée de vie. L'autre anneau décidé, une minute autour du bouton « Enregistrer » d'une photo déjà vue
+        (14 décembre), reste à dessiner ;
+      - groupe où seuls les administrateurs écrivent (« Qui peut écrire »), les autres lisent, réagissent et votent ;
+      - durée du groupe : toujours, 1, 3, 7 ou 30 jours ; à la fin il s'efface chez tous. À faire au moment du code : la
+        fin est dans l'état chiffré du groupe, chaque téléphone efface à l'heure, le serveur retire ses messages en
+        attente ; seul un administrateur la change et tous le voient ;
+      - un administrateur supprime le message d'un membre ; tous voient « Un administrateur a supprimé un message de … » ;
+      - envoi sensible : IBAN, carte, mot de passe ou code repérés sur le téléphone ; « On dirait un code », « Protéger » ;
+        l'envoi normal reste possible, rien ne bloque ;
+      - « Effacé chez Lina » : après une suppression pour les deux, une ligne à la place du message (« Effacement chez
+        Lina », puis « Effacé chez Lina » en vert, qui se referme ; « Sera effacé quand Noé aura du réseau » sinon ;
+        « Effacé chez 2 sur 3 » dans un groupe). Rien dans la discussion pour l'effacement par le minuteur : l'état est
+        dans la fiche de la personne. Format : accusé d'effacement chiffré à ajouter. Limite écrite dans l'app : photo de
+        l'écran ou app trafiquée ;
+      - photo : flouter au doigt, dessiner, recadrer, annuler, sur le téléphone seulement (visages trouvés tout seuls :
+        plus tard, avec le détecteur du système) ; sondage avec fin et résultats cachés ; « Sans son » dans l'appui long
+        sur Envoyer ; « @Tous » réservé aux administrateurs.
     - étude des concurrents (22 décembre) : `docs/recherche/Concurrents, ce qui nous manque.md`. Sources lues en
       extraits de recherche seulement. Contradictions relevées dans nos décisions, à trancher :
       - ordinateur « par le site seulement », alors que s'y connecter ferme la session du téléphone et efface ses
