@@ -13,7 +13,7 @@ import (
 
 // Inscription et connexion par passkey (conception du compte par passkey §3.1, §3.2, §5.2,
 // §5.3, §6.4, §7.2). Les options sont rendues avant le geste (contrainte de Safari, §3) ; le
-// défi vit 5 min dans une étape en mémoire, à usage unique.
+// défi vit dureeInscription ou dureeEtape dans une étape en mémoire, à usage unique.
 
 var errSansCeremonies = errors.New("compte : cérémonies WebAuthn absentes (Config.Ceremonies)")
 
@@ -77,7 +77,7 @@ type FinInscription struct {
 // une session sont créés dans une même transaction (le compte n'existe sur disque qu'ici).
 // Pseudo pris, réservé par une autre inscription ou interdit : ErrPseudoPris ; plafonds :
 // ErrBusy (SHH_COMPTES_MAX, SHH_COMPTES_JOUR) ou ErrLimit (10 par jour par connexion, 30 par
-// /48) ; corps faux : ErrRequete. Dans ces cas l'étape reste valable 5 min (même passkey : la
+// /48) ; corps faux : ErrRequete. Dans ces cas l'étape reste valable jusqu'à son échéance (même passkey : la
 // personne n'a pas à en recréer une). Une passkey refusée par la vérification consomme
 // l'étape ; le succès aussi.
 func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte, f FinInscription, o OptionsSession, app Appareil) ([32]byte, [16]byte, error) {

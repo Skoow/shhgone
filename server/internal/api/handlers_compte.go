@@ -630,6 +630,11 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		failCompte(w, err)
 		return
 	}
+	demande := demandeDe(et.Demande)
+	var acceptee *demandeJSON
+	if et.Demande != nil && et.Demande.Acceptee {
+		demande, acceptee = nil, demande
+	}
 	type limites struct {
 		Salons int `json:"salons"`
 		Places int `json:"places"`
@@ -648,8 +653,11 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 		Offre int `json:"offre"`
 		// D42-119 : demande d'un nouvel appareil, à accepter ou refuser (null : aucune).
 		Demande *demandeJSON `json:"demande"`
+		// Demande acceptée, appareil pas encore entré : se refuse encore (à part de demande, qu'un
+		// site plus ancien proposerait d'accepter de nouveau).
+		DemandeAcceptee *demandeJSON `json:"demande_acceptee,omitempty"`
 	}{b64.EncodeToString(et.H[:]), et.CreeLe,
-		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Limites.Offre, demandeDe(et.Demande)})
+		limites{et.Limites.Salons, et.Limites.Places, et.Limites.Heures}, et.SalonsActifs, et.Limites.Offre, demande, acceptee})
 }
 
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :

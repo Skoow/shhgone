@@ -31,7 +31,7 @@ func (a boitesAPI) routes(mux *http.ServeMux) {
 // (connexionsAnonymes : 500 par connexion, 1 500 par /48, à part des places du salon ; 429 limit
 // ou 503 busy), échéances effacées, compression coupée. Les limites de la connexion sont des
 // seaux sans clé, plus le point et les jetons vérifiés à la création (AllowRecherche) de son
-// adresse (clés HMAC du jour, en mémoire) ; l'adresse n'est lue qu'ici.
+// adresse (clés HMAC du jour) ; l'adresse reste en mémoire tant que le WebSocket vit.
 func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	hote, ok := origineAnonyme(r, a.origin)
 	if !ok {

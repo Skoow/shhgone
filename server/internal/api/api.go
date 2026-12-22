@@ -494,7 +494,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 		}
 		static.ServeHTTP(w, r)
 	}))
-	return withHeaders(cspFor(sal.Origin), recoverPanic(root))
+	return withHeaders(cspFor(sal.Origin), recoverPanic(bornerCorps(root)))
 }
 
 func notFoundAPI(w http.ResponseWriter, _ *http.Request) {
@@ -514,22 +514,14 @@ func isAPIPath(p string) bool {
 	return len(p) >= 4 && strings.EqualFold(p[:4], "/api") && (len(p) == 4 || p[4] == '/')
 }
 
-// guard : adresse du client (de confiance) puis limite de débit, pour tout /api/*.
-func (s *server) guard(next http.Handler) http.Handler {
+// bornerCorps : corps au goutte-à-goutte (audit du 16 décembre, M1), sur toutes les routes, site et
+// /healthz compris : net/http lit et jette le corps qu'un gestionnaire n'a pas lu, jusqu'à
+// ReadTimeout (300 s). Un GET ou un HEAD n'a pas de corps : refusé s'il en annonce un, connexion
+// fermée aussitôt. Toute autre requête qui annonce un corps a jsonReadTimeout pour lui ; les routes
+// à gros corps repoussent l'échéance (lecture JSON selon le plafond, débit minimal des segments,
+// webhook). Sans corps, aucune échéance : elle annulerait le contexte d'un gestionnaire plus long.
+func bornerCorps(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, trusted, proxied := clientIP(r, s.proxies)
-		// Derrière le proxy, seul Caddy (pair de confiance, avec X-Shh-Client-IP) doit parler
-		// au serveur : tout autre pair ou en-tête absent révèle une erreur de configuration.
-		if s.behindProxy && (!trusted || !proxied) {
-			writeErr(w, http.StatusInternalServerError, "internal")
-			return
-		}
-		// Corps au goutte-à-goutte (audit du 16 décembre, M1) : net/http lit et jette le corps
-		// qu'un gestionnaire n'a pas lu, jusqu'à ReadTimeout (300 s). Un GET ou un HEAD n'a pas de
-		// corps : refusé s'il en annonce un, connexion fermée aussitôt. Toute autre requête qui
-		// annonce un corps a jsonReadTimeout pour lui ; les routes à gros corps repoussent
-		// l'échéance (lecture JSON selon le plafond, débit minimal des segments, webhook). Sans
-		// corps, aucune échéance : elle annulerait le contexte d'un gestionnaire plus long.
 		rc := http.NewResponseController(w)
 		corps := r.ContentLength != 0 || len(r.TransferEncoding) > 0
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
@@ -544,6 +536,20 @@ func (s *server) guard(next http.Handler) http.Handler {
 				writeErr(w, http.StatusInternalServerError, "internal")
 				return
 			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// guard : adresse du client (de confiance) puis limite de débit, pour tout /api/*.
+func (s *server) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip, trusted, proxied := clientIP(r, s.proxies)
+		// Derrière le proxy, seul Caddy (pair de confiance, avec X-Shh-Client-IP) doit parler
+		// au serveur : tout autre pair ou en-tête absent révèle une erreur de configuration.
+		if s.behindProxy && (!trusted || !proxied) {
+			writeErr(w, http.StatusInternalServerError, "internal")
+			return
 		}
 		webhook := isWebhook(r)
 		// Requête d'un autre site (Sec-Fetch-Site posé par le navigateur, jamais par un

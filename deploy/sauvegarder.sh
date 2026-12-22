@@ -239,12 +239,13 @@ sauver() {
 	chiffre=
 }
 
-# envoyer <fichier> <nom> <délai max en s> : dépôt au stockage, sous $url<nom>. Accès https :
+# envoyer <fichier> <nom> <délai max en s> : dépôt au stockage, sous $url<nom> ; un envoi bloqué
+# 60 s est repris. Accès https :
 # fichier de configuration curl (identifiants hors de la ligne de commande, invisibles dans la
 # liste des processus).
 envoyer() {
 	local args
-	args=(-sS --fail --max-time "$3" --retry 3 --retry-delay 30 -o /dev/null -T "$1")
+	args=(-sS --fail --connect-timeout 15 --speed-limit 1 --speed-time 60 --max-time "$3" --retry 3 --retry-delay 30 -o /dev/null -T "$1")
 	case $url in
 	https://*)
 		verifier_acces "$acces"

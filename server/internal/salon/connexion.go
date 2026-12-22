@@ -31,7 +31,8 @@ import (
 // goroutine de la connexion → 1011 (jamais d'arrêt du processus, aucune sortie).
 //
 // Aucune adresse n'est gardée, ni dans l'état du salon ni dans la connexion : autoriser
-// (limits.FrameGuard dans le serveur) ne garde que des empreintes calculées à l'ouverture.
+// (limits.FrameGuard dans le serveur) ne garde que des empreintes calculées à l'ouverture (la
+// requête d'ouverture, elle, garde l'adresse en mémoire tant que la connexion vit).
 
 const (
 	delaiAccueil = 5 * time.Second

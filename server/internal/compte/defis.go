@@ -117,7 +117,7 @@ func (t *etapes) balayerLocked(now time.Time) {
 	}
 }
 
-// nouvelleEtapeLocked : jeton tiré, étape gardée 5 min, 15 pour l'inscription (s.mu tenu),
+// nouvelleEtapeLocked : jeton tiré, étape gardée dureeEtape, ou dureeInscription (s.mu tenu),
 // comptée dans son groupe (bloc, sorte). Groupe au plafond, ou table pleine pour un groupe qui
 // tient déjà une étape : sa plus ancienne est remplacée. Table pleine (réserve comprise) pour un
 // groupe vide : busy.

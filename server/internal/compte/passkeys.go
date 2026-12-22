@@ -383,6 +383,9 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 		if _, err := tx.Exec(`DELETE FROM passkeys WHERE cred_id=? AND h=?`, credID, c.H[:]); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND cred_id=?`, c.H[:], credID); err != nil {
+			return err
+		}
 		// Passkey retirée (perdue, volée) : les sessions qu'elle a ouvertes sont fermées, sauf
 		// la courante (audit du 29 novembre). Le lien session → passkey est gardé en base
 		// (sessions.cred, 30 novembre) : il survit au redémarrage. Session d'avant cette colonne,
@@ -415,7 +418,7 @@ func (s *Service) PasskeysRetirer(c Courante, credID []byte) error {
 			}
 			aFermer = append(aFermer, tv)
 		}
-		if err := rows.Close(); err != nil {
+		if err := rows.Err(); err != nil {
 			return err
 		}
 		for _, tv := range aFermer {
@@ -465,7 +468,10 @@ func (s *Service) RecupRenouveler(c Courante, vr [32]byte, envR [60]byte) error 
 			return ErrSession
 		}
 		// Ancienne clé peut-être volée (audit du 29 novembre) : les sessions qu'elle a ouvertes
-		// sont fermées, sauf la courante.
+		// sont fermées, sauf la courante, et la demande d'un nouvel appareil faite avec elle tombe.
+		if _, err = tx.Exec(`DELETE FROM demandes_appareil WHERE h=? AND sorte=1`, c.H[:]); err != nil {
+			return err
+		}
 		_, err = tx.Exec(`DELETE FROM sessions WHERE h=? AND par_recup=1 AND t_v<>?`, c.H[:], c.tv[:])
 		return err
 	})

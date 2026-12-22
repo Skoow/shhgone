@@ -31,9 +31,9 @@ const (
 	inactiviteSimple = 2 * time.Hour
 	dureeRecente     = 5 * time.Minute
 	// Accord d'un nouvel appareil (D42-119) : un geste de passkey de moins de 2 min, pour lui seul.
-	dureeGeste = 2 * time.Minute
-	joursSansUsage   = 30
-	joursPlafond     = 90
+	dureeGeste     = 2 * time.Minute
+	joursSansUsage = 30
+	joursPlafond   = 90
 	// Un seul appareil par compte (décision du propriétaire du 13 décembre) : une nouvelle
 	// session ferme la précédente.
 	sessionsMax = 1

@@ -1,6 +1,7 @@
 package compte
 
 import (
+	"cmp"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -162,6 +163,10 @@ func oublierAnciensTx(tx *sql.Tx, h [16]byte, refuse, garder int) error {
 	return err
 }
 
+// crochetAttendre : tests seulement (refus entre la lecture de la demande et l'entrée) ; nil en
+// production.
+var crochetAttendre func()
+
 // Attendre : device/wait. Demande inconnue (refusée, oubliée, compte effacé) : ErrAppareilRefuse.
 // Ni acceptée ni échue : ErrEnAttente (sans jeton). Sinon l'appareil devient connu et sa session
 // s'ouvre (un seul appareil à la fois) : même réponse que la connexion ou la clé de récupération.
@@ -195,9 +200,16 @@ func (s *Service) Attendre(jeton [32]byte) (Ouverture, error) {
 	} else {
 		ov.EnvR, ov.CredID = nil, en.cred
 	}
+	if crochetAttendre != nil {
+		crochetAttendre()
+	}
 	err = s.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`DELETE FROM demandes_appareil WHERE h=?`, ov.H[:]); err != nil {
+		r, err := tx.Exec(`DELETE FROM demandes_appareil WHERE t_v=?`, tv[:])
+		if err != nil {
 			return err
+		}
+		if n, err := r.RowsAffected(); err != nil || n == 0 {
+			return cmp.Or(err, ErrAppareilRefuse) // refusée ou annulée entre-temps
 		}
 		if en.cred != nil {
 			var n int
@@ -211,7 +223,6 @@ func (s *Service) Attendre(jeton [32]byte) (Ouverture, error) {
 		if err := ajouterConnuTx(tx, ov.H, a, now); err != nil {
 			return err
 		}
-		var err error
 		ov.Jeton, err = s.ouvrirSessionTx(tx, ov.H, vuMois, en.o, en.parRecup, now)
 		return err
 	})
@@ -234,11 +245,12 @@ func (s *Service) Attendre(jeton [32]byte) (Ouverture, error) {
 type DemandeVue struct {
 	ParRecup bool  // par la clé de récupération (sinon par une passkey)
 	Fin      int64 // entrée sans réponse
+	Acceptee bool  // acceptée, pas encore entrée : se refuse encore
 }
 
 func (s *Service) demandeDe(h [16]byte) (*DemandeVue, error) {
 	var d DemandeVue
-	err := s.db.QueryRow(`SELECT sorte = 1, fin_jour FROM demandes_appareil WHERE h=? AND accepte=0`, h[:]).Scan(&d.ParRecup, &d.Fin)
+	err := s.db.QueryRow(`SELECT sorte = 1, fin_jour, accepte = 1 FROM demandes_appareil WHERE h=?`, h[:]).Scan(&d.ParRecup, &d.Fin, &d.Acceptee)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -247,8 +259,10 @@ func (s *Service) demandeDe(h [16]byte) (*DemandeVue, error) {
 
 // Repondre : device/answer, par l'appareil qui a la session. Accepter demande un geste de
 // passkey juste fait (reauth de moins de 2 min, Face ID ou code du téléphone), consommé ici, même
-// si la session est récente pour une autre raison (connexion par la clé) ; refuser : la clé du nouvel appareil est refusée pour ce
-// compte et plus aucune demande n'est reçue avant la fin de la pause. Aucune demande : ErrEtape.
+// si la session est récente pour une autre raison (connexion par la clé) ; refuser, même une
+// demande acceptée tant que l'appareil n'est pas entré : la clé du nouvel appareil est refusée
+// pour ce compte et plus aucune demande n'est reçue avant la fin de la pause. Aucune demande, ou
+// déjà acceptée : ErrEtape.
 func (s *Service) Repondre(c Courante, accepter bool) error {
 	if accepter && !c.Geste {
 		return ErrRecent
@@ -256,8 +270,9 @@ func (s *Service) Repondre(c Courante, accepter bool) error {
 	now := s.now()
 	err := s.tx(func(tx *sql.Tx) error {
 		var e, cle []byte
-		err := tx.QueryRow(`SELECT e, cle_pub FROM demandes_appareil WHERE h=? AND accepte=0`, c.H[:]).Scan(&e, &cle)
-		if errors.Is(err, sql.ErrNoRows) {
+		var acceptee bool
+		err := tx.QueryRow(`SELECT e, cle_pub, accepte = 1 FROM demandes_appareil WHERE h=?`, c.H[:]).Scan(&e, &cle, &acceptee)
+		if errors.Is(err, sql.ErrNoRows) || accepter && acceptee {
 			return ErrEtape
 		}
 		if err != nil {

@@ -110,20 +110,23 @@ func TestCorpsJSONEnDeuxMorceaux(t *testing.T) {
 }
 
 // Audit du 16 décembre (M1) : un corps au goutte-à-goutte sur une route qui ne lit pas de JSON
-// tenait la connexion jusqu'à ReadTimeout (300 s) ; il est coupé à jsonReadTimeout.
+// tenait la connexion jusqu'à ReadTimeout (300 s) ; il est coupé à jsonReadTimeout, sur les pages
+// du site et /healthz aussi.
 func TestCorpsLentSansJSONCoupe(t *testing.T) {
 	old := jsonReadTimeout
 	jsonReadTimeout = time.Second
 	t.Cleanup(func() { jsonReadTimeout = old })
 	e := newEnv(t, false, nil)
 	srv := prodServer(t, e.h)
-	cn, err := net.Dial("tcp", srv.Listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
+	for _, c := range [][2]string{{"/api/manage/resume", "400"}, {"/", ""}, {"/healthz", ""}} {
+		cn, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cn.Close()
+		fmt.Fprintf(cn, "POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\nX-Shh-Manage: %s\r\n\r\n{", c[0], enc.EncodeToString(rnd(32)))
+		fermeeAvant(t, cn, "HTTP/1.1 "+c[1], 3*time.Second)
 	}
-	defer cn.Close()
-	fmt.Fprintf(cn, "POST /api/manage/resume HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\nX-Shh-Manage: %s\r\n\r\n{", enc.EncodeToString(rnd(32)))
-	fermeeAvant(t, cn, "HTTP/1.1 400", 3*time.Second)
 }
 
 // Relecture de la tâche 7 (I1) : une requête sans corps n'a pas d'échéance de lecture. Sinon,
@@ -133,8 +136,7 @@ func TestPostSansCorpsLentGardeSonContexte(t *testing.T) {
 	old := jsonReadTimeout
 	jsonReadTimeout = 200 * time.Millisecond
 	t.Cleanup(func() { jsonReadTimeout = old })
-	e := newEnv(t, false, nil)
-	srv := prodServer(t, e.srv.guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := prodServer(t, bornerCorps(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/lent" {
 			time.Sleep(3 * jsonReadTimeout)
 		}
@@ -159,13 +161,13 @@ func TestGetAvecCorpsRefuse(t *testing.T) {
 	e := newEnv(t, false, nil)
 	srv := prodServer(t, e.h)
 	for _, entete := range []string{"Content-Length: 5", "Transfer-Encoding: chunked"} {
-		for _, m := range []string{"GET", "HEAD"} {
+		for _, m := range []string{"GET /api/status", "HEAD /api/status", "GET /", "GET /healthz"} {
 			cn, err := net.Dial("tcp", srv.Listener.Addr().String())
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer cn.Close()
-			fmt.Fprintf(cn, "%s /api/status HTTP/1.1\r\nHost: x\r\n%s\r\n\r\n", m, entete)
+			fmt.Fprintf(cn, "%s HTTP/1.1\r\nHost: x\r\n%s\r\n\r\n", m, entete)
 			fermeeAvant(t, cn, "HTTP/1.1 400", time.Second)
 		}
 	}

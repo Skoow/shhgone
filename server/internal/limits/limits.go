@@ -940,12 +940,10 @@ func (l *Limiter) AllowFrame(ip netip.Addr) bool {
 }
 
 // FrameGuard rend l'autorisation des trames d'une connexion de salon (AllowFrame, mêmes
-// plafonds). L'adresse n'est lue qu'ici, à l'ouverture : la connexion ne garde que deux
+// plafonds). L'adresse n'est lue qu'ici, à l'ouverture : les compteurs ne tiennent qu'à deux
 // empreintes, HMAC-SHA-256 de sa connexion et de son bloc sous le secret du jour (jamais
-// écrit, remplacé à minuit). Plus aucune adresse ne vit en mémoire pendant les heures d'un
-// WebSocket (l'adresse n'est jamais gardée au-delà du traitement d'une requête), et une fois
-// le secret remplacé, même une lecture de la mémoire ne permet plus de retrouver l'adresse en
-// essayant toutes les adresses IPv4. Une connexion qui passe minuit garde ses empreintes de la
+// écrit, remplacé à minuit). L'adresse elle-même reste en mémoire dans la requête d'ouverture
+// tant que le WebSocket vit (salon et boîtes, AllowDepotOctets) ; jamais sur le disque. Une connexion qui passe minuit garde ses empreintes de la
 // veille : ses trames restent comptées à part, sous la même minute.
 func (l *Limiter) FrameGuard(ip netip.Addr) func() bool {
 	l.mu.Lock()

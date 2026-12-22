@@ -30,6 +30,7 @@ const lotEchues = `SELECT boite, rang FROM trames WHERE jour <= ?1 ORDER BY jour
 // (JoursBoite, JoursVide). Appelée au démarrage et à chaque changement de jour UTC
 // (janitor.Boites).
 func (s *Service) Purger(maintenant time.Time) error {
+	defer s.vidage.Demander()
 	j := maintenant.Unix() / jourS
 	for n := int64(PurgeLot); n == PurgeLot; {
 		err := s.tx(func(tx *sql.Tx) error {

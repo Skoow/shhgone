@@ -1383,6 +1383,8 @@ grep -q '^ALERTE URGENT volume' "$work/repete.out2" && ko "repete : URGENT rappe
 SHH_ALERTE_MAINTENANT=$((NOW + 86400)) relance repete
 grep -q '^ALERTE URGENT volume' "$work/repete.out2" || ko "repete : URGENT non rappelé un jour après"
 unset SHH_ALERTE_MONTE
+# Un passage lent (OSV, contrôles externes) n'est pas tué avant 10 min.
+grep -qxF 'TimeoutStartSec=10min' "$here/systemd/shhdrop-alerte.service" || ko "unité : TimeoutStartSec"
 
 [ "$echec" = 0 ] && printf 'test-alerte : ok\n'
 exit "$echec"

@@ -2,6 +2,7 @@ package boites
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -16,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 type horloge struct {
@@ -29,6 +32,7 @@ func (h *horloge) Add(d time.Duration) { h.mu.Lock(); h.t = h.t.Add(d); h.mu.Unl
 // banc : messagerie.db neuve ; les jetons « demande » sont faux : tout jeton non vide est bon une
 // fois (depenses garde l'ordre des dépenses).
 type banc struct {
+	vidage   *store.Vidage
 	db       *sql.DB
 	clk      *horloge
 	s        *Service
@@ -44,8 +48,11 @@ func nouveauBanc(t testing.TB) *banc {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
-	b := &banc{db: db, clk: &horloge{t: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)}}
+	b := &banc{db: db, vidage: store.NewVidage(db), clk: &horloge{t: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)}}
+	ctx, arret := context.WithCancel(context.Background())
+	fini := make(chan struct{})
+	go func() { b.vidage.Run(ctx); close(fini) }()
+	t.Cleanup(func() { arret(); <-fini; db.Close() })
 	b.s = b.service(t, 1<<40)
 	return b
 }
@@ -53,7 +60,7 @@ func nouveauBanc(t testing.TB) *banc {
 // service : service neuf sur la base du banc, de budget octets.
 func (b *banc) service(t testing.TB, budget int64) *Service {
 	t.Helper()
-	s, err := NewService(b.db, b.depenser, b.clk.Now, budget)
+	s, err := NewService(b.db, b.depenser, b.clk.Now, budget, b.vidage)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -826,7 +833,7 @@ func (b *banc) chemin(t testing.TB) string {
 }
 
 // deploy/sauvegarder.sh ne sauvegarde que comptes.db et paiements.db : messagerie.db jamais
-// (rétention de 30 jours, copies comprises).
+// (trames gardées JoursTrames jours, copies comprises).
 func TestJamaisSauvegardee(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "deploy", "sauvegarder.sh"))
 	if err != nil {
@@ -1043,5 +1050,62 @@ func TestBoiteGardeeSiOuverte(t *testing.T) {
 	}
 	if _, err := b.s.Verifier(e); !errors.Is(err, ErrBoite) {
 		t.Fatal(err)
+	}
+}
+
+// Trames lues par tous, trames et boîtes échues, point remplacé : illisibles aussi dans le WAL.
+func TestEffaceVideLeWAL(t *testing.T) {
+	lisible := func(b *banc, x []byte) bool {
+		for _, f := range []string{b.chemin(t), b.chemin(t) + "-wal"} {
+			raw, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(raw, x[200:264]) {
+				return true
+			}
+		}
+		return false
+	}
+	l := alea32()
+	for nom, effacer := range map[string]func(b *banc, e [32]byte, id [16]byte) error{
+		"acquitter": func(b *banc, _ [32]byte, id [16]byte) error { _, err := b.s.Acquitter(id, l, 1); return err },
+		"creer": func(b *banc, e [32]byte, id [16]byte) error {
+			l2 := alea32()
+			if _, err := b.s.Creer(e, [][32]byte{l, l2}, nil); err != nil {
+				return err
+			}
+			_, err := b.s.Creer(e, [][32]byte{l2}, nil)
+			return err
+		},
+		"purger": func(b *banc, _ [32]byte, _ [16]byte) error {
+			return b.s.Purger(b.clk.Now().Add(JoursTrames * 24 * time.Hour))
+		},
+		"point": func(b *banc, e [32]byte, _ [16]byte) error { return b.s.PoserPoint(e, point(2, 0xB1)) },
+	} {
+		t.Run(nom, func(t *testing.T) {
+			b := nouveauBanc(t)
+			e, id := b.boite(t, l)
+			x := trame(false)
+			if nom == "point" {
+				x = point(1, 0xA7)
+				if err := b.s.PoserPoint(e, x); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				b.deposer(t, e, [][]byte{x})
+			}
+			if !lisible(b, x) {
+				t.Fatal("jamais écrit : la recherche ne prouve rien")
+			}
+			if err := effacer(b, e, id); err != nil {
+				t.Fatal(err)
+			}
+			for fin := time.Now().Add(5 * time.Second); lisible(b, x); time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(fin) {
+					t.Fatal("encore lisible sur le disque")
+				}
+			}
+		})
 	}
 }

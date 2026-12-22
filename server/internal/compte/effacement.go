@@ -113,7 +113,7 @@ func (s *Service) Effacer(now time.Time) (int, error) {
 			}
 			hs = append(hs, [16]byte(h))
 		}
-		if err := rows.Close(); err != nil {
+		if err := rows.Err(); err != nil {
 			return err
 		}
 		if _, err = tx.Exec(`DELETE FROM sessions WHERE expire_jour<=?`, now.Unix()); err != nil {

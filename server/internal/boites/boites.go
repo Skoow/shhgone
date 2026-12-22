@@ -20,6 +20,7 @@ import (
 
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 const (
@@ -83,6 +84,7 @@ type Service struct {
 	// gardés, réservés avant chaque écriture qui en ajoute (reserver).
 	budget int64
 	octets atomic.Int64
+	vidage *store.Vidage // WAL de messagerie.db, après chaque effacement (nil : aucun)
 	// Connexions des boîtes (connexion.go, relais.go).
 	tranches [nbTranches]tranche
 	cmu      sync.Mutex
@@ -92,8 +94,8 @@ type Service struct {
 
 // NewService : octets gardés lus dans messagerie.db ; rien n'est écrit. budget : octets de
 // trames et de points gardés au plus (au-delà, ErrPleine).
-func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time, budget int64) (*Service, error) {
-	s := &Service{db: db, depenser: depenser, now: now, budget: budget, conns: map[*connexion]struct{}{}}
+func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time, budget int64, vidage *store.Vidage) (*Service, error) {
+	s := &Service{db: db, depenser: depenser, now: now, budget: budget, vidage: vidage, conns: map[*connexion]struct{}{}}
 	var o int64
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM trames) * ? + (SELECT count(point) FROM boites) * ?`,
 		TailleTrame, TaillePoint).Scan(&o); err != nil {
@@ -218,8 +220,16 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 	if err != nil {
 		return [16]byte{}, err
 	}
-	s.octets.Add(-lus * TailleTrame)
+	s.efface(lus)
 	return id, nil
+}
+
+// efface : lus trames viennent d'être effacées (place rendue, WAL à vider).
+func (s *Service) efface(lus int64) {
+	if lus > 0 {
+		s.octets.Add(-lus * TailleTrame)
+		s.vidage.Demander()
+	}
 }
 
 // effacerLus : trames de rang inférieur ou égal au plus petit curseur des lecteurs ; rend leur
@@ -395,7 +405,7 @@ func (s *Service) Acquitter(id [16]byte, j [32]byte, rang uint64) (uint64, error
 	if err != nil {
 		return 0, err
 	}
-	s.octets.Add(-lus * TailleTrame)
+	s.efface(lus)
 	return curseur, nil
 }
 
@@ -435,6 +445,8 @@ func (s *Service) PoserPoint(e [32]byte, p []byte) error {
 	})
 	if err != nil {
 		s.octets.Add(-pris)
+	} else if pris == 0 {
+		s.vidage.Demander() // point remplacé
 	}
 	return err
 }

@@ -611,6 +611,11 @@ func TestAppareilHTTP(t *testing.T) {
 		t.Fatal(c)
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/account/device/answer", hdr: S, body: []byte(`{"accepter":true}`)}), 200, `{}`)
+	// Acceptée, pas encore entrée : à part, pour se refuser encore.
+	w = e.do(req{method: "GET", path: "/api/account", hdr: S})
+	if m := jsonOf(t, w); m["demande"] != nil || fmt.Sprint(m["demande_acceptee"]) != fmt.Sprintf("map[fin:%v sorte:cle]", d["fin"]) {
+		t.Fatal(w.Body.String())
+	}
 	w = attendre()
 	expect(t, w, 200, "")
 	if cles(jsonOf(t, w)) != "blob_prive,blob_profil,env_r,gen_prive,gen_profil,h,session" {

@@ -229,6 +229,12 @@ installer)
 		sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM sessions; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
 			die "effacement des sessions de la copie impossible"
 		[ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sessions;")" = 0 ] || die "sessions encore présentes"
+		# Demande d'un nouvel appareil : refusée après la sauvegarde, elle le laisserait entrer.
+		# Table absente des sauvegardes d'avant le schéma 15.
+		if [ "$(sqlite3 -bail "$w/copie.db" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes_appareil';")" = 1 ]; then
+			sqlite3 -bail "$w/copie.db" "PRAGMA secure_delete=ON; DELETE FROM demandes_appareil; PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null ||
+				die "effacement des demandes d'appareil de la copie impossible"
+		fi
 	else
 		# Paiements : jetons dépensés depuis la sauvegarde inconnus de la copie ; leurs clés du
 		# jour aussi : effacées, de nouvelles sont tirées (un jeton d'avant ne passe plus, S9).

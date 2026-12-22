@@ -221,6 +221,8 @@ setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$racine/data/comp
 	"INSERT INTO annuaire_cles(jour, sorte, sk) VALUES(86400, 1, x'$(printf 'c4%.0s' $(seq 1 1190))');
 	 INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);"
 check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
+check "envoi bloqué : coupé au bout d'une minute" \
+	grep -qF -- '--connect-timeout 15 --speed-limit 1 --speed-time 60' "$here/sauvegarder.sh"
 # shellcheck disable=SC2016 # expression de jq ou du bash fils
 check "tableau de bord : réussite notée, date de la réussite" \
 	jq -e --argjson ok "$(cat "$work/sauvegarde-ok")" '.sauvegarde | .reussie and .derniere_reussite == $ok' "$work/entretien/entretien.json"
@@ -245,8 +247,11 @@ check "comptes : la copie n'a aucune clé de jetons de l'annuaire" test "$(sqlit
 refuse "comptes : aucun octet d'une clé de jetons dans la copie déchiffrée" grep -qaF -- "$(printf '\304%.0s' $(seq 1 64))" "$work/cclair.db"
 check "comptes : la copie n'a aucune demande de contact" test "$(sqlite3 "$work/cclair.db" 'SELECT count(*) FROM demandes;')" = 0
 refuse "comptes : aucun octet d'une demande dans la copie déchiffrée" grep -qaF -- "$(printf '\306%.0s' $(seq 1 64))" "$work/cclair.db"
-# Copie d'avant le retrait des demandes (elle en a une) : la restauration l'efface (section 4).
-sqlite3 "$work/cclair.db" "INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);"
+# Copie d'avant le retrait des demandes (elle en a une), et demande d'un nouvel appareil en
+# attente : la restauration les efface (section 4).
+sqlite3 "$work/cclair.db" "INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);
+	INSERT INTO demandes_appareil(h, e, cle_pub, t_v, sorte, persistante, fin_jour, accepte)
+		SELECT h, zeroblob(32), zeroblob(65), zeroblob(32), 1, 0, 86400, 0 FROM comptes;"
 age -r "$(age-keygen -y "$work/identite.txt")" -o "$work/ancienne.age" "$work/cclair.db"
 rm -f -- "$work/cclair.db"
 H_HEX=$(tr 'a-f' 'A-F' <<<"$h_hex")
@@ -302,6 +307,8 @@ check "copie avec une demande de contact : installée" \
 	"$here/restaurer.sh" installer --remplacer --sans-liste "$work/ancienne.age" "$work/identite.txt" "$racine/data"
 check "copie avec une demande : effacée, aucun lien orphelin" \
 	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM demandes; PRAGMA foreign_key_check;')" = 0
+check "copie avec la demande d'un nouvel appareil : effacée" \
+	test "$(sqlite3 "$racine/data/comptes.db" 'SELECT count(*) FROM demandes_appareil;')" = 0
 refuse "copie avec une demande : aucun octet de la demande dans la base" \
 	grep -qaF -- "$(printf '\306%.0s' $(seq 1 64))" "$racine/data/comptes.db"
 rm -f -- "$racine/data/comptes.db.avant-restauration" "$work/ancienne.age"

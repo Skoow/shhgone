@@ -3,6 +3,7 @@ package compte
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"net/netip"
 	"testing"
@@ -179,4 +180,114 @@ func TestDemandeOubliee(t *testing.T) {
 		t.Fatal(err)
 	}
 	attente(t, func() error { _, err := b.recupAvec(t, h, aR, nouvelAppareil()); return err }())
+}
+
+// enAttente : A connu et en session, V en attente par la clé de récupération.
+func enAttente(t *testing.T) (b *banc, h [16]byte, aR [32]byte, oa Ouverture, at ErrEnAttente) {
+	t.Helper()
+	b = nouveauBanc(t)
+	h, _, _ = b.inscrire(t, "lea")
+	aR = alea32()
+	oa, err := b.recupAvec(t, h, aR, nouvelAppareil())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = b.recupAvec(t, h, aR, nouvelAppareil())
+	return b, h, aR, oa, attente(t, err)
+}
+
+// Clé de récupération renouvelée : la demande faite avec l'ancienne clé (peut-être volée) tombe.
+func TestRenouvelerAnnuleLaDemandeParCle(t *testing.T) {
+	b, _, _, oa, at := enAttente(t)
+	if err := b.s.RecupRenouveler(b.session(t, oa.Jeton), alea32(), [60]byte{}); err != nil {
+		t.Fatal(err)
+	}
+	b.clk.Add(DemandeJours * 24 * time.Hour)
+	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
+		t.Fatal(err)
+	}
+}
+
+// Passkey retirée : la demande qu'elle a faite tombe et ne bloque plus un autre appareil ; celle
+// d'une autre passkey reste.
+func TestRetirerPasskeyAnnuleSaDemande(t *testing.T) {
+	b := nouveauBanc(t)
+	h, _, _ := b.inscrire(t, "lea")
+	aR := alea32()
+	oa, err := b.recupAvec(t, h, aR, nouvelAppareil())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1, p2 := passkeyTest(), passkeyTest()
+	if err := b.s.tx(func(tx *sql.Tx) error {
+		return errors.Join(insererPasskeyTx(tx, h, p1, b.clk.Now()), insererPasskeyTx(tx, h, p2, b.clk.Now()))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	vu, err := nouvelAppareil().signer([32]byte{}).vu([32]byte{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = b.s.ouvrirSession(h, 0, vu, entree{cred: p1.CredID}, b.clk.Now())
+	at := attente(t, err)
+	if err := b.s.PasskeysRetirer(b.session(t, oa.Jeton), p2.CredID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Attendre(at.Jeton); attente(t, err).Fin != at.Fin {
+		t.Fatal(err)
+	}
+	if err := b.s.PasskeysRetirer(b.session(t, oa.Jeton), p1.CredID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
+		t.Fatal(err)
+	}
+	_, err = b.recupAvec(t, h, aR, nouvelAppareil())
+	attente(t, err)
+}
+
+// Demande acceptée jamais relevée : l'appareil connu la voit encore et peut la refuser ; elle ne
+// s'accepte pas deux fois.
+func TestRefuserApresAccord(t *testing.T) {
+	b, h, aR, oa, at := enAttente(t)
+	accepter := func() error {
+		b.s.rendreRecente(b.session(t, oa.Jeton), nil)
+		return b.s.Repondre(b.session(t, oa.Jeton), true)
+	}
+	if err := accepter(); err != nil {
+		t.Fatal(err)
+	}
+	et, err := b.s.Etat(b.session(t, oa.Jeton))
+	if err != nil || et.Demande == nil || !et.Demande.Acceptee || et.Demande.Fin != at.Fin {
+		t.Fatalf("état : %+v %v", et.Demande, err)
+	}
+	if err := accepter(); !errors.Is(err, ErrEtape) {
+		t.Fatal("second accord :", err)
+	}
+	if err := b.s.Repondre(b.session(t, oa.Jeton), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
+		t.Fatal(err)
+	}
+	b.clk.Add(PauseJours * 24 * time.Hour)
+	_, err = b.recupAvec(t, h, aR, nouvelAppareil())
+	attente(t, err)
+}
+
+// Refus validé pendant qu'Attendre fait entrer l'appareil (demande lue, pas encore retirée) : le
+// refus l'emporte.
+func TestRefusPendantAttendre(t *testing.T) {
+	b, _, _, oa, at := enAttente(t)
+	c := b.session(t, oa.Jeton)
+	b.clk.Add(DemandeJours * 24 * time.Hour)
+	crochetAttendre = func() {
+		if err := b.s.Repondre(c, false); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { crochetAttendre = nil })
+	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
+		t.Fatal(err)
+	}
 }

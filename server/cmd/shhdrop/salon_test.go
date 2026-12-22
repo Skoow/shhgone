@@ -651,7 +651,7 @@ func comptesMessagerie(t *testing.T, cfg *config.Config, n int, point bool) [32]
 		t.Fatal(err)
 	}
 	defer msg.Close()
-	b, err := boites.NewService(msg, func([]byte) error { return nil }, time.Now, 1<<40)
+	b, err := boites.NewService(msg, func([]byte) error { return nil }, time.Now, 1<<40, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -677,8 +677,8 @@ func comptesMessagerie(t *testing.T, cfg *config.Config, n int, point bool) [32]
 
 // trame4 : trame SHC4 non volatile.
 func trame4() []byte {
-	tr := make([]byte, boites.TailleTrame)
-	copy(tr, "SHC4")
+	tr := bytes.Repeat([]byte{0x5A}, boites.TailleTrame)
+	copy(tr, "SHC4\x00\x00\x00\x00")
 	return tr
 }
 
@@ -761,5 +761,34 @@ func TestPartDesSalonsMemeCalcul(t *testing.T) {
 	}
 	if config.SalonJournalMem != salon.MemoireJournalMax {
 		t.Fatal("budget du journal :", config.SalonJournalMem, salon.MemoireJournalMax)
+	}
+}
+
+// Purge des trames échues au démarrage : effacées aussi du WAL de messagerie.db, serveur en marche.
+func TestPurgeMessagerieVideLeWAL(t *testing.T) {
+	cfg := config.Config{DataDir: t.TempDir(), Listen: "127.0.0.1:0", StorageMaxBytes: 1 << 30}
+	if err := errors.Join(os.Mkdir(filepath.Join(cfg.DataDir, "blobs"), 0o700),
+		os.WriteFile(filepath.Join(cfg.DataDir, "shares.db"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	comptesMessagerie(t, &cfg, 2, false)
+	db := filepath.Join(cfg.DataDir, "messagerie.db")
+	lisible := func() bool {
+		for _, f := range []string{db, db + "-wal"} {
+			if raw, _ := os.ReadFile(f); bytes.Contains(raw, trame4()[64:128]) {
+				return true
+			}
+		}
+		return false
+	}
+	if !lisible() {
+		t.Fatal("trames jamais écrites : la recherche ne prouve rien")
+	}
+	cfg.Now = func() time.Time { return time.Now().AddDate(0, 0, boites.JoursTrames) }
+	startServe(t, cfg)
+	for fin := time.Now().Add(5 * time.Second); lisible(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(fin) {
+			t.Fatal("trames échues encore lisibles sur le disque")
+		}
 	}
 }

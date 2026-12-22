@@ -216,7 +216,7 @@ func quotidien(ctx context.Context, eff Effaceur, now func() time.Time, every ti
 }
 
 // Purgeur : la passe quotidienne des boîtes de conversation (boites.Service.Purger : trames de
-// 30 jours, boîtes échues).
+// 7 jours, boîtes échues).
 type Purgeur interface {
 	Purger(now time.Time) error
 }

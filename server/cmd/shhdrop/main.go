@@ -337,6 +337,8 @@ type comptes struct {
 	// msg : messagerie.db (boîtes de conversation, jamais sauvegardée) et son service.
 	msg    *sql.DB
 	boites *boites.Service
+	// vidage : vidages du WAL de messagerie.db.
+	vidage *store.Vidage
 }
 
 // setupComptes : sans SHH_COMPTES=1, rien (nil : aucun fichier lu ni créé). Sinon K_serveur lu
@@ -367,9 +369,9 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 		db.Close()
 		return nil, err
 	}
-	c := &comptes{db: db, cles: cles, msg: msg}
+	c := &comptes{db: db, cles: cles, msg: msg, vidage: store.NewVidage(msg)}
 	if c.boites, err = boites.NewService(msg, func(j []byte) error { return c.annuaire.DepenserJeton(annuaire.Demande, j) },
-		cfg.Now, cfg.StorageMaxBytes/boites.PartMessagerie); err != nil {
+		cfg.Now, cfg.StorageMaxBytes/boites.PartMessagerie, c.vidage); err != nil {
 		msg.Close()
 		db.Close()
 		return nil, err
@@ -654,6 +656,12 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	// Vidages du WAL demandés par les effacements : au plus un par seconde, hors des requêtes.
 	vdone := make(chan struct{})
 	go func() { vidage.Run(jctx); close(vdone) }()
+	mdone := make(chan struct{})
+	if cpt != nil {
+		go func() { cpt.vidage.Run(jctx); close(mdone) }()
+	} else {
+		close(mdone)
+	}
 	// Chaque seconde : partages effacés hors du serveur (shhdrop admin destroy) → flux
 	// coupés et surveillances prévenues (spec §41.8).
 	go func() { janitor.Watch(jctx, svc, time.Second); close(wdone) }()
@@ -668,7 +676,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	} else {
 		close(edone)
 	}
-	// Boîtes de conversation : passe quotidienne (trames de 30 jours, boîtes échues), au
+	// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues), au
 	// démarrage puis au premier tour de chaque jour UTC.
 	bdone := make(chan struct{})
 	if cpt != nil && cpt.boites != nil {
@@ -702,6 +710,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 		<-wdone
 		<-rdone
 		<-vdone
+		<-mdone
 		<-edone
 		<-bdone
 		<-pdone
