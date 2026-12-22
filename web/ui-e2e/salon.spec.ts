@@ -545,7 +545,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await bouton(pageE, "Retrouver mes droits de créateur").click();
     await expect(pageE.getByText("Vous avez retrouvé vos droits de créateur.")).toBeVisible({ timeout: 30_000 });
     // L'ancienne page de la créatrice est délogée ; la nouvelle a les droits (exclure C).
-    await expect(titre(page, "Ouvert ailleurs")).toBeVisible({ timeout: 30_000 });
+    await expect(titre(page, "Ouverte ailleurs")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Votre place de créateur a été reprise", { exact: false })).toBeVisible();
     // Restes, point 3 : S_gestion encore en mémoire de l'onglet de A → « Détruire le salon » proposé.
     await expect(bouton(page, "Détruire la discussion")).toBeVisible({ timeout: 10_000 });

@@ -76,7 +76,7 @@
    * Salon absent de la liste ou terminé : retour à la liste.
    */
   const entree = salonDeLEntree();
-  let reouverture = $state<"non" | "attente" | "fermee">(entree !== null ? "attente" : "non");
+  let reouverture = $state<"non" | "attente" | "fermee">("attente");
   async function rouvrirDeLaListe(id: string): Promise<void> {
     reouverture = "attente";
     await listeApresChargement();
@@ -101,20 +101,20 @@
     if (confie !== null && deLaListe !== null) marquerEntree(deLaListe);
     // Lien venu d'ailleurs (adresse, autre page) : aucune ligne de la liste n'est « ouverte ».
     if (deLaListe === null && entree === null) salonOuvert.id = null;
-    if (confie !== null) untrack(() => ouvrirFragment(confie));
-    else if (location.hash !== "") untrack(lireLien);
-    else if (entree !== null && untrack(() => vue.etape) === "vide") void untrack(() => rouvrirDeLaListe(entree));
+    if (confie !== null || location.hash !== "") {
+      untrack(() => (confie !== null ? ouvrirFragment(confie) : lireLien()));
+      reouverture = "non";
+    } else if (entree !== null && untrack(() => vue.etape) === "vide") void untrack(() => rouvrirDeLaListe(entree));
     // Seulement sans salon en cours dans la page : juste après « Créer le salon », la page arrive
     // ici sur « Salon prêt » (lien et mot de passe à copier) et ne doit pas le recouvrir par
     // l'écran du mot de passe de l'invitation.
     else if (untrack(() => vue.etape) === "vide") {
-      reouverture = "attente";
       void lienDeLOnglet().then((onglet) => {
         if (!monte) return;
         reouverture = "non";
         if (onglet !== null && untrack(() => vue.etape) === "vide") untrack(() => ouvrirFragment(onglet));
       });
-    }
+    } else reouverture = "non";
     const vis = () => {
       if (document.visibilityState === "visible") reveiller();
     };
@@ -262,7 +262,7 @@
        vu finir ; autres fins (exclusion, place reprise, départ) : « Fin du salon ». -->
   {@const terminee = vue.fin === "expire" || vue.fin === "detruit" || vue.fin === "modere"}
   <!-- Exclu (CONV-19) : le salon continue sans lui ; « Fin du salon » serait faux. Place reprise par
-       un autre onglet ou appareil (SALON-ACCES-20) : « Ouvert ailleurs » et « Revenir ici » pour tout
+       un autre onglet ou appareil (SALON-ACCES-20) : « Ouverte ailleurs » et « Revenir ici » pour tout
        membre (le créateur : « Reprendre la main ici »). -->
   {@const ailleurs = vue.fin === "remplace"}
   <Termine titre={terminee ? t("salon.termine.titre") : vue.fin === "exclu" ? t("salon.end.title.exclu") : ailleurs ? t("salon.end.ailleurs") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise && !ailleurs}>
