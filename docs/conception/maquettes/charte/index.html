@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="lagon">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shhgone, trois chartes au choix</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-vue="app">
+<header class="choix">
+  <div class="dirs" role="radiogroup" aria-label="Direction">
+    <button role="radio" data-dir="lagon"><i></i>Lagon</button>
+    <button role="radio" data-dir="pervenche"><i></i>Pervenche</button>
+    <button role="radio" data-dir="horizon"><i></i>Horizon</button>
+  </div>
+  <div class="vues" role="radiogroup" aria-label="Vue">
+    <button role="radio" data-vue="app">L'app</button>
+    <button role="radio" data-vue="charte">La charte</button>
+    <button role="radio" data-vue="site">Le site</button>
+  </div>
+  <button class="nuit" aria-label="Passer en nuit"></button>
+</header>
+<main>
+  <section class="v-app" aria-label="L'app"></section>
+  <section class="v-charte" aria-label="La charte"></section>
+  <section class="v-site" aria-label="Le site"></section>
+</main>
+<script src="logo.js"></script><script src="icones.js"></script><script src="images.js"></script>
+<script src="fonds.js"></script><script src="app.js"></script>
+</body>
+</html>
