@@ -89,6 +89,17 @@ export function findExternalUrls(text) {
   return out;
 }
 
+/** Squelette (U13) écrit au build dans app.html et s.html : la coque sans contenu, ou undefined. */
+const squeletteDe = (html) => /<div id="app" data-squelette><!--shh-shell-->([\s\S]*?)<!--\/shh-shell--><\/div>/.exec(html)?.[1];
+
+function checkSquelette(page, shell) {
+  const problems = [];
+  if (/<h1[^>]*>/.test(shell) || !/<main\b[^>]*>\s*(?:<!--[^>]*-->\s*)*<\/main>/.test(shell)) problems.push(`${page} : squelette avec du contenu (titre ou contenu principal)`);
+  if (/\sstyle="/.test(shell)) problems.push(`${page} : attribut style dans le squelette (CSP)`);
+  if (/\/src\//.test(shell)) problems.push(`${page} : adresse de développement (/src/) dans le squelette`);
+  return problems;
+}
+
 function files(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
@@ -316,14 +327,10 @@ export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
     if (appHtml === undefined) problems.push("app.html : page de l'application sans accueil écrit absente");
     else {
       problems.push(...checkSri("app.html", appHtml, (rel) => byRel.get(rel) ?? null, demo ? DEMO_BASE : "/"));
-      const shell = /<div id="app" data-squelette><!--shh-shell-->([\s\S]*?)<!--\/shh-shell--><\/div>/.exec(appHtml)?.[1];
+      const shell = squeletteDe(appHtml);
       if (appHtml.includes("<!--/shh-home-->") || (shell === undefined && !appHtml.includes('<div id="app"><!--shh-home--></div>')))
         problems.push("app.html : contient l'accueil écrit (il ne doit pas s'afficher sur les autres adresses)");
-      else if (shell !== undefined) {
-        if (/<h1[^>]*>/.test(shell) || !/<main\b[^>]*>\s*(?:<!--[^>]*-->\s*)*<\/main>/.test(shell)) problems.push("app.html : squelette avec du contenu (titre ou contenu principal)");
-        if (/\sstyle="/.test(shell)) problems.push("app.html : attribut style dans le squelette (CSP)");
-        if (/\/src\//.test(shell)) problems.push("app.html : adresse de développement (/src/) dans le squelette");
-      }
+      else if (shell !== undefined) problems.push(...checkSquelette("app.html", shell));
     }
   }
 
@@ -340,6 +347,9 @@ export function checkDist(dir, demo, comptes = false, pages = [], seo = false) {
       problems.push(...checkSri("s.html", sHtml, (rel) => byRel.get(rel) ?? null, demo ? DEMO_BASE : "/"));
       if (!/<meta name="robots" content="noindex"/.test(sHtml)) problems.push("s.html : sans « noindex »");
       if (/assets\/index-[^"]+\.js/.test(sHtml)) problems.push("s.html : charge le script de l'application d'envoi");
+      const shell = squeletteDe(sHtml);
+      if (shell !== undefined) problems.push(...checkSquelette("s.html", shell));
+      else if (!sHtml.includes('<div id="app"></div>')) problems.push("s.html : contenu écrit hors du squelette");
     }
   }
 

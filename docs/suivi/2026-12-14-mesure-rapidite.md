@@ -706,3 +706,19 @@ conteneur de développement. Bancs neufs :
 
 Le coût ajouté aux trois routes est la vérification de la signature (≈ 66 µs), à côté de la vérification de la
 passkey et de la preuve anti-robot déjà faites ; `device/answer` est un geste rare (une écriture). Rien à corriger.
+
+## 32. Squelette de « /s » et scripts en priorité basse (22 décembre)
+
+`s.html` porte le même squelette qu'`app.html` (ambiance et logo), remplacé au montage ; les scripts de ces deux
+pages passent en `fetchpriority="low"`. Chromium, Pixel 7 simulé, 1,6 Mbit/s, 150 ms, processeur × 4, 7 passages
+alternés avant / après, médiane (min – max), site construit avec le compte :
+
+| Page | Mesure | Avant | Après |
+|---|---|---|---|
+| lien `/s` | premier affichage | 1 976 ms (1 848 – 2 100) | 744 ms (632 – 864) |
+| lien `/s` | bouton « Ouvrir » | 4 536 ms (4 258 – 4 813) | 4 290 ms (4 047 – 5 066), dans le bruit |
+| `/send` | premier affichage | 1 832 ms (1 740 – 2 192) | 1 420 ms (1 356 – 1 436) |
+| `/send` | écran prêt | 4 105 ms (3 792 – 4 945) | 4 096 ms (3 798 – 5 883), inchangé |
+
+`s.html` passe de 1 990 à 5 000 octets en brotli. Décalage de mise en page inchangé : 0 sur `/send`, 0,141 sur `/s`
+(déjà là avant, reste à corriger).

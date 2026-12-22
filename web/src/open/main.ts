@@ -13,6 +13,7 @@ import { pageReturns } from "../storage/returns";
 import { langReady } from "../i18n/i18n.svelte";
 import OpenApp from "./OpenApp.svelte";
 import { lireLienConfieAuChargement } from "../session/open-grant";
+import { viderSaufAmbiance } from "../ui/ambiance";
 
 setEntry("s");
 // Lien confié par « Partages » (PG-21) : lu et effacé de l'onglet tout de suite, avant toute
@@ -49,5 +50,8 @@ await langReady;
 
 const target = document.getElementById("app");
 if (!target) throw new Error("#app introuvable");
+// Squelette écrit au build (vite.config.ts) : remplacé par la page vivante.
+viderSaufAmbiance(target);
+target.removeAttribute("data-squelette");
 
 export default mount(OpenApp, { target });

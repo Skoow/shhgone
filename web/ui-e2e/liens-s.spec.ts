@@ -57,3 +57,38 @@ test("lien /s#… : ouverture dans la page /s, sans le script d'envoi ; ancienne
   expect(new URL(c.page.url()).pathname).toBe("/");
   await c.ctx.close();
 });
+
+test("squelette de « /s » : ambiance et logo avant le script, remplacés une seule fois au montage ; scripts en priorité basse (« /s » et « /send »)", async ({ page, shh }) => {
+  // Script retenu : la page montre ce qui est écrit au build.
+  let laisser = () => {};
+  const retenu = new Promise<void>((r) => (laisser = r));
+  await page.route("**/assets/s-*.js", async (route) => {
+    await retenu;
+    await route.continue();
+  });
+  await page.goto(shh.origin + "/s#" + "A".repeat(43), { waitUntil: "commit" });
+  const squelette = page.locator("#app[data-squelette]");
+  await expect(squelette.locator("header a.logo")).toBeVisible();
+  await expect(squelette.locator("footer")).toBeHidden();
+  await expect(squelette.locator("#contenu > *")).toHaveCount(0);
+  laisser();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
+  await expect(squelette).toHaveCount(0);
+  await expect(page.locator("#app > header")).toHaveCount(1);
+  await expect(page.locator("#app > .night")).toHaveCount(1);
+
+  for (const chemin of ["/s", "/send"]) {
+    const html = await (await page.request.get(shh.origin + chemin)).text();
+    const scripts = html.match(/<script type="module"[^>]*>|<link rel="modulepreload"[^>]*>/g) ?? [];
+    expect(scripts.length, chemin).toBeGreaterThan(0);
+    for (const s of scripts) expect(s, chemin).toContain('fetchpriority="low"');
+  }
+});
+
+test("sans JavaScript, « /s » dit aussitôt quoi faire, sans défiler", async ({ browser, shh }) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const p = await ctx.newPage();
+  await p.goto(shh.origin + "/s");
+  await expect(p.getByRole("heading", { name: "Ouvrir un partage Shhgone" })).toBeInViewport();
+  await ctx.close();
+});

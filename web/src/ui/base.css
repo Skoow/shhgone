@@ -204,12 +204,18 @@ html.vt-reduced::view-transition-new(root) {
 #app {
   overflow-x: clip;
 }
-/* Squelette d'app.html (U13, pages/ShellStatic.svelte) : avant le script, seuls l'ambiance et le
+/* Squelette d'app.html et de s.html (U13, pages/ShellStatic.svelte) : avant le script, seuls l'ambiance et le
    logo (un lien ordinaire) se voient ; menus, boutons et pied, en français et inertes sans
-   script, sont cachés à leur place (aucun décalage). Attribut retiré au montage (main.ts). */
+   script, sont cachés à leur place (aucun décalage). Attribut retiré au montage (main.ts, open/main.ts). */
 #app[data-squelette] > :not(.night, .aurora, .grain, header),
 #app[data-squelette] > header .bar > :not(.logo) {
   visibility: hidden;
+}
+/* Sans JavaScript : le message de <noscript>, écrit après #app, prend la place du squelette. */
+@media (scripting: none) {
+  #app[data-squelette] {
+    display: none;
+  }
 }
 @media (max-width: 899px) {
   html.no-pull,

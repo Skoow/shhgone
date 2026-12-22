@@ -453,10 +453,9 @@ export function infoPages(base: string, demo: boolean): Plugin {
           // leur aperçu de lien (Open Graph) et, pour l'accueil, le JSON-LD (scripts/seo-head.mjs).
           // Démo : rien (demoMeta pose « noindex »).
           const robots = (path: string | undefined, lang: "fr" | "en" = "fr", title = "", description = "") => (demo ? "" : seoHead({ path, lang, title, description }));
-          // Rapidité (28 novembre) : une page dont le contenu est déjà écrit au build s'affiche
-          // sans script ; ses scripts sont demandés en priorité basse, après les feuilles de
-          // style, l'image d'ambiance et les polices qui font le premier affichage. Jamais sur
-          // app.html ni s.html, que leur script remplit.
+          // Rapidité (28 novembre) : une page dont le contenu ou le squelette est déjà écrit au build
+          // s'affiche sans script ; ses scripts sont demandés en priorité basse, après les feuilles
+          // de style, l'image d'ambiance et les polices qui font le premier affichage.
           const basse = (html: string) => {
             const out = html.replace(/<script type="module" crossorigin src=/g, '<script type="module" fetchpriority="low" crossorigin src=').replace(/<link rel="modulepreload" crossorigin href=/g, '<link rel="modulepreload" fetchpriority="low" crossorigin href=');
             if (!out.includes('fetchpriority="low"')) throw new Error("pages séparées : script de la page introuvable (priorité basse)");
@@ -485,7 +484,13 @@ export function infoPages(base: string, demo: boolean): Plugin {
             const vide = '<div id="app"><!--shh-home--></div>';
             if (!appHtml.includes(vide)) throw new Error(`index.html sans ${vide}`);
             const squelette = `<div id="app" data-squelette><!--shh-shell-->${clean(renderShell(), "app.html")}<!--/shh-shell--></div>`;
-            writeFileSync(join(outDir, "app.html"), appHtml.replace("</head>", robots(undefined) + "</head>").replace(vide, squelette));
+            writeFileSync(join(outDir, "app.html"), basse(appHtml).replace("</head>", robots(undefined) + "</head>").replace(vide, squelette));
+            // Page d'un partage (« /s ») : le même squelette.
+            const sFile = join(outDir, "s.html");
+            const sHtml = readFileSync(sFile, "utf8");
+            const sVide = '<div id="app"></div>';
+            if (!sHtml.includes(sVide)) throw new Error(`s.html sans ${sVide}`);
+            writeFileSync(sFile, basse(sHtml).replace(sVide, squelette));
             const html = readFileSync(accueilFile, "utf8");
             if (!html.includes(vide)) throw new Error(`accueil.html sans ${vide}`);
             const r = renderHome();

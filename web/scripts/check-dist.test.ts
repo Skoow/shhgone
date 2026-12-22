@@ -128,6 +128,13 @@ describe("check-dist.mjs, production", () => {
     expect(checkDist(site(noS), false, false, ["security.html"])).toContain("s.html : page d'ouverture absente");
     expect(checkDist(site({ ...ok, "s.html": S("") }), false, false, ["security.html"])).toContain("s.html : sans « noindex »");
     expect(checkDist(site({ ...ok, "s.html": S(undefined, "index-a.js"), "assets/index-a.js": "1" }), false, false, ["security.html"])).toContain("s.html : charge le script de l'application d'envoi");
+    // Même squelette que app.html ; rien d'autre n'est écrit dans la page d'un partage.
+    const S_ECRIT = (div: string) => site({ ...ok, "s.html": S().replace('<div id="app"></div>', div) });
+    const S_SHELL = (inner: string) => S_ECRIT(`<div id="app" data-squelette><!--shh-shell-->${inner}<!--/shh-shell--></div>`);
+    expect(checkDist(S_SHELL(coque.replace(/<footer>.*<\/footer>/, "")), false, false, ["security.html"])).toEqual([]);
+    expect(checkDist(S_SHELL(coque.replace("<!----><!---->", "<h1>Ouvrir</h1>")), false, false, ["security.html"])).toContain("s.html : squelette avec du contenu (titre ou contenu principal)");
+    expect(checkDist(S_SHELL(coque.replace("<header>", '<header style="x">')), false, false, ["security.html"])).toContain("s.html : attribut style dans le squelette (CSP)");
+    expect(checkDist(S_ECRIT('<div id="app"><p>x</p></div>'), false, false, ["security.html"])).toContain("s.html : contenu écrit hors du squelette");
     // Exigence C-3 1 : la page d'ouverture ne charge pas le module du salon.
     expect(checkDist(site({ ...ok, "assets/s-a.js": 'const s="/assets/salon-x.wasm";' }), false, false, ["security.html"]).join("\n")).toMatch(/s\.html : assets\/s-a\.js charge le module du salon/);
     // Module du salon : seule l'application (app.html) le cite, même par un import statique d'un
