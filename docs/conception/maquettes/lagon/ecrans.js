@@ -44,7 +44,7 @@ Object.assign(ECRANS, {
     ${gr(rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"))}
     ${gr(`<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
     ${gr(rg("user-circle-plus", "Compte", "", "@compte"))}
-    <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("password", "Ouvrir avec le code", "", "essaicode"), rg("user-plus", "Créer un compte", "", "@bienvenue"))}</div></div></div>`,
+    <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("password", "Ouvrir avec le code", "", "essaicode"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}</div></div></div>`,
   confid: () => page("Confidentialité", gr(rSw("strict")) + gr(rOpt("trouver"), rOpt("demander"), rOpt("groupes"), rOpt("photo")) + gr(rSw("enligne"), rSw("ecrit"), rSw("apercu")) + gr(rSw("ip"))),
   notifs: () => page("Notifications", gr(rSw("nomnotif"), rOpt("horaires"))),
   verrou: () => page("Verrou de l'app", `<div class="gr" role="radiogroup" aria-label="Ouvrir avec">${[["user-focus", "Face ID", !CODE, "faceid"], ["password", "Code à 4 chiffres", !!CODE, "codechoix"]].map(([i, t, c, a]) => `<button role="radio" aria-checked="${c}" data-a="${a}">${ic(i)}<span>${t}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>${gr(rOpt("delai"))}${CODE ? gr(rg("warning", "Code de détresse", "Changer", "detresse"), rSw("essais")) : ""}`),
@@ -70,13 +70,13 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 
 // Un message protégé porte un seul contenu, de n'importe quelle sorte ; rien n'indique laquelle avant l'ouverture.
 const SCELLES = [];
-const scelle = (par, contenu, photo) => `<div class="scelle" data-n="${SCELLES.push({ par, contenu, photo }) - 1}">${ic("lock-simple!")}<span><b>Message protégé</b></span></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
+const scelle = (par, contenu, photo, q) => `<div class="scelle" data-n="${SCELLES.push({ par, contenu, photo, q }) - 1}">${ic("lock-simple!")}<span><b>Message protégé</b></span></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
 const UNIQUE = `<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div>`;
 // L'ouverture se passe dans la bulle : le cadenas s'ouvre, la nouvelle couleur part de lui, la bulle prend la taille du contenu.
 function devoile(s, c) {
   const p = s.parentNode, m = p.closest(".b"), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; s.classList.add("ok"); $(".ic", s).outerHTML = ic("lock-simple-open!");
   setTimeout(() => {
-    const w = p.offsetWidth, h = p.offsetHeight, pied = $(".pied", p); $(".dansb,.motc", p)?.remove(); s.outerHTML = c.contenu.startsWith("<") ? c.contenu : `<span class="txt">${c.contenu}</span>`; const n = p.firstElementChild;
+    const w = p.offsetWidth, h = p.offsetHeight, pied = $(".pied", p); $$(".dansb,.motc,.quest", p).forEach((z) => z.remove()); s.outerHTML = c.contenu.startsWith("<") ? c.contenu : `<span class="txt">${c.contenu}</span>`; const n = p.firstElementChild;
     m.classList.add("libre"); if (c.photo) m.classList.add("photo"); m.dataset.r = 3600; m.dataset.fin = Date.now() + 36e5; p.insertAdjacentHTML("beforeend", TRAIT); pose(m); if (calme) return;
     const w2 = p.offsetWidth, h2 = p.offsetHeight, t = { duration: 460, easing: "cubic-bezier(.2,.8,.2,1)" }; p.animate([{ width: w + "px", height: h + "px" }, { width: w2 + "px", height: h2 + "px" }], t);
     n.style.whiteSpace = h2 < 70 ? "nowrap" : ""; n.animate([{ opacity: 0, filter: "blur(9px)" }, { opacity: 0, filter: "blur(9px)", offset: .25 }, { opacity: 1, filter: "none" }], t); pied.animate([{ opacity: 0 }, { opacity: 1 }], t);
@@ -96,15 +96,16 @@ const sensible = (t) => /\b[A-Z]{2}\d{2}( ?[A-Z0-9]{4}){3,}/i.test(t) ? "un IBAN
 const citer = (t, k) => GROUPES[k] ? t.replace(/@([\p{L}]+)/gu, (m, n) => n === "Tous" || GROUPES[k].m.some((q) => NOMS[q] === n) ? `<b>${m}</b>` : m) : t;
 App.prototype.guette = function (i) {
   const t = i.value, g = GROUPES[this.qui], q = g && t.match(/(?:^|\s)@([\p{L}]*)$/u), quoi = !this.edite && sensible(t), a = $(".guide", this.el);
-  const h = q ? [...(g.a.includes("moi") ? [["Tous", "users-three"]] : []), ...g.m.filter((k) => k !== "moi").map((k) => [NOMS[k], k])].filter(([n]) => n.toLowerCase().startsWith(q[1].toLowerCase())).slice(0, 5).map(([n, k]) => `<button data-a="mention" data-n="${n}">${n === "Tous" ? `<span class="av note">${ic(k)}</span>` : av(k)}${n}</button>`).join("") : quoi ? `<p>${ic("lock-simple!")}<span>On dirait ${quoi}</span><button data-a="protegeca">Protéger</button></p>` : "";
+  const h = q ? [...(g.a.includes("moi") ? [["Tous", "users-three"]] : []), ...g.m.filter((k) => k !== "moi").map((k) => [NOMS[k], k])].filter(([n]) => n.toLowerCase().startsWith(q[1].toLowerCase())).slice(0, 5).map(([n, k]) => `<button data-a="mention" data-n="${n}">${n === "Tous" ? `<span class="av note">${ic(k)}</span>` : av(k)}${n}</button>`).join("") : quoi ? `<p>${ic("lock-simple!")}<span>On dirait ${quoi}</span><button data-a="protegeca">Protéger</button></p>` : tard && t.trim() && !this.edite && this.qui !== "notes" ? `<p>${ic("moon")}<span>Il est 23:40</span><button data-a="sanson">Envoyer sans son</button></p>` : "";
   if (!h) return a?.remove(); if (a?.dataset.h === h) return; const n = document.createElement("div"); n.className = "guide verre " + (q ? "noms" : ""); n.dataset.h = h; n.innerHTML = h; if (a) { n.style.animation = "none"; a.replaceWith(n); } else $(".pose", this.el).prepend(n);
 };
+let tard = false;
 const laPhoto = (x) => x.photo ? vuePhoto(x.photo) : scene;
 const ACT = {
   infoeff(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Effacé chez ${n}</h2><dl><dt>Comment on le sait</dt><dd>Son téléphone le confirme tout seul, dès qu'un message a disparu. S'il est éteint, la confirmation attend.</dd><dt>La limite</dt><dd>Une photo de l'écran ou une app trafiquée restent possibles.</dd></dl>`); },
   mention(x, b) { const i = $(".champ input", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
   protegeca(x) { $(".guide", x.el)?.remove(); ACT.protege(x, "envoie"); },
-  sanson(x) { x.ferme(); const i = $(".champ input", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(x.scelle[0], x.scelle[1]); $(".b.moi:last-child .pied>span", x.el)?.insertAdjacentHTML("afterbegin", ic("bell-slash")); },
+  sanson(x) { x.envoie(); $(".b.moi:last-child .pied>span", x.el)?.insertAdjacentHTML("afterbegin", ic("bell-slash")); },
   retouche(x) { retouche(x); }, outil(x, b) { x.ret.outil(b.dataset.o); }, encrer(x, b) { x.ret.encre(b.dataset.c); }, defait(x) { x.ret.defait(); },
   retok(x) { x.photo = x.ret.rend(); $(".vision", x.el).remove(); $(".apercu", x.el).src = x.photo; },
   finsond(x, b) { ACT.segm(x, b); $("[data-id=cache]", x.el).hidden = b.dataset.i === "0"; },
@@ -113,13 +114,17 @@ const ACT = {
   protege(x, quoi) {
     const i = $(".champ input", x.el), u = $("[data-id=unique]", x.el)?.getAttribute("aria-checked") === "true"; x.scelle = quoi === "envoiephoto" ? [u ? UNIQUE : laPhoto(x), u ? "" : "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [`<span class="txt">${esc(i.value.trim())}</span>`, ""];
     if (quoi === "envoievoc") x.stop();
-    x.feuille(`<h2>Envoyer autrement${PI}</h2><p class="aide" hidden>Protégé : la personne doit l'ouvrir pour le lire, et la troisième coche, verte, te dit que c'est fait. Sans son : le message arrive, mais le téléphone ne sonne pas.</p><button class="ligne" data-a="protface"><span>Protégé par Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Protégé par un mot de passe</span>${ic("password")}</button><button class="ligne" data-a="sanson"><span>Sans son</span>${ic("bell-slash")}</button>`); setTimeout(() => { x.long = false; }, 600);
+    x.feuille(`<h2>Message protégé${PI}</h2><p class="aide" hidden>La personne voit qu'un message est arrivé. Pour le lire, elle doit l'ouvrir. La troisième coche, verte, te dit que c'est fait.</p><button class="ligne" data-a="protface"><span>Ouvrir avec Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Ouvrir avec un mot de passe</span>${ic("password")}</button>`); setTimeout(() => { x.long = false; }, 600);
   },
   protface(x) { x.ferme(); const i = $(".champ input", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(x.scelle[0], "prot " + x.scelle[1]); },
-  protmot(x) { x.feuille(`<h2>Mot de passe${PI}</h2><p class="aide" hidden>Convenez-en de vive voix ou en appel, jamais dans la discussion. Il ne quitte pas ton téléphone.</p><label class="champl"><input data-s="motprot" type="password" autocomplete="off" aria-label="Mot de passe"></label>${gros("Envoyer", "protface", "", "disabled")}`); },
+  // La personne doit toujours savoir comment ouvrir : elle voit la question, ou qu'il faut demander le mot de passe.
+  protmot(x) { x.feuille(`<h2>Mot de passe${PI}</h2><p class="aide" hidden>Question : ${NOMS[x.qui]} la voit, et sa réponse ouvre le message. Choisis-en une que personne d'autre ne connaît. De vive voix : tu donnes le mot de passe en appel ou en face, jamais dans la discussion.</p>${seg(["Une question", "De vive voix"], 0, "commentmot").replace('class="seg"', 'class="seg deuxs"')}<label class="champl"><input data-s="motprot" data-id="question" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label><label class="champl"><input data-s="motprot" data-id="reponse" maxlength="60" autocomplete="off" placeholder="Sa réponse" aria-label="Sa réponse"></label>${gros("Envoyer", "motenvoie", "", "disabled")}`); },
+  commentmot(x, b) { ACT.segm(x, b); const q = $("[data-id=question]", x.el), r = $("[data-id=reponse]", x.el), voix = b.dataset.i === "1"; q.parentNode.hidden = voix; r.placeholder = voix ? "Mot de passe" : "Sa réponse"; r.setAttribute("aria-label", r.placeholder); SAISIE.motprot(x); },
+  motenvoie(x) { const voix = $("[data-id=question]", x.el).parentNode.hidden; ACT.protface(x); if (voix) x.dit(`Donne le mot de passe à ${NOMS[x.qui]}`, false, true); },
+  tard(x, b) { tard = !tard; b.setAttribute("aria-checked", tard); },
   descelle(x, b) {
     const s = $(".scelle", b.parentNode), c = SCELLES[s.dataset.n];
-    if (c.par === "mot") { b.outerHTML = `<div class="motc"><input type="password" autocomplete="off" placeholder="Mot de passe" aria-label="Mot de passe"><button class="rond" data-a="motouvre" aria-label="Ouvrir">${ic("check")}</button></div>`; return $(".motc input", s.parentNode).focus({ preventScroll: true }); }
+    if (c.par === "mot") { b.outerHTML = `${c.q ? `<p class="quest">${c.q}</p>` : `<p class="quest voixh">Demande le mot de passe<button data-va="appel" aria-label="Appeler ${NOMS[x.qui]}">${ic("phone!")}</button></p>`}<div class="motc"><input ${c.q ? "" : `type="password"`} autocomplete="off" placeholder="${c.q ? "Ta réponse" : "Mot de passe"}" aria-label="${c.q ? "Ta réponse" : "Mot de passe"}"><button class="rond" data-a="motouvre" aria-label="Ouvrir">${ic("check")}</button></div>`; return $(".motc input", s.parentNode).focus({ preventScroll: true }); }
     b.disabled = true; b.innerHTML = ic("user-focus"); setTimeout(() => devoile(s, c), 600);
   },
   motouvre(x, b) { const f = b.parentNode, i = $("input", f); if (!i.value) return i.focus(); const s = $(".scelle", f.parentNode); devoile(s, SCELLES[s.dataset.n]); },
@@ -216,7 +221,7 @@ const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
 const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe.m", "zoelie", "martin.l", "marie_d", "marius"];
 const SAISIE = {
   minutes(x, i) { i.value = i.value.replace(/\D/g, ""); $("[data-a=delaiok]", x.el).disabled = !(+i.value >= 1 && +i.value <= 59); },
-  motprot(x, i) { $("[data-a=protface]", x.el).disabled = i.value.length < 4; },
+  motprot(x) { const q = $("[data-id=question]", x.el); $("[data-a=motenvoie]", x.el).disabled = $("[data-id=reponse]", x.el).value.trim().length < 3 || (!q.parentNode.hidden && q.value.trim().length < 3); },
   mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },
   cherche: (x, i) => { const q = i.value.trim().toLowerCase().replace(/^@/, ""), z = $(".resul", x.el); z.innerHTML = q.length < 3 ? "" : ANNU.filter((k) => k.startsWith(q)).slice(0, 5).map((k) => `<button class="li" data-a="ajouter" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${k}</span></span></button>`).join("") || `<p class="vide">Personne à ce nom</p>`; },
   nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },

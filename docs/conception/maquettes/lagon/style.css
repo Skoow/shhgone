@@ -321,8 +321,8 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 @media(max-width:350px){.sond,.dansb2{min-width:196px}}
 
 /* réaction : dans la bulle, sur le côté du centre ; le texte lui laisse sa place, l'heure ne bouge pas */
-.reaction{position:absolute;top:50%;right:.5px;height:24px;margin-top:-12px;display:flex;gap:3px;align-items:center;font-weight:700;font-size:13px;color:var(--gris)}.moi .reaction{right:auto;left:.5px}
-.reaction img{width:23px;height:23px}.b:has(>.reaction):not(.photo)>.peau{padding-right:calc(var(--rw) + 15px);min-height:62px}.moi:has(>.reaction):not(.photo)>.peau{padding:9px 14px 8px calc(var(--rw) + 17px)}
+.reaction{display:inline-flex;align-items:center;gap:2px;font-weight:700}.reaction img{width:17px;height:17px;margin:-2px 0}.reaction .sep{margin:0 6px 0 5px}
+.quest{margin:8px 0 0;font-size:15.5px;max-width:230px}.quest.voixh{display:flex;align-items:center;justify-content:space-between;gap:10px}.quest button{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--creux);color:var(--action)}
 .peau{transition:padding .2s var(--vite)}
 /* message protégé : troisième coche verte une fois ouvert */
 .co.trois{width:25px}.co .vert{stroke:#178A46}.moi .co .vert,.nuit .co .vert{stroke:#7BF0A2}
@@ -361,5 +361,5 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .cadre [data-c=hg]{left:0;top:0}.cadre [data-c=hd]{right:0;top:0}.cadre [data-c=bg]{left:0;bottom:0}.cadre [data-c=bd]{right:0;bottom:0}.cadre [data-c=hg]::after{left:0;top:0;border-right:0;border-bottom:0}.cadre [data-c=hd]::after{right:0;top:0;border-left:0;border-bottom:0}.cadre [data-c=bg]::after{left:0;bottom:0;border-right:0;border-top:0}.cadre [data-c=bd]::after{right:0;bottom:0;border-left:0;border-top:0}
 .outils{position:absolute;left:14px;right:14px;bottom:max(24px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);border-radius:28px;padding:6px;--v1:#ffffff30;--v2:#ffffff14}.outils button{display:grid;justify-items:center;gap:4px;padding:9px 0 8px;border-radius:22px;font-size:12.5px;font-weight:600;color:#fff}.outils button[aria-pressed=true]{background:#fff;color:#0B1433}.outils button:disabled{opacity:.4}.outils .ic{width:23px;height:23px}
 .encres{position:absolute;bottom:calc(max(24px,env(safe-area-inset-bottom)) + 90px);display:flex;gap:16px}.encres button{width:34px;height:34px;border-radius:50%;box-shadow:0 0 0 2px #0006}.encres [aria-pressed=true]{box-shadow:0 0 0 3px #05100f,0 0 0 5px #fff}[hidden]{display:none!important}
-.b:has(>.reaction):not(.moi){filter:drop-shadow(0 .5px 1px color-mix(in srgb,var(--encre) 26%,transparent))}.nuit .b:has(>.reaction){filter:none}
 .feuille{max-height:calc(100% - 16px);overflow-y:auto;scrollbar-width:none}
+.seg+.champl,.champl+.champl{margin-top:10px}

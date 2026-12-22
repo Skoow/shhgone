@@ -643,7 +643,6 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         message, remplacé par le logo, puis la demande de déverrouillage. Reste à remplacer le logo du site
         (`web/src/ui/Logo.svelte`) au moment du code.
     - huitième retour (22 décembre), dans la maquette :
-      - réaction : le côté de la bulle s'arrondit vers l'intérieur pour la loger (l'ancienne encoche du bas, sur le côté) ;
       - anneau de temps autour de l'image (ancienne décision : conception du 14 novembre, §21.15.1) : repris pour les
         groupes à durée de vie. L'autre anneau décidé, une minute autour du bouton « Enregistrer » d'une photo déjà vue
         (14 décembre), reste à dessiner ;
@@ -660,8 +659,17 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         dans la fiche de la personne. Format : accusé d'effacement chiffré à ajouter. Limite écrite dans l'app : photo de
         l'écran ou app trafiquée ;
       - photo : flouter au doigt, dessiner, recadrer, annuler, sur le téléphone seulement (visages trouvés tout seuls :
-        plus tard, avec le détecteur du système) ; sondage avec fin et résultats cachés ; « Sans son » dans l'appui long
-        sur Envoyer ; « @Tous » réservé aux administrateurs.
+        plus tard, avec le détecteur du système) ; sondage avec fin et résultats cachés ; « @Tous » réservé aux administrateurs.
+    - neuvième retour (22 décembre) :
+      - réactions : elles gâchaient les images et les bulles. Elles entrent dans la pastille de l'heure ; la bulle et
+        l'image ne changent plus. L'arrondi du côté est retiré. À confirmer par le propriétaire ;
+      - « Sans son » sort de l'appui long : une barre « Envoyer sans son » apparaît seulement tard le soir (22 h à 7 h),
+        l'heure est celle du téléphone, l'envoi normal reste possible ;
+      - mot de passe d'un message protégé : la personne sait toujours comment l'ouvrir. « Une question » : elle la voit et
+        sa réponse ouvre le message ; « De vive voix » : elle lit « Demande le mot de passe » avec un bouton d'appel, et
+        l'expéditeur a « Appeler ». Au moment du code : la question voyage dans le message chiffré ; réponse sans
+        majuscules, accents ni espaces de trop ; clé dérivée par Argon2id. Risque moyen : une réponse facile se devine si
+        quelqu'un tient le téléphone ; correction proposée : 5 essais, puis le message s'efface (à décider).
     - étude des concurrents (22 décembre) : `docs/recherche/Concurrents, ce qui nous manque.md`. Sources lues en
       extraits de recherche seulement. Contradictions relevées dans nos décisions, à trancher :
       - ordinateur « par le site seulement », alors que s'y connecter ferme la session du téléphone et efface ses

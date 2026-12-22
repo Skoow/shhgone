@@ -35,4 +35,4 @@ d'exemple.
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
 - 22 décembre, groupes et envoi : « Week-end au lac » montre un groupe à durée de vie (anneau autour de l'image), « Club
   photo » un groupe où seuls les administrateurs écrivent. À essayer : écrire « Le digicode est 4817 », supprimer un
-  message pour les deux, « @ » dans un groupe, l'appui long sur Envoyer, « Retoucher » sur une photo.
+  message pour les deux, « @ » dans un groupe, l'appui long sur Envoyer (question ou vive voix), Réglages, « Écrire tard le soir », « Retoucher » sur une photo.
