@@ -738,7 +738,7 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 ### Décisions du propriétaire, 22 décembre 2026 (ouverture, logo, effacement)
 
 - Animations sans couleur (blanc et argent) et de gauche à droite.
-- Ouverture : « Projecteur » et « Chiffré » refusées. Deux autres dans `ouvertures/`, Silence et Verre, choix attendu.
+- Ouverture : « Projecteur », « Chiffré », « Silence », « Verre » et « Éclipse » refusées. Retenue pour être retravaillée : le nom part en fumée et devient le S (`ouvertures/`), sur un papier peint d'éléments de sécurité dans l'esprit du pied de page du site et des fonds de WhatsApp ou Telegram ; version finale à valider.
 - Pas de logo dans les conversations ni en haut des pages. Rond au centre de la barre du bas essayé et refusé. Le logo reste à l'ouverture, au verrou, à la création de compte, dans le QR code et en bas des Réglages.
 - Contacts : un seul champ « Rechercher ou ajouter » (mes contacts, puis les noms de compte dès 3 lettres) ; plus de bouton + sur cet écran. Les résultats sont collés au champ, dans le même bloc ; « encore 2 lettres » s'écrit dans le champ, à droite.
 - Un message effacé disparaît sur lui-même, de gauche à droite.

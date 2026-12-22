@@ -22,10 +22,11 @@ d'exemple.
   compte, création de compte, nouveau téléphone, brouillons, messages non vus à renvoyer. En bas des Réglages,
   « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
 - **Logo** : le ruban en S est refusé (22 décembre). `logos/index.html` montre quatre logos sobres ; le
-  propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`, `ouverture.css`) : le nom, dessiné dans le
-  trait du logo, devient le S, de gauche à droite, en blanc sur bleu nuit ; puis la nuit se retire de gauche à droite. Dessin par la
-  carte graphique (WebGL 2). Pas de logo dans les pages de travail : ouverture, verrou, création de compte, QR code, bas des Réglages. Deux versions dans `ouvertures/` : Silence
-  et Verre.
+  propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`, `ouverture.css`) : le nom
+  devient le S, de gauche à droite, sans couleur ; puis l'écran se retire de gauche à droite. Dessin par la
+  carte graphique (WebGL 2). Pas de logo dans les pages de travail : ouverture, verrou, création de compte, QR code, bas des Réglages. Le nom part en fumée, la fumée se
+  condense en S (`ouvertures/`) ; sur un papier
+  peint d'éléments de sécurité (repris du pied de page du site) que le souffle éclaire en passant ; clair le jour, bleu nuit en thème sombre.
 - **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
   Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
 - **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : carte sombre, comme l'appel.

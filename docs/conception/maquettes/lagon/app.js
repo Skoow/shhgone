@@ -145,7 +145,7 @@ class App {
     const n = $(".onglets", this.el), place = (i) => i * 25 + "%"; if (n) { n.style.setProperty("--x", place(this.ong ?? k)); n.offsetWidth; n.classList.toggle("vers", k > (this.ong ?? k)); n.style.setProperty("--x", place(k)); this.ong = k; }
     $$(".verre", this.el).forEach(Verre); this.placeDit();
     if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui]; if (t) { $(".champ input", this.el).value = t; this.bouton(); } }
-    if (nom === "ouverture") ouverture($(".ouv", this.el), OUVRE); if (nom === "bienvenue") ouverture($(".accueilc", this.el), OUVRE, { joue: false });
+    if (nom === "ouverture") ouverture($(".ouv", this.el), { nuit: nuitOn() }); if (nom === "bienvenue") ouverture($(".accueilc", this.el), { nuit: nuitOn(), joue: false });
     if (nom === "entrant") this.anneau();
     if (this.debut && this.reduit && nom !== "appel") { if (nom !== "conversation") this.el.querySelector(".ecran").insertAdjacentHTML("beforeend", `<button class="encours" data-va="appel" data-q="${this.enCours}">${ic("phone!")}${NOMS[this.enCours]}<time></time></button>`); this.chrono(); }
     const nm = $(".nommoi", this.el); if (nm) nm.textContent = nomMoi;
