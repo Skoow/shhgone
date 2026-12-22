@@ -80,7 +80,7 @@ const AJOUTS_MAX = 4;
 /** Attente au plus avant de refaire seul une entrée refusée par une limite (au-delà : fin). */
 const ATTENTE_ENTREE_MAX_S = 600;
 
-export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable" | "modere" | "invitation_changee";
+export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable" | "modere" | "invitation_changee" | "entree_refusee";
 
 /** Événements du client, dans l'ordre où ils arrivent. */
 export type EvClient =
@@ -142,6 +142,8 @@ const ATTENTE_KP_MS = 5_000;
 const ATTENTE_DESCRIPTION_MS = 10_000;
 /** Nouvel essai d'une entrée perdue : délai tiré dans [0, 500] ms (§7.3). */
 const COURSE_MAX_MS = 500;
+/** Entrées perdues de suite avant d'arrêter (deux Commits par arrivant, 20 membres : 38 au pire). */
+const ENTREES_PERDUES_MAX = 50;
 /** Description périmée après le Commit d'un autre : redéposée par nous après 4 à 6 s s'il ne l'a pas fait. */
 const DEPOT_SECOURS_MS = 4_000;
 /** Trames gardées entre un 0x09 et l'adoption de la nouvelle invitation, au plus. */
@@ -296,6 +298,12 @@ export class ClientSalon {
   /** Trames reçues après un 0x09 (v4) et avant l'adoption de la nouvelle invitation. */
   #tampon: { seq: number; siege: number; recuMs: number; trame: Uint8Array }[] | undefined;
   #colisEnCours = false;
+  /** Reprise : tout ce qui arrive avant de connaître notre arrivée (`#naitre`). */
+  #accueil: Enregistrement[] | undefined;
+  #entreesPerdues = 0;
+  /** Description de l'entrée en cours, et de la dernière entrée perdue. */
+  #rDEssayee = -1;
+  #rDPerdue = -1;
 
   private constructor(deps: Deps, cles: ClesSalon, kLien: Uint8Array, sGestion: Uint8Array | undefined, e: api.Entree, graine?: Uint8Array) {
     this.#deps = { horloge: horlogeParDefaut, alea: aleaParDefaut, ...deps };
@@ -510,6 +518,7 @@ export class ClientSalon {
       // déjà fermé
     }
     this.#rattrape = false;
+    this.#accueil = undefined;
     this.#presence.clear();
     this.#emettre({ k: "connexion", etat: "connexion" });
     const url = this.#deps.net.origin.replace(/^http/, "ws") + "/api/rooms/ws";
@@ -638,6 +647,7 @@ export class ClientSalon {
   // --- Réception -------------------------------------------------------------------------------
 
   #recevoir(r: Enregistrement): void {
+    if (this.#accueil && r.type !== 0x05 && r.type !== 0x08) return void this.#accueil.push(r);
     if (PREND_UN_RANG.has(r.type)) {
       if (r.seq <= this.#dernierSeq) return; // rang déjà vu (le moteur l'ignore aussi)
       this.#dernierSeq = r.seq;
@@ -690,11 +700,13 @@ export class ClientSalon {
         this.#emettre({ k: "presence", siege: r.siege, enLigne: r.enLigne, derniereMin: r.derniereMin });
         if (r.enLigne && r.siege !== this.siege) this.#republierKp();
         this.#ajouterEnAttente();
+        if (!r.enLigne) this.#retirerPartis();
         return;
       case 0x08:
         if (this.#ping && egal(r.ping, this.#ping)) {
           this.#ping = undefined;
-          this.#finRattrapage();
+          if (this.#accueil) this.#naitre(this.#accueil);
+          else this.#finRattrapage();
         }
         return;
       case 0x05:
@@ -746,29 +758,51 @@ export class ClientSalon {
   }
 
   #liste(r: Extract<Enregistrement, { type: 0x0d }>): void {
+    if (!this.#salon) {
+      this.#accueil = [r];
+      return this.#pinger();
+    }
     this.#annonces.clear();
     for (const a of r.annonces) this.#annonces.set(a.siege, a.nonce);
     const moi = r.annonces.find((a) => a.siege === this.siege);
-    if (this.#restaure && this.#salon && (!moi || !egal(moi.nonce, this.#nonce))) {
+    if (this.#restaure && (!moi || !egal(moi.nonce, this.#nonce))) {
       // Siège repris ailleurs (autre onglet, autre appareil) pendant l'absence : l'identité
       // gardée n'est plus celle du siège ; reprise.
       return this.#abandonnerRestauration();
-    }
-    if (!this.#salon) {
-      // Reprise : identité neuve au nonce que le serveur vient d'annoncer pour ce siège.
-      if (!moi) return;
-      this.#nonce = moi.nonce;
-      this.#salon = this.#deps.eng.Salon.creer(this.siege, this.#nonce, this.#cles, false, this.#sGestion);
-      this.#kpMs = -Infinity;
     }
     this.#salon.remplacerAnnonces(r.createur, r.annonces.map((a): Annonce => ({ siege: a.siege, nonce: a.nonce })));
     this.#essais = 0;
     this.#emettre({ k: "connexion", etat: "ouvert" });
     this.#emettre({ k: "liste", createur: r.createur, annonces: r.annonces, seq: r.seq });
     if (!this.dansLeGroupe() && this.#v3) this.#publierKp(true);
-    // Fin du rattrapage : pong de ce ping.
+    this.#pinger();
+  }
+
+  /** Fin du rattrapage : pong de ce ping. */
+  #pinger(): void {
     this.#ping = this.#deps.alea(8);
     this.#envoyerWS(ping(this.#ping));
+  }
+
+  /**
+   * Reprise : le `0x0D` est au rang de la description, où notre siège porte encore son ancienne
+   * arrivée, ou n'est pas encore pris ; la nouvelle vient ensuite, dans notre `0x0A`. L'identité
+   * naît donc au pong, sous la dernière annoncée, puis tout l'accueil est rejoué dans l'ordre : le
+   * moteur voit chaque trame depuis la description (il doit savoir si un Commit nous a précédés).
+   */
+  #naitre(recus: Enregistrement[]): void {
+    this.#accueil = undefined;
+    let nonce: Uint8Array | undefined;
+    for (const r of recus) {
+      if (r.type === 0x0d) nonce = r.annonces.find((a) => a.siege === this.siege)?.nonce;
+      else if ((r.type === 0x02 || r.type === 0x0a) && r.siege === this.siege) nonce = r.nonce;
+    }
+    if (!nonce) return this.#terminer("interrompu");
+    this.#nonce = nonce;
+    this.#salon = this.#deps.eng.Salon.creer(this.siege, nonce, this.#cles, false, this.#sGestion);
+    this.#kpMs = -Infinity;
+    this.#dernierSeq = recus[0]!.seq;
+    for (const r of recus) this.#recevoir(r);
   }
 
   #finRattrapage(): void {
@@ -921,6 +955,7 @@ export class ClientSalon {
         this.#vider();
         return;
       case "entree": {
+        this.#entreesPerdues = 0;
         this.#orphelin?.();
         this.#orphelin = undefined;
         this.#attenteDescription?.();
@@ -944,6 +979,7 @@ export class ClientSalon {
           void this.#deposerRetour();
         }
         this.#ajouterEnAttente();
+        this.#retirerPartis(true);
         this.#vider();
         return;
       }
@@ -1043,14 +1079,19 @@ export class ClientSalon {
     for (const a of [...this.#kps.keys()]) this.#ajouterSiMoi(a);
   }
 
-  #retirerPartis(): void {
+  /**
+   * Un seul membre retire les feuilles parties. `arrivant` (salon à entrée libre §7.2) : c'est lui,
+   * sans compter sur un autre, qui peut être en veille. Notre siège y figure quand notre ancienne
+   * feuille est encore là : `renouveler` la retire aussi, `retirer` la refuserait.
+   */
+  #retirerPartis(arrivant = false): void {
     const s = this.#salon;
     if (!s || !this.#rattrape || !this.dansLeGroupe()) return;
     const partis = s.aRetirer();
-    if (partis.length === 0 || this.#premierEnLigne(partis) !== this.siege) return;
+    if (partis.length === 0 || (!arrivant && (this.#premierEnLigne(partis) ?? this.siege) !== this.siege)) return;
     let commit: Uint8Array[];
     try {
-      commit = s.retirer(this.#cles, partis[0]!);
+      commit = s.renouveler(this.#cles);
     } catch {
       return; // commit_en_cours : rejoué à son écho
     }
@@ -1205,6 +1246,7 @@ export class ClientSalon {
   #nouvelleIdentite(): void {
     this.#retourDepose = false;
     this.#v3 = false;
+    this.#rDPerdue = -1;
     this.#seqEpoque = 0;
     this.#tampon = undefined;
     this.#attenteDescription?.();
@@ -1241,6 +1283,9 @@ export class ClientSalon {
         }
         if (this.#fini || this.#salon !== s || jeton !== this.#jeton || this.dansLeGroupe() || this.#tampon) return;
         this.#rDConnu = Math.max(this.#rDConnu, d.rD);
+        // Un Commit a suivi cette description : la même entrée serait encore perdue.
+        if (d.rD === this.#rDPerdue) return this.#attendreDescription();
+        this.#rDEssayee = d.rD;
         let t: Uint8Array[];
         try {
           t = s.entrerParDescription(this.#cles, d.rD, d.blob);
@@ -1276,6 +1321,8 @@ export class ClientSalon {
   /** Entrée perdue (§7.3) : nouvel essai après 0 à 500 ms tirés au hasard (jamais `Math.random`). */
   #reessayerEntree(): void {
     if (this.#fini || this.#attenteDescription) return;
+    this.#rDPerdue = this.#rDEssayee;
+    if (++this.#entreesPerdues > ENTREES_PERDUES_MAX) return this.#terminer("entree_refusee");
     const b = this.#deps.alea(2);
     const ms = (((b[0]! << 8) | b[1]!) * (COURSE_MAX_MS + 1)) >>> 16;
     this.#attenteDescription = this.#deps.horloge.plus_tard(ms, () => {
@@ -1333,6 +1380,7 @@ export class ClientSalon {
     } catch (e) {
       // 409 stale : une description plus récente est déjà là (un autre l'a déposée).
       if (e instanceof api.SalonError && e.code === "stale") this.#marquerDescription();
+      else this.#planifierDepotSecours(); // réseau, cadence : sans elle, plus personne n'entre
     } finally {
       const refaire = (this.#depot as string) === "a_refaire";
       this.#depot = "non";

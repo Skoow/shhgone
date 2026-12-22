@@ -1273,7 +1273,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       }
       // « Mes salons » (D42-69) : détruit ou échu → « Terminé », retour oublié ; exclu ou parti →
       // l'entrée d'un salon rejoint part (un salon créé reste, sans retour).
-      if (ev.raison !== "remplace" && ev.raison !== "interrompu") {
+      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee") {
         const ref = x.sGestion && vue.createur ? { gestion: lienSalon(location.origin, "s", x.sGestion, import.meta.env.BASE_URL), invitation: lienEntree(x) } : { invitation: lienEntree(x) };
         void finirSalon(ref, ev.raison === "expire" ? "expire" : ev.raison === "detruit" || ev.raison === "introuvable" || ev.raison === "modere" ? "detruit" : "parti");
       }
@@ -1281,10 +1281,10 @@ function surEvenement(x: Session, ev: EvClient): void {
       // (sauf exclusion : tout disparaît, spec §39.13.1b).
       x.client = undefined;
       // Place perdue pour de bon (sauf délogé : la place existe encore) : preuve effacée.
-      if (ev.raison !== "remplace" && x.preuve) void preuve.effacer(x.preuve.index);
+      if (ev.raison !== "remplace" && ev.raison !== "entree_refusee" && x.preuve) void preuve.effacer(x.preuve.index);
       // Lien de l'onglet oublié à la fin (décision n° 4) ; délogé ou interrompu : un rechargement
       // peut encore servir.
-      if (ev.raison !== "remplace" && ev.raison !== "interrompu") oublierLienOnglet();
+      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee") oublierLienOnglet();
       // État gardé : effacé (fin, exclusion, départ) ; délogé, l'autre onglet ou appareil le tient.
       if (ev.raison !== "remplace") effacerEtatGarde(x);
       else arreterEtat(x);

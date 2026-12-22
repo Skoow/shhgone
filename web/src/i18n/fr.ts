@@ -1547,6 +1547,7 @@ export const fr = {
   "salon.end.quitte": "Vous avez quitté la discussion.",
   "salon.end.introuvable": "Cette discussion n'existe plus, ou votre place n'est plus disponible.",
   "salon.end.invitation_changee": "L'invitation de cette discussion a changé pendant votre absence. Demandez le nouveau lien et le nouveau mot de passe au créateur.",
+  "salon.end.entree_refusee": "Impossible de rentrer dans cette discussion pour le moment. Elle existe toujours\u202f: rouvrez-la dans un instant.",
   "salon.end.modere": "Ce lien a été supprimé par Shhgone pour une utilisation non conforme aux conditions d'utilisation.",
   "salon.end.home": "Retour à l'accueil",
   "salon.termine.titre": "Conversation terminée",

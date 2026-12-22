@@ -94,11 +94,24 @@ function description(seq: number, rD: number): Uint8Array {
   u64(b, 9, rD);
   return b;
 }
+function arrivee(type: number, seq: number, siege: number, nonce: Uint8Array): Uint8Array {
+  const b = enr(type, seq, 17);
+  b[9] = siege;
+  b.set(nonce, 10);
+  return b;
+}
+/** Pong du dernier ping envoyé. */
+function pongDe(ws: FauxWS): Uint8Array {
+  const b = enr(0x08, 0, 8);
+  b.set(ws.envoyes.filter((x) => x[0] === 0x04).at(-1)!.slice(1), 9);
+  return b;
+}
 const vide = () => new Promise((r) => setTimeout(r, 0));
 
 /** Faux moteur v4 : `etat.membre` dit si le salon est dans le groupe ; tout est noté. */
 function moteur() {
   const journal: string[] = [];
+  const nonces: Uint8Array[] = [];
   const etat = { membre: false, externe: false, v4: true, recevoir: (_t: Uint8Array, _seq: number): unknown => ({ type: "ignore" }) };
   let generation = 0;
   const salon = (g: number) => ({
@@ -169,7 +182,8 @@ function moteur() {
   });
   const eng = {
     Salon: {
-      creer(siege: number, _n: Uint8Array, _c: ClesSalon, fonder: boolean) {
+      creer(siege: number, nonce: Uint8Array, _c: ClesSalon, fonder: boolean) {
+        nonces.push(nonce);
         journal.push(`creer ${siege} ${fonder}`);
         if (fonder) etat.membre = true;
         return salon(generation);
@@ -180,13 +194,16 @@ function moteur() {
     jetonGestion: () => new Uint8Array(32).fill(4),
     clesDepuisMaitre: () => ({ free() {} }),
   } as unknown as SalonEngine;
-  return { eng, journal, etat };
+  return { eng, journal, nonces, etat };
 }
 
 type Requete = { methode: string; chemin: string; corps: unknown };
 
+const CLES = { kPreuve: () => new Uint8Array(32), free() {} } as unknown as ClesSalon;
+type Reponses = Record<string, [number, unknown] | [number, unknown][]>;
+
 /** Faux serveur HTTP : `reponses[chemin]` rend [statut, corps] (ou une suite, consommée dans l'ordre). */
-function banc(o: { siege?: number; createur?: boolean; reponses?: Record<string, [number, unknown] | [number, unknown][]> } = {}) {
+function reglage(o: { reponses?: Reponses }) {
   const { h, attentes, tout } = horloge();
   const sockets: FauxWS[] = [];
   const requetes: Requete[] = [];
@@ -215,11 +232,16 @@ function banc(o: { siege?: number; createur?: boolean; reponses?: Record<string,
     alea: (n) => new Uint8Array(n).fill(7),
     carnet: () => [{ siege: 1, pseudo: "Moi", couleur: 0, sig: new Uint8Array(64) }],
   };
+  return { deps, attentes, tout, sockets, requetes, m };
+}
+
+function banc(o: { siege?: number; createur?: boolean; reponses?: Reponses } = {}) {
+  const { deps, attentes, tout, sockets, requetes, m } = reglage(o);
   const siege = o.siege ?? 1;
   const entree: Entree = { jeton: JETON, siege, seq: 2, nonce: siege === 0 ? NONCE0 : NONCE1, expiresInS: 3600, maxMembers: 4, budgetLeft: 0, appels: false };
   const c = ClientSalon.ouvrir(
     deps,
-    { kLien: new Uint8Array(32), cles: { kPreuve: () => new Uint8Array(32), free() {} } as unknown as ClesSalon, sGestion: o.createur ? new Uint8Array(32).fill(5) : undefined, creerGroupe: o.createur, graineRetour: new Uint8Array(32).fill(9) },
+    { kLien: new Uint8Array(32), cles: CLES, sGestion: o.createur ? new Uint8Array(32).fill(5) : undefined, creerGroupe: o.createur, graineRetour: new Uint8Array(32).fill(9) },
     entree,
   );
   const evs: EvClient[] = [];
@@ -273,7 +295,7 @@ describe("entrée libre : arrivant", () => {
   });
 
   it("course perdue (entree_perdue) : nouvelle lecture après un délai tiré dans [0, 500] ms", async () => {
-    const b = banc({ reponses: { "GET /description": DESC(5) } });
+    const b = banc({ reponses: { "GET /description": [DESC(5), DESC(7), DESC(7)] } });
     b.accueillir(6);
     await vide();
     b.m.etat.recevoir = () => {
@@ -285,10 +307,69 @@ describe("entrée libre : arrivant", () => {
     expect(delai.ms).toBeGreaterThanOrEqual(0);
     expect(delai.ms).toBeLessThanOrEqual(500);
     const avant = b.requetes.filter((r) => r.chemin === "/description").length;
-    b.tout();
+    b.attentes.splice(0).forEach((a) => a.ms <= 500 && a.f());
     await vide();
     expect(b.requetes.filter((r) => r.chemin === "/description").length).toBe(avant + 1);
     expect(b.m.journal.filter((l) => l.startsWith("entrer "))).toHaveLength(2);
+    // Perdue encore et description inchangée : rien n'est renvoyé, la prochaine est attendue.
+    b.ws.recevoir(trame(8, 1));
+    b.attentes.splice(0).forEach((a) => a.ms <= 500 && a.f());
+    await vide();
+    expect(b.m.journal.filter((l) => l.startsWith("entrer "))).toHaveLength(2);
+    expect(b.attentes.some((a) => a.ms === 10_000)).toBe(true);
+  });
+
+  it("reprise : le 0x0D porte notre ancienne arrivée, le 0x0A la nouvelle ; identité née à la nouvelle, aucune trame de l'accueil perdue", async () => {
+    const { deps, sockets, m } = reglage({ reponses: { "GET /description": DESC(5) } });
+    const c = ClientSalon.reprendre(deps, { kLien: new Uint8Array(32), cles: CLES, jeton: JETON, siege: 1 });
+    const evs: EvClient[] = [];
+    c.ecouter((e) => evs.push(e));
+    const ws = sockets[0]!;
+    ws.ouvrir();
+    ws.recevoir(liste(5, [[0, NONCE0], [1, NONCE1]]));
+    ws.recevoir(trame(6, 0, 0xab));
+    ws.recevoir(arrivee(0x0a, 7, 1, NONCE2));
+    ws.recevoir(trame(8, 0, 0xcd));
+    expect(m.journal.filter((l) => l.startsWith("creer "))).toEqual([]);
+    ws.recevoir(pongDe(ws));
+    expect(m.nonces).toEqual([NONCE2]);
+    expect(m.journal).toEqual(expect.arrayContaining(["trame 0 6 171", "trame 0 8 205"]));
+    ws.recevoir(pongDe(ws));
+    await vide();
+    expect(m.journal).toContain("entrer 0 5 1");
+    expect(evs.filter((e) => e.k === "liste")).toHaveLength(1);
+  });
+
+  it("reprise : siège pris après la description (absent du 0x0D) : identité née au 0x0A", async () => {
+    const { deps, sockets, m } = reglage({ reponses: { "GET /description": DESC(5) } });
+    ClientSalon.reprendre(deps, { kLien: new Uint8Array(32), cles: CLES, jeton: JETON, siege: 1 });
+    const ws = sockets[0]!;
+    ws.ouvrir();
+    ws.recevoir(liste(5, [[0, NONCE0]]));
+    ws.recevoir(arrivee(0x02, 6, 1, NONCE1));
+    ws.recevoir(arrivee(0x0a, 7, 1, NONCE2));
+    ws.recevoir(pongDe(ws));
+    ws.recevoir(pongDe(ws));
+    await vide();
+    expect(m.nonces).toEqual([NONCE2]);
+    expect(m.journal).toContain("entrer 0 5 1");
+  });
+
+  it("entrées toujours refusées : 50 nouveaux essais, puis fin « entree_refusee », jamais une boucle", async () => {
+    const b = banc({ reponses: { "GET /description": Array.from({ length: 80 }, (_, i) => DESC(5 + i)) } });
+    b.accueillir(6);
+    await vide();
+    b.m.etat.recevoir = () => {
+      b.m.etat.externe = false;
+      return new Error("entree_perdue");
+    };
+    for (let i = 0; i < 60; i++) {
+      b.ws.recevoir(trame(7 + i, 1));
+      b.attentes.splice(0).forEach((a) => a.ms <= 500 && a.f());
+      await vide();
+    }
+    expect(b.m.journal.filter((l) => l.startsWith("entrer "))).toHaveLength(51);
+    expect(b.evs.at(-1)).toEqual({ k: "fin", raison: "entree_refusee" });
   });
 
   it("description illisible : relue au 0x12 suivant, sans attendre 10 s", async () => {
@@ -345,6 +426,18 @@ describe("entrée libre : créateur", () => {
     await vide();
     await vide();
     expect(b.requetes.filter((r) => r.methode === "PUT" && r.chemin === "/description")).toHaveLength(0);
+  });
+
+  it("dépôt de la description refusé (cadence) : refait 4 à 6 s plus tard", async () => {
+    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": [204, null], "PUT /description": [[429, { error: "rate" }], [200, {}]] } });
+    b.accueillir(6);
+    await vide();
+    await vide();
+    const depots = () => b.requetes.filter((r) => r.methode === "PUT" && r.chemin === "/description").length;
+    expect(depots()).toBe(1);
+    b.attentes.splice(0).forEach((a) => a.ms >= 4_000 && a.ms <= 6_000 && a.f());
+    await vide();
+    expect(depots()).toBe(2);
   });
 
   it("notre carnet accepté (pseudonyme donné après le dépôt) : description redéposée à la même époque, carnet à jour ; autre message : rien", async () => {

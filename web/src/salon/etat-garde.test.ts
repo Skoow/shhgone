@@ -311,8 +311,8 @@ describe("retour sur le même appareil : état MLS gardé", () => {
     ws.ouvrir();
     expect(depuis(ws)).toBe(DEPUIS_REPRISE);
     ws.recevoir(liste(41, [[0, NONCE0]]));
-    const p = ws.envoyes.find((x) => x[0] === 0x04)!;
-    ws.recevoir(pong(p.slice(1)));
+    // Deux pongs : l'accueil connu en entier (identité), puis rejoué.
+    for (let i = 0; i < 2; i++) ws.recevoir(pong(ws.envoyes.filter((x) => x[0] === 0x04).at(-1)!.slice(1)));
     await new Promise((r) => setTimeout(r, 0)); // lecture de la description (aucune : 204)
     expect(c.dansLeGroupe()).toBe(true);
     expect(b.f.fondations.at(-1)).toEqual({ fonder: true, nom: "Équipe" });

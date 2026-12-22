@@ -1537,6 +1537,7 @@ export const en = {
   "salon.end.quitte": "You left the chat.",
   "salon.end.introuvable": "This chat no longer exists, or your seat is no longer available.",
   "salon.end.invitation_changee": "This chat's invitation changed while you were away. Ask the creator for the new link and the new password.",
+  "salon.end.entree_refusee": "This chat can't be rejoined right now. It still exists: open it again in a moment.",
   "salon.end.modere": "This link was removed by Shhgone for use that does not comply with the terms of use.",
   "salon.end.home": "Back to home",
   "salon.termine.titre": "Conversation ended",
