@@ -115,15 +115,19 @@
         if (onglet !== null && untrack(() => vue.etape) === "vide") untrack(() => ouvrirFragment(onglet));
       });
     } else reouverture = "non";
+    // Au-delà de 30 s cachée (mise en veille), ou réseau revenu : la connexion est renouvelée.
+    let cachee = Infinity;
     const vis = () => {
-      if (document.visibilityState === "visible") reveiller();
+      if (document.visibilityState === "hidden") cachee = Date.now();
+      else reveiller(Date.now() - cachee >= 30_000);
     };
+    const enLigne = () => reveiller(true);
     document.addEventListener("visibilitychange", vis);
-    window.addEventListener("online", reveiller);
+    window.addEventListener("online", enLigne);
     return () => {
       monte = false;
       document.removeEventListener("visibilitychange", vis);
-      window.removeEventListener("online", reveiller);
+      window.removeEventListener("online", enLigne);
     };
   });
 

@@ -1,7 +1,8 @@
 //! Liens de partage et de gestion (spec §32, `transfer/link.ts`) : sous `/s`
 //! (docs/conception/specs/2026-11-16-liens-s-et-pages-design.md), le secret après le « # ».
-//! Seule cette forme est lue (l'ancienne, à la racine, est refusée). Le fragment n'est jamais envoyé au serveur ; ni le lien ni la page ne portent
-//! d'identifiant (l'id du partage se calcule à partir de K_lien).
+//! Seule cette forme est lue (l'ancienne, à la racine, est refusée). Le fragment n'est jamais
+//! envoyé au serveur ; ni le lien ni la page ne portent d'identifiant (l'id du
+//! partage se calcule à partir de K_lien).
 use crate::encoding::{b64u, unb64u};
 use crate::error::{Error, Result};
 use crate::keys::{KLien, SGestion};
@@ -128,18 +129,15 @@ fn strict(s: &str) -> Result<[u8; 32]> {
     b.as_slice().try_into().map_err(|_| Error::LienInvalide)
 }
 
-/// Analyse un lien : chemin `{base}s` (forme écrite) ou, ancienne forme,
-/// égal à `base` exactement (`/shhdrop` sans barre finale toléré pour la démo), sans identifiants dans l'adresse. La requête est ignorée (les messageries ajoutent
-/// `?fbclid=…` en gardant le fragment). L'origine attendue n'est pas vérifiée ici : l'appelant
-/// compare `origin` à la sienne.
+/// Analyse un lien : chemin `{base}s` exactement, sans identifiants dans l'adresse. La requête
+/// est ignorée (les messageries ajoutent `?fbclid=…` en gardant le fragment). L'origine attendue
+/// n'est pas vérifiée ici : l'appelant compare `origin` à la sienne.
 pub fn parse_link(url: &str, base: &str) -> Result<ParsedLink> {
     check_base(base)?;
     let u = Url::parse(url).ok_or(Error::LienInvalide)?;
     if !allowed_scheme(&u) || u.has_credentials() {
         return Err(Error::LienInvalide);
     }
-    // Liens sous « /s » seulement (l'ancienne forme à
-    // la racine, « base#… », est refusée ; aucune compatibilité à garder avant le lancement).
     if u.pathname().strip_prefix(base) != Some(LINK_PATH) {
         return Err(Error::LienInvalide);
     }

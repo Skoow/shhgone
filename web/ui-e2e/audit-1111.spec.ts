@@ -102,7 +102,7 @@ test("M20 : page du mot de passe : coût d'ouverture en une ligne ; dernier essa
   await s.ctx.close();
   await page.goto(sent.link);
   await expect(page.locator("#open-cost")).toHaveText("Dernière ouverture possible. Ensuite, vous pourrez y revenir depuis ce navigateur jusqu'à l'échéance.");
-  for (let k = 4; k >= 1; k--) {
+  for (let k = 9; k >= 1; k--) {
     await pwField(page).fill("faux-" + k);
     await unlockButton(page).click();
     await expect(page.locator("#open-err p")).toHaveCount(1, { timeout: 20_000 });
@@ -115,7 +115,7 @@ test("M20 : page du mot de passe : coût d'ouverture en une ligne ; dernier essa
   // Campagne d'essais, n° 22 : la connexion est bloquée pour ce partage, qui n'est pas supprimé.
   await expect(page.locator("#open-err p")).toContainText("Trop de mots de passe faux depuis votre connexion", { timeout: 20_000 });
   await expect(page.locator("#open-err p")).toHaveCount(1);
-  await shot(page, "faible-bloque-5-essais", isMobile);
+  await shot(page, "faible-bloque-10-essais", isMobile);
 });
 
 test("M17, M18, coffre : bloc des offres (remplace la ligne Plus et Pro), aucune option verrouillée ni copie chiffrée ; barre d'onglets sur téléphone seulement (deux onglets utiles) ; captures", async ({ page, shh, isMobile }) => {

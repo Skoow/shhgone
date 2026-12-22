@@ -45,7 +45,7 @@ fn identite(n: u8) -> IdentiteCompte {
 
 fn msg(m: &[u8]) -> Recu {
     Recu::Message {
-        donnees: m.to_vec(),
+        donnees: zeroize::Zeroizing::new(m.to_vec()),
         minuteur: None,
     }
 }

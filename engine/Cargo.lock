@@ -2024,7 +2024,6 @@ dependencies = [
  "sha2 0.11.1",
  "subtle",
  "unicode-normalization",
- "unicode-script",
  "unicode-security",
  "unicode-segmentation",
  "zeroize",
@@ -2038,6 +2037,7 @@ dependencies = [
  "js-sys",
  "shhdrop-core",
  "wasm-bindgen",
+ "zeroize",
 ]
 
 [[package]]

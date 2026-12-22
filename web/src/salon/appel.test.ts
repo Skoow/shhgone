@@ -1131,3 +1131,18 @@ describe("campagne d'essais : appels", () => {
     expect(b.participants[0]?.muet).toBe(false);
   });
 });
+
+describe("appel quitté pendant l'entrée", () => {
+  it.each(["quitter", "fermer"] as const)("%s() avant la réponse du micro : jamais dans l'appel, micro arrêté", async (sortie) => {
+    const m = new Monde();
+    const a = m.membre(1);
+    const p = a.rejoindre(false);
+    await Promise.resolve();
+    a[sortie]();
+    await p;
+    expect(a.etat).not.toBe("dans");
+    expect(a.etat).not.toBe("entree");
+    for (const t of (m.locaux.get(1) ?? []).flatMap((f) => f.getTracks())) expect(t.arretee).toBe(true);
+    expect(m.minuteries.filter((x) => !x.morte)).toEqual([]);
+  });
+});

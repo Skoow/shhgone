@@ -503,7 +503,7 @@ pub async fn seal_final_forme<P: Platform>(
                 return Err(Error::Chevauchement);
             }
         }
-        // end ≤ 491 520 morceaux : offset + taille < 2^35, aucun débordement.
+        // end ≤ data_chunks(palier) : offset + taille < 2^35, aucun débordement.
         let offset = if e.size == 0 { 0 } else { e.first * CHUNK64 };
         let (kind, clean) = match e.kind {
             FinalKind::Text => (Kind::Text, None),

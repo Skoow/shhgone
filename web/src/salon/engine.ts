@@ -447,10 +447,6 @@ export class Salon extends Poignee<wasm.Salon> {
     octets(blob);
     return cles(c).brut((k) => this.avec((h) => h.entrerParDescription(k, rD, blob)));
   }
-  /** Abandonne une entrée dont l'écho n'est jamais revenu (puis relire la description). */
-  abandonnerEntree(): void {
-    this.avec((h) => h.abandonnerEntree());
-  }
   entreeEnCours(): boolean {
     return this.avec((h) => h.entreeEnCours());
   }
@@ -531,7 +527,7 @@ export type SalonEngine = {
   cleUnicite(s: string): string;
   /**
    * Pseudo du compte (même règle que `verifierPseudo`) : nettoyé (affichage), sinon l'erreur
-   * détaillée `pseudo_longueur`, `pseudo_caracteres`, `pseudo_ecritures`. Ici et non dans le
+   * détaillée `pseudo_longueur` ou `pseudo_caracteres`. Ici et non dans le
    * moteur des partages, pour ne pas y mettre les tables Unicode de la règle.
    */
   pseudoValide(s: string): string;

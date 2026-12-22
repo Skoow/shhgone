@@ -184,6 +184,9 @@ describe("réponses", () => {
     // D42-119 : demande d'un nouvel appareil (null : aucune).
     expect(await A.etat(net(() => ok({ ...ETAT, demande: { sorte: "cle", fin: 1797984000 } })).n, JETON)).toMatchObject({ demande: { sorte: "cle", fin: 1797984000 } });
     expect(await A.etat(net(() => ok({ ...ETAT, demande: null })).n, JETON)).toMatchObject({ demande: null });
+    // Acceptée, pas encore entrée : champ à part du serveur.
+    expect((await A.etat(net(() => ok({ ...ETAT, demande: null, demande_acceptee: { sorte: "cle", fin: 5 } })).n, JETON)).demande).toEqual({ sorte: "cle", fin: 5, acceptee: true });
+    await expect(A.etat(net(() => ok({ ...ETAT, demande_acceptee: { sorte: "autre", fin: 5 } })).n, JETON)).rejects.toThrow();
     for (const bad of [{ offre: 3 }, { offre: "1" }, { demande: { sorte: "x", fin: 1 } }, { demande: { sorte: "cle", fin: -1 } }, { demande: "cle" }])
       await expect(A.etat(net(() => ok({ ...ETAT, ...bad })).n, JETON)).rejects.toThrow();
     for (const bad of [{ ...ETAT, cree_le: 3 }, { ...ETAT, limites: null }, { ...ETAT, salons_actifs: -1 }])

@@ -130,7 +130,7 @@ pub fn trim_password(pw: &str) -> &str {
 }
 
 /// K_mdp = Argon2id(mot de passe NFC, sel) pour OUVRIR un partage (paramètres lus sur le
-/// serveur, bornés par `check_kdf_params`). Blancs ASCII en bord retirés d'abord
+/// serveur, bornés par `argon2id`). Blancs ASCII en bord retirés d'abord
 /// ([`trim_password`]), puis tout mot de passe non vide est accepté : il a été choisi à la
 /// création.
 pub fn password_key(pw: &str, salt: &[u8], ops: u32, mem: u32) -> Result<KMdp> {
@@ -139,10 +139,6 @@ pub fn password_key(pw: &str, salt: &[u8], ops: u32, mem: u32) -> Result<KMdp> {
     if pw.is_empty() {
         return Err(Error::MotDePasseVide);
     }
-    if salt.len() != 16 {
-        return Err(Error::TailleInvalide);
-    }
-    check_kdf_params(ops, mem)?;
     // NFC : un même mot de passe saisi sur des claviers différents donne la même clé. Capacité
     // réservée d'avance (NFC grossit au plus ×3 en UTF-8) : aucune réallocation ne laisse de
     // copie non effacée.

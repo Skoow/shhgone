@@ -4,7 +4,7 @@
 // colis, renouvellement sans refondation. Faux WebSocket, fausse horloge, faux moteur, faux
 // serveur HTTP : seul client.ts est éprouvé ici ; le parcours réel est dans les tests e2e.
 import { describe, expect, it } from "vitest";
-import { ClientSalon, type Deps, type EvClient, type Horloge, type WsLike } from "./client";
+import { ClientSalon, ENVOI_MS, type Deps, type EvClient, type Horloge, type WsLike } from "./client";
 import type { Entree } from "./api";
 import type { ClesSalon, SalonEngine } from "./engine";
 
@@ -574,5 +574,53 @@ describe("entrée libre : membre restant après une rotation", () => {
     await vide();
     expect(b.m.journal).not.toContain("rejoindreRotation 1");
     expect(b.evs.at(-1)).toEqual({ k: "fin", raison: "invitation_changee" });
+  });
+});
+
+describe("entrée libre : réseau", () => {
+  it("lecture de la description ratée : relue après 2,5 s, puis 10 s", async () => {
+    const b = banc({ reponses: { "GET /description": [[500, { error: "internal" }], [500, { error: "internal" }], DESC(5)] } });
+    b.accueillir(6);
+    await vide();
+    expect(b.attentes.map((a) => a.ms)).toContain(2_500);
+    b.attentes.splice(0).forEach((a) => a.ms === 2_500 && a.f());
+    await vide();
+    expect(b.attentes.map((a) => a.ms)).toContain(10_000);
+    b.attentes.splice(0).forEach((a) => a.ms === 10_000 && a.f());
+    await vide();
+    expect(b.m.journal).toContain("entrer 0 5 1");
+  });
+
+  it("dépôt du carnet à la même époque refusé : refait au dépôt de secours", async () => {
+    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": DESC(40), "PUT /description": [[429, { error: "rate" }], [200, {}]] } });
+    b.accueillir(6);
+    await vide();
+    await vide();
+    b.c.envoyer({ k: "carnet", p: [] } as never, 0);
+    b.ws.recevoir(enr(0x0f, 7, 0));
+    await vide();
+    await vide();
+    const depots = () => b.requetes.filter((r) => r.methode === "PUT" && r.chemin === "/description").length;
+    expect(depots()).toBe(1);
+    b.attentes.splice(0).forEach((a) => a.ms >= 4_000 && a.ms <= 6_000 && a.f());
+    await vide();
+    await vide();
+    expect(depots()).toBe(2);
+  });
+
+  it("trame ralentie puis renvoyée : sa garde de 15 s est réarmée", async () => {
+    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": DESC(40) } });
+    b.accueillir(6);
+    await vide();
+    b.c.envoyer({ k: "texte", texte: "x" } as never, 0);
+    const n = b.trames().length;
+    const ralenti = enr(0x0b, 0, 4);
+    new DataView(ralenti.buffer).setUint32(9, 1);
+    b.ws.recevoir(ralenti);
+    expect(b.attentes.map((a) => a.ms)).not.toContain(ENVOI_MS);
+    const i = b.attentes.findIndex((a) => a.ms === 1_150);
+    b.attentes.splice(i, 1)[0]!.f();
+    expect(b.trames()).toHaveLength(n + 1);
+    expect(b.attentes.map((a) => a.ms)).toContain(ENVOI_MS);
   });
 });

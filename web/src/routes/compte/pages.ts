@@ -26,7 +26,7 @@ export const supprime = (): boolean => account.supprime;
 /** Coffre plus ancien que celui déjà vu ici (décision du propriétaire du 6 décembre, n° 12) : bloqué. */
 export const coffreRecule = (): boolean => account.erreur === "coffre_recule";
 /** Un nouvel appareil attend l'accord de celui-ci (D42-119) : dit sur toutes les pages. */
-export const demandeAppareil = (): boolean => account.etat === "ouvert" && account.demande !== null;
+export const demandeAppareil = (): boolean => account.etat === "ouvert" && account.demande !== null && !account.demande.acceptee;
 /** Session fermée par le serveur pendant la visite (COMPTE-7, 22) : dit sur toutes les pages. */
 export const sessionFermee = (): boolean => account.sessionFermee && account.etat !== "ouvert";
 /** Thème du compte (UI §3.4) : lu et écrit dans les réglages chiffrés du profil. */

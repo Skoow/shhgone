@@ -6,13 +6,11 @@
 //! porte un `(siège, nonce_arrivee)` annoncé par le serveur (enregistrements 0x02 et 0x0A,
 //! §39.3.1) **et la clé du KeyPackage que ce siège a lui-même publié** (le `nonce_arrivee` est
 //! public : sans ce lien, n'importe quel membre fabriquerait la feuille d'un arrivant).
-//! « parti ou exclu » se dit d'une
-//! **arrivée** `(siège, nonce_arrivee)`, pas d'un numéro de siège ; le créateur est reconnu par
-//! son siège **et** sa clé d'identité ; tant qu'une feuille est à retirer, tout Commit doit la
-//! retirer (priorité du retrait).
-//! la clé d'identité du créateur est la clé de rôle
-//! tirée de `S_gestion` (`groupe::identite_createur`) ; elle n'est admise qu'au siège du créateur
-//! (contrôle dans `groupe.rs`, qui connaît l'identifiant du groupe).
+//! « Parti ou exclu » se dit d'une **arrivée** `(siège, nonce_arrivee)`, pas d'un numéro de
+//! siège ; le créateur est reconnu par son siège **et** sa clé d'identité ; tant qu'une feuille
+//! est à retirer, tout Commit doit la retirer (priorité du retrait).
+//! La clé d'identité du créateur est la clé de rôle tirée de `S_gestion`
+//! (`groupe::identite_createur`) ; elle n'est admise qu'au siège du créateur (contrôle dans `groupe.rs`, qui connaît l'identifiant du groupe).
 //! **Auteur** : un Commit dont l'auteur est un siège que le serveur a
 //! dit parti ou exclu est refusé, quel que soit son contenu (un renouvellement lui redonnerait
 //! les secrets de la nouvelle époque et ferait perdre le Commit qui le retire).

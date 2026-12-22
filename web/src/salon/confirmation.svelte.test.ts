@@ -103,6 +103,24 @@ afterEach(() => {
 });
 
 describe("liste de Salons : confirmation par passkey", () => {
+  it("préparations simultanées (écran verrouillé et carte) : un seul chargement de la cérémonie ; après un échec, le suivant recharge", async () => {
+    await monter();
+    let prete = false;
+    const charge = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r));
+      prete = true;
+    });
+    C.configurerConfirmation({ derivation: deriver, ouvert: () => compteOuvert, compte: { preparer: charge, prete: () => prete, confirmer: ceremonie, refaire } });
+    charge.mockRejectedValueOnce(new Error("reseau"));
+    await Promise.all([C.preparerConfirmation(true), C.preparerConfirmation()]);
+    expect(charge).toHaveBeenCalledTimes(1);
+    expect(C.confirmation.erreur).toBe("reseau");
+    await Promise.all([C.preparerConfirmation(true), C.preparerConfirmation()]);
+    expect(charge).toHaveBeenCalledTimes(2);
+    expect(C.confirmation.prete).toBe(true);
+    expect(C.confirmation.erreur).toBe("");
+  });
+
   it("au chargement, liste fermée : retour et nom jamais écrits en clair, retour d'un clic introuvable", async () => {
     await monter();
     expect(C.confirmation.statut).toBe("fermee");

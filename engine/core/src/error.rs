@@ -1,6 +1,5 @@
 //! Erreurs du moteur : une variante par message, et `Display` donne le message exact des
-//! fonctions TypeScript remplacées (le site les affiche ou les compare tels quels). Les tâches
-//! suivantes ajoutent leurs variantes ici.
+//! fonctions TypeScript remplacées (le site les affiche ou les compare tels quels).
 use core::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,8 +71,6 @@ pub enum Error {
     PseudoLongueur,
     /// Pseudo avec un caractère refusé (émoji, ponctuation, marque mal placée…).
     PseudoCaracteres,
-    /// Pseudo qui mêle plusieurs écritures.
-    PseudoEcritures,
     /// Nom du partage de plus de `manifest::TITLE_MAX` points de code après nettoyage.
     TitreTropLong,
     /// Clé de récupération : pas exactement 27 caractères une fois blancs et tirets retirés.
@@ -123,7 +120,6 @@ impl Error {
             Error::TropGrosPourApercu => "trop_gros_pour_apercu",
             Error::PseudoLongueur => "pseudo_longueur",
             Error::PseudoCaracteres => "pseudo_caracteres",
-            Error::PseudoEcritures => "pseudo_ecritures",
             Error::TitreTropLong => "titre_trop_long",
             Error::CleRecupLongueur => "cle_recup_longueur",
             Error::CleRecupCaractere => "cle_recup_caractere",
@@ -198,6 +194,5 @@ mod tests {
         assert_eq!(Error::TitreTropLong.to_string(), "titre_trop_long");
         assert_eq!(Error::PseudoLongueur.to_string(), "pseudo_longueur");
         assert_eq!(Error::PseudoCaracteres.to_string(), "pseudo_caracteres");
-        assert_eq!(Error::PseudoEcritures.to_string(), "pseudo_ecritures");
     }
 }

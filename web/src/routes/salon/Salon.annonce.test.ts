@@ -11,6 +11,8 @@ vi.mock("../../salon/liens", async (orig) => ({
   ...(await orig<typeof import("../../salon/liens")>()),
   lienDeLOnglet: () => new Promise<string | null>((ok) => (lien.rendre = ok)),
 }));
+const reveiller = vi.hoisted(() => vi.fn());
+vi.mock("../../salon/salon.svelte", async (orig) => ({ ...(await orig<typeof import("../../salon/salon.svelte")>()), reveiller }));
 const Salon = (await import("./Salon.svelte")).default;
 
 it("« Lien incomplet » seulement une fois sûr", async () => {
@@ -26,4 +28,30 @@ it("« Lien incomplet » seulement une fois sûr", async () => {
   await vi.waitFor(() => expect(document.body.textContent).toContain("Lien incomplet"));
   fin();
   void unmount(app);
+});
+
+it("connexion renouvelée quand le réseau revient ou après 30 s cachée, seulement réveillée avant", () => {
+  let maintenant = 1_000_000;
+  let etat = "visible";
+  vi.spyOn(Date, "now").mockImplementation(() => maintenant);
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => etat as DocumentVisibilityState);
+  const montrer = (v: string) => {
+    etat = v;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const app = mount(Salon as never, { target: document.body }) as Record<string, unknown>;
+  flushSync();
+  try {
+    window.dispatchEvent(new Event("online"));
+    montrer("hidden");
+    maintenant += 29_999;
+    montrer("visible");
+    montrer("hidden");
+    maintenant += 30_000;
+    montrer("visible");
+    expect(reveiller.mock.calls).toEqual([[true], [false], [true]]);
+  } finally {
+    void unmount(app);
+    vi.restoreAllMocks();
+  }
 });

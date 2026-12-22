@@ -140,6 +140,8 @@ export type EnveloppeRecue = Extract<Evenement, { type: "message" }>["enveloppe"
 const ATTENTE_KP_MS = 5_000;
 /** Entrée libre (D42-113) : description attendue au plus 10 s avant une nouvelle lecture (§7.3). */
 const ATTENTE_DESCRIPTION_MS = 10_000;
+/** Premier nouvel essai d'une lecture ratée (réseau). */
+const RELIRE_DESCRIPTION_MS = 2_500;
 /** Nouvel essai d'une entrée perdue : délai tiré dans [0, 500] ms (§7.3). */
 const COURSE_MAX_MS = 500;
 /** Entrées perdues de suite avant d'arrêter (deux Commits par arrivant, 20 membres : 38 au pire). */
@@ -183,8 +185,8 @@ export function delaiRetrait(alea: (n: number) => Uint8Array): number {
 const RENOUVELER_TRAMES = 100;
 const RENOUVELER_MS = 3_600_000;
 const RECONNEXION_MAX_MS = 30_000;
-/** Délai d'une trame en vol sans réponse : le WebSocket est jugé mort et rouvert. */
-const ENVOI_MS = 30_000;
+/** Sans réponse à une trame, ou sans rien recevoir avant la fin du rattrapage : WebSocket jugé mort, rouvert. */
+export const ENVOI_MS = 15_000;
 
 const horlogeParDefaut: Horloge = {
   maintenant: () => Date.now(),
@@ -250,6 +252,10 @@ export class ClientSalon {
   #commitMs: number;
   #essais = 0;
   #reconnexion: (() => void) | undefined;
+  /** Échéance de l'ouverture et du rattrapage, repoussée par tout ce qui arrive. */
+  #silence: (() => void) | undefined;
+  /** Lectures et retraits (0x05, 0x02) pas partis (WebSocket coupé) : envoyés à la fin du rattrapage. */
+  #retenus: Uint8Array<ArrayBuffer>[] = [];
   /** Vrai pendant une nouvelle entrée (4004) : `#ws` est vide le temps de `rejoindre`, sans être à relancer. */
   #entreeEnCours = false;
   #orphelin: (() => void) | undefined;
@@ -284,6 +290,8 @@ export class ClientSalon {
   /** Description absente (404) : salon ouvert avant l'entrée libre, chemin v3 (KeyPackage). */
   #v3 = false;
   #lectureDescription = false;
+  /** La dernière lecture de la description a échoué (réseau). */
+  #lectureRatee = false;
   #attenteDescription: (() => void) | undefined;
   /** Plus grand R_d connu (0x12, dépôt, lecture) ; rang du Commit qui a ouvert notre époque. */
   #rDConnu = -1;
@@ -412,12 +420,12 @@ export class ClientSalon {
 
   /**
    * État à garder sur l'appareil, avec ce qu'il faut pour se reconnecter (`restaurer`) ; null
-   * s'il n'y en a pas de sûr maintenant (hors du groupe, Commit en vol, rattrapage pas fini).
+   * s'il n'y en a pas de sûr maintenant (hors du groupe, Commit en vol, rattrapage ou rotation pas finis).
    * `etat` est SECRET : à chiffrer aussitôt, puis à mettre à zéro.
    */
   exporterEtat(): { etat: Uint8Array; dernierSeq: number; depart: number; dernierR: number; nonce: Uint8Array; jeton: string; siege: number } | null {
     const s = this.#salon;
-    if (this.#fini || !s || !this.#rattrape || !this.dansLeGroupe()) return null;
+    if (this.#fini || !s || !this.#rattrape || this.#tampon || !this.dansLeGroupe()) return null;
     let etat: Uint8Array;
     try {
       etat = s.exporter();
@@ -509,6 +517,7 @@ export class ClientSalon {
 
   #connecter(depuis: bigint): void {
     if (this.#fini) return;
+    this.#finSilence();
     // Jamais deux connexions : une ancienne encore là est fermée (son onclose est ignoré).
     const ancien = this.#ws;
     this.#ws = undefined;
@@ -531,12 +540,14 @@ export class ClientSalon {
     }
     ws.binaryType = "arraybuffer";
     this.#ws = ws;
+    this.#armerSilence();
     ws.onopen = () => {
       if (this.#ws !== ws) return;
       ws.send(accueil(this.#jeton, depuis));
     };
     ws.onmessage = (ev) => {
       if (this.#ws !== ws || !(ev.data instanceof ArrayBuffer)) return;
+      if (this.#silence) this.#armerSilence();
       const r = lire(new Uint8Array(ev.data));
       if (r) this.#recevoir(r);
     };
@@ -546,6 +557,31 @@ export class ClientSalon {
       this.#ferme(ev.code);
     };
     ws.onerror = () => undefined;
+  }
+
+  #armerSilence(): void {
+    this.#finSilence();
+    this.#silence = this.#deps.horloge.plus_tard(ENVOI_MS, () => this.#couper());
+  }
+  #finSilence(): void {
+    this.#silence?.();
+    this.#silence = undefined;
+  }
+
+  /** Connexion jugée morte : fermée ici, sans attendre que le navigateur le voie. */
+  #couper(): void {
+    const ws = this.#ws;
+    this.#ws = undefined;
+    try {
+      ws?.close(1000);
+    } catch {
+      // déjà fermé
+    }
+    this.#ferme(1001);
+  }
+
+  #envoyerOuRetenir(b: Uint8Array<ArrayBuffer>): void {
+    if (!this.#envoyerWS(b)) this.#retenus.push(b);
   }
 
   #envoyerWS(b: Uint8Array<ArrayBuffer>): boolean {
@@ -560,6 +596,7 @@ export class ClientSalon {
   }
 
   #ferme(code: number): void {
+    this.#finSilence();
     this.#arreterVol();
     this.#orphelin?.();
     this.#orphelin = undefined;
@@ -578,7 +615,9 @@ export class ClientSalon {
 
   #planifierReconnexion(): void {
     if (this.#fini || this.#reconnexion) return;
-    const ms = Math.min(RECONNEXION_MAX_MS, 1000 * 2 ** this.#essais);
+    const b = this.#deps.alea(2);
+    // Entre la moitié et le tout : après un arrêt du serveur, les clients ne reviennent pas ensemble.
+    const ms = Math.min(RECONNEXION_MAX_MS, 1000 * 2 ** this.#essais) * (1 - ((b[0]! << 8) | b[1]!) / 131072);
     this.#essais++;
     this.#reconnexion = this.#deps.horloge.plus_tard(ms, () => {
       this.#reconnexion = undefined;
@@ -586,9 +625,13 @@ export class ClientSalon {
     });
   }
 
-  /** Reconnexion tout de suite (retour de l'onglet au premier plan, réseau revenu). */
-  reveiller(): void {
-    if (this.#fini || this.#ws || this.#entreeEnCours) return;
+  /**
+   * Reconnexion tout de suite (retour de l'onglet au premier plan, réseau revenu) ; `renouveler` :
+   * même si une connexion est ouverte, elle peut être morte sans que le navigateur le sache.
+   */
+  reveiller(renouveler = false): void {
+    if (this.#fini || this.#entreeEnCours || (this.#ws && !renouveler)) return;
+    if (this.#ws) this.#couper();
     this.#reconnexion?.();
     this.#reconnexion = undefined;
     this.#essais = 0;
@@ -614,6 +657,7 @@ export class ClientSalon {
       this.#regles.clear();
       this.#dernierSeq = 0;
       this.#depart = 0;
+      this.#retenus = [];
       this.#nouvelleIdentite();
       this.#reprendreLaFile();
       // Salon perdu (arrêt brutal du serveur ; un redémarrage propre le garde, spec v3 §5.2) :
@@ -705,6 +749,7 @@ export class ClientSalon {
       case 0x08:
         if (this.#ping && egal(r.ping, this.#ping)) {
           this.#ping = undefined;
+          this.#finSilence();
           if (this.#accueil) this.#naitre(this.#accueil);
           else this.#finRattrapage();
         }
@@ -782,6 +827,7 @@ export class ClientSalon {
   #pinger(): void {
     this.#ping = this.#deps.alea(8);
     this.#envoyerWS(ping(this.#ping));
+    this.#armerSilence();
   }
 
   /**
@@ -812,6 +858,7 @@ export class ClientSalon {
       this.#restaure = false;
       this.#emettre({ k: "restauration", ok: true });
     }
+    for (const b of this.#retenus.splice(0)) this.#envoyerOuRetenir(b);
     // Trame en vol perdue avec l'ancien WebSocket : renvoyée telle quelle (un doublon est sans effet).
     this.#pousser();
     this.#ajouterEnAttente();
@@ -876,7 +923,7 @@ export class ClientSalon {
   }
 
   #erreurTrame(seq: number, siege: number, code: string, regle: Regle): void {
-    if (regle !== 0 && siege !== this.siege) this.#envoyerWS(lu(seq));
+    if (regle !== 0 && siege !== this.siege) this.#envoyerOuRetenir(lu(seq));
     if (code === "salon_casse") return this.#terminer("interrompu");
     if (code === "attente_pleine") return this.#reprendre();
     // Entrée libre : un autre Commit de l'époque est passé avant le nôtre (§7.3).
@@ -1003,7 +1050,7 @@ export class ClientSalon {
         return;
       case "ignore":
         // Trame des règles 1 à 3 sans message lisible pour nous (Commit, écho, rejeu) : lue.
-        if (regle !== 0 && siege !== this.siege) this.#envoyerWS(lu(seq));
+        if (regle !== 0 && siege !== this.siege) this.#envoyerOuRetenir(lu(seq));
         return;
     }
   }
@@ -1273,7 +1320,7 @@ export class ClientSalon {
     void api
       .decrireLire(this.#deps.net, jeton)
       .then((d) => {
-        this.#lectureDescription = false;
+        this.#lectureDescription = this.#lectureRatee = false;
         if (d === null) {
           if (this.#fini || this.#salon !== s) return;
           // Salon v3 (ou créateur pas encore revenu déposer) : chemin d'avant, et 0x12 attendu.
@@ -1305,14 +1352,15 @@ export class ClientSalon {
         this.#lectureDescription = false;
         if (this.#fini || this.#salon !== s) return;
         if (e instanceof api.SalonError && (e.status === 403 || e.status === 404)) return; // exclu ou siège perdu : le WebSocket le dira
-        this.#attendreDescription();
+        this.#attendreDescription(this.#lectureRatee ? ATTENTE_DESCRIPTION_MS : RELIRE_DESCRIPTION_MS);
+        this.#lectureRatee = true;
       });
   }
 
   /** Relecture de la description au prochain 0x12, ou dans 10 s au plus. */
-  #attendreDescription(): void {
+  #attendreDescription(ms = ATTENTE_DESCRIPTION_MS): void {
     if (this.#fini || this.#attenteDescription) return;
-    this.#attenteDescription = this.#deps.horloge.plus_tard(ATTENTE_DESCRIPTION_MS, () => {
+    this.#attenteDescription = this.#deps.horloge.plus_tard(ms, () => {
       this.#attenteDescription = undefined;
       if (this.#rattrape) this.#entrerLibre();
     });
@@ -1350,7 +1398,7 @@ export class ClientSalon {
     const b = this.#deps.alea(1);
     this.#depotSecours = this.#deps.horloge.plus_tard(DEPOT_SECOURS_MS + Math.floor((b[0]! * 2000) / 256), () => {
       this.#depotSecours = undefined;
-      if (this.#rDConnu < this.#seqEpoque) void this.#deposerDescription();
+      if (this.#carnetChange || this.#rDConnu < this.#seqEpoque) void this.#deposerDescription();
     });
   }
 
@@ -1369,7 +1417,8 @@ export class ClientSalon {
     } catch {
       return; // commit_en_cours (redéposée à son écho), rotation_refusee, non_membre
     }
-    const force = this.#carnetChange && d.rD === this.#rDConnu;
+    const change = this.#carnetChange;
+    const force = change && d.rD === this.#rDConnu;
     this.#carnetChange = false;
     if (d.rD <= this.#rDConnu && this.#descriptionDeposee && !force) return;
     this.#depot = "en_cours";
@@ -1380,7 +1429,11 @@ export class ClientSalon {
     } catch (e) {
       // 409 stale : une description plus récente est déjà là (un autre l'a déposée).
       if (e instanceof api.SalonError && e.code === "stale") this.#marquerDescription();
-      else this.#planifierDepotSecours(); // réseau, cadence : sans elle, plus personne n'entre
+      else {
+        // Réseau, cadence : sans elle, plus personne n'entre.
+        this.#carnetChange ||= change;
+        this.#planifierDepotSecours();
+      }
     } finally {
       const refaire = (this.#depot as string) === "a_refaire";
       this.#depot = "non";
@@ -1683,13 +1736,13 @@ export class ClientSalon {
 
   /** Lecture d'une trame des règles 1 à 3 (message affiché, page visible, 1 s). */
   lu(seq: number): void {
-    this.#envoyerWS(lu(seq));
+    this.#envoyerOuRetenir(lu(seq));
   }
 
   /** Retire pour tous un de nos messages : message chiffré `retrait`, puis `0x02` de sa trame. */
   retirerPourTous(seq: number, id: Uint8Array, regle: Regle): void {
     this.envoyer({ k: "retrait", cible: id }, regle);
-    this.#envoyerWS(retirerTrame(seq));
+    this.#envoyerOuRetenir(retirerTrame(seq));
   }
 
   /**
@@ -1886,17 +1939,13 @@ export class ClientSalon {
       this.#enVol = undefined;
       return;
     }
-    // Sans réponse en 30 s : la connexion est jugée morte, rouverte (la trame repart après).
+    this.#garder(f);
+  }
+
+  /** Sans réponse à temps, la connexion est rouverte (la trame repart après). */
+  #garder(f: EnVol): void {
     f.garde = this.#deps.horloge.plus_tard(ENVOI_MS, () => {
-      if (this.#enVol !== f) return;
-      const ws = this.#ws;
-      this.#ws = undefined;
-      try {
-        ws?.close(1000);
-      } catch {
-        // déjà fermé
-      }
-      this.#ferme(1001);
+      if (this.#enVol === f) this.#couper();
     });
   }
 
@@ -1942,6 +1991,7 @@ export class ClientSalon {
       f.relance = undefined;
       if (this.#enVol !== f) return;
       this.#envoyerWS(f.octets);
+      this.#garder(f);
     });
   }
 
@@ -1985,6 +2035,7 @@ export class ClientSalon {
     this.#regles.clear();
     this.#dernierSeq = 0;
     this.#depart = e.seq;
+    this.#retenus = [];
     this.#reprendreLaFile();
     this.#salon = this.#deps.eng.Salon.creer(e.siege, e.nonce, this.#cles, false, this.#sGestion);
     this.#emettre({ k: "nouvelleEntree", siege: e.siege });
@@ -2030,6 +2081,7 @@ export class ClientSalon {
   fermer(): void {
     this.#fini = true;
     this.#reconnexion?.();
+    this.#finSilence();
     this.#orphelin?.();
     this.#accusesTimer?.();
     this.#ecritTimer?.();

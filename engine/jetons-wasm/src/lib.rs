@@ -7,6 +7,7 @@
 use js_sys::{Object, Reflect, Uint8Array};
 use shhdrop_core::jetons;
 use wasm_bindgen::prelude::*;
+use zeroize::Zeroizing;
 
 fn err(e: shhdrop_core::Error) -> JsValue {
     js_sys::Error::new(&e.to_string()).into()
@@ -36,9 +37,10 @@ pub fn jeton_preparer(spki: &[u8], emetteur: &str) -> Result<JsValue, JsValue> {
 pub fn jeton_finaliser(
     spki: &[u8],
     emetteur: &str,
-    etat: &[u8],
+    etat: &Uint8Array,
     reponse: &[u8],
 ) -> Result<JsValue, JsValue> {
-    let j = jetons::finaliser(spki, emetteur, etat, reponse).map_err(err)?;
+    let etat = Zeroizing::new(etat.to_vec());
+    let j = jetons::finaliser(spki, emetteur, &etat, reponse).map_err(err)?;
     Ok(bytes(&j))
 }

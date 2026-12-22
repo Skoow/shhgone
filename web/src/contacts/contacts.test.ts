@@ -544,3 +544,19 @@ describe("QR", () => {
     expect(srv.journal.some((x) => x === "POST requests/B")).toBe(false);
   });
 });
+
+describe("fermeture pendant l'ouverture", () => {
+  it("fermer() pendant inscrireAnnuaire : refus « ferme », messagerie jamais laissée ouverte", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    a.c.fermer();
+    a.etat.fermer();
+    await new Promise((r) => setTimeout(r, 0));
+    const etat = await etatDe(a.appareil, srv.journal);
+    const c = await ouvrirContacts({ net: srv.net, session: srv.ouvrir("alice"), coffre: a.coffre, pseudo: () => "alice", etat });
+    const p = c.inscrireAnnuaire("trouvable");
+    c.fermer();
+    await expect(p).rejects.toThrow("ferme");
+    expect(() => c.messagerie()).toThrow("identite_absente");
+  });
+});

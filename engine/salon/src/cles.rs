@@ -3,7 +3,7 @@
 //! l'enchaînement des dérivations.
 use shhdrop_core::kdf::{hkdf, sha256};
 use shhdrop_core::{KLien, KMdp};
-use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 const ACCES: &str = "shhdrop/v2/salon/acces";
 const MAITRE: &str = "shhdrop/v2/salon/maitre";
@@ -97,9 +97,7 @@ pub fn cle_maitre(k_lien: &KLien, k_mdp: &KMdp) -> Zeroizing<[u8; 32]> {
     let mut ikm = Zeroizing::new([0u8; 64]);
     ikm[..32].copy_from_slice(k_lien.as_bytes());
     ikm[32..].copy_from_slice(k_mdp.as_bytes());
-    let maitre = hkdf::<32>(&*ikm, MAITRE);
-    ikm.zeroize();
-    maitre
+    hkdf::<32>(&*ikm, MAITRE)
 }
 
 /// Clés du salon tirées de `K_lien` et `K_mdp` : `cles_depuis_maitre(cle_maitre(…))`.

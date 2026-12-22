@@ -4,7 +4,7 @@
 // les compter ; rien ne part après la fermeture. Faux WebSocket, fausse horloge, faux moteur :
 // seul client.ts est éprouvé ici (spécification du salon v3 §21).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ClientSalon, RETRAIT_MAX_MS, RETRAIT_MIN_MS, delaiRetrait, type Deps, type Horloge, type WsLike } from "./client";
+import { ClientSalon, ENVOI_MS, RETRAIT_MAX_MS, RETRAIT_MIN_MS, delaiRetrait, type Deps, type Horloge, type WsLike } from "./client";
 import type { ClesSalon, SalonEngine } from "./engine";
 
 const JETON = "A".repeat(43);
@@ -128,7 +128,8 @@ function aleaVariable() {
   };
 }
 
-function banc(alea?: Deps["alea"]) {
+/** `rattrape` faux : accueil reçu, aucun pong. */
+function banc(alea?: Deps["alea"], rattrape = true) {
   const { h, avancer, maintenant } = horloge();
   const sockets: FauxWS[] = [];
   const deps: Deps = {
@@ -157,10 +158,12 @@ function banc(alea?: Deps["alea"]) {
   const retraits: { seq: number; t: number }[] = [];
   /** Premier octet de chaque trame envoyée (toutes connexions). */
   const types: number[] = [];
+  let ping = new Uint8Array(9);
   const relever = () => {
     for (const s of sockets) {
       for (const b of s.envoyes.splice(0)) {
         types.push(b[0]!);
+        if (b[0] === 0x04) ping = b.slice();
         if (b[0] === 0x02) retraits.push({ seq: Number(new DataView(b.buffer, b.byteOffset).getBigUint64(1)), t: maintenant() });
       }
     }
@@ -169,7 +172,16 @@ function banc(alea?: Deps["alea"]) {
   const ws = sockets[0]!;
   ws.ouvrir();
   ws.recevoir(liste(41, [[0, NONCE0], [1, NONCE1]]));
-  return { c, ws, sockets, avancer, retraits, maintenant, types };
+  /** Pong du dernier ping envoyé. */
+  const pong = (w: FauxWS) => {
+    const b = new Uint8Array(17);
+    b[0] = 0x08;
+    b.set(ping.slice(1), 9);
+    w.recevoir(b);
+  };
+  // Reprise : un pong pour l'arrivée, un pour la fin du rattrapage.
+  if (rattrape) for (let i = 0; i < 2; i++) pong(ws);
+  return { c, ws, sockets, avancer, retraits, maintenant, types, pong };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -233,6 +245,8 @@ describe("retraits des modifications étalés", () => {
     const neuf = b.sockets.at(-1)!;
     neuf.ouvrir();
     neuf.recevoir(liste(42, [[0, NONCE0], [1, NONCE1]]));
+    b.pong(neuf);
+    b.pong(neuf);
     b.avancer(RETRAIT_MAX_MS);
     expect(b.retraits.map((r) => r.seq)).toEqual([51]);
     expect(b.retraits[0]!.t).toBeGreaterThanOrEqual(2 * RETRAIT_MIN_MS); // deux délais au moins
@@ -254,5 +268,60 @@ describe("sortir de la page n'est pas quitter le salon", () => {
     const b = banc(aleaVariable());
     b.c.quitter();
     expect(b.types).toContain(0x03);
+  });
+});
+
+describe("connexion morte", () => {
+  it("reveiller(true) (réseau revenu, longue mise en veille) : connexion renouvelée ; reveiller() : gardée", () => {
+    const b = banc(aleaVariable());
+    b.c.reveiller();
+    expect(b.sockets).toHaveLength(1);
+    b.c.reveiller(true);
+    expect(b.sockets).toHaveLength(2);
+    expect(b.ws.readyState).toBe(3);
+    b.c.fermer();
+    b.c.reveiller(true);
+    expect(b.sockets).toHaveLength(2);
+  });
+
+  it("connexion qui ne s'ouvre jamais, ou accueil sans suite : rouverte après 15 s sans rien recevoir", () => {
+    expect(ENVOI_MS).toBe(15_000);
+    const b = banc(aleaVariable(), false);
+    b.avancer(ENVOI_MS - 1);
+    expect(b.sockets).toHaveLength(1);
+    b.avancer(1 + 1_000);
+    expect(b.sockets).toHaveLength(2);
+    b.avancer(ENVOI_MS + 2_000); // la seconde ne s'ouvre pas
+    expect(b.sockets).toHaveLength(3);
+    b.c.fermer();
+    b.avancer(600_000);
+    expect(b.sockets).toHaveLength(3);
+  });
+
+  it("reconnexion : délai tiré entre la moitié et le tout", () => {
+    for (const [octet, ms] of [[0, 1_000], [0x80, 750]] as const) {
+      const b = banc((n) => new Uint8Array(n).fill(octet, 0, 1));
+      b.ws.couper();
+      b.avancer(ms - 1);
+      expect(b.sockets).toHaveLength(1);
+      b.avancer(1);
+      expect(b.sockets).toHaveLength(2);
+    }
+  });
+
+  it("« lu » et « retirer pour tous » pendant une coupure : envoyés à la fin du rattrapage suivant, une fois", () => {
+    const b = banc(aleaVariable());
+    b.ws.couper();
+    b.c.lu(41);
+    b.c.retirerPourTous(50, new Uint8Array(16).fill(3), 0);
+    b.avancer(1_000);
+    const n = b.sockets.at(-1)!;
+    n.ouvrir();
+    n.recevoir(liste(42, [[0, NONCE0], [1, NONCE1]]));
+    b.types.length = 0;
+    b.pong(n);
+    b.pong(n);
+    expect(b.types.filter((x) => x === 0x05)).toHaveLength(1);
+    expect(b.retraits.map((r) => r.seq)).toEqual([50]);
   });
 });

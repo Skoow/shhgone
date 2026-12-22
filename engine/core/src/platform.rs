@@ -161,7 +161,7 @@ pub trait Platform {
 /// Clé AES-256-GCM tenue par le fournisseur : l'oublie (`aes_drop`) à sa destruction.
 ///
 /// Le fournisseur est partagé par `Rc` plutôt qu'emprunté (`&'p P`) : les objets du moteur qui
-/// tiennent des clés (lecteur, scelleur d'éléments) seront des classes `wasm-bindgen` possédées
+/// tiennent des clés (lecteur, scelleur d'éléments) sont des classes `wasm-bindgen` possédées
 /// par JavaScript, qui ne peuvent pas porter de durée de vie. Un `Rc` les garde
 /// valides aussi longtemps qu'il le faut, sans `unsafe` ni `'static` forcé.
 pub struct Key<P: Platform> {

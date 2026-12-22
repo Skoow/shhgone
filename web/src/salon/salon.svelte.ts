@@ -857,15 +857,28 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     o.onEtape?.("envoi");
     if (preuve.kind !== "pow") return { code: "robot" };
     const r = await creerAvecSession(p.entetes, { ...p.corps, altcha: preuve.payload, hp: "", shown_at: cap.shownAt });
+    const acces = { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion };
     const lien = lienSalon(origin, "c", p.kLien, import.meta.env.BASE_URL);
     const gestion = lienSalon(origin, "s", p.sGestion, import.meta.env.BASE_URL);
     s = { eng, kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, kMaitre: p.kMaitre, mdp, preuve: { index: await indexMembre(p.kLien), cle: null, sel: null }, stop: [] };
     void garderPourOnglet("#c" + b64u(p.kLien)); // décision n° 4 du 6 décembre
     void preparerPreuve(s, mdp);
+    p = undefined; // la session tient les secrets : `oublier` les efface
     const x = s;
     const d = deps(eng, x);
-    const entree = await ClientSalon.rejoindre(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion });
-    const client = ClientSalon.ouvrir(d, { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion, creerGroupe: true, nom }, entree);
+    const entree = await ClientSalon.rejoindre(d, acces).catch(async () => {
+      await new Promise((r) => setTimeout(r, REENTRER_MS));
+      return s === x ? ClientSalon.rejoindre(d, acces) : null;
+    }).catch(async (e: unknown) => {
+      if (s !== x) throw e;
+      // Son lien n'a jamais été montré : détruit plutôt que laissé orphelin (il compte dans les salons du jour).
+      const j = eng.jetonGestion(x.sGestion!);
+      oublier();
+      await api.detruire(net(), j).catch(() => undefined).finally(() => j.fill(0));
+      throw e;
+    });
+    if (!entree || s !== x) return { code: "reseau" };
+    const client = ClientSalon.ouvrir(d, { ...acces, creerGroupe: true, nom }, entree);
     demarrer(x, client, entree);
     // Entrée libre (D42-113, §7.1) : « Salon prêt » après le dépôt de la description et de la clé
     // de retour (personne n'a besoin du créateur en ligne ensuite). Au-delà de PRET_MAX_MS, la page
@@ -896,6 +909,8 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
   }
 }
 
+/** Entrée du créateur ratée : attente avant le seul nouvel essai. */
+const REENTRER_MS = 1_000;
 /** Attente au plus de la description déposée à la création (`attendrePret`). */
 const PRET_MAX_MS = 20_000;
 function attendrePret(c: ClientSalon): Promise<void> {
@@ -1548,7 +1563,7 @@ const profilsEnVol = new Map<number, { pseudo: string; couleur: number }>();
  * n° 27) ; « Chloé » et « Chloe » ont la même clé d'unicité. Noms réservés (SALON-ACCES-15) :
  * Shhgone, admin, Createur, System, ParticipantN… (moteur : `pseudoReserveSalon`).
  */
-export function verifierPseudo(p: string): { code: "longueur" | "caracteres" | "ecritures" | "pris" | "reserve" | "invalide" } | { ok: string } {
+export function verifierPseudo(p: string): { code: "longueur" | "caracteres" | "pris" | "reserve" | "invalide" } | { ok: string } {
   const x = s;
   if (!x) return { code: "invalide" };
   let net2: string;
@@ -1556,7 +1571,7 @@ export function verifierPseudo(p: string): { code: "longueur" | "caracteres" | "
     net2 = x.eng.pseudoSalonValide(p);
   } catch (e) {
     const m = (e as Error).message;
-    return { code: m === "pseudo_longueur" ? "longueur" : m === "pseudo_caracteres" ? "caracteres" : m === "pseudo_ecritures" ? "ecritures" : "invalide" };
+    return { code: m === "pseudo_longueur" ? "longueur" : m === "pseudo_caracteres" ? "caracteres" : "invalide" };
   }
   try {
     if (x.eng.pseudoReserveSalon(x.eng.cleUnicite(net2))) return { code: "reserve" };
@@ -1706,7 +1721,7 @@ export async function entrer(pseudo: string, depuis: "explication" | "pret" = "e
  * nouveau profil part chiffré dans le groupe, comme à l'entrée (jamais en clair au serveur) ;
  * chacun affiche « X s'appelle maintenant Y ». Rend l'erreur, ou null.
  */
-export function changerPseudo(pseudo: string): "longueur" | "caracteres" | "ecritures" | "pris" | "reserve" | "invalide" | "inchange" | null {
+export function changerPseudo(pseudo: string): "longueur" | "caracteres" | "pris" | "reserve" | "invalide" | "inchange" | null {
   const x = s;
   if (!x?.client || !x.conv || vue.etape !== "conversation") return "invalide";
   const v = verifierPseudo(pseudo);
@@ -2547,8 +2562,8 @@ export function quitter(): void {
 }
 
 /** Reconnexion tout de suite (onglet revenu, réseau revenu). */
-export function reveiller(): void {
-  s?.client?.reveiller();
+export function reveiller(renouveler = false): void {
+  s?.client?.reveiller(renouveler);
 }
 
 const hexDe = (b: Uint8Array) => Array.from(b, (o) => o.toString(16).padStart(2, "0")).join("");

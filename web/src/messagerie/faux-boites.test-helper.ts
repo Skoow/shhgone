@@ -24,7 +24,7 @@ const lireU64 = (b: Uint8Array, o: number) => Number(new DataView(b.buffer, b.by
 const cat = (...p: (Uint8Array | number[])[]) => Uint8Array.from(p.flatMap((x) => [...x])) as Bytes;
 const POINT = 65536;
 export type Requete = "creer" | "poser_point" | "lire_point";
-export type Retenue = "attente" | "echec" | "pleine";
+export type Retenue = "attente" | "echec" | "pleine" | "inconnue";
 
 /** Boîte (hex) et empreinte `v` du jeton d'écriture. */
 export function boiteDe(ecriture: Uint8Array): { boite: string; v: string } {
@@ -56,7 +56,7 @@ export class FauxBoites {
 
   /**
    * Requêtes `sorte` retenues jusqu'à `lacher()` : `attente` (réponse différée), `echec` (connexion
-   * coupée en 1006, comme le réseau), `pleine` (refus 0x83 code 2) ; la requête n'est pas traitée.
+   * coupée en 1006, comme le réseau), `pleine` et `inconnue` (refus 0x83 codes 2 et 1) ; la requête n'est pas traitée.
    */
   retenir(sorte: Requete, mode: Retenue) {
     let ouvrir!: () => void;
@@ -206,6 +206,7 @@ export class FauxBoites {
       if (r !== undefined) r.r.vues++;
       if (r?.mode === "echec") return c.fermer(1006);
       if (r?.mode === "pleine") return c.envoyer(cat([0x83], m.subarray(1, 17), [2]));
+      if (r?.mode === "inconnue") return c.envoyer(cat([0x83], m.subarray(1, 17), [1]));
       const repondre = () => {
         const x = this.repondre(m);
         if (x === null) c.fermer(4003);

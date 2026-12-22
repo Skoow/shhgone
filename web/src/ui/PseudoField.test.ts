@@ -182,7 +182,7 @@ describe("PseudoField", () => {
     expect(bulle()).toEqual({ nom: "Available", texte: "Available" });
   });
   it("refus du moteur : messages exacts (§39.4)", async () => {
-    for (const [code, msg] of [["pseudo_ecritures", "Une seule écriture à la fois."], ["pseudo_reserve", "Ce pseudo n'est pas disponible."]]) {
+    for (const [code, msg] of [["pseudo_reserve", "Ce pseudo n'est pas disponible."]]) {
       const { input } = show(async () => code!);
       type(input, "Admin");
       await settle(400);

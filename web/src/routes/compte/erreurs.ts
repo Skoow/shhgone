@@ -16,7 +16,6 @@ export type Moment = "inscription" | "connexion" | "cle" | "parametres";
 const CHAMP_CODE: Record<string, [Champ, Parameters<typeof t>[0]]> = {
   pseudo_longueur: ["pseudo", "account.err.pseudoLongueur"],
   pseudo_caracteres: ["pseudo", "account.err.pseudoCaracteres"],
-  pseudo_ecritures: ["pseudo", "account.err.pseudoEcritures"],
   pseudo_reserve: ["pseudo", "account.err.pseudoReserve"],
   pseudo_pris: ["pseudo", "account.pseudo.taken"],
   photo_illisible: ["photo", "account.photo.err"],

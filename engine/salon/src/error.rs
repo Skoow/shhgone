@@ -1,5 +1,4 @@
-//! Erreurs du salon : une variante par cause, `Display` en `snake_case` français. Les tâches
-//! suivantes ajoutent leurs variantes ici.
+//! Erreurs du salon : une variante par cause, `Display` en `snake_case` français.
 use core::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

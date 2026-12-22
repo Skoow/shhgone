@@ -302,8 +302,8 @@ export function fauxServeur() {
       }
       case "POST device/answer": {
         if (!s) return err(401, "session");
-        const j = [...demandes].find(([, d]) => d.h === s.h && !d.accepte)?.[0];
-        if (!j) return err(404, "not_found");
+        const j = [...demandes].find(([, d]) => d.h === s.h)?.[0];
+        if (!j || (body.accepter === true && demandes.get(j)!.accepte)) return err(404, "not_found");
         if (body.accepter === true) {
           if (!s.geste) return err(403, "recent");
           s.geste = false;
@@ -417,8 +417,9 @@ export function fauxServeur() {
       }
       case "GET ":
         if (!c) return err(401, "session");
-        const d = [...demandes.values()].find((x) => x.h === s!.h && !x.accepte);
-        return ok({ h: b64u(c.h), cree_le: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, demande: d ? { sorte: d.sorte, fin: d.fin } : null });
+        const d = [...demandes.values()].find((x) => x.h === s!.h);
+        const vue = d ? { sorte: d.sorte, fin: d.fin } : null;
+        return ok({ h: b64u(c.h), cree_le: "2026-11-14", limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0, ...(d?.accepte ? { demande: null, demande_acceptee: vue } : { demande: vue }) });
       case "POST sessions/label":
         if (!s) return err(401, "session");
         s.etiquette = body.etiquette as string;

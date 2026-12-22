@@ -309,6 +309,7 @@ fn lire_contexte(ext: &Extensions<GroupContext>) -> Result<(Option<String>, bool
         _ => refus,
     }
 }
+
 /// Étiquette de l'exporteur MLS (commune au site et aux apps).
 const SFRAME: &str = "shhdrop/v2/salon/sframe";
 /// Préfixe du code de vérification (spec v3 §9, point 4).
@@ -1041,7 +1042,7 @@ const ETAT_VERSION: u8 = 1;
 /// État exporté : version, étiquette du salon, identifiant du groupe, identité (siège,
 /// `nonce_arrivee`, clé publique), créateur attendu (refondation), registres (courant, départ),
 /// dernier rang vu, morceaux en cours, stockage OpenMLS.
-type EtatEcrit<'a> = (
+type EtatSalon<'a> = (
     u8,
     [u8; 16],
     &'a [u8],
@@ -1052,7 +1053,6 @@ type EtatEcrit<'a> = (
     Vec<EnCoursBrut<'a>>,
     &'a [u8],
 );
-type EtatLu<'a> = EtatEcrit<'a>;
 
 /// Domaine de l'énoncé signé d'un profil (carnet, SALON-ACCES-5).
 const DOMAINE_PROFIL: &[u8] = b"shhdrop/v3/salon/profil\0";
@@ -2313,7 +2313,7 @@ impl Salon {
             .exporter()
             .map_err(|_| Error::MlsInterne)?;
         let recollage = self.recollage.brut();
-        let etat: EtatEcrit<'_> = (
+        let etat: EtatSalon<'_> = (
             ETAT_VERSION,
             self.tag,
             groupe.group_id().as_slice(),
@@ -2364,7 +2364,7 @@ impl Salon {
             dernier_seq,
             recollage,
             stockage,
-        ): EtatLu<'_> = postcard::from_bytes(octets).map_err(illisible)?;
+        ): EtatSalon<'_> = postcard::from_bytes(octets).map_err(illisible)?;
         if version != ETAT_VERSION
             || tag != *cles.tag()
             || id_groupe.len() != TAILLE_ID_GROUPE
@@ -2917,17 +2917,6 @@ impl Salon {
             })
             .collect();
         effacement.map(|()| Evenement::Entree { rejoues })
-    }
-
-    /// Abandonne une entrée par external commit en cours (écho jamais revenu) : groupe
-    /// provisoire effacé ; relire la description et recommencer. Attention : si l'écho arrive
-    /// quand même ensuite, les membres auront pu l'accepter ; le Commit suivant de ce membre
-    /// (même clé) retire sa feuille d'alors.
-    pub fn abandonner_entree(&mut self) {
-        if let Some(x) = self.externe.take() {
-            let mut g = x.groupe;
-            let _ = g.delete(self.fournisseur.storage());
-        }
     }
 
     /// Une entrée par external commit attend-elle son écho ?

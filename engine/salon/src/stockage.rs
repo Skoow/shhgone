@@ -217,7 +217,7 @@ impl OpenMlsProvider for Fournisseur {
 /// Erreurs du stockage.
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum StockageError {
-    /// Sérialisation ou désérialisation JSON impossible.
+    /// Sérialisation ou désérialisation impossible.
     Serialisation,
     /// Verrou empoisonné par une panique dans un autre fil.
     Verrou,
@@ -331,7 +331,7 @@ impl Stockage {
     }
 }
 
-/// Relit une liste rangée (JSON : tableau d'éléments eux-mêmes en octets) ; absente = vide.
+/// Relit une liste rangée (éléments eux-mêmes en octets) ; absente = vide.
 fn lire_liste_brute(valeur: Option<&Valeur>) -> R<Vec<Valeur>> {
     match valeur {
         None => Ok(Vec::new()),

@@ -36,9 +36,10 @@ const N = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("../../app/router.svelte", async (orig) => ({ ...(await orig<object>()), navigate: N.navigate }));
 const { CompteError, account } = await import("../../account/session.svelte");
 const { default: Inscription } = await import("./Inscription.svelte");
-const { onAnnounce } = await import("../../ui/announce");
+const { onAnnounce, resetAnnounce } = await import("../../ui/announce");
 
 beforeEach(() => {
+  resetAnnounce(); // une annonce en attente du test précédent retiendrait les suivantes
   setLang("fr");
   appareil("telephone"); // téléphone : parcours inchangé ; ordinateur : tests « sur ordinateur » plus bas
   for (const f of Object.values(C)) f.mockReset();

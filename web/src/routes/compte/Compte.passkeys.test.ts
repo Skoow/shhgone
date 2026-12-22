@@ -105,6 +105,19 @@ describe("demande d'un nouvel appareil", () => {
     expect(C.repondreDemande.mock.calls).toEqual([[true], [true]]);
     expect(texte()).toContain("Appareil accepté.");
   });
+
+  it("acceptée, pas encore entrée : seul « Refuser » reste, sans passkey préparée", async () => {
+    account.demande = { sorte: "passkey", fin: Date.UTC(2026, 11, 23) / 1000, acceptee: true };
+    C.repondreDemande.mockImplementation(async () => void (account.demande = null));
+    await monter(Compte);
+    const carte = document.querySelector("[data-demande-appareil]")!;
+    expect(carte.textContent).toContain("Appareil accepté, pas encore entré.");
+    expect([...carte.querySelectorAll("button")].map((b) => b.textContent!.trim())).toEqual(["Refuser"]);
+    expect(C.preparerReauth).not.toHaveBeenCalled();
+    await presser("Refuser");
+    expect(C.repondreDemande.mock.calls).toEqual([[false]]);
+    expect(texte()).toContain("Appareil refusé.");
+  });
 });
 
 describe("paramètres", () => {

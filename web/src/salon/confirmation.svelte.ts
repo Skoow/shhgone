@@ -201,6 +201,9 @@ async function lireEtat(): Promise<EtatCle | null> {
   return (etat = neuf);
 }
 
+/** Chargement en cours : l'écran verrouillé et la carte derrière lui le partagent. */
+let chargement: Promise<void> | null = null;
+
 /**
  * Liste fermée (carte affichée), ou écran verrouillé (`verrou`) : prépare l'état local et charge la
  * cérémonie du serveur avant le geste. Au mieux : un échec réseau est dit, « Réessayer » le refait.
@@ -216,7 +219,7 @@ export async function preparerConfirmation(verrou = false): Promise<void> {
       confirmation.erreur = "stockage";
       return;
     }
-    if (!deps.compte.prete()) await deps.compte.preparer();
+    if (!deps.compte.prete()) await (chargement ??= deps.compte.preparer().finally(() => (chargement = null)));
     confirmation.prete = deps.compte.prete();
   } catch {
     confirmation.prete = false;

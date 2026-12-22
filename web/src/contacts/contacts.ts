@@ -115,6 +115,7 @@ export async function ouvrirContacts(d: Deps) {
   let cle: Promise<Bytes> | undefined;
   let messagerie: Messagerie | undefined;
   let ouverture: Promise<Messagerie> | undefined;
+  let fermee = false;
   /** Dernier jour du serveur connu (`depuis` d'un contact). */
   let jour = 0;
   let frappe = 0;
@@ -149,6 +150,13 @@ export async function ouvrirContacts(d: Deps) {
     } finally {
       g.fill(0);
     }
+  }
+
+  /** Fermés pendant une attente (« Se déconnecter ») : ce qui vient d'être ouvert est fermé aussi. */
+  function verifierOuverte(): void {
+    if (!fermee) return;
+    fonctions.fermer();
+    throw new Error("ferme");
   }
 
   function moi(): IdentiteCompte {
@@ -418,6 +426,7 @@ export async function ouvrirContacts(d: Deps) {
         }));
         await publierGardes();
         const nous = id;
+        verifierOuverte();
         messagerie ??= await (ouverture ??= ouvrirConversations({
           net: d.net,
           etat: d.etat,
@@ -430,6 +439,7 @@ export async function ouvrirContacts(d: Deps) {
         }).finally(() => {
           ouverture = undefined;
         }));
+        verifierOuverte();
       } finally {
         g.fill(0);
       }
@@ -660,6 +670,7 @@ export async function ouvrirContacts(d: Deps) {
      * avant de l'effacer).
      */
     fermer(): void {
+      fermee = true;
       messagerie?.fermer();
       messagerie = undefined;
       for (const x of attente.values()) x.conversation.free();

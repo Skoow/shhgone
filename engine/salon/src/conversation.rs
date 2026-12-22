@@ -279,7 +279,7 @@ pub enum Recu {
     /// (`recevoir_trame`), que l'appareil applique (le serveur ne le voit pas) ; `None` par
     /// `recevoir`, sans trame.
     Message {
-        donnees: Vec<u8>,
+        donnees: Zeroizing<Vec<u8>>,
         minuteur: Option<Minuteur>,
     },
     /// Commit appliqué : le nôtre (`de_nous`) ou celui de l'autre ; `notre_abandonne` : le leur
@@ -531,12 +531,13 @@ impl Conversation {
         if groupe.epoch().as_u64() != 1 {
             return Err(Error::MlsInvalide);
         }
-        let s: [u8; 32] = groupe
-            .export_secret(fournisseur.crypto(), ETIQUETTE_S_CONV, &[], 32)
-            .map_err(|_| Error::MlsInterne)?
-            .try_into()
-            .map_err(|_| Error::MlsInterne)?;
-        let s_conv = Zeroizing::new(s);
+        let secret = Zeroizing::new(
+            groupe
+                .export_secret(fournisseur.crypto(), ETIQUETTE_S_CONV, &[], 32)
+                .map_err(|_| Error::MlsInterne)?,
+        );
+        let mut s_conv = Zeroizing::new([0u8; 32]);
+        s_conv.copy_from_slice(&secret);
         Ok(Conversation {
             fournisseur,
             groupe,
@@ -760,7 +761,7 @@ impl Conversation {
             ProcessedMessageContent::OwnPrivateMessage => Ok(Recu::Ignore),
             _ if !de_l_autre => Err(Error::MlsInvalide),
             ProcessedMessageContent::ApplicationMessage(a) => Ok(Recu::Message {
-                donnees: a.into_bytes(),
+                donnees: Zeroizing::new(a.into_bytes()),
                 minuteur: None,
             }),
             ProcessedMessageContent::StagedCommitMessage(sc) => self.appliquer(*sc, externe),

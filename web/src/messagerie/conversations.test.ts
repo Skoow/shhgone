@@ -825,6 +825,23 @@ describe("messagerie/conversations : règles sûres, une par une (relecture 1)",
     await dire(a, b, "après");
   });
 
+  it("point_refuse_definitif : boîte inconnue (code 1) à la pose, jamais relancée", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const pose = retenir(srv, "poser_point", "inconnue");
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("actif"), 5);
+    await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+    await attendre(() => expect(pose.vues).toBeGreaterThan(0));
+    await calme(a, b, 4);
+    const n = pose.vues;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(pose.vues).toBe(n);
+  });
+
   it("point_refuse_par_le_moteur_au_renvoi : erreur du moteur dans la minuterie du renvoi ; abandonnée, aucune exception perdue", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
@@ -1272,6 +1289,22 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     await vi.advanceTimersByTimeAsync(HEURE);
     expect(lectures(srv)).toBe(n);
     expect(b2.c.messagerie().remise(id)).toBe("perdue");
+  });
+
+  it("coupure_ne_compte_pas : point illisible faute de réseau pendant plus de 24 h ; jamais perdue, la borne ne part qu'à une vraie réponse", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const { a, b: b0 } = await sansPoint(srv);
+    const coupure = retenir(srv, "lire_point", "echec");
+    const b = await rechargerSimule(srv, b0, "bob");
+    await attendre(() => expect(coupure.vues).toBeGreaterThan(0));
+    await vi.advanceTimersByTimeAsync(RETOUR_MAX_MS + 2 * HEURE);
+    expect(coupure.vues).toBeGreaterThan(1);
+    expect(gardee(b, a)).toMatchObject({ perdue: false, retourDepuis: null });
+    coupure.lacher();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await attendre(() => expect(gardee(b, a).retourDepuis).not.toBeNull());
+    expect(gardee(b, a).perdue).toBe(false);
   });
 
   it("retour_borne_survit_au_rechargement : retour commencé, page rechargée à 23 h (puis nouvel appareil sans état) ; perdue peu après les 24 h comptées du premier échec, jamais 24 h après le rechargement", async () => {

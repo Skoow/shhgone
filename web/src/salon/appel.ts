@@ -277,6 +277,8 @@ export class Appel {
   #bascules = new Set<number>();
   #dans = false;
   #entree = false;
+  /** Entrée en cours : changé par une annulation, relu après chaque attente de `rejoindre`. */
+  #essai = 0;
   #presents = new Map<number, { vu: number; video: boolean; muet: boolean; essais: number }>();
   /** Offres reçues avant nos identifiants (appelant gratuit, n° 8) : rejouées quand ils arrivent. */
   #offresTot = new Map<number, string>();
@@ -435,27 +437,32 @@ export class Appel {
       return;
     }
     this.#entree = true;
+    const essai = ++this.#essai;
     this.#d.change();
     // Droit d'abord (APPELS-3) : un refus ne demande ni micro ni caméra.
     let droit: DroitAppel;
     try {
       droit = await this.#d.droit();
     } catch (e) {
+      if (essai !== this.#essai) return;
       this.#entree = false;
       this.#refus(e);
       this.#d.change();
       return;
     }
+    if (essai !== this.#essai) return;
     this.limiteJour = droit.limiteJour === null ? null : this.#d.maintenant() + droit.limiteJour * 1000;
     let flux: MediaStream;
     try {
       flux = await this.#d.media({ audio: true, video, face: this.face });
     } catch {
+      if (essai !== this.#essai) return;
       this.#entree = false;
       this.erreur = "micro";
       this.#d.change();
       return;
     }
+    if (essai !== this.#essai) return this.#arreter(flux.getTracks());
     let relais = droit.relais;
     // Gratuit : qui rejoint un appel en cours (ou décroche) ouvre la fenêtre maintenant ; qui
     // lance l'appel fait sonner sans identifiants (n° 8).
@@ -463,13 +470,15 @@ export class Appel {
       try {
         relais = await this.#d.relaisGratuit();
       } catch (e) {
-        for (const t of flux.getTracks()) t.stop();
+        this.#arreter(flux.getTracks());
+        if (essai !== this.#essai) return;
         this.#entree = false;
         this.#refus(e);
         this.#d.change();
         return;
       }
     }
+    if (essai !== this.#essai) return this.#arreter(flux.getTracks());
     const t0 = this.#d.maintenant();
     this.#relais = relais;
     this.#gratuitAttendu = relais === null;
@@ -667,6 +676,12 @@ export class Appel {
 
   /** Raccroche : les autres continuent sans nous. `gratuit` : fin de notre appel gratuit (les autres le lisent). */
   quitter(gratuit = false): void {
+    if (this.#entree) {
+      // Entrée en cours (droit, micro, relais) : annulée ; un micro obtenu ensuite est arrêté.
+      this.#essai++;
+      this.#entree = false;
+      this.#d.change();
+    }
     if (!this.#dans) return;
     for (const annuler of this.#minuteurs.splice(0)) annuler();
     this.finProche = false;

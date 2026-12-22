@@ -578,7 +578,7 @@ describe("messagerie/transport", () => {
     expect(ws.de(0x02)).toHaveLength(2);
   });
 
-  it("attente_doublee_60s : 1 s doublée jusqu'à 60 s, remise à 1 s après 60 s de connexion stable", async () => {
+  it("attente_doublee_60s : 1 s doublée jusqu'à 60 s, remise à 1 s après 15 s de connexion stable", async () => {
     const { t } = monter([conv()]);
     t.abonner(B, LECTURE, 0);
     const attentes: number[] = [];
@@ -594,7 +594,36 @@ describe("messagerie/transport", () => {
     }
     expect(attentes).toEqual([1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000]);
     dernier().ouvrir();
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(15_000);
+    const n = FauxWs.tous.length;
+    dernier().coupe();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(FauxWs.tous).toHaveLength(n + 1);
+  });
+
+  it("ouverture_bornee : connexion pas ouverte en 15 s, abandonnée et refaite ; ouverte, elle reste", async () => {
+    const { t } = monter([conv()]);
+    t.abonner(B, LECTURE, 0);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(dernier().ferme).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1 + 1000);
+    expect(FauxWs.tous[0]!.readyState).toBe(3);
+    expect(FauxWs.tous).toHaveLength(2);
+    dernier().ouvrir();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(FauxWs.tous).toHaveLength(2);
+    t.fermer();
+  });
+
+  it("reveil_remet_l_attente : après `online`, une nouvelle coupure attend 1 s, pas l'attente doublée d'avant", async () => {
+    const { t } = monter([conv()]);
+    t.abonner(B, LECTURE, 0);
+    for (let i = 0; i < 4; i++) {
+      dernier().coupe();
+      await vi.advanceTimersByTimeAsync(1000 * 2 ** i);
+    }
+    dernier().coupe();
+    fen.fenetre.dispatchEvent(new Event("online"));
     const n = FauxWs.tous.length;
     dernier().coupe();
     await vi.advanceTimersByTimeAsync(1000);
@@ -625,7 +654,7 @@ describe("messagerie/transport", () => {
     expect(FauxWs.tous).toHaveLength(1);
     fen.fenetre.dispatchEvent(new Event("online"));
     expect(FauxWs.tous).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(120_000);
+    await vi.advanceTimersByTimeAsync(14_000);
     expect(FauxWs.tous).toHaveLength(2);
     dernier().ouvrir();
     expect(dernier().de(0x01)).toHaveLength(1);

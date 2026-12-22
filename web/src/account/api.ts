@@ -376,8 +376,11 @@ export type EtatServeur = {
    * ignorés).
    */
   offre: 0 | 1 | 2;
-  /** Demande d'un nouvel appareil en attente (D42-119) : par passkey ou par la clé ; fin, secondes Unix. */
-  demande: { sorte: "passkey" | "cle"; fin: number } | null;
+  /**
+   * Demande d'un nouvel appareil (D42-119) : par passkey ou par la clé ; fin, secondes Unix ;
+   * `acceptee` : appareil accepté mais pas encore entré, se refuse encore (`demande_acceptee`).
+   */
+  demande: { sorte: "passkey" | "cle"; fin: number; acceptee?: true } | null;
 };
 
 const JOUR = /^\d{4}-\d{2}-\d{2}$/;
@@ -392,12 +395,13 @@ export async function etat(n: Net, session: string): Promise<EtatServeur> {
   const o = await appel(n, "GET", "", { session });
   const l = o.limites;
   if (typeof l !== "object" || l === null) throw invalide();
+  const acceptee = demandeDe(o.demande_acceptee);
   return {
     creeLe: jour(o, "cree_le"),
     limites: { salons: entier(l as Obj, "salons"), places: entier(l as Obj, "places"), heures: entier(l as Obj, "heures") },
     salonsActifs: entier(o, "salons_actifs"),
     offre: offreDe(o),
-    demande: demandeDe(o.demande),
+    demande: acceptee ? { ...acceptee, acceptee: true } : demandeDe(o.demande),
   };
 }
 

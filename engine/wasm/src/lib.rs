@@ -563,7 +563,7 @@ fn secret_string(s: Zeroizing<String>) -> JsString {
     JsString::from(s.as_str())
 }
 
-/// Lien de partage `origine + base + # + K_lien`.
+/// Lien de partage `origine + base + s# + K_lien`.
 #[wasm_bindgen(js_name = shareLink)]
 pub fn share_link(
     origin: &str,
@@ -587,7 +587,7 @@ pub fn share_link_no_password(
     Ok(secret_string(Zeroizing::new(l)))
 }
 
-/// Lien de gestion `origine + base + #m + S_gestion`.
+/// Lien de gestion `origine + base + s#m + S_gestion`.
 #[wasm_bindgen(js_name = manageLink)]
 pub fn manage_link(
     origin: &str,
@@ -695,18 +695,12 @@ impl FileHasher {
         FileHasher(Some(kdf::Sha256Stream::new()))
     }
     pub fn update(&mut self, chunk: &Uint8Array) -> core::result::Result<(), JsValue> {
-        let h = self
-            .0
-            .as_mut()
-            .ok_or_else(|| JsValue::from_str("argument_invalide"))?;
+        let h = self.0.as_mut().ok_or_else(|| js_msg("argument_invalide"))?;
         h.update(&secret(chunk));
         Ok(())
     }
     pub fn finish(&mut self) -> core::result::Result<Uint8Array, JsValue> {
-        let h = self
-            .0
-            .take()
-            .ok_or_else(|| JsValue::from_str("argument_invalide"))?;
+        let h = self.0.take().ok_or_else(|| js_msg("argument_invalide"))?;
         Ok(Uint8Array::from(&h.finish()[..]))
     }
 }

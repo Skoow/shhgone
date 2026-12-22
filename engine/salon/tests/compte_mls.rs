@@ -44,7 +44,7 @@ fn kp_brut(suite: Ciphersuite, credential: Vec<u8>, sig: &SignatureKeyPair) -> V
 
 fn msg(m: &[u8]) -> Recu {
     Recu::Message {
-        donnees: m.to_vec(),
+        donnees: zeroize::Zeroizing::new(m.to_vec()),
         minuteur: None,
     }
 }
@@ -52,7 +52,7 @@ fn msg(m: &[u8]) -> Recu {
 /// Message reçu par trame : il porte le minuteur scellé de la trame.
 fn msg_trame(m: &[u8], minuteur: Minuteur) -> Recu {
     Recu::Message {
-        donnees: m.to_vec(),
+        donnees: zeroize::Zeroizing::new(m.to_vec()),
         minuteur: Some(minuteur),
     }
 }

@@ -47,7 +47,7 @@ test("recharger rouvre sans consommer (1 / 3 avant et après), vingt fois (D42-2
   await capture(page, "open-reopen");
   await pwField(page).fill("pas-le-bon-mot-de-passe");
   await reopenButton(page).click();
-  await expect(page.locator("#open-err").getByText("Mot de passe incorrect · 4 essais restants")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("#open-err").getByText("Mot de passe incorrect · 9 essais restants")).toBeVisible({ timeout: 20_000 });
   await pwField(page).fill(sent.password);
   await reopenButton(page).click();
   await expect(noteRow(page)).toBeVisible({ timeout: 30_000 });

@@ -86,7 +86,7 @@ export type ReceiveError =
   | "maintenance"
   | "grant_invalid" // l'ouverture précédente n'est plus reconnue : déverrouiller en utilisera une nouvelle
   | "reopen_limit" // trop de rechargements : une nouvelle ouverture sera comptée
-  | "attempts_blocked" // 5 essais faux depuis cette connexion : bloquée pour ce partage (campagne d'essais, n° 22)
+  | "attempts_blocked" // 10 essais faux depuis cette connexion : bloquée pour ce partage (campagne d'essais, n° 22)
   | "password_needed" // lien « sans mot de passe » refusé : le partage en demande un (lien modifié, OUV-10)
   | null;
 
@@ -593,7 +593,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
           // « mot de passe incorrect » déduit d'un compteur local (campagne d'essais, OUV-1 à 3).
           end(grant !== null ? "return_lost" : "vanished");
         } else if (e instanceof AttemptsBlockedError) {
-          // n° 22 : cette connexion a fait 5 essais faux ; bloquée pour ce partage, qui reste.
+          // n° 22 : cette connexion a fait 10 essais faux ; bloquée pour ce partage, qui reste.
           s.retryAfterS = e.retryAfterS;
           limitedUntil = d.now() + e.retryAfterS * 1000;
           s.attemptsLeft = 0;

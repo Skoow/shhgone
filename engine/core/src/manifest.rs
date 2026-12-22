@@ -447,7 +447,6 @@ fn nat(v: Option<&Value>) -> Result<u64> {
     }
 }
 
-/// Graine `k` : 43 caractères base64url canoniques, soit 32 octets.
 /// Empreinte écrite par `write` : exactement 64 chiffres hexadécimaux minuscules ; sinon rien.
 pub fn sha256_hex(s: &str) -> Option<[u8; 32]> {
     let b = s.as_bytes();
@@ -466,6 +465,7 @@ pub fn sha256_hex(s: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
+/// Graine `k` : 43 caractères base64url canoniques, soit 32 octets.
 fn seed(v: &Value) -> Result<Zeroizing<[u8; 32]>> {
     let s = v
         .as_str()

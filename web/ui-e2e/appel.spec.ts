@@ -256,6 +256,22 @@ async function inscrire(page: Page, origin: string, pseudo: string): Promise<voi
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
 }
 
+/** Reprise possible sur l'appareil : preuve de membre et état écrits (salon/preuve.ts). */
+const repriseEcrite = (page: Page) =>
+  page.evaluate(
+    (magasins) =>
+      new Promise<boolean>((ok, ko) => {
+        const r = indexedDB.open("shhdrop-salon");
+        r.onerror = () => ko(r.error);
+        r.onsuccess = () => {
+          const t = r.result.transaction(magasins);
+          const n = magasins.map((m) => t.objectStore(m).getAllKeys());
+          t.oncomplete = () => (r.result.close(), ok(n.every((q) => q.result.some((k) => k !== "onglet"))));
+        };
+      }),
+    ["preuves", "etats"],
+  );
+
 async function inviter(browser: Browser, use: object, lien: string, mdp: string, pseudo: string, pass?: Parameters<typeof passOffert>[1]): Promise<{ ctx: BrowserContext; page: Page; erreurs: string[] }> {
   const ctx = await browser.newContext({ ...use, locale: "fr-FR", timezoneId: "Europe/Paris", permissions: ["camera", "microphone"] });
   await espionner(ctx);
@@ -652,6 +668,8 @@ test.describe("production : paiement fermé", () => {
       const st = (await (await page.request.get(shh.origin + "/api/status")).json()) as { services: { appels: string; paiement: string } };
       expect(st.services).toMatchObject({ appels: "ok", paiement: "ferme" });
       // Reprise du salon par le rechargement : boutons d'appel actifs.
+      // La preuve se calcule pendant que la personne tape son pseudonyme ; le test, lui, va plus vite.
+      await expect.poll(() => repriseEcrite(b.page)).toBe(true);
       await b.page.reload();
       await champ(b.page, "Mot de passe de la discussion").fill(mdp);
       await bouton(b.page, "Continuer").or(bouton(b.page, "Plus tard")).click();

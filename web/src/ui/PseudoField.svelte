@@ -54,7 +54,6 @@
   type Cle = Parameters<typeof t>[0];
   const MESSAGES: Record<string, Cle> = {
     pris: "account.pseudo.taken",
-    pseudo_ecritures: "account.err.pseudoEcritures",
     pseudo_reserve: "account.err.pseudoReserve",
     pseudo_caracteres: "account.err.pseudoCaracteres",
     pseudo_longueur: "account.err.pseudoLongueur",

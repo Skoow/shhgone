@@ -64,7 +64,7 @@ getrandom = { version = "=0.4.3", default-features = false, features = ["wasm_js
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }
-# Versions Unicode inscrites dans les vecteurs (tests/vecteurs.rs) ; le code les utilise par
-# shhdrop-core (texte.rs, règle du pseudo).
+# Versions Unicode inscrites dans les vecteurs (tests/vecteurs.rs) ; unicode-script n'est dans
+# l'arbre que par unicode-security (shhdrop-core, règle du pseudo).
 unicode-script = "=0.5.9"
 unicode-security = "=0.1.3"

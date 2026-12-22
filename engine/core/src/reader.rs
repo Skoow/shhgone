@@ -110,7 +110,7 @@ impl<S: Segments> Source<S> {
         if count == 0 || g + count - 1 > last || (g + count - 1) / SEG != n {
             return Err(Error::PaquetCorrompu);
         }
-        // n < segment_count ≤ 513 et au plus 64 morceaux : tout tient en u32 et usize.
+        // n < segment_count (READ_MAX_BUCKET : 7 681) et au plus 64 morceaux : tout tient en u32 et usize.
         let s = self.seg(n as u32).await?;
         let start = if n == 0 { HEADER } else { 0 } + (g % SEG) as usize * CHUNK_CT;
         let end = start + count as usize * CHUNK_CT;

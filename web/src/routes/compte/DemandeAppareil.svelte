@@ -3,7 +3,8 @@
   // §3.7) : en tête de la page Compte, lue avec l'état du compte. « Accepter » passe toujours par
   // la passkey (Face ID, empreinte ou code), préparée dès l'affichage (aucune requête entre le
   // geste et la cérémonie) ; « Refuser », sans geste, bloque cet appareil et propose aussitôt une
-  // nouvelle clé de récupération et la liste des passkeys.
+  // nouvelle clé de récupération et la liste des passkeys. Acceptée, l'appareil pas encore entré :
+  // « Refuser » reste possible.
   import { account, preparerReauth, repondreDemande } from "../../account/session.svelte";
   import { formatDayTime } from "../../i18n/format";
   import { getLang, t } from "../../i18n/i18n.svelte";
@@ -18,7 +19,7 @@
   let err = $state("");
 
   // Une fois par demande affichée (l'état relu toutes les 20 s en rend une copie).
-  const affichee = $derived(account.demande !== null);
+  const affichee = $derived(account.demande !== null && !account.demande.acceptee);
   $effect(() => {
     if (affichee) preparerReauth().catch(() => undefined);
   });
@@ -40,21 +41,28 @@
   }
 </script>
 
+{#snippet refuser()}
+  <Button variant="danger-line" busy={envoi} onpress={() => repondre(false)} data-refuser>{t("account.device.refuse")}</Button>
+{/snippet}
+
 {#if account.demande || vue !== "demande"}
   <section class="carte" data-demande-appareil aria-labelledby="demande-titre">
     <h2 id="demande-titre">{t("account.device.request.title")}</h2>
-    {#if vue === "acceptee"}
-      <p class="ok" role="status">{t("account.device.accepted")}</p>
-    {:else if vue === "refusee"}
+    {#if vue === "refusee"}
       <p role="status">{t("account.device.refused")}</p>
       <div class="actions">
         <Button onpress={() => onaller("sec-recovery")}>{t("account.recovery.new")}</Button>
         <Button variant="secondary" onpress={() => onaller("sec-passkeys")}>{t("account.device.passkeys")}</Button>
       </div>
+    {:else if account.demande?.acceptee}
+      <p>{t("account.device.accepted.waiting")}</p>
+      <div class="actions">{@render refuser()}</div>
+    {:else if vue === "acceptee"}
+      <p class="ok" role="status">{t("account.device.accepted")}</p>
     {:else if account.demande}
       <p>{t(account.demande.sorte === "cle" ? "account.device.request.cle" : "account.device.request.passkey", { date: formatDayTime(account.demande.fin * 1000, getLang()) })}</p>
       <div class="actions">
-        <Button variant="danger-line" busy={envoi} onpress={() => repondre(false)} data-refuser>{t("account.device.refuse")}</Button>
+        {@render refuser()}
         <Button variant="secondary" busy={envoi} onpress={() => repondre(true)} data-accepter>{t("account.device.accept")}</Button>
       </div>
     {/if}

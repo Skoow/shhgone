@@ -932,6 +932,11 @@ describe("appareil connu (D42-119)", () => {
     expect(srv.requetes.slice(n).map((r) => r.path)).toEqual(["/api/account/reauth/finish", "/api/account/device/answer"]);
     expect(srv.demandes.get("j")!.accepte).toBe(true);
     expect(C.account.demande).toBeNull();
+    // Pas encore entré : relu comme accepté, se refuse encore, sans geste.
+    await C.lireDemande();
+    expect(C.account.demande).toEqual({ sorte: "cle", fin: 1_797_984_000, acceptee: true });
+    await C.repondreDemande(false);
+    expect(srv.demandes.size).toBe(0);
   });
 });
 
@@ -1536,5 +1541,147 @@ describe("redémarrage du serveur pendant une cérémonie (D42-32)", () => {
     await expect(C.terminerInscription()).rejects.toMatchObject({ code: "not_found" });
     expect(await C.abandonnerInscription()).toBe(true);
     expect(signalees).toHaveLength(1);
+  });
+});
+
+describe("déconnexion et réseau : rien ne revient après l'oubli", () => {
+  const ORIGINE = "https://shh.test";
+  /** Requêtes retenues jusqu'à `lacher()` (`une` : la première seulement). */
+  function porte(une = false) {
+    let lacher!: () => void;
+    const p = new Promise<void>((r) => (lacher = r));
+    const x = { vues: 0, lacher };
+    C.configurerCompte({
+      net: {
+        origin: ORIGINE,
+        fetch: (async (...a: Parameters<typeof fetch>) => {
+          if (x.vues++ === 0 || !une) await p;
+          return srv.fetch(...a);
+        }) as typeof fetch,
+      },
+    });
+    return x;
+  }
+  const horsLigne = () =>
+    C.configurerCompte({
+      net: {
+        origin: ORIGINE,
+        fetch: (async () => {
+          throw new TypeError("Failed to fetch");
+        }) as typeof fetch,
+      },
+    });
+  const enLigne = () => C.configurerCompte({ net: { origin: ORIGINE, fetch: srv.fetch } });
+
+  it("« Se déconnecter » pendant la restauration : ni rouverte ni réécrite, K_compte effacée", async () => {
+    await inscription();
+    recharger();
+    const r = porte();
+    const p = C.restaurer();
+    await vi.waitFor(() => expect(r.vues).toBeGreaterThan(0));
+    const d = C.seDeconnecter();
+    await vi.waitFor(() => expect(gardes()).toEqual([]));
+    r.lacher();
+    await Promise.all([p, d]);
+    expect(C.account.etat).toBe("absent");
+    expect(C.account.sessionGardee).toBe(false);
+    expect(gardes()).toEqual([]);
+  });
+
+  it("déconnexion dans un autre onglet pendant la restauration : même oubli", async () => {
+    await inscription();
+    recharger();
+    const stop = C.ecouterAutresOnglets();
+    const onglet = new BroadcastChannel("shh-compte-onglets");
+    try {
+      const r = porte();
+      const p = C.restaurer();
+      await vi.waitFor(() => expect(r.vues).toBeGreaterThan(0));
+      await effacerCompteAppareil(idb);
+      onglet.postMessage("deconnexion");
+      await vi.waitFor(() => expect(C.account.sessionGardee).toBe(false));
+      r.lacher();
+      await p;
+      expect(C.account.etat).toBe("absent");
+      expect(gardes()).toEqual([]);
+    } finally {
+      onglet.close();
+      stop();
+    }
+  });
+
+  it("déconnexion à n'importe quel moment d'une restauration : rien ne reste sur l'appareil", async () => {
+    await inscription();
+    const restes: number[] = [];
+    for (let tours = 0; tours < 60; tours++) {
+      if (tours > 0) await C.seConnecter("defaut", P);
+      recharger();
+      const p = C.restaurer().catch(() => undefined);
+      for (let i = 0; i < tours; i++) await new Promise((r) => setImmediate(r));
+      await C.seDeconnecter();
+      await p;
+      if (C.account.etat !== "absent" || gardes().length > 0) restes.push(tours);
+    }
+    expect(restes).toEqual([]);
+  }, 30_000);
+
+  it("hors ligne au démarrage puis « Se déconnecter » : la session gardée est révoquée au serveur", async () => {
+    await inscription();
+    recharger();
+    horsLigne();
+    await C.restaurer().catch(() => undefined);
+    expect(srv.sessions.size).toBe(1);
+    enLigne();
+    await C.seDeconnecter();
+    expect(srv.sessions.size).toBe(0);
+    expect(gardes()).toEqual([]);
+  });
+
+  it("réseau figé, écriture du coffre en attente : l'appareil est effacé au bout de 5 s", async () => {
+    configurerPartages(memoryBackend(), { mode: "compte" });
+    C.configurerCompte({ planifier: () => () => undefined });
+    try {
+      await inscription();
+      await garderPartage({ sorte: "envoi", gestion: "https://shh.test/s#m" + "D".repeat(43), creeLe: Date.now(), echeance: Date.now() + 86_400_000, ouverturesMax: 1, taille: 5, elements: 1 });
+      const r = porte();
+      const d = C.seDeconnecter();
+      await vi.waitFor(() => expect(gardes()).toEqual([]), { timeout: 7_000 });
+      expect(C.account.etat).toBe("absent");
+      r.lacher();
+      await d;
+    } finally {
+      configurerPartages(undefined);
+      C.configurerCompte({
+        planifier: (ms, f) => {
+          const t = setTimeout(f, ms);
+          return () => clearTimeout(t);
+        },
+      });
+    }
+  }, 10_000);
+
+  it("401 tardif d'une session fermée : la nouvelle session reste", async () => {
+    await inscription();
+    const r = porte(true);
+    const q = C.etatCompte().catch(() => undefined);
+    await vi.waitFor(() => expect(r.vues).toBe(1));
+    await C.seDeconnecter();
+    await C.seConnecter("defaut", P);
+    expect(C.account.etat).toBe("ouvert");
+    r.lacher();
+    await q;
+    expect(C.account.etat).toBe("ouvert");
+    expect(gardes()).toContain("session");
+  });
+
+  it("réseau revenu : la session gardée est rouverte sans recharger la page", async () => {
+    await inscription();
+    recharger();
+    horsLigne();
+    await C.restaurer().catch(() => undefined);
+    expect(C.account.etat).toBe("absent");
+    enLigne();
+    await C.verifierAuRetour();
+    expect(C.account.etat).toBe("ouvert");
   });
 });

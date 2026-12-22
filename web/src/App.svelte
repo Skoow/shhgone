@@ -148,6 +148,7 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") void verifierAuRetour();
     });
+    window.addEventListener("online", () => void verifierAuRetour());
     // « Se déconnecter » du menu du pseudo (ligne du haut) : la coque
     // n'importe rien du compte, elle appelle ceci. On reste sur la page (la page Compte montre
     // alors la connexion).

@@ -7,7 +7,7 @@ describe("interface publique", () => {
     expect(Object.keys(pub).sort()).toEqual(
       [
         "BadPasswordError",
-        // Connexion bloquée pour un partage après 5 essais faux (campagne d'essais, n° 22).
+        // Connexion bloquée pour un partage après 10 essais faux (campagne d'essais, n° 22).
         "AttemptsBlockedError",
         "CAPTCHA_MIN_MS",
         // Codes des catégories de signalement (conception compte §21.10.1) : constantes, aucun secret.

@@ -11,8 +11,9 @@
 //!   `argument_invalide` : il n'est jamais tronqué ni arrondi (`wasm-bindgen` ferait de 300 un
 //!   siège 44). Dans une enveloppe, tout champ invalide donne `message_invalide`, comme un JSON
 //!   invalide.
-//! - Secrets venus de JavaScript (`K_lien`, `K_mdp`, `K_maître_s`, `S_gestion`) : copiés dans un tampon
-//!   `Zeroizing`. Aucun secret n'est rendu à JavaScript, sauf ce que le serveur doit recevoir
+//! - Secrets venus de JavaScript (clés, graines, états gardés, messages en clair) : reçus en
+//!   `&Uint8Array`, jamais en `&[u8]` (wasm-bindgen en laisserait une copie non effacée), et
+//!   copiés dans un tampon `Zeroizing`. Aucun secret n'est rendu à JavaScript, sauf ce que le serveur doit recevoir
 //!   (`K_accès_s`, `K_preuve_s`, comme pour un partage), la clé SFrame de l'époque
 //!   (`exporterSframe`, pour les appels), les graines `R` des pièces dans les enveloppes lues et
 //!   `K_maître_s` (`cleMaitre` chez le créateur, champ `cle` d'un message `rotation` lu : elle va
@@ -857,39 +858,28 @@ pub fn cle_unicite(s: &str) -> String {
 // Unicode de la règle du pseudo (+50 Ko en brotli, mesuré le 14 novembre) ; ce module les a déjà.
 // Même règle que `verifierPseudo` (`shhdrop_core::texte`), avec l'erreur détaillée.
 
-/// Pseudo nettoyé, ou `pseudo_longueur`, `pseudo_caracteres`, `pseudo_ecritures`.
+/// Codes écrits ici plutôt que par `Error::message`, qui lierait au module la table de tous les
+/// messages du moteur des partages (plafond du salon, web/scripts/check-dist.mjs) : les deux
+/// seules erreurs de la règle du pseudo (engine/core/src/texte.rs).
+fn erreur_pseudo(e: shhdrop_core::Error) -> JsValue {
+    JsError::new(match e {
+        shhdrop_core::Error::PseudoLongueur => "pseudo_longueur",
+        _ => "pseudo_caracteres",
+    })
+    .into()
+}
+
+/// Pseudo nettoyé, ou `pseudo_longueur`, `pseudo_caracteres`.
 #[wasm_bindgen(js_name = pseudoValide)]
 pub fn pseudo_valide(s: &str) -> R<String> {
-    use shhdrop_core::Error as E;
-    // Codes écrits ici plutôt que par `Error::message`, qui lierait au module la table de tous les
-    // messages du moteur des partages (plafond du salon, web/scripts/check-dist.mjs). Les trois
-    // seules erreurs de `pseudo_valide` (engine/core/src/texte.rs) : la troisième est
-    // `PseudoEcritures` (bras générique : un quatrième code de repli faisait passer le module
-    // au-dessus du plafond, mesuré le 14 novembre). Une erreur nouvelle de `pseudo_valide` devra
-    // être ajoutée ici (rappel en tête de `pseudo_valide`).
-    shhdrop_core::compte::pseudo_valide(s).map_err(|e| {
-        let m = match e {
-            E::PseudoLongueur => "pseudo_longueur",
-            E::PseudoCaracteres => "pseudo_caracteres",
-            _ => "pseudo_ecritures",
-        };
-        JsError::new(m).into()
-    })
+    shhdrop_core::texte::pseudo_valide(s).map_err(erreur_pseudo)
 }
 
 /// Pseudonyme de SALON (accents latins permis, n° 27 du 6 décembre) : même règle que
 /// `verifierPseudo`, avec l'erreur détaillée de `pseudoValide`.
 #[wasm_bindgen(js_name = pseudoSalonValide)]
 pub fn pseudo_salon_valide(s: &str) -> R<String> {
-    use shhdrop_core::Error as E;
-    shhdrop_core::texte::pseudo_salon_valide(s).map_err(|e| {
-        let m = match e {
-            E::PseudoLongueur => "pseudo_longueur",
-            E::PseudoCaracteres => "pseudo_caracteres",
-            _ => "pseudo_ecritures",
-        };
-        JsError::new(m).into()
-    })
+    shhdrop_core::texte::pseudo_salon_valide(s).map_err(erreur_pseudo)
 }
 
 /// Pseudonyme de salon sans ses accents (« Chloé » → « Chloe ») : la forme comparée aux pseudos
@@ -1373,8 +1363,8 @@ impl JsSalon {
     /// époque. Refus : `etat_illisible` (abîmé, d'une autre version, d'autres clés). L'état relu
     /// ne chiffre rien à son époque (`commit_en_cours`) tant qu'un Commit n'a pas eu lieu :
     /// après le rattrapage, `renouvellementRequis()` dit d'envoyer `renouveler`.
-    pub fn importer(octets_etat: &[u8], cles: &JsClesSalon) -> R<JsSalon> {
-        salon::Salon::importer(octets_etat, &cles.0)
+    pub fn importer(etat: &Uint8Array, cles: &JsClesSalon) -> R<JsSalon> {
+        salon::Salon::importer(&Zeroizing::new(etat.to_vec()), &cles.0)
             .map(JsSalon)
             .map_err(js_err)
     }
@@ -1415,12 +1405,6 @@ impl JsSalon {
         self.0.est_v4()
     }
 
-    /// Clé publique Ed25519 de notre feuille (32 octets), publiée avec la clé de retour.
-    #[wasm_bindgen(js_name = clePubliqueFeuille)]
-    pub fn cle_publique_feuille(&self) -> Uint8Array {
-        octets(self.0.cle_publique_feuille())
-    }
-
     /// Description à déposer (`PUT /api/rooms/description`) : `rD` (dernier rang traité, lié à
     /// son AEAD) et le blob de 65 536 octets ; `profils` : carnet (seuls les profils signés par
     /// la feuille actuelle de leur siège sont gardés). Refus : `non_membre` (hors du groupe ou
@@ -1457,12 +1441,6 @@ impl JsSalon {
             .entrer_par_description(&cles.0, rang(r_d)?, blob)
             .map(|t| trames(&t))
             .map_err(js_err)
-    }
-
-    /// Abandonne une entrée dont l'écho n'est jamais revenu.
-    #[wasm_bindgen(js_name = abandonnerEntree)]
-    pub fn abandonner_entree(&mut self) {
-        self.0.abandonner_entree()
     }
 
     /// Une entrée par external commit attend-elle son écho ?
@@ -1932,9 +1910,9 @@ impl JsConversation {
     }
 
     /// Message applicatif chiffré (octets MLS) ; `id` : l'identité de notre feuille.
-    pub fn envoyer(&mut self, id: &JsIdentiteCompte, donnees: &[u8]) -> R<Uint8Array> {
+    pub fn envoyer(&mut self, id: &JsIdentiteCompte, donnees: &Uint8Array) -> R<Uint8Array> {
         self.0
-            .envoyer(&id.0, donnees)
+            .envoyer(&id.0, &Zeroizing::new(donnees.to_vec()))
             .map(|m| octets(&m))
             .map_err(js_err)
     }

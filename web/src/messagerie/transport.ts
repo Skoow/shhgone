@@ -28,8 +28,8 @@
 //   clair, signalé, dépôt suivant.
 // - Coupure : reconnexion après un délai tiré entre la moitié et le tout de 1 s doublée jusqu'à
 //   60 s (`crypto.getRandomValues` : après un redémarrage du serveur, les appareils ne reviennent
-//   pas tous ensemble), remise à 1 s si la connexion a duré 60 s ; fermée en 4003 ou 4007 (refus
-//   du protocole) : signalée, et comptée comme un échec (jamais remise à 1 s). Réseau revenu
+//   pas tous ensemble), remise à 1 s si la connexion a duré 15 s ; pas ouverte en 15 s :
+//   abandonnée ; fermée en 4003 ou 4007 (refus du protocole) : signalée, et comptée comme un échec (jamais remise à 1 s). Réseau revenu
 //   (`online`) ou page revenue au premier plan après `CACHEE_MS` (`visibilitychange`) : la
 //   connexion attendue est ouverte aussitôt, celle qui est ouverte est renouvelée (après une mise
 //   en veille ou un changement de réseau, elle peut être morte sans que le navigateur le sache).
@@ -98,7 +98,7 @@ const REFUS_BOITE = 1, REFUS_PLEINE = 2, REFUS_LIMITE = 4;
 const CODES = ["", "boite_inconnue", "boite_pleine", "trame", "limite", "jeton", "perime", "no_point", "requete"];
 const TAILLE_TRAME = 4140, TAILLE_POINT = 65536;
 const LOT = 64, MAX_ABONNEMENTS = 1024;
-const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 60_000, CACHEE_MS = 30_000;
+const ATTENTE_MIN = 1000, ATTENTE_MAX = 60_000, STABLE_MS = 15_000, CACHEE_MS = 30_000, OUVERTURE_MS = 15_000;
 const REMIS_MS = 10_000, RELANCE_PLEINE_MS = 60_000, RELANCE_LIMITE_MS = 1000;
 const DEPOT_PAR_S = 10, DEPOT_RAFALE = 30;
 
@@ -182,6 +182,7 @@ export function ouvrirTransport(d: Deps): Transport {
   let abonnements = 0;
   let attente = ATTENTE_MIN;
   let reconnexion: ReturnType<typeof setTimeout> | undefined;
+  let ouverture: ReturnType<typeof setTimeout> | undefined;
   let ouverte = 0;
   let minuteurDepot: ReturnType<typeof setTimeout> | undefined;
   let fin: "ferme" | "autre_onglet" | null = null;
@@ -198,7 +199,15 @@ export function ouvrirTransport(d: Deps): Transport {
     const s = new WebSocket(d.net.origin.replace(/^http/, "ws") + "/api/boxes/ws");
     s.binaryType = "arraybuffer";
     ws = s;
+    clearTimeout(ouverture);
+    ouverture = setTimeout(() => {
+      if (ws !== s) return;
+      s.close();
+      perdue();
+    }, OUVERTURE_MS);
     s.onopen = () => {
+      if (ws !== s) return;
+      clearTimeout(ouverture);
       ouverte = performance.now();
       abonnerSur([...boites.values()]);
       for (const r of requetes.values()) envoyerRequete(r);
@@ -216,6 +225,7 @@ export function ouvrirTransport(d: Deps): Transport {
   }
 
   function perdue() {
+    clearTimeout(ouverture);
     ws = null;
     ouverte = 0;
     rejeter(new Error("reseau"));
@@ -228,6 +238,7 @@ export function ouvrirTransport(d: Deps): Transport {
   /** Réseau ou page revenus (`renouveler` : la connexion ouverte peut être morte). */
   function reveiller(renouvelle: boolean) {
     if (fin) return;
+    attente = ATTENTE_MIN;
     if (ws === null && reconnexion !== undefined) {
       clearTimeout(reconnexion);
       connecter();
@@ -456,7 +467,7 @@ export function ouvrirTransport(d: Deps): Transport {
     removeEventListener("online", enLigne);
     document.removeEventListener("visibilitychange", visibilite);
     rejeter(new Error(r));
-    for (const t of [reconnexion, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
+    for (const t of [reconnexion, ouverture, minuteurDepot, ...[...boites.values()].map((b) => b.relance)]) clearTimeout(t);
     const s = ws;
     ws = null;
     s?.close(1000);

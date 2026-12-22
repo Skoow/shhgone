@@ -22,8 +22,8 @@
 //   contact prend celui de la recherche (annuaire), "" par un QR. Jamais acceptée après
 //   `ABANDON_DEMANDE_MS`, ou boîte inconnue à l'abonnement : abandonnée (`S_conv` retiré du coffre
 //   s'il est le sien, état effacé, plus abonnée).
-// - Retour borné : point relu pendant `RETOUR_MAX_MS` au plus depuis le premier échec (gardé dans
-//   l'état, enregistrement minimal sans état ici : la borne survit au rechargement), ou jusqu'à `INCONNUE_MAX` réponses
+// - Retour borné : point relu pendant `RETOUR_MAX_MS` au plus depuis le premier échec répondu par le
+//   serveur (une coupure réseau ne compte pas ; gardé dans l'état, enregistrement minimal sans état ici : la borne survit au rechargement), ou jusqu'à `INCONNUE_MAX` réponses
 //   « boîte inconnue » de suite ; ensuite la conversation est gardée `perdue` (même sans état ici),
 //   plus abonnée, ses envois rendent `perdue` et ses opérations finissent par l'erreur `perdue`.
 // - B garde l'acceptation avec « profil dû », refait à l'ouverture si la page est coupée avant ; B
@@ -104,6 +104,8 @@ export const ABANDON_DEMANDE_MS = 29 * 24 * HEURE;
 const TIC = 60_000;
 const ATTENTE_MIN = 1000;
 const ATTENTE_POINT = 60_000;
+/** Erreurs qui passent d'elles-mêmes : l'opération est refaite plus tard, et ne dit rien de la boîte. */
+const PASSAGERES = ["reseau", "limite", "boite_pleine"];
 const ATTENTE_RETOUR = HEURE;
 /** Écritures de l'état ratées de suite (hors `conflit`) avant l'arrêt `stockage`. */
 const ECHECS = 3;
@@ -375,8 +377,8 @@ export async function ouvrirConversations(d: Deps) {
   }
 
   /**
-   * Point de reprise de l'époque courante, renvoyé (attente doublée jusqu'à 60 s) jusqu'au succès ;
-   * refus du moteur (Commit en attente : le point suit sa fusion ; autre : abandonné jusqu'au Commit
+   * Point de reprise de l'époque courante, renvoyé (attente doublée jusqu'à 60 s) jusqu'au succès
+   * si l'erreur est passagère ; refus du moteur (Commit en attente : le point suit sa fusion ; autre : abandonné jusqu'au Commit
    * suivant).
    */
   function poserPoint(boite: string, attente = ATTENTE_MIN) {
@@ -392,7 +394,7 @@ export async function ouvrirConversations(d: Deps) {
       return;
     }
     transport.poserPoint(g.ecriture, p).catch((e: unknown) => {
-      if (code(e) === "perime") return;
+      if (!PASSAGERES.includes(code(e))) return;
       points.set(
         boite,
         setTimeout(() => poserPoint(boite, Math.min(attente * 2, ATTENTE_POINT)), attente),
@@ -496,7 +498,12 @@ export async function ouvrirConversations(d: Deps) {
       let debut = d.etat.conversations.get(boite)?.retourDepuis ?? null;
       for (let attente = ATTENTE_MIN, inconnues = 0; ; attente = Math.min(attente * 2, ATTENTE_RETOUR)) {
         if (statut !== "ouverte") throw new Error(statut);
-        const p = await transport.lirePoint(ecriture).catch(() => null);
+        // Sans vraie réponse du serveur, on ne sait rien de la boîte : l'essai n'est pas compté.
+        let compte = true;
+        const p = await transport.lirePoint(ecriture).catch((e: unknown) => {
+          compte = !PASSAGERES.includes(code(e));
+          return null;
+        });
         if (p === "inconnue") inconnues++;
         else if (p !== null) inconnues = 0;
         if (typeof p === "object" && p !== null && p.epoque > apres) {
@@ -510,11 +517,16 @@ export async function ouvrirConversations(d: Deps) {
             try {
               await transport.creer(ecriture, [r.conversation.lecture(), r.conversation.lectureAutre()]);
               break;
-            } catch {
+            } catch (e) {
               r.conversation.free();
               r = undefined;
+              compte = !PASSAGERES.includes(code(e));
             }
           }
+        }
+        if (!compte) {
+          await dormir(Math.min(attente, ATTENTE_POINT));
+          continue;
         }
         if (debut === null) {
           const t = Date.now();
