@@ -585,12 +585,19 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 - **Limites élargies** : D42-120 (fait). Restent à trancher : volume gratuit par adresse IPv4 (4 Gio), octets de
   messagerie (256 Mio), attente d'un nouvel appareil avec la clé de récupération (48 à 72 h), « Refuser » par erreur,
   plafonds de comptes du serveur.
-- **Charte graphique d'abord** : rien d'autre au design avant son choix. Thème **clair par défaut**, thème nuit au
-  choix de la personne ; vert menthe vif refusé (trop agressif) ; interface plus travaillée, animée, pour le plus grand
-  nombre ; site, app iOS et app Android identiques.
+- **Charte graphique : Lagon** (maquette `docs/conception/maquettes/lagon/`) ; clair par défaut, nuit au choix ; site,
+  app iOS et app Android identiques.
+  - Écran d'ouverture et page d'accueil : la signature de Shhgone, jamais changée par un thème.
+  - Thèmes au choix, pour l'app et pour chaque discussion (sérieuse ou non, pour tous les goûts) ; seuls les couleurs
+    et le fond changent.
+  - Bouton « + » fixe en bas à droite, au-dessus des onglets ; temps restant d'un message : un trait en bas, sur sa
+    longueur (pas de rond) ; réactions intégrées au bord du message ; pas de bouton « Inviter » dans « Nouveau ».
+  - Avatars, plus tard : une seule famille au même style (mêmes traits, mêmes teintes de peau), panel large, couleurs
+    au choix, avatar à composer soi-même ; animaux et paysages dans le même univers. Pas d'émoticônes.
+- **Corrections** : la session corrige directement ce qu'elle trouve, sans changer ce qui a été décidé ensemble.
 - **Écrans** : bouton « + » en bas de la liste des discussions ; appel vocal à gauche de l'appel vidéo ; coches
   envoyé, reçu, lu ; onde qui suit la voix dans les vocaux ; logo au centre du QR code ; fonds de discussion ; pas de
   minuteur sous le pseudo.
-- **« Vu à… » sous le pseudo** : demandé le 22 décembre ; contredit « pas de « en ligne » ni de « vu à » » (14 décembre,
-  conception de la messagerie §7). Proposé : heure envoyée chiffrée aux contacts acceptés seulement, jamais lisible par
-  le serveur, désactivable et réciproque. À confirmer avant de changer la conception.
+- **« En ligne à… » sous le pseudo** : oui (remplace la décision du 14 décembre). Activable et désactivable ; qui le
+  coupe ne voit plus celui des autres. Heure envoyée chiffrée aux contacts acceptés seulement, jamais lisible par le
+  serveur. Conception de la messagerie §7 à mettre à jour avec l'écran.
