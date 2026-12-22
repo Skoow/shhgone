@@ -34,6 +34,7 @@ import { clickDownload, REVOKE_AFTER_MS } from "../viewers/save";
 import { preparer, oublier as oublierPreparation, type Duree } from "./creation";
 import { lienGestionDans, lienSalon } from "./liens";
 import { captcha as captchaDuServeur, ctx as transferCtx, type Captcha } from "../transfer/api";
+import { isRiskyName } from "../transfer/safety";
 import type { CaptchaProof } from "../index";
 import { CAPTCHA_MIN_MS } from "../transfer/client";
 import { solvePow } from "../captcha/pow";
@@ -2150,6 +2151,16 @@ export function imageIllisible(b: Bulle): void {
 }
 
 /**
+/** Pièce reçue qui peut exécuter du code (même liste que les partages) : jamais affichée ici, téléchargée après avertissement. */
+export function pieceRisquee(b: Bulle): boolean {
+  if (b.moi || !b.piece || !s) return false;
+  try {
+    return isRiskyName(s.eng.nettoyerNom(b.piece.nom));
+  } catch {
+    return false; // nom refusé par le moteur : enregistrée sous un nom neutre, sans extension
+  }
+}
+
  * Pièce à afficher (image, vocal, vidéo) : relue du serveur et déchiffrée, adresse blob: d'un
  * type sûr seulement ; rien d'autre n'est jamais montré dans la page (UI §12.4).
  */
@@ -2157,7 +2168,7 @@ export async function afficherPiece(b: Bulle, demande = false): Promise<void> {
   const x = s;
   const p = b.piece;
   if (!x?.client || !p?.ref || pieces.urls[b.cle]) return;
-  const mime = typeAffichage(p.sorte, p.mime);
+  const mime = pieceRisquee(b) ? null : typeAffichage(p.sorte, p.mime);
   // Photo : d'office jusqu'à 16 Mio, sur demande (« Afficher la photo ») jusqu'à 50 Mio (SM-11).
   const max = p.sorte === "video" ? PIECE_MAX : p.sorte === "image" && demande ? PHOTO_MAX : AFFICHE_MAX;
   if (!mime || p.taille > max) return;

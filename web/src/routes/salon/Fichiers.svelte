@@ -16,6 +16,7 @@
   import type { Bulle } from "../../salon/conversation";
   import Segmented from "../../ui/Segmented.svelte";
   import Button from "../../ui/Button.svelte";
+  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import FormatIcon from "../../ui/FormatIcon.svelte";
   import { formatOf } from "../../ui/formats";
   import { midSplitName } from "../../ui/midname";
@@ -73,6 +74,17 @@
       S.fichiersOuverts.add(b.cle);
     }
   }
+  /** Fichiers qui peuvent exécuter du code : avertissement avant `suite` (même règle que les partages). */
+  let avis = $state("");
+  let avertir = $state(false);
+  let suite = async () => {};
+  function prudent(bs: Bulle[], f: () => Promise<void>): void {
+    const noms = bs.filter(S.pieceRisquee).map(nomFichier);
+    if (noms.length === 0) return void f();
+    avis = bs.length === 1 ? t("content.risky", { name: noms[0]! }) : t("dl.risky.batch", { names: noms.join(", ") });
+    suite = f;
+    avertir = true;
+  }
   function nomFichier(b: Bulle): string {
     try {
       return S.moteur()?.nettoyerNom(b.piece!.nom) || t("salon.piece.sans.nom");
@@ -97,7 +109,7 @@
             if (choix.size === liste.length) choix.clear();
             else for (const b of liste) choix.add(b.cle);
           }}>{choix.size === liste.length ? t("salon.files.aucun") : t("salon.files.tout")}</Button>
-        <Button variant="secondary" dense disabled={choix.size === 0 || enCours} onpress={telecharger}>{t("salon.files.zip", { n: choix.size })}</Button>
+        <Button variant="secondary" dense disabled={choix.size === 0 || enCours} onpress={() => prudent(liste.filter((b) => choix.has(b.cle)), telecharger)}>{t("salon.files.zip", { n: choix.size })}</Button>
         <Button variant="ghost" dense onpress={annulerSelection}>{t("common.cancel")}</Button>
       {:else}
         <span class="nb info-note">{t("salon.files.n", { n: liste.length })}</span>
@@ -127,7 +139,7 @@
             {#if erreur}<span class="err">{t("salon.piece.err.lecture")}</span>{/if}
           </div>
           {#if b.piece!.ref || b.moi}
-            <button type="button" class={["dl", { fait }]} aria-label={t(fait ? "salon.files.telecharge.nom" : "salon.files.telecharger.nom", { nom })} disabled={S.pieces.lecture[b.cle] === true} onclick={() => telechargerUn(b)} data-fichier-dl={fait ? "fait" : "a-faire"}>
+            <button type="button" class={["dl", { fait }]} aria-label={t(fait ? "salon.files.telecharge.nom" : "salon.files.telecharger.nom", { nom })} disabled={S.pieces.lecture[b.cle] === true} onclick={() => prudent([b], () => telechargerUn(b))} data-fichier-dl={fait ? "fait" : "a-faire"}>
               {#if fait}<Check size={20} strokeWidth={2.2} aria-hidden="true" />{:else}<Download size={20} aria-hidden="true" />{/if}
             </button>
           {/if}
@@ -136,6 +148,7 @@
     </ul>
   {/if}
 </div>
+<ConfirmDialog bind:open={avertir} title={t("dl.download")} message={avis} yesLabel={t("dl.risky.confirm")} noLabel={t("common.cancel")} onyes={() => suite()} />
 
 <style>
   .fichiers {

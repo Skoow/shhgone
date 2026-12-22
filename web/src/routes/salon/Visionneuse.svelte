@@ -26,7 +26,7 @@
   /** Photo montrable ici : type sûr, 50 Mo au plus, jamais refusée à l'affichage. */
   function montrable(b: Bulle): boolean {
     const p = b.piece!;
-    if (!typeAffichage("image", p.mime) || p.taille > PHOTO_MAX) return false;
+    if (S.pieceRisquee(b) || !typeAffichage("image", p.mime) || p.taille > PHOTO_MAX) return false;
     if (S.pieces.erreurs[b.cle]) return false;
     return !!S.pieces.urls[b.cle] || !!p.ref;
   }

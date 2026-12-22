@@ -18,6 +18,7 @@
   import type { Bulle } from "../../salon/conversation";
   import { midSplitName } from "../../ui/midname";
   import Button from "../../ui/Button.svelte";
+  import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import { FileArchive, FileText, Film, Image } from "../../ui/Icon";
   import type { Snippet } from "svelte";
   import Vocal from "./Vocal.svelte";
@@ -38,7 +39,7 @@
   const lang = $derived(getLang());
   const auto = $derived((p.sorte === "image" || p.sorte === "vocal") && p.taille <= AFFICHE_MAX);
   // Photo de 16 à 50 Mo reçue : affichée sur demande seulement (SM-11).
-  const surDemande = $derived(p.sorte === "image" && !url && !erreur && !!p.ref && p.taille > AFFICHE_MAX && p.taille <= PHOTO_MAX && typeAffichage("image", p.mime) !== null);
+  const surDemande = $derived(!S.pieceRisquee(b) && p.sorte === "image" && !url && !erreur && !!p.ref && p.taille > AFFICHE_MAX && p.taille <= PHOTO_MAX && typeAffichage("image", p.mime) !== null);
   // Photo ou vidéo affichée : nom et taille en une ligne discrète sous la vignette, « Enregistrer » au bout.
   const media = $derived(!!url && (p.sorte === "image" || p.sorte === "video"));
   // Fichier (ou photo, vidéo, vocal non affichés) : une ligne comme dans une messagerie,
@@ -72,6 +73,9 @@
   const reprise = $derived(etat?.k === "pause" ? ralentiRestant(etat.jusqua, maintenant) : null);
   const pct = $derived(Math.round((p.progres ?? 0) * 100));
   const lecture = $derived(S.pieces.avancement[b.cle]);
+  const risque = $derived(S.pieceRisquee(b));
+  let avertir = $state(false);
+  const enregistrer = () => (risque ? void (avertir = true) : void S.enregistrerPiece(b));
   const occupe = $derived(S.pieces.lecture[b.cle] === true);
 </script>
 
@@ -92,7 +96,7 @@
     <div class="legende">
       <p class="lg"><bdi class="nom" title={nom}>{nom}</bdi><span class="sep" aria-hidden="true">·</span><span class="taille">{formatBytes(p.taille, lang)}{#if p.dureeMs} · {formatDuration(p.dureeMs / 1000, lang, { precise: true })}{/if}</span></p>
       {#if p.ref || b.moi}
-        <Button variant="ghost" dense busy={occupe} onpress={() => S.enregistrerPiece(b)}>{t("salon.piece.enregistrer")}</Button>
+        <Button variant="ghost" dense busy={occupe} onpress={enregistrer}>{t("salon.piece.enregistrer")}</Button>
       {/if}
     </div>
   {:else if !vocalAffiche}
@@ -134,16 +138,17 @@
       {#if surDemande}
         <Button variant="secondary" dense busy={occupe} onpress={() => S.afficherPiece(b, true)}>{occupe && lecture !== undefined ? t("salon.piece.lecture", { n: lecture }) : t("salon.piece.afficher")}</Button>
       {/if}
-      {#if p.sorte === "video" && !url && p.ref}
+      {#if p.sorte === "video" && !url && p.ref && !risque}
         <!-- Lecture d'une vidéo : avancement en pourcentage (SM-15). -->
         <Button variant="secondary" dense busy={occupe} onpress={() => S.afficherPiece(b)}>{occupe && lecture !== undefined ? t("salon.piece.lecture", { n: lecture }) : t("salon.piece.lire")}</Button>
       {/if}
       {#if p.ref || b.moi}
-        <Button variant="ghost" dense busy={occupe} onpress={() => S.enregistrerPiece(b)}>{t("salon.piece.enregistrer")}</Button>
+        <Button variant="ghost" dense busy={occupe} onpress={enregistrer}>{t("salon.piece.enregistrer")}</Button>
       {/if}
     </div>
   {/if}
 </div>
+{#if risque}<ConfirmDialog bind:open={avertir} title={t("salon.piece.enregistrer")} message={t("content.risky", { name: nom })} yesLabel={t("dl.risky.confirm")} noLabel={t("common.cancel")} onyes={() => S.enregistrerPiece(b)} />{/if}
 
 <style>
   .accuses {
