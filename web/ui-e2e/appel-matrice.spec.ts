@@ -452,9 +452,8 @@ for (const [mx, my] of PAIRES) {
       await expect(tuile(x.page, nomY).locator("video")).toHaveCount(0);
       notes.audio = { codecXversY: aXY.codecSon, codecYversX: aYX.codecSon, srtpChezX: aYX.srtp, srtpChezY: aXY.srtp };
       await bouton(x.page, "Raccrocher").click();
-      await expect(appel(x.page)).toHaveCount(0);
-      await expect(appel(y.page).locator("li.tuile[data-siege]")).toHaveCount(0, { timeout: 30_000 });
-      await bouton(y.page, "Raccrocher").click();
+      // À deux, l'appel de l'autre se termine tout de suite.
+      for (const p of [x.page, y.page]) await expect(appel(p)).toHaveCount(0, { timeout: 30_000 });
       for (const p of [x.page, y.page]) await expect(p.getByText(/Appel en cours/)).toHaveCount(0, { timeout: 30_000 });
 
       // --- b) Appel vidéo, Y appelle X ----------------------------------------------------------
@@ -495,8 +494,7 @@ for (const [mx, my] of PAIRES) {
       await entend(x.page, nomY, `d) micro de Y réactivé : X entend Y`);
 
       await bouton(x.page, "Raccrocher").click();
-      await bouton(y.page, "Raccrocher").click();
-      for (const p of [x.page, y.page]) await expect(appel(p)).toHaveCount(0);
+      for (const p of [x.page, y.page]) await expect(appel(p)).toHaveCount(0, { timeout: 30_000 });
       test.info().annotations.push({ type: `négocié (${mx} ↔ ${my})`, description: JSON.stringify(notes) });
       console.log(`négocié (${mx} ↔ ${my}) : ${JSON.stringify(notes)}`);
       expect(x.erreurs, `erreurs de page chez X (${mx})`).toEqual([]);

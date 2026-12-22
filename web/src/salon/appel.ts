@@ -304,7 +304,7 @@ export class Appel {
   erreur: ErreurAppel | null = null;
   /** L'appel atteint bientôt sa durée maximale (4 h) : à dire à l'écran. */
   finProche = false;
-  /** Entrée dans l'appel (horloge des dépendances) ; null hors de l'appel. */
+  /** Conversation commencée : à deux au moins (la sonnerie ne compte pas) ; null sinon. */
   debut: number | null = null;
   /** Appel gratuit : coupure à cette heure (horloge des dépendances) ; null sinon. */
   finGratuite: number | null = null;
@@ -480,7 +480,7 @@ export class Appel {
     for (const t of flux.getTracks()) this.#surveiller(t);
     this.#entree = false;
     this.#dans = true;
-    this.debut = t0;
+    this.debut = this.#presents.size > 0 ? t0 : null;
     if (relais) this.#armer(relais, t0);
     if (this.#id === null) this.#adopter(hex(this.#d.alea()));
     this.#annoncer(true);
@@ -845,7 +845,13 @@ export class Appel {
     if (m.k === "appel_present") return this.#present(siege, id, m.video, m.muet === true);
     if (m.k === "appel_sonne") return this.#sonne(siege, id, m.video, m.pour);
     if (id !== this.#id) return;
-    if (m.k === "appel_fin") return this.parti(siege, m.gratuit === true);
+    if (m.k === "appel_fin") {
+      this.parti(siege, m.gratuit === true);
+      // Le dernier autre a raccroché : rien à attendre (la minute de `#majSeul` vaut pour une coupure).
+      const appelle = [...this.appeles.values()].includes("sonne");
+      if (this.debut !== null && this.#presents.size === 0 && !m.gratuit && !appelle) this.quitter();
+      return;
+    }
     if (m.k === "appel_refus") {
       if (this.#dans && this.appeles.get(siege) === "sonne") this.#appele(siege, m.attente === true ? "attente" : "refus");
       return;
@@ -927,6 +933,7 @@ export class Appel {
     this.#presents.set(siege, { vu: this.#d.maintenant(), video, muet, essais: avant?.essais ?? 0 });
     if (this.appeles.has(siege)) this.#appele(siege, null);
     if (this.#dans) {
+      this.debut ??= this.#d.maintenant();
       // Un nouveau venu ne sait pas encore qui est là : on se redit aussitôt.
       if (!avant) {
         this.#annoncer(false);

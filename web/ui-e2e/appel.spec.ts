@@ -475,8 +475,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
     // Onglet de C fermé sans raccrocher : B le voit partir tout de suite, sans
     // attendre les 40 s d'absence.
     await c.page.close();
-    await expect(tuiles(b.page)).toHaveCount(1, { timeout: 10_000 });
-    await bouton(b.page, "Raccrocher").click();
+    await expect(appel(b.page)).toHaveCount(0, { timeout: 10_000 });
     // Plus personne : le bandeau disparaît, les boutons d'appel reviennent.
     await expect(bouton(page, "Appel audio")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(/Appel en cours/)).toHaveCount(0);
@@ -486,6 +485,41 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   } finally {
     await b.ctx.close();
     await c.ctx.close();
+  }
+});
+
+// À deux : l'attente se lit en entier au-dessus des boutons, le raccroché termine l'appel des deux
+// côtés tout de suite, et la durée dite est la même (la sonnerie ne compte pas).
+test("à deux : attente lisible, raccrocher termine l'appel des deux côtés, même durée", async ({ page, context, shh, browser }, info) => {
+  const r = randomBytes(4).toString("hex");
+  await espionner(context);
+  const { lien, mdp } = await salonDeA(page, shh, r);
+  const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`);
+  try {
+    await appelVideo(page);
+    await expect(appel(page).locator("[data-appel-seul]")).toBeVisible({ timeout: 30_000 });
+    await expect(tuiles(page).locator("video")).toBeVisible();
+    await capture(page, "appel-seul-video");
+    expect(await appel(page).locator(".centre").evaluate((c) => c.scrollHeight - c.clientHeight)).toBeLessThanOrEqual(1);
+    // La sonnerie dure : la durée ne doit partir qu'au décroché.
+    await page.waitForTimeout(8_000);
+    await expect(appel(page).locator("[data-appel-duree]")).toHaveCount(0);
+    await b.page.locator("[data-sonnerie]").getByRole("button", { name: "Décrocher", exact: true }).click();
+    await expect(tuiles(page).and(page.locator("[data-lien='lie']"))).toHaveCount(1, { timeout: 90_000 });
+    await expect(tuiles(b.page).and(b.page.locator("[data-lien='lie']"))).toHaveCount(1, { timeout: 90_000 });
+    await page.waitForTimeout(3_000);
+    await bouton(b.page, "Raccrocher").click();
+    for (const p of [page, b.page]) await expect(appel(p)).toHaveCount(0, { timeout: 10_000 });
+    const durees: number[] = [];
+    for (const p of [page, b.page]) {
+      const x = (await fil(p).getByText(/Appel terminé/).textContent())!;
+      const [, m, s] = /·\s*(?:(\d+)\s*min)?\s*(?:(\d+)\s*s)?/u.exec(x)!;
+      durees.push(Number(m ?? 0) * 60 + Number(s ?? 0));
+    }
+    expect(durees[0]).toBeGreaterThan(0);
+    expect(Math.abs(durees[0]! - durees[1]!)).toBeLessThanOrEqual(2);
+  } finally {
+    await b.ctx.close();
   }
 });
 

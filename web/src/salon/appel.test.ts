@@ -461,15 +461,10 @@ describe("appel à deux", () => {
     await w.avancer(5_000);
     const pistes = w.locaux.get(0)![0]!.getTracks();
     a.quitter();
-    expect(a.etat).toBe("sonne"); // l'autre y est encore
     expect(pistes.every((p) => p.arretee)).toBe(true);
     expect(w.pc(0).fermee).toBe(true);
     expect(w.pc(1).fermee).toBe(true);
-    expect(b.participants).toEqual([]);
-    expect(b.etat).toBe("dans");
-    b.quitter();
-    expect(b.etat).toBe("aucun");
-    expect(a.etat).toBe("aucun");
+    expect([a.etat, b.etat]).toEqual(["aucun", "aucun"]);
   });
 
   it("micro coupé : la piste reste mais n'envoie rien ; caméra : piste arrêtée puis redemandée", async () => {
@@ -590,7 +585,7 @@ describe("appareils", () => {
     const { w, a, b } = await deux();
     const pistes = w.locaux.get(0)![0]!.getTracks();
     pistes.find((p) => p.kind === "audio")!.onended?.();
-    expect([a.etat, a.erreur]).toEqual(["sonne", "perdu"]);
+    expect([a.etat, a.erreur]).toEqual(["aucun", "perdu"]);
     expect(pistes.every((p) => p.arretee)).toBe(true);
     expect(w.envoyes.some((e) => e.de === 0 && e.m.k === "appel_fin")).toBe(true);
     expect(b.participants).toEqual([]);
@@ -620,9 +615,9 @@ describe("appareils", () => {
     expect(a.apercu).toBe(null);
     await w.avancer(2_000);
     // B voit A partir : ce qu'il recevait de A est lâché avant la fermeture.
-    expect(lachees(1)).toEqual(recuesB);
+    expect(lachees(1)).toEqual(expect.arrayContaining(recuesB));
     expect(w.liberees.filter((x) => x.tropTard)).toEqual([]);
-    expect(b.etat).toBe("dans");
+    expect(b.etat).toBe("aucun");
   });
 
   it("une piste arrêtée par nous (raccrocher) ne déclenche rien après coup", async () => {
@@ -1051,6 +1046,37 @@ describe("campagne d'essais : appels", () => {
     expect(c.temps().seul).toBe(null);
     await v.avancer(SEUL_MS);
     expect(c.etat).toBe("dans");
+  });
+
+  it("à deux, l'autre raccroche : terminé tout de suite ; il disparaît sans prévenir : la minute reste ; on fait sonner quelqu'un : on attend", async () => {
+    const w = new Monde();
+    const [a, b] = [w.membre(0), w.membre(1)];
+    await a.rejoindre(false);
+    expect(a.temps().duree).toBeNull();
+    await w.avancer(20_000);
+    await b.rejoindre(false);
+    await w.avancer(30_000);
+    // Même durée des deux côtés : la sonnerie ne compte pas.
+    expect([a.temps().duree, b.temps().duree]).toEqual([30, 30]);
+    b.quitter();
+    expect([a.etat, a.erreur]).toEqual(["aucun", null]);
+
+    const v = new Monde();
+    const [c, d] = [v.membre(0), v.membre(1)];
+    await c.rejoindre(false);
+    await d.rejoindre(false);
+    v.muets.add(1);
+    await v.avancer(PRESENCE_PERDUE_MS + 15_000);
+    expect(c.etat).toBe("dans");
+    expect(c.temps().seul).toBeGreaterThan(0);
+
+    const u = new Monde();
+    const [e, f] = [u.membre(0), u.membre(1)];
+    await e.rejoindre(false);
+    await f.rejoindre(false);
+    e.sonner([2]);
+    f.quitter();
+    expect(e.etat).toBe("dans");
   });
 
   it("ne fait sonner que les places restantes (n° 28)", async () => {

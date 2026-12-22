@@ -308,7 +308,7 @@ function suivreAppel(x: Session): void {
   if (!a || !x.conv || !x.client) return;
   let suivi = suivis.get(x);
   if (!suivi) suivis.set(x, (suivi = new SuiviAppel(x.client.siege, () => performance.now())));
-  for (const e of suivi.suivre({ etat: a.etat, sonnerie: a.sonnerie, manque: a.manque, camera: a.camera })) x.conv.appel(e.sorte, e.siege, e.video, e.dureeS);
+  for (const e of suivi.suivre({ etat: a.etat, sonnerie: a.sonnerie, manque: a.manque, camera: a.camera, debut: a.debut })) x.conv.appel(e.sorte, e.siege, e.video, e.dureeS);
 }
 /** « Refuser » l'appel qui sonne : la ligne du fil dit « refusé », pas « manqué ». */
 export function refuserAppel(): void {

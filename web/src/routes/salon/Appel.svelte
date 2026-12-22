@@ -699,7 +699,7 @@
     flex: 0 1 auto;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
     gap: 20px;
     min-height: 0;
     margin-top: auto;
@@ -751,6 +751,10 @@
   .ecran:not(.reduit) .tuiles.duo .tuile:not(.moi) {
     --lmax: min(100vw - 32px, 1100px);
     --hmax: calc(100dvh - 240px);
+  }
+  /* Seul : place gardée sous l'image pour l'attente et son décompte. */
+  .ecran:not(.reduit) .tuiles[data-n="1"] .tuile.video {
+    --hmax: max(140px, calc(100dvh - 400px));
   }
   /* À deux : notre vignette dans le coin, par-dessus l'image de l'autre. */
   /* La liste prend la largeur de l'image de l'autre : la vignette reste dans son coin. */

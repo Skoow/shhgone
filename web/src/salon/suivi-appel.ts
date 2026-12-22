@@ -4,21 +4,20 @@
 import type { SorteAppel } from "./conversation";
 
 type Sonnerie = { de: number; video: boolean };
-/** Ce qu'on lit de l'appel à chaque changement. `camera` : caméra allumée (appel vidéo). */
-export type Instant = { etat: "aucun" | "sonne" | "entree" | "dans"; sonnerie: Sonnerie | null; manque: Sonnerie | null; camera: boolean };
+/** Ce qu'on lit de l'appel à chaque changement. `camera` : caméra allumée ; `debut` : à deux depuis cette heure. */
+export type Instant = { etat: "aucun" | "sonne" | "entree" | "dans"; sonnerie: Sonnerie | null; manque: Sonnerie | null; camera: boolean; debut: number | null };
 export type EvAppel = { sorte: SorteAppel; siege: number; video: boolean; dureeS?: number };
 
 const dedans = (e: Instant["etat"]) => e === "entree" || e === "dans";
 
 export class SuiviAppel {
-  #avant: Instant = { etat: "aucun", sonnerie: null, manque: null, camera: false };
-  #dansDepuis: number | null = null;
+  #avant: Instant = { etat: "aucun", sonnerie: null, manque: null, camera: false, debut: null };
   #video = false;
   #refus = false;
 
   constructor(
     private readonly moi: number,
-    /** Horloge monotone (ms) : la durée ne dépend pas de l'heure de l'appareil. */
+    /** Horloge monotone (ms), celle de `debut` : la durée ne dépend pas de l'heure de l'appareil. */
     private readonly maintenant: () => number,
   ) {}
 
@@ -43,13 +42,10 @@ export class SuiviAppel {
       ev.push({ sorte: this.#refus ? "refuse" : "manque", siege: a.sonnerie.de, video: a.sonnerie.video });
     }
     if (n.sonnerie === null) this.#refus = false;
-    if (a.etat !== "dans" && n.etat === "dans") this.#dansDepuis = this.maintenant();
     if (a.etat === "dans" && !dedans(n.etat)) {
-      const dureeS = this.#dansDepuis === null ? 0 : Math.max(0, Math.round((this.maintenant() - this.#dansDepuis) / 1000));
-      ev.push({ sorte: "fin", siege: this.moi, video: this.#video, dureeS });
-      this.#dansDepuis = null;
+      ev.push(a.debut === null ? { sorte: "sansreponse", siege: this.moi, video: this.#video } : { sorte: "fin", siege: this.moi, video: this.#video, dureeS: Math.max(0, Math.round((this.maintenant() - a.debut) / 1000)) });
     }
-    this.#avant = { etat: n.etat, sonnerie: n.sonnerie, manque: n.manque, camera: n.camera };
+    this.#avant = { etat: n.etat, sonnerie: n.sonnerie, manque: n.manque, camera: n.camera, debut: n.debut };
     return ev;
   }
 }
