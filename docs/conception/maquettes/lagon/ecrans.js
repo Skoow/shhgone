@@ -169,6 +169,19 @@ const ACT = {
   bloqueg(x) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => d[0] !== x.membre); x.ferme(); relit(x); },
   // fichiers
   image(x) { x.photo = ""; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"><button class="verre" data-a="retouche">${ic("paint-brush")}Retoucher</button></div><button class="ligne" role="switch" aria-checked="false" data-a="bascule" data-id="unique"><span>À voir une seule fois</span><i class="int"></i></button><button class="ligne" role="switch" aria-checked="false" data-a="bascule"><span>Qualité d'origine</span><i class="int"></i></button>${gros("Envoyer", "envoiephoto")}`); },
+  // Le viseur : un toucher prend la photo, un appui long filme.
+  photo(x) { x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p>Maintiens pour filmer</p><div><button class="rond verre" data-a="galerie" aria-label="Photos">${ic("image")}</button><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); },
+  fermeviseur(x) { $(".prisevue", x.el).remove(); }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
+  galerie(x) { ACT.fermeviseur(x); ACT.image(x); },
+  declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.image(x); }, 260); },
+  // Appel à plusieurs : la personne ajoutée sonne, puis entre. Les cases gardent la même taille.
+  ajouteappel(x) { const l = CONTACTS.filter((k) => !(x.salle || [x.qui]).includes(k)); x.feuille(`<h2>Ajouter à l'appel</h2>${l.length ? liste(l, "entreappel") : `<p class="vide">Tous tes contacts sont déjà là</p>`}`); },
+  entreappel(x, b) { const k = b.dataset.k, e = $(".appel", x.el); x.ferme(); const la = x.salle || [x.qui];
+    const film = e.classList.contains("video"); if (film) { x.salle = null; x.camera(); x.salle = [x.qui]; }
+    const v = $(".voixrond", e), caze = (k, s) => `<div class="caze ${s ? "sonne" : ""}" data-k="${k}">${av(k)}<b>${NOMS[k]}</b><small>${s ? "Sonne…" : ""}</small></div>`;
+    if (!v.classList.contains("salle")) { v.classList.add("salle"); v.insertAdjacentHTML("beforeend", `<div class="cazes">${caze(x.qui)}</div>`); }
+    $(".cazes", v).insertAdjacentHTML("beforeend", caze(k, true)); x.salle = [...la, k]; if (film) x.camera(); $("h1", e).textContent = `Appel à ${x.salle.length + 1}`;
+    x.plus(() => { const c = $(`.caze[data-k=${k}]`, x.el); if (c) { c.classList.remove("sonne"); $("small", c).textContent = ""; } }, 2200); },
   envoiephoto(x) { if (x.long) { x.long = false; return; } const u = $("[data-id=unique]", x.el).getAttribute("aria-checked") === "true"; x.ferme(); u ? x.ajoute(UNIQUE) : x.ajoute(laPhoto(x), "photo"); },
   envoiedoc(x) { x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko")); },
   telecharge(x, b) {

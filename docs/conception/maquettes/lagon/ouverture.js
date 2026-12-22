@@ -18,7 +18,13 @@ function carte(l, h, peins) {
   const dehors = champ((a) => a === 1 ? 0 : a === 0 ? 1e9 : Math.max(0, .5 - a) ** 2), dedans = champ((a) => a === 1 ? 1e9 : a === 0 ? 0 : Math.max(0, a - .5) ** 2);
   return { l, h, L, H, m: Float32Array.from(dehors, (v, i) => (Math.sqrt(v) - Math.sqrt(dedans[i])) / E) };
 }
-function mot() { const c = document.createElement("canvas").getContext("2d"), police = c.font = "600 200px Titre", m = c.measureText("Shhgone"), g = m.actualBoundingBoxLeft, l = Math.ceil(g + m.actualBoundingBoxRight); return carte(l, 230, (c) => { c.font = police; c.fillText("Shhgone", g, 165); }); }
+// Le nom, tracé comme le S : même trait rond, même point détaché, repris au bout du g.
+const H = "M0 20V78M0 60a17 17 0 0 1 34 0V78", LETTRES = [H, H, "M34 60a17 17 0 1 1-34 0a17 17 0 1 1 34 0M34 43V84a16 13 0 0 1-16 13", "M34 60a17 17 0 1 1-34 0a17 17 0 1 1 34 0", "M0 43V78M0 60a17 17 0 0 1 34 0V78", "M1 60.500H34a17 17 0 1 0-5 12"];
+const mot = () => carte(820, 230, (c) => {
+  const point = (x, y) => { c.beginPath(); c.arc(x, y, 5.6, 0, 7); c.fill(); }; c.translate(4, 12); c.scale(2, 2); c.lineWidth = 10.5; c.lineCap = c.lineJoin = "round";
+  c.translate(-17, 0); c.stroke(new Path2D(TRACE)); point(23.5, 78); c.translate(100, 0);
+  for (const [i, d] of LETTRES.entries()) { c.stroke(new Path2D(d)); if (i === 2) point(1.5, 95.5); c.translate(57, 0); }
+});
 const signe = () => carte(100, 100, (c) => { c.lineWidth = 15; c.lineCap = "round"; c.stroke(new Path2D(TRACE)); c.beginPath(); c.arc(23.5, 78, 7.5, 0, 7); c.fill(); });
 
 // L'air : un champ de tourbillons qui se répète. Rien ne s'y crée ni ne s'y perd (rotationnel d'un relief), d'où de vraies volutes.
@@ -70,9 +76,9 @@ void main(){vec2 p=(vec2(gl_FragCoord.x,ecran.y*dpr-gl_FragCoord.y)/dpr-ecran*ve
  c+=mix(vec3(.05),vec3(.07,.085,.13),nuit)*D.y*(1.-.45*D.x);c=mix(c,corps,D.x);
  sortie=vec4(c+(h1(gl_FragCoord.xy)-.5)*.010,1.);}`;
 
-// Un seul dessinateur pour tous les écrans, prêt quand la police l'est.
+// Un seul dessinateur pour tous les écrans, préparé après le premier affichage.
 let moteur;
-const ouverturePrete = document.fonts.load("600 200px Titre", "Shhgone").then(() => { moteur = prepare(); }).catch((e) => console.error(e));
+const ouverturePrete = new Promise((r) => setTimeout(r)).then(() => { moteur = prepare(); }).catch((e) => console.error(e));
 function prepare() {
   const toile = document.createElement("canvas"), gl = toile.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true }); if (!gl) return null;
   const pr = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(pr, x); } gl.linkProgram(pr); gl.useProgram(pr);

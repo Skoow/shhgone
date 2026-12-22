@@ -744,3 +744,10 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 - Pas de logo dans les conversations ni en haut des pages. Rond au centre de la barre du bas essayé et refusé. Le logo reste à l'ouverture, au verrou, à la création de compte, dans le QR code et en bas des Réglages.
 - Contacts : un seul champ « Rechercher ou ajouter » (mes contacts, puis les noms de compte dès 3 lettres) ; plus de bouton + sur cet écran. Les résultats sont collés au champ, dans le même bloc ; « encore 2 lettres » s'écrit dans le champ, à droite.
 - Un message effacé disparaît sur lui-même, de gauche à droite.
+
+Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
+- Écrans ajoutés : viseur photo et vidéo, ajout d'une personne pendant un appel (cases, « Sonne… »), recherche dans
+  les discussions et les messages (sur l'appareil seulement), signalement (messages choisis un par un, motif, blocage),
+  « C'est bien toi ? » (question, puis 3 mots cachés jusqu'à les avoir entendus), rendez-vous sûr.
+- Nom de l'app redessiné, dans le même trait que le S ; marge égale autour de la cloche.
+- Limite à respecter au codage : la recherche ne lit ni les messages protégés, ni les photos, ni les vocaux.
