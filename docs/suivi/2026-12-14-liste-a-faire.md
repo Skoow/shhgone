@@ -590,6 +590,16 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
   - Écran d'ouverture et page d'accueil : la signature de Shhgone, jamais changée par un thème.
   - Thèmes au choix, pour l'app et pour chaque discussion (sérieuse ou non, pour tous les goûts) ; seuls les couleurs
     et le fond changent.
+  - Précisions du 22 décembre, après la première maquette :
+    - temps restant : le trait est le bord du bas de la bulle et se resserre de gauche et de droite vers le centre
+      (choix du 12 décembre, déjà dans le site) ; il change de couleur sous 40 % puis sous 15 % ;
+    - réactions toujours du côté du centre : à gauche de mes messages, à droite des messages reçus ; l'heure est du
+      côté opposé ; une réaction par personne, la mienne ne remplace jamais celle de l'autre ;
+    - coches lues, fond des réactions, trait et compteurs ont une couleur à eux (iris ; prune en Océan, Lavande et
+      Braise), jamais celle de la bulle ;
+    - QR code dans « Mon profil », ouvert depuis Contacts et Réglages, plus dans la page Contacts ;
+    - ouverture : le nom de l'app se défait en points et devient le S. Sans verrou, l'app s'ouvre juste après.
+  - Deux noms : conception de la messagerie §6. À coder avec l'écran du profil.
   - Bouton « + » fixe en bas à droite, au-dessus des onglets ; temps restant d'un message : un trait en bas, sur sa
     longueur (pas de rond) ; réactions intégrées au bord du message ; pas de bouton « Inviter » dans « Nouveau ».
   - Avatars, plus tard : une seule famille au même style (mêmes traits, mêmes teintes de peau), panel large, couleurs

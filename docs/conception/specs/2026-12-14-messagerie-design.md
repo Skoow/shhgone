@@ -113,6 +113,15 @@ n'est jamais redonné, même si l'appareil republie son lot tel quel (état écr
 puis relu) : le serveur garde son empreinte (SHA-256, `kp_pris`) tant que le lot reposé le contient, et l'écarte
 sans erreur (20 décembre, revue Privixa).
 
+**Deux noms** (décision du propriétaire, 22 décembre 2026)
+- **Nom de compte** : le pseudo choisi à la création, unique, avec ses règles actuelles de changement. C'est le seul
+  qu'on cherche ; il s'écrit « @nom » à l'écran.
+- **Nom affiché** : libre (prénom, nom professionnel…), pas unique, changé quand on veut. Il voyage chiffré vers les
+  contacts seulement : le serveur ne le voit pas et ne peut pas le chercher. Sans choix, c'est le nom de compte.
+- Risque (moyen, usurpation) : n'importe qui peut afficher « Lina ». Donc le nom de compte reste toujours visible sous
+  le nom affiché dans une demande de contact, la liste des contacts et la fiche, et un changement de nom affiché laisse
+  une ligne dans la conversation.
+
 **Recherche par pseudo exact**
 - Requêtes **sans session de compte**. Un jeton anonyme de recherche (jetons aveugles déjà dans le projet) ouvre
   une **fenêtre de recherche** de 2 min (`POST /api/directory/window` : identifiant tiré au hasard, gardé en
