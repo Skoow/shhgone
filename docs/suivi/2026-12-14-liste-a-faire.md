@@ -676,7 +676,7 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         cadenas à plat de l'app. Le contenu prend la place des mots « Message protégé », dans la même bulle et du même
         côté ; la bulle glisse vers le bleu. Lu, il s'efface : un texte après 30 s, ou tout de suite si l'on change de
         discussion, ferme l'app ou passe à une autre app ; un vocal à la fin de l'écoute, une photo ou une vidéo en quittant le plein écran. Chez l'expéditeur :
-        troisième coche verte, puis la fumée ;
+        troisième coche verte, puis l'effacement ;
       - photo et vidéo à voir une seule fois : plein écran, effacées en le quittant. Captures : bloquées sur Android
         (`FLAG_SECURE`, aussi pour un message protégé ouvert) ; sur iPhone, Apple ne permet pas de les bloquer
         officiellement : image voilée pendant un enregistrement d'écran, et « Awa a fait une capture de ta photo » dans la
@@ -699,10 +699,17 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       - ouverture : le nom qui part en fragments ne plaît pas. Trois versions à comparer (`maquettes/lagon/ouvertures/`).
         Proposé, dans la maquette : le logo seul chaque jour (là dès la première image, le point s'ouvre sur l'app), le
         logo qui se déplie en nom la première fois seulement. À confirmer par le propriétaire.
-      - effacement : plus de texte « Effacé chez … ». La fumée veut dire « effacé chez vous deux », pour ses messages
-        comme pour les miens. En attendant l'autre téléphone, le message reste pâle, avec un sablier. « Supprimer
-        pour moi » : il se replie, sans fumée ;
+      - effacement : plus de texte « Effacé chez … ». Le message s'efface sur lui-même, sans rien
+        couvrir autour : le trait remonte (dix versions à comparer dans `maquettes/lagon/effacements/`). Cela veut dire
+        « effacé chez vous deux », pour ses messages comme pour les miens. En attendant l'autre téléphone, le message reste pâle, avec un sablier. « Supprimer
+        pour moi » : il se replie, sans le trait ;
       - titre et liste sur le même fond : plus de bandeau sombre ni de coupure, sur toutes les pages ;
+      - réaction : la vague qui entre dans la bulle, sur le côté (image choisie par le propriétaire ; remplace la pastille de
+        l'heure). Le texte se décale pour lui laisser la place ; sur une photo, elle couvre un petit bout du bord ;
+      - petits mots (« Lien copié »…) : à la place du titre ou du nom, plus par-dessus l'écran ; le carré d'une demande sort
+        de la ligne touchée ;
+      - ouverture : les trois premières sont rejetées. Dix autres, du nom vers le logo ; le logo se pose ensuite devant
+        « Discussions », sa place dans l'app. À choisir (`maquettes/lagon/ouvertures/`) ;
     - étude des concurrents (22 décembre) : `docs/recherche/Concurrents, ce qui nous manque.md`. Sources lues en
       extraits de recherche seulement. Contradictions relevées dans nos décisions, à trancher :
       - ordinateur « par le site seulement », alors que s'y connecter ferme la session du téléphone et efface ses

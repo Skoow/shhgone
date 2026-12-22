@@ -1,11 +1,14 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shhgone, trois ouvertures</title>
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shhgone, dix ouvertures</title>
 <link rel="stylesheet" href="../ouverture.css"><style>
-*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 Marque,sans-serif;background:#F4F5FB;color:#0B1433;padding:28px 16px 40px}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
-main{display:flex;flex-wrap:wrap;gap:34px;justify-content:center;max-width:1080px;margin:auto}figure{width:270px}.tel{position:relative;display:block;width:270px;height:585px;border-radius:44px;overflow:hidden;box-shadow:0 0 0 7px #0d0f16,0 24px 50px -20px #0b143366}.tel img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:left top}
-figcaption{padding:20px 4px 0}h2{font-size:20px;line-height:1.2}figcaption p{color:#4d5570;font-size:15px;margin-top:4px}
+*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 Marque,sans-serif;background:#F4F5FB;color:#0B1433;padding:28px 16px 48px}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+main{display:grid;grid-template-columns:repeat(auto-fill,240px);gap:38px 30px;justify-content:center;max-width:1360px;margin:auto}.tel{position:relative;display:block;width:240px;height:520px;border-radius:40px;overflow:hidden;box-shadow:0 0 0 7px #0d0f16,0 24px 50px -20px #0b143366;background:#0B1433}.tel img{position:absolute;inset:0;width:100%;height:100%}.tel:focus-visible{outline:3px solid #5B86F7;outline-offset:10px}
+figcaption{padding:18px 4px 0}h2{font-size:19px;line-height:1.2}figcaption p{color:#4d5570;font-size:15px;margin-top:4px}
 </style><main></main><script src="../ouverture.js"></script><script>
-const L = [["logo", "1. Le logo seul", "0,3 s. Pour tous les jours : rien ne te fait attendre."], ["nom", "2. Le nom devient le logo", "1,4 s. Jolie une fois, longue à la dixième ouverture."], ["deploie", "3. Le logo devient le nom", "0,9 s. Pour la toute première fois : on apprend le nom."]], m = document.querySelector("main");
-for (const [k, t, d] of L) { const f = document.createElement("figure"); f.innerHTML = `<button class="tel" aria-label="Revoir : ${t}"><img src="app.webp" alt=""></button><figcaption><h2>${t}</h2><p>${d}</p></figcaption>`; m.append(f); const b = f.querySelector(".tel"); let n = 0;
-  const joue = async () => { const moi = ++n, w = (x) => new Promise((r) => setTimeout(r, x)); b.querySelector(".ouv")?.remove(); const o = document.createElement("div"); o.className = "ouv"; o.innerHTML = MARQUE; b.append(o); ouverture(o, k); await w({ logo: 420, nom: 1650, deploie: 1500 }[k]); if (moi !== n) return; if (k !== "deploie") { o.classList.add("scan"); await w(700); if (moi !== n) return; o.classList.remove("scan"); decouvre(o, () => o.remove()); } await w(2600); if (moi === n) joue(); };
-  b.onclick = joue; document.fonts.load("700 46px Marque").then(joue); }
+const m = document.querySelector("main"), attends = (x) => new Promise((r) => setTimeout(r, x)), PLACE = { x: .1077, y: .0497, l: .1128 };
+const cartes = OUVERTURES.map(([nom, dit], i) => {
+  const f = document.createElement("figure"); f.innerHTML = `<button class="tel" aria-label="Revoir : ${nom}"><img src="app.webp" alt=""><div class="ouv"></div></button><figcaption><h2>${i + 1}. ${nom}</h2><p>${dit}</p></figcaption>`; m.append(f); const b = f.querySelector(".tel"), o = f.querySelector(".ouv"); let n = 0;
+  const joue = async () => { const moi = ++n; o.classList.remove("part"); await attends(ouverture(o, i) + 450); if (moi !== n) return; range(o, { x: b.offsetWidth * PLACE.x, y: b.offsetHeight * PLACE.y, l: b.offsetWidth * PLACE.l }, ["#463C8C", "#5B86F7"]); await attends(2200); if (moi === n) { o.classList.remove("part"); ouverture(o); } };
+  ouverture(o); b.onclick = joue; return { b, o, joue };
+});
+const vus = new IntersectionObserver((l) => l.forEach((e) => { if (!e.isIntersecting) return; vus.unobserve(e.target); const k = cartes.findIndex((x) => x.b === e.target); setTimeout(cartes[k].joue, 600 + (k % 5) * 700); }), { threshold: .8 }); cartes.forEach((x) => vus.observe(x.b));
 </script></html>

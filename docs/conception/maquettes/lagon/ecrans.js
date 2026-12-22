@@ -58,7 +58,7 @@ Object.assign(ECRANS, {
     <h3 class="titreg">${g.m.length} membres</h3><div class="gr">${g.m.map((k) => `<button data-a="membre" data-k="${k}" ${k === "moi" ? "disabled" : ""}>${av(k)}<span>${k === "moi" ? "Toi" : NOMS[k]}</span>${g.a.includes(k) ? "<small>Administrateur</small>" : ""}</button>`).join("")}</div>`, "conversation"); },
   nvgroupe: () => page("Nouveau groupe", `<div class="champl"><input data-s="nvnom" placeholder="Nom du groupe" aria-label="Nom du groupe" maxlength="40"></div>${gr(rOpt("ecriture"), rOpt("vie"))}<div class="gr" role="group" aria-label="Membres">${CONTACTS.filter((k) => !partis.has(k)).map((k) => `<button role="checkbox" aria-checked="false" data-a="coche1" data-k="${k}">${av(k)}<span>${NOMS[k]}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div><div class="basfixe">${gros("Créer le groupe", "creegroupe", "", "disabled")}</div>`, "discussions"),
   entrant: (x) => `<div class="ecran appel entrant"><h1>Lina${ic("seal-check!")}</h1><p class="chrono">Appel vocal</p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av("lina")}</div><div class="touches verre duo"><button class="ok" data-va="appel" data-q="lina"><span>${ic("phone!")}</span>Décrocher</button><button class="ko" data-va="discussions" data-r="1"><span>${ic("phone-x!")}</span>Refuser</button></div></div>`,
-  bienvenue: () => `<div class="ecran accueilc">${MARQUE}<div class="bas2">${gros("Créer un compte", "etape1", "clair")}${gros("J'ai déjà un compte", "dejacompte", "vide")}</div></div>`,
+  bienvenue: () => `<div class="ecran accueilc"><div class="bas2">${gros("Créer un compte", "etape1", "clair")}${gros("J'ai déjà un compte", "dejacompte", "vide")}</div></div>`,
   pave: (x) => `<div class="ecran pave"><h1>${x.code.t}</h1><div class="points">${"<i></i>".repeat(4)}</div><div class="touchesc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "x"].map((n) => n === "" ? "<span></span>" : `<button class="verre" data-a="chiffre" data-n="${n}" aria-label="${n === "x" ? "Effacer" : n}">${n === "x" ? ic("backspace") : n}</button>`).join("")}</div>${x.code.annule ? gros("Annuler", "codeannule", "vide") : ""}</div>`,
 });
 
@@ -92,7 +92,7 @@ function devoile(x, s, c) {
   p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], t); $(".dedans", p).animate([{ opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "none" }], t);
 }
 const regleVie = (g, i) => { g.vie = i; g.fin = i ? Date.now() + VIES[i][1] * 864e5 : 0; };
-// « Supprimer pour les deux » : le message pâlit, sablier dans la pastille, et part en fumée quand l'autre téléphone l'a effacé aussi.
+// « Supprimer pour les deux » : le message pâlit, sablier dans la pastille, et s'efface quand l'autre téléphone l'a effacé aussi.
 function partout(x, b, de) {
   b.classList.add("pale"); $(".mince", b)?.remove(); delete b.dataset.fin; $(".pied", b).innerHTML = ic("hourglass-medium"); const g = GROUPES[x.qui]; if (!g && x.qui !== "lina") return;
   setTimeout(() => { if (de) b.insertAdjacentHTML("afterend", sys(`Un administrateur a supprimé un message de ${de}`)); x.efface(b); }, 900);
@@ -108,7 +108,7 @@ App.prototype.guette = function (i) {
 let tard = false;
 const laPhoto = (x) => x.photo ? vuePhoto(x.photo) : scene;
 const ACT = {
-  infoeff(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Messages effacés</h2><dl><dt>Il part en fumée</dt><dd>Il est effacé chez toi et chez ${n}.</dd><dt>Il reste pâle, avec un sablier</dt><dd>Le téléphone de ${n} est éteint ou sans réseau. Il l'effacera dès son retour.</dd><dt>La limite</dt><dd>Une photo de l'écran ou une app trafiquée restent possibles.</dd></dl>`); },
+  infoeff(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Messages effacés</h2><dl><dt>Le trait remonte et l'efface</dt><dd>Il est effacé chez toi et chez ${n}.</dd><dt>Il reste pâle, avec un sablier</dt><dd>Le téléphone de ${n} est éteint ou sans réseau. Il l'effacera dès son retour.</dd><dt>La limite</dt><dd>Une photo de l'écran ou une app trafiquée restent possibles.</dd></dl>`); },
   mention(x, b) { const i = $(".champ input", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
   protegeca(x) { $(".guide", x.el)?.remove(); ACT.protege(x, "envoie"); },
   sanson(x) { x.discret = true; x.envoie(); x.discret = false; $(".b.moi:last-child .pied>span", x.el)?.insertAdjacentHTML("afterbegin", ic("bell-slash")); },

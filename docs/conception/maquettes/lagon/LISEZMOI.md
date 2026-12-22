@@ -6,7 +6,7 @@ d'exemple.
 - **L'idée** : la voix est un ruban de soie. Il s'enroule en S (« shh »), sa fin s'effile et disparaît (« gone »).
 - **Le même ruban partout** (`soie.js`, WebGL sans bibliothèque ; à refaire avec les shaders de Flutter dans les apps) :
   ouverture, en-têtes, fonds, anneau qui suit la voix en appel, photo par défaut d'un compte. Les vocaux se lisent comme
-  un ruban ; un message effacé se défait en fragments qui montent.
+  un ruban ; un message effacé disparaît sur lui-même, sous le trait qui remonte (dix versions dans `effacements/`).
 - **Verre** (`verre.js`) : barres, boutons, menus et feuilles flottent en verre à la manière d'Apple. Les bords ne
   déforment le fond que dans Chromium ; ailleurs, flou et reflets. Dans l'app iPhone : le verre du système.
 - **Ouverture** : S formé en 0,7 s pendant que l'app se charge, puis le ruban balaie l'écran en 0,56 s. Hors thèmes.
@@ -23,8 +23,8 @@ d'exemple.
   compte, création de compte, nouveau téléphone, brouillons, messages non vus à renvoyer. En bas des Réglages,
   « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
 - **Logo** : le ruban en S est refusé (22 décembre). `logos/index.html` montre quatre logos sobres ; le
-  propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`, `ouverture.css`) : le logo seul chaque jour, le
-  logo qui se déplie en nom la première fois ; trois versions à comparer dans `ouvertures/`.
+  propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`, `ouverture.css`) : le nom devient le logo,
+  qui se pose devant « Discussions » ; dix versions à comparer dans `ouvertures/`.
 - **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
   Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
 - **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : carte sombre, comme l'appel.

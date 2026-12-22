@@ -1,0 +1,38 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shhgone, dix effacements</title>
+<style>
+@font-face{font-family:Texte;src:url(../funnel-sans.woff2) format("woff2");font-weight:300 800}@font-face{font-family:Titre;src:url(../funnel-display.woff2) format("woff2");font-weight:300 800}
+*{box-sizing:border-box;margin:0}:root{--fond:#F4F5FB;--carte:#fff;--encre:#161B3D;--gris:#5a6180;--zone:#E8EAF6}:root.nuit{--fond:#0B0D1A;--carte:#22253A;--encre:#EEF0FA;--gris:#A3A9C6;--zone:#141727}
+body{font:16px/1.4 Texte,sans-serif;background:var(--fond);color:var(--encre);padding:16px}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:left}button:focus-visible{outline:3px solid #8FB0FF;outline-offset:2px}
+main{display:grid;gap:14px;max-width:940px;margin:auto}.vue{position:sticky;top:0;z-index:1;background:var(--fond);padding-bottom:10px}
+.zone{position:relative;height:330px;border-radius:28px;background:var(--zone);overflow:hidden}.zone canvas{position:absolute;inset:0;width:100%;height:100%}.r{position:absolute;left:16px;padding:12px 17px;border-radius:24px 24px 24px 7px;background:var(--carte);font-size:20px;line-height:26px;transition:top .3s cubic-bezier(.2,.8,.2,1)}.r:first-child{top:16px}
+.reg{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.reg button{height:44px;padding:0 17px;border-radius:22px;font-weight:600;background:var(--carte)}[aria-pressed=true]{background:#463C8C!important;color:#fff}
+.choix{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}.choix button{min-height:52px;padding:10px 16px;border-radius:20px;background:var(--carte);font:600 17px/1.2 Titre}
+#dit{min-height:46px;margin:12px 6px 0;color:var(--gris)}#dit b{display:block;color:var(--encre);font:600 21px/1.2 Titre}
+@media(min-width:820px){body{padding:36px}main{grid-template-columns:480px 1fr;gap:36px}.vue{top:36px;align-self:start}.zone{height:440px}.r:first-child{top:40px}}
+</style>
+<main><div class="vue"><div class="zone"><span class="r">Tu m'envoies le code ?</span><span class="r">Parfait, merci !</span><canvas role="img" aria-label="Un message qui s'efface"></canvas></div><p id="dit" aria-live="polite"></p><div class="reg"><button id="photo" aria-pressed="false">Photo</button><button id="lent" aria-pressed="false">Ralenti</button><button id="nuit" aria-pressed="false">Nuit</button></div></div><div class="choix"></div></main>
+<script src="anims.js"></script><script>
+const D = 3, POLICE = "500 16.5px Texte", ETOILE = () => document.documentElement.classList.contains("nuit") ? "#ffffff" : "#5B6BD0", E = 1.25, $ = (s) => document.querySelector(s), vue = new Image(), cv = $("canvas"), c = cv.getContext("2d"), bas = document.querySelectorAll(".r")[1], choix = $(".choix"), calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
+let k = 0, photo = false, lent = false, M, n = 0; const haut = () => innerWidth >= 820 ? 98 : 74;
+const toile = (w, h) => { const z = document.createElement("canvas"); z.width = w * D; z.height = h * D; const x = z.getContext("2d"); x.scale(D, D); return [z, x]; }, forme = (c, w, h) => { c.beginPath(); c.roundRect(0, 0, w, h, [20, 20, 6, 20]); };
+// Le message, dessiné une fois : la bulle, le texte ou la photo, l'heure et les coches.
+function message() {
+  const mots = "Le code du portail : 4817", w = photo ? 214 : 226, h = photo ? 148 : 62, [, m] = toile(1, 1); m.font = POLICE; const mot = [...mots].map((t, i) => ({ t, x: 14 + m.measureText(mots.slice(0, i)).width, y: 26, l: m.measureText(t).width }));
+  const peint = (plein) => { const [z, c] = toile(w, h); forme(c, w, h); c.save(); c.clip(); const g = c.createLinearGradient(0, 0, w * .7, h); g.addColorStop(0, "#5063B4"); g.addColorStop(1, "#463585"); c.fillStyle = g; c.fillRect(0, 0, w, h); if (photo) { c.beginPath(); c.roundRect(3, 3, w - 6, h - 6, [17, 17, 4, 17]); c.clip(); c.drawImage(vue, 0, 0, w, h); } c.restore();
+    c.fillStyle = "#fff"; if (!photo && plein) { c.font = POLICE; mot.forEach((l) => c.fillText(l.t, l.x, l.y)); } c.beginPath(); c.roundRect(w - 74.5, h - 26.5, 65, 19, 9.5); if (photo) { c.fillStyle = "#0b1d2a8a"; c.fill(); } else { c.strokeStyle = "#ffffff5e"; c.stroke(); }
+    c.fillStyle = "#fff"; c.font = "500 12px Texte"; c.fillText("18:02", w - 67, h - 13); c.strokeStyle = "#F7A8D8"; c.lineWidth = 1.7; c.lineCap = c.lineJoin = "round"; for (const x of [0, 5]) { c.beginPath(); c.moveTo(w - 31 + x, h - 17); c.lineTo(w - 28 + x, h - 14); c.lineTo(w - 22 + x, h - 21); c.stroke(); } return z; };
+  return { w, h, photo, mot, z: peint(true), vide: peint(false) };
+}
+function image(q) {
+  const l = cv.offsetWidth, h = cv.offsetHeight; if (cv.width !== l * D || cv.height !== h * D) { cv.width = l * D; cv.height = h * D; } c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, l, h); if (q >= 1) return;
+  c.save(); c.translate(l - M.w * E - 16, haut()); c.scale(E, E); forme(c, M.w, M.h); c.clip(); q <= 0 ? c.drawImage(M.z, 0, 0, M.w, M.h) : ANIMS[k][3](c, q, M); c.restore();
+}
+const pose = () => { n++; M = message(); bas.style.top = haut() + M.h * E + 8 + "px"; image(0); };
+function joue() {
+  pose(); const moi = n, ms = ANIMS[k][2] * (lent ? 4 : 1), t0 = performance.now() + 700; let plie; $("#dit").innerHTML = `<b>${k + 1}. ${ANIMS[k][0]}</b>${ANIMS[k][1]}`; [...choix.children].forEach((x, i) => x.setAttribute("aria-pressed", i === k));
+  const im = (t) => { if (moi !== n) return; const q = calme && t > t0 ? 1 : (t - t0) / ms; image(q); if (q >= .9 && !plie) { plie = true; bas.style.top = haut() + "px"; } q < 1 ? requestAnimationFrame(im) : setTimeout(() => moi === n && (calme ? pose() : joue()), 1300); }; requestAnimationFrame(im);
+}
+choix.innerHTML = ANIMS.map(([a], i) => `<button data-i="${i}">${i + 1}. ${a}</button>`).join(""); choix.onclick = (e) => { const b = e.target.closest("button"); if (b) { k = +b.dataset.i; joue(); } };
+$(".zone").onclick = joue; for (const [id, f] of [["photo", (v) => (photo = v)], ["lent", (v) => (lent = v)], ["nuit", (v) => document.documentElement.classList.toggle("nuit", v)]]) $("#" + id).onclick = (e) => { const v = e.currentTarget.getAttribute("aria-pressed") !== "true"; e.currentTarget.setAttribute("aria-pressed", v); f(v); joue(); };
+addEventListener("resize", () => M && pose() || joue()); vue.src = "vue.webp"; Promise.all([vue.decode(), document.fonts.load(POLICE), document.fonts.load("600 20px Titre")]).then(joue);
+</script></html>
