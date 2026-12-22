@@ -1,20 +1,40 @@
-// Les thèmes changent les couleurs et le fond, jamais l'écriture, les icônes, le logo ni la place des choses.
-const THEMES = { lagon: "Lagon", ocean: "Océan", lavande: "Lavande", petale: "Pétale", braise: "Braise", dune: "Dune", foret: "Forêt", ardoise: "Ardoise" };
-const onde4 = (y, a, l, w) => { let d = `M0 ${y}`; for (let x = 0; x < w; x += l) d += `q${l / 4} ${-a} ${l / 2} 0t${l / 2} 0`; return d + "V900H0Z"; };
-const cl = (n, d, x = "") => `<path class="n${n}" d="${d}" ${x}/>`;
-const DESSINS = {
-  lagon: () => [[250, 46, 390], [345, 34, 195], [440, 52, 390], [545, 30, 195], [640, 44, 390], [745, 26, 195]].map(([y, a, l], i) => `<g class="vg" style="--i:${i};--l:390px">${cl(i, onde4(y, a, l, 780))}</g>`).join(""),
-  // Écailles : arcs emboîtés, plus foncés vers le bas.
-  ocean: () => { let s = ""; for (let j = 0; j < 17; j++) for (let i = -1; i < 5; i++) { const x = i * 98 + (j % 2) * 49, y = 235 + j * 37, n = Math.min(4, Math.floor(j / 3.4)); s += [49, 36, 23, 10].map((r, k) => `<circle class="n${(k % 2 ? n : n + 1)}" cx="${x}" cy="${y}" r="${r}"/>`).join(""); } return s; },
-  // Rubans qui montent du coin.
-  lavande: () => [620, 520, 420, 325, 235, 150].map((r, i) => `<circle class="n${i}" cx="352" cy="820" r="${r}"/>`).join(""),
-  // Pétales qui tombent et s'accumulent en bas.
-  petale: () => { let s = ""; for (let i = 0; i < 46; i++) { const p = (i * .618034) % 1, q = Math.sqrt((i + .5) / 46), x = p * 420 - 15, y = 130 + q * 730, t = 9 + q * 26; s += `<path class="n${1 + Math.floor(q * 3.9)}" transform="translate(${x.toFixed(0)} ${y.toFixed(0)}) rotate(${(i * 137) % 360}) scale(${(t / 20).toFixed(2)})" d="M0-22C15-15 17 6 0 22C-17 6-15-15 0-22Z"/>`; } return s; },
-  // Soleil bas et cercles de chaleur.
-  braise: () => [560, 455, 360, 275, 200, 132].map((r, i) => `<circle class="n${i}" cx="195" cy="760" r="${r}"/>`).join(""),
-  dune: () => cl(0, "M0 330C130 270 260 300 390 380V900H0Z") + cl(1, "M0 470C70 480 150 395 230 372C300 420 340 500 390 520V900H0Z") + cl(2, "M230 372C205 440 290 500 250 580C340 600 370 560 390 520C340 500 300 420 230 372Z") + cl(2, "M0 560C110 520 220 600 390 575V900H0Z") + cl(3, "M0 700C60 690 110 610 170 588C250 640 320 720 390 730V900H0Z") + cl(4, "M170 588C150 650 240 700 190 790C290 830 360 770 390 730C320 720 250 640 170 588Z") + cl(4, "M0 800C120 750 250 800 390 790V900H0Z"),
-  foret: () => { const sapin = (x, y, h, n) => cl(n, `M${x} ${y - h}q${h * .05} ${h * .2} ${h * .19} ${h * .38}h-${h * .07}q${h * .06} ${h * .16} ${h * .2} ${h * .34}h-${h * .09}q${h * .05} ${h * .12} ${h * .15} ${h * .28}H${x - h * .38}q${h * .1}-${h * .16} ${h * .15}-${h * .28}h-${h * .09}q${h * .14}-${h * .18} ${h * .2}-${h * .34}h-${h * .07}q${h * .14}-${h * .18} ${h * .19}-${h * .38}Z`);
-    let s = cl(0, "M0 390C110 320 240 350 390 300V900H0Z"); for (const [n, y, h, p, c] of [[1, 470, 74, 38, "M0 455C120 440 260 470 390 440V900H0Z"], [2, 580, 104, 56, "M0 565C140 590 260 550 390 570V900H0Z"], [3, 705, 138, 74, "M0 690C120 670 270 710 390 685V900H0Z"], [4, 850, 176, 96, "M0 830H390V900H0Z"]]) { for (let x = -p / 3, i = 0; x < 420; x += p, i++) s += sapin(x, y + ((i * 7) % 3) * 6, h * (.78 + ((i * 5) % 4) * .1), n); s += cl(n, c); } return s; },
-  ardoise: () => { let s = ""; for (let i = 0; i < 24; i++) s += `<path class="tr${i % 6}" d="M${-420 + i * 44} 860L${60 + i * 44} 0"/>`; return s; },
+// Les thèmes changent les couleurs et le mouvement de la soie, jamais l'écriture, les icônes ni la place des choses.
+// h, c : teinte et force de la couleur ; v : teinte des signes vivants (coches lues, réactions, minuteur, compteurs).
+const THEMES = {
+  lagon: { n: "Lagon", h: 212, c: .085, v: 292 }, ocean: { n: "Océan", h: 256, c: .15, v: 330 }, lavande: { n: "Lavande", h: 298, c: .15, v: 350 }, petale: { n: "Pétale", h: 2, c: .16, v: 300 },
+  braise: { n: "Braise", h: 36, c: .15, v: 335 }, dune: { n: "Dune", h: 68, c: .075, v: 300 }, foret: { n: "Forêt", h: 162, c: .085, v: 292 }, ardoise: { n: "Ardoise", h: 262, c: .022, v: 292 },
 };
-const fond = (t) => `<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMax slice">${DESSINS[t]()}</svg>`;
+const okl = (L, C, h) => { h *= Math.PI / 180; const a = C * Math.cos(h), b = C * Math.sin(h), l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
+  return "#" + [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s].map((x) => Math.round(255 * Math.min(1, Math.max(0, x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055))).toString(16).padStart(2, "0")).join(""); };
+const NACRE = ["#C9F5F0", "#2FB0BC", "#7A5AF0", "#FFB98A"];
+const doux = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+const nacre = (t) => { const { h, c, v } = THEMES[t]; return t === "lagon" ? NACRE : [okl(.94, c * .35, h), okl(.68, c * 1.1, h), okl(.56, .19, v), "#FFB98A"]; };
+
+// La même, qui sort de l'ombre : pour passer derrière un titre.
+const sombre = (t) => { const { h, c, v } = THEMES[t]; return [okl(.27, c * .6, h), okl(.4, c * .9, h), t === "lagon" ? NACRE[2] : okl(.56, .19, v), "#FFB98A"]; };
+
+// Un grand pan de soie par thème : même matière, un tombé différent.
+const TOMBES = {
+  lagon: [[u => [-1.5 + 3 * u, -.55 - .45 * Math.sin(u * 5 + .4), .2 * Math.sin(u * 6)], .42, 1.1, 5]],
+  ocean: [[u => [-1.5 + 3 * u, -.25 - .28 * Math.sin(u * 9), 0], .3, 1, 8], [u => [-1.5 + 3 * u, -1.15 - .3 * Math.sin(u * 8 + 2), 0], .42, .9, 7]],
+  lavande: [[u => [1.5 - 2.2 * Math.sin(u * 2.7), 1.5 - 3.6 * u, 0], .5, 1.2, 4.4]],
+  petale: [[u => { const a = u * 7.4 - 1; return [.15 + (1.25 - .35 * u) * Math.cos(a), -.7 + (1.15 - .3 * u) * Math.sin(a), .3 * Math.sin(a * 1.5)]; }, .3, 1, 7]],
+  braise: [[u => [-1 + .75 * Math.sin(u * 6) + 1.3 * u, -2.2 + 3.4 * u, 0], .42, 1.2, 6]],
+  dune: [[u => [-1.5 + 3 * u, -.8 + .55 * u + .16 * Math.sin(u * 5), 0], .5, .8, 3.4], [u => [-1.5 + 3 * u, -1.35 - .35 * u + .2 * Math.sin(u * 4 + 1), 0], .55, .8, 4]],
+  foret: [[u => [-.55 + .2 * Math.sin(u * 5), -2.3 + 4.4 * u, 0], .3, 1.2, 6], [u => [.62 + .22 * Math.sin(u * 5 + 2), 2.3 - 4.4 * u, .1], .36, 1.2, 5]],
+  ardoise: [[u => [-1.6 + 3.2 * u, -2 + 3 * u, 0], .46, 1, 3]],
+};
+const pan = ([ligne, larg, tors, tours], pal, x = {}) => ({ ligne, larg: () => larg, tors: (u) => tors * Math.sin(u * tours + .3), galbe: .3, fils: 34, pal, ...x });
+const toileNeuve = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+const reserve = {};
+const memo = (cle, f) => reserve[cle] ??= f();
+// Fond d'une conversation : la soie du thème, à peine plus foncée que la page.
+const fond = (t, nuit) => memo(`f${t}${nuit}`, () => { const { h, c, v } = THEMES[t], z = toileNeuve(585, 1266);
+  if (window.Soie) Soie.peins(z, TOMBES[t].map((p) => pan(p, nuit ? [okl(.3, c * .4, h), okl(.27, c * .45, h), okl(.26, .05, v), okl(.3, c * .3, h)] : [okl(.99, c * .1, h), okl(.94, c * .42, h), okl(.945, .04, v), okl(.99, .03, h + 40)], { ombre: nuit ? .45 : .94 })), { ech: 292 });
+  return z.toDataURL(); });
+// Une personne sans photo a sa propre soie, tirée de son compte : toujours la même, différente des autres.
+const graine = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (n) => { const x = Math.sin(h * .0001 + n * 91.7) * 43758.5; return x - Math.floor(x); }; };
+const soieDe = (k, teinte, taille = 200) => memo(`s${k}${taille}`, () => { const g = graine(k), h = teinte ?? g(1) * 360, z = toileNeuve(taille, taille), c = z.getContext("2d"), a = g(2) * 6.28;
+  c.fillStyle = okl(.42, .1, h); c.fillRect(0, 0, taille, taille);
+  if (window.Soie) Soie.peins(z, [[-.62, .1], [.05, 0], [.7, -.1]].map(([d], i) => ({ ligne: (u) => { const x = -1.7 + 3.4 * u, y = d + .22 * Math.sin(u * 5 + g(3 + i) * 6); return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), i * .1]; }, larg: () => .52, tors: (u) => .9 * Math.sin(u * 5 + g(7 + i) * 6), galbe: .34, fils: 40, ombre: .5, pal: [okl(.72, .11, h), okl(.55, .13, h + 14), okl(.5, .14, h + 45), okl(.7, .12, h + 75)] })), { ech: taille / 2, garde: true });
+  return z.toDataURL("image/webp", .92); });

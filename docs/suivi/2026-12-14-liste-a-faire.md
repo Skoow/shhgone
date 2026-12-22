@@ -599,6 +599,9 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       Braise), jamais celle de la bulle ;
     - QR code dans « Mon profil », ouvert depuis Contacts et Réglages, plus dans la page Contacts ;
     - ouverture : le nom de l'app se défait en points et devient le S. Sans verrou, l'app s'ouvre juste après.
+    - deuxième retour (« un peu cheap », « ressemble trop aux autres », logo à retravailler) : charte « la soie », un
+      ruban unique pour l'ouverture, les en-têtes, les fonds, les appels, les vocaux et l'effacement ; nouveau S, à
+      valider avant de remplacer le logo actuel du site et des icônes ; demandes de contact sur une seule ligne.
   - Deux noms : conception de la messagerie §6. À coder avec l'écran du profil.
   - Bouton « + » fixe en bas à droite, au-dessus des onglets ; temps restant d'un message : un trait en bas, sur sa
     longueur (pas de rond) ; réactions intégrées au bord du message ; pas de bouton « Inviter » dans « Nouveau ».
