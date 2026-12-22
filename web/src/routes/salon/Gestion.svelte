@@ -26,7 +26,7 @@
     void vue.rev;
     regle = S.regleCourante();
   });
-  let places = $state(vue.places);
+  let places = $derived(vue.places);
   let duree = $state<Duree>(24);
   let messagePlaces = $state("");
   let messageRenouveler = $state("");

@@ -261,7 +261,6 @@ func (m *Manager) appliquerReglages(s *salon, places int, exp int64, neuve *Conv
 		ancienne = m.renouvelerLocked(s, neuve)
 		s.expires = time.Unix(exp, 0)
 	}
-	s.regle = true
 	s.diffuserLocked(s.enrReglagesLocked(now), genreReglages, nil)
 	return s.depart, ancienne, nil
 }

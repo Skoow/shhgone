@@ -143,12 +143,12 @@ func TestRenouvelerEfface(t *testing.T) {
 		}
 		b.lu(t, a, inst) // trame d'avant : ignorée sans erreur
 		synctest.Wait()
-		if r := reglagesRecus(t, lg); len(r) != 1 || r[0] != (enr10{d, d, uint32(exp - now), 4}) {
+		if r := reglagesRecus(t, lg); len(r) != 2 || r[1] != (enr10{d, d, uint32(exp - now), 4}) {
 			t.Fatalf("0x10 en direct : %+v", r)
 		}
-		// Rattrapage : 0x10 reçu au retour au direct, aucune trame d'avant écrite après le
+		// Rattrapage : second 0x10 (le premier est à l'accueil) reçu au retour au direct, aucune trame d'avant écrite après le
 		// renouvellement (une au plus, celle dont l'écriture était en cours), aucune fermeture.
-		for i := 0; len(reglagesRecus(t, la)) == 0; i++ {
+		for i := 0; len(reglagesRecus(t, la)) < 2; i++ {
 			if i > 1000 {
 				t.Fatal("0x10 jamais reçu en rattrapage")
 			}
@@ -164,7 +164,7 @@ func TestRenouvelerEfface(t *testing.T) {
 		if vieilles > 1 || la.codeFerme() != 0 {
 			t.Fatal("rattrapage : trames d'avant après le renouvellement", vieilles, la.codeFerme())
 		}
-		if r := reglagesRecus(t, la); len(r) != 1 || r[0].depart != d || r[0].places != 4 {
+		if r := reglagesRecus(t, la); len(r) != 2 || r[1].depart != d || r[1].places != 4 {
 			t.Fatalf("0x10 en rattrapage : %+v", r)
 		}
 		// Reconnexion depuis 0 : 0x0D au rang de départ, 0x07, 0x10, rien de rang ≤ départ.
@@ -277,7 +277,7 @@ func TestReglerPlaces(t *testing.T) {
 		b.regler(t, c, ReglagesReq{Places: SalonPlacesMax})
 		synctest.Wait()
 		r := reglagesRecus(t, lg)
-		if len(r) != 2 || r[0].places != 3 || r[1].places != SalonPlacesMax || r[1].depart != 0 || r[1].seq != dernierSeq(s) {
+		if len(r) != 3 || r[1].places != 3 || r[2].places != SalonPlacesMax || r[2].depart != 0 || r[2].seq != dernierSeq(s) {
 			t.Fatalf("0x10 : %+v", r)
 		}
 		if !servie(t, s, vieux) {
@@ -361,7 +361,7 @@ func TestRenouvelerEchec(t *testing.T) {
 			t.Fatal("renouvellement raté rendu réussi")
 		}
 		finRecue(t, "renouvellement raté", lg, RaisonInterrompu)
-		if len(reglagesRecus(t, lg)) != 0 {
+		if len(reglagesRecus(t, lg)) != 1 { // celui de l'accueil
 			t.Fatal("0x10 diffusé malgré l'échec")
 		}
 		b.m.Tick()
@@ -549,7 +549,7 @@ func TestRenouvelerFileDuDirect(t *testing.T) {
 				vieilles++
 			}
 		}
-		if vieilles > 1 || len(reglagesRecus(t, la)) != 1 || la.codeFerme() != 0 {
+		if vieilles > 1 || len(reglagesRecus(t, la)) != 2 || la.codeFerme() != 0 {
 			t.Fatal("file du direct après le renouvellement", vieilles, la.codeFerme())
 		}
 		finir(t, la)

@@ -724,8 +724,8 @@ func TestReconnexionRecoit0x0E(t *testing.T) {
 		lb2 := b.connecter(eb.Jeton, x)
 		synctest.Wait()
 		l := lb2.enrs()
-		if len(l) != 1+3+1 || l[0].ty != 0x0D || l[1].ty != 0x07 || l[3].ty != 0x07 ||
-			!bytes.Equal(lb2.brut(4), EnrEfface(dernierSeq(s), x)) {
+		if len(l) != 1+3+1+1 || l[0].ty != 0x0D || l[1].ty != 0x07 || l[3].ty != 0x07 ||
+			!bytes.Equal(lb2.brut(5), EnrEfface(dernierSeq(s), x)) {
 			t.Fatalf("accueil : %v", l)
 		}
 		finir(t, lb2)

@@ -761,7 +761,7 @@ func (s *salon) decoderChamps(l *lecteurEtat) {
 	}
 	s.depart = l.u64()
 	s.gen.Store(l.u64())
-	s.regle = l.b1()
+	_ = l.b1()  // ancien champ « réglé »
 	_ = l.u64() // ancien « appels jusqu'à » (avant D42-66) : droits d'appel en mémoire seulement
 	if s.depart > s.seq || s.arrivees > math.MaxInt32 {
 		l.err = true

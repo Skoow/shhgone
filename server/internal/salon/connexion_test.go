@@ -350,7 +350,8 @@ func TestJetonRevoque(t *testing.T) {
 	})
 }
 
-// 0x0D au rang depuis effectif, un 0x07 par siège occupé, le rattrapage, puis le direct.
+// 0x0D au rang depuis effectif, un 0x07 par siège occupé, 0x10 (places et échéance, même jamais
+// changées), le rattrapage, puis le direct.
 func TestSequenceAccueil(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
@@ -370,7 +371,7 @@ func TestSequenceAccueil(t *testing.T) {
 		synctest.Wait()
 
 		l := la.enrs()
-		if len(l) != 1+3+4+1 {
+		if len(l) != 1+3+1+4+1 {
 			t.Fatalf("%d enregistrements", len(l))
 		}
 		liste := EnrListe(ea.Seq, 0, []Annonce{{0, e0.Nonce, 0}, {1, ea.Nonce, 0}})
@@ -385,13 +386,16 @@ func TestSequenceAccueil(t *testing.T) {
 				t.Fatalf("0x07 n°%d : %x", i, la.brut(1+i))
 			}
 		}
+		if got := reglagesRecus(t, la); l[4].ty != 0x10 || len(got) != 1 || got[0].places != 4 || got[0].secondes == 0 {
+			t.Fatalf("0x10 à l'accueil : %+v", got)
+		}
 		want := []struct {
 			ty  byte
 			seq uint64
 		}{{0x01, 3}, {0x02, 4}, {0x01, 6}, {0x01, 7}, {0x01, 8}}
 		for i, w := range want {
-			if e := l[4+i]; e.ty != w.ty || e.seq != w.seq {
-				t.Fatalf("n°%d : %x %d, attendu %x %d", 4+i, e.ty, e.seq, w.ty, w.seq)
+			if e := l[5+i]; e.ty != w.ty || e.seq != w.seq {
+				t.Fatalf("n°%d : %x %d, attendu %x %d", 5+i, e.ty, e.seq, w.ty, w.seq)
 			}
 		}
 		finir(t, la, lb)
@@ -589,7 +593,7 @@ func TestReprise(t *testing.T) {
 		if !bytes.Equal(la.brut(0), EnrListe(ev.seq, 0, []Annonce{{0, e0.Nonce, 0}, {1, nonce, 0}, {2, eb.Nonce, 0}})) {
 			t.Fatalf("0x0D : %x", la.brut(0))
 		}
-		if len(l) != 4 {
+		if len(l) != 5 {
 			t.Fatalf("rattrapage après une reprise : %d enregistrements", len(l))
 		}
 		if _, err := b.m.Membre(ea.Jeton[:]); err != nil {

@@ -558,7 +558,7 @@ func (s *salon) encoderChampsLocked(b []byte) []byte {
 	}
 	b = binary.BigEndian.AppendUint64(b, s.depart)
 	b = binary.BigEndian.AppendUint64(b, s.gen.Load())
-	b = append(b, bit(s.regle))
+	b = append(b, 1) // ancien champ « réglé », relu et ignoré
 	// Ancien champ « appels jusqu'à » (salon entier, avant D42-66) : toujours 0, relu et ignoré.
 	return binary.BigEndian.AppendUint64(b, 0)
 }

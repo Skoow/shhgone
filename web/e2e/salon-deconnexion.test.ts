@@ -97,6 +97,9 @@ it("invité puis créateur déconnectés et revenus, deux fois : messages dans l
     await lu(a, `réponse de l'invité ${tour}`);
   }
   for (const m of [a, b]) {
+    // Appareil revenu sans état : le nombre de places vient de l'accueil du serveur.
+    expect(m.evs.find((e) => e.k === "reglages")).toMatchObject({ places: 4, depart: 0 });
+    expect(m.evs.some((e) => e.k === "renouvellement")).toBe(false);
     expect(m.c.membres()).toEqual([0, 1]);
     expect(m.c.siege).toBe(m === a ? 0 : 1);
   }

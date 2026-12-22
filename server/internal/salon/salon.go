@@ -164,11 +164,9 @@ type salon struct {
 	// Réglages (reglages.go) : depart, rang de départ du dernier renouvellement (0 : aucun ;
 	// rien de rang ≤ depart n'est plus servi) ; gen, nombre de renouvellements, écrit sous mu et
 	// lu aussi sans verrou par l'écrivain d'une connexion (trame d'un lot préparé avant un
-	// renouvellement jamais écrite après lui) ; regle : places ou durée changées au moins une
-	// fois (l'accueil porte alors un 0x10).
+	// renouvellement jamais écrite après lui).
 	depart uint64
 	gen    atomic.Uint64
-	regle  bool
 	// appelsPayes : droit d'appel payant par siège (appels.go), clé : empreinte du jeton de
 	// membre, valeur : fin du droit. appelLibre : début de la dernière fenêtre d'appel gratuit
 	// (zéro : aucune). En mémoire seulement : perdus avec l'état du salon (fin, redémarrage).

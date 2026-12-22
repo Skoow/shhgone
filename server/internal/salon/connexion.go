@@ -332,9 +332,7 @@ func (m *Manager) inscrire(ctx context.Context, mb Membre, a Accueil, l Lien) (*
 		crochetAccueil()
 	}
 	accueil := append([][]byte{EnrListe(point, 0, s.listeLocked(point, mb.siege))}, s.presencesLocked(mb.siege)...)
-	if s.regle {
-		accueil = append(accueil, s.enrReglagesLocked(now)) // places ou durée changées : 0x10
-	}
+	accueil = append(accueil, s.enrReglagesLocked(now)) // places et échéance : un appareil revenu ne les connaît pas (0x10)
 	// Messages effacés à VieMessageMax sans que ce siège les ait lus, depuis son dernier accueil
 	// (décision du propriétaire du 6 décembre) : un nombre, remis à zéro (0x11).
 	s.expirerLocked(now.UnixMilli())
