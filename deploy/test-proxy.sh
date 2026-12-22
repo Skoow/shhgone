@@ -274,15 +274,22 @@ check "via Caddy : en-têtes de 22 000 octets → coupée, 431 ou 502 (reçu $gr
 	*) exit 1 ;;
 	esac"
 
-# Limite de débit (600 requêtes par minute et par adresse depuis le 7 décembre, fenêtre fixe) :
-# 1 300 requêtes d'un même client, 20 à la fois, qui change X-Shh-Client-IP à chaque fois ; sur
-# deux fenêtres au plus, l'une en reçoit plus de 600. Si l'en-tête du client passait, aucune ne
-# serait refusée.
-seq 1 1300 | xargs -P 20 -I{} curl -sS --noproxy '*' --max-time 20 --cacert "$ca" --interface "$client2" \
-	--resolve "$name:$p_https:127.0.0.1" -H "X-Shh-Client-IP: 2001:db8::{}" -o /dev/null -w '%{http_code}\n' \
-	"$A/api/shares/meta" >"$cli/codes-debit" || true
+# Limite de débit (6 000 requêtes par minute pour une adresse IPv4, D42-120, fenêtre fixe) :
+# 12 200 requêtes d'un même client, 20 connexions à la fois, qui change X-Shh-Client-IP à chaque
+# fois ; sur deux fenêtres au plus, l'une en reçoit plus de 6 000. Si l'en-tête du client passait,
+# aucune ne serait refusée.
+for k in $(seq 1 20); do
+	awk -v k="$k" -v u="$A/api/shares/meta" -v ca="$ca" -v ip="$client2" -v r="$name:$p_https:127.0.0.1" 'BEGIN {
+		for (i = 1; i <= 610; i++) {
+			if (i > 1) print "next"
+			printf "url = \"%s\"\ncacert = \"%s\"\ninterface = \"%s\"\nresolve = \"%s\"\nnoproxy = \"*\"\nmax-time = 20\n", u, ca, ip, r
+			printf "header = \"X-Shh-Client-IP: 2001:db8:%x:%x::1\"\noutput = \"/dev/null\"\nwrite-out = \"%%{http_code}\\n\"\n", k, i
+		}
+	}' >"$cli/debit-$k"
+done
+seq 1 20 | xargs -P 20 -I{} curl -sS -K "$cli/debit-{}" >"$cli/codes-debit" || true
 limited=$(grep -c '^429$' "$cli/codes-debit" || true)
-check "limite de débit : 1 300 requêtes avec 1 300 X-Shh-Client-IP différents → des 429 ($limited reçus)" test "$limited" -ge 1
+check "limite de débit : 12 200 requêtes avec 12 200 X-Shh-Client-IP différents → des 429 ($limited reçus)" test "$limited" -ge 1
 
 # --- 4. En-têtes de réponse et octets ---------------------------------------------------------
 asset=$(cd "$static" && find assets -name '*.js' | sort | sed -n 1p)
