@@ -4,74 +4,98 @@ const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path p
 const logoImage = (trait, point) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="none" stroke="${trait}" stroke-width="15" stroke-linecap="round" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500" fill="${point}"/></svg>`);
 
 const { OUVERTURES, OUVRE, ouverture, leve } = (() => {
-const b01 = (v) => Math.min(1, Math.max(0, v)), pas = (q, a, b) => { const k = b01((q - a) / (b - a)); return k * k * (3 - 2 * k); }, vers = (a, b, k) => a + (b - a) * k, alea = (i) => { const v = Math.sin(i * 91.7 + 3.1) * 43758.5453; return v - Math.floor(v); };
-const GRAND = 1.08, ARGENT = "#C6D0EC";
-// Le nom, dessiné sur mesure : chaque lettre a le trait rond du logo. [tracé, place, largeur]
-const LETTRES = [["M0 17V78M0 58a20 20 0 0 1 40 0V78", 78], ["M0 17V78M0 58a20 20 0 0 1 40 0V78", 144], ["M40 58a20 20 0 1 0-40 0a20 20 0 1 0 40 0M40 38V83a18 18 0 0 1-18 18H9", 208], ["M40 58a20 20 0 1 0-40 0a20 20 0 1 0 40 0", 272], ["M0 38V78M0 58a20 20 0 0 1 40 0V78", 338], ["M0 58H40a20 20 0 1 0-6.500 14.800", 402]].map(([d, x]) => ({ p: new Path2D(d), x, m: x + 20 }));
-const S = new Path2D(TRACE), NOM = { l: 444, y: 56 };
-// Les signes chiffrés, dans le même trait rond.
-const SIGNES = ["M-1 0H1M0-1V1", "M-.8-.8L.8 .8M.8-.8L-.8 .8", "M.9 0a.9 .9 0 1 0-1.800 0a.9 .9 0 1 0 1.800 0", "M0-.9L.95 .75H-.95Z", "M-.8-.8H.8V.8H-.8Z", "M-.9-.45H.9M-.9 .45H.9", "M-.6 .9L.6-.9", "M-.9 .4a.9 .9 0 0 1 1.800 0", "M-.6-.8L.5 0L-.6 .8", "M-.9 0H-.88M0 0H.02M.9 0H.92"].map((d) => new Path2D(d));
-const signe = (c, n, x, y, r, e, tour = 0) => { c.save(); c.translate(x, y); c.rotate(tour); c.scale(r, r); c.lineWidth = e / r; c.stroke(SIGNES[Math.floor(n) % SIGNES.length]); c.restore(); };
+// Le nom, dessiné sur mesure : chaque lettre a le trait rond du logo. [tracé, place]
+const NOM = [[TRACE, -23.5], ["M0 17V78M0 58a20 20 0 0 1 40 0V78", 78], ["M0 17V78M0 58a20 20 0 0 1 40 0V78", 144], ["M40 58a20 20 0 1 0-40 0a20 20 0 1 0 40 0M40 38V83a18 18 0 0 1-18 18H9", 208], ["M40 58a20 20 0 1 0-40 0a20 20 0 1 0 40 0", 272], ["M0 38V78M0 58a20 20 0 0 1 40 0V78", 338], ["M0 58H40a20 20 0 1 0-6.500 14.800", 402]];
+const PORTEE = 40, BORD = 44;
+// Carte des distances au trait : la distance de chaque point au tracé le plus proche, une fois pour toutes.
+function carte(traces, l, h) {
+  const L = l + 2 * BORD, H = h + 2 * BORD, m = new Float32Array(L * H).fill(PORTEE), svg = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const segment = (ax, ay, bx, by) => {
+    const dx = bx - ax, dy = by - ay, n = dx * dx + dy * dy || 1;
+    for (let y = Math.max(0, Math.floor(Math.min(ay, by) - PORTEE)); y < Math.min(H, Math.max(ay, by) + PORTEE); y++) for (let x = Math.max(0, Math.floor(Math.min(ax, bx) - PORTEE)); x < Math.min(L, Math.max(ax, bx) + PORTEE); x++) {
+      const k = Math.min(1, Math.max(0, ((x + .5 - ax) * dx + (y + .5 - ay) * dy) / n)), d = Math.hypot(x + .5 - ax - k * dx, y + .5 - ay - k * dy); if (d < m[y * L + x]) m[y * L + x] = d;
+    }
+  };
+  for (const [d, x0] of traces) for (const t of d.match(/M[^M]+/g)) {
+    svg.setAttribute("d", t); const n = svg.getTotalLength(), pas = Math.max(1, Math.ceil(n / 3)); let a = svg.getPointAtLength(0);
+    for (let i = 1; i <= pas; i++) { const b = svg.getPointAtLength(n * i / pas); segment(a.x + x0 + BORD, a.y + BORD, b.x + x0 + BORD, b.y + BORD); a = b; }
+  }
+  return { m, L, H };
+}
+const VS = `#version 300 es
+in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
+// p : le point en pixels depuis le centre du logo ; q : l'instant, de 0 à 1 .
+const FS = `#version 300 es
+precision highp float;uniform sampler2D nom,sig;uniform vec2 ecran;uniform float q,t,e,dpr;uniform int mode;out vec4 sortie;
+const float G=1.08;const vec3 NUIT=vec3(.043,.059,.130),ENCRE=vec3(.955,.965,1.);
+float pas(float a,float b){return smoothstep(a,b,q);}
+float dNom(vec2 p){vec2 u=(p/e+vec2(222.,56.)+${BORD}.)/vec2(textureSize(nom,0));return any(greaterThan(abs(u-.5),vec2(.5)))?${PORTEE}.:texture(nom,u).r;}
+float dSig(vec2 p){vec2 u=(p/G+50.+${BORD}.)/vec2(textureSize(sig,0));return any(greaterThan(abs(u-.5),vec2(.5)))?${PORTEE}.:texture(sig,u).r;}
+float h1(vec2 x){return fract(sin(dot(x,vec2(127.1,311.7)))*43758.5453);}
+float bruit(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
+// Une matière souple, ton sur ton : de grands plis qui glissent vers la droite.
+float plis(vec2 p){vec2 u=p/ecran.x;u.x-=t*.05;float w=u.y*1.5+.35*sin(u.x*3.1+u.y*1.3)+.18*sin(u.x*5.3-u.y*4.+1.);return .5+.5*sin(w*5.2);}
+vec3 matiere(vec2 p){float f=plis(p),g=(plis(p+vec2(2.,-3.))-f)*22.;return mix(NUIT*.8,vec3(.130,.155,.270),clamp(f*.75+g*.35+.12,0.,1.))+(h1(floor(p*dpr))-.5)*.012;}
+vec3 nomSur(vec2 p,vec3 f,float front){float d=dNom(p),px=1./e,k=1.-smoothstep(5.5-px,5.5+px*.6,d);return mix(f,ENCRE,k*smoothstep(-10.,34.,p.x-front));}
+// Verre
+vec3 verre(vec2 p){
+ float L=ecran.x,x0=mix(-L*.5-80.,0.,1.-pow(1.-clamp((q-.14)/.62,0.,1.),2.6)),front=mix(-L*.5-70.,L*.5+60.,smoothstep(.16,.74,q));vec2 s=p-vec2(x0,0.);
+ vec3 f=nomSur(p,matiere(p),front);float R=9.6,d=dSig(s);
+ float om=dSig(s-vec2(5.,11.));f*=1.-.5*(1.-smoothstep(0.,26.,om));f+=(1.-smoothstep(0.,10.,dSig(s-vec2(8.,17.))))*.05;
+ float px=1./dpr;float al=1.-smoothstep(R-px*.8,R+px*.5,d);if(al<=0.)return f;
+ vec2 g=vec2(dSig(s+vec2(1.2,0.))-dSig(s-vec2(1.2,0.)),dSig(s+vec2(0.,1.2))-dSig(s-vec2(0.,1.2)));float r=clamp(d/R,0.,1.);g=length(g)>.001?normalize(g):vec2(0.);
+ float z=sqrt(max(0.,1.-r*r));vec3 n=normalize(vec3(g*r,z+.12));vec2 dev=-n.xy*(10.+16.*r*r);vec3 c=nomSur(p+dev,matiere(p+dev*2.4),front+dev.x);
+ c=mix(c,vec3(1.),.10);float bord=pow(r,5.);vec3 l1=normalize(vec3(-.55,-.75,.55)),l2=normalize(vec3(.6,.8,.35));
+ c+=pow(max(0.,dot(n,l1)),22.)*1.1+pow(max(0.,dot(n,l2)),12.)*.45;c=mix(c,vec3(.80,.86,1.),bord*.5*(.55+.45*dot(n.xy,vec2(.6,.8))));
+ c=mix(c,ENCRE*(.90+.10*z)-.10*pow(r,4.),smoothstep(-14.,14.,mix(-60.,60.,pas(.74,.97))-s.x));return mix(f,c,al);}
+// Silence
+float intact(vec2 p,float X){return smoothstep(50.,110.,p.x-X);}
+float plein(vec2 p){return smoothstep(-14.,14.,mix(-60.,60.,pas(.76,.98))-p.x);}
+float relief(vec2 p,float X,float S){float a=(1.-smoothstep(3.,8.5,dNom(p)))*smoothstep(-20.,30.,p.x-X)*(1.-intact(p,X)),b=(1.-smoothstep(4.5,10.,dSig(p)))*smoothstep(-30.,30.,S-p.x)*(1.-plein(p));return max(a,b);}
+float onde(vec2 o,float X,float S){float env=exp(-pow((o.x-X)/74.,2.))*exp(-pow(o.y/(ecran.y*.27),2.));return env*66.*pow(bruit(vec2(o.x*.075-t*9.,o.y*.35)),1.6)*(.6+.4*sin(o.x*.05+o.y*.021+t))+relief(o,X,S)*2.8+.9*sin(o.x*.022+o.y*.05-t*2.);}
+vec3 silence(vec2 p){
+ float L=ecran.x,X=mix(-L*.5-150.,L*.5+170.,smoothstep(.10,.66,q)),S=mix(-75.,85.,pas(.44,.78)),E=4.;vec3 f=NUIT*(1.15-.5*length(p/ecran));
+ float bas=ceil(p.y/E);
+ for(int j=int((66.*exp(-pow((p.x-X)/74.,2.))+4.)/E)+2;j>=0;j--){float y=(bas+float(j)-1.)*E,h=onde(vec2(p.x,y),X,S),c=y-h;if(p.y<c-14.)continue;
+  float r=relief(vec2(p.x,y),X,S),pente=(onde(vec2(p.x+.5,y),X,S)-h)*2.,l=mix(.5,1.3,r),k=1.-smoothstep(l-.5,l+.5,abs(p.y-c)/sqrt(1.+pente*pente));
+  if(k>.02){f=mix(f,ENCRE,k*mix(.10+.12*smoothstep(ecran.y*.5,0.,abs(y)),1.,max(r,smoothstep(3.,26.,h))));break;}
+  if(p.y>c)break;}
+ return mix(f,ENCRE,max((1.-smoothstep(7.5,8.1,dSig(p)))*plein(p),(1.-smoothstep(5.,6.,dNom(p)))*intact(p,X)));}
+void main(){vec2 p=vec2(gl_FragCoord.x,ecran.y*dpr-gl_FragCoord.y)/dpr-ecran*vec2(.5,.46);vec3 c=mode==0?silence(p):verre(p);sortie=vec4(c,1.);}`;
 
-// Le décor : une nuit, deux rubans de soie, des signes à peine visibles. Peint une fois par taille d'écran.
-const nuits = {};
-function nuitDe(l, h) {
-  return nuits[l + "x" + h] ??= (() => {
-    const z = (x = 1) => { const t = document.createElement("canvas"); t.width = l * x; t.height = h * x; return t; }, fond = z(), soie = z(1.5), c = fond.getContext("2d"), g = c.createLinearGradient(0, 0, l * .3, h); [[0, "#1D2766"], [.45, "#101A47"], [1, "#070B22"]].forEach(([o, k]) => g.addColorStop(o, k)); c.fillStyle = g; c.fillRect(0, 0, l, h);
-    for (const [x, y, r, k] of [[.86, .16, .75, "#5A6A9A40"], [.1, .86, .8, "#46578A38"]]) { const s = c.createRadialGradient(l * x, h * y, 0, l * x, h * y, l * r); s.addColorStop(0, k); s.addColorStop(1, k.slice(0, 7) + "00"); c.fillStyle = s; c.fillRect(0, 0, l, h); }
-    const H = h / l; if (window.Soie) Soie.peins(soie, [{ ligne: (u) => [-1.5 + 3 * u, -H * .62 + H * .75 * u + .3 * Math.sin(u * 5.2), .2 * Math.sin(u * 6)], larg: (u) => .3 + .16 * Math.sin(u * 3.1), tors: (u) => 1.2 * Math.sin(u * 5 + .6), galbe: .32, fils: 38, ombre: .24, pal: ["#2A3768", "#8C9CCB", "#EDF2FF", "#6A7CB2"] }, { ligne: (u) => [-1.5 + 3 * u, H * .1 + H * .62 * u - .26 * Math.sin(u * 4.6 + 1), -.3], larg: () => .26, tors: (u) => 1.1 * Math.sin(u * 4.4 + 2), galbe: .3, fils: 34, ombre: .26, pal: ["#5D6C9C", "#2B3764", "#A9B5D8", "#3C4977"] }], { ech: l * 1.5 / 2 });
-    const signes = []; for (let y = 16, r = 0; y < h; y += 27, r++) for (let x = r % 2 ? 24 : 10; x < l; x += 28) { const n = signes.length; signes.push([x + 5 * alea(n), y + 5 * alea(n + 400), n]); } return { fond, soie, signes, lampe: z() };
-  })();
+// Un seul dessinateur pour toutes les ouvertures à l'écran.
+let moteur;
+function prepare() {
+  const toile = document.createElement("canvas"), gl = toile.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true }); if (!gl) return null;
+  const pr = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(pr, x); }
+  gl.linkProgram(pr); gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, "a"); gl.vertexAttribPointer(gl.getAttribLocation(pr, "a"), 2, gl.FLOAT, false, 0, 0);
+  const U = (n) => gl.getUniformLocation(pr, n), u = Object.fromEntries(["ecran", "q", "t", "e", "dpr", "mode"].map((n) => [n, U(n)]));
+  [["nom", carte(NOM, 444, 112)], ["sig", carte([[TRACE, 0], ["M23.5 78h.01", 0]], 100, 100)]].forEach(([n, c], i) => {
+    gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, c.L, c.H, 0, gl.RED, gl.FLOAT, c.m);
+    for (const [k, v] of [["MIN_FILTER", "LINEAR"], ["MAG_FILTER", "LINEAR"], ["WRAP_S", "CLAMP_TO_EDGE"], ["WRAP_T", "CLAMP_TO_EDGE"]]) gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_" + k], gl[v]); gl.uniform1i(U(n), i);
+  });
+  return (cv, mode, q, t) => {
+    const l = cv.offsetWidth, h = cv.offsetHeight, d = Math.min(2, devicePixelRatio || 1), W = Math.round(l * d), H = Math.round(h * d); if (!W || !H) return; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } if (toile.width !== W || toile.height !== H) { toile.width = W; toile.height = H; }
+    gl.viewport(0, 0, W, H); gl.uniform2f(u.ecran, l, h); gl.uniform1f(u.q, q); gl.uniform1f(u.t, t); gl.uniform1f(u.e, Math.min(l * .72, 340) / 444); gl.uniform1f(u.dpr, d); gl.uniform1i(u.mode, mode); gl.drawArrays(gl.TRIANGLES, 0, 3); cv.getContext("2d").drawImage(toile, 0, 0);
+  };
 }
-// La lumière : là où elle passe, la soie s'éclaire. lampes : [x, y, rayon, force]. signes : la même chose pour les signes, ou rien s'il n'y en a pas.
-function decor(c, l, h, t, lampes, signes) {
-  const n = nuitDe(l, h), dx = Math.sin(t * .9) * 7, dy = t * 9; c.globalAlpha = 1; c.drawImage(n.fond, 0, 0); c.globalAlpha = .3; c.drawImage(n.soie, -14 + dx, -14 - dy, l + 28, h + 60);
-  const L = n.lampe, x = L.getContext("2d"); x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, l, h); x.globalAlpha = 1; for (const [X, Y, R, f] of lampes) { if (f <= 0) continue; const g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, `rgba(255,255,255,${f})`); g.addColorStop(.45, `rgba(255,255,255,${f * .5})`); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(X - R, Y - R, 2 * R, 2 * R); }
-  x.globalCompositeOperation = "source-in"; x.drawImage(n.soie, -14 + dx, -14 - dy, l + 28, h + 60); c.globalAlpha = .95; c.drawImage(L, 0, 0);
-  if (!signes) { c.globalAlpha = 1; return; } c.lineCap = c.lineJoin = "round"; c.strokeStyle = "#C6D0EC"; for (const [a, b, i] of n.signes) { let f = 0; for (const [X, Y, R, F] of signes) f = Math.max(f, F * (1 - Math.hypot(a - X, b - Y) / R)); const v = alea(i + 90); c.globalAlpha = (.05 + .05 * v + .5 * Math.max(0, f) * (.35 + .65 * v)); signe(c, alea(i) * 10 + (f > .05 ? Math.floor(t * 7 + v * 9) : 0), a, b, 3.4, 1.15); } c.globalAlpha = 1;
-}
-// Un trait lumineux : un halo doux, puis le trait.
-function trait(c, p, e, a, teinte = "#fff") { if (a <= 0) return; c.lineCap = c.lineJoin = "round"; c.strokeStyle = "#AEBBE6"; for (const [d, o] of [[17, .05], [9, .08]]) { c.globalAlpha = a * o; c.lineWidth = e + d; c.stroke(p); } c.globalAlpha = a; c.strokeStyle = teinte; c.lineWidth = e; c.stroke(p); c.globalAlpha = 1; }
-const point = (c, x, y, r, a = 1, teinte = ARGENT) => { if (r <= 0 || a <= 0) return; c.fillStyle = teinte; c.globalAlpha = a * .16; c.beginPath(); c.arc(x, y, r * 2.3, 0, 7); c.fill(); c.globalAlpha = a; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.globalAlpha = 1; };
-// Le S, du nom (k = 0) au logo (k = 1), en pixels. m : les mesures de l'écran.
-const mesure = (l, h) => { const e = Math.min(l * .68, 320) / NOM.l; return { l, h, e, cx: l / 2, cy: h * .46, X: (x) => l / 2 + (x - NOM.l / 2) * e, Y: (y) => h * .46 + (y - NOM.y) * e }; };
-function leS(c, m, k, a = 1) { const s = vers(m.e, GRAND, k), e = vers(11, 15, k); c.save(); c.translate(vers(m.X(26.5), m.cx, k), vers(m.Y(50), m.cy, k)); c.scale(s, s); c.translate(-50, -50); trait(c, S, e, a, encre(c, 20, 80)); c.restore(); }
-const encre = (c, a, b) => { const g = c.createLinearGradient(0, a, 0, b); g.addColorStop(0, "#FFFFFF"); g.addColorStop(1, "#C9D3EC"); return g; };
-const lettre = (c, m, i, a) => { const o = LETTRES[i]; c.save(); c.translate(m.X(o.x), m.Y(0)); c.scale(m.e, m.e); trait(c, o.p, 11, a, encre(c, 20, 100)); c.restore(); };
-const code = (c, m, i, q, a, r = 17, x = m.X(LETTRES[i].m), y = m.Y(58), tour = 0) => { if (a <= 0) return; c.strokeStyle = ARGENT; c.lineCap = c.lineJoin = "round"; for (const [d, o] of [[6, .12], [0, 1]]) { c.globalAlpha = a * o; signe(c, alea(i * 7) * 10 + Math.floor(q * 17 + i * .6), x, y, r * m.e, 9 * m.e + d, tour); } c.globalAlpha = 1; };
-// Le point du logo entre par la gauche et roule jusqu'à sa place.
-const POINT = (m, k = 1) => [vers(-24, m.cx - 26.5 * GRAND, 1 - (1 - k) ** 3), m.cy + 28 * GRAND], halo = (c, x, y, k) => { if (k <= 0 || k >= 1) return; c.strokeStyle = ARGENT; c.globalAlpha = .5 * (1 - k); c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, 8 + 74 * k ** .6, 0, 7); c.stroke(); c.globalAlpha = 1; };
-// Le faisceau d'un projecteur, depuis le haut de l'écran, avec sa poussière.
-function faisceau(c, m, X, R, f, t) {
-  if (f <= 0) return; const sx = m.l * .5 + (m.l * .5 - X) * .5, sy = -40, Y = m.cy, g = c.createLinearGradient(sx, sy, X, Y + R); g.addColorStop(0, `rgba(190,205,255,${.3 * f})`); g.addColorStop(.75, `rgba(150,170,255,${.12 * f})`); g.addColorStop(1, "rgba(150,170,255,0)"); c.fillStyle = g;
-  for (const w of [1, .78, .55]) { c.globalAlpha = .5; c.beginPath(); c.moveTo(sx - 5 * w, sy); c.lineTo(X - R * w, Y); c.ellipse(X, Y, R * w, R * .62 * w, 0, Math.PI, 0, true); c.lineTo(sx + 5 * w, sy); c.fill(); }
-  c.fillStyle = "#fff"; for (let i = 0; i < 46; i++) { const k = (alea(i) + t * .05 * (1 + alea(i + 9))) % 1, w = (alea(i + 50) - .5) * 1.7 * R * k; c.globalAlpha = f * .6 * alea(i + 70) * Math.sin(Math.PI * k); c.beginPath(); c.arc(vers(sx, X, k) + w + Math.sin(t * 2 + i) * 3, vers(sy, Y, k), .5 + 1.1 * alea(i + 30), 0, 7); c.fill(); } c.globalAlpha = 1;
-}
-const nomEntier = (c, m, a = 1) => { leS(c, m, 0, a); LETTRES.forEach((_, i) => lettre(c, m, i, a)); };
-
-// Deux ouvertures, de gauche à droite. Chacune dessine l'instant q, de 0 (le nom) à 1 (le logo) ; t : le temps en secondes.
-const arrive = (c, m, q, a, b) => { const k = b01((q - a) / (b - a)); if (k > 0) point(c, ...POINT(m, k), 7.5 * GRAND); halo(c, ...POINT(m), (q - b) / (1 - b)); };
+// [nom, description, durée en millisecondes], de gauche à droite, du nom (0) au logo (1).
 const OUVERTURES = [
-  ["Projecteur", "Un faisceau traverse le nom et réveille la soie. Derrière lui, il ne reste que le S.", 2000, (c, q, m, t) => {
-    const n = 1 - .88 * pas(q, 0, .1), X = vers(-90, m.l + 130, b01((q - .06) / .5)), f = pas(q, .05, .12) * (1 - pas(q, .52, .6)), g = pas(q, .5, .8), R = 60; decor(c, m.l, m.h, t, [[X, m.cy, 200, f], [m.cx, m.cy, 260, .55 * pas(q, .5, .8)]]); faisceau(c, m, X, R, f, t);
-    LETTRES.forEach((o, i) => { const d = X - m.X(o.m); lettre(c, m, i, Math.max(n * (d < 0), f * b01(1.6 - Math.abs(d) / (R * .7)))); }); leS(c, m, g, Math.max(n, b01((X - m.X(26) + 30) / 40))); arrive(c, m, q, .72, .92); }],
-  ["Chiffré", "Les lettres se changent en signes, l'une après l'autre. Le S avance et les emporte.", 1900, (c, q, m, t) => {
-    const W = vers(-60, m.l + 120, b01((q - .04) / .44)), g = pas(q, .44, .78), V = vers(m.X(0), m.l + 130, b01((q - .44) / .34)); decor(c, m.l, m.h, t, [[m.cx, m.cy, 260, .45]], [[W, m.cy, 170, .9 * pas(q, .04, .1) * (1 - pas(q, .4, .48))]]);
-    LETTRES.forEach((o, i) => { const x = m.X(o.m), a = b01((W - x + 14) / 28), v = b01((V - x) / 110); lettre(c, m, i, 1 - a); for (let j = 3; j >= 0; j--) { const u = Math.max(0, v - j * .06); if (!j || v) code(c, m, i, q, a * (1 - v) * (j ? .16 : 1), 17 * (1 - .4 * u), x + 90 * u * u, m.Y(58), u * 3); } }); leS(c, m, g); arrive(c, m, q, .7, .9); }],
+  ["Silence", "Un bruit traverse l'écran et emporte le nom. Puis tout se calme, et il reste le S.", 2000],
+  ["Verre", "Le S en verre glisse sur le nom, le déforme comme une loupe, puis s'illumine.", 1900],
 ];
 // Celle de l'app, en attendant le choix.
 const OUVRE = 0;
-const taille = (cv) => { const l = cv.offsetWidth, h = cv.offsetHeight, c = cv.getContext("2d"); if (cv.width !== l * 2 || cv.height !== h * 2) { cv.width = l * 2; cv.height = h * 2; } c.setTransform(2, 0, 0, 2, 0, 0); c.globalAlpha = 1; c.clearRect(0, 0, l, h); return [c, l, h]; };
 
-// Pose l'ouverture dans o. mode : une des deux, ou rien pour le nom seul. lent : ralenti. Rend la durée en millisecondes.
-function ouverture(o, mode, lent = 1) {
+// Pose l'ouverture dans o. joue : faux pour le nom seul ; lent : ralenti. Rend la durée en millisecondes.
+function ouverture(o, mode, { lent = 1, joue = true } = {}) {
   let cv = o.querySelector("canvas.marque"); if (!cv) { cv = document.createElement("canvas"); cv.className = "marque"; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Shhgone"); o.prepend(cv); }
-  const a = mode == null ? null : OUVERTURES[mode], essai = o.dataset.essai = Math.random(), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; o.classList.remove("prete");
-  const image = (q) => { const [c, l, h] = taille(cv), m = mesure(l, h); if (!a) { decor(c, l, h, 0, [[m.cx, m.cy, 260, .5]]); return nomEntier(c, m); } a[3](c, q, m, q * a[2] / 1000); }; o.image = image;
-  if (!a || calme) { image(1); o.classList.add("prete"); return 0; } image(0);
-  const t0 = performance.now() + 120, im = (t) => { if (o.dataset.essai != essai || !o.isConnected) return; const q = b01((t - t0) / a[2] / lent); image(q); if (q > .4) o.classList.add("prete"); if (q < 1) requestAnimationFrame(im); }; requestAnimationFrame(im); return a[2] * lent + 120;
+  const ms = OUVERTURES[mode][2], essai = o.dataset.essai = Math.random(), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; o.classList.remove("prete");
+  moteur ??= prepare(); const image = o.image = (q) => moteur?.(cv, mode, q, q * ms / 1000);
+  if (!joue || calme) { image(joue ? 1 : 0); o.classList.add("prete"); return 0; } image(0);
+  const t0 = performance.now() + 260, im = (t) => { if (o.dataset.essai != essai || !o.isConnected) return; const q = Math.min(1, Math.max(0, (t - t0) / ms / lent)); image(q); if (q > .4) o.classList.add("prete"); if (q < 1) requestAnimationFrame(im); }; requestAnimationFrame(im); return ms * lent + 260;
 }
-// Déverrouillé : la nuit se retire de gauche à droite et découvre l'app.
+// Déverrouillé : l'ouverture se retire de gauche à droite et découvre l'app.
 function leve(o, fin) {
   o.dataset.essai = 0; const calme = matchMedia("(prefers-reduced-motion:reduce)").matches; o.classList.add("part");
   o.animate([{ maskPosition: "100% 0" }, { maskPosition: "0% 0" }], { duration: calme ? 0 : 480, easing: "cubic-bezier(.4,0,.3,1)", fill: "forwards" }).onfinish = () => fin ? fin() : o.remove();

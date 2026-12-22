@@ -9,7 +9,6 @@ d'exemple.
   un ruban ; un message effacé disparaît sur lui-même, de gauche à droite, sans couleur (dix versions dans `effacements/`).
 - **Verre** (`verre.js`) : barres, boutons, menus et feuilles flottent en verre à la manière d'Apple. Les bords ne
   déforment le fond que dans Chromium ; ailleurs, flou et reflets. Dans l'app iPhone : le verre du système.
-- **Ouverture** : S formé en 0,7 s pendant que l'app se charge, puis le ruban balaie l'écran en 0,56 s. Hors thèmes.
 - **Trait du minuteur** : bord du bas de la bulle, se resserre vers le centre, change deux fois de couleur ; il suit une heure de
   fin fixe, donc ne se recharge jamais quand on quitte puis rouvre la discussion.
 - **Réactions** accrochées sous la bulle, du côté du centre, sans jamais couvrir le trait ; heure et coches cerclées, toujours en bas à droite ; coches lues, réactions, trait et compteurs ont une couleur à eux.
@@ -24,8 +23,9 @@ d'exemple.
   « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
 - **Logo** : le ruban en S est refusé (22 décembre). `logos/index.html` montre quatre logos sobres ; le
   propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`, `ouverture.css`) : le nom, dessiné dans le
-  trait du logo, devient le S, de gauche à droite, en blanc et argent sur une nuit de soie et de signes ; puis la nuit se retire de gauche
-  à droite. Pas de logo dans les pages de travail : ouverture, verrou, création de compte, QR code, bas des Réglages. Deux versions dans `ouvertures/`.
+  trait du logo, devient le S, de gauche à droite, en blanc sur bleu nuit ; puis la nuit se retire de gauche à droite. Dessin par la
+  carte graphique (WebGL 2). Pas de logo dans les pages de travail : ouverture, verrou, création de compte, QR code, bas des Réglages. Deux versions dans `ouvertures/` : Silence
+  et Verre.
 - **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
   Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
 - **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : carte sombre, comme l'appel.

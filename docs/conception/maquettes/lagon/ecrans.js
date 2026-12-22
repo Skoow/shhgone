@@ -229,7 +229,11 @@ const SAISIE = {
   motprot(x) { const q = $("[data-id=question]", x.el); $("[data-a=motenvoie]", x.el).disabled = $("[data-id=reponse]", x.el).value.trim().length < 3 || (!q.parentNode.hidden && q.value.trim().length < 3); },
   mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },
   // Mes contacts d'abord ; dès 3 lettres, les noms de compte de l'annuaire, à ajouter d'une touche.
-  contact: (x, i) => { const q = sobre(i.value), l = mesContacts(q), t = q.length < 3 ? [] : ANNU.filter((k) => k.startsWith(q)).slice(0, 5); $(".liste", x.el).innerHTML = l; $(".resul", x.el).innerHTML = t.length ? `<h3 class="titreg">Ajouter</h3>${t.map((k) => `<button class="li" data-a="ajouter" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${k}</span></span>${ic("user-plus")}</button>`).join("")}` : l ? "" : `<p class="vide">${q.length < 3 ? "Écris au moins 3 lettres" : "Personne à ce nom"}</p>`; },
+  contact: (x, i) => {
+    const q = sobre(i.value), l = mesContacts(q), t = q.length < 3 ? [] : ANNU.filter((k) => k.startsWith(q)).slice(0, 5), reste = 3 - q.length;
+    i.closest(".nappe").classList.toggle("trouve", !!q && (!!l || reste <= 0)); $("small", i.parentNode).textContent = q && !l && reste > 0 ? `encore ${reste} lettre${reste > 1 ? "s" : ""}` : "";
+    $(".liste", x.el).innerHTML = l; $(".resul", x.el).innerHTML = t.length ? `<h3 class="titreg">Ajouter</h3>${t.map((k) => `<button class="li" data-a="ajouter" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${k}</span></span>${ic("user-plus")}</button>`).join("")}` : l || reste > 0 ? "" : `<p class="vide">Personne à ce nom</p>`;
+  },
   nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },
   nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },
   sond: (x) => { const v = $$(".feuille input", x.el).map((i) => i.value.trim()); $("[data-a=envoiesond]", x.el).disabled = !v[0] || v.slice(1).filter(Boolean).length < 2; },

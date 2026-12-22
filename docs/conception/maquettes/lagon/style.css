@@ -374,4 +374,6 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .b:not(.photo):has(.reaction) .peau{padding-right:46px}.b:not(.photo):has(.reaction img+img,.reaction b) .peau{padding-right:70px}.b.moi:not(.photo):has(.reaction) .peau{padding-right:14px;padding-left:46px}.b.moi:not(.photo):has(.reaction img+img,.reaction b) .peau{padding-left:70px}
 .reaction.neuf>span{animation:vague .45s cubic-bezier(.3,1.5,.5,1)}@keyframes vague{from{transform:scaleX(0)}}
 .passe{mask:linear-gradient(90deg,#0000 38%,#000 62%) 100% 0/300% 100% no-repeat}
-.liste:has(+.resul:not(:empty)){padding-bottom:0;flex:none;min-height:0}.resul:not(:empty){padding-bottom:120px}.resul .vide{padding:40px 24px;text-align:center}
+/* recherche : les résultats sortent du champ, dans le même bloc */
+.cherche small{flex:none;font-size:14px;color:var(--gris)}
+.trouve .cherche{border-radius:24px 24px 0 0;margin-bottom:0;box-shadow:none}.trouve .defile{-webkit-mask:none;mask:none;padding:0 16px 120px}.trouve :is(.liste,.resul){padding:0;min-height:0;background:var(--carte)}.trouve .resul:empty{display:none}.trouve :is(.resul,.liste:has(+.resul:empty)){padding-bottom:10px;border-radius:0 0 24px 24px}.trouve .li{padding-inline:14px}.trouve .titreg{padding:12px 14px 4px;margin:0}.trouve .vide{padding:12px 16px 8px;color:var(--gris)}
