@@ -261,7 +261,7 @@ class App {
   }
   bouton() { const i = $(".champ input", this.el), f = $(".saisie .fort", this.el), t = !!i.value.trim(); if ((f.dataset.a === "envoie") === t) return; f.dataset.a = t ? "envoie" : "micro"; f.innerHTML = ic(t ? "paper-plane-right!" : "microphone!"); f.setAttribute("aria-label", t ? "Envoyer" : "Message vocal"); }
   duree() { return DUREES[this.durees[this.qui] ?? 1][1]; }
-  ajoute(corps, c = "") { const prot = c.startsWith("prot");
+  ajoute(corps, c = "") { if (!this.discret) sonne(this); const prot = c.startsWith("prot");
     const f = $(".fil", this.el), q = $(".cite .citation", this.el); if (q) { corps = q.outerHTML + corps; $(".cite", this.el).remove(); }
     f.insertAdjacentHTML("beforeend", bulle(1, corps, "18:07", { e: "envoye", c }));
     f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const duree = this.duree(), nb = f.lastElementChild; nb.dataset.neuf = 1; nb.classList.add("part"); const p = $(".pied", nb), x = (e) => { $(".co", p).outerHTML = coche(e); };
@@ -269,7 +269,7 @@ class App {
     setTimeout(() => x("recu"), 900); setTimeout(() => { x("lu"); const part = () => { nb.dataset.r = duree; nb.dataset.fin = Date.now() + duree * 1000; $(".peau", nb).insertAdjacentHTML("beforeend", TRAIT); pose(nb); }; if (prot) setTimeout(() => { x("ouvert"); part(); nb.classList.add("libre"); }, 2200); else part(); }, 2300);
     const ici = () => this.nom === "conversation" && this.qui === "lina", dire = (h) => { const q = $(".ctete .qui small", this.el); if (ici() && q) q.outerHTML = h; };
     clearTimeout(this.rep); clearTimeout(this.ecrit); this.ecrit = setTimeout(() => SW.ecrit[2] && dire(`<small class="ecrit">écrit<i></i><i></i><i></i></small>`), 3300);
-    this.rep = setTimeout(() => { dire(presence("lina")); f.insertAdjacentHTML("beforeend", bulle(0, "À tout de suite !", "18:07", { r: 3600 })); const d = f.lastElementChild; d.dataset.neuf = 1; d.classList.add("part"); if (ici()) { pose(d); f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); } }, 5600);
+    this.rep = setTimeout(() => { dire(presence("lina")); if (ici()) sonne(this, true); f.insertAdjacentHTML("beforeend", bulle(0, "À tout de suite !", "18:07", { r: 3600 })); const d = f.lastElementChild; d.dataset.neuf = 1; d.classList.add("part"); if (ici()) { pose(d); f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); } }, 5600);
   }
   envoie() { $(".guide", this.el)?.remove(); const i = $(".champ input", this.el), t = i.value.trim(); if (!t) return;
     const m = this.edite; this.edite = null; if (m) { i.value = ""; this.bouton(); if ($(".co.lu", m)) return this.dit("Déjà vu : le message ne peut plus être modifié"); const c = $(".peau", m).firstChild; c.textContent = t; if (!$(".mod", m)) $(".pied span", m).insertAdjacentHTML("afterbegin", `<span class="mod">modifié</span>`); return; }

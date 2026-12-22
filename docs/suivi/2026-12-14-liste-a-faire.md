@@ -681,6 +681,11 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         proposition arrive dans « Demandes » ;
       - réglages rangés par sections titrées, dans tous les écrans ; « En ligne » et « écrit… » sous « Donnant donnant »,
         avec la règle écrite dessous : si tu le caches, tu ne le vois plus chez les autres non plus.
+      - petit son d'envoi et de réception quand les deux sont dans la discussion : trois au choix (navette, comète,
+        satellite) ou aucun, dans Notifications ; calculés par le téléphone, aucun fichier. Jamais en silencieux, en
+        sourdine, pendant « Ne pas déranger » ni pour un envoi sans son. Au moment du code : iPhone, session audio
+        « ambient » ; Android, mode de sonnerie lu avant de jouer. « Les deux » se déduit de « En ligne », rien de plus
+        n'est envoyé : qui a coupé « En ligne » n'a pas ces sons. À vérifier sur de vrais téléphones ;
     - étude des concurrents (22 décembre) : `docs/recherche/Concurrents, ce qui nous manque.md`. Sources lues en
       extraits de recherche seulement. Contradictions relevées dans nos décisions, à trancher :
       - ordinateur « par le site seulement », alors que s'y connecter ferme la session du téléphone et efface ses
