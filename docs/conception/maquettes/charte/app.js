@@ -73,7 +73,7 @@ class App {
     this.fondNeuf(); this.va(depart);
   }
   plus(f, ms) { this.minuteries.push(setTimeout(f, ms)); }
-  fondNeuf() { $(".fondec", this.el).innerHTML = fond(racine.dataset.theme); }
+  fondNeuf() { $(".fondec", this.el).innerHTML = fond(racine.dataset.charte); }
   va(nom, { retour, video } = {}) {
     this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); this.joue = null;
     this.nom = nom; this.el.dataset.ecran = nom;
@@ -171,7 +171,7 @@ const TEXTES = {
 const clair = (h) => { const n = parseInt(h.slice(1), 16); return (n >> 16) * .3 + ((n >> 8) & 255) * .59 + (n & 255) * .11 > 150; };
 let phoneSite;
 function charte() {
-  const t = racine.dataset.theme, [n, idee, noms, hex, police] = TEXTES[t];
+  const t = racine.dataset.charte, [n, idee, noms, hex, police] = TEXTES[t];
   $(".v-charte").innerHTML = `<div class="idee"><h2>${n}</h2><p>${idee}</p></div><div class="grille">
     <div class="gx l"><h3>Couleurs</h3><div class="coul">${hex.map((h, i) => `<div style="background:${h};color:${clair(h) ? "#14161c" : "#fff"}"><b>${noms[i]}</b>${h}</div>`).join("")}</div></div>
     <div class="gx"><h3>Écriture</h3><div class="lettres">Shh, 20:47</div><p>${police}. Titres en gras, texte à 16 points et plus.</p></div>
@@ -185,7 +185,7 @@ function charte() {
 }
 const charteJoue = { joue: null };
 function nuit(v) { racine.classList.toggle("nuit", v); $(".choix .nuit").innerHTML = ic(v ? "sun" : "moon"); $(".choix .nuit").setAttribute("aria-label", v ? "Passer en clair" : "Passer en nuit"); $$('[data-a=nuit]').forEach((b) => b.setAttribute("aria-checked", v)); }
-function direction(d) { racine.dataset.theme = d; $$("[data-dir]").forEach((b) => b.setAttribute("aria-checked", b.dataset.dir === d)); apps.forEach((a) => a.fondNeuf()); phoneSite?.va("ouverture"); charte(); history.replaceState(null, "", "#" + d); }
+function direction(d) { racine.dataset.charte = d; $$("[data-dir]").forEach((b) => b.setAttribute("aria-checked", b.dataset.dir === d)); apps.forEach((a) => a.fondNeuf()); phoneSite?.va("ouverture"); charte(); history.replaceState(null, "", "#" + d); }
 function vue(v) { document.body.dataset.vue = v; $$(".vues [data-vue]").forEach((b) => b.setAttribute("aria-checked", b.dataset.vue === v)); scrollTo(0, 0); }
 $$("[data-dir]").forEach((b) => (b.onclick = () => direction(b.dataset.dir)));
 $$(".vues [data-vue]").forEach((b) => (b.onclick = () => vue(b.dataset.vue)));
