@@ -326,7 +326,7 @@ Fonctions retenues par le propriétaire (15 décembre 2026), aucune étape de pl
   - appels de groupe : relais dès qu'un participant n'est pas ton contact, direct sinon ; 8 personnes au plus ;
   - ordinateur : site seulement, pas d'app à installer ;
   - partage d'écran : gratuit ;
-  - position en direct : pas de carte (une carte chargée chez un tiers révélerait l'IP et la zone suivie) ;
+  - position en direct : une carte depuis le 22 décembre (voir plus bas), servie par notre serveur, jamais par un tiers (avant : pas de carte, une carte chargée chez un tiers révélerait l'IP et la zone suivie) ;
   - chaînes publiques : non ; statuts privés (contacts, chiffrés) gardés tant que le propriétaire ne dit pas non ;
   - conversation secrète : même compte, la conversation est seulement cachée sur l'appareil (ouverte par code
     ou Face ID) ; rien de nouveau côté serveur ;
@@ -747,7 +747,25 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 
 Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
 - Écrans ajoutés : viseur photo et vidéo, ajout d'une personne pendant un appel (cases, « Sonne… »), recherche dans
-  les discussions et les messages (sur l'appareil seulement), signalement (messages choisis un par un, motif, blocage),
+  les discussions et les messages (sur l'appareil seulement), signalement (messages choisis un par un, sans motif ni blocage : bloquer est sur la fiche),
   « C'est bien toi ? » (question, puis 3 mots cachés jusqu'à les avoir entendus), rendez-vous sûr.
 - Nom de l'app redessiné, dans le même trait que le S ; marge égale autour de la cloche.
-- Limite à respecter au codage : la recherche ne lit ni les messages protégés, ni les photos, ni les vocaux.
+- Limite à respecter au codage : la recherche ne lit ni les messages protégés, ni les photos, ni les vocaux, ni les
+  discussions verrouillées ou cachées.
+- Décisions du propriétaire, 22 décembre 2026 :
+  - photo et vidéo toujours en qualité d'origine, aucune retouche dans l'app (remplace la retouche prévue) ; les données
+    cachées du fichier (lieu, appareil) restent retirées ;
+  - discussions : glisser à droite supprime, à gauche archive ; appui long : silence, quitter, verrouiller (Face ID, code
+    ou les deux, au choix dans les réglages), cacher. Une discussion cachée revient en tapant son code dans la recherche,
+    puis Entrée ; ses appels sont silencieux, sans notification et absents de l'historique. Ajout proposé : elle
+    disparaît aussi des Contacts ;
+  - messages choisis : transférer, supprimer, signaler ; un message protégé ou unique ne se transfère pas ;
+  - appels : une lueur autour de chacun, plus forte pour qui parle ; « Sonne… » ou « Ne sonne pas » ;
+  - vocal : tenir et relâcher envoie ; tenir puis glisser sur le cadenas garde les mains libres, puis toucher pour
+    envoyer. L'éventail (1, cadenas, corbeille) et l'envoi unique en un geste sont une proposition à valider ;
+  - appareil photo et micro séparés de la barre de message ;
+  - rendez-vous sûr dans la discussion : la personne est prévenue tout de suite et confirme qu'elle veille ;
+  - position en direct : activée ou coupée sur la fiche de la personne ; chacun décide pour soi ; toucher sa photo ouvre
+    la carte. À coder : positions chiffrées de bout en bout ; fond de carte (OpenStreetMap) servi par notre serveur en
+    grandes zones, sinon il verrait le quartier demandé ; rappel visible tant que le partage dure (risque de
+    surveillance par un proche) ; liste de qui voit ma position dans Confidentialité.

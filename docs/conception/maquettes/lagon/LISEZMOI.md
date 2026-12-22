@@ -14,7 +14,8 @@ d'exemple.
 - **Réactions** accrochées sous la bulle, du côté du centre, sans jamais couvrir le trait ; heure et coches cerclées, toujours en bas à droite ; coches lues, réactions, trait et compteurs ont une couleur à eux.
 - **Toucher la photo en haut d'une discussion** : effacement de mes messages, notifications, thème, code de sécurité,
   tout effacer, bloquer (quitter pour un groupe), signaler. Le « + » ne sert qu'à envoyer : photos, document,
-  position, contact, et sondage dans un groupe ; l'appareil photo est déjà dans la barre.
+  position (un lieu, une fois), contact, rendez-vous sûr, et sondage dans un groupe ; l'appareil photo et le micro
+  sont deux boutons à part, à droite de la barre.
 - **Demandes de contact** : une ligne par personne, Accepter à gauche, Refuser à droite ; bloquer ou signaler en touchant la personne ; un refus s'annule pendant 5 s.
 - **Écrans de l'étape 2** (`ecrans.js`, lancés par `lancement.js`) : groupe (créer, gérer, demandes d'entrée, lien,
   sondage), document (« Télécharger ? », ouvert puis effacé), photo à vue unique, position, contact à ajouter avec
@@ -39,4 +40,7 @@ d'exemple.
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
 - 22 décembre, groupes et envoi : « Week-end au lac » montre un groupe à durée de vie (anneau autour de l'image), « Club
   photo » un groupe où seuls les administrateurs écrivent. À essayer : écrire « Le digicode est 4817 », supprimer un
-  message pour les deux, « @ » dans un groupe, l'appui long sur Envoyer (question ou vive voix), Réglages, « Écrire tard le soir », « Retoucher » sur une photo.
+  message pour les deux, « @ » dans un groupe, l'appui long sur Envoyer (question ou vive voix), Réglages, « Écrire tard le soir ».
+- 22 décembre, gestes (`prive.js`, `carte.js`, `phares.js`) : dans les discussions, glisser à droite supprime, à gauche
+  archive, l'appui long ouvre silence, verrou, cacher, quitter. Tenir le micro ouvre l'éventail (1, cadenas, corbeille).
+  Position en direct : fiche de la personne, puis toucher sa photo ouvre la carte (dessinée, pas une vraie ville).
