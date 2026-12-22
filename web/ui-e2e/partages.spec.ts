@@ -199,7 +199,7 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await expect(page.locator("[data-rooms-signin]")).toContainText("Un compte gratuit garde les discussions");
   // 5 décembre : « Créer un compte » est dans la carte (plus dans la zone du titre), comme sur
   // Partages ; « Se connecter » en haut à droite.
-  await expect(page.locator("[data-rooms-signin] a")).toHaveCount(1);
+  await expect(page.locator("[data-rooms-signin] [data-signin]")).toHaveAttribute("href", "/account/sign-in");
   await expect(page.locator("[data-rooms-signin] [data-signup]")).toHaveAttribute("href", "/account/sign-up");
   expect(await axe(page)).toEqual([]);
   await shot(page, "mes-salons-vide", isMobile);

@@ -155,7 +155,8 @@
     <div class="carte" data-rooms-signin>
       <p class="t">{t("rooms.signin.title")}</p>
       <p class="info-note">{t("rooms.signin.body")}</p>
-      {#if __COMPTES__}<a class="bouton" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{/if}
+      {#if __COMPTES__}<a class="bouton" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>
+        <a class="connexion" href={href("/account/sign-in")} onclick={(e) => followLink(e, "/account/sign-in")} data-signin>{t("account.login.title")}</a>{/if}
     </div>
   {:else if mesPartages.statut === "indisponible"}
     <p class="vide info-note" data-shares-unavailable>{t("shares.unavailable.body")}</p>
@@ -630,6 +631,14 @@
     color: var(--on-accent);
     font-weight: 600;
     text-decoration: none;
+  }
+  .connexion {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    color: var(--accent-text);
+    font-weight: 600;
   }
   .confirmer {
     position: relative;

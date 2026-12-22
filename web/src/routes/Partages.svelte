@@ -320,7 +320,7 @@
       <!-- Une phrase par cas (9 décembre) : l'effacement est dit par le sous-titre. -->
       {#if __COMPTES__}
         <p class="info-note">{t("shares.session.compte")}</p>
-        <a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>
+        <a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{@render connexion()}
       {/if}
     </EmptyState>
   {/if}
@@ -329,7 +329,7 @@
     <EmptyState level="p" title={t("rooms.signin.title")} data-rooms-signin>
       {#snippet art()}<MessagesSquare size={22} strokeWidth={1.6} />{/snippet}
       <p>{t("rooms.signin.body")}</p>
-      {#if __COMPTES__}<a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{/if}
+      {#if __COMPTES__}<a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{@render connexion()}{/if}
     </EmptyState>
   {:else if mesPartages.statut === "indisponible"}
     <EmptyState title={t("shares.unavailable.title")} data-shares-unavailable>
@@ -393,11 +393,15 @@
     {#if !salon && sansCompte && liste.length > 0}
       <div class="rappel" data-shares-session="rappel">
         <p class="info-note">{t("shares.session")}</p>
-        {#if __COMPTES__}<a class="act principal" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{/if}
+        {#if __COMPTES__}<a class="act principal" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{@render connexion()}{/if}
       </div>
     {/if}
   {/if}
 </section>
+
+{#snippet connexion()}
+  <a class="act inscr" href={href("/account/sign-in")} onclick={(e) => followLink(e, "/account/sign-in")} data-signin>{t("account.login.title")}</a>
+{/snippet}
 
 {#snippet fin(p: Partage, actif: boolean)}
   {#if actif}
@@ -439,7 +443,7 @@
     <ul class="m num" role="list">
       <li class="fin" data-share-end>{@render fin(p, actif)}</li>
       {#if p.sorte === "envoi"}
-        <li data-opens>{t("shares.opens", { u: p.ouvertures, max: p.ouverturesMax })}</li>
+        {#if actif}<li data-opens>{t("shares.opens", { u: p.ouvertures, max: p.ouverturesMax })}</li>{/if}
         <li>{t("shares.items", { n: p.elements })} · {formatBytes(p.taille, lang)}</li>
       {:else if recu}
         {#if actif}<li data-recu-vu>{t(p.ouvertures === 0 ? "shares.recu.vu.none" : "shares.recu.vu", { date: formatDayTime(p.vuLe, lang), n: p.ouvertures })}</li>{/if}

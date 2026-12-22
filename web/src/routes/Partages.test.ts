@@ -170,6 +170,8 @@ describe("Partages", () => {
     expect(document.querySelector("[data-tab=off]")!.getAttribute("aria-selected")).toBe("true");
     const fini = cartes()[0]!;
     expect(fini.getAttribute("data-state")).toBe("detruit");
+    // Compte d'ouvertures plus suivi : le dernier connu serait peut-être faux.
+    expect(fini.querySelector("[data-opens]")).toBeNull();
     // Plus d'étiquette « Terminé » (12 décembre) : l'onglet et « Terminé le … » le disent.
     expect(fini.querySelector("[data-share-tag]")).toBeNull();
     expect(fini.querySelector("[data-share-end]")!.textContent).toMatch(/^Terminé le \d+\s\S+ à \d+\u202fh\u202f\d\d \(il y a moins d'une minute\)$/);
