@@ -2,7 +2,7 @@ const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [..
 const racine = document.documentElement;
 const ic = (n) => `<svg class="ic" viewBox="0 0 256 256" aria-hidden="true">${ICONES[n]}</svg>`;
 const coche = (e) => `<svg class="co ${e === "lu" ? "lu" : ""}" viewBox="0 0 19 12" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Lu" }[e]}">${e === "envoye" ? '<path d="m5 6.4 3.4 3.4L15 2.4"/>' : '<path d="m1.2 6.4 3.4 3.4 6.6-7.4M9 9.5l.4.3L17 2.4"/>'}</svg>`;
-const TEINTE = { lina: 8, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280 }, NOMS = { lina: "Lina", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", ines24: "Inès", karim7: "Karim" };
+const TEINTE = { lina: 8, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280 }, NOMS = { lina: "Lina", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", famille: "Famille", notes: "Notes pour moi", ines24: "Inès", karim7: "Karim" };
 const av = (k, c = "") => k === "famille" ? `<span class="av grp ${c}">${av("papa")}${av("sarah")}</span>`
   : k === "notes" ? `<span class="av note ${c}">${ic("note-pencil")}</span>` : `<span class="av ${c}"><img src="${soieDe(k, TEINTE[k])}" alt=""><b>${NOMS[k][0]}</b></span>`;
 const COMPTE = { lina: "lina", max: "max34", awa: "awa", noe: "noer", sarah: "sarahb", moi: "hugom" };
@@ -23,30 +23,34 @@ const rangees = [
   ["lina", "Lina", 1, "<span>Le code de la porte : 4817</span>", "18:06", 2],
   ["famille", "Famille", 0, "<span>Papa : on mange à 20 h</span>", "17:48", 5],
   ["max", "Max", 1, `${coche("lu")}<span>Le dossier est parti</span>`, "16:20", 0],
-  ["awa", "Awa", 0, `${ic("camera")}<span>Photo à vue unique</span>`, "Hier", "sab"],
+  ["awa", "Awa", 0, `${ic("camera")}<span>Photo à vue unique</span>`, "Hier", 1],
   ["noe", "Noé", 0, `${coche("recu")}<span>On se voit demain ?</span>`, "Hier", 0],
-  ["sarah", "Sarah", 1, `${coche("envoye")}<span>Je t'envoie l'adresse</span>`, "Hier", 0],
-  ["notes", "Notes pour moi", 0, "<span>Code du garage</span>", "Lun.", 0],
+  ["sarah", "Sarah", 1, `${coche("envoye")}<span>Je t'envoie l'adresse</span>`, "Dim.", "sab"],
+  ["notes", "Notes pour moi", 0, "<span>Code du garage</span>", "Dim.", 0],
 ];
-const rangee = ([k, n, v, t, h, nb]) => `<button class="li ${nb > 0 ? "nl" : ""}" ${k === "lina" ? 'data-va="conversation"' : ""}>${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>${t}</span></span><span class="f">${h}${nb === "sab" ? `<span class="sab">${ic("hourglass-medium!")}5 j</span>` : nb ? `<span class="past">${nb}</span>` : ""}</span></button>`;
+const vues = new Set();
+// La ligne montre le dernier message encore vivant, avec son heure et son état.
+const rangee = ([k, n, v, t, h, nb0], fils) => { if (fils[k]) { const b = $$(".b:not(.efface)", fils[k]).filter((x) => !(x.dataset.fin < Date.now())).pop(); if (!b) { t = "<span>Aucun message</span>"; h = ""; } else if (b.dataset.neuf) { const c = $(".peau", b).cloneNode(true), e = $(".co", c)?.outerHTML || ""; h = $(".pied span", c).textContent; const vocal = $(".voc", c); $$(".pied,.citation,.mince", c).forEach((x) => x.remove()); t = e + `<span>${vocal ? "Message vocal" : c.innerHTML}</span>`; } else if (k === "lina" && !b.textContent.includes("4817")) t = `<span>${b.matches(".photo") ? "Photo" : $(".voc", b) ? "Message vocal" : $(".peau", b).firstChild.textContent}</span>`; }
+   const nb = vues.has(k) && nb0 !== "sab" ? 0 : nb0; return `<button class="li ${nb > 0 ? "nl" : ""}" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>${t}</span></span><span class="f">${h}${nb === "sab" ? `<span class="sab">${ic("hourglass-medium!")}5 j</span>` : nb ? `<span class="past">${nb}</span>` : ""}</span></button>`; };
 
 const hauteurs = (n, g) => Array.from({ length: n }, (_, i) => .12 + .88 * Math.abs(Math.sin(i * 1.7 + g) * Math.cos(i * 0.63 + g * 2)) * (.5 + .5 * Math.sin((i + .5) / n * Math.PI)));
 // La voix se lit comme un ruban : épais quand elle porte, fin comme un fil dans les silences.
 const trace = (h) => { const n = h.length, x = (i) => (i / (n - 1) * 200).toFixed(1), cote = (s, l) => l.map((i, k) => { if (!k) return `L${x(i)} ${(17 + s * h[i] * 15).toFixed(1)}`; const p = l[k - 1], m = ((+x(p) + +x(i)) / 2).toFixed(1); return `C${m} ${(17 + s * h[p] * 15).toFixed(1)} ${m} ${(17 + s * h[i] * 15).toFixed(1)} ${x(i)} ${(17 + s * h[i] * 15).toFixed(1)}`; }).join(""), I = h.map((_, i) => i); return "M0 17" + cote(-1, I) + cote(1, I.reverse()) + "Z"; };
 const onde = (n, g) => { const h = hauteurs(n, g); return `<div class="onde" data-h="${h.map((x) => x.toFixed(2))}"><svg viewBox="0 0 200 34" preserveAspectRatio="none"><path d="${trace(h)}"/></svg><svg class="lu" viewBox="0 0 200 34" preserveAspectRatio="none"><path d="${trace(h)}"/></svg></div>`; };
-const emo = (r) => `<img src="img/${r}.webp" alt="${EMO[r]}">`, EMO = { coeur: "Cœur", rire: "Rire", pouce: "Pouce levé", surpris: "Surpris", triste: "Triste", feu: "Feu" };
-const bulle = (moi, corps, h, o = {}) => `<div class="b ${moi ? "moi" : ""} ${o.c || ""}" ${o.id ? `data-id="${o.id}"` : ""} ${o.l ? `data-l="${o.l}"` : ""} ${o.m ? `data-m="${o.m}"` : ""}><div class="peau">${corps}<div class="pied">${h}${moi ? coche(o.e || "lu") : ""}</div>${o.r ? `<span class="mince"><i style="--duree:${o.r}s;--deja:${((o.de || 1) - 1) * o.r}s"></i></span>` : ""}</div>${o.l || o.m ? `<span class="reaction">${nommes(o)}</span>` : ""}</div>`;
-// Le bord du message s'ouvre autour de la réaction : une encoche aux angles adoucis, tracée à la taille du message.
+const emo = (r) => `<img src="img/${r}.webp" alt="${EMO[r]}">`, EMO = { pouce: "Pouce levé", coeur: "Cœur", rire: "Rire", surpris: "Surpris", triste: "Triste", merci: "Merci", feu: "Feu" }, RAPIDES = ["pouce", "coeur", "rire", "surpris", "triste", "merci"];
+// `r` : durée après lecture (s) ; `de` : part qui reste. La fin est une heure fixe : rouvrir la discussion ne recharge rien.
+const fine = (t) => t.replace(/ ([?!:;])/g, "\u202f$1");
+const bulle = (moi, corps, h, o = {}) => `<div class="b ${moi ? "moi" : ""} ${o.c || ""}" ${o.r ? `data-r="${o.r}" data-fin="${Date.now() + o.r * (o.de ?? 1) * 1000}"` : ""} ${o.l ? `data-l="${o.l}"` : ""} ${o.m ? `data-m="${o.m}"` : ""}><div class="peau">${fine(corps)}<div class="pied"><span>${o.s ? `${ic("hourglass-medium!")}${o.s}<i class="sep"></i>` : ""}${h}${moi ? coche(o.e || "lu") : ""}</span></div>${o.r ? TRAIT : ""}</div>${o.l || o.m ? `<span class="reaction">${nommes(o)}</span>` : ""}</div>`;
+const TRAIT = '<span class="mince"><i></i></span>';
+const pose = (b) => { const i = b.querySelector(".mince i"); if (!i) return; const r = +b.dataset.r; i.style.setProperty("--duree", r + "s"); i.style.setProperty("--deja", (b.dataset.fin - Date.now()) / 1000 - r + "s"); };
+// Le bord du haut s'ouvre autour de la réaction ; le trait du minuteur, en bas, reste entier.
 function encoche(b) {
-  const p = b.querySelector(".peau"), q = b.querySelector(".reaction"); b.classList.toggle("reac", !!q);
-  p.style.minWidth = "";
-  if (!q) { p.style.clipPath = ""; p.style.removeProperty("--g"); p.style.removeProperty("--d"); return; }
-  const moi = b.classList.contains("moi"); p.style.minWidth = q.offsetWidth + (moi ? 116 : 100) + "px";
-  const W = p.offsetWidth, H = p.offsetHeight, R = Math.min(22, H / 2), g = 3, ph = q.offsetHeight, x0 = q.offsetLeft - g, x1 = x0 + q.offsetWidth + 2 * g, k = ph / 2 + g, cy = H - 18 + ph / 2, f = 7;
-  const dy = H - f - cy, dx = Math.sqrt((k + f) ** 2 - dy * dy), tx = dx * k / (k + f), ty = cy + dy * k / (k + f), cg = x0 + k, cd = x1 - k, bg = Math.min(moi ? R : 6, cg - dx), bd = Math.min(moi ? 6 : R, W - cd - dx);
-  p.style.clipPath = `path("M${R} 0H${W - R}A${R} ${R} 0 0 1 ${W} ${R}V${H - bd}A${bd} ${bd} 0 0 1 ${W - bd} ${H}H${cd + dx}A${f} ${f} 0 0 1 ${cd + tx} ${ty}A${k} ${k} 0 0 0 ${cd} ${cy - k}H${cg}A${k} ${k} 0 0 0 ${cg - tx} ${ty}A${f} ${f} 0 0 1 ${cg - dx} ${H}H${bg}A${bg} ${bg} 0 0 1 0 ${H - bg}V${R}A${R} ${R} 0 0 1 ${R} 0Z")`;
-  // Le trait du minuteur se resserre alors vers le milieu de la place qui reste.
-  p.style.setProperty(moi ? "--g" : "--d", (moi ? x1 + f : W - x0 + f) + "px");
+  const p = b.querySelector(".peau"), q = b.querySelector(".reaction"); b.classList.toggle("reac", !!q); p.style.minWidth = "";
+  if (!q) { p.style.clipPath = ""; return; }
+  p.style.minWidth = q.offsetWidth + 56 + "px";
+  const moi = b.classList.contains("moi"), W = p.offsetWidth, H = p.offsetHeight, R = Math.min(21, H / 2), g = 3, k = q.offsetHeight / 2 + g, cy = q.offsetTop + k - g, f = 6, x0 = q.offsetLeft - g, cg = x0 + k, cd = x0 + q.offsetWidth + 2 * g - k;
+  const dy = f - cy, dx = Math.sqrt((k + f) ** 2 - dy * dy), tx = dx * k / (k + f), ty = cy + dy * k / (k + f), hg = Math.min(R, cg - dx), hd = Math.min(R, W - cd - dx), bg = moi ? R : 6, bd = moi ? 6 : R;
+  p.style.clipPath = `path("M0 ${hg}A${hg} ${hg} 0 0 1 ${hg} 0H${cg - dx}A${f} ${f} 0 0 1 ${cg - tx} ${ty}A${k} ${k} 0 0 0 ${cg} ${cy + k}H${cd}A${k} ${k} 0 0 0 ${cd + tx} ${ty}A${f} ${f} 0 0 1 ${cd + dx} 0H${W - hd}A${hd} ${hd} 0 0 1 ${W} ${hd}V${H - bd}A${bd} ${bd} 0 0 1 ${W - bd} ${H}H${bg}A${bg} ${bg} 0 0 1 0 ${H - bg}Z")`;
 }
 
 const codeQR = () => { const { n, d } = QR; let s = ""; const c = n / 2;
@@ -59,31 +63,39 @@ let demandes = [["ines24", "Inès"], ["karim7", "Karim"]];
 let themeApp = "lagon", enLigne = true, nomMoi = "Hugo", dou = "contacts";
 const nuitOn = () => racine.classList.contains("nuit");
 const vignettes = (choisi, a) => Object.entries(THEMES).map(([k, { n }]) => `<button role="radio" aria-checked="${k === choisi}" data-a="${a}" data-t="${k}"><span class="vi" data-teint="${k}" style="background-image:url(${fond(k, nuitOn())})"><i></i><i></i><i></i><em>${ic("check")}</em></span>${n}</button>`).join("");
+const VERIF = new Set(["lina", "max", "sarah"]);
+// En ligne, dernière venue, ou hors ligne (rien depuis 7 jours, app retirée comprise) ; coupés pour tous si « Être vu en ligne » est coupé.
+const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Hors ligne"], famille: [2, "4 membres"] };
+const presence = (k) => { const p = PRESENCE[k]; return p && (enLigne || p[0] === 2) ? `<small class="${p[0] === 1 ? "la" : ""}">${p[1]}</small>` : ""; };
+const jour = (t) => `<span class="jour">${t}</span>`;
+const FILS = {
+  lina: () => jour("Aujourd'hui") + bulle(0, "Tu arrives vers quelle heure ce soir ?", "18:01", { r: 3600, de: .8 }) + bulle(1, "Vers 20 h, je prends le dessert", "18:02", { r: 3600, de: .36 }) + bulle(1, scene, "18:02", { c: "photo suite", l: "coeur", r: 3600, de: .72 })
+    + bulle(0, `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, 1)}</div>`, "18:05") + bulle(0, "Parfait, merci !", "18:05", { c: "suite", m: "rire", r: 3600, de: .93 }) + bulle(0, "Le code de la porte : 4817", "18:06", { r: 30, de: .45 }),
+  famille: () => jour("Aujourd'hui") + bulle(1, "Je m'occupe du dessert", "17:40", { r: 3600, de: .6 }) + bulle(0, "On mange à 20 h", "17:48", { r: 3600 }),
+  max: () => jour("Aujourd'hui") + bulle(0, "Tu as pu l'envoyer ?", "16:12", { r: 3600, de: .1 }) + bulle(1, "Le dossier est parti", "16:20", { r: 3600, de: .3, l: "pouce" }),
+  awa: () => jour("Hier") + bulle(0, `<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div>`, "21:15"),
+  noe: () => jour("Hier") + bulle(1, "On se voit demain ?", "21:02", { e: "recu" }), sarah: () => jour("Dimanche") + bulle(1, "Je t'envoie l'adresse", "19:30", { e: "envoye", s: "5 j" }), notes: () => jour("Dimanche") + bulle(1, "Code du garage", "09:12"),
+};
 const ECRANS = {
   ouverture: () => `<div class="ouv ecran"><div class="rideau"></div><p class="marque" aria-hidden="true">${[..."shhgone"].map((l, i) => `<i style="--i:${i}">${l}</i>`).join("")}</p><button class="ouvrir" data-a="ouvrir" aria-label="Ouvrir avec Face ID"><span>${ic("user-focus")}</span></button><canvas role="img" aria-label="Shhgone"></canvas></div>`,
-  discussions: () => `<div class="ecran"><div class="tete"><h1>Discussions</h1><button class="rond" aria-label="Demandes de contact" data-a="demandes">${ic("bell")}<span class="past" ${demandes.length ? "" : "hidden"}>${demandes.length}</span></button></div><div class="nappe"><div class="cherche">${ic("magnifying-glass")}Rechercher</div>
-    <div class="defile"><div class="liste">${rangees.map(rangee).join("")}</div></div></div></div>`,
-  appels: () => `<div class="ecran"><div class="tete"><h1>Appels</h1></div><div class="nappe"><div class="defile"><div class="liste">${[["lina", "Lina", "phone-incoming", "Entrant, 12 min", "17:20", "phone"], ["max", "Max", "phone-outgoing", "Sortant, 3 min", "14:05", "video-camera"], ["sarah", "Sarah", "phone-x", "Manqué", "Hier", "phone"], ["famille", "Famille", "users-three", "Groupe, 41 min", "Dim.", "video-camera"], ["noe", "Noé", "phone-incoming", "Entrant, 8 min", "Sam.", "phone"]].map(([k, n, i, t, h, b]) => `<button class="li" ${k === "lina" ? 'data-va="appel"' : ""}>${av(k)}<span class="m"><b>${n}</b><span>${ic(i)}<span>${t}, ${h}</span></span></span><span class="rond" style="color:var(--action)">${ic(b)}</span></button>`).join("")}</div></div></div></div>`,
-  contacts: () => `<div class="ecran"><div class="tete"><h1>Contacts</h1><button class="rond" data-va="profil" data-dou="contacts" aria-label="Mon QR code">${ic("qr-code")}</button></div><div class="nappe"><div class="defile"><div class="liste">${[["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].map(([k, n, v]) => `<button class="li">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}</div></div></div></div>`,
+  discussions: (x) => `<div class="ecran"><div class="tete"><h1>Discussions</h1><button class="rond" aria-label="Demandes de contact" data-a="demandes">${ic("bell")}<span class="past" ${demandes.length ? "" : "hidden"}>${demandes.length}</span></button></div><div class="nappe"><div class="cherche">${ic("magnifying-glass")}Rechercher</div>
+    <div class="defile"><div class="liste">${rangees.map((l) => rangee(l, x.fils)).join("")}</div></div></div></div>`,
+  appels: () => `<div class="ecran"><div class="tete"><h1>Appels</h1></div><div class="nappe"><div class="defile"><div class="liste">${[["lina", "Lina", "phone-incoming", "Entrant, 12 min", "17:20", "phone"], ["max", "Max", "phone-outgoing", "Sortant, 3 min", "14:05", "video-camera"], ["awa", "Awa", "phone-x", "Manqué", "Hier", "phone"], ["famille", "Famille", "users-three", "Groupe, 41 min", "Dim.", "video-camera"], ["noe", "Noé", "phone-incoming", "Entrant, 8 min", "Sam.", "phone"]].map(([k, n, i, t, h, b]) => `<button class="li" data-va="appel" data-q="${k}">${av(k)}<span class="m"><b>${n}</b><span>${ic(i)}<span>${t}, ${h}</span></span></span><span class="rond" style="color:var(--action)">${ic(b)}</span></button>`).join("")}</div></div></div></div>`,
+  contacts: () => `<div class="ecran"><div class="tete"><h1>Contacts</h1><button class="rond" data-va="profil" data-dou="contacts" aria-label="Mon QR code">${ic("qr-code")}</button></div><div class="nappe"><div class="defile"><div class="liste">${[["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].map(([k, n, v]) => `<button class="li" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}</div></div></div></div>`,
   profil: () => `<div class="ecran profil"><div class="tete"><button class="rond" data-va="${dou}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Mon profil</h1></div><div class="nappe"><div class="defile">
     <div class="carte">${av("moi")}<label><input value="${nomMoi}" aria-label="Nom affiché" maxlength="40" enterkeyhint="done">${ic("pencil-simple")}</label><p>@${COMPTE.moi}<button data-a="infonom" aria-label="À quoi sert chaque nom">i</button></p>${codeQR()}</div>
     <div class="deux"><button data-a="">${ic("link")}Mon lien</button><button class="p" data-a="">${ic("scan")}Scanner</button></div></div></div></div>`,
   reglages: () => { const i = (ico, t, on, a = "") => `<button role="switch" aria-checked="${on}" data-a="${a || "bascule"}">${ic(ico)}<span>${t}</span><i class="int"></i></button>`, l = (ico, t, v) => `<button>${ic(ico)}<span>${t}</span><small>${v}</small>${ic("caret-right")}</button>`;
     return `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas"><div class="gr"><button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button></div>
-    <div class="gr">${i("eye-slash", "Mode strict", false)}${l("magnifying-glass", "Me trouver", "Par nom de compte")}${i("eye", "Être vu en ligne", enLigne, "enligne")}${i("shield-check", "Masquer mon IP en appel", true)}</div>
+    <div class="gr">${i("eye-slash", "Mode strict", false)}${l("magnifying-glass", "Me trouver", "Par nom de compte")}${i("eye", "Être vu en ligne", enLigne, "enligne")}${i("shield-check", "Masquer mon IP en appel", false)}</div>
     <div class="gr">${i("moon", "Thème nuit", racine.classList.contains("nuit"), "nuit")}<button data-va="apparence">${ic("palette")}<span>Thème</span><small>${THEMES[themeApp].n}</small>${ic("caret-right")}</button></div>
     <div class="gr">${l("user-focus", "Verrou de l'app", "Face ID")}${l("lifebuoy", "Clé de récupération", "")}</div></div></div></div>`; },
   apparence: () => `<div class="ecran"><div class="tete"><button class="rond" data-va="reglages" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Thème</h1></div><div class="nappe"><div class="defile bas"><div class="vignettes" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div></div></div></div>`,
-  conversation: () => `<div class="ecran"><div class="ctete"><button class="rond" data-va="discussions" data-r="1" aria-label="Retour">${ic("caret-left")}</button><button class="qui" data-a="fiche">${av("lina", "")}<span><b>Lina${ic("seal-check!")}</b>${enLigne ? "<small>En ligne à 18:06</small>" : ""}</span></button><button class="rond" data-va="appel" aria-label="Appel vocal">${ic("phone!")}</button><button class="rond" data-va="appel" data-video="1" aria-label="Appel vidéo">${ic("video-camera!")}</button></div>
-    <div class="fil"><span class="jour">Aujourd'hui</span>
-    ${bulle(0, "Tu arrives vers quelle heure ce soir ?", "18:01")}${bulle(1, "Vers 20 h, je prends le dessert", "18:02", { r: 3600, de: .36 })}
-    ${bulle(1, scene, "18:02", { c: "photo suite", l: "coeur", r: 3600, de: .72 })}
-    ${bulle(0, `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button>${onde(30, 1)}<button class="vit" data-a="vitesse">1×</button></div>`, "18:05")}
-    ${bulle(0, "Parfait, merci !", "18:05", { c: "suite", m: "rire", r: 3600, de: .93 })}${bulle(0, "Le code de la porte : 4817", "18:06", { id: "secret", r: 9 })}</div>
-    <div class="saisie"><button class="rond" data-a="joindre" aria-label="Joindre">${ic("plus")}</button><label class="champ"><input placeholder="Message" aria-label="Message" enterkeyhint="send"><button class="rond" data-a="photo" aria-label="Appareil photo">${ic("camera")}</button></label><button class="rond fort" data-a="micro" aria-label="Message vocal">${ic("microphone!")}</button></div></div>`,
-  appel: () => { const t = (i, n, a, p) => `<button data-a="${a}" ${p === undefined ? "" : `aria-pressed="${p}"`}><span>${ic(i)}</span>${n}</button>`;
-    return `<div class="ecran appel"><h1>Lina${ic("seal-check!")}</h1><p class="chrono">${ic("lock-simple!")}<time>02:14</time></p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av("lina")}</div>
-    <div class="touches">${t("speaker-high!", "Haut-parleur", "touche", false)}${t("microphone!", "Micro", "coupe", false)}${t("video-camera!", "Caméra", "camera", false)}${t("user-plus", "Ajouter", "")}<button class="fin" data-va="conversation" data-r="1" aria-label="Raccrocher"><span>${ic("phone-x!")}Raccrocher</span></button></div></div>`; },
+  conversation: (x) => `<div class="ecran conv"><div class="fil"></div><div class="ctete"><button class="rond verre" data-va="discussions" data-r="1" aria-label="Retour">${ic("caret-left")}</button><button class="qui verre" data-a="fiche">${av(x.qui)}<span><b>${NOMS[x.qui]}${VERIF.has(x.qui) ? ic("seal-check!") : ""}</b>${presence(x.qui)}</span></button>${x.qui === "notes" ? "" : `<div class="paire verre"><button class="rond" data-va="appel" aria-label="Appel vocal">${ic("phone!")}</button><button class="rond" data-va="appel" data-video="1" aria-label="Appel vidéo">${ic("video-camera!")}</button></div>`}</div>
+    <div class="pose"><div class="saisie verre"><button class="rond" data-a="joindre" aria-label="Joindre">${ic("plus")}</button><label class="champ"><input placeholder="Message" aria-label="Message" enterkeyhint="send"><button class="rond" data-a="photo" aria-label="Appareil photo">${ic("camera")}</button></label><button class="rond fort" data-a="micro" aria-label="Message vocal">${ic("microphone!")}</button></div></div></div>`,
+  appel: (x) => { const t = (i, n, a, p) => `<button data-a="${a}" ${p === undefined ? "" : `aria-pressed="${p}"`}><span>${ic(i)}</span>${n}</button>`;
+    return `<div class="ecran appel"><h1>${NOMS[x.qui]}${VERIF.has(x.qui) ? ic("seal-check!") : ""}</h1><p class="chrono">${ic("lock-simple!")}<time>02:14</time></p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av(x.qui)}</div>
+    <div class="touches verre">${t("speaker-high!", "Haut-parleur", "touche", false)}${t("microphone!", "Micro", "coupe", false)}${t("video-camera!", "Caméra", "camera", false)}${t("user-plus", "Ajouter", "")}<button class="fin" data-va="conversation" data-r="1" aria-label="Raccrocher"><span>${ic("phone-x!")}Raccrocher</span></button></div></div>`; },
 };
 const ONGLETS = [["appels", "phone", "Appels"], ["discussions", "chat-circle-dots", "Discussions"], ["contacts", "users", "Contacts"], ["reglages", "gear-six", "Réglages"]];
 
@@ -95,12 +107,12 @@ const portrait = (q) => { const l = q === "l"; return `<svg viewBox="0 0 390 844
 
 class App {
   constructor(hote, depart, theme) {
-    this.conv = theme; this.minuteries = [];
+    this.themes = theme ? { lina: theme } : {}; this.qui = "lina"; this.fils = {}; this.minuteries = [];
     hote.innerHTML = `<div class="app"><div class="fondec"></div><canvas class="entete" aria-hidden="true"></canvas>${BARRE}<div class="corps" style="display:contents"></div></div>`;
     this.el = $(".app", hote); this.corps = $(".corps", hote);
     this.el.addEventListener("click", (e) => this.clic(e));
     this.el.addEventListener("contextmenu", (e) => { const b = e.target.closest(".b"); if (b) { e.preventDefault(); this.menu(b); } });
-    this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } });
+    this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); if (e.target.closest("[data-a=micro]")) { this.micro(); this.tient(e); } if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } });
     this.el.addEventListener("dblclick", (e) => { const b = e.target.closest(".b"); if (b && !e.target.closest("button")) this.reagit(b, "coeur"); });
     for (const n of ["pointerup", "pointermove", "pointercancel"]) this.el.addEventListener(n, (e) => { if (n !== "pointermove" || Math.abs(e.movementY) > 3) clearTimeout(this.appui); });
     this.el.addEventListener("input", (e) => { if (e.target.closest(".profil")) nomMoi = e.target.value.trim() || nomMoi; else this.bouton(); });
@@ -108,30 +120,30 @@ class App {
     this.phase = 0; this.va(depart); $$(".nappe,.fil,.b", this.el).forEach((b) => (b.style.animation = "none"));
   }
   plus(f, ms) { this.minuteries.push(setTimeout(f, ms)); }
-  teinte(force) { const t = (["conversation", "appel"].includes(this.nom) && this.conv) || themeApp; if (this.el.dataset.teint === t && !force) return; this.el.dataset.teint = t; $(".fondec", this.el).style.backgroundImage = `url(${fond(t, nuitOn())})`; this.entete(this.phase); }
+  teinte(force) { const t = (["conversation", "appel"].includes(this.nom) && this.themes[this.qui]) || themeApp; if (this.el.dataset.teint === t && !force) return; this.el.dataset.teint = t; $(".fondec", this.el).style.backgroundImage = `url(${fond(t, nuitOn())})`; this.entete(this.phase); }
   // La soie de l'en-tête glisse d'un pas à chaque changement d'écran, puis s'arrête.
   entete(p) {
     const cv = $(".entete", this.el); if (!window.Soie) return; if (!cv.width || cv.dataset.l !== "" + cv.offsetWidth) { cv.dataset.l = cv.offsetWidth; cv.width = cv.offsetWidth * 2; cv.height = cv.offsetHeight * 2; }
     const l = cv.offsetWidth / cv.offsetHeight; Soie.peins(cv, [{ ligne: (u) => [-l * 1.15 + u * l * 2.4, .1 - .5 * Math.cos(u * 3.4 - .5) + .2 * Math.sin(u * 7 + p * .6), .2 * Math.sin(u * 5 + p)], larg: (u) => .2 + .24 * u, tors: (u) => 1.1 * Math.sin(u * 7 + 1 + p), galbe: .3, fils: 30, pal: sombre(this.el.dataset.teint), ombre: .26 }], { ech: cv.height / 2 });
   }
   glisseSoie() { const de = this.phase, a = de + 1.1, t0 = performance.now(); cancelAnimationFrame(this.rs); if (matchMedia("(prefers-reduced-motion:reduce)").matches) return; const im = (t) => { const k = Math.min(1, (t - t0) / 900); this.phase = de + (a - de) * (1 - (1 - k) ** 3); this.entete(this.phase); if (k < 1) this.rs = requestAnimationFrame(im); }; this.rs = requestAnimationFrame(im); }
-  // La photo de la personne glisse d'un écran à l'autre au lieu de disparaître.
-  vole(de, vers) {
-    if (!de || !vers) return; const z = this.el.getBoundingClientRect(), k = this.el.offsetWidth / z.width, r = vers.getBoundingClientRect(), a = { x: (de.r.x - z.x) * k, y: (de.r.y - z.y) * k, l: de.r.width * k }, b = { x: (r.x - z.x) * k, y: (r.y - z.y) * k, l: r.width * k };
-    const c = de.n; c.classList.add("vol"); c.style.cssText += `;--t:${b.l}px;left:${b.x}px;top:${b.y}px`; this.el.append(c); vers.style.visibility = "hidden";
-    c.animate([{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px) scale(${a.l / b.l})` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" }).finished.finally(() => { vers.style.visibility = ""; c.remove(); });
+  // Une discussion garde son contenu ; ce qui a expiré pendant l'absence n'est plus là.
+  ouvreFil() {
+    const n = this.fils[this.qui] ??= (() => { const d = document.createElement("div"); d.className = "fil"; d.innerHTML = FILS[this.qui](); return d; })(); vues.add(this.qui);
+    $$(".b", n).forEach((b) => { if (b.dataset.fin < Date.now() || b.matches(".efface,.plie")) b.remove(); else pose(b); }); $(".fil", this.el).replaceWith(n); $$(".b", n).forEach(encoche); n.scrollTop = n.scrollHeight;
+    this.veille = setInterval(() => $$(".b[data-fin]:not(.efface)", n).forEach((b) => b.dataset.fin < Date.now() && this.efface(b)), 200);
   }
-  va(nom, { retour, video, de } = {}) {
-    this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); this.joue = null;
-    const av0 = this.nom; this.nom = nom; this.el.dataset.ecran = nom; if (av0) this.glisseSoie(); this.ferme(); this.teinte(); this.sig?.fin(); this.sig = null; $$(".vol", this.el).forEach((x) => x.remove());
+  va(nom, { retour, video, qui } = {}) {
+    this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (qui) this.qui = qui; this.joue = null;
+    const av0 = this.nom; this.nom = nom; this.el.dataset.ecran = nom; if (av0) this.glisseSoie(); this.ferme(); this.teinte(); this.sig?.fin(); this.sig = null;
     const onglet = ONGLETS.some((o) => o && o[0] === nom);
     const ac = ACTION[nom];
-    this.corps.innerHTML = ECRANS[nom]() + (ac ? `<button class="plus" data-a="${ac[2]}" aria-label="${ac[1]}">${ic(ac[0])}</button>` : "") + (onglet ? `<nav class="onglets">${ONGLETS.map((o) => `<button data-va="${o[0]}" ${o[0] === nom ? 'aria-current="page"' : ""}>${ic(o[0] === nom ? o[1] + "!" : o[1])}${o[2]}</button>`).join("")}<i class="filet"></i></nav>` : "");
-    if (de) { $(".ecran", this.el).classList.add("fondu"); this.vole(de, $(nom === "appel" ? ".voixrond .av" : ".ctete .av", this.el)); }
+    this.corps.innerHTML = ECRANS[nom](this) + (ac ? `<button class="plus verre" data-a="${ac[2]}" aria-label="${ac[1]}">${ic(ac[0])}</button>` : "") + (onglet ? `<nav class="onglets verre"><i class="goutte"></i>${ONGLETS.map((o) => `<button data-va="${o[0]}" ${o[0] === nom ? 'aria-current="page"' : ""}>${ic(o[0] === nom ? o[1] + "!" : o[1])}${o[2]}</button>`).join("")}</nav>` : "");
     if (retour) $(".ecran", this.el).classList.add("retour");
     const k = ONGLETS.findIndex((o) => o[0] === nom), n = $(".onglets", this.el); if (n) { const w = 100 / 4; n.style.setProperty("--x", (this.ong ?? k) * w + "%"); n.offsetWidth; n.classList.toggle("vers", k > (this.ong ?? k)); n.style.setProperty("--x", k * w + "%"); this.ong = k; }
     if (nom === "ouverture") { const o = $(".ouv", this.el); this.sig = signature($("canvas", o), $(".rideau", o), () => o.remove()); }
-    if (nom === "conversation") { const f = $(".fil", this.el); $$(".b", f).forEach(encoche); f.scrollTop = f.scrollHeight; this.plus(() => this.efface($("[data-id=secret]", this.el)), 9000); }
+    $$(".verre", this.el).forEach(Verre);
+    if (nom === "conversation") this.ouvreFil();
     const nm = $(".nommoi", this.el); if (nm) nm.textContent = nomMoi;
     if (nom === "appel") { this.appel(); if (video) this.camera(); }
   }
@@ -139,7 +151,7 @@ class App {
     if (e.target.matches(".ouv canvas")) return this.sig?.rejoue();
     const b = e.target.closest("button"); if (e.target.closest(".voile")) return this.ferme(); if (!b) return;
     if (b.dataset.dou) dou = b.dataset.dou;
-    if (b.dataset.va) { const im = ["conversation", "appel"].includes(b.dataset.va) && ($(".av", b) || $(".ctete .av,.voixrond .av", this.el)); return this.va(b.dataset.va, { retour: b.dataset.r, video: b.dataset.video, de: im && !b.dataset.video && im.offsetWidth ? { n: im.cloneNode(true), r: im.getBoundingClientRect() } : null }); }
+    if (b.dataset.va) return this.va(b.dataset.va, { retour: b.dataset.r, video: b.dataset.video, qui: b.dataset.q });
     const a = b.dataset.a; if (!a) return;
     ({
       ouvrir: () => {
@@ -149,30 +161,38 @@ class App {
       },
       nouveau: () => this.feuille(`<h2>Nouveau</h2><div class="tuiles">${this.tuiles([["chat-circle-dots!", "Discussion"], ["users-three", "Groupe"], ["qr-code", "Scanner"]])}</div>`),
       ajoutc: () => this.feuille(`<h2>Ajouter un contact</h2><div class="tuiles">${this.tuiles([["qr-code", "Scanner"], ["magnifying-glass", "Nom de compte"], ["link", "Mon lien"]])}</div>`),
-      fiche: () => this.feuille(`<div class="fiche">${av("lina")}<h2>Lina${ic("seal-check!")}<small>@lina</small></h2></div><h3>Thème de cette discussion</h3><div class="vignettes rang" role="radiogroup" aria-label="Thème de cette discussion"><button role="radio" aria-checked="${!this.conv}" data-a="themec" data-t=""><span class="vi" data-teint="${themeApp}" style="background-image:url(${fond(themeApp, nuitOn())})"><i></i><i></i><i></i><em>${ic("check")}</em></span>Celui de l'app</button>${vignettes(this.conv, "themec")}</div><button class="ligne" role="switch" aria-checked="${!!this.deux}" data-a="deux"><span>Le même chez Lina</span><i class="int"></i></button>`),
+      fiche: () => this.feuille(`<div class="fiche">${av(this.qui)}<h2>${NOMS[this.qui]}${VERIF.has(this.qui) ? ic("seal-check!") : ""}${COMPTE[this.qui] ? `<small>@${COMPTE[this.qui]}</small>` : ""}</h2></div><h3>Thème de cette discussion</h3><div class="vignettes rang" role="radiogroup" aria-label="Thème de cette discussion"><button role="radio" aria-checked="${!this.themes[this.qui]}" data-a="themec" data-t=""><span class="vi" data-teint="${themeApp}" style="background-image:url(${fond(themeApp, nuitOn())})"><i></i><i></i><i></i><em>${ic("check")}</em></span>Celui de l'app</button>${vignettes(this.themes[this.qui], "themec")}</div><button class="ligne" role="switch" aria-checked="${!!this.deux}" data-a="deux"><span>Le même chez ${NOMS[this.qui]}</span><i class="int"></i></button>${COMPTE[this.qui] ? `<button class="ligne" data-a="ferme"><span>Code de sécurité</span><small>${VERIF.has(this.qui) ? "Vérifié" : "À vérifier"}</small></button><div class="trio"><button data-a="ferme">${ic("trash")}Tout effacer</button><button data-a="ferme">${ic("prohibit")}Bloquer</button><button data-a="ferme">${ic("flag")}Signaler</button></div>` : ""}`),
       theme: () => { themeApp = b.dataset.t; this.coche(b); apps.forEach((x) => x.teinte()); },
-      themec: () => { this.conv = b.dataset.t || null; this.coche(b); this.teinte(); },
-      deux: () => { this.deux = !this.deux; b.setAttribute("aria-checked", this.deux); if (this.deux) this.dit("Lina pourra accepter ou garder le sien"); },
-      enligne: () => { enLigne = !enLigne; b.setAttribute("aria-checked", enLigne); apps.forEach((x) => { const q = $(".ctete .qui small", x.el); if (q) q.hidden = !enLigne; }); if (!enLigne) this.dit("Tu ne vois plus non plus quand les autres sont en ligne"); },
+      themec: () => { this.themes[this.qui] = b.dataset.t || null; this.coche(b); this.teinte(); },
+      deux: () => { this.deux = !this.deux; b.setAttribute("aria-checked", this.deux); if (this.deux) this.dit(NOMS[this.qui] + " pourra accepter ou garder le sien"); },
+      enligne: () => { enLigne = !enLigne; b.setAttribute("aria-checked", enLigne); apps.forEach((x) => { const q = $(".ctete .qui small", x.el); if (q) q.hidden = !enLigne; else if (enLigne) $(".ctete .qui>span:last-child", x.el)?.insertAdjacentHTML("beforeend", presence(x.qui)); }); if (!enLigne) this.dit("Tu ne vois plus non plus quand les autres sont en ligne"); },
       reac: () => { const x = this.cible; this.ferme(); this.reagit(x, b.dataset.e); },
       repondre: () => { const x = this.cible; this.ferme(); this.repond(x); },
       infonom: () => this.feuille(`<h2>Deux noms</h2><dl><dt>Nom affiché</dt><dd>Celui que tes contacts voient. Tu le changes quand tu veux ; il reste chiffré.</dd><dt>Nom de compte</dt><dd>Unique. C'est lui qu'on cherche pour te trouver.</dd></dl>`),
       sansrep: () => $(".cite", this.el)?.remove(),
-      demandes: () => this.feuille(`<h2>Demandes de contact</h2>${demandes.map(([k, n]) => `<div class="dem" data-k="${k}">${av(k)}<span class="m"><b>${n}</b><span>@${k}</span></span><button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button></div>`).join("") || `<p class="vide">Aucune demande</p>`}`),
+      demandes: () => this.feuille(`<h2>Demandes de contact</h2>${demandes.map(([k, n]) => `<div class="dem" data-k="${k}"><button class="p" data-a="personne" data-k="${k}">${av(k)}<span class="m"><b>${n}</b><span>@${k}</span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button><button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button></div>`).join("") || `<p class="vide">Aucune demande</p>`}`),
       accepte: () => this.repondDemande(b, true), refuse: () => this.repondDemande(b, false),
       annule: () => { demandes = this.avantDem; $(".dit", this.el)?.remove(); this.compte(); if ($(".feuille h2", this.el)) $("[data-a=demandes]", this.el)?.click(); },
-      joindre: () => this.feuille(`<div class="tuiles">${this.tuiles([["image", "Photo"], ["camera", "Appareil"], ["file-pdf", "Fichier"], ["map-pin", "Position"], ["chart-bar", "Sondage"], ["user-circle-plus", "Contact"]])}</div><div class="duree"><p>${ic("timer")}Effacer après lecture</p><div class="seg" style="--k:1" role="radiogroup" aria-label="Effacer après lecture">${["Dès lu", "1 h", "1 jour", "7 jours"].map((d, i) => `<button role="radio" aria-checked="${i === 1}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>`),
+      joindre: () => this.feuille(`<div class="tuiles">${this.tuiles([["image", "Photo, vidéo"], ["camera", "Appareil"], ["file-pdf", "Document"], ["map-pin", "Position"], ["chart-bar", "Sondage"], ["user-circle-plus", "Contact"]])}</div><div class="duree"><p>${ic("timer")}Effacer après lecture</p><div class="seg" style="--k:1" role="radiogroup" aria-label="Effacer après lecture">${["Dès lu", "1 h", "1 jour", "7 jours"].map((d, i) => `<button role="radio" aria-checked="${i === 1}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>`),
       duree: () => { b.parentNode.style.setProperty("--k", b.dataset.i); $$("button", b.parentNode).forEach((x) => x.setAttribute("aria-checked", x === b)); },
       ferme: () => this.ferme(),
       bascule: () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"),
       nuit: () => nuit(!racine.classList.contains("nuit")),
       ecoute: () => this.ecoute(b),
       vitesse: () => { b.textContent = { "1×": "1,5×", "1,5×": "2×", "2×": "1×" }[b.textContent]; },
-      micro: () => this.micro(), envoie: () => this.envoie(), stop: () => this.stop(),
+      micro: () => { if (!e.detail) this.micro(); }, envoie: () => this.envoie(), stop: () => this.stop(),
       touche: () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"),
       coupe: () => { const c = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", c); b.innerHTML = `<span>${ic(c ? "microphone-slash!" : "microphone!")}</span>${c ? "Coupé" : "Micro"}`; },
       camera: () => this.camera(),
-      suppr: () => { const x = this.cible; this.ferme(); this.efface(x); },
+      suppr: () => this.feuille(`<h2>Supprimer ce message ?</h2>${this.qui === "notes" ? "" : `<button class="ligne d" data-a="supprime">${this.qui === "famille" ? "Supprimer pour tous" : "Supprimer pour les deux"}</button>`}<button class="ligne d" data-a="supprime">Supprimer pour moi</button>`),
+      supprime: () => { const x = this.cible; this.ferme(); this.efface(x); },
+      autres: () => this.feuille(`<div class="emos tous">${Object.keys(EMO).map((e) => `<button data-a="reac" data-e="${e}">${emo(e)}</button>`).join("")}</div>`),
+      copie: () => { this.ferme(); this.dit("Copié"); },
+      epingle: () => { this.ferme(); this.dit("Message épinglé"); },
+      infos: () => { const x = this.cible, lu = $(".co.lu", x), h = $(".pied span", x).textContent.match(/\d\d:\d\d/)[0]; this.feuille(`<h2>Infos</h2><dl class="infos"><dt>Envoyé</dt><dd>${h}</dd>${lu ? `<dt>Vu</dt><dd>${h}</dd>` : ""}<dt>Effacement</dt><dd>${x.dataset.r ? "1 h après lecture" : "Après 7 jours si le message n'est pas ouvert"}</dd></dl>`); },
+      modifie: () => { const x = this.cible; this.ferme(); this.edite = x; const i = $(".champ input", this.el); i.value = $(".peau", x).firstChild.textContent; this.bouton(); i.focus({ preventScroll: true }); },
+      personne: () => { const k = b.dataset.k, n = NOMS[k]; this.feuille(`<div class="fiche">${av(k)}<h2>${n}<small>@${k}</small></h2></div><button class="ligne d" data-k="${k}" data-a="bloque">Bloquer</button><button class="ligne d" data-k="${k}" data-a="bloque">Signaler et bloquer</button>`); },
+      bloque: () => { this.avantDem = demandes; demandes = demandes.filter((d) => d[0] !== b.dataset.k); this.compte(); this.ferme(); this.dit(`${NOMS[b.dataset.k]} ne pourra plus t'écrire`); },
     })[a]?.();
   }
   repondDemande(b, oui) {
@@ -191,44 +211,61 @@ class App {
     const fin = () => { removeEventListener("pointermove", m); removeEventListener("pointerup", fin); removeEventListener("pointercancel", fin); if (!d) return; b.animate([{ transform: `translateX(${d}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" }); b.style.transform = ""; b.classList.remove("tire"); if (d > 44) this.repond(b); };
     addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
   }
-  repond(b) { const c = $(".peau", b).cloneNode(true); $$(".pied,.citation", c).forEach((x) => x.remove()); this.cite = b.matches(".photo") ? "Photo" : $(".voc", c) ? "Message vocal" : c.textContent; this.citeDe = b.matches(".moi") ? "Vous" : "Lina"; $(".cite", this.el)?.remove(); $(".saisie", this.el).insertAdjacentHTML("beforebegin", `<div class="cite"><div class="citation"><b></b><span></span></div><button class="rond" data-a="sansrep" aria-label="Annuler la réponse">${ic("x")}</button></div>`); const z = $(".cite", this.el); $("b", z).textContent = this.citeDe; $("span", z).textContent = this.cite; $(".champ input", this.el)?.focus({ preventScroll: true }); }
+  repond(b) { const c = $(".peau", b).cloneNode(true); $$(".pied,.citation", c).forEach((x) => x.remove()); this.cite = b.matches(".photo") ? "Photo" : $(".voc", c) ? "Message vocal" : c.textContent; this.citeDe = b.matches(".moi") ? "Toi" : NOMS[this.qui]; $(".cite", this.el)?.remove(); $(".saisie", this.el).insertAdjacentHTML("beforebegin", `<div class="cite"><div class="citation"><b></b><span></span></div><button class="rond" data-a="sansrep" aria-label="Annuler la réponse">${ic("x")}</button></div>`); const z = $(".cite", this.el); $("b", z).textContent = this.citeDe; $("span", z).textContent = this.cite; $(".champ input", this.el)?.focus({ preventScroll: true }); }
   tuiles(l) { return l.map(([i, n], k) => `<button style="--i:${k}" data-a="ferme"><span>${ic(i)}</span>${n}</button>`).join(""); }
-  feuille(h) { this.ferme(); this.el.classList.add("ouvert"); this.el.insertAdjacentHTML("beforeend", `<div class="voile"></div><div class="feuille">${h}</div>`); }
-  ferme() { this.el.classList.remove("ouvert"); $$(".voile,.feuille,.menu", this.el).forEach((x) => x.remove()); }
+  feuille(h) { this.ferme(); this.el.classList.add("ouvert"); this.el.insertAdjacentHTML("beforeend", `<div class="voile"></div><div class="feuille verre">${h}</div>`); }
+  ferme() { this.el.classList.remove("ouvert"); $$(".voile,.feuille,.menu", this.el).forEach((x) => x.remove()); $$(".b.choisi", this.el).forEach((x) => x.classList.remove("choisi")); }
   menu(b) {
     this.ferme(); this.cible = b; const z = this.el.getBoundingClientRect(), r = b.getBoundingClientRect(), k = this.el.offsetWidth / z.width, moi = b.classList.contains("moi");
-    const l = [["arrow-bend-up-left", "Répondre", 0, "repondre"], ["push-pin", "Épingler"], ["trash", "Supprimer pour moi", 1], ["trash", "Supprimer pour les deux", 1]];
-    this.el.insertAdjacentHTML("beforeend", `<div class="voile" style="background:#0b0d1433"></div><div class="menu" style="--ox:${moi ? "right" : "left"};${moi ? "right" : "left"}:14px;top:${Math.max(60, Math.min((r.bottom - z.top) * k + 6, this.el.offsetHeight - 290))}px"><div class="emos">${Object.keys(EMO).map((e, i) => `<button data-a="reac" data-e="${e}" style="--i:${i}">${emo(e)}</button>`).join("")}</div>${l.map(([i, t, d, a]) => `<button class="${d ? "d" : ""}" data-a="${a || (d ? "suppr" : "ferme")}">${ic(i)}${t}</button>`).join("")}</div>`);
+    const l = [["arrow-bend-up-left", "Répondre", "repondre"], !b.matches(".photo") && !$(".voc,.unique", b) && ["copy", "Copier", "copie"], moi && !$(".co.lu", b) && ["pencil-simple", "Modifier", "modifie"], moi && ["info", "Infos", "infos"], ["push-pin", "Épingler", "epingle"], ["trash", "Supprimer", "suppr"]].filter(Boolean);
+    this.el.insertAdjacentHTML("beforeend", `<div class="voile flou"></div>`); b.classList.add("choisi");
+    this.el.insertAdjacentHTML("beforeend", `<div class="menu verre" style="--ox:${moi ? "right" : "left"};${moi ? "right" : "left"}:14px"><div class="emos">${RAPIDES.map((e, i) => `<button data-a="reac" data-e="${e}" style="--i:${i}">${emo(e)}</button>`).join("")}<button data-a="autres" style="--i:6" aria-label="Réagir avec un autre émoji">${ic("plus")}</button></div>${l.map(([i, t, a]) => `<button class="${a === "suppr" ? "d" : ""}" data-a="${a}">${ic(i)}${t}</button>`).join("")}</div>`);
+    const m = $(".menu", this.el), bas = (r.bottom - z.top) * k + 8, haut = (r.top - z.top) * k - m.offsetHeight - 8, H = this.el.offsetHeight; m.style.top = (bas + m.offsetHeight < H - 12 ? bas : haut > 56 ? haut : H - m.offsetHeight - 12) + "px";
   }
-  // Un message qui s'en va s'effile : ses fils se séparent et partent l'un après l'autre.
+  // Un message qui s'en va se défait en éclats qui montent, du haut vers le bas, comme portés par l'air.
   efface(b) {
-    if (!b?.isConnected) return; const p = $(".peau", b), H = p.offsetHeight, n = Math.ceil(H / 3), calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
-    if (!calme) for (let i = 0; i < n; i++) { const f = p.cloneNode(true), g = Math.abs(Math.sin(i * 12.98) * 43758.5) % 1; f.classList.add("brin"); f.style.cssText = `width:${p.offsetWidth}px;clip-path:inset(${i * 3}px 0 ${Math.max(0, H - i * 3 - 3)}px 0);transform-origin:100% ${i * 3 + 1.5}px`; b.append(f); f.animate([{ transform: "none", opacity: 1 }, { transform: `translateX(${8 + g * 14}px) scaleY(.45)`, opacity: .9, offset: .35 }, { transform: `translate(${130 + g * 150}px,${(g - .5) * 26}px) scale(.5,.12)`, opacity: 0 }], { duration: 620 + g * 260, delay: g * 220, easing: "cubic-bezier(.5,0,.75,.6)", fill: "both" }); }
-    p.style.visibility = "hidden"; $(".reaction", b)?.remove(); this.plus(() => { b.style.height = b.offsetHeight + "px"; b.offsetHeight; b.classList.add("plie"); b.style.height = 0; }, calme ? 0 : 900); this.plus(() => b.remove(), calme ? 320 : 1230);
+    if (!b?.isConnected || b.classList.contains("efface")) return; b.classList.add("efface"); const p = $(".peau", b), W = p.offsetWidth, H = p.offsetHeight, calme = matchMedia("(prefers-reduced-motion:reduce)").matches, N = calme ? 0 : 16, e = 3, l = Math.ceil(W / e), h = Math.ceil(H / e);
+    if (N) { const zs = Array.from({ length: N }, () => toileNeuve(l, h)), cs = zs.map((z) => z.getContext("2d")); for (let y = 0; y < h; y++) for (let x = 0; x < l; x++) cs[Math.max(0, Math.min(N - 1, Math.floor((y / h * .62 + x / l * .16 + Math.random() * .3) * N)))].fillRect(x, y, 1, 1);
+      zs.forEach((z, i) => { const f = p.cloneNode(true), m = `url(${z.toDataURL()}) 0 0/${l * e}px ${h * e}px no-repeat`, g = Math.random(), sens = i % 2 ? 1 : -1; f.classList.add("eclat"); f.style.cssText = `width:${W}px;height:${H}px;clip-path:${p.style.clipPath || "none"};-webkit-mask:${m};mask:${m};image-rendering:pixelated`; b.append(f);
+        f.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${sens * 5 * g}px,${-16 - 12 * g}px) rotate(${sens * g}deg)`, opacity: .95, offset: .28 }, { transform: `translate(${sens * (14 + 34 * g)}px,${-150 - 170 * g}px) rotate(${sens * (4 + 9 * g)}deg) scale(${1.05 + .2 * g})`, opacity: 0 }], { duration: 1150 + g * 350, delay: i * 42, easing: "cubic-bezier(.45,.05,.6,.95)", fill: "both" }); }); }
+    p.style.visibility = "hidden"; $(".reaction", b)?.remove(); setTimeout(() => { b.style.height = b.offsetHeight + "px"; b.offsetHeight; b.classList.add("plie"); b.style.height = 0; }, calme ? 0 : 1250); setTimeout(() => b.remove(), calme ? 320 : 2300);
   }
   bouton() { const i = $(".champ input", this.el), f = $(".saisie .fort", this.el), t = !!i.value.trim(); if ((f.dataset.a === "envoie") === t) return; f.dataset.a = t ? "envoie" : "micro"; f.innerHTML = ic(t ? "paper-plane-right!" : "microphone!"); f.setAttribute("aria-label", t ? "Envoyer" : "Message vocal"); }
   ajoute(corps) {
     const f = $(".fil", this.el), q = $(".cite .citation", this.el); if (q) { corps = q.outerHTML + corps; $(".cite", this.el).remove(); }
     f.insertAdjacentHTML("beforeend", bulle(1, corps, "18:07", { e: "envoye" }));
-    f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const nb = f.lastElementChild; nb.classList.add("part"); const p = $(".pied", nb), x = (e) => { $(".co", p).outerHTML = coche(e); };
-    this.plus(() => x("recu"), 900); this.plus(() => x("lu"), 2300);
+    f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const nb = f.lastElementChild; nb.dataset.neuf = 1; nb.classList.add("part"); const p = $(".pied", nb), x = (e) => { $(".co", p).outerHTML = coche(e); };
+    if (this.qui === "notes") return x("lu"); if (this.qui !== "lina") return;
+    setTimeout(() => x("recu"), 900); setTimeout(() => { x("lu"); nb.dataset.r = 3600; nb.dataset.fin = Date.now() + 3600e3; $(".peau", nb).insertAdjacentHTML("beforeend", TRAIT); pose(nb); }, 2300);
+    const ici = () => this.nom === "conversation" && this.qui === "lina", dire = (h) => { const q = $(".ctete .qui small", this.el); if (ici() && q) q.outerHTML = h; };
+    clearTimeout(this.rep); clearTimeout(this.ecrit); this.ecrit = setTimeout(() => dire(`<small class="ecrit">écrit<i></i><i></i><i></i></small>`), 3300);
+    this.rep = setTimeout(() => { dire(presence("lina")); f.insertAdjacentHTML("beforeend", bulle(0, "À tout de suite !", "18:07", { r: 3600 })); const d = f.lastElementChild; d.dataset.neuf = 1; d.classList.add("part"); if (ici()) { pose(d); f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); } }, 5600);
   }
-  envoie() { const i = $(".champ input", this.el), t = i.value.trim(); if (!t) return; const s = document.createElement("span"); s.textContent = t; i.value = ""; this.bouton(); this.ajoute(s.outerHTML); }
+  envoie() { const i = $(".champ input", this.el), t = i.value.trim(); if (!t) return;
+    const m = this.edite; this.edite = null; if (m) { i.value = ""; this.bouton(); if ($(".co.lu", m)) return this.dit("Déjà vu : le message ne peut plus être modifié"); const c = $(".peau", m).firstChild; c.textContent = t; if (!$(".mod", m)) $(".pied span", m).insertAdjacentHTML("afterbegin", `<span class="mod">modifié</span>`); return; }
+    const s = document.createElement("span"); s.textContent = t; i.value = ""; this.bouton(); this.ajoute(s.outerHTML); }
   micro() {
     const s = $(".saisie", this.el), t0 = performance.now(); this.avant = s.innerHTML;
     s.innerHTML = `<button class="rond" data-a="stop" aria-label="Annuler">${ic("trash")}</button><div class="enreg"><time>0:00</time>${onde(26, 3)}</div><button class="rond fort" data-a="stop" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button>`;
     const tr = $$(".onde path", s), niv = Array(40).fill(.06); let der = 0;
     const tic = (t) => { this.raf = requestAnimationFrame(tic); if (t - der < 70) return; der = t; niv.shift(); niv.push(voix(t)); const d = trace(niv.map((x, i) => x * Math.min(1, (39 - i) / 4 + .15))); tr.forEach((x) => x.setAttribute("d", d)); $("time", s).textContent = "0:" + String(Math.floor((t - t0) / 1000)).padStart(2, "0"); };
-    this.raf = requestAnimationFrame(tic); $("[data-ok]", s).onclick = (e) => { e.stopPropagation(); this.stop(); this.ajoute(`<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button>${onde(30, 5)}</div>`); };
+    this.raf = requestAnimationFrame(tic); $("[data-ok]", s).onclick = (e) => { e.stopPropagation(); this.stop(); this.ajoute(`<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, 5)}</div>`); };
+  }
+  // Maintenir puis relâcher envoie ; glisser à gauche annule ; un simple toucher laisse les mains libres.
+  tient(e0) {
+    const s = $(".saisie", this.el), t0 = performance.now(), k = this.el.offsetWidth / this.el.getBoundingClientRect().width; let d = 0; s.insertAdjacentHTML("beforeend", `<span class="annule">Glisser pour annuler</span>`); const t = setTimeout(() => s.classList.add("tenu"), 260);
+    const m = (e) => { d = Math.min(0, (e.clientX - e0.clientX) * k); s.style.setProperty("--d", Math.max(-110, d) + "px"); };
+    const fin = (e) => { clearTimeout(t); removeEventListener("pointermove", m); removeEventListener("pointerup", fin); removeEventListener("pointercancel", fin); s.classList.remove("tenu"); s.style.removeProperty("--d"); $(".annule", s)?.remove(); if (!s.isConnected) return; if (d < -90 || e.type === "pointercancel") this.stop(); else if (performance.now() - t0 > 400) $("[data-ok]", s)?.click(); };
+    addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
   }
   stop() { cancelAnimationFrame(this.raf); $(".saisie", this.el).innerHTML = this.avant; }
   ecoute(b) {
-    const o = $(".onde", b.parentNode), lu = $(".lu", o), tr = $$("path", o), h0 = o.dataset.h.split(",").map(Number); if (this.joue === b) { this.joue = null; b.innerHTML = ic("play!"); return; }
-    if (this.joue) this.joue.innerHTML = ic("play!"); this.joue = b; b.innerHTML = ic("pause!"); let p = 0, av = performance.now();
+    const o = $(".onde", b.parentNode), lu = $(".lu", o), tr = $$("path", o), h0 = o.dataset.h.split(",").map(Number); if (this.joue === b) { this.joue = null; b.innerHTML = ic("play!"); b.parentNode.classList.remove("lit"); return; }
+    if (this.joue) { this.joue.innerHTML = ic("play!"); this.joue.parentNode.classList.remove("lit"); } this.joue = b; b.innerHTML = ic("pause!"); b.parentNode.classList.add("lit"); let p = 0, av = performance.now();
     const tic = (t) => {
       const v = parseFloat(($(".vit", b.parentNode)?.textContent || "1").replace(",", ".")); p += (t - av) / 9000 * v; av = t; const tete = p * h0.length, fini = p >= 1 || this.joue !== b;
       lu.style.clipPath = `inset(0 ${fini ? 100 : 100 - p * 100}% 0 0)`; const d = trace(fini ? h0 : h0.map((h, i) => Math.min(1, h * (1 + Math.max(0, 1 - Math.abs(i - tete) / 4) * (voix(t + i * 60) - .2))))); tr.forEach((x) => x.setAttribute("d", d));
-      if (!fini) requestAnimationFrame(tic); else if (this.joue === b) { this.joue = null; b.innerHTML = ic("play!"); }
+      if (!fini) requestAnimationFrame(tic); else if (this.joue === b) { this.joue = null; b.parentNode.classList.remove("lit"); b.innerHTML = ic("play!"); }
     }; requestAnimationFrame(tic);
   }
   appel() {
@@ -254,4 +291,4 @@ for (const [e, n, th] of [["ouverture", "Ouvrir l'app"], ["discussions", "Les di
 function nuit(v) { racine.classList.toggle("nuit", v); const b = $(".choix .nuit"); b.innerHTML = ic(v ? "sun" : "moon"); b.setAttribute("aria-label", v ? "Passer en clair" : "Passer en nuit"); $$("[data-a=nuit]").forEach((x) => x.setAttribute("aria-checked", v)); apps.forEach((x) => x.teinte(true)); }
 $(".choix .nuit").onclick = () => nuit(!racine.classList.contains("nuit"));
 nuit(false);
-document.fonts.ready.then(() => $$(".fil .b").forEach(encoche));
+document.fonts.ready.then(() => { $$(".fil .b").forEach(encoche); $$(".verre").forEach(Verre); });

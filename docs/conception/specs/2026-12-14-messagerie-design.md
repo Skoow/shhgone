@@ -220,7 +220,8 @@ lot de corrections du 16 décembre.
   le compte (annuaire) : la relever sans session n'apprend rien de plus au serveur et ne la relie pas aux
   conversations. Limite restante : la même adresse IP (§11).
 - **Présence, « écrit… », accusés de lecture** : seulement à l'intérieur de MLS (chiffrés), jamais lus par le
-  serveur. Pas de « en ligne » ni de « vu à » (décision du 14 décembre) ; « écrit… » activé mais désactivable ;
+  serveur. « En ligne », puis « Vu il y a… », puis « Hors ligne » (décision du 22 décembre, remplace
+  celle du 14) : désactivable, réciproque, envoyé aux contacts acceptés seulement ; « écrit… » activé mais désactivable ;
   accusés de lecture toujours activés (décision du propriétaire du 19 décembre, D42-117).
 - **Rétention** : le serveur garde une trame jusqu'à ce que tous les lecteurs l'aient relevée, **au plus 7 jours
   après son dépôt** (30 jusqu'au 16 décembre ; le minuteur le plus long est désormais 7 jours, §8), purgée à chaque

@@ -602,6 +602,17 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
     - deuxième retour (« un peu cheap », « ressemble trop aux autres », logo à retravailler) : charte « la soie », un
       ruban unique pour l'ouverture, les en-têtes, les fonds, les appels, les vocaux et l'effacement ; nouveau S, à
       valider avant de remplacer le logo actuel du site et des icônes ; demandes de contact sur une seule ligne.
+    - troisième retour (22 décembre) : verre à la manière d'Apple ; message effacé qui monte en fragments (remplace
+      l'effacement en fils) ; trait qui ne se recharge jamais ; heure et coches cerclées, toujours en bas à droite ;
+      réaction sur le bord du haut, pour ne pas gêner le trait ; vitesse d'un vocal à côté de la lecture, seulement
+      une fois lancé ; ouverture d'une discussion sans photo qui se déplace ; Accepter à gauche, Refuser à droite ;
+      sous le nom : « En ligne », « Vu il y a 14 min », « Vu hier à 22:10 », ou « Hors ligne » (app retirée comprise).
+      Proposé, à confirmer : « Hors ligne » après 7 jours sans connexion (une app retirée ne prévient personne).
+    - relevé complet des écarts maquette / décisions fait le 22 décembre : corrigés pour la conversation, les
+      demandes, le menu et les vocaux ; reste avec les écrans de l'étape 2 : groupes, options de confidentialité,
+      fichiers (« Télécharger ? », visionneuse), appel entrant, réduit et manqué, messages système, brouillons,
+      sourdine, code de détresse. À trancher : « Enregistrer » une photo (14 et 16 décembre diffèrent) ; « tu » ou
+      « vous » dans l'app (la maquette dit « tu », le site « vous »).
   - Deux noms : conception de la messagerie §6. À coder avec l'écran du profil.
   - Bouton « + » fixe en bas à droite, au-dessus des onglets ; temps restant d'un message : un trait en bas, sur sa
     longueur (pas de rond) ; réactions intégrées au bord du message ; pas de bouton « Inviter » dans « Nouveau ».
