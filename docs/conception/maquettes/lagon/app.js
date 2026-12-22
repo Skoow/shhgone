@@ -86,12 +86,14 @@ const FILS = {
   noe: () => jour("Hier") + bulle(0, scelle("face", "Le code de l'alarme : 7702"), "20:48", { c: "prot" }) + bulle(1, "On se voit demain ?", "21:02", { e: "recu" }), sarah: () => jour("Dimanche") + bulle(0, repondeur("0:18", 5), "18:52", { c: "repond" }) + sys("3 messages non vus ont été effacés", `<button data-a="renvoyer">Renvoyer</button>`) + bulle(1, "Je t'envoie l'adresse", "19:30", { e: "envoye", s: "5 j" }), notes: () => jour("Dimanche") + bulle(1, "Code du garage", "09:12"),
 };
 const muetEn = (k) => GROUPES[k]?.canal && !GROUPES[k].a.includes("moi");
+const mesContacts = (q) => [["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter(([k, n]) => !partis.has(k) && (sobre(n).startsWith(q) || COMPTE[k].startsWith(q))).map(([k, n, v]) => `<button class="li" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>@${COMPTE[k]}</span></span></button>`).join("");
+const sobre = (t) => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9._]/g, "");
 const ECRANS = {
   ouverture: () => `<div class="ouv ecran"><button class="ouvrir" data-a="ouvrir" aria-label="Déverrouiller avec Face ID"><span>${ic("user-focus")}</span></button></div>`,
   discussions: (x) => `<div class="ecran"><div class="tete"><h1>Discussions</h1><button class="rond" aria-label="Demandes" data-a="demandes">${ic("bell")}<span class="past" ${demandes.length ? "" : "hidden"}>${demandes.length}</span></button></div><div class="nappe"><div class="cherche">${ic("magnifying-glass")}Rechercher</div>
     <div class="defile"><div class="liste">${(videTout ? [] : rangees).filter((l) => !partis.has(l[0])).map((l) => rangee(l, x)).join("") || `<p class="rien">Aucune discussion</p>`}</div></div></div></div>`,
   appels: () => `<div class="ecran"><div class="tete"><h1>Appels</h1></div><div class="nappe"><div class="defile"><div class="liste">${(videTout ? [] : [["lina", "Lina", "phone-incoming", "Entrant, 12 min", "17:20", "phone"], ["max", "Max", "phone-outgoing", "Sortant, 3 min", "14:05", "video-camera"], ["awa", "Awa", "phone-x", "Manqué", "Hier", "phone"], ["sarah", "Sarah", "voicemail", "Répondeur", "Dim.", "play!"], ["famille", "Famille", "users-three", "Groupe, 41 min", "Dim.", "video-camera"], ["noe", "Noé", "phone-incoming", "Entrant, 8 min", "Sam.", "phone"]]).map(([k, n, i, t, h, b]) => `<button class="li" data-va="${i === "voicemail" ? "conversation" : "appel"}" data-q="${k}" ${b[0] === "v" ? 'data-video="1"' : ""}>${av(k)}<span class="m"><b>${n}</b><span>${ic(i)}<span>${t}, ${h}</span></span></span><span class="rond" style="color:var(--action)">${ic(b)}</span></button>`).join("")}</div></div></div></div>`,
-  contacts: () => `<div class="ecran"><div class="tete"><h1>Contacts</h1><button class="rond" data-va="profil" data-dou="contacts" aria-label="Mon QR code">${ic("qr-code")}</button></div><div class="nappe"><div class="defile"><div class="liste">${[["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter((l) => !partis.has(l[0])).map(([k, n, v]) => `<button class="li" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}</div></div></div></div>`,
+  contacts: () => `<div class="ecran"><div class="tete"><h1>Contacts</h1><button class="rond" data-va="profil" data-dou="contacts" aria-label="Mon QR code">${ic("qr-code")}</button></div><div class="nappe"><label class="cherche">${ic("magnifying-glass")}<input data-s="contact" placeholder="Rechercher ou ajouter" aria-label="Rechercher ou ajouter un contact" autocapitalize="off" autocomplete="off" spellcheck="false"></label><div class="defile"><div class="liste">${mesContacts("")}</div><div class="resul"></div></div></div></div>`,
   profil: () => `<div class="ecran profil"><div class="tete"><button class="rond" data-va="${dou}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Mon profil</h1></div><div class="nappe"><div class="defile">
     <div class="carte">${av("moi")}<label><input value="${nomMoi}" aria-label="Nom affiché" maxlength="40" enterkeyhint="done">${ic("pencil-simple")}</label><p>@${COMPTE.moi}<button data-a="infonom" aria-label="À quoi sert chaque nom">i</button></p>${codeQR()}</div>
     <div class="deux"><button data-a="monlien">${ic("link")}Mon lien</button><button class="p" data-a="scanner">${ic("scan")}Scanner</button></div></div></div></div>`,
@@ -105,7 +107,7 @@ const ECRANS = {
 const ONGLETS = [["appels", "phone", "Appels"], ["discussions", "chat-circle-dots", "Discussions"], ["contacts", "users", "Contacts"], ["reglages", "gear-six", "Réglages"]];
 
 // Le bouton d'action reste au même endroit sur les trois écrans ; seul ce qu'il crée change.
-const ACTION = { discussions: ["plus", "Nouvelle discussion", "nouveau"], appels: ["phone-plus", "Nouvel appel", "nvappel"], contacts: ["user-plus", "Ajouter un contact", "ajoutc"] };
+const ACTION = { discussions: ["plus", "Nouvelle discussion", "nouveau"], appels: ["phone-plus", "Nouvel appel", "nvappel"] };
 
 // Image vidéo d'exemple : une personne hors mise au point (aucune photo d'une vraie personne).
 const portrait = (q) => { const l = q === "l"; return `<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><filter id="fl${q}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${l ? 15 : 17}"/></filter><linearGradient id="fg${q}" x2=".4" y2="1"><stop stop-color="${l ? "#E9C9A8" : "#9FB6C4"}"/><stop offset="1" stop-color="${l ? "#7A4B42" : "#2C4252"}"/></linearGradient></defs><rect width="390" height="844" fill="url(#fg${q})"/><g filter="url(#fl${q})"><rect x="${l ? 20 : 250}" y="90" width="120" height="300" fill="${l ? "#FFF3DC" : "#E6F1F5"}"/><circle cx="${l ? 330 : 60}" cy="190" r="30" fill="#FFD9A0"/><circle cx="${l ? 300 : 110}" cy="280" r="17" fill="#FFC27A"/><path d="${l ? "M96 700C70 380 130 230 200 230S330 380 304 700Z" : "M118 330C110 230 160 205 202 205S292 230 282 330Z"}" fill="#2E1D1C"/><path d="M-20 900C-10 640 110 590 200 590S400 640 410 900Z" fill="${l ? "#C64D5E" : "#1D6E76"}"/><path d="M165 480H235V620Q200 650 165 620Z" fill="#B97F66"/><ellipse cx="200" cy="395" rx="76" ry="104" fill="#DDA486"/><ellipse cx="180" cy="370" rx="40" ry="62" fill="#EFC0A0"/><path d="${l ? "M122 380C120 270 160 262 205 262S282 280 280 390C262 320 220 300 190 302S136 330 122 380Z" : "M124 350C118 250 170 242 204 242S290 256 278 350C264 300 236 290 200 290S140 300 124 350Z"}" fill="#2E1D1C"/></g></svg>`; };
@@ -113,7 +115,7 @@ const portrait = (q) => { const l = q === "l"; return `<svg viewBox="0 0 390 844
 class App {
   constructor(hote, depart, theme, qui) {
     this.qui = qui || "lina"; this.themes = theme ? { [this.qui]: theme } : {}; this.brouillons = {}; this.fils = {}; this.durees = {}; this.muet = {}; this.minuteries = [];
-    hote.innerHTML = `<div class="app"><div class="fondec"></div>${BARRE}<button class="sceau">${LOGO}<i>${ic("caret-left")}</i></button><div class="corps" style="display:contents"></div></div>`;
+    hote.innerHTML = `<div class="app"><div class="fondec"></div>${BARRE}<div class="corps" style="display:contents"></div></div>`;
     this.el = $(".app", hote); this.corps = $(".corps", hote);
     this.el.addEventListener("click", (e) => this.clic(e));
     this.el.addEventListener("contextmenu", (e) => { const b = e.target.closest(".b"); if (b) { e.preventDefault(); this.menu(b); } });
@@ -136,12 +138,12 @@ class App {
   va(nom, { retour, video, qui } = {}) {
     this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (this.nom === "conversation") { this.oublieLus(); const t = $(".champ input", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) this.debut = 0; this.qui = qui; } this.joue = null;
     const av0 = this.nom; this.nom = nom; this.el.dataset.ecran = nom; this.ferme(); this.teinte();
-    const onglet = ONGLETS.some((o) => o && o[0] === nom);
+    const k = ONGLETS.findIndex((o) => o[0] === nom);
     const ac = ACTION[nom];
-    this.corps.innerHTML = ECRANS[nom](this) + (ac ? `<button class="plus verre" data-a="${ac[2]}" aria-label="${ac[1]}">${ic(ac[0])}</button>` : "") + (onglet ? `<nav class="onglets verre"><i class="goutte"></i>${ONGLETS.map((o) => `<button data-va="${o[0]}" ${o[0] === nom ? 'aria-current="page"' : ""}>${ic(o[0] === nom ? o[1] + "!" : o[1])}${o[2]}</button>`).join("")}</nav>` : "");
+    this.corps.innerHTML = ECRANS[nom](this) + (ac ? `<button class="plus verre" data-a="${ac[2]}" aria-label="${ac[1]}">${ic(ac[0])}</button>` : "") + (k >= 0 ? `<nav class="onglets verre"><i class="goutte"></i>${ONGLETS.map((o, i) => `<button data-va="${o[0]}" ${i === k ? 'aria-current="page"' : ""}>${ic(i === k ? o[1] + "!" : o[1])}${o[2]}</button>`).join("")}</nav>` : "");
     if (retour) $(".ecran", this.el).classList.add("retour");
-    const k = ONGLETS.findIndex((o) => o[0] === nom), n = $(".onglets", this.el); if (n) { const w = 100 / 4; n.style.setProperty("--x", (this.ong ?? k) * w + "%"); n.offsetWidth; n.classList.toggle("vers", k > (this.ong ?? k)); n.style.setProperty("--x", k * w + "%"); this.ong = k; }
-    this.sceau(); $$(".verre", this.el).forEach(Verre); this.placeDit();
+    const n = $(".onglets", this.el), place = (i) => i * 25 + "%"; if (n) { n.style.setProperty("--x", place(this.ong ?? k)); n.offsetWidth; n.classList.toggle("vers", k > (this.ong ?? k)); n.style.setProperty("--x", place(k)); this.ong = k; }
+    $$(".verre", this.el).forEach(Verre); this.placeDit();
     if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui]; if (t) { $(".champ input", this.el).value = t; this.bouton(); } }
     if (nom === "ouverture") ouverture($(".ouv", this.el), OUVRE); if (nom === "bienvenue") ouverture($(".accueilc", this.el));
     if (nom === "entrant") this.anneau();
@@ -159,10 +161,9 @@ class App {
     ({
       ouvrir: () => {
         const o = $(".ouv", this.el); if (o.classList.contains("scan")) return; o.classList.add("scan");
-        this.plus(() => { o.classList.remove("scan"); this.el.append(o); this.va("discussions"); $(".nappe", this.el).style.animation = "none"; this.poseLogo(o); }, 620);
+        this.plus(() => { o.classList.remove("scan"); this.el.append(o); this.va("discussions"); $(".nappe", this.el).style.animation = "none"; leve(o); }, 620);
       },
       nouveau: () => this.feuille(`<h2>Nouveau</h2><div class="tuiles" style="--n:2">${this.tuiles([["chat-circle-dots!", "Discussion", "nvdisc"], ["users-three", "Groupe", "nvgroupe"]])}</div>`),
-      ajoutc: () => this.feuille(`<h2>Ajouter un contact</h2><div class="tuiles">${this.tuiles([["magnifying-glass", "Nom de compte", "nomcompte"], ["scan", "Scanner", "scanner"], ["link", "Mon lien", "monlien"]])}</div>`),
       fiche: () => { const q = this.qui, n = NOMS[q], notes = q === "notes", gr = GROUPES[q], th = this.themes[q];
         this.feuille(`<div class="fiche">${av(q)}<h2>${n}${VERIF.has(q) ? ic("seal-check!") : ""}${COMPTE[q] ? `<small>@${COMPTE[q]}</small>` : ""}</h2></div>${gr ? `<button class="ligne" data-va="groupe"><span>Groupe</span><small>${gr.m.length}${ic("caret-right")}</small></button>` : ""}${notes ? "" : `<div class="duree"><p>Effacer mes messages<button class="info" data-a="infoduree" aria-label="Comment ça marche">i</button></p><div class="seg" style="--k:${this.durees[q] ?? 1}" role="radiogroup" aria-label="Effacer mes messages après lecture">${DUREES.map(([d], i) => `<button role="radio" aria-checked="${i === (this.durees[q] ?? 1)}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>
           <button class="ligne" role="switch" aria-checked="${!this.muet[q]}" data-a="muet"><span>Notifications</span><i class="int"></i></button>${gr ? "" : `<button class="ligne" data-a="infoeff"><span>Messages effacés</span><small>${q === "lina" ? "Chez vous deux" : "En attente"}${ic("caret-right")}</small></button>`}`}<button class="ligne" data-a="themes"><span>Thème</span><small>${th ? THEMES[th].n : "Celui de l'app"}${ic("caret-right")}</small></button>${COMPTE[q] ? `<button class="ligne" data-a="code"><span>Code de sécurité</span><small>${VERIF.has(q) ? "Vérifié" : "À vérifier"}${ic("caret-right")}</small></button>` : ""}
@@ -227,10 +228,6 @@ class App {
     if (oui && GROUPES[k]) { GROUPES[k].m.push("moi"); nouvelle(k, jour("Aujourd'hui") + sys("Tu as rejoint le groupe")); }
     this.compte(); this.dit(oui ? GROUPES[k] ? `Tu es dans ${n}` : `${n} est dans tes contacts` : "Demande refusée", !oui);
   }
-  // Le logo garde sa place sur toutes les pages : il ramène à la page d'avant, ou aux discussions depuis un onglet.
-  sceau() { const s = $(".sceau", this.el), r = $(".tete [data-r],.ctete [data-r]", this.el); s.hidden = !$(".tete,.ctete", this.el); s.dataset.va = r?.dataset.va || "discussions"; s.dataset.r = r ? 1 : ""; s.setAttribute("aria-label", r ? "Retour" : "Shhgone, les discussions"); r?.remove(); }
-  // À la fin de l'ouverture, la nuit se referme en rond et devient ce logo.
-  poseLogo(o) { const p = $(".sceau", this.el), k = this.el.offsetWidth / this.el.getBoundingClientRect().width, z = this.el.getBoundingClientRect(), r = p.getBoundingClientRect(); p.style.visibility = "hidden"; range(o, { x: (r.left - z.left + r.width / 2) * k, y: (r.top - z.top + r.height / 2) * k, r: r.width * k / 2 }, () => { p.style.visibility = ""; o.remove(); }); }
   compte() { const q = $(".tete .past", this.el); if (q) { q.hidden = !demandes.length; q.textContent = demandes.length; } }
   coche(b) { $$("[role=radio]", b.parentNode).forEach((x) => x.setAttribute("aria-checked", x === b)); }
   // Un petit mot prend la place du titre (ou du nom, dans une discussion), puis la lui rend : rien ne se pose par-dessus l'écran.

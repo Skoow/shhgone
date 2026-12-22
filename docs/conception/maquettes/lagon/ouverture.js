@@ -3,7 +3,7 @@ const TRACE = "M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47";
 const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500"/></svg>`;
 const logoImage = (trait, point) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="none" stroke="${trait}" stroke-width="15" stroke-linecap="round" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500" fill="${point}"/></svg>`);
 
-const { OUVERTURES, OUVRE, ouverture, range } = (() => {
+const { OUVERTURES, OUVRE, ouverture, leve } = (() => {
 const b01 = (v) => Math.min(1, Math.max(0, v)), pas = (q, a, b) => { const k = b01((q - a) / (b - a)); return k * k * (3 - 2 * k); }, vers = (a, b, k) => a + (b - a) * k, alea = (i) => { const v = Math.sin(i * 91.7 + 3.1) * 43758.5453; return v - Math.floor(v); };
 const GRAND = 1.08, ARGENT = "#C6D0EC";
 // Le nom, dessiné sur mesure : chaque lettre a le trait rond du logo. [tracé, place, largeur]
@@ -23,12 +23,12 @@ function nuitDe(l, h) {
     const signes = []; for (let y = 16, r = 0; y < h; y += 27, r++) for (let x = r % 2 ? 24 : 10; x < l; x += 28) { const n = signes.length; signes.push([x + 5 * alea(n), y + 5 * alea(n + 400), n]); } return { fond, soie, signes, lampe: z() };
   })();
 }
-// La lumière : là où elle passe, la soie et les signes s'éclairent. lampes : [x, y, rayon, force].
-function decor(c, l, h, t, lampes, voile = 1) {
-  const n = nuitDe(l, h), dx = Math.sin(t * .9) * 7, dy = t * 9; c.globalAlpha = voile; c.drawImage(n.fond, 0, 0); c.globalAlpha = .3 * voile; c.drawImage(n.soie, -14 + dx, -14 - dy, l + 28, h + 60);
+// La lumière : là où elle passe, la soie s'éclaire. lampes : [x, y, rayon, force]. signes : la même chose pour les signes, ou rien s'il n'y en a pas.
+function decor(c, l, h, t, lampes, signes) {
+  const n = nuitDe(l, h), dx = Math.sin(t * .9) * 7, dy = t * 9; c.globalAlpha = 1; c.drawImage(n.fond, 0, 0); c.globalAlpha = .3; c.drawImage(n.soie, -14 + dx, -14 - dy, l + 28, h + 60);
   const L = n.lampe, x = L.getContext("2d"); x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, l, h); x.globalAlpha = 1; for (const [X, Y, R, f] of lampes) { if (f <= 0) continue; const g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, `rgba(255,255,255,${f})`); g.addColorStop(.45, `rgba(255,255,255,${f * .5})`); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(X - R, Y - R, 2 * R, 2 * R); }
-  x.globalCompositeOperation = "source-in"; x.drawImage(n.soie, -14 + dx, -14 - dy, l + 28, h + 60); c.globalAlpha = .95 * voile; c.drawImage(L, 0, 0);
-  c.lineCap = c.lineJoin = "round"; c.strokeStyle = "#B9C8FF"; for (const [a, b, i] of n.signes) { let f = 0; for (const [X, Y, R, F] of lampes) f = Math.max(f, F * (1 - Math.hypot(a - X, b - Y) / R)); const v = alea(i + 90); c.globalAlpha = voile * (.05 + .05 * v + .5 * Math.max(0, f) * (.35 + .65 * v)); signe(c, alea(i) * 10 + (f > .05 ? Math.floor(t * 7 + v * 9) : 0), a, b, 3.4, 1.15); } c.globalAlpha = 1;
+  x.globalCompositeOperation = "source-in"; x.drawImage(n.soie, -14 + dx, -14 - dy, l + 28, h + 60); c.globalAlpha = .95; c.drawImage(L, 0, 0);
+  if (!signes) { c.globalAlpha = 1; return; } c.lineCap = c.lineJoin = "round"; c.strokeStyle = "#C6D0EC"; for (const [a, b, i] of n.signes) { let f = 0; for (const [X, Y, R, F] of signes) f = Math.max(f, F * (1 - Math.hypot(a - X, b - Y) / R)); const v = alea(i + 90); c.globalAlpha = (.05 + .05 * v + .5 * Math.max(0, f) * (.35 + .65 * v)); signe(c, alea(i) * 10 + (f > .05 ? Math.floor(t * 7 + v * 9) : 0), a, b, 3.4, 1.15); } c.globalAlpha = 1;
 }
 // Un trait lumineux : un halo doux, puis le trait.
 function trait(c, p, e, a, teinte = "#fff") { if (a <= 0) return; c.lineCap = c.lineJoin = "round"; c.strokeStyle = "#AEBBE6"; for (const [d, o] of [[17, .05], [9, .08]]) { c.globalAlpha = a * o; c.lineWidth = e + d; c.stroke(p); } c.globalAlpha = a; c.strokeStyle = teinte; c.lineWidth = e; c.stroke(p); c.globalAlpha = 1; }
@@ -49,39 +49,32 @@ function faisceau(c, m, X, R, f, t) {
 }
 const nomEntier = (c, m, a = 1) => { leS(c, m, 0, a); LETTRES.forEach((_, i) => lettre(c, m, i, a)); };
 
-// Trois ouvertures, toutes de gauche à droite. Chacune dessine l'instant q, de 0 (le nom) à 1 (le logo) ; t : le temps en secondes.
-const arrive = (c, m, q, a, b) => { const k = b01((q - a) / (b - a)); if (k > 0) point(c, ...POINT(m, k), 7.5 * GRAND); halo(c, ...POINT(m), (q - b) / (1 - b)); return k; };
+// Deux ouvertures, de gauche à droite. Chacune dessine l'instant q, de 0 (le nom) à 1 (le logo) ; t : le temps en secondes.
+const arrive = (c, m, q, a, b) => { const k = b01((q - a) / (b - a)); if (k > 0) point(c, ...POINT(m, k), 7.5 * GRAND); halo(c, ...POINT(m), (q - b) / (1 - b)); };
 const OUVERTURES = [
-  ["Projecteur chiffré", "Des signes dans la nuit. La lumière passe et révèle le nom, puis le S traverse et vient se poser.", 2300, (c, q, m, t) => {
-    const X = vers(-90, m.l + 110, b01(q / .46)), f = pas(q, 0, .06) * (1 - pas(q, .4, .48)), W = vers(m.X(-20), m.l + 90, b01((q - .5) / .3)), g = pas(q, .5, .8), [px] = POINT(m, b01((q - .74) / .18));
-    decor(c, m.l, m.h, t, [[X, m.cy, 180, f], [m.cx, m.cy, 260, .5 * pas(q, .3, .5)], [px, m.cy + 30, 90, .4 * pas(q, .74, .8) * (1 - pas(q, .9, 1))]]); faisceau(c, m, X, 62, f, t);
-    const lu = (x) => b01((X - m.X(x) + 14) / 26); LETTRES.forEach((o, i) => { const a = lu(o.m), x = m.X(o.m), d = b01((W - x + 26) / 26), v = b01((W - x) / 60); lettre(c, m, i, a * (1 - d)); code(c, m, i, q, Math.max((1 - a) * (.32 + .5 * f * (Math.abs(X - x) < 80)), a * d * (1 - v)), 17 * (1 - .4 * v), x + 26 * v); }); leS(c, m, g, .22 + .78 * lu(26)); arrive(c, m, q, .74, .92); }],
-  ["Chiffré", "Les lettres se changent en signes, l'une après l'autre. Le S avance et les emporte.", 1900, (c, q, m, t) => {
-    const W = vers(-60, m.l + 120, b01((q - .04) / .44)), g = pas(q, .44, .78), V = vers(m.X(0), m.l + 130, b01((q - .44) / .34)); decor(c, m.l, m.h, t, [[W, m.cy, 170, .75 * pas(q, .04, .1) * (1 - pas(q, .4, .48))], [m.cx, m.cy, 260, .5 * pas(q, .4, .7)]]);
-    LETTRES.forEach((o, i) => { const x = m.X(o.m), a = b01((W - x + 14) / 28), v = b01((V - x) / 110); lettre(c, m, i, 1 - a); for (let j = 3; j >= 0; j--) { const u = Math.max(0, v - j * .06); if (!j || v) code(c, m, i, q, a * (1 - v) * (j ? .16 : 1), 17 * (1 - .4 * u), x + 90 * u * u, m.Y(58), u * 3); } }); leS(c, m, g); arrive(c, m, q, .7, .9); }],
   ["Projecteur", "Un faisceau traverse le nom et réveille la soie. Derrière lui, il ne reste que le S.", 2000, (c, q, m, t) => {
     const n = 1 - .88 * pas(q, 0, .1), X = vers(-90, m.l + 130, b01((q - .06) / .5)), f = pas(q, .05, .12) * (1 - pas(q, .52, .6)), g = pas(q, .5, .8), R = 60; decor(c, m.l, m.h, t, [[X, m.cy, 200, f], [m.cx, m.cy, 260, .55 * pas(q, .5, .8)]]); faisceau(c, m, X, R, f, t);
     LETTRES.forEach((o, i) => { const d = X - m.X(o.m); lettre(c, m, i, Math.max(n * (d < 0), f * b01(1.6 - Math.abs(d) / (R * .7)))); }); leS(c, m, g, Math.max(n, b01((X - m.X(26) + 30) / 40))); arrive(c, m, q, .72, .92); }],
+  ["Chiffré", "Les lettres se changent en signes, l'une après l'autre. Le S avance et les emporte.", 1900, (c, q, m, t) => {
+    const W = vers(-60, m.l + 120, b01((q - .04) / .44)), g = pas(q, .44, .78), V = vers(m.X(0), m.l + 130, b01((q - .44) / .34)); decor(c, m.l, m.h, t, [[m.cx, m.cy, 260, .45]], [[W, m.cy, 170, .9 * pas(q, .04, .1) * (1 - pas(q, .4, .48))]]);
+    LETTRES.forEach((o, i) => { const x = m.X(o.m), a = b01((W - x + 14) / 28), v = b01((V - x) / 110); lettre(c, m, i, 1 - a); for (let j = 3; j >= 0; j--) { const u = Math.max(0, v - j * .06); if (!j || v) code(c, m, i, q, a * (1 - v) * (j ? .16 : 1), 17 * (1 - .4 * u), x + 90 * u * u, m.Y(58), u * 3); } }); leS(c, m, g); arrive(c, m, q, .7, .9); }],
 ];
 // Celle de l'app, en attendant le choix.
 const OUVRE = 0;
 const taille = (cv) => { const l = cv.offsetWidth, h = cv.offsetHeight, c = cv.getContext("2d"); if (cv.width !== l * 2 || cv.height !== h * 2) { cv.width = l * 2; cv.height = h * 2; } c.setTransform(2, 0, 0, 2, 0, 0); c.globalAlpha = 1; c.clearRect(0, 0, l, h); return [c, l, h]; };
-const repos = (c, m, t, k) => { decor(c, m.l, m.h, t, [[m.cx, m.cy, 260, .45]], k); };
 
-// Pose l'ouverture dans o. mode : une des trois, ou rien pour le nom seul. lent : ralenti. Rend la durée en millisecondes.
+// Pose l'ouverture dans o. mode : une des deux, ou rien pour le nom seul. lent : ralenti. Rend la durée en millisecondes.
 function ouverture(o, mode, lent = 1) {
   let cv = o.querySelector("canvas.marque"); if (!cv) { cv = document.createElement("canvas"); cv.className = "marque"; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Shhgone"); o.prepend(cv); }
   const a = mode == null ? null : OUVERTURES[mode], essai = o.dataset.essai = Math.random(), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; o.classList.remove("prete");
-  const image = (q) => { const [c, l, h] = taille(cv), m = mesure(l, h); if (!a) { repos(c, m, 0); return nomEntier(c, m); } a[3](c, q, m, q * a[2] / 1000); }; o.image = image;
+  const image = (q) => { const [c, l, h] = taille(cv), m = mesure(l, h); if (!a) { decor(c, l, h, 0, [[m.cx, m.cy, 260, .5]]); return nomEntier(c, m); } a[3](c, q, m, q * a[2] / 1000); }; o.image = image;
   if (!a || calme) { image(1); o.classList.add("prete"); return 0; } image(0);
   const t0 = performance.now() + 120, im = (t) => { if (o.dataset.essai != essai || !o.isConnected) return; const q = b01((t - t0) / a[2] / lent); image(q); if (q > .4) o.classList.add("prete"); if (q < 1) requestAnimationFrame(im); }; requestAnimationFrame(im); return a[2] * lent + 120;
 }
-// Déverrouillé : la nuit se referme en rond autour du logo, et ce rond va prendre sa place dans l'app. cible : { x, y, r }, le rond du logo en pixels de o.
-function range(o, cible, fin) {
-  o.dataset.essai = 0; const cv = o.querySelector("canvas.marque"), t0 = performance.now(), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; o.classList.add("part");
-  const im = (t) => { const q = calme ? 1 : b01((t - t0) / 680), k = pas(q, .18, 1), [c, l, h] = taille(cv), m = mesure(l, h), x = vers(m.cx, cible.x, k), y = vers(m.cy, cible.y, k), R = vers(Math.hypot(l, h) * .6, cible.r, 1 - (1 - q) ** 3), s = Math.min(vers(GRAND, cible.r * .0128, k), R * .0128);
-    c.save(); c.beginPath(); c.arc(x, y, R, 0, 7); c.clip(); repos(c, m, 2 + q, 1); c.restore(); c.save(); c.globalAlpha = .5 * k; c.strokeStyle = "#fff"; c.lineWidth = 1; c.beginPath(); c.arc(x, y, R - .5, 0, 7); c.stroke(); c.restore();
-    c.save(); c.translate(x, y); c.scale(s, s); c.translate(-50, -50); c.lineCap = "round"; c.lineWidth = 15; c.strokeStyle = "#fff"; c.stroke(S); c.fillStyle = ARGENT; c.beginPath(); c.arc(23.5, 78, 7.5, 0, 7); c.fill(); c.restore(); if (q < 1) requestAnimationFrame(im); else fin?.(); }; requestAnimationFrame(im);
+// Déverrouillé : la nuit se retire de gauche à droite et découvre l'app.
+function leve(o, fin) {
+  o.dataset.essai = 0; const calme = matchMedia("(prefers-reduced-motion:reduce)").matches; o.classList.add("part");
+  o.animate([{ maskPosition: "100% 0" }, { maskPosition: "0% 0" }], { duration: calme ? 0 : 480, easing: "cubic-bezier(.4,0,.3,1)", fill: "forwards" }).onfinish = () => fin ? fin() : o.remove();
 }
-return { OUVERTURES, OUVRE, ouverture, range };
+return { OUVERTURES, OUVRE, ouverture, leve };
 })();

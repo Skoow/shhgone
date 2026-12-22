@@ -24,8 +24,8 @@ d'exemple.
   « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
 - **Logo** : le ruban en S est refusé (22 décembre). `logos/index.html` montre quatre logos sobres ; le
   propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`, `ouverture.css`) : le nom, dessiné dans le
-  trait du logo, devient le S, de gauche à droite, en blanc et argent sur une nuit de soie et de signes ; puis la nuit se referme en rond et
-  devient le logo de l'app, à la même place sur toutes les pages (retour sur les pages intérieures). Trois versions dans `ouvertures/`.
+  trait du logo, devient le S, de gauche à droite, en blanc et argent sur une nuit de soie et de signes ; puis la nuit se retire de gauche
+  à droite. Pas de logo dans les pages de travail : ouverture, verrou, création de compte, QR code, bas des Réglages. Deux versions dans `ouvertures/`.
 - **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
   Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
 - **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : carte sombre, comme l'appel.
