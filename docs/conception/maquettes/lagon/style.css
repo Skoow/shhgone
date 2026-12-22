@@ -39,6 +39,8 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .etat svg{height:13px;width:auto;fill:currentColor}
 .app::before{content:"";position:absolute;top:11px;left:50%;width:112px;height:32px;margin-left:-56px;border-radius:20px;background:#000;z-index:20}
 .fondec{position:absolute;inset:0;z-index:-2;background-size:cover;background-position:bottom}
+.app:not([data-ecran=conversation],[data-ecran=groupe]) .fondec::after{visibility:hidden}
+.fondec::after,.vi::after{content:"";position:absolute;inset:0;background:oklch(38% calc(var(--c)*.9) var(--h));opacity:.13;-webkit-mask:var(--motif) 50% 0/420px 630px;mask:var(--motif) 50% 0/420px 630px}.nuit :is(.fondec,.vi)::after{background:oklch(88% calc(var(--c)*.5) var(--h));opacity:.10}
 .ecran{flex:1;min-height:0;display:flex;flex-direction:column}
 .ecran .nappe,.ecran .fil{animation:entre .38s var(--vite)}.ecran.retour .nappe{animation-name:sort}
 @keyframes entre{from{transform:translateX(30px);opacity:0}}@keyframes sort{from{transform:translateX(-22px);opacity:0}}
@@ -149,8 +151,8 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .vignettes{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 13px;padding:20px 18px}
 .vignettes button{display:grid;gap:8px;justify-items:center;font-weight:600;font-size:14.5px}
 .vi{display:block;width:100%;aspect-ratio:3/4.3;border-radius:22px;overflow:hidden;position:relative;background-color:var(--fond);background-size:cover;background-position:bottom;box-shadow:0 0 0 1px var(--trait);transition:box-shadow .2s}
-.vi::before{content:"";position:absolute;inset:0 0 auto;height:15%;background:linear-gradient(165deg,var(--nuit1),var(--nuit2))}
-.vi i{position:absolute;height:13%;border-radius:10px;width:54%;left:9%;top:26%;background:var(--carte);box-shadow:0 1px 2px var(--ombre)}.vi i:nth-of-type(2){left:auto;right:9%;top:44%;width:62%;background:linear-gradient(155deg,var(--moi1),var(--moi2))}.vi i:nth-of-type(3){top:62%;width:42%}
+.vi::after{opacity:.24;-webkit-mask-size:210px;mask-size:210px}.vi::before{z-index:1;content:"";position:absolute;inset:0 0 auto;height:15%;background:linear-gradient(165deg,var(--nuit1),var(--nuit2))}
+.vi i,.vi em{z-index:1}.vi i{position:absolute;height:13%;border-radius:10px;width:54%;left:9%;top:26%;background:var(--carte);box-shadow:0 1px 2px var(--ombre)}.vi i:nth-of-type(2){left:auto;right:9%;top:44%;width:62%;background:linear-gradient(155deg,var(--moi1),var(--moi2))}.vi i:nth-of-type(3){top:62%;width:42%}
 .vi em{position:absolute;right:8%;bottom:7%;width:28px;height:28px;border-radius:50%;background:var(--action);color:var(--sur);display:grid;place-items:center;transform:scale(0);transition:transform .25s var(--rebond)}.vi em .ic{width:16px;height:16px}
 [aria-checked=true]>.vi{box-shadow:0 0 0 3px var(--fond),0 0 0 5.5px var(--action)}[aria-checked=true]>.vi em{transform:none}
 .vignettes.rang{display:flex;gap:12px;overflow-x:auto;margin:0 -18px;padding:7px 18px 10px;scrollbar-width:none}.rang button{flex:0 0 88px;white-space:nowrap;font-size:13.5px}
@@ -369,9 +371,9 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .cherche input{flex:1;min-width:0;height:100%;font-size:16px;outline:0;color:var(--encre);user-select:text;-webkit-user-select:text}.resul .li>.ic{color:var(--action);width:24px;height:24px}
 .signe{display:grid;justify-items:center;gap:6px;padding:14px 0 4px;color:var(--gris);font-size:13px}.signe .logo{width:46px;height:46px;color:var(--encre)}
 /* réaction : une vague qui entre dans la bulle */
-.reaction{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}.reaction>span{position:absolute;right:0;top:50%;height:88px;margin-top:-45px;display:flex;align-items:center;gap:5px;padding:0 8px 0 9px;transform-origin:100% 50%}.reaction svg{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);fill:color-mix(in srgb,var(--action) 13%,var(--carte))}.nuit .reaction svg{fill:color-mix(in srgb,var(--action) 20%,var(--carte))}.reaction img{position:relative;width:20px;height:20px}.reaction b{position:relative;font-size:13px}
-.moi .reaction>span{right:auto;left:0;flex-direction:row-reverse;padding:0 9px 0 8px;transform-origin:0 50%}.moi .reaction svg{transform:none;fill:#ffffff30}.photo .reaction svg{fill:var(--carte)}.moi.photo .reaction svg{fill:color-mix(in srgb,var(--moi1) 62%,var(--moi2))}
-.b:not(.photo):has(.reaction) .peau{padding-right:46px}.b:not(.photo):has(.reaction img+img,.reaction b) .peau{padding-right:70px}.b.moi:not(.photo):has(.reaction) .peau{padding-right:14px;padding-left:46px}.b.moi:not(.photo):has(.reaction img+img,.reaction b) .peau{padding-left:70px}
+.reaction{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}.reaction>span{position:absolute;right:0;top:50%;height:min(48px,74%);translate:0 -50%;display:flex;align-items:center;gap:3px;padding:0 5px 0 9px;transform-origin:100% 50%}.reaction svg{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1);fill:color-mix(in srgb,var(--action) 13%,var(--carte))}.nuit .reaction svg{fill:color-mix(in srgb,var(--action) 20%,var(--carte))}.reaction img{position:relative;width:17px;height:17px}.reaction b{position:relative;font-size:12px}
+.moi .reaction>span{right:auto;left:0;flex-direction:row-reverse;padding:0 9px 0 5px;transform-origin:0 50%}.moi .reaction svg{transform:none;fill:#ffffff30}.photo .reaction svg{fill:var(--carte)}.moi.photo .reaction svg{fill:color-mix(in srgb,var(--moi1) 62%,var(--moi2))}
+.b:not(.photo):has(.reaction) .peau{padding-right:38px}.b:not(.photo):has(.reaction img+img,.reaction b) .peau{padding-right:58px}.b.moi:not(.photo):has(.reaction) .peau{padding-right:14px;padding-left:38px}.b.moi:not(.photo):has(.reaction img+img,.reaction b) .peau{padding-left:58px}
 .reaction.neuf>span{animation:vague .45s cubic-bezier(.3,1.5,.5,1)}@keyframes vague{from{transform:scaleX(0)}}
 .passe{mask:linear-gradient(90deg,#0000 38%,#000 62%) 100% 0/300% 100% no-repeat}
 /* recherche : les résultats sortent du champ, dans le même bloc */

@@ -53,7 +53,7 @@ const fine = (t) => t.replace(/ ([?!:;])/g, "\u202f$1");
 const bulle = (moi, corps, h, o = {}) => `<div class="b ${moi ? "moi" : ""} ${o.c || ""}" ${o.r ? `data-r="${o.r}" data-fin="${Date.now() + o.r * (o.de ?? 1) * 1000}"` : ""} ${o.l ? `data-l="${o.l}"` : ""} ${o.m ? `data-m="${o.m}"` : ""}><div class="peau">${o.n ? `<b class="de" style="--t0:${TEINTE[o.n]}">${NOMS[o.n]}</b>` : ""}${fine(corps)}<div class="pied"><span>${o.s ? `${ic("hourglass-medium!")}${o.s}<i class="sep"></i>` : ""}${h}${moi ? coche(o.e || "lu") : ""}</span></div>${o.r ? TRAIT : ""}${o.l || o.m ? reaction(o) : ""}</div></div>`;
 // La réaction partage la pastille de l'heure : ni la bulle ni l'image ne changent de forme.
 // La réaction : une vague entre dans la bulle, du côté du centre de l'écran ; le texte lui laisse la place.
-const reaction = (o, neuf = "") => `<span class="reaction ${neuf}"><span><svg viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C0 2.6 10 1 10 5S0 7.4 0 10Z"/></svg>${nommes(o)}</span></span>`;
+const reaction = (o, neuf = "") => `<span class="reaction ${neuf}"><span><svg viewBox="0 0 10 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0C0 3 10 .8 10 5S0 7 0 10Z"/></svg>${nommes(o)}</span></span>`;
 const TRAIT = '<span class="mince"><i></i></span>';
 const pose = (b) => { const i = b.querySelector(".mince i"); if (!i) return; const r = +b.dataset.r; i.style.setProperty("--duree", r + "s"); i.style.setProperty("--deja", (b.dataset.fin - Date.now()) / 1000 - r + "s"); };
 const codeQR = () => { const { n, d } = QR; let s = ""; const c = n / 2;
@@ -63,9 +63,9 @@ const codeQR = () => { const { n, d } = QR; let s = ""; const c = n / 2;
   return `<svg class="code" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code avec le logo de Shhgone" style="color:#16181d" fill="currentColor">${s}<image href="${logoImage("#0F1C44", "#4A6BEA")}" x="${c - 5.4}" y="${c - 5.4}" width="10.8" height="10.8"/></svg>`; };
 
 let demandes = [["rando", "Rando", "Proposé par Lina", 1, "lina"], ["ines24", "Inès", "On s'est vues chez Awa samedi, je te renvoie les photos du lac"], ["karim7", "Karim", "C'est Karim du club", 2]];
-let themeApp = "minuit", enLigne = true, nomMoi = "Hugo", dou = "contacts";
+let themeApp = "minuit", dessins = true, enLigne = true, nomMoi = "Hugo", dou = "contacts";
 const nuitOn = () => racine.classList.contains("nuit");
-const vignettes = (choisi, a) => Object.entries(THEMES).map(([k, { n }]) => `<button role="radio" aria-checked="${k === choisi}" data-a="${a}" data-t="${k}"><span class="vi" data-teint="${k}" style="background-image:url(${fond(k, nuitOn())})"><i></i><i></i><i></i><em>${ic("check")}</em></span>${n}</button>`).join("");
+const vignettes = (choisi, a) => Object.entries(THEMES).map(([k, { n }]) => `<button role="radio" aria-checked="${k === choisi}" data-a="${a}" data-t="${k}"><span class="vi" data-teint="${k}" style="background-image:url(${fond(k, nuitOn())});--motif:${motifDe(k)}"><i></i><i></i><i></i><em>${ic("check")}</em></span>${n}</button>`).join("");
 const VERIF = new Set(["lina", "max", "sarah"]);
 // En ligne, dernière venue, ou hors ligne (rien depuis 7 jours, app retirée comprise) ; coupés pour tous si « Être vu en ligne » est coupé.
 const DUREES = [["Dès lu", 30], ["1 h", 3600], ["1 jour", 86400], ["7 jours", 604800]];
@@ -97,7 +97,7 @@ const ECRANS = {
   profil: () => `<div class="ecran profil"><div class="tete"><button class="rond" data-va="${dou}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Mon profil</h1></div><div class="nappe"><div class="defile">
     <div class="carte">${av("moi")}<label><input value="${nomMoi}" aria-label="Nom affiché" maxlength="40" enterkeyhint="done">${ic("pencil-simple")}</label><p>@${COMPTE.moi}<button data-a="infonom" aria-label="À quoi sert chaque nom">i</button></p>${codeQR()}</div>
     <div class="deux"><button data-a="monlien">${ic("link")}Mon lien</button><button class="p" data-a="scanner">${ic("scan")}Scanner</button></div></div></div></div>`,
-  apparence: () => `<div class="ecran"><div class="tete"><button class="rond" data-va="reglages" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Thème</h1></div><div class="nappe"><div class="defile bas"><div class="vignettes" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div></div></div></div>`,
+  apparence: () => `<div class="ecran"><div class="tete"><button class="rond" data-va="reglages" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Thème</h1></div><div class="nappe"><div class="defile bas"><div class="vignettes" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div><h3 class="titreg">Conversations</h3>${gr(`<button role="switch" aria-checked="${dessins}" data-a="dessins">${ic("image")}<span>Dessins en fond</span><i class="int"></i></button>`)}</div></div></div>`,
   conversation: (x) => `<div class="ecran conv"><div class="fil"></div><div class="ctete"><button class="rond verre" data-va="discussions" data-r="1" aria-label="Retour">${ic("caret-left")}</button><button class="qui verre" data-a="fiche">${av(x.qui)}<span><b>${NOMS[x.qui]}${VERIF.has(x.qui) ? ic("seal-check!") : ""}</b>${presence(x.qui)}</span></button>${x.debut && x.reduit ? `<button class="encours" data-va="appel" data-q="${x.enCours}" aria-label="Revenir à l'appel">${ic("phone!")}<time></time></button>` : x.qui === "notes" || muetEn(x.qui) ? "" : `<div class="paire verre"><button class="rond" data-va="appel" aria-label="Appel vocal">${ic("phone!")}</button><button class="rond" data-va="appel" data-video="1" aria-label="Appel vidéo">${ic("video-camera!")}</button></div>`}</div>
     <div class="pose">${muetEn(x.qui) ? `<p class="lecture verre">${ic("megaphone-simple")}Seuls les administrateurs écrivent</p></div></div>` : `<div class="saisie verre"><button class="rond" data-a="joindre" aria-label="Joindre">${ic("plus")}</button><label class="champ"><input placeholder="Message" aria-label="Message" enterkeyhint="send"><button class="rond" data-a="photo" aria-label="Appareil photo">${ic("camera")}</button></label><button class="rond fort" data-a="micro" aria-label="Message vocal">${ic("microphone!")}</button></div></div></div>`}`,
   appel: (x) => { const t = (i, n, a, p) => `<button data-a="${a}" ${p === undefined ? "" : `aria-pressed="${p}"`}><span>${ic(i)}</span>${n}</button>`;
@@ -127,7 +127,7 @@ class App {
     this.va(depart); document.addEventListener("visibilitychange", () => document.hidden && this.oublieLus()); $$(".nappe,.fil,.b", this.el).forEach((b) => (b.style.animation = "none"));
   }
   plus(f, ms) { this.minuteries.push(setTimeout(f, ms)); }
-  teinte(force) { const t = (["conversation", "appel", "groupe"].includes(this.nom) && this.themes[this.qui]) || themeApp; if (this.el.dataset.teint === t && !force) return; this.el.dataset.teint = t; $(".fondec", this.el).style.backgroundImage = `url(${fond(t, nuitOn())})`;}
+  teinte(force) { const t = (["conversation", "appel", "groupe"].includes(this.nom) && this.themes[this.qui]) || themeApp; if (this.el.dataset.teint === t && !force) return; this.el.dataset.teint = t; const f = $(".fondec", this.el).style; f.backgroundImage = `url(${fond(t, nuitOn())})`; f.setProperty("--motif", dessins ? motifDe(t) : "linear-gradient(#0000,#0000)"); }
   // Une discussion garde son contenu ; ce qui a expiré pendant l'absence n'est plus là.
   filDe(k) { return (this.fils[k] ??= (() => { const d = document.createElement("div"); d.className = "fil"; d.innerHTML = FILS[k] ? FILS[k]() : ""; $$(".sond", d).forEach(compteS); return d; })()); }
   ouvreFil() {
@@ -178,6 +178,7 @@ class App {
       signaler: () => this.sur(`Signaler ${NOMS[this.qui]} ?`, "Tu choisis les messages à nous montrer. Rien d'autre n'est envoyé.", "Choisir les messages", "ferme"),
       vide: () => { this.ferme(); $$(".fil .b", this.el).reverse().forEach((x, i) => setTimeout(() => this.efface(x), i * 90)); },
       retire: () => { partis.add(this.qui); this.va("discussions", { retour: 1 }); },
+      dessins: () => { dessins = !dessins; b.setAttribute("aria-checked", dessins); apps.forEach((x) => x.teinte(true)); },
       theme: () => { themeApp = b.dataset.t; this.coche(b); apps.forEach((x) => x.teinte()); },
       themec: () => { this.themes[this.qui] = b.dataset.t || null; this.coche(b); this.teinte(); },
       deux: () => { this.deux = !this.deux; b.setAttribute("aria-checked", this.deux); if (this.deux) this.dit(NOMS[this.qui] + " pourra accepter ou garder le sien"); },

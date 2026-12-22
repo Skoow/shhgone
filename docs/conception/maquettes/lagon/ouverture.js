@@ -30,16 +30,10 @@ function air() {
   return v;
 }
 
-// Le papier peint : les éléments de l'app (cadenas, clé, bouclier, œil barré, empreinte…) serrés sans se toucher, le même dessin partout.
-const ELEMENTS = "lock-simple key shield-check eye-slash fingerprint password hourglass-medium chat-circle-dots paper-plane-right timer files trash qr-code phone microphone link seal-check scan bell-slash device-mobile user-focus video-camera clock-countdown users-three".split(" ");
+// Le papier peint, en deux états sur le même carreau : en rouge ce qui est ouvert, en vert ce qui est fermé.
 function motif() {
-  const L = 420, H = 630, E = 3, z = document.createElement("canvas"); z.width = L * E; z.height = H * E; const c = z.getContext("2d"); c.scale(E, E); let g = 11; const alea = () => (g = g * 16807 % 2147483647) / 2147483647, poses = [];
-  const place = (r, essais) => { for (let i = 0; i < essais; i++) { const x = alea() * L, y = alea() * H; if (poses.every((o) => { const dx = Math.abs(o.x - x), dy = Math.abs(o.y - y); return Math.hypot(Math.min(dx, L - dx), Math.min(dy, H - dy)) > o.r + r; })) return poses[poses.push({ x, y, r }) - 1]; } };
-  const trace = (o, peins) => { for (const dx of [-L, 0, L]) for (const dy of [-H, 0, H]) { const x = o.x + dx, y = o.y + dy; if (x < -40 || y < -40 || x > L + 40 || y > H + 40) continue; c.save(); c.translate(x, y); c.rotate(o.a); peins(); c.restore(); } };
-  for (const [r, n] of [[27, 26], [21, 44], [16.5, 80]]) for (let i = 0; i < n; i++) { const o = place(r, 400); if (!o) break; o.a = (alea() - .5) * .75;
-    const k = poses.length % (ELEMENTS.length + 1), d = r * 1.62; if (k === ELEMENTS.length) trace(o, () => { c.scale(d / 112, d / 112); c.translate(-50, -50); c.lineWidth = 9; c.lineCap = "round"; c.stroke(new Path2D(TRACE)); c.beginPath(); c.arc(23.5, 78, 6, 0, 7); c.fill(); });
-    else { const x = [...ICONES[ELEMENTS[k]].matchAll(/ d="([^"]+)"/g)].map((m) => new Path2D(m[1])); trace(o, () => { c.scale(d / 256, d / 256); c.translate(-128, -128); x.forEach((x) => c.fill(x)); }); } }
-  for (let i = 0; i < 170; i++) { const o = place(5, 60); if (!o) break; o.a = alea() * 3; const k = i % 3; trace(o, () => { c.lineWidth = 1.3; c.lineCap = "round"; c.beginPath(); if (k === 0) { c.arc(0, 0, 1.3, 0, 7); c.fill(); } else if (k === 1) { c.arc(0, 0, 2.3, 0, 7); c.stroke(); } else { c.moveTo(-2.4, 0); c.lineTo(2.4, 0); c.moveTo(0, -2.4); c.lineTo(0, 2.4); c.stroke(); } }); }
+  const z = document.createElement("canvas"), E = 3; [z.width, z.height] = CARREAU.map((x) => x * E); const c = z.getContext("2d"), poses = semis("ouverture"); c.fillRect(0, 0, z.width, z.height); c.globalCompositeOperation = "lighter";
+  for (const [k, ouvert] of [["#f00", true], ["#0f0", false]]) { c.fillStyle = c.strokeStyle = k; peinsSemis(c, poses, E, ouvert); }
   return z;
 }
 
@@ -67,10 +61,10 @@ void main(){vec2 p=(vec2(gl_FragCoord.x,ecran.y*dpr-gl_FragCoord.y)/dpr-ecran*ve
  // Le fond : trois lueurs qui glissent lentement.
  vec2 g=p/420.;float a=smoothstep(1.25,0.,length(g-vec2(-.55+q*.22,-.80))),b=smoothstep(1.15,0.,length(g-vec2(.62-q*.10,.15+q*.12))),d=smoothstep(1.2,0.,length(g-vec2(-.30+q*.18,1.05)));
  vec3 c=mix(vec3(.868,.886,.928),vec3(.044,.054,.104),nuit);c=mix(c,mix(vec3(.965,.972,.990),vec3(.110,.128,.214),nuit),a);c=mix(c,mix(vec3(.945,.950,.978),vec3(.092,.098,.182),nuit),b);c=mix(c,mix(vec3(.800,.828,.896),vec3(.078,.104,.176),nuit),d);
- // Le papier peint : le souffle le courbe et l'éclaire en passant, de gauche à droite.
+ // Le papier peint : le souffle le courbe, l'éclaire et ferme ce qui est ouvert, de gauche à droite.
  float v=p.x+p.y*.28-mix(-420.,520.,clamp((q-.04)/.80,0.,1.)),onde=exp(-v*v/(v>0.?3200.:26000.));vec2 w=texture(vent,p/430.+vec2(-q*.3,.1)).xy*9.*onde+vec2(5.*onde,0.);
- float m=texture(motif,(p-w)/vec2(420.,630.)+vec2(.5,.36)).a,calme=1.-.86*exp(-pow(length(p/vec2(205.,78.)),4.));
- vec2 D=fumee(p);float vif=mix(.105,.115,nuit)+onde*mix(.30,.42,nuit);c=mix(c,mix(vec3(.130,.165,.300),vec3(.780,.830,.960),nuit),m*vif*calme);c+=onde*mix(.018,.030,nuit);
+ vec2 z=texture(motif,(p-w)/vec2(420.,630.)+vec2(.5,.36)).rg;float m=mix(z.r,z.g,smoothstep(26.,-26.,v)),calme=1.-.86*exp(-pow(length(p/vec2(205.,78.)),4.));
+ vec2 D=fumee(p);float vif=mix(.135,.150,nuit)+onde*mix(.38,.50,nuit);c=mix(c,mix(vec3(.130,.165,.300),vec3(.780,.830,.960),nuit),m*vif*calme);c+=onde*mix(.018,.030,nuit);
  vec3 corps=mix(mix(vec3(.052,.066,.140),vec3(.190,.225,.345),smoothstep(-26.,34.,p.y)),mix(vec3(1.),vec3(.700,.750,.875),smoothstep(-26.,34.,p.y)),nuit);
  corps+=exp(-pow((p.x+p.y*.5-mix(-230.,330.,q/.24))/26.,2.))*step(q,.3)*mix(.55,.25,nuit);
  c+=mix(vec3(.05),vec3(.07,.085,.13),nuit)*D.y*(1.-.45*D.x);c=mix(c,corps,D.x);

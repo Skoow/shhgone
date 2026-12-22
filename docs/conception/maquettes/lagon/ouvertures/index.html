@@ -5,7 +5,7 @@
 main{display:grid;justify-content:center;gap:18px;margin:auto}.tel{position:relative;display:block;width:min(340px,calc(100vw - 32px));aspect-ratio:390/780;border-radius:46px;overflow:hidden;box-shadow:0 0 0 7px #1a1e35,0 30px 70px -20px #000;background:#0B0F21}.tel img{position:absolute;left:0;top:0;width:100%}
 .choix{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(340px,calc(100vw - 32px));align-content:center}.choix button{padding:14px 18px;border-radius:22px;background:#171B38;font:600 19px/1.25 Titre;text-align:center}.choix [aria-pressed=true]{background:#EEF0FA;color:#080B1E}#lent{grid-column:1/-1}
 @media(max-width:799px){.tel{justify-self:center;width:min(340px,calc(100vw - 32px),calc((100svh - 180px)/2))}}@media(min-width:800px){main{grid-template-columns:auto auto;gap:60px;min-height:calc(100vh - 56px);align-content:center}.choix{width:360px}}
-</style><main><button class="tel" aria-label="Revoir l'ouverture"><img src="app.webp" alt=""><div class="ouv"></div></button><div class="choix"></div></main><script src="../icones.js"></script><script src="../ouverture.js"></script><script>
+</style><main><button class="tel" aria-label="Revoir l'ouverture"><img src="app.webp" alt=""><div class="ouv"></div></button><div class="choix"></div></main><script src="../dessins.js"></script><script src="../ouverture.js"></script><script>
 const b = document.querySelector(".tel"), o = document.querySelector(".ouv"), choix = document.querySelector(".choix"), attends = (x) => new Promise((r) => setTimeout(r, x)); let n = 0, nuit = false, lent = 1;
 choix.innerHTML = `<button data-n="0">Jour</button><button data-n="1">Nuit</button><button id="lent" aria-pressed="false">Ralenti</button>`;
 async function joue() {

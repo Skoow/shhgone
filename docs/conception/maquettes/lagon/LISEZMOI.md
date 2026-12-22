@@ -27,6 +27,8 @@ d'exemple.
   carte graphique (WebGL 2). Pas de logo dans les pages de travail : ouverture, verrou, création de compte, QR code, bas des Réglages. Le nom part en fumée, la fumée se
   condense en S (`ouvertures/`) ; sur un papier
   peint d'éléments de sécurité (repris du pied de page du site) que le souffle éclaire en passant ; clair le jour, bleu nuit en thème sombre.
+- **Fonds** (`dessins.js`) : un socle de dessins communs et un choix propre à chaque thème, sur la soie, derrière les
+  conversations ; un réglage les coupe. Le même semis sert à l'ouverture.
 - **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
   Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
 - **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : carte sombre, comme l'appel.

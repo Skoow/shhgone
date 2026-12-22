@@ -739,6 +739,8 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 
 - Animations sans couleur (blanc et argent) et de gauche à droite.
 - Ouverture : « Projecteur », « Chiffré », « Silence », « Verre » et « Éclipse » refusées. Retenue pour être retravaillée : le nom part en fumée et devient le S (`ouvertures/`), sur un papier peint d'éléments de sécurité dans l'esprit du pied de page du site et des fonds de WhatsApp ou Telegram ; version finale à valider.
+- Fonds dessinés (demande du propriétaire, à valider) : 81 dessins (`maquettes/lagon/dessins.js`), 16 communs sur le secret, puis 8 environ par couleur : fleurs et animaux pour Orchidée, Pétale et Lavande ; sombre pour Encre et Ardoise (crâne, corbeau, loup, toile, poignard) ; mystère pour Mûre ; espace pour Minuit ; mer, bois, instruments, voyage et feu pour les autres. À l'ouverture, le souffle ferme ce qui est ouvert (cadenas, lettre, appareil photo…). Derrière les conversations seulement ; réglage « Dessins en fond ». Pour l'app : un masque par thème, calculé une fois (≈ 45 ms, 300 Ko, sur ordinateur), aucun téléchargement en plus.
+- Réaction : la vague est plus petite que la bulle (48 points au plus, 74 % de sa hauteur sur une bulle courte).
 - Pas de logo dans les conversations ni en haut des pages. Rond au centre de la barre du bas essayé et refusé. Le logo reste à l'ouverture, au verrou, à la création de compte, dans le QR code et en bas des Réglages.
 - Contacts : un seul champ « Rechercher ou ajouter » (mes contacts, puis les noms de compte dès 3 lettres) ; plus de bouton + sur cet écran. Les résultats sont collés au champ, dans le même bloc ; « encore 2 lettres » s'écrit dans le champ, à droite.
 - Un message effacé disparaît sur lui-même, de gauche à droite.

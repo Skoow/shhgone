@@ -31,6 +31,8 @@ const memo = (cle, f) => reserve[cle] ??= f();
 const fond = (t, nuit) => memo(`f${t}${nuit}`, () => { const { h, c, v } = THEMES[t], z = toileNeuve(585, 1266);
   if (window.Soie) Soie.peins(z, (TOMBES[t] || TOMBES.commun).map((p) => pan(p, nuit ? [okl(.3, c * .4, h), okl(.27, c * .45, h), okl(.26, .05, v), okl(.3, c * .3, h)] : [okl(.99, c * .1, h), okl(.94, c * .42, h), okl(.945, .04, v), okl(.99, .03, h + 40)], { ombre: nuit ? .45 : .94 })), { ech: 292 });
   return z.toDataURL(); });
+// Les dessins du thème, posés sur la soie : un masque, teinté par la couleur du thème.
+const motifDe = (t) => memo(`m${t}`, () => { const z = toileNeuve(CARREAU[0] * 2, CARREAU[1] * 2); peinsSemis(z.getContext("2d"), semis(t), 2); return `url(${z.toDataURL()})`; });
 // Une personne sans photo a sa propre soie, tirée de son compte : toujours la même, différente des autres.
 const graine = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (n) => { const x = Math.sin(h * .0001 + n * 91.7) * 43758.5; return x - Math.floor(x); }; };
 const soieDe = (k, teinte, taille = 200) => memo(`s${k}${taille}`, () => { const g = graine(k), h = teinte ?? g(1) * 360, z = toileNeuve(taille, taille), c = z.getContext("2d"), a = g(2) * 6.28;
