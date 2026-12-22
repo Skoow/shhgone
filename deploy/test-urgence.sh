@@ -67,7 +67,10 @@ printf '17 * * * * root cd / && run-parts --report /etc/cron.hourly\n' >"$sys/et
 printf 'ext4 1 0 - Live 0x0\n' >"$sys/proc/modules"
 # Mises à jour du jour, juste après minuit : toujours passées (à 06:12, l'essai échouait avant
 # cette heure : programme « modifié dans le futur », plus récent que le repère de l'enquête).
-if [ "$(date '+%H%M')" = 0000 ]; then sleep 61; fi
+# Avant 00:11, la date de changement (ctime) des programmes créés par l'essai tomberait à moins de
+# 10 min de ces mises à jour (enquete_binaire) : on attend 00:11.
+depuis_minuit=$(($(date +%s) - $(date -d "$(date +%F) 00:00:00" +%s)))
+if [ "$depuis_minuit" -lt 660 ]; then sleep $((661 - depuis_minuit)); fi
 aujourdhui=$(date '+%Y-%m-%d')
 printf '%s 00:00:01 upgrade outil:amd64 1.0-1 1.0-2\n%s 00:00:02 status installed outil:amd64 1.0-2\n%s 00:00:03 upgrade sudo:amd64 1.9-1 1.9-2\n' \
 	"$aujourdhui" "$aujourdhui" "$aujourdhui" >"$sys/var/log/dpkg.log"
