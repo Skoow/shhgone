@@ -222,6 +222,25 @@ describe("demande, relève et décisions", () => {
     await parler(a2, b);
   });
 
+  for (const premier of ["petite", "grande"] as const)
+    it(`demandes_croisees (relève d'abord chez la ${premier} ik) : la demande de la plus petite ik gagne, acceptée seule en face ; une seule conversation, dans les deux sens`, async () => {
+      const srv = new FauxServeur();
+      const x = await compte(srv, "alice");
+      const y = await compte(srv, "bob");
+      const [p, g] = hex(x.ik()) < hex(y.ik()) ? [x, y] : [y, x];
+      const nom = (c: Compte) => (c === x ? "alice" : "bob");
+      await p.c.envoyerDemande((await p.c.chercher(nom(g)))!, "de la petite");
+      await g.c.envoyerDemande((await g.c.chercher(nom(p)))!, "de la grande");
+      const releves = premier === "petite" ? [p, g] : [g, p];
+      for (const c of releves) expect(await c.c.releverDemandes()).toEqual([]);
+      expect(srv.depots.get(boiteDe(srv, nom(p)))).toEqual([]);
+      expect(srv.depots.get(boiteDe(srv, nom(g)))).toEqual([]);
+      await parler(p, g, 1);
+      await vi.waitFor(() => expect(g.coffre.valeur.contacts?.map((c) => c.ik)).toEqual([hex(p.ik())]));
+      expect(p.coffre.valeur.conversations).toEqual(g.coffre.valeur.conversations?.map((c) => ({ ...c, ik: hex(g.ik()) })));
+      expect(g.c.messagerie().sortante(p.ik())).toBeNull();
+    });
+
   it("double clic : deux envois simultanés vers le même compte, un seul dépôt, la seconde refusée", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");

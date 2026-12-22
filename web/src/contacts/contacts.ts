@@ -388,7 +388,7 @@ export async function ouvrirContacts(d: Deps) {
     }
   }
 
-  return {
+  const fonctions = {
     /**
      * Entrée d'annuaire du compte (`niveau`, `code` à 4 chiffres pour « code »), identité créée
      * si elle manque ; identité, niveau et code écrits au coffre d'abord (ils servent ensuite à
@@ -518,7 +518,9 @@ export async function ouvrirContacts(d: Deps) {
      * récente du même compte : effacées. Au Welcome refusé (KeyPackage d'une autre page ou d'un
      * autre appareil, qui peut encore l'ouvrir) : ni rendue ni effacée tant que son jour de dépôt
      * n'est pas antérieur à la veille, effacée ensuite. Celle d'un compte dont une demande est en
-     * cours de décision attend la relève suivante. Tous les lots du serveur sont lus (curseur),
+     * cours de décision attend la relève suivante. Demande croisée avec une des nôtres en cours : la
+     * demande de la plus petite `ik` gagne ; la sienne, gagnante, est acceptée ici sans être rendue,
+     * et la nôtre retirée ; la nôtre gagnante : la sienne est jetée. Tous les lots du serveur sont lus (curseur),
      * chacun acquitté avant le suivant.
      */
     async releverDemandes(): Promise<DemandeRecue[]> {
@@ -529,6 +531,7 @@ export async function ouvrirContacts(d: Deps) {
       try {
         const b = M.boiteDemandes(s);
         let apres: { jour: number; n: number } | undefined;
+        const croisees: number[] = [];
         // 7 lots au plus (DemandesParBoite = 200) : un 9e relevé serait un serveur qui ne finit pas.
         for (let tour = 0; ; tour++) {
           if (tour === 8) throw new Error("reponse_invalide");
@@ -562,6 +565,15 @@ export async function ouvrirContacts(d: Deps) {
               jeter.push(n);
               continue;
             }
+            // Demandes croisées : celle de la plus petite `ik` gagne. La nôtre gagne : la sienne est
+            // jetée (il acceptera la nôtre) ; la sienne gagne : acceptée sans geste (nous l'avions
+            // demandé), la nôtre retirée.
+            const croisee = conversations().sortante(dem.ik) === "en_attente";
+            if (croisee && hex(monIk()) < hex(dem.ik)) {
+              vues.add(empreinte);
+              jeter.push(n);
+              continue;
+            }
             const avant = [...attente.values()].find((x) => egal(x.recue.ik, dem.ik));
             if (avant?.enCours) continue;
             const qr = d.coffre.valeur.qr;
@@ -580,11 +592,18 @@ export async function ouvrirContacts(d: Deps) {
               jeter.push(avant.recue.n);
             }
             attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr, empreinte });
+            if (croisee) croisees.push(n);
           }
           if (jeter.length > 0) await api.acquitter(d.net, b, s, jeter);
           if (depots.length < api.LOT_DEMANDES) break;
           const x = depots[depots.length - 1]!;
           apres = { jour: x.jour, n: x.n };
+        }
+        for (const n of croisees) {
+          const x = attente.get(n);
+          if (x === undefined) continue;
+          await fonctions.accepter(x.recue);
+          await conversations().remplacee(x.recue.ik);
         }
         return [...attente.values()].filter((x) => !x.enCours).map((x) => x.recue);
       } finally {
@@ -649,4 +668,5 @@ export async function ouvrirContacts(d: Deps) {
       id = undefined;
     },
   };
+  return fonctions;
 }

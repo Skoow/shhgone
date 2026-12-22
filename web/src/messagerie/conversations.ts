@@ -692,8 +692,9 @@ export async function ouvrirConversations(d: Deps) {
   /**
    * Demande jamais acceptée échue (`inconnue` : sa boîte, à tout âge) : `S_conv` retiré du coffre
    * s'il est le sien, état effacé, lâchée ; une nouvelle demande au même compte est permise.
+   * `signale` faux : pas montrée « abandonnée » (demande croisée remplacée par la sienne).
    */
-  function abandonner(boite: string, inconnue = false): Promise<void> {
+  function abandonner(boite: string, inconnue = false, signale = true): Promise<void> {
     return seq(boite, async () => {
       const g = d.etat.conversations.get(boite);
       if (g === undefined || g.accepte || (!inconnue && !echue(g))) return;
@@ -702,7 +703,7 @@ export async function ouvrirConversations(d: Deps) {
       await d.etat.effacer(boite);
       lacher(boite);
       demandees.delete(ik);
-      abandonnees.add(ik);
+      if (signale) abandonnees.add(ik);
     }).catch((e: unknown) => {
       if (code(e) === "conflit") arreter("autre_onglet");
     });
@@ -838,6 +839,11 @@ export async function ouvrirConversations(d: Deps) {
         await deposer(boite, envoi.id);
         return envoi.id;
       });
+    },
+
+    /** Nos demandes en cours vers `ik` retirées sans être montrées abandonnées (demande croisée : la sienne a gagné). */
+    async remplacee(ik: Uint8Array): Promise<void> {
+      for (const [boite, g] of d.etat.conversations) if (!g.accepte && egal(g.ikAutre, ik)) await abandonner(boite, true, false);
     },
 
     /** Demande envoyée à `ik` (`en_attente`, `abandonnee`), sinon null. */
