@@ -12,7 +12,10 @@ d'exemple.
 - **Ouverture** : S formé en 0,7 s pendant que l'app se charge, puis le ruban balaie l'écran en 0,56 s. Hors thèmes.
 - **Trait du minuteur** : bord du bas de la bulle, se resserre vers le centre, change deux fois de couleur ; il suit une heure de
   fin fixe, donc ne se recharge jamais quand on quitte puis rouvre la discussion.
-- **Réactions** sur le bord du haut, du côté du centre, loin du trait ; heure et coches cerclées, toujours en bas à droite ; coches lues, réactions, trait et compteurs ont une couleur à eux.
+- **Réactions** accrochées sous la bulle, du côté du centre, sans jamais couvrir le trait ; heure et coches cerclées, toujours en bas à droite ; coches lues, réactions, trait et compteurs ont une couleur à eux.
+- **Toucher la photo en haut d'une discussion** : effacement de mes messages, notifications, thème, code de sécurité,
+  tout effacer, bloquer (quitter pour un groupe), signaler. Le « + » ne sert qu'à envoyer : photos, document,
+  position, contact, et sondage dans un groupe ; l'appareil photo est déjà dans la barre.
 - **Demandes de contact** : une ligne par personne, Accepter à gauche, Refuser à droite ; bloquer ou signaler en touchant la personne ; un refus s'annule pendant 5 s.
 - **Huit thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.

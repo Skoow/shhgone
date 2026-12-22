@@ -608,6 +608,11 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       une fois lancé ; ouverture d'une discussion sans photo qui se déplace ; Accepter à gauche, Refuser à droite ;
       sous le nom : « En ligne », « Vu il y a 14 min », « Vu hier à 22:10 », ou « Hors ligne » (app retirée comprise).
       Proposé, à confirmer : « Hors ligne » après 7 jours sans connexion (une app retirée ne prévient personne).
+    - quatrième retour (22 décembre) : réactions toujours en bas, sous la bulle, sans toucher le trait (remplace
+      « bord du haut ») ; trait figé pendant l'effacement ; durée d'effacement et options dans la fiche ouverte par la
+      photo en haut, plus dans le « + » ; sondage dans les groupes seulement ; « Appareil » retiré du « + ».
+      Proposé : « Contact » n'envoie qu'un contact Shhgone (nom de compte), jamais le carnet du téléphone ; le
+      minuteur d'un vocal reçu part à l'écoute, pas à l'ouverture de la discussion (à confirmer).
     - relevé complet des écarts maquette / décisions fait le 22 décembre : corrigés pour la conversation, les
       demandes, le menu et les vocaux ; reste avec les écrans de l'étape 2 : groupes, options de confidentialité,
       fichiers (« Télécharger ? », visionneuse), appel entrant, réduit et manqué, messages système, brouillons,
