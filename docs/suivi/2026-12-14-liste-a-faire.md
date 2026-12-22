@@ -674,9 +674,9 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       - réaction dans la pastille de l'heure : confirmée, sur son propre fond, plus visible de jour comme de nuit ;
       - message protégé (onzième retour, 22 décembre ; la bulle dorée est rejetée) : ton violet clair,
         cadenas à plat de l'app. Le contenu prend la place des mots « Message protégé », dans la même bulle et du même
-        côté ; la bulle glisse vers le bleu. Lu, il s'efface : 30 s pour un texte (« Dès lu ») ou dès qu'on quitte la
-        discussion, un vocal à la fin de l'écoute, une photo ou une vidéo en quittant le plein écran. Chez l'expéditeur :
-        troisième coche verte, puis « Effacé chez … » ;
+        côté ; la bulle glisse vers le bleu. Lu, il s'efface : un texte après 30 s, ou tout de suite si l'on change de
+        discussion, ferme l'app ou passe à une autre app ; un vocal à la fin de l'écoute, une photo ou une vidéo en quittant le plein écran. Chez l'expéditeur :
+        troisième coche verte, puis la fumée ;
       - photo et vidéo à voir une seule fois : plein écran, effacées en le quittant. Captures : bloquées sur Android
         (`FLAG_SECURE`, aussi pour un message protégé ouvert) ; sur iPhone, Apple ne permet pas de les bloquer
         officiellement : image voilée pendant un enregistrement d'écran, et « Awa a fait une capture de ta photo » dans la
@@ -686,13 +686,23 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         (mes contacts, par défaut : eux seuls peuvent proposer un groupe ; ou tout le monde) et « Me demander avant »
         (activé par défaut ; coupé, l'ajout par un contact est automatique ; quelqu'un d'autre demande toujours). La
         proposition arrive dans « Demandes » ;
-      - réglages rangés par sections titrées, dans tous les écrans ; « En ligne » et « écrit… » sous « Donnant donnant »,
-        avec la règle écrite dessous : si tu le caches, tu ne le vois plus chez les autres non plus.
+      - réglages rangés par sections titrées, dans tous les écrans ; « En ligne » et « écrit… » sous « Présence, dans les deux sens »,
+        avec la règle écrite dessous : si tu caches les tiens, tu ne vois plus ceux des autres.
       - petit son d'envoi et de réception quand les deux sont dans la discussion : trois au choix (navette, comète,
         satellite) ou aucun, dans Notifications ; calculés par le téléphone, aucun fichier. Jamais en silencieux, en
         sourdine, pendant « Ne pas déranger » ni pour un envoi sans son. Au moment du code : iPhone, session audio
         « ambient » ; Android, mode de sonnerie lu avant de jouer. « Les deux » se déduit de « En ligne », rien de plus
         n'est envoyé : qui a coupé « En ligne » n'a pas ces sons. À vérifier sur de vrais téléphones ;
+    - douzième retour (22 décembre) :
+      - demandes : « De tes contacts » et « Tu ne les connais pas » ; toucher la ligne ouvre un petit carré : photo, nom,
+        message entier, ou les membres du groupe et qui le propose ; accepter, refuser, bloquer depuis le carré ;
+      - ouverture : le nom qui part en fragments ne plaît pas. Trois versions à comparer (`maquettes/lagon/ouvertures/`).
+        Proposé, dans la maquette : le logo seul chaque jour (là dès la première image, le point s'ouvre sur l'app), le
+        logo qui se déplie en nom la première fois seulement. À confirmer par le propriétaire.
+      - effacement : plus de texte « Effacé chez … ». La fumée veut dire « effacé chez vous deux », pour ses messages
+        comme pour les miens. En attendant l'autre téléphone, le message reste pâle, avec un sablier. « Supprimer
+        pour moi » : il se replie, sans fumée ;
+      - titre et liste sur le même fond : plus de bandeau sombre ni de coupure, sur toutes les pages ;
     - étude des concurrents (22 décembre) : `docs/recherche/Concurrents, ce qui nous manque.md`. Sources lues en
       extraits de recherche seulement. Contradictions relevées dans nos décisions, à trancher :
       - ordinateur « par le site seulement », alors que s'y connecter ferme la session du téléphone et efface ses

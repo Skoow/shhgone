@@ -23,8 +23,8 @@ d'exemple.
   compte, création de compte, nouveau téléphone, brouillons, messages non vus à renvoyer. En bas des Réglages,
   « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
 - **Logo** : le ruban en S est refusé (22 décembre). `logos/index.html` montre quatre logos sobres ; le
-  propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`) : le nom entier s'efface en
-  fragments comme un message, le S se trace à sa place, puis l'app demande de déverrouiller.
+  propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`, `ouverture.css`) : le logo seul chaque jour, le
+  logo qui se déplie en nom la première fois ; trois versions à comparer dans `ouvertures/`.
 - **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
   Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
 - **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : carte sombre, comme l'appel.

@@ -2,20 +2,25 @@
 const TRACE = "M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47";
 const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500"/></svg>`;
 const logoImage = (trait, point) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="none" stroke="${trait}" stroke-width="15" stroke-linecap="round" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500" fill="${point}"/></svg>`);
-// L'ouverture : le nom entier, qui s'efface en fragments comme un message, puis le logo ; son point est le dernier fragment.
-function ouverture(o) {
-  const cv = o.querySelector("canvas"), fin = () => o.classList.add("s"); if (matchMedia("(prefers-reduced-motion:reduce)").matches) return fin();
-  const L = 340, H = 300, d = 2, c = cv.getContext("2d"), mot = Object.assign(document.createElement("canvas"), { width: L * d, height: H * d }), m = mot.getContext("2d"), P = 4 * d;
-  const essai = o.dataset.essai = Math.random(); cv.width = L * d; cv.height = H * d; o.classList.remove("s");
-  document.fonts.load("700 50px Marque").then(() => {
-    m.fillStyle = "#fff"; m.font = `700 ${50 * d}px Marque`; m.letterSpacing = -d + "px"; m.textAlign = "center"; m.textBaseline = "middle"; m.fillText("Shhgone", L * d / 2, H * d / 2);
-    const px = m.getImageData(0, 0, L * d, H * d).data, eclats = [];
-    for (let y = 0; y < H * d; y += P) for (let x = 0; x < L * d; x += P) { let plein = false; for (let j = 0; j < P && !plein; j += 2) for (let i = 0; i < P && !plein; i += 2) plein = px[((y + j) * L * d + x + i) * 4 + 3] > 20; if (plein) eclats.push([x, y, 640 + x / (L * d) * 330 + Math.random() * 90, 420 + Math.random() * 260, (Math.random() - .5) * 46 * d, (50 + Math.random() * 80) * d]); }
-    const t0 = performance.now(), im = (t) => {
-      if (!cv.isConnected || o.dataset.essai != essai) return; const T = t - t0; c.clearRect(0, 0, cv.width, cv.height);
-      if (T < 640) { c.globalAlpha = doux(0, 240, T); c.drawImage(mot, 0, 0); }
-      else for (const [x, y, d0, dur, dx, dy] of eclats) { const z = Math.max(0, (T - d0) / dur); if (z >= 1) continue; const q = z * z * (3 - 2 * z), s = P * (1 - .65 * z); c.globalAlpha = 1 - z ** 1.6; c.drawImage(mot, x, y, P, P, x + dx * q * Math.sin(1 + z * 2) + (P - s) / 2, y - dy * z ** 1.5 + (P - s) / 2, s, s); }
-      if (T > 900) fin(); if (T < 1750) requestAnimationFrame(im); else c.clearRect(0, 0, cv.width, cv.height);
-    }; requestAnimationFrame(im);
-  });
+// La marque : le S du logo est aussi la première lettre du nom.
+const MARQUE = `<div class="marque" role="img" aria-label="Shhgone">${LOGO}<span class="lettres" aria-hidden="true">${[..."hhgone"].map((l) => `<i>${l}</i>`).join("")}</span></div>`;
+// Trois ouvertures. « logo » : le S est là dès la première image. « nom » : le nom se replie dans le S. « deploie » : le S se déplie en nom.
+function ouverture(o, mode = "logo") {
+  const g = o.querySelector(".logo"), p = o.querySelector(".logo circle"), z = o.querySelector(".lettres"), l = [...z.children], K = .43, S = 32, E = 3, calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  o.getAnimations({ subtree: true }).forEach((a) => a.cancel()); o.classList.remove("prete");
+  const T = S + E + z.offsetWidth, petit = `translateX(${(S - T) / 2}px) scale(${K})`, court = { easing: "cubic-bezier(.3,.7,.2,1)", fill: "both" }; z.style.marginLeft = S + E - T / 2 + "px";
+  const va = (e, k, delay, duration) => e.animate(k, { ...court, delay: calme ? 0 : delay, duration: calme ? 1 : duration }), rien = { opacity: 0 }, plein = { opacity: 1 };
+  const plie = (e) => ({ opacity: 0, transform: `translateX(${-(e.offsetLeft + 22)}px) scale(.5)` }), pret = (d) => setTimeout(() => o.classList.add("prete"), calme ? 0 : d);
+  if (mode === "logo") { l.forEach((e) => va(e, [rien, rien], 0, 1)); va(p, [{ transform: "translate(26px,-28px) scale(.2)", opacity: 0 }, { transform: "translate(6px,-14px) scale(1)", opacity: 1, offset: .45 }, { transform: "none", opacity: 1 }], 60, 340); return pret(260); }
+  if (mode === "nom") {
+    va(g, [{ transform: petit, opacity: 0 }, { transform: petit, opacity: 1 }], 0, 200); l.forEach((e) => va(e, [rien, plein], 0, 200));
+    setTimeout(() => { l.forEach((e, n) => va(e, [{ opacity: 1, transform: "none" }, plie(e)], (5 - n) * 45, 300)); va(g, [{ transform: petit }, { transform: "none" }], 170, 480); }, calme ? 0 : 720);
+    va(p, [{ transform: "scale(0)" }, { transform: "scale(1.25)", offset: .7 }, { transform: "none" }], 1300, 260); return pret(1300);
+  }
+  l.forEach((e, n) => va(e, [plie(e), { opacity: 1, transform: "none" }], 420 + n * 45, 360)); va(g, [{ transform: "none" }, { transform: petit }], 340, 460); va(p, [{ transform: "none" }, { transform: "scale(0)" }], 300, 160); pret(900);
+}
+// Déverrouillé : le point du logo s'ouvre et laisse voir l'app.
+function decouvre(o, fin) {
+  const r = o.getBoundingClientRect(), c = o.querySelector(".logo circle").getBoundingClientRect(), k = o.offsetWidth / r.width, x = (c.left + c.width / 2 - r.left) * k, y = (c.top + c.height / 2 - r.top) * k, R = Math.hypot(o.offsetWidth, o.offsetHeight), t0 = performance.now(); if (matchMedia("(prefers-reduced-motion:reduce)").matches) return fin();
+  o.style.pointerEvents = "none"; const im = (t) => { const q = Math.min(1, Math.max(0, (t - t0) / 420)), d = 6 + R * q ** 2.2, m = `radial-gradient(circle at ${x}px ${y}px,#0000 ${d}px,#000 ${d + 1.5}px)`; o.style.webkitMask = o.style.mask = m; if (q < 1) requestAnimationFrame(im); else fin(); }; requestAnimationFrame(im);
 }

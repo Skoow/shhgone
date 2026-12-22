@@ -48,7 +48,7 @@ Object.assign(ECRANS, {
     ${section("Apparence", `<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
     ${section("Compte", rg("user-circle-plus", "Nom, clé, suppression", "", "@compte"))}
     <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("password", "Ouvrir avec le code", "", "essaicode"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}</div></div></div>`,
-  confid: () => page("Confidentialité", gr(rSw("strict")) + section("Me contacter", rOpt("trouver"), rOpt("demander")) + section("Groupes", rOpt("groupes"), rSw("accord")) + section("Donnant donnant", rSw("enligne"), rSw("ecrit")) + `<p class="sousgr">Si tu le caches, tu ne le vois plus chez les autres non plus.</p>` + section("Mon profil", rOpt("photo")) + section("Liens et appels", rSw("apercu"), rSw("ip"))),
+  confid: () => page("Confidentialité", gr(rSw("strict")) + section("Me contacter", rOpt("trouver"), rOpt("demander")) + section("Groupes", rOpt("groupes"), rSw("accord")) + section("Présence, dans les deux sens", rSw("enligne"), rSw("ecrit")) + `<p class="sousgr">Si tu caches les tiens, tu ne vois plus ceux des autres.</p>` + section("Mon profil", rOpt("photo")) + section("Liens et appels", rSw("apercu"), rSw("ip"))),
   notifs: () => page("Notifications", section("Ce qui s'affiche", rSw("nomnotif")) + section("Sons", rOpt("son"), rOpt("horaires"))),
   verrou: () => page("Verrou de l'app", `<h3 class="titreg">Ouvrir avec</h3><div class="gr" role="radiogroup" aria-label="Ouvrir avec">${[["user-focus", "Face ID", !CODE, "faceid"], ["password", "Code à 4 chiffres", !!CODE, "codechoix"]].map(([i, t, c, a]) => `<button role="radio" aria-checked="${c}" data-a="${a}">${ic(i)}<span>${t}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>${section("Quand redemander", rOpt("delai"))}${CODE ? section("En cas de danger", rg("warning", "Code de détresse", "Changer", "detresse"), rSw("essais")) : ""}`),
   compte: () => page("Compte", section("Me trouver", rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom")) + section("Si je perds mon téléphone", rg("key", "Clé de récupération", "", "cle")) + section("Partir", rg("trash", "Supprimer mon compte", "", "supprcompte", "d"))),
@@ -58,7 +58,7 @@ Object.assign(ECRANS, {
     <h3 class="titreg">${g.m.length} membres</h3><div class="gr">${g.m.map((k) => `<button data-a="membre" data-k="${k}" ${k === "moi" ? "disabled" : ""}>${av(k)}<span>${k === "moi" ? "Toi" : NOMS[k]}</span>${g.a.includes(k) ? "<small>Administrateur</small>" : ""}</button>`).join("")}</div>`, "conversation"); },
   nvgroupe: () => page("Nouveau groupe", `<div class="champl"><input data-s="nvnom" placeholder="Nom du groupe" aria-label="Nom du groupe" maxlength="40"></div>${gr(rOpt("ecriture"), rOpt("vie"))}<div class="gr" role="group" aria-label="Membres">${CONTACTS.filter((k) => !partis.has(k)).map((k) => `<button role="checkbox" aria-checked="false" data-a="coche1" data-k="${k}">${av(k)}<span>${NOMS[k]}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div><div class="basfixe">${gros("Créer le groupe", "creegroupe", "", "disabled")}</div>`, "discussions"),
   entrant: (x) => `<div class="ecran appel entrant"><h1>Lina${ic("seal-check!")}</h1><p class="chrono">Appel vocal</p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av("lina")}</div><div class="touches verre duo"><button class="ok" data-va="appel" data-q="lina"><span>${ic("phone!")}</span>Décrocher</button><button class="ko" data-va="discussions" data-r="1"><span>${ic("phone-x!")}</span>Refuser</button></div></div>`,
-  bienvenue: () => `<div class="ecran accueilc">${LOGO}<p class="nom">Shhgone</p><div class="bas2">${gros("Créer un compte", "etape1", "clair")}${gros("J'ai déjà un compte", "dejacompte", "vide")}</div></div>`,
+  bienvenue: () => `<div class="ecran accueilc">${MARQUE}<div class="bas2">${gros("Créer un compte", "etape1", "clair")}${gros("J'ai déjà un compte", "dejacompte", "vide")}</div></div>`,
   pave: (x) => `<div class="ecran pave"><h1>${x.code.t}</h1><div class="points">${"<i></i>".repeat(4)}</div><div class="touchesc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "x"].map((n) => n === "" ? "<span></span>" : `<button class="verre" data-a="chiffre" data-n="${n}" aria-label="${n === "x" ? "Effacer" : n}">${n === "x" ? ic("backspace") : n}</button>`).join("")}</div>${x.code.annule ? gros("Annuler", "codeannule", "vide") : ""}</div>`,
 });
 
@@ -79,23 +79,23 @@ const capture = (t) => `<p class="sys capt">${ic("warning")}<span>${t}</span></p
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple!")}${ic("lock-simple-open!")}</span>`;
 const garde = (contenu) => `<div class="garde">${CADENAS}<div>${contenu}</div></div>`;
-// Le message prend la place des mots « Message protégé » : même bulle, même côté. Lu, il s'efface : 30 s, ou dès qu'on quitte la discussion ;
+// Le temps de lire un message protégé, en secondes.
+const LECTURE = 30;
+// Le message prend la place des mots « Message protégé » : même bulle, même côté. Lu, il s'efface : 30 s, ou tout de suite si on quitte la discussion ou l'app ;
 // un vocal à la fin de l'écoute ; une photo en quittant le plein écran.
 function devoile(x, s, c) {
   const p = s.parentNode, m = p.closest(".b"), h = p.offsetHeight, w = p.offsetWidth, t = { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" }, calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
   m.classList.add("libre"); $$(".dansb,.motc,.quest", p).forEach((z) => z.remove()); p.style.minWidth = p.offsetWidth + "px";
   if (c.photo) { m.dataset.lu = 1; return setTimeout(() => vision(x, `<img src="${paysage}" alt="Photo protégée">`, m, "Effacée en fermant"), calme ? 0 : 320); }
   const n = $("b", s); n.outerHTML = `<div class="dedans">${c.contenu.startsWith("<") ? c.contenu : fine(c.contenu)}</div>`;
-  if (!c.contenu.includes("voc")) { m.dataset.r = 30; m.dataset.fin = Date.now() + 3e4; p.insertAdjacentHTML("beforeend", TRAIT); pose(m); } if (calme) return;
+  if (!c.contenu.includes("voc")) { m.dataset.r = LECTURE; m.dataset.fin = Date.now() + LECTURE * 1000; p.insertAdjacentHTML("beforeend", TRAIT); pose(m); } if (calme) return;
   p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], t); $(".dedans", p).animate([{ opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "none" }], t);
 }
 const regleVie = (g, i) => { g.vie = i; g.fin = i ? Date.now() + VIES[i][1] * 864e5 : 0; };
-// Après « Supprimer pour les deux », la place du message dit où en est l'autre téléphone, puis se referme.
-function temoin(x, b, de) {
-  const g = GROUPES[x.qui], n = NOMS[x.qui], w = document.createElement("p"), dit = (i, t, c = "") => { w.className = `temoin ${b.matches(".moi") ? "moi" : ""} ${c}`; w.innerHTML = ic(i) + `<span>${t}</span>`; }; b.after(w);
-  const ok = () => { dit("check", g ? "Effacé chez tous" : `Effacé chez ${n}`, "ok"); setTimeout(() => { if (de) w.outerHTML = sys(`Un administrateur a supprimé un message de ${de}`); else { w.style.height = w.offsetHeight + "px"; w.offsetHeight; w.classList.add("fin"); setTimeout(() => w.remove(), 320); } }, 3200); };
-  if (g) { const t = g.m.length - 1; let i = 1; dit("hourglass-medium", `Effacé chez 1 sur ${t}`); const s = setInterval(() => { if (++i < t) return dit("hourglass-medium", `Effacé chez ${i} sur ${t}`); clearInterval(s); ok(); }, 700); }
-  else if (x.qui === "lina") { dit("hourglass-medium", `Effacement chez ${n}`); setTimeout(ok, 1500); } else dit("hourglass-medium", `Sera effacé quand ${n} aura du réseau`);
+// « Supprimer pour les deux » : le message pâlit, sablier dans la pastille, et part en fumée quand l'autre téléphone l'a effacé aussi.
+function partout(x, b, de) {
+  b.classList.add("pale"); $(".mince", b)?.remove(); delete b.dataset.fin; $(".pied", b).innerHTML = ic("hourglass-medium"); const g = GROUPES[x.qui]; if (!g && x.qui !== "lina") return;
+  setTimeout(() => { if (de) b.insertAdjacentHTML("afterend", sys(`Un administrateur a supprimé un message de ${de}`)); x.efface(b); }, 900);
 }
 // Un code, une carte ou un IBAN : repéré sur le téléphone, jamais envoyé ailleurs.
 const sensible = (t) => /\b[A-Z]{2}\d{2}( ?[A-Z0-9]{4}){3,}/i.test(t) ? "un IBAN" : /\b(\d[ -]?){13,19}\b/.test(t) ? "un numéro de carte" : /\b(mot de passe|mdp|password)\b\s*(est|:|=)?\s*\S{4,}/i.test(t) ? "un mot de passe" : /\b(code|pin|digicode)\b.*\d{4,}/i.test(t) ? "un code" : "";
@@ -108,7 +108,7 @@ App.prototype.guette = function (i) {
 let tard = false;
 const laPhoto = (x) => x.photo ? vuePhoto(x.photo) : scene;
 const ACT = {
-  infoeff(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Effacé chez ${n}</h2><dl><dt>Comment on le sait</dt><dd>Son téléphone le confirme tout seul, dès qu'un message a disparu. S'il est éteint, la confirmation attend.</dd><dt>La limite</dt><dd>Une photo de l'écran ou une app trafiquée restent possibles.</dd></dl>`); },
+  infoeff(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Messages effacés</h2><dl><dt>Il part en fumée</dt><dd>Il est effacé chez toi et chez ${n}.</dd><dt>Il reste pâle, avec un sablier</dt><dd>Le téléphone de ${n} est éteint ou sans réseau. Il l'effacera dès son retour.</dd><dt>La limite</dt><dd>Une photo de l'écran ou une app trafiquée restent possibles.</dd></dl>`); },
   mention(x, b) { const i = $(".champ input", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
   protegeca(x) { $(".guide", x.el)?.remove(); ACT.protege(x, "envoie"); },
   sanson(x) { x.discret = true; x.envoie(); x.discret = false; $(".b.moi:last-child .pied>span", x.el)?.insertAdjacentHTML("afterbegin", ic("bell-slash")); },
@@ -143,8 +143,6 @@ const ACT = {
     else if (k in STRICT.sw && SW.strict[2]) { SW.strict[2] = false; $("[data-o=strict]", x.el)?.setAttribute("aria-checked", false); }
     enLigne = SW.enligne[2];
   },
-  // groupes proposés par un contact
-  voirgroupe(x, b) { const g = GROUPES[b.dataset.k]; x.feuille(`<div class="fiche">${av(b.dataset.k)}<h2>${NOMS[b.dataset.k]}</h2></div><p class="citem">${g.m.map((k) => NOMS[k]).join(", ")}</p><button class="ligne d" data-a="bloque" data-k="${b.dataset.k}">Refuser et ne plus être invité ici</button>`); },
   // contacts
   ajouter(x, b) { const k = b.dataset.k; x.demandeA = b; x.feuille(`${nomPersonne(k)}${mots("mots")}${gros("Envoyer la demande", "envoiedem", "", `data-k="${k}"`)}`); },
   envoiedem(x, b) { const c = x.demandeA; x.ferme(); if (c?.matches(".dansb")) { c.disabled = true; c.textContent = "Demande envoyée"; } else x.dit("Demande envoyée"); },
