@@ -21,7 +21,7 @@ import (
 // tous les salons d'une personne les relierait entre eux aux yeux du serveur) ; tous les salons
 // de la liste restent connectés (messagerie, phase 2) : 8 n'en laissait que 8 à une famille ou
 // à un bureau derrière un même NAT IPv4. La part équitable (1/8 du total) reste au-dessus.
-const wsTotal, wsPer64, wsPer48 = 2000, 32, 64
+const wsTotal, wsPer64, wsPer48 = 2000, 32, 250
 
 // salonWS : Origin présent une seule fois et égal à SHH_ORIGIN octet pour octet, sinon 403
 // forbidden avant toute mise à niveau (aucun autre site ne peut ouvrir le WebSocket avec le

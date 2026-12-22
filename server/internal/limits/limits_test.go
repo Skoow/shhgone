@@ -335,21 +335,21 @@ func TestSegmentRate(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	for i := 0; i < SegmentsPerMin; i++ {
-		if !l.AllowSegment(ip("1.2.3.4")) {
+		if !l.AllowSegment(ip("2001:db8:1:4::1")) {
 			t.Fatalf("segment %d refusé", i+1)
 		}
 	}
-	if SegmentsPerMin != 1500 || l.AllowSegment(ip("1.2.3.4")) {
+	if SegmentsPerMin != 1500 || l.AllowSegment(ip("2001:db8:1:4::1")) {
 		t.Fatal("1 501ᵉ segment accepté")
 	}
-	if !l.AllowRequest(ip("1.2.3.4")) {
+	if !l.AllowRequest(ip("2001:db8:1:4::1")) {
 		t.Fatal("compteur général touché par les segments")
 	}
-	if !l.AllowSegment(ip("1.2.3.5")) {
+	if !l.AllowSegment(ip("2001:db8:1:5::1")) {
 		t.Fatal("autre connexion refusée")
 	}
 	now = now.Add(time.Minute)
-	if !l.AllowSegment(ip("1.2.3.4")) {
+	if !l.AllowSegment(ip("2001:db8:1:4::1")) {
 		t.Fatal("pas de remise à zéro à la minute")
 	}
 }
@@ -401,10 +401,10 @@ func TestUploadQuotas(t *testing.T) {
 	const gib = 1 << 30
 	t.Run("volume du jour finalisé, puis refus jusqu'à minuit à Paris", func(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
-		if ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64); !ok {
+		if ok, _ := l.AllowCreate(ip("2001:db8:1:4::1"), BytesPer64); !ok {
 			t.Fatal("volume du jour refusé")
 		}
-		ra, err := l.BeginUpload(ip("1.2.3.4"), "x", 1)
+		ra, err := l.BeginUpload(ip("2001:db8:1:4::1"), "x", 1)
 		if !errors.Is(err, ErrQuota) || ra != 14*time.Hour {
 			t.Fatal(ra, err)
 		}
@@ -413,7 +413,7 @@ func TestUploadQuotas(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for i := 0; i < 9; i++ {
 			id := fmt.Sprint("a", i)
-			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 1); err != nil {
+			if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), id, 1); err != nil {
 				t.Fatal(i, err)
 			}
 			if i%2 == 0 {
@@ -422,7 +422,7 @@ func TestUploadQuotas(t *testing.T) {
 				l.CancelUpload(id)
 			}
 		}
-		if ok, _ := l.AllowCreate(ip("1.2.3.4"), BytesPer64); !ok {
+		if ok, _ := l.AllowCreate(ip("2001:db8:1:4::1"), BytesPer64); !ok {
 			t.Fatal("quota consommé par des envois non finalisés")
 		}
 	})
@@ -432,15 +432,15 @@ func TestUploadQuotas(t *testing.T) {
 		}
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for i := range PendingPer64 {
-			if _, err := l.BeginUpload(ip("1.2.3.4"), fmt.Sprint("p", i+1), 1); err != nil {
+			if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), fmt.Sprint("p", i+1), 1); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if ra, err := l.BeginUpload(ip("1.2.3.4"), "p-de-trop", 1); !errors.Is(err, ErrQuota) || ra != time.Minute {
+		if ra, err := l.BeginUpload(ip("2001:db8:1:4::1"), "p-de-trop", 1); !errors.Is(err, ErrQuota) || ra != time.Minute {
 			t.Fatal(ra, err)
 		}
-		l.FinishUpload("p1", ip("1.2.3.4"))
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "p-de-trop", 1); err != nil {
+		l.FinishUpload("p1", ip("2001:db8:1:4::1"))
+		if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), "p-de-trop", 1); err != nil {
 			t.Fatal("place libérée par la finalisation", err)
 		}
 		for i := 0; i < PendingPer48; i++ {
@@ -456,15 +456,15 @@ func TestUploadQuotas(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for i := 0; i < 12; i++ {
 			id := fmt.Sprint("g", i)
-			if _, err := l.BeginUpload(ip("1.2.3.4"), id, gib); err != nil {
+			if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), id, gib); err != nil {
 				t.Fatal(i, err)
 			}
 			l.AbandonUpload(id)
 		}
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "g12", 1); !errors.Is(err, ErrQuota) {
+		if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), "g12", 1); !errors.Is(err, ErrQuota) {
 			t.Fatal("13ᵉ Gio abandonné accepté", err)
 		}
-		if _, err := l.BeginUpload(ip("1.2.3.5"), "autre", 1); err != nil {
+		if _, err := l.BeginUpload(ip("2001:db8:1:5::1"), "autre", 1); err != nil {
 			t.Fatal("autre connexion touchée", err)
 		}
 	})
@@ -472,44 +472,44 @@ func TestUploadQuotas(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
 		for i := 0; i < 2; i++ {
 			id := fmt.Sprint("b", i)
-			if _, err := l.BeginUpload(ip("1.2.3.4"), id, 2*gib); err != nil {
+			if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), id, 2*gib); err != nil {
 				t.Fatal(i, err)
 			}
-			l.FinishUpload(id, ip("1.2.3.4"))
+			l.FinishUpload(id, ip("2001:db8:1:4::1"))
 		}
-		if ra, err := l.BeginUpload(ip("1.2.3.4"), "b3", 2*gib); !errors.Is(err, ErrQuota) || ra <= 0 {
+		if ra, err := l.BeginUpload(ip("2001:db8:1:4::1"), "b3", 2*gib); !errors.Is(err, ErrQuota) || ra <= 0 {
 			t.Fatal("3ᵉ partage de 2 Gio accepté", ra, err)
 		}
-		if _, err := l.BeginUpload(ip("5.6.7.8"), "c0", 3*gib); err != nil {
+		if _, err := l.BeginUpload(ip("2001:db8:5:6::1"), "c0", 3*gib); err != nil {
 			t.Fatal(err)
 		}
-		l.FinishUpload("c0", ip("5.6.7.8"))
-		if _, err := l.BeginUpload(ip("5.6.7.8"), "c1", 2*gib); !errors.Is(err, ErrQuota) {
+		l.FinishUpload("c0", ip("2001:db8:5:6::1"))
+		if _, err := l.BeginUpload(ip("2001:db8:5:6::1"), "c1", 2*gib); !errors.Is(err, ErrQuota) {
 			t.Fatal("partage au-delà de 4 Gio accepté", err)
 		}
 	})
 	t.Run("id déjà en cours : ErrDuplicate, ses octets comptés (sonde), l'envoi existant intact", func(t *testing.T) {
 		l := New(fixed(time.Date(2026, 11, 5, 10, 0, 0, 0, paris.Lieu)))
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "d", 1); err != nil {
+		if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), "d", 1); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < 4; i++ {
-			if _, err := l.BeginUpload(ip("5.6.7.8"), "d", BytesPer64/4); !errors.Is(err, ErrDuplicate) {
+			if _, err := l.BeginUpload(ip("2001:db8:5:6::1"), "d", BytesPer64/4); !errors.Is(err, ErrDuplicate) {
 				t.Fatal(i, err)
 			}
 		}
-		if _, err := l.BeginUpload(ip("5.6.7.8"), "d", 1); !errors.Is(err, ErrQuota) {
+		if _, err := l.BeginUpload(ip("2001:db8:5:6::1"), "d", 1); !errors.Is(err, ErrQuota) {
 			t.Fatal("sonde de trop : le quota devrait être épuisé", err)
 		}
-		if ok, _ := l.AllowCreate(ip("5.6.7.8"), 1); ok {
+		if ok, _ := l.AllowCreate(ip("2001:db8:5:6::1"), 1); ok {
 			t.Fatal("les sondes ne comptent pas dans le quota")
 		}
 		for i := range PendingPer64 - 1 {
-			if _, err := l.BeginUpload(ip("1.2.3.4"), fmt.Sprint("e", i), 1); err != nil {
+			if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), fmt.Sprint("e", i), 1); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "f", 1); !errors.Is(err, ErrQuota) {
+		if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), "f", 1); !errors.Is(err, ErrQuota) {
 			t.Fatal("l'envoi d est toujours en cours", err)
 		}
 	})
@@ -517,16 +517,16 @@ func TestUploadQuotas(t *testing.T) {
 		c := &stepClock{t: time.Date(2026, 11, 5, 23, 59, 0, 0, paris.Lieu)}
 		l := New(c.Now)
 		for i := range PendingPer64 {
-			if _, err := l.BeginUpload(ip("1.2.3.4"), fmt.Sprint("m", i+1), 1); err != nil {
+			if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), fmt.Sprint("m", i+1), 1); err != nil {
 				t.Fatal(err)
 			}
 		}
 		c.t = c.t.Add(2 * time.Minute)
-		if ra, err := l.BeginUpload(ip("1.2.3.4"), "m-de-trop", 1); !errors.Is(err, ErrQuota) || ra != pendingRetry {
+		if ra, err := l.BeginUpload(ip("2001:db8:1:4::1"), "m-de-trop", 1); !errors.Is(err, ErrQuota) || ra != pendingRetry {
 			t.Fatal("envoi en cours de trop accepté après minuit", ra, err)
 		}
-		l.FinishUpload("m1", ip("1.2.3.4")) // toujours connu après minuit : sa place est rendue
-		if _, err := l.BeginUpload(ip("1.2.3.4"), "m-de-trop", 1); err != nil {
+		l.FinishUpload("m1", ip("2001:db8:1:4::1")) // toujours connu après minuit : sa place est rendue
+		if _, err := l.BeginUpload(ip("2001:db8:1:4::1"), "m-de-trop", 1); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -898,9 +898,9 @@ func TestFullBucketTwoPerDay(t *testing.T) {
 	}
 }
 
-// Entrées (rejoindre) : 120 par heure par connexion, 360 par /48, fenêtre horaire fixe UTC.
+// Entrées (rejoindre) : 120 par heure par connexion, 1 200 par /48, fenêtre horaire fixe UTC.
 func TestAllowJoinHeure(t *testing.T) {
-	if JoinsPer64 != 120 || JoinsPer48 != 360 {
+	if JoinsPer64 != 120 || JoinsPer48 != 1200 {
 		t.Fatal(JoinsPer64, JoinsPer48)
 	}
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
@@ -944,10 +944,10 @@ func TestAllowJoinHeure(t *testing.T) {
 	}
 }
 
-// Trames montantes : 2 400 par minute par connexion, 4 800 par /48 (une famille ou un bureau
+// Trames montantes : 2 400 par minute par connexion, 24 000 par /48 (une famille ou un bureau
 // derrière un même NAT, environ 48 trames par minute et par membre actif).
 func TestAllowFrameMinute(t *testing.T) {
-	if FramesPer64 != 2400 || FramesPer48 != 4800 {
+	if FramesPer64 != 2400 || FramesPer48 != 24000 {
 		t.Fatal(FramesPer64, FramesPer48)
 	}
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
@@ -960,9 +960,9 @@ func TestAllowFrameMinute(t *testing.T) {
 	if l.AllowFrame(ip("2001:db8:b:1::2")) {
 		t.Fatal("2 401e trame de la minute acceptée")
 	}
-	for i := 0; i < FramesPer48-FramesPer64; i++ {
-		if !l.AllowFrame(ip("2001:db8:b:2::1")) {
-			t.Fatalf("second /64, trame %d refusée", i+1)
+	for i := FramesPer64; i < FramesPer48; i++ {
+		if !l.AllowFrame(ip(fmt.Sprintf("2001:db8:b:%x::1", 1+i/FramesPer64))) {
+			t.Fatalf("trame %d du /48 refusée", i+1)
 		}
 	}
 	if l.AllowFrame(ip("2001:db8:b:ff::1")) {
@@ -1015,18 +1015,18 @@ func TestFrameGuard(t *testing.T) {
 	l.mu.Unlock()
 }
 
-// IPv4 : l'adresse est à la fois la connexion et le bloc ; 2 400 trames
-// par minute pour tout un NAT, la 2 401ᵉ refusée.
+// IPv4 : l'adresse est à la fois la connexion et le bloc , souvent
+// partagée : le plafond du bloc vaut pour elle.
 func TestAllowFrameIPv4(t *testing.T) {
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
-	for i := 0; i < FramesPer64; i++ {
+	for i := 0; i < FramesPer48; i++ {
 		if !l.AllowFrame(ip("198.51.100.7")) {
 			t.Fatalf("trame %d refusée", i+1)
 		}
 	}
 	if l.AllowFrame(ip("198.51.100.7")) {
-		t.Fatal("2 401e trame de la minute acceptée")
+		t.Fatal("trame au-delà du plafond acceptée")
 	}
 }
 
@@ -1096,7 +1096,7 @@ func TestCleBloc(t *testing.T) {
 func TestBeginPieceSansCreation(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	a := ip("203.0.113.9")
+	a := ip("2001:db8:3:9::1")
 	const partages = 3 // D42-104 : aucun nombre de partages par jour ; seuls les octets comptent
 	for i := range partages {
 		id := fmt.Sprintf("p%d", i)
@@ -1212,11 +1212,11 @@ func TestSegmentRateReglable(t *testing.T) {
 	l := newLim(&now)
 	l.SetSegmentsPerMin(3)
 	for range 3 {
-		if !l.AllowSegment(ip("1.2.3.4")) {
+		if !l.AllowSegment(ip("2001:db8:1:4::1")) {
 			t.Fatal("refusé sous 3")
 		}
 	}
-	if l.AllowSegment(ip("1.2.3.4")) {
+	if l.AllowSegment(ip("2001:db8:1:4::1")) {
 		t.Fatal("4ᵉ accepté")
 	}
 	// /48 : 10 × 3.
@@ -1257,10 +1257,10 @@ func TestAllowRequestPar48(t *testing.T) {
 	}
 }
 
-// Pseudo d'un invité : 30 par heure et par connexion, 90 par /48, remis à zéro
+// Pseudo d'un invité : 300 par heure et par connexion, 1 000 par /48, remis à zéro
 // à l'heure ; compteurs propres (les entrées de salon n'y comptent pas).
 func TestAllowPseudoInvite(t *testing.T) {
-	if PseudoInvitePer64 != 30 || PseudoInvitePer48 != 90 {
+	if PseudoInvitePer64 != 300 || PseudoInvitePer48 != 1000 {
 		t.Fatal(PseudoInvitePer64, PseudoInvitePer48)
 	}
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
@@ -1268,20 +1268,23 @@ func TestAllowPseudoInvite(t *testing.T) {
 	for i := 0; i < JoinsPer64; i++ {
 		l.AllowJoin(ip("2001:db8:7:1::1"))
 	}
-	for i := 0; i < 30; i++ {
+	for i := 0; i < PseudoInvitePer64; i++ {
 		if !l.AllowPseudoInvite(ip(fmt.Sprintf("2001:db8:7:1::%x", i+1))) {
 			t.Fatalf("vérification %d refusée", i+1)
 		}
 	}
 	if l.AllowPseudoInvite(ip("2001:db8:7:1::ff")) {
-		t.Fatal("31e vérification de l'heure acceptée")
+		t.Fatal("301e vérification de l'heure acceptée")
 	}
 	for p := 2; p <= 3; p++ {
-		for i := 0; i < 30; i++ {
+		for i := 0; i < PseudoInvitePer64; i++ {
 			if !l.AllowPseudoInvite(ip(fmt.Sprintf("2001:db8:7:%x::1", p))) {
 				t.Fatalf("/64 n° %d, vérification %d refusée", p, i+1)
 			}
 		}
+	}
+	for range PseudoInvitePer48 % PseudoInvitePer64 {
+		l.AllowPseudoInvite(ip("2001:db8:7:4::1"))
 	}
 	if l.AllowPseudoInvite(ip("2001:db8:7:ff::1")) {
 		t.Fatal("/48 plein mais vérification acceptée")
@@ -1297,7 +1300,7 @@ func TestAllowPseudoInvite(t *testing.T) {
 func TestWebhooks(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	a := ip("198.51.100.7")
+	a := ip("2001:db8:2:7::1")
 	allowN(t, "webhook", WebhooksPerMin, func() bool { return l.AllowWebhook(a) })
 	if !l.AllowRequest(a) {
 		t.Fatal("les webhooks ont pris sur les requêtes")
@@ -1480,4 +1483,33 @@ func TestPartageMinimum(t *testing.T) {
 			t.Fatal("reprise :", got)
 		}
 	})
+}
+
+// IPv4 : une adresse porte souvent toute une famille, une école ou un opérateur mobile ; seul le
+// plafond du bloc vaut pour elle, partout (décision du propriétaire, 22 décembre 2026).
+func TestIPv4Partagee(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	a := ip("198.51.100.7")
+	allowN(t, "requêtes", RequestsPer48Min, func() bool { return l.AllowRequest(a) })
+	allowN(t, "segments", SegmentsPer48Min, func() bool { return l.AllowSegment(a) })
+	allowN(t, "entrées", JoinsPer48, func() bool { return l.AllowJoin(a) })
+	allowN(t, "connexions", ConnexionsDebutPer48Minute, func() bool { return l.AllowConnexionDebut(a) })
+	allowN(t, "points", 3*PointRafale, func() bool { return l.AllowPoint(a) })
+	allowN(t, "comptes", InscriptionsPer48, func() bool {
+		ok := l.PeutCreerCompte(a)
+		if ok {
+			l.NoterCompte(a)
+		}
+		return ok
+	})
+	allowN(t, "échecs", EchecsConnexionPer48, func() bool { _, ok := l.ReserverEchecConnexion(a); return ok })
+	i := 0
+	allowN(t, "envois en cours", PendingPer48, func() bool {
+		i++
+		_, err := l.BeginPiece(a, fmt.Sprint("p", i), 0)
+		return err == nil
+	})
+	s := NewFairSlots(256, 16, 32)
+	allowN(t, "places", 32, func() bool { _, err := s.Acquire(l.Key(a)); return err == nil })
 }

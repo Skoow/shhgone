@@ -9,7 +9,7 @@ import { lireDefi, type Preuve } from "./api";
 
 /** Délai minimal entre la réception du défi et l'envoi (serveur : 3 s), comme transfer/client. */
 const ATTENTE_MS = 3100;
-/** Un défi vit 2 min ; au-delà de 1 min 45, un nouveau est lu. */
+/** Au-delà de 1 min 45, un nouveau défi est lu (le serveur accepte le premier 10 min). */
 const VIE_MS = 105_000;
 
 export class LimiteDefi extends Error {

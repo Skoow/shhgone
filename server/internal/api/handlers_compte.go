@@ -183,7 +183,7 @@ func lireCorps(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 		return errBadRequest
 	}
 	rc := http.NewResponseController(w)
-	// Échéance selon le plafond (echeanceLecture) : 42 s pour 1 Mio d'inscription.
+	// Échéance selon le plafond (echeanceLecture) : 74 s pour 1 Mio d'inscription.
 	if err := rc.SetReadDeadline(time.Now().Add(echeanceLecture(max))); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		return errBadRequest
 	}
@@ -196,10 +196,10 @@ func lireCorps(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 }
 
 // grosCorps : lectures simultanées de gros corps JSON, pour tout le processus (au pire
-// 32 × 1 Mio lus, plus leurs copies de décodage : quelques dizaines de Mio). Part équitable et
+// 64 × 1 Mio lus, plus leurs copies de décodage : quelques dizaines de Mio). Part équitable et
 // réserve des nouveaux venus (NewFairSlots, revue du 1er décembre) : quelques adresses qui
 // envoient au goutte-à-goutte ne bloquent plus l'inscription ni les coffres de tout le monde.
-var grosCorps = limits.NewFairSlots(32, 2, 4)
+var grosCorps = limits.NewFairSlots(64, 2, 8)
 
 // corpsWebhook : lectures simultanées de webhooks de paiement (16 Kio chacun, lus en 3 s au
 // plus). Part équitable et réserve des nouveaux venus (revue du 1er décembre) : un seul bloc

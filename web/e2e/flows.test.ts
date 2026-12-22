@@ -110,16 +110,16 @@ describe("nom du partage : aller-retour chiffré", () => {
   });
 });
 
-describe("mauvais mot de passe ×5", () => {
+describe("mauvais mot de passe ×10", () => {
   const srv = useServer();
-  it("essais restants 4, 3, 2, 1 puis connexion bloquée", async () => {
+  it("essais restants de 9 à 1 puis connexion bloquée", async () => {
     const r = await share(srv(), [textItem("x")]);
-    for (const left of [4, 3, 2, 1]) {
+    for (const left of [9, 8, 7, 6, 5, 4, 3, 2, 1]) {
       const e = await openShare(r.link, PW + "-faux", srv().origin).catch((x: unknown) => x);
       expect(e).toBeInstanceOf(BadPasswordError);
       expect((e as BadPasswordError).attemptsLeft).toBe(left);
     }
-    // Campagne d'essais du 6 décembre, n° 22 : le 5e essai faux bloque la connexion (pas le
+    // Campagne d'essais du 6 décembre, n° 22 : le 10e essai faux bloque la connexion (pas le
     // partage) ; même le bon mot de passe attend la fin du blocage depuis cette connexion. Le
     // partage n'est supprimé qu'au-delà de 50 essais faux au total (tests Go du paquet share).
     const b = await openShare(r.link, PW + "-faux", srv().origin).catch((x: unknown) => x);

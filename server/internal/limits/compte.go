@@ -16,19 +16,19 @@ import (
 const (
 	// Comptes créés (inscription/fin) par jour (relevés le 7 décembre, décision du propriétaire).
 	InscriptionsPer64 = 10
-	InscriptionsPer48 = 30
+	InscriptionsPer48 = 100
 	// ConnexionsDebutParMinute : connexion/debut (défi sans preuve) par minute et par connexion ;
 	// ConnexionsDebutPer48Minute : par bloc /48 (sans lui, un /48 découpé en /64 multipliait la
 	// limite par 65 536).
 	ConnexionsDebutParMinute   = 60
-	ConnexionsDebutPer48Minute = 180
+	ConnexionsDebutPer48Minute = 600
 	// Échecs de connexion par passkey par heure, par connexion et par /48 (puis 429).
 	EchecsConnexionPer64 = 20
-	EchecsConnexionPer48 = 60
+	EchecsConnexionPer48 = 200
 	// Essais de la clé de récupération par heure, par connexion et par /48 (128 bits : la limite
 	// protège la machine, pas la clé).
 	RecupPer64 = 10
-	RecupPer48 = 30
+	RecupPer48 = 100
 	// AjoutsPasskeyParJour : passkeys ajoutées par jour de Paris et par compte (décision du
 	// propriétaire du 15 décembre ; une cérémonie annulée ne compte pas).
 	AjoutsPasskeyParJour = 5
@@ -36,7 +36,7 @@ const (
 	// (relevées le 7 décembre, décision du propriétaire).
 	EcrituresCoffreParHeure = 600
 	// PseudoVerifierParHeure : vérifications de pseudo par heure, par étape ou par compte.
-	PseudoVerifierParHeure = 30
+	PseudoVerifierParHeure = 300
 	// JetonsRechercheParJour, JetonsDemandeParJour : jetons anonymes de l'annuaire émis par compte
 	// et par jour de Paris (lot du 16 décembre, décision 17) : une fenêtre de recherche par jeton
 	// de recherche ; une demande de contact en dépense 3 de demande (KeyPackage, boîte, dépôt),
@@ -53,7 +53,7 @@ const (
 	// de l'annuaire. Une recherche complète compte une fois (sa fenêtre) ; 1 000 par heure pour
 	// les 500 connexions qu'une adresse peut porter (bureaux, écoles, décision 24).
 	RecherchesPer64 = 1000
-	RecherchesPer48 = 3000
+	RecherchesPer48 = 10000
 	// BannissementsParHeure : garde-fou global contre un jeton d'administration volé (§21.11).
 	BannissementsParHeure = 20
 )
@@ -83,14 +83,13 @@ func (l *Limiter) ComptesCreesDuJour(ip netip.Addr) int {
 	return l.insc64[k64]
 }
 
-// PeutCreerCompte : la connexion ip (et son /48) a encore droit à un compte aujourd'hui (3 par
-// connexion, 10 par /48). Ne compte rien : NoterCompte compte un compte créé.
+// PeutCreerCompte : la connexion ip (et son /48) a encore droit à un compte aujourd'hui. Ne compte rien : NoterCompte compte un compte créé.
 func (l *Limiter) PeutCreerCompte(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	k64, k48 := l.keyLocked(ip)
-	return l.insc64[k64] < InscriptionsPer64 && l.insc48[k48] < InscriptionsPer48
+	return !atteint(l.insc64, l.insc48, k64, k48, InscriptionsPer64, InscriptionsPer48)
 }
 
 // NoterCompte : un compte créé depuis ip.
@@ -103,8 +102,7 @@ func (l *Limiter) NoterCompte(ip netip.Addr) {
 	l.insc48[k48]++
 }
 
-// AllowConnexionDebut : connexion/debut, 60 par minute par connexion et 180 par /48, comptée à
-// l'appel.
+// AllowConnexionDebut : connexion/debut, comptée à l'appel.
 func (l *Limiter) AllowConnexionDebut(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -112,14 +110,14 @@ func (l *Limiter) AllowConnexionDebut(ip netip.Addr) bool {
 	return l.allowPairLocked(ip, l.cnx64, l.cnx48, ConnexionsDebutParMinute, ConnexionsDebutPer48Minute)
 }
 
-// AllowEchecConnexion : la connexion ip (et son /48) n'a pas encore 20 (60) échecs de
-// connexion dans l'heure. Ne compte rien : NoterEchecConnexion compte les échecs.
+// AllowEchecConnexion : la connexion ip (et son /48) n'est pas à son plafond d'échecs
+// de l'heure. Ne compte rien : NoterEchecConnexion compte les échecs.
 func (l *Limiter) AllowEchecConnexion(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	k64, k48 := l.keyLocked(ip)
-	return l.echec64[k64] < EchecsConnexionPer64 && l.echec48[k48] < EchecsConnexionPer48
+	return !atteint(l.echec64, l.echec48, k64, k48, EchecsConnexionPer64, EchecsConnexionPer48)
 }
 
 // ReserverEchecConnexion : comme AllowEchecConnexion, mais l'essai compte tout de suite comme un
@@ -133,7 +131,7 @@ func (l *Limiter) ReserverEchecConnexion(ip netip.Addr) (rendre func(), ok bool)
 	l.rotateLocked(l.now())
 	k64, k48 := l.keyLocked(ip)
 	m64, m48 := l.echec64, l.echec48
-	if m64[k64] >= EchecsConnexionPer64 || m48[k48] >= EchecsConnexionPer48 {
+	if atteint(m64, m48, k64, k48, EchecsConnexionPer64, EchecsConnexionPer48) {
 		return func() {}, false
 	}
 	m64[k64]++
@@ -159,8 +157,7 @@ func (l *Limiter) NoterEchecConnexion(ip netip.Addr) {
 	l.echec48[k48]++
 }
 
-// AllowRecup : un essai de clé de récupération depuis ip (10 par heure par connexion, 30 par
-// /48), compté à l'appel, juste ou faux.
+// AllowRecup : un essai de clé de récupération depuis ip, compté à l'appel, juste ou faux.
 func (l *Limiter) AllowRecup(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -259,7 +256,7 @@ func (l *Limiter) AllowRecherche(ip netip.Addr) bool {
 }
 
 // AllowPseudoVerifier : une vérification de pseudo pour id (h du compte, 16 octets, ou
-// empreinte de l'étape d'inscription, 32 octets), 30 par heure, comptée à l'appel.
+// empreinte de l'étape d'inscription, 32 octets), comptée à l'appel.
 func (l *Limiter) AllowPseudoVerifier(id []byte) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -356,7 +353,7 @@ func (l *Limiter) AllowPoint(ip netip.Addr) bool {
 	if !b48.prendre(now, 3*PointSeconde, 3*PointRafale) {
 		return false
 	}
-	if !b64.prendre(now, PointSeconde, PointRafale) {
+	if k64 != k48 && !b64.prendre(now, PointSeconde, PointRafale) {
 		b48.jetons++
 		return false
 	}

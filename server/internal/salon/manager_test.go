@@ -985,12 +985,12 @@ func TestErreursGestionnaireFixes(t *testing.T) {
 	}
 }
 
-// Plafond de salons vivants par bloc (/48, ou adresse IPv4) : la 6ᵉ création d'un bloc est
+// Plafond de salons vivants par bloc (/48, ou adresse IPv4) : la 21ᵉ création d'un bloc est
 // refusée (Attente jusqu'au quart d'heure suivant), sans ligne ; la place revient quand un
 // salon du bloc est détruit (10ᵉ essai) ou échu (Tick), et un autre bloc n'est pas touché.
 // Le compte vit en mémoire seulement.
 func TestVivantsParBloc(t *testing.T) {
-	if VivantsParBloc != 5 {
+	if VivantsParBloc != 20 {
 		t.Fatal("VivantsParBloc", VivantsParBloc)
 	}
 	b := nouveauBanc(t, 200)
@@ -1028,7 +1028,7 @@ func TestVivantsParBloc(t *testing.T) {
 	var at *Attente
 	// 10:07:30 → quart d'heure suivant 10:15:00 : 7 min 30 s.
 	if !errors.As(err, &at) || at.Retry != 7*time.Minute+30*time.Second {
-		t.Fatal("6ᵉ création :", err)
+		t.Fatal("21ᵉ création :", err)
 	}
 	if compter() != VivantsParBloc {
 		t.Fatal("ligne écrite pour une création refusée")

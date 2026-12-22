@@ -23,9 +23,10 @@ Les décisions encore ouvertes sont posées au propriétaire avant tout dévelop
 - Déclaration de moyen de cryptologie auprès de l'ANSSI ; adresse publiée pour les autorités.
 
 ## 3. Messagerie : à construire (ordre de la conception §14)
-1. Identité : clé de compte, clé d'appareil certifiée, code de sécurité, vecteurs communs.
-2. Annuaire, recherche par pseudo exact, « ne pas être trouvable », demandes de contact, QR, lien d'invitation.
-3. Transport : boîtes anonymes, connexion unique, trame `SHC4`, conservation 30 jours, point de reprise.
+État au 22 décembre : 1, 2 et 3 faits dans le moteur, le serveur et la bibliothèque, sans aucun écran.
+1. [x] Identité : clé de compte, clé d'appareil certifiée, code de sécurité, vecteurs communs.
+2. [x] Annuaire, recherche par pseudo exact, « ne pas être trouvable », demandes de contact, QR, lien d'invitation.
+3. [x] Transport : boîtes anonymes, connexion unique, trame `SHC4`, conservation 7 jours, point de reprise.
 4. Conversations à deux (site d'essai), groupes à administrateurs (200), changement de téléphone.
 5. Fichiers 5 Go, appels (à deux, puis groupe de 8).
 6. Options de confidentialité (§9 bis de la conception), bloquer, signaler, supprimer le compte.
@@ -573,3 +574,23 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 - Apps natives (à construire) : notification vide à texte fixe « Un nouvel appareil demande à entrer dans votre
   compte. » sur l'appareil connu ; iOS par le service d'Apple (seul moyen) ; Android : par Google (décision du
   propriétaire, 20 décembre 2026). Étude : `docs/conception/revues/2026-12-20-etude-web-push.md`.
+
+## Décisions du propriétaire du 22 décembre 2026
+
+- **Recommandations acceptées** : écrans de la messagerie en maquettes, validées avant tout code ; clé des demandes de
+  contact changée régulièrement (certifiée par `IK`) ; une clé d'appareil par téléphone, l'ancienne révoquée (audit
+  M1) ; outils de groupe au lancement : réactions multiples, brouillons, vocal après un appel manqué (étiquettes,
+  bienvenue, événements, historique aux nouveaux : plus tard) ; fichiers : effacement 5 min après l'affichage de la
+  demande gardé, photos et vocaux suivent le minuteur ; Paddle et Lemon Squeezy comparés avant l'étape du paiement.
+- **Limites élargies** : D42-120 (fait). Restent à trancher : volume gratuit par adresse IPv4 (4 Gio), octets de
+  messagerie (256 Mio), attente d'un nouvel appareil avec la clé de récupération (48 à 72 h), « Refuser » par erreur,
+  plafonds de comptes du serveur.
+- **Charte graphique d'abord** : rien d'autre au design avant son choix. Thème **clair par défaut**, thème nuit au
+  choix de la personne ; vert menthe vif refusé (trop agressif) ; interface plus travaillée, animée, pour le plus grand
+  nombre ; site, app iOS et app Android identiques.
+- **Écrans** : bouton « + » en bas de la liste des discussions ; appel vocal à gauche de l'appel vidéo ; coches
+  envoyé, reçu, lu ; onde qui suit la voix dans les vocaux ; logo au centre du QR code ; fonds de discussion ; pas de
+  minuteur sous le pseudo.
+- **« Vu à… » sous le pseudo** : demandé le 22 décembre ; contredit « pas de « en ligne » ni de « vu à » » (14 décembre,
+  conception de la messagerie §7). Proposé : heure envoyée chiffrée aux contacts acceptés seulement, jamais lisible par
+  le serveur, désactivable et réciproque. À confirmer avant de changer la conception.

@@ -212,7 +212,7 @@ export type Captcha = {
   receivedAt: number;
 };
 
-/** Durée de vie d'un défi émis par le serveur (spec D4 : 2 min). */
+/** Défi redemandé au bout de 2 min ; le serveur l'accepte 10 min (captchaTTL). */
 export const CAPTCHA_LIFETIME_MS = 120_000;
 
 /**

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
 // Part équitable : avec Max = 40, 8 blocs ne prennent plus toutes les places (6 blocs × 5,
@@ -16,7 +18,7 @@ func TestSalonsPartEquitable(t *testing.T) {
 	pris := 0
 	for i := range 8 {
 		bloc := [32]byte(aleatoire())
-		for range VivantsParBloc {
+		for range 40 / limits.FairShare {
 			r := reqValide(nouvellesCles())
 			r.Bloc = bloc
 			if _, err := b.m.Creer(r); err == nil {

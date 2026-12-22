@@ -332,7 +332,7 @@ test.describe("fr-FR : envoi (–18)", () => {
     await expect(page.getByRole("heading", { name: "Un partage chiffré vous attend" })).toBeVisible();
     await page.getByLabel("Mot de passe", { exact: true }).fill("pas-le-bon");
     await page.getByRole("button", { name: "Déverrouiller" }).click();
-    await expect(page.locator("#open-err").getByText("Mot de passe incorrect · 4\u202fessais restants")).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator("#open-err").getByText("Mot de passe incorrect · 9\u202fessais restants")).toBeVisible({ timeout: 20_000 });
     await page.getByLabel("Mot de passe", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Déverrouiller" }).click();
     await expect(page.getByRole("heading", { name: "Contenu", exact: true })).toBeVisible({ timeout: 20_000 });

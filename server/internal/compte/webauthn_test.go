@@ -172,7 +172,7 @@ func TestOptionsInscription(t *testing.T) {
 	v := lireVecteursV3(t)
 	ch, _ := b64.DecodeString(o.Challenge)
 	if o.RP.ID != "localhost" || o.RP.Name != "Shhgone" || o.User.ID != b64.EncodeToString(h[:]) || o.User.Name != "" ||
-		o.User.DisplayName != "" || len(ch) != 32 || o.Timeout != 300000 || o.Sel.Attachment != "" || o.Sel.RK != "required" ||
+		o.User.DisplayName != "" || len(ch) != 32 || o.Timeout != 900000 || o.Sel.Attachment != "" || o.Sel.RK != "required" ||
 		!o.Sel.RRK || o.Sel.UV != "required" || o.Attestation != "none" || o.Hints != nil || !o.Ext.CredProps {
 		t.Fatalf("%s", opts)
 	}

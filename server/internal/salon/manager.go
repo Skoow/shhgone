@@ -47,7 +47,7 @@ const (
 	// quelques blocs ne prennent pas les SHH_SALONS_MAX places (spec §39.3.6, réglable). Avec
 	// la preuve anti-robot de chaque création, c'est la borne des salons sans compte depuis le
 	// retrait du plafond de créations par jour (7 décembre, décision du propriétaire).
-	VivantsParBloc = 5
+	VivantsParBloc = 20
 	// videMax : un salon où personne n'est entré est effacé ce délai après sa création (40
 	// adresses prenaient les SHH_SALONS_MAX places pour 24 h sans jamais y entrer).
 	// « Entré » : un Rejoindre réussi (créateur ou invité) ; le siège 0,

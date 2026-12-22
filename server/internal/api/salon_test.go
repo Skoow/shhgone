@@ -246,7 +246,7 @@ func TestCreerSalonSansPlafondDuJour(t *testing.T) {
 		expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))}), 201, "")
 		expect(t, e.do(req{method: "POST", path: "/api/rooms/destroy", hdr: manage(k), body: []byte(`{}`)}), 200, `{}`)
 	}
-	// VivantsParBloc reste : 5 salons vivants, le 6ᵉ attend une place (429 limit).
+	// VivantsParBloc reste : au-delà, le salon attend une place (429 limit).
 	for range salon.VivantsParBloc {
 		e.creerSalon(t, newKeys(), 2)
 	}
@@ -254,7 +254,7 @@ func TestCreerSalonSansPlafondDuJour(t *testing.T) {
 	alt, shown := e.captchaFor(t, "")
 	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, alt, shown))})
 	if w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
-		t.Fatalf("6ᵉ salon vivant du bloc : %d %q", w.Code, w.Body.String())
+		t.Fatalf("salon vivant de trop du bloc : %d %q", w.Code, w.Body.String())
 	}
 }
 
@@ -456,10 +456,10 @@ func TestRejoindreFaux(t *testing.T) {
 func TestRejoindreLimite(t *testing.T) {
 	e, _ := salonEnv(t)
 	k := newKeys()
-	if limits.JoinsPer64 != 120 {
-		t.Fatal("JoinsPer64", limits.JoinsPer64)
+	if limits.JoinsPer48 != 1200 {
+		t.Fatal("JoinsPer48", limits.JoinsPer48)
 	}
-	for i := 0; i < limits.JoinsPer64; i++ {
+	for i := 0; i < limits.JoinsPer48; i++ {
 		expect(t, e.rejoindre(k, false), 404, notFound)
 	}
 	w := e.rejoindre(k, false)
@@ -570,7 +570,7 @@ func TestCreerSalonBusyRembourse(t *testing.T) {
 	}
 }
 
-// Plafond de 5 salons vivants par /48 : 6ᵉ création d'un autre /64 du même /48 → 429 limit
+// Plafond de salons vivants par /48 (VivantsParBloc) : création de trop d'un autre /64 du même /48 → 429 limit
 // (délai jusqu'au quart d'heure suivant) ; place rendue après une destruction ; ni l'adresse ni la clé du bloc dans la
 // base ou son WAL.
 func TestVivantsParBlocHTTP(t *testing.T) {
@@ -582,7 +582,7 @@ func TestVivantsParBlocHTTP(t *testing.T) {
 			remote: remote})
 	}
 	var premier keys
-	for i := 0; i < 5; i++ {
+	for i := 0; i < salon.VivantsParBloc; i++ {
 		k := newKeys()
 		if i == 0 {
 			premier = k
@@ -601,7 +601,7 @@ func TestVivantsParBlocHTTP(t *testing.T) {
 	expect(t, e.rejoindre(premier, false), 404, notFound)
 	expect(t, creer(r2, newKeys()), 201, "")
 	if w := creer(r2, newKeys()); w.Code != 429 {
-		t.Fatalf("7ᵉ : %d %s", w.Code, w.Body.String())
+		t.Fatalf("création de trop : %d %s", w.Code, w.Body.String())
 	}
 	// Rien du bloc sur disque : ni l'adresse (texte, octets), ni la clé du bloc (brute, hexa).
 	cle := e.srv.lim.CleBloc(netip.MustParseAddr("2001:db8:77:1::1"))

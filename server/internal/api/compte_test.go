@@ -295,7 +295,7 @@ func TestRecupHTTP(t *testing.T) {
 	} {
 		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.62:1", body: []byte(b)}), 400, badRequest)
 	}
-	for i := 0; i < 10; i++ {
+	for i := 0; i < limits.RecupPer48; i++ {
 		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.63:1",
 			body: mustJSON(e.preuve(t, "203.0.113.63:1", map[string]any{"a_r": enc.EncodeToString(rnd(32)), "persistante": false, "etiquette": ""}))}),
 			403, `{"error":"identifiants"}`)
@@ -354,12 +354,12 @@ func TestParcoursCompteHTTP(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", hdr: sess(s2),
 		body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
 	// Invité d'un salon : sans session ; pseudo d'un compte, réservé ou interdit
-	// refusés de la même façon ; 30 par heure et par connexion.
+	// refusés de la même façon ; 1 000 par heure et par adresse IPv4.
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"lea","pseudo":"lea"}`)}), 200, `{"libre":false}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"adrnln","pseudo":"adrnln"}`)}), 200, `{"libre":false}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"","pseudo":""}`)}), 400, "")
-	for i := 3; i < 30; i++ { // la requête vide n'est pas comptée
+	for i := 3; i < limits.PseudoInvitePer48; i++ { // la requête vide n'est pas comptée
 		expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 200, `{"libre":true}`)
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/available", body: []byte(`{"p_canon":"leo","pseudo":"leo"}`)}), 429, "")
@@ -486,9 +486,9 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 // plus du plafond par étape ; une autre connexion garde les siennes.
 func TestPseudoVerifierParConnexion(t *testing.T) {
 	e := newEnvCompte(t)
-	const remote = "203.0.113.70:1"
+	const remote = "[2001:db8:70:1::1]:1"
 	verifier := func(etape string, i int) int {
-		p := "zebu" + string("abcdefghjk"[i/10]) + string("abcdefghjk"[i%10])
+		p := "zebu" + string("abcdefghjk"[i/100]) + string("abcdefghjk"[i/10%10]) + string("abcdefghjk"[i%10])
 		return e.do(req{method: "POST", path: "/api/account/username/check", remote: remote,
 			body: mustJSON(map[string]any{"etape": etape, "p_canon": p, "pseudo": p})}).Code
 	}

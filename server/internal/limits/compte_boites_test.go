@@ -28,7 +28,7 @@ func seauEpuise(t *testing.T, nom string, n int, allow func() bool) {
 func TestPointSeau(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	a := ip("192.0.2.7")
+	a := ip("2001:db8:2:7::1")
 	seauEpuise(t, "point", PointRafale, func() bool { return l.AllowPoint(a) })
 	now = now.Add(time.Second)
 	seauEpuise(t, "point", PointSeconde, func() bool { return l.AllowPoint(a) })

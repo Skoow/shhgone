@@ -136,14 +136,14 @@ func TestReopenDraining(t *testing.T) {
 	}
 }
 
-// Mot de passe faux avec octroi : un essai compté (5 → connexion bloquée, partage gardé :
+// Mot de passe faux avec octroi : un essai compté (10 → connexion bloquée, partage gardé :
 // campagne d'essais, n° 22).
 func TestReopenWrongPasswordCounts(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
 	id := ready(t, s, k, 1, 24, 3)
 	o, _ := s.UnlockGrant(id, k.acces, k.preuve, "")
-	for want := 4; want >= 1; want-- {
+	for want := EssaisParConnexion - 1; want >= 1; want-- {
 		_, err := s.UnlockGrant(id, k.acces, rnd(32), o.Grant)
 		var bp *BadPassword
 		if !errors.As(err, &bp) || bp.AttemptsLeft != want {

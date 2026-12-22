@@ -24,9 +24,9 @@ export const OPENS_SEEN_MAX = 20; // partages Pro créés à 20 ouvertures avant
 /**
  * Mots de passe faux par connexion et par partage, avant que cette connexion soit bloquée pour lui
  * pendant PW_BLOCK_HOURS (décision du propriétaire du 6 décembre 2026, campagne d'essais, n° 22 ;
- * server/internal/share/essais.go). Le partage n'est plus supprimé au 5ᵉ essai faux.
+ * server/internal/share/essais.go). Le partage n'est plus supprimé au 10ᵉ essai faux.
  */
-export const PW_TRIES = 5;
+export const PW_TRIES = 10;
 /** Durée du blocage d'une connexion après PW_TRIES essais faux sur un partage (heures). */
 export const PW_BLOCK_HOURS = 24;
 /** Filet : au-delà de ce nombre d'essais faux au total, toutes connexions confondues, le partage est supprimé. */

@@ -64,7 +64,7 @@ func TestChallengeFormat(t *testing.T) {
 	if ch.Algorithm != "SHA-256" || ch.MaxNumber != 20000 || len(ch.Signature) != 64 {
 		t.Fatalf("défi : %+v", ch)
 	}
-	if !strings.HasSuffix(ch.Salt, "?expires="+strconv.FormatInt(t0.Add(2*time.Minute).Unix(), 10)+"&") {
+	if !strings.HasSuffix(ch.Salt, "?expires="+strconv.FormatInt(t0.Add(ttl).Unix(), 10)+"&") {
 		t.Fatalf("expiration absente du sel : %q", ch.Salt)
 	}
 	// Signature recalculée ici, hors du code testé : hex(HMAC-SHA-256(clé, défi)).
@@ -156,7 +156,7 @@ func TestExpired(t *testing.T) {
 	now := t0
 	c := newCap(&now)
 	_, p := solved(t, c, ipA)
-	now = t0.Add(2 * time.Minute)
+	now = t0.Add(ttl)
 	if err := c.Verify(p, ipA, "", t0); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("défi expiré : %v", err)
 	}
@@ -232,11 +232,32 @@ func TestForged(t *testing.T) {
 	}
 }
 
+// creer compte n créations de ipA.
+func creer(c *Captcha, n int) {
+	for range n {
+		c.RecordCreate(ipA)
+	}
+}
+
+// Un voisin de réseau crée entre le défi et l'envoi : un niveau de retard passe.
+func TestUnNiveauDeRetardPasse(t *testing.T) {
+	now := t0
+	c := newCap(&now)
+	creer(c, 9)
+	_, p := solved(t, c, ipA)
+	creer(c, 1)
+	now = t0.Add(5 * time.Second)
+	if err := c.Verify(p, ipA, "", t0); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestDifficulty(t *testing.T) {
 	now := t0
 	c := newCap(&now)
-	want := []int64{20000, 40000, 80000, 160000, 320000, 640000, 1280000, 1280000, 1280000}
-	for i, w := range want {
+	// Invisible jusqu'à 10 créations dans l'heure, puis doublée par tranche de 10, trois fois au plus.
+	for i := range 45 {
+		w := int64(20000) << min(i/10, 3)
 		ch, err := c.Challenge(ipA)
 		if err != nil {
 			t.Fatal(err)
@@ -245,28 +266,28 @@ func TestDifficulty(t *testing.T) {
 			t.Fatalf("après %d créations : maxNumber = %d, attendu %d", i, ch.MaxNumber, w)
 		}
 		c.RecordCreate(ipA)
-		now = now.Add(time.Minute)
+		now = now.Add(time.Second)
 	}
-	// Le plafond (niveau 6) se vérifie comme les autres : le format du sel l'accepte.
+	// Le plafond (niveau 3) se vérifie comme les autres : le format du sel l'accepte.
 	ch, err := c.Challenge(ipA)
-	if err != nil || !strings.Contains(ch.Salt, ".6?expires=") {
-		t.Fatalf("niveau 6 : %+v %v", ch, err)
+	if err != nil || !strings.Contains(ch.Salt, ".3?expires=") {
+		t.Fatalf("niveau 3 : %+v %v", ch, err)
 	}
 	if err := c.Verify(payload(ch, solve(t, ch)), ipA, "", now.Add(-time.Minute)); err != nil {
-		t.Fatalf("solution au niveau 6 : %v", err)
+		t.Fatalf("solution au niveau 3 : %v", err)
 	}
 	// Une autre connexion garde la difficulté de base.
 	if ch, _ := c.Challenge(ipB); ch.MaxNumber != 20000 {
 		t.Fatalf("autre connexion : %d", ch.MaxNumber)
 	}
 	// Une heure après la dernière création, tout est oublié.
-	now = now.Add(time.Hour)
+	now = now.Add(time.Hour + time.Minute) // heures arrondies à la minute supérieure
 	if ch, _ := c.Challenge(ipA); ch.MaxNumber != 20000 {
 		t.Fatalf("après une heure : %d", ch.MaxNumber)
 	}
 }
 
-// Un défi facile obtenu avant une création ne sert plus après : la difficulté
+// Un défi facile gardé pendant que la connexion monte de deux niveaux ne sert plus : la difficulté
 // ne peut pas être contournée en stockant des défis à l'avance.
 func TestStockpiledChallenge(t *testing.T) {
 	now := t0
@@ -277,12 +298,12 @@ func TestStockpiledChallenge(t *testing.T) {
 	if err := c.Verify(p1, ipA, "", t0); err != nil {
 		t.Fatal(err)
 	}
-	c.RecordCreate(ipA)
+	creer(c, 20)
 	if err := c.Verify(p2, ipA, "", t0); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("défi trop facile accepté : %v", err)
 	}
 	ch, p3 := solved(t, c, ipA)
-	if ch.MaxNumber != 20000<<1 {
+	if ch.MaxNumber != 20000<<2 {
 		t.Fatalf("maxNumber = %d", ch.MaxNumber)
 	}
 	if err := c.Verify(p3, ipA, "", t0); err != nil {
@@ -329,14 +350,14 @@ func TestConcurrentSingleUse(t *testing.T) {
 }
 
 // Spec §36 S15 : les heures gardées pour la difficulté sont arrondies à la minute
-// (supérieure : une création compte au moins une heure) ; la difficulté double toujours à
-// chaque création de l'heure, même à quelques secondes d'écart.
+// (supérieure : une création compte au moins une heure) ; elles comptent toutes, même à quelques
+// secondes d'écart.
 func TestCreateTimesRoundedToMinute(t *testing.T) {
 	now := t0.Add(17*time.Second + 300*time.Millisecond)
 	c := newCap(&now)
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 30; i++ {
 		c.RecordCreate(ipA)
-		now = now.Add(7 * time.Second)
+		now = now.Add(time.Second)
 	}
 	c.mu.Lock()
 	for _, ts := range c.creates {
@@ -348,7 +369,7 @@ func TestCreateTimesRoundedToMinute(t *testing.T) {
 	}
 	c.mu.Unlock()
 	if ch, _ := c.Challenge(ipA); ch.MaxNumber != 20000<<3 {
-		t.Fatalf("difficulté après 3 créations : %d", ch.MaxNumber)
+		t.Fatalf("difficulté après 30 créations : %d", ch.MaxNumber)
 	}
 	// 12:00:17 → 12:01 : comptée jusqu'à 13:01 (jamais moins d'une heure).
 	now = t0.Add(time.Hour + 30*time.Second)
@@ -375,8 +396,7 @@ func TestBindKeyRotatesAtMidnight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.RecordCreate(ipA)
-	c.RecordCreate(ipA)
+	creer(c, 20)
 
 	// 00:00:30 : nouvelle clé, nouvelle liaison pour la même connexion.
 	now = soir.Add(90 * time.Second)
@@ -387,11 +407,11 @@ func TestBindKeyRotatesAtMidnight(t *testing.T) {
 	if bindOf(ch2) == bindOf(ch1) {
 		t.Fatal("liaison inchangée après minuit UTC")
 	}
-	// La difficulté de la dernière heure est gardée (deux créations : niveau 2).
+	// La difficulté de la dernière heure est gardée (vingt créations : niveau 2).
 	if ch2.MaxNumber != 20000<<2 {
 		t.Fatalf("difficulté perdue à minuit : %d", ch2.MaxNumber)
 	}
-	c.RecordCreate(ipA) // sous la nouvelle clé
+	creer(c, 10) // sous la nouvelle clé
 	if ch, _ := c.Challenge(ipA); ch.MaxNumber != 20000<<3 {
 		t.Fatalf("créations de part et d'autre de minuit : %d", ch.MaxNumber)
 	}
@@ -436,7 +456,7 @@ func TestBindKeyPreviousDayAccepted(t *testing.T) {
 	if err := c.Verify(facile, ipB, "", soir.Add(-5*time.Second)); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("autre connexion : %v", err)
 	}
-	c.RecordCreate(ipA)
+	creer(c, 20)
 	if err := c.Verify(facile, ipA, "", soir.Add(-5*time.Second)); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("défi trop facile de la veille accepté : %v", err)
 	}

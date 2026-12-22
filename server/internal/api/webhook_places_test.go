@@ -14,7 +14,7 @@ func TestPaiementWebhookPlacesSousCle(t *testing.T) {
 	corps := []byte(`{"id":"evt_1","object":"event"}`)
 	k64, k48 := e.srv.lim.Key(netip.MustParseAddr("203.0.113.7")) // adresse de e.do par défaut
 	var rendre []func()
-	for i := 0; i < 2; i++ { // 2 places par connexion (NewFairSlots(32, 2, 4))
+	for i := 0; i < 4; i++ { // 4 places par adresse IPv4 (NewFairSlots(32, 2, 4))
 		f, err := corpsWebhook.Acquire(k64, k48)
 		if err != nil {
 			t.Fatal(err)

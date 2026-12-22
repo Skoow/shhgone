@@ -85,7 +85,7 @@ func TestAutreSiteRefuse(t *testing.T) {
 func TestWebhooksPlafondPropre(t *testing.T) {
 	e := newEnv(t, false, nil)
 	const ip = "198.51.100.9:443"
-	for i := range limits.WebhooksPerMin {
+	for i := range limits.WebhooksPer48Min {
 		if w := e.do(req{method: "POST", path: "/api/payment/webhook/oxapay", remote: ip, body: []byte(`{}`)}); w.Code == 429 {
 			t.Fatalf("webhook %d : 429", i+1)
 		}

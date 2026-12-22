@@ -12,15 +12,15 @@ import (
 
 // Étapes en mémoire (conception du compte par passkey §6.2) : une cérémonie WebAuthn commencée
 // (inscription, connexion, réauthentification, ajout de passkey), désignée par un jeton de
-// 32 octets rendu au client ; la table ne garde que SHA-256 du jeton. Usage unique, 5 min (15 pour l'inscription)
+// 32 octets rendu au client ; la table ne garde que SHA-256 du jeton. Usage unique, 15 min (30 pour l'inscription)
 // (contrainte de Safari, §3 : les options sont chargées avant le clic), 20 000 vivantes au plus.
 // Rien sur disque : un redémarrage les perd.
 const (
-	dureeEtape = 5 * time.Minute
+	dureeEtape = 15 * time.Minute
 	// dureeInscription : l'étape d'inscription couvre aussi le temps de noter puis de vérifier la
-	// clé de récupération, entre la feuille de passkey et inscription/fin (5 min ne suffisent pas
-	// toujours : la passkey resterait orpheline). Le pseudo reste réservé autant.
-	dureeInscription = 15 * time.Minute
+	// clé de récupération, entre la feuille de passkey et inscription/fin (trop court, la
+	// passkey resterait orpheline). Le pseudo reste réservé autant.
+	dureeInscription = 30 * time.Minute
 	etapesMax        = 20000
 	// plafondEtapes : étapes vivantes par bloc (/48, ou compte pour un ajout de passkey) et par
 	// sorte ; au-delà, la plus ancienne du groupe est remplacée. Un bloc qui tient déjà une étape

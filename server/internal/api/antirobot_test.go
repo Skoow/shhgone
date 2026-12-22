@@ -93,7 +93,7 @@ func TestAntiRobotInscriptionDebut(t *testing.T) {
 	}
 	// Échue (2 min) : refusée.
 	alt, shown := e.captchaFor(t, ip)
-	e.clk.Add(2 * time.Minute)
+	e.clk.Add(captchaTTL)
 	expect(t, e.do(req{method: "POST", path: "/api/account/signup/begin", remote: ip,
 		body: mustJSON(map[string]any{"altcha": alt, "hp": "", "shown_at": shown})}), 400, badRequest)
 }
@@ -123,7 +123,7 @@ func TestAntiRobotConnexionFin(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: ip, body: mustJSON(avec(corps(etape, cred), usee))}), 200, "")
 	etape, cred = debut()
 	refus := e.preuvesRefusees(t, ip, usee)
-	for len(refus) < limits.EchecsConnexionPer64+1 { // plus de refus que d'échecs permis
+	for len(refus) < limits.EchecsConnexionPer48+1 { // plus de refus que d'échecs permis
 		refus = append(refus, refus[0])
 	}
 	for _, c := range refus {
@@ -133,7 +133,7 @@ func TestAntiRobotConnexionFin(t *testing.T) {
 		}
 	}
 	alt, shown := e.captchaFor(t, ip)
-	e.clk.Add(2 * time.Minute)
+	e.clk.Add(captchaTTL)
 	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: ip,
 		body: mustJSON(avec(corps(etape, cred), map[string]any{"altcha": alt, "hp": "", "shown_at": shown}))}), 400, badRequest)
 	// Même étape, même assertion, bonne preuve : connectée (étape gardée, aucun échec compté).
@@ -142,7 +142,7 @@ func TestAntiRobotConnexionFin(t *testing.T) {
 }
 
 // recup : preuve vérifiée avant tout essai de clé (refusée : aucun essai compté) ; clé inconnue :
-// la difficulté de la connexion double ; les 10 essais par heure restent.
+// comptée dans la difficulté de la connexion ; les essais par heure restent.
 func TestAntiRobotRecup(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.142:1", "lea")
@@ -153,7 +153,7 @@ func TestAntiRobotRecup(t *testing.T) {
 	usee := e.preuve(t, ip, map[string]any{})
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(avec(corps(in.aR), usee))}), 200, "")
 	refus := e.preuvesRefusees(t, ip, usee)
-	for len(refus) < limits.RecupPer64+1 {
+	for len(refus) < limits.RecupPer48+1 {
 		refus = append(refus, refus[0])
 	}
 	for _, c := range refus {
@@ -163,16 +163,18 @@ func TestAntiRobotRecup(t *testing.T) {
 		}
 	}
 	alt, shown := e.captchaFor(t, ip)
-	e.clk.Add(2 * time.Minute)
+	e.clk.Add(captchaTTL)
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip,
 		body: mustJSON(avec(corps(in.aR), map[string]any{"altcha": alt, "hp": "", "shown_at": shown}))}), 400, badRequest)
 	// Aucun essai compté : la bonne clé passe encore (2e essai de l'heure).
 	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: mustJSON(e.preuve(t, ip, corps(in.aR)))}), 200, "")
-	// Clé inconnue : 403, et le défi suivant de cette connexion est deux fois plus long.
+	// Dix clés inconnues : 403, et le défi suivant de cette connexion est deux fois plus long.
 	const autre = "203.0.113.144:1"
 	avant, _ := e.defiBrut(t, autre)
-	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: autre,
-		body: mustJSON(e.preuve(t, autre, corps(enc.EncodeToString(rnd(32)))))}), 403, `{"error":"identifiants"}`)
+	for range 10 {
+		expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: autre,
+			body: mustJSON(e.preuve(t, autre, corps(enc.EncodeToString(rnd(32)))))}), 403, `{"error":"identifiants"}`)
+	}
 	apres, _ := e.defiBrut(t, autre)
 	if apres.MaxNumber != 2*avant.MaxNumber {
 		t.Fatalf("difficulté après une clé inconnue : %d puis %d", avant.MaxNumber, apres.MaxNumber)
@@ -200,6 +202,6 @@ func TestAntiRobotSalonFausseReutiliseeEchue(t *testing.T) {
 	expect(t, post(alt, shown), 201, "")
 	expect(t, post(alt, shown), 400, badRequest)
 	alt, shown = e.captchaFor(t, "")
-	e.clk.Add(2 * time.Minute)
+	e.clk.Add(captchaTTL)
 	expect(t, post(alt, shown), 400, badRequest)
 }

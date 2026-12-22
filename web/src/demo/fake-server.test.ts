@@ -21,6 +21,7 @@ import {
   type CaptchaProof,
 } from "../index";
 import { createFakeServer, type FakeServerOpts } from "./fake-server";
+import { PW_TRIES } from "../limits";
 
 
 const ORIGIN = "https://demo.test";
@@ -101,23 +102,23 @@ describe.concurrent("faux serveur de démo contre le vrai client", { timeout: 60
     expect(hits).toEqual([]);
   });
 
-  it("mauvais mot de passe : 4 essais restants… puis connexion bloquée, partage gardé (campagne d'essais, n° 22)", async ({ expect }) => {
+  it("mauvais mot de passe : PW_TRIES essais puis connexion bloquée, partage gardé (campagne d'essais, n° 22)", async ({ expect }) => {
     const { fake, net } = setup();
     const r = await share(net);
     const left: number[] = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < PW_TRIES - 1; i++) {
       const e = await openShare(r.link, "faux-mot-de-passe", ORIGIN, undefined, net).catch((x: unknown) => x);
       expect(e).toBeInstanceOf(BadPasswordError);
       left.push((e as BadPasswordError).attemptsLeft);
     }
-    expect(left).toEqual([4, 3, 2, 1]);
+    expect(left).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
     const bloque = await openShare(r.link, "faux-mot-de-passe", ORIGIN, undefined, net).catch((x: unknown) => x);
     expect(bloque).toBeInstanceOf(AttemptsBlockedError);
     expect((bloque as AttemptsBlockedError).retryAfterS).toBe(24 * 3600);
     expect(fake.shares()).toBe(1);
     // Bloquée, même avec le bon mot de passe.
     await expect(openShare(r.link, PW, ORIGIN, undefined, net)).rejects.toBeInstanceOf(AttemptsBlockedError);
-  });
+  }, 120_000); // 11 dérivations Argon2id
 
   it("maxOpens = 1 : draining après l'ouverture, Opened.destroy() efface ; done ensuite toléré", async ({ expect }) => {
     const { fake, net, statuses } = setup();
@@ -166,7 +167,7 @@ describe.concurrent("faux serveur de démo contre le vrai client", { timeout: 60
     await again.done();
     await expect(openShare(r.link, PW, ORIGIN, { grant: again.grant }, net)).rejects.toBeInstanceOf(GrantInvalidError);
     const bad = await openShare(r.link, "faux", ORIGIN, undefined, net).catch((x: unknown) => x);
-    expect((bad as BadPasswordError).attemptsLeft).toBe(4); // l'octroi falsifié n'a compté aucun essai
+    expect((bad as BadPasswordError).attemptsLeft).toBe(PW_TRIES - 1); // l'octroi falsifié n'a compté aucun essai
   });
 
   it("D42-22 : plus de « je pars » ni de renouvellement d'octroi (routes absentes)", async ({ expect }) => {

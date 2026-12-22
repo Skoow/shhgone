@@ -337,7 +337,7 @@ func TestPointParWebSocket(t *testing.T) {
 	}
 }
 
-// Point posé ou lu : 2 par seconde, rafale 120, par connexion (refus 0x83 code 4), toutes ses
+// Point posé ou lu : 2 par seconde, rafale 120, par connexion (trois fois plus par IPv4) (refus 0x83 code 4), toutes ses
 // WebSocket comprises.
 func TestLimitePointWS(t *testing.T) {
 	e, _, url := wsBoites(t)
@@ -349,12 +349,12 @@ func TestLimitePointWS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := range limits.PointRafale {
-		if m := requeteWS(t, []*websocket.Conn{c, d}[i%2], lirePointWS([16]byte{byte(i)}, rnd(32))); m[17] != boites.RefusBoite {
+	for i := range 3 * limits.PointRafale {
+		if m := requeteWS(t, []*websocket.Conn{c, d}[i%2], lirePointWS([16]byte{byte(i), byte(i >> 8)}, rnd(32))); m[17] != boites.RefusBoite {
 			t.Fatalf("%d : %x", i, m)
 		}
 	}
-	if m := requeteWS(t, c, lirePointWS([16]byte{0xff}, rnd(32))); !bytes.Equal(m, boites.EnrRefusDe([16]byte{0xff}, boites.RefusLimite)) {
+	if m := requeteWS(t, c, lirePointWS([16]byte{0xff, 0xff}, rnd(32))); !bytes.Equal(m, boites.EnrRefusDe([16]byte{0xff, 0xff}, boites.RefusLimite)) {
 		t.Fatalf("%x", m)
 	}
 	e.clk.Add(time.Second)
@@ -385,12 +385,12 @@ func TestOrigineDifferenteRefusee(t *testing.T) {
 	}
 }
 
-// 500 WebSocket anonymes à la fois par connexion : la 501e reçoit 429 avant la mise à niveau ;
+// 1 250 WebSocket anonymes à la fois par adresse IPv4 (part équitable) : la suivante reçoit 429 avant la mise à niveau ;
 // une place rendue se reprend ; les places du salon ne sont pas prises.
-func TestConnexionsAnonymes500Par64(t *testing.T) {
+func TestConnexionsAnonymesParIPv4(t *testing.T) {
 	e, _, url := wsBoites(t)
 	var cs []*websocket.Conn
-	for range limits.ConnexionsAnonymesPer64 {
+	for range limits.ConnexionsAnonymes / limits.FairShare {
 		c, _, err := dialBoites(t, url, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -398,7 +398,7 @@ func TestConnexionsAnonymes500Par64(t *testing.T) {
 		cs = append(cs, c)
 	}
 	if _, resp, err := dialBoites(t, url, nil); err == nil || resp.StatusCode != 429 {
-		t.Fatal("501e connexion acceptée")
+		t.Fatal("connexion de trop acceptée")
 	}
 	if n := e.srv.wsSlots.Len(); n != 0 {
 		t.Fatal("places du salon prises :", n)

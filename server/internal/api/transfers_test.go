@@ -441,10 +441,10 @@ func TestTrickleGETCut(t *testing.T) {
 	waitFor(t, "GET au compte-gouttes coupé", func() bool { return e.srv.xfer.dl.Len() == 0 })
 }
 
-// Débit minimal par défaut : 32 Kio/s mesurés par tranches de 5 s (160 Kio par tranche).
+// Débit minimal par défaut : 16 Kio/s mesurés par tranches de 30 s (480 Kio par tranche).
 func TestTransferMinRate(t *testing.T) {
 	x := defaultTransfers()
-	if x.window != 5*time.Second || x.perWindow() != 160<<10 {
+	if x.window != 30*time.Second || x.perWindow() != 480<<10 {
 		t.Fatal(x.window, x.perWindow())
 	}
 	x.window, x.minRate = 10*time.Millisecond, 1

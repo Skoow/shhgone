@@ -22,7 +22,7 @@ function apiPaths(page: Page): string[] {
 
 test.use({ locale: "fr-FR" });
 
-test("mauvais mot de passe deux fois → « 3 essais restants », bon → contenu ; capsule locked → open ; M9 ; axe ; captures", async ({ page, shh, browser }) => {
+test("mauvais mot de passe deux fois → « 8 essais restants », bon → contenu ; capsule locked → open ; M9 ; axe ; captures", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
   const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 3 });
@@ -81,7 +81,7 @@ test("mauvais mot de passe deux fois → « 3 essais restants », bon → conten
   expect((await shareStatus(sent.manage, shh.origin)).opensUsed).toBe(0);
   await capsule.evaluate((el) => ((window as unknown as { __cap: Element }).__cap = el));
 
-  for (const left of [4, 3]) {
+  for (const left of [PW_TRIES - 1, PW_TRIES - 2]) {
     await pwField(page).fill("pas-le-bon-mot-de-passe");
     await unlockButton(page).click();
     await expect(page.locator("#open-err").getByText(`Mot de passe incorrect · ${left} essais restants`)).toBeVisible({ timeout: 20_000 });
@@ -105,7 +105,7 @@ test("mauvais mot de passe deux fois → « 3 essais restants », bon → conten
   expect(api.filter((p) => !/^(GET \/api\/shares\/meta|POST \/api\/shares\/unlock|GET \/api\/shares\/segments\/\d+|POST \/api\/shares\/done|GET \/api\/shares\/watch)$/.test(p))).toEqual([]);
 });
 
-test("cinq mauvais mots de passe → connexion bloquée pour ce partage, qui reste (campagne d'essais, n° 22)", async ({ page, shh, browser }) => {
+test("dix mauvais mots de passe → connexion bloquée pour ce partage, qui reste (campagne d'essais, n° 22)", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);
   const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT });

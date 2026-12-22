@@ -27,7 +27,7 @@ import (
 // Au-delà de deux jours, aucune clé ne relie plus une connexion à ses essais (pseudonymisation) :
 // BlocageEssais ne peut donc pas dépasser 24 h.
 const (
-	EssaisParConnexion = 5
+	EssaisParConnexion = 10
 	BlocageEssais      = 24 * time.Hour
 	// Bornes de la mémoire : connexions suivies par partage, partages suivis en tout.
 	connexionsSuiviesPartage = 1000

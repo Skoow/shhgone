@@ -68,14 +68,14 @@ func TestInscriptionConnexionHTTP(t *testing.T) {
 	if r := fin(d["etape"], cred); r.code != 404 || r.body != `{"error":"not_found"}` {
 		t.Fatal("défi rejoué :", r)
 	}
-	// Défi échu (5 min).
+	// Défi échu (15 min).
 	w = e.do(req{method: "POST", path: "/api/account/signin/begin", remote: ip, body: []byte(`{}`)})
 	d = jsonOf(t, w)
 	json.Unmarshal(w.Body.Bytes(), &struct {
 		Options *json.RawMessage `json:"options"`
 	}{&opts})
 	cred, _ = in.auth.Obtenir(opts, origineCompte, in.pk)
-	e.clk.Add(5*time.Minute + time.Second)
+	e.clk.Add(15*time.Minute + time.Second)
 	if r := fin(d["etape"], cred); r.code != 404 {
 		t.Fatal("défi échu :", r)
 	}
@@ -193,11 +193,11 @@ func TestPseudoReserveAEtape(t *testing.T) {
 	cred, _, _ := webauthntest.Nouveau(webauthntest.ES256).Creer(o2, origineCompte, "")
 	w := e.do(req{method: "POST", path: "/api/account/signup/finish", remote: "203.0.113.84:1", body: mustJSON(corpsFin(e2, cred, "zoe", rnd(32)))})
 	expect(t, w, 409, `{"error":"pseudo_pris"}`)
-	// L'étape d'inscription vit 15 min (temps de noter la clé) : encore réservé à 14 min.
-	e.clk.Add(14 * time.Minute)
+	// L'étape d'inscription vit 30 min (temps de noter la clé) : encore réservé à 29 min.
+	e.clk.Add(29 * time.Minute)
 	e4, _ := e.debutInscription(t, "203.0.113.86:1")
 	if v(e4, "zoe") != `{"libre":false}` {
-		t.Fatal("réservation perdue avant 15 min")
+		t.Fatal("réservation perdue avant 30 min")
 	}
 	// Étape échue : la réservation tombe avec elle.
 	e.clk.Add(2 * time.Minute)
@@ -214,7 +214,7 @@ func TestPseudoReserveAEtape(t *testing.T) {
 // par heure par connexion.
 func TestLimitesPasskeyHTTP(t *testing.T) {
 	e := newEnvCompte(t)
-	const ip = "203.0.113.86:1"
+	const ip = "[2001:db8:86:1::1]:1"
 	noms := []string{"aaa", "bbb", "ccc", "eee", "fff", "ggg", "hhh", "zzz", "ppp", "ttt"}
 	if len(noms) != limits.InscriptionsPer64 {
 		t.Fatal("InscriptionsPer64", limits.InscriptionsPer64)
@@ -238,13 +238,13 @@ func TestLimitesPasskeyHTTP(t *testing.T) {
 	}
 	// connexion/debut : 60 par minute.
 	for i := 0; i < 60; i++ {
-		expect(t, e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "203.0.113.87:1", body: []byte(`{}`)}), 200, "")
+		expect(t, e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "[2001:db8:87:1::1]:1", body: []byte(`{}`)}), 200, "")
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "203.0.113.87:1", body: []byte(`{}`)}), 429, "")
+	expect(t, e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "[2001:db8:87:1::1]:1", body: []byte(`{}`)}), 429, "")
 	// connexion/fin : 20 échecs par heure, puis 429 même pour une bonne passkey.
-	in := e.inscrire(t, "203.0.113.88:1", "ddd")
+	in := e.inscrire(t, "[2001:db8:88:1::1]:1", "ddd")
 	for i := 0; i < 20; i++ {
-		w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "203.0.113.89:1", body: []byte(`{}`)})
+		w := e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "[2001:db8:89:1::1]:1", body: []byte(`{}`)})
 		d := jsonOf(t, w)
 		autre := webauthntest.Nouveau(webauthntest.ES256)
 		_, p, _ := autre.Creer(mustJSON(map[string]any{"rp": map[string]any{"id": "localhost"}, "user": map[string]any{"id": in.h},
@@ -254,17 +254,17 @@ func TestLimitesPasskeyHTTP(t *testing.T) {
 			Options *json.RawMessage `json:"options"`
 		}{&o})
 		cred, _ := autre.Obtenir(o, origineCompte, p)
-		expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: "203.0.113.89:1", body: mustJSON(e.preuve(t, "203.0.113.89:1", map[string]any{
+		expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: "[2001:db8:89:1::1]:1", body: mustJSON(e.preuve(t, "[2001:db8:89:1::1]:1", map[string]any{
 			"etape": d["etape"], "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))}), 403, `{"error":"identifiants"}`)
 	}
-	w = e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "203.0.113.89:1", body: []byte(`{}`)})
+	w = e.do(req{method: "POST", path: "/api/account/signin/begin", remote: "[2001:db8:89:1::1]:1", body: []byte(`{}`)})
 	d := jsonOf(t, w)
 	var o json.RawMessage
 	json.Unmarshal(w.Body.Bytes(), &struct {
 		Options *json.RawMessage `json:"options"`
 	}{&o})
 	cred, _ = in.auth.Obtenir(o, origineCompte, in.pk)
-	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: "203.0.113.89:1", body: mustJSON(e.preuve(t, "203.0.113.89:1", map[string]any{
+	expect(t, e.do(req{method: "POST", path: "/api/account/signin/finish", remote: "[2001:db8:89:1::1]:1", body: mustJSON(e.preuve(t, "[2001:db8:89:1::1]:1", map[string]any{
 		"etape": d["etape"], "credential": json.RawMessage(cred), "persistante": false, "etiquette": ""}))}), 429, "")
 }
 

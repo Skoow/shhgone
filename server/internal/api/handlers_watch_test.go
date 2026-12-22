@@ -265,15 +265,15 @@ func TestWatchLimits(t *testing.T) {
 	waiting := func(n int) func() bool {
 		return func() bool { fw.mu.Lock(); defer fw.mu.Unlock(); return len(fw.asked) >= n }
 	}
-	a1 := open(toks[0], "198.51.100.1")
-	a2 := open(toks[1], "198.51.100.1")
+	a1 := open(toks[0], "2001:db8:4:1::1")
+	a2 := open(toks[1], "2001:db8:4:1::1")
 	waitFor(t, "deux surveillances tenues", waiting(2))
-	if code := <-open(toks[2], "198.51.100.1").res; code != 429 {
+	if code := <-open(toks[2], "2001:db8:4:1::1").res; code != 429 {
 		t.Fatal("3ᵉ surveillance de la connexion", code)
 	}
-	b1 := open(toks[2], "198.51.100.2")
+	b1 := open(toks[2], "2001:db8:24:1::1")
 	waitFor(t, "troisième surveillance", waiting(3))
-	if code := <-open(toks[2], "198.51.100.3").res; code != 503 {
+	if code := <-open(toks[2], "2001:db8:34:1::1").res; code != 503 {
 		t.Fatal("au-delà du total", code)
 	}
 	for _, h := range []held{a1, a2, b1} {
@@ -288,7 +288,7 @@ func TestWatchLimits(t *testing.T) {
 
 	// Hors des 60 requêtes par minute : 70 surveillances d'un partage disparu → 410.
 	expect(t, e.do(req{method: "POST", path: "/api/manage/destroy", hdr: manage(k)}), 204, "")
-	for i := 0; i < limits.RequestsPerMin+10; i++ {
+	for i := 0; i < limits.RequestsPer48Min+10; i++ {
 		expect(t, e.do(watchReq(toks[0])), 410, goneBody)
 	}
 }

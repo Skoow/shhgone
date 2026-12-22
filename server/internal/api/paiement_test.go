@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
@@ -277,7 +278,7 @@ func TestPaiementCommandeRefus(t *testing.T) {
 
 func TestPaiementCommandesLimitees(t *testing.T) {
 	e := newEnvPaiement(t)
-	for i := 0; i < 10; i++ {
+	for i := 0; i < limits.CommandesPer48; i++ {
 		w := e.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": passB64(byte(10 + i))}, body: e.preuve(t, corpsCommande, "")})
 		if w.Code != 200 {
 			t.Fatal(i, w.Code, w.Body.String())

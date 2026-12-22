@@ -21,7 +21,7 @@ func hDe(s string) [16]byte {
 	return h
 }
 
-// Comptes créés : 10 par jour par connexion, 30 par /48 ; compté seulement par NoterCompte (un
+// Comptes créés : 10 par jour par connexion, 100 par /48 ; compté seulement par NoterCompte (un
 // refus de création ne coûte rien) ; le nombre du jour se lit (difficulté de la preuve).
 func TestComptesCrees(t *testing.T) {
 	now := t0
@@ -46,7 +46,7 @@ func TestComptesCrees(t *testing.T) {
 		n++
 	}
 	if l.PeutCreerCompte(ip("2001:db8:1:ff::1")) {
-		t.Fatal("31e compte du /48 accepté")
+		t.Fatal("101e compte du /48 accepté")
 	}
 	if !l.PeutCreerCompte(ip("2001:db8:2::1")) || l.ComptesCreesDuJour(ip("2001:db8:2::1")) != 0 {
 		t.Fatal("autre /48 refusé")
@@ -55,8 +55,8 @@ func TestComptesCrees(t *testing.T) {
 	if !l.PeutCreerCompte(a) || l.ComptesCreesDuJour(a) != 0 {
 		t.Fatal("quota de comptes non remis à zéro à minuit")
 	}
-	if InscriptionsPer64 != 10 || InscriptionsPer48 != 30 {
-		t.Fatal("bornes : 10 par connexion, 30 par /48")
+	if InscriptionsPer64 != 10 || InscriptionsPer48 != 100 {
+		t.Fatal("bornes : 10 par connexion, 100 par /48")
 	}
 }
 
@@ -78,9 +78,9 @@ func allowN(t *testing.T, nom string, n int, f func() bool) {
 func TestDebutsDeCeremonie(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	a := ip("192.0.2.1")
+	a := ip("2001:db8:2:1::1")
 	allowN(t, "connexion/debut", ConnexionsDebutParMinute, func() bool { return l.AllowConnexionDebut(a) })
-	if !l.AllowConnexionDebut(ip("192.0.2.2")) {
+	if !l.AllowConnexionDebut(ip("2001:db8:2:2::1")) {
 		t.Fatal("autre connexion refusée")
 	}
 	now = t0.Add(time.Minute)
@@ -96,37 +96,37 @@ func TestEchecsConnexion(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	for i := 0; i < EchecsConnexionPer64; i++ {
-		if !l.AllowEchecConnexion(ip("192.0.2.1")) {
+		if !l.AllowEchecConnexion(ip("2001:db8:2:1::1")) {
 			t.Fatalf("connexion refusée après %d échecs", i)
 		}
-		l.NoterEchecConnexion(ip("192.0.2.1"))
+		l.NoterEchecConnexion(ip("2001:db8:2:1::1"))
 	}
-	if l.AllowEchecConnexion(ip("192.0.2.1")) {
+	if l.AllowEchecConnexion(ip("2001:db8:2:1::1")) {
 		t.Fatal("connexion permise après 20 échecs dans l'heure")
 	}
-	if !l.AllowEchecConnexion(ip("192.0.2.2")) {
+	if !l.AllowEchecConnexion(ip("2001:db8:2:2::1")) {
 		t.Fatal("autre connexion refusée")
 	}
 	for i := 0; i < EchecsConnexionPer48; i++ {
 		l.NoterEchecConnexion(ip(fmt.Sprintf("2001:db8:5:%x::1", i)))
 	}
 	if l.AllowEchecConnexion(ip("2001:db8:5:ffff::1")) {
-		t.Fatal("connexion permise après 60 échecs du /48 dans l'heure")
+		t.Fatal("connexion permise après 200 échecs du /48 dans l'heure")
 	}
 	now = t0.Add(time.Hour)
-	if !l.AllowEchecConnexion(ip("192.0.2.1")) || !l.AllowEchecConnexion(ip("2001:db8:5:ffff::1")) {
+	if !l.AllowEchecConnexion(ip("2001:db8:2:1::1")) || !l.AllowEchecConnexion(ip("2001:db8:5:ffff::1")) {
 		t.Fatal("échecs de connexion non oubliés à l'heure suivante")
 	}
-	if EchecsConnexionPer64 != 20 || EchecsConnexionPer48 != 60 {
-		t.Fatal("bornes de la conception §7.2 : 20 par connexion, 60 par /48")
+	if EchecsConnexionPer64 != 20 || EchecsConnexionPer48 != 200 {
+		t.Fatal("bornes de la conception §7.2 : 20 par connexion, 200 par /48")
 	}
 }
 
-// Clé de récupération : 10 essais par heure par connexion, 30 par /48, justes ou faux.
+// Clé de récupération : 10 essais par heure par connexion, 100 par /48, justes ou faux.
 func TestAllowRecup(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	allowN(t, "recup", RecupPer64, func() bool { return l.AllowRecup(ip("192.0.2.1")) })
+	allowN(t, "recup", RecupPer64, func() bool { return l.AllowRecup(ip("2001:db8:2:1::1")) })
 	n := 0
 	for i := 0; n < RecupPer48; i++ {
 		b := ip(fmt.Sprintf("2001:db8:7:%x::1", i))
@@ -138,14 +138,14 @@ func TestAllowRecup(t *testing.T) {
 		}
 	}
 	if l.AllowRecup(ip("2001:db8:7:ffff::1")) {
-		t.Fatal("31e essai du /48 accepté")
+		t.Fatal("101e essai du /48 accepté")
 	}
 	now = t0.Add(time.Hour)
-	if !l.AllowRecup(ip("192.0.2.1")) {
+	if !l.AllowRecup(ip("2001:db8:2:1::1")) {
 		t.Fatal("essais non oubliés à l'heure suivante")
 	}
-	if RecupPer64 != 10 || RecupPer48 != 30 {
-		t.Fatal("bornes de la conception §7.2 : 10 par connexion, 30 par /48")
+	if RecupPer64 != 10 || RecupPer48 != 100 {
+		t.Fatal("bornes de la conception §7.2 : 10 par connexion, 100 par /48")
 	}
 }
 
@@ -216,7 +216,7 @@ func TestAllowPseudoVerifier(t *testing.T) {
 		}
 	}
 	if l.AllowPseudoVerifier(etape) {
-		t.Fatal("31e vérification de l'heure acceptée")
+		t.Fatal("301e vérification de l'heure acceptée")
 	}
 	// Un h de 16 octets nuls n'est pas l'étape de 32 octets nuls.
 	if !l.AllowPseudoVerifier(make([]byte, 16)) {
@@ -226,8 +226,8 @@ func TestAllowPseudoVerifier(t *testing.T) {
 	if !l.AllowPseudoVerifier(etape) {
 		t.Fatal("vérifications non oubliées à l'heure suivante")
 	}
-	if PseudoVerifierParHeure != 30 {
-		t.Fatal("borne : 30 par heure")
+	if PseudoVerifierParHeure != 300 {
+		t.Fatal("borne : 300 par heure")
 	}
 }
 
@@ -415,7 +415,7 @@ func TestConnexionDebutPar48(t *testing.T) {
 func TestReserverEchecConnexion(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	a := ip("192.0.2.1")
+	a := ip("2001:db8:2:1::1")
 	var mu sync.Mutex
 	var rendus []func()
 	var wg sync.WaitGroup
@@ -543,8 +543,8 @@ func TestReserverCodeFaux(t *testing.T) {
 func TestAllowRecherche(t *testing.T) {
 	now := t0
 	l := newLim(&now)
-	if RecherchesPer64 != 1000 || RecherchesPer48 != 3000 {
-		t.Fatal("bornes : 1 000 par connexion et 3 000 par /48, par heure")
+	if RecherchesPer64 != 1000 || RecherchesPer48 != 10000 {
+		t.Fatal("bornes : 1 000 par connexion et 10 000 par /48, par heure")
 	}
 	for i := 0; i < RecherchesPer64; i++ {
 		if !l.AllowRecherche(ip("2001:db8:9:1::1")) {
@@ -554,14 +554,14 @@ func TestAllowRecherche(t *testing.T) {
 	if l.AllowRecherche(ip("2001:db8:9:1::2")) {
 		t.Fatal("même /64 au-delà de la borne")
 	}
-	for p := 2; p <= 3; p++ {
+	for p := 2; p <= RecherchesPer48/RecherchesPer64; p++ {
 		for i := 0; i < RecherchesPer64; i++ {
 			if !l.AllowRecherche(ip(fmt.Sprintf("2001:db8:9:%x::1", p))) {
 				t.Fatalf("/64 n° %d, recherche %d refusée", p, i+1)
 			}
 		}
 	}
-	if l.AllowRecherche(ip("2001:db8:9:4::1")) {
+	if l.AllowRecherche(ip("2001:db8:9:ff::1")) {
 		t.Fatal("/48 au-delà de la borne")
 	}
 	if !l.AllowRecherche(ip("198.51.100.7")) {

@@ -42,8 +42,8 @@ const (
 	// maxFinalizeJSON : finalize d'un brouillon, avec le manifeste chiffré (65 552 octets en
 	// base64url, 87 403 caractères) et l'en-tête.
 	maxFinalizeJSON = 96 << 10
-	captchaTTL      = 2 * time.Minute // durée du jeton shown_at (= celle du défi ALTCHA)
-	uploadTTL       = 6 * time.Hour   // = share.uploadWindow (spec §24, §41.2)
+	captchaTTL      = 10 * time.Minute // durée du jeton shown_at (= celle du défi ALTCHA)
+	uploadTTL       = 6 * time.Hour    // = share.uploadWindow (spec §24, §41.2)
 	// downloadTTL : durée du jeton de téléchargement, qui n'est plus plafonnée à expires_at :
 	// elle borne la grâce d'une ouverture active après l'échéance (spec §41.8).
 	downloadTTL   = 6 * time.Hour
@@ -68,12 +68,13 @@ const (
 	// connexion (16 et 8).
 	ulPerUpload, dlPerOpen = 4, 5
 	// Débit minimal d'un transfert, mesuré en continu : au moins xferMinRate ×
-	// xferWindow octets (160 Kio) par tranche de xferWindow, sinon la connexion est coupée et
+	// xferWindow octets (480 Kio) par tranche de xferWindow, sinon la connexion est coupée et
 	// rend sa place. L'ancienne échéance absolue (138 s par segment de 4 Mio) laissait un client
 	// qui envoie 1 octet tenir sa place jusqu'au bout. Un segment de 4 Mio prend au plus
-	// 4 Mio / 32 Kio/s + 5 s ≈ 133 s, comme avant.
-	xferWindow  = 5 * time.Second
-	xferMinRate = 32 << 10 // octets par seconde
+	// 4 Mio / 16 Kio/s + 30 s = 286 s, sous les 300 s du serveur et de Caddy.
+	// 32 Kio/s sur 5 s coupait un téléphone en réseau faible (22 décembre).
+	xferWindow  = 30 * time.Second
+	xferMinRate = 16 << 10 // octets par seconde
 	slotRetry   = 5 * time.Second
 	// budgetRetry : Retry-After d'une ouverture qui a lu tout son budget (share.ReadBudget).
 	// Le budget ne se recharge pas : seul un nouveau déverrouillage rouvre la lecture.
@@ -1050,9 +1051,9 @@ func readJSONMax(w http.ResponseWriter, r *http.Request, v any, max int64) error
 var jsonReadTimeout = 10 * time.Second
 
 // echeanceLecture : temps laissé pour lire un corps JSON de max octets au plus :
-// jsonReadTimeout, plus le plafond lu au débit minimal des transferts (xferMinRate, 32 Kio/s).
-// 4 Kio : ≈ 10 s ; 96 Kio (finalize) : 13 s ; 384 Kio (coffre) : 22 s ; 1 Mio (inscription) :
-// 42 s. Une échéance fixe de 10 s refusait 1 Mio sur un lien de moins de 105 Kio/s (revue
+// jsonReadTimeout, plus le plafond lu au débit minimal des transferts (xferMinRate, 16 Kio/s).
+// 4 Kio : ≈ 10 s ; 96 Kio (finalize) : 16 s ; 384 Kio (coffre) : 34 s ; 1 Mio (inscription) :
+// 74 s. Une échéance fixe de 10 s refusait 1 Mio sur un lien de moins de 105 Kio/s (revue
 // finale). Un goutte-à-goutte reste coupé à cette échéance, bien avant ReadTimeout (300 s) ;
 // les gros corps ont en plus leurs places comptées (grosCorps).
 func echeanceLecture(max int64) time.Duration {

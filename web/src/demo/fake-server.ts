@@ -1,7 +1,7 @@
 // Faux serveur en mémoire de la démo GitHub Pages (UI §14.3). Mêmes routes, mêmes corps JSON
 // et mêmes codes que server/internal/api (spec §8), mêmes règles visibles que
 // server/internal/share : palier et taille exacte des segments, K_accès / K_preuve / S_gestion
-// comparés par empreinte SHA-256, ouvertures, 5 essais faux par connexion puis blocage, filet des 50, « draining »,
+// comparés par empreinte SHA-256, ouvertures, 10 essais faux par connexion puis blocage, filet des 50, « draining »,
 // expiration, 404 uniformes ; v2 (spec §29.8, §32) : aucun id dans les chemins, partage
 // trouvé par V_accès ou V_gestion (calculés ici depuis K_accès et S_gestion reçus en
 // en-tête ; 400 si l'un existe déjà), désigné ensuite par le jeton signé ; id interne tiré
@@ -18,16 +18,15 @@
 // Non simulés : limites par connexion, quotas, place disque, gel. Aucune preuve anti-robot
 // n'est vérifiée (anti-robot désactivé en démo).
 import { BUCKETS, CHUNK_CT, HEADER, SEG_CHUNKS, segmentCount, segmentSize } from "../engine/pure";
-import { MAX_OPENS } from "../limits";
+import { MAX_OPENS, PW_TRIES } from "../limits";
 
 export const MARK = "__SHH_DEMO__";
 
 const MAX_JSON = 4096;
 const MAX_FINALIZE_JSON = 96 * 1024; // finalize d'un brouillon : manifeste chiffré (spec §41.14)
-// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : 5 essais faux bloquent la
+// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : PW_TRIES essais faux bloquent la
 // connexion (la démo n'en a qu'une) pour ce partage, 24 h ; au-delà de 50 au total, il est supprimé.
 const MAX_ATTEMPTS = 50;
-const ESSAIS_PAR_CONNEXION = 5;
 const BLOCAGE_S = 24 * 3600;
 const UPLOAD_WINDOW_S = 6 * 3600; // jeton d'envoi et échéance d'envoi (spec §24, §41.2)
 const PURGE_WINDOW_S = 6 * 3600; // jeton de téléchargement (spec §24, §41.2)
@@ -416,8 +415,8 @@ export function createFakeServer(opts: FakeServerOpts = {}): FakeServer {
       return -1;
     }
     s.miens++;
-    if (s.miens >= ESSAIS_PAR_CONNEXION) s.bloqueJusqua = now() + BLOCAGE_S;
-    return ESSAIS_PAR_CONNEXION - s.miens;
+    if (s.miens >= PW_TRIES) s.bloqueJusqua = now() + BLOCAGE_S;
+    return PW_TRIES - s.miens;
   }
 
   /** Connexion bloquée pour ce partage : 403 attempts, rien n'est évalué. */

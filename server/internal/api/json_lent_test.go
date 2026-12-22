@@ -66,16 +66,16 @@ func TestCorpsJSONGoutteAGoutteCoupe(t *testing.T) {
 }
 
 // Revue finale : l'échéance de lecture d'un corps suit son plafond (jsonReadTimeout, plus le
-// plafond au débit minimal de 32 Kio/s) : 1 Mio d'inscription ne passait pas en 10 s sur un lien
+// plafond au débit minimal de 16 Kio/s) : 1 Mio d'inscription ne passait pas en 10 s sur un lien
 // à moins de 105 Kio/s ; les petits corps gardent ≈ 10 s.
 func TestEcheanceLectureSelonLePlafond(t *testing.T) {
 	for _, c := range []struct {
 		max  int64
 		want time.Duration
 	}{
-		{maxJSON, 10*time.Second + 125*time.Millisecond},
-		{maxCoffreJSON, 22 * time.Second},
-		{maxInscriptionJSON, 42 * time.Second},
+		{maxJSON, 10*time.Second + 250*time.Millisecond},
+		{maxCoffreJSON, 34 * time.Second},
+		{maxInscriptionJSON, 74 * time.Second},
 	} {
 		if got := echeanceLecture(c.max); got != c.want {
 			t.Errorf("plafond %d : %v, attendu %v", c.max, got, c.want)

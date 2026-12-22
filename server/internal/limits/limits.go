@@ -89,23 +89,23 @@ const (
 	// le 7 décembre) : preuve anti-robot à chaque création, salons vivants par bloc
 	// (VivantsParBloc), palier du compte et SHH_SALONS_MAX.
 	JoinsPer64 = 120
-	JoinsPer48 = 360
+	JoinsPer48 = 1200
 	// Vérifications du pseudo d'un invité du salon (POST /api/account/username/available, sans compte ni
 	// salon) par heure (fenêtre fixe UTC) : par connexion et par /48. Borne l'énumération des
 	// pseudos des comptes.
-	PseudoInvitePer64 = 30
-	PseudoInvitePer48 = 90
+	PseudoInvitePer64 = 300
+	PseudoInvitePer48 = 1000
 	// Commandes de paiement par heure (conception du paiement §8) : par connexion et par /48.
 	CommandesPer64 = 10
 	CommandesPer48 = 30
 	// Trames montantes par minute (fenêtre fixe), toutes connexions WebSocket confondues.
-	// 2 400 par connexion (IPv4 ou /64) et 4 800 par /48 (relevées le 7 décembre, décision du
+	// 2 400 par connexion (/64) et 24 000 par /48 ou par IPv4 (relevées le 7 décembre, décision du
 	// propriétaire) : une famille ou un bureau derrière un même NAT partage une adresse IPv4,
 	// et un membre actif envoie environ 48 trames par minute (accusés, « en train d'écrire »,
 	// messages ; exigence C-3 17). Le seau de cadence par siège (rafale de 60, puis 1 par
 	// seconde, salon/limites.go) borne déjà chaque membre.
 	FramesPer64 = 2400
-	FramesPer48 = 4800
+	FramesPer48 = 24000
 )
 
 // UploadLife : vie maximale d'un envoi non finalisé, 6 h arrondies au quart d'heure supérieur
@@ -472,7 +472,18 @@ func (l *Limiter) keyLocked(ip netip.Addr) (k64, k48 string) {
 // keys : clés pseudonymisées de la connexion et du bloc sous secret.
 func keys(secret []byte, ip netip.Addr) (k64, k48 string) {
 	p64, p48 := Prefixes(ip)
-	return mac(secret, "64|"+p64), mac(secret, "48|"+p48)
+	k64 = mac(secret, "64|"+p64)
+	if p64 == p48 {
+		return k64, k64
+	}
+	return k64, mac(secret, "48|"+p48)
+}
+
+// atteint : la connexion ou son bloc est à son plafond. Une adresse IPv4 (k64 == k48) est souvent
+// partagée par toute une famille, une école ou un opérateur mobile : seul le plafond du bloc vaut
+// pour elle (décision du propriétaire, 22 décembre 2026).
+func atteint(c64, c48 map[string]int, k64, k48 string, max64, max48 int) bool {
+	return c48[k48] >= max48 || k64 != k48 && c64[k64] >= max64
 }
 
 func mac(secret []byte, s string) string {
@@ -571,7 +582,7 @@ func (l *Limiter) begin(ip netip.Addr, id string, bytes int64, piece bool, tier 
 		m48[k48] += cout
 		return 0, ErrDuplicate
 	}
-	if l.pend64[k64]+l.pend64[o64] >= PendingPer64 || l.pend48[k48]+l.pend48[o48] >= PendingPer48 {
+	if k64 != k48 && l.pend64[k64]+l.pend64[o64] >= PendingPer64 || l.pend48[k48]+l.pend48[o48] >= PendingPer48 {
 		return min(pendingRetry, untilMidnight), ErrQuota
 	}
 	if creee {
@@ -834,7 +845,7 @@ func (l *Limiter) AllowSegment(ip netip.Addr) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	k64, k48 := l.keyLocked(ip)
-	if l.seg[k64] >= l.seg64Max || l.seg48[k48] >= l.seg48Max {
+	if atteint(l.seg, l.seg48, k64, k48, l.seg64Max, l.seg48Max) {
 		return false
 	}
 	l.seg[k64]++
@@ -847,7 +858,7 @@ func (l *Limiter) AllowSegment(ip netip.Addr) bool {
 // maps reçues sont celles de la fenêtre en cours (rotateLocked les remplace).
 func (l *Limiter) allowPairLocked(ip netip.Addr, c64, c48 map[string]int, max64, max48 int) bool {
 	k64, k48 := l.keyLocked(ip)
-	if c64[k64] >= max64 || c48[k48] >= max48 {
+	if atteint(c64, c48, k64, k48, max64, max48) {
 		return false
 	}
 	c64[k64]++
@@ -946,7 +957,7 @@ func (l *Limiter) FrameGuard(ip netip.Addr) func() bool {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		l.rotateLocked(l.now())
-		if l.frame64[k64] >= FramesPer64 || l.frame48[k48] >= FramesPer48 {
+		if atteint(l.frame64, l.frame48, k64, k48, FramesPer64, FramesPer48) {
 			return false
 		}
 		l.frame64[k64]++

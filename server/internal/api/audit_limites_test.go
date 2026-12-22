@@ -147,11 +147,11 @@ func TestAuditJetonAltere(t *testing.T) {
 
 // TestAuditAdresseForgee : sans proxy de confiance devant lui, le serveur ne lit ni
 // X-Forwarded-For ni X-Shh-Client-IP envoyés par le client : changer ces en-têtes à chaque
-// requête ne donne pas de nouveaux envois en cours (2 par connexion) ni de nouvelles créations.
+// requête ne donne pas de nouveaux envois en cours (limits.PendingPer48) ni de nouvelles créations.
 func TestAuditAdresseForgee(t *testing.T) {
 	e := newEnv(t, false, nil)
 	const remote = "198.51.100.72:4444"
-	for i := range limits.PendingPer64 {
+	for i := range limits.PendingPer48 {
 		faux := map[string]string{"X-Forwarded-For": fmt.Sprintf("203.0.113.%d", 10+i), "X-Shh-Client-IP": fmt.Sprintf("192.0.2.%d", 10+i)}
 		if code, _ := creerPartageAvec(t, e, remote, newKeys(), 1, faux, nil); code != 201 {
 			t.Fatal("création", i+1, code)
@@ -159,7 +159,7 @@ func TestAuditAdresseForgee(t *testing.T) {
 	}
 	faux := map[string]string{"X-Forwarded-For": "203.0.113.99", "X-Shh-Client-IP": "192.0.2.99"}
 	if code, _ := creerPartageAvec(t, e, remote, newKeys(), 1, faux, nil); code != 429 {
-		t.Fatal("3e envoi en cours accepté avec une adresse forgée :", code)
+		t.Fatal("envoi en cours accepté avec une adresse forgée :", code)
 	}
 	// Créations comptées à l'adresse réelle, jamais aux adresses forgées.
 	if e.srv.lim.Newcomer(netip.MustParseAddrPort(remote).Addr()) {

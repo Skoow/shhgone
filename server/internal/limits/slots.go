@@ -77,7 +77,7 @@ func (s *Slots) Acquire(k64, k48 string) (release func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
-	case s.c64[k64] >= s.per64 || s.c48[k48] >= s.per48:
+	case atteint(s.c64, s.c48, k64, k48, s.per64, s.per48):
 		return nil, ErrTooMany
 	case s.n >= s.total:
 		return nil, ErrBusy

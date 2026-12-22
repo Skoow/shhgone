@@ -40,7 +40,7 @@ func TestGrantHTTP(t *testing.T) {
 	h["X-Shh-Grant"] = "court"
 	expect(t, e.do(req{method: "GET", path: "/api/shares/meta", hdr: h}), 400, "")
 	// Mauvais mot de passe avec octroi : un essai.
-	if r := unlock(g, rnd(32)); r["code"] != 403.0 || r["attempts_left"] != 4.0 {
+	if r := unlock(g, rnd(32)); r["code"] != 403.0 || r["attempts_left"] != 9.0 {
 		t.Fatal(r)
 	}
 	for i := 1; i <= 20; i++ {

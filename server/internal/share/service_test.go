@@ -349,14 +349,14 @@ func TestWrongAccessKey(t *testing.T) {
 	}
 }
 
-// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : 5 essais faux
+// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : 10 essais faux
 // bloquent la connexion pour ce partage, mot de passe juste compris ; le partage reste, et une
 // autre connexion l'ouvre.
 func TestWrongPasswordSequence(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
 	id := ready(t, s, k, 1, 1, 1)
-	for want := 4; want >= 1; want-- {
+	for want := EssaisParConnexion - 1; want >= 1; want-- {
 		_, err := s.UnlockGrantDe(id, k.acces, rnd(32), "", "a")
 		var bp *BadPassword
 		if !errors.As(err, &bp) || bp.AttemptsLeft != want {
@@ -365,12 +365,12 @@ func TestWrongPasswordSequence(t *testing.T) {
 	}
 	var bl *Bloque
 	if _, err := s.UnlockGrantDe(id, k.acces, rnd(32), "", "a"); !errors.As(err, &bl) || bl.Attente != BlocageEssais {
-		t.Fatal("5ᵉ essai faux :", err)
+		t.Fatal("10ᵉ essai faux :", err)
 	}
 	if _, err := s.UnlockGrantDe(id, k.acces, k.preuve, "", "a"); !errors.As(err, &bl) {
 		t.Fatal("connexion bloquée, mot de passe juste :", err)
 	}
-	if failed(t, s, id) != 5 || rowCount(t, s, id) != 1 {
+	if failed(t, s, id) != EssaisParConnexion || rowCount(t, s, id) != 1 {
 		t.Fatal("le partage ne doit pas être supprimé", failed(t, s, id))
 	}
 	if _, err := s.UnlockGrantDe(id, k.acces, k.preuve, "", "b"); err != nil {
@@ -387,7 +387,7 @@ func TestWrongPasswordBlockSurvivesMidnight(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
 	id := ready(t, s, k, 1, 1, 1)
-	for range 5 {
+	for range EssaisParConnexion {
 		s.UnlockGrantDe(id, k.acces, rnd(32), "", "j1")
 	}
 	var bl *Bloque
@@ -458,8 +458,8 @@ func TestParallelWrongUnlock(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	// Une seule connexion : jamais plus de 5 essais évalués ; le partage reste (n° 22).
-	if bad != 4 || bloque != 16 || failed(t, s, id) != 5 || rowCount(t, s, id) != 1 {
+	// Une seule connexion : jamais plus de 10 essais évalués ; le partage reste (n° 22).
+	if bad != EssaisParConnexion-1 || bloque != 21-EssaisParConnexion || failed(t, s, id) != EssaisParConnexion || rowCount(t, s, id) != 1 {
 		t.Fatal("essais comptés", bad, bloque, failed(t, s, id))
 	}
 }
@@ -1068,10 +1068,10 @@ func TestMixedAttemptsShareCounter(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
 	id := ready(t, s, k, 1, 1, 1)
-	s.Unlock(id, k.acces, rnd(32))
-	s.DestroyWithProof(k.acces, rnd(32), "")
-	s.Unlock(id, k.acces, rnd(32))
-	s.DestroyWithProof(k.acces, rnd(32), "")
+	for range EssaisParConnexion / 2 {
+		s.Unlock(id, k.acces, rnd(32))
+		s.DestroyWithProof(k.acces, rnd(32), "")
+	}
 	_, _, err := s.Unlock(id, k.acces, rnd(32))
 	var bl *Bloque
 	if !errors.As(err, &bl) {
@@ -1081,7 +1081,7 @@ func TestMixedAttemptsShareCounter(t *testing.T) {
 	if err := s.DestroyWithProof(k.acces, k.preuve, ""); !errors.As(err, &bl) {
 		t.Fatal("destruction :", err)
 	}
-	if failed(t, s, id) != 5 || rowCount(t, s, id) != 1 {
+	if failed(t, s, id) != EssaisParConnexion || rowCount(t, s, id) != 1 {
 		t.Fatal("le partage reste", failed(t, s, id))
 	}
 }
@@ -1333,8 +1333,8 @@ func readSegment(s *Service, id string, n, openN int) ([]byte, error) {
 }
 
 // F1 : vérification et décompte atomiques. 19 faux et 1 juste en parallèle depuis une même
-// connexion : au plus 5 essais évalués en tout (faux comptés + juste accepté), jamais un 6ᵉ ;
-// 5 faux comptés ⇒ connexion bloquée, partage gardé (campagne d'essais, n° 22).
+// connexion : au plus 10 essais évalués en tout (faux comptés + juste accepté), jamais un 11ᵉ ;
+// 10 faux comptés ⇒ connexion bloquée, partage gardé (campagne d'essais, n° 22).
 func TestParallelUnlockAtomicAttempts(t *testing.T) {
 	for round := 0; round < 40; round++ {
 		s, _ := newSvc(t)
@@ -1376,7 +1376,7 @@ func TestParallelUnlockAtomicAttempts(t *testing.T) {
 		close(start)
 		wg.Wait()
 		f := failed(t, s, id)
-		if f+ok > 5 || (ok == 0 && (f != 5 || bad != 4)) || (absent > 0 && ok != 1) || rowCount(t, s, id) != 1 {
+		if f+ok > EssaisParConnexion || (ok == 0 && (f != EssaisParConnexion || bad != EssaisParConnexion-1)) || (absent > 0 && ok != 1) || rowCount(t, s, id) != 1 {
 			t.Fatalf("tour %d : %d faux comptés, %d juste accepté, %d introuvables", round, f, ok, absent)
 		}
 	}

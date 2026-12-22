@@ -35,12 +35,14 @@ import (
 
 // Difficulté (décision du 26 novembre, §22 D4) : toujours exigée, niveau 0 « invisible »
 // (20 000 au plus, 10 000 condensés en moyenne : environ 0,4 s sur un téléphone moyen, mesuré
-// au navigateur ralenti 4 fois), puis doublée à chaque création de la connexion dans l'heure,
-// jusqu'au niveau 6 (1 280 000 au plus : le plafond d'avant, environ 30 s en moyenne).
+// au navigateur ralenti 4 fois). Elle le reste pour parNiveau créations de la connexion dans
+// l'heure, puis double à chaque tranche de parNiveau, jusqu'au niveau 3 (environ 3 s) : une
+// personne ou un réseau partagé ne la voit jamais (décision du propriétaire, 22 décembre 2026).
 const (
 	baseMax    = 20000
-	maxLevel   = 6
-	ttl        = 2 * time.Minute
+	maxLevel   = 3
+	parNiveau  = 10
+	ttl        = 10 * time.Minute
 	minFill    = 3 * time.Second
 	window     = time.Hour
 	maxPayload = 2048
@@ -52,7 +54,7 @@ var ErrInvalid = errors.New("anti-robot invalide")
 
 // Le « & » final est le délimiteur du format v1 (altcha-lib-go ≥ 1.0.0) contre le
 // raboutage du sel et du nombre (GO-2025-4239) ; le format strict ci-dessous le bloquait déjà.
-var saltRe = regexp.MustCompile(`^[0-9a-f]{24}\.([0-9a-f]{16})\.([0-6])\?expires=([0-9]{10})&$`)
+var saltRe = regexp.MustCompile(`^[0-9a-f]{24}\.([0-9a-f]{16})\.([0-3])\?expires=([0-9]{10})&$`)
 
 // algorithm : seul algorithme du format v1 émis et accepté.
 const algorithm = "SHA-256"
@@ -180,13 +182,13 @@ func bindWith(key []byte, p64 string) string {
 	return hex.EncodeToString(h.Sum(nil)[:8])
 }
 
-// levelLocked : niveau de la connexion, créations de la dernière heure sous les deux clés.
+// levelLocked : niveau de la connexion, selon ses créations de la dernière heure sous les deux clés.
 func (c *Captcha) levelLocked(cur, prev string, now time.Time) int {
-	l := c.recentLocked(cur, now)
+	n := c.recentLocked(cur, now)
 	if prev != "" {
-		l = min(l+c.recentLocked(prev, now), maxLevel)
+		n += c.recentLocked(prev, now)
 	}
-	return l
+	return min(n/parNiveau, maxLevel)
 }
 
 // sweepLocked oublie les sels expirés et les créations de plus d'une heure (au plus une fois par minute).
@@ -205,7 +207,7 @@ func (c *Captcha) sweepLocked(now time.Time) {
 	}
 }
 
-// recentLocked rend le niveau de difficulté (créations de la dernière heure, plafonné).
+// recentLocked rend le nombre de créations de la dernière heure.
 func (c *Captcha) recentLocked(b string, now time.Time) int {
 	ts := c.creates[b]
 	i := 0
@@ -218,10 +220,10 @@ func (c *Captcha) recentLocked(b string, now time.Time) int {
 	} else {
 		c.creates[b] = ts
 	}
-	return min(len(ts), maxLevel)
+	return len(ts)
 }
 
-// Challenge émet un défi lié à la connexion, valable 2 minutes.
+// Challenge émet un défi lié à la connexion, valable ttl.
 func (c *Captcha) Challenge(ip netip.Addr) (Challenge, error) {
 	now := c.now()
 	c.mu.Lock()
@@ -245,7 +247,7 @@ func (c *Captcha) Challenge(ip netip.Addr) (Challenge, error) {
 	return Challenge{Algorithm: algorithm, Challenge: ch, MaxNumber: maxNumber, Salt: salt, Signature: sig}, nil
 }
 
-// RecordCreate compte une création réussie : la difficulté double pour l'heure qui suit.
+// RecordCreate compte une création réussie (levelLocked).
 func (c *Captcha) RecordCreate(ip netip.Addr) {
 	now := c.now()
 	c.mu.Lock()
@@ -288,7 +290,7 @@ func (c *Captcha) Verify(payload string, ip netip.Addr, honeypot string, shownAt
 	c.mu.Lock()
 	b, bp := c.bindsLocked(ip, now)
 	c.mu.Unlock()
-	// Clé du jour, ou de la veille pour un défi émis avant minuit (2 minutes au plus).
+	// Clé du jour, ou de la veille pour un défi émis avant minuit (ttl au plus).
 	okCur := hmac.Equal([]byte(m[1]), []byte(b))
 	okPrev := bp != "" && hmac.Equal([]byte(m[1]), []byte(bp))
 	if !okCur && !okPrev {
@@ -304,7 +306,8 @@ func (c *Captcha) Verify(payload string, ip netip.Addr, honeypot string, shownAt
 	defer c.mu.Unlock()
 	b, bp = c.bindsLocked(ip, now)
 	c.sweepLocked(now)
-	if level < c.levelLocked(b, bp, now) {
+	// Un niveau de retard passe : un voisin de réseau a pu créer depuis l'émission du défi.
+	if level+1 < c.levelLocked(b, bp, now) {
 		return ErrInvalid
 	}
 	if _, dup := c.used[p.Salt]; dup {

@@ -381,8 +381,8 @@ func TestRechercheLimiteConnexion(t *testing.T) {
 			200, `{"pseudos":[]}`)
 	}
 	r := req{method: "POST", path: "/api/directory/window", remote: "203.0.113.9:1", body: []byte(`{"jeton":""}`)}
-	for i := range limits.RecherchesPer64 {
-		if i%500 == 0 {
+	for i := range limits.RecherchesPer48 {
+		if i%5000 == 4999 {
 			e.clk.Add(time.Minute) // sous limits.RequestsPerMin
 		}
 		expect(t, e.do(r), 403, `{"error":"jeton"}`)

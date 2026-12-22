@@ -288,7 +288,7 @@ func TestPieceSansDate(t *testing.T) {
 	}
 }
 
-// Quotas : un fichier passe par limits (limits.PendingPer64 envois non finalisés à la fois,
+// Quotas : un fichier passe par limits (limits.PendingPer48 envois non finalisés à la fois,
 // octets utiles réservés à la création et gardés à la finalisation) ; un vocal n'y passe pas
 // (aucune limite d'octets, décision du propriétaire du 6 décembre), mais au plus
 // salon.VocauxEnCours en cours par place.
@@ -298,7 +298,7 @@ func TestQuotasPieces(t *testing.T) {
 	j := b.membres(t, 1)
 	addr := netip.MustParseAddr("203.0.113.7") // adresse de e.do
 	_, tok1 := e.pieceCreee(t, j[0], 16, false)
-	for range limits.PendingPer64 - 1 {
+	for range limits.PendingPer48 - 1 {
 		e.pieceCreee(t, j[0], 1, false)
 	}
 	w := e.creerPieceHTTP(j[0], 1, false)
@@ -373,7 +373,7 @@ func TestSegmentsPiecesHorsLimite(t *testing.T) {
 		}
 	}
 	e2, _ := salonEnv(t)
-	for i := 0; i < limits.RequestsPerMin; i++ {
+	for i := 0; i < limits.RequestsPer48Min; i++ {
 		e2.putPiece("x.y", 0, seg)
 	}
 	w := e2.putPiece("x.y", 0, seg)

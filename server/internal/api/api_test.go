@@ -388,7 +388,7 @@ func TestFullFlow(t *testing.T) {
 	// Mauvais mot de passe : 403 avec essais restants.
 	w = e.do(req{method: "POST", path: "/api/shares/unlock", hdr: access(k),
 		body: mustJSON(map[string]string{"proof": enc.EncodeToString(rnd(32))})})
-	expect(t, w, 403, `{"error":"bad_password","attempts_left":4}`)
+	expect(t, w, 403, `{"error":"bad_password","attempts_left":9}`)
 
 	dl, n := e.unlock(t, c.ID, k)
 	if n != 2 {
@@ -494,10 +494,10 @@ func TestManageRoutes(t *testing.T) {
 		400, badRequest) // K_preuve sans K_accès
 }
 
-// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : le 5ᵉ essai faux
+// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : le 10ᵉ essai faux
 // d'une connexion la bloque pour ce partage (403 attempts, délai dans le corps), mot de passe
 // juste compris ; le partage reste, une autre connexion l'ouvre.
-func TestFifthBadPasswordBlocksConnection(t *testing.T) {
+func TestTenthBadPasswordBlocksConnection(t *testing.T) {
 	e := newEnv(t, false, nil)
 	k := newKeys()
 	c := e.create(t, "", k, 1, 1)
@@ -506,7 +506,7 @@ func TestFifthBadPasswordBlocksConnection(t *testing.T) {
 		return e.do(req{method: "POST", path: "/api/shares/unlock", hdr: access(k), remote: remote,
 			body: mustJSON(map[string]string{"proof": enc.EncodeToString(p)})})
 	}
-	for left := 4; left >= 1; left-- {
+	for left := share.EssaisParConnexion - 1; left >= 1; left-- {
 		expect(t, unlockDe("", rnd(32)), 403, fmt.Sprintf(`{"error":"bad_password","attempts_left":%d}`, left))
 	}
 	blocked := `{"error":"attempts","retry_after_s":86400}`
@@ -771,11 +771,11 @@ func TestTokenLifetimes(t *testing.T) {
 	}
 }
 
-// Limite générale des requêtes (décision du propriétaire du 7 décembre : 600 par minute et
-// par connexion) : 429 avec son propre code, {"error":"rate"}, et Retry-After.
+// Limite générale des requêtes (décision du propriétaire du 7 décembre : 6 000 par minute pour
+// une adresse IPv4) : 429 avec son propre code, {"error":"rate"}, et Retry-After.
 func TestRateLimit(t *testing.T) {
 	e := newEnv(t, false, nil)
-	for i := 0; i < limits.RequestsPerMin; i++ {
+	for i := 0; i < limits.RequestsPer48Min; i++ {
 		expect(t, e.do(req{method: "GET", path: "/api/nope"}), 404, notFound)
 	}
 	w := e.do(req{method: "GET", path: "/api/captcha"})
@@ -794,11 +794,12 @@ func TestRateLimit(t *testing.T) {
 // Un jeton invalide compte dans la limite générale.
 func TestSegmentRateLimit(t *testing.T) {
 	e := newEnv(t, false, nil)
+	e.srv.lim.SetSegmentsPerMin(150)
 	k := newKeys()
 	c := e.create(t, "", k, 1, 1)
 	e.upload(t, c, 1)
 	dl, _ := e.unlock(t, c.ID, k) // 4 requêtes générales (captcha, create, finalize, unlock) ; le PUT est à part
-	for i := 0; i < limits.RequestsPerMin-4; i++ {
+	for i := 0; i < limits.RequestsPer48Min-4; i++ {
 		expect(t, e.do(req{method: "GET", path: "/api/nope"}), 404, notFound)
 	}
 	seg := "/api/shares/segments/0"
@@ -821,7 +822,7 @@ func TestSegmentRateLimit(t *testing.T) {
 	expect(t, e.do(req{method: "PUT", path: seg, hdr: auth(dl), body: rnd(10)}), 429, "")
 
 	e.clk.Add(time.Minute)
-	for i := 0; i < limits.SegmentsPerMin-1; i++ { // 1 de moins : le PUT ci-dessous
+	for i := 0; i < 10*150-1; i++ { // 1 de moins : le PUT ci-dessous
 		passed(e.do(req{method: "GET", path: seg, hdr: auth(dl)}))
 	}
 	// PUT avec un jeton d'envoi valide : même compteur des segments (refusé après finalisation).
@@ -878,9 +879,9 @@ func TestCreateRefusals(t *testing.T) {
 	}
 	expect(t, post(k.createBody(1, 1, alt, shown)), 201, "")
 
-	// Jeton shown_at expiré (plus de 2 min) : refusé.
+	// Jeton shown_at expiré (plus de 10 min) : refusé.
 	alt, shown = e.captchaFor(t, "")
-	e.clk.Add(2 * time.Minute)
+	e.clk.Add(captchaTTL)
 	expect(t, post(k.createBody(1, 1, alt, shown)), 400, badRequest)
 
 	// Formats invalides.
@@ -953,7 +954,7 @@ func TestCreateFrozenFull(t *testing.T) {
 		507, `{"error":"full"}`)
 }
 
-// Spec §29.5 : limits.PendingPer64 (5) envois non finalisés à la fois par connexion ; une fois finalisés,
+// Spec §29.5 : limits.PendingPer48 (15) envois non finalisés à la fois par adresse IPv4 ; une fois finalisés,
 // leurs octets comptent dans le volume gratuit du jour (D42-104 : limits.BytesPer64, plus de
 // nombre de partages), qui refuse ensuite toute création jusqu'à minuit à Paris.
 func TestCreateQuota(t *testing.T) {
@@ -962,7 +963,7 @@ func TestCreateQuota(t *testing.T) {
 	e.create(t, "", ka, 1, 1)
 	b := e.create(t, "", newKeys(), 1, 1)
 	var autres []created
-	for range limits.PendingPer64 - 2 {
+	for range limits.PendingPer48 - 2 {
 		autres = append(autres, e.create(t, "", newKeys(), 1, 1))
 	}
 	alt, shown := e.captchaFor(t, "")
@@ -1272,7 +1273,7 @@ func TestBehindProxy(t *testing.T) {
 	expect(t, e.do(req{method: "GET", path: "/api/captcha", remote: "198.51.100.9:443",
 		hdr: map[string]string{"X-Shh-Client-IP": "198.51.100.4"}}), 500, `{"error":"internal"}`)
 	// Chaque client derrière le proxy a sa propre limite.
-	for i := 0; i < limits.RequestsPerMin; i++ {
+	for i := 0; i < limits.RequestsPer48Min; i++ {
 		e.do(req{method: "GET", path: "/api/nope", remote: "127.0.0.1:5000",
 			hdr: map[string]string{"X-Shh-Client-IP": "198.51.100.5"}})
 	}
