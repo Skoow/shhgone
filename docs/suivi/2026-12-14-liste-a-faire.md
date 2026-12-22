@@ -620,6 +620,19 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
     - étape 2 dessinée le 22 décembre (`ecrans.js`), à valider. Proposé : position reçue en distance et direction, sans
       carte ; « Répondre à l'appel » à gauche, comme Accepter. À trancher : délai du verrou des apps (16 décembre :
       immédiat à 1 h ; 17 décembre : jamais, 30 min, 1 h ou 1 à 59 min) ; où choisir « Message protégé ».
+    - sixième retour (22 décembre), décisions du propriétaire :
+      - logo ruban, écriture du nom, animation et teinte de l'ouverture refusés : « pas professionnel ». Quatre
+        logos proposés (`maquettes/lagon/logos/`), choix attendu ;
+      - réaction soudée au côté de la bulle (remplace « sous la bulle ») ; halos d'appel tous sur le même rythme ;
+      - photo reçue : on peut l'enregistrer, sauf une photo à voir une seule fois ;
+      - l'app dit « tu » ;
+      - verrou : 5 min, 15 min, 30 min, 1 h, ou une durée choisie (1 à 59 min) ; remplace les listes des 16 et
+        17 décembre. « Tout de suite » n'est plus proposé ;
+      - message protégé : appui long sur le bouton d'envoi, puis Face ID ou mot de passe. Troisième coche, verte,
+        quand il a été ouvert ; deux coches de couleur = bulle vue, pas ouverte. Proposé : le minuteur part à
+        l'ouverture. À prévoir dans le format au moment du code : un accusé « ouvert », distinct de « vu » ;
+      - répondeur : appel sans réponse, on enregistre depuis l'écran d'appel ; carte à part dans la discussion et
+        ligne dans Appels. Même chiffrement et même durée de vie qu'un vocal.
     - relevé complet des écarts maquette / décisions fait le 22 décembre : corrigés pour la conversation, les
       demandes, le menu et les vocaux ; reste avec les écrans de l'étape 2 : groupes, options de confidentialité,
       fichiers (« Télécharger ? », visionneuse), appel entrant, réduit et manqué, messages système, brouillons,

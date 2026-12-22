@@ -315,3 +315,24 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .video .touches.verre{background:#10181cb0;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .ctete .encours{position:static;height:50px;border-radius:25px;padding:0 15px;flex:none}
 @media(max-width:350px){.sond,.dansb2{min-width:196px}}
+
+/* réaction : languette soudée au côté de la bulle, vers le centre */
+.b:has(>.reaction){margin-bottom:0}.reaction,.moi .reaction{top:50%;bottom:auto;left:calc(100% - .5px);right:auto;height:46px;min-width:0;margin-top:-23px;padding:0 9px 0 9px;border-radius:0;background:none;box-shadow:none;color:var(--gris);gap:2px;font-weight:600;filter:drop-shadow(0 1px 1px var(--ombre));transform-origin:0 50%}
+.moi .reaction{left:auto;right:calc(100% - .5px);color:#fff;filter:none;transform-origin:100% 50%}
+.reaction svg{position:absolute;inset:0;overflow:visible;fill:var(--carte)}.moi .reaction svg{transform:scaleX(-1);fill:color-mix(in oklab,var(--moi1) 68%,var(--moi2))}.reaction :is(img,b){position:relative}
+.reaction.neuf{animation:pousse .34s var(--rebond)}@keyframes pousse{from{transform:scaleX(0)}}
+/* message protégé : troisième coche verte une fois ouvert */
+.co.trois{width:25px}.co .vert{stroke:#178A46}.moi .co .vert,.nuit .co .vert{stroke:#7BF0A2}
+.scelle{display:flex;align-items:center;gap:9px;min-width:170px;padding-top:2px}.scelle>.ic{width:22px;height:22px;color:var(--action)}.prot.moi .peau>span:not(.mince)::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:7px;vertical-align:-.1em;background:currentColor;-webkit-mask:var(--cadenas) center/contain no-repeat;mask:var(--cadenas) center/contain no-repeat}
+.vision>.droite{left:auto;right:14px}.champl>span{color:var(--gris)}
+.duo .ok span{animation:none;box-shadow:0 0 0 calc(var(--p,0)*11px) #ffffff24}
+:root{--cadenas:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20256%20256%22%3E%3Cpath%20d%3D%22M208%2C80H176V56a48%2C48%2C0%2C0%2C0-96%2C0V80H48A16%2C16%2C0%2C0%2C0%2C32%2C96V208a16%2C16%2C0%2C0%2C0%2C16%2C16H208a16%2C16%2C0%2C0%2C0%2C16-16V96A16%2C16%2C0%2C0%2C0%2C208%2C80ZM96%2C56a32%2C32%2C0%2C0%2C1%2C64%2C0V80H96Z%22/%3E%3C/svg%3E")}
+
+.b:has(>.reaction){isolation:isolate}.b:has(>.reaction):not(.moi){filter:drop-shadow(0 1px 1px var(--ombre))}.b:has(>.reaction):not(.moi) .peau{box-shadow:none}.b .reaction{z-index:-1;filter:none}
+/* répondeur */
+.repond .peau{background:radial-gradient(120% 130% at 18% 30%,var(--nuit1),var(--nuit2));color:#fff;--vif:var(--clair)}.repond .pied>span{color:#ffffffc7;box-shadow:inset 0 0 0 1px #ffffff40}
+.rep{display:grid;grid-template-columns:auto 1fr auto;gap:8px 20px;min-width:244px;padding:10px 4px 4px 10px}.rep .titrer{grid-column:2;grid-row:1;line-height:1.25;align-self:center}.rep .titrer small{display:block;font-size:14px;color:#ffffffc7}.rep .vit{grid-column:3;grid-row:1}
+.voc.rep>[data-a=ecoute]{grid-column:1;grid-row:1;width:46px;height:46px;background:#fff;color:var(--nuit2);box-shadow:0 0 0 5px #ffffff2e,0 0 0 11px #ffffff17}.rep .onde{grid-column:1/-1;margin-top:9px}.rep .onde path{fill:#ffffff59}.rep .lu path{fill:#fff}
+.chrono .rouge{display:inline-block;width:9px;height:9px;border-radius:50%;background:#FF5B76;margin-right:4px}
+@media(max-width:350px){.rep{min-width:212px}}
+.voc.rep .onde path{fill:#fff;opacity:.45}.voc.rep .lu path{opacity:1}.voc.rep .vit{background:#ffffff2e;color:#fff}

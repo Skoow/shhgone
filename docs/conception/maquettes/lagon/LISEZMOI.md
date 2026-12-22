@@ -22,6 +22,9 @@ d'exemple.
   quelques mots, appel entrant, réduit et sans réponse, confidentialité, notifications, verrou avec code de détresse,
   compte, création de compte, nouveau téléphone, brouillons, messages non vus à renvoyer. En bas des Réglages,
   « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
+- **Logo** : le ruban en S, le nom et le fond de l'ouverture sont refusés (22 décembre). `logos/index.html` montre
+  quatre logos sobres sur quatre fonds ; l'ouverture et la création de compte gardent l'ancien en attendant le choix.
+- **Réaction** : languette soudée au côté de la bulle, vers le centre. **Répondeur** : carte sombre, comme l'appel.
 - **Huit thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Funnel Display et Funnel Sans (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).

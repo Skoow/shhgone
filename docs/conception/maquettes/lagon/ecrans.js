@@ -13,7 +13,7 @@ const OPT = {
   groupes: ["users-three", "Ajout aux groupes", ["Mes contacts", "Sur demande", "Automatique"], 0, "Sur demande : tu acceptes chaque groupe avant d'y entrer."],
   photo: ["user-focus", "Photo et nom", ["Mes contacts", "Ceux qui me trouvent"], 0, ""],
   horaires: ["moon", "Ne pas déranger", ["Jamais", "22 h à 7 h", "23 h à 9 h"], 0, "Pendant ces heures, ni appel ni son. Tout t'attend au réveil."],
-  delai: ["clock-countdown", "Redemander après", ["Tout de suite", "5 min", "30 min", "1 h"], 1, "Le temps passé hors de l'app avant de redemander. Jamais pendant un appel."],
+  delai: ["clock-countdown", "Redemander après", ["5 min", "15 min", "30 min", "1 h", "Choisir"], 0, "Le temps passé hors de l'app avant de redemander. Jamais pendant un appel."],
   duree: ["timer", "Effacer par défaut", ["Dès lu", "1 h", "1 jour", "7 jours"], 1, "La durée proposée à tout le groupe. Chacun peut en choisir une autre pour ses messages."],
 };
 const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "Être vu en ligne", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], strict: ["eye-slash", "Mode strict", false], essais: ["trash", "Tout effacer après 3 codes faux", false] };
@@ -64,10 +64,17 @@ const liste = (l, a) => `<div class="choixc">${l.map((k) => `<button class="li" 
 const relit = (x) => { const d = $(".defile", x.el)?.scrollTop, n = x.nom; x.va(n); $(".nappe", x.el).style.animation = "none"; const e = $(".defile", x.el); if (e) e.scrollTop = d; };
 const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) => l[0] === k)) rangees.unshift([k, NOMS[k], 0, "", "18:07", 0]); partis.delete(k); };
 
+const scelle = (par, t) => `<div class="scelle" data-t="${t}" data-par="${par}">${ic("lock-simple!")}<span><b>Message protégé</b></span></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
 const ACT = {
+  delaiok(x) { const o = OPT.delai; o[2][4] = +$("[data-s=minutes]", x.el).value + " min"; o[3] = 4; x.ferme(); relit(x); },
+  enregistre(x) { x.dit("Photo enregistrée"); },
+  protege(x) { x.texte = $(".champ input", x.el).value.trim(); x.feuille(`<h2>Message protégé${PI}</h2><p class="aide" hidden>La personne voit qu'un message est arrivé. Pour le lire, elle doit l'ouvrir. La troisième coche, verte, te dit que c'est fait.</p><button class="ligne" data-a="protface"><span>Ouvrir avec Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Ouvrir avec un mot de passe</span>${ic("password")}</button>`); setTimeout(() => { x.long = false; }, 600); },
+  protface(x) { x.ferme(); $(".champ input", x.el).value = ""; x.bouton(); x.ajoute(`<span>${esc(x.texte)}</span>`, "prot"); },
+  protmot(x) { x.feuille(`<h2>Mot de passe${PI}</h2><p class="aide" hidden>Convenez-en de vive voix ou en appel, jamais dans la discussion. Il ne quitte pas ton téléphone.</p><label class="champl"><input data-s="motprot" type="password" autocomplete="off" aria-label="Mot de passe"></label>${gros("Envoyer", "protface", "", "disabled")}`); },
+  descelle(x, b) { const s = $(".scelle", b.parentNode), m = b.closest(".b"); b.disabled = true; b.innerHTML = ic("user-focus"); setTimeout(() => { s.outerHTML = `<span>${s.dataset.t}</span>`; b.remove(); m.dataset.r = 3600; m.dataset.fin = Date.now() + 36e5; $(".peau", m).insertAdjacentHTML("beforeend", TRAIT); pose(m); }, 700); },
   voir(x, b) { const p = b.parentNode.parentNode.querySelector(".aide"); p.hidden = !p.hidden; },
   opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
-  optv(x, b) { OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); setTimeout(() => { x.ferme(); relit(x); }, 180); },
+  optv(x, b) { if (b.dataset.o === "delai" && b.dataset.i === "4") return x.feuille(`<h2>Redemander après</h2><label class="champl"><input inputmode="numeric" maxlength="2" data-s="minutes" aria-label="Minutes, de 1 à 59" placeholder="1 à 59"><span>min</span></label>${gros("Valider", "delaiok", "", "disabled")}`); OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); setTimeout(() => { x.ferme(); relit(x); }, 180); },
   sw(x, b) {
     const k = b.dataset.o, v = !SW[k][2]; SW[k][2] = v; b.setAttribute("aria-checked", v);
     if (k === "strict") { if (v) avantStrict = { opt: Object.fromEntries(Object.keys(STRICT.opt).map((o) => [o, OPT[o][3]])), sw: Object.fromEntries(Object.keys(STRICT.sw).map((o) => [o, SW[o][2]])) }; const r = v ? STRICT : avantStrict; if (r) { for (const o in r.opt) OPT[o][3] = r.opt[o]; for (const o in r.sw) SW[o][2] = r.sw[o]; } setTimeout(() => relit(x), 260); }
@@ -119,7 +126,14 @@ const ACT = {
   fermevision(x) { const v = $(".vision", x.el), m = x.vu; v.classList.add("part"); setTimeout(() => v.remove(), 220); x.vu = null; if (m) setTimeout(() => x.efface(m), 260); },
   // appels
   reduire(x) { x.reduit = true; x.va("conversation"); },
-  laissevocal(x) { x.va("conversation"); x.micro(); }, rappeler(x) { x.va("appel"); },
+  laissevocal(x) {
+    const t = $(".touches", x.el), p = $(".chrono", x.el), t0 = Date.now(), m = () => { const s = Math.floor((Date.now() - t0) / 1000); p.innerHTML = `<i class="rouge"></i>Répondeur <time>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</time>`; };
+    x.enr = t0; m(); clearInterval(x.sec); x.sec = setInterval(m, 250); t.classList.replace("trois", "duo");
+    t.innerHTML = `<button data-a="jetterep"><span>${ic("trash")}</span>Annuler</button><button class="ok" data-a="envoierep"><span>${ic("paper-plane-right!")}</span>Envoyer</button>`;
+  },
+  jetterep(x) { x.enr = 0; x.va("conversation", { retour: 1 }); },
+  envoierep(x) { const s = Math.max(1, Math.round((Date.now() - x.enr) / 1000)); x.enr = 0; x.va("conversation"); x.ajoute(repondeur(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`, s), "repond"); },
+  rappeler(x) { x.va("appel"); },
   retourne(x, b) { b.closest(".moimeme").classList.toggle("dos"); },
   // verrou
   faceid(x) { CODE = null; SW.essais[2] = false; relit(x); },
@@ -150,6 +164,8 @@ const ACT = {
 const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
 const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe.m", "zoelie", "martin.l", "marie_d", "marius"];
 const SAISIE = {
+  minutes(x, i) { i.value = i.value.replace(/\D/g, ""); $("[data-a=delaiok]", x.el).disabled = !(+i.value >= 1 && +i.value <= 59); },
+  motprot(x, i) { $("[data-a=protface]", x.el).disabled = i.value.length < 4; },
   mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },
   cherche: (x, i) => { const q = i.value.trim().toLowerCase().replace(/^@/, ""), z = $(".resul", x.el); z.innerHTML = q.length < 3 ? "" : ANNU.filter((k) => k.startsWith(q)).slice(0, 5).map((k) => `<button class="li" data-a="ajouter" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${k}</span></span></button>`).join("") || `<p class="vide">Personne à ce nom</p>`; },
   nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },

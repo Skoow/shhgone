@@ -1,0 +1,37 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shhgone, quatre logos</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2);font-weight:600}@font-face{font-family:Instrument;src:url(instrument.woff2);font-weight:400 700}@font-face{font-family:Schibsted;src:url(schibsted.woff2);font-weight:400 900}
+*{box-sizing:border-box;margin:0}body{font:500 16px/1.5 Geist,system-ui,sans-serif;background:#fff;color:#14151a;padding:0 0 60px}
+[data-f]{--f:#0c0d12;--e:#fff;--a:#8f7bff}[data-f=blanc]{--f:#fff;--e:#14151a;--a:#5b3fe0}[data-f=nuit]{--f:#101b3b;--e:#fff;--a:#8fb0ff}[data-f=violet]{--f:#4a34c9;--e:#fff;--a:#cfc6ff}
+header{position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #e4e5ea;padding:14px 20px;display:flex;justify-content:center;gap:10px;align-items:center}
+header button{width:44px;height:44px;border-radius:50%;border:1px solid #d5d7de;background:var(--f);cursor:pointer}header button[aria-pressed=true]{outline:2.5px solid #14151a;outline-offset:3px}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:44px 28px;max-width:1360px;margin:34px auto 0;padding:0 20px}
+section{display:flex;flex-direction:column;align-items:center;gap:20px}h2{font:600 20px/1.2 Geist}
+.tel{width:270px;height:560px;border-radius:44px;border:8px solid #14151a;background:var(--f);color:var(--e);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;cursor:pointer;padding:0;font:inherit;box-shadow:0 0 0 1px #d5d7de}
+.tel svg{width:104px;height:104px}.nom{font-size:33px;line-height:1;letter-spacing:-.025em;display:block}
+.bas{display:flex;align-items:center;gap:20px}.app{width:76px;height:76px;border-radius:23%;background:var(--f);color:var(--e);display:grid;place-items:center;box-shadow:0 0 0 1px #d5d7de}.app svg{width:48px;height:48px}
+.ligne{display:flex;align-items:center;gap:9px;color:#14151a;--a:#5b3fe0;--e:#14151a}.ligne svg{width:30px;height:30px}.ligne .nom{font-size:25px}
+svg{fill:currentColor;display:block}svg .t{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}.ac{color:var(--a)}
+.n1{font-family:Geist;font-weight:600}.n2{font-family:Schibsted;font-weight:700}.n3{font-family:Instrument;font-weight:650}.n4{font-family:Geist;font-weight:600;font-size:46px;letter-spacing:-.035em}.ligne .n4{font-size:29px}
+.n4 svg,.tel .n4 svg{display:inline-block;width:.575em;height:.575em;vertical-align:-.022em;margin:0 .035em}
+.v .nom:not(.n4){animation:nom .42s .5s cubic-bezier(.2,.7,.2,1) backwards}@keyframes nom{from{opacity:0;transform:translateY(8px)}}
+.b{transform-box:fill-box;transform-origin:center}.v .b{animation:voix .72s cubic-bezier(.3,0,.2,1) backwards;animation-delay:calc(var(--i)*50ms)}@keyframes voix{0%{transform:scaleY(.2)}30%{transform:scaleY(var(--h))}62%{transform:scaleY(.55)}}
+.v .s{animation:trace .62s cubic-bezier(.5,0,.2,1) backwards}@keyframes trace{from{stroke-dashoffset:1}}.s{stroke-dasharray:1}.v .pt{animation:pt .3s .5s cubic-bezier(.2,.7,.2,1) backwards}@keyframes pt{from{transform:translateX(17px)}}
+.v .bu{animation:bu .36s cubic-bezier(.2,.7,.2,1) backwards;transform-box:fill-box;transform-origin:0 100%}@keyframes bu{from{transform:scale(.6);opacity:0}}.li{transform-box:fill-box;transform-origin:center}.v .li{animation:li .7s .26s cubic-bezier(.4,0,.2,1) backwards}@keyframes li{from{transform:scaleX(2.25)}}
+.v .n4{animation:nom .3s backwards}.v .o{animation:o .8s .2s cubic-bezier(.4,0,.2,1) backwards}@keyframes o{from{stroke-dasharray:1 0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<body data-f="noir"><header role="group" aria-label="Couleur du fond"><button data-f="noir" aria-label="Noir"></button><button data-f="blanc" aria-label="Blanc"></button><button data-f="nuit" aria-label="Bleu nuit"></button><button data-f="violet" aria-label="Violet"></button></header><main></main>
+<script>
+const barre=(x,h,i,k)=>`<rect class="b" style="--i:${i};--h:${k}" x="${x}" y="${50-h/2}" width="13" height="${h}" rx="6.5"/>`;
+const M={
+ 1:`<svg viewBox="0 0 100 100" aria-hidden="true">${barre(12,70,0,.8)}${barre(33.6,46,1,1.45)}${barre(55.2,25,2,2.3)}<g class="ac">${barre(76.8,13,3,3.200)}</g></svg>`,
+ 2:`<svg viewBox="0 0 100 100" aria-hidden="true"><path class="t s" pathLength="1" stroke-width="15" d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47"/><circle class="pt ac" cx="23.500" cy="78" r="7.500"/></svg>`,
+ 3:`<svg viewBox="0 0 100 100" aria-hidden="true"><path class="bu" d="M27 12h46a17 17 0 0 1 17 17v18a17 17 0 0 1-17 17H15a5 5 0 0 1-5-5V29a17 17 0 0 1 17-17Z"/><rect class="li ac" x="34" y="77" width="32" height="10" rx="5"/></svg>`,
+ 4:`<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="t" stroke-width="19" cx="50" cy="50" r="40" opacity=".22"/><circle class="t o ac" pathLength="1" stroke-width="19" cx="50" cy="50" r="40" stroke-dasharray=".68 1" transform="rotate(-90 50 50)"/></svg>`};
+const T={1:"Le silence",2:"Le S",3:"Le message",4:"Le o"},nom=(n)=>n==4?`<span class="nom n4" role="img" aria-label="shhgone">shhg${M[4]}ne</span>`:`<span class="nom n${n}">Shhgone</span>`;
+document.querySelector("main").innerHTML=[1,2,3,4].map(n=>`<section><h2>${n}. ${T[n]}</h2><button class="tel" aria-label="Rejouer l'ouverture ${n}">${n==4?"":M[n]}${nom(n)}</button><div class="bas"><span class="app">${M[n]}</span><span class="ligne">${n==4?"":M[n]}${nom(n)}</span></div></section>`).join("");
+const joue=(t)=>{t.classList.remove("v");t.offsetWidth;t.classList.add("v")};
+document.querySelectorAll(".tel").forEach(t=>{t.onclick=()=>joue(t);new IntersectionObserver((e,o)=>e[0].isIntersecting&&(joue(t),o.disconnect()),{threshold:.5}).observe(t)});
+const B=document.querySelectorAll("header button"),fond=(f)=>{document.body.dataset.f=f;B.forEach(b=>b.setAttribute("aria-pressed",b.dataset.f===f));};B.forEach(b=>b.onclick=()=>{fond(b.dataset.f);document.querySelectorAll(".tel").forEach(joue)});fond("noir");
+</script></body></html>
