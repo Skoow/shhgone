@@ -80,9 +80,9 @@ const FILS = {
   famille: () => jour("Aujourd'hui") + bulle(1, "Je m'occupe du dessert", "17:40", { r: 3600, de: .6 }) + bulle(0, "J'apporte le pain", "17:44", { n: "max", r: 3600, de: .8 }) + bulle(0, sondage("Dimanche, on fait quoi ?", [["Le lac", 2, 1], ["Un ciné", 1], ["Rien du tout", 0]]), "17:45", { n: "max", r: 3600, de: .8 }) + bulle(0, "On mange à 20 h", "17:48", { n: "papa", r: 3600 }),
   lac: () => jour("Aujourd'hui") + sys("Ce groupe s'effacera chez tout le monde") + bulle(0, "On part vendredi à 18 h ?", "17:20", { n: "lina", r: 86400, de: .9 }) + bulle(1, "Parfait pour moi", "17:24", { r: 86400, de: .9, l: "pouce" }) + bulle(0, "Je prends la tente", "17:31", { n: "noe", r: 86400, de: .95 }),
   club: () => jour("Hier") + bulle(0, scene, "18:40", { c: "photo", r: 604800, de: .9, l: "coeur" }) + bulle(0, "Sortie samedi à 9 h, rendez-vous au ponton", "18:42", { n: "sarah", r: 604800, de: .9 }) + bulle(0, sondage("Covoiturage ?", [["Je conduis", 1], ["Je cherche une place", 2, 1], ["Je viens seul", 0]], 0, "Fin demain à 20:00"), "18:43", { n: "sarah", r: 604800, de: .9 }),
-  max: () => jour("Aujourd'hui") + bulle(0, "Tu as pu l'envoyer ?", "16:12", { r: 3600, de: .1 }) + bulle(0, docu("Devis.pdf", "2,4 Mo", "demande"), "16:14", { r: 300, de: .9 }) + bulle(1, "Le dossier est parti", "16:20", { r: 3600, de: .3, l: "pouce" }),
-  awa: () => jour("Hier") + bulle(0, scelle("mot", "Le coffre : 5520"), "21:04", { c: "prot" }) + bulle(0, scelle("face", VOCAL(4)), "21:10", { c: "prot" }) + bulle(0, `<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div><button class="couvre" data-a="unique" aria-label="Voir la photo"></button>`, "21:15"),
-  noe: () => jour("Hier") + bulle(0, scelle("face", "Le code de l'alarme : 7702"), "20:48", { c: "prot" }) + bulle(0, scelle("mot", scene, 1, "Où s'est-on rencontrés ?"), "20:50", { c: "prot" }) + bulle(1, garde("Le Wi-Fi : lac-bleu-88"), "20:55", { e: "ouvert", c: "prot libre", r: 86400, de: .4 }) + bulle(1, garde("Mon dossier : 40218"), "20:58", { e: "lu", c: "prot" }) + bulle(1, "On se voit demain ?", "21:02", { e: "recu" }), sarah: () => jour("Dimanche") + bulle(0, repondeur("0:18", 5), "18:52", { c: "repond" }) + sys("3 messages non vus ont été effacés", `<button data-a="renvoyer">Renvoyer</button>`) + bulle(1, "Je t'envoie l'adresse", "19:30", { e: "envoye", s: "5 j" }), notes: () => jour("Dimanche") + bulle(1, "Code du garage", "09:12"),
+  max: () => jour("Aujourd'hui") + bulle(0, scelle("mot", "Le code du garage : 5520", 0, "Où s'est-on rencontrés ?"), "15:58", { c: "prot" }) + bulle(0, "Tu as pu l'envoyer ?", "16:12", { r: 3600, de: .1 }) + bulle(0, docu("Devis.pdf", "2,4 Mo", "demande"), "16:14", { r: 300, de: .9 }) + bulle(1, "Le dossier est parti", "16:20", { r: 3600, de: .3, l: "pouce" }),
+  awa: () => jour("Hier") + bulle(0, unique(1) + `<button class="couvre" data-a="unique" data-video="1" aria-label="Voir la vidéo"></button>`, "21:12") + bulle(0, UNIQUE + `<button class="couvre" data-a="unique" aria-label="Voir la photo"></button>`, "21:15") + capture("Awa a fait une capture de ta photo"),
+  noe: () => jour("Hier") + bulle(0, scelle("face", "Le code de l'alarme : 7702"), "20:48", { c: "prot" }) + bulle(1, "On se voit demain ?", "21:02", { e: "recu" }), sarah: () => jour("Dimanche") + bulle(0, repondeur("0:18", 5), "18:52", { c: "repond" }) + sys("3 messages non vus ont été effacés", `<button data-a="renvoyer">Renvoyer</button>`) + bulle(1, "Je t'envoie l'adresse", "19:30", { e: "envoye", s: "5 j" }), notes: () => jour("Dimanche") + bulle(1, "Code du garage", "09:12"),
 };
 const muetEn = (k) => GROUPES[k]?.canal && !GROUPES[k].a.includes("moi");
 const ECRANS = {
@@ -139,7 +139,7 @@ class App {
     this.veille = setInterval(() => $$(".b[data-fin]:not(.efface)", n).forEach((b) => b.dataset.fin < Date.now() && this.efface(b)), 200);
   }
   va(nom, { retour, video, qui } = {}) {
-    this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (this.nom === "conversation") { const t = $(".champ input", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) this.debut = 0; this.qui = qui; } this.joue = null;
+    this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (this.nom === "conversation") { $$(".libre:not(.moi)", this.el).forEach((x) => x.remove()); const t = $(".champ input", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) this.debut = 0; this.qui = qui; } this.joue = null;
     const av0 = this.nom; this.nom = nom; this.el.dataset.ecran = nom; if (av0) this.glisseSoie(); this.ferme(); this.teinte();
     const onglet = ONGLETS.some((o) => o && o[0] === nom);
     const ac = ACTION[nom];
@@ -202,7 +202,7 @@ class App {
       ferme: () => this.ferme(),
       bascule: () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"),
       nuit: () => nuit(!racine.classList.contains("nuit")),
-      ecoute: () => { const x = b.closest(".b"); if (!x.matches(".moi") && !x.dataset.r) { x.dataset.r = 3600; x.dataset.fin = Date.now() + 3600e3; $(".peau", x).insertAdjacentHTML("beforeend", TRAIT); pose(x); } this.ecoute(b); },
+      ecoute: () => { const x = b.closest(".b"); if (!x.matches(".moi,.prot") && !x.dataset.r) { x.dataset.r = 3600; x.dataset.fin = Date.now() + 3600e3; $(".peau", x).insertAdjacentHTML("beforeend", TRAIT); pose(x); } this.ecoute(b); },
       vitesse: () => { b.textContent = { "1×": "1,5×", "1,5×": "2×", "2×": "1×" }[b.textContent]; },
       micro: () => { if (!e.detail) this.micro(); }, envoie: () => { if (this.long) this.long = false; else this.envoie(); }, envoievoc: () => { if (this.long) this.long = false; else { this.stop(); this.ajoute(VOCAL(5)); } }, stop: () => this.stop(),
       touche: () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"),
@@ -217,7 +217,7 @@ class App {
       modifie: () => { const x = this.cible; this.ferme(); this.edite = x; const i = $(".champ input", this.el); i.value = $(".peau", x).firstChild.textContent; this.bouton(); i.focus({ preventScroll: true }); },
       personne: () => { const k = b.dataset.k, n = NOMS[k]; this.feuille(`<div class="fiche">${av(k)}<h2>${n}<small>@${k}</small></h2></div><p class="citem">${demandes.find((d) => d[0] === k)[2]}</p><button class="ligne d" data-k="${k}" data-a="bloque">Bloquer</button><button class="ligne d" data-k="${k}" data-a="bloque">Signaler et bloquer</button>`); },
       bloque: () => { this.avantDem = demandes; demandes = demandes.filter((d) => d[0] !== b.dataset.k); this.compte(); this.ferme(); this.dit(GROUPES[b.dataset.k] ? `Tu ne seras plus invité dans ${NOMS[b.dataset.k]}` : `${NOMS[b.dataset.k]} ne pourra plus t'écrire`); },
-      unique: () => vision(this, `<img src="${paysage}" alt="Photo à vue unique">`, b.closest(".b"), "Effacée en fermant"),
+      unique: () => vision(this, `<img src="${paysage}" alt="${b.dataset.video ? "Vidéo" : "Photo"} à vue unique">${b.dataset.video ? `<div class="film"><i></i></div>` : ""}`, b.closest(".b"), "Effacée en fermant"),
     })[a]?.();
     ACT[a]?.(this, b);
   }
@@ -266,7 +266,7 @@ class App {
     f.insertAdjacentHTML("beforeend", bulle(1, corps, "18:07", { e: "envoye", c }));
     f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); const duree = this.duree(), nb = f.lastElementChild; nb.dataset.neuf = 1; nb.classList.add("part"); const p = $(".pied", nb), x = (e) => { $(".co", p).outerHTML = coche(e); };
     if (this.qui === "notes") return x("lu"); if (this.qui !== "lina") return;
-    setTimeout(() => x("recu"), 900); setTimeout(() => { x("lu"); const part = () => { nb.dataset.r = duree; nb.dataset.fin = Date.now() + duree * 1000; $(".peau", nb).insertAdjacentHTML("beforeend", TRAIT); pose(nb); }; if (prot) setTimeout(() => { x("ouvert"); part(); nb.classList.add("libre"); }, 2200); else part(); }, 2300);
+    setTimeout(() => x("recu"), 900); setTimeout(() => { x("lu"); const part = () => { nb.dataset.r = duree; nb.dataset.fin = Date.now() + duree * 1000; $(".peau", nb).insertAdjacentHTML("beforeend", TRAIT); pose(nb); }; if (prot || $(".unique", nb)) setTimeout(() => { x("ouvert"); nb.classList.add("libre"); setTimeout(() => { if (!nb.isConnected) return; temoin(this, nb); this.efface(nb); }, 3000); }, 2200); else part(); }, 2300);
     const ici = () => this.nom === "conversation" && this.qui === "lina", dire = (h) => { const q = $(".ctete .qui small", this.el); if (ici() && q) q.outerHTML = h; };
     clearTimeout(this.rep); clearTimeout(this.ecrit); this.ecrit = setTimeout(() => SW.ecrit[2] && dire(`<small class="ecrit">écrit<i></i><i></i><i></i></small>`), 3300);
     this.rep = setTimeout(() => { dire(presence("lina")); if (ici()) sonne(this, true); f.insertAdjacentHTML("beforeend", bulle(0, "À tout de suite !", "18:07", { r: 3600 })); const d = f.lastElementChild; d.dataset.neuf = 1; d.classList.add("part"); if (ici()) { pose(d); f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); } }, 5600);
@@ -295,7 +295,7 @@ class App {
     const tic = (t) => {
       const v = parseFloat(($(".vit", b.parentNode)?.textContent || "1").replace(",", ".")); p += (t - av) / 9000 * v; av = t; const tete = p * h0.length, fini = p >= 1 || this.joue !== b;
       lu.style.clipPath = `inset(0 ${fini ? 100 : 100 - p * 100}% 0 0)`; const d = trace(fini ? h0 : h0.map((h, i) => Math.min(1, h * (1 + Math.max(0, 1 - Math.abs(i - tete) / 4) * (voix(t + i * 60) - .2))))); tr.forEach((x) => x.setAttribute("d", d));
-      if (!fini) requestAnimationFrame(tic); else if (this.joue === b) { this.joue = null; b.parentNode.classList.remove("lit"); b.innerHTML = ic("play!"); }
+      if (!fini) requestAnimationFrame(tic); else if (this.joue === b) { this.joue = null; b.parentNode.classList.remove("lit"); b.innerHTML = ic("play!"); if (b.closest(".libre:not(.moi)")) this.efface(b.closest(".b")); }
     }; requestAnimationFrame(tic);
   }
   appel() {

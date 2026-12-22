@@ -672,8 +672,15 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         quelqu'un tient le téléphone ; correction proposée : 5 essais, puis le message s'efface (à décider).
     - dixième retour (22 décembre) :
       - réaction dans la pastille de l'heure : confirmée, sur son propre fond, plus visible de jour comme de nuit ;
-      - message protégé : bulle dorée et cadenas dessiné tant qu'il n'est pas ouvert (des deux côtés), verte et cadenas
-        ouvert ensuite. Après Face ID ou la réponse, la demande disparaît et le contenu s'ouvre dans la même bulle ;
+      - message protégé (onzième retour, 22 décembre ; la bulle dorée est rejetée) : ton violet clair,
+        cadenas à plat de l'app. Le contenu prend la place des mots « Message protégé », dans la même bulle et du même
+        côté ; la bulle glisse vers le bleu. Lu, il s'efface : 30 s pour un texte (« Dès lu ») ou dès qu'on quitte la
+        discussion, un vocal à la fin de l'écoute, une photo ou une vidéo en quittant le plein écran. Chez l'expéditeur :
+        troisième coche verte, puis « Effacé chez … » ;
+      - photo et vidéo à voir une seule fois : plein écran, effacées en le quittant. Captures : bloquées sur Android
+        (`FLAG_SECURE`, aussi pour un message protégé ouvert) ; sur iPhone, Apple ne permet pas de les bloquer
+        officiellement : image voilée pendant un enregistrement d'écran, et « Awa a fait une capture de ta photo » dans la
+        discussion. Limite à dire : un autre téléphone peut toujours filmer l'écran ;
       - la question comme mot de passe : retenue. La liste des discussions dit « Message protégé », jamais le contenu.
       - ajout aux groupes (remplace les trois choix « automatique, sur demande, mes contacts ») : « Qui peut m'ajouter »
         (mes contacts, par défaut : eux seuls peuvent proposer un groupe ; ou tout le monde) et « Me demander avant »

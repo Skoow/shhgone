@@ -74,19 +74,20 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 // Un message protégé porte un seul contenu, de n'importe quelle sorte ; rien n'indique laquelle avant l'ouverture.
 const SCELLES = [];
 const scelle = (par, contenu, photo, q) => `<div class="scelle" data-n="${SCELLES.push({ par, contenu, photo, q }) - 1}">${CADENAS}<b>Message protégé</b></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
-const UNIQUE = `<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div>`;
-// Le cadenas reste avec le message : fermé et doré tant qu'il attend, ouvert et vert ensuite.
-const CADENAS = `<svg class="cad" viewBox="0 0 32 36" aria-hidden="true"><path class="anse" d="M9.500 17V11a6.500 6.500 0 0 1 13 0V17"/><rect class="corps" x="4" y="14.500" width="24" height="19" rx="6.500"/><path class="reflet" d="M8 21.500a3.800 3.800 0 0 1 3.800-3.800h6"/><path class="trou" d="M16 22.300v4"/></svg>`;
+const unique = (video) => `<div class="unique">${ic(video ? "video-camera" : "camera")}<span><b>${video ? "Vidéo" : "Photo"}</b><br>À voir une seule fois</span></div>`, UNIQUE = unique();
+const capture = (t) => `<p class="sys capt">${ic("warning")}<span>${t}</span></p>`;
+// Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
+const CADENAS = `<span class="cad">${ic("lock-simple!")}${ic("lock-simple-open!")}</span>`;
 const garde = (contenu) => `<div class="garde">${CADENAS}<div>${contenu}</div></div>`;
-// Dès la bonne réponse, la demande disparaît et le message s'ouvre dans la même bulle, à partir du cadenas.
-function devoile(s, c) {
-  const p = s.parentNode, m = p.closest(".b"), w = p.offsetWidth, h = p.offsetHeight, pied = $(".pied", p), z0 = $(".cad", s).getBoundingClientRect(), ech = p.getBoundingClientRect().width / w; $$(".dansb,.motc,.quest", p).forEach((z) => z.remove());
-  s.outerHTML = garde(c.contenu); m.classList.add("libre"); if (c.photo) m.classList.add("photo"); m.dataset.r = 3600; m.dataset.fin = Date.now() + 36e5; p.insertAdjacentHTML("beforeend", TRAIT); pose(m); if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
-  const w2 = p.offsetWidth, h2 = p.offsetHeight, t = { duration: 620, easing: "cubic-bezier(.2,.8,.2,1)" }, cad = $(".cad", p), n = cad.nextElementSibling, z = cad.getBoundingClientRect();
-  p.animate([{ width: w + "px", height: h + "px" }, { width: w + "px", height: h + "px", offset: .18 }, { width: w2 + "px", height: h2 + "px" }], t);
-  n.style.whiteSpace = h2 < 70 ? "nowrap" : ""; n.animate([{ opacity: 0, filter: "blur(9px)" }, { opacity: 0, filter: "blur(9px)", offset: .3 }, { opacity: 1, filter: "none" }], t); pied.animate([{ opacity: 0 }, { opacity: 0, offset: .4 }, { opacity: 1 }], t);
-  cad.animate([{ transform: `translate(${(z0.left - z.left) / ech}px,${(z0.top - z.top) / ech}px) scale(${z0.width / z.width})`, transformOrigin: "0 0" }, { transform: "none", transformOrigin: "0 0" }], t); $(".anse", cad).animate([{ transform: "none" }, { transform: "translateY(-5px)", offset: .35 }, { transform: "translateY(-3px) rotate(24deg)" }], t);
-  const v = document.createElement("i"); v.className = "leve"; p.prepend(v); v.animate([{ clipPath: "circle(150% at 28px 26px)" }, { clipPath: "circle(0 at 28px 26px)" }], { duration: 420, easing: "ease-in-out" }).onfinish = () => v.remove();
+// Le message prend la place des mots « Message protégé » : même bulle, même côté. Lu, il s'efface : 30 s, ou dès qu'on quitte la discussion ;
+// un vocal à la fin de l'écoute ; une photo en quittant le plein écran.
+function devoile(x, s, c) {
+  const p = s.parentNode, m = p.closest(".b"), h = p.offsetHeight, w = p.offsetWidth, t = { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" }, calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  m.classList.add("libre"); $$(".dansb,.motc,.quest", p).forEach((z) => z.remove()); p.style.minWidth = p.offsetWidth + "px";
+  if (c.photo) { m.dataset.lu = 1; return setTimeout(() => vision(x, `<img src="${paysage}" alt="Photo protégée">`, m, "Effacée en fermant"), calme ? 0 : 320); }
+  const n = $("b", s); n.outerHTML = `<div class="dedans">${c.contenu.startsWith("<") ? c.contenu : fine(c.contenu)}</div>`;
+  if (!c.contenu.includes("voc")) { m.dataset.r = 30; m.dataset.fin = Date.now() + 3e4; p.insertAdjacentHTML("beforeend", TRAIT); pose(m); } if (calme) return;
+  p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], t); $(".dedans", p).animate([{ opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "none" }], t);
 }
 const regleVie = (g, i) => { g.vie = i; g.fin = i ? Date.now() + VIES[i][1] * 864e5 : 0; };
 // Après « Supprimer pour les deux », la place du message dit où en est l'autre téléphone, puis se referme.
@@ -119,7 +120,7 @@ const ACT = {
   protege(x, quoi) {
     const i = $(".champ input", x.el), u = $("[data-id=unique]", x.el)?.getAttribute("aria-checked") === "true"; x.scelle = quoi === "envoiephoto" ? [u ? UNIQUE : laPhoto(x), u ? "" : "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [esc(i.value.trim()), ""];
     if (quoi === "envoievoc") x.stop();
-    x.feuille(`<h2>Message protégé${PI}</h2><p class="aide" hidden>La personne voit qu'un message est arrivé. Pour le lire, elle doit l'ouvrir. La troisième coche, verte, te dit que c'est fait.</p><button class="ligne" data-a="protface"><span>Ouvrir avec Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Ouvrir avec un mot de passe</span>${ic("password")}</button>`); setTimeout(() => { x.long = false; }, 600);
+    x.feuille(`<h2>Message protégé${PI}</h2><p class="aide" hidden>La personne voit qu'un message est arrivé. Pour le lire, elle doit l'ouvrir. La troisième coche, verte, te dit que c'est fait, puis il s'efface chez vous deux.</p><button class="ligne" data-a="protface"><span>Ouvrir avec Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Ouvrir avec un mot de passe</span>${ic("password")}</button>`); setTimeout(() => { x.long = false; }, 600);
   },
   protface(x) { x.ferme(); const i = $(".champ input", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(garde(x.scelle[0]), "prot " + x.scelle[1]); },
   // La personne doit toujours savoir comment ouvrir : elle voit la question, ou qu'il faut demander le mot de passe.
@@ -130,9 +131,9 @@ const ACT = {
   descelle(x, b) {
     const s = $(".scelle", b.parentNode), c = SCELLES[s.dataset.n];
     if (c.par === "mot") { b.outerHTML = `${c.q ? `<p class="quest">${c.q}</p>` : `<p class="quest voixh">Demande le mot de passe<button data-va="appel" aria-label="Appeler ${NOMS[x.qui]}">${ic("phone!")}</button></p>`}<div class="motc"><input ${c.q ? "" : `type="password"`} autocomplete="off" placeholder="${c.q ? "Ta réponse" : "Mot de passe"}" aria-label="${c.q ? "Ta réponse" : "Mot de passe"}"><button class="rond" data-a="motouvre" aria-label="Ouvrir">${ic("check")}</button></div>`; return $(".motc input", s.parentNode).focus({ preventScroll: true }); }
-    b.disabled = true; b.innerHTML = ic("user-focus"); setTimeout(() => devoile(s, c), 600);
+    b.disabled = true; b.innerHTML = ic("user-focus"); setTimeout(() => devoile(x, s, c), 600);
   },
-  motouvre(x, b) { const f = b.parentNode, i = $("input", f); if (!i.value) return i.focus(); const s = $(".scelle", f.parentNode); devoile(s, SCELLES[s.dataset.n]); },
+  motouvre(x, b) { const f = b.parentNode, i = $("input", f); if (!i.value) return i.focus(); const s = $(".scelle", f.parentNode); devoile(x, s, SCELLES[s.dataset.n]); },
   voir(x, b) { const p = b.parentNode.parentNode.querySelector(".aide"); p.hidden = !p.hidden; },
   opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
   optv(x, b) { if (b.dataset.o === "son") son(OPT.son[2][b.dataset.i]); if (b.dataset.o === "delai" && b.dataset.i === "4") return x.feuille(`<h2>Redemander après</h2><label class="champl"><input inputmode="numeric" maxlength="2" data-s="minutes" aria-label="Minutes, de 1 à 59" placeholder="1 à 59"><span>min</span></label>${gros("Valider", "delaiok", "", "disabled")}`); OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); const g = x.nom === "groupe" && GROUPES[x.qui], i = +b.dataset.i; if (g && b.dataset.o === "ecriture" && !!g.canal !== !!i) { g.canal = i; ligneSys(x, i ? "Seuls les administrateurs écrivent" : "Tout le monde peut écrire"); } if (g && b.dataset.o === "vie" && (g.vie || 0) !== i) { regleVie(g, i); ligneSys(x, i ? `Le groupe s'effacera dans ${VIES[i][0]}` : "Le groupe ne s'efface plus"); } setTimeout(() => { x.ferme(); if (x.nom === "nvgroupe") $(`[data-o=${b.dataset.o}] small`, x.el).textContent = OPT[b.dataset.o][2][i]; else relit(x); }, 180); },
