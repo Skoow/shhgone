@@ -75,6 +75,8 @@ export type Bulle = {
 };
 
 export type Heures = { recu: Map<number, number>; vu: Map<number, number>; ouvert: Map<number, number>; telecharge: Map<number, number> };
+/** Lecteurs attendus, puis [siège, heure] de chaque accusé : reçu, vu, ouvert, téléchargé. */
+export type Accuses = [number[], [number, number][], [number, number][], [number, number][], [number, number][]];
 /** Effacement après lecture, côté expéditeur : le compte à rebours part au plus tard 24 h après l'envoi. */
 export const PLAFOND_LECTURE_MS = 24 * 3600_000;
 const heuresVides = (): Heures => ({ recu: new Map(), vu: new Map(), ouvert: new Map(), telecharge: new Map() });
@@ -612,7 +614,7 @@ export class Conversation {
   }
   /**
    * Après un rechargement (journal relu) : nos messages dont le compte à rebours n'était pas parti
-   * partent de leur heure d'envoi, les « vu » reçus avant n'étant pas gardés (accusés volatils).
+   * partent de leur heure d'envoi : un « vu » parti pendant l'absence est perdu (accusés volatils).
    * Dans le doute, plus tôt, jamais plus tard.
    */
   departsApresRechargement(): void {
@@ -623,6 +625,26 @@ export class Conversation {
   lecture(b: Bulle): { vus: number; attendus: number } {
     const attendus = b.attendus.filter((s) => !this.#partis.has(s));
     return { vus: attendus.filter((s) => b.vus.includes(s)).length, attendus: attendus.length };
+  }
+  /** Accusés d'un de nos messages, gardés avec le journal : au retour, il reste « Reçu » ou « Vu ». */
+  accuses(seq: number): Accuses | null {
+    const b = this.#notre(seq);
+    if (!b) return null;
+    const { recu, vu, ouvert, telecharge } = b.heures;
+    return [[...b.attendus], [...recu], [...vu], [...ouvert], [...telecharge]];
+  }
+  remettreAccuses(seq: number, [attendus, recu, vu, ouvert, telecharge]: Accuses): void {
+    const b = this.#notre(seq);
+    if (!b) return;
+    b.heures = { recu: new Map(recu), vu: new Map(vu), ouvert: new Map(ouvert), telecharge: new Map(telecharge) };
+    b.attendus = [...attendus];
+    b.recus = [...b.heures.recu.keys()];
+    b.vus = [...b.heures.vu.keys()];
+    b.ouverts = [...b.heures.ouvert.keys()];
+    b.telecharges = [...b.heures.telecharge.keys()];
+  }
+  #notre(seq: number): Bulle | undefined {
+    return this.elements.find((e): e is Bulle => e.k === "bulle" && e.moi && e.seq === seq);
   }
   marquerVu(cle: string, ms: number): void {
     if (!this.vuLe.has(cle)) this.vuLe.set(cle, ms);
@@ -648,6 +670,11 @@ export class Conversation {
       if (p.siege === this.moi || this.profils.has(p.siege)) continue;
       this.#profil(seq, p.siege, p.pseudo, p.couleur);
     }
+  }
+
+  /** Premier invité : siège 1, seul avec le créateur ; aucun message d'avant son arrivée ne lui est annoncé. */
+  premierInvite(): boolean {
+    return this.moi === 1 && this.presents.size === 2 && this.presents.has(this.createurSiege);
   }
 
   /** Les messages d'avant ne sont pas lisibles sur cet appareil (arrivée, ou retour sans état gardé) : une ligne, une fois. */

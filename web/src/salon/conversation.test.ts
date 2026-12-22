@@ -96,6 +96,35 @@ describe("conversation", () => {
     expect(c.coche(b)).toBe("vu");
     expect(b.vus).toEqual([2, 1]);
   });
+  it("rechargement : notre message vu reste « Vu », avec ses heures ; un accusé suivant s'y ajoute", () => {
+    const c = conv();
+    c.envoye(1, { sorte: "texte", texte: "moi" }, 2);
+    c.chiffre(1, id(7));
+    c.accepte(1, 12);
+    c.message(13, 1, 3, env(8, { k: "vu", ids: [id(7)] }));
+    c.message(14, 2, 3, env(9, { k: "recu", ids: [id(7)] }));
+    const gardes = c.accuses(12)!;
+    expect(c.accuses(13)).toBeNull();
+    const d = conv();
+    d.message(12, 0, 3, env(7, { k: "texte", x: "moi" }));
+    const b = bulles(d)[0]!;
+    d.remettreAccuses(12, gardes);
+    expect(d.coche(b)).toBe("recu");
+    expect(d.infos(b)!.lecteurs[0]).toMatchObject({ siege: 1, recu: 1000, vu: 1000 });
+    d.message(15, 2, 3, env(10, { k: "vu", ids: [id(7)] }));
+    expect(d.coche(b)).toBe("vu");
+  });
+  it("premier invité : siège 1, seul avec le créateur", () => {
+    const c = (moi: number, sieges: number[]) => {
+      const x = new Conversation(moi, cle, () => 0);
+      x.liste(sieges, 0);
+      return x.premierInvite();
+    };
+    expect(c(1, [0, 1])).toBe(true);
+    expect(c(2, [0, 1, 2])).toBe(false);
+    expect(c(1, [0, 1, 2])).toBe(false);
+    expect(c(0, [0, 1])).toBe(false);
+  });
   it("accusés de pièce (v3 §14.2) : ouvert et téléchargé, de nos pièces, d'un lecteur attendu ; valent « vu »", () => {
     const c = conv(0);
     c.pieceEnvoi(-1, { nom: "a.pdf", mime: "application/pdf", taille: 9, sorte: "fichier", dureeMs: null });

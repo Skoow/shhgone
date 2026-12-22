@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ralentiRestant, sorteDe, typeAffichage, vuIlYa } from "./affichage";
+import { formatDuration } from "../i18n/format";
+import { ralentiRestant, resteRebours, sorteDe, typeAffichage, vuIlYa } from "./affichage";
 
 describe("salon : limite de trames (0x0B)", () => {
   it("secondes restantes arrondies au-dessus, au moins 1 ; rien avant ni après", () => {
@@ -9,6 +10,16 @@ describe("salon : limite de trames (0x0B)", () => {
     expect(ralentiRestant(5_000, 4_999)).toBe(1);
     expect(ralentiRestant(5_000, 0)).toBe(5);
     expect(ralentiRestant(5_000, 100)).toBe(5);
+  });
+});
+
+describe("salon : temps restant avant effacement", () => {
+  it("lu juste après le dernier battement de l'horloge : jamais plus que le délai (« 5 min », pas « 6 min »)", () => {
+    const battement = 1_000_000;
+    const lu = battement + 900;
+    expect(formatDuration(resteRebours(lu + 300_000, battement, 2) / 1000, "fr")).toBe("5\u202fmin");
+    expect(resteRebours(lu + 300_000, lu + 60_000, 2)).toBe(240_000);
+    expect(resteRebours(lu + 30_000, battement, 1)).toBe(30_000);
   });
 });
 

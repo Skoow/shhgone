@@ -58,6 +58,7 @@ describe("état gardé (magasin etats)", () => {
     journal: [
       { seq: 100, siege: 1, epoque: 4, env: new TextEncoder().encode('{"secret":"bonjour avant"}'), vuMs: 1_796_000_000_000 },
       { seq: 101, siege: 2, epoque: 4, env: new TextEncoder().encode('{"secret":"pas encore lu"}'), vuMs: null },
+      { seq: 102, siege: 3, epoque: 4, env: new TextEncoder().encode('{"secret":"le nôtre"}'), vuMs: null, accuses: [[1, 2], [[1, 1000], [2, 1200]], [[1, 1500]], [], []] },
     ],
     carnet: [{ siege: 1, pseudo: "Bruno", couleur: 4, sig: new Uint8Array(64).fill(3) }],
   });

@@ -12,7 +12,7 @@
   import { announce } from "../../ui/announce";
   import { routeTitle } from "../../app/title";
   import { morceaux, type Bulle, type Element } from "../../salon/conversation";
-  import { ralentiRestant } from "../../salon/affichage";
+  import { DELAIS_MS, ralentiRestant, resteRebours } from "../../salon/affichage";
   import { palierAnnonce, rebours } from "../../salon/fermeture";
   import * as S from "../../salon/salon.svelte";
   import Button from "../../ui/Button.svelte";
@@ -857,6 +857,8 @@
   let dernierSon = 0;
   /** Séparateur « Nouveaux messages » (v3 §14 point 6) : avant le premier message non lu. */
   let separateur = $state<string | null>(null);
+  /** Messages comptés par ce séparateur : non lus à l'ouverture, ou arrivés hors de la vue. */
+  let comptes = $state<string[]>([]);
   $effect(() => {
     const n = elements.length;
     untrack(() => {
@@ -867,6 +869,7 @@
         const attente = nonLusDuFil();
         if (attente.length > 0) {
           separateur ??= attente[0]!.cle;
+          comptes = [...new Set([...comptes, ...attente.map((b) => b.cle)])];
           nonLus = attente.length;
         } else if (separateur !== null) finOuverture();
       }
@@ -881,7 +884,11 @@
       else for (const b of nouveaux) announce(t("salon.room.announce", { nom: nom(b.siege), texte: b.texte }));
       const visible = document.visibilityState === "visible";
       if (!ouverture && (!enBas || !visible)) {
-        if (nonLus === 0) separateur = nouveaux[0]!.cle;
+        if (nonLus === 0) {
+          separateur = nouveaux[0]!.cle;
+          comptes = [];
+        }
+        comptes.push(...nouveaux.map((b) => b.cle));
         nonLus += nouveaux.length;
       }
       // Mention de notre pseudonyme : le son passe même en silencieux (décision n° 25).
@@ -906,15 +913,10 @@
   const rangsFil = $derived(rangs(elements, albums, (b) => `${b.moi}:${b.siege}:${nomDe(b)}`, separateur));
   /**
    * Nombre affiché sur le séparateur (« 12 messages non lus », comme une messagerie) : messages
-   * d'autres à partir du premier non lu. Il ne baisse pas pendant la lecture, il dit ce qui
-   * attendait à l'ouverture et ce qui est arrivé depuis.
+   * d'autres qui attendaient (`comptes`). Il ne baisse pas pendant la lecture, et un message lu
+   * dès son arrivée n'y entre pas.
    */
-  const nbSeparateur = $derived.by(() => {
-    if (separateur === null) return 0;
-    const i = elements.findIndex((e) => e.cle === separateur);
-    if (i < 0) return 0;
-    return elements.slice(i).filter((e) => e.k === "bulle" && !e.moi && !e.retire).length;
-  });
+  const nbSeparateur = $derived(elements.filter((e) => e.k === "bulle" && !e.retire && comptes.includes(e.cle)).length);
   function jour(ms: number): string {
     const s = sorteJour(ms, maintenant);
     if (s === "today" || s === "yesterday") return t(`salon.room.jour.${s}`);
@@ -937,12 +939,10 @@
     // Compte local fini, le serveur n'a pas encore effacé (un lecteur attendu n'a pas lu) : on le
     // dit à l'écran, chez tous (CONV-12, spec v3 §5), au lieu de laisser le minuteur disparaître.
     if (ef.finMs <= maintenant) return { court: t("salon.room.attente.lecture"), long: t("salon.room.attente.lecture"), resteMs: 0, part: 0 };
-    const d = formatDuration((ef.finMs - maintenant) / 1000, lang);
-    const resteMs = ef.finMs - maintenant;
-    return { court: d, long: t("salon.room.rebours", { duree: d }), resteMs, part: Math.min(1, resteMs / DELAIS_MS[b.regle as 1 | 2 | 3]) };
+    const resteMs = resteRebours(ef.finMs, maintenant, b.regle as 1 | 2 | 3);
+    const d = formatDuration(resteMs / 1000, lang);
+    return { court: d, long: t("salon.room.rebours", { duree: d }), resteMs, part: resteMs / DELAIS_MS[b.regle as 1 | 2 | 3] };
   }
-  /** Délais d'effacement après lecture (moteur, effacement.rs) : la part restante du fil de temps. */
-  const DELAIS_MS = { 1: 30_000, 2: 300_000, 3: 3_600_000 } as const;
   /** Couleur du fil de temps (choix du propriétaire, 12 décembre) : vert, puis orange, puis rouge. */
   const teinteFil = (part: number) => (part > 0.4 ? "ok" : part > 0.15 ? "bientot" : "fin");
   /**

@@ -1082,7 +1082,7 @@ function surEvenement(x: Session, ev: EvClient): void {
         ev.createur,
       );
       if (garde(x).historique && ev.annonces.some((a) => a.siege !== c.siege)) {
-        conv.historique(garde(x).historique!);
+        if (!conv.premierInvite()) conv.historique(garde(x).historique!);
         garde(x).historique = null;
       }
       for (const a of ev.annonces) if (a.derniereMin > 0) conv.presenceDe(a.siege, { enLigne: false, derniereMin: a.derniereMin });
@@ -1373,13 +1373,14 @@ function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
       continue;
     }
     conv.message(j.seq, j.siege, j.epoque, env);
+    if (j.accuses) conv.remettreAccuses(j.seq, j.accuses);
   }
   // Déjà lus avant de partir : pas « nouveaux », et leur compte à rebours local garde son départ.
   const vus = new Map(g.journal.flatMap((j) => (j.vuMs != null ? [[j.seq, j.vuMs] as const] : [])));
   for (const el of conv.elements) if (el.k === "bulle" && el.seq !== null && vus.has(el.seq)) conv.marquerVu(el.cle, vus.get(el.seq)!);
-  // Nos messages dont le compte à rebours n'était pas parti : les « vu » reçus avant le départ ne
-  // sont pas gardés (accusés volatils). Dans le doute, plus tôt, jamais plus tard : il part de
-  // l'heure d'envoi (rien ne prolonge l'échéance d'avant le rechargement).
+  // Nos messages dont le compte à rebours n'était pas parti : un « vu » envoyé pendant l'absence est
+  // perdu (accusés volatils). Dans le doute, plus tôt, jamais plus tard : il part de l'heure
+  // d'envoi (rien ne prolonge l'échéance d'avant le rechargement).
   conv.departsApresRechargement();
 }
 
@@ -1441,7 +1442,7 @@ function ecrireEtatGarde(x: Session): boolean {
   const e = c.exporterEtat();
   if (!e) return false;
   const vus = vusParSeq(x);
-  const journal = g.journal.map((j) => ({ ...j, vuMs: vus.get(j.seq) ?? j.vuMs ?? null }));
+  const journal = g.journal.map((j) => ({ ...j, vuMs: vus.get(j.seq) ?? j.vuMs ?? null, accuses: x.conv?.accuses(j.seq) ?? null }));
   const contenu: preuve.EtatGarde = { ...e, places: vue.places, journal, carnet: [...g.carnet.values()] };
   const finMs = vue.finMs;
   g.ecriture = g.ecriture
@@ -2150,7 +2151,6 @@ export function imageIllisible(b: Bulle): void {
   pieces.erreurs[b.cle] = "format";
 }
 
-/**
 /** Pièce reçue qui peut exécuter du code (même liste que les partages) : jamais affichée ici, téléchargée après avertissement. */
 export function pieceRisquee(b: Bulle): boolean {
   if (b.moi || !b.piece || !s) return false;
@@ -2161,6 +2161,7 @@ export function pieceRisquee(b: Bulle): boolean {
   }
 }
 
+/**
  * Pièce à afficher (image, vocal, vidéo) : relue du serveur et déchiffrée, adresse blob: d'un
  * type sûr seulement ; rien d'autre n'est jamais montré dans la page (UI §12.4).
  */

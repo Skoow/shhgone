@@ -46,6 +46,7 @@
 // peut relire le salon (messages encore en vie, nouveaux messages) tant que le salon vit.
 import { b64u, unb64u, utf8 } from "../engine/pure";
 import { lireAverti, type Averti } from "./fermeture";
+import type { Accuses } from "./conversation";
 
 export const BASE = "shhdrop-salon";
 const VERSION = 2;
@@ -65,8 +66,9 @@ export type RecEtat = { cle: CryptoKey; iv: Uint8Array; paquet: Uint8Array; purg
  * Message gardé : `vuMs` = instant où cet appareil l'a vraiment affiché (null : pas encore lu). Au
  * retour, un message non lu ouvre le fil (« Nouveaux messages ») et son compte à rebours local ne
  * part qu'à son affichage (décision du propriétaire du 6 décembre, campagne d'essais, n° 5).
+ * `accuses` : ceux de nos messages, qui restent « Vu » après un rechargement.
  */
-export type EntreeJournal = { seq: number; siege: number; epoque: number; env: Uint8Array; vuMs?: number | null };
+export type EntreeJournal = { seq: number; siege: number; epoque: number; env: Uint8Array; vuMs?: number | null; accuses?: Accuses | null };
 /** Profil signé d'un autre siège (message `carnet`), relayé aux arrivants. */
 export type ProfilGarde = { siege: number; pseudo: string; couleur: number; sig: Uint8Array };
 /** État du salon gardé sur l'appareil. `etat` est SECRET (état MLS) : à mettre à zéro après usage. */
@@ -327,7 +329,7 @@ export async function chiffrerEtat(index: Uint8Array, e: EtatGarde, finMs: numbe
       depart: e.depart,
       dernierR: e.dernierR,
       places: e.places,
-      journal: e.journal.map((j) => [j.seq, j.siege, j.epoque, b64(j.env), j.vuMs ?? null]),
+      journal: e.journal.map((j) => [j.seq, j.siege, j.epoque, b64(j.env), j.vuMs ?? null, j.accuses ?? null]),
       carnet: e.carnet.map((p) => [p.siege, p.pseudo, p.couleur, b64(p.sig)]),
     }),
   );
@@ -373,6 +375,15 @@ export async function dechiffrerEtat(index: Uint8Array, rec: RecEtat): Promise<E
   return o ? lireContenuEtat(o) : null;
 }
 
+function sontAccuses(x: unknown): x is Accuses {
+  if (!Array.isArray(x) || x.length !== 5) return false;
+  const [attendus, ...heures] = x as unknown[];
+  return (
+    Array.isArray(attendus) && attendus.every((s) => entier(s, 255)) &&
+    heures.every((h) => Array.isArray(h) && h.every((p) => Array.isArray(p) && p.length === 2 && entier(p[0], 255) && entier(p[1])))
+  );
+}
+
 function lireContenuEtat(o: Record<string, unknown>): EtatGarde | null {
   try {
     if (o.v !== 1 || typeof o.etat !== "string" || typeof o.jeton !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(o.jeton) || !entier(o.siege, 255) || typeof o.nonce !== "string") return null;
@@ -382,10 +393,12 @@ function lireContenuEtat(o: Record<string, unknown>): EtatGarde | null {
     const journal: EntreeJournal[] = [];
     for (const j of o.journal as unknown[]) {
       if (!Array.isArray(j) || !entier(j[0]) || !entier(j[1], 255) || !entier(j[2]) || typeof j[3] !== "string") return null;
-      // 5e case : instant de lecture (absente dans un état écrit avant elle : non lu).
+      // 5e et 6e cases : instant de lecture, accusés (absentes dans un état écrit avant elles).
       const vuMs = j[4] ?? null;
       if (vuMs !== null && !entier(vuMs)) return null;
-      journal.push({ seq: j[0], siege: j[1], epoque: j[2], env: unb64u(j[3]), vuMs });
+      const accuses = j[5] ?? null;
+      if (accuses !== null && !sontAccuses(accuses)) return null;
+      journal.push({ seq: j[0], siege: j[1], epoque: j[2], env: unb64u(j[3]), vuMs, ...(accuses && { accuses }) });
     }
     const carnet: ProfilGarde[] = [];
     for (const p of o.carnet as unknown[]) {

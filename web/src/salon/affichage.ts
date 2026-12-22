@@ -35,6 +35,13 @@ export function ralentiRestant(jusquaMs: number | null, maintenantMs: number): n
   return Math.max(1, Math.ceil((jusquaMs - maintenantMs) / 1000));
 }
 
+/** Délais d'effacement après lecture, par règle (moteur, effacement.rs). */
+export const DELAIS_MS = { 1: 30_000, 2: 300_000, 3: 3_600_000 } as const;
+/** Temps restant affiché : l'horloge de l'écran, en retard de quelques secondes, ne dépasse jamais le délai de la règle. */
+export function resteRebours(finMs: number, maintenantMs: number, regle: keyof typeof DELAIS_MS): number {
+  return Math.min(finMs - maintenantMs, DELAIS_MS[regle]);
+}
+
 /** Type sûr du Blob affiché, ou null : rien n'est montré (seulement « Enregistrer »). */
 export function typeAffichage(sorte: PieceInfo["sorte"], mime: string): string | null {
   const m = mime.split(";")[0]!.trim().toLowerCase();
