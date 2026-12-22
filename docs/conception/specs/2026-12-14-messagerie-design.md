@@ -380,7 +380,7 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
   Majuscules : un seul compte pour « Eric33 » et « eric33 », la recherche ignore la casse, l'affichage garde les
   majuscules choisies.
 - **Qui peut m'envoyer une demande** : tout le monde (défaut) / personne (QR et liens que je donne seulement).
-- **Qui peut m'ajouter à un groupe** : mes contacts (défaut) / personne sans mon accord.
+- **Qui peut m'ajouter à un groupe** : mes contacts (défaut ; eux seuls peuvent proposer) / tout le monde. **Me demander avant** : oui (défaut) / non, l'ajout par un contact est alors automatique ; quelqu'un d'autre demande toujours (22 décembre).
 - **Appels** : de mes contacts seulement (toujours) ; appels manqués d'un non-contact jamais affichés.
 - **« écrit… »** : activé par défaut, désactivable (réciproque : qui le coupe ne voit plus celui des autres).
   **Accusés de lecture** : toujours activés, sans réglage (décision du propriétaire du 19 décembre, D42-117 : ils

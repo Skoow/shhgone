@@ -662,7 +662,7 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         plus tard, avec le détecteur du système) ; sondage avec fin et résultats cachés ; « @Tous » réservé aux administrateurs.
     - neuvième retour (22 décembre) :
       - réactions : elles gâchaient les images et les bulles. Elles entrent dans la pastille de l'heure ; la bulle et
-        l'image ne changent plus. L'arrondi du côté est retiré. À confirmer par le propriétaire ;
+        l'image ne changent plus. L'arrondi du côté est retiré. Confirmé par le propriétaire ;
       - « Sans son » sort de l'appui long : une barre « Envoyer sans son » apparaît seulement tard le soir (22 h à 7 h),
         l'heure est celle du téléphone, l'envoi normal reste possible ;
       - mot de passe d'un message protégé : la personne sait toujours comment l'ouvrir. « Une question » : elle la voit et
@@ -670,6 +670,17 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         l'expéditeur a « Appeler ». Au moment du code : la question voyage dans le message chiffré ; réponse sans
         majuscules, accents ni espaces de trop ; clé dérivée par Argon2id. Risque moyen : une réponse facile se devine si
         quelqu'un tient le téléphone ; correction proposée : 5 essais, puis le message s'efface (à décider).
+    - dixième retour (22 décembre) :
+      - réaction dans la pastille de l'heure : confirmée, sur son propre fond, plus visible de jour comme de nuit ;
+      - message protégé : bulle dorée et cadenas dessiné tant qu'il n'est pas ouvert (des deux côtés), verte et cadenas
+        ouvert ensuite. Après Face ID ou la réponse, la demande disparaît et le contenu s'ouvre dans la même bulle ;
+      - la question comme mot de passe : retenue. La liste des discussions dit « Message protégé », jamais le contenu.
+      - ajout aux groupes (remplace les trois choix « automatique, sur demande, mes contacts ») : « Qui peut m'ajouter »
+        (mes contacts, par défaut : eux seuls peuvent proposer un groupe ; ou tout le monde) et « Me demander avant »
+        (activé par défaut ; coupé, l'ajout par un contact est automatique ; quelqu'un d'autre demande toujours). La
+        proposition arrive dans « Demandes » ;
+      - réglages rangés par sections titrées, dans tous les écrans ; « En ligne » et « écrit… » sous « Donnant donnant »,
+        avec la règle écrite dessous : si tu le caches, tu ne le vois plus chez les autres non plus.
     - étude des concurrents (22 décembre) : `docs/recherche/Concurrents, ce qui nous manque.md`. Sources lues en
       extraits de recherche seulement. Contradictions relevées dans nos décisions, à trancher :
       - ordinateur « par le site seulement », alors que s'y connecter ferme la session du téléphone et efface ses

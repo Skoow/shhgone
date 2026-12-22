@@ -2,6 +2,7 @@
 const esc = (t) => { const s = document.createElement("span"); s.textContent = t; return s.innerHTML; };
 const page = (t, h, dest = "reglages") => `<div class="ecran"><div class="tete"><button class="rond" data-va="${dest}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>${t}</h1></div><div class="nappe"><div class="defile bas">${h}</div></div></div>`;
 const gr = (...l) => `<div class="gr">${l.join("")}</div>`;
+const section = (t, ...l) => `<h3 class="titreg">${t}</h3>${gr(...l)}`;
 const rg = (i, t, v, a, d = "") => `<button class="${d}" ${a.startsWith("@") ? `data-va="${a.slice(1)}"` : `data-a="${a}"`}>${ic(i)}<span>${t}</span>${v ? `<small>${v}</small>` : ""}${ic("caret-right")}</button>`;
 const PI = `<button class="info" data-a="voir" aria-label="En savoir plus">i</button>`;
 const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" ${p}>${t}</button>`;
@@ -10,7 +11,7 @@ const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" 
 const OPT = {
   trouver: ["magnifying-glass", "Me trouver", ["Par nom de compte", "Nom et code", "Introuvable"], 0, "Nom et code : la personne tape aussi un code à 4 chiffres que tu lui donnes. Introuvable : par ton QR code ou ton lien seulement."],
   demander: ["user-plus", "Demandes", ["Tout le monde", "QR et lien seulement"], 0, ""],
-  groupes: ["users-three", "Ajout aux groupes", ["Mes contacts", "Sur demande", "Automatique"], 0, "Sur demande : tu acceptes chaque groupe avant d'y entrer."],
+  groupes: ["users-three", "Qui peut m'ajouter", ["Mes contacts", "Tout le monde"], 0, "Mes contacts : personne d'autre ne peut te proposer un groupe. Tout le monde : pour quelqu'un qui n'est pas dans tes contacts, l'app te demande toujours."],
   photo: ["user-focus", "Photo et nom", ["Mes contacts", "Ceux qui me trouvent"], 0, ""],
   horaires: ["moon", "Ne pas déranger", ["Jamais", "22 h à 7 h", "23 h à 9 h"], 0, "Pendant ces heures, ni appel ni son. Tout t'attend au réveil."],
   delai: ["clock-countdown", "Redemander après", ["5 min", "15 min", "30 min", "1 h", "Choisir"], 0, "Le temps passé hors de l'app avant de redemander. Jamais pendant un appel."],
@@ -20,10 +21,10 @@ Object.assign(OPT, {
   ecriture: ["megaphone-simple", "Qui peut écrire", ["Tout le monde", "Administrateurs"], 0, "Administrateurs : comme un canal. Les autres lisent, réagissent et votent."],
   vie: ["hourglass-medium", "Durée du groupe", VIES.map((v) => v[0]), 0, "À la fin, le groupe et tout ce qu'il contient s'effacent chez tout le monde. L'anneau autour de son image montre le temps qui reste."],
 });
-const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "Être vu en ligne", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], strict: ["eye-slash", "Mode strict", false], essais: ["trash", "Tout effacer après 3 codes faux", false] };
+const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], accord: ["check", "Me demander avant", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], strict: ["eye-slash", "Mode strict", false], essais: ["trash", "Tout effacer après 3 codes faux", false] };
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
 const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
-const STRICT = { opt: { trouver: 2, demander: 1, groupes: 1, photo: 0 }, sw: { ecrit: false, enligne: false, apercu: false, ip: true, nomnotif: false } };
+const STRICT = { opt: { trouver: 2, demander: 1, groupes: 0, photo: 0 }, sw: { accord: true, ecrit: false, enligne: false, apercu: false, ip: true, nomnotif: false } };
 let avantStrict = null, CODE = null, videTout = false;
 
 Object.assign(NOMS, { "zoe.m": "Zoé", zoelie: "Zoélie", "martin.l": "Martin", marie_d: "Marie", marius: "Marius", maman: "Maman" });
@@ -41,16 +42,16 @@ const compteS = (s) => { const b = $$("button", s), v = b.map((x) => +x.dataset.
 // --- écrans
 Object.assign(ECRANS, {
   reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`)}
-    ${gr(rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"))}
-    ${gr(`<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
-    ${gr(rg("user-circle-plus", "Compte", "", "@compte"))}
+    ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"))}
+    ${section("Apparence", `<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
+    ${section("Compte", rg("user-circle-plus", "Nom, clé, suppression", "", "@compte"))}
     <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("password", "Ouvrir avec le code", "", "essaicode"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}</div></div></div>`,
-  confid: () => page("Confidentialité", gr(rSw("strict")) + gr(rOpt("trouver"), rOpt("demander"), rOpt("groupes"), rOpt("photo")) + gr(rSw("enligne"), rSw("ecrit"), rSw("apercu")) + gr(rSw("ip"))),
-  notifs: () => page("Notifications", gr(rSw("nomnotif"), rOpt("horaires"))),
-  verrou: () => page("Verrou de l'app", `<div class="gr" role="radiogroup" aria-label="Ouvrir avec">${[["user-focus", "Face ID", !CODE, "faceid"], ["password", "Code à 4 chiffres", !!CODE, "codechoix"]].map(([i, t, c, a]) => `<button role="radio" aria-checked="${c}" data-a="${a}">${ic(i)}<span>${t}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>${gr(rOpt("delai"))}${CODE ? gr(rg("warning", "Code de détresse", "Changer", "detresse"), rSw("essais")) : ""}`),
-  compte: () => page("Compte", gr(rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom"), rg("key", "Clé de récupération", "", "cle")) + gr(rg("trash", "Supprimer mon compte", "", "supprcompte", "d"))),
+  confid: () => page("Confidentialité", gr(rSw("strict")) + section("Me contacter", rOpt("trouver"), rOpt("demander")) + section("Groupes", rOpt("groupes"), rSw("accord")) + section("Donnant donnant", rSw("enligne"), rSw("ecrit")) + `<p class="sousgr">Si tu le caches, tu ne le vois plus chez les autres non plus.</p>` + section("Mon profil", rOpt("photo")) + section("Liens et appels", rSw("apercu"), rSw("ip"))),
+  notifs: () => page("Notifications", section("Ce qui s'affiche", rSw("nomnotif")) + section("Silence", rOpt("horaires"))),
+  verrou: () => page("Verrou de l'app", `<h3 class="titreg">Ouvrir avec</h3><div class="gr" role="radiogroup" aria-label="Ouvrir avec">${[["user-focus", "Face ID", !CODE, "faceid"], ["password", "Code à 4 chiffres", !!CODE, "codechoix"]].map(([i, t, c, a]) => `<button role="radio" aria-checked="${c}" data-a="${a}">${ic(i)}<span>${t}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>${section("Quand redemander", rOpt("delai"))}${CODE ? section("En cas de danger", rg("warning", "Code de détresse", "Changer", "detresse"), rSw("essais")) : ""}`),
+  compte: () => page("Compte", section("Me trouver", rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom")) + section("Si je perds mon téléphone", rg("key", "Clé de récupération", "", "cle")) + section("Partir", rg("trash", "Supprimer mon compte", "", "supprcompte", "d"))),
   groupe: (x) => { const g = GROUPES[x.qui], adm = g.a.includes("moi"); OPT.ecriture[3] = +!!g.canal; OPT.vie[3] = g.vie || 0; return page("Groupe", `<div class="carte">${av(x.qui)}<label>${adm ? `<input data-s="nomgroupe" value="${esc(NOMS[x.qui])}" aria-label="Nom du groupe" maxlength="40">${ic("pencil-simple")}` : `<b>${esc(NOMS[x.qui])}</b>`}</label>${g.fin ? `<p>S'efface dans ${reste(g)}</p>` : ""}</div>
-    ${adm ? gr(rOpt("ecriture"), rOpt("vie"), rOpt("duree")) + gr( rg("user-plus", "Ajouter des membres", "", "ajoutm"), rg("link", "Lien d'invitation", "", "liengroupe")) : ""}
+    ${adm ? section("Règles du groupe", rOpt("ecriture"), rOpt("vie"), rOpt("duree")) + section("Inviter",  rg("user-plus", "Ajouter des membres", "", "ajoutm"), rg("link", "Lien d'invitation", "", "liengroupe")) : ""}
     ${adm && g.d.length ? `<h3 class="titreg">Demandes d'entrée<button data-a="toutaccepter">Tout accepter</button></h3><div class="gr">${g.d.map(([k, note]) => `<div class="dem" data-k="${k}"><button class="p" data-a="demgroupe" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}<small>@${compte(k)}</small></b>${note ? `<span><span>${note}</span></span>` : ""}</span></button><button class="rond oui" data-a="entre" aria-label="Accepter ${NOMS[k]}">${ic("check")}</button><button class="rond non" data-a="entrepas" aria-label="Refuser ${NOMS[k]}">${ic("x")}</button></div>`).join("")}</div>` : ""}
     <h3 class="titreg">${g.m.length} membres</h3><div class="gr">${g.m.map((k) => `<button data-a="membre" data-k="${k}" ${k === "moi" ? "disabled" : ""}>${av(k)}<span>${k === "moi" ? "Toi" : NOMS[k]}</span>${g.a.includes(k) ? "<small>Administrateur</small>" : ""}</button>`).join("")}</div>`, "conversation"); },
   nvgroupe: () => page("Nouveau groupe", `<div class="champl"><input data-s="nvnom" placeholder="Nom du groupe" aria-label="Nom du groupe" maxlength="40"></div>${gr(rOpt("ecriture"), rOpt("vie"))}<div class="gr" role="group" aria-label="Membres">${CONTACTS.filter((k) => !partis.has(k)).map((k) => `<button role="checkbox" aria-checked="false" data-a="coche1" data-k="${k}">${av(k)}<span>${NOMS[k]}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div><div class="basfixe">${gros("Créer le groupe", "creegroupe", "", "disabled")}</div>`, "discussions"),
@@ -70,18 +71,20 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 
 // Un message protégé porte un seul contenu, de n'importe quelle sorte ; rien n'indique laquelle avant l'ouverture.
 const SCELLES = [];
-const scelle = (par, contenu, photo, q) => `<div class="scelle" data-n="${SCELLES.push({ par, contenu, photo, q }) - 1}">${ic("lock-simple!")}<span><b>Message protégé</b></span></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
+const scelle = (par, contenu, photo, q) => `<div class="scelle" data-n="${SCELLES.push({ par, contenu, photo, q }) - 1}">${CADENAS}<b>Message protégé</b></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
 const UNIQUE = `<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div>`;
-// L'ouverture se passe dans la bulle : le cadenas s'ouvre, la nouvelle couleur part de lui, la bulle prend la taille du contenu.
+// Le cadenas reste avec le message : fermé et doré tant qu'il attend, ouvert et vert ensuite.
+const CADENAS = `<svg class="cad" viewBox="0 0 32 36" aria-hidden="true"><path class="anse" d="M9.500 17V11a6.500 6.500 0 0 1 13 0V17"/><rect class="corps" x="4" y="14.500" width="24" height="19" rx="6.500"/><path class="reflet" d="M8 21.500a3.800 3.800 0 0 1 3.800-3.800h6"/><path class="trou" d="M16 22.300v4"/></svg>`;
+const garde = (contenu) => `<div class="garde">${CADENAS}<div>${contenu}</div></div>`;
+// Dès la bonne réponse, la demande disparaît et le message s'ouvre dans la même bulle, à partir du cadenas.
 function devoile(s, c) {
-  const p = s.parentNode, m = p.closest(".b"), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; s.classList.add("ok"); $(".ic", s).outerHTML = ic("lock-simple-open!");
-  setTimeout(() => {
-    const w = p.offsetWidth, h = p.offsetHeight, pied = $(".pied", p); $$(".dansb,.motc,.quest", p).forEach((z) => z.remove()); s.outerHTML = c.contenu.startsWith("<") ? c.contenu : `<span class="txt">${c.contenu}</span>`; const n = p.firstElementChild;
-    m.classList.add("libre"); if (c.photo) m.classList.add("photo"); m.dataset.r = 3600; m.dataset.fin = Date.now() + 36e5; p.insertAdjacentHTML("beforeend", TRAIT); pose(m); if (calme) return;
-    const w2 = p.offsetWidth, h2 = p.offsetHeight, t = { duration: 460, easing: "cubic-bezier(.2,.8,.2,1)" }; p.animate([{ width: w + "px", height: h + "px" }, { width: w2 + "px", height: h2 + "px" }], t);
-    n.style.whiteSpace = h2 < 70 ? "nowrap" : ""; n.animate([{ opacity: 0, filter: "blur(9px)" }, { opacity: 0, filter: "blur(9px)", offset: .25 }, { opacity: 1, filter: "none" }], t); pied.animate([{ opacity: 0 }, { opacity: 1 }], t);
-    p.animate([{ backgroundSize: "0% 0%" }, { backgroundSize: "100% 100%" }], t); const v = document.createElement("i"); v.className = "leve"; p.prepend(v); v.animate([{ clipPath: "circle(0 at 25px 21px)", background: "var(--la)", opacity: .55 }, { clipPath: "circle(150% at 25px 21px)", background: "var(--ouvert)", opacity: 0 }], { ...t, duration: 560 }).onfinish = () => v.remove();
-  }, calme ? 0 : 260);
+  const p = s.parentNode, m = p.closest(".b"), w = p.offsetWidth, h = p.offsetHeight, pied = $(".pied", p), z0 = $(".cad", s).getBoundingClientRect(), ech = p.getBoundingClientRect().width / w; $$(".dansb,.motc,.quest", p).forEach((z) => z.remove());
+  s.outerHTML = garde(c.contenu); m.classList.add("libre"); if (c.photo) m.classList.add("photo"); m.dataset.r = 3600; m.dataset.fin = Date.now() + 36e5; p.insertAdjacentHTML("beforeend", TRAIT); pose(m); if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  const w2 = p.offsetWidth, h2 = p.offsetHeight, t = { duration: 620, easing: "cubic-bezier(.2,.8,.2,1)" }, cad = $(".cad", p), n = cad.nextElementSibling, z = cad.getBoundingClientRect();
+  p.animate([{ width: w + "px", height: h + "px" }, { width: w + "px", height: h + "px", offset: .18 }, { width: w2 + "px", height: h2 + "px" }], t);
+  n.style.whiteSpace = h2 < 70 ? "nowrap" : ""; n.animate([{ opacity: 0, filter: "blur(9px)" }, { opacity: 0, filter: "blur(9px)", offset: .3 }, { opacity: 1, filter: "none" }], t); pied.animate([{ opacity: 0 }, { opacity: 0, offset: .4 }, { opacity: 1 }], t);
+  cad.animate([{ transform: `translate(${(z0.left - z.left) / ech}px,${(z0.top - z.top) / ech}px) scale(${z0.width / z.width})`, transformOrigin: "0 0" }, { transform: "none", transformOrigin: "0 0" }], t); $(".anse", cad).animate([{ transform: "none" }, { transform: "translateY(-5px)", offset: .35 }, { transform: "translateY(-3px) rotate(24deg)" }], t);
+  const v = document.createElement("i"); v.className = "leve"; p.prepend(v); v.animate([{ clipPath: "circle(150% at 28px 26px)" }, { clipPath: "circle(0 at 28px 26px)" }], { duration: 420, easing: "ease-in-out" }).onfinish = () => v.remove();
 }
 const regleVie = (g, i) => { g.vie = i; g.fin = i ? Date.now() + VIES[i][1] * 864e5 : 0; };
 // Après « Supprimer pour les deux », la place du message dit où en est l'autre téléphone, puis se referme.
@@ -112,11 +115,11 @@ const ACT = {
   delaiok(x) { const o = OPT.delai; o[2][4] = +$("[data-s=minutes]", x.el).value + " min"; o[3] = 4; x.ferme(); relit(x); },
   enregistre(x) { x.dit("Photo enregistrée"); },
   protege(x, quoi) {
-    const i = $(".champ input", x.el), u = $("[data-id=unique]", x.el)?.getAttribute("aria-checked") === "true"; x.scelle = quoi === "envoiephoto" ? [u ? UNIQUE : laPhoto(x), u ? "" : "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [`<span class="txt">${esc(i.value.trim())}</span>`, ""];
+    const i = $(".champ input", x.el), u = $("[data-id=unique]", x.el)?.getAttribute("aria-checked") === "true"; x.scelle = quoi === "envoiephoto" ? [u ? UNIQUE : laPhoto(x), u ? "" : "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [esc(i.value.trim()), ""];
     if (quoi === "envoievoc") x.stop();
     x.feuille(`<h2>Message protégé${PI}</h2><p class="aide" hidden>La personne voit qu'un message est arrivé. Pour le lire, elle doit l'ouvrir. La troisième coche, verte, te dit que c'est fait.</p><button class="ligne" data-a="protface"><span>Ouvrir avec Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Ouvrir avec un mot de passe</span>${ic("password")}</button>`); setTimeout(() => { x.long = false; }, 600);
   },
-  protface(x) { x.ferme(); const i = $(".champ input", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(x.scelle[0], "prot " + x.scelle[1]); },
+  protface(x) { x.ferme(); const i = $(".champ input", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(garde(x.scelle[0]), "prot " + x.scelle[1]); },
   // La personne doit toujours savoir comment ouvrir : elle voit la question, ou qu'il faut demander le mot de passe.
   protmot(x) { x.feuille(`<h2>Mot de passe${PI}</h2><p class="aide" hidden>Question : ${NOMS[x.qui]} la voit, et sa réponse ouvre le message. Choisis-en une que personne d'autre ne connaît. De vive voix : tu donnes le mot de passe en appel ou en face, jamais dans la discussion.</p>${seg(["Une question", "De vive voix"], 0, "commentmot").replace('class="seg"', 'class="seg deuxs"')}<label class="champl"><input data-s="motprot" data-id="question" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label><label class="champl"><input data-s="motprot" data-id="reponse" maxlength="60" autocomplete="off" placeholder="Sa réponse" aria-label="Sa réponse"></label>${gros("Envoyer", "motenvoie", "", "disabled")}`); },
   commentmot(x, b) { ACT.segm(x, b); const q = $("[data-id=question]", x.el), r = $("[data-id=reponse]", x.el), voix = b.dataset.i === "1"; q.parentNode.hidden = voix; r.placeholder = voix ? "Mot de passe" : "Sa réponse"; r.setAttribute("aria-label", r.placeholder); SAISIE.motprot(x); },
@@ -135,8 +138,10 @@ const ACT = {
     const k = b.dataset.o, v = !SW[k][2]; SW[k][2] = v; b.setAttribute("aria-checked", v);
     if (k === "strict") { if (v) avantStrict = { opt: Object.fromEntries(Object.keys(STRICT.opt).map((o) => [o, OPT[o][3]])), sw: Object.fromEntries(Object.keys(STRICT.sw).map((o) => [o, SW[o][2]])) }; const r = v ? STRICT : avantStrict; if (r) { for (const o in r.opt) OPT[o][3] = r.opt[o]; for (const o in r.sw) SW[o][2] = r.sw[o]; } setTimeout(() => relit(x), 260); }
     else if (k in STRICT.sw && SW.strict[2]) { SW.strict[2] = false; $("[data-o=strict]", x.el)?.setAttribute("aria-checked", false); }
-    enLigne = SW.enligne[2]; if ((k === "enligne" || k === "ecrit") && !v) x.dit(k === "ecrit" ? "Tu ne vois plus non plus quand les autres écrivent" : "Tu ne vois plus non plus quand les autres sont en ligne");
+    enLigne = SW.enligne[2];
   },
+  // groupes proposés par un contact
+  voirgroupe(x, b) { const g = GROUPES[b.dataset.k]; x.feuille(`<div class="fiche">${av(b.dataset.k)}<h2>${NOMS[b.dataset.k]}</h2></div><p class="citem">${g.m.map((k) => NOMS[k]).join(", ")}</p><button class="ligne d" data-a="bloque" data-k="${b.dataset.k}">Refuser et ne plus être invité ici</button>`); },
   // contacts
   ajouter(x, b) { const k = b.dataset.k; x.demandeA = b; x.feuille(`${nomPersonne(k)}${mots("mots")}${gros("Envoyer la demande", "envoiedem", "", `data-k="${k}"`)}`); },
   envoiedem(x, b) { const c = x.demandeA; x.ferme(); if (c?.matches(".dansb")) { c.disabled = true; c.textContent = "Demande envoyée"; } else x.dit("Demande envoyée"); },
