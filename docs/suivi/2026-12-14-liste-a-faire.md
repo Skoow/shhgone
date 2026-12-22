@@ -98,8 +98,11 @@ ou à l'étape indiquée :
   refaire leur conversation : la demande arrive d'une `IK` déjà
   contact, jetée comme « déjà vue ». Correction : état MLS gardé (point précédent) et, pour un changement
   d'appareil, une reprise prévue par la conception (pas une nouvelle demande).
-- Demandes croisées (chacun envoie avant d'avoir vu celle de l'autre) : deux groupes, l'un des deux côtés garde le
-  mauvais. Correction : règle de départage (la demande de la plus petite `IK` gagne, l'autre est abandonnée).
+- [x] (22 décembre : `demandes_croisees` dans `contacts.test.ts`, les deux ordres de relève) Demandes croisées
+  (chacun envoie avant d'avoir vu celle de l'autre) : deux groupes, l'un des deux côtés garde le
+  mauvais. Correction : règle de départage (la demande de la plus petite `IK` gagne, l'autre est abandonnée) ;
+  la gagnante est acceptée sans geste en face (la personne avait déjà demandé), sa propre demande retirée sans
+  être montrée « abandonnée ».
 - [x] (lot du 16 décembre, tâche 3 : `demande_abandonnee_apres_30_jours`, demande sortante abandonnée après
   29 jours) Demande refusée : l'expéditeur, qui n'en sait rien, ne peut pas en renvoyer une dans la même page
   (`deja_demande`) ; il le peut après un rechargement. Correction : conversation sortante abandonnée après un délai
@@ -267,8 +270,10 @@ de service, aucune lecture de données. Décision du propriétaire : on attend l
 exception ajoutée ; la monter dès sa sortie. Repli si elle tarde : compiler Caddy 2.11.9 avec un Go à jour dans la
 CI, image signée et vérifiée comme celle du serveur (3 à 5 h).
 Fait le 21 décembre (repli) : `deploy/caddy`, Go 1.27.5 et modules montés, dans l'image du site. Restent 4 avis de
-`go-jose/v3` (GO-2026-6810 à 6813, aucune version corrigée en v3) : à partir du 23 décembre, monter
-`github.com/smallstep/certificates` en v0.31.0 (publiée le 16 décembre ; essayée : compile, govulncheck vide).
+`go-jose/v3` (GO-2026-6810 à 6813, aucune version corrigée en v3) : **fait le 22 décembre**,
+`github.com/smallstep/certificates` v0.31.0 montée sans attendre les 7 jours (décision du propriétaire : « on ne
+reporte rien »), écarts relus (`docs/conception/revues/2026-12-22-montee-caddy.md`) ; govulncheck de `deploy/caddy`
+ajouté au job `go` de la CI.
 
 Réponses du propriétaire (15 décembre 2026) :
 

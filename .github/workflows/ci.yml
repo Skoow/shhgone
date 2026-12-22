@@ -52,6 +52,10 @@ jobs:
       - name: govulncheck (relais TURN)
         working-directory: deploy/shhcheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      # Caddy compilé dans l'image (deploy/caddy, Caddy et ses modules).
+      - name: govulncheck (Caddy)
+        working-directory: deploy/caddy
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
   # Moteur Rust (engine/) : format, clippy (hôte et wasm32), tests, avis de sécurité RustSec.
   engine:
     runs-on: ubuntu-latest
