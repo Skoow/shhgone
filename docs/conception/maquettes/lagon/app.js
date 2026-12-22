@@ -254,7 +254,7 @@ class App {
   // Maintenir puis relâcher envoie ; glisser à gauche annule ; un simple toucher laisse les mains libres.
   tient(e0) {
     const s = $(".saisie", this.el), t0 = performance.now(), k = this.el.offsetWidth / this.el.getBoundingClientRect().width; let d = 0; s.insertAdjacentHTML("beforeend", `<span class="annule">Glisser pour annuler</span>`); const t = setTimeout(() => s.classList.add("tenu"), 260);
-    const m = (e) => { d = Math.min(0, (e.clientX - e0.clientX) * k); s.style.setProperty("--d", Math.max(-110, d) + "px"); };
+    const m = (e) => { d = Math.min(0, (e.clientX - e0.clientX) * k); const x = Math.max(-110, d); s.style.setProperty("--d", x + "px"); $(".annule", s).style.opacity = 1 + x / 110; };
     const fin = (e) => { clearTimeout(t); removeEventListener("pointermove", m); removeEventListener("pointerup", fin); removeEventListener("pointercancel", fin); s.classList.remove("tenu"); s.style.removeProperty("--d"); $(".annule", s)?.remove(); if (!s.isConnected) return; if (d < -90 || e.type === "pointercancel") this.stop(); else if (performance.now() - t0 > 400) $("[data-ok]", s)?.click(); };
     addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
   }
