@@ -613,6 +613,13 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
       photo en haut, plus dans le « + » ; sondage dans les groupes seulement ; « Appareil » retiré du « + ».
       Proposé : « Contact » n'envoie qu'un contact Shhgone (nom de compte), jamais le carnet du téléphone ; le
       minuteur d'un vocal reçu part à l'écoute, pas à l'ouverture de la discussion (à confirmer).
+    - cinquième retour (22 décembre) : un contact reçu dans une discussion a un bouton « Ajouter », avec quelques mots
+      pour se faire reconnaître (200 caractères, aussi depuis la recherche ; lus dans la demande) ; minuteur d'un vocal
+      à l'écoute : confirmé ; nom de celui qui parle dans un groupe : confirmé. À reporter dans le format de la demande
+      (`demande-v1`) au moment du code : le champ n'existe pas encore.
+    - étape 2 dessinée le 22 décembre (`ecrans.js`), à valider. Proposé : position reçue en distance et direction, sans
+      carte ; « Répondre à l'appel » à gauche, comme Accepter. À trancher : délai du verrou des apps (16 décembre :
+      immédiat à 1 h ; 17 décembre : jamais, 30 min, 1 h ou 1 à 59 min) ; où choisir « Message protégé ».
     - relevé complet des écarts maquette / décisions fait le 22 décembre : corrigés pour la conversation, les
       demandes, le menu et les vocaux ; reste avec les écrans de l'étape 2 : groupes, options de confidentialité,
       fichiers (« Télécharger ? », visionneuse), appel entrant, réduit et manqué, messages système, brouillons,

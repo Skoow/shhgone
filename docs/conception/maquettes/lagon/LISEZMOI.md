@@ -17,6 +17,11 @@ d'exemple.
   tout effacer, bloquer (quitter pour un groupe), signaler. Le « + » ne sert qu'à envoyer : photos, document,
   position, contact, et sondage dans un groupe ; l'appareil photo est déjà dans la barre.
 - **Demandes de contact** : une ligne par personne, Accepter à gauche, Refuser à droite ; bloquer ou signaler en touchant la personne ; un refus s'annule pendant 5 s.
+- **Écrans de l'étape 2** (`ecrans.js`, lancés par `lancement.js`) : groupe (créer, gérer, demandes d'entrée, lien,
+  sondage), document (« Télécharger ? », ouvert puis effacé), photo à vue unique, position, contact à ajouter avec
+  quelques mots, appel entrant, réduit et sans réponse, confidentialité, notifications, verrou avec code de détresse,
+  compte, création de compte, nouveau téléphone, brouillons, messages non vus à renvoyer. En bas des Réglages,
+  « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
 - **Huit thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Funnel Display et Funnel Sans (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).

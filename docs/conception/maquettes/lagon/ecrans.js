@@ -1,0 +1,164 @@
+// Les écrans de l'étape 2 : groupes, fichiers, appels, confidentialité, verrou, compte. `ACT` complète les actions d'app.js.
+const esc = (t) => { const s = document.createElement("span"); s.textContent = t; return s.innerHTML; };
+const page = (t, h, dest = "reglages") => `<div class="ecran"><div class="tete"><button class="rond" data-va="${dest}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>${t}</h1></div><div class="nappe"><div class="defile bas">${h}</div></div></div>`;
+const gr = (...l) => `<div class="gr">${l.join("")}</div>`;
+const rg = (i, t, v, a, d = "") => `<button class="${d}" ${a.startsWith("@") ? `data-va="${a.slice(1)}"` : `data-a="${a}"`}>${ic(i)}<span>${t}</span>${v ? `<small>${v}</small>` : ""}${ic("caret-right")}</button>`;
+const PI = `<button class="info" data-a="voir" aria-label="En savoir plus">i</button>`;
+const gros = (t, a, c = "", p = "") => `<button class="gros ${c}" data-a="${a}" ${p}>${t}</button>`;
+
+// Choix à une valeur : [icône, titre, valeurs, choisi, explication]
+const OPT = {
+  trouver: ["magnifying-glass", "Me trouver", ["Par nom de compte", "Nom et code", "Introuvable"], 0, "Nom et code : la personne tape aussi un code à 4 chiffres que tu lui donnes. Introuvable : par ton QR code ou ton lien seulement."],
+  demander: ["user-plus", "Demandes", ["Tout le monde", "QR et lien seulement"], 0, ""],
+  groupes: ["users-three", "Ajout aux groupes", ["Mes contacts", "Sur demande", "Automatique"], 0, "Sur demande : tu acceptes chaque groupe avant d'y entrer."],
+  photo: ["user-focus", "Photo et nom", ["Mes contacts", "Ceux qui me trouvent"], 0, ""],
+  horaires: ["moon", "Ne pas déranger", ["Jamais", "22 h à 7 h", "23 h à 9 h"], 0, "Pendant ces heures, ni appel ni son. Tout t'attend au réveil."],
+  delai: ["clock-countdown", "Redemander après", ["Tout de suite", "5 min", "30 min", "1 h"], 1, "Le temps passé hors de l'app avant de redemander. Jamais pendant un appel."],
+  duree: ["timer", "Effacer par défaut", ["Dès lu", "1 h", "1 jour", "7 jours"], 1, "La durée proposée à tout le groupe. Chacun peut en choisir une autre pour ses messages."],
+};
+const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "Être vu en ligne", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], strict: ["eye-slash", "Mode strict", false], essais: ["trash", "Tout effacer après 3 codes faux", false] };
+const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
+const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
+const STRICT = { opt: { trouver: 2, demander: 1, groupes: 1, photo: 0 }, sw: { ecrit: false, enligne: false, apercu: false, ip: true, nomnotif: false } };
+let avantStrict = null, CODE = null, videTout = false;
+
+Object.assign(NOMS, { "zoe.m": "Zoé", zoelie: "Zoélie", "martin.l": "Martin", marie_d: "Marie", marius: "Marius", maman: "Maman" });
+Object.assign(TEINTE, { "zoe.m": 40, zoelie: 290, "martin.l": 230, marie_d: 330, marius: 120, maman: 20 });
+const compte = (k) => COMPTE[k] || k;
+const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
+
+// --- morceaux de discussion
+const sys = (t, b = "") => `<p class="sys">${t}${b}</p>`;
+const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
+const docu = (n, t, etat) => `<div class="docu" data-n="${n}" data-t="${t}">${ic("file-pdf")}<span><b>${n}</b><br><em>${t}</em></span></div>${etat === "demande" ? `<div class="dansb2"><button class="dansb" data-a="telecharge">Télécharger</button><button class="dansb non" data-a="refusedoc">Refuser</button></div>` : ""}`;
+const sondage = (q, l, multi) => `<div class="sond" data-multi="${multi ? 1 : ""}"><b>${q}</b>${l.map(([o, n, m]) => `<button data-a="vote" data-n="${n}" aria-pressed="${!!m}"><span>${o}</span><em></em></button>`).join("")}</div>`;
+const compteS = (s) => { const b = $$("button", s), v = b.map((x) => +x.dataset.n + (x.getAttribute("aria-pressed") === "true")), t = Math.max(1, ...v); b.forEach((x, i) => { x.style.setProperty("--p", v[i] / t); $("em", x).textContent = v[i] || ""; }); };
+
+// --- écrans
+Object.assign(ECRANS, {
+  reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`)}
+    ${gr(rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"))}
+    ${gr(`<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
+    ${gr(rg("user-circle-plus", "Compte", "", "@compte"))}
+    <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("password", "Ouvrir avec le code", "", "essaicode"), rg("user-plus", "Créer un compte", "", "@bienvenue"))}</div></div></div>`,
+  confid: () => page("Confidentialité", gr(rSw("strict")) + gr(rOpt("trouver"), rOpt("demander"), rOpt("groupes"), rOpt("photo")) + gr(rSw("enligne"), rSw("ecrit"), rSw("apercu")) + gr(rSw("ip"))),
+  notifs: () => page("Notifications", gr(rSw("nomnotif"), rOpt("horaires"))),
+  verrou: () => page("Verrou de l'app", `<div class="gr" role="radiogroup" aria-label="Ouvrir avec">${[["user-focus", "Face ID", !CODE, "faceid"], ["password", "Code à 4 chiffres", !!CODE, "codechoix"]].map(([i, t, c, a]) => `<button role="radio" aria-checked="${c}" data-a="${a}">${ic(i)}<span>${t}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>${gr(rOpt("delai"))}${CODE ? gr(rg("warning", "Code de détresse", "Changer", "detresse"), rSw("essais")) : ""}`),
+  compte: () => page("Compte", gr(rg("user-focus", "Nom de compte", "@" + COMPTE.moi, "changenom"), rg("key", "Clé de récupération", "", "cle")) + gr(rg("trash", "Supprimer mon compte", "", "supprcompte", "d"))),
+  groupe: (x) => { const g = GROUPES[x.qui], adm = g.a.includes("moi"); return page("Groupe", `<div class="carte">${av(x.qui)}<label>${adm ? `<input data-s="nomgroupe" value="${esc(NOMS[x.qui])}" aria-label="Nom du groupe" maxlength="40">${ic("pencil-simple")}` : `<b>${esc(NOMS[x.qui])}</b>`}</label></div>
+    ${adm ? gr(rOpt("duree"), rg("user-plus", "Ajouter des membres", "", "ajoutm"), rg("link", "Lien d'invitation", "", "liengroupe")) : ""}
+    ${adm && g.d.length ? `<h3 class="titreg">Demandes d'entrée<button data-a="toutaccepter">Tout accepter</button></h3><div class="gr">${g.d.map(([k, note]) => `<div class="dem" data-k="${k}"><button class="p" data-a="demgroupe" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}<small>@${compte(k)}</small></b>${note ? `<span><span>${note}</span></span>` : ""}</span></button><button class="rond oui" data-a="entre" aria-label="Accepter ${NOMS[k]}">${ic("check")}</button><button class="rond non" data-a="entrepas" aria-label="Refuser ${NOMS[k]}">${ic("x")}</button></div>`).join("")}</div>` : ""}
+    <h3 class="titreg">${g.m.length} membres</h3><div class="gr">${g.m.map((k) => `<button data-a="membre" data-k="${k}" ${k === "moi" ? "disabled" : ""}>${av(k)}<span>${k === "moi" ? "Toi" : NOMS[k]}</span>${g.a.includes(k) ? "<small>Administrateur</small>" : ""}</button>`).join("")}</div>`, "conversation"); },
+  nvgroupe: () => page("Nouveau groupe", `<div class="champl"><input data-s="nvnom" placeholder="Nom du groupe" aria-label="Nom du groupe" maxlength="40"></div><div class="gr" role="group" aria-label="Membres">${CONTACTS.filter((k) => !partis.has(k)).map((k) => `<button role="checkbox" aria-checked="false" data-a="coche1" data-k="${k}">${av(k)}<span>${NOMS[k]}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div><div class="basfixe">${gros("Créer le groupe", "creegroupe", "", "disabled")}</div>`, "discussions"),
+  entrant: (x) => `<div class="ecran appel entrant"><h1>Lina${ic("seal-check!")}</h1><p class="chrono">Appel vocal</p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av("lina")}</div><div class="touches verre duo"><button class="ok" data-va="appel" data-q="lina"><span>${ic("phone!")}</span>Décrocher</button><button class="ko" data-va="discussions" data-r="1"><span>${ic("phone-x!")}</span>Refuser</button></div></div>`,
+  bienvenue: () => `<div class="ecran accueilc"><img src="${signeS(640)}" alt=""><p class="marque pose" aria-label="Shhgone">${[..."shhgone"].map((l, i) => `<i style="--i:${i}">${l}</i>`).join("")}</p><div class="bas2">${gros("Créer un compte", "etape1", "clair")}${gros("J'ai déjà un compte", "dejacompte", "vide")}</div></div>`,
+  pave: (x) => `<div class="ecran pave"><h1>${x.code.t}</h1><div class="points">${"<i></i>".repeat(4)}</div><div class="touchesc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "x"].map((n) => n === "" ? "<span></span>" : `<button class="verre" data-a="chiffre" data-n="${n}" aria-label="${n === "x" ? "Effacer" : n}">${n === "x" ? ic("backspace") : n}</button>`).join("")}</div>${x.code.annule ? gros("Annuler", "codeannule", "vide") : ""}</div>`,
+});
+
+// --- actions
+const nomPersonne = (k) => `<div class="fiche">${av(k)}<h2>${NOMS[k]}<small>@${compte(k)}</small></h2></div>`;
+const mots = (id) => `<div class="mots"><textarea data-s="mots" id="${id}" maxlength="200" rows="3" placeholder="Quelques mots pour te faire reconnaître" aria-label="Quelques mots pour te faire reconnaître"></textarea><small>0/200</small></div>`;
+const LIENS = ["24 h", "7 jours", "30 jours", "Toujours"];
+const seg = (l, i, a) => `<div class="seg" style="--k:${i}" role="radiogroup">${l.map((d, j) => `<button role="radio" aria-checked="${i === j}" data-a="${a}" data-i="${j}">${d}</button>`).join("")}</div>`;
+const liste = (l, a) => `<div class="choixc">${l.map((k) => `<button class="li" data-a="${a}" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${compte(k)}</span></span></button>`).join("")}</div>`;
+const relit = (x) => { const d = $(".defile", x.el)?.scrollTop, n = x.nom; x.va(n); $(".nappe", x.el).style.animation = "none"; const e = $(".defile", x.el); if (e) e.scrollTop = d; };
+const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) => l[0] === k)) rangees.unshift([k, NOMS[k], 0, "", "18:07", 0]); partis.delete(k); };
+
+const ACT = {
+  voir(x, b) { const p = b.parentNode.parentNode.querySelector(".aide"); p.hidden = !p.hidden; },
+  opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
+  optv(x, b) { OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); setTimeout(() => { x.ferme(); relit(x); }, 180); },
+  sw(x, b) {
+    const k = b.dataset.o, v = !SW[k][2]; SW[k][2] = v; b.setAttribute("aria-checked", v);
+    if (k === "strict") { if (v) avantStrict = { opt: Object.fromEntries(Object.keys(STRICT.opt).map((o) => [o, OPT[o][3]])), sw: Object.fromEntries(Object.keys(STRICT.sw).map((o) => [o, SW[o][2]])) }; const r = v ? STRICT : avantStrict; if (r) { for (const o in r.opt) OPT[o][3] = r.opt[o]; for (const o in r.sw) SW[o][2] = r.sw[o]; } setTimeout(() => relit(x), 260); }
+    else if (k in STRICT.sw && SW.strict[2]) { SW.strict[2] = false; $("[data-o=strict]", x.el)?.setAttribute("aria-checked", false); }
+    enLigne = SW.enligne[2]; if ((k === "enligne" || k === "ecrit") && !v) x.dit(k === "ecrit" ? "Tu ne vois plus non plus quand les autres écrivent" : "Tu ne vois plus non plus quand les autres sont en ligne");
+  },
+  // contacts
+  ajouter(x, b) { const k = b.dataset.k; x.demandeA = b; x.feuille(`${nomPersonne(k)}${mots("mots")}${gros("Envoyer la demande", "envoiedem", "", `data-k="${k}"`)}`); },
+  envoiedem(x, b) { const c = x.demandeA; x.ferme(); if (c?.matches(".dansb")) { c.disabled = true; c.textContent = "Demande envoyée"; } else x.dit("Demande envoyée"); },
+  nomcompte(x) { x.feuille(`<h2>Nom de compte</h2><div class="champl"><input data-s="cherche" placeholder="Au moins 3 lettres" aria-label="Nom de compte" autocapitalize="off" autocomplete="off"></div><div class="resul choixc"></div>`); $(".feuille input", x.el).focus({ preventScroll: true }); },
+  monlien(x) { x.feuille(`<h2>Mon lien${PI}</h2><p class="aide" hidden>La personne ajoutée par ce lien disparaît de tes contacts après ce temps, avec votre discussion, des deux côtés.</p><p class="etiq">Garder ce contact</p>${seg(LIENS, 3, "segm")}${gros("Partager le lien", "partage")}`); },
+  segm(x, b) { b.parentNode.style.setProperty("--k", b.dataset.i); x.coche(b); },
+  partage(x) { x.ferme(); x.dit("Lien copié"); },
+  scanner(x) { x.feuille(`<h2>Scanner</h2><div class="viseur">${ic("scan")}</div>`); },
+  // nouvelle discussion et groupe
+  nvdisc(x) { x.feuille(`<h2>Nouvelle discussion</h2>${liste(CONTACTS.filter((k) => !partis.has(k)), "ouvre")}`); },
+  nvappel(x) { x.feuille(`<h2>Nouvel appel</h2>${liste(CONTACTS.filter((k) => !partis.has(k)), "appelle")}`); },
+  ouvre(x, b) { x.va("conversation", { qui: b.dataset.k }); }, appelle(x, b) { x.va("appel", { qui: b.dataset.k }); },
+  nvgroupe(x) { x.va("nvgroupe"); },
+  coche1(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); SAISIE.nvnom(x); },
+  creegroupe(x) { const n = $("[data-s=nvnom]", x.el).value.trim(), m = $$("[data-a=coche1][aria-checked=true]", x.el).map((b) => b.dataset.k), k = "g" + Date.now(); NOMS[k] = n; GROUPES[k] = { m: ["moi", ...m], a: ["moi"], d: [] }; nouvelle(k, jour("Aujourd'hui") + sys("Tu as créé le groupe")); x.va("conversation", { qui: k }); },
+  ajoutm(x) { const g = GROUPES[x.qui], l = CONTACTS.filter((k) => !g.m.includes(k)); x.feuille(`<h2>Ajouter</h2>${l.length ? liste(l, "ajoutem") : `<p class="vide">Tous tes contacts sont déjà là</p>`}`); },
+  ajoutem(x, b) { GROUPES[x.qui].m.push(b.dataset.k); ligneSys(x, `Tu as ajouté ${NOMS[b.dataset.k]}`); x.ferme(); relit(x); },
+  liengroupe(x) { x.feuille(`<h2>Lien d'invitation${PI}</h2><p class="aide" hidden>Le lien n'ouvre jamais le groupe tout seul : il t'envoie une demande d'entrée, que tu acceptes ou non.</p><p class="etiq">Valable</p>${seg(["1 jour", "7 jours", "30 jours"], 1, "segm").replace('class="seg"', 'class="seg trois"')}${gros("Partager le lien", "partage")}`); },
+  membre(x, b) { const k = b.dataset.k, g = GROUPES[x.qui], a = g.a.includes(k); x.membre = k; x.feuille(`${nomPersonne(k)}<button class="ligne" data-a="ouvre" data-k="${k}">Envoyer un message</button>${g.a.includes("moi") ? `<button class="ligne" data-a="admin">${a ? "Retirer le rôle d'administrateur" : "Nommer administrateur"}</button><button class="ligne d" data-a="retirem">Retirer du groupe</button>` : ""}`); },
+  admin(x) { const g = GROUPES[x.qui], a = g.a.includes(x.membre); g.a = a ? g.a.filter((k) => k !== x.membre) : [...g.a, x.membre]; ligneSys(x, a ? `${NOMS[x.membre]} n'est plus administrateur` : `${NOMS[x.membre]} est maintenant administrateur`); x.ferme(); relit(x); },
+  retirem(x) { const g = GROUPES[x.qui]; g.m = g.m.filter((k) => k !== x.membre); g.a = g.a.filter((k) => k !== x.membre); ligneSys(x, `Tu as retiré ${NOMS[x.membre]}`); x.ferme(); relit(x); },
+  entre(x, b) { entrer(x, [b.closest(".dem").dataset.k]); }, toutaccepter(x) { entrer(x, GROUPES[x.qui].d.map((d) => d[0])); },
+  entrepas(x, b) { const g = GROUPES[x.qui], k = b.closest(".dem").dataset.k; g.d = g.d.filter((d) => d[0] !== k); relit(x); },
+  demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
+  bloqueg(x) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => d[0] !== x.membre); x.ferme(); relit(x); },
+  // fichiers
+  image(x) { x.feuille(`<img class="apercu" src="${paysage}" alt="Photo choisie"><button class="ligne" role="switch" aria-checked="false" data-a="bascule" data-id="unique"><span>À voir une seule fois</span><i class="int"></i></button><button class="ligne" role="switch" aria-checked="false" data-a="bascule"><span>Qualité d'origine</span><i class="int"></i></button>${gros("Envoyer", "envoiephoto")}`); },
+  envoiephoto(x) { const u = $("[data-id=unique]", x.el).getAttribute("aria-checked") === "true"; x.ferme(); u ? x.ajoute(`<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div>`) : x.ajoute(scene, "photo"); },
+  envoiedoc(x) { x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko")); },
+  telecharge(x, b) {
+    const m = b.closest(".b"), d = $(".docu", m), e = $("em", d); $(".dansb2", m).remove(); $(".mince", m)?.remove(); delete m.dataset.r; delete m.dataset.fin; d.classList.add("charge"); const t0 = performance.now();
+    const tic = (t) => { const p = Math.min(1, (t - t0) / 1600); d.style.setProperty("--p", p); e.textContent = p < 1 ? Math.round(p * 100) + " %" : "Reçu, effacé du serveur"; if (p < 1) requestAnimationFrame(tic); else { d.classList.remove("charge"); d.insertAdjacentHTML("afterend", `<button class="dansb" data-a="ouvredoc">Ouvrir</button>`); } }; requestAnimationFrame(tic);
+  },
+  refusedoc(x, b) { x.efface(b.closest(".b")); },
+  ouvredoc(x, b) { const m = b.closest(".b"); vision(x, `<div class="feuillet"><b>Devis</b>${[88, 96, 72, 0, 94, 90, 60, 0, 97, 82, 91, 40].map((w) => `<i style="width:${w}%"></i>`).join("")}</div>`, m, "Effacé en fermant"); },
+  position(x) { x.feuille(`<h2>Envoyer ma position${PI}</h2><p class="aide" hidden>Envoyée une seule fois. Aucune carte n'est chargée : la personne voit la distance et la direction.</p>${seg(["Exacte", "À 1 km près"], 0, "segm").replace('class="seg"', 'class="seg deuxs"')}${gros("Envoyer", "envoiepos")}`); },
+  envoiepos(x) { x.ferme(); x.ajoute(`<div class="docu">${ic("navigation-arrow")}<span><b>Ma position</b><br><em>À 12 m près</em></span></div>`); },
+  sondage(x) { x.feuille(`<h2>Sondage</h2><div class="champl"><input data-s="sond" placeholder="Question" aria-label="Question" maxlength="120"></div>${[1, 2].map((i) => `<div class="champl choix1"><input data-s="sond" placeholder="Réponse ${i}" aria-label="Réponse ${i}" maxlength="60"></div>`).join("")}<button class="ligne" data-a="plusrep">Ajouter une réponse</button><button class="ligne" role="switch" aria-checked="false" data-a="bascule" data-id="multi"><span>Plusieurs réponses possibles</span><i class="int"></i></button>${gros("Envoyer", "envoiesond", "", "disabled")}`); },
+  plusrep(x, b) { const n = $$(".choix1", x.el).length + 1; b.insertAdjacentHTML("beforebegin", `<div class="champl choix1"><input data-s="sond" placeholder="Réponse ${n}" aria-label="Réponse ${n}" maxlength="60"></div>`); if (n === 6) b.remove(); },
+  envoiesond(x) { const v = $$(".feuille input", x.el).map((i) => esc(i.value.trim())), m = $("[data-id=multi]", x.el).getAttribute("aria-checked") === "true"; x.ferme(); x.ajoute(sondage(v[0], v.slice(1).filter(Boolean).map((o) => [o, 0]), m)); compteS($$(".sond", x.el).pop()); },
+  vote(x, b) { const s = b.closest(".sond"), on = b.getAttribute("aria-pressed") !== "true"; if (!s.dataset.multi) $$("button", s).forEach((y) => y.setAttribute("aria-pressed", false)); b.setAttribute("aria-pressed", on); compteS(s); },
+  renvoyer(x, b) { b.closest(".sys").remove(); ["Tu es là dimanche ?", "On part à 9 h", "Prends un pull"].forEach((t, i) => setTimeout(() => x.ajoute(t), i * 160)); },
+  fermevision(x) { const v = $(".vision", x.el), m = x.vu; v.classList.add("part"); setTimeout(() => v.remove(), 220); x.vu = null; if (m) setTimeout(() => x.efface(m), 260); },
+  // appels
+  reduire(x) { x.reduit = true; x.va("conversation"); },
+  laissevocal(x) { x.va("conversation"); x.micro(); }, rappeler(x) { x.va("appel"); },
+  retourne(x, b) { b.closest(".moimeme").classList.toggle("dos"); },
+  // verrou
+  faceid(x) { CODE = null; SW.essais[2] = false; relit(x); },
+  codechoix(x) { if (CODE) return; saisirCode(x, "Choisis un code", (c) => saisirCode(x, "Encore une fois", (d) => { if (d !== c) return false; CODE = { ouvre: c }; x.va("verrou", { retour: 1 }); ACT.detresse(x); })); },
+  detresse(x) { const r = [...CODE.ouvre].reverse().join(""), ok = r !== CODE.ouvre; x.feuille(`<h2>Code de détresse${PI}</h2><p class="aide" hidden>Il ouvre l'app comme le vrai code, mais efface discussions, appels et fichiers de ce téléphone. Contacts et réglages restent. Contre un voleur ou un proche violent.</p>${ok ? gros(`Utiliser l'inverse : ${r}`, "detinv", "", `data-n="${r}"`) : ""}${gros("En choisir un autre", "detautre", ok ? "vide2" : "")}`); },
+  detinv(x, b) { CODE.detresse = b.dataset.n; x.ferme(); x.dit("Code de détresse enregistré"); },
+  detautre(x) { saisirCode(x, "Code de détresse", (c) => { if (c === CODE.ouvre) return false; CODE.detresse = c; x.va("verrou", { retour: 1 }); x.dit("Code de détresse enregistré"); }); },
+  essaicode(x) { if (!CODE) { x.va("verrou"); return ACT.codechoix(x); } let faux = 0; const ouvrir = () => { x.va("discussions"); }; saisirCode(x, "Shhgone", (c) => { if (c === CODE.ouvre) return ouvrir(); if (c === CODE.detresse || (++faux === 3 && SW.essais[2])) { videTout = true; x.fils = {}; return ouvrir(); } return false; }, true); },
+  codeannule(x) { x.va("verrou", { retour: 1 }); },
+  chiffre(x, b) {
+    const c = x.code, n = b.dataset.n; if (c.v.length === 4) return; c.v = n === "x" ? c.v.slice(0, -1) : c.v + n; const p = $$(".points i", x.el); p.forEach((i, j) => i.classList.toggle("on", j < c.v.length));
+    if (c.v.length === 4) setTimeout(() => { if (c.f(c.v) === false && x.code === c) { c.v = ""; p.forEach((i) => i.classList.remove("on")); const z = $(".points", x.el); z.animate([0, -12, 11, -8, 6, 0].map((d) => ({ transform: `translateX(${d}px)` })), 380); } }, 160);
+  },
+  // compte
+  nouvtel(x) { x.feuille(`<div class="tel2">${ic("device-mobile")}</div><h2>Un nouveau téléphone veut entrer dans ton compte</h2><dl><dd>iPhone, aujourd'hui à 18:06. Sans réponse, il entrera le 24 décembre. Si ce n'est pas toi, refuse.</dd></dl><div class="deux"><button class="p" data-a="telok">Accepter</button><button data-a="telnon">Refuser</button></div>`); },
+  telok(x) { x.ferme(); x.dit("Ce téléphone sera déconnecté"); }, telnon(x) { x.feuille(`<h2>Téléphone refusé</h2><dl><dd>Si ce n'était pas toi, crée une nouvelle clé de récupération : l'ancienne ne marchera plus.</dd></dl>${gros("Nouvelle clé", "cle")}`); },
+  changenom(x) { x.feuille(`<h2>Nom de compte${PI}</h2><p class="aide" hidden>3 changements par an. L'ancien nom reste bloqué 30 jours, pour que personne ne se fasse passer pour toi.</p><div class="champl"><b>@</b><input data-s="nomcpt" value="${COMPTE.moi}" aria-label="Nom de compte" autocapitalize="off" maxlength="24"></div><p class="etatnom"></p>${gros("Changer", "changeok", "", "disabled")}`); },
+  changeok(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); x.ferme(); relit(x); },
+  cle(x) { x.feuille(`<h2>Clé de récupération${PI}</h2><p class="aide" hidden>Elle ouvre ton compte si tu perds ton téléphone. Nous ne l'avons pas : sans elle ni ta passkey, le compte est perdu.</p><p class="clef">${CLE}</p><div class="deux"><button data-a="copie">Copier</button><button class="p" data-a="${x.nom === "bienvenue" ? "fincompte" : "ferme"}">C'est gardé</button></div>`); },
+  supprcompte(x) { x.sur("Supprimer mon compte ?", "Supprimé tout de suite, sans retour possible : discussions, contacts et nom de compte.", "Supprimer", "fincpt", "ferme"); }, fincpt(x) { x.va("bienvenue"); },
+  etape1(x) { x.feuille(`<h2>Ton nom de compte${PI}</h2><p class="aide" hidden>Il sert à te trouver. Ton nom affiché se choisit après, et change quand tu veux.</p><div class="champl"><b>@</b><input data-s="nomcpt" placeholder="nom de compte" aria-label="Nom de compte" autocapitalize="off" maxlength="24"></div><p class="etatnom"></p><button class="ligne age" role="checkbox" aria-checked="false" data-a="age"><i class="rad">${ic("check")}</i><span>J'ai 15 ans ou plus</span></button>${gros(`${ic("user-focus")}Créer avec Face ID`, "passkey", "", "disabled")}`); },
+  age(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); SAISIE.nomcpt(x); },
+  passkey(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); ACT.cle(x); },
+  fincompte(x) { x.va("discussions"); }, dejacompte(x) { x.feuille(`<h2>Entrer dans mon compte</h2>${gros(`${ic("user-focus")}Avec Face ID`, "attend")}${gros("Avec ma clé de récupération", "avecle", "vide2")}`); },
+  avecle(x) { x.feuille(`<h2>Clé de récupération</h2><div class="champl"><input data-s="clef" placeholder="27 caractères" aria-label="Clé de récupération" autocapitalize="characters" autocomplete="off"></div>${gros("Continuer", "attend", "", "disabled")}`); },
+  attend(x) { x.feuille(`<div class="tel2 bat">${ic("device-mobile")}</div><h2>Accepte sur ton ancien téléphone</h2><dl><dd>Il vient de recevoir une demande. Tu ne l'as plus ? Ce téléphone entrera tout seul le 24 décembre.</dd></dl>${gros("Annuler", "ferme", "vide2")}`); },
+};
+const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
+const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe.m", "zoelie", "martin.l", "marie_d", "marius"];
+const SAISIE = {
+  mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },
+  cherche: (x, i) => { const q = i.value.trim().toLowerCase().replace(/^@/, ""), z = $(".resul", x.el); z.innerHTML = q.length < 3 ? "" : ANNU.filter((k) => k.startsWith(q)).slice(0, 5).map((k) => `<button class="li" data-a="ajouter" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${k}</span></span></button>`).join("") || `<p class="vide">Personne à ce nom</p>`; },
+  nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },
+  nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },
+  sond: (x) => { const v = $$(".feuille input", x.el).map((i) => i.value.trim()); $("[data-a=envoiesond]", x.el).disabled = !v[0] || v.slice(1).filter(Boolean).length < 2; },
+  nomcpt: (x) => { const i = $("[data-s=nomcpt]", x.el), n = i.value.trim(), ok = /^[a-z0-9._]{3,24}$/i.test(n), pris = PRIS.has(n.toLowerCase()), age = $(".age", x.el), e = $(".etatnom", x.el); e.textContent = !n || n === COMPTE.moi ? "" : !ok ? "3 à 24 lettres, chiffres, points ou tirets bas" : pris ? "Déjà pris" : "Libre"; e.classList.toggle("ok", ok && !pris); $(".feuille .gros", x.el).disabled = !ok || pris || (age ? age.getAttribute("aria-checked") !== "true" : n === COMPTE.moi); },
+  clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },
+};
+function saisirCode(x, t, f, seul) { x.code = { t, f, v: "", annule: !seul }; x.va("pave"); }
+function vision(x, h, efface, note) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p>${note}</p>` : ""}</div>`); }
+function ligneSys(x, t) { x.filDe(x.qui).insertAdjacentHTML("beforeend", sys(t)); }
+function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => ligneSys(x, `${NOMS[k]} a rejoint le groupe`)); relit(x); }

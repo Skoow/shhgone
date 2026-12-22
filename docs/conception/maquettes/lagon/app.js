@@ -3,7 +3,8 @@ const racine = document.documentElement;
 const ic = (n) => `<svg class="ic" viewBox="0 0 256 256" aria-hidden="true">${ICONES[n]}</svg>`;
 const coche = (e) => `<svg class="co ${e === "lu" ? "lu" : ""}" viewBox="0 0 19 12" role="img" aria-label="${{ envoye: "Envoyé", recu: "Reçu", lu: "Lu" }[e]}">${e === "envoye" ? '<path d="m5 6.4 3.4 3.4L15 2.4"/>' : '<path d="m1.2 6.4 3.4 3.4 6.6-7.4M9 9.5l.4.3L17 2.4"/>'}</svg>`;
 const TEINTE = { lina: 8, max: 255, awa: 340, noe: 165, sarah: 312, moi: 212, papa: 140, ines24: 195, karim7: 280 }, NOMS = { lina: "Lina", max: "Max", awa: "Awa", noe: "Noé", sarah: "Sarah", moi: "Hugo", papa: "Papa", famille: "Famille", notes: "Notes pour moi", ines24: "Inès", karim7: "Karim" };
-const av = (k, c = "") => k === "famille" ? `<span class="av grp ${c}">${av("papa")}${av("sarah")}</span>`
+const GROUPES = { famille: { m: ["moi", "papa", "max", "sarah"], a: ["moi"], d: [["marie_d", ""], ["marius", "Retiré du groupe le 2 décembre"]] } };
+const av = (k, c = "") => GROUPES[k] ? `<span class="av grp ${c}">${GROUPES[k].m.filter((m) => m !== "moi").slice(0, 2).map((m) => av(m)).join("")}</span>`
   : k === "notes" ? `<span class="av note ${c}">${ic("note-pencil")}</span>` : `<span class="av ${c}"><img src="${soieDe(k, TEINTE[k])}" alt=""><b>${NOMS[k][0]}</b></span>`;
 const COMPTE = { lina: "lina", max: "max34", awa: "awa", noe: "noer", sarah: "sarahb", moi: "hugom" };
 const nommes = (x) => [...new Set([x.l, x.m].filter(Boolean))].map((e) => emo(e)).join("") + (x.l && x.l === x.m ? "<b>2</b>" : "");
@@ -30,8 +31,8 @@ const rangees = [
 ];
 const vues = new Set(), partis = new Set();
 // La ligne montre le dernier message encore vivant, avec son heure et son état.
-const rangee = ([k, n, v, t, h, nb0], fils) => { if (fils[k]) { const b = $$(".b:not(.efface)", fils[k]).filter((x) => !(x.dataset.fin < Date.now())).pop(); if (!b) { t = "<span>Aucun message</span>"; h = ""; } else if (b.dataset.neuf) { const c = $(".peau", b).cloneNode(true), e = $(".co", c)?.outerHTML || ""; h = $(".pied span", c).textContent; const vocal = $(".voc", c); $$(".pied,.citation,.mince", c).forEach((x) => x.remove()); t = e + `<span>${vocal ? "Message vocal" : $(".vue", c) ? "Photo" : $(".cartec", c) ? "Contact" : c.innerHTML}</span>`; } else if (k === "lina" && !b.textContent.includes("4817")) t = `<span>${b.matches(".photo") ? "Photo" : $(".voc", b) ? "Message vocal" : $(".peau", b).firstChild.textContent}</span>`; }
-   const nb = vues.has(k) && nb0 !== "sab" ? 0 : nb0; return `<button class="li ${nb > 0 ? "nl" : ""}" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>${t}</span></span><span class="f">${h}${nb === "sab" ? `<span class="sab">${ic("hourglass-medium!")}5 j</span>` : nb ? `<span class="past">${nb}</span>` : ""}</span></button>`; };
+const rangee = ([k, n, v, t, h, nb0], app) => { const fils = app.fils, br = app.brouillons[k]; if (fils[k]) { const b = $$(".b:not(.efface)", fils[k]).filter((x) => !(x.dataset.fin < Date.now())).pop(); if (!b) { t = "<span>Aucun message</span>"; h = ""; } else if (b.dataset.neuf) { const c = $(".peau", b).cloneNode(true), e = $(".co", c)?.outerHTML || ""; h = $(".pied span", c).textContent; const vocal = $(".voc", c); $$(".pied,.citation,.mince", c).forEach((x) => x.remove()); t = e + `<span>${vocal ? "Message vocal" : $(".vue", c) ? "Photo" : $(".cartec", c) ? "Contact" : $(".docu", c) ? $("b", c).textContent : $(".sond", c) ? "Sondage" : $(".unique", c) ? "Photo" : c.innerHTML}</span>`; } else if (k === "lina" && !b.textContent.includes("4817")) t = `<span>${b.matches(".photo") ? "Photo" : $(".voc", b) ? "Message vocal" : $(".peau", b).firstChild.textContent}</span>`; }
+   const nb = vues.has(k) && nb0 !== "sab" ? 0 : nb0; if (br) t = `<span class="brou">Brouillon : ${esc(br)}</span>`; return `<button class="li ${nb > 0 ? "nl" : ""}" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}${app.muet[k] ? ic("bell-slash") : ""}</b><span>${t}</span></span><span class="f">${h}${nb === "sab" ? `<span class="sab">${ic("hourglass-medium!")}5 j</span>` : nb ? `<span class="past">${nb}</span>` : ""}</span></button>`; };
 
 const hauteurs = (n, g) => Array.from({ length: n }, (_, i) => .12 + .88 * Math.abs(Math.sin(i * 1.7 + g) * Math.cos(i * 0.63 + g * 2)) * (.5 + .5 * Math.sin((i + .5) / n * Math.PI)));
 // La voix se lit comme un ruban : épais quand elle porte, fin comme un fil dans les silences.
@@ -49,56 +50,52 @@ const codeQR = () => { const { n, d } = QR; let s = ""; const c = n / 2;
   for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) s += `<path fill-rule="evenodd" d="M${x + 2} ${y}h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1z"/><rect x="${x + 2}" y="${y + 2}" width="3" height="3" rx=".9"/>`;
   return `<svg class="code" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code avec le logo de Shhgone" style="color:#16181d" fill="currentColor">${s}<image href="${signeS(320, ["#1FA3AF", "#0E7F8D", "#5B3BD6", "#E08A55"])}" x="${c - 5.4}" y="${c - 5.4}" width="10.8" height="10.8"/></svg>`; };
 
-let demandes = [["ines24", "Inès"], ["karim7", "Karim"]];
+let demandes = [["ines24", "Inès", "On s'est vues chez Awa samedi, je te renvoie les photos du lac"], ["karim7", "Karim", "C'est Karim du club", 2]];
 let themeApp = "lagon", enLigne = true, nomMoi = "Hugo", dou = "contacts";
 const nuitOn = () => racine.classList.contains("nuit");
 const vignettes = (choisi, a) => Object.entries(THEMES).map(([k, { n }]) => `<button role="radio" aria-checked="${k === choisi}" data-a="${a}" data-t="${k}"><span class="vi" data-teint="${k}" style="background-image:url(${fond(k, nuitOn())})"><i></i><i></i><i></i><em>${ic("check")}</em></span>${n}</button>`).join("");
 const VERIF = new Set(["lina", "max", "sarah"]);
 // En ligne, dernière venue, ou hors ligne (rien depuis 7 jours, app retirée comprise) ; coupés pour tous si « Être vu en ligne » est coupé.
 const DUREES = [["Dès lu", 30], ["1 h", 3600], ["1 jour", 86400], ["7 jours", 604800]];
-const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Hors ligne"], famille: [2, "4 membres"] };
-const presence = (k) => { const p = PRESENCE[k]; return p && (enLigne || p[0] === 2) ? `<small class="${p[0] === 1 ? "la" : ""}">${p[1]}</small>` : ""; };
+const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Hors ligne"], _: 0 };
+const presence = (k) => { const p = GROUPES[k] ? [2, GROUPES[k].m.length + " membres"] : PRESENCE[k]; return p && (enLigne || p[0] === 2) ? `<small class="${p[0] === 1 ? "la" : ""}">${p[1]}</small>` : ""; };
 const jour = (t) => `<span class="jour">${t}</span>`;
+const VOCAL = (g) => `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, g)}</div>`;
 const FILS = {
   lina: () => jour("Aujourd'hui") + bulle(0, "Tu arrives vers quelle heure ce soir ?", "18:01", { r: 3600, de: .8 }) + bulle(1, "Vers 20 h, je prends le dessert", "18:02", { r: 3600, de: .36 }) + bulle(1, scene, "18:02", { c: "photo suite", l: "coeur", r: 3600, de: .72 })
-    + bulle(0, `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, 1)}</div>`, "18:05") + bulle(0, "Parfait, merci !", "18:05", { c: "suite", m: "rire", r: 3600, de: .93 }) + bulle(0, "Le code de la porte : 4817", "18:06", { r: 30, de: .45 }),
-  famille: () => jour("Aujourd'hui") + bulle(1, "Je m'occupe du dessert", "17:40", { r: 3600, de: .6 }) + bulle(0, "J'apporte le pain", "17:44", { n: "max", r: 3600, de: .8 }) + bulle(0, "On mange à 20 h", "17:48", { n: "papa", r: 3600 }),
-  max: () => jour("Aujourd'hui") + bulle(0, "Tu as pu l'envoyer ?", "16:12", { r: 3600, de: .1 }) + bulle(1, "Le dossier est parti", "16:20", { r: 3600, de: .3, l: "pouce" }),
-  awa: () => jour("Hier") + bulle(0, `<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div>`, "21:15"),
-  noe: () => jour("Hier") + bulle(1, "On se voit demain ?", "21:02", { e: "recu" }), sarah: () => jour("Dimanche") + bulle(1, "Je t'envoie l'adresse", "19:30", { e: "envoye", s: "5 j" }), notes: () => jour("Dimanche") + bulle(1, "Code du garage", "09:12"),
+    + bulle(0, `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, 1)}</div>`, "18:05") + bulle(0, "Parfait, merci !", "18:05", { c: "suite", m: "rire", r: 3600, de: .93 }) + bulle(0, carteC("zoe.m"), "18:05", { r: 3600, de: .92 }) + bulle(0, "Le code de la porte : 4817", "18:06", { r: 30, de: .45 }),
+  famille: () => jour("Aujourd'hui") + bulle(1, "Je m'occupe du dessert", "17:40", { r: 3600, de: .6 }) + bulle(0, "J'apporte le pain", "17:44", { n: "max", r: 3600, de: .8 }) + bulle(0, sondage("Dimanche, on fait quoi ?", [["Le lac", 2, 1], ["Un ciné", 1], ["Rien du tout", 0]]), "17:45", { n: "max", r: 3600, de: .8 }) + bulle(0, "On mange à 20 h", "17:48", { n: "papa", r: 3600 }),
+  max: () => jour("Aujourd'hui") + bulle(0, "Tu as pu l'envoyer ?", "16:12", { r: 3600, de: .1 }) + bulle(0, docu("Devis.pdf", "2,4 Mo", "demande"), "16:14", { r: 300, de: .9 }) + bulle(1, "Le dossier est parti", "16:20", { r: 3600, de: .3, l: "pouce" }),
+  awa: () => jour("Hier") + bulle(0, `<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div><button class="couvre" data-a="unique" aria-label="Voir la photo"></button>`, "21:15"),
+  noe: () => jour("Hier") + bulle(1, "On se voit demain ?", "21:02", { e: "recu" }), sarah: () => jour("Dimanche") + sys("3 messages non vus ont été effacés", `<button data-a="renvoyer">Renvoyer</button>`) + bulle(1, "Je t'envoie l'adresse", "19:30", { e: "envoye", s: "5 j" }), notes: () => jour("Dimanche") + bulle(1, "Code du garage", "09:12"),
 };
 const ECRANS = {
   ouverture: () => `<div class="ouv ecran"><div class="rideau"></div><p class="marque" aria-hidden="true">${[..."shhgone"].map((l, i) => `<i style="--i:${i}">${l}</i>`).join("")}</p><button class="ouvrir" data-a="ouvrir" aria-label="Ouvrir avec Face ID"><span>${ic("user-focus")}</span></button><canvas role="img" aria-label="Shhgone"></canvas></div>`,
   discussions: (x) => `<div class="ecran"><div class="tete"><h1>Discussions</h1><button class="rond" aria-label="Demandes de contact" data-a="demandes">${ic("bell")}<span class="past" ${demandes.length ? "" : "hidden"}>${demandes.length}</span></button></div><div class="nappe"><div class="cherche">${ic("magnifying-glass")}Rechercher</div>
-    <div class="defile"><div class="liste">${rangees.filter((l) => !partis.has(l[0])).map((l) => rangee(l, x.fils)).join("")}</div></div></div></div>`,
-  appels: () => `<div class="ecran"><div class="tete"><h1>Appels</h1></div><div class="nappe"><div class="defile"><div class="liste">${[["lina", "Lina", "phone-incoming", "Entrant, 12 min", "17:20", "phone"], ["max", "Max", "phone-outgoing", "Sortant, 3 min", "14:05", "video-camera"], ["awa", "Awa", "phone-x", "Manqué", "Hier", "phone"], ["famille", "Famille", "users-three", "Groupe, 41 min", "Dim.", "video-camera"], ["noe", "Noé", "phone-incoming", "Entrant, 8 min", "Sam.", "phone"]].map(([k, n, i, t, h, b]) => `<button class="li" data-va="appel" data-q="${k}" ${b[0] === "v" ? 'data-video="1"' : ""}>${av(k)}<span class="m"><b>${n}</b><span>${ic(i)}<span>${t}, ${h}</span></span></span><span class="rond" style="color:var(--action)">${ic(b)}</span></button>`).join("")}</div></div></div></div>`,
+    <div class="defile"><div class="liste">${(videTout ? [] : rangees).filter((l) => !partis.has(l[0])).map((l) => rangee(l, x)).join("") || `<p class="rien">Aucune discussion</p>`}</div></div></div></div>`,
+  appels: () => `<div class="ecran"><div class="tete"><h1>Appels</h1></div><div class="nappe"><div class="defile"><div class="liste">${(videTout ? [] : [["lina", "Lina", "phone-incoming", "Entrant, 12 min", "17:20", "phone"], ["max", "Max", "phone-outgoing", "Sortant, 3 min", "14:05", "video-camera"], ["awa", "Awa", "phone-x", "Manqué", "Hier", "phone"], ["famille", "Famille", "users-three", "Groupe, 41 min", "Dim.", "video-camera"], ["noe", "Noé", "phone-incoming", "Entrant, 8 min", "Sam.", "phone"]]).map(([k, n, i, t, h, b]) => `<button class="li" data-va="appel" data-q="${k}" ${b[0] === "v" ? 'data-video="1"' : ""}>${av(k)}<span class="m"><b>${n}</b><span>${ic(i)}<span>${t}, ${h}</span></span></span><span class="rond" style="color:var(--action)">${ic(b)}</span></button>`).join("")}</div></div></div></div>`,
   contacts: () => `<div class="ecran"><div class="tete"><h1>Contacts</h1><button class="rond" data-va="profil" data-dou="contacts" aria-label="Mon QR code">${ic("qr-code")}</button></div><div class="nappe"><div class="defile"><div class="liste">${[["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter((l) => !partis.has(l[0])).map(([k, n, v]) => `<button class="li" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}</div></div></div></div>`,
   profil: () => `<div class="ecran profil"><div class="tete"><button class="rond" data-va="${dou}" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Mon profil</h1></div><div class="nappe"><div class="defile">
     <div class="carte">${av("moi")}<label><input value="${nomMoi}" aria-label="Nom affiché" maxlength="40" enterkeyhint="done">${ic("pencil-simple")}</label><p>@${COMPTE.moi}<button data-a="infonom" aria-label="À quoi sert chaque nom">i</button></p>${codeQR()}</div>
-    <div class="deux"><button data-a="">${ic("link")}Mon lien</button><button class="p" data-a="">${ic("scan")}Scanner</button></div></div></div></div>`,
-  reglages: () => { const i = (ico, t, on, a = "") => `<button role="switch" aria-checked="${on}" data-a="${a || "bascule"}">${ic(ico)}<span>${t}</span><i class="int"></i></button>`, l = (ico, t, v) => `<button>${ic(ico)}<span>${t}</span><small>${v}</small>${ic("caret-right")}</button>`;
-    return `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas"><div class="gr"><button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button></div>
-    <div class="gr">${i("eye-slash", "Mode strict", false)}${l("magnifying-glass", "Me trouver", "Par nom de compte")}${i("eye", "Être vu en ligne", enLigne, "enligne")}${i("shield-check", "Masquer mon IP en appel", false)}</div>
-    <div class="gr">${i("moon", "Thème nuit", racine.classList.contains("nuit"), "nuit")}<button data-va="apparence">${ic("palette")}<span>Thème</span><small>${THEMES[themeApp].n}</small>${ic("caret-right")}</button></div>
-    <div class="gr">${l("user-focus", "Verrou de l'app", "Face ID")}${l("lifebuoy", "Clé de récupération", "")}</div></div></div></div>`; },
+    <div class="deux"><button data-a="monlien">${ic("link")}Mon lien</button><button class="p" data-a="scanner">${ic("scan")}Scanner</button></div></div></div></div>`,
   apparence: () => `<div class="ecran"><div class="tete"><button class="rond" data-va="reglages" data-r="1" aria-label="Retour">${ic("caret-left")}</button><h1>Thème</h1></div><div class="nappe"><div class="defile bas"><div class="vignettes" role="radiogroup" aria-label="Thème de l'app">${vignettes(themeApp, "theme")}</div></div></div></div>`,
-  conversation: (x) => `<div class="ecran conv"><div class="fil"></div><div class="ctete"><button class="rond verre" data-va="discussions" data-r="1" aria-label="Retour">${ic("caret-left")}</button><button class="qui verre" data-a="fiche">${av(x.qui)}<span><b>${NOMS[x.qui]}${VERIF.has(x.qui) ? ic("seal-check!") : ""}</b>${presence(x.qui)}</span></button>${x.qui === "notes" ? "" : `<div class="paire verre"><button class="rond" data-va="appel" aria-label="Appel vocal">${ic("phone!")}</button><button class="rond" data-va="appel" data-video="1" aria-label="Appel vidéo">${ic("video-camera!")}</button></div>`}</div>
+  conversation: (x) => `<div class="ecran conv"><div class="fil"></div><div class="ctete"><button class="rond verre" data-va="discussions" data-r="1" aria-label="Retour">${ic("caret-left")}</button><button class="qui verre" data-a="fiche">${av(x.qui)}<span><b>${NOMS[x.qui]}${VERIF.has(x.qui) ? ic("seal-check!") : ""}</b>${presence(x.qui)}</span></button>${x.debut && x.reduit ? `<button class="encours" data-va="appel" data-q="${x.enCours}" aria-label="Revenir à l'appel">${ic("phone!")}<time></time></button>` : x.qui === "notes" ? "" : `<div class="paire verre"><button class="rond" data-va="appel" aria-label="Appel vocal">${ic("phone!")}</button><button class="rond" data-va="appel" data-video="1" aria-label="Appel vidéo">${ic("video-camera!")}</button></div>`}</div>
     <div class="pose"><div class="saisie verre"><button class="rond" data-a="joindre" aria-label="Joindre">${ic("plus")}</button><label class="champ"><input placeholder="Message" aria-label="Message" enterkeyhint="send"><button class="rond" data-a="photo" aria-label="Appareil photo">${ic("camera")}</button></label><button class="rond fort" data-a="micro" aria-label="Message vocal">${ic("microphone!")}</button></div></div></div>`,
   appel: (x) => { const t = (i, n, a, p) => `<button data-a="${a}" ${p === undefined ? "" : `aria-pressed="${p}"`}><span>${ic(i)}</span>${n}</button>`;
-    return `<div class="ecran appel"><h1>${NOMS[x.qui]}${VERIF.has(x.qui) ? ic("seal-check!") : ""}</h1><p class="chrono">${ic("lock-simple!")}<time>02:14</time></p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av(x.qui)}</div>
-    <div class="touches verre">${t("speaker-high!", "Haut-parleur", "touche", false)}${t("microphone!", "Micro", "coupe", false)}${t("video-camera!", "Caméra", "camera", false)}${t("user-plus", "Ajouter", "")}<button class="fin" data-va="conversation" data-r="1" aria-label="Raccrocher"><span>${ic("phone-x!")}Raccrocher</span></button></div></div>`; },
+    return `<div class="ecran appel"><button class="rond reduit verre" data-a="reduire" aria-label="Réduire l'appel">${ic("arrows-in-simple")}</button><h1>${NOMS[x.qui]}${VERIF.has(x.qui) ? ic("seal-check!") : ""}</h1><p class="chrono">${ic("lock-simple!")}<time></time></p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av(x.qui)}</div>
+    <div class="touches verre">${t("speaker-high!", "Haut-parleur", "touche", false)}${t("microphone!", "Micro", "coupe", false)}${t("video-camera!", "Caméra", "camera", false)}${t("user-plus", "Ajouter", "")}<button class="fin" data-fin="1" data-va="conversation" data-r="1" aria-label="Raccrocher"><span>${ic("phone-x!")}Raccrocher</span></button></div></div>`; },
 };
 const ONGLETS = [["appels", "phone", "Appels"], ["discussions", "chat-circle-dots", "Discussions"], ["contacts", "users", "Contacts"], ["reglages", "gear-six", "Réglages"]];
 
 // Le bouton d'action reste au même endroit sur les trois écrans ; seul ce qu'il crée change.
-const ACTION = { discussions: ["plus", "Nouvelle discussion", "nouveau"], appels: ["phone-plus", "Nouvel appel", "ferme"], contacts: ["user-plus", "Ajouter un contact", "ajoutc"] };
+const ACTION = { discussions: ["plus", "Nouvelle discussion", "nouveau"], appels: ["phone-plus", "Nouvel appel", "nvappel"], contacts: ["user-plus", "Ajouter un contact", "ajoutc"] };
 
 // Image vidéo d'exemple : une personne hors mise au point (aucune photo d'une vraie personne).
 const portrait = (q) => { const l = q === "l"; return `<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><filter id="fl${q}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${l ? 15 : 17}"/></filter><linearGradient id="fg${q}" x2=".4" y2="1"><stop stop-color="${l ? "#E9C9A8" : "#9FB6C4"}"/><stop offset="1" stop-color="${l ? "#7A4B42" : "#2C4252"}"/></linearGradient></defs><rect width="390" height="844" fill="url(#fg${q})"/><g filter="url(#fl${q})"><rect x="${l ? 20 : 250}" y="90" width="120" height="300" fill="${l ? "#FFF3DC" : "#E6F1F5"}"/><circle cx="${l ? 330 : 60}" cy="190" r="30" fill="#FFD9A0"/><circle cx="${l ? 300 : 110}" cy="280" r="17" fill="#FFC27A"/><path d="${l ? "M96 700C70 380 130 230 200 230S330 380 304 700Z" : "M118 330C110 230 160 205 202 205S292 230 282 330Z"}" fill="#2E1D1C"/><path d="M-20 900C-10 640 110 590 200 590S400 640 410 900Z" fill="${l ? "#C64D5E" : "#1D6E76"}"/><path d="M165 480H235V620Q200 650 165 620Z" fill="#B97F66"/><ellipse cx="200" cy="395" rx="76" ry="104" fill="#DDA486"/><ellipse cx="180" cy="370" rx="40" ry="62" fill="#EFC0A0"/><path d="${l ? "M122 380C120 270 160 262 205 262S282 280 280 390C262 320 220 300 190 302S136 330 122 380Z" : "M124 350C118 250 170 242 204 242S290 256 278 350C264 300 236 290 200 290S140 300 124 350Z"}" fill="#2E1D1C"/></g></svg>`; };
 
 class App {
-  constructor(hote, depart, theme) {
-    this.themes = theme ? { lina: theme } : {}; this.qui = "lina"; this.fils = {}; this.durees = {}; this.muet = {}; this.minuteries = [];
+  constructor(hote, depart, theme, qui) {
+    this.qui = qui || "lina"; this.themes = theme ? { [this.qui]: theme } : {}; this.brouillons = {}; this.fils = {}; this.durees = {}; this.muet = {}; this.minuteries = [];
     hote.innerHTML = `<div class="app"><div class="fondec"></div><canvas class="entete" aria-hidden="true"></canvas>${BARRE}<div class="corps" style="display:contents"></div></div>`;
     this.el = $(".app", hote); this.corps = $(".corps", hote);
     this.el.addEventListener("click", (e) => this.clic(e));
@@ -106,12 +103,12 @@ class App {
     this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); if (e.target.closest("[data-a=micro]")) { this.micro(); this.tient(e); } if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } });
     this.el.addEventListener("dblclick", (e) => { const b = e.target.closest(".b"); if (b && !e.target.closest("button")) this.reagit(b, "coeur"); });
     for (const n of ["pointerup", "pointermove", "pointercancel"]) this.el.addEventListener(n, (e) => { if (n !== "pointermove" || Math.abs(e.movementY) > 3) clearTimeout(this.appui); });
-    this.el.addEventListener("input", (e) => { if (e.target.closest(".profil")) nomMoi = e.target.value.trim() || nomMoi; else this.bouton(); });
-    this.el.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input")) e.target.closest(".profil") ? e.target.blur() : this.envoie(); });
+    this.el.addEventListener("input", (e) => { if (e.target.closest(".profil")) nomMoi = e.target.value.trim() || nomMoi; else if (e.target.dataset.s) SAISIE[e.target.dataset.s](this, e.target); else this.bouton(); });
+    this.el.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input")) e.target.closest(".saisie") ? this.envoie() : e.target.blur(); });
     this.phase = 0; this.va(depart); $$(".nappe,.fil,.b", this.el).forEach((b) => (b.style.animation = "none"));
   }
   plus(f, ms) { this.minuteries.push(setTimeout(f, ms)); }
-  teinte(force) { const t = (["conversation", "appel"].includes(this.nom) && this.themes[this.qui]) || themeApp; if (this.el.dataset.teint === t && !force) return; this.el.dataset.teint = t; $(".fondec", this.el).style.backgroundImage = `url(${fond(t, nuitOn())})`; this.entete(this.phase); }
+  teinte(force) { const t = (["conversation", "appel", "groupe"].includes(this.nom) && this.themes[this.qui]) || themeApp; if (this.el.dataset.teint === t && !force) return; this.el.dataset.teint = t; $(".fondec", this.el).style.backgroundImage = `url(${fond(t, nuitOn())})`; this.entete(this.phase); }
   // La soie de l'en-tête glisse d'un pas à chaque changement d'écran, puis s'arrête.
   entete(p) {
     const cv = $(".entete", this.el); if (!window.Soie) return; if (!cv.width || cv.dataset.l !== "" + cv.offsetWidth) { cv.dataset.l = cv.offsetWidth; cv.width = cv.offsetWidth * 2; cv.height = cv.offsetHeight * 2; }
@@ -119,13 +116,14 @@ class App {
   }
   glisseSoie() { const de = this.phase, a = de + 1.1, t0 = performance.now(); cancelAnimationFrame(this.rs); if (matchMedia("(prefers-reduced-motion:reduce)").matches) return; const im = (t) => { const k = Math.min(1, (t - t0) / 900); this.phase = de + (a - de) * (1 - (1 - k) ** 3); this.entete(this.phase); if (k < 1) this.rs = requestAnimationFrame(im); }; this.rs = requestAnimationFrame(im); }
   // Une discussion garde son contenu ; ce qui a expiré pendant l'absence n'est plus là.
+  filDe(k) { return (this.fils[k] ??= (() => { const d = document.createElement("div"); d.className = "fil"; d.innerHTML = FILS[k] ? FILS[k]() : ""; $$(".sond", d).forEach(compteS); return d; })()); }
   ouvreFil() {
-    const n = this.fils[this.qui] ??= (() => { const d = document.createElement("div"); d.className = "fil"; d.innerHTML = FILS[this.qui](); return d; })(); vues.add(this.qui);
+    const n = this.filDe(this.qui); vues.add(this.qui);
     $$(".b", n).forEach((b) => { if (b.dataset.fin < Date.now() || b.matches(".efface,.plie")) b.remove(); else pose(b); }); $(".fil", this.el).replaceWith(n); n.scrollTop = n.scrollHeight;
     this.veille = setInterval(() => $$(".b[data-fin]:not(.efface)", n).forEach((b) => b.dataset.fin < Date.now() && this.efface(b)), 200);
   }
   va(nom, { retour, video, qui } = {}) {
-    this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (qui) this.qui = qui; this.joue = null;
+    this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (this.nom === "conversation") { const t = $(".champ input", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) this.debut = 0; this.qui = qui; } this.joue = null;
     const av0 = this.nom; this.nom = nom; this.el.dataset.ecran = nom; if (av0) this.glisseSoie(); this.ferme(); this.teinte(); this.sig?.fin(); this.sig = null;
     const onglet = ONGLETS.some((o) => o && o[0] === nom);
     const ac = ACTION[nom];
@@ -134,14 +132,18 @@ class App {
     const k = ONGLETS.findIndex((o) => o[0] === nom), n = $(".onglets", this.el); if (n) { const w = 100 / 4; n.style.setProperty("--x", (this.ong ?? k) * w + "%"); n.offsetWidth; n.classList.toggle("vers", k > (this.ong ?? k)); n.style.setProperty("--x", k * w + "%"); this.ong = k; }
     if (nom === "ouverture") { const o = $(".ouv", this.el); this.sig = signature($("canvas", o), $(".rideau", o), () => o.remove()); }
     $$(".verre", this.el).forEach(Verre);
-    if (nom === "conversation") this.ouvreFil();
+    if (nom === "conversation") { this.ouvreFil(); const t = this.brouillons[this.qui]; if (t) { $(".champ input", this.el).value = t; this.bouton(); } }
+    if (nom === "entrant") this.anneau();
+    if (this.debut && this.reduit && nom !== "appel") { if (nom !== "conversation") this.el.querySelector(".ecran").insertAdjacentHTML("beforeend", `<button class="encours" data-va="appel" data-q="${this.enCours}">${ic("phone!")}${NOMS[this.enCours]}<time></time></button>`); this.chrono(); }
     const nm = $(".nommoi", this.el); if (nm) nm.textContent = nomMoi;
     if (nom === "appel") { this.appel(); if (video) this.camera(); }
   }
   clic(e) {
+    const vue = e.target.closest(".b.photo .vue"); if (vue) return vision(this, `<img src="${vue.src}" alt="${vue.alt}">`);
     if (e.target.matches(".ouv canvas")) return this.sig?.rejoue();
     const b = e.target.closest("button"); if (e.target.closest(".voile")) return this.ferme(); if (!b) return;
     if (b.dataset.dou) dou = b.dataset.dou;
+    if (b.dataset.fin) { this.debut = 0; this.reduit = false; }
     if (b.dataset.va) return this.va(b.dataset.va, { retour: b.dataset.r, video: b.dataset.video, qui: b.dataset.q });
     const a = b.dataset.a; if (!a) return;
     ({
@@ -150,39 +152,37 @@ class App {
         this.plus(() => { o.classList.replace("scan", "ok"); $(".ouvrir span", o).innerHTML = ic("check"); }, 620);
         this.plus(() => { const s = this.sig; this.sig = null; this.el.append(o); this.va("discussions"); $(".nappe", this.el).style.animation = "none"; o.classList.add("part"); s.part(); }, 840);
       },
-      nouveau: () => this.feuille(`<h2>Nouveau</h2><div class="tuiles" style="--n:2">${this.tuiles([["chat-circle-dots!", "Discussion"], ["users-three", "Groupe"]])}</div>`),
-      ajoutc: () => this.feuille(`<h2>Ajouter un contact</h2><div class="tuiles">${this.tuiles([["qr-code", "Scanner"], ["magnifying-glass", "Nom de compte"], ["link", "Mon lien"]])}</div>`),
-      fiche: () => { const q = this.qui, n = NOMS[q], notes = q === "notes", gr = q === "famille", th = this.themes[q];
-        this.feuille(`<div class="fiche">${av(q)}<h2>${n}${VERIF.has(q) ? ic("seal-check!") : ""}${COMPTE[q] ? `<small>@${COMPTE[q]}</small>` : gr ? "<small>4 membres</small>" : ""}</h2></div>${notes ? "" : `<div class="duree"><p>Effacer mes messages<button class="info" data-a="infoduree" aria-label="Comment ça marche">i</button></p><div class="seg" style="--k:${this.durees[q] ?? 1}" role="radiogroup" aria-label="Effacer mes messages après lecture">${DUREES.map(([d], i) => `<button role="radio" aria-checked="${i === (this.durees[q] ?? 1)}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>
+      nouveau: () => this.feuille(`<h2>Nouveau</h2><div class="tuiles" style="--n:2">${this.tuiles([["chat-circle-dots!", "Discussion", "nvdisc"], ["users-three", "Groupe", "nvgroupe"]])}</div>`),
+      ajoutc: () => this.feuille(`<h2>Ajouter un contact</h2><div class="tuiles">${this.tuiles([["magnifying-glass", "Nom de compte", "nomcompte"], ["scan", "Scanner", "scanner"], ["link", "Mon lien", "monlien"]])}</div>`),
+      fiche: () => { const q = this.qui, n = NOMS[q], notes = q === "notes", gr = GROUPES[q], th = this.themes[q];
+        this.feuille(`<div class="fiche">${av(q)}<h2>${n}${VERIF.has(q) ? ic("seal-check!") : ""}${COMPTE[q] ? `<small>@${COMPTE[q]}</small>` : ""}</h2></div>${gr ? `<button class="ligne" data-va="groupe"><span>Membres</span><small>${gr.m.length}${ic("caret-right")}</small></button>` : ""}${notes ? "" : `<div class="duree"><p>Effacer mes messages<button class="info" data-a="infoduree" aria-label="Comment ça marche">i</button></p><div class="seg" style="--k:${this.durees[q] ?? 1}" role="radiogroup" aria-label="Effacer mes messages après lecture">${DUREES.map(([d], i) => `<button role="radio" aria-checked="${i === (this.durees[q] ?? 1)}" data-a="duree" data-i="${i}">${d}</button>`).join("")}</div></div>
           <button class="ligne" role="switch" aria-checked="${!this.muet[q]}" data-a="muet"><span>Notifications</span><i class="int"></i></button>`}<button class="ligne" data-a="themes"><span>Thème</span><small>${th ? THEMES[th].n : "Celui de l'app"}${ic("caret-right")}</small></button>${COMPTE[q] ? `<button class="ligne" data-a="code"><span>Code de sécurité</span><small>${VERIF.has(q) ? "Vérifié" : "À vérifier"}${ic("caret-right")}</small></button>` : ""}
           <div class="trio">${[["trash", "Tout effacer", "vider"], ...(notes ? [] : [gr ? ["sign-out", "Quitter", "quitter"] : ["prohibit", "Bloquer", "bloquer"], ["flag", "Signaler", "signaler"]])].map(([i, t, x]) => `<button data-a="${x}">${ic(i)}${t}</button>`).join("")}</div>`); },
       infoduree: () => this.feuille(`<h2>Effacer mes messages</h2><dl><dt>Après lecture</dt><dd>La barre sous le message montre le temps qui reste. À zéro, il disparaît sur les deux téléphones.</dd><dt>Pas ouvert</dt><dd>Effacé au bout de 7 jours.</dd></dl>`),
       themes: () => this.feuille(`<h2>Thème de cette discussion</h2><div class="vignettes rang" role="radiogroup" aria-label="Thème de cette discussion"><button role="radio" aria-checked="${!this.themes[this.qui]}" data-a="themec" data-t=""><span class="vi" data-teint="${themeApp}" style="background-image:url(${fond(themeApp, nuitOn())})"><i></i><i></i><i></i><em>${ic("check")}</em></span>Celui de l'app</button>${vignettes(this.themes[this.qui], "themec")}</div>${COMPTE[this.qui] ? `<button class="ligne" role="switch" aria-checked="${!!this.deux}" data-a="deux"><span>Le même chez ${NOMS[this.qui]}</span><i class="int"></i></button>` : ""}`),
       code: () => this.feuille(`<h2>Code de sécurité</h2><p class="chiffres">${[48213, 70956, 31882, 90417, 56630, 12745].map((x) => `<span>${x}</span>`).join("")}</p><dl><dd>Compare ces chiffres avec ceux du téléphone de ${NOMS[this.qui]}, ou scannez vos codes. S'ils sont les mêmes, personne ne s'est glissé entre vous.</dd></dl>`),
       muet: () => { this.muet[this.qui] = !this.muet[this.qui]; b.setAttribute("aria-checked", !this.muet[this.qui]); },
-      vider: () => this.sur("Tout effacer ?", this.qui === "notes" ? "Toutes tes notes." : this.qui === "famille" ? "Tes messages chez tout le monde, et toute la discussion sur ton téléphone." : `Toute la discussion, chez toi et chez ${NOMS[this.qui]}.`, "Tout effacer", "vide"),
+      vider: () => this.sur("Tout effacer ?", this.qui === "notes" ? "Toutes tes notes." : GROUPES[this.qui] ? "Tes messages chez tout le monde, et toute la discussion sur ton téléphone." : `Toute la discussion, chez toi et chez ${NOMS[this.qui]}.`, "Tout effacer", "vide"),
       bloquer: () => this.sur(`Bloquer ${NOMS[this.qui]} ?`, "La discussion et le contact disparaissent. La personne n'est pas prévenue.", "Bloquer", "retire"),
-      quitter: () => this.sur("Quitter Famille ?", "La discussion disparaît de ton téléphone. Les membres voient que tu es parti.", "Quitter", "retire"),
+      quitter: () => this.sur(`Quitter ${NOMS[this.qui]} ?`, "La discussion disparaît de ton téléphone. Les membres voient que tu es parti." + (((g) => g.a.length === 1 && g.a[0] === "moi" && g.m[1] ? ` ${NOMS[g.m[1]]} devient administrateur.` : "")(GROUPES[this.qui])), "Quitter", "retire"),
       signaler: () => this.sur(`Signaler ${NOMS[this.qui]} ?`, "Tu choisis les messages à nous montrer. Rien d'autre n'est envoyé.", "Choisir les messages", "ferme"),
       vide: () => { this.ferme(); $$(".fil .b", this.el).reverse().forEach((x, i) => setTimeout(() => this.efface(x), i * 90)); },
       retire: () => { partis.add(this.qui); this.va("discussions", { retour: 1 }); },
       theme: () => { themeApp = b.dataset.t; this.coche(b); apps.forEach((x) => x.teinte()); },
       themec: () => { this.themes[this.qui] = b.dataset.t || null; this.coche(b); this.teinte(); },
       deux: () => { this.deux = !this.deux; b.setAttribute("aria-checked", this.deux); if (this.deux) this.dit(NOMS[this.qui] + " pourra accepter ou garder le sien"); },
-      enligne: () => { enLigne = !enLigne; b.setAttribute("aria-checked", enLigne); apps.forEach((x) => { const q = $(".ctete .qui small", x.el); if (q) q.hidden = !enLigne; else if (enLigne) $(".ctete .qui>span:last-child", x.el)?.insertAdjacentHTML("beforeend", presence(x.qui)); }); if (!enLigne) this.dit("Tu ne vois plus non plus quand les autres sont en ligne"); },
       reac: () => { const x = this.cible; this.ferme(); this.reagit(x, b.dataset.e); },
       repondre: () => { const x = this.cible; this.ferme(); this.repond(x); },
       infonom: () => this.feuille(`<h2>Deux noms</h2><dl><dt>Nom affiché</dt><dd>Celui que tes contacts voient. Tu le changes quand tu veux ; il reste chiffré.</dd><dt>Nom de compte</dt><dd>Unique. C'est lui qu'on cherche pour te trouver.</dd></dl>`),
       sansrep: () => $(".cite", this.el)?.remove(),
-      demandes: () => this.feuille(`<h2>Demandes de contact</h2>${demandes.map(([k, n]) => `<div class="dem" data-k="${k}"><button class="p" data-a="personne" data-k="${k}">${av(k)}<span class="m"><b>${n}</b><span>@${k}</span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button><button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button></div>`).join("") || `<p class="vide">Aucune demande</p>`}`),
+      demandes: () => this.feuille(`<h2>Demandes de contact</h2>${demandes.map(([k, n, mot, fois]) => `<div class="dem" data-k="${k}"><button class="p" data-a="personne" data-k="${k}">${av(k)}<span class="m"><b>${n}<small>@${k}</small></b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois === 2 ? `<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button>` : `<button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button>`}</div>`).join("") || `<p class="vide">Aucune demande</p>`}`),
       accepte: () => this.repondDemande(b, true), refuse: () => this.repondDemande(b, false),
       annule: () => { demandes = this.avantDem; $(".dit", this.el)?.remove(); this.compte(); if ($(".feuille h2", this.el)) $("[data-a=demandes]", this.el)?.click(); },
       // L'appareil photo est déjà dans la barre ; un sondage n'a de sens qu'à plusieurs.
-      joindre: () => this.feuille(`<div class="tuiles" style="--n:${this.qui === "famille" ? 3 : 4}">${this.tuiles([["image", "Photos", "image"], ["file-pdf", "Document"], ["map-pin", "Position"], ["user-circle-plus", "Contact", "contact"], ...(this.qui === "famille" ? [["chart-bar", "Sondage"]] : [])])}</div>`),
-      image: () => { this.ferme(); this.ajoute(scene, "photo"); },
+      joindre: () => this.feuille(`<div class="tuiles" style="--n:${GROUPES[this.qui] ? 3 : 4}">${this.tuiles([["image", "Photos", "image"], ["file-pdf", "Document", "envoiedoc"], ["map-pin", "Position", "position"], ["user-circle-plus", "Contact", "contact"], ...(GROUPES[this.qui] ? [["chart-bar", "Sondage", "sondage"]] : [])])}</div>`),
       contact: () => this.feuille(`<h2>Envoyer un contact<button class="info" data-a="infocontact" aria-label="Quels contacts">i</button></h2><div class="choixc">${["awa", "lina", "max", "noe", "sarah"].filter((k) => k !== this.qui && !partis.has(k)).map((k) => `<button class="li" data-a="envoiec" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${COMPTE[k]}</span></span></button>`).join("")}</div>`),
       infocontact: () => this.feuille(`<h2>Envoyer un contact</h2><dl><dd>Tes contacts Shhgone seulement : l'app ne lit jamais le carnet d'adresses du téléphone. Seul le nom de compte est envoyé, et la personne choisit d'accepter ou non la demande.</dd></dl>`),
-      envoiec: () => { const k = b.dataset.k; this.ferme(); this.ajoute(`<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${COMPTE[k]}</span></div>`); },
+      envoiec: () => { const k = b.dataset.k; this.ferme(); this.ajoute(carteC(k, 1)); },
       duree: () => { this.durees[this.qui] = +b.dataset.i; b.parentNode.style.setProperty("--k", b.dataset.i); $$("button", b.parentNode).forEach((x) => x.setAttribute("aria-checked", x === b)); },
       ferme: () => this.ferme(),
       bascule: () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"),
@@ -193,16 +193,18 @@ class App {
       touche: () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"),
       coupe: () => { const c = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", c); b.innerHTML = `<span>${ic(c ? "microphone-slash!" : "microphone!")}</span>${c ? "Coupé" : "Micro"}`; },
       camera: () => this.camera(),
-      suppr: () => this.feuille(`<h2>Supprimer ce message ?</h2>${this.qui === "notes" ? "" : `<button class="ligne d" data-a="supprime">${this.qui === "famille" ? "Supprimer pour tous" : "Supprimer pour les deux"}</button>`}<button class="ligne d" data-a="supprime">Supprimer pour moi</button>`),
+      suppr: () => this.feuille(`<h2>Supprimer ce message ?</h2>${this.qui === "notes" ? "" : `<button class="ligne d" data-a="supprime">${GROUPES[this.qui] ? "Supprimer pour tous" : "Supprimer pour les deux"}</button>`}<button class="ligne d" data-a="supprime">Supprimer pour moi</button>`),
       supprime: () => { const x = this.cible; this.ferme(); this.efface(x); },
       autres: () => this.feuille(`<div class="emos tous">${Object.keys(EMO).map((e) => `<button data-a="reac" data-e="${e}">${emo(e)}</button>`).join("")}</div>`),
       copie: () => { this.ferme(); this.dit("Copié"); },
       epingle: () => { this.ferme(); this.dit("Message épinglé"); },
       infos: () => { const x = this.cible, lu = $(".co.lu", x), h = $(".pied span", x).textContent.match(/\d\d:\d\d/)[0]; this.feuille(`<h2>Infos</h2><dl class="infos"><dt>Envoyé</dt><dd>${h}</dd>${lu ? `<dt>Vu</dt><dd>${h}</dd>` : ""}<dt>Effacement</dt><dd>${x.dataset.r ? "1 h après lecture" : "Après 7 jours si le message n'est pas ouvert"}</dd></dl>`); },
       modifie: () => { const x = this.cible; this.ferme(); this.edite = x; const i = $(".champ input", this.el); i.value = $(".peau", x).firstChild.textContent; this.bouton(); i.focus({ preventScroll: true }); },
-      personne: () => { const k = b.dataset.k, n = NOMS[k]; this.feuille(`<div class="fiche">${av(k)}<h2>${n}<small>@${k}</small></h2></div><button class="ligne d" data-k="${k}" data-a="bloque">Bloquer</button><button class="ligne d" data-k="${k}" data-a="bloque">Signaler et bloquer</button>`); },
+      personne: () => { const k = b.dataset.k, n = NOMS[k]; this.feuille(`<div class="fiche">${av(k)}<h2>${n}<small>@${k}</small></h2></div><p class="citem">${demandes.find((d) => d[0] === k)[2]}</p><button class="ligne d" data-k="${k}" data-a="bloque">Bloquer</button><button class="ligne d" data-k="${k}" data-a="bloque">Signaler et bloquer</button>`); },
       bloque: () => { this.avantDem = demandes; demandes = demandes.filter((d) => d[0] !== b.dataset.k); this.compte(); this.ferme(); this.dit(`${NOMS[b.dataset.k]} ne pourra plus t'écrire`); },
+      unique: () => vision(this, `<img src="${paysage}" alt="Photo à vue unique">`, b.closest(".b"), "Effacée en fermant"),
     })[a]?.();
+    ACT[a]?.(this, b);
   }
   repondDemande(b, oui) {
     const l = b.closest(".dem"), k = l.dataset.k, n = $("b", $(".m", l)).textContent; this.avantDem = demandes; demandes = demandes.filter((d) => d[0] !== k);
@@ -221,7 +223,7 @@ class App {
     addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
   }
   repond(b) { const c = $(".peau", b).cloneNode(true); $$(".pied,.citation", c).forEach((x) => x.remove()); this.cite = b.matches(".photo") ? "Photo" : $(".cartec", c) ? "Contact" : $(".voc", c) ? "Message vocal" : c.textContent; this.citeDe = b.matches(".moi") ? "Toi" : NOMS[this.qui]; $(".cite", this.el)?.remove(); $(".saisie", this.el).insertAdjacentHTML("beforebegin", `<div class="cite"><div class="citation"><b></b><span></span></div><button class="rond" data-a="sansrep" aria-label="Annuler la réponse">${ic("x")}</button></div>`); const z = $(".cite", this.el); $("b", z).textContent = this.citeDe; $("span", z).textContent = this.cite; $(".champ input", this.el)?.focus({ preventScroll: true }); }
-  sur(t, d, oui, a) { this.feuille(`<h2>${fine(t)}</h2><dl><dd>${d}</dd></dl><div class="deux"><button data-a="fiche">Annuler</button><button class="p danger" data-a="${a}">${oui}</button></div>`); }
+  sur(t, d, oui, a, non = "fiche") { this.feuille(`<h2>${fine(t)}</h2><dl><dd>${d}</dd></dl><div class="deux"><button data-a="${non}">Annuler</button><button class="p danger" data-a="${a}">${oui}</button></div>`); }
   tuiles(l) { return l.map(([i, n, a], k) => `<button style="--i:${k}" data-a="${a || "ferme"}"><span>${ic(i)}</span>${n}</button>`).join(""); }
   feuille(h) { this.ferme(); this.el.classList.add("ouvert"); this.el.insertAdjacentHTML("beforeend", `<div class="voile"></div><div class="feuille verre">${h}</div>`); }
   ferme() { this.el.classList.remove("ouvert"); $$(".voile,.feuille,.menu", this.el).forEach((x) => x.remove()); $$(".b.choisi", this.el).forEach((x) => x.classList.remove("choisi")); }
@@ -255,7 +257,7 @@ class App {
   }
   envoie() { const i = $(".champ input", this.el), t = i.value.trim(); if (!t) return;
     const m = this.edite; this.edite = null; if (m) { i.value = ""; this.bouton(); if ($(".co.lu", m)) return this.dit("Déjà vu : le message ne peut plus être modifié"); const c = $(".peau", m).firstChild; c.textContent = t; if (!$(".mod", m)) $(".pied span", m).insertAdjacentHTML("afterbegin", `<span class="mod">modifié</span>`); return; }
-    const s = document.createElement("span"); s.textContent = t; i.value = ""; this.bouton(); this.ajoute(s.outerHTML); }
+    i.value = ""; this.bouton(); this.ajoute(`<span>${esc(t)}</span>`); }
   micro() {
     const s = $(".saisie", this.el), t0 = performance.now(); this.avant = s.innerHTML;
     s.innerHTML = `<button class="rond" data-a="stop" aria-label="Annuler">${ic("trash")}</button><div class="enreg"><time>0:00</time>${onde(26, 3)}</div><button class="rond fort" data-a="stop" data-ok="1" aria-label="Envoyer">${ic("paper-plane-right!")}</button>`;
@@ -281,26 +283,23 @@ class App {
     }; requestAnimationFrame(tic);
   }
   appel() {
-    let s = 134; this.sec = setInterval(() => { s++; $("time", this.el).textContent = `0${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }, 1000);
+    this.reduit = false; this.enCours = this.qui; if (["noe", "awa", "sarah"].includes(this.qui) && !this.debut) this.sonne(); else { this.debut ||= Date.now(); this.chrono(); } this.anneau();
+  }
+  chrono() { const m = () => { const s = Math.floor((Date.now() - this.debut) / 1000), t = $(".chrono time,.encours time", this.el); if (t) t.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }; m(); this.sec = setInterval(m, 1000); }
+  // Personne ne répond : on peut laisser un vocal.
+  sonne() {
+    const p = $(".chrono", this.el); p.textContent = "Appel…"; this.plus(() => { p.textContent = "Pas de réponse"; $(".reduit", this.el).remove(); $(".touches", this.el).innerHTML = `<button data-a="laissevocal"><span>${ic("microphone!")}</span>Laisser un vocal</button><button data-a="rappeler"><span>${ic("phone!")}</span>Rappeler</button><button data-va="conversation" data-r="1"><span>${ic("x")}</span>Fermer</button>`; $(".touches", this.el).classList.add("trois"); $$(".sys.appelm", this.filDe(this.qui)).forEach((x) => x.remove()); this.filDe(this.qui).insertAdjacentHTML("beforeend", `<p class="sys appelm">Appel sans réponse, 18:07<button data-va="appel">Rappeler</button></p>`); }, 3200);
+  }
+  anneau() {
     const cv = $(".voixrond canvas", this.el), n = [0, 0, 0]; cv.width = cv.height = 640; const T = Math.PI * 2, pal = nacre(this.el.dataset.teint);
     // La soie entoure la personne et suit sa voix.
     const tic = (t) => { n.forEach((x, i) => (n[i] += (voix(t - i * 110) - x) * .14)); const s = t / 1000; if (window.Soie && cv.offsetWidth) Soie.peins(cv, [0, 1].map((k) => ({ ligne: (u) => { const a = u * T + s * (k ? -.16 : .22), r = .71 + .045 * k + n[k] * .06 * Math.sin(a * 3 + s * 2.2 + k) + .022 * Math.sin(a * 2 - s); return [r * Math.cos(a), r * Math.sin(a), .16 * Math.sin(a * 2 + s + k * 2)]; }, larg: (u) => .05 + .075 * n[k] + .03 * Math.sin(u * T * 2 + s), tors: (u) => u * T + s * .5 + k * 1.6, galbe: .3, fils: 16, pal: [pal[k ? 2 : 0], pal[1], pal[k ? 3 : 2], pal[k ? 2 : 0]], ombre: .3 })), { ech: 320 }); this.raf = requestAnimationFrame(tic); }; this.raf = requestAnimationFrame(tic);
   }
   camera() {
     const e = $(".appel", this.el), b = $("[data-a=camera]", e), on = e.classList.toggle("video"); b.setAttribute("aria-pressed", on);
-    if (on) e.insertAdjacentHTML("afterbegin", `<div class="vfond">${portrait("l")}</div><div class="moimeme">${portrait("m")}</div>`); else $$(".vfond,.moimeme", e).forEach((x) => x.remove());
+    if (on) e.insertAdjacentHTML("afterbegin", `<div class="vfond">${portrait("l")}</div><div class="moimeme">${portrait("m")}<button data-a="retourne" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div>`); else $$(".vfond,.moimeme", e).forEach((x) => x.remove());
   }
 }
 // Niveau d'une voix qui parle : syllabes rapides, pauses entre les phrases.
 const voix = (t) => { const p = Math.sin(t / 900) + .5 * Math.sin(t / 370); return Math.max(.1, Math.min(1, (p > -.55 ? .55 : .05) + .32 * Math.sin(t / 83) + .22 * Math.sin(t / 37 + 1))); };
 
-const apps = [];
-const vApp = $(".v-app"), grand = matchMedia("(min-width:701px)").matches;
-for (const [e, n, th] of [["ouverture", "Ouvrir l'app"], ["discussions", "Les discussions"], ["conversation", "Une conversation"], ["appel", "Un appel"], ["apparence", "Le thème de l'app"], ["conversation", "Une discussion en Pétale", "petale"], ["conversation", "Une discussion en Ardoise", "ardoise"], ["reglages", "Les réglages"]]) {
-  vApp.insertAdjacentHTML("beforeend", `<div class="poste"><div class="tel"></div><p>${n}</p></div>`);
-  if (grand || !apps.length) apps.push(new App(vApp.lastElementChild.firstElementChild, e, th));
-}
-function nuit(v) { racine.classList.toggle("nuit", v); const b = $(".choix .nuit"); b.innerHTML = ic(v ? "sun" : "moon"); b.setAttribute("aria-label", v ? "Passer en clair" : "Passer en nuit"); $$("[data-a=nuit]").forEach((x) => x.setAttribute("aria-checked", v)); apps.forEach((x) => x.teinte(true)); }
-$(".choix .nuit").onclick = () => nuit(!racine.classList.contains("nuit"));
-nuit(false);
-document.fonts.ready.then(() => { $$(".verre").forEach(Verre); });
