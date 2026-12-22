@@ -108,7 +108,7 @@ App.prototype.guette = function (i) {
 let tard = false;
 const laPhoto = (x) => x.photo ? vuePhoto(x.photo) : scene;
 const ACT = {
-  infoeff(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Messages effacés</h2><dl><dt>Le trait remonte et l'efface</dt><dd>Il est effacé chez toi et chez ${n}.</dd><dt>Il reste pâle, avec un sablier</dt><dd>Le téléphone de ${n} est éteint ou sans réseau. Il l'effacera dès son retour.</dd><dt>La limite</dt><dd>Une photo de l'écran ou une app trafiquée restent possibles.</dd></dl>`); },
+  infoeff(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Messages effacés</h2><dl><dt>Il disparaît de gauche à droite</dt><dd>Il est effacé chez toi et chez ${n}.</dd><dt>Il reste pâle, avec un sablier</dt><dd>Le téléphone de ${n} est éteint ou sans réseau. Il l'effacera dès son retour.</dd><dt>La limite</dt><dd>Une photo de l'écran ou une app trafiquée restent possibles.</dd></dl>`); },
   mention(x, b) { const i = $(".champ input", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
   protegeca(x) { $(".guide", x.el)?.remove(); ACT.protege(x, "envoie"); },
   sanson(x) { x.discret = true; x.envoie(); x.discret = false; $(".b.moi:last-child .pied>span", x.el)?.insertAdjacentHTML("afterbegin", ic("bell-slash")); },

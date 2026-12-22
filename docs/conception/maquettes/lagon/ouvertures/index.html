@@ -1,14 +1,16 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shhgone, dix ouvertures</title>
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shhgone, trois ouvertures retravaillées</title>
 <link rel="stylesheet" href="../ouverture.css"><style>
-*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 Marque,sans-serif;background:#F4F5FB;color:#0B1433;padding:28px 16px 48px}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
-main{display:grid;grid-template-columns:repeat(auto-fill,240px);gap:38px 30px;justify-content:center;max-width:1360px;margin:auto}.tel{position:relative;display:block;width:240px;height:520px;border-radius:40px;overflow:hidden;box-shadow:0 0 0 7px #0d0f16,0 24px 50px -20px #0b143366;background:#0B1433}.tel img{position:absolute;inset:0;width:100%;height:100%}.tel:focus-visible{outline:3px solid #5B86F7;outline-offset:10px}
-figcaption{padding:18px 4px 0}h2{font-size:19px;line-height:1.2}figcaption p{color:#4d5570;font-size:15px;margin-top:4px}
-</style><main></main><script src="../ouverture.js"></script><script>
-const m = document.querySelector("main"), attends = (x) => new Promise((r) => setTimeout(r, x)), PLACE = { x: .1077, y: .0497, l: .1128 };
-const cartes = OUVERTURES.map(([nom, dit], i) => {
-  const f = document.createElement("figure"); f.innerHTML = `<button class="tel" aria-label="Revoir : ${nom}"><img src="app.webp" alt=""><div class="ouv"></div></button><figcaption><h2>${i + 1}. ${nom}</h2><p>${dit}</p></figcaption>`; m.append(f); const b = f.querySelector(".tel"), o = f.querySelector(".ouv"); let n = 0;
-  const joue = async () => { const moi = ++n; o.classList.remove("part"); await attends(ouverture(o, i) + 450); if (moi !== n) return; range(o, { x: b.offsetWidth * PLACE.x, y: b.offsetHeight * PLACE.y, l: b.offsetWidth * PLACE.l }, ["#463C8C", "#5B86F7"]); await attends(2200); if (moi === n) { o.classList.remove("part"); ouverture(o); } };
-  ouverture(o); b.onclick = joue; return { b, o, joue };
-});
-const vus = new IntersectionObserver((l) => l.forEach((e) => { if (!e.isIntersecting) return; vus.unobserve(e.target); const k = cartes.findIndex((x) => x.b === e.target); setTimeout(cartes[k].joue, 600 + (k % 5) * 700); }), { threshold: .8 }); cartes.forEach((x) => vus.observe(x.b));
+@font-face{font-family:Texte;src:url(../funnel-sans.woff2) format("woff2");font-weight:300 800}@font-face{font-family:Titre;src:url(../funnel-display.woff2) format("woff2");font-weight:300 800}
+*{box-sizing:border-box;margin:0}body{font:16px/1.45 Texte,sans-serif;background:#080B1E;color:#EEF0FA;padding:16px 16px 40px}button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;text-align:left}button:focus-visible{outline:3px solid #C6D0EC;outline-offset:4px}
+main{display:grid;justify-content:center;gap:18px;margin:auto}.tel{position:relative;display:block;width:min(340px,calc(100vw - 32px));aspect-ratio:390/780;border-radius:46px;overflow:hidden;box-shadow:0 0 0 7px #1a1e35,0 30px 70px -20px #000;background:#0C1338}.tel img{position:absolute;left:0;top:0;width:100%}
+.choix{display:grid;gap:10px;width:min(340px,calc(100vw - 32px));align-content:center}.choix button{padding:14px 18px;border-radius:22px;background:#171B38;color:#A9B0D0}.choix b{display:block;font:600 19px/1.25 Titre;color:#EEF0FA}.choix [aria-pressed=true]{background:#EEF0FA;color:#3c4468}[aria-pressed=true] b,#lent[aria-pressed=true]{color:#080B1E}#lent{text-align:center;font-weight:600;color:#EEF0FA}
+@media(min-width:800px){main{grid-template-columns:auto auto;gap:60px;min-height:calc(100vh - 56px);align-content:center}.choix{width:360px}}
+</style><main><button class="tel" aria-label="Revoir l'ouverture"><img src="app.webp" alt=""><div class="ouv"></div></button><div class="choix"></div></main><script src="../soie.js"></script><script src="../ouverture.js"></script><script>
+const b = document.querySelector(".tel"), o = document.querySelector(".ouv"), choix = document.querySelector(".choix"), attends = (x) => new Promise((r) => setTimeout(r, x)), PLACE = { x: 35 / 390, y: 35 / 390, r: 25 / 390 }; let n = 0, k = 0, lent = 1;
+choix.innerHTML = OUVERTURES.map(([a, d], i) => `<button data-i="${i}"><b>${i + 1}. ${a}</b>${d}</button>`).join("") + `<button id="lent" aria-pressed="false">Ralenti</button>`;
+async function joue() {
+  const moi = ++n; choix.querySelectorAll("[data-i]").forEach((x, i) => x.setAttribute("aria-pressed", i === k)); o.classList.remove("part"); await attends(ouverture(o, k, lent) + 700); if (moi !== n) return;
+  const L = b.offsetWidth; range(o, { x: L * PLACE.x, y: L * PLACE.y, r: L * PLACE.r }); await attends(2400); if (moi === n) joue();
+}
+choix.onclick = (e) => { const x = e.target.closest("button"); if (!x) return; if (x.id) { lent = lent === 1 ? 3 : 1; x.setAttribute("aria-pressed", lent > 1); } else k = +x.dataset.i; joue(); }; b.onclick = joue; joue();
 </script></html>

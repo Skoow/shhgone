@@ -734,3 +734,10 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
 - **« En ligne à… » sous le pseudo** : oui (remplace la décision du 14 décembre). Activable et désactivable ; qui le
   coupe ne voit plus celui des autres. Heure envoyée chiffrée aux contacts acceptés seulement, jamais lisible par le
   serveur. Conception de la messagerie §7 à mettre à jour avec l'écran.
+
+### Décisions du propriétaire, 22 décembre 2026 (ouverture, logo, effacement)
+
+- Animations sans couleur (blanc et argent) et de gauche à droite.
+- Ouverture : garder l'idée « Chiffré » ou « Projecteur », retravaillée ; nom dessiné dans le trait du logo, décor de soie et de signes. Trois versions dans `ouvertures/`, choix attendu.
+- Le logo est dans un rond, au même endroit sur toutes les pages ; proposé : il sert de bouton retour sur les pages intérieures (à valider).
+- Un message effacé disparaît sur lui-même, de gauche à droite.
