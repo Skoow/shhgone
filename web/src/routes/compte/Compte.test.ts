@@ -50,6 +50,7 @@ const { default: Compte } = await import("./Compte.svelte");
 // Paramètres ne demande rien.
 const { configurerPartages } = await import("../../storage/partages.svelte");
 const { memoryBackend } = await import("../../storage/idb");
+const { priveVide } = await import("../../account/vaults");
 const ETAT = { creeLe: "2026-11-14", palier: "neuf", confirmeLe: "2026-11-21", limites: { salons: 1, places: 4, heures: 24 }, salonsActifs: 1, offre: 0 };
 
 beforeEach(() => {
@@ -234,6 +235,24 @@ describe("Mes capacités (D42-82 ; barres de quota en tableau, 9 décembre ; pas
   const barre = (id: string) => quota(id)?.querySelector('[role="progressbar"]');
   const quotas = () => [...document.querySelectorAll("[data-capacites] [data-quota]")].map((e) => e.getAttribute("data-quota"));
   const pastilles = () => [...document.querySelectorAll("[data-cap]")].map((e) => e.getAttribute("data-cap"));
+
+  it("discussion créée à l'instant, pas encore dans le coffre : comptée d'après la liste de l'appareil, une seule fois", async () => {
+    const { chargerPartages, garderPartage, mesPartages } = await import("../../storage/partages.svelte");
+    const id = await garderPartage({ sorte: "salon", gestion: "https://shh.test/room#s" + "b".repeat(43), invitation: "https://shh.test/room#c" + "b".repeat(43), nom: "", creeLe: Date.now(), echeance: Date.now() + 3600_000 });
+    expect(id).not.toBeNull();
+    // Page ouverte sans être passé par la liste : rien n'est encore lu.
+    mesPartages.liste = [];
+    mesPartages.statut = "attente";
+    account.prive = { ...priveVide() };
+    await monter(Compte);
+    await attendre();
+    expect(qval("salons")).toBe("1 sur 1");
+    account.prive = { ...priveVide(), salons: [{ id: id!, cree: Date.now() }] };
+    await attendre();
+    expect(qval("salons")).toBe("1 sur 1");
+    account.prive = undefined;
+    await chargerPartages();
+  });
 
   it("Gratuit : Envois du jour (barre de l'utilisé), Salons créés aujourd'hui, Fichiers des salons ; pastilles ; plus de cadran", async () => {
     await monter(Compte);

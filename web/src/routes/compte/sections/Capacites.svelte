@@ -8,13 +8,14 @@
   // visuel M5) : libellé à gauche, valeur à droite, barre dessous ; la règle des appels dans le « i ».
   // Plus de comparatif des offres (demande du propriétaire du 5 décembre : la page Offres le fait).
   import type { Snippet } from "svelte";
-  import { account, goDuCompte, offresDuCompte, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
+  import { account, goDuCompte, offresDuCompte, salonsCreesAujourdhui, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
   import { formatBytes, formatDuration } from "../../../i18n/format";
   import { getLang, t } from "../../../i18n/i18n.svelte";
   import { freeDayToday } from "../../../index";
   import { APPEL_ATTENTE_MIN, APPEL_GRATUIT_MIN, SALONS, limitesDe, type Formule } from "../../../limits";
+  import { lireListeGardee } from "../../../storage/partages.svelte";
   import Quotas from "../../../ui/Quotas.svelte";
-  import { quotasDe, salonsDuJour } from "../../../ui/quotas";
+  import { quotasDe } from "../../../ui/quotas";
   import Section from "./Section.svelte";
 
   type Props = { etat: EtatServeur | null; children?: Snippet };
@@ -67,8 +68,8 @@
   });
 
   const lang = $derived(getLang());
-  // Salons créés aujourd'hui : dates de création de la liste « Salons » du compte (coffre privé, synchronisé entre appareils).
-  const salonsAujourdhui = $derived(account.prive ? salonsDuJour(account.prive.salons.map((s) => ({ cree: typeof s.cree === "number" ? s.cree : NaN }))) : null);
+  $effect(lireListeGardee);
+  const salonsAujourdhui = $derived(salonsCreesAujourdhui());
   const quotas = $derived(quotasDe(tier, { octetsJour, octetsMax, go, salonsAujourdhui }, lang));
 
   const duree = (f: Formule) => {

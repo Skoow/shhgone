@@ -73,6 +73,6 @@ describe("quotas", () => {
 
   it("salons créés aujourd'hui : jour de Paris, dates invalides ignorées", async () => {
     const midi = Date.parse("2026-12-09T11:00:00Z");
-    expect(salonsDuJour([{ cree: midi - 3600_000 }, { cree: Date.parse("2026-12-08T23:30:00Z") }, { cree: Date.parse("2026-12-08T22:30:00Z") }, { cree: NaN }], midi)).toBe(2);
+    expect(salonsDuJour([midi - 3600_000, Date.parse("2026-12-08T23:30:00Z"), Date.parse("2026-12-08T22:30:00Z"), NaN], midi)).toBe(2);
   });
 });

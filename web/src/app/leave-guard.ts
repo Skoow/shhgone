@@ -58,6 +58,8 @@ export function createLeaveGuard(w: HistoryWindow) {
       g.onleave();
       return { go: true, replace: marked() };
     },
+    /** Changement d'écran sans navigation (section d'une page) : même question ; vrai : l'écran peut partir. */
+    demander: (): boolean => active?.g.confirm() ?? true,
     /** Navigation voulue par le code (démo « Ouvrir comme destinataire ») : plus de garde, rien n'est retiré. */
     release(): void {
       active = null;

@@ -12,7 +12,7 @@
   import { texteDebit } from "../../ui/debit-texte";
   import { formatDuration } from "../../i18n/format";
   import { followLink, href, navigate } from "../../app/router.svelte";
-  import { account, etatCompte, type EtatServeur } from "../../account/session.svelte";
+  import { account, etatCompte, salonsCreesAujourdhui, type EtatServeur } from "../../account/session.svelte";
   import { creer, preparerPreuveCreation, type ErreurCreation } from "../../salon/salon.svelte";
   import { creationRefusee, texteBandeau } from "../../maintenance/etat.svelte";
   import { DUREES, PLACES_MAX, PLACES_MIN, offreDeDuree, type Duree } from "../../salon/creation";
@@ -22,8 +22,9 @@
   import Banner from "../../ui/Banner.svelte";
   import TextField from "../../ui/TextField.svelte";
   import { untrack } from "svelte";
+  import { lireListeGardee } from "../../storage/partages.svelte";
   import Quotas from "../../ui/Quotas.svelte";
-  import { quotasDe, salonsDuJour } from "../../ui/quotas";
+  import { quotasDe } from "../../ui/quotas";
   import Vitrine from "./Vitrine.svelte";
   import AvantSalon from "./AvantSalon.svelte";
   import { confirmation, confirmationAvantSalon, confirmationEnPreparation, oublierDeclin, type Resultat } from "../../salon/confirmation.svelte";
@@ -47,8 +48,9 @@
   // en gratuit seulement : salons créés aujourd'hui (liste du compte) et fichiers des salons ; Plus
   // et Pro créent sans limite de nombre.
   let gratuit = $state(false);
+  $effect(lireListeGardee);
   const quotas = $derived(
-    gratuit ? quotasDe("free", { salonsAujourdhui: account.prive ? salonsDuJour(account.prive.salons.map((s) => ({ cree: typeof s.cree === "number" ? s.cree : NaN }))) : null }, getLang()).filter((q) => q.id === "salons" || q.id === "pieces") : [],
+    gratuit ? quotasDe("free", { salonsAujourdhui: salonsCreesAujourdhui() }, getLang()).filter((q) => q.id === "salons" || q.id === "pieces") : [],
   );
   $effect(() => {
     if (!connecte) return;

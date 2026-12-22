@@ -375,6 +375,7 @@ describe("récupération et nouvelle clé", () => {
     await inscription();
     await C.preparerNouvelleCle();
     srv.vieillir();
+    expect(C.sessionRecente()).toBe(true); // tout juste ouverte
     await expect(C.enregistrerNouvelleCle()).rejects.toMatchObject({ code: "recent" });
     await C.preparerReauth();
     const n = srv.requetes.length;

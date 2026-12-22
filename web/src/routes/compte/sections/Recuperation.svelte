@@ -1,14 +1,17 @@
 <script lang="ts">
   // Clé de récupération (conception du compte par passkey §3.4, §3.5, Q10 ; monté seulement avec
   // __COMPTES__) : ce qu'elle permet, et « Créer une nouvelle clé » : nouvelle clé tirée sur
-  // l'appareil, montrée une fois, un groupe retapé, puis seuls v_r et l'enveloppe partent (session
-  // récente, sinon « Confirmer avec une passkey » d'abord) ; l'ancienne clé ne sert plus.
+  // l'appareil, montrée une fois, un groupe retapé, puis seuls v_r et l'enveloppe partent ; l'ancienne
+  // clé ne sert plus. Session récente exigée : passkey demandée avant de montrer la clé, et de
+  // nouveau à la fin seulement si la session ne l'est plus. Partir avant la fin demande confirmation.
   // Après un usage de la clé, un bandeau le propose jusqu'à ce que ce soit fait.
   // « Vérifier ma clé » (rappel des 6 mois, 28 novembre) : la clé retapée est vérifiée sur
   // l'appareil (verifierCle : l'enveloppe du compte ouverte par elle), jamais envoyée ; rappel dû :
   // bandeau, et « Vous ne l'avez plus ? » mène à « Créer une nouvelle clé ».
-  import { tick } from "svelte";
-  import { account, groupeAVerifier, confirmerParPasskey, enregistrerNouvelleCle, preparerNouvelleCle, preparerReauth, rappelCle, verifierCle } from "../../../account/session.svelte";
+  import { tick, untrack } from "svelte";
+  import { account, groupeAVerifier, confirmerParPasskey, enregistrerNouvelleCle, preparerNouvelleCle, preparerReauth, rappelCle, sessionRecente, verifierCle } from "../../../account/session.svelte";
+  import { guardUnload } from "../../../app/lifecycle";
+  import { leaveGuard } from "../../../app/router.svelte";
   import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
@@ -61,12 +64,40 @@
   let sauvee = $state(false);
   let global = $state("");
 
+  /** Clé montrée, pas encore enregistrée. */
+  const enCours = $derived(vue === "cle" || vue === "verif" || vue === "recent");
+  $effect(() => {
+    if (!enCours) return;
+    const garde = untrack(() => leaveGuard?.arm({ confirm: () => window.confirm(t("leave.recovery")), onleave: () => undefined }));
+    const fermeture = guardUnload(() => true);
+    return () => (garde?.(), fermeture());
+  });
+  // Cérémonie chargée d'avance (aucune requête entre le geste et la passkey).
+  $effect(() => {
+    preparerReauth().catch(() => undefined);
+    const m = setInterval(() => preparerReauth().catch(() => undefined), 240_000);
+    return () => clearInterval(m);
+  });
+
+  /** Geste de passkey ; vrai si la session est récente. */
+  async function passkey(): Promise<boolean> {
+    global = "";
+    try {
+      await confirmerParPasskey();
+      return true;
+    } catch (e) {
+      global = annulee(e) ? t("account.reauth.needed") : erreur(e, "parametres").texte;
+      return false;
+    } finally {
+      preparerReauth().catch(() => undefined);
+    }
+  }
   async function commencer() {
+    if (!sessionRecente() && !(await passkey())) return;
     global = "";
     texte = await preparerNouvelleCle();
     sauvee = false;
     vue = "cle";
-    preparerReauth().catch(() => undefined);
   }
   async function enregistrer() {
     global = "";
@@ -82,15 +113,7 @@
     announce(t("account.recovery.done"));
   }
   async function confirmer() {
-    global = "";
-    try {
-      await confirmerParPasskey();
-    } catch (e) {
-      if (!annulee(e)) global = erreur(e, "parametres").texte;
-      preparerReauth().catch(() => undefined);
-      return;
-    }
-    await enregistrer();
+    if (await passkey()) await enregistrer();
   }
 </script>
 

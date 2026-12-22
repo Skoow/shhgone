@@ -255,6 +255,9 @@ export async function chargerPartages(): Promise<void> {
   }
 }
 
+/** Écran qui compte les discussions sans montrer la liste : lue si elle ne l'est pas encore. */
+export const lireListeGardee = (): void => void (mesPartages.mode === "compte" && mesPartages.statut === "attente" && chargerPartages());
+
 /**
  * « Lien prêt », « Salon prêt » : garde le partage (lien de gestion et mesures ; jamais le lien de
  * partage ni le mot de passe). Rend l'identifiant, ou null si l'appareil ne peut rien garder.

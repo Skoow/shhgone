@@ -19,7 +19,7 @@
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { account, changerPseudo, ecrireProfil, etatCompte, pseudoLibre, rappelCle, seDeconnecter, verifierSaisie, type EtatServeur } from "../../account/session.svelte";
-  import { navigate } from "../../app/router.svelte";
+  import { leaveGuard, navigate } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { parOrdreAlpha } from "../../i18n/ordre";
   import { announce } from "../../ui/announce";
@@ -152,11 +152,13 @@
   let dansSection = $state(account.recupere || rappelCle());
   const ICONES = { "sec-capacites": SlidersHorizontal, "sec-passkeys": KeyRound, "sec-recovery": ShieldCheck, "sec-data": Trash2 } as const;
   async function retourListe() {
+    if (leaveGuard?.demander() === false) return;
     dansSection = false;
     await tick();
     document.querySelector<HTMLElement>(`[data-onglet="${onglet}"]`)?.focus({ preventScroll: true });
   }
   async function aller(id: Onglet) {
+    if (id !== onglet && leaveGuard?.demander() === false) return;
     onglet = id;
     dansSection = true;
     await tick();

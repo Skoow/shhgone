@@ -17,6 +17,7 @@ const C = vi.hoisted(() => ({
   listePasskeys: vi.fn(),
   preparerReauth: vi.fn(),
   confirmerParPasskey: vi.fn(),
+  sessionRecente: vi.fn(),
   preparerAjout: vi.fn(),
   ajouterPasskey: vi.fn(),
   deuxiemeGesteAjout: vi.fn(),
@@ -54,6 +55,7 @@ beforeEach(() => {
   C.listePasskeys.mockResolvedValue([PK(), PK({ id: "BAUG", nom: null, synchronisable: false, ouvre: false, courante: false })]);
   C.preparerReauth.mockResolvedValue(undefined);
   C.confirmerParPasskey.mockResolvedValue(undefined);
+  C.sessionRecente.mockReturnValue(true);
   C.preparerAjout.mockResolvedValue("pret");
   C.ajouterPasskey.mockResolvedValue("ajoutee");
   C.retirerPasskey.mockResolvedValue(true);
@@ -190,6 +192,41 @@ describe("paramètres", () => {
     await presser("Enregistrer la nouvelle clé");
     expect(C.enregistrerNouvelleCle).toHaveBeenCalled();
     expect(texte()).toContain("Nouvelle clé enregistrée. L'ancienne ne sert plus.");
+  });
+
+  it("nouvelle clé, session pas récente : passkey demandée avant de montrer la clé ; refusée, aucune clé", async () => {
+    C.sessionRecente.mockReturnValue(false);
+    C.confirmerParPasskey.mockRejectedValueOnce(Object.assign(new Error("annule"), { code: "annule" }));
+    await monter(Compte);
+    await section("sec-recovery");
+    await presser("Créer une nouvelle clé");
+    expect(C.preparerNouvelleCle).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-cle]")).toBeNull();
+    expect(texte()).toContain("Pour continuer, confirmez avec une passkey.");
+    await presser("Créer une nouvelle clé");
+    expect(C.confirmerParPasskey).toHaveBeenCalledTimes(2);
+    expect(document.querySelector("[data-cle]")).not.toBeNull();
+  });
+
+  it("nouvelle clé notée, pas encore enregistrée : changer de rubrique demande confirmation", async () => {
+    const demander = vi.fn(() => false);
+    vi.stubGlobal("confirm", demander);
+    try {
+      await monter(Compte);
+      await section("sec-recovery");
+      await presser("Créer une nouvelle clé");
+      await noterCle();
+      await section("sec-data");
+      expect(demander).toHaveBeenCalledWith(expect.stringContaining("La nouvelle clé n'est pas encore enregistrée"));
+      expect(document.querySelector("#sec-recovery")).not.toBeNull();
+      saisir("Tapez le groupe n° 1 de la clé", "ab12");
+      await presser("Enregistrer la nouvelle clé");
+      await section("sec-data");
+      expect(demander).toHaveBeenCalledOnce();
+      expect(document.querySelector("#sec-data")).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("appareil : « Déconnecter » sans passkey (4 décembre) ; la ligne part, aucune autre case", async () => {

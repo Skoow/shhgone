@@ -104,8 +104,8 @@ export function quotasEnvoi(qs: readonly Quota[]): Quota[] {
   return mois && part(mois) > part(jour) ? [jour, mois] : [jour];
 }
 
-/** Salons créés aujourd'hui (jour de Paris) d'après les dates de création de la liste du compte. */
-export function salonsDuJour(crees: readonly { cree: number }[], maintenant = Date.now()): number {
+/** Salons créés aujourd'hui (jour de Paris) d'après leurs dates de création. */
+export function salonsDuJour(crees: readonly number[], maintenant = Date.now()): number {
   const auj = dateParis(maintenant);
-  return crees.filter((s) => Number.isFinite(s.cree) && dateParis(s.cree) === auj).length;
+  return crees.filter((c) => Number.isFinite(c) && dateParis(c) === auj).length;
 }

@@ -45,12 +45,13 @@ import { accountFlag } from "../app/account-flag.svelte";
 import { supprimerTout as suppression, type Progres } from "./suppression";
 import { revoquer as revoquerPass } from "../paiement/api";
 import { effacerDonneesAppareil, effacerTracesAppareil } from "../storage/appareil";
-import { completerPartages, detruireEnvoisEnCours, envoisEnCours, importerPartages, oublierRetraits, passerAuCompte, passerSansCompte, quitterCompte, retirerPartages, retraitsEnAttente, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
+import { completerPartages, detruireEnvoisEnCours, envoisEnCours, importerPartages, mesPartages, oublierRetraits, passerAuCompte, passerSansCompte, quitterCompte, retirerPartages, retraitsEnAttente, surChangement, tousLesPartages, type Changement } from "../storage/partages.svelte";
 import type { Partage } from "../storage/partages";
 import { ajouterEntree, clesDuCoffre, fusionner, remplacerEntree, retirerEntree } from "./sync";
 import { offresDe, passConnus, type OffreCompte } from "./offres";
 import { lireEtatGarde, lirePasses, oublierPassEtJetons, retirerPassDuCompte, type PassGarde } from "../paiement/pass";
 import { dateParis } from "../jour-paris";
+import { salonsDuJour } from "../ui/quotas";
 
 export type { Profil, Reglages, CoffrePrive, ThemeCompte, ReglageVerrou } from "./vaults";
 export { DELAIS_VERROU, REGLAGES_DEFAUT } from "./vaults";
@@ -518,6 +519,7 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
   account.sessionFermee = false;
   account.sessionGardee = true;
   ouverte = { jeton: s.jeton, h: s.h, kCompte: s.kCompte, cles, credId: s.credId, profil, prive };
+  recenteDepuis = s.restauree ? null : deps.maintenant();
   account.profil = profil.valeur;
   account.prive = prive.valeur;
   retenirReglage(idb, s.h, profil.valeur.reglages.verrou ?? VERROU_DEFAUT);
@@ -1021,6 +1023,12 @@ async function reparerParCle(att: { ouv: api.Ouverture; prf: Bytes | null }, r: 
 
 // --- Réauthentification (session récente, 5 min) --------------------------------------------------
 
+// Le serveur compte 5 min ; moins ici, pour que l'action commencée ait le temps de finir.
+const RECENTE_MS = 180_000;
+let recenteDepuis: number | null = null;
+/** Connexion ou geste de passkey de moins de 3 min : une action sensible peut commencer sans autre geste. */
+export const sessionRecente = (): boolean => recenteDepuis !== null && deps.maintenant() - recenteDepuis < RECENTE_MS;
+
 /** Charge la cérémonie de réauthentification avant le clic (écran qui en aura besoin). */
 export async function preparerReauth(): Promise<void> {
   const o = ouverteOuErreur();
@@ -1035,7 +1043,10 @@ async function reauthLien(o: Ouverte): Promise<Lien> {
   if (!fraiche(c)) c = { ...(await garde(() => api.reauthDebut(deps.net, o.jeton, "compte"))), recue: deps.maintenant() };
   const a = await obtenir(optionsAssertion(c.options, await ePrf()));
   const envs = await garde(() => api.reauthFin(deps.net, o.jeton, "compte", c.etape, a.credential));
-  if (ouverte === o) o.credId = a.credId;
+  if (ouverte === o) {
+    o.credId = a.credId;
+    recenteDepuis = deps.maintenant();
+  }
   return { credId: a.credId, prf: a.prf, enveloppes: envs };
 }
 
@@ -1441,6 +1452,18 @@ export async function ecrireTheme(theme: ThemeCompte | null): Promise<void> {
 export function themeDuCompte(): ThemeCompte | null | undefined {
   if (account.etat !== "ouvert" || !account.profil) return undefined;
   return account.profil.reglages.theme ?? null;
+}
+
+/**
+ * Discussions créées aujourd'hui : celles du coffre et celles gardées sur cet appareil, que le
+ * coffre ne reçoit que 2 à 12 min plus tard (liste lue par l'écran, lireListeGardee). null sans
+ * session ouverte.
+ */
+export function salonsCreesAujourdhui(): number | null {
+  if (!account.prive) return null;
+  const crees = new Map(account.prive.salons.map((s) => [s.id, Number(s.cree)]));
+  for (const p of mesPartages.liste) if (p.sorte === "salon") crees.set(p.id, p.creeLe);
+  return salonsDuJour([...crees.values()]);
 }
 
 /** Délai d'une écriture différée : 2 à 12 min, tiré par crypto.getRandomValues. */
