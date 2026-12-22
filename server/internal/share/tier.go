@@ -71,7 +71,7 @@ func (t Tier) UploadWindow() int64 {
 
 const paidUploadWindow = 24 * 3600
 
-// bucketFor : palier connu (gratuit ou payant) permis par la formule.
+// bucketAllowed : palier connu (gratuit ou payant) permis par la formule.
 func bucketAllowed(b int, t Tier) bool {
 	if b > t.MaxBucket() {
 		return false

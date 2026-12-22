@@ -321,8 +321,15 @@ type Places chan struct{}
 func NouvellesPlaces() Places { return make(Places, placesEmission) }
 
 // Prendre : une place, attendue au plus attentePlace, puis ErrOccupe ; Rendre après la signature.
-func (p Places) Prendre() error {
-	t := time.NewTimer(attentePlace)
+func (p Places) Prendre() error { return p.prendre(attentePlace) }
+
+func (p Places) prendre(attente time.Duration) error {
+	select {
+	case p <- struct{}{}:
+		return nil
+	default:
+	}
+	t := time.NewTimer(attente)
 	defer t.Stop()
 	select {
 	case p <- struct{}{}:

@@ -7,9 +7,9 @@ import (
 
 // DefaultEgressMax : octets servis au plus par un partage, toutes ouvertures confondues
 // (SHH_SHARE_EGRESS_MAX). 250 Gio : le plafond « taille × ouvertures ≤ 250 Go » du Pro retenu
-// par l'analyse de la spec (§38.6, §38.8.1, Q-P11). Un partage gratuit (2 Gio, 5 ouvertures)
-// ne l'atteint jamais ; un Plus (10 Gio, 10 ouvertures) seulement en relisant plus de deux
-// fois et demie ; un Pro de 30 Gio sert environ 8 téléchargements complets.
+// par l'analyse de la spec (§38.6, §38.8.1, Q-P11). Avec 10 ouvertures (MaxOpens),
+// un partage gratuit (2 Gio) ou Plus (10 Gio) ne l'atteint qu'en étant relu plusieurs fois ; un
+// Pro de 20 Gio sert environ 12 téléchargements complets.
 const DefaultEgressMax int64 = 250 << 30
 
 // MinEgressMax : plus petit plafond accepté : un téléchargement complet du plus grand palier

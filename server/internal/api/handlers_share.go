@@ -477,7 +477,7 @@ func (s *server) unlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := m.ID
-	// Clé pseudonymisée de la connexion (jamais l'adresse) : 5 essais faux par connexion et par
+	// Clé pseudonymisée de la connexion (jamais l'adresse) : share.EssaisParConnexion essais faux par connexion et par
 	// partage, puis blocage (share/essais.go, campagne d'essais, n° 22).
 	qui := s.lim.Connexion(ipOf(r))
 	var o share.Opened

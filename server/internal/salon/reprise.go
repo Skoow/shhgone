@@ -37,8 +37,8 @@ import (
 // disque).
 //
 // Ce qui n'est PAS repris (remis à neuf, comme une connexion neuve) : connexions et présences
-// (tous hors ligne jusqu'à leur retour), seaux des limites de trames et de pièces, lectures de pièces en cours, pièces encore en envoi ou en finalisation (perdues :
-// l'envoi est à refaire), places des blocs anti-abus (Manager.vivants : la clé de bloc dérive de
+// (tous hors ligne jusqu'à leur retour), seaux des limites de trames et de pièces, lectures de
+// pièces en cours, places des blocs anti-abus (Manager.vivants : la clé de bloc dérive de
 // l'adresse, jamais écrite). Après un arrêt brutal, en plus : la dernière seconde au plus
 // (persistance.go).
 

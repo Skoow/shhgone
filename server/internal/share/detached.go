@@ -19,7 +19,7 @@ import (
 //
 // Ouverture active : une ouverture qui a un segment en cours, ou en a fini un dans les
 // 120 s. Quand un partage disparaît (échéance, suppression par l'expéditeur ou le
-// destinataire, 5 mots de passe faux), ses ouvertures actives gardent le droit de finir
+// destinataire, maxAttempts mots de passe faux), ses ouvertures actives gardent le droit de finir
 // jusqu'à la fin de grâce (événement + 2 h ; le jeton, de 6 h, borne aussi) : le fichier est
 // retiré du dossier et la ligne de la base tout de suite, mais un descripteur reste ouvert
 // pour elles seules (« détaché »), fermé à la fin de grâce, quand plus aucune n'est active,
@@ -53,7 +53,6 @@ func (a *activity) activeAt(now int64) bool {
 type detached struct {
 	f        *os.File
 	accessV  []byte // V_accès, pour qu'une destruction par l'administrateur le coupe (kill.go)
-	proofV   []byte // V_preuve, pour qu'un signalement le coupe (cutReported)
 	bucket   int
 	graceEnd int64
 	opens    map[int]bool // ouvertures qui gardent le droit de finir
@@ -397,9 +396,9 @@ func (s *Service) retire(id string, grace bool, event int64) (bool, error) {
 	}
 	var bucket, issued int
 	var doneMask int64
-	var accessV, proofV []byte
-	err := s.DB.QueryRow(`SELECT bucket, opens_issued, done_mask, access_v, proof_v FROM shares WHERE id=?`, id).
-		Scan(&bucket, &issued, &doneMask, &accessV, &proofV)
+	var accessV []byte
+	err := s.DB.QueryRow(`SELECT bucket, opens_issued, done_mask, access_v FROM shares WHERE id=?`, id).
+		Scan(&bucket, &issued, &doneMask, &accessV)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
@@ -427,7 +426,7 @@ func (s *Service) retire(id string, grace bool, event int64) (bool, error) {
 			return false, err
 		}
 		if f != nil {
-			s.gone.dead[id] = &detached{f: f, accessV: accessV, proofV: proofV, bucket: bucket, graceEnd: event + graceWindow, opens: allowed}
+			s.gone.dead[id] = &detached{f: f, accessV: accessV, bucket: bucket, graceEnd: event + graceWindow, opens: allowed}
 		}
 	}
 	if !grace {
@@ -659,7 +658,7 @@ func (s *Service) PollRemoved() error {
 	return nil
 }
 
-// sweepGoneLocked : balayage des ouvertures inactives et des descripteurs détachés.
+// sweepGone : balayage des ouvertures inactives et des descripteurs détachés.
 func (s *Service) sweepGone(now int64) {
 	s.gone.mu.Lock()
 	defer s.gone.unlock()

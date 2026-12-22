@@ -195,7 +195,7 @@ function afficher(e) {
   if (!armeGel) boutonGel();
 }
 
-// appels : relais et jetons (configuration), salons aux appels ouverts, compteurs depuis le
+// appels : relais (configuration), salons aux appels ouverts, compteurs depuis le
 // démarrage. Le serveur ne voit pas les appels eux-mêmes.
 function appels(e) {
   const s = e.sante, u = e.usage;
@@ -203,8 +203,8 @@ function appels(e) {
   const p = $('appels-pastilles');
   vider(p);
   p.append(s.relais_turn ? el('li', 'Relais configuré', 'badge ok') : el('li', 'Relais non configuré', 'badge'));
-  p.append(s.appels_offerts ? el('li', 'Appels proposés (offres payantes)', 'badge ok')
-    : el('li', s.relais_turn ? 'Appels non proposés : paiement fermé' : 'Appels non proposés', 'badge'));
+  p.append(s.appels_offerts ? el('li', 'Appels proposés', 'badge ok')
+    : el('li', 'Appels non proposés', 'badge'));
   const d = $('appels');
   vider(d);
   if (e.salon) fait(d, 'Salons où l\'on peut appeler en ce moment', nombre.format(e.salon.salons_appels_ouverts));

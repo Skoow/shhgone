@@ -172,29 +172,40 @@ func (s *Service) reopen(id string, kAcces, kPreuve []byte, grant, qui string) (
 	if !match(kPreuve, proofV) {
 		return Opened{}, s.echecMotDePasse(id, qui)
 	}
-	s.gone.mu.Lock()
-	defer s.gone.unlock()
-	e := s.liveGrantLocked(k) // revérifié : un done ou un balayage a pu passer
-	if e == nil || s.gone.dead[id] != nil || s.gone.retiringLocked(id) {
-		return Opened{}, ErrGrantInvalid
+	e, reopens, err := s.compterRetour(k, grant, now, exp)
+	if err != nil {
+		return Opened{}, err
 	}
-	if _, _, same := s.checkGrantLocked(id, grant, now); !same {
-		return Opened{}, ErrGrantInvalid
-	}
-	if e.reopens >= MaxReopens {
-		return Opened{}, ErrReopenLimit
-	}
-	e.reopens++
-	reopens := e.reopens
-	s.grantLocked(k, e.h, exp)
 	// Rangé avant la réponse (sous le verrou des essais du partage, hors de gone.mu) : un
 	// redémarrage ne rend aucun retour (D42-31). Échec : le retour est rendu en mémoire aussi.
 	if err := s.rangerRetours(k, reopens); err != nil {
+		s.gone.mu.Lock()
 		e.reopens--
+		s.gone.unlock()
 		return Opened{}, err
 	}
 	// Même octroi rendu : le serveur n'en garde que l'empreinte.
 	return Opened{N: int(n), Envelope: envelope, Grant: grant, OpensLeft: left, LastOpen: left == 0 && int(n) == issued}, nil
+}
+
+// compterRetour ajoute un retour à l'ouverture k, en mémoire ; tout est revérifié sous gone.mu :
+// un done, un retrait ou un balayage a pu passer.
+func (s *Service) compterRetour(k openKey, grant string, now, exp int64) (*grantEntry, int, error) {
+	s.gone.mu.Lock()
+	defer s.gone.unlock()
+	e := s.liveGrantLocked(k)
+	if e == nil || s.gone.dead[k.id] != nil || s.gone.retiringLocked(k.id) {
+		return nil, 0, ErrGrantInvalid
+	}
+	if _, _, same := s.checkGrantLocked(k.id, grant, now); !same {
+		return nil, 0, ErrGrantInvalid
+	}
+	if e.reopens >= MaxReopens {
+		return nil, 0, ErrReopenLimit
+	}
+	e.reopens++
+	s.grantLocked(k, e.h, exp)
+	return e, e.reopens, nil
 }
 
 // BudgetCount : compteurs de budget de lecture en mémoire (tests).
@@ -230,7 +241,7 @@ func (s *Service) GrantCount() int {
 	return len(s.gone.grants)
 }
 
-// grantReopens : rechargements acceptés de l'ouverture k (0 sans octroi). Sous gone.mu.
+// grantReopensLocked : rechargements acceptés de l'ouverture k (0 sans octroi). Sous gone.mu.
 func (s *Service) grantReopensLocked(k openKey) int64 {
 	if e := s.gone.grants[k]; e != nil {
 		return int64(e.reopens)

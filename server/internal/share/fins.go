@@ -70,7 +70,7 @@ func EmpreinteFin(v []byte) []byte {
 	return h.Sum(nil)
 }
 
-// fin : ce qu'il faut pour poser la cause d'un partage, lu dans sa ligne encore présente.
+// finLue : ce qu'il faut pour poser la cause d'un partage, lu dans sa ligne encore présente.
 type finLue struct {
 	empreinte []byte
 	fin       int64 // échéance prévue du partage (secondes Unix)

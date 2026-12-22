@@ -50,7 +50,7 @@ type Config struct {
 	Origin string
 	// SalonsCleFile (SHH_SALONS_CLE_FILE, facultatif, exige SHH_SALONS=1) : clé maîtresse des
 	// salons (32 octets, 0400 ou 0600, chemin absolu hors de SHH_DATA_DIR), qui enveloppe la clé
-	// de chaque conversation rangée à un arrêt propre (salons persistants, conception du salon v3
+	// de chaque conversation ouverte (salons persistants, écrits en continu, conception du salon v3
 	// §5.2). Absente du disque : tirée au premier démarrage (salon.LireCleMaitresse ; en
 	// production, deploy.sh la tire avant). Vide : aucun salon n'est repris après un redémarrage.
 	SalonsCleFile string

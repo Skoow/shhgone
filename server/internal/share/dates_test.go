@@ -31,9 +31,10 @@ func TestBrouillageDesDatesDuDossierDeDonnees(t *testing.T) {
 	}
 	// Bases du compte et du paiement (ouvertes par cmd/shhdrop dans le même dossier, revue
 	// finale) : leurs dates disaient l'heure de la dernière connexion ou du dernier paiement ;
-	// historique du tableau de bord (stats.db, D42-57).
+	// historique du tableau de bord (stats.db, D42-57) ; boîtes de la messagerie (messagerie.db) :
+	// l'heure du dernier message ; file des comptes effacés (supprimes/) : celle du dernier effacement.
 	autres := []string{"comptes.db", "comptes.db-wal", "comptes.db-shm", "paiements.db", "paiements.db-wal", "paiements.db-shm",
-		"stats.db", "stats.db-wal", "stats.db-shm"}
+		"stats.db", "stats.db-wal", "stats.db-shm", "messagerie.db", "messagerie.db-wal", "messagerie.db-shm", "supprimes"}
 	for _, n := range autres {
 		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
 			t.Fatal(err)

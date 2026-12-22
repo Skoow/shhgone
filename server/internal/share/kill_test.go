@@ -16,20 +16,26 @@ func TestDemandeDeCoupureSansVAcces(t *testing.T) {
 	if _, err := s.ensureKillKey(); err != nil { // premier passage du serveur
 		t.Fatal(err)
 	}
-	admin := adminOf(t, s, 300*time.Millisecond)
+	admin := adminOf(t, s, time.Second)
 	v := Verifier(rnd(32))
 	done := make(chan error, 1)
 	go func() { done <- admin.requestKill(v) }()
 	dir := filepath.Join(filepath.Dir(s.FrozenFile), "kill")
+	// La date est remise juste après la création : on attend l'epoch tant que la demande vit.
 	var names []string
-	for end := time.Now().Add(time.Second); len(names) == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	datee := true
+	for datee && len(done) == 0 {
+		time.Sleep(10 * time.Millisecond)
 		es, _ := os.ReadDir(dir)
 		for _, e := range es {
-			names = append(names, e.Name())
-			if fi, err := e.Info(); err == nil && fi.ModTime().Unix() != 0 {
-				t.Error("date de la demande :", fi.ModTime())
+			names = []string{e.Name()}
+			if fi, err := e.Info(); err == nil {
+				datee = fi.ModTime().Unix() != 0
 			}
 		}
+	}
+	if datee {
+		t.Fatal("date de la demande gardée")
 	}
 	if len(names) != 1 {
 		t.Fatal("demandes :", names)

@@ -83,7 +83,7 @@ type inscrit struct {
 }
 
 // debutInscription : preuve ALTCHA puis inscription/debut ; rend l'étape et les options.
-func (e envCompte) debutInscription(t *testing.T, remote string) (string, json.RawMessage) {
+func (e envCompte) debutInscription(t testing.TB, remote string) (string, json.RawMessage) {
 	t.Helper()
 	alt, shown := e.captchaFor(t, remote)
 	w := e.do(req{method: "POST", path: "/api/account/signup/begin", remote: remote,
@@ -101,7 +101,7 @@ func (e envCompte) debutInscription(t *testing.T, remote string) (string, json.R
 
 // preuve : m complété de la preuve anti-robot d'un défi résolu pour remote (connexion/fin, recup ;
 // horloge avancée de 3 s, comme captchaFor).
-func (e envCompte) preuve(t *testing.T, remote string, m map[string]any) map[string]any {
+func (e envCompte) preuve(t testing.TB, remote string, m map[string]any) map[string]any {
 	t.Helper()
 	alt, shown := e.captchaFor(t, remote)
 	m["altcha"], m["hp"], m["shown_at"] = alt, "", shown
@@ -149,7 +149,7 @@ func corpsFin(etape string, cred []byte, pseudo string, aR []byte) map[string]an
 
 // inscrire : parcours complet par HTTP (ALTCHA, inscription/debut, pseudo/verifier, passkey de
 // l'authentificateur logiciel, inscription/fin), comme le site.
-func (e envCompte) inscrire(t *testing.T, remote, pseudo string) inscrit {
+func (e envCompte) inscrire(t testing.TB, remote, pseudo string) inscrit {
 	t.Helper()
 	etape, opts := e.debutInscription(t, remote)
 	expect(t, e.do(req{method: "POST", path: "/api/account/username/check", remote: remote,
@@ -623,7 +623,7 @@ func TestAppareilHTTP(t *testing.T) {
 	}
 	expect(t, attendre(), 403, `{"error":"appareil_refuse"}`) // jeton déjà servi
 	// b est connu : il entre aussitôt. c demande, a refuse : c bloqué, pause des demandes.
-	S = sess(e.recup(t, ip, a))
+	e.recup(t, ip, a)
 	if w := demander(b); w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}

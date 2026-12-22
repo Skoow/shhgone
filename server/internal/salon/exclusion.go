@@ -67,8 +67,8 @@ var crochetExclure func()
 //     gardé jusqu'à la fin du salon, lectures de pièces de ce jeton coupées). Les jetons émis
 //     ensuite ont un plancher de pièces (rang de leur annonce) postérieur à ce 0x09.
 //
-// Entre la vérification et la transaction, l'exclu peut partir de lui-même (Quitter, 10 min
-// hors ligne) ou reprendre son siège par WebSocket (nonce neuf, même titulaire) ; personne
+// Entre la vérification et la transaction, l'exclu peut partir de lui-même (Quitter, ou
+// siège jamais connecté libéré) ou reprendre son siège par WebSocket (nonce neuf, même titulaire) ; personne
 // d'autre ne peut prendre le siège (essaiLock). La rotation faite, le 0x09 est émis dans tous
 // les cas : le titulaire vérifié est exclu s'il est encore là. L'annonce ne peut alors plus
 // échouer (annoncerLocked avec depart : au pire une annonce de plus que la borne du journal).

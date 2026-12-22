@@ -1,7 +1,10 @@
 package salon
 
 import (
+	"context"
+	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -163,4 +166,35 @@ func TestEssaisBlocageProgressif(t *testing.T) {
 	if left, _ := e.echec("s", "a", now); left != EssaisParConnexion-1 {
 		t.Fatal("après une entrée réussie :", left)
 	}
+}
+
+// Salon où personne n'est entré (aucun état en mémoire, jamais fini par oublier) : l'entretien en
+// marche (Run) efface ses essais faux, donc les clés de connexion, BlocageEssais après le dernier.
+func TestEssaisPurgesEnMarche(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := nouveauBanc(t, 200)
+		c := b.creer(t, 4)
+		var bp *BadPassword
+		if _, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x", false); !errors.As(err, &bp) {
+			t.Fatal(err)
+		}
+		suivis := func() int {
+			b.m.faux.mu.Lock()
+			defer b.m.faux.mu.Unlock()
+			return len(b.m.faux.s)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		fini := make(chan struct{})
+		go func() { b.m.Run(ctx); close(fini) }()
+		time.Sleep(1500 * time.Millisecond)
+		avant := suivis()
+		b.h.avancer(BlocageEssais + time.Second)
+		time.Sleep(1500 * time.Millisecond)
+		apres := suivis()
+		cancel()
+		<-fini
+		if avant != 1 || apres != 0 {
+			t.Fatalf("salons suivis : %d puis %d, 1 puis 0 attendus", avant, apres)
+		}
+	})
 }

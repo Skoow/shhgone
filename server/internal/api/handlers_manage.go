@@ -109,6 +109,9 @@ type suiviEtat struct {
 	Cause string `json:"cause,omitempty"`
 }
 
+// relectureMin : écart minimal entre deux relectures d'une même surveillance.
+const relectureMin = time.Second
+
 // POST /api/manage/watch (décision du propriétaire, 28 novembre : « Mes partages » en
 // direct) : corps {"suivis":[{"gestion":<S_gestion>, "opens_used":n, "state":"…"}]} (40 au plus).
 // Répond tout de suite si l'état d'un des partages diffère de celui donné, ou si aucun n'existe
@@ -124,9 +127,6 @@ type suiviEtat struct {
 // site marque alors ses entrées et cesse de surveiller, alors qu'un 400 le ferait relancer la
 // même liste toutes les 5 s en affichant une erreur. Une liste inventée n'obtient rien de plus
 // qu'une lecture, comptée dans la limite des requêtes par minute.
-// relectureMin : écart minimal entre deux relectures d'une même surveillance.
-const relectureMin = time.Second
-
 func (s *server) manageSurveiller(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Suivis []struct {

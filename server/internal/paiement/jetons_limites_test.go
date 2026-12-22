@@ -106,3 +106,15 @@ func TestEmettrePlaces(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Une place libre est toujours prise, même si le délai est déjà passé quand la demande reprend la
+// main (machine très chargée) : select choisissait au hasard entre la place et le délai.
+func TestPlaceLibrePriseApresLeDelai(t *testing.T) {
+	p := NouvellesPlaces()
+	for i := range 200 {
+		if err := p.prendre(0); err != nil {
+			t.Fatalf("essai %d : place libre refusée : %v", i, err)
+		}
+		p.Rendre()
+	}
+}

@@ -20,12 +20,11 @@ import (
 // Fichier de conversation (v3 §5.1) : un emplacement de
 // TailleEmplacement octets par trame non volatile, dans l'ordre d'arrivée :
 // nonce (12, aléatoire) ‖ AES-256-GCM(clé, nonce, trame, adConv ‖ numéro d'emplacement (8)).
-// La clé est tirée à l'ouverture et ne vit qu'en mémoire tant que le serveur tourne : un disque
-// saisi ou copié pendant la marche ne donne que des emplacements illisibles. Aucun seq, siège,
-// heure ni drapeau en clair. Seul un arrêt propre (reprise.go, décision du 25 novembre) range la
-// clé sur le disque, enveloppée par la clé maîtresse des salons, le temps du redémarrage ; elle
-// est relue puis effacée de la base au démarrage suivant. Aucun fsync par trame : un arrêt
-// brutal ne range rien, et le fichier est alors purgé au démarrage (clé perdue).
+// La clé est tirée à l'ouverture, et n'est jamais en clair sur le disque : le fichier seul ne
+// donne que des emplacements illisibles. Aucun seq, siège,
+// heure ni drapeau en clair. Avec une clé maîtresse des salons, la clé est aussi dans shares.db,
+// enveloppée par elle, tant que le salon vit (persistance.go) ; sans elle, le fichier est purgé
+// au démarrage. Aucun fsync par trame : la passe d'écriture synchronise le fichier.
 //
 // Ce que le fichier ne dit pas à qui lit le disque :
 //   - trame effacée = emplacement écrasé d'octets ALÉATOIRES (et non de zéros) : il ne
@@ -246,19 +245,6 @@ func (c *Conversation) prendreLibre() (uint32, bool) {
 		}
 	}
 	return 0, false
-}
-
-// Libres : emplacements rendus et réutilisables (tests, tableau de bord).
-func (c *Conversation) Libres() int {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	k := 0
-	for e := range c.n {
-		if c.estLibre(e) {
-			k++
-		}
-	}
-	return k
 }
 
 // tailleDe : octets du fichier qui contient n emplacements (paliers entiers).

@@ -610,14 +610,6 @@ func (a compteAPI) lierPass(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// ouNull : chaîne vide → null (absent ≠ null : ces champs sont toujours présents).
-func ouNull(s string) *string {
-	if s == "" {
-		return nil
-	}
-	return &s
-}
-
 // etat : GET /api/account (§8.6, §21.6.2).
 func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)

@@ -369,3 +369,16 @@ func TestDetruireEcraseAvantSuppression(t *testing.T) {
 		}
 	}
 }
+
+// Libres : emplacements rendus et réutilisables.
+func (c *Conversation) Libres() int {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	k := 0
+	for e := range c.n {
+		if c.estLibre(e) {
+			k++
+		}
+	}
+	return k
+}

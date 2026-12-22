@@ -321,7 +321,7 @@ func (s *Service) Keep(id string) error {
 	return nil
 }
 
-// finalizeDraft termine un brouillon (Finalize avec r.Bucket ≠ 0, claimFinalize déjà pris) :
+// finalizeDraft termine un brouillon (claimFinalize déjà pris) :
 // morceaux manquants de la taille finale remplis d'aléa (trous d'éléments retirés, fin non
 // envoyée d'un segment ; plus le bourrage jusqu'au palier pour un client d'avant D42-99),
 // puis, sous le verrou de l'envoi, en-tête et manifeste écrits, fichier ramené à la taille
@@ -395,13 +395,11 @@ func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Du
 	if fill > padAllowed(recv) {
 		return 0, ErrIncomplete
 	}
-	for _, h := range holes {
-		if err := s.fillRange(id, h[0], h[1]); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return 0, ErrNotFound
-			}
-			return 0, err
+	if err := s.fillRanges(id, holes); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return 0, ErrNotFound
 		}
+		return 0, err
 	}
 	// Le gros du fichier atteint le disque hors du verrou de l'envoi (comme Finalize).
 	if err := s.syncFile(id); err != nil {

@@ -418,7 +418,13 @@ func (r CreerReq) Valide() bool {
 		string(r.ProofV) != string(r.AccessV) && string(r.ProofV) != string(r.ManageV) && r.Bloc != [32]byte{}
 }
 
-// Creer range un salon et rend le délai jusqu'à son échéance (ceil15(now + ttl), seule date
+// plancher15 : échéance arrondie au quart d'heure inférieur (D42-63, 2 décembre) : un salon ne
+// vit jamais plus que la durée choisie (au plus 15 min de moins) ; l'heure de création reste
+// masquée au quart d'heure sur le disque. Avant : quart d'heure supérieur (share.Ceil15), qui
+// faisait afficher « 24 h 03 » à un salon de 24 h.
+func plancher15(t int64) int64 { return t - t%quart }
+
+// Creer range un salon et rend le délai jusqu'à son échéance (plancher15(now + ttl), seule date
 // stockée). ErrConflict si access_v ou manage_v est déjà pris ; ErrBusy si Max salons vivants
 // existent déjà ou si l'usage total plus 2 Gio dépasse StorageMax ; *Attente (jusqu'au
 // quart d'heure suivant, où une échéance peut libérer une place) si le bloc a déjà
@@ -430,12 +436,6 @@ func (r CreerReq) Valide() bool {
 // (la seconde passe de fermeture de compte.Supprimer prend ce verrou après l'effacement).
 // *PalierDepasse au-delà des places ou de la durée ; *JourAtteint au-delà des salons créés du
 // jour (D42-109 ; plus de limite de salons ouverts à la fois).
-// plancher15 : échéance arrondie au quart d'heure inférieur (D42-63, 2 décembre) : un salon ne
-// vit jamais plus que la durée choisie (au plus 15 min de moins) ; l'heure de création reste
-// masquée au quart d'heure sur le disque. Avant : quart d'heure supérieur (share.Ceil15), qui
-// faisait afficher « 24 h 03 » à un salon de 24 h.
-func plancher15(t int64) int64 { return t - t%quart }
-
 func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	if !r.Valide() {
 		return 0, ErrBadRequest
@@ -720,7 +720,7 @@ type Entree struct {
 
 // Rejoindre : POST /api/rooms/join. sGestion (nil si absent) juste : siège 0, repris
 // s'il est occupé (ancien jeton oublié, ses lectures de pièces en cours coupées, 0x0A).
-// Invité : plus petit siège libre de 1 à 9, tant que les invités sont moins de
+// Invité : plus petit siège libre de 1 à max_members − 1, tant que les invités sont moins de
 // max_members − 1 et les arrivées d'invités moins de 5 × max_members (sinon ErrFull). Reprise
 // du siège 0 : plafond de repriseMax par heure (sinon *Attente), et l'ancienne connexion du
 // siège est fermée (4005). K_preuve_s fausse : *BadPassword ; au 3ᵉ essai faux de la même
@@ -1041,7 +1041,6 @@ func (m *Manager) sortirLocked(s *salon, n uint8, enr func(seq uint64) []byte, r
 // échéance et les fins de vie), et la passe disque n'attend jamais la borne des partages et des
 // pièces.
 func (m *Manager) Tick() {
-	m.faux.purger(m.cfg.Now()) // essais faux : salons sans essai depuis BlocageEssais (essais.go)
 	m.entretienMemoire()
 	m.entretienDisque()
 	m.entretienPieces()
@@ -1067,10 +1066,12 @@ func (m *Manager) copieSalons(avant func()) []*salon {
 // lecture par tous) marquées effacées, donc plus jamais servies, et 0x0E diffusé ; pièces
 // échues marquées effacées, flux coupés ; sièges jamais connectés libérés ;
 // salons arrivés à échéance finis en raison 1 pour tout ce qui est en mémoire (oublier : 0x05
-// aux connectés, jetons, journal et index oubliés) ; places de bloc des salons échus rendues.
+// aux connectés, jetons, journal et index oubliés) ; places de bloc des salons échus rendues ;
+// essais faux trop anciens oubliés (essais.purger).
 // Tout ce qui reste à faire sur le disque est laissé à entretienDisque.
 func (m *Manager) entretienMemoire() {
 	now := m.cfg.Now()
+	m.faux.purger(now)
 	for _, s := range m.copieSalons(func() { m.echusLocked(now.Unix()) }) {
 		if m.entretenir(s, now) {
 			m.avecMu(func() { m.finirLocked(s.id) })

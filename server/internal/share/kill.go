@@ -245,21 +245,25 @@ func (s *Service) pollKillsLocked(es []os.DirEntry, key []byte) error {
 // et paiements (SHH_PAIEMENT), absentes quand le service est coupé (revue finale : les dates de
 // comptes.db disaient l'heure de la dernière connexion ou inscription), et historique quotidien
 // du tableau de bord (stats.db, SHH_ADMIN_LISTEN, D42-57 : sa date dirait la minute du dernier
-// relevé où quelque chose a changé).
+// relevé où quelque chose a changé), et boîtes de la messagerie (messagerie.db : l'heure du
+// dernier message) ; file des comptes effacés (compte.DossierSupprimes : l'heure du dernier
+// effacement).
 var fichiersDeDonnees = []string{"frozen", "kill", "kill.key",
 	"shares.db", "shares.db-wal", "shares.db-shm",
 	"comptes.db", "comptes.db-wal", "comptes.db-shm",
 	"paiements.db", "paiements.db-wal", "paiements.db-shm",
-	"stats.db", "stats.db-wal", "stats.db-shm"}
+	"stats.db", "stats.db-wal", "stats.db-shm",
+	"messagerie.db", "messagerie.db-wal", "messagerie.db-shm",
+	"supprimes"}
 
 // ScrubDataTimes (janitor, à chaque passage) : dates de contenu et d'accès de fichiersDeDonnees
 // et du dossier de données remises à l'epoch ; leur date de changement d'inode (ctime) prend
 // l'heure de ce passage, comme pour les autres fichiers (blob.Store.ScrubTimes). Sans cela,
 // ils donnaient à qui lit le disque l'heure du dernier gel ou dégel (frozen, dossier), de la
 // dernière destruction par l'administrateur (kill/) et de la dernière écriture en base
-// (shares.db, comptes.db, paiements.db et leurs -wal), à la milliseconde. Après un passage, ces heures ne sont plus
-// lisibles qu'à la période du janitor près. Sans effet sur SQLite, qui ne lit jamais les dates
-// de ses fichiers (son compteur de changements est dans l'en-tête). La date de création (btime)
+// (shares.db, comptes.db, paiements.db, messagerie.db et leurs -wal), à la milliseconde. Après
+// un passage, ces heures ne sont plus lisibles qu'à la période du janitor près. Sans effet sur
+// SQLite, qui ne lit jamais les dates de ses fichiers (son compteur de changements est dans l'en-tête). La date de création (btime)
 // reste : celle de frozen dit l'heure du gel en cours (README §9). Fichier absent : ignoré ; la
 // première autre erreur est rendue, sans arrêter le passage. Sous la borne des appels disque
 // des partages.

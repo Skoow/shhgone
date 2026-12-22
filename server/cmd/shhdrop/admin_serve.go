@@ -245,8 +245,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	st.Sante = adminui.Sante{DepuisS: int64(time.Since(d.start) / time.Second), Go: goVersion, Revision: rev,
 		Gele: d.svc.Frozen(), SalonActif: d.sm != nil, ComptesActif: d.cpt != nil, Origine: cfg.Origin, AlerteSignalements: d.probes.Alert(),
 		VidagesRates: d.svc.Vidage.Rates(), PaiementActif: d.pai != nil, RelaisTurn: len(cfg.TurnURLs) != 0}
-	// Appels offerts : relais ET jetons anonymes, comme salonAPI.appels (handlers_salon_appel.go).
-	st.Sante.AppelsOfferts = st.Sante.RelaisTurn && d.sm != nil && d.pai != nil && d.pai.Jetons() != nil
+	st.Sante.AppelsOfferts = st.Sante.RelaisTurn && st.Sante.SalonActif // comme /api/status
 	st.Sante.Maintenance = "aucune"
 	if d.probes.Maintenance != nil {
 		st.Sante.Maintenance, st.Sante.MaintenanceDebut, st.Sante.MaintenanceFin = d.probes.Maintenance()

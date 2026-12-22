@@ -7,7 +7,7 @@ package share
 //   - Preuves : K_accès (le lien), S_gestion (le lien de gestion, gardé dans « Partages ») ET
 //     K_preuve (le mot de passe, ou K_sans) : S_gestion seul ne donne pas le contenu (spec §7.1).
 //     Un mot de passe faux compte un essai, comme pour tout le monde (total du partage), mais
-//     sous une clé à part de sa connexion (essais.go : 5 par connexion).
+//     sous une clé à part de sa connexion (essais.go : EssaisParConnexion).
 //   - Numéro d'ouverture 0 (ouvertureCreateur) : jamais émis par consumeOpen (1 à maxOpenN), hors
 //     de opens_issued et de done_mask ; aucun octroi (pas de « retour » : on refait la preuve) ;
 //     aucune grâce à la disparition du partage (coupé tout de suite) ; « done » sans effet.

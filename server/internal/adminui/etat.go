@@ -103,8 +103,8 @@ type Sante struct {
 	ComptesActif bool `json:"comptes_actif"`
 	// PaiementActif : SHH_PAIEMENT=1 (la page montre alors l'onglet Paiement).
 	PaiementActif bool `json:"paiement_actif"`
-	// RelaisTurn : relais des appels configuré (SHH_TURN_URLS) ; AppelsOfferts : relais ET jetons
-	// anonymes (les appels sont réservés aux offres payantes). Le serveur ne parle jamais au
+	// RelaisTurn : relais des appels configuré (SHH_TURN_URLS) ; AppelsOfferts : relais et salons
+	// (gratuits compris, D42-66). Le serveur ne parle jamais au
 	// relais : son état réel se lit sur la machine (deploy/deploy.sh status).
 	RelaisTurn    bool   `json:"relais_turn"`
 	AppelsOfferts bool   `json:"appels_offerts"`

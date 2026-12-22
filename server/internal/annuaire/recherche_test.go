@@ -609,3 +609,48 @@ func BenchmarkPoserKeyPackages(bm *testing.B) {
 		}
 	}
 }
+
+// BenchmarkCleParBoite : fiche et KeyPackage ordinaire donnés contre un jeton (vérifié et dépensé).
+func BenchmarkCleParBoite(bm *testing.B) {
+	b := nouveauBanc(bm)
+	h, e, k := b.inscrit(bm, "lea", Introuvable, "", 20)
+	bx := Boite(e.SBoite)
+	var j [][]byte
+	for k := 0; k < bm.N; k += 20 {
+		j = append(j, b.jetonsDe(bm, b.compte(bm, nom("b", k), false), Demande, 20)...)
+	}
+	bm.ResetTimer()
+	for i := range bm.N {
+		if i%19 == 18 {
+			bm.StopTimer()
+			if err := b.a.PoserKeyPackages(h, k, 19); err != nil {
+				bm.Fatal(err)
+			}
+			bm.StartTimer()
+		}
+		if f, err := b.a.CleParBoite(bx, j[i]); err != nil || f == nil {
+			bm.Fatal(i, err)
+		}
+	}
+}
+
+// BenchmarkEffacerEntree : entrée et 20 KeyPackages effacés ; reposés hors du temps mesuré.
+func BenchmarkEffacerEntree(bm *testing.B) {
+	b := nouveauBanc(bm)
+	h, e, k := b.inscrit(bm, "lea", Trouvable, "", 20)
+	for i := range bm.N {
+		if i > 0 {
+			bm.StopTimer()
+			if _, err := b.a.EcrireEntree(h, e); err != nil {
+				bm.Fatal(err)
+			}
+			if err := b.a.PoserKeyPackages(h, k, 19); err != nil {
+				bm.Fatal(err)
+			}
+			bm.StartTimer()
+		}
+		if err := b.a.EffacerEntree(h); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}

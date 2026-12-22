@@ -63,9 +63,6 @@ func identifiantsTurn(secret []byte, exp time.Time, alea []byte) (nom, mdp strin
 	return nom, base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// appels : les appels sont offerts par ce serveur dès que le relais est configuré (D42-66) :
-// gratuits, 2 min par salon puis 30 min d'attente (salon/appels.go) ; sans limite pour le siège
-// qui présente un jeton Plus ou Pro (paiement ouvert seulement).
 // etiquetteSiege : HMAC-SHA-256(secret du relais, « shhdrop/turn/siege » ‖ 0 ‖ cle du siège).
 func etiquetteSiege(secret, cle []byte) []byte {
 	m := hmac.New(sha256.New, secret)
@@ -74,6 +71,9 @@ func etiquetteSiege(secret, cle []byte) []byte {
 	return m.Sum(nil)
 }
 
+// appels : les appels sont offerts par ce serveur dès que le relais est configuré (D42-66) :
+// gratuits, 2 min par salon puis 30 min d'attente (salon/appels.go) ; sans limite pour le siège
+// qui présente un jeton Plus ou Pro (paiement ouvert seulement).
 func (a salonAPI) appels() bool { return a.turn.actif() }
 
 // errOffreRequise : aucun droit payant sur ce siège et aucun jeton présenté (402 offre_requise).

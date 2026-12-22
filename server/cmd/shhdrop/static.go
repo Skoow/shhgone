@@ -15,6 +15,14 @@ import (
 	"time"
 )
 
+// Manifeste de l'application installable : type exact (campagne d'essais du 6 décembre,
+// MOBILE-21 ; sans lui, text/plain avec nosniff). La table de Go ne le connaît pas.
+func init() {
+	if err := mime.AddExtensionType(".webmanifest", "application/manifest+json"); err != nil {
+		panic(err)
+	}
+}
+
 // staticHandler sert le site (web/dist) depuis dir :
 //   - dir et dir/index.html doivent exister au démarrage ;
 //   - os.Root : aucun lien symbolique ne sort du dossier ;
@@ -37,14 +45,6 @@ import (
 //
 // comptes (SHH_COMPTES=1) : les pages du compte (compteRoutes) répondent 200 aussi ; sans le
 // compte, 404 comme toute page inconnue.
-// Manifeste de l'application installable : type exact (campagne d'essais du 6 décembre,
-// MOBILE-21 ; sans lui, text/plain avec nosniff). La table de Go ne le connaît pas.
-func init() {
-	if err := mime.AddExtensionType(".webmanifest", "application/manifest+json"); err != nil {
-		panic(err)
-	}
-}
-
 func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -61,16 +61,16 @@ func staticHandler(dir string, comptes, salons bool) (http.Handler, error) {
 			http.Error(w, "méthode non permise", http.StatusMethodNotAllowed)
 			return
 		}
-		// Barre oblique finale après une page connue (« /security/ », « /en/ ») : redirection
-		// permanente vers l'adresse sans elle (référencement : une seule adresse par page).
-		// Cible fixe, tirée de nos listes : jamais « //hôte ». Pas pour « /s/ », réservé aux liens
-		// universels (spec §16).
 		// Adresses courantes des pages du compte (campagne d'essais du 6 décembre, COMPTE-20) :
 		// redirection permanente (308) vers la page du compte ; cible fixe, sans la requête.
 		if to, ok := raccourcisCompte[r.URL.Path]; ok && comptes {
 			http.Redirect(w, r, to, http.StatusPermanentRedirect)
 			return
 		}
+		// Barre oblique finale après une page connue (« /security/ », « /en/ ») : redirection
+		// permanente vers l'adresse sans elle (référencement : une seule adresse par page).
+		// Cible fixe, tirée de nos listes : jamais « //hôte ». Pas pour « /s/ », réservé aux liens
+		// universels (spec §16).
 		if to, ok := sansBarreFinale(r.URL.Path, comptes, salons); ok {
 			if r.URL.RawQuery != "" {
 				to += "?" + r.URL.RawQuery
@@ -280,8 +280,6 @@ var appRoutes = map[string]bool{
 	"/pricing/gift": true,
 }
 
-// compteRoutes : pages du compte (table COMPTE_PATHS de web/src/app/router.svelte.ts),
-// servies en 200 seulement avec SHH_COMPTES=1.
 // pageFiles : pages servies par leur propre fichier HTML : pages d'information (web/vite.config.ts,
 // PAGE_PATHS ; web/scripts/check-dist.mjs, INFO_PAGES) et page d'ouverture « /s » (s.html).
 var pageFiles = map[string]string{
@@ -339,6 +337,8 @@ var salonRoutes = map[string]bool{
 	"/rooms":    true, // « Mes salons » (28 novembre) : liste de l'appareil et du compte, aucun secret
 }
 
+// compteRoutes : pages du compte (table COMPTE_PATHS de web/src/app/router.svelte.ts),
+// servies en 200 seulement avec SHH_COMPTES=1.
 var compteRoutes = map[string]bool{
 	"/account":          true,
 	"/account/sign-up":  true,
@@ -359,8 +359,6 @@ var indexedPaths = func() map[string]bool {
 	return m
 }()
 
-// sansBarreFinale : « /page/ » → « /page » si « /page » est une page du site (application,
-// fichier propre, compte ou salon s'ils sont activés), sauf « /s ».
 // raccourcisCompte : adresses tapées ou dites à l'oral (« /login »…) → pages du compte.
 var raccourcisCompte = map[string]string{
 	"/login":    "/account/sign-in",
@@ -371,6 +369,8 @@ var raccourcisCompte = map[string]string{
 	"/register": "/account/sign-up",
 }
 
+// sansBarreFinale : « /page/ » → « /page » si « /page » est une page du site (application,
+// fichier propre, compte ou salon s'ils sont activés), sauf « /s ».
 func sansBarreFinale(p string, comptes, salons bool) (string, bool) {
 	t, ok := strings.CutSuffix(p, "/")
 	if !ok || t == "" || t == "/s" {

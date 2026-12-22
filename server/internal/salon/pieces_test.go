@@ -227,11 +227,6 @@ func TestVocauxSansLimite(t *testing.T) {
 	}
 }
 
-func isAttente(err error, d time.Duration) bool {
-	var at *Attente
-	return errors.As(err, &at) && at.Retry == d
-}
-
 func TestVocalPalierRefuse(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 2)

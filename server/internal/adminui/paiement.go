@@ -55,7 +55,7 @@ func (p *Paiement) offertsActifs() bool {
 	return true
 }
 
-// paiement : GET /api/payment, POST /api/payment/suspend|retablir (corps ignoré) ; accès
+// paiement : GET /api/payment, POST /api/payment/suspend|restore (corps ignoré) ; accès
 // offerts : GET /api/payment/gifts, POST /api/payment/gift { duree, nom? },
 // POST /api/payment/gifts/nommer { id, nom } (nom vide : effacé),
 // POST /api/payment/gifts/revoke { id }.

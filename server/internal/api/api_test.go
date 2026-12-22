@@ -266,7 +266,7 @@ type created struct {
 // remoteN : adresse du client n, dans un /48 à elle (quotas de création distincts).
 func remoteN(n int) string { return fmt.Sprintf("[2001:db8:%x::1]:4444", 0x100+n) }
 
-func (e *env) create(t *testing.T, remote string, k keys, bucket, opens int) created {
+func (e *env) create(t testing.TB, remote string, k keys, bucket, opens int) created {
 	t.Helper()
 	alt, shown := e.captchaFor(t, remote)
 	body := k.createBody(bucket, opens, alt, shown)
@@ -284,7 +284,7 @@ func (e *env) create(t *testing.T, remote string, k keys, bucket, opens int) cre
 }
 
 // idOf : id interne désigné par un jeton (pour les contrôles en base des tests).
-func (e *env) idOf(t *testing.T, tok string, kind byte) string {
+func (e *env) idOf(t testing.TB, tok string, kind byte) string {
 	t.Helper()
 	id, _, err := e.sig.Subject(tok, kind)
 	if err != nil {
@@ -296,13 +296,13 @@ func (e *env) idOf(t *testing.T, tok string, kind byte) string {
 func auth(tok string) map[string]string { return map[string]string{"Authorization": "Bearer " + tok} }
 
 // upload envoie des segments aléatoires, finalise et rend leur contenu.
-func (e *env) upload(t *testing.T, c created, bucket int) [][]byte {
+func (e *env) upload(t testing.TB, c created, bucket int) [][]byte {
 	t.Helper()
 	return e.uploadTTL(t, c, bucket, 1)
 }
 
 // uploadTTL : upload avec une durée de vie de ttl heures.
-func (e *env) uploadTTL(t *testing.T, c created, bucket, ttl int) [][]byte {
+func (e *env) uploadTTL(t testing.TB, c created, bucket, ttl int) [][]byte {
 	t.Helper()
 	var segs [][]byte
 	for n := 0; n < c.Segments; n++ {
@@ -324,7 +324,7 @@ func access(k keys) map[string]string {
 	return map[string]string{"X-Shh-Access": enc.EncodeToString(k.acces)}
 }
 
-func (e *env) unlock(t *testing.T, id string, k keys) (string, int) {
+func (e *env) unlock(t testing.TB, id string, k keys) (string, int) {
 	t.Helper()
 	w := e.do(req{method: "POST", path: "/api/shares/unlock", hdr: access(k),
 		body: mustJSON(map[string]string{"proof": enc.EncodeToString(k.preuve)})})

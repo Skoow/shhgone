@@ -486,3 +486,24 @@ func TestPasDHistoriqueSansTableauDeBord(t *testing.T) {
 		t.Fatalf("stats.db créée sans tableau de bord : %v", err)
 	}
 }
+
+// Appels sans paiement (D42-66) : annoncés par /api/status, donc aussi par le tableau de bord.
+func TestTableauDeBordAppelsSansPaiement(t *testing.T) {
+	cfg := cfgAdmin(filepath.Join(t.TempDir(), "data"))
+	cfg.Salons, cfg.SalonsMax, cfg.Origin = true, 200, origineTest
+	cfg.TurnURLs = []string{"turn:relais.example:3478"}
+	cfg.TurnSecretFile = filepath.Join(t.TempDir(), "turn")
+	if err := os.WriteFile(cfg.TurnSecretFile, []byte(strings.Repeat("s", 32)), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	out := serveAdmin(t, cfg, 2)
+	adm, _ := strings.CutPrefix(out[1], "SHH_ADMIN_LISTENING ")
+	code, body := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
+	var st adminui.State
+	if code != 200 || json.Unmarshal([]byte(body), &st) != nil {
+		t.Fatalf("état : %d %s", code, body)
+	}
+	if st.Sante.PaiementActif || !st.Sante.RelaisTurn || !st.Sante.AppelsOfferts {
+		t.Fatalf("appels offerts attendus sans paiement : %+v", st.Sante)
+	}
+}

@@ -8,8 +8,11 @@ package share
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 func TestAucunSQLSousGoneMu(t *testing.T) {
@@ -52,5 +55,52 @@ func TestAucunSQLSousGoneMu(t *testing.T) {
 				t.Fatalf("%s : gone.mu tenu pendant une requête SQL", nom)
 			}
 		})
+	}
+}
+
+// Un retour avec un octroi (reopen) range son nombre de retours : cette écriture attend un autre
+// programme qui tient la base (« shhdrop admin », busy_timeout de 5 s) ; gone.mu reste libre.
+func TestRetourRangeHorsDeGoneMu(t *testing.T) {
+	s, _ := newSvc(t)
+	k := newKeys()
+	id := ready(t, s, k, 1, 24, MaxOpens)
+	o, err := s.UnlockGrant(id, k.acces, k.preuve, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	autre, err := store.Open(filepath.Join(filepath.Dir(s.FrozenFile), "shares.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer autre.Close()
+	tx, err := autre.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE shares SET bucket=bucket WHERE id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.UnlockGrant(id, k.acces, k.preuve, o.Grant)
+		done <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	select {
+	case err := <-done:
+		t.Fatal("témoin : le retour n'a pas attendu la base", err)
+	default:
+	}
+	libre := s.gone.mu.TryLock()
+	if libre {
+		s.gone.mu.Unlock()
+	}
+	tx.Rollback()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !libre {
+		t.Fatal("gone.mu tenu pendant le rangement du retour")
 	}
 }

@@ -27,7 +27,7 @@ type salonAPI struct {
 	// comptes : service du compte (SHH_COMPTES=1) ; nil : création sans compte, comme avant le
 	// compte (conception du compte §8.1).
 	comptes *compte.Service
-	// turn : relais des appels ; URLs vide, ou paiement fermé : pas d'appels
+	// turn : relais des appels ; URLs vide : pas d'appels
 	// (handlers_salon_appel.go, appels).
 	turn Turn
 }
@@ -263,7 +263,7 @@ func (a salonAPI) failEntree(w http.ResponseWriter, err error, ka []byte) {
 
 // rejoindre : POST /api/rooms/join (X-Shh-Access, X-Shh-Manage facultatif pour le
 // créateur, corps {proof}). Toute requête bien formée compte dans les entrées de l'heure
-// (20 par connexion, 60 par /48), mot de passe juste ou faux. Avec "check": true (décision du
+// (limits.JoinsPer64 par connexion, limits.JoinsPer48 par /48), mot de passe juste ou faux. Avec "check": true (décision du
 // 6 décembre, n° 6) : le mot de passe est vérifié (essais faux comptés de même), aucune place
 // n'est prise ; réponse {"ok":true} (salon.Manager.Verifier).
 func (a salonAPI) rejoindre(w http.ResponseWriter, r *http.Request) {
@@ -636,9 +636,7 @@ func categorieDe(raw json.RawMessage) (uint8, error) {
 // signaler : POST /api/rooms/report (X-Shh-Membre, corps {} ou {"categorie": 1..10}) → {} :
 // « Quitter et signaler ». Catégorie absente : 10 « Autre » ; comptée en mémoire seulement, sur
 // le salon vivant et dans les compteurs d'usage (conception du compte §21.10 ; jamais sur
-// disque) ; catégorie invalide : 400, aucun départ. Premier signalement d'un salon créé par un
-// compte : ancienneté du créateur remise à zéro. Le reste :
-// (spec §39.5, §39.3.9). Le membre part comme par un 0x03 du WebSocket (Quitter : départ
+// disque) ; catégorie invalide : 400, aucun départ. Le reste : (spec §39.5, §39.3.9). Le membre part comme par un 0x03 du WebSocket (Quitter : départ
 // diffusé, jeton oublié, WebSocket fermé en 1000), puis le signalement compte dans l'entier
 // horaire des signalements (§9.5, sans identifiant, le même que pour un partage) : seulement
 // après un départ réussi, comme detruire, et une fois par salon (salon.signale : les

@@ -119,7 +119,7 @@ var adresse int
 func (e envPaiement) creerAvec(t *testing.T, k keys, bucket int, extra map[string]string) (int, created) {
 	t.Helper()
 	adresse++ // une connexion par création : 2 envois en cours au plus par connexion
-	remote := fmt.Sprintf("198.51.100.%d:4444", adresse)
+	remote := fmt.Sprintf("198.18.%d.%d:4444", adresse>>8&255, adresse&255)
 	alt, shown := e.captchaFor(t, remote)
 	h := k.createHdr()
 	for a, b := range extra {

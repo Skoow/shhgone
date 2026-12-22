@@ -397,14 +397,6 @@ func TestDisqueQuotaEDQUOT(t *testing.T) {
 	}
 }
 
-// limiteDe : copie des seaux du siège de mb.
-func limiteDe(mb Membre) limiteSiege {
-	s := mb.salon
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.limites[mb.siege]
-}
-
 // Des refus de la cadence ne prennent aucun jeton (le seau ne descend pas sous zéro) et
 // n'entament pas le seau des volatiles.
 func TestRefusCadenceSansJeton(t *testing.T) {

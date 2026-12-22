@@ -912,7 +912,7 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &bl) && bl != nil:
 		// Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22) : cette connexion
-		// a fait 5 essais faux sur ce partage ; elle est bloquée pour lui (le partage reste ouvert
+		// a fait share.EssaisParConnexion essais faux sur ce partage ; elle est bloquée pour lui (le partage reste ouvert
 		// aux autres). 403 : aucun client ne doit réessayer seul ; le délai est dans le corps.
 		writeJSON(w, http.StatusForbidden, struct {
 			Error string `json:"error"`

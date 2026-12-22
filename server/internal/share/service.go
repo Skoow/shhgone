@@ -67,7 +67,7 @@ const (
 	maxAttempts  = 50
 	uploadWindow = 6 * 3600 // secondes (spec §24, §41.2 : 6 h, comme le jeton d'envoi)
 	purgeWindow  = 6 * 3600 // durée d'un jeton de téléchargement (spec §24, §41.2 : 6 h)
-	// emptyAfter : un envoi sans segment est effacé 5 min après sa création (sweepCond).
+	// emptyAfter : un envoi sans segment est effacé 5 min après sa création (uploadDue).
 	emptyAfter = 300
 	// stallSweep : un envoi commencé sans nouveau segment depuis 15 min est effacé.
 	stallSweep = 900
@@ -950,9 +950,9 @@ func fullMask(segs int) []byte {
 	return m
 }
 
-// deleteBlob, eraseBlob, resizeBlob, closeDetached : suppression, effacement et changement de
-// taille d'un fichier, fermeture d'un descripteur détaché (variables pour tester les verrous
-// tenus pendant ce temps et les erreurs).
+// deleteBlob, resizeBlob, closeDetached : suppression et changement de taille d'un fichier,
+// fermeture d'un descripteur détaché (variables pour tester les verrous tenus pendant ce temps
+// et les erreurs).
 var (
 	deleteBlob    = func(b *blob.Store, id string) error { return b.Delete(id) }
 	resizeBlob    = func(b *blob.Store, id string, size int64) error { return b.Resize(id, size) }
@@ -980,29 +980,35 @@ func (s *Service) syncFile(id string) error {
 // (variable pour compter les écritures en test).
 var fillWrite = func(w io.WriterAt, off int64, b []byte) error { _, err := w.WriteAt(b, off); return err }
 
-// fillChunk : taille maximale des écritures du bourrage (un seul tampon par plage, réutilisé).
+// fillChunk : taille maximale des écritures du bourrage.
 const fillChunk = 4 << 20
 
-// fillRange écrit des octets de crypto/rand dans [start, end) du fichier id.
-func (s *Service) fillRange(id string, start, end int64) error {
-	if start >= end {
+// fillRanges écrit des octets de crypto/rand dans les plages [début, fin) du fichier id, avec un
+// seul tampon, à la taille de la plus grande plage (fillChunk au plus).
+func (s *Service) fillRanges(id string, plages [][2]int64) error {
+	var taille int64
+	for _, p := range plages {
+		taille = max(taille, p[1]-p[0])
+	}
+	if taille == 0 {
 		return nil
 	}
 	w, err := s.Blobs.OpenWriter(id)
 	if err != nil {
 		return err
 	}
-	buf := make([]byte, min(fillChunk, end-start)) // jamais 4 Mio pour un seul morceau
-	for off := start; off < end; {
-		n := min(int64(len(buf)), end-off)
-		b := buf[:n]
-		if _, err := rand.Read(b); err != nil {
-			return errors.Join(err, w.Close())
+	buf := make([]byte, min(fillChunk, taille))
+	for _, p := range plages {
+		for off := p[0]; off < p[1]; {
+			b := buf[:min(int64(len(buf)), p[1]-off)]
+			if _, err := rand.Read(b); err != nil {
+				return errors.Join(err, w.Close())
+			}
+			if err := fillWrite(w, off, b); err != nil {
+				return errors.Join(err, w.Close())
+			}
+			off += int64(len(b))
 		}
-		if err := fillWrite(w, off, b); err != nil {
-			return errors.Join(err, w.Close())
-		}
-		off += n
 	}
 	return w.Close()
 }
@@ -1039,7 +1045,7 @@ func (s *Service) UnlockGrant(id string, kAcces, kPreuve []byte, grant string) (
 	return s.UnlockGrantDe(id, kAcces, kPreuve, grant, "")
 }
 
-// UnlockGrant (id rendu par Meta) vérifie K_accès puis K_preuve. Sans octroi : consomme une
+// UnlockGrantDe (id rendu par Meta) vérifie K_accès puis K_preuve. Sans octroi : consomme une
 // ouverture (seulement en « ready » : proof_v et envelope ne sont posés que par Finalize) et
 // rend son numéro, l'enveloppe E (spec §29.8) et l'octroi d'ouverture (spec §41.4). Avec un
 // octroi : rouvre la même ouverture sans en consommer (reopen). qui : clé pseudonymisée de la

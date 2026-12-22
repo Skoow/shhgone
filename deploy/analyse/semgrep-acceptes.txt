@@ -210,7 +210,7 @@ jquery-insecure-method	server/internal/adminui/page/admin.js	if (t.firstChild) u
 jquery-insecure-method	server/internal/adminui/page/admin.js	me.append(md);
 jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(courbe('Partages créés par jour', (x) => x.partages_crees, undefined, js, {}, avant));
 jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(el('p', 'Historique indisponible.', 'note'));
-jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.appels_offerts ? el('li', 'Appels proposés (offres payantes)', 'badge ok')
+jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.appels_offerts ? el('li', 'Appels proposés', 'badge ok')
 jquery-insecure-method	server/internal/adminui/page/admin.js	p.append(s.relais_turn ? el('li', 'Relais configuré', 'badge ok') : el('li', 'Relais non configuré', 'badge'));
 jquery-insecure-method	server/internal/adminui/page/admin.js	sc.append(sd);
 jquery-insecure-method	server/internal/adminui/page/admin.js	sto.append(sd);
