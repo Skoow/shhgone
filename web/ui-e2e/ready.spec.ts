@@ -174,7 +174,7 @@ test.describe("fr-FR", () => {
     expect(await armed(page)).toBe(true);
     await newShare(page).click();
     // Campagne d'essais, n° 20 : le lien se retrouve dans Partages, seul le mot de passe est perdu.
-    await expect(page.getByText("Vous n'avez pas encore copié le lien et le mot de passe. Le mot de passe ne pourra plus être affiché\u202f; le lien, retrouvez-le dans Partages tant que le partage est actif. Continuer\u202f?")).toBeVisible();
+    await expect(page.getByText("Vous n'avez pas encore copié le lien et le mot de passe. Le mot de passe ne pourra plus être affiché. Retrouvez le lien dans Partages tant que le partage est actif. Continuer\u202f?")).toBeVisible();
     await page.getByRole("button", { name: "Annuler" }).filter({ visible: true }).click();
     await expect(readyHeading(page)).toBeVisible();
     await newShare(page).click();

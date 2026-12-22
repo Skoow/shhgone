@@ -56,7 +56,7 @@
   // Phrase coupée autour des valeurs pour les mettre en avant, sans HTML dans les textes.
   const parts = $derived.by(() => {
     const ttl = ttlLabel(options.ttlHours);
-    const s = t("options.summary", { ttl: "\u0000", opens: "\u0001" });
+    const s = t(options.protect ? "options.summary.mdp" : "options.summary", { ttl: "\u0000", opens: "\u0001" });
     return s.split(/(\u0000|\u0001)/).map((p) => (p === "\u0000" ? { b: ttl } : p === "\u0001" ? { b: opensText } : { s: p }));
   });
 </script>

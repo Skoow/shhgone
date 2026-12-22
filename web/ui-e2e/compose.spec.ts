@@ -316,6 +316,11 @@ test.describe("fr-FR", () => {
     await expect(opens.getByRole("button", { name: "Augmenter" })).toHaveAttribute("aria-disabled", "true");
     for (let k = 0; k < 7; k++) await opens.getByRole("button", { name: "Diminuer" }).click();
     await resume(/^3\souvertures maximum, pendant 24\sh\.$/u);
+    const mdp = opts.getByRole("switch", { name: "Protéger par un mot de passe" });
+    await mdp.click();
+    await resume(/^3\souvertures maximum, pendant 24\sh, avec un mot de passe\.$/u);
+    await mdp.click();
+    if (isMobile) await expect(page.locator(".kinds")).toHaveText("Photo, vidéo ou fichiers");
     const dl = opts.getByRole("switch", { name: "Autoriser le téléchargement" });
     await expect(dl).toHaveAttribute("aria-checked", "true");
     await expect(dl).toHaveAccessibleDescription("Sans téléchargement, une capture d'écran reste possible.");

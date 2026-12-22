@@ -109,6 +109,7 @@ describe("createOptions (UI §9.3)", () => {
       // Résumé raccourci (retours du 12 décembre, 9f9f34c3) : la fin est dite sur Lien prêt (« Actif encore … · jusqu'au … »).
       "1\u202fouverture maximum, pendant 12\u202fh.",
     );
+    expect(t("options.summary.mdp", { ttl: "12 h", opens: t("options.opens.count", { n: 1 }) })).toMatch(/ maximum, pendant 12\sh, avec un mot de passe\.$/u);
     expect(t("options.opens.count", { n: 3 })).toBe("3 ouvertures");
     // Campagne d'essais, n° 22 : la connexion est bloquée ; le partage n'est supprimé qu'au-delà du filet.
     expect(t("options.tries", { n: PW_TRIES, h: PW_BLOCK_HOURS, total: PW_TRIES_TOTAL })).toBe(

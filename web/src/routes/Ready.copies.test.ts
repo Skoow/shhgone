@@ -153,8 +153,7 @@ describe("Lien prêt : copié ou non", () => {
     await click(newShare());
     expect(ondone).not.toHaveBeenCalled();
     // Campagne d'essais, n° 20 : le lien se retrouve dans Partages ; le mot de passe, jamais.
-    expect(document.body.textContent).toContain("Vous n'avez pas encore copié le lien et le mot de passe. Le mot de passe ne pourra plus être affiché");
-    expect(document.body.textContent).toContain("le lien, retrouvez-le dans Partages tant que le partage est actif.");
+    expect(document.body.textContent).toContain("Vous n'avez pas encore copié le mot de passe. Le mot de passe ne pourra plus être affiché. Continuer\u202f?");
     await click(button(/^Continuer$/));
     expect(ondone).toHaveBeenCalledTimes(1);
     expect(armed()).toBe(false);
@@ -264,7 +263,7 @@ describe("Lien prêt : Partages", () => {
     expect(armed()).toBe(true);
     expect(onsecured).not.toHaveBeenCalled();
     await click(newShare());
-    expect(document.body.textContent).toContain("Vous n'avez pas encore copié le lien, le mot de passe et le lien de gestion.");
+    expect(document.body.textContent).toContain("Vous n'avez pas encore copié le lien de gestion. Rien ne pourra plus être affiché.");
     await click(button(/^Annuler$/));
     await click(button(/^Copi/, m as HTMLElement));
     expect(armed()).toBe(false);

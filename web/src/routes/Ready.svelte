@@ -78,6 +78,16 @@
   const noPw = untrack(() => result?.password === null);
   let copies = $state(noPw ? { ...NOTHING_COPIED, password: true } : NOTHING_COPIED);
   let finished = $state(false);
+  /** Question de « Nouveau partage » : seulement ce qui n'est pas encore copié, et ce qui en reste. */
+  const manque = $derived.by(() => {
+    const quoi = [
+      ...(copies.link ? [] : [t("ready.done.lien")]),
+      ...(copies.password ? [] : [t("ready.done.mdp")]),
+      ...(kept !== "non" || copies.manage ? [] : [t("ready.done.gestion")]),
+    ];
+    const suite = kept === "non" ? [t("ready.done.toutperdu")] : [...(copies.password ? [] : [t("ready.done.perdu")]), ...(copies.link ? [] : [t("ready.done.reste")])];
+    return [t("ready.done.manque", { quoi: new Intl.ListFormat(lang).format(quoi) }), ...suite, t("ready.done.continuer")].join(" ");
+  });
   function copied(what: Copied) {
     const was = secured(copies);
     copies = noteCopy(copies, what);
@@ -363,7 +373,7 @@
             {#if confirmLeave(copies)}
               <InlineConfirm
                 label={t("ready.done")}
-                message={t(kept === "non" && !copies.manage ? "ready.done.confirm.manage" : noPw ? "ready.done.confirm.link" : "ready.done.confirm")}
+                message={manque}
                 confirmLabel={t("ready.done.yes")}
                 kind="warn"
                 triggerVariant="ghost"
