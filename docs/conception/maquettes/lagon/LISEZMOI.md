@@ -22,10 +22,14 @@ d'exemple.
   quelques mots, appel entrant, réduit et sans réponse, confidentialité, notifications, verrou avec code de détresse,
   compte, création de compte, nouveau téléphone, brouillons, messages non vus à renvoyer. En bas des Réglages,
   « Pour essayer la maquette » ouvre ceux qui n'arrivent pas par un geste.
-- **Logo** : le ruban en S, le nom et le fond de l'ouverture sont refusés (22 décembre). `logos/index.html` montre
-  quatre logos sobres sur quatre fonds ; l'ouverture et la création de compte gardent l'ancien en attendant le choix.
-- **Réaction** : languette soudée au côté de la bulle, vers le centre. **Répondeur** : carte sombre, comme l'appel.
-- **Huit thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
+- **Logo** : le ruban en S est refusé (22 décembre). `logos/index.html` montre quatre logos sobres ; le
+  propriétaire retient le deuxième, « le S », sur bleu nuit. Ouverture (`ouverture.js`) : le nom entier s'efface en
+  fragments comme un message, le S se trace à sa place, puis l'app demande de déverrouiller.
+- **Couleur de l'app** : le bleu-vert « Lagon » est refusé (22 décembre). Cinq propositions : Encre, Mûre, Cuivre,
+  Minuit, Orchidée (`couleurs/index.html`, ou les ronds en haut de la maquette ; Minuit par défaut en attendant).
+- **Réaction** : dans la bulle, sur le côté du centre. **Répondeur** : carte sombre, comme l'appel.
+- **Message protégé** : un seul contenu ; il s'ouvre dans sa bulle, qui devient vert pâle.
+- **Douze thèmes**, pour l'app ou une seule discussion : couleurs et tombé de la soie changent, rien d'autre.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Funnel Display et Funnel Sans (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.

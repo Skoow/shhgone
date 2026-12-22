@@ -633,6 +633,22 @@ Points sur Shhgone lui-même trouvés en relisant Privixa (20 décembre ; détai
         l'ouverture. À prévoir dans le format au moment du code : un accusé « ouvert », distinct de « vu » ;
       - répondeur : appel sans réponse, on enregistre depuis l'écran d'appel ; carte à part dans la discussion et
         ligne dans Appels. Même chiffrement et même durée de vie qu'un vocal.
+    - septième retour (22 décembre), décisions du propriétaire :
+      - message protégé : un seul contenu par message (texte, photo, vidéo, vocal ou document) ; après Face ID ou mot
+        de passe, le contenu apparaît par une animation dans la même bulle, qui change de couleur ;
+      - réaction à l'intérieur de la bulle, sur le côté (remplace la languette soudée au bord) ;
+      - « En ligne » en vert ;
+      - la teinte vert foncé (Lagon) est refusée : cinq couleurs proposées, choix à faire ensemble.
+      - logo : « le S » (proposition 2), sur bleu nuit ; ouverture : le nom entier d'abord, qui s'efface comme un
+        message, remplacé par le logo, puis la demande de déverrouillage. Reste à remplacer le logo du site
+        (`web/src/ui/Logo.svelte`) au moment du code.
+    - étude des concurrents (22 décembre) : `docs/recherche/Concurrents, ce qui nous manque.md`. Sources lues en
+      extraits de recherche seulement. Contradictions relevées dans nos décisions, à trancher :
+      - ordinateur « par le site seulement », alors que s'y connecter ferme la session du téléphone et efface ses
+        conversations, et que le site est aussi dit « sans discussion » (gravité haute) ;
+      - « message à ouvrir plus tard », alors qu'aucun message ne vit plus de 7 jours (gravité haute) ;
+      - « réactions multiples » et « une réaction par personne » : proposé, garder une par personne ;
+      - transférer un message : nulle part permis ni refusé ; appels à 6 dans le code, 8 dans la décision.
     - relevé complet des écarts maquette / décisions fait le 22 décembre : corrigés pour la conversation, les
       demandes, le menu et les vocaux ; reste avec les écrans de l'étape 2 : groupes, options de confidentialité,
       fichiers (« Télécharger ? », visionneuse), appel entrant, réduit et manqué, messages système, brouillons,

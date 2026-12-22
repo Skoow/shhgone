@@ -51,7 +51,7 @@ Object.assign(ECRANS, {
     <h3 class="titreg">${g.m.length} membres</h3><div class="gr">${g.m.map((k) => `<button data-a="membre" data-k="${k}" ${k === "moi" ? "disabled" : ""}>${av(k)}<span>${k === "moi" ? "Toi" : NOMS[k]}</span>${g.a.includes(k) ? "<small>Administrateur</small>" : ""}</button>`).join("")}</div>`, "conversation"); },
   nvgroupe: () => page("Nouveau groupe", `<div class="champl"><input data-s="nvnom" placeholder="Nom du groupe" aria-label="Nom du groupe" maxlength="40"></div><div class="gr" role="group" aria-label="Membres">${CONTACTS.filter((k) => !partis.has(k)).map((k) => `<button role="checkbox" aria-checked="false" data-a="coche1" data-k="${k}">${av(k)}<span>${NOMS[k]}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div><div class="basfixe">${gros("Créer le groupe", "creegroupe", "", "disabled")}</div>`, "discussions"),
   entrant: (x) => `<div class="ecran appel entrant"><h1>Lina${ic("seal-check!")}</h1><p class="chrono">Appel vocal</p><div class="voixrond"><canvas aria-hidden="true"></canvas>${av("lina")}</div><div class="touches verre duo"><button class="ok" data-va="appel" data-q="lina"><span>${ic("phone!")}</span>Décrocher</button><button class="ko" data-va="discussions" data-r="1"><span>${ic("phone-x!")}</span>Refuser</button></div></div>`,
-  bienvenue: () => `<div class="ecran accueilc"><img src="${signeS(640)}" alt=""><p class="marque pose" aria-label="Shhgone">${[..."shhgone"].map((l, i) => `<i style="--i:${i}">${l}</i>`).join("")}</p><div class="bas2">${gros("Créer un compte", "etape1", "clair")}${gros("J'ai déjà un compte", "dejacompte", "vide")}</div></div>`,
+  bienvenue: () => `<div class="ecran accueilc">${LOGO}<p class="nom">Shhgone</p><div class="bas2">${gros("Créer un compte", "etape1", "clair")}${gros("J'ai déjà un compte", "dejacompte", "vide")}</div></div>`,
   pave: (x) => `<div class="ecran pave"><h1>${x.code.t}</h1><div class="points">${"<i></i>".repeat(4)}</div><div class="touchesc">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "", 0, "x"].map((n) => n === "" ? "<span></span>" : `<button class="verre" data-a="chiffre" data-n="${n}" aria-label="${n === "x" ? "Effacer" : n}">${n === "x" ? ic("backspace") : n}</button>`).join("")}</div>${x.code.annule ? gros("Annuler", "codeannule", "vide") : ""}</div>`,
 });
 
@@ -64,14 +64,37 @@ const liste = (l, a) => `<div class="choixc">${l.map((k) => `<button class="li" 
 const relit = (x) => { const d = $(".defile", x.el)?.scrollTop, n = x.nom; x.va(n); $(".nappe", x.el).style.animation = "none"; const e = $(".defile", x.el); if (e) e.scrollTop = d; };
 const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) => l[0] === k)) rangees.unshift([k, NOMS[k], 0, "", "18:07", 0]); partis.delete(k); };
 
-const scelle = (par, t) => `<div class="scelle" data-t="${t}" data-par="${par}">${ic("lock-simple!")}<span><b>Message protégé</b></span></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
+// Un message protégé porte un seul contenu, de n'importe quelle sorte ; rien n'indique laquelle avant l'ouverture.
+const SCELLES = [];
+const scelle = (par, contenu, photo) => `<div class="scelle" data-n="${SCELLES.push({ par, contenu, photo }) - 1}">${ic("lock-simple!")}<span><b>Message protégé</b></span></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
+const UNIQUE = `<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div>`;
+// L'ouverture se passe dans la bulle : le cadenas s'ouvre, la nouvelle couleur part de lui, la bulle prend la taille du contenu.
+function devoile(s, c) {
+  const p = s.parentNode, m = p.closest(".b"), calme = matchMedia("(prefers-reduced-motion:reduce)").matches; s.classList.add("ok"); $(".ic", s).outerHTML = ic("lock-simple-open!");
+  setTimeout(() => {
+    const w = p.offsetWidth, h = p.offsetHeight, pied = $(".pied", p); $(".dansb,.motc", p)?.remove(); s.outerHTML = c.contenu.startsWith("<") ? c.contenu : `<span class="txt">${c.contenu}</span>`; const n = p.firstElementChild;
+    m.classList.add("libre"); if (c.photo) m.classList.add("photo"); m.dataset.r = 3600; m.dataset.fin = Date.now() + 36e5; p.insertAdjacentHTML("beforeend", TRAIT); pose(m); if (calme) return;
+    const w2 = p.offsetWidth, h2 = p.offsetHeight, t = { duration: 460, easing: "cubic-bezier(.2,.8,.2,1)" }; p.animate([{ width: w + "px", height: h + "px" }, { width: w2 + "px", height: h2 + "px" }], t);
+    n.style.whiteSpace = h2 < 70 ? "nowrap" : ""; n.animate([{ opacity: 0, filter: "blur(9px)" }, { opacity: 0, filter: "blur(9px)", offset: .25 }, { opacity: 1, filter: "none" }], t); pied.animate([{ opacity: 0 }, { opacity: 1 }], t);
+    p.animate([{ backgroundSize: "0% 0%" }, { backgroundSize: "100% 100%" }], t); const v = document.createElement("i"); v.className = "leve"; p.prepend(v); v.animate([{ clipPath: "circle(0 at 25px 21px)", background: "var(--la)", opacity: .55 }, { clipPath: "circle(150% at 25px 21px)", background: "var(--ouvert)", opacity: 0 }], { ...t, duration: 560 }).onfinish = () => v.remove();
+  }, calme ? 0 : 260);
+}
 const ACT = {
   delaiok(x) { const o = OPT.delai; o[2][4] = +$("[data-s=minutes]", x.el).value + " min"; o[3] = 4; x.ferme(); relit(x); },
   enregistre(x) { x.dit("Photo enregistrée"); },
-  protege(x) { x.texte = $(".champ input", x.el).value.trim(); x.feuille(`<h2>Message protégé${PI}</h2><p class="aide" hidden>La personne voit qu'un message est arrivé. Pour le lire, elle doit l'ouvrir. La troisième coche, verte, te dit que c'est fait.</p><button class="ligne" data-a="protface"><span>Ouvrir avec Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Ouvrir avec un mot de passe</span>${ic("password")}</button>`); setTimeout(() => { x.long = false; }, 600); },
-  protface(x) { x.ferme(); $(".champ input", x.el).value = ""; x.bouton(); x.ajoute(`<span>${esc(x.texte)}</span>`, "prot"); },
+  protege(x, quoi) {
+    const i = $(".champ input", x.el), u = $("[data-id=unique]", x.el)?.getAttribute("aria-checked") === "true"; x.scelle = quoi === "envoiephoto" ? [u ? UNIQUE : scene, u ? "" : "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [`<span class="txt">${esc(i.value.trim())}</span>`, ""];
+    if (quoi === "envoievoc") x.stop();
+    x.feuille(`<h2>Message protégé${PI}</h2><p class="aide" hidden>La personne voit qu'un message est arrivé. Pour le lire, elle doit l'ouvrir. La troisième coche, verte, te dit que c'est fait.</p><button class="ligne" data-a="protface"><span>Ouvrir avec Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Ouvrir avec un mot de passe</span>${ic("password")}</button>`); setTimeout(() => { x.long = false; }, 600);
+  },
+  protface(x) { x.ferme(); const i = $(".champ input", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(x.scelle[0], "prot " + x.scelle[1]); },
   protmot(x) { x.feuille(`<h2>Mot de passe${PI}</h2><p class="aide" hidden>Convenez-en de vive voix ou en appel, jamais dans la discussion. Il ne quitte pas ton téléphone.</p><label class="champl"><input data-s="motprot" type="password" autocomplete="off" aria-label="Mot de passe"></label>${gros("Envoyer", "protface", "", "disabled")}`); },
-  descelle(x, b) { const s = $(".scelle", b.parentNode), m = b.closest(".b"); b.disabled = true; b.innerHTML = ic("user-focus"); setTimeout(() => { s.outerHTML = `<span>${s.dataset.t}</span>`; b.remove(); m.dataset.r = 3600; m.dataset.fin = Date.now() + 36e5; $(".peau", m).insertAdjacentHTML("beforeend", TRAIT); pose(m); }, 700); },
+  descelle(x, b) {
+    const s = $(".scelle", b.parentNode), c = SCELLES[s.dataset.n];
+    if (c.par === "mot") { b.outerHTML = `<div class="motc"><input type="password" autocomplete="off" placeholder="Mot de passe" aria-label="Mot de passe"><button class="rond" data-a="motouvre" aria-label="Ouvrir">${ic("check")}</button></div>`; return $(".motc input", s.parentNode).focus({ preventScroll: true }); }
+    b.disabled = true; b.innerHTML = ic("user-focus"); setTimeout(() => devoile(s, c), 600);
+  },
+  motouvre(x, b) { const f = b.parentNode, i = $("input", f); if (!i.value) return i.focus(); const s = $(".scelle", f.parentNode); devoile(s, SCELLES[s.dataset.n]); },
   voir(x, b) { const p = b.parentNode.parentNode.querySelector(".aide"); p.hidden = !p.hidden; },
   opt(x, b) { const k = b.dataset.o, [, t, l, i, info] = OPT[k]; x.feuille(`<h2>${t}${info ? PI : ""}</h2>${info ? `<p class="aide" hidden>${info}</p>` : ""}<div role="radiogroup" aria-label="${t}">${l.map((v, j) => `<button class="ligne" role="radio" aria-checked="${i === j}" data-a="optv" data-o="${k}" data-i="${j}"><span>${v}</span><i class="rad">${ic("check")}</i></button>`).join("")}</div>`); },
   optv(x, b) { if (b.dataset.o === "delai" && b.dataset.i === "4") return x.feuille(`<h2>Redemander après</h2><label class="champl"><input inputmode="numeric" maxlength="2" data-s="minutes" aria-label="Minutes, de 1 à 59" placeholder="1 à 59"><span>min</span></label>${gros("Valider", "delaiok", "", "disabled")}`); OPT[b.dataset.o][3] = +b.dataset.i; if (b.dataset.o in STRICT.opt) SW.strict[2] = false; x.coche(b); setTimeout(() => { x.ferme(); relit(x); }, 180); },
@@ -108,7 +131,7 @@ const ACT = {
   bloqueg(x) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => d[0] !== x.membre); x.ferme(); relit(x); },
   // fichiers
   image(x) { x.feuille(`<img class="apercu" src="${paysage}" alt="Photo choisie"><button class="ligne" role="switch" aria-checked="false" data-a="bascule" data-id="unique"><span>À voir une seule fois</span><i class="int"></i></button><button class="ligne" role="switch" aria-checked="false" data-a="bascule"><span>Qualité d'origine</span><i class="int"></i></button>${gros("Envoyer", "envoiephoto")}`); },
-  envoiephoto(x) { const u = $("[data-id=unique]", x.el).getAttribute("aria-checked") === "true"; x.ferme(); u ? x.ajoute(`<div class="unique">${ic("camera")}<span><b>Photo</b><br>À voir une seule fois</span></div>`) : x.ajoute(scene, "photo"); },
+  envoiephoto(x) { if (x.long) { x.long = false; return; } const u = $("[data-id=unique]", x.el).getAttribute("aria-checked") === "true"; x.ferme(); u ? x.ajoute(UNIQUE) : x.ajoute(scene, "photo"); },
   envoiedoc(x) { x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko")); },
   telecharge(x, b) {
     const m = b.closest(".b"), d = $(".docu", m), e = $("em", d); $(".dansb2", m).remove(); $(".mince", m)?.remove(); delete m.dataset.r; delete m.dataset.fin; d.classList.add("charge"); const t0 = performance.now();

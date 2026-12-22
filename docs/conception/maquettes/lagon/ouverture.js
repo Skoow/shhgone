@@ -1,28 +1,21 @@
-// L'ouverture. La voix est un ruban : il entre, s'enroule en S (« shh »), sa fin s'effile (« gone »).
-// À l'ouverture il se déroule et balaie l'écran, l'app est derrière. L'app se charge pendant ce temps.
-const DUREE_S = 720, SORTIE = 560;
-const rubanS = (k, t, { voix = 0, x = 0, y = 0, a = 1, gros = 1 } = {}) => { const { ANG, NU, LONG, enroule } = Soie;
-  const p = enroule((i) => { const u = i / NU, q = doux(u * .45, u * .45 + .55, k); return ANG[i] * q + (1 - q) * (.5 * Math.sin(u * 9 + t * 5) * (.35 + voix)); }, [0, 0]);
-  let mx = 0, my = 0; for (const s of p) { mx += s[0]; my += s[1]; } mx /= p.length; my /= p.length; const dx = k * .06, etire = 1 + (1 - k) * (a - 1);
-  return { pal: NACRE, ligne: (u) => { const s = p[Math.round(u * NU)]; return [(s[0] - mx) * etire + x + dx, s[1] - my + y, .18 * Math.sin(u * 6.28 + t * .8)]; },
-    larg: (u) => gros * ((.03 + .19 * doux(0, .3, u)) * (1 - .35 * doux(.62, .8, u)) + .16 * doux(.78, 1, u)), tors: (u) => .75 * Math.sin(u * 7.6 + .3 + .55 * Math.sin(t * .7)) + (1 - k) * 1.2 * Math.sin(u * 5 + t * 3), galbe: .28, effile: .34, fils: 20 }; };
-const signeS = (taille, pal) => memo(`S${taille}${pal}`, () => { const z = toileNeuve(taille, taille); if (window.Soie) Soie.peins(z, [{ ...rubanS(1, 2), pal: pal || NACRE }], { ech: taille * .37 }); return z.toDataURL(); });
-function signature(cv, rideau, fini) {
-  const d = 2, l = cv.offsetWidth, h = cv.offsetHeight, calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
-  cv.width = l * d; cv.height = h * d;
-  const e = Math.min(l * .3, h * .17), haut = -h * .43 / e + h / 2 / e; let deb = performance.now(), part = 0, vivant = true, scan = 0;
-  const im = (t) => {
-    if (!vivant || !cv.isConnected) return; requestAnimationFrame(im);
-    const k = calme ? 1 : Math.min(1, (t - deb) / DUREE_S), q = 1 - (1 - k) ** 3; let r;
-    if (part) {
-      const z = Math.min(1, (t - part) / SORTIE), a = doux(0, .42, z), b = z < .34 ? 0 : ((z - .34) / .66) ** 1.7, bord = h * (1 - b * 1.25), pente = l * .3;
-      const y = (h / 2 - (h * .43 * (1 - a) + bord * a)) / e;
-      r = rubanS(1 - a, t / 1000 + a, { y, a: 1.45, gros: 1 + a * 1.9, voix: .1 }); const g = r.ligne; r.ligne = (u) => { const p = g(u); return [p[0], p[1] + a * p[0] * .16, p[2]]; };
-      rideau.style.clipPath = b ? `polygon(0 0,100% 0,100% ${bord + 16 - pente / 2}px,0 ${bord + 16 + pente / 2}px)` : "";
-      if (z === 1) { vivant = false; return fini(); }
-    } else r = rubanS(q, calme ? 2 : 2 + (t - deb) / 1000 * (scan ? 2.4 : 1), { x: (1 - q) * -1.6, y: haut * 1, a: 1.2, voix: (1 - q) * .8 });
-    Soie.peins(cv, [r], { ech: e * d });
-  };
-  if (window.Soie) requestAnimationFrame(im);
-  return { scan() { scan = 1; }, part() { if (calme || !window.Soie) { vivant = false; fini(); } else part = performance.now(); }, rejoue() { if (!part) deb = performance.now(); }, fin() { vivant = false; } };
+// Le logo « S » : un trait, dont la fin se détache. Le même tracé sert à l'ouverture, au QR code et à l'accueil.
+const TRACE = "M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47";
+const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500"/></svg>`;
+const logoImage = (trait, point) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="none" stroke="${trait}" stroke-width="15" stroke-linecap="round" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500" fill="${point}"/></svg>`);
+// L'ouverture : le nom entier, qui s'efface en fragments comme un message, puis le logo ; son point est le dernier fragment.
+function ouverture(o) {
+  const cv = o.querySelector("canvas"), fin = () => o.classList.add("s"); if (matchMedia("(prefers-reduced-motion:reduce)").matches) return fin();
+  const L = 340, H = 300, d = 2, c = cv.getContext("2d"), mot = Object.assign(document.createElement("canvas"), { width: L * d, height: H * d }), m = mot.getContext("2d"), P = 4 * d;
+  const essai = o.dataset.essai = Math.random(); cv.width = L * d; cv.height = H * d; o.classList.remove("s");
+  document.fonts.load("700 50px Marque").then(() => {
+    m.fillStyle = "#fff"; m.font = `700 ${50 * d}px Marque`; m.letterSpacing = -d + "px"; m.textAlign = "center"; m.textBaseline = "middle"; m.fillText("Shhgone", L * d / 2, H * d / 2);
+    const px = m.getImageData(0, 0, L * d, H * d).data, eclats = [];
+    for (let y = 0; y < H * d; y += P) for (let x = 0; x < L * d; x += P) { let plein = false; for (let j = 0; j < P && !plein; j += 2) for (let i = 0; i < P && !plein; i += 2) plein = px[((y + j) * L * d + x + i) * 4 + 3] > 20; if (plein) eclats.push([x, y, 640 + x / (L * d) * 330 + Math.random() * 90, 420 + Math.random() * 260, (Math.random() - .5) * 46 * d, (50 + Math.random() * 80) * d]); }
+    const t0 = performance.now(), im = (t) => {
+      if (!cv.isConnected || o.dataset.essai != essai) return; const T = t - t0; c.clearRect(0, 0, cv.width, cv.height);
+      if (T < 640) { c.globalAlpha = doux(0, 240, T); c.drawImage(mot, 0, 0); }
+      else for (const [x, y, d0, dur, dx, dy] of eclats) { const z = Math.max(0, (T - d0) / dur); if (z >= 1) continue; const q = z * z * (3 - 2 * z), s = P * (1 - .65 * z); c.globalAlpha = 1 - z ** 1.6; c.drawImage(mot, x, y, P, P, x + dx * q * Math.sin(1 + z * 2) + (P - s) / 2, y - dy * z ** 1.5 + (P - s) / 2, s, s); }
+      if (T > 900) fin(); if (T < 1750) requestAnimationFrame(im); else c.clearRect(0, 0, cv.width, cv.height);
+    }; requestAnimationFrame(im);
+  });
 }
