@@ -6,6 +6,8 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
+import { dateParis } from "../jour-paris";
+import { garder, garderEtat } from "../paiement/pass";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import OffersCheckout from "./OffersCheckout.svelte";
 
@@ -35,6 +37,22 @@ async function monter(props: object) {
     expect(document.querySelector("[data-checkout]")!.getAttribute("data-vente")).toBe("ouverte");
   });
 }
+
+describe("ligne « Votre compte a une offre »", () => {
+  const ranger = () => garder(indexedDB, { id: "c1", pass: new Uint8Array(32), offre: "plus", jours: 30, moyen: "crypto", enAttente: true, cree: 1 });
+  const ligne = () => document.querySelector("[data-mine]")?.textContent;
+  it("commande abandonnée : une commande, pas une offre ni une note de vente", async () => {
+    await ranger();
+    await monter({ compte: { connecte: () => true, commander: vi.fn() } });
+    await vi.waitFor(() => expect(ligne()).toBe("Une commande est enregistrée sur cet appareil. Voir son état"));
+  });
+  it("offre payée : dite, avec la note de vente", async () => {
+    await ranger();
+    await garderEtat(indexedDB, "c1", { etat: "payee", offre: "plus", fin: "2999-01-01", droits: [], jour: dateParis() });
+    await monter({ compte: { connecte: () => true, commander: vi.fn() } });
+    await vi.waitFor(() => expect(ligne()).toBe("Votre compte a une offre. Voir son état ou télécharger la note de vente"));
+  });
+});
 
 describe("compte exigé pour acheter (D42-65)", () => {
   it("sans session : « Choisir Plus » et « Choisir Pro » mènent à la connexion, avec l'offre et la durée à reprendre ; aucune commande", async () => {

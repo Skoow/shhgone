@@ -1,11 +1,9 @@
 <script lang="ts">
-  // Page Offres (maquette du lot 2 de l'audit de design, demande du propriétaire : « le panneau de
-  // prix sur le côté, en haut ») : à gauche, la durée (un mois ou un an), les trois offres (Plus
+  // Page Offres : la durée (un mois ou un an), les trois offres (Plus
   // mis en avant ; toute la carte choisit l'offre) et le comparatif aligné sur leurs colonnes (les
-  // cartes ne disent que le prix et une ligne-clé, le tableau seul porte le détail) ; à droite, le
-  // panneau de paiement collant (récapitulatif, moyen, exécution immédiate, bouton). Téléphone :
-  // carrousel des offres, panneau de paiement dessous, tableau qui défile en largeur (première
-  // colonne fixe). Plus de questions fréquentes (retirées le 25 novembre). Chiffres lus dans PAID et limits.ts.
+  // cartes ne disent que le prix et une ligne-clé, le tableau seul porte le détail) ; dessous, le
+  // panneau de paiement (récapitulatif, moyen, exécution immédiate, bouton). Téléphone : le détail
+  // est dans chaque carte, sans tableau. Chiffres lus dans PAID et limits.ts.
   //
   // Paiement (conception du paiement ; D42-44 : paiement unique en cryptomonnaie seulement, un
   // achat = une période, rien n'est reconduit) : le bouton n'est actif que si CE serveur propose
@@ -150,11 +148,9 @@
     if (vers === null) chosen = x;
     else navigate(vers);
   }
-  // Une offre déjà gardée sur cet appareil (lecture locale seulement, aucune requête) : lien vers
-  // sa page (état, note de vente).
-  let mien = $state(false);
-  // OFFRES-1 : un pass payé est gardé ici (sinon : accès offert seulement, pas de note de vente).
-  let paye = $state(false);
+  // OFFRES-1 : une commande est gardée ici (sinon : accès offert seulement, pas de note de vente).
+  let commande = $state(false);
+  // Offre réellement détenue (28 novembre) : « votre offre » sur sa carte, plus sur Gratuit.
   let detenue = $state<"free" | PaidTier>("free");
   $effect(() => {
     let vivant = true;
@@ -165,15 +161,11 @@
     });
     const idb = idbDuNavigateur();
     if (idb !== null) {
-      void lirePasses(idb).then((l) => {
-        if (!vivant) return;
-        mien = l.length > 0;
-        paye = l.some((g) => g.moyen !== "offert");
-      });
-      // Offre réellement détenue (28 novembre) : « votre offre » sur sa carte, plus sur Gratuit.
-      void formulesDisponibles(idb)
-        .then((l) => {
-          if (vivant) detenue = l.includes("pro") ? "pro" : l.includes("plus") ? "plus" : "free";
+      void Promise.all([lirePasses(idb), formulesDisponibles(idb)])
+        .then(([passes, l]) => {
+          if (!vivant) return;
+          commande = passes.some((g) => g.moyen !== "offert");
+          detenue = l.includes("pro") ? "pro" : l.includes("plus") ? "plus" : "free";
         })
         .catch(() => undefined);
     }
@@ -238,8 +230,8 @@
 
 <div class="co" data-checkout data-vente={lue ? (ferme ? "fermee" : "ouverte") : undefined}>
   <div class="top">
-    {#if mien}
-      <p class="mine" data-mine>{t("offers.mine")} <a href={href("/pricing/return")}>{paye ? t("offers.mine.link") : t("offers.mine.link.gift")}</a></p>
+    {#if detenue !== "free" || commande}
+      <p class="mine" data-mine>{t(detenue !== "free" ? "offers.mine" : "offers.mine.order")} <a href={href("/pricing/return")}>{t(detenue !== "free" && commande ? "offers.mine.link" : "offers.mine.link.gift")}</a></p>
     {/if}
     <!-- Grille commune aux cartes et au comparatif : une colonne d'intitulés, puis Gratuit, Plus, Pro. -->
     <div class="plans">
@@ -306,16 +298,13 @@
   </div>
 
 
-  <!-- Comparatif aligné sur les colonnes des cartes ; défile en largeur sur téléphone (première
-       colonne fixe). Les en-têtes de colonne ne se voient que sur téléphone (les cartes sont au-dessus
-       sur ordinateur) ; les lecteurs d'écran les ont partout. Zone qui défile : focusable pour le
-       clavier (règle axe scrollable-region-focusable). -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="cmpw" role="region" aria-labelledby="{uid}-cmp" tabindex="0">
+  <!-- Comparatif aligné sur les colonnes des cartes, absent sur téléphone. Ses en-têtes de colonne ne
+       servent qu'aux lecteurs d'écran : les cartes sont au-dessus. -->
+  <div class="cmpw">
     <table class="cmp">
       <caption id="{uid}-cmp" class="sr-only">{t("offers.cmp.label")}</caption>
       <colgroup><col class="c1" /><col /><col /><col /></colgroup>
-      <thead class="chd">
+      <thead class="sr-only">
         <tr><th scope="col"><span class="sr-only">{t("offers.cmp.what")}</span></th>{#each TIERS as x (x)}<th scope="col" class={x}>{name(x)}</th>{/each}</tr>
       </thead>
       <tbody>
@@ -702,11 +691,6 @@
   .cmpw {
     min-width: 0;
   }
-  .cmpw:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 4px;
-    border-radius: 8px;
-  }
   .det {
     display: none;
     gap: 0;
@@ -781,32 +765,6 @@
     display: grid;
     gap: var(--sp-1);
     margin-block-start: calc(-1 * var(--sp-3));
-  }
-  .chd th {
-    padding-block: var(--sp-2);
-    border-block-start: 0;
-    font-size: var(--fs-small);
-    font-weight: 700;
-  }
-  .chd th.free {
-    color: var(--text-2);
-  }
-  .chd th.plus {
-    color: var(--plus);
-  }
-  .chd th.pro {
-    color: var(--pro);
-  }
-  /* Ordinateur : les cartes font office d'en-tête de colonne (en-tête lu, pas montré). */
-  @media (min-width: 640px) {
-    .chd {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
   }
 
   /* ---------- Panneau de paiement ---------- */
@@ -1034,28 +992,6 @@
     }
     .det {
       display: grid;
-    }
-    .cmp {
-      min-width: 520px;
-    }
-    .cmp col.c1 {
-      width: 30%;
-    }
-    .cmp th,
-    .cmp td {
-      padding: 12px 10px;
-      font-size: 0.8125rem;
-    }
-    /* Première colonne fixe pendant le défilement. */
-    .cmp th[scope="row"],
-    .chd th:first-child {
-      position: sticky;
-      inset-inline-start: 0;
-      z-index: 1;
-      background: var(--bg);
-    }
-    .cmp tbody:last-of-type tr:last-child td {
-      border-radius: 0 0 12px 12px;
     }
   }
   @media (prefers-reduced-motion: reduce) {

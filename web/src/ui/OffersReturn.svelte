@@ -1,58 +1,68 @@
 <script lang="ts">
   import { dateParis } from "../jour-paris";
   // Retour de la page hébergée du prestataire (/pricing/return, conception du paiement §2 point 5) :
-  // aucune donnée dans l'adresse. La page lit le pass de la commande la plus récente gardé sur cet
-  // appareil et demande son état au serveur (seule source de vérité, nourrie par les webhooks
-  // signés) : toutes les 3 s pendant 2 min, puis toutes les 30 s, jusqu'à un état final. Le retour
-  // de la personne ne prouve rien.
+  // aucune donnée dans l'adresse. La page lit les pass gardés sur cet appareil et demande au serveur
+  // l'état d'un seul (seule source de vérité, nourrie par les webhooks signés) : la commande en
+  // attente d'abord, puis l'offre payée. Relu toutes les 3 s pendant 2 min, puis toutes les 30 s,
+  // jusqu'à un état final. Le retour de la personne ne prouve rien.
   import { href } from "../app/router.svelte";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { lireEtat, type EtatPaiement } from "../paiement/api";
+  import { lireEtatOuFerme, type EtatPaiement } from "../paiement/api";
   import { telechargerNote } from "../paiement/note";
   import { garder, garderEtat, idbDuNavigateur, lirePasses, oublier, oublierEtat, type PassGarde } from "../paiement/pass";
 
-  let { rapide = 3000, lent = 30000 }: { rapide?: number; lent?: number } = $props();
+  let { rapide = 3000, lent = 30000, net }: { rapide?: number; lent?: number; net?: Parameters<typeof lireEtatOuFerme>[1] } = $props();
   const lang = $derived(getLang());
-  let g = $state<PassGarde | null | undefined>(undefined); // undefined : lecture en cours
+  let file = $state.raw<PassGarde[] | null>(null); // null : lecture en cours ; le premier est affiché
+  const g = $derived(file?.[0]);
   let e = $state<EtatPaiement | null>(null);
+  /** Pas encore d'état lu : le serveur ne répond pas, ou répond que le paiement est fermé. */
+  let panne = $state<"reseau" | "ferme" | null>(null);
   const FINAUX: readonly EtatPaiement["etat"][] = ["payee", "non_aboutie", "anomalie", "revoquee", "inconnue"];
 
   $effect(() => {
     let vivant = true;
-    let minuterie: ReturnType<typeof setTimeout> | undefined;
     const idb = idbDuNavigateur();
     // Rien dans l'adresse (conception §2 point 5) : ce qu'un prestataire y ajouterait au retour
     // est retiré de l'historique, jamais lu.
     if (location.search !== "" || location.hash !== "") history.replaceState(history.state, "", location.pathname);
-    void (async () => {
-      const tous = idb === null ? [] : await lirePasses(idb);
+    void (idb === null ? Promise.resolve([]) : lirePasses(idb)).then((tous) => {
+      // Un accès offert passe en dernier : cette page parle de paiement.
+      const rang = (x: PassGarde) => (x.enAttente ? 0 : x.moyen !== "offert" ? 1 : 2);
+      if (vivant) file = tous.sort((a, b) => rang(a) - rang(b));
+    });
+    return () => {
+      vivant = false;
+    };
+  });
+
+  $effect(() => {
+    const cible = g;
+    const idb = idbDuNavigateur();
+    if (cible === undefined || idb === null) return;
+    let vivant = true;
+    let minuterie: ReturnType<typeof setTimeout> | undefined;
+    let essais = 0;
+    e = null;
+    panne = null;
+    const tour = async () => {
+      const r = await lireEtatOuFerme(cible.pass, net);
       if (!vivant) return;
-      // Commande en attente (retour de paiement), sinon le pass payé le plus récent (lien de la
-      // page Offres), sinon le pass le plus récent.
-      // Un pass payé avant un accès offert (rangé par /pricing/gift) : cette page parle de paiement.
-      const cible = tous.find((x) => x.enAttente) ?? tous.find((x) => x.moyen !== "offert") ?? tous[0] ?? null;
-      g = cible;
-      if (cible === null || idb === null) return;
-      let essais = 0;
-      let enAttente = cible.enAttente;
-      const tour = async () => {
-        const r = await lireEtat(cible.pass);
-        if (!vivant) return;
-        if (r !== null) e = r;
-        if (r !== null && r.etat === "payee" && enAttente) {
-          enAttente = false;
-          await garder(idb, { ...cible, enAttente: false }).catch(() => {});
-        }
-        // Retour de paiement : l'état lu est gardé pour la journée, comme jetons.ts (date de fin
-        // connue ensuite sur la page Compte sans autre requête) ; tout autre état est oublié (relu).
-        if (r !== null && r.etat === "payee") await garderEtat(idb, cible.id, { ...r, jour: dateParis() }).catch(() => {});
-        else if (r !== null) await oublierEtat(idb, cible.id).catch(() => {});
-        if (r !== null && FINAUX.includes(r.etat)) return;
-        essais++;
-        minuterie = setTimeout(tour, essais < 40 ? rapide : lent);
-      };
-      await tour();
-    })();
+      if (r === null || r === "ferme") panne = r ?? "reseau";
+      else {
+        e = r;
+        if (r.etat === "payee") {
+          if (cible.enAttente) await garder(idb, { ...cible, enAttente: false }).catch(() => {});
+          // Retour de paiement : l'état lu est gardé pour la journée, comme jetons.ts (date de fin
+          // connue ensuite sur la page Compte sans autre requête) ; tout autre état est oublié (relu).
+          await garderEtat(idb, cible.id, { ...r, jour: dateParis() }).catch(() => {});
+        } else await oublierEtat(idb, cible.id).catch(() => {});
+        if (!vivant || FINAUX.includes(r.etat)) return;
+      }
+      essais++;
+      minuterie = setTimeout(tour, essais < 40 ? rapide : lent);
+    };
+    void tour();
     return () => {
       vivant = false;
       clearTimeout(minuterie);
@@ -78,17 +88,28 @@
     telechargerNote({ id: x.id, offre: x.offre, jours: x.jours, moyen: x.moyen, cree: x.cree, fin: e.fin, ...(e.debut !== undefined ? { debut: e.debut } : {}), maintenant: Date.now() });
   }
 
+  const suivante = () => (file = file?.slice(1) ?? null);
   async function oublierCommande(): Promise<void> {
     const idb = idbDuNavigateur();
     if (g && idb) await oublier(idb, g.id).catch(() => {});
-    g = null;
-    e = null;
+    suivante();
   }
   // OFFRES-1, OFFRES-10 (campagne d'essais du 6 décembre) : un accès offert n'est pas un paiement.
   const offert = $derived(g?.moyen === "offert" || e?.offert === true);
   const vue = $derived(
-    g === undefined ? "lecture" : g === null ? "aucune" : e === null || e.etat === "attente" ? "attente" : e.etat === "inconnue" ? "non_aboutie" : e.etat,
+    file === null
+      ? "lecture"
+      : g === undefined
+        ? "aucune"
+        : e === null
+          ? (panne ?? "lecture")
+          : e.etat === "inconnue"
+            ? "non_aboutie"
+            : e.etat === "payee" && e.fin !== null && e.fin <= dateParis()
+              ? "echue"
+              : e.etat,
   );
+  const tier = $derived(t(`paid.badge.${e?.offre ?? "plus"}`));
 </script>
 
 <section class="ret" aria-live="polite" data-return={vue}>
@@ -97,15 +118,20 @@
   {:else if vue === "aucune"}
     <h2>{t("offers.ret.none")}</h2>
     <p class="body">{t("offers.ret.none.body")}</p>
-  {:else if vue === "payee" && e}
-    <h2>{offert ? t("offers.ret.gift") : t("offers.ret.paid")}</h2>
-    <p class="body" data-offert={offert ? "" : undefined}>
-      {t(offert ? "offers.ret.gift.body" : "offers.ret.paid.body", { tier: t(`paid.badge.${e.offre ?? "plus"}`), date: e.fin ? jusqua(e.fin) : "" })}
-    </p>
-    <p class="body">{t("offers.ret.use", { tier: t(`paid.badge.${e.offre ?? "plus"}`) })}</p>
-    <!-- Paiement unique (D42-44) : rien n'est reconduit, rien à arrêter. -->
-    {#if g && !offert}<p class="body" data-once>{t("offers.ret.once")}</p>{/if}
-    {#if g && e.fin && !offert}
+  {:else if (vue === "payee" || vue === "echue") && e}
+    {#if vue === "echue"}
+      <h2>{t("offers.ret.expired")}</h2>
+      <p class="body">{t("offers.ret.expired.body", { tier, date: jusqua(e.fin ?? "") })}</p>
+    {:else}
+      <h2>{offert ? t("offers.ret.gift") : t("offers.ret.paid")}</h2>
+      <p class="body" data-offert={offert ? "" : undefined}>
+        {t(offert ? "offers.ret.gift.body" : "offers.ret.paid.body", { tier, date: e.fin ? jusqua(e.fin) : "" })}
+      </p>
+      <p class="body">{t("offers.ret.use", { tier })}</p>
+      <!-- Paiement unique (D42-44) : rien n'est reconduit, rien à arrêter. -->
+      {#if !offert}<p class="body" data-once>{t("offers.ret.once")}</p>{/if}
+    {/if}
+    {#if e.fin && !offert}
       <button type="button" class="act" onclick={noteDeVente} data-note>{t("offers.ret.note")}</button>
       <p class="body">{t("offers.ret.note.hint")}</p>
       {#if noteErr}<p class="err" role="alert">{t("offers.ret.note.err")}</p>{/if}
@@ -113,6 +139,12 @@
   {:else if vue === "attente"}
     <h2>{t("offers.ret.wait")}</h2>
     <p class="body">{t("offers.ret.wait.body")}</p>
+  {:else if vue === "reseau"}
+    <h2>{t("offers.gift.network")}</h2>
+    <p class="body">{t("offers.ret.network.body")}</p>
+  {:else if vue === "ferme"}
+    <h2>{t("offers.gift.closed")}</h2>
+    <p class="body">{t("offers.ret.closed.body")}</p>
   {:else if vue === "revoquee"}
     <h2>{t("offers.ret.revoked")}</h2>
     <p class="body">{offert ? t("offers.gift.revoked.body") : t("offers.ret.revoked.body")}</p>
@@ -122,7 +154,9 @@
   {/if}
   <p class="links">
     <a href={href("/pricing")} data-back>{t("offers.ret.back")}</a>
-    {#if g && vue !== "payee"}<button type="button" class="lnk" onclick={oublierCommande} data-forget>{t("offers.ret.forget")}</button>{/if}
+    {#if vue !== "lecture" && file && file.length > 1}<button type="button" class="lnk" onclick={suivante} data-next>{t("offers.ret.next")}</button>{/if}
+    <!-- Une commande qui peut encore être payée ne s'oublie pas : son pass serait perdu avec elle. -->
+    {#if vue === "non_aboutie" || vue === "revoquee"}<button type="button" class="lnk" onclick={oublierCommande} data-forget>{t("offers.ret.forget")}</button>{/if}
   </p>
 </section>
 
