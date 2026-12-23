@@ -256,6 +256,9 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
       const garder = (c: BrowserContext) =>
         c.on("weberror", (e) => {
           const err = e.error();
+          // WebKit annonce ainsi un fetch vers notre propre origine coupé par un rechargement ;
+          // la promesse, elle, est rejetée et attrapée par le site.
+          if (browserName === "webkit" && /^Fetch API cannot load http: \/127\.0\.0\.1:\d+\/\S+ due to access control checks\.$/.test(`${err.name}: ${err.message}`)) return;
           seen.push(`${err.name}: ${err.message} (${e.page()?.url() ?? "?"})`);
         });
       garder(context);

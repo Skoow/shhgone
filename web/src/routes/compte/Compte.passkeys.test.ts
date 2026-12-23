@@ -27,6 +27,7 @@ const C = vi.hoisted(() => ({
   groupeAVerifier: vi.fn(),
   appareils: vi.fn(),
   abandonnerAjout: vi.fn(),
+  deuxiemeGesteAjout: vi.fn(),
   partagesEnCoursDuCompte: vi.fn(),
   supprimerTout: vi.fn(),
   offresDuCompte: vi.fn(),
