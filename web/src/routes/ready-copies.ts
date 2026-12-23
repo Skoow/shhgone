@@ -9,15 +9,15 @@
 
 export type Copies = { readonly link: boolean; readonly password: boolean; readonly manage: boolean };
 
-/** `both` : ancienne copie groupée, retirée de « Lien prêt » (campagne d'essais, n° 19), gardée pour la logique ; `manage` : gardé dans Mes partages, ou lien de gestion copié. */
-export type Copied = "link" | "password" | "both" | "manage";
+/** `manage` : gardé dans Mes partages, ou lien de gestion copié. */
+export type Copied = "link" | "password" | "manage";
 
 export const NOTHING_COPIED: Copies = { link: false, password: false, manage: false };
 
 export function noteCopy(c: Copies, what: Copied): Copies {
   return {
-    link: c.link || what === "link" || what === "both",
-    password: c.password || what === "password" || what === "both",
+    link: c.link || what === "link",
+    password: c.password || what === "password",
     manage: c.manage || what === "manage",
   };
 }

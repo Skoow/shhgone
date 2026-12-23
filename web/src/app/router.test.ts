@@ -167,6 +167,19 @@ describe("navigate", () => {
     expect(router.current).toEqual({ name: "home" });
   });
 
+  it("replace vers un autre fichier HTML : l'entrée d'historique est remplacée, pas ajoutée", () => {
+    const assign = vi.spyOn(location, "assign").mockImplementation(() => undefined);
+    const replace = vi.spyOn(location, "replace").mockImplementation(() => undefined);
+    try {
+      navigate("/security", { replace: true });
+      expect(replace).toHaveBeenCalledWith("/security");
+      expect(assign).not.toHaveBeenCalled();
+    } finally {
+      assign.mockRestore();
+      replace.mockRestore();
+    }
+  });
+
   // Pages séparées : une page d'information a son propre fichier HTML ; depuis
   // l'application, y aller charge cette page (et inversement), sans toucher au routeur.
   it("vers l'autre fichier HTML (application ↔ page d'information) : chargement complet", () => {

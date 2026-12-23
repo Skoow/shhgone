@@ -22,6 +22,7 @@
   import type { Cause } from "../storage/partages";
   import { causeDe } from "../storage/partages-relecture";
   import { announce } from "../ui/announce";
+  import Button from "../ui/Button.svelte";
   import CarteMessage from "../ui/CarteMessage.svelte";
   import { File, Trash2 } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
@@ -76,7 +77,6 @@
         pausedUntil = Date.now() + e.retryAfterS * 1000;
         error = e.debit ? texteDebit(e.retryAfterS) : t("manage.limit", { duration: formatDuration(e.retryAfterS, lang) });
       } else error = t("manage.network");
-      if (phase === "loading") phase = "ready";
     }
   }
 
@@ -124,7 +124,12 @@
   async function suivre() {
     suivi?.abort();
     const c = (suivi = new AbortController());
-    while (!c.signal.aborted && !over() && status && document.visibilityState === "visible") {
+    while (!c.signal.aborted && !over() && document.visibilityState === "visible") {
+      if (status === null) {
+        await attendre(Math.max(PAUSE_MS, pausedUntil - Date.now()), c.signal);
+        if (!c.signal.aborted) await refresh();
+        continue;
+      }
       const connu = status;
       try {
         const [e] = await watchShares([{ manage: secret!, opensUsed: connu.opensUsed, state: connu.state }], location.origin, c.signal);
@@ -211,7 +216,7 @@
     {#snippet actions()}<a href={href("/send")} onclick={(e) => followLink(e, "/send")}>{t("invalid.send")}</a>{/snippet}
   </CarteMessage>
 {:else}
-  <section class="manage live" aria-labelledby="m-title" aria-busy={phase === "loading" ? "true" : undefined}>
+  <section class="manage live" aria-labelledby="m-title" aria-busy={phase === "loading" && !error ? "true" : undefined}>
     <PageHeader id="m-title" title={t("manage.title")} bind:titleEl={title} />
     <article class={["card", { fini: !enCours }]} bind:this={card} data-share-card data-manage-card data-state={phase === "fini" ? "fini" : enCours ? "actif" : "expire"}>
       <div class="hd">
@@ -236,7 +241,7 @@
         </ul>
         {#if status.state === "draining"}<p class="sub">{t("manage.draining")}</p>{/if}
         {#if status.state === "uploading"}<p class="sub">{t("manage.uploading")}</p>{/if}
-      {:else}
+      {:else if !error}
         <p class="sub">{t("manage.loading")}</p>
       {/if}
       {#if error}<p class="stale" role="alert">{error}</p>{/if}
@@ -244,6 +249,8 @@
         <div class="acts">
           <a class="act" href={href("/send")} onclick={(e) => followLink(e, "/send")}>{t("invalid.send")}</a>
         </div>
+      {:else if !status && error}
+        <div class="acts"><Button variant="secondary" dense onpress={() => refresh().then(() => void suivre())}>{t("common.retry")}</Button></div>
       {:else if status && enCours}
         <div class="acts">
           <InlineConfirm label={t("manage.delete")} message={t("manage.delete.confirm")} confirmLabel={t("manage.delete.yes")} kind="danger" triggerVariant="danger-line" dense onconfirm={remove}>

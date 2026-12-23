@@ -382,18 +382,30 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
     return w ?? o.prepared?.();
   }
 
+  /** Création en cours : adoptée à son arrivée, même si le clic qui l'a demandée est annulé entre-temps. */
+  function creer(p: Promise<Created>): Promise<Created> {
+    creating = p;
+    p.then(
+      (cr) => {
+        creating = null;
+        adopt(cr);
+      },
+      () => {
+        creating = null;
+        changed();
+      },
+    );
+    return p;
+  }
+
   /** Création en arrière-plan au premier fichier ; un échec attend le clic (finalize). */
   function background() {
     if (!o.auto || created || creating || backgroundFailed || closed || els.size === 0) return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     // Défi d'avance en cours de lecture : attendu, pour ne pas en demander un second.
-    creating = (warming ?? Promise.resolve()).then(() => obtain(o.solveCaptcha, takeWarm()));
-    creating.then(adopt, () => {
+    creer((warming ?? Promise.resolve()).then(() => obtain(o.solveCaptcha, takeWarm()))).catch(() => {
       backgroundFailed = true;
-    }).finally(() => {
-      creating = null;
-      changed();
     });
   }
 
@@ -678,9 +690,10 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
    * D42-85, D42-97 : paie les tranches de 10 Mio jusqu'au segment n compris (jetonsPour(n + 1)),
    * par paiements de 100 jetons au plus (api.JETONS_PAR_PAIEMENT), un paiement à la fois (et pas
    * deux fois : un autre élément a pu payer pendant l'attente). `refuse` : le serveur vient de
-   * répondre 402 pour n, il a au plus jetonsPour(n + 1) − 1 tranches. Jetons refusés par le serveur (réponse HTTP) : rendus au portefeuille ;
-   * coupure : ils ont pu être dépensés, jamais rendus (un jeton dépensé échouerait plus tard) ni
-   * rejoués.
+   * répondre 402 pour n, il a au plus jetonsPour(n + 1) − 1 tranches. Jetons refusés par le serveur
+   * (il répond alors toujours un code d'erreur) : rendus au portefeuille ; coupure ou 5xx du
+   * mandataire (sans code) : ils ont pu être dépensés, jamais rendus (un jeton dépensé échouerait
+   * plus tard) ni rejoués.
    */
   let payChain: Promise<unknown> = Promise.resolve();
   function payerJusqua(cr: Created, n: number, refuse: boolean, signal: AbortSignal): Promise<void> {
@@ -693,7 +706,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
         try {
           cr.payes = Math.max(cr.payes, await authed(cr, (t) => api.pay(c, t, lot.jetons)));
         } catch (e) {
-          if (e instanceof api.HttpError) await lot.rendre().catch(() => undefined);
+          if (e instanceof api.HttpError && !(e.status >= 500 && e.code === `http_${e.status}`)) await lot.rendre().catch(() => undefined);
           throw e;
         }
       }
@@ -771,6 +784,8 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
   // --- interface ------------------------------------------------------------------------
 
   const erasing = new Set<Promise<void>>();
+  /** Éléments en cours de relance (restart), absents de `els` jusqu'à la fin de l'effacement. */
+  const restarting = new Set<string>();
 
   /**
    * Aligne le brouillon sur la liste des fichiers (id, contenu) : nouveaux mis en file,
@@ -783,6 +798,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       return;
     }
     const want = new Map(list.map((x) => [x.id, x.data]));
+    for (const id of restarting) if (!want.has(id)) restarting.delete(id); // retiré pendant sa relance
     for (const e of [...els.values()]) {
       const d = want.get(e.id);
       if (d !== e.src) {
@@ -802,8 +818,10 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
 
   /** Élément en erreur relancé : envoi interrompu et effacé, puis clé neuve, place neuve. */
   function restart(e: El): Promise<void> {
+    restarting.add(e.id);
     const p = drop(e).then(() => {
-      if (closed) return;
+      // Retiré entre-temps, ou déjà remis en file par syncList ou finalize.
+      if (!restarting.delete(e.id) || els.has(e.id) || closed) return;
       els.set(e.id, fresh(e.id, e.src));
       backgroundFailed = false;
       changed();
@@ -933,6 +951,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       for (const { id, item } of list) {
         if (item.kind !== "text" || els.has(id)) continue;
         const data = await textBlob(item.data);
+        if (els.has(id)) continue; // relancée entre-temps
         els.set(id, fresh(id, data));
         changed();
         background();
@@ -950,12 +969,12 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
         stopped();
         if (losses !== lossesAtStart) throw new NotFoundError(); // brouillon perdu pendant l'attente
         if (!created) {
-          const p = creating ?? obtain(f.solveCaptcha, f.prepared ?? takeWarm(), f.signal);
-          const cr = await waitOrWake(p, f.signal).catch((e: unknown) => {
+          const p = creating ?? creer(obtain(f.solveCaptcha, f.prepared ?? takeWarm(), f.signal));
+          await waitOrWake(p, f.signal).catch((e: unknown) => {
             throw senderError(e);
           });
           stopped();
-          if (!created) adopt(cr);
+          continue;
         }
         throwIfAborted(f.signal);
         const files = list.map((x) => els.get(x.id));

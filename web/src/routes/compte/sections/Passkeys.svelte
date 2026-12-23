@@ -154,7 +154,7 @@
     } catch (e) {
       if (codeDe(e) === "recent") {
         aRetirer = id;
-        global = t("account.reauth.needed");
+        announce(t("account.reauth.needed"));
         return;
       }
       return montrer(e);

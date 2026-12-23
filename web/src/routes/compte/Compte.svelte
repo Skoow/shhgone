@@ -191,7 +191,7 @@
 </script>
 
 {#if vue === "supprimer"}
-  <Supprimer {etat} onretour={() => void (vue = "page")} />
+  <Supprimer {etat} {erreurEtat} onrecharger={chargerEtat} onretour={() => void (vue = "page")} />
 {:else}
   <Cadre forme="large" titre={t("account.page.title")}>
     {#if account.erreur === "coffre_illisible"}<Banner kind="danger">{t("account.err.coffre")}</Banner>{/if}
@@ -239,17 +239,19 @@
       {:else if tel.current}
         <button type="button" class="retour" onclick={() => void retourListe()} data-compte-retour><ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />{t("account.page.title")}</button>
       {/if}
-      <div class="secs" hidden={tel.current && !dansSection}>
-        {#if onglet === "sec-capacites"}
-          <Capacites {etat}><CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} /></Capacites>
-        {:else if onglet === "sec-passkeys"}
-          <Passkeys />
-        {:else if onglet === "sec-recovery"}
-          <Recuperation />
-        {:else}
-          <Donnees onsupprimer={versSupprimer} />
-        {/if}
-      </div>
+      {#if !tel.current || dansSection}
+        <div class="secs">
+          {#if onglet === "sec-capacites"}
+            <Capacites {etat}><CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} /></Capacites>
+          {:else if onglet === "sec-passkeys"}
+            <Passkeys />
+          {:else if onglet === "sec-recovery"}
+            <Recuperation />
+          {:else}
+            <Donnees onsupprimer={versSupprimer} />
+          {/if}
+        </div>
+      {/if}
     </div>
   </Cadre>
   <ConfirmDialog bind:open={sortir} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
@@ -408,7 +410,6 @@
   /* Téléphone : liste de réglages (lignes de 52 px, icône, libellé, chevron), puis la section seule. */
   @media (max-width: 767px) {
     .sommaire[hidden],
-    .secs[hidden],
     .entete[hidden] {
       display: none;
     }

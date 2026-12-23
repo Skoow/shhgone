@@ -227,7 +227,7 @@ lot de corrections du 16 décembre.
   après son dépôt** (30 jusqu'au 16 décembre ; le minuteur le plus long est désormais 7 jours, §8), purgée à chaque
   changement de jour UTC par lots de 10 000 (`server/internal/boites/purge.go`). Un lecteur dont des trames non
   relevées ont été purgées l'apprend (`0x86` « trou ») et revient par le point de reprise, comme un membre absent
-  plus longtemps (commit externe). **Retour borné** : 24 h d'essais depuis le premier échec, ou 3 réponses « boîte
+  plus longtemps (commit externe). **Retour borné** : 24 h d'essais depuis le premier échec répondu par le serveur (une coupure réseau ne compte pas), ou 3 réponses « boîte
   inconnue » de suite ; ensuite la conversation est « perdue » (visible), ses envois aussi, et elle n'est plus
   écoutée (lot du 16 décembre, décision 3).
 - **Vie d'une boîte** : effacée (lecteurs et point compris) **13 mois** (395 jours) après sa dernière ouverture,

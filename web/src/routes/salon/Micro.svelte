@@ -4,9 +4,7 @@
   // pour annuler ; toucher une fois, cliquer ou Entrée / Espace : enregistrement verrouillé, avec
   // « Supprimer » et « Envoyer » ; Échap annule. Pendant l'enregistrement, la ligne de saisie
   // devient l'enregistreur : point rouge, durée qui défile, onde du niveau du micro en direct.
-  // Mêmes règles que l'enregistreur de la page d'envoi (VoiceRecorder.svelte, spec §35.3), sauf
-  // la durée maximale : 10 min dans un salon (SALON_VOCAL_MAX_S, limits.ts, spec §39.5), 30 min
-  // sur la page d'envoi ; formats (capture.ts), tout en mémoire, nom du navigateur et dates
+  // Durée maximale : 10 min (SALON_VOCAL_MAX_S, limits.ts, spec §39.5) ; formats (capture.ts), tout en mémoire, nom du navigateur et dates
   // effacés (strip-capture.ts ; sinon « Garder tel quel » ou annuler, rien ne part en silence),
   // micro éteint à l'envoi, à l'annulation, à la limite, en arrière-plan et quand la page se ferme.
   // Le parent pose `position: relative` sur la ligne de saisie : le panneau la recouvre.
@@ -19,9 +17,9 @@
   import { stripCaptureMeta } from "../../media/strip-capture";
   import { reducedMotion } from "../../ui/motion";
   import { auRelacher, clicFantome, palierAnnonce, partGlisse } from "../../salon/micro";
-  import type { Voice } from "../../ui/VoiceRecorder.svelte";
   import { ChevronLeft, Mic, Pause, Send, Trash2, X } from "../../ui/Icon";
 
+  export type Voice = { blob: Blob; mime: string; ext: string; stripped: boolean; peaks: number[]; ms: number };
   /** `onenregistre` : appelé toutes les 3 s pendant l'enregistrement (« enregistre un vocal… »
    *  chez les autres membres, lot 4). */
   type Props = { disabled?: boolean; title?: string; ondone: (v: Voice) => void; onenregistre?: () => void };

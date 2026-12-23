@@ -313,7 +313,7 @@ export function navigate(path: string, opts: { back?: boolean; replace?: boolean
   if (otherEntry(nu)) {
     // Couche ouverte (menu ☰) : son entrée d'historique est remplacée, et sa fermeture ne recule
     // plus (son history.back annulait le chargement : Offres ne s'ouvrait pas sur téléphone).
-    if (partirVersAutrePage() || leave.replace) location.replace(href(path));
+    if (partirVersAutrePage() || leave.replace || opts.replace) location.replace(href(path));
     else location.assign(href(path));
     return;
   }

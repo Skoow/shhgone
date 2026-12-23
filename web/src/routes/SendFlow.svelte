@@ -159,6 +159,10 @@
     // Nouvelle formule : nouveau brouillon (l'ancien est abandonné, ses envois effacés) et les
     // fichiers déjà ajoutés recommencent sous la nouvelle formule.
     void draft.abandon();
+    renouveler();
+  }
+  /** Brouillon neuf pour la même composition : les fichiers de la liste repartent. */
+  function renouveler() {
     draft = newDraft();
     if (shownPassword !== undefined) draft.password(shownPassword);
     draft.warm();
@@ -247,6 +251,7 @@
         stop();
         powAbort?.abort();
         const wasReady = view === "ready";
+        if (scellement()) renouveler(); // l'ancien brouillon est clos par sa finalisation
         sender = null;
         sent = null;
         if (wasReady) composeKey++;
@@ -256,21 +261,26 @@
   }
   /**
    * Sortie sans « Nouveau partage » : l'envoi est annulé ; pendant la finalisation (plus annulable,
-   * UI §9.4.5), le partage qui en sortira, dont personne n'aura vu le lien, est supprimé dès
-   * qu'il existe. Après « Lien prêt », le partage reste (le lien a pu être copié).
+   * UI §9.4.5) ou la fermeture du sceau, le partage, dont personne n'aura vu le lien, est supprimé
+   * dès qu'il existe. Après « Lien prêt », le partage reste (le lien a pu être copié).
    */
   let running: Promise<void> | undefined;
+  const scellement = () => view === "sealing" && (sender?.phase === "finalize" || sender?.phase === "sealed");
   function stop() {
     const s = sender;
     if (!s) return;
-    if (s.cancellable) s.cancel();
-    else if (s.phase === "finalize" && running)
+    if (scellement() && running) {
+      const d = draft;
       void running.then(() => {
         const r = s.result;
         s.forget();
         if (r) void destroyShare(r.manage, location.origin).catch(() => undefined);
+        void d.abandon(); // finalisation échouée : ses envois sont effacés
       });
-    if (s.phase !== "finalize") s.forget();
+      return;
+    }
+    if (s.cancellable) s.cancel();
+    s.forget();
   }
   function unguard() {
     const d = disarm;

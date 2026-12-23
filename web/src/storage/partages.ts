@@ -430,6 +430,14 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     return out;
   }
 
+  // Lecture puis écriture : une à la fois, pour qu'une entrée retirée entre les deux ne revienne pas.
+  let file: Promise<unknown> = Promise.resolve();
+  function enSerie<T>(f: () => Promise<T>): Promise<T> {
+    const p = file.then(f);
+    file = p.catch(() => undefined);
+    return p;
+  }
+
   const s: Partages = {
     liste: async () => trier(await tout(), now()),
     get: async (id) => (await tout()).find((p) => p.id === id) ?? null,
@@ -471,7 +479,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       await sceller(p);
       return true;
     },
-    async modifier(id, patch) {
+    modifier: (id, patch) => enSerie(async () => {
       const old = await s.get(id);
       if (!old) return null;
       const salon = estSalon(old);
@@ -493,8 +501,8 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       if (retour === null) delete p.scelle;
       await sceller(p);
       return p;
-    },
-    retirer: (id) => b.del(id),
+    }),
+    retirer: (id) => enSerie(() => b.del(id)),
     retraits: lireRetraits,
     async noterRetraits(cles) {
       const l = (await lireRetraits()).filter((k) => !cles.includes(k));

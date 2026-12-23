@@ -14,23 +14,31 @@
 
   let { onaller }: { onaller: (id: "sec-recovery" | "sec-passkeys") => void } = $props();
 
-  let vue = $state<"demande" | "acceptee" | "refusee">("demande");
   let envoi = $state(false);
   let err = $state("");
 
-  // Une fois par demande affichée (l'état relu toutes les 20 s en rend une copie).
-  const affichee = $derived(account.demande !== null && !account.demande.acceptee);
+  // L'état relu toutes les 20 s rend une copie de la demande : reconnue par sa sorte et sa fin.
+  const id = $derived(account.demande && !account.demande.acceptee ? `${account.demande.sorte}/${account.demande.fin}` : null);
+  let reponse = $state.raw<{ id: string | null; vue: "acceptee" | "refusee" } | null>(null);
+  const vue = $derived(reponse && (id === null || id === reponse.id) ? reponse.vue : "demande");
+
+  // Cérémonie rechargée avant son échéance (5 min au serveur) : le geste n'attend jamais de requête.
   $effect(() => {
-    if (affichee) preparerReauth().catch(() => undefined);
+    if (id === null) return;
+    const preparer = () => void preparerReauth().catch(() => undefined);
+    preparer();
+    const m = setInterval(preparer, 240_000);
+    return () => clearInterval(m);
   });
 
   async function repondre(accepter: boolean) {
     if (envoi) return;
     err = "";
     envoi = true;
+    const repondue = id;
     try {
       await repondreDemande(accepter);
-      vue = accepter ? "acceptee" : "refusee";
+      reponse = { id: repondue, vue: accepter ? "acceptee" : "refusee" };
       announce(t(accepter ? "account.device.accepted" : "account.device.refused"));
     } catch (e) {
       if (!annulee(e)) err = erreur(e, "parametres").texte;

@@ -83,11 +83,9 @@ function noterJourServeur(idb: IDBFactory, cles: readonly { jour: string }[], ma
 /** Jour du service (jour de Paris, comme paiement.jourDe), corrigé de l'écart à l'horloge du serveur. */
 const jourDe = (idb: IDBFactory, d: Date) => versJour(jourAppareil(d), decalages.get(idb) ?? 0);
 const veilleDe = (idb: IDBFactory, d: Date) => versJour(jourDe(idb, d), -1);
-// Sans base (jetonValable) : horloge de l'appareil.
-const jour = jourAppareil;
 /** Un jeton de la clé du jour `j` est encore accepté aujourd'hui (son jour ou le lendemain). */
 export function jetonValable(j: string, maintenant: Date = new Date(), idb?: IDBFactory): boolean {
-  const auj = idb ? jourDe(idb, maintenant) : jour(maintenant);
+  const auj = idb ? jourDe(idb, maintenant) : jourAppareil(maintenant);
   return j === auj || j === versJour(auj, -1);
 }
 
@@ -418,7 +416,7 @@ export { jetonsRestantsLocal } from "./disponibles";
 
 // --- Jetons d'appel (décision du propriétaire du 6 décembre, campagne d'essais n° 30) ----------
 // Un jeton d'appel ouvre les appels d'un salon pour ce siège, sans rien décompter du volume de
-// partage ; le serveur en émet au plus 5 (Plus) ou 20 (Pro) par pass et par jour de Paris, et ne
+// partage ; le serveur en émet au plus 200 par pass et par jour de Paris (D42-111), et ne
 // l'accepte que le jour de sa clé (clé d'appel, la même pour Plus et Pro :
 // server/internal/paiement/appels.go). Réserve : un seul jeton d'appel d'avance, obtenu à une
 // heure tirée au hasard après chaque dépense (S16) ; il meurt à minuit (il n'aura coûté qu'une
@@ -436,8 +434,8 @@ async function obtenirJetonAppel(idb: IDBFactory, n: Net, maintenant: Date): Pro
   const passes = (await lirePasses(idb)).filter((g) => !g.enAttente).sort((a, b) => (a.offre === b.offre ? 0 : a.offre === "pro" ? -1 : 1));
   if (passes.length === 0) return null;
   const cles = await clesVerifiees(idb, n, maintenant);
-  if (cles === null || cles.refusees.some((r) => r.offre === "appel" && r.jour === jour(maintenant))) return null;
-  const cle = cles.cles.find((c) => c.offre === "appel" && c.jour === jour(maintenant));
+  if (cles === null || cles.refusees.some((r) => r.offre === "appel" && r.jour === jourDe(idb, maintenant))) return null;
+  const cle = cles.cles.find((c) => c.offre === "appel" && c.jour === jourDe(idb, maintenant));
   if (!cle) return null;
   let limite: number | null = null;
   for (const g of passes) {
@@ -465,7 +463,7 @@ export function reapprovisionnerAppel(idb: IDBFactory, n: Net = netParDefaut(), 
   if (deja) return deja;
   const p = (async () => {
     try {
-      if ((await lireJetons(idb)).some((j) => j.offre === "appel" && j.jour === jour(maintenant))) return;
+      if ((await lireJetons(idb)).some((j) => j.offre === "appel" && j.jour === jourDe(idb, maintenant))) return;
       const r = await obtenirJetonAppel(idb, n, maintenant);
       if (r !== null && "jeton" in r) await garderJeton(idb, { jeton: r.jeton, offre: "appel", jour: r.jour, obtenu: maintenant.getTime() });
     } catch {
@@ -500,7 +498,7 @@ export async function prendreJetonAppel(idb: IDBFactory, n: Net = netParDefaut()
   let pris: { jeton: string; jour: string; obtenu: number } | null = null;
   for (const j of await lireJetons(idb)) {
     if (j.offre !== "appel") continue;
-    if (j.jour !== jour(maintenant) || refusees.has(`${j.jour}/appel`)) {
+    if (j.jour !== jourDe(idb, maintenant) || refusees.has(`${j.jour}/appel`)) {
       await retirerJeton(idb, j.id).catch(() => undefined);
       continue;
     }

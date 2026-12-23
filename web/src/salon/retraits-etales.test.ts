@@ -266,8 +266,14 @@ describe("sortir de la page n'est pas quitter le salon", () => {
   });
   it("quitter() : le départ 0x03 part", () => {
     const b = banc(aleaVariable());
-    b.c.quitter();
+    expect(b.c.quitter()).toBe(true);
     expect(b.types).toContain(0x03);
+  });
+  it("quitter() sans connexion : rien n'est quitté, on peut réessayer", () => {
+    const b = banc(aleaVariable());
+    b.ws.readyState = 3;
+    expect(b.c.quitter()).toBe(false);
+    expect(b.c.fini).toBe(false);
   });
 });
 

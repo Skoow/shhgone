@@ -80,7 +80,7 @@ const AJOUTS_MAX = 4;
 /** Attente au plus avant de refaire seul une entrée refusée par une limite (au-delà : fin). */
 const ATTENTE_ENTREE_MAX_S = 600;
 
-export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable" | "modere" | "invitation_changee" | "entree_refusee";
+export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable" | "modere" | "invitation_changee" | "entree_refusee" | "deconnecte";
 
 /** Événements du client, dans l'ordre où ils arrivent. */
 export type EvClient =
@@ -2045,10 +2045,14 @@ export class ClientSalon {
 
   // --- Départ, fin ----------------------------------------------------------------------------
 
-  /** « Quitter » : `0x03`, puis fermeture locale (le serveur ferme en 1000). */
-  quitter(): void {
-    this.#envoyerWS(quitter());
+  /**
+   * « Quitter » : `0x03`, puis fermeture locale (le serveur ferme en 1000). Connexion coupée : faux,
+   * rien ne change (la place ne serait pas libérée).
+   */
+  quitter(): boolean {
+    if (!this.#envoyerWS(quitter())) return false;
     this.#terminer("quitte");
+    return true;
   }
 
   /** Arrêt demandé par l'écran (« Quitter et signaler » fait par la route HTTP) : secrets effacés. */

@@ -725,26 +725,10 @@
   <div class="adder bar">
     <div class={["make", { spot: spot === "make" }]} role="group" aria-label={t("compose.create.label")}>
       {#each rowActions as a (a.id)}
-        {#if a.id === "room"}
-          <!-- Salon, avec les autres actions : pas encore construit, désactivé avec sa raison. -->
-          {#if __SALONS__}
-            <button type="button" class="mk room" data-add="room" onclick={() => addAct("room")}>
-              <AddIcon id="room" size={22} />
-              <span>{t("compose.row.room")}</span>
-            </button>
-          {:else}
-            <button type="button" class="mk room" data-add="room" aria-disabled="true" aria-describedby="room-soon-row" onclick={() => addAct("room")}>
-              <AddIcon id="room" size={22} />
-              <span>{t("compose.row.room")}</span><span class="soon">{t("foot.soon")}</span>
-            </button>
-            <span id="room-soon-row" class="sr-only">{t("tabs.soon.chat")}</span>
-          {/if}
-        {:else}
-          <button type="button" class="mk" data-add={a.id} onclick={() => addAct(a.id, a.live)}>
-            <AddIcon id={a.id} size={22} />
-            <span>{t(`compose.row.${a.id as "media"}`)}</span>
-          </button>
-        {/if}
+        <button type="button" class="mk" data-add={a.id} onclick={() => addAct(a.id, a.live)}>
+          <AddIcon id={a.id} size={22} />
+          <span>{t(`compose.row.${a.id as "media"}`)}</span>
+        </button>
       {/each}
     </div>
   </div>
@@ -1358,24 +1342,6 @@
   /* Téléphone : pastilles « Créer » plus serrées (deux rangées au plus). */
   .narrow .make {
     gap: 6px;
-  }
-  /* Salon (bientôt) : même bouton que les autres, en retrait, avec son badge. */
-  .mk.room {
-    border: 1px dashed rgb(var(--fg-rgb) / 0.24);
-    background: transparent;
-    box-shadow: none;
-    color: var(--text-2);
-  }
-  .mk.room :global(svg) {
-    color: var(--text-2);
-  }
-  .mk .soon {
-    margin-block-start: -2px;
-    padding: 1px 7px;
-    border-radius: var(--r-pill);
-    background: rgb(var(--fg-rgb) / 0.06);
-    font-size: 0.6875rem;
-    font-weight: 500;
   }
   .narrow .mk {
     min-height: 44px;

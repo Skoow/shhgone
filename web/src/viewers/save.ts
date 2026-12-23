@@ -19,15 +19,25 @@ export const CLICK_GAP_MS = 1000;
 export const FOLD_BYTES = 64 * 1048576;
 
 type Writable = { write(chunk: Uint8Array<ArrayBuffer>): Promise<void>; close(): Promise<void>; abort(reason?: unknown): Promise<void> };
-type FileHandle = { createWritable(): Promise<Writable> };
-export type DirHandle = { getFileHandle(name: string, o?: { create?: boolean }): Promise<FileHandle> };
+type FileHandle = { createWritable(): Promise<Writable>; getFile?(): Promise<{ size: number }>; remove?(): Promise<void> };
+export type DirHandle = { getFileHandle(name: string, o?: { create?: boolean }): Promise<FileHandle>; removeEntry(name: string): Promise<void> };
 export type SavePicker = (o: { suggestedName: string }) => Promise<FileHandle>;
 
 const named = (e: unknown, name: string) => typeof e === "object" && e !== null && (e as { name?: unknown }).name === name;
 
-/** Puits d'un fichier ouvert en écriture ; abort() efface le partiel. */
-function writableSink(w: Writable): ItemSink {
-  return { write: (c) => w.write(c), close: () => w.close(), abort: () => w.abort() };
+/**
+ * Puits d'un fichier ouvert en écriture. abort() jette le partiel, puis `retirer` ôte le fichier
+ * vide que le navigateur a créé avant l'écriture (au mieux).
+ */
+function writableSink(w: Writable, retirer: () => Promise<void>): ItemSink {
+  return {
+    write: (c) => w.write(c),
+    close: () => w.close(),
+    abort: async () => {
+      await w.abort();
+      await retirer().catch(() => undefined);
+    },
+  };
 }
 
 /** Un fichier choisi par élément ; null si le sélecteur est fermé (AbortError). */
@@ -39,7 +49,10 @@ export async function pickFile(picker: SavePicker, name: string): Promise<ItemSi
     if (named(e, "AbortError")) return null;
     throw e;
   }
-  return writableSink(await h.createWritable());
+  return writableSink(await h.createWritable(), async () => {
+    // Fichier déjà présent choisi pour être remplacé : son contenu est intact, il reste.
+    if ((await h.getFile?.())?.size === 0) await h.remove?.();
+  });
 }
 
 /** Dossier choisi une fois : chaque élément y reçoit un nom libre (aucun écrasement). */
@@ -54,7 +67,10 @@ export function inDirectory(dir: DirHandle) {
       } catch (e) {
         if (!named(e, "NotFoundError")) throw e;
       }
-      return writableSink(await (await dir.getFileHandle(n, { create: true })).createWritable());
+      return writableSink(await (await dir.getFileHandle(n, { create: true })).createWritable(), async () => {
+        await dir.removeEntry(n);
+        taken.delete(n.toLowerCase());
+      });
     }
   };
 }

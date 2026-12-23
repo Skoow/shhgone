@@ -178,3 +178,21 @@ describe("Partages : stockage chiffré", () => {
     expect(await t.retraits()).toEqual([k1]);
   });
 });
+
+describe("Partages : écritures en série", () => {
+  it("retirer pendant une mise à jour lente : l'entrée ne revient pas", async () => {
+    const b = memoryBackend();
+    const s = (await ouvrirPartages({ backend: b, now: () => T0 }))!;
+    const p = await s.ajouter(envoi());
+    const put = b.put;
+    b.put = async (id, rec) => {
+      await new Promise((r) => setTimeout(r, 30));
+      await put(id, rec);
+    };
+    const maj = s.modifier(p.id, { ouvertures: 1 });
+    await new Promise((r) => setTimeout(r, 10));
+    await s.retirer(p.id);
+    await maj;
+    expect(await s.liste()).toEqual([]);
+  });
+});

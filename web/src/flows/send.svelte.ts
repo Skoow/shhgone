@@ -37,15 +37,12 @@ export type SendError = "reseau" | "interrompu" | "limite" | "plein" | "gratuit_
 /** Coches sous la capsule (benchmark M3) : chacune seulement après un progrès réel. */
 export type Step = "chiffre" | "envoye" | "scelle";
 
-type Prepared = NonNullable<CreateOpts["prepared"]>;
 /** `title` : nom du partage tel que le moteur l'a écrit (nettoyé), absent sans nom. */
 type Created = { link: string; manage: string; expiresInS: number; title?: string };
 
 export type SendDeps = {
   createShare: (origin: string, items: Item[], opts: CreateOpts) => Promise<Created>;
   solveCaptcha: (challenge: unknown) => Promise<CaptchaProof>;
-  /** Preuve pré-calculée ; absent en démo. */
-  prefetcher?: { take(): Prepared | undefined; stop(): void };
   now?: () => number;
   wakeLock?: { acquire(): void; release(): void };
   /** Arme (true) ou désarme (false) la garde `beforeunload`. */
@@ -238,25 +235,11 @@ export function createSender(deps: SendDeps) {
     deps.onBeforeUnload?.(true);
     startTimer();
 
-    // Ordre des essais (UI §9.4.2) : (1) preuve pré-calculée ou preuve de travail ; (2) preuve
-    // de travail sans pré-calcul. Aucun troisième essai : le repli reCAPTCHA, jamais construit,
+    // Deux essais de preuve de travail (UI §9.4.2). Aucun troisième essai : le repli reCAPTCHA, jamais construit,
     // est retiré.
     for (let attempt = 1; attempt <= 2; attempt++) {
       let solverFailed = false;
       const live = () => id === run && !signal.aborted;
-      let prepared: Prepared | undefined;
-      if (attempt === 1) {
-        const p = deps.prefetcher?.take();
-        if (p) {
-          prepared = {
-            cap: p.cap,
-            proof: p.proof.catch((e: unknown) => {
-              solverFailed = true;
-              throw e;
-            }),
-          };
-        }
-      }
       try {
         const r = await deps.createShare(o.origin, items, {
           base: o.base,
@@ -266,7 +249,6 @@ export function createSender(deps: SendDeps) {
           rights: o.rights,
           keepTtlH: o.keepTtlH,
           ...(o.title === undefined ? {} : { title: o.title }),
-          prepared,
           signal,
           solveCaptcha: async (challenge) => {
             if (live()) phase = "captcha";
@@ -482,7 +464,6 @@ export function createSender(deps: SendDeps) {
       if (!cancellable()) return;
       run++;
       ac?.abort();
-      deps.prefetcher?.stop();
       phase = "cancelled";
       steps = [];
       end();

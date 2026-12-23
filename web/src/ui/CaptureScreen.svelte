@@ -7,7 +7,6 @@
   // et dates effacés de l'en-tête (media/strip-capture.ts). Tout reste en mémoire ; les pistes sont
   // arrêtées à la sortie, au passage en arrière-plan et quand la page se ferme. Refus ou API
   // absente : message clair et repli sur l'appareil photo du système (<input capture>, parent).
-  // Le vocal a son propre écran (VoiceRecorder.svelte).
   import { t } from "../i18n/i18n.svelte";
   import { retrouverDuree } from "../viewers/duree";
   import {
@@ -107,6 +106,7 @@
     result = null;
     elapsed = 0;
     limitHit = false;
+    unclean = false;
   }
 
   $effect(() => {

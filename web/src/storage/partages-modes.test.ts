@@ -92,6 +92,39 @@ describe("listes selon le compte (D42-73)", () => {
     expect(entreesOnglet()).toEqual([]);
   });
 
+  it("connexion, base du compte refusée : l'envoi et son lien de gestion restent dans l'onglet ; repris au chargement suivant, effacés par la déconnexion", async () => {
+    await P.passerSansCompte();
+    await P.garderPartage(envoi());
+    const open = idb.open.bind(idb);
+    const refus = vi.spyOn(idb, "open").mockImplementation((nom: string, v?: number) => {
+      if (nom === PARTAGES_DB) throw new DOMException("plein", "QuotaExceededError");
+      return open(nom, v);
+    });
+    await P.passerAuCompte();
+    expect(entreesOnglet()).toHaveLength(1);
+    refus.mockRestore();
+    vi.resetModules();
+    const Q = await import("./partages.svelte");
+    await Q.passerAuCompte();
+    expect((await Q.tousLesPartages()).map((p) => p.gestion)).toEqual([GESTION]);
+    expect(entreesOnglet()).toEqual([]);
+  });
+
+  it("déconnexion : un envoi resté dans l'onglet part aussi", async () => {
+    await P.passerSansCompte();
+    await P.garderPartage(envoi());
+    const open = idb.open.bind(idb);
+    vi.spyOn(idb, "open").mockImplementation((nom: string, v?: number) => {
+      if (nom === PARTAGES_DB) throw new DOMException("plein", "QuotaExceededError");
+      return open(nom, v);
+    });
+    await P.passerAuCompte();
+    expect(entreesOnglet()).toHaveLength(1);
+    await P.quitterCompte();
+    expect(entreesOnglet()).toEqual([]);
+    expect(await P.tousLesPartages()).toEqual([]);
+  });
+
   it("gestionPour (point 20) : le créateur retrouve son lien de gestion par son invitation, même sans retour ; jamais sans compte ni pour un salon rejoint", async () => {
     await P.passerSansCompte();
     expect(await P.gestionPour(SALON_I)).toBeNull();

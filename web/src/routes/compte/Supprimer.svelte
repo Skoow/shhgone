@@ -33,8 +33,8 @@
   import Cadre from "./Cadre.svelte";
   import { annulee, erreur } from "./erreurs";
 
-  type Props = { etat: EtatServeur | null; onretour: () => void };
-  let { etat, onretour }: Props = $props();
+  type Props = { etat: EtatServeur | null; erreurEtat: string; onrecharger: () => Promise<void>; onretour: () => void };
+  let { etat, erreurEtat, onrecharger, onretour }: Props = $props();
   let global = $state("");
   /** Le pass n'a pas pu être révoqué : « Réessayer » reprend sans nouveau geste. */
   let reessayer = $state(false);
@@ -169,11 +169,14 @@
         </label>
       {/if}
       <p class="note fin">{t("account.delete.final")} {t("account.delete.gesture")}</p>
+      {#if !etat && erreurEtat}<p class="err" role="alert" data-delete-error>{erreurEtat}</p>{/if}
       {#if global}<p class="err" role="alert" data-delete-error>{global}</p>{/if}
       {#if enCours}<p class="note" aria-busy="true">{enCours}</p>{/if}
       <div class="actions">
         {#if reessayer}
           <Button variant="danger" disabled={progres !== null} onpress={suite} data-delete-retry>{t("account.delete.retry")}</Button>
+        {:else if !etat && erreurEtat}
+          <Button variant="secondary" onpress={onrecharger}>{t("common.retry")}</Button>
         {:else}
           <Button variant="danger" disabled={etat === null || progres !== null} onpress={supprimer} data-delete-confirm>{t("account.delete.confirm")}</Button>
         {/if}

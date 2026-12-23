@@ -415,9 +415,12 @@
     if (k >= 0 && !disabled) viewAt = k;
   }
 
+  /** Texte que le navigateur n'a pas pu copier. */
+  let copieKo = $state<number | null>(null);
   async function copy(i: number) {
     if (viewOnly || entries[i]!.kind !== "text") return;
-    if ((await copyText(entries[i]!.text ?? "")) === "copied") announce(t("content.copied"));
+    copieKo = (await copyText(entries[i]!.text ?? "")) === "copied" ? null : i;
+    if (copieKo === null) announce(t("content.copied"));
   }
 </script>
 
@@ -530,6 +533,7 @@
           />
         {/each}
       </ul>
+      {#if copieKo !== null && g.items.includes(copieKo)}<p class="err" role="alert">{t("shares.copy.manual")}</p>{/if}
     </section>
   {/each}
 

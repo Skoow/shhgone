@@ -164,3 +164,35 @@ test("lien de l'onglet : chiffré dans la mémoire de l'onglet, et toujours là 
     await ctx.close();
   }
 });
+
+test("déconnexion dans un autre onglet : la discussion ouverte s'arrête, rien ne reste sur l'appareil", async ({ page, shh, isMobile }) => {
+  await versNouveau(page, shh.origin, isMobile);
+  await creer(page);
+  await page.getByLabel("Message", { exact: true }).fill("reste entre nous");
+  await bouton(page, "Envoyer").click();
+  const message = page.getByText("reste entre nous", { exact: true });
+  await expect(message.first()).toBeVisible();
+  const autre = await page.context().newPage();
+  await autre.goto(shh.origin + "/account");
+  // Nouvel onglet : verrouillé (verrou d'ouverture), « Se déconnecter » y est proposé.
+  await autre.locator("[data-verrou-sortir]").click();
+  await autre.locator("[data-confirm-yes]").click();
+  await expect(page.getByText("Vous êtes déconnecté de votre compte.")).toBeVisible({ timeout: 30_000 });
+  await expect(titre(page, "Discussion fermée")).toBeVisible();
+  await expect(message).toHaveCount(0);
+  await page.screenshot({ path: `test-results/captures/salon-deconnecte-${isMobile ? "telephone" : "ordinateur"}.png` });
+  await page.close();
+  const restes = await autre.evaluate(async () => {
+    if (!(await indexedDB.databases()).some((d) => d.name === "shhdrop-salon")) return 0;
+    const db = await new Promise<IDBDatabase>((ok, ko) => {
+      const r = indexedDB.open("shhdrop-salon");
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => ko(r.error);
+    });
+    let n = 0;
+    for (const m of db.objectStoreNames) n += await new Promise<number>((ok) => (db.transaction(m).objectStore(m).count().onsuccess = (e) => ok((e.target as IDBRequest<number>).result)));
+    db.close();
+    return n;
+  });
+  expect(restes).toBe(0);
+});

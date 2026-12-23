@@ -31,6 +31,22 @@ describe("pickFile", () => {
   });
 });
 
+describe("pickFile : arrêt", () => {
+  it("fichier neuf (vide) retiré ; fichier existant à remplacer gardé", async () => {
+    for (const [size, retires] of [
+      [0, 1],
+      [12, 0],
+    ] as const) {
+      const { w, impl } = writable();
+      const remove = vi.fn(async () => undefined);
+      const s = await pickFile(async () => ({ createWritable: async () => impl, getFile: async () => ({ size }), remove }), "a.txt");
+      await s!.abort();
+      expect(w.aborted).toBe(1);
+      expect(remove).toHaveBeenCalledTimes(retires);
+    }
+  });
+});
+
 describe("inDirectory", () => {
   it("un seul dossier, aucun écrasement : un nom déjà présent reçoit « (2) », deux noms égaux aussi", async () => {
     const existing = new Set(["photo.jpg"]);
@@ -45,12 +61,30 @@ describe("inDirectory", () => {
         if (existing.has(n)) return { createWritable: async () => writable().impl };
         throw new DOMException("absent", "NotFoundError");
       },
+      removeEntry: async () => undefined,
     };
     const put = inDirectory(dir);
     await put("photo.jpg");
     await put("photo.jpg");
     await put("../note.txt");
     expect(created).toEqual(["photo (2).jpg", "photo (3).jpg", "note.txt"]);
+  });
+
+  it("téléchargement arrêté : le fichier vide créé est retiré, le nom resservi au nouvel essai", async () => {
+    const files = new Set<string>();
+    const dir: DirHandle = {
+      async getFileHandle(n, o) {
+        if (!o?.create && !files.has(n)) throw new DOMException("absent", "NotFoundError");
+        files.add(n);
+        return { createWritable: async () => writable().impl };
+      },
+      removeEntry: async (n) => void files.delete(n),
+    };
+    const put = inDirectory(dir);
+    await (await put("photo.jpg")).abort();
+    expect([...files]).toEqual([]);
+    await (await put("photo.jpg")).close();
+    expect([...files]).toEqual(["photo.jpg"]);
   });
 });
 

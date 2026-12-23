@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { loadSalonEngine, type Enveloppe, type Message, type SalonEngine } from "./engine";
-import { apresRetrait, sansMessage } from "./journal";
+import { apresRenouvellement, apresRetrait, sansMessage } from "./journal";
 import { ecrireEtat, indexEtat, lireEtat, type EntreeJournal, type EtatGarde } from "./preuve";
 
 let S: SalonEngine;
@@ -155,4 +155,9 @@ describe("apresRetrait", () => {
     expect(dansBruts(utf8("contrat-secret"))).toBe(false);
     expect(dansBruts(utf8("modifié secret"))).toBe(false);
   });
+});
+
+it("renouvellement : la dernière règle d'effacement reste, tout le reste d'avant part", () => {
+  const j = [entree(1, 1, env(1, { k: "regle", regle: 1 })), entree(2, 1, env(2, { k: "regle", regle: 3 })), entree(3, 1, env(3, { k: "texte", x: "a" })), entree(9, 1, env(4, { k: "texte", x: "b" }))];
+  expect(apresRenouvellement(j, 5, dec).map((e) => e.seq)).toEqual([2, 9]);
 });

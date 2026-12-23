@@ -1596,7 +1596,7 @@
 <Sheet bind:open={inviter} title={t("salon.inviter.titre")}><Invitez /></Sheet>
 <!-- Couper le son (CONV-8) : une feuille avec son titre, trois durées et « Annuler ». -->
 <ConfirmDialog bind:open={confirmerRetrait} title={t("salon.room.retract")} message={t("salon.room.retract.confirm")} yesLabel={t("salon.room.retract")} noLabel={t("common.cancel")} danger onyes={() => void (retrait && S.retirer(retrait))} />
-<ConfirmDialog bind:open={confirmerQuitter} title={t("salon.room.quit")} message={t("salon.room.quit.confirm")} yesLabel={t("salon.quitter.oui")} noLabel={t("common.cancel")} danger onyes={() => S.quitter()} />
+<ConfirmDialog bind:open={confirmerQuitter} title={t("salon.room.quit")} message={t("salon.room.quit.confirm")} yesLabel={t("salon.quitter.oui")} noLabel={t("common.cancel")} danger onyes={() => void (S.quitter() || montrer(t("salon.quitter.horsligne"), true))} />
 <Sheet bind:open={choixSilence} title={t("salon.son.silence")}>
   <div class="silence" data-choix-silence>
     <p class="note info-note">{t("salon.son.mentions")}</p>

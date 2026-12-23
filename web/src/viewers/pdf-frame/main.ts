@@ -7,7 +7,7 @@
 // → parent { type: "rendered", pages } | { type: "error" }. Seule la source window.parent est
 // écoutée (origine opaque : la cible « * » est imposée, la vérification porte sur la source).
 import * as worker from "pdfjs-dist/build/pdf.worker.mjs";
-import { getDocument, type PDFDocumentProxy } from "pdfjs-dist";
+import { getDocument, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import "./frame.css";
 
 (globalThis as unknown as { pdfjsWorker: unknown }).pdfjsWorker = worker;
@@ -80,7 +80,9 @@ async function open(m: Msg): Promise<void> {
 }
 
 let io: IntersectionObserver | null = null;
-const drawn = new Map<HTMLCanvasElement, number>();
+/** Pages dessinées ou en cours, chacune avec le jeton de son dernier dessin. */
+const drawn = new Map<HTMLCanvasElement, symbol>();
+const renders = new Map<HTMLCanvasElement, RenderTask>();
 
 function setZoom(z: number) {
   zoom = Math.max(0.5, Math.min(4, z));
@@ -92,7 +94,7 @@ function layout() {
   if (!doc) return;
   io?.disconnect();
   drawn.clear();
-  io = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && void draw(x.target as HTMLCanvasElement)), { rootMargin: "400px" });
+  io = new IntersectionObserver((es) => es.forEach((x) => (x.isIntersecting ? void draw(x.target as HTMLCanvasElement) : release(x.target as HTMLCanvasElement))), { rootMargin: "400px" });
   for (const c of document.querySelectorAll<HTMLCanvasElement>("canvas[data-page]")) {
     c.style.width = `${Math.round(widthCss() * zoom)}px`;
     io.observe(c);
@@ -101,19 +103,40 @@ function layout() {
 const widthCss = () => Math.max(200, document.documentElement.clientWidth - 24);
 
 async function draw(c: HTMLCanvasElement) {
-  if (!doc || drawn.get(c) === zoom) return;
-  drawn.set(c, zoom);
-  const page = await doc.getPage(Number(c.dataset.page));
-  const base = page.getViewport({ scale: 1 });
-  const cssW = widthCss() * zoom;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
-  c.width = Math.floor(vp.width);
-  c.height = Math.floor(vp.height);
-  c.style.width = `${Math.round(cssW)}px`;
-  c.style.height = `${Math.round(vp.height / dpr)}px`;
-  await page.render({ canvas: c, viewport: vp, annotationMode: 0 }).promise;
-  page.cleanup();
+  if (!doc || drawn.has(c)) return;
+  const turn = Symbol();
+  drawn.set(c, turn);
+  try {
+    const page = await doc.getPage(Number(c.dataset.page));
+    // pdf.js refuse deux rendus à la fois sur un canvas : le précédent (autre zoom) est arrêté.
+    const before = renders.get(c);
+    before?.cancel();
+    await before?.promise.catch(() => undefined);
+    if (drawn.get(c) !== turn) return;
+    const base = page.getViewport({ scale: 1 });
+    const cssW = widthCss() * zoom;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
+    c.width = Math.floor(vp.width);
+    c.height = Math.floor(vp.height);
+    c.style.width = `${Math.round(cssW)}px`;
+    c.style.height = `${Math.round(vp.height / dpr)}px`;
+    const task = page.render({ canvas: c, viewport: vp, annotationMode: 0 });
+    renders.set(c, task);
+    await task.promise;
+    page.cleanup();
+  } catch {
+    if (drawn.get(c) === turn) drawn.delete(c); // redessinée à son prochain passage à l'écran
+  }
+}
+
+/** Page sortie de l'écran : mémoire du canvas rendue ; sa hauteur affichée (posée par draw) reste. */
+function release(c: HTMLCanvasElement) {
+  if (c.style.height === "") return;
+  renders.get(c)?.cancel();
+  renders.delete(c);
+  drawn.delete(c);
+  c.width = c.height = 0;
 }
 
 addEventListener("resize", () => layout());

@@ -269,7 +269,7 @@
        un autre onglet ou appareil (SALON-ACCES-20) : « Ouverte ailleurs » et « Revenir ici » pour tout
        membre (le créateur : « Reprendre la main ici »). -->
   {@const ailleurs = vue.fin === "remplace"}
-  <Termine titre={terminee ? t("salon.termine.titre") : vue.fin === "exclu" ? t("salon.end.title.exclu") : ailleurs ? t("salon.end.ailleurs") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise && !ailleurs}>
+  <Termine titre={terminee ? t("salon.termine.titre") : vue.fin === "exclu" ? t("salon.end.title.exclu") : vue.fin === "deconnecte" ? t("salon.end.title.deconnecte") : ailleurs ? t("salon.end.ailleurs") : t("salon.end.title")} texte={fin()} finLe={terminee ? vue.finLe : null} creer={!vue.reprise && !ailleurs}>
     {#if vue.reprise}<div class="actions"><Button onpress={() => reprendreLaMain()}>{vue.createur ? t("salon.end.reprendre") : t("salon.end.revenir")}</Button></div>{/if}
     {#if vue.reprise && vue.detruireFin === "possible"}
       <div class="actions">

@@ -2,7 +2,7 @@
 // zTXt, iTXt, XMP compris), tIME, eXIf (réécrit avec la seule orientation si elle ≠ 1 et la vignette IFD1 intacte), tout
 // bloc auxiliaire inconnu. Bloc critique inconnu ou CRC faux : échec.
 import { Malformed, ascii, concat, slice, startsWith, u32be } from "./bytes";
-import { crc32 } from "./crc32";
+import { crc32 } from "../zip/crc32";
 import { keptTiff, orientationToKeep } from "./exif";
 
 const SIG = "\x89PNG\r\n\x1a\n";
@@ -14,7 +14,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   new DataView(head.buffer).setUint32(0, data.length);
   for (let i = 0; i < 4; i++) head[4 + i] = type.charCodeAt(i);
   const crc = new Uint8Array(4);
-  new DataView(crc.buffer).setUint32(0, crc32(head.subarray(4), data));
+  new DataView(crc.buffer).setUint32(0, crc32(data, crc32(head.subarray(4))));
   return concat([head, data, crc]);
 }
 

@@ -141,3 +141,21 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
 });
 
 void mkdirSync(CAPTURES, { recursive: true });
+
+test("page de gestion sans réseau : l'erreur, « Réessayer », puis l'état", async ({ page, shh }) => {
+  const sent = await sendShare(page, shh.origin + "/send", { text: "x", opens: 1 });
+  const coupe = (r: { abort: () => Promise<void> }) => r.abort();
+  await page.route("**/api/**", coupe);
+  await page.goto(shh.origin + "/verify");
+  await page.goto(sent.manage);
+  const carte = page.locator("[data-manage-card]");
+  await expect(carte.getByRole("alert")).toHaveText("Connexion impossible. Vérifiez votre réseau et réessayez.", { timeout: 30_000 }); // après les essais automatiques (≈ 16 s)
+  await expect(carte.locator("[data-share-tag]")).toHaveCount(0);
+  for (const [w, h] of [[402, 874], [1280, 900]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.screenshot({ path: `${CAPTURES}/gestion-sans-reseau-${w}.png` });
+  }
+  await page.unroute("**/api/**", coupe);
+  await carte.getByRole("button", { name: "Réessayer", exact: true }).click();
+  await expect(carte.locator("[data-opens]")).toHaveText("Ouvert 0 / 1");
+});

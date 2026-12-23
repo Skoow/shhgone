@@ -309,6 +309,23 @@ describe("conversation", () => {
     c.message(10, 1, 3, { ...env(5, { k: "texte", x: "c" }), regle: 3 });
     expect(c.regle).toBe(1);
   });
+  it("notre règle : appliquée tout de suite, puis à son rang ; celle d'un autre, plus tard, l'emporte", () => {
+    const c = conv(0);
+    c.regleLocale(7, 3);
+    c.message(8, 1, 3, env(1, { k: "regle", regle: 1 }));
+    expect(c.regle).toBe(3);
+    c.accepte(7, 9);
+    expect(c.regle).toBe(3);
+    c.message(10, 1, 3, env(2, { k: "regle", regle: 1 }));
+    expect(c.regle).toBe(1);
+  });
+  it("notre règle refusée : la précédente revient", () => {
+    const c = conv(0);
+    c.regleLocale(7, 3);
+    c.message(8, 1, 3, env(1, { k: "regle", regle: 1 }));
+    c.echec(7, "plein");
+    expect(c.regle).toBe(1);
+  });
   it("code du salon vérifié : oublié au renouvellement", () => {
     const c = conv(0);
     c.verifie = "11111 22222 33333 44444 55555";

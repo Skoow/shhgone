@@ -38,6 +38,7 @@
   let bandeau = $state("");
   let envoi = $state(false);
   let pret = $state(false);
+  let echec = $state(false);
   let ajoutee = $state(false);
   /** Téléphone ajouté (ordinateur) sans sortie PRF : la clé lui sera demandée une fois (§19). */
   let sansPrf = $state(false);
@@ -90,7 +91,18 @@
     announce(t("account.connected"));
     if (!dispo) return void (vue = "fini");
     vue = "passkey";
-    pret = (await preparerAjout().catch(() => "echec")) === "pret";
+    await preparer();
+  }
+
+  async function preparer() {
+    pret = echec = false;
+    try {
+      pret = (await preparerAjout()) === "pret";
+      if (!pret) bandeau ||= t("account.reauth.needed");
+    } catch (e) {
+      bandeau ||= erreur(e, "parametres").texte;
+    }
+    echec = !pret;
   }
 
   // Le geste : aucune requête avant navigator.credentials.create.
@@ -105,7 +117,7 @@
       announce(mobile ? t("account.passkeys.added") : t("account.phone.added"));
     } catch (e) {
       if (!annulee(e)) bandeau = erreur(e, "parametres").texte;
-      pret = (await preparerAjout().catch(() => "echec")) === "pret";
+      await preparer();
     }
   }
   async function second() {
@@ -140,7 +152,11 @@
     <p class="note info-note">{t("account.recover.passkey.body")}</p>
     {#if !mobile}<IndiceQr />{/if}
     <div class="actions">
-      <Button busy={!pret} disabled={!pret} onpress={creer}>{t("account.passkeys.create")}</Button>
+      {#if echec}
+        <Button onpress={() => ((bandeau = ""), preparer())}>{t("common.retry")}</Button>
+      {:else}
+        <Button busy={!pret} disabled={!pret} onpress={creer}>{t("account.passkeys.create")}</Button>
+      {/if}
       <Button variant="ghost" onpress={() => void (vue = "fini")}>{t("account.later")}</Button>
     </div>
   {:else if vue === "second"}

@@ -23,11 +23,10 @@ describe("ready-copies : logique", () => {
     expect(noteCopy(NOTHING_COPIED, "link")).toEqual({ link: true, password: false, manage: false });
     expect(noteCopy(NOTHING_COPIED, "password")).toEqual({ link: false, password: true, manage: false });
   });
-  it("les deux (l'un puis l'autre, ou ensemble), gestion gardée : plus rien ; une copie ne s'oublie pas", () => {
+  it("les deux, gestion gardée : plus rien ; une copie ne s'oublie pas", () => {
     const kept = noteCopy(NOTHING_COPIED, "manage");
-    const one = noteCopy(noteCopy(kept, "password"), "link");
-    const both = noteCopy(kept, "both");
-    for (const c of [one, both, noteCopy(both, "link"), noteCopy(both, "password")]) {
+    const both = noteCopy(noteCopy(kept, "password"), "link");
+    for (const c of [both, noteCopy(both, "link"), noteCopy(both, "password")]) {
       expect(c).toEqual({ link: true, password: true, manage: true });
       expect(warnOnUnload(c, false)).toBe(false);
       expect(confirmLeave(c)).toBe(false);
@@ -36,7 +35,7 @@ describe("ready-copies : logique", () => {
   // D42-30 : la gestion gardée dans « Partages » compte ; sans elle (stockage refusé), le
   // lien de gestion est à copier comme le lien et le mot de passe.
   it("lien et mot de passe copiés, gestion ni gardée ni copiée : toujours avertissement et confirmation", () => {
-    const c = noteCopy(NOTHING_COPIED, "both");
+    const c = noteCopy(noteCopy(NOTHING_COPIED, "link"), "password");
     expect(c).toEqual({ link: true, password: true, manage: false });
     expect(secured(c)).toBe(false);
     expect(warnOnUnload(c, false)).toBe(true);

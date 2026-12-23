@@ -19,7 +19,7 @@ import { loadSalonEngine, type ClesSalon, type ProfilSigne, type Regle, type Sal
 import * as api from "./api";
 import { SvelteSet } from "svelte/reactivity";
 import { ClientSalon, type EnveloppeRecue, type EvClient, type Fin } from "./client";
-import { Conversation, oublierDecoupes, type Bulle, type PieceInfo } from "./conversation";
+import { Conversation, PLAFOND_LECTURE_MS, oublierDecoupes, type Bulle, type PieceInfo } from "./conversation";
 import { Appel } from "./appel";
 import { droitAppel, offresAppel, relaisGratuit } from "./appel-offre";
 import { signalAppel, sonnerieAppel } from "./sons";
@@ -43,7 +43,7 @@ import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
 import { surHistoriqueEfface } from "./historique";
-import { apresRetrait, sansMessage } from "./journal";
+import { apresRenouvellement, apresRetrait, envoyesAvant, sansMessage } from "./journal";
 import { cadenceEtat, type CadenceEtat } from "./cadence-etat";
 import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
@@ -334,7 +334,9 @@ export function oublier(): void {
   s.sGestion?.fill(0);
   s.graine?.fill(0);
   s.mdp = undefined;
+  s.kMaitre?.fill(0);
   s = undefined;
+  masques.clear();
   oublierPieces();
   oublierDecoupes();
   Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, attenteRaison: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, offreSalon: "free", gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, retourFerme: false, places: 0 });
@@ -1178,15 +1180,13 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "expires":
       conv.expires(ev.n);
       break;
-    case "efface": {
-      // Message effacé : sa pièce quitte aussi la mémoire de la page (URL révoquée, v3 §5).
-      const b = conv.elements.find((e) => e.k === "bulle" && e.seq === ev.cible);
-      if (b?.k === "bulle") liberer(b.cle);
-      conv.efface(ev.cible);
-      // Le message et ses annexes (réactions, modifications, retraits) quittent l'appareil.
-      garde(x).journal = sansMessage(garde(x).journal, ev.cible, (o) => x.eng.decoder(o));
+    case "efface":
+      effacerMessage(x, conv, ev.cible);
       break;
-    }
+    case "rattrape":
+      // Absence de plus de 24 h : un retrait fait entre-temps n'arrive plus (sa trame est effacée).
+      for (const seq of envoyesAvant(garde(x).journal, Date.now() - PLAFOND_LECTURE_MS, (o) => x.eng.decoder(o))) effacerMessage(x, conv, seq);
+      break;
     case "chiffre":
       conv.chiffre(ev.local, ev.id);
       break;
@@ -1195,7 +1195,11 @@ function surEvenement(x: Session, ev: EvClient): void {
       // Notre message, tel qu'il est parti : relu de l'état gardé au retour (MLS ne nous le
       // redéchiffre pas). Gardé tout de suite, sans la fenêtre d'une seconde : envoyer puis revenir
       // en arrière aussitôt (autre page du site) perdait le message au retour (défaut du 10 décembre).
-      if (ev.enveloppe) {
+      const m = ev.enveloppe?.message;
+      if (m && (m.k === "reaction" || m.k === "modif") && conv.estRetire(hexDe(m.cible))) {
+        // Partie avant le retrait, acceptée après : jamais gardée, et son texte quitte le serveur.
+        if (m.k === "modif") c.retirerTrames([ev.seq]);
+      } else if (ev.enveloppe) {
         noterMessage(x, ev.seq, c.siege, 0, ev.enveloppe);
         garderEtat(x);
       }
@@ -1241,7 +1245,7 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "renouvellement":
       for (const cle of conv.renouveler(ev.depart)) liberer(cle);
       fichiersOuverts.clear();
-      garde(x).journal = garde(x).journal.filter((j) => j.seq > ev.depart);
+      garde(x).journal = apresRenouvellement(garde(x).journal, ev.depart, (o) => x.eng.decoder(o));
       // Groupe v4 : gardé au renouvellement (D42-113), les profils signés restent valables.
       if (!c.v4) garde(x).carnet.clear();
       break;
@@ -1289,7 +1293,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       }
       // « Mes salons » (D42-69) : détruit ou échu → « Terminé », retour oublié ; exclu ou parti →
       // l'entrée d'un salon rejoint part (un salon créé reste, sans retour).
-      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee") {
+      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee" && ev.raison !== "deconnecte") {
         const ref = x.sGestion && vue.createur ? { gestion: lienSalon(location.origin, "s", x.sGestion, import.meta.env.BASE_URL), invitation: lienEntree(x) } : { invitation: lienEntree(x) };
         void finirSalon(ref, ev.raison === "expire" ? "expire" : ev.raison === "detruit" || ev.raison === "introuvable" || ev.raison === "modere" ? "detruit" : "parti");
       }
@@ -1309,7 +1313,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       x.sGestion?.fill(0);
       x.graine?.fill(0);
       x.mdp = undefined;
-      if (ev.raison === "exclu") {
+      if (ev.raison === "exclu" || ev.raison === "deconnecte") {
         x.conv = new Conversation(0, () => "");
       }
       break;
@@ -1399,6 +1403,14 @@ function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
   conv.departsApresRechargement();
 }
 
+/** Message effacé : sa pièce quitte la mémoire de la page (v3 §5), et ses annexes l'appareil. */
+function effacerMessage(x: Session, conv: Conversation, seq: number): void {
+  const b = conv.elements.find((e) => e.k === "bulle" && e.seq === seq);
+  if (b?.k === "bulle") liberer(b.cle);
+  conv.efface(seq);
+  garde(x).journal = sansMessage(garde(x).journal, seq, (o) => x.eng.decoder(o));
+}
+
 /** Instant de lecture de chaque message du fil (par rang), gardé avec le journal. */
 function vusParSeq(x: Session): Map<number, number> {
   const m = new Map<number, number>();
@@ -1472,8 +1484,12 @@ function ecrireEtatGarde(x: Session): boolean {
     })
     .catch(() => undefined)
     .finally(() => e.etat.fill(0));
+  derniereEcriture = g.ecriture;
   return true;
 }
+
+/** Dernière écriture d'un état, même d'un salon déjà quitté dans cette page. */
+let derniereEcriture: Promise<void> = Promise.resolve();
 
 function arreterEtat(x: Session): void {
   const g = garde(x);
@@ -1491,6 +1507,7 @@ function effacerEtatGarde(x: Session): void {
   g.ecriture = g.ecriture.then(async () => {
     if (g.index) await preuve.effacerEtat(g.index);
   }).catch(() => undefined);
+  derniereEcriture = g.ecriture;
 }
 
 const memes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -1508,6 +1525,12 @@ surHistoriqueEfface(() => {
   if (!x?.garde || x.garde.efface) return;
   x.garde.journal = [];
   planifierEtat(x);
+});
+// Déconnexion du compte, ici ou dans un autre onglet : le salon ouvert s'arrête et plus rien n'est
+// réécrit sur l'appareil ; la place reste prise.
+preuve.avantEffacerTout(async () => {
+  s?.client?.arreter("deconnecte");
+  await derniereEcriture;
 });
 if (typeof document !== "undefined")
   document.addEventListener("visibilitychange", () => {
@@ -1765,8 +1788,7 @@ export function regleCourante(): Regle {
 export function changerRegle(r: Regle): void {
   const x = s;
   if (!x?.client || !x.conv || r < 1) return;
-  x.client.envoyer({ k: "regle", regle: r }, 0);
-  x.conv.regleLocale(r);
+  x.client.envoyer({ k: "regle", regle: r }, 0, undefined, (local) => x.conv!.regleLocale(local, r));
 }
 
 /** État d'effacement d'un message à l'écran (moteur : `etatEffacement`), compte à rebours local seulement. */
@@ -2549,16 +2571,14 @@ export function activite(a: "vocal" | "fichier"): void {
  * fin dit « Vous avez quitté le salon. » (« Précédent » sur cette page, décision du propriétaire
  * du 6 décembre, campagne d'essais, réponses finales, n° 1).
  */
-export function quitter(): void {
-  if (s?.client) {
-    s.client.quitter();
-    return;
-  }
-  if (!s || vue.etape !== "explication") return;
+export function quitter(): boolean {
+  if (s?.client) return s.client.quitter();
+  if (!s || vue.etape !== "explication") return true;
   oublier();
   vue.fin = "quitte";
   vue.finLe = Date.now();
   vue.etape = "fin";
+  return true;
 }
 
 /** Reconnexion tout de suite (onglet revenu, réseau revenu). */

@@ -26,6 +26,8 @@
   let { texte, onnotee, avertissement, sauvee = $bindable(false), pseudo }: Props = $props();
 
   let rappel = $state(false);
+  /** Copie refusée par le navigateur : la clé est à recopier à la main. */
+  let manuel = $state(false);
   /** « Copié » montré 2 s sur le bouton après une copie réussie. */
   let copiee = $state(false);
   let minuteur: ReturnType<typeof setTimeout> | undefined;
@@ -46,12 +48,13 @@
     const ok = (await copyText(texte)) === "copied";
     announce(ok ? t("account.key.copied") : t("account.key.manual"));
     clearTimeout(minuteur);
+    manuel = !ok;
     copiee = ok;
     if (ok) minuteur = setTimeout(() => (copiee = false), 2000);
   }
   function telecharger() {
     sauvee = true;
-    rappel = false;
+    rappel = manuel = false;
     const jour = jourLocal(new Date());
     const lignes = [...(pseudo ? [t("account.key.file.compte", { pseudo })] : []), t("account.key.file.jour", { jour })];
     const url = URL.createObjectURL(new Blob([fichierTexte(texte, t("account.key.file"), lignes)], { type: "text/plain;charset=utf-8" }));
@@ -81,7 +84,7 @@
 <!-- Une seule ligne sous les deux boutons, place gardée : ce que « Je l'ai notée » attend, puis le
      rappel s'il est pressé trop tôt (visible avec « Copier », qui prend le focus) ; masquée (non
      annoncée) une fois la clé sauvée. -->
-<p class={["note", { rappel, cache: sauvee }]} data-attente aria-hidden={sauvee ? "true" : undefined}>{rappel ? t("account.key.first") : t("account.key.waiting")}</p>
+<p class={["note", { rappel: rappel || manuel, cache: sauvee && !manuel }]} data-attente aria-hidden={sauvee && !manuel ? "true" : undefined}>{manuel ? t("account.key.manual") : rappel ? t("account.key.first") : t("account.key.waiting")}</p>
 <p class="info-note">{t("account.key.store")}{#if avertissement}{" "}<span data-pas-encore>{avertissement}</span>{/if}</p>
 <div class="actions">
   <Button softDisabled={!sauvee} onpress={notee}>{t("account.key.noted")}</Button>

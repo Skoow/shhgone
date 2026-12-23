@@ -736,6 +736,91 @@ describe("Finalisation", { timeout: 60_000 }, () => {
     expect(Buffer.from(await o.item(0)).equals(Buffer.from(await data.arrayBuffer()))).toBe(true);
   });
 
+  it("fichier relancé puis retiré pendant l'effacement : jamais renvoyé ; gardé : envoyé une seule fois", async () => {
+    for (const garde of [false, true]) {
+      const { net } = setup();
+      let refuse = true;
+      let effacement = false;
+      let puts = 0;
+      let ouvrir!: () => void;
+      const porte = new Promise<void>((r) => (ouvrir = r));
+      const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+        const path = new URL(new Request(u, i).url).pathname;
+        if (i?.method === "PUT") {
+          puts++;
+          if (refuse && path.endsWith("/segments/1")) return new Response('{"error":"bad_request"}', { status: 400 });
+        }
+        if (path.endsWith("/erase")) {
+          effacement = true;
+          await porte;
+        }
+        return net.fetch(u, i);
+      }) as typeof globalThis.fetch;
+      const d = createDraft(ORIGIN, { fetch, retryDelayMs: 1, solveCaptcha, auto: true });
+      const a = { id: "a", data: file(12 * 1048576, 3) };
+      const b = { id: "b", data: file(1000, 5) };
+      d.sync([a]);
+      await until(() => d.status("a")?.phase === "erreur");
+      refuse = false;
+      d.retry("a");
+      await until(() => effacement);
+      const avant = puts;
+      d.sync(garde ? [a, b] : [b]);
+      ouvrir();
+      await until(() => d.removing === 0 && d.status("b")?.phase === "pret" && (!garde || d.status("a")?.phase === "pret"));
+      await new Promise((r) => setTimeout(r, 200));
+      expect(d.status("a")?.phase).toBe(garde ? "pret" : undefined);
+      expect(puts - avant).toBeLessThanOrEqual(garde ? 5 : 1); // a : 4 plages au plus ; b : 1
+      await d.abandon();
+    }
+  });
+
+  it("clic annulé pendant la création : le brouillon créé ensuite est détruit par l'abandon, ou sert au clic suivant", async () => {
+    for (const abandon of [true, false]) {
+      const { fake, seen, net } = setup();
+      const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+        const r = await net.fetch(u, i);
+        if (new URL(new Request(u, i).url).pathname === "/api/shares") await new Promise((ok) => setTimeout(ok, 200));
+        return r;
+      }) as typeof globalThis.fetch;
+      const d = createDraft(ORIGIN, { fetch, retryDelayMs: 1, solveCaptcha });
+      const note = [{ id: "t", item: { kind: "text", name: "n", mime: "text/plain", data: utf8("bonjour") } as Item }];
+      const ac = new AbortController();
+      const f = { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha } as const;
+      const p = d.finalize(note, { ...f, signal: ac.signal });
+      const annule = expect(p).rejects.toThrow();
+      await until(() => seen.some((r) => r.path === "/api/shares"));
+      ac.abort();
+      await annule;
+      if (abandon) {
+        await d.abandon();
+        await until(() => fake.inspect().every((x) => (x.state as string) !== "uploading"));
+      } else {
+        const o = await openShare((await d.finalize(note, f)).link, PW, ORIGIN, undefined, net);
+        expect(o.manifest.items[0]!.text).toBe("bonjour");
+        expect(seen.filter((r) => r.path === "/api/shares")).toHaveLength(1);
+      }
+    }
+  });
+
+  it("paiement : jetons rendus sur un refus du serveur, jamais sur un 502 du mandataire (peut-être dépensés)", async () => {
+    for (const [reponse, rendus] of [
+      [() => new Response('{"error":"busy","retry_after_s":5}', { status: 503 }), 1],
+      [() => new Response(null, { status: 502 }), 0],
+    ] as const) {
+      const { net } = setup();
+      const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => (new URL(new Request(u, i).url).pathname === "/api/shares/pay" ? reponse() : net.fetch(u, i))) as typeof globalThis.fetch;
+      let n = 0;
+      const J = "J".repeat(472);
+      const jetons = async (k: number) => ({ jetons: Array.from({ length: k }, () => J), rendre: async () => void n++ });
+      const d = createDraft(ORIGIN, { fetch, retryDelayMs: 1, solveCaptcha, auto: true, palier: 1, jeton: async () => J, jetons });
+      d.sync([{ id: "a", data: file(16 * 1048576, 3) }]);
+      await until(() => d.status("a")?.phase === "erreur");
+      expect(n).toBe(rendus);
+      await d.abandon();
+    }
+  });
+
   it("M1 : un élément qui échoue encore : son erreur, marquée avec le rang de sa ligne (failedElement)", async () => {
     const { net } = setup();
     const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {

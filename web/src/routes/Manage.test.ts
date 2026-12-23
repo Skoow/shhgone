@@ -57,6 +57,26 @@ const confirmer = async () => {
 const fin = () => document.querySelector("[data-share-end]")!.textContent!.replace(/[ \n\t]+/g, " ").trim();
 
 describe("Manage", () => {
+  it("première lecture en échec : ni « En cours » ni « Lecture de l'état… » ; « Réessayer », et relecture seule après la pause", async () => {
+    vi.useFakeTimers();
+    status.mockRejectedValue(new Error("reseau"));
+    show();
+    await settle();
+    expect(document.querySelector("[role=alert]")).not.toBeNull();
+    expect(document.querySelector("[data-share-tag]")).toBeNull();
+    expect(document.body.textContent).not.toContain("Lecture de l'état");
+    button("Réessayer").click();
+    await settle();
+    expect(status).toHaveBeenCalledTimes(2);
+    status.mockResolvedValue(S);
+    await vi.advanceTimersByTimeAsync(5000);
+    await settle();
+    expect(document.querySelector("[data-opens]")!.textContent).toBe("Ouvert 1 / 3");
+    expect(document.querySelector("[role=alert]")).toBeNull();
+    expect(button("Réessayer")).toBeUndefined();
+    expect(watch).toHaveBeenCalledTimes(1);
+  });
+
   it("carte comme dans Partages : En cours, fin sur une ligne (parenthèses en italique), ouvertures ; aucun nom de fichier", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 3, 9, 41, 0));

@@ -15,13 +15,18 @@
   $effect(() => {
     let minuterie: ReturnType<typeof setTimeout> | undefined;
     let fini = false;
+    let enCours = false;
     const tour = async () => {
+      if (enCours) return;
+      enCours = true;
       clearTimeout(minuterie);
       joint = await rafraichir();
-      if (!fini) minuterie = setTimeout(tour, PERIODE_MS);
+      enCours = false;
+      if (!fini && document.visibilityState === "visible") minuterie = setTimeout(tour, PERIODE_MS);
     };
     const visible = () => {
       if (document.visibilityState === "visible") void tour();
+      else clearTimeout(minuterie);
     };
     void tour();
     document.addEventListener("visibilitychange", visible);

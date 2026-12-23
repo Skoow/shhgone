@@ -417,12 +417,33 @@ export async function effacerEtat(index: Uint8Array): Promise<void> {
   await tx("readwrite", (s) => s.delete(b64(index)), MAGASIN_ETATS);
 }
 
+/** Un salon ouvert dans un autre onglet s'arrête aussi, sinon il réécrirait ses messages. */
+const CANAL_FERMER = "shhdrop-salon-fermer";
+function canalFermer(): BroadcastChannel | null {
+  try {
+    return typeof BroadcastChannel === "function" ? new BroadcastChannel(CANAL_FERMER) : null;
+  } catch {
+    return null;
+  }
+}
+let avantEffacement: () => Promise<void> = () => Promise.resolve();
+/** `f` arrête le salon ouvert ici et rend la fin de ses écritures ; appelée avant `effacerTout`, dans tous les onglets. */
+export function avantEffacerTout(f: () => Promise<void>): void {
+  avantEffacement = f;
+  const c = canalFermer();
+  if (c) c.onmessage = () => void f();
+}
+
 /** « Se déconnecter », session refusée, suppression du compte (storage/appareil.ts) : supprime
  *  toute la base, toutes les preuves et le réglage « silencieux » qu'elles portent. Une base tenue
  *  par un autre onglet (onblocked) est supprimée dès qu'il la relâche ; aucune erreur ne remonte. */
-export function effacerTout(): Promise<void> {
+export async function effacerTout(): Promise<void> {
+  await avantEffacement();
+  const c = canalFermer();
+  c?.postMessage("fermer");
+  c?.close();
   const f = idb();
-  if (!f) return Promise.resolve();
+  if (!f) return;
   return new Promise((ok) => {
     try {
       const r = f.deleteDatabase(BASE);

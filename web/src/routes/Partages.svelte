@@ -276,7 +276,6 @@
     copie = { id: p.id, texte: r === "copied" ? t("rooms.password.copied") : t("shares.copy.manual") };
     announce(copie.texte);
   }
-  const nouveau = $derived(salon ? "/room/new" : "/send");
   /** Lien (envoi ou reçu) sans mot de passe : lien « #l… » (D42-28) ; sinon le mot de passe sera redemandé. */
   const recuSansMdp = (p: Partage) => fragmentRecu(p.lien ?? "").startsWith("#l");
 
@@ -303,9 +302,9 @@
     {#snippet actions()}
       {#if salon}
       <div class="haut">
-        <Button variant="primary" onpress={() => navigate(nouveau)}>
+        <Button variant="primary" onpress={() => navigate("/room/new")}>
           {#snippet icon()}<Plus size={20} strokeWidth={2} />{/snippet}
-          {t(salon ? "rooms.new" : "shares.new")}
+          {t("rooms.new")}
         </Button>
       </div>
       {/if}
@@ -511,7 +510,7 @@
           <!-- Partages (envois et reçus) : plus de « Retirer de la liste » (12 décembre) ; la fin les
                range seule dans « Terminés », « Effacer l'historique » les retire. -->
         {:else if actif}
-          <InlineConfirm label={t(recu ? "shares.recu.remove" : "shares.remove")} message={t(recu ? "shares.recu.remove.confirm" : p.sorte === "rejoint" ? "rooms.remove.confirm.joined" : "shares.remove.confirm")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense describedby={tid} onconfirm={() => retirer(p)}>
+          <InlineConfirm label={t("shares.remove")} message={t("rooms.remove.confirm.joined")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense describedby={tid} onconfirm={() => retirer(p)}>
             {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
           </InlineConfirm>
         {:else}

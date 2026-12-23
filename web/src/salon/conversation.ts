@@ -370,6 +370,13 @@ export class Conversation {
     this.#change();
   }
   accepte(local: number, seq: number): void {
+    if (this.#regleEnVol?.local === local) {
+      if (seq > this.#regleSeq) {
+        this.#regleSeq = seq;
+        this.#regleRecue = this.#regleEnVol.regle;
+      }
+      this.#regleEnVol = null;
+    }
     const b = this.#parLocal.get(local);
     if (!b) return;
     b.seq = seq;
@@ -381,6 +388,10 @@ export class Conversation {
     this.#change();
   }
   echec(local: number, code: string): void {
+    if (this.#regleEnVol?.local === local) {
+      this.#regleEnVol = null;
+      this.#change();
+    }
     const b = this.#parLocal.get(local);
     if (!b) return;
     b.etat = "echec";
@@ -426,7 +437,7 @@ export class Conversation {
       const t = this.maintenant();
       env = { ...env, heureMs: Math.min(Math.max(env.heureMs, t - HEURE_AVANT_MS), t + HEURE_APRES_MS) };
     }
-    if (this.#regleSeq === 0 && env.regle >= 1 && (m.k === "texte" || m.k === "reponse")) this.regle = env.regle;
+    if (this.#regleSeq === 0 && env.regle >= 1 && (m.k === "texte" || m.k === "reponse")) this.#regleRecue = env.regle;
     switch (m.k) {
       case "texte":
       case "reponse": {
@@ -562,7 +573,7 @@ export class Conversation {
         // messages envoyés ensuite (chacun garde la sienne). La plus récente en ordre seq gagne.
         if (seq > this.#regleSeq && m.regle >= 1) {
           this.#regleSeq = seq;
-          this.regle = m.regle;
+          this.#regleRecue = m.regle;
           this.#sys({ k: "sys", quoi: "regle", siege, regle: m.regle });
           this.#change();
         }
@@ -576,13 +587,17 @@ export class Conversation {
    * Règle d'effacement des prochains messages : celle du dernier message
    * `regle` lu, sinon celle du dernier message reçu, sinon 5 min (défaut de l'écran).
    */
-  regle: Regle = 2;
+  get regle(): Regle {
+    return this.#regleEnVol?.regle ?? this.#regleRecue;
+  }
+  #regleRecue: Regle = 2;
   #regleSeq = 0;
+  /** Notre changement pas encore accepté : il l'emporte chez nous jusqu'à son rang. */
+  #regleEnVol: { local: number; regle: Regle } | null = null;
 
   /** Notre changement de règle, appliqué tout de suite chez nous (l'écho n'est pas relu). */
-  regleLocale(r: Regle): void {
-    this.regle = r;
-    this.#regleSeq = Number.MAX_SAFE_INTEGER - 1;
+  regleLocale(local: number, r: Regle): void {
+    this.#regleEnVol = { local, regle: r };
     this.#sys({ k: "sys", quoi: "regle", siege: this.moi, regle: r });
     this.#change();
   }

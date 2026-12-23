@@ -7,7 +7,7 @@
 // est remplacé par un double.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
-import { appareil, noterCle, bouton, demonter, monter, presser, saisir, section } from "./pages.test-helper";
+import { appareil, attendre, noterCle, bouton, demonter, monter, presser, saisir, section } from "./pages.test-helper";
 
 const texte = () => document.body.textContent!.replace(/\s+/g, " ");
 const CLE = "AB12-CD34-EF56-GH78-JK90-MN12-PQ3";
@@ -118,6 +118,37 @@ describe("demande d'un nouvel appareil", () => {
     expect(C.repondreDemande.mock.calls).toEqual([[false]]);
     expect(texte()).toContain("Appareil refusé.");
   });
+
+  it("nouvelle demande après une réponse : elle s'affiche, avec sa passkey préparée", async () => {
+    account.demande = { sorte: "cle", fin: 1_800_000_000 };
+    C.repondreDemande.mockImplementation(async () => void (account.demande = null));
+    await monter(Compte);
+    await presser("Refuser");
+    expect(texte()).toContain("Appareil refusé.");
+    C.preparerReauth.mockClear();
+    account.demande = { sorte: "passkey", fin: 1_800_400_000 };
+    await attendre();
+    expect(texte()).not.toContain("Appareil refusé.");
+    expect(bouton("Accepter")).toBeTruthy();
+    expect(C.preparerReauth).toHaveBeenCalledTimes(1);
+  });
+
+  it("demande laissée affichée : la cérémonie est rechargée avant son échéance, puis plus après la réponse", async () => {
+    account.demande = { sorte: "cle", fin: 1_800_000_000 };
+    C.repondreDemande.mockImplementation(async () => void (account.demande = null));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      await monter(Compte);
+      expect(C.preparerReauth).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(240_000);
+      expect(C.preparerReauth).toHaveBeenCalledTimes(2);
+      await presser("Refuser");
+      vi.advanceTimersByTime(480_000);
+      expect(C.preparerReauth).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("paramètres", () => {
@@ -193,6 +224,18 @@ describe("paramètres", () => {
     expect(texte()).toContain("Passkey retirée. Supprimez-la aussi de votre gestionnaire.");
   });
 
+  it("retirer, session pas récente : la confirmation demandée n'est dite qu'une fois", async () => {
+    C.retirerPasskey.mockRejectedValueOnce(new CompteError(403, "recent"));
+    await monter(Compte);
+    await section("sec-passkeys");
+    document.querySelectorAll<HTMLButtonElement>("[data-passkeys] li:nth-child(2) .acts button")[1]!.click();
+    await attendre();
+    [...document.querySelectorAll<HTMLButtonElement>("[data-passkeys] button")].filter((b) => b.textContent!.trim() === "Retirer").at(-1)!.click();
+    await attendre();
+    expect(bouton("Confirmer avec une passkey")).toBeTruthy();
+    expect(document.querySelector("#sec-passkeys")!.closest("section")!.textContent!.split("Pour continuer, confirmez avec une passkey.")).toHaveLength(2);
+  });
+
   it("clé de récupération : nouvelle clé montrée, un groupe retapé, enregistrée ; bandeau après usage de la clé", async () => {
     account.recupere = true;
     await monter(Compte);
@@ -242,6 +285,44 @@ describe("paramètres", () => {
     }
   });
 
+  it("téléphone, « ‹ Compte » confirmé pendant une nouvelle clé : la clé est abandonnée, plus aucune confirmation", async () => {
+    const demander = vi.fn(() => true);
+    const media = globalThis.matchMedia;
+    vi.stubGlobal("confirm", demander);
+    (globalThis as { matchMedia?: unknown }).matchMedia = (q: string) => ({ ...media(q), matches: q.includes("max-width: 767px") || q === "(pointer: coarse)" });
+    try {
+      await monter(Compte);
+      await section("sec-recovery");
+      await presser("Créer une nouvelle clé");
+      expect(document.querySelector("[data-cle]")).not.toBeNull();
+      document.querySelector<HTMLButtonElement>("[data-compte-retour]")!.click();
+      await attendre();
+      expect(demander).toHaveBeenCalledOnce();
+      expect(document.querySelector("[data-cle]")).toBeNull();
+      await section("sec-data");
+      expect(demander).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("copie de la clé impossible : l'écran le dit, « Je l'ai notée » reste possible", async () => {
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: undefined } }));
+    try {
+      await monter(Compte);
+      await section("sec-recovery");
+      await presser("Créer une nouvelle clé");
+      await presser("Copier");
+      const ligne = document.querySelector("[data-attente]")!;
+      expect(ligne.textContent).toContain("recopiez la clé à la main");
+      expect(ligne.getAttribute("aria-hidden")).toBeNull();
+      expect(ligne.classList.contains("cache")).toBe(false);
+      expect(bouton("Je l'ai notée").getAttribute("aria-disabled")).not.toBe("true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("appareil : « Déconnecter » sans passkey (4 décembre) ; la ligne part, aucune autre case", async () => {
     C.appareils.mockResolvedValueOnce([
       { sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true },
@@ -282,6 +363,18 @@ describe("paramètres", () => {
 });
 
 describe("suppression du compte", () => {
+  it("état du compte pas lu : l'erreur est dite, « Réessayer » le recharge et rend la confirmation possible", async () => {
+    C.etatCompte.mockRejectedValueOnce(new CompteError(0, "reseau"));
+    await monter(Compte);
+    await section("sec-data");
+    await presser("Supprimer le compte");
+    expect(document.querySelector<HTMLButtonElement>("[data-delete-confirm]")).toBeNull();
+    expect(document.querySelector("[data-delete-error]")).not.toBeNull();
+    await presser("Réessayer");
+    expect(document.querySelector("[data-delete-error]")).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>("[data-delete-confirm]")!.disabled).toBe(false);
+  });
+
   async function* fin() {
     yield { etape: "compte" as const };
     yield { etape: "fini" as const, salonsFermes: 1 };

@@ -8,6 +8,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
 import CaptureScreen from "./CaptureScreen.svelte";
 
+const M = vi.hoisted(() => ({ reel: true }));
+vi.mock("../media/capture", async (orig) => {
+  const vrai = await orig<typeof import("../media/capture")>();
+  return {
+    ...vrai,
+    openStream: (...a: Parameters<typeof vrai.openStream>) => (M.reel ? vrai.openStream(...a) : Promise.resolve(new MediaStream())),
+    stopStream: (s: MediaStream | null) => void (M.reel && vrai.stopStream(s)),
+    snapshot: async () => new Blob(["photo"]),
+    pickMime: () => ({ mime: "video/webm", ext: "webm" }),
+    startRecorder: () => ({ elapsedMs: () => 1000, stop: async () => new Blob(["video"]), cancel: () => undefined }),
+  };
+});
+vi.mock("../media/strip-capture", () => ({ stripCaptureMeta: async (blob: Blob) => ({ blob, stripped: false }) }));
+
 let c: Record<string, unknown> | undefined;
 beforeEach(() => {
   setLang("fr");
@@ -21,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   if (c) void unmount(c);
   c = undefined;
+  M.reel = true;
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
 });
@@ -65,5 +80,35 @@ describe("CaptureScreen", () => {
     await vi.waitFor(() => expect(document.querySelector("[role=alert]")).not.toBeNull());
     const labels = [...document.querySelectorAll("[role=alert] button")].map((b) => b.textContent?.trim());
     expect(labels).not.toContain("Choisir une vidéo");
+  });
+
+  it("vidéo non nettoyée abandonnée : l'avertissement ne reste pas pour la photo suivante", async () => {
+    M.reel = false;
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    const props = setup(() => Promise.reject(new Error("inutilisé")), true);
+    const declencher = async () => {
+      await vi.waitFor(() => (flushSync(), expect(document.querySelector<HTMLButtonElement>(".shutter")!.disabled).toBe(false)));
+      document.querySelector<HTMLButtonElement>(".shutter")!.click();
+      flushSync();
+    };
+    const revue = () => vi.waitFor(() => (flushSync(), expect(document.querySelector(".shutter")).toBeNull()));
+    const alerte = () => document.querySelector("[role=alert]");
+    props.open = true;
+    flushSync();
+    await vi.waitFor(() => expect(document.querySelectorAll(".mode")).toHaveLength(2));
+    document.querySelectorAll<HTMLButtonElement>(".mode")[1]!.click();
+    await declencher();
+    await vi.waitFor(() => (flushSync(), expect(document.querySelector(".shutter")!.getAttribute("aria-label")).toMatch(/Arrêter/)));
+    await declencher();
+    await revue();
+    expect(alerte()).not.toBeNull();
+    document.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
+    document.querySelector("dialog")!.dispatchEvent(new Event("close"));
+    flushSync();
+    props.open = true;
+    flushSync();
+    await declencher();
+    await revue();
+    expect(alerte()).toBeNull();
   });
 });

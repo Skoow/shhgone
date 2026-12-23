@@ -242,6 +242,18 @@ describe("récupération par la clé", () => {
     expect(texte()).toContain("Votre clé de récupération a servi.");
   });
 
+  it("passkey pas préparée (réseau) : l'erreur est dite, « Réessayer » la prépare", async () => {
+    C.preparerAjout.mockRejectedValueOnce(new CompteError(0, "reseau"));
+    await monter(Recuperation);
+    saisir("Clé de récupération", "AB12-…");
+    await presser("Ouvrir");
+    expect(document.querySelector("[role=alert]")).not.toBeNull();
+    await presser("Réessayer");
+    expect(document.querySelector("[role=alert]")).toBeNull();
+    await presser("Créer la passkey");
+    expect(texte()).toContain("Passkey ajoutée.");
+  });
+
   it("« Plus tard » : aucune passkey créée ; clé mal recopiée : erreur sur le champ", async () => {
     C.ouvrirAvecCle.mockRejectedValueOnce(new Error("cle_recup_longueur"));
     await monter(Recuperation);

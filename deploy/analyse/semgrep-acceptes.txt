@@ -27,7 +27,7 @@ detect-non-literal-regexp	web/src/source-rules.test.ts	const matches = (re: RegE
 
 # detect-redos (4) : Relu le 28 novembre 2026 : expressions sans ambiguïté (chaque répétition commence ou se termine par un
 # caractère qui la sépare de la précédente), sur des entrées bornées ; aucune explosion possible.
-detect-redos	web/scripts/check-dist.mjs	if (/<h1[^>]*>/.test(shell) || !/<main\b[^>]*>\s*(?:<!--[^>]*-->\s*)*<\/main>/.test(shell)) problems.push("app.html : squelette avec du contenu (titre ou contenu principal)");
+detect-redos	web/scripts/check-dist.mjs	if (/<h1[^>]*>/.test(shell) || !/<main\b[^>]*>\s*(?:<!--[^>]*-->\s*)*<\/main>/.test(shell)) problems.push(`${page} : squelette avec du contenu (titre ou contenu principal)`);
 detect-redos	web/src/engine/pure.ts	if (!BASE.test(base)) throw new Error("base_invalide");
 detect-redos	web/src/ui/regles-pseudo.ts	const separateur = p !== "" && /^[^-_]+(?:[-_][^-_]+)*$/.test(p);
 detect-redos	web/src/ui/regles-pseudo.ts	if (!/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)*$/.test(p)) return "separateur";
@@ -42,7 +42,7 @@ gosql-sqli	server/internal/paiement/base.go	_, err := db.Exec(fmt.Sprintf(`PRAGM
 gosql-sqli	server/internal/paiement/base.go	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase)); err != nil {
 gosql-sqli	server/internal/paiement/base.go	if _, err := db.Exec(schemaPaiements + ";" + schemaNomsOfferts); err != nil {
 
-# html-in-template-string (85) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par echapper()
+# html-in-template-string (86) : Faux positif : XML et HTML de tests et de scripts de build, ou valeurs passées par echapper()
 # (paiement/note.ts) et esc() (seo-head.mjs, en-têtes écrits au build depuis nos constantes) ; aucun HTML n'est injecté dans la page.
 html-in-template-string	web/scripts/check-dist.mjs	for (const hl of ["fr", "en", "x-default"]) one(new RegExp(`<link rel="alternate" hreflang="${hl}" href="https://shhgone\\.com[a-z/-]*" />`, "g"), `hreflang ${hl}`);
 html-in-template-string	web/scripts/check-dist.mjs	for (const p of ["og:type", "og:site_name", "og:title", "og:description", "og:locale", "og:image", "og:image:width", "og:image:height", "og:image:alt"]) one(new RegExp(`<meta property="${p}" content="[^"]+" />`, "g"), p);
@@ -59,6 +59,7 @@ html-in-template-string	web/scripts/check-dist.test.ts	`<!doctype html><html><he
 html-in-template-string	web/scripts/check-dist.test.ts	const APP = (v: string) => PROD_INDEX.replace("<body></body>", `<body><footer><a data-build href="/verify">Version ${v}</a></footer></body>`);
 html-in-template-string	web/scripts/check-dist.test.ts	const DEMO_INDEX = `<!doctype html><html><head>
 html-in-template-string	web/scripts/check-dist.test.ts	const HOME = (body: string) => PROD_INDEX.replace("<body></body>", `<body><div id="app"><!--shh-home-->${body}<!--/shh-home--></div></body>`);
+html-in-template-string	web/scripts/check-dist.test.ts	const S_SHELL = (inner: string) => S_ECRIT(`<div id="app" data-squelette><!--shh-shell-->${inner}<!--/shh-shell--></div>`);
 html-in-template-string	web/scripts/check-dist.test.ts	const SHELL = (inner: string) => PROD_INDEX.replace("<body></body>", `<body><div id="app" data-squelette><!--shh-shell-->${inner}<!--/shh-shell--></div></body>`);
 html-in-template-string	web/scripts/check-dist.test.ts	const cmd = (inner: string) => `<h1>V</h1><pre class="cmd" tabindex="0" data-cmd=""><code>${inner}</code></pre>`;
 html-in-template-string	web/scripts/check-dist.test.ts	for (const v of ["1.0", "v1.0.1", "01.0.1", ""]) expect(checkVersion(ok(), v)).toEqual([`--version « ${v} » : x.y.z attendu (étiquette web-v<x.y.z>)`]);
@@ -228,7 +229,7 @@ jquery-insecure-method	server/internal/adminui/page/admin.js	ul.append(ligneOffe
 jquery-insecure-selector	server/internal/adminui/page/admin.js	const p = $(id);
 
 # js-open-redirect-from-function (1) : Faux positif : chemin interne vérifié juste avant (/^\/(?!\/)[^\\#?]*$/), jamais une autre origine.
-js-open-redirect-from-function	web/src/app/router.svelte.ts	if (partirVersAutrePage() || leave.replace) location.replace(href(path));
+js-open-redirect-from-function	web/src/app/router.svelte.ts	if (partirVersAutrePage() || leave.replace || opts.replace) location.replace(href(path));
 
 # missing-template-string-indicator (50) : Faux positif : « ${…} » écrit exprès dans du texte (scripts, tests, messages),
 # ou objet littéral à l'intérieur d'un « ${…} » (format.ts : { month: "short" }).
@@ -326,11 +327,12 @@ unknown-value-with-script-tag	web/scripts/check-dist.test.ts	expect(checkDist(si
 unknown-value-with-script-tag	web/scripts/check-dist.test.ts	expect(checkSri("index.html", html.replace("</head>", "<script>alert(1)</script></head>"), () => null)).toEqual(["index.html : script en ligne (aucune empreinte possible, spec §28.3)"]);
 unknown-value-with-script-tag	web/scripts/check-dist.test.ts	expect(checkSri("index.html", html.replace('<script type="application/ld+json">', '<script type="application/ld+json" data-x>'), () => null)).toEqual(["index.html : script en ligne (aucune empreinte possible, spec §28.3)"]);
 
-# unsafe-dynamic-method (5) : Faux positif : clés venues d'une énumération du code (formats détectés, noms de pages) ou Symbol.iterator, jamais d'une
+# unsafe-dynamic-method (6) : Faux positif : clés venues d'une énumération du code (formats détectés, noms de pages) ou Symbol.iterator, jamais d'une
 # entrée extérieure.
 unsafe-dynamic-method	web/src/media/office.ts	const small = { jpeg: cleanJpeg, png: cleanPng, webp: cleanWebp, gif: cleanGif }[fmt as string];
 unsafe-dynamic-method	web/src/media/strip.ts	const small = SMALL[fmt];
 unsafe-dynamic-method	web/src/routes/pages/content.ts	const page = (lang === "fr" ? FR : EN)[name](v);
+unsafe-dynamic-method	web/src/salon/appel.test.ts	a[sortie]();
 unsafe-dynamic-method	web/src/salon/limite-texte.ts	const it: Iterator<unknown> = segmenteur ? segmenteur.segment(t)[Symbol.iterator]() : t[Symbol.iterator]();
 unsafe-dynamic-method	web/src/salon/limite-texte.ts	const it: Iterator<unknown> = segmenteur ? segmenteur.segment(t)[Symbol.iterator]() : t[Symbol.iterator]();
 

@@ -168,4 +168,11 @@ describe("Contenu (page d'ouverture, après le déverrouillage) : nom du partage
     expect(h1.textContent!.trim()).toBe("Contenu");
     expect(h1.hasAttribute("data-share-title")).toBe(false);
   });
+
+  it("texte reçu, copie impossible : l'écran le dit", async () => {
+    vi.spyOn(navigator, "clipboard", "get").mockReturnValue(undefined as never);
+    show(Content, contentProps());
+    document.querySelector<HTMLButtonElement>('button[aria-label^="Copier"]')!.click();
+    await vi.waitFor(() => (flushSync(), expect(document.querySelector("[role=alert]")!.textContent).toBe("Copie impossible dans ce navigateur.")));
+  });
 });

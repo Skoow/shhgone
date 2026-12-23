@@ -20,6 +20,8 @@ import {
   planifierReapprovisionnement,
   GoManquants,
   prendreJeton,
+  prendreJetonAppel,
+  reapprovisionnerAppel,
   prendreJetons,
   reapprovisionner,
   refusCles,
@@ -38,7 +40,7 @@ const AUTRE = (() => {
   b[200]! ^= 1;
   return b64u(b as unknown as Uint8Array<ArrayBuffer>);
 })();
-type Cle = { jour: string; offre: "plus" | "pro"; spki: string };
+type Cle = { jour: string; offre: "plus" | "pro" | "appel"; spki: string };
 const CLES: Cle[] = [{ jour: "2026-11-20", offre: "plus", spki: SPKI }];
 
 function serveur(etat: "payee" | "revoquee" = "payee", reserve = 30, cles: Cle[] = CLES, o: { jour?: number; etatJson?: Record<string, unknown> } = {}) {
@@ -50,12 +52,12 @@ function serveur(etat: "payee" | "revoquee" = "payee", reserve = 30, cles: Cle[]
     if (path === "/api/payment/status") return rep({ v: 1, etat, offre: "plus", fin: "2026-12-20", droits: [], ...o.etatJson });
     if (path === "/api/payment/tokens/keys") return rep({ v: 1, emetteur: PP.issuer_name, cles });
     if (path === "/api/payment/tokens") {
-      const { requetes } = JSON.parse(init.body as string) as { requetes: string[] };
+      const { requetes, usage } = JSON.parse(init.body as string) as { requetes: string[]; usage?: string };
       if (reserve < requetes.length) return rep({ error: "aucun_jeton" }, 409);
       if (duJour < requetes.length) return rep({ error: "limite_jour" }, 409);
       duJour -= requetes.length;
       reserve -= requetes.length;
-      return rep({ offre: "plus", reponses: requetes.map((r) => b64u(new Uint8Array(privateDecrypt({ key: sk, padding: constants.RSA_NO_PADDING }, unb64u(r).slice(3))))) });
+      return rep({ offre: usage ?? "plus", reponses: requetes.map((r) => b64u(new Uint8Array(privateDecrypt({ key: sk, padding: constants.RSA_NO_PADDING }, unb64u(r).slice(3))))) });
     }
     return rep({ error: "not_found" }, 404);
   }) as unknown as typeof globalThis.fetch;
@@ -436,5 +438,19 @@ describe("campagne d'essais du 6 décembre : émission", () => {
     expect((await lireJetons(idb)).every((x) => x.jour === "2026-11-20")).toBe(true);
     expect(jetonValable("2026-11-20", enRetard, idb)).toBe(true);
     expect(jetonValable("2026-11-18", enRetard, idb)).toBe(false);
+  });
+
+  it("horloge de l'appareil en retard d'un jour : jeton d'appel obtenu, puis réserve du jour du serveur gardée", async () => {
+    const idb = fakeIndexedDB();
+    await avecPass(idb);
+    const enRetard = new Date("2026-11-19T10:00:00Z");
+    const { n, appels } = serveur("payee", 30, [{ jour: "2026-11-20", offre: "appel", spki: SPKI }]);
+    expect(await prendreJetonAppel(idb, n, enRetard)).toMatchObject({ jeton: expect.stringMatching(/^[A-Za-z0-9_-]{472}$/) });
+    await reapprovisionnerAppel(idb, n, enRetard);
+    await reapprovisionnerAppel(idb, n, enRetard);
+    expect((await lireJetons(idb)).map((x) => [x.offre, x.jour])).toEqual([["appel", "2026-11-20"]]);
+    const avant = emissions(appels);
+    expect(await prendreJetonAppel(idb, n, enRetard)).toMatchObject({ jeton: expect.any(String) });
+    expect(emissions(appels)).toBe(avant);
   });
 });

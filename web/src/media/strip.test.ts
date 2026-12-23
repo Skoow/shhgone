@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { STRIP_MAX } from "../limits";
 import { ascii, u16be, u32be, u32le } from "./bytes";
-import { crc32 } from "./crc32";
+import { crc32 } from "../zip/crc32";
 import { keptTiff, readOrientation, readThumbnail } from "./exif";
 import { EMPTY_XMP } from "./heif";
 import { cleanJpeg } from "./jpeg";

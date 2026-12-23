@@ -51,6 +51,24 @@ export function sansMessage(journal: EntreeJournal[], seq: number, dec: Decodeur
   return out;
 }
 
+/** Rangs des messages (règles 1 à 3) envoyés avant `limiteMs`. */
+export function envoyesAvant(journal: EntreeJournal[], limiteMs: number, dec: Decodeur): number[] {
+  return journal.flatMap((j) => {
+    const e = lire(j, dec)?.e;
+    return e && e.regle !== 0 && e.heureMs < limiteMs ? [j.seq] : [];
+  });
+}
+
+/** Conversation renouvelée au rang `depart` : tout ce qui précède part, sauf la règle d'effacement en cours. */
+export function apresRenouvellement(journal: EntreeJournal[], depart: number, dec: Decodeur): EntreeJournal[] {
+  const regle = journal.filter((j) => j.seq <= depart && lire(j, dec)?.k === "regle").at(-1);
+  return journal.filter((j) => {
+    const garde = j.seq > depart || j === regle;
+    if (!garde) oublier(j);
+    return garde;
+  });
+}
+
 const estBulle = (l: ReturnType<typeof lire>, id: string) => l !== null && l.id === id && BULLES.has(l.k);
 
 /**

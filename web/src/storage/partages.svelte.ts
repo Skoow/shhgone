@@ -125,24 +125,42 @@ export async function passerSansCompte(): Promise<void> {
 
 /**
  * Session du compte gardée ou ouverte : la base du compte sert ; les partages faits sans compte
- * dans cet onglet y passent (origine « local » : la synchronisation les range dans le coffre).
+ * dans cet onglet y passent (origine « local » : la synchronisation les range dans le coffre). Un
+ * envoi que la base du compte refuse reste dans l'onglet, avec son lien de gestion, et est
+ * repris au chargement suivant ; « Se déconnecter » l'efface comme le reste.
  */
 export async function passerAuCompte(): Promise<void> {
   if (mesPartages.mode === "compte") return;
   const o = backendDe("onglet");
+  let onglet: Partages | null = null;
   let avant: Partage[] = [];
+  let reste = false;
   try {
-    if (o && (await o.exists())) avant = (await (await ouvrirPartages({ backend: o }))?.liste()) ?? [];
+    if (o && (await o.exists())) {
+      onglet = await ouvrirPartages({ backend: o });
+      if (onglet) avant = await onglet.liste();
+      else reste = true;
+    }
   } catch {
-    avant = [];
+    reste = true;
   }
   await basculer("compte");
-  if (avant.length > 0) {
+  if (onglet && avant.length > 0) {
     const s = await stock();
-    if (s) for (const p of avant) if (p.sorte === "envoi") await s.garder(p).catch(() => false);
+    for (const p of avant) {
+      try {
+        if (p.sorte === "envoi") {
+          if (!s) throw new Error("indisponible");
+          await s.garder(p);
+        }
+        await onglet.retirer(p.id);
+      } catch {
+        reste = true;
+      }
+    }
     if (s) await recharger(s).catch(() => undefined);
   }
-  await o?.drop().catch(() => undefined);
+  if (!reste) await o?.drop().catch(() => undefined);
 }
 
 /**

@@ -242,16 +242,14 @@ describe("createSender : pause (UI §9.4.4)", () => {
 });
 
 describe("createSender : annulation (UI §9.4.5)", () => {
-  it("cancel → abort, cancelled, createdOnServer exact, préfetcher arrêté, aucune coche, verrou relâché", async () => {
-    const stop = vi.fn();
-    const t = setup({ prefetcher: { take: () => undefined, stop } });
+  it("cancel → abort, cancelled, createdOnServer exact, aucune coche, verrou relâché", async () => {
+    const t = setup();
     void t.s.start(ITEMS, OPTS);
     expect(t.s.createdOnServer).toBe(false);
     t.s.cancel();
     expect(t.last().opts.signal!.aborted).toBe(true);
     expect(t.s.phase).toBe("cancelled");
     expect(t.s.createdOnServer).toBe(false);
-    expect(stop).toHaveBeenCalled();
     t.last().reject(new DOMException("Aborted", "AbortError"));
     await flush();
     expect(t.s.phase).toBe("cancelled");
@@ -362,22 +360,18 @@ describe("createSender : erreurs (UI §9.4.6)", () => {
     expect(u.s.limitKind).toBe("envoi");
   });
 
-  it("bad_request : 2 essais (le second sans pré-calcul) puis captcha", async () => {
-    const take = vi.fn(() => ({ cap: { challenge: 1, expiresAt: 0 }, proof: Promise.resolve({ kind: "pow", payload: "pre" } as CaptchaProof) }));
-    const t = setup({ prefetcher: { take, stop: vi.fn() } });
+  it("bad_request : 2 essais puis captcha", async () => {
+    const t = setup();
     void t.s.start(ITEMS, OPTS);
-    expect(t.calls[0]!.opts.prepared).toBeDefined();
     t.calls[0]!.reject(new Error("bad_request"));
     await flush();
     expect(t.createShare).toHaveBeenCalledTimes(2);
-    expect(t.calls[1]!.opts.prepared).toBeUndefined();
     await t.calls[1]!.opts.solveCaptcha({});
     expect(t.solveCaptcha).toHaveBeenLastCalledWith({});
     t.calls[1]!.reject(new Error("bad_request"));
     await flush();
     expect(t.createShare).toHaveBeenCalledTimes(2);
     expect(t.s.error).toBe("captcha");
-    expect(take).toHaveBeenCalledTimes(1);
   });
 
   it("bad_request d'un élément (PUT refusé) : pas d'essai anti-robot, erreur dite, ligne désignée", async () => {
@@ -438,19 +432,8 @@ describe("createSender : erreurs (UI §9.4.6)", () => {
     expect(t.s.captchaLocal).toBe(true);
   });
 
-  it("bad_request sur une preuve pré-calculée : nouvel essai en preuve de travail", async () => {
-    const take = vi.fn(() => ({ cap: { challenge: 1, expiresAt: 0 }, proof: Promise.resolve({ kind: "pow", payload: "pre" } as CaptchaProof) }));
-    const t = setup({ prefetcher: { take, stop: vi.fn() } });
-    void t.s.start(ITEMS, OPTS);
-    t.calls[0]!.reject(new Error("bad_request"));
-    await flush();
-    await t.calls[1]!.opts.solveCaptcha({});
-    expect(t.solveCaptcha).toHaveBeenLastCalledWith({});
-  });
-
-  it("retry() rappelle createShare en entier (nouveau take())", async () => {
-    const take = vi.fn(() => undefined);
-    const t = setup({ prefetcher: { take, stop: vi.fn() } });
+  it("retry() rappelle createShare en entier", async () => {
+    const t = setup();
     void t.s.start(ITEMS, OPTS);
     t.last().reject(new Error("full"));
     await flush();
@@ -458,7 +441,6 @@ describe("createSender : erreurs (UI §9.4.6)", () => {
     void t.s.retry();
     expect(t.s.phase).toBe("keys");
     expect(t.createShare).toHaveBeenCalledTimes(2);
-    expect(take).toHaveBeenCalledTimes(2);
     expect(t.s.error).toBeUndefined();
     expect(t.s.createdOnServer).toBe(false);
   });
