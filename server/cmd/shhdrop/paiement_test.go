@@ -351,7 +351,7 @@ func TestAdminPaiementAgregats(t *testing.T) {
 }
 
 // TestAdminAccesOffert : de bout en bout par le tableau de bord, paiement activé : le lien rendu
-// pointe vers SHH_ORIGIN/offres/offert#P, P donne l'état Pro payé, la liste ne montre que
+// pointe vers SHH_ORIGIN/pricing/gift#P, P donne l'état Pro payé, la liste ne montre que
 // l'empreinte, paiements.db ne contient jamais P, et la révocation coupe l'accès.
 func TestAdminAccesOffert(t *testing.T) {
 	cfg := cfgPaiement(t)

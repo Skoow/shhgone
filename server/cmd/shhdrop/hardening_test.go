@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/skoow/shhdrop/server/internal/config"
 )
 
@@ -444,7 +446,13 @@ func TestDurcissementMemoireNonDesactivableEnProduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("SHH_DISABLE_DUMPABLE_HARDENING", "")
+	if err := unix.Prctl(unix.PR_SET_DUMPABLE, 1, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
 	if err := durcir(cfg); err != nil {
 		t.Fatal("production sans la variable :", err)
+	}
+	if v, err := unix.PrctlRetInt(unix.PR_GET_DUMPABLE, 0, 0, 0, 0); err != nil || v != 0 {
+		t.Fatal("mémoire du processus encore lisible (PR_GET_DUMPABLE) :", v, err)
 	}
 }

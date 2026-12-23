@@ -340,26 +340,25 @@ func TestEtatVidagesRates(t *testing.T) {
 	}
 }
 
-// Les compteurs d'usage bougent avec l'activité réelle : 61 requêtes dans la minute depuis une
-// même adresse → au moins un refus de débit compté, sans rien d'autre que des nombres.
+// Les compteurs d'usage bougent avec l'activité réelle : plus de limits.RequestsPer48Min requêtes dans la
+// minute depuis une même adresse → un refus de débit compté, sans rien d'autre que des nombres.
 func TestUsageCompteLesRefusDeDebit(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
 	out := serveAdmin(t, cfgAdmin(dir), 2)
 	pub := strings.TrimPrefix(out[0], "SHH_LISTENING ")
 	adm := strings.TrimPrefix(out[1], "SHH_ADMIN_LISTENING ")
-	refus := 0
-	for i := 0; i < 70; i++ {
-		if c, _ := adminReq(t, "GET", "http://"+pub+"/api/shares/meta", "", ""); c == 429 {
-			refus++
-		}
+	refuse := false
+	for i := 0; !refuse && i <= 2*limits.RequestsPer48Min; i++ { // IPv4 : plafond du bloc ; 2 × : la minute peut tourner pendant le test
+		c, _ := adminReq(t, "GET", "http://"+pub+"/api/shares/meta", "", "")
+		refuse = c == 429
 	}
-	if refus == 0 {
-		t.Skip("limite de débit non atteinte (minute tournée pendant le test)")
+	if !refuse {
+		t.Fatal("limite de débit jamais atteinte")
 	}
 	_, body := adminReq(t, "GET", "http://"+adm+"/api/state", jetonAdmin, "")
 	var st adminui.State
-	if json.Unmarshal([]byte(body), &st) != nil || st.Usage.RefusDebit != int64(refus) {
-		t.Fatalf("refus comptés %d, attendus %d : %s", st.Usage.RefusDebit, refus, body)
+	if json.Unmarshal([]byte(body), &st) != nil || st.Usage.RefusDebit != 1 {
+		t.Fatalf("refus comptés %d, attendu 1 : %s", st.Usage.RefusDebit, body)
 	}
 	if st.Usage.PartagesCrees != 0 || st.Usage.ExpediteursDuJour != 0 {
 		t.Fatalf("compteurs étrangers touchés : %+v", st.Usage)
@@ -480,7 +479,20 @@ func TestRT3DestructionSalonBaseOccupee(t *testing.T) {
 // (D42-57 : rien n'est gardé sans page pour le lire).
 func TestPasDHistoriqueSansTableauDeBord(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
-	serveAdmin(t, baseCfg(dir), 1)
+	// Serveur prêt puis arrêté : la base serait créée après la ligne SHH_LISTENING.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pr, pw := io.Pipe()
+	errc := make(chan error, 1)
+	go func() { errc <- serve(ctx, baseCfg(dir), pw); pw.Close() }()
+	if !bufio.NewScanner(pr).Scan() {
+		t.Fatal(<-errc)
+	}
+	go io.Copy(io.Discard, pr)
+	cancel()
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
 	if _, err := os.Stat(filepath.Join(dir, "stats.db")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("stats.db créée sans tableau de bord : %v", err)
 	}

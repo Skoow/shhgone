@@ -2,18 +2,20 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
-	"github.com/skoow/shhdrop/server/internal/api"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/paiement"
 	"github.com/skoow/shhdrop/server/internal/salon"
 	"github.com/skoow/shhdrop/server/internal/share"
 	"github.com/skoow/shhdrop/server/internal/store"
@@ -143,5 +145,43 @@ func TestBrancherComptesSalons(t *testing.T) {
 	}
 	if ls, err := cpt.svc.SalonsListe(compte.Courante{H: h}); err != nil || len(ls) != 1 {
 		t.Fatal("salons du compte :", ls, err)
+	}
+}
+
+// Bannir un compte par le service branché comme par serve : le compte est noté dans supprimes/ (une
+// sauvegarde restaurée l'efface de nouveau) et son pass est révoqué.
+func TestBrancherComptesEffacementEtPass(t *testing.T) {
+	cfg := cfgPaiement(t)
+	cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax = true, cleCompteTest(t), 10
+	pai, err := setupPaiement(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pai.db.Close()
+	cpt, err := setupComptes(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cpt.db.Close()
+	defer cpt.msg.Close()
+	if err := brancherComptes(cfg, cpt, limits.New(time.Now), nil, pai); err != nil {
+		t.Fatal(err)
+	}
+	h := inscrireTest(t, cpt.db, cpt.cles, "lea")
+	p, _, err := pai.svc.Offrir(paiement.JoursOffertMois, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cpt.svc.LierPass(compte.Courante{H: h}, p.Empreinte()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cpt.svc.Bannir(h, 6); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(cfg.DataDir, compte.DossierSupprimes, hex.EncodeToString(h[:]))); err != nil {
+		t.Fatal("compte effacé non noté :", err)
+	}
+	if et, err := pai.svc.EtatDe(p); err != nil || et.Etat != "revoquee" {
+		t.Fatal("pass du banni :", et, err)
 	}
 }

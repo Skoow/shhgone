@@ -484,6 +484,16 @@ func TestWipeSalons(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Seconde connexion ouverte, comme avec le serveur en marche : SQLite ne vide pas le journal à la
+	// fermeture de la commande, wipe doit l'avoir fait.
+	db, err := store.OpenExisting(filepath.Join(cfg.DataDir, "shares.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if salonLignes(t, db, s.id) != 1 {
+		t.Fatal("salon non créé")
+	}
 	code, out, e := run(cfg, "wipe", "--yes")
 	if code != 0 || !strings.Contains(out, "1 salon effacé,") {
 		t.Fatalf("wipe : %d %q %q", code, out, e)
@@ -493,11 +503,9 @@ func TestWipeSalons(t *testing.T) {
 			t.Fatalf("%s : %d entrées, %v", d, len(es), err)
 		}
 	}
-	db, err := store.OpenExisting(filepath.Join(cfg.DataDir, "shares.db"))
-	if err != nil {
-		t.Fatal(err)
+	if fi, err := os.Stat(filepath.Join(cfg.DataDir, "shares.db-wal")); err != nil || fi.Size() != 0 {
+		t.Fatal("journal SQLite non vidé :", fi, err)
 	}
-	defer db.Close()
 	if salonLignes(t, db, s.id) != 0 {
 		t.Fatal("ligne du salon gardée")
 	}

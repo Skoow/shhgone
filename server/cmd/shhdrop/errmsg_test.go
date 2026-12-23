@@ -61,12 +61,14 @@ func TestUnknownCommandNotEchoed(t *testing.T) {
 func TestServeErrorNotEchoed(t *testing.T) {
 	var out, errOut bytes.Buffer
 	t.Setenv("SHH_DATA_DIR", t.TempDir())
+	appele := false
 	serveFn = func(context.Context, config.Config, io.Writer) error {
+		appele = true
 		return &fs.PathError{Op: "open", Path: "/x/blobs/AAAAAAAAAAAAAAAAAAAAAA", Err: fs.ErrPermission}
 	}
 	t.Cleanup(func() { serveFn = serve })
-	if code := runCmd([]string{"shhdrop", "serve"}, &out, &errOut); code != 1 {
-		t.Fatal(code)
+	if code := runCmd([]string{"shhdrop", "serve"}, &out, &errOut); code != 1 || !appele {
+		t.Fatal(code, appele)
 	}
 	if strings.Contains(errOut.String(), "AAAAAAAAAAAAAAAAAAAAAA") {
 		t.Fatalf("erreur système recopiée : %q", errOut.String())

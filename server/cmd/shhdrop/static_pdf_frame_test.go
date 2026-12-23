@@ -92,7 +92,7 @@ func TestCadrePdfCheminExact(t *testing.T) {
 	// un fichier jamais avec une barre finale.
 	for p, attendu := range map[string]int{"/": 200, "/index.html": 200, "/docs/": 200, "/docs": 200, "/docs/index.html": 200,
 		"/docs/guide.txt": 200, "/docs/guide.txt/": 404, "/index.html/": 404, "/docs/index.html/": 404} {
-		if code, _, _ := get(p); attendu != 0 && code != attendu {
+		if code, _, _ := get(p); code != attendu {
 			t.Errorf("%s : %d, attendu %d", p, code, attendu)
 		}
 	}

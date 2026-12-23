@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/adminui"
-	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/blob"
 	"github.com/skoow/shhdrop/server/internal/compte"
 	"github.com/skoow/shhdrop/server/internal/config"
@@ -72,7 +71,7 @@ func inscrireTest(t *testing.T, db *sql.DB, cles compte.Cles, pseudo string) [16
 }
 
 // fixtureComptes : serveur sans écoute : shares.db, comptes.db, gestionnaire du salon et
-// service du compte reliés comme par serve (setupComptes, setupSalons, BrancherSalonsDuCompte).
+// service du compte reliés comme par serve (setupComptes, setupSalons, brancherComptes).
 type fixtureComptes struct {
 	cfg config.Config
 	d   adminDeps
@@ -95,7 +94,7 @@ func nouvelleFixture(t *testing.T) *fixtureComptes {
 	t.Helper()
 	dir := t.TempDir()
 	cfg := config.Config{DataDir: dir, Salons: true, SalonsMax: 10, StorageMaxBytes: 1 << 40, Now: time.Now,
-		Comptes: true, ComptesCleFile: cleCompteTest(t), ComptesMax: 10, AdminTokenHash: sha256.Sum256([]byte(jetonAdmin))}
+		Comptes: true, ComptesCleFile: cleCompteTest(t), ComptesMax: 10, Origin: origineTest, AdminTokenHash: sha256.Sum256([]byte(jetonAdmin))}
 	db, err := store.Open(filepath.Join(dir, "shares.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -117,9 +116,7 @@ func nouvelleFixture(t *testing.T) *fixtureComptes {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cc := compte.Config{DB: cpt.db, Cles: cpt.cles, Limites: lim, Now: time.Now, Max: 10}
-	api.BrancherSalonsDuCompte(&cc, sm)
-	if cpt.svc, err = compte.NewService(cc); err != nil {
+	if err := brancherComptes(cfg, cpt, lim, sm, nil); err != nil {
 		t.Fatal(err)
 	}
 	f := &fixtureComptes{cfg: cfg, cpt: cpt,
@@ -401,11 +398,28 @@ func TestAdminBannirStdin(t *testing.T) {
 	}
 }
 
-// lignesCompte : lignes du compte h dans comptes, passkeys et sessions.
+// lignesCompte : lignes du compte h dans toutes les tables qui ont une colonne h, sauf les bannis.
 func lignesCompte(t *testing.T, db *sql.DB, h [16]byte) int {
 	t.Helper()
 	n := 0
-	for _, table := range []string{"comptes", "passkeys", "sessions"} {
+	rows, err := db.Query(`SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
+		WHERE m.type='table' AND c.name='h' AND m.name<>'bannis'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var tables []string
+	for rows.Next() {
+		var nom string
+		if err := rows.Scan(&nom); err != nil {
+			t.Fatal(err)
+		}
+		tables = append(tables, nom)
+	}
+	if err := rows.Err(); err != nil || len(tables) < 6 {
+		t.Fatal("tables du compte :", tables, err)
+	}
+	for _, table := range tables {
 		var k int
 		if err := db.QueryRow(`SELECT count(*) FROM `+table+` WHERE h=?`, h[:]).Scan(&k); err != nil {
 			t.Fatal(err)
