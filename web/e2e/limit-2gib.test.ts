@@ -2,7 +2,7 @@
 // (Blob creux, lu par tranches de 64 Kio : jamais 2 Gio en mémoire).
 // - 2 Gio + 1 octet : refusé par le navigateur avant tout appel réseau.
 // - 2 Gio exactement : envoyé en 513 segments, fichier réservé de 2 148 073 536 octets
-//   (nuit seulement : SHH_SLOW=1, plusieurs dizaines de secondes et 2 Gio de disque).
+//   (nuit seulement : SHH_SLOW=1, plusieurs dizaines de secondes, 18 Gio de disque libres).
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -21,7 +21,8 @@ const hollow = (size: number): Blob =>
 describe("limite de 2 Gio", () => {
   let srv: TestServer;
   beforeAll(async () => {
-    srv = await startServer();
+    // La part du jour d'une connexion est un huitième du stockage : 17 Gio laissent passer 2 Gio.
+    srv = await startServer({ env: { SHH_STORAGE_MAX: String(17 * 2 ** 30) } });
   });
   afterAll(async () => {
     await srv.dispose();
