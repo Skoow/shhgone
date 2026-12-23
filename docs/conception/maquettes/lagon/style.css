@@ -488,6 +488,11 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .ample .li:has(.rappel) .m span{white-space:normal}
 /* listes : chaque ligne sur son fond translucide, pour la délimiter */
 .defile:not(.trouve *) .liste>:is(.li,.fondli){width:calc(100% - 32px);margin:0 16px 6px;border-radius:24px}
-.defile:not(.trouve *) .liste>.li{padding:9px 12px 9px 10px;background:color-mix(in srgb,var(--carte) 58%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--carte) 75%,transparent),0 1px 3px color-mix(in srgb,var(--ombre) 45%,transparent)}
+.defile:not(.trouve *) .liste>.li{padding:9px 12px 9px 10px;background:color-mix(in srgb,var(--carte) 34%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--carte) 70%,transparent)}
 .defile:not(.trouve *) .liste>.li:is(:active,.tenue){background:var(--creux)}.liste>.fondli>.li{padding:9px 12px 9px 10px;background:var(--carte);border-radius:24px}
 .nuit .defile:not(.trouve *) .liste>.li:not(:active,.tenue){box-shadow:inset 0 0 0 1px #ffffff12}
+.famille{background:color-mix(in srgb,var(--action) 7%,transparent)}
+/* favoris : une rangée qui défile, en haut des contacts */
+.favoris .titreg{margin:8px 24px 2px}.favoris>div{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:6px 16px 14px}.favoris>div::-webkit-scrollbar{display:none}
+.favoris button{flex:0 0 78px;display:grid;justify-items:center;gap:7px;padding:4px 2px;border-radius:20px}.favoris button:active{background:var(--creux)}.favoris .av{--t:62px}.favoris button>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
+.trouve .favoris{display:none}.ample .favoris .av{--t:44px}.ample .favoris button{flex-basis:62px}.ample .favoris button>span:last-child{font-size:12px}

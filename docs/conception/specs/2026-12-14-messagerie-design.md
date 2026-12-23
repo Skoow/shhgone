@@ -430,6 +430,8 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
 - **Aperçu des notifications** : aucun contenu (toujours) ; option « nom de l'expéditeur » désactivée par défaut.
 - **Captures d'écran** : bloquées sur Android (`FLAG_SECURE`), voile et alerte sur iPhone ; dit honnêtement
   contournable (photo d'un autre téléphone) ; impossible sur le site.
+- **Favoris** (décision du propriétaire, 23 décembre) : une rangée en haut des contacts, choisie dans la fiche de
+  chacun ; gardée dans le coffre chiffré avec les contacts, jamais annoncée à la personne ni connue du serveur.
 - **Taille de l'app** (décision du propriétaire, 23 décembre) : 100 % par défaut, puis 125, 150 ou 200 % dans les réglages ; jamais de
   zoom en pinçant dans l'app, sauf sur une photo ou une vidéo ouverte.
 - **Mode strict**, en un geste : tout ce qui précède au plus fermé.

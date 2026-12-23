@@ -49,7 +49,7 @@ d'exemple.
   appelant Noé ; Réglages, « Appel manqué pendant un appel ».
 - 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant le nom, toute la ligne en rouge, dans l'onglet
   Appels comme dans l'avis pendant un appel. Listes (décision du propriétaire) : chaque ligne sur un fond translucide,
-  pour la délimiter.
+  pour la délimiter ; Contacts : une rangée « Favoris » en haut, choisis dans la fiche du contact (« Favori »).
 - 23 décembre : le pan de soie derrière les listes et les conversations est retiré (deux lueurs douces du thème à la
   place ; la soie ne reste que dans les avatars). Minuteur : contour de l'heure (`.mince`). `couleurs.js` : « Mes couleurs ». Couleur de l'app : bleu. Bouton rond « Aller en bas »
   avec le nombre de non lus. `accueil.html` : page d'accueil, avec la vraie maquette de l'app dans le téléphone ;

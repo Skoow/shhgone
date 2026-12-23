@@ -204,6 +204,7 @@ const ACT = {
   fermevision(x) { const v = $(".vision", x.el), m = x.vu; v.classList.add("part"); setTimeout(() => v.remove(), 220); x.vu = null; if (m) setTimeout(() => x.efface(m), 260); },
   // appels
   essaimanque(x) { x.va("appel", { qui: "lina" }); setTimeout(() => appelManque(x, "max"), 1500); },
+  favori(x, b) { const k = x.qui; FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".famille", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
   reduire(x) { x.reduit = true; x.va("conversation"); },
   laissevocal(x) {
     const t = $(".touches", x.el), p = $(".chrono", x.el), t0 = Date.now(), m = () => { const s = Math.floor((Date.now() - t0) / 1000); p.innerHTML = `<i class="rouge"></i>Répondeur <time>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</time>`; };
