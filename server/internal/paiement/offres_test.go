@@ -55,20 +55,20 @@ func TestAnNettementPlusInteressant(t *testing.T) {
 	}
 }
 
-// D42-44 : une offre, une période (un mois ou un an), payée une fois, en crypto seulement.
+// D42-44 : une offre, une période (un mois ou un an), payée une fois, par carte seulement.
 func TestFormulesPermises(t *testing.T) {
 	cas := []struct {
 		f  Formule
 		ok bool
 	}{
-		{Formule{Plus, JoursMois, Crypto}, true}, // DP-1 ; le mois se paie désormais une fois
-		{Formule{Plus, JoursAn, Crypto}, true},
-		{Formule{Pro, JoursMois, Crypto}, true},
-		{Formule{Pro, JoursAn, Crypto}, true},
-		{Formule{Plus, 31, Crypto}, false},
-		{Formule{Plus, 0, Crypto}, false},
-		{Formule{0, JoursAn, Crypto}, false},
-		{Formule{3, JoursAn, Crypto}, false},
+		{Formule{Plus, JoursMois, Carte}, true}, // DP-1 ; le mois se paie désormais une fois
+		{Formule{Plus, JoursAn, Carte}, true},
+		{Formule{Pro, JoursMois, Carte}, true},
+		{Formule{Pro, JoursAn, Carte}, true},
+		{Formule{Plus, 31, Carte}, false},
+		{Formule{Plus, 0, Carte}, false},
+		{Formule{0, JoursAn, Carte}, false},
+		{Formule{3, JoursAn, Carte}, false},
 		{Formule{Plus, JoursAn, 4}, false},
 	}
 	for _, c := range cas {
@@ -76,25 +76,19 @@ func TestFormulesPermises(t *testing.T) {
 			t.Errorf("%+v : Valide = %v", c.f, !c.ok)
 		}
 	}
-	// Tout moyen autre que la crypto est refusé : 1 et 2 retirés le 1er décembre 2026 (D42-44),
-	// 0 (absent) et toute autre valeur.
+	// Tout moyen autre que la carte est refusé : 2 et 3 (anciens moyens), 0 (absent) et toute
+	// autre valeur.
 	for m := 0; m < 256; m++ {
 		for _, o := range []Offre{Plus, Pro} {
 			for _, j := range []int{JoursMois, JoursAn} {
-				if f := (Formule{o, j, Moyen(m)}); f.Valide() != (Moyen(m) == Crypto) {
+				if f := (Formule{o, j, Moyen(m)}); f.Valide() != (Moyen(m) == Carte) {
 					t.Errorf("%+v : Valide = %v", f, f.Valide())
 				}
 			}
 		}
 	}
-	if Crypto != 3 {
-		t.Error("la valeur de Crypto est celle de la colonne commandes.moyen : jamais changée")
-	}
-	if d := (Formule{Pro, JoursAn, Crypto}).Description(); d != "Shhgone Pro, 1 an" {
-		t.Error(d)
-	}
-	if d := (Formule{Plus, JoursMois, Crypto}).Description(); d != "Shhgone Plus, 1 mois" {
-		t.Error(d)
+	if Carte != 1 {
+		t.Error("la valeur de Carte est celle de la colonne commandes.moyen : jamais changée")
 	}
 }
 
@@ -235,21 +229,6 @@ func TestAjouterMoisTousLesDeparts(t *testing.T) {
 				t.Fatalf("départ %s, an %d : %d jours", d.Format("2006-01-02"), k, j)
 			}
 			fin = suite
-		}
-	}
-}
-
-// TestDescriptionExecution (D42-56) : exécution immédiate demandée, son heure et la renonciation
-// à la rétractation ; plus de « prorata » ; 127 octets au plus pour toutes les formules.
-func TestDescriptionExecution(t *testing.T) {
-	fin := regexp.MustCompile(` ; exécution immédiate demandée 2026-11-18T11:06:40Z, renonciation à la rétractation$`)
-	for _, o := range []Offre{Plus, Pro} {
-		for _, j := range []int{JoursMois, JoursAn} {
-			d := descriptionAvecExecution(Demande{Formule: Formule{o, j, Crypto}, RenonciationHeure: 1795000000})
-			if len(d) > 127 || !regexp.MustCompile(`^Shhgone (Plus|Pro), 1 (mois|an) ;`).MatchString(d) || !fin.MatchString(d) ||
-				regexp.MustCompile(`(?i)prorata`).MatchString(d) {
-				t.Errorf("%q (%d octets)", d, len(d))
-			}
 		}
 	}
 }

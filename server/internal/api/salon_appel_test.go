@@ -129,7 +129,7 @@ func (e envPaiement) jetonsAppel(t *testing.T, pass string, n int) []string {
 	return out
 }
 
-const corpsPro = `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`
+const corpsPro = `{"offre":"pro","jours":30,"moyen":"carte","renonciation":true}`
 
 // Sans relais configuré : la route n'existe pas (404 uniforme), même pour un membre.
 func TestAppelSansRelais(t *testing.T) {

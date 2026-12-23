@@ -40,8 +40,7 @@ var compteHeaders = []string{"X-Shh-Session"}
 // paiementHeaders : pass au porteur et en-tête de signature du prestataire (conception du
 // paiement §4, §5.2), lus seulement dans handlers_paiement.go, qui copie le second dans un
 // en-tête neuf donné au prestataire ; le pass n'est jamais gardé (seule son empreinte Q l'est).
-// D42-54 : Hmac, l'en-tête de signature d'OxaPay (seul prestataire).
-var paiementHeaders = []string{"X-Shh-Pass", "Hmac"}
+var paiementHeaders = []string{"X-Shh-Pass", "Signature"}
 
 // gardeHeaders : origine de la requête et type du corps, lus seulement dans api.go (guard,
 // crossSite, jsonType) pour refuser les requêtes d'un autre site ; seulement comparés à une
@@ -250,7 +249,7 @@ func routesDuCode(t *testing.T, prefixe string) (out []routeCode) {
 				m, p = "PATCH", motif // route sans méthode : 405
 			}
 			if strings.HasPrefix(p, prefixe) {
-				p = strings.NewReplacer("{n}", "0", "{nom}", "oxapay", "{boite}", "ReperIdAAAAAAAAAAAAAAA").Replace(p)
+				p = strings.NewReplacer("{n}", "0", "{nom}", "essai", "{boite}", "ReperIdAAAAAAAAAAAAAAA").Replace(p)
 				out = append(out, routeCode{m, p})
 			}
 			return true
@@ -296,7 +295,7 @@ func TestNoEcho(t *testing.T) {
 	hdrs := []map[string]string{
 		{"X-Repere": "ReperEntete", "X-Shh-Access": idOK, "X-Shh-Manage": "ReperEntete", "Origin": "https://ReperEntete"},
 		{"X-Shh-Access": secret, "X-Shh-Manage": secret, "X-Shh-Membre": secret, "X-Shh-Session": secret, "X-Shh-Pass": secret,
-			"X-Shh-Grant": secret, "X-Shh-Piece": idOK, "X-Shh-Access-New": secret, "Hmac": "ReperEntete"},
+			"X-Shh-Grant": secret, "X-Shh-Piece": idOK, "X-Shh-Access-New": secret, "Signature": "ReperEntete"},
 		{"X-Repere": "ReperEntete", "Authorization": "Bearer ReperEntete." + idOK},
 		{"X-Repere": "ReperEntete", "Authorization": "Bearer " + dl, "User-Agent": "ReperEntete/1.0", "Referer": "https://ReperEntete/" + idOK},
 	}

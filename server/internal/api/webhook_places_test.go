@@ -21,13 +21,13 @@ func TestPaiementWebhookPlacesSousCle(t *testing.T) {
 		}
 		rendre = append(rendre, f)
 	}
-	if w := e.do(req{method: "POST", path: "/api/payment/webhook/oxapay", body: corps}); w.Code != 503 || e.p.vuCorps != nil {
+	if w := e.do(req{method: "POST", path: "/api/payment/webhook/essai", body: corps}); w.Code != 503 || e.p.vuCorps != nil {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	for _, f := range rendre {
 		f()
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/oxapay", body: corps}), 200, `ok`)
+	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/essai", body: corps}), 200, `ok`)
 }
 
 // Revue du 1er décembre : des corps au goutte-à-goutte d'un seul bloc /48 (plusieurs /64) ne
@@ -54,5 +54,5 @@ func TestPaiementWebhookUnBlocNeBloquePas(t *testing.T) {
 	if pris != 4 {
 		t.Fatal("places prises par un seul /48 :", pris)
 	}
-	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/oxapay", body: []byte(`{"id":"evt_1","object":"event"}`)}), 200, `ok`)
+	expect(t, e.do(req{method: "POST", path: "/api/payment/webhook/essai", body: []byte(`{"id":"evt_1","object":"event"}`)}), 200, `ok`)
 }

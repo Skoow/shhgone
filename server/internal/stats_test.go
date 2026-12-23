@@ -253,8 +253,7 @@ func TestNoUnlistedCounter(t *testing.T) {
 }
 
 // sortants : appels qui ouvrent une connexion sortante (spec §35.1) ; interdits partout, sauf
-// internal/paiement/http.go (prestataires de paiement). Le repli reCAPTCHA (spec §26) est retiré
-// et n'a jamais été codé : aucune exception pour lui.
+// boucleLocale.
 // Plus aucune sortie SMTP (compte par passkey) : net/smtp est interdit
 // partout.
 var sortants = map[string]bool{
@@ -271,13 +270,7 @@ var sortants = map[string]bool{
 // par nom de paquet ci-dessous).
 var paquetsReseau = map[string]bool{"net": true, "net/http": true, "net/smtp": true, "crypto/tls": true}
 
-// paiementPermis : ce que internal/paiement/http.go, et lui seul, peut appeler parmi sortants
-// (conception du paiement §4) : le client HTTPS du prestataire (OxaPay, seul depuis D42-54),
-// créé seulement avec SHH_PAIEMENT=1 (TestClientPaiementSeulementAvecPaiement). Rien d'autre :
-// ni net.Dial, ni tls.Dial, ni http.Get ou http.DefaultClient.
-var paiementPermis = map[string]bool{"http.Client": true, "http.Transport": true, "http.NewRequestWithContext": true}
-
-// boucleLocale : seule autre exception, la ligne de commande « shhdrop admin etat|signales »
+// boucleLocale : seule exception, la ligne de commande « shhdrop admin etat|signales »
 // (cmd/shhdrop/admin_aide.go), qui lit GET /healthz/admin du serveur en marche sur la boucle
 // locale (spec §15.3 ; campagne d'essais du 6 décembre, ADMIN-12 à 17). Un seul http.Client et
 // un seul http.Transport, sans mandataire, vers 127.0.0.1 en littéral : vérifié par le texte
@@ -289,15 +282,11 @@ var boucleLocaleTexte = []string{
 	`c.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/healthz/admin")`,
 }
 
-// TestNoOutgoingHTTP : aucun client sortant hors de internal/paiement/http.go (prestataires de
-// paiement seulement) et du client de boucle locale de la ligne de commande (boucleLocale) ;
+// TestNoOutgoingHTTP : aucun client sortant hors du client de boucle locale de la ligne de commande (boucleLocale) ;
 // aucun client SMTP nulle part (plus d'exception SMTP, conception du compte par passkey §8).
-// Aucun saut : le repli reCAPTCHA (spec §26) a été retiré.
 func TestNoOutgoingHTTP(t *testing.T) {
-	paiementVu := false
 	locaux := map[string]int{}
 	for _, g := range sources(t, "..") {
-		paiementGo := g.rel == "internal/paiement/http.go"
 		aideGo := g.rel == "cmd/shhdrop/admin_aide.go"
 		for _, imp := range g.f.Imports {
 			p, _ := strconv.Unquote(imp.Path.Value)
@@ -316,8 +305,6 @@ func TestNoOutgoingHTTP(t *testing.T) {
 			if id, ok := sel.X.(*ast.Ident); ok {
 				k := id.Name + "." + sel.Sel.Name
 				switch {
-				case paiementGo && paiementPermis[k]:
-					paiementVu = paiementVu || k == "http.Client"
 				case aideGo && boucleLocale[k]:
 					locaux[k]++
 				case sortants[k]:
@@ -326,9 +313,6 @@ func TestNoOutgoingHTTP(t *testing.T) {
 			}
 			return true
 		})
-	}
-	if !paiementVu {
-		t.Error("internal/paiement/http.go ne crée plus de http.Client : exemption périmée, à retirer")
 	}
 	if locaux["http.Client"] != 1 || locaux["http.Transport"] != 1 {
 		t.Errorf("cmd/shhdrop/admin_aide.go : %v (attendu un seul client et un seul transport, de boucle locale ; sinon exemption périmée)", locaux)
@@ -342,59 +326,6 @@ func TestNoOutgoingHTTP(t *testing.T) {
 			t.Errorf("cmd/shhdrop/admin_aide.go : client de boucle locale changé, attendu une fois : %s", l)
 		}
 	}
-}
-
-// TestClientPaiementSeulementAvecPaiement : avec SHH_PAIEMENT=0, aucune connexion sortante vers
-// un prestataire. Le seul client (paiement.NouveauClient) n'est créé qu'à l'intérieur d'un
-// « if » qui lit Paiement (cfg.Paiement), dans son corps « alors », hors du paquet paiement.
-func TestClientPaiementSeulementAvecPaiement(t *testing.T) {
-	vu := false
-	for _, g := range sources(t, "..") {
-		if strings.HasPrefix(g.rel, "internal/paiement/") {
-			continue
-		}
-		var pile []ast.Node
-		ast.Inspect(g.f, func(n ast.Node) bool {
-			if n == nil {
-				pile = pile[:len(pile)-1]
-				return true
-			}
-			pile = append(pile, n)
-			sel, ok := n.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "paiement" || sel.Sel.Name != "NouveauClient" {
-				return true
-			}
-			vu = true
-			for i := len(pile) - 2; i >= 0; i-- {
-				if st, ok := pile[i].(*ast.IfStmt); ok && litChamp(st.Cond, "Paiement") && pile[i+1] == st.Body {
-					return true
-				}
-			}
-			t.Errorf("%s : paiement.NouveauClient hors d'un « if …Paiement » (avec SHH_PAIEMENT=0, aucune sortie)", g.rel)
-			return true
-		})
-	}
-	if !vu {
-		t.Error("paiement.NouveauClient n'est plus appelé : test périmé")
-	}
-}
-
-// litChamp : la condition lit le champ nom, jamais sous une négation.
-func litChamp(e ast.Expr, nom string) bool {
-	vu := false
-	ast.Inspect(e, func(n ast.Node) bool {
-		if u, ok := n.(*ast.UnaryExpr); ok && u.Op == token.NOT {
-			return false
-		}
-		if s, ok := n.(*ast.SelectorExpr); ok && s.Sel.Name == nom {
-			vu = true
-		}
-		return !vu
-	})
-	return vu
 }
 
 // TestPlusDeCourriel : le paquet internal/courriel n'existe plus, et aucune source du serveur

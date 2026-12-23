@@ -1,12 +1,6 @@
 package paiement
 
-import (
-	"errors"
-	"net/http"
-)
-
-// clientTest : client des tests (faux serveur httptest, son propre transport).
-func clientTest(c *http.Client) *Client { return &Client{c: c} }
+import "errors"
 
 // prendreJour : prendreDuJour rendu comme avant (nombre pris, 0 si refusé sans erreur de base).
 func prendreJour(s *Service, p Pass, n int) (int, error) {

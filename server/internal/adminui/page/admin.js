@@ -216,8 +216,8 @@ function appels(e) {
 
 // ----- Paiement (SHH_PAIEMENT=1) -----
 
-// D42-54 : OxaPay, « non configuré » tant que sa clé marchand n'est pas posée.
-const PRESTATAIRES = [['crypto', 'Cryptomonnaie (OxaPay)']];
+// « Non configuré » tant qu'aucun prestataire n'est branché (D42-121).
+const PRESTATAIRES = [['carte', 'Carte bancaire']];
 
 function afficherPaiement(a) {
   dernierPaiement = a;
@@ -271,14 +271,14 @@ function afficherPaiement(a) {
 }
 
 // Campagne d'essais du 6 décembre : la suspension est écrite sur disque et gardée au redémarrage
-// (n° 35, ADMIN-7) ; sans prestataire vendable (clé OxaPay non posée), aucune vente n'est
+// (n° 35, ADMIN-7) ; sans prestataire vendable, aucune vente n'est
 // possible : pas de bouton, sauf pour rétablir une suspension posée avant (ADMIN-8).
 function boutonVentes() {
-  const vendable = !!(dernierPaiement && dernierPaiement.crypto && dernierPaiement.crypto.vendable);
+  const vendable = !!(dernierPaiement && dernierPaiement.carte && dernierPaiement.carte.vendable);
   $('ventes').hidden = !vendable && !suspendues;
   $('ventes').textContent = suspendues ? 'Rétablir les ventes' : 'Suspendre les ventes';
   $('ventes-etat').textContent = !vendable && !suspendues
-    ? 'Aucune vente possible : la clé OxaPay n’est pas posée. Les accès offerts fonctionnent.'
+    ? 'Aucune vente possible : aucun prestataire de paiement. Les accès offerts fonctionnent.'
     : suspendues
       ? 'Suspendues, même après un redémarrage : aucune nouvelle commande. Les paiements en cours sont crédités, les pass payés gardent leurs droits. Aussi par SSH : shhdrop admin paiement ventes retablir.'
       : 'Ouvertes. Suspendre refuse les nouvelles commandes, même après un redémarrage, jusqu’à « Rétablir » ; les paiements en cours et les pass payés ne sont pas touchés.';

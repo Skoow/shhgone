@@ -195,7 +195,7 @@ func cumuler(a *Compteurs, b Compteurs) {
 
 // CAEstime : chiffre d'affaires estimé, en centimes d'euro : pass vendus × prix public de
 // l'offre (paiement.Prix, offres.go). Jamais un montant reçu (le serveur n'en garde aucun) :
-// ni remboursement, ni rétractation, ni écart de cours de la cryptomonnaie.
+// ni remboursement, ni rétractation.
 func CAEstime(c Compteurs) int64 {
 	return c.VentesPlusMois*paiement.Prix(paiement.Plus, paiement.JoursMois) +
 		c.VentesPlusAn*paiement.Prix(paiement.Plus, paiement.JoursAn) +

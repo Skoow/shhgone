@@ -553,7 +553,7 @@ func (s *server) guard(next http.Handler) http.Handler {
 		// consommer les quotas d'une adresse partagée par des POST « simples » (sans
 		// préflight). Sans l'en-tête (apps, curl, Caddy qui le retire) : rien ne change ; le
 		// type de contenu exigé des corps JSON (jsonType) couvre alors ce cas. Webhooks : appelés
-		// par le prestataire (OxaPay, D42-54), pas par un navigateur.
+		// par le prestataire, pas par un navigateur.
 		if !webhook && crossSite(r) {
 			writeErr(w, http.StatusForbidden, "cross_site")
 			return

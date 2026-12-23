@@ -1,8 +1,7 @@
-// Package paiement : offres Plus et Pro en paiement unique, en cryptomonnaie seulement (D42-44),
-// par redirection vers la page hébergée du prestataire (conception du paiement,
-// docs/conception/specs/2026-11-19-paiement-design.md). D42-54 : le prestataire est OxaPay
-// (oxapay.go), branché seulement quand sa clé marchand est posée ; sans elle rien n'est vendu
-// et les pass viennent des accès offerts. Le droit est donné à un pass au porteur
+// Package paiement : offres Plus et Pro en paiement unique, par redirection vers la page hébergée
+// du prestataire (conception du paiement, docs/conception/specs/2026-11-19-paiement-design.md).
+// Aucun prestataire n'est branché (D42-121) : rien n'est vendu et les pass viennent des accès
+// offerts. Le droit est donné à un pass au porteur
 // P (32 octets tirés par l'appareil) ; le serveur n'en garde que l'empreinte Q, dans une base à
 // part (paiements.db) qui ne contient rien qui désigne une personne, un partage, un salon ou un
 // compte. Les webhooks signés des prestataires sont la seule source de vérité d'un paiement.
@@ -24,9 +23,9 @@ const (
 type Moyen uint8
 
 const (
-	// Crypto : seul moyen (D42-44, 1er décembre 2026 : les valeurs 1 et 2 sont retirées ; la
-	// valeur 3 est gardée, c'est celle de la colonne `moyen` de la base).
-	Crypto Moyen = 3 // OxaPay (D42-54)
+	// Carte : seul moyen (D42-121). Les valeurs 2 et 3 sont celles d'anciens moyens, encore
+	// permises par la colonne `moyen` de la base : jamais réutilisées.
+	Carte Moyen = 1
 )
 
 // Périodes vendues (conception §1, D42-43) : de date à date, un mois ou un an du calendrier (le
@@ -41,7 +40,6 @@ const (
 // dans web/src/limits.ts (TestOffresCommeLeSite).
 type Detail struct {
 	Nom          string // « plus », « pro » (API, métadonnées du prestataire)
-	Libelle      string // nom montré par le prestataire
 	Mois, An     int64  // prix TTC en centimes
 	JetonsPeriod int    // jetons par mois, de date à date (§5.4) ; 1 jeton = 10 Mio (D42-97)
 	Droits       []string
@@ -65,9 +63,9 @@ type Detail struct {
 // jamais annoncés avant (avant, l'état les rendait déjà).
 var details = [3]Detail{
 	{},
-	{Nom: "plus", Libelle: "Shhgone Plus", Mois: 1000, An: 10000, JetonsPeriod: 15360,
+	{Nom: "plus", Mois: 1000, An: 10000, JetonsPeriod: 15360,
 		Droits: []string{"partage_plus", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
-	{Nom: "pro", Libelle: "Shhgone Pro", Mois: 2500, An: 25000, JetonsPeriod: 30720,
+	{Nom: "pro", Mois: 2500, An: 25000, JetonsPeriod: 30720,
 		Droits: []string{"partage_pro", "appel_audio", "appel_video", "salon_nouvelle_duree"}},
 }
 
@@ -150,34 +148,16 @@ func Prix(o Offre, jours int) int64 {
 }
 
 // Formule : ce que la personne choisit (conception §1, D42-44) : une offre et une période,
-// payées une fois, en crypto. Aucun abonnement ni renouvellement.
+// payées une fois, par carte. Aucun abonnement ni renouvellement.
 type Formule struct {
 	Offre Offre
 	Jours int // 30 (un mois) ou 365 (un an) : identifiant de la période, pas une durée
 	Moyen Moyen
 }
 
-// Valide : offre et période connues, moyen crypto.
+// Valide : offre et période connues, moyen carte.
 func (f Formule) Valide() bool {
-	return f.Offre.Valide() && (f.Jours == JoursMois || f.Jours == JoursAn) && f.Moyen == Crypto
-}
-
-// Description : texte montré par le prestataire (aucune donnée personnelle).
-func (f Formule) Description() string {
-	p := "1 mois"
-	if f.Jours == JoursAn {
-		p = "1 an"
-	}
-	return f.Offre.Detail().Libelle + ", " + p
-}
-
-// descriptionAvecExecution : description d'une vente chez le prestataire, qui n'a pas de
-// métadonnées : l'offre, puis la demande expresse d'exécution immédiate, son heure et la
-// renonciation au droit de rétractation cochées par l'acheteur (D42-56 ; conception §3, §9.4 :
-// preuve gardée par le prestataire avec la transaction). 127 octets au plus.
-func descriptionAvecExecution(d Demande) string {
-	return d.Formule.Description() + " ; exécution immédiate demandée " +
-		time.Unix(d.RenonciationHeure, 0).UTC().Format(time.RFC3339) + ", renonciation à la rétractation"
+	return f.Offre.Valide() && (f.Jours == JoursMois || f.Jours == JoursAn) && f.Moyen == Carte
 }
 
 // moisDe : nombre de mois du calendrier de la période d'identifiant jours (30 → 1, 365 → 12).

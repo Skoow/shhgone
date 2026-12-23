@@ -15,12 +15,12 @@ import (
 // Aucun montant, même agrégé : le chiffre d'affaires se lit chez le prestataire, jamais ici (le
 // serveur ne garde aucun montant, conception du paiement §5.1).
 
-// indiceDe : indice des compteurs du prestataire pr, son Moyen (3 : crypto) ; 0 : révocation à la main (shhdrop admin paiement revoquer).
+// indiceDe : indice des compteurs du prestataire pr, son Moyen (1 : carte) ; 0 : révocation à la main (shhdrop admin paiement revoquer).
 func indiceDe(pr Prestataire) int {
 	if _, ok := pr.(revocateur); ok {
 		return 0
 	}
-	if m := pr.Moyen(); m == Crypto {
+	if m := pr.Moyen(); m == Carte {
 		return int(m)
 	}
 	return 0
@@ -160,10 +160,9 @@ type AgregatsPrestataire struct {
 type Agregats struct {
 	// Suspendu : ventes suspendues par l'exploitant (gardé au redémarrage, n° 35 du 6 décembre).
 	Suspendu bool `json:"ventes_suspendues"`
-	// Crypto : prestataire de la cryptomonnaie, seul moyen (D42-44) : OxaPay (D42-54), « non
-	// configuré » tant que sa clé n'est pas posée. RevocationsMain : shhdrop admin paiement
-	// revoquer.
-	Crypto          AgregatsPrestataire `json:"crypto"`
+	// Carte : prestataire de la carte, seul moyen (D42-121), « non configuré » tant qu'aucun
+	// n'est branché. RevocationsMain : shhdrop admin paiement revoquer.
+	Carte           AgregatsPrestataire `json:"carte"`
 	RevocationsMain int64               `json:"revocations_a_la_main"`
 	// Lus à l'instant dans paiements.db : pass payés valables (non révoqués, non échus) par
 	// offre ; pass payés révoqués encore gardés ; accès offerts valables (comptés à part : ni
@@ -197,7 +196,7 @@ func (s *Service) prestataire(m Moyen) AgregatsPrestataire {
 func (s *Service) Agregats() (Agregats, error) {
 	now := s.now()
 	auj := jourDe(now)
-	a := Agregats{Suspendu: s.Suspendue(), Crypto: s.prestataire(Crypto), RevocationsMain: s.cpt.par[0].revocations.Load(),
+	a := Agregats{Suspendu: s.Suspendue(), Carte: s.prestataire(Carte), RevocationsMain: s.cpt.par[0].revocations.Load(),
 		Recentes: s.nRecentes(now), RecentesMax: maxEnAttente, JetonsActif: s.jetons != nil}
 	if err := s.db.QueryRow(`SELECT coalesce(sum(offert=0 AND revoque=0 AND fin_jour>?1 AND offre=1), 0),
 		coalesce(sum(offert=0 AND revoque=0 AND fin_jour>?1 AND offre=2), 0), coalesce(sum(offert=0 AND revoque=1), 0),

@@ -49,80 +49,17 @@ func TestSetupPaiement(t *testing.T) {
 	if err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatal(fi, err)
 	}
-	// Sans clé OxaPay (D42-54) : aucun prestataire, donc aucun moyen proposé et aucune commande
+	// Aucun prestataire (D42-121), donc aucun moyen proposé et aucune commande
 	// possible ; les jetons anonymes (et les accès offerts) fonctionnent.
 	if m := p.svc.Moyens(); len(m) != 0 {
 		t.Fatal("moyens", m)
 	}
 	if _, err := p.svc.Commander(context.Background(), paiement.Pass{1}, paiement.Formule{Offre: paiement.Plus,
-		Jours: 30, Moyen: paiement.Crypto}, true); !errors.Is(err, paiement.ErrMoyen) {
+		Jours: 30, Moyen: paiement.Carte}, true); !errors.Is(err, paiement.ErrMoyen) {
 		t.Fatal("commande sans prestataire :", err)
 	}
 	if p.svc.Jetons() == nil {
 		t.Fatal("jetons absents")
-	}
-}
-
-func secretTest(t *testing.T, dir, nom, val string) string {
-	t.Helper()
-	p := filepath.Join(dir, nom)
-	if err := os.WriteFile(p, []byte(val+"\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
-// D42-54 : avec la clé marchand d'OxaPay posée, la crypto est proposée et le webhook
-// « oxapay » est lu ; aucun autre prestataire.
-func TestSetupPaiementOxaPay(t *testing.T) {
-	cfg := cfgPaiement(t)
-	cfg.Pay.OxaPayCleFile = secretTest(t, t.TempDir(), "oxapay", "OXA-cle-secrete")
-	p, err := setupPaiement(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.db.Close()
-	if m := p.svc.Moyens(); len(m) != 1 || m[0] != paiement.Crypto || p.svc.PrestataireDe("oxapay") == nil {
-		t.Fatal("moyens", m)
-	}
-	for _, nom := range []string{"nowpayments", "btcpay", "stripe", "paypal"} {
-		if p.svc.PrestataireDe(nom) != nil {
-			t.Error(nom, "branché")
-		}
-	}
-}
-
-// Clé OxaPay illisible : refus de démarrer avant de créer paiements.db ; le message ne montre
-// jamais la valeur.
-func TestSetupPaiementOxaPayRefus(t *testing.T) {
-	cas := map[string]func(d string) string{
-		"fichier absent": func(d string) string { return filepath.Join(d, "absent") },
-		"clé vide":       func(d string) string { return secretTest(t, d, "v", "") },
-		"clé avec espace": func(d string) string {
-			return secretTest(t, d, "e", "OXA secret_large")
-		},
-		"droits larges": func(d string) string {
-			p := secretTest(t, d, "z", "OXA_cle_large")
-			os.Chmod(p, 0o644)
-			return p
-		},
-	}
-	for nom, chemin := range cas {
-		cfg := cfgPaiement(t)
-		cfg.Pay.OxaPayCleFile = chemin(t.TempDir())
-		p, err := setupPaiement(cfg)
-		if err == nil {
-			p.db.Close()
-			t.Errorf("%s accepté", nom)
-			continue
-		}
-		msg := publicMessage(err)
-		if strings.Contains(msg, "secret_large") || strings.Contains(msg, "OXA_cle") || msg == "" {
-			t.Errorf("%s : message %q", nom, msg)
-		}
-		if _, err := os.Stat(filepath.Join(cfg.DataDir, "paiements.db")); !os.IsNotExist(err) {
-			t.Errorf("%s : base créée malgré le refus", nom)
-		}
 	}
 }
 
@@ -315,8 +252,8 @@ func TestAdminPaiementAgregats(t *testing.T) {
 	}
 	var a paiement.Agregats
 	json.Unmarshal([]byte(body), &a)
-	// Sans clé OxaPay (D42-54) : aucun prestataire, « non configuré » ; jetons actifs.
-	if a.Crypto.Configure || a.Crypto.Vendable || !a.JetonsActif || a.Suspendu {
+	// Aucun prestataire (D42-121) : « non configuré » ; jetons actifs.
+	if a.Carte.Configure || a.Carte.Vendable || !a.JetonsActif || a.Suspendu {
 		t.Fatalf("%+v", a)
 	}
 	// Plus aucun champ des abonnements dans la réponse (D42-44).

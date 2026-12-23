@@ -102,9 +102,8 @@ type Evenement struct {
 }
 
 // Prestataire : un moyen de paiement, création de la page de paiement et vérification des
-// webhooks. Paiement unique seulement (D42-44). Implémentation : oxapay.go (D42-54), branchée
-// seulement quand la clé marchand d'OxaPay est posée (SHH_OXAPAY_CLE_FILE) ; sans elle, aucun
-// prestataire et aucune vente (« Bientôt »).
+// webhooks. Paiement unique seulement (D42-44). Aucune implémentation (D42-121) : aucune vente
+// (« Bientôt »), le modèle est essayé par le faux prestataire des tests.
 type Prestataire interface {
 	Moyen() Moyen
 	Nom() string // nom court du prestataire (chemin de son webhook, empreinte des références)
@@ -120,7 +119,7 @@ type Config struct {
 	DB      *sql.DB
 	Now     func() time.Time
 	Origine string // SHH_ORIGIN
-	// Prestataires : OxaPay si sa clé est posée (D42-54), sinon aucun (aucune vente).
+	// Prestataires : aucun en service (D42-121 : aucune vente).
 	Prestataires []Prestataire
 	// Emetteur : issuer_name des jetons anonymes (hôte de SHH_ORIGIN) ; vide : pas de jetons.
 	Emetteur string
@@ -176,7 +175,7 @@ func (s *Service) nRecentes(now time.Time) int64 {
 	return n
 }
 
-// NewService : chaque prestataire une seule fois ; aucun (clé OxaPay pas encore posée) : rien
+// NewService : chaque prestataire une seule fois ; aucun : rien
 // n'est vendable, le reste (pass, jetons, accès offerts, révocation à la main) fonctionne.
 func NewService(c Config) (*Service, error) {
 	if c.DB == nil || c.Now == nil || c.Origine == "" {
@@ -188,7 +187,7 @@ func NewService(c Config) (*Service, error) {
 	}
 	for _, p := range c.Prestataires {
 		m := p.Moyen()
-		if m != Crypto || s.prest[m] != nil {
+		if m != Carte || s.prest[m] != nil {
 			return nil, errors.New("paiement : prestataire en double ou inconnu")
 		}
 		s.prest[m] = p
@@ -199,17 +198,17 @@ func NewService(c Config) (*Service, error) {
 // Jetons : émission et dépense des jetons anonymes (nil sans Emetteur).
 func (s *Service) Jetons() *Jetons { return s.jetons }
 
-// Moyens proposés : la crypto (OxaPay, D42-54), ou aucun (clé OxaPay pas encore posée).
+// Moyens proposés : la carte si son prestataire est branché, sinon aucun.
 func (s *Service) Moyens() []Moyen {
-	if s.vendable(Crypto) {
-		return []Moyen{Crypto}
+	if s.vendable(Carte) {
+		return []Moyen{Carte}
 	}
 	return nil
 }
 
 // vendable : le moyen m peut prendre une nouvelle commande (son prestataire est configuré).
 func (s *Service) vendable(m Moyen) bool {
-	return m == Crypto && s.prest[m] != nil
+	return m == Carte && s.prest[m] != nil
 }
 
 // Prestataire du webhook nommé (nil : inconnu ou non configuré).

@@ -21,30 +21,12 @@ type paiements struct {
 	svc *paiement.Service
 }
 
-// setupPaiement : sans SHH_PAIEMENT=1, rien (nil : aucun fichier lu ni créé, aucun client
-// sortant). Sinon la clé marchand d'OxaPay, si elle est posée (SHH_OXAPAY_CLE_FILE, D42-54),
-// est lue et vérifiée (refus de démarrer, message sans valeur), paiements.db ouverte (créée en
-// 0600) dans SHH_DATA_DIR, puis le service avec OxaPay. Sans clé : aucun prestataire, aucun
-// client sortant, aucune vente (« Bientôt ») ; pass, jetons et accès offerts fonctionnent.
+// setupPaiement : sans SHH_PAIEMENT=1, rien (nil : aucun fichier lu ni créé). Sinon paiements.db
+// ouverte (créée en 0600) dans SHH_DATA_DIR, puis le service, sans prestataire (D42-121) : aucune
+// vente (« Bientôt ») ; pass, jetons et accès offerts fonctionnent.
 func setupPaiement(cfg config.Config) (*paiements, error) {
 	if !cfg.Paiement {
 		return nil, nil
-	}
-	p := cfg.Pay
-	var prest []paiement.Prestataire
-	if p.AvecOxaPay() {
-		cle, err := paiement.LireSecret("SHH_OXAPAY_CLE_FILE", p.OxaPayCleFile)
-		if err != nil {
-			return nil, shown(err.Error())
-		}
-		var cl *paiement.Client
-		// Condition redondante avec le retour ci-dessus, gardée exprès :
-		// TestClientPaiementSeulementAvecPaiement vérifie que le seul client sortant n'est créé
-		// que dans un « if …Paiement ».
-		if cfg.Paiement {
-			cl = paiement.NouveauClient()
-		}
-		prest = append(prest, paiement.NouvelOxaPay(cle, p.Essai, cl))
 	}
 	db, err := paiement.OuvrirBase(filepath.Join(cfg.DataDir, "paiements.db"))
 	if errors.Is(err, paiement.ErrBasePlusRecente) {
@@ -53,14 +35,14 @@ func setupPaiement(cfg config.Config) (*paiements, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := paiement.MarquerMode(db, p.Essai); err != nil {
+	if err := paiement.MarquerMode(db, cfg.Pay.Essai); err != nil {
 		db.Close()
 		if errors.Is(err, paiement.ErrBaseEssai) || errors.Is(err, paiement.ErrBaseReelle) {
 			return nil, shown(err.Error())
 		}
 		return nil, err
 	}
-	svc, err := paiement.NewService(paiement.Config{DB: db, Now: cfg.Now, Origine: cfg.Origin, Prestataires: prest,
+	svc, err := paiement.NewService(paiement.Config{DB: db, Now: cfg.Now, Origine: cfg.Origin,
 		Emetteur: emetteurJetons(cfg.Origin), FichierSuspension: filepath.Join(cfg.DataDir, FichierVentesSuspendues)})
 	if err != nil {
 		db.Close()
@@ -119,7 +101,7 @@ func runPaiement(args []string, cfg config.Config, stdout, stderr io.Writer, usa
 		if paiement.FichierSuspenduPresent(f) {
 			fmt.Fprintf(stdout, "ventes suspendues : aucune nouvelle commande, même après un redémarrage (%s)\n", dir)
 		} else {
-			fmt.Fprintf(stdout, "ventes ouvertes (si la clé OxaPay est posée) (%s)\n", dir)
+			fmt.Fprintf(stdout, "ventes ouvertes (si un prestataire de paiement est branché) (%s)\n", dir)
 		}
 		return 0
 	}

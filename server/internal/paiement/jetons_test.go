@@ -195,7 +195,7 @@ func TestJetonsClesAvance(t *testing.T) {
 
 func TestJetonsEmissionDepense(t *testing.T) {
 	b, j := bancJetons(t)
-	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
+	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Carte})
 	b.webhook(t, confirme(c, "pi_1", 1000))
 	spki := clePour(t, j, Plus, 0)
 	if !bytes.Equal(spki, clePour(t, j, Plus, 0)) {
@@ -260,7 +260,7 @@ func TestJetonsEmissionDepense(t *testing.T) {
 
 func TestJetonsRefus(t *testing.T) {
 	b, j := bancJetons(t)
-	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
+	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Carte})
 	b.webhook(t, confirme(c, "pi_1", 1000))
 	spki := clePour(t, j, Plus, 0)
 	r, _ := client(t, spki, "shhgone.test")
@@ -337,7 +337,7 @@ func TestJetonsRefus(t *testing.T) {
 // Demandes simultanées : un jeton n'est dépensé qu'une fois, et la limite du jour d'un pass tient.
 func TestJetonsSimultanes(t *testing.T) {
 	b, j := bancJetons(t)
-	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
+	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Carte})
 	b.webhook(t, confirme(c, "pi_1", 1000))
 	r, fin := client(t, clePour(t, j, Plus, 0), "shhgone.test")
 	sigs, _, err := j.Emettre(b.s, passN(1), [][]byte{r})

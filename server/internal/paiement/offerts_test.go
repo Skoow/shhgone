@@ -116,7 +116,7 @@ func TestOffrirJamaisPSurDisque(t *testing.T) {
 	}
 	defer db.Close()
 	s, err := NewService(Config{DB: db, Now: time.Now, Origine: "https://shhgone.test",
-		Prestataires: []Prestataire{&faux{moyen: Crypto}}})
+		Prestataires: []Prestataire{&faux{moyen: Carte}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestOffertReservePro(t *testing.T) {
 	if n, _, _ := prendre(b.s, p, 50000); n != 30720 {
 		t.Fatal("recharge", n)
 	}
-	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
+	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Carte})
 	if err := b.webhook(t, confirme(c, "pi_7", 2500)); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +275,7 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 func TestRevoquerOffert(t *testing.T) {
 	b, j := bancJetons(t)
 	p, a, _ := b.s.Offrir(JoursOffertSansFin, "")
-	c := b.commander(t, passN(3), Formule{Pro, JoursMois, Crypto})
+	c := b.commander(t, passN(3), Formule{Pro, JoursMois, Carte})
 	if err := b.webhook(t, confirme(c, "pi_3", 2500)); err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestRevoquerOffert(t *testing.T) {
 // ni en base64url, ni en hexadécimal) ; échu après sa fin ; réserve rechargée affichée pleine.
 func TestAccesOffertsListe(t *testing.T) {
 	b := nouveauBanc(t)
-	c := b.commander(t, passN(4), Formule{Pro, JoursMois, Crypto})
+	c := b.commander(t, passN(4), Formule{Pro, JoursMois, Carte})
 	b.webhook(t, confirme(c, "pi_4", 2500))
 	p1, a1, _ := b.s.Offrir(JoursOffertMois, "")
 	b.now = b.now.Add(24 * time.Hour)
@@ -348,7 +348,7 @@ func TestAccesOffertsListe(t *testing.T) {
 // TestAgregatsOfferts : les accès offerts sont comptés à part, jamais comme pass payés.
 func TestAgregatsOfferts(t *testing.T) {
 	b := nouveauBanc(t)
-	c := b.commander(t, passN(5), Formule{Pro, JoursMois, Crypto})
+	c := b.commander(t, passN(5), Formule{Pro, JoursMois, Carte})
 	b.webhook(t, confirme(c, "pi_5", 2500))
 	b.s.Offrir(JoursOffertMois, "")
 	_, a, _ := b.s.Offrir(JoursOffertAn, "")
@@ -368,7 +368,7 @@ func TestCommanderPassConnuRefuse(t *testing.T) {
 	}
 	refuse := func(cas string) {
 		t.Helper()
-		if _, err := b.s.Commander(t.Context(), p, Formule{Plus, JoursAn, Crypto}, true); !errors.Is(err, ErrConflit) {
+		if _, err := b.s.Commander(t.Context(), p, Formule{Plus, JoursAn, Carte}, true); !errors.Is(err, ErrConflit) {
 			t.Fatal(cas, err)
 		}
 	}

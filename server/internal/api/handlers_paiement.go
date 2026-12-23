@@ -27,9 +27,8 @@ type paiementAPI struct {
 	comptes *compte.Service
 }
 
-// maxWebhook : corps d'un webhook (conception §4.4). Un webhook d'OxaPay fait moins de 2 Kio
-// (une facture, ses quelques transactions) : 16 Kio, comme pour l'ancien prestataire
-// NOWPayments depuis la revue du 1er décembre. webhookReadTimeout : un corps aussi
+// maxWebhook : corps d'un webhook (conception §4.4). 16 Kio couvrent largement un
+// webhook de paiement. webhookReadTimeout : un corps aussi
 // petit arrive en entier en bien moins de 3 s ; au-delà, la place est rendue (contre les
 // lectures au goutte-à-goutte qui tenaient les places 10 s).
 const maxWebhook = 16 << 10
@@ -302,8 +301,8 @@ func (s *server) jetonsAcces(r *http.Request, extra []string) (share.Tier, [][]b
 	return tier, spent, nil
 }
 
-// Moyens de paiement de l'API : la crypto seule (D42-44 ; « carte » et « paypal » retirés).
-var nomsMoyens = [...]string{"", "", "", "crypto"}
+// Moyens de paiement de l'API : la carte seule (D42-121).
+var nomsMoyens = [...]string{"", "carte"}
 
 func moyenDe(s string) (paiement.Moyen, bool) {
 	for i, n := range nomsMoyens {
@@ -317,7 +316,7 @@ func moyenDe(s string) (paiement.Moyen, bool) {
 // offre : moyens proposés par ce serveur, état de la vente (venteDe) et droits « bientôt »
 // (aucun secret). Plus de régime ni de taux de TVA (D42-53 : franchise en base, la note de
 // vente, faite sur l'appareil, porte des prix sans TVA). Sans prestataire, aucun
-// moyen et vente « bientot » tant que la clé OxaPay n'est pas posée (D42-54).
+// moyen et vente « bientot » (D42-121).
 func (a paiementAPI) offre(w http.ResponseWriter, _ *http.Request) {
 	moyens := []string{} // jamais null en JSON
 	for _, m := range a.p.Moyens() {
@@ -332,8 +331,8 @@ func (a paiementAPI) offre(w http.ResponseWriter, _ *http.Request) {
 }
 
 // venteDe : « ouverte » si au moins un moyen est proposé, sinon « bientot » (aucun paiement
-// possible tant que la clé marchand d'OxaPay n'est pas posée, D42-54 ; le site et les apps
-// affichent alors les offres payantes avec « Bientôt », sans bouton de paiement actif).
+// possible ; le site et les apps affichent alors les offres payantes avec « Bientôt », sans bouton
+// de paiement actif).
 func venteDe(moyens []string) string {
 	if len(moyens) == 0 {
 		return "bientot"
@@ -558,10 +557,10 @@ func (a paiementAPI) revoquer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// webhook : corps brut (≤ 16 Kio, lu en 3 s), seul l'en-tête de signature d'OxaPay (HMAC),
-// puis le service, qui relit le paiement chez OxaPay avant tout crédit. 200 « ok » (réponse
-// exigée par OxaPay) : traité ou ignoré ; 400 : signature fausse ; 500 : à réessayer (relecture
-// impossible : OxaPay renvoie le webhook) ; 503 : occupé.
+// webhook : corps brut (≤ 16 Kio, lu en 3 s), seul l'en-tête Signature (nom
+// à accorder au prestataire choisi), puis le service, dont le prestataire vérifie la signature
+// avant tout crédit. 200 « ok » : traité ou ignoré ; 400 : signature fausse ; 500 : à réessayer ; 503 :
+// occupé.
 func (a paiementAPI) webhook(w http.ResponseWriter, r *http.Request) {
 	pr := a.p.PrestataireDe(r.PathValue("nom"))
 	if pr == nil {
@@ -595,14 +594,8 @@ func (a paiementAPI) webhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request")
 		return
 	}
-	// Noms écrits un à un (minimize_test.go : seuls des littéraux de la liste paiementHeaders).
-	h := http.Header{}
-	ajout := func(nom string, vals []string) {
-		for _, v := range vals {
-			h.Add(nom, v)
-		}
-	}
-	ajout("Hmac", r.Header.Values("Hmac"))
+	// Nom écrit en littéral (minimize_test.go, paiementHeaders).
+	h := http.Header{"Signature": r.Header.Values("Signature")}
 	switch err := a.p.Webhook(r.Context(), pr, h, corps); {
 	case err == nil:
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

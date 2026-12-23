@@ -33,7 +33,7 @@ func (e envPaiement) passPaye(t *testing.T, n byte, corps string) string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.p.svc.Commander(context.Background(), p, paiement.Formule{Offre: o, Jours: f.Jours, Moyen: paiement.Crypto}, true); err != nil {
+		if _, err := e.p.svc.Commander(context.Background(), p, paiement.Formule{Offre: o, Jours: f.Jours, Moyen: paiement.Carte}, true); err != nil {
 			t.Fatal(err)
 		}
 	} else if w := e.do(req{method: "POST", path: "/api/payment/order", hdr: map[string]string{"X-Shh-Pass": pass}, body: e.preuve(t, corps, "")}); w.Code != 200 {
@@ -202,7 +202,7 @@ func TestPartagePayantParJeton(t *testing.T) {
 		t.Error("forme entre guillemets", code)
 	}
 	// Pro : 7 jours ; 10 ouvertures au plus (20 avant D42-90 : 11 et 20 refusés).
-	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`)
+	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"carte","renonciation":true}`)
 	jp := e.jetonsPour(t, pro, "pro", 1)
 	_, c = e.creerAvec(t, newKeys(), 1, pt(jp[0]))
 	for _, n := range []int{11, 20} {

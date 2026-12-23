@@ -9,7 +9,7 @@ import "testing"
 
 func BenchmarkJetons(b *testing.B) {
 	bc, j := bancJetons(b)
-	c := bc.commander(b, passN(1), Formule{Plus, JoursMois, Crypto})
+	c := bc.commander(b, passN(1), Formule{Plus, JoursMois, Carte})
 	if err := bc.webhook(b, confirme(c, "pi_1", 1000)); err != nil {
 		b.Fatal(err)
 	}

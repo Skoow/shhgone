@@ -113,7 +113,7 @@ func TestMalveillantPayerPlus(t *testing.T) {
 	e.svc.Blobs.CreuxPourTests = true // brouillons de 10 Gio : fichiers creux sur la machine de test
 	pass := e.passPaye(t, 1, corpsCommande)
 	j := e.jetonsEnLots(t, pass, "plus", 200)
-	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`)
+	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"carte","renonciation":true}`)
 	jPro := e.jetonsPour(t, pro, "pro", 1)
 	code, c := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + j[0]})
 	if code != 201 {
@@ -227,7 +227,7 @@ func TestMalveillantPayerPlus(t *testing.T) {
 func TestMalveillantFinSansPayer(t *testing.T) {
 	e := newEnvPaiement(t)
 	e.svc.Blobs.CreuxPourTests = true
-	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"crypto","renonciation":true}`)
+	pro := e.passPaye(t, 2, `{"offre":"pro","jours":30,"moyen":"carte","renonciation":true}`)
 	const n0 = 230
 	j := e.jetonsEnLots(t, pro, "pro", n0)
 	_, c := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + j[0]})
@@ -279,7 +279,7 @@ func TestMalveillantFinSansPayer(t *testing.T) {
 // restants.
 func TestMalveillantEmissionMensuelle(t *testing.T) {
 	e := newEnvPaiement(t)
-	pass := e.passPaye(t, 1, `{"offre":"plus","jours":365,"moyen":"crypto","renonciation":true}`) // un an : la remise à neuf se voit
+	pass := e.passPaye(t, 1, `{"offre":"plus","jours":365,"moyen":"carte","renonciation":true}`) // un an : la remise à neuf se voit
 	etat := func() (int, string) {
 		w := e.do(req{method: "POST", path: "/api/payment/status", hdr: map[string]string{"X-Shh-Pass": pass}})
 		var s struct {

@@ -24,8 +24,8 @@ func etatPaiement(t *testing.T, e *env) string {
 }
 
 // OFFRES-15 et ROBUSTESSE-13 (campagne d'essais du 6 décembre) : « État du service » ne dit
-// « ok » pour le paiement que si une vente est possible : sans prestataire (clé OxaPay non
-// posée, offres « Bientôt ») : « ferme » ; ventes suspendues par l'exploitant : « suspendu ».
+// « ok » pour le paiement que si une vente est possible : sans prestataire
+// (offres « Bientôt ») : « ferme » ; ventes suspendues par l'exploitant : « suspendu ».
 func TestEtatServicePaiement(t *testing.T) {
 	e := newEnvPaiement(t)
 	if got := etatPaiement(t, e.env); got != "ok" {

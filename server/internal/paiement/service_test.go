@@ -43,7 +43,7 @@ type banc struct {
 	now time.Time
 }
 
-// nouveauBanc : service avec un faux prestataire de cryptomonnaie (seul moyen, D42-44).
+// nouveauBanc : service avec un faux prestataire de carte (seul moyen, D42-121).
 func nouveauBanc(t testing.TB) *banc {
 	t.Helper()
 	db, err := OuvrirBase(filepath.Join(t.TempDir(), "paiements.db"))
@@ -51,7 +51,7 @@ func nouveauBanc(t testing.TB) *banc {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	b := &banc{db: db, f: &faux{moyen: Crypto, url: "https://paie.example/c/1"}, now: time.Date(2026, 11, 19, 15, 4, 5, 0, time.UTC)}
+	b := &banc{db: db, f: &faux{moyen: Carte, url: "https://paie.example/c/1"}, now: time.Date(2026, 11, 19, 15, 4, 5, 0, time.UTC)}
 	b.s, err = NewService(Config{DB: db, Now: func() time.Time { return b.now }, Origine: "https://shhgone.test",
 		Prestataires: []Prestataire{b.f}})
 	if err != nil {
@@ -68,7 +68,7 @@ func passN(n byte) Pass {
 	return p
 }
 
-var plusMois = Formule{Plus, JoursMois, Crypto}
+var plusMois = Formule{Plus, JoursMois, Carte}
 
 // commander : commande créée, rend son identifiant (vu par le faux prestataire).
 func (b *banc) commander(t testing.TB, p Pass, f Formule) Commande {
@@ -114,7 +114,7 @@ func TestCommanderDemande(t *testing.T) {
 	// système d'abonnement (gardées sans migration, D42-44) restent à 0 et NULL.
 	q := passN(1).Empreinte()
 	var n int
-	b.db.QueryRow(`SELECT count(*) FROM commandes WHERE id=? AND q=? AND moyen=3 AND renouvelle=0 AND abonnement IS NULL`, c[:], q[:]).Scan(&n)
+	b.db.QueryRow(`SELECT count(*) FROM commandes WHERE id=? AND q=? AND moyen=1 AND renouvelle=0 AND abonnement IS NULL`, c[:], q[:]).Scan(&n)
 	if n != 1 {
 		t.Fatal("commande absente, ou colonnes d'abonnement remplies")
 	}
@@ -215,8 +215,8 @@ func TestCommanderRefus(t *testing.T) {
 	if _, err := b.s.Commander(ctx, passN(1), plusMois, false); err != ErrRenonciation {
 		t.Error("sans renonciation", err)
 	}
-	// Moyens retirés (1 et 2, D42-44), période ou offre inconnue : formule refusée.
-	for _, f := range []Formule{{Plus, JoursMois, 1}, {Plus, JoursAn, 2}, {Plus, JoursAn, 0}, {Plus, 31, Crypto}, {0, JoursAn, Crypto}} {
+	// Moyens retirés (2 et 3), période ou offre inconnue : formule refusée.
+	for _, f := range []Formule{{Plus, JoursMois, 3}, {Plus, JoursAn, 2}, {Plus, JoursAn, 0}, {Plus, 31, Carte}, {0, JoursAn, Carte}} {
 		if _, err := b.s.Commander(ctx, passN(1), f, true); err != ErrFormule {
 			t.Errorf("%+v : %v", f, err)
 		}
@@ -389,7 +389,7 @@ func TestConfirmeCrediteUneFois(t *testing.T) {
 func TestPassSArretePileASaFin(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), plusMois)
-	u := b.commander(t, passN(2), Formule{Plus, JoursAn, Crypto})
+	u := b.commander(t, passN(2), Formule{Plus, JoursAn, Carte})
 	if err := b.webhook(t, confirme(c, "in_1", 1000), confirme(u, "pi_u", 10000)); err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +537,7 @@ func TestNonAbouti(t *testing.T) {
 
 func TestRevocation(t *testing.T) {
 	b := nouveauBanc(t)
-	c := b.commander(t, passN(1), Formule{Pro, JoursAn, Crypto})
+	c := b.commander(t, passN(1), Formule{Pro, JoursAn, Carte})
 	b.webhook(t, confirme(c, "pi_1", 25000))
 	if n, _, _ := prendre(b.s, passN(1), 5); n != 5 {
 		t.Fatal("jetons avant révocation", n)
@@ -583,7 +583,7 @@ func TestRevocation(t *testing.T) {
 
 func TestPrendreRecharge(t *testing.T) {
 	b := nouveauBanc(t)
-	c := b.commander(t, passN(1), Formule{Plus, JoursAn, Crypto})
+	c := b.commander(t, passN(1), Formule{Plus, JoursAn, Carte})
 	b.webhook(t, confirme(c, "pi_1", 10000))
 	total := 0
 	for {
@@ -721,15 +721,37 @@ func TestSchemaPaiements(t *testing.T) {
 	}
 }
 
+// Commande d'un ancien moyen (moyen 3) gardée dans une base déjà installée : son pass payé reste
+// lisible et ses droits aussi.
+func TestAncienMoyenLisible(t *testing.T) {
+	b := nouveauBanc(t)
+	c := b.commander(t, passN(1), plusMois)
+	if err := b.webhook(t, confirme(c, "r1", 1000)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.db.Exec(`UPDATE commandes SET moyen=3`); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Offre != Plus || e.Reste == 0 {
+		t.Fatalf("%+v", e)
+	}
+	if ok, err := b.s.Revoquer(c); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if e := b.etat(t, passN(1)); e.Etat != "revoquee" {
+		t.Fatalf("%+v", e)
+	}
+}
+
 func TestNewServiceRefus(t *testing.T) {
 	db, _ := OuvrirBase(filepath.Join(t.TempDir(), "p.db"))
 	defer db.Close()
 	now := time.Now
-	f := &faux{moyen: Crypto}
+	f := &faux{moyen: Carte}
 	if _, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{f}}); err != nil {
 		t.Fatal("configuration complète refusée", err)
 	}
-	// Aucun prestataire (clé OxaPay pas encore posée, D42-54) : accepté, rien de vendable.
+	// Aucun prestataire (D42-121) : accepté, rien de vendable.
 	s, err := NewService(Config{DB: db, Now: now, Origine: "https://x", Emetteur: "x"})
 	if err != nil {
 		t.Fatal("service sans prestataire refusé", err)
@@ -746,8 +768,8 @@ func TestNewServiceRefus(t *testing.T) {
 	for _, c := range []Config{
 		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{f, f}},
 		{DB: db, Now: now, Prestataires: []Prestataire{f}},
-		// Moyens retirés (1 et 2, D42-44) ou inconnus : aucun prestataire ne s'y branche.
-		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{&faux{moyen: 1}}},
+		// Moyens retirés (2 et 3) ou inconnus : aucun prestataire ne s'y branche.
+		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{&faux{moyen: 3}}},
 		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{&faux{moyen: 2}}},
 		{DB: db, Now: now, Origine: "https://x", Prestataires: []Prestataire{&faux{moyen: 0}}},
 	} {
