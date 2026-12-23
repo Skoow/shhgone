@@ -7,7 +7,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
-import { NotFoundError } from "../index";
+import { LimitError, NotFoundError, ServerError } from "../index";
 
 const status = vi.fn();
 const destroy = vi.fn();
@@ -75,6 +75,32 @@ describe("Manage", () => {
     expect(document.querySelector("[role=alert]")).toBeNull();
     expect(button("Réessayer")).toBeUndefined();
     expect(watch).toHaveBeenCalledTimes(1);
+  });
+
+  it("écran quitté avant la première réponse : le suivi ne part pas", async () => {
+    let repondre = (_: unknown) => undefined as void;
+    status.mockReturnValue(new Promise((ok) => (repondre = ok)));
+    show();
+    void unmount(app!);
+    app = null;
+    repondre(S);
+    await settle();
+    expect(watch).not.toHaveBeenCalled();
+  });
+
+  it("suppression en échec : coupure, rien d'affirmé ; limite de débit et erreur du serveur, leur propre texte", async () => {
+    status.mockResolvedValue(S);
+    show();
+    await settle();
+    for (const [e, dit] of [
+      [new Error("reseau"), "suppression pas confirmée"],
+      [new LimitError(30, "rate"), "Trop de requêtes depuis votre connexion"],
+      [new ServerError(false), "le serveur n'a pas répondu"],
+    ] as const) {
+      destroy.mockRejectedValueOnce(e);
+      await confirmer();
+      expect(document.querySelector("[role=alert]")!.textContent!.replace(/\s+/g, " ")).toContain(dit);
+    }
   });
 
   it("carte comme dans Partages : En cours, fin sur une ligne (parenthèses en italique), ouvertures ; aucun nom de fichier", async () => {

@@ -374,7 +374,7 @@ test.describe("fr-FR : envoi (–18)", () => {
     await page.getByRole("button", { name: "Supprimer ce partage" }).click();
     await page.getByRole("button", { name: "Supprimer", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Partage supprimé" })).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText("Connexion impossible\u202f: le partage n'a pas été supprimé.")).toHaveCount(0);
+    await expect(page.getByText("Connexion impossible\u202f: suppression pas confirmée. Réessayez.")).toHaveCount(0);
     // Le lien est sous « /shhgone/s#clé » : depuis la page d'envoi (/send, D41-37),
     // on l'ouvre en entier dans le même onglet, comme un lien collé dans la barre d'adresse.
     await page.evaluate((l) => (location.href = l), link);

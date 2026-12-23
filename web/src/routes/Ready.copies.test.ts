@@ -61,7 +61,6 @@ const PW = "Abcdef-1234";
 const props = (over: Record<string, unknown> = {}) => ({
   result: { link: LINK, manage: "https://x.example/s#m" + "m".repeat(43), expiresInS: 3600, password: PW },
   summary: "1 élément",
-  ttlHours: 1,
   maxOpens: 1,
   itemsCount: 1,
   sizeBytes: 10,
@@ -125,6 +124,23 @@ afterEach(() => {
 });
 
 describe("Lien prêt : copié ou non", () => {
+  it("page laissée ouverte : la durée restante suit l'heure, puis « Terminé »", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    try {
+      await show(props({ result: { ...props().result, expiresInS: 7200 } }));
+      const reste = () => document.querySelector("[data-ready-left]")!.textContent!.replace(/\s/g, " ");
+      expect(reste()).toContain("Actif encore 2 h");
+      vi.advanceTimersByTime(3600_000);
+      await settle();
+      expect(reste()).toContain("Actif encore 1 h");
+      vi.advanceTimersByTime(3600_000);
+      await settle();
+      expect(reste()).toMatch(/^Terminé le/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("à l'arrivée : plus de phrase au-dessus des boutons, « Copier » avant « Partager », mot de passe masqué, temps restant ; avertissement armé, aucune coche ; « Nouveau partage » discret", async () => {
     await show();
     expect(document.querySelector("[data-ready-works]")).toBeNull();

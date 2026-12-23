@@ -198,11 +198,13 @@
    */
   function saveOne(i: number) {
     if (disabled) return;
-    if (!savePicker) return dl.start([i], blobTarget);
     if (!dl.canStart(i)) return;
+    // Nouvel essai : le même travail, avec le fichier déjà choisi s'il est gardé.
+    if (dl.rows[i]!.state === "failed") return dl.retry(i);
+    if (!savePicker) return dl.start([i], blobTarget);
     let picked: Promise<ItemSink | null> | null = pickFile(savePicker, fileName(i));
     picked.catch(() => undefined);
-    // Nouvel essai après un échec : un nouveau sélecteur (le premier fichier a été supprimé).
+    // Repris après un échec sans partiel gardé : un nouveau sélecteur (le premier fichier a été supprimé).
     dl.start([i], (name: string) => {
       const p = picked ?? pickFile(savePicker, name);
       picked = null;
@@ -485,7 +487,7 @@
         <h2 id="g-{g.c}" class="gt">{cat}</h2>
         <!-- Un seul élément : sa ligne dit déjà sa taille (audit du 25 novembre). -->
         {#if g.items.length > 1}<span class="gm num">{g.items.length} · {formatBytes(bytes, lang)}</span>{/if}
-        {#if !viewOnly && rate !== null && files.length > 0 && s.active === 0}<span class="gm eta num" title={t("dl.estimate.title")}>{t("dl.estimate", { time: formatDuration(transferSeconds(bytes, rate!), lang) })}</span>{/if}
+        {#if !viewOnly && rate !== null && files.length > 0 && s.active === 0}<span class="gm eta num" title={t("dl.estimate.title")}>{t("dl.estimate", { time: formatDuration(transferSeconds(s.total, rate!), lang) })}</span>{/if}
         {#if !viewOnly && files.length > 0}
           <div class="gacts">
             {#if s.active > 0}

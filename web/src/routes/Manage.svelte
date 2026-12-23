@@ -17,10 +17,10 @@
   import { followLink, href } from "../app/router.svelte";
   import { formatDayTime, formatDuration, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { texteDebit } from "../ui/debit-texte";
+  import { texteDebit, texteEchecSuppression } from "../ui/debit-texte";
   import { EndedWithCauseError, LimitError, NotFoundError, destroyShare, shareStatus, watchShares } from "../index";
   import type { Cause } from "../storage/partages";
-  import { causeDe } from "../storage/partages-relecture";
+  import { causeDe, erreurDe } from "../storage/partages-relecture";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import CarteMessage from "../ui/CarteMessage.svelte";
@@ -94,7 +94,7 @@
     } catch (e) {
       if (!(e instanceof NotFoundError)) {
         deleting = false;
-        deleteError = t("manage.delete.net");
+        deleteError = texteEchecSuppression(erreurDe(e));
         void suivre();
         return;
       }
@@ -183,6 +183,7 @@
     };
     window.addEventListener("online", enLigne);
     return () => {
+      secret = null; // une lecture encore en vol ne relance pas le suivi
       arreter();
       clearTimeout(tid);
       document.removeEventListener("visibilitychange", back);

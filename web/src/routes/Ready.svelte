@@ -19,6 +19,7 @@
   import { followLink, href } from "../app/router.svelte";
   import { garderPartage, mesPartages, noterDetruit } from "../storage/partages.svelte";
   import { LIEN_RECU } from "../storage/partages";
+  import { erreurDe } from "../storage/partages-relecture";
   import { formatDayTime } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
   import { NotFoundError, destroyShare } from "../index";
@@ -27,6 +28,7 @@
   import Button from "../ui/Button.svelte";
   import { copyText } from "../ui/clipboard";
   import CopyField from "../ui/CopyField.svelte";
+  import { texteEchecSuppression } from "../ui/debit-texte";
   import { Copy, Eye, KeyRound, Lock, Plus, QrCode as QrIcon, Send, Share2, Trash2 } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import Logo from "../ui/Logo.svelte";
@@ -44,7 +46,6 @@
     /** null après Nouveau partage ou Supprimer : plus aucune référence aux secrets. */
     result: ReadyResult | null;
     summary: string;
-    ttlHours: number;
     maxOpens: number;
     /** Pour « Mes partages » (D42-30) : nombre d'éléments et taille, jamais leurs noms. */
     itemsCount: number;
@@ -60,16 +61,24 @@
     /** « Nouvel envoi » après la suppression. */
     onnew: () => void;
   };
-  let { result, summary, ttlHours, maxOpens, itemsCount, sizeBytes, onmanagekept, ondone, onsecured, onforget, onnew }: Props = $props();
+  let { result, summary, maxOpens, itemsCount, sizeBytes, onmanagekept, ondone, onsecured, onforget, onnew }: Props = $props();
   const lang = $derived(getLang());
   const demo = getDemo();
 
   // Ligne de fin (12 décembre) : « Actif encore 12 h · jusqu'au 12 déc. à 23 h 15 », sans « i ».
-  // Heures arrondies ; minutes sous 1 h. Heure de fin lue une fois à l'arrivée.
+  // Heures arrondies ; minutes sous 1 h ; tenue à jour chaque minute.
+  const fin = untrack(() => Date.now() + (result?.expiresInS ?? 0) * 1000);
+  let now = $state(Date.now());
+  $effect(() => {
+    const id = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(id);
+  });
   const actif = $derived.by(() => {
-    const sec = Math.max(0, result?.expiresInS ?? 0);
+    const sec = (fin - now) / 1000;
+    const date = formatDayTime(fin, lang);
+    if (sec <= 0) return t("shares.ended", { date });
     const d = sec >= 3600 ? t("ready.left.h", { n: Math.round(sec / 3600) }) : t("ready.left.min", { n: Math.max(1, Math.round(sec / 60)) });
-    return t("ready.actif", { d, date: formatDayTime(Date.now() + sec * 1000, lang) });
+    return t("ready.actif", { d, date });
   });
 
   // ---------- Garde de sortie : jusqu'à la copie des deux, Nouveau partage ou Supprimer (UI §9.5, A12) ----------
@@ -207,7 +216,7 @@
       await destroyShare(result.manage, location.origin);
     } catch (e) {
       if (!(e instanceof NotFoundError)) {
-        deleteError = t("ready.deleted.net");
+        deleteError = texteEchecSuppression(erreurDe(e));
         return;
       }
     }

@@ -41,7 +41,7 @@
   let view = $state<View>("compose");
   let composeKey = $state(0);
   let sender = $state.raw<Sender | null>(null);
-  let sent = $state.raw<{ names: { name: string; category: ReturnType<typeof categoryOf> }[]; bytes: number; ttlHours: number; maxOpens: number } | null>(null);
+  let sent = $state.raw<{ names: { name: string; category: ReturnType<typeof categoryOf> }[]; bytes: number; maxOpens: number } | null>(null);
   let note = $state("");
 
   // Démo : preuve factice acceptée par le faux serveur seulement. Production : preuve de travail
@@ -339,7 +339,6 @@
     sent = {
       names: state.items.map((i) => ({ name: i.name, category: categoryOf(i.kind, i.name, i.mime) })),
       bytes: state.items.reduce((n, i) => n + (i.data instanceof Blob ? i.data.size : i.data.byteLength), 0),
-      ttlHours: state.ttlHours,
       maxOpens: state.maxOpens,
     };
     const opts: SendOpts = {
@@ -459,7 +458,6 @@
   <Ready
     result={sender?.result ?? null}
     {summary}
-    ttlHours={sent.ttlHours}
     maxOpens={sent.maxOpens}
     itemsCount={sent.names.length}
     sizeBytes={sent.bytes}

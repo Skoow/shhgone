@@ -94,7 +94,6 @@ describe("options : nom du partage", () => {
 const readyProps = (title?: string) => ({
   result: { link: "https://x.example/s#" + "k".repeat(43), manage: "https://x.example/s#m" + "m".repeat(43), expiresInS: 3600, password: "Abcdef-1234", ...(title === undefined ? {} : { title }) },
   summary: "1 élément",
-  ttlHours: 1,
   maxOpens: 1,
   itemsCount: 1,
   sizeBytes: 10,

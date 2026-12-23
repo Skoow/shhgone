@@ -1,18 +1,8 @@
 <script lang="ts">
-  // « Partages » (/shares) et « Salons » (/rooms) (spec §33, D42-30 ; deux pages depuis le
-  // 28 novembre, décision du propriétaire ; noms courts et listes revues le 3 décembre, D42-73) :
-  // une page par sorte, rien de mélangé. Partages : ceux que la personne a envoyés et, avec un
-  // compte, ceux qu'elle a reçus ; sans compte, la liste ne vit que dans l'onglet (une ligne le dit) ;
-  // avec un compte, dans son coffre. Salons (D42-69) : seulement AVEC un compte, une seule liste des salons qu'elle
-  // a créés (couronne « Vous êtes l'admin ») et de ceux où elle est entrée, avec leur nom et le
-  // retour d'un clic, sans mot de passe, tant que le salon dure ; sans compte, la page invite à se
-  // connecter. Reçus : voir plus bas (D42-75, avec un compte seulement). Gardés d'office (storage/partages.svelte.ts).
-  // « Salons » avec un compte (décision du propriétaire du 6 décembre : code d'accès retiré,
-  // confirmation par passkey sur Salons) : liste fermée (chargement d'une page ou d'un onglet, une
-  // heure sans activité) : seulement la carte « Confirmez que c'est vous » (ConfirmationSalons) ;
-  // « Partages » ne demande rien.
-  // Plus aucun cadran sur ces deux pages (5 décembre, demande du propriétaire, qui remplace D42-89
-  // et D42-91 point 3 ; écrit le 6 décembre, PG-14) : les compteurs se voient au moment de créer.
+  // « Partages » (/shares ; spec §33, D42-30, D42-73) : ceux que la personne a envoyés et, avec un
+  // compte, ceux qu'elle a reçus ; sans compte, la liste ne vit que dans l'onglet (une ligne le
+  // dit) ; avec un compte, dans son coffre. Gardés d'office (storage/partages.svelte.ts). Les salons
+  // ont leur page (/rooms, routes/salon/ListeSalons.svelte).
   // D'abord l'état LOCAL (lecture d'IndexedDB, aucune requête) ; puis, page visible, le suivi en
   // direct des envois en cours (storage/partages-relecture.ts, par lots de 40 à tour de rôle).
   // Jamais en arrière-plan. Réseau perdu : une seule ligne d'état en tête de liste (pas une par
@@ -25,28 +15,20 @@
   // suppression est dite si le serveur la donne (PG-6) ; un envoi échu selon l'horloge de
   // l'appareil garde « Supprimer » tant que le serveur ne l'a pas dit absent (PG-13) ; recherche
   // locale par nom dès 10 entrées (PG-18) ; actions décrites par le titre de leur carte (PG-11).
-  // Onglets « En cours (n) », « Ouverts (n) » (Partages seulement, 12 décembre) et « Terminés (n) »
+  // Onglets « En cours (n) », « Ouverts (n) » (12 décembre) et « Terminés (n) »
   // (3 décembre). Par carte : l'icône du type, le nom,
   // une étiquette d'état en mot (« En cours » en vert, « Terminé » grisé : le mot se lit, la
   // couleur ne fait que l'appuyer), la fin : « Se termine le 3 déc. à 16 h 15 (dans 8 h 26) »,
   // « Terminé le … (il y a …) », le temps entre parenthèses en italique, mis à jour chaque minute ;
-  // pour un envoi, les ouvertures, le nombre d'éléments et la taille. Une rangée de boutons de même
-  // hauteur ; dans Salons, l'action qui retire de la liste, discrète, en dernier.
+  // les ouvertures, le nombre d'éléments et la taille. Une rangée de boutons de même hauteur.
   // Actions, dites pour qui elles comptent :
   //   - « Vérifier le contenu » (envoi, 5 décembre 2026) : l'expéditeur entre dans son partage par
   //     le lien gardé, sans compter d'ouverture ; mot de passe redemandé ;
   //   - « Supprimer le partage » : détruit le partage pour tout le monde (lien de gestion) ;
-  //   - « Retirer de la liste » (salon rejoint encore ouvert) : l'enlève seulement de cette liste
-  //     (appareil et compte), le salon continue jusqu'à son échéance ;
-  //   - « Ouvrir le salon » : y revient d'un clic (retour gardé) ; « Gérer le salon » : la page de
-  //     gestion du créateur (elle seule peut le fermer) ;
-  //   - terminé : « Retirer » un par un dans Salons ; partout, « Effacer l'historique » (Oui / Non) retire tous les
-  //     terminés de la page, les actifs restent ; dans « Salons », il vide aussi la base
-  //     `shhdrop-salon` de tous les messages et pièces jointes gardés (salon/preuve.ts,
-  //     effacerHistorique ; décision du propriétaire du 6 décembre), l'état MLS des salons en
-  //     cours restant.
+  //   - terminé : « Effacer l'historique » (Oui / Non) retire tous les terminés de la page, les
+  //     actifs restent.
   // Une entrée finie est aussi retirée seule 7 jours après sa fin. Jamais le mot de passe.
-  // Partages : aucun retrait un par un, ni d'un envoi ni d'un reçu (12 décembre, confirmé pour les
+  // Aucun retrait un par un, ni d'un envoi ni d'un reçu (12 décembre, confirmé pour les
   // reçus le 17 décembre) ; la fin les range seule dans « Terminés », « Effacer l'historique » les retire.
   // Reçus (D42-75, demande du propriétaire du 3 décembre) : AVEC un compte connecté seulement
   // (sans compte, aucun reçu n'est gardé), dans la même liste que les envois depuis le 12 décembre,
@@ -55,35 +37,30 @@
   // relierait ces partages entre eux ou au compte) ; action « Rouvrir » (le lien gardé ; mot de
   // passe redemandé s'il y en a un, jamais gardé). Supprimer un reçu reste à l'expéditeur, sauf la
   // dernière ouverture permise (D42-22), qui le peut depuis le contenu rouvert.
-  import { effacerHistorique as effacerHistoriqueSalons } from "../salon/historique";
   import { untrack } from "svelte";
   import { followLink, href, navigate } from "../app/router.svelte";
   import { formatBytes, formatDayTime, formatEcart } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
-  import { texteDebit } from "../ui/debit-texte";
-  import { SALON_PATH, confierFragment } from "../salon/liens";
-  import { confirmation } from "../salon/confirmation.svelte";
-  import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, repriseReseau, retirerPartage, retirerTermines } from "../storage/partages.svelte";
-  import { estActif, estSalon, etatVu, finDe, fragmentInvitation, fragmentRecu, type Partage } from "../storage/partages";
+  import { texteDebit, texteEchecSuppression } from "../ui/debit-texte";
+  import { arreterRelecture, chargerPartages, detruirePartage, mesPartages, relirePartages, repriseReseau, retirerTermines } from "../storage/partages.svelte";
+  import { estActif, etatVu, finDe, fragmentRecu, type Partage } from "../storage/partages";
   import { aSuivre } from "../storage/partages-relecture";
   import { confierLienPartage } from "../session/open-grant";
   import { announce } from "../ui/announce";
   import Button from "../ui/Button.svelte";
   import { copyText } from "../ui/clipboard";
   import EmptyState from "../ui/EmptyState.svelte";
-  import { ArrowRight, Copy, Crown, Download, File, KeyRound, MessagesSquare, Plus, Trash2, Upload, X } from "../ui/Icon";
+  import { ArrowRight, Copy, Download, File, KeyRound, Trash2, Upload } from "../ui/Icon";
   import InlineConfirm from "../ui/InlineConfirm.svelte";
   import PageHeader from "../ui/PageHeader.svelte";
-  import ConfirmationSalons from "./ConfirmationSalons.svelte";
-  let { sorte = "envoi" }: { sorte?: "envoi" | "salon" } = $props();
-  const salon = $derived(sorte === "salon");
 
   const lang = $derived(getLang());
   let now = $state(Date.now());
   $effect(() => {
+    let vivant = true;
     untrack(() =>
       void chargerPartages().then(async () => {
-        if (document.visibilityState === "visible") await relirePartages().catch(() => undefined);
+        if (vivant && document.visibilityState === "visible") await relirePartages().catch(() => undefined);
       }),
     );
     // Temps restant mis à jour chaque minute (au début de la minute suivante).
@@ -107,6 +84,7 @@
     };
     window.addEventListener("online", enLigne);
     return () => {
+      vivant = false;
       arreterRelecture();
       clearTimeout(id);
       document.removeEventListener("visibilitychange", retour);
@@ -114,20 +92,20 @@
     };
   });
 
-  /** Sans compte (D42-73) : aucune liste de salons ; la liste des partages vit dans l'onglet. */
+  /** Sans compte (D42-73) : la liste vit dans l'onglet. */
   const sansCompte = $derived(mesPartages.mode === "onglet");
-  /** Entrées de la page (Salons : créés et rejoints ; Partages : envoyés et reçus ensemble, une
-   *  icône ↑ / ↓ dans la carte, 12 décembre), dans l'ordre de la liste (storage/partages.ts trier). */
-  const liste = $derived(mesPartages.liste.filter((p) => (salon ? estSalon(p) : p.sorte === "envoi" || p.sorte === "recu")));
+  /** Envoyés et reçus ensemble (une icône ↑ / ↓ dans la carte, 12 décembre), dans l'ordre de la
+   *  liste (storage/partages.ts trier). */
+  const liste = $derived(mesPartages.liste.filter((p) => p.sorte === "envoi" || p.sorte === "recu"));
   const actifs = $derived(liste.filter((p) => estActif(p, now)));
   const termines = $derived(liste.filter((p) => !estActif(p, now)));
-  /** « Ouverts » (Partages, 12 décembre) : envoi ouvert au moins une fois, ou reçu (on ne le
+  /** « Ouverts » (12 décembre) : envoi ouvert au moins une fois, ou reçu (on ne le
    *  garde qu'après l'avoir ouvert) ; à la fin, il passe seul dans « Terminés ». */
   const ouvert = (p: Partage) => p.sorte === "recu" || (p.sorte === "envoi" && p.ouvertures > 0);
-  const enCours = $derived(salon ? actifs : actifs.filter((p) => !ouvert(p)));
-  const ouverts = $derived(salon ? [] : actifs.filter(ouvert));
-  type Onglet = "on" | "open" | "off";
-  const onglets = $derived<Onglet[]>(salon ? ["on", "off"] : ["on", "open", "off"]);
+  const enCours = $derived(actifs.filter((p) => !ouvert(p)));
+  const ouverts = $derived(actifs.filter(ouvert));
+  const onglets = ["on", "open", "off"] as const;
+  type Onglet = (typeof onglets)[number];
   let onglet = $state<Onglet>("on");
   /**
    * Recherche locale par nom (PG-18, campagne d'essais du 6 décembre) : dès RECHERCHE_DES entrées
@@ -158,15 +136,6 @@
       if (ids.size === 0 && onglet !== "off") onglet = "off";
     });
   });
-  /**
-   * « Salons » avec un compte et liste fermée (décision du propriétaire du 6 décembre) : seulement
-   * la carte « Confirmez que c'est vous ». « Partages » : jamais.
-   */
-  const cachee = $derived(salon && mesPartages.mode === "compte" && confirmation.statut === "fermee");
-
-  // Plus de cadran ici (5 décembre, demande du propriétaire) : les compteurs se voient au moment
-  // de créer, sur la page d'envoi (CurrentOffer) et sur « Nouveau salon ».
-
   let title: HTMLHeadingElement | undefined = $state();
   $effect(() => {
     if (title) untrack(() => title?.focus({ preventScroll: true }));
@@ -189,8 +158,7 @@
   /** « Supprimer » en échec sur cette carte (PG-8) : jamais confondu avec un état non relu. */
   const echecTexte = (p: Partage) => {
     const e = mesPartages.echecs[p.id];
-    if (e === "debit") return `${t("shares.destroy.err.debit")} ${texteDebit()}`;
-    return e ? t(`shares.destroy.err.${e}`) : "";
+    return e ? texteEchecSuppression(e) : "";
   };
   /** Ligne de fin d'un envoi terminé : sa cause (PG-6, PG-13, PG-19). */
   function finTexte(p: Partage, vu: ReturnType<typeof etatVu>, recu: boolean): string {
@@ -200,14 +168,6 @@
     if (p.detruitIci) return t("shares.gone.here");
     return p.cause ? t(`shares.gone.${p.cause}`) : t("shares.gone");
   }
-  /** Lien d'un salon sur CE site (jamais une autre origine, même lue dans le coffre). */
-  // Remis en mémoire puis ouvert par navigate : le secret n'entre jamais dans l'adresse, donc ni
-  // dans l'historique du navigateur ni dans sa synchronisation (audit du 5 décembre).
-  function ouvrirSalonIci(fragment: string): void {
-    confierFragment(fragment);
-    navigate(SALON_PATH);
-  }
-
   /** Carte affichée : son lien de gestion est appelé même si l'entrée a quitté la base (PG-15). */
   async function supprimer(p: Partage) {
     if (await detruirePartage(p)) announce(t("shares.destroyed"));
@@ -237,45 +197,11 @@
     copie = { id: p.id, texte: r === "copied" ? t(recuSansMdp(p) ? "shares.copied.noPw" : "shares.copied") : t("shares.copy.manual") };
     announce(copie.texte);
   }
-  async function retirer(p: Partage) {
-    await retirerPartage(p.id);
-    announce(t("shares.removed"));
-  }
   async function effacerHistorique() {
-    const n = (await retirerTermines(salon ? "salon" : "envoi")) + (salon ? 0 : await retirerTermines("recu"));
-    if (salon) {
-      const m = await retirerTermines("rejoint");
-      // Base des salons de cet appareil vidée aussi (décision du propriétaire du 6 décembre) :
-      // plus aucun message ni pièce jointe d'aucun salon ; l'état MLS des salons en cours reste.
-      // Seulement avec __SALONS__ (et dans les tests) : le site public sans salons n'embarque pas
-      // ce module (script d'entrée sous son plafond de check-dist).
-      if (__SALONS__ || import.meta.env.MODE === "test") await effacerHistoriqueSalons();
-      announce(t("rooms.history.cleared", { n: n + m }));
-    } else announce(t("shares.history.cleared", { n }));
+    const n = (await retirerTermines("envoi")) + (await retirerTermines("recu"));
+    announce(t("shares.history.cleared", { n }));
   }
   let copie = $state<{ id: string; texte: string } | null>(null);
-  async function copierInvitation(p: Partage) {
-    const r = await copyText(p.invitation);
-    copie = { id: p.id, texte: r === "copied" ? t(p.retour?.mdp ? "shares.invite.copied.mdp" : "shares.invite.copied") : t("shares.copy.manual") };
-    announce(copie.texte);
-  }
-  /**
-   * Mot de passe d'un salon créé (D42-113) : masqué par défaut, montré sur demande pour la page
-   * en cours seulement (remasqué en la quittant), copié séparément du lien.
-   */
-  let mdpMontres = $state<Set<string>>(new Set());
-  function basculerMdp(p: Partage) {
-    const m = new Set(mdpMontres);
-    if (m.has(p.id)) m.delete(p.id);
-    else m.add(p.id);
-    mdpMontres = m;
-  }
-  async function copierMdp(p: Partage) {
-    if (!p.retour?.mdp) return;
-    const r = await copyText(p.retour.mdp);
-    copie = { id: p.id, texte: r === "copied" ? t("rooms.password.copied") : t("shares.copy.manual") };
-    announce(copie.texte);
-  }
   /** Lien (envoi ou reçu) sans mot de passe : lien « #l… » (D42-28) ; sinon le mot de passe sera redemandé. */
   const recuSansMdp = (p: Partage) => fragmentRecu(p.lien ?? "").startsWith("#l");
 
@@ -292,28 +218,14 @@
   const nombre = (o: Onglet) => (o === "on" ? enCours : o === "open" ? ouverts : termines).length;
 </script>
 
-<section class="parts" aria-labelledby="p-title" data-shares-page={sorte} aria-busy={mesPartages.statut === "attente" || mesPartages.statut === "lecture" ? "true" : undefined}>
-  <!-- Zone du titre (demande du propriétaire du 4 décembre, points 11 et 13) : « Nouveau partage »
-       ou « Nouveau salon », et « Créer un compte » sans compte, toujours au même endroit, que la
-       liste soit vide ou longue ; le cadran dessous, relu à chaque retour sur la page. -->
-  <PageHeader id="p-title" title={t(salon ? "rooms.title" : "shares.title")} lede={salon ? t(sansCompte ? "rooms.sub.sans" : "rooms.sub") : undefined} bind:titleEl={title}>
-    <!-- Partages : plus de phrase sous le titre ni de « Nouveau partage » (redit « Nouveau » de la
-         barre et du menu ; décision du propriétaire du 12 décembre). -->
-    {#snippet actions()}
-      {#if salon}
-      <div class="haut">
-        <Button variant="primary" onpress={() => navigate("/room/new")}>
-          {#snippet icon()}<Plus size={20} strokeWidth={2} />{/snippet}
-          {t("rooms.new")}
-        </Button>
-      </div>
-      {/if}
-    {/snippet}
-  </PageHeader>
+<section class="parts" aria-labelledby="p-title" data-shares-page="envoi" aria-busy={mesPartages.statut === "attente" || mesPartages.statut === "lecture" ? "true" : undefined}>
+  <!-- Ni phrase sous le titre ni « Nouveau partage » (redit « Nouveau » de la barre et du menu ;
+       décision du propriétaire du 12 décembre). -->
+  <PageHeader id="p-title" title={t("shares.title")} bind:titleEl={title} />
 
   <!-- Sans compte (5 décembre) : liste vide, la carte dit ce que fait un compte, avec « Créer un
        compte » dedans ; avec des partages, un petit rappel sous la liste (rappelCompte). -->
-  {#if !salon && sansCompte && liste.length === 0}
+  {#if sansCompte && liste.length === 0}
     <EmptyState level="p" title={t(__COMPTES__ ? "shares.session.title" : "shares.session.title.seul")} data-shares-session>
       {#snippet art()}<File size={22} strokeWidth={1.6} />{/snippet}
       <!-- Une phrase par cas (9 décembre) : l'effacement est dit par le sous-titre. -->
@@ -324,34 +236,22 @@
     </EmptyState>
   {/if}
 
-  {#if salon && sansCompte}
-    <EmptyState level="p" title={t("rooms.signin.title")} data-rooms-signin>
-      {#snippet art()}<MessagesSquare size={22} strokeWidth={1.6} />{/snippet}
-      <p>{t("rooms.signin.body")}</p>
-      {#if __COMPTES__}<a class="act principal inscr" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{@render connexion()}{/if}
-    </EmptyState>
-  {:else if mesPartages.statut === "indisponible"}
+  {#if mesPartages.statut === "indisponible"}
     <EmptyState title={t("shares.unavailable.title")} data-shares-unavailable>
       <p>{t("shares.unavailable.body")}</p>
     </EmptyState>
-  {:else if cachee}
-    <ConfirmationSalons />
   {:else if mesPartages.statut !== "pret" || mesPartages.mode === "attente"}
     <ul class="list" role="list" aria-label={t("shares.loading")}>
       {#each [0, 1] as k (k)}<li class="skel" aria-hidden="true"></li>{/each}
     </ul>
   {:else}
     <div class="vue-panneau">
-    {#if liste.length === 0 && !salon && sansCompte}
+    {#if liste.length === 0 && sansCompte}
       <!-- Liste vide sans compte : la carte du dessus suffit (pas deux cartes à la suite). -->
     {:else if liste.length === 0}
-      <EmptyState level="p" title={t(salon ? "shares.rooms.empty.title" : "shares.files.empty.title")} data-shares-empty={sorte}>
-        {#snippet art()}
-          {#if salon}<MessagesSquare size={22} strokeWidth={1.6} />{:else}<File size={22} strokeWidth={1.6} />{/if}
-        {/snippet}
-        <!-- Pas de second lien ici : « Nouveau partage » (ou « Nouveau salon ») est déjà en tête de
-             page (demande du propriétaire, 1er décembre). -->
-        <p class:info-note={!salon}>{t(salon ? "shares.rooms.empty.body" : "shares.files.empty.body")}</p>
+      <EmptyState level="p" title={t("shares.files.empty.title")} data-shares-empty="envoi">
+        {#snippet art()}<File size={22} strokeWidth={1.6} />{/snippet}
+        <p class="info-note">{t("shares.files.empty.body")}</p>
       </EmptyState>
     {:else}
       <div class="ph">
@@ -362,7 +262,7 @@
         </div>
         {#if onglet === "off" && termines.length > 0}
           <div data-history-clear>
-            <InlineConfirm label={t("shares.history.clear")} message={t(salon ? "rooms.history.confirm" : "shares.history.confirm", { n: termines.length })} confirmLabel={t("shares.history.yes")} cancelLabel={t("shares.history.no")} kind="warn" triggerVariant="ghost" dense onconfirm={effacerHistorique}>
+            <InlineConfirm label={t("shares.history.clear")} message={t("shares.history.confirm", { n: termines.length })} confirmLabel={t("shares.history.yes")} cancelLabel={t("shares.history.no")} kind="warn" triggerVariant="ghost" dense onconfirm={effacerHistorique}>
               {#snippet icon()}<Trash2 size={18} strokeWidth={1.75} />{/snippet}
             </InlineConfirm>
           </div>
@@ -389,7 +289,7 @@
       </div>
     {/if}
     </div>
-    {#if !salon && sansCompte && liste.length > 0}
+    {#if sansCompte && liste.length > 0}
       <div class="rappel" data-shares-session="rappel">
         <p class="info-note">{t("shares.session")}</p>
         {#if __COMPTES__}<a class="act principal" href={href("/account/sign-up")} onclick={(e) => followLink(e, "/account/sign-up")} data-signup>{t("rooms.signup.cta")}</a>{@render connexion()}{/if}
@@ -414,7 +314,6 @@
 {#snippet carte(p: Partage)}
   {@const vu = etatVu(p, now)}
   {@const actif = vu === "actif" || vu === "epuise"}
-  {@const sal = estSalon(p)}
   {@const recu = p.sorte === "recu"}
   {@const envoi = p.sorte === "envoi"}
   <!-- Échu selon l'horloge de l'appareil, pas encore dit absent par le serveur (PG-13) : « Supprimer » reste. -->
@@ -424,13 +323,10 @@
   {@const tid = `carte-${p.id}`}
   <li class={["card", { fini: !actif }]} aria-labelledby={tid} data-share-card data-sorte={p.sorte} data-state={vu}>
     <div class="hd">
-      <span class={["ic", { salon: sal }]} aria-hidden="true" data-share-icon={sal ? "salon" : recu ? "recu" : "envoi"} title={sal ? undefined : t(recu ? "shares.dir.recu" : "shares.dir.envoi")}>
-        {#if sal}<MessagesSquare size={20} strokeWidth={1.75} />{:else if recu}<Download size={20} strokeWidth={1.75} />{:else}<Upload size={20} strokeWidth={1.75} />{/if}
+      <span class="ic" aria-hidden="true" data-share-icon={recu ? "recu" : "envoi"} title={t(recu ? "shares.dir.recu" : "shares.dir.envoi")}>
+        {#if recu}<Download size={20} strokeWidth={1.75} />{:else}<Upload size={20} strokeWidth={1.75} />{/if}
       </span>
-      {#if sal}
-        <h3 class="name" id={tid} data-room-name>{#if p.nom}<bdi translate="no">{p.nom}</bdi>{:else}{t("shares.room")}{/if}</h3>
-        {#if p.sorte === "salon"}<span class="admin" role="img" aria-label={t("rooms.admin")} title={t("rooms.admin")} data-room-admin><Crown size={16} strokeWidth={1.9} aria-hidden="true" /></span>{/if}
-      {:else if p.nom}
+      {#if p.nom}
         <h3 class="name" id={tid} data-share-title><bdi translate="no">{p.nom}</bdi></h3>
       {:else}
         <h3 class="name" id={tid}>{t("shares.share")}</h3>
@@ -441,13 +337,12 @@
     </div>
     <ul class="m num" role="list">
       <li class="fin" data-share-end>{@render fin(p, actif)}</li>
-      {#if p.sorte === "envoi"}
-        {#if actif}<li data-opens>{t("shares.opens", { u: p.ouvertures, max: p.ouverturesMax })}</li>{/if}
-        <li>{t("shares.items", { n: p.elements })} · {formatBytes(p.taille, lang)}</li>
-      {:else if recu}
-        {#if actif}<li data-recu-vu>{t(p.ouvertures === 0 ? "shares.recu.vu.none" : "shares.recu.vu", { date: formatDayTime(p.vuLe, lang), n: p.ouvertures })}</li>{/if}
-        <li>{t("shares.items", { n: p.elements })} · {formatBytes(p.taille, lang)}</li>
+      {#if actif && recu}
+        <li data-recu-vu>{t(p.ouvertures === 0 ? "shares.recu.vu.none" : "shares.recu.vu", { date: formatDayTime(p.vuLe, lang), n: p.ouvertures })}</li>
+      {:else if actif}
+        <li data-opens>{t("shares.opens", { u: p.ouvertures, max: p.ouverturesMax })}</li>
       {/if}
+      <li>{t("shares.items", { n: p.elements })} · {formatBytes(p.taille, lang)}</li>
     </ul>
     {#if recu && actif && !recuSansMdp(p)}<p class="sub mdp" data-recu-mdp><KeyRound size={16} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.mdp")}</span></p>{/if}
     {#if vu === "epuise"}<p class="sub">{t("manage.draining")}</p>{/if}
@@ -456,71 +351,24 @@
     {#if echec}<p class="stale" role="alert" data-destroy-failed>{echec}</p>{/if}
     {#if ouvertureImpossible === p.id}<p class="stale" role="alert">{t("shares.open.unavailable")}</p>{/if}
 
-    {#if actif && p.sorte === "salon" && p.retour}
-      <!-- Mot de passe du salon créé (D42-113), gardé scellé avec le retour ; jamais pour un salon rejoint. -->
-      <div class="mdp-salon" data-room-password>
-        {#if p.retour.mdp}
-          <span class="sub">{t("rooms.password")}</span>
-          <code data-room-password-value>{mdpMontres.has(p.id) ? p.retour.mdp : "••••••"}</code>
-          <button type="button" class="act" aria-pressed={mdpMontres.has(p.id)} onclick={() => basculerMdp(p)} aria-describedby={tid} data-room-password-show>{mdpMontres.has(p.id) ? t("rooms.password.hide") : t("rooms.password.show")}</button>
-          <button type="button" class="act" onclick={() => copierMdp(p)} aria-describedby={tid} data-room-password-copy><Copy size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.password.copy")}</span></button>
-        {:else}
-          <p class="sub info-note" data-room-password-absent>{t("rooms.password.absent")}</p>
+    {#if supprimable || actif}
+      <div class="acts">
+        {#if supprimable}
+          <!-- Vérifier le contenu (5 décembre 2026) : l'expéditeur entre dans son partage sans compter
+               d'ouverture (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé) ;
+               bouton, pas lien : le secret n'entre jamais dans l'adresse (décision n° 21). -->
+          {#if actif && fragmentRecu(p.lien ?? "")}
+            <button type="button" class="act principal" onclick={() => ouvrirPartageIci(p)} aria-describedby={tid} data-share-check><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.check")}</span></button>
+            <button type="button" class="act" onclick={() => copierLien(p)} aria-describedby={tid} data-share-copy><Copy size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.copy")}</span></button>
+          {/if}
+          <InlineConfirm label={t("shares.destroy")} message={t("shares.destroy.confirm")} confirmLabel={t("shares.destroy.yes")} kind="danger" triggerVariant="danger-line" dense describedby={tid} onconfirm={() => supprimer(p)}>
+            {#snippet icon()}<Trash2 size={18} strokeWidth={1.75} />{/snippet}
+          </InlineConfirm>
+        {:else if actif}
+          <button type="button" class="act principal" onclick={() => ouvrirPartageIci(p)} aria-describedby={tid} data-recu-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.open")}</span></button>
         {/if}
       </div>
     {/if}
-
-    <!-- Salon actif : « Ouvrir le salon », « Copier l'invitation » et « Détruire le salon » sur une
-         seule ligne (demande du 8 décembre) ; l'un sous l'autre seulement sur téléphone. -->
-    <div class="acts" class:une-ligne={actif && p.sorte === "salon"}>
-      {#if supprimable}
-        <!-- Vérifier le contenu (5 décembre 2026) : l'expéditeur entre dans son partage sans compter
-             d'ouverture (le lien gardé ; mot de passe redemandé s'il y en a un, jamais gardé) ;
-             bouton, pas lien : le secret n'entre jamais dans l'adresse (décision n° 21). -->
-        {#if actif && fragmentRecu(p.lien ?? "")}
-          <button type="button" class="act principal" onclick={() => ouvrirPartageIci(p)} aria-describedby={tid} data-share-check><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.check")}</span></button>
-          <button type="button" class="act" onclick={() => copierLien(p)} aria-describedby={tid} data-share-copy><Copy size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.copy")}</span></button>
-        {/if}
-        <InlineConfirm label={t("shares.destroy")} message={t("shares.destroy.confirm")} confirmLabel={t("shares.destroy.yes")} kind="danger" triggerVariant="danger-line" dense describedby={tid} onconfirm={() => supprimer(p)}>
-          {#snippet icon()}<Trash2 size={18} strokeWidth={1.75} />{/snippet}
-        </InlineConfirm>
-      {:else if actif && recu}
-        <button type="button" class="act principal" onclick={() => ouvrirPartageIci(p)} aria-describedby={tid} data-recu-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.recu.open")}</span></button>
-      {:else if actif}
-        <!-- Le créateur rouvre son salon autant qu'il veut (5 décembre), même sans retour gardé :
-             mot de passe redemandé une fois, sa place (siège 0) reprise, aucune place en plus. -->
-        {#if p.retour || (p.sorte === "salon" && fragmentInvitation(p.invitation))}
-          <button type="button" class="act principal" onclick={() => ouvrirSalonIci(fragmentInvitation(p.invitation))} aria-describedby={tid} data-room-open><ArrowRight size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("rooms.open")}</span></button>
-        {/if}
-        {#if p.sorte === "salon"}
-          <Button variant="secondary" dense onpress={() => copierInvitation(p)} aria-describedby={tid} data-room-copy>
-            {#snippet icon()}<Copy size={18} strokeWidth={1.75} />{/snippet}
-            {t("shares.invite.copy")}
-          </Button>
-        {/if}
-      {/if}
-      <div class="retrait">
-        {#if actif && p.sorte === "salon"}
-          <!-- Salon créé encore ouvert (SALON-ACCES-9 et 14, campagne d'essais du 6 décembre) : plus
-               de « Retirer de la liste » (le salon restait compté dans l'offre, sans plus aucun moyen
-               de le fermer) ni de « Gérer le salon » ; « Détruire le salon » ouvre la page du lien
-               de gestion, où la destruction est confirmée. -->
-          <button type="button" class="act" onclick={() => ouvrirSalonIci(p.gestion.slice(p.gestion.lastIndexOf("#")))} aria-describedby={tid} data-room-manage><Trash2 size={18} strokeWidth={1.75} aria-hidden="true" /><span>{t("shares.room.manage")}</span></button>
-        {:else if !sal}
-          <!-- Partages (envois et reçus) : plus de « Retirer de la liste » (12 décembre) ; la fin les
-               range seule dans « Terminés », « Effacer l'historique » les retire. -->
-        {:else if actif}
-          <InlineConfirm label={t("shares.remove")} message={t("rooms.remove.confirm.joined")} confirmLabel={t("shares.remove.yes")} kind="warn" triggerVariant="ghost" dense describedby={tid} onconfirm={() => retirer(p)}>
-            {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
-          </InlineConfirm>
-        {:else}
-          <Button variant="ghost" dense aria-label={t("shares.remove.ended.name")} aria-describedby={tid} onpress={() => retirer(p)} data-share-remove>
-            {#snippet icon()}<X size={18} strokeWidth={1.75} />{/snippet}
-            {t("shares.remove.ended")}
-          </Button>
-        {/if}
-      </div>
-    </div>
     {#if copie?.id === p.id}<p class="sub" role="status">{copie.texte}</p>{/if}
   </li>
 {/snippet}
@@ -588,26 +436,6 @@
       color: var(--text);
     }
   }
-  /* Envoyés / Reçus (D42-75) : même contrôle segmenté que « En cours » / « Terminés » (demande du
-     propriétaire du 4 décembre, point 12), avec une icône. */
-  /* Zone du titre : cadran sous le chapeau ; boutons à droite, côte à côte. */
-  .haut {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--sp-2);
-  }
-  /* Téléphone : boutons pleine largeur sous le titre, comme l'action seule (PageHeader). */
-  @media (max-width: 899px) {
-    .haut {
-      flex: 1 1 100%;
-    }
-    /* Base à la largeur du libellé (le bouton principal la reçoit de PageHeader) : sur un écran
-       étroit, les boutons passent l'un sous l'autre au lieu de rogner leur texte (5 décembre). */
-    .haut > :global(*) {
-      flex: 1 1 max-content;
-    }
-  }
   .vue-panneau {
     display: grid;
     gap: var(--sp-4);
@@ -638,9 +466,6 @@
     background: var(--surface-1);
     box-shadow: inset 0 0 0 1px var(--hair);
     color: var(--text-2);
-  }
-  .ic.salon {
-    color: var(--accent-text);
   }
   .list {
     display: grid;
@@ -691,18 +516,6 @@
   }
   .card.fini .name {
     color: var(--text-2);
-  }
-  /* Couronne : salon créé par la personne (elle en est l'admin). */
-  .admin {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 26px;
-    height: 26px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--warn) 14%, transparent);
-    color: var(--warn);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 35%, transparent);
   }
   /* Étiquette d'état : petit carré arrondi, le mot porte l'information (jamais la couleur seule). */
   .tag {
@@ -775,24 +588,25 @@
     font-size: var(--fs-small);
     color: var(--warn);
   }
-  /* Rangée de boutons : même hauteur (44 px), même forme ; « Retirer » discret, en dernier. */
+  /* Rangée de boutons : même hauteur (44 px), même largeur, centrés (12 décembre). */
   .acts {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--sp-2);
+    justify-content: center;
+    gap: 6px;
     padding-top: var(--sp-2);
   }
-  .mdp-salon {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-top: 8px;
+  .acts > :global(*) {
+    flex: 1 1 auto;
   }
-  .mdp-salon code {
-    font-family: var(--font-mono, monospace);
-    overflow-wrap: anywhere;
+  .acts :global(:is(.btn, .act)) {
+    gap: 6px;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+  .acts > :global(* > .btn) {
+    width: 100%;
   }
   .act {
     display: inline-flex;
@@ -861,32 +675,8 @@
       background: color-mix(in srgb, var(--accent-text) 22%, transparent);
     }
   }
-  .retrait {
-    margin-inline-start: auto;
-  }
-  /* Salon actif : trois boutons serrés sur une ligne ; s'ils ne tiennent vraiment pas (carte très
-     étroite), ils passent à la ligne plutôt que de déborder. */
-  .acts.une-ligne > :global(*) {
-    flex: 1 1 auto;
-  }
-  .acts.une-ligne .retrait .act {
-    width: 100%;
-  }
-  .acts.une-ligne .act,
-  .acts.une-ligne :global(.btn) {
-    gap: 6px;
-    padding-inline: 10px;
-    white-space: nowrap;
-  }
-  .acts.une-ligne .retrait {
-    margin-inline-start: 0;
-  }
-  .retrait :global(.btn.ghost) {
-    color: var(--text-2);
-  }
   @media (forced-colors: active) {
-    .tag,
-    .admin {
+    .tag {
       border: 1px solid CanvasText;
     }
   }
@@ -898,78 +688,32 @@
       border-radius: var(--r-lg);
     }
   }
-  /* Petit écran : chaque bouton sur toute la largeur, dans l'ordre ; la carte reste nette. */
+  /* Petit écran : contenu de la carte centré, boutons l'un sous l'autre sur toute la largeur. */
   @media (max-width: 559px) {
+    .ph {
+      justify-content: center;
+    }
     .ph > [data-history-clear] {
       flex-basis: 100%;
       order: 3;
     }
-    .tabs:not(.vues) {
-      flex: 1 1 auto;
+    .tabs {
+      width: 100%;
     }
-    .tabs:not(.vues) .tab {
+    .tabs .tab {
       padding: 0 var(--sp-2);
+    }
+    .card {
+      justify-items: center;
+      text-align: center;
+    }
+    .hd,
+    .m {
+      justify-content: center;
     }
     .acts {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-    }
-    .acts > :global(*),
-    .acts :global(.btn),
-    .retrait {
-      width: 100%;
-    }
-    .retrait {
-      margin-inline-start: 0;
-    }
-  }
-  /* Partages (12 décembre) : boutons de même largeur sur une rangée, centrés ; pas de
-     « Retirer » (la case vide ne prend aucune place). Téléphone : l'un sous l'autre, et le
-     contenu de la carte centré. */
-  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts > :global(*) {
-    flex: 1 1 auto;
-  }
-  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts {
-    gap: 6px;
-  }
-  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts :global(:is(.btn, .act)) {
-    gap: 6px;
-    padding-inline: 10px;
-    white-space: nowrap;
-  }
-  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts > :global(* > .btn) {
-    width: 100%;
-  }
-  .card:is([data-sorte="envoi"], [data-sorte="recu"]) .retrait {
-    display: contents;
-  }
-  .ph > .tabs:only-child,
-  .ph > .tabs:first-child {
-    flex: 0 1 auto;
-  }
-  @media (max-width: 559px) {
-    .card:is([data-sorte="envoi"], [data-sorte="recu"]) {
-      justify-items: center;
-      text-align: center;
-    }
-    .card:is([data-sorte="envoi"], [data-sorte="recu"]) .hd,
-    .card:is([data-sorte="envoi"], [data-sorte="recu"]) .m {
-      justify-content: center;
-    }
-    .card:is([data-sorte="envoi"], [data-sorte="recu"]) .acts {
-      display: grid;
-      width: 100%;
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .ph {
-      justify-content: center;
-    }
-    .tabs:not(#_) {
       width: 100%;
     }
   }
