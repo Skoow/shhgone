@@ -566,9 +566,9 @@ Le reste est dans le bruit ; le verrou pris à chaque lot complet du rattrapage 
 ### Description d'un salon absente : 204 (lot du 16 décembre, tâche 14, décision 34)
 
 `GET /api/rooms/description` répond désormais 204 sans corps quand aucune description n'est déposée (404
-`no_description` avant). Banc neuf `BenchmarkDescription` (une adresse par requête, pour que la limite générale ne
+`no_description` avant). Banc neuf `BenchmarkRouteDescription` (une adresse par requête, pour que la limite générale ne
 compte pas ; « déposée » : 64 Kio servis en base64url). Même conteneur : `go test ./internal/api -run '^$' -bench
-'BenchmarkDescription' -benchmem -count 3`.
+'BenchmarkRouteDescription' -benchmem -count 3`.
 
 | Banc | Avant ns/op | Après ns/op | B/op avant → après | allocs/op avant → après |
 |---|---|---|---:|---:|
