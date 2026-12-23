@@ -18,23 +18,23 @@ Ordre : S08 à S19, puis S20 à S32, S01 à S07, T01 à T23 ; ensuite essai de c
 | S06 | 8 | 3467 | `deploy/test-outils.sh` | `deploy/test-ssh-connexion.sh` | à lire |
 | S07 | 6 | 5470 | `deploy/test-urgence.sh` | `engine/.cargo/audit.toml` | à lire |
 | S08 | 25 | 5856 | `engine/Cargo.toml` | `engine/salon-wasm/Cargo.toml` | en cours |
-| S09 | 11 | 5697 | `engine/salon-wasm/src/lib.rs` | `engine/salon/src/error.rs` | en cours |
+| S09 | 11 | 5697 | `engine/salon-wasm/src/lib.rs` | `engine/salon/src/error.rs` | lu en entier |
 | S10 | 6 | 6687 | `engine/salon/src/groupe.rs` | `engine/salon/src/politique.rs` | en cours |
-| S11 | 21 | 7586 | `engine/salon/src/stockage.rs` | `server/cmd/shhdrop/paiement.go` | en cours |
-| S12 | 20 | 6215 | `server/cmd/shhdrop/static.go` | `server/internal/annuaire/signature.go` | en cours |
+| S11 | 21 | 7586 | `engine/salon/src/stockage.rs` | `server/cmd/shhdrop/paiement.go` | lu en entier |
+| S12 | 20 | 6215 | `server/cmd/shhdrop/static.go` | `server/internal/annuaire/signature.go` | lu en entier |
 | S13 | 30 | 8399 | `server/internal/api/api.go` | `server/internal/boites/boites.go` | en cours |
 | S14 | 35 | 7981 | `server/internal/boites/connexion.go` | `server/internal/config/paiement.go` | en cours |
-| S15 | 27 | 8034 | `server/internal/historique/historique.go` | `server/internal/salon/entete.go` | en cours |
-| S16 | 19 | 7787 | `server/internal/salon/entree.go` | `server/internal/share/createur.go` | en cours |
+| S15 | 27 | 8034 | `server/internal/historique/historique.go` | `server/internal/salon/entete.go` | lu en entier |
+| S16 | 19 | 7787 | `server/internal/salon/entree.go` | `server/internal/share/createur.go` | lu en entier |
 | S17 | 43 | 7002 | `server/internal/share/detached.go` | `web/scripts/check-dist.d.mts` | en cours |
 | S18 | 39 | 4583 | `web/scripts/check-dist.mjs` | `web/src/account/reparation.ts` | en cours |
-| S19 | 39 | 6501 | `web/src/account/session.svelte.ts` | `web/src/contacts/contacts.ts` | en cours |
-| S20 | 36 | 6352 | `web/src/contacts/faux-serveur.test-helper.ts` | `web/src/flows/read-meter.ts` | à lire |
-| S21 | 11 | 3699 | `web/src/flows/receive.svelte.ts` | `web/src/i18n/format.ts` | à lire |
-| S22 | 30 | 5423 | `web/src/i18n/fr.ts` | `web/src/media/pdf.ts` | à lire |
-| S23 | 41 | 6210 | `web/src/media/png.ts` | `web/src/routes/Achat.svelte` | à lire |
-| S24 | 17 | 7507 | `web/src/routes/Compose.svelte` | `web/src/routes/Ready.svelte` | à lire |
-| S25 | 30 | 5560 | `web/src/routes/Sealing.svelte` | `web/src/routes/compte/sections/Section.svelte` | à lire |
+| S19 | 39 | 6501 | `web/src/account/session.svelte.ts` | `web/src/contacts/contacts.ts` | lu en entier |
+| S20 | 36 | 6352 | `web/src/contacts/faux-serveur.test-helper.ts` | `web/src/flows/read-meter.ts` | en cours |
+| S21 | 11 | 3699 | `web/src/flows/receive.svelte.ts` | `web/src/i18n/format.ts` | en cours |
+| S22 | 30 | 5423 | `web/src/i18n/fr.ts` | `web/src/media/pdf.ts` | en cours |
+| S23 | 41 | 6210 | `web/src/media/png.ts` | `web/src/routes/Achat.svelte` | en cours |
+| S24 | 17 | 7507 | `web/src/routes/Compose.svelte` | `web/src/routes/Ready.svelte` | en cours |
+| S25 | 30 | 5560 | `web/src/routes/Sealing.svelte` | `web/src/routes/compte/sections/Section.svelte` | en cours |
 | S26 | 13 | 6598 | `web/src/routes/pages/content.ts` | `web/src/routes/salon/Emojis.svelte` | à lire |
 | S27 | 34 | 7833 | `web/src/routes/salon/Explication.svelte` | `web/src/salon/appel-media.ts` | à lire |
 | S28 | 19 | 6667 | `web/src/salon/appel-offre.ts` | `web/src/salon/micro.ts` | à lire |
@@ -65,6 +65,10 @@ Ordre : S08 à S19, puis S20 à S32, S01 à S07, T01 à T23 ; ensuite essai de c
 | T21 | 34 | 5393 | `web/ui-e2e/inscription-helpers.ts` | `web/ui-e2e/salon-micro.spec.ts` | à lire |
 | T22 | 28 | 5188 | `web/ui-e2e/salon-moteur.spec.ts` | `web/ui-e2e/verifier.spec.ts` | à lire |
 | T23 | 3 | 318 | `web/ui-e2e/verrou.spec.ts` | `web/ui-e2e/voice.spec.ts` | à lire |
+
+## Corrigé pendant la relecture
+
+- Salon : à partir de 17 personnes, plus personne ne pouvait entrer ni être exclu (borne à 16 dans le pont du moteur).
 
 ## Mises à jour disponibles, à faire après relecture des notes de version
 

@@ -273,13 +273,13 @@ fn ids(v: &JsValue) -> Option<Vec<IdMessage>> {
     a.iter().map(|x| fixe::<16>(&x)).collect()
 }
 
-/// Profils d'un carnet : tableau de 16 profils au plus (le moteur vérifie ensuite les bornes).
+/// Profils d'un carnet : tableau de 255 profils au plus (le moteur vérifie ensuite les bornes).
 fn profils_lus(v: &JsValue) -> Option<Vec<ProfilSigne>> {
     if !Array::is_array(v) {
         return None;
     }
     let a: &Array = v.unchecked_ref();
-    if a.length() > 16 {
+    if a.length() > 255 {
         return None;
     }
     a.iter()

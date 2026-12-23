@@ -469,6 +469,15 @@ describe("exclusion, rotation de l'invitation, refondation (F1 à F4)", () => {
     for (const y of [x, cles]) y.free();
   });
 
+  it("description d'un salon plein : le carnet de 20 profils passe (borne à 16 : plus personne n'entrait à 17)", () => {
+    const cles = S.clesSalon(new Uint8Array(32).fill(23), new Uint8Array(32).fill(24));
+    const x = S.Salon.creer(0, n(0), cles, true, SG);
+    const sig = x.signerProfil("Lina", 1);
+    const carnet = Array.from({ length: 20 }, (_, siege) => ({ siege, pseudo: "Lina", couleur: 1, sig }));
+    expect(x.description(cles, carnet).blob.length).toBe(65_536);
+    for (const y of [x, cles]) y.free();
+  });
+
   it("envoi refusé tant qu'un Commit attend son écho ou qu'un exclu est dans l'arbre ; l'événement dit l'époque du message", () => {
     const cles = S.clesSalon(new Uint8Array(32).fill(5), new Uint8Array(32).fill(6));
     const { r } = trio(cles);
