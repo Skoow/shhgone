@@ -797,7 +797,9 @@ Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
     personne partage la sienne, sa photo est cerclée et la carte est dans sa fiche. À coder : positions chiffrées de bout en bout ; fond de carte (OpenStreetMap) servi par notre serveur en
     grandes zones, sinon il verrait le quartier demandé ; rappel visible tant que le partage dure (risque de
     surveillance par un proche) ; liste de qui voit ma position dans Confidentialité.
-- Fonctions nouvelles (réponse du propriétaire, 23 décembre) : « Mes papiers » refusé ; cercle famille « à voir »,
-  dessiné dans la maquette (`famille.js`), pas encore validé. Principe : réglage d'un groupe, éteint par défaut ;
-  chacun décide de ce qu'il montre et voit qui partage ; arrivée reconnue par le téléphone, sans partager le trajet ;
-  appel à l'aide en maintenant un bouton. Limite : sur iPhone, sonner en silencieux demande une autorisation d'Apple.
+- Fonctions nouvelles (réponses du propriétaire, 23 décembre) : « Mes papiers » refusé. Famille : sans groupe,
+  depuis Contacts (`famille.js`), à valider sur la maquette. Chaque proche accepte d'entrer, décide de ce qu'il
+  montre et voit qui partage ; arrivée reconnue par le téléphone, sans partager le trajet ; gros bouton d'appel à
+  l'aide à tenir appuyé. Limite : sur iPhone, sonner en silencieux demande une autorisation d'Apple.
+- Ouverture (23 décembre) : le nom s'écrit d'un geste (`plume.js`), en haut au-dessus de la photo si le compte
+  existe, au milieu de l'écran sinon. Messages système sur une bulle claire, avec une petite icône.

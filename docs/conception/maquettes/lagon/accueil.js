@@ -89,5 +89,5 @@ let prevu = 0; const demande = () => (prevu ||= requestAnimationFrame(suis));
 const taille = () => { if (innerWidth > 900) tel.style.setProperty("--z", Math.min(.92, (innerHeight - 56) / 844)); dernier = -1; etat(); demande(); };
 addEventListener("scroll", demande, { passive: true }); addEventListener("resize", taille);
 $(".marque-nom").innerHTML = LOGO + "Shhgone";
-theme("minuit"); nuit(false); taille(); ouverturePrete.then(() => { dernier = -1; demande(); });
+theme("minuit"); nuit(false); taille(); ouverturePrete().then(() => { dernier = -1; demande(); });
 }

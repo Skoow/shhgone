@@ -1,5 +1,7 @@
 // Le logo « S » : un trait, dont la fin se détache. Le même tracé sert à l'ouverture, au QR code et dans l'app.
 const TRACE = "M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47";
+// Le nom, tracé comme le S : même trait rond, même point détaché, repris au bout du g.
+const HAMPE = "M0 20V78M0 60a17 17 0 0 1 34 0V78", LETTRES = [HAMPE, HAMPE, "M34 60a17 17 0 1 1-34 0a17 17 0 1 1 34 0M34 43V84a16 13 0 0 1-16 13", "M34 60a17 17 0 1 1-34 0a17 17 0 1 1 34 0", "M0 43V78M0 60a17 17 0 0 1 34 0V78", "M1 60.500H34a17 17 0 1 0-5 12"];
 const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500"/></svg>`;
 const logoImage = (trait, point) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="none" stroke="${trait}" stroke-width="15" stroke-linecap="round" d="${TRACE}"/><circle cx="23.500" cy="78" r="7.500" fill="${point}"/></svg>`);
 
@@ -18,8 +20,6 @@ function carte(l, h, peins) {
   const dehors = champ((a) => a === 1 ? 0 : a === 0 ? 1e9 : Math.max(0, .5 - a) ** 2), dedans = champ((a) => a === 1 ? 1e9 : a === 0 ? 0 : Math.max(0, a - .5) ** 2);
   return { l, h, L, H, m: Float32Array.from(dehors, (v, i) => (Math.sqrt(v) - Math.sqrt(dedans[i])) / E) };
 }
-// Le nom, tracé comme le S : même trait rond, même point détaché, repris au bout du g.
-const H = "M0 20V78M0 60a17 17 0 0 1 34 0V78", LETTRES = [H, H, "M34 60a17 17 0 1 1-34 0a17 17 0 1 1 34 0M34 43V84a16 13 0 0 1-16 13", "M34 60a17 17 0 1 1-34 0a17 17 0 1 1 34 0", "M0 43V78M0 60a17 17 0 0 1 34 0V78", "M1 60.500H34a17 17 0 1 0-5 12"];
 const mot = () => carte(820, 230, (c) => {
   const point = (x, y) => { c.beginPath(); c.arc(x, y, 5.6, 0, 7); c.fill(); }; c.translate(4, 12); c.scale(2, 2); c.lineWidth = 10.5; c.lineCap = c.lineJoin = "round";
   c.translate(-17, 0); c.stroke(new Path2D(TRACE)); point(23.5, 78); c.translate(100, 0);
@@ -77,8 +77,8 @@ void main(){vec2 p=(vec2(gl_FragCoord.x,ecran.y*dpr-gl_FragCoord.y)/dpr-ecran*ve
  sortie=vec4(c+(h1(gl_FragCoord.xy)-.5)*.010,1.);}`;
 
 // Un seul dessinateur pour tous les écrans, préparé après le premier affichage.
-let moteur;
-const ouverturePrete = new Promise((r) => setTimeout(r)).then(() => { moteur = prepare(); }).catch((e) => console.error(e));
+let moteur, pret;
+const ouverturePrete = () => (pret ??= new Promise((r) => setTimeout(r)).then(() => { moteur = prepare(); }).catch((e) => console.error(e)));
 function prepare() {
   const toile = document.createElement("canvas"), gl = toile.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true }); if (!gl) return null;
   const pr = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(pr, x); } gl.linkProgram(pr); gl.useProgram(pr);
@@ -101,7 +101,7 @@ function ouverture(o, { nuit = false, lent = 1, joue = true } = {}) {
   let cv = o.querySelector("canvas.marque"); if (!cv) { cv = document.createElement("canvas"); cv.className = "marque"; cv.setAttribute("role", "img"); cv.setAttribute("aria-label", "Shhgone"); o.prepend(cv); }
   const essai = o.dataset.essai = Math.random(), calme = !joue || matchMedia("(prefers-reduced-motion:reduce)").matches; o.classList.remove("prete"); o.classList.toggle("clair", !nuit);
   const image = o.image = (q) => moteur?.(cv, nuit ? 1 : 0, q), actuel = () => o.dataset.essai == essai && o.isConnected;
-  ouverturePrete.then(() => {
+  ouverturePrete().then(() => {
     if (!actuel()) return; image(calme ? 1 : 0); if (calme) return o.classList.add("prete");
     const t0 = performance.now() + 300, im = (t) => { if (!actuel()) return; const q = Math.min(1, Math.max(0, (t - t0) / DUREE / lent)); image(q); if (q > .6) o.classList.add("prete"); if (q < 1) requestAnimationFrame(im); }; requestAnimationFrame(im);
   }); return calme ? 0 : DUREE * lent + 300;
@@ -114,19 +114,19 @@ function leve(o, fin) {
 
 // Des phrases qui se changent l'une en l'autre par la même fumée, sur une nuit bleue éclairée par le bas.
 const ECH = .5;
-const FM = FS.slice(0, FS.indexOf("void main()")).replace("uniform float q,", "uniform float en,es,temps,q,").replace(/276\.\/\(float.*?\.\)\)?,r=/, "en),r=").replace("lire(sig,o,1.25)", "lire(sig,o,es)")
+const FM = FS.slice(0, FS.indexOf("void main()")).replace("uniform float q,", "uniform float en,es,temps,lueur,q,").replace(/276\.\/\(float.*?\.\)\)?,r=/, "en),r=").replace("lire(sig,o,1.25)", "lire(sig,o,es)")
   .replace("vec2 fumee(vec2 p){", "vec2 fumee(vec2 p){if(q<=0.||q>=1.){float d=q<=0.?lire(nom,p,en):lire(sig,p,es);return vec2(clamp(encre(d,0.,p),0.,1.),exp(-max(d,0.)/12.)*(1.-smoothstep(12.,31.,d)));}") + `
 void main(){vec2 e=vec2(gl_FragCoord.x,ecran.y*dpr-gl_FragCoord.y)/dpr,p=(e-ecran*vec2(.5,.39))/(min(ecran.x,460.)/390.),u=e/ecran;
  vec2 w=texture(vent,u*vec2(.35,.5)+vec2(temps*.006,-temps*.004)).xy;float y=u.y+w.y*.10+w.x*.05;
  vec3 c=mix(vec3(.016,.024,.060),vec3(.030,.066,.180),smoothstep(.0,.62,y));c=mix(c,vec3(.075,.215,.640),smoothstep(.45,1.12,y+.10*sin(u.x*3.1+temps*.13)));
  c+=vec3(.12,.30,.62)*.55*exp(-dot((u-vec2(.5+.12*sin(temps*.11),1.06))*vec2(1.1,2.6),(u-vec2(.5+.12*sin(temps*.11),1.06))*vec2(1.1,2.6))*3.4);
- vec2 D=fumee(p);c+=vec3(.05,.10,.22)*D.y*(1.-.5*D.x);c=mix(c,mix(vec3(1.),vec3(.74,.84,1.),smoothstep(-60.,70.,p.y)),D.x);
+ vec2 D=fumee(p);c+=vec3(.05,.10,.22)*D.y*(1.-.5*D.x)*lueur;c=mix(c,mix(vec3(1.),vec3(.74,.84,1.),smoothstep(-60.,70.,p.y)*lueur),D.x);
  sortie=vec4(c+(h1(gl_FragCoord.xy)-.5)*.012,1.);}`;
 let mots2;
 const enFumee = (phrases) => mots2 ??= document.fonts.load("600 90px Titre").then(() => {
   const toile = document.createElement("canvas"), gl = toile.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true }); if (!gl) return null;
   const pr = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FM]]) { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); gl.attachShader(pr, x); } gl.linkProgram(pr); gl.useProgram(pr);
-  const u = Object.fromEntries(["ecran", "q", "dpr", "en", "es", "temps", "nom", "sig", "vent"].map((n) => [n, gl.getUniformLocation(pr, n)]));
+  const u = Object.fromEntries(["ecran", "q", "dpr", "en", "es", "temps", "lueur", "nom", "sig", "vent"].map((n) => [n, gl.getUniformLocation(pr, n)]));
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(pr, "a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
   const texture = (c, f, bord) => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl[f + "16F"], c.L, c.H, 0, f === "R" ? gl.RED : gl.RG, gl.FLOAT, c.m); for (const [k, v] of [["MIN_FILTER", "LINEAR"], ["MAG_FILTER", "LINEAR"], ["WRAP_S", bord], ["WRAP_T", bord]]) gl.texParameteri(gl.TEXTURE_2D, gl["TEXTURE_" + k], gl[v]); return x; };
   const ecrit = (l) => carte(720, 260, (c) => { c.font = "600 104px Titre"; c.letterSpacing = "-3px"; c.textAlign = "center"; c.textBaseline = "middle"; l.forEach((m, i) => c.fillText(m, 360, 130 + (i - (l.length - 1) / 2) * 104)); });
@@ -134,10 +134,10 @@ const enFumee = (phrases) => mots2 ??= document.fonts.load("600 90px Titre").the
   const t = []; const pret = (i) => t[i] ??= i ? [texture(ecrit(phrases[i]), "R", "CLAMP_TO_EDGE"), ECH] : [texture(mot(), "R", "CLAMP_TO_EDGE"), .36]; pret(0); pret(1); phrases.forEach((_, i) => i > 1 && setTimeout(() => pret(i), 250 * i));
   gl.activeTexture(gl.TEXTURE2); texture({ L: 256, H: 256, m: air() }, "RG", "REPEAT"); gl.uniform1i(u.vent, 2); gl.uniform1i(u.nom, 0); gl.uniform1i(u.sig, 1); gl.activeTexture(gl.TEXTURE3);
   const rang = (n) => n ? (n - 1) % (phrases.length - 1) + 1 : 0;
-  return (cv, n, q, temps) => {
-    const l = cv.offsetWidth, h = cv.offsetHeight, d = Math.min(2, devicePixelRatio || 1), W = Math.round(l * d), H = Math.round(h * d); if (!W || !H) return; for (const z of [cv, toile]) if (z.width !== W || z.height !== H) { z.width = W; z.height = H; }
-    [rang(n), rang(n + 1)].forEach((i, k) => { gl.activeTexture(gl.TEXTURE3); const [x, e] = pret(i); gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1f(k ? u.es : u.en, e); });
-    gl.viewport(0, 0, W, H); gl.uniform2f(u.ecran, l, h); gl.uniform1f(u.q, q); gl.uniform1f(u.dpr, d); gl.uniform1f(u.temps, temps); gl.drawArrays(gl.TRIANGLES, 0, 3); cv.getContext("2d").drawImage(toile, 0, 0);
+  return (cv, n, q, temps, lueur) => {
+    const l = cv.offsetWidth, h = cv.offsetHeight, d = Math.min(1.5, devicePixelRatio || 1), W = Math.round(l * d), H = Math.round(h * d); if (!W || !H) return; for (const z of [cv, toile]) if (z.width !== W || z.height !== H) { z.width = W; z.height = H; }
+    [rang(n), rang(n + 1)].forEach((i, k) => { gl.activeTexture(gl.TEXTURE3); const [x, e] = pret(i); gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1f(k ? u.es : u.en, lueur < 0 && !k ? .001 : e); });
+    gl.viewport(0, 0, W, H); gl.uniform2f(u.ecran, l, h); gl.uniform1f(u.q, q); gl.uniform1f(u.dpr, d); gl.uniform1f(u.temps, temps); gl.uniform1f(u.lueur, Math.max(0, lueur)); gl.drawArrays(gl.TRIANGLES, 0, 3); cv.getContext("2d").drawImage(toile, 0, 0);
   };
 }).catch((e) => (console.error(e), null));
 return { ouverture, leve, ouverturePrete, enFumee };
