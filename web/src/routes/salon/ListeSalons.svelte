@@ -1,8 +1,8 @@
 <script lang="ts">
   // Colonne « Salons » de l'écran de messagerie (conception du 9 décembre, §1), sur le modèle d'une
   // messagerie connue (disposition et usages seulement ; ni son logo ni ses couleurs) : en tête
-  // « Salons », « + » (nouveau salon) et la recherche, sans filtres ; la liste des salons ; en
-  // pied de colonne (ordinateur), ma pastille, mon pseudo, le logo (retour au site) et ⚙. Une
+  // le logo (retour au site), « + » et la recherche, sans filtres ; la liste des salons ; en pied de
+  // colonne (ordinateur), ma pastille, mon pseudo et ⚙. Une
   // ligne : pastille du salon, nom, couronne si je l'ai créé, aperçu du dernier message, heure ou
   // « hier », pastille du nombre de non-lus. Tri : le plus récemment
   // actif d'abord (liste de conversations, pas un menu : pas d'ordre alphabétique). L'aperçu et les

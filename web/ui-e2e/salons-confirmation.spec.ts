@@ -57,8 +57,7 @@ test("Discussions : clé de la liste gardée, verrou d'ouverture, carte « Confi
   await bouton(page, "Terminer").click();
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
   await quitterCompteCree(page);
-  const champNom = page.getByLabel(/^Nom du salon/).and(page.locator("input"));
-  if (await champNom.count()) await champNom.fill(nomSalon);
+  await page.getByLabel(/^Nom de la discussion/).and(page.locator("input")).fill(nomSalon);
   const requetes: string[] = [];
   page.on("request", (q) => {
     if (q.url().startsWith(shh.origin + "/api/")) requetes.push(`${q.method()} ${new URL(q.url()).pathname} ${q.postData() ?? ""}`);
@@ -166,6 +165,7 @@ test("Discussions : clé de la liste gardée, verrou d'ouverture, carte « Confi
   expect(reauth()[0]).toContain("/api/account/reauth/finish");
   expect(reauth()[0]).toContain('"but":"salons"');
   for (const r of requetes) expect(r).not.toMatch(/"results"|hmacGetSecret/);
+  await expect(page.locator("main")).toContainText(nomSalon); // témoin : le nom existe bien, liste ouverte
   // Clé gardée de nouveau : rechargée, la liste revient sans carte.
   await page.reload();
   await expect(salon).toBeVisible({ timeout: 30_000 });

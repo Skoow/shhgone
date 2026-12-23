@@ -49,12 +49,33 @@ function swallowHarnessStyle(page: Page, channel: "event" | "console", text: str
 }
 
 /**
- * Sonde de disponibilité côté Node : une vraie requête GET (connexion neuve, `Connection: close`,
- * aucune connexion persistante laissée derrière elle) jusqu'à une réponse HTTP. Le serveur Go
- * lie son port avant d'écrire SHH_LISTENING, donc les connexions n'étaient jamais refusées, mais
- * « le port est ouvert » ne dit pas que la boucle d'acceptation et le gestionnaire répondent.
- * Écarte aussi toute cause serveur d'un blocage du navigateur.
+ * Tout ce que l'origine garde dans ce navigateur, en texte : localStorage, sessionStorage et chaque
+ * enregistrement d'IndexedDB (octets lus comme du texte). `bases` : enregistrements lus par base.
  */
+export function stockageLocal(page: Page): Promise<{ texte: string; bases: Record<string, number> }> {
+  return page.evaluate(async () => {
+    const lu = <T,>(r: IDBRequest<T>) => new Promise<T>((ok, ko) => ((r.onsuccess = () => ok(r.result)), (r.onerror = () => ko(r.error))));
+    const clair = (_: string, v: unknown) => {
+      const b = v instanceof ArrayBuffer ? new Uint8Array(v) : ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : null;
+      return b ? new TextDecoder("latin1").decode(b) : v;
+    };
+    const bases: Record<string, number> = {};
+    const textes = [JSON.stringify(localStorage), JSON.stringify(sessionStorage)];
+    for (const { name } of await indexedDB.databases()) {
+      const db = await lu(indexedDB.open(name!));
+      bases[name!] = 0;
+      for (const m of db.objectStoreNames) {
+        const s = db.transaction(m).objectStore(m);
+        const [cles, valeurs] = await Promise.all([lu(s.getAllKeys()), lu(s.getAll())]);
+        bases[name!]! += valeurs.length;
+        textes.push(name!, m, JSON.stringify([cles, valeurs], clair));
+      }
+      db.close();
+    }
+    return { texte: textes.join("\n"), bases };
+  });
+}
+
 /**
  * Requête d'API comptée par les tests « aucune requête /api/ ». Exclue : GET /api/status,
  * lecture de l'horaire de maintenance (D42-32) faite par chaque page au chargement, sans aucune
@@ -65,6 +86,13 @@ export function apiComptee(url: string, method = "GET"): boolean {
   return p.startsWith("/api/") && !(method === "GET" && p === "/api/status");
 }
 
+/**
+ * Sonde de disponibilité côté Node : une vraie requête GET (connexion neuve, `Connection: close`,
+ * aucune connexion persistante laissée derrière elle) jusqu'à une réponse HTTP. Le serveur Go
+ * lie son port avant d'écrire SHH_LISTENING, donc les connexions n'étaient jamais refusées, mais
+ * « le port est ouvert » ne dit pas que la boucle d'acceptation et le gestionnaire répondent.
+ * Écarte aussi toute cause serveur d'un blocage du navigateur.
+ */
 export async function probe(url: string, timeoutMs = 10_000): Promise<number> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -198,11 +226,11 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
    * Exceptions non attrapées (erreur levée ou promesse rejetée sans gestionnaire) de toute page
    * du contexte du test, onglets ouverts en cours de test compris (`weberror`). Automatique : un
    * test qui n'utilise ni `shh` ni `demo` est gardé aussi. Une seule fait échouer le test (« Transition
-   * was skipped » passait inaperçu). Les contextes créés à la main par un test
-   * (browser.newContext) ne sont pas couverts.
+   * was skipped » passait inaperçu). Les contextes créés à la main (invités, destinataires) sont
+   * gardés aussi, et n'ont le droit de joindre aucun hôte tiers.
    */
   pageErrors: [
-    async ({ context, browserName }, use) => {
+    async ({ context, browser, browserName }, use) => {
       // WebKit seulement : l'interception de Playwright (page.route) perd parfois une partie
       // d'un corps de requête Blob quand le test retient la requête (sleep, barrière) : le
       // serveur reçoit un segment plus court que son Content-Length et répond 400. Reproduit
@@ -225,11 +253,27 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
           };
         });
       const seen: string[] = [];
-      context.on("weberror", (e) => {
-        const err = e.error();
-        seen.push(`${err.name}: ${err.message} (${e.page()?.url() ?? "?"})`);
-      });
-      await use(seen);
+      const garder = (c: BrowserContext) =>
+        c.on("weberror", (e) => {
+          const err = e.error();
+          seen.push(`${err.name}: ${err.message} (${e.page()?.url() ?? "?"})`);
+        });
+      garder(context);
+      const nouveau = browser.newContext;
+      browser.newContext = async (o) => {
+        const c = await nouveau.call(browser, o);
+        garder(c);
+        c.on("request", (r) => {
+          const u = new URL(r.url());
+          if (/^https?:$/.test(u.protocol) && !["127.0.0.1", "localhost"].includes(u.hostname)) seen.push(`requête vers un tiers : ${u.origin}`);
+        });
+        return c;
+      };
+      try {
+        await use(seen);
+      } finally {
+        browser.newContext = nouveau;
+      }
       expect(seen, "exception non attrapée dans la page").toEqual([]);
     },
     { auto: true },

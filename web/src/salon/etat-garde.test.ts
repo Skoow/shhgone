@@ -320,14 +320,14 @@ describe("retour sur le même appareil : état MLS gardé", () => {
     expect(evs.some((e) => e.k === "nom" && e.nom === "Équipe")).toBe(true);
   });
 
-  it("membre revenu sans état gardé : le nom gardé n'est jamais mis dans un groupe (seul le créateur fonde)", () => {
+  it("membre revenu sans état gardé : le nom gardé n'est jamais mis dans un groupe (seul le créateur fonde)", async () => {
     const b = banc();
     const c = b.reprendre({ nom: "Équipe" });
     const ws = b.sockets[0]!;
     ws.ouvrir();
     ws.recevoir(liste(41, [[0, NONCE0], [1, NONCE1]]));
-    const p = ws.envoyes.find((x) => x[0] === 0x04);
-    if (p) ws.recevoir(pong(p.slice(1)));
+    for (let i = 0; i < 2; i++) ws.recevoir(pong(ws.envoyes.filter((x) => x[0] === 0x04).at(-1)!.slice(1)));
+    await new Promise((r) => setTimeout(r, 0)); // lecture de la description (aucune : 204)
     expect(b.f.fondations.every((x) => !x.fonder && x.nom === undefined)).toBe(true);
     expect(c.nom).toBeUndefined();
   });

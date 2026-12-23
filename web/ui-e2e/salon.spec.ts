@@ -82,9 +82,18 @@ const bulle = (page: Page, texte: string) => fil(page).locator("li").filter({ ha
  * connexion depuis le 7 décembre, limits.AllowRequest ; la minute la plus chargée du test en
  * compte 55 à 66).
  */
+/** Tout ce que l'interface de chaque participant envoie : requêtes et trames WebSocket. */
+const envois: { label: string; data: Buffer }[] = [];
+function ecouter(ctx: BrowserContext): void {
+  ctx.on("request", (r) => void envois.push({ label: `${r.method()} ${r.url()}`, data: Buffer.concat([Buffer.from(`${r.url()}\n${JSON.stringify(r.headers())}\n`), r.postDataBuffer() ?? Buffer.alloc(0)]) }));
+  const page = (p: Page) => p.on("websocket", (ws) => ws.on("framesent", (f) => void envois.push({ label: "trame", data: Buffer.from(f.payload) })));
+  ctx.pages().forEach(page);
+  ctx.on("page", page);
+}
 async function autrePersonne(browser: Browser, use: object, ip: string): Promise<BrowserContext> {
   const ctx = await browser.newContext({ ...use, locale: "fr-FR", timezoneId: "Europe/Paris" });
   await ctx.setExtraHTTPHeaders({ "X-Shh-Client-IP": ip });
+  ecouter(ctx);
   return ctx;
 }
 
@@ -92,6 +101,8 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
   const r = randomBytes(4).toString("hex");
   const pseudoA = `Lea${r.slice(0, 4)}`;
   const pseudoB = `Hugo${r.slice(4, 8)}`;
+  envois.length = 0;
+  ecouter(page.context());
 
   // --- Créatrice : compte (pseudo choisi à l'inscription), création, salon prêt ----------------------
   await inscrire(page, shh.origin, pseudoA);
@@ -571,7 +582,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
       needle("nom du document", nomDoc),
       needle("nom de la photo", `photo-${r}.jpg`),
       needle("contenu du document", contenuDoc.slice(0, 60)),
-      needle("début de la photo (après l'en-tête JPEG)", new Uint8Array(image.subarray(200, 264))),
+      needle("début de la photo (après les tables JPEG)", new Uint8Array(image.subarray(700, 764))),
       needle("pseudo A", pseudoA),
       needle("pseudo B", pseudoB),
       needle("pseudo C", pseudoC),
@@ -591,6 +602,10 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     ];
     const dir = shh.server.dataDir;
     expect(scanDir(dir, reperes)).toEqual([]);
+    // Ce qui est parti, même ignoré par le serveur. Le pseudo de A est celui de son compte : lui seul y va en clair.
+    const interdits = reperes.filter((n) => n.label !== "pseudo A");
+    expect(envois.flatMap((e) => findIn(e.data, interdits).map((l) => `${e.label} : ${l}`))).toEqual([]);
+    expect(envois.some((e) => e.label === "trame") && envois.some((e) => e.label.endsWith("/api/rooms/join"))).toBe(true); // témoins
     // Lien de gestion ouvert SEUL (32), dans un autre navigateur : il ne fait entrer
     // personne, dit l'état du salon, propose de le détruire (confirmation annulée ici).
     const ctxD: BrowserContext = await autrePersonne(browser as Browser, info.project.use, "198.51.100.44");

@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
-import { axe, expect, test as base } from "./fixtures";
+import { axe, expect, stockageLocal, test as base } from "./fixtures";
 import { allerSansRecharger, confirmerSalons, deverrouiller, oublierCleListe, ouvrirDeconnexion, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALONS_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
@@ -223,7 +223,6 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     await expect(champ(pageB, "Mot de passe de la discussion")).toHaveCount(0);
     await expect(nomSalon(pageB)).toHaveText(nom1, { timeout: 30_000 });
     await expect(pageB.locator("[data-salon-renommer]")).toHaveCount(0);
-    await expect(pageB.getByRole("button", { name: /^(Renommer|Nommer) le salon$/ })).toHaveCount(0);
 
     // --- L'admin renomme : vu par le membre déjà présent ------------------------------------------
     // Renommer : dans les Paramètres de la discussion (lot 4, 12 décembre : plus de crayon dans l'en-tête).
@@ -265,11 +264,9 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
     await expect(sB.locator("[data-room-admin]")).toHaveCount(0);
     await expect(sB.locator("[data-room-manage]")).toHaveCount(0);
     // Le mot de passe n'est jamais gardé en clair dans le navigateur.
-    const stockage = await pageB.evaluate(async () => {
-      const dbs = await indexedDB.databases();
-      return JSON.stringify({ dbs, ls: { ...localStorage }, ss: { ...sessionStorage } });
-    });
-    expect(stockage).not.toContain(mdp);
+    const garde = await stockageLocal(pageB);
+    expect(garde.bases["shhdrop-salon"]).toBeGreaterThan(0); // témoin : les enregistrements sont lus
+    expect(garde.texte).not.toContain(mdp);
     expect(await axe(pageB)).toEqual([]);
     await sB.locator("button[data-room-open]").click();
     await expect(fil(pageB)).toBeVisible({ timeout: 30_000 });

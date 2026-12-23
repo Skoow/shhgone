@@ -2236,8 +2236,11 @@ export function imageIllisible(b: Bulle): void {
 }
 
 /** Pièce reçue qui peut exécuter du code (même liste que les partages) : jamais affichée ici, téléchargée après avertissement. */
-export function pieceRisquee(b: Bulle, eng = s?.eng): boolean {
-  if (b.moi || !b.piece || !eng) return false;
+export function pieceRisquee(b: Bulle): boolean {
+  return !!s && risquee(s.eng, b);
+}
+export function risquee(eng: SalonEngine, b: Bulle): boolean {
+  if (b.moi || !b.piece) return false;
   try {
     return isRiskyName(eng.nettoyerNom(b.piece.nom));
   } catch {

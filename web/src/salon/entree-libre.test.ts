@@ -40,8 +40,9 @@ class FauxWS implements WsLike {
 
 function horloge() {
   const attentes: { ms: number; f: () => void }[] = [];
+  let t = 0;
   const h: Horloge = {
-    maintenant: () => 0,
+    maintenant: () => t,
     plus_tard: (ms, f) => {
       const a = { ms, f };
       attentes.push(a);
@@ -51,7 +52,7 @@ function horloge() {
       };
     },
   };
-  return { h, attentes, tout: () => attentes.splice(0).forEach((a) => a.f()) };
+  return { h, avancer: (ms: number) => void (t += ms), attentes, tout: () => attentes.splice(0).forEach((a) => a.f()) };
 }
 
 const u64 = (b: Uint8Array, o: number, v: number) => new DataView(b.buffer).setBigUint64(o, BigInt(v));
@@ -100,6 +101,13 @@ function arrivee(type: number, seq: number, siege: number, nonce: Uint8Array): U
   b.set(nonce, 10);
   return b;
 }
+/** Siège en ligne (0x07). */
+function presence(siege: number): Uint8Array {
+  const b = enr(0x07, 0, 10);
+  b[9] = siege;
+  b[10] = 1;
+  return b;
+}
 /** Pong du dernier ping envoyé. */
 function pongDe(ws: FauxWS): Uint8Array {
   const b = enr(0x08, 0, 8);
@@ -112,7 +120,7 @@ const vide = () => new Promise((r) => setTimeout(r, 0));
 function moteur() {
   const journal: string[] = [];
   const nonces: Uint8Array[] = [];
-  const etat = { membre: false, externe: false, v4: true, recevoir: (_t: Uint8Array, _seq: number): unknown => ({ type: "ignore" }) };
+  const etat = { membre: false, externe: false, v4: true, membres: [0, 1, 2], recevoir: (_t: Uint8Array, _seq: number): unknown => ({ type: "ignore" }) };
   let generation = 0;
   const salon = (g: number) => ({
     annoncer() {},
@@ -122,9 +130,11 @@ function moteur() {
       journal.push(`exclu ${s} ${r}`);
     },
     aRetirer: () => [],
-    membres: () => (etat.membre ? [0, 1, 2] : []),
+    membres: () => (etat.membre ? etat.membres : []),
     epoque: () => (etat.membre ? 3 : undefined),
     estV4: () => etat.v4 && etat.membre,
+    ajouter: () => (journal.push("ajouter"), { commit: [new Uint8Array(TAILLE_TRAME)] }),
+    ajouterPlusieurs: () => (journal.push("ajouter"), { commit: [new Uint8Array(TAILLE_TRAME)] }),
     entreeEnCours: () => etat.externe,
     keyPackage: () => {
       journal.push("keyPackage");
@@ -204,7 +214,7 @@ type Reponses = Record<string, [number, unknown] | [number, unknown][]>;
 
 /** Faux serveur HTTP : `reponses[chemin]` rend [statut, corps] (ou une suite, consommée dans l'ordre). */
 function reglage(o: { reponses?: Reponses }) {
-  const { h, attentes, tout } = horloge();
+  const { h, avancer, attentes, tout } = horloge();
   const sockets: FauxWS[] = [];
   const requetes: Requete[] = [];
   const m = moteur();
@@ -232,11 +242,11 @@ function reglage(o: { reponses?: Reponses }) {
     alea: (n) => new Uint8Array(n).fill(7),
     carnet: () => [{ siege: 1, pseudo: "Moi", couleur: 0, sig: new Uint8Array(64) }],
   };
-  return { deps, attentes, tout, sockets, requetes, m };
+  return { deps, avancer, attentes, tout, sockets, requetes, m };
 }
 
 function banc(o: { siege?: number; createur?: boolean; reponses?: Reponses } = {}) {
-  const { deps, attentes, tout, sockets, requetes, m } = reglage(o);
+  const { deps, avancer, attentes, tout, sockets, requetes, m } = reglage(o);
   const siege = o.siege ?? 1;
   const entree: Entree = { jeton: JETON, siege, seq: 2, nonce: siege === 0 ? NONCE0 : NONCE1, expiresInS: 3600, maxMembers: 4, budgetLeft: 0, appels: false };
   const c = ClientSalon.ouvrir(
@@ -258,7 +268,7 @@ function banc(o: { siege?: number; createur?: boolean; reponses?: Reponses } = {
     ws.recevoir(pong);
   };
   const trames = () => ws.envoyes.filter((b) => b[0] === 0x01);
-  return { c, ws, m, evs, requetes, attentes, tout, accueillir, trames };
+  return { c, ws, sockets, m, evs, requetes, avancer, attentes, tout, accueillir, trames };
 }
 
 const DESC = (rD: number, octet = 1): [number, unknown] => [200, { r_d: rD, description: b64(new Uint8Array(65536).fill(octet)) }];
@@ -292,6 +302,27 @@ describe("entrée libre : arrivant", () => {
     expect(JSON.stringify(b.requetes)).not.toContain(b64(new Uint8Array(32).fill(9)));
     expect(b.evs.some((e) => e.k === "pret")).toBe(true);
     expect(b.c.pret).toBe(true);
+  });
+
+  it("message d'avant notre entrée, illisible : ignoré ; plus tard, le même refus refait l'identité", async () => {
+    const b = banc({ reponses: { "GET /description": DESC(5) } });
+    b.m.etat.membres = [0, 1];
+    b.accueillir(6);
+    await vide();
+    b.m.etat.recevoir = () => {
+      b.m.etat.membre = true;
+      b.m.etat.externe = false;
+      return { type: "entree", rejoues: [] };
+    };
+    b.ws.recevoir(trame(7, 1));
+    b.m.etat.recevoir = () => new Error("epoque_perdue");
+    b.ws.recevoir(trame(8, 0));
+    await vide();
+    expect(b.sockets).toHaveLength(1);
+    b.avancer(10_000);
+    b.ws.recevoir(trame(9, 0));
+    await vide();
+    expect(b.sockets).toHaveLength(2); // reprise : nouvelle connexion, nouvelle identité
   });
 
   it("course perdue (entree_perdue) : nouvelle lecture après un délai tiré dans [0, 500] ms", async () => {
@@ -401,9 +432,13 @@ describe("entrée libre : arrivant", () => {
     await vide();
     // Le créateur a déposé (description absente) ; un KeyPackage reçu ne déclenche aucun ajout.
     b.m.etat.recevoir = () => ({ type: "keyPackage", octets: new Uint8Array(10) });
+    b.m.etat.membres = [0]; // le siège 1 n'est pas encore dans le groupe
+    b.ws.recevoir(presence(0));
+    b.ws.recevoir(presence(1));
     const avant = b.trames().length;
     b.ws.recevoir(trame(7, 1));
     expect(b.trames().length).toBe(avant);
+    expect(b.m.journal).not.toContain("ajouter");
   });
 });
 
@@ -418,6 +453,16 @@ describe("entrée libre : créateur", () => {
     expect(puts.sort()).toEqual(["/description", "/return-key"]);
     expect(b.evs.filter((e) => e.k === "pret")).toHaveLength(1);
     expect(b.c.pret).toBe(true);
+  });
+
+  it("clé de retour refusée par le serveur : jamais « prêt »", async () => {
+    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": [204, null], "PUT /return-key": [500, { error: "internal" }] } });
+    b.accueillir(3);
+    await vide();
+    await vide();
+    expect(b.requetes.some((r) => r.chemin === "/return-key")).toBe(true);
+    expect(b.evs.some((e) => e.k === "pret")).toBe(false);
+    expect(b.c.pret).toBe(false);
   });
 
   it("description à jour (R_d ≥ notre époque) : rien n'est redéposé", async () => {
@@ -524,6 +569,20 @@ describe("entrée libre : membre restant après une rotation", () => {
     expect(b.evs.find((e) => e.k === "rotation")).toBeDefined();
     await vide();
     expect(b.m.journal.some((l) => l.startsWith("entrer 1 "))).toBe(true);
+    expect(b.c.fini).toBe(false);
+  });
+
+  it("lecture du colis coupée (500) : refaite 10 s plus tard, puis l'entrée se fait", async () => {
+    const b = membre({ "GET /parcel": [[500, { error: "internal" }], [200, { parcel: b64(new Uint8Array(1236).fill(1)) }]] });
+    await vide();
+    b.ws.recevoir(exclusion(7, 2, 1));
+    await vide();
+    await vide();
+    expect(b.m.journal).not.toContain("rejoindreRotation 1");
+    b.attentes.filter((a) => a.ms === 10_000).forEach((a) => a.f());
+    await vide();
+    await vide();
+    expect(b.m.journal).toContain("rejoindreRotation 1");
     expect(b.c.fini).toBe(false);
   });
 

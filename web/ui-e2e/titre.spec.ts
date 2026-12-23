@@ -1,18 +1,13 @@
 // Nom du partage, sur le vrai serveur : champ des options,
 // « Lien prêt » (en tête des informations), page d'ouverture puis de contenu du destinataire (titre,
-// texte brut isolé, jamais dans l'onglet). Rien n'est gardé sur l'appareil de l'expéditeur
-// (historique des liens retiré, spec §33).
+// texte brut isolé, jamais dans l'onglet). L'appareil de l'expéditeur ne le garde jamais en clair.
 import type { Page } from "@playwright/test";
-import { axe, expect, test } from "./fixtures";
+import { axe, expect, stockageLocal, test } from "./fixtures";
 import { freshPage, pwField, sendShare, unlockButton } from "./open-helpers";
 
 // Inversion de sens et blancs : retirés et regroupés par le moteur ; balises : du texte.
 const TYPED = "  Dossier‮ Dupont   <b>T4</b> ";
 const TITLE = "Dossier Dupont <b>T4</b>";
-
-/** Tout le stockage local de la page (localStorage, sessionStorage, noms des bases IndexedDB). */
-const storage = (page: Page) =>
-  page.evaluate(async () => [JSON.stringify(localStorage), JSON.stringify(sessionStorage), JSON.stringify((await indexedDB.databases?.()) ?? [])].join("\n"));
 
 test.describe("fr-FR", () => {
   test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
@@ -29,7 +24,7 @@ test.describe("fr-FR", () => {
     expect(await axe(page)).toEqual([]);
 
     // Rien de gardé chez l'expéditeur : ni le nom, ni une base d'historique.
-    const raw = await storage(page);
+    const raw = (await stockageLocal(page)).texte;
     for (const s of ["Dupont", "Dossier", "shhdrop-history"]) expect(raw).not.toContain(s);
 
     // Destinataire, autre contexte : avant le déverrouillage, rien (manifeste chiffré) ; après, le

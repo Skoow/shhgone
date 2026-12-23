@@ -188,6 +188,8 @@ const RECONNEXION_MAX_MS = 30_000;
 export const ENVOI_MS = 15_000;
 /** Trame de contrôle refusée faute de place sur le serveur : refaite après ce délai (secondes). */
 const PLEIN_S = 10;
+/** Durée pendant laquelle des messages d'avant notre entrée peuvent encore arriver. */
+const ENTREE_RECENTE_MS = 10_000;
 
 const horlogeParDefaut: Horloge = {
   maintenant: () => Date.now(),
@@ -250,6 +252,8 @@ export class ClientSalon {
   /** Origine de la grille de « écrit ». */
   #origine: number;
   #envoyees = 0;
+  /** Notre dernière entrée dans le groupe. */
+  #entreeMs = -Infinity;
   #commitMs: number;
   #essais = 0;
   #reconnexion: (() => void) | undefined;
@@ -937,6 +941,8 @@ export class ClientSalon {
     // État gardé en retard sur le groupe (un Commit perdu entre la sauvegarde et le départ) :
     // reprise tout de suite, sans attendre un deuxième expéditeur.
     if (this.#restaure && (code === "epoque_perdue" || code === "mls_invalide") && siege !== this.siege) return this.#abandonnerRestauration();
+    // Message parti juste avant notre entrée : illisible pour nous, sans que nous soyons en retard.
+    if (code === "epoque_perdue" && this.#deps.horloge.maintenant() - this.#entreeMs < ENTREE_RECENTE_MS) return;
     if ((code === "epoque_perdue" || code === "mls_invalide") && this.dansLeGroupe()) {
       // Retard sur le groupe, ou groupe refondé sans nous : seulement si cela
       // touche au moins deux expéditeurs (un message très ancien, ou une trame abîmée, d'un seul
@@ -1009,6 +1015,7 @@ export class ClientSalon {
         return;
       case "entree": {
         this.#entreesPerdues = 0;
+        this.#entreeMs = this.#deps.horloge.maintenant();
         this.#orphelin?.();
         this.#orphelin = undefined;
         this.#attenteDescription?.();

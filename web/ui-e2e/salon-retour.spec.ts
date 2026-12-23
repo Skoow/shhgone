@@ -161,9 +161,14 @@ test("retour après une absence : le fil s'ouvre sur le plus ancien non lu, sous
   await pageB.waitForTimeout(3_000);
   await expect(texte(pageB, "pendant l'absence 1")).toBeInViewport();
   await expect(texte(pageB, "pendant l'absence 40")).not.toBeInViewport();
+  // Reçu mais jamais affiché : pas « Vu » chez qui l'a envoyé, son compte à rebours ne part pas.
+  const coche = (x: string) => page.locator("li").filter({ has: texte(page, x) }).locator(".coche");
+  await expect(coche("pendant l'absence 1")).toHaveText("Vu");
+  await expect(coche("pendant l'absence 40")).not.toHaveText("Vu");
   // En descendant, la personne lit le reste.
   await texte(pageB, "pendant l'absence 40").scrollIntoViewIfNeeded();
   await expect(texte(pageB, "pendant l'absence 40")).toBeInViewport();
+  await expect(coche("pendant l'absence 40")).toHaveText("Vu", { timeout: 30_000 });
 
   await pageB.context().close();
 });

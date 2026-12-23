@@ -16,7 +16,7 @@ vi.mock("../../salon/salon.svelte", async (orig) => {
     enregistrerPiece: m.enregistrer,
     telechargerArchive: m.archive,
     moteur: () => eng,
-    pieceRisquee: (b: Bulle) => vrai.pieceRisquee(b, eng),
+    pieceRisquee: (b: Bulle) => vrai.risquee(eng, b),
   };
 });
 const Piece = (await import("./Piece.svelte")).default;

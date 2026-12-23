@@ -5,10 +5,6 @@ import type { Page } from "@playwright/test";
 import { expect } from "./fixtures";
 
 /**
- * Téléphone (< 760 px) : une seule action « Ajouter » (accueil : grand bouton ; composeur : « + »
- * de la barre du bas) ouvre la feuille ; on y choisit la ligne. Rend faux sur ordinateur.
- */
-/**
  * Aucune transition de vue en cours (accueil → composeur) : pendant l'échange, l'ancien écran
  * est encore visible un instant ; le choisir sous charge faisait cliquer un bouton aussitôt
  * détaché (le sélecteur ne s'ouvrait jamais). On attend la fin de l'échange, pas un délai fixe.
@@ -17,22 +13,10 @@ export async function noViewTransition(page: Page) {
   await page.waitForFunction(() => !document.getAnimations().some((a) => String((a.effect as KeyframeEffect | null)?.pseudoElement ?? "").startsWith("::view-transition")));
 }
 
-/**
- * Accueil : le bouton « Salon » du cadre d'envoi mène à la page d'envoi « /send »
- * sans rien lancer (salon : bientôt ; sur téléphone, il ouvre la feuille « Ajouter », refermée ici
- * pour partir du composeur vide) ; ailleurs (déjà dans le composeur), rien à faire.
- */
+/** L'écran d'envoi est monté et stable (téléphone ou ordinateur). */
 export async function enterComposer(page: Page) {
   await noViewTransition(page);
-  // L'écran doit être monté avant de choisir le geste (accueil ou composeur, téléphone ou ordinateur).
-  const any = page.locator('[data-make="room"]').or(page.getByRole("button", { name: /^(Ajouter|Add)$/ })).or(page.locator(".dropzone")).filter({ visible: true }).first();
-  await expect(any).toBeVisible();
-  const start = page.locator('[data-make="room"]').filter({ visible: true }).first();
-  if (!(await start.isVisible().catch(() => false))) return;
-  await start.click();
-  await expect(page).toHaveURL(/\/send$/);
-  await noViewTransition(page);
-  await closeAddSheet(page);
+  await expect(page.getByRole("button", { name: /^(Ajouter|Add)$/ }).or(page.locator(".dropzone")).filter({ visible: true }).first()).toBeVisible();
 }
 
 /** « Créer sur place » ouvre la feuille « Ajouter » sur téléphone : la refermer (Échap). */
@@ -44,6 +28,10 @@ export async function closeAddSheet(page: Page) {
   }
 }
 
+/**
+ * Téléphone (< 760 px) : une seule action « Ajouter » (accueil : grand bouton ; composeur : « + »
+ * de la barre du bas) ouvre la feuille ; on y choisit la ligne. Rend faux sur ordinateur.
+ */
 export async function pickInAddSheet(page: Page, row: string): Promise<boolean> {
   await enterComposer(page);
   // Composeur sur téléphone : « Ajouter » ouvre la feuille ; sur ordinateur : zone de dépôt et « Créer sur place ».
