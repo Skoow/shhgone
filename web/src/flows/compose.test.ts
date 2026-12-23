@@ -346,6 +346,18 @@ describe("retrait et annulation", () => {
     expect(c.count).toBe(3);
   });
 
+  it("remove().undo() quand la liste s'est remplie entre-temps : jamais plus de MAX_ITEMS", async () => {
+    const c = make();
+    await c.add(Array.from({ length: MAX_ITEMS }, (_, i) => file(`f${i}`)), "fichiers");
+    const { undo } = c.remove(c.items[0]!.id);
+    await c.add([file("nouveau")], "fichiers");
+    undo();
+    expect(c.count).toBe(MAX_ITEMS);
+    c.remove(c.items[1]!.id);
+    undo();
+    expect(c.items.some((i) => i.base === "f0")).toBe(true);
+  });
+
   it("onFirstItem une fois au passage de 0 à 1 ; clear() annulable", async () => {
     const onFirstItem = vi.fn();
     const c = make({ onFirstItem });
@@ -597,6 +609,13 @@ describe("nettoyage à la demande (menu « … » : Nettoyer, Réessayer)", () =
     release();
     await p;
     expect(c.blockReason()).toBeNull();
+  });
+  it("« Nettoyer » deux fois de suite : un seul nettoyage", async () => {
+    const strip = vi.fn(async () => nettoye(new Blob(["x"])));
+    const c = make({ probe: head, strip });
+    await c.add([realJpeg()], "fichiers");
+    await Promise.all([c.clean(c.items[0]!.id), c.clean(c.items[0]!.id)]);
+    expect(strip).toHaveBeenCalledTimes(1);
   });
   it("retiré pendant le nettoyage : rien n'est réappliqué", async () => {
     let release!: () => void;

@@ -2,7 +2,7 @@
 // extractible), liste fermée des champs (jamais le mot de passe ; un envoi garde son lien de partage depuis le 5 décembre), tri,
 // échéance vue sans requête, retrait 7 jours après la fin, stockage refusé → null.
 import { describe, expect, it, vi } from "vitest";
-import { fakeIndexedDB } from "./fake-idb.test-helper";
+import { dump, fakeIndexedDB } from "./fake-idb.test-helper";
 import { idbBackend, memoryBackend } from "./idb";
 import { GARDE_APRES_FIN_MS, PARTAGES_DB, RETRAITS_MAX, cleDe, estActif, etatVu, nettoyer, ouvrirPartages, trier, type NouveauPartage, type Partage } from "./partages";
 
@@ -14,18 +14,6 @@ const SALON_G = "https://shhgone.test/room#s" + S("s");
 const SALON_I = "https://shhgone.test/room#c" + S("c");
 const PARTAGE_LIEN = "https://shhgone.test/s#" + S("k");
 const envoi = (o: Partial<NouveauPartage> = {}): NouveauPartage => ({ sorte: "envoi", gestion: GESTION, creeLe: T0, echeance: T0 + 3600_000, ouverturesMax: 3, taille: 1234, elements: 2, nom: "Contrat Dupont", ...o });
-
-function dump(m: Map<string, Map<string, Map<IDBValidKey, unknown>>>): string {
-  const out: string[] = [];
-  const walk = (x: unknown) => {
-    if (x instanceof Uint8Array) out.push(new TextDecoder("latin1").decode(x));
-    else if (x instanceof Map) for (const [k, y] of x) (out.push(String(k)), walk(y));
-    else if (x && typeof x === "object" && !(x instanceof CryptoKey)) for (const [k, y] of Object.entries(x)) (out.push(k), walk(y));
-    else out.push(String(x));
-  };
-  walk(m);
-  return out.join("\n");
-}
 
 describe("Partages : stockage chiffré", () => {
   it("ajout puis lecture ; rien en clair sur disque (ni lien de gestion, ni nom, ni taille)", async () => {

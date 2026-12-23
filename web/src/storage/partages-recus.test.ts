@@ -4,7 +4,7 @@
 // jamais le mot de passe (« #K.mdp » refusé) ; état du dernier passage ; « Se déconnecter » efface ;
 // page « /s » : mode lu localement, rien d'écrit si la session a disparu entre-temps.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fakeIndexedDB, type FakeIdb } from "./fake-idb.test-helper";
+import { dump, fakeIndexedDB, type FakeIdb } from "./fake-idb.test-helper";
 import { idbBackend } from "./idb";
 import { LIEN_RECU, PARTAGES_DB, cleDe, estSalon, fragmentRecu, nettoyer, ouvrirPartages, type Partage } from "./partages";
 
@@ -62,7 +62,7 @@ describe("entrée « recu » (D42-75)", () => {
     const p = await s.ajouter({ sorte: "recu", gestion: "", lien: LIEN, nom: "Photos", taille: 10, elements: 2, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 2 });
     expect(p).toMatchObject({ sorte: "recu", lien: LIEN, ouvertures: 2, ouverturesMax: 0, origine: "local" });
     expect((await s.ajouter({ sorte: "recu", gestion: "", lien: LIEN, creeLe: T0, echeance: T0 + 1 })).id).toBe(p.id);
-    const raw = [...idb.raw().get(PARTAGES_DB)!.get("entries")!.values()].map((r) => Buffer.from((r as { ct: Uint8Array }).ct).toString("latin1")).join("\n");
+    const raw = dump(idb.raw());
     expect(raw.length).toBeGreaterThan(100);
     for (const clair of [K, "Photos"]) expect(raw).not.toContain(clair);
     // Modifier garde le lien.

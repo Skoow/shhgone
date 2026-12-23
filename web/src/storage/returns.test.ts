@@ -2,7 +2,7 @@
 // le navigateur (AES-256-GCM, clé non extractible), jamais K_lien ni le mot de passe ; retiré
 // à l'échéance, sur demande (destruction, grant_invalid) ; une simple visite n'écrit rien.
 import { describe, expect, it } from "vitest";
-import { fakeIndexedDB } from "./fake-idb.test-helper";
+import { dump, fakeIndexedDB } from "./fake-idb.test-helper";
 import { RETURNS_DB, openReturns } from "./returns";
 import { idbBackend, memoryBackend } from "./idb";
 
@@ -11,18 +11,6 @@ const TAG = "T".repeat(22);
 const TAG2 = "U".repeat(22);
 const GRANT = "G".repeat(54);
 const GRANT2 = "H".repeat(54);
-
-function dump(m: Map<string, Map<string, Map<IDBValidKey, unknown>>>): string {
-  const out: string[] = [];
-  const walk = (x: unknown) => {
-    if (x instanceof Uint8Array) out.push(new TextDecoder("latin1").decode(x));
-    else if (x instanceof Map) for (const [k, y] of x) (out.push(String(k)), walk(y));
-    else if (x && typeof x === "object" && !(x instanceof CryptoKey)) for (const [k, y] of Object.entries(x)) (out.push(k), walk(y));
-    else out.push(String(x));
-  };
-  walk(m);
-  return out.join("\n");
-}
 
 describe("retours chiffrés (IndexedDB simulé)", () => {
   it("save puis find : l'octroi revient ; rien en clair sur disque (ni étiquette, ni octroi, ni échéance)", async () => {

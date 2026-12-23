@@ -172,3 +172,16 @@ export function fakeIndexedDB(): FakeIdb {
   }
   return f as unknown as FakeIdb;
 }
+
+/** Tout ce qui est « sur disque », octets compris, en un texte où chercher un clair. */
+export function dump(m: Map<string, Map<string, Map<IDBValidKey, unknown>>>): string {
+  const out: string[] = [];
+  const walk = (x: unknown) => {
+    if (x instanceof Uint8Array) out.push(new TextDecoder("latin1").decode(x));
+    else if (x instanceof Map) for (const [k, y] of x) (out.push(String(k)), walk(y));
+    else if (x && typeof x === "object" && !(x instanceof CryptoKey)) for (const [k, y] of Object.entries(x)) (out.push(k), walk(y));
+    else out.push(String(x));
+  };
+  walk(m);
+  return out.join("\n");
+}

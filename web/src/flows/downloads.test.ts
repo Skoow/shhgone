@@ -72,7 +72,7 @@ function memSinks() {
   return { files, openSink };
 }
 
-function setup(sizes: number[]) {
+function setup(sizes: number[], deps: Partial<DownloadDeps> = {}) {
   const r = fakeReader(sizes);
   const s = memSinks();
   let offset = 0;
@@ -83,7 +83,7 @@ function setup(sizes: number[]) {
   });
   const meter = createReadMeter(entries);
   let t = 0;
-  const d = createDownloads(sizes, { read: r.read, openSink: s.openSink, meter, now: () => (t += 50) });
+  const d = createDownloads(sizes, { read: r.read, openSink: s.openSink, meter, now: () => (t += 50), ...deps });
   return { d, r, s, meter };
 }
 const expected = (n: number) => Array.from({ length: n }, (_, k) => k & 0xff);
@@ -260,6 +260,107 @@ describe("file de téléchargements", () => {
     expect(d.rows[2]!.state).toBe("idle");
     expect(s.files.get(0)!.closed).toBe(true);
     expect(s.files.has(2)).toBe(false);
+  });
+
+  it("partage disparu pendant une pause : la lecture en pause est arrêtée, partiel supprimé ; l'archive en pause aussi", async () => {
+    const { d, r, s } = setup([60]);
+    const release = r.hold();
+    d.start([0]);
+    await until(() => d.rows[0]!.state === "downloading");
+    d.pause([0]);
+    release();
+    await tick();
+    d.close();
+    await until(() => d.rows[0]!.state === "failed");
+    expect(d.rows[0]).toMatchObject({ reason: "gone", retryable: false });
+    expect(s.files.get(0)!.aborted).toBe(true);
+
+    const z = setup([60]);
+    const abort = vi.fn(async () => undefined);
+    const rel = z.r.hold();
+    z.d.startZip({ total: 60, abort, run: async (pipe) => pipe(0, async () => undefined) });
+    await until(() => z.d.zip?.state === "downloading");
+    z.d.pauseZip();
+    rel();
+    await tick();
+    z.d.close();
+    await until(() => abort.mock.calls.length === 1);
+    expect(z.r.served[0]).toBeLessThan(60);
+  });
+
+  it("partage disparu, archive encore en attente : jamais commencée", async () => {
+    const { d, r } = setup([60, 20]);
+    const release = r.hold();
+    d.start([0]);
+    const run = vi.fn(async () => undefined);
+    const abort = vi.fn(async () => undefined);
+    d.startZip({ total: 20, abort, run });
+    await until(() => d.rows[0]!.state === "downloading");
+    d.close();
+    release();
+    await until(() => d.rows[0]!.state === "done");
+    await tick();
+    expect(run).not.toHaveBeenCalled();
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(d.zip).toBeNull();
+  });
+
+  it("sortie de l'écran (dispose) : lecture en cours arrêtée, partiel supprimé, la suite ne commence pas", async () => {
+    const { d, r, s } = setup([60, 20]);
+    const release = r.hold();
+    d.start([0, 1]);
+    await until(() => d.rows[0]!.state === "downloading");
+    d.dispose();
+    release();
+    await until(() => s.files.get(0)!.aborted);
+    await tick();
+    expect(s.files.get(0)!.closed).toBe(false);
+    expect(s.files.has(1)).toBe(false);
+  });
+
+  it("le serveur ne connaît plus le partage : l'écran est prévenu (ongone) ; interface déjà fermée (track null) : rien n'est lu", async () => {
+    const ongone = vi.fn();
+    const err = Object.assign(new Error("x"), { name: "NotFoundError" });
+    const a = setup([10], { ongone, read: async () => Promise.reject(err) });
+    a.d.start([0]);
+    await until(() => a.d.rows[0]!.state === "failed");
+    expect(ongone).toHaveBeenCalledTimes(1);
+
+    const b = setup([10], { track: () => null });
+    b.d.start([0]);
+    await until(() => b.d.rows[0]!.state === "failed");
+    expect(b.d.rows[0]!.reason).toBe("gone");
+    expect(b.r.calls).toHaveLength(0);
+    expect(b.s.files.get(0)!.aborted).toBe(true);
+  });
+
+  it("budget de lecture épuisé : archive refusée sans nouvel essai ; élément déjà en mémoire (aperçu) lu quand même, sans rien décompter", async () => {
+    const epuise = (m: DownloadDeps["meter"]) => {
+      while (m.canRead(0)) {
+        m.charge(0);
+        m.interrupted();
+      }
+    };
+    const z = setup([100]);
+    epuise(z.meter);
+    const abort = vi.fn(async () => undefined);
+    z.d.startZip({ total: 100, abort, run: async (pipe) => pipe(0, async () => undefined) });
+    await until(() => z.d.zip?.state === "failed");
+    expect(z.d.zip).toMatchObject({ reason: "budget", retryable: false });
+    expect(z.r.calls).toHaveLength(0);
+    expect(abort).toHaveBeenCalledTimes(1);
+
+    const c = setup([100], { cached: () => true });
+    epuise(c.meter);
+    c.d.start([0]);
+    await until(() => c.d.rows[0]!.state === "done");
+    expect(c.s.files.get(0)!.data).toEqual(expected(100));
+  });
+
+  it("disque plein → partiel supprimé, nouvel essai possible ; trop de requêtes (« rate ») → partiel gardé", () => {
+    expect(classify(Object.assign(new Error("x"), { name: "QuotaExceededError" }))).toEqual({ reason: "disk_full", retryable: true, keepPartial: false });
+    expect(classify(Object.assign(new Error("x"), { name: "LimitError", debit: true }))).toEqual({ reason: "rate", retryable: true, keepPartial: true });
+    expect(classify(Object.assign(new Error("x"), { name: "LimitError" }))).toEqual({ reason: "limit", retryable: true, keepPartial: true });
   });
 
   it("archive : tous les éléments passent par le même lecteur ; pause sans relecture ; arrêt → abort", async () => {

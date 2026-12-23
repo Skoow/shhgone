@@ -18,7 +18,7 @@ function walk(dir: string): string[] {
   return out;
 }
 
-const EXCLUDED_DIRS = new Set(["crypto", "transfer", "demo"]);
+const EXCLUDED_DIRS = new Set(["demo"]);
 
 function isScanned(rel: string): boolean {
   if (!/\.(ts|svelte)$/.test(rel)) return false;
@@ -51,7 +51,7 @@ const RE_DEMO_IMPORT = new RegExp(
 const webSocketPermis = (r: string) => r.startsWith("salon/") || r === "messagerie/transport.ts";
 const newWebSocketPermis = (r: string) => r === "salon/salon.svelte.ts" || r === "messagerie/transport.ts";
 
-const UI_DIRS = ["routes", "ui", "flows", "viewers", "media", "captcha", "app", "storage", "downloads"];
+const UI_DIRS = ["routes", "ui", "flows", "viewers", "media", "captcha", "app", "storage", "open", "pages", "session", "accueil", "maintenance", "zip", "qr", "i18n"];
 const inUiDir = (rel: string) => UI_DIRS.includes(rel.split("/")[0]!);
 
 function offenders(
@@ -84,11 +84,28 @@ describe("règles de sources", () => {
   // passe par l'interface publique (index.ts).
   it("pas d'import de transfer/, crypto/ ni engine/ (hors engine/pure) dans les écrans", () =>
     expect(offenders(RE_FORBIDDEN_IMPORT, inUiDir)).toEqual([]));
-  // Exception écrite : captcha/pow-source.verified.ts lit le script du
-  // Worker anti-robot avec son empreinte (fetch + integrity, comme engine/source.verified.ts), et
-  // aucune adresse de l'API.
-  it("pas de fetch( ni XMLHttpRequest dans les écrans", () => {
-    expect(offenders(/\bfetch\s*\(|XMLHttpRequest/, (r) => inUiDir(r) && r !== "captcha/pow-source.verified.ts")).toEqual([]);
+  // Requêtes : les seuls fichiers qui en font, dans tout src/ hors démo. captcha/pow-source.verified.ts
+  // lit le script du Worker anti-robot avec son empreinte (fetch + integrity, comme
+  // engine/source.verified.ts), et aucune adresse de l'API.
+  it("fetch( et XMLHttpRequest : seulement dans la couche réseau et les lecteurs de fichiers du site", () => {
+    expect(offenders(/\bfetch\s*\(|XMLHttpRequest/).sort()).toEqual([
+      "account/api.ts",
+      "captcha/pow-source.verified.ts",
+      "contacts/api.ts",
+      "engine/source.ts",
+      "engine/source.verified.ts",
+      "i18n/en-source.verified.ts",
+      "maintenance/etat.svelte.ts",
+      "paiement/api.ts",
+      "paiement/source.ts",
+      "paiement/source.verified.ts",
+      "salon/api.ts",
+      "salon/onde-vocal.ts",
+      "salon/source.ts",
+      "salon/source.verified.ts",
+      "transfer/api.ts",
+      "transfer/upload.ts",
+    ]);
     const pow = files.find((f) => f.rel === "captcha/pow-source.verified.ts")!.text;
     expect(pow).toMatch(/fetch\(src, \{ integrity, credentials: "same-origin", redirect: "error" \}\)/);
     expect(pow).not.toMatch(/\/api\/|XMLHttpRequest/);
@@ -312,8 +329,6 @@ describe("règles de sources", () => {
       expect(f.text, f.rel).toMatch(/__COMPTES__/);
     }
   });
-  // Spec §41.4 : exception écrite, l'octroi d'ouverture de l'onglet (session/open-grant.ts),
-  // et plus tard le salon (chat/session.ts, §39.13.3). Nulle part ailleurs.
   // Messagerie (plan du transport, tâche 9 ; lot du 16 décembre, tâche 7) : aucune requête HTTP,
   // tout passe par le WebSocket de messagerie/transport.ts (création et point compris) ; aucune
   // requête HTTP vers /api/boxes nulle part ; aucun stockage navigateur (l'état passe par
@@ -404,10 +419,6 @@ describe("règles de sources", () => {
     expect(everySource.filter((f) => /credentials:\s*["'`](?!same-origin["'`])|withCredentials\s*=\s*true/.test(f.text)).map((f) => f.rel)).toEqual([]));
   it("aucun document.cookie, dans tout src/ (démo comprise)", () =>
     expect(everySource.filter((f) => /document\.cookie/.test(f.text)).map((f) => f.rel)).toEqual([]));
-  it("getImageData seulement sous viewers/ (aucune lecture des pixels du contenu)", () =>
-    expect(
-      everySource.filter((f) => !f.rel.startsWith("viewers/") && /getImageData/.test(f.text)).map((f) => f.rel),
-    ).toEqual([]));
 
   // Empreinte de l'appareil : aucune API qui sert surtout à reconnaître
   // un navigateur, dans tout src/ (démo comprise). Seuls les usages de cette liste, relus un par

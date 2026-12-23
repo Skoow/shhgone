@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BadResponse, HttpError, captcha, create, ctx, destroy, done, finalize, getSegment, grow, JETONS_PAR_PAIEMENT, meta, pay, putSegment, report, resume, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
+import { BadResponse, HttpError, captcha, create, ctx, destroy, done, finalize, getSegment, grow, JETONS_PAR_PAIEMENT, meta, pay, putSegment, report, resume, retryAfterHeader, status, surveiller, unlock, watch, type Categorie, type FinalizeBody } from "./api";
 import { couvert, goDeJetons, jetonsPour, OCTETS_PAR_JETON, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
 
 const FIN: FinalizeBody = {
@@ -380,7 +380,32 @@ describe("D42-82, D42-104 : Go gratuits du jour (Mes capacités)", () => {
     }
     f = rep({ error: "x" }, 404);
     expect(await dayAllowance(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
-    // Plus de nombre de partages du jour (D42-104) : jourGratuit retiré.
-    expect(Object.keys(await import("./api"))).not.toContain("jourGratuit");
+    // Plafond du jour : gardé seulement s'il est cohérent avec ce qui reste.
+    f = rep({ day_left: 5, day_max: 9 });
+    expect(await dayAllowance(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toEqual({ left: 5, max: 9 });
+    for (const day_max of [4, 0, "9", 9.5]) {
+      f = rep({ day_left: 5, day_max });
+      expect(await dayAllowance(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toEqual({ left: 5 });
+    }
+  });
+});
+
+describe("suivi de plusieurs partages (/api/manage/watch)", () => {
+  const G = new Uint8Array(32) as unknown as SGestion;
+  const lire = (o: unknown, n = 1) =>
+    surveiller(ctx("http://x", { fetch: (async () => new Response(JSON.stringify(o))) as unknown as typeof fetch }), Array.from({ length: n }, () => ({ sGestion: G, opensUsed: 0, state: "ready" })));
+  const ETAT = { opens_used: 1, max_opens: 3, expires_in_s: 60, state: "ready" };
+
+  it("états lus dans l'ordre ; cause connue gardée, mal formée ignorée", async () => {
+    expect(await lire({ etats: [ETAT, { ...ETAT, state: "absent", cause: "wrong_password" }, { ...ETAT, cause: "<b>" }] }, 3)).toEqual([
+      { opensUsed: 1, maxOpens: 3, expiresInS: 60, state: "ready" },
+      { opensUsed: 1, maxOpens: 3, expiresInS: 60, state: "absent", cause: "wrong_password" },
+      { opensUsed: 1, maxOpens: 3, expiresInS: 60, state: "ready" },
+    ]);
+  });
+
+  it("nombre d'états différent, champ manquant ou mal typé : réponse refusée", async () => {
+    for (const o of [{}, { etats: [] }, { etats: [ETAT, ETAT] }, { etats: [{ ...ETAT, max_opens: undefined }] }, { etats: [{ ...ETAT, state: 3 }] }])
+      await expect(lire(o), JSON.stringify(o)).rejects.toBeInstanceOf(BadResponse);
   });
 });
