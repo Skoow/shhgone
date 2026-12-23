@@ -342,8 +342,63 @@ func TestRenouvelerSansEtat(t *testing.T) {
 	}
 }
 
-// Échec de la recréation de la conversation : aucun état à moitié renouvelé ; le salon finit
-// (0x05 raison 2), Tick reprend la partie disque comme pour une fin de vie.
+// Renouvellement impossible avant tout changement (conversation neuve non ouverte, ligne de reprise
+// non effacée, base qui refuse la nouvelle échéance) : erreur, et le salon garde sa conversation,
+// son échéance, ses places, ses messages et sa ligne de reprise.
+func TestRenouvelerEchecSansEffet(t *testing.T) {
+	declencheur := func(quoi string) func(*testing.T, *banc) func() {
+		return func(t *testing.T, b *banc) func() {
+			if _, err := b.db.Exec(`CREATE TRIGGER refus BEFORE ` + quoi + ` BEGIN SELECT RAISE(ABORT, 'refus'); END`); err != nil {
+				t.Fatal(err)
+			}
+			return func() {
+				if _, err := b.db.Exec(`DROP TRIGGER refus`); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	for nom, casser := range map[string]func(*testing.T, *banc) func(){
+		"ouverture": func(*testing.T, *banc) func() {
+			avant := rouvrirConversation
+			rouvrirConversation = func(string, string) (*Conversation, error) { return nil, ErrES }
+			return func() { rouvrirConversation = avant }
+		},
+		"ligne de reprise": declencheur("DELETE ON salons_reprise"),
+		"échéance":         declencheur("UPDATE OF expires_at ON salons"),
+	} {
+		t.Run(nom, func(t *testing.T) {
+			b := nouveauBancReprise(t)
+			c := b.creer(t, 3)
+			eg, g := b.entrerMembre(t, c, true)
+			s := g.salon
+			seq := b.recevoir(t, g, trameD(0, 1))
+			b.passe(t)
+			exp, places := b.expiresAt(t, s.id)
+			cle := cleDe(s)
+			remettre := casser(t, b)
+			_, err := b.m.Regler(c.gestion, ReglagesReq{Heures: 6, Places: 4}, nil)
+			remettre()
+			if !errors.Is(err, ErrES) && !errors.Is(err, ErrBase) {
+				t.Fatal("renouvellement raté :", err)
+			}
+			if e, p := b.expiresAt(t, s.id); e != exp || p != places {
+				t.Fatal("échéance ou places changées :", e-exp, p)
+			}
+			if s.estFini() || cleDe(s) != cle || !servie(t, s, seq) {
+				t.Fatal("salon touché par un renouvellement raté")
+			}
+			b.passe(t)
+			g2 := b.planter(t).membreDe(t, eg)
+			if cleDe(g2.salon) != cle || !servie(t, g2.salon, seq) || g2.salon.expires.Unix() != exp {
+				t.Fatal("salon mal repris après un renouvellement raté")
+			}
+		})
+	}
+}
+
+// La nouvelle conversation ne peut pas prendre le nom du salon, l'ancienne déjà détruite : le salon
+// finit (0x05 raison 7), Tick reprend la partie disque comme pour une fin de vie.
 func TestRenouvelerEchec(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
@@ -355,15 +410,18 @@ func TestRenouvelerEchec(t *testing.T) {
 		lg := b.connecter(eg.Jeton, eg.Seq)
 		synctest.Wait()
 		avant := rouvrirConversation
-		rouvrirConversation = func(string, string) (*Conversation, error) { return nil, ErrES }
+		rouvrirConversation = func(d, id string) (*Conversation, error) {
+			n, err := avant(d, id)
+			if err == nil {
+				err = os.Remove(n.chemin) // ne pourra pas prendre le nom du salon
+			}
+			return n, err
+		}
 		defer func() { rouvrirConversation = avant }()
 		if _, err := b.m.Regler(c.gestion, ReglagesReq{Heures: 1}, nil); err == nil {
 			t.Fatal("renouvellement raté rendu réussi")
 		}
 		finRecue(t, "renouvellement raté", lg, RaisonInterrompu)
-		if len(reglagesRecus(t, lg)) != 1 { // celui de l'accueil
-			t.Fatal("0x10 diffusé malgré l'échec")
-		}
 		b.m.Tick()
 		b.toutEfface(t, s, []string{id}, eg.Jeton)
 	})

@@ -82,13 +82,13 @@ type Reglages struct {
 //
 // Ordre (sous essaiLock : aucune entrée ni exclusion en même temps ; les sièges occupés ne peuvent
 // que diminuer) : ligne relue ; état mémoire (créé s'il manque, comme Exclure) ; vérifications ;
-// avant ; une requête SQL atomique hors du verrou du salon (expires_at, max_members, ligne vivante
-// seulement) ; échéance du bloc (Manager.vivants) ; nouvelle conversation ouverte hors de tout
-// verrou de salon ; puis, sous le verrou du salon, l'état mémoire seul (renouvelerLocked) et le
+// avant ; nouvelle conversation ouverte hors de tout verrou de salon et ligne de reprise effacée
+// (un échec jusqu'ici laisse le salon tel quel) ; une requête SQL atomique hors du verrou du salon
+// (expires_at, max_members, ligne vivante seulement) ; échéance du bloc (Manager.vivants) ; puis, sous le verrou du salon, l'état mémoire seul (renouvelerLocked) et le
 // 0x10 ; ancienne conversation détruite hors du verrou (remplacer) ; enfin les pièces effacées hors
 // du verrou (fichier, puis ligne et budget : pieces_bytes revient à 0 pièce par pièce, jamais par
-// une remise à 0 forcée qui retirerait le budget d'une pièce créée juste après). Si la conversation
-// ne peut pas être recréée (ou l'ancienne détruite), le salon est fini (raison 7, « interrompu par
+// une remise à 0 forcée qui retirerait le budget d'une pièce créée juste après). Si l'ancienne
+// conversation ne peut pas être détruite (ou la nouvelle renommée), le salon est fini (raison 7, « interrompu par
 // le serveur ») : Tick reprend sa partie disque comme pour toute fin de vie.
 //
 // avant reçoit payant (D42-86) : le salon a été créé par un compte dont l'offre Plus ou Pro est
@@ -139,13 +139,40 @@ func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func(payant bool)
 	if r.Heures != 0 {
 		exp = plancher15(now.Unix() + int64(r.Heures)*3600)
 	}
+	// Renouvellement : la nouvelle conversation est ouverte AVANT de prendre le verrou du salon
+	// (appel disque, sous un nom provisoire : l'ancienne tient encore le nom du salon), et
+	// l'ancienne est détruite APRÈS l'avoir rendu (sinon la
+	// destruction attendait le verrou de la conversation, donc le disque,
+	// sous le verrou du salon, et figeait l'entretien en mémoire de tous les salons).
+	var neuve *Conversation
+	// renoncer : rien n'a changé, le salon garde sa conversation, son échéance et ses places.
+	renoncer := func(err error) (Reglages, error) {
+		if neuve != nil {
+			_ = neuve.Detruire() // jamais installée ; un reste est retiré au prochain renouvellement
+			m.leverSuspension(s)
+		}
+		return Reglages{}, err
+	}
+	if r.Heures != 0 {
+		_ = os.Remove(cheminProvisoire(m.cfg.DossierConversations, id)) // reste d'un essai raté ; sous essaiLock
+		if neuve, err = rouvrirConversation(m.cfg.DossierConversations, id); err != nil {
+			return Reglages{}, ErrES
+		}
+		neuve.lec = m.lec // lectures bornées comme à l'ouverture
+		neuve.compterDans(&m.octetsConv)
+		// Ligne de reprise effacée AVANT tout changement, en base comme en mémoire (persistance.go) :
+		// un plantage pendant le renouvellement ne reprend jamais l'ancienne conversation.
+		if m.suspendre(s) != nil {
+			return renoncer(ErrBase)
+		}
+	}
 	res, err := m.cfg.DB.Exec(`UPDATE salons SET expires_at=?, max_members=? WHERE id=? AND expires_at>? AND failed_attempts<?`,
 		exp, places, id, now.Unix(), maxEssais)
 	if err != nil {
-		return Reglages{}, base(err)
+		return renoncer(base(err))
 	}
 	if k, _ := res.RowsAffected(); k != 1 {
-		return Reglages{}, ErrNotFound
+		return renoncer(ErrNotFound)
 	}
 	// Ancienne échéance (l'heure de création à 15 min près) et anciennes places récrites :
 	// vidage du WAL demandé (regroupé, hors de cette requête).
@@ -159,35 +186,9 @@ func (m *Manager) Regler(sGestion []byte, r ReglagesReq, avant func(payant bool)
 		m.mu.Unlock()
 	}
 	defer m.purger(s) // pièces d'avant : fichier, puis ligne et budget, hors du verrou du salon
-	// Renouvellement : la nouvelle conversation est ouverte AVANT de prendre le verrou du salon
-	// (appel disque, sous un nom provisoire : l'ancienne tient encore le nom du salon), et
-	// l'ancienne est détruite APRÈS l'avoir rendu (sinon la
-	// destruction attendait le verrou de la conversation, donc le disque,
-	// sous le verrou du salon, et figeait l'entretien en mémoire de tous les salons).
-	var neuve *Conversation
-	if r.Heures != 0 {
-		_ = os.Remove(cheminProvisoire(m.cfg.DossierConversations, id)) // reste d'un essai raté ; sous essaiLock
-		if neuve, err = rouvrirConversation(m.cfg.DossierConversations, id); err != nil {
-			_ = m.finir(s, RaisonInterrompu) // partie disque ratée : reprise par l'entretien
-			return Reglages{}, ErrES
-		}
-		neuve.lec = m.lec // lectures bornées comme à l'ouverture
-		neuve.compterDans(&m.octetsConv)
-		// Ligne de reprise effacée AVANT tout changement (persistance.go) : un plantage pendant le
-		// renouvellement ne reprend jamais l'ancienne conversation.
-		if err := m.suspendre(s); err != nil {
-			_ = neuve.Detruire()
-			m.leverSuspension(s)
-			return Reglages{}, ErrBase
-		}
-	}
 	depart, ancienne, err := m.appliquerReglages(s, places, exp, neuve)
 	if err != nil {
-		if neuve != nil {
-			_ = neuve.Detruire() // jamais installée ; un reste est retiré au prochain renouvellement
-			m.leverSuspension(s)
-		}
-		return Reglages{}, err
+		return renoncer(err)
 	}
 	if neuve != nil && m.remplacer(s, ancienne, neuve) != nil {
 		_ = m.finir(s, RaisonInterrompu) // partie disque ratée : reprise par l'entretien
