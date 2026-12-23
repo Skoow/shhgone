@@ -16,7 +16,8 @@
 #   4. envoi du seul chiffré au stockage objet (compte en écriture seule, chez un autre
 #      fournisseur que l'hébergeur), puis effacement du chiffré local.
 # Chaque base part dans son propre fichier : comptes-<date>.db.age, paiements-<date>.db.age.
-# Rien d'autre n'est sauvegardé : ni shares.db, ni partages, ni salons, ni la clé du serveur
+# Rien d'autre n'est sauvegardé : ni shares.db, ni messagerie.db, ni stats.db, ni partages, ni
+# salons, ni la clé du serveur
 # (K_serveur), qui se garde à part, hors ligne (README §12). La rotation (30 jours, README §12) est
 # la règle de cycle de vie du stockage, pas ce script : le compte en écriture seule ne peut ni
 # lister ni effacer.
@@ -218,11 +219,15 @@ sauver() {
 
 	# 2 ter. comptes.db : clés privées des jetons de l'annuaire retirées de la copie (même règle
 	# que 2 bis) ; demandes de contact scellées aussi (jamais dans une sauvegarde : une demande
-	# effacée par l'appareil n'y survit pas ; perdues à la restauration, README §12.5).
+	# effacée par l'appareil n'y survit pas ; perdues à la restauration, README §12.5), et demandes
+	# de nouvel appareil en attente.
 	if [ "$base" = comptes ]; then
 		retirer_table annuaire_cles "clés de jetons de l'annuaire"
 		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes';")" = 1 ]; then
 			retirer_table demandes "demandes de contact"
+		fi
+		if [ "$("${as_owner[@]}" sqlite3 -bail "$clair" "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='demandes_appareil';")" = 1 ]; then
+			retirer_table demandes_appareil "demandes d'appareil"
 		fi
 	fi
 

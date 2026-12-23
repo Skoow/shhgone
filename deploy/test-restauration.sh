@@ -42,9 +42,9 @@
 #
 # Usage (root : montage tmpfs, compte 65532) : deploy/test-restauration.sh
 #   SHHDROP_BIN=…  binaire du serveur (défaut : construit depuis server/)
-#   PORT_BASE=…    premier de 2 ports locaux libres (défaut : 18470)
+#   PORT_BASE=…    port local libre (défaut : 18470)
 #   KEEP=1         garde le dossier de travail
-# Outils : age et age-keygen, sqlite3, curl, setpriv, Go (chaîne de deploy/shhcheck/go.mod).
+# Outils : age et age-keygen, sqlite3, curl, jq, setpriv, python3, Go (chaîne de deploy/shhcheck/go.mod).
 set -euo pipefail
 export LC_ALL=C
 
@@ -69,13 +69,18 @@ refuse() { # refuse <description> <commande…> : la commande doit échouer
 	shift
 	if "$@" >/dev/null 2>&1; then ko "$d"; else ok "$d"; fi
 }
+refuse_motif() { # refuse_motif <description> <motif> <commande…> : échec, et pour cette raison
+	local d=$1 m=$2
+	shift 2
+	if "$@" >"$work/motif" 2>&1; then ko "$d"; elif grep -qF -- "$m" "$work/motif"; then ok "$d"; else ko "$d (autre raison : $(tail -n 1 "$work/motif"))"; fi
+}
 die() {
 	printf 'erreur: %s\n' "$1" >&2
 	exit 2
 }
 
 [ "$(id -u)" = 0 ] || die "à lancer en root (montage tmpfs de test, serveur sous le compte 65532)"
-for c in age age-keygen sqlite3 curl setpriv go mountpoint findmnt; do
+for c in age age-keygen sqlite3 curl jq setpriv python3 go mountpoint findmnt; do
 	command -v "$c" >/dev/null || die "$c introuvable"
 done
 [ -d /dev/shm ] || die "/dev/shm absent"
@@ -219,7 +224,9 @@ check "tableau de bord : refus noté (échec, jamais réussie)" \
 demande=$(printf 'c6%.0s' $(seq 1 16384))
 setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$racine/data/comptes.db" ".timeout 10000" \
 	"INSERT INTO annuaire_cles(jour, sorte, sk) VALUES(86400, 1, x'$(printf 'c4%.0s' $(seq 1 1190))');
-	 INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);"
+	 INSERT INTO demandes(boite, n, blob, jour) VALUES(zeroblob(16), 1, x'$demande', 86400);
+	 INSERT INTO demandes_appareil(h, e, cle_pub, t_v, sorte, persistante, fin_jour, accepte)
+		SELECT h, zeroblob(32), zeroblob(65), zeroblob(32), 1, 0, 86400, 0 FROM comptes;"
 check "sauvegarde faite serveur en marche" sauvegarder "$work/env"
 check "envoi bloqué : coupé au bout d'une minute" \
 	grep -qF -- '--connect-timeout 15 --speed-limit 1 --speed-time 60' "$here/sauvegarder.sh"
@@ -246,6 +253,7 @@ age -d -i "$work/identite.txt" -o "$work/cclair.db" "$copie"
 check "comptes : la copie n'a aucune clé de jetons de l'annuaire" test "$(sqlite3 "$work/cclair.db" 'SELECT count(*) FROM annuaire_cles;')" = 0
 refuse "comptes : aucun octet d'une clé de jetons dans la copie déchiffrée" grep -qaF -- "$(printf '\304%.0s' $(seq 1 64))" "$work/cclair.db"
 check "comptes : la copie n'a aucune demande de contact" test "$(sqlite3 "$work/cclair.db" 'SELECT count(*) FROM demandes;')" = 0
+check "comptes : la copie n'a aucune demande d'appareil" test "$(sqlite3 "$work/cclair.db" 'SELECT count(*) FROM demandes_appareil;')" = 0
 refuse "comptes : aucun octet d'une demande dans la copie déchiffrée" grep -qaF -- "$(printf '\306%.0s' $(seq 1 64))" "$work/cclair.db"
 # Copie d'avant le retrait des demandes (elle en a une), et demande d'un nouvel appareil en
 # attente : la restauration les efface (section 4).
@@ -289,7 +297,8 @@ check "la sauvegarde, elle, avait la session de l'inscription" \
 	_ "$here/restaurer.sh" "$copie" "$work/identite.txt" "$work/clair-controle.db"
 rm -f -- "$work/clair-controle.db"*
 refuse "base restaurée : pas de « repererestauratlon »" grep -qaiF -- "repererestauratlon" "$racine/data/comptes.db"
-refuse "réinstallation refusée sans --remplacer" "$here/restaurer.sh" installer "$copie" "$work/identite.txt" "$racine/data"
+refuse_motif "réinstallation refusée sans --remplacer" "existe : --remplacer" \
+	"$here/restaurer.sh" installer --sans-liste "$copie" "$work/identite.txt" "$racine/data"
 (
 	exec 3<"$racine/data/comptes.db"
 	sleep 30
@@ -302,6 +311,48 @@ wait "$tient" 2>/dev/null || true
 check "remplacement accepté, ancienne base gardée à côté" \
 	"$here/restaurer.sh" installer --remplacer --sans-liste "$copie" "$work/identite.txt" "$racine/data"
 check "ancienne base : comptes.db.avant-restauration" test -f "$racine/data/comptes.db.avant-restauration"
+refuse_motif "remplacement refusé tant qu'une ancienne base gardée est là" "avant-restauration existe déjà" \
+	"$here/restaurer.sh" installer --remplacer --sans-liste "$copie" "$work/identite.txt" "$racine/data"
+rm -f -- "$racine/data/comptes.db.avant-restauration"
+# -wal orphelin d'une base perdue : mis de côté, jamais rejoué sur la base restaurée.
+rm -f -- "$racine/data/comptes.db"
+printf orphelin >"$racine/data/comptes.db-wal"
+check "journal orphelin : installation faite" \
+	"$here/restaurer.sh" installer --sans-liste "$copie" "$work/identite.txt" "$racine/data"
+check "journal orphelin : mis de côté" bash -c '[ "$(cat "$1.avant-restauration")" = orphelin ] && [ ! -e "$1" ]' _ "$racine/data/comptes.db-wal"
+rm -f -- "$racine/data/comptes.db-wal.avant-restauration"
+# Identité protégée par une phrase : tapée une fois dans un terminal, rien de déchiffré laissé.
+# terminal <phrase> <commande…> : commande dans un pseudo-terminal, la phrase tapée à chaque demande.
+terminal() {
+	python3 -I - "$@" <<'EOF'
+import os, pty, sys, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[2], sys.argv[2:])
+vu, fin = b"", time.time() + 60
+while time.time() < fin:
+    try:
+        b = os.read(fd, 4096)
+    except OSError:
+        break
+    vu += b
+    if vu.rstrip().endswith(b":") and b"passphrase" in vu.rsplit(b"\n", 1)[-1]:
+        vu = b""
+        time.sleep(0.3)
+        os.write(fd, sys.argv[1].encode() + b"\n")
+else:
+    os.kill(pid, 9)
+sys.stdout.write(vu.decode(errors="replace"))
+sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) & 255)
+EOF
+}
+terminal "phrase d'essai" age -p -o "$work/identite.age" "$work/identite.txt" >/dev/null || die "identité protégée d'essai impossible"
+refuse "identité protégée, mauvaise phrase : refusée" terminal "autre phrase" \
+	"$here/restaurer.sh" installer --remplacer --sans-liste "$copie" "$work/identite.age" "$racine/data"
+check "identité protégée par une phrase : installation faite" terminal "phrase d'essai" \
+	"$here/restaurer.sh" installer --remplacer --sans-liste "$copie" "$work/identite.age" "$racine/data"
+check "identité protégée : aucune identité déchiffrée laissée en mémoire" \
+	test -z "$(find /dev/shm -maxdepth 1 -name 'shh-identite.*' -print -quit)"
 rm -f -- "$racine/data/comptes.db.avant-restauration"
 check "copie avec une demande de contact : installée" \
 	"$here/restaurer.sh" installer --remplacer --sans-liste "$work/ancienne.age" "$work/identite.txt" "$racine/data"
