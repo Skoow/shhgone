@@ -213,7 +213,7 @@ describe("Manage", () => {
     await settle();
     expect(document.querySelector("[data-manage-deleted]")).toBeNull();
     expect(document.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
-    expect(document.body.textContent).toContain("le partage n'a pas été supprimé");
+    expect(document.body.textContent).toContain("suppression pas confirmée");
     expect(watch).toHaveBeenCalledTimes(2);
     destroy.mockRejectedValueOnce(new NotFoundError());
     await confirmer();

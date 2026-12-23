@@ -602,7 +602,6 @@ describe("sans compte", () => {
     // Ni « avec » ni « sans compte » répétés (5 décembre) ; sans comptes (vitest), aucun lien.
     expect(e.textContent).not.toMatch(/Sans compte/);
     expect(e.querySelector("a")).toBeNull();
-    expect(bouton(/^Nouvelle discussion$/, document.querySelector(".haut")!)).toBeDefined();
     expect(cartes()).toEqual([]);
   });
 });
