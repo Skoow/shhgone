@@ -44,6 +44,9 @@ d'exemple.
 - 22 décembre, gestes (`prive.js`, `carte.js`, `phares.js`) : dans les discussions, glisser à gauche supprime, à droite
   archive, l'appui long ouvre silence, verrou, cacher, quitter. Tenir le micro forme la bulle en direct.
   Position en direct : la carte est dans la fiche de la personne qui partage (dessinée, pas une vraie ville).
+- 23 décembre, taille et appels : Réglages, « Taille » (100, 125, 150, 200 % ; barres et commandes grandissent peu) ;
+  aucun zoom en pinçant, sauf une photo ou une vidéo ouverte (`loupe`) ; « Adresses IP masquées, activé par Noé » en
+  appelant Noé ; Réglages, « Appel manqué pendant un appel ».
 - 23 décembre : le pan de soie derrière les listes et les conversations est retiré (deux lueurs douces du thème à la
   place ; la soie ne reste que dans les avatars). Minuteur : contour de l'heure (`.mince`). `couleurs.js` : « Mes couleurs ». Couleur de l'app : bleu. Bouton rond « Aller en bas »
   avec le nombre de non lus. `accueil.html` : page d'accueil, avec la vraie maquette de l'app dans le téléphone ;
