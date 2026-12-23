@@ -104,7 +104,7 @@ export class BadPasswordError extends Error {
 }
 
 /**
- * L'ouverture a lu tout son budget d'octets (429 « budget », spec §24) : il ne
+ * L'ouverture a lu tout son budget d'octets (403 « budget », spec §24) : il ne
  * se recharge pas. Seul un nouveau déverrouillage (qui consomme une ouverture) relit le contenu.
  */
 export class ReadBudgetError extends Error {
@@ -150,7 +150,7 @@ export class StillOpenError extends Error {
 }
 
 /**
- * Cette connexion a fait 5 mots de passe faux sur ce partage (403 {"error":"attempts"},
+ * Cette connexion a fait 10 mots de passe faux sur ce partage (403 {"error":"attempts"},
  * décision du propriétaire du 6 décembre 2026, campagne d'essais, n° 22) : elle est bloquée pour
  * lui pendant retryAfterS secondes, mot de passe juste compris. Le partage, lui, n'est pas
  * supprimé. Jamais rejoué automatiquement.
@@ -226,6 +226,7 @@ function readerError(e: unknown): Error {
     return e;
   if (isNetwork(e)) return e as Error;
   if (e instanceof Error && e.message === "paquet_corrompu") return new CorruptError();
+  if (e instanceof Error && e.message === "argon2_echec") return e; // mémoire de l'appareil insuffisante
   if (api.isBudget(e)) return new ReadBudgetError();
   if (api.isEgressLimit(e)) return new EgressLimitError();
   if (e instanceof api.HttpError) {
@@ -247,6 +248,7 @@ function readerError(e: unknown): Error {
 // Texte fixe (ServerError) : l'écran propose de réessayer.
 function destroyError(e: unknown): Error {
   if (e instanceof api.HttpError && e.status === 409 && e.code === "still_open") return new StillOpenError();
+  if (e instanceof api.BadResponse) return new ServerError(false);
   const mapped = readerError(e);
   if (mapped instanceof NotFoundError && e instanceof api.HttpError && e.status !== 404 && e.status !== 410) return new ServerError(false);
   return mapped;
@@ -419,6 +421,9 @@ export function sleep(ms: number, signal?: AbortSignal, wakeOnline = false): Pro
 const retryable = (e: unknown) =>
   e instanceof TypeError || isNetwork(e) || (e instanceof api.HttpError && (e.status >= 500 || e.status === 429));
 
+/** Jetons de lecture repris au plus par ouverture après un redémarrage du serveur (D42-31). */
+export const REFRESH_MAX = 3;
+
 /**
  * Budget de coupure d'une étape de l'envoi (PUT de segment, finalize) : chaque essai est un
  * seul appel ; coupure, 5xx ou 429 → nouvel essai après 1, 2, 4, 8, 16 puis 30 s
@@ -427,9 +432,6 @@ const retryable = (e: unknown) =>
  * cours à l'échéance est interrompu. Au-delà : Error("reseau"), sauf une 429 dont l'attente dépasse
  * l'échéance (quota du jour), rendue telle quelle. Les autres erreurs passent.
  */
-/** Jetons de lecture repris au plus par ouverture après un redémarrage du serveur (D42-31). */
-export const REFRESH_MAX = 3;
-
 export async function withBudget<T>(deadline: number, o: Pick<CreateOpts, "signal" | "onRetry">, step: (signal: AbortSignal, attempt: number) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     throwIfAborted(o.signal);
@@ -498,10 +500,6 @@ export async function createShare(
   }
 }
 
-/**
- * Durée de vie restante et ouvertures restantes (ruling 5 : déjà connues de qui a K_accès,
- * pour annoncer « encore N fois » avant le geste irréversible).
- */
 /**
  * A10 : meta lu à l'arrivée (fetchMeta), repris par l'ouverture qui suit de peu (au plus
  * META_REUSE_MS, même partage, même octroi, une seule fois) : un aller-retour de moins à
@@ -624,7 +622,7 @@ export type Opened = {
   done(): Promise<void>;
   /**
    * Octroi d'ouverture rendu par unlock (spec §41.4, D42-22), valable jusqu'à l'échéance du
-   * partage : à garder (session/open-grant.ts, history/returns.ts) pour qu'un rechargement ou
+   * partage : à garder (session/open-grant.ts, storage/returns.ts) pour qu'un rechargement ou
    * un retour plus tard rouvre la même ouverture. Ni clé ni mot de passe.
    */
   readonly grant: string;
@@ -903,7 +901,8 @@ async function openWith(
           const used = u.downloadToken;
           let r = await api.watch(c, used, signal);
           // 404 : jeton d'un autre démarrage du serveur (D42-31) ; jeton neuf, puis nouvel essai.
-          if (r === "stop" && !finished && !destroying && (await refresh(used).catch(() => false))) r = "retry";
+          // Échec passager du renouvellement : la surveillance continue.
+          if (r === "stop" && !finished && !destroying && (await refresh(used).catch(() => true))) r = "retry";
           return r === "gone" && (destroying || finished) ? "stop" : r;
         },
         destroy: () =>
@@ -1011,15 +1010,6 @@ export async function destroyShare(link: string, expectedOrigin: string, opts: {
       p.kLien.fill(0);
     }
   }, destroyError);
-}
-
-/**
- * Limite du jour (D42-37) : octets que cette connexion peut encore envoyer aujourd'hui en
- * gratuit ; null si le serveur ne le dit pas. Un nombre public, sur sa propre connexion.
- */
-export async function dayLeftToday(origin: string, net: api.Net = {}): Promise<number | null> {
-  checkOrigin(origin);
-  return api.dayLeft(api.ctx(origin, net));
 }
 
 /**

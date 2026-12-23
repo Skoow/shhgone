@@ -28,7 +28,7 @@ export type DurationOpts = {
 export function formatTtlHours(h: number, lang: Lang): string {
   if (h > 24 && h % 24 === 0) {
     const n = h / 24;
-    return lang === "fr" ? `${n}\u202f${n === 1 ? "jour" : "jours"}` : `${n}\u00a0${n === 1 ? "day" : "days"}`;
+    return lang === "fr" ? `${n}\u202fjours` : `${n}\u00a0days`;
   }
   return formatDuration(h * 3600, lang);
 }
@@ -138,7 +138,7 @@ export function formatDayTime(epochMs: number, lang: Lang): string {
 /** Jour seul : « 5 nov. » ; « Nov 5 ». */
 export function formatDay(epochMs: number, lang: Lang): string {
   const d = new Date(epochMs);
-  if (lang === "fr") return `${d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
+  if (lang === "fr") return `${d.getDate() === 1 ? "1er" : d.getDate()} ${new Intl.DateTimeFormat("fr", { month: "short" }).format(d)}`;
   return new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(d);
 }
 

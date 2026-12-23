@@ -52,8 +52,11 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
       { id: "a", data: kept },
       { id: "b", data: removed },
     ]);
-    // Création et envoi avant tout clic.
+    // Création et envoi avant tout clic ; la limite de l'envoi part de là.
+    expect(d.fenetre).toBeUndefined();
     await until(() => seen.some((r) => r.method === "PUT"));
+    expect(d.fenetre!.ms).toBe(6 * 3600_000);
+    expect(Date.now() - d.fenetre!.debut).toBeLessThan(20_000);
     await until(() => d.status("a")?.phase === "pret" && d.status("b")?.phase === "envoi");
     expect(d.progress().total).toBeGreaterThan(4 * 1048576 + 8 * 1048576);
     d.sync([{ id: "a", data: kept }]); // croix sur b pendant son envoi
@@ -126,7 +129,7 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     const { seen, net } = setup();
     let pris = 0;
     const jeton = "J".repeat(472);
-    const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true, palier: 1, jeton: async () => (pris++, jeton) });
+    const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true, palier: 1, jeton: async () => (pris++, { jeton, rendre: async () => undefined }) });
     const f = file(70_000, 3);
     d.sync([{ id: "a", data: f }]);
     await until(() => d.status("a")?.phase === "pret");
@@ -137,7 +140,7 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     expect(avec.map((x) => `${x.method} ${x.path}`)).toEqual(["POST /api/shares"]);
     expect(avec[0]!.headers).toContain(`PrivateToken token=${jeton}`);
     // Limites de la formule au clic : 3 jours et 10 ouvertures permis en Plus, pas 7 jours.
-    const d2 = createDraft(ORIGIN, { ...net, palier: 1, jeton: async () => jeton });
+    const d2 = createDraft(ORIGIN, { ...net, palier: 1, jeton: async () => ({ jeton, rendre: async () => undefined }) });
     await expect(d2.finalize([{ id: "x", item: fileItem("x", f) }], { ttlHours: 168, maxOpens: 1, password: PW, solveCaptcha })).rejects.toThrow("duree_invalide");
     await expect(d2.finalize([{ id: "x", item: fileItem("x", f) }], { ttlHours: 72, maxOpens: 11, password: PW, solveCaptcha })).rejects.toThrow("ouvertures_invalides");
     const d3 = createDraft(ORIGIN, { ...net });
@@ -813,9 +816,28 @@ describe("Finalisation", { timeout: 60_000 }, () => {
       let n = 0;
       const J = "J".repeat(472);
       const jetons = async (k: number) => ({ jetons: Array.from({ length: k }, () => J), rendre: async () => void n++ });
-      const d = createDraft(ORIGIN, { fetch, retryDelayMs: 1, solveCaptcha, auto: true, palier: 1, jeton: async () => J, jetons });
+      const d = createDraft(ORIGIN, { fetch, retryDelayMs: 1, solveCaptcha, auto: true, palier: 1, jeton: async () => ({ jeton: J, rendre: async () => undefined }), jetons });
       d.sync([{ id: "a", data: file(16 * 1048576, 3) }]);
       await until(() => d.status("a")?.phase === "erreur");
+      expect(n).toBe(rendus);
+      await d.abandon();
+    }
+  });
+
+  it("création payante refusée : jeton rendu sur un refus du serveur, jamais sur un 502 du mandataire", async () => {
+    for (const [reponse, rendus] of [
+      [() => new Response('{"error":"frozen"}', { status: 503 }), 1],
+      [() => new Response(null, { status: 502 }), 0],
+    ] as const) {
+      const { net } = setup();
+      const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+        const q = new Request(u, i);
+        return q.method === "POST" && new URL(q.url).pathname === "/api/shares" ? reponse() : net.fetch(u, i);
+      }) as typeof globalThis.fetch;
+      let n = 0;
+      const d = createDraft(ORIGIN, { fetch, retryDelayMs: 1, solveCaptcha, palier: 1, jeton: async () => ({ jeton: "J".repeat(472), rendre: async () => void n++ }) });
+      const f = file(1000, 1);
+      await expect(d.finalize([{ id: "a", item: fileItem("a", f) }], { ttlHours: 1, maxOpens: 1, password: PW, solveCaptcha })).rejects.toThrow();
       expect(n).toBe(rendus);
       await d.abandon();
     }

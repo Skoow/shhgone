@@ -122,9 +122,11 @@
     errPhoto = "";
     try {
       await ecrireProfil({ photo: p });
+      return true;
     } catch (e) {
       photo = account.profil?.photo ?? null; // rien n'a été écrit : l'aperçu revient au coffre
       errPhoto = erreur(e, "parametres").texte;
+      return false;
     }
   }
 

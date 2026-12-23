@@ -64,15 +64,12 @@ describe("interface publique", () => {
         "cleanName",
         "isRiskyName",
         "previewKindOf",
-        "collectToBlob",
         "createShare",
         "destroyShare",
         "fetchMeta",
         "isGeneratedPassword",
         "MANAGE_FRAGMENT",
         "SHARE_FRAGMENT",
-        "SHARE_LINK_SHAPE",
-        "SHARE_PW_FRAGMENT",
         // Partage sans mot de passe (D42-28) : forme du lien « #l », lien écrit par le moteur.
         "NO_PASSWORD_FRAGMENT",
         "NO_PASSWORD_LINK_SHAPE",
@@ -91,7 +88,6 @@ describe("interface publique", () => {
         "shareStatus",
         "watchShares",
         // Limite du jour de sa propre connexion (D42-37) : un nombre, aucun secret.
-        "dayLeftToday",
         // Reste gratuit du jour de sa propre connexion, octets et partages (D42-82) : des nombres.
         "freeDayToday",
       ].sort(),

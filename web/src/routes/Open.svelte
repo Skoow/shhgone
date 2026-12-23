@@ -168,9 +168,14 @@
       case "rate":
         return texteDebit(r.retryAfterS);
       case "network":
+        return t("open.network");
       case "server":
       case "maintenance":
-        return t("open.network");
+        return t("open.server");
+      case "memory":
+        return t("open.memory");
+      case "budget":
+        return t("open.budget");
       default:
         return "";
     }

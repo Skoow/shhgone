@@ -73,6 +73,13 @@ describe("destroyFromContent", () => {
       expect(log).toEqual([report !== null ? "report(4)" : "destroy()", `${v} résolu`, "wipe", "dissolution"]);
     }
   });
+  it("enregistrement en cours : rien n'est effacé ici, l'appelant ferme à sa fin", async () => {
+    const { o, log } = fake();
+    const onDestroyed = vi.fn();
+    expect(await destroyFromContent(o, null, { onDestroyed, enCours: () => true })).toBe("destroyed");
+    expect(log).toEqual(["destroy()", "destroy résolu"]);
+    expect(onDestroyed).not.toHaveBeenCalled();
+  });
   it("Signaler sans atteindre la moitié des ouvertures : « reported », rien n'est effacé", async () => {
     const { o } = fake(undefined, undefined, false);
     const onDestroyed = vi.fn();

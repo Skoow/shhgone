@@ -13,6 +13,7 @@
 //   Les codes propres au moteur, inconnus de l'interface (aleatoire_indisponible,
 //   chiffrement_echec, entree_invalide), deviennent paquet_corrompu à l'ouverture ; à l'envoi, ils
 //   restent des erreurs inattendues (écran « erreur d'envoi » générique, flows/send.svelte.ts).
+//   argon2_echec (mémoire refusée) reste tel quel : l'écran d'ouverture le dit.
 import { passwordKey as kdfOpen, passwordKeyForCreate as kdfCreate } from "./argon2";
 import { loadEngine, resetEngine, type Engine } from "./load";
 import type { JsAccessKeys, JsContentKeys, JsElementSealer, JsReader, JsSeed } from "./pkg/shhdrop_wasm.js";
@@ -25,7 +26,7 @@ export { loadEngine } from "./load";
 
 const STALE = "Invalid stale object from previous Wasm instance";
 /** Codes propres au moteur, que l'interface ne connaît pas : à l'ouverture, paquet_corrompu. */
-const ENGINE_ONLY = new Set(["aleatoire_indisponible", "chiffrement_echec", "entree_invalide", "argon2_echec"]);
+const ENGINE_ONLY = new Set(["aleatoire_indisponible", "chiffrement_echec", "entree_invalide"]);
 
 let broken = false;
 /**
@@ -570,7 +571,7 @@ export function parseLink(url: string, base = "/"): Promise<ParsedLink> {
   });
 }
 
-/** `${origin}${base}#<K_lien>`. */
+/** `${origin}${base}s#<K_lien>`. */
 export function shareLink(origin: string, kLien: KLien, base = "/"): Promise<string> {
   return run((e) => String(e.wasm.shareLink(origin, kLien, base)));
 }
@@ -580,7 +581,7 @@ export function shareLinkNoPassword(origin: string, kLien: KLien, base = "/"): P
   return run((e) => String(e.wasm.shareLinkNoPassword(origin, kLien, base)));
 }
 
-/** `${origin}${base}#m<S_gestion>`. */
+/** `${origin}${base}s#m<S_gestion>`. */
 export function manageLink(origin: string, sGestion: SGestion, base = "/"): Promise<string> {
   return run((e) => String(e.wasm.manageLink(origin, sGestion, base)));
 }

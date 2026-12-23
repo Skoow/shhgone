@@ -2,6 +2,7 @@
 // budget de lecture, archive, fermeture « partage disparu ».
 import { describe, expect, it, vi } from "vitest";
 import { classify, createDownloads, readSkipping, summarize, type DownloadDeps, type ItemSink } from "./downloads.svelte";
+import { createGone } from "./gone.svelte";
 import { createReadMeter } from "./read-meter";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -295,6 +296,59 @@ describe("file de téléchargements", () => {
     rel();
     await until(() => r2.d.zip === null);
     expect(ab).toHaveBeenCalledTimes(1);
+  });
+
+  it("archive en cours quand le partage disparaît : elle se termine avant la fin de lecture (spec §41.8)", async () => {
+    const r = fakeReader([30, 30]);
+    const finish = vi.fn();
+    const gone = createGone({ finish, revokeAll: () => undefined });
+    const d = createDownloads([30, 30], {
+      read: r.read,
+      openSink: memSinks().openSink,
+      meter: createReadMeter([{ kind: "file", offset: 0, size: 30 }, { kind: "file", offset: 30, size: 30 }]),
+      now: () => 0,
+      track: (i) => gone.begin(String(i), 60),
+    });
+    const archive = { total: 60, abort: async () => undefined, run: async (pipe: (i: number, w: () => Promise<void>) => Promise<void>) => (await pipe(0, async () => undefined), pipe(1, async () => undefined)) };
+    const release = r.hold();
+    d.startZip(archive);
+    await until(() => d.zip?.state === "downloading");
+    expect(gone.closeToGone("countdown")).toEqual({ finishing: 1 });
+    expect(finish).not.toHaveBeenCalled();
+    release();
+    await until(() => d.zip?.state === "done");
+    expect(gone.finishing.map((t) => [t.name, t.state])).toEqual([["zip", "done"]]);
+    expect(finish).toHaveBeenCalledOnce();
+    // Interface fermée : une archive demandée ensuite ne commence pas.
+    d.startZip(archive);
+    await until(() => d.zip?.state === "failed");
+    expect(d.zip!.reason).toBe("gone");
+  });
+
+  it("nouvel essai vers une autre destination : elle remplace l'ancienne, le partiel est supprimé, tout est relu", async () => {
+    const r = fakeReader([30]);
+    const s = memSinks();
+    const cibles: unknown[] = [];
+    const premier = { abort: vi.fn(async () => undefined) };
+    const d = createDownloads([30], {
+      read: r.read,
+      openSink: async (i, cible) => {
+        cibles.push(cible);
+        const puits = await s.openSink(i);
+        return cibles.length === 1 ? { ...puits, ...premier } : puits;
+      },
+      meter: createReadMeter([{ kind: "file", offset: 0, size: 30 }]),
+      now: () => 0,
+    });
+    r.failOnce(0, 20);
+    d.start([0], "A");
+    await until(() => d.rows[0]!.state === "failed");
+    expect(d.rows[0]!.done).toBe(20);
+    d.start([0], "B");
+    await until(() => d.rows[0]!.state === "done");
+    expect(cibles).toEqual(["A", "B"]);
+    expect(premier.abort).toHaveBeenCalledOnce();
+    expect(s.files.get(0)!.data).toEqual(expected(30));
   });
 
   it("readSkipping jette exactement le début et met les tranches jetées à zéro", async () => {

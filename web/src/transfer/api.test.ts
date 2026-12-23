@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BadResponse, HttpError, captcha, create, ctx, dayLeft, destroy, done, finalize, getSegment, grow, JETONS_PAR_PAIEMENT, meta, pay, putSegment, report, resume, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
+import { BadResponse, HttpError, captcha, create, ctx, destroy, done, finalize, getSegment, grow, JETONS_PAR_PAIEMENT, meta, pay, putSegment, report, resume, retryAfterHeader, status, unlock, watch, type Categorie, type FinalizeBody } from "./api";
 import { couvert, goDeJetons, jetonsPour, OCTETS_PAR_JETON, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
 
 const FIN: FinalizeBody = {
@@ -319,15 +319,6 @@ it("signalement : catégorie entière 1 à 10 seulement, refusée AVANT toute re
   expect(JSON.parse(sent.at(-1)!)).toEqual({ proof: Buffer.from(new Uint8Array(32)).toString("base64url"), grant: "g" });
 });
 
-describe("dayLeft (D42-37)", () => {
-  it("lit day_left ; serveur plus ancien ou réponse invalide : null, jamais une erreur", async () => {
-    const mk = (status: number, body: string) => ({ fetch: (async () => new Response(body, { status, headers: { "Content-Type": "application/json" } })) as typeof fetch, retryDelayMs: 1 });
-    expect(await dayLeft(ctx("https://x.test", mk(200, '{"day_left":1234}')))).toBe(1234);
-    expect(await dayLeft(ctx("https://x.test", mk(404, '{"error":"not_found"}')))).toBeNull();
-    expect(await dayLeft(ctx("https://x.test", mk(200, '{"day_left":-1}')))).toBeNull();
-  });
-});
-
 describe("D42-97 : Go payés par tranches de 10 Mo envoyées", () => {
   it("jetonsPour : segments × 4 Mo arrondis aux 10 Mo, au moins 1 ; couvert ; Go affichés au centième", () => {
     expect(OCTETS_PAR_JETON).toBe(10 * 2 ** 20);
@@ -377,18 +368,18 @@ describe("D42-97 : Go payés par tranches de 10 Mo envoyées", () => {
 });
 
 describe("D42-82, D42-104 : Go gratuits du jour (Mes capacités)", () => {
-  it("dayLeft : octets du jour ; invalide → null ; échec → null ; aucune session envoyée", async () => {
-    const { dayLeft } = await import("./api");
+  it("dayAllowance : octets du jour ; invalide → null ; échec → null ; aucune session envoyée", async () => {
+    const { dayAllowance } = await import("./api");
     const rep = (o: unknown, s = 200) => vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) => new Response(JSON.stringify(o), { status: s }));
     let f = rep({ day_left: 5 });
-    expect(await dayLeft(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBe(5);
+    expect(await dayAllowance(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toEqual({ left: 5 });
     expect(JSON.stringify([...new Request(f.mock.calls[0]![0], f.mock.calls[0]![1]).headers]).toLowerCase()).not.toContain("session");
     for (const o of [{ day_left: -1 }, { day_left: "5" }, { day_left: 1.5 }, {}]) {
       f = rep(o);
-      expect(await dayLeft(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
+      expect(await dayAllowance(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
     }
     f = rep({ error: "x" }, 404);
-    expect(await dayLeft(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
+    expect(await dayAllowance(ctx("http://x", { fetch: f as unknown as typeof fetch }))).toBeNull();
     // Plus de nombre de partages du jour (D42-104) : jourGratuit retiré.
     expect(Object.keys(await import("./api"))).not.toContain("jourGratuit");
   });

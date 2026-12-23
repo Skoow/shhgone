@@ -5,7 +5,8 @@
 //   §41.4, D42-22) : l'ouverture reste valable jusqu'à l'échéance, pour qu'un rechargement ou un
 //   retour depuis ce navigateur la rouvre.
 // - Détruire : opened.destroy(), puis wipe() ; la dissolution (onDestroyed) ne commence qu'après
-//   la réponse du serveur. Signaler : opened.report(catégorie), une voix : si elle
+//   la réponse du serveur ; un enregistrement en cours garde ses clés jusqu'à sa fin (spec
+//   §41.8, l'appelant ferme par gone.svelte.ts). Signaler : opened.report(catégorie), une voix : si elle
 //   efface le partage, même fin ; sinon « reported », la lecture continue, rien n'est effacé.
 import { LimitError, NotFoundError, type Categorie, type Opened } from "../index";
 import { revokeAll } from "../viewers/blobs";
@@ -45,7 +46,7 @@ export type DestroyOutcome = "destroyed" | "reported" | "gone" | "network" | "li
 export async function destroyFromContent(
   opened: Opened,
   report: Categorie | null,
-  deps: { onDestroyed: () => void } = { onDestroyed: () => undefined },
+  deps: { onDestroyed: () => void; enCours?: () => boolean } = { onDestroyed: () => undefined },
 ): Promise<DestroyOutcome> {
   let outcome: DestroyOutcome;
   try {
@@ -58,6 +59,7 @@ export async function destroyFromContent(
     if (!(e instanceof NotFoundError)) return "network";
     outcome = "gone";
   }
+  if (deps.enCours?.()) return outcome;
   opened.wipe();
   revokeAll();
   deps.onDestroyed();

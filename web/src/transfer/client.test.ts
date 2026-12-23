@@ -237,6 +237,19 @@ describe("openShare : correspondance des erreurs", () => {
     expect(await reject(openShare(LINK, PW, ORIGIN, undefined, s.net))).toBeInstanceOf(LimitError);
     expect(s.calls.length).toBe(6);
   });
+  it("mémoire refusée pour Argon2id → argon2_echec, jamais « introuvable » ; aucun déverrouillage envoyé", async () => {
+    const e = await loadEngine();
+    const espion = vi.spyOn(e.wasm, "passwordKey").mockImplementation(() => {
+      throw new Error("argon2_echec");
+    });
+    try {
+      const s = server(() => undefined);
+      expect(await reject(openShare(LINK, PW, ORIGIN, undefined, s.net))).toEqual(new Error("argon2_echec"));
+      expect(s.calls.some((c) => c.endsWith("/unlock"))).toBe(false);
+    } finally {
+      espion.mockRestore();
+    }
+  });
   it("mauvais mot de passe → BadPasswordError(attemptsLeft)", async () => {
     const s = server((_, p) => (p.endsWith("/unlock") ? j(403, { error: "bad_password", attempts_left: 3 }) : undefined));
     const e = await reject(openShare(LINK, PW, ORIGIN, undefined, s.net));
@@ -390,7 +403,7 @@ describe("fetchMeta, shareStatus, destroyShare : correspondance des erreurs", ()
   it("shareStatus", async () => {
     expect(await reject(shareStatus(MANAGE, ORIGIN, server(() => j(404, { error: "not_found" })).net))).toBeInstanceOf(NotFoundError);
     expect(await reject(shareStatus(MANAGE, ORIGIN, server(() => j(500, { error: "internal" })).net))).toBeInstanceOf(ServerError);
-    expect(await reject(shareStatus(MANAGE, ORIGIN, server(() => j(200, { opens_used: "x" })).net))).toBeInstanceOf(NotFoundError);
+    expect(await reject(shareStatus(MANAGE, ORIGIN, server(() => j(200, { opens_used: "x" })).net))).toBeInstanceOf(ServerError);
     expect(await reject(shareStatus(MANAGE, ORIGIN, server(() => "net").net))).toEqual(new Error("reseau"));
     for (const code of [400, 403, 405])
       expect(await reject(shareStatus(MANAGE, ORIGIN, server(() => j(code, { error: "nope" })).net)), String(code)).toBeInstanceOf(ServerError);
@@ -740,6 +753,23 @@ describe("noms, aperçu et types dangereux à la réception", () => {
   });
 });
 
+
+describe("Opened.watch : serveur redémarré", () => {
+  it("jeton oublié et serveur encore occupé (503) : la surveillance continue ; ouverture terminée (404) : elle s'arrête", async () => {
+    for (const [statut, attendu] of [[503, "retry"], [404, "stop"]] as const) {
+      const pk = await pack([{ kind: "text", name: "", mime: "text/plain", data: utf8("x") }]);
+      let ouvert = false;
+      const s = server((m, p) => {
+        if (p.endsWith("/unlock") && ouvert) return j(statut, { error: "x" });
+        return packRoute(pk)(m, p);
+      });
+      const o = await openShare(LINK, PW, ORIGIN, undefined, s.net);
+      ouvert = true;
+      expect(await o.watch(new AbortController().signal)).toBe(attendu); // /watch répond 404
+      o.wipe();
+    }
+  });
+});
 
 describe("Opened.destroy et done en keepalive (S1)", () => {
   it("après la dernière ouverture (meta répond 404), destroy passe sans meta ; wipe efface les clés", async () => {

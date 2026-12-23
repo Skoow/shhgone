@@ -11,7 +11,6 @@ import {
   NotFoundError,
   EgressLimitError,
   ReopenLimitError,
-  collectToBlob,
   createShare,
   destroyShare,
   fetchMeta,
@@ -20,6 +19,7 @@ import {
   shareStatus,
   type CaptchaProof,
 } from "../index";
+import { collectToBlob } from "../transfer/client";
 import { createFakeServer, type FakeServerOpts } from "./fake-server";
 import { PW_TRIES } from "../limits";
 

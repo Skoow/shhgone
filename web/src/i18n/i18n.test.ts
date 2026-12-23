@@ -5,7 +5,7 @@ import { fr } from "./fr";
 import { formatBytes, formatDuration, formatRate, formatTtlHours, plural } from "./format";
 import * as i18n from "./i18n.svelte";
 import { detectLang, getLang, setLang, t } from "./i18n.svelte";
-import { UPLOAD_WINDOW_MS } from "../flows/send.svelte";
+import { UPLOAD_WINDOW_MS } from "../limits";
 
 const NNBSP = " ";
 
@@ -441,6 +441,7 @@ describe("décompte et échéance (deux lignes, date et heure exactes puis déco
     expect(formatEndsAt(at, "fr")).toBe("Se termine le 9 nov. à 14 h 32");
     expect(formatEndsAt(at, "en").replace(/[  ]/gu, " ")).toBe("Ends Nov 9 at 2:32 PM");
     expect(formatEndsAt(new Date(2026, 0, 3, 9, 5).getTime(), "fr")).toBe("Se termine le 3 janv. à 9 h 05");
+    expect(formatEndsAt(new Date(2026, 0, 1, 9, 5).getTime(), "fr")).toBe("Se termine le 1er janv. à 9 h 05");
   });
 });
 

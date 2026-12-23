@@ -33,20 +33,16 @@ describe("installDemo", async () => {
     expect(document.title).toBe("Ouvrir");
   });
 
-  it("crochets : preuve factice, phrase de « Lien invalide » et écarts dans la langue courante", async () => {
+  it("crochets : preuve factice, phrases dans la langue courante", async () => {
     const d = getDemo()!;
     expect(await d.solveCaptcha({})).toEqual({ kind: "pow", payload: "demo" });
     setLang("fr");
     expect(d.invalidLinkNote).toBe("(normal en démo : un partage n'existe que dans l'onglet qui l'a créé)");
     expect(d.signupPasskey).toBe("Simuler la passkey");
-    expect(d.securityGaps).toContain("frame-ancestors");
-    expect(d.securityGaps).toContain("GitHub reçoit votre adresse IP");
     expect(d.hostNote).toBe("Démo hébergée par GitHub, qui voit votre adresse IP.");
     setLang("en");
     expect(d.invalidLinkNote).toBe("(expected in the demo: a share only exists in the tab that created it)");
     expect(d.signupPasskey).toBe("Simulate the passkey");
-    expect(d.securityGaps).toContain("HSTS");
-    expect(d.securityGaps).toContain("GitHub receives your IP address");
     expect(d.hostNote).toBe("Demo hosted by GitHub, which sees your IP address.");
   });
 

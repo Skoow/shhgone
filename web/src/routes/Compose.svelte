@@ -6,7 +6,7 @@
   import { flushSync, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { chrome, type AddGesture } from "../app/chrome.svelte";
-  import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataChunksOf, freeDayToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
+  import { MAX_ITEMS, NAME_MAX, TITLE_MAX, dataChunksOf, freeDayToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
   import { type Formule } from "../limits";
   import { chunksNeeded, jetonsPour, segmentsOfChunks } from "../engine/pure";
   import { blockKey, canClean, createComposer, type AddReport, type ComposeItem, type Source } from "../flows/compose.svelte";
@@ -22,7 +22,6 @@
   import Button from "../ui/Button.svelte";
   import CapacityGauge from "../ui/CapacityGauge.svelte";
   import CategoryGroup from "../ui/CategoryGroup.svelte";
-  import { navigate } from "../app/router.svelte";
   import { Broom, ChevronDown, Eye, Pencil, Plus, RefreshCw, ShieldAlert, SlidersHorizontal, Trash2, Upload, X } from "../ui/Icon";
   import NamesTip from "../ui/NamesTip.svelte";
   import { composePreview } from "../ui/itemView";
@@ -38,7 +37,6 @@
   import IconButton from "../ui/IconButton.svelte";
   import { cleanWhatKey, isCleanFailure } from "../media/clean-label";
   import Sheet from "../ui/Sheet.svelte";
-  import TextArea from "../ui/TextArea.svelte";
   import UndoToast from "../ui/UndoToast.svelte";
   import { runTransition } from "../ui/viewTransition";
   import Home from "./Home.svelte";
@@ -98,8 +96,6 @@
       photo: (n) => t("compose.name.photo", { n }),
       video: (n) => t("compose.name.video", { n }),
       pasted: (n) => t("compose.name.pasted", { n }),
-      text: (n) => (n === 1 ? t("compose.name.note") : t("compose.name.noteN", { n })),
-      voice: (n) => t("compose.name.voice", { n }),
     },
     online: () => online,
     limites: () => ({ contentMax: options.limites.contentMax, dataChunks: dataChunksOf(options.limites.palier) }),
@@ -242,8 +238,7 @@
     MediaRecorder: typeof MediaRecorder === "undefined" ? undefined : MediaRecorder,
   });
   const sheetActions = addActions(support);
-  // Plus de « Salon » ici (12 décembre) : un salon se crée depuis « Salons ».
-  const rowActions = desktopActions(support).filter((a) => a.id !== "room");
+  const rowActions = desktopActions(support);
   let addOpen = $state(false);
   let capOpen = $state(false);
   let filesIn: HTMLInputElement | undefined = $state();
@@ -258,61 +253,13 @@
 
   /** Une action d'ajout ; `live` faux : la galerie du système (appel synchrone, même geste). */
   function addAct(id: AddId, live = sheetActions.find((a) => a.id === id)?.live ?? false) {
-    // Salon : sa page de création ; « bientôt » sans __SALONS__ (démo, site sans compte).
-    if (id === "room") {
-      if (__SALONS__) return navigate("/room/new");
-      say(t("tabs.soon.chat"));
-    } else if (id === "files") filesIn?.click();
+    if (id === "files") filesIn?.click();
     else if (live) capOpen = true;
     else galleryIn?.click();
   }
   function captured(c: Captured) {
     void addFiles([new File([c.blob], `capture.${c.ext}`, { type: c.mime })], c.mode === "photo" ? "photo-ici" : "video-ici", [], c.mode === "photo" ? undefined : c.stripped);
   }
-
-  // ---------- Texte ----------
-  let editorOpen = $state(false);
-  let editorId = $state<string | null>(null);
-  let editorText = $state("");
-  let editorTitle = $state("");
-  const editorLen = $derived([...editorText].length);
-  const editorTooLong = $derived(editorLen > TEXT_MAX);
-  let editorEl: HTMLTextAreaElement | undefined = $state();
-  let titleEl: HTMLInputElement | undefined = $state();
-  function openEditor(id: string | null, text: string, title = "") {
-    editorId = id;
-    editorText = text;
-    editorTitle = title;
-    editorOpen = true;
-    // Focus dans la zone de texte (showModal le mettrait sur « Fermer »), curseur à la fin.
-    void tick().then(() =>
-      requestAnimationFrame(() => {
-        // Déjà dans un champ (appui ou saisie rapide, machine lente) : ne pas lui voler le focus,
-        // la saisie partirait dans l'autre champ.
-        const at = document.activeElement;
-        if (at && (at === titleEl || at === editorEl)) return;
-        // Toujours le contenu, curseur à la fin : c'est ce qu'on vient écrire ; le titre est
-        // facultatif.
-        editorEl?.focus();
-        editorEl?.setSelectionRange(editorText.length, editorText.length);
-      }),
-    );
-  }
-  function saveText() {
-    if (editorTooLong || editorText.trim() === "") return;
-    const id = editorId;
-    const text = editorText;
-    const title = editorTitle;
-    editorOpen = false;
-    if (id) composer.updateText(id, text, title);
-    else if (composer.addText(text, title) === null) say(t("compose.tooMany", { n: 1, max: MAX_ITEMS }));
-    else announce(t("compose.added", { n: 1 }));
-  }
-  function editText(id: string) {
-    const it = composer.items.find((i) => i.id === id);
-    if (it) openEditor(id, it.text ?? "", it.base);
-  }
-
 
   // ---------- Coller ----------
   const isTextEntry = (n: Element | null) =>
@@ -445,7 +392,7 @@
     if (at < 0) return;
     const it = items[at]!;
     const next = items[at + 1]?.id ?? items[at - 1]?.id;
-    const name = it.kind === "text" ? it.base : it.base + it.ext;
+    const name = it.base + it.ext;
     const run = () => {
       const r = composer.remove(id);
       toast = { id: ++toastSeq, message: t("compose.removed", { name }), n: 1, undo: r.undo, focusId: id };
@@ -494,7 +441,7 @@
     const it = composer.items.find((i) => i.id === id);
     const p = composer.positionOf(id);
     if (!it || !p) return;
-    announce(t("compose.moved", { name: it.kind === "text" ? it.base : it.base + it.ext, i: p.index, n: p.of, category: t(CAT[p.category]) }));
+    announce(t("compose.moved", { name: it.base + it.ext, i: p.index, n: p.of, category: t(CAT[p.category]) }));
   }
 
   // ---------- Envoi ----------
@@ -510,7 +457,7 @@
     // Rien d'ajouté : le bouton grisé suffit (décision du propriétaire du 12 décembre : plus de
     // « Ajoutez au moins un élément. » dessous).
     (composerBlock && composerBlock !== "vide"
-      ? t(blockKey(composerBlock), { max: composerBlock === "trop_gros" || composerBlock === "segments" ? formatBytes(options.limites.contentMax, lang) : num(TEXT_MAX), left: formatBytes(dayOf?.()?.left ?? 0, lang) })
+      ? t(blockKey(composerBlock), { max: formatBytes(options.limites.contentMax, lang), left: formatBytes(dayOf?.()?.left ?? 0, lang) })
       : options.titleTooLong
         ? t("options.name.tooLong", { max: num(TITLE_MAX) })
         : ""),
@@ -539,8 +486,7 @@
   let menuDraft = $state("");
   let menuError = $state<null | "vide" | "trop_long" | "interdit">(null);
   const menuItem = $derived(composer.items.find((i) => i.id === menuId) ?? null);
-  // Vocal pris ici : extension interne, jamais affichée (comme sur sa ligne).
-  const menuExt = $derived(menuItem && menuItem.kind !== "text" && !menuItem.voice ? menuItem.ext : "");
+  const menuExt = $derived(menuItem?.ext ?? "");
   const menuName = $derived(menuItem ? menuItem.base + menuExt : "");
   // Menu : Aperçu (si permis), Renommer ou Modifier, Nettoyer ou Réessayer (si
   // utile), Supprimer. Plus de Monter ni Descendre.
@@ -558,14 +504,9 @@
   function menuEdit() {
     const it = menuItem;
     if (!it) return;
-    if (it.kind === "text") {
-      menuId = null;
-      void tick().then(() => editText(it.id));
-    } else {
-      menuDraft = it.base;
-      menuError = null;
-      menuRenaming = true;
-    }
+    menuDraft = it.base;
+    menuError = null;
+    menuRenaming = true;
   }
   function menuRenameSave() {
     if (!menuItem) return;
@@ -601,7 +542,7 @@
     const k = composePreview(i);
     return k ? [{ item: i, kind: k }] : [];
   }));
-  const viewItems = $derived<ViewItem[]>(viewList.map((v, n) => ({ i: n, name: v.item.kind === "text" ? v.item.base : v.item.base + (v.item.voice ? "" : v.item.ext), kind: v.kind, size: v.item.size, text: v.item.kind === "text" ? (v.item.text ?? "") : undefined })));
+  const viewItems = $derived<ViewItem[]>(viewList.map((v, n) => ({ i: n, name: v.item.base + v.item.ext, kind: v.kind, size: v.item.size })));
   let viewAt = $state<number | null>(null);
   function preview(id: string) {
     const n = viewList.findIndex((v) => v.item.id === id);
@@ -626,7 +567,7 @@
   async function fixRun(id: string) {
     const it = composer.items.find((i) => i.id === id);
     if (!it) return;
-    const name = it.kind === "text" ? it.base : it.base + (it.voice ? "" : it.ext);
+    const name = it.base + it.ext;
     if (canClean(it)) {
       await composer.clean(id);
       const now = composer.items.find((i) => i.id === id);
@@ -791,7 +732,6 @@
             helpId="move-help"
             onremove={remove}
             onrename={(id, b) => composer.rename(id, b)}
-            onedit={editText}
             onmove={move}
             onmoveto={moveTo}
             compact={narrow}
@@ -898,42 +838,6 @@
 <!-- « Commencer » (accueil) mène à la page d'envoi « /send » (retours DROP). -->
 <Home {active} children={app} onfiles={(f, s, folders) => void addFiles(f, s, folders)} />
 
-<Sheet bind:open={editorOpen} title={editorId ? t("text.title.edit") : t("text.title.new")}>
-  <div class="editor">
-    <TextField
-      label={t("text.title.label")}
-      bind:value={editorTitle}
-      bind:el={titleEl}
-      placeholder={t("compose.name.note")}
-      hint={t("text.title.hint")}
-      autocomplete="off"
-      {...{ autocorrect: "off" } as Record<string, string>}
-      autocapitalize="off"
-      spellcheck={false}
-      translate="no"
-      enterkeyhint="next"
-    />
-    <TextArea
-      label={t("text.label")}
-      bind:value={editorText}
-      bind:el={editorEl}
-      rows={8}
-      autocomplete="off"
-      {...{ autocorrect: "off" } as Record<string, string>}
-      autocapitalize="off"
-      spellcheck={false}
-      translate="no"
-      hint={t("text.private")}
-      error={editorTooLong ? t("text.tooLong", { max: num(TEXT_MAX) }) : undefined}
-    />
-    <p class={["count", "num", { over: editorTooLong }]} aria-hidden="true">{t("text.count", { n: num(editorLen), max: num(TEXT_MAX) })}</p>
-    <div class="ed-acts">
-      <Button variant="ghost" onpress={() => void (editorOpen = false)}>{t("common.cancel")}</Button>
-      <Button variant="primary" disabled={editorTooLong || editorText.trim() === ""} onpress={saveText}>{editorId ? t("text.save") : t("text.add")}</Button>
-    </div>
-  </div>
-</Sheet>
-
 <Sheet bind:open={optionsOpen} title={t("options.title")}>
   <div class="opt-sheet">
     <Options {options} {unviewable} {go} compact />
@@ -975,7 +879,7 @@
         {#if menuPeek}
           <button type="button" class="mi" onclick={menuPreview}><Eye size={20} strokeWidth={1.8} aria-hidden="true" />{t("compose.preview.short")}</button>
         {/if}
-        <button type="button" class="mi" onclick={menuEdit}><Pencil size={20} strokeWidth={1.8} aria-hidden="true" />{menuItem.kind === "text" ? t("compose.edit.short") : t("compose.rename.short")}</button>
+        <button type="button" class="mi" onclick={menuEdit}><Pencil size={20} strokeWidth={1.8} aria-hidden="true" />{t("compose.rename.short")}</button>
         {#if menuFix}
           <button type="button" class="mi" onclick={menuFixRun} disabled={composer.isCleaning(menuItem.id)} data-fix={menuFix}>
             {#if menuFix === "nettoyer"}<Broom size={20} strokeWidth={1.8} aria-hidden="true" />{t("compose.clean.short")}{:else}<RefreshCw size={20} strokeWidth={1.8} aria-hidden="true" />{t("common.retry")}{/if}
@@ -1809,26 +1713,6 @@
   :global(html.composing main) {
     min-height: 0;
     padding-block: var(--sp-3) var(--sp-2);
-  }
-
-  .editor {
-    display: grid;
-    gap: var(--sp-3);
-  }
-  /* Collée en bas de la feuille qui défile (campagne d'essais du 6 décembre, MOBILE-16 : clavier
-     ouvert, « Ajouter » restait hors de la zone visible). Fond de la feuille, pas de transparence. */
-  .ed-acts {
-    position: sticky;
-    inset-block-end: 0;
-    z-index: 1;
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--sp-2);
-    margin-inline: calc(-1 * var(--sp-5));
-    padding: var(--sp-3) var(--sp-5) var(--sp-5);
-    margin-block-end: calc(-1 * var(--sp-5));
-    background: var(--surface-2);
-    box-shadow: 0 -1px 0 var(--hair);
   }
 
   .floating {

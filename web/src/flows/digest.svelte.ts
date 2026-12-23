@@ -22,9 +22,11 @@ function job(b: Blob): Promise<string> {
   p.then(
     (hex) => {
       cache.set(b, hex);
+      failed.delete(b);
       version++;
     },
     () => {
+      jobs.delete(b); // digestAsync (à l'envoi) refait le calcul
       failed.add(b);
       version++;
     },

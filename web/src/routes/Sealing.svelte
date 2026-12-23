@@ -6,7 +6,7 @@
   import { texteBandeau } from "../maintenance/etat.svelte";
   import { tick } from "svelte";
   import { setProgressTitle, setScreenTitle } from "../app/title";
-  import { UPLOAD_WINDOW_MS, type Sender, type Step } from "../flows/send.svelte";
+  import { type Sender, type Step } from "../flows/send.svelte";
   import { GO_PAR_JOUR, GO_PAR_JOUR_RESEAU, PARTAGE_MIN, PENDING_MAX } from "../limits";
   import type { Category } from "../flows/kinds";
   import { formatBytes, formatDuration } from "../i18n/format";
@@ -340,7 +340,7 @@
       <Banner kind="info"><span class="num">{t("seal.paused", { duration: mmss(s.pauseLeftMs) })}</span></Banner>
     {/if}
     {#if s.tooSlow}
-      <Banner kind="warn">{t("seal.tooSlow", { h: UPLOAD_WINDOW_MS / 3600_000 })}</Banner>
+      <Banner kind="warn">{t("seal.tooSlow", { h: s.limiteH })}</Banner>
     {/if}
 
     {#if phase === "error"}
@@ -394,7 +394,7 @@
         {/if}
       </div>
       {#if s.pausing}<p class="why" role="status">{t("seal.pausing")}</p>{/if}
-      {#if phase === "upload" && !s.canPause && !s.pausing}<p id="pause-why" class="why">{t("seal.pause.refused", { h: UPLOAD_WINDOW_MS / 3600_000 })}</p>{/if}
+      {#if phase === "upload" && !s.canPause && !s.pausing}<p id="pause-why" class="why">{t("seal.pause.refused", { h: s.limiteH })}</p>{/if}
     {/if}
 
     <!-- « Gardez cet onglet ouvert » seulement tant que l'envoi tourne. -->

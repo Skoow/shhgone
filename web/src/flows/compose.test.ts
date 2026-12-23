@@ -260,7 +260,7 @@ describe("createComposer : ajout", () => {
   });
 
   it("image collée → Image collée 1.png ; noms d'étiquettes fournis par la langue", async () => {
-    const c = make({ names: { photo: (n) => `Photo ${n}`, video: (n) => `Video ${n}`, pasted: (n) => `Pasted image ${n}`, text: (n) => `Text ${n}`, voice: (n) => `Voice ${n}` } });
+    const c = make({ names: { photo: (n) => `Photo ${n}`, video: (n) => `Video ${n}`, pasted: (n) => `Pasted image ${n}` } });
     await c.add([new File([new Uint8Array(2)], "image.png", { type: "image/png" })], "collage");
     expect(c.items[0]!.base + c.items[0]!.ext).toBe("Pasted image 1.png");
     const d = make();
@@ -277,11 +277,10 @@ describe("createComposer : ajout", () => {
   it("insertion à la fin de sa catégorie ; affichage = ordre des catégories", async () => {
     const c = make();
     await c.add([file("doc.pdf", 3, "application/pdf"), jpeg("a.jpg")], "fichiers");
-    c.addText("bonjour");
     await c.add([jpeg("b.jpg")], "fichiers");
-    expect(c.items.map((i) => i.category)).toEqual(["texte", "photos", "photos", "documents"]);
-    expect(c.groups().map((g) => [g.category, g.count])).toEqual([["texte", 1], ["photos", 2], ["documents", 1]]);
-    expect(c.groups()[1]!.bytes).toBe(10);
+    expect(c.items.map((i) => i.category)).toEqual(["photos", "photos", "documents"]);
+    expect(c.groups().map((g) => [g.category, g.count])).toEqual([["photos", 2], ["documents", 1]]);
+    expect(c.groups()[0]!.bytes).toBe(10);
   });
 });
 
@@ -296,25 +295,18 @@ describe("doublons", () => {
     expect(c.items.map((i) => i.duplicate)).toEqual([false, false]);
   });
 
-  it("deux textes identiques ne sont pas des doublons", () => {
-    const c = make();
-    c.addText("a");
-    c.addText("a");
-    expect(c.items.every((i) => !i.duplicate)).toBe(true);
-  });
 });
 
 describe("ordre", () => {
   it("move limité à la catégorie, premier / dernier en limite", async () => {
     const c = make();
     await c.add([jpeg("a.jpg"), jpeg("b.jpg"), file("z.pdf", 3, "application/pdf")], "fichiers");
-    c.addText("t");
-    const [, a, b, z] = c.items;
+    const [a, b, z] = c.items;
     expect(c.move(a!.id, -1)).toBe("premier");
     expect(c.move(b!.id, 1)).toBe("dernier");
     expect(c.move(z!.id, -1)).toBe("premier");
     expect(c.move(b!.id, -1)).toBe("ok");
-    expect(c.items.map((i) => i.base)).toEqual(["Note", "b", "a", "z"]);
+    expect(c.items.map((i) => i.base)).toEqual(["b", "a", "z"]);
   });
 
   it("moveTo dans la catégorie, index borné", async () => {
@@ -327,21 +319,16 @@ describe("ordre", () => {
     expect(c.positionOf(c.items[1]!.id)).toEqual({ index: 2, of: 3, category: "photos" });
   });
 
-  it("toApiItems : ordre des catégories puis ordre interne ; File d'origine passé tel quel ; texte en octets", async () => {
+  it("toApiItems : ordre des catégories puis ordre interne ; File d'origine passé tel quel", async () => {
     const c = make();
     const pdf = file("z.pdf", 4, "application/pdf");
     const slice = vi.spyOn(pdf, "slice");
     const arrayBuffer = vi.spyOn(pdf, "arrayBuffer");
     await c.add([pdf, jpeg("b.jpg"), jpeg("a.jpg")], "fichiers");
-    c.addText("é");
-    c.move(c.items[2]!.id, -1);
+    c.move(c.items[1]!.id, -1);
     const api = c.toApiItems();
-    expect(api.map((i) => i.name)).toEqual(["Note", "a.jpg", "b.jpg", "z.pdf"]);
-    expect(api[0]).toMatchObject({ kind: "text", name: "Note", mime: "text/plain;charset=utf-8" });
-    // Note élément (D41-36) : le Blob de la ligne, celui que le brouillon envoie.
-    expect(api[0]!.data).toBe(c.items[0]!.data);
-    expect(new Uint8Array(await (api[0]!.data as Blob).arrayBuffer())).toEqual(new TextEncoder().encode("é"));
-    expect(api[3]!.data).toBe(pdf);
+    expect(api.map((i) => i.name)).toEqual(["a.jpg", "b.jpg", "z.pdf"]);
+    expect(api[2]!.data).toBe(pdf);
     expect(arrayBuffer).not.toHaveBeenCalled();
     expect(slice.mock.calls.every((a) => a[0] === 0 && a[1] === HEAD_BYTES)).toBe(true);
   });
@@ -359,21 +346,16 @@ describe("retrait et annulation", () => {
     expect(c.count).toBe(3);
   });
 
-  it("onFirstItem une fois au passage de 0 à 1 ; onEmpty quand le dernier part ; clear() annulable", async () => {
+  it("onFirstItem une fois au passage de 0 à 1 ; clear() annulable", async () => {
     const onFirstItem = vi.fn();
-    const onEmpty = vi.fn();
-    const c = make({ onFirstItem, onEmpty });
+    const c = make({ onFirstItem });
     await c.add([file("a"), file("b")], "fichiers");
-    c.addText("x");
     expect(onFirstItem).toHaveBeenCalledTimes(1);
     const all = c.clear();
     expect(c.count).toBe(0);
-    expect(onEmpty).toHaveBeenCalledTimes(1);
     all.undo();
-    expect(c.count).toBe(3);
+    expect(c.count).toBe(2);
     expect(onFirstItem).toHaveBeenCalledTimes(2);
-    for (const it of [...c.items]) c.remove(it.id);
-    expect(onEmpty).toHaveBeenCalledTimes(2);
   });
 
   it("annuler « Tout supprimer » après un ajout : l'ancienne liste revient devant ; liste pleine : dit faux, rien ne change", async () => {
@@ -444,34 +426,6 @@ describe("renommage", () => {
   });
 });
 
-describe("textes", () => {
-  it("addText, updateText, taille en octets UTF-8, trop long bloque ; note approuvée pour l'envoi anticipé", async () => {
-    const c = make();
-    const id = c.addText("é")!;
-    await expect(gate(c.items[0]!.data as Blob)).resolves.toBe(c.items[0]!.data);
-    expect(c.items[0]!.size).toBe(2);
-    expect(c.items[0]!.base).toBe("Note");
-    const d0 = c.items[0]!.data;
-    c.updateText(id, "é", "Titre");
-    expect(c.items[0]!.data).toBe(d0); // texte inchangé : même Blob, pas de renvoi
-    c.updateText(id, "a".repeat(100_001));
-    expect(c.items[0]!.data).not.toBe(d0); // modifié : nouveau Blob, renvoyé
-    expect(c.blockReason()).toBe("texte_trop_long");
-    c.updateText(id, "😀".repeat(100_000)); // points de code, pas unités UTF-16
-    expect(c.blockReason()).toBeNull();
-    expect(c.items[0]!.size).toBe(400_000);
-    expect(c.addText("b")).not.toBe(id);
-    expect(c.items[1]!.base).toBe("Note 2");
-  });
-
-  it("texte refusé au-delà de MAX_ITEMS éléments", async () => {
-    const c = make();
-    await c.add(Array.from({ length: MAX_ITEMS }, (_, i) => file(`f${i}`)), "fichiers");
-    expect(c.addText("x")).toBeNull();
-    expect(c.count).toBe(MAX_ITEMS);
-  });
-});
-
 describe("blocages et textes de raison", () => {
   it("vide, hors ligne, nettoyage en cours", async () => {
     let online = true;
@@ -479,10 +433,14 @@ describe("blocages et textes de raison", () => {
     // Ajout en cours (lecture d'essai) : l'envoi attend que la liste soit décidée.
     const c = make({ online: () => online, probe: () => new Promise((r) => (release = () => r(undefined))) });
     expect(c.blockReason()).toBe("vide");
+    const premier = c.add([jpeg("a.jpg")], "fichiers");
+    await Promise.resolve();
+    await Promise.resolve();
+    release();
+    await premier;
     const p = c.add([jpeg()], "fichiers");
     await Promise.resolve();
     await Promise.resolve();
-    c.addText("x");
     expect(c.blockReason()).toBe("nettoyage");
     release();
     await p;
@@ -500,14 +458,10 @@ describe("blocages et textes de raison", () => {
     const wide = make();
     await wide.add(Array.from({ length: MAX_ITEMS }, (_, i) => file(`${"😀".repeat(110)}${String(i).padStart(3, "0")}.bin`)), "fichiers");
     expect(wide.blockReason()).toBe("manifeste");
-    // Notes éléments (D41-36) : leur texte n'est plus dans le manifeste, il ne le remplit pas.
-    const texts = make();
-    for (let i = 0; i < 7; i++) texts.addText("é".repeat(100_000));
-    expect(texts.blockReason()).toBeNull();
   });
 
   it("chaque raison a son texte en français et en anglais", () => {
-    expect(BLOCK_REASONS).toEqual(["vide", "trop_gros", "segments", "quota", "texte_trop_long", "manifeste", "nettoyage", "nettoyage_en_cours", "hors_ligne"]);
+    expect(BLOCK_REASONS).toEqual(["vide", "trop_gros", "segments", "quota", "manifeste", "nettoyage", "nettoyage_en_cours", "hors_ligne"]);
     for (const r of BLOCK_REASONS) {
       const k = blockKey(r);
       expect(fr[k as keyof typeof fr], r).toBeTruthy();
@@ -515,11 +469,7 @@ describe("blocages et textes de raison", () => {
     }
   });
 
-  it("textes d'état du nettoyage : chaque clé existe en français et en anglais ; un texte n'a rien", async () => {
-    const c = make();
-    c.addText("t");
-    expect(cleanLineKey(c.items[0]!)).toBeNull();
-    expect(cleanMark(c.items[0]!)).toBeNull();
+  it("textes d'état du nettoyage : chaque clé existe en français et en anglais", async () => {
     for (const k of ["clean.done.image", "clean.done.video", "clean.done.vocal", "clean.done.audio", "clean.done.pdf", "clean.done.office", "clean.asis", "clean.fail.echec", "clean.fail.format", "clean.fail.protege", "compose.uncleaned.one", "compose.uncleaned.other", "compose.unsupported.one", "compose.unsupported.other"]) {
       expect(fr[k as keyof typeof fr], k).toBeTruthy();
       expect(en[k as keyof typeof en], k).toBeTruthy();
@@ -572,30 +522,14 @@ describe("type par le contenu, archives, exécutables (sniff)", () => {
   });
 });
 
-describe("notes (titre et contenu)", () => {
-  it("titre facultatif (« Note » par défaut), nettoyé ; updateText change le titre et le contenu", () => {
-    const c = make();
-    const a = c.addText("corps")!;
-    const b = c.addText("x", "  Courses\u202E  ")!;
-    expect(c.items.map((i) => i.base)).toEqual(["Note", "Courses"]);
-    c.updateText(a, "nouveau", "Code de la porte");
-    expect(c.items[0]).toMatchObject({ base: "Code de la porte", text: "nouveau" });
-    c.updateText(b, "y", "");
-    expect(c.items[1]!.base).toBe("Courses");
-    expect(c.toApiItems()[0]!.name).toBe("Code de la porte");
-  });
-});
-
 describe("éléments en cause (S6)", () => {
-  it("programme, texte trop long, plus gros fichiers au-delà de la limite", async () => {
+  it("programme, plus gros fichiers au-delà de la limite", async () => {
     const c = make({ probe: async (f) => new Uint8Array(await f.slice(0, 4).arrayBuffer()) });
     await c.add([big("a.bin", CONTENT_MAX - 10), big("b.bin", 100), new File([new Uint8Array([0x4d, 0x5a])], "x.exe")], "fichiers");
     const id = (n: string) => c.items.find((i) => i.base + i.ext === n)!.id;
     expect([...c.culprits()].sort()).toEqual([id("a.bin"), id("x.exe")].sort());
-    const t = c.addText("a".repeat(100_001))!;
-    expect(c.culprits().has(t)).toBe(true);
     c.remove(id("a.bin"));
-    expect([...c.culprits()].sort()).toEqual([t, id("x.exe")].sort());
+    expect([...c.culprits()].sort()).toEqual([id("x.exe")]);
   });
 });
 
@@ -614,31 +548,6 @@ describe("pris dans l'interface (caméra maison, Q-REC1)", () => {
     await c.add([new File([new Uint8Array(4)], "capture.webm", { type: "video/webm" })], "video-ici", false);
     expect(c.items[1]).toMatchObject({ clean: "echec" });
     expect(c.blockReason()).toBeNull();
-    expect(c.addVoice(new Blob(["v"]), "audio/webm")).not.toBeNull();
-    expect(c.items.find((i) => i.category === "audio")).toMatchObject({ clean: "nettoye", cleanFamily: "vocal" });
-    // Forme d'onde et durée gardées pour la réécoute dans la liste, jamais dans le manifeste.
-    const id = c.addVoice(new Blob(["w"]), "audio/mp4", true, { peaks: [0.2, 1], ms: 4200 })!;
-    const v = c.items.find((i) => i.id === id)!;
-    expect(v).toMatchObject({ ext: ".m4a", voice: { peaks: [0.2, 1], ms: 4200 } });
-    expect(JSON.stringify(c.toApiItems().find((i) => i.name === v.base + v.ext))).not.toContain("peaks");
-  });
-  it("vocal : nom générique, renommage assaini envoyé dans le manifeste, nom vide → générique", () => {
-    const c = make();
-    const id = c.addVoice(new Blob(["v"]), "audio/webm", true, { peaks: [0.5], ms: 1000 })!;
-    const v = () => c.items.find((i) => i.id === id)!;
-    expect(v()).toMatchObject({ base: "Mémo vocal 1", ext: ".webm" });
-    expect(c.rename(id, "a/b")).toBe("interdit");
-    expect(c.rename(id, "x".repeat(116))).toBe("trop_long"); // 116 + « .webm » = 121
-    expect(c.rename(id, "Réunion\u200b du lundi")).toBeNull();
-    expect(v().base).toBe("Réunion du lundi");
-    const api = c.toApiItems().find((i) => i.data === v().data)!;
-    expect(api.name).toBe("Réunion du lundi.webm");
-    for (const empty of ["", "   ", "\u200b", "..."]) {
-      c.rename(id, "Autre");
-      expect(c.rename(id, empty)).toBeNull();
-      expect(v().base).toBe("Mémo vocal 1");
-    }
-    expect(c.toApiItems().find((i) => i.data === v().data)!.name).toBe("Mémo vocal 1.webm");
   });
 });
 
@@ -660,7 +569,7 @@ describe("nettoyage à la demande (menu « … » : Nettoyer, Réessayer)", () =
     expect(canClean(c.items[0]!)).toBeNull();
     expect(c.isCleaning(it.id)).toBe(false);
   });
-  it("échec → Réessayer ; vocal et vidéo pris ici : `recorded` ; archive, texte, nettoyé : rien à proposer", async () => {
+  it("échec → Réessayer ; archive, nettoyé : rien à proposer", async () => {
     let n = 0;
     const strip = vi.fn(async (): Promise<StripResult> => (++n === 1 ? { state: "echec", reason: "x" } : nettoye(new Blob(["ok"]))));
     const c = make({ strip, probe: head });
@@ -669,21 +578,14 @@ describe("nettoyage à la demande (menu « … » : Nettoyer, Réessayer)", () =
     expect(canClean(c.items[0]!)).toBe("reessayer");
     await c.clean(c.items[0]!.id);
     expect(c.items[0]!.clean).toBe("nettoye");
-    const vs = vi.fn(async (_f: Blob, _m: string, _n: string, _o?: { recorded?: boolean }) => nettoye(new Blob(["v"])));
-    const v = make({ strip: vs });
-    const id = v.addVoice(new Blob(["raw"]), "audio/webm", false)!;
-    await v.clean(id);
-    expect(v.items[0]).toMatchObject({ clean: "nettoye", cleanFamily: "vocal" });
-    expect(vs.mock.calls[0]![3]).toEqual({ recorded: true });
-    expect(canClean({ kind: "file", clean: "original", category: "archives", cleanable: false })).toBeNull();
+    expect(canClean({ clean: "original", category: "archives", cleanable: false })).toBeNull();
     // Vidéo importée : le nettoyage la traite (§35.2) ; sans réglage automatique,
     // le balai est le seul moyen de la nettoyer, il lui est donc proposé. Format inconnu : rien.
     const o = make({ probe: head });
     await o.add([new File([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0])], "film.webm", { type: "video/webm" }), realJpeg(), file("x.bin", 3)], "fichiers");
     expect(o.items.map((i) => canClean(i))).toEqual(["nettoyer", "nettoyer", null]);
-    expect(canClean({ kind: "text", clean: "sans", category: "texte" })).toBeNull();
-    expect(canClean({ kind: "file", clean: "protege", category: "documents" })).toBeNull();
-    expect(canClean({ kind: "file", clean: "non_pris_en_charge", category: "videos" })).toBeNull();
+    expect(canClean({ clean: "protege", category: "documents" })).toBeNull();
+    expect(canClean({ clean: "non_pris_en_charge", category: "videos" })).toBeNull();
   });
   it("« Nettoyer » en cours → l'envoi est bloqué (raison dite), débloqué à la fin", async () => {
     let release!: () => void;

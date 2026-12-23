@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LimitError, NotFoundError, SERVER_STALL_MS, type CaptchaProof, type CreateOpts, type Item } from "../index";
+import { PAID_UPLOAD_WINDOW_MS, UPLOAD_WINDOW_MS } from "../limits";
 import { markElementFailure } from "../transfer/draft";
-import { PAUSE_MAX_MS, RETRY_SHOWN, STALL_MS, UPLOAD_WINDOW_MS, createSender, type SendDeps, type Step } from "./send.svelte";
+import { PAUSE_MAX_MS, RETRY_SHOWN, STALL_MS, createSender, type SendDeps, type Step } from "./send.svelte";
 
 type Res = { link: string; manage: string; expiresInS: number };
 type Call = { opts: CreateOpts; resolve(r: Res): void; reject(e: unknown): void; items: Item[] };
@@ -22,7 +23,9 @@ function setup(extra: Partial<SendDeps> = {}) {
   const wake = { acquire: vi.fn(), release: vi.fn() };
   const unload = vi.fn();
   const steps: Step[] = [];
+  const debut = Date.now();
   const s = createSender({
+    fenetre: () => ({ debut, ms: UPLOAD_WINDOW_MS }),
     createShare,
     solveCaptcha,
     now: () => Date.now(),
@@ -122,6 +125,17 @@ describe("createSender : phases (UI §9.4.1)", () => {
 });
 
 describe("createSender : coupure (UI §9.4.3)", () => {
+  it("coupure pendant la finalisation : jamais annulable (le partage existe peut-être déjà)", async () => {
+    const t = setup();
+    void t.s.start(ITEMS, OPTS);
+    const o = await toUpload(t);
+    o.onProgress!(3, 3);
+    expect(t.s.phase).toBe("finalize");
+    o.onRetry!({ attempt: RETRY_SHOWN, inMs: 8000, offline: false });
+    expect(t.s.phase).toBe("offline");
+    expect(t.s.cancellable).toBe(false);
+  });
+
   it("onRetry → offline avec inMs ; retour à upload au progrès suivant ; aucune coche en plus", async () => {
     const t = setup();
     void t.s.start(ITEMS, OPTS);
@@ -178,14 +192,16 @@ describe("createSender : pause (UI §9.4.4)", () => {
     expect(t.s.phase).toBe("upload");
     expect(t.s.pausing).toBe(true);
     let resumed = false;
+    let autre = false; // second élément en vol
     void Promise.resolve(o.pause!()).then(() => (resumed = true));
+    void Promise.resolve(o.pause!()).then(() => (autre = true));
     expect(t.s.phase).toBe("paused");
     expect(t.wake.release).toHaveBeenCalledTimes(1);
     await flush();
-    expect(resumed).toBe(false);
+    expect([resumed, autre]).toEqual([false, false]);
     t.s.resume();
     await flush();
-    expect(resumed).toBe(true);
+    expect([resumed, autre]).toEqual([true, true]);
     expect(t.s.phase).toBe("upload");
     expect(t.wake.acquire).toHaveBeenCalledTimes(2);
     expect(await o.pause!()).toBeUndefined(); // sans pause demandée : rien à attendre
@@ -447,6 +463,31 @@ describe("createSender : erreurs (UI §9.4.6)", () => {
     expect(t.s.captchaLocal).toBe(true);
   });
 
+  it("limite reçue par un élément avant tout progrès : celle de l'envoi, pas celle du jour", async () => {
+    const t = setup();
+    void t.s.start(ITEMS, OPTS);
+    t.calls[0]!.reject(markElementFailure(0, new LimitError(3600)));
+    await flush();
+    expect(t.s.limitKind).toBe("envoi");
+  });
+
+  it("Réessayer : pourcentage et débit repartent de zéro", async () => {
+    const t = setup();
+    void t.s.start(ITEMS, OPTS);
+    const o = await toUpload(t);
+    o.onBytes!(150, 300);
+    expect(t.s.percent).toBe(50);
+    t.last().reject(new Error("reseau"));
+    await flush();
+    await vi.advanceTimersByTimeAsync(60_000);
+    void t.s.retry();
+    expect(t.s.percent).toBe(0);
+    const p = await toUpload(t);
+    await vi.advanceTimersByTimeAsync(1000);
+    p.onBytes!(100, 300);
+    expect(t.s.rate).toBeNull();
+  });
+
   it("retry() rappelle createShare en entier", async () => {
     const t = setup();
     void t.s.start(ITEMS, OPTS);
@@ -476,6 +517,19 @@ describe("createSender : verrou d'écran, sortie de page, trop lent", () => {
     expect(t.unload).toHaveBeenLastCalledWith(false);
   });
 
+  it("limite de l'envoi : durée de la formule, comptée depuis la création du brouillon, pas depuis « Envoyer »", async () => {
+    const h = 3600_000;
+    for (const [depuis, ms, permis, limite] of [[5 * h, UPLOAD_WINDOW_MS, true, 6], [5.8 * h, UPLOAD_WINDOW_MS, false, 6], [20 * h, PAID_UPLOAD_WINDOW_MS, true, 24]] as const) {
+      const debut = Date.now() - depuis;
+      const t = setup({ fenetre: () => ({ debut, ms }) });
+      void t.s.start(ITEMS, OPTS);
+      await toUpload(t);
+      expect(t.s.canPause).toBe(permis);
+      expect(t.s.limiteH).toBe(limite);
+      t.s.cancel();
+    }
+  });
+
   it("tooSlow quand le temps restant estimé dépasse la fenêtre restante de 6 h", async () => {
     const t = setup();
     void t.s.start(ITEMS, OPTS);
@@ -494,6 +548,5 @@ describe("createSender : verrou d'écran, sortie de page, trop lent", () => {
       p.onBytes!(k * 10_000, 300_000);
     }
     expect(u.s.tooSlow).toBe(false);
-    expect(UPLOAD_WINDOW_MS).toBe(6 * 3600_000);
   });
 });

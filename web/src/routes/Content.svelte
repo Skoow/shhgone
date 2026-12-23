@@ -10,7 +10,6 @@
   import { createDownloads, readSkipping, summarize, type Target } from "../flows/downloads.svelte";
   import { destroyFromContent, release, type DestroyOutcome } from "../flows/endoflife";
   import { transferSeconds } from "../flows/estimate";
-  import { WATCH_READY } from "../flows/features";
   import type { Gone } from "../flows/gone.svelte";
   import { CATEGORY_ORDER, categoryOfReceived, extOf, type Category } from "../flows/kinds";
   import { createReadMeter } from "../flows/read-meter";
@@ -151,7 +150,7 @@
     openSink: (i, target) => (target as (name: string) => Promise<ItemSink | null>)(fileName(i)),
     meter,
     now: () => performance.now(),
-    track: (i) => closer.begin(names[i]!, totals[i]!),
+    track: (i) => (i === "zip" ? closer.begin(ARCHIVE, savableBytes) : closer.begin(names[i]!, totals[i]!)),
     ongone: () => closer.closeToGone("http410"),
     cached: (i) => previews.has(i),
   });
@@ -229,6 +228,7 @@
   }
 
   // ---------- Archive .zip (spec §41.6) ----------
+  const ARCHIVE = "shhgone.zip";
   const savableBytes = savable.reduce((a, i) => a + totals[i]!, 0);
   const zipBytes = savableBytes + savable.reduce((a, i) => a + 2 * fileName(i).length * 4 + 160, 0) + 120;
   const zipTooBig = !savePicker && typeof navigator !== "undefined" && zipBytes > (lowMemory(navigator, Number.MAX_SAFE_INTEGER) ? ZIP_BLOB_MAX_SMALL : ZIP_BLOB_MAX);
@@ -236,7 +236,7 @@
   const bigWarn = typeof navigator !== "undefined" && needsMemoryWarning(totals, savePicker !== undefined, navigator);
   async function startZip() {
     if (disabled) return;
-    const name = "shhgone.zip";
+    const name = ARCHIVE;
     let sink: ItemSink | null;
     try {
       sink = savePicker ? await pickFile(savePicker, name) : series(name);
@@ -312,9 +312,8 @@
   }
   $effect(() => () => leave());
 
-  // Spec §41.8 : surveillance de la disparition (route serveur ; drapeau).
+  // Spec §41.8 : surveillance de la disparition (route serveur).
   $effect(() => {
-    if (!WATCH_READY) return;
     const wt = startWatch((s) => o.watch(s), () => closer.closeToGone("watch410"), browserWatchDeps());
     return () => wt.stop();
   });
@@ -354,7 +353,8 @@
     if (ended !== null || wiped) return null;
     destroyError = "";
     let dissolving: Promise<void> = Promise.resolve();
-    const out = await destroyFromContent(o, report, { onDestroyed: () => (dissolving = dissolve()) });
+    let enCours = false;
+    const out = await destroyFromContent(o, report, { onDestroyed: () => (dissolving = dissolve()), enCours: () => (enCours = closer.running > 0) });
     if (out === "network" || out === "limit" || out === "rate") {
       const msg = out === "rate" ? texteDebit() : t(out === "limit" ? "content.destroy.limit" : "content.destroy.net");
       if (report === null) destroyError = msg;
@@ -375,7 +375,7 @@
     previews.clear();
     // Un téléchargement en cours : l'interface se ferme sur l'écran « partage disparu », qui le
     // montre jusqu'à sa fin (spec §41.8 ; un signalement coupe tout côté serveur). Sinon, la fin.
-    if (closer.running > 0) {
+    if (enCours) {
       closer.closeToGone(out === "gone" ? "http410" : "destroyed-here");
       return null;
     }

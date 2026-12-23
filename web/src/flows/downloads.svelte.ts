@@ -66,7 +66,7 @@ export type DownloadDeps = {
   /** Horloge (ms). */
   now(): number;
   /** Suivi pour l'écran « partage disparu » ; null : interface fermée, ne rien commencer. */
-  track?(i: number): Tracker | null;
+  track?(i: number | "zip"): Tracker | null;
   /** Le serveur ne connaît plus le partage (NotFoundError, 410) pendant une lecture. */
   ongone?(): void;
   /** Élément déjà en mémoire (aperçu) : `read` le relit de là, sans le serveur ni le budget. */
@@ -329,9 +329,19 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
 
   async function runZip() {
     const z = zipJob!;
+    const tracker = deps.track ? deps.track("zip") : undefined;
+    if (tracker === null) {
+      await z.spec.abort().catch(() => undefined);
+      setZip({ ...IDLE(z.spec.total), state: "failed", reason: "gone" });
+      zipJob = null;
+      return;
+    }
     setZip({ state: z.job.paused ? "paused" : "downloading", done: 0, reason: undefined, retryable: false });
     const p = progress(
-      (d, rate) => setZip({ done: d, rate, stalled: false }),
+      (d, rate) => {
+        setZip({ done: d, rate, stalled: false });
+        tracker?.progress(d);
+      },
       () => setZip({ rate: 0, stalled: true }),
     );
     try {
@@ -352,9 +362,11 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       });
       p.add(0, true);
       setZip({ state: "done", done: z.spec.total, rate: 0 });
+      tracker?.end(true);
     } catch (e) {
       deps.meter.interrupted();
       await z.spec.abort().catch(() => undefined);
+      tracker?.end(false);
       if (e === STOP) zip = null;
       else {
         const c = classify(e);
@@ -376,9 +388,14 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       set(i, { state: "queued", done: 0, rate: 0, reason: undefined, retryable: false });
       queue.push(i);
     } else if (r.state === "failed" && r.retryable) {
-      const job = jobs.get(i) ?? { target, sink: null, committed: 0, paused: false, stop: false, wake: null };
-      jobs.set(i, job);
-      set(i, { state: "queued", reason: undefined, retryable: false });
+      let job = jobs.get(i);
+      // Autre destination choisie : le partiel de l'ancienne est supprimé, tout repart de zéro.
+      if (!job || job.target !== target) {
+        void job?.sink?.abort().catch(() => undefined);
+        job = { target, sink: null, committed: 0, paused: false, stop: false, wake: null };
+        jobs.set(i, job);
+      }
+      set(i, { state: "queued", done: job.committed, reason: undefined, retryable: false });
       queue.push(i);
     }
   }

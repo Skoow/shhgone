@@ -3,15 +3,15 @@
 // répond 429 « budget » (ReadBudgetError) jusqu'à la fin du jeton. La page s'en sert pour ne
 // proposer un nouvel essai, un redémarrage ou un aperçu que s'il tient dans ce qui reste.
 //
-// Majorant volontaire (jamais moins que la réalité) :
+// Majorant volontaire, à deux exceptions près (le serveur reste seul juge : ReadBudgetError) :
 // - le lecteur actuel ne garde qu'un segment en cache, la lecture monotone de la
 //   (spec §36 S9) lit en plus les segments sautés : on compte donc, pour un élément plus loin
 //   que tout ce qui a été lu, tous les segments depuis le dernier lu ;
 // - sans reprise au segment (`resumable` faux, client actuel), un nouvel essai relit
 //   l'élément depuis son début ;
 // - une lecture interrompue est comptée entière, et le cache est alors supposé vide ;
-// - les nouveaux essais internes du transport (un par segment) ne sont pas vus d'ici : le
-//   serveur reste seul juge (ReadBudgetError), la page l'affiche alors sans proposer d'essai.
+// - exceptions : les nouveaux essais internes du transport (un par segment) et les segments des
+//   notes, lus à l'ouverture, ne sont pas comptés ici.
 import { CHUNK, SEG_CHUNKS, bucketFor, segmentCount, segmentSize } from "../index";
 import { isBucketRange } from "../engine/pure";
 

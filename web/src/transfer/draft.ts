@@ -134,7 +134,7 @@ export type DraftOpts = api.Net & {
    * Jeton anonyme de la formule (base64url), demandé une fois, à la création du brouillon ; il
    * part dans « Authorization: PrivateToken » et nulle part ailleurs. Obligatoire avec palier > 0.
    */
-  jeton?: () => Promise<string>;
+  jeton?: () => Promise<{ jeton: string; rendre: () => Promise<void> }>;
   /**
    * D42-85, D42-97 : `n` jetons de la formule (1 jeton = 1 tranche de 10 Mio envoyée, n ≤ 100),
    * payés ensemble (api.pay) avant d'envoyer les segments de ces tranches ; `rendre` les remet si
@@ -178,6 +178,8 @@ type El = {
 type Hold = { from: number; to: number; bytes: number }; // segments [from, to)
 
 type Created = {
+  /** Heure de la création (ms, horloge de l'appareil). */
+  creeLe: number;
   kLien: KLien;
   sGestion: SGestion;
   token: string;
@@ -191,6 +193,12 @@ type Created = {
 type Hooks = Pick<CreateOpts, "pause" | "onRetry">;
 
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+
+/**
+ * Jetons refusés par le serveur (il répond alors toujours un code d'erreur), à rendre au
+ * portefeuille ; coupure ou 5xx du mandataire (sans code) : ils ont pu être dépensés.
+ */
+const nonDepense = (e: unknown) => e instanceof api.HttpError && !(e.status >= 500 && e.code === `http_${e.status}`);
 
 export function createDraft(origin: string, o: DraftOpts = {}) {
   checkOrigin(origin);
@@ -244,20 +252,22 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
   let wantPw: string | undefined;
   let kMdpReady: { pw: string; k: KMdp } | undefined;
   let kMdpRun: { pw: string; p: Promise<void> } | undefined;
+  /** Mot de passe dont le calcul d'avance a échoué (moteur ou mémoire) : refait au clic seulement. */
+  let kMdpFailed: string | undefined;
   const dropKMdp = () => {
     kMdpReady?.k.fill(0);
     kMdpReady = undefined;
   };
   function precompute() {
     const pw = wantPw;
-    if (closed || finalizing || kMdpRun || pw === undefined || els.size === 0 || kMdpReady?.pw === pw) return;
+    if (closed || finalizing || kMdpRun || pw === undefined || pw === kMdpFailed || els.size === 0 || kMdpReady?.pw === pw) return;
     const p = passwordKeyForCreate(pw, salt)
       .then(
         (k) => {
           if (closed || wantPw !== pw || kMdpReady) k.fill(0); // périmé (ou abandon) : effacé
           else kMdpReady = { pw, k };
         },
-        () => undefined, // échec : recalculé au clic
+        () => void (kMdpFailed = pw),
       )
       .finally(() => {
         kMdpRun = undefined;
@@ -318,13 +328,16 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       const pending = segmentsOfChunks(usedChunks() + chunksNeeded([...els.values()].filter((e) => e.first < 0).map((e) => e.src.size)));
       const bucket = reservationFor(Math.min(CREATE_SEGMENTS, dataSegments, pending), palier);
       // Jeton de la formule : pris ici, juste avant la création (jamais plus tôt).
-      const jeton = palier === 0 ? undefined : await o.jeton!();
+      const pris = palier === 0 ? undefined : await o.jeton!();
       // Jamais interrompue : un brouillon créé resterait inconnu.
-      const r = await api.create(c, acc.kAcces, sGestion, { bucket, hp: "", shown_at: cap.shownAt, ...fields }, jeton);
+      const r = await api.create(c, acc.kAcces, sGestion, { bucket, hp: "", shown_at: cap.shownAt, ...fields }, pris?.jeton).catch(async (e: unknown) => {
+        if (nonDepense(e)) await pris?.rendre().catch(() => undefined);
+        throw e;
+      });
       // Place du jour : cette réservation (au moins PARTAGE_MIN pour un partage gratuit, D42-104)
       // plus ce que la connexion peut encore réserver.
       if (r.dayLeft !== undefined) allowance = (palier === 0 ? Math.max((bucket - 1) * CHUNK, PARTAGE_MIN) : (bucket - 1) * CHUNK) + r.dayLeft;
-      return { kLien, sGestion, token: r.uploadToken, bucket, payes: palier === 0 ? 0 : 1 };
+      return { creeLe: Date.now(), kLien, sGestion, token: r.uploadToken, bucket, payes: palier === 0 ? 0 : 1 };
     } catch (e) {
       kLien.fill(0);
       sGestion.fill(0);
@@ -591,7 +604,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
       const sealer = await elementSealer(e.data, e.first, palier);
       e.sealer = sealer;
       e.parts = sealer.pieces.length;
-      // A13 : PUT_IN_FLIGHT envois au plus en même temps (le serveur accepte 2 segments au-delà du
+      // A13 : PUT_IN_FLIGHT envois au plus en même temps (le serveur accepte 3 segments au-delà du
       // dernier reçu, et 4 envois par jeton) ; chiffrement toujours dans l'ordre, une
       // fois par plage. Le premier échec arrête l'élément ; les envois partis sont attendus.
       const sending = new Map<number, number>(); // plage → octets partis de cet essai
@@ -608,7 +621,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
           await abortable(Promise.resolve().then(() => hooks.pause?.()), signal);
           throwIfAborted(signal);
           if (failure.hit) throw failure.e;
-          // Réservation agrandie au fil de l'envoi (le serveur n'accepte que 2 segments
+          // Réservation agrandie au fil de l'envoi (le serveur n'accepte que 3 segments
           // au-delà du dernier reçu).
           const n = p.seg;
           if ((n + 1) * SEG_CHUNKS + 1 > cr.bucket) {
@@ -706,7 +719,7 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
         try {
           cr.payes = Math.max(cr.payes, await authed(cr, (t) => api.pay(c, t, lot.jetons)));
         } catch (e) {
-          if (e instanceof api.HttpError && !(e.status >= 500 && e.code === `http_${e.status}`)) await lot.rendre().catch(() => undefined);
+          if (nonDepense(e)) await lot.rendre().catch(() => undefined);
           throw e;
         }
       }
@@ -889,6 +902,10 @@ export function createDraft(origin: string, o: DraftOpts = {}) {
         total += totalOf(e);
       }
       return { sent, total };
+    },
+    /** Fenêtre d'envoi du brouillon : sa création et la durée de la formule ; undefined avant. */
+    get fenetre(): { debut: number; ms: number } | undefined {
+      return created ? { debut: created.creeLe, ms: limitesDe(formule).envoiMs } : undefined;
     },
     /** Réessayer un fichier en erreur : clé neuve, place neuve. */
     retry(id: string) {

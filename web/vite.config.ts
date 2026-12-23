@@ -298,8 +298,8 @@ export function jetonsWasm(base: string, demo: boolean): Plugin {
 
 /**
  * Une seule langue au démarrage (rapport de performance, D4) : ./en-source, importé par
- * src/i18n/, est remplacé par en-source.verified.ts (production) ou en-source.demo.ts (démo, dont
- * la CSP interdit fetch : dictionnaire intégré). Production : le dictionnaire anglais est écrit en
+ * src/i18n/, est remplacé par en-source.verified.ts en production (la démo, dont la CSP
+ * interdit fetch, garde le dictionnaire intégré) : le dictionnaire anglais est écrit en
  * JSON sous assets/locale-en-EMPREINTE.js (extension .js : cache immuable et compression du
  * serveur Go, sans le changer) ; son adresse et son empreinte SHA-384 vont dans le script, jamais
  * ses textes. Contrôle : scripts/check-dist.mjs.
@@ -324,7 +324,7 @@ export function langAsset(base: string, demo: boolean): Plugin {
     resolveId(source, importer) {
       if (source === VIRTUAL) return "\0" + VIRTUAL;
       const from = importer?.replace(/\\/g, "/") ?? "";
-      if (/^\.\/en-source(?:\.ts)?$/.test(source) && from.includes("/src/i18n/")) return join(here, demo ? "src/i18n/en-source.demo.ts" : "src/i18n/en-source.verified.ts");
+      if (!demo && /^\.\/en-source(?:\.ts)?$/.test(source) && from.includes("/src/i18n/")) return join(here, "src/i18n/en-source.verified.ts");
       return null;
     },
     load(id) {

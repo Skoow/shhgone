@@ -11,8 +11,6 @@ export type DemoHooks = {
   openAsRecipient(link: string): void;
   /** Phrase ajoutée à « Lien invalide » (langue courante). */
   readonly invalidLinkNote: string;
-  /** Écarts de protection de la démo par rapport à la production (page Sécurité, langue courante). */
-  readonly securityGaps: string;
   /** Mention sous le lien de « Lien prêt » (langue courante) : le lien de démo ne marche que dans cet onglet. */
   readonly readyNote: string;
   /** Compte essayable : passkey simulée (demo/passkeys.ts), lue par account/navigateur.demo.ts seulement. */

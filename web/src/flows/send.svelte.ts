@@ -17,8 +17,6 @@ import { createStats } from "./stats";
 
 /** Pause bornée à 10 min (UI §9.4.4). */
 export const PAUSE_MAX_MS = 600_000;
-/** Limite d'un envoi, mesurée depuis la création (spec §7.4, §41.2 : 6 h jusqu'à 2 Gio). */
-export const UPLOAD_WINDOW_MS = 6 * 3600_000;
 /** Aucun octet depuis 10 s pendant l'envoi → coupure affichée (sans rapport avec SERVER_STALL_MS). */
 export const STALL_MS = 10_000;
 /**
@@ -27,7 +25,7 @@ export const STALL_MS = 10_000;
  * perdre) passe sans rien montrer ; au-delà (≈ 3 s d'échecs, ou STALL_MS sans octet), elle s'affiche.
  */
 export const RETRY_SHOWN = 3;
-/** La pause est refusée s'il reste moins de 15 min avant la limite de 6 h. */
+/** La pause est refusée s'il reste moins de 15 min avant la limite de l'envoi. */
 export const PAUSE_MIN_LEFT_MS = 15 * 60_000;
 const TICK_MS = 250;
 
@@ -43,6 +41,8 @@ type Created = { link: string; manage: string; expiresInS: number; title?: strin
 export type SendDeps = {
   createShare: (origin: string, items: Item[], opts: CreateOpts) => Promise<Created>;
   solveCaptcha: (challenge: unknown) => Promise<CaptchaProof>;
+  /** Fenêtre d'envoi du brouillon (Draft.fenetre) ; undefined tant qu'il n'existe pas sur le serveur. */
+  fenetre: () => { debut: number; ms: number } | undefined;
   now?: () => number;
   wakeLock?: { acquire(): void; release(): void };
   /** Arme (true) ou désarme (false) la garde `beforeunload`. */
@@ -85,7 +85,7 @@ async function unreadable(items: Item[]): Promise<number | undefined> {
 
 export function createSender(deps: SendDeps) {
   const now = deps.now ?? (() => Date.now());
-  const stats = createStats(now);
+  let stats = createStats(now);
 
   let phase = $state<Phase>("idle");
   let sent = $state(0);
@@ -100,14 +100,15 @@ export function createSender(deps: SendDeps) {
   let goManque = $state<{ besoin: number; reste: number | null; recharge: string | null; jour?: true } | undefined>();
   /**
    * Règle derrière une LimitError (le serveur répond « limit » dans tous les cas) :
-   * à la création, 60 s au plus → trop d'envois en préparation à la fois (2 par connexion, un
+   * à la création, 60 s au plus → trop d'envois en préparation à la fois (5 par connexion, un
    * autre onglet par exemple) ou trop de requêtes ; plus → quota du jour (jusqu'à minuit à Paris) ;
    * pendant l'envoi → débit ou octets du jour.
    */
   let limitKind = $state<"en_cours" | "jour" | "envoi" | "debit" | undefined>();
   let captchaLocal = $state(false);
   let createdOnServer = $state(false);
-  let createdAt = $state<number | undefined>();
+  /** Tout est arrivé au serveur : la finalisation a pu aboutir, même si sa réponse manque. */
+  let finalisation = $state(false);
   let lastAckAt = $state(0);
   let pausing = $state(false);
   let resumeAt = $state<number | undefined>();
@@ -122,16 +123,23 @@ export function createSender(deps: SendDeps) {
   let ac: AbortController | undefined;
   let run = 0;
   let lastByteAt = 0;
+  let attentePause: Promise<void> | undefined;
   let releasePause: (() => void) | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
 
-  const cancellable = () => ["keys", "captcha", "upload", "paused", "offline"].includes(phase);
+  const cancellable = () => !finalisation && ["keys", "captcha", "upload", "paused", "offline"].includes(phase);
 
   function step(s: Step) {
     if (steps.includes(s)) return;
     steps = [...steps, s];
     deps.onStep?.(s);
   }
+
+  /** Temps qui reste avant la limite de l'envoi ; undefined avant la création. */
+  const resteMs = () => {
+    const f = deps.fenetre();
+    return f && f.debut + f.ms - now();
+  };
 
   function startTimer() {
     stopTimer();
@@ -175,13 +183,14 @@ export function createSender(deps: SendDeps) {
 
   function resetRun() {
     sent = total = 0;
+    stats = createStats(now);
     segments = { done: 0, total: 0 };
     retry = undefined;
     error = undefined;
     retryAfterS = retryAt = failedItem = limitKind = goManque = undefined;
     captchaLocal = false;
     createdOnServer = false;
-    createdAt = undefined;
+    finalisation = false;
     pausing = false;
     resumeAt = undefined;
     steps = [];
@@ -201,7 +210,7 @@ export function createSender(deps: SendDeps) {
       code = "limite";
       retryAfterS = e.retryAfterS;
       // Limite générale des requêtes de la connexion (429 « rate », 7 décembre) : son propre texte.
-      limitKind = e.debit ? "debit" : createdOnServer ? "envoi" : e.retryAfterS <= 60 ? "en_cours" : "jour";
+      limitKind = e.debit ? "debit" : createdOnServer || line !== undefined ? "envoi" : e.retryAfterS <= 60 ? "en_cours" : "jour";
       retryAt = now() + e.retryAfterS * 1000;
     } else if (e instanceof NotFoundError) code = "interrompu";
     else if (e instanceof DOMException && (e.name === "NotReadableError" || e.name === "NotFoundError")) {
@@ -268,12 +277,12 @@ export function createSender(deps: SendDeps) {
             lastAckAt = lastByteAt = t;
             if (done === 0) {
               createdOnServer = true;
-              createdAt ??= t;
               if (phase === "keys" || phase === "captcha") phase = "upload";
             } else backOnline();
             // n = 0 : texte seul, rien à envoyer (spec §41.14) : finalisation tout de suite.
             // « Envoyé » attend le lien : rien n'est partagé avant la finalisation.
             if (done === n) {
+              finalisation = true;
               step("chiffre");
               if (phase === "upload" || phase === "offline") phase = "finalize";
             }
@@ -299,13 +308,15 @@ export function createSender(deps: SendDeps) {
             retry = { inMs: r.inMs, offline: r.offline, at: now() };
           },
           pause: () => {
+            // Appelé par chaque élément en vol : tous attendent la même reprise.
+            if (live() && phase === "paused") return attentePause;
             if (!live() || !pausing) return;
             pausing = false;
             phase = "paused";
             const t = now();
             resumeAt = Math.min(t + PAUSE_MAX_MS, lastAckAt + SERVER_STALL_MS);
             deps.wakeLock?.release();
-            return new Promise<void>((res) => (releasePause = res));
+            return (attentePause = new Promise<void>((res) => (releasePause = res)));
           },
         });
         if (!live()) return;
@@ -382,14 +393,19 @@ export function createSender(deps: SendDeps) {
     },
     get canPause() {
       void clock;
-      return phase === "upload" && !pausing && createdAt !== undefined && createdAt + UPLOAD_WINDOW_MS - now() >= PAUSE_MIN_LEFT_MS;
+      return phase === "upload" && !pausing && (resteMs() ?? 0) >= PAUSE_MIN_LEFT_MS;
+    },
+    /** Limite de l'envoi en heures (6, ou 24 pour un partage payant), pour les textes. */
+    get limiteH() {
+      return (deps.fenetre()?.ms ?? 0) / 3600_000;
     },
     get tooSlow() {
       void clock;
       void sent;
-      if (createdAt === undefined || (phase !== "upload" && phase !== "offline")) return false;
+      const reste = resteMs();
+      if (reste === undefined || (phase !== "upload" && phase !== "offline")) return false;
       const eta = stats.eta();
-      return eta !== null && eta * 1000 > createdAt + UPLOAD_WINDOW_MS - now();
+      return eta !== null && eta * 1000 > reste;
     },
     /** Octets par seconde (null : pas encore mesurée, ou masquée en pause et pendant une coupure). */
     get rate() {

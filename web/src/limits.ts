@@ -109,11 +109,14 @@ export const APPELS_PAR_JOUR = { plus: 200, pro: 200 } as const;
  * proposées (heures) et ouvertures au plus. Mêmes valeurs que le serveur (share.Tier : MaxBucket,
  * TTLAllowed ; share.MaxOpens ; limits.test.ts les compare au code Go).
  */
+/** Durée maximale d'un envoi depuis sa création (spec §41.2) : 6 h, 24 h pour un partage payant. */
+export const UPLOAD_WINDOW_MS = 6 * 3600_000;
+export const PAID_UPLOAD_WINDOW_MS = 24 * 3600_000;
 export type Formule = "free" | PaidTier;
-export function limitesDe(f: Formule): { contentMax: number; ttlHours: readonly number[]; maxOpens: number; palier: Palier } {
-  if (f === "free") return { contentMax: CONTENT_MAX, ttlHours: TTL_HOURS, maxOpens: MAX_OPENS, palier: 0 };
+export function limitesDe(f: Formule): { contentMax: number; ttlHours: readonly number[]; maxOpens: number; palier: Palier; envoiMs: number } {
+  if (f === "free") return { contentMax: CONTENT_MAX, ttlHours: TTL_HOURS, maxOpens: MAX_OPENS, palier: 0, envoiMs: UPLOAD_WINDOW_MS };
   const palier: Palier = f === "plus" ? 1 : 2;
-  return { contentMax: contentMaxOf(palier), ttlHours: [...TTL_HOURS, ...PAID[f].ttlDays.map((d) => d * 24)], maxOpens: MAX_OPENS, palier };
+  return { contentMax: contentMaxOf(palier), ttlHours: [...TTL_HOURS, ...PAID[f].ttlDays.map((d) => d * 24)], maxOpens: MAX_OPENS, palier, envoiMs: PAID_UPLOAD_WINDOW_MS };
 }
 
 /**

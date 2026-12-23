@@ -4,7 +4,7 @@
 // un jeton signé du serveur, par K_accès ou par S_gestion ; l'id dérivé du lien ne sort pas. `fetch` est injectable (tests : capture des requêtes, coupures simulées).
 // Les secrets ont des types marqués (engine/pure.ts) : K_lien ne peut pas être envoyé.
 // Module interne : l'interface publique est src/index.ts, sans ce module.
-import { b64u, checkOrigin, unb64u, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
+import { b64u, unb64u, type KAcces, type KPreuve, type SGestion } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
 import { estDebit, noterDebit } from "../debit";
 import { fetchUploader, xhrUploader, type Uploader } from "./upload";
@@ -216,24 +216,9 @@ export type Captcha = {
 export const CAPTCHA_LIFETIME_MS = 120_000;
 
 /**
- * L'horloge du serveur n'est jamais comparée à celle du client (décalage possible de
- * plusieurs minutes) : la validité se mesure sur l'horloge monotone du client à partir de la
- * réception, 2 min au plus. Si la réponse porte un en-tête Date, la durée restante selon le
- * serveur (« expires= » du sel − Date, deux heures du serveur) peut seulement la réduire.
- * L'en-tête Date est à la seconde : l'écart (< 1 s) est couvert par la marge de 15 s de createShare.
- */
-/**
  * GET /api/shares/day-left : octets que cette connexion peut encore réserver aujourd'hui en
- * gratuit (D42-37) ; null si le serveur ne le dit pas (plus ancien) ou en cas d'échec.
- */
-export async function dayLeft(c: Ctx): Promise<number | null> {
-  return (await dayAllowance(c))?.left ?? null;
-}
-
-/**
- * GET /api/shares/day-left, avec le plafond réel du jour de la connexion (`day_max`, campagne
- * d'essais, ENVOI-1 : plus bas que 4 Go sur un petit serveur) ; `max` absent d'un serveur plus
- * ancien ou s'il est incohérent ; null en cas d'échec.
+ * gratuit (D42-37), avec son plafond réel du jour (`day_max`, ENVOI-1 : plus bas que 4 Go sur un
+ * petit serveur) ; `max` absent d'un serveur plus ancien ou s'il est incohérent ; null en cas d'échec.
  */
 export async function dayAllowance(c: Ctx): Promise<{ left: number; max?: number } | null> {
   try {
@@ -248,6 +233,13 @@ export async function dayAllowance(c: Ctx): Promise<{ left: number; max?: number
   }
 }
 
+/**
+ * L'horloge du serveur n'est jamais comparée à celle du client (décalage possible de
+ * plusieurs minutes) : la validité se mesure sur l'horloge monotone du client à partir de la
+ * réception, 2 min au plus. Si la réponse porte un en-tête Date, la durée restante selon le
+ * serveur (« expires= » du sel − Date, deux heures du serveur) peut seulement la réduire.
+ * L'en-tête Date est à la seconde : l'écart (< 1 s) est couvert par la marge de 15 s de createShare.
+ */
 export async function captcha(c: Ctx): Promise<Captcha> {
   const { o, date } = await send(c, { method: "GET", path: "/api/captcha", retry: true }, async (r) => ({
     o: await readJSON(r),
@@ -352,7 +344,6 @@ export type FinalizeBody = {
   void?: [number, number][];
 };
 
-/** Un seul essai (le budget de coupure de createShare réessaie). */
 /**
  * Agrandit la réservation d'un brouillon au palier `bucket` (un essai). Gratuit pour tous depuis
  * D42-85 : un partage payant paie ce qu'il envoie (pay), pas sa réservation.

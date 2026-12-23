@@ -90,7 +90,7 @@ export function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
 export const CHUNK = 65536, TAG = 16, CHUNK_CT = 65552, HEADER = 48, SEG_CHUNKS = 64;
 /**
  * Paliers gratuits en morceaux de 64 Kio (spec §24, §29.3, §41.2). Chaque palier garde son
- * dernier morceau pour le manifeste : le palier 1 sert aux partages de texte seul, et le plus
+ * dernier morceau pour le manifeste : le palier 1 n'a donc que lui, et le plus
  * grand (32 769 morceaux) contient exactement 2 Gio de données plus le morceau du manifeste.
  */
 export const BUCKETS = [1, 16, 80, 160, 400, 800, 1600, 4000, 8000, 16385, 32769] as const;
@@ -543,17 +543,17 @@ export type LinkForm = { kind: "s" | "m"; origin: string; key: string; /** Parta
 // sont nuls (unb64u refuse sinon), soit un dernier caractère d'indice multiple de 4.
 const canonical = (key: string) => ALPHABET.indexOf(key[key.length - 1]!) % 4 === 0;
 
+/** Chemin des liens sous la base (moteur : LINK_PATH). */
+export const LINK_PATH = "s";
+
 /**
  * Vérifie la forme d'un lien comme parseLink (moteur), sans décoder la clé (décision B3 du
- * contrôleur) : schéma, identifiants, chemin égal à `base` (« /shhdrop » sans barre
- * finale toléré pour la démo), requête ignorée, fragment « # » + 43 ou « #m » + 43 caractères
+ * contrôleur) : schéma, identifiants, chemin égal à
+ * `base` suivi de « s », requête ignorée, fragment « # » + 43 ou « #m » + 43 caractères
  * base64url d'encodage canonique. Rend l'origine normalisée et la clé en texte ; sinon
  * Error("lien_invalide") (Error("base_invalide") pour une base mal formée). La clé n'est lue en
  * octets que par le moteur (engine/index.ts : parseLink), au moment de l'utiliser.
  */
-/** Chemin des liens sous la base (moteur : LINK_PATH). */
-export const LINK_PATH = "s";
-
 export function linkForm(url: string, base = "/"): LinkForm {
   checkBase(base);
   let u: URL;
@@ -563,7 +563,6 @@ export function linkForm(url: string, base = "/"): LinkForm {
     throw invalid();
   }
   if (!allowedScheme(u) || u.username !== "" || u.password !== "") throw invalid();
-  // Forme écrite : « {base}s » ; ancienne forme à la racine encore lue.
   // Sous « /s » seulement : l'ancienne forme à la racine est refusée.
   if (u.pathname !== base + LINK_PATH) throw invalid();
   // Le genre vient de la forme entière (longueur), jamais du seul « m » de tête : une clé de

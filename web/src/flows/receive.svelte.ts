@@ -37,6 +37,7 @@ import {
   CorruptError,
   NotFoundError,
   ModeratedError,
+  ReadBudgetError,
   ReopenLimitError,
   EgressLimitError,
   ServerError,
@@ -57,7 +58,7 @@ import {
 import { answerOtherTabs, askOtherTabs } from "../session/tabs";
 
 /** Délai maximal de l'écriture du retour avant d'afficher le contenu (relecture). */
-export const SAVE_WAIT_MS = 2000;
+const SAVE_WAIT_MS = 2000;
 
 export type ReceiveState =
   | "meta" // fetchMeta en cours (squelette)
@@ -84,6 +85,8 @@ export type ReceiveError =
   | "network"
   | "server"
   | "maintenance"
+  | "memory" // cet appareil n'a pas assez de mémoire pour Argon2id ; aucune ouverture comptée
+  | "budget" // partage relu trop de fois pour le moment (429 « budget »)
   | "grant_invalid" // l'ouverture précédente n'est plus reconnue : déverrouiller en utilisera une nouvelle
   | "reopen_limit" // trop de rechargements : une nouvelle ouverture sera comptée
   | "attempts_blocked" // 10 essais faux depuis cette connexion : bloquée pour ce partage (campagne d'essais, n° 22)
@@ -108,7 +111,7 @@ export type ReceiverDeps = {
   askTabs: (tag: string) => Promise<string | null>;
   /** Répondre aux autres onglets (answerOtherTabs) ; rend l'arrêt. */
   answerTabs: (getGrant: (tag: string) => string | null) => () => void;
-  /** Octrois gardés pour revenir jusqu'à l'échéance (history/returns.ts, D42-22). */
+  /** Octrois gardés pour revenir jusqu'à l'échéance (storage/returns.ts, D42-22). */
   returns: Returns;
   /** Attente (délai maximal de l'écriture du retour). */
   wait: (ms: number) => Promise<void>;
@@ -126,8 +129,8 @@ export type ReceiverDeps = {
   online: () => boolean;
   /** Type de la navigation qui a chargé la page (PerformanceNavigationTiming.type), "" inconnu. */
   navType: () => string;
-  /** Sortie de la page (pagehide) ; rend l'arrêt. */
-  onHide: (f: () => void) => () => void;
+  /** Sortie de la page (pagehide). */
+  onHide: (f: () => void) => void;
   /** « Partages », onglet « Reçus » (D42-75) : rien n'est gardé sans compte connecté. */
   recu: { ouvert: (r: Recu) => Promise<void> | void; fini: (lien: string) => void };
 };
@@ -222,9 +225,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
       }
     },
     onHide: (f) => {
-      if (typeof addEventListener !== "function") return () => undefined;
-      addEventListener("pagehide", f);
-      return () => removeEventListener("pagehide", f);
+      if (typeof addEventListener === "function") addEventListener("pagehide", f);
     },
     recu: { ouvert: (r) => memoriserRecu(r), fini: (l) => void finirRecu(l) },
     ...deps,
@@ -552,7 +553,7 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
         // page aussitôt après ne perd pas l'entrée. Échec : silencieux.
         if (!disposed && expiresAt > 0) await Promise.race([Promise.resolve(d.recu.ouvert(recuDe(l, o, expiresAt))).catch(() => undefined), d.wait(SAVE_WAIT_MS)]);
         if (disposed) {
-          // Écran quitté pendant l'écriture : rien n'est gardé (comme avant le déverrouillage).
+          // Écran quitté pendant l'écriture : clés et retour effacés. L'entrée « Reçus » reste : une ouverture a été comptée.
           if (tag !== null) await d.returns.forget(tag).catch(() => undefined);
           void o.done().catch(() => undefined);
           return;
@@ -610,6 +611,15 @@ export function createReceiver(link: LinkState, deps: Partial<ReceiverDeps> = {}
           s.state = back;
         } else if (isCode(e, "lien_invalide") || isCode(e, "origine_invalide")) {
           end("invalid");
+        } else if (isCode(e, "argon2_echec")) {
+          s.error = "memory";
+          s.state = back;
+        } else if (e instanceof ReadBudgetError) {
+          s.error = "budget";
+          s.state = back;
+        } else if (e instanceof ServerError) {
+          s.error = e.maintenance ? "maintenance" : "server";
+          s.state = back;
         } else {
           // Réseau : on ne sait pas si une ouverture a été consommée (UI §9.7) ; rien n'est affirmé.
           s.error = "network";

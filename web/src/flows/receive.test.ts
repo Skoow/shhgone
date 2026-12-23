@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AttemptsBlockedError, BadPasswordError, CorruptError, EgressLimitError, GrantInvalidError, LimitError, ModeratedError, NotFoundError, ReopenLimitError, ServerError, type Opened } from "../index";
+import { AttemptsBlockedError, BadPasswordError, CorruptError, EgressLimitError, GrantInvalidError, LimitError, ModeratedError, NotFoundError, ReadBudgetError, ReopenLimitError, ServerError, type Opened } from "../index";
 import type { OpenGrantEntry } from "../session/open-grant";
 import { createReceiver, type ReceiverDeps } from "./receive.svelte";
 
@@ -67,7 +67,7 @@ function memStore(init: OpenGrantEntry | null = null) {
   };
 }
 
-/** Retours gardés (history/returns.ts), en mémoire. */
+/** Retours gardés (storage/returns.ts), en mémoire. */
 function memReturns(init: Record<string, string> = {}) {
   const m = new Map<string, { grant: string; expiresAt: number }>(Object.entries(init).map(([k, g]) => [k, { grant: g, expiresAt: 9e15 }]));
   return {
@@ -244,6 +244,17 @@ describe("createReceiver (UI §9.7)", () => {
     await r.unlock(PW);
     await flush();
     expect(openShare).toHaveBeenCalledTimes(1);
+  });
+
+  it("déverrouillage : mémoire insuffisante, serveur en panne, maintenance, relectures épuisées : chacun son message, nouvel essai possible", async () => {
+    for (const [e, code] of [[new Error("argon2_echec"), "memory"], [new ServerError(false), "server"], [new ServerError(true), "maintenance"], [new ReadBudgetError(), "budget"], [new Error("reseau"), "network"]] as const) {
+      const { r, openShare } = setup({ openShare: vi.fn(async () => Promise.reject(e)) });
+      await flush();
+      await r.unlock(PW);
+      expect([r.state, r.error]).toEqual(["locked", code]);
+      await r.unlock(PW);
+      expect(openShare).toHaveBeenCalledTimes(2);
+    }
   });
 
   it("LimitError(120) à l'ouverture → locked, retryAfterS, aucun appel avant l'échéance", async () => {
@@ -442,7 +453,7 @@ describe("rechargement et autres onglets (spec §41.4, UI §9.7.1)", () => {
   it("pagehide : l'heure de sortie est notée dans l'entrée (last), rien d'autre", async () => {
     let hide: () => void = () => undefined;
     const store = memStore(entry({ last: 0 }));
-    const { clock } = setup({ grants: store, navType: () => "reload", onHide: (f) => ((hide = f), () => undefined) }, null);
+    const { clock } = setup({ grants: store, navType: () => "reload", onHide: (f) => void (hide = f) }, null);
     await flush();
     clock.advance(5_000);
     hide();

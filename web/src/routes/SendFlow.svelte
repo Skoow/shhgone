@@ -19,7 +19,7 @@
   import { createDraft, destroyShare, type Draft, type TtlHours } from "../index";
   import { chunksNeeded, jetonsPour, segmentsOfChunks } from "../engine/pure";
   import { limitesDe, type Formule } from "../limits";
-  import { formulesDisponibles, GoManquants, jetonsRestantsLocal, planifierReapprovisionnement, prendreJeton, prendreJetons, refusCles } from "../paiement/jetons";
+  import { formulesDisponibles, GoManquants, jetonsRestantsLocal, planifierReapprovisionnement, prendreJeton, type JetonPris, prendreJetons, refusCles } from "../paiement/jetons";
   import { idbDuNavigateur } from "../paiement/pass";
   import { announce } from "../ui/announce";
   import Banner from "../ui/Banner.svelte";
@@ -31,7 +31,7 @@
   type Props = {
     /** Vrai de l'appui sur « Chiffrer et envoyer » jusqu'à « Lien prêt » (langue figée, dépôt ignoré). */
     onbusy?: (busy: boolean) => void;
-    /** Vrai pendant le scellement seulement : menus et pied désactivés. Sur « Lien prêt », ils
+    /** Vrai pendant le scellement seulement : menus désactivés. Sur « Lien prêt », ils
      *  restent actifs et passent par la garde de sortie (confirmation si rien n'est copié). */
     onlock?: (locked: boolean) => void;
   };
@@ -92,7 +92,7 @@
   });
   // S16 : après chaque dépense, la réserve est refaite à une heure tirée au hasard (jetons.ts),
   // pour que le partage payant suivant ne déclenche pas d'émission au même moment.
-  function jetonDe(f: Formule): (() => Promise<string>) | undefined {
+  function jetonDe(f: Formule): (() => Promise<JetonPris>) | undefined {
     if (f === "free") return undefined;
     return async () => {
       const idb = idbDuNavigateur();
@@ -265,7 +265,7 @@
    * dès qu'il existe. Après « Lien prêt », le partage reste (le lien a pu être copié).
    */
   let running: Promise<void> | undefined;
-  const scellement = () => view === "sealing" && (sender?.phase === "finalize" || sender?.phase === "sealed");
+  const scellement = () => view === "sealing" && sender !== null && ["finalize", "offline", "sealed"].includes(sender.phase) && !sender.cancellable;
   function stop() {
     const s = sender;
     if (!s) return;
@@ -329,6 +329,7 @@
     const d = draft;
     const s = createSender({
       createShare: (_origin, items, o) => d.finalize(items.map((item, k) => ({ id: ids[k]!, item })), o),
+      fenetre: () => d.fenetre,
       solveCaptcha,
       wakeLock: wake,
       onBeforeUnload: (armed) => (unloadArmed = armed),

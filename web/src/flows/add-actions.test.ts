@@ -21,8 +21,8 @@ describe("feuille « Ajouter » (téléphone)", () => {
 });
 
 describe("rangée sobre (ordinateur) : la zone de dépôt tient lieu de « Fichiers »", () => {
-  it("Photo ou vidéo, Discussion ; ni vocal ni note", () => {
-    expect(desktopActions(all).map((a) => a.id)).toEqual(["media", "room"]);
-    expect(desktopActions(none).map((a) => a.id)).toEqual(["media", "room"]);
+  it("Photo ou vidéo seulement ; ni vocal, ni note, ni salon", () => {
+    expect(desktopActions(all)).toEqual([{ id: "media", live: true }]);
+    expect(desktopActions(none)).toEqual([{ id: "media", live: false }]);
   });
 });
