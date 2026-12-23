@@ -684,7 +684,7 @@
       display: none;
     }
     .cols {
-      grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
       gap: var(--sp-2) var(--sp-3);
     }
     .cols > .col {
@@ -731,7 +731,7 @@
       grid-template-columns: max-content minmax(0, 1fr);
     }
     .cols {
-      grid-template-columns: repeat(3, max-content);
+      grid-template-columns: repeat(3, minmax(0, max-content));
       justify-content: center;
       column-gap: clamp(3rem, 6vw, 6.5rem);
     }
