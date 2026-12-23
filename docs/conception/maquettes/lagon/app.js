@@ -90,7 +90,8 @@ const FILS = {
   noe: () => jour("Hier") + bulle(0, `<div class="rdv recu"><b>${ic("shield-check")}Rendez-vous sûr</b><span>Noé te demande de veiller sur lui jusqu'à 22:00</span><div><button data-a="veillenon">Je ne peux pas</button><button class="p" data-a="veille">Je veille</button></div></div>`.replace("sur lui ", ""), "20:40", { c: "riche" }) + bulle(0, scelle("face", "Le code de l'alarme : 7702"), "20:48", { c: "prot" }) + bulle(1, "On se voit demain ?", "21:02", { e: "recu" }), sarah: () => jour("Dimanche") + sys(ic("map-pin") + "Sarah est arrivée à la maison") + bulle(0, repondeur("0:18", 5), "18:52", { c: "repond" }) + sys("3 messages non vus effacés", `<button data-a="renvoyer">Renvoyer</button>`) + bulle(1, "Je t'envoie l'adresse", "19:30", { e: "envoye", s: "5 j" }), notes: () => jour("Dimanche") + bulle(1, "Code du garage", "09:12"),
 };
 const muetEn = (k) => GROUPES[k]?.canal && !GROUPES[k].a.includes("moi");
-// Favoris : en haut des contacts, dans l'ordre où on les a choisis ; rien si aucun.
+// Favoris : 5 au plus, sur une ligne en haut des contacts, dans l'ordre où on les a choisis ; rien si aucun.
+const FAVORIS_MAX = 5;
 const FAVORIS = new Set(["lina", "max", "sarah"]);
 const favoris = () => { const l = [...FAVORIS].filter((k) => !partis.has(k) && !caches.has(k)); return l.length ? `<section class="favoris" aria-label="Favoris"><h3 class="titreg">Favoris</h3><div>${l.map((k) => `<button data-a="fichede" data-q="${k}">${av(k)}<span>${NOMS[k]}</span></button>`).join("")}</div></section>` : ""; };
 const mesContacts = (q) => [["awa", "Awa"], ["lina", "Lina", 1], ["max", "Max", 1], ["noe", "Noé"], ["sarah", "Sarah", 1]].filter(([k, n]) => !partis.has(k) && !caches.has(k) && (sobre(n).startsWith(q) || COMPTE[k].startsWith(q))).map(([k, n, v]) => `<button class="li" data-a="fichede" data-q="${k}">${av(k)}<span class="m"><b>${n}${v ? ic("seal-check!") : ""}</b><span>@${COMPTE[k]}</span></span></button>`).join("");
