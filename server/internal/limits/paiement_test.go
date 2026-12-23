@@ -48,6 +48,23 @@ func TestPartagesPayants(t *testing.T) {
 	if _, err := l.BeginPaidUpload(a, "x", 1, 3); err != ErrQuota {
 		t.Fatal("formule inconnue")
 	}
+	// Plafonds du /48 : 80 Gio en Plus, 200 en Pro, quel que soit le nombre de connexions.
+	for i, o := range []struct {
+		offre int
+		max64 int64
+	}{{1, PaidBytesPlus64}, {2, PaidBytesPro64}} {
+		bloc := func(n int) netip.Addr { return ip(fmt.Sprintf("2001:db8:%x:%x::1", 0x70+i, n)) }
+		for n := range 2 {
+			id := fmt.Sprint("bloc", i, n)
+			if _, err := l.BeginPaidUpload(bloc(n), id, o.max64, o.offre); err != nil {
+				t.Fatal(o.offre, n, err)
+			}
+			l.FinishUpload(id, bloc(n))
+		}
+		if _, err := l.BeginPaidUpload(bloc(2), "bloc", 1<<20, o.offre); !errors.Is(err, ErrQuota) {
+			t.Fatal("au-delà du plafond du /48", o.offre, err)
+		}
+	}
 	// Envoi payant de 20 h, à cheval sur minuit : toujours compté le lendemain.
 	b := ip("2001:db8:6:1::1")
 	now = time.Date(2026, 11, 20, 22, 0, 0, 0, time.UTC) // 23 h à Paris : minuit à Paris (23 h UTC) passe pendant l'envoi

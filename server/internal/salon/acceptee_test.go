@@ -123,8 +123,8 @@ func TestAccepteeInstantaneEffaceeAvantRattrapage(t *testing.T) {
 	})
 }
 
-// Expéditeur seul dans le salon et en rattrapage : sa trame « instantané » est effacée aussitôt
-// (personne à attendre) ; 0x0F reçu quand même.
+// Expéditeur seul dans le salon et en rattrapage : sa trame « instantané » est effacée à l'échéance,
+// partie dès l'envoi (personne à attendre), avant que le rattrapage l'atteigne ; 0x0F reçu quand même.
 func TestAccepteeInstantaneSeulEnRattrapage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
@@ -138,10 +138,14 @@ func TestAccepteeInstantaneSeulEnRattrapage(t *testing.T) {
 		la.envoyer(demTrame(trameD(dDesLu, 1)))
 		synctest.Wait()
 		seq := dernierSeq(g.salon)
+		b.echoir(time.Minute)
 		time.Sleep(2 * time.Second)
 		synctest.Wait()
 		if got := acceptees(t, la); len(got) != 1 || got[0] != seq {
 			t.Fatalf("0x0F : %v, attendu [%d]", got, seq)
+		}
+		if e := effaces(la); echo(la, seq) || len(e) != 1 || e[0] != seq {
+			t.Fatal("trame effacée servie, ou 0x0E absent :", e)
 		}
 		finir(t, la)
 	})

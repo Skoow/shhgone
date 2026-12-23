@@ -259,17 +259,24 @@ func TestWatchRangeLesLectures(t *testing.T) {
 // Une panique dans un tour (ici, un service nil) ne fait plus
 // tomber le processus ; la boucle continue et s'arrête avec son contexte.
 func TestRunWatchRecuperentLesPaniques(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{}, 2)
-	go func() { Run(ctx, nil, time.Millisecond); done <- struct{}{} }()
-	go func() { Watch(ctx, nil, time.Millisecond); done <- struct{}{} }()
-	time.Sleep(50 * time.Millisecond) // des dizaines de tours, chacun en panique
-	cancel()
-	for range 2 {
+	for nom, boucle := range map[string]func(context.Context, *share.Service, time.Duration){"Run": Run, "Watch": Watch} {
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		e0 := Echecs()
+		go func() { boucle(ctx, nil, time.Millisecond); close(done) }()
+		// Au moins trois tours, chacun en panique : le premier n'arrête pas la boucle.
+		for i := 0; i < 5000 && Echecs()-e0 < 3; i++ {
+			time.Sleep(time.Millisecond)
+		}
+		n := Echecs() - e0
+		cancel()
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):
-			t.Fatal("boucle non arrêtée")
+			t.Fatal(nom, "non arrêtée")
+		}
+		if n < 3 {
+			t.Fatal(nom, ": tours après une panique :", n)
 		}
 	}
 	p0, e0 := Paniques(), Echecs()

@@ -91,7 +91,7 @@ func TestAdminEmpreinte(t *testing.T) {
 	for nom, e := range map[string]string{
 		"63 caractères": empreinteTest[:63], "65 caractères": empreinteTest + "0", "majuscules": strings.ToUpper(empreinteTest),
 		"hors hexadécimal": empreinteTest[:63] + "g", "avec le tiret de sha256sum": empreinteTest + "  -",
-		"le jeton lui-même (64 hex, mais sans variété)":      strings.Repeat("0", 64),
+		"64 zéros (valeur bouche-trou)":                      strings.Repeat("0", 64),
 		"empreinte du jeton vide (variable JETON non posée)": hex.EncodeToString(vide[:]),
 	} {
 		t.Setenv("SHH_ADMIN_TOKEN_SHA256", e)

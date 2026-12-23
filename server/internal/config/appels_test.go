@@ -78,7 +78,7 @@ func TestLireSecretTurn(t *testing.T) {
 			t.Fatalf("%s : accepté", nom)
 		}
 		// Jamais le contenu dans le message.
-		if strings.Contains(err.Error(), "abc") && nom == "trop court" {
+		if c, _ := os.ReadFile(p); len(c) > 0 && strings.Contains(err.Error(), strings.TrimSpace(string(c))) {
 			t.Fatalf("%s : le message cite le secret : %v", nom, err)
 		}
 	}

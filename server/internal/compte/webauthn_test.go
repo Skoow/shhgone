@@ -434,7 +434,7 @@ func TestWebAuthnTestSeulementDansLesTests(t *testing.T) {
 			v, _ := strconv.Unquote(imp.Path.Value)
 			base := filepath.ToSlash(p)
 			switch {
-			case strings.HasSuffix(v, "/account/webauthntest"):
+			case strings.HasSuffix(v, "/compte/webauthntest"):
 				t.Errorf("%s importe webauthntest hors d'un test", base)
 			case strings.HasPrefix(v, "github.com/go-webauthn/") && !strings.HasSuffix(base, "internal/compte/webauthn.go") &&
 				!strings.Contains(base, "internal/compte/webauthntest/"):

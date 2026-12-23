@@ -77,8 +77,8 @@ func TestOxaPayCreer(t *testing.T) {
 		statut int
 		rep    string
 	}{
-		"HTTP 401":           {401, `{"data":{},"message":"Invalid merchant API key","status":401}`},
-		"status 400":         {200, `{"data":{},"message":"Validation","error":{"message":"x"},"status":400}`},
+		"HTTP 401":           {401, `{"data":{"payment_url":"https://pay.oxapay.com/10/1"},"message":"Invalid merchant API key","status":401}`},
+		"status 400":         {200, `{"data":{"payment_url":"https://pay.oxapay.com/10/1"},"message":"Validation","error":{"message":"x"},"status":400}`},
 		"sans data":          {200, `{"status":200}`},
 		"json cassé":         {200, `{"data":`},
 		"adresse d'ailleurs": {200, `{"data":{"payment_url":"https://evil.example/pay"},"status":200}`},
@@ -111,8 +111,10 @@ func TestOxaPaySignature(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.n = 0
+	autre := hmac.New(sha512.New, []byte("x"))
+	autre.Write([]byte(corps))
 	refus := map[string]struct{ sig, corps string }{
-		"autre clé":       {hex.EncodeToString(hmac.New(sha512.New, []byte("x")).Sum(nil)), corps},
+		"autre clé":       {hex.EncodeToString(autre.Sum(nil)), corps},
 		"corps modifié":   {sig, strings.Replace(corps, `"amount":7`, `"amount":70`, 1)},
 		"espace ajouté":   {sig, corps + " "},
 		"sans signature":  {"", corps},

@@ -174,4 +174,7 @@ func TestAppelsBornesParLaFinDuSalon(t *testing.T) {
 	if _, ok, err := b.m.AppelPaye(mb); ok || err != nil {
 		t.Fatalf("moins d'une seconde : %v %v", ok, err)
 	}
+	if ttl, _, _, _, err := b.m.AppelGratuit(mb); ttl != 0 || err != nil {
+		t.Fatalf("gratuit, moins d'une seconde : %v %v", ttl, err)
+	}
 }

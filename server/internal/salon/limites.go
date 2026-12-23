@@ -6,8 +6,8 @@ import (
 )
 
 // Limites des trames montantes par siège : seaux à jetons, en mémoire seulement, sous s.mu.
-// Les limites par connexion et par /48 (2 400 et 4 800 par minute) sont celles de
-// limits.AllowFrame, consultées par Servir avant Recevoir.
+// Les limites par connexion et par /48 (limits.FramesPer64, FramesPer48) sont celles de
+// limits.FrameGuard, consultées par Servir avant Recevoir.
 //   - cadence : trames non volatiles, rafale de 60 puis 1 par seconde (60 par minute), seul
 //     garde-fou par siège des trames non volatiles (le seau horaire de 1 200 par heure est
 //     retiré, décision du propriétaire du 7 décembre) ;

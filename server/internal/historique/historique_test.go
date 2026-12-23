@@ -1,11 +1,14 @@
 package historique
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/paiement"
@@ -206,7 +209,7 @@ func TestServeurNeVoitRien(t *testing.T) {
 	for _, f := range []string{b.chemin, b.chemin + "-wal"} {
 		fi, err := os.Stat(f)
 		if err != nil {
-			continue
+			t.Fatal(err)
 		}
 		if fi.Mode().Perm() != 0o600 {
 			t.Errorf("%s : %v", f, fi.Mode().Perm())
@@ -395,4 +398,40 @@ func TestMinuitEcritureRefusee(t *testing.T) {
 	if r := h.Resume(); r.Hier.PartagesCrees != 5 || r.Aujourdhui.PartagesCrees != 0 {
 		t.Fatalf("hier %+v, aujourd'hui %+v", r.Hier, r.Aujourdhui)
 	}
+}
+
+// Run : relevé chaque minute, à minuit UTC, et un dernier à l'arrêt.
+func TestRun(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(24*time.Hour - 90*time.Second) // 23 h 58 min 30 s
+		var lu atomic.Int64
+		h, err := Ouvrir(Config{Chemin: filepath.Join(t.TempDir(), "stats.db"), Now: time.Now, Plafond: 1000,
+			Lire: func() Compteurs { return Compteurs{PartagesCrees: lu.Load()} }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan struct{})
+		go func() { h.Run(ctx); close(done) }()
+		attendu := func(quand string, hier, auj int64) {
+			t.Helper()
+			synctest.Wait()
+			if r := h.Resume(); r.Hier.PartagesCrees != hier || r.Aujourdhui.PartagesCrees != auj {
+				t.Fatalf("%s : hier %d, aujourd'hui %d", quand, r.Hier.PartagesCrees, r.Aujourdhui.PartagesCrees)
+			}
+		}
+		lu.Store(1)
+		time.Sleep(61 * time.Second)
+		attendu("après une minute", 0, 1)
+		lu.Store(3)
+		time.Sleep(30 * time.Second) // minuit passé d'une seconde
+		attendu("à minuit", 3, 0)
+		lu.Store(4)
+		cancel()
+		<-done
+		attendu("à l'arrêt", 3, 1)
+		if err := h.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

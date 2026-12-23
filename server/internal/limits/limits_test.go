@@ -277,8 +277,8 @@ func TestConcurrent(t *testing.T) {
 			n++
 		}
 	}
-	// En parallèle, une création peut être refusée parce que 2 envois de la même connexion
-	// sont déjà en cours (§29.5) : le nombre accepté dépend de l'ordonnancement. L'invariant
+	// En parallèle, une création peut être refusée parce que PendingPer64 envois de la même
+	// connexion sont déjà en cours (§29.5) : le nombre accepté dépend de l'ordonnancement. L'invariant
 	// est le volume du jour (D42-104) : jamais plus de 4 partages d'un quart de BytesPer64, et
 	// exactement 4 une fois les places libérées.
 	const parJour = 4
@@ -395,7 +395,7 @@ func (l *Limiter) AllowCreate(ip netip.Addr, bytes int64) (bool, time.Duration) 
 }
 
 // Spec §29.5 : quotas débités à la finalisation (un envoi abandonné ne les consomme pas),
-// création refusée quand ils sont atteints, 2 envois en cours par connexion (6 par /48),
+// création refusée quand ils sont atteints, envois en cours bornés (PendingPer64, PendingPer48),
 // octets abandonnés débités à l'effacement (12 Gio par jour, puis 429).
 func TestUploadQuotas(t *testing.T) {
 	const gib = 1 << 30
@@ -532,7 +532,7 @@ func TestUploadQuotas(t *testing.T) {
 	})
 }
 
-// Minuit UTC : un envoi en cours à minuit reste compté le lendemain (création, octets,
+// Minuit à Paris : un envoi en cours à minuit reste compté le lendemain (création, octets,
 // place d'envoi en cours) sous sa clé de la veille, retrouvée par le
 // secret de la veille, gardé en mémoire tant qu'un tel envoi vit. Les envois terminés la
 // veille, eux, sont oubliés à minuit comme avant.
@@ -1489,7 +1489,8 @@ func TestPartageMinimum(t *testing.T) {
 }
 
 // IPv4 : une adresse porte souvent toute une famille, une école ou un opérateur mobile ; seul le
-// plafond du bloc vaut pour elle, partout (décision du propriétaire, 22 décembre 2026).
+// plafond du bloc vaut pour elle, pour les nombres (décision du propriétaire, 22 décembre 2026) ;
+// les octets du jour gardent le plafond de la connexion.
 func TestIPv4Partagee(t *testing.T) {
 	now := t0
 	l := newLim(&now)

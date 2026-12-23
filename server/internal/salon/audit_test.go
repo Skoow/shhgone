@@ -123,7 +123,7 @@ func TestAuditReecriturePlafonnee(t *testing.T) {
 // La reprise du siège 0 (rejoindre, appareil perdu ou volé) et tout départ
 // (Quitter, exclusion) coupent la lecture en cours de l'ancien jeton
 // (clé "m:" + hex(SHA-256(jeton))), pas seulement les lectures suivantes.
-func TestAuditRepriseNeCoupePasLecture(t *testing.T) {
+func TestAuditRepriseCoupeLecture(t *testing.T) {
 	for _, cas := range []string{"reprise", "départ"} {
 		b := nouveauBanc(t, 200)
 		c := b.creer(t, 3)
@@ -163,7 +163,7 @@ func TestAuditRepriseNeCoupePasLecture(t *testing.T) {
 
 // Un effacement de pièce en échec se perdait avec la tombe (index et fichier
 // gardés pour toujours). La tombe reste tant que des pièces sont à purger ; Tick réessaie.
-func TestAuditPurgeEchoueePerdueAvecTombe(t *testing.T) {
+func TestAuditPurgeEchoueeGardeLaTombe(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 3)
 	_, mb := b.entrerMembre(t, c, true)

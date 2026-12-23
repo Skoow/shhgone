@@ -238,23 +238,17 @@ func TestOffertEmissionsDuJour(t *testing.T) {
 	b, j := bancJetons(t)
 	p, _, _ := b.s.Offrir(JoursOffertMois, "")
 	spki := clePour(t, j, Pro, 0)
-	for lot := 0; lot < 1; lot++ {
-		reqs := make([][]byte, 32)
-		var fins []func([]byte) []byte
-		for i := range reqs {
-			var f func([]byte) []byte
-			reqs[i], f = client(t, spki, "shhgone.test")
-			fins = append(fins, f)
-		}
-		sigs, o, err := j.Emettre(b.s, p, reqs)
-		if err != nil || o != Pro || len(sigs) != 32 {
-			t.Fatal(lot, o, err)
-		}
-		if lot == 0 {
-			if o, err := j.Depenser(fins[0](sigs[0])); err != nil || o != Pro {
-				t.Fatal("jeton d'accès offert refusé :", o, err)
-			}
-		}
+	reqs := make([][]byte, 32)
+	var fin func([]byte) []byte
+	for i := range reqs {
+		reqs[i], fin = client(t, spki, "shhgone.test")
+	}
+	sigs, o, err := j.Emettre(b.s, p, reqs)
+	if err != nil || o != Pro || len(sigs) != 32 {
+		t.Fatal(o, err)
+	}
+	if o, err := j.Depenser(fin(sigs[31])); err != nil || o != Pro {
+		t.Fatal("jeton d'accès offert refusé :", o, err)
 	}
 	if n, err := prendreJour(b.s, p, EmisParJour(Pro)-32); err != nil || n != EmisParJour(Pro)-32 {
 		t.Fatal("reste du jour", n, err)

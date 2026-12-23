@@ -3,6 +3,7 @@ package limits
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -41,37 +42,42 @@ func TestSlots(t *testing.T) {
 func TestSlotsConcurrent(t *testing.T) {
 	s := NewSlots(8, 8, 8)
 	var wg sync.WaitGroup
-	var mu sync.Mutex
-	in, peak := 0, 0
-	for i := 0; i < 64; i++ {
+	var pris atomic.Int32
+	rendre := make(chan struct{}) // places tenues jusqu'à ce que les 64 aient essayé
+	essais := make(chan struct{}, 64)
+	for range 64 {
 		wg.Go(func() {
 			r, err := s.Acquire("k", "K")
+			essais <- struct{}{}
 			if err != nil {
 				return
 			}
-			mu.Lock()
-			in++
-			peak = max(peak, in)
-			mu.Unlock()
-			mu.Lock()
-			in--
-			mu.Unlock()
+			pris.Add(1)
+			<-rendre
 			r()
 		})
 	}
+	for range 64 {
+		<-essais
+	}
+	close(rendre)
 	wg.Wait()
-	if peak > 8 || s.n != 0 {
-		t.Fatalf("pic %d, restant %d", peak, s.n)
+	if pris.Load() != 8 || s.n != 0 {
+		t.Fatalf("%d places prises, %d restantes", pris.Load(), s.n)
 	}
 }
 
 func TestNewSlotsRejectsZero(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Fatal("limite nulle acceptée")
-		}
-	}()
-	NewSlots(0, 1, 1)
+	for _, c := range [][3]int{{0, 1, 1}, {1, 0, 1}, {1, 1, 0}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("limite nulle acceptée", c)
+				}
+			}()
+			NewSlots(c[0], c[1], c[2])
+		}()
+	}
 }
 
 func TestKeyed(t *testing.T) {

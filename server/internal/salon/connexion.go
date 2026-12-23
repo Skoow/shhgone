@@ -614,7 +614,7 @@ func (c *connexion) traiter(d Demande, autoriser func() bool) bool {
 		// salon (seaux du siège, disque plein) : voulu, anti-abus (un client qui insiste
 		// malgré 0x0B ou 0x0C épuise aussi le compte de sa connexion et de son /48).
 		if !autoriser() {
-			// Fenêtre fixe d'une minute (limits.AllowFrame), même horloge que le limiteur.
+			// Fenêtre fixe d'une minute (limits.FrameGuard), même horloge que le limiteur.
 			t := c.m.cfg.Now().Unix()
 			attente := uint32(60 - (t%60+60)%60)
 			c.repondre(func(seq uint64) []byte { return EnrLimite(seq, attente) })

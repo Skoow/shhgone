@@ -258,8 +258,7 @@ func TestAllowBannir(t *testing.T) {
 	}
 }
 
-// mapsCompte : les compteurs du compte, par nom de champ ; tout champ ajouté au Limiter sans
-// être listé ici fait échouer TestLimitesCompteOublieesALaRotation (-1).
+// mapsCompte : les compteurs du compte, par nom de champ (-1 dans compteMaps : nom sans champ).
 var mapsCompte = []string{"insc64", "insc48", "echec64", "echec48", "recup64", "recup48", "coffreCpt",
 	"pseudoCpt", "cnx64"}
 
@@ -342,9 +341,10 @@ func TestLimitesCompteOublieesALaRotation(t *testing.T) {
 	}
 }
 
-// TestAucuneAdresseGardee : aucune clé de map du compte ne contient le h, l'adresse IP ou son
+// TestAucuneAdresseGardee : aucune clé de map du limiteur ne contient le h, l'adresse IP ou son
 // préfixe, en clair ou en hexadécimal ; les clés sont des HMAC sous le secret du jour (qui
-// tourne à minuit).
+// tourne à minuit). Toutes les maps sont lues par réflexion : une map neuve qui reste vide ici
+// fait échouer le test.
 func TestAucuneAdresseGardee(t *testing.T) {
 	now := t0
 	l := newLim(&now)
@@ -358,12 +358,47 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	l.AllowAjoutPasskey(h)
 	l.AllowPseudoVerifier(h[:])
 	l.AllowPoint(a)
-	reperes := []string{string(h[:]), hex.EncodeToString(h[:]), "2001:db8:1:2", "2001:db8:1::"}
+	l.AllowRequest(a)
+	l.AllowSegment(a)
+	l.AllowJoin(a)
+	l.AllowPseudoInvite(a)
+	l.AllowCommande(a)
+	l.AllowWebhook(a)
+	l.AllowRecherche(a)
+	l.AllowMessage(h)
+	l.FrameGuard(a)()
+	l.AllowDepotOctets(a)(1)
+	const envoi = "identifiant-d-envoi"
+	for _, id := range []string{"fini", "abandon", envoi} {
+		if _, err := l.BeginUpload(a, id, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.FinishUpload("fini", a)
+	if _, err := l.Receive("abandon", 1); err != nil {
+		t.Fatal(err)
+	}
+	l.AbandonUpload("abandon")
+	if _, err := l.BeginPaidUpload(a, "paye", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	l.FinishUpload("paye", a)
+	reperes := []string{string(h[:]), hex.EncodeToString(h[:]), "2001:db8:1:2", "2001:db8:1::", hex.EncodeToString(a.AsSlice()[:6])}
 	v := reflect.ValueOf(l).Elem()
-	for _, n := range append(mapsCompte, "jetonsJour", "pointBoite", "pointBoite48") {
-		it := v.FieldByName(n).MapRange()
+	for i := range v.NumField() {
+		n, f := v.Type().Field(i).Name, v.Field(i)
+		if f.Kind() != reflect.Map || n == "messages" { // messages : identifiant de boîte, tiré au hasard
+			continue
+		}
+		if f.Len() == 0 {
+			t.Errorf("%s : vide, à remplir dans ce test", n)
+		}
+		it := f.MapRange()
 		for it.Next() {
 			k := it.Key().String()
+			if n == "uploads" { // clé : identifiant de l'envoi ; ses clés d'adresse sont dans la valeur
+				k = it.Value().FieldByName("k64").String()
+			}
 			if len(k) != 64 {
 				t.Errorf("%s : clé de %d caractères, attendu un HMAC-SHA-256 en hexadécimal", n, len(k))
 			}

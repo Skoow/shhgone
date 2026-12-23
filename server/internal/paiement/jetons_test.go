@@ -2,7 +2,6 @@ package paiement
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -232,9 +231,23 @@ func TestJetonsEmissionDepense(t *testing.T) {
 	if _, err := j.Depenser(tok2); err != nil {
 		t.Fatal("jeton de la veille refusé", err)
 	}
+	// Dépensés la veille et ce jour : toujours refusés, la purge du jour garde leurs empreintes.
+	if err := j.Purger(); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range [][]byte{tok, tok2} {
+		if _, err := j.Depenser(d); err != ErrJeton {
+			t.Fatal("jeton dépensé une deuxième fois après la purge", err)
+		}
+	}
 	tok3 := fins[2](sigs[2])
 	b.now = b.now.Add(24 * time.Hour)
-	j.Purger()
+	if _, err := j.Depenser(tok3); err != ErrJeton {
+		t.Fatal("jeton d'avant-hier accepté avant la purge", err)
+	}
+	if err := j.Purger(); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := j.Depenser(tok3); err != ErrJeton {
 		t.Fatal("jeton d'avant-hier accepté", err)
 	}
@@ -250,7 +263,7 @@ func TestJetonsRefus(t *testing.T) {
 	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
 	b.webhook(t, confirme(c, "pi_1", 1000))
 	spki := clePour(t, j, Plus, 0)
-	r, fin := client(t, spki, "shhgone.test")
+	r, _ := client(t, spki, "shhgone.test")
 	// Lot vide ou trop grand, demande d'une autre clé, d'un autre type : refus, rien de décompté.
 	// « Autre clé » : la demande ne porte que le dernier octet de token_key_id (RFC 9578 §6.1) ;
 	// une clé Pro tirée au hasard partage cet octet avec la clé Plus du jour une fois sur 256, et
@@ -290,20 +303,22 @@ func TestJetonsRefus(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, passN(1), lot[:1]); err != nil {
 		t.Fatal("1 536e jeton du jour", err)
 	}
-	// Jeton forgé, autre émetteur, signature altérée : refus.
-	sigs, _, err := func() ([][]byte, Offre, error) {
-		b.now = b.now.Add(24 * time.Hour)
-		r2, f2 := client(t, clePour(t, j, Plus, 0), "shhgone.test")
-		fin = f2
-		return j.Emettre(b.s, passN(1), [][]byte{r2})
-	}()
+	// Autre émetteur (signature juste), jeton forgé ou altéré : refus.
+	b.now = b.now.Add(24 * time.Hour)
+	spki = clePour(t, j, Plus, 0)
+	r2, f2 := client(t, spki, "shhgone.test")
+	ra, fa := client(t, spki, "autre.test")
+	sigs, _, err := j.Emettre(b.s, passN(1), [][]byte{r2, ra})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok := fin(sigs[0])
-	for i := range []int{0, 1, 2} {
+	if _, err := j.Depenser(fa(sigs[1])); err != ErrJeton {
+		t.Error("jeton d'un autre émetteur accepté", err)
+	}
+	tok := f2(sigs[0])
+	for _, i := range []int{5, 40, 300} {
 		bad := bytes.Clone(tok)
-		bad[[]int{5, 40, 300}[i]] ^= 1
+		bad[i] ^= 1
 		if _, err := j.Depenser(bad); err != ErrJeton {
 			t.Error("jeton altéré accepté")
 		}
@@ -317,5 +332,53 @@ func TestJetonsRefus(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, passN(1), [][]byte{r3}); err != ErrPasDeJetons {
 		t.Fatal("émission après révocation", err)
 	}
-	_ = context.Background()
+}
+
+// Demandes simultanées : un jeton n'est dépensé qu'une fois, et la limite du jour d'un pass tient.
+func TestJetonsSimultanes(t *testing.T) {
+	b, j := bancJetons(t)
+	c := b.commander(t, passN(1), Formule{Plus, JoursMois, Crypto})
+	b.webhook(t, confirme(c, "pi_1", 1000))
+	r, fin := client(t, clePour(t, j, Plus, 0), "shhgone.test")
+	sigs, _, err := j.Emettre(b.s, passN(1), [][]byte{r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := fin(sigs[0])
+	ensemble := func(n int, f func() error) (reussis int, autres []error) {
+		errs := make(chan error, n)
+		for range n {
+			go func() { errs <- f() }()
+		}
+		for range n {
+			if err := <-errs; err == nil {
+				reussis++
+			} else {
+				autres = append(autres, err)
+			}
+		}
+		return reussis, autres
+	}
+	n, errs := ensemble(16, func() error { _, err := j.Depenser(tok); return err })
+	if n != 1 {
+		t.Fatal(n, "dépenses du même jeton", errs)
+	}
+	for _, err := range errs {
+		if err != ErrJeton {
+			t.Fatal(err)
+		}
+	}
+	// Il reste 3 jetons aujourd'hui : une seule des demandes de 2 passe.
+	if n, err := prendreJour(b.s, passN(1), EmisParJour(Plus)-4); err != nil || n == 0 {
+		t.Fatal(n, err)
+	}
+	n, errs = ensemble(4, func() error { _, _, err := j.Emettre(b.s, passN(1), [][]byte{r, r}); return err })
+	if n != 1 {
+		t.Fatal(n, "lots émis à la limite du jour", errs)
+	}
+	for _, err := range errs {
+		if err != ErrLimiteJour {
+			t.Fatal(err)
+		}
+	}
 }

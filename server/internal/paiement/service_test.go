@@ -1,6 +1,7 @@
 package paiement
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -705,9 +706,12 @@ func TestSchemaPaiements(t *testing.T) {
 	if err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatal(fi.Mode(), err)
 	}
-	// Une heure n'entre pas : seulement des jours.
-	if _, err := db.Exec(`INSERT INTO passes VALUES(?,1,86401,0,0,0,0)`, make([]byte, 32)); err == nil {
-		t.Error("heure acceptée")
+	// Une heure n'entre pas : seulement des jours (témoin : des jours entiers entrent).
+	for i, jours := range [][4]int64{{86400, 86400, 86400, 86400}, {86401, 0, 0, 0}, {0, 86401, 0, 0}, {0, 0, 86401, 0}, {0, 0, 0, 86401}} {
+		_, err := db.Exec(`INSERT INTO passes VALUES(?,1,?,?,0,?,0,?,0,0)`, bytes.Repeat([]byte{byte(i)}, 32), jours[0], jours[1], jours[2], jours[3])
+		if (err == nil) != (i == 0) {
+			t.Error(jours, err)
+		}
 	}
 	// Version plus récente : refus.
 	db.Exec(`PRAGMA user_version=9`)
