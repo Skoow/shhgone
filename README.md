@@ -4,10 +4,10 @@
 
 Envoyez des fichiers, des photos, des vidéos, des notes ou un message vocal par un lien chiffré, protégé en plus par un mot de passe si vous l'activez. Tout est chiffré sur votre appareil avant de partir : le serveur ne garde qu'un bloc illisible, puis l'efface à l'échéance (ou plus tôt, si le partage est détruit). Le nombre d'ouvertures choisi limite qui peut entrer.
 
-- Site : [shhgone.com](https://shhgone.com) (en préparation) · démo : [skoow.github.io/shhgone](https://skoow.github.io/shhgone/) (rien n'y est envoyé à un serveur, les partages restent dans l'onglet)
+- Site : [shhgone.com](https://shhgone.com) · démo : [skoow.github.io/shhgone](https://skoow.github.io/shhgone/) (rien n'y est envoyé à un serveur, les partages restent dans l'onglet)
 - Licence : [GNU AGPL-3.0](LICENSE)
 
-> Projet en développement actif. La démo montre le parcours complet ; le service public, le compte facultatif et les offres payantes ne sont pas encore ouverts.
+> Projet en développement actif. Le site, le compte facultatif et les salons sont ouverts ; les offres payantes ne sont pas encore en vente.
 
 ---
 
@@ -28,16 +28,16 @@ Envoyez des fichiers, des photos, des vidéos, des notes ou un message vocal par
 ## Ce que fait Shhgone
 
 - **Sans compte** : on dépose, on choisit la durée et le nombre d'ouvertures, on partage le lien (et le mot de passe, si on l'a activé). Aucune adresse e-mail n'est demandée.
-- **Compte facultatif, pour créer un salon** (pas encore ouvert) : sans e-mail ni mot de passe, par passkey, avec une clé de récupération à noter. Le profil et les listes sont chiffrés sur l'appareil ; le serveur ne garde aucune donnée lisible : les clés publiques des passkeys, des enveloppes chiffrées, un code à sens unique de la clé de récupération et du pseudo, des dates au jour.
+- **Compte facultatif, pour créer un salon** : sans e-mail ni mot de passe, par passkey, avec une clé de récupération à noter. Le profil et les listes sont chiffrés sur l'appareil ; le serveur ne garde aucune donnée lisible : les clés publiques des passkeys, des enveloppes chiffrées, un code à sens unique de la clé de récupération et du pseudo, des dates au jour.
 - **Tous les contenus** : fichiers, photos, vidéos (pellicule ou appareil photo), notes, mémo vocal, jusqu'à 200 éléments par partage.
-- **Liens qui disparaissent** : durée de 1, 6, 12 ou 24 heures, de 1 à 5 ouvertures ; à l'échéance, plus rien n'est lisible ni stocké.
+- **Liens qui disparaissent** : durée de 1, 6, 12 ou 24 heures, de 1 à 10 ouvertures ; à l'échéance, plus rien n'est lisible ni stocké.
 - **Mot de passe facultatif, désactivé par défaut** : sans mot de passe, quiconque a le lien peut ouvrir le partage tant qu'il existe et qu'il reste une ouverture. Activé, il est toujours généré, ne part jamais dans le lien partagé, et s'envoie par un autre moyen (sauf le QR code « en face à face », qui contient les deux).
 - **Nettoyage au choix** : retirer les métadonnées (position GPS, auteur, appareil) des photos, vidéos, PDF et documents bureautiques, fichier par fichier. Le fichier nettoyé n'a plus la même empreinte que l'original ; sans nettoyage, le destinataire reçoit les mêmes octets.
 - **Empreinte SHA-256** de chaque fichier, affichée chez l'expéditeur et chez le destinataire, pour comparer avec ses propres outils (`shasum -a 256`, `certutil`).
 - **Droits du destinataire** : voir seulement, ou voir et enregistrer (« garder dans le coffre du téléphone » ne concerne que les futures applications).
 - **Gestion** : chaque partage envoyé est gardé d'office dans « Mes partages », avec son lien de gestion, pour suivre les ouvertures et détruire le partage à tout moment.
 - **« Mes partages » sur l'appareil** : la liste est chiffrée sur l'appareil (et, avec un compte, dans son coffre chiffré, que le serveur ne peut pas lire) ; elle ne garde jamais le lien du partage ni le mot de passe, et aucun historique des fichiers reçus n'existe.
-- **Salons** (avec le compte, pas encore ouverts) : discussions de groupe chiffrées de bout en bout (protocole MLS, suite hybride post-quantique X25519 + ML-KEM-768), à durée limitée, où l'on entre par un lien et un mot de passe. Les appels audio et vidéo d'un salon sont réservés à Plus et Pro pour les lancer ; ils passent par notre relais, qui ne peut pas les lire.
+- **Salons** (avec le compte) : discussions de groupe chiffrées de bout en bout (protocole MLS, suite hybride post-quantique X25519 + ML-KEM-768), à durée limitée, où l'on entre par un lien et un mot de passe. Appels audio et vidéo : 2 minutes par salon en gratuit, puis 30 minutes d'attente ; sans limite de durée avec Plus et Pro. Ils passent par notre relais, qui ne peut pas les lire.
 
 ## Comment ça marche
 
@@ -68,11 +68,11 @@ Le gratuit reste complet et privé, pour toujours. Les offres payantes n'ajouten
 
 | | Gratuit | Plus | Pro |
 |---|---|---|---|
-| Taille par partage | 2 Go | 10 Go | 30 Go |
+| Taille par partage | 2 Go | 10 Go | 20 Go |
 | Durée maximale | 24 h | 3 jours | 7 jours |
-| Ouvertures | jusqu'à 5 | jusqu'à 10 | jusqu'à 20 |
-| Partages inclus | — | 30 par mois | 100 par mois |
-| Prix (payé une fois) | 0 € | 7 € pour un mois ou 70 € pour un an | 20 € pour un mois ou 200 € pour un an |
+| Ouvertures | jusqu'à 10 | jusqu'à 10 | jusqu'à 10 |
+| Volume de partages | 4 Go par jour | 150 Go par mois | 300 Go par mois |
+| Prix (payé une fois) | 0 € | 10 € pour un mois ou 100 € pour un an | 25 € pour un mois ou 250 € pour un an |
 
 Le paiement se fait en une fois (aucun abonnement, aucun prélèvement), en cryptomonnaie seulement, par redirection vers la page de paiement d'OxaPay, sans aucun script tiers sur nos pages (décisions du 1er décembre 2026, D42-44 et D42-54) ; tant que la clé marchand d'OxaPay n'est pas posée sur le serveur, aucun paiement n'est possible et les offres payantes s'affichent avec « Bientôt ». L'exploitant du site est le vendeur. De vous, notre serveur ne garde que l'empreinte d'un pass tiré au hasard sur votre appareil (avec l'offre et les dates au jour), jamais d'identité, de pays ni de montant. Les partages payants seront autorisés par des jetons anonymes (Privacy Pass) qui ne permettent pas de relier un partage à son payeur.
 

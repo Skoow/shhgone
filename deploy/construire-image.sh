@@ -42,8 +42,8 @@ repo=$(cd "$here/.." && pwd)
 # shellcheck source=deploy/provenance.sh
 . "$here/provenance.sh"
 cd "$repo"
-# Des modifications non commitées entreraient dans l'image sans changer SHH_BUILD_ID.
-[ -z "$(git status --porcelain --untracked-files=no)" ] || die "fichiers suivis modifiés (git status) : construire depuis un arbre propre"
+# Des fichiers modifiés ou non suivis entreraient dans l'image sans changer SHH_BUILD_ID.
+[ -z "$(git status --porcelain)" ] || die "fichiers modifiés ou non suivis (git status) : construire depuis un arbre propre"
 SHH_BUILD_ID=$(git rev-parse --short=7 HEAD)
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 SHH_VERSION=${SHH_VERSION:-}

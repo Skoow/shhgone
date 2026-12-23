@@ -64,9 +64,9 @@ test-proxy:
 	cd web && npm run build
 	deploy/test-proxy.sh
 
-# Sorties (aucun relais SMTP ni de paiement, D42-52) (deploy/test-sortie.sh) : configuration résolue de compose.yaml (docker compose
+# Sorties des conteneurs (deploy/test-sortie.sh) : configuration résolue de compose.yaml (docker compose
 # config) ; puis, avec un démon Docker et SHH_IMAGE (image de cet arbre), le réseau réel. Code 3 :
-# partie réseau non faite (aucun démon).
+# partie réseau non faite (aucun démon). La CI fait la partie réseau (job repro-docker).
 test-sortie:
 	deploy/test-sortie.sh
 

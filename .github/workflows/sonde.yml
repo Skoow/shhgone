@@ -1,5 +1,6 @@
 # Sonde externe (spec §15.2 ; deploy/README.md §4) : toutes les 15 min, le site répond-il, et son
-# certificat a-t-il encore au moins 14 jours ? Caddy n'écrit aucun journal : un renouvellement
+# certificat a-t-il encore assez de validité (14 jours,
+# ou 36 h pour un certificat de 6 jours) ? Caddy n'écrit aucun journal : un renouvellement
 # raté ne se verrait pas autrement. Un échec fait envoyer par GitHub l'e-mail habituel d'échec
 # de workflow. Inactive tant que la variable du dépôt SHH_SONDE_HOTE (ex. shhgone.com) n'est pas
 # posée (Settings → Secrets and variables → Actions → Variables). Ne touche qu'à la page

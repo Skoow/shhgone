@@ -1,6 +1,9 @@
 # Réglages et état propres à chaque serveur (rien à publier ; .env ne porte que l'empreinte du
 # jeton du tableau de bord, jamais le jeton : README §4).
 /.env
+/.env.*
+/.preprod/
+/caddy/caddy
 /.release
 /.release.prev
 /.release.version

@@ -157,7 +157,7 @@ essai() {
 refuse() { # <nom> <motif attendu dans la sortie d'erreur>
 	[ "$(cat "$work/$1.code")" != 0 ] || ko "$1 : accepté"
 	grep -q -- "$2" "$work/$1.err" || ko "$1 : message attendu « $2 », obtenu : $(cat "$work/$1.err")"
-	[ ! -e "$work/cache-$1/$V/release.json" ] || [ "${3:-}" = garde ] || ko "$1 : manifeste refusé mis en cache"
+	[ ! -e "$work/cache-$1/$V/release.json" ] || ko "$1 : manifeste refusé mis en cache"
 }
 
 # 5. Tout est conforme : accepté, appels exacts, manifeste mis en cache.
@@ -495,9 +495,12 @@ done
 printf '# modifié\n' >>"$cr/deploy/Dockerfile"
 : >"$FAUX_JOURNAL"
 FAUX_OCI=$work/oci.tar PATH=$work/bin:$PATH "$cr/deploy/construire-image.sh" "$work/sortie2" >"$work/cr2.out" 2>&1 && ko "construire-image : arbre modifié accepté"
-grep -q "fichiers suivis modifiés" "$work/cr2.out" || ko "construire-image : arbre modifié, message $(cat "$work/cr2.out")"
+grep -q "fichiers modifiés ou non suivis" "$work/cr2.out" || ko "construire-image : arbre modifié, message $(cat "$work/cr2.out")"
 grep -q build "$FAUX_JOURNAL" && ko "construire-image : build lancé sur un arbre modifié"
 git -C "$cr" checkout -q -- deploy/Dockerfile
+: >"$cr/deploy/oublie.go"
+FAUX_OCI=$work/oci.tar PATH=$work/bin:$PATH "$cr/deploy/construire-image.sh" "$work/sortie3" >"$work/cr3.out" 2>&1 && ko "construire-image : fichier non suivi accepté"
+rm "$cr/deploy/oublie.go"
 printf '{"schemaVersion":2,"manifests":[%s,%s]}' "$entree" "$entree" >"$work/deux.json"
 oci oci "$(cat "$work/deux.json")"
 FAUX_OCI=$work/oci.tar PATH=$work/bin:$PATH "$cr/deploy/construire-image.sh" "$work/sortie3" >/dev/null 2>&1 && ko "construire-image : archive à deux manifestes acceptée"
