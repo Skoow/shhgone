@@ -291,9 +291,8 @@ func (m *Manager) retirer(s *salon, mb Membre, seq uint64) error {
 // conversation, hors de tout verrou de salon, sous la borne des écritures, puis rendus
 // (réutilisables ; fin du fichier raccourcie, Conversation.reduire). Appelée après un
 // retrait et par la passe disque de l'entretien (échéances). Conversation détruite entre-temps
-// (renouvellement, fin) : rien à écraser, sans erreur. Toute autre erreur : ErrES ; les trames
-// ne sont de toute façon plus servies (marquerLocked), et leurs emplacements, chiffrés sous la
-// clé du salon (en mémoire seulement), disparaissent avec la conversation.
+// (renouvellement, fin) : rien à écraser, sans erreur. Écriture ratée : ErrES, et les emplacements
+// restent à écraser à la passe suivante (leurs trames ne sont déjà plus servies, marquerLocked).
 func (m *Manager) ecraser(s *salon) error {
 	conv, l := s.prendreAEcraser()
 	if len(l) == 0 {
@@ -302,12 +301,21 @@ func (m *Manager) ecraser(s *salon) error {
 		}
 		return nil
 	}
+	var rates []uint32
 	var err error
 	_ = m.ecr.Do(func() error {
-		err = conv.EffacerPlusieurs(l)
+		rates, err = conv.EffacerPlusieurs(l)
 		conv.reduire() // fin du fichier rendue (emplacements libres), StorageMax compris
 		return nil
 	})
+	if len(rates) != 0 {
+		s.mu.Lock()
+		if s.conv == conv {
+			s.aEcraser = append(rates, s.aEcraser...)
+			s.p.aEcraserBase -= uint64(len(rates))
+		}
+		s.mu.Unlock()
+	}
 	if errors.Is(err, ErrDetruite) {
 		return nil
 	}
@@ -357,34 +365,15 @@ func EstGrave(categorie uint8) bool { return categorie == 1 || categorie == 2 }
 // catégorie (indice = code − 1).
 func CategorieGrave(c [NbCategories]int) bool { return c[0] > 0 || c[1] > 0 }
 
-// Signalement : résultat d'un signalement réussi. Premier : premier signalement de ce salon
-// (salon.signale : compté une fois dans l'entier horaire de /healthz) ; Compte : compte créateur
-// du salon, rendu seulement avec Premier (nil sinon, ou pour un salon sans compte). Depuis le
-// retrait de l'ancienneté (6 décembre, campagne d'essais, ADMIN-3), l'API ne s'en sert plus.
-type Signalement struct {
-	Premier bool
-	Compte  *[16]byte
-}
-
 // QuitterSignaler : « Quitter et signaler » (POST /api/rooms/report, spec §39.5) : départ
 // comme Quitter, puis un signalement de la catégorie (1 à NbCategories, sinon ErrBadRequest
-// sans départ) compté sur le salon vivant (Signalements). Premier : voir Signalement ; le compte
-// est lu dans la ligne après le départ (hors du verrou du salon).
-func (m *Manager) QuitterSignaler(mb Membre, categorie uint8) (Signalement, error) {
+// sans départ) compté sur le salon vivant (Signalements). premier : premier signalement de ce
+// salon (salon.signale : compté une fois dans l'entier horaire de /healthz).
+func (m *Manager) QuitterSignaler(mb Membre, categorie uint8) (premier bool, err error) {
 	if categorie < 1 || categorie > NbCategories {
-		return Signalement{}, ErrBadRequest
+		return false, ErrBadRequest
 	}
-	premier, err := m.quitter(mb, true, categorie)
-	if err != nil || !premier {
-		return Signalement{}, err
-	}
-	// Ligne illisible ou déjà partie : départ fait, Compte nil (erreur rare ; le signalement est
-	// compté).
-	var c []byte
-	if m.cfg.DB.QueryRow(`SELECT compte FROM salons WHERE id=?`, mb.salon.id).Scan(&c) != nil {
-		c = nil
-	}
-	return Signalement{Premier: true, Compte: compteDe(c)}, nil
+	return m.quitter(mb, true, categorie)
 }
 
 func (m *Manager) quitter(mb Membre, signaler bool, categorie uint8) (premier bool, err error) {
@@ -426,9 +415,10 @@ type SalonSignale struct {
 }
 
 // Recu : le signalement est remonté au propriétaire (e-mail, /healthz) quand au moins la moitié
-// des participants l'ont signalé (décision du propriétaire du 14 décembre) : signaleurs (un
-// signalement par membre, qui quitte alors son siège) contre signaleurs + sièges encore
-// occupés ; 1 sur 2, 2 sur 3, 2 sur 4, 3 sur 5. Catégorie grave (1 ou 2) : dès le premier
+// des participants l'ont signalé (décision du propriétaire du 14 décembre) : signalements (chacun
+// libère un siège) contre signalements + sièges encore occupés ; 1 sur 2, 2 sur 3, 2 sur 4,
+// 3 sur 5. Une personne revenue avec le lien et le mot de passe peut signaler encore : des
+// signalements, pas des personnes. Catégorie grave (1 ou 2) : dès le premier
 // (décision du 6 décembre, gardée).
 func (sg SalonSignale) Recu() bool {
 	if CategorieGrave(sg.Categories) {

@@ -1,6 +1,7 @@
 package salon
 
 import (
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -165,7 +166,11 @@ func (e *essais) echec(id, qui string, now time.Time) (int, time.Duration) {
 		return EssaisParConnexion - 1, 0
 	}
 	if _, suivi := x.parQui[qui]; !suivi && len(x.parQui) >= connexionsSuiviesMax {
-		return EssaisParConnexion - 1, 0 // au-delà de la borne : seul le délai du salon s'applique
+		maps.DeleteFunc(x.parQui, func(_ string, q essaisQui) bool { return now.Sub(q.premier) >= FenetreEssais })
+		maps.DeleteFunc(x.bloques, func(_ string, fin time.Time) bool { return !now.Before(fin) })
+		if len(x.parQui) >= connexionsSuiviesMax {
+			return EssaisParConnexion - 1, 0 // non suivie : reste la preuve anti-robot du salon
+		}
 	}
 	q := x.parQui[qui]
 	if q.n == 0 {

@@ -74,11 +74,11 @@ const (
 	// ramasse-miettes : 64 o ; 48 avant).
 	salonFrameMem = 64
 	// defaultSalonFramesTotal : plafond global sans GOMEMLIMIT (aucune base de calcul) ; ≈
-	// 48 Mio d'index au plus, tous salons confondus.
+	// 61 Mio au plus, tous salons confondus.
 	defaultSalonFramesTotal = 1000000
 	// capMax : plafond de toute valeur réglable (borne de bon sens, pas de capacité).
 	capMax = 1 << 20
-	// framesTotalMax : borne de bon sens du plafond global (≈ 134 M de trames, 3,2 Gio d'index) ;
+	// framesTotalMax : borne de bon sens du plafond global (≈ 134 M de trames, 4 Gio d'index) ;
 	// le plafond global monte avec GOMEMLIMIT, donc sa borne dépasse capMax.
 	framesTotalMax = 1 << 27
 )

@@ -190,8 +190,8 @@ func TestDetruireMembreJamais(t *testing.T) {
 	if err := b.m.Detruire(nil, eb.Jeton[:]); !errors.Is(err, ErrForbidden) {
 		t.Fatal("membre, ancienne option :", err)
 	}
-	if sig, err := b.m.DetruireSignaler(nil, eb.Jeton[:]); !errors.Is(err, ErrForbidden) || sig.Premier {
-		t.Fatal("membre, ancienne option, avec signalement :", err, sig.Premier)
+	if premier, err := b.m.DetruireSignaler(nil, eb.Jeton[:]); !errors.Is(err, ErrForbidden) || premier {
+		t.Fatal("membre, ancienne option, avec signalement :", err, premier)
 	}
 	if err := b.m.Detruire(nil, e0.Jeton[:]); !errors.Is(err, ErrForbidden) {
 		t.Fatal("jeton du siège 0 :", err)
@@ -624,26 +624,26 @@ func TestDetruireSignalerUneFois(t *testing.T) {
 	c := b.creer(t, 4)
 	b.entrer(t, c, true)
 	_, a := b.entrerMembre(t, c, false)
-	if sig, err := b.m.QuitterSignaler(a, CategorieAutre); err != nil || !sig.Premier {
-		t.Fatal("quitter et signaler :", sig, err)
+	if premier, err := b.m.QuitterSignaler(a, CategorieAutre); err != nil || !premier {
+		t.Fatal("quitter et signaler :", premier, err)
 	}
-	if sig, err := b.m.DetruireSignaler(c.gestion, nil); err != nil || sig.Premier {
-		t.Fatal("détruire et signaler après un signalement :", sig, err)
+	if premier, err := b.m.DetruireSignaler(c.gestion, nil); err != nil || premier {
+		t.Fatal("détruire et signaler après un signalement :", premier, err)
 	}
 
 	c2 := b.creer(t, 4)
 	b.entrer(t, c2, true)
-	var second Signalement
+	var second bool
 	var errSecond error
 	crochetAchever = func(*salon) {
 		crochetAchever = nil
 		second, errSecond = b.m.DetruireSignaler(c2.gestion, nil) // ligne encore vivante
 	}
 	defer func() { crochetAchever = nil }()
-	if sig, err := b.m.DetruireSignaler(c2.gestion, nil); err != nil || !sig.Premier {
-		t.Fatal("premier signalement :", sig, err)
+	if premier, err := b.m.DetruireSignaler(c2.gestion, nil); err != nil || !premier {
+		t.Fatal("premier signalement :", premier, err)
 	}
-	if errSecond != nil || second.Premier {
+	if errSecond != nil || second {
 		t.Fatal("détruire simultané compté :", second, errSecond)
 	}
 }

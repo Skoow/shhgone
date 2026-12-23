@@ -1,11 +1,14 @@
 package salon
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -374,7 +377,7 @@ func (m *Manager) ecrire(l []*ecriture, now int64) error {
 			switch err := tx.QueryRow(`SELECT 1 FROM salons WHERE id=? AND expires_at>? AND failed_attempts<?`,
 				e.id, now, maxEssais).Scan(&un); {
 			case err == nil:
-			case errors.Is(err, errNoRows):
+			case errors.Is(err, sql.ErrNoRows):
 				vivant = false
 			default:
 				return base(err)
@@ -596,7 +599,7 @@ func (s *salon) encoderRevoquesLocked(b []byte) []byte {
 	for h := range s.revoques {
 		l = append(l, h)
 	}
-	slices.SortFunc(l, func(a, c [32]byte) int { return cmpStr(string(a[:]), string(c[:])) }) // tête stable
+	slices.SortFunc(l, func(a, c [32]byte) int { return bytes.Compare(a[:], c[:]) }) // tête stable
 	for _, h := range l {
 		b = append(b, h[:]...)
 	}
@@ -621,7 +624,7 @@ func (s *salon) encoderPiecesLocked(b []byte) []byte {
 			pretes = append(pretes, p)
 		}
 	}
-	slices.SortFunc(pretes, func(a, c *piece) int { return cmpStr(a.id, c.id) })
+	slices.SortFunc(pretes, func(a, c *piece) int { return strings.Compare(a.id, c.id) })
 	b = binary.BigEndian.AppendUint32(b, uint32(len(pretes)))
 	for _, p := range pretes {
 		b = append(b, uint8(len(p.id)))
@@ -642,7 +645,7 @@ func (s *salon) encoderPiecesLocked(b []byte) []byte {
 		for jv := range p.lus {
 			lus = append(lus, jv)
 		}
-		slices.SortFunc(lus, func(a, c [32]byte) int { return cmpStr(string(a[:]), string(c[:])) })
+		slices.SortFunc(lus, func(a, c [32]byte) int { return bytes.Compare(a[:], c[:]) })
 		for _, jv := range lus {
 			b = append(b, jv[:]...)
 			b = binary.BigEndian.AppendUint64(b, uint64(p.lus[jv]))

@@ -412,13 +412,13 @@ func TestSignalementsParCategorie(t *testing.T) {
 	if len(b.m.Signalements()) != 0 {
 		t.Fatal("refus comptés")
 	}
-	sig, err := b.m.QuitterSignaler(ms[0], 6)
-	if err != nil || !sig.Premier || sig.Compte == nil || *sig.Compte != *h {
-		t.Fatal("premier :", sig, err)
+	premier, err := b.m.QuitterSignaler(ms[0], 6)
+	if err != nil || !premier {
+		t.Fatal("premier :", premier, err)
 	}
 	for _, mb := range ms[1:] {
-		if sig, err := b.m.QuitterSignaler(mb, CategorieAutre); err != nil || sig.Premier || sig.Compte != nil {
-			t.Fatal("suivant :", sig, err)
+		if premier, err := b.m.QuitterSignaler(mb, CategorieAutre); err != nil || premier {
+			t.Fatal("suivant :", premier, err)
 		}
 	}
 	ss := b.m.Signalements()
@@ -429,13 +429,6 @@ func TestSignalementsParCategorie(t *testing.T) {
 	want[5], want[9] = 1, 2
 	if ss[0].Categories != want {
 		t.Fatalf("catégories : %v", ss[0].Categories)
-	}
-	// Salon sans compte : premier sans compte.
-	sans := b.creer(t, 4)
-	b.entrer(t, sans, true)
-	_, mb := b.entrerMembre(t, sans, false)
-	if sig, err := b.m.QuitterSignaler(mb, 1); err != nil || !sig.Premier || sig.Compte != nil {
-		t.Fatal("salon sans compte :", sig, err)
 	}
 }
 
@@ -483,19 +476,6 @@ func TestSignalementsDuSalonOubliesALaFin(t *testing.T) {
 	b.m.Tick()
 	if ss := b.m.Signalements(); len(ss) != 0 {
 		t.Fatal("après échéance :", ss)
-	}
-}
-
-// « Détruire et signaler » d'un salon : le compte du salon est rendu au premier signalement.
-func TestDetruireSignalerRendLeCompte(t *testing.T) {
-	p := paliersConfirme
-	b := bancCompte(t, &p, nil)
-	h := compteTest(1)
-	c, _ := b.creerPour(h, 4, 24)
-	b.entrer(t, c, true)
-	sig, err := b.m.DetruireSignaler(c.gestion, nil)
-	if err != nil || !sig.Premier || sig.Compte == nil || *sig.Compte != *h {
-		t.Fatal(sig, err)
 	}
 }
 

@@ -171,9 +171,6 @@ var errReprise = errors.New("salon: état rangé illisible")
 
 // --- Effacement des lignes ------------------------------------------------------------------
 
-// errNoRows : sql.ErrNoRows (persistance.go).
-var errNoRows = sql.ErrNoRows
-
 // effacerReprises : toutes les lignes de reprise (tête et blocs) réécrites de zéros puis
 // supprimées, en une transaction (secure_delete : les pages libérées sont aussi mises à zéro) ;
 // le vidage du WAL suit (appelant). Table absente (base d'un binaire plus ancien, commandes hors
@@ -608,16 +605,6 @@ func (m *Manager) reprendrePieces(s *salon, l []*piece) {
 // jusqu'à ; sièges ; révoqués ; journal ; index (attendus sur 64 bits) ; échéances ;
 // emplacements à écraser ; pièces prêtes. Version 2 : persistance.go.
 
-func cmpStr(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
 func bit(v bool) uint8 {
 	if v {
 		return 1
@@ -898,13 +885,16 @@ func (s *salon) decoderAEcraser(l *lecteurEtat, n uint32) {
 	}
 }
 
+// pieceMin : octets d'une pièce rangée, au moins (identifiant de 22 caractères, sans état ni lecteur).
+const pieceMin = 1 + 22 + 4 + 1 + 1 + 32 + 6*8 + 4
+
 // decoderPieces : pièces de la tête ; avecEtat (versions 3 et 4) : un octet d'état par pièce (prête ou
 // en envoi ; segments reçus relus en base par reprendrePieces).
 func (s *salon) decoderPieces(l *lecteurEtat, avecEtat bool) []*piece {
 	var pieces []*piece
 	vues := map[string]bool{}
 	liens := map[uint64]bool{}
-	for range l.nombre(math.MaxUint16, 1) {
+	for range l.nombre(math.MaxUint32, pieceMin) {
 		p := &piece{etat: prete, lus: map[[32]byte]int64{}}
 		p.id = string(l.octets(int(l.u8())))
 		if avecEtat {

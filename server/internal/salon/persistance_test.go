@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -139,6 +141,11 @@ func TestPlantageRenouvellement(t *testing.T) {
 		t.Fatal("ligne pendant la suspension :", n)
 	}
 	b.m.leverSuspension(g.salon)
+	b.passe(t)
+	if _, err := b.db.Exec(`CREATE TRIGGER ordre BEFORE UPDATE OF expires_at ON salons WHEN EXISTS(SELECT 1 FROM salons_reprise)
+		BEGIN SELECT RAISE(ABORT, 'échéance changée avant la ligne de reprise'); END`); err != nil {
+		t.Fatal(err)
+	}
 	b.regler(t, c, ReglagesReq{Heures: 6})
 	if cleDe(g.salon) == ancienne {
 		t.Fatal("conversation non renouvelée")
@@ -386,5 +393,53 @@ func TestDerniereConnexionJamaisRangee(t *testing.T) {
 	})
 	if bytes.Contains(tete(b2), motif) {
 		t.Fatal("ancienne ligne non récrite")
+	}
+}
+
+// Écrasement raté (disque) : l'emplacement reste à écraser et l'est à la passe suivante ; ceux qui
+// ont réussi ne sont pas repris.
+func TestEcrasementRepris(t *testing.T) {
+	b := nouveauBancReprise(t)
+	c := b.creer(t, 4)
+	_, g := b.entrerMembre(t, c, true)
+	s := g.salon
+	var seqs []uint64
+	for i := range 3 {
+		seqs = append(seqs, b.recevoir(t, g, trameD(0, i)))
+	}
+	for _, seq := range seqs[:2] {
+		if err := b.m.retirer(s, g, seq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.passe(t)
+	f := avecPanne(t, s.conv)
+	f.panneSeule, f.panneDecalage = true, decalage(0)
+	if err := b.m.ecraser(s); !errors.Is(err, ErrES) {
+		t.Fatal("écriture ratée :", err)
+	}
+	if !slices.Equal(s.aEcraser, []uint32{0}) {
+		t.Fatal("à écraser après l'échec :", s.aEcraser)
+	}
+	f.panneSeule = false
+	if err := b.m.ecraser(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.conv.Lire(0); !errors.Is(err, ErrEfface) || len(s.aEcraser) != 0 {
+		t.Fatal("emplacement non écrasé à la reprise :", err, s.aEcraser)
+	}
+}
+
+// Plus de 65 535 pièces dans un salon : repris quand même.
+func TestRepriseBeaucoupDePieces(t *testing.T) {
+	s := &salon{lesPieces: map[string]*piece{}}
+	const n = math.MaxUint16 + 1
+	for i := range n {
+		id := fmt.Sprintf("%021dA", i)
+		s.lesPieces[id] = &piece{id: id, bucket: 1, vocal: true, etat: prete}
+	}
+	l := &lecteurEtat{b: s.encoderPiecesLocked(nil)}
+	if ps := s.decoderPieces(l, true); l.err || len(ps) != n || len(l.b) != 0 {
+		t.Fatal("pièces relues :", len(ps), l.err)
 	}
 }

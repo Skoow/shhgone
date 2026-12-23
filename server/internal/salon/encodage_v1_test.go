@@ -3,6 +3,7 @@ package salon
 import (
 	"encoding/binary"
 	"slices"
+	"strings"
 )
 
 // encoderV1Locked : format de la version 1 (arrêt propre du binaire du 25 novembre), pour les
@@ -69,7 +70,7 @@ func (s *salon) encoderV1Locked() []byte {
 			pretes = append(pretes, p)
 		}
 	}
-	slices.SortFunc(pretes, func(a, c *piece) int { return cmpStr(a.id, c.id) })
+	slices.SortFunc(pretes, func(a, c *piece) int { return strings.Compare(a.id, c.id) })
 	b = binary.BigEndian.AppendUint32(b, uint32(len(pretes)))
 	for _, p := range pretes {
 		b = append(b, uint8(len(p.id)))

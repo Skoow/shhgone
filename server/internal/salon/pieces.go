@@ -286,12 +286,34 @@ func (m *Manager) CreerPieceID(mb Membre, id string, bucket int, vocal bool) (er
 	return nil
 }
 
-// debuterPiece : membre vérifié, rang et auteur de p posés.
+// placeVocalLocked : nil si le siège de p peut commencer un vocal de plus (VocauxEnCours).
+// Appelé sous s.mu.
+func (s *salon) placeVocalLocked(p *piece) error {
+	if !p.vocal {
+		return nil
+	}
+	n := 0
+	for _, q := range s.lesPieces {
+		if q.vocal && q.siege == p.siege && q.etat != prete && !q.efface {
+			n++
+		}
+	}
+	if n >= VocauxEnCours {
+		return &Attente{Retry: vocalAttente}
+	}
+	return nil
+}
+
+// debuterPiece : membre vérifié, place d'un vocal (avant toute réservation), rang et auteur de p
+// posés.
 func (m *Manager) debuterPiece(s *salon, mb Membre, p *piece) error {
 	now := m.cfg.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.membrePieceLocked(mb, now); err != nil {
+		return err
+	}
+	if err := s.placeVocalLocked(p); err != nil {
 		return err
 	}
 	x := s.sieges[mb.siege]
@@ -412,18 +434,10 @@ func (m *Manager) inscrirePiece(s *salon, mb Membre, p *piece) error {
 	if p.gen != s.gen.Load() {
 		return ErrNotFound // commencée avant un renouvellement : rien d'avant ne survit
 	}
-	if p.vocal {
-		// Compté ici, sous le verrou où la pièce est rangée : deux créations simultanées ne
-		// passent jamais toutes les deux au-delà de la limite.
-		n := 0
-		for _, q := range s.lesPieces {
-			if q.vocal && q.siege == p.siege && q.etat != prete && !q.efface {
-				n++
-			}
-		}
-		if n >= VocauxEnCours {
-			return &Attente{Retry: vocalAttente}
-		}
+	// Recompté sous le verrou où la pièce est rangée : deux créations simultanées ne passent jamais
+	// toutes les deux au-delà de la limite.
+	if err := s.placeVocalLocked(p); err != nil {
+		return err
 	}
 	if s.lesPieces == nil {
 		s.lesPieces, s.libres = map[string]*piece{}, map[string]*piece{}
@@ -895,8 +909,8 @@ func (s *salon) pieceDeTrameLocked(seq uint64) {
 }
 
 // echuesPiecesLocked : pièces non liées échues (PieceSansSegment, PieceSansLien) marquées
-// effacées ; rend vrai s'il reste des pièces à purger. Appelé sous s.mu.
-func (s *salon) echuesPiecesLocked(now time.Time) bool {
+// effacées. Appelé sous s.mu.
+func (s *salon) echuesPiecesLocked(now time.Time) {
 	for _, p := range s.libres {
 		switch {
 		case p.etat == envoi && p.ecritures == 0 && now.Sub(p.activite) >= PieceSansSegment,
@@ -904,7 +918,6 @@ func (s *salon) echuesPiecesLocked(now time.Time) bool {
 			s.supprimerPieceLocked(p)
 		}
 	}
-	return len(s.aPurger) > 0
 }
 
 // purger efface hors du verrou du salon les pièces marquées (supprimerPieceLocked) : fichier,

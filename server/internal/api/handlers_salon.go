@@ -587,10 +587,10 @@ func (a salonAPI) detruire(w http.ResponseWriter, r *http.Request) {
 	default:
 		err = salon.ErrForbidden
 	}
-	var sig salon.Signalement
+	var premier bool
 	if err == nil {
 		if report {
-			sig, err = a.m.DetruireSignaler(sg, jeton)
+			premier, err = a.m.DetruireSignaler(sg, jeton)
 		} else {
 			err = a.m.Detruire(sg, jeton)
 		}
@@ -604,15 +604,15 @@ func (a salonAPI) detruire(w http.ResponseWriter, r *http.Request) {
 		// catégorie que pour « Quitter et signaler »).
 		a.usage.SignalementSalon(salon.CategorieAutre)
 	}
-	a.signale(sig, a.lim.Connexion(ipOf(r)))
+	a.signale(premier, a.lim.Connexion(ipOf(r)))
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
 // signale : premier signalement d'un salon : compté dans l'entier horaire (/healthz). Plus
 // d'ancienneté du créateur remise à zéro (décision du propriétaire du 6 décembre, campagne
 // d'essais, réponse finale sur ADMIN-3 : l'ancienneté est retirée).
-func (a salonAPI) signale(sig salon.Signalement, qui string) {
-	if !sig.Premier {
+func (a salonAPI) signale(premier bool, qui string) {
+	if !premier {
 		return
 	}
 	a.reports.add(a.svc.Now(), qui)
@@ -661,16 +661,16 @@ func (a salonAPI) signaler(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		mb, err = a.m.Membre(jeton)
 	}
-	var sig salon.Signalement
+	var premier bool
 	if err == nil {
-		sig, err = a.m.QuitterSignaler(mb, cat)
+		premier, err = a.m.QuitterSignaler(mb, cat)
 	}
 	if err != nil {
 		failSalon(w, err)
 		return
 	}
 	a.usage.SignalementSalon(cat)
-	a.signale(sig, a.lim.Connexion(ipOf(r)))
+	a.signale(premier, a.lim.Connexion(ipOf(r)))
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 

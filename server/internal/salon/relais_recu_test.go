@@ -2,7 +2,7 @@ package salon
 
 import "testing"
 
-// Recu : au moins la moitié des participants (signaleurs + sièges encore occupés), ou une
+// Recu : au moins la moitié des participants (signalements + sièges encore occupés), ou une
 // catégorie grave dès le premier signalement (décisions du propriétaire du 14 et du 6 décembre).
 func TestSalonSignaleRecu(t *testing.T) {
 	cas := []struct {

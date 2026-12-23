@@ -54,7 +54,7 @@ var crochetAchever func(*salon)
 // ou ni S_gestion ni jeton : ErrForbidden. Le salon est fini en raison 2 ; une erreur de la
 // partie disque est reprise par Tick (pas rendue : le salon est déjà détruit pour tous).
 func (m *Manager) Detruire(sGestion, jeton []byte) error {
-	_, _, err := m.detruireDemande(sGestion, jeton, false)
+	_, err := m.detruireDemande(sGestion, jeton, false)
 	return err
 }
 
@@ -62,40 +62,34 @@ func (m *Manager) Detruire(sGestion, jeton []byte) error {
 // Detruire ; Premier vaut vrai seulement si cet appel a détruit le salon et que c'est le
 // premier signalement du salon (salon.signale, partagé avec QuitterSignaler, posé sous le
 // verrou du salon) : un salon ne compte qu'un signalement, et un second « détruire »
-// simultané, qui trouve une tombe, ne compte pas. Compte : compte créateur, lu avec la ligne
-// avant la destruction, rendu avec Premier seulement.
-func (m *Manager) DetruireSignaler(sGestion, jeton []byte) (Signalement, error) {
-	premier, compte, err := m.detruireDemande(sGestion, jeton, true)
-	if !premier {
-		compte = nil
-	}
-	return Signalement{Premier: premier, Compte: compte}, err
+// simultané, qui trouve une tombe, ne compte pas.
+func (m *Manager) DetruireSignaler(sGestion, jeton []byte) (premier bool, err error) {
+	return m.detruireDemande(sGestion, jeton, true)
 }
 
-func (m *Manager) detruireDemande(sGestion, jeton []byte, signaler bool) (bool, *[16]byte, error) {
+func (m *Manager) detruireDemande(sGestion, jeton []byte, signaler bool) (premier bool, err error) {
 	now := m.cfg.Now().Unix()
-	var c []byte
 	switch {
 	case sGestion != nil:
 		v := share.Verifier(sGestion)
 		if v == nil {
-			return false, nil, ErrNotFound
+			return false, ErrNotFound
 		}
 		var id string
-		if err := m.cfg.DB.QueryRow(`SELECT id, compte FROM salons WHERE manage_v=? AND expires_at>? AND failed_attempts<?`,
-			v, now, maxEssais).Scan(&id, &c); err != nil {
-			return false, nil, notFound(err)
+		if err := m.cfg.DB.QueryRow(`SELECT id FROM salons WHERE manage_v=? AND expires_at>? AND failed_attempts<?`,
+			v, now, maxEssais).Scan(&id); err != nil {
+			return false, notFound(err)
 		}
 		premier, _ := m.detruireAvec(id, signaler) // partie disque ratée : reprise par Tick
-		return premier, compteDe(c), nil
+		return premier, nil
 	case jeton != nil:
 		// Membre : jamais (D42-62). Le jeton est quand même vérifié pour garder les mêmes codes
 		// qu'avant (inconnu : 404, révoqué : 403 excluded, valable : 403 forbidden).
 		if _, err := m.Membre(jeton); err != nil {
-			return false, nil, err
+			return false, err
 		}
 	}
-	return false, nil, ErrForbidden
+	return false, ErrForbidden
 }
 
 // DetruireDuCompte : POST /api/account/rooms/destroy (par la ref du compte) : le salon id,
@@ -373,10 +367,11 @@ func (m *Manager) lignes(now time.Time) {
 	// Lecture d'abord (cas rare) : aucune écriture en base à chaque seconde.
 	var un int
 	if m.cfg.DB.QueryRow(`SELECT 1 FROM salons WHERE failed_attempts>=? LIMIT 1`, maxEssais).Scan(&un) == nil {
-		if _, err := m.cfg.DB.Exec(`DELETE FROM salons WHERE failed_attempts>=? AND NOT EXISTS
-			(SELECT 1 FROM salon_pieces WHERE salon_pieces.salon_id=salons.id)`, maxEssais); err != nil {
+		r, err := m.cfg.DB.Exec(`DELETE FROM salons WHERE failed_attempts>=? AND NOT EXISTS
+			(SELECT 1 FROM salon_pieces WHERE salon_pieces.salon_id=salons.id)`, maxEssais)
+		if err != nil {
 			m.nettoyagesRates.Add(1) // lignes restées (« détruit » partout), reprises au tick suivant
-		} else {
+		} else if n, _ := r.RowsAffected(); n > 0 {
 			m.vidage.Demander()
 		}
 	}

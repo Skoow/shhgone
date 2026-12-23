@@ -52,6 +52,25 @@ func TestEssaisParConnexionEtSalon(t *testing.T) {
 	}
 }
 
+// Table des connexions pleine : les entrées de plus de FenetreEssais laissent la place aux
+// nouvelles, un salon attaqué sans cesse suit toujours les connexions fautives.
+func TestEssaisPlaceRendue(t *testing.T) {
+	var e essais
+	t0 := time.Unix(1_800_000_000, 0)
+	for i := range connexionsSuiviesMax {
+		e.echec("s", string(rune(0x4e00+i)), t0)
+	}
+	t1 := t0.Add(FenetreEssais)
+	for i := 1; i <= EssaisParConnexion; i++ {
+		if left, _ := e.echec("s", "a", t1); left != EssaisParConnexion-i {
+			t.Fatal("connexion non suivie :", i, left)
+		}
+	}
+	if e.attente("s", "a", t1) == 0 {
+		t.Fatal("connexion fautive non bloquée")
+	}
+}
+
 func TestEssaisMemoireBornee(t *testing.T) {
 	var e essais
 	t0 := time.Unix(1_800_000_000, 0)

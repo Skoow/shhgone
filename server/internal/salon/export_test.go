@@ -1,6 +1,10 @@
 package salon
 
-import "github.com/skoow/shhdrop/server/internal/share"
+import (
+	"errors"
+
+	"github.com/skoow/shhdrop/server/internal/share"
+)
 
 // Aides des tests seulement : retirées du code de production, où rien ne les appelait.
 
@@ -33,3 +37,8 @@ func (c *Conversation) Taille() int64 { return c.taille.Load() }
 
 // tickSur : Tick, panique récupérée et comptée (paniquesTick), sans rien écrire.
 func (m *Manager) tickSur() { m.passeSure(m.Tick) }
+
+// BrouillerDates : les deux passes de l'entretien qui brouillent les dates (conversations, pièces).
+func (m *Manager) BrouillerDates() error {
+	return errors.Join(m.brouillerConversations(), es(m.cfg.Pieces.ScrubTimes()))
+}

@@ -48,7 +48,7 @@ func TestConversationBorneLesLectures(t *testing.T) {
 	c := nouvelleConv(t, dir, idConv)
 	c.lec = blob.NewGate(3)
 	ajouter(t, c, 50)
-	if err := c.EffacerPlusieurs([]uint32{1}); err != nil {
+	if _, err := c.EffacerPlusieurs([]uint32{1}); err != nil {
 		t.Fatal("EffacerPlusieurs :", err)
 	}
 	if p := c.lec.Peak(); p != 0 {
@@ -88,10 +88,10 @@ func TestFichierSansNombreNiZeros(t *testing.T) {
 	dir := t.TempDir()
 	c := nouvelleConv(t, dir, idConv)
 	ajouter(t, c, 7)
-	if err := c.EffacerPlusieurs([]uint32{1}); err != nil {
+	if _, err := c.EffacerPlusieurs([]uint32{1}); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.EffacerPlusieurs([]uint32{4}); err != nil {
+	if _, err := c.EffacerPlusieurs([]uint32{4}); err != nil {
 		t.Fatal(err)
 	}
 	brut, err := os.ReadFile(filepath.Join(dir, idConv))
@@ -274,7 +274,7 @@ func TestEffacerAlea(t *testing.T) {
 	dir := t.TempDir()
 	c := nouvelleConv(t, dir, idConv)
 	ajouter(t, c, 6)
-	if err := c.EffacerPlusieurs([]uint32{3}); err != nil {
+	if _, err := c.EffacerPlusieurs([]uint32{3}); err != nil {
 		t.Fatal(err)
 	}
 	brut, err := os.ReadFile(filepath.Join(dir, idConv))
@@ -295,10 +295,10 @@ func TestEffacerAlea(t *testing.T) {
 			t.Fatalf("emplacement %d : %v", i, err)
 		}
 	}
-	if err := c.EffacerPlusieurs([]uint32{3}); err != nil {
+	if _, err := c.EffacerPlusieurs([]uint32{3}); err != nil {
 		t.Fatal("second effacement :", err)
 	}
-	if err := c.EffacerPlusieurs([]uint32{6}); err == nil {
+	if _, err := c.EffacerPlusieurs([]uint32{6}); err == nil {
 		t.Fatal("effacement hors du fichier accepté")
 	}
 	// L'emplacement écrasé est rendu : le prochain ajout le reprend (même place, nonce neuf).
@@ -320,10 +320,10 @@ func TestEffacerPlusieurs(t *testing.T) {
 	dir := t.TempDir()
 	c := nouvelleConv(t, dir, idConv)
 	ajouter(t, c, 6)
-	if err := c.EffacerPlusieurs(nil); err != nil {
+	if _, err := c.EffacerPlusieurs(nil); err != nil {
 		t.Fatal("liste vide :", err)
 	}
-	if err := c.EffacerPlusieurs([]uint32{1, 3, 4, 3}); err != nil {
+	if _, err := c.EffacerPlusieurs([]uint32{1, 3, 4, 3}); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 6 {
@@ -339,7 +339,7 @@ func TestEffacerPlusieurs(t *testing.T) {
 	if c.Taille() != TaillePalier {
 		t.Fatal("taille changée", c.Taille())
 	}
-	if err := c.EffacerPlusieurs([]uint32{2, 6}); !errors.Is(err, ErrEmplacement) {
+	if _, err := c.EffacerPlusieurs([]uint32{2, 6}); !errors.Is(err, ErrEmplacement) {
 		t.Fatal("hors du fichier :", err)
 	}
 	if b, err := c.Lire(2); err != nil || !bytes.Equal(b, trameTest(2)) {
@@ -347,7 +347,7 @@ func TestEffacerPlusieurs(t *testing.T) {
 	}
 	f := avecPanne(t, c)
 	f.ecriturePartielle = true
-	if err := c.EffacerPlusieurs([]uint32{0, 2}); !errors.Is(err, ErrES) || strings.Contains(err.Error(), "/") {
+	if _, err := c.EffacerPlusieurs([]uint32{0, 2}); !errors.Is(err, ErrES) || strings.Contains(err.Error(), "/") {
 		t.Fatal("écriture en échec :", err)
 	}
 	f.ecriturePartielle = false
@@ -363,7 +363,7 @@ func TestEffacerPlusieurs(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.panneSeule, f.panneDecalage = true, decalage(5)
-	if err := c.EffacerPlusieurs([]uint32{2, 5, 7, 8}); !errors.Is(err, ErrES) || strings.Contains(err.Error(), "/") {
+	if _, err := c.EffacerPlusieurs([]uint32{2, 5, 7, 8}); !errors.Is(err, ErrES) || strings.Contains(err.Error(), "/") {
 		t.Fatal("écriture en échec :", err)
 	}
 	f.panneSeule = false
@@ -386,7 +386,7 @@ func TestEffacerPlusieurs(t *testing.T) {
 		t.Fatal("dates après un échec :", fi.ModTime(), err)
 	}
 	c.Detruire()
-	if err := c.EffacerPlusieurs([]uint32{0}); !errors.Is(err, ErrDetruite) {
+	if _, err := c.EffacerPlusieurs([]uint32{0}); !errors.Is(err, ErrDetruite) {
 		t.Fatal("après Detruire :", err)
 	}
 }
@@ -407,7 +407,7 @@ func TestDetruire(t *testing.T) {
 	if _, err := c.Ajouter(trameTest(0)); err == nil {
 		t.Fatal("ajout après destruction")
 	}
-	if err := c.EffacerPlusieurs([]uint32{0}); err == nil {
+	if _, err := c.EffacerPlusieurs([]uint32{0}); err == nil {
 		t.Fatal("effacement après destruction")
 	}
 	if c.aead != nil {
@@ -542,7 +542,7 @@ func TestTruncateEchoue(t *testing.T) {
 	if _, err := c.Lire(0); !errors.Is(err, ErrInutilisable) {
 		t.Fatal("lecture :", err)
 	}
-	if err := c.EffacerPlusieurs([]uint32{0}); !errors.Is(err, ErrInutilisable) {
+	if _, err := c.EffacerPlusieurs([]uint32{0}); !errors.Is(err, ErrInutilisable) {
 		t.Fatal("effacement :", err)
 	}
 	if err := c.Detruire(); err != nil {
@@ -628,7 +628,7 @@ func TestLireConcurrent(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; i < 40; i += 3 {
-			if err := c.EffacerPlusieurs([]uint32{uint32(i)}); err != nil && !errors.Is(err, ErrEmplacement) && !errors.Is(err, ErrDetruite) {
+			if _, err := c.EffacerPlusieurs([]uint32{uint32(i)}); err != nil && !errors.Is(err, ErrEmplacement) && !errors.Is(err, ErrDetruite) {
 				t.Error(err)
 			}
 		}

@@ -27,7 +27,7 @@ const (
 	// journalMax : annonces (0x02, 0x03, 0x09, 0x0A) gardées au plus par salon.
 	journalMax = 4096
 	// MemoireJournalMax : mémoire budgétée pour le journal plein d'un salon, à 64 o l'annonce
-	// (evenement de 32 o, enregistrement de 26 o au plus). Hors du plafond global des trames :
+	// (evenement de 32 o, enregistrement de 30 o au plus). Hors du plafond global des trames :
 	// config.checkSalons en tient compte au démarrage (SHH_SALONS_MAX contre GOMEMLIMIT).
 	MemoireJournalMax = journalMax * 64
 	// jamaisConnecteMax : un siège invité qui n'a jamais ouvert de WebSocket dans ce délai après

@@ -213,12 +213,13 @@ func TestVocauxSansLimite(t *testing.T) {
 	if _, err := b.m.CreerPiece(b.salonDuCompte(t, h), 1, false); !errors.Is(err, ErrBudgetCompte) {
 		t.Fatal("fichier au-delà du budget du compte :", err)
 	}
-	if e := b.entrer(t, ca, false); e.BudgetLeft != 0 {
+	e, autre := b.entrerMembre(t, ca, false)
+	if e.BudgetLeft != 0 {
 		t.Fatal("budget_left :", e.BudgetLeft)
 	}
-	// Disque du serveur plein (SHH_STORAGE_MAX) : le vocal est refusé, rien n'est gardé.
+	// Disque du serveur plein (SHH_STORAGE_MAX) : le vocal d'une autre place est refusé, rien n'est gardé.
 	b.m.cfg.UsedPartages = func() (int64, error) { return b.m.cfg.StorageMax, nil }
-	if _, err := b.m.CreerPiece(mb, 1, true); !errors.Is(err, ErrFull) {
+	if _, err := b.m.CreerPiece(autre, 1, true); !errors.Is(err, ErrFull) {
 		t.Fatal("vocal au-delà de SHH_STORAGE_MAX :", err)
 	}
 	var n int
@@ -932,6 +933,16 @@ func TestVocauxEnCoursParPlace(t *testing.T) {
 		t.Fatal("FinalizePiece :", err)
 	}
 	b.creerPiece(t, mb[0], 1, true) // une place libérée
+	// Refus avant toute écriture en base ni réservation.
+	if _, err := b.db.Exec(`CREATE TRIGGER aucune BEFORE INSERT ON salon_pieces BEGIN SELECT RAISE(ABORT, 'écriture'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.m.CreerPiece(mb[0], 1, true); !errors.As(err, new(*Attente)) {
+		t.Fatal("refus précoce :", err)
+	}
+	if _, err := b.db.Exec(`DROP TRIGGER aucune`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := b.m.CreerPiece(mb[0], 1, true); err == nil {
 		t.Fatal("vocal de trop accepté")
 	}

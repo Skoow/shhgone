@@ -694,32 +694,33 @@ func (c *Conversation) renommer(chemin string) error {
 // tient une place de la borne des écritures. Un numéro hors du fichier :
 // ErrEmplacement, rien n'est écrit. Une écriture en échec n'arrête pas les suivantes ; la
 // première erreur est rendue (ErrES).
-func (c *Conversation) EffacerPlusieurs(l []uint32) error {
+func (c *Conversation) EffacerPlusieurs(l []uint32) (rates []uint32, err error) {
 	if len(l) == 0 {
-		return nil
+		return nil, nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.etat(); err != nil {
-		return err
+		return nil, err
 	}
 	for _, e := range l {
 		if e >= c.n {
-			return ErrEmplacement
+			return nil, ErrEmplacement
 		}
 	}
 	var premiere error
 	for _, e := range l {
-		_, err := c.f.WriteAt(alea(), decalage(e))
-		if err != nil && premiere == nil {
-			premiere = es(err)
+		if _, err := c.f.WriteAt(alea(), decalage(e)); err != nil {
+			rates = append(rates, e)
+			if premiere == nil {
+				premiere = es(err)
+			}
+			continue
 		}
-		if err == nil {
-			c.liberer(e) // écrasé : place rendue (réutilisée, ou fin du fichier raccourcie)
-		}
+		c.liberer(e) // écrasé : place rendue (réutilisée, ou fin du fichier raccourcie)
 	}
 	if err := sansDate(c.chemin); premiere == nil {
 		premiere = err
 	}
-	return premiere
+	return rates, premiere
 }

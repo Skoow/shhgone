@@ -457,7 +457,7 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 		return 0, &PalierDepasse{palierSansCompte} // sans compte : durées de Gratuit
 	}
 	if r.Compte != nil {
-		p, err := m.palierCreationLocked(r)
+		p, err := m.palierCreation(r)
 		if err != nil {
 			return 0, err
 		}
@@ -465,7 +465,7 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 		// il garde la part équitable de Max (1/FairShare) au lieu de VivantsParBloc : plafond
 		// anti-abus du serveur, jamais affiché (D42-86 : 5 et 10 salons ouverts avant).
 		if p.Offre != 0 {
-			parBloc = max(parBloc, max(1, m.cfg.Max/limits.FairShare))
+			parBloc = max(parBloc, m.cfg.Max/limits.FairShare)
 		}
 		compte = p
 	}
@@ -528,9 +528,9 @@ func (m *Manager) Creer(r CreerReq) (time.Duration, error) {
 	return secs(exp - now), nil
 }
 
-// palierCreationLocked : palier du compte de r (Config.Palier) : places, durée, puis salons
-// vivants du compte. Sous createMu.
-func (m *Manager) palierCreationLocked(r CreerReq) (Palier, error) {
+// palierCreation : palier du compte de r (Config.Palier) : places, durée, puis salons
+// créés du jour par le compte.
+func (m *Manager) palierCreation(r CreerReq) (Palier, error) {
 	if m.cfg.Palier == nil {
 		return Palier{}, ErrBase // compte sans crochet : refus fermé
 	}
@@ -561,7 +561,7 @@ func (m *Manager) VerifierPalier(r CreerReq) error {
 		}
 		return nil
 	}
-	_, err := m.palierCreationLocked(r)
+	_, err := m.palierCreation(r)
 	return err
 }
 
@@ -762,7 +762,7 @@ func (m *Manager) rejoindre(kAcces, kPreuve, sGestion []byte, qui string, antiro
 	mu := m.essaiLock(id)
 	mu.Lock()
 	defer mu.Unlock()
-	// Relu sous le verrou : un essai concurrent a pu détruire le salon.
+	// Relu sous le verrou : le salon a pu finir ou changer de lien entre-temps.
 	var proofV, manageV []byte
 	var exp, piecesBytes int64
 	var maxMembers int
@@ -1075,7 +1075,7 @@ func (m *Manager) entretienMemoire() {
 	for _, s := range m.copieSalons(func() { m.echusLocked(now.Unix()) }) {
 		if m.entretenir(s, now) {
 			m.avecMu(func() { m.finirLocked(s.id) })
-			m.oublier(s, RaisonExpire, false) // partie disque : entretienDisque (reprendreFin)
+			m.oublier(s, RaisonExpire, false) // partie disque : entretienPieces (reprendreFin)
 		}
 	}
 }
@@ -1150,19 +1150,13 @@ func (m *Manager) entretienPieces() {
 // des dates d'inode.
 const passesParBrouillage = 60
 
-// BrouillerDates remet à l'epoch les dates de chaque fichier de conversation et de pièce, et
-// de leurs dossiers : leur date de changement d'inode (ctime) devient l'heure de ce passage, la
-// même pour tous, et non plus celle du dernier message, du dernier retrait ou de la dernière
-// suppression (blob.Store.ScrubTimes). Entre deux passages (une minute), le ctime d'une
+// brouillerConversations remet à l'epoch les dates de chaque fichier de conversation et de leur
+// dossier : leur date de changement d'inode (ctime) devient l'heure de ce passage, la même pour
+// tous, et non plus celle du dernier message, du dernier retrait ou de la dernière suppression
+// (blob.Store.ScrubTimes pour les pièces). Entre deux passages (une minute), le ctime d'une
 // conversation qui vient de recevoir un message donne encore l'heure de ce message ; la date de
-// création (btime) ne peut pas être changée. Hors de tout verrou ; écritures sous la borne des
-// écritures de conversation.
-func (m *Manager) BrouillerDates() error {
-	return errors.Join(m.brouillerConversations(), es(m.cfg.Pieces.ScrubTimes()))
-}
-
-// brouillerConversations : BrouillerDates pour les fichiers de conversation et leur dossier
-// (sans la borne des partages et des pièces : passe disque de l'entretien).
+// création (btime) ne peut pas être changée. Hors de tout verrou, sous la borne des écritures de
+// conversation (passe disque de l'entretien).
 func (m *Manager) brouillerConversations() error {
 	es0, err := os.ReadDir(m.cfg.DossierConversations)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -1223,7 +1217,7 @@ func (m *Manager) entretenir(s *salon, now time.Time) (echu bool) {
 			m.departLocked(s, uint8(n))
 		}
 	}
-	s.echuesPiecesLocked(now) // pièces échues marquées (aPurger) : effacées par entretienDisque
+	s.echuesPiecesLocked(now) // pièces échues marquées (aPurger) : effacées par entretienPieces
 	return false
 }
 

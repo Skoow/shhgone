@@ -41,11 +41,11 @@ func TestSansDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	verifier("lecture (O_NOATIME)")
-	if err := c.EffacerPlusieurs([]uint32{0}); err != nil {
+	if _, err := c.EffacerPlusieurs([]uint32{0}); err != nil {
 		t.Fatal(err)
 	}
 	verifier("effacement")
-	if err := c.EffacerPlusieurs([]uint32{0, 1}); err != nil {
+	if _, err := c.EffacerPlusieurs([]uint32{0, 1}); err != nil {
 		t.Fatal(err)
 	}
 	verifier("effacement en lot")
