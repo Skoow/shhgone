@@ -38,7 +38,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 /* téléphones */
 .v-app{display:flex;gap:34px 26px;justify-content:center;padding:0 20px 50px;flex-wrap:wrap;max-width:1480px;margin:0 auto}
 .poste{display:grid;gap:12px;justify-items:center}.poste>p{font-weight:600;color:var(--gris);font-size:15px}
-.tel{width:390px;height:844px;zoom:.84;border-radius:58px;padding:11px;background:#111416;box-shadow:inset 0 0 0 1.5px #3b4347,0 40px 70px -30px var(--ombre),0 12px 30px -14px var(--ombre)}
+.tel{width:390px;height:844px;border-radius:58px;padding:11px;background:#111416;box-shadow:inset 0 0 0 1.5px #3b4347,0 40px 70px -30px var(--ombre),0 12px 30px -14px var(--ombre)}
 .app{position:relative;height:100%;border-radius:47px;overflow:hidden;background:var(--fond);isolation:isolate;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
 .etat{display:flex;justify-content:space-between;align-items:center;padding:15px 28px 6px 34px;font-weight:600;font-size:16px;position:relative;z-index:14;color:#fff}
 .etat svg{height:13px;width:auto;fill:currentColor}

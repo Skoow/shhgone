@@ -941,6 +941,9 @@ func TestMemoireBornee(t *testing.T) {
 	for range fileMax + 10 {
 		env.envoyer(t, v)
 	}
+	// Sa réponse vient après les volatiles : aucune n'arrive encore quand le lecteur s'abonne.
+	env.envoyer(t, msgLirePoint([16]byte{8}, e))
+	env.lire(t)
 	lecteur := b.ouvrir(t, 1, toujours)
 	lecteur.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
 	lecteur.lire(t) // 0x85
