@@ -40,7 +40,7 @@ h1 .puis{grid-column:3}.puis{mask:linear-gradient(90deg,#0000 38%,#000 62%) 100%
 
 /* Une heure passe */
 .recit .horloge{font:500 clamp(84px,10.5vw,168px)/.9 Titre;letter-spacing:-.05em;color:var(--encre);font-variant-numeric:tabular-nums}
-.defilee .mince i{animation-play-state:paused!important}.defilee .peau.sen{mask:linear-gradient(90deg,#0000 38%,#000 62%) var(--m) 0/300% 100% no-repeat}
+.defilee .mince rect{animation-play-state:paused!important}.defilee .peau.sen{mask:linear-gradient(90deg,#0000 38%,#000 62%) var(--m) 0/300% 100% no-repeat}
 
 /* Le rideau du serveur */
 .serv{position:absolute;inset:0;z-index:13;background:#0c0e14;color:#aab2c5;clip-path:inset(0 calc(100% - var(--rid,0%)) 0 0);display:flex;flex-direction:column;gap:9px;padding:58px 14px 0}
@@ -74,7 +74,7 @@ h1 .puis{grid-column:3}.puis{mask:linear-gradient(90deg,#0000 38%,#000 62%) 100%
 
 @media(max-width:900px){
   .recit{display:block;padding:0;position:relative}
-  .pilier{position:sticky;top:46svh;height:54svh;overflow:hidden;place-items:start center;padding-top:14px;margin-bottom:-54svh;pointer-events:none}.pilier::before{content:"";position:absolute;inset:0;background:var(--page);transition:background-color .7s;mask:linear-gradient(#0000,#000 44px)}
+  .pilier{position:sticky;top:46svh;height:54svh;overflow:hidden;place-items:start center;padding-top:14px;margin-bottom:-54svh;pointer-events:none}.pilier::before{content:"";position:absolute;inset:0;background:var(--page);transition:background-color .7s;mask:linear-gradient(#0000,#000 110px)}
   .pilier .tel{width:390px;height:844px;zoom:.82;border-radius:58px;padding:11px;background:#111416;box-shadow:inset 0 0 0 1.5px #3b4347,0 -14px 44px -14px var(--ombre);pointer-events:auto}
   .pilier .app{border-radius:47px}.pilier .app::before{display:block}.pilier .etat{display:flex}
   .recit section,.tient{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:16px;padding:0 20px}

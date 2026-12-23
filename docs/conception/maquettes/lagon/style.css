@@ -97,9 +97,10 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .b.part .peau{animation:envol .42s var(--vite);transform-origin:100% 100%}@keyframes envol{from{transform:translateY(64px) scale(1.12,.86);opacity:.2}}
 .b.part:not(.photo) .peau::before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(105deg,#fff0 35%,#ffffff55 48%,#ffd9b855 54%,#fff0 66%) 130% 0/260% 100% no-repeat;animation:moire .8s .12s ease-out both;pointer-events:none}@keyframes moire{to{background-position:-60% 0}}
 .neuf img:last-of-type{animation:saute .5s var(--vite)}@keyframes saute{from{transform:scale(0) rotate(-40deg)}45%{transform:scale(1.7) translateY(-7px)}}
-.mince{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
-.mince i{position:absolute;bottom:0;left:var(--g,0px);right:var(--d,0px);height:3px;border-radius:3px;transform-origin:center;animation:resserre var(--duree) linear var(--deja) both,change var(--duree) linear var(--deja) both}
-@keyframes resserre{to{transform:scaleX(0)}}@keyframes change{0%,57%{background:color-mix(in srgb,var(--vif) 42%,transparent)}63%,82%{background:var(--mi)}88%,to{background:var(--bout)}}
+.pied>span{position:relative}.pied>span:has(.mince){box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)}
+.mince{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}.moi .mince,.photo .mince,.repond .mince{--vif:var(--clair)}
+.mince rect{x:.65px;y:.65px;width:calc(100% - 1.3px);height:calc(100% - 1.3px);rx:10.3px;fill:none;stroke:var(--vif);stroke-width:1.3px;stroke-linecap:round;stroke-dasharray:1 1;animation:retire var(--duree) linear var(--deja) both,change var(--duree) linear var(--deja) both}
+@keyframes retire{to{stroke-dashoffset:-1}}@keyframes change{0%,57%{stroke:var(--vif)}63%,82%{stroke:var(--mi)}88%,to{stroke:var(--bout)}}
 .b::before{content:"";position:absolute;left:-44px;top:50%;width:32px;height:32px;margin-top:-16px;border-radius:50%;display:none}.b.tire::before{display:block;opacity:var(--g,0);transform:scale(var(--g,0));background:var(--carte) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23688' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6'/%3E%3C/svg%3E") center/18px no-repeat}
 .pied{display:flex;align-items:center;gap:5px;font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums;color:var(--gris)}.moi .pied{justify-content:flex-end;color:#ffffffd0}
 .moi .co{stroke:#ffffffb8}.moi .co.lu{stroke:var(--clair)}
@@ -198,7 +199,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .tete{padding-top:20px}
 .saisie{margin-bottom:max(10px,env(safe-area-inset-bottom))}.voixrond .av{--t:min(186px,25vh)}.voixrond canvas{width:min(350px,47vh)}}
 @media(max-width:350px){.m b{font-size:16px}.tuiles span{width:54px;height:54px}.touches span{width:52px;height:52px}.voc{min-width:200px}.vue{width:206px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}.mince i{animation-duration:var(--duree)!important;animation-delay:var(--deja)!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}.mince rect{animation-duration:var(--duree)!important;animation-delay:var(--deja)!important}}
 
 /* verre : ce qui flotte laisse passer la lumière */
 :root,[data-teint]{--v1:#ffffff94;--v2:#ffffff3d;--lueur:#fff;--lueur2:#ffffffb8}
@@ -225,7 +226,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .pose{position:absolute;left:0;right:0;bottom:0;z-index:2}
 .jour{margin:0 0 8px}
 .peau{display:flow-root}.pied{float:right;margin:5px 0 0 12px}.pied>span{display:flex;align-items:center;gap:5px;padding:1px 8px;border-radius:11px;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 34%,transparent);line-height:18px;margin-right:-5px}
-.mince i{left:0;right:0}
+
 .b.photo .pied,.b.photo.moi .pied{left:auto;right:9px;bottom:10px;padding:0;background:none;backdrop-filter:none;color:#fff}.b.photo .pied>span{margin:0;background:#0b1d2a7a;-webkit-backdrop-filter:blur(8px) saturate(1.6);backdrop-filter:blur(8px) saturate(1.6);box-shadow:inset 0 0 0 1px #ffffff70}
 .vit{width:0;padding:4px 0;margin-left:-11px;opacity:0;overflow:hidden;white-space:nowrap;transition:width .24s var(--vite),opacity .2s,margin .24s var(--vite);pointer-events:none}.lit .vit{width:42px;margin-left:0;opacity:1;pointer-events:auto}.moi .vit{background:#ffffff2e}
 .unique{display:flex;gap:11px;align-items:center;line-height:1.3;min-width:190px}.unique .ic{width:42px;height:42px;padding:9px;border-radius:50%;background:var(--creux);color:var(--action)}.unique span{color:var(--gris);font-size:14.5px}.unique b{color:var(--encre);font-size:16.5px}
@@ -278,7 +279,9 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .apercu{width:100%;border-radius:24px;display:block;margin-bottom:8px}
 /* messages de l'app, contact, document, sondage */
 .sys{align-self:center;display:flex;align-items:center;justify-content:center;gap:10px;max-width:94%;font-size:13.5px;line-height:1.35;color:var(--gris);padding:4px 0;margin:6px 0}.sys span{text-align:center;text-wrap:balance}.sys>i{flex:none;width:29px;height:2px;background:linear-gradient(90deg,currentColor 3px,#0000 0 8px,currentColor 0 14px,#0000 0 19px,currentColor 0)}.sys>i:last-child{transform:scaleX(-1)}
-.sys button{color:var(--action);font-weight:600;padding:12px 6px;margin:-12px 0}.nonlus{color:var(--action);font-weight:600;font-size:14.5px;animation:app .3s}
+.sys button{color:var(--action);font-weight:600;padding:12px 6px;margin:-12px 0}.nonlus{margin:10px 0;animation:app .3s}.nonlus span{padding:7px 16px;border-radius:18px;background:var(--carte);color:var(--action);font-weight:600;font-size:14.5px;box-shadow:0 1px 3px var(--ombre)}
+.descend{position:absolute;right:12px;bottom:calc(100% + 10px);color:var(--action);opacity:0;scale:.7;pointer-events:none;transition:opacity .18s,scale .25s var(--vite)}.descend.vu{opacity:1;scale:1;pointer-events:auto}.descend .ic{width:22px;height:22px;transform:rotate(-90deg)}
+.descend b{position:absolute;top:-8px;left:50%;translate:-50%;min-width:21px;height:21px;padding:0 6px;border-radius:11px;background:var(--vif);color:var(--survif);font-size:12.5px;display:grid;place-items:center}.descend b:empty{display:none}
 .dansb{display:block;width:100%;height:42px;margin-top:10px;border-radius:21px;background:var(--creux);color:var(--action);font-weight:600;font-size:15px}.dansb:disabled{color:var(--gris)}.dansb2{display:flex;gap:8px;min-width:230px}.dansb.non{color:var(--encre)}
 .docu{display:flex;align-items:center;gap:12px;line-height:1.3;min-width:180px}.docu>.ic{width:44px;height:44px;padding:10px;border-radius:15px;background:var(--creux);color:var(--action);flex:none}.moi .docu>.ic{background:#ffffff26;color:#fff}.docu em{font-style:normal;font-size:14px;opacity:.75}.docu.charge>.ic{border-radius:50%;box-shadow:inset 0 0 0 3px var(--trait);background:conic-gradient(color-mix(in srgb,var(--vif) 40%,transparent) calc(var(--p)*360deg),var(--creux) 0)}
 .sond{min-width:230px;display:grid;gap:7px;padding-top:2px}.sond b{margin-bottom:2px}.sond button{position:relative;display:flex;justify-content:space-between;gap:10px;min-height:42px;align-items:center;padding:0 14px;border-radius:21px;background:var(--creux);overflow:hidden;text-align:left;font-size:15.5px}.sond button::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--action) 17%,transparent);transform:scaleX(var(--p,0));transform-origin:left;transition:transform .45s var(--vite)}.sond span,.sond em{position:relative;font-style:normal}.sond [aria-pressed=true]{font-weight:600;box-shadow:inset 0 0 0 2px var(--vif)}.moi .sond button{background:#ffffff24}.moi .sond button::before{background:#ffffff38}

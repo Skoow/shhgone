@@ -44,3 +44,7 @@ d'exemple.
 - 22 décembre, gestes (`prive.js`, `carte.js`, `phares.js`) : dans les discussions, glisser à gauche supprime, à droite
   archive, l'appui long ouvre silence, verrou, cacher, quitter. Tenir le micro forme la bulle en direct.
   Position en direct : la carte est dans la fiche de la personne qui partage (dessinée, pas une vraie ville).
+- 23 décembre : le pan de soie derrière les listes et les conversations est retiré (deux lueurs douces du thème à la
+  place ; la soie ne reste que dans les avatars). Minuteur : contour de l'heure (`.mince`). Bouton rond « Aller en bas »
+  avec le nombre de non lus. `accueil.html` : page d'accueil, avec la vraie maquette de l'app dans le téléphone ;
+  `minuteurs.html` : les huit idées de minuteur, la 2 est choisie.

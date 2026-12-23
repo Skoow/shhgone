@@ -19,9 +19,9 @@ const conv = (f) => { FILS.lina = f; delete app.fils.lina; delete app.brouillons
 // Le titre s'efface en même temps que le message, une fois, puis revient.
 const premiere = () => { clearTimeout(vie); if (!calme) vie = setTimeout(() => ici === "parle" && titre.animate([efface[0], { ...efface[1], offset: .22 }, { ...efface[1], offset: .62 }, efface[0]], { duration: 2600, easing: "ease-in-out" }), 9000); };
 
-// Une heure : chaque trait suit la page, et chaque message disparaît à son tour.
+// Une heure : chaque anneau suit la page, et chaque message disparaît à son tour.
 const temps = (p) => { const m = p * 66; $(".horloge").textContent = `${18 + Math.floor((6 + m) / 60)}:${String(Math.floor((6 + m) % 60)).padStart(2, "0")}`;
-  $$(".b", app.el).forEach((b, i) => { const fin = 22 + i * 9, reste = m / fin, d = borne((m - fin) / 5), s = $(".peau", b); $$(".mince i", b).forEach((x) => x.getAnimations().forEach((a) => { a.pause(); a.currentTime = Math.min(.999, reste) * 3600000 - 3600000 * 0; })); s.classList.toggle("sen", d > 0); s.style.setProperty("--m", (1 - d) * 100 + "%"); s.style.visibility = d >= 1 ? "hidden" : ""; }); };
+  $$(".b", app.el).forEach((b, i) => { const fin = 22 + i * 9, reste = m / fin, d = borne((m - fin) / 5), s = $(".peau", b); $$(".mince rect", b).forEach((x) => x.getAnimations().forEach((a) => { a.pause(); a.currentTime = Math.min(.999, reste) * 3600000 - 3600000 * 0; })); s.classList.toggle("sen", d > 0); s.style.setProperty("--m", (1 - d) * 100 + "%"); s.style.visibility = d >= 1 ? "hidden" : ""; }); };
 
 const curseur = $("#rideau"); let main = false;
 const rideau = (v) => { curseur.value = v; for (const e of [app.el, curseur]) e.style.setProperty("--rid", v + "%"); };

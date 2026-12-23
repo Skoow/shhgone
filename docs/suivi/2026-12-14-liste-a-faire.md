@@ -752,6 +752,14 @@ Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
 - Nom de l'app redessiné, dans le même trait que le S ; marge égale autour de la cloche.
 - Limite à respecter au codage : la recherche ne lit ni les messages protégés, ni les photos, ni les vocaux, ni les
   discussions verrouillées ou cachées.
+- Décisions du propriétaire, 23 décembre 2026 (remplacent les précédentes sur ces points) :
+  - minuteur : plus de trait en bas de la bulle ; le contour de l'heure, fin, se retire peu à peu, et change de couleur
+    deux fois ;
+  - coches à droite, sous l'heure, dans la liste des discussions ;
+  - messages système : gris, trois petits traits de chaque côté ; en arrivant dans une conversation, une petite bulle
+    « 2 messages non lus » au-dessus du premier message pas encore vu ;
+  - page d'accueil : maquette `accueil.html`, à valider. Ce qu'elle montre et qui n'existe pas encore dans le produit
+    (messagerie à deux, thèmes) doit exister avant sa mise en ligne.
 - Décisions du propriétaire, 22 décembre 2026 :
   - photo et vidéo toujours en qualité d'origine, aucune retouche dans l'app (remplace la retouche prévue) ; les données
     cachées du fichier (lieu, appareil) restent retirées ;
