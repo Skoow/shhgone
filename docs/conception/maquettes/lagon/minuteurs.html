@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Le temps qui reste</title>
+<meta name="claude:search" content="Planche animée : huit façons de montrer, sur une bulle de message, le temps qui reste avant qu'elle s'efface. Un curseur fait avancer le temps à la main, un bouton passe en nuit.">
+<link rel="stylesheet" href="style.css">
+<style>
+body{padding:clamp(24px,5vw,64px) clamp(16px,5vw,64px) 130px;user-select:none}
+main{max-width:1180px;margin:auto}
+h1{font:600 clamp(34px,5vw,58px)/1 Titre;letter-spacing:-.03em}
+main>p{font-size:18px;color:var(--gris);margin:14px 0 40px;max-width:34em}
+ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:38px 34px}
+li h2{font:600 21px/1.2 Titre;margin-bottom:4px}li>p{color:var(--gris);font-size:15.5px;min-height:3.9em}
+.fond{border-radius:28px;padding:22px 14px;display:flex;flex-direction:column;gap:8px;background:var(--creux);margin-bottom:16px;height:168px;justify-content:center}
+.b{transition:opacity .3s}
+.barre-t{position:fixed;inset:auto 0 0;z-index:9;display:flex;gap:16px;align-items:center;justify-content:center;padding:16px;background:color-mix(in srgb,var(--fond) 88%,transparent);backdrop-filter:blur(18px)}
+.barre-t input{width:min(420px,44vw);accent-color:var(--action);height:44px}.barre-t button{height:44px;padding:0 18px;border-radius:22px;background:var(--carte);font-weight:600;box-shadow:0 1px 3px var(--ombre)}
+
+/* t : part du temps écoulé, de 0 à 1 ; r : ce qui reste. alerte : 0 puis 1 sur la fin. */
+.fond{--r:calc(1 - var(--t));--al:clamp(0,calc((var(--t) - .72)*8),1);--ton:color-mix(in oklab,var(--bout) calc(var(--al)*100%),var(--vif))}
+.moi .peau{--ton:color-mix(in oklab,var(--bout) calc(var(--al)*100%),var(--clair))}
+@property --a{syntax:"<angle>";inherits:true;initial-value:0deg}
+.pied>span{position:relative}
+/* 1 la pastille de l'heure se vide */
+.v1 .pied>span{box-shadow:none;background:linear-gradient(90deg,color-mix(in srgb,var(--ton) 30%,transparent) calc(var(--r)*100%),color-mix(in srgb,currentColor 9%,transparent) 0)}
+/* 2 l'anneau de la pastille */
+.v2 .pied>span{box-shadow:none}.v2 .pied>span::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.7px;background:conic-gradient(from 0deg,color-mix(in srgb,currentColor 22%,transparent) calc(var(--t)*360deg),var(--ton) 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+/* 3 le contour de la bulle */
+.v3 .peau::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;background:conic-gradient(from 0deg,#0000 calc(var(--t)*360deg),var(--ton) 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+/* 4 le niveau */
+.v4 .peau{background:linear-gradient(90deg,var(--carte) calc(var(--r)*100%),color-mix(in srgb,var(--carte) 52%,var(--creux)) 0)}.v4 .moi .peau{background:linear-gradient(90deg,#0000 calc(var(--r)*100%),#0000003d 0),linear-gradient(155deg,var(--moi1),var(--moi2))}
+/* 5 les points */
+.pts{display:inline-flex;gap:3px;margin-right:1px}.pts i{width:5px;height:5px;border-radius:50%;background:var(--ton);opacity:clamp(.18,calc((var(--r)*5 - var(--i))*4),1)}
+/* 6 le sablier */
+.sabl{width:12px;height:14px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round}.sabl path+path{fill:var(--ton);stroke:none}
+.sabl .haut{clip-path:inset(calc(10% + var(--t)*38%) 0 50% 0)}.sabl .bas{clip-path:inset(calc(90% - var(--t)*38%) 0 8% 0)}
+/* 7 la bulle devient transparente */
+.v7 .peau{background:color-mix(in srgb,var(--carte) calc(18% + var(--r)*82%),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--encre) calc(var(--t)*20%),transparent)}.v7 .moi .peau{background:color-mix(in srgb,var(--moi1) calc(20% + var(--r)*80%),transparent);color:color-mix(in srgb,#fff calc(max(0,1 - var(--t)*2.2)*100%),var(--encre))}.v7 .moi .pied{color:inherit}.v7 .moi .co.lu{stroke:currentColor}
+/* 8 rien, puis le compte à rebours */
+.cpt{display:none;font-weight:700;color:var(--ton)}.fin .cpt{display:inline}.fin .hr{display:none}.v8.fin .pied>span{box-shadow:inset 0 0 0 1.5px var(--ton)}
+</style>
+</head>
+<body>
+<main>
+<h1>Le temps qui reste</h1>
+<p>Huit façons de le montrer sur la bulle. Le temps avance tout seul ; tire le curseur pour l'arrêter où tu veux.</p>
+<ol></ol>
+</main>
+<div class="barre-t"><button data-j>Pause</button><input type="range" min="0" max="1000" value="0" aria-label="Temps écoulé"><button data-n>Nuit</button></div>
+<script>
+{
+const coches = '<svg class="co lu" viewBox="0 0 19 12" aria-label="Vu"><path d="m1.2 6.4 3.4 3.4 6.6-7.4M9 9.5l.4.3L17 2.4"/></svg>';
+const sabl = '<svg class="sabl" viewBox="0 0 12 14"><path d="M2 1h8M2 13h8M2.500 1c0 4 3.500 4 3.500 6s-3.500 2-3.500 6M9.500 1c0 4-3.500 4-3.500 6s3.500 2 3.500 6"/><path class="haut" d="M2.500 1c0 4 3.500 4 3.500 6 0-2 3.500-2 3.500-6z"/><path class="bas" d="M2.500 13c0-4 3.500-4 3.500-6 0 2 3.500 2 3.500 6z"/></svg>';
+const pts = `<span class="pts">${[0, 1, 2, 3, 4].map((i) => `<i style="--i:${i}"></i>`).join("")}</span>`;
+const IDEES = [
+  ["La pastille se vide", "La couleur se retire derrière l'heure. Rien de plus sur la bulle."],
+  ["L'anneau de l'heure", "Le cercle qui entoure déjà l'heure devient le minuteur, comme une petite montre."],
+  ["Le contour", "Un fil de lumière fait le tour de la bulle et se retire. Très visible."],
+  ["Le niveau", "Toute la bulle se vide de droite à gauche, dans sa propre couleur."],
+  ["Les cinq points", "Ils s'éteignent un par un. On lit le reste d'un coup d'œil."],
+  ["Le sablier", "Il coule vraiment, à côté de l'heure."],
+  ["La bulle pâlit", "Elle devient peu à peu transparente, puis n'est plus là."],
+  ["Presque rien", "L'heure seule, puis un compte à rebours sur la fin."],
+];
+const bulle = (moi, t, h, k) => `<div class="b ${moi ? "moi" : ""}"><div class="peau">${t}<div class="pied"><span>${k === 4 ? pts : k === 5 ? sabl : ""}<span class="hr">${h}</span>${k === 7 ? '<span class="cpt"></span>' : ""}${moi ? coches : ""}</span></div></div></div>`;
+document.querySelector("ol").innerHTML = IDEES.map(([n, d], k) => `<li><div class="fond v${k + 1}">${bulle(0, "Le code de la porte : 4817", "18:06", k)}${bulle(1, "Parfait, à tout de suite", "18:07", k)}</div><h2>${k + 1}. ${n}</h2><p>${d}</p></li>`).join("");
+const c = document.querySelector("input"), bj = document.querySelector("[data-j]"), fonds = [...document.querySelectorAll(".fond")];
+const DUREE = 14000; let joue = true, t = 0, avant = 0;
+const pose = () => { const v = Math.min(1, t); for (const f of fonds) { f.style.setProperty("--t", v.toFixed(4)); f.classList.toggle("fin", v > .72); for (const b of f.children) b.style.opacity = t >= 1 ? 0 : 1; }
+  document.querySelectorAll(".cpt").forEach((x) => (x.textContent = Math.max(1, Math.ceil((1 - v) * 40)) + " s")); };
+const tic = (m) => { if (joue) { t += Math.min(60, m - avant) / DUREE; if (t > 1.1) t = 0; c.value = Math.min(1, t) * 1000; pose(); } avant = m; requestAnimationFrame(tic); };
+const met = (v) => { joue = v; bj.textContent = v ? "Pause" : "Reprendre"; };
+c.oninput = () => { met(false); t = c.value / 1000; pose(); }; bj.onclick = () => met(!joue);
+document.querySelector("[data-n]").onclick = (e) => { e.target.textContent = document.documentElement.classList.toggle("nuit") ? "Jour" : "Nuit"; };
+pose(); requestAnimationFrame(tic);
+}
+</script>
+</body>
+</html>

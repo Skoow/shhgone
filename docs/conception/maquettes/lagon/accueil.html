@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, page d'accueil</title>
+<meta name="claude:search" content="Maquette animée de la page d'accueil d'une messagerie. Un téléphone reste au centre et montre la vraie app pendant qu'on défile : messages qui s'effacent, vue du serveur, demande de contact, appel, thèmes, puis le nom qui part en fumée.">
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ouverture.css"><link rel="stylesheet" href="accueil.css">
+</head>
+<body data-ton="nuit">
+<div class="papier" aria-hidden="true"></div>
+<header class="haut" id="haut"><a class="marque-nom" href="#haut" aria-label="Shhgone, accueil"></a><nav><a href="#fin" data-tot="Bientôt" data-sorti="Télécharger"></a></nav></header>
+<main class="recit">
+  <div class="pilier"><div class="tel"></div></div>
+
+  <section data-s="parle" data-t="nuit"><h1><span>Parle.</span><span class="puis">Puis ça s'efface.</span></h1>
+    <div class="propos"><p>La messagerie chiffrée de bout en bout, sans numéro de téléphone.</p></div>
+    <div class="essai"><a class="bouton" href="#fin" data-tot="Bientôt sur iPhone et Android" data-sorti="Télécharger l'app"></a></div></section>
+
+  <section data-s="temps" data-t="clair" class="long"><div class="tient"><div class="propos"><h2>Chaque message a une fin.</h2><p>Le trait sous la bulle montre le temps qui reste. À zéro, le message disparaît des deux téléphones.</p></div>
+    <div class="essai"><p class="horloge" aria-hidden="true">18:06</p><p class="sous">Défile, le temps passe.</p></div></div></section>
+
+  <section data-s="serveur" data-t="noir" class="long"><div class="tient"><div class="propos"><h2>Notre serveur ne peut pas lire.</h2><p>Il transporte des blocs chiffrés, tous de la même taille. La clé reste sur vos téléphones.</p></div>
+    <div class="essai"><label class="voir"><span>Ton téléphone</span><span>Notre serveur</span><input type="range" id="rideau" min="0" max="100" value="0" aria-label="Passer de ton téléphone à notre serveur"></label></div></div></section>
+
+  <section data-s="pseudo" data-t="clair" class="long"><div class="tient"><div class="propos"><h2>Un pseudo suffit.</h2><p>Un inconnu peut seulement envoyer une demande. Tu acceptes, ou pas.</p></div>
+    <div class="essai"><ul class="champs"><li>Numéro de téléphone</li><li>Adresse e-mail</li><li>Mot de passe</li><li>Pseudo</li></ul></div></div></section>
+
+  <section data-s="appel" data-t="nuit"><div class="propos"><h2>Appelle aussi.</h2><p>Voix et vidéo, chiffrées de bout en bout comme tes messages.</p></div>
+    <div class="essai"><button class="bouton clair" data-video>Allumer la caméra</button></div></section>
+
+  <section data-s="themes" data-t="plein"><div class="propos"><h2>Mets-la à ton goût.</h2><p>Un thème pour l'app, un autre pour une seule discussion si tu veux.</p></div>
+    <div class="essai"><div class="nuancier" role="radiogroup" aria-label="Thème"></div><p class="sous nomt" aria-live="polite"></p></div></section>
+</main>
+
+<section class="preuves"><h2>Ne nous crois pas sur parole.</h2>
+  <dl><div><dt>Le code est public</dt><dd>App, serveur et chiffrement : tout peut être lu.</dd></div>
+  <div><dt>Chaque version est signée</dt><dd>Tu peux vérifier que le site en ligne est bien celui du code.</dd></div>
+  <div><dt>Un test cherche tes messages</dt><dd>S'il en trouve un lisible sur le serveur, la version ne sort pas.</dd></div>
+  <div><dt>Le serveur est en France</dt><dd>Sans traceur et sans publicité.</dd></div></dl></section>
+
+<section class="bouquet" id="fin"><div class="tient"><div class="ouv"></div>
+  <div class="depart"><p>Gratuit, sur iPhone et Android.</p><div class="magasins"></div></div></div></section>
+<footer class="pied-page"><span>Shhgone</span><nav><a href="#haut">Envoyer un fichier</a><a href="#haut">Sécurité</a><a href="#haut">Confidentialité</a><a href="#haut">Code source</a><a href="#haut">Mentions légales</a><a href="#haut">Contact</a></nav></footer>
+
+<aside class="reglette" aria-label="Réglages de la maquette"><button data-m="etat"></button><button data-m="nuit"></button></aside>
+<script src="icones.js"></script><script src="qr.js"></script><script src="soie.js"></script>
+<script src="dessins.js"></script><script src="themes.js"></script><script src="verre.js"></script><script src="ouverture.js"></script><script src="app.js"></script><script src="sons.js"></script><script src="ecrans.js"></script><script src="prive.js"></script><script src="carte.js"></script><script src="phares.js"></script><script src="accueil.js"></script>
+</body>
+</html>

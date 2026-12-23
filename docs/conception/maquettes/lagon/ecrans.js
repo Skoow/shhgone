@@ -35,7 +35,8 @@ const compte = (k) => COMPTE[k] || k;
 const CONTACTS = ["awa", "lina", "max", "noe", "sarah"];
 
 // --- morceaux de discussion
-const sys = (t, b = "") => `<p class="sys">${t}${b}</p>`;
+// Tout ce que l'app dit elle-même dans le fil a le même dessin : trois petits traits de chaque côté.
+const sys = (t, b = "", c = "") => `<p class="sys ${c}"><i></i><span>${t}${b}</span><i></i></p>`;
 const carteC = (k, moi) => `<div class="cartec">${av(k)}<span><b>${NOMS[k]}</b><br>@${compte(k)}</span></div>${moi ? "" : `<button class="dansb" data-a="ajouter" data-k="${k}">Ajouter</button>`}`;
 const docu = (n, t, etat) => `<div class="docu" data-n="${n}" data-t="${t}">${ic("file-pdf")}<span><b>${n}</b><br><em>${t}</em></span></div>${etat === "demande" ? `<div class="dansb2"><button class="dansb" data-a="telecharge">Télécharger</button><button class="dansb non" data-a="refusedoc">Refuser</button></div>` : ""}`;
 const sondage = (q, l, multi, fin = "", cache) => `<div class="sond ${cache ? "cache" : ""}" data-multi="${multi ? 1 : ""}"><b>${q}</b>${l.map(([o, n, m]) => `<button data-a="vote" data-n="${n}" aria-pressed="${!!m}"><span>${o}</span><em></em></button>`).join("")}${fin ? `<small>${fin}${cache ? ", résultats à ce moment-là" : ""}</small>` : ""}</div>`;
@@ -75,7 +76,7 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 const SCELLES = [];
 const scelle = (par, contenu, photo, q) => `<div class="scelle" data-n="${SCELLES.push({ par, contenu, photo, q }) - 1}">${CADENAS}<b>Message protégé</b></div><button class="dansb" data-a="descelle">Ouvrir</button>`;
 const unique = (q) => `<div class="unique">${ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera")}<i>1</i><span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
-const capture = (t) => `<p class="sys capt">${ic("warning")}<span>${t}</span></p>`;
+const capture = (t) => sys(ic("warning") + t, "", "capt");
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple!")}${ic("lock-simple-open!")}</span>`;
 const garde = (contenu) => `<div class="garde">${CADENAS}<div>${contenu}</div></div>`;

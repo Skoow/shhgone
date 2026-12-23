@@ -12,24 +12,14 @@ const doux = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); ret
 // La soie d'en-tête, qui sort de l'ombre : pour passer derrière un titre.
 const sombre = (t) => { const { h, c, v } = THEMES[t]; return [okl(.27, c * .6, h), okl(.4, c * .9, h), okl(.56, .19, v), "#FFB98A"]; };
 
-// Un grand pan de soie par thème : même matière, un tombé différent.
-const TOMBES = {
-  commun: [[u => [-1.5 + 3 * u, -.55 - .45 * Math.sin(u * 5 + .4), .2 * Math.sin(u * 6)], .42, 1.1, 5]],
-  ocean: [[u => [-1.5 + 3 * u, -.25 - .28 * Math.sin(u * 9), 0], .3, 1, 8], [u => [-1.5 + 3 * u, -1.15 - .3 * Math.sin(u * 8 + 2), 0], .42, .9, 7]],
-  lavande: [[u => [1.5 - 2.2 * Math.sin(u * 2.7), 1.5 - 3.6 * u, 0], .5, 1.2, 4.4]],
-  petale: [[u => { const a = u * 7.4 - 1; return [.15 + (1.25 - .35 * u) * Math.cos(a), -.7 + (1.15 - .3 * u) * Math.sin(a), .3 * Math.sin(a * 1.5)]; }, .3, 1, 7]],
-  braise: [[u => [-1 + .75 * Math.sin(u * 6) + 1.3 * u, -2.2 + 3.4 * u, 0], .42, 1.2, 6]],
-  dune: [[u => [-1.5 + 3 * u, -.8 + .55 * u + .16 * Math.sin(u * 5), 0], .5, .8, 3.4], [u => [-1.5 + 3 * u, -1.35 - .35 * u + .2 * Math.sin(u * 4 + 1), 0], .55, .8, 4]],
-  foret: [[u => [-.55 + .2 * Math.sin(u * 5), -2.3 + 4.4 * u, 0], .3, 1.2, 6], [u => [.62 + .22 * Math.sin(u * 5 + 2), 2.3 - 4.4 * u, .1], .36, 1.2, 5]],
-  ardoise: [[u => [-1.6 + 3.2 * u, -2 + 3 * u, 0], .46, 1, 3]],
-};
 const pan = ([ligne, larg, tors, tours], pal, x = {}) => ({ ligne, larg: () => larg, tors: (u) => tors * Math.sin(u * tours + .3), galbe: .3, fils: 34, pal, ...x });
 const toileNeuve = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
 const reserve = {};
 const memo = (cle, f) => reserve[cle] ??= f();
-// Fond d'une conversation : la soie du thème, à peine plus foncée que la page.
-const fond = (t, nuit) => memo(`f${t}${nuit}`, () => { const { h, c, v } = THEMES[t], z = toileNeuve(585, 1266);
-  if (window.Soie) Soie.peins(z, (TOMBES[t] || TOMBES.commun).map((p) => pan(p, nuit ? [okl(.3, c * .4, h), okl(.27, c * .45, h), okl(.26, .05, v), okl(.3, c * .3, h)] : [okl(.99, c * .1, h), okl(.94, c * .42, h), okl(.945, .04, v), okl(.99, .03, h + 40)], { ombre: nuit ? .45 : .94 })), { ech: 292 });
+// Fond de l'app : deux lueurs du thème, larges et douces. Rien n'y coupe une liste ni une bulle.
+const fond = (t, nuit) => memo(`f${t}${nuit}`, () => { const { h, c, v } = THEMES[t], z = toileNeuve(195, 422), x = z.getContext("2d");
+  x.fillStyle = nuit ? okl(.175, c * .24, h) : okl(.974, c * .07, h); x.fillRect(0, 0, 195, 422);
+  for (const [px, py, r, k] of nuit ? [[20, 30, 250, okl(.26, c * .5, h)], [190, 380, 240, okl(.21, .03, v)]] : [[10, 20, 260, okl(.94, c * .26, h)], [195, 390, 250, okl(.96, .016, v)]]) { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, k); g.addColorStop(1, k + "00"); x.fillStyle = g; x.fillRect(0, 0, 195, 422); }
   return z.toDataURL(); });
 // Les dessins du thème, posés sur la soie : un masque, teinté par la couleur du thème.
 const motifDe = (t) => memo(`m${t}`, () => { const z = toileNeuve(CARREAU[0] * 2, CARREAU[1] * 2); peinsSemis(z.getContext("2d"), semis(t), 2); return `url(${z.toDataURL()})`; });
