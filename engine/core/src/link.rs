@@ -425,16 +425,19 @@ mod tests {
         let bad = [
             "pas une url".to_owned(),
             "https://x/".into(),
-            "https://x/#".into(),
-            format!("https://x/#{}", &k[1..]),
-            format!("https://x/#{k}A"),
-            format!("https://x/#m{}", &k[2..]),
-            format!("https://x/#m{k}A"),
-            format!("https://x/#{k42}+"),
-            format!("https://x/#{k42}="),
-            format!("https://x/#{k42}B"), // non canonique (bits de bourrage)
-            format!("https://x/#{k}="),
-            format!("https://x/#x{k}"),
+            "https://x/s".into(),
+            "https://x/s#".into(),
+            format!("https://x/s#{}", &k[1..]),
+            format!("https://x/s#{k}A"),
+            format!("https://x/s#m{}", &k[2..]),
+            format!("https://x/s#m{k}A"),
+            format!("https://x/s#{k42}+"),
+            format!("https://x/s#{k42}="),
+            format!("https://x/s#{k42}B"), // non canonique (bits de bourrage)
+            format!("https://x/s#{k}="),
+            format!("https://x/s#x{k}"),
+            // Bonne clé, mauvais chemin.
+            format!("https://x/#{k}"),
             format!("https://x/x#{k}"),
             format!("https://x/s/#{k}"),
             format!("https://x/ss#{k}"),
@@ -444,9 +447,9 @@ mod tests {
             format!("https://x//#{k}"),
             format!("https://x/shhdrop/#{k}"),
             // Lien collé abîmé (Review Focus 3) : point, parenthèse, « #M » majuscule.
-            format!("https://x/#{k}."),
-            format!("https://x/#{k})"),
-            format!("https://x/#M{k}"),
+            format!("https://x/s#{k}."),
+            format!("https://x/s#{k})"),
+            format!("https://x/s#M{k}"),
         ];
         for u in bad {
             assert_eq!(err(parse_link(&u, "/")), Error::LienInvalide, "{u}");
@@ -708,11 +711,11 @@ mod tests {
     fn jamais_de_panique() {
         let k = k();
         let seeds = [
-            format!("https://x.test/#{k}"),
-            format!("http://[::1]:4000/shhdrop/#m{k}"),
+            format!("https://x.test/s#{k}"),
+            format!("http://[::1]:4000/s#m{k}"),
             format!("https://x.test/s?q#l{k}"),
-            format!("https://u:p@[2001:db8::1]:8443/a/%2e/../?q#{k}.YUMz"),
-            format!("HTTPS:\\\\0x7f.1:0443\\#{k}.w4k"),
+            format!("https://u:p@[2001:db8::1]:8443/a/%2e/../s?q#{k}.YUMz"),
+            format!("HTTPS:\\\\0x7f.1:0443\\s#{k}.w4k"),
         ];
         let alter = [
             '%', '[', ']', ':', '@', '.', '/', '\\', '#', '?', 'é', '\u{0}', ' ', '\n', 'x', '0',

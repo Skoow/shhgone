@@ -807,6 +807,13 @@
       "label": "p_canon_long"
     },
     {
+      "affiche_hex": "6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d",
+      "entree_hex": "6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d6d",
+      "label": "vingt_quatre_m",
+      "p_canon_hex": "726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e726e",
+      "reserve": false
+    },
+    {
       "entree_hex": "41",
       "error": "pseudo_longueur",
       "label": "un_grapheme"

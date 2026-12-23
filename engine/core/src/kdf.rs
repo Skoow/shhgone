@@ -39,7 +39,7 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
 /// SHA-256 par morceaux (empreinte d'un fichier affichée à l'envoi) : un fichier de
 /// 2 Go est lu tranche par tranche, jamais entier en mémoire. Même résultat que [`sha256`] sur
 /// la concaténation des tranches. Fonction « empreinte » : seul le moteur des partages l'active
-/// (le module du salon reste sous son plafond de poids).
+/// (le module du salon ne s'en sert pas).
 #[cfg(feature = "empreinte")]
 #[derive(Default)]
 pub struct Sha256Stream(sha2::Sha256);

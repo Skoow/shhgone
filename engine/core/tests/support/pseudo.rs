@@ -168,9 +168,18 @@ fn cas_pseudo() -> Vec<(&'static str, String, P)> {
                 false,
             ),
         ),
-        // Le plus long p_canon possible en octets pour un graphème de base latine : 24 graphèmes de
-        // 8 points de code (lettre + 7 marques), 360 octets UTF-8 (conception : borne côté serveur).
+        // Marques refusées depuis A-Z, a-z, 0-9 seulement ; le plus long p_canon possible est
+        // celui du cas suivant (« m » devient « rn ») : 48 octets.
         ("p_canon_long", long.repeat(24), P::Err("pseudo_caracteres")),
+        (
+            "vingt_quatre_m",
+            "m".repeat(24),
+            P::Ok(
+                "mmmmmmmmmmmmmmmmmmmmmmmm",
+                "rnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrnrn",
+                false,
+            ),
+        ),
         ("un_grapheme", "A".into(), P::Err("pseudo_longueur")),
         ("vide", "".into(), P::Err("pseudo_longueur")),
         ("blancs_seuls", "   ".into(), P::Err("pseudo_longueur")),

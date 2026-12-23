@@ -86,7 +86,7 @@ pub enum Error {
 }
 
 impl Error {
-    /// Message exact, identique à celui de l'ancien moteur TypeScript.
+    /// Message exact, le même pour le site et les apps.
     pub const fn message(self) -> &'static str {
         match self {
             Error::Base64Invalide => "base64url invalide",
@@ -194,5 +194,10 @@ mod tests {
         assert_eq!(Error::TitreTropLong.to_string(), "titre_trop_long");
         assert_eq!(Error::PseudoLongueur.to_string(), "pseudo_longueur");
         assert_eq!(Error::PseudoCaracteres.to_string(), "pseudo_caracteres");
+        assert_eq!(Error::JetonInvalide.to_string(), "jeton_invalide");
+        assert_eq!(Error::CleRecupLongueur.to_string(), "cle_recup_longueur");
+        assert_eq!(Error::CleRecupCaractere.to_string(), "cle_recup_caractere");
+        assert_eq!(Error::CleRecupControle.to_string(), "cle_recup_controle");
+        assert_eq!(Error::CredIdInvalide.to_string(), "cred_id_invalide");
     }
 }

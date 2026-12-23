@@ -12,7 +12,7 @@
 //!
 //! **Forme canonique** (`pseudo_canon`, clé d'unicité) : NFKC, minuscules, squelette UTS #39
 //! (sosies : « А » cyrillique = « A », « 0 » = « o », « 1 » = « l », « m » = « rn »), minuscules,
-//! NFKC, puis seuls restent lettres, chiffres et marques non ASCII : `-` et `_` disparaissent de
+//! NFKC, i = l (donc i, l et 1 sont une seule lettre), puis seuls restent lettres, chiffres et marques non ASCII : `-` et `_` disparaissent de
 //! la clé, donc « jean-luc », « jean_luc » et « jeanluc » sont un seul pseudo.
 use crate::error::{Error, Result};
 use unicode_normalization::UnicodeNormalization;
@@ -114,7 +114,7 @@ fn est_accent(c: char) -> bool {
 
 /// Pseudo sans ses accents (décomposition canonique, retrait des marques U+0300 à U+036F). Sans
 /// effet sur l'ASCII. (`decompose_canonical` : la table déjà liée par NFC, rien de plus dans le
-/// module du salon, dont le poids est plafonné.)
+/// module du salon.)
 pub fn sans_accents(p: &str) -> String {
     let mut out = String::with_capacity(p.len());
     for c in p.chars() {
@@ -168,8 +168,7 @@ pub fn pseudo_salon_canon(pseudo: &str) -> String {
 }
 
 /// Forme canonique (clé d'unicité, `p_canon` du compte) d'un pseudo déjà rendu par
-/// [`pseudo_valide`] : voir l'en-tête du module. « Léa », « LÉA » et « lé a » ont la même ;
-/// « Léa » et « Lea » non (les marques restent).
+/// [`pseudo_valide`] : voir l'en-tête du module. « Lea », « LEA » et « le_a » ont la même.
 pub fn pseudo_canon(pseudo: &str) -> String {
     let bas: String = pseudo.nfkc().collect::<String>().to_lowercase();
     // Squelette UTS #39, puis minuscules de nouveau (le squelette peut redonner des majuscules).

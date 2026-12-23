@@ -105,9 +105,10 @@ fn aller_retour_et_refus() {
     let jeton = finaliser(&spki, EMETTEUR, &d.etat, &rep).unwrap();
     assert_eq!(jeton.len(), JETON_LEN);
     verifier(&spki, EMETTEUR, &jeton).unwrap();
-    // Deux demandes ne se ressemblent pas (nonce et facteur neufs).
+    // Nonce et facteur neufs à chaque demande.
     let d2 = preparer(&spki, EMETTEUR).unwrap();
-    assert_ne!(d.requete, d2.requete);
+    assert_ne!(d.etat[..32], d2.etat[..32]);
+    assert_ne!(d.etat[32..], d2.etat[32..]);
     // Réponse altérée, réponse d'une autre clé, autre émetteur, jeton altéré : refus.
     let mut alt = rep.clone();
     alt[NK - 1] ^= 1;
@@ -132,6 +133,25 @@ fn aller_retour_et_refus() {
         verifier(&autre.pk.to_spki().unwrap(), EMETTEUR, &jeton).err(),
         Some(Error::JetonInvalide)
     );
+    // Clé publique : un seul encodage accepté (ces octets, longueur et paramètres PSS, ne sont pas
+    // lus par la bibliothèque), 2 048 bits exactement.
+    let non_canonique = |i: usize| {
+        let mut k = spki.clone();
+        k[i] ^= 1;
+        k
+    };
+    let longue = Kp::generate(&mut DefaultRng, 3072).unwrap();
+    for k in [
+        non_canonique(3),
+        non_canonique(40),
+        longue.pk.to_spki().unwrap(),
+    ] {
+        assert_eq!(preparer(&k, EMETTEUR).err(), Some(Error::JetonInvalide));
+        assert_eq!(
+            verifier(&k, EMETTEUR, &jeton).err(),
+            Some(Error::JetonInvalide)
+        );
+    }
     for i in [0, 5, 40, 70, 100, JETON_LEN - 1] {
         let mut j = jeton.clone();
         j[i] ^= 0x80;
