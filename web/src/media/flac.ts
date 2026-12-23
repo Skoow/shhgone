@@ -1,7 +1,8 @@
 // FLAC (spec §35.2) : blocs de métadonnées VORBIS_COMMENT, PICTURE,
-// APPLICATION, PADDING et ID3v2 de tête retirés ; STREAMINFO, SEEKTABLE, CUESHEET et les trames
+// APPLICATION, PADDING et ID3v2 de tête retirés, étiquettes de fin (ID3v1, APEv2…) aussi ; STREAMINFO, SEEKTABLE, CUESHEET et les trames
 // gardés octet pour octet, drapeau « dernier bloc » reposé. Bloc hors fichier → `Malformed`.
 import { Malformed, concat, startsWith } from "./bytes";
+import { audioEnd } from "./mp3";
 
 const KEEP: ReadonlySet<number> = new Set([0, 3, 5]); // STREAMINFO, SEEKTABLE, CUESHEET
 /** En-têtes de métadonnées gardés lus en mémoire au plus (une table de recherche reste petite). */
@@ -47,6 +48,7 @@ export async function cleanFlac(file: Blob): Promise<Blob | null> {
   if (o < file.size && !(sync[0] === 0xff && (sync[1]! & 0xfe) === 0xf8)) throw new Malformed("trame");
   // Drapeau « dernier bloc » : seulement sur le dernier gardé.
   kept.forEach((b, i) => (b[0] = (b[0]! & 0x7f) | (i === kept.length - 1 ? 0x80 : 0)));
-  if (!dropped) return null;
-  return new Blob([new TextEncoder().encode("fLaC"), concat(kept), file.slice(o)], { type: file.type });
+  const to = await audioEnd(file, o);
+  if (!dropped && to === file.size) return null;
+  return new Blob([new TextEncoder().encode("fLaC"), concat(kept), file.slice(o, to)], { type: file.type });
 }

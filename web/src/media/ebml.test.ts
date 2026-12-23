@@ -45,6 +45,17 @@ describe("WebM et MKV : nettoyage en place", () => {
     expect([...out.subarray(c, tags > 0 ? tags : undefined)]).toEqual([...src.subarray(c, tags > 0 ? tags : undefined)]);
   });
 
+  it("Void déjà là : ancien contenu mis à zéro, rien à refaire ensuite", async () => {
+    const propre = await clean(fx("meta.webm"));
+    const src = propre.slice();
+    // Void écrit par le nettoyage, rempli comme le laisserait un éditeur qui recouvre une étiquette.
+    const vides = (await cleanEbml(new Blob([fx("meta.webm")]))).filter((p) => p.bytes[0] === 0xec && p.bytes.length >= 20);
+    expect(vides.length).toBeGreaterThan(0);
+    for (const p of vides) src.set(new TextEncoder().encode("ReperTitre"), p.at + p.bytes.length - 10);
+    expect(found(await clean(src), MARKERS)).toEqual([]);
+    expect(await clean(src)).toEqual(propre);
+  });
+
   it("Void de toute taille : en-tête valide qui couvre exactement la place", () => {
     for (const n of [2, 3, 8, 9, 10, 127, 128, 200, 70_000]) {
       const v = voidBytes(n);

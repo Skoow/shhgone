@@ -1,6 +1,7 @@
 // HEIC / HEIF / AVIF (spec §35.2, Q-MD2) : nettoyage en place, à longueur constante (aucun
 // octet ne bouge, donc `iloc` reste juste). Données de l'élément `Exif` : EXIF vide valide
-// (18 octets ; avec la seule vignette IFD1 intacte s'il y en a une, ; l'orientation de HEIF n'est pas dans l'EXIF) puis zéros ; élément XMP : paquet XMP vide puis espaces ; propriété `udes`
+// (18 octets ; avec la seule vignette IFD1 intacte s'il y en a une) puis zéros ; élément XMP :
+// paquet XMP vide puis espaces ; tout autre élément `mime` : échec ; propriété `udes`
 // (titre, description, mots-clés) et boîtes hors liste renommées `free` et mises à zéro ;
 // contenu des `free`/`skip` mis à zéro. L'orientation de HEIF est dans `irot`/`imir` (gardés).
 // `iloc` méthode 2, extent hors fichier ou partagé avec une image, `moov` (suites d'images,
@@ -180,7 +181,8 @@ export async function cleanHeif(blob: Blob): Promise<Patch[]> {
   const idat = kids.find((k) => k.type === "idat");
   const list = iinf ? items(m, iinf, base) : [];
   const locs = iloc ? locations(m, iloc, base, idat ? idat.start + idat.head : null) : new Map();
-  const targets = list.filter((i) => i.type === "Exif" || (i.type === "mime" && i.contentType.trim().toLowerCase() === "application/rdf+xml"));
+  const targets = list.filter((i) => i.type === "Exif" || i.type === "mime");
+  if (targets.some((t) => t.type === "mime" && t.contentType.split(";")[0]!.trim().toLowerCase() !== "application/rdf+xml")) throw new Malformed("heif_mime");
   const targetIds = new Set(targets.map((t) => t.id));
   const shared = overlapIndex([...locs.entries()].filter(([id]) => !targetIds.has(id)).flatMap(([, l]) => l.extents), blob.size);
   if (targets.reduce((n, t) => n + (locs.get(t.id)?.extents.length ?? 0), 0) > TARGET_EXTENTS_MAX) throw new Malformed("heif_trop_d_extents");

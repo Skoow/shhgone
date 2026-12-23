@@ -4,9 +4,10 @@
 // intégrées retirées (pixels inchangés), chemins locaux retirés (modèle attaché de Word et sa
 // relation, x15ac:absPath d'Excel), ZIP réécrit (zip.ts). Paramètres d'imprimante gardés.
 // customXml/ est gardé : il porte des données liées au
-// document (bibliographie, contrôles de contenu liés), le retirer altérerait le document. Règle (D41-27) : on ne retire que ce qui n'altère pas le document lui-même ; commentaires,
-// personnes et suivi des modifications restent intacts (auteurs et dates compris). Le résultat est relu par le même analyseur : il ne doit
-// plus rien demander, sinon `Malformed` (→ `echec`).
+// document (bibliographie, contrôles de contenu liés), le retirer altérerait le document. Règle
+// (D41-27) : on ne retire que ce qui n'altère pas le document lui-même ; commentaires, personnes
+// et suivi des modifications restent intacts (auteurs et dates compris). Le résultat est relu par
+// le même analyseur : il ne doit plus rien demander, sinon `Malformed` (→ `echec`).
 import { STRIP_MAX } from "../limits";
 import { Malformed, equal } from "./bytes";
 import { FORMAT_HEAD, detectFormat } from "./format";
@@ -21,7 +22,6 @@ import { entryData, isNormalized, readZip, writeZip, type ZipEntry, type ZipFile
 
 export type OfficeKind = "ooxml" | "odf";
 export type OfficeResult = { state: "protege" } | { state: "ok"; data: Blob };
-
 
 const RELS = "http://schemas.openxmlformats.org/package/2006/relationships";
 const CT = "http://schemas.openxmlformats.org/package/2006/content-types";
@@ -52,7 +52,9 @@ function partPath(source: string, target: string): string {
 }
 const norm = (t: string) => t.replace(/^\//u, "");
 
-const OOXML_PROPS = new Set(["docProps/core.xml", "docProps/app.xml", "docProps/custom.xml"]);
+const OOXML_PROPS = ["docProps/core.xml", "docProps/app.xml", "docProps/custom.xml"];
+/** Relations du paquet vers ses propriétés : la partie peut porter un autre nom (paquets .NET : « ….psmdcp »). */
+const PROPS_REL = /\/(?:metadata\/core-properties|extended-properties|custom-properties)$/u;
 const OOXML_MEDIA = /^(word|xl|ppt)\/media\/[^/]+$/u;
 
 const ODF_MEDIA = /^Pictures\/[^/]+$/u;
@@ -108,12 +110,15 @@ async function plan(file: Blob, zip: ZipFile, kind: OfficeKind): Promise<Plan> {
       when: (a) => !keep(a, a.get("TargetMode") === "External" ? null : partPath(relsSource(en.name), a.get("Target") ?? "")),
       drop: true,
     });
+    const props = new Set(OOXML_PROPS.map((n) => n.toLowerCase()));
     const doomed = (root: boolean, type: string) => root && THUMB_REL.test(type);
     for (const en of relsFiles) {
       const root = en.name === "_rels/.rels";
       rewriteXml(await xml(en), [
         relRule(en, (a, target) => {
-          if (target !== null && doomed(root, a.get("Type") ?? "") && byName.has(target)) removed.add(target);
+          const type = a.get("Type") ?? "";
+          if (target !== null && doomed(root, type) && byName.has(target)) removed.add(target);
+          if (root && target !== null && PROPS_REL.test(type)) props.add(target.toLowerCase());
           return true;
         }),
       ]);
@@ -151,7 +156,7 @@ async function plan(file: Blob, zip: ZipFile, kind: OfficeKind): Promise<Plan> {
     }
     for (const en of zip.entries) {
       if (removed.has(en.name) || cited.has(en.name) || RELS_PART.test(en.name) || en.name === "[Content_Types].xml") continue;
-      if (OOXML_PROPS.has(en.name)) await edit(en, minimalPart(await xml(en), () => false));
+      if (props.has(en.name.toLowerCase())) await edit(en, minimalPart(await xml(en), () => false));
       else if (OOXML_MEDIA.test(en.name)) await image(en);
     }
     return p;

@@ -88,7 +88,7 @@ describe("ReportSheet", () => {
     await presser("Continuer");
     expect(onconfirm).not.toHaveBeenCalled();
     expect(texte()).toContain("Harcèlement");
-    expect(texte()).toContain("Chaque personne qui a ouvert ce partage compte pour une voix. Il est supprimé pour tout le monde quand la moitié des ouvertures permises l'ont signalé. Nous ne voyons pas le contenu et ne gardons que la catégorie, sans rien qui vous identifie.");
+    expect(texte()).toContain("Chaque connexion compte pour une voix. Le partage est supprimé pour tout le monde quand la moitié des ouvertures permises l'ont signalé (deux voix au moins dès deux ouvertures). Nous ne voyons pas le contenu et ne gardons que la catégorie, sans rien qui vous identifie.");
     expect(document.activeElement).toBe(bouton("Annuler"));
     await presser("Signaler");
     expect(onconfirm).toHaveBeenCalledExactlyOnceWith(6);

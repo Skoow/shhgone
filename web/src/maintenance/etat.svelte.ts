@@ -55,8 +55,14 @@ export function lireEtat(o: unknown): Annonce | null {
   return entier(f) && f <= debut ? { debut, dureeMin, retour, imminente, fermeture: f } : { debut, dureeMin, retour, imminente };
 }
 
-/** Lit l'état du service ; une erreur (réseau, serveur ancien) laisse l'état connu tel quel. Vrai : lu. */
-export async function rafraichir(f: typeof fetch = (i, o) => globalThis.fetch(i, o)): Promise<boolean> {
+let enVol: Promise<boolean> | null = null;
+/**
+ * Lit l'état du service (une lecture en cours est partagée) ; une erreur de réseau laisse l'état
+ * connu tel quel. Vrai : lu, services compris.
+ */
+export const rafraichir = (f: typeof fetch = (i, o) => globalThis.fetch(i, o)): Promise<boolean> => (enVol ??= lire(f).finally(() => (enVol = null)));
+
+async function lire(f: typeof fetch): Promise<boolean> {
   try {
     const r = await f("/api/status", { method: "GET", credentials: "same-origin", redirect: "error", cache: "no-store" });
     if (!r.ok) return false;
@@ -64,7 +70,7 @@ export async function rafraichir(f: typeof fetch = (i, o) => globalThis.fetch(i,
     maintenance.annonce = lireEtat(o);
     maintenance.services = lireServices(o);
     maintenance.lu = Date.now();
-    return true;
+    return maintenance.services !== null;
   } catch {
     // Hors ligne ou serveur qui redémarre : rien à changer.
     return false;

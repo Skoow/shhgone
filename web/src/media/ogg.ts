@@ -3,7 +3,7 @@
 // pochette (METADATA_BLOCK_PICTURE). Les pages d'en-tête sont refaites ; les pages audio sont
 // reprises telles quelles, seuls leur numéro de séquence et leur CRC changent si le nombre de
 // pages d'en-tête a changé. Flux multiplexés ou chaînés, autre codec, CRC faux → `Malformed`.
-import { Malformed, concat, startsWith } from "./bytes";
+import { Malformed, concat, equal, startsWith } from "./bytes";
 
 /** Taille maximale traitée (toutes les pages sont relues pour vérifier leur CRC). */
 export const OGG_MAX = 1024 * 1024 * 1024;
@@ -111,7 +111,6 @@ function headerPages(packets: Uint8Array[], serial: number, firstSeq: number): U
 
 const OPUS_TAGS = new Uint8Array([...new TextEncoder().encode("OpusTags"), 0, 0, 0, 0, 0, 0, 0, 0]);
 const VORBIS_COMMENT = new Uint8Array([3, ...new TextEncoder().encode("vorbis"), 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** Fichier nettoyé, ou null s'il n'y a rien à changer (commentaires déjà vides). */
 export async function cleanOgg(file: Blob, foldBytes = OGG_FOLD, pagesMax = OGG_PAGES_MAX): Promise<Blob | null> {
@@ -156,7 +155,7 @@ export async function cleanOgg(file: Blob, foldBytes = OGG_FOLD, pagesMax = OGG_
   const opus = want === 2;
   const empty = opus ? OPUS_TAGS : VORBIS_COMMENT;
   if (!startsWith(packets[1]!, 0, opus ? "OpusTags" : "\x03vorbis")) throw new Malformed("commentaires");
-  const clean = same(packets[1]!, empty);
+  const clean = equal(packets[1]!, empty);
   let acc: Blob | null = null;
   let shift = 0;
   if (!clean) {

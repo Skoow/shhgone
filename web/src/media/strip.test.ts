@@ -209,6 +209,19 @@ describe("nettoyage des images (spec §35.2)", () => {
     expect(indexOf(out, new TextEncoder().encode("udes"))).toBe(-1);
   });
 
+  it("HEIC : XMP au type suivi d'un paramètre → vidé ; élément mime d'un autre type → echec", async () => {
+    const src = fx("meta.heic");
+    const type = new TextEncoder().encode("application/rdf+xml");
+    const at = indexOf(src, type);
+    expect(at).toBeGreaterThan(0);
+    const avec = src.slice();
+    avec.set(new TextEncoder().encode("application/rdf+xml;".slice(0, type.length)), at);
+    const autre = src.slice();
+    autre.set(new TextEncoder().encode("text/xml\0"), at);
+    expect((await clean("x.heic", autre)).r).toMatchObject({ state: "echec", reason: "malformed:heif_mime" });
+    expect(found((await clean("x.heic", avec)).out)).toEqual([]);
+  });
+
   it("HEIC : iloc méthode 2, extent hors fichier → echec", async () => {
     const src = fx("meta.heic");
     const iloc = indexOf(src, new TextEncoder().encode("iloc"));

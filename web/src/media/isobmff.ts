@@ -1,4 +1,4 @@
-// Boîtes ISOBMFF (HEIF, AVIF ; MP4 en 9c) : lecture à bornes vérifiées. Une taille 0
+// Boîtes ISOBMFF (HEIF, AVIF, MP4) : lecture à bornes vérifiées. Une taille 0
 // (« jusqu'à la fin ») n'est permise qu'à la dernière boîte de son parent ; une taille 1 lit
 // la taille 64 bits ; toute boîte qui sort de son parent est `Malformed`.
 import { Malformed, ascii, u32be, u64be, u8 } from "./bytes";

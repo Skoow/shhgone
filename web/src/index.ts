@@ -1,4 +1,4 @@
-// Interface publique du client Shhdrop (pour l'interface du Plan 2). Seules les fonctions
+// Interface publique du client Shhdrop (pour l'interface). Seules les fonctions
 // sûres sont exportées : la couche HTTP (transfer/api) et les dérivations de clés restent
 // internes, pour qu'aucun écran ne puisse envoyer un secret au serveur par erreur.
 export {

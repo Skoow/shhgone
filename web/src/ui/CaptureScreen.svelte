@@ -45,7 +45,8 @@
   let error = $state<CaptureError | null>(null);
   let facing = $state<Facing>("environment");
   let elapsed = $state(0);
-  let limitHit = $state(false);
+  /** Arrêt sans geste de la personne : la raison, dite à la relecture. */
+  let arret = $state<"cap.limit" | "cap.stopped" | null>(null);
   let url = $state<string | null>(null);
   let flash = $state(false);
   // Format que le nettoyage ne reconnaît pas (dates, nom du navigateur peut-être
@@ -105,7 +106,7 @@
     clearUrl();
     result = null;
     elapsed = 0;
-    limitHit = false;
+    arret = null;
     unclean = false;
   }
 
@@ -163,13 +164,11 @@
       phase = "error";
       return;
     }
-    limitHit = false;
+    arret = null;
     rec = startRecorder(stream, picked, "video", {
       maxMs,
-      onlimit: () => {
-        limitHit = true;
-        void finish();
-      },
+      onlimit: () => ((arret = "cap.limit"), void finish()),
+      onstopped: () => ((arret = "cap.stopped"), void finish()),
     });
     const r = rec;
     elapsed = 0;
@@ -205,7 +204,7 @@
     result = null;
     unclean = false;
     elapsed = 0;
-    limitHit = false;
+    arret = null;
     void start();
   }
   function use() {
@@ -303,8 +302,8 @@
       {#if phase === "review" && unclean}
         <p class="note warn" role="alert">{t("cap.unclean")}</p>
       {/if}
-      {#if limitHit}
-        <p class="note warn" role="status">{t("cap.limit")}</p>
+      {#if arret}
+        <p class="note warn" role="status">{t(arret)}</p>
       {/if}
       <p class="note info-note">{t("cap.note.camera")}</p>
       {#if showModes}

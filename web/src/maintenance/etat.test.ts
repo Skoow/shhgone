@@ -55,6 +55,12 @@ describe("état du service", () => {
     expect(maintenance.annonce).toBeNull();
   });
 
+  it("deux lectures demandées ensemble (site et page État) : une seule requête", async () => {
+    const f = repondre({ maintenance: null });
+    await Promise.all([rafraichir(f), rafraichir(f)]);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it("surveiller : au chargement puis toutes les 5 min (2 min pendant une annonce) ; arrêtée, plus rien", async () => {
     vi.useFakeTimers();
     const f = repondre({ maintenance: null });

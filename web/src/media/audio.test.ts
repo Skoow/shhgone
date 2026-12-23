@@ -95,6 +95,12 @@ describe("FLAC et WAV", () => {
     expect(out[4]! & 0x7f).toBe(0); // STREAMINFO en premier
     expect(await cleanFlac(blob(out))).toBeNull();
   });
+  it("FLAC suivi d'un ID3v1 : étiquette coupée, trames identiques", async () => {
+    const propre = await bytes((await cleanFlac(blob(fx("meta.flac"))))!);
+    const id3 = new Uint8Array(128);
+    id3.set(new TextEncoder().encode("TAGReperTitre"));
+    expect(await bytes((await cleanFlac(new Blob([propre, id3])))!)).toEqual(propre);
+  });
   it("meta.wav : LIST et bext retirés, taille RIFF juste, data identique", async () => {
     const src = fx("meta.wav");
     expect(found(src, MARKERS).length).toBeGreaterThan(0);

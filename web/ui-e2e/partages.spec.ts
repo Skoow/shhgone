@@ -121,7 +121,7 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
   await expect(page.locator("main")).not.toContainText("Les partages envoyés depuis cet onglet");
   // Sans compte, liste vide : la seule carte « Gardez vos partages », avec « Créer un compte » dedans (5 décembre).
   await expect(page.locator("[data-shares-session]")).toBeVisible();
-  await expect(page.locator("[data-shares-session]")).toContainText("Un compte gratuit les garde sur vos appareils.");
+  await expect(page.locator("[data-shares-session]")).toContainText("Un compte gratuit les garde, sur un appareil à la fois.");
   await expect(page.locator("[data-shares-empty]")).toHaveCount(0);
   // Plus de phrase du bas sur la liste et le compte (3 décembre).
   await expect(page.locator("[data-shares-device]")).toHaveCount(0);

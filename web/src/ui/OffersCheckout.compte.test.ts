@@ -109,7 +109,7 @@ describe("compte exigé pour acheter (D42-65)", () => {
   it("phrase sous le bouton : l'offre est liée au compte (plus « Sans compte, votre offre ne vit que sur cet appareil »)", async () => {
     await monter({ compte: { connecte: () => true, commander: vi.fn() } });
     const dev = document.querySelector(".dev")!.textContent!;
-    expect(dev).toContain("Une offre s'achète avec un compte et lui reste rattachée");
+    expect(dev).toContain("Une offre s'achète avec un compte et le suit, sur un appareil à la fois");
     expect(dev).not.toContain("ne vit que sur cet appareil");
   });
 });

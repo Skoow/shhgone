@@ -47,8 +47,7 @@
   /** ids : identifiants des lignes, dans l'ordre de `items` (brouillon d'envoi, spec §41.14). */
   export type SendState = { items: Item[]; ids: string[]; ttlHours: number; maxOpens: number; /** null : sans mot de passe (D42-28). */ password: string | null; rights: Rights; keepTtlH?: KeepTtl; /** Nom du partage, tel que saisi. */ title?: string };
   type Props = {
-    /** Envoi. Sans lui : avis « Envoi : prochaine étape ». */
-    onsend?: (state: SendState) => void;
+    onsend: (state: SendState) => void;
     /** Faux pendant un envoi (composeur caché) : ni collage ni dépôt n'ajoutent rien (S9). */
     active?: boolean;
     /**
@@ -676,8 +675,7 @@
   function send() {
     if (reasonText) return;
     const state: SendState = { items: composer.toApiItems(), ids: composer.items.map((i) => i.id), ttlHours: options.ttlHours, maxOpens: options.maxOpens, password: options.password, ...sendRights(options), ...sendTitle(options) };
-    if (onsend) onsend(state);
-    else say(t("compose.send.soon"));
+    onsend(state);
   }
 
   // Quitter la page avec une liste non vide : la liste serait perdue (UI §9.2.9). Composeur masqué

@@ -219,7 +219,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
     await expect(q.locator("[data-tabs]")).toHaveCount(0);
     // Plus de phrase sous le titre (12 décembre) : la carte « Gardez vos partages ».
     await expect(q.locator("main")).not.toContainText("Les partages envoyés depuis cet onglet");
-    await expect(q.locator("[data-shares-session]")).toContainText("Un compte gratuit les garde sur vos appareils.");
+    await expect(q.locator("[data-shares-session]")).toContainText("Un compte gratuit les garde, sur un appareil à la fois.");
     await expect(cartes(q)).toHaveCount(0);
     expect(await bases(q)).not.toContain("shhdrop-partages");
     expect(await q.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("shhdrop-partages:e:")).length)).toBe(0);

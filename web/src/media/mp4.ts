@@ -12,7 +12,7 @@
 //   « compressorname ») mis à zéro : ils nomment l'appareil ou le logiciel ;
 // Gardés octet pour octet : flux audio et vidéo, matrice de tkhd (rotation), stsd, edts, mvex,
 // moof, sidx. Seul moov est lu en mémoire ; mdat jamais.
-import { Malformed, ascii, u32be, u64be } from "./bytes";
+import { Malformed, ascii, equal, u32be, u64be } from "./bytes";
 import { children, fullBox, topLevel, type Box } from "./isobmff";
 import type { Patch } from "./patch";
 
@@ -216,18 +216,13 @@ export async function cleanMp4(file: Blob): Promise<Patch[]> {
     }
   }
   // moov : un seul correctif, seulement s'il a changé.
-  if (!sameBytes(before, moov.bytes)) out.push({ at: box.start, bytes: moov.bytes });
+  if (!equal(before, moov.bytes)) out.push({ at: box.start, bytes: moov.bytes });
   for (const r of wipe) {
     if (r.to > file.size || r.from >= r.to) throw new Malformed("echantillon_hors_fichier");
     if (!(await allZero(file, r.from, r.to))) zeros(out, r.from, r.to);
   }
   if (out.length > PATCH_MAX) throw new Malformed("trop_de_correctifs");
   return out;
-}
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return a.length === b.length;
 }
 
 /** Vrai si [from, to) du fichier n'a que des zéros (lecture par tranches de 4 Mio). */

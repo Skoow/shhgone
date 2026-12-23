@@ -149,24 +149,29 @@ export function startRecorder(
   stream: MediaStream,
   picked: Picked,
   mode: "video" | "voice",
-  o: { Recorder?: RecorderCtor; now?: () => number; onlimit?: () => void; maxMs?: number } = {},
+  o: { Recorder?: RecorderCtor; now?: () => number; onlimit?: () => void; /** L'enregistreur s'est arrêté seul (erreur, micro ou caméra retirés). */ onstopped?: () => void; maxMs?: number } = {},
 ): Recording {
   const Rec = o.Recorder ?? (globalThis.MediaRecorder as unknown as RecorderCtor);
   const now = o.now ?? (() => performance.now());
   const rec = new Rec(stream, mode === "video" ? { mimeType: picked.mime, videoBitsPerSecond: VIDEO_BPS } : { mimeType: picked.mime, audioBitsPerSecond: VOICE_BPS });
   const chunks: Blob[] = [];
   let cancelled = false;
+  let halted = false;
   const type = picked.mime.split(";")[0]!;
   const done = new Promise<Blob>((resolve) => {
     rec.ondataavailable = (e) => {
       if (!cancelled && e.data.size > 0) chunks.push(e.data);
     };
-    rec.onstop = () => resolve(new Blob(chunks, { type }));
+    rec.onstop = () => {
+      resolve(new Blob(chunks, { type }));
+      if (!halted) o.onstopped?.();
+    };
   });
   const t0 = now();
   rec.start(1000);
   const limit = setTimeout(() => o.onlimit?.(), o.maxMs ?? limitMs(mode));
   const halt = () => {
+    halted = true;
     clearTimeout(limit);
     if (rec.state !== "inactive") rec.stop();
   };

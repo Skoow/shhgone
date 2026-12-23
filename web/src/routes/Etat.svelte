@@ -55,9 +55,9 @@
   <section aria-labelledby="etat-list">
     <h2 id="etat-list" class="sr-only">{t("etat.list")}</h2>
     <p class="statut" role="status" data-etat-statut>
-      {#if joint === false}{t("etat.injoignable")}{:else if services === null}{t("etat.lecture")}{:else}{lu}{/if}
+      {#if joint === false}{t("etat.injoignable")}{:else if joint === null || services === null}{t("etat.lecture")}{:else}{lu}{/if}
     </p>
-    {#if services !== null}
+    {#if joint && services !== null}
       <ul class="liste">
         {#each SERVICES as s (s)}
           {@const e = services[s]}

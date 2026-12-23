@@ -4,11 +4,12 @@
 // - dans Info : Title, DateUTC, SegmentUUID, PrevUUID, NextUUID, SegmentFilename, PrevFilename,
 //   NextFilename : Void de même taille ; MuxingApp et WritingApp (obligatoires) mis à zéro
 //   (chaîne vide complétée d'octets nuls, permise par la norme ; aucune marque du service,
-//   comme strip-capture.ts) ; un CRC-32 de Info devenu faux est lui aussi remplacé par un Void.
+//   comme strip-capture.ts) ; un CRC-32 de Info devenu faux est lui aussi remplacé par un Void ;
+// - contenu des Void déjà là (Segment et Info) mis à zéro : ancienne étiquette recouverte.
 // Gardés : pistes, Cluster, Cues, chapitres, pièces jointes (polices de sous-titres). Aucune
 // position ne bouge : SeekHead et Cues restent justes. Taille inconnue permise seulement pour
 // Segment et Cluster ; tout le reste → `Malformed`.
-import { Malformed } from "./bytes";
+import { Malformed, equal } from "./bytes";
 import type { Patch } from "./patch";
 
 const EBML_HEADER = 0x1a45dfa3;
@@ -26,6 +27,8 @@ const INFO_VOID: ReadonlySet<number> = new Set([0x7ba9, 0x4461, 0x73a4, 0x3cb923
 const INFO_APP: ReadonlySet<number> = new Set([0x4d80, 0x5741]);
 /** Info lu en mémoire au plus. */
 const INFO_MAX = 1 << 20;
+/** Void non nuls effacés, au plus par élément (en pratique quelques Kio). */
+const VOID_MAX = 32 << 20;
 
 /** Lecture d'un Blob par fenêtres de 1 Mio (les en-têtes d'éléments se suivent). */
 class Reader {
@@ -115,6 +118,7 @@ export async function cleanEbml(file: Blob): Promise<Patch[]> {
     if (!SEGMENT_KIDS.has(el.id)) throw new Malformed("element_inconnu");
     if (el.unknown && el.id !== CLUSTER) throw new Malformed("taille_inconnue");
     if (el.id === TAGS) out.push({ at: el.start, bytes: voidBytes(el.end - el.start) });
+    else if (el.id === VOID) out.push(...(await zeroed(r, el.data, el.end)));
     else if (el.id === INFO) {
       if (++infos > 1 || el.end - el.start > INFO_MAX) throw new Malformed("info");
       out.push(...(await cleanInfo(r, el)));
@@ -123,6 +127,16 @@ export async function cleanEbml(file: Blob): Promise<Patch[]> {
   }
   if (infos !== 1) throw new Malformed("info");
   return out;
+}
+
+/** Contenu [from, to) mis à zéro ; rien s'il l'est déjà. */
+async function zeroed(r: Reader, from: number, to: number): Promise<Patch[]> {
+  for (let o = from; o < to; o += 1 << 20) {
+    if ((await r.bytes(o, Math.min(1 << 20, to - o))).every((v) => v === 0)) continue;
+    if (to - from > VOID_MAX) throw new Malformed("void");
+    return [{ at: from, bytes: new Uint8Array(to - from) }];
+  }
+  return [];
 }
 
 /** Fin d'un Cluster de taille inconnue : premier élément de niveau Segment qui suit. */
@@ -150,19 +164,13 @@ async function cleanInfo(r: Reader, info: El): Promise<Patch[]> {
     const end = data + sz.value;
     if (sz.unknown || end > b.length) throw new Malformed("info");
     if (INFO_VOID.has(id.value)) out.push({ at: info.start + p, bytes: voidBytes(end - p) });
-    else if (INFO_APP.has(id.value)) {
+    else if (INFO_APP.has(id.value) || id.value === VOID) {
       const want = new Uint8Array(end - data);
-      if (!same(b.subarray(data, end), want)) out.push({ at: info.start + data, bytes: want });
+      if (!equal(b.subarray(data, end), want)) out.push({ at: info.start + data, bytes: want });
     } else if (id.value === CRC32) crc = { at: info.start + p, len: end - p };
     p = end;
   }
   // Un CRC-32 de Info ne serait plus juste : remplacé par un Void.
   if (crc && out.length > 0) out.push({ at: crc.at, bytes: voidBytes(crc.len) });
   return out;
-}
-
-function same(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
 }

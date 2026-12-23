@@ -2,7 +2,7 @@
 // (spec §35.2). Retirés : toutes les ID3v2 du début (pied de page compris),
 // ID3v2.4 de fin (« 3DI »), ID3v1 (« TAG ») et son extension « TAG+ », APEv2 (« APETAGEX »),
 // Lyrics3 v2. Gardée : la trame Xing/Info/LAME (lecture à débit variable), première trame audio.
-import { Malformed, startsWith } from "./bytes";
+import { Malformed, startsWith, u32le } from "./bytes";
 
 /** Fenêtre lue en tête et en fin (les étiquettes de tête peuvent porter une pochette). */
 const SYNC_WINDOW = 64 * 1024;
@@ -12,7 +12,6 @@ const syncsafe = (b: Uint8Array, o: number) => {
   for (let i = 0; i < 4; i++) if (b[o + i]! & 0x80) throw new Malformed("id3_taille");
   return (b[o]! << 21) | (b[o + 1]! << 14) | (b[o + 2]! << 7) | b[o + 3]!;
 };
-const u32le = (b: Uint8Array, o: number) => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
 const isSync = (b: Uint8Array, o: number) => o + 1 < b.length && b[o] === 0xff && (b[o + 1]! & 0xe0) === 0xe0;
 
 /** Plage audio [from, to) à garder ; toute la plage du fichier si rien n'est à retirer. */
@@ -36,9 +35,15 @@ export async function audioRange(file: Blob): Promise<{ from: number; to: number
   if (s >= head.length) throw new Malformed("pas_de_trame");
   from += s;
 
-  let to = file.size;
-  const tailStart = Math.max(from, to - TAIL);
-  const t = new Uint8Array(await file.slice(tailStart, to).arrayBuffer());
+  const to = await audioEnd(file, from);
+  if (to <= from) throw new Malformed("vide");
+  return { from, to };
+}
+
+/** Fin de l'audio commencé en `from` : les étiquettes de fin coupées (MP3, AAC, FLAC). */
+export async function audioEnd(file: Blob, from: number): Promise<number> {
+  const tailStart = Math.max(from, file.size - TAIL);
+  const t = new Uint8Array(await file.slice(tailStart, file.size).arrayBuffer());
   let end = t.length; // fin courante, relative à tailStart
   for (let guard = 0; guard < 8; guard++) {
     if (end >= 128 && startsWith(t, end - 128, "TAG")) {
@@ -68,7 +73,5 @@ export async function audioRange(file: Blob): Promise<{ from: number; to: number
     }
     break;
   }
-  to = tailStart + end;
-  if (to <= from) throw new Malformed("vide");
-  return { from, to };
+  return tailStart + end;
 }

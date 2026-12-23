@@ -118,6 +118,16 @@ describe("enregistreur", () => {
       vi.useRealTimers();
     }
   });
+  it("arrêt de l'enregistreur sans demande (erreur, micro retiré) : signalé ; arrêt demandé : non", async () => {
+    const onstopped = vi.fn();
+    const lancer = () => startRecorder(fakeStream(), { mime: "video/webm", ext: "webm" }, "video", { Recorder: FakeRecorder as never, onstopped });
+    await lancer().stop();
+    expect(onstopped).not.toHaveBeenCalled();
+    const r = lancer();
+    FakeRecorder.last.stop();
+    expect(onstopped).toHaveBeenCalledOnce();
+    expect((await r.stop()).size).toBe(5);
+  });
   it("cancel : rien n'est rendu, l'enregistreur s'arrête", () => {
     const r = startRecorder(fakeStream(), { mime: "video/webm", ext: "webm" }, "video", { Recorder: FakeRecorder as never });
     r.cancel();

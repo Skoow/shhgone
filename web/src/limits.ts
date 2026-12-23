@@ -16,11 +16,9 @@ export const OPENS_DEFAULT = 1;
  * 3 décembre (D42-90 ; avant : gratuit 5, Plus 10, Pro 20). Le serveur refuse au-delà
  * (share.MaxOpens, même valeur). */
 export const MAX_OPENS = 10;
-/** Plus grand nombre d'ouvertures qu'un partage existant peut avoir : 10, l'ancienne limite. Sert seulement à vérifier les réponses du serveur, pour qu'un partage créé
- *  avant ce changement s'ouvre encore ; jamais pour en créer un. (D42-90 : 10 est aussi la
- *  limite de toutes les offres depuis le 3 décembre ; un partage Pro créé avant, à plus de
- *  10 ouvertures restantes, reste refusé ici : signalé au registre.) */
-export const OPENS_SEEN_MAX = 20; // partages Pro créés à 20 ouvertures avant D42-90
+/** Plus grand nombre d'ouvertures accepté dans une réponse du serveur : un partage Pro créé avant
+ *  D42-90 pouvait en avoir 20. Jamais pour en créer un. */
+export const OPENS_SEEN_MAX = 20;
 /**
  * Mots de passe faux par connexion et par partage, avant que cette connexion soit bloquée pour lui
  * pendant PW_BLOCK_HOURS (décision du propriétaire du 6 décembre 2026, campagne d'essais, n° 22 ;

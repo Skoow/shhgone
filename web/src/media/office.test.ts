@@ -204,7 +204,16 @@ describe("bureautique (spec §35.2)", () => {
     expect(text("settings.xml")).toBe(settings);
   });
 
-
+  it("DOCX d'un logiciel .NET : propriétés rangées ailleurs (.psmdcp), trouvées par leur relation (casse différente comprise) et vidées", async () => {
+    const enc = (s: string) => new TextEncoder().encode(s) as Uint8Array<ArrayBuffer>;
+    const at = "package/services/metadata/core-properties/0123.psmdcp";
+    const rels = (cible: string) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="/${cible}" Id="R1"/></Relationships>`;
+    const props = '<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"><dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">ReperAuteur</dc:creator></coreProperties>';
+    const doc = (cible: string) => zipBytes([["[Content_Types].xml", enc('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>')], ["_rels/.rels", enc(rels(cible))], [at, enc(props)]]);
+    const { text } = await open(await clean("net.docx", doc(at.toUpperCase())));
+    expect(text(at)).toContain("coreProperties");
+    expect(text(at)).not.toContain("ReperAuteur");
+  });
 
   it("refus : document protégé (OLE) ou signé → protege ; ZIP64, nom en double, tronqué, sans [Content_Types] → echec ; sans DecompressionStream → echec", async () => {
     expect((await clean("protected.docx")).state).toBe("protege");

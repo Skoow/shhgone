@@ -44,3 +44,19 @@ it("retour sur l'onglet pendant une lecture : pas de deuxième ; onglet caché :
   basculer(false);
   expect(lire).toHaveBeenCalledTimes(3);
 });
+
+it("serveur tombé après une première lecture, puis réponse invalide : « ne répond pas », sans liste de services « Fonctionne »", async () => {
+  const services = { partages: "ok", salons: "ok", appels: "ok", compte: "ok", paiement: "ok" };
+  lire.mockImplementationOnce(async () => Response.json({ maintenance: null, services }));
+  app = mount(Etat as never, { target: document.body }) as Record<string, unknown>;
+  await vi.advanceTimersByTimeAsync(0);
+  flushSync();
+  expect(document.querySelectorAll("[data-service]")).toHaveLength(5);
+  for (const reponse of [() => Promise.reject(new TypeError("réseau")), async () => new Response("{}")]) {
+    lire.mockImplementationOnce(reponse);
+    await vi.advanceTimersByTimeAsync(60_000);
+    flushSync();
+    expect(document.querySelectorAll("[data-service]")).toHaveLength(0);
+    expect(document.querySelector("[data-etat-statut]")!.textContent).toContain("ne répond pas");
+  }
+});
