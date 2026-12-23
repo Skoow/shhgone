@@ -8,6 +8,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
+import { onAnnounce, resetAnnounce } from "./announce";
 import { AVATAR_MAX, AVATAR_PX, carreCentre, reencoder } from "./avatar";
 import AvatarPicker from "./AvatarPicker.svelte";
 
@@ -47,6 +48,28 @@ afterEach(() => {
 });
 
 describe("AvatarPicker", () => {
+  it("retrait : annoncé seulement une fois enregistré, jamais après un échec", async () => {
+    setLang("fr");
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    resetAnnounce();
+    const dites: string[] = [];
+    const cesser = onAnnounce((s) => dites.push(s));
+    for (const enregistre of [false, true]) {
+      let finir!: (r: boolean) => void;
+      app = mount(AvatarPicker, { target: document.body, props: { photo: new Uint8Array(3), onchange: () => new Promise<boolean>((ok) => (finir = ok)) } });
+      flushSync();
+      document.querySelector<HTMLButtonElement>(".btns button")!.click();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(dites).toEqual([]);
+      finir(enregistre);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(dites).toEqual(enregistre ? ["Photo retirée."] : []);
+      unmount(app);
+      app = null;
+    }
+    cesser();
+  });
+
   it("libellé par défaut : « Photo de profil · Facultative », nom du groupe", () => {
     setLang("fr");
     app = mount(AvatarPicker, { target: document.body, props: {} });

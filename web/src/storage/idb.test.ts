@@ -37,6 +37,15 @@ describe("storage/idb : base IndexedDB", () => {
     await b.drop();
     expect(await b.exists()).toBe(false);
   });
+  it("del : dit si l'entrée existait", async () => {
+    const m = new Map<string, string>();
+    const onglet = { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } as Storage;
+    for (const b of [idbBackend(fakeIndexedDB(), "shh-test"), memoryBackend(), ongletBackend(onglet, null, "t")]) {
+      await b.put("a", rec());
+      expect(await b.del("a")).toBe(true);
+      expect(await b.del("a")).toBe(false);
+    }
+  });
   it("putSi_refuse_version_changee : écrit (ou efface) seulement à la version lue (0 si absent), puis la suivante", async () => {
     const m = new Map<string, string>();
     const onglet = { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) } as Storage;

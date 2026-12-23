@@ -15,8 +15,7 @@
     initiale?: string;
     /** Profil (§21.15.3) : avatar de 96 px centré, au lieu de 64 px en ligne. */
     grand?: boolean;
-    /** Après chaque changement (ajout, retrait) ; l'écran range les octets dans le coffre de profil. */
-    /** Rend faux si l'enregistrement a échoué : rien n'est annoncé. */
+    /** Après chaque changement ; l'écran range les octets dans le coffre de profil. Faux : échec, rien n'est annoncé. */
     onchange?: (p: Uint8Array | null) => void | Promise<boolean | void>;
     /** Libellé de l'écran qui l'emploie (salon : « Photo pour ce salon ») ; « Photo de profil » sinon. */
     libelle?: string;

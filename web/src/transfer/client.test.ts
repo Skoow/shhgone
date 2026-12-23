@@ -771,9 +771,10 @@ describe("Opened.watch : serveur redémarré", () => {
 });
 
 describe("jeton de lecture oublié par le serveur (D42-31)", () => {
-  /** Partage de deux segments au moins ; les lectures d'après l'ouverture répondent 404 tant que `perdu()`. */
+  const DONNEES = pseudo(13 * 1048576 + 3, 4); // segments 1 à 3 lus après l'ouverture
+  /** Partage de plusieurs segments ; les lectures d'après l'ouverture répondent 404 tant que `perdu()`. */
   async function ouvrir(perdu: (jeton: string) => boolean, segments?: number) {
-    const pk = await pack([{ kind: "file", name: "a", mime: "x/y", data: new Blob([pseudo(9 * 1048576, 4)]) }]);
+    const pk = await pack([{ kind: "file", name: "a", mime: "x/y", data: new Blob([DONNEES]) }]);
     let unlocks = 0;
     let ouvert = false;
     const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -791,7 +792,7 @@ describe("jeton de lecture oublié par le serveur (D42-31)", () => {
 
   it("lectures simultanées en 404 : un seul renouvellement, puis contenu exact", async () => {
     const { o, unlocks } = await ouvrir((jeton) => jeton.endsWith("t1"));
-    expect(same(await o.item(0), pseudo(9 * 1048576, 4))).toBe(true);
+    expect(same(await o.item(0), DONNEES)).toBe(true);
     expect(unlocks()).toBe(1);
     o.wipe();
   }, 30_000);

@@ -8,14 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
 import CaptureScreen from "./CaptureScreen.svelte";
 
-const M = vi.hoisted(() => ({ reel: true }));
+const M = vi.hoisted(() => ({ reel: true, photo: async () => new Blob(["photo"]) }));
 vi.mock("../media/capture", async (orig) => {
   const vrai = await orig<typeof import("../media/capture")>();
   return {
     ...vrai,
     openStream: (...a: Parameters<typeof vrai.openStream>) => (M.reel ? vrai.openStream(...a) : Promise.resolve(new MediaStream())),
     stopStream: (s: MediaStream | null) => void (M.reel && vrai.stopStream(s)),
-    snapshot: async () => new Blob(["photo"]),
+    snapshot: () => M.photo(),
     pickMime: () => ({ mime: "video/webm", ext: "webm" }),
     startRecorder: () => ({ elapsedMs: () => 1000, stop: async () => new Blob(["video"]), cancel: () => undefined }),
   };
@@ -80,6 +80,27 @@ describe("CaptureScreen", () => {
     await vi.waitFor(() => expect(document.querySelector("[role=alert]")).not.toBeNull());
     const labels = [...document.querySelectorAll("[role=alert] button")].map((b) => b.textContent?.trim());
     expect(labels).not.toContain("Choisir une vidéo");
+  });
+
+  it("fermée pendant la prise de vue : la photo qui arrive ensuite n'est ni montrée ni rendue", async () => {
+    M.reel = false;
+    const adresse = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:x");
+    let arriver!: (b: Blob) => void;
+    const avant = M.photo;
+    M.photo = () => new Promise<Blob>((ok) => (arriver = ok));
+    const props = setup(() => Promise.reject(new Error("inutilisé")), false);
+    props.open = true;
+    flushSync();
+    await vi.waitFor(() => (flushSync(), expect(document.querySelector<HTMLButtonElement>(".shutter")!.disabled).toBe(false)));
+    document.querySelector<HTMLButtonElement>(".shutter")!.click();
+    document.querySelector("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true }));
+    document.querySelector("dialog")!.dispatchEvent(new Event("close"));
+    flushSync();
+    M.photo = avant;
+    arriver(new Blob(["photo"]));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(adresse).not.toHaveBeenCalled();
+    expect(props.ondone).not.toHaveBeenCalled();
   });
 
   it("vidéo non nettoyée abandonnée : l'avertissement ne reste pas pour la photo suivante", async () => {

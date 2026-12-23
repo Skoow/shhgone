@@ -22,6 +22,9 @@ const net = vi.hoisted(() => ({ destroyShare: vi.fn(), shareStatus: vi.fn(), wat
 const attendre = (_s: unknown, _o: unknown, signal?: AbortSignal) => new Promise((_ok, ko) => signal?.addEventListener("abort", () => ko(new DOMException("annulé", "AbortError"))));
 const copies: string[] = [];
 
+// Premier chargement des modules (long sur une machine chargée) hors du délai du premier test.
+await Promise.all([import("./Partages.svelte"), import("../storage/partages.svelte"), import("../salon/confirmation.svelte")]);
+
 beforeEach(async () => {
   vi.resetModules();
   vi.stubGlobal("indexedDB", fakeIndexedDB());
