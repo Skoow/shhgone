@@ -25,7 +25,7 @@ export function filesFromDrop(dt: DataTransfer): Promise<{ files: File[]; folder
 /**
  * Collage (Ctrl/Cmd + V) : des fichiers sont toujours ajoutés, même avec le focus dans un champ
  * (`native: false` → l'appelant fait preventDefault) ; du texte dans un champ suit le
- * comportement natif ; du texte hors champ devient un élément Texte. Jamais `text/html`.
+ * comportement natif ; du texte hors champ devient un fichier .txt. Jamais `text/html`.
  */
 export function fromPasteEvent(e: ClipboardEvent, focusInTextField: boolean): { files: File[]; text: string | null; native: boolean } {
   const files = [...(e.clipboardData?.files ?? [])];

@@ -241,18 +241,17 @@ describe("mot de passe généré : TypeScript = vecteurs = moteur", () => {
 describe("checkKdfParams : mêmes refus que le moteur", () => {
   it("non entier, trop fort → invalides ; trop faible → trop faibles", () => {
     const salt = new Uint8Array(16);
-    for (const p of [
-      { ops: 3, mem: 67108864 },
-      { ops: 2, mem: 67108864 },
-      { ops: 3, mem: 1 },
-      { ops: 4, mem: 67108864 },
-      { ops: 3, mem: 134217728 },
-      { ops: 3.5, mem: 67108864 },
-      { ops: -3, mem: 67108864 },
-    ]) {
-      const ts = out(() => P.checkKdfParams(p));
-      if ("ok" in ts) continue; // le moteur calculerait Argon2id (64 Mio) : vérifié ailleurs
-      expect(out(() => W.passwordKey(utf8("x"), salt, p.ops, p.mem)), JSON.stringify(p)).toEqual(ts);
+    expect(() => P.checkKdfParams({ ops: 3, mem: 67108864 })).not.toThrow();
+    for (const [ops, mem, code] of [
+      [2, 67108864, "trop faibles"],
+      [3, 1, "trop faibles"],
+      [4, 67108864, "invalides"],
+      [3, 134217728, "invalides"],
+      [3.5, 67108864, "invalides"],
+      [-3, 67108864, "trop faibles"],
+    ] as const) {
+      expect(() => P.checkKdfParams({ ops, mem }), `${ops} ${mem}`).toThrow(code);
+      expect(() => W.passwordKey(utf8("x"), salt, ops, mem), `${ops} ${mem}`).toThrow(code);
     }
   });
 });

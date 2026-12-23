@@ -111,14 +111,15 @@ describe("recherche", () => {
     await compte(srv, "albert");
     const compter = () => srv.journal.filter((x) => x === "POST directory/suggest").length;
     expect(await a.c.suggerer("al")).toEqual([]);
-    const [x, y] = await Promise.all([a.c.suggerer("alb"), a.c.suggerer("albe")]);
+    const alb = a.c.suggerer("alb");
+    await new Promise((r) => setTimeout(r, 100));
+    const [x, y] = await Promise.all([alb, a.c.suggerer("albe")]);
     expect(x).toBeNull();
     expect(y).toEqual(["albert"]);
     expect(compter()).toBe(1);
   });
 });
 
-/** A trouve B par pseudo et lui envoie une demande ; B relève. */
 const octetsDe = (s: string) => new TextEncoder().encode(s);
 
 /** A voit l'acceptation de B (profil reçu par la boîte), puis un message passe dans chaque sens. */
@@ -132,6 +133,7 @@ async function parler(a: Compte, b: Compte, n = 0) {
   });
 }
 
+/** A trouve B par pseudo et lui envoie une demande ; B relève. */
 async function demander(srv: FauxServeur, a: Compte, pseudoB: string, b: Compte, message = "Salut") {
   await a.c.envoyerDemande((await a.c.chercher(pseudoB))!, message);
   return b.c.releverDemandes();
@@ -525,6 +527,57 @@ describe("état de l'appareil gardé", () => {
     const b2 = await recharger(srv, b, "bob");
     expect(await b2.c.releverDemandes()).toEqual([]);
     expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
+  });
+});
+
+describe("serveur menteur", () => {
+  /** Réponses de `route` changées par `f`. */
+  const truquer = (srv: FauxServeur, route: string, f: (o: Record<string, unknown>) => Record<string, unknown>) => {
+    const vrai = srv.net.fetch;
+    srv.net.fetch = (async (u: string, i: RequestInit) => {
+      const r = await vrai(u, i);
+      return u.endsWith(route) ? new Response(JSON.stringify(f((await r.json()) as Record<string, unknown>)), { status: r.status, headers: r.headers }) : r;
+    }) as typeof fetch;
+  };
+
+  it("KeyPackage d'un autre compte après une recherche par pseudo : refusé, rien déposé", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "bob");
+    await compte(srv, "chloe");
+    const f = (await a.c.chercher("bob"))!;
+    srv.substitut = "chloe";
+    await expect(a.c.envoyerDemande(f, "Salut")).rejects.toThrow("ik_differente");
+    expect([srv.depots.get(boiteDe(srv, "bob")), srv.depots.get(boiteDe(srv, "chloe"))]).toEqual([[], []]);
+  });
+
+  it("entrée d'annuaire d'un autre compte (signature valable) : refusée", async () => {
+    const srv = new FauxServeur();
+    let premiere: unknown;
+    truquer(srv, "/directory/entry", (o) => ({ ...o, entree: (premiere ??= o.entree) }));
+    await compte(srv, "alice");
+    await expect(compte(srv, "bob")).rejects.toThrow("reponse_invalide");
+  });
+
+  it("émetteur des jetons autre que l'hôte du site : refusé, aucun jeton demandé", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    truquer(srv, "/directory/token-keys", (o) => ({ ...o, emetteur: "ailleurs.test" }));
+    await expect(a.c.chercher("bob")).rejects.toThrow("reponse_invalide");
+    expect(srv.journal).not.toContain("POST directory/tokens");
+  });
+
+  it("jeton refusé : la réserve est jetée, de nouveaux jetons sont demandés", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const lots = () => srv.journal.filter((x) => x === "POST directory/tokens").length;
+    const vrai = srv.net.fetch;
+    srv.net.fetch = (async (u: string, i: RequestInit) => (u.endsWith("/directory/window") ? new Response('{"error":"jeton"}', { status: 403 }) : vrai(u, i))) as typeof fetch;
+    await expect(a.c.chercher("bob")).rejects.toThrow("jeton");
+    expect(lots()).toBe(1);
+    srv.net.fetch = vrai;
+    expect(await a.c.chercher("bob")).toBeNull();
+    expect(lots()).toBe(2);
   });
 });
 

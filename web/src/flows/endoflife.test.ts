@@ -94,8 +94,8 @@ describe("destroyFromContent", () => {
     expect(o.wipe).toHaveBeenCalledTimes(1);
     expect(onDestroyed).toHaveBeenCalledTimes(1);
   });
-  it("reseau → network ; 429 → limit (ruling 7) ; wipe et onDestroyed jamais appelés", async () => {
-    for (const [e, want] of [[new Error("reseau"), "network"], [new LimitError(5), "limit"]] as const) {
+  it("reseau → network ; 429 → limit (ruling 7) ou rate ; wipe et onDestroyed jamais appelés", async () => {
+    for (const [e, want] of [[new Error("reseau"), "network"], [new LimitError(5), "limit"], [new LimitError(5, "rate"), "rate"]] as const) {
       const { o } = fake(async () => Promise.reject(e));
       const onDestroyed = vi.fn();
       expect(await destroyFromContent(o, 10, { onDestroyed })).toBe(want);

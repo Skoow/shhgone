@@ -64,11 +64,24 @@ describe("faux serveur du compte (démo)", () => {
 
   it("credential avec sortie PRF : refusé (comme le vrai serveur) ; étape à usage unique", async () => {
     const { net } = monter();
-    const { etape, options } = await A.inscriptionDebut(net, PREUVE);
-    const c = await cred(await passkeysSimulees().credentials.create({ publicKey: creation(options) }));
-    const f = await net.fetch("https://demo.test/api/account/signup/finish", { method: "POST", body: JSON.stringify({ etape, credential: { ...c, clientExtensionResults: { prf: { results: { first: "x" } } } } }) });
-    expect(f.status).toBe(400);
-    expect((await net.fetch("https://demo.test/api/account/signup/finish", { method: "POST", body: JSON.stringify({ etape, credential: null }) })).status).toBe(400);
+    /** Corps complet que le client enverrait, pour une étape neuve. */
+    const inscription = async (pCanon: string) => {
+      const { etape, options } = await A.inscriptionDebut(net, PREUVE);
+      expect(await A.pseudoVerifier(net, { etape }, pCanon, pCanon)).toBe(true);
+      const credential = await cred(await passkeysSimulees().credentials.create({ publicKey: creation(options) }));
+      let corps = "";
+      const espion: A.Net = { ...net, fetch: (async (_u: string, i: RequestInit) => ((corps = i.body as string), Promise.reject(new TypeError("coupé")))) as typeof fetch };
+      await expect(A.inscriptionFin(espion, { etape, credential, pCanon, pseudo: pCanon, env: octets(60, 1), vR: VR, envR: octets(60, 2), blobProfil: octets(50), blobPrive: octets(40), persistante: false, etiquette: null, credEtiquette: octets(64), appareil: APP })).rejects.toThrow();
+      return corps;
+    };
+    const finir = (body: string) => net.fetch("https://demo.test/api/account/signup/finish", { method: "POST", body });
+    const avecPrf = (await inscription("lea")).replace('"clientExtensionResults":{}', '"clientExtensionResults":{"prf":{"results":{"first":"x"}}}');
+    expect(avecPrf).toContain('"results"');
+    expect((await finir(avecPrf)).status).toBe(400);
+    const corps = await inscription("tom");
+    expect((await finir(corps)).status).toBe(201);
+    const rejoue = await finir(corps);
+    expect([rejoue.status, await rejoue.json()]).toEqual([404, { error: "not_found" }]);
   });
 
   it("enveloppes : passkey de la session, sans doublon, 4 au plus ; sans passkey liée : sans_passkey ; plus récente : recent", async () => {
@@ -107,7 +120,7 @@ describe("faux serveur du compte (démo)", () => {
     const { session } = await inscrire(m.net);
     const s = m.sauve()!;
     expect(s.v).toBe(2);
-    expect(JSON.stringify(s)).not.toMatch(/"results"|K_compte/);
+    expect(JSON.stringify(s)).not.toContain(b64u(AR)); // clé de récupération : seule son empreinte est gardée
     const r = monter(undefined, JSON.parse(JSON.stringify(s)));
     expect(await A.etat(r.net, session)).toMatchObject({ limites: { salons: 1, places: 20, heures: 24 }, salonsActifs: 0 });
     const { etape } = await A.inscriptionDebut(r.net, PREUVE);

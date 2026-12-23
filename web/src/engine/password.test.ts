@@ -42,23 +42,19 @@ describe("PASSWORD_ALPHABET (spec §31)", () => {
     expect(PASSWORD_SPECIALS).toBe(3);
     const { total } = exact();
     expect(total).toBe(11_062_464_629_113_497_600n);
-    // Inclusion-exclusion, indépendante du calcul par compositions : on place k = 3 spéciaux
-    // (C(11,3) × 14^3), puis les 11 − k autres places couvrent les trois autres familles
+    // Inclusion-exclusion, indépendante du calcul par compositions : on place 3 spéciaux
+    // (C(11,3) × 14^3), puis les 8 autres places couvrent les trois autres familles
     // (inclusion-exclusion sur les familles absentes, alphabet de 20 + 21 + 8 = 49 symboles).
     const sizes = FAMILIES.slice(0, 3).map((f) => BigInt(f.length));
     const fact = (n: number): bigint => (n <= 1 ? 1n : BigInt(n) * fact(n - 1));
     const binom = (n: number, k: number) => fact(n) / (fact(k) * fact(n - k));
-    let ie = 0n;
-    for (let k = 3; k <= 3; k++) {
-      let rest = 0n;
-      for (let m = 0; m < 8; m++) {
-        const picked = sizes.filter((_, i) => (m >> i) & 1);
-        const sign = (3 - picked.length) % 2 === 0 ? 1n : -1n;
-        rest += sign * picked.reduce((a, b) => a + b, 0n) ** BigInt(11 - k);
-      }
-      ie += binom(11, k) * 14n ** BigInt(k) * rest;
+    let rest = 0n;
+    for (let m = 0; m < 8; m++) {
+      const picked = sizes.filter((_, i) => (m >> i) & 1);
+      const sign = (3 - picked.length) % 2 === 0 ? 1n : -1n;
+      rest += sign * picked.reduce((a, b) => a + b, 0n) ** 8n;
     }
-    expect(ie).toBe(total);
+    expect(binom(11, 3) * 14n ** 3n * rest).toBe(total);
     // Tirage uniforme sur l'ensemble des mots de passe valides : entropie = log2(total).
     expect(Math.log2(Number(total))).toBeCloseTo(63.26, 2);
     expect(Math.log2(Number(total))).toBeGreaterThanOrEqual(60);
@@ -69,18 +65,16 @@ describe("generatePassword", () => {
   it("10 000 tirages : 11 caractères de l'alphabet, 4 familles, exactement 3 spéciaux, fréquences dans [0,8 ; 1,2] × l'attendu", () => {
     const N = 10_000;
     const counts = new Map<string, number>();
+    const mauvais: string[] = [];
     for (let i = 0; i < N; i++) {
-      const p = generatePassword();
-      expect([...p]).toHaveLength(PASSWORD_LEN);
-      expect(PASSWORD_LEN).toBe(11);
-      for (const c of p) {
-        expect(PASSWORD_ALPHABET).toContain(c);
-        counts.set(c, (counts.get(c) ?? 0) + 1);
-      }
-      for (const f of FAMILIES) expect([...p].some((c) => f.includes(c)), `${p} : famille ${f}`).toBe(true);
-      expect([...p].filter((c) => FAMILIES[3]!.includes(c)).length, p).toBe(3);
-      for (const c of "0O1lIoijSsZzB") expect(p).not.toContain(c);
+      const p = [...generatePassword()];
+      for (const c of p) counts.set(c, (counts.get(c) ?? 0) + 1);
+      const familles = FAMILIES.map((f) => p.filter((c) => f.includes(c)).length);
+      if (p.length !== 11 || familles.includes(0) || familles[3] !== 3) mauvais.push(p.join(""));
     }
+    expect(mauvais).toEqual([]);
+    expect(PASSWORD_LEN).toBe(11);
+    expect([...counts.keys()].filter((c) => !PASSWORD_ALPHABET.includes(c) || "0O1lIoijSsZzB".includes(c))).toEqual([]);
     const { expectedPerSymbol } = exact();
     FAMILIES.forEach((f, i) => {
       const want = expectedPerSymbol[i]! * N;

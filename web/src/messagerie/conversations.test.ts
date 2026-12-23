@@ -16,6 +16,7 @@ import { ABANDON_DEMANDE_MS, INCONNUE_MAX, RETOUR_MAX_MS } from "./conversations
 const M = await chargerMoteurContacts();
 vi.setConfig({ testTimeout: 20_000 });
 const HEURE = 3_600_000;
+const FAUX: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] };
 /** Attente d'une condition ; large, la machine de test pouvant être chargée. */
 const attendre = (f: () => void) => vi.waitFor(f, { timeout: 5000 });
 const octetsDe = (s: string) => new TextEncoder().encode(s);
@@ -1078,7 +1079,6 @@ describe("messagerie/conversations : revue finale de la branche", () => {
 });
 
 describe("messagerie/conversations : copies en clair effacées à la fin du minuteur", () => {
-  const FAUX: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] };
   /** Copies gardées par x du message `texte` (boîte d'envoi, récents, retenus). */
   const copies = (x: Compte, y: Compte, texte: string) => {
     const g = gardee(x, y);
@@ -1236,7 +1236,6 @@ describe("messagerie/conversations : copies en clair effacées à la fin du minu
 
 
 describe("messagerie/conversations : retour borné, conversation perdue, demande abandonnée, fermeture propre", () => {
-  const FAUX: Parameters<typeof vi.useFakeTimers>[0] = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] };
   const lectures = (srv: FauxServeur) => srv.boites.requetes.filter((r) => r === "lire_point").length;
 
   /** A et B liés, B avec un message jamais remis ; pages fermées, boîte purgée et sans point. */
@@ -1489,5 +1488,121 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     lacher();
     await fin;
     expect(free.mock.contexts.filter((c) => !avant.has(c))).toHaveLength(1);
+  });
+});
+
+describe("messagerie/conversations : règles vues par la personne", () => {
+  it("demande_refusee_net_jamais_arrivee : S_conv retiré du coffre, la demande n'est pas montrée « en attente »", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    const f = srv.net.fetch;
+    srv.net.fetch = ((u: string, i: RequestInit) =>
+      i.method === "POST" && /\/api\/requests\/[^/]+$/.test(new URL(u).pathname)
+        ? Promise.resolve(new Response(JSON.stringify({ error: "jeton" }), { status: 403, headers: { "Content-Type": "application/json" } }))
+        : f(u, i)) as typeof fetch;
+    await expect(a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut")).rejects.toThrow("jeton");
+    expect(a.coffre.valeur.conversations ?? []).toEqual([]);
+    expect(a.c.messagerie().sortante(b.ik())).toBeNull();
+  });
+
+  it("message_echu_au_retour_de_l_autre : jamais arrivé, minuteur fini quand l'autre revient ; dit « expire »", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    tuer(b);
+    srv.boites.perdreDepots = true;
+    const id = await a.c.messagerie().ecrire(b.ik(), octetsDe("une heure"), 3);
+    await vi.advanceTimersByTimeAsync(HEURE + 1000);
+    srv.boites.perdreDepots = false;
+    corrompre(b);
+    await rechargerSimule(srv, b, "bob");
+    await attendre(() => expect(a.c.messagerie().remise(id)).toBe("expire"));
+  });
+
+  it("autre_appareil_relu_au_rattrapage : conversation reprise ailleurs pendant l'absence ; l'appareil rouvert la reprend, sans s'arrêter", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    tuer(a);
+    const autre = await rouvrir(srv, a, "alice");
+    await attendre(() => expect(gardee(autre, b).envois).toEqual([]));
+    tuer(autre);
+    a = await recharger(srv, a, "alice");
+    await dire(a, b, "de retour");
+    expect(a.c.messagerie().statut()).toBe("ouverte");
+  });
+
+  it("echecs_d_ecriture_espaces : deux échecs, une réussite, deux échecs ; la messagerie reste ouverte", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const ecrire = a.etat.ecrire;
+    let plein = false;
+    a.etat.ecrire = (x, maj) => (plein ? Promise.reject(new Error("quota")) : ecrire(x, maj));
+    const rater = () => expect(a.c.messagerie().ecrire(b.ik(), octetsDe("raté"), 5)).rejects.toThrow("quota");
+    for (let tour = 0; tour < 2; tour++) {
+      plein = true;
+      await rater();
+      await rater();
+      plein = false;
+      await dire(a, b, `passé ${tour}`);
+    }
+    expect(a.c.messagerie().statut()).toBe("ouverte");
+  });
+
+  it("trou_sans_S_conv_au_coffre : seul le curseur avance ; la connexion commune n'est pas coupée en boucle", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    tuer(a);
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("effacé par l'âge"), 5);
+    await attendre(() => expect(gardee(b, a).envois).toEqual([]));
+    srv.boites.purger(boite(b, a)!);
+    await a.coffre.ecrire((p) => ({ ...p, conversations: [] }));
+    a = await recharger(srv, a, "alice");
+    let ouvertures = 0;
+    const Ws = globalThis.WebSocket;
+    vi.stubGlobal(
+      "WebSocket",
+      class extends Ws {
+        constructor(u: string) {
+          super(u);
+          ouvertures++;
+        }
+      },
+    );
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("suivant"), 5);
+    await attendre(() => expect(gardee(a, b).curseur).toBe(srv.boites.boites.get(boite(a, b)!)!.rang));
+    await new Promise((x) => setTimeout(x, 1500));
+    expect(ouvertures).toBe(0); // aucune reconnexion
+  });
+
+  it("arret_pendant_la_lecture_du_point : page fermée avant la réponse ; le délai de 24 h ne commence pas", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    tuer(b);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("effacé par l'âge"), 5);
+    await attendre(() => expect(gardee(a, b).envois).toEqual([]));
+    srv.boites.purger(boite(a, b)!);
+    const lecture = retenir(srv, "lire_point", "attente");
+    b = await recharger(srv, b, "bob");
+    await attendre(() => expect(lecture.vues).toBe(1));
+    b.c.fermer();
+    await new Promise((x) => setTimeout(x, 100));
+    expect(gardee(b, a).retourDepuis).toBeNull();
+    lecture.lacher();
   });
 });

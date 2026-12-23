@@ -60,10 +60,6 @@ describe("installDemo", async () => {
       assign.mockRestore();
     }
   });
-
-  it("aucun stockage navigateur", () => {
-    expect(localStorage.length + sessionStorage.length).toBe(0);
-  });
 });
 
 describe("Trusted Types décrits tels qu'ils sont", async () => {

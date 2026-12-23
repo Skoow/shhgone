@@ -48,16 +48,16 @@ describe("liens (spec §32, sous /s : secret après #)", () => {
     const bad = [
       "pas une url",
       "https://x/", // sans secret
-      "https://x/#",
-      `https://x/#${K.slice(1)}`, // 42 caractères
-      `https://x/#${K}A`, // 44 caractères
-      `https://x/#m${K.slice(2)}`, // 42 caractères après « # » (« m » compris)
-      `https://x/#m${K}A`, // gestion : 44
-      `https://x/#${K.slice(0, 42)}+`, // hors base64url
-      `https://x/#${K.slice(0, 42)}=`,
-      `https://x/#${K.slice(0, 42)}B`, // non canonique (bits de bourrage)
-      `https://x/#${K}=`,
-      `https://x/#x${K}`, // préfixe inconnu
+      "https://x/s#",
+      `https://x/s#${K.slice(1)}`, // 42 caractères
+      `https://x/s#${K}A`, // 44 caractères
+      `https://x/s#m${K.slice(2)}`, // 42 caractères après « # » (« m » compris)
+      `https://x/s#m${K}A`, // gestion : 44
+      `https://x/s#${K.slice(0, 42)}+`, // hors base64url
+      `https://x/s#${K.slice(0, 42)}=`,
+      `https://x/s#${K.slice(0, 42)}B`, // non canonique (bits de bourrage)
+      `https://x/s#${K}=`,
+      `https://x/s#x${K}`, // préfixe inconnu
       `https://x/x#${K}`, // autre chemin
       `https://x/s/#${K}`, // seul « /s » exact
       `https://x/ss#${K}`,
@@ -195,6 +195,6 @@ describe("lien + mot de passe du QR code (D41-29)", () => {
       expect(splitPassword(link + bad), bad).toEqual({ href: link, password: null });
     }
     expect(splitPassword("pas une url")).toEqual({ href: "pas une url", password: null });
-    expect(splitPassword("https://shhdrop.test/#m" + "A".repeat(43))).toEqual({ href: "https://shhdrop.test/#m" + "A".repeat(43), password: null });
+    expect(splitPassword("https://shhdrop.test/s#m" + "A".repeat(43))).toEqual({ href: "https://shhdrop.test/s#m" + "A".repeat(43), password: null });
   });
 });

@@ -1,6 +1,6 @@
 // Installation de la démo GitHub Pages (UI §14.3), appelée par main.ts en mode « demo »
 // seulement, avant le montage de l'application. Remplace fetch et XMLHttpRequest pour les
-// seules URL /api/* de l'origine (faux serveur en mémoire), préfixe le titre de l'onglet et
+// seules URL /api/* de l'origine (faux serveur en mémoire) et
 // remplit les crochets lus par les écrans (app/demo-hooks.ts). Seul stockage : l'état du faux
 // serveur de cet onglet (demo/persist.ts, exception démo), pour survivre à un rechargement.
 import { setDemo } from "../app/demo-hooks";

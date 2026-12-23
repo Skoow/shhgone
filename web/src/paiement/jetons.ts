@@ -429,9 +429,9 @@ async function obtenirJetonAppel(idb: IDBFactory, n: Net, maintenant: Date): Pro
   const passes = (await lirePasses(idb)).filter((g) => !g.enAttente).sort((a, b) => (a.offre === b.offre ? 0 : a.offre === "pro" ? -1 : 1));
   if (passes.length === 0) return null;
   const cles = await clesVerifiees(idb, n, maintenant);
-  if (cles === null || cles.refusees.some((r) => r.offre === "appel" && r.jour === jourDe(idb, maintenant))) return null;
-  const cle = cles.cles.find((c) => c.offre === "appel" && c.jour === jourDe(idb, maintenant));
-  if (!cle) return null;
+  // Clé refusée (S17) : absente de `cles`.
+  const cle = cles?.cles.find((c) => c.offre === "appel" && c.jour === jourDe(idb, maintenant));
+  if (!cles || !cle) return null;
   let limite: number | null = null;
   for (const g of passes) {
     const d = await jetonPreparer(cle.spki, cles.emetteur);

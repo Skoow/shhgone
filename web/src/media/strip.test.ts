@@ -312,11 +312,11 @@ describe("nettoyage des vidéos et de l'audio (spec §35.2)", () => {
       expect(foundAv(out, AV_MARKERS)).toEqual([]);
     });
   }
-  it("vidéo et audio tronqués → echec, jamais d'exception", async () => {
+  it("vidéo et audio tronqués → echec, jamais d'exception ; MP3 et FLAC restent lisibles sans leur fin : nettoyés", async () => {
     for (const [name, mime] of AV) {
       const b = fx(name);
       const r = await stripMetadata(new Blob([b.subarray(0, Math.floor(b.length / 3))]), mime, name);
-      expect(["echec", "nettoye"]).toContain(r.state);
+      expect(r.state, name).toBe(["meta.mp3", "meta.flac"].includes(name) ? "nettoye" : "echec");
     }
   });
 });

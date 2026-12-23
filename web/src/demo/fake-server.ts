@@ -39,7 +39,7 @@ const GRACE_S = 2 * 3600; // grâce après l'échéance ou la suppression
 const WATCH_HOLD_MS = 25_000;
 const MAX_REOPENS = 20; // retours par ouverture sur la vie du lien (D42-22)
 // D42-6 (comme server/internal/share) : palier de création plafonné, réservation agrandie par
-// grow jusqu'à 2 segments au-delà du plus haut segment reçu, aléa de finalize borné par les
+// grow jusqu'à 3 segments au-delà du plus haut segment reçu, aléa de finalize borné par les
 // morceaux reçus (renvois et morceaux effacés compris).
 const CREATE_MAX_BUCKET = 400; // CreateMaxBucket
 const GROW_MARGIN = 3; // growMargin (server/internal/share/draft.go)

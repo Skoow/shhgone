@@ -438,6 +438,21 @@ describe("campagne d'essais du 6 décembre : émission", () => {
     }
   });
 
+  it("appel : le pass Pro sert avant le pass Plus", async () => {
+    const idb = fakeIndexedDB();
+    const pro = tirerPass();
+    await garder(idb, { id: nouvelId(), pass: pro, offre: "pro", jours: 30, moyen: "crypto", enAttente: false, cree: 1 });
+    await avecPass(idb); // Plus, plus récent
+    const { n } = serveur("payee", 30, [{ jour: "2026-11-20", offre: "appel", spki: SPKI }]);
+    const presentes: (string | null)[] = [];
+    const fetch = ((u: string, i: RequestInit) => {
+      if (u.endsWith("/payment/tokens")) presentes.push(new Headers(i.headers).get("X-Shh-Pass"));
+      return n.fetch(u, i);
+    }) as typeof n.fetch;
+    expect(await prendreJetonAppel(idb, { ...n, fetch }, MAINTENANT)).toMatchObject({ jeton: expect.any(String) });
+    expect(presentes).toEqual([b64u(pro)]);
+  });
+
   it("appel : clé du jour différente de celle déjà vue (S17) : jeton gardé jeté, aucun nouveau demandé", async () => {
     const idb = fakeIndexedDB();
     await avecPass(idb);

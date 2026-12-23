@@ -248,8 +248,7 @@ function readerError(e: unknown): Error {
 // Texte fixe (ServerError) : l'écran propose de réessayer.
 function destroyError(e: unknown): Error {
   if (e instanceof api.HttpError && e.status === 409 && e.code === "still_open") return new StillOpenError();
-  if (e instanceof api.BadResponse) return new ServerError(false);
-  const mapped = readerError(e);
+    const mapped = readerError(e);
   if (mapped instanceof NotFoundError && e instanceof api.HttpError && e.status !== 404 && e.status !== 410) return new ServerError(false);
   return mapped;
 }

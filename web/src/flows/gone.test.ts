@@ -126,6 +126,9 @@ describe("410 près de l'échéance (horloge de l'appareil en retard)", () => {
     const a = g(3600);
     a.closeToGone("watch410");
     expect(a.cause).toBe("watch410");
+    const juste = g(121);
+    juste.closeToGone("watch410");
+    expect(juste.cause).toBe("watch410");
     const b = g(5);
     b.closeToGone("destroyed-here");
     expect(b.cause).toBe("destroyed-here");

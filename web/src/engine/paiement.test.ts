@@ -46,7 +46,10 @@ describe("paliers payants (v5-paliers.json)", () => {
       if (c.bucket) {
         expect(P.reservationFor(c.used, p)).toBe(c.bucket);
         expect(W.reservationFor(c.used, p)).toBe(c.bucket);
-      } else expect(() => P.reservationFor(c.used, p)).toThrow("trop_gros");
+      } else {
+        expect(() => P.reservationFor(c.used, p)).toThrow("trop_gros");
+        expect(() => W.reservationFor(c.used, p)).toThrow("trop_gros");
+      }
     }
     // Sans formule : gratuit, inchangé.
     expect(P.bucketFor(P.CONTENT_MAX)).toBe(32769);
