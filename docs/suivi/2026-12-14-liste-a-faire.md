@@ -802,4 +802,5 @@ Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
   montre et voit qui partage ; arrivée reconnue par le téléphone, sans partager le trajet ; gros bouton d'appel à
   l'aide à tenir appuyé. Limite : sur iPhone, sonner en silencieux demande une autorisation d'Apple.
 - Ouverture (23 décembre) : le nom s'écrit d'un geste (`plume.js`), en haut au-dessus de la photo si le compte
-  existe, au milieu de l'écran sinon. Le S reste seul : cadre refusé (trait et tuile bleue). Messages système sur une bulle claire, avec une petite icône.
+  existe, au milieu de l'écran sinon. Avec un compte, le nom entier reste, dans un cadre de verre
+  (demande du propriétaire ; cadre autour du S seul refusé). Messages système sur une bulle claire, avec une petite icône.

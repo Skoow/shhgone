@@ -467,3 +467,4 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .defile.pourSos{padding-bottom:170px}
 .piedcercle{position:absolute;left:16px;right:16px;bottom:max(26px,env(safe-area-inset-bottom));padding:8px 18px;border-radius:26px;color:var(--encre)}.piedcercle p{display:flex;align-items:center;gap:12px;min-height:54px}.piedcercle .av{--t:36px;box-shadow:none}.piedcercle span:last-child{margin-left:auto;color:var(--gris);font-size:15px}
 .ouv.posee .ouvrir{opacity:1}
+.cartouche{position:absolute;left:50%;top:104px;width:252px;height:72px;translate:-50% -50%;border-radius:36px;z-index:1;opacity:0;scale:.94;transition:opacity .4s,scale .5s var(--vite)}.posee .cartouche{opacity:1;scale:1}.ouv.part .cartouche{transition:none}
