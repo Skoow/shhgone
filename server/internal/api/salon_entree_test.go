@@ -21,8 +21,8 @@ func TestDescriptionAbsente204(t *testing.T) {
 	}
 }
 
-// BenchmarkDescription : GET /api/rooms/description, description déposée (200) ou absente (204).
-func BenchmarkDescription(bm *testing.B) {
+// BenchmarkRouteDescription : GET /api/rooms/description, description déposée (200) ou absente (204).
+func BenchmarkRouteDescription(bm *testing.B) {
 	for _, depot := range []bool{true, false} {
 		bm.Run(map[bool]string{true: "deposee", false: "absente"}[depot], func(bm *testing.B) {
 			e, _ := salonEnv(bm)
