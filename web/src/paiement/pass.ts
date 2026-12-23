@@ -3,7 +3,7 @@
 // `shhdrop-pass`, nommée et lue seulement ici.
 // - Chaque pass P (32 octets, tiré par crypto.getRandomValues AVANT la redirection vers le
 //   prestataire) est chiffré AES-256-GCM par une clé créée NON EXTRACTIBLE et gardée dans la base
-//   (même mécanisme que l'historique, history/store.ts). Honnêtement : la clé est sur le même
+//   (même mécanisme que la liste « Partages », storage/partages.ts). Honnêtement : la clé est sur le même
 //   appareil ; cela ne protège que d'une lecture naïve du stockage.
 // - Sans compte, perdre l'appareil (ou effacer les données du site) perd le pass : dit avant le
 //   paiement. Le rangement dans le coffre privé du compte vient ensuite.
