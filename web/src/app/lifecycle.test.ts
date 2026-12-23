@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { guardFileDrop, guardUnload, onPageHide, reloadIfRestored } from "./lifecycle";
+import { guardFileDrop, guardUnload, reloadIfRestored } from "./lifecycle";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -74,19 +74,6 @@ describe("guardUnload", () => {
     const off = guardUnload(() => true);
     off();
     expect(fire().defaultPrevented).toBe(false);
-  });
-});
-
-describe("onPageHide", () => {
-  it("appelle le rappel à pagehide, sans argument, jusqu'au retrait", () => {
-    const cb = vi.fn();
-    const off = onPageHide(cb);
-    window.dispatchEvent(new Event("pagehide"));
-    expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb).toHaveBeenCalledWith();
-    off();
-    window.dispatchEvent(new Event("pagehide"));
-    expect(cb).toHaveBeenCalledTimes(1);
   });
 });
 

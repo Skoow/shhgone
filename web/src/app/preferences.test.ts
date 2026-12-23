@@ -37,7 +37,7 @@ describe("préférences", () => {
     expect(js).not.toMatch(/fetch|XMLHttpRequest|sendBeacon|setItem|cookie/);
   });
   it("chaque page charge public/prefs.js dans <head>, avant tout affichage", () => {
-    for (const f of ["index.html", "page.html", "s.html"]) {
+    for (const f of ["index.html", "accueil.html", "page.html", "s.html"]) {
       const html = readFileSync(join(webDir, f), "utf8");
       const head = html.slice(0, html.indexOf("</head>"));
       expect(head, f).toContain('<script src="/prefs.js"></script>');

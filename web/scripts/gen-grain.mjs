@@ -4,19 +4,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { crc32, deflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
+import { chunk } from "./gen-aurora.mjs";
 
 const SIZE = 128;
 const SEED = 0x5348;
-
-function chunk(type, data) {
-  const t = Buffer.from(type, "latin1");
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(Buffer.concat([t, data])) >>> 0);
-  return Buffer.concat([len, t, data, crc]);
-}
 
 export function buildGrain() {
   let s = SEED;

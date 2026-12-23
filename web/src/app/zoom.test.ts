@@ -14,8 +14,8 @@ function sources(dir: string): string[] {
 }
 
 describe("zoom permis", () => {
-  it("les trois pages : viewport sans maximum-scale ni user-scalable", () => {
-    for (const f of ["index.html", "page.html", "s.html"]) {
+  it("les quatre pages : viewport sans maximum-scale ni user-scalable", () => {
+    for (const f of ["index.html", "accueil.html", "page.html", "s.html"]) {
       const html = readFileSync(join(process.cwd(), f), "utf8");
       expect(html, f).toMatch(/name="viewport"\s+content="width=device-width, initial-scale=1, viewport-fit=cover/);
       expect(html, f).not.toMatch(/maximum-scale|user-scalable|minimum-scale/);

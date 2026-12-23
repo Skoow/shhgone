@@ -130,9 +130,22 @@ describe("solvePow", () => {
     w.reply({ tried: 5 });
     w.reply({ number: 3, took: 7 });
     const proof = await p;
-    expect(proof.kind).toBe("pow");
+    expect(proof.kind === "pow" && JSON.parse(atob(proof.payload))).toEqual({ algorithm: CHALLENGE.algorithm, challenge: CHALLENGE.challenge, number: 3, salt: CHALLENGE.salt, signature: CHALLENGE.signature, took: 7 });
     expect(tried).toEqual([5]);
     expect(w.terminated).toBe(1);
+  });
+
+  it("aucun nombre trouvé : pow_echec ; Worker en erreur : pow_indisponible ; arrêté dans les deux cas", async () => {
+    vi.doMock("./pow-source", () => ({ startPowWorker: async () => new FakeWorker() as unknown as Worker }));
+    const { solvePow } = await import("./pow");
+    for (const [finir, code] of [[(w: FakeWorker) => w.reply({ number: null, took: 1 }), "pow_echec"], [(w: FakeWorker) => w.onerror?.(), "pow_indisponible"]] as const) {
+      FakeWorker.last = null;
+      const p = errorOf(() => solvePow(CHALLENGE));
+      await vi.waitFor(() => expect(FakeWorker.last?.posted.length).toBe(1));
+      finir(FakeWorker.last!);
+      expect(await p).toBe(code);
+      expect(FakeWorker.last!.terminated).toBe(1);
+    }
   });
 
   it("arrêt demandé pendant la lecture du script : AbortError, le Worker est arrêté sans rien recevoir", async () => {

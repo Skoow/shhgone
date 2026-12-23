@@ -17,7 +17,7 @@ describe("applySeo", () => {
     history.replaceState(null, "", "/#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
   });
   it("pages publiques : index, description propre, canonique sans fragment", () => {
-    for (const [name, path] of [["home", "/"], ["securite", "/security"], ["confidentialite", "/privacy"], ["offres", "/pricing"], ["conditions", "/terms"], ["mentions", "/legal"]] as const) {
+    for (const [name, path] of [["home", "/"], ["securite", "/security"], ["confidentialite", "/privacy"], ["offres", "/pricing"], ["conditions", "/terms"], ["mentions", "/legal"], ["contact", "/contact"]] as const) {
       applySeo(name, document, ENV);
       expect(robots(), name).toBe("index, follow");
       expect(canon(), name).toBe("https://shhdrop.app" + path);
@@ -26,7 +26,7 @@ describe("applySeo", () => {
     }
   });
   it("pages privées : noindex, pas de canonique", () => {
-    for (const name of ["envoyer", "open", "manage", "notfound", "signaler", "unsupported", "compte", "inscription", "connexion", "recuperation", "offert"] as const) {
+    for (const name of ["envoyer", "open", "manage", "notfound", "signaler", "unsupported", "compte", "inscription", "connexion", "recuperation", "offert", "verifier", "etat", "achat", "envois", "salon", "salonnouveau", "salons"] as const) {
       applySeo("home", document, ENV);
       applySeo(name, document, ENV);
       expect(robots(), name).toBe("noindex");

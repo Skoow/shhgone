@@ -32,11 +32,9 @@ export async function search(
   c: Pick<Challenge, "challenge" | "maxNumber" | "salt">,
   subtle: SubtleCrypto,
   onTried?: (tried: number) => void,
-  stopped: () => boolean = () => false,
 ): Promise<number | null> {
   const enc = new TextEncoder();
   for (let start = 0; start <= c.maxNumber; start += BATCH) {
-    if (stopped()) return null;
     const end = Math.min(c.maxNumber, start + BATCH - 1);
     const batch: Promise<ArrayBuffer>[] = [];
     for (let n = start; n <= end; n++) batch.push(subtle.digest("SHA-256", enc.encode(c.salt + n)));

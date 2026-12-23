@@ -6,7 +6,7 @@
 // (gen-fixtures.test.ts compare aux fichiers commités).
 //   node scripts/gen-fixtures.mjs → écrit src/media/fixtures/*
 import { writeFileSync } from "node:fs";
-import { deflateSync } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 
 const b64 = (s) => new Uint8Array(Buffer.from(s, "base64"));
 const ICC = b64("AAACTGxjbXMEQAAAbW50clJHQiBYWVogB+oACwAIABEADwA7YWNzcEFQUEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1sY21zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALZGVzYwAAAQgAAAA2Y3BydAAAAUAAAABMd3RwdAAAAYwAAAAUY2hhZAAAAaAAAAAsclhZWgAAAcwAAAAUYlhZWgAAAeAAAAAUZ1hZWgAAAfQAAAAUclRSQwAAAggAAAAgZ1RSQwAAAggAAAAgYlRSQwAAAggAAAAgY2hybQAAAigAAAAkbWx1YwAAAAAAAAABAAAADGVuVVMAAAAaAAAAHABzAFIARwBCACAAYgB1AGkAbAB0AC0AaQBuAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADAAAAAcAE4AbwAgAGMAbwBwAHkAcgBpAGcAaAB0ACwAIAB1AHMAZQAgAGYAcgBlAGUAbAB5WFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDEIAAAXe///zJQAAB5MAAP2Q///7of///aIAAAPcAADAblhZWiAAAAAAAABvoAAAOPUAAAOQWFlaIAAAAAAAACSfAAAPhAAAtsNYWVogAAAAAAAAYpcAALeHAAAY2XBhcmEAAAAAAAMAAAACZmYAAPKnAAANWQAAE9AAAApbY2hybQAAAAAAAwAAAACj1wAAVHsAAEzNAACZmgAAJmYAAA9c");
@@ -126,17 +126,7 @@ function progressiveJpeg() {
 }
 
 // ---------- PNG ----------
-const crcTable = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-const crc = (b) => {
-  let c = 0xffffffff;
-  for (const v of b) c = crcTable[(c ^ v) & 255] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-};
-const chunk = (type, data) => cat(be32(data.length), str(type), data, be32(crc(cat(str(type), data))));
+const chunk = (type, data) => cat(be32(data.length), str(type), data, be32(crc32(cat(str(type), data))));
 const PNG_SIG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function metaPng() {
@@ -262,7 +252,7 @@ export function zipBytes(entries, comment = "") {
     const nm = str(name);
     const body = opt.store ? data : deflateStored(data);
     const method = opt.store ? 0 : 8;
-    const c = crc(data);
+    const c = crc32(data);
     const extra = opt.store ? new Uint8Array(0) : UT;
     const head = cat(le32(0x04034b50), le16(20), le16(0x0800), le16(method), le16(DOS_T), le16(DOS_D), le32(c), le32(body.length), le32(data.length), le16(nm.length), le16(extra.length), nm, extra);
     central.push(cat(le32(0x02014b50), le16(0x0314), le16(20), le16(0x0800), le16(method), le16(DOS_T), le16(DOS_D), le32(c), le32(body.length), le32(data.length), le16(nm.length), le16(extra.length), le16(0), le16(0), le16(0), le32(0x81a40000), le32(pos), nm, extra));

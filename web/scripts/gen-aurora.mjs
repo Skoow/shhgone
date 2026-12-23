@@ -22,7 +22,7 @@ function rng(seed) {
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
-function chunk(type, data) {
+export function chunk(type, data) {
   const t = Buffer.from(type, "latin1");
   const len = Buffer.alloc(4);
   len.writeUInt32BE(data.length);

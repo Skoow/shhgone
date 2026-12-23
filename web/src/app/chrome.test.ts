@@ -27,11 +27,12 @@ describe("geste transmis par l'adresse", () => {
   });
   it("geste inconnu, autre page ou autre paramètre : ignoré, adresse nettoyée si « ?ajout= »", () => {
     // « texte » et « vocal » : plus de Note ni de Vocal dans les partages (13 décembre).
-    for (const url of ["/send?ajout=script", "/send?ajout=texte", "/send?ajout=vocal", "/?ajout=texte", "/send?ajout=texte&x=1", "/send?x=texte"]) {
+    for (const url of ["/send?ajout=script", "/send?ajout=texte", "/send?ajout=vocal", "/?ajout=fichiers", "/send?ajout=fichiers&x=1", "/send?x=fichiers"]) {
       history.replaceState(null, "", url);
       chrome.pending = null;
       takeGestureFromUrl();
       expect(chrome.pending, url).toBeNull();
+      expect(location.pathname + location.search, url).toBe(/^[^?]*\?ajout=[a-z]+$/.test(url) ? url.replace(/\?.*/, "") : url);
     }
     history.replaceState(null, "", "/");
   });

@@ -1,12 +1,5 @@
 // Cycle de vie de la page (UI §12.2, §9.4.6, §9.2.2).
 
-/** Rappel à `pagehide` (arrêt d'envoi, effacement). Rend la fonction de retrait. */
-export function onPageHide(cb: () => void): () => void {
-  const h = () => cb();
-  window.addEventListener("pagehide", h);
-  return () => window.removeEventListener("pagehide", h);
-}
-
 /** Page restaurée du cache « page précédente » : rechargement (aucun état déchiffré ne revient). */
 export function reloadIfRestored(w: Window): void {
   w.addEventListener("pageshow", (e) => {

@@ -3,7 +3,7 @@
 //   node scripts/gen-icons.mjs      (PW_LOCAL_CHROMIUM=1 sur le poste de développement)
 // Sorties : public/apple-touch-icon.png (180, plein cadre), public/icon-192.png et public/icon-512.png
 // (marge de sécurité « maskable » : la marque tient dans 80 % du côté), public/favicon.ico (16, variante
-// à trois points, et 32), public/og-image.png (aperçu de lien, 1200 × 630 : le logo sur le fond du site,
+// à trois points, et 32), public/favicon-32.png, public/og-image.png (aperçu de lien, 1200 × 630 : le logo sur le fond du site,
 // sans texte d'une langue ; scripts/seo-head.mjs).
 import { chromium } from "@playwright/test";
 import { writeFileSync } from "node:fs";

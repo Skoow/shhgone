@@ -35,9 +35,9 @@ export function takeGestureFromUrl(loc: Location = location, h: History = histor
   h.replaceState(h.state, "", loc.pathname);
   const g = m[1] as AddGesture;
   if (!GESTURES.includes(g) || loc.pathname !== href("/send")) return;
-  // Micro et caméra : n'importe quel site peut pointer vers cette adresse,
-  // et un navigateur qui a déjà l'autorisation allumerait le capteur à la seule visite. Venus de
-  // l'adresse, ces deux gestes font seulement ressortir les actions : la personne clique ici.
+  // Caméra : n'importe quel site peut pointer vers cette adresse, et un navigateur qui a déjà
+  // l'autorisation l'allumerait à la seule visite. Venu de l'adresse, ce geste fait seulement
+  // ressortir les actions : la personne clique ici.
   if (g === "media") chrome.spot = "make";
   else chrome.pending = g;
 }

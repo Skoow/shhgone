@@ -14,10 +14,9 @@ describe("preuve de travail (UI §9.4.2)", () => {
     expect(JSON.parse(atob(payload(c, 1234, 7)))).toEqual({ algorithm: "SHA-256", challenge: c.challenge, number: 1234, salt: SALT, signature: "sig", took: 7 });
   });
 
-  it("aucun nombre jusqu'à maxNumber → null ; arrêt demandé → null", async () => {
+  it("aucun nombre jusqu'à maxNumber → null", async () => {
     const c = { challenge: sha("autre"), maxNumber: 300, salt: SALT };
     expect(await search(c, webcrypto.subtle as SubtleCrypto)).toBeNull();
-    expect(await search({ ...c, maxNumber: 1e6 }, webcrypto.subtle as SubtleCrypto, undefined, () => true)).toBeNull();
   });
 
   it("défi mal formé ou démesuré refusé", () => {

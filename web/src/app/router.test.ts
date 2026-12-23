@@ -107,7 +107,7 @@ describe("pages du compte", () => {
   });
   it("suite : « ?next=room » exactement, sinon rien", () => {
     expect(suite("?next=room")).toBe("salon");
-    for (const q of ["", "?", "?next=", "?next=Salon", "?next=room&x=1", "?x=1&next=salon", "?next=room#k", "?email=lea@exemple.fr"]) expect(suite(q), q).toBeNull();
+    for (const q of ["", "?", "?next=", "?next=Salon", "?next=room&x=1", "?x=1&next=room", "?next=room#k", "?email=lea@exemple.fr"]) expect(suite(q), q).toBeNull();
     // D42-65 : l'offre choisie (compte exigé pour acheter), exactement.
     expect(suite("?next=plus-month")).toBe("plus-month");
     expect(suite("?next=pro-year")).toBe("pro-year");
