@@ -120,7 +120,7 @@ const vide = () => new Promise((r) => setTimeout(r, 0));
 function moteur() {
   const journal: string[] = [];
   const nonces: Uint8Array[] = [];
-  const etat = { membre: false, externe: false, v4: true, membres: [0, 1, 2], recevoir: (_t: Uint8Array, _seq: number): unknown => ({ type: "ignore" }) };
+  const etat = { membre: false, externe: false, v4: true, panne: false, membres: [0, 1, 2], recevoir: (_t: Uint8Array, _seq: number): unknown => ({ type: "ignore" }) };
   let generation = 0;
   const salon = (g: number) => ({
     annoncer() {},
@@ -181,6 +181,7 @@ function moteur() {
       return new Uint8Array(1236).fill(siege);
     },
     envoyer(_c: ClesSalon, e: { message: { k: string } }) {
+      if (etat.panne) throw new Error("salon_casse");
       journal.push(`envoyer ${e.message.k}`);
       return { trame: new Uint8Array(TAILLE_TRAME), id: new Uint8Array(16) };
     },
@@ -463,6 +464,17 @@ describe("entrée libre : créateur", () => {
     expect(b.requetes.some((r) => r.chemin === "/return-key")).toBe(true);
     expect(b.evs.some((e) => e.k === "pret")).toBe(false);
     expect(b.c.pret).toBe(false);
+  });
+
+  it("moteur tombé en panne pendant un envoi : la discussion le dit, elle ne reste pas ouverte sans effet", async () => {
+    const b = banc({ siege: 0, createur: true, reponses: { "GET /description": [204, null] } });
+    b.accueillir(3);
+    await vide();
+    await vide();
+    b.m.etat.panne = true;
+    b.c.envoyer({ k: "texte", x: "salut" }, 0);
+    await vide();
+    expect(b.evs.at(-1)).toEqual({ k: "fin", raison: "interrompu" });
   });
 
   it("description à jour (R_d ≥ notre époque) : rien n'est redéposé", async () => {

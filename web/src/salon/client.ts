@@ -1880,6 +1880,7 @@ export class ClientSalon {
         r = s.envoyer(this.#cles, m.e);
       } catch (e) {
         const code = (e as Error).message;
+        if (code === "salon_casse") return this.#terminer("interrompu");
         if (code === "commit_en_cours" || code === "retrait_en_attente") {
           if (code === "retrait_en_attente") this.#retirerPartis();
           this.#noterAttente(m.depuis, code === "retrait_en_attente" ? "retrait" : "cles");
