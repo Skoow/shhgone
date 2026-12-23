@@ -1,7 +1,7 @@
 # Caddyfile de Shhdrop (spec §8, §9.4, §10, §15, §28.7, §30, §35.1, §36 S1 à S3).
 #
 # Version exigée : Caddy 2.10 ou plus (courbe x25519mlkem768). Vérifié avec Caddy 2.11.9
-# par deploy/test-proxy.sh. Aucun module ajouté : binaire officiel.
+# par deploy/test-proxy.sh. Aucun module ajouté ; compilé depuis deploy/caddy (Dockerfile).
 #
 # Variables (lues dans l'environnement de Caddy) :
 #   SHH_DOMAIN    nom du site, obligatoire (exemple : shhgone.com). Vide : Caddy refuse de démarrer.
@@ -9,7 +9,7 @@
 #   SHH_HTTP_PORT, SHH_HTTPS_PORT  ports d'écoute (80 et 443 ; changés seulement par les tests)
 #
 # Ce que Caddy écrit quand même sur disque, journaux coupés : son dossier de données
-# (/data dans l'image officielle) : clé du compte ACME, certificats et clés privées TLS,
+# (/data, compose.yaml) : clé du compte ACME, certificats et clés privées TLS,
 # agrafes OCSP, verrous, instance.uuid, last_clean.json. Aucune adresse de client.
 # persist_config off : pas de copie de la configuration (autosave.json).
 #
@@ -277,6 +277,7 @@ www.{$SHH_DOMAIN} {
 		header_up -Sec-Fetch-User
 		header_up -Sec-Fetch-Storage-Access
 		header_up -DNT
+		header_up -Sec-GPC
 		header_up -Priority
 
 		transport http {

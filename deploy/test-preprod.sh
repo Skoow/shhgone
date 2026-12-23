@@ -124,7 +124,7 @@ lance() { # lance <nom> <port http> <port https> <variables…>
 "${ce[@]}" XDG_DATA_HOME="$work/d-echo" "$caddy" run --config "$work/echo.Caddyfile" --adapter caddyfile >"$work/echo.log" 2>&1 &
 pids+=($!)
 lance 1 "$p_http" "$p_https" SHH_PREPROD=1 SHH_PREPROD_JETON="$jeton"
-lance 0 "$p_http0" "$p_https0"
+lance 0 "$p_http0" "$p_https0" SHH_PREPROD=0 # valeur posée par compose.yaml en production
 lance v "$p_httpv" "$p_httpsv" SHH_PREPROD=1 SHH_PREPROD_JETON=
 P=https://$name:$p_https Q=https://$name:$p_https0 V=https://$name:$p_httpsv
 cc() { # cc <instance> <port> <arguments de curl…>
@@ -196,7 +196,8 @@ check "/acces/<jeton> : témoin __Host-shh_preprod=<jeton>, Path=/, 30 jours, Se
 	test "$(hdr "$work/h-in" Set-Cookie)" = "__Host-shh_preprod=$jeton; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax"
 check "/acces/<jeton> : rien n'est relayé à l'amont (corps vide), no-store" bash -c "test ! -s '$work/b-in' && test \"\$(tr -d '\r' <'$work/h-in' | sed -n 's/^cache-control: //Ip')\" = no-store"
 for p in "$faux" "${jeton^^}" "${jeton%?}" ""; do
-	check "/acces/${p:0:12}… : aucun Set-Cookie" bash -c "! curl -sS --noproxy '*' --max-time 20 --cacert '$work/d-1/caddy/pki/authorities/local/root.crt' --resolve '$name:$p_https:127.0.0.1' -D - -o /dev/null '$P/acces/$p' | grep -qiE '^set-cookie:'"
+	c1 -D "$work/h-faux" -o /dev/null "$P/acces/$p"
+	check "/acces/${p:0:12}… : aucun Set-Cookie" bash -c "grep -q '^HTTP/' '$work/h-faux' && ! grep -qiE '^set-cookie:' '$work/h-faux'"
 done
 
 # --- 4. Jeton : témoin et en-tête ---------------------------------------------------------------
@@ -252,7 +253,8 @@ check "production : ni X-Shhdrop-Etat, ni Retry-After" bash -c "! grep -qiE '^(x
 c0 -D "$work/h-prod2" -o "$work/b-prod2" "$Q/acces/$jeton"
 check "production : /acces/<jeton> relayé comme tout chemin, aucun témoin posé" \
 	bash -c "grep -q '^GET /acces/' '$work/b-prod2' && ! grep -qi '^set-cookie:' '$work/h-prod2'"
-check "production : X-Shh-Preprod retiré vers l'amont" bash -c "! curl -sS --noproxy '*' --cacert '$work/d-0/caddy/pki/authorities/local/root.crt' --resolve '$name:$p_https0:127.0.0.1' -H 'X-Shh-Preprod: $jeton' '$Q/' | grep -qiF x-shh-preprod"
+c0 -H "X-Shh-Preprod: $jeton" -o "$work/b-prod3" "$Q/"
+check "production : X-Shh-Preprod retiré vers l'amont" bash -c "grep -q '^GET /' '$work/b-prod3' && ! grep -qiF x-shh-preprod '$work/b-prod3'"
 check "sorties de Caddy : aucune trace du jeton" bash -c "! grep -qF '$jeton' '$work'/c-*.log"
 
 # --- 8. WebSocket jamais multiplexé ------------------------------------------------------------------

@@ -63,7 +63,6 @@ attendre() { # <fichier> : jusqu'à 10 s
 }
 
 # 1. Ouverture de session : e-mail, sans IP ; envoi réussi : rien de noté « non envoyé ».
-debut=$(date +%s)
 pam open_session || ko "ouverture : code $?"
 # Message entier (fin de la dernière partie MIME), pas seulement un fichier non vide.
 for _ in $(seq 1 50); do
@@ -118,7 +117,11 @@ grep -qF "$IP" "$w/registre/non-envoye" && ko "non_envoye : adresse IP"
 # Sans deploy/.env : rien n'est envoyé, code 0.
 rm -f "$d/.env"
 : >"$w/mode"
+sleep 1
+: >"$w/courriel"
 pam open_session || ko "sans-env : code non nul"
+sleep 2
+[ ! -s "$w/courriel" ] || ko "sans-env : e-mail envoyé"
 
 # 4. Connexion sans clé publique, compte bizarre : ni plantage ni injection.
 printf 'SHH_ALERTE_A=alerte@exemple.test\n' >"$d/.env"

@@ -24,9 +24,9 @@
 #
 # Ce qui n'est PAS prouvé ici : Docker (pilote de journal, réseau), journald, le vrai
 # certificat Let's Encrypt, un envoi complet de partage à travers Caddy (voir README), un
-# WebSocket par HTTP/2 (RFC 8441 : l'essai passe en HTTP/1.1) ; par défaut, un WebSocket au-delà
-# de la première coupure possible de Caddy, à 5 min (« read_body 5m ») : SALON_GARDE=660 pour
-# l'essai long, condition bloquante d'activation du salon (README §10).
+# WebSocket par HTTP/2 (désactivé en production, contrôlé par test-preprod.sh) ; par défaut, un
+# WebSocket au-delà de la première coupure possible de Caddy, à 5 min (« read_body 5m ») :
+# SALON_GARDE=660 pour l'essai long, condition bloquante d'activation du salon (README §10).
 #
 # Seules différences avec la production : deux lignes ajoutées au Caddyfile (certificat de
 # l'autorité interne de Caddy, non installée dans le système), et les ports, par variables.
@@ -165,7 +165,10 @@ http://:$p_echo {
 	file_server
 }
 EOF
-caddy_env=(env -i PATH="$PATH" HOME="$srv/home" XDG_CONFIG_HOME="$srv/xdg-config")
+# GODEBUG du conteneur caddy (compose.yaml), une seule ligne attendue.
+godebug=$(sed -n 's/^      GODEBUG: //p' "$here/compose.yaml")
+[ "$(printf '%s\n' "$godebug" | wc -l)" = 1 ] && [ -n "$godebug" ] || die "GODEBUG de caddy illisible dans compose.yaml"
+caddy_env=(env -i PATH="$PATH" HOME="$srv/home" XDG_CONFIG_HOME="$srv/xdg-config" GODEBUG="$godebug")
 "${caddy_env[@]}" XDG_DATA_HOME="$work/echo-data" "$caddy" run --config "$work/echo.Caddyfile" --adapter caddyfile >"$work/echo.out" 2>&1 &
 pids+=($!)
 
@@ -210,7 +213,7 @@ hostile=(-H "X-Shh-Client-IP: $spoof" -H "X-Shh-Client-IP: 203.0.113.5" -H "X-Fo
 	-H "X-Real-IP: $spoof" -H "Via: 1.1 $spoof" -H "User-Agent: UA-REPERE" -H "Referer: https://ref.example/REPERE"
 	-H "Accept-Language: fr-REPERE" -H "Cookie: c=REPERE" -H 'Sec-CH-UA: "REPERE"' -H "Sec-CH-UA-Platform: REPERE"
 	-H "Sec-Fetch-Site: cross-site" -H "Sec-Fetch-Mode: REPERE" -H "Sec-Fetch-Dest: REPERE" -H "Sec-Fetch-User: REPERE"
-	-H "Sec-Fetch-Storage-Access: REPERE" -H "DNT: 1" -H "Priority: u=1" -H "Accept-Encoding: br, gzip"
+	-H "Sec-Fetch-Storage-Access: REPERE" -H "DNT: 1" -H "Sec-GPC: 1" -H "Priority: u=1" -H "Accept-Encoding: br, gzip"
 	-H "Origin: https://$name")
 for proto in --http1.1 --http2; do
 	out=$cli/echo$proto.txt
@@ -222,8 +225,8 @@ for proto in --http1.1 --http2; do
 		bash -c "! grep -qE '198\.51\.100\.77|203\.0\.113\.5' '$out'"
 	check "$proto écho : ni X-Forwarded-*, Forwarded, X-Real-IP, Via" \
 		bash -c "! grep -qiE '^(X-Forwarded-[a-z]+|Forwarded|X-Real-Ip|Via):' '$out'"
-	check "$proto écho : ni User-Agent du client, Referer, Accept-Language, Cookie, Sec-CH-UA*, Sec-Fetch-* (hors Site), DNT, Priority" \
-		bash -c "! grep -qiE 'REPERE|^(Referer|Accept-Language|Cookie|Sec-Ch-Ua[a-z-]*|Sec-Fetch-(Mode|Dest|User|Storage-Access)|Dnt|Priority):' '$out'"
+	check "$proto écho : ni User-Agent du client, Referer, Accept-Language, Cookie, Sec-CH-UA*, Sec-Fetch-* (hors Site), DNT, Sec-GPC, Priority" \
+		bash -c "! grep -qiE 'REPERE|^(Referer|Accept-Language|Cookie|Sec-Ch-Ua[a-z-]*|Sec-Fetch-(Mode|Dest|User|Storage-Access)|Dnt|Sec-Gpc|Priority):' '$out'"
 	check "$proto écho : Sec-Fetch-Site transmis tel quel, seul des Sec-Fetch-* (refus intersite du serveur)" \
 		bash -c "grep -qixF 'Sec-Fetch-Site: [cross-site]' '$out' && test \"\$(grep -ciE '^Sec-Fetch-' '$out')\" = 1"
 	check "$proto écho : Accept-Encoding transmis tel quel" grep -qixF "Accept-Encoding: [br, gzip]" "$out"
@@ -347,8 +350,14 @@ check "/$asset sans Accept-Encoding : octets du fichier de dist" test "$a" = "$b
 # --- 5. TLS ---------------------------------------------------------------------------------
 tlsout=$(SSL_CERT_FILE=$ca "$shhcheck" tls "127.0.0.1:$p_https" "$name" 2>&1) || true
 check "TLS 1.3 avec X25519MLKEM768 seul proposé (spec §30) : « $tlsout »" test "$tlsout" = "TLS 1.3, X25519MLKEM768"
-check "TLS 1.2 refusé" bash -c "! curl -sS --noproxy '*' --max-time 10 --cacert '$ca' --tls-max 1.2 \
-	--resolve '$name:$p_https:127.0.0.1' -o /dev/null '$A/'"
+# tls12_refuse <nom> : refus du serveur (alerte de version, code 35 de curl), pas une autre panne.
+tls12_refuse() {
+	local r=0
+	curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --tls-max 1.2 --resolve "$1:$p_https:127.0.0.1" \
+		-o /dev/null "https://$1:$p_https/" 2>"$cli/tls12" || r=$?
+	[ "$r" = 35 ] && grep -qi 'protocol version' "$cli/tls12"
+}
+check "TLS 1.2 refusé" tls12_refuse "$name"
 loc=$(curl -sS --noproxy '*' --max-time 10 --interface "$client" -o /dev/null -w '%{http_code} %{redirect_url}' \
 	-H "Host: $name" "http://127.0.0.1:$p_http/abc")
 check "HTTP → HTTPS : « $loc »" test "$loc" = "308 https://$name/abc"
@@ -374,8 +383,7 @@ code_www=$(curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --interface "$cli
 check "www : POST /api/shares redirigé aussi (308), jamais relayé ($code_www)" test "$code_www" = 308
 tlswww=$(SSL_CERT_FILE=$ca "$shhcheck" tls "127.0.0.1:$p_https" "$www" 2>&1) || true
 check "www : TLS 1.3 avec X25519MLKEM768 : « $tlswww »" test "$tlswww" = "TLS 1.3, X25519MLKEM768"
-check "www : TLS 1.2 refusé" bash -c "! curl -sS --noproxy '*' --max-time 10 --cacert '$ca' --tls-max 1.2 \
-	--resolve '$www:$p_https:127.0.0.1' -o /dev/null 'https://$www:$p_https/'"
+check "www : TLS 1.2 refusé" tls12_refuse "$www"
 # HTTP/3 : h1, h2 et h3 dans la configuration, et Caddy écoute en UDP
 # sur le port HTTPS (QUIC). La requête HTTP/3 elle-même n'est pas faite : le curl de la CI n'a
 # pas HTTP/3 ; l'annonce Alt-Svc est vérifiée en section 4.
