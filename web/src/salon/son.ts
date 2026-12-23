@@ -39,7 +39,8 @@ export function jouer(): void {
     const AC = globalThis.AudioContext;
     if (!AC) return;
     ctx ??= new AC();
-    if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+    // Pas encore permis (aucun geste) : rien n'est programmé, sinon tous les sons retenus partiraient ensemble au premier geste.
+    if (ctx.state !== "running") return void ctx.resume().catch(() => undefined);
     const t0 = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();

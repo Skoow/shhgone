@@ -30,7 +30,8 @@ export type NouvelleInvitation = { kLien: Uint8Array<ArrayBuffer>; mdp: string; 
 /**
  * Exclut `siege` (ou change seulement l'invitation, sans `siege`) : rend la nouvelle invitation
  * (K_lien' à mettre dans le lien affiché, puis à effacer par l'appelant). Erreurs : SalonError
- * (403 forbidden, 409 stale…), Error("reseau"). En cas d'échec, rien n'a changé pour personne.
+ * (403 forbidden, 409 stale…), Error("reseau"). En cas d'échec, rien n'a changé pour personne :
+ * une réponse perdue est tranchée par la reconnexion (rotationAppliquee).
  */
 export async function exclure(n: api.Net, eng: SalonEngine, c: ClientSalon, siege?: number): Promise<NouvelleInvitation> {
   const nonce = siege === undefined ? undefined : c.nonceDe(siege);
@@ -70,6 +71,7 @@ export async function exclure(n: api.Net, eng: SalonEngine, c: ClientSalon, sieg
         await api.exclure(n, j, { siege, nonce, r, kAccesNouvelle: acces.k, vPreuve, salt, kdfOps: KDF_CREATE.ops, kdfMem: KDF_CREATE.mem, entree });
         return { kLien, mdp, sansColis };
       } catch (e) {
+        if (!(e instanceof api.SalonError && e.status < 500) && (await c.rotationAppliquee(r))) return { kLien, mdp, sansColis };
         c.annulerRotation();
         if (!(e instanceof api.SalonError && e.code === "stale" && essais < 8)) throw e;
       } finally {

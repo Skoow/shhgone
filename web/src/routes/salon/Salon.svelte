@@ -59,12 +59,17 @@
   function lireLien(): void {
     const h = location.hash;
     if (h !== "") history.replaceState(null, "", location.pathname);
-    ouvrirFragment(h);
+    ouvrirFragment(h, null);
   }
 
-  /** Fragment « #c… » (invitation) ou « #s… » (gestion) : salon ouvert, secret effacé ensuite. */
-  function ouvrirFragment(h: string): void {
+  /**
+   * Fragment « #c… » (invitation) ou « #s… » (gestion) : salon ouvert, secret effacé ensuite. `id` :
+   * son entrée de la liste ; un lien venu d'ailleurs n'en a pas (sinon le brouillon et l'aperçu du
+   * salon d'avant passeraient au nouveau).
+   */
+  function ouvrirFragment(h: string, id: string | null): void {
     const f = lireFragment(h);
+    if (f) salonOuvert.id = id;
     if (f?.sorte === "c") void ouvrirInvitation(f.cle).finally(() => f.cle.fill(0));
     else if (f?.sorte === "s") void ouvrirGestion(f.cle).finally(() => f.cle.fill(0));
   }
@@ -77,17 +82,18 @@
    */
   const entree = salonDeLEntree();
   let reouverture = $state<"non" | "attente" | "fermee">("attente");
+  let monte = false;
   async function rouvrirDeLaListe(id: string): Promise<void> {
     reouverture = "attente";
     await listeApresChargement();
     await chargerPartages();
+    if (!monte) return;
     if (vue.etape !== "vide") return void (reouverture = "non");
     if (mesPartages.mode === "compte" && confirmation.statut === "fermee") return void (reouverture = "fermee");
     reouverture = "non";
     const p = mesPartages.liste.find((x) => x.id === id);
     if (!p || !estActif(p, Date.now()) || !ouvrable(p)) return navigate("/rooms", { replace: true });
-    salonOuvert.id = id;
-    ouvrirFragment(fragmentInvitation(p.invitation));
+    ouvrirFragment(fragmentInvitation(p.invitation), id);
   }
 
   onMount(() => {
@@ -95,14 +101,14 @@
     // sinon celui gardé pour cet onglet (page rechargée : décision n° 4 du 6 décembre).
     const confie = reprendreFragment();
     const deLaListe = prendreIdConfie();
-    let monte = true;
+    monte = true;
     // Salon ouvert depuis la liste : son entrée d'historique garde l'identifiant de l'entrée
     // (jamais le lien), pour que « Suivant » après « Précédent » le rouvre (conception du 9 décembre).
     if (confie !== null && deLaListe !== null) marquerEntree(deLaListe);
     // Lien venu d'ailleurs (adresse, autre page) : aucune ligne de la liste n'est « ouverte ».
     if (deLaListe === null && entree === null) salonOuvert.id = null;
     if (confie !== null || location.hash !== "") {
-      untrack(() => (confie !== null ? ouvrirFragment(confie) : lireLien()));
+      untrack(() => (confie !== null ? ouvrirFragment(confie, deLaListe) : lireLien()));
       reouverture = "non";
     } else if (entree !== null && untrack(() => vue.etape) === "vide") void untrack(() => rouvrirDeLaListe(entree));
     // Seulement sans salon en cours dans la page : juste après « Créer le salon », la page arrive
@@ -112,7 +118,7 @@
       void lienDeLOnglet().then((onglet) => {
         if (!monte) return;
         reouverture = "non";
-        if (onglet !== null && untrack(() => vue.etape) === "vide") untrack(() => ouvrirFragment(onglet));
+        if (onglet !== null && untrack(() => vue.etape) === "vide") untrack(() => ouvrirFragment(onglet, null));
       });
     } else reouverture = "non";
     // Au-delà de 30 s cachée (mise en veille), ou réseau revenu : la connexion est renouvelée.

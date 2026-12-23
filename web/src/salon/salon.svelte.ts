@@ -242,6 +242,8 @@ type Session = {
   avatar?: { r: Uint8Array; piece: Uint8Array; palier: number } | null;
   /** Ses octets (JPEG ré-encodé), en mémoire de l'onglet seulement : aperçu pour la changer. */
   photo?: Uint8Array | null;
+  /** Numéro du dernier choix de photo : seul le dernier compte. */
+  choixPhoto?: number;
   /** Preuve de membre (D41-26) : index et clé locale (non extractible), tirés de l'invitation d'origine. */
   preuve?: { index: Uint8Array<ArrayBuffer>; cle: CryptoKey | null; sel: Uint8Array<ArrayBuffer> | null };
   /** K_maître_s courante (réécrite à chaque rotation) : seulement pour la preuve de membre. */
@@ -320,8 +322,13 @@ export function moteur(): SalonEngine | null {
   return s?.eng ?? null;
 }
 
+/** Change à chaque salon ouvert, créé ou quitté : une ouverture encore en attente s'arrête d'elle-même. */
+let ouverture = 0;
+
 /** Oublie tout (secrets mis à zéro, WebSocket fermé). */
 export function oublier(): void {
+  ouverture++;
+  Object.assign(vue, { etape: "vide", erreur: null });
   if (!s) return;
   for (const f of s.stop) f();
   s.appel?.fermer();
@@ -337,9 +344,10 @@ export function oublier(): void {
   s.kMaitre?.fill(0);
   s = undefined;
   masques.clear();
+  profilsEnVol.clear();
   oublierPieces();
   oublierDecoupes();
-  Object.assign(vue, { etape: "vide", erreur: null, pret: null, nouvelleInvitation: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, attenteRaison: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, offreSalon: "free", gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, retourFerme: false, places: 0 });
+  Object.assign(vue, { pret: null, nouvelleInvitation: null, renommage: null, gestionSeule: null, monPseudo: null, nom: null, silence: 0, dansLeGroupe: false, attenteDepuis: null, attenteRaison: null, ralentiJusqua: null, createur: false, reprise: false, appels: false, offreAppel: false, offrePayante: false, offreSalon: "free", gestionCollee: null, detruireFin: null, alerteFin: null, complet: false, bloqueJusqua: 0, etapeEntree: null, retourFerme: false, places: 0 });
   lienReprise = null;
   oublierGestionCollee();
   // Sortie du salon : le lien gardé pour l'onglet part aussi (décision n° 4 du 6 décembre).
@@ -352,13 +360,16 @@ export function oublier(): void {
 export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<void> {
   oublier();
   vue.etape = "chargement";
+  const n = ouverture;
   const eng = await loadSalonEngine().catch(() => null);
+  if (n !== ouverture) return; // autre lien ouvert, ou page quittée, pendant le chargement
   if (!eng) {
     vue.erreur = { code: "reseau" };
     vue.etape = "vide";
     return;
   }
-  s = { eng, kLien: kLien.slice(), stop: [] };
+  const x: Session = { eng, kLien: kLien.slice(), stop: [] };
+  s = x;
   // Lien gardé pour l'onglet : un rechargement rouvre ce salon (décision n° 4 du 6 décembre).
   void garderPourOnglet("#c" + b64u(kLien));
   // Salon gardé dans « Mes salons » avec son retour (D42-69 ; scellé tant que la liste n'est pas
@@ -371,24 +382,23 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
   const garde = await retourPour(invitation).catch(() => null);
   // Verrou d'ouverture posé (onglet rechargé) : pas de retour d'un clic sans passkey.
   const verrouille = verrouillee();
-  if (garde && !verrouille && s && (await reprendreParLeRetour(s, garde))) return;
-  if (!s) return;
+  if (s !== x) return;
+  if (garde && !verrouille && (await reprendreParLeRetour(x, garde))) return;
   // Retour gardé mais liste fermée dans cette page (onglet rechargé avant la confirmation, ou
   // appareil sans clé de la liste, verrou posé ou non), ou verrou posé : la confirmation par
   // passkey est proposée avant le mot de passe (décision du 6 décembre).
   const ferme = (verrouille && garde !== null) || (await retourFermePour(invitation).catch(() => false));
-  if (!s) return;
+  if (s !== x) return;
   const acces = eng.cleAcces(kLien);
   try {
     // 429 court (requêtes par minute de la connexion) : attendu une fois, sans rien essayer.
-    const x = s;
     const m = await api.metaPatient(net(), acces.k);
-    if (s !== x) return; // autre lien ouvert (ou salon quitté) pendant l'attente
-    s.meta = m;
+    if (s !== x) return;
+    x.meta = m;
     // Lien de gestion ouvert juste avant dans cet onglet (« #s » seul, 32).
     if (gestionColle) {
-      s.sGestion = gestionColle.slice();
-      s.gestionColle = true;
+      x.sGestion = gestionColle.slice();
+      x.gestionColle = true;
     } else {
       // Créateur qui ouvre sa propre invitation sur cet appareil (point 20) : son lien de gestion
       // gardé dans « Salons » lui rend le siège du créateur (une seule personne, pas deux).
@@ -397,31 +407,35 @@ export async function ouvrirInvitation(kLien: Uint8Array<ArrayBuffer>): Promise<
       const f = g ? lireFragment(g) : null;
       if (s !== x) return;
       if (f?.sorte === "s") {
-        s.sGestion = f.cle;
-        s.gestionColle = true;
+        x.sGestion = f.cle;
+        x.gestionColle = true;
       }
     }
     const index = await indexMembre(kLien);
-    s.preuve = { index, cle: null, sel: await preuve.lireSel(index) };
-    vue.finMs = Date.now() + s.meta.expiresInS * 1000;
-    if (s.meta.maxMembers > 0) vue.places = s.meta.maxMembers;
+    const sel = await preuve.lireSel(index);
+    if (s !== x) return;
+    x.preuve = { index, cle: null, sel };
+    vue.finMs = Date.now() + m.expiresInS * 1000;
+    if (m.maxMembers > 0) vue.places = m.maxMembers;
     // Complet dès l'ouverture (SALON-ACCES-24) ; un membre qui revient (preuve sur l'appareil) a
     // déjà sa place : le mot de passe lui est demandé quand même.
-    vue.complet = s.meta.complet && !s.preuve.sel;
+    vue.complet = m.complet && !sel;
     vue.retourFerme = ferme;
     vue.etape = "motdepasse";
   } catch (e) {
-    vue.erreur = erreurEntree(e);
+    let erreur = erreurEntree(e);
     // Lien d'un salon où cet appareil a une place (preuve de membre), mais que le serveur ne
     // connaît plus : l'invitation a changé (exclusion, « Nouveau lien d'invitation »), le salon
     // vit peut-être encore (SALON-ACCES-1, B).
-    if (vue.erreur.code === "introuvable" && s?.kLien) {
+    if (erreur.code === "introuvable") {
       const sel = await indexMembre(kLien)
         .then((i) => preuve.lireSel(i))
         .catch(() => null);
-      if (sel) vue.erreur = { code: "invitation_changee" };
+      if (sel) erreur = { code: "invitation_changee" };
     }
-    if (vue.erreur.code === "introuvable" || vue.erreur.code === "modere" || vue.erreur.code === "invitation_changee") oublierLienOnglet();
+    if (s !== x) return;
+    vue.erreur = erreur;
+    if (erreur.code === "introuvable" || erreur.code === "modere" || erreur.code === "invitation_changee") oublierLienOnglet();
     vue.etape = "vide";
   } finally {
     acces.k.fill(0);
@@ -598,11 +612,13 @@ export async function deverrouiller(mdp: string): Promise<boolean> {
   try {
     vue.etapeEntree = "mdp";
     kMdp = await passwordKey(mdp.normalize("NFC"), x.meta.salt, { ops: x.meta.kdfOps, mem: x.meta.kdfMem });
+    if (s !== x) return false;
     x.cles?.free();
     x.cles = x.eng.clesSalon(x.kLien, kMdp);
     const d = deps(x.eng);
     // Preuve de membre (D41-26) : même place, même pseudonyme, sans `rejoindre`.
     if (x.preuve?.sel && (await reprendreParLaPreuve(x, mdp, x.preuve.sel))) return true;
+    if (s !== x) return false;
     x.kMaitre = x.eng.cleMaitre(x.kLien, kMdp) as Uint8Array<ArrayBuffer>;
     if (x.meta.robot) vue.etapeEntree = "robot";
     const o = { kLien: x.kLien, cles: x.cles, sGestion: x.sGestion, robot: x.meta.robot };
@@ -626,6 +642,7 @@ export async function deverrouiller(mdp: string): Promise<boolean> {
     }
     return true;
   } catch (e) {
+    if (s !== x) return false;
     vue.erreur = erreurEntree(e);
     noterBlocage(vue.erreur);
     if (vue.erreur.code === "introuvable" || vue.erreur.code === "modere") {
@@ -636,7 +653,7 @@ export async function deverrouiller(mdp: string): Promise<boolean> {
     return false;
   } finally {
     kMdp?.fill(0);
-    vue.etapeEntree = null;
+    if (s === x) vue.etapeEntree = null;
   }
 }
 
@@ -673,6 +690,7 @@ async function prendrePlace(x: Session): Promise<boolean> {
     garde(x).historique = "arrivee";
     return true;
   } catch (e) {
+    if (s !== x) return false;
     vue.erreur = erreurEntree(e);
     noterBlocage(vue.erreur);
     if (vue.erreur.code === "introuvable" || vue.erreur.code === "modere") {
@@ -681,7 +699,7 @@ async function prendrePlace(x: Session): Promise<boolean> {
     }
     return false;
   } finally {
-    vue.etapeEntree = null;
+    if (s === x) vue.etapeEntree = null;
   }
 }
 
@@ -829,6 +847,7 @@ export function preparerPreuveCreation(): () => void {
  */
 export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: string; onEtape?: (e: "cles" | "robot" | "envoi") => void }): Promise<ErreurCreation | null> {
   oublier();
+  const n = ouverture;
   const eng = await loadSalonEngine().catch(() => null);
   if (!eng) return { code: "reseau" };
   // Nom facultatif (D42-69) : nettoyé ici ; il n'est jamais envoyé au serveur, seulement mis dans
@@ -858,6 +877,7 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     await new Promise((r) => setTimeout(r, Math.max(0, cap.receivedAt + CAPTCHA_MIN_MS - performance.now())));
     o.onEtape?.("envoi");
     if (preuve.kind !== "pow") return { code: "robot" };
+    if (n !== ouverture) return { code: "reseau" }; // autre salon ouvert pendant la préparation
     const r = await creerAvecSession(p.entetes, { ...p.corps, altcha: preuve.payload, hp: "", shown_at: cap.shownAt });
     const acces = { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion };
     const lien = lienSalon(origin, "c", p.kLien, import.meta.env.BASE_URL);
@@ -943,7 +963,7 @@ export async function entrerCreateur(): Promise<void> {
   const pseudo = pseudoPropose();
   const photo = photoProposee();
   if ("ok" in verifierPseudo(pseudo) && (await entrer(pseudo, "pret"))) {
-    if (photo) void choisirAvatar(photo);
+    if (photo) void choisirAvatar(photo).catch(() => undefined); // non envoyée : l’initiale reste, à changer dans « Vous »
     return;
   }
   if (vue.etape === "pret") vue.etape = "explication";
@@ -1226,7 +1246,7 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "reglages":
       vue.finMs = Date.now() + ev.secondes * 1000;
       vue.places = ev.places;
-      memoriser(x);
+      ecrirePreuve(x);
       break;
     case "nom":
       // Renommé pendant la conversation : une ligne chez tous (CONV-13) ; pas le nom reçu à l'entrée.
@@ -1263,6 +1283,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       conv.changerDeSiege(ev.siege);
       // Nouveau siège : l'appel en cours est quitté (les paires sont nommées par siège).
       x.appel?.fermer();
+      suivis.delete(x);
       x.appel = nouvelAppel(x, c);
       ecrirePreuve(x);
       if (vue.monPseudo) envoyerProfil(x);
@@ -1293,7 +1314,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       }
       // « Mes salons » (D42-69) : détruit ou échu → « Terminé », retour oublié ; exclu ou parti →
       // l'entrée d'un salon rejoint part (un salon créé reste, sans retour).
-      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee" && ev.raison !== "deconnecte") {
+      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee" && ev.raison !== "complet" && ev.raison !== "deconnecte") {
         const ref = x.sGestion && vue.createur ? { gestion: lienSalon(location.origin, "s", x.sGestion, import.meta.env.BASE_URL), invitation: lienEntree(x) } : { invitation: lienEntree(x) };
         void finirSalon(ref, ev.raison === "expire" ? "expire" : ev.raison === "detruit" || ev.raison === "introuvable" || ev.raison === "modere" ? "detruit" : "parti");
       }
@@ -1301,10 +1322,10 @@ function surEvenement(x: Session, ev: EvClient): void {
       // (sauf exclusion : tout disparaît, spec §39.13.1b).
       x.client = undefined;
       // Place perdue pour de bon (sauf délogé : la place existe encore) : preuve effacée.
-      if (ev.raison !== "remplace" && ev.raison !== "entree_refusee" && x.preuve) void preuve.effacer(x.preuve.index);
+      if (ev.raison !== "remplace" && ev.raison !== "entree_refusee" && ev.raison !== "complet" && x.preuve) void preuve.effacer(x.preuve.index);
       // Lien de l'onglet oublié à la fin (décision n° 4) ; délogé ou interrompu : un rechargement
       // peut encore servir.
-      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee") oublierLienOnglet();
+      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee" && ev.raison !== "complet") oublierLienOnglet();
       // État gardé : effacé (fin, exclusion, départ) ; délogé, l'autre onglet ou appareil le tient.
       if (ev.raison !== "remplace") effacerEtatGarde(x);
       else arreterEtat(x);
@@ -1394,6 +1415,7 @@ function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
     conv.message(j.seq, j.siege, j.epoque, env);
     if (j.accuses) conv.remettreAccuses(j.seq, j.accuses);
   }
+  x.avatar = conv.avatars.get(c.siege) ?? null; // sinon notre profil, renvoyé au retour, effacerait notre photo
   // Déjà lus avant de partir : pas « nouveaux », et leur compte à rebours local garde son départ.
   const vus = new Map(g.journal.flatMap((j) => (j.vuMs != null ? [[j.seq, j.vuMs] as const] : [])));
   for (const el of conv.elements) if (el.k === "bulle" && el.seq !== null && vus.has(el.seq)) conv.marquerVu(el.cle, vus.get(el.seq)!);
@@ -1430,8 +1452,10 @@ function noterMessage(x: Session, seq: number, siege: number, epoque: number, en
   if (g.efface) return;
   let octets: Uint8Array;
   try {
-    if (x.eng.estVolatile(env.message) || env.message.k === "rotation") return;
-    octets = x.eng.encoder(env);
+    const m = env.message;
+    if (x.eng.estVolatile(m) || m.k === "rotation") return;
+    // Sorte d'une version plus récente : le moteur ne la réécrit pas, son texte de secours est gardé.
+    octets = x.eng.encoder(m.k === "inconnu" && m.x !== undefined ? { ...env, message: { k: "texte", x: m.x } } : env);
   } catch {
     return;
   }
@@ -2042,6 +2066,7 @@ export async function envoyerFichiers(fichiers: File[], telQuel = false): Promis
     let donnees: Blob = f;
     if (!telQuel) {
       const r = await stripMetadata(f, mime, nom).catch(() => ({ state: "echec" as const, reason: "" }));
+      if (s !== x) return; // salon quitté : rien n'est proposé ni envoyé dans le suivant
       if (r.state === "nettoye") donnees = r.data;
       else if (r.state === "echec" || r.state === "protege") {
         pieces.aConfirmer = [...pieces.aConfirmer, f];
@@ -2049,6 +2074,7 @@ export async function envoyerFichiers(fichiers: File[], telQuel = false): Promis
       }
     }
     const dureeMs = sorteDe(mime) === "video" ? await dureeVideo(donnees, mime) : null;
+    if (s !== x) return;
     envoyerBlob(x, donnees, { nom, mime, sorte: sorteDe(mime), dureeMs, vocal: false });
     envoyes++;
   }
@@ -2189,10 +2215,10 @@ export function imageIllisible(b: Bulle): void {
 }
 
 /** Pièce reçue qui peut exécuter du code (même liste que les partages) : jamais affichée ici, téléchargée après avertissement. */
-export function pieceRisquee(b: Bulle): boolean {
-  if (b.moi || !b.piece || !s) return false;
+export function pieceRisquee(b: Bulle, eng = s?.eng): boolean {
+  if (b.moi || !b.piece || !eng) return false;
   try {
-    return isRiskyName(s.eng.nettoyerNom(b.piece.nom));
+    return isRiskyName(eng.nettoyerNom(b.piece.nom));
   } catch {
     return false; // nom refusé par le moteur : enregistrée sous un nom neutre, sans extension
   }
@@ -2313,10 +2339,12 @@ export async function telechargerArchive(bs: Bulle[]): Promise<"trop_gros" | "le
 export async function choisirAvatar(photo: Uint8Array | null): Promise<void> {
   const x = s;
   if (!x?.client) return;
+  const n = (x.choixPhoto = (x.choixPhoto ?? 0) + 1);
+  const avatar = photo && (await envoyerPiece(net(), x.client.jeton, new Blob([photo as Uint8Array<ArrayBuffer>], { type: "image/jpeg" }), { nom: "avatar.jpg", mime: "image/jpeg", vocal: false }));
+  if (s !== x || n !== x.choixPhoto) return; // salon quitté, ou autre photo choisie depuis
   // Octets gardés en mémoire de l'onglet seulement : aperçu dans « Vous dans ce salon » (n° 24).
   x.photo = photo ? photo.slice() : null;
-  if (!photo) x.avatar = null;
-  else x.avatar = await envoyerPiece(net(), x.client.jeton, new Blob([photo as Uint8Array<ArrayBuffer>], { type: "image/jpeg" }), { nom: "avatar.jpg", mime: "image/jpeg", vocal: false });
+  x.avatar = avatar;
   if (vue.monPseudo) envoyerProfil(x);
 }
 
@@ -2462,6 +2490,7 @@ export async function exclureSiege(siege?: number): Promise<string | null> {
   if (!x?.client || !x.sGestion) return "forbidden";
   try {
     const inv = await exclure(net(), x.eng, x.client, siege);
+    if (s !== x) return null;
     const lien = lienSalon(location.origin, "c", inv.kLien, import.meta.env.BASE_URL);
     vue.nouvelleInvitation = { lien, mdp: inv.mdp, sansColis: inv.sansColis };
     x.lienOrigine ??= x.kLien;

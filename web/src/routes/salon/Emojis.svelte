@@ -9,6 +9,7 @@
   import { onMount, tick } from "svelte";
   import { t, type Key } from "../../i18n/i18n.svelte";
   import { GROUPES, TEINTABLES } from "../../salon/emojis.gen";
+  import { teinter } from "../../salon/teinte";
 
   type Props = { onpick: (e: string) => void; onclose: () => void; titre?: string };
   let { onpick, onclose, titre }: Props = $props();
@@ -22,13 +23,7 @@
   let ton = $state(0);
   const decalage = GROUPES.map((_, i) => GROUPES.slice(0, i).reduce((a, g) => a + g.e.length, 0));
 
-  function teinter(e: string, idx: number): string {
-    if (ton === 0 || !TEINTABLES.has(idx)) return e;
-    const cps = [...e].map((c) => c.codePointAt(0)!);
-    const reste = cps.slice(1);
-    if (reste[0] === 0xfe0f) reste.shift();
-    return String.fromCodePoint(cps[0]!, TONS[ton]!, ...reste);
-  }
+  const teinte = (e: string, idx: number) => (ton === 0 || !TEINTABLES.has(idx) ? e : teinter(e, TONS[ton]!));
   const NOMS = ["smileys", "people", "animals", "food", "travel", "activities", "objects", "symbols", "flags"] as const;
 
   onMount(() => {
@@ -87,7 +82,7 @@
   </div>
   <div class="grille" role="tabpanel" aria-label={t(`salon.emoji.${NOMS[groupe]!}`)} bind:this={grille}>
     {#each GROUPES[groupe]!.e as e, j (e)}
-      {@const x = teinter(e, decalage[groupe]! + j)}
+      {@const x = teinte(e, decalage[groupe]! + j)}
       <button type="button" aria-label={x} tabindex={j === courant ? 0 : -1} onkeydown={clavierGrille} onfocus={() => (courant = j)} onclick={() => onpick(x)}>{x}</button>
     {/each}
   </div>

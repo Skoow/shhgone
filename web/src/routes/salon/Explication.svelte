@@ -6,7 +6,8 @@
   // du 6 décembre, campagne d'essais, n° 6) : qui ferme la page ici ne garde aucune place.
   // Créateur : il entre depuis « Salon prêt » en un seul clic, sans cette page (décision du 6 décembre,
   // réponses finales, n° 2) ; il n'y arrive que si le pseudo de son compte manque ou si l'entrée échoue.
-  import { untrack } from "svelte";
+  import { announce } from "../../ui/announce";
+  import { tick, untrack } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { texteDebit } from "../../ui/debit-texte";
   import { formatDuration } from "../../i18n/format";
@@ -47,7 +48,7 @@
   // Avec un compte et son vrai pseudo (un seul pseudo) : le salon
   // prend le pseudo du compte, non modifiable ici ; il se change dans le profil (3 changements sur 12 mois glissants).
   // Pseudo du compte déjà pris dans ce salon (course rare, `refuse`) : le champ se libère.
-  const fige = __COMPTES__ && !refuse && untrack(() => pseudoPropose()) !== "";
+  let fige = $state(__COMPTES__ && !refuse && untrack(() => pseudoPropose()) !== "");
   let envoi = false;
 
   // Liste de « Salons » fermée dans cette page (lien d'invitation ouvert dans une page neuve) : avec
@@ -90,8 +91,15 @@
       if (errCompte) return champ?.focus();
       retenirPseudoInvite(pseudoPourCompte(pseudo));
     }
-    if (!(await entrer(pseudo))) return champ?.focus();
-    if (photo) void choisirAvatar(photo);
+    if (!(await entrer(pseudo))) {
+      // Pseudo du compte déjà porté dans ce salon (même compte, autre appareil) : un autre se choisit ici.
+      if (fige && "code" in verifierPseudo(pseudo)) {
+        fige = false;
+        await tick();
+      }
+      return champ?.focus();
+    }
+    if (photo) void choisirAvatar(photo).catch(() => announce(t("salon.moi.photo.err")));
   }
   $effect(() => {
     if (refuse) untrack(() => champ?.focus());

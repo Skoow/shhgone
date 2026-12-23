@@ -1,5 +1,5 @@
-// Liens du salon : invitation « https://…/salon#c<K_lien> » et gestion
-// « https://…/salon#s<S_gestion> », 43 caractères base64url (32 octets). Le « # » n'est jamais
+// Liens du salon : invitation « https://…/room#c<K_lien> » et gestion
+// « https://…/room#s<S_gestion> », 43 caractères base64url (32 octets). Le « # » n'est jamais
 // envoyé au serveur ; la page le lit une fois puis le retire de la barre (spec §5.3).
 import { b64u, unb64u, utf8 } from "../engine/pure";
 import { cleOnglet } from "./preuve";

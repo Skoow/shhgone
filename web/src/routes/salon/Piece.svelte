@@ -20,14 +20,12 @@
   import Button from "../../ui/Button.svelte";
   import ConfirmDialog from "../../ui/ConfirmDialog.svelte";
   import { FileArchive, FileText, Film, Image } from "../../ui/Icon";
-  import type { Snippet } from "svelte";
   import Vocal from "./Vocal.svelte";
 
   /**
    * `album` : case d'un album (les accusés sont regroupés sous la grille, Conversation.svelte).
-   * `meta` : heure et coches de la bulle, posées à droite de la durée d'un vocal (I2).
    */
-  let { b, album = false, meta }: { b: Bulle; album?: boolean; meta?: Snippet } = $props();
+  let { b, album = false }: { b: Bulle; album?: boolean } = $props();
   const auteur = $derived.by(() => {
     void S.vue.rev;
     const c = S.conversation();
@@ -57,8 +55,9 @@
   });
   // Nom trop long : coupé au milieu, extension gardée (SM-16) ; nom complet en title.
   const coupe = $derived(midSplitName(nom));
+  // En échec, plus d'essai d'office : l'écran se redessine à chaque événement du fil.
   $effect(() => {
-    if (auto && p.ref && !url) void S.afficherPiece(b);
+    if (auto && p.ref && !url && !erreur) void S.afficherPiece(b);
   });
 
   // Nos envois (file d'envoi, envois.svelte.ts) : étape, compte à rebours d'une reprise.
@@ -74,6 +73,7 @@
   const pct = $derived(Math.round((p.progres ?? 0) * 100));
   const lecture = $derived(S.pieces.avancement[b.cle]);
   const risque = $derived(S.pieceRisquee(b));
+  const relisible = $derived(erreur === "lecture" && !!p.ref && !risque && (p.sorte === "image" || p.sorte === "vocal"));
   let avertir = $state(false);
   const enregistrer = () => (risque ? void (avertir = true) : void S.enregistrerPiece(b));
   const occupe = $derived(S.pieces.lecture[b.cle] === true);
@@ -86,8 +86,8 @@
       <img src={url} alt={nom} class="img" onerror={() => S.imageIllisible(b)} />
     </button>
   {:else if url && p.sorte === "vocal"}
-    <!-- Vocal façon messagerie (I2, I3 du 9 décembre) : pastille, ▶, onde à curseur, durée ; heure et coches à droite. -->
-    <Vocal {url} dureeMs={p.dureeMs ?? null} siege={b.siege} {auteur} photo={!b.fige} onlecture={() => S.accuserPiece(b, "piece_ouverte")} {meta} />
+    <!-- Vocal façon messagerie (I2, I3 du 9 décembre) : pastille, ▶, onde à curseur, durée. -->
+    <Vocal {url} dureeMs={p.dureeMs ?? null} siege={b.siege} {auteur} photo={!b.fige} onlecture={() => S.accuserPiece(b, "piece_ouverte")} />
   {:else if url && p.sorte === "video"}
     <!-- svelte-ignore a11y_media_has_caption -->
     <video src={url} controls playsinline preload="metadata" class="img" onloadedmetadata={retrouverDuree} onplay={() => S.accuserPiece(b, "piece_ouverte")}></video>
@@ -135,6 +135,9 @@
   {#if erreur}<p class="err" role="status">{t(`salon.piece.err.${erreur === "indisponible" || erreur === "sortie" || erreur === "relu" || erreur === "apercu" || erreur === "format" ? erreur : "lecture"}`)}</p>{/if}
   {#if !media && !vocalAffiche}
     <div class="acts">
+      {#if relisible}
+        <Button variant="secondary" dense busy={occupe} onpress={() => S.afficherPiece(b, true)}>{t("salon.piece.reessayer")}</Button>
+      {/if}
       {#if surDemande}
         <Button variant="secondary" dense busy={occupe} onpress={() => S.afficherPiece(b, true)}>{occupe && lecture !== undefined ? t("salon.piece.lecture", { n: lecture }) : t("salon.piece.afficher")}</Button>
       {/if}

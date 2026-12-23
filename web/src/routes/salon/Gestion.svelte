@@ -1,8 +1,7 @@
 <script lang="ts">
   // Réglages du salon : règle d'effacement (tout participant, v3 §5), puis pour le
-  // créateur : places, renouvellement, nouvelle invitation (étapes (a) puis (d) à (h) ; le salon peut raccourcir : dit avant de confirmer, §14.7),
-  // destruction (le créateur seul, D42-62) ; pour tous : « Quitter » ; pour un participant
-  // (jamais le créateur) : « Signaler ce salon » (feuille de signalement, puis départ, spec §39.5).
+  // créateur : places, renouvellement (le salon peut raccourcir : dit avant de confirmer, §14.7)
+  // et destruction (le créateur seul, D42-62).
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { texteDebit } from "../../ui/debit-texte";
   import { href } from "../../app/router.svelte";
@@ -11,12 +10,10 @@
   import { DUREES, PLACES_MAX, PLACES_MIN, offreDeDuree, type Duree } from "../../salon/creation";
   import { SALONS } from "../../limits";
   type Regle = 0 | 1 | 2 | 3;
-  import Segmented from "../../ui/Segmented.svelte";
   import Stepper from "../../ui/Stepper.svelte";
   import Button from "../../ui/Button.svelte";
   import InlineConfirm from "../../ui/InlineConfirm.svelte";
-  import CopyField from "../../ui/CopyField.svelte";
-  import QrCode from "../../ui/QrCode.svelte";
+  import Segmented from "../../ui/Segmented.svelte";
 
   const vue = S.vue;
   const lang = $derived(getLang());
@@ -80,11 +77,7 @@
 
 <section class="bloc" aria-labelledby="regle-t">
   <h2 id="regle-t">{t("salon.regle.titre")}</h2>
-  <div role="radiogroup" aria-labelledby="regle-t" class="regles">
-    {#each regles as r (r.value)}
-      <button type="button" role="radio" aria-checked={regle === r.value} onclick={() => choisir(r.value)}>{r.label}</button>
-    {/each}
-  </div>
+  <Segmented label={t("salon.regle.titre")} options={regles} bind:value={() => regle, choisir} />
   <p class="note info-note" data-regle-aide>{t("salon.regle.aide")}</p>
 </section>
 
@@ -149,37 +142,6 @@
   h2 {
     margin: 0;
     font-size: 1rem;
-  }
-  /* Contrôle segmenté sur UNE ligne (9 décembre, K) : défile de côté s'il manque de place. */
-  .regles {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding: 3px;
-    border-radius: 999px;
-    background: var(--surface-3);
-  }
-  .regles button {
-    flex: 1 0 auto;
-    min-height: 44px;
-    padding: 0 var(--sp-3);
-    border: 0;
-    border-radius: 999px;
-    white-space: nowrap;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    cursor: pointer;
-  }
-  .regles button[aria-checked="true"] {
-    background: var(--surface-1);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
-    font-weight: 600;
-  }
-  .regles button:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 2px;
   }
   /* Places, puis « Enregistrer les places » dessous ; Détruire centré (lot 4). */
   .ligne {

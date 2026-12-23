@@ -18,6 +18,8 @@ export type Apercu = {
   ms: number;
   /** Messages des autres reçus et pas encore vus sur cet appareil. */
   nonLus: number;
+  /** Heure où ce message s'efface au plus tard (ms), null s'il ne s'efface pas. */
+  finMs: number | null;
 };
 
 /**
@@ -38,10 +40,16 @@ export function prendreIdConfie(): string | null {
 /** Aperçus par identifiant d'entrée de « Salons » (mémoire de la page seulement). */
 export const apercus = $state<Record<string, Apercu>>({});
 
-export function noterApercu(id: string, a: Apercu): void {
+/** `a` null : plus aucun message à montrer (effacé, retiré). */
+export function noterApercu(id: string, a: Apercu | null): void {
+  if (!a) return void delete apercus[id];
   const avant = apercus[id];
-  if (avant && avant.texte === a.texte && avant.ms === a.ms && avant.nonLus === a.nonLus) return;
+  if (avant && avant.texte === a.texte && avant.ms === a.ms && avant.nonLus === a.nonLus && avant.finMs === a.finMs) return;
   apercus[id] = a;
+}
+/** Salon quitté : l'aperçu d'un message effacé depuis est oublié. */
+export function purgerApercus(maintenant: number): void {
+  for (const [id, a] of Object.entries(apercus)) if (a.finMs !== null && a.finMs <= maintenant) delete apercus[id];
 }
 
 /**

@@ -575,9 +575,82 @@ describe("entrée libre : membre restant après une rotation", () => {
     expect(b.m.journal).not.toContain("rejoindreRotation 1");
     expect(b.evs.at(-1)).toEqual({ k: "fin", raison: "invitation_changee" });
   });
+
+  const deux = (): [number, unknown][] => [1, 2].map((n) => [200, { parcel: b64(new Uint8Array(1236).fill(n)) }]);
+
+  it("deuxième rotation annoncée pendant la lecture du colis : le colis suivant est lu", async () => {
+    const b = membre({ "GET /parcel": deux() });
+    await vide();
+    b.ws.recevoir(exclusion(7, 2, 1));
+    b.ws.recevoir(exclusion(8, undefined, 2));
+    for (let i = 0; i < 4; i++) await vide();
+    expect(b.m.journal).toContain("rejoindreRotation 2");
+    expect(b.c.fini).toBe(false);
+  });
+
+  it("deuxième rotation annoncée avant d'être rentré dans le nouveau groupe : son colis est lu", async () => {
+    const b = membre({ "GET /parcel": deux() });
+    await vide();
+    b.ws.recevoir(exclusion(7, 2, 1));
+    for (let i = 0; i < 3; i++) await vide();
+    expect(b.m.journal).toContain("rejoindreRotation 1");
+    b.ws.recevoir(exclusion(8, undefined, 2));
+    for (let i = 0; i < 3; i++) await vide();
+    expect(b.m.journal).toContain("rejoindreRotation 2");
+  });
+});
+
+describe("réponse d'une exclusion perdue", () => {
+  /** Rotation 1 préparée, réponse perdue : connexion neuve, accueil avec ou sans son 0x09. */
+  async function perdue(appliquee: boolean) {
+    const r = reglage({ reponses: { "GET /description": DESC(5) } });
+    const c = ClientSalon.ouvrir(
+      r.deps,
+      { kLien: new Uint8Array(32), cles: CLES, sGestion: new Uint8Array(32).fill(5), creerGroupe: true, graineRetour: new Uint8Array(32).fill(9) },
+      { jeton: JETON, siege: 0, seq: 2, nonce: NONCE0, expiresInS: 3600, maxMembers: 4, budgetLeft: 0, appels: false },
+    );
+    const evs: EvClient[] = [];
+    c.ecouter((e) => evs.push(e));
+    const accueil = (i: number, ...suite: Uint8Array[]) => {
+      const ws = r.sockets[i]!;
+      ws.ouvrir();
+      ws.recevoir(liste(6, [[0, NONCE0], [1, NONCE1]]));
+      for (const x of suite) ws.recevoir(x);
+      ws.recevoir(pongDe(ws));
+    };
+    accueil(0);
+    c.preparerRotationV4(1, { free() {} } as unknown as ClesSalon, new Uint8Array(32).fill(8), new Uint8Array(32).fill(6), undefined, []);
+    const p = c.rotationAppliquee(1);
+    expect(r.sockets).toHaveLength(2);
+    accueil(1, ...(appliquee ? [exclusion(7, undefined, 1)] : []));
+    return { rendu: await p, evs, c };
+  }
+
+  it("appliquée par le serveur : dite telle, la nouvelle invitation est adoptée", async () => {
+    const { rendu, evs } = await perdue(true);
+    expect(rendu).toBe(true);
+    expect(evs.some((e) => e.k === "rotation")).toBe(true);
+  });
+
+  it("jamais arrivée au serveur : dite telle", async () => {
+    const { rendu, evs } = await perdue(false);
+    expect(rendu).toBe(false);
+    expect(evs.some((e) => e.k === "rotation")).toBe(false);
+  });
 });
 
 describe("entrée libre : réseau", () => {
+  it("entrée refusée faute de place sur le serveur (0x0C) : la même trame repart après le délai", async () => {
+    const b = banc({ reponses: { "GET /description": DESC(5) } });
+    b.accueillir(6);
+    await vide();
+    expect(b.trames()).toHaveLength(1);
+    b.ws.recevoir(enr(0x0c, 0, 0));
+    b.attentes.filter((a) => a.ms === 10_150).forEach((a) => a.f());
+    expect(b.trames()).toHaveLength(2);
+    expect(b.trames()[1]).toEqual(b.trames()[0]);
+  });
+
   it("lecture de la description ratée : relue après 2,5 s, puis 10 s", async () => {
     const b = banc({ reponses: { "GET /description": [[500, { error: "internal" }], [500, { error: "internal" }], DESC(5)] } });
     b.accueillir(6);

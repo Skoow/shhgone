@@ -574,7 +574,7 @@ describe("effacement après lecture, côté expéditeur (9 décembre)", () => {
     const { c, t, b } = envoi([0, 1, 2, 3]);
     t.v = 10_000;
     vu(c, 13, 2);
-    expect(c.lecture(b)).toEqual({ vus: 1, attendus: 3 });
+    expect([b.vus, b.attendus]).toEqual([[2], [1, 2, 3]]);
     expect(c.debutExpediteur(b, t.v)).toBeNull();
     t.v = 20_000;
     vu(c, 14, 3);
@@ -610,8 +610,20 @@ describe("effacement après lecture, côté expéditeur (9 décembre)", () => {
     expect(c.debutExpediteur(b, t.v)).toBeNull();
     t.v = 30_000;
     c.depart(2, true);
-    expect(c.lecture(b)).toEqual({ vus: 1, attendus: 1 });
+    expect([b.vus, b.attendus]).toEqual([[1], [1]]);
     expect(c.debutExpediteur(b, t.v)).toBe(10_000); // dans le doute, plus tôt
+  });
+
+  it("lecteur revenu avec une autre clé (reprise) : attendu pour les messages envoyés ensuite", () => {
+    const { c, t, b } = envoi([0, 1]);
+    c.groupe({ ajoutes: [1], retires: [1], createurRevenu: false, membres: [0, 1] });
+    expect(b.attendus).toEqual([]); // il ne peut plus lire l'ancien
+    c.envoye(2, { sorte: "texte", texte: "après" } as never, 2);
+    c.chiffre(2, new Uint8Array(16).fill(77));
+    c.accepte(2, 40);
+    const b2 = c.bulle("4d".repeat(16))!;
+    expect(b2.attendus).toEqual([1]);
+    expect(c.debutExpediteur(b2, t.v + 60_000)).toBeNull();
   });
 
   it("seul lecteur parti sans lire : départ à l'envoi (plus tôt, jamais plus tard)", () => {

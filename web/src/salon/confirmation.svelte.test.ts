@@ -147,8 +147,8 @@ describe("liste de Salons : confirmation par passkey", () => {
     expect(p!.retour).toBeUndefined();
     expect(p!.nom).toBe("");
     // Ni la sortie PRF ni K_L dans l'état gardé ; la sortie PRF est effacée après usage.
-    const etat = (await P.lireReglage("salons-cle")) as { prf?: { id: string } };
-    expect(etat.prf?.id).toBe("BwcH");
+    const etat = await P.lireReglage("salons-cle");
+    expect(etat).toEqual({ v: expect.any(Number), sel: expect.anything(), prf: { id: "BwcH", enveloppe: { iv: expect.anything(), ct: expect.anything() } } });
     expect(sorties.length).toBe(1);
     expect(vues.every((s) => s.every((x) => x === 0))).toBe(true);
     // Nouvelle page : fermée, puis rouverte par l'enveloppe (aucune reprise du coffre nécessaire).

@@ -4,7 +4,8 @@
   // <dialog> modal natif (comme ui/Sheet.svelte) : inertie du reste de la page, focus piégé,
   // Échap ; le focus revient au bouton qui l'a ouvert. Ordinateur : panneau latéral à droite, de
   // toute la hauteur ; téléphone et tablette : feuille du bas. Mouvement coupé sous mouvement réduit.
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
+  import { ouvrirCouche } from "../../app/precedent";
   import { t } from "../../i18n/i18n.svelte";
   import { X } from "../../ui/Icon";
   import IconButton from "../../ui/IconButton.svelte";
@@ -21,6 +22,13 @@
       opener = document.activeElement;
       dlg.showModal();
     } else if (!open && dlg.open) dlg.close();
+  });
+
+  // « Précédent » du téléphone ferme le panneau (app/precedent.ts, décision du 6 décembre n° 9).
+  $effect(() => {
+    if (!open) return;
+    const c = untrack(() => ouvrirCouche(() => dlg?.close()));
+    return () => c.fermer();
   });
 
   function closed(): void {

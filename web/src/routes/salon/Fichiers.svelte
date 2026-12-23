@@ -48,6 +48,8 @@
   // Sélection (v3 §14.3) : cachée tant qu'on n'a pas touché « Sélectionner ».
   let selection = $state(false);
   const choix = new SvelteSet<string>();
+  /** Fichiers cochés encore dans la liste (filtre changé, fichier effacé). */
+  const choisis = $derived(liste.filter((b) => choix.has(b.cle)));
   let enCours = $state(false);
   let message = $state("");
   function annulerSelection(): void {
@@ -58,7 +60,7 @@
   async function telecharger(): Promise<void> {
     enCours = true;
     message = "";
-    const bs = liste.filter((b) => choix.has(b.cle));
+    const bs = choisis;
     const e = await S.telechargerArchive(bs);
     enCours = false;
     if (e === null) {
@@ -106,10 +108,10 @@
     <div class="barre" role="group" aria-label={t("salon.files.title")}>
       {#if selection}
         <Button variant="ghost" dense onpress={() => {
-            if (choix.size === liste.length) choix.clear();
+            if (choisis.length === liste.length) choix.clear();
             else for (const b of liste) choix.add(b.cle);
-          }}>{choix.size === liste.length ? t("salon.files.aucun") : t("salon.files.tout")}</Button>
-        <Button variant="secondary" dense disabled={choix.size === 0 || enCours} onpress={() => prudent(liste.filter((b) => choix.has(b.cle)), telecharger)}>{t("salon.files.zip", { n: choix.size })}</Button>
+          }}>{choisis.length === liste.length ? t("salon.files.aucun") : t("salon.files.tout")}</Button>
+        <Button variant="secondary" dense disabled={choisis.length === 0 || enCours} onpress={() => prudent(choisis, telecharger)}>{t("salon.files.zip", { n: choisis.length })}</Button>
         <Button variant="ghost" dense onpress={annulerSelection}>{t("common.cancel")}</Button>
       {:else}
         <span class="nb info-note">{t("salon.files.n", { n: liste.length })}</span>

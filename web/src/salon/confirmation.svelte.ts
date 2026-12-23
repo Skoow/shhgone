@@ -288,7 +288,10 @@ async function ouvrirListe(e: EtatCle, credId: Bytes, prf: Bytes | null): Promis
   // Gardée chiffrée sur l'appareil ; la copie brute est effacée.
   await deps.garde.garder(brut).catch(() => undefined);
   const k = await cleListeDepuisBrut(brut);
-  if (!k) return "echec";
+  if (!k) {
+    confirmation.erreur = "echec";
+    return "echec";
+  }
   return poser(k);
 }
 

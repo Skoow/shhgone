@@ -27,7 +27,7 @@
   function montrable(b: Bulle): boolean {
     const p = b.piece!;
     if (S.pieceRisquee(b) || !typeAffichage("image", p.mime) || p.taille > PHOTO_MAX) return false;
-    if (S.pieces.erreurs[b.cle]) return false;
+    if (S.pieces.erreurs[b.cle] && b.cle !== visionneuse.cle) return false; // celle qu'on regarde dit son erreur
     return !!S.pieces.urls[b.cle] || !!p.ref;
   }
   const photos = $derived((void S.vue.rev, photosDu(conv.elements, montrable)));
@@ -64,7 +64,7 @@
   // Photo pas encore lue (au-delà de 16 Mo, ou pas encore affichée dans le fil) : lue ici.
   $effect(() => {
     const b = cur;
-    if (b && !S.pieces.urls[b.cle] && b.piece?.ref) void S.afficherPiece(b, true);
+    if (b && !S.pieces.urls[b.cle] && !erreur && b.piece?.ref) void S.afficherPiece(b, true);
   });
   /** La photo s'affiche dans la visionneuse : accusé « Ouvert » (une fois) et plus « Nouveau » dans Fichiers. */
   function affichee(): void {
@@ -95,7 +95,9 @@
     if (echelle === 1) dx = dy = 0;
   }
   const pointeurs = new Map<number, { x: number; y: number }>();
-  let depart: { x: number; y: number; dx: number; dy: number; echelle: number; dist: number; t: number } | null = null;
+  /** `pince` : deux doigts ont servi, le geste n'est donc ni un balayage ni un toucher. */
+  let depart: { x: number; y: number; dx: number; dy: number; echelle: number; dist: number; pince: boolean } | null = null;
+  let souris = false;
   let dernierToucher = 0;
   const distance = () => {
     const [a, b] = [...pointeurs.values()];
@@ -105,7 +107,8 @@
     if (!(e.target instanceof Element) || e.target.closest("button")) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     pointeurs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    depart = { x: e.clientX, y: e.clientY, dx, dy, echelle, dist: distance(), t: Date.now() };
+    souris = e.pointerType === "mouse";
+    depart = { x: e.clientX, y: e.clientY, dx, dy, echelle, dist: distance(), pince: pointeurs.size > 1 };
   }
   function bouge(e: PointerEvent): void {
     if (!pointeurs.has(e.pointerId) || !depart) return;
@@ -121,8 +124,9 @@
     const seul = pointeurs.size === 1;
     pointeurs.delete(e.pointerId);
     const d = depart;
-    depart = pointeurs.size > 0 ? { ...(depart ?? { x: 0, y: 0, dx, dy, echelle, dist: 0, t: 0 }), dx, dy, echelle, dist: distance() } : null;
-    if (!seul || !d) return;
+    const [reste] = pointeurs.values();
+    depart = reste ? { ...reste, dx, dy, echelle, dist: distance(), pince: true } : null;
+    if (!seul || !d || d.pince) return;
     const mx = e.clientX - d.x;
     const my = e.clientY - d.y;
     // Double toucher (doigt) : zoom ×2,5 ou retour à la taille de l'écran.
@@ -178,7 +182,7 @@
       <IconButton label={t("common.close")} onpress={() => dlg?.close()}><X size={20} strokeWidth={1.75} /></IconButton>
     </div>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="scene" onpointerdown={bas} onpointermove={bouge} onpointerup={haut} onpointercancel={annule} onwheel={molette} ondblclick={() => zoomer(echelle > 1 ? 1 : 2.5)}>
+    <div class="scene" onpointerdown={bas} onpointermove={bouge} onpointerup={haut} onpointercancel={annule} onwheel={molette} ondblclick={() => souris && zoomer(echelle > 1 ? 1 : 2.5)}>
       {#if url}
         <img src={url} alt={nom(cur)} draggable="false" style:transform="translate({dx}px, {dy}px) scale({echelle})" onload={affichee} onerror={() => S.imageIllisible(cur!)} />
       {:else if erreur}

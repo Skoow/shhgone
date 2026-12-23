@@ -1,8 +1,7 @@
 <script lang="ts">
   // Création d'un salon (« /room/new », spec §39.6) : durée (les places sont toujours le maximum
   // du palier : plus de choix à la création, demande du propriétaire du 1er décembre ; le créateur
-  // peut encore les réduire dans la gestion du salon), bascule
-  // « Les participants peuvent détruire le salon », « Garder dans mon historique ». Compte exigé
+  // peut encore les réduire dans la gestion du salon). Compte exigé
   // (D42-26, conception compte §10.4) : sans session, l'écran explique le salon (vitrine fictive,
   // Vitrine.svelte : aucun moteur ni requête) et mène à l'inscription ou à la connexion
   // (« ?next=room ») ; rejoindre un salon reste sans compte (D42-26 (2)). Le mot de passe est

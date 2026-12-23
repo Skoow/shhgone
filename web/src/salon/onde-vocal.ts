@@ -4,6 +4,13 @@
 // audio n'est ouverte (iPhone : la sortie des appels n'en dépend pas, parole.test.ts). Rien n'est
 // envoyé, le format des messages ne change pas. Échec du décodage (format non pris en charge par
 // ce navigateur) : null, l'écran montre une onde plate.
+import { SALON_VOCAL_MAX_S } from "../limits";
+
+/**
+ * Durée au plus d'un vocal dont l'onde est calculée : décodé, le son prend environ 10 Mo par
+ * minute, et 16 Mo d'audio très compressé peuvent durer des heures (page tuée). Au-delà, onde plate.
+ */
+export const ONDE_MAX_MS = (SALON_VOCAL_MAX_S + 5) * 1000;
 
 /** Barres de l'onde d'une bulle vocale (40 à 60 demandées : 48). */
 export const BARRES_VOCAL = 48;

@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** Un seul vocal à la fois : en lancer un met l'autre en pause. */
+  let enEcoute: HTMLAudioElement | null = null;
+</script>
+
 <script lang="ts">
   // Bulle d'un message vocal, façon messagerie (demande du propriétaire du 9 décembre, I2 et I3) :
   // pastille de l'auteur (photo ou initiale, petit micro en badge), ▶, onde en barres avec un
@@ -16,7 +21,7 @@
   import { Mic, Pause, Play } from "../../ui/Icon";
   import Waveform from "../../ui/Waveform.svelte";
   import Avatar from "./Avatar.svelte";
-  import { BARRES_VOCAL, PLANCHER, ondeDeLAdresse } from "../../salon/onde-vocal";
+  import { BARRES_VOCAL, ONDE_MAX_MS, PLANCHER, ondeDeLAdresse } from "../../salon/onde-vocal";
 
   type Props = {
     url: string;
@@ -28,10 +33,8 @@
     photo?: boolean;
     /** Première lecture (accusé « ouvert »). */
     onlecture?: () => void;
-    /** Heure et coches, à droite de la durée. */
-    meta?: Snippet;
   };
-  let { url, dureeMs, siege, auteur, photo = true, onlecture, meta }: Props = $props();
+  let { url, dureeMs, siege, auteur, photo = true, onlecture }: Props = $props();
 
   const lang = $derived(getLang());
   let audio: HTMLAudioElement | undefined = $state();
@@ -45,9 +48,11 @@
   /** Vitesse montrée dès qu'on a commencé à écouter (comme une messagerie connue). */
   const ecoute = $derived(lecture || pos > 0);
 
-  // Onde calculée une fois par adresse ; échec : onde plate.
+  // Onde calculée une fois par adresse, durée lue du fichier (jamais celle annoncée) ; échec : onde plate.
+  const mesurable = $derived(lue !== null && lue <= ONDE_MAX_MS);
   $effect(() => {
     const u = url;
+    if (!mesurable) return;
     let fini = false;
     void ondeDeLAdresse(u).then((b) => {
       if (!fini && b) barres = b;
@@ -70,13 +75,21 @@
     };
     raf = requestAnimationFrame(pas);
   }
-  $effect(() => () => cancelAnimationFrame(raf));
+  $effect(() => {
+    const a = audio;
+    return () => {
+      cancelAnimationFrame(raf);
+      if (enEcoute === a) enEcoute = null;
+    };
+  });
 
   let premiere = true;
   function basculer(): void {
     if (!audio) return;
     if (audio.paused) {
       audio.playbackRate = vitesse;
+      if (enEcoute !== audio) enEcoute?.pause();
+      enEcoute = audio;
       void audio.play().catch(() => (lecture = false));
     } else audio.pause();
   }
@@ -138,7 +151,6 @@
   </div>
   <div class="bas">
     <span class="duree num" data-vocal-duree>{clock(ecoute ? pos : total)}</span>
-    {#if meta}{@render meta()}{/if}
   </div>
 </div>
 

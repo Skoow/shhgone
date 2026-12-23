@@ -2,7 +2,8 @@
 // messages par salon depuis le 7 décembre) a son propre texte, clair,
 // en français et en anglais, jamais le « Pas envoyé » générique.
 import { afterEach, describe, expect, it } from "vitest";
-import { setLang } from "../../i18n/i18n.svelte";
+import { setLang, t } from "../../i18n/i18n.svelte";
+import { formatDuration } from "../../i18n/format";
 import { texteEchec } from "./echec";
 
 const BUDGET = 2147483648;
@@ -25,8 +26,15 @@ describe("texteEchec", () => {
     setLang("fr");
     expect(texteEchec("full", "fr", BUDGET)).toBe("Le serveur est plein pour l'instant. Réessayez plus tard.");
     expect(texteEchec("budget", "fr", BUDGET)).toContain("2");
-    expect(texteEchec("limite:90", "fr", BUDGET)).not.toBe("Pas envoyé");
-    expect(texteEchec("trop_grand", "fr", BUDGET)).not.toBe("Pas envoyé");
+    for (const [code, texte] of [
+      ["limite:90", t("salon.piece.err.limite", { duree: formatDuration(90, "fr") })],
+      ["debit:90", t("err.rate", { duration: formatDuration(90, "fr") })],
+      ["trop_grand", t("salon.room.toolong.json")],
+      ["quota", t("salon.piece.err.quota")],
+      ["vocal_trop_long", t("salon.piece.err.vocal_trop_long")],
+      ["trop_gros", t("salon.piece.err.trop_gros")],
+      ["chiffrement_echec", t("salon.piece.err.chiffrement_echec")],
+    ] as const) expect(texteEchec(code, "fr", BUDGET), code).toBe(texte);
   });
 
   it("place du salon (budget:reste) : dit que l'espace des fichiers de la discussion est plein (vocaux hors budget, 6 décembre)", () => {

@@ -25,7 +25,7 @@
   type Props = { disabled?: boolean; title?: string; ondone: (v: Voice) => void; onenregistre?: () => void };
   let { disabled = false, title, ondone, onenregistre }: Props = $props();
 
-  /** repos ; ouverture du micro ; enregistre ; arrete (limite ou arrière-plan : voix gardée, micro éteint) ; douteux (non nettoyé) ; erreur. */
+  /** repos ; ouverture du micro ; enregistre ; pause ; fin (nettoyage) ; arrete (limite ou arrière-plan : voix gardée, micro éteint) ; douteux (non nettoyé) ; erreur. */
   type Phase = "repos" | "ouverture" | "enregistre" | "pause" | "fin" | "arrete" | "douteux" | "erreur";
   const BARRES = 48;
   const PAS_MS = 80;

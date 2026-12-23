@@ -5,6 +5,7 @@
 // U+1F3FF) : le sélecteur applique la teinte par modificateur. Écrit web/src/salon/emojis.gen.ts ;
 // un test (src/salon/emojis.test.ts) vérifie que le fichier écrit est celui que donne la source.
 // Usage : node scripts/emojis.mjs
+import { teinter } from "../src/salon/teinte.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -26,13 +27,6 @@ export function liste(source) {
   return groupes;
 }
 
-/** Teinte appliquée par modificateur : après le premier point de code, sans le U+FE0F qui suit. */
-export function teinter(e, ton) {
-  const cps = [...e].map((c) => c.codePointAt(0));
-  const reste = cps.slice(1);
-  if (reste[0] === 0xfe0f) reste.shift();
-  return String.fromCodePoint(cps[0], ton, ...reste);
-}
 const TONS = [0x1f3fb, 0x1f3fc, 0x1f3fd, 0x1f3fe, 0x1f3ff];
 
 export function module(source) {

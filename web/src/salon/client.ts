@@ -73,14 +73,14 @@ export type Deps = {
   carnet?(): ProfilSigne[];
 };
 
-/** Pourquoi le salon s'arrête pour cet appareil. */
 /** Arrivants ajoutés par un même Commit, au plus (moteur : AJOUTS_MAX, D42-50). */
 const AJOUTS_MAX = 4;
 
 /** Attente au plus avant de refaire seul une entrée refusée par une limite (au-delà : fin). */
 const ATTENTE_ENTREE_MAX_S = 600;
 
-export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable" | "modere" | "invitation_changee" | "entree_refusee" | "deconnecte";
+/** Pourquoi le salon s'arrête pour cet appareil. */
+export type Fin = "expire" | "detruit" | "exclu" | "remplace" | "interrompu" | "quitte" | "introuvable" | "modere" | "invitation_changee" | "entree_refusee" | "complet" | "deconnecte";
 
 /** Événements du client, dans l'ordre où ils arrivent. */
 export type EvClient =
@@ -117,7 +117,6 @@ export type EvClient =
   | { k: "renouvellement"; depart: number }
   /** Invitation changée : groupe refondé ; `kMaitre` (K_maître_s', SECRET : copie à effacer) pour la preuve de membre. */
   | { k: "rotation"; kMaitre: Uint8Array }
-  /** Nom du salon changé (contexte du groupe MLS, D42-69), ou lu à l'entrée. */
   /** Nom du salon (D42-69) ; `change` : renommé pendant que nous étions dans le groupe (pas le nom reçu à l'entrée). */
   | { k: "nom"; nom: string; change: boolean }
   /** Renommage voulu par ce créateur et abandonné après coup (rejoué après un Commit en cours). */
@@ -187,6 +186,8 @@ const RENOUVELER_MS = 3_600_000;
 const RECONNEXION_MAX_MS = 30_000;
 /** Sans réponse à une trame, ou sans rien recevoir avant la fin du rattrapage : WebSocket jugé mort, rouvert. */
 export const ENVOI_MS = 15_000;
+/** Trame de contrôle refusée faute de place sur le serveur : refaite après ce délai (secondes). */
+const PLEIN_S = 10;
 
 const horlogeParDefaut: Horloge = {
   maintenant: () => Date.now(),
@@ -265,6 +266,10 @@ export class ClientSalon {
   #dernierR = 0;
   /** Dernière rotation dont nous tenons la clé (colis ouvert, ou G' adopté par le créateur). */
   #rAdopte = 0;
+  /** Rattrapage attendu par `rotationAppliquee`. */
+  #surRattrapage: (() => void) | undefined;
+  /** Nouvelle entrée différée par une limite du serveur : `reveiller` ne l'écourte pas. */
+  #attenteEntree: (() => void) | undefined;
   /** Rotation de l'invitation préparée par le créateur, en attente de son envoi ou de son écho. */
   #rotation: { r: number; cles: ClesSalon; cle: Uint8Array; kLien: Uint8Array; envoyee: boolean; salon?: Salon } | undefined;
   /** Faux après une rotation reçue : l'ancien lien n'ouvre plus le salon (pas de nouvelle entrée par lui). */
@@ -605,10 +610,6 @@ export class ClientSalon {
     if (code === 4005) return this.#terminer("remplace");
     if (code === 4002) return this.#terminer("exclu");
     if (code === 4004) return void this.#nouvelleEntree();
-    if (code === 1000) {
-      // Fin annoncée par 0x05 (déjà traitée) ; sinon coupure normale : on revient.
-      if (this.#fini) return;
-    }
     if (code === 4001 || code === 4003) this.#essais = Math.max(this.#essais, 3);
     this.#planifierReconnexion();
   }
@@ -630,7 +631,7 @@ export class ClientSalon {
    * même si une connexion est ouverte, elle peut être morte sans que le navigateur le sache.
    */
   reveiller(renouveler = false): void {
-    if (this.#fini || this.#entreeEnCours || (this.#ws && !renouveler)) return;
+    if (this.#fini || this.#entreeEnCours || this.#attenteEntree || (this.#ws && !renouveler)) return;
     if (this.#ws) this.#couper();
     this.#reconnexion?.();
     this.#reconnexion = undefined;
@@ -656,7 +657,7 @@ export class ClientSalon {
       this.#kps.clear();
       this.#regles.clear();
       this.#dernierSeq = 0;
-      this.#depart = 0;
+      this.#depart = e.seq;
       this.#retenus = [];
       this.#nouvelleIdentite();
       this.#reprendreLaFile();
@@ -670,15 +671,15 @@ export class ClientSalon {
       const code = x instanceof api.SalonError ? x.code : "";
       if (code === "moderated") this.#terminer("modere"); // D42-77 : supprimé par l'administration
       else if (code === "not_found" || code === "bad_password") this.#terminer("introuvable");
-      else if (code === "full") this.#terminer("introuvable");
+      else if (code === "full") this.#terminer("complet");
       else if (code === "limit" || code === "rate" || code === "antirobot") {
         // Connexion bloquée (essais faux, débit) ou preuve anti-robot refusée : ne pas reboucler
         // (chaque tour prendrait sur le quota d'entrées de la connexion, partagé avec ses voisins).
         // Attente courte annoncée : une seule nouvelle entrée après elle ; sinon l'écran reprend la main.
         const s = x instanceof api.SalonError ? x.retryS : undefined;
-        if ((code === "limit" || code === "rate") && s !== undefined && s <= ATTENTE_ENTREE_MAX_S && !this.#reconnexion) {
-          this.#reconnexion = this.#deps.horloge.plus_tard(s * 1000, () => {
-            this.#reconnexion = undefined;
+        if ((code === "limit" || code === "rate") && s !== undefined && s <= ATTENTE_ENTREE_MAX_S && !this.#attenteEntree) {
+          this.#attenteEntree = this.#deps.horloge.plus_tard(s * 1000, () => {
+            this.#attenteEntree = undefined;
             void this.#nouvelleEntree();
           });
         } else this.#terminer("interrompu");
@@ -730,7 +731,8 @@ export class ClientSalon {
         this.#dernierR = Math.max(this.#dernierR, r.r);
         this.#emettre({ k: "exclusion", siege: r.siege, seq: r.seq, r: r.r });
         if (this.#rotation?.salon && this.#rotation.r === r.r) return this.#adopterV4();
-        if (this.#v4() && !this.createur && r.siege !== this.siege) {
+        // Hors du groupe avec un colis déjà ouvert : nous rentrions dans le précédent.
+        if ((this.#v4() || (this.#rAdopte > 0 && !this.dansLeGroupe())) && !this.createur && r.siege !== this.siege) {
           // Entrée libre (§7.6) : la nouvelle clé arrive par notre colis, jamais par le groupe.
           this.#tampon ??= [];
           void this.#recupererColis();
@@ -765,6 +767,8 @@ export class ClientSalon {
       case 0x0b:
         return this.#limite(r.secondes);
       case 0x0c:
+        // Commit, entrée ou clés : le moteur attend l'écho, la trame est refaite jusqu'à passer.
+        if (this.#enVol && this.#enVol.local === undefined && !this.#enVol.volatile) return this.#limite(PLEIN_S);
         return this.#reponse(null, "plein");
       case 0x0f:
         return this.#reponse(r.seq, null);
@@ -872,6 +876,8 @@ export class ClientSalon {
     }
     // L'état peut être gardé à partir d'ici (`exporterEtat`) : l'appelant l'écrit sans attendre.
     if (!this.#fini) this.#emettre({ k: "rattrape" });
+    this.#surRattrapage?.();
+    this.#surRattrapage = undefined;
   }
 
   /** L'état gardé ne peut pas servir : reprise (nouvelle identité), et l'écran le dit. */
@@ -1218,6 +1224,19 @@ export class ClientSalon {
     this.annulerRotation();
     this.#rotation = { r, cles, cle: cle.slice(), kLien: kLien.slice(), envoyee: false };
   }
+  /**
+   * Réponse de `POST exclure` perdue : une connexion neuve dit si le serveur l'a appliquée (son
+   * 0x09 est alors dans le rattrapage).
+   */
+  async rotationAppliquee(r: number): Promise<boolean> {
+    if (!this.#fini && this.#dernierR < r) {
+      await new Promise<void>((f) => {
+        this.#surRattrapage = f;
+        this.reveiller(true);
+      });
+    }
+    return this.#dernierR >= r;
+  }
   annulerRotation(): void {
     const rot = this.#rotation;
     if (!rot) return;
@@ -1275,7 +1294,6 @@ export class ClientSalon {
 
   // --- Entrée libre (conception 2026-12-08-salon-entree-libre-design.md, D42-113) --------------
 
-  /** Groupe v4 (salon à entrée libre) ? Faux hors du groupe. */
   get v4(): boolean {
     return this.#v4();
   }
@@ -1321,14 +1339,16 @@ export class ClientSalon {
       .decrireLire(this.#deps.net, jeton)
       .then((d) => {
         this.#lectureDescription = this.#lectureRatee = false;
+        // Reprise ou nouvelle entrée pendant la lecture : la sienne a été sautée.
+        if (this.#salon !== s) return this.#rattrape ? this.#entrerLibre() : undefined;
         if (d === null) {
-          if (this.#fini || this.#salon !== s) return;
+          if (this.#fini) return;
           // Salon v3 (ou créateur pas encore revenu déposer) : chemin d'avant, et 0x12 attendu.
           this.#v3 = true;
           if (this.createur) return this.#planifierOrphelin();
           return this.#publierKp(true);
         }
-        if (this.#fini || this.#salon !== s || jeton !== this.#jeton || this.dansLeGroupe() || this.#tampon) return;
+        if (this.#fini || jeton !== this.#jeton || this.dansLeGroupe() || this.#tampon) return;
         this.#rDConnu = Math.max(this.#rDConnu, d.rD);
         // Un Commit a suivi cette description : la même entrée serait encore perdue.
         if (d.rD === this.#rDPerdue) return this.#attendreDescription();
@@ -1350,7 +1370,8 @@ export class ClientSalon {
       })
       .catch((e: unknown) => {
         this.#lectureDescription = false;
-        if (this.#fini || this.#salon !== s) return;
+        if (this.#salon !== s) return this.#rattrape ? this.#entrerLibre() : undefined;
+        if (this.#fini) return;
         if (e instanceof api.SalonError && (e.status === 403 || e.status === 404)) return; // exclu ou siège perdu : le WebSocket le dira
         this.#attendreDescription(this.#lectureRatee ? ATTENTE_DESCRIPTION_MS : RELIRE_DESCRIPTION_MS);
         this.#lectureRatee = true;
@@ -1485,6 +1506,7 @@ export class ClientSalon {
     if (this.#colisEnCours) return;
     this.#colisEnCours = true;
     try {
+      const r = this.#dernierR;
       const colis = await api.colisLire(this.#deps.net, this.#jeton);
       const s = this.#salon;
       if (this.#fini || !s || !this.#tampon) return;
@@ -1497,7 +1519,9 @@ export class ClientSalon {
       // Seul le colis de la dernière rotation annoncée sert (plusieurs pendant une absence).
       if (o.n !== this.#dernierR) {
         o.kMaitre.fill(0);
-        return this.#terminer("invitation_changee");
+        if (r === this.#dernierR) return this.#terminer("invitation_changee");
+        this.#colisEnCours = false; // annoncée pendant la lecture : son colis est là maintenant
+        return void this.#recupererColis();
       }
       const cles = this.#deps.eng.clesDepuisMaitre(o.kMaitre);
       let neuf: Salon;
@@ -2084,6 +2108,9 @@ export class ClientSalon {
   /** Ferme tout et efface les secrets gardés (K_lien, S_gestion, clés, état MLS). */
   fermer(): void {
     this.#fini = true;
+    this.#surRattrapage?.();
+    this.#surRattrapage = undefined;
+    this.#attenteEntree?.();
     this.#reconnexion?.();
     this.#finSilence();
     this.#orphelin?.();

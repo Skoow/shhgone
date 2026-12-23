@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { reprendreFragment } from "../../salon/liens";
 import type { Partage } from "../../storage/partages";
-import { brouillons, marquerEntree, noterApercu, apercus, oublierApercus, sourdines, ouvrable, ouvrirSalon, prendreIdConfie, salonDeLEntree, salonOuvert } from "./ouvert.svelte";
+import { brouillons, marquerEntree, noterApercu, apercus, purgerApercus, oublierApercus, sourdines, ouvrable, ouvrirSalon, prendreIdConfie, salonDeLEntree, salonOuvert } from "./ouvert.svelte";
 
 const FRAG = "#c" + "c".repeat(43);
 const salon = (x: Partial<Partage>): Partage => ({ id: "p1", sorte: "salon", invitation: "https://x.test/room" + FRAG, creeLe: 1, echeance: Date.now() + 3_600_000, nom: "Club" , ...x }) as Partage;
@@ -47,8 +47,19 @@ describe("ouvrir un salon de la liste", () => {
     expect(salonDeLEntree()).toBeNull();
   });
 
+  it("aperçu d'un message effacé ou retiré : il quitte la liste", () => {
+    noterApercu("p1", { texte: "Lina : secret", ms: 5, nonLus: 0, finMs: 1000 });
+    noterApercu("p2", { texte: "Noé : reste", ms: 5, nonLus: 0, finMs: null });
+    purgerApercus(999);
+    expect(apercus.p1?.texte).toBe("Lina : secret");
+    purgerApercus(1000);
+    expect(Object.keys(apercus)).toEqual(["p2"]);
+    noterApercu("p2", null);
+    expect(apercus.p2).toBeUndefined();
+  });
+
   it("aperçus : en mémoire, oubliés quand la liste se ferme", () => {
-    noterApercu("p1", { texte: "Lina : salut", ms: 5, nonLus: 2 });
+    noterApercu("p1", { texte: "Lina : salut", ms: 5, nonLus: 2, finMs: null });
     expect(apercus.p1?.nonLus).toBe(2);
     salonOuvert.id = "p1";
     oublierApercus();

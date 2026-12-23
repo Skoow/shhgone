@@ -29,7 +29,7 @@
   import Anneau from "./Anneau.svelte";
   import { partRestante } from "./temps";
   import Reglages from "./Reglages.svelte";
-  import { apercus, brouillons, oublierApercus, ouvrable, ouvrirSalon, salonOuvert, sourdines } from "./ouvert.svelte";
+  import { apercus, brouillons, oublierApercus, ouvrable, ouvrirSalon, purgerApercus, salonOuvert, sourdines } from "./ouvert.svelte";
   import { SILENCE_TOUJOURS } from "../../salon/son";
   import { sorteJour } from "./fil";
 
@@ -76,6 +76,15 @@
   // Liste fermée ou compte quitté : les aperçus déjà déchiffrés sont oubliés.
   $effect(() => {
     if (cachee || sansCompte) untrack(oublierApercus);
+  });
+
+  // Un message effacé quitte aussi la liste, à l'heure (l'horloge `now` ne bat qu'à la minute).
+  $effect.pre(() => {
+    purgerApercus(Date.now());
+    const fins = Object.values(apercus).flatMap((a) => (a.finMs === null ? [] : [a.finMs]));
+    if (fins.length === 0) return;
+    const id = setTimeout(() => purgerApercus(Date.now()), Math.max(0, Math.min(...fins) - Date.now()) + 50);
+    return () => clearTimeout(id);
   });
 
   const salons = $derived(mesPartages.liste.filter(estSalon));
@@ -187,7 +196,7 @@
           <a class="cta" href={href("/room/new")} onclick={(e) => followLink(e, "/room/new")} data-salons-nouveau-vide><Plus size={18} strokeWidth={2.2} aria-hidden="true" />{t("rooms.new")}</a>
         </div>
       {:else if montres.length === 0}
-        <p class="vide info-note">{t(cle !== "" ? "shares.search.none" : "salons.f.vide")}</p>
+        <p class="vide info-note">{t("shares.search.none")}</p>
       {:else}
         <ul class="lignes" role="list">
           {#each montres as p (p.id)}
@@ -275,23 +284,6 @@
     display: flex;
     align-items: center;
     gap: 2px;
-  }
-  .ic {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    color: var(--text);
-  }
-  .ic:focus-visible {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 2px;
-  }
-  @media (hover: hover) {
-    .ic:hover {
-      background: rgb(var(--fg-rgb) / 0.06);
-    }
   }
   .outils {
     display: grid;

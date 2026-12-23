@@ -251,7 +251,7 @@ export class Conversation {
     this.#change();
   }
   depart(siege: number, exclusion = false): void {
-    this.#partis.add(siege);
+    this.#plusAttendu(siege);
     if (this.presents.delete(siege) || exclusion) this.#sys({ k: "sys", quoi: exclusion ? "exclusion" : "depart", siege });
     this.#liberer(siege);
     this.ecrit.delete(siege);
@@ -289,7 +289,7 @@ export class Conversation {
   groupe(e: { ajoutes: number[]; retires: number[]; createurRevenu: boolean; membres: number[] }): void {
     for (const s of this.membres) if (!e.membres.includes(s) && !e.retires.includes(s) && this.presents.has(s)) this.#refondus.add(s);
     for (const s of e.retires) this.#refondus.delete(s);
-    for (const s of e.retires) this.#partis.add(s);
+    for (const s of e.retires) this.#plusAttendu(s);
     // Revenu sans Commit vu ici (notre propre entrée par Welcome) : plus « en refondation ».
     for (const s of e.membres) if (!e.ajoutes.includes(s)) this.#refondus.delete(s);
     this.membres = e.membres;
@@ -605,8 +605,10 @@ export class Conversation {
   /** Instant où cet appareil a vu chaque message (compte à rebours local, `etatEffacement`). */
   readonly vuLe = new Map<string, number>();
 
-  /** Sièges partis ou exclus depuis notre arrivée : plus attendus comme lecteurs de nos messages. */
-  readonly #partis = new Set<number>();
+  /** Siège parti, exclu ou revenu avec une autre clé : il ne lira plus nos messages déjà envoyés. */
+  #plusAttendu(siege: number): void {
+    for (const e of this.elements) if (e.k === "bulle" && e.moi && !e.vus.includes(siege)) e.attendus = e.attendus.filter((s) => s !== siege);
+  }
 
   /**
    * Départ du compte à rebours de NOTRE message (effacement après lecture, côté expéditeur,
@@ -620,9 +622,8 @@ export class Conversation {
     if (fixe !== undefined) return fixe;
     if (b.envoyeMs === null) return null;
     const plafond = b.envoyeMs + PLAFOND_LECTURE_MS;
-    const attendus = b.attendus.filter((s) => !this.#partis.has(s));
     let d: number | null = null;
-    if (attendus.every((s) => b.vus.includes(s))) d = Math.min(b.vuLocalMs ?? b.envoyeMs, plafond);
+    if (b.attendus.every((s) => b.vus.includes(s))) d = Math.min(b.vuLocalMs ?? b.envoyeMs, plafond);
     else if (maintenantMs >= plafond) d = plafond;
     if (d !== null) this.vuLe.set(b.cle, d);
     return d;
@@ -635,11 +636,6 @@ export class Conversation {
   departsApresRechargement(): void {
     for (const el of this.elements) if (el.k === "bulle" && el.moi && el.regle !== 0 && !this.vuLe.has(el.cle)) this.vuLe.set(el.cle, el.heureMs);
     this.#change();
-  }
-  /** Lecteurs attendus de notre message qui l'ont vu, sur ceux encore attendus (« 1/3 lu »). */
-  lecture(b: Bulle): { vus: number; attendus: number } {
-    const attendus = b.attendus.filter((s) => !this.#partis.has(s));
-    return { vus: attendus.filter((s) => b.vus.includes(s)).length, attendus: attendus.length };
   }
   /** Accusés d'un de nos messages, gardés avec le journal : au retour, il reste « Reçu » ou « Vu ». */
   accuses(seq: number): Accuses | null {
@@ -976,13 +972,14 @@ export class Conversation {
     return [...this.ecrit].filter(([s, fin]) => fin > t && s !== this.moi).map(([s]) => s);
   }
 
-  /** Coches d'un de nos messages : envoyé (une), reçu par tous (deux), vu par tous (deux, couleur). */
   /** Fiche « Infos » d'un de nos messages : envoi, puis chaque lecteur attendu ; null sinon. */
   infos(b: Bulle): { envoyeMs: number | null; lecteurs: LigneInfos[] } | null {
     if (!b.moi) return null;
     const h = (m: Map<number, number>, s: number) => m.get(s) ?? null;
     return { envoyeMs: b.envoyeMs, lecteurs: b.attendus.map((s) => ({ siege: s, recu: h(b.heures.recu, s), vu: h(b.heures.vu, s), ouvert: h(b.heures.ouvert, s), telecharge: h(b.heures.telecharge, s) })) };
   }
+
+  /** Coches d'un de nos messages : envoyé (une), reçu par tous (deux), vu par tous (deux, couleur). */
   coche(b: Bulle): "attente" | "envoye" | "recu" | "vu" | "echec" {
     if (b.etat === "echec") return "echec";
     if (b.etat === "envoi") return "attente";
@@ -1073,7 +1070,6 @@ function decouper(texte: string): Morceau[] {
   return out.filter((x) => x.t !== "");
 }
 
-/** Première heure d'un accusé pour ce siège (les suivantes ne la changent pas). */
 /** Heure d'un autre membre : au plus 7 jours avant la nôtre (durée de vie d'un salon), 5 min après. */
 const HEURE_AVANT_MS = 7 * 86_400_000, HEURE_APRES_MS = 5 * 60_000;
 

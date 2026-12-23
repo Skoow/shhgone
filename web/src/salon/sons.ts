@@ -35,7 +35,8 @@ function jouerNotes(notes: [number, number, number][], volume = 0.12): void {
     const AC = globalThis.AudioContext;
     if (!AC) return;
     ctx ??= new AC();
-    if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+    // Pas encore permis : rien n'est programmé (voir son.ts).
+    if (ctx.state !== "running") return void ctx.resume().catch(() => undefined);
     const t0 = ctx.currentTime + 0.02;
     for (const [f, debut, duree] of notes) {
       const osc = ctx.createOscillator();

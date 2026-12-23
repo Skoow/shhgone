@@ -62,7 +62,7 @@
     pos = { pt, px: bord(pw), ct, cx: bord(cw), pret: true };
   }
 
-  const elements = () => [...(boite?.querySelectorAll<HTMLElement>("button:not([disabled]), [role=menuitem]") ?? [])].filter((e, i, l) => l.indexOf(e) === i);
+  const elements = () => [...(boite?.querySelectorAll<HTMLElement>("button:not([disabled]), [role=menuitem]") ?? [])].filter((e, i, l) => l.indexOf(e) === i && (e.tabIndex >= 0 || e.role === "menuitem"));
   const items = () => [...(carte?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
 
   onMount(() => {

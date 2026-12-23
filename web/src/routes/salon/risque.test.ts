@@ -8,14 +8,15 @@ import { Conversation, type Bulle } from "../../salon/conversation";
 
 const m = vi.hoisted(() => ({ enregistrer: vi.fn(async () => undefined), archive: vi.fn(async () => null), conv: null as unknown }));
 vi.mock("../../salon/salon.svelte", async (orig) => {
-  const { isRiskyName } = await import("../../transfer/safety");
+  const vrai = await orig<typeof import("../../salon/salon.svelte")>();
+  const eng = { nettoyerNom: (n: string) => n } as never;
   return {
-    ...(await orig<typeof import("../../salon/salon.svelte")>()),
+    ...vrai,
     conversation: () => m.conv,
     enregistrerPiece: m.enregistrer,
     telechargerArchive: m.archive,
-    moteur: () => ({ nettoyerNom: (n: string) => n }),
-    pieceRisquee: (b: Bulle) => !b.moi && isRiskyName(b.piece!.nom),
+    moteur: () => eng,
+    pieceRisquee: (b: Bulle) => vrai.pieceRisquee(b, eng),
   };
 });
 const Piece = (await import("./Piece.svelte")).default;

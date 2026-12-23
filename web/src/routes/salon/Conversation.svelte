@@ -11,7 +11,7 @@
   import { formatClock, formatDayTime, formatDuration } from "../../i18n/format";
   import { announce } from "../../ui/announce";
   import { routeTitle } from "../../app/title";
-  import { morceaux, type Bulle, type Element } from "../../salon/conversation";
+  import { PLAFOND_LECTURE_MS, morceaux, type Bulle, type Element } from "../../salon/conversation";
   import { DELAIS_MS, ralentiRestant, resteRebours } from "../../salon/affichage";
   import { palierAnnonce, rebours } from "../../salon/fermeture";
   import * as S from "../../salon/salon.svelte";
@@ -37,7 +37,6 @@
   import Panneau from "./Panneau.svelte";
   import Avatar from "./Avatar.svelte";
   import ChoixAppel from "./ChoixAppel.svelte";
-  import { texteVu } from "./presence";
   import { texteEchec } from "./echec";
   import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
@@ -141,13 +140,22 @@
   const idBrouillon = salonOuvert.id;
   let texte = $state(idBrouillon ? (brouillons[idBrouillon] ?? "") : "");
   $effect(() => {
-    if (!idBrouillon) return;
+    if (!idBrouillon || cleEdition) return;
     if (texte.trim()) brouillons[idBrouillon] = texte;
     else delete brouillons[idBrouillon];
   });
   let saisie: HTMLTextAreaElement | undefined = $state();
-  let reponse = $state<Bulle | null>(null);
-  let edition = $state<Bulle | null>(null);
+  // Message auquel on répond, ou qu'on modifie : relu dans le fil ; effacé ou retiré, il quitte la saisie.
+  let cleReponse = $state<string | null>(null);
+  let cleEdition = $state<string | null>(null);
+  const bulleDe = (cle: string | null) => elements.find((e): e is Bulle => e.k === "bulle" && e.cle === cle && !e.retire) ?? null;
+  const reponse = $derived(bulleDe(cleReponse));
+  const edition = $derived(bulleDe(cleEdition));
+  /** Message commencé avant de toucher « Modifier », rendu ensuite. */
+  let avantEdition = "";
+  $effect(() => {
+    if (cleEdition && !edition) untrack(annulerEdition);
+  });
   let menu = $state<string | null>(null);
   let emojis = $state(false);
   /** Panneau « Paramètres du salon » (participants, règle d'effacement, gestion) ouvert. */
@@ -259,7 +267,7 @@
   function enFichier(x: string): void {
     tropLong = null;
     erreur = "";
-    texte = "";
+    if (texte === x) texte = "";
     if (S.intercepterLienGestion(x)) return; // lien de gestion : jamais envoyé, même en .txt
     void S.envoyerFichiers([new File([x], "message.txt", { type: "text/plain" })]);
   }
@@ -327,7 +335,6 @@
   let inviter = $state(false);
   let invitezMasquee = $state(false);
   const carteInvitez = $derived(vue.createur && vue.pret && !invitezMasquee);
-  let confirmerDetruire = $state(false);
   let confirmerQuitter = $state(false);
   function option(f: () => void): void {
     options = false;
@@ -393,9 +400,9 @@
       tropLong = m === "texte_trop_long" && !edition ? brut : null;
       return;
     }
-    texte = "";
-    reponse = null;
-    edition = null;
+    if (edition) annulerEdition();
+    else texte = "";
+    cleReponse = null;
     finOuverture();
     void tick().then(() => aller(true));
     saisie?.focus();
@@ -456,7 +463,7 @@
     } else if (e.key === "Escape") {
       if (emojis) emojis = false;
       else if (edition) annulerEdition();
-      else reponse = null;
+      else cleReponse = null;
     }
   }
   function frappe(): void {
@@ -485,22 +492,24 @@
     saisie?.focus();
   }
   function annulerEdition(): void {
-    edition = null;
-    texte = "";
+    cleEdition = null;
+    texte = avantEdition;
+    avantEdition = "";
   }
 
   // --- Actions d'un message ----------------------------------------------------------------------
 
   function repondre(b: Bulle): void {
     menu = null;
-    edition = null;
-    reponse = b;
+    if (cleEdition) annulerEdition();
+    cleReponse = b.cle;
     saisie?.focus();
   }
   function editer(b: Bulle): void {
     menu = null;
-    reponse = null;
-    edition = b;
+    cleReponse = null;
+    if (!cleEdition) avantEdition = texte;
+    cleEdition = b.cle;
     texte = b.texte;
     saisie?.focus();
   }
@@ -766,10 +775,11 @@
       const e = elements[i]!;
       if (e.k === "bulle" && !e.retire) dernier = e;
     }
-    if (!dernier) return;
+    if (!dernier) return noterApercu(id, null);
+    const eff = S.effacement(dernier, maintenant);
     const corps = dernier.piece ? t(`salon.cite.${dernier.piece.sorte}`) : dernier.texte;
     const texte = dernier.moi ? t("salons.apercu.moi", { texte: corps }) : t("salons.apercu.autre", { nom: nomDe(dernier), texte: corps });
-    noterApercu(id, { texte, ms: dernier.heureMs, nonLus: nonLusDuFil().length });
+    noterApercu(id, { texte, ms: dernier.heureMs, nonLus: nonLusDuFil().length, finMs: dernier.regle === 0 ? null : eff.etat === "rebours" ? eff.finMs : dernier.heureMs + PLAFOND_LECTURE_MS });
   });
   /** Place le séparateur « Nouveaux messages » en haut du fil ; faux s'il n'y en a pas. */
   function placerOuverture(): boolean {
@@ -1473,7 +1483,7 @@
         <!-- Réponse (13 décembre) : le message cité en entier, à la couleur de son auteur ; long, il défile. -->
         <div class={["contexte", "repond", { moi: reponse.moi }, `c${conv.couleurDe(reponse)}`]} data-reponse>
           <p class="q"><strong>{t("salon.room.reply.to", { nom: nomDe(reponse) })}</strong><span class="extrait">{reponse.piece ? `${t(`salon.cite.${reponse.piece.sorte}`)} · ${nomPiece(reponse)}` : reponse.texte}</span></p>
-          <button type="button" aria-label={t("salon.room.reply.cancel")} onclick={() => (reponse = null)}><X size={18} aria-hidden="true" /></button>
+          <button type="button" aria-label={t("salon.room.reply.cancel")} onclick={() => (cleReponse = null)}><X size={18} aria-hidden="true" /></button>
         </div>
       {/if}
       {#if edition}
@@ -1766,19 +1776,6 @@
       border-radius: 12px;
       font-size: 0.9375rem;
     }
-  }
-  /* Temps qui reste, sous le nom (lot 4). */
-  .reste {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 3px;
-    color: var(--text-2);
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-  .reste.bientot {
-    color: var(--warn);
   }
   /* Qui est en ligne (ordinateur) : petites pastilles qui se chevauchent, puis « N en ligne ». */
   .en-ligne {

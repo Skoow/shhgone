@@ -1,7 +1,7 @@
 <script lang="ts">
   // Participants (spec §39.5, v3 §14.1) : couleur, pseudonyme (jamais la couleur seule), « vous »,
-  // créateur, en ligne ou dernière connexion (heure de cet appareil, à la minute), puis « Quitter
-  // le salon ». Exclusion (créateur) et réglages ; les codes de vérification sont dans Chiffrement.svelte.
+  // créateur, en ligne ou dernière connexion (heure de cet appareil, à la minute).
+  // Exclusion (créateur) ; les codes de vérification sont dans Chiffrement.svelte.
   import { onMount, tick } from "svelte";
   import { t, getLang } from "../../i18n/i18n.svelte";
   import { texteDebit } from "../../ui/debit-texte";
@@ -40,7 +40,7 @@
   let exclusion = $state("");
   async function exclureMembre(siege: number, qui: string): Promise<void> {
     const e = await S.exclureSiege(siege);
-    exclusion = e === null ? t("salon.exclure.fait", { nom: qui }) : t("salon.gestion.err.generique");
+    exclusion = e === null ? t("salon.exclure.fait", { nom: qui }) : e === "rate" ? texteDebit() : t("salon.gestion.err.generique");
   }
 
   function nom(s: number): string {
@@ -155,10 +155,10 @@
       <!-- Connexion perdue (CONV-16) : présence inconnue, aucune pastille. -->
       <Avatar siege={l.s} nom={l.nom} taille={40} enLigne={connecte ? l.enLigne : null} />
       <span class="qui">
-        <span class="nom"><bdi>{l.nom}</bdi>{#if l.s === conv.moi}{" "}({t("salon.room.you")}){/if}{#if l.s === conv.createurSiege}{" · "}{t("salon.room.creator")}<span class="couronne" aria-hidden="true" data-couronne><Crown size={14} strokeWidth={2} /></span>{/if}</span>
+        <span class="nom"><bdi>{l.nom}</bdi>{#if l.s === conv.createurSiege}{" · "}{t("salon.room.creator")}<span class="couronne" aria-hidden="true" data-couronne><Crown size={14} strokeWidth={2} /></span>{/if}</span>
         {#if connecte}<span class="vu">{l.vu}</span>{/if}
-        {#if l.aAvatar && l.s !== conv.moi}<button type="button" class="masquer" aria-pressed={S.masques.has(l.s)} onclick={() => (S.masques.has(l.s) ? S.masques.delete(l.s) : S.masques.add(l.s))}>{t("salon.avatar.masquer")}</button>{/if}
-        {#if vue.createur && l.s !== conv.moi}
+        {#if l.aAvatar}<button type="button" class="masquer" aria-pressed={S.masques.has(l.s)} onclick={() => (S.masques.has(l.s) ? S.masques.delete(l.s) : S.masques.add(l.s))}>{t("salon.avatar.masquer")}</button>{/if}
+        {#if vue.createur}
           <InlineConfirm dense label={t("salon.exclure")} triggerName={t("salon.exclure.nom", { nom: l.nom })} message={t("salon.exclure.confirm", { nom: l.nom })} confirmLabel={t("salon.exclure")} kind="danger" triggerVariant="ghost" onconfirm={() => exclureMembre(l.s, l.nom)} />
         {/if}
       </span>
@@ -181,7 +181,7 @@
     display: inline-flex;
     vertical-align: -2px;
     margin-inline-start: 4px;
-    color: var(--accent-text, var(--accent-text));
+    color: var(--accent-text);
   }
   .membres {
     list-style: none;
@@ -262,9 +262,6 @@
   .vu {
     color: var(--text-2);
     font-size: 0.8125rem;
-  }
-  .quitter {
-    margin-top: var(--sp-5);
   }
   .moi {
     display: grid;

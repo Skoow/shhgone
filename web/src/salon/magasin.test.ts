@@ -14,7 +14,7 @@ import { effacerTracesAppareil } from "../storage/appareil";
 import { ClientSalon, type EvClient } from "./client";
 import { loadSalonEngine, type Message, type Regle } from "./engine";
 import { indexEtat, lireEtat } from "./preuve";
-import { conversation, creer, entrer, oublier, vue } from "./salon.svelte";
+import { conversation, creer, entrer, envoyerFichiers, oublier, ouvrirInvitation, pieces, vue } from "./salon.svelte";
 
 const JETON = "A".repeat(43);
 const id = (n: number) => new Uint8Array(16).fill(n);
@@ -116,4 +116,40 @@ it("modification acceptée après le retrait : pas gardée, retirée du serveur"
   ecoute({ k: "accepte", local: 1, id: id(7), seq: 7, enveloppe } as EvClient);
   expect(retires).toEqual([7]);
   await vi.waitFor(async () => expect(await gardes()).toEqual([5, 6]), 3000);
+});
+
+describe("salon quitté ou remplacé pendant une attente", () => {
+  it("page quittée pendant le chargement : aucun salon ne s'ouvre après coup", async () => {
+    oublier();
+    const p = ouvrirInvitation(new Uint8Array(32).fill(3));
+    oublier();
+    await p;
+    expect(vue.etape).toBe("vide");
+    expect(vue.erreur).toBeNull();
+  });
+
+  it("autre lien ouvert pendant une création : la création s'arrête et ne prend pas sa place", async () => {
+    const { creerSalon } = await import("../account/session.svelte");
+    vi.mocked(creerSalon).mockClear();
+    const p = creer({ ttlHours: 24, maxMembers: 4 });
+    vi.stubGlobal("fetch", () => new Promise(() => undefined));
+    void ouvrirInvitation(new Uint8Array(32).fill(4));
+    expect(await p).toEqual({ code: "reseau" });
+    expect(creerSalon).not.toHaveBeenCalled();
+    expect(vue.pret).toBeNull();
+    expect(vue.etape).not.toBe("pret");
+  }, 15_000);
+
+  it("fichier choisi ici, salon quitté pendant le nettoyage : jamais proposé dans le suivant", async () => {
+    const p = envoyerFichiers([new File([new Uint8Array(40).fill(1)], "a.jpg", { type: "image/jpeg" })]);
+    oublier();
+    await p;
+    expect(pieces.aConfirmer).toEqual([]);
+  });
+
+  it("renommage en cours : oublié avec le salon", () => {
+    vue.renommage = { etat: "attente", nom: "Club" };
+    oublier();
+    expect(vue.renommage).toBeNull();
+  });
 });

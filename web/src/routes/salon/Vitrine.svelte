@@ -281,26 +281,6 @@
     gap: var(--sp-3);
     min-width: 0;
   }
-  .pile {
-    display: flex;
-    flex: none;
-  }
-  .pp {
-    display: inline-flex;
-    border-radius: 50%;
-    box-shadow:
-      0 0 0 1.5px var(--pc),
-      0 0 0 3.5px var(--surface-1);
-  }
-  .pp + .pp {
-    margin-inline-start: -14px;
-  }
-  .pp img {
-    display: block;
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-  }
   .titre {
     min-width: 0;
   }
@@ -862,11 +842,6 @@
       filter: none;
     }
   }
-  @keyframes sort {
-    to {
-      opacity: 0;
-    }
-  }
   @keyframes entre {
     from {
       opacity: 0;
@@ -917,7 +892,6 @@
     .zone-fil {
       max-height: 330px;
     }
-    .pp:nth-child(3),
     .libres {
       display: none;
     }
