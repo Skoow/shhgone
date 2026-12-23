@@ -55,6 +55,8 @@ d'exemple.
   famille, toucher un proche amène son repère au milieu. Famille s'ouvre depuis Réglages (plus de ligne dans Contacts).
   Où voir une position partagée (comme Telegram, WhatsApp et Localiser) : un bandeau « Position en direct » sous l'en-tête de la conversation tant
   que la personne partage ; une seule carte de tous les partages, par le bouton carte de Contacts ; la carte de la fiche reste.
+- 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
+  la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du
   titre « Discussions », seulement quand il y en a.
   Fiche d'une personne : « Photos et fichiers » (ce qui n'est pas encore effacé) et « Groupes en commun » avec « Créer un groupe avec… ». Fiche d'une personne : « Tout effacer » retiré (il reste dans Notes). Messages système graves (capture d'écran) en rouge.

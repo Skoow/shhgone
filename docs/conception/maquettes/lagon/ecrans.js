@@ -221,6 +221,10 @@ const ACT = {
   detinv(x, b) { CODE.detresse = b.dataset.n; x.ferme(); x.dit("Code de détresse enregistré"); },
   detautre(x) { saisirCode(x, "Code de détresse", (c) => { if (c === CODE.ouvre) return false; CODE.detresse = c; x.va("verrou", { retour: 1 }); x.dit("Code de détresse enregistré"); }); },
   // Ce qui n'est pas encore effacé dans cette conversation, et les groupes partagés avec la personne.
+  filtre(x, b) { filtre = +b.dataset.i; relit(x); },
+  // Recherche dans la conversation : les bulles qui ne contiennent pas le mot s'estompent.
+  chercheconv(x) { x.ferme(); $(".cherchec", x.el)?.remove(); $(".ctete", x.el).insertAdjacentHTML("afterend", `<label class="cherchec verre">${ic("magnifying-glass")}<input data-s="motconv" placeholder="Rechercher dans la discussion" aria-label="Rechercher dans la discussion" autocomplete="off"><small></small><button data-a="finchercheconv" aria-label="Fermer la recherche">${ic("x")}</button></label>`); $(".cherchec input", x.el).focus(); },
+  finchercheconv(x) { $(".cherchec", x.el).remove(); $$(".fil .pale", x.el).forEach((b) => b.classList.remove("pale")); },
   medias(x) { x.feuille(`<h2>Photos et fichiers</h2><p class="aide">Ce qui n'est pas encore effacé.</p><div class="grillem">${scene}${scene}<span class="fichm">${ic("file-pdf")}Devis.pdf</span></div>`); },
   communs(x) { const q = x.qui, l = communs(q); x.feuille(`<h2>Groupes en commun</h2><div class="choixc">${l.map((k) => `<button class="li" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b></span></button>`).join("")}</div>${gros("Créer un groupe avec " + NOMS[q], "@nvgroupe")}`); },
   essaicode(x) { if (!CODE) { x.va("verrou"); return ACT.codechoix(x); } let faux = 0; const ouvrir = () => { x.va("discussions"); }; saisirCode(x, "Shhgone", (c) => { if (c === CODE.ouvre) return ouvrir(); if (c === CODE.detresse || (++faux === 3 && SW.essais[2])) { videTout = true; x.fils = {}; return ouvrir(); } return false; }, true); },
@@ -255,6 +259,7 @@ const SAISIE = {
     i.closest(".nappe").classList.toggle("trouve", !!q && (!!l || reste <= 0)); $("small", i.parentNode).textContent = q && !l && reste > 0 ? `encore ${reste} lettre${reste > 1 ? "s" : ""}` : "";
     $(".liste", x.el).innerHTML = l; $(".resul", x.el).innerHTML = t.length ? `<h3 class="titreg">Ajouter</h3>${t.map((k) => `<button class="li" data-a="ajouter" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${k}</span></span>${ic("user-plus")}</button>`).join("")}` : l || reste > 0 ? "" : `<p class="vide">Personne à ce nom</p>`;
   },
+  motconv: (x, i) => { const m = i.value.trim().toLowerCase(); let n = 0; $$(".fil .b", x.el).forEach((b) => { const oui = !m || b.textContent.toLowerCase().includes(m); b.classList.toggle("pale", !oui); n += oui && !!m; }); i.nextElementSibling.textContent = m ? n + " trouvé" + (n > 1 ? "s" : "") : ""; },
   nvnom: (x) => { $("[data-a=creegroupe]", x.el).disabled = !$("[data-s=nvnom]", x.el).value.trim() || !$("[data-a=coche1][aria-checked=true]", x.el); },
   nomgroupe: (x, i) => { const n = i.value.trim(); if (n) NOMS[x.qui] = n; },
   sond: (x) => { const v = $$(".feuille input", x.el).map((i) => i.value.trim()); $("[data-a=envoiesond]", x.el).disabled = !v[0] || v.slice(1).filter(Boolean).length < 2; },
