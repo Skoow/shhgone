@@ -9,6 +9,6 @@ describe("libellés en casse de phrase", () => {
     it(f, () => {
       const s = readFileSync(f, "utf8");
       expect(s).not.toMatch(/text-transform:\s*uppercase/);
-      expect(s).not.toMatch(/letter-spacing:\s*0\.0[5-9]em/);
+      expect(s).not.toMatch(/letter-spacing:\s*(?:0?\.0[5-9]|0?\.[1-9]|[1-9])/);
     });
 });

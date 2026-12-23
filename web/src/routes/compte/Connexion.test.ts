@@ -17,11 +17,9 @@ const C = vi.hoisted(() => ({
   abandonnerAjout: vi.fn(),
   cleRequise: vi.fn(),
   etatCompte: vi.fn(),
-  seDeconnecter: vi.fn(),
   passkeysDisponibles: vi.fn(),
   preparerAjout: vi.fn(),
   ajouterPasskey: vi.fn(),
-  deuxiemeGesteAjout: vi.fn(),
   parcoursRetenu: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
@@ -95,6 +93,17 @@ describe("connexion par passkey", () => {
     await attendre();
     expect(location.pathname).toBe("/shares");
     expect(document.querySelector("[data-coche]")).toBeNull();
+  });
+
+  it("nouvel appareil (D42-119) : attente de l'accord affichée ; « Annuler » ramène au formulaire", async () => {
+    C.seConnecter.mockResolvedValue("attente");
+    await monter(Connexion);
+    await presser("Se connecter avec une passkey");
+    expect(document.querySelector("h1")!.textContent).toBe("En attente d'accord");
+    expect(document.querySelector("[data-attente-accord]")).not.toBeNull();
+    await presser("Annuler");
+    expect(document.querySelector("[data-attente-accord]")).toBeNull();
+    expect(bouton("Se connecter avec une passkey").disabled).toBe(false);
   });
 
   it("feuille annulée : aucun message ; passkey inconnue : message", async () => {

@@ -7,7 +7,7 @@ import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../i18n/i18n.svelte";
 import { dateParis } from "../jour-paris";
-import { garder, garderEtat } from "../paiement/pass";
+import { garder, garderEtat, lirePasses } from "../paiement/pass";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import OffersCheckout from "./OffersCheckout.svelte";
 
@@ -72,7 +72,11 @@ describe("compte exigé pour acheter (D42-65)", () => {
   });
 
   it("avec session : offre de « ?offer= » choisie d'avance ; la commande part par compte.commander (session du compte), puis la page du prestataire", async () => {
-    const commander = vi.fn(async () => ({ url: "https://paie.example/i/1" }));
+    // Rangé avant la commande : payer sans pouvoir prouver son achat est impossible.
+    const commander = vi.fn(async (pass: Uint8Array) => {
+      expect((await lirePasses(indexedDB)).map((p) => [...p.pass])).toEqual([[...pass]]);
+      return { url: "https://paie.example/i/1" };
+    });
     const assign = vi.fn();
     vi.stubGlobal("location", { ...location, assign, search: "", pathname: "/pricing/buy" });
     await monter({ compte: { connecte: () => true, commander }, offre: "pro-year" });
@@ -84,7 +88,9 @@ describe("compte exigé pour acheter (D42-65)", () => {
     const pay = document.querySelector<HTMLButtonElement>("[data-pay]")!;
     expect(pay.disabled).toBe(false);
     pay.click();
-    await vi.waitFor(() => expect(commander).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("https://paie.example/i/1"));
+    expect(commander).toHaveBeenCalledTimes(1);
+    expect(await lirePasses(indexedDB)).toHaveLength(1);
     const [pass, demande, preuve] = commander.mock.calls[0]! as unknown as [Uint8Array, object, object];
     expect(pass).toHaveLength(32);
     expect(demande).toEqual({ offre: "pro", jours: 365, moyen: "carte", renonciation: true });
@@ -104,6 +110,7 @@ describe("compte exigé pour acheter (D42-65)", () => {
       expect(document.querySelector("[data-pay-error]")!.textContent).toContain("Votre session a pris fin. Rien n'a été prélevé.");
     });
     expect(document.querySelector<HTMLAnchorElement>("[data-pay-error] a")!.getAttribute("href")).toBe("/account/sign-in?next=plus-month");
+    expect(await lirePasses(indexedDB)).toEqual([]); // commande refusée : pass oublié
   });
 
   it("phrase sous le bouton : l'offre est liée au compte (plus « Sans compte, votre offre ne vit que sur cet appareil »)", async () => {

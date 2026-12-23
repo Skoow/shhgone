@@ -94,6 +94,20 @@ describe("ReportSheet", () => {
     expect(onconfirm).toHaveBeenCalledExactlyOnceWith(6);
   });
 
+  it("refermée puis rouverte : première étape, « Autre » de nouveau choisi", async () => {
+    const props = $state({ open: true, sorte: "partage", onconfirm: vi.fn(async () => null) });
+    app = mount(ReportSheet as never, { target: document.body, props }) as Record<string, unknown>;
+    await settle();
+    choisir(6);
+    await presser("Continuer");
+    await presser("Signaler");
+    expect(props.open).toBe(false);
+    props.open = true;
+    await settle();
+    expect(texte()).toContain("Que se passe-t-il ?");
+    expect(radios().find((x) => x.checked)!.value).toBe("10");
+  });
+
   it("catégorie facultative : « Continuer » sans choisir envoie « Autre » (10)", async () => {
     const onconfirm = vi.fn(async () => null);
     await ouvrir({ sorte: "partage", onconfirm });

@@ -586,3 +586,21 @@ describe("passkeys sur ordinateur", () => {
   });
 });
 
+describe("renommer une passkey", () => {
+  it("refus du serveur : dit, champ toujours ouvert ; puis enregistré et refermé", async () => {
+    await monter(Compte);
+    await section("sec-passkeys");
+    bouton("Renommer iPhone").click();
+    await attendre();
+    saisir("Nom de la passkey", "Pixel");
+    C.nommerPasskey.mockRejectedValueOnce(new Error("reseau"));
+    await presser("Enregistrer");
+    expect(C.nommerPasskey).toHaveBeenCalledWith("AQID", "Pixel");
+    expect(document.querySelector("p.err[role=alert]")).not.toBeNull();
+    expect(texte()).toContain("caractères au plus");
+    C.nommerPasskey.mockResolvedValue(undefined);
+    await presser("Enregistrer");
+    expect(C.nommerPasskey).toHaveBeenCalledTimes(2);
+    expect(texte()).not.toContain("caractères au plus");
+  });
+});

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Logo from "./Logo.svelte";
@@ -96,8 +97,9 @@ describe("Logo", () => {
     const [x, , w] = LOGO_VIEWBOX.split(" ").map(Number);
     expect(ERASE.x0).toBeLessThanOrEqual(x! - LOGO_STROKE);
     expect(ERASE.x1).toBeGreaterThanOrEqual(x! + w! + LOGO_STROKE);
-    // Masque (Logo.svelte : x = −40, largeur 270) : les deux rectangles restent dedans au départ comme à l'arrivée.
-    expect(ERASE.x1 + ERASE.maskW).toBeGreaterThan(-40 + 270);
+    // Masque : les deux rectangles restent dedans au départ comme à l'arrivée.
+    const [, mx, mw] = /<mask [^>]*x="(-?\d+)"[^>]*width="(\d+)"/.exec(readFileSync("src/ui/Logo.svelte", "utf8"))!.map(Number);
+    expect(ERASE.x1 + ERASE.maskW).toBeGreaterThan(mx! + mw!);
     expect(ERASE.maskW).toBeGreaterThanOrEqual(w! + 2 * LOGO_STROKE);
   });
 

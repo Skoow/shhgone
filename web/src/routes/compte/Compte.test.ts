@@ -20,15 +20,12 @@ const C = vi.hoisted(() => ({
   confirmerParPasskey: vi.fn(),
   preparerAjout: vi.fn(),
   ajouterPasskey: vi.fn(),
-  deuxiemeGesteAjout: vi.fn(),
-  nommerPasskey: vi.fn(),
   retirerPasskey: vi.fn(),
   preparerNouvelleCle: vi.fn(),
   enregistrerNouvelleCle: vi.fn(),
   groupeAVerifier: vi.fn(),
   appareils: vi.fn(),
   supprimerTout: vi.fn(),
-  seDeconnecter: vi.fn(),
   ecrireProfil: vi.fn(),
   pseudoLibre: vi.fn(),
   changerPseudo: vi.fn(),
@@ -354,7 +351,7 @@ describe("profil", () => {
     await attendre();
   }
 
-  it("avatar (initiale), pseudo actuel en texte (crayon pour le modifier, aucun champ ni règle avant), note de confidentialité et son lien", async () => {
+  it("avatar (initiale), pseudo actuel en texte (crayon pour le modifier, aucun champ ni règle avant), lien des offres ; pas de note de confidentialité", async () => {
     await monter(Compte);
     expect(document.querySelector("[data-pseudo-lu]")!.textContent).toContain("Lea");
     expect(document.querySelector('input[autocomplete="nickname"]')).toBeNull();
@@ -412,6 +409,14 @@ describe("profil", () => {
     await apres400();
     await presser("Enregistrer");
     expect(erreurDe("Pseudo")).toBe("Ce pseudo n'est pas disponible");
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 3, 12), toFake: ["Date"] });
+    try {
+      C.changerPseudo.mockRejectedValueOnce(new CompteError(429, "limit", { retryAfterS: 5 * 86_400 }));
+      await presser("Enregistrer");
+      expect(erreurDe("Pseudo")).toMatch(/le 8\sdécembre\s/u);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("pseudo inchangé : aucune vérification ni enregistrement", async () => {

@@ -202,4 +202,52 @@ describe("Manage", () => {
     expect(document.querySelector("h1")!.textContent).toBe("Supprimé");
     expect(document.querySelector("[data-manage-deleted]")!.textContent).toContain("Ce partage est supprimé pour tout le monde");
   });
+
+  it("suppression en échec (réseau) : le dit, carte toujours là, suivi repris ; puis introuvable : « Supprimé »", async () => {
+    status.mockResolvedValue(S);
+    show();
+    await settle();
+    expect(watch).toHaveBeenCalledTimes(1);
+    destroy.mockRejectedValueOnce(new Error("reseau"));
+    await confirmer();
+    await settle();
+    expect(document.querySelector("[data-manage-deleted]")).toBeNull();
+    expect(document.querySelector("[data-share-tag]")!.textContent).toBe("En cours");
+    expect(document.body.textContent).toContain("le partage n'a pas été supprimé");
+    expect(watch).toHaveBeenCalledTimes(2);
+    destroy.mockRejectedValueOnce(new NotFoundError());
+    await confirmer();
+    await vi.waitFor(() => {
+      flushSync();
+      expect(document.querySelector("h1")!.textContent).toBe("Supprimé");
+    });
+  });
+
+  it("page cachée : suivi coupé, aucune requête ; visible : une lecture, puis le suivi", async () => {
+    status.mockResolvedValue(S);
+    show();
+    await settle();
+    const signal = watch.mock.calls[0]![2] as AbortSignal;
+    const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(signal.aborted).toBe(true);
+    expect([status.mock.calls.length, watch.mock.calls.length]).toEqual([1, 1]);
+    visible.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect([status.mock.calls.length, watch.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  it("limite (429) : aucune nouvelle lecture avant l'attente demandée par le serveur", async () => {
+    vi.useFakeTimers();
+    status.mockResolvedValue(S);
+    watch.mockRejectedValueOnce(new LimitError(30));
+    show();
+    await settle();
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(watch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(watch).toHaveBeenCalledTimes(2);
+  });
 });

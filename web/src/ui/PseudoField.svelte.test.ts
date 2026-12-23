@@ -6,7 +6,7 @@
 // motif précis sous le champ (2 décembre) ; une réponse en retard (frappe suivante) est ignorée.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLang } from "../i18n/i18n.svelte";
+import { setLang, t } from "../i18n/i18n.svelte";
 import PseudoField from "./PseudoField.svelte";
 
 let c: Record<string, unknown> | undefined;
@@ -182,7 +182,7 @@ describe("PseudoField", () => {
     expect(bulle()).toEqual({ nom: "Available", texte: "Available" });
   });
   it("refus du moteur : messages exacts (§39.4)", async () => {
-    for (const [code, msg] of [["pseudo_reserve", "Ce pseudo n'est pas disponible."]]) {
+    for (const [code, msg] of [["pseudo_reserve", "Ce pseudo n'est pas disponible."], ["pseudo_caracteres", t("account.err.pseudoCaracteres")], ["pseudo_longueur", t("account.err.pseudoLongueur")]]) {
       const { input } = show(async () => code!);
       type(input, "Admin");
       await settle(400);
@@ -192,6 +192,22 @@ describe("PseudoField", () => {
       c = undefined;
       document.body.innerHTML = "";
     }
+  });
+  it("panne de la vérification : rien n'est affirmé ; `relance` la refait", async () => {
+    let reponse: () => Promise<string> = () => Promise.reject(new Error("reseau"));
+    const props = $state({ verifier: vi.fn(() => reponse()), relance: 0 });
+    c = mount(PseudoField as never, { target: document.body, props }) as Record<string, unknown>;
+    type(document.querySelector("input")!, "Lea");
+    await settle(400);
+    expect(props.verifier).toHaveBeenCalledTimes(1);
+    expect(carre()).toBe("attente");
+    expect(status()).not.toContain("Disponible");
+    reponse = async () => "libre";
+    props.relance = 1;
+    flushSync();
+    await settle(400);
+    expect(props.verifier).toHaveBeenCalledTimes(2);
+    expect(carre()).toBe("ok");
   });
   it("« plus tard » (aucune étape encore) : rien n'est affirmé", async () => {
     const { input } = show(async () => "plus_tard");
