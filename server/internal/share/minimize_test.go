@@ -20,13 +20,6 @@ func upMem(s *Service, id string) (upload, bool) {
 	return u, ok
 }
 
-func purgeMem(s *Service, id string) (int64, bool) {
-	s.mem.mu.Lock()
-	defer s.mem.mu.Unlock()
-	p, ok := s.mem.purge[id]
-	return p, ok
-}
-
 // dbDates : toutes les valeurs entières non nulles de la ligne qui ressemblent à une date.
 func dbRow(t *testing.T, s *Service, id string) (ttl sql.NullInt64, exp sql.NullInt64) {
 	t.Helper()
@@ -37,7 +30,7 @@ func dbRow(t *testing.T, s *Service, id string) (ttl sql.NullInt64, exp sql.Null
 }
 
 // S5, S12 : après finalize, la base ne garde qu'une date (expires_at, multiple de
-// 900) et ttl_hours est NULL ; les échéances d'envoi, de blocage et de purge vivent en mémoire.
+// 900) et ttl_hours est NULL ; les échéances d'envoi et de blocage vivent en mémoire.
 func TestOnlyExpiresAtInDB(t *testing.T) {
 	s, c := newSvc(t)
 	k := newKeys()
@@ -72,10 +65,6 @@ func TestOnlyExpiresAtInDB(t *testing.T) {
 	}
 	if _, _, err := s.Unlock(id, k.acces, k.preuve); err != nil { // dernière ouverture → draining
 		t.Fatal(err)
-	}
-	p, ok := purgeMem(s, id)
-	if !ok || p != exp.Int64 { // min(ceil15(now+6h), expires_at) = expires_at (6 h)
-		t.Fatal("purge en mémoire", p, ok, exp.Int64)
 	}
 	ttl, exp2 := dbRow(t, s, id)
 	if ttl.Valid || exp2 != exp {

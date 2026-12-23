@@ -252,15 +252,13 @@ type Service struct {
 	budget    readBudget    // octets lus par ouverture et par partage (rangés chaque seconde, RangerLectures)
 	egressMax int64         // plafond de sortie par partage (Config.EgressMax)
 	gratuit   placeGratuite // place des partages gratuits, en mémoire (gratuit.go)
-	// mem : échéances d'envoi, minute du dernier segment reçu et purge des « draining ».
+	// mem : échéances d'envoi et minute du dernier segment reçu.
 	// Depuis D42-31, l'échéance, la formule (chiffrée), les morceaux reçus et les segments
 	// incomplets d'un envoi sont aussi rangés dans shares_envoi (reprise.go) ; la minute du
-	// dernier segment reste en mémoire seulement (spec §36 S5) ; la purge d'un « draining »
-	// est son échéance (expires_at), relue au démarrage.
+	// dernier segment reste en mémoire seulement (spec §36 S5).
 	mem struct {
-		mu    sync.Mutex
-		up    map[string]upload
-		purge map[string]int64
+		mu sync.Mutex
+		up map[string]upload
 		// part : segments d'un brouillon reçus en partie, un bit par morceau.
 		part map[string]map[int]uint64
 	}
@@ -465,20 +463,10 @@ const (
 // padAllowed : aléa permis (en morceaux) pour recv morceaux reçus.
 func padAllowed(recv int64) int64 { return padFactor*recv + padMargin }
 
-func (s *Service) setPurge(id string, at int64) {
-	s.mem.mu.Lock()
-	defer s.mem.mu.Unlock()
-	if s.mem.purge == nil {
-		s.mem.purge = map[string]int64{}
-	}
-	s.mem.purge[id] = at
-}
-
 func (s *Service) forget(id string) {
 	s.mem.mu.Lock()
 	defer s.mem.mu.Unlock()
 	delete(s.mem.up, id)
-	delete(s.mem.purge, id)
 	delete(s.mem.part, id)
 }
 
@@ -493,8 +481,7 @@ func (s *Service) uploadDue(id string, now int64) bool {
 		(u.progress != 0 && u.progress+stallSweep <= now)
 }
 
-// dueAt : un partage prêt ou « draining » doit disparaître (échéance, 50 essais faux, purge
-// d'un « draining ») ; event : heure de l'événement, point de départ de la grâce (§41.8).
+// dueAt : un partage prêt ou « draining » doit disparaître (échéance, 50 essais faux) ; event : heure de l'événement, point de départ de la grâce (§41.8).
 func (s *Service) dueAt(id, state string, exp sql.NullInt64, failed int, now int64) (bool, int64) {
 	switch {
 	case state == "uploading":
@@ -503,13 +490,6 @@ func (s *Service) dueAt(id, state string, exp sql.NullInt64, failed int, now int
 		return true, exp.Int64
 	case failed >= maxAttempts:
 		return true, now
-	case state == "draining":
-		s.mem.mu.Lock()
-		p, ok := s.mem.purge[id]
-		s.mem.mu.Unlock()
-		if !ok || p <= now {
-			return true, now
-		}
 	}
 	return false, 0
 }
@@ -1084,17 +1064,11 @@ func (s *Service) UnlockGrantDe(id string, kAcces, kPreuve []byte, grant, qui st
 			s.RefusSortie.Add(1)
 			return Opened{}, ErrEgressLimit
 		}
-		openN, left, state, exp, g, h, err := s.consumeOpen(id, now)
+		openN, left, exp, g, h, err := s.consumeOpen(id, now)
 		if err != nil {
 			return Opened{}, err
 		}
 		s.Vidage.Demander() // ligne récrite : vidage du WAL regroupé
-		if state == "draining" {
-			// D42-22 : toutes les ouvertures sont prises ; le partage reste jusqu'à son échéance
-			// pour que leurs détentrices y reviennent (purge à expires_at, relue au démarrage :
-			// les octrois survivent à un redémarrage, D42-31).
-			s.setPurge(id, exp)
-		}
 		if err := s.grantIfLive(id, openN, exp, h); err != nil {
 			return Opened{}, err
 		}
@@ -1105,34 +1079,35 @@ func (s *Service) UnlockGrantDe(id string, kAcces, kPreuve []byte, grant, qui st
 
 // consumeOpen consomme une ouverture du partage id et range l'empreinte de son octroi, dans une
 // seule transaction (D42-31) : jamais une ouverture consommée dont l'octroi serait perdu par un
-// plantage. Rend le n° d'ouverture, les ouvertures restantes, l'état, l'échéance, l'octroi et
+// plantage. Dernière ouverture prise : « draining », gardé jusqu'à son échéance pour que leurs
+// détentrices y reviennent (D42-22). Rend le n° d'ouverture, les ouvertures restantes, l'échéance, l'octroi et
 // son empreinte.
-func (s *Service) consumeOpen(id string, now int64) (openN, left int, state string, exp int64, g string, h [32]byte, err error) {
+func (s *Service) consumeOpen(id string, now int64) (openN, left int, exp int64, g string, h [32]byte, err error) {
 	tx, err := s.DB.Begin()
 	if err != nil {
-		return 0, 0, "", 0, "", h, err
+		return 0, 0, 0, "", h, err
 	}
 	defer tx.Rollback()
 	err = tx.QueryRow(`UPDATE shares SET opens_left=opens_left-1, opens_issued=opens_issued+1,
 		state=CASE WHEN opens_left-1=0 THEN 'draining' ELSE state END
 		WHERE id=? AND state='ready' AND opens_left>0 AND expires_at>? AND failed_attempts<?
-		RETURNING opens_issued, opens_left, state, expires_at`, id, now, maxAttempts).Scan(&openN, &left, &state, &exp)
+		RETURNING opens_issued, opens_left, expires_at`, id, now, maxAttempts).Scan(&openN, &left, &exp)
 	if err != nil {
-		return 0, 0, "", 0, "", h, notFound(err)
+		return 0, 0, 0, "", h, notFound(err)
 	}
 	if openN < 1 || openN > maxOpenN {
-		return 0, 0, "", 0, "", h, ErrNotFound // jamais : opens_issued ≤ max_opens ≤ maxOpenN
+		return 0, 0, 0, "", h, ErrNotFound // jamais : opens_issued ≤ max_opens ≤ maxOpenN
 	}
 	g, h = newGrant(uint32(openN), exp)
 	if _, err := tx.Exec(`INSERT INTO shares_ouvertures(share_id,n,octroi) VALUES(?,?,?)
 		ON CONFLICT(share_id,n) DO UPDATE SET octroi=excluded.octroi, retours=0, lus=0, voix=0`, id, openN, h[:]); err != nil {
-		return 0, 0, "", 0, "", h, err
+		return 0, 0, 0, "", h, err
 	}
 	if err := tx.Commit(); err != nil {
-		return 0, 0, "", 0, "", h, err
+		return 0, 0, 0, "", h, err
 	}
 	s.signalerChangement() // une ouverture de plus : « Mes partages » en direct
-	return openN, left, state, exp, g, h, nil
+	return openN, left, exp, g, h, nil
 }
 
 // grantIfLive inscrit l'octroi de l'ouverture openN (grantLocked) si le partage existe

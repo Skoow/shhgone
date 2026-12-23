@@ -609,3 +609,45 @@ func TestRepriseNeGardeRienEnClair(t *testing.T) {
 		return nil
 	})
 }
+
+// Arrêt brutal pendant un changement de taille : fichier plus grand que le palier en base (envoi
+// agrandi, ou finalisé et pas encore réduit), jamais effacé, ramené à sa taille au démarrage.
+func TestRepriseFichierPlusGrand(t *testing.T) {
+	b, s := nouveauBanc(t)
+	k, kf := newKeys(), newKeys()
+	envoi := creerRepris(t, s, k, 16, Gratuit)
+	if err := s.PutSegment(envoi, 0, segBody(16, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	fini := creerRepris(t, s, kf, 160, Gratuit)
+	if err := s.PutSegment(fini, 0, segBody(160, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	taille := func(s *Service, id string) int64 { return int64(len(fichier(t, s, id))) }
+	orig := resizeBlob
+	t.Cleanup(func() { resizeBlob = orig })
+	resizeBlob = func(*blob.Store, string, int64) error { return errors.New("arrêt") }
+	if _, err := s.Finalize(fini, draftFin(fini, 80)); err != nil {
+		t.Fatal("finalisation :", err)
+	}
+	resizeBlob = orig
+	if n := taille(s, fini); n != totalSize(160) {
+		t.Fatal("réduit avant « ready » :", n)
+	}
+	if err := s.Blobs.Resize(envoi, totalSize(80)); err != nil {
+		t.Fatal(err)
+	}
+	s2 := b.redemarrer(t, s)
+	if n := taille(s2, envoi); n != totalSize(16) {
+		t.Fatal("envoi repris :", n)
+	}
+	if n := taille(s2, fini); n != totalSize(80) {
+		t.Fatal("partage prêt :", n)
+	}
+	if r, err := s2.Resume(k.gestion); err != nil || r.ID != envoi || r.Bucket != 16 || r.Mask[0]&1 == 0 {
+		t.Fatalf("envoi perdu : %+v %v", r, err)
+	}
+	if _, _, err := s2.Unlock(fini, kf.acces, kf.preuve); err != nil {
+		t.Fatal("partage prêt perdu :", err)
+	}
+}

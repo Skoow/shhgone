@@ -243,7 +243,7 @@ func (s *Service) GrowCharged(id string, bucket int, charge func(bucket int) err
 		s.gratuitNoter(id, totalSize(bucket), 0)
 	}
 	// Nouvelle taille sur le disque avant le palier en base (D42-31) : la reprise ne trouve
-	// jamais un palier plus grand que le fichier.
+	// jamais un palier plus grand que le fichier, et ramène un fichier plus grand (ajusterFichier).
 	if err := s.syncFile(id); err != nil {
 		return err
 	}
@@ -324,8 +324,8 @@ func (s *Service) Keep(id string) error {
 // finalizeDraft termine un brouillon (claimFinalize déjà pris) :
 // morceaux manquants de la taille finale remplis d'aléa (trous d'éléments retirés, fin non
 // envoyée d'un segment ; plus le bourrage jusqu'au palier pour un client d'avant D42-99),
-// puis, sous le verrou de l'envoi, en-tête et manifeste écrits, fichier ramené à la taille
-// finale (réservation rendue au disque), « ready ». Sans bourrage (D42-99), le fichier au repos
+// puis, sous le verrou de l'envoi, en-tête et manifeste écrits, « ready », et fichier ramené à la
+// taille finale (réservation rendue au disque). Sans bourrage (D42-99), le fichier au repos
 // a la taille réelle du contenu chiffré, au morceau (64 Kio) près.
 func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Duration, error) {
 	b := r.Bucket
@@ -424,13 +424,7 @@ func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Du
 			return 0, err
 		}
 	}
-	if err := resizeBlob(s.Blobs, id, totalSize(b)); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return 0, ErrNotFound // détruit pendant la finalisation
-		}
-		return 0, err
-	}
-	// En-tête, manifeste et taille finale sur le disque avant « ready ».
+	// En-tête et manifeste sur le disque avant « ready ».
 	if err := s.syncFile(id); err != nil {
 		return 0, err
 	}
@@ -456,7 +450,12 @@ func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Du
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	s.Vidage.Demander() // ttl_hours retiré de la ligne : l'ancienne valeur ne reste pas dans le WAL
+	s.Vidage.Demander() // ligne récrite : vidage du WAL regroupé
+	if b < reserved {
+		// Après « ready » : un arrêt brutal ne laisse jamais un envoi dont le fichier est plus petit que
+		// sa réservation. Raté : le partage est entier, le démarrage suivant rend la place (ajusterPrets).
+		_ = resizeBlob(s.Blobs, id, totalSize(b))
+	}
 	// D42-104 : place gratuite ramenée à la taille finale, jusqu'à l'échéance plus la purge.
 	if s.tierOf(id) == Gratuit {
 		s.gratuitNoter(id, totalSize(b), got+purgeWindow)

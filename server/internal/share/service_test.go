@@ -537,24 +537,31 @@ func TestDoneIdempotent(t *testing.T) {
 	gone(t, s, id)
 }
 
-// D42-22 : un « draining » reste jusqu'à son échéance (purge = expires_at), pour que les
-// personnes qui l'ont ouvert y reviennent ; plus de purge 6 h après la dernière ouverture.
-func TestPurgeAt(t *testing.T) {
+// D42-22 : un « draining » reste jusqu'à son échéance, pour que les personnes qui l'ont ouvert y
+// reviennent ; jamais échu entre la dernière ouverture prise en base et son octroi en mémoire.
+func TestDrainingJusquALEcheance(t *testing.T) {
 	s, c := newSvc(t)
-	k, k2 := newKeys(), newKeys()
-	id := ready(t, s, k, 1, 1, 1) // expires_at = 11:15
-	c.Add(50 * time.Minute)       // 10:52
-	s.Unlock(id, k.acces, k.preuve)
-	purge, _ := purgeMem(s, id)
-	if want := time.Date(2026, 11, 4, 11, 15, 0, 0, time.UTC).Unix(); purge != want {
-		t.Fatal("purge_at = expires_at", time.Unix(purge, 0).UTC())
+	k := newKeys()
+	id := ready(t, s, k, 1, 1, 2) // expires_at = 11:15
+	o1, _, err := s.Unlock(id, k.acces, k.preuve)
+	if err != nil {
+		t.Fatal(err)
 	}
-	id2 := ready(t, s, k2, 1, 24, 1) // expires_at = ceil15(10:52 + 24 h) = 11:00 le lendemain
-	s.Unlock(id2, k2.acces, k2.preuve)
-	purge, _ = purgeMem(s, id2)
-	if want := time.Date(2026, 11, 5, 11, 0, 0, 0, time.UTC).Unix(); purge != want {
-		t.Fatal("purge_at = expires_at (pas 6 h)", time.Unix(purge, 0).UTC())
+	if _, left, _, _, _, err := s.consumeOpen(id, s.now()); err != nil || left != 0 {
+		t.Fatal(left, err)
 	}
+	if _, err := readSegment(s, id, 0, o1); err != nil {
+		t.Fatal("première ouverture pendant la dernière :", err)
+	}
+	c.Add(72 * time.Minute) // 11:14
+	if _, err := s.Sweep(); err != nil || rowCount(t, s, id) != 1 {
+		t.Fatal("« draining » effacé avant son échéance :", err)
+	}
+	c.Add(time.Minute)
+	if _, err := s.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	gone(t, s, id)
 }
 
 // Plus grand palier (16 385 morceaux : 1 Gio de données + le morceau du manifeste, 257

@@ -26,17 +26,19 @@ func stateOf(t *testing.T, s *Service, id string) string {
 }
 
 // Le fichier est forcé sur le disque (fdatasync) avant que le partage passe en
-// « ready » ; plus rien n'y est écrit après la dernière synchronisation. Sans cela, une panne
+// « ready » ; plus rien n'y est écrit après la dernière synchronisation (la fin d'un palier plus
+// petit est coupée ensuite). Sans cela, une panne
 // de courant juste après la finalisation laisserait un partage « ready » au contenu perdu.
 func TestFinalizeSyncsBeforeReady(t *testing.T) {
 	for name, tc := range map[string]struct {
+		bucket  int // palier final
 		prepare func(t *testing.T, s *Service) (string, FinalizeReq)
 	}{
-		"brouillon, segments 1 à 5 manquants": {func(t *testing.T, s *Service) (string, FinalizeReq) {
+		"brouillon, segments 1 à 5 manquants": {400, func(t *testing.T, s *Service) (string, FinalizeReq) {
 			id := upload400(t, s, newKeys(), 1, 2, 3, 4, 5)
 			return id, fin(id)
 		}},
-		"brouillon ramené à un palier plus petit": {func(t *testing.T, s *Service) (string, FinalizeReq) {
+		"brouillon ramené à un palier plus petit": {80, func(t *testing.T, s *Service) (string, FinalizeReq) {
 			id, _, err := s.createAny(newKeys().req(160, 1, 1))
 			if err != nil {
 				t.Fatal(err)
@@ -69,7 +71,7 @@ func TestFinalizeSyncsBeforeReady(t *testing.T) {
 			if calls == 0 {
 				t.Fatal("fichier jamais synchronisé avant « ready »")
 			}
-			if stateOf(t, s, id) != "ready" || !bytes.Equal(last, fileBytes(t, s, id)) {
+			if stateOf(t, s, id) != "ready" || !bytes.HasPrefix(last, fileBytes(t, s, id)) || len(fileBytes(t, s, id)) != int(totalSize(tc.bucket)) {
 				t.Fatal("fichier modifié après la dernière synchronisation")
 			}
 		})

@@ -205,9 +205,9 @@ func TestDetachedClosedOutsideGoneLock(t *testing.T) {
 	}
 }
 
-// Un brouillon détruit pendant sa finalisation, juste avant d'être
-// ramené au palier final, est « introuvable » (404), pas une erreur du serveur (500).
-func TestFinalizeDraftGoneBeforeResizeIsNotFound(t *testing.T) {
+// Un brouillon détruit pendant sa finalisation est « introuvable » (404), pas une erreur du
+// serveur (500).
+func TestFinalizeDraftGoneIsNotFound(t *testing.T) {
 	s, _ := newSvc(t)
 	id, _, err := s.createAny(newKeys().req(160, 1, 1))
 	if err != nil {
@@ -216,16 +216,16 @@ func TestFinalizeDraftGoneBeforeResizeIsNotFound(t *testing.T) {
 	if err := s.PutSegment(id, 0, segBody(160, 0, 1)); err != nil {
 		t.Fatal(err)
 	}
-	orig := resizeBlob
-	t.Cleanup(func() { resizeBlob = orig })
-	resizeBlob = func(b *blob.Store, got string, size int64) error {
+	orig := syncBlob
+	t.Cleanup(func() { syncBlob = orig })
+	syncBlob = func(b *blob.Store, got string) error {
 		if err := b.Delete(got); err != nil { // détruit par l'expéditeur à cet instant
 			t.Error(err)
 		}
-		return b.Resize(got, size)
+		return orig(b, got)
 	}
 	if _, err := s.Finalize(id, draftFin(id, 80)); !errors.Is(err, ErrNotFound) {
-		t.Fatal("fichier disparu avant la taille finale :", err)
+		t.Fatal("fichier disparu pendant la finalisation :", err)
 	}
 }
 

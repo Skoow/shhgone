@@ -234,7 +234,7 @@ func (s *Service) Resume(sGestion []byte) (Reprise, error) {
 // d'administration, qui partage la base d'un serveur en marche). Depuis D42-31, rien de ce qui
 // vit encore n'est perdu :
 //   - un envoi en cours est REPRIS s'il a sa ligne shares_envoi, que son échéance n'est pas
-//     passée et que son fichier a la taille de son palier ; il attend son expéditeur (Resume)
+//     passée et que son fichier a au moins la taille de son palier ; il attend son expéditeur (Resume)
 //     au plus 15 min (stallSweep) ; sinon il est effacé, comme avant ;
 //   - un partage « draining » vivant est gardé jusqu'à son échéance ;
 //   - les ouvertures des partages vivants sont reprises (octrois, retours, octets lus, voix).
@@ -282,8 +282,32 @@ func (s *Service) PurgeAtStart() (int, error) {
 	if _, err := s.DB.Exec(`DELETE FROM shares_envoi WHERE share_id IN (SELECT id FROM shares WHERE state<>'uploading')`); err != nil {
 		errs = append(errs, err)
 	}
-	errs = append(errs, s.reprendreOuvertures(now))
+	errs = append(errs, s.ajusterPrets(), s.reprendreOuvertures(now))
 	return n, errors.Join(errs...)
+}
+
+// ajusterPrets : fichiers des partages prêts ou « draining » ramenés à leur taille finale (arrêt
+// brutal juste après « ready », finalizeDraft).
+func (s *Service) ajusterPrets() error {
+	rows, err := s.DB.Query(`SELECT id, bucket FROM shares WHERE state IN ('ready','draining')`)
+	if err != nil {
+		return err
+	}
+	tailles := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var bucket int
+		if err := rows.Scan(&id, &bucket); err != nil {
+			rows.Close()
+			return err
+		}
+		tailles[id] = totalSize(bucket)
+	}
+	rows.Close()
+	for id, n := range tailles {
+		s.ajusterFichier(id, n)
+	}
+	return rows.Err()
 }
 
 // keepAtStart : le partage id (non prêt, échu ou aux essais épuisés) est à garder au
@@ -311,7 +335,6 @@ func (s *Service) keepAtStart(id string, now int64) (bool, error) {
 			return false, err
 		}
 		if err == nil && exp.Valid && exp.Int64 > now && failed < maxAttempts {
-			s.setPurge(id, exp.Int64) // purge à l'échéance, comme en marche (D42-22)
 			return true, nil
 		}
 	case "uploading":
@@ -329,7 +352,7 @@ func (s *Service) keepAtStart(id string, now int64) (bool, error) {
 		segs := SegmentCount(bucket)
 		part, ok := decodeParts(partiels, bucket)
 		if ech <= now || !bucketAllowed(bucket, Pro) || len(mask) != (segs+7)/8 || haut > segs || recus < 0 ||
-			len(formule) != formuleLen || !ok || !s.blobSized(id, totalSize(bucket)) {
+			len(formule) != formuleLen || !ok || !s.ajusterFichier(id, totalSize(bucket)) {
 			return false, nil // échu pendant l'arrêt, ou état incohérent : effacé (le client recommence)
 		}
 		s.setUpload(id, upload{deadline: ech, progress: minute(now), recv: recus, top: haut, range_: true, scelle: formule})
@@ -346,15 +369,16 @@ func (s *Service) keepAtStart(id string, now int64) (bool, error) {
 	return false, nil
 }
 
-// blobSized : le fichier de id existe et fait exactement size octets.
-func (s *Service) blobSized(id string, size int64) bool {
+// ajusterFichier : le fichier de id fait size octets ; plus grand (arrêt brutal entre une taille
+// changée et la base : agrandissement, fin d'un envoi), il y est ramené. Faux : absent ou trop court.
+func (s *Service) ajusterFichier(id string, size int64) bool {
 	f, err := s.Blobs.OpenFile(id)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
 	fi, err := f.Stat()
-	return err == nil && fi.Size() == size
+	return err == nil && (fi.Size() == size || fi.Size() > size && resizeBlob(s.Blobs, id, size) == nil)
 }
 
 // reprendreOuvertures relit les ouvertures des partages vivants (prêts ou « draining ») :

@@ -83,3 +83,29 @@ func TestOuvertureCreateur(t *testing.T) {
 		t.Fatal("créateur après destruction :", err)
 	}
 }
+
+// Le créateur revérifie son partage autant de fois qu'un destinataire y revient : lu en entier à
+// chaque entrée, puis borné.
+func TestCreateurRelit(t *testing.T) {
+	s, _ := newSvc(t)
+	k := newKeys()
+	id := ready(t, s, k, 1, 1, 1)
+	for i := range MaxReopens + 1 {
+		if _, err := s.UnlockCreateur(id, k.acces, k.gestion, k.preuve); err != nil {
+			t.Fatal(i, err)
+		}
+		if _, err := readSegment(s, id, 0, ouvertureCreateur); err != nil {
+			t.Fatal("lecture", i, ":", err)
+		}
+	}
+	var err error
+	for i := 0; i < 10 && err == nil; i++ {
+		if _, err = s.UnlockCreateur(id, k.acces, k.gestion, k.preuve); err != nil {
+			t.Fatal(err)
+		}
+		_, err = readSegment(s, id, 0, ouvertureCreateur)
+	}
+	if !errors.Is(err, ErrBudget) {
+		t.Fatal("lecture du créateur sans borne :", err)
+	}
+}

@@ -13,8 +13,8 @@ package share
 //     aucune grâce à la disparition du partage (coupé tout de suite) ; « done » sans effet.
 //   - En « ready » ou « draining », avant l'échéance : le créateur peut vérifier même quand toutes
 //     les ouvertures sont prises.
-//   - Lecture bornée comme une ouverture (budget de l'ouverture 0, ReadBudget) et comptée dans le
-//     plafond de sortie du partage.
+//   - Lecture bornée comme une ouverture (budget de l'ouverture 0, budgetLocked), chaque nouvelle
+//     entrée comptant comme un retour, et comptée dans le plafond de sortie du partage.
 
 // ouvertureCreateur : numéro d'ouverture du créateur, dans les jetons de téléchargement.
 const ouvertureCreateur = 0
@@ -68,10 +68,11 @@ func (s *Service) UnlockCreateurDe(id string, kAcces, sGestion, kPreuve []byte, 
 	now := s.now()
 	var accessV, manageV, proofV, envelope []byte
 	var bucket, left int
-	err := s.DB.QueryRow(`SELECT access_v, manage_v, proof_v, envelope, bucket, opens_left FROM shares
+	var exp int64
+	err := s.DB.QueryRow(`SELECT access_v, manage_v, proof_v, envelope, bucket, opens_left, expires_at FROM shares
 		WHERE id=? AND state IN ('ready','draining') AND expires_at>? AND failed_attempts<?
 		AND proof_v IS NOT NULL AND envelope IS NOT NULL`, id, now, maxAttempts).
-		Scan(&accessV, &manageV, &proofV, &envelope, &bucket, &left)
+		Scan(&accessV, &manageV, &proofV, &envelope, &bucket, &left, &exp)
 	if err != nil {
 		return Opened{}, notFound(err)
 	}
@@ -88,5 +89,23 @@ func (s *Service) UnlockCreateurDe(id string, kAcces, sGestion, kPreuve []byte, 
 		s.RefusSortie.Add(1)
 		return Opened{}, ErrEgressLimit
 	}
+	s.noterCreateur(id, exp)
 	return Opened{N: ouvertureCreateur, Envelope: envelope, OpensLeft: left}, nil
+}
+
+// noterCreateur : entrée du créateur comptée pour le budget de l'ouverture 0 : la première, puis
+// MaxReopens retours au plus, comme un destinataire (aucun refus ensuite : le budget ne monte plus).
+func (s *Service) noterCreateur(id string, exp int64) {
+	s.gone.mu.Lock()
+	defer s.gone.unlock()
+	s.gone.init()
+	if s.gone.dead[id] != nil || s.gone.retiringLocked(id) {
+		return
+	}
+	k := openKey{id, ouvertureCreateur}
+	if e := s.gone.grants[k]; e != nil {
+		e.reopens = min(e.reopens+1, MaxReopens)
+		return
+	}
+	s.gone.grants[k] = &grantEntry{exp: exp}
 }
