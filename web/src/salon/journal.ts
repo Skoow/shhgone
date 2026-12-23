@@ -55,7 +55,7 @@ export function sansMessage(journal: EntreeJournal[], seq: number, dec: Decodeur
  * Profil répété : un membre renvoie le sien à chaque retour. Le premier (son rang départage deux
  * pseudonymes) et le dernier (photo) suffisent ; ceux d'entre les deux partent, à pseudonyme égal.
  */
-export function sansProfilRepete(journal: EntreeJournal[], siege: number, dec: Decodeur): EntreeJournal[] {
+export function sansRepeterProfil(journal: EntreeJournal[], siege: number, dec: Decodeur): EntreeJournal[] {
   const profils = journal.flatMap((j) => {
     const m = j.siege === siege ? lire(j, dec)?.e.message : undefined;
     return m?.k === "profil" ? [{ j, pseudo: m.pseudo }] : [];

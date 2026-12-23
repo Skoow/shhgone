@@ -5,6 +5,7 @@
 // quand la variable est donnée (dossier hors du dépôt).
 import { mkdirSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
+import { shareStatus } from "../src/index";
 import { expect, test } from "./fixtures";
 import { freshPage, noteRow, openButton, openNoPassword, pwField, sendShare, unlock, unlockButton } from "./open-helpers";
 import { addText, clearAll, enterComposer } from "./send-helpers";
@@ -89,7 +90,7 @@ test("ouverture sans mot de passe : aucun champ, jamais ouvert au chargement ; �
   await expect(pwField(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Rouvrir" }).click();
   await expect(noteRow(page)).toBeVisible({ timeout: 30_000 });
-  expect(unlocks).toHaveLength(1);
+  expect((await shareStatus(sent.manage, shh.origin)).opensUsed).toBe(1);
 });
 
 test("création avec mot de passe : interrupteur activé, mot de passe généré, « Générer un autre » ; ouverture avec le champ", async ({ page, shh, isMobile }) => {

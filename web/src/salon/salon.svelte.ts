@@ -43,7 +43,7 @@ import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
 import { surHistoriqueEfface } from "./historique";
-import { apresRenouvellement, apresRetrait, envoyesAvant, sansLePlusAncien, sansMessage, sansProfilRepete } from "./journal";
+import { apresRenouvellement, apresRetrait, envoyesAvant, sansLePlusAncien, sansMessage, sansRepeterProfil } from "./journal";
 import { cadenceEtat, type CadenceEtat } from "./cadence-etat";
 import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
@@ -1478,7 +1478,7 @@ function noterMessage(x: Session, seq: number, siege: number, epoque: number, en
   g.journal.push({ seq, siege, epoque, env: octets });
   if (g.journal.length > 1 && g.journal[g.journal.length - 2]!.seq > seq) g.journal.sort((a, b) => a.seq - b.seq);
   const dec = (o: Uint8Array) => x.eng.decoder(o);
-  if (env.message.k === "profil") g.journal = sansProfilRepete(g.journal, siege, dec);
+  if (env.message.k === "profil") g.journal = sansRepeterProfil(g.journal, siege, dec);
   while (g.journal.length > JOURNAL_MAX) g.journal = sansLePlusAncien(g.journal, dec);
 }
 

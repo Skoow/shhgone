@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { loadSalonEngine, type Enveloppe, type Message, type SalonEngine } from "./engine";
-import { apresRenouvellement, apresRetrait, sansLePlusAncien, sansMessage, sansProfilRepete } from "./journal";
+import { apresRenouvellement, apresRetrait, sansLePlusAncien, sansMessage, sansRepeterProfil } from "./journal";
 import { ecrireEtat, indexEtat, lireEtat, type EntreeJournal, type EtatGarde } from "./preuve";
 
 let S: SalonEngine;
@@ -39,12 +39,12 @@ const profil = (seq: number, siege: number, pseudo: string) => entree(seq, siege
 describe("profils répétés et journal plein", () => {
   it("dix retours : le premier et le dernier profil restent, ceux des autres sièges aussi", () => {
     let j: EntreeJournal[] = [profil(1, 2, "Noe")];
-    for (let n = 2; n < 12; n++) j = sansProfilRepete([...j, profil(n, 1, "Lina")], 1, dec);
+    for (let n = 2; n < 12; n++) j = sansRepeterProfil([...j, profil(n, 1, "Lina")], 1, dec);
     expect(j.map((e) => e.seq)).toEqual([1, 2, 11]);
   });
   it("pseudonyme changé : rien n'est retiré, son rang compte", () => {
     const j = [profil(1, 1, "Lina"), profil(2, 1, "Lea"), profil(3, 1, "Lea")];
-    expect(sansProfilRepete(j, 1, dec)).toBe(j);
+    expect(sansRepeterProfil(j, 1, dec)).toBe(j);
   });
   it("journal plein : le plus ancien message part avec ses annexes, jamais un profil", () => {
     expect(sansLePlusAncien([profil(1, 1, "Lina"), ...journal()], dec).map((e) => e.seq)).toEqual([1, 11, 14, 15]);
