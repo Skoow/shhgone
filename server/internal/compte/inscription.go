@@ -76,7 +76,7 @@ type FinInscription struct {
 // InscriptionFin : la passkey est vérifiée pour le h de l'étape, puis le compte, la passkey et
 // une session sont créés dans une même transaction (le compte n'existe sur disque qu'ici).
 // Pseudo pris, réservé par une autre inscription ou interdit : ErrPseudoPris ; plafonds :
-// ErrBusy (SHH_COMPTES_MAX, SHH_COMPTES_JOUR) ou ErrLimit (10 par jour par connexion, 30 par
+// ErrBusy (SHH_COMPTES_MAX, SHH_COMPTES_JOUR) ou ErrLimit (10 par jour par connexion, 100 par
 // /48) ; corps faux : ErrRequete. Dans ces cas l'étape reste valable jusqu'à son échéance (même passkey : la
 // personne n'a pas à en recréer une). Une passkey refusée par la vérification consomme
 // l'étape ; le succès aussi.
@@ -136,6 +136,10 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	}
 	if s.plafondJourLocked(now) {
 		return [32]byte{}, [16]byte{}, ErrBusy
+	}
+	// Relu sous le verrou : des étapes finies ensemble ont toutes passé le premier contrôle.
+	if !s.lim.PeutCreerCompte(ip) {
+		return [32]byte{}, [16]byte{}, ErrLimit{jourSuivant(now)}
 	}
 	var tok [32]byte
 	err = s.tx(func(tx *sql.Tx) error {
@@ -205,7 +209,7 @@ func (s *Service) chercherConnexion(credID []byte) ([16]byte, Passkey, bool, err
 
 // ConnexionFin : connexion/fin. L'étape sert une fois, juste ou fausse. Passkey inconnue,
 // signature fausse, userHandle d'un autre compte, BE changé : ErrIdentifiants (même réponse),
-// compté dans les échecs de la connexion (20 par heure, 60 par /48). Juste : session, enveloppe
+// compté dans les échecs de la connexion (20 par heure, 200 par /48). Juste : session, enveloppe
 // PRF de cette passkey (ou nil) et coffres ; vu_mois mis à jour. Un compte banni a été effacé
 // (D42-60) : sa passkey, gardée avec sa clé publique, reçoit ErrBanni après la vérification de sa
 // signature (D42-61 ; aucune session, rien n'est compté comme échec) ; une passkey bannie gardée

@@ -16,8 +16,8 @@ import (
 // ErrPasskeysMax : 10 passkeys déjà (conception §6.3).
 var ErrPasskeysMax = errors.New("passkeys_max")
 
-// PasskeyVue : une ligne de GET passkeys. Le serveur ne sait pas quelle passkey a ouvert la
-// session (rien ne le garde) : l'appareil le sait (cred_id rendu par connexion/fin).
+// PasskeyVue : une ligne de GET passkeys. L'appareil sait quelle passkey a ouvert la session
+// (cred_id rendu par signin/finish).
 type PasskeyVue struct {
 	CredID    []byte
 	Ajoutee   string // « 2026-11 »
@@ -265,22 +265,6 @@ func (s *Service) PasskeysFin(c Courante, jeton [32]byte, credential, env, etiqu
 	})
 }
 
-// majPasskey : met à jour une colonne de la passkey cred_id du compte de la session ; passkey
-// inconnue ou d'un autre compte : ErrEtape (même réponse).
-func (s *Service) majPasskey(c Courante, col string, credID, v []byte) error {
-	if len(credID) < 1 || len(credID) > CredIDMax {
-		return ErrRequete
-	}
-	r, err := s.db.Exec(`UPDATE passkeys SET `+col+`=? WHERE cred_id=? AND h=?`, v, credID, c.H[:])
-	if err != nil {
-		return err
-	}
-	if n, _ := r.RowsAffected(); n == 0 {
-		return ErrEtape
-	}
-	return nil
-}
-
 // ErrSansPasskey : la session n'est liée à aucune passkey (ouverte par la clé de récupération,
 // ou serveur redémarré depuis) : reauth/debut et reauth/fin d'abord.
 var ErrSansPasskey = errors.New("sans_passkey")
@@ -349,12 +333,23 @@ func (s *Service) PasskeysEnveloppe(c Courante, env []byte) error {
 	})
 }
 
-// PasskeysNommer : passkeys/nommer (session) : libellé chiffré par l'appareil (64 octets).
+// PasskeysNommer : passkeys/nommer (session) : libellé chiffré par l'appareil (64 octets) ; passkey
+// inconnue ou d'un autre compte : ErrEtape (même réponse).
 func (s *Service) PasskeysNommer(c Courante, credID, etiquette []byte) error {
 	if len(etiquette) != 64 {
 		return ErrRequete
 	}
-	return s.majPasskey(c, "etiquette", credID, etiquette)
+	if len(credID) < 1 || len(credID) > CredIDMax {
+		return ErrRequete
+	}
+	r, err := s.db.Exec(`UPDATE passkeys SET etiquette=? WHERE cred_id=? AND h=?`, etiquette, credID, c.H[:])
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return ErrEtape
+	}
+	return nil
 }
 
 // PasskeysRetirer : passkeys/retirer (session récente) ; la dernière ne se retire pas

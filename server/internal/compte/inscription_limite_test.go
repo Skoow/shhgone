@@ -3,9 +3,12 @@ package compte
 import (
 	"errors"
 	"net/netip"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/compte/webauthntest"
 	"github.com/skoow/shhdrop/server/internal/limits"
 )
 
@@ -102,5 +105,48 @@ func BenchmarkInscriptionDebutRefusJour(b *testing.B) {
 		if _, _, err := s.InscriptionDebut(ip); err == nil {
 			b.Fatal("permis")
 		}
+	}
+}
+
+// Des inscriptions finies en même temps ne dépassent pas le plafond du jour de leur connexion.
+func TestInscriptionsSimultanees(t *testing.T) {
+	b := nouveauBanc(t)
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 1000, Jour: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("2001:db8:1:1::1")
+	const n = 4 * limits.InscriptionsPer64
+	var crees, refus atomic.Int64
+	var wg sync.WaitGroup
+	depart := make(chan struct{})
+	for i := range n {
+		jeton, opts, err := s.InscriptionDebut(ip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cred, _, err := webauthntest.Nouveau(-7).Creer(opts, origineTest, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		app := nouvelAppareil().signer(jeton)
+		wg.Go(func() {
+			<-depart
+			_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(lettres(i)), FinInscription{Credential: cred}, OptionsSession{}, app)
+			var l ErrLimit
+			switch {
+			case err == nil:
+				crees.Add(1)
+			case errors.As(err, &l):
+				refus.Add(1)
+			default:
+				t.Error(err)
+			}
+		})
+	}
+	close(depart)
+	wg.Wait()
+	if crees.Load() != limits.InscriptionsPer64 || refus.Load() != n-limits.InscriptionsPer64 {
+		t.Fatalf("%d comptes créés, %d refus", crees.Load(), refus.Load())
 	}
 }

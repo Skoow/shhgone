@@ -57,7 +57,7 @@ func comptesFromEnv(c *Config) error {
 	}
 	switch {
 	case !c.Salons:
-		return errors.New("SHH_COMPTES=1 exige SHH_SALONS=1 (le compte ne sert qu'à créer des salons)")
+		return errors.New("SHH_COMPTES=1 exige SHH_SALONS=1")
 	case c.ComptesCleFile == "":
 		return errors.New("SHH_COMPTES=1 exige SHH_COMPTES_CLE_FILE (fichier de 32 octets aléatoires, 0400 ou 0600, hors de SHH_DATA_DIR)")
 	}

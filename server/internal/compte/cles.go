@@ -1,5 +1,5 @@
-// Package compte : compte par passkey et clé de récupération, sans e-mail, pour créer un salon
-// (conception docs/conception/specs/2026-11-22-compte-passkey-design.md). Le serveur ne reçoit
+// Package compte : compte par passkey et clé de récupération, sans e-mail, pour la messagerie et les
+// salons (conception docs/conception/specs/2026-11-22-compte-passkey-design.md). Le serveur ne reçoit
 // jamais la sortie PRF d'une passkey, la clé de récupération ni la clé du compte : seulement les
 // clés publiques des passkeys, des enveloppes chiffrées par l'appareil et l'empreinte v_r.
 package compte

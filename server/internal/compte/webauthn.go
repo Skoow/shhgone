@@ -22,7 +22,7 @@ import (
 // SHH_ORIGIN et les origines Android exactes de SHH_WEBAUTHN_ORIGINES_APPS, rien d'autre ;
 // attestation « none » exigée (le code d'attestation de la bibliothèque ne voit jamais une donnée
 // reçue) ; algorithmes −7, −8, −257 ; aucun fournisseur de métadonnées (aucune sortie réseau) ;
-// UV exigé ; compteur de signatures ni lu ni gardé (remis à 0 avant chaque vérification) ; BE
+// UV exigé ; dernier compteur de signatures gardé et comparé ; BE
 // gardé, BS ignoré. Le serveur ne reçoit jamais de sortie PRF : une réponse qui en contient est
 // refusée (le site doit retirer prf.results de clientExtensionResults avant l'envoi).
 
@@ -43,23 +43,7 @@ var algorithmes = []protocol.CredentialParameter{
 }
 
 // Ceremonies : la configuration WebAuthn figée du serveur.
-type Ceremonies struct {
-	w    *webauthn.WebAuthn
-	rpID string
-}
-
-// prefixeAndroid : forme exacte d'une origine d'app Android (empreinte SHA-256 du certificat de
-// signature en base64url sans bourrage : 43 caractères).
-const prefixeAndroid = "android:apk-key-hash:"
-
-func origineAndroidOK(o string) bool {
-	h, ok := strings.CutPrefix(o, prefixeAndroid)
-	if !ok || len(h) != 43 {
-		return false
-	}
-	b, err := b64.DecodeString(h)
-	return err == nil && len(b) == 32 && b64.EncodeToString(b) == h
-}
+type Ceremonies struct{ w *webauthn.WebAuthn }
 
 // rpIDDe : hôte de l'origine (déjà vérifiée par config : schéma, hôte en minuscules, port par
 // défaut omis) ; une adresse IP, un http hors de localhost ou un chemin sont refusés.
@@ -83,17 +67,12 @@ func rpIDDe(origine string) (string, error) {
 }
 
 // NouvellesCeremonies : configuration figée depuis SHH_ORIGIN et les origines d'apps Android
-// (chacune exactement android:apk-key-hash:<43 caractères base64url>). Toute autre forme fait
-// échouer le démarrage.
+// (vérifiées par config : exactement android:apk-key-hash:<43 caractères base64url>). Une origine
+// invalide fait échouer le démarrage.
 func NouvellesCeremonies(origine string, originesApps []string) (*Ceremonies, error) {
 	rpID, err := rpIDDe(origine)
 	if err != nil {
 		return nil, err
-	}
-	for _, o := range originesApps {
-		if !origineAndroidOK(o) {
-			return nil, fmt.Errorf("compte : origine d'app %q invalide (android:apk-key-hash:<43 caractères base64url>)", o)
-		}
 	}
 	vrai := true
 	cfg := &webauthn.Config{
@@ -121,11 +100,8 @@ func NouvellesCeremonies(origine string, originesApps []string) (*Ceremonies, er
 	if w.Config.MDS != nil {
 		return nil, errors.New("compte : aucun fournisseur de métadonnées FIDO permis (aucune sortie réseau)")
 	}
-	return &Ceremonies{w: w, rpID: rpID}, nil
+	return &Ceremonies{w: w}, nil
 }
-
-// RPID : l'identifiant des passkeys (hôte de SHH_ORIGIN).
-func (c *Ceremonies) RPID() string { return c.rpID }
 
 // defi : ce que la bibliothèque doit retrouver à la fin d'une cérémonie (défi, rp.id,
 // vérification exigée, passkeys permises, algorithmes, extensions demandées). Jamais écrit.
@@ -143,8 +119,7 @@ func (u utilisateur) WebAuthnName() string                       { return "" }
 func (u utilisateur) WebAuthnDisplayName() string                { return "" }
 func (u utilisateur) WebAuthnCredentials() []webauthn.Credential { return u.pk }
 
-// credentialDe : la passkey stockée telle que la bibliothèque la lit (compteur à 0 : ni lu ni
-// gardé ; attestation « none »).
+// credentialDe : la passkey stockée telle que la bibliothèque la lit (attestation « none »).
 func credentialDe(p Passkey) webauthn.Credential {
 	return webauthn.Credential{ID: p.CredID, PublicKey: p.ClePub, AttestationType: "none", AttestationFormat: "none",
 		Flags:         webauthn.CredentialFlags{UserPresent: true, UserVerified: true, BackupEligible: p.BE},

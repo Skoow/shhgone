@@ -207,7 +207,7 @@ func (s *Service) Bannir(h [16]byte, motif uint8) (Ban, error) {
 			return err
 		}
 		var err error
-		if fermees, err = fermerSessionsTx(tx, h, nil); err != nil {
+		if fermees, err = fermerSessionsTx(tx, h); err != nil {
 			return err
 		}
 		note, err = s.effacerTx(tx, h)

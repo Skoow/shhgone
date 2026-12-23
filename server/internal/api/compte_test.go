@@ -465,7 +465,7 @@ func TestEtatExportSuppressionHTTP(t *testing.T) {
 	w = e.do(req{method: "GET", path: "/api/account/export", hdr: S})
 	expect(t, w, 200, "")
 	x := jsonOf(t, w)
-	if cles(x) != "appareils,cree_le,passkeys,salons_actifs,sessions,vu_mois" ||
+	if cles(x) != "appareils,cree_le,demande,pass,passkeys,pause_appareil,pseudo_changes,salons_actifs,sessions,vu_mois" ||
 		!strings.Contains(w.Body.String(), `"refuse":false,"cle_pub":"`) ||
 		strings.Contains(w.Body.String(), "lea") || !strings.Contains(w.Body.String(), `"par_recup":false`) ||
 		!strings.Contains(w.Body.String(), `"be":true,"prf":true,"cle_pub":"`) {

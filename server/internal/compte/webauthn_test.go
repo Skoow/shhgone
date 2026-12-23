@@ -381,13 +381,13 @@ func challengeDe(opts []byte) string {
 }
 
 // TestRPIDProduction : SHH_ORIGIN=https://shhgone.com → rp.id shhgone.com ; http refusé hors de
-// localhost ; adresse IP refusée ; origines d'apps Android exactes seulement.
+// localhost ; adresse IP refusée ; origines d'apps Android transmises (leur forme : config).
 func TestRPIDProduction(t *testing.T) {
 	c, err := NouvellesCeremonies("https://shhgone.com", nil)
-	if err != nil || c.RPID() != "shhgone.com" {
+	if err != nil || c.w.Config.RPID != "shhgone.com" {
 		t.Fatal(c, err)
 	}
-	if c, err := NouvellesCeremonies("http://localhost:8080", nil); err != nil || c.RPID() != "localhost" {
+	if c, err := NouvellesCeremonies("http://localhost:8080", nil); err != nil || c.w.Config.RPID != "localhost" {
 		t.Fatal(err)
 	}
 	for _, o := range []string{"http://shhgone.com", "http://127.0.0.1:8080", "https://127.0.0.1", "https://[::1]:443",
@@ -400,12 +400,6 @@ func TestRPIDProduction(t *testing.T) {
 	bon := "android:apk-key-hash:" + b64.EncodeToString(bytes.Repeat([]byte{7}, 32))
 	if c, err := NouvellesCeremonies("https://shhgone.com", []string{bon}); err != nil || len(c.w.Config.RPOpaqueOrigins) != 1 {
 		t.Fatal(err)
-	}
-	for _, o := range []string{"android:apk-key-hash:", bon + "A", bon[:len(bon)-1], "ios:bundle-id:com.shhgone", "https://app.shhgone.com",
-		"android:apk-key-hash:" + strings.Repeat("=", 43)} {
-		if _, err := NouvellesCeremonies("https://shhgone.com", []string{o}); err == nil {
-			t.Errorf("origine d'app %q acceptée", o)
-		}
 	}
 }
 

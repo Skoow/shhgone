@@ -225,8 +225,8 @@ func opts(alg int) crypto.SignerOpts {
 	return crypto.SHA256
 }
 
-// Obtenir : navigator.credentials.get(options) avec la passkey p (nil : la première permise par
-// allowCredentials, ou la dernière créée pour ce rp.id) ; rend AuthenticationResponseJSON.
+// Obtenir : navigator.credentials.get(options) avec la passkey p (nil : la plus récente permise par
+// allowCredentials, ou créée pour ce rp.id) ; rend AuthenticationResponseJSON.
 func (a *Authentificateur) Obtenir(optionsJSON []byte, origin string, p *Passkey) ([]byte, error) {
 	var o requestOptions
 	if err := json.Unmarshal(optionsJSON, &o); err != nil {

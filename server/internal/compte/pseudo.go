@@ -11,9 +11,8 @@ import (
 	"unicode/utf8"
 )
 
-// PseudoCanonMax : longueur au plus de p_canon, en octets. Un p_canon valide peut atteindre
-// 336 octets (24 graphèmes de plusieurs points de code) ; 96 aurait refusé des pseudos
-// valides. 512 laisse de la marge et borne le calcul.
+// PseudoCanonMax : longueur au plus de p_canon, en octets. Un p_canon valide en a
+// 48 au plus (24 caractères, D42-47) ; 512 borne seulement le calcul.
 const PseudoCanonMax = 512
 
 var (

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,13 +61,18 @@ func TestExport(t *testing.T) {
 	h, j, _ := b.inscrire(t, "lea")
 	b.db.Exec(`UPDATE sessions SET persistante=1, etiquette=?`, bytes.Repeat([]byte{7}, 64))
 	b.connecterAncienne(h)
+	b.db.Exec(`UPDATE passkeys SET sign_count=7`)
+	b.db.Exec(`UPDATE comptes SET pseudo_jour=cree_jour, refus_fin=cree_jour+?`, 5*jourS)
+	b.db.Exec(`INSERT INTO comptes_pass(q, h) VALUES(?,?)`, bytes.Repeat([]byte{9}, 32), h[:])
 	x, err := b.s.Export(b.session(t, j))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if x.CreeLe != "2026-11-14" || x.VuMois != "2026-11" ||
 		len(x.Sessions) != 2 || x.Sessions[0].Ajoutee != "2026-11" || len(x.Passkeys) != 1 ||
-		x.Passkeys[0].Ajoutee != "2026-11" || !x.Passkeys[0].BE || !x.Passkeys[0].PRF {
+		x.Passkeys[0].Ajoutee != "2026-11" || !x.Passkeys[0].BE || !x.Passkeys[0].PRF ||
+		x.Passkeys[0].Compteur != 7 || x.Sessions[0].Passkey == x.Sessions[1].Passkey || x.Pass != 1 ||
+		!slices.Equal(x.PseudoChanges, []string{"2026-11-14"}) || x.PauseAppareil != "2026-11-19" {
 		t.Fatalf("%+v", x)
 	}
 	var pub, env, vr, envr, cred, pe, bp, bv []byte

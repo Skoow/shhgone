@@ -31,7 +31,7 @@ type Service struct {
 	lim  *limits.Limiter
 	now  func() time.Time
 	max  int
-	// jour : comptes créés au plus par jour UTC, pour tout le serveur (SHH_COMPTES_JOUR,
+	// jour : comptes créés au plus par jour de Paris, pour tout le serveur (SHH_COMPTES_JOUR,
 	// conception §7.2 : coupe-circuit) ; creesJour et jourCrees sous mu.
 	jour                 int
 	creesJour, jourCrees int64
@@ -205,7 +205,7 @@ func (o *octets16) Scan(v any) error {
 // Passkey : ce que le serveur garde d'une passkey (conception §6.3) : identifiant, clé publique
 // COSE, algorithme, BE, libellé chiffré (64 octets ou nil). Env : première enveloppe PRF donnée
 // à la création (60 octets ou nil), rangée dans enveloppes. Jamais d'AAGUID, de transports,
-// d'attestation, de compteur ni de BS.
+// d'attestation ni de BS.
 type Passkey struct {
 	CredID    []byte
 	ClePub    []byte
@@ -428,13 +428,13 @@ func (s *Service) pseudoLibre(pCanon, exact []byte) (bool, error) {
 	return err == nil && !pris && pe != [32]byte{}, err
 }
 
-// PseudoVerifierEtape : pseudo/verifier pendant une inscription (étape vivante), 30 par heure
+// PseudoVerifierEtape : pseudo/verifier pendant une inscription (étape vivante), 300 par heure
 // et par étape (§21.5). Libre : le pseudo est réservé à cette étape jusqu'à son échéance
 // (conception du compte par passkey §6.4 : évite une passkey créée pour un pseudo pris
 // entre-temps) ; réservé par une autre inscription vivante : pris (même réponse).
 //
-// Aussi plafonné par connexion et par /48 (30 et 90 par heure, conception du compte §7.2,
-// mêmes compteurs que l'invité d'un salon) : sans cela, chaque nouvelle étape donnait 30
+// Aussi plafonné par connexion et par /48 (300 et 1 000 par heure, conception du compte §7.2,
+// mêmes compteurs que l'invité d'un salon) : sans cela, chaque nouvelle étape donnait 300
 // vérifications de plus et un /48 qui fait tourner ses /64 pouvait dresser la liste des pseudos
 // pris (audit du 5 décembre).
 func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exact []byte) (bool, error) {
@@ -477,7 +477,7 @@ func (s *Service) PseudoVerifierEtape(ip netip.Addr, jeton [32]byte, pCanon, exa
 	return true, nil
 }
 
-// PseudoVerifier : pseudo/verifier avec une session, 30 par heure et par compte. Le pseudo du
+// PseudoVerifier : pseudo/verifier avec une session, 300 par heure et par compte. Le pseudo du
 // compte lui-même n'est pas « libre ».
 func (s *Service) PseudoVerifier(c Courante, pCanon, exact []byte) (bool, error) {
 	if !CanonCorrespond(pCanon, exact) {
@@ -530,8 +530,8 @@ func pseudoAttente(now time.Time, jours [PseudoChangementsAn]int64) time.Duratio
 func unAnApres(jour int64) time.Time { return time.Unix(jour, 0).UTC().AddDate(1, 0, 0) }
 
 // ChangerPseudo : pendant les corrections libres (PseudoLibreJours), autant de changements que
-// voulu, sans compter ; ensuite PseudoChangementsAn sur 12 mois glissants ; l'ancien pseudo est
-// libéré aussitôt (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris
+// voulu, sans compter ; ensuite PseudoChangementsAn sur 12 mois glissants ; l'ancien pseudo reste
+// pris pour les autres pendant PseudoGardeJours (§21.5). Pris, réservé ou interdit, ou pseudo exact d'un banni : ErrPseudoPris
 // (le nouveau doit toujours être libre). Le même pseudo canonique que le sien : seul le pseudo
 // exact gardé change (casse, séparateurs), sans compter comme un changement, sauf s'il est celui
 // d'un banni.
@@ -607,9 +607,8 @@ func pseudoChangeTx(tx *sql.Tx, h [16]byte, q string, args ...any) error {
 	return err
 }
 
-// fermerSessionsTx : ferme les sessions du compte h, sauf celle de t_v « sauf » (nil : toutes) ;
-// rend leurs t_v (activité à oublier après la transaction).
-func fermerSessionsTx(tx *sql.Tx, h [16]byte, sauf *[32]byte) ([][32]byte, error) {
+// fermerSessionsTx : ferme les sessions du compte h ; rend leurs t_v (activité à oublier).
+func fermerSessionsTx(tx *sql.Tx, h [16]byte) ([][32]byte, error) {
 	rows, err := tx.Query(`SELECT t_v FROM sessions WHERE h=?`, h[:])
 	if err != nil {
 		return nil, err
@@ -621,20 +620,14 @@ func fermerSessionsTx(tx *sql.Tx, h [16]byte, sauf *[32]byte) ([][32]byte, error
 			rows.Close()
 			return nil, errors.Join(err, errors.New("compte : t_v"))
 		}
-		if sauf == nil || [32]byte(tv) != *sauf {
-			tvs = append(tvs, [32]byte(tv))
-		}
+		tvs = append(tvs, [32]byte(tv))
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for _, tv := range tvs {
-		if _, err := tx.Exec(`DELETE FROM sessions WHERE t_v=?`, tv[:]); err != nil {
-			return nil, err
-		}
-	}
-	return tvs, nil
+	_, err = tx.Exec(`DELETE FROM sessions WHERE h=?`, h[:])
+	return tvs, err
 }
 
 // vider : WAL replié et ramené à zéro après un effacement (§8.2 : WAL vidé après chaque

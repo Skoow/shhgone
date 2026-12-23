@@ -655,7 +655,8 @@ func (a compteAPI) etat(w http.ResponseWriter, r *http.Request) {
 // export : GET export (§12.4 ; conception du compte par passkey §3.6) : données du serveur :
 // dates, appareils (au mois, « Rester connecté », ouverts par la clé de récupération), passkeys
 // (mois, liée ou synchronisable, avec ou sans enveloppe PRF, clé publique COSE en base64url pour
-// la portabilité), salons. Ni empreinte, ni enveloppe, ni coffre.
+// la portabilité, compteur), jours des changements de pseudo, salons, nombre de pass, demande d'un
+// nouvel appareil et pause après un refus. Ni empreinte, ni enveloppe, ni coffre.
 func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 	c, err := a.session(r)
 	if err != nil {
@@ -671,20 +672,22 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		Ajoutee     string `json:"ajoutee"`
 		Persistante bool   `json:"persistante"`
 		ParRecup    bool   `json:"par_recup"`
+		Passkey     bool   `json:"passkey"`
 	}
 	type passkey struct {
-		Ajoutee string `json:"ajoutee"`
-		BE      bool   `json:"be"`
-		PRF     bool   `json:"prf"`
-		ClePub  string `json:"cle_pub"`
+		Ajoutee  string `json:"ajoutee"`
+		BE       bool   `json:"be"`
+		PRF      bool   `json:"prf"`
+		ClePub   string `json:"cle_pub"`
+		Compteur int64  `json:"compteur"`
 	}
 	ss := make([]appareil, 0, len(x.Sessions))
 	for _, v := range x.Sessions {
-		ss = append(ss, appareil{v.Ajoutee, v.Persistante, v.ParRecup})
+		ss = append(ss, appareil{v.Ajoutee, v.Persistante, v.ParRecup, v.Passkey})
 	}
 	ps := make([]passkey, 0, len(x.Passkeys))
 	for _, v := range x.Passkeys {
-		ps = append(ps, passkey{v.Ajoutee, v.BE, v.PRF, b64.EncodeToString(v.ClePub)})
+		ps = append(ps, passkey{v.Ajoutee, v.BE, v.PRF, b64.EncodeToString(v.ClePub), v.Compteur})
 	}
 	type connu struct {
 		Ajoute string `json:"ajoute"`
@@ -708,14 +711,18 @@ func (a compteAPI) export(w http.ResponseWriter, r *http.Request) {
 		an = &entree{a.Niveau, a.Pseudo, b64.EncodeToString(a.IK), b64.EncodeToString(a.Boite), a.KeyPackages, a.Demandes}
 	}
 	writeJSON(w, http.StatusOK, struct {
-		CreeLe       string     `json:"cree_le"`
-		VuMois       string     `json:"vu_mois"`
-		SalonsActifs int        `json:"salons_actifs"`
-		Sessions     []appareil `json:"sessions"`
-		Passkeys     []passkey  `json:"passkeys"`
-		Appareils    []connu    `json:"appareils"`
-		Annuaire     *entree    `json:"annuaire,omitempty"`
-	}{x.CreeLe, x.VuMois, x.SalonsActifs, ss, ps, as, an})
+		CreeLe        string       `json:"cree_le"`
+		VuMois        string       `json:"vu_mois"`
+		PseudoChanges []string     `json:"pseudo_changes"`
+		SalonsActifs  int          `json:"salons_actifs"`
+		Pass          int          `json:"pass"`
+		Sessions      []appareil   `json:"sessions"`
+		Passkeys      []passkey    `json:"passkeys"`
+		Appareils     []connu      `json:"appareils"`
+		Demande       *demandeJSON `json:"demande"`
+		PauseAppareil string       `json:"pause_appareil"`
+		Annuaire      *entree      `json:"annuaire,omitempty"`
+	}{x.CreeLe, x.VuMois, x.PseudoChanges, x.SalonsActifs, x.Pass, ss, ps, as, demandeDe(x.Demande), x.PauseAppareil, an})
 }
 
 // supprimer : {} → { salons_fermes } (session récente ; plus d'attente).

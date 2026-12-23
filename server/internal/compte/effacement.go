@@ -50,7 +50,7 @@ func (s *Service) Supprimer(c Courante) (int, error) {
 	var note bool
 	err := s.tx(func(tx *sql.Tx) error {
 		var err error
-		if fermees, err = fermerSessionsTx(tx, c.H, nil); err != nil {
+		if fermees, err = fermerSessionsTx(tx, c.H); err != nil {
 			return err
 		}
 		if err := libererPseudoTx(tx, s.now(), c.H); err != nil {

@@ -147,7 +147,7 @@ func TestPseudoInterdits(t *testing.T) {
 		"staff", "tearn", "root", "fondateur", "offlclal", "noreply", "postrnaster", "abuse", "securlty",
 		"pollce", "gendarrnerle", "pharos", "gouvfr", "gouv",
 		"shhgone", "leshhgoneofflclel", "shhdropsupport",
-		"connard", "grosconnard", "salope", "enculé", "nlquetarnère", "fuck", "motherfucker", "bltchx",
+		"connard", "grosconnard", "salope", "encule", "nlquetarnere", "fuck", "motherfucker", "bltchx",
 		"nazl", "raplst", "pute", "kkk", "l488",
 		// COMPTE-11 (6 décembre) : rôles au début ou à la fin.
 		"adrnlnl", "theadrnln", "supportteam", "support1", "rnoderateur2", "offlclelshh", "lesupport",

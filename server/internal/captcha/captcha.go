@@ -4,11 +4,11 @@
 // docs/conception/revues/2026-12-14-revue-altcha-v2.md) : défi = hex(SHA-256(sel ‖ décimal(nombre))),
 // signature = hex(HMAC-SHA-256(clé, défi)), avec crypto/sha256 et crypto/hmac. Le sel a un format fixe :
 //
-//	<24 hex aléatoires>.<16 hex liés à la connexion>.<niveau 0–6>?expires=<10 chiffres>
+//	<24 hex aléatoires>.<16 hex liés à la connexion>.<niveau 0–3>?expires=<10 chiffres>
 //
 // Le format fixe empêche de déplacer des chiffres entre le nombre et le sel (la chaîne
 // hachée étant la même). Le niveau est la difficulté au moment de l'émission : un défi
-// dont le niveau est inférieur au niveau actuel de la connexion est refusé, pour que la
+// dont le niveau est inférieur de plus d'un cran au niveau actuel de la connexion est refusé, pour que la
 // difficulté ne puisse pas être contournée en stockant des défis faciles à l'avance.
 // Tout est en mémoire ; rien n'est lié à une adresse IP en clair. La clé de liaison est tirée
 // au hasard et remplacée à minuit UTC, comme les clés du limiteur ; celle de la veille sert

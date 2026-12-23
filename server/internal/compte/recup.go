@@ -28,7 +28,7 @@ type Ouverture struct {
 	GenPrive   uint64
 }
 
-// Recup : POST recup (10 essais par heure par connexion, 30 par /48, justes ou faux). Clé
+// Recup : POST recup (10 essais par heure par connexion, 100 par /48, justes ou faux). Clé
 // inconnue : ErrIdentifiants (même erreur qu'une passkey refusée). Juste : nouvelle session
 // récente, marquée « ouverte par la clé de récupération » ; un compte banni a été effacé
 // (D42-60) : sa clé est inconnue.

@@ -88,7 +88,7 @@ type Config struct {
 	// ComptesMax (SHH_COMPTES_MAX, 1 à 1 000 000, défaut 10 000) : comptes au plus.
 	ComptesMax int
 	// ComptesJour (SHH_COMPTES_JOUR, 1 à 100 000, défaut 500) : comptes créés au plus par jour
-	// UTC pour tout le serveur (coupe-circuit, conception du compte par passkey §7.2).
+	// de Paris pour tout le serveur (coupe-circuit, conception du compte par passkey §7.2).
 	ComptesJour int
 	// WebAuthnOriginesApps (SHH_WEBAUTHN_ORIGINES_APPS, vide par défaut) : origines des apps
 	// Android acceptées par les cérémonies WebAuthn, séparées par des virgules, chacune

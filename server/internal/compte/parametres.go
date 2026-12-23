@@ -153,14 +153,17 @@ type SessionExport struct {
 	Ajoutee     string
 	Persistante bool
 	ParRecup    bool
+	Passkey     bool
 }
 
 // PasskeyExport : une passkey dans l'export (conception §3.6) : mois d'ajout, liée ou
-// synchronisable, avec ou sans enveloppe PRF, clé publique COSE (portabilité).
+// synchronisable, avec ou sans enveloppe PRF, clé publique COSE (portabilité), dernier compteur de
+// signatures.
 type PasskeyExport struct {
-	Ajoutee string
-	BE, PRF bool
-	ClePub  []byte
+	Ajoutee  string
+	BE, PRF  bool
+	ClePub   []byte
+	Compteur int64
 }
 
 // AppareilExport : un appareil connu ou refusé (D42-119) : mois d'ajout, clé publique.
@@ -171,16 +174,20 @@ type AppareilExport struct {
 }
 
 // Export : données du serveur sur ce compte (§12.4) : jours, mois, appareils, passkeys, salons,
-// entrée de l'annuaire.
+// pass rattachés (leur nombre), entrée de l'annuaire.
 // Aucune empreinte, enveloppe ni coffre : l'appareil y ajoute ce qu'il a
 // déchiffré (profil, listes).
 type Export struct {
 	// Plus d'« ancienneté depuis » (retirée le 6 décembre, campagne d'essais, ADMIN-3).
 	CreeLe, VuMois string
+	PseudoChanges  []string // jours des 3 derniers changements comptés, le plus récent d'abord
 	SalonsActifs   int
+	Pass           int
 	Sessions       []SessionExport
 	Passkeys       []PasskeyExport
 	Appareils      []AppareilExport
+	Demande        *DemandeVue     // nouvel appareil en attente, nil : aucune
+	PauseAppareil  string          // aucune demande avant ce jour, après un refus ; vide : aucune
 	Annuaire       *AnnuaireExport // nil : aucune entrée
 }
 
@@ -210,12 +217,28 @@ func (s *Service) Export(c Courante) (Export, error) {
 		return Export{}, err
 	}
 	x := Export{CreeLe: et.CreeLe, VuMois: time.Unix(l.vuMois, 0).UTC().Format("2006-01"),
-		SalonsActifs: et.SalonsActifs, Sessions: []SessionExport{}, Passkeys: []PasskeyExport{}, Appareils: []AppareilExport{}}
+		PseudoChanges: []string{}, SalonsActifs: et.SalonsActifs, Sessions: []SessionExport{}, Passkeys: []PasskeyExport{},
+		Appareils: []AppareilExport{}, Demande: et.Demande}
+	var jours [PseudoChangementsAn]int64
+	var pause int64
+	if err := s.db.QueryRow(`SELECT pseudo_jour, pseudo_jour2, pseudo_jour3, refus_fin,
+		(SELECT count(*) FROM comptes_pass p WHERE p.h = comptes.h) FROM comptes WHERE h=?`, c.H[:]).
+		Scan(&jours[0], &jours[1], &jours[2], &pause, &x.Pass); err != nil {
+		return Export{}, err
+	}
+	for _, j := range jours {
+		if j != 0 {
+			x.PseudoChanges = append(x.PseudoChanges, dateJour(j))
+		}
+	}
+	if s.now().Unix() < pause {
+		x.PauseAppareil = dateJour(pause)
+	}
 	for _, v := range vs {
-		x.Sessions = append(x.Sessions, SessionExport{v.Ajoutee, v.Persistante, v.ParRecup})
+		x.Sessions = append(x.Sessions, SessionExport{v.Ajoutee, v.Persistante, v.ParRecup, v.Passkey})
 	}
 	rows, err := s.db.Query(`SELECT ajoutee_mois, be, EXISTS (SELECT 1 FROM enveloppes e WHERE e.cred_id = passkeys.cred_id),
-		cle_pub FROM passkeys WHERE h=? ORDER BY ajoutee_mois, cred_id`, c.H[:])
+		cle_pub, sign_count FROM passkeys WHERE h=? ORDER BY ajoutee_mois, cred_id`, c.H[:])
 	if err != nil {
 		return Export{}, err
 	}
@@ -223,7 +246,7 @@ func (s *Service) Export(c Courante) (Export, error) {
 	for rows.Next() {
 		var p PasskeyExport
 		var m int64
-		if err := rows.Scan(&m, &p.BE, &p.PRF, &p.ClePub); err != nil {
+		if err := rows.Scan(&m, &p.BE, &p.PRF, &p.ClePub, &p.Compteur); err != nil {
 			return Export{}, err
 		}
 		p.Ajoutee = time.Unix(m, 0).UTC().Format("2006-01")

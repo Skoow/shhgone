@@ -28,8 +28,8 @@ import (
 // mot de passe, aucun TOTP, aucun séquestre.
 // passkeys : cred_id (1 à 1 023) ; h ; clé publique COSE (≤ 1 024) ; algorithme (−7, −8,
 // −257) ; be (passkey synchronisable) ; etiquette (libellé chiffré par l'appareil, 64, ou
-// rien) ; mois d'ajout. Jamais d'AAGUID, de transports, d'attestation, de compteur, de BS ni de
-// date d'usage.
+// rien) ; mois d'ajout. sign_count : dernier compteur de signatures. Jamais d'AAGUID, de transports,
+// d'attestation, de BS ni de date d'usage.
 // enveloppes : K_compte enveloppée par une sortie PRF de la passkey cred_id (60), au plus 4 par
 // passkey (n de 0 à 3) : une même passkey peut rendre des sorties différentes selon le chemin
 // (local, QR) ou la version (iCloud, 1Password) ; chaque sortie observée a son enveloppe

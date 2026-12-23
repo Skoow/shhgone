@@ -2,13 +2,11 @@ package compte
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"errors"
-	"slices"
 	"sync"
 	"time"
 )
@@ -34,15 +32,12 @@ const (
 	dureeGeste     = 2 * time.Minute
 	joursSansUsage = 30
 	joursPlafond   = 90
-	// Un seul appareil par compte (décision du propriétaire du 13 décembre) : une nouvelle
-	// session ferme la précédente.
-	sessionsMax = 1
 )
 
 // activite : dernier usage et fin de la « session récente », en mémoire ; cred : la passkey qui
 // a signé la dernière assertion de cette session (inscription, connexion, reauth), seule à qui
-// une enveloppe PRF peut être ajoutée (passkeys/enveloppe) ; nil : session ouverte par la clé de
-// récupération, ou perdue au redémarrage (reauth la rétablit) ; geste : fin de validité du
+// une enveloppe PRF peut être ajoutée (passkeys/envelope) ; nil : session ouverte par la clé de
+// récupération, ou lien à relire en base (sessions.cred) ; geste : fin de validité du
 // dernier geste de passkey (reauth), consommé par l'accord d'un nouvel appareil.
 type activite struct {
 	vu, recente, geste time.Time
@@ -61,6 +56,12 @@ type activites struct {
 // lire : activité de tv (absente : aucun usage depuis le démarrage) ; balayage au plus une
 // fois par minute des entrées qui ne servent plus (inactives depuis 2 h, plus récentes).
 func (a *activites) lire(tv [32]byte, now time.Time) activite {
+	return a.modifier(tv, now, nil)
+}
+
+// modifier : f appliquée à l'activité de tv sous le verrou, puis gardée (nil : lecture seule) ;
+// rend l'activité.
+func (a *activites) modifier(tv [32]byte, now time.Time, f func(*activite)) activite {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if now.Sub(a.balaye) >= time.Minute {
@@ -71,20 +72,19 @@ func (a *activites) lire(tv [32]byte, now time.Time) activite {
 			}
 		}
 	}
-	if v, ok := a.m[tv]; ok {
-		return v
+	v, ok := a.m[tv]
+	if !ok {
+		v.vu = a.debut
 	}
-	return activite{vu: a.debut}
+	if f != nil {
+		f(&v)
+		a.m[tv] = v
+	}
+	return v
 }
 
-func (a *activites) ecrire(tv [32]byte, v activite) {
-	a.mu.Lock()
-	a.m[tv] = v
-	a.mu.Unlock()
-}
-
-// credDe : passkey qui a ouvert la session tv, si on le sait encore (lien en mémoire seulement :
-// perdu au redémarrage et pour une session inactive depuis 2 h, balayage) ; nil sinon.
+// credDe : passkey liée à la session tv en mémoire ; nil après un redémarrage ou un balayage
+// (sessions.cred la garde en base).
 func (a *activites) credDe(tv [32]byte) []byte {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -114,6 +114,7 @@ type SessionVue struct {
 	Courante    bool
 	Persistante bool
 	ParRecup    bool // ouverte par la clé de récupération
+	Passkey     bool // liée à une passkey (sessions.cred)
 }
 
 func plafond(creeMois int64) int64 { return creeMois + joursPlafond*jourS }
@@ -126,12 +127,15 @@ func echeance(persistante bool, creeMois int64, now time.Time) int64 {
 }
 
 // creerSessionTx : nouvelle session de h (récente) ; les précédentes sont fermées (un seul
-// appareil par compte, 13 décembre).
+// appareil par compte, décision du propriétaire du 13 décembre).
 // parRecup : session ouverte par la clé de récupération (montrée aux autres appareils).
 func (s *Service) creerSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, parRecup bool, now time.Time) ([32]byte, error) {
-	var jeton [32]byte
-	if err := s.fermerPlusAnciennesTx(tx, h, now); err != nil {
-		return jeton, err
+	fermees, err := fermerSessionsTx(tx, h)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	for _, tv := range fermees {
+		s.act.oublier(tv)
 	}
 	return s.insererSessionTx(tx, h, o, parRecup, now)
 }
@@ -154,51 +158,8 @@ func (s *Service) insererSessionTx(tx *sql.Tx, h [16]byte, o OptionsSession, par
 		boolInt(o.Persistante), boolInt(parRecup)); err != nil {
 		return jeton, err
 	}
-	s.act.ecrire(tv, activite{vu: now, recente: now.Add(dureeRecente)})
+	s.act.modifier(tv, now, func(a *activite) { a.vu, a.recente = now, now.Add(dureeRecente) })
 	return jeton, nil
-}
-
-// fermerPlusAnciennesTx : avant d'en ouvrir une, garde sessionsMax-1 sessions au plus (aucune
-// depuis le 13 décembre) : ferme les plus anciennes (mois d'ajout, puis dernier usage connu en mémoire : la base n'a pas d'heure).
-func (s *Service) fermerPlusAnciennesTx(tx *sql.Tx, h [16]byte, now time.Time) error {
-	rows, err := tx.Query(`SELECT t_v, cree_mois FROM sessions WHERE h=?`, h[:])
-	if err != nil {
-		return err
-	}
-	type ligne struct {
-		tv   [32]byte
-		mois int64
-		vu   time.Time
-	}
-	var ls []ligne
-	for rows.Next() {
-		var l ligne
-		var tv []byte
-		if err := rows.Scan(&tv, &l.mois); err != nil || len(tv) != 32 {
-			rows.Close()
-			return errors.Join(err, errors.New("compte : t_v"))
-		}
-		l.tv = [32]byte(tv)
-		l.vu = s.act.lire(l.tv, now).vu
-		ls = append(ls, l)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil || len(ls) < sessionsMax {
-		return err
-	}
-	slices.SortFunc(ls, func(a, b ligne) int {
-		if c := cmp.Compare(a.mois, b.mois); c != 0 {
-			return c
-		}
-		return a.vu.Compare(b.vu)
-	})
-	for _, l := range ls[:len(ls)-(sessionsMax-1)] {
-		if _, err := tx.Exec(`DELETE FROM sessions WHERE t_v=?`, l.tv[:]); err != nil {
-			return err
-		}
-		s.act.oublier(l.tv)
-	}
-	return nil
 }
 
 // Session : la session du jeton, ou ErrSession (inconnue, échue : la ligne est alors effacée).
@@ -227,8 +188,7 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 		}
 		return Courante{}, ErrSession
 	}
-	a.vu = now
-	s.act.ecrire(tv, a)
+	a = s.act.modifier(tv, now, func(a *activite) { a.vu = now })
 	if n := echeance(true, creeMois, now); pers == 1 && n > expire {
 		if _, err := s.db.Exec(`UPDATE sessions SET expire_jour=? WHERE t_v=?`, n, tv[:]); err != nil {
 			return Courante{}, err
@@ -247,21 +207,21 @@ func (s *Service) Session(jeton [32]byte) (Courante, error) {
 // (non nil) : la passkey qui vient de signer lui est liée.
 func (s *Service) rendreRecente(c Courante, cred []byte) {
 	now := s.now()
-	a := s.act.lire(c.tv, now)
-	a.recente, a.geste = now.Add(dureeRecente), now.Add(dureeGeste)
+	s.act.modifier(c.tv, now, func(a *activite) {
+		a.recente, a.geste = now.Add(dureeRecente), now.Add(dureeGeste)
+		if cred != nil {
+			a.cred = bytes.Clone(cred)
+		}
+	})
 	if cred != nil {
-		a.cred = bytes.Clone(cred)
 		s.garderCred(c.tv, cred)
 	}
-	s.act.ecrire(c.tv, a)
 }
 
 // oublierGeste : le geste de passkey a servi (accord d'un nouvel appareil) ; un autre accord en
 // demande un nouveau.
 func (s *Service) oublierGeste(c Courante) {
-	a := s.act.lire(c.tv, s.now())
-	a.geste = time.Time{}
-	s.act.ecrire(c.tv, a)
+	s.act.modifier(c.tv, s.now(), func(a *activite) { a.geste = time.Time{} })
 }
 
 // garderCred : passkey liée à la session, écrite aussi en base (sessions.cred) : le lien survit
@@ -279,10 +239,7 @@ func (s *Service) lierPasskey(tok [32]byte, cred []byte) {
 }
 
 func (s *Service) lierPasskeyMemoire(tok [32]byte, cred []byte) {
-	tv := sha256.Sum256(tok[:])
-	a := s.act.lire(tv, s.now())
-	a.cred = bytes.Clone(cred)
-	s.act.ecrire(tv, a)
+	s.act.modifier(sha256.Sum256(tok[:]), s.now(), func(a *activite) { a.cred = bytes.Clone(cred) })
 }
 
 // credDe : la passkey liée à la session c (nil : aucune).
@@ -306,7 +263,7 @@ func (s *Service) Deconnexion(c Courante) error {
 
 // Sessions : la liste des appareils du compte (§8.5).
 func (s *Service) Sessions(c Courante) ([]SessionVue, error) {
-	rows, err := s.db.Query(`SELECT sid, cree_mois, etiquette, persistante, par_recup, t_v FROM sessions WHERE h=?
+	rows, err := s.db.Query(`SELECT sid, cree_mois, etiquette, persistante, par_recup, cred IS NOT NULL, t_v FROM sessions WHERE h=?
 		ORDER BY cree_mois, sid`, c.H[:])
 	if err != nil {
 		return nil, err
@@ -318,7 +275,7 @@ func (s *Service) Sessions(c Courante) ([]SessionVue, error) {
 		var m int64
 		var pers, recup int
 		var tv []byte
-		if err := rows.Scan((*octets16)(&v.Sid), &m, &v.Etiquette, &pers, &recup, &tv); err != nil {
+		if err := rows.Scan((*octets16)(&v.Sid), &m, &v.Etiquette, &pers, &recup, &v.Passkey, &tv); err != nil {
 			return nil, err
 		}
 		v.Ajoutee = time.Unix(m, 0).UTC().Format("2006-01")

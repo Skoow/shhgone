@@ -6,7 +6,7 @@ import (
 	"errors"
 )
 
-// Coffres (conception §21.2.2, §21.6.2) : « SHH-PROF1 » (profil, séquestré) et « SHH-ACCT1 »
+// Coffres (conception §21.2.2, §21.6.2) : « SHH-PROF1 » (profil) et « SHH-ACCT1 »
 // (privé, chiffré par K_compte seulement) ; chacun = en-tête (9) ‖ gen (8, gros-boutiste) ‖
 // nonce (12) ‖ chiffré du clair bourré au palier (4, 16, 64 ou 256 Kio) ‖ étiquette (16). Le
 // serveur n'ouvre jamais un coffre : il vérifie la forme, le palier et que gen vaut if_gen + 1
