@@ -24,10 +24,12 @@ test.describe("fr-FR", () => {
   test("envoi puis ouverture par l'interface : aucune donnée claire, aucun nom, ni mot de passe ni K_lien côté serveur", async ({ page, shh }) => {
     test.setTimeout(120_000);
     const sent: { label: string; data: Buffer }[] = [];
+    const texte = (h: Record<string, string>) => Object.entries(h).map(([k, v]) => `${k}: ${v}`).join("\n");
+    /** Captures en cours : attendues avant la fouille. */
+    const captures: Promise<unknown>[] = [];
     page.on("request", (r) => {
-      const head = Object.entries(r.headers())
-        .map(([k, v]) => `${k}: ${v}`)
-        .join("\n");
+      const head = texte(r.headers()); // complété par allHeaders() plus bas
+      captures.push(r.allHeaders().then((h) => sent.push({ label: `en-têtes ${new URL(r.url()).pathname}`, data: Buffer.from(texte(h)) }), () => undefined));
       sent.push({ label: `${r.method()} ${new URL(r.url()).pathname}`, data: Buffer.concat([Buffer.from(r.url() + "\n" + head + "\n"), r.postDataBuffer() ?? Buffer.alloc(0)]) });
     });
     // Lien de gestion : plus affiché sur « Lien prêt » (D42-30) ; S_gestion relu dans l'en-tête complet de la création.
@@ -38,9 +40,15 @@ test.describe("fr-FR", () => {
     // Corps des PUT (Blob depuis A1) : relus dans la page, mêmes octets (send-helpers.ts).
     const putBodies = await capturePutBodies(page);
     const answers: { label: string; data: Buffer }[] = [];
-    page.on("response", async (r) => {
-      if (!new URL(r.url()).pathname.startsWith("/api/")) return;
-      answers.push({ label: `réponse ${new URL(r.url()).pathname}`, data: await r.body().catch(() => Buffer.alloc(0)) });
+    page.on("response", (r) => {
+      const { pathname } = new URL(r.url());
+      if (!pathname.startsWith("/api/")) return;
+      captures.push(
+        Promise.all([r.allHeaders(), r.body()]).then(
+          ([h, b]) => answers.push({ label: `réponse ${pathname}`, data: Buffer.concat([Buffer.from(texte(h) + "\n"), b]) }),
+          () => undefined, // réponse coupée par un changement de page
+        ),
+      );
     });
 
     await page.goto(shh.origin + "/send");
@@ -116,6 +124,10 @@ test.describe("fr-FR", () => {
     await expect.poll(() => putBodies.length).toBe(puts.length);
     for (const b of putBodies) sent.push({ label: `PUT (corps) ${new URL(b.url, shh.origin).pathname}`, data: b.body });
     expect(putBodies.reduce((n, b) => n + b.body.length, 0)).toBeGreaterThan(CONTENT.length);
+    await Promise.all(captures);
+    // Témoins : la preuve anti-robot reçue et les segments téléchargés ont été lus en entier.
+    expect(answers.some((a) => a.label === "réponse /api/captcha" && a.data.includes("challenge"))).toBe(true);
+    expect(answers.filter((a) => a.label.startsWith("réponse /api/shares/segments/")).reduce((n, a) => n + a.data.length, 0)).toBeGreaterThan(CONTENT.length);
     const hits: string[] = [];
     for (const s of [...sent, ...answers]) for (const l of findIn(s.data, needles)) hits.push(`${s.label} : ${l}`);
     for (const l of findIn(Buffer.concat([shh.server.stdout(), shh.server.stderr()]), needles)) hits.push(`journal : ${l}`);

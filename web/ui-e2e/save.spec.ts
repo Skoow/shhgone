@@ -67,6 +67,26 @@ test("sélecteur de fichier : nom nettoyé, octets identiques, progression tabul
   expect(await win(page, "__sha")).toBe(sha(BIG));
 });
 
+test("segment de données altéré pendant « Télécharger » : dit, et rien n'est enregistré", async ({ page, shh, browser }) => {
+  test.setTimeout(150_000);
+  const s = await freshPage(browser);
+  const sent = await sendShare(s.page, shh.origin + "/send", { files: [{ name: "rapport.bin", mimeType: "application/octet-stream", buffer: BIG }] });
+  await s.ctx.close();
+  await fakePicker(page);
+  await page.goto(sent.link);
+  await unlock(page, sent.password);
+  await page.route("**/api/shares/segments/1", async (r) => {
+    const res = await r.fetch();
+    const body = Buffer.from(await res.body());
+    body[body.length >> 1]! ^= 1;
+    await r.fulfill({ response: res, body });
+  });
+  await page.getByRole("button", { name: "Télécharger rapport.bin" }).click();
+  await expect(page.locator("li.row").getByText(/^Le contenu a été modifié en route/)).toBeVisible({ timeout: 30_000 });
+  expect(await win(page, "__closed")).toBeUndefined();
+  await expect(page.locator('li.row[data-state="done"]')).toHaveCount(0);
+});
+
 test("coupure du 2ᵉ segment au-delà des essais → partiel gardé, message ; Réessayer reprend et finit, octets identiques", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   const s = await freshPage(browser);

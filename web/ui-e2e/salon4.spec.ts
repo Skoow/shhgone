@@ -7,9 +7,9 @@
 // cadre des appels, ouverts à tous ; saisie collée en bas, clavier virtuel compris. Captures
 // test-results/captures/salon4-*.png (ou SALON4_CAPTURES). Chromium seulement (passkey).
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
@@ -27,7 +27,10 @@ writeFileSync(SECRET, randomBytes(24).toString("hex") + "\n");
 chmodSync(SECRET, 0o600);
 
 const test = base.extend<object, { site: string }>({
-  site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
+  site: [async ({}, use) => {
+    await use(await siteComptes());
+    rmSync(dirname(SECRET), { recursive: true, force: true });
+  }, { scope: "worker", timeout: 360_000 }],
   shhServer: async ({ site }, use) =>
     use({
       comptes: { cle: new Uint8Array(randomBytes(32)) },

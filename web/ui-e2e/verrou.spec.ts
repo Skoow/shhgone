@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { devices, type Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { creerSalonInvitez, inscrireVite, quitterCompteCree } from "./inscription-helpers";
+import { cleVirtuelle, creerSalonInvitez, inscrire, inscrireVite, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures/verrou/", import.meta.url));
 const test = base.extend<object, { site: string }>({
@@ -152,6 +152,31 @@ for (const a of APPAREILS) {
 
 test.describe("contournements fermés (relecture du 16 décembre)", () => {
   test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch: false });
+
+  test("« Immédiat » : verrouillé au moindre passage en arrière-plan ; passkey refusée, l'écran reste ; acceptée, il s'ouvre", async ({ page, shh }) => {
+    const passkey = await cleVirtuelle(page, false);
+    await inscrire(page, shh.origin);
+    await quitterCompteCree(page);
+    await aller(page, "/account");
+    await page.locator('[data-onglet="sec-passkeys"]').click();
+    const reglage = page.locator("[data-verrou-reglage]");
+    await reglage.locator("label").filter({ hasText: "Immédiat" }).click();
+    await expect(reglage.getByRole("radio", { name: "Immédiat" })).toBeChecked();
+    await cacher(page, true);
+    await cacher(page, false);
+    const ecran = page.locator("[data-verrou]");
+    await expect(ecran).toBeVisible();
+    const go = page.locator("button[data-verrou-go]");
+    await expect(go).toBeEnabled({ timeout: 30_000 });
+    await passkey.verifie(false);
+    await go.click();
+    await expect(ecran.locator("[data-verrou-erreur]")).toBeVisible({ timeout: 90_000 });
+    await expect(ecran).toBeVisible();
+    await passkey.verifie(true);
+    await expect(go).toBeEnabled({ timeout: 30_000 });
+    await go.click();
+    await expect(ecran).toHaveCount(0, { timeout: 30_000 });
+  });
 
   // I1 : sans service worker, une page ne se recharge pas hors ligne ; le cas réel est le compte
   // injoignable au rechargement (réseau coupé après le chargement de la page, serveur en panne) :

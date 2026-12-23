@@ -185,12 +185,10 @@ test("invité : Précédent quitte la page sans libérer la place ; ⋮ « Quitt
 
     // Retour par le lien et le mot de passe (même onglet), puis « Quitter le salon » : une confirmation.
     await b.goForward();
-    await expect(fil(b).or(champ(b, "Mot de passe de la discussion"))).toBeVisible({ timeout: 30_000 });
-    if (await champ(b, "Mot de passe de la discussion").isVisible()) {
-      await champ(b, "Mot de passe de la discussion").fill(mdp);
-      await bouton(b, "Continuer").click();
-      await expect(fil(b)).toBeVisible({ timeout: 30_000 });
-    }
+    await expect(champ(b, "Mot de passe de la discussion")).toBeVisible({ timeout: 30_000 });
+    await champ(b, "Mot de passe de la discussion").fill(mdp);
+    await bouton(b, "Continuer").click();
+    await expect(fil(b)).toBeVisible({ timeout: 30_000 });
     await (await menu(b)).getByRole("button", { name: "Quitter la discussion", exact: true }).click();
     await expect(question(b)).toContainText("Votre place sera libérée");
     await question(b).getByRole("button", { name: "Quitter", exact: true }).click();
