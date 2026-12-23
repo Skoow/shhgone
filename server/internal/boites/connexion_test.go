@@ -267,7 +267,7 @@ func TestAucunTrouNiDoublon(t *testing.T) {
 			}
 		}
 	}()
-	r, _ := c.recevoirTrames(t, id, 50*MaxDepot, true)
+	r, _ := c.recevoirTrames(t, id, 30*MaxDepot, true) // au moins ce qui était là ; le reste selon la course
 	wg.Wait()
 	r2, _ := c.recevoirTrames(t, id, 50*MaxDepot-len(r), false)
 	if r = append(r, r2...); !slices.Equal(r, suite(1, 50*MaxDepot)) {

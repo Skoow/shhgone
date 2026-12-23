@@ -844,7 +844,7 @@ func TestJamaisSauvegardee(t *testing.T) {
 	for _, m := range regexp.MustCompile(`(?m)^sauver (\S+)`).FindAllSubmatch(raw, -1) {
 		bases = append(bases, string(m[1]))
 	}
-	if !slices.Equal(bases, []string{"comptes", "paiements"}) || bytes.Contains(raw, []byte("messagerie")) {
+	if !slices.Equal(bases, []string{"comptes", "paiements"}) || regexp.MustCompile(`(?m)^[^#\n]*messagerie`).Match(raw) {
 		t.Fatal(bases)
 	}
 }

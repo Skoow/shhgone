@@ -203,14 +203,14 @@ describe("Salon, avec une session : l'écran de création", () => {
       await attendre();
       return document.querySelector("[role=alert], .banner, [data-kind=danger]")?.textContent ?? texte();
     };
-    // ROBUSTESSE-15 (6 décembre) : le chiffre et la box partagée sont dits, sans en faire une limite d'offre.
+    // ROBUSTESSE-15 (6 décembre) : la box partagée est dite, sans en faire une limite d'offre.
     // 7 décembre : plus de plafond de nouveaux salons par jour, seuls les salons ouverts à la fois (VivantsParBloc).
-    expect(await essai()).toContain("Trop de discussions ouvertes en même temps depuis ce réseau (5\u202fau plus\u202f; les appareils d'une même box ou d'un même réseau comptent ensemble). Une place se libère dès qu'une de ces discussions se termine. Réessayez dans 5\u202fh");
+    expect(await essai()).toContain("Trop de discussions ouvertes en même temps depuis ce réseau (les appareils d'une même box ou d'un même réseau comptent ensemble). Une place se libère dès qu'une de ces discussions se termine. Réessayez dans 5\u202fh");
     expect(texte()).not.toMatch(/aujourd'hui/u);
     expect(texte()).not.toMatch(/par jour|Plus ou Pro/u);
     demonter();
     setLang("en");
-    expect(await essai()).toContain("Too many chats open at the same time from this network (5\u00a0at most; devices on the same box or network count together). A place frees up as soon as one of these chats ends. Try again in 5");
+    expect(await essai()).toContain("Too many chats open at the same time from this network (devices on the same box or network count together). A place frees up as soon as one of these chats ends. Try again in 5");
     demonter();
     setLang("fr");
     S.creer.mockResolvedValue({ code: "limite" });

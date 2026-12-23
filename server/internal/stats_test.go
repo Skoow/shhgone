@@ -60,7 +60,6 @@ var allowedMaps = map[string]string{
 	"share/report.go:votes":             "§9.5 voix de signalement d'un partage (20 novembre)",
 	"share/report.go:qui":               "§9.5 D42-43 connexions pseudonymisées (HMAC du jour) qui ont déjà une voix, en mémoire seulement, oubliées avec le partage",
 	"share/service.go:up":               "§9.5 colonnes d'un partage vivant (échéance d'envoi, dernier segment), en mémoire (§36 S5, S12)",
-	"share/service.go:purge":            "§9.5 colonnes d'un partage vivant (purge d'un « draining »), en mémoire (§36 S12)",
 	"share/service.go:part":             "§9.5 colonnes d'un partage vivant (morceaux reçus d'un segment partagé, audit H-2), en mémoire",
 	"share/service.go:ids":              "verrou de finalisation (aucun compte : présence seulement, le temps d'un finalize)",
 	"share/service.go:sealing":          "verrou de finalisation : segments refusés (présence seulement, le temps d'un finalize, audit F6)",

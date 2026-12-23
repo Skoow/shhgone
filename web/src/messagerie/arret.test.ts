@@ -30,6 +30,7 @@ async function lies(srv: FauxServeur): Promise<{ a: Compte; b: Compte; ouverture
   await b.c.accepter(r!);
   await attendre(() => expect([...a.etat.conversations.values()].map((g) => [g.accepte, g.envois.length])).toEqual([[true, 0]]));
   await attendre(() => expect([...b.etat.conversations.values()].map((g) => g.envois.length)).toEqual([0]));
+  await attendre(() => expect(new Set([a, b].map((x) => [...x.etat.conversations.values()][0]!.curseur)).size).toBe(1)); // tout est lu des deux côtés
   let n = 0;
   const Ws = srv.boites.WebSocket;
   vi.stubGlobal(
