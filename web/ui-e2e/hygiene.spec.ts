@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { apiComptee, axe, capture, expect, test } from "./fixtures";
+import { REFUS_CSP, apiComptee, axe, capture, expect, test } from "./fixtures";
 import { freshPage, goSecurity, pwField, sendShare, unlock } from "./open-helpers";
 import { startPagesServer } from "./pages-server";
 
@@ -117,9 +117,11 @@ for (const [kind, start, frag] of [
   ["gestion", "/s", `#m${KEY}`],
 ] as const) {
   const share = kind.includes("partage");
-  test(`${start}${frag.slice(0, 2)}… (${kind}) : le # est retiré de l'adresse et de l'historique, jamais envoyé`, async ({ page, shh, browserName }) => {
+  test(`${start}${frag.slice(0, 2)}… (${kind}) : le # est retiré de l'adresse et de l'historique, jamais envoyé ni écrit dans la console`, async ({ page, shh, browserName }) => {
     const api = apiRequests(page);
     const all = allRequests(page);
+    const ecrit: string[] = [];
+    page.on("console", (m) => ecrit.push(m.text()));
     await page.goto(`${shh.origin}${start}${frag}`);
     // « /s » n'est plus montré une fois le lien lu : l'adresse est « / ».
     await expect.poll(() => page.url()).toBe(`${shh.origin}/`);
@@ -143,6 +145,7 @@ for (const [kind, start, frag] of [
     await page.reload();
     expect(page.url()).toBe(`${shh.origin}/`);
     expect(await page.content()).not.toContain(KEY);
+    expect(ecrit.join("\n")).not.toContain(KEY);
     // Ouverture : une seule lecture de l'état (meta, avec K_accès dérivé, jamais la clé) ;
     // gestion : une lecture de l'état (manage/status). Aucune autre requête d'API.
     expect(api.map((u) => new URL(u).pathname)).toEqual([share ? "/api/shares/meta" : "/api/manage/status"]);
@@ -400,7 +403,7 @@ test.describe("intégrité des scripts et des styles (spec §28.3)", () => {
   });
 });
 
-test.describe("Argon2id à la demande, hors du fil principal (moteur WebAssembly depuis la)", () => {
+test.describe("Argon2id à la demande, hors du fil principal (moteur WebAssembly)", () => {
   // Libsodium (assets/argon2-*.js) est supprimé ; Argon2id vient du moteur, dans un Worker
   // dont le script (assets/engine-kdf-*.js) est lu avec son empreinte. Même intention qu'avant.
   test("accueil : Argon2id n'est pas chargé ; à l'envoi : script du Worker vérifié lu une fois, calcul dans un Worker ; l'ouverture donne le même contenu", async ({ page, shh, browser }) => {
@@ -643,7 +646,7 @@ test.describe("moteur WebAssembly : chargement vérifié (spec moteur §7)", () 
     test.skip(browserName !== "chromium", "vérifié sous Chromium");
     test.setTimeout(120_000);
     const refused: string[] = [];
-    page.on("console", (m) => void (m.text().includes("Refused to") && refused.push(m.text())));
+    page.on("console", (m) => void (REFUS_CSP.test(m.text()) && refused.push(m.text())));
     const pages = await startPagesServer(ENGINE_PAGE_DEMO);
     try {
       const seen = watchEngine(page);

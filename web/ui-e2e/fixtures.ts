@@ -3,7 +3,7 @@
 // Gardes de fin de test : aucune violation CSP, aucune requête hors de l'origine du serveur,
 // aucune exception non attrapée dans une page du contexte (garde automatique).
 import AxeBuilder from "@axe-core/playwright";
-import { errors, test as base, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { errors, test as base, expect, type BrowserContext, type Locator, type Page, type Request } from "@playwright/test";
 import { get } from "node:http";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -17,10 +17,15 @@ const CAPTURES = fileURLToPath(new URL("./__captures__", import.meta.url));
 export type Shh = {
   origin: string;
   server: TestServer;
-  /** Violations CSP (événement securitypolicyviolation ou message « Refused to » de la console). */
+  /** Violations CSP (événement securitypolicyviolation ou refus écrit dans la console). */
   cspViolations: string[];
   /** Requêtes du cadre principal vers une origine autre que `origin` (hors blob:). */
   foreignRequests: string[];
+  /**
+   * Pose les mêmes gardes sur un autre contexte (autre navigateur). Fait d'office pour tout
+   * `browser.newContext` du test ; les exceptions le sont par `pageErrors`.
+   */
+  garder(ctx: BrowserContext): Promise<void>;
 };
 
 /**
@@ -173,42 +178,58 @@ export async function gotoRetrying(page: Page, origin: string, url: string): Pro
   }
 }
 
-/** Gardes de fin de test : violations CSP et requêtes du cadre principal hors de `origin`. */
-async function guard(page: Page, origin: string): Promise<{ cspViolations: string[]; foreignRequests: string[] }> {
-  const cspViolations: string[] = [];
-  const foreignRequests: string[] = [];
-  harness.set(page, { capturing: false, event: 0, console: 0 });
+type Gardes = { cspViolations: string[]; foreignRequests: string[] };
+
+/** Gardes de fin de test, sur toutes les pages du contexte : violations CSP et requêtes d'un cadre principal hors de `origin`. */
+async function guard(ctx: BrowserContext, origin: string, g: Gardes = { cspViolations: [], foreignRequests: [] }): Promise<Gardes> {
   // Toute capture de la page (page.screenshot appelé par un spec, pas seulement capture()) :
   // sous WebKit, Playwright injecte une feuille de style que la CSP refuse ; ce refus-là, et
   // lui seul, est ignoré le temps de la capture (CI rouge : 92 faux échecs).
-  const rawShot = page.screenshot.bind(page);
-  page.screenshot = ((o?: Parameters<Page["screenshot"]>[0]) => during(page, () => rawShot(o))) as Page["screenshot"];
-  await page.exposeFunction("__shhCsp", (d: string) => {
-    if (!swallowHarnessStyle(page, "event", d)) cspViolations.push(d);
+  const preparer = (page: Page) => {
+    harness.set(page, { capturing: false, event: 0, console: 0 });
+    const rawShot = page.screenshot.bind(page);
+    page.screenshot = ((o?: Parameters<Page["screenshot"]>[0]) => during(page, () => rawShot(o))) as Page["screenshot"];
+  };
+  ctx.pages().forEach(preparer);
+  ctx.on("page", preparer);
+  await ctx.exposeBinding("__shhCsp", ({ page }, d: string) => {
+    if (!swallowHarnessStyle(page, "event", d)) g.cspViolations.push(d);
   });
-  await page.addInitScript(() => {
+  await ctx.addInitScript(() => {
     document.addEventListener("securitypolicyviolation", (e) => {
       (window as unknown as { __shhCsp(d: string): void }).__shhCsp(
         `${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}:${e.lineNumber}`,
       );
     });
   });
-  page.on("console", (m) => {
-    if (m.text().includes("Refused to") && !swallowHarnessStyle(page, "console", m.text())) cspViolations.push(m.text());
+  ctx.on("console", (m) => {
+    const page = m.page();
+    if (REFUS_CSP.test(m.text()) && !(page && swallowHarnessStyle(page, "console", m.text()))) g.cspViolations.push(m.text());
   });
-  page.on("request", (r) => {
-    if (r.frame() !== page.mainFrame()) return;
+  ctx.on("request", (r) => {
     const u = r.url();
-    if (u.startsWith("blob:")) return;
+    if (u.startsWith("blob:") || u === CLIP_ORIGIN || !principale(r)) return;
     let o: string;
     try {
       o = new URL(u).origin;
     } catch {
       o = u;
     }
-    if (o !== origin) foreignRequests.push(u);
+    if (o !== origin) g.foreignRequests.push(u);
   });
-  return { cspViolations, foreignRequests };
+  return g;
+}
+
+/** Refus de la CSP écrit dans la console : « Refused to… » (WebKit, fetch) ou « …violates the following Content Security Policy directive » (Chromium). */
+export const REFUS_CSP = /Refused to|violates the following Content Security Policy/;
+
+/** Requête d'un cadre principal ; une navigation dont le cadre n'existe pas encore en est une. */
+function principale(r: Request): boolean {
+  try {
+    return r.frame().parentFrame() === null;
+  } catch {
+    return true;
+  }
 }
 
 /** Démo servie comme par GitHub Pages (pages-server.ts) : `url` = origine + « /shhgone/ ». */
@@ -286,22 +307,30 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
    * `comptes` : compte activé (e2e/server.ts, StartOpts.comptes), pour compte.spec.ts.
    */
   shhServer: [{}, { option: true }],
-  shh: async ({ page, shhServer }, use) => {
+  shh: async ({ page, browser, shhServer }, use) => {
     // 30 s : dans la CI, sous la charge des navigateurs, deux démarrages ont dépassé 10 s (job
     // appels, 17 décembre 2026 ; le serveur fait ≈ 100 fsync en démarrant). Un serveur qui
     // s'arrête échoue toujours aussitôt.
     const server = await startServer({ binary: shhServer.binary, comptes: shhServer.comptes, paiement: shhServer.paiement, env: { SHH_STATIC_DIR: DIST, ...shhServer.env }, timeoutMs: 30_000 });
     // Compte activé : le site est ouvert sur http://localhost:<port> (SHH_ORIGIN du serveur de
     // test) : c'est le rp.id des passkeys, et les navigateurs refusent une adresse IP comme rp.id.
+    const nouveau = browser.newContext.bind(browser);
     const origin = shhServer.comptes ? server.origin.replace("//127.0.0.1:", "//localhost:") : server.origin;
     try {
       await probe(server.origin + "/");
       retryFirstGoto(page, origin);
-      const g = await guard(page, origin);
-      await use({ origin, server, ...g });
+      const g = await guard(page.context(), origin);
+      const garder = async (ctx: BrowserContext) => void (await guard(ctx, origin, g));
+      browser.newContext = async (o) => {
+        const ctx = await nouveau(o);
+        await garder(ctx);
+        return ctx;
+      };
+      await use({ origin, server, garder, ...g });
       expect(g.cspViolations).toEqual([]);
       expect(g.foreignRequests).toEqual([]);
     } finally {
+      browser.newContext = nouveau;
       await server.dispose();
     }
   },
@@ -310,7 +339,7 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
     try {
       await probe(`${pages.origin}/shhgone/`);
       retryFirstGoto(page, pages.origin);
-      const g = await guard(page, pages.origin);
+      const g = await guard(page.context(), pages.origin);
       const requests: Demo["requests"] = [];
       page.on("request", (r) => requests.push({ url: r.url(), headers: r.headers(), postData: r.postData() }));
       await use({ origin: pages.origin, url: `${pages.origin}/shhgone/`, requests, ...g });
