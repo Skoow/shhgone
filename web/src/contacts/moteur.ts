@@ -30,9 +30,8 @@
 // - poignées `IdentiteCompte` (clé d'appareil privée, clés des KeyPackages) et `Conversation`
 //   (état MLS) à libérer par `free()`.
 // - clés de jetons de l'annuaire : `verifierCleJetons` (signature du serveur) avant tout usage ;
-// - `certifier`, `lireCertificat`, `verifierCleDemandes`, `messageDemande`,
-//   `IdentiteCompte.certificat` et `Conversation.ikAutre` ne servent encore qu'au rejeu des
-//   vecteurs communs (moteur.test.ts) et aux écrans de l'étape 2.
+// - `verifierCleDemandes` et `messageDemande` ne servent encore qu'au rejeu des vecteurs communs
+//   (moteur.test.ts).
 import * as wasm from "../salon/pkg/shhdrop_salon_wasm.js";
 import type { Demande, EnTete4, EntreeSignee, InvitationQr, Recu } from "../salon/pkg/shhdrop_salon_wasm.js";
 import { moduleSalon, Poignee } from "../salon/engine";

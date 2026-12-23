@@ -378,7 +378,6 @@ export function segmentsNeeded(sizes: readonly number[]): number {
 /** Plage de morceaux d'un même segment, envoyée en une requête. */
 export type Piece = { seg: number; from: number; chunks: number };
 
-
 // --- Argon2id : paramètres (spec §29.2) -------------------------------------------------------
 
 export const KDF_MIN = { ops: 3, mem: 67108864 } as const;

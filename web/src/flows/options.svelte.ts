@@ -154,7 +154,6 @@ export function sendRights(o: Pick<Options, "rights" | "ttlHours">): { rights: R
   return o.rights === "coffre" ? { rights: "coffre", keepTtlH: Math.min(o.ttlHours, 24) as TtlHours } : { rights: o.rights };
 }
 
-
 type Viewable = { kind: "file" | "text"; base: string; ext: string; mime: string; size: number };
 
 /**

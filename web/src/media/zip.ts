@@ -30,7 +30,6 @@ export const DOS_DATE = (1 << 5) | 1; // 1980-01-01
 const EOCD = 0x06054b50;
 const CEN = 0x02014b50;
 const LOC = 0x04034b50;
-const MAX_ENTRIES = 65535;
 /** Répertoire central lu en mémoire au plus (celui d'un document Office fait quelques Kio). */
 export const CD_MAX = 16 * 1024 * 1024;
 const NAME_DEC = new TextDecoder("utf-8", { fatal: true });
@@ -101,7 +100,6 @@ export async function readZip(file: Blob): Promise<ZipFile> {
     o += 46 + nlen + xlen + clen;
   }
   if (o !== cd.length) throw new Malformed("zip_central");
-  if (total > MAX_ENTRIES) throw new Malformed("zip64");
   // En-têtes locaux : même nom, données dans le fichier, aucun chevauchement.
   const sorted = [...entries].sort((a, b) => a.localOffset - b.localOffset);
   const out = new Map<ZipEntry, ZipEntry>();

@@ -275,7 +275,7 @@ export function ouvrirTransport(d: Deps): Transport {
   }
 
   function envoyerRequete(r: Requete) {
-    if (r.gen !== 0 || !ouvert()) return;
+    if (!ouvert()) return;
     r.gen = gen;
     ws!.send(r.m);
   }
