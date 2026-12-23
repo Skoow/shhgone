@@ -27,14 +27,32 @@ Object.assign(ACT, {
   // Une seule carte pour tous ceux qui partagent leur position avec moi (ouverte depuis Contacts).
   cartetous(x) { const l = quiPartage(); carte(x, l.map((k) => `<span class="pin vivant" data-k="${k}" style="left:${ou(k)[0]}%;top:${ou(k)[1]}%">${av(k)}</span>`).join("") + ([...directs.values()].some((d) => d & 1) ? pointeur("moi", "vivant") : ""), `<div class="piedcercle verre">${l.length ? l.map((k) => `<button data-a="centre" data-l="${ou(k)[0]}" data-t="${ou(k)[1]}">${av(k)}<b>${NOMS[k]}</b><span class="etatp">à ${ou(k)[3]}<i>${ou(k)[2]}</i></span></button>`).join("") : `<p>Personne ne partage sa position avec toi</p>`}</div>`); },
   centre(x, b) { x.centre(+b.dataset.l, +b.dataset.t); },
-  yaller(x, b) { x.dit(`Itinéraire vers ${NOMS[b.dataset.k]} ouvert dans Plans`); },
+  // Guidage dans l'app, sans serveur : une flèche et la distance vers la personne, qui continue de bouger sur la carte.
+  yaller(x, b) {
+    const k = b.dataset.k, m = $(".monde", x.el), c = $(".adresse", x.el), p = $(`.pin[data-k="${k}"]`, m);
+    if (!$('.pin[data-k="moi"]', m)) m.insertAdjacentHTML("beforeend", pointeur("moi", "vivant"));
+    const moi = $('.pin[data-k="moi"]', m), pos = (e) => [e.offsetLeft, e.offsetTop];
+    $(".plan", m).insertAdjacentHTML("afterend", `<svg class="trait" width="100%" height="100%"><line/></svg>`); const l = $(".trait line", m);
+    c.classList.add("guide"); c.innerHTML = `<span class="fleche"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 20 21 12 17 4 21Z"/></svg></span><span><b></b><small>${NOMS[k]}, ${ou(k)[2]}</small></span><button class="sec" data-a="plans" data-k="${k}">Plans</button><button class="sec" data-a="finguide" aria-label="Arrêter le guidage">${ic("x")}</button>`;
+    let d = parseFloat(ou(k)[3].replace(",", ".")) * (ou(k)[3].includes("km") ? 1000 : 1);
+    const tic = () => {
+      if (!c.isConnected) return; const [ax, ay] = pos(moi), [bx, by] = pos(p);
+      l.setAttribute("x1", ax); l.setAttribute("y1", ay); l.setAttribute("x2", bx); l.setAttribute("y2", by);
+      $(".fleche .ic", c).style.rotate = Math.atan2(bx - ax, ay - by) * 180 / Math.PI + "deg";
+      $("b", c).textContent = d >= 1000 ? (d / 1000).toFixed(1).replace(".", ",") + " km" : Math.round(d / 10) * 10 + " m";
+      if (d > 80) { d *= .94; p.style.left = p.offsetLeft + (ax - bx) * .06 + "px"; p.style.top = p.offsetTop + (ay - by) * .06 + "px"; }
+      setTimeout(tic, 1000);
+    }; tic();
+  },
+  plans(x, b) { x.dit(`Itinéraire vers ${NOMS[b.dataset.k]} ouvert dans Plans`); },
+  finguide(x) { $(".adresse", x.el)?.remove(); $(".trait", x.el)?.remove(); },
   arrete(x) { const q = x.qui; ACT.fermevision(x); partage(x, q, directs.get(q) & 2); },
 });
 function carte(x, reperes, pied = "") {
   vision(x, `<div class="gcarte"><div class="monde">${PLAN}${reperes}</div></div>${pied}`);
   $(".vision", x.el).classList.add("sombre0"); const m = $(".monde", x.el); let X = 0, Y = 0, bouge = 0;
   // Toucher le rond d'une personne : son adresse, et l'itinéraire dans l'app de cartes du téléphone.
-  $(".gcarte", x.el).onclick = (e) => { const k = e.target.closest(".pin")?.dataset.k; $(".adresse", x.el)?.remove(); if (!k || k === "moi" || bouge > 6) return; $(".gcarte", x.el).insertAdjacentHTML("afterend", `<div class="adresse verre">${av(k)}<span><b>${NOMS[k]}</b><small>${ADR[k] || "Adresse introuvable"}</small><i>à ${ou(k)[3]}, ${ou(k)[2]}</i></span><button data-a="yaller" data-k="${k}">${ic("navigation-arrow")}Y aller</button></div>`); }; const borne = () => { X = Math.max(-90, Math.min(90, X)); Y = Math.max(-140, Math.min(140, Y)); m.style.transform = `translate(${X}px,${Y}px)`; };
+  $(".gcarte", x.el).onclick = (e) => { const k = e.target.closest(".pin")?.dataset.k; if ($(".adresse.guide", x.el)) return; $(".adresse", x.el)?.remove(); if (!k || k === "moi" || bouge > 6) return; $(".gcarte", x.el).insertAdjacentHTML("afterend", `<div class="adresse verre">${av(k)}<span><b>${NOMS[k]}</b><small>${ADR[k] || "Adresse introuvable"}</small><i>à ${ou(k)[3]}, ${ou(k)[2]}</i></span><button data-a="yaller" data-k="${k}">${ic("navigation-arrow")}Y aller</button></div>`); }; const borne = () => { X = Math.max(-90, Math.min(90, X)); Y = Math.max(-140, Math.min(140, Y)); m.style.transform = `translate(${X}px,${Y}px)`; };
   // Toucher un proche dans la liste amène son repère au milieu de l'écran.
   x.centre = (l, t) => { X = 195 - (l * m.offsetWidth / 100 - 100); Y = 330 - (t * m.offsetHeight / 100 - 150); m.style.transition = "transform .45s cubic-bezier(.2,.8,.2,1)"; borne(); };
   $(".gcarte", x.el).onpointerdown = (e) => { const g = (v) => { bouge += Math.abs(v.movementX) + Math.abs(v.movementY); m.style.transition = "none"; X += v.movementX; Y += v.movementY; borne(); }, f = () => { removeEventListener("pointermove", g); removeEventListener("pointerup", f); }; e.preventDefault(); bouge = 0; addEventListener("pointermove", g); addEventListener("pointerup", f); };
