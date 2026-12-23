@@ -1,11 +1,11 @@
 <script lang="ts">
-  import LockMark from "./LockMark.svelte";
-  import { receiveLock } from "./lock";
   // Ligne compacte d'un élément reçu (UI §9.8) : icône de format, nom
   // nettoyé (extension toujours visible), type, taille, temps estimé ; pendant un
   // téléchargement : barre, pourcentage, débit, temps restant ; actions selon l'état et les
   // droits. « Voir seulement » : aucune action de téléchargement ni de copie dans le DOM.
   import { midSplit } from "./midname";
+  import LockMark from "./LockMark.svelte";
+  import { receiveLock } from "./lock";
   import type { FailReason, Row } from "../flows/downloads.svelte";
   import { formatBytes, formatDuration, formatRate } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
@@ -87,7 +87,7 @@
     </span>
     <span class="meta num">
       {#if row.state === "downloading"}
-        <span class="st">{left === null ? t("dl.progress.start", { pct, rate: formatRate(row.rate, lang) }) : t("dl.progress", { pct, rate: formatRate(row.rate, lang), left: formatDuration(left, lang) })}</span>
+        <span class="st">{row.stalled ? t("dl.stalled", { pct }) : left === null ? t("dl.progress.start", { pct, rate: formatRate(row.rate, lang) }) : t("dl.progress", { pct, rate: formatRate(row.rate, lang), left: formatDuration(left, lang) })}</span>
       {:else if row.state === "paused"}
         <span class="st">{t("dl.paused", { pct })}</span>
       {:else if row.state === "queued"}

@@ -293,7 +293,7 @@ describe("file de téléchargements", () => {
     await until(() => r2.d.zip?.state === "downloading");
     r2.d.stopZip();
     rel();
-    await until(() => r2.d.zip?.state === "idle");
+    await until(() => r2.d.zip === null);
     expect(ab).toHaveBeenCalledTimes(1);
   });
 
@@ -306,6 +306,47 @@ describe("file de téléchargements", () => {
     await read(0, 4, async (c) => void out.push(...c));
     expect(out).toEqual([5, 6, 7]);
     expect([...chunks[0]!]).toEqual([0, 0, 0]);
+  });
+});
+
+describe("plus aucun octet pendant une lecture", () => {
+  it("ligne et archive : marquées après 3 s, sans débit ; l'octet suivant les reprend ; des segments lents ne passent pas pour une coupure", async () => {
+    vi.useFakeTimers();
+    try {
+      let donner!: (n: number) => Promise<void>;
+      let fin!: () => void;
+      const d = createDownloads([100], {
+        read: (_i, _from, on) => {
+          donner = (n) => on(new Uint8Array(n));
+          return new Promise((r) => (fin = r));
+        },
+        openSink: memSinks().openSink,
+        meter: createReadMeter([{ kind: "file", offset: 0, size: 100 }]),
+        now: () => Date.now(),
+      });
+      const etapes = async (x: () => { rate: number; stalled?: boolean }) => {
+        await vi.advanceTimersByTimeAsync(2900);
+        await donner(10);
+        expect(x().rate).toBeGreaterThan(0);
+        await vi.advanceTimersByTimeAsync(5500);
+        expect(x().stalled).toBeFalsy();
+        await vi.advanceTimersByTimeAsync(600);
+        expect(x()).toMatchObject({ stalled: true, rate: 0 });
+        await donner(10);
+        expect(x().stalled).toBe(false);
+        fin();
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      d.start([0]);
+      await vi.advanceTimersByTimeAsync(0);
+      await etapes(() => d.rows[0]!);
+      d.startZip({ total: 100, abort: async () => undefined, run: (pipe) => pipe(0, async () => undefined) });
+      await vi.advanceTimersByTimeAsync(0);
+      await etapes(() => d.zip!);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

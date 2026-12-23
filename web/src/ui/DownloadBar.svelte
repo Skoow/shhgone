@@ -3,15 +3,17 @@
   // .zip » ; pendant un téléchargement : progression d'ensemble (nombre, octets, débit, temps
   // restant), Tout mettre en pause, Tout reprendre, Tout arrêter ; même chose pour l'archive.
   // Absente en « voir seulement » (Content ne la monte pas) ; désactivée à l'expiration.
+  import { untrack } from "svelte";
   import type { Row } from "../flows/downloads.svelte";
   import { formatBytes, formatDuration, formatRate } from "../i18n/format";
   import { getLang, t } from "../i18n/i18n.svelte";
+  import { announce } from "./announce";
   import Button from "./Button.svelte";
   import IconButton from "./IconButton.svelte";
   import InlineConfirm from "./InlineConfirm.svelte";
   import { Check, Download, FileArchive, Pause, Play, Square } from "./Icon";
 
-  type Summary = { n: number; finished: number; bytes: number; total: number; rate: number; active: number; paused: number; running: number };
+  type Summary = { n: number; finished: number; bytes: number; total: number; rate: number; stalled: boolean; active: number; paused: number; running: number };
   type Props = {
     all: Summary;
     zip: Row | null;
@@ -37,29 +39,25 @@
   const lang = $derived(getLang());
 
   const left = $derived(all.rate > 0 ? (all.total - all.bytes) / all.rate : null);
-  // Plus aucun octet depuis 3 s pendant un téléchargement (réseau coupé, serveur redémarré) :
-  // « Connexion perdue, nouvel essai… », sans débit ni temps restant figés (campagne d'essais,
-  // ROBUSTESSE-11, OUV-12). Les requêtes de segments se réessaient d'elles-mêmes (api.ts).
-  let dernierOctet = $state(Date.now());
-  let maintenant = $state(Date.now());
-  let vu = "";
-  $effect(() => {
-    const k = `${all.bytes}:${all.running}`;
-    if (k !== vu) {
-      vu = k;
-      dernierOctet = maintenant = Date.now();
-    }
-  });
-  $effect(() => {
-    if (all.running === 0) return;
-    const id = setInterval(() => (maintenant = Date.now()), 1000);
-    return () => clearInterval(id);
-  });
-  const coupe = $derived(all.running > 0 && all.bytes < all.total && maintenant - dernierOctet > 3000);
   const zipPct = $derived(zip && zip.total > 0 ? Math.min(100, Math.floor((zip.done / zip.total) * 100)) : 0);
   const zipLeft = $derived(zip && zip.rate > 0 ? (zip.total - zip.done) / zip.rate : null);
   const zipLive = $derived(zip !== null && (zip.state === "queued" || zip.state === "downloading" || zip.state === "paused"));
   const riskyMsg = $derived(t("dl.risky.batch", { names: risky.join(", ") }));
+
+  // Lecteurs d'écran : le début, la fin et l'échec seulement, jamais les chiffres qui défilent.
+  let actifs = 0;
+  $effect(() => {
+    const n = all.active;
+    untrack(() => {
+      if (n > 0 && actifs === 0) announce(t("dl.all.start"));
+      else if (n === 0 && actifs > 0 && all.finished === all.n) announce(t("dl.done"));
+      actifs = n;
+    });
+  });
+  const etatZip = $derived(zip?.state);
+  $effect(() => {
+    if (etatZip === "queued" || etatZip === "done" || etatZip === "failed") announce(t(`dl.zip.${etatZip}`));
+  });
 </script>
 
 <section class="bar" aria-label={t("dl.all")} data-download-bar>
@@ -92,8 +90,8 @@
 
   {#if all.active > 0}
     <div class="prog" data-progress="all">
-      <p class="line num" role="status">
-        {coupe
+      <p class="line num">
+        {all.stalled
           ? t("dl.all.stalled", { done: all.finished, total: all.n, bytes: formatBytes(all.bytes, lang), size: formatBytes(all.total, lang) })
           : left === null
           ? t("dl.all.progress.start", { done: all.finished, total: all.n, bytes: formatBytes(all.bytes, lang), size: formatBytes(all.total, lang) })
@@ -110,11 +108,12 @@
 
   {#if zip}
     <div class={["prog", zip.state]} data-progress="zip">
-      <p class="line num" role="status">
+      <p class="line num">
         {#if zip.state === "done"}<Check size={16} aria-hidden="true" /> {t("dl.zip.done")}
         {:else if zip.state === "failed"}{t("dl.zip.failed")}
         {:else if zip.state === "paused"}{t("dl.zip.paused", { pct: zipPct })}
         {:else if zip.state === "queued"}{t("dl.zip.queued")}
+        {:else if zip.stalled}{t("dl.stalled", { pct: zipPct })}
         {:else}{zipLeft === null ? t("dl.progress.start", { pct: zipPct, rate: formatRate(zip.rate, lang) }) : t("dl.zip.progress", { pct: zipPct, rate: formatRate(zip.rate, lang), left: formatDuration(zipLeft, lang) })}{/if}
       </p>
       {#if zipLive}

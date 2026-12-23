@@ -33,6 +33,8 @@ export type Row = {
   readonly total: number;
   /** Débit mesuré de cette ligne (octets/s), 0 hors lecture. */
   readonly rate: number;
+  /** Plus aucun octet depuis un moment pendant la lecture : réseau coupé, nouvel essai en cours (api.ts). */
+  readonly stalled?: boolean;
   readonly reason?: FailReason;
   /** Échec qu'un nouvel essai peut corriger (et que le budget estimé permet). */
   readonly retryable: boolean;
@@ -126,6 +128,8 @@ export function readSkipping(
 const IDLE = (total: number): Row => ({ state: "idle", done: 0, total, rate: 0, retryable: false });
 /** Intervalle minimal entre deux mises à jour de progression (ms) : pas une par tranche. */
 const TICK_MS = 120;
+/** Silence avant « Connexion perdue » (ms), au moins ; plus long si les segments arrivent plus lentement. */
+const STALL_MS = 3000;
 /** Lecture réelle nécessaire avant d'afficher une estimation fondée sur le débit. */
 export const MEASURE_MIN_MS = 2000;
 
@@ -168,8 +172,16 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
   }
 
   // Compteur de progression partagé par une ligne ou l'archive.
-  function progress(onTick: (done: number, rate: number) => void) {
+  function progress(onTick: (done: number, rate: number) => void, onStall: () => void) {
     let lastAt = deps.now();
+    let chunkAt = lastAt;
+    let gap = 0;
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    const watch = () => {
+      clearTimeout(stall);
+      stall = setTimeout(onStall, Math.max(STALL_MS, 2 * gap));
+    };
+    watch();
     let lastBytes = 0;
     let bytes = 0;
     let rate = 0;
@@ -177,6 +189,9 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       add(n: number, force = false) {
         bytes += n;
         const t = deps.now();
+        gap = Math.max(gap, t - chunkAt);
+        chunkAt = t;
+        watch();
         if (force || t - lastAt >= TICK_MS) {
           const dt = t - lastAt;
           if (dt > 0) {
@@ -190,9 +205,10 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       },
       /** Après une pause : le temps d'arrêt ne compte pas dans le débit. */
       resync() {
-        lastAt = deps.now();
+        lastAt = chunkAt = deps.now();
         lastBytes = bytes;
       },
+      end: () => clearTimeout(stall),
       get bytes() {
         return bytes;
       },
@@ -262,10 +278,13 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
     }
     set(i, { state: job.paused ? "paused" : "downloading", done: from, reason: undefined, retryable: false });
     if (!hit) deps.meter.charge(i, from);
-    const p = progress((d, rate) => {
-      set(i, { done: from + d, rate });
-      tracker?.progress(from + d);
-    });
+    const p = progress(
+      (d, rate) => {
+        set(i, { done: from + d, rate, stalled: false });
+        tracker?.progress(from + d);
+      },
+      () => set(i, { rate: 0, stalled: true }),
+    );
     try {
       await deps.read(i, from, async (c) => {
         if (job.paused) {
@@ -303,13 +322,18 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
       set(i, { state: "failed", reason: c.reason, retryable: retry, rate: 0, done: job.committed });
       tracker?.end(false);
       if (c.reason === "gone") deps.ongone?.();
+    } finally {
+      p.end();
     }
   }
 
   async function runZip() {
     const z = zipJob!;
     setZip({ state: z.job.paused ? "paused" : "downloading", done: 0, reason: undefined, retryable: false });
-    const p = progress((d, rate) => setZip({ done: d, rate }));
+    const p = progress(
+      (d, rate) => setZip({ done: d, rate, stalled: false }),
+      () => setZip({ rate: 0, stalled: true }),
+    );
     try {
       await z.spec.run(async (i, write) => {
         if (!(deps.cached?.(i) ?? false)) {
@@ -331,7 +355,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
     } catch (e) {
       deps.meter.interrupted();
       await z.spec.abort().catch(() => undefined);
-      if (e === STOP) setZip({ ...IDLE(z.spec.total) });
+      if (e === STOP) zip = null;
       else {
         const c = classify(e);
         // Une archive interrompue est supprimée : un nouvel essai la recommence.
@@ -339,6 +363,7 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
         if (c.reason === "gone") deps.ongone?.();
       }
     } finally {
+      p.end();
       zipJob = null;
     }
   }
@@ -465,10 +490,6 @@ export function createDownloads(totals: readonly number[], deps: DownloadDeps) {
         zip = null;
       }
     },
-    /** Le dernier état de l'archive (fin, échec) n'est plus montré. */
-    clearZip() {
-      if (zip && (zip.state === "done" || zip.state === "failed" || zip.state === "idle")) zip = null;
-    },
     /**
      * Partage disparu (spec §41.8) : la lecture en cours continue (sauf si elle est en pause) ;
      * tout le reste est arrêté, partiels supprimés ; plus rien ne commence.
@@ -530,6 +551,7 @@ export function summarize(rows: readonly Row[], items: readonly number[]) {
     done += r.state === "done" ? r.total : r.done;
     rate += r.rate;
   }
+  const stalled = items.some((i) => rows[i]?.state === "downloading" && rows[i]!.stalled === true);
   const active = count.queued + count.downloading + count.paused;
-  return { total, done, rate, count, active, retryable: items.filter((i) => rows[i]?.state === "failed" && rows[i]!.retryable) };
+  return { total, done, rate, stalled, count, active, retryable: items.filter((i) => rows[i]?.state === "failed" && rows[i]!.retryable) };
 }
