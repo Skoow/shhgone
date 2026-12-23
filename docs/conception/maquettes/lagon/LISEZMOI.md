@@ -49,6 +49,8 @@ d'exemple.
   appelant Noé ; Réglages, « Appel manqué pendant un appel ».
 - 23 décembre, thème nuit (décision du propriétaire) : un noir profond, à peine teinté par le thème, une seule lueur en
   haut ; l'ouverture prend le même noir.
+- 23 décembre, nuit : les lignes des listes tirent vers le blanc pour ressortir du noir. Famille : « Appel à l'aide » est une ligne,
+  petit bouton rouge au bout, à tenir 1,5 s.
 - 23 décembre, demandes : la cloche et leur nombre dans une seule pastille translucide ; sans demande, la cloche seule.
 - 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant « Appel manqué », toute la ligne en rouge (aucune icône au bout des lignes ; les appels sont rangés par jour, la date en titre), dans l'onglet
   Appels comme dans l'avis pendant un appel. Listes (décision du propriétaire) : chaque ligne sur un fond translucide,

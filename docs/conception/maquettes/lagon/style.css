@@ -461,10 +461,9 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* Famille : une carte dans Contacts, un écran, un gros bouton d'aide. */
 .famille{display:flex;align-items:center;gap:14px;width:calc(100% - 32px);margin:2px 16px 14px;padding:14px 16px;border-radius:24px;background:var(--creux);text-align:left}.famille b{display:block;font:600 18px/1.25 Titre}.famille small{color:var(--gris);font-size:14.5px}.famille>.ic{margin-left:auto;width:18px;height:18px;color:var(--gris)}.pile{display:flex}.pile .av{--t:40px;box-shadow:0 0 0 3px var(--creux)}.pile .av+.av{margin-left:-9px}
 .minicarte.haute{height:220px;width:calc(100% - 28px);margin:2px 14px 18px}[data-ecran=famille] .av.direct{box-shadow:none}
-.sosfixe{position:absolute;left:0;right:0;bottom:0;padding:26px 18px max(24px,env(safe-area-inset-bottom));background:linear-gradient(#0000,var(--fond) 26px);text-align:center;font-size:14.5px;color:var(--gris)}.sosfixe p{margin-top:12px}
-.sos{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:76px;padding:18px 26px;border-radius:38px;background:#CF2F4B;color:#fff;font:600 19px/1.25 Texte;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;transition:scale .2s}.sos i{position:absolute;inset:0;background:#7d1228;transform:scaleX(0);transform-origin:left;transition:transform .25s}.sos.tenu{scale:.98}.sos.tenu i{transform:none;transition:transform 1.5s linear}.sos>:not(i){position:relative}.sos .ic{width:32px;height:32px}.sos span{text-align:left}.sos b{display:block}.sos small{font-size:14.5px;font-weight:500;opacity:.85}
+.aider{color:var(--danger)}.aider>span{flex:1;color:var(--encre)}.aider small{display:block;font-size:14px;color:var(--gris)}
+.sos{position:relative;flex:none;height:44px;padding:0 20px;border-radius:22px;background:#CF2F4B;color:#fff;font-weight:600;font-size:16px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;transition:scale .2s}.sos b{position:relative}.sos i{position:absolute;inset:0;background:#7d1228;transform:scaleX(0);transform-origin:left;transition:transform .25s}.sos.tenu{scale:1.06}.sos.tenu i{transform:none;transition:transform 1.5s linear}
 .sos.envoye{background:var(--creux);color:var(--encre)}
-.defile.pourSos{padding-bottom:170px}
 .piedcercle{position:absolute;left:16px;right:16px;bottom:max(26px,env(safe-area-inset-bottom));padding:8px 18px;border-radius:26px;color:var(--encre)}.piedcercle p{display:flex;align-items:center;gap:12px;min-height:54px}.piedcercle .av{--t:36px;box-shadow:none}.piedcercle span:last-child{margin-left:auto;color:var(--gris);font-size:15px}
 .ouv.posee .ouvrir{opacity:1}
 .cartouche{position:absolute;left:50%;top:104px;width:252px;height:72px;translate:-50% -50%;border-radius:36px;z-index:1;opacity:0;scale:.94;transition:opacity .4s,scale .5s var(--vite)}.posee .cartouche{opacity:1;scale:1}.ouv.part .cartouche{transition:none}
@@ -482,7 +481,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .defile:not(.trouve *) .liste>:is(.li,.fondli){width:calc(100% - 32px);margin:0 16px 6px;border-radius:24px}
 .defile:not(.trouve *) .liste>.li{padding:9px 12px 9px 10px;background:color-mix(in srgb,var(--carte) 34%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--carte) 70%,transparent)}
 .defile:not(.trouve *) .liste>.li:is(:active,.tenue){background:var(--creux)}.liste>.fondli>.li{padding:9px 12px 9px 10px;background:var(--carte);border-radius:24px}
-.nuit .defile:not(.trouve *) .liste>.li:not(:active,.tenue){box-shadow:inset 0 0 0 1px #ffffff12}
+.nuit .defile:not(.trouve *) .liste>.li:not(:active,.tenue){background:#ffffff17;box-shadow:inset 0 0 0 1px #ffffff1f}.nuit .liste>.fondli>.li{background:#1b1c20}
 /* nouveau : léger fond rouge (appel manqué) ou bleu (non lu), jusqu'à ce que la page ait été vue */
 .defile:not(.trouve *) .liste>.li.neuf:not(:active,.tenue){--n:var(--action);--f:3.5%;background:color-mix(in srgb,var(--n) var(--f),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--n) calc(var(--f)*2),transparent)}.defile:not(.trouve *) .liste>.li.neuf.rate:not(:active,.tenue){--n:var(--danger);--f:5.5%}
 .famille{background:color-mix(in srgb,var(--action) 7%,transparent)}
@@ -494,9 +493,10 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .appels .titreg{margin:14px 24px 8px}.appels .titreg:first-child{margin-top:4px}
 /* la nuit, l'ouverture est du même noir que l'app */
 .nuit .app:is([data-ecran=ouverture],[data-ecran=bienvenue]){background:var(--fond)!important}.nuit .fondb{background:radial-gradient(95% 46% at 50% 40%,#1c469a47,#0000)}
-.nuit .defile:not(.trouve *) .liste>.li.neuf:not(.rate,:active,.tenue){--f:8%}
+.nuit .defile:not(.trouve *) .liste>.li.neuf:not(:active,.tenue){--f:17%;background:color-mix(in srgb,var(--n) var(--f),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--n) calc(var(--f)*1.5),transparent)}.nuit .famille{background:#ffffff17}.gr+.sousgr+.gr{margin-top:14px}
 /* demandes : la cloche et leur nombre dans une même pastille translucide, comme les lignes ; seule, la cloche n'a pas de fond */
 .tete .cloche{display:flex;align-items:center;gap:8px;height:44px;min-width:44px;padding:0 10px;justify-content:center;border-radius:22px;color:var(--action);transition:background .2s}.cloche .ic{width:24px;height:24px}
 .cloche:has(.past:not([hidden])){padding:0 16px 0 13px;background:color-mix(in srgb,var(--action) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--action) 14%,transparent)}.cloche:active{background:var(--creux)}
 .cloche .past{position:static;min-width:0;height:auto;padding:0;background:none;box-shadow:none;color:inherit;font-size:17px;font-weight:600}
 .tete [data-va=profil]{background:color-mix(in srgb,var(--action) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--action) 14%,transparent)}
+.nuit .defile:not(.trouve *) .liste>.li.neuf.rate:not(:active,.tenue){--f:11%}
