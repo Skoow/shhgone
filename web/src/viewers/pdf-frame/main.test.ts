@@ -1,17 +1,20 @@
 // @vitest-environment happy-dom
 // Cadre PDF : zooms rapides (un seul rendu à la fois par canvas, comme l'impose pdf.js) et mémoire
 // des pages sorties de l'écran.
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 
 type Task = { promise: Promise<void>; cancel: () => void; fin: () => void; scale: number };
 const tasks: Task[] = [];
+let numPages = 1;
+/** Réponse de getPage retenue, si le test en pose une. */
+let attente: Promise<void> | null = null;
 const occupes = new Set<unknown>();
 vi.mock("pdfjs-dist/build/pdf.worker.mjs", () => ({}));
 vi.mock("pdfjs-dist", () => ({
   getDocument: () => ({
     promise: Promise.resolve({
-      numPages: 1,
-      getPage: async () => ({
+      numPages,
+      getPage: async () => (await attente, {
         getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 200 * scale, scale }),
         cleanup: () => undefined,
         render: ({ canvas, viewport }: { canvas: unknown; viewport: { scale: number } }) => {
@@ -46,13 +49,23 @@ vi.stubGlobal(
     }
   },
 );
+beforeEach(() => {
+  vi.resetModules();
+  document.body.innerHTML = "";
+  tasks.length = 0;
+});
+async function ouvrir(pages: number) {
+  numPages = pages;
+  await import("./main");
+  const labels = { zoomIn: "plus", zoomOut: "moins", fit: "ajuster", page: "{k}/{n}", limit: "{k} premières sur {n}" };
+  window.dispatchEvent(new MessageEvent("message", { data: { type: "pdf", bytes: new ArrayBuffer(1), labels }, source: window.parent as never }));
+  await vi.waitFor(() => expect(document.querySelector("canvas")).not.toBeNull());
+}
 const pause = () => new Promise((r) => setTimeout(r, 5));
 
 it("deux zooms pendant un rendu : le dernier zoom est dessiné ; page sortie de l'écran : canvas vidé, hauteur gardée, puis redessinée", async () => {
-  await import("./main");
-  const labels = { zoomIn: "plus", zoomOut: "moins", fit: "ajuster", page: "{k}/{n}" };
-  window.dispatchEvent(new MessageEvent("message", { data: { type: "pdf", bytes: new ArrayBuffer(1), labels }, source: window.parent as never }));
-  await vi.waitFor(() => expect(document.querySelector("canvas")).not.toBeNull());
+  await ouvrir(1);
+  expect(document.querySelector(".pages p")).toBeNull();
   const c = document.querySelector("canvas")!;
   const plus = document.querySelector<HTMLButtonElement>('[aria-label="plus"]')!;
   voir(true);
@@ -73,4 +86,24 @@ it("deux zooms pendant un rendu : le dernier zoom est dessiné ; page sortie de 
   voir(true);
   await pause();
   expect(c.width).toBeGreaterThan(0);
+});
+
+it("501 pages : 500 dessinables, le vrai total dit sur chaque page, et la limite dite à la fin", async () => {
+  await ouvrir(501);
+  const pages = document.querySelectorAll("canvas");
+  expect(pages).toHaveLength(500);
+  expect(pages[499]!.getAttribute("aria-label")).toBe("500/501");
+  expect(document.querySelector(".pages")!.lastElementChild!.textContent).toBe("500 premières sur 501");
+});
+
+it("page sortie de l'écran avant la réponse de pdf.js : jamais dessinée", async () => {
+  await ouvrir(1);
+  let lire!: () => void;
+  attente = new Promise((r) => (lire = r));
+  voir(true);
+  voir(false);
+  lire();
+  await pause();
+  attente = null;
+  expect(tasks).toHaveLength(0);
 });

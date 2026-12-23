@@ -5,7 +5,7 @@
 // « Créez une passkey sur cet appareil » après la clé. Le module de compte est remplacé par un double.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
-import { appareil, attendre, bouton, cocher, demonter, erreurDe, monter, presser, PREUVE, saisir } from "./pages.test-helper";
+import { appareil, attendre, bouton, demonter, erreurDe, monter, presser, PREUVE, saisir } from "./pages.test-helper";
 
 const texte = () => document.body.textContent!.replace(/\s+/g, " ");
 const C = vi.hoisted(() => ({

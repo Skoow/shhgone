@@ -4,7 +4,6 @@
 // servies en anglais).
 import { expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
-import { foot } from "./foot-helpers";
 
 // WebKit signale comme exception de la page (« Fetch API cannot load … due to access control
 // checks ») une requête encore en cours (GET /api/status, /api/payment) annulée par la navigation

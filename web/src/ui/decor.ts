@@ -8,20 +8,7 @@ export function rng(seed: number): () => number {
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
-const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const GLYPHS = "abcdefghijkmnopqrstuvwxyz0123456789+/=";
-
-/** `rows` lignes de `cols` caractères de l'alphabet base64, séparées par « \n ». Déterministe. */
-export function cipherText(seed: number, cols: number, rows: number): string {
-  const r = rng(seed);
-  const lines: string[] = [];
-  for (let y = 0; y < rows; y++) {
-    let line = "";
-    for (let x = 0; x < cols; x++) line += B64[(r() * 64) | 0];
-    lines.push(line);
-  }
-  return lines.join("\n");
-}
 
 /**
  * Brouille la part `k` (0 à 1) du début de `text` en glyphes tirés de `seed` ; les espaces

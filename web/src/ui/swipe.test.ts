@@ -36,4 +36,18 @@ describe("glisser vers la gauche pour retirer (composeur, téléphone)", () => {
     expect(onremove).toHaveBeenCalledOnce();
     off?.();
   });
+  it("second doigt posé à gauche : ignoré, la ligne ne part pas", () => {
+    const node = document.createElement("div");
+    Object.defineProperty(node, "offsetWidth", { value: 390 });
+    const onremove = vi.fn();
+    swipeToRemove(onremove, { reduced: true })(node);
+    const ev = (type: string, x: number, pointerId: number) => node.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: 0, pointerType: "touch", pointerId, isPrimary: pointerId === 1 }));
+    ev("pointerdown", 300, 1);
+    ev("pointermove", 285, 1);
+    ev("pointerdown", 60, 2);
+    ev("pointermove", 58, 2);
+    ev("pointerup", 58, 2);
+    ev("pointerup", 285, 1);
+    expect(onremove).not.toHaveBeenCalled();
+  });
 });

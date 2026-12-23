@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
+import { fromStore, writable } from "svelte/store";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -306,6 +307,21 @@ describe("UndoToast", () => {
     await vi.advanceTimersByTimeAsync(1900);
     expect(ondismiss).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(200);
+    expect(ondismiss).toHaveBeenCalledTimes(1);
+  });
+  it("nouveau message pendant le survol : le minuteur reste arrêté", async () => {
+    vi.useFakeTimers();
+    const ondismiss = vi.fn();
+    const message = writable("un");
+    const lu = fromStore(message);
+    show(UndoToast, { get message() { return lu.current; }, onundo() {}, ondismiss });
+    document.querySelector(".toast")!.dispatchEvent(new Event("pointerenter"));
+    message.set("deux");
+    flushSync();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ondismiss).not.toHaveBeenCalled();
+    document.querySelector(".toast")!.dispatchEvent(new Event("pointerleave"));
+    await vi.advanceTimersByTimeAsync(6000);
     expect(ondismiss).toHaveBeenCalledTimes(1);
   });
   it("focus : même pause", async () => {

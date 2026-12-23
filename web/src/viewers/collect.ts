@@ -2,11 +2,9 @@
 // type sûr (TYPE_SUR), tranches repliées tous les 64 Mio et remises à zéro aussitôt. Un seul aperçu à la fois.
 import type { Opened } from "../index";
 import { safeBlobType } from "./blobs";
+import { FOLD_BYTES } from "./save";
 
 const aborted = () => new DOMException("Aperçu annulé", "AbortError");
-
-/** Tranches repliées dans le Blob tous les 64 Mio (comme blobDownloads, save.ts) : au plus ~64 Mio de clair en mémoire JS. */
-export const PREVIEW_FOLD = 64 * 1048576;
 
 /**
  * Blob d'aperçu de l'élément i. `onBytes(lus, total)` après chaque tranche. `signal` arrête
@@ -19,7 +17,7 @@ export async function collectPreview(
   i: number,
   onBytes: (done: number, total: number) => void,
   signal?: AbortSignal,
-  foldBytes = PREVIEW_FOLD,
+  foldBytes = FOLD_BYTES,
 ): Promise<Blob> {
   const type = safeBlobType(opened.previewKind(i), opened.manifest.items[i]?.mime ?? "");
   if (type === null) throw new Error("type_refuse");

@@ -51,6 +51,19 @@ describe("runTransition (UI §20.2 K2)", () => {
     return p;
   });
 
+  it("deux transitions à la suite : la première, interrompue, laisse à la seconde son mouvement réduit", async () => {
+    const un = fakeApi();
+    const p1 = runTransition(() => undefined, { reduced: true });
+    const deux = fakeApi();
+    const p2 = runTransition(() => undefined, { reduced: true });
+    un.finish();
+    await p1;
+    expect(document.documentElement.classList.contains("vt-reduced")).toBe(true);
+    deux.finish();
+    await p2;
+    expect(document.documentElement.className).toBe("");
+  });
+
   it("avec l'API : skipTransition au premier pointerdown, écouteurs retirés ensuite", async () => {
     const api = fakeApi();
     const update = vi.fn();

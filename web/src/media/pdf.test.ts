@@ -58,7 +58,7 @@ describe("PDF (spec §35.2)", () => {
     for (const n of [7, 8]) expect(s).not.toMatch(new RegExp(`\\n${n} 0 obj null`, "u"));
     // Tout le reste octet pour octet : pages, miniature, contenu, police, trailers (/ID compris).
     const diff = [...src].flatMap((b, i) => (b === out[i] ? [] : [i]));
-    const neutral = entries.filter(([n]) => [6, 9, 10].includes(n)).map(([n, off]) => [off, s.indexOf("endobj", off)] as const);
+    const neutral = entries.filter(([n]) => [6, 9, 10].includes(n)).map(([, off]) => [off, s.indexOf("endobj", off)] as const);
     expect(diff.every((i) => neutral.some(([a, b]) => i > a && i < b))).toBe(true);
     expect(s).toContain("(Bonjour Shhdrop) Tj");
     expect(s.match(/\/ID \[<0123456789ABCDEF/gu)?.length).toBe(2);

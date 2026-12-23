@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { cipherText, rng, scramble } from "./decor";
+import { rng, scramble } from "./decor";
 
 describe("decor (UI §20.2 S1)", () => {
   it("rng : déterministe, dans [0, 1)", () => {
@@ -15,20 +15,6 @@ describe("decor (UI §20.2 S1)", () => {
       expect(v).toBeLessThan(1);
     }
     expect(rng(0)()).toBe(rng(1)()); // graine nulle ramenée à 1, comme le prototype
-  });
-
-  it("cipherText(77, 40, 6) stable", () => {
-    const t = cipherText(77, 40, 6);
-    expect(t).toMatchInlineSnapshot(`
-      "RQihsMiLrAud1LlZgeY7v4AxDSIrzql9iElrkdK2
-      olrqlGqjOy8XyoFRv8kK+3Had9Pdyyuich4gxJgr
-      jlG2CGvU4pfS/4e8hV0bdmNEi211O8j6YqIpqNjk
-      jBq28H9zh1FET2QbGX961KdF9Dy7ZcwxogtDC9F4
-      paQtlCOtMlsXldDp2EQuiyV50SSej1hrXQCnKILJ
-      s4XNhgZs8TN++v89pU+F0NLXfzj5bp3IUSS5zBv8"
-    `);
-    expect(t.split("\n").map((l) => l.length)).toEqual([40, 40, 40, 40, 40, 40]);
-    expect(t).toMatch(/^[A-Za-z0-9+/\n]+$/);
   });
 
   it("scramble : k = 0 inchangé, k = 1 même longueur, espaces gardées", () => {

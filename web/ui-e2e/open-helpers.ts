@@ -87,7 +87,7 @@ export async function sendShare(
     }
     // Nom du partage : premier champ des options.
     if (o.title !== undefined) await opts.getByLabel("Nom du partage (facultatif)").fill(o.title);
-    if (o.opens !== undefined) await choisirOuvertures(page, opts, o.opens);
+    if (o.opens !== undefined) await choisirOuvertures(opts, o.opens);
     if (o.download === false) {
       const sw = opts.getByRole("switch", { name: "Autoriser le téléchargement" });
       await sw.click();
@@ -212,7 +212,7 @@ export async function goSecurity(page: Page) {
  * Nombre d'ouvertures (D42-90 : 10 pour toutes les offres, donc « − n + » au lieu du contrôle
  * segmenté, Options.svelte) : « Augmenter » ou « Diminuer », comme une personne, jusqu'à n.
  */
-export async function choisirOuvertures(page: Page, opts: Locator, n: number): Promise<void> {
+export async function choisirOuvertures(opts: Locator, n: number): Promise<void> {
   const groupe = opts.getByRole("group", { name: "Ouvertures" });
   const valeur = groupe.locator(".value");
   for (let k = 0; k < 20; k++) {

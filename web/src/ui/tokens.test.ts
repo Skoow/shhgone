@@ -55,27 +55,13 @@ const PAIRS: [string, string, number, number][] = [
   ["--accent-text", "--accent-tint", 9.54, 4.5],
   ["--info", "--surface-2", 7.98, 4.5],
   ["--plus", "--surface-2", 8.14, 4.5],
-  ["--plus", "--plus-tint", 7.72, 4.5],
   ["--plus", "--bg", 9.39, 4.5],
-  ["--plus-line", "--surface-2", 6.26, 3],
-  ["--plus-line", "--bg", 7.22, 3],
-  ["--text", "--plus-tint", 13.5, 4.5],
   ["--pro", "--surface-2", 4.8, 4.5],
-  ["--pro", "--pro-tint", 4.76, 4.5],
   ["--pro", "--bg", 5.54, 4.5],
   ["--pro-line", "--surface-2", 3.45, 3],
   ["--pro-line", "--bg", 3.98, 3],
-  ["--text", "--pro-tint", 14.12, 4.5],
   ["--line-strong", "--surface-2", 3.5, 3],
 ];
-
-describe("bleu des boutons pleins", () => {
-  it("texte blanc ≥ 4,5:1 sur --sig-blue et --sig-blue-hover ; bouton ≥ 3:1 sur --bg", () => {
-    expect(contrast("#FFFFFF", hex("--sig-blue"))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast("#FFFFFF", hex("--sig-blue-hover"))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(hex("--sig-blue"), hex("--bg"))).toBeGreaterThanOrEqual(3);
-  });
-});
 
 describe("jetons de couleur (UI §3.1, §3.2)", () => {
   for (const [fg, bg, published, min] of PAIRS) {
@@ -142,17 +128,14 @@ describe("deux bleus Plus (ciel) et Pro (profond), retours BLUE", () => {
     return (x * 60 + 360) % 360;
   };
   it("bleus (ni vert ni violet) : teinte entre 185° et 235°", () => {
-    for (const k of ["--plus", "--plus-line", "--pro", "--pro-line"]) {
+    for (const k of ["--plus", "--pro", "--pro-line"]) {
       expect(hueOf(hex(k)), k).toBeGreaterThanOrEqual(185);
       expect(hueOf(hex(k)), k).toBeLessThanOrEqual(235);
     }
   });
-  it("Plus et Pro distincts : ≥ 20° de teinte, Plus nettement plus clair (texte, pointillés, fond)", () => {
+  it("Plus et Pro distincts : ≥ 20° de teinte, Plus nettement plus clair", () => {
     expect(hueOf(hex("--pro")) - hueOf(hex("--plus"))).toBeGreaterThanOrEqual(20);
-    expect(hueOf(hex("--pro-line")) - hueOf(hex("--plus-line"))).toBeGreaterThanOrEqual(20);
     expect(contrast(hex("--plus"), hex("--pro"))).toBeGreaterThanOrEqual(1.6);
-    expect(contrast(hex("--plus-line"), hex("--pro-line"))).toBeGreaterThanOrEqual(1.6);
-    expect(hex("--plus-tint")).not.toBe(hex("--pro-tint"));
   });
 });
 
@@ -166,12 +149,11 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn",
       "--warn-tint", "--info", "--selection", "--scrim",
       // Formules payantes
-      "--plus", "--plus-tint", "--plus-line", "--pro", "--pro-tint", "--pro-line",
+      "--plus", "--pro", "--pro-line",
       // refonte de l'accueil : boutons pleins
-      "--sig-blue", "--sig-blue-hover",
       // §20.3 matière et aurore
       "--bg-deep", "--hair", "--hair-2", "--vessel", "--edge-hi", "--seal-light",
-      "--paper", "--ink", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o",
+      "--ink", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o",
       // §4.1 familles
       "--font-sans", "--font-display", "--font-mono",
       // §4.2
@@ -195,7 +177,7 @@ describe("autres jetons (UI §4.2, §5, §7.2)", () => {
       "--dur-instant", "--dur-fast", "--dur-base", "--dur-slow",
       "--ease-out", "--ease-in", "--ease-in-out",
       // §20.3 mouvement v2
-      "--dur-press", "--dur-view", "--dur-orbit", "--dur-ambient",
+      "--dur-press", "--dur-view", "--dur-ambient",
       "--dur-ambient-2", "--dur-ambient-3", "--ease-view",
       // accueil v3
       "--ease-settle",
@@ -257,7 +239,6 @@ describe("direction artistique v2 (UI §20.3)", () => {
       "--vessel": "rgb(17 20 27 / 0.62)",
       "--edge-hi": "inset 0 1px 0 rgb(255 255 255 / 0.06)",
       "--seal-light": "#C9FBE8",
-      "--paper": "#EEF1F5",
       "--ink": "#0B0D12",
       "--aur-mint-o": "0.18",
       "--aur-tide-o": "0.34",
@@ -266,7 +247,6 @@ describe("direction artistique v2 (UI §20.3)", () => {
       "--e-vessel": "0 40px 80px -32px rgb(0 0 0 / 0.75), 0 12px 24px -12px rgb(0 0 0 / 0.5)",
       "--dur-press": "90ms",
       "--dur-view": "420ms",
-      "--dur-orbit": "7.2s",
       "--dur-ambient": "46s",
       "--dur-ambient-2": "58s",
       "--dur-ambient-3": "64s",
@@ -322,6 +302,17 @@ describe("direction artistique v2 (UI §20.3)", () => {
   });
 });
 
+it("toute variable CSS lue sans valeur de repli est définie quelque part", () => {
+  const srcDir = dirname(here);
+  const texts = (readdirSync(srcDir, { recursive: true }) as string[])
+    .filter((f) => /\.(css|svelte|ts)$/.test(f) && !f.endsWith(".test.ts"))
+    .map((f) => [f, readFileSync(join(srcDir, f), "utf8")] as const);
+  // Écrite en CSS (« --x: »), par une directive Svelte (« style:--x ») ou par setProperty("--x").
+  const defined = new Set(texts.flatMap(([, s]) => [...s.matchAll(/(?:style:|["'])?(--[a-z0-9-]+)(?=\s*:|["'=}\s/>])/g)].map((m) => m[1]!)));
+  const missing = texts.flatMap(([f, s]) => [...s.matchAll(/var\((--[a-z0-9-]+)\)/g)].filter((m) => !defined.has(m[1]!)).map((m) => `${f} ${m[1]}`));
+  expect(missing).toEqual([]);
+});
+
 describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
   it("sombre par défaut ; clair seulement dans tokens.css, par l'appareil (sauf choix sombre) ou par le choix clair", () => {
     expect(/:root\s*\{([^}]*)\}/.exec(css)![1]).toMatch(/color-scheme:\s*dark;/);
@@ -339,8 +330,8 @@ describe("thèmes sombre et clair (UI §3.4) et contraste forcé", () => {
     // Toute couleur de texte, de fond, de trait ou de voile du thème sombre a sa valeur claire.
     const doivent = ["--bg", "--surface-1", "--surface-2", "--surface-3", "--glass", "--line", "--line-strong", "--text", "--text-2", "--text-3", "--text-disabled",
       "--accent", "--accent-hover", "--on-accent", "--accent-text", "--accent-tint", "--danger", "--on-danger", "--danger-tint", "--warn", "--warn-tint", "--info",
-      "--plus", "--plus-tint", "--plus-line", "--pro", "--pro-tint", "--pro-line", "--selection", "--scrim", "--bg-deep", "--hair", "--hair-2", "--vessel",
-      "--edge-hi", "--seal-light", "--paper", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-2", "--e-3", "--edge", "--e-vessel", ...THEME_TOKENS];
+      "--plus", "--pro", "--pro-line", "--selection", "--scrim", "--bg-deep", "--hair", "--hair-2", "--vessel",
+      "--edge-hi", "--seal-light", "--aur-mint-o", "--aur-tide-o", "--aur-ink-o", "--e-2", "--e-3", "--edge", "--e-vessel", ...THEME_TOKENS];
     for (const k of doivent) expect(LIGHT.has(k), k).toBe(true);
   });
   it("le choix explicite l'emporte : [data-theme] posé sur <html> seulement par app/theme.svelte.ts", () => {
@@ -550,11 +541,11 @@ const lhex = (name: string): string => {
 /** Jetons ajoutés avec le thème clair (anciennes valeurs écrites dans les composants). */
 const THEME_TOKENS = [
   "--fg-rgb", "--accent-rgb", "--blue-rgb", "--blue-2-rgb", "--blue-3-rgb", "--sky-rgb", "--deep-rgb", "--grey-rgb", "--gold-rgb", "--shadow-rgb",
-  "--night", "--band", "--band-grad", "--panel", "--card-grad", "--card-solid", "--ic-grad", "--menu-bg", "--sunk", "--chip", "--well", "--demo-bg",
-  "--pay-grad", "--tier-bg", "--tier-plus-bg", "--tier-pro-bg", "--drop-bg", "--drop-fill", "--vessel-drop",
-  "--fg-hi", "--text-cool-0", "--text-cool", "--text-cool-b", "--text-cool-2", "--text-cool-3", "--hue-blue", "--hue-blue-2", "--hue-cyan", "--hue-amber",
+  "--night", "--card-grad", "--card-solid", "--ic-grad", "--menu-bg", "--sunk",
+  "--pay-grad", "--drop-bg", "--drop-fill", "--vessel-drop",
+  "--fg-hi", "--text-cool-b", "--hue-blue", "--hue-cyan", "--hue-amber",
   "--link-blue", "--on-plus",
-  "--term-bg", "--term-bg-2", "--term-text", "--term-cmd", "--term-dim", "--term-alert",
+  "--term-bg-2", "--term-text", "--term-cmd",
   "--pseudo-0", "--pseudo-1", "--pseudo-2", "--pseudo-3", "--pseudo-4", "--pseudo-5", "--pseudo-6", "--pseudo-7", "--pseudo-8", "--pseudo-9", "--on-pseudo",
   "--bulle-autre", "--bulle-moi", "--bulle-moi-meta", "--bulle-moi-text-2", "--fil-bg", "--barre-salon", "--pastille", "--reaction-mienne", "--lu",
 ];
@@ -565,9 +556,9 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
     ...PAIRS.map(([fg, bg, , min]) => [fg, bg, min] as [string, string, number]),
     ["--text", "--surface-1", 4.5], ["--text-2", "--bg", 4.5], ["--text-3", "--bg", 4.5], ["--text-3", "--surface-3", 4.5],
     ["--accent-text", "--bg", 4.5], ["--accent-text", "--surface-1", 4.5], ["--accent-text", "--surface-2", 4.5], ["--danger", "--bg", 4.5], ["--warn", "--bg", 4.5], ["--info", "--bg", 4.5],
-    ["--text-cool", "--bg", 4.5], ["--text-cool-0", "--bg", 4.5], ["--text-cool-b", "--bg", 4.5], ["--text-cool-2", "--bg", 4.5], ["--text-cool-3", "--bg", 4.5],
-    ["--hue-blue", "--bg", 4.5], ["--hue-blue-2", "--bg", 4.5], ["--hue-cyan", "--bg", 4.5], ["--hue-amber", "--bg", 4.5], ["--link-blue", "--bg", 4.5],
-    ["--fg-hi", "--bg", 4.5], ["--on-plus", "--plus", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5], ["--term-dim", "--bg", 4.5], ["--term-alert", "--bg", 4.5],
+    ["--text-cool-b", "--bg", 4.5],
+    ["--hue-blue", "--bg", 4.5], ["--hue-cyan", "--bg", 4.5], ["--hue-amber", "--bg", 4.5], ["--link-blue", "--bg", 4.5],
+    ["--fg-hi", "--bg", 4.5], ["--on-plus", "--plus", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5],
     ["--bulle-moi-meta", "--bulle-moi", 4.5], ["--bulle-moi-text-2", "--bulle-moi", 4.5], ["--text", "--bulle-moi", 4.5], ["--text", "--bulle-autre", 4.5],
     ["--lu", "--bulle-moi", 4.5], ["--text-2", "--fil-bg", 4.5],
     ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--surface-1", 4.5] as [string, string, number]),
@@ -595,10 +586,7 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
   });
   it("bleus des formules : Plus et Pro distincts, texte blanc lisible sur le bouton bleu", () => {
     expect(contrast(lhex("--plus"), lhex("--pro"))).toBeGreaterThanOrEqual(1.6);
-    expect(contrast(lhex("--plus-line"), lhex("--pro-line"))).toBeGreaterThanOrEqual(1.6);
     expect(contrast("#FFFFFF", lhex("--plus"))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast("#FFFFFF", hex("--sig-blue"))).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(hex("--sig-blue"), lhex("--bg"))).toBeGreaterThanOrEqual(3);
   });
 });
 

@@ -691,6 +691,7 @@ export const fr = {
   "viewer.pdf.zoomOut": "Réduire",
   "viewer.pdf.fit": "Ajuster à la largeur",
   "viewer.pdf.page": "Page {k} sur {n}",
+  "viewer.pdf.limit": "Aperçu limité aux {k} premières pages sur {n}.",
   "viewer.prev": "Élément précédent",
   "viewer.next": "Élément suivant",
   "viewer.count": "{k} / {n}",

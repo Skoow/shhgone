@@ -31,7 +31,7 @@ const linkCard = (page: Page) => page.getByRole("group", { name: "Lien", exact: 
 const pwCard = (page: Page) => page.getByRole("group", { name: "Mot de passe", exact: true });
 /** Valeur complète d'un CopyField (texte pour lecteur d'écran). */
 /** Valeur lue par le lecteur d'écran ; le mot de passe est d'abord affiché (masqué à l'arrivée). */
-const valueOf = async (page: Page, card: ReturnType<typeof linkCard>) => {
+const valueOf = async (card: ReturnType<typeof linkCard>) => {
   const eye = card.locator("[data-reveal]");
   if ((await eye.count()) > 0 && (await eye.getAttribute("aria-pressed")) !== "true") await eye.click();
   return (await card.locator(".sr-only").first().textContent()) ?? "";
@@ -53,7 +53,7 @@ async function stockageOnglet(page: import("@playwright/test").Page, ...secrets:
 test.describe("fr-FR", () => {
   test.use({ locale: "fr-FR", timezoneId: "Europe/Paris" });
 
-  test("deux cartes, copie depuis l'état, coches, Partager (app, copie, QR du lien seul, 4 décembre), Nouveau partage", async ({ page, shh, context, isMobile }) => {
+  test("deux cartes, copie depuis l'état, coches, Partager (app, copie, QR du lien seul, 4 décembre), Nouveau partage", async ({ page, shh, context }) => {
     test.setTimeout(120_000);
     await page.addInitScript(() => {
       const shared: unknown[] = [];
@@ -101,8 +101,8 @@ test.describe("fr-FR", () => {
     // Le rappel « par un autre moyen » revient sous les boutons (campagne d'essais, n° 19).
     await expect(page.locator("[data-ready-advice]")).toContainText("Envoyez le mot de passe par un autre moyen que le lien");
 
-    const link = await valueOf(page, linkCard(page));
-    const password = await valueOf(page, pwCard(page));
+    const link = await valueOf(linkCard(page));
+    const password = await valueOf(pwCard(page));
     // Remasqué : la copie qui suit se fait masquée.
     await pwCard(page).locator("[data-reveal]").click();
     await expect(pwCard(page).locator("[data-masked]")).toBeVisible();
@@ -238,7 +238,7 @@ test.describe("fr-FR", () => {
   test("Supprimer ce partage : confirmation, « Partage supprimé », plus rien sur le serveur", async ({ page, shh, context }) => {
     test.setTimeout(120_000);
     await toReady(page, context, shh.origin);
-    const link = await valueOf(page, linkCard(page));
+    const link = await valueOf(linkCard(page));
     await capture(page, "ready");
     await page.getByRole("button", { name: "Supprimer ce partage" }).click();
     await expect(page.getByText("Supprimer ce partage pour tout le monde ? Le lien ne mènera plus à rien.")).toBeVisible();
@@ -261,7 +261,7 @@ test.describe("fr-FR", () => {
     test.setTimeout(120_000);
     await grantClipboard(context, shh.origin);
     await toReady(page, context, shh.origin);
-    const gen = await valueOf(page, pwCard(page));
+    const gen = await valueOf(pwCard(page));
     expect(gen).toHaveLength(11);
     // Affiché tout collé, sans groupe ni séparateur : ce qu'on lit = la copie.
     await expect(pwCard(page).locator(".val.vis")).toHaveText(gen);
@@ -312,7 +312,7 @@ test.describe("fr-FR", () => {
     const logs: string[] = [];
     page.on("console", (m) => logs.push(m.text()));
     await toReady(page, context, shh.origin);
-    const password = await valueOf(page, pwCard(page));
+    const password = await valueOf(pwCard(page));
     expect(password).toMatch(/^[abcdefghkmnpqrtuvwxyACDEFGHJKLMNPQRTUVWXY23456789!?@#$%&*+\-=/()]{11}$/);
     await expect(pwCard(page).locator(".val.vis")).toHaveText(password);
     await expect(pwCard(page).locator(".gsep, .g")).toHaveCount(0);

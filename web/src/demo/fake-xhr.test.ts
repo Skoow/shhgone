@@ -31,7 +31,7 @@ describe("XHR de démo", () => {
     const handle = async (req: Request) => {
       calls++;
       if (calls === 1) throw new TypeError("Failed to fetch");
-      await new Promise((r, j) => req.signal.addEventListener("abort", () => j(new DOMException("Aborted", "AbortError"))));
+      await new Promise((_, j) => req.signal.addEventListener("abort", () => j(new DOMException("Aborted", "AbortError"))));
       return new Response(null, { status: 204 });
     };
     globalThis.XMLHttpRequest = fakeXHRClass(XMLHttpRequest, isApi, handle, 1e6);

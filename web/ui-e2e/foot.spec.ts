@@ -8,7 +8,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { foot, footLink } from "./foot-helpers";
 import { freshPage, sendShare } from "./open-helpers";
-import { addFile, composerFits, readyHeading, sendButton, sleep } from "./send-helpers";
+import { addFile, composerFits, readyHeading, sendButton } from "./send-helpers";
 
 const SEG = /\/api\/shares\/segments\/\d+(\?from=\d+)?$/;
 

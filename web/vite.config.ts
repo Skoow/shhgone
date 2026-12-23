@@ -611,7 +611,7 @@ export function precompress(): Plugin {
 }
 
 /**
- * Compte par e-mail : drapeau de construction __COMPTES__, `false` par
+ * Compte (passkey) : drapeau de construction __COMPTES__, `false` par
  * défaut en production. Vrai si SHH_SITE_COMPTES vaut exactement « 1 » au build de production, et
  * toujours dans la démo (son faux serveur du compte répond dans l'onglet). Faux, aucun écran n'importe src/account/ (source-rules.test.ts) :
  * aucun code du compte dans le site (contrôle : scripts/check-dist.mjs sans --comptes).
@@ -619,17 +619,15 @@ export function precompress(): Plugin {
  * côté serveur.
  */
 export function comptesActifs(demo: boolean): boolean {
-  // Démo : toujours (connexion essayable ; faux serveur du compte de
-  // l'onglet, src/demo/fake-compte.ts, aucun e-mail envoyé).
+  // Démo : toujours (connexion essayable ; faux serveur du compte de l'onglet, src/demo/fake-compte.ts).
   return demo || process.env.SHH_SITE_COMPTES === "1";
 }
 
 /**
  * Pages du compte : App.svelte ne les voit que par
- * src/routes/compte/pages.ts. Sans __COMPTES__ (défaut, démo), ce module est remplacé par
+ * src/routes/compte/pages.ts. Sans __COMPTES__ (défaut), ce module est remplacé par
  * pages.off.ts (aucune page, aucun import) : ni le module de compte, ni le moteur du salon qu'il
- * charge n'entrent dans le graphe du site (check-dist.mjs : aucune trace du compte ; la démo
- * refuse tout module du salon).
+ * charge n'entrent dans le graphe du site (check-dist.mjs : aucune trace du compte).
  */
 export function comptesPages(actifs: boolean): Plugin {
   const here = fileURLToPath(new URL(".", import.meta.url));

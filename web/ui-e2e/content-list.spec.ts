@@ -217,7 +217,7 @@ test("contrôles à trois niveaux : fichier, catégorie, tout ; pause sans relec
   await expect(row(page, "c.bin")).toHaveAttribute("data-state", "idle", { timeout: 20_000 });
 });
 
-test("visionneuse en panneau : précédent, suivant, Début, Fin, Échap rend le focus, balayage au doigt ; axe ; captures", async ({ page, shh, browser }) => {
+test("visionneuse en panneau : précédent, suivant, Début, Fin, Échap rend le focus, balayage au doigt ; axe ; captures", async ({ page, shh, browser, browserName }) => {
   test.setTimeout(180_000);
   const sent = await share(browser, shh.origin);
   await page.goto(sent.link);
@@ -246,15 +246,25 @@ test("visionneuse en panneau : précédent, suivant, Début, Fin, Échap rend le
   await expect(dlg.getByRole("heading")).toHaveText("foret-brume.jpg");
   await page.keyboard.press("ArrowLeft"); // déjà au début : rien
   await expect(dlg.locator(".count")).toHaveText("1 / 7");
-  // Balayage au doigt (événements de pointeur tactiles) : élément suivant, puis fermeture vers le bas.
+  // Balayage au doigt : élément suivant, puis fermeture vers le bas. Chromium : vrais touchers
+  // (le navigateur garde pour lui ce que `touch-action` lui laisse) ; ailleurs, événements fabriqués.
   const stage = dlg.locator(".stage");
-  const swipe = (dx: number, dy: number) =>
-    stage.evaluate((el, [x, y]) => {
-      const r = el.getBoundingClientRect();
-      const o = { pointerId: 7, pointerType: "touch", bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
-      el.dispatchEvent(new PointerEvent("pointerdown", o));
-      el.dispatchEvent(new PointerEvent("pointerup", { ...o, clientX: o.clientX + x!, clientY: o.clientY + y! }));
-    }, [dx, dy]);
+  const cdp = browserName === "chromium" ? await page.context().newCDPSession(page) : null;
+  await cdp?.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  const swipe = async (dx: number, dy: number) => {
+    const r = (await stage.boundingBox())!;
+    const x = r.x + r.width / 2;
+    const y = r.y + r.height / 2;
+    if (!cdp)
+      return stage.evaluate((el, [x, y, dx, dy]) => {
+        const o = { pointerId: 7, pointerType: "touch", bubbles: true, clientX: x!, clientY: y! };
+        el.dispatchEvent(new PointerEvent("pointerdown", o));
+        el.dispatchEvent(new PointerEvent("pointerup", { ...o, clientX: x! + dx!, clientY: y! + dy! }));
+      }, [x, y, dx, dy]);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 8; k++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * k) / 8, y: y + (dy * k) / 8 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
   await swipe(-80, 4);
   await expect(dlg.getByRole("heading")).toHaveText("lac-gele.jpg");
   await page.keyboard.press("Escape");

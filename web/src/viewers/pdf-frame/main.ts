@@ -12,7 +12,7 @@ import "./frame.css";
 
 (globalThis as unknown as { pdfjsWorker: unknown }).pdfjsWorker = worker;
 
-type Labels = { zoomIn: string; zoomOut: string; fit: string; page: string };
+type Labels = { zoomIn: string; zoomOut: string; fit: string; page: string; limit: string };
 type Msg = { type: "pdf"; bytes: ArrayBuffer; labels: Labels };
 
 const MAX_PAGES = 500;
@@ -26,7 +26,7 @@ function isMsg(d: unknown): d is Msg {
   if (typeof d !== "object" || d === null) return false;
   const o = d as Record<string, unknown>;
   const l = o.labels as Record<string, unknown> | undefined;
-  return o.type === "pdf" && o.bytes instanceof ArrayBuffer && !!l && ["zoomIn", "zoomOut", "fit", "page"].every((k) => typeof l[k] === "string");
+  return o.type === "pdf" && o.bytes instanceof ArrayBuffer && !!l && ["zoomIn", "zoomOut", "fit", "page", "limit"].every((k) => typeof l[k] === "string");
 }
 
 addEventListener("message", (e: MessageEvent) => {
@@ -54,6 +54,7 @@ async function open(m: Msg): Promise<void> {
     stopAtErrors: false,
   }).promise;
   const n = Math.min(doc.numPages, MAX_PAGES);
+  const dire = (s: string, k: number) => s.replace("{k}", String(k)).replace("{n}", String(doc!.numPages));
   const bar = document.createElement("div");
   bar.className = "bar";
   bar.append(
@@ -72,8 +73,13 @@ async function open(m: Msg): Promise<void> {
     const c = document.createElement("canvas");
     c.dataset.page = String(i);
     c.setAttribute("role", "img");
-    c.setAttribute("aria-label", m.labels.page.replace("{k}", String(i)).replace("{n}", String(n)));
+    c.setAttribute("aria-label", dire(m.labels.page, i));
     pages.append(c);
+  }
+  if (doc.numPages > n) {
+    const p = document.createElement("p");
+    p.textContent = dire(m.labels.limit, n);
+    pages.append(p);
   }
   layout();
   send({ type: "rendered", pages: doc.numPages });
@@ -132,10 +138,10 @@ async function draw(c: HTMLCanvasElement) {
 
 /** Page sortie de l'écran : mémoire du canvas rendue ; sa hauteur affichée (posée par draw) reste. */
 function release(c: HTMLCanvasElement) {
+  drawn.delete(c); // un dessin encore en attente s'arrête là
   if (c.style.height === "") return;
   renders.get(c)?.cancel();
   renders.delete(c);
-  drawn.delete(c);
   c.width = c.height = 0;
 }
 

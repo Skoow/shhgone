@@ -71,7 +71,7 @@
     if (current && current !== dismissSelf) current();
     current = dismissSelf;
     left = durationMs;
-    arm();
+    update();
     // Annonce par la région partagée (une région live insérée déjà remplie n'est pas fiable).
     const m = message;
     untrack(() => announce(t("toast.announce", { message: m })));

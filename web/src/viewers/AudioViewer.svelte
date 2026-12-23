@@ -28,6 +28,5 @@
   audio {
     display: block;
     width: min(100%, 520px);
-    color-scheme: dark;
   }
 </style>

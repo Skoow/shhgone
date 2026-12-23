@@ -70,6 +70,21 @@ describe("inDirectory", () => {
     expect(created).toEqual(["photo (2).jpg", "photo (3).jpg", "note.txt"]);
   });
 
+  it("un sous-dossier porte déjà ce nom : nom suivant", async () => {
+    const dir: DirHandle = {
+      async getFileHandle(n, o) {
+        if (n === "photos") throw new DOMException("dossier", "TypeMismatchError");
+        if (!o?.create) throw new DOMException("absent", "NotFoundError");
+        crees.push(n);
+        return { createWritable: async () => writable().impl };
+      },
+      removeEntry: async () => undefined,
+    };
+    const crees: string[] = [];
+    await inDirectory(dir)("photos");
+    expect(crees).toEqual(["photos (2)"]);
+  });
+
   it("téléchargement arrêté : le fichier vide créé est retiré, le nom resservi au nouvel essai", async () => {
     const files = new Set<string>();
     const dir: DirHandle = {

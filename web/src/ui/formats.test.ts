@@ -22,9 +22,13 @@ describe("formatOf", () => {
     expect(f("txt", "iso")).toEqual({ label: "ISO", family: "disk" });
     expect(f("png", "jpeg")).toEqual({ label: "JPG", family: "image" });
   });
+  it("extension au nom d'une propriété d'objet : inconnue, comme les autres", () => {
+    expect(f("constructor")).toEqual({ label: "", family: "file" });
+  });
   it("un document bureautique est un zip : l'extension précise ; un .m4a reste de l'audio", () => {
     expect(f("docx", "zip")).toEqual({ label: "DOC", family: "doc" });
     expect(f("apk", "zip")).toEqual({ label: "APK", family: "exec" });
+    expect(f("jpg", "zip")).toEqual({ label: "ZIP", family: "archive" });
     expect(f("zip", "zip")).toEqual({ label: "ZIP", family: "archive" });
     expect(f("m4a", "mp4")).toEqual({ label: "M4A", family: "audio" });
     expect(f("bin", "mp4")).toEqual({ label: "MP4", family: "video" });

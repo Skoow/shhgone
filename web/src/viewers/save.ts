@@ -65,6 +65,7 @@ export function inDirectory(dir: DirHandle) {
         await dir.getFileHandle(n); // déjà présent : on essaie le nom suivant
         continue;
       } catch (e) {
+        if (named(e, "TypeMismatchError")) continue; // un dossier porte ce nom
         if (!named(e, "NotFoundError")) throw e;
       }
       return writableSink(await (await dir.getFileHandle(n, { create: true })).createWritable(), async () => {

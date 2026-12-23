@@ -40,6 +40,10 @@ body {
   padding: 12px;
   overflow-x: auto;
 }
+.pages p {
+  margin: 12px;
+  text-align: center;
+}
 canvas {
   display: block;
   max-width: none;

@@ -550,7 +550,7 @@ describe("Reçus (D42-75)", () => {
 
   it("Partages : jamais de confirmation, même liste de Salons fermée (décision du 6 décembre)", async () => {
     const { memoriserRecu } = await import("../storage/partages.svelte");
-    const C = await import("../salon/confirmation.svelte");
+    await import("../salon/confirmation.svelte");
     await memoriserRecu({ lien: LIEN, nom: "Photos de Lou", taille: 2048, elements: 3, echeance: Date.now() + 7200_000, restantes: 2 });
     (await import("../storage/cle-liste")).poserCle(null);
     await page();

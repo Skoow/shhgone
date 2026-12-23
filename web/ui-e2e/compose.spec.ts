@@ -223,7 +223,7 @@ test.describe("fr-FR", () => {
     await expect(rows(page)).toHaveCount(3);
   });
 
-  test("types : exécutable signalé, tableur (zip) = document, archive par son contenu", async ({ page, shh, isMobile }) => {
+  test("types : exécutable signalé, tableur (zip) = document, archive par son contenu", async ({ page, shh }) => {
     await open(page, shh.origin);
     const buf = (n: string) => ({ name: n, mimeType: "", buffer: readFileSync(f(n)) });
     await browse(page, [buf("installer.exe"), buf("budget-2026.xlsx"), { name: "sauvegarde", mimeType: "", buffer: readFileSync(f("archive.zip")) }, { name: "vacances.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0x4d, 0x5a, 0x90, 0]) }]);

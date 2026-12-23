@@ -49,7 +49,7 @@ const smallFields = (page: Page) =>
       .map((el) => `${el.id || el.getAttribute("name") || el.tagName} ${getComputedStyle(el).fontSize}`),
   );
 
-const inViewport = (page: Page, loc: ReturnType<Page["locator"]>) =>
+const inViewport = (loc: ReturnType<Page["locator"]>) =>
   loc.evaluate((el) => {
     const r = el.getBoundingClientRect();
     return r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.height > 0;
@@ -201,7 +201,7 @@ test.describe("téléphone façon app", () => {
     await expect(page.getByRole("banner").getByRole("button", { name: /Réglages|English|Français/ })).toBeHidden();
     await expect(foot(page)).toHaveCount(0);
     const send = sendButton(page);
-    expect(await inViewport(page, send)).toBe(true);
+    expect(await inViewport(send)).toBe(true);
     // « + » (Ajouter) collé à gauche de l'envoi, même hauteur, sous le pouce.
     const plus = (await page.getByRole("button", { name: "Ajouter", exact: true }).boundingBox())!;
     const sb = (await send.boundingBox())!;
@@ -299,7 +299,7 @@ test.describe("téléphone façon app", () => {
     await expect(foot(page).getByRole("group", { name: /^(Langue|Language)$/ })).toHaveCount(0); // langue du navigateur, plus de choix
     await page.evaluate(() => scrollTo(0, 0));
     expect(await smallFields(page)).toEqual([]);
-    expect(await inViewport(page, unlockButton(page))).toBe(true);
+    expect(await inViewport(unlockButton(page))).toBe(true);
     expect((await unlockButton(page).boundingBox())!.width).toBeGreaterThan(300); // pleine largeur
     // Page d'un partage : « tirer pour actualiser » bloqué (l'écran verrouillé serait perdu).
     expect(await page.evaluate(() => getComputedStyle(document.body).overscrollBehaviorY)).toBe("none");

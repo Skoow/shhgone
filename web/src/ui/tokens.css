@@ -38,14 +38,8 @@
      SON offre. Texte (--plus, --pro) ≥ 4,5:1 sur tous les fonds ; --*-line (pointillés,
      bordures) ≥ 3:1 (tokens.test.ts). */
   --plus: #3EC1F5;
-  --plus-tint: #0B2433;
-  --plus-line: #1FA8E6;
   --pro: #5C80FF;
-  --pro-tint: #121B40;
   --pro-line: #3461FF;
-  /* Refonte de l'accueil : bleu vif des boutons pleins (texte blanc ≥ 4,5:1). */
-  --sig-blue: #3366FF;
-  --sig-blue-hover: #2A55E8;
   /* Icônes de format : une pastille de couleur par famille, libellé toujours
      écrit en --on-fmt (≥ 4,5:1 sur chacune). Teintes écartées du vert « vérifié » (--accent)
      et des bleus Plus et Pro : 12° au moins sur la roue, plus clair (tokens.test.ts). */
@@ -74,44 +68,27 @@
   --shadow-rgb: 0 0 0;
   /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
   --night: linear-gradient(180deg, #070C1F 0%, #060A1A 45%, #05070F 100%);
-  --band: #0F131B;
-  --band-grad: linear-gradient(180deg, #0E1219, #11151E 30%, #11151E 70%, #0E1219);
-  --panel: rgb(17 20 27 / 0.9);
   --card-grad: linear-gradient(180deg, #161B25, #0F131A);
   --card-solid: rgb(14 17 23);
   --ic-grad: linear-gradient(180deg, #1A1F2A, #12151C);
   --menu-bg: #0C1222;
   --sunk: #0F131A;
-  --chip: #1A2029;
-  --well: rgb(7 9 13 / 0.75);
-  --demo-bg: linear-gradient(180deg, rgb(20 23 30 / 0.94), rgb(12 14 19 / 0.96));
   --pay-grad: linear-gradient(180deg, #161A23, #11141B);
-  --tier-bg: linear-gradient(180deg, rgb(32 34 40 / 0.9), rgb(19 20 24 / 0.9));
-  --tier-plus-bg: linear-gradient(180deg, rgb(11 36 51 / 0.85), rgb(10 15 30 / 0.9));
-  --tier-pro-bg: linear-gradient(180deg, rgb(18 27 64 / 0.85), rgb(10 15 30 / 0.9));
   --drop-bg: rgb(5 7 10 / 0.84);
   --drop-fill: rgb(16 42 35 / 0.32);
   --vessel-drop: rgb(16 42 35 / 0.72);
   /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
   --fg-hi: #FFFFFF;
-  --text-cool-0: #C4CDE3;
-  --text-cool: #C9D1E6;
   --text-cool-b: #B5C0DA;
-  --text-cool-2: #AAB6D3;
-  --text-cool-3: #8F9CBD;
   --hue-blue: #9DB4FF;
-  --hue-blue-2: #B8CBFF;
   --hue-cyan: #7FD6F8;
   --hue-amber: #F5C96B;
   --link-blue: #5596F8;
   --on-plus: #04121B;
   /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
-  --term-bg: rgb(3 9 8 / 0.7);
   --term-bg-2: rgb(3 9 8 / 0.55);
   --term-text: #9FF5D3;
   --term-cmd: #D7FBE9;
-  --term-dim: #4F8F78;
-  --term-alert: #FF8A8A;
   /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
   --pseudo-0: #5FE3B5;
   --pseudo-1: #7CC4FF;
@@ -142,7 +119,6 @@
   --vessel: rgb(17 20 27 / 0.62);
   --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.06);
   --seal-light: #C9FBE8;
-  --paper: #EEF1F5;
   --ink: #0B0D12;
 
   /* §20.3 lumière d'ambiance (aurore) : plafond de luminance K5 */
@@ -233,7 +209,6 @@
   /* §20.3 mouvement v2 */
   --dur-press: 90ms;
   --dur-view: 420ms;
-  --dur-orbit: 7.2s;
   --dur-ambient: 46s;
   --dur-ambient-2: 58s;
   --dur-ambient-3: 64s;
@@ -276,10 +251,7 @@
     --warn-tint: #FAF0D9;
     --info: #2350B8;
     --plus: #0A6E9F;
-    --plus-tint: #E0F1FA;
-    --plus-line: #1A8FC9;
     --pro: #24319A;
-    --pro-tint: #E7EAFC;
     --pro-line: #3550E0;
     --selection: rgb(8 117 83 / 0.22);
     --scrim: rgb(17 20 27 / 0.45);
@@ -289,7 +261,6 @@
     --vessel: rgb(255 255 255 / 0.78);
     --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
     --seal-light: #087553;
-    --paper: #FFFFFF;
     --aur-mint-o: 0.16;
     --aur-tide-o: 0.14;
     --aur-ink-o: 0;
@@ -310,44 +281,27 @@
     --shadow-rgb: 30 40 60;
     /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
     --night: linear-gradient(180deg, #EEF2F8 0%, #F3F5F9 45%, #F5F6F8 100%);
-    --band: #E9EDF3;
-    --band-grad: linear-gradient(180deg, #E8ECF2, #EDF0F5 30%, #EDF0F5 70%, #E8ECF2);
-    --panel: rgb(255 255 255 / 0.92);
     --card-grad: linear-gradient(180deg, #FFFFFF, #F8F9FB);
     --card-solid: #FFFFFF;
     --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
     --menu-bg: #FFFFFF;
     --sunk: #FFFFFF;
-    --chip: #E4E7ED;
-    --well: rgb(17 20 27 / 0.04);
-    --demo-bg: linear-gradient(180deg, #FFFFFF, #F6F7F9);
     --pay-grad: linear-gradient(180deg, #FFFFFF, #F6F7F9);
-    --tier-bg: linear-gradient(180deg, #F6F7F9, #FFFFFF);
-    --tier-plus-bg: linear-gradient(180deg, #E3F2FA, #FFFFFF);
-    --tier-pro-bg: linear-gradient(180deg, #E9ECFC, #FFFFFF);
     --drop-bg: rgb(245 246 248 / 0.9);
     --drop-fill: rgb(8 117 83 / 0.08);
     --vessel-drop: rgb(221 243 234 / 0.85);
     /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
     --fg-hi: #11141B;
-    --text-cool-0: #2E3850;
-    --text-cool: #2E3850;
     --text-cool-b: #3A4560;
-    --text-cool-2: #465172;
-    --text-cool-3: #5A6584;
     --hue-blue: #2F4AC0;
-    --hue-blue-2: #2F4AC0;
     --hue-cyan: #0A6E9F;
     --hue-amber: #7D5200;
     --link-blue: #2350B8;
     --on-plus: #FFFFFF;
     /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
-    --term-bg: rgb(8 117 83 / 0.06);
     --term-bg-2: rgb(8 117 83 / 0.06);
     --term-text: #06603F;
     --term-cmd: #173A2E;
-    --term-dim: #4A7466;
-    --term-alert: #B8322A;
     /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
     --pseudo-0: #087553;
     --pseudo-1: #1D63B8;
@@ -397,10 +351,7 @@
   --warn-tint: #FAF0D9;
   --info: #2350B8;
   --plus: #0A6E9F;
-  --plus-tint: #E0F1FA;
-  --plus-line: #1A8FC9;
   --pro: #24319A;
-  --pro-tint: #E7EAFC;
   --pro-line: #3550E0;
   --selection: rgb(8 117 83 / 0.22);
   --scrim: rgb(17 20 27 / 0.45);
@@ -410,7 +361,6 @@
   --vessel: rgb(255 255 255 / 0.78);
   --edge-hi: inset 0 1px 0 rgb(255 255 255 / 0.8);
   --seal-light: #087553;
-  --paper: #FFFFFF;
   --aur-mint-o: 0.16;
   --aur-tide-o: 0.14;
   --aur-ink-o: 0;
@@ -431,44 +381,27 @@
   --shadow-rgb: 30 40 60;
   /* Fonds des pages, cartes, menus et tuiles (anciennes valeurs écrites dans les composants). */
   --night: linear-gradient(180deg, #EEF2F8 0%, #F3F5F9 45%, #F5F6F8 100%);
-  --band: #E9EDF3;
-  --band-grad: linear-gradient(180deg, #E8ECF2, #EDF0F5 30%, #EDF0F5 70%, #E8ECF2);
-  --panel: rgb(255 255 255 / 0.92);
   --card-grad: linear-gradient(180deg, #FFFFFF, #F8F9FB);
   --card-solid: #FFFFFF;
   --ic-grad: linear-gradient(180deg, #FFFFFF, #F1F3F6);
   --menu-bg: #FFFFFF;
   --sunk: #FFFFFF;
-  --chip: #E4E7ED;
-  --well: rgb(17 20 27 / 0.04);
-  --demo-bg: linear-gradient(180deg, #FFFFFF, #F6F7F9);
   --pay-grad: linear-gradient(180deg, #FFFFFF, #F6F7F9);
-  --tier-bg: linear-gradient(180deg, #F6F7F9, #FFFFFF);
-  --tier-plus-bg: linear-gradient(180deg, #E3F2FA, #FFFFFF);
-  --tier-pro-bg: linear-gradient(180deg, #E9ECFC, #FFFFFF);
   --drop-bg: rgb(245 246 248 / 0.9);
   --drop-fill: rgb(8 117 83 / 0.08);
   --vessel-drop: rgb(221 243 234 / 0.85);
   /* Textes de l'accueil (gris bleutés), teintes des tuiles du menu, lien bleu, texte sur Plus. */
   --fg-hi: #11141B;
-  --text-cool-0: #2E3850;
-  --text-cool: #2E3850;
   --text-cool-b: #3A4560;
-  --text-cool-2: #465172;
-  --text-cool-3: #5A6584;
   --hue-blue: #2F4AC0;
-  --hue-blue-2: #2F4AC0;
   --hue-cyan: #0A6E9F;
   --hue-amber: #7D5200;
   --link-blue: #2350B8;
   --on-plus: #FFFFFF;
   /* Petits terminaux (démonstration de l'accueil, commandes des pages d'information). */
-  --term-bg: rgb(8 117 83 / 0.06);
   --term-bg-2: rgb(8 117 83 / 0.06);
   --term-text: #06603F;
   --term-cmd: #173A2E;
-  --term-dim: #4A7466;
-  --term-alert: #B8322A;
   /* Salon : couleur de chaque pseudo (texte ≥ 4,5:1 sur le fond du thème), bulles, fil. */
   --pseudo-0: #087553;
   --pseudo-1: #1D63B8;
@@ -507,7 +440,6 @@
     --vessel: Canvas;
     --hair: CanvasText;
     --hair-2: CanvasText;
-    --paper: Canvas;
     --ink: CanvasText;
     --seal-light: Highlight;
     --e-2: none;

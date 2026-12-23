@@ -417,7 +417,7 @@
     border-radius: 11px;
     background: rgb(var(--fg-rgb) / 0.05);
     box-shadow: inset 0 0 0 1px var(--hair);
-    color: var(--mint);
+    color: var(--accent-text);
   }
   .mm-t {
     flex: 1 1 auto;
@@ -438,7 +438,7 @@
     padding: 2px 8px;
     border-radius: var(--r-pill);
     background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--mint);
+    color: var(--accent-text);
     font-size: var(--fs-micro);
     font-weight: 600;
   }

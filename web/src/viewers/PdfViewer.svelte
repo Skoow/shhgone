@@ -29,8 +29,9 @@
       const type = (e.data as { type?: unknown }).type;
       if (type === "ready" && !sent) {
         sent = true;
-        const bytes = await blob.arrayBuffer();
-        const labels = { zoomIn: t("viewer.pdf.zoomIn"), zoomOut: t("viewer.pdf.zoomOut"), fit: t("viewer.pdf.fit"), page: t("viewer.pdf.page") };
+        const bytes = await blob.arrayBuffer().catch(() => null);
+        if (!bytes) return fail();
+        const labels = { zoomIn: t("viewer.pdf.zoomIn"), zoomOut: t("viewer.pdf.zoomOut"), fit: t("viewer.pdf.fit"), page: t("viewer.pdf.page"), limit: t("viewer.pdf.limit") };
         f!.contentWindow?.postMessage({ type: "pdf", bytes, labels }, "*", [bytes]);
       } else if (type === "rendered") {
         done = true;

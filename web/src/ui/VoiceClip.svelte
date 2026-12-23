@@ -84,7 +84,7 @@
 </script>
 
 <div class={["clip", size]} data-voice-clip>
-  <button type="button" class="play" aria-label={t(playing ? "voice.pause" : "voice.play", { name })} aria-pressed={playing} onclick={toggle}>
+  <button type="button" class="play" aria-label={t(playing ? "voice.pause" : "voice.play", { name })} onclick={toggle}>
     {#if playing}<Pause size={size === "mini" ? 15 : 20} strokeWidth={2.2} />{:else}<Play size={size === "mini" ? 15 : 20} strokeWidth={2.2} />{/if}
   </button>
   <Waveform

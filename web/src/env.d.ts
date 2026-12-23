@@ -12,7 +12,7 @@ declare const __SHH_BUILD__: string | undefined;
 /** Numéro publié « x.y.z » (vite.config.ts, buildVersion : SHH_VERSION) ; null sans numéro ; absent sous vitest. */
 declare const __SHH_VERSION__: string | null | undefined;
 
-/** Compte par e-mail (vite.config.ts, comptesActifs) : false par défaut et dans la démo ; false sous vitest. */
+/** Compte (vite.config.ts, comptesActifs) : false par défaut, vrai dans la démo ; false sous vitest. */
 declare const __COMPTES__: boolean;
 
 /** Salon : vrai en production avec le compte (création exigée par D42-26), faux dans la démo (pas de serveur du salon) ; faux sous vitest. */

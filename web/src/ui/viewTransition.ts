@@ -21,6 +21,9 @@ type DocWithVT = Document & { startViewTransition?: (cb: () => void) => ViewTran
  */
 export const STALL_MS = 420;
 
+/** Numéro de la dernière transition : une transition interrompue ne retire pas les classes de la suivante. */
+let last = 0;
+
 /**
  * `back` : retour en arrière (annuler, nouvel envoi) ; sur téléphone, l'écran glisse vers la
  * droite au lieu de la gauche (base.css, html.vt-back).
@@ -34,8 +37,9 @@ export async function runTransition(update: () => void, opts: { reduced?: boolea
   const root = doc.documentElement;
   // Mouvement réduit : fondu de 120 ms seulement (base.css, html.vt-reduced).
   const reduced = opts.reduced ?? reducedMotion();
-  if (reduced) root.classList.add("vt-reduced");
-  if (opts.back) root.classList.add("vt-back");
+  root.classList.toggle("vt-reduced", reduced);
+  root.classList.toggle("vt-back", opts.back === true);
+  const mine = ++last;
   let called = false;
   const vt = doc.startViewTransition.call(doc, () => {
     called = true;
@@ -59,8 +63,7 @@ export async function runTransition(update: () => void, opts: { reduced?: boolea
     clearTimeout(stall);
     doc.removeEventListener("pointerdown", skip, { capture: true });
     doc.removeEventListener("keydown", skip, { capture: true });
-    if (reduced) root.classList.remove("vt-reduced");
-    if (opts.back) root.classList.remove("vt-back");
+    if (mine === last) root.classList.remove("vt-reduced", "vt-back");
   }
   // Une exception du rappel remonte à l'appelant.
   await vt.updateCallbackDone;

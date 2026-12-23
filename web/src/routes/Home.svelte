@@ -75,7 +75,7 @@
   </section>
   {#if children}
     <div class="compose" data-slot="compose">
-      <Vessel empty={false} drop={over}>
+      <Vessel drop={over}>
         {@render children()}
       </Vessel>
     </div>

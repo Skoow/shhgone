@@ -6,8 +6,9 @@
 <script lang="ts">
   // Visionneuse en panneau (un panneau, jamais toute la page) :
   // <dialog> natif (showModal : focus piégé, Échap), précédent / suivant, ← → Début Fin,
-  // balayage horizontal au doigt (48 px), balayage vers le bas pour fermer. Images, vidéos,
-  // sons et textes seulement (previewKind) ; SVG, HTML et PDF n'arrivent jamais ici.
+  // balayage horizontal au doigt (48 px), balayage vers le bas pour fermer (sauf sur un
+  // texte, qu'il fait défiler). Images, vidéos, sons, textes et PDF seulement (previewKind) ;
+  // SVG et HTML n'arrivent jamais ici.
   // « Voir seulement » : aucun bouton de téléchargement, mention honnête dans le panneau.
   import { midSplitName } from "../ui/midname";
   import { extLabel, otherBrowser } from "./hint";
@@ -73,7 +74,7 @@
 
   // Chargement de l'élément montré ; le précédent est abandonné, son URL révoquée.
   // noPreview : image de plus de 50 mégapixels ou aux dimensions introuvables (media/dimensions).
-  type Phase = "loading" | "shown" | "undecodable" | "noPreview" | "error" | "corrupt" | "egress";
+  type Phase = "loading" | "shown" | "undecodable" | "noPreview" | "error" | "corrupt" | "egress" | "budget";
   let phase = $state<Phase>("loading");
   let got = $state(0);
   let url = $state<string | null>(null);
@@ -95,8 +96,8 @@
     got = 0;
     let mine: string | null = null;
     // Hors suivi : la lecture touche à l'état du parent (compteurs), qui ne doit pas relancer cet effet.
-    untrack(() => load(c.i, (d) => (got = d), ctl.signal)).then(
-      async (blob) => {
+    untrack(() => load(c.i, (d) => (got = d), ctl.signal))
+      .then(async (blob) => {
         if (ctl.signal.aborted) return;
         // Bombe de décompression : dimensions lues dans l'en-tête, jamais décodée au-delà de la borne.
         if (c.kind === "image" && !(await previewable(blob))) {
@@ -115,19 +116,19 @@
           url = mine;
         }
         phase = "shown";
-      },
-      (e: unknown) => {
+      })
+      .catch((e: unknown) => {
         // Contenu modifié en route : texte fixe, distinct d'une coupure ; limite de
         // téléchargement du partage (403 egress_limit) : définitive, dite telle quelle.
         const name = e instanceof Error ? e.name : "";
-        if (!ctl.signal.aborted) phase = name === "CorruptError" ? "corrupt" : name === "EgressLimitError" ? "egress" : "error";
-      },
-    );
+        if (!ctl.signal.aborted) phase = name === "CorruptError" ? "corrupt" : name === "EgressLimitError" ? "egress" : name === "ReadBudgetError" ? "budget" : "error";
+      });
     return () => {
       ctl.abort();
       if (mine) revoke(mine);
       url = null;
       pdf = null;
+      plain = "";
     };
   });
 
@@ -136,7 +137,7 @@
     at = Math.max(0, Math.min(items.length - 1, k));
   }
   function key(e: KeyboardEvent) {
-    if (at === null) return;
+    if (at === null || e.altKey || e.ctrlKey || e.metaKey) return;
     // Les flèches restent aux contrôles d'un lecteur (avance) et au texte (défilement).
     const tg = e.target as HTMLElement | null;
     if (tg && (tg.closest("video, audio, pre") || tg.tagName === "INPUT")) return;
@@ -199,6 +200,8 @@
         <p class="msg" role="alert">{t("content.corrupt")}</p>
       {:else if phase === "egress"}
         <p class="msg" role="alert" data-egress>{t("dl.fail.egress")}</p>
+      {:else if phase === "budget"}
+        <p class="msg" role="alert">{t("dl.fail.budget")}</p>
       {:else if phase === "noPreview"}
         <p class="msg" role="alert">{viewOnly ? t("content.notViewable") : t("content.noPreview")}</p>
       {:else if phase === "undecodable"}
@@ -318,12 +321,13 @@
     padding: var(--sp-4);
     overflow: auto;
     background: var(--bg-deep);
-    touch-action: pan-y; /* zoom bloqué partout */
+    touch-action: none; /* tout balayage vient ici ; zoom bloqué partout */
   }
   .stage[data-kind="text"],
   .stage[data-kind="plain"] {
     place-items: start center;
     background: var(--surface-1);
+    touch-action: pan-y;
   }
   .stage :global(img),
   .stage :global(video) {

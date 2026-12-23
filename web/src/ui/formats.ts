@@ -13,7 +13,7 @@ export type Format = {
   family: Family;
 };
 
-const EXT: Record<string, Format> = {};
+const EXT: Record<string, Format> = Object.create(null);
 const put = (family: Family, label: string, exts: string[]) => {
   for (const e of exts) EXT[e] = { family, label: label || e.toUpperCase() };
 };
@@ -70,6 +70,9 @@ const SNIFF: Partial<Record<NonNullable<Sniffed>, Format>> = {
   mp3: { family: "audio", label: "MP3" },
 };
 
+/** Familles dont les fichiers peuvent être des zip : l'extension les précise (« DOC », « APK »…). */
+const ZIP_FAMILIES = new Set<Family>(["doc", "sheet", "slides", "book", "exec"]);
+
 /** Familles reconnues par le contenu qui ne cèdent jamais à l'extension. */
 const STRICT = new Set<Family>(["exec", "disk", "archive", "pdf", "image", "font"]);
 
@@ -93,14 +96,12 @@ function saysAudio(x: FormatInput): boolean {
   return (x.mime ?? "").trim().toLowerCase().startsWith("audio/") || x.category === "audio" || x.preview === "audio";
 }
 
-
 export function formatOf(x: FormatInput): Format {
   if (x.kind === "text") return { family: "note", label: "" };
   const byExt = EXT[x.ext];
   if (x.sniffed) {
     const s = SNIFF[x.sniffed];
-    // Un document bureautique est un zip : l'extension le précise (« DOC », « XLS »…).
-    if (x.sniffed === "zip" && byExt && byExt.family !== "archive") return labelled(byExt, x.ext);
+    if (x.sniffed === "zip" && byExt && ZIP_FAMILIES.has(byExt.family)) return byExt;
     if (s && STRICT.has(s.family)) return s;
     if (x.sniffed === "mp4" || x.sniffed === "webm") {
       const audio = byExt?.family === "audio" || saysAudio(x);
@@ -111,7 +112,7 @@ export function formatOf(x: FormatInput): Format {
   }
   if (byExt) {
     if (byExt.family === "video" && AV_CONTAINER.has(x.ext) && saysAudio(x)) return { family: "audio", label: byExt.label };
-    return labelled(byExt, x.ext);
+    return byExt;
   }
   // Inconnu par l'extension : la visionneuse permise donne au moins la famille.
   if (x.preview === "image" || x.preview === "video" || x.preview === "audio") return { family: x.preview, label: short(x.ext) };
@@ -119,9 +120,6 @@ export function formatOf(x: FormatInput): Format {
   return { family: "file", label: short(x.ext) };
 }
 
-function labelled(f: Format, ext: string): Format {
-  return f.label ? f : { family: f.family, label: short(ext) };
-}
 function short(ext: string): string {
   return /^[a-z0-9]{1,4}$/.test(ext) ? ext.toUpperCase() : "";
 }

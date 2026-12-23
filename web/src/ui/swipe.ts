@@ -20,7 +20,8 @@ export function swipeToRemove(onremove: () => void, o: { reduced?: boolean } = {
     let y0 = 0;
     let dx = 0;
     let axis: "x" | "y" | null = null;
-    let active = false;
+    /** Doigt suivi ; null : aucun geste en cours. */
+    let finger: number | null = null;
     const set = (px: number) => {
       node.style.translate = px === 0 ? "" : `${px}px 0`;
       node.classList.toggle("swiping", px !== 0);
@@ -28,7 +29,7 @@ export function swipeToRemove(onremove: () => void, o: { reduced?: boolean } = {
     };
     const down = (e: PointerEvent) => {
       if (e.pointerType !== "touch" || !e.isPrimary) return;
-      active = true;
+      finger = e.pointerId;
       axis = null;
       dx = 0;
       x0 = e.clientX;
@@ -36,11 +37,11 @@ export function swipeToRemove(onremove: () => void, o: { reduced?: boolean } = {
       node.classList.remove("swipe-back");
     };
     const move = (e: PointerEvent) => {
-      if (!active) return;
+      if (e.pointerId !== finger) return;
       const mx = e.clientX - x0;
       axis ??= swipeAxis(mx, e.clientY - y0);
       if (axis !== "x") {
-        if (axis === "y") active = false;
+        if (axis === "y") finger = null;
         return;
       }
       try {
@@ -51,9 +52,9 @@ export function swipeToRemove(onremove: () => void, o: { reduced?: boolean } = {
       dx = Math.min(0, mx);
       set(dx);
     };
-    const up = () => {
-      if (!active) return;
-      active = false;
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== finger) return;
+      finger = null;
       if (axis !== "x") return;
       if (swipeEnd(dx, node.offsetWidth) === "remove") {
         if (!o.reduced) set(-node.offsetWidth);
@@ -63,8 +64,9 @@ export function swipeToRemove(onremove: () => void, o: { reduced?: boolean } = {
         set(0);
       }
     };
-    const cancel = () => {
-      active = false;
+    const cancel = (e: PointerEvent) => {
+      if (e.pointerId !== finger) return;
+      finger = null;
       node.classList.add("swipe-back");
       set(0);
     };
