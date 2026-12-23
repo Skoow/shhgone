@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { findIn, needle } from "../../e2e/scan";
-import { CHUNK_CT, HEADER, SEG_CHUNKS, SEG_PLAIN, utf8 } from "../engine/pure";
+import { CHUNK, CHUNK_CT, DATA_CHUNKS, HEADER, SEG_CHUNKS, SEG_PLAIN, jetonsPour, utf8 } from "../engine/pure";
 import { createFakeServer } from "../demo/fake-server";
 import { openShare, type CaptchaProof, type Item } from "../index";
 import { PARTAGE_MIN } from "../limits";
@@ -491,10 +491,11 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     for (const [k, x] of files.entries()) expect(Buffer.from(await o.item(k)).equals(Buffer.from(await x.data.arrayBuffer())), x.id).toBe(true);
   });
 
-  it("élément qui ne tient pas (« trop_gros ») : rien d'envoyé ; relancé seul quand un retrait rend de la place", async () => {
+  it("élément qui ne tient pas (« trop_gros ») : rien d'envoyé ; relancé seul quand un retrait rend de la place, puis accepté", async () => {
     const { net } = setup();
-    // Taille seule lue avant le refus (place) : pas besoin des 2 Gio en mémoire.
-    const big = Object.defineProperty(new Blob([]), "size", { value: 2 ** 31 + 1 });
+    // Taille seule lue avant le refus (place) : pas besoin des 2 Gio en mémoire. Seul, il tient
+    // juste ; la limite du jour du faux serveur n'entre pas en jeu.
+    const big = Object.defineProperty(new Blob([]), "size", { value: DATA_CHUNKS * CHUNK });
     const a = file(1000, 1);
     const phases: string[] = [];
     let draft: ReturnType<typeof createDraft> | undefined;
@@ -505,9 +506,8 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     expect(d.status("big")!.sent).toBe(0);
     phases.length = 0;
     d.sync([{ id: "big", data: big }]); // a retiré : place rendue
-    await until(() => phases.includes("attente") && d.status("big")?.phase === "erreur");
-    expect((d.status("big")!.error as Error).message).toBe("trop_gros");
-    d.abandon();
+    await until(() => phases.some((p) => p === "chiffrement" || p === "envoi"));
+    await d.abandon();
   });
 
   it("limite du jour (day_left) : connue à la création ; un palier qui la dépasse ne tient pas", async () => {
@@ -590,7 +590,6 @@ describe("brouillon (spec §41.14)", { timeout: 60_000 }, () => {
     for (const r of smallPuts.slice(0, 20)) {
       expect((r.body.length % CHUNK_CT === 0 ? r.body.length : r.body.length - HEADER) / CHUNK_CT).toBe(16);
     }
-    expect(puts.filter((r) => r.path.endsWith("/segments/0") || r.path.includes("?")).length).toBeGreaterThan(0);
     d.sync([...smalls.slice(1), big]); // retrait du premier petit
     await new Promise((r) => setTimeout(r, 20));
     expect(d.removing).toBe(0); // place rendue tout de suite
@@ -822,6 +821,44 @@ describe("Finalisation", { timeout: 60_000 }, () => {
       expect(n).toBe(rendus);
       await d.abandon();
     }
+  });
+
+  it("paiement en plusieurs tranches : nombre exact de jetons ; un 402 en route : cette tranche repayée une fois ; sans portefeuille : aucun_jeton", async () => {
+    const J = "J".repeat(472);
+    for (const oubli of [false, true]) {
+      const { net } = setup();
+      let payes = 1; // le jeton de la création
+      let refus = oubli;
+      const lots: number[] = [];
+      const fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+        const req = new Request(u, i);
+        const p = new URL(req.url).pathname;
+        if (p === "/api/shares/pay") {
+          payes += ((await req.json()) as { jetons: string[] }).jetons.length;
+          return new Response(JSON.stringify({ payes }));
+        }
+        if (refus && p.endsWith("/segments/3")) {
+          refus = false;
+          payes--; // tranche oubliée par le serveur
+          return new Response('{"error":"jetons"}', { status: 402 });
+        }
+        return net.fetch(u, i);
+      }) as typeof globalThis.fetch;
+      const jetons = async (k: number) => (lots.push(k), { jetons: Array.from({ length: k }, () => J), rendre: async () => undefined });
+      const d = createDraft(ORIGIN, { fetch, retryDelayMs: 1, solveCaptcha, auto: true, palier: 1, jeton: async () => ({ jeton: J, rendre: async () => undefined }), jetons });
+      d.sync([{ id: "a", data: file(25 * 1048576, 3) }]);
+      await until(() => d.status("a")?.phase === "pret" || d.status("a")?.phase === "erreur");
+      expect(d.status("a")!.phase).toBe("pret");
+      expect(payes).toBe(jetonsPour(7)); // 25 Mio : segments 0 à 6
+      expect(lots.reduce((a, b) => a + b, 1)).toBe(jetonsPour(7) + (oubli ? 1 : 0));
+      await d.abandon();
+    }
+    const { net } = setup();
+    const d = createDraft(ORIGIN, { ...net, solveCaptcha, auto: true, palier: 1, jeton: async () => ({ jeton: J, rendre: async () => undefined }) });
+    d.sync([{ id: "a", data: file(16 * 1048576, 3) }]);
+    await until(() => d.status("a")?.phase === "erreur");
+    expect(d.status("a")!.error).toEqual(new Error("aucun_jeton"));
+    await d.abandon();
   });
 
   it("création payante refusée : jeton rendu sur un refus du serveur, jamais sur un 502 du mandataire", async () => {

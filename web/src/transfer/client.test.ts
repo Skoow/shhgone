@@ -105,6 +105,7 @@ import {
   openShare,
   shareStatus,
   type CaptchaProof,
+  REFRESH_MAX,
 } from "./client";
 import { prepareCaptcha } from "./prepare";
 import { SERVER_STALL_MS } from "./upload";
@@ -465,7 +466,7 @@ describe("createShare : clés effacées même en cas d'échec", () => {
     await expect(createShare(ORIGIN, items, opts(f))).rejects.toThrow("reseau");
     allWiped();
   });
-  it("échec au scellement (aucun élément)", async () => {
+  it("aucun élément : refusé avant tout", async () => {
     await expect(createShare(ORIGIN, [], opts(globalThis.fetch))).rejects.toThrow("vide");
     // Refusé avant tout : aucune clé tirée, aucun Argon2id.
     expect(captured.kMdp).toEqual([]);
@@ -605,14 +606,12 @@ describe("openShare en flux : segments à la demande, saveItem, collectToBlob", 
     const f = async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input).slice(ORIGIN.length);
       asked.push(path);
-      // Le segment 0 ne répond qu'une fois le segment du manifeste demandé.
-      if (path.endsWith("/segments/0")) await Promise.race([gate, new Promise((r) => setTimeout(r, 2000))]);
+      // Le segment 0 ne répond qu'une fois le segment du manifeste demandé (sinon, délai du test).
+      if (path.endsWith("/segments/0")) await gate;
       if (path.endsWith("/segments/2")) release();
       return base(init?.method ?? "GET", path) ?? defaults(init?.method ?? "GET", path);
     };
-    const t0 = performance.now();
     const o = await openShare(LINK, PW, ORIGIN, undefined, { fetch: f as typeof fetch, retryDelayMs: 1 });
-    expect(performance.now() - t0).toBeLessThan(1500);
     expect(asked.filter((x) => x.includes("/segments/"))).toEqual(["/api/shares/segments/0", "/api/shares/segments/2"]);
     o.wipe();
   });
@@ -638,12 +637,12 @@ describe("openShare en flux : segments à la demande, saveItem, collectToBlob", 
     maxInFlight = 0;
     const parts: Uint8Array[] = [];
     await o.saveItem(0, (c) => void parts.push(new Uint8Array(c)));
-    // Segments lus pendant le déchiffrement des précédents : 3 en vol au plus (lu + 2 d'avance).
+    // Segments lus pendant le déchiffrement des précédents : 3 en vol au plus (D42-50).
     expect(maxInFlight).toBeGreaterThanOrEqual(2);
     expect(maxInFlight).toBeLessThanOrEqual(3);
     expect(same(concat(...parts.map((p) => new Uint8Array(p))), big)).toBe(true);
     const segs = s.calls.filter((x) => x.includes("/segments/"));
-    // 0 et le manifeste à l'ouverture, puis 1 et 2 (données), jamais deux fois le même.
+    // 0 et le manifeste à l'ouverture, puis 1, 2 et 3 (données), jamais deux fois le même.
     expect(new Set(segs).size).toBe(segs.length);
     expect(segs).toEqual(["GET /api/shares/segments/0", "GET /api/shares/segments/6", "GET /api/shares/segments/1", "GET /api/shares/segments/2", "GET /api/shares/segments/3"]);
     o.wipe();
@@ -755,12 +754,12 @@ describe("noms, aperçu et types dangereux à la réception", () => {
 
 
 describe("Opened.watch : serveur redémarré", () => {
-  it("jeton oublié et serveur encore occupé (503) : la surveillance continue ; ouverture terminée (404) : elle s'arrête", async () => {
-    for (const [statut, attendu] of [[503, "retry"], [404, "stop"]] as const) {
+  it("jeton oublié : renouvelé (200) ou serveur encore occupé (503), la surveillance continue ; ouverture terminée (404) : elle s'arrête", async () => {
+    for (const [statut, attendu] of [[200, "retry"], [503, "retry"], [404, "stop"]] as const) {
       const pk = await pack([{ kind: "text", name: "", mime: "text/plain", data: utf8("x") }]);
       let ouvert = false;
       const s = server((m, p) => {
-        if (p.endsWith("/unlock") && ouvert) return j(statut, { error: "x" });
+        if (p.endsWith("/unlock") && ouvert && statut !== 200) return j(statut, { error: "x" });
         return packRoute(pk)(m, p);
       });
       const o = await openShare(LINK, PW, ORIGIN, undefined, s.net);
@@ -768,6 +767,69 @@ describe("Opened.watch : serveur redémarré", () => {
       expect(await o.watch(new AbortController().signal)).toBe(attendu); // /watch répond 404
       o.wipe();
     }
+  });
+});
+
+describe("jeton de lecture oublié par le serveur (D42-31)", () => {
+  /** Partage de deux segments au moins ; les lectures d'après l'ouverture répondent 404 tant que `perdu()`. */
+  async function ouvrir(perdu: (jeton: string) => boolean, segments?: number) {
+    const pk = await pack([{ kind: "file", name: "a", mime: "x/y", data: new Blob([pseudo(9 * 1048576, 4)]) }]);
+    let unlocks = 0;
+    let ouvert = false;
+    const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = String(input).slice(ORIGIN.length);
+      if (p.endsWith("/unlock"))
+        return j(200, { download_token: `t${++unlocks}`, segments: unlocks > 1 ? (segments ?? pk.segments) : pk.segments, envelope: pk.envelope, grant: GRANT0, opens_left: 0, last_open: 1 });
+      const jeton = new Headers(init?.headers).get("Authorization") ?? "";
+      if (ouvert && p.includes("/segments/") && perdu(jeton)) return j(404, { error: "not_found" });
+      return packRoute(pk)(init?.method ?? "GET", p) ?? defaults(init?.method ?? "GET", p);
+    }) as typeof fetch;
+    const o = await openShare(LINK, PW, ORIGIN, undefined, { fetch: f, retryDelayMs: 1 });
+    ouvert = true;
+    return { o, unlocks: () => unlocks - 1 };
+  }
+
+  it("lectures simultanées en 404 : un seul renouvellement, puis contenu exact", async () => {
+    const { o, unlocks } = await ouvrir((jeton) => jeton.endsWith("t1"));
+    expect(same(await o.item(0), pseudo(9 * 1048576, 4))).toBe(true);
+    expect(unlocks()).toBe(1);
+    o.wipe();
+  }, 30_000);
+
+  it("serveur qui répond toujours 404 : REFRESH_MAX renouvellements au plus", async () => {
+    const { o, unlocks } = await ouvrir(() => true);
+    for (let i = 0; i < REFRESH_MAX + 2; i++) expect(await reject(o.item(0))).toBeInstanceOf(NotFoundError);
+    expect(unlocks()).toBe(REFRESH_MAX);
+    o.wipe();
+  }, 30_000);
+
+  it("nombre de segments différent au renouvellement : refusé", async () => {
+    const { o } = await ouvrir((jeton) => jeton.endsWith("t1"), 1);
+    expect(await reject(o.item(0))).toBeInstanceOf(NotFoundError);
+    o.wipe();
+  }, 30_000);
+});
+
+describe("ouverture par le créateur (lien de gestion)", () => {
+  it("S_gestion sur meta et unlock, jamais d'octroi ; octroi ou dernière ouverture rendus : réponse refusée ; gestion et octroi ensemble : refusé", async () => {
+    const pk = await pack([{ kind: "text", name: "", mime: "text/plain", data: utf8("x") }]);
+    const gestion: [string, string | null, string | null][] = [];
+    let reponse: object = { grant: "", last_open: 0 };
+    const f = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = String(input).slice(ORIGIN.length);
+      const h = new Headers(init?.headers);
+      if (/\/(meta|unlock)$/.test(p)) gestion.push([p, h.get("X-Shh-Manage"), h.get("X-Shh-Grant")]);
+      if (p.endsWith("/unlock")) return j(200, { download_token: "t", segments: pk.segments, envelope: pk.envelope, opens_left: 1, ...reponse });
+      return packRoute(pk)(init?.method ?? "GET", p) ?? defaults(init?.method ?? "GET", p);
+    }) as typeof fetch;
+    const net = { fetch: f, retryDelayMs: 1 };
+    const o = await openShare(LINK, PW, ORIGIN, { gestion: MANAGE }, net);
+    expect([o.grant, o.lastOpen]).toEqual(["", false]);
+    const s = b64u(new Uint8Array(32).fill(2));
+    expect(gestion).toEqual([["/api/shares/meta", s, null], ["/api/shares/unlock", s, null]]);
+    o.wipe();
+    for (reponse of [{ grant: GRANT0, last_open: 0 }, { grant: "", last_open: 1 }]) await reject(openShare(LINK, PW, ORIGIN, { gestion: MANAGE }, net));
+    await expect(openShare(LINK, PW, ORIGIN, { gestion: MANAGE, grant: GRANT0 }, net)).rejects.toThrow("octroi_et_gestion");
   });
 });
 

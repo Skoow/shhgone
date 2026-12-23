@@ -83,11 +83,14 @@ describe("xhrUploader", () => {
     await p;
   });
 
-  it("erreur réseau → TypeError ; redirection → TypeError (jamais suivie en silence)", async () => {
+  it("erreur réseau ou délai dépassé → TypeError ; redirection → TypeError (jamais suivie en silence)", async () => {
     vi.stubGlobal("XMLHttpRequest", FakeXHR);
     const p = xhrUploader(URL_, {}, new Uint8Array(1), () => undefined);
     FakeXHR.last.onerror!();
     await expect(p).rejects.toBeInstanceOf(TypeError);
+    const lent = xhrUploader(URL_, {}, new Uint8Array(1), () => undefined);
+    FakeXHR.last.ontimeout!();
+    await expect(lent).rejects.toBeInstanceOf(TypeError);
     const q = xhrUploader(URL_, {}, new Uint8Array(1), () => undefined);
     FakeXHR.last.finish(204, "", "https://ailleurs.test/x");
     await expect(q).rejects.toBeInstanceOf(TypeError);

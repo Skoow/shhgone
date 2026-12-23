@@ -106,7 +106,7 @@ describe("previewKindOf", () => {
     for (const m of ["image/svg+xml", "IMAGE/SVG+XML", "image/svg+xml; charset=utf-8", "text/xml", "application/xml", "image/svg", "text/xsl", "application/xslt+xml", "message/rfc822", "multipart/related", "application/x-mimearchive"]) {
       expect(previewKindOf(file("x", m)), m).toBe("none");
     }
-    for (const m of ["audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/webm", "audio/wav"]) expect(previewKindOf(file("x", m)), m).toBe("audio");
+    for (const m of ["audio/mpeg", "audio/mp4", "audio/aac", "audio/ogg", "audio/webm", "audio/wav", "audio/flac", "audio/x-matroska"]) expect(previewKindOf(file("x", m)), m).toBe("audio");
     for (const m of ["video/mp4", "video/webm", "video/quicktime"]) expect(previewKindOf(file("x", m)), m).toBe("video");
     expect(previewKindOf(file("x", "application/pdf"))).toBe("pdf");
     expect(previewKindOf(file("x", "IMAGE/PNG"))).toBe("image");
