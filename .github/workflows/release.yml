@@ -47,8 +47,32 @@ jobs:
       contents: read
     uses: ./.github/workflows/ci.yml
 
+  # Tests navigateur (job ui de ci.yml, trop long pour chaque étiquette) : le dernier passage
+  # terminé sur ce commit doit être vert, suite entière ou filtrée (correctif urgent,
+  # docs/regles-projet.md). Rouge ou absent : lancer ci.yml à la main sur ce commit (« Run
+  # workflow »), puis « Re-run failed jobs » ici.
+  tests-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: read
+    steps:
+      - name: Tests navigateur verts sur ce commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dernier=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?filter=all&per_page=100" \
+            --jq '.check_runs[] | select(.app.slug == "github-actions" and (.name == "ui" or .name == "ui (filtré)")
+              and (.conclusion == "success" or .conclusion == "failure" or .conclusion == "timed_out"))
+              | [.completed_at, .conclusion, .name] | @tsv' | LC_ALL=C sort | tail -n 1)
+          IFS=$'\t' read -r quand resultat nom <<<"$dernier" || true
+          [ "$resultat" = success ] ||
+            { echo "::error::tests navigateur non verts sur $GITHUB_SHA (dernier passage : ${resultat:-aucun}) : rien ne sera signé"; exit 1; }
+          echo "$nom : réussi le $quand"
+          [ "$nom" = ui ] || echo "::warning::tests navigateur filtrés seulement (correctif urgent) : la suite entière reste à passer"
+
   manifeste:
-    needs: ci
+    needs: [ci, tests-ui]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

@@ -27,9 +27,10 @@ on:
 # annulé par un push.
 # Lancement de nuit ou à la main : groupe à part aussi, sinon un push pendant la nuit annulait
 # le job ui (≈ 1 h 30) et le lancement de 03:37 annulait la CI d'un push en cours (et donc sa
-# publication par pages.yml).
+# publication par pages.yml). À la main : un groupe par commit et par filtre, pour qu'un essai
+# filtré n'annule pas la suite entière du commit candidat.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.event_name || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && format('manuel-{0}-{1}', github.sha, inputs.ui_filtre) || github.event_name == 'schedule' && 'schedule' || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -44,7 +45,7 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
-      - run: cd server && go vet ./... && go test -race -timeout 20m ./...
+      - run: cd server && go vet ./... && go test -race -timeout 20m ./... && GOARCH=386 go build ./...
       - name: govulncheck
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
@@ -69,7 +70,7 @@ jobs:
         uses: ./.github/actions/engine-toolchain
         with:
           wasm-bindgen: "false"
-      # cargo fmt --check, cargo clippy -D warnings (hôte, puis shhdrop-wasm, shhdrop-salon et shhdrop-salon-wasm en wasm32), cargo test.
+      # cargo fmt --check, cargo clippy -D warnings (hôte, puis shhdrop-wasm, shhdrop-salon, shhdrop-salon-wasm et shhdrop-jetons-wasm en wasm32), cargo test.
       - run: make test-engine
       # cargo-audit compilé ici, sans cache (même raison que wasm-bindgen : .github/actions/
       # engine-toolchain), par le Rust épinglé. --deny warnings : un avis « non maintenu »,
@@ -135,6 +136,8 @@ jobs:
       - run: cd web && npm ci --ignore-scripts
       - run: make test-e2e
   ui:
+    # Nom lu par release.yml (job tests-ui) : un passage filtré se distingue de la suite entière.
+    name: ${{ inputs.ui_filtre && 'ui (filtré)' || 'ui' }}
     needs: [go, web]
     # Pas à chaque push (≈ 1 h 30) : à la main, ou chaque nuit.
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
@@ -319,20 +322,24 @@ jobs:
         run: |
           docker build -f deploy/Dockerfile --build-arg SHH_BUILD_ID --build-arg SHH_VERSION --target engine-pkg --output "type=local,dest=$RUNNER_TEMP/image" .
           docker build -f deploy/Dockerfile --build-arg SHH_BUILD_ID --build-arg SHH_VERSION --target web-dist --output "type=local,dest=$RUNNER_TEMP/image" .
-          # SHA256SUMS : « ./… » pour dist/, « pkg/… » pour le moteur, « salon/pkg/… » pour celui du salon (web/scripts/repro.sh).
+          # SHA256SUMS : « ./… » pour dist/, « pkg/… » pour le moteur, « salon/pkg/… » et « paiement/pkg/… » pour ceux du salon et des jetons (web/scripts/repro.sh).
           grep '  \./' sums/SHA256SUMS > "$RUNNER_TEMP/ci-dist.sums" || true
           grep '  pkg/' sums/SHA256SUMS > "$RUNNER_TEMP/ci-pkg.sums" || true
           grep '  salon/pkg/' sums/SHA256SUMS > "$RUNNER_TEMP/ci-salon.sums" || true
+          grep '  paiement/pkg/' sums/SHA256SUMS > "$RUNNER_TEMP/ci-paiement.sums" || true
           # Liste vide = rien à comparer : échec. Le diff compare ensuite les listes entières
           # (un fichier en plus ou en moins dans l'image échoue aussi).
           [ -s "$RUNNER_TEMP/ci-dist.sums" ] || { echo "aucun fichier de dist/ dans SHA256SUMS" >&2; exit 1; }
           [ -s "$RUNNER_TEMP/ci-pkg.sums" ] || { echo "aucun fichier pkg/ dans SHA256SUMS" >&2; exit 1; }
           [ -s "$RUNNER_TEMP/ci-salon.sums" ] || { echo "aucun fichier salon/pkg/ dans SHA256SUMS" >&2; exit 1; }
+          [ -s "$RUNNER_TEMP/ci-paiement.sums" ] || { echo "aucun fichier paiement/pkg/ dans SHA256SUMS" >&2; exit 1; }
           (cd "$RUNNER_TEMP/image/dist" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/image-dist.sums"
           (cd "$RUNNER_TEMP/image" && find pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/image-pkg.sums"
           (cd "$RUNNER_TEMP/image" && find salon/pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/image-salon.sums"
+          (cd "$RUNNER_TEMP/image" && find paiement/pkg -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/image-paiement.sums"
           diff "$RUNNER_TEMP/ci-pkg.sums" "$RUNNER_TEMP/image-pkg.sums"
           diff "$RUNNER_TEMP/ci-salon.sums" "$RUNNER_TEMP/image-salon.sums"
+          diff "$RUNNER_TEMP/ci-paiement.sums" "$RUNNER_TEMP/image-paiement.sums"
           diff "$RUNNER_TEMP/ci-dist.sums" "$RUNNER_TEMP/image-dist.sums"
           echo "image identique à la CI : $(wc -l < "$RUNNER_TEMP/image-pkg.sums") fichiers pkg/, $(wc -l < "$RUNNER_TEMP/image-dist.sums") fichiers dist/"
       - name: Image complète
@@ -362,6 +369,8 @@ jobs:
           docker cp "$id:/site" "$out/site"
           docker rm "$id"
           CADDY="$out/caddy" SHHDROP_BIN="$out/shhdrop" SHHCHECK_BIN="$out/shhcheck" STATIC_DIR="$out/site" deploy/test-proxy.sh
+      - name: Sorties des conteneurs (réseau réel)
+        run: SHH_IMAGE=shhdrop:ci deploy/test-sortie.sh
   # Scripts de déploiement et de build : ShellCheck épinglé (archive vérifiée par son
   # empreinte), go vet du petit programme deploy/shhcheck.
   deploy-lint:
@@ -392,8 +401,14 @@ jobs:
       # AIDE (paquet de la distribution, comme sur le serveur) pour deploy/test-integrite.sh ;
       # sqlite3 pour deploy/test-bases.sh (copie des bases avant une mise à jour).
       - name: AIDE et sqlite3
-        run: sudo apt-get install -y --no-install-recommends aide sqlite3
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends aide sqlite3
       - run: make lint-deploy
+      # Leurs parties qui exigent root, sautées ci-dessus.
+      - name: Essais sous root
+        run: |
+          sudo env "PATH=$PATH" deploy/test-verrous.sh
+          sudo env "PATH=$PATH" deploy/test-outils.sh
+          sudo env "PATH=$PATH" deploy/test-integrite.sh
   # Sauvegarde et restauration de comptes.db et paiements.db (deploy/test-restauration.sh) : en
   # root (montage tmpfs, serveur sous le compte 65532), avec age et sqlite3 de la distribution.
   # Ajouté le 29 novembre : hors de la CI, ce test était cassé depuis la preuve anti-robot de la

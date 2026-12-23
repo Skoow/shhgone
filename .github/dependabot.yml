@@ -27,6 +27,14 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
+  # Relais des appels et contrôles réseau (pion/turn).
+  - package-ecosystem: gomod
+    directory: /deploy/shhcheck
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
   # Moteur Rust (engine/Cargo.lock). wasm-bindgen, js-sys et wasm-bindgen-futures sont publiés
   # ensemble et épinglés par « = » : une seule proposition pour les trois. Une montée de
   # wasm-bindgen demande aussi de changer la version de wasm-bindgen-cli (0.2.130) dans

@@ -202,6 +202,7 @@ jobs:
         run: |
           [[ $HOTE =~ ^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$ ]] || { echo "SHH_SONDE_HOTE hors format : $HOTE" >&2; exit 1; }
           (cd deploy/shhcheck && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/shhcheck" .)
+          sudo apt-get update >/dev/null
           sudo apt-get install -y --no-install-recommends nmap >/dev/null
       - name: Ports TCP ouverts (attendus seulement 22, 80, 443, 3478)
         env:
