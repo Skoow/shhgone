@@ -9,7 +9,8 @@
 // premier décroché). Le portefeuille est dans paiement/appel.ts.
 import { jetonAppel } from "../paiement/appel";
 import type { JetonAppel } from "../paiement/jetons";
-import { SalonError, type Relais } from "./api";
+import type { Relais } from "../appel/relais";
+import { SalonError } from "./api";
 import { AttenteAppel, TropDAppels, type DroitAppel } from "./appel";
 
 export { offresAppel } from "../paiement/appel";

@@ -11,6 +11,7 @@
 import { b64u, unb64u } from "../engine/pure";
 import { signalerMaintenance } from "../maintenance/signal";
 import { estDebit, noterDebit } from "../debit";
+import { lireRelais, type Relais } from "../appel/relais";
 import { PLACES_MAX } from "./creation";
 
 export type Net = { origin: string; fetch: typeof fetch };
@@ -206,15 +207,6 @@ export async function detruire(n: Net, jGestion: Uint8Array, signaler = false): 
 }
 
 /**
- * Identifiants temporaires du relais TURN des appels (rien qui désigne le salon ni le membre).
- * `gratuit` : appel gratuit (D42-66), coupé par le relais à `ttlS` ; `attenteS` : délai avant le
- * prochain appel gratuit dans ce salon, compté depuis la réponse (0 pour un droit payant).
- */
-export type Relais = { urls: string[]; username: string; credential: string; ttlS: number; gratuit: boolean; attenteS: number };
-
-const URL_RELAIS = /^turns?:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(\?transport=(udp|tcp))?$/;
-
-/**
  * POST /api/rooms/call : identifiants du relais pour ce membre (conception des appels §5.1).
  * Sans `gratuit` : droit payant du siège, pris au besoin avec `jetonAnonyme` (UN jeton d'appel,
  * Privacy Pass, dans « Authorization: PrivateToken » ; campagne d'essais n° 30 ; jamais un pass
@@ -231,11 +223,9 @@ export async function relaisAppel(n: Net, jeton: string, o: { jetonAnonyme?: str
     h.Authorization = `PrivateToken token=${o.jetonAnonyme}`;
   }
   const r = await appel(n, "POST", "/call", h, body);
-  const { urls, username, credential, gratuit } = r;
-  if (!Array.isArray(urls) || urls.length < 1 || urls.length > 4 || !urls.every((u) => typeof u === "string" && URL_RELAIS.test(u))) throw invalide();
-  if (typeof username !== "string" || !/^[0-9]{1,12}:[0-9a-f]{32}$/.test(username) || typeof credential !== "string" || !/^[A-Za-z0-9+/]{27}=$/.test(credential)) throw invalide();
-  if (typeof gratuit !== "boolean") throw invalide();
-  return { urls: urls as string[], username, credential, ttlS: entier(r, "ttl_s"), gratuit, attenteS: entier(r, "attente_s") };
+  const x = lireRelais(r);
+  if (x === null || typeof r.gratuit !== "boolean") throw invalide();
+  return x;
 }
 
 /**

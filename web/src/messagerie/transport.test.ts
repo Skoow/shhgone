@@ -120,6 +120,7 @@ function monter(convs: ConvGardee[] = [], o: Partial<Deps> = {}) {
   const et = fauxEtat(convs);
   const recus: [string, number][] = [];
   const signaux: Signal[] = [];
+  const volatiles: [string, Uint8Array][] = [];
   const d: Deps = {
     net: { origin: "https://shhgone.test", fetch: () => Promise.reject(new Error("fetch")) },
     etat: et.e,
@@ -127,13 +128,16 @@ function monter(convs: ConvGardee[] = [], o: Partial<Deps> = {}) {
       recus.push([boite, rang]);
       et.journal.push(`recevoir ${rang}`);
     },
+    volatile: async (boite, trame) => {
+      volatiles.push([boite, trame]);
+    },
     aJour: async () => undefined,
     signaler: (s) => {
       signaux.push(s);
     },
     ...o,
   };
-  return { t: ouvrirTransport(d), et, recus, signaux };
+  return { t: ouvrirTransport(d), et, recus, signaux, volatiles };
 }
 
 const tick = () => vi.advanceTimersByTimeAsync(0);
@@ -299,12 +303,13 @@ describe("messagerie/transport", () => {
     expect(ws.de(0x03)).toEqual([cat([0x03], BOITE, LECTURE, u64(3))]);
   });
 
-  it("rang_ancien_ignore : rang ≤ curseur, rejeu et trame volatile (rang 0) ne sont pas reçus", async () => {
-    const { t, recus } = monter([conv([], 7)]);
+  it("rang_ancien_ignore : rang ≤ curseur, rejeu et trame volatile (rang 0) ne sont pas reçus ; la volatile est remise à part, sans acquittement", async () => {
+    const { t, recus, volatiles } = monter([conv([], 7)]);
     const ws = await pret(t, 7);
     for (const r of [5, 7, 0, 8, 8, 6]) ws.recoit(enTrame(BOITE, r, T1));
     await tick();
     expect(recus).toEqual([[B, 8]]);
+    expect(volatiles).toEqual([[B, T1]]);
   });
 
   it("au rattrapage : le curseur est acquitté une fois (boîte relue depuis le curseur gardé)", async () => {
@@ -1000,7 +1005,7 @@ describe("vecteurs_boites_ws_v1 : engine/vectors/boites-ws-v1.json (écrit par l
     const dep = client("déposer, une trame");
     const id = hex(dep.c.id!);
     const recus: number[] = [];
-    const { t, et, signaux } = monter([{ ...conv([], 0, B0), ecriture: dep.c.ecriture! }], {
+    const { t, et, signaux, volatiles } = monter([{ ...conv([], 0, B0), ecriture: dep.c.ecriture! }], {
       recevoir: async (_b, rang) => {
         recus.push(rang);
       },
@@ -1015,6 +1020,7 @@ describe("vecteurs_boites_ws_v1 : engine/vectors/boites-ws-v1.json (écrit par l
     ws.recoit(vol.m);
     await tick();
     expect(recus).toEqual([tr.n("rang")]);
+    expect(volatiles).toEqual([[hex(B0), vol.c.trame]]);
     expect(signaux).toContainEqual({ sorte: "trou", boite: hex(B0) });
     await et.e.ecrire(hex(B0), (c) => ({ ...c!, envois: [envoi(id, [dep.c.trame_0!])] }));
     await t.envoyer(hex(B0), id);
@@ -1025,6 +1031,32 @@ describe("vecteurs_boites_ws_v1 : engine/vectors/boites-ws-v1.json (écrit par l
     await tick();
     expect(signaux).toContainEqual({ sorte: "refus", boite: hex(B0) });
     t.fermer();
+  });
+
+  it("relais d'appel et trame volatile : octets du client, réponse du serveur ; rien sans boîte prête", async () => {
+    const r = client("relais d'appel");
+    const vol = client("volatil");
+    const B1 = hex(r.c.boite!);
+    tirer([r.c.id!, r.c.id!]);
+    const { t } = monter([{ ...conv([], 0, r.c.boite!), ecriture: vol.c.ecriture! }]);
+    await expect(t.relais(B1)).rejects.toThrow("non_abonne");
+    t.abonner(B1, r.c.lecture!, 0);
+    const ws = dernier();
+    ws.ouvrir();
+    expect([t.pret(B1), t.volatil(B1, vol.c.trame!)]).toEqual([false, false]);
+    ws.recoit(enBoite(0x85, r.c.boite!));
+    await tick();
+    expect([t.pret(B1), t.volatil(B1, vol.c.trame!)]).toEqual([true, true]);
+    expect(ws.de(0x04)).toEqual([vol.m]);
+    const x = t.relais(B1);
+    expect(ws.de(0x08)).toEqual([r.m]);
+    ws.recoit(serveur("résultat du relais d'appel").m);
+    expect(await x).toEqual({ urls: ["turn:relais.example:3478"], username: `1:${"a".repeat(32)}`, credential: `${"b".repeat(27)}=`, ttlS: 14400, gratuit: false, attenteS: 0 });
+    const ferme = t.relais(B1);
+    ws.recoit(enRefus(hex(r.c.id!), 8));
+    await expect(ferme).rejects.toThrow("requete");
+    t.fermer();
+    expect(t.volatil(B1, vol.c.trame!)).toBe(false);
   });
 });
 

@@ -194,7 +194,7 @@ lot de corrections du 16 décembre.
   l'étape 2, décision 4). 200 lecteurs au plus. Une trame relevée par tous est effacée.
 - **Une seule connexion anonyme par appareil** : le WebSocket des boîtes (`GET /api/boxes/ws`), sans session de
   compte ni accueil. Toute opération qui nomme une boîte passe par lui : abonnement (1 024 boîtes au plus par
-  connexion), dépôt, accusé de lecture, trame volatile, création, pose et lecture du point de reprise (protocole :
+  connexion), dépôt, accusé de lecture, trame volatile, création, pose et lecture du point de reprise, identifiants du relais d'appel (protocole :
   `server/internal/boites/protocole.go`, octets d'exemple `engine/vectors/boites-ws-v1.json`, rejoués en Go et en
   TypeScript, pour les apps). Il passe par sa propre connexion HTTP/1.1, jamais multiplexé sur la connexion
   HTTP/2 ou HTTP/3 de la session (§11). 500 connexions anonymes par /64, 1 500 voulues par /48 (1 250 par la part
@@ -354,6 +354,20 @@ lot de corrections du 16 décembre.
     Exigence et test posés pour l'étape 5 : `fichier_efface_a_la_fin_du_minuteur`.
 - **Appels** : gratuits, audio et vidéo. À deux : direct (DTLS-SRTP), relais TURN si besoin ; groupe jusqu'à 8
   (maillage direct). Identifiants TURN demandés avec le jeton de lecture de la boîte, plus avec un siège.
+  - **À deux : codé le 23 décembre 2026, sans écran** (`web/src/messagerie/appels.ts`, écrans à l'étape de la
+    maquette). Plus aucun lien avec un salon : pas de siège, pas de limite de 2 min, pas de pass.
+  - Messages d'appel : ceux des salons (`appel_present`, `appel_signal`…), chiffrés par la conversation et
+    envoyés en **trames volatiles** (0x04) : relayées en direct, jamais rangées. L'état MLS est écrit avant
+    l'envoi, pour qu'une page rechargée ne reprenne pas une clé de message. Acceptés d'un contact seulement.
+  - Relais : demande **0x08** sur la connexion des boîtes, pour une boîte abonnée sur cette connexion avec son
+    jeton de lecture ; identifiants de 4 h, avec une étiquette tirée de l'empreinte du lecteur : le relais compte ses
+    connexions par appareil sans connaître ni la boîte ni le compte.
+  - Adresse IP : en direct, les deux contacts voient l'adresse IP l'un de l'autre. L'option « **Masquer mon
+    adresse IP** » d'un seul des deux suffit : la sienne ne part jamais, et l'appel passe par le relais.
+  - Un seul appel à la fois : en prendre un second raccroche le premier ; un second contact qui appelle s'affiche
+    sans sonnerie.
+  - Limites : un contact hors ligne ne sonne pas (site : page fermée ; apps : notification vide à venir) et
+    n'a **pas encore de trace de l'appel manqué** : elle demande un message rangé, à faire avec les écrans.
 - **Notifications** (apps) : une inscription par appareil auprès d'Apple ou Google ; la notification est **vide**
   (« nouveau message ») ; l'app relève ses boîtes elle-même. Site : notifications du navigateur, même principe,
   sans effort particulier.
@@ -423,6 +437,7 @@ Mis à jour le 17 décembre 2026 (lot de corrections du 16 décembre). Tests : `
 | Demande de contact | qu'une demande arrive dans la boîte de demandes de B ; par l'heure et l'IP en mémoire, la boîte de conversation créée juste avant par le même appareil : il peut relier cette boîte à la boîte de demandes de B, donc au compte de B | qui l'envoie (sauf par l'heure et l'IP), son contenu |
 | Conversation | une boîte, ses lecteurs (un jeton pseudonyme et un curseur par membre), nombre et jour des trames (l'heure en mémoire seulement), **nombre de trames de chaque dépôt** (1 pour un message, jusqu'à 16 pour un Commit, suivi aussitôt d'un point de reprise : il distingue un Commit d'un message, voit l'heure des renouvellements horaires et, dans un groupe, devine le nombre de membres par la taille d'un Commit), époque du point de reprise | quels comptes, le contenu, le minuteur, la taille réelle d'un message |
 | Connexion d'un appareil | **l'ensemble des boîtes qu'il écoute et les trames qu'il y dépose**, son IP en mémoire | les comptes derrière |
+| Appel à deux | qu'un appel a lieu dans une boîte, quand et combien de temps (trames volatiles, demande de relais) ; si l'appel passe par le relais, les deux adresses IP en mémoire et le volume | le son, l'image, qui sont les comptes ; un appel en direct ne passe pas par lui |
 | Notifications | le jeton Apple/Google de l'appareil et ses boîtes | le contenu (vide) |
 | Signalement | ce que la personne choisit d'envoyer | le reste |
 | Réglage du verrou d'ouverture | rien : il est dans le coffre de profil chiffré | s'il est activé, son délai |

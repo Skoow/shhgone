@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { droitAppel, erreurAppel, relaisGratuit, type DemandeRelais, type SondeAppel } from "./appel-offre";
 import { AttenteAppel, TropDAppels } from "./appel";
-import { SalonError, type Relais } from "./api";
+import type { Relais } from "../appel/relais";
+import { SalonError } from "./api";
 import type { JetonAppel } from "../paiement/jetons";
 
 const RELAIS: Relais = { urls: ["turn:turn.example:3478?transport=udp"], username: "1:00", credential: "x", ttlS: 60, gratuit: false, attenteS: 0 };

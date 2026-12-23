@@ -1,115 +1,7 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
 import { Appel, AttenteAppel, TropDAppels, APPEL_MAX, SEUL_MS, avecRedondance, debitVideo, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
-
-type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
-const piste = (kind: "audio" | "video", face?: string): Piste => ({
-  kind,
-  enabled: true,
-  arretee: false,
-  face,
-  onended: null,
-  stop() {
-    this.arretee = true;
-  },
-});
-class FauxFlux {
-  pistes: Piste[] = [];
-  constructor(p: Piste[] = []) {
-    this.pistes = p;
-  }
-  getTracks = () => [...this.pistes];
-  getAudioTracks = () => this.pistes.filter((p) => p.kind === "audio");
-  getVideoTracks = () => this.pistes.filter((p) => p.kind === "video");
-  addTrack = (p: Piste) => void this.pistes.push(p);
-  removeTrack = (p: Piste) => void (this.pistes = this.pistes.filter((x) => x !== p));
-}
-
-const HOTE = "candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host";
-const RELAIS = "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 0.0.0.0 rport 0";
-/** Le même tel que le donne un navigateur : `raddr` porte notre adresse IP publique. */
-const RELAIS_BRUT = RELAIS.replace("0.0.0.0 rport 0", "198.51.100.77 rport 61234");
-
-class FauxPC {
-  static toutes: FauxPC[] = [];
-  localDescription: { type: string; sdp: string } | null = null;
-  remoteDescription: { type: string; sdp: string } | null = null;
-  connectionState = "new";
-  fermee = false;
-  candidats: RTCIceCandidateInit[] = [];
-  transceivers: { sender: { track: unknown; replaceTrack(t: unknown): Promise<void>; getParameters(): { encodings: { maxBitrate?: number }[] }; setParameters(p: unknown): Promise<void>; debit?: number }; receiver: { track: { kind: string } }; direction: string; codecs?: RTCRtpCodec[]; setCodecPreferences(c: RTCRtpCodec[]): void }[] = [];
-  onicecandidate: ((e: { candidate: unknown }) => void) | null = null;
-  ontrack: ((e: { track: unknown }) => void) | null = null;
-  onconnectionstatechange: (() => void) | null = null;
-  constructor(readonly config: RTCConfiguration) {
-    FauxPC.toutes.push(this);
-  }
-  #transceiver(kind: string, track: unknown, direction: string) {
-    const t = {
-      sender: {
-        track,
-        debit: undefined as number | undefined,
-        async replaceTrack(x: unknown) {
-          t.sender.track = x;
-        },
-        getParameters: () => ({ encodings: [{}] as { maxBitrate?: number }[] }),
-        async setParameters(p: unknown) {
-          t.sender.debit = (p as { encodings: { maxBitrate?: number }[] }).encodings[0]?.maxBitrate;
-        },
-      },
-      receiver: { track: { kind } },
-      direction,
-      codecs: undefined as RTCRtpCodec[] | undefined,
-      setCodecPreferences(c: RTCRtpCodec[]) {
-        t.codecs = c;
-      },
-    };
-    this.transceivers.push(t);
-    return t;
-  }
-  addTransceiver(t: string | Piste, init: { direction: string }) {
-    return this.#transceiver(typeof t === "string" ? t : t.kind, typeof t === "string" ? null : t, init.direction);
-  }
-  getTransceivers = () => this.transceivers;
-  #sdp(role: string) {
-    // Un SDP plus long qu'un morceau, avec un candidat d'hôte qui ne doit jamais partir.
-    const lignes = ["v=0", `a=setup:${role}`, "a=fingerprint:sha-256 AA:BB", "m=audio 9 UDP/TLS/RTP/SAVPF 111", `a=${HOTE}`, `a=${RELAIS_BRUT}`, "m=video 9 UDP/TLS/RTP/SAVPF 96"];
-    for (let i = 0; lignes.join("\r\n").length < MORCEAU + 500; i++) lignes.push(`a=rtpmap:${i} codec/90000`);
-    return lignes.join("\r\n") + "\r\n";
-  }
-  createOffer = async () => ({ type: "offer", sdp: this.#sdp("actpass") });
-  createAnswer = async () => ({ type: "answer", sdp: this.#sdp("active") });
-  async setLocalDescription(d: { type: string; sdp: string }) {
-    this.localDescription = d;
-    this.onicecandidate?.({ candidate: { candidate: HOTE, sdpMid: "0", sdpMLineIndex: 0 } });
-    this.onicecandidate?.({ candidate: { candidate: RELAIS_BRUT, sdpMid: "0", sdpMLineIndex: 0 } });
-    this.onicecandidate?.({ candidate: null });
-  }
-  async setRemoteDescription(d: { type: string; sdp: string }) {
-    this.remoteDescription = d;
-    if (d.type === "offer") {
-      this.#transceiver("audio", null, "recvonly");
-      this.#transceiver("video", null, "recvonly");
-    }
-  }
-  async addIceCandidate(c: RTCIceCandidateInit) {
-    this.candidats.push(c);
-  }
-  close() {
-    this.fermee = true;
-  }
-  /** Statistiques rendues par getStats (énergie audio : « qui parle ») ; `statsKo` : getStats échoue. */
-  stats: Record<string, unknown>[] = [];
-  statsKo = false;
-  getStats = async () => {
-    if (this.statsKo) throw new Error("stats");
-    return new Map(this.stats.map((s, i) => [String(i), s]));
-  };
-  etat(s: string) {
-    this.connectionState = s;
-    this.onconnectionstatechange?.();
-  }
-}
+import { FauxFlux, FauxPC, HOTE, piste, RELAIS, RELAIS_BRUT, type Piste } from "../appel/faux-pair.test-helper";
 
 /** Salon de test : chaque message envoyé arrive chez tous les autres, comme par le serveur. */
 class Monde {
@@ -141,6 +33,8 @@ class Monde {
   refusDroit: Error | null = null;
   /** Plafond du jour atteint (n° 30) : secondes jusqu'à minuit rendues par droit(). */
   limiteJour = new Map<number, number>();
+  /** Sièges à connexion directe permise. */
+  directs = new Set<number>();
   /** Codecs audio de l'appareil (RTCRtpReceiver.getCapabilities) ; null : inconnus. */
   codecs: RTCRtpCodec[] | null = null;
   /** Pistes lâchées par les éléments (liberer) ; `trop tard` : déjà arrêtée, ou sa connexion déjà fermée. */
@@ -187,6 +81,7 @@ class Monde {
         return pc as unknown as RTCPeerConnection;
       },
       codecsAudio: () => this.codecs,
+      direct: () => this.directs.has(siege),
       flux: () => new FauxFlux() as unknown as MediaStream,
       alea: () => new Uint8Array(16).fill(this.ids.get(siege) ?? siege + 1),
       maintenant: () => this.t,
@@ -249,6 +144,40 @@ describe("filtre des candidats", () => {
     expect(sansAdresseLiee(fuite)).toBe("candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 0.0.0.0 rport 0 generation 0");
     expect(filtrerSdp(`v=0\r\na=${fuite}\r\n`)).not.toContain("198.51.100.77");
     expect(sansAdresseLiee(RELAIS)).toBe(RELAIS);
+  });
+});
+
+describe("connexion directe (conversations)", () => {
+  it("adresses échangées dans les deux sens, relais gardé en secours ; adresse liée toujours retirée", async () => {
+    const w = new Monde();
+    w.directs = new Set([0, 1]);
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    await w.avancer(10_000);
+    for (const s of [0, 1]) {
+      expect(w.pc(s).config.iceTransportPolicy).toBe("all");
+      expect(w.pc(s).config.iceServers).toHaveLength(1);
+      expect(w.pc(s).candidats.map((c) => c.candidate)).toEqual([HOTE, RELAIS]);
+      expect(w.pc(s).remoteDescription?.sdp).toContain(HOTE);
+      expect(w.pc(s).remoteDescription?.sdp).not.toContain("198.51.100.77");
+    }
+    expect(JSON.stringify(w.envoyes)).not.toContain("198.51.100.77");
+  });
+
+  it("un seul des deux masque son adresse : la sienne ne part jamais, et il n'utilise que le relais", async () => {
+    const w = new Monde();
+    w.directs = new Set([1]);
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    await w.avancer(10_000);
+    expect(w.pc(0).config.iceTransportPolicy).toBe("relay");
+    expect(w.pc(0).candidats.map((c) => c.candidate)).toEqual([RELAIS]);
+    expect(w.envoyes.filter((e) => e.de === 0 && e.m.k === "appel_signal" && e.m.x.includes("typ host"))).toEqual([]);
+    expect(w.pc(1).candidats.map((c) => c.candidate)).toEqual([RELAIS]);
   });
 });
 

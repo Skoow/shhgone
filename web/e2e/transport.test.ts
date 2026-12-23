@@ -7,13 +7,16 @@
 // le serveur garde la sienne. Coupures (a) et (d) : conversations.test.ts (décision 29) ; absence de
 // plus de 7 jours : TestTrouApresPurge (Go, horloge injectée) et retour_apres_trou (TS), aucune
 // horloge réglable dans le binaire servi.
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { b64u, utf8 } from "../src/engine/pure";
 import { loadEngine, type Wasm } from "../src/engine/load";
 import type { Net } from "../src/account/api";
 import { chargerMoteurContacts } from "../src/contacts/moteur";
 import type { ConvGardee } from "../src/messagerie/etat";
+import type { MessageAppel } from "../src/salon/appel";
 import { alea, coffrePrive, hex, inscrire, page, reseauWs, type Appareil, type Compte, type Page } from "./compte-client";
 import { capturingFetch, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";
@@ -29,6 +32,7 @@ const serie = (de: string, n: number) => Array.from({ length: n }, (_, i) => `${
 
 describe("transport de la messagerie de bout en bout", () => {
   let srv: TestServer;
+  let secrets: string;
   let n: Net;
   let W: Wasm;
   const log: Captured[] = [];
@@ -106,7 +110,11 @@ describe("transport de la messagerie de bout en bout", () => {
     ).size;
 
   beforeAll(async () => {
-    srv = await startServer({ comptes: { cle: alea(32) } });
+    secrets = mkdtempSync(join(tmpdir(), "shh-e2e-turn-"));
+    const turn = join(secrets, "turn");
+    writeFileSync(turn, hex(alea(32)));
+    chmodSync(turn, 0o400);
+    srv = await startServer({ comptes: { cle: alea(32) }, env: { SHH_TURN_URLS: "turn:relais.example:3478?transport=udp", SHH_TURN_SECRET_FILE: turn } });
     const capture = capturingFetch(log);
     n = {
       origin: srv.origin.replace("127.0.0.1", "localhost"),
@@ -128,6 +136,7 @@ describe("transport de la messagerie de bout en bout", () => {
     for (const p of pages) tuer(p);
     vi.restoreAllMocks();
     await srv?.dispose();
+    rmSync(secrets, { recursive: true, force: true });
   });
 
   it("demande, acceptation par la boîte, A a B dans ses contacts ; 20 messages dans chaque sens ; une mise à jour croisée ; tout reçu une fois, dans l'ordre", async () => {
@@ -191,6 +200,21 @@ describe("transport de la messagerie de bout en bout", () => {
       await parler();
       await parler();
     });
+
+  it("appel à deux : message d'appel reçu en direct, jamais rangé ; identifiants du relais demandés sur la boîte", async () => {
+    await calme();
+    const rang = [gardee(a, ikB).curseur, gardee(b, ikA).curseur];
+    const m = { k: "appel_present", appel: alea(16), video: true } as MessageAppel;
+    await vi.waitFor(() => expect(a.x.messagerie().signalerAppel(ikB, m)).toBe(true), T);
+    await vi.waitFor(() => expect(b.appels).toHaveLength(1), T);
+    expect(b.appels[0]).toMatchObject({ k: "appel_present", video: true });
+    const [ra, rb] = await Promise.all([a.x.messagerie().relais(ikB), b.x.messagerie().relais(ikA)]);
+    for (const r of [ra, rb]) expect(r).toMatchObject({ urls: ["turn:relais.example:3478?transport=udp"], ttlS: 14_400 });
+    expect(ra.username).not.toBe(rb.username);
+    await calme();
+    expect([gardee(a, ikB).curseur, gardee(b, ikA).curseur]).toEqual(rang);
+    await parler();
+  });
 
   it("B hors ligne pendant 15 messages de A, puis revient : tout arrive, une fois, dans l'ordre", async () => {
     await calme();

@@ -23,6 +23,8 @@ const u64 = (n: number) => {
 const lireU64 = (b: Uint8Array, o: number) => Number(new DataView(b.buffer, b.byteOffset).getBigUint64(o));
 const cat = (...p: (Uint8Array | number[])[]) => Uint8Array.from(p.flatMap((x) => [...x])) as Bytes;
 const POINT = 65536;
+/** Identifiants d'appel rendus (0x08), à la forme du serveur. */
+export const RELAIS = { urls: ["turn:turn.example:3478?transport=udp"], username: `1:${"0".repeat(32)}`, credential: `${"A".repeat(27)}=`, ttl_s: 14400 };
 export type Requete = "creer" | "poser_point" | "lire_point";
 export type Retenue = "attente" | "echec" | "pleine" | "inconnue";
 
@@ -49,6 +51,10 @@ export class FauxBoites {
   pleine = false;
   /** Dépôts rangés et remis aux autres connexions, mais ni accusés ni remis à celle qui dépose. */
   perdreAccuses = false;
+  /** Boîtes des trames volatiles relayées, dans l'ordre. */
+  readonly volatiles: string[] = [];
+  /** Relais d'appel ouvert (0x08) ; faux : refus, comme un serveur sans TURN. */
+  appels = true;
   /** Jeton `demande` accepté (dépensé) ; par défaut, tout jeton non vide. */
   depenser: (jeton: string) => boolean = (j) => j !== "";
   private readonly connexions = new Set<Cnx>();
@@ -199,7 +205,17 @@ export class FauxBoites {
   }
 
   private recevoir(c: Cnx, m: Uint8Array) {
-    if (m[0] === 0x05 || m[0] === 0x06 || m[0] === 0x07) {
+    if (m[0] === 0x04) {
+      if (m.length !== 33 + TRAME) return c.fermer(4003);
+      const { boite } = boiteDe(m.subarray(1, 33));
+      if (!this.boites.has(boite)) return c.envoyer(cat([0x83], new Uint8Array(16), [1]));
+      this.volatiles.push(boite);
+      for (const d of this.connexions) if (d !== c && d.abos.has(boite)) d.envoyer(cat([0x81], Buffer.from(boite, "hex"), u64(0), m.subarray(33)));
+    } else if (m[0] === 0x08) {
+      if (m.length !== 65) return c.fermer(4003);
+      const abonnee = c.abos.get(hex(m.subarray(17, 33)))?.l === lecteur(m.subarray(33));
+      c.envoyer(abonnee && this.appels ? cat([0x87], m.subarray(1, 17), new TextEncoder().encode(JSON.stringify(RELAIS))) : cat([0x83], m.subarray(1, 17), [abonnee ? 8 : 1]));
+    } else if (m[0] === 0x05 || m[0] === 0x06 || m[0] === 0x07) {
       const sorte = (["creer", "poser_point", "lire_point"] as const)[m[0] - 5]!;
       this.requetes.push(sorte);
       const r = this.retenues.get(sorte);

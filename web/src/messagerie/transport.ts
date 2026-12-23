@@ -16,7 +16,8 @@
 // - Une file en ordre par boîte : un seul dépôt à la fois, le premier envoi gardé ; le suivant
 //   part à l'accusé (un commit externe passe ainsi toujours avant les messages rechiffrés qui le
 //   suivent). Dépôts étalés comme le seau du serveur (10 par seconde, rafale 30).
-// - Trame reçue (taille exacte, sinon connexion coupée) : rang 0 (volatile) ou ≤ curseur ignoré ;
+// - Trame reçue (taille exacte, sinon connexion coupée) : rang 0 (volatile) :
+//   remise à `volatile`, ni curseur ni acquittement ; rang ≤ curseur ignoré ;
 //   identique à une trame d'un envoi → envoi retiré (état écrit) ; `recevoir` attendu (état
 //   écrit) ; puis acquittement du dernier rang du lot, aussitôt (le serveur ignore sans
 //   transaction un rang déjà acquitté). `recevoir` rejeté : rien d'acquitté, connexion coupée, la
@@ -37,6 +38,7 @@
 //   fermeture par le navigateur (le serveur ne ping qu'au niveau WebSocket, invisible ici).
 // - `conflit` à une écriture (l'état appartient à un autre onglet) : arrêt définitif, signalé.
 import type { Net } from "../account/api";
+import { lireRelais, type Relais } from "../appel/relais";
 import { sortir, type Envoi, type Etat, type Refus } from "./etat";
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -59,6 +61,8 @@ export type Deps = {
    * n'écrit jamais le curseur lui-même.
    */
   recevoir: (boite: string, rang: number, trame: Uint8Array) => Promise<void>;
+  /** Trame volatile (rang 0) d'une autre connexion ; ne rejette jamais. */
+  volatile: (boite: string, trame: Uint8Array) => Promise<void>;
   /** Fin du rattrapage d'une boîte, avant le renvoi de ses envois restants. */
   aJour: (boite: string) => Promise<void>;
   /**
@@ -86,10 +90,16 @@ export type Transport = {
   poserPoint(ecriture: Uint8Array, point: Uint8Array): Promise<void>;
   /** Point gardé et son époque ; `absent` : boîte connue, aucun point encore ; `inconnue` : boîte effacée ou jeton faux. */
   lirePoint(ecriture: Uint8Array): Promise<{ epoque: number; point: Uint8Array } | "absent" | "inconnue">;
+  /** Boîte abonnée, à jour, connexion ouverte : une trame volatile peut partir. */
+  pret(boite: string): boolean;
+  /** Trame volatile envoyée (relayée en direct, jamais rangée : perdue si personne n'écoute) ; faux si pas `pret`. */
+  volatil(boite: string, trame: Uint8Array): boolean;
+  /** Identifiants du relais d'appel pour une boîte abonnée ; `requete` : pas d'appels sur ce serveur. */
+  relais(boite: string): Promise<Relais>;
   fermer(): void;
 };
 
-const ABONNER = 0x01, DEPOSER = 0x02, LU = 0x03, CREER = 0x05, POSER_POINT = 0x06, LIRE_POINT = 0x07;
+const ABONNER = 0x01, DEPOSER = 0x02, LU = 0x03, VOLATIL = 0x04, CREER = 0x05, POSER_POINT = 0x06, LIRE_POINT = 0x07, RELAIS = 0x08;
 const TRAME = 0x81, ACCUSE = 0x82, REFUS = 0x83, REFUSE = 0x84, A_JOUR = 0x85, TROU = 0x86, RESULTAT = 0x87;
 /** Marque locale (jamais reçue) : boîte au-delà de MAX_ABONNEMENTS, passée par la file de la boîte. */
 const TROP = 0x00;
@@ -103,7 +113,7 @@ const REMIS_MS = 10_000, RELANCE_PLEINE_MS = 60_000, RELANCE_LIMITE_MS = 1000;
 const DEPOT_PAR_S = 10, DEPOT_RAFALE = 30;
 
 type Message = { gen: number; m: Uint8Array };
-/** Requête 0x05 à 0x07 : connexion sur laquelle elle est partie (0 : pas encore). */
+/** Requête 0x05 à 0x08 : connexion sur laquelle elle est partie (0 : pas encore). */
 type Requete = { m: Bytes; gen: number; ok: (d: Uint8Array) => void; ko: (e: Error) => void };
 type Boite = {
   hex: string;
@@ -280,7 +290,7 @@ export function ouvrirTransport(d: Deps): Transport {
     ws!.send(r.m);
   }
 
-  /** Requête 0x05 à 0x07 ; résolue avec les données de 0x87, rejetée au refus (0x83) ou à la perte de la connexion. */
+  /** Requête 0x05 à 0x08 ; résolue avec les données de 0x87, rejetée au refus (0x83) ou à la perte de la connexion. */
   function demander(t: number, ...p: (Uint8Array | number[])[]): Promise<Uint8Array> {
     if (fin) return Promise.reject(new Error(fin));
     const id = crypto.getRandomValues(new Uint8Array(16));
@@ -366,8 +376,9 @@ export function ouvrirTransport(d: Deps): Transport {
     switch (m[0]) {
       case TRAME: {
         const rang = u64(m, 17);
-        if (rang === null || rang === 0 || rang <= b.curseur) return;
         const trame = m.subarray(25);
+        if (rang === 0) return d.volatile(b.hex, trame);
+        if (rang === null || rang <= b.curseur) return;
         const e = d.etat.conversations.get(b.hex)?.envois.find((x) => x.trames.some((t) => egal(t, trame)));
         if (e) await retirer(b.hex, e.id);
         await d.recevoir(b.hex, rang, trame);
@@ -484,6 +495,8 @@ export function ouvrirTransport(d: Deps): Transport {
     aDeposer.delete(b);
   }
 
+  const pret = (boite: string) => ouvert() && boites.get(boite)?.pret === gen;
+
   return {
     abonner(boite, lecture, depuis) {
       if (fin || suspendues.has(boite)) return;
@@ -540,6 +553,25 @@ export function ouvrirTransport(d: Deps): Transport {
       const epoque = d.length === TAILLE_POINT ? u64(d, 4) : null;
       if (epoque === null) throw invalide();
       return { epoque, point: d };
+    },
+    pret,
+    volatil(boite, trame) {
+      if (!pret(boite)) return false;
+      ws!.send(message(VOLATIL, d.etat.conversations.get(boite)!.ecriture, trame));
+      return true;
+    },
+    async relais(boite) {
+      const b = boites.get(boite);
+      if (!b) throw new Error("non_abonne");
+      const r = await demander(RELAIS, b.octets, b.lecture);
+      let x: Relais | null = null;
+      try {
+        x = lireRelais(JSON.parse(new TextDecoder().decode(r)) as Record<string, unknown>);
+      } catch {
+        // pas du JSON : refusé plus bas
+      }
+      if (x === null) throw invalide();
+      return x;
     },
     fermer: () => arreter("ferme"),
   };

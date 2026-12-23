@@ -4,6 +4,7 @@
 // écriture), boîtes des conversations (messagerie/faux-boites.test-helper.ts, WebSocket posé en
 // global à l'ouverture d'une page). Un journal commun range les écritures de coffre et les
 // requêtes, dans l'ordre.
+import type { MessageAppel } from "../salon/appel";
 import { constants, createHash, createPrivateKey, generateKeyPairSync, privateDecrypt, randomBytes, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, vi } from "vitest";
@@ -261,9 +262,9 @@ export function onglet(base: Coffre<CoffrePrive>): Coffre<CoffrePrive> {
 export type Appareil = { idb: ReturnType<typeof fakeIndexedDB>; verrous: LockManager };
 /**
  * `recus` : messages reçus (texte), dans l'ordre ; `declarer` : pseudo que la page dit être le sien
- * (profil) ; `avantRecu` : appelé avant de ranger un message reçu (son rejet rejette `recu`).
+ * (profil) ; `appels` : messages d'appel reçus, donnés aussi à `surAppel` ; `avantRecu` : appelé avant de ranger un message reçu (son rejet rejette `recu`).
  */
-export type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array; appareil: Appareil; etat: Etat; recus: string[]; declarer: (p: string) => void; avantRecu?: () => Promise<void> };
+export type Compte = { c: Contacts; coffre: ReturnType<typeof fauxCoffre>; ik: () => Uint8Array; appareil: Appareil; etat: Etat; recus: string[]; appels: MessageAppel[]; surAppel?: (ik: Uint8Array, m: MessageAppel) => void; declarer: (p: string) => void; avantRecu?: () => Promise<void> };
 
 export const H = new Uint8Array(16).fill(7);
 export const nouvelAppareil = (): Appareil => ({ idb: fakeIndexedDB(), verrous: fauxVerrous() });
@@ -298,7 +299,7 @@ export async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<
   const etat = await etatDe(appareil, srv.journal);
   const recus: string[] = [];
   let nom = pseudo;
-  const x: Compte = { c: undefined as unknown as Contacts, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik), appareil, etat, recus, declarer: (p: string) => void (nom = p) };
+  const x: Compte = { c: undefined as unknown as Contacts, coffre, ik: () => unb64u(srv.ficheDe(pseudo).ik), appareil, etat, recus, appels: [], declarer: (p: string) => void (nom = p) };
   x.c = await ouvrirContacts({
     net: srv.net,
     session: srv.ouvrir(pseudo),
@@ -308,6 +309,10 @@ export async function page(srv: FauxServeur, pseudo: string, coffre: ReturnType<
     recu: async (_, b) => {
       await x.avantRecu?.();
       recus.push(new TextDecoder().decode(b));
+    },
+    appel: (ik, m) => {
+      x.appels.push(m);
+      x.surAppel?.(ik, m);
     },
   });
   await x.c.inscrireAnnuaire(niveau, code);

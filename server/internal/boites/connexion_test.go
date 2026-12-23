@@ -170,6 +170,10 @@ func msgLirePoint(id [16]byte, e [32]byte) []byte {
 	return append(append([]byte{DemLirePoint}, id[:]...), e[:]...)
 }
 
+func msgRelais(id, boite [16]byte, l [32]byte) []byte {
+	return append(append(append([]byte{DemRelais}, id[:]...), boite[:]...), l[:]...)
+}
+
 func msgVolatil(e [32]byte, tr []byte) []byte {
 	return append(append([]byte{DemVolatil}, e[:]...), tr...)
 }
@@ -799,11 +803,51 @@ func TestCreationEtPointInvalidesFerment(t *testing.T) {
 	b := nouveauBanc(t)
 	cr := msgCreer([16]byte{}, [32]byte{}, [][32]byte{{}}, []byte{1, 2})
 	for _, m := range [][]byte{cr[:len(cr)-1], append(cr, 0), cr[:49], msgPoserPoint([16]byte{}, [32]byte{}, make([]byte, TaillePoint-1)),
-		append(msgLirePoint([16]byte{}, [32]byte{}), 0)} {
+		append(msgLirePoint([16]byte{}, [32]byte{}), 0), append(msgRelais([16]byte{}, [16]byte{}, [32]byte{}), 0)} {
 		c := b.ouvrir(t, 10, toujours)
 		c.envoyer(t, m)
 		c.fermeture(t, CodeInvalide)
 	}
+}
+
+// Relais d'appel : rendu au seul lecteur abonné sur cette connexion, à qui l'étiquette est propre ;
+// autre boîte, jeton faux ou pas encore abonné : refus « boîte » ; limite ; appels fermés.
+func TestRelaisDAppel(t *testing.T) {
+	b := nouveauBanc(t)
+	e, l := alea32(), alea32()
+	permis, vus := true, [][]byte{}
+	lim := Limites{Depot: toujours, Octets: octetsLibres, Message: libres, Point: func() bool { return permis }, Jeton: toujours,
+		Relais: func(x []byte) ([]byte, error) { vus = append(vus, slices.Clone(x)); return []byte("{}"), nil }}
+	c := b.ouvrirLim(t, 10, lim)
+	_, id := deriver(e)
+	c.envoyer(t, msgCreer([16]byte{1}, e, [][32]byte{l}, jeton()))
+	c.lire(t)
+	demander := func(c *client, n byte, boite [16]byte, l [32]byte, attendu []byte) {
+		t.Helper()
+		c.envoyer(t, msgRelais([16]byte{n}, boite, l))
+		if r := c.lire(t); !bytes.Equal(r, attendu) {
+			t.Fatalf("%d : %x, attendu %x", n, r, attendu)
+		}
+	}
+	demander(c, 2, id, l, EnrRefusDe([16]byte{2}, RefusBoite))
+	c.envoyer(t, msgAbonner(Abonnement{id, l, 0}))
+	c.recevoirTrames(t, id, 0, true)
+	demander(c, 3, id, alea32(), EnrRefusDe([16]byte{3}, RefusBoite))
+	demander(c, 4, [16]byte{9}, l, EnrRefusDe([16]byte{4}, RefusBoite))
+	if len(vus) != 0 {
+		t.Fatal("identifiants tirés pour un refus")
+	}
+	demander(c, 5, id, l, EnrResultatDe([16]byte{5}, []byte("{}")))
+	if v := lecteur(l); len(vus) != 1 || !bytes.Equal(vus[0], v[:]) {
+		t.Fatalf("%x", vus)
+	}
+	permis = false
+	demander(c, 6, id, l, EnrRefusDe([16]byte{6}, RefusLimite))
+
+	ferme := b.ouvrir(t, 10, toujours)
+	ferme.envoyer(t, msgAbonner(Abonnement{id, l, 0}))
+	ferme.recevoirTrames(t, id, 0, true)
+	demander(ferme, 7, id, l, EnrRefusDe([16]byte{7}, RefusRequete))
 }
 
 // Création contre un jeton refusée par la limite de l'adresse (vérification RSA bornée comme les

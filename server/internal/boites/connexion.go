@@ -109,9 +109,12 @@ type connexion struct {
 //     0x83 code 2, renvoyé plus tard comme une boîte pleine ; dépôt refusé ensuite : rendus) ;
 //   - Message (limits.AllowMessage) : seau de la boîte, pris avant l'écriture d'un dépôt (refus :
 //     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
-//   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point (refus : 0x83 code 4).
+//   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point et chaque demande de relais
+//     (refus : 0x83 code 4).
 //   - Jeton (limits.AllowRecherche de l'adresse) : avant la vérification d'un jeton « demande »
 //     (création, signature RSA), comme les routes de l'annuaire sans session (refus : 0x83 code 4).
+//
+// Relais : identifiants du relais d'appel (JSON) pour le lecteur d'une boîte ; nil : appels fermés.
 //
 // Aucune limite d'acquittements : seul un acquittement qui avance le curseur connu de
 // l'abonnement touche messagerie.db.
@@ -121,6 +124,7 @@ type Limites struct {
 	Message func(boite [16]byte) (rendre func(), ok bool)
 	Point   func() bool
 	Jeton   func() bool
+	Relais  func(lecteur []byte) ([]byte, error)
 }
 
 // Servir sert le WebSocket l jusqu'à sa fermeture, sous les limites lim. ctx annulé : 1001. Rend
@@ -352,6 +356,22 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if !c.mettre(EnrResultatDe(d.Id, p)) {
 			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
 		}
+	case DemRelais:
+		a := c.abos[d.Boite]
+		if a == nil || a.lecteur != lecteur(d.Lecture) {
+			return c.repondre(EnrRefusDe(d.Id, RefusBoite))
+		}
+		if lim.Relais == nil {
+			return c.repondre(EnrRefusDe(d.Id, RefusRequete))
+		}
+		if !lim.Point() {
+			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
+		}
+		r, err := lim.Relais(a.lecteur[:])
+		if err != nil {
+			return CodeInterne
+		}
+		return c.repondre(EnrResultatDe(d.Id, r))
 	}
 	return 0
 }

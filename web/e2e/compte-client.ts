@@ -4,6 +4,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, vi } from "vitest";
 import { b64u, unb64u } from "../src/engine/pure";
+import type { MessageAppel } from "../src/salon/appel";
 import type { Wasm } from "../src/engine/load";
 import { loadSalonEngine } from "../src/salon/engine";
 import { lienPasskey, lienSession, scellerEtiquette } from "../src/account/device";
@@ -156,7 +157,7 @@ export type Appareil = { idb: ReturnType<typeof fakeIndexedDB>; verrous: LockMan
 export const nouvelAppareil = (): Appareil => ({ idb: fakeIndexedDB(), verrous: fauxVerrous() });
 
 /** `recus` : messages reçus par la messagerie (texte), dans l'ordre. */
-export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts; recus: string[]; etat: Etat; appareil: Appareil };
+export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts; recus: string[]; appels: MessageAppel[]; etat: Etat; appareil: Appareil };
 
 /** WebSocket des boîtes ouvert par une page : arguments passés au constructeur, lectures abonnées (hex). */
 export type ConnexionWs = { arguments: unknown[]; lectures: string[] };
@@ -219,7 +220,8 @@ export async function page(n: Net, W: Wasm, compte: Compte, niveau: Niveau = "tr
   vi.stubGlobal("addEventListener", f.fenetre.addEventListener.bind(f.fenetre));
   vi.stubGlobal("removeEventListener", f.fenetre.removeEventListener.bind(f.fenetre));
   const recus: string[] = [];
-  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat, recu: async (_, b) => void recus.push(new TextDecoder().decode(b)) });
+  const appels: MessageAppel[] = [];
+  const x = await ouvrirContacts({ net: n, session: enteteSession(compte.session), coffre, pseudo: () => compte.pseudo, etat, recu: async (_, b) => void recus.push(new TextDecoder().decode(b)), appel: (_, m) => void appels.push(m) });
   await x.inscrireAnnuaire(niveau);
-  return { compte, coffre, x, recus, etat, appareil };
+  return { compte, coffre, x, recus, appels, etat, appareil };
 }

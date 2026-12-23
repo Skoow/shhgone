@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -21,6 +22,7 @@ type boitesAPI struct {
 	*server
 	b      *boites.Service
 	origin string
+	turn   Turn
 }
 
 func (a boitesAPI) routes(mux *http.ServeMux) {
@@ -65,11 +67,32 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	}
 	c.SetReadLimit(boites.LimiteLecture)
 	ip := ipOf(r)
-	_ = a.b.Servir(r.Context(), wsLien{c, boites.ErrProtocole}, boites.Limites{
+	lim := boites.Limites{
 		Depot:   a.lim.AllowDepot(),
 		Octets:  a.lim.AllowDepotOctets(ip),
 		Message: a.lim.AllowMessage,
 		Point:   func() bool { return a.lim.AllowPoint(ip) },
 		Jeton:   func() bool { return a.lim.AllowRecherche(ip) },
-	})
+	}
+	if a.turn.actif() {
+		lim.Relais = a.relais
+	}
+	_ = a.b.Servir(r.Context(), wsLien{c, boites.ErrProtocole}, lim)
+}
+
+// relais : identifiants du relais d'appel pour un lecteur de boîte (appels gratuits, sans durée
+// comptée ; conception de la messagerie §9). Le serveur apprend qu'un lecteur de cette boîte veut
+// appeler, jamais qui il est ni qui répond.
+func (a boitesAPI) relais(lecteur []byte) ([]byte, error) {
+	nom, mdp, err := a.turn.identifiants("boite", lecteur, turnTTL)
+	if err != nil {
+		return nil, err
+	}
+	a.usage.IdentifiantsTurn()
+	return json.Marshal(struct {
+		URLs       []string `json:"urls"`
+		Username   string   `json:"username"`
+		Credential string   `json:"credential"`
+		TTL        int64    `json:"ttl_s"`
+	}{a.turn.URLs, nom, mdp, int64(turnTTL / time.Second)})
 }

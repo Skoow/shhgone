@@ -970,7 +970,7 @@ type Membre struct {
 }
 
 // Cle : identité du siège dans son salon (identifiant interne du salon puis numéro du siège),
-// pour l'étiquette de siège des identifiants du relais (api, etiquetteSiege). Jamais envoyée
+// pour l'étiquette de siège des identifiants du relais (api, etiquette). Jamais envoyée
 // telle quelle : seulement sous HMAC.
 func (mb Membre) Cle() []byte {
 	return append([]byte(mb.salon.id), 0, mb.siege)

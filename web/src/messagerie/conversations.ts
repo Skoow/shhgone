@@ -43,6 +43,10 @@
 //   après une attente doublée jusqu'à 60 s. Un envoi échu garde ses trames ; à rechiffrer, il est
 //   retiré, gardé `expire` (aussi un message remis dont la copie gardée pour un retour est échue :
 //   l'autre ne l'aura jamais).
+// - Messages d'appel (`signalerAppel`, conception §9) : trames volatiles, relayées en direct et
+//   jamais rangées. Chiffrées comme un message, l'état écrit AVANT l'envoi (une clé de message ne
+//   sert qu'une fois, même si la page est coupée) ; perdues si l'autre n'écoute pas. Reçues d'un
+//   contact seulement ; tout autre contenu volatil est ignoré, un refus du moteur aussi.
 // - `conflit` (un autre onglet a pris la messagerie) : arrêt, statut `autre_onglet` (« Messagerie
 //   ouverte dans un autre onglet »). Arrêt : `fermer()` (transport d'abord) avant `Etat.fermer()` ;
 //   « Se déconnecter » (account/persist.ts, `effacer`) les fait dans cet ordre avant d'effacer.
@@ -50,6 +54,8 @@
 import type { Net } from "../account/api";
 import type { Coffre, CoffrePrive } from "../account/vaults";
 import type { Conversation, IdentiteCompte, Minuteur4, MoteurContacts, Recu } from "../contacts/moteur";
+import type { Relais } from "../appel/relais";
+import type { MessageAppel } from "../salon/appel";
 import { loadSalonEngine, type SalonEngine } from "../salon/engine";
 import { echeance, echu, MINUTEURS_ENVOI, purgerClairs, type ConvGardee, type Envoi, type Etat, type MinuteurEnvoi } from "./etat";
 import { ouvrirTransport, type EtatEnvoi, type Signal } from "./transport";
@@ -74,6 +80,8 @@ export type Deps = {
    * remise de nouveau ; l'appelant écarte le doublon par l'`id` de l'enveloppe).
    */
   recu?: (ik: Uint8Array, donnees: Uint8Array, minuteur: Minuteur4) => Promise<void>;
+  /** Message d'appel d'un contact. */
+  appel?: (ik: Uint8Array, m: MessageAppel) => void;
 };
 
 /**
@@ -111,6 +119,8 @@ const ATTENTE_RETOUR = HEURE;
 const ECHECS = 3;
 /** Essais de la création de boîte et du dépôt de la demande. */
 const ESSAIS = 5;
+/** En-tête d'un message d'appel : volatil, aucun minuteur à suivre. */
+const VOLATIL = { volatil: true, minuteur: 1 } as const;
 const CONTROLE = { volatil: false, minuteur: 0 } as const;
 /** Enveloppes reçues retenues par conversation (doublons d'un retour). */
 const VUS = 1000;
@@ -671,6 +681,26 @@ export async function ouvrirConversations(d: Deps) {
     });
   }
 
+  async function volatile(boite: string, trame: Uint8Array): Promise<void> {
+    await op(boite, async (c, g) => {
+      if (!g.accepte || g.retenus !== null || !contact(hex(g.ikAutre))) return;
+      const r = c.recevoirTrame(0, trame);
+      if (r.sorte !== "message") throw new Error("pas_un_message"); // l'état gardé est relu (op)
+      await garder(boite, c, () => ({}));
+      const m = messageAppel(r.donnees);
+      if (m !== null) d.appel?.(g.ikAutre, m);
+    }).catch(() => undefined);
+  }
+
+  function messageAppel(donnees: Uint8Array): MessageAppel | null {
+    try {
+      const m = S.decoder(donnees).message;
+      return m.k === "appel_present" || m.k === "appel_fin" || m.k === "appel_signal" || m.k === "appel_sonne" || m.k === "appel_refus" ? m : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** Rattrapage fini : refus oubliés, messages trop vieux rechiffrés (rangés en dernier), Commits passés retirés. */
   async function aJour(boite: string): Promise<void> {
     rattrapees.add(boite);
@@ -743,7 +773,7 @@ export async function ouvrirConversations(d: Deps) {
   }
 
   d.etat.avantEffacer(() => fermer());
-  const transport = ouvrirTransport({ net: d.net, etat: { conversations: d.etat.conversations, ecrire }, recevoir, aJour, signaler });
+  const transport = ouvrirTransport({ net: d.net, etat: { conversations: d.etat.conversations, ecrire }, recevoir, volatile, aJour, signaler });
   const tic = setInterval(entretenir, TIC);
   purger();
 
@@ -867,6 +897,29 @@ export async function ouvrirConversations(d: Deps) {
         await deposer(boite, envoi.id);
         return envoi.id;
       });
+    },
+
+    /**
+     * Message d'appel pour le contact `ik` ; faux s'il ne peut pas partir maintenant (hors ligne,
+     * retour en cours, rattrapage) : l'appelant réessaie. Les messages partent dans l'ordre des appels.
+     */
+    signalerAppel(ik: Uint8Array, m: MessageAppel): boolean {
+      if (statut !== "ouverte" || !contact(hex(ik))) return false;
+      const boite = boiteDe(ik);
+      const g = d.etat.conversations.get(boite)!;
+      if (!g.accepte || g.perdue || g.retenus !== null || enRetour.has(boite) || !transport.pret(boite)) return false;
+      const clair = S.encoder({ id: crypto.getRandomValues(new Uint8Array(16)), heureMs: Date.now(), regle: 0, message: m });
+      op(boite, async (c) => {
+        const [trame] = c.sceller(VOLATIL, c.envoyer(d.identite, clair));
+        await garder(boite, c, () => ({}));
+        transport.volatil(boite, trame!);
+      }).catch(() => undefined);
+      return true;
+    },
+
+    /** Identifiants du relais pour un appel avec le contact `ik`. */
+    async relais(ik: Uint8Array): Promise<Relais> {
+      return transport.relais(boiteDe(ik));
     },
 
     /** Nos demandes en cours vers `ik` retirées sans être montrées abandonnées (demande croisée : la sienne a gagné). */

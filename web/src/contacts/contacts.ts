@@ -76,6 +76,8 @@ export type Deps = {
   etat: Etat;
   /** Message reçu dans une conversation (messagerie/conversations.ts). */
   recu?: DepsMessagerie["recu"];
+  /** Message d'appel reçu d'un contact (messagerie/appels.ts). */
+  appel?: DepsMessagerie["appel"];
 };
 
 const SORTE = { recherche: 1, demande: 2 } as const;
@@ -436,6 +438,7 @@ export async function ouvrirContacts(d: Deps) {
           pseudo: d.pseudo,
           ajouterContact: (ik, pseudo, verifie, sConv) => d.coffre.ecrire((p) => avecConversation(avecContact(p, hex(ik), pseudo, verifie, jour), hex(ik), sConv)).then(() => undefined),
           recu: d.recu,
+          appel: d.appel,
         }).finally(() => {
           ouverture = undefined;
         }));

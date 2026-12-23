@@ -152,7 +152,7 @@ test("pied de page : logo au bord intérieur de l'en-tête (ordinateur) ou des l
   await expect(page).toHaveURL(/\/report$/);
   await expect(page.getByRole("heading", { level: 1, name: "Signaler un abus" })).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce", contrast: "more" } as Parameters<Page["emulateMedia"]>[0]);
-  expect(await foot.locator(".fl").first().evaluate((e) => getComputedStyle(e).transitionDuration)).toMatch(/^0s/);
+  await expect(foot.locator(".fl").first()).toHaveCSS("transition-duration", /^0s/);
   expect(await foot.evaluate((e) => getComputedStyle(e, "::after").display)).toBe("none");
 });
 

@@ -463,7 +463,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 			annuaireAPI{server: s, c: sal.Comptes, a: sal.Annuaire}.routes(api)
 		}
 		if sal.Boites != nil {
-			boitesAPI{server: s, b: sal.Boites, origin: sal.Origin}.routes(api)
+			boitesAPI{server: s, b: sal.Boites, origin: sal.Origin, turn: sal.Turn}.routes(api)
 		}
 	}
 	if sal.Paiement != nil {

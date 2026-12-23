@@ -21,19 +21,22 @@ import (
 //   - 0x05 créer : id ‖ ecriture 32 ‖ n u8 ‖ n × lecture 32 ‖ longueur u16 ‖ jeton « demande »
 //     (longueur 0 : lecteurs d'une boîte existante remplacés) ;
 //   - 0x06 poser le point : id ‖ ecriture 32 ‖ point (TaillePoint) ;
-//   - 0x07 lire le point : id ‖ ecriture 32.
+//   - 0x07 lire le point : id ‖ ecriture 32 ;
+//   - 0x08 relais d'appel : id ‖ boite 16 ‖ lecture 32 (seulement pour une boîte abonnée sur cette
+//     connexion avec ce jeton de lecture, sinon RefusBoite ; appels fermés : RefusRequete).
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt) ;
-//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x07 (id nul pour un 0x04) ; une seule table
+//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x08 (id nul pour un 0x04) ; une seule table
 //     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
 //     tard) ; RefusLimite : seau de la connexion ou de la boîte (60 dépôts par minute) vide ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
 //   - 0x85 à jour : boite (fin du rattrapage) ;
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de
 //     reprise) ; à tout moment, avant ou après 0x85 ;
-//   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point).
+//   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point ; 0x08 : JSON
+//     {urls, username, credential, ttl_s}).
 const (
 	DemAbonner    = 0x01
 	DemDeposer    = 0x02
@@ -42,6 +45,7 @@ const (
 	DemCreer      = 0x05
 	DemPoserPoint = 0x06
 	DemLirePoint  = 0x07
+	DemRelais     = 0x08
 
 	EnrTrame            = 0x81
 	EnrAccuse           = 0x82
@@ -97,11 +101,11 @@ type Abonnement struct {
 type Demande struct {
 	Type        byte
 	Abonnements []Abonnement // 0x01
-	Id          [16]byte     // 0x02, 0x05 à 0x07
+	Id          [16]byte     // 0x02, 0x05 à 0x08
 	Ecriture    [32]byte     // 0x02, 0x04 à 0x07
 	Trames      [][]byte     // 0x02 (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
-	Boite       [16]byte     // 0x03
-	Lecture     [32]byte     // 0x03
+	Boite       [16]byte     // 0x03, 0x08
+	Lecture     [32]byte     // 0x03, 0x08
 	Rang        uint64       // 0x03
 	Lecteurs    [][32]byte   // 0x05
 	Jeton       []byte       // 0x05 (nil : remplacement) ; sous-tranche du message
@@ -179,6 +183,11 @@ func LireDemande(b []byte) (Demande, error) {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])
+	case DemRelais:
+		if len(p) != 64 {
+			return Demande{}, ErrProtocole
+		}
+		d.Id, d.Boite, d.Lecture = [16]byte(p), [16]byte(p[16:]), [32]byte(p[32:])
 	default:
 		return Demande{}, ErrProtocole
 	}

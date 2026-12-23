@@ -24,7 +24,7 @@ import (
 //
 // Identifiants temporaires (mécanisme « REST » de TURN, vérifié par deploy/shhcheck/turn.go) : nom = « <échéance
 // Unix>:<16 octets en hex> », mot de passe = base64(HMAC-SHA1(secret partagé, nom)). Les 8
-// premiers octets sont l'étiquette du siège (etiquetteSiege : HMAC-SHA-256 du secret, du salon et
+// premiers octets sont l'étiquette du siège (etiquette : HMAC-SHA-256 du secret, du salon et
 // du siège, tronqué), les 8 derniers sont aléatoires. Le relais compte ses allocations par
 // étiquette : redemander des identifiants ne multiplie pas son quota (audit du 5 décembre).
 // Le relais ne peut en retrouver ni le salon, ni le siège, ni le compte ; il voit seulement que
@@ -63,12 +63,25 @@ func identifiantsTurn(secret []byte, exp time.Time, alea []byte) (nom, mdp strin
 	return nom, base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// etiquetteSiege : HMAC-SHA-256(secret du relais, « shhdrop/turn/siege » ‖ 0 ‖ cle du siège).
-func etiquetteSiege(secret, cle []byte) []byte {
+// etiquette : HMAC-SHA-256(secret du relais, « shhdrop/turn/ » ‖ sorte ‖ 0 ‖ cle) ; sorte :
+// « siege » (salon) ou « boite » (lecteur d'une boîte de conversation).
+func etiquette(secret []byte, sorte string, cle []byte) []byte {
 	m := hmac.New(sha256.New, secret)
-	m.Write([]byte("shhdrop/turn/siege\x00"))
+	m.Write([]byte("shhdrop/turn/" + sorte + "\x00"))
 	m.Write(cle)
 	return m.Sum(nil)
+}
+
+// identifiants : nom et mot de passe pour ttl. L'étiquette ouvre le nom : le relais compte les
+// allocations par appareil, sans savoir de qui il s'agit.
+func (t Turn) identifiants(sorte string, cle []byte, ttl time.Duration) (nom, mdp string, err error) {
+	var alea [16]byte
+	copy(alea[:8], etiquette(t.Secret, sorte, cle))
+	if _, err := rand.Read(alea[8:]); err != nil {
+		return "", "", err
+	}
+	nom, mdp = identifiantsTurn(t.Secret, t.now().Add(ttl), alea[:])
+	return nom, mdp, nil
 }
 
 // appels : les appels sont offerts par ce serveur dès que le relais est configuré (D42-66) :
@@ -182,15 +195,12 @@ func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var alea [16]byte
-	et := etiquetteSiege(a.turn.Secret, mb.Cle())
-	copy(alea[:8], et[:8])
-	if _, err := rand.Read(alea[8:]); err != nil {
+	ttl := min(turnTTL, reste).Truncate(time.Second)
+	nom, mdp, err := a.turn.identifiants("siege", mb.Cle(), ttl)
+	if err != nil {
 		failSalon(w, err)
 		return
 	}
-	ttl := min(turnTTL, reste).Truncate(time.Second)
-	nom, mdp := identifiantsTurn(a.turn.Secret, a.turn.now().Add(ttl), alea[:])
 	a.usage.IdentifiantsTurn()
 	writeJSON(w, http.StatusOK, struct {
 		URLs       []string `json:"urls"`

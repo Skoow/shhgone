@@ -3,11 +3,17 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha1"
+	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"go/ast"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -50,7 +56,7 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, Comptes: e.svc, Boites: b})
+	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, Comptes: e.svc, Boites: b, Turn: turnEssai(e.clk.Now)})
 	return e, b
 }
 
@@ -334,6 +340,62 @@ func TestPointParWebSocket(t *testing.T) {
 		if m := requeteWS(t, c, x.m); !bytes.Equal(m, x.r) {
 			t.Fatalf("%x : %x, attendu %x", x.m[:17], m[:min(len(m), 20)], x.r[:min(len(x.r), 20)])
 		}
+	}
+}
+
+func turnEssai(now func() time.Time) Turn {
+	return Turn{URLs: []string{"turn:relais.example:3478"}, Secret: []byte("secret-du-relais"), Now: now}
+}
+
+// Relais d'appel : identifiants de 4 h vérifiables par le relais, étiquette propre au lecteur et la
+// même à chaque demande, reste du nom tiré au hasard ; rien de la boîte ni du jeton dans la réponse.
+func TestRelaisDAppelWS(t *testing.T) {
+	e, b, url := wsBoites(t)
+	ecr, l1, l2 := rnd(32), rnd(32), rnd(32)
+	id := creerBoite(t, b, ecr, l1, l2)
+	type relais struct {
+		URLs       []string `json:"urls"`
+		Username   string   `json:"username"`
+		Credential string   `json:"credential"`
+		TTL        int64    `json:"ttl_s"`
+	}
+	demander := func(l []byte) relais {
+		t.Helper()
+		c, _, err := dialBoites(t, url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		abo := append(append(append([]byte{boites.DemAbonner, 0, 1}, id[:]...), l...), make([]byte, 8)...)
+		if m := requeteWS(t, c, abo); m[0] != boites.EnrAJour {
+			t.Fatalf("%x", m)
+		}
+		m := requeteWS(t, c, append(append(append([]byte{boites.DemRelais}, rnd(16)...), id[:]...), l...))
+		if m[0] != boites.EnrResultat {
+			t.Fatalf("%x", m)
+		}
+		if bytes.Contains(m, []byte(hex.EncodeToString(id[:]))) || bytes.Contains(m, []byte(hex.EncodeToString(l))) {
+			t.Fatal("boîte ou jeton dans la réponse")
+		}
+		var r relais
+		if err := json.Unmarshal(m[17:], &r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	a, a2, x := demander(l1), demander(l1), demander(l2)
+	exp, nom, _ := strings.Cut(a.Username, ":")
+	if exp != strconv.FormatInt(e.clk.Now().Add(turnTTL).Unix(), 10) || a.TTL != int64(turnTTL/time.Second) || len(a.URLs) != 1 {
+		t.Fatalf("%+v", a)
+	}
+	mac := hmac.New(sha1.New, []byte("secret-du-relais"))
+	mac.Write([]byte(a.Username))
+	if a.Credential != base64.StdEncoding.EncodeToString(mac.Sum(nil)) {
+		t.Fatal("mot de passe refusé par le relais")
+	}
+	_, nom2, _ := strings.Cut(a2.Username, ":")
+	_, nomX, _ := strings.Cut(x.Username, ":")
+	if len(nom) != 32 || nom[:16] != nom2[:16] || nom == nom2 || nom[:16] == nomX[:16] {
+		t.Fatalf("étiquettes : %s %s %s", nom, nom2, nomX)
 	}
 }
 

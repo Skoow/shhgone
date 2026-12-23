@@ -55,6 +55,7 @@ func vecteursAttendus() vecteursWS {
 	vol := append([]byte("SHC4\x01"), remplir("volatile", TailleTrame-5)...)
 	pt := append(append([]byte("SHP1"), binary.BigEndian.AppendUint64(nil, 7)...), remplir("point", TaillePoint-12)...)
 	l2, j := h32("lecture-2"), remplir("jeton", 70)
+	relais := []byte(`{"urls":["turn:relais.example:3478"],"username":"1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","credential":"bbbbbbbbbbbbbbbbbbbbbbbbbbb=","ttl_s":14400}`)
 	ab := Abonnement{boite, l, 3}
 	ab2 := Abonnement{h16("boite-2"), l2, 0}
 	m := func(label string, t byte, champs map[string]string, b []byte) messageWS {
@@ -64,7 +65,7 @@ func vecteursAttendus() vecteursWS {
 		About: "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; " +
 			"lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, " +
 			"SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi " +
-			"par le client (0x02 et 0x05 à 0x07 ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
+			"par le client (0x02 et 0x05 à 0x08 ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
 			"(codes). 0x86 peut arriver à tout moment, avant ou après 0x85. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
 			"vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ " +
 			"époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
@@ -84,6 +85,7 @@ func vecteursAttendus() vecteursWS {
 				"jeton": ""}, msgCreer(id, e, [][32]byte{l2}, nil)),
 			m("poser le point", DemPoserPoint, map[string]string{"id": x(id[:]), "ecriture": x(e[:]), "point": x(pt)}, msgPoserPoint(id, e, pt)),
 			m("lire le point", DemLirePoint, map[string]string{"id": x(id[:]), "ecriture": x(e[:])}, msgLirePoint(id, e)),
+			m("relais d'appel", DemRelais, map[string]string{"id": x(id[:]), "boite": x(boite[:]), "lecture": x(l[:])}, msgRelais(id, boite, l)),
 		},
 		Serveur: []messageWS{
 			m("trame", EnrTrame, map[string]string{"boite": x(boite[:]), "rang": u64(4), "trame": x(tr)}, EnrTrameDe(boite, 4, tr)),
@@ -97,6 +99,7 @@ func vecteursAttendus() vecteursWS {
 			m("résultat de créer", EnrResultat, map[string]string{"id": x(id[:]), "donnees": x(boite[:])}, EnrResultatDe(id, boite[:])),
 			m("résultat de poser le point", EnrResultat, map[string]string{"id": x(id[:]), "donnees": ""}, EnrResultatDe(id, nil)),
 			m("résultat de lire le point", EnrResultat, map[string]string{"id": x(id[:]), "donnees": x(pt)}, EnrResultatDe(id, pt)),
+			m("résultat du relais d'appel", EnrResultat, map[string]string{"id": x(id[:]), "donnees": x(relais)}, EnrResultatDe(id, relais)),
 		},
 	}
 }
@@ -150,6 +153,8 @@ func TestVecteursBoitesWS(t *testing.T) {
 			}
 		case DemPoserPoint:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && x(d.Point) == ch["point"]
+		case DemRelais:
+			ok = x(d.Id[:]) == ch["id"] && x(d.Boite[:]) == ch["boite"] && x(d.Lecture[:]) == ch["lecture"]
 		case DemLirePoint:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"]
 		}
