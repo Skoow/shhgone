@@ -419,35 +419,39 @@ export function createComposer(deps: ComposeDeps = {}) {
     }
   }
 
-  /** Retire ; `undo()` (une seule fois) remet l'élément à sa place. */
-  function remove(id: string): { undo(): void } {
+  /** Retire ; `undo()` (une seule fois) remet l'élément à sa place ; faux : plus de place dans la liste. */
+  function remove(id: string): { undo(): boolean } {
     const at = items.findIndex((i) => i.id === id);
-    if (at < 0) return { undo() {} };
+    if (at < 0) return { undo: () => true };
     const it = items[at]!;
     set(items.filter((i) => i.id !== id));
     let done = false;
     return {
       undo() {
-        if (done || items.length + reserved >= MAX_ITEMS) return;
+        if (done) return true;
+        if (items.length + reserved >= MAX_ITEMS) return false;
         done = true;
         const next = [...items];
         next.splice(Math.min(at, next.length), 0, it);
         // La place d'origine reste dans sa catégorie (tri stable par catégorie).
-        set(next.map((x, i) => [x, i] as const).sort((a, b) => catRank(a[0].category) - catRank(b[0].category) || a[1] - b[1]).map((p) => p[0]));
+        set(next.sort((a, b) => catRank(a.category) - catRank(b.category)));
+        return true;
       },
     };
   }
 
-  /** « Tout retirer » ; `undo()` remet toute la liste. */
-  function clear(): { undo(): void } {
+  /** « Tout retirer » ; `undo()` remet toute la liste, devant ce qui a été ajouté depuis ; faux : plus de place. */
+  function clear(): { undo(): boolean } {
     const before = items;
     set([]);
     let done = false;
     return {
       undo() {
-        if (done || items.length > 0) return;
+        if (done) return true;
+        if (before.length + items.length + reserved > MAX_ITEMS) return false;
         done = true;
-        set(before);
+        set([...before, ...items].sort((a, b) => catRank(a.category) - catRank(b.category)));
+        return true;
       },
     };
   }

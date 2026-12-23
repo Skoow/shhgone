@@ -7,7 +7,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { chrome, type AddGesture } from "../app/chrome.svelte";
   import { MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, dataChunksOf, freeDayToday, generatePassword, type ElementStatus, type Item, type KeepTtl } from "../index";
-  import { limitesDe, type Formule } from "../limits";
+  import { type Formule } from "../limits";
   import { chunksNeeded, jetonsPour, segmentsOfChunks } from "../engine/pure";
   import { blockKey, canClean, createComposer, type AddReport, type ComposeItem, type Source } from "../flows/compose.svelte";
   import { rowStatus, toDraftList } from "../flows/preupload";
@@ -41,7 +41,7 @@
   import TextArea from "../ui/TextArea.svelte";
   import UndoToast from "../ui/UndoToast.svelte";
   import { runTransition } from "../ui/viewTransition";
-  import Home, { type Action } from "./Home.svelte";
+  import Home from "./Home.svelte";
   import Options from "./Options.svelte";
 
   /** ids : identifiants des lignes, dans l'ordre de `items` (brouillon d'envoi, spec §41.14). */
@@ -145,9 +145,14 @@
   });
   // Relu pendant la composition (campagne d'essais, ENVOI-11) : après chaque changement du
   // brouillon (créé, agrandi, refusé, élément retiré), au plus une fois toutes les 3 s.
+  let arrivee = true; // la lecture de l'arrivée est déjà partie
   $effect(() => {
     void uploadVersion;
     void removing;
+    if (arrivee) {
+      arrivee = false;
+      return;
+    }
     if (options.limites.palier !== 0 || typeof location === "undefined" || jourAttente !== null) return;
     jourAttente = setTimeout(() => {
       jourAttente = null;
@@ -261,9 +266,6 @@
     } else if (id === "files") filesIn?.click();
     else if (live) capOpen = true;
     else galleryIn?.click();
-  }
-  function act(a: Action) {
-    addAct(a);
   }
   function captured(c: Captured) {
     void addFiles([new File([c.blob], `capture.${c.ext}`, { type: c.mime })], c.mode === "photo" ? "photo-ici" : "video-ici", [], c.mode === "photo" ? undefined : c.stripped);
@@ -380,7 +382,7 @@
   function runGesture(g: AddGesture) {
     if (!active) return;
     if (g === "fichiers") addAct("files");
-    else act(g);
+    else addAct(g);
   }
   $effect(() => {
     const run = (g: AddGesture) => runGesture(g);
@@ -399,15 +401,14 @@
   });
   // Geste venu de l'adresse (« /send?ajout=media », app/chrome.svelte.ts) : les actions sont mises
   // en avant un instant (téléphone : la feuille « Ajouter » s'ouvre).
-  let spot = $state<"make" | null>(null);
   $effect(() => {
-    const s = chrome.spot;
-    if (!s) return;
-    chrome.spot = null;
-    spot = s;
-    if (s === "make" && narrow) addOpen = true;
-    const timer = setTimeout(() => (spot = null), 2400);
-    return () => clearTimeout(timer);
+    if (!chrome.spot) return;
+    if (untrack(() => narrow)) addOpen = true;
+    const timer = setTimeout(() => (chrome.spot = null), 2400);
+    return () => {
+      clearTimeout(timer);
+      chrome.spot = null;
+    };
   });
   // Ordinateur, composeur ouvert : <main> resserré (règle globale plus bas).
   $effect(() => {
@@ -419,11 +420,8 @@
     };
   });
 
-  // ---------- Nettoyer tous les fichiers ----------
-  // Le bouton n'apparaît que si le nettoyage est réel : jamais un bouton qui ne
-  // fait rien (scan UX B3). Les pastilles « Non nettoyé », honnêtes, restent.
   // ---------- Retrait, annulation ----------
-  type Toast = { id: number; message: string; undo: () => void; focusId?: string };
+  type Toast = { id: number; message: string; n: number; undo: () => boolean; focusId?: string };
   let toast = $state<Toast | null>(null);
   // L'annonce d'annulation se pose au-dessus de la barre d'envoi collée (elle ne couvre pas le bouton).
   let barH = $state(0);
@@ -451,7 +449,7 @@
     const name = it.kind === "text" ? it.base : it.base + it.ext;
     const run = () => {
       const r = composer.remove(id);
-      toast = { id: ++toastSeq, message: t("compose.removed", { name }), undo: r.undo, focusId: id };
+      toast = { id: ++toastSeq, message: t("compose.removed", { name }), n: 1, undo: r.undo, focusId: id };
     };
     if (composer.count === 1) viewChange(run, focusBrowse);
     else {
@@ -463,7 +461,7 @@
     const n = composer.count;
     viewChange(() => {
       const r = composer.clear();
-      toast = { id: ++toastSeq, message: t("compose.cleared", { n }), undo: r.undo };
+      toast = { id: ++toastSeq, message: t("compose.cleared", { n }), n, undo: r.undo };
     }, focusBrowse);
   }
   function undo() {
@@ -471,10 +469,8 @@
     if (!t0) return;
     toast = null;
     if (composer.count === 0) viewChange(t0.undo, () => void focusRow(t0.focusId));
-    else {
-      t0.undo();
-      void focusRow(t0.focusId);
-    }
+    else if (t0.undo()) void focusRow(t0.focusId);
+    else say(t("compose.tooMany", { n: t0.n, max: MAX_ITEMS }));
   }
 
   function move(id: string, delta: -1 | 1) {
@@ -508,7 +504,6 @@
   const uncleaned = $derived(composer.uncleanedCount);
   // Format jamais lu : dit à part, sans parler d'échec.
   const unsupported = $derived(composer.unsupportedCount);
-  // Nom du partage trop long : bloqué ici, avant le moteur (« titre_trop_long »).
   // ADMIN-5, ADMIN-6 : maintenance imminente ou créations gelées : refus dit avant le chiffrement.
   const fermeture = $derived(creationRefusee("partages"));
   const reasonText = $derived(
@@ -555,7 +550,6 @@
   $effect(() => {
     if (menuId !== null && !menuItem) menuId = null;
   });
-  // Un seul en-tête de tableau visible : celui du premier groupe en tableau (ordinateur).
 
   function openMenu(id: string) {
     menuRenaming = false;
@@ -705,11 +699,11 @@
 
 {#snippet effacer()}
   <!-- « Tout nettoyer » et « Tout supprimer » : deux petites icônes, chacune avec sa confirmation ;
-       nom complet au survol et pour les lecteurs d'écran. Ordinateur : sous les boutons d'ajout,
-       au-dessus du premier élément (12 décembre). -->
+       nom complet au survol et pour les lecteurs d'écran. Ordinateur : la première reste à sa
+       place, grisée, quand il n'y a rien à nettoyer. -->
   <div class="clear">
-    {#if cleanable.length > 0}
-      <IconButton label={t("compose.clean.all")} title={t("compose.clean.all")} bind:el={cleanAllBtn} onpress={() => cleanAllBtn && askCleanAll(cleanAllBtn)} aria-haspopup="dialog" data-clean-all>
+    {#if !narrow || cleanable.length > 0}
+      <IconButton label={t("compose.clean.all")} title={t("compose.clean.all")} disabled={cleanable.length === 0} bind:el={cleanAllBtn} onpress={() => cleanAllBtn && askCleanAll(cleanAllBtn)} aria-haspopup="dialog" data-clean-all>
         <Broom size={20} strokeWidth={1.8} />
       </IconButton>
     {/if}
@@ -723,7 +717,7 @@
   <!-- Ordinateur : sous l'en-tête de la liste, la même liste d'actions que la feuille du téléphone ;
        la zone de dépôt (« Fichiers ») est dessous, en filigrane dans l'espace vide (retours DROP). -->
   <div class="adder bar">
-    <div class={["make", { spot: spot === "make" }]} role="group" aria-label={t("compose.create.label")}>
+    <div class={["make", { spot: chrome.spot === "make" }]} role="group" aria-label={t("compose.create.label")}>
       {#each rowActions as a (a.id)}
         <button type="button" class="mk" data-add={a.id} onclick={() => addAct(a.id, a.live)}>
           <AddIcon id={a.id} size={22} />
@@ -740,13 +734,6 @@
 {#snippet app()}
   <div class={["app", { narrow }]} data-composer {@attach fitViewport}>
     <div class="list-col">
-      <!-- Offres :
-           Gratuit, Plus, Pro et leurs limites, « bientôt », lien vers /pricing (nouvel onglet si la
-           liste n'est pas vide : elle serait perdue en quittant la page). Téléphone : avant la
-           carte « Votre envoi » entière, jamais entre ses boutons et son compteur ;
-           ordinateur : au-dessus de « Chiffrer et envoyer », la liste garde sa hauteur. -->
-      <!-- Téléphone, liste vide : le cadre passe sous « Ajouter », qui
-           tient alors au-dessus de la barre d'envoi au lieu d'être coupé par elle. -->
       <!-- Téléphone : la carte de l'offre toujours en haut, petite, à la même place (vide ou non). -->
       {#if narrow}<div class="offers">{@render offers()}</div>{/if}
       <div class="top">
@@ -764,7 +751,7 @@
         <div class="cap">
           <!-- Ce qu'on peut ajouter, en petit, toujours en haut de la zone, vide ou non (retour du
                propriétaire du 11 décembre) ; la taille est dans la jauge à côté. -->
-          {#if narrow}<p class="kinds">{t("add.big.sub")}</p>{/if}
+          <p class="kinds">{t("add.big.sub")}</p>
           <div class="capg"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
         </div>
         {/if}
@@ -777,19 +764,10 @@
           <!-- Une seule barre : la jauge, puis « Tout nettoyer » et « Tout supprimer » (12 décembre). -->
           <div class="outils" data-outils>
             <div class="og"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
-            <div class="clear">
-              <IconButton label={t("compose.clean.all")} title={t("compose.clean.all")} disabled={cleanable.length === 0} bind:el={cleanAllBtn} onpress={() => cleanAllBtn && askCleanAll(cleanAllBtn)} aria-haspopup="dialog" data-clean-all>
-                <Broom size={20} strokeWidth={1.8} />
-              </IconButton>
-              <IconButton label={t("compose.clear")} title={t("compose.clear")} bind:el={clearBtn} onpress={() => clearBtn && (clearAsk = clearBtn)} aria-haspopup="dialog" data-clear-all>
-                <Trash2 size={20} strokeWidth={1.8} />
-              </IconButton>
-            </div>
+            {@render effacer()}
           </div>
         {/if}
       {/if}
-
-
 
       <!-- Seule la liste défile (ordinateur) : la page, jamais. -->
       <div class="lc-scroll">
@@ -1113,8 +1091,8 @@
   }
   .removing {
     margin: 0;
-    font-size: var(--fs-xs, 0.8125rem);
-    color: var(--ink-3, var(--muted));
+    font-size: var(--fs-note);
+    color: var(--text-3);
   }
   .cap {
     grid-column: 1 / -1;
@@ -1337,15 +1315,6 @@
       background: rgb(var(--accent-rgb) / 0.16);
       box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
     }
-  }
-  /* Téléphone : pastilles « Créer » plus serrées (deux rangées au plus). */
-  .narrow .make {
-    gap: 6px;
-  }
-  .narrow .mk {
-    min-height: 44px;
-    padding: 0 12px 0 10px;
-    font-size: var(--fs-micro);
   }
   .title {
     font-size: var(--fs-h3);
@@ -1674,8 +1643,7 @@
     }
   }
   /* Ordinateur : l'app tient dans l'écran (hauteur --app-h mesurée) ; seule la liste défile.
-     760–1179 px : deux colonnes (liste | options avec l'envoi en pied) ; ≥ 1180 px : trois
-     colonnes (liste | réglages | phrase, estimation et envoi). */
+     Deux colonnes : la liste | les options, l'envoi en pied. */
   @media (min-width: 760px) {
     .app {
       height: var(--app-h, auto);
@@ -1837,8 +1805,6 @@
       column-gap: 36px;
       padding: var(--sp-5) 32px;
     }
-    /* 12 décembre : deux colonnes ; « Chiffrer et envoyer » au pied des options, plus léger,
-       l'offre en une ligne dessous (plus de troisième colonne). */
   }
   /* Composeur ouvert sur ordinateur : <main> resserré, l'écran d'envoi tient dans la hauteur ;
      le pied de page vient dessous, inchangé. */
