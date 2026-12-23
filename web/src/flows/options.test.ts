@@ -121,8 +121,28 @@ describe("createOptions (UI §9.3)", () => {
   });
 });
 
+describe("formules payantes", () => {
+  it("sans pass : formule refusée ; pass retiré après coup : retour au gratuit, durée ramenée dans ses limites", () => {
+    const o = make();
+    o.formule = "pro";
+    expect(o.formule).toBe("free");
+    o.formules = ["pro"];
+    o.formule = "pro";
+    o.ttlHours = 168;
+    expect([o.formule, o.ttlHours]).toEqual(["pro", 168]);
+    o.formules = [];
+    expect(o.formule).toBe("free");
+    expect(o.ttlHours).toBeLessThanOrEqual(24);
+  });
+
+  it("coffre d'un partage de 7 jours : gardé 24 h au plus chez le destinataire", () => {
+    expect(sendRights({ rights: "coffre", ttlHours: 168 })).toEqual({ rights: "coffre", keepTtlH: 24 });
+    expect(sendRights({ rights: "coffre", ttlHours: 6 })).toEqual({ rights: "coffre", keepTtlH: 6 });
+  });
+});
+
 describe("mot de passe généré (spec §31)", () => {
-  it("10 caractères de l'alphabet, 4 familles, aucun ambigu (répartition : engine/password.test.ts)", () => {
+  it("11 caractères de l'alphabet, 4 familles, aucun ambigu (répartition : engine/password.test.ts)", () => {
     for (let i = 0; i < 500; i++) {
       const p = generatePassword();
       expect(p).toHaveLength(11);

@@ -39,11 +39,8 @@ describe("MP4, MOV, M4A : nettoyage en place", () => {
   it("phone.mov : dates à 0, matrice de rotation gardée, piste tmcd devenue free et ses échantillons à zéro, audio et vidéo intacts", async () => {
     const src = fx("phone.mov");
     const out = await clean(src);
-    for (const t of ["mvhd"]) {
-      const [x] = find(out, ["moov", t]);
-      const { version, body } = fullBox(out, x!);
-      expect([...out.subarray(body, body + (version ? 16 : 8))].every((v) => v === 0)).toBe(true);
-    }
+    const { version, body } = fullBox(out, find(out, ["moov", "mvhd"])[0]!);
+    expect([...out.subarray(body, body + (version ? 16 : 8))].every((v) => v === 0)).toBe(true);
     // Pistes gardées : vidéo et audio (tmcd retirée).
     const kinds = (b: Uint8Array) => tracks(b).map((t) => ascii(b, fullBox(b, find(b, ["hdlr"], t.start + t.head, t.end)[0] ?? find(b, ["mdia", "hdlr"], t.start + t.head, t.end)[0]!).body + 4, 4));
     expect(kinds(src)).toEqual(["vide", "soun", "tmcd"]);
@@ -100,6 +97,49 @@ describe("MP4, MOV, M4A : nettoyage en place", () => {
     const out = await clean(all);
     expect(found(out, ["ReperXMP", "ReperFree"])).toEqual([]);
     expect(out.length).toBe(all.length);
+  });
+
+  // phone.mov, sa piste tmcd déguisée en piste de position ou de capteurs (iPhone, GoPro, Android, Sony).
+  const meta = (type: string, codec: string, src = fx("phone.mov")) => {
+    const t = tracks(src)[2]!;
+    const [h] = find(src, ["mdia", "hdlr"], t.start + t.head, t.end);
+    const [d] = find(src, ["mdia", "minf", "stbl", "stsd"], t.start + t.head, t.end);
+    src.set(new TextEncoder().encode(type), fullBox(src, h!).body + 4);
+    src.set(new TextEncoder().encode(codec), fullBox(src, d!).body + 8);
+    return src;
+  };
+  it("pistes de position et de capteurs (meta, mebx, gpmd, camm, rtmd) : retirées, échantillons à zéro", async () => {
+    const attendu = mdatOf(await clean(fx("phone.mov")));
+    expect(attendu).not.toEqual(mdatOf(fx("phone.mov")));
+    for (const [type, codec] of [["meta", "xxxx"], ["xxxx", "mebx"], ["xxxx", "gpmd"], ["xxxx", "camm"], ["xxxx", "rtmd"]] as const) {
+      const out = await clean(meta(type, codec));
+      expect(tracks(out), `${type} ${codec}`).toHaveLength(2);
+      expect(mdatOf(out), `${type} ${codec}`).toEqual(attendu);
+    }
+  });
+
+  it("adresses sur 64 bits (co64) : les mêmes échantillons sont mis à zéro", async () => {
+    const src = fx("phone.mov");
+    expect(find(src, ["moov"])[0]!.start).toBeGreaterThan(find(src, ["mdat"])[0]!.start); // moov après mdat : rien ne bouge avant lui
+    const t = tracks(src)[2]!;
+    const dans = (p: string[]) => find(src, p, t.start + t.head, t.end)[0]!;
+    const stco = dans(["mdia", "minf", "stbl", "stco"]);
+    const n = u32be(src, stco.start + 12);
+    const co64 = new Uint8Array(16 + 8 * n);
+    co64.set(src.subarray(stco.start, stco.start + 16));
+    co64.set(new TextEncoder().encode("co64"), 4);
+    for (let i = 0; i < n; i++) co64.set(src.subarray(stco.start + 16 + 4 * i, stco.start + 20 + 4 * i), 20 + 8 * i);
+    const large = new Uint8Array([...src.subarray(0, stco.start), ...co64, ...src.subarray(stco.end)]);
+    for (const b of [find(src, ["moov"])[0]!, t, dans(["mdia"]), dans(["mdia", "minf"]), dans(["mdia", "minf", "stbl"]), stco])
+      new DataView(large.buffer).setUint32(b.start, u32be(src, b.start) + 4 * n);
+    expect(mdatOf(await clean(large))).toEqual(mdatOf(await clean(src)));
+  });
+
+  it("piste de métadonnées dans une vidéo fragmentée : refusée, jamais annoncée nettoyée", async () => {
+    const src = fx("frag.mp4");
+    const h = find(src, ["moov", "trak", "mdia", "hdlr"]).at(-1)!;
+    src.set(new TextEncoder().encode("meta"), fullBox(src, h).body + 4);
+    await expect(cleanMp4(new Blob([src]))).rejects.toThrow("piste_meta_fragmentee");
   });
 
   it("pièges : tronqué, sans moov, taille de boîte qui déborde → Malformed, jamais d'exception autre", async () => {

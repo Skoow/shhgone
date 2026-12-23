@@ -28,7 +28,7 @@ beforeEach(async () => {
   net.destroyShare.mockReset().mockResolvedValue(undefined);
   net.shareStatus.mockReset();
   net.watchShares.mockReset().mockImplementation(attendre);
-  net.freeDayToday.mockReset().mockResolvedValue({ octets: 0 }) // jamais null par défaut : pas de nouvel essai qui déborde sur le test suivant;
+  net.freeDayToday.mockReset().mockResolvedValue({ octets: 0 }); // jamais null par défaut : pas de nouvel essai qui déborde sur le test suivant
   copies.length = 0;
   vi.doMock("../index", async (orig) => ({ ...(await orig<typeof import("../index")>()), ...net }));
   vi.doMock("../ui/clipboard", () => ({ copyText: async (s: string) => (copies.push(s), "copied") }));

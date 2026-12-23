@@ -153,6 +153,9 @@ describe("createReceiver (UI §9.7)", () => {
     const l = setup({ fetchMeta: vi.fn(async () => Promise.reject(new LimitError(120))) });
     await flush();
     expect([l.r.state, l.r.error, l.r.retryAfterS]).toEqual(["error", "limit", 120]);
+    const deb = setup({ fetchMeta: vi.fn(async () => Promise.reject(new LimitError(120, "rate"))) });
+    await flush();
+    expect(deb.r.error).toBe("rate");
   });
 
   it("5xx à fetchMeta → error/server ; 503 « frozen » → error/maintenance (tâche UP)", async () => {
@@ -516,9 +519,13 @@ describe("rechargement et autres onglets (spec §41.4, UI §9.7.1)", () => {
 
   it("30 min sans activité : entrée de l'onglet effacée (pas le retour gardé) ; l'activité la garde ; aucun renouvellement (D42-22)", async () => {
     const store = memStore();
-    const { r, tick, returns } = setup({ grants: store });
+    let repondre = (_tag: string): string | null => null;
+    const arreter = vi.fn();
+    const answerTabs = vi.fn((f: typeof repondre) => ((repondre = f), arreter));
+    const { r, tick, returns } = setup({ grants: store, answerTabs });
     await flush();
     await r.unlock(PW);
+    expect(repondre(TAG)).toBe(GRANT);
     tick(20 * 60_000);
     await flush();
     expect(store.value?.grant).toBe(GRANT);
@@ -527,6 +534,9 @@ describe("rechargement et autres onglets (spec §41.4, UI §9.7.1)", () => {
     expect(store.value).not.toBeNull();
     tick(60_000);
     expect(store.value).toBeNull();
+    // Un autre onglet ne reçoit plus l'octroi.
+    expect(repondre(TAG)).toBeNull();
+    expect(arreter).toHaveBeenCalled();
     expect(returns.m.get(TAG)?.grant).toBe(GRANT);
   });
 

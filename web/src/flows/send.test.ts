@@ -88,6 +88,16 @@ describe("createSender : phases (UI §9.4.1)", () => {
     expect(JSON.stringify({ ...t.s, result: undefined })).not.toContain("pw-generated");
   });
 
+  it("mot de passe, ouvertures, droits, durée du coffre et nom choisis arrivent tels quels à la création", async () => {
+    const t = setup();
+    const choix = { ttlHours: 6 as const, maxOpens: 4, password: "pw-choisi", rights: "coffre" as const, keepTtlH: 6 as const, title: "Devis" };
+    void t.s.start(ITEMS, { ...OPTS, ...choix });
+    expect(t.last().opts).toMatchObject(choix);
+    const sans = setup();
+    void sans.s.start(ITEMS, { ...OPTS, password: null });
+    expect(sans.last().opts.password).toBeNull();
+  });
+
   it("texte seul (spec §41.14) : onProgress(0, 0) → créé sur le serveur, puis finalisation directe", async () => {
     const t = setup();
     void t.s.start(ITEMS, OPTS);
@@ -340,6 +350,16 @@ describe("createSender : erreurs (UI §9.4.6)", () => {
     expect(t.s.error).toBe("limite");
     expect(t.s.retryAfterS).toBe(120);
     expect(t.s.limitKind).toBe("jour"); // refus à la création, jusqu'à minuit à Paris : quota du jour
+    const u = setup();
+    void u.s.start(ITEMS, OPTS);
+    u.last().reject(new LimitError(120, "rate"));
+    await flush();
+    expect(u.s.limitKind).toBe("debit");
+    const m = setup();
+    void m.s.start(ITEMS, OPTS);
+    m.last().reject(new Error("maintenance"));
+    await flush();
+    expect(m.s.error).toBe("maintenance");
   });
 
   it("limite : l'attente descend jusqu'à 0, puis la minuterie s'arrête et « Réessayer » repart", async () => {

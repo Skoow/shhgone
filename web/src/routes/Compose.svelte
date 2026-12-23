@@ -691,7 +691,7 @@
           <!-- Ce qu'on peut ajouter, en petit, toujours en haut de la zone, vide ou non (retour du
                propriétaire du 11 décembre) ; la taille est dans la jauge à côté. -->
           <p class="kinds">{t("add.big.sub")}</p>
-          <div class="capg"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
+          <div class="capg"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} limite={options.limites.contentMax} /></div>
         </div>
         {/if}
         {#if removing > 0}<p class="removing" role="status">{t("compose.up.removing")}</p>{/if}
@@ -702,7 +702,7 @@
         {#if filled}
           <!-- Une seule barre : la jauge, puis « Tout nettoyer » et « Tout supprimer » (12 décembre). -->
           <div class="outils" data-outils>
-            <div class="og"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} head limite={options.limites.contentMax} /></div>
+            <div class="og"><CapacityGauge bytes={composer.totalBytes + removing} count={composer.count} limite={options.limites.contentMax} /></div>
             {@render effacer()}
           </div>
         {/if}

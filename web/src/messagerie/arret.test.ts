@@ -30,7 +30,10 @@ async function lies(srv: FauxServeur): Promise<{ a: Compte; b: Compte; ouverture
   await b.c.accepter(r!);
   await attendre(() => expect([...a.etat.conversations.values()].map((g) => [g.accepte, g.envois.length])).toEqual([[true, 0]]));
   await attendre(() => expect([...b.etat.conversations.values()].map((g) => g.envois.length)).toEqual([0]));
-  await attendre(() => expect(new Set([a, b].map((x) => [...x.etat.conversations.values()][0]!.curseur)).size).toBe(1)); // tout est lu des deux côtés
+  // L'écho du dernier Commit peut encore arriver après l'accusé : chaque curseur au dernier rang.
+  await attendre(() => {
+    for (const x of [a, b]) for (const [boite, g] of x.etat.conversations) expect(g.curseur).toBe(srv.boites.boites.get(boite)!.rang);
+  });
   let n = 0;
   const Ws = srv.boites.WebSocket;
   vi.stubGlobal(

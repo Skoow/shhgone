@@ -38,7 +38,7 @@ describe("createStats (UI §9.4.1)", () => {
     c.at(5000);
     s.push(5_000_000, 100_000_000);
     expect(s.eta()).toBeCloseTo(95, 3);
-    // Plus aucun octet pendant longtemps : la vitesse tend vers 0 mais reste positive.
+    // Plus aucun octet pendant longtemps : la vitesse tend vers 0.
     const z = createStats(c.now);
     z.push(0, 10);
     c.at(10_000);

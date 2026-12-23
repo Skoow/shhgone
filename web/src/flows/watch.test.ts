@@ -44,6 +44,15 @@ describe("startWatch", () => {
     expect(h.listening()).toBe(false);
   });
 
+  it("réponse immédiate : une seconde au moins entre deux requêtes", async () => {
+    const h = deps();
+    const pauses: number[] = [];
+    let n = 0;
+    startWatch(async () => (h.advance(200), ++n < 3 ? "alive" : "stop"), vi.fn(), { ...h.d, pause: async (ms) => (pauses.push(ms), h.d.pause(ms)) });
+    for (let i = 0; i < 5; i++) await tick();
+    expect(pauses).toEqual([800, 800]);
+  });
+
   it("page cachée : la requête tenue est relâchée, plus d'appel ; reprise au retour", async () => {
     const h = deps();
     const signals: AbortSignal[] = [];

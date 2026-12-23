@@ -56,6 +56,24 @@ describe("WebM et MKV : nettoyage en place", () => {
     expect(await clean(src)).toEqual(propre);
   });
 
+  it("Info : date, identifiants, noms de fichiers liés et CRC deviennent un Void", async () => {
+    for (const name of ["meta.webm", "meta.mkv"]) {
+      const src = fx(name);
+      const at = indexOf(src, new Uint8Array([0x44, 0x61, 0x88])); // DateUTC, 11 octets
+      expect(at).toBeGreaterThan(0);
+      const cas = [src.slice(at, at + 11), [0xbf, 0x84, 1, 2, 3, 4, 0xec, 0x83, 0, 0, 0]];
+      for (const id of [[0x73, 0xa4], [0x73, 0x84], [0x44, 0x61]]) cas.push([...id, 0x88, ...new TextEncoder().encode("REPERUID")]);
+      for (const id of [[0x3c, 0xb9, 0x23], [0x3e, 0xb9, 0x23], [0x3c, 0x83, 0xab], [0x3e, 0x83, 0xbb]]) cas.push([...id, 0x87, ...new TextEncoder().encode("REPERUI")]);
+      for (const c of cas) {
+        const b = src.slice();
+        b.set(c, at);
+        const out = await clean(b);
+        expect(out[at], `${name} ${c.slice(0, 3)}`).toBe(0xec);
+        expect(found(out, ["REPERUI"])).toEqual([]);
+      }
+    }
+  });
+
   it("Void de toute taille : en-tête valide qui couvre exactement la place", () => {
     for (const n of [2, 3, 8, 9, 10, 127, 128, 200, 70_000]) {
       const v = voidBytes(n);

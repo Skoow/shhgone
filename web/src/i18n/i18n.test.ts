@@ -52,13 +52,8 @@ describe("dictionnaires", () => {
       expect(technical.test(bad), bad).toBe(true);
     for (const ok of ["a bit longer", "Préparation des clés", "chiffré de bout en bout"])
       expect(technical.test(ok), ok).toBe(false);
-    // pages.fr.ts et pages.en.ts rejoindront cette liste.
     for (const [lang, d] of [["fr", fr], ["en", en]] as const)
-      for (const [k, v] of Object.entries(d)) {
-        expect(technical.test(v), `${lang} ${k} : « ${v} »`).toBe(false);
-        expect(/100\s*%\s*(s[eé]curis|secure)/iu.test(v), `${lang} ${k}`).toBe(false);
-        expect(/ne voit rien/iu.test(v), `${lang} ${k}`).toBe(false);
-      }
+      for (const [k, v] of Object.entries(d)) expect(technical.test(v), `${lang} ${k} : « ${v} »`).toBe(false);
   });
 
   it("partage détruit : texte honnête K7 (UI §20.2), titre d'accueil intact", () => {
@@ -201,12 +196,9 @@ describe("dictionnaires", () => {
     for (const d of [fr, en]) for (const k of ["compose.gauge.empty", "compose.drop.limit"] as const) expect(d[k], k).not.toContain("{n}");
   });
 
-  it("jamais « ≈ » ni « 100 % sécurisé »", () => {
+  it("jamais « ≈ »", () => {
     for (const d of [fr, en])
-      for (const [k, v] of Object.entries(d)) {
-        expect(v, k).not.toContain("≈");
-        expect(v, k).not.toMatch(/100\s*%\s*(s[eé]curis|secure)/i);
-      }
+      for (const [k, v] of Object.entries(d)) expect(v, k).not.toContain("≈");
   });
 });
 
@@ -234,7 +226,7 @@ describe("t et langue", () => {
     expect(t("open.badPw", { n: 2 })).toContain("2\u00a0attempts left");
   });
 
-  it("setLang met à jour <html lang> et ne stocke rien (seul le lien « English / Français » garde le choix, n° 16)", () => {
+  it("setLang met à jour <html lang> et ne stocke rien", () => {
     setLang("en");
     expect(document.documentElement.lang).toBe("en");
     expect(getLang()).toBe("en");

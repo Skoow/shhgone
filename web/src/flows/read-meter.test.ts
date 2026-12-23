@@ -14,6 +14,11 @@ describe("budget de lecture estimé (spec §24)", () => {
     expect(m.used).toBe(segmentSize(b, 0) + segmentSize(b, Math.ceil(b / 64) - 1));
   });
 
+  it("taille réelle du paquet (sans bourrage, D42-99) : c'est elle qui fait le budget, pas le palier", () => {
+    const m = createReadMeter([{ kind: "file", offset: 0, size: 10 * MiB }], { bucket: 161 });
+    expect(m.budget).toBe(2 * (segmentSize(161, 0) + segmentSize(161, 1) + segmentSize(161, 2)) + 2 * segmentSize(161, 0));
+  });
+
   it("une lecture complète en ordre puis un nouvel essai de chaque élément tiennent ; un 3ᵉ passage non", () => {
     const items = [
       { kind: "file" as const, offset: 0, size: 6 * MiB },
@@ -61,10 +66,10 @@ describe("budget de lecture estimé (spec §24)", () => {
     const m = createReadMeter(items, { resumable: true });
     const b = bucketFor(3 * SEG + 10);
     m.charge(0);
-    expect(m.cost(1)).toBe(segmentSize(b, 2) + segmentSize(b, 3) - 0);
+    expect(m.cost(1)).toBe(segmentSize(b, 2) + segmentSize(b, 3));
     m.charge(1);
     m.interrupted();
-    expect(m.cost(1, 2 * SEG)).toBe(segmentSize(b, 3) - 0 + 0);
+    expect(m.cost(1, 2 * SEG)).toBe(segmentSize(b, 3));
     const old = createReadMeter(items);
     old.charge(0);
     old.charge(1);
