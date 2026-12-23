@@ -521,13 +521,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // --version x.y.z : numéro publié attendu (Release) ; la valeur suit l'option.
   const iv = args.indexOf("--version");
   const version = iv >= 0 ? (args[iv + 1] ?? "") : undefined;
-  const rest = args.filter((a, i) => a !== "--demo" && a !== "--comptes" && (iv < 0 || (i !== iv && i !== iv + 1)));
+  const rest = args.filter((a, i) => a !== "--demo" && a !== "--comptes" && a !== "--essai" && (iv < 0 || (i !== iv && i !== iv + 1)));
   const web = fileURLToPath(new URL("..", import.meta.url));
   const dir = rest[0] ?? join(web, demo ? "dist-demo" : "dist");
-  // Le point d'entrée des pages d'information construit (assets/page-*.js) : ses six pages sont
-  // exigées. Les petits sites des tests, qui n'en ont pas, ne les demandent pas. Avec elles, en
-  // production, le référencement est contrôlé (checkSeo).
-  const hasPages = existsSync(join(dir, "assets")) && readdirSync(join(dir, "assets")).some((n) => /^page-[^/]+\.js$/.test(n));
+  // Pages d'information exigées et, en production, référencement contrôlé (checkSeo) ; --essai :
+  // petits sites des tests, qui n'en ont pas.
+  const hasPages = !args.includes("--essai");
   const problems = checkDist(dir, demo, comptes, hasPages ? (demo ? INFO_PAGES : [...INFO_PAGES, ...EN_PAGES]) : [], hasPages && !demo);
   if (version !== undefined) problems.push(...checkVersion(dir, version));
   if (problems.length > 0) {

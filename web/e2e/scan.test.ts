@@ -35,6 +35,12 @@ describe("needle : formes cherchées", () => {
       if (nom !== "base64url" && nom !== "base64") expect(dans(abimee, n)).toEqual([]);
     });
   }
+  it("mot de passe de 11 caractères en base64, même au milieu d'un texte, et dans une adresse", () => {
+    const mdp = "Zz9!wQ4#k?b";
+    const n = needle("mdp", mdp);
+    for (const avant of ["", "x", "xy"]) for (const f of ["base64", "base64url"] as const) expect(findIn(Buffer.from(Buffer.from(avant + mdp).toString(f)), [n]), `${f} après ${avant.length}`).toEqual(["mdp"]);
+    expect(findIn(Buffer.from(`/x?m=${encodeURIComponent(mdp)}`), [n])).toEqual(["mdp"]);
+  });
   it("UTF-16 seulement pour un repère texte", () => {
     const n = needle("o", octets as Uint8Array<ArrayBuffer>);
     const le = Buffer.alloc(64);

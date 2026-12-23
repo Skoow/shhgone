@@ -60,7 +60,7 @@ function site(input: Record<string, string>, sri = true): string {
 /** Lance le script comme en CI ; rend le code de sortie et stderr. */
 function run(args: string[]): { code: number; err: string } {
   try {
-    execFileSync(process.execPath, [SCRIPT, ...args], { stdio: "pipe" });
+    execFileSync(process.execPath, [SCRIPT, "--essai", ...args], { stdio: "pipe" });
     return { code: 0, err: "" };
   } catch (e) {
     const x = e as { status: number; stderr: Buffer };
@@ -179,6 +179,11 @@ describe("check-dist.mjs, production", () => {
     expect(checkDist(avec, false, true)).toEqual([]);
     const demo = site({ "index.html": DEMO_INDEX, "404.html": DEMO_INDEX, "assets/index-a.js": `const MARK="__SHH_DEMO__";${DEMO_ENGINE};navigator.credentials.get({})` });
     expect(checkDist(demo, true).join("\n")).toContain("assets/index-a.js : appel des passkeys du navigateur dans la démo");
+  });
+
+  it("site sans ses pages d'information : refusé", () => {
+    const d = site({ "index.html": PROD_INDEX, "assets/index-a.js": "console.info(1)" });
+    expect(() => execFileSync(process.execPath, [SCRIPT, d], { stdio: "pipe" })).toThrow(/privacy/);
   });
 
   it("passe sans marque", () => {

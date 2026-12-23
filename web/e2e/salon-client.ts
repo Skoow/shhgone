@@ -51,6 +51,7 @@ const TAILLES: Record<number, number> = {
   0x0e: 9 + 8,
   0x0f: 9,
   0x10: 9 + 8 + 4 + 1, // 22 : réglages (départ ‖ secondes restantes ‖ places), spec 2026-11-13
+  0x11: 9 + 4, // messages effacés faute de lecture
   0x12: 9 + 8, // 17 : description déposée (R_d), salon à entrée libre (D42-113)
 };
 /** Types qui prennent un nouveau rang. */
@@ -358,7 +359,7 @@ export class ClientSalon {
         const depart = u64(b, 9);
         const r = { depart, secondes: new DataView(b.buffer, b.byteOffset + 17, 4).getUint32(0), places: b[21]! };
         if (depart < this.depart) this.erreurs.push(`0x10 : départ ${depart} après ${this.depart}`);
-        if (r.places < 2 || r.places > 10) this.erreurs.push(`0x10 : ${r.places} places`);
+        if (r.places < 2 || r.places > 20) this.erreurs.push(`0x10 : ${r.places} places`);
         this.reglages = r;
         if (depart > this.depart) {
           this.depart = depart;
@@ -472,11 +473,6 @@ export class ClientSalon {
   }
 
   /**
-   * Envoie une trame (et la pièce liée) ; rend son rang (accusé `0x0F`). `0x0B` : attente puis
-   * nouvel envoi des mêmes octets ; `0x0C` : échec. Une trame à la fois. Ni accusé ni refus en
-   * `DELAI_ENVOI` : échec, avec les écarts notés par ce client.
-   */
-  /**
    * Trames d'un Commit ou d'un Welcome découpé en morceaux (suite post-quantique, D42-48), à la
    * suite dans la file ; rend le rang du dernier morceau (le premier échec sinon).
    */
@@ -484,6 +480,11 @@ export class ClientSalon {
     return Promise.all(ts.map((t) => this.envoyerTrame(t))).then((r) => r[r.length - 1]!);
   }
 
+  /**
+   * Envoie une trame (et la pièce liée) ; rend son rang (accusé `0x0F`). `0x0B` : attente puis
+   * nouvel envoi des mêmes octets ; `0x0C` : échec. Une trame à la fois. Ni accusé ni refus en
+   * `DELAI_ENVOI` : échec, avec les écarts notés par ce client.
+   */
   envoyerTrame(trame: Uint8Array, piece?: Uint8Array): Promise<number> {
     const p = this.#envois.then(() => {
       let enCours: EnCours | undefined;

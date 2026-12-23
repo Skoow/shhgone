@@ -80,7 +80,7 @@ export class Authentificateur {
     return new Uint8Array(createHmac("sha256", p.prf).update(sha256(new TextEncoder().encode("WebAuthn PRF\0"), e)).digest()) as Bytes;
   }
 
-  /** navigator.credentials.create : réponse (sans sortie PRF), passkey, sortie PRF à part. */
+  /** navigator.credentials.create : réponse (sortie PRF comprise, comme un navigateur), passkey, sortie PRF à part. */
   creer(options: Record<string, any>, origine: string): { credential: Record<string, unknown>; passkey: Passkey; sortie: Bytes | null } {
     const { cle, cose } = this.#cle();
     const p: Passkey = {
@@ -114,7 +114,7 @@ export class Authentificateur {
     };
   }
 
-  /** navigator.credentials.get : réponse (sans sortie PRF) et sortie PRF à part. */
+  /** navigator.credentials.get : réponse (sortie PRF comprise, comme un navigateur) et sortie PRF à part. */
   obtenir(options: Record<string, any>, origine: string, p: Passkey): { credential: Record<string, unknown>; sortie: Bytes | null } {
     p.compteur++;
     const n = p.compteur;

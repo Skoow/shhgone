@@ -323,7 +323,7 @@ describe("le serveur ne voit rien", () => {
       // kPreuve voyage dans les corps, sGestion dans X-Shh-Manage : jamais dans une URL (journaux, historique).
       for (const l of findIn(Buffer.from(r.url), [...all, ...keysOnDisk])) hits.push(`${where} URL : ${l}`);
       for (const l of findIn(r.body, all)) hits.push(`${where} corps : ${l}`);
-      for (const l of findIn(r.response, [...all, ...keysOnDisk])) hits.push(`${where} réponse : ${l}`);
+      for (const l of findIn(Buffer.concat([r.response, Buffer.from(r.responseHeaders)]), [...all, ...keysOnDisk])) hits.push(`${where} réponse : ${l}`);
       for (const [k, v] of r.headers) {
         const found = findIn(Buffer.from(`${k}: ${v}`), k === "x-shh-access" ? secrets : all);
         for (const l of found) hits.push(`${where} en-tête ${k} : ${l}`);

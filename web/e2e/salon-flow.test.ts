@@ -195,7 +195,7 @@ describe("salon : trois clients, vrai moteur", () => {
     expect((await c.lireSegment(piece, 0)).status).toBe(404);
   });
 
-  it("4ᵉ client, mauvais mot de passe : 403, 9 essais restants", async () => {
+  it("4ᵉ client, mauvais mot de passe : 403, 2 essais restants sur cette connexion", async () => {
     const refus = await ClientSalon.rejoindre(srv, lien, "Zz9!wQ4#k?b").catch((e: unknown) => e);
     expect(refus).toBeInstanceOf(HttpError);
     expect((refus as HttpError).status).toBe(403);

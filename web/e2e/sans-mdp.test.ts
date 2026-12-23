@@ -59,7 +59,7 @@ const hk = (ikm: Uint8Array, info: string) => new Uint8Array(hkdfSync("sha256", 
 const sha256 = (b: Uint8Array) => new Uint8Array(createHash("sha256").update(b).digest());
 
 type Shape = Record<string, unknown>;
-/** Forme d'un corps ou d'une réponse JSON : clés triées, et pour chaque valeur son type et sa taille. */
+/** Forme d'un corps ou d'une réponse JSON : clés triées, et pour chaque texte sa taille ; nombres et booléens tels quels, sauf une durée ou une heure. */
 function shape(buf: Buffer): Shape {
   if (buf.length === 0) return {};
   const o = JSON.parse(buf.toString("utf8")) as Record<string, unknown>;
@@ -68,7 +68,7 @@ function shape(buf: Buffer): Shape {
       .sort()
       .map((k) => {
         const v = o[k];
-        return [k, typeof v === "string" ? `string(${v.length})` : Array.isArray(v) ? `array(${v.length})` : typeof v];
+        return [k, typeof v === "string" ? `string(${v.length})` : Array.isArray(v) ? `array(${v.length})` : /_s$|_at$/.test(k) ? typeof v : v];
       }),
   );
 }
@@ -183,6 +183,7 @@ describe("partage sans mot de passe : le serveur ne voit rien et ne distingue pa
       for (const l of findIn(r.body, secrets)) hits.push(`${where} corps : ${l}`);
       for (const l of findIn(r.response, secrets)) hits.push(`${where} réponse : ${l}`);
       for (const [k, v] of r.headers) for (const l of findIn(Buffer.from(`${k}: ${v}`), secrets)) hits.push(`${where} en-tête ${k} : ${l}`);
+      for (const l of findIn(Buffer.from(r.responseHeaders), secrets)) hits.push(`${where} en-tête de réponse : ${l}`);
     }
     expect(hits).toEqual([]);
   });
@@ -252,6 +253,5 @@ describe("compatibilité et lien abîmé (D42-28)", () => {
     expect([a.noPassword, b.noPassword]).toEqual([true, false]);
     const ka = (await deriveAccess(a.kLien)).kAcces, kb = (await deriveAccess(b.kLien)).kAcces;
     expect(Buffer.from(ka).equals(Buffer.from(kb))).toBe(true);
-    expect(sha256(ka)).toHaveLength(32);
   });
 });

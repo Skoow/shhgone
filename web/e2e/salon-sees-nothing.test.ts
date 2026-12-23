@@ -100,7 +100,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
   };
   const clients: ClientSalon[] = [];
   let a: ClientSalon, b: ClientSalon, c: ClientSalon;
-  let lien: Uint8Array, sGestion: Uint8Array;
+  let lien: Uint8Array, jGestion: Uint8Array, secretGestion: Uint8Array;
   let kAcces: Uint8Array, kMdp: Uint8Array, kPreuve: Uint8Array, kTrame: Uint8Array, salt: Uint8Array;
   const graines: Uint8Array[] = [];
   /** Graines de retour des sièges 0, 1, 2 (entrée libre). */
@@ -182,7 +182,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     srv = await startServer({ salons: true });
     const s: Srv = { origin: srv.origin, fetch: marked, entetes };
     const cr = await ClientSalon.creer(s, { maxMembers: 4, mdp: MDP });
-    ({ lien, sGestion } = cr);
+    ({ lien, sGestion: jGestion, secretGestion } = cr);
     a = cr.createur;
     clients.push(a);
     releverSframe("création");
@@ -273,8 +273,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     }
     const lue = await json("GET", "/description", { "X-Shh-Membre": c.jeton });
     expect(lue.r_d).toBe(d.rD);
-    const jg = sGestion; // J_gestion (salon-client.ts : ce que le serveur reçoit)
-    const cles = ((await json("GET", "/return-keys", { "X-Shh-Manage": b64u(jg) })).keys as { seat: number; nonce_arrivee: string; key: string }[]).sort((x, y) => x.seat - y.seat);
+    const cles = ((await json("GET", "/return-keys", { "X-Shh-Manage": b64u(jGestion) })).keys as { seat: number; nonce_arrivee: string; key: string }[]).sort((x, y) => x.seat - y.seat);
     expect(cles.map((k) => k.seat)).toEqual([0, 1, 2]);
     // Nouvelle invitation (sans exclusion : C reste) avec un colis pour B seulement.
     lien2 = alea(32);
@@ -289,7 +288,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     await json(
       "POST",
       "/exclude",
-      { "X-Shh-Manage": b64u(jg), "X-Shh-Access-New": b64u(a.eng.cleAcces(lien2).k) },
+      { "X-Shh-Manage": b64u(jGestion), "X-Shh-Access-New": b64u(a.eng.cleAcces(lien2).k) },
       { r: 1, proof_v: b64u(cles2.vPreuve()), salt: b64u(salt2), kdf_ops: KDF.ops, kdf_mem: KDF.mem, r_d: d2.rD, description: b64u(d2.blob), parcels: [{ seat: 1, nonce_arrivee: kB.nonce_arrivee, parcel: b64u(colisB) }] },
     );
     for (const x of clients) await x.ping();
@@ -332,6 +331,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
       ...fenetres("mot de passe", MDP),
       // Entrée libre (D42-113).
       needle("K_desc", hk(kSalon, "shhdrop/v4/salon/description") as Uint8Array<ArrayBuffer>),
+      needle("S_gestion", secretGestion as Uint8Array<ArrayBuffer>),
       needle("K_lien'", lien2 as Uint8Array<ArrayBuffer>),
       needle("K_mdp'", kMdp2 as Uint8Array<ArrayBuffer>),
       needle("K_maître_s'", kMaitre2 as Uint8Array<ArrayBuffer>),
@@ -346,7 +346,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     clesEnvoyees = [
       needle("K_accès_s", kAcces as Uint8Array<ArrayBuffer>),
       needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>),
-      needle("S_gestion", sGestion as Uint8Array<ArrayBuffer>),
+      needle("J_gestion", jGestion as Uint8Array<ArrayBuffer>),
       needle("K_accès_s'", hk(lien2, "shhdrop/v2/salon/acces") as Uint8Array<ArrayBuffer>),
       ...clients.map((x) => needle(`jeton du siège ${x.siege}`, x.jeton)),
     ];
@@ -354,7 +354,7 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
       // Après la nouvelle invitation (entrée libre) : vérificateurs et sel de la nouvelle.
       needle("access_v", traces2.access as Uint8Array<ArrayBuffer>),
       needle("proof_v", traces2.proof as Uint8Array<ArrayBuffer>),
-      needle("manage_v", sha256(sGestion) as Uint8Array<ArrayBuffer>),
+      needle("manage_v", sha256(jGestion) as Uint8Array<ArrayBuffer>),
       needle("sel", traces2.salt as Uint8Array<ArrayBuffer>),
     ];
     reperesRequete = [
@@ -515,15 +515,15 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     for (const r of log) {
       const ou = `${r.method} ${r.url}`;
       for (const l of findIn(Buffer.from(r.url), [...secrets, ...clesEnvoyees])) hits.push(`${ou} URL : ${l}`);
-      for (const l of findIn(r.body, [...secrets, ...jetons, needle("K_accès_s", kAcces as Uint8Array<ArrayBuffer>), needle("S_gestion", sGestion as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} corps : ${l}`);
+      for (const l of findIn(r.body, [...secrets, ...jetons, needle("K_accès_s", kAcces as Uint8Array<ArrayBuffer>), needle("J_gestion", jGestion as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} corps : ${l}`);
       if (!r.url.endsWith("/api/rooms/join")) for (const l of findIn(r.body, [needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} corps : ${l}`);
       const reponse = Buffer.concat([r.response, Buffer.from(r.responseHeaders)]);
-      for (const l of findIn(reponse, [...secrets, ...reperesRequete, needle("K_accès_s", kAcces as Uint8Array<ArrayBuffer>), needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>), needle("S_gestion", sGestion as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} réponse : ${l}`);
+      for (const l of findIn(reponse, [...secrets, ...reperesRequete, needle("K_accès_s", kAcces as Uint8Array<ArrayBuffer>), needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>), needle("J_gestion", jGestion as Uint8Array<ArrayBuffer>)])) hits.push(`${ou} réponse : ${l}`);
       // Un jeton de membre n'apparaît que dans la réponse de rejoindre qui le donne.
       if (!r.url.endsWith("/api/rooms/join")) for (const l of findIn(reponse, jetons)) hits.push(`${ou} réponse : ${l}`);
       for (const [k, v] of r.headers) {
         // X-Shh-Access-New : la nouvelle K_accès_s' (exclusion, nouvelle invitation), et elle seule.
-        const permis = k === "x-shh-access" ? "K_accès_s" : k === "x-shh-access-new" ? "K_accès_s'" : k === "x-shh-manage" ? "S_gestion" : k === "x-shh-membre" ? "jeton" : "";
+        const permis = k === "x-shh-access" ? "K_accès_s" : k === "x-shh-access-new" ? "K_accès_s'" : k === "x-shh-manage" ? "J_gestion" : k === "x-shh-membre" ? "jeton" : "";
         for (const l of findIn(Buffer.from(`${k}: ${v}`), [...secrets, ...clesEnvoyees])) if (!permis || !l.startsWith(permis)) hits.push(`${ou} en-tête ${k} : ${l}`);
       }
     }
@@ -543,11 +543,11 @@ describe("le serveur ne voit rien : salon (C-2)", () => {
     expect(log.some((r) => r.url.endsWith("/api/rooms/join") && findIn(r.body, [needle("K_preuve_s", kPreuve as Uint8Array<ArrayBuffer>)]).length)).toBe(true);
     expect(log.some((r) => r.headers.some(([k, v]) => k === "x-shh-membre" && v === b.jeton))).toBe(true);
     expect(findIn(Buffer.from(c.envoyes[0]!), [needle("jeton", c.jeton)])).toEqual(["jeton"]);
-    expect(log.some((r) => r.headers.some(([k, v]) => k === "x-shh-manage" && v === b64u(sGestion)))).toBe(true);
+    expect(log.some((r) => r.headers.some(([k, v]) => k === "x-shh-manage" && v === b64u(jGestion)))).toBe(true);
   });
 
   it("après destruction puis arrêt : ni ligne, ni pièce, ni fichier de conversation, aucun repère", async () => {
-    const r = await marked(`${srv.origin}/api/rooms/destroy`, { method: "POST", headers: { "X-Shh-Manage": b64u(sGestion), "Content-Type": "application/json" }, body: "{}" });
+    const r = await marked(`${srv.origin}/api/rooms/destroy`, { method: "POST", headers: { "X-Shh-Manage": b64u(jGestion), "Content-Type": "application/json" }, body: "{}" });
     expect(r.status).toBe(200);
     for (const x of clients) {
       await x.attendre((r) => r.k === "enr" && r.enr.type === 0x05);

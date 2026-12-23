@@ -13,18 +13,31 @@ import * as api from "../src/salon/api";
 import { envoyerPiece, lirePiece } from "../src/salon/pieces";
 import { exclure } from "../src/salon/exclusion";
 import { solveAltcha } from "./altcha";
+import { capturingFetch, findIn, needle, type Captured } from "./scan";
 import { startServer, type TestServer } from "./server";
 
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type Membre = { c: ClientSalon; evs: EvClient[]; ws: () => WsLike | undefined };
 
+/** Tout ce que le client de production envoie : requêtes, et octets des WebSocket. */
+const requetes: Captured[] = [];
+const trames: Buffer[] = [];
+const captee = capturingFetch(requetes);
+let ouvertures = 0;
+
 function deps(srv: TestServer, eng: SalonEngine, garde: { ws?: WsLike }) {
   return {
-    net: { origin: srv.origin, fetch: (...a: Parameters<typeof fetch>) => fetch(...a) },
+    net: { origin: srv.origin, fetch: captee },
     eng,
     ouvrirWS: (url: string) => {
+      ouvertures++;
       const ws = new WebSocket(url, { headers: { Origin: srv.origin } } as never) as unknown as WsLike;
+      const envoyer = ws.send.bind(ws);
+      ws.send = (b) => {
+        trames.push(Buffer.from(b));
+        envoyer(b);
+      };
       garde.ws = ws;
       return ws;
     },
@@ -62,7 +75,7 @@ describe("salon : client de production, vrai serveur", () => {
     let cles = o.cles;
     if (!cles) {
       const acces = eng.cleAcces(o.kLien);
-      const meta = await api.meta({ origin: srv.origin, fetch }, acces.k);
+      const meta = await api.meta({ origin: srv.origin, fetch: captee }, acces.k);
       const kMdp = await passwordKey(o.mdp, meta.salt, { ops: meta.kdfOps, mem: meta.kdfMem });
       cles = eng.clesSalon(o.kLien, kMdp);
       kMdp.fill(0);
@@ -180,8 +193,25 @@ describe("salon : client de production, vrai serveur", () => {
     await attendre(a2, (e) => e.k === "groupe" && e.dansLeGroupe, 30_000);
     a2.c.envoyer({ k: "texte", x: "de retour" }, 2);
     await attendre(b!, texteRecu("de retour"), 30_000);
+    const avant = ouvertures;
     await dormir(1500);
-    expect(a!.c.fini).toBe(true);
+    expect([a!.c.fini, ouvertures]).toEqual([true, avant]);
+  });
+
+  it("rien de secret ne part du client de production : lien, mot de passe, lien de gestion, textes", () => {
+    const secrets = [
+      needle("K_lien", kLien as Uint8Array<ArrayBuffer>),
+      needle("mot de passe", mdp),
+      needle("S_gestion", secret.sGestion as Uint8Array<ArrayBuffer>),
+      needle("texte", "bonjour de A"),
+      needle("texte après retour", "de retour"),
+    ];
+    const hits = requetes.flatMap((r) => findIn(Buffer.concat([Buffer.from(`${r.url}\n${JSON.stringify(r.headers)}\n`), r.body]), secrets).map((l) => `${r.method} ${r.url} : ${l}`));
+    for (const x of trames) hits.push(...findIn(x, secrets).map((l) => `trame : ${l}`));
+    expect(hits).toEqual([]);
+    // Témoins : la capture voit bien les requêtes et les trames.
+    expect(requetes.some((r) => r.url.endsWith("/api/rooms/join"))).toBe(true);
+    expect(trames.length).toBeGreaterThan(5);
   });
 });
 
