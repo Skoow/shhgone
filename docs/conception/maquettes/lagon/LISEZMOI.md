@@ -66,6 +66,8 @@ d'exemple.
 - 23 décembre, validé par le propriétaire : écrans vides (une image, une phrase, un bouton) ; bandeau « Pas de réseau » ; vibrations, désactivables
   dans Notifications ; premier lancement guidé en trois écrans (effacement, anneau du temps, verrou), avec « Passer » ; l'anneau du temps aussi
   sur les photos et fichiers gardés. Essais : bas de Réglages.
+- 23 décembre (décision du propriétaire) : filtres « Toutes / Conversations / Groupes » ; garder un message = « Épingler 24 h » : l'épingle,
+  entourée de l'anneau du temps, se pose en haut de la conversation et sur la bulle, un seul message à la fois, puis s'efface comme prévu.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du
