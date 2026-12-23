@@ -267,6 +267,8 @@ export function avecRedondance(codecs: RTCRtpCodec[]): RTCRtpCodec[] | null {
 
 /** Une connexion établie n'est pas refaite sur une simple offre ; une en cours, au plus toutes les 10 s. */
 const OFFRE_INTERVALLE_MS = 10_000;
+/** Connexion toujours pas établie après ce délai : le plus petit siège la refait. */
+const LIAISON_MS = 20_000;
 
 
 export class Appel {
@@ -436,6 +438,7 @@ export class Appel {
       this.#d.change();
       return;
     }
+    const enCours = this.#presents.size > 0;
     this.#entree = true;
     const essai = ++this.#essai;
     this.#d.change();
@@ -479,6 +482,14 @@ export class Appel {
       }
     }
     if (essai !== this.#essai) return this.#arreter(flux.getTracks());
+    // Pendant ces attentes, l'appel rejoint a pu finir ou se remplir.
+    if ((enCours && this.#presents.size === 0) || this.#presents.size >= APPEL_MAX) {
+      this.#arreter(flux.getTracks());
+      this.#entree = false;
+      if (this.#presents.size > 0) this.erreur = "complet";
+      this.#d.change();
+      return;
+    }
     const t0 = this.#d.maintenant();
     this.#relais = relais;
     this.#gratuitAttendu = relais === null;
@@ -691,7 +702,10 @@ export class Appel {
     this.#offresTot.clear();
     this.#tot.clear();
     this.#file = [];
-    if (this.#id) this.#d.envoyer({ k: "appel_fin", appel: deHex(this.#id), ...(gratuit ? { gratuit: true } : {}) });
+    if (this.#id) {
+      const fin: MessageAppel = { k: "appel_fin", appel: deHex(this.#id), ...(gratuit ? { gratuit: true } : {}) };
+      if (!this.#d.envoyer(fin)) this.#mettre(fin);
+    }
     this.#dans = false;
     this.#majSeul();
     for (const s of [...this.appeles.keys()]) this.#appele(s, null);
@@ -958,6 +972,9 @@ export class Appel {
       this.#majSeul();
       // Appelant gratuit : quelqu'un a décroché, nos identifiants maintenant (n° 8).
       if (this.#gratuitAttendu) void this.#relaisAuDecroche();
+      const p = this.#paires.get(siege);
+      // Jamais établie : l'offre ou la réponse s'est perdue (signaux non gardés par le serveur).
+      if (p?.lien === "connexion" && this.#d.moi < siege && this.#d.maintenant() - p.debut > LIAISON_MS) this.#fermer(siege);
       if (!this.#paires.has(siege) && this.#d.moi < siege && this.#paires.size < APPEL_MAX - 1) void this.#offrir(siege);
     }
     this.#veiller();
@@ -1217,9 +1234,12 @@ export class Appel {
     if (!force && t - this.#dernierePresence < 1_000) return;
     this.#dernierePresence = t;
     // Une présence en file suffit : la plus récente remplace l'ancienne, en tête de file (elle
-    // dit que nous sommes là : jamais retardée derrière la signalisation).
-    this.#file = this.#file.filter((f) => f.m.k !== "appel_present");
-    this.#file.unshift({ m: { k: "appel_present", appel: deHex(this.#id), video: this.camera, ...(this.micro ? {} : { muet: true }) }, depuis: t });
+    // dit que nous sommes là : jamais retardée derrière la signalisation), après la fin de
+    // l'appel précédent si elle attend encore.
+    const reste = this.#file.filter((f) => f.m.k !== "appel_present");
+    const fins = reste.filter((f) => f.m.k === "appel_fin");
+    const m: MessageAppel = { k: "appel_present", appel: deHex(this.#id), video: this.camera, ...(this.micro ? {} : { muet: true }) };
+    this.#file = [...fins, { m, depuis: t }, ...reste.filter((f) => f.m.k !== "appel_fin")];
     this.#pousser();
   }
 

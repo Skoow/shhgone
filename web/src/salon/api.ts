@@ -255,8 +255,6 @@ export async function signaler(n: Net, jeton: string, categorie?: number): Promi
   await appel(n, "POST", "/report", { "X-Shh-Membre": jeton }, categorie === undefined ? {} : { categorie });
 }
 
-export type Preuve = { altcha: string; hp: ""; shown_at: string };
-
 /** Lot de jetons d'un renouvellement (D42-97 : JETONS_ACCES, paiement.JetonsAcces du serveur ; plus pour les appels). */
 const JETONS_ACCES = 10;
 
@@ -274,7 +272,7 @@ function jetonsAcces(h: Record<string, string>, body: Obj, jetons: readonly stri
 export async function reglages(
   n: Net,
   jGestion: Uint8Array,
-  r: { maxMembers?: number; renouvelerH?: 1 | 6 | 12 | 24 | 72 | 168; preuve?: Preuve; jetonsAnonymes?: readonly string[] },
+  r: { maxMembers?: number; renouvelerH?: 1 | 6 | 12 | 24 | 72 | 168; preuve?: PreuveRobot; jetonsAnonymes?: readonly string[] },
 ): Promise<{ maxMembers: number; expiresInS: number; depuis: number }> {
   const body: Obj = {};
   if (r.maxMembers !== undefined) body.max_members = r.maxMembers;
@@ -362,7 +360,7 @@ export async function clesRetour(n: Net, jGestion: Uint8Array): Promise<{ siege:
     if (typeof x !== "object" || x === null) throw invalide();
     const e = x as Obj;
     const siege = entier(e, "seat");
-    if (siege > 0xfe) throw invalide();
+    if (siege >= PLACES_MAX) throw invalide();
     return { siege, nonce: octets(e, "nonce_arrivee", 16), cle: octets(e, "key", TAILLE_CLE_RETOUR) };
   });
 }

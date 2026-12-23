@@ -53,8 +53,9 @@ export async function droitAppel(
       return { relais: await demander({ jetonAnonyme: j.jeton }), ttlS: 0, limiteJour: null };
     } catch (e) {
       // Réponse du serveur : il n'a rien dépensé (ou l'a rendu) ; le jeton revient au
-      // portefeuille. Coupure : il a pu être dépensé, jamais rendu ni rejoué.
-      if (e instanceof SalonError) await j.rendre().catch(() => undefined);
+      // portefeuille, sauf s'il est invalide (400 : il le resterait). Coupure : il a pu être
+      // dépensé, jamais rendu ni rejoué.
+      if (e instanceof SalonError && e.status !== 400) await j.rendre().catch(() => undefined);
       if (!refus(e, 400, 402)) throw erreurAppel(e);
     }
   }

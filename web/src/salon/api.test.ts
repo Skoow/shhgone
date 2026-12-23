@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleRetourDeposer, clesRetour, colisLire, decrireDeposer, decrireLire, detruire, exclure, gestion, meta, metaPatient, reglages, rejoindre, SalonError, signaler, verifier, type Net } from "./api";
+import { cleRetourDeposer, clesRetour, colisLire, decrireDeposer, decrireLire, detruire, exclure, gestion, meta, metaPatient, reglages, rejoindre, relaisAppel, SalonError, signaler, sondeAppel, verifier, type Net } from "./api";
 import { creerSalon } from "../account/api";
 import { CompteError } from "../account/api";
 
@@ -83,9 +83,9 @@ describe("salon/api", () => {
     const coupe: Net = { origin: "", fetch: async () => Promise.reject(new TypeError("x")) };
     await expect(meta(coupe, k32)).rejects.toThrow("reseau");
   });
-  it("metaPatient : un 429 limit court est attendu une fois, puis meta repart ; long ou répété : rendu tel quel", async () => {
+  it.each(["limit", "rate"])("metaPatient : un 429 %s court est attendu une fois, puis meta repart ; long ou répété : rendu tel quel", async (error) => {
     const ok = { expires_in_s: 3600, salt: b64(new Uint8Array(16).fill(2)), kdf_ops: 3, kdf_mem: 67108864 };
-    const reponses = [new Response(JSON.stringify({ error: "limit", retry_after_s: 12 }), { status: 429, headers: { "Retry-After": "12" } }), new Response(JSON.stringify(ok), { status: 200 })];
+    const reponses = [new Response(JSON.stringify({ error, retry_after_s: 12 }), { status: 429, headers: { "Retry-After": "12" } }), new Response(JSON.stringify(ok), { status: 200 })];
     const appels: string[] = [];
     const n: Net = { origin: "https://shhgone.test", fetch: async (u) => (appels.push(String(u)), reponses.shift()!) };
     const attentes: number[] = [];
@@ -94,11 +94,11 @@ describe("salon/api", () => {
     expect(attentes).toEqual([12_000]);
     expect(appels).toEqual(["https://shhgone.test/api/rooms/meta", "https://shhgone.test/api/rooms/meta"]);
     // Attente longue (blocage d'une heure) : aucun second essai.
-    const long = await metaPatient(net(429, { error: "limit", retry_after_s: 3600 }, { "Retry-After": "3600" }).n, k32, async () => expect.unreachable()).catch((x) => x);
-    expect(long).toMatchObject({ code: "limit", retryS: 3600 });
+    const long = await metaPatient(net(429, { error, retry_after_s: 3600 }, { "Retry-After": "3600" }).n, k32, async () => expect.unreachable()).catch((x) => x);
+    expect(long).toMatchObject({ code: error, retryS: 3600 });
     // Second refus : rendu, pas de boucle.
-    const { n: n2, vus } = net(429, { error: "limit", retry_after_s: 5 }, { "Retry-After": "5" });
-    expect(await metaPatient(n2, k32, async () => undefined).catch((x) => x)).toMatchObject({ code: "limit" });
+    const { n: n2, vus } = net(429, { error, retry_after_s: 5 }, { "Retry-After": "5" });
+    expect(await metaPatient(n2, k32, async () => undefined).catch((x) => x)).toMatchObject({ code: error });
     expect(vus).toHaveLength(2);
   });
   it("gestion, détruire, signaler, réglages, exclure", async () => {
@@ -111,15 +111,62 @@ describe("salon/api", () => {
     expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ reason: "report" });
     await detruire(r.n, k32);
     expect(h(r.vus[1]!)).toMatchObject({ "X-Shh-Manage": b64(k32) });
-    await signaler(r.n, "J".repeat(43));
+    await signaler(r.n, "J".repeat(43), 3);
     expect(r.vus[2]!.url).toMatch(/\/report$/);
+    expect(h(r.vus[2]!)["X-Shh-Membre"]).toBe("J".repeat(43));
+    expect(JSON.parse(String(r.vus[2]!.init.body))).toEqual({ categorie: 3 });
     r = net(200, { max_members: 5, expires_in_s: 3600, depuis: 0 });
     expect(await reglages(r.n, k32, { maxMembers: 5 })).toEqual({ maxMembers: 5, expiresInS: 3600, depuis: 0 });
     expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ max_members: 5 });
     r = net(200, {});
     await exclure(r.n, k32, { siege: 2, nonce: new Uint8Array(16), r: 1, kAccesNouvelle: new Uint8Array(32).fill(9), vPreuve: k32, salt: new Uint8Array(16), kdfOps: 3, kdfMem: 67108864 });
     expect(h(r.vus[0]!)["X-Shh-Access-New"]).toBe(b64(new Uint8Array(32).fill(9)));
-    expect(JSON.parse(String(r.vus[0]!.init.body))).toMatchObject({ seat: 2, r: 1, kdf_ops: 3 });
+    expect(JSON.parse(String(r.vus[0]!.init.body))).toMatchObject({ seat: 2, r: 1, kdf_ops: 3, kdf_mem: 67108864, salt: b64(new Uint8Array(16)) });
+  });
+  it("renouvellement payant : dix jetons exactement, le premier en en-tête, les neuf autres dans le corps", async () => {
+    const jetons = Array.from({ length: 10 }, (_, i) => String(i).repeat(472));
+    const r = net(200, { max_members: 5, expires_in_s: 21600, depuis: 4 });
+    await reglages(r.n, k32, { renouvelerH: 6, jetonsAnonymes: jetons });
+    expect(h(r.vus[0]!).Authorization).toBe(`PrivateToken token=${jetons[0]}`);
+    expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ renouveler_h: 6, jetons: jetons.slice(1) });
+    for (const faux of [jetons.slice(1), [...jetons, jetons[0]!], [...jetons.slice(1), "court"]]) await expect(reglages(r.n, k32, { renouvelerH: 6, jetonsAnonymes: faux })).rejects.toThrow("jeton_invalide");
+    expect(r.vus).toHaveLength(1);
+  });
+});
+
+describe("salon/api : relais d'appel", () => {
+  const M = "M".repeat(43);
+  const rep = { urls: ["turn:turn.example:3478?transport=udp", "turns:turn.example:5349?transport=tcp"], username: `1797990888:${"a".repeat(32)}`, credential: `${"b".repeat(27)}=`, ttl_s: 120, gratuit: true, attente_s: 1920 };
+  it("gratuit : aucun jeton anonyme joint, même donné ; payant : jeton en en-tête, jamais dans le corps", async () => {
+    const r = net(200, rep);
+    expect(await relaisAppel(r.n, M, { gratuit: true, jetonAnonyme: "A".repeat(472) })).toEqual({ urls: rep.urls, username: rep.username, credential: rep.credential, ttlS: 120, gratuit: true, attenteS: 1920 });
+    expect(h(r.vus[0]!)["X-Shh-Membre"]).toBe(M);
+    expect(h(r.vus[0]!).Authorization).toBeUndefined();
+    expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ gratuit: true });
+    await relaisAppel(r.n, M, { jetonAnonyme: "A".repeat(472) });
+    expect(h(r.vus[1]!).Authorization).toBe(`PrivateToken token=${"A".repeat(472)}`);
+    expect(JSON.parse(String(r.vus[1]!.init.body))).toEqual({});
+    await expect(relaisAppel(r.n, M, { jetonAnonyme: "court" })).rejects.toThrow("jeton_invalide");
+    expect(r.vus).toHaveLength(2);
+  });
+  it.each([
+    ["adresse qui n'est pas un relais", { urls: ["stun:turn.example:3478"] }],
+    ["adresse web", { urls: ["https://turn.example"] }],
+    ["une mauvaise adresse parmi de bonnes", { urls: [...rep.urls, "stun:x:1"] }],
+    ["aucune adresse", { urls: [] }],
+    ["trop d'adresses", { urls: Array(5).fill(rep.urls[0]) }],
+    ["identifiant", { username: "bob" }],
+    ["mot de passe", { credential: "x" }],
+    ["gratuit absent", { gratuit: undefined }],
+    ["durée", { ttl_s: -1 }],
+  ])("réponse refusée : %s", async (_, faux) => {
+    await expect(relaisAppel(net(200, { ...rep, ...faux }).n, M)).rejects.toThrow("reponse_invalide");
+  });
+  it("sonde : n'ouvre rien, durée rendue", async () => {
+    const r = net(200, { gratuit: true, ttl_s: 90 });
+    expect(await sondeAppel(r.n, M)).toEqual({ gratuit: true, ttlS: 90 });
+    expect(JSON.parse(String(r.vus[0]!.init.body))).toEqual({ gratuit: true, sonde: true });
+    await expect(sondeAppel(net(200, { ttl_s: 90 }).n, M)).rejects.toThrow("reponse_invalide");
   });
 });
 

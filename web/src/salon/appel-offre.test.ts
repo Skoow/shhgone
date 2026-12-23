@@ -54,6 +54,18 @@ describe("droitAppel : payant, jeton d'appel, puis sonde gratuite", () => {
     expect([j.rendus, s.sondes()]).toEqual([0, 0]);
   });
 
+  it("coupure pendant que le jeton est présenté : il a pu être dépensé, jamais rendu ni rejoué", async () => {
+    const j = jeton("J");
+    let demandes = 0;
+    const demander: DemandeRelais = async (d) => {
+      demandes++;
+      if (d.jetonAnonyme) throw new TypeError("reseau");
+      throw new SalonError(402, "offre_requise");
+    };
+    await expect(droitAppel(demander, serveur().sonder, async () => j)).rejects.toThrow("reseau");
+    expect([j.rendus, demandes]).toEqual([0, 2]);
+  });
+
   it("402 sans pass : sonde seulement, aucune demande gratuite (la fenêtre part au premier décroché)", async () => {
     const s = serveur();
     expect(await droitAppel(s.demander, s.sonder, async () => null)).toEqual({ relais: null, ttlS: 120, limiteJour: null });
@@ -61,12 +73,12 @@ describe("droitAppel : payant, jeton d'appel, puis sonde gratuite", () => {
     expect(s.sondes()).toBe(1);
   });
 
-  it("jeton refusé : rendu au portefeuille, puis sonde ; portefeuille illisible : comme sans pass", async () => {
+  it("jeton invalide : jeté, puis sonde ; portefeuille illisible : comme sans pass", async () => {
     const s = serveur();
     const faux = jeton("faux");
     expect((await droitAppel(s.demander, s.sonder, async () => faux)).relais).toBeNull();
     expect(s.vus).toEqual([{}, { jetonAnonyme: "faux" }]);
-    expect(faux.rendus).toBe(1);
+    expect(faux.rendus).toBe(0);
     const c = serveur();
     const d = await droitAppel(c.demander, c.sonder, async () => {
       throw new Error("idb");

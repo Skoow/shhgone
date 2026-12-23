@@ -27,6 +27,8 @@ class FauxFlux {
 
 const HOTE = "candidate:1 1 udp 2122260223 192.168.1.20 50000 typ host";
 const RELAIS = "candidate:2 1 udp 41885439 203.0.113.9 49152 typ relay raddr 0.0.0.0 rport 0";
+/** Le même tel que le donne un navigateur : `raddr` porte notre adresse IP publique. */
+const RELAIS_BRUT = RELAIS.replace("0.0.0.0 rport 0", "198.51.100.77 rport 61234");
 
 class FauxPC {
   static toutes: FauxPC[] = [];
@@ -71,7 +73,7 @@ class FauxPC {
   getTransceivers = () => this.transceivers;
   #sdp(role: string) {
     // Un SDP plus long qu'un morceau, avec un candidat d'hôte qui ne doit jamais partir.
-    const lignes = ["v=0", `a=setup:${role}`, "a=fingerprint:sha-256 AA:BB", "m=audio 9 UDP/TLS/RTP/SAVPF 111", `a=${HOTE}`, `a=${RELAIS}`, "m=video 9 UDP/TLS/RTP/SAVPF 96"];
+    const lignes = ["v=0", `a=setup:${role}`, "a=fingerprint:sha-256 AA:BB", "m=audio 9 UDP/TLS/RTP/SAVPF 111", `a=${HOTE}`, `a=${RELAIS_BRUT}`, "m=video 9 UDP/TLS/RTP/SAVPF 96"];
     for (let i = 0; lignes.join("\r\n").length < MORCEAU + 500; i++) lignes.push(`a=rtpmap:${i} codec/90000`);
     return lignes.join("\r\n") + "\r\n";
   }
@@ -80,7 +82,7 @@ class FauxPC {
   async setLocalDescription(d: { type: string; sdp: string }) {
     this.localDescription = d;
     this.onicecandidate?.({ candidate: { candidate: HOTE, sdpMid: "0", sdpMLineIndex: 0 } });
-    this.onicecandidate?.({ candidate: { candidate: RELAIS, sdpMid: "0", sdpMLineIndex: 0 } });
+    this.onicecandidate?.({ candidate: { candidate: RELAIS_BRUT, sdpMid: "0", sdpMLineIndex: 0 } });
     this.onicecandidate?.({ candidate: null });
   }
   async setRemoteDescription(d: { type: string; sdp: string }) {
@@ -1132,6 +1134,23 @@ describe("campagne d'essais : appels", () => {
   });
 });
 
+describe("adresse IP publique", () => {
+  it("jamais dans un message envoyé, ni gardée d'un candidat reçu", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    await w.avancer(5_000);
+    const envoye = w.envoyes.map((x) => ("d" in x.m ? new TextDecoder().decode(x.m.d as Uint8Array) : JSON.stringify(x.m))).join("");
+    expect(envoye).toContain("203.0.113.9");
+    expect(envoye).not.toContain("198.51.100.77");
+    const candidat = w.envoyes.find((x) => JSON.stringify(x.m).includes("typ relay") && x.de === 0);
+    expect(candidat).toBeDefined();
+    expect([...w.pc(0).candidats, ...w.pc(1).candidats].map((c) => c.candidate)).not.toContain(RELAIS_BRUT);
+  });
+});
+
 describe("appel quitté pendant l'entrée", () => {
   it.each(["quitter", "fermer"] as const)("%s() avant la réponse du micro : jamais dans l'appel, micro arrêté", async (sortie) => {
     const m = new Monde();
@@ -1144,5 +1163,66 @@ describe("appel quitté pendant l'entrée", () => {
     expect(a.etat).not.toBe("entree");
     for (const t of (m.locaux.get(1) ?? []).flatMap((f) => f.getTracks())) expect(t.arretee).toBe(true);
     expect(m.minuteries.filter((x) => !x.morte)).toEqual([]);
+  });
+
+  it("l'appelant raccroche pendant que le micro s'ouvre : aucun nouvel appel, micro arrêté", async () => {
+    const m = new Monde();
+    const a = m.membre(0);
+    const b = m.membre(1);
+    await a.rejoindre(false, [1]);
+    const p = b.rejoindre(false);
+    a.quitter();
+    await p;
+    expect([b.etat, b.erreur]).toEqual(["aucun", null]);
+    expect(m.envoyes.filter((x) => x.de === 1)).toEqual([]);
+    for (const t of (m.locaux.get(1) ?? []).flatMap((f) => f.getTracks())) expect(t.arretee).toBe(true);
+  });
+
+  it("appel rempli pendant que le micro s'ouvre : « complet », jamais un septième", async () => {
+    const m = new Monde();
+    const l = Array.from({ length: 7 }, (_, i) => m.membre(i));
+    for (const a of l.slice(0, 5)) await a.rejoindre(false);
+    await Promise.all([l[5]!.rejoindre(false), l[6]!.rejoindre(false)]);
+    expect(l.filter((a) => a.etat === "dans")).toHaveLength(6);
+    expect(l[6]!.erreur).toBe("complet");
+  });
+});
+
+describe("signaux perdus ou retardés", () => {
+  it("offre perdue : la connexion jamais établie est refaite, une connexion établie ne l'est pas", async () => {
+    const m = new Monde();
+    const a = m.membre(0);
+    const b = m.membre(1);
+    await a.rejoindre(false);
+    m.muets.add(0);
+    await b.rejoindre(false);
+    await m.avancer(1_000);
+    m.muets.delete(0);
+    expect(m.pcs.get(0)).toHaveLength(1);
+    expect(m.pcs.get(1)).toBeUndefined();
+    await m.avancer(35_000);
+    expect(m.pcs.get(0)).toHaveLength(2);
+    expect(m.pcs.get(1)).toHaveLength(1);
+    m.pc(0).etat("connected");
+    m.pc(1).etat("connected");
+    await m.avancer(120_000);
+    expect(m.pcs.get(0)).toHaveLength(2);
+  });
+
+  it("raccrocher pendant un changement de clés : la fin part dès que l'envoi reprend, avant un nouvel appel", async () => {
+    const m = new Monde();
+    const a = m.membre(0);
+    const b = m.membre(1);
+    await a.rejoindre(false, [1]);
+    expect(b.etat).toBe("sonne");
+    m.moteurOccupe = true;
+    a.quitter();
+    m.ids.set(0, 9);
+    await a.rejoindre(false);
+    m.moteurOccupe = false;
+    m.envoyes = [];
+    await m.avancer(1_000);
+    expect(m.envoyes.map((x) => x.m.k)).toEqual(["appel_fin", "appel_present"]);
+    expect(b.sonnerie).toBeNull();
   });
 });
