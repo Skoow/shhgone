@@ -26,7 +26,7 @@ use shhdrop_core::platform::{Key, Platform};
 use shhdrop_core::reader::{Reader, Segments};
 use shhdrop_core::{Error, KLien, KMdp, SGestion, Seed};
 use std::rc::Rc;
-use support::{block_on, platform, replay, unhex};
+use support::{block_on, platform, replay, seal_final, unhex};
 use zeroize::Zeroizing;
 
 fn vectors() -> Value {
@@ -731,7 +731,7 @@ fn input_u64(c: &Value) -> Option<u64> {
 #[test]
 fn sizing_element_cases() {
     use shhdrop_core::elements::{
-        chunks_for, footprint_for, is_small, reservation_for, segments_for, segments_needed,
+        chunks_for, is_small, reservation_for, segments_for, segments_needed,
     };
     let v = vectors();
     let s = &v["sizing"];
@@ -742,7 +742,7 @@ fn sizing_element_cases() {
             segments_for as fn(u64) -> shhdrop_core::Result<u64>,
         ),
         ("chunksFor", chunks_for),
-        ("footprintFor", footprint_for),
+        ("footprintFor", chunks_for),
     ] {
         for c in s[name].as_array().unwrap() {
             let Some(n) = input_u64(c) else {
@@ -870,7 +870,6 @@ fn final_entries(entries: &Value) -> Vec<shhdrop_core::elements::FinalEntry> {
 
 #[test]
 fn seal_final_cases() {
-    use shhdrop_core::elements::seal_final;
     let v = vectors();
     let cases = v["manifest"].as_array().unwrap();
     assert_eq!(cases.len(), 16);
@@ -942,7 +941,7 @@ fn share_segments_cases() {
 /// chaque pièce, l'en-tête, le morceau du manifeste et chaque segment assemblé sont comparés
 /// aux octets de l'ancien moteur (empreintes, et octets complets pour le segment 0 et `tail`).
 fn share_server_files(v: &Value) -> Vec<Vec<u8>> {
-    use shhdrop_core::elements::{ElementSealer, seal_final};
+    use shhdrop_core::elements::ElementSealer;
     let sh = &v["share"];
     let mut segs: Vec<Vec<u8>> = sh["segments"]
         .as_array()

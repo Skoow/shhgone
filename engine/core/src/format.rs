@@ -82,11 +82,6 @@ pub fn all_buckets() -> impl Iterator<Item = u32> {
     BUCKETS.into_iter().chain(PAID_BUCKETS)
 }
 
-/// Palier connu (gratuit ou payant) : un lecteur accepte les deux.
-pub fn is_bucket(b: u32) -> bool {
-    all_buckets().any(|x| x == b)
-}
-
 /// Palier canonique : le plus petit palier de capacité ≥ fin des données + 4 + MANIFEST_MAX,
 /// parmi les paliers gratuits (inchangé depuis la v2 : vecteurs figés).
 pub fn bucket_for(data_end: u64) -> Result<u32> {

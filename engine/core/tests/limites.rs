@@ -10,7 +10,7 @@ mod support;
 
 use core::cell::RefCell;
 use serde_json::{Map, Value, json};
-use shhdrop_core::elements::{ElementSealer, FinalEntry, seal_final};
+use shhdrop_core::elements::{ElementSealer, FinalEntry};
 use shhdrop_core::envelope::{content_keys, content_keys_checked};
 use shhdrop_core::format::{self, CHUNK, CHUNK_CT, HEADER, MAX_ITEMS, TEXT_MAX};
 use shhdrop_core::kdf::{KDF_MIN, password_key, password_key_for_create, sha256};
@@ -19,7 +19,7 @@ use shhdrop_core::link::{
 };
 use shhdrop_core::reader::{Reader, Segments};
 use shhdrop_core::{Error, KLien, SGestion, Seed};
-use support::{block_on, hex, platform, replay, unhex};
+use support::{block_on, hex, platform, replay, seal_final, unhex};
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/v2-limites.json");
 const ORIGIN: &str = "https://shhdrop.example";

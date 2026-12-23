@@ -13,7 +13,7 @@ use core::cell::{Cell, RefCell};
 use core::future::Future;
 use core::pin::Pin;
 use core::task::{Context, Poll, Waker};
-use shhdrop_core::elements::{ELEMENT_AD, ElementSealer, FinalEntry, FinalKind, seal_final};
+use shhdrop_core::elements::{ELEMENT_AD, ElementSealer, FinalEntry, FinalKind};
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::envelope::{ContentKeys, content_keys, new_seed};
 use shhdrop_core::format::{
@@ -30,7 +30,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::Wake;
-use support::{block_on, platform, splitmix};
+use support::{block_on, platform, seal_final, splitmix};
 
 const C: u64 = CHUNK as u64;
 const SEG: u64 = SEG_CHUNKS as u64;

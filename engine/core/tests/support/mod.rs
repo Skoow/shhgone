@@ -3,7 +3,11 @@
 
 use core::future::Future;
 use core::task::{Context, Poll, Waker};
+use shhdrop_core::elements::{FinalEntry, Sealed, seal_final_forme};
+use shhdrop_core::envelope::ContentKeys;
+use shhdrop_core::format::Palier;
 use shhdrop_core::native::RustCrypto;
+use shhdrop_core::platform::Platform;
 use shhdrop_core::{Error, Result};
 use std::rc::Rc;
 
@@ -18,6 +22,26 @@ pub fn block_on<F: Future>(f: F) -> F::Output {
         Poll::Ready(v) => v,
         Poll::Pending => panic!("futur du fournisseur natif en attente"),
     }
+}
+
+/// `seal_final_forme` d'un envoi gratuit sans titre, au palier canonique.
+pub async fn seal_final<P: Platform>(
+    entries: &[FinalEntry],
+    keys: &ContentKeys<P>,
+    rights: Option<&str>,
+    keep_ttl_h: Option<u64>,
+) -> Result<Sealed> {
+    seal_final_palier(entries, keys, rights, keep_ttl_h, Palier::Gratuit).await
+}
+
+pub async fn seal_final_palier<P: Platform>(
+    entries: &[FinalEntry],
+    keys: &ContentKeys<P>,
+    rights: Option<&str>,
+    keep_ttl_h: Option<u64>,
+    palier: Palier,
+) -> Result<Sealed> {
+    seal_final_forme(entries, keys, rights, keep_ttl_h, palier, None, false).await
 }
 
 pub fn unhex(s: &str) -> Vec<u8> {

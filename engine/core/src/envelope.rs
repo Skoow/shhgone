@@ -17,6 +17,7 @@
 //! K_contenu et K_env sont rendues comme [`Key`] : oubliées chez le fournisseur à leur
 //! destruction, sur tous les chemins.
 use crate::error::{Error, Result};
+use crate::format::HEADER;
 use crate::kdf::{hkdf, sha256};
 use crate::keys::{KLien, KMdp, KPreuve, Seed};
 use crate::platform::{Key, NONCE_LEN, Opened, Platform, TAG_LEN};
@@ -28,8 +29,6 @@ use zeroize::Zeroizing;
 
 pub const SEED_LEN: usize = 32;
 pub const ID_LEN: usize = 16;
-/// Taille de l'en-tête en clair du segment 0 (même valeur que `format::HEADER`).
-const HEADER_LEN: usize = 48;
 /// Taille de E : nonce (12) ‖ R chiffrée (32) ‖ tag GCM (16).
 pub const ENVELOPE_LEN: usize = NONCE_LEN + SEED_LEN + TAG_LEN;
 const ENV_AD: &[u8] = b"shhdrop/v2/enveloppe-ad";
@@ -39,7 +38,7 @@ const ENV_AD: &[u8] = b"shhdrop/v2/enveloppe-ad";
 pub struct ContentKeys<P: Platform> {
     pub k_contenu: Key<P>,
     pub engagement: [u8; 32],
-    /// Vrai dès que K_contenu a chiffré un manifeste (`elements::seal_final`) : une K_contenu
+    /// Vrai dès que K_contenu a chiffré un manifeste (`elements::seal_final_forme`) : une K_contenu
     /// n'en chiffre qu'un, sous un nonce fixe (nonce(B − 1, dernier)).
     manifest_sealed: Cell<bool>,
 }
@@ -164,7 +163,7 @@ pub async fn seal<P: Platform>(
     k_env: &Key<P>,
     r: &Seed,
     id: &[u8; ID_LEN],
-    header: &[u8; HEADER_LEN],
+    header: &[u8; HEADER],
 ) -> Result<Vec<u8>> {
     let mut nonce = [0u8; NONCE_LEN];
     k_env.platform().random(&mut nonce)?;
@@ -177,7 +176,7 @@ pub async fn seal<P: Platform>(
 /// Déballe R. Toute erreur (taille, autre id, autre en-tête, E modifiée, autre K_env donc autre
 /// lien ou autre mot de passe) donne la même erreur `paquet_corrompu`.
 pub async fn open<P: Platform>(k_env: &Key<P>, e: &[u8], id: &[u8], header: &[u8]) -> Result<Seed> {
-    if e.len() != ENVELOPE_LEN || id.len() != ID_LEN || header.len() != HEADER_LEN {
+    if e.len() != ENVELOPE_LEN || id.len() != ID_LEN || header.len() != HEADER {
         return Err(Error::PaquetCorrompu);
     }
     let (nonce, ct) = e.split_at(NONCE_LEN);

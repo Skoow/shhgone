@@ -11,8 +11,7 @@ mod support;
 use core::cell::{Cell, RefCell};
 use shhdrop_core::elements::{
     DATA_CHUNKS, DATA_SEGMENTS, ELEMENT_AD, ElementSealer, FinalEntry, FinalKind, Piece, SEG_PLAIN,
-    chunks_for, chunks_needed, footprint_for, is_small, reservation_for, seal_final, segments_for,
-    segments_needed,
+    chunks_for, chunks_needed, is_small, reservation_for, segments_for, segments_needed,
 };
 use shhdrop_core::envelope::{ContentKeys, content_keys, new_seed};
 use shhdrop_core::format::{
@@ -24,7 +23,7 @@ use shhdrop_core::native::RustCrypto;
 use shhdrop_core::platform::{Key, KeyHandle, NONCE_LEN, Platform};
 use shhdrop_core::{Error, Result};
 use std::rc::Rc;
-use support::{block_on, no_random, platform, replay};
+use support::{block_on, no_random, platform, replay, seal_final};
 use zeroize::Zeroizing;
 
 const MIB: u64 = 1_048_576;
@@ -596,7 +595,7 @@ fn empaquetage_petits_elements_et_grand_sur_sa_frontiere() {
     assert_eq!(sm, [false, true, true, false]);
     let fp: Vec<_> = [0, 1, C + 1, 3 * C, 5 * C, 33 * C, sp - 1, sp, sp + 1]
         .into_iter()
-        .map(|n| footprint_for(n).unwrap())
+        .map(|n| chunks_for(n).unwrap())
         .collect();
     assert_eq!(fp, [0, 1, 2, 3, 5, 33, 64, 64, 65]);
     assert_eq!(segments_needed(&[5 * C; 12]), Ok(1));
@@ -605,7 +604,7 @@ fn empaquetage_petits_elements_et_grand_sur_sa_frontiere() {
     assert_eq!(segments_needed(&[sp + 1, 10, 10]), Ok(3));
     let fp: Vec<_> = [sp + 3 * C, sp + 33 * C, 2 * sp, 2 * sp + 5 * C + 1]
         .into_iter()
-        .map(|n| footprint_for(n).unwrap())
+        .map(|n| chunks_for(n).unwrap())
         .collect();
     assert_eq!(fp, [67, 97, 128, 134]);
     let p = platform(14);
@@ -885,7 +884,8 @@ fn debug_sans_secret() {
     let el = sealer(&p, 10, 0).unwrap();
     let k = *el.k();
     let dbg = format!("{el:?}");
-    assert!(!dbg.contains(&format!("{:?}", k[..4].to_vec())), "{dbg}");
+    let octets = format!("{:?}", &k[..4]);
+    assert!(!dbg.contains(octets.trim_matches(['[', ']'])), "{dbg}");
     let e = text("secret-nom", 1, 0, [0xab; 32]);
     let dbg = format!("{e:?}");
     assert!(!dbg.contains("secret-nom") && !dbg.contains("171"), "{dbg}");

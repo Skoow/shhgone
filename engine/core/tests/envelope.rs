@@ -238,12 +238,15 @@ fn aleatoire_qui_echoue() {
 
 #[test]
 fn aucune_etiquette_v1() {
-    for s in [
-        include_str!("../src/envelope.rs"),
-        include_str!("../src/kdf.rs"),
-    ] {
-        assert!(!s.contains("shhdrop/v1/"));
+    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    let mut lus = 0;
+    for f in std::fs::read_dir(src).unwrap() {
+        let f = f.unwrap().path();
+        let s = std::fs::read_to_string(&f).unwrap();
+        assert!(!s.contains("shhdrop/v1/"), "{}", f.display());
+        lus += 1;
     }
+    assert!(lus > 10, "{lus} fichiers lus");
 }
 
 // --- Contrat du fournisseur natif ---
@@ -413,6 +416,7 @@ fn poignees_jamais_reutilisees() {
     drop(k1);
     let _k3 = import_spy(&p, 1);
     let mut ids = p.imported.borrow().clone();
+    ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), 3, "une poignée oubliée n'est jamais redonnée");
 }

@@ -79,7 +79,10 @@ pub fn reservation_for_palier(used: u64, p: Palier) -> Result<u32> {
         .ok_or(Error::TropGros)
 }
 
-/// Morceaux occupés par un fichier de `size` octets (0 pour un fichier vide).
+/// Morceaux occupés par un fichier de `size` octets (0 pour un fichier vide), son emprise dans le
+/// paquet : ⌈taille / 64 Kio⌉ (D41-38) ; seule la fin du dernier morceau est faite de zéros
+/// chiffrés. Le serveur voit donc, pendant l'envoi, la taille de chaque élément à 64 Kio près
+/// (fuite acceptée).
 pub fn chunks_for(size: u64) -> Result<u64> {
     Ok(safe(size)?.div_ceil(CHUNK64))
 }
@@ -88,13 +91,6 @@ pub fn chunks_for(size: u64) -> Result<u64> {
 /// envoyer deux à la fois (un grand élément part seul).
 pub fn is_small(size: u64) -> bool {
     size > 0 && size < SEG_PLAIN
-}
-
-/// Emprise d'un élément, en morceaux : ⌈taille / 64 Kio⌉ (D41-38) ; seule la fin de son
-/// dernier morceau est faite de zéros chiffrés. Le serveur voit donc, pendant l'envoi, la taille
-/// de chaque élément à 64 Kio près (fuite acceptée).
-pub fn footprint_for(size: u64) -> Result<u64> {
-    chunks_for(size)
 }
 
 /// Morceaux d'une liste de fichiers empaquetés bout à bout (décision du propriétaire du
@@ -116,7 +112,7 @@ pub fn segments_needed(sizes: &[u64]) -> Result<u64> {
     let (mut big, mut small) = (0u64, 0u64);
     for &n in sizes {
         if is_small(n) {
-            small = small.saturating_add(footprint_for(n)?);
+            small = small.saturating_add(chunks_for(n)?);
         } else {
             big = big.saturating_add(segments_for(n)?);
         }
@@ -168,7 +164,7 @@ impl<P: Platform> ElementSealer<P> {
 
     /// `new` pour une formule : places jusqu'à `data_chunks(palier)`.
     pub async fn new_palier(p: &Rc<P>, size: u64, first: u64, palier: Palier) -> Result<Self> {
-        let n = footprint_for(size)?;
+        let n = chunks_for(size)?;
         let end = first
             .checked_add(n)
             .filter(|&e| e <= data_chunks(palier))
@@ -406,66 +402,19 @@ impl Taken {
     }
 }
 
-/// Manifeste des éléments gardés, dans l'ordre donné (ordre d'affichage), palier final
-/// canonique, en-tête et morceau chiffré du manifeste. `rights` : « enregistrer » par défaut ;
-/// `keep_ttl_h` seulement avec « coffre ».
+/// Manifeste des éléments gardés, dans l'ordre donné (ordre d'affichage) : taille finale,
+/// en-tête et morceau chiffré du manifeste. `rights` : « enregistrer » par défaut ;
+/// `keep_ttl_h` seulement avec « coffre » ; `title` nettoyé par [`manifest::title_for_seal`].
+/// Éléments jusqu'à `data_chunks(palier)`. Taille finale (`format::final_bucket`) :
+/// `sans_bourrage` (D42-99) donne la taille réelle, ⌈fin des données / 64 Kio⌉ + 1 morceaux ;
+/// sinon le palier canonique (pièces du salon). Les deux sont lus par tout lecteur à jour
+/// (`bucket_lisible`).
 ///
 /// Tout ce que `manifest::parse` refuserait est refusé ici, avant tout chiffrement :
-/// « vide », « droits_invalides », « manifeste_trop_gros » (plus de MAX_ITEMS éléments, ou
-/// plus de MANIFEST_MAX octets), puis pour chaque entrée dans l'ordre « texte_trop_long »,
-/// « taille_invalide », « trop_gros » et « chevauchement ». Une K_contenu ne chiffre qu'un
+/// « vide », « droits_invalides », « titre_trop_long », « manifeste_trop_gros » (plus
+/// de MAX_ITEMS éléments, ou plus de MANIFEST_MAX octets), puis pour chaque entrée dans l'ordre
+/// « texte_trop_long », « taille_invalide », « trop_gros » et « chevauchement ». Une K_contenu ne chiffre qu'un
 /// manifeste (« cle_deja_utilisee ») ; un refus de validation ne l'use pas.
-pub async fn seal_final<P: Platform>(
-    entries: &[FinalEntry],
-    keys: &ContentKeys<P>,
-    rights: Option<&str>,
-    keep_ttl_h: Option<u64>,
-) -> Result<Sealed> {
-    seal_final_complet(entries, keys, rights, keep_ttl_h, Palier::Gratuit, None).await
-}
-
-/// `seal_final` pour une formule : éléments jusqu'à `data_chunks(palier)`, palier final
-/// `bucket_for_palier` (le même que le lecteur recalcule).
-pub async fn seal_final_palier<P: Platform>(
-    entries: &[FinalEntry],
-    keys: &ContentKeys<P>,
-    rights: Option<&str>,
-    keep_ttl_h: Option<u64>,
-    palier: Palier,
-) -> Result<Sealed> {
-    seal_final_complet(entries, keys, rights, keep_ttl_h, palier, None).await
-}
-
-/// [`seal_final`] avec le nom du partage : `title` nettoyé par
-/// [`manifest::title_for_seal`] (vide après nettoyage : aucun titre), refusé au-delà de
-/// `TITLE_MAX` points de code (« titre_trop_long », vérifié après les droits, avant les entrées).
-pub async fn seal_final_titled<P: Platform>(
-    entries: &[FinalEntry],
-    keys: &ContentKeys<P>,
-    rights: Option<&str>,
-    keep_ttl_h: Option<u64>,
-    title: Option<&str>,
-) -> Result<Sealed> {
-    seal_final_complet(entries, keys, rights, keep_ttl_h, Palier::Gratuit, title).await
-}
-
-/// [`seal_final`] complet : formule (`palier`) et nom du partage (`title`), au palier canonique
-/// (avec bourrage, format d'avant D42-99 ; pièces du salon) ; voir [`seal_final_forme`].
-pub async fn seal_final_complet<P: Platform>(
-    entries: &[FinalEntry],
-    keys: &ContentKeys<P>,
-    rights: Option<&str>,
-    keep_ttl_h: Option<u64>,
-    palier: Palier,
-    title: Option<&str>,
-) -> Result<Sealed> {
-    seal_final_forme(entries, keys, rights, keep_ttl_h, palier, title, false).await
-}
-
-/// [`seal_final_complet`] avec le choix de la taille finale (`format::final_bucket`) :
-/// `sans_bourrage` (D42-99) donne la taille réelle, ⌈fin des données / 64 Kio⌉ + 1 morceaux ;
-/// sinon le palier canonique. Les deux sont lus par tout lecteur à jour (`bucket_lisible`) ;
-/// un lecteur d'avant D42-99 ne lit que la seconde (déploiement en deux temps).
 pub async fn seal_final_forme<P: Platform>(
     entries: &[FinalEntry],
     keys: &ContentKeys<P>,
