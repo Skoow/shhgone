@@ -33,12 +33,12 @@
 # (& < > " ').
 # Conventions du texte donné : « Raison : <phrase> » en première ligne (résumé) ; le reste du
 # premier paragraphe : résumé ; « À faire : » puis des consignes et des lignes
-# «   $ <commande> » (rectangle 4, jusqu'à la ligne vide) ; « ✅ », « ⚠️ », « ❌ » en début de
+# «   $ <commande> » (bloc « ce qu'il faut faire », jusqu'à la ligne vide) ; « ✅ », « ⚠️ », « ❌ » en début de
 # ligne (un point et son verdict) ; « - … » (liste ; « - URGENT · … », « - À prévoir · … ») ;
 # ligne en retrait (note, ou détail du point qui précède s'il commence par « - ») ;
 # « Nom : valeur » (tableau des détails). Bilan (niveau « Bilan ») : « À traiter en premier »
 # (points ❌ puis ⚠️, chacun suivi de «      $ <commande> ») va au résumé, ses commandes (sans
-# doublon) au rectangle 4 ; « N. Titre » : section des détails, points triés (à traiter, à
+# doublon) à « ce qu'il faut faire » ; « N. Titre » : section des détails, points triés (à traiter, à
 # voir, bons) ; « N à traiter, voir en haut » : résumé de la section.
 # Les deux parties sont en UTF-8, « 8bit », lignes en CRLF ; l'objet est encodé (RFC 2047) s'il
 # n'est pas en ASCII ; la frontière MIME est tirée au hasard et absente du contenu.
@@ -100,7 +100,7 @@ _courriel_envoyer_brut() {
 	[ -n "$objet" ] || objet="Shhgone $niveau : $cle"
 	# Objet sur une seule ligne (aucun en-tête ajouté par un texte venu d'ailleurs).
 	objet=${objet//[$'\r\n']/ }
-	# État du serveur (rectangle 2) : lu une fois, avant de composer le message ; aucun pour une
+	# État du serveur : lu une fois, avant de composer le message ; aucun pour une
 	# connexion SSH (sans rapport avec la santé du site).
 	_COURRIEL_ETAT_SRV=""
 	[ "$niveau" = Connexion ] || _COURRIEL_ETAT_SRV=$(courriel_etat_serveur)
@@ -219,7 +219,7 @@ _courriel_decoder() {
 	printf 'Subject: %s\n' "$o"
 }
 
-# --- État du serveur (rectangle 2) ---------------------------------------------------------------
+# --- État du serveur -----------------------------------------------------------------------------
 
 # courriel_etat_serveur : une ligne par élément, « <ok|av|ko|info> <texte> » : site, appels,
 # volume chiffré, disque des données. Lecture seule et courte (docker et df limités à 10 s) ;
@@ -290,7 +290,7 @@ courriel_etat_ligne() {
 	printf '%s' "${o:-non lu}"
 }
 
-# --- Modèle (cinq rectangles) ----------------------------------------------------------------------
+# --- Modèle ----------------------------------------------------------------------------------------
 
 # _courriel_verdict <ligne> : état de la ligne « ✅ … », « ⚠️ … », « ❌ … » dans _cv, texte dans _cx.
 _courriel_verdict() {
@@ -306,13 +306,13 @@ _courriel_cmd() {
 _courriel_rogner() { _cx=${1#"${1%%[![:space:]]*}"}; } # espaces de tête retirés, dans _cx
 
 # _courriel_analyser <niveau> <objet> <texte> : le modèle, dans des variables :
-#   _G (urgent|signal|prevoir|rappel|retabli|info), _GN (mot de la gravité), _TI (titre) ;
+#   _G (urgent|signal|prevoir|rappel|retabli|info), _GN (mot de la gravité) ;
 #   résumé : _RT (P paragraphe, R point), _RE (état), _RV (texte), _RD (détails d'un point) ;
-#   rectangle 4 : _FI (consignes), _CM (commandes, sans doublon) ;
+#   ce qu'il faut faire : _FI (consignes), _CM (commandes, sans doublon) ;
 #   détails : _DT (S section, R point, L liste, K nom : valeur, N note, P paragraphe), _DE, _DV,
 #   _DD (détails d'un point, un par ligne ; d'une section : « N à …, voir en haut »).
 _courriel_analyser() {
-	local niveau=$1 objet=$2 texte=$3 l bloc=0 faire=0 haut=0 bilan=0 sec=-1 dz="" di=-1 info=0 ldef n_ko=0 n_av=0 t
+	local niveau=$1 texte=$3 l bloc=0 faire=0 haut=0 bilan=0 sec=-1 dz="" di=-1 info=0 ldef n_ko=0 n_av=0 t
 	_RT=() _RE=() _RV=() _RD=() _FI=() _CM=() _DS=() _DT=() _DE=() _DV=() _DD=()
 	[ "$niveau" != Bilan ] || bilan=1
 	case $niveau in URGENT) ldef=ko ;; "À prévoir" | Rappel | Signalement | Bilan) ldef=av ;; *) ldef=info info=1 ;; esac
@@ -336,7 +336,7 @@ _courriel_analyser() {
 			haut=1
 			continue
 		fi
-		# Commande sous un point (bilan) : rectangle 4.
+		# Commande sous un point (bilan) : à « ce qu'il faut faire ».
 		if [ -n "$dz" ] && [[ $l =~ ^[[:space:]]+\$\ (.+)$ ]]; then
 			_courriel_cmd "${BASH_REMATCH[1]}"
 			continue
@@ -437,17 +437,6 @@ _courriel_analyser() {
 	Traces) _G=urgent _GN=Traces ;;
 	*) _G=info _GN=Information ;;
 	esac
-	# Titre : l'objet, sans « Shhgone » ni le niveau.
-	t=${objet#Shhgone}
-	t=${t# }
-	case $niveau in
-	Bilan) t=${t#Bilan du lundi : } ;;
-	URGENT | Signalement | "À prévoir" | Rappel | Action) t=${t#"$niveau : "} t=${t#"$niveau "} ;;
-	esac
-	t=${t#": "}
-	# Majuscule initiale, accents compris (en UTF-8, quelle que soit la langue de l'appelant).
-	_TI=$(printf '%s' "$t" | LC_ALL=C.UTF-8 sed '1s/^./\U&/' 2>/dev/null) || _TI=$t
-	[ -n "$_TI" ] || _TI=$t
 }
 
 # Niveau vu d'un coup d'œil (demande du propriétaire du 14 décembre) : trois seulement, dans
@@ -478,7 +467,7 @@ _courriel_emoji() {
 
 # --- Partie texte ----------------------------------------------------------------------------------
 
-# _courriel_texte <niveau> <objet> <texte> : la partie texte, mêmes cinq blocs que le HTML.
+# _courriel_texte <niveau> <objet> <texte> : la partie texte, mêmes blocs que le HTML.
 _courriel_texte() {
 	local j k e l n ns=0
 	_courriel_analyser "$@"

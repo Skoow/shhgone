@@ -84,7 +84,6 @@ awk 'length($0) > 998 {e = 1} END {exit !e}' "$w/piege.brut" && ko "mime : ligne
 envoi piege2 URGENT disque "$piege"
 f2=$(sed -n 's/^Content-Type: multipart\/alternative; boundary="\(.*\)"$/\1/p' "$w/piege2.eml")
 [ "$f" != "$f2" ] || ko "mime : frontière identique d'un message à l'autre"
-# (plus bas, sur un message sans texte piégé : rouge)
 grep -q 'prefers-color-scheme: dark' "$w/piege.html" || ko "mime : mode sombre absent"
 grep -q 'max-width:600px' "$w/piege.html" || ko "mime : largeur maximale absente"
 # Ligne très longue (chemin sans espace) : coupée sous 998 octets.
@@ -238,7 +237,7 @@ grep -qF 'Il reste peu de place sur le disque système.' "$w/raison_afaire.html"
 grep -qF 'Une vraie alerte' "$w/raison_afaire.html" "$w/raison_afaire.txt" && ko "raison_afaire : ligne anti-faux retirée le 8 décembre"
 gravite raison_afaire Urgent "#c4161c"
 doublons "$w/raison_afaire.html" raison_afaire
-# Sans « À faire » : pas d'encadré, pas de ligne anti-faux.
+# Sans « À faire » : pas d'encadré.
 envoi sans_afaire URGENT disque $'Raison : essai.\nSuite.'
 grep -qF 'class="faire"' "$w/sans_afaire.html" && ko "sans_afaire : rectangle « Ce que tu dois faire » sans action"
 grep -qxF 'Ce que tu dois faire' "$w/sans_afaire.txt" && ko "sans_afaire : bloc « Ce que tu dois faire » sans action (texte)"
@@ -372,7 +371,6 @@ grep -qF "❌ E-mails d'alerte : envoi en échec depuis 1970-01-01 00:16 UTC" "$
 grep -qxF '     $ sudo /depot/deploy/alerte.sh --essai' "$w/etat.txt" || ko "courriel_etat : commande d'essai absente"
 SHH_COURRIEL_ENVOI='cat >/dev/null' courriel_envoyer URGENT x y || ko "envoi_echec : envoi simulé raté"
 [ ! -e "$w/alerte/envoi-echec" ] || ko "envoi_echec : gardé après un envoi réussi"
-rc=0
 [ -z "$(courriel_etat "$w/alerte" /depot)" ] || ko "courriel_etat : texte sans échec"
 # Disque plein : le code d'envoi reste celui de l'envoi.
 rm -rf "$w/alerte" && mkdir "$w/alerte" && ln -s /dev/full "$w/alerte/envoi-echec.neuf"

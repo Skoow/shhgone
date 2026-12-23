@@ -22,6 +22,7 @@ die() {
 	exit 1
 }
 
+[ "$(id -u)" = 0 ] || die "à lancer en root : sudo deploy/maj.sh <x.y.z> <commit complet>"
 [ $# -eq 2 ] || die "usage : deploy/maj.sh <x.y.z> <commit complet>"
 version=$1 commit=$2
 version_valide "$version" || die "version « $version » invalide (forme x.y.z)"
@@ -53,5 +54,6 @@ digest=$(empreinte_signee "$tmp/image.json" "$version" "$commit") || die "ne rie
 empreinte_valide "$digest" || die "empreinte illisible"
 
 echo "Release web-v$version signée, commit $commit, image $digest : installation"
+rm -rf -- "$tmp" # exec n'exécute pas le « trap … EXIT »
 cd "$here"
 exec ./deploy.sh "$digest" "$version" "$commit"

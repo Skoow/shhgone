@@ -101,9 +101,22 @@ poser_journald() {
 	rm -rf /var/log/journal/*
 }
 
+# cle_presente [racine] : une clé SSH est autorisée pour root ou pour un compte de personne.
+cle_presente() {
+	local uid h
+	while IFS=: read -r _ _ uid _ _ h _; do
+		[ "$uid" = 0 ] || { [ "$uid" -ge 1000 ] && [ "$uid" -lt 65534 ]; } || continue
+		if grep -qE '^[^#]*(ssh-|ecdsa-|sk-)[a-z0-9@.-]+ AAAA' "${1:-}$h/.ssh/authorized_keys" 2>/dev/null; then return 0; fi
+	done <"${1:-}/etc/passwd"
+	return 1
+}
 manque_sshd() { ! meme "$SSHD" "$sshd_voulu"; }
 poser_sshd() {
 	local avant=
+	if ! cle_presente ""; then
+		echo "  aucune clé dans ~/.ssh/authorized_keys : mots de passe SSH laissés en place (sinon, plus aucun accès). Pose ta clé, puis relance."
+		return 0
+	fi
 	[ -f "$SSHD" ] && avant=$(cat "$SSHD")
 	install -d -m 0755 "${SSHD%/*}"
 	printf '%s\n' "$sshd_voulu" >"$SSHD"
@@ -117,7 +130,7 @@ poser_sshd() {
 	echo "  SSH rechargé : vérifiez MAINTENANT depuis une deuxième fenêtre que la connexion par clé marche."
 }
 
-manque_ufw() { command -v ufw >/dev/null 2>&1 && ! ufw status verbose 2>/dev/null | grep -q '^Logging: off'; }
+manque_ufw() { command -v ufw >/dev/null 2>&1 && ! grep -qx 'LOGLEVEL=off' /etc/ufw/ufw.conf 2>/dev/null; }
 poser_ufw() { ufw logging off >/dev/null; }
 
 manque_registres() {
@@ -179,7 +192,7 @@ else
 		for id in "${a_faire[@]}"; do
 			printf '%s… ' "$id"
 			"poser_$id"
-			echo "fait"
+			if ( "manque_$id" ); then echo "PAS FAIT : à finir à la main"; else echo "fait"; fi
 		done
 	else
 		echo "Rien n'a été changé."

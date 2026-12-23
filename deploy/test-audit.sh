@@ -82,7 +82,7 @@ done
 # --- installer-surveillance.sh à blanc ----------------------------------------------------------
 depot=$work/depot
 mkdir -p "$depot/deploy"
-cp "$here/installer-surveillance.sh" "$here/audit.rules" "$here/audit-volume.rules" "$depot/deploy/"
+cp "$here/installer-surveillance.sh" "$here/lire-env.sh" "$here/audit.rules" "$here/audit-volume.rules" "$depot/deploy/"
 cp -r "$here/systemd" "$depot/deploy/"
 s=$work/s
 mkdir -p "$s/etc/pam.d" "$s/etc/ssh" "$s/etc/shhdrop" "$s/root/.ssh" "$s/home/debian/.ssh" "$s/proc/sys/kernel/random" "$s/usr/sbin"
@@ -153,11 +153,12 @@ for c in apt systemctl auditctl augenrules sshd mountpoint; do
 done
 # auditctl « présent » seulement après l'installation du paquet.
 printf '#!/usr/bin/env bash\n[ -e %s/auditd-installe ] || exit 127\nexec %s auditctl "$@"\n' "$work" "$work/sim" >"$work/auditctl"
+racine_env=/srv/donnees
 surv() { # <nom> : installation sur le faux système ; sortie dans $work/<nom>.out et .err, code dans $code
 	: >"$work/appels"
 	code=0
 	SHH_SURV_RACINE=$s SHH_SURV_SYSTEMCTL="$work/systemctl" SHH_SURV_SSHD="$work/sshd" SHH_SURV_APT="$work/apt" SHH_SURV_AIDE=true \
-		SHH_SURV_AUDITCTL="$work/auditctl" SHH_SURV_AUGENRULES="$work/augenrules" SHH_SURV_MOUNTPOINT="$work/mountpoint" SHH_DATA_ROOT=/srv/donnees \
+		SHH_SURV_AUDITCTL="$work/auditctl" SHH_SURV_AUGENRULES="$work/augenrules" SHH_SURV_MOUNTPOINT="$work/mountpoint" SHH_DATA_ROOT="$racine_env" \
 		"$depot/deploy/installer-surveillance.sh" >"$work/$1.out" 2>"$work/$1.err" || code=$?
 }
 appele() { grep -qF -- "$1" "$work/appels"; }
@@ -373,6 +374,13 @@ rm -f "$work/r_doublon" "$work/gros"
 echo 0 >"$work/pid"
 surv arrete
 appele "systemctl enable --now auditd.service" || ko "arrete : auditd non relancé"
+
+# Lancé à la main : volume de deploy/.env, pas celui par défaut.
+printf 'SHH_DATA_ROOT=/srv/autre\n' >"$depot/deploy/.env"
+chmod 0600 "$depot/deploy/.env"
+racine_env="" surv env_file
+grep -qxF -- "-w /srv/autre/secrets -p rwa -k sensible" "$volume" || ko "env_file : secrets du volume de deploy/.env non surveillés"
+rm "$depot/deploy/.env"
 
 # Ancien journal d'audit sur le disque (auditd d'avant) : signalé.
 mkdir -p "$s/var/log/audit" && printf 'type=USER_LOGIN addr=192.0.2.1\n' >"$s/var/log/audit/audit.log"

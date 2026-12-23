@@ -143,7 +143,7 @@ case $ok in
 o | O | oui | Oui | OUI)
 	# Même procédure que tapée à la main (verrous et contrôles revérifiés), dans un environnement
 	# propre : rien de ce que ce script a posé ou lu de l'ancien deploy/.env n'est transmis.
-	propre=(env -i "PATH=$PATH" "TERM=${TERM:-dumb}" "LANG=${LANG:-C.UTF-8}")
+	propre=(env -i HOME=/root "PATH=$PATH" "TERM=${TERM:-dumb}" "LANG=${LANG:-C.UTF-8}")
 	if [[ $cur == preprod:* ]]; then exec "${propre[@]}" "$here/preprod.sh" "${cur#preprod:}"; fi
 	exec "${propre[@]}" "$here/deploy.sh" "$cur"
 	;;

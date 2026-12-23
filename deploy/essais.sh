@@ -73,6 +73,7 @@ docker build -f "$ctx/deploy/essais/Dockerfile" -t "$image" "$ctx" 2>&1 | tail -
 rm -rf -- "$ctx"
 
 echo "tests : mode $mode, $cpus processeurs, $mem de mémoire, sans réseau ; compte rendu : $journal"
+echo "à finir avant 02:43 UTC : le contrôle d'intégrité de la nuit prendrait ce conteneur pour un intrus (e-mail URGENT)"
 set +e
 docker run --rm --name shhdrop-essais --network none --cap-drop ALL --security-opt no-new-privileges \
 	--pids-limit 16384 --cpus "$cpus" --cpu-shares 128 --memory "$mem" --shm-size 2g \

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Résumé lisible de la machine, en une commande, SANS AUCUN SECRET (README « Commandes du
-# quotidien ») : état du serveur en une ligne (le même que dans les e-mails), version installée, préproduction ou production, conteneurs, certificat HTTPS,
-# disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord,
+# quotidien ») : état du serveur en une ligne (le même que dans les e-mails), version installée,
+# préproduction ou production, conteneurs, certificat HTTPS, disque, volume chiffré, secrets présents ou absents, paiement et appels, tableau de bord,
 # mises à jour du système, alertes par e-mail (envoi en échec : en rouge, avec la commande
 # d'essai). Ne change rien. Sans secret : peut être lancé sans terminal.
 #
@@ -29,7 +29,7 @@ jeton_preprod=sans
 titre() { printf '\n%s\n' "$1"; }
 
 printf 'Shhdrop : %s, %s\n' "$SHH_DOMAIN" "$(date '+%d/%m/%Y %H:%M')"
-# État du serveur en une ligne, le même que dans les e-mails (courriel.sh, rectangle 2).
+# État du serveur en une ligne, le même que dans les e-mails (courriel.sh).
 # shellcheck source=deploy/courriel.sh
 . ./courriel.sh
 printf 'État : %s\n' "$(courriel_etat_ligne)"

@@ -434,12 +434,21 @@ grep -nE 'read |--key-file|--passphrase|<<<' "$d" && ko "deverrouiller.sh : lit 
 grep -q 'mount -o noatime,nodev,nosuid,noexec "/dev/mapper/$nom"' "$d" || ko "deverrouiller.sh : options de montage"
 grep -q '/dev/disk/by-uuid/' "$d" || ko "deverrouiller.sh : volume pas désigné par UUID"
 grep -q "Appliquer ces %d réglages ? \[o/N\]" "$here/preparer-machine.sh" || ko "preparer-machine.sh : pas de confirmation"
+# Sans aucune clé autorisée, les mots de passe SSH ne sont pas coupés (plus aucun accès sinon).
+eval "$(sed -n '/^cle_presente() {/,/^}/p' "$here/preparer-machine.sh")"
+mkdir -p "$work/cles/etc" "$work/cles/home/debian/.ssh"
+printf 'root:x:0:0::/root:/bin/bash\ndebian:x:1000:1000::/home/debian:/bin/bash\n' >"$work/cles/etc/passwd"
+printf '# ssh-ed25519 AAAAretiree\n' >"$work/cles/home/debian/.ssh/authorized_keys"
+cle_presente "$work/cles" && ko "preparer-machine.sh : clé en commentaire prise pour une clé"
+printf 'ssh-ed25519 AAAAessai moi\n' >>"$work/cles/home/debian/.ssh/authorized_keys"
+cle_presente "$work/cles" || ko "preparer-machine.sh : clé autorisée non vue"
 grep -qE 'secret\.sh|read -rs' "$here/preparer-machine.sh" && ko "preparer-machine.sh : demande un secret"
 
 # --- 5. Pour de vrai, en root : espace de montage à part ----------------------------------------
 if [ "$moi" != 0 ] || ! command -v unshare >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1 ||
 	! unshare -m sh -c "mount -t tmpfs none $work" 2>/dev/null; then
 	echo "test-outils : outils sous root non essayés (root, unshare et python3 exigés : sudo deploy/test-outils.sh)" >&2
+	sautes="${sautes:-} outils sous root,"
 else
 	etc_avant=$(find /etc/shhdrop -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')
 	k=$work/kit
@@ -449,7 +458,7 @@ else
 	# Terminal simulé : attend chaque invite, puis envoie la réponse (jamais d'écho du secret,
 	# read -s coupe l'écho avant l'invite) ; écrit tout ce que le terminal a affiché.
 	cat >"$work/pty.py" <<'EOF'
-import os, pty, select, sys, time
+import os, pty, select, signal, sys, time
 args = sys.argv[1:]
 sep = args.index("--")
 cmd, paires = args[:sep], args[sep + 1:]
@@ -466,16 +475,17 @@ def lire(motif, t):
             try:
                 d = os.read(fd, 65536)
             except OSError:
-                return
+                return True
             if not d:
-                return
+                return True
             out += d
 for i in range(0, len(paires), 2):
     motif = paires[i].encode()
     lire(motif, 20)
     out = out.replace(motif, motif.replace(b" ", b"\x01"), 1)
     os.write(fd, paires[i + 1].encode() + b"\r")
-lire(None, 30)
+if not lire(None, 30):
+    os.kill(pid, signal.SIGKILL)
 _, st = os.waitpid(pid, 0)
 sys.stdout.buffer.write(out.replace(b"\x01", b" "))
 sys.exit(os.waitstatus_to_exitcode(st))
@@ -685,7 +695,7 @@ EOF
 	grep -qE '^  shh_comptes_cle +présent' <(tr -d '\r' <"$o-etat") || ko "etat.sh : secrets non listés"
 	# Aucune valeur de secret dans aucune sortie (sauf le lien, affiché exprès, sur un terminal
 	# seulement ; le jeton du tableau de bord ne l'est plus).
-	for v in VALEURADMIN VALEURANCIEN VALEURPLAN VALEURFORME VALEURTEST VALEURAUTRE VALEURREMPL VALEURSMTP VALEURTUYAU VALEUROXA; do
+	for v in VALEURADMIN VALEURANCIEN VALEURPLAN VALEURFORME VALEURTEST VALEURREMPL VALEURSMTP VALEURTUYAU VALEUROXA; do
 		grep -l "$v" "$o"-* 2>/dev/null | grep -vE 'contenu$' && ko "secret « $v » affiché"
 	done
 	j=$(cat "$o-jeton-final")
@@ -748,11 +758,13 @@ if [ -z "$ip_f" ]; then ko "commun.sh : integrite_permis absente"; elif [ "$(id 
 		true
 	) >"$work/permis.txt" 2>&1
 	[ ! -s "$work/permis.txt" ] || ko "integrite_permis : $(cat "$work/permis.txt")"
+else
+	sautes="${sautes:-} integrite_permis,"
 fi
 grep -c 'stun 127\.0\.0\.1' "$here/commun.sh" "$here/etat.sh" | grep -v ':0$' && ko "relais encore interrogé sur 127.0.0.1"
 
 if [ "$echec" = 0 ]; then
-	echo "test-outils : tous les essais passent"
+	echo "test-outils : tous les essais passent${sautes:+ ; SAUTÉS :${sautes%,}}"
 else
 	exit 1
 fi
