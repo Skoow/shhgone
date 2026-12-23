@@ -1,7 +1,9 @@
 package compte
 
 import (
+	"bytes"
 	"database/sql"
+	_ "embed"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 func ouvrir(t *testing.T) (*sql.DB, string) {
@@ -848,6 +851,74 @@ func TestMigrationAncienneteRetiree(t *testing.T) {
 		if got := lignes(t, db, `SELECT lower(hex(h)) || ' ' || cree_jour FROM comptes`); len(got) != 1 ||
 			got[0] != h1+" "+itoa(jour) {
 			t.Fatal("compte ou cree_jour perdu :", got)
+		}
+		db.Close()
+	}
+}
+
+// schema11 : comptes.db telle que la version publiée 1.0.7 la crée (sqlite_master, texte exact).
+// À chaque version publiée qui change le schéma : garder aussi le sien.
+//
+//go:embed testdata/schema-11.sql
+var schema11 string
+
+// Version 11 (1.0.7, la dernière publiée) → courante : lignes gardées, mêmes objets et mêmes
+// colonnes qu'une base neuve, base intègre ; le compte migré sert ; rejouée sans effet.
+func TestMigrationDepuisLaVersionPubliee(t *testing.T) {
+	b := nouveauBanc(t)
+	h, jeton, nc := b.inscrire(t, "lea")
+	p := filepath.Join(t.TempDir(), "comptes.db")
+	db, err := sql.Open("sqlite", "file:"+p+"?"+store.Pragmas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(schema11 + `PRAGMA user_version=11`); err != nil {
+		t.Fatal(err)
+	}
+	// Lignes d'un vrai compte, colonnes du schéma 11 seulement.
+	if _, err := db.Exec(`ATTACH ? AS neuve`, b.chemin); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"comptes", "passkeys", "enveloppes", "sessions"} {
+		cols := strings.Join(lignes(t, db, `SELECT name FROM pragma_table_info(?) ORDER BY cid`, table), ",")
+		if _, err := db.Exec(`INSERT INTO main.` + table + `(` + cols + `) SELECT ` + cols + ` FROM neuve.` + table); err != nil {
+			t.Fatal(table, err)
+		}
+	}
+	db.Close()
+	b.db.Close()
+	forme := func(db *sql.DB) string {
+		return strings.Join(lignes(t, db, `SELECT m.type || ' ' || m.name || ' ' || coalesce((SELECT group_concat(name || ' ' || type || ' ' ||
+			"notnull" || ' ' || coalesce(dflt_value,'') || ' ' || pk, ', ') FROM pragma_table_info(m.name)), '') FROM sqlite_master m ORDER BY m.name`), "\n")
+	}
+	neuve, _ := ouvrir(t)
+	want := forme(neuve)
+	for range 2 {
+		db, err := OuvrirBase(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != itoa(VersionBase) {
+			t.Fatal(v)
+		}
+		if v := lignes(t, db, `PRAGMA integrity_check`); v[0] != "ok" {
+			t.Fatal(v)
+		}
+		if got := forme(db); got != want {
+			t.Fatalf("base migrée :\n%s\nneuve :\n%s", got, want)
+		}
+		b.db = db
+		b.relancer(t)
+		c := b.session(t, jeton)
+		if c.H != h {
+			t.Fatal("session d'un autre compte")
+		}
+		var vr, envR []byte
+		var refus int64
+		if err := db.QueryRow(`SELECT v_r, env_r, refus_fin FROM comptes WHERE h=?`, h[:]).Scan(&vr, &envR, &refus); err != nil ||
+			!bytes.Equal(vr, nc.VR[:]) || !bytes.Equal(envR, nc.EnvR[:]) || refus != 0 {
+			t.Fatal("compte changé par la migration :", err, refus)
 		}
 		db.Close()
 	}
