@@ -162,6 +162,17 @@ describe("ReportSheet", () => {
     expect(onconfirm).toHaveBeenCalledExactlyOnceWith(8);
   });
 
+  it("envoi en cours : « Annuler » inactif", async () => {
+    let finir!: (e: string) => void;
+    await ouvrir({ sorte: "partage", onconfirm: () => new Promise((r) => (finir = r)) });
+    await presser("Continuer");
+    await presser("Signaler");
+    expect(bouton("Annuler").disabled).toBe(true);
+    finir("échec");
+    await settle();
+    expect(bouton("Annuler").disabled).toBe(false);
+  });
+
   it("échec : message affiché, la feuille reste ouverte", async () => {
     const onconfirm = vi.fn(async () => "Connexion impossible : le partage n'a pas été détruit.");
     await ouvrir({ sorte: "partage", onconfirm });

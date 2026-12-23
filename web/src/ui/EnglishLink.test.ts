@@ -3,6 +3,7 @@
 // bilingue, pour un navigateur anglophone, et jamais dans la démo.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
+import { router } from "../app/router.svelte";
 import { setLang } from "../i18n/i18n.svelte";
 import EnglishLink from "./EnglishLink.svelte";
 
@@ -25,6 +26,16 @@ describe("EnglishLink", () => {
     unmount(c!);
     expect(lien({ chemin: "/security", navigateur: ["de", "en-GB", "fr"] })).toBe("/en/security");
     expect(document.querySelector("[data-english-link]")?.getAttribute("lang")).toBe("en");
+  });
+  it("changement de page sans rechargement : le lien suit", () => {
+    setLang("fr");
+    history.replaceState(null, "", "/security");
+    router.current = { name: "securite" };
+    expect(lien({ navigateur: ["en-US"] })).toBe("/en/security");
+    history.replaceState(null, "", "/privacy");
+    router.current = { name: "confidentialite" };
+    flushSync();
+    expect(document.querySelector("[data-english-link]")!.getAttribute("href")).toBe("/en/privacy");
   });
   it("aucun lien : navigateur français, autre page, page anglaise, démo", () => {
     setLang("fr");

@@ -508,6 +508,41 @@ describe("InlineConfirm : Annuler inactif pendant l'action (mineur 5)", () => {
   });
 });
 
+describe("InlineConfirm : une action confirmée n'est lancée qu'une fois", () => {
+  it("téléphone : feuille refermée pendant l'action, second appui sur la question revenue dans la page", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const onconfirm = vi.fn(() => new Promise<void>(() => undefined));
+    show(InlineConfirm, { label: "Détruire", message: "Sûr ?", confirmLabel: "Oui", onconfirm });
+    document.querySelector("button")!.click();
+    await settle();
+    const oui = () => [...document.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent!.trim() === "Oui");
+    const dlg = document.querySelector("dialog")!;
+    expect(dlg.contains(oui()[0]!)).toBe(true);
+    oui()[0]!.click();
+    flushSync();
+    dlg.close();
+    await settle();
+    for (const b of oui()) b.click();
+    expect(onconfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Sheet : clic sur le fond", () => {
+  it("ferme si l'appui a commencé sur le fond, jamais après une sélection commencée dedans", async () => {
+    show(Sheet, { open: true, title: "Renommer", children: text("champ") });
+    await settle();
+    const dlg = document.querySelector("dialog")!;
+    dlg.getBoundingClientRect = () => ({ left: 100, right: 200, top: 100, bottom: 200 }) as DOMRect;
+    const a = (type: string, x: number) => dlg.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: 150, bubbles: true }));
+    a("pointerdown", 150);
+    a("click", 10);
+    expect(dlg.open).toBe(true);
+    a("pointerdown", 10);
+    a("click", 10);
+    expect(dlg.open).toBe(false);
+  });
+});
+
 describe("TextArea : erreur annoncée (mineur 6)", () => {
   it("role=alert relié par aria-describedby", () => {
     show(TextArea, { label: "Texte", error: "Vide" });

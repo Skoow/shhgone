@@ -30,6 +30,7 @@
   let etape = $state<1 | 2>(1);
   let choix = $state<Categorie>(CATEGORIE_AUTRE);
   let error = $state("");
+  let envoi = $state(false);
   let annuler: HTMLButtonElement | undefined = $state();
   let groupe: HTMLDivElement | undefined = $state();
 
@@ -55,7 +56,8 @@
   }
   async function confirm() {
     error = "";
-    const e = await onconfirm(choix);
+    envoi = true;
+    const e = await onconfirm(choix).finally(() => (envoi = false));
     if (e === null) open = false;
     else error = e;
   }
@@ -118,7 +120,7 @@
           {#snippet icon()}<Flag size={18} />{/snippet}
           {t(sorte === "partage" ? "report.confirm" : "report.room.confirm")}
         </Button>
-        <Button variant="ghost" bind:el={annuler} onpress={() => void (open = false)}>{t("common.cancel")}</Button>
+        <Button variant="ghost" bind:el={annuler} disabled={envoi} onpress={() => void (open = false)}>{t("common.cancel")}</Button>
       </div>
     {/if}
   </div>

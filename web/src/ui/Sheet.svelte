@@ -49,16 +49,20 @@
     if (was || back) onclose?.();
   }
 
-  function backdrop(e: MouseEvent) {
-    // Le fond (::backdrop) compte comme un clic sur le <dialog> lui-même, hors de son cadre.
-    if (e.target !== dlg || !dlg) return;
+  // Le fond (::backdrop) compte comme un clic sur le <dialog> lui-même, hors de son cadre.
+  function surLeFond(e: MouseEvent): boolean {
+    if (e.target !== dlg || !dlg) return false;
     const r = dlg.getBoundingClientRect();
-    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (!inside) dlg.close();
+    return !(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+  }
+  // Une sélection de texte commencée dans la feuille et relâchée sur le fond ne la ferme pas.
+  let appuiSurLeFond = false;
+  function backdrop(e: MouseEvent) {
+    if (appuiSurLeFond && surLeFond(e)) dlg?.close();
   }
 </script>
 
-<dialog bind:this={dlg} class={["sheet", { haut }]} data-fenetre-haut={haut ? "" : undefined} aria-labelledby="{uid}-t" onclose={closed} onclick={backdrop}>
+<dialog bind:this={dlg} class={["sheet", { haut }]} data-fenetre-haut={haut ? "" : undefined} aria-labelledby="{uid}-t" onclose={closed} onpointerdown={(e) => (appuiSurLeFond = surLeFond(e))} onclick={backdrop}>
   {#if open}
     <div class="head">
       <h2 id="{uid}-t">{title}</h2>

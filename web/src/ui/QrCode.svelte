@@ -30,19 +30,13 @@
     height: auto;
     aspect-ratio: 1;
     border-radius: var(--r-md);
+    /* Contraste forcé : toujours sombre sur clair, sinon il ne se scanne plus. */
+    forced-color-adjust: none;
   }
   .paper {
-    fill: var(--paper);
+    fill: #fff;
   }
   .ink {
-    fill: var(--ink);
-  }
-  @media (forced-colors: active) {
-    .paper {
-      fill: Canvas;
-    }
-    .ink {
-      fill: CanvasText;
-    }
+    fill: #0b0d12;
   }
 </style>

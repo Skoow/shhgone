@@ -85,6 +85,7 @@
     if (!running) asking = false;
   }
   async function confirm() {
+    if (running) return; // feuille refermée pendant l'action : la question revient dans la page
     running = true; // « Annuler » est inactif : l'action destructive ne peut plus être « annulée » à l'écran
     try {
       await onconfirm();

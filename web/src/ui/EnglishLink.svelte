@@ -13,20 +13,23 @@
   // barre du site : il ne recouvre rien. Fermable ; rien n'est envoyé ni gardé. Seul passage d'une
   // langue à l'autre depuis que le lien « English / Français » est retiré (D42-108, 8 décembre).
   import { BILINGUE, cheminEn, langueDuChemin } from "../app/langues";
+  import { router } from "../app/router.svelte";
   import { detectLang, getLang } from "../i18n/i18n.svelte";
   import { X } from "./Icon";
 
   let {
     bilingue = BILINGUE,
-    chemin = typeof location === "undefined" ? null : location.pathname,
+    chemin,
     base = import.meta.env.BASE_URL,
     navigateur = typeof navigator === "undefined" ? [] : navigator.languages,
-  }: { bilingue?: boolean; chemin?: string | null; base?: string; navigateur?: readonly string[] } = $props();
+  }: { bilingue?: boolean; chemin?: string; base?: string; navigateur?: readonly string[] } = $props();
 
   const cible = $derived.by(() => {
-    if (!bilingue || chemin === null || getLang() !== "fr" || detectLang(navigateur) !== "en") return null;
+    void router.current; // l'adresse change avec l'écran, sans rechargement
+    const ici = chemin ?? (typeof location === "undefined" ? null : location.pathname);
+    if (!bilingue || ici === null || getLang() !== "fr" || detectLang(navigateur) !== "en") return null;
     const b = base.replace(/\/$/, "");
-    const p = b !== "" && chemin.startsWith(b) ? chemin.slice(b.length) || "/" : chemin;
+    const p = b !== "" && ici.startsWith(b) ? ici.slice(b.length) || "/" : ici;
     const l = langueDuChemin(p);
     return l?.lang === "fr" ? b + cheminEn("en", l.chemin) : null;
   });
