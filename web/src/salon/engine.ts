@@ -50,7 +50,7 @@
 //   serveur, `X-Shh-Manage` = `jetonGestion(sGestion)`, jamais `S_gestion` ;
 // - poignées `ClesSalon` et `Salon` à libérer par `free()` (efface les clés et l'état MLS) ;
 // - secrets rendus (à mettre à zéro par `fill(0)` après usage) : `cleAcces().k`,
-//   `ClesSalon.kPreuve()` (montrées au serveur), `Salon.exporterSframe()` (clé des appels), les
+//   `ClesSalon.kPreuve()` (montrées au serveur), `Salon.exporterSframe()` (gardée pour les apps), les
 //   graines `r` des pièces dans les enveloppes lues, `cleMaitre()` et le champ `cle` d'un message
 //   `rotation` lu (`K_maître_s`) ;
 // - nom du salon (D42-69) : dans le contexte du groupe MLS, changé par le seul créateur
@@ -82,7 +82,7 @@ export type EtatEffacement = { etat: "visible" } | { etat: "rebours"; finMs: num
 
 /**
  * Règle 0 : jusqu'à la fin du salon ou à son renouvellement (0x10, appliqué à tout l'historique).
- * Règles 1, 2, 3 : effacé par le serveur 1 min, 5 min ou 1 h après la dernière lecture des
+ * Règles 1, 2, 3 : effacé par le serveur 30 s, 5 min ou 1 h après la dernière lecture des
  * lecteurs attendus ; seul son 0x0E fait foi (jamais `efface` avant lui).
  */
 export type EntreeEffacement = {
