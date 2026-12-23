@@ -41,6 +41,6 @@ d'exemple.
 - 22 décembre, groupes et envoi : « Week-end au lac » montre un groupe à durée de vie (anneau autour de l'image), « Club
   photo » un groupe où seuls les administrateurs écrivent. À essayer : écrire « Le digicode est 4817 », supprimer un
   message pour les deux, « @ » dans un groupe, l'appui long sur Envoyer (question ou vive voix), Réglages, « Écrire tard le soir ».
-- 22 décembre, gestes (`prive.js`, `carte.js`, `phares.js`) : dans les discussions, glisser à droite supprime, à gauche
-  archive, l'appui long ouvre silence, verrou, cacher, quitter. Tenir le micro ouvre l'éventail (1, cadenas, corbeille).
-  Position en direct : fiche de la personne, puis toucher sa photo ouvre la carte (dessinée, pas une vraie ville).
+- 22 décembre, gestes (`prive.js`, `carte.js`, `phares.js`) : dans les discussions, glisser à gauche supprime, à droite
+  archive, l'appui long ouvre silence, verrou, cacher, quitter. Tenir le micro forme la bulle en direct.
+  Position en direct : la carte est dans la fiche de la personne qui partage (dessinée, pas une vraie ville).

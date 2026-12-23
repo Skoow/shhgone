@@ -755,17 +755,19 @@ Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
 - Décisions du propriétaire, 22 décembre 2026 :
   - photo et vidéo toujours en qualité d'origine, aucune retouche dans l'app (remplace la retouche prévue) ; les données
     cachées du fichier (lieu, appareil) restent retirées ;
-  - discussions : glisser à droite supprime, à gauche archive ; appui long : silence, quitter, verrouiller (Face ID, code
+  - discussions : glisser de droite à gauche supprime, de gauche à droite archive ; appui long : silence, quitter, verrouiller (Face ID, code
     ou les deux, au choix dans les réglages), cacher. Une discussion cachée revient en tapant son code dans la recherche,
     puis Entrée ; ses appels sont silencieux, sans notification et absents de l'historique. Ajout proposé : elle
     disparaît aussi des Contacts ;
   - messages choisis : transférer, supprimer, signaler ; un message protégé ou unique ne se transfère pas ;
   - appels : une lueur autour de chacun, plus forte pour qui parle ; « Sonne… » ou « Ne sonne pas » ;
-  - vocal : tenir et relâcher envoie ; tenir puis glisser sur le cadenas garde les mains libres, puis toucher pour
-    envoyer. L'éventail (1, cadenas, corbeille) et l'envoi unique en un geste sont une proposition à valider ;
+  - vocal : tenir et relâcher envoie ; on peut aussi garder les mains libres, puis toucher pour envoyer. Proposition à
+    valider : la bulle se forme dans la discussion pendant qu'on parle ; lever le pouce laisse les mains libres, glisser
+    sur la barre choisit « Une seule écoute » ou « Annuler » ;
+  - vue unique : la même bulle pour photo, vidéo et vocal, avec son petit logo ; la toucher ouvre le contenu ;
   - appareil photo et micro séparés de la barre de message ;
   - rendez-vous sûr dans la discussion : la personne est prévenue tout de suite et confirme qu'elle veille ;
-  - position en direct : activée ou coupée sur la fiche de la personne ; chacun décide pour soi ; toucher sa photo ouvre
-    la carte. À coder : positions chiffrées de bout en bout ; fond de carte (OpenStreetMap) servi par notre serveur en
+  - position en direct : activée ou coupée sur la fiche de la personne ; chacun décide pour soi ; quand la
+    personne partage la sienne, sa photo est cerclée et la carte est dans sa fiche. À coder : positions chiffrées de bout en bout ; fond de carte (OpenStreetMap) servi par notre serveur en
     grandes zones, sinon il verrait le quartier demandé ; rappel visible tant que le partage dure (risque de
     surveillance par un proche) ; liste de qui voit ma position dans Confidentialité.

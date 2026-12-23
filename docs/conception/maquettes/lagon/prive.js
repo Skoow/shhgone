@@ -17,12 +17,12 @@ function glisseLigne(x, l, e0) {
   const m = (e) => {
     const dx = (e.clientX - e0.clientX) * k; if (!p && (Math.abs(dx) < 9 || Math.abs(e.clientY - e0.clientY) * k > Math.abs(dx))) return; clearTimeout(x.appui);
     if (!p) { p = document.createElement("div"); p.className = "fondli"; p.innerHTML = `<span>${ic("trash")}</span><span>${ic(archives.has(l.dataset.q) ? "arrow-u-up-left" : "archive")}</span>`; l.before(p); p.append(l); }
-    d = dx; l.style.transform = `translateX(${d}px)`; p.classList.toggle("sup", d > 0); p.classList.toggle("pret", Math.abs(d) > L * .32);
+    d = dx; l.style.transform = `translateX(${d}px)`; p.classList.toggle("sup", d < 0); p.classList.toggle("pret", Math.abs(d) > L * .32);
   };
   const fin = () => {
     for (const n of ["pointermove", "pointerup", "pointercancel"]) removeEventListener(n, n === "pointermove" ? m : fin); if (!p) return; x.glissee = true; setTimeout(() => (x.glissee = false));
     const part = Math.abs(d) > L * .32, vers = part ? Math.sign(d) * L : 0; l.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)"; l.style.transform = `translateX(${vers}px)`;
-    setTimeout(() => { if (!part) { p.replaceWith(l); l.style.cssText = ""; return; } p.style.height = p.offsetHeight + "px"; p.offsetHeight; p.classList.add("ferme"); setTimeout(() => ACT[d > 0 ? "supdisc" : "archive"](x, { dataset: { k: l.dataset.q } }), 220); }, 220);
+    setTimeout(() => { if (!part) { p.replaceWith(l); l.style.cssText = ""; return; } p.style.height = p.offsetHeight + "px"; p.offsetHeight; p.classList.add("ferme"); setTimeout(() => ACT[d < 0 ? "supdisc" : "archive"](x, { dataset: { k: l.dataset.q } }), 220); }, 220);
   };
   addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
 }
