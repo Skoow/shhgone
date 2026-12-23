@@ -690,7 +690,7 @@ pub const ATTENTE_MAX: usize = 2000;
 /// `vingt_membres_messages_de_controle`).
 pub const AJOUTS_MAX: usize = 4;
 /// Octets MLS gardés dans la file d'attente, au plus (D42-48) : un message recollé peut faire
-/// 32 656 octets, contre 4 093 pour une trame ; 2 000 trames pleines tiennent toujours.
+/// 65 312 octets, contre 4 093 pour une trame ; 2 000 trames pleines tiennent toujours.
 pub const ATTENTE_OCTETS_MAX: usize = ATTENTE_MAX * MAX_CHARGE;
 
 fn octets_en_attente(a: &[Attente]) -> usize {
@@ -1728,8 +1728,10 @@ impl Salon {
         self.commit(cles, kps, indices, None)
     }
 
-    /// Retire toutes les feuilles du siège : réservé au créateur (siège et clé d'identité), sauf
-    /// arrivée partie ou exclue. Le même Commit retire aussi toute autre feuille à retirer.
+    /// Retire la feuille du siège : réservé au créateur (siège et clé d'identité), sauf arrivée
+    /// partie ou exclue. Le même Commit retire aussi toute autre feuille à retirer. Si le siège a
+    /// une feuille à retirer (`a_retirer`), elle seule part : jamais la nouvelle feuille d'une
+    /// reprise.
     pub fn retirer(&mut self, cles: &ClesSalon, siege: u8) -> Result<Vec<Vec<u8>>> {
         self.groupe_libre()?;
         let groupe = self.groupe.as_ref().ok_or(Error::NonMembre)?;
@@ -1739,7 +1741,12 @@ impl Salon {
         {
             return Err(Error::SiegeInconnu);
         }
-        let (indices, retraits, restants) = prevoir(groupe, &self.registre, &[siege])?;
+        let vises: &[u8] = if self.registre.a_retirer(groupe).contains(&siege) {
+            &[]
+        } else {
+            &[siege]
+        };
+        let (indices, retraits, restants) = prevoir(groupe, &self.registre, vises)?;
         // MLS ne laisse pas l'auteur se retirer lui-même par son propre Commit.
         if siege == self.identite.siege {
             return Err(Error::CommitRefuse);
@@ -2218,7 +2225,7 @@ impl Salon {
     }
 
     /// Clé SFrame de l'époque (exporteur MLS, 32 octets) : la même chez tous les membres. Elle
-    /// chiffrera les appels (non codés) pour tous les membres de l'arbre : mêmes refus que
+    /// est gardée pour les apps (les appels du site passent en DTLS-SRTP) : mêmes refus que
     /// `envoyer` (`commit_en_cours`, `retrait_en_attente`, `non_membre`), sinon la clé rendue
     /// serait celle d'une époque qu'un membre parti ou exclu connaît encore. À redemander à
     /// chaque changement d'époque ; la clé d'une époque passée ne doit plus chiffrer.
@@ -2239,12 +2246,16 @@ impl Salon {
     }
 
     /// Code de vérification du siège (spec v3 §9, point 4) : 25 chiffres en 5 groupes de 5,
-    /// tirés de SHA-256(« shhdrop/v2/salon/verif » ‖ clé publique Ed25519 de sa feuille).
+    /// tirés de SHA-256(« shhdrop/v2/salon/verif » ‖ clé publique Ed25519 de sa feuille). Pendant
+    /// une reprise, le siège a deux feuilles : le code est celui de la nouvelle.
     pub fn empreinte(&self, siege: u8) -> Result<String> {
         let groupe = self.groupe_actif()?;
         let membre = groupe
             .members()
-            .find(|m| lire_credential(&m.credential).is_ok_and(|(s, _)| s == siege))
+            .filter_map(|m| Some((lire_credential(&m.credential).ok()?, m)))
+            .filter(|(c, _)| c.0 == siege)
+            .max_by_key(|(c, _)| self.registre.admise(c))
+            .map(|(_, m)| m)
             .ok_or(Error::SiegeInconnu)?;
         Ok(code_verification(
             membre
@@ -2467,6 +2478,7 @@ impl Salon {
             .filter_map(|m| lire_credential(&m.credential).ok().map(|c| c.0))
             .collect();
         s.sort_unstable();
+        s.dedup();
         s
     }
 
@@ -2876,7 +2888,8 @@ impl Salon {
     /// file, qui garde tout depuis `R_d`) et si la politique des membres l'accepte à son rang
     /// (`verifier_externe` avec les annonces de ce rang) : le groupe provisoire devient le nôtre
     /// et la file est rejouée (`Entree`). Sinon il est jeté (stockage effacé) :
-    /// `Err(entree_perdue)`, la file reste gardée.
+    /// `Err(entree_perdue)`, la file reste gardée. File débordée (un Commit gagnant a pu être
+    /// jeté) : `Err(attente_pleine)`.
     fn confirmer_entree(&mut self) -> Result<Evenement> {
         let x = self.externe.take().ok_or(Error::MlsInterne)?;
         let id = x.groupe.group_id().as_slice().to_vec();
@@ -2892,10 +2905,14 @@ impl Salon {
             &self.registre.key_packages,
         )
         .is_err();
-        if perdu || refuse {
+        if self.attente_pleine || perdu || refuse {
             let mut g = x.groupe;
             let _ = g.delete(self.fournisseur.storage());
-            return Err(Error::EntreePerdue);
+            return Err(if self.attente_pleine {
+                Error::AttentePleine
+            } else {
+                Error::EntreePerdue
+            });
         }
         self.createur_siege = x.createur.0;
         self.createur_cle = Some(x.createur.1);
@@ -3234,7 +3251,7 @@ mod tests {
     use super::*;
     use crate::cles::cles_salon;
     use crate::message::Message;
-    use crate::trame::{Regle, sceller_avec_nonce};
+    use crate::trame::Regle;
     use shhdrop_core::{KLien, KMdp};
 
     fn cles() -> ClesSalon {
@@ -3412,8 +3429,7 @@ mod tests {
     }
 
     /// D42-69 : un nom mis dans le contexte par un membre (client modifié, OpenMLS directement)
-    /// est refusé partout ; une extension de nom mal formée l'est aussi, même du créateur ; un
-    /// Welcome dont le contexte porte une autre extension que le nom est refusé.
+    /// est refusé partout ; une extension de nom mal formée l'est aussi, même du créateur.
     #[test]
     fn nom_reserve_au_createur_et_bien_forme() {
         let (mut m, mut seq) = trois();
@@ -3817,7 +3833,7 @@ mod tests {
 
     /// un Commit fabriqué par un membre (client modifié, hors `Salon::ajouter`) qui
     /// ajoute la clé de rôle à une place d'invité (lien de gestion volé) est refusé par tous avant
-    /// fusion ; un Welcome dont l'arbre la porte hors du siège du créateur aussi.
+    /// fusion.
     #[test]
     fn cle_de_role_hors_siege_refusee_dans_un_commit_brut() {
         let (mut m, mut seq) = trois();
@@ -4127,7 +4143,6 @@ mod tests {
             lire_key_package(kin, &octets, f.crypto()).unwrap_err(),
             Error::MlsInvalide
         );
-        let _ = sceller_avec_nonce;
     }
 
     /// External commit brut (OpenMLS directement) du siège 3 sur le GroupInfo exporté par
@@ -4202,18 +4217,102 @@ mod tests {
         }
         let t = externe_brut(&mut m, vec![], capacites(&[]));
         refuse_partout(&mut m, &mut seq, &t, 3, Error::MessageInvalide);
-        // Feuille sans EXTENSION_V4 : OpenMLS la refuse (RequiredCapabilities) ou la politique.
-        let sans_v4 = Capabilities::new(None, Some(&[SUITE]), Some(&[TYPE_NOM]), None, None);
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            externe_brut(&mut m, vec![EN_TETE_CONTROLE.drapeaux()], sans_v4)
-        }));
-        if let Ok(t) = r {
-            let e0 = m[0].epoque();
-            seq += 1;
-            for (i, x) in m.iter_mut().enumerate() {
-                assert!(x.recevoir_t(&cles(), &t, seq, 3).is_err(), "membre {i}");
-                assert_eq!(x.epoque(), e0);
-            }
+        // Feuille sans EXTENSION_V4 : OpenMLS refuse déjà de la construire dans un groupe v4
+        // (RequiredCapabilities) ; la politique la refuserait aussi (`entrant`).
+        let feuille = |extensions: &[ExtensionType]| {
+            let x = nouvelle_identite(4, [4; 16]).unwrap();
+            let c = MlsGroupCreateConfig::builder()
+                .ciphersuite(SUITE)
+                .capabilities(Capabilities::new(
+                    None,
+                    Some(&[SUITE]),
+                    Some(extensions),
+                    None,
+                    None,
+                ))
+                .build();
+            let g = MlsGroup::new(&Fournisseur::default(), &x.signataire, &c, x.credential());
+            feuille_v4(g.unwrap().own_leaf_node().unwrap())
+        };
+        assert!(feuille(&[TYPE_NOM, TYPE_V4]));
+        assert!(!feuille(&[TYPE_NOM]));
+        assert!(!feuille(&[TYPE_V4]));
+    }
+
+    /// Énoncé signé d'un profil, octet pour octet : le changer couperait les versions entre elles.
+    #[test]
+    fn enonce_profil_fige() {
+        let attendu = [
+            &b"shhdrop/v3/salon/profil\0"[..],
+            &[7; 49],
+            &[3],
+            &[9; 16],
+            &[5],
+            "Zoé".as_bytes(),
+        ]
+        .concat();
+        assert_eq!(enonce_profil(&[7; 49], 3, &[9; 16], 5, "Zoé"), attendu);
+    }
+
+    /// Un faux profil (pseudonyme changé) n'entre pas dans la description d'un membre honnête, et
+    /// l'arrivant l'écarte de celle d'un membre modifié.
+    #[test]
+    fn faux_profil_ecarte_de_la_description() {
+        let (m, seq) = trois();
+        let vrai = ProfilSigne {
+            siege: 1,
+            pseudo: "Bruno".into(),
+            couleur: 4,
+            sig: m[1].signer_profil("Bruno", 4).unwrap(),
+        };
+        let faux = ProfilSigne {
+            pseudo: "Alba".into(),
+            ..vrai.clone()
+        };
+        let c = cles();
+        let (r_d, d) = m[0].description(&c, &[faux.clone(), vrai.clone()]).unwrap();
+        let o = ouvrir_description(c.k_desc(), c.tag(), r_d, &d).unwrap();
+        assert_eq!(decoder_carnet(&o.carnet).unwrap(), vec![vrai.clone()]);
+        let d = sceller_description(
+            c.k_desc(),
+            c.tag(),
+            r_d,
+            &o.group_info,
+            &encoder_carnet(&[faux, vrai.clone()]).unwrap(),
+        )
+        .unwrap();
+        let n3 = [3; 16];
+        let mut x = Salon::creer(nouvelle_identite(3, n3).unwrap(), &c, false).unwrap();
+        x.remplacer_annonces(0, &[0, 1, 2, 3].map(|i| (i, [i; 16])));
+        let t = x.entrer_par_description(&c, r_d, &d).unwrap();
+        let mut dernier = Ok(Evenement::Ignore);
+        for (i, f) in t.iter().enumerate() {
+            dernier = x.recevoir_trame(&c, f, seq + 1 + i as u64, 3);
         }
+        assert!(
+            matches!(dernier, Ok(Evenement::Entree { .. })),
+            "{dernier:?}"
+        );
+        assert_eq!(x.profils_entree(), vec![vrai]);
+    }
+
+    /// File débordée pendant l'entrée par la description : un Commit gagnant a pu être jeté, l'écho
+    /// rend `attente_pleine` (et non `entree_perdue`, qui ferait recommencer sans fin).
+    #[test]
+    fn echo_apres_debordement_attente_pleine() {
+        let (m, seq) = trois();
+        let c = cles();
+        let (r_d, d) = m[0].description(&c, &[]).unwrap();
+        let n3 = [3; 16];
+        let mut x = Salon::creer(nouvelle_identite(3, n3).unwrap(), &c, false).unwrap();
+        x.remplacer_annonces(0, &[0, 1, 2, 3].map(|i| (i, [i; 16])));
+        let t = x.entrer_par_description(&c, r_d, &d).unwrap();
+        x.attente_pleine = true;
+        let mut dernier = Ok(Evenement::Ignore);
+        for (i, f) in t.iter().enumerate() {
+            dernier = x.recevoir_trame(&c, f, seq + 1 + i as u64, 3);
+        }
+        assert_eq!(dernier, Err(Error::AttentePleine));
+        assert!(!x.entree_en_cours());
     }
 }

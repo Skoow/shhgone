@@ -434,6 +434,30 @@ fn rejeu_ignore() {
     assert_eq!(ca.recevoir(&c), Ok(Recu::Ignore));
     assert_eq!(cb.recevoir(&c), Ok(Recu::Ignore));
     echange(&a, &b, &mut ca, &mut cb);
+    // Tout un lot relu dans l'ordre (rejeu du serveur) : ignoré, même loin derrière le dernier lu.
+    let lot: Vec<_> = (0..10u8).map(|k| ca.envoyer(&a, &[k]).unwrap()).collect();
+    for (k, m) in lot.iter().enumerate() {
+        assert_eq!(cb.recevoir(m), Ok(msg(&[k as u8])));
+    }
+    for (k, m) in lot.iter().enumerate() {
+        assert_eq!(cb.recevoir(m), Ok(Recu::Ignore), "message {k}");
+    }
+    echange(&a, &b, &mut ca, &mut cb);
+}
+
+/// Un message manqué n'empêche pas de lire le suivant. Un message en retard se lit encore s'il a
+/// moins de 5 messages d'écart avec le dernier lu (réglage par défaut d'OpenMLS) ; plus vieux,
+/// sa clé est effacée : ignoré.
+#[test]
+fn message_manque_ou_en_retard() {
+    let (a, b, mut ca, mut cb) = deux();
+    let m: Vec<_> = (0..8u8).map(|k| ca.envoyer(&a, &[k]).unwrap()).collect();
+    assert_eq!(cb.recevoir(&m[1]), Ok(msg(&[1])));
+    assert_eq!(cb.recevoir(&m[7]), Ok(msg(&[7])));
+    assert_eq!(cb.recevoir(&m[2]), Ok(Recu::Ignore));
+    assert_eq!(cb.recevoir(&m[3]), Ok(msg(&[3])));
+    assert_eq!(cb.recevoir(&m[0]), Ok(Recu::Ignore));
+    echange(&a, &b, &mut ca, &mut cb);
 }
 
 /// A écrit avec son Commit en attente, B écrit croisé avec ce Commit : rangés après lui, les
@@ -651,10 +675,13 @@ fn retrogradation_refusee() {
     let a = identite(1);
     let ancienne = Ciphersuite::MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519;
     // KeyPackage 0x0001 au certificat de B (vecteur, servi par les tests de bout en bout) ; un
-    // KeyPackage est aléatoire : tiré seulement si le fichier manque, puis gardé.
+    // KeyPackage est aléatoire : tiré une fois (SHH_GEN_RETROGRADATION=1, fichier effacé), puis
+    // gardé.
     let graine_b = shhdrop_core::kdf::sha256(b"shhgone/vecteurs/retrogradation-v1/graine-b");
     let cle_b = CleIdentite::depuis_graine(&graine_b);
-    if !std::path::Path::new(VECTEUR).exists() {
+    if std::env::var_os("SHH_GEN_RETROGRADATION").is_some()
+        && !std::path::Path::new(VECTEUR).exists()
+    {
         let (sig, appareil) = paire(ancienne);
         let kp = kp_brut(
             ancienne,
@@ -674,7 +701,8 @@ fn retrogradation_refusee() {
         std::fs::write(VECTEUR, t).unwrap();
     }
     let v: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(VECTEUR).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(VECTEUR).expect("retrogradation-v1.json"))
+            .unwrap();
     assert_eq!(v["ik_b"], hex(&cle_b.ik()));
     let kp = unhex(v["key_package"].as_str().unwrap());
     assert_eq!(&kp[6..8], &[0x00, 0x01]);

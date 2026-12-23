@@ -76,8 +76,7 @@ pub enum Error {
     /// n'est pas un point valide, ou signature fausse (`verify_strict`). Aucun détail sur la cause.
     CertificatInvalide,
     /// Demande de contact (`ouvrir_demande`) refusée : taille fausse, autre destinataire, octet
-    /// changé, clair mal formé ; au scellement : Welcome vide, clé de demandes de mauvaise taille
-    /// ou illisible. Aucun détail sur la cause.
+    /// changé, clair mal formé ; au scellement : Welcome vide. Aucun détail sur la cause.
     DemandeInvalide,
     /// Message d'une demande de contact qui contient un lien (« :// » ou « www. »).
     LienInterdit,
@@ -198,5 +197,6 @@ mod tests {
         assert_eq!(Error::CleJetonsInvalide.to_string(), "cle_jetons_invalide");
         assert_eq!(Error::SuiteRefusee.to_string(), "suite_refusee");
         assert_eq!(Error::PointInvalide.to_string(), "point_invalide");
+        assert_eq!(Error::AutreAppareil.to_string(), "autre_appareil");
     }
 }

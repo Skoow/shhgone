@@ -415,6 +415,52 @@ mod tests {
         );
     }
 
+    /// Contenu quelconque scellé par un membre modifié (longueurs et carnet au hasard) : jamais de
+    /// panique à l'ouverture ni à la lecture du carnet.
+    #[test]
+    fn contenu_hostile_sans_panique() {
+        let mut x = 0x5EED_0001u32;
+        let mut tirer = move || {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x
+        };
+        let nonce = [3; 24];
+        let mut ouvertes = 0;
+        for i in 0..300 {
+            let mut o = vec![0u8; TAILLE_O_DESCRIPTION];
+            // Longueurs au bord de la taille, puis carnet au hasard.
+            let gi = match i % 3 {
+                0 => TAILLE_O_DESCRIPTION as u32 - 10 + tirer() % 20,
+                1 => tirer(),
+                _ => tirer() % 40,
+            };
+            o[..4].copy_from_slice(&gi.to_be_bytes());
+            let fin = 4 + gi as usize;
+            if fin < TAILLE_O_DESCRIPTION - 300 {
+                let ca = (tirer() % 260) as u16;
+                o[fin..fin + 2].copy_from_slice(&ca.to_be_bytes());
+                for b in &mut o[fin + 2..][..ca as usize] {
+                    *b = tirer() as u8 % 80;
+                }
+            }
+            let t = XChaCha20Poly1305::new((&K).into())
+                .encrypt_in_place_detached(
+                    XNonce::from_slice(&nonce),
+                    &ad_description(&TAG, 1),
+                    &mut o,
+                )
+                .unwrap();
+            let d = [&MAGIE[..], &nonce, &o, &t].concat();
+            if let Ok(d) = ouvrir_description(&K, &TAG, 1, &d) {
+                ouvertes += 1;
+                let _ = decoder_carnet(&d.carnet);
+            }
+        }
+        assert!(ouvertes >= 90, "{ouvertes} descriptions ouvertes");
+    }
+
     #[test]
     fn carnet_aller_retour() {
         let p = vec![

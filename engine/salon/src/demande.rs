@@ -213,7 +213,7 @@ pub fn verifier_cle_demandes(ik: &[u8; 32], cle_demandes: &[u8], sig: &[u8; 64])
 
 /// Identifiant de la boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ `s_boite`)[..16].
 pub fn boite_demandes(s_boite: &[u8; 32]) -> [u8; 16] {
-    let h = sha256(&[ETIQUETTE_BOITE, &s_boite[..]].concat());
+    let h = sha256(&Zeroizing::new([ETIQUETTE_BOITE, &s_boite[..]].concat()));
     let mut b = [0u8; 16];
     b.copy_from_slice(&h[..16]);
     b

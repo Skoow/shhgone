@@ -197,6 +197,5 @@ mod tests {
         let b = graine_identite_neuve().unwrap();
         assert_ne!(*a, *b);
         assert_ne!(*a, [0u8; 32]);
-        assert_eq!(CleIdentite::depuis_graine(&a).ik().len(), 32);
     }
 }

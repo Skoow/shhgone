@@ -29,7 +29,7 @@ use openmls::prelude::*;
 use openmls_basic_credential::SignatureKeyPair;
 
 use shhdrop_core::kdf::sha256;
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::error::{Error, Result};
 use crate::groupe::{
@@ -57,12 +57,12 @@ const ETAT_VERSION: u8 = 1;
 
 /// État exporté d'une conversation : version, identifiant du groupe, certificat de l'autre,
 /// `S_conv`, morceaux en cours, empreinte de notre Commit en attente, de notre retour en attente,
-/// stockage OpenMLS.
-type EtatConversation<'a> = (
+/// stockage OpenMLS. `S` : `S_conv`, empruntée à l'export (aucune copie en clair).
+type EtatConversation<'a, S = [u8; 32]> = (
     u8,
     &'a [u8],
     &'a [u8],
-    [u8; 32],
+    S,
     Option<EnCours4Brut<'a>>,
     Option<[u8; 32]>,
     Option<[u8; 32]>,
@@ -560,11 +560,11 @@ impl Conversation {
             .exporter()
             .map_err(|_| Error::MlsInterne)?;
         let autre = self.autre.octets();
-        let etat: EtatConversation<'_> = (
+        let etat: EtatConversation<'_, &[u8; 32]> = (
             ETAT_VERSION,
             self.groupe.group_id().as_slice(),
             &autre[..],
-            *self.s_conv,
+            &self.s_conv,
             self.recollage.brut(),
             self.commit_en_attente,
             self.retour,
@@ -577,7 +577,9 @@ impl Conversation {
     /// d'une autre suite : `EtatIllisible`.
     pub fn importer(o: &[u8]) -> Result<Conversation> {
         let etat: EtatConversation<'_> = postcard::from_bytes(o).map_err(illisible)?;
-        let (version, gid, autre, s, recollage, commit_en_attente, retour, stockage) = etat;
+        let (version, gid, autre, mut s, recollage, commit_en_attente, retour, stockage) = etat;
+        let s_conv = Zeroizing::new(s);
+        s.zeroize();
         if version != ETAT_VERSION || gid.len() != TAILLE_ID_CONVERSATION {
             return Err(Error::EtatIllisible);
         }
@@ -591,7 +593,6 @@ impl Conversation {
         if !groupe.is_active() || groupe.ciphersuite() != SUITE {
             return Err(Error::EtatIllisible);
         }
-        let s_conv = Zeroizing::new(s);
         Ok(Conversation {
             fournisseur,
             groupe,
@@ -704,7 +705,8 @@ impl Conversation {
     /// l'autre, `revenir`) : seulement s'il retire sa seule ancienne feuille, de la même `IK` ;
     /// s'il retire la nôtre au profit d'un autre appareil de notre compte : `AutreAppareil`.
     /// Commit d'une époque passée, message applicatif de plus d'une époque de retard ou d'une
-    /// époque passée illisible, rejoué ou de nous : `Ignore`. Message d'une époque à venir
+    /// époque passée illisible, rejoué, dépassé par plus de 5 messages du même auteur (sa clé
+    /// n'est plus gardée) ou de nous : `Ignore`. Message d'une époque à venir
     /// (Commit manqué) : `EpoquePerdue`. Proposition, autre groupe, autre message en clair :
     /// `MlsInvalide`.
     pub fn recevoir(&mut self, mls: &[u8]) -> Result<Recu> {
@@ -747,7 +749,9 @@ impl Conversation {
         let traite = match self.groupe.process_message(&self.fournisseur, protocole) {
             Ok(t) => t,
             Err(ProcessMessageError::ValidationError(ValidationError::UnableToDecrypt(
-                MessageDecryptionError::SecretTreeError(SecretTreeError::SecretReuseError),
+                MessageDecryptionError::SecretTreeError(
+                    SecretTreeError::SecretReuseError | SecretTreeError::TooDistantInThePast,
+                ),
             ))) => return Ok(Recu::Ignore),
             // Message de l'époque passée illisible (époque quittée par notre retour, jamais
             // eue ; clés déjà effacées) : trop ancien, comme ceux de plus d'une époque de retard.

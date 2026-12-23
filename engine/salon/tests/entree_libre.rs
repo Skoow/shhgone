@@ -181,11 +181,10 @@ impl Serveur {
     /// `R_d` de la description courante et lit tout ce qui suit.
     fn arriver(&mut self, siege: u8, n: u8) {
         self.ajouter(Ev::Annonce(siege, nonce(siege, n)));
-        self.nouveau(siege, n, nouvelle_identite(siege, nonce(siege, n)).unwrap());
+        self.nouveau(siege, nouvelle_identite(siege, nonce(siege, n)).unwrap());
     }
 
-    fn nouveau(&mut self, siege: u8, n: u8, id: shhdrop_salon::Identite) {
-        let _ = n;
+    fn nouveau(&mut self, siege: u8, id: shhdrop_salon::Identite) {
         let r_d = self.desc.as_ref().unwrap().0;
         let p = r_d.max(1);
         let k = self.cles.len() - 1;
@@ -406,7 +405,7 @@ fn reprise_sans_etat() {
     sv.sync(1);
     // Le siège 2 recharge sans état : reprise.
     sv.ajouter(Ev::Annonce(2, nonce(2, 1)));
-    sv.nouveau(2, 1, nouvelle_identite(2, nonce(2, 1)).unwrap());
+    sv.nouveau(2, nouvelle_identite(2, nonce(2, 1)).unwrap());
     sv.tenter(2).unwrap();
     assert!(matches!(sv.sync_dernier(2), Ok(Evenement::Entree { .. })));
     assert_eq!(sv.salon(2).a_retirer(), vec![2]);
@@ -431,6 +430,88 @@ fn reprise_sans_etat() {
     sv.message(2, 2, &[0, 1]);
 }
 
+/// Pendant une reprise, un siège a deux feuilles : il ne compte qu'une fois parmi les membres,
+/// son code est celui de la nouvelle feuille, et `retirer(siège)` n'emporte que l'ancienne, du
+/// créateur comme d'un autre membre.
+#[test]
+fn retrait_pendant_une_reprise() {
+    for auteur in [0, 1] {
+        let mut sv = Serveur::creer();
+        for s in [1, 2] {
+            sv.arriver(s, 0);
+            sv.entrer(s);
+        }
+        sv.sync(0);
+        sv.sync(1);
+        sv.ajouter(Ev::Annonce(2, nonce(2, 1)));
+        sv.nouveau(2, nouvelle_identite(2, nonce(2, 1)).unwrap());
+        sv.entrer(2);
+        sv.sync(0);
+        sv.sync(1);
+        let cle = sv.salon(2).cle_publique_feuille().try_into().unwrap();
+        let code = shhdrop_salon::code_verification(cle);
+        for s in 0..3 {
+            assert_eq!(sv.salon(s).membres(), vec![0, 1, 2], "chez {s}");
+            assert_eq!(sv.salon(s).empreinte(2).unwrap(), code, "chez {s}");
+        }
+        let t = sv.salon(auteur).retirer(&cles(), 2).unwrap();
+        sv.commit(auteur, t);
+        for s in 0..3 {
+            sv.sync(s);
+            assert_eq!(sv.salon(s).membres(), vec![0, 1, 2], "chez {s}");
+            assert!(sv.salon(s).a_retirer().is_empty(), "chez {s}");
+        }
+        sv.message(2, 1, &[0, 1]);
+    }
+}
+
+/// Le profil signé vaut pour une arrivée et un groupe, pas seulement pour une clé : le créateur
+/// revient avec la même clé de rôle, son ancienne signature et celle qu'il fait dans un autre
+/// salon sont écartées du carnet ; la nouvelle y reste.
+#[test]
+fn profil_du_createur_lie_a_l_arrivee_et_au_groupe() {
+    let profil = |s: &Salon| ProfilSigne {
+        siege: 0,
+        pseudo: "Alba".into(),
+        couleur: 2,
+        sig: s.signer_profil("Alba", 2).unwrap(),
+    };
+    let mut sv = Serveur::creer();
+    sv.arriver(1, 0);
+    sv.entrer(1);
+    sv.sync(0);
+    let ancien = profil(sv.salon(0));
+    sv.ajouter(Ev::Annonce(0, nonce(0, 1)));
+    sv.nouveau(0, identite_createur(0, nonce(0, 1), &GESTION).unwrap());
+    sv.entrer(0);
+    let autres = cles_salon(&KLien::from_bytes([3; 32]), &KMdp::from_bytes([2; 32]));
+    let id = identite_createur(0, nonce(0, 1), &GESTION).unwrap();
+    let ailleurs = profil(&Salon::creer(id, &autres, true).unwrap());
+    let nouveau = profil(sv.salon(0));
+    for (p, attendu) in [
+        (ancien, vec![]),
+        (ailleurs, vec![]),
+        (nouveau.clone(), vec![nouveau]),
+    ] {
+        let t = sv
+            .salon(0)
+            .envoyer(
+                &cles(),
+                &Enveloppe {
+                    message: Message::Carnet { profils: vec![p] },
+                    ..env(1)
+                },
+            )
+            .unwrap();
+        sv.ajouter(Ev::Trame(0, t.to_vec()));
+        sv.sync(0);
+        let Ok(Evenement::Message { enveloppe, .. }) = sv.sync_dernier(1) else {
+            panic!("carnet non lu");
+        };
+        assert_eq!(enveloppe.message, Message::Carnet { profils: attendu });
+    }
+}
+
 /// Le créateur revient sans état (même clé de rôle) : un seul Commit retire son ancienne feuille
 /// (retrait automatique d'OpenMLS), `createur_revenu` chez tous.
 #[test]
@@ -440,7 +521,7 @@ fn createur_revient_sans_etat() {
     sv.entrer(1);
     sv.sync(0);
     sv.ajouter(Ev::Annonce(0, nonce(0, 1)));
-    sv.nouveau(0, 1, identite_createur(0, nonce(0, 1), &GESTION).unwrap());
+    sv.nouveau(0, identite_createur(0, nonce(0, 1), &GESTION).unwrap());
     sv.tenter(0).unwrap();
     assert!(matches!(sv.sync_dernier(0), Ok(Evenement::Entree { .. })));
     assert_eq!(
@@ -468,7 +549,7 @@ fn salon_vide_puis_retours_sans_createur() {
     }
     for s in [3, 1, 2] {
         sv.ajouter(Ev::Annonce(s, nonce(s, 1)));
-        sv.nouveau(s, 1, nouvelle_identite(s, nonce(s, 1)).unwrap());
+        sv.nouveau(s, nouvelle_identite(s, nonce(s, 1)).unwrap());
         sv.entrer(s);
         sv.renouveler(s);
         sv.deposer(s);
@@ -560,14 +641,14 @@ fn external_commit_refuse() {
     // Clé de rôle à un autre siège que celui du créateur : refusée avant tout envoi.
     let mut sv = Serveur::creer();
     sv.ajouter(Ev::Annonce(3, nonce(3, 0)));
-    sv.nouveau(3, 0, identite_createur(3, nonce(3, 0), &GESTION).unwrap());
+    sv.nouveau(3, identite_createur(3, nonce(3, 0), &GESTION).unwrap());
     assert_eq!(sv.tenter(3), Err(Error::DescriptionInvalide));
 }
 
 /// Rotation après une exclusion (§7.6) : clés de retour publiées, colis du créateur pour chaque
 /// restant (jamais pour l'exclu), nouveau groupe et sa description ; chaque restant, en ligne ou
 /// plus tard, ouvre son colis, passe à la nouvelle invitation et entre sans rien taper. L'exclu
-/// n'entre ni avec l'ancienne description, ni avec le colis d'un autre.
+/// n'ouvre le colis de personne ; l'ancienne description ne le mène qu'à l'ancien groupe.
 #[test]
 fn rotation_par_colis() {
     let mut sv = Serveur::creer();
@@ -621,7 +702,7 @@ fn rotation_par_colis() {
     sv.cles.push(cles2);
     let (r2, d2) = g2.description(&sv.cles[1], &[]).unwrap();
     // Le serveur : rotation, exclu révoqué, description et colis rangés, puis 0x09.
-    let ancienne = sv.desc.clone().unwrap();
+    let (r_a, ancienne) = sv.desc.clone().unwrap();
     sv.desc = Some((r2, d2));
     let rang = sv.ajouter(Ev::Exclu(Some(2), n));
     {
@@ -633,15 +714,16 @@ fn rotation_par_colis() {
     // l'appelant : les trames qui suivent le 0x09 attendent le passage à la nouvelle invitation
     // (elles sont sous les nouvelles clés) ; le siège 3 voit donc l'entrée du siège 1 dans sa
     // file, et la description qu'il lit (pas encore redéposée par le siège 1) le fait perdre.
-    for (s, c) in colis {
+    for (s, c) in &colis {
+        let s = *s;
         sv.sync_jusqua(s, rang);
-        let (nn, k) = sv.salon(s).ouvrir_colis(&graines[s as usize], &c).unwrap();
+        let (nn, k) = sv.salon(s).ouvrir_colis(&graines[s as usize], c).unwrap();
         assert_eq!((nn, *k), (n, k_maitre));
         // Le colis d'un autre siège n'ouvre rien.
         let autre = if s == 1 { 3 } else { 1 };
         assert!(
             sv.salon(autre)
-                .ouvrir_colis(&graines[autre as usize], &c)
+                .ouvrir_colis(&graines[autre as usize], c)
                 .is_err()
         );
         let m = sv.m[s as usize].take().unwrap();
@@ -668,12 +750,15 @@ fn rotation_par_colis() {
     sv.sync(1);
     assert_eq!(sv.salon(0).membres(), vec![0, 1, 3]);
     sv.message(3, 1, &[0, 1]);
-    // L'exclu : ancienne description sous les anciennes clés, sans liste où il est admis.
-    let ex = sv.m[2].as_mut().unwrap();
-    assert!(
-        ex.s.ouvrir_colis(&graines[2], &[0u8; shhdrop_salon::TAILLE_COLIS])
-            .is_err()
-    );
+    // L'exclu apprend la rotation (n) comme les autres : aucun colis ne s'ouvre pour lui.
+    sv.sync_jusqua(2, rang);
+    for (s, c) in &colis {
+        assert_eq!(
+            sv.salon(2).ouvrir_colis(&graines[2], c).err(),
+            Some(Error::ColisInvalide),
+            "colis du siège {s}"
+        );
+    }
     let mut x = Salon::creer(nouvelle_identite(2, nonce(2, 1)).unwrap(), &cles(), false).unwrap();
     x.remplacer_annonces(0, &[(0, nonce(0, 0)), (1, nonce(1, 0)), (3, nonce(3, 0))]);
     let (r_d2, d2) = sv.desc.clone().unwrap();
@@ -682,7 +767,15 @@ fn rotation_par_colis() {
         Some(Error::DescriptionInvalide),
         "nouvelle description, anciennes clés"
     );
-    let _ = ancienne;
+    // L'ancienne description, avec une liste où il se dit encore admis (client modifié) : ses
+    // trames sont scellées sous les anciennes clés, aucun membre ne les ouvre.
+    x.annoncer(2, nonce(2, 1));
+    let t = x.entrer_par_description(&cles(), r_a, &ancienne).unwrap();
+    sv.envoyer_trames(2, t);
+    for s in [0, 1, 3] {
+        assert_eq!(sv.sync_dernier(s), Err(Error::TrameCorrompue), "chez {s}");
+        assert_eq!(sv.salon(s).membres(), vec![0, 1, 3]);
+    }
 }
 
 /// Description à 20 membres : tient dans la taille fixe, carnet plein compris.
@@ -718,7 +811,7 @@ fn description_vingt_membres() {
     sv.ajouter(Ev::Parti(5));
     sv.desc = Some((r_d, d));
     sv.ajouter(Ev::Annonce(5, nonce(5, 1)));
-    sv.nouveau(5, 1, nouvelle_identite(5, nonce(5, 1)).unwrap());
+    sv.nouveau(5, nouvelle_identite(5, nonce(5, 1)).unwrap());
     sv.entrer(5);
     let p = sv.salon(5).profils_entree();
     assert_eq!(p.len(), 20);

@@ -160,7 +160,8 @@ pub fn cle_unicite(pseudo: &str) -> String {
 }
 
 /// `Extended_Pictographic` (emoji-data.txt, Unicode 15.1) : sert seulement à garder U+200D et
-/// U+FE0F dans les noms de fichier, comme `\p{Extended_Pictographic}` du site.
+/// U+FE0F dans les noms de fichier. Table fixe : `\p{Extended_Pictographic}` suit la version
+/// d'Unicode du navigateur et peut différer sur un émoji récent.
 fn est_pictographique(c: char) -> bool {
     matches!(c,
         '\u{00A9}' | '\u{00AE}' | '\u{203C}' | '\u{2049}' | '\u{2122}' | '\u{2139}'
