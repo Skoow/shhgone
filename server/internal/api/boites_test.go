@@ -46,7 +46,7 @@ func newEnvBoitesBudget(t testing.TB, budget int64) (envCompte, *boites.Service)
 		}
 		vus[string(j)] = true
 		return nil
-	}, e.clk.Now, budget, nil)
+	}, e.clk.Now, budget, 1<<40, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

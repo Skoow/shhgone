@@ -60,7 +60,7 @@ func nouveauBanc(t testing.TB) *banc {
 // service : service neuf sur la base du banc, de budget octets.
 func (b *banc) service(t testing.TB, budget int64) *Service {
 	t.Helper()
-	s, err := NewService(b.db, b.depenser, b.clk.Now, budget, b.vidage)
+	s, err := NewService(b.db, b.depenser, b.clk.Now, budget, 1<<40, b.vidage)
 	if err != nil {
 		t.Fatal(err)
 	}

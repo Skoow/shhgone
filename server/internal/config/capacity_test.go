@@ -17,16 +17,16 @@ func TestCapaciteCalculee(t *testing.T) {
 	}{
 		// Sans GOMEMLIMIT ni limite connue : valeurs fixes (plafond global des
 		// trames : defaultSalonFramesTotal).
-		{"sans limites", math.MaxInt64, 0, Capacity{64, 256, 256, 2000, 64, 1500, 1000000, 16}},
+		{"sans limites", math.MaxInt64, 0, Capacity{64, 256, 256, 2000, 64 * mib, 64, 1500, 1000000, 16}},
 		// compose.yaml : GOMEMLIMIT 900 Mio, nofile 65 536 (plafond global = 10 % / 64 o ;
 		// WebSocket = 10 % / 64 Kio, 2 000 au plus).
-		{"production", 900 << 20, 65536, Capacity{67, 360, 360, 1440, 64, 1500, 1474560, 16}},
+		{"production", 900 << 20, 65536, Capacity{67, 360, 360, 1440, 90 * mib, 64, 1500, 1474560, 16}},
 		// 4 Gio de mémoire : 307 envois, 1 638 lectures, le plafond global monte avec la mémoire.
-		{"4 Gio", 4 << 30, 1 << 20, Capacity{307, 1638, 1638, 2000, 64, 1500, 6710886, 16}},
+		{"4 Gio", 4 << 30, 1 << 20, Capacity{307, 1638, 1638, 2000, (4 << 30) / 10, 64, 1500, 6710886, 16}},
 		// Descripteurs rares : nofile / 8 par catégorie (sans effet sur le plafond global).
-		{"1 024 descripteurs", 4 << 30, 1024, Capacity{128, 128, 128, 128, 64, 1500, 6710886, 16}},
+		{"1 024 descripteurs", 4 << 30, 1024, Capacity{128, 128, 128, 128, (4 << 30) / 10, 64, 1500, 6710886, 16}},
 		// Très peu de mémoire : planchers.
-		{"64 Mio", 64 << 20, 65536, Capacity{8, 25, 25, 102, 64, 1500, 104857, 16}},
+		{"64 Mio", 64 << 20, 65536, Capacity{8, 25, 25, 102, (64 << 20) / 10, 64, 1500, 104857, 16}},
 	}
 	for _, c := range cas {
 		if got := computeCapacity(c.mem, c.nofile); got != c.want {
@@ -46,7 +46,7 @@ func TestCapaciteReglee(t *testing.T) {
 	t.Setenv("SHH_SALON_FRAMES_TOTAL", "3000000")
 	// 4 Gio : 200 envois (800 Mio ≤ 30 %) et 1 000 lectures (250 Mio ≤ 10 %) tiennent.
 	c, err := capacityFromEnv(4<<30, 65536)
-	if err != nil || c != (Capacity{200, 1000, 50, 1200, 16, 600, 3000000, 4}) {
+	if err != nil || c != (Capacity{200, 1000, 50, 1200, (4 << 30) / 10, 16, 600, 3000000, 4}) {
 		t.Fatal(c, err)
 	}
 	for _, v := range []string{"0", "-1", "012", "1e3", " 5", "x", "1048577"} {

@@ -651,7 +651,7 @@ func comptesMessagerie(t *testing.T, cfg *config.Config, n int, point bool) [32]
 		t.Fatal(err)
 	}
 	defer msg.Close()
-	b, err := boites.NewService(msg, func([]byte) error { return nil }, time.Now, 1<<40, nil)
+	b, err := boites.NewService(msg, func([]byte) error { return nil }, time.Now, 1<<40, 1<<40, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

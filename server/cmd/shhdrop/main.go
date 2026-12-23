@@ -371,7 +371,7 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 	}
 	c := &comptes{db: db, cles: cles, msg: msg, vidage: store.NewVidage(msg)}
 	if c.boites, err = boites.NewService(msg, func(j []byte) error { return c.annuaire.DepenserJeton(annuaire.Demande, j) },
-		cfg.Now, cfg.StorageMaxBytes/boites.PartMessagerie, c.vidage); err != nil {
+		cfg.Now, cfg.StorageMaxBytes/boites.PartMessagerie, cfg.Capacity.BoitesMem, c.vidage); err != nil {
 		msg.Close()
 		db.Close()
 		return nil, err

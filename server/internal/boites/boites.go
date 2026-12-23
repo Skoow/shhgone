@@ -90,12 +90,16 @@ type Service struct {
 	cmu      sync.Mutex
 	conns    map[*connexion]struct{}
 	ferme    bool
+	// memoire : octets en attente d'écriture de toutes les connexions ; memoireMax : leur budget.
+	memoire    atomic.Int64
+	memoireMax int64
 }
 
 // NewService : octets gardés lus dans messagerie.db ; rien n'est écrit. budget : octets de
-// trames et de points gardés au plus (au-delà, ErrPleine).
-func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time, budget int64, vidage *store.Vidage) (*Service, error) {
-	s := &Service{db: db, depenser: depenser, now: now, budget: budget, vidage: vidage, conns: map[*connexion]struct{}{}}
+// trames et de points gardés au plus (au-delà, ErrPleine) ; memoire : octets en attente d'écriture
+// au plus, toutes connexions confondues (connexion.go).
+func NewService(db *sql.DB, depenser func(jeton []byte) error, now func() time.Time, budget, memoire int64, vidage *store.Vidage) (*Service, error) {
+	s := &Service{db: db, depenser: depenser, now: now, budget: budget, memoireMax: memoire, vidage: vidage, conns: map[*connexion]struct{}{}}
 	var o int64
 	if err := db.QueryRow(`SELECT (SELECT count(*) FROM trames) * ? + (SELECT count(point) FROM boites) * ?`,
 		TailleTrame, TaillePoint).Scan(&o); err != nil {

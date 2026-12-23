@@ -20,6 +20,12 @@ import (
 //     au plus) ; file pleine : retour au rattrapage depuis le dernier rang mis dans la file, sans
 //     jamais attendre (les autres abonnés ne sont pas ralentis).
 //
+// Les octets en attente d'écriture de toutes les connexions tiennent dans un budget commun
+// (Service.memoireMax, part de GOMEMLIMIT). Budget atteint : une volatile est perdue, un
+// abonnement repasse au rattrapage, un point est refusé (0x83 code 4), une autre réponse ferme en
+// 4006 ; sous franchise, une connexion garde toujours sa place. Le lot de rattrapage est compté
+// sans être refusé : lotRattrapage trames par connexion au plus.
+//
 // Fermetures (code, une seule fois) : message invalide ou abonnement en double → 4003 ; plus de
 // MaxAbonnements abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, ou plus de priveMax réponses en
 // attente → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
@@ -30,7 +36,11 @@ const (
 	fileMax       = 256
 	lotRattrapage = 8
 	// priveMax : réponses en attente au plus (une par abonnement demandé, plus les accusés).
-	priveMax      = 2 * MaxAbonnements
+	priveMax = 2 * MaxAbonnements
+	// franchise : octets en attente qu'une connexion a toujours, budget commun atteint ou non.
+	franchise = 8 << 10
+	// surcout : mémoire d'un message en attente en plus de ses octets (tranche, arrondi).
+	surcout       = 64
 	ecritureMax   = 10 * time.Second
 	periodePing   = 20 * time.Second
 	delaiPing     = 25 * time.Second
@@ -82,6 +92,7 @@ type connexion struct {
 	prive  [][]byte      // accusés, refus, 0x84, 0x86 ; écrits avant la file
 	file   [][]byte      // trames du direct
 	retard []*abonnement // abonnements en rattrapage
+	tenu   int64         // octets en attente, lot en cours d'écriture compris
 
 	reveil      chan struct{} // capacité 1
 	stop        chan struct{} // fermé par arreter
@@ -135,6 +146,7 @@ func (s *Service) Servir(ctx context.Context, l Lien, lim Limites) (err error) {
 		for _, a := range c.abos {
 			s.desinscrire(a)
 		}
+		s.memoire.Add(-c.tenu)
 		s.retirerConnexion(c)
 	}()
 	wg.Add(3)
@@ -337,7 +349,9 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 		if err != nil {
 			return c.refuser(d.Id, err, RefusRequete)
 		}
-		return c.repondre(EnrResultatDe(d.Id, p))
+		if !c.mettre(EnrResultatDe(d.Id, p)) {
+			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
+		}
 	}
 	return 0
 }
@@ -435,24 +449,55 @@ func (c *connexion) abonner(l []Abonnement) int {
 	return 0
 }
 
-// repondre : réponse propre à la connexion, écrite avant la file ; plus de priveMax en
-// attente : le client ne lit plus, 4006.
+// repondre : réponse propre à la connexion, écrite avant la file ; aucune place : le client ne
+// lit plus, 4006.
 func (c *connexion) repondre(enr []byte) int {
+	if !c.mettre(enr) {
+		return CodeTropLent
+	}
+	return 0
+}
+
+// mettre : enr en attente parmi les réponses, sauf priveMax ou budget atteint.
+func (c *connexion) mettre(enr []byte) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.prive) >= priveMax {
-		return CodeTropLent
+	if len(c.prive) >= priveMax || !c.retenir(enr) {
+		return false
 	}
 	c.prive = append(c.prive, enr)
 	c.signaler()
-	return 0
+	return true
+}
+
+func cout(enrs ...[]byte) (n int64) {
+	for _, r := range enrs {
+		n += int64(len(r)) + surcout
+	}
+	return n
+}
+
+// tenir : n octets de plus (ou de moins) en attente. Sous c.mu.
+func (c *connexion) tenir(n int64) {
+	c.tenu += n
+	c.s.memoire.Add(n)
+}
+
+// retenir : enrs comptés en attente s'ils tiennent sous la franchise ou dans le budget. Sous c.mu.
+func (c *connexion) retenir(enrs ...[]byte) bool {
+	n := cout(enrs...)
+	if c.tenu+n > franchise && c.s.memoire.Load()+n > c.s.memoireMax {
+		return false
+	}
+	c.tenir(n)
+	return true
 }
 
 // ajouter : trame volatile mise dans la file si elle a de la place. Sous le verrou de la tranche.
 func (c *connexion) ajouter(enr []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.arrete.Load() && len(c.file) < fileMax {
+	if !c.arrete.Load() && len(c.file) < fileMax && c.retenir(enr) {
 		c.file = append(c.file, enr)
 		c.signaler()
 	}
@@ -476,7 +521,7 @@ func (a *abonnement) remettre(premier uint64, enrs [][]byte) {
 	if premier > a.curseur+1 {
 		enrs = append([][]byte{enrBoite(EnrTrou, a.boite)}, enrs...)
 	}
-	if len(c.file)+len(enrs) > fileMax {
+	if len(c.file)+len(enrs) > fileMax || !c.retenir(enrs...) {
 		a.direct = false
 		c.retard = append(c.retard, a)
 	} else {
@@ -501,7 +546,7 @@ func (c *connexion) ecrivain() {
 				return
 			}
 		}
-		for _, r := range lot {
+		for i, r := range lot {
 			c.ecritDepuis.Store(c.depuisT0() + 1)
 			err := c.l.Ecrire(c.ctx, r)
 			c.ecritDepuis.Store(0)
@@ -509,6 +554,10 @@ func (c *connexion) ecrivain() {
 				c.arreter(CodeFin)
 				return
 			}
+			lot[i] = nil
+			c.mu.Lock()
+			c.tenir(-cout(r))
+			c.mu.Unlock()
 		}
 	}
 }
@@ -580,12 +629,6 @@ func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
 	if len(ts) > 0 {
 		a.curseur = ts[len(ts)-1].Rang
 	}
-	c.mu.Lock()
-	c.retard = c.retard[1:]
-	if !direct {
-		c.retard = append(c.retard, a)
-	}
-	c.mu.Unlock()
 	if direct {
 		a.direct = true
 		if !a.aJour {
@@ -593,5 +636,12 @@ func (c *connexion) rattraper(a *abonnement) ([][]byte, error) {
 			lot = append(lot, enrBoite(EnrAJour, a.boite))
 		}
 	}
+	c.mu.Lock()
+	c.retard = c.retard[1:]
+	if !direct {
+		c.retard = append(c.retard, a)
+	}
+	c.tenir(cout(lot...))
+	c.mu.Unlock()
 	return lot, nil
 }

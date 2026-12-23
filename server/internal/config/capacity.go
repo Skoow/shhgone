@@ -26,6 +26,9 @@ type Capacity struct {
 	// WebSockets (SHH_WS_MAX) : WebSocket du salon ouverts. Chacun peut tenir un lot de
 	// rattrapage en mémoire tant que son client ne lit pas (wsCost).
 	WebSockets int
+	// BoitesMem : octets en attente d'écriture vers les WebSocket des boîtes au plus, toutes
+	// connexions confondues (boites.NewService). Calculé seulement.
+	BoitesMem int64
 	// DiskOps (SHH_DISK_OPS_MAX) : appels système de fichiers simultanés dans les dossiers des
 	// partages et des pièces (blob.Gate) : chacun tient un fil du système.
 	DiskOps int
@@ -60,6 +63,7 @@ const (
 	// Valeurs sans GOMEMLIMIT (aucune base de calcul : valeurs fixes).
 	defaultUploads, defaultDownloads = 64, 256
 	defaultWebSockets                = 2000
+	defaultBoitesMem                 = 64 * mib
 	// defaultDiskOps : 64 fils au plus bloqués dans des appels de fichiers, quel que soit le
 	// disque : bien sous pids_limit (1 024, compose.yaml), qui compte aussi les fils de Go.
 	defaultDiskOps = 64
@@ -199,7 +203,8 @@ func checkSalons(salonsMax int, c Capacity, mem int64) error {
 //   - WebSocket du salon : 10 % de GOMEMLIMIT à 64 Kio par connexion (wsCost), 2 000 au plus
 //     (900 Mio → 1 440).
 //   - Journaux des salons : 10 % au plus (checkSalons).
-//   - Le reste (≈ 30 %) pour SQLite, les conversations et la marge. Avec GOMEMLIMIT, le
+//   - Files des WebSocket des boîtes : 10 % (BoitesMem ; 900 Mio → 90 Mio).
+//   - Le reste (≈ 20 %) pour SQLite, les conversations et la marge. Avec GOMEMLIMIT, le
 //     ramasse-miettes passe plus souvent quand le tas vivant approche de la limite, au lieu de
 //     le laisser doubler.
 //   - Surveillances : autant que de lectures. Celles de « Mes partages » (POST
@@ -211,12 +216,13 @@ func checkSalons(salonsMax int, c Capacity, mem int64) error {
 //     de mémoire refuse le démarrage (checkTransferts, checkWebSockets).
 func computeCapacity(mem int64, nofile uint64) Capacity {
 	c := Capacity{Uploads: defaultUploads, Downloads: defaultDownloads, WebSockets: defaultWebSockets, DiskOps: defaultDiskOps,
-		SegmentsPerMin: defaultSegmentsPerMin, SalonFramesTotal: defaultSalonFramesTotal}
+		SegmentsPerMin: defaultSegmentsPerMin, SalonFramesTotal: defaultSalonFramesTotal, BoitesMem: defaultBoitesMem}
 	if mem > 0 && mem < math.MaxInt64 {
 		c.Uploads = clamp(mem*3/10/uploadCost, 8, capMax)
 		c.Downloads = clamp(mem/10/downloadCost, 16, capMax)
 		c.SalonFramesTotal = clamp(mem/10/salonFrameMem, 1000, framesTotalMax)
 		c.WebSockets = clamp(mem/10/wsCost, 16, defaultWebSockets)
+		c.BoitesMem = mem / 10
 	}
 	c.Watches = c.Downloads
 	if fd := fdShare(nofile); fd > 0 {

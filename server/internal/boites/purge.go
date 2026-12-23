@@ -9,7 +9,8 @@ const (
 	// JoursTrames : une trame déposée le jour J est effacée au jour J + JoursTrames.
 	JoursTrames = 7
 	// JoursBoite : boîte effacée (lecteurs et point compris) ce nombre de jours après son dernier
-	// dépôt ou abonnement, plus que la suppression des comptes inactifs (12 mois).
+	// dépôt ou abonnement. Un compte inactif vit jusqu'à 14 mois (compte.Effacer) : passé 13 mois,
+	// il peut survivre à ses boîtes.
 	JoursBoite = 395
 	// JoursVide : boîte jamais utilisée effacée ce nombre de jours après sa création.
 	JoursVide = 30

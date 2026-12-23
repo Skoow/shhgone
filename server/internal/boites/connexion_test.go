@@ -850,3 +850,59 @@ func TestDepotOctetsDuJour(t *testing.T) {
 		t.Fatal(pris)
 	}
 }
+
+// Des connexions qui ne lisent plus ne retiennent, à elles toutes, que le budget commun ; au-delà,
+// chacune garde sa franchise, une connexion qui lit reçoit toujours les dépôts, et tout est rendu
+// à la fin.
+func TestMemoireBornee(t *testing.T) {
+	b := nouveauBanc(t)
+	b.s.memoireMax = 1 << 20
+	l := alea32()
+	e, id := b.boite(t, l)
+	env := b.ouvrir(t, 0, toujours)
+	const n = 4
+	var muets []*client
+	for range n {
+		c := b.ouvrir(t, 0, toujours)
+		c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
+		c.lire(t) // 0x85
+		muets = append(muets, c)
+	}
+	v := msgVolatil(e, trame(true))
+	for range fileMax + 10 {
+		env.envoyer(t, v)
+	}
+	lecteur := b.ouvrir(t, 1, toujours)
+	lecteur.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
+	lecteur.lire(t) // 0x85
+	if m := b.s.memoire.Load(); m < b.s.memoireMax/2 || m > b.s.memoireMax+n*franchise {
+		t.Fatalf("%d octets en attente pour un budget de %d", m, b.s.memoireMax)
+	}
+	env.envoyer(t, v)
+	if m := lecteur.lire(t); m[0] != EnrTrame {
+		t.Fatalf("volatile sous la franchise : %x", m[0])
+	}
+	for i := range byte(3) {
+		env.envoyer(t, msgDeposer([16]byte{i + 1}, e, trames(3)))
+		env.lire(t)
+		for range 3 {
+			if m := lecteur.lire(t); m[0] != EnrTrame {
+				t.Fatalf("dépôt au-delà du budget : %x", m[0])
+			}
+		}
+	}
+	if err := b.s.PoserPoint(e, point(1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	lecteur.envoyer(t, msgLirePoint([16]byte{9}, e))
+	if m := lecteur.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{9}, RefusLimite)) {
+		t.Fatalf("point au-delà du budget : %x", m[:min(len(m), 18)])
+	}
+	for _, c := range append(muets, env, lecteur) {
+		c.Fermer(CodeFin, "")
+		<-c.fini
+	}
+	if m := b.s.memoire.Load(); m != 0 {
+		t.Fatalf("%d octets encore comptés", m)
+	}
+}
