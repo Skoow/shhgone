@@ -152,6 +152,7 @@ export function createSender(deps: SendDeps) {
       resume();
       deps.onAutoResume?.();
     }
+    if (phase === "error" && t >= (retryAt ?? 0)) stopTimer();
   }
 
   function end() {
@@ -222,6 +223,7 @@ export function createSender(deps: SendDeps) {
     error = code;
     phase = "error";
     end();
+    if (retryAt !== undefined) startTimer(); // compte à rebours de « Réessayer »
   }
 
   async function go(): Promise<void> {
@@ -475,6 +477,7 @@ export function createSender(deps: SendDeps) {
     },
     /** Oublie le résultat (Terminé, Supprimer) : les chaînes ne sont plus référencées ici. */
     forget(): void {
+      stopTimer();
       result = undefined;
       items = [];
       opts = undefined;

@@ -13,6 +13,8 @@ const C = vi.hoisted(() => ({
   seConnecter: vi.fn(),
   ouvrirAvecCle: vi.fn(),
   annulerCle: vi.fn(),
+  annulerAttente: vi.fn(),
+  abandonnerAjout: vi.fn(),
   cleRequise: vi.fn(),
   etatCompte: vi.fn(),
   seDeconnecter: vi.fn(),
@@ -188,6 +190,24 @@ describe("connexion par passkey", () => {
     expect(C.annulerCle).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["ouvert", "cle_requise", "attente"])("page quittée avant la réponse (%s) : la personne reste où elle est, rien n'est gardé", async (r) => {
+    const { navigate } = await import("../../app/router.svelte");
+    navigate("/shares");
+    navigate("/account/sign-in");
+    let repondre = (_: string) => undefined as void;
+    C.seConnecter.mockReturnValue(new Promise((ok) => (repondre = ok)));
+    await monter(Connexion);
+    await presser("Se connecter avec une passkey");
+    demonter();
+    navigate("/send");
+    repondre(r);
+    await attendre();
+    await new Promise((f) => setTimeout(f, 1600));
+    expect(location.pathname).toBe("/send");
+    expect(C.annulerCle).toHaveBeenCalledOnce();
+    expect(C.annulerAttente).toHaveBeenCalledOnce();
+  });
+
   it("annuler la clé : la session de la passkey est fermée, retour au bouton", async () => {
     C.seConnecter.mockResolvedValue("cle_requise");
     await monter(Connexion);
@@ -252,6 +272,19 @@ describe("récupération par la clé", () => {
     expect(document.querySelector("[role=alert]")).toBeNull();
     await presser("Créer la passkey");
     expect(texte()).toContain("Passkey ajoutée.");
+  });
+
+  it("deuxième geste refusé par le serveur : nouvelle cérémonie, jamais un écran sans issue", async () => {
+    C.ajouterPasskey.mockResolvedValue("second");
+    C.deuxiemeGesteAjout.mockRejectedValue(new CompteError(404, "not_found"));
+    await monter(Recuperation);
+    saisir("Clé de récupération", "AB12-CD34-EF56-GH78-JK90-MN12-PQ3");
+    await presser("Ouvrir");
+    await presser("Créer la passkey");
+    await presser("Confirmer");
+    expect(texte()).toContain("La vérification a expiré");
+    expect(C.preparerAjout).toHaveBeenCalledTimes(2);
+    expect(bouton("Créer la passkey").disabled).toBe(false);
   });
 
   it("« Plus tard » : aucune passkey créée ; clé mal recopiée : erreur sur le champ", async () => {

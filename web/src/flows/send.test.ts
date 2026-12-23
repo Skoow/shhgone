@@ -326,6 +326,21 @@ describe("createSender : erreurs (UI §9.4.6)", () => {
     expect(t.s.limitKind).toBe("jour"); // refus à la création, jusqu'à minuit à Paris : quota du jour
   });
 
+  it("limite : l'attente descend jusqu'à 0, puis la minuterie s'arrête et « Réessayer » repart", async () => {
+    const t = setup();
+    void t.s.start(ITEMS, OPTS);
+    t.last().reject(new LimitError(3));
+    await flush();
+    expect(t.s.retryWaitS).toBe(3);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(t.s.retryWaitS).toBeLessThan(3);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(t.s.retryWaitS).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    void t.s.retry();
+    expect(t.s.phase).not.toBe("error");
+  });
+
   it("D42-81 : Go manquants → « inclus » avec besoin, reste et date ; aucun_jeton seul → « inclus » sans détails ; effacés au nouvel essai", async () => {
     const t = setup();
     void t.s.start(ITEMS, OPTS);

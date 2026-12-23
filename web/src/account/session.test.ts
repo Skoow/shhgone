@@ -1534,6 +1534,38 @@ describe("redémarrage du serveur pendant une cérémonie (D42-32)", () => {
     expect(signalees).toEqual([]);
   });
 
+  it("ajout abandonné avant le deuxième geste → signalée ; rien ne reste en cours", async () => {
+    await inscription();
+    brancher(new FauxAuthentificateur({ prf: "annonce" }));
+    expect(await C.preparerAjout()).toBe("pret");
+    expect(await C.ajouterPasskey("Clé", "defaut")).toBe("second");
+    await C.abandonnerAjout();
+    expect(signalees).toHaveLength(1);
+    await expect(C.deuxiemeGesteAjout()).rejects.toThrow("aucune_etape");
+  });
+
+  it("inscription : page quittée pendant « Terminer » → passkey gardée, session ouverte à la réponse", async () => {
+    await C.preparerInscription(PREUVE);
+    await C.creerPasskey("Lea", "fr");
+    const fin = C.terminerInscription();
+    expect(await C.abandonnerInscription()).toBe(false);
+    await fin;
+    expect(signalees).toEqual([]);
+    expect(C.account.etat).toBe("ouvert");
+    expect(C.account.profil?.pseudo).toBe("Lea");
+  });
+
+  it("inscription : page quittée pendant « Terminer », puis refus du serveur → signalée", async () => {
+    await C.preparerInscription(PREUVE);
+    await C.creerPasskey("Lea", "fr");
+    srv.redemarrer();
+    const fin = C.terminerInscription();
+    expect(await C.abandonnerInscription()).toBe(false);
+    await expect(fin).rejects.toMatchObject({ code: "not_found" });
+    expect(signalees).toHaveLength(1);
+    await expect(C.terminerInscription()).rejects.toThrow("aucune_etape");
+  });
+
   it("inscription : étape perdue au redémarrage (aucun essai incertain) → signalée", async () => {
     await C.preparerInscription(PREUVE);
     await C.creerPasskey("Lea", "fr");

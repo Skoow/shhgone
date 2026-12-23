@@ -19,7 +19,7 @@
   // désactiver ou allonger le délai demande la passkey (cérémonie chargée avec la section).
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { DELAIS_VERROU, account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type ParcoursCreation, type PasskeyVue, type ReglageVerrou } from "../../../account/session.svelte";
+  import { DELAIS_VERROU, abandonnerAjout, account, ajouterPasskey, confirmerParPasskey, estMobile, deuxiemeGesteAjout, listePasskeys, nomAppareilIci, nommerPasskey, preparerAjout, preparerReauth, retirerPasskey, type ParcoursCreation, type PasskeyVue, type ReglageVerrou } from "../../../account/session.svelte";
   import { t } from "../../../i18n/i18n.svelte";
   import { announce } from "../../../ui/announce";
   import Banner from "../../../ui/Banner.svelte";
@@ -64,7 +64,10 @@
       preparerReauth().catch(() => undefined);
       // Cérémonie rechargée avant son échéance (5 min au serveur) : le geste n'attend jamais de requête.
       const m = setInterval(() => preparerReauth().catch(() => undefined), 240_000);
-      return () => clearInterval(m);
+      return () => {
+        clearInterval(m);
+        void abandonnerAjout();
+      };
     }),
   );
 
@@ -115,6 +118,12 @@
     }
   }
 
+  $effect(() => {
+    if (ajout !== "pret") return;
+    const m = setInterval(() => preparerAjout().then((r) => void (r === "recent" && (ajout = "recent"))).catch(() => undefined), 240_000);
+    return () => clearInterval(m);
+  });
+
   // Geste « Créer la passkey » : aucune requête avant navigator.credentials.create.
   async function creer() {
     global = "";
@@ -134,6 +143,7 @@
     try {
       sansPrf = !(await deuxiemeGesteAjout());
     } catch (e) {
+      if (codeDe(e) !== "reseau") ajout = "ferme";
       return montrer(e);
     }
     await ajoutee();
@@ -255,7 +265,10 @@
     </form>
   {:else}
     <p class="note info-note">{t("account.second.body")}</p>
-    <div class="actions"><Button onpress={second}>{t("account.second.go")}</Button></div>
+    <div class="actions">
+      <Button onpress={second}>{t("account.second.go")}</Button>
+      <Button variant="ghost" onpress={() => ((ajout = "ferme"), (global = ""), void abandonnerAjout())}>{t("common.cancel")}</Button>
+    </div>
   {/if}
   <div class="verrou" data-verrou-reglage>
     <Switch label={t("verrou.reglage")} checked={actif} onchange={(v) => void reglerVerrou({ actif: v, delai })} />

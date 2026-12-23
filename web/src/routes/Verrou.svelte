@@ -40,9 +40,12 @@
     if (e.target === racine && racine?.isConnected) racine.showModal();
   };
 
+  // Données refusées à la réouverture (version plus ancienne du serveur, illisibles) : dit ici, et
+  // « Se déconnecter » remplace « Déverrouiller », qui ne pourrait pas aboutir.
+  const coffre = $derived(account.etat === "absent" ? account.erreur : undefined);
   // Session gardée pas encore rouverte faute de réseau : la cérémonie ne peut pas être chargée.
-  const horsLigne = $derived(account.etat === "absent");
-  const message = $derived(horsLigne || confirmation.erreur === "reseau" ? t("salons.confirmer.reseau") : confirmation.erreur === "stockage" ? t("salons.confirmer.stockage") : confirmation.erreur === "echec" ? t("salons.confirmer.echec") : "");
+  const horsLigne = $derived(account.etat === "absent" && !coffre);
+  const message = $derived(coffre ? t(coffre === "coffre_recule" ? "account.err.recule" : "account.err.coffre") : horsLigne || confirmation.erreur === "reseau" ? t("salons.confirmer.reseau") : confirmation.erreur === "stockage" ? t("salons.confirmer.stockage") : confirmation.erreur === "echec" ? t("salons.confirmer.echec") : "");
 
   async function go() {
     const r = await deverrouiller();
@@ -53,7 +56,7 @@
       document.querySelector<HTMLElement>("main h1")?.focus();
     } else if (r === "annule" || r === "pas_prete") void preparerConfirmation(true);
   }
-  const reessayer = () => void (horsLigne ? restaurer().catch(() => undefined) : preparerConfirmation(true));
+  const reessayer = () => void (account.etat === "absent" ? restaurer().catch(() => undefined) : preparerConfirmation(true));
   async function deconnecter() {
     await seDeconnecter();
     announce(t("account.logout.done"));
@@ -65,18 +68,24 @@
   <section class="carte">
     <span class="sceau" aria-hidden="true"><Lock size={28} strokeWidth={1.8} /></span>
     <h1 id="verrou-t" class="t" tabindex="-1">{t("verrou.titre")}</h1>
-    <Button variant="primary" onpress={go} disabled={!confirmation.prete} busy={confirmation.enCours} data-verrou-go>
-      {#snippet icon()}<KeyRound size={18} strokeWidth={1.9} />{/snippet}
-      {t("verrou.bouton")}
-    </Button>
-    {#if horsLigne || confirmation.erreur === "reseau"}
+    {#if coffre}
+      <Button variant="primary" onpress={() => void (sortir = true)} data-verrou-sortir>{t("account.logout")}</Button>
+    {:else}
+      <Button variant="primary" onpress={go} disabled={!confirmation.prete} busy={confirmation.enCours} data-verrou-go>
+        {#snippet icon()}<KeyRound size={18} strokeWidth={1.9} />{/snippet}
+        {t("verrou.bouton")}
+      </Button>
+    {/if}
+    {#if coffre === "coffre_recule" || horsLigne || confirmation.erreur === "reseau"}
       <Button variant="secondary" onpress={reessayer}>{t("salons.confirmer.reessayer")}</Button>
     {/if}
     {#if message}<p class="err" role="alert" data-verrou-erreur>{message}</p>{/if}
-    <div class="info-note" data-verrou-info>
-      {t("verrou.info")}{#if !mobile}{" "}{t("verrou.info.ordinateur")}{/if}
-      <button type="button" class="lien" aria-haspopup="dialog" onclick={() => (sortir = true)} data-verrou-sortir>{t("account.logout")}</button>
-    </div>
+    {#if !coffre}
+      <div class="info-note" data-verrou-info>
+        {t("verrou.info")}{#if !mobile}{" "}{t("verrou.info.ordinateur")}{/if}
+        <button type="button" class="lien" aria-haspopup="dialog" onclick={() => (sortir = true)} data-verrou-sortir>{t("account.logout")}</button>
+      </div>
+    {/if}
   </section>
   <ConfirmDialog bind:open={sortir} title={t("account.logout.confirm.title")} message={t("account.logout.confirm")} yesLabel={t("account.logout")} noLabel={t("common.cancel")} onyes={deconnecter} />
 </dialog>

@@ -27,8 +27,7 @@ const C = vi.hoisted(() => ({
   enregistrerNouvelleCle: vi.fn(),
   groupeAVerifier: vi.fn(),
   appareils: vi.fn(),
-  deconnecterAppareil: vi.fn(),
-  deconnecterAutres: vi.fn(),
+  abandonnerAjout: vi.fn(),
   exporterDonnees: vi.fn(),
   partagesASupprimer: vi.fn(),
   supprimerTout: vi.fn(),
@@ -323,35 +322,49 @@ describe("paramètres", () => {
     }
   });
 
-  it("appareil : « Déconnecter » sans passkey (4 décembre) ; la ligne part, aucune autre case", async () => {
-    C.appareils.mockResolvedValueOnce([
-      { sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true },
-      { sid: "s2", nom: "iPad", ajoutee: "2026-11", courante: false },
-    ]).mockResolvedValue([{ sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true }]);
-    C.deconnecterAppareil.mockResolvedValue(undefined);
+  it("connexion ouverte : cet appareil, son nom et son mois", async () => {
+    C.appareils.mockResolvedValue([{ sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true }]);
     await monter(Compte);
     await section("sec-passkeys");
-    await presser("Déconnecter iPad");
-    expect(C.deconnecterAppareil).toHaveBeenCalledWith("s2");
-    expect(C.confirmerParPasskey).not.toHaveBeenCalled();
-    expect(document.querySelector("[data-reauth-devices]")).toBeNull();
-    expect(texte()).not.toContain("iPad");
+    const t = document.querySelector("[data-connexions]")!.textContent!.replace(/\s+/g, " ");
+    expect(t).toContain("Ordinateur");
+    expect(t).toContain("Cet appareil");
+    expect(t).toContain("Ajouté en novembre 2026");
   });
 
-  // Campagne d'essais du 6 décembre (COMPTE-7) : confirmation légère avant de fermer les autres.
-  it("« Déconnecter tous les autres appareils » : confirmé avant la requête", async () => {
-    C.appareils.mockResolvedValue([
-      { sid: "s1", nom: "Ordinateur", ajoutee: "2026-11", courante: true },
-      { sid: "s2", nom: "iPad", ajoutee: "2026-11", courante: false },
-    ]);
-    C.deconnecterAutres.mockResolvedValue(undefined);
+  it("deuxième geste refusé par le serveur : retour à « Ajouter », jamais un écran sans issue", async () => {
+    C.preparerAjout.mockResolvedValue("pret");
+    C.ajouterPasskey.mockResolvedValue("second");
+    C.deuxiemeGesteAjout.mockRejectedValue(new CompteError(404, "not_found"));
     await monter(Compte);
     await section("sec-passkeys");
-    await presser("Déconnecter tous les autres appareils");
-    expect(C.deconnecterAutres).not.toHaveBeenCalled();
-    expect(texte()).toContain("Tous vos autres appareils seront déconnectés");
-    await presser("Déconnecter les autres");
-    expect(C.deconnecterAutres).toHaveBeenCalledOnce();
+    await presser("Ajouter une passkey");
+    await presser("Créer la passkey");
+    await presser("Confirmer");
+    expect(texte()).toContain("La vérification a expiré");
+    expect(bouton("Ajouter une passkey")).toBeTruthy();
+    // « Annuler » aussi, et la passkey créée est oubliée.
+    await presser("Ajouter une passkey");
+    await presser("Créer la passkey");
+    C.abandonnerAjout.mockClear();
+    await presser("Annuler");
+    expect(C.abandonnerAjout).toHaveBeenCalledOnce();
+    expect(bouton("Ajouter une passkey")).toBeTruthy();
+  });
+
+  it("formulaire d'ajout laissé ouvert : la cérémonie est rechargée avant son échéance", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      C.preparerAjout.mockResolvedValue("pret");
+      await monter(Compte);
+      await section("sec-passkeys");
+      await presser("Ajouter une passkey");
+      expect(C.preparerAjout).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(240_000);
+      expect(C.preparerAjout).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("clé locale : dite dans « Passkeys » (« Se déconnecter » n'est plus sur la page, point D du 9 décembre)", async () => {
@@ -406,6 +419,29 @@ describe("suppression du compte", () => {
     expect(C.supprimerTout).toHaveBeenCalledWith({ partages: false });
     expect(texte()).toContain("Compte supprimé.");
     expect(texte()).toContain("Supprimez aussi la passkey « Lea » de votre gestionnaire");
+  });
+
+  it("page quittée avant la fin : pas de retour à l'accueil ensuite", async () => {
+    let finir = () => undefined as void;
+    C.supprimerTout.mockImplementation(async function* () {
+      await new Promise<void>((ok) => (finir = ok));
+      yield* fin();
+    });
+    await monter(Compte);
+    await section("sec-data");
+    await presser("Supprimer le compte");
+    await presser("Confirmer la suppression de mon compte");
+    demonter();
+    const { navigate } = await import("../../app/router.svelte");
+    navigate("/send");
+    vi.useFakeTimers();
+    try {
+      finir();
+      await vi.advanceTimersByTimeAsync(8000);
+      expect(location.pathname).toBe("/send");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("geste annulé : rien n'est supprimé, aucun message", async () => {

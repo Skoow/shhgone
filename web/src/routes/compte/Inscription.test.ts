@@ -34,6 +34,7 @@ vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object
 vi.mock("./preuve", () => ({ obtenirPreuve: async () => PREUVE }));
 const N = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("../../app/router.svelte", async (orig) => ({ ...(await orig<object>()), navigate: N.navigate }));
+const { leaveGuard } = await import("../../app/router.svelte");
 const { CompteError, account } = await import("../../account/session.svelte");
 const { default: Inscription } = await import("./Inscription.svelte");
 const { onAnnounce, resetAnnounce } = await import("../../ui/announce");
@@ -289,6 +290,34 @@ describe("inscription par passkey", () => {
     expect(C.abandonnerInscription).toHaveBeenCalled();
   });
 
+  it("clé montrée, compte pas encore créé : la sortie demande confirmation", async () => {
+    const question = vi.fn((_: string) => false);
+    vi.stubGlobal("confirm", question);
+    await monter(Inscription);
+    expect(leaveGuard!.demander()).toBe(true);
+    demonter();
+    await jusquALaCle();
+    expect(leaveGuard!.demander()).toBe(false);
+    expect(question.mock.calls.map(([q]) => q)).toEqual([expect.stringContaining("Votre compte n'est pas encore créé")]);
+    vi.unstubAllGlobals();
+  });
+
+  it("coupure pendant la préparation : le bandeau part dès que l'essai suivant réussit", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      C.preparerInscription.mockRejectedValueOnce(new Error("reseau"));
+      C.inscriptionPrete.mockReturnValue(false);
+      await monter(Inscription);
+      expect(document.querySelector(".banner")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await attendre();
+      expect(C.preparerInscription).toHaveBeenCalledTimes(2);
+      expect(document.querySelector(".banner")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Décision du propriétaire du 6 décembre (n° 15 ; COMPTE-6) : connecté, on propose d'abord de se
   // déconnecter ; aucun formulaire, le compte ouvert n'est pas remplacé en silence.
   it("déjà connecté : « Se déconnecter pour créer un autre compte ? », sans formulaire", async () => {
@@ -301,6 +330,11 @@ describe("inscription par passkey", () => {
       expect(document.querySelector("[data-deja-connecte]")).toBeTruthy();
       expect(document.querySelector("form")).toBeNull();
       expect(texte()).toContain("Revenir à mon compte");
+      // Rien n'est préparé pour rien ; la préparation part après la déconnexion.
+      expect(C.preparerInscription).not.toHaveBeenCalled();
+      account.etat = "absent";
+      await attendre();
+      expect(C.preparerInscription).toHaveBeenCalledTimes(1);
     } finally {
       account.etat = avant.etat;
       account.profil = avant.profil;

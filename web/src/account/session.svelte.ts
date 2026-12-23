@@ -219,13 +219,14 @@ let ePrfCache: Uint8Array | null = null;
 let salonCharge: PseudoMoteur | null = null;
 
 /** Inscription en cours, passkey créée : rien n'existe encore côté serveur. */
-// incertaine : un essai d'inscription/fin s'est fini sans réponse lisible (coupure, 5xx) : le
+// incertaine : inscription/fin est en vol, ou s'est finie sans réponse lisible (coupure, 5xx) : le
 // compte existe peut-être déjà avec cette passkey ; elle n'est alors jamais signalée inconnue
 // au gestionnaire (abandonnerInscription), qui la supprimerait.
-type Creee = { etape: string; h: Bytes; c: Creation; parcours: ParcoursCreation; prf: Bytes | null; affiche: string; pCanon: string; profil: Profil; kCompte: Bytes; r: Bytes; texte: string; incertaine?: boolean };
+// enVol, abandonnee : page quittée pendant « Terminer » ; rien n'est effacé avant la fin de l'envoi.
+type Creee = { etape: string; h: Bytes; c: Creation; parcours: ParcoursCreation; prf: Bytes | null; affiche: string; pCanon: string; profil: Profil; kCompte: Bytes; r: Bytes; texte: string; incertaine?: boolean; enVol?: boolean; abandonnee?: boolean };
 let creee: Creee | null = null;
 /** Ajout de passkey en cours (deuxième geste attendu pour la sortie PRF). */
-let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: ParcoursCreation; incertain?: boolean } | null = null;
+let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: ParcoursCreation; incertaine?: boolean } | null = null;
 /**
  * Nouvel appareil en attente (D42-119) : jeton de device/wait et ce qu'il faut pour finir la
  * connexion à l'arrivée (sortie PRF de la passkey, ou KEK_r de la clé), en mémoire seulement.
@@ -699,6 +700,7 @@ export async function terminerInscription(): Promise<void> {
   const c = creee;
   if (!c) throw new Error("aucune_etape");
   const h = c.h;
+  c.enVol = true;
   const { aR, vR, kekR } = await recupCle.derivees(c.r);
   try {
     const cles = await clesDuCompte(c.kCompte);
@@ -743,6 +745,8 @@ export async function terminerInscription(): Promise<void> {
   } finally {
     aR.fill(0);
     kekR.fill(0);
+    c.enVol = false;
+    if (c.abandonnee && creee === c) await abandonnerInscription();
   }
 }
 
@@ -753,6 +757,10 @@ export async function terminerInscription(): Promise<void> {
  */
 export async function abandonnerInscription(): Promise<boolean> {
   const c = creee;
+  if (c?.enVol) {
+    c.abandonnee = true;
+    return false;
+  }
   oublierEtapes();
   if (!c) return true;
   if (c.incertaine) return false; // peut-être enregistrée : jamais retirée du gestionnaire
@@ -761,14 +769,16 @@ export async function abandonnerInscription(): Promise<boolean> {
 
 /**
  * f, l'envoi d'une passkey au serveur (inscription/fin, passkeys/fin) : une fin sans réponse
- * lisible (coupure, 5xx, réponse invalide) rend l'issue incertaine (o.incertaine, o.incertain) ;
- * un refus explicite (4xx) ne change rien.
+ * lisible (coupure, 5xx, réponse invalide) laisse l'issue incertaine ; un refus explicite (4xx)
+ * ne change rien.
  */
-async function sansIssue<T>(o: { incertaine?: boolean; incertain?: boolean }, f: () => Promise<T>): Promise<T> {
+async function sansIssue<T>(o: { incertaine?: boolean }, f: () => Promise<T>): Promise<T> {
+  const avant = o.incertaine;
+  o.incertaine = true;
   try {
     return await f();
   } catch (e) {
-    if (!(e instanceof api.CompteError) || e.status >= 500) o.incertaine = o.incertain = true;
+    if (e instanceof api.CompteError && e.status < 500) o.incertaine = avant;
     throw e;
   }
 }
@@ -1208,7 +1218,7 @@ async function finirAjout(prf: Bytes | null): Promise<void> {
       // Étape inconnue (redémarrage du serveur, délai passé) : la passkey vient d'être créée
       // mais n'est enregistrée nulle part ; le gestionnaire l'oublie là où c'est possible
       // (D42-32), sauf si un essai précédent a pu l'enregistrer.
-      if (e instanceof api.CompteError && e.status === 404 && !a.incertain) {
+      if (e instanceof api.CompteError && e.status === 404 && !a.incertaine) {
         ajoutEnCours = null;
         await signalerInconnue(a.c.rpId, a.c.credId);
       }
@@ -1239,6 +1249,13 @@ export async function deuxiemeGesteAjout(): Promise<boolean> {
   const avec = prf !== null;
   await finirAjout(prf);
   return avec;
+}
+
+/** Ajout quitté avant le deuxième geste : la passkey créée n'est enregistrée nulle part, le gestionnaire l'oublie. */
+export async function abandonnerAjout(): Promise<void> {
+  const a = ajoutEnCours;
+  ajoutEnCours = null;
+  if (a && !a.incertaine) await signalerInconnue(a.c.rpId, a.c.credId);
 }
 
 export async function nommerPasskey(id: string, nom: string): Promise<void> {

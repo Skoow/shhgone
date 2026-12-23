@@ -22,9 +22,10 @@
   // (ajout de passkey standard, aucun transfert de clé). Téléphone et tablette : inchangé.
   import { tick, untrack } from "svelte";
   import { creationsFermees, texteBandeau } from "../../maintenance/etat.svelte";
-  import { groupeAVerifier, abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
-  import { apresConnexion, arrivee, avecSuite, followLink, href, navigate, pagePrecedente, suite } from "../../app/router.svelte";
+  import { groupeAVerifier, abandonnerAjout, abandonnerInscription, account, ajouterPasskey, estMobile, cleAffichee, creerPasskey, deuxiemeGeste, deuxiemeGesteAjout, inscriptionPrete, passkeyCreee, passkeysDisponibles, preparerAjout, preparerInscription, pseudoInviteRetenu, pseudoLibre, terminerInscription, verifierSaisie } from "../../account/session.svelte";
+  import { apresConnexion, arrivee, avecSuite, followLink, href, leaveGuard, navigate, pagePrecedente, suite } from "../../app/router.svelte";
   import { getDemo } from "../../app/demo-hooks";
+  import { guardUnload } from "../../app/lifecycle";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
   import Banner from "../../ui/Banner.svelte";
@@ -84,12 +85,12 @@
   let minuterie: ReturnType<typeof setInterval> | undefined;
   let enPreparation = false;
   async function preparer() {
-    if (enPreparation || etape !== "saisie") return;
+    if (enPreparation || etape !== "saisie" || connecte) return;
     enPreparation = true;
     try {
       await preparerInscription(await obtenirPreuve());
       pret = true;
-      if (limite) bandeau = "";
+      bandeau = "";
       limite = false;
       if (attentePreuve) {
         attentePreuve = false;
@@ -105,10 +106,21 @@
       enPreparation = false;
     }
   }
+  const connecte = $derived(account.etat === "ouvert");
+  $effect(() => {
+    if (dispo && !connecte) untrack(() => void preparer());
+  });
+  /** Passkey créée, compte pas encore enregistré. */
+  const enCours = $derived(etape === "second" || etape === "cle" || etape === "verif");
+  $effect(() => {
+    if (!enCours) return;
+    const garde = untrack(() => leaveGuard?.arm({ confirm: () => window.confirm(t("leave.signup")), onleave: () => undefined }));
+    const fermeture = guardUnload(() => true);
+    return () => (garde?.(), fermeture());
+  });
   $effect(() =>
     untrack(() => {
       if (!dispo) return;
-      void preparer();
       minuterie = setInterval(() => {
         if (etape === "saisie" && !inscriptionPrete() && Date.now() >= reprise) {
           pret = false;
@@ -117,8 +129,9 @@
       }, 15_000);
       return () => {
         clearInterval(minuterie);
-        // Passkey créée, compte pas encore enregistré : le gestionnaire l'oublie (R11).
-        if (etape === "second" || etape === "cle" || etape === "verif") void abandonnerInscription();
+        // Le gestionnaire oublie la passkey (R11).
+        if (enCours) void abandonnerInscription();
+        void abandonnerAjout();
       };
     }),
   );
@@ -258,6 +271,7 @@
       tel = (await deuxiemeGesteAjout()) ? "ajoute" : "sans_prf";
     } catch (e) {
       bandeau = erreur(e, "parametres").texte;
+      if (codeDe(e) !== "reseau") tel = "non";
       return;
     }
     announce(t("account.phone.added"));
@@ -313,7 +327,7 @@
 
   {#if !dispo}
     <p class="note" data-sans-passkey>{t("account.nopasskey")}</p>
-  {:else if etape === "saisie" && account.etat === "ouvert"}
+  {:else if etape === "saisie" && connecte}
     <DejaConnecte but="inscription" />
   {:else if etape === "saisie" && limite}
     <ul class="autres" data-inscription-limite>

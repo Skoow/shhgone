@@ -367,6 +367,7 @@
     note = why === "cancelled" ? (s?.createdOnServer ? t("seal.cancelled.created") : t("seal.cancelled")) : "";
     powAbort?.abort();
     unguard();
+    s?.forget();
     sender = null;
     sent = null;
     setView("compose");

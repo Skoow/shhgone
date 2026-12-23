@@ -8,19 +8,15 @@
   // (jamais de repli silencieux) ; l'enveloppe de la passkey est alors réparée.
   // Compte banni : effacé au bannissement (D42-60) ; sa passkey reçoit « banni » après vérification
   // de sa signature (D42-61) : message clair (account.err.banni, erreurs.ts).
-  // Sur ordinateur (décision du 25 novembre, conception §18) : le téléphone d'abord (QR du
-  // navigateur, parcours « hybride »), puis « Utiliser une passkey de cet ordinateur » (« local »).
-  // Le chemin qui a marché la dernière fois sur cet ordinateur (lu sur l'appareil, jamais envoyé ;
-  // décision du 26 novembre, conception §19) est proposé d'abord, l'autre reste en second.
-  // Depuis D42-59 (2 décembre), aucune passkey n'est plus créée sur l'ordinateur : « cet
-  // ordinateur » ne sert plus qu'aux passkeys d'ordinateur déjà existantes (ou synchronisées sur
-  // cet ordinateur), qui restent utilisables.
+  // Sur ordinateur, toujours par le téléphone (QR du navigateur, parcours « hybride » ; décision du
+  // propriétaire du 2 décembre) ; le navigateur propose quand même une passkey synchronisée sur
+  // l'ordinateur s'il en a une.
   // Anti-robot (décision du 26 novembre) : la preuve est calculée en tâche de fond dès l'ouverture
   // de la page (preparerPreuve) et ne part qu'avec connexion/fin, APRÈS la cérémonie ; rien ne
   // s'intercale entre le clic et navigator.credentials.get. Invisible, sauf si le calcul n'est
   // pas fini quand la passkey a répondu : « Vérification en cours… » (annoncé).
   import { tick, untrack } from "svelte";
-  import { account, annulerCle, cleRequise, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter, type Parcours, type ParcoursRetenu, type Preuve } from "../../account/session.svelte";
+  import { account, annulerAttente, annulerCle, cleRequise, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerConnexion, seConnecter, type Preuve } from "../../account/session.svelte";
   import { apresConnexion, arrivee, avecSuite, followLink, href, navigate, pagePrecedente, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -42,11 +38,6 @@
   const apres = suite(location.search);
   const dispo = passkeysDisponibles();
   const mobile = estMobile();
-  /** Sur ordinateur : le chemin proposé d'abord (téléphone par QR, sauf si « cet ordinateur » a marché la dernière fois). */
-  // Sur ordinateur, toujours par le téléphone (QR) : plus de choix « passkey de cet ordinateur »
-  // (décision du propriétaire du 2 décembre ; le navigateur propose quand même une passkey
-  // synchronisée sur l'ordinateur s'il en a une).
-  const prefere: ParcoursRetenu = "hybride";
 
   // « attente » : nouvel appareil, accord de l'appareil habituel attendu (D42-119).
   let vue = $state<"form" | "cle" | "attente" | "connecte">("form");
@@ -59,7 +50,8 @@
   /** Coche et « Connexion réussie » le temps de les lire (1,5 s), puis la page d'avant. */
   const REUSSITE_MS = 1500;
   let minuteur: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => () => clearTimeout(minuteur));
+  /** Page quittée : une réponse arrivée après n'emmène plus la personne ailleurs. */
+  let quittee = false;
   let cle = $state("");
   let errCle = $state("");
   let bandeau = $state<{ kind: "info" | "danger"; texte: string } | null>(null);
@@ -83,6 +75,8 @@
       return () => {
         clearInterval(m);
         clearInterval(p);
+        clearTimeout(minuteur);
+        quittee = true;
         // Page quittée pendant que la clé de récupération est demandée : la session ouverte par la
         // passkey (qui n'ouvre pas les données ici) est fermée au serveur.
         if (cleRequise()) void annulerCle();
@@ -120,12 +114,13 @@
   }
 
   // Le geste : aucune requête avant navigator.credentials.get.
-  async function connecter(parcours: Parcours = mobile ? "defaut" : prefere) {
+  async function connecter() {
     if (envoi) return;
     bandeau = null;
     envoi = true;
     try {
-      const r = await seConnecter(parcours, preuve);
+      const r = await seConnecter(mobile ? "defaut" : "hybride", preuve);
+      if (quittee) return annulerAttente(), void annulerCle();
       if (r === "attente") vue = "attente";
       else await conclure(r);
     } catch (e) {
@@ -151,7 +146,7 @@
     envoi = true;
     try {
       await ouvrirAvecCle(cle, preuve);
-      await ouvert();
+      if (!quittee) await ouvert();
     } catch (e) {
       const x = erreur(e, "cle", cle);
       if (x.champ === "cle") {
@@ -205,7 +200,7 @@
          est toujours gardée sur l'appareil (D42-65 : plus de case « Rester connecté »). -->
     <form novalidate class="connexion" onsubmit={(e) => e.preventDefault()}>
       {#if !mobile}<IndiceQr />{/if}
-      <Button type="submit" busy={attente} onpress={() => connecter()}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : mobile ? t("account.login.passkey") : t("account.login.phone")}</Button>
+      <Button type="submit" busy={attente} onpress={connecter}>{attente ? t("account.robot.wait") : envoi ? t("account.verifying") : mobile ? t("account.login.passkey") : t("account.login.phone")}</Button>
       <NoteDemo />
     </form>
     <p class="ou" aria-hidden="true"><span>{t("account.login.or")}</span></p>

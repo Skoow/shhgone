@@ -11,7 +11,7 @@
   // Anti-robot (décision du 26 novembre) : preuve calculée en tâche de fond dès l'ouverture,
   // jointe à recup ; « Vérification en cours… » seulement si elle n'est pas finie à l'envoi.
   import { tick, untrack } from "svelte";
-  import { account, ajouterPasskey, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout, type Preuve } from "../../account/session.svelte";
+  import { abandonnerAjout, account, ajouterPasskey, annulerAttente, deuxiemeGesteAjout, estMobile, ouvrirAvecCle, passkeysDisponibles, preparerAjout, type Preuve } from "../../account/session.svelte";
   import { apresConnexion, navigate, suite } from "../../app/router.svelte";
   import { t } from "../../i18n/i18n.svelte";
   import { announce } from "../../ui/announce";
@@ -23,7 +23,7 @@
   import DejaConnecte from "./DejaConnecte.svelte";
   import IndiceQr from "./IndiceQr.svelte";
   import NoteDemo from "./NoteDemo.svelte";
-  import { annulee, erreur } from "./erreurs";
+  import { annulee, codeDe, erreur } from "./erreurs";
   import { obtenirPreuve, preparerPreuve, preuvePrete } from "./preuve";
 
   const apres = suite(location.search);
@@ -45,6 +45,11 @@
   let elCle: HTMLInputElement | undefined = $state();
   /** La preuve anti-robot n'était pas finie à l'envoi : « Vérification en cours… ». */
   let attente = $state(false);
+  let quittee = false;
+  $effect(() => () => {
+    quittee = true;
+    void abandonnerAjout();
+  });
 
   $effect(() =>
     untrack(() => {
@@ -83,6 +88,7 @@
       envoi = false;
     }
     cle = "";
+    if (quittee) return annulerAttente();
     if (r === "attente") return void (vue = "attente");
     await ouverte();
   }
@@ -95,15 +101,23 @@
   }
 
   async function preparer() {
-    pret = echec = false;
+    echec = false;
     try {
       pret = (await preparerAjout()) === "pret";
       if (!pret) bandeau ||= t("account.reauth.needed");
     } catch (e) {
+      pret = false;
       bandeau ||= erreur(e, "parametres").texte;
     }
     echec = !pret;
   }
+
+  // Rechargée avant son échéance (5 min au serveur).
+  $effect(() => {
+    if (vue !== "passkey" || !pret) return;
+    const m = setInterval(preparer, 240_000);
+    return () => clearInterval(m);
+  });
 
   // Le geste : aucune requête avant navigator.credentials.create.
   async function creer() {
@@ -117,19 +131,31 @@
       announce(mobile ? t("account.passkeys.added") : t("account.phone.added"));
     } catch (e) {
       if (!annulee(e)) bandeau = erreur(e, "parametres").texte;
-      await preparer();
+      await reprendre();
     }
+  }
+  /** Nouvelle cérémonie : celle d'avant a servi. */
+  async function reprendre() {
+    vue = "passkey";
+    pret = false;
+    await preparer();
   }
   async function second() {
     try {
       sansPrf = !(await deuxiemeGesteAjout());
     } catch (e) {
       bandeau = erreur(e, "parametres").texte;
+      if (codeDe(e) !== "reseau") await reprendre();
       return;
     }
     ajoutee = true;
     vue = "fini";
     announce(mobile ? t("account.passkeys.added") : t("account.phone.added"));
+  }
+  async function annulerSecond() {
+    bandeau = "";
+    void abandonnerAjout();
+    await reprendre();
   }
   const continuer = () => navigate(apresConnexion(apres, "/account"));
 </script>
@@ -153,7 +179,7 @@
     {#if !mobile}<IndiceQr />{/if}
     <div class="actions">
       {#if echec}
-        <Button onpress={() => ((bandeau = ""), preparer())}>{t("common.retry")}</Button>
+        <Button onpress={() => ((bandeau = ""), reprendre())}>{t("common.retry")}</Button>
       {:else}
         <Button busy={!pret} disabled={!pret} onpress={creer}>{t("account.passkeys.create")}</Button>
       {/if}
@@ -161,7 +187,7 @@
     </div>
   {:else if vue === "second"}
     <p class="note info-note">{t("account.second.body")}</p>
-    <div class="actions"><Button onpress={second}>{t("account.second.go")}</Button></div>
+    <div class="actions"><Button onpress={second}>{t("account.second.go")}</Button><Button variant="ghost" onpress={annulerSecond}>{t("common.cancel")}</Button></div>
   {:else}
     {#if ajoutee}<p class="note" role="status">{mobile ? t("account.passkeys.added") : t("account.phone.added")}</p>{/if}
     {#if ajoutee && sansPrf && !mobile}<p class="note info-note" data-telephone-sans-prf>{t("account.phone.noprf")}</p>{/if}
