@@ -32,9 +32,17 @@ Object.assign(ACT, {
   signalfait(x) { ACT.finchoix(x); x.ferme(); x.dit("Signalement envoyé"); },
   // « C'est bien toi ? » : la question part toute seule, la réponse vient avec Face ID. Sans réseau ou au téléphone : 3 mots.
   vrai(x) {
-    const q = x.qui, n = NOMS[q]; x.feuille(`<div class="vrai"><div class="lueur">${av(q)}<i>${ic("seal-check!")}</i></div><h2>C'est bien toi, ${n} ?</h2><p role="status">${n} reçoit la question…</p></div><button class="ligne" data-a="mots3"><span>Je suis au téléphone avec ${n}</span><small>${ic("caret-right")}</small></button>`);
+    const q = x.qui, n = NOMS[q]; x.feuille(`<div class="vrai"><div class="lueur">${av(q)}<i>${ic("seal-check!")}</i></div><h2>C'est bien toi, ${n} ?</h2><p role="status">${n} reçoit la question…</p></div><button class="ligne" data-a="mots3"><span>Je suis au téléphone avec ${n}</span><small>${ic("caret-right")}</small></button><button class="ligne" data-a="question"><span>Lui poser une question</span><small>${ic("caret-right")}</small></button>`);
     const f = $(".vrai", x.el); setTimeout(() => { if (!f.isConnected) return; f.classList.add("oui"); $("p", f).textContent = "Confirmé avec Face ID, à l'instant"; $("h2", f).textContent = `C'est bien ${n}`; }, 3600);
   },
+  // Une question dont toi seul juges la réponse : une faute de frappe ne compte pas, et rien ne se devine au hasard.
+  question(x) { x.feuille(`<h2>Pose une question</h2><p class="aide">Une chose que ${NOMS[x.qui]} seule sait. Tu liras sa réponse et tu jugeras toi-même.</p><label class="champl"><input data-s="quest" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label>${gros("Envoyer", "questenvoi", "", "disabled")}`); },
+  questenvoi(x) {
+    const n = NOMS[x.qui], q = esc($("[data-s=quest]", x.el).value.trim());
+    x.feuille(`<h2>${q}</h2><p class="aide" role="status">${n} écrit sa réponse…</p><div class="reponseq" hidden><small>${n} répond</small><b>au lac d'anecy</b></div><div class="deux" hidden><button data-a="questnon">Ce n'est pas elle</button><button class="p" data-a="motsoui">C'est bien elle</button></div>`);
+    const f = $(".feuille", x.el); setTimeout(() => { if (!$(".reponseq", f)) return; $(".aide", f).hidden = true; $(".reponseq", f).hidden = false; $(".deux", f).hidden = false; }, 2600);
+  },
+  questnon(x) { VERIF.delete(x.qui); x.ferme(); x.dit(`${NOMS[x.qui]} n'est plus vérifiée. Ne lui confie rien d'important.`); },
   mots3(x) { const n = NOMS[x.qui]; x.feuille(`<h2>Demande-lui ses 3 mots</h2><p class="aide">${n} les lit dans Shhgone, sur ta fiche. Écoute-les d'abord, sans rien souffler.</p><button class="mots3 cache" data-a="mots3voir" aria-label="Voir les 3 mots attendus">${MOTS.map((m) => `<b>${m}</b>`).join("")}</button><div class="deux"><button data-a="motsnon">Ce n'est pas ça</button><button class="p" data-a="motsoui" disabled>Les mêmes</button></div>`); },
   mots3voir(x, b) { b.classList.remove("cache"); $("[data-a=motsoui]", x.el).disabled = false; },
   motsoui(x) { ACT.vrai(x); const f = $(".vrai", x.el); f.classList.add("oui"); $("h2", f).textContent = `C'est bien ${NOMS[x.qui]}`; $("p", f).textContent = "Ses 3 mots sont les bons"; f.replaceWith(f.cloneNode(true)); $(".feuille .ligne", x.el).remove(); },
