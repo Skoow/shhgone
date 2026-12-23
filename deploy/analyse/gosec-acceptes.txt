@@ -9,7 +9,7 @@ G101	server/internal/compte/base.go	const credSessionCheck = `cred IS NULL OR (t
 G101	server/internal/compte/base.go	const ddlBannisPasskeysID = `CREATE INDEX IF NOT EXISTS bannis_passkeys_id ON bannis_passkeys(id)`
 G101	server/internal/config/config.go	const emptyTokenHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
-# G104 (173) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
+# G104 (166) : Erreurs ignorées volontairement : Close() de lecture ou de nettoyage, Rollback() après Commit, Write() vers
 # un client déjà parti (rien à faire), suppressions et remises de dates en nettoyage d'un chemin d'échec
 # (le chemin d'erreur principal est déjà rendu). Relu le 28 novembre 2026 : Detruire() (salon) oublie la clé
 # avant de supprimer le fichier, une erreur ne laisse que du chiffré illisible ; tx.Commit() de Revoquer
@@ -19,13 +19,6 @@ G101	server/internal/config/config.go	const emptyTokenHash = "e3b0c44298fc1c149a
 # compteur salons_fermes de Bannir affiché seulement (le ban est déjà écrit).
 # Relu le 21 décembre 2026 : Close() des bases et fichiers (boîtes, annuaire, comptes) ; retirer() des comptes effacés
 # (après une validation ratée, elle-même improbable : un échec laisserait une note d'un compte encore là, limite assumée).
-G104	deploy/shhcheck/relais.go	c.Close()
-G104	deploy/shhcheck/relais.go	c.SetDeadline(fin)
-G104	deploy/shhcheck/relais.go	fermer := func() { une.Do(func() { c.Close(); u.Close() }) }
-G104	deploy/shhcheck/relais.go	fermer := func() { une.Do(func() { c.Close(); u.Close() }) }
-G104	deploy/shhcheck/relais.go	go func() { defer wg.Done(); io.Copy(c, u); fermer() }()
-G104	deploy/shhcheck/relais.go	go func() { defer wg.Done(); io.Copy(u, c); fermer() }()
-G104	deploy/shhcheck/relais.go	u.SetDeadline(fin)
 G104	deploy/shhcheck/turn.go	tcp.Close()
 G104	deploy/shhcheck/turn.go	udp.Close()
 G104	deploy/shhcheck/turn.go	udp.Close()
@@ -298,7 +291,7 @@ G302	server/cmd/shhdrop/main.go	if err := os.Chmod(d, 0o700); err != nil {
 G302	server/internal/adminui/actions.go	f, err := os.OpenFile(filepath.Join(a.c.DemandesDir, nom), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 G302	server/internal/salon/fin.go	return es(os.Chmod(d, 0o700))
 
-# G304 (23) : Faux positif : chemins venus de la configuration de l'exploitant (SHH_DATA_DIR, fichiers de secrets) ou
+# G304 (22) : Faux positif : chemins venus de la configuration de l'exploitant (SHH_DATA_DIR, fichiers de secrets) ou
 # construits par le serveur (identifiants tirés au hasard, nom d'action de la liste fixe Actions), jamais d'une requête.
 G304	deploy/shhcheck/turn.go	b, err := os.ReadFile(chemin)
 G304	server/cmd/shhdrop/admin.go	f, err := os.OpenFile(frozen, os.O_CREATE|os.O_WRONLY, 0o600)
@@ -318,7 +311,6 @@ G304	server/internal/config/capacity.go	b, err := os.ReadFile(f)
 G304	server/internal/maintenance/maintenance.go	f, err := os.Open(chemin)
 G304	server/internal/paiement/agregats.go	f, err := os.OpenFile(chemin, os.O_CREATE|os.O_WRONLY, 0o600)
 G304	server/internal/paiement/base.go	f, err := os.OpenFile(chemin, os.O_RDWR|os.O_CREATE, 0o600)
-G304	server/internal/paiement/secrets.go	f, err := os.Open(chemin)
 G304	server/internal/salon/reprise.go	f, err := os.OpenFile(chemin, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 G304	server/internal/salon/reprise.go	f, err := os.OpenFile(chemin, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o400)
 G304	server/internal/share/kill.go	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)

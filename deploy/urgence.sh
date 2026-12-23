@@ -613,7 +613,6 @@ acces_a_changer() { # <a|c>
 		case " $SECRETS_SAISIS " in
 		*" $nom "*)
 			comment="le changer chez le fournisseur depuis un autre poste, puis sur la machine neuve : sudo deploy/secret.sh $nom"
-			if [ "$nom" = shh_oxapay_cle ]; then comment+=" ; chez OxaPay, vérifie qu'aucune clé de retrait n'existe et que la liste blanche des retraits n'a pas changé"; fi
 			;;
 		*)
 			case $nom in
@@ -939,7 +938,7 @@ trier_integrite() {
 			# Piège touché (integrite.sh écrit « piège n°k ») ou ouvert (drapeau de pieges.sh) :
 			# toujours (c), jamais (a) ni (b).
 			n_c=$((n_c + 1))
-		elif [[ $l =~ ^conteneur\ shhdrop-(shhdrop|caddy|relais-turn|relais-oxapay)-[0-9]+\ :\ (ne\ tourne\ pas\ sur\ l\'image\ |image\ ghcr\.io/skoow/shhgone@sha256:[0-9a-f]{64}\ inattendue) ]]; then
+		elif [[ $l =~ ^conteneur\ shhdrop-(shhdrop|caddy|relais-turn)-[0-9]+\ :\ (ne\ tourne\ pas\ sur\ l\'image\ |image\ ghcr\.io/skoow/shhgone@sha256:[0-9a-f]{64}\ inattendue) ]]; then
 			# (a) seulement pour un de nos conteneurs (projet shhdrop de compose.yaml) : sur une
 			# autre empreinte que son image, ou sur une autre de nos images signées.
 			# Tout autre conteneur (nom hors du projet, image étrangère : mineur, porte dérobée) :
@@ -2371,7 +2370,7 @@ section_vu() { # <différences d'intégrité>
 	done <"$sys/etc/passwd"
 	if [ -s "$sys/etc/ld.so.preload" ]; then printf -- '-- /etc/ld.so.preload NON VIDE (bibliothèque chargée dans chaque programme) :\n%s\n' "$(sed 's/^/    /' "$sys/etc/ld.so.preload")"; fi
 	printf -- '-- Minuteurs systemd :\n%s\n' "$({ x SYSTEMCTL systemctl list-timers --all --no-pager </dev/null 2>/dev/null || true; } | sed 's/^/    /')"
-	printf -- '-- Conteneurs et images Docker (attendus : shhdrop, caddy, et relais-turn et relais-oxapay s'"'"'ils sont activés) :\n%s\n%s\n' \
+	printf -- '-- Conteneurs et images Docker (attendus : shhdrop, caddy, et relais-turn si les appels sont activés) :\n%s\n%s\n' \
 		"$({ x DOCKER docker ps -a --no-trunc --format '{{.CreatedAt}}  {{.Names}}  {{.Image}}  {{.Status}}' </dev/null 2>/dev/null || true; } | sed 's/^/    /')" \
 		"$({ x DOCKER docker images --no-trunc --format '{{.CreatedAt}}  {{.Repository}}:{{.Tag}}  {{.ID}}' </dev/null 2>/dev/null || true; } | sed 's/^/    /')"
 	printf -- '-- Modules du noyau chargés : %s (liste dans modules.txt des traces si elles ont été prises)\n' "$(wc -l <"$sys/proc/modules" 2>/dev/null || echo "?")"
@@ -2445,7 +2444,7 @@ section_corriger() {
 	esac
 	printf '2. Changer les accès, tous, depuis UN AUTRE POSTE (tableau « Accès à changer » de sudo %s/deploy/urgence.sh integrite).\n' "$depot"
 	printf '3. Réinstaller une machine neuve (README §1, §2, §6) ; reprendre les bases comptes.db/paiements.db d'"'"'une sauvegarde d'"'"'AVANT la date d'"'"'entrée ; jamais secrets/ ni caddy/.\n'
-	printf '4. Sur la machine neuve, vérifier : clé SSH (ta nouvelle clé seulement), comptes et sudoers, unités et minuteurs systemd, crontabs, conteneurs (shhdrop, caddy, relais-turn et relais-oxapay seulement), images signées, pièges reposés.\n'
+	printf '4. Sur la machine neuve, vérifier : clé SSH (ta nouvelle clé seulement), comptes et sudoers, unités et minuteurs systemd, crontabs, conteneurs (shhdrop, caddy et relais-turn seulement), images signées, pièges reposés.\n'
 	printf '5. Données personnelles peut-être lues : notification à la CNIL dans les 72 h (README §6, point 3).\n'
 	printf 'Ce rapport est une aide, pas une preuve certaine : chaque élément dit d'"'"'où il vient ; ce qui n'"'"'a pas été enregistré (lectures de fichiers ordinaires, journal effacé par un redémarrage) reste inconnu.\n'
 }

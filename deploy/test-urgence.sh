@@ -41,7 +41,7 @@ U=$dep/deploy/urgence.sh
 
 donnees=$work/donnees
 mkdir -p "$donnees/secrets" "$donnees/data"
-printf '%s\n' "$SECRET" >"$donnees/secrets/shh_oxapay_cle"
+printf '%s\n' "$SECRET" >"$donnees/secrets/shh_salons_cle"
 SMTP_USER=utilisateur-smtp-essai
 JETON=$(printf 'd%.0s' {1..64})
 MDP_SAUV=motdepasse-sauvegarde-essai
@@ -133,8 +133,7 @@ case "\$nom \$*" in
 "deploy admin signales") echo "aucun signalement" ;;
 "secret --liste")
 	echo "Secrets (valeurs jamais affichées) :"
-	echo "  shh_oxapay_cle       présent    OxaPay : clé marchand"
-	echo "  alerte_smtp_mdp      absent     alertes : mot de passe SMTP"
+	echo "  alerte_smtp_mdp      présent     alertes : mot de passe SMTP"
 	echo "  tirés par la machine elle-même (rien à taper) :"
 	echo "  shh_comptes_cle      présent    compte : clé du serveur (tirée par deploy.sh)"
 	echo "  secret_essai_banc    présent    essai" ;;
@@ -453,7 +452,7 @@ dit "Tri : (c)" || ko "tri_c : tri absent"
 [ -n "$(dossiers_traces)" ] || ko "tri_c : traces absentes"
 ! dit "Remettre vite la version signée" || ko "tri_c : remise proposée"
 if ! { ! appele "deploy --apres-tri" && ! appele "rollback"; }; then ko "tri_c : version remise"; fi
-for a in shh_oxapay_cle alerte_smtp_mdp shh_comptes_cle secret_essai_banc "clé SSH" GitHub registraire OVH; do
+for a in alerte_smtp_mdp shh_comptes_cle secret_essai_banc "clé SSH" GitHub registraire OVH; do
 	grep -F -- "$a" "$work/sortie" | grep -c '^- ' >/dev/null || ko "tri_c : accès « $a » absent du tableau"
 done
 dit "Accès à changer" || ko "tri_c : titre du tableau absent"

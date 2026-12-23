@@ -19,14 +19,12 @@
 #   4. le témoin ou l'en-tête X-Shh-Preprod portant le jeton : relayé, Authorization: Bearer
 #      compris (transmis tel quel) ; témoin ou en-tête faux, tronqué, vide : maintenance ; ni le
 #      jeton ni le témoin n'atteignent l'amont ; jeton vide dans la configuration : rien ne passe ;
-#   5. webhook d'OxaPay (D42-54 ; POST, chemin exact /api/payment/webhook/oxapay) : relayé sans
-#      témoin ; GET, autre nom (anciens prestataires compris), majuscules, suffixe : maintenance ;
-#   6. Sec-Fetch-Site: same-origin sans témoin (en-tête forgeable, risque PP1) : maintenance, quel
+#   5. Sec-Fetch-Site: same-origin sans témoin (en-tête forgeable, risque PP1) : maintenance, quel
 #      que soit Sec-Fetch-Mode ; avec le témoin : relayé ;
-#   7. aucun cache en préproduction : Cache-Control de l'amont (immutable) remplacé par no-store,
+#   6. aucun cache en préproduction : Cache-Control de l'amont (immutable) remplacé par no-store,
 #      une seule valeur ; sans préproduction (SHH_PREPROD absent), Cache-Control de l'amont
 #      inchangé, ni marqueur, /acces/<jeton> relayé comme tout chemin, aucun témoin posé ;
-#   8. WebSocket anonyme jamais multiplexé (lot du 16 décembre, décision 14) : Caddy lancé avec
+#   7. WebSocket anonyme jamais multiplexé (lot du 16 décembre, décision 14) : Caddy lancé avec
 #      le GODEBUG de compose.yaml n'annonce pas SETTINGS_ENABLE_CONNECT_PROTOCOL en HTTP/2 (RFC
 #      8441 ; cadre SETTINGS lu par python3) ; /api/boxes/ws hors de
 #      HTTP/1.1 : 421 (règle commune à HTTP/2 et HTTP/3, essayée en HTTP/2 : curl n'a pas HTTP/3
@@ -173,10 +171,7 @@ check "public : CSP sans script, style par l'empreinte de la page (sha256-$style
 	test "$(hdr "$work/h-pub" Content-Security-Policy)" = "default-src 'none'; style-src 'sha256-$style'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 check "page de maintenance : ni script ni ressource externe" bash -c "! grep -qiE '<script|src=|href=|@import|url\\(' '$here/maintenance.html'"
 for r in "GET /api/captcha" "POST /api/shares" "GET /assets/x.js" "GET /robots.txt" "GET /.well-known/acme-challenge/x" \
-	"POST /API/PAYMENT/WEBHOOK/OXAPAY" "GET /api/payment/webhook/oxapay" "POST /api/payment/webhook/faux" \
-	"POST /api/payment/webhook/oxapay/x" "POST /api/payment/webhook/oxapayx" "POST /api/payment/webhook/OxaPay" \
-	"POST /api/payment/webhook/nowpayments" "POST /api/payment/webhook/btcpay" \
-	"POST /api/payment/order" "GET /acces/$faux" "GET /acces/${jeton^^}" \
+	"POST /api/payment/webhook/faux" "POST /api/payment/order" "GET /acces/$faux" "GET /acces/${jeton^^}" \
 	"GET /acces/${jeton%?}" "GET /acces/" "GET /acces/$jeton/x" "GET /x/acces/$jeton"; do
 	read -r m p <<<"$r"
 	check "public, $m ${p:0:40} : 503 maintenance" test "$(maint c1 -X "$m" "$P$p")" = 503-maintenance
@@ -228,11 +223,7 @@ check "jeton vide dans la configuration : témoin vide → 503" test "$(maint cv
 check "jeton vide dans la configuration : /acces/ → 503, aucun témoin" \
 	bash -c "test \"\$(curl -sS --noproxy '*' --max-time 20 --cacert '$work/d-v/caddy/pki/authorities/local/root.crt' --resolve '$name:$p_httpsv:127.0.0.1' -D '$work/h-v' -o /dev/null -w '%{http_code}' '$V/acces/')\" = 503 && ! grep -qi '^set-cookie:' '$work/h-v'"
 
-# --- 5. Webhook d'OxaPay ---------------------------------------------------------------------------
-c1 -X POST -H 'Content-Type: application/json' -d '{}' -D "$work/h-wh" -o "$work/b-wh" "$P/api/payment/webhook/oxapay"
-check "webhook oxapay (POST, sans témoin) : relayé à l'amont" bash -c "grep -q '^HTTP/[0-9.]* 200' '$work/h-wh' && grep -q '^POST /api/payment/webhook/oxapay\$' '$work/b-wh'"
-
-# --- 6. Sec-Fetch-Site ne suffit pas (risque PP1) ------------------------------------------------
+# --- 5. Sec-Fetch-Site ne suffit pas (risque PP1) ------------------------------------------------
 # Le site envoie tout en credentials: "same-origin" : ses appels portent le témoin.
 for m in cors no-cors same-origin websocket; do
 	check "Sec-Fetch-Site: same-origin, Sec-Fetch-Mode: $m, sans témoin : 503" \
@@ -241,7 +232,7 @@ for m in cors no-cors same-origin websocket; do
 		test "$(code c1 -H "Cookie: __Host-shh_preprod=$jeton" -H 'Sec-Fetch-Site: same-origin' -H "Sec-Fetch-Mode: $m" "$P/api/rooms/x")" = 200
 done
 
-# --- 7. Cache, et production inchangée --------------------------------------------------------------
+# --- 6. Cache, et production inchangée --------------------------------------------------------------
 c1 -H "X-Shh-Preprod: $jeton" -D "$work/h-cache" -o /dev/null "$P/assets/index-abc.js"
 check "préproduction : Cache-Control de l'amont (immutable) remplacé par no-store, une seule valeur" \
 	test "$(hdr "$work/h-cache" Cache-Control)" = no-store
@@ -257,7 +248,7 @@ c0 -H "X-Shh-Preprod: $jeton" -o "$work/b-prod3" "$Q/"
 check "production : X-Shh-Preprod retiré vers l'amont" bash -c "grep -q '^GET /' '$work/b-prod3' && ! grep -qiF x-shh-preprod '$work/b-prod3'"
 check "sorties de Caddy : aucune trace du jeton" bash -c "! grep -qF '$jeton' '$work'/c-*.log"
 
-# --- 8. WebSocket jamais multiplexé ------------------------------------------------------------------
+# --- 7. WebSocket jamais multiplexé ------------------------------------------------------------------
 connect=$(python3 - 127.0.0.1 "$p_https0" "$name" "$work/d-0/caddy/pki/authorities/local/root.crt" <<'PY' 2>&1 || true
 import socket, ssl, sys
 hote, port, nom, ca = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]

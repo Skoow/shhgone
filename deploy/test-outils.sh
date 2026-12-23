@@ -165,7 +165,7 @@ REGLAGES_LEGITIMES=" SHH_ADMIN_LISTEN SHH_ADMIN_TOKEN SHH_ADMIN_TOKEN_SHA256 SHH
  SHH_ALERTE_SMTP_USER SHH_APPELS SHH_BUILD_ID SHH_CADDYFILE_SHA256 SHH_CADDY_CPUS SHH_CADDY_MEM SHH_COMPTES
  SHH_DATA_ROOT SHH_DOMAIN SHH_DOMAINE_ECHEANCE SHH_ESSAIS_CPUS SHH_ESSAIS_MEM SHH_HOTE_NOWPAYMENTS
  SHH_HOTE_PAYPAL SHH_HOTE_STRIPE SHH_IMAGE SHH_IMAGE_REPO SHH_MAIL_FROM SHH_NOWPAYMENTS_CLE_FILE
- SHH_NOWPAYMENTS_IPN_FILE SHH_ORIGIN SHH_OXAPAY_CLE_FILE SHH_PAIEMENT SHH_PAIEMENT_ESSAI
+ SHH_NOWPAYMENTS_IPN_FILE SHH_ORIGIN SHH_PAIEMENT SHH_PAIEMENT_ESSAI
  SHH_PAIEMENT_ESSAI_SERVI SHH_PAIEMENT_SERVI SHH_PREPROD SHH_PREPROD_JETON SHH_PREPROD_PAIEMENT
  SHH_PREPROD_PAIEMENT_ESSAI SHH_SALONS SHH_SAUVEGARDE_ACCES SHH_SAUVEGARDE_DESTINATAIRE SHH_SAUVEGARDE_URL
  SHH_SERVEUR_CPUS SHH_SERVEUR_ECHEANCE SHH_SERVEUR_GOMEM SHH_SERVEUR_MEM SHH_STORAGE_MAX SHH_TURN_IP
@@ -256,12 +256,6 @@ format_ko shh_stripe_cle valeur-essai-0123456789 "inconnu"
 format_ko shh_paypal_secret EKx-0123456789_abcdefghijABCDEFGHIJ "inconnu"
 format_ko shh_nowpayments_cle ABC1DEF-GHI2JKL-MNO3PQR-STU4VWX "inconnu"
 format_ko shh_nowpayments_ipn AbCdEfGhIjKlMnOpQrStUvWx "inconnu"
-# D42-54 : clé marchand d'OxaPay (groupes séparés par des -, 16 caractères au moins).
-format_ok shh_oxapay_cle ABC1DE-FGH2IJ-KLM3NO-PQR4ST
-format_ko shh_oxapay_cle ABC1DEFGH2IJKLM3NOPQR4ST "clé marchand OxaPay attendue"
-format_ko shh_oxapay_cle AB-CD-EF "clé marchand OxaPay attendue"
-format_ko shh_oxapay_cle "ABC1DE-FGH2IJ KLM3NO-PQR4ST" "espace"
-format_ko shh_oxapay_cle "ABC1DE_FGH2IJ-KLM3NO-PQR4ST" "clé marchand OxaPay attendue"
 
 # fiche_secret : emplacements et droits attendus (README §12.2, §14, §15, §4).
 secrets=$work/vol/secrets
@@ -270,8 +264,6 @@ fiche_secret shh_comptes_cle && [ "$s_fichier $s_proprio $s_mode" = "$secrets/sh
 fiche_secret alerte_smtp_mdp && [ "$s_fichier $s_proprio $s_mode" = "/etc/shhdrop/alerte_smtp_mdp 0:0 600" ] ||
 	ko "fiche alerte_smtp_mdp : $s_fichier $s_proprio $s_mode"
 fiche_secret preprod-jeton && [ "$s_fichier" = "$PREPROD_JETON_FICHIER" ] || ko "fiche preprod-jeton : $s_fichier"
-fiche_secret shh_oxapay_cle && [ "$s_fichier $s_proprio $s_mode" = "$secrets/shh_oxapay_cle 65532:65532 400" ] ||
-	ko "fiche shh_oxapay_cle : $s_fichier $s_proprio $s_mode"
 grep -qF '/etc/shhdrop/alerte_smtp_mdp' "$here/alerte.sh" || ko "alerte.sh ne lit plus /etc/shhdrop/alerte_smtp_mdp"
 fiche_secret inconnu && ko "fiche : nom inconnu accepté"
 
@@ -293,7 +285,7 @@ pf "$(grep -v ip6 <<<"$pf_bon")" && ko "pare-feu du relais : IPv6 manquant accep
 pf "" && ko "pare-feu du relais : table absente acceptée"
 grep -qxF 'ExecStart=/usr/sbin/nft -f /opt/shhdrop/deploy/relais-pare-feu.nft' "$here/systemd/shhdrop-relais-pare-feu.service" || ko "unité du pare-feu du relais : ExecStart"
 grep -qx '    user: "65533:65532"' "$here/compose.yaml" || ko "compose.yaml : relais-turn hors de son compte 65533"
-for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn; do
+for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn shh_oxapay_cle; do
 	fiche_secret "$n" && ko "fiche : $n (retiré) encore connu"
 done
 for n in $SECRETS_SAISIS $SECRETS_TIRES; do fiche_secret "$n" || ko "fiche $n absente"; done
@@ -360,8 +352,7 @@ grep -qE '^  shh_salons_cle +(présent|mal réglé)' <<<"$l" || ko "liste : shh_
 grep -q VALEURLISTE <<<"$l" && ko "liste : valeur affichée"
 grep -qE '^  shh_comptes_cle +inconnu' <<<"$(liste_secrets 0)" || ko "liste : volume fermé non dit"
 for n in $SECRETS_SAISIS $SECRETS_TIRES; do grep -qE "^  $n " <<<"$l" || ko "liste : $n absent"; done
-grep -qiE 'stripe|paypal|nowpayments' <<<"$l" && ko "liste : ancien prestataire de paiement (retiré) encore listé"
-grep -qE '^  shh_oxapay_cle +absent ' <<<"$l" || ko "liste : shh_oxapay_cle (D42-54) non listé"
+grep -qiE 'stripe|paypal|nowpayments|oxapay' <<<"$l" && ko "liste : ancien prestataire de paiement (retiré) encore listé"
 
 # --- 3. contexte_du_commit : fichiers suivis du commit, rien d'autre ----------------------------
 g=$work/depot
@@ -529,9 +520,6 @@ cat /etc/shhdrop/alerte_smtp_mdp >"$o-smtp.contenu" 2>&1
 printf 'VALEURTUYAU0123456789\nVALEURTUYAU0123456789\n' | "$D/secret.sh" alerte_smtp_mdp >"$o-tuyau" 2>&1; echo $? >"$o-tuyau.code"
 pty "$D/secret.sh" shh_turn_secret -- >"$o-tire" 2>&1; echo $? >"$o-tire.code"
 pty "$D/secret.sh" --liste -- >"$o-liste" 2>&1; echo $? >"$o-liste.code"
-# Clé OxaPay (D42-54) : saisie masquée, compte 65532, droits 0400 ; ensuite l'état dit « OxaPay ».
-pty "$D/secret.sh" shh_oxapay_cle -- "Valeur : " VALEUROXA1-ABCDEF-GHIJKL "confirmer : " VALEUROXA1-ABCDEF-GHIJKL >"$o-oxa" 2>&1; echo $? >"$o-oxa.code"
-stat -c '%u:%g %a' "$W/vol/secrets/shh_oxapay_cle" >"$o-oxa.stat" 2>&1
 # secrets_auto (commun.sh, comme preflight l'appelle) : tout tiré, puis tout présent.
 auto() { (cd "$D" && here=$PWD jeton_preprod=installer bash -c '. ./commun.sh && secrets_auto && printf "%s" "$SHH_PREPROD_JETON" >"$1"' _ "$1"); }
 auto "$o-auto1.jeton" >"$o-auto1" 2>&1; echo $? >"$o-auto1.code"
@@ -573,6 +561,10 @@ rm -f "$W/vol/secrets/shh_nowpayments_ipn"
 ln -s /dev/null "$W/vol/secrets/shh_nowpayments_cle"
 retire >"$o-ret8" 2>&1; echo $? >"$o-ret8.code"
 rm -f "$W/vol/secrets/shh_nowpayments_cle"
+# OxaPay (retiré, D42-121) : son ancien secret est dit, sans bloquer.
+printf 'VALEURANCIEN0123456789\n' >"$W/vol/secrets/shh_oxapay_cle"
+retire >"$o-ret11" 2>&1; echo $? >"$o-ret11.code"
+rm -f "$W/vol/secrets/shh_oxapay_cle"
 printf 'SHH_NOWPAYMENTS_CLE_FILE=/run/secrets/shh_nowpayments_cle\n' >>"$D/.env"
 retire >"$o-ret9" 2>&1; echo $? >"$o-ret9.code"
 sed -i '/^SHH_NOWPAYMENTS_CLE_FILE=/d' "$D/.env"
@@ -636,10 +628,7 @@ EOF
 	attendu liste 0 "Secrets (valeurs jamais affichées)"
 	grep -qE '^  alerte_github_jeton +présent' "$o-liste" || ko "--liste : alerte_github_jeton non présent"
 	grep -qE '^  shh_comptes_cle +absent' "$o-liste" || ko "--liste : shh_comptes_cle non absent"
-	grep -q "prestataire OxaPay si shh_oxapay_cle est présent" "$o-liste" || ko "--liste : prestataire du paiement non dit"
-	grep -qE '^  shh_oxapay_cle +absent' "$o-liste" || ko "--liste : shh_oxapay_cle non listé"
-	attendu oxa 0 "Enregistré : shh_oxapay_cle"
-	[ "$(cat "$o-oxa.stat")" = "65532:65532 400" ] || ko "secret.sh shh_oxapay_cle : droits $(cat "$o-oxa.stat")"
+	grep -q "aucun prestataire, aucune vente" "$o-liste" || ko "--liste : prestataire du paiement non dit"
 	grep -qE '^  alerte_smtp_mdp +présent' "$o-liste" || ko "--liste : alerte_smtp_mdp non présent"
 	attendu auto1 0 "compte : clé du serveur : créé"
 	grep -qx "appels : secret du relais : créé" "$o-auto1" || ko "secrets_auto : relais non créé ($(cat "$o-auto1"))"
@@ -672,6 +661,7 @@ EOF
 	attendu ret8 1 "shh_nowpayments_cle ne sert plus"
 	attendu ret9 1 "SHH_NOWPAYMENTS_CLE_FILE ne sert plus"
 	attendu ret10 1 "SHH_TVA ne sert plus (franchise en base de TVA, aucun réglage, D42-53) : effacer la ligne SHH_TVA"
+	attendu ret11 0 "shh_oxapay_cle ne sert plus"
 	attendu admin-tuyau 1 "le jeton est un secret"
 	attendu admin 0 "ssh -N -L 127.0.0.1:9191:172.30.53.2:9191"
 	# Décision du propriétaire du 6 décembre (n° 36) : bloc ~/.ssh/config du tunnel, sans secret.
@@ -689,13 +679,13 @@ EOF
 	attendu admin2 1 "un jeton existe déjà"
 	[ "$(cat "$o-admin2.inchange")" = 0 ] || ko "admin-jeton.sh : deploy/.env changé sans --remplacer"
 	attendu etat 0 "Mode : PRÉPRODUCTION"
-	for m in "Volume chiffré" "Certificat HTTPS" "Disque" "Secrets" "paiement : activé, ESSAI" "prestataire : OxaPay" "Mises à jour du système"; do
+	for m in "Volume chiffré" "Certificat HTTPS" "Disque" "Secrets" "paiement : activé, ESSAI" "aucun prestataire, aucune vente" "Mises à jour du système"; do
 		grep -qF "$m" "$o-etat" || ko "etat.sh : « $m » absent"
 	done
 	grep -qE '^  shh_comptes_cle +présent' <(tr -d '\r' <"$o-etat") || ko "etat.sh : secrets non listés"
 	# Aucune valeur de secret dans aucune sortie (sauf le lien, affiché exprès, sur un terminal
 	# seulement ; le jeton du tableau de bord ne l'est plus).
-	for v in VALEURADMIN VALEURANCIEN VALEURPLAN VALEURFORME VALEURTEST VALEURREMPL VALEURSMTP VALEURTUYAU VALEUROXA; do
+	for v in VALEURADMIN VALEURANCIEN VALEURPLAN VALEURFORME VALEURTEST VALEURREMPL VALEURSMTP VALEURTUYAU; do
 		grep -l "$v" "$o"-* 2>/dev/null | grep -vE 'contenu$' && ko "secret « $v » affiché"
 	done
 	j=$(cat "$o-jeton-final")

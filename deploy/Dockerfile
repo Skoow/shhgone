@@ -117,9 +117,8 @@ COPY server/ ./
 ARG SHH_BUILD_ID
 RUN printf '%s' "$SHH_BUILD_ID" | grep -Eqx '[0-9a-f]{7,40}' || { echo "SHH_BUILD_ID manquant ou invalide : 7 à 40 chiffres hexadécimaux minuscules" >&2; exit 1; } \
  && go build -trimpath -buildvcs=false -ldflags="-s -w -buildid= -X main.buildID=$SHH_BUILD_ID" -o /out/shhdrop ./cmd/shhdrop
-# shhcheck : contrôle de santé du conteneur, test TLS hybride, contrôle « joindre », relais de
-# sortie vers l'API d'OxaPay et relais TURN
-# des appels (deploy/shhcheck ; dépendances épinglées par go.sum, vérifiées comme celles du serveur).
+# shhcheck : contrôle de santé du conteneur, test TLS hybride, contrôle « joindre » et relais
+# TURN des appels (deploy/shhcheck ; dépendances épinglées par go.sum, vérifiées comme celles du serveur).
 WORKDIR /src/shhcheck
 COPY deploy/shhcheck/go.mod deploy/shhcheck/go.sum ./
 RUN go mod download && go mod verify
@@ -138,10 +137,8 @@ RUN mkdir -m 0700 /out/data
 
 # --- Image finale : rien d'autre que trois binaires, le site et les certificats racine ----
 # scratch : ni shell, ni bibliothèque, ni gestionnaire de paquets. Le serveur n'a aucune
-# connexion sortante que l'API d'OxaPay, à travers son relais (D42-54 ; le compte par passkey n'a
-# aucune sortie). Certificats racine (serveur : API d'OxaPay ; shhcheck : test TLS, contrôle
-# « joindre » de test-sortie.sh ; Caddy : Let's Encrypt), copiés de l'étape
-# server (paquet ca-certificates de l'image golang épinglée ci-dessus), au chemin que lit
+# connexion sortante. Certificats racine (shhcheck : test TLS, contrôle « joindre » ; Caddy :
+# Let's Encrypt), copiés de l'étape server (paquet ca-certificates de l'image golang épinglée ci-dessus), au chemin que lit
 # crypto/x509 sous Linux.
 FROM scratch
 # Relie le paquet ghcr.io/skoow/shhgone à son dépôt (page du paquet sur GitHub).

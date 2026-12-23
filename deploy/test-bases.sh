@@ -155,7 +155,7 @@ lancer() {
 		# shellcheck disable=SC2030 # propre à ce sous-shell
 		export SHH_ENTRETIEN_DIR=$racine/entretien
 		SHH_DATA_ROOT=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
-		appels=1 avec_oxapay=1 issue=$2 migre=$3
+		appels=1 issue=$2 migre=$3
 		printf '%s\n' "$cur" >.release
 		etat_valide() { [ -n "$1" ]; }
 		commit_valide() { [ ${#1} = 40 ]; }
@@ -277,7 +277,7 @@ donnees "$racine/data"
 	# shellcheck disable=SC2034,SC2329 # lues par mettre_en_service (eval)
 	{
 		SHH_DATA_ROOT=$racine cur=sha256:ancienne cur_v=1.0.0 cur_c=$(printf 'a%.0s' {1..40}) VERROUS_COMMIT_INSTALLE=$racine/commit
-		appels=1 avec_oxapay=1
+		appels=1
 		etat_valide() { [ -n "$1" ]; }
 		commit_valide() { [ ${#1} = 40 ]; }
 		die() { exit 1; }
