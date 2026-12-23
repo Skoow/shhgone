@@ -1,11 +1,10 @@
 // Site construit AVEC le compte (SHH_SITE_COMPTES=1, drapeau __COMPTES__ ; vite.config.ts,
-// comptesActifs) dans web/dist-comptes, pour compte.spec.ts seulement. Construit à la demande,
+// comptesActifs) dans web/dist-comptes, pour les tests avec compte. Construit à la demande,
 // une fois par exécution de Playwright, par le premier worker qui en a besoin : une exécution
-// qui ne lance pas compte.spec.ts ne paie rien. Pourquoi pas dans global-setup : Playwright ne
+// sans test avec compte ne paie rien. Pourquoi pas dans global-setup : Playwright ne
 // lui dit pas quels fichiers de test sont choisis (et `--project` prend plusieurs valeurs, ce
 // qui rend la lecture de la ligne de commande peu sûre) ; un oubli y casserait les tests du compte.
-// Plusieurs workers : un seul construit (verrou = dossier créé atomiquement, avec le pid du
-// constructeur) ; les autres attendent la marque de l'exécution (SHH_UI_RUN, tirée par
+// Plusieurs workers : un seul construit (verrou = dossier créé atomiquement) ; les autres attendent la marque de l'exécution (SHH_UI_RUN, tirée par
 // global-setup). Le build est vérifié par `check-dist.mjs --comptes` avant d'être servi.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -15,17 +14,10 @@ import { fileURLToPath } from "node:url";
 const WEB = fileURLToPath(new URL("..", import.meta.url));
 export const DIST_COMPTES = join(WEB, "dist-comptes");
 const MARQUE = join(DIST_COMPTES, ".execution");
-const VERROU = join(WEB, ".dist-comptes.verrou");
+/** Laissé par une exécution arrêtée brutalement : retiré par global-setup, avant tout worker. */
+export const VERROU = join(WEB, ".dist-comptes.verrou");
 
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const vivant = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 function construire(): void {
   const env = { ...process.env, SHH_SITE_COMPTES: "1" };
@@ -48,18 +40,10 @@ export async function siteComptes(): Promise<string> {
       mkdirSync(VERROU);
       pris = true;
     } catch {
-      // un autre worker construit ; verrou abandonné (worker mort) : retiré
-      let pid = NaN;
-      try {
-        pid = Number(readFileSync(join(VERROU, "pid"), "utf8"));
-      } catch {
-        // pid pas encore écrit
-      }
-      if (Number.isInteger(pid) && !vivant(pid)) rmSync(VERROU, { recursive: true, force: true });
+      // un autre worker construit
     }
     if (pris) {
       try {
-        writeFileSync(join(VERROU, "pid"), String(process.pid));
         if (!pret()) {
           construire();
           writeFileSync(MARQUE, run);

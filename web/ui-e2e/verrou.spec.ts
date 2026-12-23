@@ -139,9 +139,11 @@ for (const a of APPAREILS) {
       await aller(page, "/account");
       await page.locator('[data-onglet="sec-passkeys"]').click();
       requetes.length = 0;
+      const ecrit = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().startsWith(shh.origin + "/api/account/"));
       await inter.click();
-      await expect(inter).toHaveAttribute("aria-checked", "false", { timeout: 30_000 });
-      await expect.poll(() => reauth().some((r) => r.startsWith("POST /api/account/reauth/finish"))).toBe(true);
+      await ecrit; // l'interrupteur répond avant l'écriture du réglage
+      await expect(inter).toHaveAttribute("aria-checked", "false");
+      expect(reauth().some((r) => r.startsWith("POST /api/account/reauth/finish"))).toBe(true);
       await expect(reglage.getByRole("radio", { name: /^5\s+min$/ })).toBeDisabled();
       await page.goto(shh.origin + "/rooms");
       await expect(page.locator("[data-shares-page=salon] [data-shares-empty], [data-shares-page=salon] [data-share-card]").first()).toBeVisible({ timeout: 30_000 });

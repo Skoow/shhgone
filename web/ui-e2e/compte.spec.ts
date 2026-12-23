@@ -20,14 +20,14 @@ import { siteComptes } from "./comptes-site";
 import { capture, expect, test as base } from "./fixtures";
 import { deverrouiller, ouvrirDeconnexion, versSuppression } from "./inscription-helpers";
 
-const test = base.extend<{ requetes: { url: string; body: string }[] }, { site: string }>({
+const test = base.extend<{ requetes: { url: string; headers: Record<string, string>; body: string }[] }, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
   shhServer: async ({ site }, use) => use({ comptes: { cle: new Uint8Array(randomBytes(32)) }, env: { SHH_STATIC_DIR: site } }),
-  // Corps de toutes les requêtes /api/account du contexte (fouillés par « le serveur ne voit rien »).
+  // Toutes les requêtes /api/ du contexte (fouillés par « le serveur ne voit rien »).
   requetes: async ({ context }, use) => {
-    const l: { url: string; body: string }[] = [];
+    const l: { url: string; headers: Record<string, string>; body: string }[] = [];
     const f = (r: Request) => {
-      if (new URL(r.url()).pathname.startsWith("/api/")) l.push({ url: r.url(), body: r.postData() ?? "" });
+      if (new URL(r.url()).pathname.startsWith("/api/")) l.push({ url: r.url(), headers: r.headers(), body: r.postData() ?? "" });
     };
     context.on("request", f);
     await use(l);
@@ -121,13 +121,12 @@ async function connecter(page: Page, origin: string): Promise<"ouvert" | "cle"> 
   return (await cle.isVisible()) ? "cle" : "ouvert";
 }
 
-async function parametres(page: Page, origin: string): Promise<void> {
+async function parametres(page: Page): Promise<void> {
   await page.evaluate(() => {
     history.pushState(null, "", "/account");
     dispatchEvent(new PopStateEvent("popstate"));
   });
   await expect(titre(page, "Compte")).toBeVisible();
-  void origin;
 }
 
 /**
@@ -140,8 +139,8 @@ async function section(page: Page, id: string): Promise<void> {
   await page.locator(`[data-onglet="${id}"]`).click();
 }
 
-async function deconnecter(page: Page, origin: string): Promise<void> {
-  await parametres(page, origin);
+async function deconnecter(page: Page): Promise<void> {
+  await parametres(page);
   await ouvrirDeconnexion(page); // page Compte (téléphone) ou menu du pseudo (ordinateur)
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter", exact: true }).click(); // confirmé (COMPTE-15)
   // Depuis la page Compte ou le menu : la page de connexion.
@@ -158,13 +157,13 @@ test("inscription, déconnexion, connexion en un clic ; session gardée au recha
   const pseudo = `Zoe${randomBytes(3).toString("hex")}`;
   const cle = await inscrire(page, shh.origin, pseudo);
   await expect(page.locator("[data-cle-locale]")).toHaveCount(0); // la passkey ouvre les données
-  await deconnecter(page, shh.origin);
+  await deconnecter(page);
   expect(await connecter(page, shh.origin)).toBe("ouvert");
   await page.reload();
   await page.goto(shh.origin + "/account");
   await expect(titre(page, "Compte")).toBeVisible({ timeout: 30_000 }); // session gardée (plus de case)
   await deverrouiller(page); // verrou d'ouverture (16 décembre) : posé à chaque chargement
-  await deconnecter(page, shh.origin);
+  await deconnecter(page);
   await page.reload();
   await page.goto(shh.origin + "/account");
   await expect(titre(page, "Se connecter")).toBeVisible(); // « Se déconnecter » a tout effacé
@@ -173,24 +172,10 @@ test("inscription, déconnexion, connexion en un clic ; session gardée au recha
   // (couvert par source-rules.test.ts) ; ici, aucune requête ne porte une sortie PRF ni la clé.
   const prf = await sortiesPrf(page);
   expect(prf.length).toBeGreaterThanOrEqual(3);
-  // Le pseudo exact ne part que dans le champ `pseudo` des requêtes du pseudo et de l'inscription
-  // (blocage du pseudo exact d'un banni, D42-61 : le serveur n'en garde qu'un HMAC), jamais ailleurs.
-  const sansChampPseudo = (b: string) => {
-    try {
-      const o = JSON.parse(b) as Record<string, unknown>;
-      if (o && typeof o === "object" && "pseudo" in o) {
-        expect(o.pseudo).toBe(pseudo);
-        delete o.pseudo;
-        return JSON.stringify(o);
-      }
-    } catch {
-      // corps non JSON : tel quel
-    }
-    return b;
-  };
+  // Le pseudo affiché ne quitte jamais l'appareil : seule sa forme en minuscules part (account/api.ts).
   for (const r of requetes) {
     expect(r.body, r.url).not.toMatch(/"results"|hmacGetSecret/);
-    expect(findIn(Buffer.from(sansChampPseudo(r.body)), [...prf, ...formesCle(cle), needle("pseudo affiché", pseudo)]), r.url).toEqual([]);
+    expect(findIn(Buffer.from(`${r.url} ${JSON.stringify(r.headers)} ${r.body}`), [...prf, ...formesCle(cle), needle("pseudo affiché", pseudo)]), r.url).toEqual([]);
   }
 });
 
@@ -253,7 +238,7 @@ test("rappel des 6 mois : clé vérifiée sur l'appareil (jamais envoyée), mal 
   await authentificateur(page, true);
   const pseudo = `Rap${randomBytes(3).toString("hex")}`;
   const cle = await inscrire(page, shh.origin, pseudo);
-  await parametres(page, shh.origin);
+  await parametres(page);
   // Juste après l'inscription : aucun rappel.
   await expect(page.locator("[data-rappel-cle]")).toHaveCount(0);
   // Mal recopiée (un caractère changé) : refusée sur l'appareil.
@@ -301,7 +286,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
   const pseudo = `Leo${randomBytes(3).toString("hex")}`;
   const cle = await inscrire(page, shh.origin, pseudo);
   // Passkey de ce premier appareil renommée (libellé chiffré sur l'appareil) : on la retrouve ensuite.
-  await parametres(page, shh.origin);
+  await parametres(page);
   await section(page, "sec-passkeys"); // une section à la fois (4 décembre)
   await page.getByRole("button", { name: /^Renommer / }).click();
   await champ(page, "Nom de la passkey").fill("Premier appareil");
@@ -335,7 +320,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
       history.pushState(null, "", "/shares");
       dispatchEvent(new PopStateEvent("popstate"));
     });
-    await parametres(page, shh.origin);
+    await parametres(page);
     const demande = page.locator("[data-demande-appareil]");
     await expect(demande).toContainText("Un nouvel appareil veut entrer dans votre compte avec votre clé de récupération.", { timeout: 30_000 });
     await page.waitForTimeout(500); // fin du glissement d'écran, pour la capture
@@ -347,7 +332,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await bouton(p2, "Créer la passkey").click();
     await expect(p2.getByText(info.project.use.isMobile ? "Passkey ajoutée." : "Téléphone ajouté.").first()).toBeVisible({ timeout: 30_000 });
     await expect(p2.locator("[data-recupere]")).toContainText("Votre clé de récupération a servi.");
-    await parametres(p2, shh.origin);
+    await parametres(p2);
     await section(p2, "sec-passkeys"); // la clé vient de servir : la page s'ouvre sur sa section
     const pks = p2.getByRole("region", { name: "Appareils et passkeys" }).locator("[data-passkeys] > li");
     await expect(pks).toHaveCount(2);
@@ -371,7 +356,7 @@ test("nouvel appareil par la clé de récupération : passkey créée ici, ancie
     await bouton(p2, "Enregistrer la nouvelle clé").click();
     await expect(p2.getByText("Nouvelle clé enregistrée. L'ancienne ne sert plus.").first()).toBeVisible({ timeout: 30_000 });
     // L'ancienne clé ne sert plus ; la passkey retirée ne connecte plus le premier appareil.
-    await deconnecter(p2, shh.origin);
+    await deconnecter(p2);
     await p2.getByRole("link", { name: "J'ai ma clé de récupération" }).click();
     await champ(p2, "Clé de récupération").fill(cle);
     await bouton(p2, "Ouvrir").click();
@@ -388,7 +373,7 @@ test("réparation des enveloppes : même passkey, autre sortie PRF → clé dema
   await crochetPrf(page.context());
   await authentificateur(page, true);
   const cle = await inscrire(page, shh.origin, `Ana${randomBytes(3).toString("hex")}`);
-  await deconnecter(page, shh.origin);
+  await deconnecter(page);
   // La passkey rend désormais une autre sortie PRF (crochet : masque).
   await page.evaluate(() => sessionStorage.setItem("test-masque", "1"));
   expect(await connecter(page, shh.origin)).toBe("cle");
@@ -400,7 +385,7 @@ test("réparation des enveloppes : même passkey, autre sortie PRF → clé dema
   const poses = requetes.filter((r) => r.url.endsWith("/api/account/passkeys/envelope"));
   expect(poses).toHaveLength(1);
   // Connexion suivante (rien de gardé : déconnexion) : l'enveloppe ajoutée ouvre les données.
-  await deconnecter(page, shh.origin);
+  await deconnecter(page);
   expect(await connecter(page, shh.origin)).toBe("ouvert");
   expect(requetes.filter((r) => r.url.endsWith("/api/account/passkeys/envelope"))).toHaveLength(1);
   // Un seul appareil par compte (13 décembre) : la clé est vérifiée sur l'appareil contre Env_r, lue
@@ -421,7 +406,7 @@ test("passkey sans PRF : clé locale gardée (dit à l'écran), connexion sans c
   // Déjà connecté (4 décembre) : « Se connecter » mène tout de suite ailleurs (rien avant : les
   // Discussions, décision du propriétaire du 17 décembre).
   await expect(page).toHaveURL(shh.origin + "/rooms", { timeout: 30_000 });
-  await parametres(page, shh.origin);
+  await parametres(page);
   await deverrouiller(page);
   await ouvrirDeconnexion(page);
   await expect(page.getByRole("dialog")).toContainText("ou votre clé de récupération si la passkey n'y ouvre pas vos données");
@@ -438,7 +423,7 @@ test("suppression du compte par un geste de passkey ; ensuite la passkey ne conn
   const pseudo = `Ines${randomBytes(3).toString("hex")}`;
   const cle = await inscrire(page, shh.origin, pseudo);
   await page.reload(); // session toujours gardée (D42-65)
-  await parametres(page, shh.origin);
+  await parametres(page);
   await deverrouiller(page);
   const reperes = [...(await sortiesPrf(page)), ...formesCle(cle), needle("pseudo affiché", pseudo)];
   expect(reperes.length).toBeGreaterThan(5);
@@ -477,20 +462,20 @@ function preuveDe(body: string): { took: number; niveau: number } {
 // passkey est créée sur le téléphone (D42-59) : la connexion propose ensuite le téléphone d'abord
 // (QR expliqué), « cet ordinateur » en second.
 for (const ralenti of [1, 4]) {
-  test(`anti-robot du compte : preuve jointe, calculée avant le geste (processeur ×${ralenti})`, async ({ page, shh, requetes, isMobile }) => {
+  test(`anti-robot du compte : preuve jointe aux trois demandes, au niveau attendu (processeur ×${ralenti})`, async ({ page, shh, requetes, isMobile }) => {
     await crochetPrf(page.context());
     const { cdp } = await authentificateur(page, true);
     if (ralenti > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: ralenti });
     const cle = await inscrire(page, shh.origin, `Ana${randomBytes(3).toString("hex")}`);
     // Session gardée (D42-65) : « Se déconnecter » d'abord. Ordinateur : le téléphone seulement (D42-59).
-    await deconnecter(page, shh.origin);
+    await deconnecter(page);
     if (!isMobile) {
       await expect(bouton(page, "Se connecter avec mon téléphone")).toHaveAttribute("type", "submit");
       await expect(bouton(page, "Utiliser une passkey de cet ordinateur")).toHaveCount(0);
       await expect(page.locator("[data-indice-qr]")).toBeVisible();
     }
     expect(await connecter(page, shh.origin)).toBe("ouvert");
-    await deconnecter(page, shh.origin);
+    await deconnecter(page);
     await page.goto(shh.origin + "/account/recovery");
     await champ(page, "Clé de récupération").fill(cle);
     await bouton(page, "Ouvrir").click();
@@ -502,6 +487,7 @@ for (const ralenti of [1, 4]) {
     expect(rc).toHaveLength(1);
     // connexion/debut (chargée avant le geste) ne porte aucune preuve.
     for (const r of requetes.filter((x) => new URL(x.url).pathname === "/api/account/signin/begin")) expect(r.body).not.toContain("altcha");
+    for (const p of [ins[0]!, cx[0]!, rc[0]!]) expect(p.niveau).toBe(0);
     const m = { ralenti, inscription: ins[0], connexion: cx[0], recup: rc[0] };
     console.log(`[mesure anti-robot] ${test.info().project.name} ${JSON.stringify(m)}`);
   });

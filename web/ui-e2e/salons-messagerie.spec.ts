@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
-import { allerSansRecharger, confirmerSalons, quitterCompteCree } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, inscrire, quitterCompteCree } from "./inscription-helpers";
 import { horsEcran } from "./mise-en-page";
 
 const test = base.extend<object, { site: string }>({
@@ -24,31 +24,10 @@ test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile,
 
 const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const fil = (page: Page) => page.getByRole("log");
 const saisie = (page: Page) => page.getByLabel("Message", { exact: true });
 const zone = (page: Page) => page.getByRole("region", { name: "Conversation", exact: true });
 const liste = (page: Page) => page.locator("[data-salons-liste]");
-
-async function inscrire(page: Page, origin: string, pseudo: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "usb" /* ordinateur : authentificateur externe (D42-59) */, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up?next=room");
-  await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click();
-  await bouton(page, "Je l'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-}
 
 /** Capture dans les deux thèmes (dossier MESSAGERIE_CAPTURES si donné), axe AA sans défaut dans chacun. */
 async function deuxThemes(page: Page, nom: string): Promise<void> {

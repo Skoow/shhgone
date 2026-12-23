@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { deverrouiller } from "./inscription-helpers";
+import { connecter, deverrouiller, inscrire } from "./inscription-helpers";
 import { openButton, pwField, sendShare, unlock } from "./open-helpers";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
@@ -23,49 +23,12 @@ test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", actionTimeout: 30_000, v
 test.setTimeout(300_000);
 test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile, "une fois, sur Chromium ordinateur ; largeurs posées ici (passkey par l'authentificateur virtuel)");
 
-const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 const cartes = (page: Page) => page.locator("[data-share-card]");
 const contenu = (page: Page) => page.getByRole("heading", { name: /^Contenu(, .+)?$/ });
 const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
-const FIN = /^Se termine le \d{1,2}\s\S+ à \d{1,2}\sh\s\d\d \(dans [^)]+\)$/u;
-
-async function inscrire(page: Page, origin: string, pseudo: string): Promise<string> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "usb" /* ordinateur : authentificateur externe (D42-59) */, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up");
-  await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click();
-  await bouton(page, "Je l'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-  return cle;
-}
-async function connecter(page: Page, origin: string, cle: string): Promise<void> {
-  const repli = page.locator("[data-repli]");
-  const ouvert = page.locator("[data-connecte]");
-  // Un seul essai : la limite générale (600 requêtes par minute et par connexion depuis le
-  // 7 décembre, limits.RequestsPerMin) est bien au-dessus des quelque 70 requêtes du test.
-  await page.goto(origin + "/account/sign-in");
-  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
-  await expect(ouvert.or(repli).first()).toBeVisible({ timeout: 15_000 });
-  if (await repli.isVisible()) {
-    await champ(page, "Clé de récupération").fill(cle);
-    await bouton(page, "Ouvrir").click();
-  }
-  await expect(ouvert).toBeVisible({ timeout: 30_000 });
-}
-/** « /shares » chargée avec une session : l'écran verrouillé d'abord (verrou d'ouverture, 16 décembre). */
+const FIN = /^Se termine le \d{1,2}\s\S+ à \d{1,2}\sh\s\d\d \(dans [^)]+\)$/u;/** « /shares » chargée avec une session : l'écran verrouillé d'abord (verrou d'ouverture, 16 décembre). */
 async function partages(page: Page, origin: string): Promise<void> {
   // Juste après une connexion, la page peut encore changer d'adresse d'elle-même : un goto lancé à
   // ce moment est interrompu (ERR_ABORTED) ; on le relance.
@@ -99,7 +62,7 @@ test("Reçus : connecté, ouvrir → listé ; Rouvrir (mot de passe redemandé) 
       const l = sessionStorage.getItem("pw-langue");
       if (l) Object.defineProperty(navigator, "languages", { get: () => [l] });
     });
-    const cle = await inscrire(p, shh.origin, `Recu${r.slice(0, 3)}`);
+    const cle = await inscrire(p, shh.origin, `Recu${r.slice(0, 3)}`, { next: null });
 
     // --- Ouvrir avec le compte : listé dans « Reçus » ---------------------------------------------
     await p.goto(avec.link);

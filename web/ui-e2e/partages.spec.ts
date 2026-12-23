@@ -1,6 +1,6 @@
 // « Partages » et « Salons » (spec §33, D42-30, D42-33), barre du bas, champ pseudo,
 // fenêtre « Supprimer définitivement votre compte ? » (28 novembre). Vrai binaire
-// Go, site avec compte (SHH_SITE_COMPTES=1), paiement en bac à sable (pass payé : pass-helpers.ts),
+// Go, site avec compte (SHH_SITE_COMPTES=1), accès offert (pass-helpers.ts),
 // passkey par l'authentificateur virtuel de Chromium. Captures dans SHH_CAPTURES_PARTAGES si posé
 // (revue visuelle), sinon dans le dossier des captures du banc.
 import { randomBytes } from "node:crypto";
@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
-import { confirmerSalons, ouvrirDeconnexion, quitterCompteCree, versSuppression } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, connecter, inscrire, ouvrirDeconnexion, quitterCompteCree, versSuppression } from "./inscription-helpers";
 import { sendShare } from "./open-helpers";
 import { passOffert } from "./pass-helpers";
 import { horsEcran } from "./mise-en-page";
@@ -28,15 +28,7 @@ async function shot(page: Page, nom: string, isMobile: boolean): Promise<void> {
   mkdirSync(DIR, { recursive: true });
   await page.waitForTimeout(400); // animations d'arrivée finies
   await page.screenshot({ path: join(DIR, `${nom}-${isMobile ? "telephone" : "pc"}.png`), fullPage: false });
-}
-/** Navigation dans l'application, sans recharger (la session du compte n'est qu'en mémoire). */
-async function aller(page: Page, chemin: string): Promise<void> {
-  await page.evaluate((p) => {
-    history.pushState(null, "", p);
-    dispatchEvent(new PopStateEvent("popstate"));
-  }, chemin);
-}
-const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
+}const champ = (page: Page, label: string) => page.getByLabel(label, { exact: true }).and(page.locator("input"));
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
@@ -71,43 +63,7 @@ async function capturesPseudo(page: Page, pseudo: string, isMobile: boolean): Pr
   await expect(c).not.toHaveAttribute("aria-invalid", "true");
   expect(await axe(page)).toEqual([]);
   await shot(page, "pseudo-valide", isMobile);
-}
-
-async function inscrire(page: Page, origin: string, pseudo: string, isMobile?: boolean): Promise<string> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: base.info().project.use.isMobile ? "internal" : "usb" /* ordinateur : authentificateur externe (D42-59, passkey créée sur le téléphone, cross-platform) */, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up?next=room");
-  if (isMobile !== undefined) await capturesPseudo(page, pseudo, isMobile);
-  else await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click();
-  await bouton(page, "Je l'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-  return cle;
-}
-/** Reconnexion par la passkey (clé de récupération si cet appareil ne l'ouvre pas). */
-async function connecter(page: Page, origin: string, cle: string): Promise<void> {
-  await page.goto(origin + "/account/sign-in");
-  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
-  const repli = page.locator("[data-repli]");
-  const connecte = page.locator("[data-connecte]");
-  await expect(connecte.or(repli).first()).toBeVisible({ timeout: 30_000 });
-  if (await repli.isVisible()) {
-    await champ(page, "Clé de récupération").fill(cle);
-    await bouton(page, "Ouvrir").click();
-  }
-  await expect(connecte).toBeVisible({ timeout: 30_000 });
-}
-/** Bases IndexedDB de l'origine. */
+}/** Bases IndexedDB de l'origine. */
 const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
 
 /** « Se termine le 3 déc. à 16 h 15 (dans 8 h 26) » / « Terminé le … (il y a …) » (3 décembre). */
@@ -209,7 +165,7 @@ test("sans compte : Partages (vide, en cours, terminé), Supprimer le partage, E
 test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppression, Se déconnecter, pseudo pris", async ({ page, shh, isMobile }) => {
   await passOffert(page, shh);
   const pseudo = `Lea${randomBytes(3).toString("hex")}`;
-  const cle = await inscrire(page, shh.origin, pseudo, isMobile);
+  const cle = await inscrire(page, shh.origin, pseudo, { saisir: () => capturesPseudo(page, pseudo, isMobile) });
   await quitterCompteCree(page);
   await bouton(page, "Créer la discussion").click();
   // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
@@ -217,7 +173,7 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
 
   // Salons (écran de messagerie, conception du 9 décembre, §1) : une ligne par salon (nom, couronne,
   // aperçu) ; « Détruire » et « Inviter » sont dans le ⋮ du salon ; jamais dans Partages.
-  await aller(page, "/rooms");
+  await allerSansRecharger(page, "/rooms");
   await expect(titre(page, "Discussions")).toBeVisible();
   // Liste fermée tant que la passkey du compte n'a pas confirmé (décision du propriétaire du 6 décembre).
   await confirmerSalons(page);
@@ -252,7 +208,7 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
     // décision du propriétaire du 17 décembre), puis Mon compte ; plus de Téléchargements ni de Salon
     // (Salons → Nouveau salon), décision du 2 décembre.
     // « Salons » est plein écran, sans barre du site (9 décembre) : le menu ☰ se voit sur « Partages ».
-    await aller(page, "/shares");
+    await allerSansRecharger(page, "/shares");
     await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
     const menu = page.locator("[data-menu]");
     await expect(menu.getByRole("link")).toHaveText(["Discussions", "Offres", "Partages", "Sécurité", "Mon compte"]);
@@ -268,13 +224,13 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
     await expect(page.locator("[data-salons-site]")).toHaveAttribute("href", "/");
     await shot(page, "salons-colonne-connecte", isMobile);
   }
-  await aller(page, "/shares");
+  await allerSansRecharger(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await expect(page.locator("[data-shares-session]")).toHaveCount(0);
 
   // Page Compte : pseudo en texte, crayon pour le modifier (D42-65), carte, écran de suppression
   // avec l'accès offert.
-  await aller(page, "/account");
+  await allerSansRecharger(page, "/account");
   await expect(page.locator("[data-pseudo-lu]")).toContainText(pseudo);
   await page.locator("[data-pseudo-crayon]").click();
   await expect(page.locator("[data-field-status]")).toHaveAttribute("data-field-status", "ok", { timeout: 30_000 });
@@ -319,7 +275,7 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
   // Ordinateur : « Se déconnecter » est dans le menu du compte (au nom du pseudo, 4 décembre), dans
   // la barre du site ; l'écran Discussions, en plein écran (9 décembre, §1), n'a pas cette barre.
   // Téléphone : sous la liste des sections de la page Compte (audit visuel B13).
-  if (!isMobile) await aller(page, "/shares");
+  if (!isMobile) await allerSansRecharger(page, "/shares");
   await ouvrirDeconnexion(page);
   await page.getByRole("dialog").getByRole("button", { name: "Se déconnecter" }).click();
   await expect(page.locator("[data-nav-logout], [data-compte-sortie]")).toHaveCount(0);
@@ -327,11 +283,11 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Ordinateur : la page reste ; téléphone (depuis la page Compte) : « Se connecter ».
   await expect(page).toHaveURL(isMobile ? /\/account\/sign-in$/ : /\/shares$/);
-  await aller(page, "/rooms");
+  await allerSansRecharger(page, "/rooms");
   await expect(page.locator("[data-rooms-signin]")).toBeVisible();
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await expect.poll(() => bases(page)).not.toContain("shhdrop-partages");
-  await aller(page, "/shares");
+  await allerSansRecharger(page, "/shares");
   await expect(page.locator("[data-share-card]")).toHaveCount(0);
   await page.reload();
   // Liste vide sans compte : la seule carte « Gardez vos partages » (pas deux cartes).
@@ -350,10 +306,10 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
 
   // Reconnexion : le salon et le partage reviennent du coffre.
   await connecter(page, shh.origin, cle);
-  await aller(page, "/rooms");
+  await allerSansRecharger(page, "/rooms");
   await confirmerSalons(page);
   await expect(page.locator("[data-share-card][data-sorte=salon]")).toBeVisible({ timeout: 30_000 });
-  await aller(page, "/shares");
+  await allerSansRecharger(page, "/shares");
   await expect(page.locator("[data-share-card]").filter({ hasText: "Note du compte" })).toHaveCount(1, { timeout: 30_000 });
 });
 
@@ -372,7 +328,7 @@ test("accès offert et compte : rien à arrêter sur la carte (aucune requête d
   page.on("request", (r) => {
     if (r.url().includes("/api/payment/cancel")) arrets.push(r.url());
   });
-  await aller(page, "/account");
+  await allerSansRecharger(page, "/account");
   const carte = page.locator("[data-carte-compte]");
   if (isMobile) await page.locator('[data-onglet="sec-capacites"]').click(); // la carte est dans « Mes capacités »
   await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert jusqu'au \d{1,2} \S+ \d{4}$/);

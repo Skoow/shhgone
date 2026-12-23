@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, stockageLocal, test as base } from "./fixtures";
-import { allerSansRecharger, confirmerSalons, deverrouiller, oublierCleListe, ouvrirDeconnexion, quitterCompteCree } from "./inscription-helpers";
+import { allerSansRecharger, confirmerSalons, connecter, deverrouiller, inscrire, oublierCleListe, ouvrirDeconnexion, quitterCompteCree } from "./inscription-helpers";
 
 const CAPTURES = process.env.SALONS_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 
@@ -83,42 +83,7 @@ async function serie(page: Page, chemin: string, nom: string, attendre: (p: Page
       await photo(page, `${nom}-${lang}-${w}`);
     }
   }
-}
-
-async function inscrire(page: Page, origin: string, pseudo: string, transport: "usb" | "internal" = "usb"): Promise<string> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport /* ordinateur : authentificateur externe (D42-59) ; téléphone : intégré */, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up?next=room");
-  await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click();
-  await bouton(page, "Je l'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-  return cle;
-}
-/** Reconnexion par la passkey (clé de récupération si cet appareil ne l'ouvre pas). */
-async function connecter(page: Page, origin: string, cle: string): Promise<void> {
-  await page.goto(origin + "/account/sign-in");
-  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
-  const repli = page.locator("[data-repli]");
-  const ouvert = page.locator("[data-connecte]");
-  await expect(ouvert.or(repli).first()).toBeVisible({ timeout: 30_000 });
-  if (await repli.isVisible()) {
-    await champ(page, "Clé de récupération").fill(cle);
-    await bouton(page, "Ouvrir").click();
-  }
-  await expect(ouvert).toBeVisible({ timeout: 30_000 });
-}
-const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
+}const bases = (page: Page) => page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
 /** Nombre d'entrées de la base de « Discussions » de l'appareil (scellées : seul leur nombre est lu). */
 const entreesGardees = (page: Page) =>
   page.evaluate(async () => {
@@ -204,7 +169,7 @@ test("nom du salon, salons rejoints dans Discussions, confirmation par passkey ;
   await ctxC.setExtraHTTPHeaders({ "X-Shh-Client-IP": "198.51.100.32" });
   try {
     // --- Un membre (avec compte) entre : il voit le nom ; pas de crayon pour lui -----------------
-    const cleB = await inscrire(pageB, shh.origin, `Noe${r.slice(0, 2)}x`, "internal");
+    const cleB = await inscrire(pageB, shh.origin, `Noe${r.slice(0, 2)}x`, { mobile: true });
     // Lien d'invitation ouvert dans une page neuve (liste fermée, cas ordinaire) : « Entrer dans le
     // salon » demande d'abord la passkey du compte (option a, décision du 6 décembre), puis la page
     // est rechargée tout de suite (avant l'écriture différée du coffre) : nom et « Ouvrir le salon »

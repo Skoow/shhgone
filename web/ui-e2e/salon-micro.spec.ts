@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
-import { quitterCompteCree } from "./inscription-helpers";
+import { inscrire, quitterCompteCree } from "./inscription-helpers";
 import { horsEcran } from "./mise-en-page";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
@@ -69,26 +69,6 @@ async function espion(page: Page): Promise<void> {
 }
 const microOuvert = (page: Page) => page.evaluate(() => (window as unknown as { __pistes: MediaStreamTrack[] }).__pistes.filter((t) => t.readyState === "live").length);
 
-async function inscrire(page: Page, origin: string, pseudo: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up?next=room");
-  await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click();
-  await bouton(page, "Je l'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-}
-
 async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string): Promise<void> {
   await page.goto(lien);
   await champ(page, "Mot de passe de la discussion").fill(mdp);
@@ -97,10 +77,6 @@ async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string):
   await champ(page, "Pseudonyme pour cette discussion").fill(pseudo);
   await bouton(page, "Entrer dans la discussion").click();
   await expect(page.getByRole("log")).toBeVisible();
-}
-
-async function sansDefilementHorizontal(page: Page, w: number): Promise<void> {
-  expect(await horsEcran(page)).toEqual([]);
 }
 
 test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, refus", async ({ page, shh, browser }) => {
@@ -115,6 +91,11 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
   await expect(page.getByRole("log")).toBeVisible();
   await expect(titre(page, "Une discussion qui s'efface")).toHaveCount(0);
 
+  // Un membre déjà là : c'est lui qui recevra le premier vocal.
+  const ctxB = await (browser as Browser).newContext({ viewport: { width: 1280, height: 900 }, locale: "fr-FR", timezoneId: "Europe/Paris" });
+  const pageB = await ctxB.newPage();
+  await rejoindre(pageB, lien, mdp, "Bruno");
+
   // --- Ordinateur, 1440 px : clic simple → verrouillé dans la ligne, plus de fenêtre ---------------
   await micro(page).click();
   await expect(panneau(page)).toHaveAttribute("data-enregistreur", "enregistre");
@@ -124,7 +105,7 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
   await expect(page.locator("[data-duree]")).toHaveText(/^0:0[1-9]$/u, { timeout: 5_000 }); // la durée défile
   await expect(page.locator("[data-onde] .b")).not.toHaveCount(0);
   await expect(page.locator("[role=timer]")).toHaveAttribute("aria-label", /^Durée : 0:\d\d$/u);
-  await sansDefilementHorizontal(page, 1440);
+  expect(await horsEcran(page)).toEqual([]);
   // I1 (9 décembre) : pilule du chrono et de l'onde, puis Supprimer, Pause et Envoyer dessous ;
   // la pause arrête le chrono, la reprise le relance. Aucun bouton « vue unique ».
   const pause = panneau(page).getByRole("button", { exact: true, name: "Mettre l'enregistrement en pause" });
@@ -140,6 +121,11 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
   await envoyer(page).click();
   await expect(panneau(page)).toHaveCount(0);
   await expect(vocaux(page)).toHaveCount(1, { timeout: 30_000 });
+  // Reçu et déchiffré : le lecteur du destinataire en connaît la durée.
+  await expect(vocaux(pageB)).toHaveCount(1, { timeout: 30_000 });
+  await expect.poll(() => vocaux(pageB).evaluate((a: HTMLAudioElement) => a.readyState), { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  await expect(pageB.getByRole("log").locator("[data-vocal-duree]")).toHaveText(/^0:0[1-9]$/u);
+  await ctxB.close();
   await expect(micro(page)).toBeFocused();
   await expect.poll(() => microOuvert(page)).toBe(0);
   // I2, I3 : la bulle du vocal (pastille, ▶, onde à curseur, durée) ; l'écoute change la pastille
@@ -209,7 +195,7 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
       await expect(panneau(p)).toHaveAttribute("data-enregistreur", "enregistre");
       const invite = await p.evaluate(() => [document.querySelector(".invite")!.getBoundingClientRect().width, document.querySelector(".glisser")!.getBoundingClientRect().width]);
       expect(invite[0]).toBeLessThanOrEqual(invite[1]! + 0.5);
-      await sansDefilementHorizontal(p, w);
+      expect(await horsEcran(p)).toEqual([]);
       await photo(p, `${w}-maintien`);
       // Glisser vers la gauche jusqu'au bout : annulé, rien d'envoyé, micro éteint.
       for (let i = 1; i <= 20; i++) await doigt("touchMove", cx - i * 12, cy);
@@ -226,7 +212,7 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
       await expect(envoyer(p)).toBeVisible();
       await p.waitForTimeout(1_500);
       await expect(panneau(p)).toHaveAttribute("data-enregistreur", "enregistre");
-      await sansDefilementHorizontal(p, w);
+      expect(await horsEcran(p)).toEqual([]);
       await photo(p, `${w}-verrouille`);
       await zone(p).getByRole("button", { exact: true, name: "Supprimer l'enregistrement" }).tap();
       await expect(panneau(p)).toHaveCount(0);
@@ -241,7 +227,7 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
   const ctxR = await (browser as Browser).newContext({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true, locale: "fr-FR", timezoneId: "Europe/Paris" });
   try {
     await ctxR.addInitScript(() => {
-      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("refus", "NotAllowedError"));
+      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("refus", "NotAllowedError"));
     });
     const pr = await ctxR.newPage();
     await rejoindre(pr, lien, mdp, "Ines");
@@ -250,7 +236,7 @@ test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, ref
     await expect(alerte).toContainText("L'accès au micro a été refusé.");
     await expect(alerte).toContainText("autorisez le micro dans les réglages du site");
     await expect(panneau(pr)).toHaveAttribute("data-enregistreur", "erreur");
-    await sansDefilementHorizontal(pr, 360);
+    expect(await horsEcran(pr)).toEqual([]);
     await photo(pr, "360-refus");
     await panneau(pr).getByRole("button", { name: "Fermer", exact: true }).tap();
     await expect(panneau(pr)).toHaveCount(0);

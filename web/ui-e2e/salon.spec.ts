@@ -17,7 +17,7 @@ import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { findIn, needle, scanDir } from "../e2e/scan";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
-import { quitterCompteCree } from "./inscription-helpers";
+import { inscrire, quitterCompteCree } from "./inscription-helpers";
 
 const FICHIERS = fileURLToPath(new URL("./files", import.meta.url));
 
@@ -45,28 +45,7 @@ const zone = (page: Page) => page.getByRole("region", { name: "Conversation", ex
 /**
  * Inscription complète par l'interface avec une passkey (authentificateur virtuel), suite
  * « salon » : pseudo, passkey, clé de récupération notée, un groupe retapé.
- */
-async function inscrire(page: Page, origin: string, pseudo: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: base.info().project.use.isMobile ? "internal" : "usb" /* ordinateur : authentificateur externe (D42-59, passkey créée sur le téléphone, cross-platform) */, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up?next=room");
-  await expect(titre(page, "Créer un compte")).toBeVisible();
-  await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click(); // « Je l\'ai notée » attend la clé copiée ou téléchargée
-  await bouton(page, "Je l\'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-}
-async function envoyer(page: Page, texte: string): Promise<void> {
+ */async function envoyer(page: Page, texte: string): Promise<void> {
   await saisie(page).fill(texte);
   await zone(page).getByRole("button", { name: "Envoyer", exact: true }).click();
   await expect(fil(page).locator("p.texte").getByText(texte, { exact: true })).toBeVisible();

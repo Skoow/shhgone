@@ -13,8 +13,8 @@ import { ouvrirDeconnexion, versSuppression } from "./inscription-helpers";
 const PSEUDO = "LeaDemo";
 
 /**
- * Navigation dans l'application, sans rechargement : une session sans « Rester connecté » ne
- * survit pas à un rechargement (voulu), `page.goto` la fermerait.
+ * Navigation dans l'application, sans rechargement : le faux serveur de la démo est dans la page,
+ * `page.goto` l'effacerait.
  */
 async function aller(page: Page, url: string, chemin: string) {
   const cible = new URL(url).pathname + chemin;

@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
-import { confirmerSalons, quitterCompteCree } from "./inscription-helpers";
+import { confirmerSalons, inscrire, quitterCompteCree } from "./inscription-helpers";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -22,23 +22,7 @@ const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1
 
 /** Compte créé par l'interface (passkey virtuelle), puis le formulaire « Créer une discussion ». */
 async function versNouveau(page: Page, origin: string, mobile: boolean): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: mobile ? "internal" : "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up?next=room");
-  await page.getByLabel("Pseudo", { exact: true }).and(page.locator("input")).fill(`Ecr${randomBytes(3).toString("hex")}`);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click();
-  await bouton(page, "Je l'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
+  await inscrire(page, origin, `Ecr${randomBytes(3).toString("hex")}`, { mobile });
   await quitterCompteCree(page);
   await expect(titre(page, "Créer une discussion")).toBeVisible();
 }
@@ -182,17 +166,22 @@ test("déconnexion dans un autre onglet : la discussion ouverte s'arrête, rien 
   await expect(message).toHaveCount(0);
   await page.screenshot({ path: `test-results/captures/salon-deconnecte-${isMobile ? "telephone" : "ordinateur"}.png` });
   await page.close();
-  const restes = await autre.evaluate(async () => {
-    if (!(await indexedDB.databases()).some((d) => d.name === "shhdrop-salon")) return 0;
-    const db = await new Promise<IDBDatabase>((ok, ko) => {
-      const r = indexedDB.open("shhdrop-salon");
-      r.onsuccess = () => ok(r.result);
-      r.onerror = () => ko(r.error);
-    });
-    let n = 0;
-    for (const m of db.objectStoreNames) n += await new Promise<number>((ok) => (db.transaction(m).objectStore(m).count().onsuccess = (e) => ok((e.target as IDBRequest<number>).result)));
-    db.close();
-    return n;
+  // Aucun enregistrement dans aucune base, hors la clé d'appareil (D42-119) et les clés neuves de bases vides.
+  const restes = () => autre.evaluate(async () => {
+    const noms: string[] = [...Object.keys(sessionStorage), ...Object.keys(localStorage)];
+    for (const { name } of await indexedDB.databases()) {
+      const db = await new Promise<IDBDatabase>((ok, ko) => {
+        const r = indexedDB.open(name!);
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => ko(r.error);
+      });
+      for (const m of db.objectStoreNames) {
+        const cles = await new Promise<IDBValidKey[]>((ok) => (db.transaction(m).objectStore(m).getAllKeys().onsuccess = (e) => ok((e.target as IDBRequest<IDBValidKey[]>).result)));
+        noms.push(...cles.filter((c) => c !== "key").map((c) => `${name}/${m}/${String(c)}`));
+      }
+      db.close();
+    }
+    return noms;
   });
-  expect(restes).toBe(0);
+  await expect.poll(restes).toEqual(["shhdrop-appareil/meta/flag:pub"]);
 });
