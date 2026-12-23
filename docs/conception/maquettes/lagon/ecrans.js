@@ -273,6 +273,6 @@ function loupe(m) {
 // « Masquer mon adresse IP » d'un seul vaut pour les deux : l'autre le voit, sans rien faire (Noé l'a activé dans la maquette).
 const ipMasquee = (k) => SW.ip[2] || k === "noe" ? `<p class="ipm">${ic("shield-check")}Adresses IP masquées${SW.ip[2] ? "" : `, activé par ${NOMS[k].split(" ")[0]}`}</p>` : "";
 // Pendant un appel, un autre qui appelle ne sonne pas : un appel manqué, c'est tout.
-const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis verre" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${NOMS[k]}</b><small>Appel manqué, 18:09</small></span>${ic("phone-x!")}</button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); };
+const appelManque = (x, k) => { if (!x.debut) return; $(".ecran", x.el).insertAdjacentHTML("beforeend", `<button class="avis verre" role="status" data-va="conversation" data-q="${k}">${av(k)}<span><b>${ic("phone-x!")}${NOMS[k]}</b><small>Appel manqué, 18:09</small></span></button>`); const a = $(".avis", x.el); setTimeout(() => { a.classList.add("part"); setTimeout(() => a.remove(), 300); }, 6000); };
 function ligneSys(x, t) { x.filDe(x.qui).insertAdjacentHTML("beforeend", sys(t)); }
 function entrer(x, l) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => !l.includes(d[0])); g.m.push(...l); l.forEach((k) => ligneSys(x, `${NOMS[k]} a rejoint le groupe`)); relit(x); }
