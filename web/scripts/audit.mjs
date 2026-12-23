@@ -18,9 +18,13 @@ try {
   out = e.stdout; // npm audit sort en erreur dès qu'il trouve un avis
 }
 const report = JSON.parse(out);
+if (report.error || typeof report.vulnerabilities !== "object") {
+  console.error(`npm audit (${dir}) n'a pas pu se faire : ${report.message ?? "rapport sans « vulnerabilities »"}`);
+  process.exit(1);
+}
 const LEVELS = ["info", "low", "moderate", "high", "critical"];
 const bad = [];
-for (const [name, v] of Object.entries(report.vulnerabilities ?? {})) {
+for (const [name, v] of Object.entries(report.vulnerabilities)) {
   for (const via of v.via) {
     if (typeof via !== "object") continue; // dépendance d'un paquet vulnérable : compté à la source
     if (LEVELS.indexOf(via.severity) < LEVELS.indexOf("high")) continue;
