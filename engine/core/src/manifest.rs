@@ -275,7 +275,8 @@ pub const TITLE_MAX: usize = 80;
 ///    U+202A–U+202E et U+2066–U+2069, LRM, RLM, ALM, largeur nulle, BOM, étiquettes…), sauf
 ///    U+200D et U+FE0F, gardés pour les séquences emoji ;
 /// 3. NFC ;
-/// 4. espaces regroupées, rognées en bord.
+/// 4. espaces regroupées, rognées en bord ;
+/// 5. rien si seuls restent des espaces, U+200D et U+FE0F (nom invisible).
 ///
 /// `None` si rien ne reste ou si le résultat dépasse [`TITLE_MAX`] points de code (lecture
 /// tolérante : un titre hostile ou d'une version future vaut « aucun titre »).
@@ -320,6 +321,12 @@ fn cleaned(raw: &str) -> String {
         }
     }
     kept.zeroize();
+    if out
+        .chars()
+        .all(|c| matches!(c, ' ' | '\u{200D}' | '\u{FE0F}'))
+    {
+        out.clear();
+    }
     out
 }
 
@@ -532,7 +539,7 @@ fn wipe(v: Value) {
 }
 
 /// JSON du manifeste, octet pour octet celui de `JSON.stringify` dans l'ancien moteur. Aucune
-/// vérification ici (taille, droits, places) : `seal_final` les fait. Tampon alloué une fois à
+/// vérification ici (taille, droits, places) : `elements::seal_final_forme` les fait. Tampon alloué une fois à
 /// la bonne taille, mis à zéro à la destruction.
 pub fn to_json(m: &Manifest) -> Zeroizing<Vec<u8>> {
     let mut n = 0;

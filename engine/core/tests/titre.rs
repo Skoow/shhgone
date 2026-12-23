@@ -9,13 +9,15 @@
 mod support;
 
 use serde_json::{Value, json};
-use shhdrop_core::elements::{FinalEntry, FinalKind, seal_final, seal_final_titled};
-use shhdrop_core::envelope::content_keys;
+use shhdrop_core::elements::{FinalEntry, FinalKind, Sealed, seal_final_forme};
+use shhdrop_core::envelope::{ContentKeys, content_keys};
+use shhdrop_core::format::Palier;
 use shhdrop_core::kdf::sha256;
 use shhdrop_core::manifest::{
     Entry, Kind, Manifest, Rights, TITLE_MAX, clean_title, parse, title_for_seal, to_json,
 };
-use shhdrop_core::{Error, Seed};
+use shhdrop_core::native::RustCrypto;
+use shhdrop_core::{Error, Result, Seed};
 use support::{block_on, hex, platform, unhex};
 use zeroize::Zeroizing;
 
@@ -156,6 +158,18 @@ fn clean_table() -> Vec<(&'static str, String, Option<String>, bool)> {
             format!("{}\u{344}", "-".repeat(79)),
             None,
             true,
+        ),
+        (
+            "U+200D et U+FE0F seuls : aucun titre",
+            "\u{200d}\u{fe0f}".into(),
+            None,
+            false,
+        ),
+        (
+            "U+200D entre des blancs : aucun titre",
+            " \u{200d} \u{200d} ".into(),
+            None,
+            false,
         ),
     ]
 }
@@ -394,16 +408,27 @@ fn final_entries() -> Vec<FinalEntry> {
     }]
 }
 
+fn seal_final_titled(
+    entries: &[FinalEntry],
+    keys: &ContentKeys<RustCrypto>,
+    rights: Option<&str>,
+    title: Option<&str>,
+) -> Result<Sealed> {
+    block_on(seal_final_forme(
+        entries,
+        keys,
+        rights,
+        None,
+        Palier::Gratuit,
+        title,
+        false,
+    ))
+}
+
 fn seal_case(r: &[u8], title: Option<&str>) -> Value {
     let p = platform(1);
     let keys = block_on(content_keys(&p, &Seed::from_slice(r).unwrap())).unwrap();
-    match block_on(seal_final_titled(
-        &final_entries(),
-        &keys,
-        Some("enregistrer"),
-        None,
-        title,
-    )) {
+    match seal_final_titled(&final_entries(), &keys, Some("enregistrer"), title) {
         Err(e) => json!({ "error": e.to_string() }),
         Ok(fin) => json!({
             "bucket": fin.bucket,
@@ -527,16 +552,6 @@ fn v2_titre() {
 }
 
 #[test]
-fn sans_titre_seal_final_inchange() {
-    // `seal_final` (sans titre) et `seal_final_titled(…, None)` : même morceau chiffré.
-    let r = derived("r/0");
-    let p = platform(1);
-    let keys = block_on(content_keys(&p, &Seed::from_slice(&r).unwrap())).unwrap();
-    let a = block_on(seal_final(&final_entries(), &keys, None, None)).unwrap();
-    assert_eq!(seal_case(&r, None)["tail_sha256"], hex(&sha256(&a.tail)));
-}
-
-#[test]
 fn ordre_des_refus() {
     let p = platform(1);
     let keys = block_on(content_keys(
@@ -546,35 +561,14 @@ fn ordre_des_refus() {
     .unwrap();
     let long = "a".repeat(TITLE_MAX + 1);
     // Aucun élément, puis droits invalides : avant le titre.
-    let e = block_on(seal_final_titled(&[], &keys, None, None, Some(&long)));
+    let e = seal_final_titled(&[], &keys, None, Some(&long));
     assert_eq!(e.err(), Some(Error::Vide));
-    let e = block_on(seal_final_titled(
-        &final_entries(),
-        &keys,
-        Some("coffre"),
-        None,
-        Some(&long),
-    ));
+    let e = seal_final_titled(&final_entries(), &keys, Some("coffre"), Some(&long));
     assert_eq!(e.err(), Some(Error::DroitsInvalides));
     // Refus du titre : la clé n'est pas usée.
-    let e = block_on(seal_final_titled(
-        &final_entries(),
-        &keys,
-        None,
-        None,
-        Some(&long),
-    ));
+    let e = seal_final_titled(&final_entries(), &keys, None, Some(&long));
     assert_eq!(e.err(), Some(Error::TitreTropLong));
-    assert!(
-        block_on(seal_final_titled(
-            &final_entries(),
-            &keys,
-            None,
-            None,
-            Some("ok")
-        ))
-        .is_ok()
-    );
+    assert!(seal_final_titled(&final_entries(), &keys, None, Some("ok")).is_ok());
 }
 
 #[test]

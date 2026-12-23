@@ -192,6 +192,22 @@
         "error": "titre_trop_long"
       },
       "title_hex": null
+    },
+    {
+      "in_hex": "e2808defb88f",
+      "label": "U+200D et U+FE0F seuls : aucun titre",
+      "seal": {
+        "title_hex": null
+      },
+      "title_hex": null
+    },
+    {
+      "in_hex": "20e2808d20e2808d20",
+      "label": "U+200D entre des blancs : aucun titre",
+      "seal": {
+        "title_hex": null
+      },
+      "title_hex": null
     }
   ],
   "constants": {
