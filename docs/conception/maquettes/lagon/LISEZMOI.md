@@ -47,9 +47,10 @@ d'exemple.
 - 23 décembre, taille et appels : le réglage de taille (125 à 200 %) est retiré (décision du propriétaire) ;
   aucun zoom en pinçant, sauf une photo ou une vidéo ouverte (`loupe`) ; « Adresses IP masquées, activé par Noé » en
   appelant Noé ; Réglages, « Appel manqué pendant un appel ».
-- 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant « Appel manqué », toute la ligne en rouge sur un léger fond rouge (aucune icône au bout des lignes), dans l'onglet
+- 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant « Appel manqué », toute la ligne en rouge (aucune icône au bout des lignes), dans l'onglet
   Appels comme dans l'avis pendant un appel. Listes (décision du propriétaire) : chaque ligne sur un fond translucide,
-  pour la délimiter ; les coches suivent le texte du dernier message, à sa droite ; Contacts : une ligne de 5 « Favoris » au plus en haut, choisis dans la fiche du contact (« Favori »).
+  pour la délimiter ; nouveau : léger fond rouge (appel manqué) ou bleu (non lu), retiré une fois la page vue, le
+  nombre de messages reste jusqu'à la lecture ; les coches suivent le texte du dernier message, à sa droite ; Contacts : une ligne de 5 « Favoris » au plus en haut, choisis dans la fiche du contact (« Favori »).
 - 23 décembre : le pan de soie derrière les listes et les conversations est retiré (deux lueurs douces du thème à la
   place ; la soie ne reste que dans les avatars). Minuteur : contour de l'heure (`.mince`). `couleurs.js` : « Mes couleurs ». Couleur de l'app : bleu. Bouton rond « Aller en bas »
   avec le nombre de non lus. `accueil.html` : page d'accueil, avec la vraie maquette de l'app dans le téléphone ;

@@ -432,6 +432,9 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
   contournable (photo d'un autre téléphone) ; impossible sur le site.
 - **Favoris** (décision du propriétaire, 23 décembre) : 5 au plus, sur une ligne en haut des contacts, choisis dans la fiche de
   chacun ; gardés dans le coffre chiffré avec les contacts, jamais annoncés à la personne ni connus du serveur.
+- **Nouveautés dans les listes** (décision du propriétaire, 23 décembre) : léger fond bleu sur une discussion non lue, rouge
+  sur un appel manqué ; retiré dès que la page a été vue puis quittée (page ou app) ; le nombre de messages reste
+  jusqu'à la lecture.
 - **Taille de l'app** (décision du propriétaire, 23 décembre) : une seule, sans réglage (125 à 200 % essayés puis retirés) ; jamais de
   zoom en pinçant dans l'app, sauf sur une photo ou une vidéo ouverte.
 - **Mode strict**, en un geste : tout ce qui précède au plus fermé.
