@@ -16,7 +16,7 @@ import (
 // WebSocket du salon : GET /api/rooms/ws.
 // Aucun secret dans l'URL : le jeton de membre arrive dans le premier message (accueil).
 
-// Places des WebSocket ouverts : 2 000 au total, 32 par connexion (/64 ou IPv4), 250 par /48.
+// Places des WebSocket ouverts : 2 000 au total, 32 par /64 IPv6, 250 par /48 (IPv6 ou IPv4).
 // Un WebSocket par salon (décision du propriétaire du 10 décembre : une connexion commune à
 // tous les salons d'une personne les relierait entre eux aux yeux du serveur) ; tous les salons
 // de la liste restent connectés (messagerie, phase 2), y compris

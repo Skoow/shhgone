@@ -33,6 +33,9 @@ func TestWriter(t *testing.T) {
 	if err != nil || fi.ModTime().Unix() != 0 || fi.Size() != 10 {
 		t.Fatal(fi.ModTime(), fi.Size(), err)
 	}
+	if b, err := os.ReadFile(filepath.Join(s.Dir, id)); err != nil || string(b) != "\x00\x00\x00\x00\x00\x00\x00abc" {
+		t.Fatalf("%q %v", b, err)
+	}
 	if _, err := s.OpenWriter("../x"); err == nil {
 		t.Fatal("identifiant invalide accepté")
 	}

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -209,7 +210,7 @@ func TestPoigneesReelles(t *testing.T) {
 		if v := resp.Header.Values("Sec-WebSocket-Extensions"); len(v) != 0 {
 			t.Errorf("%s : Sec-WebSocket-Extensions %v", c.nom, v)
 		}
-		// Connexion coupée par brut : la place est rendue avant le cas suivant (4 par adresse).
+		// Connexion coupée par brut : la place est rendue avant le cas suivant.
 		attendre(t, 5*time.Second, func() bool { return b.e.srv.wsSlots.Len() == 0 })
 	}
 }
@@ -455,6 +456,29 @@ func TestWSPlaces(t *testing.T) {
 	cs[0].CloseNow()
 	attendre(t, 5*time.Second, func() bool { return b.e.srv.wsSlots.Len() == wsPer48-1 })
 	b.ouvrir(t)
+}
+
+// Au plus wsPer64 WebSocket par /64 ; un autre /64 du même /48 garde ses places.
+func TestWSPlacesPar64(t *testing.T) {
+	b := nouveauWS(t, nil)
+	dial := func(ip string) (int, error) {
+		_, resp, err := b.dial(t, http.Header{"Origin": {origineSalon}, "X-Shh-Client-IP": {ip}}, nil)
+		if resp == nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode, err
+	}
+	for i := range wsPer64 {
+		if _, err := dial(fmt.Sprintf("2001:db8:1:1::%x", i+1)); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if code, _ := dial("2001:db8:1:1::ffff"); code != http.StatusTooManyRequests {
+		t.Fatal("au-delà de wsPer64 :", code)
+	}
+	if _, err := dial("2001:db8:1:2::1"); err != nil {
+		t.Fatal("autre /64 :", err)
+	}
 }
 
 // Review Focus 3 : les délais HTTP (ReadTimeout, WriteTimeout) posés avant la mise à niveau ne

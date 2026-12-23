@@ -100,25 +100,26 @@ func waitFor(t *testing.T, what string, f func() bool) {
 	t.Fatal("délai dépassé :", what)
 }
 
-// 200 GET de segments de 4 Mio que le client ne lit pas. Avant : chaque requête
-// gardait le segment entier en mémoire (+805 Mio mesurés).
+// 150 GET de segments de 4 Mio que le client ne lit pas. Avant : chaque requête
+// gardait le segment entier en mémoire (+805 Mio mesurés pour 200).
 // Servis en flux, ils ne tiennent que leurs tampons de copie.
 func TestSlowReadersHeapBounded(t *testing.T) {
 	if testing.Short() {
 		t.Skip("lent")
 	}
-	const N = 200
+	const N = 150
 	x := defaultTransfers()
 	x.dl = limits.NewSlots(1000, 1000, 1000) // pas de borne : seule la mémoire est mesurée
 	e := newEnvFull(t, false, nil, nil, x)
-	ids, toks := e.tokens(t, 80, N/4) // ≤ 4 lectures du segment 0 par jeton (budget)
+	ids, toks := e.tokens(t, 80, N/3) // 3 lectures du segment 0 par jeton (budget)
 	srv := prodServer(t, e.h)
 	runtime.GC()
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)
 	for i := 0; i < N; i++ {
-		slowGET(t, srv, ids[i/4], 0, toks[i/4], "2001:db8::1")
+		slowGET(t, srv, ids[i/3], 0, toks[i/3], "2001:db8::1")
 	}
+	waitFor(t, "toutes les lectures en cours", func() bool { return x.dl.Len() == N })
 	time.Sleep(2 * time.Second)
 	runtime.GC()
 	var after runtime.MemStats
@@ -129,7 +130,7 @@ func TestSlowReadersHeapBounded(t *testing.T) {
 		t.Fatalf("tas en usage +%d Mio pour %d GET non lus (borne : 48 Mio)", grow>>20, N)
 	}
 	// Témoin : les requêtes étaient bien en cours (un GET lu en entier passe toujours).
-	if resp, b := getSeg(t, srv, ids[N/4-1], 1, toks[N/4-1], "2001:db8:5::1"); resp.StatusCode != 200 ||
+	if resp, b := getSeg(t, srv, ids[len(ids)-1], 1, toks[len(toks)-1], "2001:db8:5::1"); resp.StatusCode != 200 ||
 		len(b) != share.SegmentSize(80, 1) {
 		t.Fatal(resp.Status, len(b))
 	}
@@ -319,6 +320,50 @@ func putSeg(t *testing.T, srv *httptest.Server, tok string, n int, body []byte, 
 	return resp.StatusCode
 }
 
+// Un transfert juste au débit minimal n'est jamais coupé, si long soit-il : chaque tranche servie
+// repousse l'échéance ; juste en dessous, elle tombe.
+func TestDebitMinimalTenu(t *testing.T) {
+	const debit = 1000
+	depart := time.Unix(1000, 0)
+	for _, c := range []struct {
+		nom     string
+		parSec  int
+		tranche int // tranche où l'échéance tombe (0 : jamais)
+	}{{"au débit", debit, 0}, {"en dessous", debit - 1, 1}} {
+		for sens, passer := range map[string]func(*pacer, int) error{
+			"envoi": func(p *pacer, n int) error {
+				_, err := io.ReadFull(paceReader{strings.NewReader(strings.Repeat("a", n)), p}, make([]byte, n))
+				return err
+			},
+			"lecture": func(p *pacer, n int) error { _, err := paceWriter{io.Discard, p}.Write(make([]byte, n)); return err },
+		} {
+			t.Run(c.nom+", "+sens, func(t *testing.T) {
+				now := depart
+				var echeance time.Time
+				p := newPacer(func(x time.Time) error { echeance = x; return nil },
+					transfers{window: 10 * time.Second, minRate: debit, now: func() time.Time { return now }})
+				if err := p.arm(); err != nil {
+					t.Fatal(err)
+				}
+				tombe := 0
+				for s := 1; s <= 30 && tombe == 0; s++ {
+					now = now.Add(time.Second)
+					if now.After(echeance) {
+						tombe = (s - 1) / 10
+						break
+					}
+					if err := passer(p, c.parSec); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if tombe != c.tranche {
+					t.Fatalf("échéance tombée à la tranche %d, attendu %d", tombe, c.tranche)
+				}
+			})
+		}
+	}
+}
+
 // 64 PUT lents (1 octet sur 4 Mio annoncés) depuis 8 adresses IPv4, 2 envois
 // chacune, prenaient toutes les places d'envoi pendant 138 s (échéance absolue) ; un envoi
 // honnête recevait 503. Avec le débit minimal mesuré par tranche, ils sont
@@ -395,18 +440,17 @@ func TestPUTsPerUpload(t *testing.T) {
 	}
 }
 
-// 4 GET simultanés au plus par ouverture (partage, n° d'ouverture) ; le client du
-// site n'en fait qu'un à la fois (web/src/transfer/client.ts, lecture en flux du moteur).
+// dlPerOpen GET simultanés au plus par ouverture (partage, n° d'ouverture).
 func TestGETsPerOpen(t *testing.T) {
 	e := newEnv(t, false, nil)
 	ids, toks := e.tokens(t, 80, 2)
 	srv := prodServer(t, e.h)
-	for i := 0; i < dlPerOpen; i++ { // segment 1 (1 Mio) : 4 lectures tiennent dans le budget
+	for i := 0; i < dlPerOpen; i++ { // segment 1 (1 Mio) : les lectures tiennent dans le budget
 		slowGET(t, srv, ids[0], 1, toks[0], fmt.Sprintf("198.51.100.%d", i))
 	}
 	waitFor(t, "places prises", func() bool { return e.srv.xfer.dl.Len() == dlPerOpen })
 	if resp, _ := getSeg(t, srv, ids[0], 1, toks[0], "198.51.100.200"); resp.StatusCode != 429 {
-		t.Fatal("5ᵉ GET de la même ouverture :", resp.Status)
+		t.Fatal("GET de trop de la même ouverture :", resp.Status)
 	}
 	if resp, b := getSeg(t, srv, ids[1], 1, toks[1], "198.51.100.200"); resp.StatusCode != 200 || len(b) != share.SegmentSize(80, 1) {
 		t.Fatal("autre ouverture refusée :", resp.Status)

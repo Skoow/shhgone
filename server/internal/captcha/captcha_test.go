@@ -217,7 +217,7 @@ func TestForged(t *testing.T) {
 	noDelim := ch
 	noDelim.Salt = strings.TrimSuffix(ch.Salt, "&")
 	bad = append(bad, payload(noDelim, n))
-	// Défi recalculé avec un sel de notre choix (sans la clé) : refusé.
+	// Sel hors format, défi recalculé sans la clé : refusé.
 	forgedSalt := strings.Replace(ch.Salt, "?expires=", "x?expires=", 1)
 	h := sha256.Sum256([]byte(forgedSalt + "1"))
 	bad = append(bad, payload(Challenge{Algorithm: "SHA-256", Challenge: hex.EncodeToString(h[:]),
