@@ -24,8 +24,8 @@
     children: Snippet;
     /** Emplacement du bandeau de démo (vide hors démo). */
     banner?: Snippet;
-    /** Vrai pendant un envoi : le pied reste affiché mais ses liens sont désactivés, pour
-     *  qu'aucun clic ne quitte la page et coupe l'envoi. */
+    /** Vrai pendant un envoi : les liens de l'en-tête et du menu sont désactivés, pour qu'aucun
+     *  clic ne quitte la page et coupe l'envoi. */
     busy?: boolean;
     /** Barre d'onglets du téléphone (app/tabbar.ts) ; rendue sous 768 px seulement (CSS). */
     tabs?: boolean;
@@ -81,25 +81,19 @@
     main?.focus();
   }
 
-  // Lien désactivé pendant l'envoi : annoncé comme tel, avec sa raison, et GARDÉ dans le parcours
-  // clavier comme la langue et le nettoyage (sur « Lien prêt », Tab sautait les liens
-  // mais pas les boutons ; un élément désactivé reste trouvable, sa raison se lit).
+  // Logo désactivé pendant l'envoi : annoncé comme tel, avec sa raison, et GARDÉ dans le parcours
+  // clavier (un élément désactivé reste trouvable, sa raison se lit).
   const off = $derived(busy ? { "aria-disabled": "true" as const, "aria-describedby": "foot-busy", title: t("foot.busy") } : {});
 
-  // Téléphone (< 900 px), en-tête d'écran natif : retour en haut à gauche sur les pages
-  // secondaires de l'expéditeur, et le grand titre de l'écran qui se réduit dans la barre une
-  // fois défilé (titre marqué data-large-title, sinon le h1 de l'écran). Sur ordinateur, rien ne change.
-  // Pages d'information : leur propre fichier HTML (pages séparées) ; en-tête ordinaire (logo,
-  // menu), pas de « Retour » comme un écran de l'application.
-  // Campagne d'essais (6 décembre, TRANS-15, proposition 1) : plus de bouton « Retour » à la place
-  // du logo (il menait toujours à l'accueil, pas à la page d'avant) : le logo sur toutes les pages,
-  // et « Précédent » du téléphone fait la page d'avant (app/precedent.ts).
+  // Téléphone (< 900 px) : le grand titre de l'écran se réduit dans la barre une fois défilé (titre
+  // marqué data-large-title, sinon le h1 de l'écran). Sur ordinateur, rien ne change. Le logo est sur
+  // toutes les pages ; « Précédent » du téléphone fait la page d'avant (app/precedent.ts).
   // Pied de page seulement sur l'accueil, les pages d'information et chez le destinataire (son lien
   // « Signaler » y vit) ; les écrans de l'application (partage, partages, compte, salons) n'ont que
   // leur barre, comme une app (décision du propriétaire du 12 décembre).
   const ECRANS_APP: ReadonlySet<string> = new Set(["envoyer", "envois", "compte", "connexion", "inscription", "recuperation", "salon", "salons", "salonnouveau", "manage"]);
   const pied = $derived(!ECRANS_APP.has(router.current.name));
-  type FootLink = { label: string; court?: string; path?: string; url?: string; soon?: boolean; report?: boolean };
+  type FootLink = { label: string; court?: string; path?: string; url?: string; report?: boolean };
   // Liens de chaque colonne rangés par ordre alphabétique de leur libellé, dans la langue
   // affichée (demande du propriétaire, 1er décembre) : accents et majuscules ignorés.
   // Colonnes rangées de même par leur titre (Aide, Confiance, Légal ; décision du 9 décembre).
@@ -140,7 +134,6 @@
   ], (c) => c.title, getLang()));
   // « Envoyer » (/) n'est la page courante que sur l'accueil : un partage ouvert a aussi « / » pour chemin.
   const pathHere = (p: string) => (router.current.name !== "notfound" && currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
-  // « Mes partages » et « Mes salons » sont des onglets racine quand la barre d'onglets est là : pas de Retour.
 
   let small = $state("");
   let raf = 0;
@@ -161,7 +154,10 @@
   $effect(() => {
     void router.current;
     queue();
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    };
   });
 
 </script>
@@ -186,7 +182,7 @@
 <header class={["top", { scrolled, tabs }]}>
   <div class="bar wrap">
     <p class={["small", { on: small !== "" }]} aria-hidden="true">{small}</p>
-    <!-- Pendant un envoi et sur « Lien prêt » : désactivé comme le pied. -->
+    <!-- Pendant un envoi et sur « Lien prêt » : désactivé. -->
     <a class="logo" href={href("/")} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/"))} aria-label={t("shell.home")} {...off}>
       <!-- Logo « Trame » (scripts/gen-logo.mjs) ; l'introduction ne se joue que sur l'accueil, une fois par chargement. -->
       <Logo />
@@ -211,16 +207,16 @@
 {#snippet lib(l: FootLink)}{#if l.court}<span class="lg">{l.label}</span><span class="ct" aria-hidden="true">{l.court}</span>{:else}{l.label}{/if}{/snippet}
 
 {#if pied}
-<footer class={["foot", { busy }]} data-foot>
+<footer class="foot" data-foot>
   <div class="wrap foot-in">
     <div class="brand">
-      <a class="foot-logo" href={href("/")} aria-label={t("shell.home")} {...off} onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/"))}><Logo /></a>
+      <a class="foot-logo" href={href("/")} aria-label={t("shell.home")} onclick={(e) => followLink(e, "/")}><Logo /></a>
       <p class="tag">{t("foot.tagline")}</p>
       <!-- Thème (9 décembre) : interrupteur soleil | lune, sous la phrase de la marque, au même
            endroit sur ordinateur et sur téléphone. -->
-      <ThemeToggle disabled={busy} />
+      <ThemeToggle />
     </div>
-    <nav class={["cols", { two: footCols.length === 2 }]} aria-label={t("shell.nav")}>
+    <nav class="cols" aria-label={t("shell.nav")}>
       {#each footCols as col (col.id)}
         <div class="col" data-col={col.id}>
           <!-- Titre de colonne (9 décembre) : un vrai titre (h2), plus gras et plus foncé que les liens. -->
@@ -228,12 +224,7 @@
           <ul aria-labelledby="foot-{col.id}">
             {#each col.links as l (l.label)}
               <li>
-                {#if l.soon}
-                  <span class="off">{l.label} <span class="soon">{t("foot.soon")}</span></span>
-                {:else if busy}
-                  <!-- Envoi en cours : lien aria-disabled, raison lue (foot-busy), toujours atteignable au clavier ; clic et Entrée sans effet (preventDefault), pointeur neutralisé en CSS. -->
-                  <a class="fl" href={l.url ?? href(l.path ?? "/")} {...off} onclick={(e) => e.preventDefault()}>{l.report && chrome.report ? t("content.report") : l.label}</a>
-                {:else if l.report && chrome.report}
+                {#if l.report && chrome.report}
                   <!-- Partage ouvert : la confirmation de signalement de CE partage (même action qu'avant). -->
                   <button type="button" class="fl" aria-haspopup="dialog" onclick={() => chrome.report?.()} data-report-share>{t("content.report")}</button>
                 {:else if l.url}
@@ -262,8 +253,7 @@
         data-build
         href={href("/verify")}
         aria-label="{t('foot.version', { v: SHOWN })}, {t('foot.verify')}"
-        {...off}
-        onclick={(e) => (busy ? e.preventDefault() : followLink(e, "/verify"))}>{t("foot.version", { v: SHOWN })}</a
+        onclick={(e) => followLink(e, "/verify")}>{t("foot.version", { v: SHOWN })}</a
       >
     </div>
   </div>
@@ -524,9 +514,6 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--sp-5) var(--sp-6);
   }
-  .cols.two {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   /* Titres de colonne (décision du propriétaire du 9 décembre) : plus gras et de la couleur du
      texte principal (les liens sont plus clairs et d'épaisseur normale), sans soulignement ni
      survol : jamais pris pour un lien. Casse de phrase gardée (audit du 25 novembre,
@@ -544,8 +531,7 @@
     padding: 0;
     list-style: none;
   }
-  .fl,
-  .off {
+  .fl {
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
@@ -594,24 +580,6 @@
     border-radius: 6px;
     padding-inline: 4px;
     margin-inline: -4px;
-  }
-  .off {
-    color: var(--text-3);
-  }
-  .soon {
-    padding: 1px 8px;
-    border-radius: var(--r-pill);
-    background: var(--surface-2);
-    color: var(--text-2);
-    font-size: var(--fs-micro);
-  }
-  /* Envoi en cours : liens et réglages désactivés (raison lue par les lecteurs d'écran, et en bulle). */
-  .foot [aria-disabled="true"] {
-    color: var(--text-disabled);
-    cursor: not-allowed;
-  }
-  .foot a[aria-disabled="true"] {
-    pointer-events: none;
   }
   /* Bas du pied : plus bas, le nom à gauche plus gros que la version, à droite. */
   .base {
@@ -700,10 +668,6 @@
     .tag {
       max-width: 34ch;
     }
-    .cols,
-    .cols.two {
-      gap: var(--sp-2) var(--sp-5);
-    }
     /* Téléphone (retour du propriétaire du 12 décembre) : même logique que sur ordinateur, les
        trois colonnes côte à côte, liens de haut en bas par ordre alphabétique, libellés courts
        (CGV, GitHub…) pour tenir ; le logo et « Thème » sur une ligne ; la phrase de la
@@ -718,17 +682,16 @@
     .tag {
       display: none;
     }
-    .cols:not(#_) {
+    .cols {
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: var(--sp-2) var(--sp-3);
     }
-    .cols:not(#_) > .col {
-      grid-column: auto;
+    .cols > .col {
       display: grid;
       justify-items: center;
       text-align: center;
     }
-    .cols:not(#_) > .col,
+    .cols > .col,
     .col ul {
       align-content: start;
       justify-items: center;
@@ -742,8 +705,7 @@
     .base .sig {
       align-items: center;
     }
-    .fl,
-    .off {
+    .fl {
       min-height: 44px;
       font-size: var(--fs-small);
       line-height: 1.3;
@@ -755,27 +717,8 @@
   /* Écran tactile large (iPad Pro, 1024 px et plus) : la même cible de 44 px qu'en dessous de
      900 px ; la souris garde les liens resserrés. */
   @media (pointer: coarse) {
-    .fl,
-    .off {
+    .fl {
       min-height: 44px;
-    }
-  }
-  /* Téléphone (9 décembre, colonnes dans l'ordre alphabétique : Aide, Confiance, Légal) : deux
-     colonnes, la troisième sur toute la largeur (« Conditions d'utilisation et de vente » tient sur
-     une ligne) ; sous 360 px, une seule colonne : rien de serré ni de coupé. */
-  @media (max-width: 767px) {
-    .cols {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--sp-4) var(--sp-4);
-    }
-    .cols:not(.two) > .col:nth-child(3) {
-      grid-column: 1 / -1;
-    }
-  }
-  @media (max-width: 359px) {
-    .cols,
-    .cols.two {
-      grid-template-columns: minmax(0, 1fr);
     }
   }
   /* Grand écran (1100 px et plus) : la marque à gauche ; les colonnes de liens groupées, à pas
@@ -786,14 +729,10 @@
     .foot-in {
       grid-template-columns: max-content minmax(0, 1fr);
     }
-    .cols,
-    .cols.two {
+    .cols {
       grid-template-columns: repeat(3, max-content);
       justify-content: center;
       column-gap: clamp(3rem, 6vw, 6.5rem);
-    }
-    .cols.two {
-      grid-template-columns: repeat(2, max-content);
     }
     .tag {
       max-width: 30ch;

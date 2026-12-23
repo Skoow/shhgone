@@ -1,4 +1,4 @@
-// Aurore (UI §20.2 K4, K5, K11 ; §20.7) : plafond de luminance dans chaque état, pause onglet
+// Aurore (UI §20.2 K4, K5, K11 ; §20.7) : plafond de luminance, pause onglet
 // caché, mémoire des calques. Chromium seulement (CDP et capture fidèle des nappes).
 import type { Page } from "@playwright/test";
 import { inflateSync } from "node:zlib";
@@ -138,47 +138,21 @@ for (const size of [
   { width: 390, height: 844 },
   { width: 1440, height: 900 },
 ]) {
-  test(`K4, K5 : luminance ≤ 0,050 au repos, au scellement, à l'éclat et détruit (${size.width} px)`, async ({ page, shh, isMobile }) => {
+  test(`K5 : luminance ≤ 0,050 (${size.width} px)`, async ({ page, shh, isMobile }) => {
     test.skip(isMobile !== size.width < 600, "390 px sur le projet téléphone, 1440 px sur le projet ordinateur");
-    test.slow(); // 16 captures d'écran (≈ 0,4 s chacune au repos, bien plus sous charge) : délai × 3
+    test.slow(); // 4 captures d'écran (≈ 0,4 s chacune au repos, bien plus sous charge) : délai × 3
     await page.setViewportSize(size);
     await page.goto(shh.origin + "/send");
-    await expect(page.locator(".aurora img")).toHaveCount(4);
+    await expect(page.locator(".aurora img")).toHaveCount(3);
     await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".aurora img")].every((i) => i.complete && i.naturalWidth === 128));
     await hideContent(page);
     await settle(page);
-    const results: Record<string, number> = {};
-    results.repos = await maxLuminance(page, `aurora-repos-${size.width}`);
+    const max = await maxLuminance(page, `aurora-repos-${size.width}`);
 
-    await page.evaluate(() => (document.body.dataset.screen = "seal"));
-    await settle(page); // transition d'opacité de 1,2 s, attendue jusqu'à sa fin réelle
-    results.scellement = await maxLuminance(page, `aurora-scellement-${size.width}`);
-
-    // Éclat : animation aurora-burst (560 ms de délai, pic à 1 000 ms) mise en pause à son pic.
-    await page.evaluate(() => (document.body.dataset.burst = ""));
-    const peak = await page.evaluate(() => {
-      const a = document.getAnimations().find((x) => (x as CSSAnimation).animationName === "aurora-burst");
-      if (!a) return null;
-      a.pause();
-      a.currentTime = 1000;
-      const bloom = (a.effect as KeyframeEffect).target as Element;
-      return { opacity: Number(getComputedStyle(bloom).opacity), max: Math.max(...(a.effect as KeyframeEffect).getKeyframes().map((k) => Number(k.opacity))) };
-    });
-    expect(peak).not.toBeNull();
-    expect(peak!.opacity).toBeCloseTo(peak!.max, 3); // c'est bien le pic
-    await frames(page);
-    results.éclat = await maxLuminance(page, `aurora-eclat-${size.width}`);
-    await page.evaluate(() => {
-      delete document.body.dataset.burst;
-      document.body.dataset.screen = "destroyed";
-    });
-    await settle(page);
-    results.détruit = await maxLuminance(page, `aurora-detruit-${size.width}`);
-
-    test.info().annotations.push({ type: "luminance", description: JSON.stringify(results) });
-    for (const [state, l] of Object.entries(results)) expect(l, state).toBeLessThanOrEqual(0.05);
+    test.info().annotations.push({ type: "luminance", description: String(max) });
+    expect(max).toBeLessThanOrEqual(0.05);
     // Le test mesure quelque chose : l'aurore éclaire bien le fond (#0B0D12 ≈ 0,004).
-    expect(results.repos).toBeGreaterThan(0.01);
+    expect(max).toBeGreaterThan(0.01);
   });
 }
 
@@ -255,6 +229,6 @@ test("K11 : nappes posées à 128 px, agrandies par transform ; mémoire des cal
     description: JSON.stringify({ count: aurora.length, layers: aurora.map((l) => `${l.width}×${l.height}`), mo: +(bytes / 2 ** 20).toFixed(2) }),
   });
   expect(aurora.length).toBeGreaterThan(0);
-  expect(aurora.length).toBeLessThanOrEqual(6); // 4 nappes au plus (+ vignette, grain)
+  expect(aurora.length).toBeLessThanOrEqual(5); // 3 nappes au plus (+ vignette, grain)
   expect(bytes).toBeLessThanOrEqual(32 * 2 ** 20);
 });

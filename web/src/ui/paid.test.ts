@@ -78,7 +78,7 @@ describe("options : mot de passe généré seulement, aucun choix payant", () =>
 
 describe("dépassement de 2 Go : l'erreur seule, les espaces Plus et Pro sont à côté de la jauge (retours OPT)", () => {
   it("au-delà de 2 Go : « Trop gros », sans ligne « Avec Plus » en doublon", () => {
-    show(CapacityGauge, { bytes: CONTENT_MAX + 1, count: 2, head: true });
+    show(CapacityGauge, { bytes: CONTENT_MAX + 1, count: 2 });
     expect(document.querySelector('[role="alert"]')!.textContent).toContain("Trop gros");
     expect(document.querySelector("[data-upsell]")).toBeNull();
   });

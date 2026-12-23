@@ -1,6 +1,6 @@
 <script lang="ts">
   // Petite confirmation du nettoyage : ouverte par le
-  // balai d'une ligne ou par « Tout nettoyer », posée près du bouton (couche supérieure, rien ne
+  // balai d'une ligne ou par « Tout nettoyer », centrée dans l'écran (couche supérieure, rien ne
   // la rogne). Elle dit ce que le nettoyage retire ; rien n'est nettoyé avant « Nettoyer ».
   // Non modale : Échap, « Annuler » ou un appui ailleurs la ferment, le focus revient au bouton.
   // Le focus qui la quitte par Tab (au-delà de « Nettoyer ») ou Maj+Tab la ferme aussi :
@@ -11,7 +11,7 @@
   import Trash2 from "./icons/Trash2.svelte";
 
   type Props = {
-    /** Bouton qui l'a ouverte (position, retour du focus) ; null : fermée. */
+    /** Bouton qui l'a ouverte (retour du focus) ; null : fermée. */
     anchor: HTMLElement | null;
     title: string;
     body: string;
@@ -87,7 +87,7 @@
 </script>
 
 <svelte:document onpointerdown={outside} />
-<svelte:window onresize={() => anchor && place()} onscroll={() => anchor && place()} />
+<svelte:window onresize={() => anchor && place()} />
 
 {#if anchor}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

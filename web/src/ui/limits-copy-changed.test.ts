@@ -21,10 +21,10 @@ afterEach(() => {
 describe("MAX_ITEMS à 7", () => {
   it("jauge et voile de dépôt suivent la constante", () => {
     setLang("fr");
-    c = mount(CapacityGauge as never, { target: document.body, props: { bytes: 1, count: 2 } }) as Record<string, unknown>;
+    c = mount(CapacityGauge as never, { target: document.body, props: { bytes: 1, count: 6 } }) as Record<string, unknown>;
     flushSync();
-    expect(document.body.textContent).toContain("2 / 7");
-    expect(document.querySelector(".bar.count")!.getAttribute("aria-valuemax")).toBe("7");
+    expect(document.body.textContent).toMatch(/6\s\/\s7/);
+    expect(document.querySelector("[data-count]")!.getAttribute("aria-valuemax")).toBe("7");
     void unmount(c);
     document.body.innerHTML = "";
     c = mount(DropOverlay as never, { target: document.body, props: { open: true } }) as Record<string, unknown>;

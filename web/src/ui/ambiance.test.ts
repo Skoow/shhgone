@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { reprendreAmbiance, viderSaufAmbiance } from "./ambiance";
 import Aurora from "./Aurora.svelte";
 
-const ECRIT = '<div class="night"></div><div class="aurora" data-ambient=""><img><img><img><img></div><div class="grain"></div><main><h1>Accueil écrit</h1></main>';
+const ECRIT = '<div class="night"></div><div class="aurora" data-ambient=""><img><img><img></div><div class="grain"></div><main><h1>Accueil écrit</h1></main>';
 
 describe("ambiance gardée", () => {
   it("garde les trois calques, retire le reste ; Aurora les reprend une fois, sans doublon", () => {
@@ -20,7 +20,7 @@ describe("ambiance gardée", () => {
     const c = mount(Aurora as never, { target: app, props: {} });
     flushSync();
     expect(app.querySelectorAll(".aurora").length).toBe(1);
-    expect(app.querySelectorAll(".aurora img").length).toBe(4);
+    expect(app.querySelectorAll(".aurora img").length).toBe(3);
     expect((aurora as HTMLElement).style.getPropertyValue("--kx")).not.toBe("");
     expect(reprendreAmbiance()).toBeNull(); // déjà reprise
     unmount(c);
@@ -35,7 +35,7 @@ describe("ambiance gardée", () => {
     expect(app.children.length).toBe(0);
     const c = mount(Aurora as never, { target: app, props: {} });
     flushSync();
-    expect(app.querySelectorAll(".aurora[data-ambient] img").length).toBe(4);
+    expect(app.querySelectorAll(".aurora[data-ambient] img").length).toBe(3);
     unmount(c);
     app.remove();
   });

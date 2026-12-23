@@ -16,7 +16,8 @@
     /** Profil (§21.15.3) : avatar de 96 px centré, au lieu de 64 px en ligne. */
     grand?: boolean;
     /** Après chaque changement (ajout, retrait) ; l'écran range les octets dans le coffre de profil. */
-    onchange?: (p: Uint8Array | null) => void | Promise<void>;
+    /** Rend faux si l'enregistrement a échoué : rien n'est annoncé. */
+    onchange?: (p: Uint8Array | null) => void | Promise<boolean | void>;
     /** Libellé de l'écran qui l'emploie (salon : « Photo pour ce salon ») ; « Photo de profil » sinon. */
     libelle?: string;
     /** À côté du rond : le pseudo (paramètres du compte, entrée d'un salon ; 4 décembre). */
@@ -45,8 +46,7 @@
     try {
       photo = await reencoder(f);
       erreur = "";
-      announce(t("account.photo.added"));
-      await onchange?.(photo);
+      if ((await onchange?.(photo)) !== false) announce(t("account.photo.added"));
     } catch {
       erreur = t("account.photo.err");
     }
@@ -54,8 +54,7 @@
   async function retirer() {
     photo = null;
     erreur = "";
-    announce(t("account.photo.removed"));
-    await onchange?.(null);
+    if ((await onchange?.(null)) !== false) announce(t("account.photo.removed"));
   }
 </script>
 

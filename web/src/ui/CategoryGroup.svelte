@@ -21,7 +21,6 @@
     helpId: string;
     onremove: (id: string) => void;
     onrename: (id: string, base: string) => null | "vide" | "trop_long" | "interdit";
-    onedit: (id: string) => void;
     onmove: (id: string, delta: -1 | 1) => void;
     onmoveto: (id: string, index: number) => void;
     /** Téléphone : lignes compactes, menu « … ». */
@@ -40,7 +39,7 @@
     onclean?: (id: string, anchor: HTMLElement) => void;
     cleaning?: (item: ComposeItem) => boolean;
   };
-  let { category, items, bytes, helpId, onremove, onrename, onedit, onmove, onmoveto, compact = false, onmenu, cannotOpen, danger, upload, onretry, onpreview, fix, onclean, cleaning }: Props = $props();
+  let { category, items, bytes, helpId, onremove, onrename, onmove, onmoveto, compact = false, onmenu, cannotOpen, danger, upload, onretry, onpreview, fix, onclean, cleaning }: Props = $props();
   // Une seule présentation partout : lignes compactes,
   // icône de format, nom, type, taille, temps d'envoi estimé, actions.
 
@@ -148,7 +147,6 @@
           {helpId}
           onremove={() => onremove(item.id)}
           onrename={(b) => onrename(item.id, b)}
-          onedit={() => onedit(item.id)}
           onmove={(d) => onmove(item.id, d)}
           ondragstart={(y) => start(item.id, y)}
           ondragmove={moveTo}

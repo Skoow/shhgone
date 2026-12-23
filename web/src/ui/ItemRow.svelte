@@ -27,7 +27,6 @@
   import { formatOf, typeKey } from "./formats";
   import IconButton from "./IconButton.svelte";
   import ReorderHandle from "./ReorderHandle.svelte";
-  import VoiceClip from "./VoiceClip.svelte";
 
   type Props = {
     item: ComposeItem;
@@ -36,7 +35,6 @@
     helpId: string;
     onremove: () => void;
     onrename: (base: string) => null | "vide" | "trop_long" | "interdit";
-    onedit: () => void;
     onmove: (delta: -1 | 1) => void;
     ondragstart: (y: number) => void;
     ondragmove: (y: number) => void;
@@ -61,17 +59,13 @@
     onclean?: (anchor: HTMLElement) => void;
     cleaning?: boolean;
   };
-  let { item, movable, helpId, onremove, onrename, onedit, onmove, ondragstart, ondragmove, ondragend, compact = false, onmenu, cannotOpen = false, danger = false, el = $bindable(), upload = null, onretry, onpreview, fix = null, onclean, cleaning = false }: Props = $props();
+  let { item, movable, helpId, onremove, onrename, onmove, ondragstart, ondragmove, ondragend, compact = false, onmenu, cannotOpen = false, danger = false, el = $bindable(), upload = null, onretry, onpreview, fix = null, onclean, cleaning = false }: Props = $props();
 
-  // Vocal pris ici : l'extension (.webm, .m4a) reste interne, jamais affichée ni modifiable.
-  const shownExt = $derived(item.kind === "text" || item.voice ? "" : item.ext);
-  const name = $derived(item.base + shownExt);
+  const name = $derived(item.base + item.ext);
   const mid = $derived(midSplit(item.base));
   // « Détails » : ce que le nettoyage retirerait (Original), ou ce qu'il a fait.
   const detailsInfo = $derived(
-    item.kind !== "file" || item.voice
-      ? ""
-      : item.clean === "original" && item.cleanable && item.category !== "archives"
+    item.clean === "original" && item.cleanable && item.category !== "archives"
         ? `${t("details.clean.can")} ${t(cleanWhatKey(item.category))}`
         : item.clean === "nettoye"
           ? t("details.clean.done")
@@ -83,8 +77,7 @@
 
   let duration = $state<number | null>(null);
   $effect(() => {
-    // Vocal pris ici : sa durée vient de l'enregistrement (VoiceClip l'affiche).
-    if (item.kind !== "file" || item.voice || (item.category !== "videos" && item.category !== "audio") || !(item.data instanceof Blob)) return;
+    if ((item.category !== "videos" && item.category !== "audio") || !(item.data instanceof Blob)) return;
     let live = true;
     void mediaDuration(item.data, item.category === "videos" ? "video" : "audio").then((d) => {
       if (live) duration = d;
@@ -224,7 +217,7 @@
             onkeydown={renameKey}
             onblur={renameBlur}
           />
-          {#if shownExt}<span class="ext" translate="no">{shownExt}</span>{/if}
+          {#if item.ext}<span class="ext" translate="no">{item.ext}</span>{/if}
         </span>
         {#if error}<p id="{uid}-err" class="err" role="alert">{t(`compose.rename.${error}`, { max: NAME_MAX })}</p>{/if}
       </div>
@@ -234,14 +227,14 @@
              vide s'il n'y a rien à dire : tous les noms commencent au même endroit. -->
         <span class="cslot">{#if mark && cleanLine}<CleanMark kind={mark} text={t(cleanLine)} />{/if}</span>
         <bdi class="nm" title={name} translate="no">
-          <span class="b">{mid.head}</span><span class="e">{mid.tail}{shownExt}</span>
+          <span class="b">{mid.head}</span><span class="e">{mid.tail}{item.ext}</span>
         </bdi>
       </span>
       <!-- Ordre affiché : le type et la taille, puis le nom, puis
            l'empreinte ; dans le DOM, le nom reste en premier (lecteurs d'écran : « nom, type »). -->
       <span class="kind">
         <!-- Une note ne montre que son titre, jamais son contenu (retour). -->
-        <span class="ty">{t(item.kind === "text" ? "compose.cat.text" : typeKey(format))}</span><span class="sep" aria-hidden="true">·</span>
+        <span class="ty">{t(typeKey(format))}</span><span class="sep" aria-hidden="true">·</span>
         <span class="num">{formatBytes(item.size, getLang())}</span>
         {#if duration !== null}<span class="sep" aria-hidden="true">·</span><span class="num">{formatClock(duration)}</span>{/if}
       </span>
@@ -291,35 +284,14 @@
       <button type="button" class="done" onclick={closeMove}>{t("compose.move.done")}</button>
     {:else if !editing}
       {@render broom()}
-      {#if item.kind === "text"}
-        <IconButton label={t("compose.edit", { name: item.base })} onpress={onedit} data-rename><Pencil size={18} strokeWidth={1.75} /></IconButton>
-      {:else}
-        <IconButton bind:el={renameBtn} label={t("compose.rename", { name })} onpress={startRename} data-rename><Pencil size={18} strokeWidth={1.75} /></IconButton>
-      {/if}
+      <IconButton bind:el={renameBtn} label={t("compose.rename", { name })} onpress={startRename} data-rename><Pencil size={18} strokeWidth={1.75} /></IconButton>
       <IconButton label={t("compose.remove", { name })} onpress={onremove} data-remove><X size={18} strokeWidth={1.75} /></IconButton>
     {/if}
   </div>
 
-  {#if item.voice && item.data instanceof Blob}
-    <!-- Rangée dédiée, alignée à gauche sous le nom ; hors du bloc de renommage : la lecture continue. -->
-    <div class="voice"><VoiceClip blob={item.data} peaks={item.voice.peaks} ms={item.voice.ms} {name} size="mini" /></div>
-  {/if}
 </div>
 
 <style>
-  /* Lecteur du mémo vocal aligné à gauche avec le nom, comme le reste de la ligne (il était centré). */
-  .voice {
-    grid-column: 2 / -1;
-    justify-self: start;
-    display: flex;
-    justify-content: flex-start;
-    width: 100%;
-    max-width: 16rem;
-    margin-block: var(--sp-2) 4px;
-  }
-  .voice :global(.clip) {
-    flex: 1;
-  }
   /* Icône = bouton d'aperçu (44 px) ; le cadenas, posé au coin, reste au-dessus. */
   .peek {
     display: grid;
@@ -394,8 +366,8 @@
     width: 32px;
     justify-content: center;
   }
-  .voice {
-    order: 5;
+  .acts {
+    order: 4;
   }
   .grip-slot :global(.grip) {
     margin-inline: -6px;

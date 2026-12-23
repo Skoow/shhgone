@@ -32,15 +32,18 @@ describe("limites : 200 éléments (toutes formules), 2 Go gratuits", () => {
     expect(CONTENT_MAX).toBe(2 * 1024 * MIB);
   });
 
-  it("jauge : « 340 Mo / 2 Go » et « 3 / 200 », barre du nombre (plus de crans)", () => {
+  it("jauge : « 340 Mo / 2 Go » ; le nombre (« 160 / 200 ») seulement à l'approche de la limite", () => {
     show(CapacityGauge, { bytes: 340 * MIB, count: 3 });
     const t = document.body.textContent!;
     expect(t).toContain("340 Mo");
     expect(t).toContain("/ 2 Go");
-    expect(t).toContain("3 / 200");
-    expect(document.querySelectorAll(".tick")).toHaveLength(0);
-    expect(document.querySelector(".bar.count")!.getAttribute("aria-valuemax")).toBe("200");
-    expect(document.querySelector(".bar.count")!.getAttribute("aria-valuenow")).toBe("3");
+    expect(document.querySelector("[data-count]")).toBeNull();
+    void unmount(c!);
+    document.body.innerHTML = "";
+    show(CapacityGauge, { bytes: 340 * MIB, count: 160 });
+    const n = document.querySelector("[data-count]")!;
+    expect(n.textContent).toMatch(/^160\s\/\s200\s/);
+    expect([n.getAttribute("aria-valuemax"), n.getAttribute("aria-valuenow")]).toEqual(["200", "160"]);
   });
 
   it("jauge : exactement 2 Go ne bloque pas, 2 Go + 1 octet est « trop gros » avec la même constante", () => {

@@ -10,10 +10,6 @@
     <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.3-2h5.2l1.3 2h1.6A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" />
     <circle cx="12" cy="12.5" r="3.4" />
     <circle cx="17" cy="9" r="0.6" fill="currentColor" stroke="none" />
-  {:else if id === "room"}
-    <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h7A2.5 2.5 0 0 1 16 6.5v4A2.5 2.5 0 0 1 13.5 13H9l-3.5 3v-3.2A2.5 2.5 0 0 1 4 10.5z" />
-    <path d="M18.5 9.5A2 2 0 0 1 20 11.4v3.6a2 2 0 0 1-1.5 1.9V19l-2.8-2H12" />
-    <circle cx="10" cy="8.5" r="0.6" fill="currentColor" stroke="none" />
   {:else if id === "gallery"}
     <rect x="3" y="7" width="14" height="13" rx="2.5" />
     <path d="M7 4h11.5A2.5 2.5 0 0 1 21 6.5V16" />

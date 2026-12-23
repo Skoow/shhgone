@@ -140,16 +140,19 @@
 
   async function shoot() {
     if (!live || phase !== "live") return;
+    const my = gen;
     flash = true;
     setTimeout(() => (flash = false), 160);
     try {
       const blob = await snapshot(live);
+      if (my !== gen) return; // fermé entre-temps
       stopStream(stream); // l'aperçu suffit : la caméra s'éteint pendant la relecture
       stream = null;
       result = { mode: "photo", blob, mime: "image/jpeg", ext: "jpg", stripped: true };
       url = URL.createObjectURL(blob);
       phase = "review";
     } catch {
+      if (my !== gen) return;
       error = "inconnu";
       phase = "error";
     }
@@ -165,12 +168,12 @@
       return;
     }
     arret = null;
-    rec = startRecorder(stream, picked, "video", {
+    const r = startRecorder(stream, picked, "video", {
       maxMs,
       onlimit: () => ((arret = "cap.limit"), void finish()),
       onstopped: () => ((arret = "cap.stopped"), void finish()),
     });
-    const r = rec;
+    rec = r;
     elapsed = 0;
     tick = setInterval(() => (elapsed = Math.min(r.elapsedMs(), maxMs)), 250);
     phase = "recording";
@@ -186,6 +189,7 @@
     rec = null;
     elapsed = Math.min(r.elapsedMs(), maxMs);
     const raw = await r.stop();
+    if (my !== gen) return; // fermé entre-temps
     stopStream(stream);
     stream = null;
     if (live) live.srcObject = null;
@@ -289,7 +293,7 @@
 
     <div class="top">
       <span class="round ghost" aria-hidden="true"></span>
-      <h2 id="cap-title" class={{ hide: phase === "recording" || (phase === "review" && kind !== "photo"), "sr-only": true }}>{title}</h2>
+      <h2 id="cap-title" class="sr-only">{title}</h2>
       {#if phase === "recording"}
         <p class="timer num rec"><span class="dot" aria-hidden="true"></span><span class="sr-only">{t("cap.recording")} </span>{t("cap.timer", { elapsed: clock(elapsed), max: clock(maxMs) })}</p>
       {:else if phase === "review" && kind !== "photo"}
@@ -467,25 +471,6 @@
   .top > button.round {
     grid-column: 3;
     grid-row: 1;
-  }
-  .top h2 {
-    grid-column: 2;
-    grid-row: 1;
-    margin: 0;
-    font-size: var(--fs-body);
-    font-weight: 600;
-    text-align: center;
-  }
-  .top h2.hide {
-    visibility: hidden;
-  }
-  .top h2.sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
   .timer {
     grid-column: 2;

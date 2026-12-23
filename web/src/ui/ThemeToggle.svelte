@@ -11,7 +11,6 @@
   import { t } from "../i18n/i18n.svelte";
   import { Moon, Sun } from "./Icon";
 
-  let { disabled = false }: { disabled?: boolean } = $props();
   const nuit = $derived(theme.effectif === "dark");
 </script>
 
@@ -22,9 +21,8 @@
   aria-label={t("nav.theme.dark")}
   class="theme"
   data-nuit={nuit}
-  aria-disabled={disabled ? "true" : undefined}
   data-theme-toggle
-  onclick={() => (disabled ? undefined : void basculerTheme())}
+  onclick={() => void basculerTheme()}
 >
   <span class="piste" aria-hidden="true">
     <span class="curseur"></span>
@@ -98,10 +96,6 @@
   .theme:focus-visible .piste {
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
-  }
-  .theme[aria-disabled="true"] {
-    cursor: not-allowed;
-    opacity: 0.6;
   }
   @media (prefers-reduced-motion: reduce) {
     .curseur,
