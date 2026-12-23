@@ -1530,9 +1530,15 @@ describe("messagerie/conversations : règles vues par la personne", () => {
     await lier(a, b);
     await calme(a, b, 2);
     tuer(a);
+    // L'autre appareil s'arrête avant d'acquitter son commit : le serveur le garde pour ce lecteur.
+    const x = srv.boites.boites.get(boite(a, b)!)!;
+    const lus = new Map(x.lecteurs);
+    const effacer = vi.spyOn(x.trames, "delete").mockReturnValue(false);
     const autre = await rouvrir(srv, a, "alice");
     await attendre(() => expect(gardee(autre, b).envois).toEqual([]));
     tuer(autre);
+    effacer.mockRestore();
+    for (const [l, rang] of lus) x.lecteurs.set(l, rang);
     a = await recharger(srv, a, "alice");
     await dire(a, b, "de retour");
     expect(a.c.messagerie().statut()).toBe("ouverte");
@@ -1585,6 +1591,23 @@ describe("messagerie/conversations : règles vues par la personne", () => {
     await attendre(() => expect(gardee(a, b).curseur).toBe(srv.boites.boites.get(boite(a, b)!)!.rang));
     await new Promise((x) => setTimeout(x, 1500));
     expect(ouvertures).toBe(0); // aucune reconnexion
+  });
+
+  it("epoque_perdue_sans_S_conv_au_coffre : aucun retour possible, seul le curseur avance", async () => {
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    const b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    tuer(a);
+    const autre = await rouvrir(srv, a, "alice");
+    await dire(b, autre, "vers l'autre appareil");
+    tuer(autre);
+    await a.coffre.ecrire((p) => ({ ...p, conversations: [] }));
+    a = await recharger(srv, a, "alice");
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("illisible"), 5);
+    await attendre(() => expect(gardee(a, b).curseur).toBe(srv.boites.boites.get(boite(a, b)!)!.rang));
+    expect(a.recus).toEqual([]);
   });
 
   it("arret_pendant_la_lecture_du_point : page fermée avant la réponse ; le délai de 24 h ne commence pas", async () => {

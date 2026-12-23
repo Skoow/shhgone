@@ -1,8 +1,8 @@
 // État de la messagerie gardé sur l'appareil (plan du transport, tâche 8 ; décisions 10, 16, 23, 28).
 import { describe, expect, it, vi } from "vitest";
 import { COMPTE_DB, ecrireMessagerie, effacer, lireMessagerie, sauver } from "../account/persist";
-import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
-import { echeance, ouvrirEtat, purgerClairs, sortir, type ConvGardee, type Envoi, type Etat } from "./etat";
+import { dump, fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
+import { REFUSES, echeance, ouvrirEtat, purgerClairs, sortir, type ConvGardee, type Envoi, type Etat } from "./etat";
 import { fauxVerrous } from "./faux-verrous.test-helper";
 
 const H = new Uint8Array(16).fill(0x11);
@@ -82,19 +82,10 @@ describe("messagerie/etat", () => {
     await e.ecrireAppareil((x) => ({ ...x, identite }));
     await e.ecrire(cleDe(conv()), () => conv());
     const secrets = [S_CONV, identite, conv().ecriture, conv().lecture, conv().ikAutre, CLAIR, conv().envois[0]!.trames[0]!.slice(0, 32)];
-    const bytes: Uint8Array[] = [];
-    let text = "";
-    const walk = (v: unknown) => {
-      if (v instanceof Uint8Array) bytes.push(v);
-      else if (typeof v === "string") text += v;
-      else if (v && typeof v === "object") for (const x of Object.values(v)) walk(x);
-    };
-    for (const [k, v] of entrees(idb)) (walk(k), walk(v));
-    for (const s of secrets) {
-      for (const b of bytes) expect(Buffer.from(b).includes(Buffer.from(s.slice(0, 16)))).toBe(false);
-      for (const f of ["hex", "base64", "base64url"] as const) expect(text).not.toContain(Buffer.from(s).toString(f).slice(0, 16));
-    }
-    expect(text).not.toContain("rendez-vous");
+    const disque = dump(idb.raw());
+    expect(disque).toContain("messagerie/conv/");
+    for (const s of secrets) for (const f of ["latin1", "hex", "base64", "base64url"] as const) expect(disque).not.toContain(Buffer.from(s.slice(0, 15)).toString(f));
+    expect(disque).not.toContain("rendez-vous");
   });
 
   it("second_onglet_refuse : un second onglet n'ouvre pas la messagerie, il l'ouvre une fois le premier fermé", async () => {
@@ -103,6 +94,16 @@ describe("messagerie/etat", () => {
     const a = await ouvrir(idb, v);
     expect(await ouvrirEtat(H, idb, v)).toBe("autre_onglet");
     a.fermer();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await ouvrirEtat(H, idb, v)).not.toBe("autre_onglet");
+  });
+
+  it("ouverture en échec : verrou rendu, la suivante réussit", async () => {
+    const idb = fakeIndexedDB();
+    const v = fauxVerrous();
+    idb.failOpen = true;
+    await expect(ouvrirEtat(H, idb, v)).rejects.toThrow();
+    idb.failOpen = false;
     await new Promise((r) => setTimeout(r, 0));
     expect(await ouvrirEtat(H, idb, v)).not.toBe("autre_onglet");
   });
@@ -240,6 +241,12 @@ describe("messagerie/etat", () => {
     const c = avec({ envois: [envoi("a", 3), envoi("b", 3)], recents: [envoi("a", 3)], retenus: [envoi("a", 3)] });
     expect(sortir(c, "a".repeat(32), null)).toMatchObject({ envois: [c.envois[1]], recents: c.recents, retenus: c.retenus });
     expect(sortir(c, "a".repeat(32), "trame")).toMatchObject({ envois: [c.envois[1]], recents: [], retenus: [], refuses: [...c.refuses, { id: "a".repeat(32), raison: "trame" }] });
+  });
+
+  it("refus gardés : les REFUSES derniers", () => {
+    let c = avec({ refuses: [] });
+    for (let i = 0; i <= REFUSES; i++) c = sortir(c, String(i), "boite");
+    expect(c.refuses.map((r) => r.id)).toEqual(Array.from({ length: REFUSES }, (_, i) => String(i + 1)));
   });
 
   it("effacer : la conversation quitte la base et la mémoire ; récrite ensuite depuis rien ; refusée après une écriture d'un autre onglet", async () => {

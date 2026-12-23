@@ -48,6 +48,8 @@ describe("qrPath (UI §9.5, point F)", () => {
     expect(z!.side).toBeGreaterThanOrEqual(7);
     expect(z!.side / r.size).toBeGreaterThan(0.14);
     const parBloc = octetsTouches(types, r.version, z!);
+    // La zone cache side² modules : au moins side²/8 octets, sinon le compte lui-même est faux.
+    expect(parBloc.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(z!.side ** 2 / 8);
     expect(Math.max(...parBloc)).toBeLessThanOrEqual(budgetParBloc(r.version));
     const dedans = new Set<number>();
     for (let y = 0; y < r.size; y++)

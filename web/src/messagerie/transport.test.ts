@@ -68,7 +68,7 @@ const enAccuse = (id: string, premier: number) => cat([0x82], Buffer.from(id, "h
 const enRefus = (id: string, code: number) => cat([0x83], Buffer.from(id, "hex"), [code]);
 const enBoite = (t: number, boite: Uint8Array) => cat([t], boite);
 
-/** Faux état en mémoire : mêmes règles d'écriture que messagerie/etat.ts (file, conflit définitif). */
+/** Faux état en mémoire : conflit définitif, comme messagerie/etat.ts. */
 function fauxEtat(convs: ConvGardee[] = []) {
   const conversations = new Map(convs.map((c) => [hex(c.boite), c]));
   const journal: string[] = [];
@@ -479,7 +479,10 @@ describe("messagerie/transport", () => {
     dernier().coupe(4007);
     await tick();
     expect(signaux.at(-1)).toEqual({ sorte: "fermeture", code: 4007 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    dernier().ouvrir();
     dernier().coupe(1000);
+    await tick();
     expect(signaux).toHaveLength(2);
   });
 
@@ -857,6 +860,36 @@ describe("messagerie/transport : création et point", () => {
     const coupee = t.poserPoint(ECRITURE, point);
     ws.coupe();
     await expect(coupee).rejects.toThrow("reseau");
+    t.fermer();
+  });
+
+  it("requete_en_vol_au_renouvellement : partie, rejetée `reseau` ; pas encore partie, gardée et envoyée une fois à l'ouverture", async () => {
+    tirer([1, 2].map((x) => octets(16, x)));
+    const { t } = monter();
+    const partie = t.lirePoint(ECRITURE);
+    dernier().ouvrir();
+    expect(dernier().de(0x07)).toHaveLength(1);
+    fen.fenetre.dispatchEvent(new Event("online"));
+    await expect(partie).rejects.toThrow("reseau");
+    const attend = t.lirePoint(ECRITURE);
+    fen.fenetre.dispatchEvent(new Event("online"));
+    const ws = dernier();
+    expect(ws.de(0x07)).toHaveLength(0);
+    ws.ouvrir();
+    expect(ws.de(0x07)).toHaveLength(1);
+    ws.recoit(enRefus(hex(octets(16, 2)), 7));
+    expect(await attend).toBe("absent");
+    t.fermer();
+  });
+
+  it("rang au-delà de MAX_SAFE_INTEGER : trame refusée, jamais arrondie", async () => {
+    const { t, recus } = monter([conv()]);
+    const ws = await pret(t);
+    const trop = new Uint8Array(8);
+    new DataView(trop.buffer).setBigUint64(0, 2n ** 53n);
+    ws.recoit(cat([0x81], BOITE, trop, T1));
+    await tick();
+    expect(recus).toEqual([]);
     t.fermer();
   });
 
