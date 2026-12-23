@@ -140,28 +140,28 @@ describe("textes publics et compte par passkey", () => {
 
   // Décision du propriétaire du 6 décembre 2026 (campagne d'essais, n° 22 et réponse finale) :
   // ce que le serveur garde d'un partage supprimé avant son échéance, pourquoi et combien de temps.
-  test("Confidentialité : partage ou salon supprimé avant sa fin (code à sens unique et raison, 30 jours au plus)", () => {
+  test("Confidentialité : partage ou salon supprimé avant sa fin (code à sens unique et raison, 31 jours au plus)", () => {
     for (const comptes of [false, true]) {
       expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin : un code à sens unique et la raison, pour la dire à son expéditeur ou à qui l'ouvre\./u);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin : notre intérêt légitime[^\n]*30 jours au plus/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin : notre intérêt légitime[^\n]*31 jours au plus/u);
       expect(texte("confidentialite", "en", comptes)).toMatch(/A share or chat deleted before its end: a one-way code and the reason/u);
     }
   });
-  test("Confidentialité : le contenu ouvert n'est jamais écrit dans le stockage du navigateur", () => {
-    expect(texte("confidentialite", "fr", false)).toMatch(/Le contenu ouvert reste en mémoire ; il n'est jamais écrit dans le stockage du navigateur\./u);
-    expect(texte("confidentialite", "en", false)).toMatch(/Opened content stays in memory; it is never written to the browser's storage\./u);
+  test("Confidentialité : le contenu d'un partage ouvert n'est jamais écrit dans le stockage du navigateur", () => {
+    expect(texte("confidentialite", "fr", false)).toMatch(/Le contenu d'un partage ouvert reste en mémoire ; il n'est jamais écrit dans le stockage du navigateur\./u);
+    expect(texte("confidentialite", "en", false)).toMatch(/The content of a share you open stays in memory; it is never written to the browser's storage\./u);
   });
   test("Confidentialité, « Sur votre appareil » : partages et salons chiffrés, liste effacée à la fermeture de l'onglet sans compte, thème gardé (n° 17)", () => {
     for (const comptes of [false, true]) {
       const fr = infoPage("confidentialite", "fr", comptes).blocks.find((b) => b.id === "appareil")!.list!.join("\n");
       expect(fr).toMatch(/Sans compte, la liste des partages s'efface quand vous fermez l'onglet\./u);
-      expect(fr).toMatch(/Votre choix de thème clair ou sombre est gardé sur l'appareil ; la langue suit celle du navigateur\./u);
+      expect(fr).toMatch(/Votre choix de thème clair ou sombre est gardé sur l'appareil\./u);
       const en = infoPage("confidentialite", "en", comptes).blocks.find((b) => b.id === "appareil")!.list!.join("\n");
       expect(en).toMatch(/Without an account, the list of shares is erased when you close the tab\./u);
     }
     expect(texte("confidentialite", "fr", true)).toMatch(/vos listes « Partages » et « Discussions » sont chiffrés sur vos appareils/u);
     expect(texte("confidentialite", "fr", true)).toMatch(/Jamais un mot de passe de partage\./u);
-    expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter », qui efface tout ce que le compte y garde/u);
+    expect(texte("confidentialite", "fr", true)).toMatch(/« Se déconnecter », qui efface ce que le compte y garde, sauf la clé/u);
   });
   // Décision du propriétaire du 9 décembre : pages Sécurité et Confidentialité au minimum légal,
   // sans réglage du chiffrement ni mécanisme interne (le code et la spécification publics les donnent).
@@ -316,7 +316,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         // D42-90 : 10 ouvertures pour toutes les offres, dites une fois.
         /Plus, jusqu'à 10\sGo par partage et 2 ou 3 jours ; Pro, jusqu'à 20\sGo et 2, 3 ou 7 jours ; 10 ouvertures au plus, comme en gratuit\./u,
         /Elles ajoutent de la place et de la durée, et permettent/u,
-        /150\u00a0Go \(Plus\) ou 300\u00a0Go \(Pro\) par mois \(de date à date\), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près\. Appels sans limite, sans rien compter des données incluses \(un plafond contre les abus, qu'un usage normal n'atteint pas, s'applique par jour\)/u,
+        /150\u00a0Go \(Plus\) ou 300\u00a0Go \(Pro\) par mois \(de date à date\), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près\. Appels de 4 heures au plus chacun, sans rien compter des données incluses \(un plafond contre les abus, qu'un usage normal n'atteint pas, s'applique par jour\)/u,
         /de date à date, à partir du jour où le paiement est confirmé/u,
         /Paiement : en cryptomonnaie seulement, sur la page du prestataire OxaPay/u,
         /« Bientôt »/u,
@@ -343,7 +343,7 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /Plus €10 for one month or €100 for one year; Pro €25 for one month or €250 for one year/u,
         /Plus, up to 10\sGB per share and 2 or 3 days; Pro, up to 20\sGB and 2, 3 or 7 days; 10 opens at most, as on the free plan\./u,
         /They add space and duration, and let you/u,
-        /150\u00a0GB \(Plus\) or 300\u00a0GB \(Pro\) per month \(from date to date\), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB\. Unlimited calls, counting nothing from the included data \(a daily anti-abuse cap, which normal use never reaches, applies\)/u,
+        /150\u00a0GB \(Plus\) or 300\u00a0GB \(Pro\) per month \(from date to date\), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB\. Calls of up to 4 hours each, counting nothing from the included data \(a daily anti-abuse cap, which normal use never reaches, applies\)/u,
         /One-time payment, no automatic renewal: one purchase gives a single period/u,
         /It is not a subscription: nothing is charged afterwards/u,
         /in cryptocurrency only/u,
@@ -426,7 +426,6 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
   });
   test("Mentions légales : éditeur EI, directeur de la publication, hébergeur OVH, bandeau retiré", () => {
     for (const lang of ["fr", "en"] as const) {
-      expect(infoPage("mentions", lang).draft).toBeFalsy();
       const t = texte("mentions", lang, true);
       expect(t).not.toMatch(/article 1-1, II|non professionnel|non-professional|ne publie pas son identité|does not publish their identity/u);
       expect(t).toContain("contact@shhgone.com");
@@ -602,13 +601,13 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
   });
 
   test("Conditions : date, objet élargi aux salons ; aucune plateforme RLL", () => {
-    expect(infoPage("conditions", "fr").lede).toMatch(/Mise à jour le 6 décembre 2026\.$/u);
-    expect(infoPage("conditions", "en").lede).toMatch(/Updated on 6 December 2026\.$/u);
+    expect(infoPage("conditions", "fr").lede).toMatch(/Mise à jour le 23 décembre 2026\.$/u);
+    expect(infoPage("conditions", "en").lede).toMatch(/Updated on 23 December 2026\.$/u);
     // OFFRES-20 (campagne d'essais du 6 décembre) : les chiffres des conditions de vente (PAID)
     // sont liés à leur date. Si ce test casse, PAID a changé : changez CONDITIONS_MAJ (content.ts)
     // à la date du changement, puis recopiez ici les nouveaux chiffres et la nouvelle date.
     expect({ date: CONDITIONS_MAJ.fr, paid: JSON.stringify(PAID) }).toEqual({
-      date: "6 décembre 2026",
+      date: "23 décembre 2026",
       paid: JSON.stringify({
         plus: { bytes: 10 * 1024 ** 3, ttlDays: [2, 3], goMois: 150, month: 10, year: 100 },
         pro: { bytes: 20 * 1024 ** 3, ttlDays: [2, 3, 7], goMois: 300, month: 25, year: 250 },
@@ -621,8 +620,8 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     for (const comptes of [false, true]) {
       expect(texte("conditions", "fr", comptes)).toContain(`la personne qui ouvre ensuite son lien en est informée : « ${fr["moderated.hint"]} »`);
       expect(texte("conditions", "en", comptes)).toContain(`whoever opens its link afterwards is told: “${en["moderated.hint"]}”`);
-      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin[^\n]*30 jours au plus/u);
-      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or chat deleted before its end[^\n]*30 days at most/u);
+      expect(texte("confidentialite", "fr", comptes)).toMatch(/Partage ou discussion supprimé avant sa fin[^\n]*31 jours au plus/u);
+      expect(texte("confidentialite", "en", comptes)).toMatch(/A share or chat deleted before its end[^\n]*31 days at most/u);
     }
     // Aucune mention de la plateforme européenne de règlement en ligne des litiges (supprimée).
     for (const lang of ["fr", "en"] as const)
@@ -666,7 +665,6 @@ describe("emplacements à compléter : aucun dans les pages, les textes affiché
 
   test("aucun emplacement dans les pages (FR, EN, avec et sans compte) ni dans les textes de l'interface", () => {
     expect(dans(textesAffiches())).toEqual([]);
-    for (const lang of ["fr", "en"] as const) expect(infoPage("mentions", lang).draft).toBeFalsy(); // bandeau retiré (2 décembre)
   });
 
   test("aucun emplacement dans la note de vente (D42-98)", () => {

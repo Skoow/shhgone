@@ -103,7 +103,6 @@
 
 <article class="info" data-info={name} aria-labelledby="info-title">
   <PageHeader id="info-title" size="display" title={page.title} lede={page.lede}>
-    {#if page.draft}<p class="draft" role="note" data-draft>{t("info.draft")}</p>{/if}
   </PageHeader>
 
   <div class={["body", { solo: page.blocks.length <= 2 }]}>
@@ -177,15 +176,6 @@
     padding-block: 0 var(--sp-7);
   }
   /* En-tête : ui/PageHeader.svelte. */
-  .draft {
-    margin: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--r-pill);
-    background: var(--warn-tint);
-    color: var(--warn);
-    font-size: var(--fs-small);
-    font-weight: 600;
-  }
 
   .body {
     display: grid;
