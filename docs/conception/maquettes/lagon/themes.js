@@ -16,10 +16,10 @@ const pan = ([ligne, larg, tors, tours], pal, x = {}) => ({ ligne, larg: () => l
 const toileNeuve = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
 const reserve = {};
 const memo = (cle, f) => reserve[cle] ??= f();
-// Fond de l'app : deux lueurs du thème, larges et douces. Rien n'y coupe une liste ni une bulle.
+// Fond de l'app : deux lueurs du thème, larges et douces ; la nuit, un noir profond et une seule lueur en haut. Rien n'y coupe une liste ni une bulle.
 const fond = (t, nuit) => memo(`f${t}${nuit}`, () => { const { h, c, v } = THEMES[t], z = toileNeuve(195, 422), x = z.getContext("2d");
-  x.fillStyle = nuit ? okl(.175, c * .24, h) : okl(.974, c * .07, h); x.fillRect(0, 0, 195, 422);
-  for (const [px, py, r, k] of nuit ? [[20, 30, 250, okl(.26, c * .5, h)], [190, 380, 240, okl(.21, .03, v)]] : [[10, 20, 260, okl(.94, c * .26, h)], [195, 390, 250, okl(.96, .016, v)]]) { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, k); g.addColorStop(1, k + "00"); x.fillStyle = g; x.fillRect(0, 0, 195, 422); }
+  x.fillStyle = nuit ? okl(.095, c * .07, h) : okl(.974, c * .07, h); x.fillRect(0, 0, 195, 422);
+  for (const [px, py, r, k] of nuit ? [[20, 0, 260, okl(.165, c * .32, h)]] : [[10, 20, 260, okl(.94, c * .26, h)], [195, 390, 250, okl(.96, .016, v)]]) { const g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, k); g.addColorStop(1, k + "00"); x.fillStyle = g; x.fillRect(0, 0, 195, 422); }
   return z.toDataURL(); });
 // Les dessins du thème, posés sur la soie : un masque, teinté par la couleur du thème.
 const motifDe = (t) => memo(`m${t}`, () => { const z = toileNeuve(CARREAU[0] * 2, CARREAU[1] * 2); peinsSemis(z.getContext("2d"), semis(t), 2); return `url(${z.toDataURL()})`; });

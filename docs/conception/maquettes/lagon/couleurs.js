@@ -16,7 +16,7 @@ const lisible = (x, fondx, mini) => { const pas = contraste(fondx, "#ffffff") > 
 const degrade = (x) => [x, eclaire(x, surCouleur(x) === "#ffffff" ? -.08 : .04)];
 
 const peinsCouleurs = (el, t) => {
-  const { moi, recu, bt, lu } = mesCouleurs, n = nuitOn(), page = n ? "#12141f" : "#f4f5fb", s = (k, v) => (v ? el.style.setProperty(k, v) : el.style.removeProperty(k));
+  const { moi, recu, bt, lu } = mesCouleurs, n = nuitOn(), page = n ? "#050608" : "#f4f5fb", s = (k, v) => (v ? el.style.setProperty(k, v) : el.style.removeProperty(k));
   const [m1, m2] = moi ? degrade(moi) : [], [b1, b2] = bt ? degrade(bt) : [], a = bt && lisible(bt, page, 4.5), sousLu = moi || okl(.5, THEMES[t].c, THEMES[t].h);
   s("--bu1", m1); s("--bu2", m2); s("--smoi", moi && surCouleur(moi)); s("--bt1", b1); s("--bt2", b2); s("--sbt", bt && surCouleur(bt)); s("--bta", a); s("--btsur", a && surCouleur(a));
   s("--rec", recu); s("--rect", recu && surCouleur(recu)); s("--lu", lu && lisible(lu, page, 3)); s("--lub", lu ? lisible(lu, sousLu, 3) : moi && lisible("#8fd0ff", moi, 3));

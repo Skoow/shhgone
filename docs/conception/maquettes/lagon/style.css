@@ -13,7 +13,7 @@ img,svg,canvas{display:block}
 [data-teint=ocean]{--h:228;--c:.115}[data-teint=lavande]{--h:298;--c:.15}[data-teint=petale]{--h:2;--c:.16}[data-teint=braise]{--h:36;--c:.15}[data-teint=dune]{--h:68;--c:.075}[data-teint=foret]{--h:162;--c:.085}[data-teint=ardoise]{--h:262;--c:.022}
 :root,[data-teint]{--fond:oklch(97.4% calc(var(--c)*.07) var(--h));--carte:#fff;--creux:oklch(94.6% calc(var(--c)*.16) var(--h));--encre:oklch(25% calc(var(--c)*.5) var(--h));--gris:oklch(51% calc(var(--c)*.32) var(--h));--trait:oklch(92% calc(var(--c)*.16) var(--h));--action:oklch(43% calc(var(--c)*1) var(--h));--action2:oklch(34% calc(var(--c)*.95) calc(var(--h) + 4));--sur:#fff;--moi1:oklch(50% calc(var(--c)*1.05) calc(var(--h) - 8));--moi2:oklch(38.500% calc(var(--c)*1) calc(var(--h) + 4));--nuit1:oklch(33% calc(var(--c)*.74) var(--h));--nuit2:oklch(21% calc(var(--c)*.55) calc(var(--h) + 8));
 --vif:var(--action);--clair:oklch(88% calc(var(--c)*.5) var(--h));--pale:oklch(93% calc(var(--c)*.25) var(--h));--bord:oklch(82% calc(var(--c)*.55) var(--h));--survif:var(--sur);--bout:#D6242F;--ombre:oklch(30% calc(var(--c)*.6) var(--h) / .16)}
-:root.nuit,:root.nuit [data-teint]{--fond:oklch(17.5% calc(var(--c)*.24) var(--h));--carte:oklch(24.5% calc(var(--c)*.3) var(--h));--creux:oklch(29.5% calc(var(--c)*.34) var(--h));--encre:oklch(95.500% calc(var(--c)*.07) var(--h));--gris:oklch(74% calc(var(--c)*.2) var(--h));--trait:oklch(31% calc(var(--c)*.28) var(--h));--action:oklch(82% calc(var(--c)*.85) var(--h));--action2:oklch(74% calc(var(--c)*1) calc(var(--h) + 4));--sur:oklch(20% calc(var(--c)*.4) var(--h));--moi1:oklch(46% calc(var(--c)*1) calc(var(--h) - 8));--moi2:oklch(34% calc(var(--c)*.9) calc(var(--h) + 4));--nuit1:oklch(25% calc(var(--c)*.6) var(--h));--nuit2:oklch(14.500% calc(var(--c)*.35) calc(var(--h) + 8));
+:root.nuit,:root.nuit [data-teint]{--fond:oklch(9.5% calc(var(--c)*.07) var(--h));--carte:oklch(19% calc(var(--c)*.12) var(--h));--creux:oklch(24.5% calc(var(--c)*.17) var(--h));--encre:oklch(95.500% calc(var(--c)*.07) var(--h));--gris:oklch(74% calc(var(--c)*.2) var(--h));--trait:oklch(26.5% calc(var(--c)*.14) var(--h));--action:oklch(82% calc(var(--c)*.85) var(--h));--action2:oklch(74% calc(var(--c)*1) calc(var(--h) + 4));--sur:oklch(20% calc(var(--c)*.4) var(--h));--moi1:oklch(46% calc(var(--c)*1) calc(var(--h) - 8));--moi2:oklch(34% calc(var(--c)*.9) calc(var(--h) + 4));--nuit1:oklch(19% calc(var(--c)*.4) var(--h));--nuit2:oklch(8.500% calc(var(--c)*.1) calc(var(--h) + 8));
 --vif:var(--action);--pale:oklch(36% calc(var(--c)*.6) var(--h));--bord:oklch(54% calc(var(--c)*.8) var(--h));--survif:var(--sur);--bout:#FF6B6B;--danger:#FF7F92;--ombre:#0006}
 /* L'encre est presque noire : ses bulles et ses boutons aussi. */
 :root:not(.nuit) [data-teint=encre]{--moi1:oklch(33% .035 285);--moi2:oklch(24% .035 290);--action:oklch(29% .04 285);--nuit1:oklch(25% .03 285);--nuit2:oklch(16% .02 285)}
@@ -320,7 +320,7 @@ body{background:var(--fond);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .duo .ok span{animation:none;box-shadow:0 0 0 calc(var(--p,0)*11px) #ffffff24}
 
 /* répondeur */
-.repond .peau{background:radial-gradient(120% 130% at 18% 30%,var(--nuit1),var(--nuit2));color:#fff;--vif:var(--clair)}.repond .pied>span{color:#ffffffc7;box-shadow:inset 0 0 0 1px #ffffff40}
+.repond .peau{background:radial-gradient(120% 130% at 18% 30%,var(--nuit1),var(--nuit2));color:#fff;--vif:var(--clair)}.nuit .repond .peau{background:var(--carte)}.repond .pied>span{color:#ffffffc7;box-shadow:inset 0 0 0 1px #ffffff40}
 .rep{display:grid;grid-template-columns:auto 1fr auto;gap:8px 20px;min-width:244px;padding:10px 4px 4px 10px}.rep .titrer{grid-column:2;grid-row:1;line-height:1.25;align-self:center}.rep .titrer small{display:block;font-size:14px;color:#ffffffc7}.rep .vit{grid-column:3;grid-row:1}
 .voc.rep>[data-a=ecoute]{grid-column:1;grid-row:1;width:46px;height:46px;background:#fff;color:var(--nuit2);box-shadow:0 0 0 5px #ffffff2e,0 0 0 11px #ffffff17}.rep .onde{grid-column:1/-1;margin-top:9px}.rep .onde path{fill:#ffffff59}.rep .lu path{fill:#fff}
 .chrono .rouge{display:inline-block;width:9px;height:9px;border-radius:50%;background:#FF5B76;margin-right:4px}
@@ -484,7 +484,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .defile:not(.trouve *) .liste>.li:is(:active,.tenue){background:var(--creux)}.liste>.fondli>.li{padding:9px 12px 9px 10px;background:var(--carte);border-radius:24px}
 .nuit .defile:not(.trouve *) .liste>.li:not(:active,.tenue){box-shadow:inset 0 0 0 1px #ffffff12}
 /* nouveau : léger fond rouge (appel manqué) ou bleu (non lu), jusqu'à ce que la page ait été vue */
-.defile:not(.trouve *) .liste>.li.neuf:not(:active,.tenue){--n:var(--action);--f:5%;background:color-mix(in srgb,var(--n) var(--f),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--n) calc(var(--f)*2),transparent)}.defile:not(.trouve *) .liste>.li.neuf.rate:not(:active,.tenue){--n:var(--danger);--f:9%}
+.defile:not(.trouve *) .liste>.li.neuf:not(:active,.tenue){--n:var(--action);--f:3.5%;background:color-mix(in srgb,var(--n) var(--f),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--n) calc(var(--f)*2),transparent)}.defile:not(.trouve *) .liste>.li.neuf.rate:not(:active,.tenue){--n:var(--danger);--f:5.5%}
 .famille{background:color-mix(in srgb,var(--action) 7%,transparent)}
 /* favoris : une ligne de cinq, en haut des contacts */
 .favoris .titreg{margin:8px 24px 2px}.favoris>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 14px 14px}.ligne>span:has(.plein){text-align:left}.plein{display:block;font-weight:400}
@@ -492,3 +492,11 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .trouve .favoris{display:none}
 
 .appels .titreg{margin:14px 24px 8px}.appels .titreg:first-child{margin-top:4px}
+/* la nuit, l'ouverture est du même noir que l'app */
+.nuit .app:is([data-ecran=ouverture],[data-ecran=bienvenue]){background:var(--fond)!important}.nuit .fondb{background:radial-gradient(95% 46% at 50% 40%,#1c469a47,#0000)}
+.nuit .defile:not(.trouve *) .liste>.li.neuf:not(.rate,:active,.tenue){--f:8%}
+/* demandes : la cloche et leur nombre dans une même pastille translucide, comme les lignes ; seule, la cloche n'a pas de fond */
+.tete .cloche{display:flex;align-items:center;gap:8px;height:44px;min-width:44px;padding:0 10px;justify-content:center;border-radius:22px;color:var(--action);transition:background .2s}.cloche .ic{width:24px;height:24px}
+.cloche:has(.past:not([hidden])){padding:0 16px 0 13px;background:color-mix(in srgb,var(--action) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--action) 14%,transparent)}.cloche:active{background:var(--creux)}
+.cloche .past{position:static;min-width:0;height:auto;padding:0;background:none;box-shadow:none;color:inherit;font-size:17px;font-weight:600}
+.tete [data-va=profil]{background:color-mix(in srgb,var(--action) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--action) 14%,transparent)}
