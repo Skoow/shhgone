@@ -232,7 +232,7 @@ test("revue de l'interface", async ({ page, shh, browser, isMobile }, info) => {
     // Fil de temps (12 décembre) : règle « Dès lu » (30 s), vert, orange, rouge, puis effacement.
     await menu();
     await page.locator("[data-opt-params]").click();
-    await page.getByRole("radio", { name: "Dès lu" }).click();
+    await page.locator("label").filter({ has: page.getByRole("radio", { name: "Dès lu" }) }).click();
     await page.keyboard.press("Escape");
     await page.getByRole("textbox").last().fill("Ce message s'efface 30 s après sa lecture par tous.");
     await page.getByRole("button", { name: "Envoyer", exact: true }).click();

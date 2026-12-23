@@ -286,7 +286,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     await photo(pageB, "salon2-parametres-tel");
     // Règle d'effacement « Dès lu » (depuis la feuille ; plus de « 1 min » depuis le 12 décembre),
     // puis un message qui s'efface pour de bon.
-    await feuille.getByRole("radio", { name: "Dès lu" }).click();
+    await feuille.locator("label").filter({ has: pageB.getByRole("radio", { name: "Dès lu" }) }).click();
     await pageB.keyboard.press("Escape");
     await expect(fil(page).getByText(`${pseudoB} a réglé l'effacement après lecture\u202f: Dès lu`)).toBeVisible({ timeout: 30_000 });
     const t4 = `Ce message part dès qu'il est lu ${r}`;

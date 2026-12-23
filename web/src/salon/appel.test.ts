@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, AttenteAppel, APPEL_MAX, SEUL_MS, avecRedondance, debitVideo, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, TropDAppels, APPEL_MAX, SEUL_MS, avecRedondance, debitVideo, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
 
 type Piste = { kind: "audio" | "video"; enabled: boolean; arretee: boolean; face?: string; onended: (() => void) | null; stop(): void };
 const piste = (kind: "audio" | "video", face?: string): Piste => ({
@@ -136,6 +136,9 @@ class Monde {
   ids = new Map<number, number>();
   /** Sièges qui ont demandé des identifiants gratuits, dans l'ordre (la fenêtre part au premier décroché, n° 8). */
   demandesGratuites: number[] = [];
+  /** Avant la réponse d'une demande d'identifiants gratuits (échec, départ pendant l'attente). */
+  avantGratuit: () => void = () => {};
+  refusDroit: Error | null = null;
   /** Plafond du jour atteint (n° 30) : secondes jusqu'à minuit rendues par droit(). */
   limiteJour = new Map<number, number>();
   /** Codecs audio de l'appareil (RTCRtpReceiver.getCapabilities) ; null : inconnus. */
@@ -159,6 +162,7 @@ class Monde {
       },
       // Droit : payant (identifiants tout de suite) ou gratuit (sonde : rien d'ouvert).
       droit: async () => {
+        if (this.refusDroit) throw this.refusDroit;
         if (this.enAttente.has(siege)) throw new AttenteAppel(this.attenteS);
         if (this.refuseRelais.has(siege)) throw new Error("reseau");
         if (this.gratuits.has(siege)) return { relais: null, ttlS: this.ttlS, limiteJour: this.limiteJour.get(siege) ?? null };
@@ -166,6 +170,7 @@ class Monde {
       },
       relaisGratuit: async () => {
         this.demandesGratuites.push(siege);
+        this.avantGratuit();
         if (this.enAttente.has(siege)) throw new AttenteAppel(this.attenteS);
         return this.identifiants(true);
       },
@@ -1131,6 +1136,75 @@ describe("campagne d'essais : appels", () => {
     a.basculerMicro();
     await w.avancer(1_000);
     expect(b.participants[0]?.muet).toBe(false);
+  });
+});
+
+describe("limites et pannes", () => {
+  it.each([[8, "offer"], [9, undefined]] as const)("offre reçue en %i morceaux : %s", async (n, recue) => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    w.muets.add(0);
+    await b.rejoindre(false);
+    await a.rejoindre(false);
+    b.recu(0, { k: "appel_present", appel: new Uint8Array(16).fill(2), video: false, muet: false } as MessageAppel);
+    for (let i = 0; i < n; i++) b.recu(0, { k: "appel_signal", appel: new Uint8Array(16).fill(2), pour: 1, sorte: "offre", i, n, x: ["v=0\r\n", "m=audio 9 X 1\r\n", "m=video 9 X 2\r\n"][i] ?? "a=x\r\n" } as MessageAppel);
+    await w.avancer(1_000);
+    expect(w.pcs.get(1)?.at(-1)?.remoteDescription?.type).toBe(recue);
+  });
+
+  it("moteur occupé : un signal est gardé, puis abandonné après 20 s", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    w.moteurOccupe = true;
+    b.recu(0, { k: "appel_present", appel: new Uint8Array(16).fill(1), video: false, muet: false } as MessageAppel);
+    a.recu(1, { k: "appel_present", appel: new Uint8Array(16).fill(1), video: false, muet: false } as MessageAppel);
+    await w.avancer(0); // l'offre est prête et attend
+    await w.avancer(21_000);
+    w.moteurOccupe = false;
+    const avant = w.envoyes.length;
+    await w.avancer(1_000);
+    expect(w.envoyes.slice(avant).filter((x) => x.m.k === "appel_signal")).toEqual([]);
+  });
+
+  it("participant muet depuis 20 s : montré « connexion perdue »", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    await a.rejoindre(false);
+    await b.rejoindre(false);
+    await w.avancer(1_000);
+    expect(a.participants.find((p) => p.siege === 1)?.lien).not.toBe("coupe");
+    w.muets.add(1);
+    await w.avancer(36_000);
+    expect(a.participants.find((p) => p.siege === 1)?.lien).toBe("coupe");
+  });
+
+  it("trop de requêtes : dit, avec l'heure du prochain essai, sans demander le micro", async () => {
+    const w = new Monde();
+    const a = w.membre(0);
+    w.refusDroit = new TropDAppels(30);
+    await a.rejoindre(false);
+    expect([a.etat, a.erreur, a.rappelLimite]).toEqual(["aucun", "debit", w.t + 30_000]);
+    expect(w.locaux.size).toBe(0);
+  });
+
+  it.each(["refus", "quitter"] as const)("identifiants gratuits, %s après l'accord du micro : micro arrêté", async (cas) => {
+    const w = new Monde();
+    const a = w.membre(0);
+    const b = w.membre(1);
+    w.gratuits.add(1);
+    await a.rejoindre(false);
+    w.avantGratuit = () => {
+      if (cas === "refus") throw new Error("reseau");
+      b.quitter();
+    };
+    await b.rejoindre(false);
+    expect(b.etat).not.toBe("dans");
+    const pistes = (w.locaux.get(1) ?? []).flatMap((f) => f.getTracks()) as unknown as Piste[];
+    expect(pistes.map((p) => p.arretee)).toEqual([true]);
   });
 });
 

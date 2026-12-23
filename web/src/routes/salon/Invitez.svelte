@@ -1,9 +1,8 @@
 <script lang="ts">
   // « Invitez » (conception du 9 décembre, §1, création) : la page « Salon prêt » disparaît ; le
   // salon s'ouvre aussitôt avec cette carte en tête du fil (lien, mot de passe, copier, QR code
-  // replié), retrouvée ensuite dans ⋮ → Inviter. Le mot de passe n'est connu qu'à la création ou à
-  // un nouveau lien (jamais gardé sur l'appareil ni dans la liste) : sans lui, la carte propose un
-  // nouveau lien d'invitation (créateur), avec la même confirmation que les Paramètres du salon.
+  // replié), retrouvée ensuite dans ⋮ → Inviter. Sans mot de passe
+  // connu, la carte propose un nouveau lien d'invitation (créateur).
   import { t } from "../../i18n/i18n.svelte";
   import * as S from "../../salon/salon.svelte";
   import { vue } from "../../salon/salon.svelte";

@@ -8,7 +8,7 @@
 // effacée), sans PRF (K_L neuve, liste refaite depuis le coffre), autre passkey, clé gardée sur
 // l'appareil (verrou d'ouverture, 16 décembre), migration de l'ancien code d'accès, déconnexion,
 // aucune requête entre le geste et la cérémonie.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 
 vi.mock("../account/session.svelte", () => ({
@@ -83,6 +83,10 @@ async function sansCle() {
   return (await s!.liste()).filter((p) => p.sorte === "rejoint" || p.sorte === "salon");
 }
 
+// Premier chargement des modules hors du délai d'un test (machine chargée).
+beforeAll(async () => {
+  await import("./confirmation.svelte");
+}, 60_000);
 beforeEach(() => {
   vi.resetModules();
   vi.stubGlobal("indexedDB", fakeIndexedDB());

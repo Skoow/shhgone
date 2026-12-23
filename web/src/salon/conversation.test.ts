@@ -25,6 +25,13 @@ describe("conversation", () => {
     expect(c.message(9, 1, 3, env(1, { k: "texte", x: "autre" }))).toBeNull();
     expect(bulles(c).map((b) => [b.texte, b.seq, b.attendus])).toEqual([["salut", 5, [0, 2]]]);
   });
+  it("pièce reçue deux fois avec le même identifiant : une seule bulle", () => {
+    const c = conv();
+    const piece = { k: "piece", r: new Uint8Array(32), piece: new Uint8Array(16), palier: 0, nom: "a.txt", mime: "text/plain", taille: 1, sorte: "fichier", dureeMs: null } as const;
+    expect(c.message(5, 1, 3, env(1, piece))).not.toBeNull();
+    expect(c.message(9, 1, 3, env(1, piece))).toBeNull();
+    expect(bulles(c)).toHaveLength(1);
+  });
   it("sorte d'une version plus récente : son texte de secours affiché comme un texte, sinon ignorée", () => {
     const c = conv();
     expect(c.message(5, 1, 3, env(1, { k: "inconnu", sorte: "sondage", x: "Sondage : pizza ?" }))).toEqual({ recu: id(1) });

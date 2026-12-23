@@ -416,7 +416,7 @@ test("deux navigateurs : création avec un compte, invitation, messages chiffré
     await expect(page.getByText(pseudoB, { exact: true }).last()).toBeVisible();
 
     // --- règle d'effacement, code de vérification, destruction ----------------------------
-    await page.locator("#salon-params").getByRole("radio", { name: "1\u202fh", exact: true }).click();
+    await page.locator("#salon-params label").filter({ has: page.getByRole("radio", { name: "1\u202fh", exact: true }) }).click();
     await expect(fil(pageB).getByText(`${pseudoA} a réglé l'effacement après lecture\u202f: 1\u202fh`)).toBeVisible({ timeout: 30_000 });
     // Un seul code, le même chez tous (décision du 12 décembre ; ⋮ → « Vérifier le chiffrement ») :
     // 5 groupes de 5 chiffres, marqué comparé sur l'appareil.

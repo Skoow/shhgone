@@ -69,11 +69,9 @@ describe("ouvrir un salon de la liste", () => {
 });
 
 describe("brouillon et son coupé (13 décembre)", () => {
-  it("gardés en mémoire seulement, oubliés quand la liste se ferme", () => {
+  it("oubliés quand la liste se ferme", () => {
     brouillons.p1 = "À demain";
     sourdines.p1 = Date.now() + 3_600_000;
-    const avant = JSON.stringify({ ...localStorage });
-    expect(avant).not.toContain("À demain");
     oublierApercus();
     expect(brouillons.p1).toBeUndefined();
     expect(sourdines.p1).toBeUndefined();

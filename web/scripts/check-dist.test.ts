@@ -84,6 +84,8 @@ describe("check-dist.mjs, production", () => {
     expect(checkDist(site({ ...ok, "index.html": HOME("<p>x</p>") }), false, false, ["security.html"])).toContain("index.html : accueil écrit sans titre h1");
     expect(checkDist(site({ ...ok, "index.html": HOME('<h1 style="x">U</h1>') }), false, false, ["security.html"])).toContain("index.html : attribut style dans l'accueil écrit (CSP)");
     expect(checkDist(site({ ...ok, "index.html": HOME('<h1>U</h1><a href="https://github.com/x">code</a>') }), false, false, ["security.html"])).toEqual([]);
+    expect(checkDist(site({ ...ok, "index.html": HOME('<h1>U</h1><img src="/src/a.png">') }), false, false, ["security.html"])).toContain("index.html : adresse de développement (/src/) dans l'accueil écrit");
+    expect(checkDist(site({ ...ok, "security.html": PAGE("<h1>S</h1><!--shh-page-->") }), false, false, ["security.html"])).toContain("security.html : gabarit non rempli");
     const { "app.html": _a, ...noApp } = ok;
     expect(checkDist(site(noApp), false, false, ["security.html"])).toContain("app.html : page de l'application sans accueil écrit absente");
     expect(checkDist(site({ ...ok, "app.html": HOME("<h1>U</h1>") }), false, false, ["security.html"])).toContain("app.html : contient l'accueil écrit (il ne doit pas s'afficher sur les autres adresses)");
@@ -94,6 +96,7 @@ describe("check-dist.mjs, production", () => {
     expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<!----><!---->", "<h1>Se connecter</h1>")) }), false, false, ["security.html"])).toContain("app.html : squelette avec du contenu (titre ou contenu principal)");
     expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<!----><!---->", "<p>x</p>")) }), false, false, ["security.html"])).toContain("app.html : squelette avec du contenu (titre ou contenu principal)");
     expect(checkDist(site({ ...ok, "app.html": SHELL(coque.replace("<header>", '<header style="x">')) }), false, false, ["security.html"])).toContain("app.html : attribut style dans le squelette (CSP)");
+    expect(checkDist(site({ ...ok, "app.html": SHELL(coque + '<img src="/src/a.png">') }), false, false, ["security.html"])).toContain("app.html : adresse de développement (/src/) dans le squelette");
     expect(checkDist(site({ ...ok, "app.html": SHELL(coque + '<img src="https://pistage.example/p.png">') }), false, false, ["security.html"]).join("\n")).toMatch(/app\.html : adresse externe/);
     expect(checkDist(site({ ...ok, "app.html": PROD_INDEX.replace("<body></body>", '<body><div id="app"><p>x</p></div></body>') }), false, false, ["security.html"])).toContain("app.html : contient l'accueil écrit (il ne doit pas s'afficher sur les autres adresses)");
     const { "security.html": _p, ...noPage } = ok;
@@ -524,6 +527,12 @@ describe("check-dist.mjs --demo", () => {
       expect(checkDist(site({ "index.html": PROD_INDEX, "a.js": s }), false)).toHaveLength(1);
   });
 
+  it("aucune variante précompressée dans la démo ; aucun script de démo en production", () => {
+    expect(checkDist(site({ ...good(), "assets/install-a.js.gz": "x" }), true)).toContain("assets/install-a.js.gz : variante précompressée dans la démo");
+    for (const trace of ["fake-server", "fake-xhr", "DemoBanner"])
+      expect(checkDist(site({ "index.html": PROD_INDEX, "a.js": trace }), false)).toEqual([`a.js : trace de démo « ${trace} »`]);
+  });
+
   it("échoue sans la marque", () => {
     const r = run(["--demo", site({ ...good(), "assets/install-a.js": "x" })]);
     expect(r.code).toBe(1);
@@ -611,6 +620,11 @@ describe("check-dist.mjs, référencement (checkSeo)", () => {
     const m = good();
     m.set("og-image.png", png(1200, 600));
     expect(checkSeo(m)).toContain("index.html : image d'aperçu absente du site ou de dimensions différentes de og:image:width/height");
+  });
+  it("description d'aperçu différente, page indexée et « noindex », adresse du JSON-LD", () => {
+    expect(edit("pricing.html", '<meta property="og:description" content="D" />', '<meta property="og:description" content="Autre" />')).toContain("pricing.html : og:description différente de la description");
+    expect(edit("index.html", '"url":"https://shhgone.com/"', '"url":"https://shhgone.com/en"')).toContain("index.html : JSON-LD sans @context schema.org ou d'une autre adresse que la page");
+    expect(edit("pricing.html", "</head>", '<meta name="robots" content="index, follow" /></head>')).not.toEqual([]);
   });
   it("page non indexée : noindex exigé, ni canonique, ni aperçu de lien, ni JSON-LD", () => {
     expect(edit("s.html", '<meta name="robots" content="noindex" />', "")).toContain("s.html : page non indexée sans « noindex »");

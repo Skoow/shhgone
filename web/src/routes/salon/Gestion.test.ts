@@ -3,11 +3,13 @@
 // salon » aux participants seulement ; « Renouveler le salon » au créateur qui a Plus ou Pro sur
 // cet appareil, sinon la raison et le lien vers les offres (D42-64).
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
 import { fr } from "../../i18n/fr";
-import { vue } from "../../salon/salon.svelte";
+import { reglerPlaces, renouveler, vue } from "../../salon/salon.svelte";
 import Gestion from "./Gestion.svelte";
+
+vi.mock("../../salon/salon.svelte", async (vrai) => ({ ...(await vrai<object>()), reglerPlaces: vi.fn(), renouveler: vi.fn() }));
 
 let app: Record<string, unknown> | null = null;
 function montrer(o: { createur: boolean; offrePayante: boolean; offreSalon?: "free" | "plus" | "pro" }): void {
@@ -96,5 +98,40 @@ describe("Réglages du salon : destruction, signalement, renouvellement", () => 
     montrer({ createur: true, offrePayante: false });
     const ok = [...document.querySelectorAll("button")].find((b) => b.textContent!.trim() === fr["salon.gestion.places.ok"])!;
     expect(ok.disabled || ok.getAttribute("aria-disabled") === "true").toBe(true);
+  });
+
+  const cliquer = async (libelle: string) => {
+    [...document.querySelectorAll("button")].filter((b) => (b.getAttribute("aria-label") ?? b.textContent!.trim()) === libelle).at(-1)!.click();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+    flushSync();
+  };
+  const dit = () => document.querySelector("[role=status].note")?.textContent;
+
+  it.each([
+    [null, "salon.gestion.places.fait"],
+    ["occupied", "salon.gestion.err.occupied"],
+    ["internal", "salon.gestion.err.generique"],
+  ] as const)("places enregistrées, réponse %s", async (reponse, cle) => {
+    vi.mocked(reglerPlaces).mockResolvedValueOnce(reponse);
+    montrer({ createur: true, offrePayante: false });
+    document.querySelector<HTMLButtonElement>("section[aria-labelledby=places-t] .ligne button:nth-of-type(2)")!.click();
+    flushSync();
+    await cliquer(fr["salon.gestion.places.ok"]);
+    expect(reglerPlaces).toHaveBeenLastCalledWith(5);
+    expect(dit()).toBe(fr[cle]);
+  });
+
+  it.each([
+    [null, "salon.gestion.renouveler.fait"],
+    ["offre_requise", "salon.gestion.err.offre_requise"],
+    ["palier", "salon.gestion.err.palier"],
+  ] as const)("renouvellement confirmé, réponse %s", async (reponse, cle) => {
+    vi.mocked(renouveler).mockClear().mockResolvedValueOnce(reponse);
+    montrer({ createur: true, offrePayante: true });
+    await cliquer(fr["salon.gestion.renouveler"]);
+    expect(renouveler).not.toHaveBeenCalled(); // la question d'abord
+    await cliquer(fr["salon.gestion.renouveler"]);
+    expect(renouveler).toHaveBeenCalledWith(24);
+    expect(dit()).toContain(fr[cle].split("{")[0]);
   });
 });

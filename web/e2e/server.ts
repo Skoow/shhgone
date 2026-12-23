@@ -173,9 +173,11 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
   const stop = async () => {
     if (alive()) {
       proc.kill("SIGTERM");
-      const t = setTimeout(() => proc.kill("SIGKILL"), 5_000);
+      let force = false;
+      const t = setTimeout(() => (force = proc.kill("SIGKILL")), 5_000);
       await closed;
       clearTimeout(t);
+      if (force) throw new Error("le serveur ne s'est pas arrêté en 5 s");
     }
     await closed;
   };
@@ -192,9 +194,12 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
       await closed;
     },
     async dispose() {
-      await stop();
-      rmSync(dataDir, { recursive: true, force: true });
-      retirerSecrets();
+      try {
+        await stop();
+      } finally {
+        rmSync(dataDir, { recursive: true, force: true });
+        retirerSecrets();
+      }
     },
   };
 }

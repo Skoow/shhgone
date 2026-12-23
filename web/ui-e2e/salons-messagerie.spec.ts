@@ -170,7 +170,7 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   await page.locator("[data-opt-params]").click();
   // « 5 min » est déjà le réglage par défaut : « 1 h » change la règle (message système).
   await expect(page.locator("#salon-params").getByRole("radio", { name: "5\u202fmin", exact: true })).toBeChecked();
-  await page.locator("#salon-params").getByRole("radio", { name: "1\u202fh", exact: true }).click();
+  await page.locator("#salon-params label").filter({ has: page.getByRole("radio", { name: "1\u202fh", exact: true }) }).click();
   await page.keyboard.press("Escape");
   const sys = fil(page).locator("[data-sys=regle]");
   await expect(sys).toContainText("a réglé l'effacement après lecture");

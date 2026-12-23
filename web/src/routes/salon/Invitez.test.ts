@@ -4,13 +4,17 @@
 // avec le retour dans la liste du compte (D42-113, 4), le mot de passe masqué. Jamais pour un
 // salon rejoint, ni sans mot de passe gardé.
 import { flushSync, mount, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLang } from "../../i18n/i18n.svelte";
-import { vue } from "../../salon/salon.svelte";
+import { exclureSiege, vue } from "../../salon/salon.svelte";
 import { mesPartages } from "../../storage/partages.svelte";
 import type { Partage } from "../../storage/partages";
 import { salonOuvert } from "./ouvert.svelte";
+import { fr } from "../../i18n/fr";
+import { qrPath } from "../../qr/qr";
 import Invitez from "./Invitez.svelte";
+
+vi.mock("../../salon/salon.svelte", async (vrai) => ({ ...(await vrai<object>()), exclureSiege: vi.fn() }));
 
 const FRAGMENT = "#c" + "c".repeat(43);
 const MDP = "Abcdef-1234";
@@ -53,6 +57,7 @@ describe("Inviter : mot de passe gardé (D42-113)", () => {
     expect(document.querySelector("[data-invitez-sans]")).toBeNull();
     // QR replié, du lien seul.
     expect(document.querySelector("details.qr")!.hasAttribute("open")).toBe(false);
+    expect(document.querySelector("details.qr path.ink")!.getAttribute("d")).toBe(qrPath(location.origin + "/room" + FRAGMENT).d);
   });
 
   it("sans mot de passe gardé (salon créé avant le 9 décembre) : nouveau lien proposé", async () => {
@@ -65,6 +70,23 @@ describe("Inviter : mot de passe gardé (D42-113)", () => {
     await montrer(entree(), false);
     expect(document.querySelector(".cf")).toBeNull();
     expect(document.body.textContent).not.toContain(MDP);
+  });
+});
+
+describe("Inviter : nouveau lien", () => {
+  it.each([
+    ["occupied", "salon.gestion.err.occupied"],
+    ["internal", "salon.gestion.err.generique"],
+  ] as const)("confirmé, refus %s dit à l'écran", async (reponse, cle) => {
+    vi.mocked(exclureSiege).mockClear().mockResolvedValueOnce(reponse);
+    await montrer(entree());
+    for (const appels of [0, 1]) {
+      [...document.querySelectorAll("button")].filter((b) => b.textContent!.trim() === fr["salon.invitation.nouvelle"]).at(-1)!.click();
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+      flushSync();
+      expect(exclureSiege).toHaveBeenCalledTimes(appels);
+    }
+    expect(document.body.textContent).toContain(fr[cle]);
   });
 });
 

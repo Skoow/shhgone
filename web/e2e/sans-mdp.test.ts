@@ -84,6 +84,7 @@ describe("partage sans mot de passe : le serveur ne voit rien et ne distingue pa
   let protectedLink: string;
   let kLien: KLien;
   let secrets: Needle[];
+  let gestion: string[];
 
   beforeAll(async () => {
     srv = await startServer();
@@ -111,11 +112,9 @@ describe("partage sans mot de passe : le serveur ne voit rien et ne distingue pa
     await o.done();
     const op = await openShare(protectedLink, PASSWORD, srv.origin, undefined, { fetch: fetchProtected });
     await op.done();
-    // Statut, puis destruction par le lien de gestion (identiques pour les deux sortes).
     await shareStatus(r.manage, srv.origin, { fetch: fetchOpen });
     await shareStatus(rp.manage, srv.origin, { fetch: fetchProtected });
-    await destroyShare(r.manage, srv.origin, { fetch: fetchOpen });
-    await destroyShare(rp.manage, srv.origin, { fetch: fetchProtected });
+    gestion = [r.manage, rp.manage];
 
     expect(seeds.list).toHaveLength(2);
     const r1 = seeds.list[1]!; // R du partage sans mot de passe (créé en second)
@@ -188,11 +187,21 @@ describe("partage sans mot de passe : le serveur ne voit rien et ne distingue pa
     expect(hits).toEqual([]);
   });
 
-  it("disque, journaux et mémoire du serveur : aucun repère", async () => {
-    expect(scanDir(srv.dataDir, secrets)).toEqual([]);
-    const mem = await scanProcessMemory(srv.pid, secrets);
-    if (mem.ok) expect(mem.hits).toEqual([]);
-    else if (process.env.CI) throw new Error(`fouille mémoire obligatoire en CI : ${mem.why}`);
+  it("disque et mémoire du serveur, partages en vie puis détruits, et journaux : aucun repère", async () => {
+    const put = logOpen.find((r) => r.method === "PUT")!.body;
+    const chiffre = [needle("témoin", new Uint8Array(put.subarray(put.length / 2, put.length / 2 + 64)))];
+    const fouiller = async () => {
+      expect(scanDir(srv.dataDir, secrets)).toEqual([]);
+      const mem = await scanProcessMemory(srv.pid, secrets);
+      if (mem.ok) expect(mem.hits).toEqual([]);
+      else if (process.env.CI) throw new Error(`fouille mémoire obligatoire en CI : ${mem.why}`);
+    };
+    expect(scanDir(srv.dataDir, chiffre)).not.toEqual([]);
+    await fouiller();
+    await destroyShare(gestion[0]!, srv.origin, { fetch: fetchOpen });
+    await destroyShare(gestion[1]!, srv.origin, { fetch: fetchProtected });
+    expect(scanDir(srv.dataDir, chiffre)).toEqual([]);
+    await fouiller();
     await srv.stop();
     expect(findIn(srv.stdout(), secrets)).toEqual([]);
     expect(findIn(srv.stderr(), secrets)).toEqual([]);
