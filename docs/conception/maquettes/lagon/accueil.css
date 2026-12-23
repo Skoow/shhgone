@@ -3,7 +3,7 @@ html{scroll-behavior:smooth}
 body{--page:var(--fond);overflow-x:clip;background:var(--page);color:var(--encre);transition:background-color .7s,color .5s}
 body[data-ton=nuit]{--page:#0A0E20}body[data-ton=noir]{--page:#050609}body[data-ton=plein]{--page:var(--moi2)}
 body:is([data-ton=nuit],[data-ton=noir],[data-ton=plein]){--encre:#fff;--gris:#ffffffbd}
-.papier{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .7s;background:radial-gradient(60vmax 52vmax at 50% 44%,#2b3a80b0,#0000)}[data-ton=nuit]>.papier,[data-ton=plein]>.papier{opacity:1}[data-ton=plein]>.papier{background:radial-gradient(70vmax 60vmax at 50% 40%,var(--moi1),#0000)}
+.papier{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .7s;background:radial-gradient(60vmax 52vmax at 50% 44%,#1c469ab0,#0000)}[data-ton=nuit]>.papier,[data-ton=plein]>.papier{opacity:1}[data-ton=plein]>.papier{background:radial-gradient(70vmax 60vmax at 50% 40%,var(--moi1),#0000)}
 .papier::before,.papier::after{content:"";position:absolute;inset:0;background:#cfd8ff;opacity:.1;mask:var(--motif) 50% 0/420px 630px}
 .papier::after{opacity:.5;mask:var(--motif) 50% 0/420px 630px,linear-gradient(105deg,#0000 42%,#000 52%,#0000 56%) 0 0/320% 100%;mask-composite:intersect;mask-position:50% 0,130% 0;animation:onde-p 3.2s .5s cubic-bezier(.4,0,.3,1) both}@keyframes onde-p{from{mask-position:50% 0,130% 0}to{mask-position:50% 0,-40% 0}}
 a{color:inherit;text-decoration:none}
@@ -12,13 +12,14 @@ h2{font-size:clamp(34px,3.9vw,60px);line-height:1.02}
 .recit p,.preuves dd{font-size:19px;line-height:1.45;color:var(--gris);text-wrap:pretty}
 
 .haut{position:fixed;inset:0 0 auto;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:20px clamp(20px,4vw,64px);pointer-events:none}.haut>*{pointer-events:auto}
+.haut{transition:opacity .25s}.haut.cache{opacity:0;visibility:hidden}
 .haut.nocturne{--encre:#fff;color:#fff}
 .marque-nom{display:flex;align-items:center;gap:8px;font:600 22px/1 Titre;letter-spacing:-.02em}.marque-nom .logo{width:30px;height:30px}.marque-nom .logo circle{fill:currentColor}
 .haut nav a{display:block;padding:12px 20px;border-radius:24px;font-weight:600;background:color-mix(in srgb,var(--encre) 9%,transparent);backdrop-filter:blur(14px)}
 
 /* Le téléphone reste au milieu ; à gauche ce qu'on dit, à droite ce qu'on touche. */
 .recit{--ec:min(1,calc(100svh/800px));display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:clamp(28px,5vw,84px);padding:0 clamp(20px,4vw,64px);max-width:1560px;margin:0 auto}
-.pilier{grid-area:1/2/7/3;position:sticky;top:0;height:100svh;display:grid;place-items:center;z-index:2;align-self:start}
+.pilier{grid-area:1/2/8/3;position:sticky;top:0;height:100svh;display:grid;place-items:center;z-index:2;align-self:start}
 .pilier .tel{zoom:clamp(.6,var(--z,.84),1)}
 .recit section{grid-column:1/-1;display:grid;grid-template-columns:subgrid;min-height:100svh;align-items:center}
 .recit section:not(.long){position:relative}
@@ -60,6 +61,13 @@ h1 .puis{grid-column:3}.puis{mask:linear-gradient(90deg,#0000 38%,#000 62%) 100%
 .nuancier button{width:56px;height:56px;border-radius:36%;background:linear-gradient(150deg,var(--moi1),var(--moi2));transition:transform .2s var(--vite)}.nuancier button{box-shadow:0 0 0 1.5px #ffffff4d}.nuancier [aria-checked=true]{box-shadow:0 0 0 4px var(--page),0 0 0 7px #fff}.nuancier button:active{transform:scale(.92)}
 .recit .nomt{font:600 24px/1.2 Titre;color:var(--encre)}
 
+/* Les fonctions en plus : en toucher une la montre dans le téléphone */
+.enplus{display:grid;justify-items:start;font:600 clamp(23px,2.3vw,35px)/1.2 Titre;letter-spacing:-.02em}.enplus button{padding:9px 0;text-align:left;color:var(--gris);opacity:.62;transition:opacity .25s,color .25s,translate .35s var(--vite)}.enplus [aria-checked=true]{color:var(--encre);opacity:1;translate:12px}
+.enplus small{display:block;max-width:19em;font:400 17px/1.4 Texte;letter-spacing:0;color:var(--gris);max-height:0;overflow:hidden;opacity:0;transition:max-height .35s var(--vite),opacity .25s}.enplus [aria-checked=true] small{max-height:5em;opacity:1}
+
+/* Ce qu'on sait de toi : la question reste, les réponses passent */
+.traces{background:#0A0E20;color:#fff;position:relative;z-index:3;padding:clamp(80px,11vw,170px) clamp(20px,4vw,64px)}.traces{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px clamp(28px,6vw,110px)}
+.traces h2{position:sticky;top:16svh;align-self:start;font-size:clamp(40px,5.6vw,88px)}.traces ul{list-style:none;padding:0;display:grid;gap:clamp(56px,8vw,120px);padding-top:.6em}.traces h3{font:600 clamp(27px,3.1vw,48px)/1.08 Titre;letter-spacing:-.025em;text-wrap:balance}.traces li p{margin-top:12px;font-size:19px;line-height:1.45;color:#ffffffbd;max-width:30em}
 .preuves{--encre:#0E1330;--gris:#565d78;--trait:#dfe2ee;background:#fff;color:var(--encre);padding:clamp(80px,11vw,170px) clamp(20px,4vw,64px);position:relative;z-index:3}
 .preuves>*{max-width:1432px;margin-inline:auto}.preuves h2{font-size:clamp(40px,6.4vw,100px);max-width:9.5em;margin-inline:auto;width:100%;max-width:1432px}
 .preuves dl{margin-top:clamp(44px,6vw,96px)}.preuves dl>div{display:grid;grid-template-columns:7fr 5fr;gap:8px 48px;align-items:baseline;padding:clamp(20px,2.1vw,32px) 0;border-top:1px solid var(--trait)}.preuves dt{font:600 clamp(25px,3vw,46px)/1.1 Titre;letter-spacing:-.025em}.preuves dd{font-size:19px}
@@ -83,6 +91,8 @@ h1 .puis{grid-column:3}.puis{mask:linear-gradient(90deg,#0000 38%,#000 62%) 100%
   .recit .horloge{font-size:66px}.recit .temps .sous{display:none}.essai{gap:8px}
   .champs{font-size:19px;line-height:1.35;grid-template-columns:auto auto;column-gap:22px}.champs li:last-child{transform:none}
   .nuancier{grid-template-columns:repeat(6,44px);gap:10px}.nuancier button{width:44px;height:44px}.recit .nomt{display:none}
+  .traces{grid-template-columns:1fr}.traces h2{position:static}.traces li p{font-size:17px}
+  .enplus{font-size:18px;grid-template-columns:auto auto;column-gap:22px}.enplus button{padding:7px 0}.enplus small{display:none}.enplus [aria-checked=true]{translate:0}
   .preuves dl>div{grid-template-columns:1fr}.pied-page{padding-bottom:84px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

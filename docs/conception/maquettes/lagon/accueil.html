@@ -14,24 +14,34 @@
   <div class="pilier"><div class="tel"></div></div>
 
   <section data-s="parle" data-t="nuit"><h1><span>Parle.</span><span class="puis">Puis ça s'efface.</span></h1>
-    <div class="propos"><p>La messagerie chiffrée de bout en bout, sans numéro de téléphone.</p></div>
+    <div class="propos"><p>La messagerie chiffrée de bout en bout. Sans numéro, sans e-mail.</p></div>
     <div class="essai"><a class="bouton" href="#fin" data-tot="Bientôt sur iPhone et Android" data-sorti="Télécharger l'app"></a></div></section>
 
   <section data-s="temps" data-t="clair" class="long"><div class="tient"><div class="propos"><h2>Chaque message a une fin.</h2><p>L'anneau autour de l'heure montre le temps qui reste. À zéro, le message disparaît des deux téléphones.</p></div>
     <div class="essai"><p class="horloge" aria-hidden="true">18:06</p><p class="sous">Défile, le temps passe.</p></div></div></section>
 
-  <section data-s="serveur" data-t="noir" class="long"><div class="tient"><div class="propos"><h2>Notre serveur ne peut pas lire.</h2><p>Il transporte des blocs chiffrés, tous de la même taille. La clé reste sur vos téléphones.</p></div>
+  <section data-s="serveur" data-t="noir" class="long"><div class="tient"><div class="propos"><h2>Notre serveur ne peut pas lire.</h2><p>Tout ce qui passe est chiffré, en blocs de la même taille. La clé reste sur vos téléphones.</p></div>
     <div class="essai"><label class="voir"><span>Ton téléphone</span><span>Notre serveur</span><input type="range" id="rideau" min="0" max="100" value="0" aria-label="Passer de ton téléphone à notre serveur"></label></div></div></section>
 
-  <section data-s="pseudo" data-t="clair" class="long"><div class="tient"><div class="propos"><h2>Un pseudo suffit.</h2><p>Un inconnu peut seulement envoyer une demande. Tu acceptes, ou pas.</p></div>
+  <section data-s="pseudo" data-t="clair" class="long"><div class="tient"><div class="propos"><h2>Ni numéro, ni e-mail.</h2><p>Un pseudo suffit. Un inconnu peut seulement envoyer une demande : tu acceptes, ou pas.</p></div>
     <div class="essai"><ul class="champs"><li>Numéro de téléphone</li><li>Adresse e-mail</li><li>Mot de passe</li><li>Pseudo</li></ul></div></div></section>
 
   <section data-s="appel" data-t="nuit"><div class="propos"><h2>Appelle aussi.</h2><p>Voix et vidéo, chiffrées de bout en bout comme tes messages.</p></div>
     <div class="essai"><button class="bouton clair" data-video>Allumer la caméra</button></div></section>
 
-  <section data-s="themes" data-t="plein"><div class="propos"><h2>Mets-la à ton goût.</h2><p>Un thème pour l'app, un autre pour une seule discussion si tu veux.</p></div>
+  <section data-s="plus" data-t="clair" class="long"><div class="tient"><div class="propos"><h2>Tout ce que tu attends. Et plus.</h2><p>Photos en qualité d'origine, vocaux, groupes, sondages, fichiers jusqu'à 5 Go. Et ce que tu ne connais pas encore.</p></div>
+    <div class="essai"><div class="enplus" role="radiogroup" aria-label="Voir dans l'app"></div></div></div></section>
+
+  <section data-s="themes" data-t="plein"><div class="propos"><h2>Mets-la à ton goût.</h2><p>Un thème pour l'app, un autre pour une seule discussion. Bulles, boutons, coches : chaque couleur se choisit.</p></div>
     <div class="essai"><div class="nuancier" role="radiogroup" aria-label="Thème"></div><p class="sous nomt" aria-live="polite"></p></div></section>
 </main>
+
+<section class="traces"><h2>Ce qu'on sait de toi.</h2>
+  <ul><li><h3>Pas ton numéro, pas ton e-mail.</h3><p>On ne les demande jamais. Il n'y a pas de mot de passe non plus.</p></li>
+  <li><h3>Pas avec qui tu parles.</h3><p>Le serveur voit des boîtes sans nom, pas les comptes derrière.</p></li>
+  <li><h3>Pas ce que tu dis.</h3><p>Un message chiffré attend d'être reçu, sept jours au plus, puis le serveur l'efface.</p></li>
+  <li><h3>Rien en clair sur ton téléphone.</h3><p>Tes messages y sont chiffrés, hors de la galerie et des sauvegardes.</p></li>
+  <li><h3>Supprimé, c'est supprimé.</h3><p>Le message n'est plus dans la conversation, ni sur les téléphones, ni sur le serveur. Seule une copie faite avant, comme une photo de l'écran, nous échappe.</p></li></ul></section>
 
 <section class="preuves"><h2>Ne nous crois pas sur parole.</h2>
   <dl><div><dt>Le code est public</dt><dd>App, serveur et chiffrement : tout peut être lu.</dd></div>
@@ -45,6 +55,6 @@
 
 <aside class="reglette" aria-label="Réglages de la maquette"><button data-m="etat"></button><button data-m="nuit"></button></aside>
 <script src="icones.js"></script><script src="qr.js"></script><script src="soie.js"></script>
-<script src="dessins.js"></script><script src="themes.js"></script><script src="verre.js"></script><script src="ouverture.js"></script><script src="app.js"></script><script src="sons.js"></script><script src="ecrans.js"></script><script src="prive.js"></script><script src="carte.js"></script><script src="phares.js"></script><script src="accueil.js"></script>
+<script src="dessins.js"></script><script src="themes.js"></script><script src="verre.js"></script><script src="ouverture.js"></script><script src="app.js"></script><script src="sons.js"></script><script src="ecrans.js"></script><script src="prive.js"></script><script src="carte.js"></script><script src="phares.js"></script><script src="couleurs.js"></script><script src="accueil.js"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 // Les thèmes changent les couleurs et le mouvement de la soie, jamais l'écriture, les icônes ni la place des choses.
 // h, c : teinte et force de la couleur ; v : teinte des signes vivants (coches lues, réactions, minuteur, compteurs).
 const THEMES = {
-  encre: { n: "Encre", h: 285, c: .03, v: 300 }, mure: { n: "Mûre", h: 350, c: .13, v: 300 }, cuivre: { n: "Cuivre", h: 42, c: .125, v: 290 }, minuit: { n: "Minuit", h: 277, c: .12, v: 345 }, orchidee: { n: "Orchidée", h: 325, c: .19, v: 268 },
-  ocean: { n: "Océan", h: 256, c: .15, v: 330 }, lavande: { n: "Lavande", h: 298, c: .15, v: 350 }, petale: { n: "Pétale", h: 2, c: .16, v: 300 },
-  braise: { n: "Braise", h: 36, c: .15, v: 335 }, dune: { n: "Dune", h: 68, c: .075, v: 300 }, foret: { n: "Forêt", h: 162, c: .085, v: 292 }, ardoise: { n: "Ardoise", h: 262, c: .022, v: 292 },
+  encre: { n: "Encre", h: 285, c: .03, v: 265 }, mure: { n: "Mûre", h: 350, c: .13, v: 330 }, cuivre: { n: "Cuivre", h: 42, c: .125, v: 22 }, minuit: { n: "Minuit", h: 260, c: .15, v: 252 }, orchidee: { n: "Orchidée", h: 325, c: .19, v: 305 },
+  ocean: { n: "Océan", h: 228, c: .115, v: 205 }, lavande: { n: "Lavande", h: 298, c: .15, v: 278 }, petale: { n: "Pétale", h: 2, c: .16, v: 342 },
+  braise: { n: "Braise", h: 36, c: .15, v: 16 }, dune: { n: "Dune", h: 68, c: .075, v: 48 }, foret: { n: "Forêt", h: 162, c: .085, v: 142 }, ardoise: { n: "Ardoise", h: 262, c: .022, v: 242 },
 };
 const okl = (L, C, h) => { h *= Math.PI / 180; const a = C * Math.cos(h), b = C * Math.sin(h), l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
   return "#" + [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s].map((x) => Math.round(255 * Math.min(1, Math.max(0, x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055))).toString(16).padStart(2, "0")).join(""); };

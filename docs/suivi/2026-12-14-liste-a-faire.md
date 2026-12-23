@@ -753,13 +753,22 @@ Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
 - Limite à respecter au codage : la recherche ne lit ni les messages protégés, ni les photos, ni les vocaux, ni les
   discussions verrouillées ou cachées.
 - Décisions du propriétaire, 23 décembre 2026 (remplacent les précédentes sur ces points) :
-  - minuteur : plus de trait en bas de la bulle ; le contour de l'heure, fin, se retire peu à peu, et change de couleur
-    deux fois ;
+  - minuteur : plus de trait en bas de la bulle ; le contour de l'heure, fin, se retire peu à peu ; il part de la
+    couleur de l'heure et va vers le rouge ;
+  - l'heure et les coches sont toujours sur leur propre ligne, sous le message ; coches vues : bleues ;
+  - plus de violet ni de rose dans l'app : bleu franc (« Minuit »), une seule couleur par thème ; message protégé bleu
+    soutenu fermé, bleu ciel ouvert (à valider) ;
+  - « Mes couleurs » (Réglages, Thème) : bulles envoyées, bulles reçues, boutons et coches, en couleurs prêtes ou
+    libres ; le texte passe seul en clair ou en foncé. À trancher : la liste du 14 décembre rangeait les thèmes dans
+    l'abonnement ;
   - coches à droite, sous l'heure, dans la liste des discussions ;
   - messages système : gris, trois petits traits de chaque côté ; en arrivant dans une conversation, une petite bulle
     « 2 messages non lus » au-dessus du premier message pas encore vu ;
   - page d'accueil : maquette `accueil.html`, à valider. Ce qu'elle montre et qui n'existe pas encore dans le produit
-    (messagerie à deux, thèmes) doit exister avant sa mise en ligne.
+    (messagerie à deux, thèmes) doit exister avant sa mise en ligne. Demandé : dire sans numéro ni e-mail, que tout ce
+    qui passe est chiffré, ce que le serveur et le téléphone gardent, et les fonctions en plus. Formulé d'après le code :
+    un message chiffré reste sur le serveur jusqu'à sa réception, 7 jours au plus ; sur le téléphone il est chiffré,
+    pas absent. À faire dans les apps pour que ce soit vrai : exclure les messages des sauvegardes du téléphone.
 - Décisions du propriétaire, 22 décembre 2026 :
   - photo et vidéo toujours en qualité d'origine, aucune retouche dans l'app (remplace la retouche prévue) ; les données
     cachées du fichier (lieu, appareil) restent retirées ;

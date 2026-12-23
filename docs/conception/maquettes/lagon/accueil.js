@@ -37,7 +37,15 @@ const pseudo = (p) => { champs.slice(0, 3).forEach((l, i) => l.style.setProperty
 const camera = $("[data-video]"); let film = false;
 camera.onclick = () => { film = !film; app.va("appel", { qui: "lina", video: film }); camera.textContent = film ? "Couper la caméra" : "Allumer la caméra"; };
 
+// Chaque fonction en plus ouvre la vraie conversation qui la montre ; le défilement les passe, un toucher choisit.
+const EN_PLUS = [["Message protégé", "Il s'ouvre avec Face ID ou la réponse à ta question.", "max"], ["Vue unique", "Une photo ou un vocal, une seule fois.", "awa"], ["Répondeur", "On ne répond pas ? Laisse un vocal, comme avant.", "sarah"], ["Groupe à durée de vie", "Le groupe entier s'efface à la fin du week-end.", "lac"], ["Rendez-vous sûr", "Un proche veille sur toi jusqu'à l'heure dite.", "noe"]];
+const listePlus = $(".enplus"); let vu = -1, choix = false;
+listePlus.innerHTML = EN_PLUS.map(([n, d], i) => `<button role="radio" data-i="${i}">${n}<small>${d}</small></button>`).join("");
+const montre = (i) => { if (i === vu) return; vu = i; $$("button", listePlus).forEach((b, j) => b.setAttribute("aria-checked", i === j)); app.libre = EN_PLUS[i][2]; app.va("conversation", { qui: EN_PLUS[i][2] }); $(".fil", app.el).scrollTop = 0; };
+listePlus.onclick = (e) => { const b = e.target.closest("button"); if (b) { choix = true; montre(+b.dataset.i); } };
+
 const entre = {
+  plus: () => { vu = -1; choix = false; montre(0); },
   parle: () => { conv(accueilFil); premiere(); },
   temps: () => { conv(heure); clearInterval(app.veille); $(".fil", app.el).classList.add("defilee"); },
   serveur: () => { conv(() => heure().replace(/data-r="\d+"/g, "")); main = false; },
@@ -45,10 +53,10 @@ const entre = {
   appel: () => { film = false; camera.textContent = "Allumer la caméra"; app.debut = 0; app.va("appel", { qui: "lina" }); },
   themes: () => conv(() => heure().replace(/data-r="\d+"/g, "")),
 };
-const suivi = { temps, pseudo, serveur: (p) => main || rideau(Math.round(borne((p - .12) / .6) * 100)) };
+const suivi = { temps, pseudo, plus: (p) => choix || montre(Math.min(4, Math.floor(borne((p - .04) / .92) * 5))), serveur: (p) => main || rideau(Math.round(borne((p - .12) / .6) * 100)) };
 
 // Une pose par partie ; le téléphone y glisse avec un peu d'inertie et suit la souris de quelques degrés.
-const POSES = { parle: [-24, 9, 4, 1.03], temps: [0, 0, 0, 1], serveur: [0, 0, 0, 1], pseudo: [17, 4, -1, 1], appel: [-17, 5, 2, 1.02], themes: [16, 5, -3, 1.02] };
+const POSES = { parle: [-24, 9, 4, 1.03], temps: [0, 0, 0, 1], serveur: [0, 0, 0, 1], pseudo: [17, 4, -1, 1], plus: [13, 3, -1, 1], appel: [-17, 5, 2, 1.02], themes: [16, 5, -3, 1.02] };
 const pose3 = [-52, 20, 10, .9], vise = [0, 0, 0, 1]; let sx = 0, sy = 0, bouge = 0;
 const tourne = () => { bouge = 0; const etroit = innerWidth <= 900, k = calme ? 0 : etroit ? .55 : 1, P = POSES[ici] || POSES.temps, droit = ici === "parle" ? 1 - borne(scrollY / innerHeight / .8) : 1; let ecart = 0;
   P.forEach((v, i) => { vise[i] = i === 3 ? (etroit ? 1 : v) : v * k * droit; }); if (P[0] && k === 1) { vise[0] += sx * 7; vise[1] -= sy * 5; }
@@ -76,7 +84,7 @@ const suis = () => { prevu = 0;
   const m = innerHeight / 2, s = sections.find((x) => { const r = x.getBoundingClientRect(); return r.top <= m && r.bottom > m; });
   if (s && s.dataset.s !== ici) { ici = s.dataset.s; app.el.classList.toggle("rid", ici === "serveur"); if (ici !== "serveur") rideau(0); document.body.dataset.ton = s.dataset.t; entre[ici](); }
   if (s) { suivi[ici]?.(part(s)); anime(); }
-  const r = fin.getBoundingClientRect(); $(".haut").classList.toggle("nocturne", r.top < 60); if (r.top < innerHeight && ouv.image) { const q = calme ? 1 : borne((innerHeight * .25 - r.top) / (r.height - innerHeight * 1.15)); if (q !== dernier) { dernier = q; ouv.image(q); } $(".depart").style.setProperty("--d", borne((q - .72) / .2)); } };
+  const r = fin.getBoundingClientRect(); $(".haut").classList.toggle("nocturne", r.top < 60); $(".haut").classList.toggle("cache", !s && r.top >= 60); if (r.top < innerHeight && ouv.image) { const q = calme ? 1 : borne((innerHeight * .25 - r.top) / (r.height - innerHeight * 1.15)); if (q !== dernier) { dernier = q; ouv.image(q); } $(".depart").style.setProperty("--d", borne((q - .72) / .2)); } };
 let prevu = 0; const demande = () => (prevu ||= requestAnimationFrame(suis));
 const taille = () => { if (innerWidth > 900) tel.style.setProperty("--z", Math.min(.92, (innerHeight - 56) / 844)); dernier = -1; etat(); demande(); };
 addEventListener("scroll", demande, { passive: true }); addEventListener("resize", taille);
