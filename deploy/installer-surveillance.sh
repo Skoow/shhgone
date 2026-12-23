@@ -36,6 +36,15 @@ export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
 depot=$(cd "$here/.." && pwd)
 r=${SHH_SURV_RACINE:-}
+# Lancé à la main : SHH_DATA_ROOT vient de deploy/.env.
+if [ -f "$here/.env" ]; then
+	# shellcheck source=deploy/lire-env.sh
+	. "$here/lire-env.sh"
+	lire_env "$here/.env" 0 || {
+		printf 'surveillance : deploy/.env refusé (voir ci-dessus)\n' >&2
+		exit 1
+	}
+fi
 systemctl_=${SHH_SURV_SYSTEMCTL:-systemctl}
 sshd_=${SHH_SURV_SSHD:-$(command -v sshd || echo /usr/sbin/sshd)}
 apt_=${SHH_SURV_APT:-apt-get}
@@ -162,9 +171,12 @@ for f in "$r/etc/ssh/sshd_config" "$r"/etc/ssh/sshd_config.d/*.conf; do
 done
 if [ "$change" = 1 ]; then
 	if "$sshd_" -t >/dev/null 2>&1; then
-		"$systemctl_" try-reload-or-restart ssh.service >/dev/null 2>&1 ||
-			"$systemctl_" try-reload-or-restart sshd.service >/dev/null 2>&1 || true
-		echo "surveillance : SFTP et scp coupés (Subsystem sftp retiré de la configuration de sshd)"
+		if "$systemctl_" try-reload-or-restart ssh.service >/dev/null 2>&1 ||
+			"$systemctl_" try-reload-or-restart sshd.service >/dev/null 2>&1; then
+			echo "surveillance : SFTP et scp coupés (Subsystem sftp retiré de la configuration de sshd)"
+		else
+			pb "sshd non rechargé : SFTP et scp restent ouverts jusqu'à « systemctl reload ssh »"
+		fi
 	else
 		while IFS= read -r f; do
 			cp -p "$sauve/$(printf '%s' "$f" | sha256sum | cut -c1-16)" "$f"
