@@ -15,14 +15,13 @@ export async function inscrireVite(page: Page, origin: string, mobile: boolean):
   return inscrire(page, origin);
 }
 
-/** Passkey simulée de la page ; `verifie(false)` : la personne n'est plus reconnue (Face ID refusé). */
-export async function cleVirtuelle(page: Page, mobile: boolean): Promise<{ verifie(oui: boolean): Promise<void> }> {
+/** Passkey simulée de la page. */
+export async function cleVirtuelle(page: Page, mobile: boolean): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
-  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", {
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: mobile ? "internal" : "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
   });
-  return { verifie: async (oui) => void (await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: oui })) };
 }
 
 /** Inscription, passkey simulée déjà posée ; rend la clé de récupération. */

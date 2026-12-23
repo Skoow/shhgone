@@ -48,6 +48,7 @@ export function configurerVerrou(d: Partial<Deps> | null): void {
   deps = d === null ? defaut() : { ...defaut(), ...d };
   verrou.verrouille = true;
   parti = null;
+  demande = null;
   clearInterval(suiviAppel);
   _remettre();
 }
@@ -60,6 +61,9 @@ let marge = 0;
 /** Appel en cours, page cachée : le délai part de la fin de l'appel, suivie à cette cadence. */
 const SUIVI_APPEL_MS = 10_000;
 let suiviAppel: ReturnType<typeof setInterval> | undefined;
+
+/** Réglage choisi, en cours d'enregistrement : il compte déjà. */
+let demande: ReglageVerrou | null = null;
 
 /** Page cachée (`visible` faux) ou revenue. */
 export function changerVisibilite(visible: boolean): void {
@@ -78,7 +82,8 @@ export function changerVisibilite(visible: boolean): void {
   const p = parti;
   parti = null;
   clearInterval(suiviAppel);
-  if (p && !enAppel() && account.verrou.actif && doitVerrouiller(p, t, account.verrou.delai + marge)) verrou.verrouille = true;
+  const r = demande ?? account.verrou;
+  if (p && !enAppel() && r.actif && doitVerrouiller(p, t, r.delai + marge)) verrou.verrouille = true;
 }
 
 /**
@@ -131,6 +136,12 @@ export async function deverrouiller(): Promise<Resultat> {
 export async function changerReglage(r: ReglageVerrou): Promise<void> {
   const a = account.verrou;
   if (a.actif && (!r.actif || r.delai > a.delai)) await deps.passkey();
-  await deps.ecrire(r);
+  // Avant l'écriture : un verrouillage survenu pendant qu'elle dure doit rester.
   verrou.verrouille = false;
+  demande = r;
+  try {
+    await deps.ecrire(r);
+  } finally {
+    if (demande === r) demande = null;
+  }
 }

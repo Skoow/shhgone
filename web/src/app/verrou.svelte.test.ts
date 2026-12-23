@@ -263,4 +263,17 @@ describe("réglage", () => {
     // Le réglage vient de changer ici : l'écran reste ouvert.
     expect(V.verrou.verrouille).toBe(false);
   });
+
+  it("page cachée pendant l'enregistrement : le nouveau délai compte déjà, et la fin de l'écriture ne rouvre pas", async () => {
+    let finir = () => {};
+    V.configurerVerrou({ instant: () => ({ mono: 1_000, mur: 1_000 }), passkey, ecrire: () => new Promise<void>((r) => (finir = r)) });
+    V.verrou.verrouille = false;
+    const fini = V.changerReglage({ actif: true, delai: 0 });
+    V.changerVisibilite(false);
+    V.changerVisibilite(true);
+    expect(V.verrou.verrouille).toBe(true);
+    finir();
+    await fini;
+    expect(V.verrou.verrouille).toBe(true);
+  });
 });
