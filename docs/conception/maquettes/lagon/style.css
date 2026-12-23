@@ -484,7 +484,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .defile:not(.trouve *) .liste>.li:is(:active,.tenue){background:var(--creux)}.liste>.fondli>.li{padding:9px 12px 9px 10px;background:var(--carte);border-radius:24px}
 .nuit .defile:not(.trouve *) .liste>.li:not(:active,.tenue){box-shadow:inset 0 0 0 1px #ffffff12}
 /* nouveau : léger fond rouge (appel manqué) ou bleu (non lu), jusqu'à ce que la page ait été vue */
-.defile:not(.trouve *) .liste>.li.neuf:not(:active,.tenue){--n:var(--action);background:color-mix(in srgb,var(--n) 9%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--n) 17%,transparent)}.defile:not(.trouve *) .liste>.li.neuf.rate:not(:active,.tenue){--n:var(--danger)}
+.defile:not(.trouve *) .liste>.li.neuf:not(:active,.tenue){--n:var(--action);--f:5%;background:color-mix(in srgb,var(--n) var(--f),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--n) calc(var(--f)*2),transparent)}.defile:not(.trouve *) .liste>.li.neuf.rate:not(:active,.tenue){--n:var(--danger);--f:9%}
 .famille{background:color-mix(in srgb,var(--action) 7%,transparent)}
 /* favoris : une ligne de cinq, en haut des contacts */
 .favoris .titreg{margin:8px 24px 2px}.favoris>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 14px 14px}.ligne>span:has(.plein){text-align:left}.plein{display:block;font-weight:400}
