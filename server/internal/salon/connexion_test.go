@@ -1467,10 +1467,14 @@ func TestPaniqueSousVerrouRendLeVerrou(t *testing.T) {
 	c := b.creer(t, 4)
 	_, g := b.entrerMembre(t, c, true)
 	ea := b.entrer(t, c, false)
-	for i := 0; i < 5; i++ {
-		b.recevoir(t, g, trameD(0, i))
+	b.entrer(t, c, false) // une annonce seule à rattraper : lue sous le verrou (etapeLocked)
+	crochetLireRefs = func() {
+		if g.salon.mu.TryLock() {
+			g.salon.mu.Unlock()
+			t.Error("lireRefs appelée hors du verrou : ce test ne prouve plus rien")
+		}
+		panic("salon: panique injectée (lireRefs)")
 	}
-	crochetLireRefs = func() { panic("salon: panique injectée (lireRefs)") }
 	t.Cleanup(func() { crochetLireRefs = nil })
 	la := b.connecter(ea.Jeton, ea.Seq)
 	select {

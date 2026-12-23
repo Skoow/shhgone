@@ -340,7 +340,7 @@ func TestMetaInconnu(t *testing.T) {
 	if err := b.m.Detruire(detruit.gestion, nil); err != nil {
 		t.Fatal(err)
 	}
-	b.h.avancer(68*time.Minute - 30*time.Second) // 11:15:00 : échéance atteinte
+	b.h.avancer(68*time.Minute - 30*time.Second) // après 11:00:00 : échéance atteinte
 	for nom, k := range map[string][]byte{"expiré": expire.acces, "détruit": detruit.acces} {
 		if _, err := b.m.Meta(k); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s : %v", nom, err)
@@ -489,7 +489,7 @@ func TestManageFaux(t *testing.T) {
 // rien n'est écrit dans la base (failed_attempts reste la marque des salons détruits).
 func TestMauvaisMotDePasse(t *testing.T) {
 	b := nouveauBanc(t, 200)
-	c := b.creer(t, 4)
+	c := b.creer(t, 6)
 	b.entrer(t, c, false)
 	for i := 1; i < EssaisParConnexion; i++ {
 		_, err := b.m.Rejoindre(c.acces, secret(0xEE), nil, "x", false)
@@ -517,6 +517,9 @@ func TestMauvaisMotDePasse(t *testing.T) {
 	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "z", false); !errors.Is(err, ErrAntiRobot) {
 		t.Fatal("preuve anti-robot exigée après 5 faux :", err)
 	}
+	if mt, err := b.m.Meta(c.acces); err != nil || !mt.AntiRobot {
+		t.Fatal("Meta : preuve anti-robot non annoncée", err)
+	}
 	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "z", true); err != nil {
 		t.Fatal("avec la preuve :", err)
 	}
@@ -532,8 +535,7 @@ func TestMauvaisMotDePasse(t *testing.T) {
 	if _, err := b.m.Rejoindre(c.acces, c.preuve, c.gestion, "v", false); !errors.As(err, &at) {
 		t.Fatal("S_gestion juste, mots de passe faux : blocage attendu :", err)
 	}
-	var at2 *Attente
-	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "v", true); errors.As(err, &at2) {
+	if _, err := b.m.Rejoindre(c.acces, c.preuve, nil, "v", true); err != nil {
 		t.Fatal("même connexion sans S_gestion : bloquée", err)
 	}
 }
@@ -809,7 +811,7 @@ func invariantJournal(t *testing.T, s *salon) {
 	}
 }
 
-// I1 : la suppression de la ligne échoue au 10ᵉ essai. L'état mémoire, les jetons et la
+// I1 : la suppression de la ligne échoue. L'état mémoire, les jetons et la
 // conversation sont détruits quand même ; la ligne restée (failed_attempts = 10) vaut
 // « détruit » partout ; echec rend ErrNotFound.
 func TestDestructionSansDelete(t *testing.T) {
@@ -987,7 +989,7 @@ func TestErreursGestionnaireFixes(t *testing.T) {
 
 // Plafond de salons vivants par bloc (/48, ou adresse IPv4) : la 21ᵉ création d'un bloc est
 // refusée (Attente jusqu'au quart d'heure suivant), sans ligne ; la place revient quand un
-// salon du bloc est détruit (10ᵉ essai) ou échu (Tick), et un autre bloc n'est pas touché.
+// salon du bloc est détruit ou échu (Tick), et un autre bloc n'est pas touché.
 // Le compte vit en mémoire seulement.
 func TestVivantsParBloc(t *testing.T) {
 	if VivantsParBloc != 20 {
@@ -1058,7 +1060,7 @@ func TestVivantsParBloc(t *testing.T) {
 		t.Fatal("destruction comptée deux fois :", err)
 	}
 	// Salon d'une heure échu : rendu par Tick.
-	b.h.avancer(time.Hour + 10*time.Minute) // 11:17:30 > 11:15:00
+	b.h.avancer(time.Hour + 10*time.Minute) // échéance (11:00:00) passée
 	b.m.Tick()
 	b.m.mu.Lock()
 	n := b.m.parBloc[bloc]

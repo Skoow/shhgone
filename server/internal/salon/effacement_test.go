@@ -73,8 +73,8 @@ func (b *banc) lu(t *testing.T, mb Membre, seq uint64) {
 	}
 }
 
-// Règle 1 (1 min), 3 sièges : B lit → encore servie ; C lit (par le WebSocket) → encore
-// servie 59,999 s ; 60 s après la dernière lecture → emplacement nul, 0x0E reçu par A, B et C
+// Règle 1 (30 s), 3 sièges : B lit → encore servie ; C lit (par le WebSocket) → encore
+// servie 29,999 s ; 30 s après la dernière lecture → emplacement nul, 0x0E reçu par A, B et C
 // (expéditeur compris), plus servie au rattrapage.
 // Délai de la règle 1 (« Dès lu », 12 décembre).
 const delaiDesLu = 30 * time.Second
@@ -172,7 +172,7 @@ func TestLuRefuse(t *testing.T) {
 }
 
 // Expéditeur seul (règle 1) : personne à attendre, le délai part dès la réception : rangée sur
-// le disque, servie 59,999 s, puis effacée avec un 0x0E (après le 0x01).
+// le disque, servie 29,999 s, puis effacée avec un 0x0E (après le 0x01).
 func TestDesLuSeul(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
@@ -195,7 +195,7 @@ func TestDesLuSeul(t *testing.T) {
 		b.echoir(time.Millisecond)
 		synctest.Wait()
 		if !effaceeSurDisque(t, s, seq, e0.emplacement) || servie(t, s, seq) {
-			t.Fatal("non effacée 60 s après la réception")
+			t.Fatal("non effacée 30 s après la réception")
 		}
 		l := lg.enrs()
 		if len(l) < 2 || l[len(l)-2].ty != 0x01 || l[len(l)-2].seq != seq ||
@@ -279,7 +279,7 @@ func TestDesactiveReste(t *testing.T) {
 
 // Review Focus 5 : C, hors ligne, n'a pas lu ; la trame l'attend pendant toute la vie du
 // salon (aucune libération après une absence) ; son départ (0x03), le dernier attendu, fait
-// partir le délai : les trames qui n'attendaient plus que lui sont effacées 60 s plus tard
+// partir le délai : les trames qui n'attendaient plus que lui sont effacées 30 s plus tard
 // (0x0E), pas avant.
 func TestInstantaneAttendLAbsent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -812,6 +812,25 @@ func TestEchueJamaisServie(t *testing.T) {
 	})
 }
 
+// Un message reçu depuis VieMessageMax n'est jamais servi, même avant le passage de Tick.
+func TestVieMessageMaxSansTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := nouveauBanc(t, 200)
+		c := b.creer(t, 4)
+		_, g := b.entrerMembre(t, c, true)
+		ea := b.entrer(t, c, false)
+		seq := b.recevoir(t, g, trameD(dDesLu, 1))
+		sous(g.salon, func() { g.salon.expires = b.h.Now().Add(2 * VieMessageMax) })
+		b.h.avancer(VieMessageMax)
+		la := b.connecter(ea.Jeton, ea.Seq)
+		synctest.Wait()
+		if r := rangs(la.enrs()); slices.Contains(r, seq) {
+			t.Fatal("servie après VieMessageMax :", r)
+		}
+		finir(t, la)
+	})
+}
+
 // M4 : l'ancien Membre du créateur, après sa reprise par rejoindre, ne lit plus rien.
 func TestLuAncienMembreApresReprise(t *testing.T) {
 	b := nouveauBanc(t, 200)
@@ -1064,7 +1083,7 @@ func TestReconnexion0x0EApresDepart(t *testing.T) {
 	})
 }
 
-// Accueil d'une trame de règle 1 envoyée seul : effacée 60 s après sa réception ; l'expéditeur,
+// Accueil d'une trame de règle 1 envoyée seul : effacée 30 s après sa réception ; l'expéditeur,
 // coupé avant, puis reconnecté avec depuis = x, reçoit son 0x0E (il l'a manqué).
 func TestReconnexion0x0EDesLuSeul(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

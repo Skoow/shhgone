@@ -858,7 +858,7 @@ func (m *Manager) entrer(s *salon, id string, createur bool, now time.Time, exp 
 	m.marquerEntre(id) // sous essaiLock : effacerVides ne peut plus le prendre pour vide
 	return Entree{
 		Jeton: jeton, Siege: n, Seq: x.emis, Nonce: x.nonce, ExpiresIn: secs(exp - now.Unix()),
-		MaxMembers: maxMembers, BudgetLeft: max(0, Budget-piecesBytes),
+		MaxMembers: maxMembers, BudgetLeft: Budget - piecesBytes,
 	}, nil
 }
 

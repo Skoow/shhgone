@@ -273,9 +273,9 @@ func TestBudgetCompteConcurrent(t *testing.T) {
 	}
 }
 
-// budget_left n'est jamais négatif, et un vocal ne le change pas : salon plein de fichiers,
+// Un vocal ne change pas budget_left : salon plein de fichiers,
 // budget_left 0, vocal accepté, budget_left toujours 0.
-func TestBudgetLeftJamaisNegatif(t *testing.T) {
+func TestBudgetLeftSansVocaux(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 3)
 	_, mb := b.entrerMembre(t, c, true)

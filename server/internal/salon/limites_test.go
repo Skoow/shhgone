@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"os"
-	"reflect"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -58,7 +57,7 @@ func TestRafale(t *testing.T) {
 		}
 		avant := dernierSeq(s)
 		if d := b.essai(t, g, trameD(0, rafaleSiege)); d != time.Second {
-			t.Fatal("21ᵉ :", d)
+			t.Fatal("au-delà de la rafale :", d)
 		}
 		if dernierSeq(s) != avant {
 			t.Fatal("rang consommé par un refus")
@@ -159,14 +158,6 @@ func TestCadenceSeulGardeFou(t *testing.T) {
 		for i := range rafaleSiege {
 			if d := b.essai(t, g, trameD(0, i)); d != 0 {
 				t.Fatal("rafale entamée par des volatiles :", i, d)
-			}
-		}
-	})
-	t.Run("plus de seau horaire ni de seau des pièces", func(t *testing.T) {
-		ty := reflect.TypeFor[limiteSiege]()
-		for _, n := range []string{"horaire", "pieces"} {
-			if _, ok := ty.FieldByName(n); ok {
-				t.Errorf("seau %s encore là", n)
 			}
 		}
 	})

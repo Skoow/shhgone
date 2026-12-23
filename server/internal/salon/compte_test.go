@@ -9,6 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/share"
 )
 
@@ -146,6 +147,58 @@ func TestPalierSansLimiteDeSalons(t *testing.T) {
 	}
 	if n, _ := b.m.SalonsDuCompte(*h); n != 12 {
 		t.Fatal("salons vivants :", n)
+	}
+}
+
+// Derrière une même adresse, un compte payant a la part équitable de Max (1/8, ici 25), un compte
+// gratuit VivantsParBloc.
+func TestPalierPartDuBloc(t *testing.T) {
+	p := Palier{Places: 10, Heures: 24, Offre: 2}
+	b := bancCompte(t, &p, nil)
+	creer := func(offre int) error {
+		p.Offre = offre
+		r := reqValide(nouvellesCles())
+		r.Bloc, r.Compte = [32]byte{7}, compteTest(1)
+		_, err := b.m.Creer(r)
+		return err
+	}
+	for i := range b.m.cfg.Max / limits.FairShare {
+		if err := creer(2); err != nil {
+			t.Fatal(i, err)
+		}
+		if i+1 == VivantsParBloc {
+			var at *Attente
+			if err := creer(0); !errors.As(err, &at) {
+				t.Fatal("compte gratuit au-delà de VivantsParBloc :", err)
+			}
+		}
+	}
+	var at *Attente
+	if err := creer(2); !errors.As(err, &at) {
+		t.Fatal("au-delà de la part équitable :", err)
+	}
+}
+
+// Créations simultanées d'un compte gratuit : une seule passe (un salon par jour).
+func TestPalierCreationsSimultanees(t *testing.T) {
+	p := Palier{Salons: 1, Places: 4, Heures: 24}
+	b := bancCompte(t, &p, nil)
+	h := compteTest(1)
+	errs := make(chan error, 8)
+	for range 8 {
+		go func() { _, err := b.creerPour(h, 4, 24); errs <- err }()
+	}
+	crees := 0
+	for range 8 {
+		var ja *JourAtteint
+		if err := <-errs; err == nil {
+			crees++
+		} else if !errors.As(err, &ja) {
+			t.Error(err)
+		}
+	}
+	if crees != 1 {
+		t.Fatal("salons créés :", crees)
 	}
 }
 
@@ -374,13 +427,17 @@ func TestColonneCompteEffaceeAvecLeSalon(t *testing.T) {
 	if b.lignesSalons(t) != 0 {
 		t.Fatal("ligne gardée après reprise")
 	}
-	b.creerPour(h, 4, 1)
+	if _, err := b.creerPour(h, 4, 1); err != nil || avecCompte() != 1 {
+		t.Fatal(err, avecCompte())
+	}
 	b.h.avancer(2 * time.Hour)
 	b.m.Tick()
 	if n := avecCompte(); n != 0 {
 		t.Fatal("après échéance :", n)
 	}
-	b.creerPour(h, 4, 24)
+	if _, err := b.creerPour(h, 4, 24); err != nil || avecCompte() != 1 {
+		t.Fatal(err, avecCompte())
+	}
 	if _, err := b.m.FermerDuCompte(*h); err != nil {
 		t.Fatal(err)
 	}
@@ -553,9 +610,23 @@ func TestFermerDuCompteHorsLigne(t *testing.T) {
 	c1, _ := b.creerPour(h, 4, 24)
 	c2, _ := b.creerPour(h, 4, 24)
 	autre, _ := b.creerPour(compteTest(2), 4, 24)
+	_, g := b.entrerMembre(t, c1, true)
+	b.recevoir(t, g, trameD(0, 1))
+	fichiers := []string{filepath.Join(b.cfg.DossierConversations, g.salon.id),
+		filepath.Join(b.cfg.Pieces.Dir, b.pretePiece(t, g, 1, false))}
+	for _, f := range fichiers {
+		if _, err := os.Stat(f); err != nil {
+			t.Fatal(err)
+		}
+	}
 	n, err := FermerDuCompteHorsLigne(b.db, b.m.cfg.Pieces, b.m.cfg.DossierConversations, *h, b.m.cfg.Now())
 	if err != nil || n != 2 {
 		t.Fatal(n, err)
+	}
+	for _, f := range fichiers {
+		if _, err := os.Stat(f); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("fichier gardé :", err)
+		}
 	}
 	for _, c := range []cles{c1, c2} {
 		if _, err := b.m.Meta(c.acces); !errors.Is(err, ErrNotFound) {

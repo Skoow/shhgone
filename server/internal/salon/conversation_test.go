@@ -270,10 +270,56 @@ func TestEmplacementsEchanges(t *testing.T) {
 	}
 }
 
+// blocsRestes : blocs de 64 octets de avant encore à leur place dans apres.
+func blocsRestes(avant, apres []byte) (n int) {
+	for i := 0; i+64 <= min(len(avant), len(apres)); i += 64 {
+		if bytes.Equal(avant[i:i+64], apres[i:i+64]) {
+			n++
+		}
+	}
+	return n
+}
+
+// Un nonce ne sert jamais deux fois sous la clé d'une conversation, même à un emplacement repris.
+func TestNoncesDistincts(t *testing.T) {
+	c := nouvelleConv(t, t.TempDir(), idConv)
+	vus := map[string]bool{}
+	noter := func(e uint32) {
+		t.Helper()
+		brut, err := os.ReadFile(c.chemin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := string(brut[decalage(e):][:tailleNonce])
+		if vus[n] {
+			t.Fatal("nonce déjà servi, emplacement", e)
+		}
+		vus[n] = true
+	}
+	ajouter(t, c, 70)
+	for e := range uint32(70) {
+		noter(e)
+	}
+	if _, err := c.EffacerPlusieurs([]uint32{3, 40}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		e, err := c.Ajouter(trameTest(3)) // même trame, même place
+		if err != nil || e != 3 && e != 40 {
+			t.Fatal(e, err)
+		}
+		noter(e)
+	}
+}
+
 func TestEffacerAlea(t *testing.T) {
 	dir := t.TempDir()
 	c := nouvelleConv(t, dir, idConv)
 	ajouter(t, c, 6)
+	avant, err := os.ReadFile(filepath.Join(dir, idConv))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := c.EffacerPlusieurs([]uint32{3}); err != nil {
 		t.Fatal(err)
 	}
@@ -283,6 +329,9 @@ func TestEffacerAlea(t *testing.T) {
 	}
 	if bytes.Equal(brut[3*TailleEmplacement:4*TailleEmplacement], make([]byte, TailleEmplacement)) {
 		t.Fatal("emplacement 3 nul : un effacement se reconnaîtrait sur le disque")
+	}
+	if n := blocsRestes(avant[3*TailleEmplacement:4*TailleEmplacement], brut[3*TailleEmplacement:4*TailleEmplacement]); n != 0 {
+		t.Fatal(n, "blocs de la trame effacée encore sur le disque")
 	}
 	if len(brut) != TaillePalier || c.Taille() != TaillePalier {
 		t.Fatal("taille changée par Effacer", len(brut), c.Taille())
@@ -410,7 +459,7 @@ func TestDetruire(t *testing.T) {
 	if _, err := c.EffacerPlusieurs([]uint32{0}); err == nil {
 		t.Fatal("effacement après destruction")
 	}
-	if c.aead != nil {
+	if c.aead != nil || c.cle != [32]byte{} {
 		t.Fatal("clé encore en mémoire")
 	}
 	if c.Taille() != 0 {

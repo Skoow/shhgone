@@ -580,7 +580,7 @@ func aDesTrames(refs []ref) bool {
 	return false
 }
 
-// crochetLireRefs : tests seulement (panique injectée sous le verrou du salon) ; nil en
+// crochetLireRefs : tests seulement (panique injectée pendant une lecture) ; nil en
 // production. Ne pas paralléliser les tests qui le modifient (t.Parallel interdit).
 var crochetLireRefs func()
 

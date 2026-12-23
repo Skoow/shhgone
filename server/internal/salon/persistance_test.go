@@ -42,7 +42,7 @@ func TestPlantageReprise(t *testing.T) {
 	c := b.creer(t, 4)
 	e0, g := b.entrerMembre(t, c, true)
 	ea, a := b.entrerMembre(t, c, false)
-	ex, x := b.entrerMembre(t, c, false)
+	ex, _ := b.entrerMembre(t, c, false)
 	eq, q := b.entrerMembre(t, c, false)
 	var avant []uint64
 	for i := range 4 {
@@ -55,7 +55,6 @@ func TestPlantageReprise(t *testing.T) {
 	if err := b.m.Quitter(q); err != nil {
 		t.Fatal(err)
 	}
-	_ = x
 	b.passe(t)
 	// Après la dernière passe : trames et volatiles jamais rangées.
 	perdue := b.recevoir(t, a, trameD(0, 50))
@@ -76,7 +75,7 @@ func TestPlantageReprise(t *testing.T) {
 	}
 	// L'absent rattrape les messages d'avant (mêmes octets), pas la trame perdue.
 	la := b2.connecter(ea.Jeton, ea.Seq)
-	time.Sleep(50 * time.Millisecond)
+	attendre(t, func() bool { return len(rangs(la.enrs())) >= len(avant) })
 	var recues []uint64
 	for i, r := range la.enrs() {
 		if r.ty == 0x01 {
@@ -204,6 +203,11 @@ func TestPlantageFichierPlusLong(t *testing.T) {
 		b.recevoir(t, g, trameD(0, 100+i))
 	}
 	id := g.salon.id
+	chemin := filepath.Join(b.cfg.DossierConversations, id)
+	avant, err := os.ReadFile(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
 	b2 := b.planter(t)
 	s2 := b2.membreDe(t, e0).salon
 	if len(s2.index) != 1 {
@@ -213,8 +217,12 @@ func TestPlantageFichierPlusLong(t *testing.T) {
 	if err != nil || fi.Size() != TaillePalier {
 		t.Fatal("taille après la reprise :", fi.Size(), err)
 	}
-	if p := fichiersContiennent(t, b.cfg.DossierConversations, trameD(0, 120)[len(marque)+1:]); p != "" {
-		t.Fatal("trame en clair dans le fichier")
+	apres, err := os.ReadFile(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := blocsRestes(avant[TailleEmplacement:TaillePalier], apres[TailleEmplacement:]); n != 0 {
+		t.Fatal(n, "blocs des trames perdues encore dans la fin du palier")
 	}
 }
 
@@ -289,7 +297,7 @@ func TestPersistanceIndexIdentique(t *testing.T) {
 }
 
 // Une ligne de la version 1 (arrêt propre du binaire du 25 novembre : fichier {id}.r) est
-// reprise à la mise à jour, puis récrite en version 2.
+// reprise à la mise à jour, puis récrite dans la version courante.
 func TestRepriseLigneV1(t *testing.T) {
 	b := nouveauBancReprise(t)
 	c := b.creer(t, 4)
@@ -327,7 +335,7 @@ func TestRepriseLigneV1(t *testing.T) {
 	var v []byte
 	db.QueryRow(`SELECT etat FROM salons_reprise`).Scan(&v)
 	if clairV2, err := ouvrir(k[:], adEtat, s.id, v); err != nil || clairV2[0] != versionTete {
-		t.Fatal("ligne non récrite en version 2 :", err)
+		t.Fatal("ligne non récrite dans la version courante :", err)
 	}
 }
 

@@ -10,11 +10,14 @@ import (
 
 // suite : au plus max enregistrements de rang > apres (refsLocked), lus sous le verrou du
 // salon, comme le dernier lot du rattrapage (connexion.prochainLot), trames échues effacées
+// (ou plus vieilles que VieMessageMax)
 // d'abord ; une trame illisible arrête la suite avec une erreur (lireRefs).
 func (s *salon) suite(apres uint64, max int) ([][]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.effacerEchuesLocked(s.now().UnixMilli())
+	now := s.now().UnixMilli()
+	s.effacerEchuesLocked(now)
+	s.expirerLocked(now)
 	return s.lireRefs(s.conv, s.refsLocked(apres, max), nil)
 }
 

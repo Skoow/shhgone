@@ -94,9 +94,9 @@ func (b *banc) toutEfface(t *testing.T, s *salon, pieces []string, jetons ...[32
 	}
 	if s.conv != nil {
 		s.conv.mu.Lock()
-		aead := s.conv.aead
+		gardee := s.conv.aead != nil || s.conv.cle != [32]byte{}
 		s.conv.mu.Unlock()
-		if aead != nil {
+		if gardee {
 			t.Error("clé de la conversation gardée")
 		}
 	}
@@ -208,7 +208,7 @@ func TestDetruireMembreJamais(t *testing.T) {
 }
 
 // Mots de passe faux (29 novembre) : le salon n'est jamais détruit. 3 faux d'une même
-// connexion : elle seule est bloquée (Attente de 24 h) ; les connectés ne reçoivent rien ; une
+// connexion : elle seule est bloquée (Attente d'une minute) ; les connectés ne reçoivent rien ; une
 // autre connexion entre avec le bon mot de passe une fois le délai du salon passé.
 func TestDixFauxNeDetruitPas(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

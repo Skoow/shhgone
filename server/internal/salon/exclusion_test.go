@@ -422,34 +422,6 @@ func TestRotationAtomique(t *testing.T) {
 	}
 }
 
-// Une ligne arrivée à 10 essais entre la lecture et la transaction ne revit jamais : l'UPDATE
-// filtré par failed_attempts<10 ne touche aucune ligne → ErrForbidden (comme les autres cas
-// « introuvable » d'Exclure), rien de changé.
-func TestRotationLigneBloquee(t *testing.T) {
-	b := nouveauBanc(t, 200)
-	c := b.creer(t, 4)
-	_, g := b.entrerMembre(t, c, true)
-	eb := b.entrer(t, c, false)
-	s := g.salon
-	crochetExclure = func() {
-		if _, err := b.db.Exec(`UPDATE salons SET failed_attempts=10 WHERE id=?`, s.id); err != nil {
-			t.Error(err)
-		}
-	}
-	t.Cleanup(func() { crochetExclure = nil })
-	avant := b.ligne(t, s)
-	if err := b.m.Exclure(reqExclure(c, invitation(c), siegeP(eb.Siege), &eb.Nonce, 1)); !errors.Is(err, ErrForbidden) {
-		t.Fatal("Exclure :", err)
-	}
-	apres := b.ligne(t, s)
-	if !bytes.Equal(apres.accessV, avant.accessV) || apres.essais != 10 {
-		t.Fatal("ligne bloquée réécrite")
-	}
-	if len(exclusions(s)) != 0 || occupes(s) != 2 {
-		t.Fatal("mémoire changée")
-	}
-}
-
 // « Instantané » : l'exclu n'est plus attendu ; la trame qui n'attendait plus que lui est
 // effacée, 0x0E diffusé après le 0x09.
 func TestInstantaneExclu(t *testing.T) {

@@ -25,13 +25,13 @@ func dernierSeqDe(s *salon) uint64 {
 }
 
 // Dépôt et lecture : aucune au départ (no_description) ; taille fausse refusée ; R_d au-delà
-// du dernier rang, égal ou plus petit que le gardé : ErrStale ; le plus grand gagne ; 0x12
+// du dernier rang ou plus petit que le gardé : ErrStale (égal : accepté) ; le plus grand gagne ; 0x12
 // diffusé avec R_d.
 func TestDescriptionDepot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b := nouveauBanc(t, 200)
 		c := b.creer(t, 4)
-		e0, g := b.entrerMembre(t, c, true)
+		_, g := b.entrerMembre(t, c, true)
 		ea, a := b.entrerMembre(t, c, false)
 		la := b.connecter(ea.Jeton, ea.Seq)
 		synctest.Wait()
@@ -77,7 +77,6 @@ func TestDescriptionDepot(t *testing.T) {
 		if len(l) != 3 || binary.BigEndian.Uint64(l[2].corps) != seq {
 			t.Fatalf("0x12 : %v", l)
 		}
-		_ = e0
 		finir(t, la)
 	})
 }
@@ -87,7 +86,8 @@ func TestDepotCadence(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
 	_, g := b.entrerMembre(t, c, true)
-	for range 3 {
+	_, a := b.entrerMembre(t, c, false)
+	for range 2 {
 		b.entrerMembre(t, c, false)
 	}
 	seq := dernierSeqDe(g.salon)
@@ -105,6 +105,16 @@ func TestDepotCadence(t *testing.T) {
 	var at *Attente
 	if err := b.m.DeposerCleRetour(g, cleRetourT(1)); !errors.As(err, &at) {
 		t.Fatal("sixième dépôt :", err)
+	}
+	if err := b.m.DeposerCleRetour(a, cleRetourT(1)); err != nil {
+		t.Fatal("autre siège :", err)
+	}
+	b.h.avancer(at.Retry)
+	if err := b.m.DeposerCleRetour(g, cleRetourT(1)); err != nil {
+		t.Fatal("après l'attente :", err)
+	}
+	if err := b.m.DeposerCleRetour(g, cleRetourT(1)); !errors.As(err, &at) {
+		t.Fatal("un seul dépôt rendu :", err)
 	}
 }
 
@@ -229,6 +239,10 @@ func TestExclusionEntreeLibre(t *testing.T) {
 	if err != nil || rd != seq || !bytes.Equal(d, blobDesc(9)) {
 		t.Fatal("description du nouveau groupe :", rd, err)
 	}
+	// Nouvel arrivant : jamais servi avant la rotation, même avec un R_d plus ancien qu'elle.
+	if p := g.salon.plancherTramesLocked(dernierSeqDe(g.salon) + 1); p != rot {
+		t.Fatal("plancher après la rotation :", p, rot)
+	}
 	// Description de l'ancien groupe (R_d ≤ rang du 0x09) : refusée.
 	if err := b.m.DeposerDescription(z, rot, blobDesc(4)); !errors.Is(err, ErrStale) {
 		t.Fatal("description de l'ancien groupe :", err)
@@ -237,8 +251,8 @@ func TestExclusionEntreeLibre(t *testing.T) {
 	if err := b.m.DeposerDescription(a, dernierSeqDe(g.salon), blobDesc(5)); err != nil {
 		t.Fatal("description du nouveau groupe :", err)
 	}
-	// Nouvel arrivant : servi depuis R_d, jamais avant le 0x09.
-	if p := g.salon.plancherTramesLocked(dernierSeqDe(g.salon) + 1); p <= rot {
+	// Puis servi depuis la description courante.
+	if p := g.salon.plancherTramesLocked(dernierSeqDe(g.salon) + 1); p != dernierSeqDe(g.salon) {
 		t.Fatal("plancher avant la rotation :", p, rot)
 	}
 	// Rotation sans description (ancien client) : description et colis oubliés.
@@ -253,7 +267,34 @@ func TestExclusionEntreeLibre(t *testing.T) {
 	}
 }
 
-// Départ : clé de retour et colis oubliés avec le siège ; fin du salon : description oubliée.
+// Formes et borne d'une exclusion : deux colis pour un siège refusés ; un R_d au-delà du dernier
+// rang est ramené au rang de la rotation, sinon plus aucun dépôt ne passerait.
+func TestExclusionColisEtRd(t *testing.T) {
+	b := nouveauBanc(t, 200)
+	c := b.creer(t, 4)
+	_, g := b.entrerMembre(t, c, true)
+	ea, _ := b.entrerMembre(t, c, false)
+	req := reqExclure(c, invitation(c), nil, nil, 1)
+	req.Description, req.RD = blobDesc(1), 1<<40
+	colis := Colis{Siege: ea.Siege, Nonce: ea.Nonce, Blob: colisT(7)}
+	req.Colis = []Colis{colis, colis}
+	if err := b.m.Exclure(req); !errors.Is(err, ErrBadRequest) {
+		t.Fatal("deux colis pour un siège :", err)
+	}
+	req.Colis = req.Colis[:1]
+	if err := b.m.Exclure(req); err != nil {
+		t.Fatal(err)
+	}
+	if rd, _, err := b.m.Description(g); err != nil || rd != exclusions(g.salon)[0].seq {
+		t.Fatal("R_d gardé :", rd, err)
+	}
+	b.recevoir(t, g, trameD(0, 1))
+	if err := b.m.DeposerDescription(g, dernierSeqDe(g.salon), blobDesc(2)); err != nil {
+		t.Fatal("dépôt suivant :", err)
+	}
+}
+
+// Départ : clé de retour oubliée avec le siège ; fin du salon : description oubliée.
 func TestEntreeOublieeAvecSiegeEtSalon(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
@@ -268,8 +309,8 @@ func TestEntreeOublieeAvecSiegeEtSalon(t *testing.T) {
 	if err := b.m.Quitter(a); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := b.m.ClesRetour(share.Verifier(c.gestion)); len(l) != 0 {
-		t.Fatal("clé de retour d'un parti :", l)
+	if l, err := b.m.ClesRetour(share.Verifier(c.gestion)); err != nil || len(l) != 0 {
+		t.Fatal("clé de retour d'un parti :", l, err)
 	}
 	s := g.salon
 	if err := b.m.finir(s, RaisonDetruit); err != nil {
@@ -293,7 +334,8 @@ func TestEntreeReprise(t *testing.T) {
 	if err := b.m.DeposerCleRetour(a, cleRetourT(3)); err != nil {
 		t.Fatal(err)
 	}
-	req := reqExclure(c, invitation(c), siegeP(ex.Siege), &ex.Nonce, 1)
+	nv := invitation(c)
+	req := reqExclure(c, nv, siegeP(ex.Siege), &ex.Nonce, 1)
 	req.Description, req.RD = blobDesc(9), dernierSeqDe(g.salon)
 	req.Colis = []Colis{{Siege: ea.Siege, Nonce: ea.Nonce, Blob: colisT(7)}}
 	if err := b.m.Exclure(req); err != nil {
@@ -304,9 +346,17 @@ func TestEntreeReprise(t *testing.T) {
 	if err := b.m.DeposerDescription(g, rD, blobDesc(5)); err != nil {
 		t.Fatal(err)
 	}
+	en, n := b.entrerMembre(t, nv, false) // servi depuis la description, avant son entrée
+	trames := n.salon.sieges[en.Siege].trames
+	if trames != rD {
+		t.Fatal("plancher de l'arrivant :", trames, rD)
+	}
 	b.passe(t)
 	b2 := b.planter(t)
 	g2, a2 := b2.membreDe(t, e0), b2.membreDe(t, ea)
+	if got := g2.salon.sieges[en.Siege].trames; got != trames {
+		t.Fatal("plancher repris :", got, trames)
+	}
 	if r, d, err := b2.m.Description(g2); err != nil || r != rD || !bytes.Equal(d, blobDesc(5)) {
 		t.Fatal("description reprise :", r, err)
 	}

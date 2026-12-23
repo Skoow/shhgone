@@ -91,6 +91,7 @@ func TestBrouillerDatesCtime(t *testing.T) {
 	_, g := b.entrerMembre(t, c, true)
 	b.recevoir(t, g, trameD(0, 1))
 	fichier := filepath.Join(b.cfg.DossierConversations, g.salon.id)
+	piece := filepath.Join(b.cfg.Pieces.Dir, b.pretePiece(t, g, 1, false))
 	ctime := func(p string) time.Time {
 		var st unix.Stat_t
 		if err := unix.Stat(p, &st); err != nil {
@@ -104,7 +105,7 @@ func TestBrouillerDatesCtime(t *testing.T) {
 	if err := b.m.BrouillerDates(); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{fichier, b.cfg.DossierConversations, b.cfg.Pieces.Dir} {
+	for _, p := range []string{fichier, piece, b.cfg.DossierConversations, b.cfg.Pieces.Dir} {
 		if got := ctime(p); got.Before(passage.Add(-20 * time.Millisecond)) {
 			t.Errorf("%s : ctime %v d'avant le passage %v (dernier message : %v)", filepath.Base(p), got, passage, dernierMessage)
 		}
