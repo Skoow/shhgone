@@ -166,6 +166,9 @@ export async function ouvrirConversations(d: Deps) {
     });
   }
 
+  /** Boîtes dont le retour attend un point utilisable (file `seq` tenue). */
+  const enRetour = new Set<string>();
+
   /** Une opération à la fois par boîte, dans l'ordre d'appel ; module du salon cassé : arrêt. */
   function seq<T>(boite: string, f: () => Promise<T>): Promise<T> {
     const p = (files.get(boite) ?? Promise.resolve()).then(f);
@@ -195,22 +198,27 @@ export async function ouvrirConversations(d: Deps) {
     );
   }
 
-  function planifier() {
+  function planifier(apres = -Infinity) {
     clearTimeout(purge);
     if (statut !== "ouverte") return;
     let t = Infinity;
-    for (const g of d.etat.conversations.values()) for (const e of [...g.envois, ...g.recents, ...(g.retenus ?? [])]) if (e.clair !== null) t = Math.min(t, e.echeance);
+    for (const g of d.etat.conversations.values()) for (const e of [...g.envois, ...g.recents, ...(g.retenus ?? [])]) if (e.clair !== null && e.echeance > apres) t = Math.min(t, e.echeance);
     if (t !== Infinity) purge = setTimeout(purger, Math.min(Math.max(t - Date.now(), 0), MAX_MINUTERIE));
   }
 
-  /** Conversations avec une copie échue réécrites (l'écriture efface et replanifie) ; échec : refaite plus tard. */
+  /**
+   * Conversations avec une copie échue réécrites (l'écriture efface et replanifie) ; échec : refaite
+   * plus tard. Hors de `seq` : un retour par le point la tient jusqu'à 24 h.
+   */
   function purger() {
     const t = Date.now();
-    let echues = false;
+    planifier(t);
     for (const [boite, g] of d.etat.conversations)
       if (purgerClairs(g, t) !== g) {
-        echues = true;
-        seq(boite, () => ecrire(boite, (x) => x!)).then(
+        ecrire(boite, (x) => {
+          if (!x) throw new Error("conversation_inconnue"); // effacée entre-temps
+          return x;
+        }).then(
           () => void (attentePurge = ATTENTE_MIN),
           (e: unknown) => {
             if (code(e) === "conflit") arreter("autre_onglet");
@@ -221,7 +229,6 @@ export async function ouvrirConversations(d: Deps) {
           },
         );
       }
-    if (!echues) planifier();
   }
 
   function charger(boite: string, g: ConvGardee): Conversation | null {
@@ -504,6 +511,7 @@ export async function ouvrirConversations(d: Deps) {
           compte = !PASSAGERES.includes(code(e));
           return null;
         });
+        if (statut !== "ouverte") throw new Error(statut); // arrêt pendant la lecture : rien n'est compté
         if (p === "inconnue") inconnues++;
         else if (p !== null) inconnues = 0;
         if (typeof p === "object" && p !== null && p.epoque > apres) {
@@ -525,6 +533,7 @@ export async function ouvrirConversations(d: Deps) {
           }
         }
         if (!compte) {
+          enRetour.add(boite);
           await dormir(Math.min(attente, ATTENTE_POINT));
           continue;
         }
@@ -534,9 +543,11 @@ export async function ouvrirConversations(d: Deps) {
           debut = t;
         }
         if (inconnues >= INCONNUE_MAX || Date.now() - debut >= RETOUR_MAX_MS) break;
+        enRetour.add(boite);
         await dormir(attente);
       }
     } finally {
+      enRetour.delete(boite);
       s.fill(0);
     }
     if (r === undefined) return perdre(ik, b, ecriture);
@@ -693,7 +704,7 @@ export async function ouvrirConversations(d: Deps) {
         if (!g.accepte || g.retenus !== null) return;
         oublier(boite);
         await retour(g.ikAutre, -1).catch((e: unknown) => {
-          if (code(e) !== "perdue") throw e;
+          if (code(e) !== "perdue" && code(e) !== "s_conv_absent") throw e;
         });
       });
     }
@@ -725,7 +736,10 @@ export async function ouvrirConversations(d: Deps) {
   function entretenir() {
     for (const [boite, g] of d.etat.conversations)
       if (echue(g)) void abandonner(boite);
-      else if (g.accepte && g.actif && !g.perdue && Date.now() - g.maj >= HEURE) op(boite, (c) => mettreAJour(boite, c)).catch(() => undefined);
+      else if (g.accepte && g.actif && !g.perdue && Date.now() - g.maj >= HEURE) op(boite, async (c, x) => {
+          // Rejugé à l'exécution : un retour a pu tenir la file des heures.
+          if (Date.now() - x.maj >= HEURE) await mettreAJour(boite, c);
+        }).catch(() => undefined);
   }
 
   d.etat.avantEffacer(() => fermer());
@@ -839,11 +853,13 @@ export async function ouvrirConversations(d: Deps) {
     /**
      * Message (enveloppe du salon, octets) pour `ik`, minuteur de `MINUTEURS_ENVOI` (sinon
      * `minuteur_refuse`) ; rend l'`id` de l'envoi, gardé avant d'être déposé (et retenu pendant un
-     * retour). Avant l'acceptation : `non_acceptee`.
+     * retour). Avant l'acceptation : `non_acceptee`. Point de reprise attendu (jusqu'à 24 h) :
+     * `retour_en_cours`, tout de suite, plutôt qu'un message gardé nulle part.
      */
     ecrire(ik: Uint8Array, donnees: Uint8Array, minuteur: MinuteurEnvoi): Promise<string> {
       if (!(MINUTEURS_ENVOI as readonly number[]).includes(minuteur)) return Promise.reject(new Error("minuteur_refuse"));
       const boite = boiteDe(ik);
+      if (enRetour.has(boite)) return Promise.reject(new Error("retour_en_cours"));
       return op(boite, async (c, g) => {
         if (!g.accepte) throw new Error("non_acceptee");
         const envoi = chiffrer(c, donnees.slice(), minuteur);

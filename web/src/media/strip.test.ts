@@ -177,6 +177,18 @@ describe("nettoyage des images (spec §35.2)", () => {
     expect((await clean("x.webp", bad)).r).toMatchObject({ state: "echec" });
   });
 
+  it("WebP animé : bloc inconnu glissé dans une image (ANMF) retiré, l'image reste", async () => {
+    const src = fx("meta.webp");
+    let o = 12;
+    while (ascii(src, o, 4) !== "ANMF") o += 8 + u32le(src, o + 4) + (u32le(src, o + 4) % 2);
+    const n = u32le(src, o + 4);
+    const cache = [...new TextEncoder().encode("EXIF"), ...le(10), ...new TextEncoder().encode("SECRETCACH")];
+    const avec = new Uint8Array([...src.subarray(0, o + 8 + n), ...new Uint8Array(n % 2), ...cache, ...src.subarray(o + 8 + n + (n % 2))]);
+    avec.set(le(n + (n % 2) + cache.length), o + 4);
+    avec.set(le(avec.length - 8), 4);
+    expect((await clean("x.webp", avec)).out).toEqual((await clean("meta.webp")).out);
+  });
+
   it("GIF : commentaire et XMP retirés, boucle et 2 images gardées, terminateur en dernier", async () => {
     const src = fx("meta.gif");
     const { out } = await clean("meta.gif");

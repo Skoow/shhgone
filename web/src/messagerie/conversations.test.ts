@@ -1258,7 +1258,7 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     return { a, b, id, x };
   }
 
-  it("retour_sans_point_finit_perdue_apres_24h et ecrire_sur_conversation_perdue_rejette_perdue : trou, aucun point ; essais pendant 24 h, puis perdue (gardée), plus abonnée ; l'écriture en attente finit par « perdue »", async () => {
+  it("retour_sans_point_finit_perdue_apres_24h et ecrire_sur_conversation_perdue_rejette_perdue : trou, aucun point ; essais pendant 24 h, puis perdue (gardée), plus abonnée ; un message écrit pendant l'attente est refusé tout de suite", async () => {
     vi.useFakeTimers(FAUX);
     const srv = new FauxServeur();
     const { a, b: b0, id, x } = await sansPoint(srv);
@@ -1266,14 +1266,14 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     await vi.advanceTimersByTimeAsync(0);
     expect(lectures(srv)).toBe(1);
     const debut = Date.now();
-    const ecrit = b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour"), 5);
-    const fin = expect(ecrit).rejects.toThrow("perdue");
+    await vi.waitFor(() => expect(gardee(b, a).retourDepuis).not.toBeNull());
+    // Un message n'est gardé nulle part pendant l'attente : refusé tout de suite.
+    await expect(b.c.messagerie().ecrire(a.ik(), octetsDe("pendant le retour"), 5)).rejects.toThrow("retour_en_cours");
     await vi.advanceTimersByTimeAsync(RETOUR_MAX_MS - 2 * HEURE);
     expect(gardee(b, a).perdue).toBe(false);
     expect(b.c.messagerie().remise(id)).not.toBe("perdue");
     await vi.advanceTimersByTimeAsync(Math.max(0, debut + RETOUR_MAX_MS + HEURE - Date.now()));
-    await fin;
-    expect(gardee(b, a)).toMatchObject({ perdue: true, accepte: true });
+    await attendre(() => expect(gardee(b, a)).toMatchObject({ perdue: true, accepte: true }));
     expect(b.c.messagerie().remise(id)).toBe("perdue");
     await expect(b.c.messagerie().ecrire(a.ik(), octetsDe("après"), 5)).rejects.toThrow("perdue");
     expect(b.c.messagerie().statut()).toBe("ouverte");
@@ -1289,6 +1289,31 @@ describe("messagerie/conversations : retour borné, conversation perdue, demande
     await vi.advanceTimersByTimeAsync(HEURE);
     expect(lectures(srv)).toBe(n);
     expect(b2.c.messagerie().remise(id)).toBe("perdue");
+  });
+
+  it("purge_pendant_un_retour : point attendu ; le message « 1 h » en attente perd sa copie en clair à l'échéance", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    const b0 = await compte(srv, "bob");
+    await lier(a, b0);
+    await calme(a, b0, 2);
+    srv.boites.perdreDepots = true;
+    const id = await b0.c.messagerie().ecrire(a.ik(), octetsDe("une heure"), 3);
+    tuer(b0);
+    srv.boites.perdreDepots = false;
+    await a.c.messagerie().ecrire(b0.ik(), octetsDe("effacé par l'âge"), 5);
+    await attendre(() => expect(gardee(a, b0).envois).toEqual([]));
+    tuer(a);
+    srv.boites.purger(boite(a, b0)!);
+    srv.boites.boites.get(boite(a, b0)!)!.point = null;
+    const b = await rechargerSimule(srv, b0, "bob");
+    await vi.waitFor(() => expect(gardee(b, a).retourDepuis).not.toBeNull());
+    const envoi = () => gardee(b, a).envois.find((e) => e.id === id)!;
+    expect(envoi().clair).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(HEURE);
+    await attendre(() => expect(envoi()?.clair ?? null).toBeNull());
+    expect(gardee(b, a).perdue).toBe(false);
   });
 
   it("coupure_ne_compte_pas : point illisible faute de réseau pendant plus de 24 h ; jamais perdue, la borne ne part qu'à une vraie réponse", async () => {

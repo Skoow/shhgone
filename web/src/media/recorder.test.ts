@@ -1,6 +1,6 @@
 // Enregistreur vocal : faux MediaRecorder, faux flux, fausse horloge.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MINI_BARS, RATES, WAVE_BARS, WAVE_CAP, WaveAccumulator, nextRate, rateLabel, resample, seekRatio, startVoice, type AudioCtxCtor, type VoiceRecorderCtor } from "./recorder";
+import { RATES, WAVE_BARS, WAVE_CAP, WaveAccumulator, nextRate, rateLabel, seekRatio, startVoice, type AudioCtxCtor, type VoiceRecorderCtor } from "./recorder";
 
 class FakeRec {
   static last: FakeRec;
@@ -124,6 +124,19 @@ describe("startVoice", () => {
     expect(r.level()).toBe(0); // sans Web Audio : onde au repos, enregistrement normal
   });
 
+  it("micro débranché : l'enregistreur s'arrête seul ; durée figée, appelant prévenu, voix gardée", async () => {
+    const { stream } = fakeStream();
+    const onlimit = vi.fn();
+    const r = startVoice(stream, PICK, { Recorder: FakeRec as unknown as VoiceRecorderCtor, Audio: null, now, maxMs: 60_000, onlimit });
+    t = 4000;
+    FakeRec.last.stop();
+    expect(onlimit).toHaveBeenCalledTimes(1);
+    t = 9000;
+    expect([r.state(), r.elapsedMs()]).toEqual(["stopped", 4000]);
+    expect((await r.stop()).size).toBeGreaterThan(0);
+    vi.advanceTimersByTime(60_000);
+    expect(onlimit).toHaveBeenCalledTimes(1);
+  });
   it("pause et reprise ignorées hors de leur état", () => {
     const { stream } = fakeStream();
     const r = startVoice(stream, PICK, { Recorder: FakeRec as unknown as VoiceRecorderCtor, Audio: null, now, maxMs: 5000 });
@@ -150,9 +163,7 @@ describe("onde", () => {
     expect(at([0, 0])).toBe(0);
   });
 
-  it("resample et seekRatio", () => {
-    expect(resample([1, 0, 1, 0], 2)).toEqual([0.5, 0.5]);
-    expect(resample(new Array(WAVE_BARS).fill(0.4), MINI_BARS)).toHaveLength(MINI_BARS);
+  it("seekRatio", () => {
     expect(seekRatio(50, 0, 200)).toBe(0.25);
     expect(seekRatio(-10, 0, 200)).toBe(0);
     expect(seekRatio(500, 0, 200)).toBe(1);

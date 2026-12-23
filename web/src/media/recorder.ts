@@ -120,7 +120,13 @@ export function startVoice(
     rec.ondataavailable = (e) => {
       if (!cancelled && e.data.size > 0) chunks.push(e.data);
     };
-    rec.onstop = () => resolve(new Blob(cancelled ? [] : chunks, { type }));
+    rec.onstop = () => {
+      resolve(new Blob(cancelled ? [] : chunks, { type }));
+      if (state === "stopped") return;
+      // Micro débranché : le navigateur arrête seul ; la voix enregistrée reste, comme à la limite.
+      halt();
+      o.onlimit?.();
+    };
   });
 
   // Analyseur facultatif : sans Web Audio, l'enregistrement marche, l'onde reste au repos.
@@ -212,23 +218,7 @@ const SAMPLE_EVERY_MS = 50;
 
 /** Barres de la forme d'onde affichée à la réécoute. */
 export const WAVE_BARS = 60;
-/** Barres de la mini-onde sur la ligne du composeur. */
-export const MINI_BARS = 28;
-/** Barres de l'onde vivante pendant l'enregistrement. */
-export const LIVE_BARS = 40;
 const FLOOR = 0.06;
-
-/** Rééchantillonne une forme d'onde (moyenne par tranche) : mini-onde de la ligne. */
-export function resample(p: readonly number[], bars: number): number[] {
-  if (p.length === 0) return new Array<number>(bars).fill(FLOOR);
-  return Array.from({ length: bars }, (_, b) => {
-    const a = Math.floor((b * p.length) / bars);
-    const z = Math.max(a + 1, Math.floor(((b + 1) * p.length) / bars));
-    let s = 0;
-    for (let i = a; i < z; i++) s += p[i]!;
-    return s / (z - a);
-  });
-}
 
 /** Position de lecture (0 à 1) d'un toucher à `x` sur une onde qui va de `left` à `left + width`. */
 export function seekRatio(x: number, left: number, width: number): number {

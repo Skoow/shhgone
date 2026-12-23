@@ -1,10 +1,12 @@
 // WebP (spec §35.2) : reconstruction des blocs RIFF. Gardés : VP8, VP8L, VP8X, ALPH, ICCP,
-// ANIM, ANMF. EXIF réécrit avec la seule orientation si elle ≠ 1 et la vignette IFD1 intacte ; XMP et blocs inconnus
+// ANIM, ANMF (blocs image seulement, tout autre bloc glissé dedans est retiré). EXIF réécrit avec la seule orientation si elle ≠ 1 et la vignette IFD1 intacte ; XMP et blocs inconnus
 // retirés ; drapeaux de VP8X et taille RIFF corrigés. Taille RIFF incohérente : échec.
 import { Malformed, ascii, concat, slice, startsWith, u32le } from "./bytes";
 import { keptTiff, orientationToKeep } from "./exif";
 
 const KEPT = new Set(["VP8 ", "VP8L", "VP8X", "ALPH", "ICCP", "ANIM", "ANMF"]);
+const IMAGE = new Set(["ALPH", "VP8 ", "VP8L"]);
+const ANMF_ENTETE = 16;
 const F_EXIF = 0x08;
 const F_XMP = 0x04;
 
@@ -13,6 +15,18 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   for (let i = 0; i < 4; i++) head[i] = type.charCodeAt(i);
   new DataView(head.buffer).setUint32(4, data.length, true);
   return concat([head, data, data.length % 2 ? new Uint8Array(1) : new Uint8Array(0)]);
+}
+
+/** Image d'une animation : son en-tête, puis ses seuls blocs image. */
+function anmf(d: Uint8Array): Uint8Array {
+  const parts = [slice(d, 0, ANMF_ENTETE)];
+  for (let o = ANMF_ENTETE; o < d.length; ) {
+    const taille = 8 + Math.ceil(u32le(d, o + 4) / 2) * 2;
+    const bloc = slice(d, o, taille);
+    if (IMAGE.has(ascii(d, o, 4))) parts.push(bloc);
+    o += taille;
+  }
+  return chunk("ANMF", concat(parts));
 }
 
 export function cleanWebp(b: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -35,7 +49,7 @@ export function cleanWebp(b: Uint8Array): Uint8Array<ArrayBuffer> {
         if (vp8x >= 0 || parts.length > 0 || len < 10) throw new Malformed("webp_vp8x");
         vp8x = parts.length;
         parts.push(all.slice()); // copie : drapeaux corrigés plus bas
-      } else parts.push(all);
+      } else parts.push(type === "ANMF" ? anmf(all.subarray(8, 8 + len)) : all);
       if (type === "VP8 " || type === "VP8L" || type === "ANMF") image = true;
     } else if (type === "EXIF" && !exif) {
       let tiff = all.subarray(8, 8 + len);
