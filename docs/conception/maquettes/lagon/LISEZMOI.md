@@ -47,7 +47,7 @@ d'exemple.
 - 23 décembre, taille et appels : le réglage de taille (125 à 200 %) est retiré (décision du propriétaire) ;
   aucun zoom en pinçant, sauf une photo ou une vidéo ouverte (`loupe`) ; « Adresses IP masquées, activé par Noé » en
   appelant Noé ; Réglages, « Appel manqué pendant un appel ».
-- 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant « Appel manqué », toute la ligne en rouge (aucune icône au bout des lignes), dans l'onglet
+- 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant « Appel manqué », toute la ligne en rouge (aucune icône au bout des lignes ; les appels sont rangés par jour, la date en titre), dans l'onglet
   Appels comme dans l'avis pendant un appel. Listes (décision du propriétaire) : chaque ligne sur un fond translucide,
   pour la délimiter ; nouveau : léger fond rouge (appel manqué) ou bleu (non lu), retiré une fois la page vue, le
   nombre de messages reste jusqu'à la lecture ; les coches suivent le texte du dernier message, à sa droite ; Contacts : une ligne de 5 « Favoris » au plus en haut, choisis dans la fiche du contact (« Favori »).

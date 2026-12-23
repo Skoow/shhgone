@@ -491,3 +491,4 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .favoris button{display:grid;justify-items:center;gap:7px;padding:4px 2px;border-radius:20px}.favoris button:active{background:var(--creux)}.favoris .av{--t:56px}.favoris button>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
 .trouve .favoris{display:none}
 
+.appels .titreg{margin:14px 24px 8px}.appels .titreg:first-child{margin-top:4px}
