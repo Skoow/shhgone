@@ -26,7 +26,7 @@ func (s *salon) encoderV1Locked() []byte {
 		b = append(b, uint8(n))
 		b = append(b, x.nonce[:]...)
 		b = append(b, x.jetonV[:]...)
-		for _, v := range []uint64{x.emis, x.plancher, x.arrivee, x.repris, x.derniere} {
+		for _, v := range []uint64{x.emis, x.plancher, x.arrivee, x.repris, minuteDe(x.entre)} {
 			b = binary.BigEndian.AppendUint64(b, v)
 		}
 		b = append(b, bit(x.jamaisConnecte))

@@ -572,7 +572,9 @@ func (s *salon) encoderSiegesLocked(b []byte, avecExpires bool) []byte {
 		b = append(b, uint8(n))
 		b = append(b, x.nonce[:]...)
 		b = append(b, x.jetonV[:]...)
-		for _, v := range []uint64{x.emis, x.plancher, x.arrivee, x.repris, x.derniere} {
+		// Dernier champ : ancienne « dernière connexion », jamais sur disque (spec v3 §14.1) ;
+		// toujours 0, relu et ignoré.
+		for _, v := range []uint64{x.emis, x.plancher, x.arrivee, x.repris, 0} {
 			b = binary.BigEndian.AppendUint64(b, v)
 		}
 		b = append(b, bit(x.jamaisConnecte))

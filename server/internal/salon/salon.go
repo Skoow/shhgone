@@ -53,7 +53,7 @@ type evenement struct {
 // borne des 0x0E renvoyés à l'accueil (borneEffaces). reprises : heures (Config.Now) des
 // reprises par WebSocket de la dernière heure, repriseMax au plus (connexion.go). derniere :
 // minute Unix (arrondie à la minute inférieure) de la dernière déconnexion d'un WebSocket du
-// siège, 0 si inconnue (spec v3 §14.1) : en mémoire seulement, gardée par une
+// siège, 0 si inconnue (spec v3 §14.1) : en mémoire seulement (perdue au redémarrage), gardée par une
 // reprise (0x0A), oubliée avec le siège (départ, exclusion, fin du salon).
 type siege struct {
 	nonce          [16]byte

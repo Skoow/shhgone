@@ -274,7 +274,8 @@ Comme §39.5 : vocal enregistré dans la conversation (10 min au plus), lu sur p
 |---|---|---|
 | clé du fichier de conversation (seconde couche) | `conversation.go` (tirée à l'ouverture, en mémoire seulement) | rangée **enveloppée** en permanence (écrite dès la création de l'état), reprise |
 | fichiers de conversation et de pièces, lignes `salon_pieces`, `pieces_bytes` | purgés par `PurgerAuDemarrage` (`fin.go`) | gardés pour les salons repris, `pieces_bytes` recompté |
-| sièges : SHA-256 des jetons, nonces, rangs d'émission, planchers, arrivées, reprises, dernière connexion, « jamais connecté » | `salon.go` (`siege`, `jetons`) | repris |
+| sièges : SHA-256 des jetons, nonces, rangs d'émission, planchers, arrivées, reprises, « jamais connecté » | `salon.go` (`siege`, `jetons`) | repris |
+| dernière connexion de chaque siège | `salon.go` (`siege.derniere`) | **perdue** : jamais sur disque (§14.1), inconnue (0) jusqu'à la déconnexion suivante |
 | jetons révoqués (exclusions) | `salon.revoques` | repris (toujours `4002`) |
 | compteur `seq`, arrivées d'invités, renouvellement (départ, `gen`, réglé) | `salon.go`, `reglages.go` | repris : aucun rang n'est redonné |
 | journal des annonces `0x02`, `0x03`, `0x09`, `0x0A` (base des `0x0D`) | `salon.journal` | repris |
@@ -286,7 +287,7 @@ Comme §39.5 : vocal enregistré dans la conversation (10 min au plus), lu sur p
 | appels ouverts (heure de fin, jeton payant dépensé) | `appels.go` | repris ; identifiants TURN : sans état (HMAC à durée limitée), rien à garder |
 | signalements par catégorie, « déjà signalé » | `relais.go` | repris |
 | fin du salon ; alertes 30, 15, 5 et 1 min | fin : `expires_at` en base, jamais perdue ; alertes : calculées sur l'appareil | fin relue en base ; alertes recalculées par le client à la reconnexion |
-| connexions, présences | `connexion.go` | non : tous hors ligne jusqu'à leur retour (dernière connexion posée à l'arrêt) |
+| connexions, présences | `connexion.go` | non : tous hors ligne jusqu'à leur retour |
 | seaux des limites (cadence, volatiles ; plus de seau horaire ni de seau des pièces depuis le 7 décembre) | `limites.go` | **remis à neuf** (seul l'exploitant redémarre : abus négligeable) |
 | places anti-abus par bloc (`vivants`, `parBloc`), effacement des salons vides à 15 min | `manager.go` | non : la clé de bloc dérive de l'adresse, jamais écrite (comme avant pour les salons d'avant un redémarrage) |
 | lectures de pièces en cours, compteurs du tableau de bord | `share.Streams`, `stats.go` | non |

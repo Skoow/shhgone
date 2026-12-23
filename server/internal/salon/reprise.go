@@ -784,7 +784,8 @@ func (s *salon) decoderSieges(l *lecteurEtat, avecExpires bool) {
 		x := &siege{}
 		copy(x.nonce[:], l.octets(16))
 		copy(x.jetonV[:], l.octets(32))
-		x.emis, x.plancher, x.arrivee, x.repris, x.derniere = l.u64(), l.u64(), l.u64(), l.u64(), l.u64()
+		x.emis, x.plancher, x.arrivee, x.repris = l.u64(), l.u64(), l.u64(), l.u64()
+		_ = l.u64() // ancienne « dernière connexion »
 		x.jamaisConnecte = l.b1()
 		x.entre = heure(l.u64())
 		nr := int(l.u8())

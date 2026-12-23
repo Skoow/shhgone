@@ -2,6 +2,7 @@ package salon
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"os"
@@ -320,5 +321,70 @@ func TestRepriseLigneV1(t *testing.T) {
 	db.QueryRow(`SELECT etat FROM salons_reprise`).Scan(&v)
 	if clairV2, err := ouvrir(k[:], adEtat, s.id, v); err != nil || clairV2[0] != versionTete {
 		t.Fatal("ligne non récrite en version 2 :", err)
+	}
+}
+
+// La dernière connexion d'un siège n'est jamais rangée, même chiffrée (spec v3 §14.1) : absente
+// de tout ce que la passe écrit, inconnue après une reprise. Une ligne d'avant qui la porte
+// encore est reprise sans elle, puis récrite sans elle au démarrage.
+func TestDerniereConnexionJamaisRangee(t *testing.T) {
+	b := nouveauBancReprise(t)
+	c := b.creer(t, 4)
+	b.entrer(t, c, true)
+	ea, a := b.entrerMembre(t, c, false)
+	b.recevoir(t, a, trameD(0, 1))
+	b.h.poser(time.Date(2026, 11, 12, 14, 32, 47, 0, time.UTC))
+	finir(t, b.connecter(ea.Jeton, 0))
+	s := a.salon
+	minute := minuteDe(b.h.Now())
+	sous(s, func() {
+		if s.sieges[a.siege].derniere != minute {
+			t.Fatal("témoin : minute absente de la mémoire")
+		}
+	})
+	b.passe(t)
+	k := cleDe(s)
+	tete := func(b *banc) []byte {
+		t.Helper()
+		var etat []byte
+		if err := b.db.QueryRow(`SELECT etat FROM salons_reprise WHERE salon_id=?`, s.id).Scan(&etat); err != nil {
+			t.Fatal(err)
+		}
+		clair, err := ouvrir(k[:], adEtat, s.id, etat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return clair
+	}
+	jv := sha256.Sum256(ea.Jeton[:])
+	champ := func(clair []byte) []byte {
+		i := bytes.Index(clair, jv[:])
+		if i < 0 {
+			t.Fatal("témoin : siège absent de la tête")
+		}
+		return clair[i+32+4*8:][:8]
+	}
+	motif := binary.BigEndian.AppendUint64(nil, minute)
+	clair := tete(b)
+	if bytes.Contains(clair, motif) || !bytes.Equal(champ(clair), make([]byte, 8)) {
+		t.Fatal("dernière connexion rangée")
+	}
+	copy(champ(clair), motif)
+	etat, err := sceller(k[:], adEtat, s.id, clair)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.db.Exec(`UPDATE salons_reprise SET etat=? WHERE salon_id=?`, etat, s.id); err != nil {
+		t.Fatal(err)
+	}
+	b2 := b.planter(t)
+	r := b2.membreDe(t, ea)
+	sous(r.salon, func() {
+		if m := r.salon.sieges[r.siege].derniere; m != 0 {
+			t.Fatal("ancienne ligne : minute reprise", m)
+		}
+	})
+	if bytes.Contains(tete(b2), motif) {
+		t.Fatal("ancienne ligne non récrite")
 	}
 }
