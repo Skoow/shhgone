@@ -67,7 +67,7 @@ COPY --from=engine /out/salon/pkg /salon/pkg
 COPY --from=engine /out/paiement/pkg /paiement/pkg
 
 # --- Site -------------------------------------------------------------------------------
-FROM node:26.13.1-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS web
+FROM node:26.15.0-alpine@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3 AS web
 ENV TZ=UTC LANG=C.UTF-8 NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
 # Hash court du commit construit, 7 à 40 chiffres hexadécimaux minuscules : sans lui, l'image
 # s'arrête ici (vite.config.ts, buildId, refuse aussi un build sans identifiant).
