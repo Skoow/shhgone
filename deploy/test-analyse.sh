@@ -42,7 +42,7 @@ if "$here/analyse-acceptes.sh" semgrep s.json /dev/null >o7; then ko "semgrep : 
 jq '.errors = [{"level": "error", "message": "règle illisible"}]' s.json >se.json
 if "$here/analyse-acceptes.sh" semgrep se.json s.txt >o8 2>&1; then ko "semgrep : erreur d'analyse acceptée"; fi
 jq '.errors = [{"level": "warn", "path": "server/x.go", "message": "lu en partie"}]' s.json >sw.json
-"$here/analyse-acceptes.sh" semgrep sw.json s.txt >o9 2>&1 && grep -q 'server/x.go lu en partie' o9 || ko "semgrep : fichier lu en partie non dit ($(cat o9))"
+{ "$here/analyse-acceptes.sh" semgrep sw.json s.txt >o9 2>&1 && grep -q 'server/x.go lu en partie' o9; } || ko "semgrep : fichier lu en partie non dit ($(cat o9))"
 
 [ "$echec" = 0 ] && printf 'test-analyse : ok\n'
 exit "$echec"

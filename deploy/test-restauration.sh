@@ -319,6 +319,7 @@ rm -f -- "$racine/data/comptes.db"
 printf orphelin >"$racine/data/comptes.db-wal"
 check "journal orphelin : installation faite" \
 	"$here/restaurer.sh" installer --sans-liste "$copie" "$work/identite.txt" "$racine/data"
+# shellcheck disable=SC2016
 check "journal orphelin : mis de côté" bash -c '[ "$(cat "$1.avant-restauration")" = orphelin ] && [ ! -e "$1" ]' _ "$racine/data/comptes.db-wal"
 rm -f -- "$racine/data/comptes.db-wal.avant-restauration"
 # Identité protégée par une phrase : tapée une fois dans un terminal, rien de déchiffré laissé.

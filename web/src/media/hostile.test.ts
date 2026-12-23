@@ -76,12 +76,21 @@ const cpu = () => {
 };
 
 describe("HEIF piégé", () => {
-  it("1 000 éléments Exif et 150 000 autres : sans recherche quadratique (< 500 ms)", async () => {
-    const file = heif(1000, 150_000);
-    const t = cpu();
-    expect(await cleanHeif(file)).toEqual([]);
-    const ms = cpu() - t;
-    expect(ms, `${ms} ms de calcul`).toBeLessThan(500);
+  it("1 000 éléments Exif et 150 000 autres : sans recherche quadratique (moins de 2,5 fois le temps de 10 éléments Exif)", async () => {
+    // Le meilleur de trois essais, comparé sur la même machine : aucun seuil en millisecondes.
+    const duree = async (nExif: number) => {
+      const file = heif(nExif, 150_000);
+      let min = Infinity;
+      for (let k = 0; k < 3; k++) {
+        const t = cpu();
+        expect(await cleanHeif(file)).toEqual([]);
+        min = Math.min(min, cpu() - t);
+      }
+      return min;
+    };
+    const peu = await duree(10);
+    const beaucoup = await duree(1000);
+    expect(beaucoup / peu, `${beaucoup} ms contre ${peu} ms`).toBeLessThan(2.5);
   });
   it("20 000 extents EXIF/XMP : Malformed avant de les lire un par un", async () => {
     const { blob, reads } = spied(heif(20_000, 0));

@@ -657,12 +657,12 @@ func (l *lecteurEtat) b1() bool {
 
 // nombre : compte suivi d'éléments d'au moins taille octets chacun, au plus max.
 func (l *lecteurEtat) nombre(max, taille int) int {
-	k := int(l.u32())
-	if k > max || k*taille > len(l.b) {
+	k := uint64(l.u32())
+	if k > uint64(max) || k*uint64(taille) > uint64(len(l.b)) {
 		l.err = true
 		return 0
 	}
-	return k
+	return int(k)
 }
 
 // estTete : version d'une ligne de la persistance continue (tête et blocs).
@@ -894,7 +894,7 @@ func (s *salon) decoderPieces(l *lecteurEtat, avecEtat bool) []*piece {
 	var pieces []*piece
 	vues := map[string]bool{}
 	liens := map[uint64]bool{}
-	for range l.nombre(math.MaxUint32, pieceMin) {
+	for range l.nombre(math.MaxInt32, pieceMin) {
 		p := &piece{etat: prete, lus: map[[32]byte]int64{}}
 		p.id = string(l.octets(int(l.u8())))
 		if avecEtat {
