@@ -29,6 +29,41 @@ describe("clé d'appareil", () => {
     expect((await signerAppareil(fakeIndexedDB(), defi)).cle).not.toEqual(a.cle);
   });
 
+  it("deux onglets à la fois : la même clé ; clé privée gardée sans clé publique : paire remplacée, signature valide", async () => {
+    const defi = new Uint8Array(32).fill(3);
+    const idb = fakeIndexedDB();
+    vi.resetModules();
+    const autre = await import("./appareil");
+    const [a, b] = await Promise.all([signerAppareil(idb, defi), autre.signerAppareil(idb, defi)]);
+    expect(b.cle).toEqual(a.cle);
+    const meta = idb.raw().get("shhdrop-appareil")!.get("meta")!;
+    const abimee = meta.get("key");
+    meta.delete("flag:pub");
+    vi.resetModules();
+    const relu = await import("./appareil");
+    const c = await relu.signerAppareil(idb, defi);
+    expect(meta.get("key")).not.toBe(abimee);
+    expect(meta.get("flag:pub")).toEqual(c.cle);
+    expect(await verifie(c.cle, c.sig, defi)).toBe(true);
+  });
+
+  it("IndexedDB refusée ou pleine : clé en mémoire, et la clé gardée resservira", async () => {
+    const defi = new Uint8Array(32).fill(3);
+    const idb = fakeIndexedDB();
+    idb.failOpen = true;
+    const a = await signerAppareil(idb, defi);
+    expect(await verifie(a.cle, a.sig, defi)).toBe(true);
+    idb.failOpen = false;
+    idb.failWrites = true;
+    expect((await signerAppareil(idb, defi)).cle).toEqual(a.cle);
+    idb.failWrites = false;
+    const gardee = await signerAppareil(idb, defi);
+    expect(gardee.cle).not.toEqual(a.cle);
+    vi.resetModules();
+    const relu = await import("./appareil");
+    expect((await relu.signerAppareil(idb, defi)).cle).toEqual(gardee.cle);
+  });
+
   it("sans IndexedDB : une clé en mémoire ; défi de 32 octets seulement ; défi de recup = SHA-256 de la preuve", async () => {
     const x = await signerAppareil(null, new Uint8Array(32));
     expect((await signerAppareil(null, new Uint8Array(32))).cle).toEqual(x.cle);

@@ -2,9 +2,9 @@
 // passkey §5.5) : session gardée (toujours, D42-65) et clé locale (passkey qui n'ouvre pas les
 // données ici), chiffrées par une clé AES-GCM NON EXTRACTIBLE dans IndexedDB `shhdrop-compte` ;
 // rien en clair ; « Se déconnecter » supprime la base entière.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
-import { COMPTE_DB, ecrireMessagerie, ecrireReglageVerrou, effacer, effacerMessagerie, lire, lireCle, lireGens, lireMessagerie, lireReglageVerrou, sauver, sauverCle, sauverGens, sessionGardee, type Sauvegarde } from "./persist";
+import { COMPTE_DB, ecrireMessagerie, ecrireReglageVerrou, effacer, effacerMessagerie, inscrireAvantEffacer, lire, lireCle, lireGens, lireMessagerie, lireReglageVerrou, sauver, sauverCle, sauverGens, sessionGardee, type Sauvegarde } from "./persist";
 
 const sv = (): Sauvegarde => ({
   jeton: "J".repeat(42) + "A", // base64url canonique de 32 octets
@@ -75,6 +75,16 @@ describe("persistance de la session et de la clé locale", () => {
     expect(await lireCle(idb, sv().h)).toBeNull();
   });
 
+  it("effacer : la base part même si un arrêt inscrit échoue", async () => {
+    const idb = fakeIndexedDB();
+    await sauver(idb, sv());
+    inscrireAvantEffacer(idb, async () => {
+      throw new Error("arret");
+    });
+    await expect(effacer(idb)).rejects.toThrow("arret");
+    expect([...idb.raw().keys()]).toEqual([]);
+  });
+
   it("enregistrement abîmé ou illisible : null (la session redemande la passkey)", async () => {
     const idb = fakeIndexedDB();
     await sauver(idb, sv());
@@ -98,6 +108,18 @@ describe("gen vus des coffres", () => {
     expect(d.bytes.some((b) => Buffer.from(b).includes(Buffer.from(h)))).toBe(false);
     await effacer(idb);
     expect(await lireGens(idb, h)).toBeNull();
+  });
+
+  it("deux onglets à la fois : jamais de recul", async () => {
+    const h = new Uint8Array(16).fill(0xa7);
+    vi.resetModules();
+    const autre = await import("./persist");
+    for (let i = 0; i < 20; i++) {
+      const idb = fakeIndexedDB();
+      await sauverGens(idb, h, { genProfil: 5, genPrive: 5 });
+      await Promise.all([sauverGens(idb, h, { genProfil: 7, genPrive: 5 }), autre.sauverGens(idb, h, { genProfil: 6, genPrive: 6 })]);
+      expect(await lireGens(idb, h)).toEqual({ genProfil: 7, genPrive: 6 });
+    }
   });
 });
 

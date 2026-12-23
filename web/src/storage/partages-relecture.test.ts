@@ -159,14 +159,16 @@ describe("suivi en direct de Partages", () => {
 
   it("PG-6 : absent avec une cause du serveur : gardée (« mdp », « destinataire »…) ; cause inconnue ou échéance passée : aucune", async () => {
     const absent = (cause?: string): Etat => ({ opensUsed: 0, maxOpens: 0, expiresInS: 0, state: "absent", ...(cause ? { cause } : {}) });
-    const m = await monter([[absent("wrong_password"), absent("recipient"), absent("bidule")]]);
+    const m = await monter([[absent("wrong_password"), absent("recipient"), absent("bidule"), absent("wrong_password")]]);
     const a = await m.s.ajouter(envoi("a", { creeLe: T0 + 3 }));
     const b = await m.s.ajouter(envoi("b", { creeLe: T0 + 2 }));
     const c = await m.s.ajouter(envoi("c", { creeLe: T0 + 1 }));
+    const d = await m.s.ajouter(envoi("d", { creeLe: T0 - 2, echeance: T0 - 1 }));
     await m.r.suivre();
     expect(await m.s.get(a.id)).toMatchObject({ etat: "detruit", cause: "mdp" });
     expect(await m.s.get(b.id)).toMatchObject({ etat: "detruit", cause: "destinataire" });
     expect((await m.s.get(c.id))!.cause).toBeUndefined();
+    expect((await m.s.get(d.id))!.cause).toBeUndefined();
   });
 
   it("PG-13 : échu selon l'horloge de l'appareil depuis moins d'une heure : encore suivi ; le serveur le dit en cours → échéance corrigée", async () => {

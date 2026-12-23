@@ -177,7 +177,7 @@ describe("garde au niveau de l'application", () => {
       ticks.push(f);
       return () => ticks.splice(0);
     });
-    return { advance: (ms: number) => ((t += ms), ticks.forEach((f) => f())), act: (ev = "pointerdown") => listeners.get(ev)?.(), listeners, stop };
+    return { dormir: (ms: number) => void (t += ms), advance: (ms: number) => ((t += ms), ticks.forEach((f) => f())), act: (ev = "pointerdown") => listeners.get(ev)?.(), listeners, stop };
   }
 
   it("30 min sans activité, quel que soit l'écran : l'entrée (K_lien) est effacée", () => {
@@ -208,7 +208,7 @@ describe("garde au niveau de l'application", () => {
   it("activité après 30 min d'absence : l'entrée est effacée quand même (pas de sauvetage)", () => {
     const w = setup();
     saveOpenGrant({ v: 1, link: LINK, grant: GRANT, last: 0 });
-    w.advance(INACTIVITY_MS + 5000); // sans tick entre-temps : un onglet en veille
+    w.dormir(INACTIVITY_MS + 5000); // aucun tick : un onglet en veille
     w.act();
     expect(loadOpenGrant()).toBeNull();
   });

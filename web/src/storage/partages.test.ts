@@ -1,10 +1,10 @@
 // « Partages » (spec §33, D42-30) : entrées chiffrées sur l'appareil (AES-256-GCM, clé non
-// extractible), liste fermée des champs (jamais le lien de partage ni le mot de passe), tri,
+// extractible), liste fermée des champs (jamais le mot de passe ; un envoi garde son lien de partage depuis le 5 décembre), tri,
 // échéance vue sans requête, retrait 7 jours après la fin, stockage refusé → null.
 import { describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "./fake-idb.test-helper";
 import { idbBackend, memoryBackend } from "./idb";
-import { GARDE_APRES_FIN_MS, PARTAGES_DB, cleDe, estActif, etatVu, nettoyer, ouvrirPartages, trier, type NouveauPartage, type Partage } from "./partages";
+import { GARDE_APRES_FIN_MS, PARTAGES_DB, RETRAITS_MAX, cleDe, estActif, etatVu, nettoyer, ouvrirPartages, trier, type NouveauPartage, type Partage } from "./partages";
 
 const T0 = Date.UTC(2026, 10, 26, 9, 0);
 const S = (c: string) => c.repeat(43);
@@ -59,7 +59,7 @@ describe("Partages : stockage chiffré", () => {
     await expect(s.ajouter({ sorte: "salon", gestion: SALON_G, invitation: "", creeLe: T0, echeance: T0 })).rejects.toThrow();
   });
 
-  it("un lien de partage (K_lien) ou un mot de passe ne sont jamais gardés", async () => {
+  it("un lien de partage (K_lien) n'est jamais pris pour un lien de gestion ; un mot de passe n'est jamais gardé", async () => {
     const s = (await ouvrirPartages({ backend: memoryBackend(), now: () => T0 }))!;
     // Lien de partage à la place du lien de gestion : refusé.
     await expect(s.ajouter(envoi({ gestion: PARTAGE_LIEN }))).rejects.toThrow();
@@ -103,9 +103,11 @@ describe("Partages : stockage chiffré", () => {
   it("garder (entrée du compte) : refusée si le même lien est déjà là", async () => {
     const s = (await ouvrirPartages({ backend: memoryBackend(), now: () => T0 }))!;
     const p = await s.ajouter(envoi());
-    expect(await s.garder({ ...p, id: "A".repeat(22), origine: "compte" })).toBe(false);
-    expect(await s.garder({ ...p, id: "A".repeat(22), origine: "compte", gestion: GESTION2 })).toBe(true);
-    expect((await s.liste()).map((x) => x.origine).sort()).toEqual(["compte", "local"]);
+    const x = { ...p, id: "A".repeat(22), origine: "compte" as const };
+    await s.garder([x]);
+    expect(await s.liste()).toEqual([p]);
+    await s.garder([{ ...x, gestion: PARTAGE_LIEN }, { ...x, gestion: GESTION2 }, { ...x, id: "B".repeat(22), gestion: GESTION2 }]);
+    expect((await s.liste()).map((q) => q.origine).sort()).toEqual(["compte", "local"]);
   });
 
   it("enregistrement abîmé : ignoré et retiré", async () => {
@@ -180,6 +182,27 @@ describe("Partages : stockage chiffré", () => {
 });
 
 describe("Partages : écritures en série", () => {
+  it("ajouts du même lien et retraits simultanés : une seule entrée, tous les retraits notés, au plus RETRAITS_MAX", async () => {
+    const s = (await ouvrirPartages({ backend: memoryBackend(), now: () => T0 }))!;
+    await Promise.all([s.ajouter(envoi()), s.ajouter(envoi())]);
+    expect(await s.liste()).toHaveLength(1);
+    await Promise.all([s.noterRetraits(["#m" + S("a")]), s.noterRetraits(["#m" + S("b")])]);
+    expect(await s.retraits()).toEqual(["#m" + S("a"), "#m" + S("b")]);
+    const l = Array.from({ length: RETRAITS_MAX }, (_, i) => "#m" + String(i).padStart(43, "0"));
+    await s.noterRetraits(l);
+    expect(await s.retraits()).toEqual(l);
+  });
+
+  it("base refaite sous une autre clé par un autre onglet : ses entrées sont lues, jamais effacées", async () => {
+    const idb = fakeIndexedDB();
+    const ouvre = async () => (await ouvrirPartages({ backend: idbBackend(idb, PARTAGES_DB), now: () => T0 }))!;
+    const ancien = await ouvre();
+    await idbBackend(idb, PARTAGES_DB).drop();
+    const p = await (await ouvre()).ajouter(envoi());
+    expect(await ancien.liste()).toEqual([p]);
+    expect(await (await ouvre()).liste()).toEqual([p]);
+  });
+
   it("retirer pendant une mise à jour lente : l'entrée ne revient pas", async () => {
     const b = memoryBackend();
     const s = (await ouvrirPartages({ backend: b, now: () => T0 }))!;

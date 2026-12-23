@@ -16,7 +16,9 @@ class FauxWs {
   onmessage: ((e: { data: unknown }) => void) | null = null;
   onclose: ((e: { code: number }) => void) | null = null;
   onerror: ((e: unknown) => void) | null = null;
-  constructor(readonly url: string) {
+  readonly ouverture: unknown[];
+  constructor(...a: unknown[]) {
+    this.ouverture = a;
     FauxWs.tous.push(this);
   }
   send(b: Uint8Array) {
@@ -173,11 +175,11 @@ afterEach(() => {
 });
 
 describe("messagerie/transport", () => {
-  it("connexion : WebSocket de /api/boxes/ws, binaire, abonnement avec lecture et depuis", async () => {
+  it("connexion : WebSocket de /api/boxes/ws sans rien d'autre (ni paramètre ni sous-protocole), binaire, abonnement avec lecture et depuis", async () => {
     const { t } = monter([conv([], 7)]);
     t.abonner(B, LECTURE, 7);
     const ws = dernier();
-    expect(ws.url).toBe("wss://shhgone.test/api/boxes/ws");
+    expect(ws.ouverture).toEqual(["wss://shhgone.test/api/boxes/ws"]);
     expect(ws.binaryType).toBe("arraybuffer");
     ws.ouvrir();
     expect(ws.envoyes).toEqual([cat([0x01, 0, 1], BOITE, LECTURE, u64(7))]);
@@ -831,7 +833,7 @@ describe("messagerie/transport : création et point", () => {
     const L2 = octets(32, 0xd2);
     const cree = t.creer(ECRITURE, [LECTURE, L2], octets(3, 0x4a));
     const ws = dernier();
-    expect(ws.url).toBe("wss://shhgone.test/api/boxes/ws");
+    expect(ws.ouverture).toEqual(["wss://shhgone.test/api/boxes/ws"]);
     ws.ouvrir();
     expect(ws.envoyes).toEqual([cat([0x05], ids[0]!, ECRITURE, [2], LECTURE, L2, [0, 3], octets(3, 0x4a))]);
     ws.recoit(cat([0x87], octets(16, 9), BOITE));

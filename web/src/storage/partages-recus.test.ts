@@ -62,8 +62,9 @@ describe("entrée « recu » (D42-75)", () => {
     const p = await s.ajouter({ sorte: "recu", gestion: "", lien: LIEN, nom: "Photos", taille: 10, elements: 2, creeLe: T0, echeance: T0 + 3600_000, ouvertures: 2 });
     expect(p).toMatchObject({ sorte: "recu", lien: LIEN, ouvertures: 2, ouverturesMax: 0, origine: "local" });
     expect((await s.ajouter({ sorte: "recu", gestion: "", lien: LIEN, creeLe: T0, echeance: T0 + 1 })).id).toBe(p.id);
-    const raw = JSON.stringify([...idb.raw().get(PARTAGES_DB)!.get("entries")!.values()].map((r) => [...((r as { ct: Uint8Array }).ct)]));
-    expect(raw).not.toContain(K);
+    const raw = [...idb.raw().get(PARTAGES_DB)!.get("entries")!.values()].map((r) => Buffer.from((r as { ct: Uint8Array }).ct).toString("latin1")).join("\n");
+    expect(raw.length).toBeGreaterThan(100);
+    for (const clair of [K, "Photos"]) expect(raw).not.toContain(clair);
     // Modifier garde le lien.
     expect((await s.modifier(p.id, { ouvertures: 0, vuLe: T0 + 5 }))?.lien).toBe(LIEN);
     await expect(s.ajouter({ sorte: "recu", gestion: "", lien: LIEN + ".mdp", creeLe: T0, echeance: T0 })).rejects.toThrow();

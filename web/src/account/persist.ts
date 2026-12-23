@@ -2,7 +2,7 @@
 // passkey §5.5). EXCEPTION ÉCRITE à « aucun stockage navigateur » (source-rules.test.ts) : base
 // IndexedDB `shhdrop-compte`, nommée et lue seulement ici. Enregistrements chacun chiffré
 // AES-256-GCM par une clé créée NON EXTRACTIBLE et gardée dans la base (même mécanisme que
-// l'historique, history/store.ts) :
+// « Mes partages », storage/partages.ts) :
 // - « session » : toujours (plus de case « Rester connecté » depuis D42-65, 2 décembre) : jeton
 //   de session, h, K_compte, passkey de la session, plus grands gen vus ; effacée par « Se
 //   déconnecter » ;
@@ -66,20 +66,28 @@ export function idbDuNavigateur(): IDBFactory | null {
   }
 }
 
-const base = (idb: IDBFactory): Backend => idbBackend(idb, COMPTE_DB);
+const bases = new WeakMap<IDBFactory, Backend>();
+function base(idb: IDBFactory): Backend {
+  let b = bases.get(idb);
+  if (!b) bases.set(idb, (b = idbBackend(idb, COMPTE_DB)));
+  return b;
+}
 const cleDeLaBase = (b: Backend) => crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]).then((k) => b.key(k));
 
-async function ecrire(idb: IDBFactory, id: Id, o: Record<string, unknown>): Promise<void> {
-  const b = base(idb);
+async function sceller(b: Backend, id: Id, o: Record<string, unknown>): Promise<Rec> {
   const key = await cleDeLaBase(b);
   const pt = utf8(JSON.stringify(o));
   try {
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: AAD[id] }, key, pt));
-    await b.put(id, { iv, ct });
+    return { iv, ct: new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: AAD[id] }, key, pt)) };
   } finally {
     pt.fill(0);
   }
+}
+
+async function ecrire(idb: IDBFactory, id: Id, o: Record<string, unknown>): Promise<void> {
+  const b = base(idb);
+  await b.put(id, await sceller(b, id, o));
 }
 
 /** L'enregistrement `id` déchiffré ; null si aucune base (rien n'est créé), absent ou illisible. */
@@ -87,7 +95,7 @@ async function relire(idb: IDBFactory, id: Id): Promise<Record<string, unknown> 
   const b = base(idb);
   try {
     if (!(await b.exists())) return null;
-    const rec = (await b.all()).find(([k]) => k === id)?.[1];
+    const rec = await b.get(id);
     if (!(rec?.iv instanceof Uint8Array) || !(rec.ct instanceof Uint8Array)) return null;
     const key = await cleDeLaBase(b);
     const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: rec.iv as Bytes, additionalData: AAD[id] }, key, rec.ct as Bytes));
@@ -189,10 +197,14 @@ export async function lireGens(idb: IDBFactory, h: Uint8Array): Promise<GensVus 
 
 /** Retient les plus grands gen vus pour le compte h (jamais moins que ceux déjà retenus pour lui). */
 export async function sauverGens(idb: IDBFactory, h: Uint8Array, g: GensVus): Promise<void> {
+  const b = base(idb);
+  // Version lue avant le contenu : un autre onglet qui écrit entre-temps fait relire.
+  const version = (await b.get(GENS))?.v ?? 0;
   const vus = await lireGens(idb, h);
   const n = { genProfil: Math.max(g.genProfil, vus?.genProfil ?? 0), genPrive: Math.max(g.genPrive, vus?.genPrive ?? 0) };
   if (vus && vus.genProfil === n.genProfil && vus.genPrive === n.genPrive) return;
-  await ecrire(idb, GENS, { c: await empreinteCompte(h), gen_profil: n.genProfil, gen_prive: n.genPrive });
+  const rec = await sceller(b, GENS, { c: await empreinteCompte(h), gen_profil: n.genProfil, gen_prive: n.genPrive });
+  if (!(await b.putSi(GENS, rec, version))) await sauverGens(idb, h, g);
 }
 
 // --- Clé de la liste de « Salons » et réglage du verrou (décision du propriétaire du 16 décembre) --
@@ -313,8 +325,11 @@ export function inscrireAvantEffacer(idb: IDBFactory, f: () => Promise<void>): (
 export async function effacer(idb: IDBFactory): Promise<void> {
   const l = avantEffacer.get(idb);
   avantEffacer.delete(idb);
-  for (const f of l ?? []) await f();
-  await base(idb).drop();
+  try {
+    for (const f of l ?? []) await f();
+  } finally {
+    await base(idb).drop();
+  }
 }
 
 /**
@@ -325,7 +340,7 @@ export async function sessionGardee(idb: IDBFactory): Promise<boolean> {
   const b = base(idb);
   try {
     if (!(await b.exists())) return false;
-    const rec = (await b.all()).find(([k]) => k === SESSION)?.[1];
+    const rec = await b.get(SESSION);
     return rec?.iv instanceof Uint8Array && rec.ct instanceof Uint8Array;
   } catch {
     return false;

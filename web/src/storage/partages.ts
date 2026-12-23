@@ -299,8 +299,8 @@ export type Partages = {
   get(id: string): Promise<Partage | null>;
   /** Ajoute une entrée de cet appareil ; même lien de gestion déjà gardé : celle-là. */
   ajouter(n: NouveauPartageSalon): Promise<Partage>;
-  /** Garde une entrée entière (venue du compte) ; faux si le même lien est déjà là. */
-  garder(p: Partage): Promise<boolean>;
+  /** Garde des entrées entières (venues du compte), sauf celles dont le lien est déjà là ou qui sont invalides. */
+  garder(l: readonly Partage[]): Promise<void>;
   modifier(id: string, patch: Patch): Promise<Partage | null>;
   retirer(id: string): Promise<void>;
   /**
@@ -324,11 +324,6 @@ function idAuHasard(): string {
 const aad = (id: string) => new TextEncoder().encode(AAD + id);
 
 /**
- * Ouvre la liste. `backend` null ou toute erreur (IndexedDB absent ou refusé, clé impossible à
- * écrire, WebCrypto absent) : null. `persist` : demandé une fois, au premier ajout (le navigateur
- * est prié de ne pas effacer ce stockage quand la place manque) ; refus ou erreur sans effet.
- */
-/**
  * Scellé de la liste de « Salons » (salons-cle.ts) vu du stockage : `actif` (retour et nom de
  * salon jamais écrits en clair), `sceller` et `ouvrir` par K_L, en mémoire seulement une fois la
  * personne confirmée par sa passkey (null avant : un salon rejoint pendant ce temps est gardé sans
@@ -341,6 +336,11 @@ export type Sceau = {
   ouvrir(s: Scelle): Promise<Uint8Array | null>;
 };
 
+/**
+ * Ouvre la liste. `backend` null ou toute erreur (IndexedDB absent ou refusé, clé impossible à
+ * écrire, WebCrypto absent) : null. `persist` : demandé une fois, au premier ajout (le navigateur
+ * est prié de ne pas effacer ce stockage quand la place manque) ; refus ou erreur sans effet.
+ */
 export async function ouvrirPartages(deps: { backend: Backend | null; now?: () => number; persist?: () => Promise<unknown>; sceau?: () => Sceau | null }): Promise<Partages | null> {
   const now = deps.now ?? Date.now;
   const b = deps.backend;
@@ -406,7 +406,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     pt.fill(0);
     await b!.put(id, { iv, ct });
   }
-  async function ouvrir(id: string, r: Rec): Promise<Partage | null> {
+  async function ouvrir(id: string, r: Rec | undefined): Promise<Partage | null> {
     try {
       if (!ID.test(id) || !(r?.iv instanceof Uint8Array) || !(r.ct instanceof Uint8Array)) return null;
       const pt = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: r.iv, additionalData: aad(id) }, key, r.ct));
@@ -421,8 +421,15 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
   async function tout(): Promise<Partage[]> {
     const t = now();
     const out: Partage[] = [];
+    let cleRelue = false;
     for (const [id, r] of await b!.all()) {
-      const p = await ouvrir(id, r);
+      let p = await ouvrir(id, r);
+      // Base refaite par un autre onglet (déconnexion puis connexion) : c'est la clé d'ici qui est périmée.
+      if (p === null && !cleRelue) {
+        cleRelue = true;
+        key = await b!.key(key);
+        p = await ouvrir(id, r);
+      }
       // Illisible (clé perdue, enregistrement abîmé) ou fini depuis 7 jours : retiré.
       if (p === null || perime(p, t)) await b!.del(id).catch(() => undefined);
       else out.push(p);
@@ -440,8 +447,11 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
 
   const s: Partages = {
     liste: async () => trier(await tout(), now()),
-    get: async (id) => (await tout()).find((p) => p.id === id) ?? null,
-    async ajouter(n: NouveauPartageSalon) {
+    async get(id) {
+      const p = await ouvrir(id, await b.get(id));
+      return p && !perime(p, now()) ? p : null;
+    },
+    ajouter: (n) => enSerie(async () => {
       const t = now();
       const p = nettoyer({
         retour: n.retour,
@@ -468,17 +478,19 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       if (meme) return meme;
       await sceller(p);
       // Gardé de nouveau ici (partage reçu rouvert après un retrait) : le retrait en attente tombe.
-      await s.oublierRetraits([cleDe(p)]).catch(() => undefined);
+      await oublier([cleDe(p)]).catch(() => undefined);
       persister();
       return p;
-    },
-    async garder(x) {
-      const p = nettoyer(x);
-      if (p === null) throw new Error("entree_invalide");
-      if ((await tout()).some((y) => y.id === p.id || cleDe(y) === cleDe(p))) return false;
-      await sceller(p);
-      return true;
-    },
+    }),
+    garder: (l) => enSerie(async () => {
+      const la = new Set((await tout()).flatMap((p) => [p.id, cleDe(p)]));
+      for (const x of l) {
+        const p = nettoyer(x);
+        if (p === null || la.has(p.id) || la.has(cleDe(p))) continue;
+        await sceller(p);
+        la.add(p.id).add(cleDe(p));
+      }
+    }),
     modifier: (id, patch) => enSerie(async () => {
       const old = await s.get(id);
       if (!old) return null;
@@ -504,17 +516,12 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     }),
     retirer: (id) => enSerie(() => b.del(id)),
     retraits: lireRetraits,
-    async noterRetraits(cles) {
+    noterRetraits: (cles) => enSerie(async () => {
       const l = (await lireRetraits()).filter((k) => !cles.includes(k));
       // Sans doublon, même dans un seul appel (la même carte supprimée deux fois avant le réseau).
       await ecrireRetraits([...l, ...new Set(cles.filter((k) => k !== ""))].slice(-RETRAITS_MAX));
-    },
-    async oublierRetraits(cles) {
-      if (cles.length === 0) return;
-      const l = await lireRetraits();
-      const reste = l.filter((k) => !cles.includes(k));
-      if (reste.length !== l.length) await ecrireRetraits(reste);
-    },
+    }),
+    oublierRetraits: (cles) => enSerie(() => oublier(cles)),
   };
 
   // Retraits en attente : un seul réglage chiffré (même clé, donnée associée à part).
@@ -530,6 +537,12 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
     } catch {
       return [];
     }
+  }
+  async function oublier(cles: readonly string[]): Promise<void> {
+    if (cles.length === 0) return;
+    const l = await lireRetraits();
+    const reste = l.filter((k) => !cles.includes(k));
+    if (reste.length !== l.length) await ecrireRetraits(reste);
   }
   async function ecrireRetraits(l: readonly string[]): Promise<void> {
     if (l.length === 0) return b!.setFlag(RETRAITS, undefined);

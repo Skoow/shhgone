@@ -16,8 +16,8 @@ const auPlus = (p: Promise<unknown>, ms = 2000) => Promise.race([p.then(() => un
 
 /**
  * « Se déconnecter » ou session refusée (account/session.svelte.ts oublierAppareil) : retours et
- * preuves de salon. « Mes partages » est traité à part (quitterCompte : seules les entrées du
- * compte partent).
+ * preuves de salon. « Mes partages » est traité à part (quitterCompte :
+ * la liste du compte et celle de l'onglet partent).
  */
 export async function effacerTracesAppareil(): Promise<void> {
   await Promise.all([auPlus(pageReturns().clear()), auPlus(effacerPreuves())]);

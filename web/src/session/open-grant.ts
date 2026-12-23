@@ -1,7 +1,5 @@
-// Octroi d'ouverture gardé dans l'onglet (spec §41.4, UI §9.7.1) : seul module autorisé à
-// toucher sessionStorage (source-rules.test.ts), avec une autre exception : ui/section.ts, qui y
-// garde le temps d'un rechargement l'identifiant d'une section de l'accueil (rien de secret), et
-// la démo (demo/persist.ts, hors du build de production). Exception écrite à « aucun stockage
+// Octroi d'ouverture gardé dans l'onglet (spec §41.4, UI §9.7.1) : les
+// modules autorisés à toucher sessionStorage sont listés dans source-rules.test.ts. Exception écrite à « aucun stockage
 // navigateur » : l'entrée est propre à l'onglet. Elle ne disparaît PAS forcément à sa
 // fermeture : Chromium l'écrit sur le disque du profil (« Session Storage ») et la rend à
 // l'onglet restauré (constaté par persist.spec.ts) ; d'où RESTORE_MS. Elle contient

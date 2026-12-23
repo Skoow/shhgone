@@ -14,6 +14,7 @@ export type Backend = {
   /** Clé déjà gardée, sinon `fresh` est gardée (atomique) ; rend celle qui fait foi. */
   key(fresh: CryptoKey): Promise<CryptoKey>;
   all(): Promise<[string, Rec][]>;
+  get(id: string): Promise<Rec | undefined>;
   put(id: string, rec: Rec): Promise<void>;
   /**
    * Écrit `rec` à la version `versionLue + 1` (null : efface `id`) seulement si `id` est encore à
@@ -47,8 +48,12 @@ function done(tx: IDBTransaction): Promise<void> {
   });
 }
 
+type PaireGardee = { prive: CryptoKey; pub: Uint8Array };
+/** Clé d'appareil (account/appareil.ts) : la paire gardée si elle est entière, sinon `fraiche`, en une transaction. */
+type AvecPaire = { paire(fraiche: PaireGardee): Promise<PaireGardee> };
+
 /** Base `name` (chaque usage a la sienne, même mécanisme). */
-export function idbBackend(idb: IDBFactory, name: string): Backend {
+export function idbBackend(idb: IDBFactory, name: string): Backend & AvecPaire {
   let opened: Promise<IDBDatabase> | undefined;
   /**
    * Un autre onglet supprime ou fait monter la base : on lâche la connexion (sinon sa
@@ -60,6 +65,8 @@ export function idbBackend(idb: IDBFactory, name: string): Backend {
       d.close();
       opened = undefined;
     };
+    // Coupée par le navigateur (retour d'arrière-plan sur iPhone) : la prochaine opération rouvre.
+    d.onclose = () => (opened = undefined);
     return d;
   };
   const db = () =>
@@ -117,11 +124,32 @@ export function idbBackend(idb: IDBFactory, name: string): Backend {
       await end;
       return k;
     },
+    async paire(fraiche) {
+      const tx = (await db()).transaction(META, "readwrite");
+      const end = done(tx);
+      const s = tx.objectStore(META);
+      let p = fraiche;
+      const prive = s.get("key");
+      const pub = s.get("flag:pub");
+      pub.onsuccess = () => {
+        if (prive.result instanceof CryptoKey && pub.result instanceof Uint8Array) p = { prive: prive.result, pub: pub.result };
+        else {
+          s.put(fraiche.prive, "key");
+          s.put(fraiche.pub, "flag:pub");
+        }
+      };
+      await end;
+      return p;
+    },
     async all() {
       const tx = (await db()).transaction(ENTRIES, "readonly");
       const s = tx.objectStore(ENTRIES);
       const [keys, vals] = await Promise.all([req(s.getAllKeys()), req(s.getAll())]);
       return keys.map((k, i) => [String(k), vals[i] as Rec]);
+    },
+    async get(id) {
+      const tx = (await db()).transaction(ENTRIES, "readonly");
+      return (await req(tx.objectStore(ENTRIES).get(id))) as Rec | undefined;
     },
     put: (id, rec) => write(ENTRIES, (s) => s.put(rec, id)),
     async putSi(id, rec, versionLue) {
@@ -168,6 +196,7 @@ export function memoryBackend(): Backend & { raw(): Map<string, Rec> } {
     exists: async () => k !== undefined,
     key: async (fresh) => (k ??= fresh),
     all: async () => [...m],
+    get: async (id) => m.get(id),
     put: async (id, rec) => void m.set(id, rec),
     async putSi(id, rec, versionLue) {
       if ((m.get(id)?.v ?? 0) !== versionLue) return false;
@@ -212,6 +241,16 @@ export function ongletBackend(store: Storage, cles: Backend | null, prefixe: str
   const F = prefixe + ":f:";
   const OUVERTE = prefixe + ":ouverte";
   let memoire: CryptoKey | undefined;
+  const vide = new Uint8Array(0);
+  const rec = (texte: string | null): Rec => {
+    let o: { iv?: unknown; ct?: unknown; v?: unknown } = {};
+    try {
+      o = JSON.parse(texte ?? "{}") as typeof o;
+    } catch {
+      // abîmé : illisible, retiré à la lecture
+    }
+    return { iv: deB64(o.iv) ?? vide, ct: deB64(o.ct) ?? vide, ...(typeof o.v === "number" ? { v: o.v } : {}) };
+  };
   const noms = (p: string) => {
     const out: string[] = [];
     for (let i = 0; i < store.length; i++) {
@@ -233,28 +272,17 @@ export function ongletBackend(store: Storage, cles: Backend | null, prefixe: str
       return k;
     },
     async all() {
-      return noms(E).map((n): [string, Rec] => {
-        let o: { iv?: unknown; ct?: unknown; v?: unknown } = {};
-        try {
-          o = JSON.parse(store.getItem(n) ?? "{}") as typeof o;
-        } catch {
-          // abîmé : illisible, retiré à la lecture
-        }
-        const vide = new Uint8Array(0);
-        return [n.slice(E.length), { iv: deB64(o.iv) ?? vide, ct: deB64(o.ct) ?? vide, ...(typeof o.v === "number" ? { v: o.v } : {}) }];
-      });
+      return noms(E).map((n): [string, Rec] => [n.slice(E.length), rec(store.getItem(n))]);
     },
-    put: async (id, rec) => store.setItem(E + id, JSON.stringify({ iv: b64(rec.iv), ct: b64(rec.ct) })),
-    async putSi(id, rec, versionLue) {
-      let v: unknown;
-      try {
-        v = (JSON.parse(store.getItem(E + id) ?? "{}") as { v?: unknown }).v;
-      } catch {
-        // abîmé : sans version
-      }
-      if ((typeof v === "number" ? v : 0) !== versionLue) return false;
-      if (rec === null) store.removeItem(E + id);
-      else store.setItem(E + id, JSON.stringify({ iv: b64(rec.iv), ct: b64(rec.ct), v: versionLue + 1 }));
+    async get(id) {
+      const texte = store.getItem(E + id);
+      return texte === null ? undefined : rec(texte);
+    },
+    put: async (id, r) => store.setItem(E + id, JSON.stringify({ iv: b64(r.iv), ct: b64(r.ct) })),
+    async putSi(id, r, versionLue) {
+      if ((rec(store.getItem(E + id)).v ?? 0) !== versionLue) return false;
+      if (r === null) store.removeItem(E + id);
+      else store.setItem(E + id, JSON.stringify({ iv: b64(r.iv), ct: b64(r.ct), v: versionLue + 1 }));
       return true;
     },
     del: async (id) => store.removeItem(E + id),

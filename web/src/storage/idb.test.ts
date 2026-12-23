@@ -52,6 +52,24 @@ describe("storage/idb : base IndexedDB", () => {
       expect(await b.all()).toEqual([]);
     }
   });
+  it("connexion coupée par le navigateur : la prochaine opération rouvre la base", async () => {
+    const idb = fakeIndexedDB();
+    const ouverts: IDBDatabase[] = [];
+    const open = idb.open.bind(idb);
+    idb.open = (...a) => {
+      const r = open(...a);
+      const succes = () => ouverts.push(r.result);
+      queueMicrotask(succes);
+      return r;
+    };
+    const b = idbBackend(idb, "shh-test");
+    await b.put("a", rec());
+    ouverts[0]!.transaction = () => {
+      throw new DOMException("fermée", "InvalidStateError");
+    };
+    ouverts[0]!.onclose!({} as Event);
+    expect(await b.get("a")).toEqual(rec());
+  });
   it("mémoire (démo, tests) : même contrat", async () => {
     const b = memoryBackend();
     expect(await b.exists()).toBe(false);

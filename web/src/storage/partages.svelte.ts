@@ -151,7 +151,7 @@ export async function passerAuCompte(): Promise<void> {
       try {
         if (p.sorte === "envoi") {
           if (!s) throw new Error("indisponible");
-          await s.garder(p);
+          await s.garder([p]);
         }
         await onglet.retirer(p.id);
       } catch {
@@ -626,13 +626,6 @@ export async function modePageDuLien(session: () => Promise<boolean>): Promise<v
 export type Recu = { lien: string; nom: string; taille: number; elements: number; echeance: number; restantes: number };
 
 /**
- * Partage ouvert avec succès (déverrouillage, retour) : AVEC un compte connecté seulement, gardé
- * dans « Partages », onglet « Reçus » (coffre du compte, écriture différée) ; déjà là : son dernier
- * état connu (ouvertures restantes, échéance) est mis à jour ICI seulement (aucune écriture du
- * coffre : l'état n'est pas synchronisé, chaque appareil garde son dernier passage). Sans compte :
- * rien. Aucune requête.
- */
-/**
  * Lien de gestion d'un partage ENVOYÉ depuis ce compte ou cet onglet, retrouvé par son lien de
  * partage (5 décembre 2026, décision du propriétaire) : l'expéditeur qui ouvre son propre lien y
  * entre sans compter d'ouverture (serveur : share/createur.go ; le mot de passe reste demandé).
@@ -649,6 +642,13 @@ export async function gestionDuPartage(lien: string, now = Date.now()): Promise<
   return p ? p.gestion : null;
 }
 
+/**
+ * Partage ouvert avec succès (déverrouillage, retour) : AVEC un compte connecté seulement, gardé
+ * dans « Partages », onglet « Reçus » (coffre du compte, écriture différée) ; déjà là : son dernier
+ * état connu (ouvertures restantes, échéance) est mis à jour ICI seulement (aucune écriture du
+ * coffre : l'état n'est pas synchronisé, chaque appareil garde son dernier passage). Sans compte :
+ * rien. Aucune requête.
+ */
 export function memoriserRecu(o: Recu): Promise<void> {
   return enFile(() => memoriserRecuMaintenant(o));
 }
@@ -714,7 +714,7 @@ export async function importerPartages(list: readonly Partage[]): Promise<void> 
   if (list.length === 0) return;
   const s = await stock();
   if (!s) return;
-  for (const p of list) await s.garder(p).catch(() => false);
+  await s.garder(list).catch(() => undefined);
   await recharger(s).catch(() => undefined);
 }
 
