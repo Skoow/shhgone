@@ -765,6 +765,10 @@ Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
     valider : la bulle se forme dans la discussion pendant qu'on parle ; lever le pouce laisse les mains libres, glisser
     sur la barre choisit « Une seule écoute » ou « Annuler » ;
   - vue unique : la même bulle pour photo, vidéo et vocal, avec son petit logo ; la toucher ouvre le contenu ;
+  - règles du vocal unique : « Une seule écoute » est un choix montré par un « 1 » dans la bulle, jamais un envoi ;
+    relâcher ou la flèche envoie. À l'écoute : ni pause ni retour ; effacé chez les deux à la fin, si un autre vocal
+    démarre, si on quitte la discussion ou l'app. Jamais transférable. À coder : marquer « écouté » seulement une fois
+    le fichier entier arrivé, sinon une coupure réseau le perdrait. Limite à dire : un autre appareil peut enregistrer ;
   - appareil photo et micro séparés de la barre de message ;
   - rendez-vous sûr dans la discussion : la personne est prévenue tout de suite et confirme qu'elle veille ;
   - position en direct : activée ou coupée sur la fiche de la personne ; chacun décide pour soi ; quand la

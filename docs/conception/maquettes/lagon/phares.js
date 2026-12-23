@@ -12,7 +12,7 @@ SAISIE.discus = (x, i) => {
 };
 const heure = (t) => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const MOTS = ["violon", "marée", "lanterne"];
-const secret = (b) => b.matches(".prot,.efface") || !!$(".unique,.couvre,.scelle", b);
+const secret = (b) => b.matches(".prot,.efface,.libre,.vdirect") || !!$(".unique,.couvre,.scelle", b);
 const choisis = (x) => $$(".cocheb[aria-checked=true]", x.el).map((c) => c.parentNode);
 Object.assign(ACT, {
   vamessage(x, b) { x.va("conversation", { qui: b.dataset.k }); const m = $$(".b", x.el)[b.dataset.j]; if (m) { m.scrollIntoView({ block: "center" }); m.classList.add("trouvee"); } },

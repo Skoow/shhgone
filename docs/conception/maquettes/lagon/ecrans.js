@@ -168,7 +168,12 @@ const ACT = {
   image(x) { x.photo = ""; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois"><b>1</b>Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
   photoune(x) { x.ferme(); x.ajoute(UNIQUE); },
   // Écoute unique : la bulle joue une fois, puis s'efface.
-  ecouteune(x, b) { const m = b.closest(".b"); b.remove(); $(".unique", m).outerHTML = `<div class="voc joue1">${ic("microphone!")}${onde(30, 5)}</div>`; $(".voc", m).animate([{ "--av": 0 }, { "--av": 1 }], { duration: 3600, fill: "forwards" }); setTimeout(() => m.isConnected && x.efface(m), 3650); },
+  // Écoute unique : ni pause ni retour. Fin, autre vocal lancé, discussion quittée ou app fermée : effacé chez les deux.
+  ecouteune(x, b) {
+    const m = b.closest(".b"), D = 8, t0 = performance.now(); if (x.joue) x.ecoute(x.joue); b.remove(); m.classList.add("libre");
+    $(".unique", m).outerHTML = `<div class="voc joue1">${ic("microphone!")}${onde(30, 5)}<time></time></div>`; const v = $(".voc", m), h = $("time", v);
+    const tic = (t) => { if (!m.isConnected) return; const p = Math.max(0, t - t0) / 1000 / D; if (p >= 1 || x.joue || !v.isConnected) return x.efface(m); v.style.setProperty("--av", p); h.textContent = "0:0" + Math.ceil(D * (1 - p)); requestAnimationFrame(tic); }; requestAnimationFrame(tic);
+  },
   // Le viseur : un toucher prend la photo, un appui long filme.
   photo(x) { x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p>Maintiens pour filmer</p><div><button class="rond verre" data-a="galerie" aria-label="Photos">${ic("image")}</button><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); },
   fermeviseur(x) { $(".prisevue", x.el).remove(); }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
