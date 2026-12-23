@@ -6,7 +6,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 |---|---|
 | `Caddyfile` | TLS 1.3, échange de clés hybride, remplacement de `X-Shh-Client-IP`, aucun journal |
 | `Dockerfile` | image du serveur : binaire Go statique + site, sur `scratch`, compte 65532 |
-| `compose.yaml` | les deux conteneurs (plus les relais du paiement et des appels, §13 et §14), en lecture seule, sans capacité, sans journal |
+| `compose.yaml` | les deux conteneurs (plus le relais des appels, §14), en lecture seule, sans capacité, sans journal |
 | `maj.sh` | mise à jour en une commande : lit l'empreinte signée dans la Release, puis lance `deploy.sh` (§3.2) |
 | `deploy.sh` | installe une version par empreinte, après vérification de sa provenance (§3), contrôle, revient en arrière ; commandes d'administration |
 | `commun.sh` | partie commune de `deploy.sh` et `preprod.sh` : réglages, verrous, contrôles de la machine, démarrage, contrôle de santé, retour arrière |
@@ -16,11 +16,11 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 | `provenance.sh`, `test-provenance.sh` | vérification de l'image (signée, liée au manifeste par `image.json`) et de la provenance du site (manifeste signé par cosign, spec §28.7), chargée par `deploy.sh` ; son banc d'essai, sans réseau (§3) |
 | `construire-image.sh` | build reproductible de l'image (`ghcr.io/skoow/shhgone`), lancé par `release.yml` sur deux machines et par qui veut refaire l'image (§3.2) |
 | `verrous.sh`, `test-verrous.sh` | verrous de mise en ligne V1 à V3 (commits signés par une clé autorisée, aucune histoire réécrite, commit confirmé par le propriétaire), chargés par `deploy.sh` ; leur banc d'essai, avec un dépôt et des clés SSH temporaires (§3.5) |
-| `shhcheck/` | petit programme Go : santé du conteneur, test TLS hybride, relais de sortie vers l'API d'OxaPay (§13.1), contrôle d'un hôte joignable en TLS (`joindre`, preuve qu'Internet n'est joignable du serveur qu'à travers ce relais, `test-sortie.sh`), relais TURN (§14) ; `salonws_test.go` et `compte_test.go` : essais de banc (tests seulement, hors du binaire) |
+| `shhcheck/` | petit programme Go : santé du conteneur, test TLS hybride, contrôle d'un hôte joignable (`joindre`, preuve qu'Internet n'est pas joignable du serveur, `test-sortie.sh`), relais TURN (§14) ; `salonws_test.go` et `compte_test.go` : essais de banc (tests seulement, hors du binaire) |
 | `test-proxy.sh` | test du proxy : le Caddyfile devant le vrai serveur (salon activé), sur la boucle locale |
 | `test-ws-navigateurs.sh` | WebSocket anonyme des boîtes dans de vrais navigateurs à travers le Caddyfile : connexion HTTP/1.1 à part, même quand la page est en HTTP/3 (lot du 16 décembre, tâche 7) |
 | `journaux.sh`, `test-journaux.sh` | contrôles des journaux de la machine (aucune adresse IP sur le disque, une heure au plus en mémoire), bloquants dans `deploy.sh` ; leur banc d'essai, sur une machine factice (§1) |
-| `test-sortie.sh` | test des sorties : configuration résolue de `compose.yaml` (aucun relais SMTP, le seul relais d'OxaPay), puis réseau réel avec Docker (§12.1, §13) |
+| `test-sortie.sh` | test des sorties : configuration résolue de `compose.yaml` (aucun relais de sortie), puis réseau réel avec Docker (§12.1) |
 | `systemd/shhdrop-journal.*`, `systemd/00-shhdrop-connexions.conf` | purge du journal de plus d'une heure, tous les quarts d'heure ; registres des connexions (`wtmp`, `btmp`, `lastlog`) vers `/dev/null` (§1) |
 | `sauvegarder.sh`, `systemd/` | sauvegarde quotidienne chiffrée (age) de `comptes.db` et de `paiements.db`, et son minuteur (§12.4) |
 | `restaurer.sh` | vérification mensuelle et restauration d'une sauvegarde (§12.5) |
@@ -260,7 +260,7 @@ install -m 0755 -o root -g root /tmp/cosign /usr/local/bin/cosign && rm /tmp/cos
 
 **Hors de `deploy.sh`, la machine joint aussi** (HTTPS, port 443, en sortie ; scripts de la machine, jamais le conteneur) : les miroirs Debian et, pour le bouton « Vérifier la dernière version du site » (D42-72), `github.com`, `ghcr.io` et les services de cosign (Sigstore), comme `deploy.sh` ; `api.osv.dev` (base publique des failles connues, une fois par jour par `alerte.sh` pour la section « Entretien » du tableau de bord, D42-71 : seulement des noms et versions de paquets publics, sans jeton ; bloqué, la section dit « OSV injoignable », en orange) ; `github.com` (`git fetch` quotidien d'`alerte.sh` : retard de la copie) et `api.github.com` (bilan du lundi, si le jeton en lecture seule est posé). Le dépôt ne gère aucun pare-feu sortant (`ufw` n'ouvre que des ports entrants) : si tu en ajoutes un, laisses-y passer ces hôtes.
 
-Ni Fulcio (`fulcio.sigstore.dev`) ni aucun accès en écriture : le serveur ne signe rien et ne publie rien. Après la mise en ligne, le site lui-même ne fait aucune connexion sortante, sauf celles des relais du paiement (§13).
+Ni Fulcio (`fulcio.sigstore.dev`) ni aucun accès en écriture : le serveur ne signe rien et ne publie rien. Après la mise en ligne, le site lui-même ne fait aucune connexion sortante.
 
 Commandes courantes, sur le serveur (jamais `git pull` : voir §3.5) :
 
@@ -432,7 +432,7 @@ sudo deploy/deploy.sh admin bannir -    # bannit pour toujours le créateur d'un
                                         #   option : --motif N (1 à 10, catégorie du motif)
 sudo deploy/deploy.sh admin bannis liste          # bannissements en cours
 sudo deploy/deploy.sh admin bannis lever B-…      # lève un bannissement (erreur)
-sudo deploy/deploy.sh admin paiement revoquer <commande>   # révoque le pass d'une commande (32 caractères hexadécimaux, lus chez OxaPay)
+sudo deploy/deploy.sh admin paiement revoquer <commande>   # révoque le pass d'une commande (32 caractères hexadécimaux, lus chez le prestataire de paiement)
 sudo deploy/deploy.sh admin paiement revoquer-pass <empreinte>   # révoque un pass par son empreinte (64 caractères, liste « paiement offerts »)
 sudo deploy/deploy.sh admin paiement offerts            # accès offerts : empreinte, état, dates, nom donné
 sudo deploy/deploy.sh admin paiement ventes suspendre   # ou retablir, ou etat : gardé après un redémarrage
@@ -619,7 +619,7 @@ Les cas ordinaires (hors ligne, disque, sauvegarde…) ne lisent ni les connexio
 `sudo /opt/shhdrop/deploy/urgence.sh integrite` note d'abord la date du dernier contrôle propre (pour l'enquête), relance `integrite.sh verifier`, lit l'alerte des pièges et les autres signaux en cours, puis trie, en lecture seule :
 
 - **(b) Mises à jour Debian** : tous les fichiers changés viennent de paquets mis à jour depuis la dernière base (`/var/log/dpkg.log`) et sont conformes aux paquets officiels (`dpkg --verify`). Elle propose `integrite.sh refaire "mises à jour Debian du <date>"`, après « oui », avec la liste affichée ; refusé si la liste a changé entre-temps.
-- **(a) Image du site seulement** : l'image qui tourne n'est pas l'image signée inscrite (`deploy/.release`), rien d'autre n'a changé. Seulement pour **nos** conteneurs (`shhdrop-shhdrop`, `shhdrop-caddy`, `shhdrop-relais-turn`, `shhdrop-relais-oxapay`) sur une autre empreinte, ou sur une autre de nos images signées : tout autre conteneur (nom hors du projet, image étrangère : mineur, porte dérobée) est classé (c), sans remise rapide. **Compromission présumée** : remplacer l'image d'un conteneur demande root, et `deploy.sh` vérifie toujours la signature.
+- **(a) Image du site seulement** : l'image qui tourne n'est pas l'image signée inscrite (`deploy/.release`), rien d'autre n'a changé. Seulement pour **nos** conteneurs (`shhdrop-shhdrop`, `shhdrop-caddy`, `shhdrop-relais-turn`) sur une autre empreinte, ou sur une autre de nos images signées : tout autre conteneur (nom hors du projet, image étrangère : mineur, porte dérobée) est classé (c), sans remise rapide. **Compromission présumée** : remplacer l'image d'un conteneur demande root, et `deploy.sh` vérifie toujours la signature.
 - **(c) Tout le reste** (sshd, cron, `authorized_keys`, `/etc`, un piège ouvert même sans autre différence, une différence qui touche un piège ou le dossier d'un piège…) : **compromission présumée**. Revenir à l'ancienne version ne suffit pas : un intrus root resterait sur la machine.
 - **Aucun fichier changé, mais un signal en cours** (`audit-muet`, `pieges-muets`) : **jamais** « rien de changé ». Elle le dit (« aucun fichier changé, mais … »), prend les traces et lance l'enquête **sans « oui » et sans couper** (elles ne changent rien au système ; volume fermé : un « oui » de plus, plus bas), puis te demande « Couper le site maintenant ? » ; code 1. Un intrus peut arrêter une surveillance avant de toucher un fichier suivi. Une connexion SSH qui n'est pas de toi ne passe pas par là : voir `ssh-inconnue`, plus haut.
 - Contrôle impossible (un autre contrôle en cours, erreur d'AIDE) : rien n'est conclu, relance-la dans quelques minutes (un piège ouvert reste traité comme (c)).
@@ -740,7 +740,7 @@ Une page qui réunit tout ce qu'un administrateur peut voir et faire sans SSH, *
 - **Versions** : version de Go, identifiant de build (le même pour le serveur et le site servi), date du commit si le binaire la porte (pas l'image de production, construite sans, pour rester reproductible), modules Go embarqués avec leur version.
 - **État** : santé, stockage, activité, appels audio et vidéo (relais configuré, appels proposés, salons aux appels ouverts, identifiants du relais donnés), charge et places, mémoire.
 - **Signalements**, **Bannissements**, **Comptes** (nombre, inscrits aujourd'hui et ces 7 jours, passkeys, sessions, bannis ; plus d'ancienneté depuis le 6 décembre, campagne d'essais, ADMIN-3).
-- **Paiement** (avec `SHH_PAIEMENT: "1"`) : pass Plus et Pro valables, accès offerts, commandes en attente, anomalies ; prestataire de la cryptomonnaie (OxaPay, D42-54 ; « non configuré » tant que sa clé n'est pas posée) ; jetons anonymes émis, dépensés, rendus.
+- **Paiement** (avec `SHH_PAIEMENT: "1"`) : pass Plus et Pro valables, accès offerts, commandes en attente, anomalies ; prestataire de la carte bancaire (« non configuré » : aucun n'est branché, §13) ; jetons anonymes émis, dépensés, rendus.
 - **Usage** : partages et salons créés, partages payants par offre, volume chiffré reçu et servi, plafond de sortie par partage (`SHH_SHARE_EGRESS_MAX`).
 - **Actions** : geler et dégeler les créations ; **suspendre et rétablir les ventes** (jusqu'à « Rétablir », même après un redémarrage ; les paiements en cours sont crédités, les pass payés gardent leurs droits) ; détruire un lien signalé. `wipe` n'y est pas, volontairement : il reste en ligne de commande. Couper les appels : `sudo docker stop shhdrop-relais-turn-1` par SSH (il repart à la prochaine installation).
 
@@ -890,7 +890,7 @@ En cas de doute sur la sécurité du serveur ou du code, **dans cet ordre** (l'o
    - **`secrets/` jamais repris** de l'ancienne machine : les secrets sont tirés neufs (`deploy.sh`, `secret.sh`). Seule question à trancher : la **clé du serveur du compte** (§12.2), qui ne peut venir que de ta copie hors ligne. Compte activé, elle est à tenir pour connue de l'attaquant, avec `comptes.db` : il peut alors tester des pseudos un à un. Il ne peut ni ouvrir les coffres, ni se faire passer pour une passkey, ni utiliser une clé de récupération : `v_r` est l'empreinte d'un secret de 128 bits. Elle ne peut pas être changée sans perdre l'unicité des pseudos existants (conception §5.2) : la décision revient au propriétaire, avant de reprendre la base ;
    - **`caddy/` jamais repris** : nouvelles clés TLS, et révoque les anciens certificats ;
    - rien d'autre de l'ancienne machine (ni copie du dépôt, ni `deploy/.env` tel quel : recopie seulement les réglages que tu connais, en les relisant).
-6. **Changer TOUS les accès**, depuis un autre poste que celui qui a pu servir de porte : chaque ligne du tableau « Accès à changer » (clés SSH, GitHub, registraire, compte de l'hébergeur, registre d'images, identifiant SMTP des alertes, accès au stockage des sauvegardes, jeton du tableau de bord, phrase du volume chiffré…), **phrase de reconnaissance comprise** : nouvelle phrase sur la machine neuve (`sudo /opt/shhdrop/deploy/urgence.sh phrase`) ; jusque-là, toute alerte est suspecte. Les comptes hors du serveur (GitHub, registraire, hébergeur, OxaPay, SMTP, stockage) : n'attends pas la machine neuve, change-les dès les traces copiées. **OxaPay** (§13) : la clé marchand est sur le serveur, donc à changer ; vérifie toi-même sur ton compte OxaPay qu'**aucune clé de retrait** (payout) n'existe (le serveur n'en a jamais : il ne peut que créer et relire des factures), que la **double authentification** est active et que les retraits ne vont qu'aux adresses d'une **liste blanche**, puis regarde l'historique des retraits.
+6. **Changer TOUS les accès**, depuis un autre poste que celui qui a pu servir de porte : chaque ligne du tableau « Accès à changer » (clés SSH, GitHub, registraire, compte de l'hébergeur, registre d'images, identifiant SMTP des alertes, accès au stockage des sauvegardes, jeton du tableau de bord, phrase du volume chiffré…), **phrase de reconnaissance comprise** : nouvelle phrase sur la machine neuve (`sudo /opt/shhdrop/deploy/urgence.sh phrase`) ; jusque-là, toute alerte est suspecte. Les comptes hors du serveur (GitHub, registraire, hébergeur, SMTP, stockage) : n'attends pas la machine neuve, change-les dès les traces copiées.
 7. **Publier un avis sur le site.** Pendant ce temps, la vérification horaire du code servi par GitHub (`verifier-site.yml`, §4, « Surveillance ») reste active : un échec dit que le site sert autre chose qu'une Release signée (site coupé : elle échoue aussi, c'est attendu).
 
 **Violation de données personnelles (RGPD art. 33 et 34)** (point 3). Elle est probable dès qu'un tiers a pu lire `comptes.db` (pseudos sous forme d'empreinte, clés publiques des passkeys, `v_r`, coffres chiffrés), `paiements.db` (empreintes des pass, commandes, références des prestataires) ou une de leurs sauvegardes, ou dès que le serveur a été pris (il voit en direct les adresses IP, les pass `P` aux routes du paiement, et peut servir un code du site modifié qui lirait les clés des visiteurs). Les partages et les salons sont chiffrés sur l'appareil : leur seule lecture n'est pas, en soi, une violation à risque, sauf code du site modifié.
@@ -1070,7 +1070,7 @@ Avec `SHH_COMPTES: "0"` : aucune route `/api/account/*` et aucun fichier lu dans
 
 ### 12.1 Aucune sortie SMTP
 
-Le serveur Go reste sur le réseau Docker `interne` (`internal: true`), **sans aucune route vers Internet**. Il n'envoie aucun e-mail : ni relais SMTP, ni profil Compose `comptes`, ni variable d'envoi. Sa seule sortie est celle du paiement par OxaPay, à travers son relais, clé posée (§13.1).
+Le serveur Go reste sur le réseau Docker `interne` (`internal: true`), **sans aucune route vers Internet**. Il n'envoie aucun e-mail : ni relais SMTP, ni profil Compose `comptes`, ni variable d'envoi.
 
 Garde-fous :
 - le serveur refuse de démarrer si une ancienne variable `SHH_SMTP_*` ou `SHH_MAIL_FROM` est encore posée ;
@@ -1078,8 +1078,8 @@ Garde-fous :
 - `deploy.sh` refuse aussi un fichier `secrets/shh_smtp_mdp` resté en place : l'effacer avec `shred -u`, puis révoquer le mot de passe chez l'ancien fournisseur.
 
 Tests :
-- `make test-sortie` : configuration résolue (aucun relais SMTP, serveur sur `interne` seul, relais d'OxaPay seul sur « sortie ») ; avec un démon Docker, Internet injoignable depuis le serveur hors du relais (`shhcheck joindre`) ;
-- `make lint-deploy` : tests du relais de sortie et de `shhcheck joindre`.
+- `make test-sortie` : configuration résolue (aucun relais de sortie, serveur sur `interne` seul) ; avec un démon Docker, Internet injoignable depuis le serveur (`shhcheck joindre`) ;
+- `make lint-deploy` : tests de `shhcheck joindre`.
 
 **Nom du site.** Le `rp.id` des passkeys découle de `SHH_ORIGIN`. Une passkey créée pour un nom ne marche jamais pour un autre, et changer de domaine perdrait toutes les passkeys. Avec `SHH_COMPTES=1`, `deploy.sh` refuse donc tout autre nom que `shhgone.com`. Pour les apps futures, le serveur lit `SHH_APPLE_APP_IDS`, `SHH_ANDROID_APP_PACKAGE` et `SHH_ANDROID_APP_SHA256` : les fichiers d'association ne sont servis que si ces variables sont posées. Elles ne sont pas encore dans `compose.yaml` ; les y ajouter quand une app existera (conception §6.5).
 
@@ -1169,7 +1169,7 @@ deploy/restaurer.sh verifier comptes-<date>.db.age sauvegarde.cle   # « intégr
 deploy/restaurer.sh verifier paiements-<date>.db.age sauvegarde.cle # « intégrité : ok ; base des paiements ; schéma … ; N pass »
 ```
 
-(déchiffrée en mémoire, `/dev/shm`, puis effacée ; rien n'est installé). À chaque changement du schéma de `comptes.db`, et à chaque changement des scripts : `sudo make test-restauration` (compte de test créé par le vrai serveur avec une passkey logicielle, sauvegarde serveur en marche, effacement, restauration, reconnexion par la passkey réussie ; avec une autre clé du serveur, la connexion réussit aussi : la clé ne sert qu'aux pseudos ; puis `paiements.db` créée par le serveur avec le paiement en bac à sable, un pass factice sauvegardé sans son empreinte en clair ni clé de jetons, restauré).
+(déchiffrée en mémoire, `/dev/shm`, puis effacée ; rien n'est installé). À chaque changement du schéma de `comptes.db`, et à chaque changement des scripts : `sudo make test-restauration` (compte de test créé par le vrai serveur avec une passkey logicielle, sauvegarde serveur en marche, effacement, restauration, reconnexion par la passkey réussie ; avec une autre clé du serveur, la connexion réussit aussi : la clé ne sert qu'aux pseudos ; puis `paiements.db` créée par le serveur avec le paiement en mode essai, un pass factice sauvegardé sans son empreinte en clair ni clé de jetons, restauré).
 
 **Restauration réelle** (base perdue ou abîmée, nouvelle machine) :
 
@@ -1217,88 +1217,53 @@ Règles et effets :
   - **KeyPackages** : ceux servis depuis la sauvegarde reviennent et peuvent être servis une seconde fois ; le second Welcome fait avec l'un d'eux ne s'ouvre pas chez le destinataire (KeyPackage déjà utilisé) : la demande n'est ni montrée ni effacée (purge à 30 jours) ; l'expéditeur la voit toujours « en attente » et peut l'envoyer de nouveau.
 - **demandes de contact** : jamais sauvegardées (`demandes`, retirée de la copie, et encore à la restauration pour une copie plus ancienne) : les demandes pas encore relevées par l'appareil sont perdues ; l'expéditeur, qui voit sa demande toujours « en attente », peut l'envoyer de nouveau.
 
-## 13. Paiement des offres Plus et Pro : OxaPay (relais de sortie, clé, essai)
+## 13. Paiement des offres Plus et Pro
 
-Conception : `docs/conception/specs/2026-11-19-paiement-design.md` (§4.3, OxaPay). **Un seul moyen : paiement unique en cryptomonnaie par OxaPay** (décision du propriétaire, 1er décembre 2026, D42-54 ; BTCPay Server abandonné), par **redirection** vers la page de paiement d'OxaPay (`https://pay.oxapay.com/…`), jamais de script OxaPay dans nos pages. Un mois ou un an, de date à date, sans abonnement ni prélèvement (D42-44), sans TVA (D42-53), sans remboursement automatique : le propriétaire rembourse depuis son compte OxaPay et révoque le pass à la main (`sudo deploy/deploy.sh admin paiement revoquer <commande>`, §4). OxaPay ne reçoit ni e-mail ni nom : l'identifiant de commande, le prix en euros et la description de l'offre.
+Conception : `docs/conception/specs/2026-11-19-paiement-design.md`. **Aucun prestataire de paiement n'est branché** (décision du propriétaire, 23 décembre 2026, D42-121) : rien ne se vend, la page Offres montre Plus et Pro avec « Bientôt ».
 
-**Désactivé** : `compose.yaml` pose `SHH_PAIEMENT: "0"` (aucune route `/api/payment/*` sauf l'offre « fermée », aucun fichier lu). Activé (`"1"`) :
+**Désactivé** : `compose.yaml` pose `SHH_PAIEMENT: "0"` (aucune route `/api/payment/*` sauf l'offre « fermée », aucun fichier lu). **Activé** (`"1"`) : pass, jetons anonymes, **accès offerts** du tableau de bord (§4) et révocation à la main (`sudo deploy/deploy.sh admin paiement revoquer <commande>`, §4) ; aucune connexion sortante ; `GET /api/payment` rend `"moyens":[]` et `"vente":"bientot"`. `deploy.sh` le dit : « paiement : aucun prestataire ; pass, jetons et accès offerts seulement, aucune vente ».
 
-- **sans** le fichier `secrets/shh_oxapay_cle` : il **ne vend rien** (comme sous D42-52) : pass, jetons anonymes, **accès offerts** du tableau de bord (§4), révocation à la main ; aucun relais, aucune connexion sortante ; la page Offres montre Plus et Pro avec « Bientôt » (`GET /api/payment` : `"moyens":[]`, `"vente":"bientot"`). `deploy.sh` le dit : « paiement : aucun prestataire (clé OxaPay absente…) » ;
-- **avec** ce fichier : le moyen `crypto` est proposé (`"moyens":["crypto"]`, `"vente":"ouverte"`), `deploy.sh` démarre le relais d'OxaPay (§13.1) et le webhook `POST /api/payment/webhook/oxapay` est servi.
+**TVA** (D42-53, 1er décembre 2026) : aucun réglage. Le vendeur est en **franchise en base de TVA** (art. 293 B du CGI) : prix sans TVA, note de vente avec la mention « TVA non applicable, art. 293 B du CGI », sans numéro de TVA intracommunautaire. L'ancienne variable de régime de TVA fait refuser `deploy.sh`, `preprod.sh`, `etat.sh` et `secret.sh` comme le démarrage du serveur ; si `deploy/.env` en garde une ligne, l'effacer (le message dit laquelle). Au-delà du seuil de chiffre d'affaires de l'art. 293 B, la TVA serait due : à voir avec le comptable avant l'ouverture des ventes. Hors essai, `deploy.sh` refuse aussi tant que la note de vente (`web/src/paiement/note.ts`) ou les pages juridiques (`web/src/routes/pages/content.ts`) portent un emplacement « [À COMPLÉTER : …] » (ou « [à vérifier …] », « [à désigner …] ») hors des lignes de commentaire ; liste dans `docs/juridique/avant-la-vente.md`.
 
-**TVA** (D42-53, 1er décembre 2026) : aucun réglage. Le vendeur est en **franchise en base de TVA** (art. 293 B du CGI) : prix sans TVA, note de vente avec la mention « TVA non applicable, art. 293 B du CGI », sans numéro de TVA intracommunautaire. L'ancienne variable de régime de TVA fait refuser `deploy.sh`, `preprod.sh`, `etat.sh` et `secret.sh` comme le démarrage du serveur ; si `deploy/.env` en garde une ligne, l'effacer (le message dit laquelle). Au-delà du seuil de chiffre d'affaires de l'art. 293 B, la TVA serait due, cryptomonnaie comprise : à voir avec le comptable avant l'ouverture des ventes. Hors essai, `deploy.sh` refuse aussi tant que la note de vente (`web/src/paiement/note.ts`) ou les pages juridiques (`web/src/routes/pages/content.ts`) portent un emplacement « [À COMPLÉTER : …] » (ou « [à vérifier …] », « [à désigner …] ») hors des lignes de commentaire ; liste dans `docs/juridique/avant-la-vente.md`.
+**Anciens prestataires** : les anciens relais de sortie (`relais-…`) sont retirés par l'installation suivante (`--remove-orphans`).
 
-**Anciens prestataires** (Stripe et PayPal retirés par D42-44, NOWPayments par D42-52) : `deploy.sh`, `preprod.sh`, `etat.sh` et `secret.sh` refusent tant qu'il reste une de leurs variables dans `deploy/.env` (`SHH_STRIPE_…`, `SHH_PAYPAL_…`, `SHH_NOWPAYMENTS_…`, `SHH_HOTE_STRIPE`, `SHH_HOTE_PAYPAL`, `SHH_HOTE_NOWPAYMENTS`) ; `deploy.sh` et `preprod.sh` refusent tant qu'il reste un de leurs fichiers dans `secrets/`. À faire une fois, par le propriétaire, seulement pour ce qui existe :
+- **OxaPay** : rien ne bloque. L'ancien fichier `shh_oxapay_cle` n'est plus lu ; `deploy.sh` et `preprod.sh` le signalent tant qu'il est là. L'effacer (`sudo shred -u <SHH_DATA_ROOT>/secrets/shh_oxapay_cle`), puis révoquer la clé chez OxaPay. Une ligne `SHH_OXAPAY_…` de `deploy/.env` est sans effet.
+- **Stripe, PayPal et NOWPayments** : `deploy.sh`, `preprod.sh`, `etat.sh` et `secret.sh` refusent tant qu'il reste une de leurs variables dans `deploy/.env` (`SHH_STRIPE_…`, `SHH_PAYPAL_…`, `SHH_NOWPAYMENTS_…`, `SHH_HOTE_STRIPE`, `SHH_HOTE_PAYPAL`, `SHH_HOTE_NOWPAYMENTS`) ; `deploy.sh` et `preprod.sh` refusent tant qu'il reste un de leurs fichiers dans `secrets/`. À faire une fois, par le propriétaire, seulement pour ce qui existe :
 
-```sh
-sudo sed -i '/^SHH_STRIPE_/d;/^SHH_PAYPAL_/d;/^SHH_NOWPAYMENTS_/d;/^SHH_HOTE_/d' deploy/.env
-sudo shred -u <SHH_DATA_ROOT>/secrets/shh_nowpayments_cle <SHH_DATA_ROOT>/secrets/shh_nowpayments_ipn
-sudo shred -u <SHH_DATA_ROOT>/secrets/shh_stripe_cle <SHH_DATA_ROOT>/secrets/shh_stripe_webhook <SHH_DATA_ROOT>/secrets/shh_paypal_secret
-```
+  ```sh
+  sudo sed -i '/^SHH_STRIPE_/d;/^SHH_PAYPAL_/d;/^SHH_NOWPAYMENTS_/d;/^SHH_HOTE_/d' deploy/.env
+  sudo shred -u <SHH_DATA_ROOT>/secrets/shh_nowpayments_cle <SHH_DATA_ROOT>/secrets/shh_nowpayments_ipn
+  sudo shred -u <SHH_DATA_ROOT>/secrets/shh_stripe_cle <SHH_DATA_ROOT>/secrets/shh_stripe_webhook <SHH_DATA_ROOT>/secrets/shh_paypal_secret
+  ```
 
-Puis faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi »).
-
-puis révoquer ces clés chez chaque prestataire. Les anciens relais (`relais-stripe`, `relais-paypal`, `relais-nowpayments`) sont retirés par l'installation suivante (`--remove-orphans`).
-
-### 13.1 Sortie : le relais d'OxaPay
-
-Un relais pour la seule sortie, pour échouer fermé : le serveur reste sur `interne` (`internal: true`), **sans route vers Internet, même paiement activé**. Clé OxaPay posée, `deploy.sh` démarre son relais (même image, `/shhcheck relais`, 16 connexions à la fois, 60 s chacune au plus, compte 65532, lecture seule, sans capacité, aucun journal) :
-
-| Relais (profil) | Adresse interne | Seule cible (production et bac à sable) |
-| --- | --- | --- |
-| `relais-oxapay` (`paiement-oxapay`) | 172.30.53.6:443 | `api.oxapay.com:443` |
-
-Dans le conteneur du serveur, `extra_hosts` fait pointer `api.oxapay.com` vers son relais ; le serveur vérifie le certificat TLS pour ce nom (TLS de bout en bout : le relais ne voit que des octets chiffrés, leur taille et l'heure). Le client HTTP du paiement ouvre une connexion par appel et ne lit aucune variable de proxy. Le bac à sable d'OxaPay passe par la même API (champ `sandbox` de la facture) : un seul hôte. Le webhook d'OxaPay **entre** par Caddy, comme le reste du site : rien à ouvrir pour lui. Défense de plus, facultative : n'autoriser depuis 172.30.53.8/29 que TCP 443 et la résolution DNS par la machine. **Limite** : le relais joint toute adresse que le DNS donne pour `api.oxapay.com`.
-
-Tests : `make test-sortie` (configuration résolue : relais, adresse, cible, profil, aucun port publié, serveur sur `interne` seul, plus rien de Stripe, PayPal ni NOWPayments ; avec un démon Docker : l'API jointe à travers son relais en TLS vérifié, injoignable relais arrêté), `make lint-deploy` (tests du relais, dont son plafond de connexions).
-
-### 13.2 Clé et réglages chez OxaPay
-
-Un seul secret, un **fichier** de `<SHH_DATA_ROOT>/secrets` (compte 65532, droits 0400, comme §12.2), jamais une variable : `shh_oxapay_cle`, la **clé marchand** (« Merchant API key ») d'OxaPay. Elle sert à deux choses : l'en-tête `merchant_api_key` des appels du serveur (création de la facture, relecture du paiement) et la clé HMAC-SHA-512 qui signe les webhooks (en-tête `HMAC`, d'après la documentation d'OxaPay et ses deux bibliothèques officielles ; voir la conception, §4.3, pour ce choix). Le propriétaire la tape lui-même, dans sa propre fenêtre SSH :
-
-```sh
-sudo deploy/secret.sh shh_oxapay_cle   # saisie masquée, deux fois ; forme et droits vérifiés
-sudo deploy/secret.sh --liste          # présent ou absent, jamais la valeur
-```
-
-Clé mal réglée (lien, autre propriétaire, droits) : `deploy.sh` refuse d'installer ; clé illisible ou vide : le serveur refuse de démarrer (message sans valeur).
-
-**Chez OxaPay** (compte marchand, à créer par le propriétaire ; les noms de menus changent : chercher le libellé le plus proche) :
-
-1. Lire les conditions d'utilisation, la politique de confidentialité et le pays d'établissement d'OxaPay (non vérifiés : risque du registre D42-54) **avant** toute vente.
-2. *Merchant service* (app.oxapay.com) : créer une clé marchand pour Shhgone, seulement pour ce site (une autre application sur la même clé recevrait les mêmes webhooks ; le serveur ignore les factures sans identifiant de commande à lui).
-3. **Adresse de notification (callback / webhook)** : rien d'obligatoire, le serveur la donne à chaque facture : `https://shhgone.com/api/payment/webhook/oxapay`. Si le tableau de bord en demande une par défaut, mettre exactement celle-là.
-4. Réglages de la clé : couverture des paiements insuffisants à 0 % (le serveur la demande à 0 sur chaque facture et ne crédite jamais un paiement insuffisant), frais à la charge du marchand (le prix payé est le prix affiché ; le serveur le demande aussi), pas de paiement mélangé. Adresses de versement : au choix du propriétaire (sans effet sur le serveur).
-5. **Protéger les fonds** (à faire et à vérifier par le propriétaire lui-même, rien ne le fait à sa place) : **aucune clé de retrait** (« Payout API key ») sur le serveur, ni créée si elle ne sert pas (le serveur n'a besoin que de la clé marchand) ; **double authentification** sur le compte OxaPay ; retraits seulement vers une **liste blanche d'adresses**. Ainsi, un intrus qui prendrait la clé marchand sur le serveur ne pourrait ni retirer ni détourner les fonds. En cas d'incident : §6, point 6.
-6. Ne jamais « accepter à la main » un paiement insuffisant dans le tableau de bord en pensant créditer le pass : le serveur le compte comme **anomalie** et ne crédite rien ; régler à la main (rembourser, ou offrir un accès, §4).
+  Puis faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi ») et révoquer ces clés chez chaque prestataire.
 
 ### 13.3 Sauvegarde et restauration
 
-`paiements.db` (empreintes des pass, accès offerts et leurs noms, commandes, empreintes des identifiants de paiement d'OxaPay ; aucune identité, aucun montant, aucun pays ; jamais les clés privées des jetons) est sauvegardée **avec `comptes.db`**, chaque jour, dans son propre fichier chiffré (§12.4), et se restaure de la même façon (§12.5 : clés de jetons effacées ; un pass payé depuis la sauvegarde est à rembourser depuis le compte OxaPay). La sauvegarde doit être en place **le jour de l'activation** : perdre `paiements.db` rendrait inutilisables tous les pass.
+`paiements.db` (empreintes des pass, accès offerts et leurs noms, commandes, empreintes des identifiants de paiement du prestataire ; aucune identité, aucun montant, aucun pays ; jamais les clés privées des jetons) est sauvegardée **avec `comptes.db`**, chaque jour, dans son propre fichier chiffré (§12.4), et se restaure de la même façon (§12.5 : clés de jetons effacées ; un pass payé depuis la sauvegarde est à rembourser depuis le compte du prestataire). La sauvegarde doit être en place **le jour de l'activation** : perdre `paiements.db` rendrait inutilisables tous les pass.
 
-### 13.4 Essai en préproduction (bac à sable d'OxaPay)
+### 13.4 Essai en préproduction
 
-But : payer « pour de faux » sur `https://shhgone.com` (barrière de la préproduction en place) et voir le pass s'activer. Aucune adresse n'est à écrire nulle part : le serveur construit lui-même, depuis `SHH_ORIGIN`, l'adresse de retour `https://shhgone.com/pricing/return` et l'adresse de notification `https://shhgone.com/api/payment/webhook/oxapay`.
+But : essayer les accès offerts, les pass et les jetons sur `https://shhgone.com` (barrière de la préproduction en place), sur une base à part. Rien ne s'y achète.
 
-1. Clé posée (§13.2). **En préproduction** (`SHH_PREPROD=1`, §15), sans commit, dans `deploy/.env` (refusés sans la barrière ; `compose.yaml` garde les valeurs de production, `"0"`) :
+1. **En préproduction** (`SHH_PREPROD=1`, §15), sans commit, dans `deploy/.env` (refusés sans la barrière ; `compose.yaml` garde les valeurs de production, `"0"`) :
 
    ```sh
    SHH_PREPROD_PAIEMENT=1
    SHH_PREPROD_PAIEMENT_ESSAI=1
    ```
 
-   puis faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi ») et `deploy/preprod.sh <commit>`. Avec `SHH_PAIEMENT_ESSAI=1`, chaque facture est créée avec `"sandbox": true` (bac à sable d'OxaPay : aucune monnaie réelle) et `paiements.db` est marquée « essai ». **Refusé sans `SHH_PREPROD=1`** : en essai, une facture du bac à sable « paie ».
-2. **Webhook et barrière** : `POST /api/payment/webhook/oxapay` (chemin exact) passe la barrière de la préproduction (`Caddyfile`, prouvé par `test-preprod.sh`) : OxaPay n'a pas le témoin ; le serveur vérifie la signature puis **relit le paiement chez OxaPay** avant tout crédit. Tout autre chemin, `/pricing/return` compris, reste derrière la barrière (le témoin `SameSite=Lax` est envoyé au retour depuis la page de paiement).
-3. **Contrôles** (sur le serveur, en root) : `curl -s -H "X-Shh-Preprod: $(cat /etc/shhdrop/preprod-jeton)" https://shhgone.com/api/payment` rend `"moyens":["crypto"]` et `"vente":"ouverte"` ; un webhook mal signé est refusé : `curl -s -o /dev/null -w '%{http_code}' -X POST https://shhgone.com/api/payment/webhook/oxapay -d '{}'` rend **400** (ni 503 ni 404) ; puis, sur la page Offres : payer dans le bac à sable, revenir sur « Paiement reçu », faire un envoi Plus ou Pro.
-4. **Non vérifié** (pas d'accès à OxaPay depuis la machine de développement) : que le bac à sable envoie bien les webhooks et que la relecture (`GET /v1/payment/{track_id}`) rende les factures du bac à sable. Si ce n'est pas le cas, le pass d'essai reste « en attente » : le dire, ne pas contourner la relecture.
+   puis faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi ») et `deploy/preprod.sh <commit>`. Avec `SHH_PAIEMENT_ESSAI=1`, `paiements.db` est marquée « essai ». **Refusé sans `SHH_PREPROD=1`**.
+2. **Contrôle** (sur le serveur, en root) : `curl -s -H "X-Shh-Preprod: $(cat /etc/shhdrop/preprod-jeton)" https://shhgone.com/api/payment` rend `"moyens":[]` et `"vente":"bientot"`.
 
 ### 13.5 Passer de l'essai au réel
 
-0. Mentions du vendeur de la note de vente (`web/src/paiement/note.ts`) remplies (`cd web && SHH_PAIEMENT=1 npx vitest run src/routes/pages` passe ; `deploy.sh` refuse la vente réelle sinon) et identité de l'éditeur ajoutée aux mentions légales (`web/src/routes/pages/content.ts`, sans emplacement depuis le 2 décembre 2026) ; liste « Avant la première vente réelle » de la conception (§13) faite ; conditions d'OxaPay lues (§13.2, point 1) ; pages légales relues.
 1. **Écarter la base d'essai** : `mv <SHH_DATA_ROOT>/data/paiements.db* <dossier hors du volume>/`. Le serveur refuse de démarrer en réel sur une base créée en essai (et l'inverse).
-2. `SHH_PAIEMENT: "${SHH_PAIEMENT_SERVI:-1}"` et `SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"` dans `compose.yaml` (commité), puis `deploy.sh`. La clé est la même (OxaPay distingue l'essai par le champ `sandbox`) ; pour en changer : `sudo deploy/secret.sh --remplacer shh_oxapay_cle`.
-3. Sur les appareils d'essai : « Oublier cette commande » (ou effacer les données du site).
-4. Premier achat réel de faible montant (Plus, un mois) : le pass doit s'activer. Remboursement : depuis le compte OxaPay, à la main, puis `sudo deploy/deploy.sh admin paiement revoquer <commande>` (§4) ; un webhook « remboursé » ne change rien.
+2. Mentions du vendeur de la note de vente (`web/src/paiement/note.ts`) remplies : `cd web && SHH_PAIEMENT=1 npx vitest run src/routes/pages` passe (`deploy.sh` refuse sinon).
+3. `SHH_PAIEMENT: "${SHH_PAIEMENT_SERVI:-1}"` et `SHH_PAIEMENT_ESSAI: "${SHH_PAIEMENT_ESSAI_SERVI:-0}"` dans `compose.yaml` (commité), puis `deploy.sh`.
+4. Sur les appareils d'essai : effacer les données du site.
+
+Ouvrir la vente demande en plus un prestataire branché et la liste « Avant la première vente réelle » de la conception (§13).
 
 ## 14. Appels audio et vidéo du salon : relais TURN intégré
 
@@ -1321,7 +1286,7 @@ Réglages facultatifs, dans `deploy/.env` :
 
 ## 15. Préproduction : site fermé au public, version de développement
 
-Le serveur de production tourne **avant l'ouverture** sur `https://shhgone.com`, mais **le public ne voit qu'une page « en cours de maintenance »**. Le propriétaire, lui, a le vrai site, pour essayer ce qui ne marche que sur le vrai domaine : passkeys (identifiant `shhgone.com`), accès offerts (§13), appels (le paiement par OxaPay, en bac à sable, §13.4). Et il installe une version de développement en quelques minutes, sans attendre une Release signée.
+Le serveur de production tourne **avant l'ouverture** sur `https://shhgone.com`, mais **le public ne voit qu'une page « en cours de maintenance »**. Le propriétaire, lui, a le vrai site, pour essayer ce qui ne marche que sur le vrai domaine : passkeys (identifiant `shhgone.com`), accès offerts (§13), appels. Et il installe une version de développement en quelques minutes, sans attendre une Release signée.
 
 | Élément | Où |
 |---|---|
@@ -1334,12 +1299,11 @@ Le serveur de production tourne **avant l'ouverture** sur `https://shhgone.com`,
 ### 15.1 Ce que fait la barrière (`SHH_PREPROD=1`)
 
 - **Public** : toute requête reçoit `maintenance.html`, statut **503**, `Retry-After: 3600`, `X-Robots-Tag: noindex, nofollow`, `Cache-Control: no-store`, le marqueur **`X-Shhdrop-Etat: maintenance`**, et les en-têtes de sécurité du site (HSTS, CSP sans aucun script, feuille de style autorisée par son empreinte, etc.). Rien n'est relayé au serveur Go.
-- **Propriétaire** : il ouvre **une fois par appareil et par navigateur** le lien `https://shhgone.com/acces/<jeton>`. Caddy pose le témoin `__Host-shh_preprod=<jeton>` (`Secure`, `HttpOnly`, `SameSite=Lax`, 30 jours) et redirige vers `/`. `Lax` et non `Strict` : le retour depuis la page de paiement d'OxaPay est une navigation venue d'un autre site, où un témoin `Strict` ne serait pas envoyé. Un faux lien rend la page de maintenance, sans témoin. Le témoin est envoyé avec toute requête de même origine qui porte des témoins, même avec son propre `Authorization` (envoi de segments, `Bearer` ; appels, `PrivateToken`) et à l'ouverture du WebSocket du salon. (Une barrière `basic_auth` ne marcherait pas : le navigateur n'ajoute pas ses identifiants à une requête qui a déjà un `Authorization`.)
+- **Propriétaire** : il ouvre **une fois par appareil et par navigateur** le lien `https://shhgone.com/acces/<jeton>`. Caddy pose le témoin `__Host-shh_preprod=<jeton>` (`Secure`, `HttpOnly`, `SameSite=Lax`, 30 jours) et redirige vers `/`. `Lax` et non `Strict` : le retour depuis la page d'un prestataire de paiement est une navigation venue d'un autre site, où un témoin `Strict` ne serait pas envoyé. Un faux lien rend la page de maintenance, sans témoin. Le témoin est envoyé avec toute requête de même origine qui porte des témoins, même avec son propre `Authorization` (envoi de segments, `Bearer` ; appels, `PrivateToken`) et à l'ouverture du WebSocket du salon. (Une barrière `basic_auth` ne marcherait pas : le navigateur n'ajoute pas ses identifiants à une requête qui a déjà un `Authorization`.)
 - **Passent sans témoin, et rien d'autre** :
-  1. le **webhook d'OxaPay** (D42-54) : `POST /api/payment/webhook/oxapay`, chemin exact ; sa signature est vérifiée par le serveur, qui relit ensuite le paiement chez OxaPay (§13.4) ; tout autre chemin de webhook reste en maintenance ;
-  2. le **défi ACME** de Let's Encrypt : traité par Caddy lui-même avant la barrière (port 80, ou TLS-ALPN sur 443), sans exemption à écrire ;
-  3. **plus aucune exception sur `Sec-Fetch-Site`** (risque PP1 ci-dessous, corrigé) : cet en-tête s'écrit à la main, il n'ouvre donc rien, quel que soit `Sec-Fetch-Mode`. Le site envoie tous ses appels (API du partage, du compte, du salon et du paiement, WebAssembly, preuve anti-robot, WebSocket) en `credentials: "same-origin"` : le témoin les accompagne, aucune exception n'est nécessaire (`test-preprod.sh`, partie 6) ;
-  4. les **contrôles automatiques** de `deploy.sh` et `preprod.sh` : en-tête `X-Shh-Preprod: <jeton>` (lu depuis un descripteur, jamais sur la ligne de commande ; `verify-site.mjs` le reçoit par l'environnement, `SHH_PREPROD_JETON`). `alerte.sh` ne passe pas par Caddy (certificat TLS et `deploy.sh health`, dans le conteneur) : rien à changer. La sonde externe et `verifier-site.yml` échouent tant que la barrière est là (§4) : les désactiver pendant une préproduction.
+  1. le **défi ACME** de Let's Encrypt : traité par Caddy lui-même avant la barrière (port 80, ou TLS-ALPN sur 443), sans exemption à écrire ;
+  2. **plus aucune exception sur `Sec-Fetch-Site`** (risque PP1 ci-dessous, corrigé) : cet en-tête s'écrit à la main, il n'ouvre donc rien, quel que soit `Sec-Fetch-Mode`. Le site envoie tous ses appels (API du partage, du compte, du salon et du paiement, WebAssembly, preuve anti-robot, WebSocket) en `credentials: "same-origin"` : le témoin les accompagne, aucune exception n'est nécessaire (`test-preprod.sh`, partie 6) ;
+  3. les **contrôles automatiques** de `deploy.sh` et `preprod.sh` : en-tête `X-Shh-Preprod: <jeton>` (lu depuis un descripteur, jamais sur la ligne de commande ; `verify-site.mjs` le reçoit par l'environnement, `SHH_PREPROD_JETON`). `alerte.sh` ne passe pas par Caddy (certificat TLS et `deploy.sh health`, dans le conteneur) : rien à changer. La sonde externe et `verifier-site.yml` échouent tant que la barrière est là (§4) : les désactiver pendant une préproduction.
 - **Aucun cache navigateur** : `Cache-Control: no-store` sur toutes les réponses, fichiers à empreinte de `/assets/` compris ; chaque version se voit au prochain chargement. Le site n'a pas de service worker (spec Q-C1) : rien d'autre ne peut garder une ancienne version. Sans `SHH_PREPROD`, les en-têtes de cache de production sont inchangés (prouvé par `test-preprod.sh`).
 - Ni le jeton, ni le témoin n'atteignent le serveur Go (`Cookie` et `X-Shh-Preprod` retirés vers l'amont) ; aucun journal de Caddy (global `log … discard`, aucun journal d'accès : le jeton n'est écrit nulle part ; `test-preprod.sh` le cherche dans les sorties de Caddy). Le tableau de bord (§4) reste sur son écouteur interne `172.30.53.2:9191` : Caddy ne relaie que vers `:8080`, barrière ou pas.
 - **Ce qui marche derrière la barrière** (même origine, `https://shhgone.com`) : passkeys WebAuthn (le témoin ne change ni l'origine ni l'identifiant), `fetch` du site (témoin), WebSocket du salon (témoin envoyé à l'ouverture ; **Safari non essayé** : à vérifier sur l'iPhone), appels (relais TURN, hors HTTP), retours de paiement. Prouvé avec un client HTTP (`test-preprod.sh`), **pas avec un vrai navigateur** : liste à faire à la main au §15.4.
@@ -1389,11 +1353,11 @@ Hôtes de plus pendant `preprod.sh` (construction) : registres npm, crates.io, p
 
 ### 15.4 À essayer à la main au premier passage
 
-Sur le PC et sur l'iPhone, après le lien d'accès : l'accueil dans une fenêtre privée (sans le témoin) rend la page de maintenance ; création et ouverture d'un partage (envoi par segments) ; création d'un compte par passkey, connexion, déconnexion ; un salon ouvert sur deux appareils (WebSocket, **Safari surtout**) ; un appel ; un accès offert ouvert par son lien (§13) ; un paiement dans le bac à sable d'OxaPay si la clé est posée (§13.4). Tout échec : le noter et ne pas ouvrir.
+Sur le PC et sur l'iPhone, après le lien d'accès : l'accueil dans une fenêtre privée (sans le témoin) rend la page de maintenance ; création et ouverture d'un partage (envoi par segments) ; création d'un compte par passkey, connexion, déconnexion ; un salon ouvert sur deux appareils (WebSocket, **Safari surtout**) ; un appel ; un accès offert ouvert par son lien (§13). Tout échec : le noter et ne pas ouvrir.
 
 ### 15.5 Ouverture au public (jour J)
 
-1. Avoir fait la liste du §9 (démarches légales) et, si le paiement s'ouvre, le §13.5 (base d'essai écartée, passage au réel d'OxaPay).
+1. Avoir fait la liste du §9 (démarches légales) et, si le paiement s'ouvre, le §13.5 (base d'essai écartée).
 2. Poser la Release `web-v1.0.0` (§3.2) sur un commit de `main` **descendant du dernier commit installé en préproduction**.
 3. Sur le serveur : retirer de `deploy/.env` les lignes `SHH_PREPROD`, `SHH_PREPROD_PAIEMENT` et `SHH_PREPROD_PAIEMENT_ESSAI` (sans la barrière, `deploy.sh` refuse ces deux dernières, et l'essai du paiement), puis faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi »).
 4. `git fetch origin && deploy/deploy.sh sha256:<empreinte> 1.0.0 <commit>` (§3.2) : Caddy est recréé sans barrière ; le contrôle de santé vérifie le site servi contre la Release signée.

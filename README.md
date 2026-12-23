@@ -74,7 +74,7 @@ Le gratuit reste complet et privé, pour toujours. Les offres payantes n'ajouten
 | Volume de partages | 4 Go par jour | 150 Go par mois | 300 Go par mois |
 | Prix (payé une fois) | 0 € | 10 € pour un mois ou 100 € pour un an | 25 € pour un mois ou 250 € pour un an |
 
-Le paiement se fait en une fois (aucun abonnement, aucun prélèvement), en cryptomonnaie seulement, par redirection vers la page de paiement d'OxaPay, sans aucun script tiers sur nos pages (décisions du 1er décembre 2026, D42-44 et D42-54) ; tant que la clé marchand d'OxaPay n'est pas posée sur le serveur, aucun paiement n'est possible et les offres payantes s'affichent avec « Bientôt ». L'exploitant du site est le vendeur. De vous, notre serveur ne garde que l'empreinte d'un pass tiré au hasard sur votre appareil (avec l'offre et les dates au jour), jamais d'identité, de pays ni de montant. Les partages payants seront autorisés par des jetons anonymes (Privacy Pass) qui ne permettent pas de relier un partage à son payeur.
+Aucun paiement n'est possible aujourd'hui : les offres payantes s'affichent avec « Bientôt » (décision du 23 décembre 2026, D42-121). Le paiement se fera en une fois (aucun abonnement, aucun prélèvement), par redirection vers la page d'un prestataire, sans aucun script tiers sur nos pages. L'exploitant du site est le vendeur. De vous, notre serveur ne garde que l'empreinte d'un pass tiré au hasard sur votre appareil (avec l'offre et les dates au jour), jamais d'identité, de pays ni de montant. Les partages payants seront autorisés par des jetons anonymes (Privacy Pass) qui ne permettent pas de relier un partage à son payeur.
 
 ## Architecture
 

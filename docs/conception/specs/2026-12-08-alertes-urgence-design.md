@@ -223,7 +223,7 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
 
 1. `urgence.sh` lit d'abord `dernier-ok` (date du dernier contrôle propre, pour la fenêtre de l'enquête, A10), puis `integrite.sh verifier --sans-courriel` donne la liste des différences (code 0 propre, 1 différences, autre : contrôle impossible).
 2. **Tri**, en lecture seule :
-   - **(a) Image du site seulement.** L'image qui tourne n'est pas l'image signée inscrite, et AIDE comme `dpkg --verify` ne trouvent rien d'autre. Seulement pour nos conteneurs (`shhdrop-shhdrop`, `shhdrop-caddy`, `shhdrop-relais-turn`, `shhdrop-relais-oxapay`) sur une autre empreinte ou une autre de nos images signées ; tout autre conteneur inattendu (mineur, porte dérobée) est classé (c), sans remise rapide.
+   - **(a) Image du site seulement.** L'image qui tourne n'est pas l'image signée inscrite, et AIDE comme `dpkg --verify` ne trouvent rien d'autre. Seulement pour nos conteneurs (`shhdrop-shhdrop`, `shhdrop-caddy`, `shhdrop-relais-turn`) sur une autre empreinte ou une autre de nos images signées ; tout autre conteneur inattendu (mineur, porte dérobée) est classé (c), sans remise rapide.
      - **Classée compromission présumée, comme (c).** Remplacer l'image d'un conteneur demande le socket Docker, donc root ; `deploy.sh` vérifie toujours la signature, une installation ratée du propriétaire ne produit pas ce cas ; AIDE ne protège pas d'un root.
      - **Différence avec (c)** : après la mise à l'abri (point 3), le script propose en plus de **remettre vite la version signée** (`deploy.sh --apres-tri <liste> <empreinte en service>` : provenance et verrous revérifiés ; son contrôle d'intégrité d'avant n'accepte que la liste affichée, et la base refaite à la fin que cette liste et ses propres changements ; A1, A8), pour raccourcir la panne du site pendant qu'une machine neuve se prépare. C'est la « commande qui remet vite l'ancienne version » demandée, avec l'avertissement que la machine reste suspecte.
    - **(b) Mises à jour Debian.**
@@ -249,7 +249,7 @@ Un état d'alerte (« déjà envoyé ») n'est posé qu'après un envoi réussi,
    | Accès | Pourquoi | Comment |
    |---|---|---|
 
-   - Contenu : une ligne par accès, tirée de `secret.sh --liste`, plus les accès hors serveur : clé SSH, compte GitHub, registraire, compte OVH, mot de passe SMTP des alertes, accès aux sauvegardes, jeton du tableau de bord, clé OxaPay, secret TURN, clé du serveur du compte, et la **phrase de reconnaissance** (lue dans `deploy/.env` ; nouvelle phrase sur la machine neuve, `urgence.sh phrase` ; jusque-là toute alerte est suspecte, A12).
+   - Contenu : une ligne par accès, tirée de `secret.sh --liste`, plus les accès hors serveur : clé SSH, compte GitHub, registraire, compte OVH, mot de passe SMTP des alertes, accès aux sauvegardes, jeton du tableau de bord, secret TURN, clé du serveur du compte, et la **phrase de reconnaissance** (lue dans `deploy/.env` ; nouvelle phrase sur la machine neuve, `urgence.sh phrase` ; jusque-là toute alerte est suspecte, A12).
    - Les accès touchés dépendent du tri :
      - (c) : tous, et la clé du serveur du compte avec la note du README §6 (décision du propriétaire) ;
      - (a) : tous aussi (root présumé), en commençant par ceux montés dans le conteneur.
