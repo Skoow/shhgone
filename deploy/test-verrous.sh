@@ -397,9 +397,9 @@ resume_changements "$d" "$sign" "" "$c2" | grep -c "première installation" >/de
 dsh=$here/deploy.sh
 com=$here/commun.sh
 pps=$here/preprod.sh
-ligne() { grep -n -m1 -- "$1" "$dsh" | cut -d: -f1; }
-lignec() { grep -n -m1 -- "$1" "$com" | cut -d: -f1; }
-lignep() { grep -n -m1 -- "$1" "$pps" | cut -d: -f1; }
+ligne() { grep -n -m1 -- "$1" "$dsh" | cut -d: -f1 || true; }
+lignec() { grep -n -m1 -- "$1" "$com" | cut -d: -f1 || true; }
+lignep() { grep -n -m1 -- "$1" "$pps" | cut -d: -f1 || true; }
 vr=$(ligne '^	verrous "$new_c" "$mode"$')
 pf=$(ligne '^	preflight$')
 pv=$(ligne 'verifier_provenance "$cosign"')
@@ -408,8 +408,9 @@ ms=$(ligne '^	mettre_en_service "$new" "$new_v" "$new_c" "$mode"$')
 up=$(lignec 'dc "$new" up -d --remove-orphans')
 ck=$(lignec 'if check "$new" "$new_v"; then')
 ec=$(lignec 'ecrire_commit_installe "$VERROUS_COMMIT_INSTALLE" "$new_c"')
-for x in vr pf pv an ms up ck ec; do [ -n "${!x}" ] || ko "deploy.sh/commun.sh : ligne $x introuvable"; done
-if [ -n "$vr$pf$pv$an$ms$up$ck$ec" ]; then
+trouves=1
+for x in vr pf pv an ms up ck ec; do [ -n "${!x}" ] || { ko "deploy.sh/commun.sh : ligne $x introuvable"; trouves=0; }; done
+if [ "$trouves" = 1 ]; then
 	[ "$vr" -lt "$pf" ] && [ "$vr" -lt "$pv" ] || ko "deploy.sh : verrous après preflight ou la provenance"
 	[ "$pv" -lt "$an" ] && [ "$an" -lt "$ms" ] || ko "deploy.sh : V3 absent entre la provenance et le démarrage"
 	[ "$up" -lt "$ck" ] && [ "$ck" -lt "$ec" ] || ko "commun.sh : commit installé écrit avant le contrôle"
@@ -439,8 +440,9 @@ p3=$(lignep '^verrous "$c" suite$')
 p4=$(lignep '^preflight$')
 p5=$(lignep 'docker build -f "$ctx/deploy/Dockerfile"')
 p6=$(lignep '^mettre_en_service "$etat" preprod "$c" suite$')
-for x in p1 p2 p3 p4 p5 p6; do [ -n "${!x}" ] || ko "preprod.sh : ligne $x introuvable"; done
-if [ -n "$p1$p2$p3$p4$p5$p6" ]; then
+trouves=1
+for x in p1 p2 p3 p4 p5 p6; do [ -n "${!x}" ] || { ko "preprod.sh : ligne $x introuvable"; trouves=0; }; done
+if [ "$trouves" = 1 ]; then
 	[ "$p1" -lt "$p3" ] && [ "$p2" -lt "$p3" ] && [ "$p3" -lt "$p4" ] && [ "$p4" -lt "$p5" ] && [ "$p5" -lt "$p6" ] ||
 		ko "preprod.sh : ordre barrière, commit, verrous, machine, construction, démarrage"
 fi

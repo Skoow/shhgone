@@ -314,7 +314,8 @@ resume_changements() {
 	stat=$(git_sur "$depot" "$sign" diff --stat=100 --no-ext-diff --no-textconv "$installe" "$c" | sans_controle)
 	lignes=$(printf '%s\n' "$stat" | grep -c . || true)
 	if [ "$lignes" -gt $((VERROUS_RESUME_MAX + 1)) ]; then
-		printf '%s\n' "$stat" | head -n "$VERROUS_RESUME_MAX"
+		# (sed et non head, qui fermerait le tube avant la fin : printf échouerait, l'installation aussi.)
+		printf '%s\n' "$stat" | sed -n "1,${VERROUS_RESUME_MAX}p"
 		echo " … et $((lignes - 1 - VERROUS_RESUME_MAX)) autre(s) fichier(s)"
 		printf '%s\n' "$stat" | tail -n 1
 	else

@@ -53,6 +53,7 @@ SHH_ALERTE_SMTP_USER=$SMTP_USER
 SHH_ADMIN_TOKEN_SHA256=$JETON
 SHH_SAUVEGARDE_ACCES=$work/acces-sauvegarde
 SHH_ALERTE_A=proprio@exemple.test
+SHH_SAUVEGARDE_URL=$SMTP_USER-suite
 SHH_ALERTE_SMTP_HOST=smtp.exemple.test
 SHH_ALERTE_FROM=alertes@exemple.test
 EOF
@@ -143,7 +144,7 @@ case "\$nom \$*" in
 "dpkg -S /usr/bin/sud?") echo "sudo: /usr/bin/sudo" ;;
 "dpkg --verify"*) [ "\$(mode verify propre)" = sale ] && echo "??5??????   /usr/bin/nouvel-outil" ;;
 "ss "*) echo "tcp ESTAB 0 0 [::ffff:192.0.2.10]:443 $IP:51234 users:((\"caddy\",pid=7,fd=3))" ;;
-"ps "*) printf '  1     0 root     /usr/sbin/sshd -D\n 99     1 root     curl -H %s https://exemple.test\n 98     1 root     outil %s %s %s\n' "$SECRET" "$SMTP_USER" "$JETON" "$MDP_SAUV" ;;
+"ps "*) printf '  1     0 root     /usr/sbin/sshd -D\n 99     1 root     curl -H %s https://exemple.test\n 98     1 root     outil %s %s %s\n' "$SECRET" "$SMTP_USER-suite" "$JETON" "$MDP_SAUV" ;;
 "who"*) echo "debian pts/0 2026-12-08 10:00 ($IP)" ;;
 "last "*) echo "debian pts/0 $IP Tue Dec  8 10:00 still logged in" ;;
 "journalctl "*) echo "déc. 08 10:00:00 sshd[42]: Accepted publickey for debian from $IP port 51234" ;;
@@ -154,7 +155,8 @@ case "\$nom \$*" in
 esac
 exit 0
 EOF
-chmod +x "$work/sim"
+printf '#!/usr/bin/env bash\ncase "$*" in *--upgradable*) echo "x/noble-security 2 amd64" ;; *) echo "E: miroir injoignable"; exit 100 ;; esac\n' >"$work/sim-apt"
+chmod +x "$work/sim" "$work/sim-apt"
 for c in DOCKER SYSTEMCTL SS LAST JOURNALCTL DF DU INTEGRITE DEPLOY APT SMARTCTL TIMEDATECTL PS WHO \
 	DPKG SECRET DEVERROUILLER UPTIME DIG CURL CERT LSBLK SSHKEYGEN IPS PIEGES AUDITCTL; do
 	n=${c,,}
@@ -200,7 +202,7 @@ appele() { grep -qF -- "$1" "$work/appels"; }
 dit() { grep -qF -- "$1" "$work/sortie"; }
 dernier_rapport() { { find "$work/rapports" -name "*-$1.txt" 2>/dev/null || true; } | sort | tail -n 1; }
 dossiers_traces() { find "$donnees/urgence" -mindepth 1 -maxdepth 1 -type d -name '2*' 2>/dev/null || true; }
-ACTIONS='up -d|prune|freeze|stop caddy|docker stop|stop shhdrop-action|refaire|restart|start |upgrade|deverrouiller|tag |rm |poser|commit'
+ACTIONS='up -d|prune|freeze|docker stop|disable --now|enable --now|refaire|restart|start |upgrade|deverrouiller|tag |rm |poser|commit'
 
 if [ ! -f "$U" ]; then
 	echo "test-urgence : deploy/urgence.sh absent" >&2
@@ -241,7 +243,20 @@ printf 'SHH_URGENCE_DOCKER=true\n' >>"$dep/deploy/.env"
 lancer 'oui\n' disque
 [ "$code" != 0 ] || ko "env : SHH_URGENCE_DOCKER acceptée dans deploy/.env"
 ! appele "docker" || ko "env : commandes lancées malgré deploy/.env refusé"
+grep -qF "urgence.sh couper" "$work/sortie" || ko "env : « couper reste possible » non dit"
+# env_couper : deploy/.env refusé ou absent, copie vérifiée ou non : couper reste permis et dit.
+for m in refuse absent absent-modifiee; do
+	modes_defaut
+	mode conteneurs marche
+	[ "$m" = refuse ] || rm -f "$dep/deploy/.env"
+	[ "$m" != absent-modifiee ] || printf 'modifié\n' >>"$dep/LISEZMOI"
+	lancer 'oui\n' couper
+	if ! { appele "docker stop c-caddy" && dit "Site et appels coupés"; }; then ko "env_couper ($m) : code $code, $(cat "$work/sortie")"; fi
+	! appele freeze || ko "env_couper ($m) : deploy.sh lancé"
+done
+git -C "$dep" checkout -q -- LISEZMOI
 cp "$work/env.sauve" "$dep/deploy/.env"
+rm -rf "$work/etat"
 
 # refus_sans_oui : chaque cas, réponses o, « ouii », « non », vide, fin de l'entrée : aucune action,
 # ni ss ni last, aucune trace ; code 0, 1 ou 2.
@@ -335,6 +350,11 @@ cmp -s "$work/attendu-b" "$work/attendu-vu" || ko "tri_b : liste attendue « $(c
 mv "$sys/var/log/dpkg.log" "$work/dpkg.log"
 lancer '\n' integrite
 dit "Tri : (c)" || ko "tri_b : sans dpkg.log, pas (c)"
+# Mise à jour dans le journal déjà tourné : (b) quand même.
+cp "$work/dpkg.log" "$sys/var/log/dpkg.log.1"
+lancer '\n' integrite
+dit "Tri : (b)" || ko "tri_b : dpkg.log.1 non lu"
+rm -f "$sys/var/log/dpkg.log.1"
 mv "$work/dpkg.log" "$sys/var/log/dpkg.log"
 rm -rf "$donnees/urgence" "$work/etat/compromission"
 
@@ -360,7 +380,7 @@ lancer 'oui\n' integrite
 dit "Contrôle d'intégrité impossible" || ko "integ_panne : message absent"
 [ "$code" = 1 ] || ko "integ_panne : code $code"
 [ ! -e "$work/etat/compromission" ] && [ ! -e "$donnees/urgence/compromission" ] || ko "integ_panne : compromission notée"
-! appele "stop caddy" || ko "integ_panne : site coupé"
+! appele "docker stop" || ko "integ_panne : site coupé"
 lancer 'oui\n' volume
 [ "$code" = 1 ] && [ ! -e "$work/etat/compromission" ] || ko "integ_panne (volume) : code $code ou compromission notée"
 rm -rf "$donnees/urgence" "$work/etat"
@@ -449,7 +469,7 @@ if [ -n "$r" ]; then
 	[ "$(stat -c %a "$r")" = 600 ] || ko "traces_ip : rapport en $(stat -c %a "$r")"
 fi
 ! grep -rqF "SECRET-ESSAI" "$t" "$work/rapports" || ko "traces_ip : secret écrit"
-for v in "$SMTP_USER" "$JETON" "$MDP_SAUV"; do
+for v in "$SMTP_USER" "$JETON" "$MDP_SAUV" "[secret retiré]-suite"; do
 	! grep -rqF -- "$v" "$t" "$work/rapports" "$work/sortie" || ko "traces_ip : valeur de deploy/.env écrite ou affichée ($v)"
 done
 ! grep -qF "SECRET-ESSAI" "$work/sortie" || ko "traces_ip : secret affiché"
@@ -996,6 +1016,18 @@ grep -q '^Certitude\|Certitude :' "$work/resume" || ko "enquete_resume : degré 
 # enquete_encore_la : session ouverte (who simulé) → « oui », couper proposé en premier.
 grep -q "^3\..*: oui" "$work/resume" || ko "enquete_encore_la : session ouverte, pas « oui » ($(grep '^3\.' "$work/resume"))"
 grep '^À faire' "$work/resume" | grep -cF "urgence.sh couper" >/dev/null || ko "enquete_encore_la : couper non proposé"
+# Session de sudo (use_pty : un second terminal) : celle de SSH, qui la lance, est aussi la tienne.
+rm -rf "$donnees/urgence"
+SHH_URGENCE_SYSTEME=$sys2 SHH_URGENCE_UPTIME='echo 2020-01-01 00:00:00' SHH_URGENCE_WHO="cat $work/who" SHH_URGENCE_SS='true' \
+	SHH_URGENCE_PS='echo "1 0 999999 /sbin/init"' W=$work U=$U D=$depuis python3 -I - <<'EOF' >/dev/null
+import pty
+pty.spawn(["bash", "-c", """
+t=$(tty); echo "debian ${t#/dev/} 2026-12-08 10:00" >"$W/who"
+python3 -I -c 'import pty, sys; pty.spawn(sys.argv[1:])' bash -c 'echo oui | "$U" enquete --depuis "$D"'
+"""])
+EOF
+grep -q pts/ "$work/who" || ko "enquete_encore_la : pas de terminal d'essai"
+resume | grep -q "^3\..*: non" || ko "enquete_encore_la : ta session SSH sous sudo comptée comme celle d'un autre ($(resume | grep '^3\.'))"
 # Trace au bord de la fenêtre (10 min après son début) : « peut être plus ancien », --depuis proposé.
 printf 'x\n' >"$sys2/usr/local/bin/bord" && touch -d "@$((debut2 + 600))" "$sys2/usr/local/bin/bord"
 rm -rf "$donnees/urgence"
@@ -1350,8 +1382,57 @@ dit "Tri : (c)" || ko "ssh_designee : pas (c) ($(grep -E 'Tri|Rien' "$work/sorti
 [ "$code" = 2 ] || ko "ssh_designee : code $code"
 grep -qF 'AAAAIautre' "$(dossiers_traces | sed -n 1p)/cles.txt" 2>/dev/null || ko "ssh_designee : traces prises après le retrait (ou absentes)"
 ! grep -qF 'AAAAIautre' "$sys/root/.ssh/authorized_keys" || ko "ssh_designee : clé non retirée après « oui »"
+# ssh_sans_fin_de_ligne : la dernière clé, sans saut de ligne, est listée, gardée au retrait d'une
+# autre, et dite par l'enquête.
+rm -rf "$work/etat" "$donnees/urgence"
+printf 'ssh-ed25519 AAAAIautre autre\nssh-ed25519 AAAAIderniere derniere' >"$sys/root/.ssh/authorized_keys"
+lancer '1\noui\noui\n' ssh-inconnue
+dit "  2. /root/.ssh/authorized_keys" || ko "ssh_sans_fin_de_ligne : dernière clé non listée"
+[ "$(cat "$sys/root/.ssh/authorized_keys")" = "ssh-ed25519 AAAAIderniere derniere" ] || ko "ssh_sans_fin_de_ligne : dernière clé perdue au retrait"
+rm -rf "$work/etat" "$donnees/urgence"
+printf 'ssh-ed25519 AAAAIderniere derniere' >"$sys/root/.ssh/authorized_keys"
+SHH_URGENCE_SSHKEYGEN='false' lancer 'oui\n' enquete
+grep -qF 'AAAAIderniere' "$(trace_enquete)/enquete.txt" || ko "ssh_sans_fin_de_ligne : clé absente de l'enquête"
+# ssh_sans_traces : traces refusées : le retrait (qui perdrait la preuve) n'est pas proposé.
+rm -rf "$work/etat" "$donnees/urgence"
+printf 'ssh-ed25519 AAAAIautre autre\nssh-ed25519 AAAAIderniere derniere\n' >"$sys/root/.ssh/authorized_keys"
+lancer '1\nnon\noui\n' ssh-inconnue
+grep -qF 'AAAAIautre' "$sys/root/.ssh/authorized_keys" || ko "ssh_sans_traces : clé retirée sans traces"
+dit "Retrait de la clé NON proposé" || ko "ssh_sans_traces : raison non dite"
 cp "$work/ak.sauve" "$sys/root/.ssh/authorized_keys"
 rm -rf "$work/etat" "$donnees/urgence"
+
+# echeance_cnil : la date de la découverte ne recule pas quand la commande est relancée.
+decouverte=$(($(date +%s) - 2 * 86400))
+mkdir -p "$work/etat"
+printf '%s\n' "$decouverte" >"$work/etat/compromission"
+modes_defaut
+mode integ c
+lancer '\n' integrite
+[ "$(cat "$work/etat/compromission")" = "$decouverte" ] || ko "echeance_cnil : date de la découverte réécrite"
+[ "$(cat "$donnees/urgence/compromission")" = "$decouverte" ] || ko "echeance_cnil : autre date notée sur le volume"
+dit "avant le $(date -d "@$((decouverte + 72 * 3600))" '+%d/%m à %H:%M')" || ko "echeance_cnil : $(grep CNIL "$work/sortie")"
+rm -rf "$work/etat" "$donnees/urgence"
+
+# systeme_echec : mises à jour en échec : dit, code 1.
+modes_defaut
+SHH_URGENCE_APT="$work/sim-apt \"\$@\"" lancer 'oui\n' systeme
+if ! { dit "Mises à jour en ÉCHEC" && [ "$code" = 1 ]; }; then ko "systeme_echec : code $code, échec non dit"; fi
+
+# noms_pieges : un nom avec un saut de ligne n'invente pas de ligne ; une date hors du calendrier
+# ne décale pas les suivantes.
+modes_defaut
+mkdir -p "$sys/tmp/x"$'\n'"1700000000 1 1 644 /tmp"
+printf 'x\n' >"$sys/tmp/x"$'\n'"1700000000 1 1 644 /tmp/invente"
+lancer 'oui\n' enquete
+fm=$(trace_enquete)/fichiers-modifies.txt
+! grep -qF 'invente' "$fm" || ko "noms_pieges : ligne inventée"
+grep -qF '/tmp/(nom avec un saut de ligne)' "$fm" || ko "noms_pieges : nom avec saut de ligne non dit"
+rm -rf "$sys/tmp/x"$'\n'* "$donnees/urgence"
+n=$(date +%s)
+SHH_URGENCE_FIND="printf '%s\n' '9e18 9e18 $n 644 $sys/tmp/lointain' '$n $n $n 644 $sys/tmp/apres'" lancer 'oui\n' enquete
+grep -qE "^$(date -u -d "@$n" '+%Y-%m-%d %H:%M:%S') UTC .*/tmp/apres" "$(trace_enquete)/fichiers-modifies.txt" || ko "noms_pieges : dates décalées ($(cat "$(trace_enquete)/fichiers-modifies.txt"))"
+rm -rf "$donnees/urgence"
 
 # fenetre_piege (A10) : piège ouvert, rien de modifié (le contrôle lancé par urgence.sh avance
 # dernier-ok à maintenant) : la fenêtre part du plus ancien de dernier-ok d'AVANT le contrôle, de

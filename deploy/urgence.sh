@@ -184,23 +184,27 @@ copie_verifiee() {
 # Copie du dépôt vérifiée AVANT de charger quoi que ce soit d'elle : modifiée, aucun de ses
 # scripts n'est chargé ni lancé (lire-env.sh, fichiers-secrets.sh pourraient l'être aussi).
 lecture_seule=0
+env_refuse=0
 copie_verifiee || lecture_seule=1
 quand=$(date +%Y%m%d-%H%M%S)
 rapports=${SHH_URGENCE_RACINE:-/root/urgence}
 sys=${SHH_URGENCE_SYSTEME:-}
 env_file=${SHH_ENV_FILE:-$here/.env}
 if [ "$lecture_seule" = 0 ]; then
-	[ -f "$env_file" ] || {
-		echo "urgence : $env_file absent" >&2
-		exit 1
-	}
-	# Lu en NOM=valeur, jamais exécuté (lire-env.sh), comme alerte.sh.
+	# Lu en NOM=valeur, jamais exécuté (lire-env.sh), comme alerte.sh. Absent ou refusé : seul
+	# « couper » continue, en lecture seule.
 	# shellcheck source=deploy/lire-env.sh
 	. "$here/lire-env.sh"
-	lire_env "$env_file" 0 || {
-		echo "urgence : $env_file refusé (voir ci-dessus)" >&2
-		exit 1
-	}
+	if ! lire_env "$env_file" 0; then
+		env_refuse=1 lecture_seule=1
+		[ "$cas" = couper ] || {
+			echo "urgence : $env_file absent ou refusé (voir ci-dessus) : corrige-le, puis relance. Ce n'est pas toi qui l'as changé ? Traite la machine comme compromise (README §6)." >&2
+			echo "Couper le site reste possible : sudo $depot/deploy/urgence.sh couper" >&2
+			exit 1
+		}
+	fi
+fi
+if [ "$lecture_seule" = 0 ]; then
 	# shellcheck disable=SC2034 # lue par fichiers-secrets.sh (fiche_secret)
 	secrets=${SHH_DATA_ROOT:-/srv/shhdrop}/secrets
 	# shellcheck source=deploy/fichiers-secrets.sh
@@ -210,7 +214,10 @@ if [ "$lecture_seule" = 0 ]; then
 	. "$here/courriel.sh"
 else
 	# Lecture seule : deux réglages relus en texte (jamais exécutés), sans lire-env.sh.
-	lire_simple() { sed -n "s/^\(export[[:space:]]\{1,\}\)\{0,1\}$1=[\"']\{0,1\}\([^\"' ]*\).*/\2/p" "$env_file" 2>/dev/null | tail -n 1; }
+	lire_simple() {
+		[ -f "$env_file" ] || return 0
+		sed -n "s/^\(export[[:space:]]\{1,\}\)\{0,1\}$1=[\"']\{0,1\}\([^\"' ]*\).*/\2/p" "$env_file" 2>/dev/null | tail -n 1
+	}
 	SHH_DATA_ROOT=$(lire_simple SHH_DATA_ROOT)
 	SHH_ALERTE_ETAT=${SHH_ALERTE_ETAT:-$(lire_simple SHH_ALERTE_ETAT)}
 fi
@@ -274,15 +281,18 @@ charger_secrets() {
 		l=$(printf '%s' "$v" | od -An -v -tx1 | tr -d ' \n')
 		valeurs+=("$l" "${l^^}")
 	done
+	# La plus longue d'abord : une valeur qui en commence une autre n'en laisse pas la fin.
+	if [ "${#valeurs[@]}" -gt 0 ]; then
+		mapfile -t valeurs < <(printf '%s\n' "${valeurs[@]}" | awk '{print length($0) "\t" $0}' | sort -rn | cut -f2-)
+	fi
 	v="" l=""
 }
 # filtre_secrets : filtre (entrée → sortie, en flux) ; chaque valeur secrète remplacée par
-# « [secret retiré] », la plus longue d'abord. Valeurs passées par un tube, jamais en argument.
+# « [secret retiré] ». Valeurs passées par un tube, jamais en argument.
 filtre_secrets() {
 	awk -v f=/dev/fd/3 '
 	BEGIN {
 		while ((getline l < f) > 0) if (l != "") v[++n] = l
-		for (i = 2; i <= n; i++) for (j = i; j > 1 && length(v[j]) > length(v[j - 1]); j--) { t = v[j]; v[j] = v[j - 1]; v[j - 1] = t }
 	}
 	{
 		s = $0
@@ -396,7 +406,7 @@ ecrire_rapport() {
 	d=$(date '+%Y-%m-%d %H:%M:%S %Z')
 	# « Rapport : » seulement s'il a vraiment été écrit (disque plein : dit).
 	if { mkdir -p "$rapports" && chmod 0700 "$rapports" && nettoyer "urgence.sh $cas $* — $d
-Copie du dépôt : $(if [ "$lecture_seule" = 1 ]; then echo "NON VÉRIFIÉE (lecture seule)"; elif [ -n "$copie_desc" ]; then echo "commit signé $copie_desc, plus récent que le commit installé (mise à jour non installée)"; else echo "commit installé, sans modification"; fi)
+Copie du dépôt : $(if [ "$env_refuse" = 1 ]; then echo "vérifiée, mais deploy/.env absent ou refusé (lecture seule)"; elif [ "$lecture_seule" = 1 ]; then echo "NON VÉRIFIÉE (lecture seule)"; elif [ -n "$copie_desc" ]; then echo "commit signé $copie_desc, plus récent que le commit installé (mise à jour non installée)"; else echo "commit installé, sans modification"; fi)
 
 $rapport
 Code de sortie : $code
@@ -436,7 +446,7 @@ script() {
 	local nom=$1 f=$2
 	shift 2
 	if [ "$lecture_seule" = 1 ]; then
-		echo "(non lancé : copie du dépôt modifiée)"
+		echo "(non lancé : lecture seule)"
 		return 1
 	fi
 	x "$nom" "$here/$f" "$@" </dev/null 2>&1
@@ -446,7 +456,11 @@ charger_secrets
 preparer_pieges
 trap 'ecrire_rapport "$@"' EXIT
 dire "Commande d'urgence : $cas ($(date '+%Y-%m-%d %H:%M:%S %Z'))"
-if [ "$lecture_seule" = 1 ]; then
+if [ "$env_refuse" = 1 ]; then
+	resultat 1
+	dire "" "!! ATTENTION : $env_file absent ou refusé : lecture seule, seul « couper » reste possible." \
+		"!! Ce n'est pas toi qui l'as changé ? Traite la machine comme compromise (README §6)."
+elif [ "$lecture_seule" = 1 ]; then
 	resultat 2
 	dire "" \
 		"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" \
@@ -627,8 +641,7 @@ acces_a_changer() { # <a|c>
 		"- certificats HTTPS : leurs clés privées sont dans caddy/" "    → les révoquer ; ne jamais reprendre caddy/ sur la machine neuve" \
 		"" \
 		"Change ces accès depuis UN AUTRE POSTE, jamais depuis ce serveur, puis réinstalle une machine neuve (README §1, §2, §6)."
-	t=$(head -c 20 "$etat/compromission" 2>/dev/null | tr -dc '0-9') || t=""
-	[[ $t =~ ^[0-9]+$ ]] || t=$(date +%s)
+	t=$(date_compromission)
 	dire "Données personnelles peut-être lues : notification à la CNIL dans les 72 h, avant le $(date -d "@$((t + 72 * 3600))" '+%d/%m à %H:%M %Z') (README §6, point 3)."
 }
 
@@ -777,13 +790,23 @@ Ensuite seulement, efface-les du serveur :
 	fi
 }
 
+# date_compromission : date Unix de la découverte (la plus ancienne notée : les 72 h de la CNIL
+# partent d'elle) ; rien de noté : maintenant.
+date_compromission() {
+	local t
+	t=$(cat -- "$etat/compromission" "$root/urgence/compromission" 2>/dev/null | grep -xE '[0-9]{1,11}' | sort -n | sed -n 1p) || true
+	printf '%s\n' "${t:-$(date +%s)}"
+}
 noter_compromission() {
+	local t
 	[ "$lecture_seule" = 0 ] || return 0
-	{ mkdir -p "$etat" && chmod 0700 "$etat" && date +%s >"$etat/compromission"; } 2>/dev/null ||
-		dire "Compromission NON notée dans $etat (disque plein ?)."
-	if monte; then
-		{ mkdir -p "$root/urgence" && chmod 0700 "$root/urgence" && date +%s >"$root/urgence/compromission"; } 2>/dev/null || true
-	fi
+	t=$(date_compromission)
+	noter_date "$etat" "$t" || dire "Compromission NON notée dans $etat (disque plein ?)."
+	if monte; then noter_date "$root/urgence" "$t" || true; fi
+}
+noter_date() { # <dossier> <date> ; déjà notée : pas réécrite (disque plein : elle serait vidée)
+	[ "$(cat -- "$1/compromission" 2>/dev/null)" != "$2" ] || return 0
+	{ mkdir -p "$1" && chmod 0700 "$1" && printf '%s\n' "$2" >"$1/compromission"; } 2>/dev/null
 }
 
 # --- couper (action) ----------------------------------------------------------------------------
@@ -796,7 +819,7 @@ noter_compromission() {
 couper_agir() {
 	local s svc ids ok=1 gel=0 ecoute
 	if [ "$lecture_seule" = 1 ]; then
-		dire "Créations NON gelées : deploy.sh vient de la copie modifiée (non lancé)."
+		dire "Créations NON gelées : deploy.sh non lancé en lecture seule."
 	elif s=$(script DEPLOY deploy.sh admin freeze); then
 		gel=1
 		dire "$s"
@@ -849,7 +872,7 @@ couper_agir() {
 }
 
 # --- Cas ----------------------------------------------------------------------------------------
-# couper : toujours permis, même copie du dépôt modifiée (A7) : docker et systemctl seulement.
+# couper : toujours permis, même copie du dépôt modifiée ou deploy/.env refusé (A7) : docker et systemctl seulement.
 cas_couper() {
 	local e
 	titre "Couper le site"
@@ -965,12 +988,10 @@ limite_maj() {
 	date -d "@$t" '+%Y-%m-%d %H:%M:%S'
 }
 paquets_mis_a_jour() { # noms des paquets installés ou mis à jour depuis la limite
-	awk -v lim="$(limite_maj)" '($1 " " $2) >= lim && ($3 == "upgrade" || $3 == "install") {sub(/:.*/, "", $4); print $4}' \
-		"$sys/var/log/dpkg.log" 2>/dev/null | sort -u
+	tournes "$sys/var/log/dpkg.log" | awk -v lim="$(limite_maj)" '($1 " " $2) >= lim && ($3 == "upgrade" || $3 == "install") {sub(/:.*/, "", $4); print $4}' | sort -u
 }
 date_maj() { # jour de la dernière mise à jour lue dans dpkg.log
-	awk -v lim="$(limite_maj)" '($1 " " $2) >= lim && ($3 == "upgrade" || $3 == "install") {d = $1} END {print d}' \
-		"$sys/var/log/dpkg.log" 2>/dev/null
+	tournes "$sys/var/log/dpkg.log" | awk -v lim="$(limite_maj)" '($1 " " $2) >= lim && ($3 == "upgrade" || $3 == "install") {d = $1} END {print d}'
 }
 
 # controle_integrite : integrite.sh verifier, sortie dans integ_sortie ; 0 rien de changé,
@@ -1022,7 +1043,6 @@ pose_en_cours() {
 	m=$(date +%s)
 	[ "$t" -le $((m + 300)) ] && [ $((m - t)) -lt 900 ]
 }
-
 
 # signaux_integrite : alertes en cours qui ne laissent pas de fichier changé (A4), une par ligne.
 signaux_integrite() {
@@ -1085,8 +1105,10 @@ garder_preuve() {
 # piège ouvert). flux_integrite : l'enquête est lancée par ce cas (son « À faire » en tient compte).
 signal_cle=""
 flux_integrite=0
+# traces_ok : 1 si ce passage a pris les traces (lu aussi par ssh-inconnue avant le retrait).
+traces_ok=0
 cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans integ_sortie]
-	local s diffs="" tri d f c=0 piege signaux traces_ok=0
+	local s diffs="" tri d f c=0 piege signaux
 	titre "Intégrité"
 	flux_integrite=1
 	if [ "$lecture_seule" = 1 ]; then
@@ -1201,7 +1223,9 @@ cas_integrite() { # [deja : integrite.sh verifier déjà lancé, sortie dans int
 				if d=$(script DEPLOY deploy.sh --apres-tri "$f" "$cur"); then
 					dire "$d"
 					rm -f -- "$etat/couper-volontaire"
-					dire "Version signée remise : le site est en ligne. Créations peut-être encore gelées : sudo $depot/deploy/deploy.sh admin unfreeze quand tu le décides."
+					dire "Version signée remise : le site est en ligne. Encore arrêtés, à relancer quand tu le décides :" \
+						"    créations gelées : sudo $depot/deploy/deploy.sh admin unfreeze" \
+						"    actions du tableau de bord : sudo systemctl enable --now shhdrop-action.timer"
 				else
 					dire "$d" "Remise en échec : le site reste coupé."
 					resultat 2
@@ -1411,7 +1435,7 @@ cas_materiel() {
 }
 
 cas_systeme() {
-	local maj ntp
+	local maj ntp s
 	titre "Système"
 	maj=$(x APT apt list --upgradable </dev/null 2>/dev/null | grep -c -- '-security' || true)
 	dire "Mises à jour de sécurité en attente : ${maj:-0}"
@@ -1426,12 +1450,21 @@ cas_systeme() {
 	dire "Charge : $(cut -d' ' -f1-3 "$sys/proc/loadavg" 2>/dev/null || echo "?") (processeurs : $(nproc 2>/dev/null || echo "?"))"
 	if [ "${maj:-0}" -gt 0 ] && garde "installer les mises à jour (elles changent les fichiers du système, donc les preuves)" &&
 		confirmer "Installer les mises à jour (apt-get upgrade non interactif, comme le tableau de bord) ?"; then
-		dire "$(x APT env DEBIAN_FRONTEND=noninteractive apt-get -q -o DPkg::Lock::Timeout=600 update </dev/null 2>&1 | tail -n 3 || true)"
-		dire "$(x APT env DEBIAN_FRONTEND=noninteractive apt-get -q -o DPkg::Lock::Timeout=600 -y \
-			-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade </dev/null 2>&1 | tail -n 10 || true)"
+		if s=$(x APT env DEBIAN_FRONTEND=noninteractive apt-get -q -o DPkg::Lock::Timeout=600 --error-on=any update </dev/null 2>&1 | tail -n 3) &&
+			dire "$s" &&
+			s=$(x APT env DEBIAN_FRONTEND=noninteractive apt-get -q -o DPkg::Lock::Timeout=600 -y \
+				-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade </dev/null 2>&1 | tail -n 10); then
+			dire "$s"
+		else
+			dire "$s" "Mises à jour en ÉCHEC (voir ci-dessus)."
+			resultat 1
+		fi
 	fi
 	if [ "$ntp" != yes ] && confirmer "Relancer la synchronisation de l'horloge (systemd-timesyncd) ?"; then
-		x SYSTEMCTL systemctl restart systemd-timesyncd.service </dev/null >/dev/null 2>&1 || dire "Relance en échec."
+		x SYSTEMCTL systemctl restart systemd-timesyncd.service </dev/null >/dev/null 2>&1 || {
+			dire "Relance en échec."
+			resultat 1
+		}
 	fi
 }
 
@@ -1462,7 +1495,7 @@ cas_ssh_inconnue() {
 		[ "$uid" = 0 ] || { [ "$uid" -ge 1000 ] && [ "$uid" -lt 65534 ]; } || continue
 		for f in "$h/.ssh/authorized_keys" "$h/.ssh/authorized_keys2"; do
 			[ -f "$sys$f" ] || continue
-			while IFS= read -r l; do
+			while IFS= read -r l || [ -n "$l" ]; do
 				[[ $l =~ ^[[:space:]]*(#|$) ]] && continue
 				n=$((n + 1))
 				e=$(printf '%s\n' "$l" | x SSHKEYGEN ssh-keygen -lf - 2>/dev/null) || e="(empreinte illisible)"
@@ -1488,12 +1521,16 @@ cas_ssh_inconnue() {
 		dire "Une seule clé : elle n'est pas retirée ici (tu ne pourrais plus te connecter)."
 		return 0
 	fi
+	if [ "$traces_ok" = 0 ] || [[ $incomplets == *cles.txt* ]]; then
+		dire "Retrait de la clé NON proposé : les traces, qui gardent cette clé comme preuve, passent d'abord. Relance : sudo $depot/deploy/urgence.sh ssh-inconnue"
+		return 0
+	fi
 	confirmer "Retirer maintenant la clé n°$choix de ${fichiers[$k]} (les traces sont prises) ?" || return 0
 	f=$sys${fichiers[$k]}
 	tmp=$(mktemp -- "$(dirname -- "$f")/.authorized_keys.XXXXXX")
 	tmp_a_effacer=$tmp
 	e=0
-	while IFS= read -r l; do
+	while IFS= read -r l || [ -n "$l" ]; do
 		if [ "$e" = 0 ] && [ "$l" = "${cles[$k]}" ]; then
 			e=1
 			continue
@@ -1861,12 +1898,15 @@ evenements() {
 	fin=$(date +%s)
 	# 1. Fichiers du système (hors volume des données, dossiers des traces, pseudo-systèmes) :
 	# mtime, ctime (ne se règle pas à la main) et date de création (btime, si le système la donne).
+	# Un nom avec un saut de ligne inventerait des lignes : seul son dossier est dit. Une date au-delà
+	# de 11 chiffres serait sautée par date et décalerait les suivantes : bornée.
 	pr=(-path "$sys/proc" -o -path "$sys/sys" -o -path "$sys/dev" -o -path "$sys/run" -o -path "$sys$root"
 		-o -path "$rapports" -o -path "$ew" -o -path "$sys/var/lib/docker/overlay2/*/merged")
-	{ x FIND find "$sys/" "$sys/dev/shm" \( "${pr[@]}" \) -prune -o \( -type f -o -type l \) -printf '%T@ %C@ %B@ %m %p\n' </dev/null 2>/dev/null || true; } |
+	{ x FIND find "$sys/" "$sys/dev/shm" \( "${pr[@]}" \) -prune -o -path $'*\n*' -prune -printf '%T@ %C@ %B@ %m %h/(nom avec un saut de ligne)\n' -o \( -type f -o -type l \) -printf '%T@ %C@ %B@ %m %p\n' </dev/null 2>/dev/null || true; } |
 		awk -v d="$fenetre_debut" -v s="$sys" '
+		function heure(x) { return x > 99999999999 ? 99999999999 : x + 0 }
 		{
-			m = $1 + 0; c = $2 + 0; b = ($3 ~ /^[0-9]/ && $3 + 0 > 0) ? $3 + 0 : -1; mo = $4
+			m = heure($1 + 0); c = heure($2 + 0); b = ($3 ~ /^[0-9]/ && $3 + 0 > 0) ? heure($3 + 0) : -1; mo = $4
 			p = $0; sub(/^[^ ]+ [^ ]+ [^ ]+ [^ ]+ /, "", p)
 			if (s != "" && index(p, s) == 1) p = substr(p, length(s) + 1)
 			if (p == "") next
@@ -1888,7 +1928,7 @@ evenements() {
 		}
 		function hors_maj(t,   i) { for (i = 1; i <= nm; i++) if (t - mj[i] <= 600 && mj[i] - t <= 600) return 0; return 1 }
 		index($4, dep) == 1 || index($4, "/opt/shhdrop/") == 1 || index($4, rap) == 1 {next}
-		($4 ~ /^\/(usr\/)?(s?bin|lib(32|64|x32)?)\// && hors_maj($1 + 0)) || ($4 in pg) || $4 ~ /^\/(tmp|var\/tmp|dev\/shm|root|home|opt|usr\/local)\// || (length($3) == 4 && substr($3, 1, 1) ~ /[4-7]/) || '"$PERSISTANCE_AWK"' {
+		($4 ~ /^\/(usr\/)?(s?bin|lib(32|64|x32)?)\// && hors_maj($1 + 0)) || ($4 in pg) || $4 ~ /\(nom avec un saut de ligne\)$/ || $4 ~ /^\/(tmp|var\/tmp|dev\/shm|root|home|opt|usr\/local)\// || (length($3) == 4 && substr($3, 1, 1) ~ /[4-7]/) || '"$PERSISTANCE_AWK"' {
 		x = ($2 == "changé") ? " (droits, propriétaire ou date de modification changés après coup)" : ""
 		print $1 "\tfichier\t" $2 " : " $4 " (droits " $3 ")" x
 	}' "$ew/fichiers" >"$ew/chrono"
@@ -2115,20 +2155,21 @@ section_resume() {
 	printf '   Certitude : faible (traces regroupées par heure : plus de 30 min sans trace, ou une nouvelle connexion SSH à clé inconnue, ouvrent une visite).\n'
 	# 3. Encore là : sessions ouvertes (sauf la tienne, ce terminal), processus lancés pendant une
 	# visite et toujours vivants (sauf ce script et ses parents), leurs connexions établies.
-	moi=$(tty 2>/dev/null) || moi=""
-	moi=${moi#/dev/}
 	# Ce script : ses parents (sudo, ton shell), lui-même et ses sous-shells, tout ce qu'il a lancé
 	# (descendants de $$ et de $BASHPID, par l'arbre des processus), et ta session d'audit. Un
 	# processus lancé pendant l'enquête par un autre compte ou une autre session compte.
 	p=$$
+	# Terminaux de tous les parents : sudo (use_pty) en ouvre un second, who liste celui de SSH.
+	moi=" "
 	for i in $(seq 1 50); do
 		ancetres+="$p "
-		p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ') || break
+		read -r p txt < <(ps -o ppid=,tty= -p "$p" 2>/dev/null) || break
+		moi+="$txt "
 		[[ $p =~ ^[0-9]+$ ]] && [ "$p" -gt 1 ] || break
 	done
 	ancetres+="$BASHPID "
 	who_s=$(x WHO who </dev/null 2>/dev/null) || who_ok=0
-	sessions=$(awk -v moi="$moi" 'NF && $2 != moi' <<<"$who_s")
+	sessions=$(awk -v moi="$moi" 'NF && !index(moi, " " $2 " ")' <<<"$who_s")
 	ps_s=$(x PS ps -eo pid=,ppid=,etimes=,args= </dev/null 2>/dev/null) || ps_s=""
 	miens=" "
 	if [ -n "$ma_session" ]; then
@@ -2321,7 +2362,7 @@ section_vu() { # <différences d'intégrité>
 			[ -f "$sys$f" ] || continue
 			mo=$(stat -c %Y -- "$sys$f" 2>/dev/null) || mo=0
 			printf '    %s (modifié le %s UTC%s) :\n' "$f" "$(utc "$mo")" "$([ "$mo" -ge "$fenetre_debut" ] && echo ", DANS LA FENÊTRE")"
-			while IFS= read -r k; do
+			while IFS= read -r k || [ -n "$k" ]; do
 				[[ $k =~ ^[[:space:]]*(#|$) ]] && continue
 				l=$(printf '%s\n' "$k" | x SSHKEYGEN ssh-keygen -lf - 2>/dev/null) || l=""
 				printf '      %s\n' "${l:-(empreinte illisible) ${k:0:60}…}"
@@ -2330,7 +2371,7 @@ section_vu() { # <différences d'intégrité>
 	done <"$sys/etc/passwd"
 	if [ -s "$sys/etc/ld.so.preload" ]; then printf -- '-- /etc/ld.so.preload NON VIDE (bibliothèque chargée dans chaque programme) :\n%s\n' "$(sed 's/^/    /' "$sys/etc/ld.so.preload")"; fi
 	printf -- '-- Minuteurs systemd :\n%s\n' "$({ x SYSTEMCTL systemctl list-timers --all --no-pager </dev/null 2>/dev/null || true; } | sed 's/^/    /')"
-	printf -- '-- Conteneurs et images Docker (attendus : shhdrop, caddy) :\n%s\n%s\n' \
+	printf -- '-- Conteneurs et images Docker (attendus : shhdrop, caddy, et relais-turn et relais-oxapay s'"'"'ils sont activés) :\n%s\n%s\n' \
 		"$({ x DOCKER docker ps -a --no-trunc --format '{{.CreatedAt}}  {{.Names}}  {{.Image}}  {{.Status}}' </dev/null 2>/dev/null || true; } | sed 's/^/    /')" \
 		"$({ x DOCKER docker images --no-trunc --format '{{.CreatedAt}}  {{.Repository}}:{{.Tag}}  {{.ID}}' </dev/null 2>/dev/null || true; } | sed 's/^/    /')"
 	printf -- '-- Modules du noyau chargés : %s (liste dans modules.txt des traces si elles ont été prises)\n' "$(wc -l <"$sys/proc/modules" 2>/dev/null || echo "?")"
@@ -2404,7 +2445,7 @@ section_corriger() {
 	esac
 	printf '2. Changer les accès, tous, depuis UN AUTRE POSTE (tableau « Accès à changer » de sudo %s/deploy/urgence.sh integrite).\n' "$depot"
 	printf '3. Réinstaller une machine neuve (README §1, §2, §6) ; reprendre les bases comptes.db/paiements.db d'"'"'une sauvegarde d'"'"'AVANT la date d'"'"'entrée ; jamais secrets/ ni caddy/.\n'
-	printf '4. Sur la machine neuve, vérifier : clé SSH (ta nouvelle clé seulement), comptes et sudoers, unités et minuteurs systemd, crontabs, conteneurs (shhdrop, caddy et relais-turn seulement), images signées, pièges reposés.\n'
+	printf '4. Sur la machine neuve, vérifier : clé SSH (ta nouvelle clé seulement), comptes et sudoers, unités et minuteurs systemd, crontabs, conteneurs (shhdrop, caddy, relais-turn et relais-oxapay seulement), images signées, pièges reposés.\n'
 	printf '5. Données personnelles peut-être lues : notification à la CNIL dans les 72 h (README §6, point 3).\n'
 	printf 'Ce rapport est une aide, pas une preuve certaine : chaque élément dit d'"'"'où il vient ; ce qui n'"'"'a pas été enregistré (lectures de fichiers ordinaires, journal effacé par un redémarrage) reste inconnu.\n'
 }
@@ -2442,7 +2483,7 @@ enqueter() {
 	{
 		printf 'Enquête : chemin de l'"'"'attaque (urgence.sh enquete, %s)\n' "$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 		printf 'Fenêtre : du %s UTC au %s UTC (%s)\n' "$(utc "$fenetre_debut")" "$(utc "$(date +%s)")" "$fenetre_raison"
-		printf 'Adresses IP gardées (traces d'"'"'incident, D42-107) ; secrets retirés ; pièges nommés « piège n°k ». Volume des données exclu.\n\n'
+		printf 'Adresses IP gardées (traces d'"'"'incident, D42-107) ; secrets retirés ; pièges nommés « piège n°k ». Non fouillés : le volume des données, /run et %s ; les fichiers de la copie du dépôt sont seulement dans fichiers-modifies.txt.\n\n' "$rapports"
 		section_resume
 		printf '== CHRONOLOGIE ==\n'
 		printf '(fichiers notables : dépôt d'"'"'outils, persistance, SUID, pièges, les autres dans fichiers-modifies.txt ; connexions SSH du registre ; commandes et fichiers sensibles d'"'"'auditd, « ta session » = celle qui lance cette enquête ; démarrage ; mises en ligne ; paquets ; Docker)\n'
