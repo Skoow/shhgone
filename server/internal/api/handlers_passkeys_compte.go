@@ -47,7 +47,7 @@ func (a compteAPI) reauthDebut(w http.ResponseWriter, r *http.Request) {
 }
 
 // reauthFin : { but, etape, credential } → { enveloppes }. But « compte » : session récente
-// 5 min, liée à la passkey qui a signé ; enveloppes : les siennes, comme connexion/fin. But
+// 5 min, liée à la passkey qui a signé ; enveloppes : les siennes, comme signin/finish. But
 // « salons » : assertion vérifiée seulement, enveloppes vides. But autre que celui de l'étape :
 // 404 not_found (l'étape reste) ; but absent ou inconnu : 400.
 func (a compteAPI) reauthFin(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +150,7 @@ func (a compteAPI) passkeysFin(w http.ResponseWriter, r *http.Request) {
 
 // credID : identifiant de passkey (1 à 1 023 octets, base64url sans bourrage, forme canonique).
 func credID(s string) ([]byte, error) {
-	b, err := b64.Strict().DecodeString(s)
+	b, err := b64.DecodeString(s)
 	if err != nil || len(b) < 1 || len(b) > compte.CredIDMax || b64.EncodeToString(b) != s {
 		return nil, errBadRequest
 	}
@@ -158,7 +158,7 @@ func credID(s string) ([]byte, error) {
 }
 
 // passkeysEnveloppe : { env } → {} : une enveloppe de plus pour la passkey liée à la session
-// (celle de la dernière assertion : connexion/fin ou reauth/fin ; jamais un cred_id du corps) ;
+// (celle de la dernière assertion : signin/finish ou reauth/finish ; jamais un cred_id du corps) ;
 // 409 enveloppes_max à la cinquième ; 403 sans_passkey pour une session ouverte par la clé de
 // récupération (reauth d'abord) ; la même enveloppe deux fois : 200.
 func (a compteAPI) passkeysEnveloppe(w http.ResponseWriter, r *http.Request) {

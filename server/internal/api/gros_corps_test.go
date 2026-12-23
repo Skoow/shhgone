@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -47,7 +49,7 @@ func TestGrosCorpsBornes(t *testing.T) {
 		t.Fatalf("trop long : %v", err)
 	}
 	// Deux lectures en cours depuis la même connexion : la troisième est refusée (503 busy),
-	// une autre connexion du même bloc passe encore, puis le bloc est plein à 4.
+	// une autre connexion du même bloc passe encore.
 	// Clés du limiteur : si lireGros prenait encore le préfixe en clair, ces deux places ne
 	// compteraient pas pour la connexion et la troisième lecture passerait.
 	k64, k48 := e.srv.lim.Key(netip.MustParseAddr("2001:db8:1::1"))
@@ -94,4 +96,73 @@ func TestLireGrosCorpsInterdit(t *testing.T) {
 	r.Header.Set("Content-Type", "application/json")
 	var v struct{}
 	_ = lire(httptest.NewRecorder(), r, &v, maxJSON+1)
+}
+
+// jamaisLu : corps qui signale sa lecture.
+type jamaisLu struct{ lu bool }
+
+func (j *jamaisLu) Read([]byte) (int, error) { j.lu = true; return 0, io.EOF }
+
+// Places prises : 503 busy, jamais 400 ; exclusion : gestion vérifiée avant toute lecture.
+func TestGrosCorpsOccupe(t *testing.T) {
+	e, _ := newEnvSalonCompteAvec(t, true)
+	in := e.inscrire(t, remoteC, "zoe")
+	k := newKeys()
+	if code, corps := e.creerPour(t, k, in.session, remoteC, 4, 1); code != 201 {
+		t.Fatal(code, corps)
+	}
+	k64, k48 := e.srv.lim.Key(netip.MustParseAddr(strings.Split(remoteC, ":")[0]))
+	for range 8 { // IPv4 : le plafond du bloc
+		f, err := grosCorps.Acquire(k64, k48)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(f)
+	}
+	for nom, r := range map[string]req{
+		"coffre": {method: "PUT", path: "/api/account/vault/private", hdr: sess(in.session),
+			body: mustJSON(map[string]any{"if_gen": 1, "blob": coffreB64("SHH-ACCT1", 2)})},
+		"exclusion": {method: "POST", path: "/api/rooms/exclude", hdr: hdrExclure(k.gestion, newKeys()), body: []byte(`{}`)},
+		"jetons": {method: "POST", path: "/api/payment/tokens", hdr: map[string]string{"X-Shh-Pass": passB64(1)},
+			body: []byte(`{"requetes":["AA"]}`)},
+	} {
+		r.remote = remoteC
+		w := e.do(r)
+		if w.Code != 503 || jsonOf(t, w)["error"] != "busy" || w.Header().Get("Retry-After") == "" {
+			t.Errorf("%s : %d %s", nom, w.Code, w.Body)
+		}
+	}
+	// Gestion d'aucun salon : refusée sans lire le corps ni prendre de place.
+	c := &jamaisLu{}
+	r := httptest.NewRequest("POST", "/api/rooms/exclude", c)
+	r.ContentLength = 100 << 10
+	r.Header.Set("Content-Type", "application/json")
+	for n, x := range hdrExclure(rnd(32), newKeys()) {
+		r.Header.Set(n, x)
+	}
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, r)
+	if w.Code != 403 || c.lu {
+		t.Fatalf("gestion inconnue : %d, corps lu %v", w.Code, c.lu)
+	}
+}
+
+// Un bloc /48 ne tient que 8 places.
+func TestGrosCorpsParBloc(t *testing.T) {
+	e := newEnv(t, false, nil)
+	prendre := func(i int) error {
+		f, err := grosCorps.Acquire(e.srv.lim.Key(netip.MustParseAddr(fmt.Sprintf("2001:db8:7:%x::1", i))))
+		if err == nil {
+			t.Cleanup(f)
+		}
+		return err
+	}
+	for i := range 8 {
+		if err := prendre(i); err != nil {
+			t.Fatal(i, err)
+		}
+	}
+	if prendre(8) == nil {
+		t.Fatal("neuvième place du bloc accordée")
+	}
 }

@@ -43,7 +43,6 @@ const (
 	// base64url, 87 403 caractères) et l'en-tête.
 	maxFinalizeJSON = 96 << 10
 	captchaTTL      = 10 * time.Minute // durée du jeton shown_at (= celle du défi ALTCHA)
-	uploadTTL       = 6 * time.Hour    // = share.uploadWindow (spec §24, §41.2)
 	// downloadTTL : durée du jeton de téléchargement, qui n'est plus plafonnée à expires_at :
 	// elle borne la grâce d'une ouverture active après l'échéance (spec §41.8).
 	downloadTTL   = 6 * time.Hour
@@ -76,9 +75,6 @@ const (
 	xferWindow  = 30 * time.Second
 	xferMinRate = 16 << 10 // octets par seconde
 	slotRetry   = 5 * time.Second
-	// budgetRetry : Retry-After d'une ouverture qui a lu tout son budget (share.ReadBudget).
-	// Le budget ne se recharge pas : seul un nouveau déverrouillage rouvre la lecture.
-	budgetRetry = 60 * time.Second
 	// Surveillances tenues (GET /api/shares/watch, spec §41.8) : 25 s au plus, 2 par
 	// connexion, 256 au total par défaut (Capacity.Watches ; pas de borne propre au /48 : la
 	// spécification n'en fixe pas).
@@ -389,7 +385,7 @@ func NewWithProbes(svc *share.Service, sig *token.Signer, lim *limits.Limiter, c
 // Salons : réglages du salon. Valeur zéro : salon désactivé (aucune route, CSP inchangée).
 // Origin : origine publique du site (config.Config.Origin), donnée seulement si SHH_SALONS=1.
 // M : gestionnaire des salons ; nil → aucune route /api/rooms/* (même 404 qu'une route
-// inconnue). Les quotas du salon restent dans cette couche (limiteur lim passé à New).
+// inconnue). Les quotas du salon restent dans cette couche (limiteur lim passé à NewWithProbes).
 //
 // Comptes : service du compte (SHH_COMPTES=1, qui exige SHH_SALONS=1) ; nil → aucune route
 // /api/account/* (même 404 qu'une route inconnue). Rangé ici : le compte ne sert qu'à créer des
@@ -397,7 +393,7 @@ func NewWithProbes(svc *share.Service, sig *token.Signer, lim *limits.Limiter, c
 //
 // Paiement : service du paiement (SHH_PAIEMENT=1, conception du paiement §10) ; nil → aucune
 // route /api/payment/* (même 404 qu'une route inconnue). Rangé ici pour garder la signature de
-// New ; indépendant du salon et du compte.
+// NewWithProbes ; indépendant du salon et du compte.
 type Salons struct {
 	Origin string
 	// Turn : relais des appels (SHH_TURN_URLS, SHH_TURN_SECRET_FILE) ; URLs vide, ou paiement
@@ -640,7 +636,7 @@ func long(p string) bool {
 }
 
 // statutW : retient le code de la réponse. Unwrap : http.ResponseController (Flush, échéances)
-// atteint l'original ; ReadFrom garde la copie directe du fichier vers la connexion.
+// atteint l'original.
 type statutW struct {
 	http.ResponseWriter
 	code int
@@ -658,13 +654,6 @@ func (w *statutW) Write(b []byte) (int, error) {
 		w.code = http.StatusOK
 	}
 	return w.ResponseWriter.Write(b)
-}
-
-func (w *statutW) ReadFrom(r io.Reader) (int64, error) {
-	if w.code == 0 {
-		w.code = http.StatusOK
-	}
-	return io.Copy(w.ResponseWriter, r)
 }
 
 func (w *statutW) Unwrap() http.ResponseWriter { return w.ResponseWriter }

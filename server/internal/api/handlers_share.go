@@ -41,7 +41,7 @@ func altchaSalt(payload string) (string, error) {
 	return p.Salt, nil
 }
 
-// GET /api/captcha : défi ALTCHA + jeton signé de l'heure d'affichage (valable 2 min),
+// GET /api/captcha : défi ALTCHA + jeton signé de l'heure d'affichage (valable captchaTTL),
 // lié à ce défi : un shown_at ne sert qu'une fois, puisque le défi est à usage unique.
 func (s *server) captcha(w http.ResponseWriter, r *http.Request) {
 	ch, err := s.cap.Challenge(ipOf(r))
@@ -626,7 +626,7 @@ func (s *server) destroy(w http.ResponseWriter, r *http.Request) {
 		Proof     string          `json:"proof"`
 		Reason    json.RawMessage `json:"reason"`    // valeur brute : null, "" ou "REPORT" refusés
 		Categorie json.RawMessage `json:"categorie"` // seulement avec reason "report"
-		Grant     *string         `json:"grant"`     // seulement avec reason "report"
+		Grant     *string         `json:"grant"`     // toujours obligatoire
 	}
 	if err := readJSON(w, r, &b); err != nil {
 		fail(w, err)

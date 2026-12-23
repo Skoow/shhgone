@@ -141,14 +141,16 @@ func TestManageSurveiller(t *testing.T) {
 		t.Fatalf("%+v", et)
 	}
 
-	// Fin de l'attente sans changement : l'état présent, inchangé.
+	// Fin de l'attente sans changement : l'état présent, échéance comprise.
+	avant := etatsDe(t, e.do(req{method: "POST", path: "/api/manage/watch", body: corpsSuivi(k, 0, "ready")}))[0].ExpiresIn
 	go func() {
 		res <- e.do(req{method: "POST", path: "/api/manage/watch", body: corpsSuivi(k, 1, "ready")})
 	}()
 	time.Sleep(100 * time.Millisecond)
+	e.clk.Add(20 * time.Second)
 	fw.ch <- time.Now()
-	if et := etatsDe(t, <-res); et[0].OpensUsed != 1 || fw.last() != watchHold {
-		t.Fatalf("%+v %v", et, fw.last())
+	if et := etatsDe(t, <-res); et[0].OpensUsed != 1 || fw.last() != watchHold || et[0].ExpiresIn != avant-20 {
+		t.Fatalf("%+v %v (échéance avant l'attente : %d)", et, fw.last(), avant)
 	}
 
 	// Suppression pendant l'attente : « absent ».

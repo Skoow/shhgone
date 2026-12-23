@@ -41,14 +41,3 @@ func (s *Service) OpenSegment(id string, n, openN int) (*Segment, error) {
 func (s *Service) Grow(id string, bucket int) error { return s.GrowCharged(id, bucket, nil) }
 
 func ValidateFinalize(r FinalizeReq) error { return ValidateFinalizeTier(r, Gratuit) }
-
-// Len : nombre de flux inscrits.
-func (r *Streams) Len() int {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	n := 0
-	for _, m := range r.live {
-		n += len(m)
-	}
-	return n
-}

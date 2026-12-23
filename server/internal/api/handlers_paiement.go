@@ -102,7 +102,10 @@ func (a paiementAPI) emettre(w http.ResponseWriter, r *http.Request) {
 		Requetes []string `json:"requetes"`
 		Usage    *string  `json:"usage"`
 	}
-	if err := readJSONMax(w, r, &b, maxEmettreJSON); err != nil || len(b.Requetes) == 0 || len(b.Requetes) > paiement.MaxRequetes ||
+	if err := a.lireGros(w, r, &b, maxEmettreJSON); errors.Is(err, compte.ErrBusy) {
+		failPaiement(w, paiement.ErrOccupe)
+		return
+	} else if err != nil || len(b.Requetes) == 0 || len(b.Requetes) > paiement.MaxRequetes ||
 		b.Usage != nil && (*b.Usage != "appel" || len(b.Requetes) != 1) {
 		failPaiement(w, errBadRequest)
 		return

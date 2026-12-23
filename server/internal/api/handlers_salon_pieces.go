@@ -305,7 +305,7 @@ func (a salonAPI) lireSegmentPiece(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	l, err := a.m.OuvrirSegment(r.Context(), mb, id, n)
 	if errors.Is(err, salon.ErrBudget) {
-		writeRetry(w, http.StatusTooManyRequests, "budget", budgetRetry)
+		writeErr(w, http.StatusTooManyRequests, "budget") // ne se recharge jamais : sans délai
 		return
 	}
 	if errors.Is(err, salon.ErrSortie) {

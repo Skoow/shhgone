@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"github.com/skoow/shhdrop/server/internal/limits"
 	"io"
 	"net/http"
 	"time"
 
 	"github.com/skoow/shhdrop/server/internal/captcha"
 	"github.com/skoow/shhdrop/server/internal/compte"
+	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paiement"
 )
 
@@ -145,12 +145,12 @@ func failCompte(w http.ResponseWriter, err error) {
 // lire : corps JSON strict (readJSONMax) et sans aucun `null`. Même échéance de lecture que
 // readJSONMax, posée avant la première lecture.
 //
-// Gros corps (max au-delà de maxJSON : coffres, fin d'inscription, récupération) : le jeton est
-// dans le corps, donc tout est lu avant de pouvoir refuser. Sans borne, quelques centaines de
+// Gros corps (max au-delà de maxJSON : coffres, fin d'inscription, jetons, exclusion) : lus avant
+// de pouvoir tout vérifier. Sans borne, quelques centaines de
 // connexions tenaient chacune 1 Mio pendant l'échéance de lecture et faisaient tuer le serveur
 // par le noyau. Trois garde-fous avant la première lecture :
 // longueur annoncée exigée et sous le plafond (pas d'envoi par blocs), et une place de
-// grosCorps (16 en tout, 2 par connexion, 4 par bloc /48), sinon 503 busy et connexion fermée :
+// grosCorps (64 en tout, 2 par connexion, 8 par bloc /48), sinon 503 busy et connexion fermée :
 // lireGros seulement, lire refuse un tel plafond (erreur de programmation).
 func lire(w http.ResponseWriter, r *http.Request, v any, max int64) error {
 	if max > maxJSON {
@@ -475,7 +475,11 @@ func (a compteAPI) ecrireCoffre(sorte compte.Coffre) http.HandlerFunc {
 			IfGen *uint64 `json:"if_gen"`
 			Blob  string  `json:"blob"`
 		}
-		if err := a.lireGros(w, r, &b, maxCoffreJSON); err != nil || b.IfGen == nil {
+		if err := a.lireGros(w, r, &b, maxCoffreJSON); err != nil {
+			failCompte(w, err)
+			return
+		}
+		if b.IfGen == nil {
 			failCompte(w, errBadRequest)
 			return
 		}

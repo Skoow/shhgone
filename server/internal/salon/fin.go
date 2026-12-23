@@ -68,17 +68,11 @@ func (m *Manager) DetruireSignaler(sGestion, jeton []byte) (premier bool, err er
 }
 
 func (m *Manager) detruireDemande(sGestion, jeton []byte, signaler bool) (premier bool, err error) {
-	now := m.cfg.Now().Unix()
 	switch {
 	case sGestion != nil:
-		v := share.Verifier(sGestion)
-		if v == nil {
-			return false, ErrNotFound
-		}
-		var id string
-		if err := m.cfg.DB.QueryRow(`SELECT id FROM salons WHERE manage_v=? AND expires_at>? AND failed_attempts<?`,
-			v, now, maxEssais).Scan(&id); err != nil {
-			return false, notFound(err)
+		id, err := m.gere(share.Verifier(sGestion))
+		if err != nil {
+			return false, err
 		}
 		premier, _ := m.detruireAvec(id, signaler) // partie disque ratée : reprise par Tick
 		return premier, nil

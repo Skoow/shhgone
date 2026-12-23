@@ -182,14 +182,9 @@ func (m *Manager) ColisDe(mb Membre) ([]byte, error) {
 // titulaires présents (siège, nonce_arrivée, clé), siège 0 compris s'il en a publié une.
 // J_gestion d'aucun salon vivant : ErrNotFound ; salon pas en mémoire : liste vide.
 func (m *Manager) ClesRetour(jGestion []byte) ([]CleRetour, error) {
-	if len(jGestion) != 32 {
-		return nil, ErrNotFound
-	}
-	now := m.cfg.Now()
-	var id string
-	if err := m.cfg.DB.QueryRow(`SELECT id FROM salons WHERE manage_v=? AND expires_at>? AND failed_attempts<?`,
-		jGestion, now.Unix(), maxEssais).Scan(&id); err != nil {
-		return nil, notFound(err)
+	id, err := m.gere(jGestion)
+	if err != nil {
+		return nil, err
 	}
 	m.mu.Lock()
 	s := m.salons[id]

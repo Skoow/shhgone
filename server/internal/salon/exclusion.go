@@ -77,6 +77,29 @@ var crochetExclure func()
 // d'écrire au plus ce segment dans une pièce de l'exclu. C'est sans risque : la pièce ne peut
 // plus être finalisée ni liée (jeton révoqué : FinalizePiece, Recevoir rendent ErrExcluded),
 // elle n'est lue par personne, et elle est effacée sous PieceSansSegment (15 min) par Tick.
+// Gere : manageV est celui d'un salon vivant (sinon ErrForbidden) ; l'API le vérifie avant de lire
+// le corps d'une exclusion.
+func (m *Manager) Gere(manageV []byte) error {
+	_, err := m.gere(manageV)
+	if errors.Is(err, ErrNotFound) {
+		return ErrForbidden
+	}
+	return err
+}
+
+// gere : id du salon vivant géré par manageV, ou ErrNotFound.
+func (m *Manager) gere(manageV []byte) (id string, err error) {
+	if len(manageV) != 32 {
+		return "", ErrNotFound
+	}
+	err = m.cfg.DB.QueryRow(`SELECT id FROM salons WHERE manage_v=? AND expires_at>? AND failed_attempts<?`,
+		manageV, m.cfg.Now().Unix(), maxEssais).Scan(&id)
+	if err != nil {
+		return "", notFound(err)
+	}
+	return id, nil
+}
+
 func (m *Manager) Exclure(r ExclureReq) error {
 	if len(r.ManageV) != 32 {
 		return ErrForbidden

@@ -11,7 +11,7 @@ import (
 )
 
 // mesurer (tableau de bord, D42-57) : réponses 5xx comptées, durées notées hors flux longs, les
-// WebSocket (salon, boîtes) jamais enveloppés, Flush et copie directe toujours atteints.
+// WebSocket (salon, boîtes) jamais enveloppés, Flush toujours atteint.
 func TestMesurer(t *testing.T) {
 	s := &server{usage: &usage.Counters{}, latences: &usage.Latences{}}
 	var vu http.ResponseWriter
@@ -20,7 +20,7 @@ func TestMesurer(t *testing.T) {
 		vu = w
 		switch {
 		case code == 0:
-			io.Copy(w, strings.NewReader("corps")) // ReadFrom, code implicite 200
+			io.Copy(w, strings.NewReader("corps")) // code implicite 200
 		case code == 1:
 			if err := http.NewResponseController(w).Flush(); err != nil {
 				t.Errorf("Flush : %v", err)

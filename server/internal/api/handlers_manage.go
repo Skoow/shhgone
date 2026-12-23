@@ -207,6 +207,10 @@ func (s *server) manageSurveiller(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-chg:
 		case <-fin:
+			if etats, _, err = lire(); err != nil { // expires_in_s a vieilli pendant l'attente
+				fail(w, err)
+				return
+			}
 			repondre(etats)
 			return
 		case <-r.Context().Done():

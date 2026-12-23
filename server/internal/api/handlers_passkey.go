@@ -157,10 +157,10 @@ func (a compteAPI) connexionDebut(w http.ResponseWriter, r *http.Request) {
 // connexionFin : { etape, credential, persistante, etiquette, altcha, hp, shown_at } → { session,
 // h, cred_id, enveloppes, blob_profil, gen_profil, blob_prive, gen_prive } ; enveloppes : les
 // enveloppes PRF de la passkey qui a signé (0 à 4, base64url de 60 octets) : l'appareil les essaie
-// toutes ; aucune ne s'ouvre : K_compte autrement (conception §5.5), puis passkeys/enveloppe.
+// toutes ; aucune ne s'ouvre : K_compte autrement (conception §5.5), puis passkeys/envelope.
 //
 // Preuve anti-robot (décision du 26 novembre, conception du compte par passkey §6.4) : jointe ici,
-// à la requête qui SUIT le geste, jamais à connexion/debut (chargée avant le geste, pour
+// à la requête qui SUIT le geste, jamais à signin/begin (chargée avant le geste, pour
 // qu'aucune requête ni aucune attente ne s'intercale entre le clic et navigator.credentials.get).
 // Vérifiée avant l'étape : une preuve absente, fausse, rejouée ou échue rend 400 bad_request sans
 // consommer l'étape ni compter d'échec de connexion.

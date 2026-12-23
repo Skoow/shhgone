@@ -187,7 +187,7 @@ func TestLectureBudget(t *testing.T) {
 	}
 	w := e.getPiece(j[1], id, 0)
 	expect(t, w, 429, "")
-	if jsonOf(t, w)["error"] != "budget" || w.Header().Get("Retry-After") == "" {
+	if jsonOf(t, w)["error"] != "budget" || w.Header().Get("Retry-After") != "" {
 		t.Fatal("refus du budget :", w.Body.String())
 	}
 	expect(t, e.getPiece(j[0], id, 0), 200, "")

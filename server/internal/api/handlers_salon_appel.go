@@ -192,7 +192,6 @@ func (a salonAPI) appel(w http.ResponseWriter, r *http.Request) {
 	ttl := min(turnTTL, reste).Truncate(time.Second)
 	nom, mdp := identifiantsTurn(a.turn.Secret, a.turn.now().Add(ttl), alea[:])
 	a.usage.IdentifiantsTurn()
-	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, struct {
 		URLs       []string `json:"urls"`
 		Username   string   `json:"username"`

@@ -193,13 +193,11 @@ func (a salonAPI) creer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.Compte = &c.H
-		// Palier déjà atteint : refusé avant la preuve anti-robot (ROBUSTESSE-3).
-		if err := a.m.VerifierPalier(req); err != nil {
-			failSalon(w, err)
-			return
-		}
-	} else if err := a.m.VerifierPalier(req); err != nil {
-		failSalon(w, err) // sans compte : durées de Gratuit (24 h au plus)
+	}
+	// Palier déjà atteint (sans compte : durées de Gratuit, 24 h au plus) : refusé avant la preuve
+	// anti-robot (ROBUSTESSE-3).
+	if err := a.m.VerifierPalier(req); err != nil {
+		failSalon(w, err)
 		return
 	}
 	if err := a.antiRobot(b.Altcha, b.ShownAt, b.HP, ip); err != nil {
@@ -484,6 +482,11 @@ func (a salonAPI) exclure(w http.ResponseWriter, r *http.Request) {
 		failSalon(w, salon.ErrForbidden)
 		return
 	}
+	manageV := share.Verifier(sg)
+	if err := a.m.Gere(manageV); err != nil {
+		failSalon(w, err)
+		return
+	}
 	var b struct {
 		Seat   *int    `json:"seat"`
 		Nonce  *string `json:"nonce_arrivee"`
@@ -501,7 +504,10 @@ func (a salonAPI) exclure(w http.ResponseWriter, r *http.Request) {
 			Blob  string `json:"parcel"`
 		} `json:"parcels"`
 	}
-	if err := readJSONMax(w, r, &b, maxExclureJSON); err != nil || b.R == nil || b.KdfOps == nil || b.KdfMem == nil ||
+	if err := a.lireGros(w, r, &b, maxExclureJSON); errors.Is(err, compte.ErrBusy) {
+		failSalon(w, salon.ErrBusy)
+		return
+	} else if err != nil || b.R == nil || b.KdfOps == nil || b.KdfMem == nil ||
 		b.Seat != nil && (*b.Seat < 0 || *b.Seat > 255) || (b.Desc == nil) != (b.RD == nil) ||
 		b.Desc == nil && b.Parcels != nil || len(b.Parcels) > 19 {
 		failSalon(w, errBadRequest)
@@ -510,7 +516,7 @@ func (a salonAPI) exclure(w http.ResponseWriter, r *http.Request) {
 	var errs [4]error
 	var kn []byte
 	kn, errs[0] = headerSecret(r, "X-Shh-Access-New")
-	req := salon.ExclureReq{ManageV: share.Verifier(sg), AccessNewV: share.Verifier(kn), KdfOps: *b.KdfOps,
+	req := salon.ExclureReq{ManageV: manageV, AccessNewV: share.Verifier(kn), KdfOps: *b.KdfOps,
 		KdfMem: *b.KdfMem, R: *b.R}
 	req.ProofV, errs[1] = secret(b.ProofV, 32)
 	req.Salt, errs[2] = secret(b.Salt, 16)

@@ -70,6 +70,17 @@ func (r *Streams) Revoke(key string) int {
 	return len(m)
 }
 
+// Len : nombre de flux inscrits (tests de share et de salon).
+func (r *Streams) Len() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, m := range r.live {
+		n += len(m)
+	}
+	return n
+}
+
 // ctxReader refuse toute lecture dès que ctx est annulé : la copie d'un segment vers la
 // réponse s'arrête à la tranche suivante (io.Copy lit par 32 Kio).
 type ctxReader struct {
