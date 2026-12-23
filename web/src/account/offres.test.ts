@@ -8,7 +8,7 @@ import { offresDe, passConnus } from "./offres";
 import { passEnEntree } from "./pass";
 import { priveVide } from "./vaults";
 
-const pass = (n: number, o: Partial<PassGarde> = {}): PassGarde => ({ id: `id${n}`, pass: new Uint8Array(32).fill(n), offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: n, ...o });
+const pass = (n: number, o: Partial<PassGarde> = {}): PassGarde => ({ id: `id${n}`, pass: new Uint8Array(32).fill(n), offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: n, ...o });
 const etat = (o: Partial<EtatGarde> = {}): EtatGarde => ({ etat: "payee", offre: "plus", fin: "2026-12-29", droits: [], jour: "2026-11-28", ...o });
 const AUJ = "2026-11-28";
 

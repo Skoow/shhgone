@@ -75,7 +75,7 @@
           // OFFRES-16 : rangé « offert » seulement si le serveur le dit (champ `offert` de l'état ;
           // le porteur connaît déjà P, rien de plus n'est appris) ; sinon c'est un pass payé dont
           // la date de commande est inconnue ici (aucune note de vente sans elle).
-          await garder(idb, { id, pass, offre: r.offre, jours: 365, moyen: r.offert ? "offert" : "crypto", enAttente: false, cree: r.offert ? Date.now() : 0 });
+          await garder(idb, { id, pass, offre: r.offre, jours: 365, moyen: r.offert ? "offert" : "carte", enAttente: false, cree: r.offert ? Date.now() : 0 });
         }
         // S26 : l'état lu est gardé pour la journée, comme au retour d'un achat (OffersReturn) :
         // la carte « Votre compte » connaît la date de fin sans autre requête. garder() venait de

@@ -2,11 +2,11 @@
   // Page Offres : la durée (un mois ou un an), les trois offres (Plus
   // mis en avant ; toute la carte choisit l'offre) et le comparatif aligné sur leurs colonnes (les
   // cartes ne disent que le prix et une ligne-clé, le tableau seul porte le détail) ; dessous, le
-  // panneau de paiement (récapitulatif, moyen, exécution immédiate, bouton). Téléphone : le détail
+  // panneau de paiement (récapitulatif, exécution immédiate, bouton). Téléphone : le détail
   // est dans chaque carte, sans tableau. Chiffres lus dans PAID et limits.ts.
   //
-  // Paiement (conception du paiement ; D42-44 : paiement unique en cryptomonnaie seulement, un
-  // achat = une période, rien n'est reconduit) : le bouton n'est actif que si CE serveur propose
+  // Paiement (conception du paiement ; D42-44 : paiement unique, un achat = une période, rien
+  // n'est reconduit) : le bouton n'est actif que si CE serveur propose
   // ce moyen (GET /api/payment ; démo, serveur sans paiement : inactif, bouton « Bientôt ») et la
   // case d'exécution immédiate cochée (D42-55 ; jamais précochée, §38.1). Le pays de l'acheteur n'est ni demandé
   // ni deviné (D42-45). Au clic : un pass P est tiré et rangé
@@ -99,9 +99,8 @@
     // Appels (8 décembre) : « 2 min » en gratuit, « Illimité » avec Plus et Pro.
     { k: t("offers.cmp.calls"), v: (x: Tier) => (x === "free" ? t("offers.cmp.callsFree", { min: APPEL_GRATUIT_MIN }) : t("offers.cmp.illimite")), calls: true },
   ]);
-  // Moyen de paiement : un seul, la cryptomonnaie (D42-44), en paiement unique. Pas de choix à
-  // faire : l'étape 1 le dit, sans bouton.
-  const MOYEN: Moyen = "crypto";
+  // Un seul moyen de paiement (D42-121) : aucun choix à faire.
+  const MOYEN: Moyen = "carte";
   // Ce que l'offre choisie ajoute au gratuit (lu dans PAID et limits.ts). OFFRES-3 (campagne
   // d'essais du 6 décembre) : ce qu'on achète est ce qui marche ; plus de ligne « Bientôt ».
   const adds = $derived(
@@ -174,7 +173,6 @@
     };
   });
   let waiver = $state(false);
-  const who = $derived(t("offers.who.crypto"));
   // Première raison qui empêche de payer (dite sous le bouton), ou null. Paiement pas ouvert sur
   // ce serveur (ou pas encore lu) : bloqué sans phrase ("") ; le bouton dit « Bientôt ».
   const blocage = $derived(serveur === null ? "" : !serveur.moyens.includes(MOYEN) ? t("offers.need.means") : !waiver ? t("offers.need.waiver") : null);
@@ -344,16 +342,8 @@
         {/if}
       </div>
 
-      <section class="stp" aria-labelledby="{uid}-s1">
-        <h3 id="{uid}-s1"><span class="n num" aria-hidden="true">1</span>{t("offers.means.title")}</h3>
-        <p class="mn" data-means="crypto">
-          <span class="mt">{t("offers.means.crypto")}</span>
-          <span class="ms">{t("offers.means.crypto.sub")}</span>
-        </p>
-      </section>
-
-      <section class="stp" aria-labelledby="{uid}-s2">
-        <h3 id="{uid}-s2"><span class="n num" aria-hidden="true">2</span>{t("offers.waiver.title")}</h3>
+      <section class="stp" aria-labelledby="{uid}-acces">
+        <h3 id="{uid}-acces">{t("offers.waiver.title")}</h3>
         <label class="waiver">
           <input type="checkbox" bind:checked={waiver} disabled={ferme} data-waiver />
           <span>{t("offers.waiver")}</span>
@@ -366,7 +356,7 @@
       {/if}
       <!-- Redémarrage annoncé (D42-32) : aucune nouvelle commande d'ici la fin de la maintenance. -->
       <button type="button" class="go" disabled={chosen === null || blocage !== null || busy || going || creationsFermees()} aria-describedby="{uid}-wait" onclick={payer} data-pay>
-        {ferme ? t("offers.soon") : going ? t("offers.going", { who }) : t("offers.continue", { who })}
+        {ferme ? t("offers.soon") : going ? t("offers.going") : t("offers.continue")}
       </button>
       {#if erreur}
         <p class="err" role="alert" data-pay-error>{erreur === "maintenance" ? texteBandeau() || t("offers.err.maintenance") : erreur === "debit" ? texteDebit() : t(`offers.err.${erreur}`)}{#if erreur === "compte" && chosen}{" "}<a href={href(avecSuite("/account/sign-in", `${chosen}-${billing}`))}>{t("offers.err.compte.link")}</a>{/if}</p>
@@ -833,44 +823,9 @@
     gap: var(--sp-2);
   }
   h3 {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
     margin: 0;
     font-size: 1rem;
     font-weight: 650;
-  }
-  .n {
-    display: inline-grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    background: rgb(var(--accent-rgb) / 0.12);
-    color: var(--accent-text);
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 700;
-  }
-  .mn {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    column-gap: var(--sp-3);
-    min-height: 44px;
-    padding: 10px var(--sp-3);
-    border-radius: var(--r-md);
-    background: var(--surface-1);
-    margin: 0;
-    box-shadow: inset 0 0 0 1px var(--hair-2);
-  }
-  .mt {
-    font-weight: 620;
-  }
-  .ms {
-    color: var(--text-2);
-    font-size: 0.8125rem;
   }
   .waiver:has(input:focus-visible) {
     outline: 2px solid var(--accent-text);

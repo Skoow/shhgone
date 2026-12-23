@@ -42,14 +42,14 @@ describe("supprimerTout", () => {
   });
 
   it("avec deux pass payés et un accès offert : pass révoqués (rien d'autre), PUIS compte supprimé, puis pass effacés", async () => {
-    const { d, log } = deps([pass("A", "crypto", 1), pass("B", "offert", 2), pass("C", "crypto", 3)]);
+    const { d, log } = deps([pass("A", "carte", 1), pass("B", "offert", 2), pass("C", "carte", 3)]);
     const p = await tout(supprimerTout(d));
     expect(log).toEqual(["avant", "revoquer 1", "revoquer 2", "revoquer 3", "supprimer", "oublier compte", "oublier pass A,B,C", "effacer appareil"]);
     expect(p).toEqual([{ etape: "pass" }, { etape: "compte" }, { etape: "fini", salonsFermes: 2 }]);
   });
 
   it("révocation impossible (réseau, serveur) : rien n'est supprimé, ErreurPass ; les pass suivants ne sont pas touchés", async () => {
-    const { d, log } = deps([pass("A", "crypto", 1), pass("B", "offert", 2)]);
+    const { d, log } = deps([pass("A", "carte", 1), pass("B", "offert", 2)]);
     d.revoquer.mockResolvedValueOnce("erreur");
     await expect(tout(supprimerTout(d))).rejects.toBeInstanceOf(ErreurPass);
     expect(log).toEqual(["avant"]);
@@ -61,7 +61,7 @@ describe("supprimerTout", () => {
   });
 
   it("réessai après un échec : la révocation reprend depuis le début (idempotente), puis tout part", async () => {
-    const { d, log } = deps([pass("A", "crypto", 1)]);
+    const { d, log } = deps([pass("A", "carte", 1)]);
     d.revoquer.mockResolvedValueOnce("erreur");
     await expect(tout(supprimerTout(d))).rejects.toBeInstanceOf(ErreurPass);
     log.length = 0;
@@ -70,7 +70,7 @@ describe("supprimerTout", () => {
   });
 
   it("refus avant (attente après une récupération, réseau) : rien n'est supprimé, aucun pass touché", async () => {
-    const { d, log } = deps([pass("A", "crypto", 1)]);
+    const { d, log } = deps([pass("A", "carte", 1)]);
     d.avant.mockRejectedValueOnce(Object.assign(new Error("attente"), { code: "attente" }));
     await expect(tout(supprimerTout(d))).rejects.toThrow("attente");
     expect(log).toEqual([]);
@@ -87,7 +87,7 @@ describe("supprimerTout", () => {
 
   // Décision du propriétaire du 6 décembre (campagne d'essais, n° 10).
   it("case « Supprimer aussi mes partages en cours » cochée : partages détruits AVANT les pass et le compte", async () => {
-    const { d, log } = deps([pass("A", "crypto", 1)]);
+    const { d, log } = deps([pass("A", "carte", 1)]);
     const detruirePartages = vi.fn(async () => (log.push("partages"), 0));
     const p = await tout(supprimerTout({ ...d, detruirePartages }));
     expect(log).toEqual(["avant", "partages", "revoquer 1", "supprimer", "oublier compte", "oublier pass A", "effacer appareil"]);
@@ -95,7 +95,7 @@ describe("supprimerTout", () => {
   });
 
   it("un partage pas détruit : ErreurPartages, rien d'autre (ni pass révoqué, ni compte supprimé)", async () => {
-    const { d, log } = deps([pass("A", "crypto", 1)]);
+    const { d, log } = deps([pass("A", "carte", 1)]);
     const detruirePartages = vi.fn(async () => (log.push("partages"), 2));
     const e = await tout(supprimerTout({ ...d, detruirePartages })).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ErreurPartages);

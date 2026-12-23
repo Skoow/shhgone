@@ -24,11 +24,8 @@ const AAD = "shhdrop-pass/v1/";
  * Même valeur dans le coffre privé du compte (account/pass.ts) ; les apps la liront telle quelle.
  */
 export type OriginePass = Moyen | "offert";
-/**
- * Origines lues. Les moyens retirés le 1er décembre 2026 (D42-44) ne sont plus acceptés, même à
- * la lecture (D42-52) : aucun pass n'a jamais été vendu par eux (paiement jamais ouvert).
- */
-export const ORIGINES_PASS: readonly OriginePass[] = ["crypto", "offert"];
+/** Origine lue (appareil, coffre) ; null si inconnue. « crypto », écrit avant D42-121, se lit « carte » : un pass payé. */
+export const lireOrigine = (v: unknown): OriginePass | null => (v === "offert" ? v : v === "carte" || v === "crypto" ? "carte" : null);
 
 export type PassGarde = {
   id: string;
@@ -112,6 +109,7 @@ async function lirePassesUneFois(idb: IDBFactory): Promise<PassGarde[] | null> {
         const o = JSON.parse(new TextDecoder().decode(pt)) as Record<string, unknown>;
         pt.fill(0);
         const pass = typeof o.p === "string" ? unb64u(o.p) : null;
+        const moyen = lireOrigine(o.moyen);
         // Ancien enregistrement (avant D42-44) : son champ `renouvelle` est ignoré. Avant
         // D42-45, il peut aussi porter un lieu déclaré : ignoré lui aussi.
         if (
@@ -119,12 +117,12 @@ async function lirePassesUneFois(idb: IDBFactory): Promise<PassGarde[] | null> {
           pass.length !== 32 ||
           (o.offre !== "plus" && o.offre !== "pro") ||
           (o.jours !== 30 && o.jours !== 365) ||
-          !(ORIGINES_PASS as readonly unknown[]).includes(o.moyen) ||
+          moyen === null ||
           typeof o.en_attente !== "boolean" ||
           !Number.isSafeInteger(o.cree)
         )
           continue;
-        out.push({ id, pass, offre: o.offre, jours: o.jours, moyen: o.moyen as OriginePass, enAttente: o.en_attente, cree: o.cree as number, ...(o.compte === true ? { compte: true } : {}) });
+        out.push({ id, pass, offre: o.offre, jours: o.jours, moyen, enAttente: o.en_attente, cree: o.cree as number, ...(o.compte === true ? { compte: true } : {}) });
       } catch {
         // enregistrement abîmé : ignoré
       }

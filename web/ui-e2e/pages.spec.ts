@@ -275,11 +275,9 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   await co.locator('[data-tier="pro"] .big').click();
   const sum = co.locator("[data-summary]");
   expect(norm(await sum.innerText())).toMatch(/Pro · Un mois · 25 €/);
-  // Un seul moyen, dit sans choix à faire : paiement unique en cryptomonnaie (D42-44).
-  await expect(co.locator("[data-means]")).toHaveCount(1);
-  await expect(co.locator('[data-means="crypto"]')).toContainText("Cryptomonnaie");
-  await expect(sum.locator("[data-once]")).toContainText("Paiement unique en cryptomonnaie");
-  expect(norm(await co.innerText())).not.toMatch(/abonnement|renouvel|carte bancaire/i);
+  // Paiement unique ; aucun moyen annoncé tant qu'aucun prestataire n'est choisi (D42-121).
+  await expect(sum.locator("[data-once]")).toContainText("Paiement unique pour la durée choisie");
+  expect(norm(await co.innerText())).not.toMatch(/abonnement|renouvel|crypto|carte bancaire/i);
   // OFFRES-3 (campagne d'essais du 6 décembre) : ce qu'on achète est ce qui marche, plus de ligne « Bientôt ».
   await expect(co.locator(".adds li").filter({ hasText: "première ouverture" })).toHaveCount(0);
   await expect(co.locator(".adds li")).toHaveCount(2);

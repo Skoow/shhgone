@@ -94,17 +94,15 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     flushSync();
     const sum = document.querySelector("[data-summary]")!;
     expect(n(sum.querySelector(".st")!.textContent)).toBe(n(`Plus · Un mois · ${PAID.plus.month} €`));
-    // Paiement unique en cryptomonnaie (D42-44) : dit dans le récapitulatif, jamais « abonnement ».
-    expect(n(sum.querySelector("[data-once]")!.textContent)).toBe("Paiement unique en cryptomonnaie pour la durée choisie. Aucune reconduction : rien n'est prélevé ensuite. À la fin, l'offre s'arrête ; vous pouvez en racheter une.");
+    // Paiement unique (D42-44) : dit dans le récapitulatif, jamais « abonnement ».
+    expect(n(sum.querySelector("[data-once]")!.textContent)).toBe("Paiement unique pour la durée choisie. Aucune reconduction : rien n'est prélevé ensuite. À la fin, l'offre s'arrête ; vous pouvez en racheter une.");
     // Taille, durée (D42-90 : plus d'ouvertures en plus ; ligne « bientôt » retirée, OFFRES, 6 décembre).
     expect(sum.querySelectorAll(".adds li")).toHaveLength(2);
     expect(sum.querySelector(".adds")!.textContent).not.toMatch(/ouvertures/u);
     expect(pay.disabled).toBe(true);
     expect(document.querySelector("[data-waiver]")!.closest("[data-summary]")).toBe(sum);
-    // Un seul moyen, sans choix à faire : ni carte, ni autre prestataire, ni choix de renouvellement.
-    expect([...document.querySelectorAll("[data-means]")].map((m) => [m.getAttribute("data-means"), n(m.textContent)])).toEqual([["crypto", "Cryptomonnaie Paiement unique pour la durée choisie"]]);
-    expect(document.querySelector("[data-means] input, [data-renew]")).toBeNull();
-    expect(document.querySelector("[data-checkout]")!.textContent).not.toMatch(/abonnement|renouvel|carte bancaire/iu);
+    // D42-121 : aucun moyen de paiement annoncé tant qu'aucun prestataire n'est choisi.
+    expect(document.querySelector("[data-checkout]")!.textContent).not.toMatch(/abonnement|renouvel|crypto|carte bancaire/iu);
     (document.querySelectorAll<HTMLInputElement>("[data-billing] input")[1]!).click();
     flushSync();
     expect(n(sum.querySelector(".st")!.textContent)).toBe(n(`Plus · Un an · ${PAID.plus.year} €`));
@@ -179,14 +177,14 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
     // Seule l'offre a été lue : aucune commande, aucun défi anti-robot.
     expect(f.mock.calls.map((c) => String(c[0])).filter((u) => !u.endsWith("/api/payment"))).toEqual([]);
   });
-  // D42-45 : le pays de l'acheteur n'est plus demandé ; phrases retirées ; deux étapes.
+  // D42-45 : le pays de l'acheteur n'est plus demandé ; phrases retirées ; une seule étape.
   for (const ouvert of [false, true])
-    it(`ni pays ni phrases retirées, étapes 1 et 2 (paiement ${ouvert ? "ouvert : bouton actif sans pays" : "fermé : « Bientôt », sans phrase"})`, async () => {
+    it(`ni pays ni phrases retirées, une seule étape (paiement ${ouvert ? "ouvert : bouton actif sans pays" : "fermé : « Bientôt », sans phrase"})`, async () => {
       if (ouvert)
         vi.stubGlobal(
           "fetch",
           vi.fn(async (u: string) => {
-            if (String(u).endsWith("/api/payment")) return new Response(JSON.stringify({ v: 1, moyens: ["crypto"], bientot: [] }), { status: 200 });
+            if (String(u).endsWith("/api/payment")) return new Response(JSON.stringify({ v: 1, moyens: ["carte"], bientot: [] }), { status: 200 });
             return new Response("", { status: 404 });
           }),
         );
@@ -203,7 +201,7 @@ describe("Offres : cartes, comparatif, panneau de paiement, questions", () => {
       flushSync();
       const co = document.querySelector("[data-checkout]")!;
       expect(co.querySelector("select, [data-pays], [data-pay-closed]")).toBeNull();
-      expect([...co.querySelectorAll(".pay h3")].map((h) => n(h.textContent))).toEqual(["1Moyen de paiement", "2Accès immédiat"]);
+      expect([...co.querySelectorAll(".pay h3")].map((h) => n(h.textContent))).toEqual(["Accès immédiat"]);
       expect(co.textContent).not.toMatch(/pays|fuseau horaire|Union européenne|pas encore ouvert sur ce serveur|Rien n'est demandé ni prélevé|page sécurisée du prestataire, jamais sur Shhgone/iu);
       const pay = co.querySelector<HTMLButtonElement>("[data-pay]")!;
       const attente = co.querySelector("[data-wait]")!;

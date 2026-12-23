@@ -43,7 +43,7 @@ function portLibre(): Promise<number> {
 type Relais = { url: string; secretFile: string };
 
 const test = base.extend<{ relais: Relais; paiementServeur: boolean }, { site: string; shhcheck: string }>({
-  // false : comme la production tant que la clé OxaPay n'est pas posée (SHH_PAIEMENT à 0).
+  // false : comme la production sans paiement (SHH_PAIEMENT à 0).
   paiementServeur: [true, { option: true }],
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
   // Binaire du relais, construit une fois par processus de test depuis deploy/shhcheck.

@@ -4,7 +4,7 @@
 // paiement/pass.ts). Le serveur ne garde que l'empreinte du
 // pass, rattachée au compte (D42-61, D42-65).
 import { b64u, unb64u } from "../engine/pure";
-import { garder, lirePasses, ORIGINES_PASS, type OriginePass, type PassGarde } from "../paiement/pass";
+import { garder, lireOrigine, lirePasses, type PassGarde } from "../paiement/pass";
 import type { CoffrePrive, EntreePrivee } from "./vaults";
 
 /** Entrée du coffre : identifiant de l'enregistrement de l'appareil, pass et formule ; rien d'autre. */
@@ -15,22 +15,23 @@ export function passEnEntree(g: PassGarde): EntreePrivee {
 /**
  * Pass lu dans le coffre ; null s'il est mal formé (ignoré, jamais une erreur de session). Une
  * entrée écrite avant D42-44 porte encore `renouvelle` (ignoré). Une entrée écrite avant D42-45
- * peut porter un lieu déclaré : ignoré à la lecture, plus jamais écrit. Origines : ORIGINES_PASS.
+ * peut porter un lieu déclaré : ignoré à la lecture, plus jamais écrit. Origine : lireOrigine.
  */
 export function passDeEntree(e: EntreePrivee): PassGarde | null {
   try {
     const pass = typeof e.p === "string" ? unb64u(e.p) : null;
+    const moyen = lireOrigine(e.moyen);
     if (
       pass === null ||
       pass.length !== 32 ||
       (e.offre !== "plus" && e.offre !== "pro") ||
       (e.jours !== 30 && e.jours !== 365) ||
-      !(ORIGINES_PASS as readonly unknown[]).includes(e.moyen) ||
+      moyen === null ||
       !Number.isSafeInteger(e.cree)
     )
       return null;
     // Rangé depuis le coffre : une commande d'un autre appareil n'attend plus rien ici.
-    return { id: e.id, pass, offre: e.offre, jours: e.jours, moyen: e.moyen as OriginePass, enAttente: false, cree: e.cree as number };
+    return { id: e.id, pass, offre: e.offre, jours: e.jours, moyen, enAttente: false, cree: e.cree as number };
   } catch {
     return null;
   }

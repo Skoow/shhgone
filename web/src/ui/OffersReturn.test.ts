@@ -13,7 +13,7 @@ type Etat = Record<string, unknown> | "ferme" | null;
 let app: Record<string, unknown> | null = null;
 let idb: FakeIdb;
 const passe = (n: number) => new Uint8Array(32).fill(n);
-const commande = (n: number, enAttente: boolean) => garder(idb, { id: `c${n}`, pass: passe(n), offre: "plus", jours: 30, moyen: "crypto", enAttente, cree: n });
+const commande = (n: number, enAttente: boolean) => garder(idb, { id: `c${n}`, pass: passe(n), offre: "plus", jours: 30, moyen: "carte", enAttente, cree: n });
 const PAYEE = { etat: "payee", offre: "plus", fin: "2999-01-01" };
 
 function ouvrir(etats: Record<number, Etat>) {

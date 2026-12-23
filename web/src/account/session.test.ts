@@ -1177,7 +1177,7 @@ describe("session et déconnexion", () => {
 
   it("commanderOffre : la session du compte part avec la commande ; sans session, « compte » sans requête ; 401 : oubliée", async () => {
     const pass = new Uint8Array(32).fill(5) as Bytes;
-    const d = { offre: "plus", jours: 30, moyen: "crypto", renonciation: true } as const;
+    const d = { offre: "plus", jours: 30, moyen: "carte", renonciation: true } as const;
     expect(await C.commanderOffre(pass, d, PREUVE)).toEqual({ erreur: "compte" });
     await inscription();
     const [jeton] = srv.sessions.keys();
@@ -1604,7 +1604,7 @@ describe("preuve anti-robot de la connexion et de la récupération", () => {
 // par parcours du tableau de §6.4 qui touche l'appareil ; garantie : aucune offre payée perdue ou
 // orpheline.
 describe("pass et compte : jamais divergents (conception du paiement §6.4)", () => {
-  const paye = (o: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 5, ...o });
+  const paye = (o: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: 5, ...o });
   const memes = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
   const dansCoffre = (p: Uint8Array) => (C.account.prive?.pass ?? []).some((e) => typeof e.p === "string" && memes(unb64u(e.p), p));
   const ici = async () => (await lirePasses(idb)).map((g) => ({ b: b64u(g.pass), compte: g.compte === true, attente: g.enAttente }));

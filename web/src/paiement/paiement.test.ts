@@ -21,28 +21,13 @@ function net(reply: (s: Seen) => Response | Promise<Response>) {
 }
 const rep = (v: unknown, status = 200) => new Response(v === null ? null : JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
 const P = new Uint8Array(32).fill(7);
-const demande: A.Demande = { offre: "pro", jours: 365, moyen: "crypto", renonciation: true };
+const demande: A.Demande = { offre: "pro", jours: 365, moyen: "carte", renonciation: true };
 const preuve: A.Preuve = { altcha: "eyJzYWx0IjoieCJ9", hp: "", shown_at: "v1.jeton" };
 
 describe("adresses de redirection", () => {
-  it("D42-54 : seulement la page de paiement d'OxaPay", () => {
-    expect(A.ORIGINES).toEqual(["https://pay.oxapay.com/"]);
-    expect(A.adresseSure("https://pay.oxapay.com/13355044/193139644")).toBe(true);
-    for (const u of [
-      "https://pay.oxapay.com/",
-      "http://pay.oxapay.com/13355044/193139644",
-      "https://pay.oxapay.com.evil.example/1",
-      "https://api.oxapay.com/v1/payment/1",
-      "https://oxapay.com/pay/1",
-      "https://user@pay.oxapay.com/1",
-      "https://pay.oxapay.com:8443/1",
-      "https://paie.example/i/45",
-      "https://btcpay.example/i/45",
-      "https://nowpayments.io/payment/?iid=1",
-      "/pricing",
-      "",
-    ])
-      expect(A.adresseSure(u), u).toBe(false);
+  it("D42-121 : aucun prestataire, donc aucune redirection", () => {
+    expect(A.ORIGINES).toEqual([]);
+    expect(A.adresseSure("https://paie.example/i/45")).toBe(false);
   });
 
   it("règle de la liste fermée (essayée sur une origine de test) : seulement ses pages", () => {
@@ -67,12 +52,12 @@ describe("adresses de redirection", () => {
 
 describe("couche HTTP du paiement", () => {
   it("offre : moyens du serveur, ni TVA ni pays ; 404 ou réponse invalide : null", async () => {
-    const { n, seen } = net(() => rep({ v: 1, moyens: ["carte", "crypto", "inconnu"], bientot: ["appel_audio"] }));
-    expect(await A.lireOffre(n)).toEqual({ moyens: ["crypto"], bientot: ["appel_audio"] });
-    const avec = { v: 1, moyens: ["crypto"], bientot: [] };
-    expect(await A.lireOffre(net(() => rep(avec)).n)).toEqual({ moyens: ["crypto"], bientot: [] });
+    const { n, seen } = net(() => rep({ v: 1, moyens: ["carte", "inconnu"], bientot: ["appel_audio"] }));
+    expect(await A.lireOffre(n)).toEqual({ moyens: ["carte"], bientot: ["appel_audio"] });
+    const avec = { v: 1, moyens: ["carte"], bientot: [] };
+    expect(await A.lireOffre(net(() => rep(avec)).n)).toEqual({ moyens: ["carte"], bientot: [] });
     // D42-53 : un ancien serveur qui enverrait encore un régime de TVA : ignoré, jamais rendu.
-    expect(await A.lireOffre(net(() => rep({ ...avec, tva: { regime: "france", taux: 2000 } })).n)).toEqual({ moyens: ["crypto"], bientot: [] });
+    expect(await A.lireOffre(net(() => rep({ ...avec, tva: { regime: "france", taux: 2000 } })).n)).toEqual({ moyens: ["carte"], bientot: [] });
     // Un ancien serveur qui enverrait encore une liste de pays : elle est ignorée, jamais rendue.
     expect(await A.lireOffre(net(() => rep({ ...avec, pays: ["DE", "FR"] })).n)).not.toHaveProperty("pays");
     expect(seen[0]!.url).toBe("https://shh.test/api/payment");
@@ -85,22 +70,23 @@ describe("couche HTTP du paiement", () => {
     expect(await A.lireOffre(net(() => Promise.reject(new Error("csp"))).n)).toBeNull();
   });
 
-  it("commande : pass dans X-Shh-Pass seulement, en-tête de session transmis, corps exact, adresse de la page de paiement vérifiée (D42-54)", async () => {
-    const { n, seen } = net(() => rep({ url: "https://pay.oxapay.com/13355044/193139644" }));
+  it("commande : pass dans X-Shh-Pass seulement, en-tête de session transmis, corps exact, adresse de la page de paiement vérifiée", async () => {
+    const { n, seen } = net(() => rep({ url: "https://paie.example/i/45" }));
     // En-tête de la session du compte (D42-65), donné par account/api.ts (enteteSession).
     const SES = { "X-Essai-Session": "jeton" };
-    expect(await A.commander(P, demande, preuve, n, SES)).toEqual({ url: "https://pay.oxapay.com/13355044/193139644" });
+    const L = ["https://paie.example/"];
+    expect(await A.commander(P, demande, preuve, n, SES, L)).toEqual({ url: "https://paie.example/i/45" });
     const s = seen[0]!;
     expect(s.method).toBe("POST");
     expect(s.url).toBe("https://shh.test/api/payment/order");
     expect(s.headers["X-Shh-Pass"]).toBe(b64u(P));
     expect(s.headers["X-Essai-Session"]).toBe("jeton");
-    expect(JSON.parse(s.body!)).toEqual({ offre: "pro", jours: 365, moyen: "crypto", renonciation: true, ...preuve });
+    expect(JSON.parse(s.body!)).toEqual({ offre: "pro", jours: 365, moyen: "carte", renonciation: true, ...preuve });
     // Le serveur refuse tout champ inconnu : plus de `renouvelle` (D42-44).
     expect(Object.keys(JSON.parse(s.body!)).sort()).toEqual(["altcha", "hp", "jours", "moyen", "offre", "renonciation", "shown_at"]);
     expect(s.url + s.body).not.toContain(b64u(P));
     // Le serveur rend une adresse hors liste : jamais suivie.
-    expect(await A.commander(P, demande, preuve, net(() => rep({ url: "https://evil.example/pay" })).n, SES)).toEqual({ erreur: "prestataire" });
+    expect(await A.commander(P, demande, preuve, net(() => rep({ url: "https://evil.example/pay" })).n, SES, L)).toEqual({ erreur: "prestataire" });
     for (const [st, e] of [[400, "refus"], [401, "compte"], [409, "conflit"], [429, "limite"], [503, "occupe"], [502, "prestataire"], [500, "prestataire"]] as const)
       expect(await A.commander(P, demande, preuve, net(() => rep({ error: "x" }, st)).n, SES)).toEqual({ erreur: e });
     expect(await A.commander(P, demande, preuve, net(() => rep({ error: "rate" }, 429)).n, SES)).toEqual({ erreur: "debit" });
@@ -130,7 +116,7 @@ describe("couche HTTP du paiement", () => {
 });
 
 describe("pass gardés sur l'appareil", () => {
-  const g = (over: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "crypto", enAttente: true, cree: 1000, ...over });
+  const g = (over: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "carte", enAttente: true, cree: 1000, ...over });
 
   it("lire sans base : [] et rien n'est créé", async () => {
     const idb = fakeIndexedDB();
@@ -183,8 +169,7 @@ describe("pass gardés sur l'appareil", () => {
   });
 
   // Compatibilité (D42-44) : un enregistrement écrit avant le retrait de l'abonnement porte
-  // `renouvelle` ; il reste lisible. Un moyen retiré (« carte ») n'est plus lu (D42-52 : aucun
-  // pass n'a jamais été vendu par lui).
+  // `renouvelle` ; il reste lisible. L'ancien moyen « crypto » se lit « carte » (D42-121).
   async function ecrireAncien(idb: IDBFactory, id: string, aad: string, clair: Record<string, unknown>): Promise<void> {
     const b = idbBackend(idb, PASS_DB);
     const key = await b.key(await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]));
@@ -193,14 +178,17 @@ describe("pass gardés sur l'appareil", () => {
     await b.put(id, { iv, ct });
   }
 
-  it("ancien enregistrement (renouvelle) : toujours lu, `renouvelle` ignoré ; moyen retiré ou inconnu : refusé", async () => {
+  it("ancien enregistrement (renouvelle) : toujours lu, `renouvelle` ignoré ; « crypto » lu « carte » ; moyen inconnu : refusé", async () => {
     const idb = fakeIndexedDB();
     const [p1, p2, p3] = [tirerPass(), tirerPass(), tirerPass()];
     await ecrireAncien(idb, "a1", "shhdrop-pass/v1/", { p: b64u(p1), offre: "plus", jours: 30, renouvelle: true, moyen: "crypto", en_attente: false, cree: 3, pays: "FR" });
     await ecrireAncien(idb, "a2", "shhdrop-pass/v1/", { p: b64u(p2), offre: "pro", jours: 365, renouvelle: false, moyen: "carte", en_attente: false, cree: 2 });
     await ecrireAncien(idb, "a3", "shhdrop-pass/v1/", { p: b64u(p3), offre: "pro", jours: 365, renouvelle: false, moyen: "cadeau", en_attente: false, cree: 1 });
     const lus = await lirePasses(idb);
-    expect(lus).toEqual([{ id: "a1", pass: p1, offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 3 }]);
+    expect(lus).toEqual([
+      { id: "a1", pass: p1, offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: 3 },
+      { id: "a2", pass: p2, offre: "pro", jours: 365, moyen: "carte", enAttente: false, cree: 2 },
+    ]);
     // Rangé de nouveau (marque « dans le compte ») : relu à l'identique, sans `renouvelle`.
     await garder(idb, { ...lus[0]!, compte: true });
     expect((await lirePasses(idb))[0]).toEqual({ ...lus[0]!, compte: true });
@@ -222,14 +210,14 @@ describe("pass gardés sur l'appareil", () => {
   it("ancien enregistrement avec `pays` (avant D42-45) : toujours lu, champ ignoré, plus jamais écrit", async () => {
     const idb = fakeIndexedDB();
     const [p1, p2] = [tirerPass(), tirerPass()];
-    await ecrireAncien(idb, "b1", "shhdrop-pass/v1/", { p: b64u(p1), offre: "plus", jours: 30, moyen: "crypto", en_attente: false, cree: 2, pays: "FR" });
+    await ecrireAncien(idb, "b1", "shhdrop-pass/v1/", { p: b64u(p1), offre: "plus", jours: 30, moyen: "carte", en_attente: false, cree: 2, pays: "FR" });
     // Valeur quelconque (mal formée) : le pass n'est pas perdu pour autant.
-    await ecrireAncien(idb, "b2", "shhdrop-pass/v1/", { p: b64u(p2), offre: "pro", jours: 365, moyen: "crypto", en_attente: true, cree: 1, pays: 42 });
+    await ecrireAncien(idb, "b2", "shhdrop-pass/v1/", { p: b64u(p2), offre: "pro", jours: 365, moyen: "carte", en_attente: true, cree: 1, pays: 42 });
     expect((await clairs(idb)).filter((o) => "pays" in o)).toHaveLength(2);
     const lus = await lirePasses(idb);
     expect(lus).toEqual([
-      { id: "b1", pass: p1, offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 2 },
-      { id: "b2", pass: p2, offre: "pro", jours: 365, moyen: "crypto", enAttente: true, cree: 1 },
+      { id: "b1", pass: p1, offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: 2 },
+      { id: "b2", pass: p2, offre: "pro", jours: 365, moyen: "carte", enAttente: true, cree: 1 },
     ]);
     for (const x of lus) expect(x).not.toHaveProperty("pays");
     // Rangé de nouveau, même par un appelant qui porterait encore le champ : il n'est plus écrit.
@@ -258,7 +246,7 @@ describe("pass gardés sur l'appareil", () => {
 describe("lirePasses : lecture ratée un instant", () => {
   it("base occupée au premier essai : relue, le pass reste visible (jamais « Gratuit » par erreur)", async () => {
     const idb = fakeIndexedDB();
-    const g: PassGarde = { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 1 };
+    const g: PassGarde = { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: 1 };
     await garder(idb, g);
     let pannes = 1;
     const capricieuse = new Proxy(idb, {

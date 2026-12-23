@@ -175,7 +175,7 @@ describe("accès offert", () => {
     flushSync();
     await vi.waitFor(() => expect(vue()).toBe("ok"));
     expect(texte()).toMatch(/Accès Plus offert, jusqu'au/u);
-    expect((await lirePasses(idb))[0]).toMatchObject({ offre: "plus", moyen: "crypto", cree: 0 });
+    expect((await lirePasses(idb))[0]).toMatchObject({ offre: "plus", moyen: "carte", cree: 0 });
     // OFFRES-6 : le lien reste un secret valable.
     expect(texte()).toContain("Ce lien donne l'accès à quiconque l'ouvre");
   });

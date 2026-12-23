@@ -18,9 +18,9 @@ export function netParDefaut(): Net {
   return { origin: globalThis.location?.origin ?? "", fetch: (...a) => globalThis.fetch(...a) };
 }
 
-/** Moyen de paiement, nom de l'API : paiement unique en cryptomonnaie seulement (D42-44). */
-export type Moyen = "crypto";
-export const MOYENS: readonly Moyen[] = ["crypto"];
+/** Moyen de paiement, nom de l'API : la carte bancaire, en une fois (D42-121). */
+export type Moyen = "carte";
+export const MOYENS: readonly Moyen[] = ["carte"];
 export type OffrePayante = "plus" | "pro";
 /** Clé d'émission : d'une formule (jetons de partage) ou des appels (jetons d'appel, la même
  *  pour Plus et Pro ; décision du propriétaire du 6 décembre, campagne d'essais n° 30). */
@@ -30,12 +30,11 @@ export type UsageCle = OffrePayante | "appel";
 export type OffreServeur = { moyens: Moyen[]; bientot: string[] };
 
 /**
- * Pages hébergées permises (conception §4.4), mêmes débuts d'adresse que le serveur
- * (server/internal/paiement/oxapay.go, Origines) : la page de paiement d'OxaPay seulement
- * (D42-54 ; ses factures, production comme bac à sable, rendent une adresse
- * https://pay.oxapay.com/…, docs.oxapay.com/api-reference/payment/generate-invoice).
+ * Débuts d'adresse des pages hébergées permises (conception §4.4), les mêmes que ceux du
+ * prestataire côté serveur (Origines). Vide tant qu'aucun prestataire n'est choisi (D42-121) :
+ * aucune redirection possible.
  */
-export const ORIGINES: readonly string[] = ["https://pay.oxapay.com/"];
+export const ORIGINES: readonly string[] = [];
 
 /** Adresse de redirection sûre : https, d'un prestataire de la liste, rien après l'origine qui sorte de son chemin. */
 export function adresseSure(u: string, origines: readonly string[] = ORIGINES): boolean {
@@ -116,7 +115,7 @@ const entetePass = (pass: Uint8Array<ArrayBuffer>) => {
  * `session` : en-tête de la session du compte (account/api.ts, enteteSession), exigé par le
  * serveur depuis D42-65 ; seul account/session.svelte.ts appelle cette fonction (commanderOffre).
  */
-export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuve: Preuve, n: Net, session: Readonly<Record<string, string>>): Promise<{ url: string } | { erreur: ErreurCommande }> {
+export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuve: Preuve, n: Net, session: Readonly<Record<string, string>>, origines: readonly string[] = ORIGINES): Promise<{ url: string } | { erreur: ErreurCommande }> {
   const r = await appel(n, "/order", {
     method: "POST",
     headers: { ...session, ...entetePass(pass), "Content-Type": "application/json" },
@@ -133,7 +132,7 @@ export async function commander(pass: Uint8Array<ArrayBuffer>, d: Demande, preuv
   if (r === null) return { erreur: "reseau" };
   if (r.status === 200) {
     const o = await json(r);
-    if (o !== null && typeof o.url === "string" && adresseSure(o.url)) return { url: o.url };
+    if (o !== null && typeof o.url === "string" && adresseSure(o.url, origines)) return { url: o.url };
     return { erreur: "prestataire" };
   }
   switch (r.status) {

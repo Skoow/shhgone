@@ -432,9 +432,9 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         id: "paiement",
         h: "Paiement",
         list: [
-          "Le paiement se fait en cryptomonnaie, sur la page de notre prestataire OxaPay. Aucun de ses scripts n'est chargé sur nos pages.",
+          "Le paiement se fait sur la page d'un prestataire de paiement. Aucun de ses scripts n'est chargé sur nos pages. Tant que les offres sont marquées « Bientôt », rien ne lui est envoyé.",
           "Nous lui envoyons seulement le numéro de commande, le prix, le nom de l'offre et l'heure de votre demande : jamais votre nom ni votre adresse e-mail.",
-          "Sur sa page, OxaPay voit votre adresse IP et ce que vous lui donnez. Il est responsable de ses propres traitements. Une transaction en cryptomonnaie est inscrite dans un registre public.",
+          "Sur sa page, il voit votre adresse IP et ce que vous lui donnez. Il est responsable de ses propres traitements.",
           "Nous ne vous demandons pas votre pays.",
           "Les partages payants utilisent des preuves anonymes : rien ne relie un partage à un pass ni à un compte.",
         ],
@@ -460,14 +460,14 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "notre hébergeur, en France, qui agit pour notre compte (voir les mentions légales) ;",
           "le stockage de nos copies de sécurité chiffrées, dans l'Union européenne, qui ne peut pas les lire ;",
-          "OxaPay, pour le paiement des offres payantes ;",
+          "le prestataire de paiement, pour les offres payantes ;",
           "les autorités, seulement sur demande légale.",
         ],
       },
       {
         id: "transferts",
         h: "Transferts hors de l'Union européenne",
-        p: ["Aucun, sauf pour le paiement : OxaPay peut traiter des données hors de l'Union européenne."],
+        p: ["Aucun."],
       },
       {
         id: "responsable",
@@ -526,9 +526,7 @@ const FR: Record<InfoName, (v: V) => InfoPage> = {
           `Contenu : Plus, jusqu'à ${formatBytes(PAID.plus.bytes, "fr")} par partage et ${jours(PAID.plus.ttlDays, "ou")} jours ; Pro, jusqu'à ${formatBytes(PAID.pro.bytes, "fr")} et ${jours(PAID.pro.ttlDays, "ou")} jours ; ${MAX_OPENS} ouvertures au plus, comme en gratuit. Données incluses : ${PLUS_JETONS}\u00a0Go (Plus) ou ${PRO_JETONS}\u00a0Go (Pro) par mois (de date à date), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près. Appels de 4 heures au plus chacun, sans rien compter des données incluses (un plafond contre les abus, qu'un usage normal n'atteint pas, s'applique par jour). Discussions : sans limite de nombre (en gratuit, 1\u00a0discussion créée par jour ; rejoindre une discussion est toujours sans limite), ${SALONS.plus.places} places par discussion, comme en gratuit ; une discussion vit jusqu'à ${SALONS.plus.heures / 24} jours (Plus) ou ${SALONS.pro.heures / 24} jours (Pro), au lieu de ${SALONS.free.heures} heures, chaque message restant effacé 24 heures au plus après son arrivée ; donner une nouvelle durée à une discussion (« Renouveler la discussion ») ne compte rien. Fichiers envoyés dans les discussions de votre compte : ${PIECES_SALONS_GO.plus}\u00a0Go (Plus) ou ${PIECES_SALONS_GO.pro}\u00a0Go (Pro) en même temps, au lieu de ${PIECES_SALONS_GO.free}\u00a0Go, et ${PIECES_PAR_SALON_GO}\u00a0Go au plus par discussion.`,
           "Durée : un mois ou un an, de date à date, à partir du jour où le paiement est confirmé. Un mois pris le 5 finit le 5 du mois suivant, un an à la même date l'année suivante ; pris le 31, il finit le dernier jour des mois plus courts.",
           "Paiement unique, sans reconduction : un achat donne une seule période. Ce n'est pas un abonnement : rien n'est prélevé ensuite. À la fin de la période, l'offre s'arrête d'elle-même ; vous pouvez en acheter une nouvelle si vous le souhaitez. Hors garantie légale, une période commencée n'est pas remboursée. Avant de payer, la page Offres vous demande de cocher une case par laquelle vous demandez que l'offre commence dès le paiement et renoncez expressément à votre droit de rétractation (Code de la consommation, article L221-28) : sans cette case, le paiement ne commence pas.",
-          // oxapay.go (Creer) : prix en EUR, facture valable 60 min, fee_paid_by_payer 0 (frais
-          // d'OxaPay à notre charge), under_paid_coverage 0 (aucune tolérance).
-          "Paiement : en cryptomonnaie seulement, sur la page du prestataire OxaPay, vers laquelle nous vous envoyons (tant que la vente n'est pas ouverte, les offres payantes sont marquées « Bientôt »). Le prix est fixé en euros ; la page de paiement le convertit dans la cryptomonnaie que vous choisissez, au cours du moment, et ce montant ne vaut que pour une durée limitée (la page expire au bout d'une heure). Les frais d'OxaPay sont à notre charge ; les frais de réseau de la transaction, que votre portefeuille ajoute à l'envoi, sont à votre charge. L'offre est active quand OxaPay nous confirme le paiement, ce qui peut prendre jusqu'à une heure. Un montant reçu trop faible, ou arrivé après l'expiration de la page de paiement, n'active pas l'offre : écrivez-nous (page Contact) avec le numéro de commande ; nous activons l'offre une fois le paiement complété, ou nous vous remboursons.",
+          "Paiement : sur la page du prestataire de paiement, vers laquelle nous vous envoyons (tant que la vente n'est pas ouverte, les offres payantes sont marquées « Bientôt »). Le prix est fixé en euros. L'offre est active quand le prestataire nous confirme le paiement. Si le montant reçu ne correspond pas à l'offre, elle n'est pas activée : écrivez-nous (page Contact) avec le numéro de commande ; nous activons l'offre une fois le paiement complété, ou nous vous remboursons.",
           `Limite du jour : au plus ${PLUS_GO_JOUR}\u00a0Go (Plus) ou ${PRO_GO_JOUR}\u00a0Go (Pro) par jour, pris sur les Go du mois ; de nouveau à minuit (heure de Paris).`,
           // Décisions du propriétaire du 6 décembre (campagne d'essais, n° 14 et n° 34).
           "Une offre s'achète avec un compte : elle est rattachée, dès la commande et pour toujours, au compte qui l'a commandée (elle ne peut pas passer à un autre compte), et vous suit sur les appareils où vous vous connectez. Votre offre est un pass tiré au hasard par votre appareil, gardé chiffré dans votre compte. Sans passkey ni clé de récupération, le compte et son offre sont perdus : l'offre ne peut pas être transférée.",
@@ -853,9 +851,9 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         id: "paiement",
         h: "Payment",
         list: [
-          "Payment is made in cryptocurrency, on the page of our provider OxaPay. None of its scripts is loaded on our pages.",
+          "Payment is made on the page of a payment provider. None of its scripts is loaded on our pages. As long as the plans are marked “Soon”, nothing is sent to it.",
           "We only send it the order number, the price, the plan's name and the time of your request: never your name or email address.",
-          "On its page, OxaPay sees your IP address and what you give it. It is responsible for its own processing. A cryptocurrency transaction is written to a public ledger.",
+          "On its page, it sees your IP address and what you give it. It is responsible for its own processing.",
           "We do not ask for your country.",
           "Paid shares use anonymous proofs: nothing links a share to a pass or to an account.",
         ],
@@ -881,14 +879,14 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
         list: [
           "our host, in France, acting on our behalf (see the legal notice);",
           "the storage of our encrypted safety copies, in the European Union, which cannot read them;",
-          "OxaPay, for paying for paid plans;",
+          "the payment provider, for paid plans;",
           "authorities, only on lawful request.",
         ],
       },
       {
         id: "transferts",
         h: "Transfers outside the European Union",
-        p: ["None, except for payment: OxaPay may process data outside the European Union."],
+        p: ["None."],
       },
       {
         id: "responsable",
@@ -945,7 +943,7 @@ const EN: Record<InfoName, (v: V) => InfoPage> = {
           `What you get: Plus, up to ${formatBytes(PAID.plus.bytes, "en")} per share and ${jours(PAID.plus.ttlDays, "or")} days; Pro, up to ${formatBytes(PAID.pro.bytes, "en")} and ${jours(PAID.pro.ttlDays, "or")} days; ${MAX_OPENS} opens at most, as on the free plan. Data included: ${PLUS_JETONS}\u00a0GB (Plus) or ${PRO_JETONS}\u00a0GB (Pro) per month (from date to date), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB. Calls of up to 4 hours each, counting nothing from the included data (a daily anti-abuse cap, which normal use never reaches, applies). Chats: no limit on their number (on the free plan, 1\u00a0chat created a day; joining a chat is always unlimited), ${SALONS.plus.places} seats per chat, as on the free plan; a chat lasts up to ${SALONS.plus.heures / 24} days (Plus) or ${SALONS.pro.heures / 24} days (Pro) instead of ${SALONS.free.heures} hours, each message still being erased at most 24 hours after it arrives; giving a chat a new lifetime (“Renew the chat”) counts nothing. Files sent in your account's chats: ${PIECES_SALONS_GO.plus}\u00a0GB (Plus) or ${PIECES_SALONS_GO.pro}\u00a0GB (Pro) at the same time, instead of ${PIECES_SALONS_GO.free}\u00a0GB, and ${PIECES_PAR_SALON_GO}\u00a0GB at most per chat.`,
           "Length: one month or one year, from date to date, starting the day the payment is confirmed. A month bought on the 5th ends on the 5th of the next month, a year on the same date the next year; bought on the 31st, it ends on the last day of shorter months.",
           "One-time payment, no automatic renewal: one purchase gives a single period. It is not a subscription: nothing is charged afterwards. When the period ends, the plan stops by itself; you can buy a new one if you wish. Apart from the legal guarantee, a period that has started is not refunded. Before you pay, the Plans page asks you to tick a box by which you ask for the plan to start as soon as you pay and expressly waive your right of withdrawal (French Consumer Code, article L221-28): without it, payment does not start.",
-          "Payment: in cryptocurrency only, on the page of the provider OxaPay, to which we send you (until sales open, paid plans are marked “Soon”). The price is set in euros; the payment page converts it into the cryptocurrency you choose, at the current rate, and that amount is only valid for a limited time (the page expires after one hour). OxaPay's fees are paid by us; the network fees of the transaction, which your wallet adds when sending, are paid by you. The plan is active once OxaPay confirms the payment to us, which can take up to an hour. An amount received that is too low, or arrives after the payment page has expired, does not activate the plan: write to us (Contact page) with the order number; we activate the plan once the payment is completed, or refund you.",
+          "Payment: on the page of the payment provider, to which we send you (until sales open, paid plans are marked “Soon”). The price is set in euros. The plan is active once the provider confirms the payment to us. If the amount received does not match the plan, it is not activated: write to us (Contact page) with the order number; we activate the plan once the payment is completed, or refund you.",
           `Daily limit: at most ${PLUS_GO_JOUR}\u00a0GB (Plus) or ${PRO_GO_JOUR}\u00a0GB (Pro) per day, taken from the month's GB; available again at midnight (Paris time).`,
           "A plan is bought with an account: from the order and for good, it is tied to the account that ordered it (it cannot move to another account), and it follows you on the devices where you sign in. Your plan is a pass drawn at random by your device, kept encrypted in your account. Without a passkey or recovery key, the account and its plan are lost: the plan cannot be transferred.",
           "Invoice: ask us at the address on the Contact page, quoting the order number given on the payment page. After payment, “Download the sales receipt” also gives a summary, made on your device.",

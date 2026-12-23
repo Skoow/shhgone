@@ -6,7 +6,7 @@ import { b64u } from "../engine/pure";
 import { marquerRanges, passDeEntree, passEnEntree, synchroniserPass } from "./pass";
 import { priveDeJson, priveEnJson, priveVide } from "./vaults";
 
-const g = (over: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 365, moyen: "crypto", enAttente: false, cree: 5, ...over });
+const g = (over: Partial<PassGarde> = {}): PassGarde => ({ id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 365, moyen: "carte", enAttente: false, cree: 5, ...over });
 
 describe("pass dans le coffre privé", () => {
   it("entrée ↔ pass ; entrée mal formée ignorée", () => {
@@ -20,7 +20,7 @@ describe("pass dans le coffre privé", () => {
     expect(passDeEntree({ ...passEnEntree(o), moyen: "cadeau" })).toBeNull();
   });
 
-  it("entrée d'avant D42-44 (renouvelle) : toujours lue, `renouvelle` ignoré, plus jamais écrit ; moyen retiré : ignorée (D42-52)", () => {
+  it("entrée d'avant D42-44 (renouvelle) : toujours lue, `renouvelle` ignoré, plus jamais écrit ; ancien moyen « crypto » : lu « carte » (D42-121)", () => {
     const a = g();
     for (const renouvelle of [true, false]) {
       const lu = passDeEntree({ ...passEnEntree(a), renouvelle });
@@ -29,7 +29,7 @@ describe("pass dans le coffre privé", () => {
       expect(passEnEntree(lu!)).toEqual(passEnEntree(a));
     }
     expect(passEnEntree(a)).not.toHaveProperty("renouvelle");
-    expect(passDeEntree({ ...passEnEntree(a), moyen: "carte" })).toBeNull();
+    expect(passDeEntree({ ...passEnEntree(a), moyen: "crypto" })).toEqual(a);
   });
 
   it("entrée d'avant D42-45 (pays déclaré) : toujours lue, `pays` ignoré, plus jamais écrit", () => {

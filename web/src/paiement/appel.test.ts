@@ -12,7 +12,7 @@ const MAINTENANT = new Date("2026-11-24T10:00:00Z");
 
 async function pass(idb: IDBFactory, p: Partial<PassGarde> = {}): Promise<string> {
   const id = nouvelId();
-  await garder(idb, { id, pass: tirerPass(), offre: "plus", jours: 30, moyen: "crypto", enAttente: false, cree: 1, ...p });
+  await garder(idb, { id, pass: tirerPass(), offre: "plus", jours: 30, moyen: "carte", enAttente: false, cree: 1, ...p });
   return id;
 }
 

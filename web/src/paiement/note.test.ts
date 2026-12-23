@@ -7,7 +7,7 @@ const d = (over: Partial<NoteDonnees> = {}): NoteDonnees => ({
   id: "Ab-c_DEFghij0123",
   offre: "plus",
   jours: 30,
-  moyen: "crypto",
+  moyen: "carte",
   cree: Date.parse("2026-11-20T10:00:00Z"),
   fin: "2026-12-20",
   maintenant: Date.parse("2026-11-20T10:05:00Z"),
@@ -18,8 +18,8 @@ const champ = (n: NoteDonnees, k: string) => lignes(n).vente.find(([c]) => c ===
 describe("note de vente", () => {
   it("prix : ceux que le serveur facture (offres.go)", () => {
     const go = readFileSync(new URL("../../../server/internal/paiement/offres.go", import.meta.url), "utf8");
-    expect(go).toContain(`{Nom: "plus", Libelle: "Shhgone Plus", Mois: ${prix("plus", 30)}, An: ${prix("plus", 365)},`);
-    expect(go).toContain(`{Nom: "pro", Libelle: "Shhgone Pro", Mois: ${prix("pro", 30)}, An: ${prix("pro", 365)},`);
+    expect(go).toContain(`{Nom: "plus", Mois: ${prix("plus", 30)}, An: ${prix("plus", 365)},`);
+    expect(go).toContain(`{Nom: "pro", Mois: ${prix("pro", 30)}, An: ${prix("pro", 365)},`);
   });
 
   it("période, référence, mentions du vendeur à compléter ; aucun pays", () => {
@@ -85,9 +85,9 @@ describe("note de vente", () => {
     }
   });
 
-  it("paiement unique en cryptomonnaie, par OxaPay (D42-54) ; aucune reconduction", () => {
+  it("paiement unique par carte bancaire (D42-121) ; aucune reconduction", () => {
     const c = d({});
-    expect(champ(c, "Moyen de paiement")).toBe("cryptomonnaie, par OxaPay");
+    expect(champ(c, "Moyen de paiement")).toBe("carte bancaire");
     expect(champ(c, "Désignation")).toBe("Shhgone Plus, 1 mois, paiement unique");
     expect(lignes(c).mentions).toContain("Paiement unique : aucune reconduction, rien n'est prélevé ensuite.");
   });

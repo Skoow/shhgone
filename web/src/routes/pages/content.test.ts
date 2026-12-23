@@ -201,10 +201,10 @@ describe("Confidentialité : section paiement (minimum légal, 9 décembre)", ()
   test("en français et en anglais, avec et sans compte", () => {
     for (const comptes of [false, true]) {
       const f = section("fr", comptes);
-      for (const re of [/en cryptomonnaie, sur la page de notre prestataire OxaPay/u, /Aucun de ses scripts/u, /jamais votre nom ni votre adresse e-mail/u, /OxaPay voit votre adresse IP/u, /responsable de ses propres traitements/u, /registre public/u, /rien ne relie un partage à un pass ni à un compte/u])
+      for (const re of [/sur la page d'un prestataire de paiement/u, /Aucun de ses scripts/u, /jamais votre nom ni votre adresse e-mail/u, /il voit votre adresse IP/u, /responsable de ses propres traitements/u, /« Bientôt », rien ne lui est envoyé/u, /rien ne relie un partage à un pass ni à un compte/u])
         expect(f).toMatch(re);
       const e = section("en", comptes);
-      for (const re of [/in cryptocurrency, on the page of our provider OxaPay/u, /None of its scripts/u, /never your name or email address/u, /OxaPay sees your IP address/u, /responsible for its own processing/u, /public ledger/u, /nothing links a share to a pass or to an account/u])
+      for (const re of [/on the page of a payment provider/u, /None of its scripts/u, /never your name or email address/u, /it sees your IP address/u, /responsible for its own processing/u, /“Soon”, nothing is sent to it/u, /nothing links a share to a pass or to an account/u])
         expect(e).toMatch(re);
       // Accès offert nommé par l'éditeur (noms_offerts, 25 novembre) : donnée gardée, dite.
       expect(texte("confidentialite", "fr", comptes)).toMatch(/Accès offert par l'éditeur à une personne qu'il connaît : le nom ou la note qu'il y associe\./u);
@@ -318,12 +318,10 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /Elles ajoutent de la place et de la durée, et permettent/u,
         /150\u00a0Go \(Plus\) ou 300\u00a0Go \(Pro\) par mois \(de date à date\), sans report ; un partage compte la taille réellement envoyée, à 10\u00a0Mo près\. Appels de 4 heures au plus chacun, sans rien compter des données incluses \(un plafond contre les abus, qu'un usage normal n'atteint pas, s'applique par jour\)/u,
         /de date à date, à partir du jour où le paiement est confirmé/u,
-        /Paiement : en cryptomonnaie seulement, sur la page du prestataire OxaPay/u,
+        /Paiement : sur la page du prestataire de paiement/u,
         /« Bientôt »/u,
-        /Un montant reçu trop faible, ou arrivé après l'expiration de la page de paiement, n'active pas l'offre : écrivez-nous \(page Contact\) avec le numéro de commande ; nous activons l'offre une fois le paiement complété, ou nous vous remboursons/u,
-        // Prix en euros converti au cours du moment, pour une durée limitée ; frais (oxapay.go : fee_paid_by_payer 0).
-        /Le prix est fixé en euros ; la page de paiement le convertit dans la cryptomonnaie que vous choisissez, au cours du moment/u,
-        /Les frais d'OxaPay sont à notre charge ; les frais de réseau de la transaction, que votre portefeuille ajoute à l'envoi, sont à votre charge/u,
+        /Si le montant reçu ne correspond pas à l'offre, elle n'est pas activée : écrivez-nous \(page Contact\) avec le numéro de commande ; nous activons l'offre une fois le paiement complété, ou nous vous remboursons/u,
+        /Le prix est fixé en euros\./u,
         // D42-56 : pas de section de rétractation ; une phrase informe de la renonciation par la case.
         /Hors garantie légale, une période commencée n'est pas remboursée\. Avant de payer, la page Offres vous demande de cocher une case par laquelle vous demandez que l'offre commence dès le paiement et renoncez expressément à votre droit de rétractation \(Code de la consommation, article L221-28\)/u,
         /Garantie légale de conformité : pendant toute la durée de l'offre[^.]*\. En cas de défaut[^.]*mettons le service en conformité ; à défaut, vous avez droit à une réduction du prix ou à la résolution du contrat/u,
@@ -332,7 +330,6 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /un navigateur récent, sans rien à installer ; pour les appels, un micro, et une caméra pour la vidéo/u,
         /Paiement unique, sans reconduction : un achat donne une seule période/u,
         /Ce n'est pas un abonnement : rien n'est prélevé ensuite/u,
-        /en cryptomonnaie seulement/u,
         /« Télécharger la note de vente »/u,
         /Le même prix pour tous : votre pays n'est ni demandé ni gardé/u,
         /L224-25-12/u,
@@ -346,11 +343,9 @@ describe("pages juridiques : conditions de vente, confidentialité, mentions", (
         /150\u00a0GB \(Plus\) or 300\u00a0GB \(Pro\) per month \(from date to date\), not carried over; a share counts the size actually sent, to the nearest 10\u00a0MB\. Calls of up to 4 hours each, counting nothing from the included data \(a daily anti-abuse cap, which normal use never reaches, applies\)/u,
         /One-time payment, no automatic renewal: one purchase gives a single period/u,
         /It is not a subscription: nothing is charged afterwards/u,
-        /in cryptocurrency only/u,
-        /Payment: in cryptocurrency only, on the page of the provider OxaPay/u,
-        /An amount received that is too low, or arrives after the payment page has expired, does not activate the plan: write to us \(Contact page\) with the order number/u,
-        /The price is set in euros; the payment page converts it into the cryptocurrency you choose, at the current rate/u,
-        /OxaPay's fees are paid by us; the network fees of the transaction, which your wallet adds when sending, are paid by you/u,
+        /Payment: on the page of the payment provider/u,
+        /If the amount received does not match the plan, it is not activated: write to us \(Contact page\) with the order number/u,
+        /The price is set in euros\./u,
         /Apart from the legal guarantee, a period that has started is not refunded\./u,
         /Legal guarantee of conformity: for the whole length of the plan/u,
         /^Seller: Shhgone's publisher, a sole trader \(see the legal notice\)\. To write to us: Contact page\./mu,
@@ -520,9 +515,6 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     expect(lire("server/internal/compte/bannir.go")).toMatch(/func \(s \*Service\) LeverBan/u);
     expect(lire("server/internal/compte/effacement.go")).toMatch(/début du 14e mois/u);
     expect(lire("server/internal/salon/essais.go")).toMatch(/BlocageEssais\s+= 24 \* time\.Hour/u);
-    expect(lire("server/internal/paiement/oxapay.go")).toMatch(/oxapayDuree = 60\b/u);
-    // Frais d'OxaPay à notre charge, aucune tolérance de paiement insuffisant (ordre des champs du corps).
-    expect(lire("server/internal/paiement/oxapay.go")).toMatch(/\{json\.Number\(euros\(d\.Montant\)\), "EUR", oxapayDuree, 0, 0, false,/u);
     // Salons : un message n'est jamais gardé plus de 24 h, lu ou non ; durée d'un salon 24 h en
     // gratuit, 7 jours au plus (Pro), décision du propriétaire du 6 décembre.
     expect(lire("server/internal/salon/effacement.go")).toMatch(/const VieMessageMax = 24 \* time\.Hour/u);
@@ -550,8 +542,8 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       ])
         expect(bases).toMatch(re);
       const dest = bloc("confidentialite", "fr", "destinataires", comptes);
-      for (const re of [/notre hébergeur, en France/u, /copies de sécurité chiffrées, dans l'Union européenne, qui ne peut pas les lire/u, /OxaPay/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
-      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Aucun, sauf pour le paiement : OxaPay peut traiter des données hors de l'Union européenne\./u);
+      for (const re of [/notre hébergeur, en France/u, /copies de sécurité chiffrées, dans l'Union européenne, qui ne peut pas les lire/u, /le prestataire de paiement, pour les offres payantes/u, /autorités, seulement sur demande légale/u]) expect(dest).toMatch(re);
+      expect(bloc("confidentialite", "fr", "transferts", comptes)).toMatch(/Aucun\./u);
       const droits = bloc("confidentialite", "fr", "droits", comptes);
       for (const re of [/^Sans compte, et hors d'un achat ou d'un message que vous nous écrivez, nous ne gardons rien/mu, /accès[^\n]*rectification[^\n]*effacement[^\n]*limitation[^\n]*portabilité[^\n]*vous opposer[^\n]*après votre décès/u, /sous un mois/u, /3 place de Fontenoy, TSA 80715, 75334 Paris Cedex 07/u]) expect(droits).toMatch(re);
       expect(bloc("confidentialite", "en", "droits", comptes)).toMatch(/within one month/u);
@@ -655,7 +647,7 @@ describe("emplacements à compléter : aucun dans les pages, les textes affiché
     return out;
   };
   const dans = (textes: string[]) => [...new Set(textes.flatMap((t) => [...t.matchAll(EMPLACEMENT)].map((m) => m[0])))].sort();
-  const note = () => JSON.stringify(lignes({ id: "x", offre: "plus", jours: 30, moyen: "crypto", cree: 0, fin: "1970-01-31", maintenant: 0 }));
+  const note = () => JSON.stringify(lignes({ id: "x", offre: "plus", jours: 30, moyen: "carte", cree: 0, fin: "1970-01-31", maintenant: 0 }));
 
   test("le motif reconnaît les formes connues (garde-fou du test)", () => {
     for (const f of ["[À COMPLÉTER : nom]", "[à compléter]", "[A COMPLETER: x]", "[TO BE COMPLETED: SIREN number]", "[to be appointed, in the EU]", "[À DÉSIGNER]", "[à désigner, dans l'UE]", "[à vérifier : pays]", "[to be checked: country]"])

@@ -32,7 +32,6 @@ export type NoteDonnees = {
   offre: OffrePayante;
   /** Identifiant de la période : 30 = un mois, 365 = un an (de date à date, D42-43). */
   jours: 30 | 365;
-  /** Moyen du paiement : la cryptomonnaie seulement (D42-44). */
   moyen: Moyen;
   /** Date de la commande (millisecondes). */
   cree: number;
@@ -56,8 +55,7 @@ const jourTexte = (j: string) => new Intl.DateTimeFormat("fr-FR", { dateStyle: "
 const jour = (ms: number) => jourTexte(dateParis(ms));
 const echapper = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const NOMS: Record<OffrePayante, string> = { plus: "Shhgone Plus", pro: "Shhgone Pro" };
-// Prestataire du paiement nommé (D42-54) : OxaPay, seul moyen.
-const MOYENS: Record<Moyen, string> = { crypto: "cryptomonnaie, par OxaPay" };
+const MOYENS: Record<Moyen, string> = { carte: "carte bancaire" };
 const JOUR_MS = 86400000;
 /** Conditions de vente (page Conditions d'utilisation), en texte : la note n'a aucun lien. */
 export const CONDITIONS_URL = "https://shhgone.com/terms";

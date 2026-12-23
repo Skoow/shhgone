@@ -1,5 +1,4 @@
-// Paiement (conception du paiement ; D42-44 : paiement unique en cryptomonnaie seulement ; D42-54 :
-// OxaPay, branché seulement quand sa clé marchand est posée) contre le vrai serveur avec
+// Paiement (conception du paiement ; D42-121 : aucun prestataire choisi) contre le vrai serveur avec
 // SHH_PAIEMENT=1 (base d'essai, aucun secret donc aucun prestataire, e2e/server.ts) : les offres payantes
 // disent « Bientôt », le bouton de paiement reste inactif même la case cochée, aucune commande ni
 // défi anti-robot n'est demandé, aucune autre origine n'est jointe ; page de retour sans commande ;
@@ -36,15 +35,12 @@ test("Offres, paiement activé sans prestataire : « Bientôt » partout, bouton
   await co.locator("[data-billing]").getByText("Un an").click();
   const sum = co.locator("[data-summary]");
   const go = sum.locator("[data-pay]");
-  // Un seul moyen, sans choix à faire : la cryptomonnaie, en paiement unique (D42-44).
-  await expect(co.locator("[data-means]")).toHaveCount(1);
-  await expect(co.locator('[data-means="crypto"]')).toHaveText(/Cryptomonnaie\s*Paiement unique pour la durée choisie/);
-  await expect(co.locator("[data-means] input, [data-renew]")).toHaveCount(0);
-  await expect(sum.locator("[data-once]")).toHaveText("Paiement unique en cryptomonnaie pour la durée choisie. Aucune reconduction : rien n'est prélevé ensuite. À la fin, l'offre s'arrête ; vous pouvez en racheter une.");
-  expect(await co.innerText()).not.toMatch(/abonnement|renouvel|carte bancaire/i);
-  // D42-45 : aucun pays demandé ni deviné ; deux étapes numérotées.
+  // Paiement unique (D42-44) ; aucun moyen annoncé tant qu'aucun prestataire n'est choisi (D42-121).
+  await expect(sum.locator("[data-once]")).toHaveText("Paiement unique pour la durée choisie. Aucune reconduction : rien n'est prélevé ensuite. À la fin, l'offre s'arrête ; vous pouvez en racheter une.");
+  expect(await co.innerText()).not.toMatch(/abonnement|renouvel|crypto|carte bancaire/i);
+  // D42-45 : aucun pays demandé ni deviné ; une seule étape.
   await expect(co.locator("[data-pays], select")).toHaveCount(0);
-  await expect(sum.locator("h3")).toHaveText(["1Moyen de paiement", "2Accès immédiat"]);
+  await expect(sum.locator("h3")).toHaveText(["Accès immédiat"]);
   expect(await co.innerText()).not.toMatch(/pays|fuseau horaire|Union européenne|pas encore ouvert|page sécurisée du prestataire, jamais sur Shhgone/i);
   // Lien « Conditions de vente » : soulignement plein, continu.
   const cgv = sum.getByRole("link", { name: "Conditions de vente" });
@@ -115,13 +111,13 @@ test("Le vrai serveur : GET /api/payment (aucun moyen, « bientot »), commande 
   // qui porte encore un pays est refusée (400) avant.
   const pass = Buffer.alloc(32, 5).toString("base64url");
   const ordre = (data: object) => request.post(shh.origin + "/api/payment/order", { headers: { "X-Shh-Pass": pass, "Content-Type": "application/json" }, data });
-  const sans = await ordre({ offre: "plus", jours: 30, moyen: "crypto", renonciation: true, altcha: "", hp: "", shown_at: "" });
+  const sans = await ordre({ offre: "plus", jours: 30, moyen: "carte", renonciation: true, altcha: "", hp: "", shown_at: "" });
   expect(sans.status()).toBe(401);
   expect(await sans.json()).toEqual({ error: "compte_requis" });
-  expect((await ordre({ offre: "plus", jours: 30, moyen: "crypto", pays: "FR", renonciation: true, altcha: "", hp: "", shown_at: "" })).status()).toBe(400);
+  expect((await ordre({ offre: "plus", jours: 30, moyen: "carte", pays: "FR", renonciation: true, altcha: "", hp: "", shown_at: "" })).status()).toBe(400);
   const e = await request.post(shh.origin + "/api/payment/status", { headers: { "X-Shh-Pass": pass } });
   expect(await e.json()).toEqual({ v: 1, etat: "inconnue", offre: null, fin: null, droits: [] });
-  // Route d'arrêt supprimée (D42-44) ; sans clé OxaPay, aucun webhook n'est lu, le sien compris (D42-54).
+  // Route d'arrêt supprimée (D42-44) ; sans prestataire, aucun webhook n'est lu.
   expect((await request.post(shh.origin + "/api/payment/cancel", { headers: { "X-Shh-Pass": pass } })).status()).toBe(404);
-  for (const nom of ["oxapay", "btcpay", "nowpayments", "essai", "x"]) expect((await request.post(shh.origin + `/api/payment/webhook/${nom}`, { data: "{}" })).status(), nom).toBe(404);
+  for (const nom of ["essai", "x"]) expect((await request.post(shh.origin + `/api/payment/webhook/${nom}`, { data: "{}" })).status(), nom).toBe(404);
 });

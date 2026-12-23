@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.stubGlobal("indexedDB", fakeIndexedDB());
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (u: string) => (String(u).endsWith("/api/payment") ? new Response(JSON.stringify({ v: 1, moyens: ["crypto"], bientot: [] }), { status: 200 }) : new Response("", { status: 404 }))),
+    vi.fn(async (u: string) => (String(u).endsWith("/api/payment") ? new Response(JSON.stringify({ v: 1, moyens: ["carte"], bientot: [] }), { status: 200 }) : new Response("", { status: 404 }))),
   );
 });
 afterEach(() => {
@@ -39,7 +39,7 @@ async function monter(props: object) {
 }
 
 describe("ligne « Votre compte a une offre »", () => {
-  const ranger = () => garder(indexedDB, { id: "c1", pass: new Uint8Array(32), offre: "plus", jours: 30, moyen: "crypto", enAttente: true, cree: 1 });
+  const ranger = () => garder(indexedDB, { id: "c1", pass: new Uint8Array(32), offre: "plus", jours: 30, moyen: "carte", enAttente: true, cree: 1 });
   const ligne = () => document.querySelector("[data-mine]")?.textContent;
   it("commande abandonnée : une commande, pas une offre ni une note de vente", async () => {
     await ranger();
@@ -87,7 +87,7 @@ describe("compte exigé pour acheter (D42-65)", () => {
     await vi.waitFor(() => expect(commander).toHaveBeenCalledTimes(1));
     const [pass, demande, preuve] = commander.mock.calls[0]! as unknown as [Uint8Array, object, object];
     expect(pass).toHaveLength(32);
-    expect(demande).toEqual({ offre: "pro", jours: 365, moyen: "crypto", renonciation: true });
+    expect(demande).toEqual({ offre: "pro", jours: 365, moyen: "carte", renonciation: true });
     expect(preuve).toEqual(PREUVE);
     // Aucune commande sans la session : rien n'est envoyé directement à /api/payment/order.
     expect((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0])).filter((u) => u.includes("/order"))).toEqual([]);

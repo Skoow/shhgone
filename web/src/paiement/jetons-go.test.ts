@@ -40,7 +40,7 @@ function serveur(go: number, statut: Record<string, unknown> = {}) {
 const SANS_RESEAU: Net = { origin: "https://shhgone.test", fetch: (async () => rep({ error: "not_found" }, 404)) as unknown as typeof globalThis.fetch };
 
 async function avecPass(idb: IDBFactory) {
-  await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 365, moyen: "crypto", enAttente: false, cree: 1 });
+  await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 365, moyen: "carte", enAttente: false, cree: 1 });
 }
 
 describe("D42-81 : état du pass, Go restants", () => {
@@ -88,7 +88,7 @@ describe("D42-81 : état du pass, Go restants", () => {
     await formulesDisponibles(idb, serveur(100).n, MAINTENANT);
     expect(await offreGardee(idb, MAINTENANT)).toBe("plus");
     expect(await offreGardee(idb, new Date("2027-11-20T00:00:01Z"))).toBeNull(); // fin atteinte
-    await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "pro", jours: 30, moyen: "crypto", enAttente: false, cree: 1 });
+    await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "pro", jours: 30, moyen: "carte", enAttente: false, cree: 1 });
     await formulesDisponibles(idb, serveur(100, { offre: "pro" }).n, MAINTENANT);
     expect(await offreGardee(idb, MAINTENANT)).toBe("pro");
   });
