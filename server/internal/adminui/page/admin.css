@@ -304,7 +304,7 @@ button:disabled { opacity: .5; cursor: default; }
 .rangee { display: flex; flex-wrap: wrap; gap: 0 .75rem; align-items: flex-end; }
 .rangee > div { flex: 1 1 10rem; min-width: 0; }
 .outils { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.outils select, .outils input[type=date] { width: auto; min-width: 0; flex: 1 1 9rem; }
+.outils select { width: auto; min-width: 0; flex: 1 1 9rem; }
 .segments { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface); border: 1px solid var(--hair); }
 .segments button { min-height: 2.25rem; padding: .25rem .875rem; background: transparent; color: var(--text-2); font-weight: 500; border: 0; border-radius: 9px; }
 .segments button:hover { color: var(--text); }
@@ -358,7 +358,6 @@ button:disabled { opacity: .5; cursor: default; }
   .feu:nth-child(-n+2) { border-top: 0; }
 }
 @media (max-width: 40rem) {
-  body { font-size: 15px; }
   .contenu { padding-left: 1rem; padding-right: 1rem; }
   .grille { grid-template-columns: minmax(0, 1fr); }
   .tete-vue { grid-template-columns: minmax(0, 1fr); }

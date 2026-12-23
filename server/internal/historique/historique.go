@@ -212,7 +212,7 @@ type Config struct {
 	// (monotones) ; « max » : plus haut depuis le relevé précédent ; « jour » et « dernier » :
 	// valeur à l'instant. Appelé seulement par le relevé (une fois par minute).
 	Lire func() Compteurs
-	// Plafond : SHH_STORAGE_MAX (jours avant le plafond).
+	// Plafond : SHH_STORAGE_MAX moins la part de la messagerie (jours avant le plafond).
 	Plafond int64
 }
 

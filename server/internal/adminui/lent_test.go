@@ -24,7 +24,7 @@ func TestCompteursLents(t *testing.T) {
 		return State{
 			Sante: Sante{Gele: gele},
 			Usage: Usage{Snapshot: usage.Snapshot{PartagesCrees: n, PartagesPayants: [2]int64{n, n}, AppelsOuverts: n,
-				IdentifiantsTurn: n}},
+				AppelsGratuits: n, IdentifiantsTurn: n}},
 			Salon: &salon.Stats{AppelsOuverts: int(n), Connexions: n},
 		}, nil
 	}
@@ -76,6 +76,7 @@ func TestCompteursLents(t *testing.T) {
 		{"/api/state", []any{"usage", "partages_payants", 0}, true},
 		{"/api/state", []any{"usage", "partages_payants", 1}, true},
 		{"/api/state", []any{"usage", "appels_ouverts"}, true},
+		{"/api/state", []any{"usage", "appels_gratuits"}, true},
 		{"/api/state", []any{"usage", "identifiants_turn"}, true},
 		{"/api/state", []any{"salon", "salons_appels_ouverts"}, true},
 		{"/api/state", []any{"salon", "connexions"}, false},

@@ -77,13 +77,17 @@ type Comptes struct {
 }
 
 // dureeRef : une ref de salon signalé vaut 10 min (conception §21.14.3).
-const dureeRef = 10 * time.Minute
+const (
+	dureeRef = 10 * time.Minute
+	margeRef = 2 * time.Minute
+)
 
 // maxCorps : corps JSON d'une requête des comptes et des salons signalés (un lien au plus).
 const maxCorps = 8 << 10
 
 // refs : ref aléatoire (16 octets) → identifiant interne d'un salon signalé, en mémoire,
-// 10 min ; la même ref pour le même salon tant qu'elle vaut. Perdu au redémarrage.
+// 10 min ; la même ref pour le même salon jusqu'à margeRef de sa fin, puis une nouvelle (l'ancienne
+// vaut encore) : une ref affichée ne s'éteint pas avant la relecture de la liste (chaque minute). Perdu au redémarrage.
 type refs struct {
 	mu sync.Mutex
 	m  map[[16]byte]refSalon
@@ -105,7 +109,7 @@ func (r *refs) attribuer(cles []string, now time.Time) [][16]byte {
 	for k, v := range r.m {
 		if !now.Before(v.expire) {
 			delete(r.m, k)
-		} else {
+		} else if v.expire.Sub(now) > margeRef {
 			existantes[v.cle] = k
 		}
 	}
@@ -330,6 +334,8 @@ func (a *admin) bannisAction(w http.ResponseWriter, r *http.Request) {
 }
 
 // bannir : { lien, motif } (lien d'invitation d'un salon : son créateur est banni pour toujours).
+// Limite : le tampon et q.Lien sont effacés, pas la copie que garde le décodeur JSON jusqu'au
+// passage du ramasse-miettes.
 func (a *admin) bannir(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Lien  json.RawMessage `json:"lien"`

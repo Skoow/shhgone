@@ -86,7 +86,7 @@ func TestActionDemandee(t *testing.T) {
 			t.Fatalf("%s : %d %s", a, w.Code, w.Body.String())
 		}
 		got, err := os.ReadFile(filepath.Join(d, a))
-		if err != nil || string(got) != a {
+		if err != nil || len(got) != 0 {
 			t.Fatalf("%s : fichier %q %v", a, got, err)
 		}
 		st, _ := os.Lstat(filepath.Join(d, a))

@@ -56,8 +56,8 @@ func (a *admin) demanderAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nom := string(tampon[:n])
-	// O_EXCL : jamais un fichier existant (ni un lien) suivi ou réécrit. Le contenu (le nom de
-	// l'action) n'est pas lu par la machine : seul le nom du fichier compte.
+	// O_EXCL : jamais un fichier existant (ni un lien) suivi ou réécrit. Fichier vide : seul son
+	// nom compte pour la machine.
 	f, err := os.OpenFile(filepath.Join(a.c.DemandesDir, nom), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 	if errors.Is(err, fs.ErrExist) {
 		write(w, http.StatusConflict, []byte(`{"error":"deja_demandee"}`))
@@ -67,14 +67,7 @@ func (a *admin) demanderAction(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
 		return
 	}
-	_, err = f.WriteString(nom)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		write(w, http.StatusInternalServerError, []byte(`{"error":"internal"}`))
-		return
-	}
+	f.Close()
 	write(w, http.StatusAccepted, []byte(`{"ok":true}`))
 }
 

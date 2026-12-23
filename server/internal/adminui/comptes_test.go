@@ -133,7 +133,7 @@ func TestRefusUniformeLot7(t *testing.T) {
 	}
 }
 
-// Salons signalés : une ref aléatoire par salon (la même pendant 10 min, puis une autre),
+// Salons signalés : une ref aléatoire par salon (la même pendant 8 min, puis une autre ; chacune vaut 10 min),
 // jamais l'identifiant interne ; « moins de 6 h » ou « plus de 6 h » ; codes 1 et 2 d'abord, puis
 // par nombre. Une action désigne le salon par sa ref ; ref inconnue ou échue : « introuvable ».
 func TestBannirDepuisRefSignale(t *testing.T) {
@@ -176,10 +176,13 @@ func TestBannirDepuisRefSignale(t *testing.T) {
 	if code != 200 || corps != `{"banni":"compte","salons_fermes":3}` || b.actions[0] != cleSecrete+" bannir 2" {
 		t.Fatal(code, corps, b.actions)
 	}
-	b.avancer(9 * time.Minute)
-	_, corps2 := b.get("/api/reports")
-	if !strings.Contains(corps2, s0.Ref) {
-		t.Fatal("ref changée avant 10 min")
+	b.avancer(7 * time.Minute)
+	if _, c := b.get("/api/reports"); !strings.Contains(c, s0.Ref) {
+		t.Fatal("ref changée avant 8 min")
+	}
+	b.avancer(2 * time.Minute)
+	if _, c := b.get("/api/reports"); strings.Contains(c, s0.Ref) {
+		t.Fatal("ref qui va s'éteindre donnée de nouveau") // l'ancienne sert encore, plus bas
 	}
 	for _, c := range []struct{ corps, code, body string }{
 		{`{"ref":"` + s0.Ref + `","action":"detruire"}`, "200", ""},

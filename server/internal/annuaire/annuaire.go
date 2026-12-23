@@ -40,7 +40,7 @@ var (
 
 // Ecriture : ce que l'appareil envoie à PUT /api/directory/entry.
 type Ecriture struct {
-	Pseudo      []byte // pseudo affiché du compte, comparé à ses empreintes, jamais gardé
+	Pseudo      []byte // pseudo affiché du compte, comparé à ses empreintes ; gardé en clair au niveau Trouvable seulement
 	IK          [32]byte
 	CleDemandes []byte // TailleCleDemandes octets
 	CertCle     [64]byte

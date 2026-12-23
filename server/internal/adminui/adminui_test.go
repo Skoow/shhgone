@@ -156,7 +156,7 @@ func TestPasDeWipe(t *testing.T) {
 
 func TestEtatEtActions(t *testing.T) {
 	b := nouveauBanc()
-	b.etat = func() (State, error) { return State{Sante: Sante{Gele: true, Go: "go1.x"}}, nil }
+	b.etat = func() (State, error) { return State{Sante: Sante{Gele: true}}, nil }
 	w := b.faire(req{method: "GET", path: "/api/state", hdr: [][2]string{bon()}})
 	var st State
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || !st.Sante.Gele || st.Salon != nil {
@@ -298,7 +298,7 @@ func TestPage(t *testing.T) {
 // type lui-même est vérifié, pour qu'un champ ajouté plus tard (liste, identifiant, date)
 // fasse échouer ce test.
 func TestEtatQueDesAgregats(t *testing.T) {
-	chaines := map[string]bool{"Sante.Go": true, "Sante.Revision": true, "Sante.Origine": true, "Sante.Maintenance": true}
+	chaines := map[string]bool{"Sante.Origine": true, "Sante.Maintenance": true}
 	var voir func(chemin string, ty reflect.Type)
 	voir = func(chemin string, ty reflect.Type) {
 		switch ty.Kind() {
@@ -485,7 +485,7 @@ func TestPageOublieLeJeton(t *testing.T) {
 			t.Errorf("fermer ne fait plus %q", attendu)
 		}
 	}
-	for _, attendu := range []string{"r.statut === 404 ? 'refus'", "++echecs >= 3", "addEventListener('pagehide'", "setInterval(relire, 5000)",
+	for _, attendu := range []string{"r.statut === 404 ? 'refus'", "++echecs >= 3", "addEventListener('pagehide'", "if (!enLecture) relire(); }, 5000)", "AbortSignal.timeout(",
 		"if (!jeton) throw"} {
 		if !strings.Contains(s, attendu) {
 			t.Errorf("le script n'a plus %q", attendu)

@@ -97,6 +97,7 @@ func TestDisqueBas(t *testing.T) {
 		{ok, nil, false, "sain"},
 		{Stockage{DisqueLibre: 9, DisqueTotal: 100, Plafond: 100, Restant: 50}, nil, true, "disque à 9 %"},
 		{Stockage{DisqueLibre: 50, DisqueTotal: 100, Plafond: 100, Restant: 9}, nil, true, "plafond à 9 %"},
+		{Stockage{DisqueLibre: 50, DisqueTotal: 100, Plafond: 100, Restant: 21, Reserve: 12}, nil, true, "9 % avant le premier refus"},
 		{ok, &historique.Resume{JoursDisque: 13, JoursPlafond: -2}, true, "13 jours de disque"},
 		{ok, &historique.Resume{JoursDisque: -1, JoursPlafond: 5}, true, "5 jours de plafond"},
 		{ok, &historique.Resume{JoursDisque: 14, JoursPlafond: -1}, false, "14 jours"},

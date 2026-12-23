@@ -132,7 +132,8 @@ const (
 	sqlSuggestionEgale = `SELECT pseudo_affiche FROM annuaire WHERE canon = ?`
 	// sqlSuggestions : les autres, lus dans l'ordre de l'index annuaire_suggestions (3 premiers
 	// caractères de la forme canonique, longueur, minuscules), qu'il couvre : sans tri, la lecture
-	// s'arrête au LIMIT quel que soit le nombre de comptes qui commencent par le début.
+	// s'arrête au LIMIT. Moins de réponses que LIMIT : tous les pseudos aux mêmes 3 premiers caractères
+	// sont lus (≈ 10 ms pour 200 000).
 	sqlSuggestions = `SELECT pseudo_affiche FROM annuaire WHERE substr(canon, 1, 3) = ? AND canon > ? AND canon < ?
 	ORDER BY length(pseudo_affiche), lower(pseudo_affiche) LIMIT ?`
 )

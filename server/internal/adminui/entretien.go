@@ -386,10 +386,15 @@ func analyserEntretien(b []byte, now time.Time) (fichierEntretien, error) {
 			vus[x.Nom] = true
 		}
 		for _, x := range s.Failles {
-			// Date d'acceptation : jusqu'à 2 ans devant (date de réexamen), jamais négative.
+			// Date d'acceptation au-delà de 2 ans (faute de frappe dans les exceptions) : section
+			// ignorée, le reste du fichier vaut.
+			if x.AccepteJusqua > now.Add(2*366*24*time.Hour).Unix() {
+				f.Dependances = nil
+				break
+			}
 			if !reEco.MatchString(x.Eco) || !rePaquetDep.MatchString(x.Paquet) || !reVersionDep.MatchString(x.Version) ||
 				!reAvis.MatchString(x.Avis) || !reGravite.MatchString(x.Gravite) ||
-				x.AccepteJusqua < 0 || x.AccepteJusqua > now.Add(2*366*24*time.Hour).Unix() {
+				x.AccepteJusqua < 0 {
 				return f, errEntretien
 			}
 		}

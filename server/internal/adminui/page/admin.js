@@ -113,6 +113,7 @@ function afficher(e) {
   const sd = el('dl', undefined, 'faits empile');
   fait(sd, 'Partages', octets(st.octets_partages));
   fait(sd, 'Salons (pièces et conversations)', octets(st.octets_salon));
+  if (st.octets_messagerie > 0) fait(sd, 'Messagerie (réservé)', octets(st.octets_messagerie));
   fait(sd, 'Place restante sous le plafond', octets(st.restant));
   fait(sd, 'Dont réservée aux nouveaux venus', octets(st.reserve_nouveaux_venus));
   if (e.historique) {
@@ -312,11 +313,13 @@ function fermer(message) {
   echecs = 0;
   if (minuterie) { clearInterval(minuterie); minuterie = 0; }
   oublierLienOffert();
-  dernierEtat = null; dernierPaiement = null; dernierEntretien = null; jours = []; nbSignales = 0; tours = 0;
+  dernierEtat = null; dernierPaiement = null; dernierEntretien = null; feuxMontres = ''; jours = []; nbSignales = 0; tours = 0;
   $('tableau').hidden = true;
   $('perdu').hidden = true;
   $('entree').hidden = false;
   $('fraicheur').textContent = '';
+  for (const id of ['lien', 'bannir-cible', 'offrir-nom']) $(id).value = '';
+  for (const id of ['offerts', 'signales', 'bannis']) vider($(id));
   $('entree-erreur').textContent = message;
 }
 
@@ -331,6 +334,8 @@ async function appel(methode, chemin, corps) {
       ? { Authorization: 'Bearer ' + jeton }
       : { Authorization: 'Bearer ' + jeton, 'Content-Type': 'text/plain' },
     body: corps, cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+    // Tunnel figé : la lecture échoue et compte. Actions : au-delà de l'échéance du serveur (20 s).
+    signal: AbortSignal.timeout(methode === 'GET' ? 10000 : 30000),
   });
   return { ok: r.ok, statut: r.status, json: await r.json().catch(() => null) };
 }
@@ -367,16 +372,20 @@ async function rafraichir() {
   return 'ok';
 }
 
+// enLecture : lectures en cours ; la minuterie n'en ajoute pas (tunnel lent).
+let enLecture = 0;
+
 // relire : lecture périodique, et après chaque action. Refus : fermeture tout de suite ; trois
 // lectures sans réponse de suite : fermeture aussi.
 async function relire() {
   if (!jeton) return;
-  const r = await rafraichir();
+  enLecture++;
+  const r = await rafraichir().finally(() => { enLecture--; });
   if (!jeton) return; // fermée entretemps
   if (r === 'ok') {
     echecs = 0;
     // Chaque minute (12 lectures) : courbes, salons signalés (alerte du bandeau) et entretien.
-    if (++tours % 12 === 0) { chargerHistorique(); chargerSignales(); chargerEntretien(); }
+    if (++tours % 12 === 0) { chargerHistorique(); chargerSignales(true); chargerEntretien(); }
     return;
   }
   if (r === 'refus') {
@@ -397,7 +406,7 @@ $('entree').addEventListener('submit', async (ev) => {
   if (await rafraichir() === 'ok') {
     $('entree').hidden = true;
     $('tableau').hidden = false;
-    minuterie = setInterval(relire, 5000);
+    minuterie = setInterval(() => { if (!enLecture) relire(); }, 5000);
     chargerSignales();
     if (comptesActifs) chargerBannis();
     if (paiementActif) chargerOfferts();
@@ -422,7 +431,7 @@ $('gel').addEventListener('click', async () => {
   b.disabled = true;
   const r = await appel('POST', gele ? '/api/unfreeze' : '/api/freeze').catch(() => ({ ok: false }));
   b.disabled = false;
-  $('resultat').textContent = r.ok ? (gele ? 'Créations rétablies.' : 'Créations gelées.') : 'Échec : rien n’a changé.';
+  $('resultat').textContent = r.ok ? (gele ? 'Créations rétablies.' : 'Créations gelées.') : 'Non confirmé par le serveur : vérifier l’état ci-dessous.';
   await relire();
   boutonGel();
 });
@@ -439,7 +448,7 @@ $('ventes').addEventListener('click', async () => {
   b.disabled = true;
   const r = await appel('POST', suspendues ? '/api/payment/restore' : '/api/payment/suspend').catch(() => ({ ok: false }));
   b.disabled = false;
-  $('resultat').textContent = r.ok ? (suspendues ? 'Ventes rétablies.' : 'Ventes suspendues jusqu’au prochain redémarrage.') : 'Échec : rien n’a changé.';
+  $('resultat').textContent = r.ok ? (suspendues ? 'Ventes rétablies.' : 'Ventes suspendues, jusqu’à « Rétablir ».') : 'Non confirmé par le serveur : vérifier l’état ci-dessous.';
   await relire();
   boutonVentes();
 });
@@ -616,11 +625,18 @@ function dominante(cats) {
   return m + 1;
 }
 
-async function chargerSignales() {
+// chargerSignales : auto, relecture de la minute : ne refait pas la liste pendant une confirmation ou
+// après un motif choisi à la main (il reviendrait au motif dominant).
+async function chargerSignales(auto) {
   if (!salonsActifs) return;
   const r = await envoyer('GET', '/api/reports');
   if (!r) return;
   const ul = $('signales');
+  if (auto && r.ok && r.json && ul.querySelector('.arme, .choisi')) {
+    nbSignales = r.json.salons.length;
+    majAlertes();
+    return;
+  }
   vider(ul);
   if (!r.ok || !r.json) { $('signales-resultat').textContent = 'Lecture impossible.'; return; }
   if (r.json.salons.length === 0) ul.append(el('li', 'Aucun salon signalé en cours.', 'vide'));
@@ -661,6 +677,7 @@ function ligneSignale(s) {
     const motif = el('select');
     motif.setAttribute('aria-label', 'Motif');
     remplirMotifs(motif, dominante(s.categories));
+    motif.addEventListener('change', () => motif.classList.add('choisi'));
     const bannir = el('button', 'Bannir définitivement le créateur', 'detruire');
     bannir.type = 'button';
     confirmer(bannir, 'bannir pour toujours : salons et compte effacés', async () => {
@@ -692,6 +709,7 @@ async function chargerBannis() {
   vider(ul);
   if (!r.ok || !r.json) { $('bannis-resultat').textContent = messageErreur(r); return; }
   totalBannis = r.json.total;
+  if (page > 0 && r.json.bannis.length === 0) { page--; return chargerBannis(); }
   const debut = page * r.json.par_page;
   $('bannis-total').textContent = totalBannis === 0 ? 'Aucun bannissement.'
     : pluriel(totalBannis, 'bannissement', 'bannissements') + (totalBannis > r.json.bannis.length ? ' ; ' + (debut + 1) + ' à ' + (debut + r.json.bannis.length) + ' ici.' : '.');
@@ -1010,8 +1028,8 @@ const INDICATEURS = [
   ['Pass Plus vendus, 1 an', (c) => c.ventes_plus_an, undefined, PAIEMENT],
   ['Pass Pro vendus, 1 mois', (c) => c.ventes_pro_mois, undefined, PAIEMENT],
   ['Pass Pro vendus, 1 an', (c) => c.ventes_pro_an, undefined, PAIEMENT],
-  ['Signalements de partages', (c) => c.signalements_partage],
-  ['Signalements de salons', (c) => c.signalements_salon, undefined, SALON],
+  ['Signalements de partages', (c) => c.signalements_partage, undefined, undefined, -1],
+  ['Signalements de salons', (c) => c.signalements_salon, undefined, SALON, -1],
   ['Erreurs serveur (5xx)', erreurs5xx, undefined, undefined, -1],
   ['Refus par la limite de débit', (c) => c.refus_debit, undefined, undefined, -1],
 ];
@@ -1054,8 +1072,8 @@ const COURBES = [
   ['Refus par la limite de débit', (c) => c.refus_debit, undefined, undefined, { barres: true, mauvais: true }],
 ];
 
-// Cartes d'indicateurs de la vue d'ensemble : libellé, lecture d'un jour, format, condition,
-// sens (1 : monter est bon ; -1 : monter est mauvais).
+// Cartes d'indicateurs de la vue d'ensemble : libellé, lecture d'un jour, format, condition
+// (monter est toujours bon).
 const KPIS = [
   ['Partages créés', (c) => c.partages_crees],
   ['Ouvertures', (c) => c.ouvertures],
@@ -1157,7 +1175,7 @@ function afficherIndicateurs(e) {
   vider(d);
   if (h) {
     const c = h.sept_jours;
-    const abandon = c.partages_crees > 0 ? Math.round((c.partages_crees - c.envois_termines) / c.partages_crees * 100) + ' %' : '—';
+    const abandon = c.partages_crees > 0 ? Math.max(0, Math.round((c.partages_crees - c.envois_termines) / c.partages_crees * 100)) + ' %' : '—';
     fait(d, 'Envois abandonnés, 7 jours (créés − terminés)', abandon);
   }
   fait(d, 'Erreurs serveur depuis le démarrage', nombre.format(somme(e.usage.erreurs_serveur || [])));
@@ -1232,8 +1250,8 @@ function feuDisque(e) {
   const st = e.stockage;
   const occupe = st.disque_total > 0 ? (st.disque_total - st.disque_libre) / st.disque_total : 0;
   const plafond = st.plafond > 0 ? st.utilise / st.plafond : 0;
-  const niveau = e.alertes.disque_bas ? 'grave' : (occupe >= 0.8 || plafond >= 0.8 ? 'attention' : 'ok');
-  const detail = niveau === 'grave' ? 'moins de 10 % libre, ou plein sous 14 j' : niveau === 'attention' ? 'plus de 80 % occupé' : 'place suffisante';
+  const niveau = e.alertes.disque_bas ? 'grave' : (occupe >= 0.8 || plafond >= 0.7 ? 'attention' : 'ok');
+  const detail = niveau === 'grave' ? 'moins de 10 % avant refus, ou plein sous 14 j' : niveau === 'attention' ? 'place à surveiller' : 'place suffisante';
   return ['Disque', niveau, detail, '#ensemble'];
 }
 
@@ -1287,11 +1305,17 @@ function feuModeration(e) {
   return ['Modération', 'ok', 'rien en attente', '#moderation'];
 }
 
+let feuxMontres = '';
+
 function majFeux() {
   const e = dernierEtat;
   if (!e) return [];
   const feux = [feuDisque(e), feuMemoire(e), feuErreurs(e), feuVentes(e), feuModeration(e), feuEntretien(), feuMaintenance(e)]
     .filter(Boolean);
+  // Refaits seulement s'ils changent : le focus du clavier reste sur le feu.
+  const cle = JSON.stringify([feux, e.sante.creations_gelees]);
+  if (cle === feuxMontres) return feux;
+  feuxMontres = cle;
   const ul = $('feux');
   vider(ul);
   for (const [nom, niveau, detail, ancre] of feux) {

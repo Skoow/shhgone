@@ -36,6 +36,8 @@ type adminDeps struct {
 	start  time.Time  // démarrage du processus, en mémoire seulement
 	// Service du compte (SHH_COMPTES=1 ; nil sinon).
 	cpt *compte.Service
+	// messagerie : octets réservés à la messagerie sous SHH_STORAGE_MAX (boites.Place ; SHH_COMPTES=1).
+	messagerie func() int64
 	// pai : service du paiement (SHH_PAIEMENT=1 ; nil sinon).
 	pai *paiement.Service
 	// hist : historique quotidien (stats.db, D42-57) ; nil : indisponible.
@@ -241,8 +243,7 @@ func unfreeze(frozen string) error {
 // Rien n'est gardé d'une lecture à l'autre.
 func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	var st adminui.State
-	goVersion, rev := adminui.Build(buildID)
-	st.Sante = adminui.Sante{DepuisS: int64(time.Since(d.start) / time.Second), Go: goVersion, Revision: rev,
+	st.Sante = adminui.Sante{DepuisS: int64(time.Since(d.start) / time.Second),
 		Gele: d.svc.Frozen(), SalonActif: d.sm != nil, ComptesActif: d.cpt != nil, Origine: cfg.Origin, AlerteSignalements: d.probes.Alert(),
 		VidagesRates: d.svc.Vidage.Rates(), PaiementActif: d.pai != nil, RelaisTurn: len(cfg.TurnURLs) != 0}
 	st.Sante.AppelsOfferts = st.Sante.RelaisTurn && st.Sante.SalonActif // comme /api/status
@@ -264,9 +265,13 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	// Disque illisible (système non pris en charge) : 0, la page le montre tel quel.
 	libre, _ := diskFree(cfg.DataDir)
 	total, _ := statfsTotal(cfg.DataDir)
-	utilise := partages + salonOctets
+	var messagerie int64
+	if d.messagerie != nil {
+		messagerie = d.messagerie()
+	}
+	utilise := partages + salonOctets + messagerie
 	st.Stockage = adminui.Stockage{DisqueLibre: libre, DisqueTotal: total, Plafond: cfg.StorageMaxBytes,
-		Partages: partages, Salon: salonOctets, Utilise: utilise, Restant: max(0, cfg.StorageMaxBytes-utilise),
+		Partages: partages, Salon: salonOctets, Messagerie: messagerie, Utilise: utilise, Restant: max(0, cfg.StorageMaxBytes-utilise),
 		Reserve: cfg.StorageMaxBytes / share.StorageReserve, GratuitUtilise: d.svc.GratuitUtilise(), GratuitMax: d.svc.GratuitMax()}
 
 	st.Memoire = adminui.Runtime()
@@ -279,7 +284,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 	ul, ulPic := d.probes.Uploads()
 	dl, dlPic := d.probes.Downloads()
 	st.Usage = adminui.Usage{Snapshot: d.probes.Usage(), EffacesEntretien: d.svc.Effaces.Load(),
-		ExpediteursDuJour: d.lim.DistinctCreators(), RefusSortie: d.svc.RefusSortie.Load(), EnvoisEnCours: ul, EnvoisPic: ulPic, LecturesEnCours: dl, LecturesPic: dlPic}
+		ExpediteursDuJour: d.lim.DistinctCreators(), EnvoisEnCours: ul, EnvoisPic: ulPic, LecturesEnCours: dl, LecturesPic: dlPic}
 
 	if st.Partages, err = d.svc.CountByState(); err != nil {
 		return adminui.State{}, err
@@ -294,8 +299,7 @@ func adminState(cfg config.Config, d adminDeps) (adminui.State, error) {
 		r := d.hist.Resume()
 		st.Historique = &r
 	}
-	st.Alertes = adminui.Alertes{DisqueBas: adminui.DisqueBas(st.Stockage, st.Historique),
-		VentesSuspendues: d.pai != nil && d.pai.Suspendue()}
+	st.Alertes = adminui.Alertes{DisqueBas: adminui.DisqueBas(st.Stockage, st.Historique)}
 	return st, nil
 }
 

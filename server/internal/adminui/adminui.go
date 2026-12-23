@@ -2,8 +2,8 @@
 // docs/conception/specs/2026-11-13-tableau-de-bord-admin-design.md). Servi par un écouteur
 // distinct du site public (SHH_ADMIN_LISTEN), jamais par Caddy. Il ne montre que des
 // agrégats : aucun identifiant, aucune adresse, aucun contenu, aucune date de partage ; il
-// n'écrit rien sur disque hors du fichier de gel et des demandes d'action (actions.go : un nom
-// de la liste fermée, D42-72), et ne garde rien (ni journal ni dernier
+// n'écrit rien sur disque hors du fichier de gel, de la suspension des ventes, des demandes
+// d'action (actions.go : un nom de la liste fermée, D42-72), des bannissements et des accès offerts, et ne garde rien (ni journal ni dernier
 // accès), sauf, en mémoire et une minute au plus, les compteurs lents (lent.go). L'historique
 // quotidien (stats.db, D42-57) est tenu par internal/historique ; la page ne fait que le lire. Pas d'effacement d'urgence ici : « wipe » reste en ligne de commande.
 package adminui

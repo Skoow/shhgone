@@ -14,7 +14,8 @@ import (
 // Routes de l'annuaire écrites par le compte connecté (conception de la messagerie §6 ; plan de
 // l'étape 1, tâche 5), enregistrées seulement avec SHH_COMPTES=1 (sinon la 404 uniforme des
 // routes inconnues). JSON strict, sans `null` ; octets en base64url sans bourrage de longueur
-// exacte. Le pseudo affiché n'est que comparé aux empreintes du compte, jamais gardé ; l'entrée
+// exacte. Le pseudo affiché est comparé aux empreintes du compte, et gardé seulement au niveau
+// « trouvable » ; l'entrée
 // signée est rendue, jamais gardée. Jetons anonymes émis au compte connecté ; recherche et
 // suggestions sans session dans une fenêtre ouverte par un jeton (lot du 16 décembre, décision
 // 15), clé par boîte (QR, ou KeyPackage au moment d'envoyer) contre un jeton ; boîte de demandes

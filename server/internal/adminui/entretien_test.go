@@ -123,7 +123,6 @@ func TestEntretienAbsentOuInvalide(t *testing.T) {
 		"écosystème inconnu": complet("", "", "", depJSON(true, ilYa(time.Hour), strings.Replace(faille("X-1", 0), `"crates"`, `"pypi"`, 1))),
 		"écosystème doublé":  complet("", "", "", strings.Replace(depJSON(true, ilYa(time.Hour), ""), `"nom":"npm"`, `"nom":"go"`, 1)),
 		"trop de failles":    complet("", "", "", depJSON(true, ilYa(time.Hour), beaucoup)),
-		"acceptée trop loin": complet("", "", "", depJSON(true, ilYa(time.Hour), faille("X-1", maintenant.Add(3*366*24*time.Hour).Unix()))),
 	}
 	for nom, c := range mauvais {
 		e := LireEntretien(ecrireEntretien(t, c), maintenant)
@@ -154,6 +153,15 @@ func TestEntretienVert(t *testing.T) {
 	}
 	if e.Dependances.Etat != "aucune" || len(e.Dependances.Ecosystemes) != 3 || e.Dependances.Ecosystemes[2].Paquets != 240 {
 		t.Fatalf("dépendances %+v", e.Dependances)
+	}
+}
+
+// Exception datée à plus de 2 ans (faute de frappe) : seules les dépendances sont inconnues.
+func TestEntretienExceptionTropLoin(t *testing.T) {
+	e := LireEntretien(ecrireEntretien(t, complet("", "", "", depJSON(true, ilYa(time.Hour),
+		faille("X-1", maintenant.Add(3*366*24*time.Hour).Unix())))), maintenant)
+	if e.Fichier != "lu" || e.Sauvegarde.Etat != "reussie" || e.Dependances.Niveau != NivNeutre || len(e.Dependances.Failles) != 0 {
+		t.Fatalf("%q, sauvegarde %+v, dépendances %+v", e.Fichier, e.Sauvegarde, e.Dependances)
 	}
 }
 

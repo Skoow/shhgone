@@ -127,7 +127,7 @@ func runPaiement(args []string, cfg config.Config, stdout, stderr io.Writer, usa
 	if fi, err := os.Stat(chemin); err != nil || !fi.Mode().IsRegular() {
 		return fail(shownf("%s ne contient pas paiements.db (paiement jamais activé ?) : rien n'a été fait", dir))
 	}
-	db, err := paiement.OuvrirBase(chemin)
+	db, err := ouvrirPaiements(chemin)
 	if err != nil {
 		return fail(err)
 	}
@@ -162,7 +162,7 @@ func runPaiement(args []string, cfg config.Config, stdout, stderr io.Writer, usa
 		return 0
 	}
 	c, _ := paiement.CommandeDe(args[2])
-	trouve, err := paiement.RevoquerBase(db, cfg.Now, c)
+	trouve, err := paiement.RevoquerBase(db, now, c)
 	if err != nil {
 		return fail(err)
 	}
@@ -182,4 +182,13 @@ func emetteurJetons(origine string) string {
 		return h
 	}
 	return e
+}
+
+// ouvrirPaiements : paiements.db pour une commande ; base d'une version plus récente dite telle quelle.
+func ouvrirPaiements(chemin string) (*sql.DB, error) {
+	db, err := paiement.OuvrirBase(chemin)
+	if errors.Is(err, paiement.ErrBasePlusRecente) {
+		return nil, shown(err.Error())
+	}
+	return db, err
 }

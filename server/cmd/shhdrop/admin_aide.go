@@ -42,7 +42,8 @@ const aideAdmin = `Commandes d'administration (sur la machine : cd /opt/shhdrop 
   paiement ventes suspendre | retablir | etat
                         suspend ou rouvre les ventes (gardé après un redémarrage)
   freeze | unfreeze     suspend ou rétablit les nouveaux envois et salons
-  wipe --yes            URGENCE : efface tous les partages ET tous les salons (gel posé d'abord)
+  wipe --yes            URGENCE : efface tous les partages ET tous les salons (gel posé d'abord) ;
+                        pas la messagerie ni les comptes
 `
 
 // aideCourte : seule ligne ajoutée après une erreur d'usage (plus les quatre lignes d'usage

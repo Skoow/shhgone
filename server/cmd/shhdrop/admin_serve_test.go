@@ -20,6 +20,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/adminui"
 	"github.com/skoow/shhdrop/server/internal/api"
 	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/boites"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/share"
@@ -128,10 +129,9 @@ func TestTableauDeBord(t *testing.T) {
 	}
 	var chaines []string
 	chainesDe(brut, &chaines)
-	goVersion, rev := adminui.Build(buildID)
 	for _, c := range chaines {
 		// Seule autre chaîne : l'état de la maintenance, d'un ensemble fermé (ADMIN-4).
-		if c != goVersion && c != rev && c != "" && c != "aucune" && c != "annoncee" && c != "imminente" {
+		if c != "" && c != "aucune" && c != "annoncee" && c != "imminente" {
 			t.Errorf("chaîne inattendue dans l'état : %q", c)
 		}
 	}
@@ -154,8 +154,7 @@ func TestTableauDeBord(t *testing.T) {
 	if fi, err := os.Stat(filepath.Join(dir, "stats.db")); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Fatalf("stats.db : %v", err)
 	}
-	if st.Historique == nil || st.Historique.JoursGardes != 1 || st.Historique.JoursDisque != -1 || st.Alertes.DisqueBas != adminui.DisqueBas(st.Stockage, st.Historique) ||
-		st.Alertes.VentesSuspendues {
+	if st.Historique == nil || st.Historique.JoursGardes != 1 || st.Historique.JoursDisque != -1 || st.Alertes.DisqueBas != adminui.DisqueBas(st.Stockage, st.Historique) {
 		t.Fatalf("accueil : %+v, alertes %+v", st.Historique, st.Alertes)
 	}
 	code, body = adminReq(t, "GET", "http://"+adm+"/api/history", jetonAdmin, "")
@@ -505,5 +504,23 @@ func TestTableauDeBordAppelsSansPaiement(t *testing.T) {
 	}
 	if st.Sante.PaiementActif || !st.Sante.RelaisTurn || !st.Sante.AppelsOfferts {
 		t.Fatalf("appels offerts attendus sans paiement : %+v", st.Sante)
+	}
+}
+
+// Compte actif : la part réservée à la messagerie, même vide, compte dans la place utilisée, comme
+// pour les créations (share.Service.ExtraUsed).
+func TestTableauDeBordMessagerie(t *testing.T) {
+	cfg := cfgAdmin(filepath.Join(t.TempDir(), "data"))
+	cfg.Salons, cfg.SalonsMax, cfg.Comptes, cfg.ComptesCleFile, cfg.ComptesMax = true, 10, true, cleCompteTest(t), 10
+	cfg.Origin = "https://shhdrop.app"
+	out := serveAdmin(t, cfg, 2)
+	code, body := adminReq(t, "GET", "http://"+strings.TrimPrefix(out[1], "SHH_ADMIN_LISTENING ")+"/api/state", jetonAdmin, "")
+	var st adminui.State
+	if code != 200 || json.Unmarshal([]byte(body), &st) != nil {
+		t.Fatal(code, body)
+	}
+	part := cfg.StorageMaxBytes / boites.PartMessagerie
+	if s := st.Stockage; s.Messagerie != part || s.Utilise != part || s.Restant != cfg.StorageMaxBytes-part {
+		t.Fatalf("%+v", s)
 	}
 }

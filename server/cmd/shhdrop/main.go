@@ -248,7 +248,7 @@ func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) 
 	}
 	s := api.Salons{Origin: cfg.Origin, M: m, Apps: apps}
 	s.Turn = turn
-	if cfg.Comptes && cpt != nil {
+	if cpt != nil {
 		s.Comptes = cpt.svc // SHH_COMPTES=0 : nil, aucune route /api/account/*
 		s.Annuaire = cpt.annuaire
 		s.Boites = cpt.boites
@@ -287,7 +287,7 @@ func setupSalons(cfg config.Config, db *sql.DB, svc *share.Service, lim *limits.
 		return nil, nil
 	}
 	var palier func([16]byte) (salon.Palier, error)
-	if cfg.Comptes && cpt != nil {
+	if cpt != nil {
 		palier = api.PalierDuCompte(&cpt.svc)
 	}
 	// Salons persistants (conception du salon v3 §5.2) : clé maîtresse lue (tirée si elle manque),
@@ -384,7 +384,7 @@ func setupComptes(cfg config.Config) (*comptes, error) {
 // compte (fermeture, nombre, liste, destruction). pai (SHH_PAIEMENT=1, sinon nil) : crochets des
 // pass rattachés au compte (pass connu, révocation au bannissement ; D42-61).
 func brancherComptes(cfg config.Config, cpt *comptes, lim *limits.Limiter, sm *salon.Manager, pai *paiements) error {
-	if cfg.Comptes && cpt != nil {
+	if cpt != nil {
 		wa, err := compte.NouvellesCeremonies(cfg.Origin, cfg.WebAuthnOriginesApps)
 		if err != nil {
 			return shown(err.Error())
@@ -610,7 +610,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 			_, _ = sm.Sauvegarder()
 		}()
 	}
-	if cpt != nil && cpt.boites != nil {
+	if cpt != nil {
 		// Comme les salons : WebSocket des boîtes fermés à l'arrêt, puis attendus avant la
 		// fermeture de messagerie.db (defer posé plus haut, donc exécuté après celui-ci).
 		srv.RegisterOnShutdown(cpt.boites.FermerTout)
@@ -631,7 +631,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	// s'ouvre pas, le serveur public tourne quand même.
 	ad := adminDeps{svc: svc, sm: sm, db: db, gate: gate, lim: lim, probes: probes, start: start}
 	if cpt != nil {
-		ad.cpt = cpt.svc
+		ad.cpt, ad.messagerie = cpt.svc, cpt.boites.Place
 	}
 	if pai != nil {
 		ad.pai = pai.svc
@@ -665,13 +665,10 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	// Chaque seconde : partages effacés hors du serveur (shhdrop admin destroy) → flux
 	// coupés et surveillances prévenues (spec §41.8).
 	go func() { janitor.Watch(jctx, svc, time.Second); close(wdone) }()
-	// Salon : entretien chaque seconde, passe mémoire et passe disque dans deux boucles
-	// (échéances, sièges hors ligne, pièces, salons échus, lignes supprimées par
-	// l'administrateur), arrêté avant la fermeture de la base.
 	// Compte : passe quotidienne (inactifs depuis 13 mois pleins, soit 14 au plus : effacement.go, sessions échues, demandes de contact de 30 jours ; les bannissements sont définitifs, D42-60),
 	// au démarrage puis au premier tour de chaque jour UTC.
 	edone := make(chan struct{})
-	if cpt != nil && cpt.svc != nil {
+	if cpt != nil {
 		go func() { janitor.Comptes(jctx, cpt.svc, cfg.Now, time.Hour); close(edone) }()
 	} else {
 		close(edone)
@@ -679,7 +676,7 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	// Boîtes de conversation : passe quotidienne (trames de 7 jours, boîtes échues), au
 	// démarrage puis au premier tour de chaque jour UTC.
 	bdone := make(chan struct{})
-	if cpt != nil && cpt.boites != nil {
+	if cpt != nil {
 		go func() { janitor.Boites(jctx, cpt.boites, cfg.Now, time.Hour); close(bdone) }()
 	} else {
 		close(bdone)
@@ -698,6 +695,9 @@ func serve(ctx context.Context, cfg config.Config, out io.Writer) error {
 	} else {
 		close(hdone)
 	}
+	// Salon : entretien chaque seconde, passe mémoire et passe disque dans deux boucles
+	// (échéances, sièges hors ligne, pièces, salons échus, lignes supprimées par
+	// l'administrateur), arrêté avant la fermeture de la base.
 	rdone := make(chan struct{})
 	if sm != nil {
 		go func() { sm.Run(jctx); close(rdone) }()

@@ -29,8 +29,8 @@ const maxStdinLink = 4096
 
 // Codes de sortie : 0 ok, 1 opération échouée, 2 erreur d'usage.
 // La sortie ne reprend jamais l'argument reçu (il peut contenir un secret).
-// Les commandes ne créent jamais rien d'autre que le fichier de gel : le dossier de
-// données doit exister et contenir shares.db. Chaque réussite affiche le
+// Les commandes ne créent jamais le dossier de données ni ses bases : il doit exister et
+// contenir shares.db. Chaque réussite affiche le
 // chemin absolu du dossier et le nombre de partages touchés.
 func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr io.Writer) int {
 	usage := func(msg string) int {
@@ -186,6 +186,9 @@ func runAdmin(args []string, cfg config.Config, stdin io.Reader, stdout, stderr 
 		default:
 			return fail(err)
 		}
+		if _, err := os.Stat(filepath.Join(dir, "messagerie.db")); err == nil {
+			fmt.Fprintln(stdout, "messagerie et comptes : non touchés (messages chiffrés en attente gardés)")
+		}
 		// Un téléchargement commencé sur un partage déjà retiré finit sur un descripteur que
 		// seul le serveur en marche tient (grâce de 2 h, spec §41.8) : il doit le couper.
 		cut, err := svc.CutAllDetached()
@@ -293,7 +296,7 @@ func runBannis(args []string, cfg config.Config, stdin io.Reader, stdout, stderr
 	var revoquerPass func(q [32]byte) (bool, error)
 	if cp := filepath.Join(dir, "paiements.db"); args[0] == "bannir" {
 		if fi, err := os.Stat(cp); err == nil && fi.Mode().IsRegular() {
-			pdb, err := paiement.OuvrirBase(cp)
+			pdb, err := ouvrirPaiements(cp)
 			if err != nil {
 				return fail(err)
 			}

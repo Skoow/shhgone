@@ -19,6 +19,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/adminui"
 	"github.com/skoow/shhdrop/server/internal/config"
 	"github.com/skoow/shhdrop/server/internal/paiement"
+	"github.com/skoow/shhdrop/server/internal/store"
 )
 
 func cfgPaiement(t *testing.T) config.Config {
@@ -416,5 +417,28 @@ func TestAdminAccesOffert(t *testing.T) {
 	}
 	if _, _, body := appel("GET", "/api/payment", ""); !strings.Contains(body, `"acces_offerts":0`) {
 		t.Fatal(body)
+	}
+}
+
+// paiements.db d'une version plus récente (retour arrière) : la commande le dit, au lieu de « erreur
+// système, détail non affiché ».
+func TestAdminPaiementBasePlusRecente(t *testing.T) {
+	cfg := cfgAdmin(t.TempDir())
+	db, err := store.Open(filepath.Join(cfg.DataDir, "shares.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if db, err = paiement.OuvrirBase(filepath.Join(cfg.DataDir, "paiements.db")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA user_version=9999`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	var out, errOut bytes.Buffer
+	if code := runAdmin([]string{"paiement", "offerts"}, cfg, strings.NewReader(""), &out, &errOut); code != 1 ||
+		!strings.Contains(errOut.String(), paiement.ErrBasePlusRecente.Error()) {
+		t.Fatal(code, out.String(), errOut.String())
 	}
 }
