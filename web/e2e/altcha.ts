@@ -1,4 +1,4 @@
-// Résolution d'un défi ALTCHA pour les tests (le widget du navigateur le fera au Plan 2) :
+// Résolution d'un défi ALTCHA pour les tests (le site : src/captcha/) :
 // force brute de SHA-256(sel ‖ nombre) jusqu'à maxNumber.
 import { createHash } from "node:crypto";
 import type { CaptchaProof } from "../src/transfer/client";

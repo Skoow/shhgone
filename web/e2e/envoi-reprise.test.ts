@@ -58,7 +58,7 @@ describe("envoi repris après un plantage du serveur", () => {
       solveCaptcha: solveAltcha,
     });
     // Le serveur est tué, puis relancé sur le même dossier et le même port.
-    while (tue === undefined) await new Promise((r) => setTimeout(r, 20));
+    while (tue === undefined) await Promise.race([fin, new Promise((r) => setTimeout(r, 20))]);
     await tue;
     const avant = acked.size;
     courant = await startServer({ salons: true, cleSalons: false, reprendre: { dataDir: srv.dataDir, port } });

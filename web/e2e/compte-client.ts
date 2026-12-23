@@ -158,8 +158,8 @@ export const nouvelAppareil = (): Appareil => ({ idb: fakeIndexedDB(), verrous: 
 /** `recus` : messages reçus par la messagerie (texte), dans l'ordre. */
 export type Page = { compte: Compte; coffre: Coffre<CoffrePrive>; x: Contacts; recus: string[]; etat: Etat; appareil: Appareil };
 
-/** WebSocket des boîtes ouvert par une page : options passées au constructeur, lectures abonnées (hex). */
-export type ConnexionWs = { options: unknown; lectures: string[] };
+/** WebSocket des boîtes ouvert par une page : arguments passés au constructeur, lectures abonnées (hex). */
+export type ConnexionWs = { arguments: unknown[]; lectures: string[] };
 /** Message binaire d'un WebSocket des boîtes : envoyé par la page, ou reçu du serveur. */
 export type MessageWs = { envoye: boolean; m: Uint8Array; cx: ConnexionWs };
 /**
@@ -174,15 +174,15 @@ function lectures(m: Uint8Array): string[] {
   return Array.from({ length: n }, (_, i) => hex(m.subarray(3 + i * 56 + 16, 3 + i * 56 + 48)));
 }
 
+const WebSocketNatif = globalThis.WebSocket;
 /** WebSocket du navigateur sous Node : l'en-tête Origin, que le navigateur pose, est celui du site. */
 const websocketDe = (origin: string) =>
-  class extends WebSocket {
+  class extends WebSocketNatif {
     readonly #cx: ConnexionWs;
     #recu: ((e: MessageEvent) => void) | null = null;
-    constructor(url: string | URL) {
-      const options = { headers: { Origin: origin } };
-      super(url, options as never);
-      this.#cx = { options, lectures: [] };
+    constructor(...args: [url: string | URL, protocoles?: string | string[]]) {
+      super(args[0], { protocols: args[1] ?? [], headers: { Origin: origin } } as never);
+      this.#cx = { arguments: args, lectures: [] };
       reseauWs.connexions.push(this.#cx);
       this.addEventListener("message", (e) => {
         const x = { envoye: false, m: new Uint8Array(e.data as ArrayBuffer), cx: this.#cx };

@@ -4,8 +4,8 @@
 // (e2e/webauthn.ts : ES256 avec PRF, EdDSA sans PRF), calculs de l'appareil faits comme le site
 // les fera (moteur WebAssembly : clé de récupération, HKDF des clés et des AD ; WebCrypto :
 // enveloppes AES-256-GCM, coffres de src/account/vaults.ts, libellés de src/account/device.ts).
-// Le module de compte du site (W1) n'est pas encore adapté : ce test joue l'appareil lui-même,
-// sans écran.
+// Ce test joue l'appareil lui-même, sans écran ; le vrai site est fouillé par
+// ui-e2e/compte.spec.ts.
 //   A : inscription (pseudo vérifié et réservé), connexion par la passkey (enveloppe PRF
 //       rouverte), coffre privé rempli de liens repères, deuxième passkey sans PRF, nouvel
 //       appareil par la clé de récupération (saisie en minuscules), nouvelle clé, salon créé avec
@@ -315,6 +315,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     );
     etat.coffreC = C.coffre.valeur;
     for (const x of [C, D, E, E2]) x.x.fermer();
+    await admin("GET", "/api/accounts");
   }, 300_000);
 
   afterAll(async () => {
@@ -342,6 +343,9 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       octets(`K_compte de ${c.pseudo}`, c.kCompte),
       ...cleRecup(`R de ${c.pseudo}`, c.r),
       octets(`KEK_r de ${c.pseudo}`, c.kekR),
+      octets(`K_prive de ${c.pseudo}`, W.clePrive(c.kCompte)),
+      octets(`K_profil de ${c.pseudo}`, W.cleProfilCompte(c.kCompte)),
+      octets(`K_etiquette de ${c.pseudo}`, W.cleAppareil(c.kCompte)),
       ...c.sorties.map((s, i) => octets(`sortie PRF ${i} de ${c.pseudo}`, s)),
       ...c.kekPrf.map((k, i) => octets(`KEK_prf ${i} de ${c.pseudo}`, k)),
       needle(`pseudo affiché de ${c.pseudo}`, c.pseudo),
@@ -454,9 +458,9 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   it("boîtes, ligne « Connexion d'un appareil » : tout par le WebSocket des boîtes, sans session ; ni IK, ni h, ni pseudo, ni S_conv, ni clé, ni texte ; toute trame 4 140 o, tout point 65 536 o", () => {
     expect(log.filter((r) => new URL(r.url).pathname.startsWith("/api/boxes")).map((r) => `${r.method} ${r.url}`)).toEqual([]);
     const interdits = [...jamaisRecus(), ...comptesCD, ...jetonsN()];
-    // WebSocket : rien d'autre que l'en-tête Origin, que le navigateur pose.
+    // WebSocket : l'adresse seule, sans paramètre ni sous-protocole.
     expect(reseauWs.connexions.length).toBeGreaterThan(0);
-    for (const c of reseauWs.connexions) expect(c.options).toEqual({ headers: { Origin: web } });
+    for (const c of reseauWs.connexions) expect(c.arguments.map(String)).toEqual([`${web.replace(/^http/, "ws")}/api/boxes/ws`]);
     let depots = 0;
     let trames = 0;
     let creations = 0;
@@ -540,7 +544,7 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   });
 
   it("tableau de bord : jamais un h, un pseudo, un identifiant ou une clé de passkey", () => {
-    expect(logAdmin.length).toBe(2);
+    expect(logAdmin.length).toBe(3);
     const tous = [...jamaisRecus(), ...pseudoE(), ...pCanons(), ...jetonsN(), ...aaguids(), octets("h de A", A.h), octets("cred_id A", A.pk.id), octets("clé publique A", A.pk.cose)];
     for (const r of logAdmin) expect(findIn(Buffer.concat([r.response, Buffer.from(r.responseHeaders)]), tous), r.url).toEqual([]);
     expect(JSON.parse(logAdmin[0]!.response.toString("utf8")).comptes).toBe(1); // témoin : A (B est créé ensuite)

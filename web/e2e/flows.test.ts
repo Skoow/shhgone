@@ -60,17 +60,14 @@ describe("création puis ouverture (texte, image 300 Kio, fichier 5 Mio)", () =>
     expect(r.expiresInS).toBeLessThanOrEqual(3600 + 900);
     expect((await parseLink(r.link)).kind).toBe("s");
     expect((await parseLink(r.manage)).kind).toBe("m");
-    // Spec §41.14 : image au segment 0, fichier aux segments 1 et 2 (9 Mio), note (D41-37,
-    // élément remis au clic) dans le segment suivant.
+    // Parties envoyées, comptées par élément : note 1, image 1, fichier 2.
     expect(prog.at(-1)).toEqual([4, 4]);
 
     expect((await fetchMeta(r.link, srv().origin)).expiresInS).toBeGreaterThan(3500);
     const dl: [number, number][] = [];
     const o = await openShare(r.link, PW, srv().origin, (d, t) => dl.push([d, t]));
-    // À l'ouverture : en-tête et manifeste, lus ensemble (A4) ; la note, déchiffrée dès
-    // l'ouverture (D41-37), est dans un de ces deux segments, gardés (A3) : aucune lecture de plus.
-    // Les deux lectures partent ensemble : l'ordre des rappels varie (CI).
-    // Empaquetage contigu (campagne d'essais n° 23, ENVOI-9) : la note suit le fichier dans le
+    // À l'ouverture : en-tête et manifeste, lus ensemble (A4), l'ordre des rappels varie (CI) ;
+    // la note est déchiffrée dès l'ouverture (D41-37). Empaquetage contigu (campagne d'essais n° 23, ENVOI-9) : la note suit le fichier dans le
     // segment 1 ; l'ouverture lit donc les trois segments (en-tête, note, manifeste).
     expect([...dl].sort((x, y) => x[0] - y[0])).toEqual([[1, 3], [2, 3], [3, 3]]);
     expect(o.manifest.items.map((e) => [e.kind, e.name, e.mime])).toEqual([
@@ -223,7 +220,7 @@ describe("réseau coupé pendant l'envoi", () => {
     const r = await share(srv(), [{ kind: "file", name: "a.bin", mime: "application/octet-stream", data }], 1, {
       fetch: flaky,
     });
-    expect(putAttempts).toBe(3); // budget de coupure : nouveaux essais après 1 s puis 2 s
+    expect(putAttempts).toBe(3); // deux nouveaux essais
     const o = await openShare(r.link, PW, srv().origin);
     expect(Buffer.from(await o.item(0)).equals(Buffer.from(data))).toBe(true);
     await o.done();

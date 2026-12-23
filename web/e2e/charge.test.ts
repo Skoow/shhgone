@@ -83,7 +83,7 @@ describe.skipIf(N <= 0)("charge locale", () => {
             if (n !== TAILLE || faux) throw new Error("lu " + n + (faux ? " (contenu faux)" : ""));
             durees.push({ creer: b - a, ouvrir: Date.now() - b });
           } catch (e) {
-            erreurs.push(`${durees.length >= 0 ? "" : ""}${String((e as Error)?.message ?? e)}`);
+            erreurs.push(String((e as Error)?.message ?? e));
           }
         }),
       );
