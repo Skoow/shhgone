@@ -9,9 +9,9 @@ const GO = readFileSync(new URL("../../../server/internal/share/tier.go", import
 describe("limites des formules", () => {
   it("gratuit inchangé ; Plus 10 Go, 2 et 3 jours ; Pro 20 Go (D42-81), 7 jours ; 10 ouvertures pour toutes (D42-90)", () => {
     expect(MAX_OPENS).toBe(10);
-    expect(limitesDe("free")).toEqual({ contentMax: CONTENT_MAX, ttlHours: TTL_HOURS, maxOpens: MAX_OPENS, palier: 0 });
-    expect(limitesDe("plus")).toEqual({ contentMax: 10 * 2 ** 30, ttlHours: [1, 6, 12, 24, 48, 72], maxOpens: 10, palier: 1 });
-    expect(limitesDe("pro")).toEqual({ contentMax: 20 * 2 ** 30, ttlHours: [1, 6, 12, 24, 48, 72, 168], maxOpens: 10, palier: 2 });
+    expect(limitesDe("free")).toEqual({ contentMax: CONTENT_MAX, ttlHours: TTL_HOURS, maxOpens: MAX_OPENS, palier: 0, envoiMs: 6 * 3600_000 });
+    expect(limitesDe("plus")).toEqual({ contentMax: 10 * 2 ** 30, ttlHours: [1, 6, 12, 24, 48, 72], maxOpens: 10, palier: 1, envoiMs: 24 * 3600_000 });
+    expect(limitesDe("pro")).toEqual({ contentMax: 20 * 2 ** 30, ttlHours: [1, 6, 12, 24, 48, 72, 168], maxOpens: 10, palier: 2, envoiMs: 24 * 3600_000 });
   });
   it("mêmes valeurs que le serveur (share.Tier)", () => {
     expect(GO).toMatch(/case t == Plus:\s*return h == 48 \|\| h == 72\s*case t == Pro:\s*return h == 48 \|\| h == 72 \|\| h == 168/);

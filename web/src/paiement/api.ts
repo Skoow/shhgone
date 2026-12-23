@@ -97,8 +97,11 @@ export async function lireOffre(n: Net = netParDefaut()): Promise<OffreServeur |
 
 /** Un achat = une période (un mois ou un an, de date à date) ; rien n'est reconduit (D42-44). */
 export type Demande = { offre: OffrePayante; jours: 30 | 365; moyen: Moyen; renonciation: boolean };
-/** « compte » : session du compte absente ou échue (401 ; D42-65, une commande exige un compte). */
-/** « limite » : commandes de l'heure de la connexion ; « debit » : limite générale des requêtes (429 « rate », 7 décembre). */
+/**
+ * « compte » : session du compte absente ou échue (401 ; D42-65, une commande exige un compte) ;
+ * « limite » : commandes de l'heure de la connexion ; « debit » : limite générale des requêtes
+ * (429 « rate », 7 décembre).
+ */
 export type ErreurCommande = "refus" | "conflit" | "limite" | "debit" | "occupe" | "maintenance" | "prestataire" | "reseau" | "compte";
 /** Preuve anti-robot ALTCHA (GET /api/captcha résolu), exigée par la commande. */
 export type Preuve = { altcha: string; hp: string; shown_at: string };

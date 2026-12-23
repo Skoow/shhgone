@@ -142,7 +142,7 @@ export async function oublier(idb: IDBFactory, id: string): Promise<void> {
 
 // --- État du pass gardé (signalement) ------------------------------------------
 // POST /api/payment/status envoie P : redemandé à chaque chargement, il datait le pass à chaque
-// visite. L'état lu est gardé chiffré (enregistrement « e:<id du pass> »), avec le jour UTC de sa
+// visite. L'état lu est gardé chiffré (enregistrement « e:<id du pass> »), avec le jour de Paris de sa
 // lecture, et resservi ce jour-là seulement ; oublié quand le pass est rangé de nouveau ou oublié,
 // et sur un événement qui le change (jetons.ts : émission refusée).
 
@@ -153,7 +153,7 @@ export type EtatGarde = {
   offre: OffrePayante | null;
   fin: string | null;
   droits: string[];
-  /** jour UTC de la lecture */ jour: string;
+  /** jour (Paris) de la lecture */ jour: string;
   /** D42-97 : jetons (10 Mo ; un état gardé avant D42-97, en jetons de 100 Mo ou en Go, n'est pas relu : UNITE_JETON_MO) encore à obtenir du serveur (lu, puis décompté ici à chaque lot obtenu) et jour de remise à neuf. */
   jetonsRestants?: number;
   recharge?: string;
@@ -295,8 +295,9 @@ export async function lireJetons(idb: IDBFactory): Promise<JetonGarde[]> {
   }
 }
 
-export async function retirerJeton(idb: IDBFactory, id: string): Promise<void> {
-  await base(idb).del(id);
+/** Vrai si le jeton était encore là : lui seul peut être dépensé (un autre onglet a pu le prendre). */
+export function retirerJeton(idb: IDBFactory, id: string): Promise<boolean> {
+  return base(idb).del(id);
 }
 
 /**
@@ -338,12 +339,12 @@ const AAD_CLE = "shhdrop-pass/v1/cle/";
 
 export type CleVue = { id: string; jour: string; offre: UsageCle; spki: string; differente: boolean };
 
-/** Range une clé vue ; `id` donné : remplace cet enregistrement. */
-export async function garderCleVue(idb: IDBFactory, c: Omit<CleVue, "id"> & { id?: string }): Promise<void> {
+/** Range une clé vue (remplace celle du même `id`). */
+export async function garderCleVue(idb: IDBFactory, c: CleVue): Promise<void> {
   const b = base(idb);
   const key = await b.key(await nouvelleCle());
-  const id = c.id ?? "c:" + nouvelId();
-  const pt = utf8(JSON.stringify({ jour: c.jour, offre: c.offre, spki: c.spki, differente: c.differente }));
+  const { id, ...cle } = c;
+  const pt = utf8(JSON.stringify(cle));
   try {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: utf8(AAD_CLE + id) }, key, pt));

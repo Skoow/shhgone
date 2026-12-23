@@ -307,35 +307,41 @@ export function planifierReapprovisionnement(
 }
 
 /**
+ * Jetons gardés de la formule `offre` encore acceptés, dans l'ordre où les dépenser : les mûrs, puis
+ * les plus près d'expirer. Les périmés sont effacés ; ceux d'un jour à venir (horloge de
+ * l'appareil en retard, OFFRES-13) sont laissés, comme ceux d'une clé refusée (S17).
+ */
+async function jetonsUtilisables(idb: IDBFactory, offre: OffrePayante, maintenant: Date) {
+  const t = maintenant.getTime();
+  const veille = veilleDe(idb, maintenant);
+  const refusees = await refuseesLocales(idb);
+  const l = [];
+  for (const j of await lireJetons(idb)) {
+    if (j.jour < veille) await retirerJeton(idb, j.id).catch(() => undefined);
+    else if (j.offre === offre && jetonValable(j.jour, maintenant, idb) && !refusees.has(`${j.jour}/${j.offre}`)) l.push(j);
+  }
+  const mur = (j: { obtenu: number }) => (t - j.obtenu >= MUR_MS ? 0 : 1);
+  return l.sort((a, b) => mur(a) - mur(b) || (a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : 0) || a.obtenu - b.obtenu);
+}
+
+/** Un jeton pris pour une dépense ; `rendre` le remet au portefeuille si le serveur l'a refusée. */
+export type JetonPris = { jeton: string; rendre: () => Promise<void> };
+
+/**
  * Un jeton de la formule `offre` (base64url, 472 caractères), retiré du portefeuille : d'abord un
  * jeton gardé mûr, puis le plus près d'expirer ; sinon (réserve vide, écart résiduel S16) un lot
  * obtenu tout de suite, dont le reste est gardé. Erreur « aucun_jeton » si aucun n'est disponible
  * (pas de pass, réserve du serveur épuisée, révoqué).
  */
-export async function prendreJeton(idb: IDBFactory, offre: OffrePayante, n: Net = netParDefaut(), maintenant: Date = new Date()): Promise<string> {
+export async function prendreJeton(idb: IDBFactory, offre: OffrePayante, n: Net = netParDefaut(), maintenant: Date = new Date()): Promise<JetonPris> {
   await enCours.get(idb)?.get(offre);
-  const t = maintenant.getTime();
-  const refusees = await refuseesLocales(idb); // S17 : jamais dépensé sous une clé refusée
-  const candidats = [];
-  for (const j of await lireJetons(idb)) {
-    if (!jetonValable(j.jour, maintenant, idb)) {
-      await retirerJeton(idb, j.id).catch(() => undefined);
-      continue;
-    }
-    if (j.offre === offre && !refusees.has(`${j.jour}/${j.offre}`)) candidats.push(j);
-  }
-  const mur = (j: { obtenu: number }) => (t - j.obtenu >= MUR_MS ? 0 : 1);
-  candidats.sort((a, b) => mur(a) - mur(b) || (a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : 0) || a.obtenu - b.obtenu);
-  const pris = candidats[0];
-  if (pris) {
-    await retirerJeton(idb, pris.id);
-    return pris.jeton;
-  }
+  const remettre = (jeton: string, jour: string, obtenu: number) => ({ jeton, rendre: () => garderJeton(idb, { jeton, offre, jour, obtenu }) });
+  for (const j of await jetonsUtilisables(idb, offre, maintenant)) if (await retirerJeton(idb, j.id)) return remettre(j.jeton, j.jour, j.obtenu);
   const lot = await obtenirLot(idb, offre, n, maintenant, JETONS_PAR_LOT, 1);
   if (lot === "limite_jour") throw new GoManquants(offre, 1, null, null, "jour");
   if (lot === null) throw new Error("aucun_jeton");
-  for (const j of lot.jetons.slice(1)) await garderJeton(idb, { jeton: j, offre, jour: lot.jour, obtenu: t });
-  return lot.jetons[0]!;
+  for (const j of lot.jetons.slice(1)) await garderJeton(idb, { jeton: j, offre, jour: lot.jour, obtenu: maintenant.getTime() });
+  return remettre(lot.jetons[0]!, lot.jour, maintenant.getTime());
 }
 
 /** Lot de jetons pris pour une dépense (D42-81) : `rendre` les remet dans le portefeuille si la
@@ -373,21 +379,10 @@ export async function prendreJetons(idb: IDBFactory, offre: OffrePayante, k: num
   // Go restants lus avant toute prise : un refus de l'émission oublie l'état gardé (révocation
   // possible), le message de refus doit pourtant dire ce qu'il restait.
   const avant = await jetonsRestantsLocal(idb, offre, maintenant).catch(() => null);
-  const refusees = await refuseesLocales(idb);
-  const candidats = [];
-  for (const j of await lireJetons(idb)) {
-    if (!jetonValable(j.jour, maintenant, idb)) {
-      await retirerJeton(idb, j.id).catch(() => undefined);
-      continue;
-    }
-    if (j.offre === offre && !refusees.has(`${j.jour}/${j.offre}`)) candidats.push(j);
-  }
-  const mur = (j: { obtenu: number }) => (t - j.obtenu >= MUR_MS ? 0 : 1);
-  candidats.sort((a, b) => mur(a) - mur(b) || (a.jour < b.jour ? -1 : a.jour > b.jour ? 1 : 0) || a.obtenu - b.obtenu);
   const pris: { jeton: string; jour: string; obtenu: number }[] = [];
-  for (const j of candidats.slice(0, k)) {
-    await retirerJeton(idb, j.id);
-    pris.push({ jeton: j.jeton, jour: j.jour, obtenu: j.obtenu });
+  for (const j of await jetonsUtilisables(idb, offre, maintenant)) {
+    if (pris.length === k) break;
+    if (await retirerJeton(idb, j.id)) pris.push({ jeton: j.jeton, jour: j.jour, obtenu: j.obtenu });
   }
   const rendre = async () => {
     for (const j of pris) await garderJeton(idb, { jeton: j.jeton, offre, jour: j.jour, obtenu: j.obtenu }).catch(() => undefined);
@@ -498,14 +493,13 @@ export async function prendreJetonAppel(idb: IDBFactory, n: Net = netParDefaut()
   let pris: { jeton: string; jour: string; obtenu: number } | null = null;
   for (const j of await lireJetons(idb)) {
     if (j.offre !== "appel") continue;
-    if (j.jour !== jourDe(idb, maintenant) || refusees.has(`${j.jour}/appel`)) {
+    const auj = jourDe(idb, maintenant);
+    if (j.jour > auj) continue; // horloge de l'appareil en retard (OFFRES-13)
+    if (j.jour < auj || refusees.has(`${j.jour}/appel`)) {
       await retirerJeton(idb, j.id).catch(() => undefined);
       continue;
     }
-    if (pris === null) {
-      await retirerJeton(idb, j.id);
-      pris = { jeton: j.jeton, jour: j.jour, obtenu: j.obtenu };
-    }
+    if (pris === null && (await retirerJeton(idb, j.id))) pris = { jeton: j.jeton, jour: j.jour, obtenu: j.obtenu };
   }
   if (pris === null) {
     const r = await obtenirJetonAppel(idb, n, maintenant);

@@ -36,7 +36,11 @@ function lancer(): Promise<{ preuve: Preuve; receivedAt: number }> {
 /** Lit un défi et lance la preuve, s'il n'y en a pas déjà une. */
 export function preparerPreuve(): void {
   if (getDemo() !== null) return; // démo : preuve factice, rien à calculer
-  prete ??= lancer();
+  if (prete) return;
+  const p = (prete = lancer());
+  p.catch(() => {
+    if (prete === p) prete = null; // échec : la commande en lancera une neuve
+  });
 }
 
 /** Champs anti-robot pour UNE commande ; LimiteDefi sur 429, Error("reseau") sinon. */

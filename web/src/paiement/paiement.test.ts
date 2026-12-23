@@ -85,12 +85,11 @@ describe("couche HTTP du paiement", () => {
     expect(await A.lireOffre(net(() => Promise.reject(new Error("csp"))).n)).toBeNull();
   });
 
-  it("commande : pass dans X-Shh-Pass seulement, en-tête de session transmis, corps exact, adresse vérifiée (aucune suivie, D42-52)", async () => {
-    const { n, seen } = net(() => rep({ url: "https://paie.example/i/?iid=1" }));
+  it("commande : pass dans X-Shh-Pass seulement, en-tête de session transmis, corps exact, adresse de la page de paiement vérifiée (D42-54)", async () => {
+    const { n, seen } = net(() => rep({ url: "https://pay.oxapay.com/13355044/193139644" }));
     // En-tête de la session du compte (D42-65), donné par account/api.ts (enteteSession).
     const SES = { "X-Essai-Session": "jeton" };
-    // Aucun prestataire (D42-52) : même une réponse 200 n'ouvre aucune page.
-    expect(await A.commander(P, demande, preuve, n, SES)).toEqual({ erreur: "prestataire" });
+    expect(await A.commander(P, demande, preuve, n, SES)).toEqual({ url: "https://pay.oxapay.com/13355044/193139644" });
     const s = seen[0]!;
     expect(s.method).toBe("POST");
     expect(s.url).toBe("https://shh.test/api/payment/order");
@@ -104,6 +103,8 @@ describe("couche HTTP du paiement", () => {
     expect(await A.commander(P, demande, preuve, net(() => rep({ url: "https://evil.example/pay" })).n, SES)).toEqual({ erreur: "prestataire" });
     for (const [st, e] of [[400, "refus"], [401, "compte"], [409, "conflit"], [429, "limite"], [503, "occupe"], [502, "prestataire"], [500, "prestataire"]] as const)
       expect(await A.commander(P, demande, preuve, net(() => rep({ error: "x" }, st)).n, SES)).toEqual({ erreur: e });
+    expect(await A.commander(P, demande, preuve, net(() => rep({ error: "rate" }, 429)).n, SES)).toEqual({ erreur: "debit" });
+    expect(await A.commander(P, demande, preuve, net(() => rep({ error: "maintenance" }, 503)).n, SES)).toEqual({ erreur: "maintenance" });
     expect(await A.commander(P, demande, preuve, net(() => Promise.reject(new Error("x"))).n, SES)).toEqual({ erreur: "reseau" });
     await expect(A.commander(new Uint8Array(31), demande, preuve, n, SES)).rejects.toThrow("pass_invalide");
   });
@@ -147,7 +148,7 @@ describe("pass gardés sur l'appareil", () => {
     const lus = await lirePasses(idb);
     expect(lus.map((x) => x.id)).toEqual([b.id, a.id]);
     expect(lus[0]).toEqual(b);
-    // Rien du pass sur « disque » : ni ses octets, ni son base64url.
+    // Rien du pass sur « disque » : ni ses octets, ni son base64url, même rangé en octets.
     let tout = "";
     const octets: Uint8Array[] = [];
     const walk = (v: unknown) => {
@@ -156,6 +157,8 @@ describe("pass gardés sur l'appareil", () => {
       else if (v && typeof v === "object" && !(v instanceof CryptoKey)) for (const x of Object.values(v)) walk(x);
     };
     for (const [, stores] of idb.raw()) for (const [, m] of stores) for (const [k, v] of m) (walk(k), walk(v));
+    expect(octets.length).toBeGreaterThan(0);
+    for (const o of octets) tout += ` ${Buffer.from(o).toString("latin1")}`;
     for (const x of [a, b]) {
       expect(tout).not.toContain(b64u(x.pass));
       expect(octets.some((o) => Buffer.from(o).includes(Buffer.from(x.pass)))).toBe(false);

@@ -1,7 +1,7 @@
 // Appels sans limite avec Plus et Pro : pass payé lu sur l'appareil seulement (aucune requête),
 // UN jeton d'appel pris du portefeuille (campagne d'essais n° 30) ; lot de jetons de partage
 // (D42-97 : 10) pour le renouvellement d'un salon seulement.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB } from "../storage/fake-idb.test-helper";
 import { dateParis, veilleParis } from "../jour-paris";
 import { jetonAppel, lotJetonsAcces, offresAppel } from "./appel";
@@ -55,10 +55,15 @@ describe("offresAppel : lu sur l'appareil seulement", () => {
   });
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("jetonAppel (campagne d'essais n° 30)", () => {
   it("sans pass ou sans IndexedDB : null, aucune requête", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
     expect(await jetonAppel(fakeIndexedDB())).toBeNull();
     expect(await jetonAppel(null)).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("UN jeton d'appel du jour pris à la réserve ; ceux d'hier jetés ; les jetons de partage ne servent jamais ; rendre le remet", async () => {

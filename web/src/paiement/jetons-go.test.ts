@@ -37,6 +37,8 @@ function serveur(go: number, statut: Record<string, unknown> = {}) {
   return { n: { origin: "https://shhgone.test", fetch } as Net, lots };
 }
 
+const SANS_RESEAU: Net = { origin: "https://shhgone.test", fetch: (async () => rep({ error: "not_found" }, 404)) as unknown as typeof globalThis.fetch };
+
 async function avecPass(idb: IDBFactory) {
   await garder(idb, { id: nouvelId(), pass: tirerPass(), offre: "plus", jours: 365, moyen: "crypto", enAttente: false, cree: 1 });
 }
@@ -110,6 +112,14 @@ describe("D42-81 : prendreJetons", () => {
     expect((await lireJetons(idb)).map((j) => j.jeton).sort()).toEqual([...lot.jetons].sort());
   });
 
+  it("deux prises au même instant (deux onglets) : jamais le même jeton", async () => {
+    const idb = fakeIndexedDB();
+    for (let i = 0; i < 10; i++) await garderJeton(idb, { jeton: String(i).repeat(472), offre: "plus", jour: "2026-11-20" });
+    const lots = await Promise.all([0, 1].map(() => prendreJetons(idb, "plus", 3, SANS_RESEAU, MAINTENANT)));
+    expect(new Set(lots.flatMap((l) => l.jetons)).size).toBe(6);
+    expect(await lireJetons(idb)).toHaveLength(4);
+  });
+
   it("réserve insuffisante : GoManquants (besoin, reste, date) ; jetons déjà pris remis", async () => {
     const idb = fakeIndexedDB();
     await avecPass(idb);
@@ -139,7 +149,7 @@ describe("D42-81 : prendreJetons", () => {
     const { n, lots } = serveur(1);
     await formulesDisponibles(idb, n, MAINTENANT);
     expect(JETONS_PAR_LOT).toBeGreaterThan(1);
-    expect(await prendreJeton(idb, "plus", n, MAINTENANT)).toMatch(/^[A-Za-z0-9_-]{472}$/);
+    expect((await prendreJeton(idb, "plus", n, MAINTENANT)).jeton).toMatch(/^[A-Za-z0-9_-]{472}$/);
     expect(lots).toEqual([1]);
     expect(await jetonsRestantsLocal(idb, "plus", MAINTENANT)).toEqual({ reste: 0, recharge: "2026-12-20", prochaine: "2026-12-20" });
     await expect(prendreJeton(idb, "plus", n, MAINTENANT)).rejects.toThrow("aucun_jeton");

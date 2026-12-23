@@ -3,7 +3,7 @@
 // sortie PRF d'une passkey du compte, scellé des entrées. Dérivation du moteur remplacée par
 // SHA-256 (le HKDF du moteur est prouvé par engine/salons-cle.test.ts).
 import { describe, expect, it } from "vitest";
-import { b64u, envelopperPrf, lireEtatCle, nouvelEtat, nouvelleCleListe, ouvrirEntree, ouvrirPrf, scellerEntree, type DerivationPrf } from "./salons-cle";
+import { b64u, cleListeDepuisBrut, envelopperPrf, lireEtatCle, nouvelEtat, nouvelleCleListe, ouvrirEntree, ouvrirPrfBrut, scellerEntree, type DerivationPrf } from "./salons-cle";
 
 const d: DerivationPrf = async (x) => new Uint8Array(await crypto.subtle.digest("SHA-256", x as Uint8Array<ArrayBuffer>));
 const P = new Uint8Array(32).fill(0x41);
@@ -42,13 +42,13 @@ describe("enveloppe PRF de K_L", () => {
     expect(JSON.stringify(e)).not.toContain(b64u(P));
     const clair = new TextEncoder().encode('{"nom":"Atelier","retour":null}');
     const s = await scellerEntree(n.cle, clair);
-    const k = await ouvrirPrf(e, ID, P, d);
+    const k = await cleListeDepuisBrut((await ouvrirPrfBrut(e, ID, P, d))!);
     expect(k).not.toBeNull();
     expect(new TextDecoder().decode((await ouvrirEntree(k!, s))!)).toBe('{"nom":"Atelier","retour":null}');
     expect(k!.extractable).toBe(false);
-    expect(await ouvrirPrf(e, new Uint8Array([9]), P, d)).toBeNull();
-    expect(await ouvrirPrf(e, ID, new Uint8Array(32).fill(0x42), d)).toBeNull();
-    expect(await ouvrirPrf(e0, ID, P, d)).toBeNull();
+    expect(await ouvrirPrfBrut(e, new Uint8Array([9]), P, d)).toBeNull();
+    expect(await ouvrirPrfBrut(e, ID, new Uint8Array(32).fill(0x42), d)).toBeNull();
+    expect(await ouvrirPrfBrut(e0, ID, P, d)).toBeNull();
   });
 
   it("sortie PRF de mauvaise taille refusée", async () => {

@@ -117,11 +117,6 @@ export async function ouvrirPrfBrut(etat: EtatCle, credId: Uint8Array, sortie: U
     return null;
   }
 }
-/** K_L par la sortie PRF de la passkey `credId` ; null : autre passkey, ou la sortie ne l'ouvre pas. */
-export async function ouvrirPrf(etat: EtatCle, credId: Uint8Array, sortie: Uint8Array, d: DerivationPrf): Promise<CryptoKey | null> {
-  const kl = await ouvrirPrfBrut(etat, credId, sortie, d);
-  return kl ? cleAes(kl) : null;
-}
 /** Clé non extractible depuis K_L brute (gardée, account/liste-gardee.ts) ; les octets sont effacés. */
 export async function cleListeDepuisBrut(brut: Uint8Array<ArrayBuffer>): Promise<CryptoKey | null> {
   if (brut.length !== 32) {

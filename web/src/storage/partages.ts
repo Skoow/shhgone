@@ -514,7 +514,7 @@ export async function ouvrirPartages(deps: { backend: Backend | null; now?: () =
       await sceller(p);
       return p;
     }),
-    retirer: (id) => enSerie(() => b.del(id)),
+    retirer: (id) => enSerie(async () => void (await b.del(id))),
     retraits: lireRetraits,
     noterRetraits: (cles) => enSerie(async () => {
       const l = (await lireRetraits()).filter((k) => !cles.includes(k));

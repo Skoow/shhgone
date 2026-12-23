@@ -21,7 +21,8 @@ export type Backend = {
    * `versionLue` (0 : absent, ou écrit sans version), en une transaction ; faux sinon (rien ne change).
    */
   putSi(id: string, rec: Rec | null, versionLue: number): Promise<boolean>;
-  del(id: string): Promise<void>;
+  /** Efface `id` ; vrai s'il y était encore (deux onglets : un seul le reçoit). */
+  del(id: string): Promise<boolean>;
   clear(): Promise<void>;
   flag(name: string): Promise<unknown>;
   setFlag(name: string, v: unknown): Promise<void>;
@@ -165,7 +166,17 @@ export function idbBackend(idb: IDBFactory, name: string): Backend & AvecPaire {
       });
       return ecrit;
     },
-    del: (id) => write(ENTRIES, (s) => s.delete(id)),
+    async del(id) {
+      let present = false;
+      await write(ENTRIES, (s) => {
+        const g = s.get(id);
+        g.onsuccess = () => {
+          present = g.result !== undefined;
+          s.delete(id);
+        };
+      });
+      return present;
+    },
     clear: () => write(ENTRIES, (s) => s.clear()),
     async flag(name) {
       const tx = (await db()).transaction(META, "readonly");
@@ -204,7 +215,7 @@ export function memoryBackend(): Backend & { raw(): Map<string, Rec> } {
       else m.set(id, { ...rec, v: versionLue + 1 });
       return true;
     },
-    del: async (id) => void m.delete(id),
+    del: async (id) => m.delete(id),
     clear: async () => m.clear(),
     flag: async (n) => flags.get(n),
     setFlag: async (n, v) => void (v === undefined ? flags.delete(n) : flags.set(n, v)),
@@ -285,7 +296,11 @@ export function ongletBackend(store: Storage, cles: Backend | null, prefixe: str
       else store.setItem(E + id, JSON.stringify({ iv: b64(r.iv), ct: b64(r.ct), v: versionLue + 1 }));
       return true;
     },
-    del: async (id) => store.removeItem(E + id),
+    async del(id) {
+      const present = store.getItem(E + id) !== null;
+      store.removeItem(E + id);
+      return present;
+    },
     clear: async () => noms(E).forEach((n) => store.removeItem(n)),
     async flag(name) {
       const v = store.getItem(F + name);

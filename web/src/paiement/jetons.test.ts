@@ -99,11 +99,11 @@ describe("portefeuille de jetons", () => {
     const idb = fakeIndexedDB();
     await avecPass(idb);
     const { n, appels } = serveur();
-    const j1 = await prendreJeton(idb, "plus", n, MAINTENANT);
+    const { jeton: j1 } = await prendreJeton(idb, "plus", n, MAINTENANT);
     expect(j1).toMatch(/^[A-Za-z0-9_-]{472}$/);
     expect(appels.filter((a) => a.endsWith("/api/payment/tokens"))).toHaveLength(1);
     expect(await lireJetons(idb)).toHaveLength(JETONS_PAR_LOT - 1);
-    const j2 = await prendreJeton(idb, "plus", n, MAINTENANT);
+    const { jeton: j2 } = await prendreJeton(idb, "plus", n, MAINTENANT);
     expect(j2).not.toBe(j1);
     expect(appels.filter((a) => a.endsWith("/api/payment/tokens"))).toHaveLength(1); // pris dans le portefeuille
     expect(await lireJetons(idb)).toHaveLength(JETONS_PAR_LOT - 2);
@@ -187,10 +187,10 @@ describe("S16 : émission en avance, à une heure aléatoire", () => {
     await garderJeton(idb, { jeton: "M".repeat(472), offre: "plus", jour: "2026-11-20", obtenu: t - MUR_MS });
     await garderJeton(idb, { jeton: "V".repeat(472), offre: "plus", jour: "2026-11-19", obtenu: t - 2 * MUR_MS });
     const { n, appels } = serveur();
-    expect(await prendreJeton(idb, "plus", n, MAINTENANT)).toBe("V".repeat(472));
-    expect(await prendreJeton(idb, "plus", n, MAINTENANT)).toBe("M".repeat(472));
+    expect((await prendreJeton(idb, "plus", n, MAINTENANT)).jeton).toBe("V".repeat(472));
+    expect((await prendreJeton(idb, "plus", n, MAINTENANT)).jeton).toBe("M".repeat(472));
     // Plus aucun jeton mûr : le frais est dépensé (jamais d'attente imposée au partage).
-    expect(await prendreJeton(idb, "plus", n, MAINTENANT)).toBe("F".repeat(472));
+    expect((await prendreJeton(idb, "plus", n, MAINTENANT)).jeton).toBe("F".repeat(472));
     expect(appels).toEqual([]);
   });
 
@@ -428,12 +428,45 @@ describe("campagne d'essais du 6 décembre : émission", () => {
     expect(emissions(ok.appels)).toBe(1);
   });
 
+  it("appel : plafond du jour (409 limite_appels) rendu avec son attente, une heure si le serveur ne la dit pas", async () => {
+    for (const [corps, limite] of [[{ retry_after_s: 1234 }, 1234], [{}, 3600]] as const) {
+      const idb = fakeIndexedDB();
+      await avecPass(idb);
+      const { n } = serveur("payee", 30, [{ jour: "2026-11-20", offre: "appel", spki: SPKI }]);
+      const fetch = (async (u: string, i: RequestInit) => (u.endsWith("/payment/tokens") ? rep({ error: "limite_appels", ...corps }, 409) : n.fetch(u, i))) as typeof n.fetch;
+      expect(await prendreJetonAppel(idb, { ...n, fetch }, MAINTENANT)).toEqual({ limite });
+    }
+  });
+
+  it("appel : clé du jour différente de celle déjà vue (S17) : jeton gardé jeté, aucun nouveau demandé", async () => {
+    const idb = fakeIndexedDB();
+    await avecPass(idb);
+    await clesVerifiees(idb, serveur("payee", 30, [{ jour: "2026-11-20", offre: "appel", spki: SPKI }]).n, MAINTENANT);
+    await garderJeton(idb, { jeton: "A".repeat(472), offre: "appel", jour: "2026-11-20" });
+    const { n, appels } = serveur("payee", 30, [{ jour: "2026-11-20", offre: "appel", spki: AUTRE }]);
+    await clesVerifiees(idb, n, MAINTENANT);
+    expect(await prendreJetonAppel(idb, n, MAINTENANT)).toBeNull();
+    expect(emissions(appels)).toBe(0);
+    expect(await lireJetons(idb)).toEqual([]);
+  });
+
+  it("horloge en retard après une nouvelle ouverture : jetons d'un jour à venir gardés, pas dépensés", async () => {
+    const idb = fakeIndexedDB();
+    await garderJeton(idb, { jeton: "D".repeat(472), offre: "plus", jour: "2026-11-20" });
+    await garderJeton(idb, { jeton: "E".repeat(472), offre: "appel", jour: "2026-11-20" });
+    const enRetard = new Date("2026-11-19T10:00:00Z");
+    const { n } = serveur("payee", 0);
+    await expect(prendreJeton(idb, "plus", n, enRetard)).rejects.toThrow("aucun_jeton");
+    await prendreJetonAppel(idb, n, enRetard).catch(() => undefined);
+    expect((await lireJetons(idb)).map((j) => j.offre).sort()).toEqual(["appel", "plus"]);
+  });
+
   it("horloge de l'appareil en retard d'un jour : le jour du serveur (liste des clés) est suivi", async () => {
     const idb = fakeIndexedDB();
     await avecPass(idb);
     const enRetard = new Date("2026-11-19T10:00:00Z"); // le serveur est au 20
     const { n, appels } = serveur();
-    expect(await prendreJeton(idb, "plus", n, enRetard)).toMatch(/^[A-Za-z0-9_-]{472}$/);
+    expect((await prendreJeton(idb, "plus", n, enRetard)).jeton).toMatch(/^[A-Za-z0-9_-]{472}$/);
     expect(emissions(appels)).toBe(1);
     expect((await lireJetons(idb)).every((x) => x.jour === "2026-11-20")).toBe(true);
     expect(jetonValable("2026-11-20", enRetard, idb)).toBe(true);
