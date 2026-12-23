@@ -1,9 +1,8 @@
 // Pass des offres payantes dans le coffre PRIVÉ du compte (conception du paiement §6.2, DP-8) :
-// ouvert seulement avec le mot de passe (jamais par le séquestre du profil), pour retrouver une
-// offre payée sur un autre appareil. À l'ouverture d'une session : les pass de l'appareil absents
+// pour retrouver une offre payée sur un autre appareil. À l'ouverture d'une session : les pass de l'appareil absents
 // du coffre y sont écrits, ceux du coffre absents de l'appareil y sont rangés (base des pass de l'appareil,
-// paiement/pass.ts). Le serveur du compte ne voit qu'un coffre chiffré de plus ; rien ne relie le
-// compte au paiement chez nous (le serveur du paiement ne connaît pas le compte).
+// paiement/pass.ts). Le serveur ne garde que l'empreinte du
+// pass, rattachée au compte (D42-61, D42-65).
 import { b64u, unb64u } from "../engine/pure";
 import { garder, lirePasses, ORIGINES_PASS, type OriginePass, type PassGarde } from "../paiement/pass";
 import type { CoffrePrive, EntreePrivee } from "./vaults";

@@ -147,7 +147,7 @@ export function fauxServeur() {
   const etapes = new Map<string, { sorte: "inscription" | "connexion" | "reauth" | "reauth_salons" | "ajout"; h?: Bytes; pseudo?: string }>();
   const sessions = new Map<string, SessionFausse>();
   const pseudos = new Set<string>();
-  const requetes: { method: string; path: string; headers: Record<string, string>; body: Obj; brut: string }[] = [];
+  const requetes: { method: string; url: string; path: string; headers: Record<string, string>; body: Obj; brut: string }[] = [];
   const FAUSSE_ENTREE = b64u(rnd(32)); // le site doit l'ignorer (E_prf du moteur)
   const ok = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
   const err = (status: number, error: string, extra = {}) => ok({ error, ...extra }, status);
@@ -185,6 +185,8 @@ export function fauxServeur() {
   const appareils = new Map<string, Set<string>>(); // b64u(h) → clés connues
   type Demande = { h: string; cle: string; sorte: "passkey" | "cle"; accepte: boolean; fin: number; ouvrir: () => Obj };
   const demandes = new Map<string, Demande>(); // jeton → demande
+  const refuses = new Set<string>(); // clés refusées, pour toujours
+  const pauses = new Set<string>(); // b64u(h) : aucune demande reçue (2 à 3 jours après un refus)
   const FIN = 1_797_984_000;
   const appareilVerifie = async (b: Obj, defi: Uint8Array): Promise<string | null> => {
     const a = b.appareil as Obj | undefined;
@@ -195,14 +197,18 @@ export function fauxServeur() {
     const msg = new Uint8Array([...new TextEncoder().encode("shhdrop/v3/compte/appareil\0"), ...defi]);
     return (await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pub, sig, msg)) ? a.cle : null;
   };
-  /** Connu (ou premier appareil du compte) : null, ouvrir tout de suite ; sinon la réponse 202. */
+  /** Connu (ou premier appareil du compte) : null, ouvrir tout de suite ; sinon la réponse 202 ou le refus. */
   const admettre = (h: string, cle: string, sorte: Demande["sorte"], ouvrir: () => Obj): Response | null => {
     const connus = appareils.get(h) ?? new Set<string>();
     appareils.set(h, connus);
     if (connus.size === 0) connus.add(cle);
     if (connus.has(cle)) return null;
+    if (refuses.has(cle)) return err(403, "appareil_refuse");
     const jeton = b64u(rnd(32));
-    for (const [j, d] of demandes) if (d.h === h) demandes.delete(j);
+    const [enCours, d] = [...demandes].find(([, x]) => x.h === h) ?? [];
+    if (d && d.cle !== cle) return err(409, "demande_en_cours", { fin: d.fin });
+    if (!d && pauses.has(h)) return err(403, "pause_appareil", { fin: FIN });
+    if (enCours) demandes.delete(enCours);
     demandes.set(jeton, { h, cle, sorte, accepte: false, fin: FIN, ouvrir });
     return ok({ attente: true, jeton, fin: FIN }, 202);
   };
@@ -214,7 +220,7 @@ export function fauxServeur() {
     const headers = { ...(init.headers as Record<string, string>) };
     const brut = (init.body as string | undefined) ?? "";
     const body = brut ? (JSON.parse(brut) as Obj) : {};
-    requetes.push({ method: init.method ?? "GET", path, headers, body, brut });
+    requetes.push({ method: init.method ?? "GET", url, path, headers, body, brut });
     if (brut && !sansNull(brut)) return err(400, "bad_request");
     const jeton = headers["X-Shh-Session"] ?? "";
     const s = sessions.get(jeton);
@@ -308,7 +314,11 @@ export function fauxServeur() {
           if (!s.geste) return err(403, "recent");
           s.geste = false;
           demandes.get(j)!.accepte = true;
-        } else demandes.delete(j);
+        } else {
+          refuses.add(demandes.get(j)!.cle);
+          pauses.add(s.h);
+          demandes.delete(j);
+        }
         return ok({});
       }
       case "POST reauth/begin": {

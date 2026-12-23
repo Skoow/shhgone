@@ -1,7 +1,7 @@
 // Couche HTTP du compte (conception compte §8.6 ; conception du compte par passkey §6.4) : routes
 // /api/account/* seulement, jeton de session dans X-Shh-Session et nulle part ailleurs (§8.5),
 // aucun secret dans l'URL, JSON strict sans null, credential toujours SANS sortie PRF.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as A from "./api";
 import { b64u } from "../engine/pure";
 
@@ -23,6 +23,21 @@ const SORTIE = S(32, 0xee);
 /** Clé d'appareil et signature (D42-119). */
 const APP = { cle: B(65, 4), sig: B(64, 5) };
 const APP_NET = { cle: S(65, 4), sig: S(64, 5) };
+
+describe("réseau figé", () => {
+  it("chaque requête a un délai (2 min pour un coffre, 30 s sinon) ; dépassé : « reseau »", async () => {
+    const delais: number[] = [];
+    const espion = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (delais.push(ms), AbortSignal.abort()));
+    const fige = { origin: "https://shh.test", fetch: ((_u: string, i: RequestInit) => (i.signal!.aborted ? Promise.reject(new DOMException("délai", "TimeoutError")) : new Promise(() => undefined))) as unknown as typeof fetch };
+    try {
+      await expect(A.connexionDebut(fige)).rejects.toThrow("reseau");
+      await expect(A.lireCoffre(fige, JETON, "prive")).rejects.toThrow("reseau");
+      expect(delais).toEqual([30_000, 120_000]);
+    } finally {
+      espion.mockRestore();
+    }
+  });
+});
 
 const ETAT = { h: S(16, 3), cree_le: "2026-11-14", palier: "confirme", confirme_le: null, limites: { salons: 1, places: 4, heures: 24 }, salons_actifs: 0 };
 
@@ -63,6 +78,8 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["passkeysNommer", (n) => A.passkeysNommer(n, JETON, B(20), B(64)), "POST passkeys/rename", { cred_id: S(20), etiquette: S(64) }, {}],
   ["passkeysRetirer", (n) => A.passkeysRetirer(n, JETON, B(20)), "POST passkeys/remove", { cred_id: S(20) }, {}],
   ["recupRenouveler", (n) => A.recupRenouveler(n, JETON, B(32), B(60)), "POST recovery/renew", { v_r: S(32), env_r: S(60) }, {}],
+  ["recupEnveloppe", (n) => A.recupEnveloppe(n, JETON), "GET recovery/envelope", undefined, { env_r: S(60) }],
+  ["pseudoLibreInvite", (n) => A.pseudoLibreInvite(n, "lea", "Lea"), "POST username/available", { p_canon: "lea", pseudo: "lea" }, { libre: true }],
   ["lireCoffre", (n) => A.lireCoffre(n, JETON, "prive"), "GET vault/private", undefined, { blob: S(4141), gen: 3 }],
   ["ecrireCoffre", (n) => A.ecrireCoffre(n, JETON, "profil", 3, B(4141)), "PUT vault/profile", { if_gen: 3, blob: S(4141) }, { gen: 4 }],
   ["pseudoVerifier", (n) => A.pseudoVerifier(n, { jeton: JETON }, "lea", "Lea"), "POST username/check", { p_canon: "lea", pseudo: "lea" }, { libre: true }],
@@ -77,7 +94,7 @@ const CALLS: [string, (n: A.Net) => Promise<unknown>, string, unknown, unknown][
   ["fermerAutres", (n) => A.fermerSession(n, JETON, { autres: true }), "POST sessions/close", { autres: true }, {}],
   ["supprimer", (n) => A.supprimer(n, JETON), "POST delete", {}, { salons_fermes: 2 }],
 ];
-const SANS_SESSION = new Set(["attendre", "inscriptionDebut", "inscriptionFin", "connexionDebut", "connexionFin", "recup", "pseudoVerifier (étape)"]);
+const SANS_SESSION = new Set(["attendre", "pseudoLibreInvite", "inscriptionDebut", "inscriptionFin", "connexionDebut", "connexionFin", "recup", "pseudoVerifier (étape)"]);
 
 describe("routes et en-têtes", () => {
   it("toutes les requêtes vont à /api/account*, méthode, chemin et corps exacts, même origine, sans redirection, rien dans l'URL, aucun null", async () => {

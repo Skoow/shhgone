@@ -24,7 +24,7 @@ async function ad(h: Uint8Array, lien: Uint8Array): Promise<Bytes> {
 }
 
 export function nomAppareil(ua: string): string {
-  const nav = /Edg\//.test(ua) ? "Edge" : /Firefox\/|FxiOS\//.test(ua) ? "Firefox" : /Chrome\/|CriOS\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Navigateur";
+  const nav = /Edg(A|iOS)?\//.test(ua) ? "Edge" : /Firefox\/|FxiOS\//.test(ua) ? "Firefox" : /Chrome\/|CriOS\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Navigateur";
   const systeme = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /CrOS/.test(ua) ? "ChromeOS" : /Windows/.test(ua) ? "Windows" : /Macintosh|Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : null;
   const sorte = /Tablet/.test(ua) ? "tablette" : /Mobile/.test(ua) ? "téléphone" : "ordinateur";
   return `${nav} · ${systeme ?? sorte}`;

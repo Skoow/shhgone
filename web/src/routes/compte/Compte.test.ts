@@ -2,7 +2,7 @@
 // Page Compte (/account ; Profil et Paramètres réunis le 25 novembre ; conception du compte par
 // passkey §3.4 à §3.6, conception compte §21.5, §21.15.3) : profil (photo ré-encodée sur
 // l'appareil, pseudo unique, carte « Votre compte » qui dit aussi ses erreurs), sections (plus d'adresse, de mot de passe ni de double authentification), « Passkeys » (libellé,
-// mois, « liée à cet appareil », « ouvre vos données », « cette passkey », ajout, renommage,
+// mois, « liée à son appareil », « ouvre vos données », « cette passkey », ajout, renommage,
 // retrait jamais de la dernière, confirmation par passkey si la session n'est plus récente),
 // « Clé de récupération » (nouvelle clé), suppression par un geste de passkey. Le module de compte
 // est remplacé par un double.

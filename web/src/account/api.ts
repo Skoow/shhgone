@@ -3,7 +3,8 @@
 // écrit l'en-tête X-Shh-Session (source-rules.test.ts) :
 // - toutes les routes sont sous /api/account/ ; le jeton de session ne part vers aucune autre route
 //   (ni /api/shares, ni /api/manage, ni les autres routes du salon), sauf POST /api/rooms, la
-//   création d'un salon (creerSalon, conception §10.4 ; écrans du salon) ;
+//   création d'un salon (creerSalon, conception §10.4 ; écrans du salon), et, par enteteSession,
+//   POST /api/payment/order et l'écriture de l'annuaire (contacts/api.ts) ;
 // - JSON strict : clés exactes, jamais `null` (le serveur le refuse), secrets en base64url sans
 //   bourrage ; rien dans l'URL ; credentials: "same-origin" (témoin de préproduction seulement, retiré par
 //   Caddy), sans redirection ;
@@ -94,6 +95,10 @@ export async function erreur(r: Response): Promise<CompteError> {
   });
 }
 
+/** Réseau figé : au-delà, la requête compte comme une coupure (« reseau ») ; un coffre fait jusqu'à 256 Kio. */
+const DELAI_MS = 30_000;
+const DELAI_COFFRE_MS = 120_000;
+
 async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, opts: { session?: string; body?: Obj; keepalive?: boolean } = {}): Promise<Obj> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
@@ -107,6 +112,7 @@ async function appel(n: Net, method: "GET" | "POST" | "PUT", route: string, opts
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
+      signal: AbortSignal.timeout(route.startsWith("vault/") ? DELAI_COFFRE_MS : DELAI_MS),
       ...(opts.keepalive ? { keepalive: true } : {}),
     });
   } catch {
@@ -510,8 +516,9 @@ export async function supprimer(n: Net, session: string): Promise<{ salonsFermes
 
 /**
  * En-tête de la session pour POST /api/payment/order (D42-65 : une offre s'achète avec un
- * compte ; le serveur rattache le pass au compte dès la commande). Donné à paiement/api.ts
- * (commander) par session.svelte.ts seulement (commanderOffre).
+ * compte ; le serveur rattache le pass au compte dès la commande), donné à paiement/api.ts
+ * (commander) par session.svelte.ts seulement (commanderOffre), et pour l'écriture de l'annuaire
+ * (contacts/api.ts).
  */
 export function enteteSession(session: string): Readonly<Record<string, string>> {
   return { "X-Shh-Session": session };
@@ -519,7 +526,7 @@ export function enteteSession(session: string): Readonly<Record<string, string>>
 
 /**
  * Création d'un salon avec la session du compte (conception §10.4 ; SHH_COMPTES=1 l'exige) :
- * POST /api/rooms, seule route hors de /api/account qui reçoit X-Shh-Session. `acces` :
+ * POST /api/rooms. `acces` :
  * K_accès_s, `gestion` : J_gestion (jamais S_gestion, spec salon v3 §15.2), en base64url ;
  * le corps vient de salon/api.ts (CorpsCreation). Refus : 409 palier (CompteError.palier),
  * 401 compte_requis (aussi pour un compte banni : il est effacé, D42-60), 429 limit, 400 bad_request (preuve anti-robot).
@@ -534,6 +541,7 @@ export async function creerSalon(n: Net, session: string, entetes: { acces: stri
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
+      signal: AbortSignal.timeout(DELAI_MS),
     });
   } catch {
     throw new Error("reseau");

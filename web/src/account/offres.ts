@@ -2,8 +2,7 @@
 // rangés dans le coffre privé du compte ET pass de cet appareil (base des pass, paiement/pass.ts), réunis par
 // leurs octets. Pour la carte « Votre compte » et la suppression du compte. Lecture LOCALE
 // seulement : la date de fin vient de l'état gardé chiffré sur cet appareil (paiement/pass.ts,
-// lireEtatGarde) ; aucune requête (POST /status enverrait le pass et le daterait, et, faite depuis
-// la page Compte, rapprocherait le pass du compte). Une commande encore en attente sur
+// lireEtatGarde) ; aucune requête (POST /status enverrait le pass et daterait la visite). Une commande encore en attente sur
 // l'appareil n'est pas une offre. Un pass que l'état gardé dit fini, révoqué ou non payé n'est pas
 // compté ; sans état gardé ici, la date de fin n'est pas connue (null) : l'écran le dit.
 // Un achat = une période (D42-44) : rien n'est reconduit, rien à arrêter.

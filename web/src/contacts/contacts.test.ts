@@ -241,6 +241,23 @@ describe("demande, relève et décisions", () => {
       expect(g.c.messagerie().sortante(p.ik())).toBeNull();
     });
 
+  it("demande croisée dont l'acceptation échoue (coffre) : acceptée seule au relevé suivant, jamais montrée", async () => {
+    const srv = new FauxServeur();
+    const x = await compte(srv, "alice");
+    const y = await compte(srv, "bob");
+    const [p, g] = hex(x.ik()) < hex(y.ik()) ? [x, y] : [y, x];
+    const nom = (c: Compte) => (c === x ? "alice" : "bob");
+    await p.c.envoyerDemande((await p.c.chercher(nom(g)))!, "de la petite");
+    await g.c.envoyerDemande((await g.c.chercher(nom(p)))!, "de la grande");
+    const ecrire = g.coffre.ecrire;
+    g.coffre.ecrire = async () => Promise.reject(new Error("reseau"));
+    await expect(g.c.releverDemandes()).rejects.toThrow("reseau");
+    g.coffre.ecrire = ecrire;
+    expect(await g.c.releverDemandes()).toEqual([]);
+    expect(g.coffre.valeur.contacts?.map((c) => c.ik)).toEqual([hex(p.ik())]);
+    expect(g.c.messagerie().sortante(p.ik())).toBeNull();
+  });
+
   it("double clic : deux envois simultanés vers le même compte, un seul dépôt, la seconde refusée", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");

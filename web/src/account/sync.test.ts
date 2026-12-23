@@ -1,5 +1,6 @@
 // « Partages » ↔ coffre privé du compte (spec §33, D42-30) : format des listes `envois` et
-// `salons` (celui d'avant le 25 novembre), jamais de lien de partage ni de mot de passe ; fusion à
+// `salons` (celui d'avant le 25 novembre), lien de partage d'un envoi compris (5 décembre), jamais de
+// mot de passe ; fusion à
 // l'ouverture ; anciens formats de `recus` et `rejoints` retirés ; reçus (D42-75) au format f: 2 ; entrée finie depuis 7 jours retirée du coffre.
 import { describe, expect, it } from "vitest";
 import { GARDE_APRES_FIN_MS, nettoyer, type Partage } from "../storage/partages";
@@ -62,6 +63,9 @@ describe("Partages ↔ coffre privé", () => {
     expect(versCoffre(salon("b"))).toEqual({ id: "b".repeat(22), cree: T0, expire: T0 + 3600_000, gestion: salon("b").gestion, invitation: salon("b").invitation, libelle: "" });
     expect(deCoffre("envois", versCoffre(envoi("a")), T0)).toMatchObject({ origine: "compte", gestion: G("a"), nom: "Devis", taille: 9, elements: 2, ouverturesMax: 3, ouvertures: 0 });
     expect(deCoffre("salons", versCoffre(salon("b")), T0)).toMatchObject({ origine: "compte", sorte: "salon", invitation: salon("b").invitation });
+    // Lien de partage de l'envoi : « Copier le lien » marche aussi sur les autres appareils.
+    const lien = "https://shh.test/s#" + "p".repeat(43);
+    expect(deCoffre("envois", versCoffre(envoi("a", { lien })), T0)).toMatchObject({ lien });
     // Mal formée (lien de partage à la place du lien de gestion) : null.
     expect(deCoffre("envois", { ...versCoffre(envoi("a")), gestion: "https://shh.test/s#" + "k".repeat(43) }, T0)).toBeNull();
   });

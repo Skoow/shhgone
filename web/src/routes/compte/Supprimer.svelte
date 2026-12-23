@@ -39,7 +39,8 @@
   /** Le pass n'a pas pu être révoqué : « Réessayer » reprend sans nouveau geste. */
   let reessayer = $state(false);
   let progres = $state.raw<Progres | null>(null);
-  let fini = $state.raw<Extract<Progres, { etape: "fini" }> | null>(null);
+  // Faite, ici ou par un envoi dont la réponse s'était perdue (vu au premier refus de session suivant).
+  const fini = $derived(account.supprime && progres === null);
   const pseudo = account.profil?.pseudo ?? "";
   const salons = $derived(etat?.salonsActifs ?? 0);
 
@@ -90,14 +91,14 @@
     reessayer = false;
     try {
       for await (const p of supprimerTout({ partages: avecPartages && nPartages > 0 })) {
-        if (p.etape === "fini") fini = p;
-        else {
+        if (p.etape !== "fini") {
           progres = p;
           announce(texteProgres(p));
         }
       }
     } catch (e) {
       progres = null;
+      if (account.supprime) return;
       if (e instanceof ErreurPartages) {
         reessayer = true;
         global = t("account.delete.shares.error", { n: e.echecs });
@@ -113,17 +114,15 @@
       return montrer(e);
     }
     progres = null;
+  }
+  const ACCUEIL_MS = 8000;
+  $effect(() => {
+    if (!fini) return;
     announce(t("account.delete.done"));
     // 4 décembre : retour à l'accueil, après le temps de lire la phrase sur la passkey à
     // supprimer du gestionnaire (« Retour à l'accueil » y mène tout de suite).
-    if (!quittee) vers = setTimeout(() => navigate("/", { replace: true }), ACCUEIL_MS);
-  }
-  const ACCUEIL_MS = 8000;
-  let vers: ReturnType<typeof setTimeout> | undefined;
-  let quittee = false;
-  $effect(() => () => {
-    quittee = true;
-    clearTimeout(vers);
+    const vers = setTimeout(() => navigate("/", { replace: true }), ACCUEIL_MS);
+    return () => clearTimeout(vers);
   });
   function montrer(e: unknown) {
     if (annulee(e)) return;

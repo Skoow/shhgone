@@ -387,6 +387,40 @@ describe("écritures : fusion sur 409, gen plus petit refusé", () => {
     expect(s.ecritures).toBe(0);
   });
 
+  it("même coffre, lecture lente croisée par une écriture : l'une après l'autre, jamais « coffre_recule » ; 5 écritures à la fois passent toutes", async () => {
+    const key = await aes(new Uint8Array(32).fill(9));
+    const { s, t } = serveur("prive");
+    s.blob = await sceller("prive", key, H, 1, priveEnJson(priveVide()));
+    s.gen = 1;
+    const lent: Transport = {
+      ...t,
+      lire: async () => {
+        const r = await t.lire();
+        await new Promise((f) => setTimeout(f, 50));
+        return r;
+      },
+    };
+    const c = creerCoffre({ sorte: "prive", cle: key, h: H, transport: lent, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1 });
+    await Promise.all([c.relire(), ...[1, 2, 3, 4, 5].map((i) => c.ecrire((p) => ({ ...p, salons: [...p.salons, { id: `s${i}` }] })))]);
+    expect(c.valeur.salons.map((x) => x.id)).toEqual(["s1", "s2", "s3", "s4", "s5"]);
+    expect(c.gen).toBe(6);
+  });
+
+  it("conflit à chaque essai : 3 envois puis l'erreur ; gen rendu inattendu : refusé", async () => {
+    const key = await aes(new Uint8Array(32).fill(10));
+    const { s, t } = serveur("prive");
+    s.blob = await sceller("prive", key, H, 1, priveEnJson(priveVide()));
+    s.gen = 1;
+    let n = 0;
+    const opts = { sorte: "prive" as const, cle: key, h: H, versJson: priveEnJson, deJson: priveDeJson, valeur: priveVide(), gen: 1 };
+    const c = creerCoffre({ ...opts, transport: { ...t, ecrire: async () => (n++, Promise.reject(new CompteError(409, "conflict", { gen: 1 }))) } });
+    await expect(c.ecrire((p) => p)).rejects.toThrow("conflict");
+    expect(n).toBe(3);
+    const d = creerCoffre({ ...opts, transport: { ...t, ecrire: async () => 9 } });
+    await expect(d.ecrire((p) => p)).rejects.toThrow("reponse_invalide");
+    expect(d.gen).toBe(1);
+  });
+
   // COMPTE-1 et 2 (6 décembre) : chaque gen authentifié plus grand est signalé (la session le
   // retient avant toute fusion) ; un gen annoncé mais illisible ne l'est jamais.
   it("surGen : appelé pour un gen lu ou écrit plus grand, jamais pour un coffre illisible", async () => {

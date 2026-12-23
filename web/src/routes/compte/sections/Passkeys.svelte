@@ -1,7 +1,7 @@
 <script lang="ts">
   // Passkeys (conception du compte par passkey §3.5 ; monté seulement avec
   // __COMPTES__). Liste : libellé déchiffré sur cet appareil (jamais lu par le serveur), mois
-  // d'ajout, « liée à cet appareil » (non synchronisable), « ouvre vos données » (enveloppe PRF),
+  // d'ajout, « liée à son appareil » (non synchronisable), « ouvre vos données » (enveloppe PRF),
   // « cette passkey » (celle de la session). Ajouter (3 actions : « Ajouter », « Créer la passkey »,
   // le geste), renommer, retirer (jamais la dernière). Ajout et retrait demandent une session
   // récente : sinon « Confirmer avec une passkey » d'abord. Chaque cérémonie est chargée avant le

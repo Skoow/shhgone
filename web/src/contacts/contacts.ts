@@ -99,7 +99,7 @@ function refus(e: unknown, ...codes: string[]): void {
   if (!(e instanceof Error && codes.includes(e.message))) throw e;
 }
 
-type Attente = { recue: DemandeRecue; conversation: Conversation; preuve: Uint8Array | null; empreinte: string; enCours?: boolean };
+type Attente = { recue: DemandeRecue; conversation: Conversation; preuve: Uint8Array | null; empreinte: string; /** La nôtre lui est déjà partie, la sienne gagne : acceptée sans geste. */ croisee: boolean; enCours?: boolean };
 
 /** Contact `k` (hex) écrit, retiré des refus. */
 function avecContact(p: CoffrePrive, k: string, pseudo: string, verifie: boolean, depuis: number): CoffrePrive {
@@ -541,7 +541,6 @@ export async function ouvrirContacts(d: Deps) {
       try {
         const b = M.boiteDemandes(s);
         let apres: { jour: number; n: number } | undefined;
-        const croisees: number[] = [];
         // 7 lots au plus (DemandesParBoite = 200) : un 9e relevé serait un serveur qui ne finit pas.
         for (let tour = 0; ; tour++) {
           if (tour === 8) throw new Error("reponse_invalide");
@@ -601,17 +600,14 @@ export async function ouvrirContacts(d: Deps) {
               attente.delete(avant.recue.n);
               jeter.push(avant.recue.n);
             }
-            attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr, empreinte });
-            if (croisee) croisees.push(n);
+            attente.set(n, { recue: { n, ik: dem.ik, sorte, pseudo: a.pseudo, message: dem.message, qr: valide }, conversation: a.conversation, preuve: dem.preuveQr, empreinte, croisee });
           }
           if (jeter.length > 0) await api.acquitter(d.net, b, s, jeter);
           if (depots.length < api.LOT_DEMANDES) break;
           const x = depots[depots.length - 1]!;
           apres = { jour: x.jour, n: x.n };
         }
-        for (const n of croisees) {
-          const x = attente.get(n);
-          if (x === undefined) continue;
+        for (const x of [...attente.values()].filter((x) => x.croisee && !x.enCours)) {
           await fonctions.accepter(x.recue);
           await conversations().remplacee(x.recue.ik);
         }

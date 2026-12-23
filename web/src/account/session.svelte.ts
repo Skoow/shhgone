@@ -30,7 +30,7 @@ import * as paiementApi from "../paiement/api";
 import { marquerRanges, synchroniserPass } from "./pass";
 import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { aleatoire32, clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
-import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, sceller, VERROU_DEFAUT, type Coffre, type CoffrePrive, type Profil, type ReglageVerrou, type Sorte, type ThemeCompte } from "./vaults";
+import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, REGLAGES_DEFAUT, sceller, VERROU_DEFAUT, type Coffre, type CoffrePrive, type Profil, type ReglageVerrou, type Sorte, type ThemeCompte } from "./vaults";
 import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
 import { ecrireReglageVerrou as ecrireReglageVerrouGarde, effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, lireReglageVerrou, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
@@ -151,9 +151,8 @@ class EtatCompte {
   etat = $state<"absent" | "verrouille" | "ouvert">("absent");
   profil = $state.raw<Profil | undefined>(undefined);
   prive = $state.raw<CoffrePrive | undefined>(undefined);
-  /** Coffre illisible (mauvaise clé, gen plus petit que le dernier vu) : bandeau de §12.4. */
   /**
-   * Coffre illisible, ou plus ancien que celui déjà vu sur cet appareil (« coffre_recule »,
+   * Bandeau de §12.4 : coffre illisible, ou plus ancien que celui déjà vu sur cet appareil (« coffre_recule »,
    * D42-43 ; décision du propriétaire du 6 décembre, campagne d'essais, n° 12 : bloqué et expliqué,
    * rien n'est effacé ni fusionné, sortie par « Se déconnecter »).
    */
@@ -241,7 +240,8 @@ let attente: { patches: ((p: CoffrePrive) => CoffrePrive)[]; annuler: () => void
 let arreterEcoute: (() => void) | null = null;
 /** Veille des pass (veillerPass) : annulation. */
 let arreterVeille: (() => void) | null = null;
-
+/** Suppression du compte envoyée, réponse perdue : un 401 dit alors qu'elle est faite, et ceci vide l'appareil. */
+let suppressionEnvoyee: (() => Promise<void>) | null = null;
 
 const fraiche = (p: Prete | null): p is Prete => p !== null && deps.maintenant() - p.recue < VALIDITE_MS;
 
@@ -267,7 +267,7 @@ function oublierMemoire(): void {
   arreterVeille?.();
   arreterVeille = null;
   ouverte?.kCompte.fill(0);
-  ouverte = null;
+  ouverte = suppressionEnvoyee = null;
   oublierEtapes();
   account.etat = "absent";
   // La coque (« Mon compte », « Déconnexion ») suit l'état, par tous les chemins : déconnexion
@@ -279,6 +279,7 @@ function oublierMemoire(): void {
   account.cleLocale = false;
   account.verrou = VERROU_DEFAUT;
   account.sessionGardee = false;
+  pseudoInvite = null;
 }
 /** Tests : simule un rechargement de la page. */
 export const _oublierMemoire = oublierMemoire;
@@ -293,7 +294,7 @@ async function garde<T>(f: () => Promise<T>): Promise<T> {
     return await f();
   } catch (e) {
     if (avant !== oublis) throw e;
-    if (e instanceof api.CompteError && e.status === 401) await oublierFermee();
+    if (e instanceof api.CompteError && e.status === 401) await (suppressionEnvoyee ?? oublierFermee)();
     else if (e instanceof Error && illisibles.has(e.message)) marquer(e);
     throw e;
   }
@@ -532,8 +533,16 @@ async function ouvrirSession(s: { jeton: string; h: Bytes; kCompte: Bytes; credI
     if ("relire" in src) await c.relire();
     return c;
   };
-  const profil = await coffre<Profil>("profil", s.profil, profilEnJson, profilDeJson, undefined as unknown as Profil);
-  const prive = await coffre<CoffrePrive>("prive", s.prive, priveEnJson, priveDeJson, priveVide());
+  let profil: Coffre<Profil>, prive: Coffre<CoffrePrive>;
+  try {
+    [profil, prive] = await Promise.all([
+      coffre<Profil>("profil", s.profil, profilEnJson, profilDeJson, undefined as unknown as Profil),
+      coffre<CoffrePrive>("prive", s.prive, priveEnJson, priveDeJson, priveVide()),
+    ]);
+  } catch (e) {
+    if (!s.restauree) void revoquer(s.jeton);
+    throw e;
+  }
   if (avant !== oublis || (s.restauree && ouverte)) {
     s.kCompte.fill(0);
     if (!s.restauree) void revoquer(s.jeton);
@@ -657,7 +666,7 @@ export async function creerPasskey(pseudo: string, langue: string, parcours: Par
   const h = typeof user?.id === "string" ? unb64u(user.id) : new Uint8Array(0);
   if (h.length !== 16) throw new Error("reponse_invalide");
   const c = await creer(optionsCreation(ins.options, affiche, ins.ePrf, parcours));
-  const profil: Profil = { pseudo: affiche, photo: null, langue, reglages: { proposerProfil: true }, pass: null };
+  const profil: Profil = { pseudo: affiche, photo: null, langue, reglages: { ...REGLAGES_DEFAUT }, pass: null };
   const r = recupCle.nouvelleCle();
   creee?.kCompte.fill(0);
   creee = { etape: ins.etape, h, c, parcours, prf: c.prf, affiche, pCanon, profil, kCompte: aleatoire32(), r, texte: await recupCle.affichage(r) };
@@ -710,8 +719,6 @@ export async function terminerInscription(): Promise<void> {
     // La clé vient d'être notée (un groupe retapé) : le compte à rebours des 6 mois part d'ici.
     const premierPrive: CoffrePrive = { ...priveVide(), cleVerifiee: moisDe(deps.maintenant()) };
     const blobPrive = await sceller("prive", cles.prive, h, 1, priveEnJson(premierPrive));
-    // Nom de la session : posé après la création (son sid n'existe pas encore, CETQ2).
-    const etiquetteSession = null;
     const credEtiquette = await etiquette(cles.etiquette, h, lienPasskey(c.c.credId));
     const appareil = await signerAppareil(deps.idb(), unb64u(c.etape));
     const r = await sansIssue(c, () =>
@@ -726,7 +733,7 @@ export async function terminerInscription(): Promise<void> {
         blobProfil,
         blobPrive,
         persistante: true,
-        etiquette: etiquetteSession,
+        etiquette: null, // posée après la création : son sid n'existe pas encore (CETQ2)
         credEtiquette,
         appareil,
       }),
@@ -937,6 +944,9 @@ async function finirRecup(o: api.OuvertureRecup, kekR: Bytes): Promise<"recup"> 
   let kCompte: Bytes;
   try {
     kCompte = await ouvrirRecup(kekR, o.h, o.envR);
+  } catch (e) {
+    void revoquer(o.session);
+    throw e;
   } finally {
     kekR.fill(0);
   }
@@ -986,9 +996,13 @@ export async function verifierAttente(): Promise<"attente" | "ouvert" | "cle_req
   return finirRecup(r as api.OuvertureRecup, e.kekR);
 }
 
+let lectureDemande = false;
 /** Appareil connu : demande d'un nouvel appareil relue (au démarrage, au retour dans l'app, puis toutes les 20 s, onglet visible). */
 export async function lireDemande(): Promise<void> {
-  if (ouverte) await etatCompte().catch(() => undefined);
+  if (!ouverte || lectureDemande) return;
+  lectureDemande = true;
+  await etatCompte().catch(() => undefined);
+  lectureDemande = false;
 }
 
 /** Renonce à attendre ici (la demande reste au serveur : la même connexion refaite la retrouve). */
@@ -1431,7 +1445,7 @@ export function pseudoInviteRetenu(): string | null {
   return pseudoInvite;
 }
 
-/** Change le pseudo (une fois par 24 h, serveur), puis l'écrit dans le coffre de profil. */
+/** Change le pseudo (libre le premier jour, puis 3 fois sur 12 mois : serveur), puis l'écrit dans le coffre de profil. */
 export async function changerPseudo(p: string): Promise<void> {
   const o = ouverteOuErreur();
   const { affiche, pCanon } = await pseudoCanon(p);
@@ -1525,11 +1539,15 @@ function delai(): number {
 export async function ecrirePrive(patch: (p: CoffrePrive) => CoffrePrive, opts: { differe: boolean }): Promise<void> {
   const o = ouverteOuErreur();
   if (opts.differe) {
-    attente ??= { patches: [], annuler: deps.planifier(delai(), () => void vider().catch(() => undefined)) };
-    attente.patches.push(patch);
+    if (attente) attente.patches.push(patch);
+    else differer([patch]);
     return;
   }
-  await ecrireTout(o, [...prendreAttente(), patch]);
+  const ps = prendreAttente();
+  await ecrireTout(o, [...ps, patch]).catch((e: unknown) => {
+    remettre(o, ps, e);
+    throw e;
+  });
 }
 function prendreAttente(): ((p: CoffrePrive) => CoffrePrive)[] {
   const a = attente;
@@ -1540,7 +1558,16 @@ function prendreAttente(): ((p: CoffrePrive) => CoffrePrive)[] {
 async function vider(): Promise<void> {
   const o = ouverte;
   const ps = prendreAttente();
-  if (o && ps.length > 0) await ecrireTout(o, ps);
+  if (o && ps.length > 0) await ecrireTout(o, ps).catch((e: unknown) => remettre(o, ps, e));
+}
+/** Écriture en échec passager (réseau, serveur, limite, conflit) : remise dans l'écriture différée, avant celles venues depuis. */
+function remettre(o: Ouverte, ps: ((p: CoffrePrive) => CoffrePrive)[], e: unknown): void {
+  const passager = e instanceof api.CompteError ? e.status >= 500 || e.status === 429 || e.status === 409 : e instanceof Error && e.message === "reseau";
+  if (ouverte !== o || !passager || ps.length === 0) return;
+  differer([...ps, ...prendreAttente()]);
+}
+function differer(patches: ((p: CoffrePrive) => CoffrePrive)[]): void {
+  attente = { patches, annuler: deps.planifier(delai(), () => void vider().catch(() => undefined)) };
 }
 
 /** Pass connus : coffre privé du compte et appareil (offres.ts), lecture locale. */
@@ -1549,11 +1576,6 @@ async function passDuCompte(): Promise<PassGarde[]> {
   return passConnus(account.prive, idb ? await lirePasses(idb) : []);
 }
 
-/**
- * Offres du compte (pass Plus ou Pro, accès offert ; coffre privé et appareil), pour la carte
- * « Votre compte » et la confirmation de la suppression : lecture locale seulement
- * (offres.ts), aucune requête.
- */
 /**
  * D42-81 : Go encore disponibles ce mois-ci pour l'offre `offre`, estimés sur cet appareil
  * (dernier état lu, lots obtenus depuis, jetons gardés) : aucune requête, comme offresDuCompte.
@@ -1568,6 +1590,11 @@ export async function partagesEnCoursDuCompte(): Promise<number> {
   return (await deps.partages.envoisEnCours?.().catch(() => 0)) ?? 0;
 }
 
+/**
+ * Offres du compte (pass Plus ou Pro, accès offert ; coffre privé et appareil), pour la carte
+ * « Votre compte » et la confirmation de la suppression : lecture locale seulement
+ * (offres.ts), aucune requête.
+ */
 export async function offresDuCompte(): Promise<OffreCompte[]> {
   const idb = deps.idb();
   return offresDe(await passDuCompte(), (id) => (idb ? lireEtatGarde(idb, id) : Promise.resolve(null)), dateParis(new Date(deps.maintenant()).getTime()));
@@ -1875,7 +1902,18 @@ export async function deconnecterAutres(): Promise<void> {
 export function supprimerTout(opts: { partages: boolean } = { partages: true }): AsyncGenerator<Progres> {
   const o = ouverteOuErreur();
   let ids: Bytes[] = [];
+  let passes: PassGarde[] = [];
   const detruire = deps.partages.detruireEnCours;
+  const oublierCompte = async () => {
+    account.supprime = true; // avant que la session disparaisse : l'écran de fin reste monté
+    await oublierAppareil();
+    annoncerDeconnexion();
+    for (const id of ids) await signalerInconnue(deps.rpId(), id);
+  };
+  const oublierPass = async (pass: readonly string[]) => {
+    const idb = deps.idb();
+    if (idb) await oublierPassEtJetons(idb, pass);
+  };
   return suppression({
     avant: async () => {
       ids = (await garde(() => api.passkeys(deps.net, o.jeton))).map((p) => p.credId);
@@ -1885,18 +1923,23 @@ export function supprimerTout(opts: { partages: boolean } = { partages: true }):
       if (opts.partages && ouverte === o) await fusionnerAvecCoffre(o);
     },
     ...(opts.partages && detruire ? { detruirePartages: () => detruire() } : {}),
-    passes: passDuCompte,
+    passes: async () => (passes = await passDuCompte()),
     revoquer: (p) => deps.paiement.revoquer(p),
-    supprimerCompte: async () => (await garde(() => api.supprimer(deps.net, o.jeton))).salonsFermes,
-    oublierCompte: async () => {
-      account.supprime = true; // avant que la session disparaisse : l'écran de fin reste monté
-      await oublierAppareil();
-      for (const id of ids) await signalerInconnue(deps.rpId(), id);
+    supprimerCompte: async () => {
+      try {
+        return (await garde(() => api.supprimer(deps.net, o.jeton))).salonsFermes;
+      } catch (e) {
+        if (ouverte === o && (!(e instanceof api.CompteError) || e.status >= 500))
+          suppressionEnvoyee = async () => {
+            await oublierCompte();
+            await oublierPass(passes.map((g) => g.id)).catch(() => undefined);
+            await deps.effacerAppareil();
+          };
+        throw e;
+      }
     },
-    oublierPass: async (ids) => {
-      const idb = deps.idb();
-      if (idb) await oublierPassEtJetons(idb, ids);
-    },
+    oublierCompte,
+    oublierPass,
     effacerAppareil: () => deps.effacerAppareil(),
   });
 }

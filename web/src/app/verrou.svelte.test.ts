@@ -21,7 +21,7 @@ const branche: { v: { pose(): boolean; lever(): void } | null } = { v: null };
 vi.mock("../salon/confirmation.svelte", () => ({ confirmer: vi.fn(), brancherVerrou: (v: typeof branche.v) => void (branche.v = v) }));
 
 const V = await import("./verrou.svelte");
-const { pendantCeremonie } = await import("./arriere-plan");
+const { brancherAppel, pendantCeremonie } = await import("./arriere-plan");
 
 let mono = 0;
 let mur = Date.UTC(2026, 11, 16, 9);
@@ -157,24 +157,33 @@ describe("quand l'écran se verrouille", () => {
     champ.remove();
   });
 
-  it("jamais_pendant_un_appel (décision du propriétaire du 19 décembre) : en appel au départ ou au retour, pas de verrou ; appel fini, le délai revient", async () => {
-    const { brancherAppel } = await import("./arriere-plan");
+  it("jamais_pendant_un_appel (décision du propriétaire du 19 décembre) : en appel au retour, pas de verrou ; appel fini pendant l'absence, le délai part de sa fin", async () => {
     let enAppel = true;
     brancherAppel(() => enAppel);
-    h.account.verrou = { actif: true, delai: 0 };
-    await deverrouille();
-    arrierePlan(60 * MIN);
-    expect(V.verrou.verrouille).toBe(false);
-    // Parti en appel, revenu appel fini.
-    V.changerVisibilite(false);
-    enAppel = false;
-    mono += MIN;
-    mur += MIN;
-    V.changerVisibilite(true);
-    expect(V.verrou.verrouille).toBe(false);
-    arrierePlan(0);
-    expect(V.verrou.verrouille).toBe(true);
-    brancherAppel(null);
+    vi.useFakeTimers();
+    const passer = (ms: number) => {
+      mono += ms;
+      mur += ms;
+      vi.advanceTimersByTime(10_000);
+    };
+    try {
+      await deverrouille();
+      arrierePlan(60 * MIN);
+      expect(V.verrou.verrouille).toBe(false);
+      // Parti en appel, revenu 4 min après sa fin, puis 1 h après.
+      for (const [apres, attendu] of [[4 * MIN, false], [60 * MIN, true]] as const) {
+        enAppel = true;
+        V.changerVisibilite(false);
+        passer(60 * MIN);
+        enAppel = false;
+        passer(apres);
+        V.changerVisibilite(true);
+        expect(V.verrou.verrouille).toBe(attendu);
+      }
+    } finally {
+      vi.useRealTimers();
+      brancherAppel(null);
+    }
   });
 
   it("ceremonie_longue_en_arriere_plan_verrouille (délai 5 min : 10 min − 1 ms, non ; 1 h, oui)", async () => {

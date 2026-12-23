@@ -48,27 +48,36 @@ export function configurerVerrou(d: Partial<Deps> | null): void {
   deps = d === null ? defaut() : { ...defaut(), ...d };
   verrou.verrouille = true;
   parti = null;
+  clearInterval(suiviAppel);
   _remettre();
 }
-
 
 // --- Arrière-plan ---------------------------------------------------------------------------------
 let parti: Instant | null = null;
 /** Marge d'une période d'arrière-plan causée par l'app (contrôleur du lot, 17 décembre). */
 const MARGE_APP_MS = 300_000;
 let marge = 0;
+/** Appel en cours, page cachée : le délai part de la fin de l'appel, suivie à cette cadence. */
+const SUIVI_APPEL_MS = 10_000;
+let suiviAppel: ReturnType<typeof setInterval> | undefined;
 
 /** Page cachée (`visible` faux) ou revenue. */
 export function changerVisibilite(visible: boolean): void {
   const t = deps.instant();
   if (!visible) {
-    // Parti pendant un appel : l'app était utilisée, rien à compter.
-    parti = enAppel() ? null : t;
+    parti = t;
+    clearInterval(suiviAppel);
+    if (enAppel())
+      suiviAppel = setInterval(() => {
+        if (enAppel()) parti = deps.instant();
+        else clearInterval(suiviAppel);
+      }, SUIVI_APPEL_MS);
     marge = causeeParLApp(t.mono) ? MARGE_APP_MS : 0;
     return;
   }
   const p = parti;
   parti = null;
+  clearInterval(suiviAppel);
   if (p && !enAppel() && account.verrou.actif && doitVerrouiller(p, t, account.verrou.delai + marge)) verrou.verrouille = true;
 }
 

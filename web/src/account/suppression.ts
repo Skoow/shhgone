@@ -41,7 +41,7 @@ export class ErreurPass extends Error {
 }
 
 export type DepsSuppression = {
-  /** Vérifications avant toute suppression (attente après une récupération) ; rejette pour arrêter. */
+  /** Lectures avant toute suppression (passkeys, coffre privé) ; rejette pour arrêter. */
   avant: () => Promise<void>;
   /**
    * Case cochée : détruit les envois en cours depuis l'appareil ; rend le nombre d'échecs. Absent

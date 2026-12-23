@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Page Compte, sections Passkeys, Clé de récupération et suppression (conception du compte par passkey §3.4 à §3.6, §19, §20) :
 // sections (plus d'adresse, de mot de passe ni de double authentification), « Passkeys » (libellé,
-// mois, « liée à cet appareil », « ouvre vos données », « cette passkey », ajout, renommage,
+// mois, « liée à son appareil », « ouvre vos données », « cette passkey », ajout, renommage,
 // retrait jamais de la dernière, confirmation par passkey si la session n'est plus récente),
 // « Clé de récupération » (nouvelle clé), suppression par un geste de passkey. Le module de compte
 // est remplacé par un double.
@@ -20,7 +20,6 @@ const C = vi.hoisted(() => ({
   sessionRecente: vi.fn(),
   preparerAjout: vi.fn(),
   ajouterPasskey: vi.fn(),
-  deuxiemeGesteAjout: vi.fn(),
   nommerPasskey: vi.fn(),
   retirerPasskey: vi.fn(),
   preparerNouvelleCle: vi.fn(),
@@ -28,17 +27,15 @@ const C = vi.hoisted(() => ({
   groupeAVerifier: vi.fn(),
   appareils: vi.fn(),
   abandonnerAjout: vi.fn(),
-  exporterDonnees: vi.fn(),
-  partagesASupprimer: vi.fn(),
+  partagesEnCoursDuCompte: vi.fn(),
   supprimerTout: vi.fn(),
-  seDeconnecter: vi.fn(),
   offresDuCompte: vi.fn(),
   repondreDemande: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 // L'illustration de fin ne s'anime pas ici (happy-dom rejette les animations annulées au démontage).
 vi.mock("../../ui/motion", async (orig) => ({ ...(await orig<object>()), reducedMotion: () => true }));
-const { CompteError, ErreurPass, account, REGLAGES_DEFAUT } = await import("../../account/session.svelte");
+const { CompteError, ErreurPartages, ErreurPass, account, REGLAGES_DEFAUT } = await import("../../account/session.svelte");
 const { default: Compte } = await import("./Compte.svelte");
 // Listes du compte en mémoire ici (code d'accès retiré le 6 décembre : Paramètres ne demande rien).
 const { configurerPartages } = await import("../../storage/partages.svelte");
@@ -62,7 +59,7 @@ beforeEach(() => {
   C.enregistrerNouvelleCle.mockResolvedValue(undefined);
   C.groupeAVerifier.mockReturnValue(1);
   C.appareils.mockResolvedValue([]);
-  C.partagesASupprimer.mockResolvedValue(0);
+  C.partagesEnCoursDuCompte.mockResolvedValue(0);
   C.offresDuCompte.mockResolvedValue([]);
   account.etat = "ouvert";
   account.profil = { pseudo: "Lea", photo: null, langue: "fr", reglages: { ...REGLAGES_DEFAUT }, pass: null };
@@ -71,7 +68,7 @@ afterEach(() => {
   demonter();
   account.etat = "absent";
   account.profil = undefined;
-  account.cleLocale = account.recupere = false;
+  account.cleLocale = account.recupere = account.supprime = false;
   account.demande = null;
 });
 
@@ -174,14 +171,14 @@ describe("paramètres", () => {
     expect(texte()).not.toMatch(/Langue du site|English/);
   });
 
-  it("passkeys : libellé, mois, « liée à cet appareil », « ouvre vos données », « Utilisée ici » (badge neutre)", async () => {
+  it("passkeys : libellé, mois, « liée à son appareil », « ouvre vos données », « Utilisée ici » (badge neutre)", async () => {
     await monter(Compte);
     await section("sec-passkeys");
     expect(texte()).toContain("iPhoneUtilisée ici");
     expect(texte()).not.toContain("Cette passkey");
     expect(texte()).toContain("Ajoutée en novembre 2026 · ouvre vos données");
     expect(texte()).toContain("Passkey sans nom");
-    expect(texte()).toContain("Ajoutée en novembre 2026 · liée à cet appareil");
+    expect(texte()).toContain("Ajoutée en novembre 2026 · liée à son appareil");
   });
 
   it("une seule passkey : « Retirer » désactivé, la raison à côté ; toutes liées à un appareil : bandeau", async () => {
@@ -390,6 +387,7 @@ describe("suppression du compte", () => {
 
   async function* fin() {
     yield { etape: "compte" as const };
+    account.supprime = true;
     yield { etape: "fini" as const, salonsFermes: 1 };
   }
   const AB = (o: object = {}) => ({ id: "p1", offre: "plus", fin: "2026-12-27", offert: false, ...o });
@@ -419,6 +417,53 @@ describe("suppression du compte", () => {
     expect(C.supprimerTout).toHaveBeenCalledWith({ partages: false });
     expect(texte()).toContain("Compte supprimé.");
     expect(texte()).toContain("Supprimez aussi la passkey « Lea » de votre gestionnaire");
+  });
+
+  it("partages en cours : case cochée d'office et transmise ; échec dit, « Réessayer » sans nouveau geste ; décochée : ils restent", async () => {
+    C.partagesEnCoursDuCompte.mockResolvedValue(2);
+    C.supprimerTout.mockImplementationOnce(async function* () {
+      yield { etape: "partages" as const };
+      throw new ErreurPartages(1);
+    });
+    await monter(Compte);
+    await section("sec-data");
+    await presser("Supprimer le compte");
+    const choix = document.querySelector<HTMLInputElement>("[data-delete-shares] input")!;
+    expect(choix.checked).toBe(true);
+    expect(document.querySelector("[data-delete-shares-gone]")).not.toBeNull();
+    await presser("Confirmer la suppression de mon compte");
+    expect(C.supprimerTout).toHaveBeenLastCalledWith({ partages: true });
+    expect(document.querySelector("[data-delete-error]")!.textContent).toMatch(/^1\s*partage n'a pas pu être supprimé/u);
+    expect(texte()).not.toContain("Compte supprimé.");
+    C.supprimerTout.mockImplementation(() => fin());
+    await presser("Réessayer");
+    expect(C.confirmerParPasskey).toHaveBeenCalledTimes(1);
+    expect(C.supprimerTout).toHaveBeenLastCalledWith({ partages: true });
+    expect(texte()).toContain("Compte supprimé.");
+  });
+
+  it("case décochée : les partages restent, l'écran le dit", async () => {
+    C.partagesEnCoursDuCompte.mockResolvedValue(2);
+    C.supprimerTout.mockImplementation(() => fin());
+    await monter(Compte);
+    await section("sec-data");
+    await presser("Supprimer le compte");
+    document.querySelector<HTMLInputElement>("[data-delete-shares] input")!.click();
+    await presser("Confirmer la suppression de mon compte");
+    expect(C.supprimerTout).toHaveBeenLastCalledWith({ partages: false });
+  });
+
+  it("suppression faite dont la réponse s'était perdue, vue au nouvel essai : l'écran de fin, pas une erreur", async () => {
+    C.supprimerTout.mockImplementation(async function* () {
+      account.supprime = true;
+      throw new CompteError(401, "session");
+    });
+    await monter(Compte);
+    await section("sec-data");
+    await presser("Supprimer le compte");
+    await presser("Confirmer la suppression de mon compte");
+    expect(texte()).toContain("Compte supprimé.");
+    expect(document.querySelector("[data-delete-error]")).toBeNull();
   });
 
   it("page quittée avant la fin : pas de retour à l'accueil ensuite", async () => {
@@ -494,8 +539,7 @@ describe("suppression du compte", () => {
       essai++;
       yield { etape: "pass" as const };
       if (essai === 1) throw new ErreurPass();
-      yield { etape: "compte" as const };
-      yield { etape: "fini" as const, salonsFermes: 0 };
+      yield* fin();
     });
     await monter(Compte);
     await section("sec-data");

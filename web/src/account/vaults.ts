@@ -404,7 +404,14 @@ export function creerCoffre<T>(o: {
       await o.surGen?.(g);
     }
   };
-  async function relire(): Promise<T> {
+  // L'une après l'autre : une lecture qui croise une écriture d'ici passerait pour un retour en arrière.
+  let file: Promise<unknown> = Promise.resolve();
+  const enFile = <R>(f: () => Promise<R>): Promise<R> => {
+    const p = file.then(f);
+    file = p.catch(() => undefined);
+    return p;
+  };
+  async function lire(): Promise<T> {
     const r = await o.transport.lire();
     verifier(r.gen);
     // Retenu seulement une fois le coffre déchiffré : un gen inventé par le serveur (non
@@ -422,24 +429,25 @@ export function creerCoffre<T>(o: {
     get gen() {
       return gen;
     },
-    relire,
-    async ecrire(patch) {
-      for (let i = 0; ; i++) {
-        const next = patch(valeur);
-        const blob = await sceller(o.sorte, o.cle, o.h, gen + 1, o.versJson(next));
-        try {
-          const g = await o.transport.ecrire(gen, blob);
-          if (g !== gen + 1) throw new Error("reponse_invalide");
-          await voir(g);
-          valeur = next;
-          gen = g;
-          return next;
-        } catch (e) {
-          if (!(e instanceof CompteError && e.status === 409 && e.code === "conflict") || i + 1 >= ESSAIS) throw e;
-          if (e.gen !== undefined) verifier(e.gen);
-          await relire();
+    relire: () => enFile(lire),
+    ecrire: (patch) =>
+      enFile(async () => {
+        for (let i = 0; ; i++) {
+          const next = patch(valeur);
+          const blob = await sceller(o.sorte, o.cle, o.h, gen + 1, o.versJson(next));
+          try {
+            const g = await o.transport.ecrire(gen, blob);
+            if (g !== gen + 1) throw new Error("reponse_invalide");
+            await voir(g);
+            valeur = next;
+            gen = g;
+            return next;
+          } catch (e) {
+            if (!(e instanceof CompteError && e.status === 409 && e.code === "conflict") || i + 1 >= ESSAIS) throw e;
+            if (e.gen !== undefined) verifier(e.gen);
+            await lire();
+          }
         }
-      }
-    },
+      }),
   };
 }
