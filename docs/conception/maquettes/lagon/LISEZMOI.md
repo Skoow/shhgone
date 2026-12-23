@@ -60,6 +60,12 @@ d'exemple.
   Alertes dans la conversation : « utilise un nouveau téléphone » et, en rouge, « a récupéré son compte avec sa clé de récupération » ; la personne
   n'est plus « vérifiée » et le message propose de la vérifier. Une simple déconnexion ne prévient personne.
   Site : page de secours (passkey, sinon clé de récupération seule) pour retirer un téléphone ou supprimer son compte.
+- 23 décembre, vérifié (décision du propriétaire) : une personne que j'ai vérifiée moi-même porte une coche verte entourée (plus le sceau, qui
+  faisait penser à un compte officiel) ; dans sa fiche, « Vérifié » en vert, non cliquable ; elle la perd à la première action suspecte.
+  Conversation : glisser une bulle vers la droite pour y répondre.
+- 23 décembre, validé par le propriétaire : écrans vides (une image, une phrase, un bouton) ; bandeau « Pas de réseau » ; vibrations, désactivables
+  dans Notifications ; premier lancement guidé en trois écrans (effacement, anneau du temps, verrou), avec « Passer » ; l'anneau du temps aussi
+  sur les photos et fichiers gardés. Essais : bas de Réglages.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du

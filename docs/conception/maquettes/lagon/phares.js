@@ -32,7 +32,7 @@ Object.assign(ACT, {
   signalfait(x) { ACT.finchoix(x); x.ferme(); x.dit("Signalement envoyé"); },
   // « C'est bien toi ? » : la question part toute seule, la réponse vient avec Face ID. Sans réseau ou au téléphone : 3 mots.
   vrai(x) {
-    const q = x.qui, n = NOMS[q]; x.feuille(`<div class="vrai"><div class="lueur">${av(q)}<i>${ic("seal-check!")}</i></div><h2>C'est bien toi, ${n} ?</h2><p role="status">${n} reçoit la question…</p></div><button class="ligne" data-a="mots3"><span>Je suis au téléphone avec ${n}</span><small>${ic("caret-right")}</small></button><button class="ligne" data-a="question"><span>Lui poser une question</span><small>${ic("caret-right")}</small></button>`);
+    const q = x.qui, n = NOMS[q]; x.feuille(`<div class="vrai"><div class="lueur">${av(q)}<i>${OKV}</i></div><h2>C'est bien toi, ${n} ?</h2><p role="status">${n} reçoit la question…</p></div><button class="ligne" data-a="mots3"><span>Je suis au téléphone avec ${n}</span><small>${ic("caret-right")}</small></button><button class="ligne" data-a="question"><span>Lui poser une question</span><small>${ic("caret-right")}</small></button>`);
     const f = $(".vrai", x.el); setTimeout(() => { if (!f.isConnected) return; f.classList.add("oui"); $("p", f).textContent = "Confirmé avec Face ID, à l'instant"; $("h2", f).textContent = `C'est bien ${n}`; }, 3600);
   },
   // Une question dont toi seul juges la réponse : une faute de frappe ne compte pas, et rien ne se devine au hasard.
