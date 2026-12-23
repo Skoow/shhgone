@@ -757,15 +757,22 @@ if grep -q '"ok":true' <<<"$sante"; then
 	[[ $salons_avant =~ ^[0-9]+$ ]] || salons_avant=0
 	fin_n=$(grep -o '"salon_fin":[0-9]\{1,12\}' <<<"$sante" | cut -d: -f2 | sed -n 1p) || fin_n=""
 	fin_avant=$(etat_lire salon-fin | sed -n 1p)
-	if [ "$salons_avant" -gt 0 ] && { [ "$salons_n" -gt "$salons_avant" ] ||
-		{ [ "$salons_n" = "$salons_avant" ] && [ -n "$fin_avant" ] && [ -n "$fin_n" ] && [ "$fin_n" != "$fin_avant" ]; }; }; then
-		# Un salon de plus pendant qu'un dossier est ouvert, ou un autre à la place d'un salon clos
-		# depuis le dernier passage (même nombre, autre fin) : son propre e-mail.
+	dossiers=$(grep -o '"salons_dossiers":[0-9]\{1,12\}' <<<"$sante" | cut -d: -f2 | sed -n 1p) || dossiers=""
+	dossiers_avant=$(etat_lire salons-dossiers | sed -n 1p)
+	# Un dossier de plus, même si un autre salon signalé a fini entre deux passages, ou devenu grave :
+	# son propre e-mail. Serveur sans salons_dossiers : nombre qui monte, ou même nombre et autre fin.
+	if if [ -n "$dossiers" ] && [ -n "$dossiers_avant" ]; then
+		[ "$dossiers" != "$dossiers_avant" ]
+	else
+		[ "$salons_avant" -gt 0 ] && { [ "$salons_n" -gt "$salons_avant" ] ||
+			{ [ "$salons_n" = "$salons_avant" ] && [ -n "$fin_avant" ] && [ -n "$fin_n" ] && [ "$fin_n" != "$fin_avant" ]; }; }
+	fi; then
 		etat_effacer salon-signale-grave
 		etat_effacer salon-signale
 	fi
 	[ "$salons_n" = "$salons_avant" ] || etat_ecrire salons-signales "$salons_n" || true
 	[ "$fin_n" = "$fin_avant" ] || etat_ecrire salon-fin "$fin_n" || true
+	[ -z "$dossiers" ] || [ "$dossiers" = "$dossiers_avant" ] || etat_ecrire salons-dossiers "$dossiers" || true
 	if grep -q '"salon_signale_grave":true' <<<"$sante"; then
 		envoyer salon-signale-grave $SANS_RAPPEL "Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure." "Shhgone URGENT : salon signalé (contenu grave)" \
 			"Un salon est signalé pour terrorisme ou abus sexuels sur mineurs : ouvre la modération du tableau de bord (tunnel SSH ouvert).

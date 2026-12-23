@@ -868,6 +868,17 @@ case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon :
 grep -q "^ALERTE Rétabli" "$work/salon.out2" && ko "salon : clos alors qu'il en reste"
 SHH_ALERTE_MAINTENANT=$((NOW + 47 * 3600)) relance salon
 case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel après un jour" ;; esac
+# salons_dossiers : un salon signalé pendant que deux autres finissent (2 → 1, autre dossier) : son
+# propre e-mail ; même dossier et un salon de moins : rien.
+dossiers_sante() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":'"$1"',\"salons_dossiers\":'"$2"'}"'; }
+dossiers_sante 2 1700000002
+lance salon-dossiers
+dossiers_sante 1 1700000003
+relance salon-dossiers
+case $(sujets "$work/salon-dossiers.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon-dossiers : pas d'e-mail pour un nouveau dossier" ;; esac
+dossiers_sante 1 1700000003
+relance salon-dossiers
+case $(sujets "$work/salon-dossiers.out2" | paste -sd, -) in *salon-signale*) ko "salon-dossiers : e-mail sans nouveau dossier" ;; esac
 export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":true}"'
 lance salon-grave
 attendu salon-grave "Bilan bilan,URGENT salon-signale-grave"
