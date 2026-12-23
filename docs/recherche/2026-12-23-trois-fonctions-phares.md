@@ -1,6 +1,6 @@
 # Trois fonctions phares : proposition (23 décembre 2026)
 
-Statut : **proposition, rien n'est décidé ni codé**. Question du propriétaire : pour quoi quitterait-on son app ?
+Statut : **1 et 2 refusées par le propriétaire le 23 décembre** ; suite en fin de page, rien n'est codé. Question du propriétaire : pour quoi quitterait-on son app ?
 
 ## Constat
 
@@ -46,3 +46,30 @@ par de faux votes (Cybermalveillance, 27 octobre 2026). Limite : la clé de réc
 
 Aucune donnée ne prouve que ces fonctions feront changer d'app : maquette d'abord, puis essai avec 5 à 10 vraies
 personnes. Faits sur WhatsApp et Signal lus dans des extraits de recherche, à revoir sur les pages officielles.
+
+## Suite du 23 décembre : vers quoi vont les messageries
+
+Le propriétaire refuse le groupe sans app et l'album commun, veut la carte bancaire, et demande ce qui viendrait
+d'autres apps ou de l'avenir des messageries. Faits lus dans des extraits de recherche, à revoir à la source.
+
+- **WeChat** (1,43 milliard d'utilisateurs) : mini-programmes, paiement, et un agent IA en essai. **KakaoTalk** : agent
+  IA, certificats officiels. **MAX** (Russie) : messages, identité, services de l'État, banque ; imposé, sans
+  chiffrement de bout en bout d'après l'AFP.
+- Étapes : texte gratuit, photos et voix, groupes, appels, éphémère, services et paiement, puis agents IA et ouverture
+  entre messageries (règlement européen DMA : à deux depuis novembre 2025, groupes depuis le 4 décembre 2026, appels
+  avant le 7 septembre 2027).
+
+Propositions :
+
+1. **Écrire à ses contacts WhatsApp depuis Shhgone** (DMA). Deux apps reliées à ce jour, Balsio (ex-BirdyChat) et Haiket.
+   Attaque la première cause d'échec : « mes proches n'y sont pas ». Limites : accord à signer avec Meta, Europe
+   seulement, option à activer chez l'autre, 20 personnes par groupe mixte, protocole Signal (pas notre MLS
+   post-quantique), Meta voit qui parle à qui dans ces discussions-là ; numéro exigé ou non : à vérifier. Écartée
+   par les études du 14 et du 15 décembre pour ces raisons ; à revoir depuis l'ouverture des groupes.
+2. **Le cercle famille** : arrivée signalée, position en direct, SOS. Life360 : 107,7 millions d'utilisateurs par mois fin
+   septembre 2026, poursuivi au Texas pour la vente de données de position. Des équivalents chiffrés existent (Grid,
+   Paralino, Outft), petits et sans messagerie. Risque : surveillance d'un conjoint (accord, rappel visible, arrêt en un
+   geste).
+3. **Mes papiers** : pièces d'identité et justificatifs chiffrés sur le téléphone ; envoi à une agence avec son nom en
+   filigrane et une date de fin, par le partage par lien déjà en ligne. Sert même seul. Un filigrane ne rend pas la copie
+   impossible ; FiligraneFacile et France Identité le font déjà en partie.
