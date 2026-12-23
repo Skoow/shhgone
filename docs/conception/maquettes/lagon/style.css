@@ -473,7 +473,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .app{zoom:var(--taille,1);touch-action:pan-x pan-y;border-radius:calc(47px/var(--taille,1))}.app::before,.etat{zoom:calc(1/var(--taille,1))}
 .vision>:is(img,video){touch-action:none;transition:scale .25s var(--vite),translate .25s var(--vite)}.vision>.tenu{transition:none}.vision>.rond{z-index:1}
 .ipm{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:6px;font-size:14px;color:#ffffffc9}.ipm .ic{width:16px;height:16px}
-.avis{position:absolute;z-index:22;top:132px;left:12px;right:12px;display:flex;align-items:center;gap:12px;padding:12px 16px 12px 12px;border-radius:26px;text-align:left;animation:avis .42s var(--vite)}.avis .av{--t:44px}.avis span:not(.av){flex:1;display:grid;gap:2px}.avis small{font-size:14px}.avis.verre{background:#1a1626f2}.avis span:not(.av){color:#FF8A9C}.avis b{display:flex;align-items:center;gap:7px}.avis .ic{width:19px;height:19px}
+.avis{position:absolute;z-index:22;top:132px;left:12px;right:12px;display:flex;align-items:center;gap:12px;padding:12px 16px 12px 12px;border-radius:26px;text-align:left;animation:avis .42s var(--vite)}.avis .av{--t:44px}.avis span:not(.av){flex:1;display:grid;gap:2px}.avis small{font-size:14px}.avis.verre{background:#1a1626f2}.avis span:not(.av){color:#FF8A9C}.avis small{display:flex;align-items:center;gap:6px}.avis .ic{width:17px;height:17px}
 .avis.part{opacity:0;translate:0 -30px;transition:opacity .25s,translate .25s}@keyframes avis{from{opacity:0;translate:0 -40px}}
 /* à 150 et 200 %, les barres et les commandes grandissent peu, comme sur iPhone : la place va au contenu */
 .ample :is(.onglets,.ctete,.pose,.touches,.tete,.appel>h1,.voixrond,.reduit,.plus,.encours,.avis,.touchesc,.teteprofil){zoom:calc(1.12/var(--taille))}
@@ -483,8 +483,8 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .ample .gr{margin-inline:10px}.ample .gr>*{padding:10px 12px;gap:10px;flex-wrap:wrap}.ample .gr>*>.ic:first-child{width:20px;height:20px}.ample .gr>*>span:not(.av){flex:1 1 0;min-width:0;overflow-wrap:break-word;hyphens:auto}.ample .gr>*>.av{--t:38px}
 .ample .gr>*>small{order:3;flex:1 0 100%;padding-left:30px}.ample .gr .int{zoom:.8}.ample .famille .av{--t:30px}.ample .famille{gap:8px;padding:12px}.ample .famille>.ic{display:none}.ample .famille small{white-space:nowrap;font-size:12px}
 .ample .ipm{font-size:11px;padding-inline:10px}
-/* appel manqué : le téléphone devant le nom, toute la ligne en rouge */
-.rappel{color:var(--action)}.rate :is(.m b,.m>span,.rappel){color:var(--danger)}.rate .m b{display:flex;align-items:center;gap:7px}.rate b .ic{width:18px;height:18px;color:inherit}
+/* appel manqué : toute la ligne en rouge */
+.rappel{color:var(--action)}.rate :is(.m b,.m>span,.rappel){color:var(--danger)}.m>span .co{flex:none;margin-left:2px}
 .ample .li:has(.rappel) .m span{white-space:normal}
 /* listes : chaque ligne sur son fond translucide, pour la délimiter */
 .defile:not(.trouve *) .liste>:is(.li,.fondli){width:calc(100% - 32px);margin:0 16px 6px;border-radius:24px}
@@ -496,3 +496,4 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .favoris .titreg{margin:8px 24px 2px}.favoris>div{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:6px 16px 14px}.favoris>div::-webkit-scrollbar{display:none}
 .favoris button{flex:0 0 78px;display:grid;justify-items:center;gap:7px;padding:4px 2px;border-radius:20px}.favoris button:active{background:var(--creux)}.favoris .av{--t:62px}.favoris button>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
 .trouve .favoris{display:none}.ample .favoris .av{--t:44px}.ample .favoris button{flex-basis:62px}.ample .favoris button>span:last-child{font-size:12px}
+.ample .li:has(.rappel) .m>span{font-size:12.5px}.ample .rappel{width:28px;height:28px}.ample .rappel .ic{width:20px;height:20px}
