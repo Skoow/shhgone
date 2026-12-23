@@ -5,6 +5,7 @@ import (
 	"crypto/sha1" //nolint:gosec // identifiants temporaires de TURN : HMAC-SHA1 imposé par le protocole
 	"encoding/base64"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"os"
@@ -62,17 +63,14 @@ func TestLireConfTurn(t *testing.T) {
 	defaut := func() (netip.Addr, error) { return netip.MustParseAddr("203.0.113.9"), nil }
 	prive := func() (netip.Addr, error) { return netip.MustParseAddr("10.0.0.5"), nil }
 	poser := func(kv map[string]string) {
-		for _, k := range []string{"SHH_TURN_SECRET_FILE", "SHH_TURN_IP", "SHH_TURN_PORT", "SHH_TURN_PORTS", "SHH_TURN_ALLOCATIONS", "SHH_TURN_KBPS", "SHH_TURN_KBPS_TOTAL"} {
+		for _, k := range []string{"SHH_TURN_SECRET_FILE", "SHH_TURN_IP", "SHH_TURN_PORT", "SHH_TURN_PORTS", "SHH_TURN_ALLOCATIONS", "SHH_TURN_PAR_IP", "SHH_TURN_PAR_NOM", "SHH_TURN_KBPS", "SHH_TURN_KBPS_TOTAL"} {
 			t.Setenv(k, kv[k])
 		}
 	}
 	poser(map[string]string{"SHH_TURN_SECRET_FILE": bon})
 	c, err := lireConfTurn(defaut)
-	if err != nil || c.secret != secretTest || c.ip.String() != "203.0.113.9" || c.port != 3478 || c.min != 49160 || c.max != 49999 || c.allocations != 200 || c.parNom != 10 || c.octetsSecond != 312500 || c.total == nil || c.total.octetsSecond != 150000*1000/8 {
+	if err != nil || c.secret != secretTest || c.ip.String() != "203.0.113.9" || c.port != 3478 || c.min != 49160 || c.max != 49999 || c.allocations != 200 || c.parIP != 24 || c.parNom != 10 || c.octetsSecond != 312500 || c.total == nil || c.total.octetsSecond != 150000*1000/8 {
 		t.Fatalf("défauts : %+v %v", c, err)
-	}
-	if strings.Contains(c.ip.String(), secretTest) {
-		t.Fatal("impossible")
 	}
 	for nom, cas := range map[string]struct {
 		env    map[string]string
@@ -88,6 +86,10 @@ func TestLireConfTurn(t *testing.T) {
 		"plage trop petite":               {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_PORTS": "50000-50003"}, defaut, "SHH_TURN_PORTS"},
 		"plage avec l'écoute":             {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_PORTS": "3000-4000"}, defaut, "SHH_TURN_PORTS"},
 		"débit absurde":                   {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_KBPS": "5"}, defaut, "SHH_TURN_KBPS"},
+		"débit total absurde":             {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_KBPS_TOTAL": "999"}, defaut, "SHH_TURN_KBPS_TOTAL"},
+		"allocations absurdes":            {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_ALLOCATIONS": "1"}, defaut, "SHH_TURN_ALLOCATIONS"},
+		"part par adresse nulle":          {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_PAR_IP": "0"}, defaut, "SHH_TURN_PAR_IP"},
+		"part par siège illisible":        {map[string]string{"SHH_TURN_SECRET_FILE": bon, "SHH_TURN_PAR_NOM": "dix"}, defaut, "SHH_TURN_PAR_NOM"},
 	} {
 		poser(cas.env)
 		_, err := lireConfTurn(cas.defaut)
@@ -418,14 +420,53 @@ func TestDebitTotal(t *testing.T) {
 	}
 }
 
+// demande : message STUN de la méthode donnée, avec ces attributs de 8 octets.
+func demande(t *testing.T, methode stun.Method, attrs ...stun.AttrType) *stun.Message {
+	t.Helper()
+	m, err := stun.Build(stun.TransactionID, stun.NewType(methode, stun.ClassRequest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range attrs {
+		m.Add(a, []byte{0x80, 0, 0, 0, 0, 0, 0, 0})
+	}
+	m.WriteHeader()
+	return m
+}
+
+// Le vrai relais passe chaque message par garde, en UDP et en TCP : une allocation avec EVEN-PORT
+// reste sans réponse, une allocation simple (sans identifiant) reçoit un refus.
+func TestRelaisGarde(t *testing.T) {
+	_, adresse := demarrer(t, 4)
+	for _, reseau := range []string{"udp4", "tcp4"} {
+		c, err := net.Dial(reseau, adresse)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		buf := make([]byte, 1500)
+		if _, err := c.Write(demande(t, stun.MethodAllocate, stun.AttrEvenPort).Raw); err != nil {
+			t.Fatal(err)
+		}
+		_ = c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		if _, err := c.Read(buf); !isTimeout(err) {
+			t.Errorf("%s : message interdit non jeté (%v)", reseau, err)
+		}
+		if _, err := c.Write(demande(t, stun.MethodAllocate).Raw); err != nil {
+			t.Fatal(err)
+		}
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if _, err := c.Read(buf); err != nil {
+			t.Errorf("%s : aucune réponse à une allocation simple : %v", reseau, err)
+		}
+	}
+}
+
 // Liaison de canal hors de la plage relayée : jetée (mémoire du relais), dans la plage : acceptée.
 func TestGardeChannelBind(t *testing.T) {
 	c := &confTurn{min: 49160, max: 49999}
 	pour := func(port int) []byte {
-		m, err := stun.Build(stun.TransactionID, stun.NewType(stun.MethodChannelBind, stun.ClassRequest))
-		if err != nil {
-			t.Fatal(err)
-		}
+		m := demande(t, stun.MethodChannelBind)
 		a := stun.XORMappedAddress{IP: net.ParseIP("203.0.113.9").To4(), Port: port}
 		if err := a.AddToAs(m, stun.AttrXORPeerAddress); err != nil {
 			t.Fatal(err)
@@ -441,17 +482,10 @@ func TestGardeChannelBind(t *testing.T) {
 			t.Fatalf("liaison vers le port %d acceptée", p)
 		}
 	}
-	// Demande d'allocation avec EVEN-PORT : jetée ; sans : passe.
-	alloc := func(even bool) []byte {
-		m, _ := stun.Build(stun.TransactionID, stun.NewType(stun.MethodAllocate, stun.ClassRequest))
-		if even {
-			m.Add(stun.AttrEvenPort, []byte{0x80})
-		}
-		m.WriteHeader()
-		return m.Raw
-	}
-	if c.garde(alloc(true)) || !c.garde(alloc(false)) {
-		t.Fatal("EVEN-PORT mal filtré")
+	// Demande d'allocation avec EVEN-PORT ou RESERVATION-TOKEN : jetée ; sans : passe.
+	alloc := func(attrs ...stun.AttrType) bool { return c.garde(demande(t, stun.MethodAllocate, attrs...).Raw) }
+	if alloc(stun.AttrEvenPort) || alloc(stun.AttrReservationToken) || !alloc() {
+		t.Fatal("EVEN-PORT ou RESERVATION-TOKEN mal filtré")
 	}
 	// ChannelData et octets quelconques : laissés à la bibliothèque.
 	if !c.garde([]byte{0x40, 0x01, 0x00, 0x02, 1, 2}) || !c.garde([]byte{1}) {
@@ -459,8 +493,71 @@ func TestGardeChannelBind(t *testing.T) {
 	}
 }
 
+// fausseEcoute : une erreur d'Accept passagère, puis les connexions données, puis fermée.
+type fausseEcoute struct {
+	net.Listener
+	erreur bool
+	conns  chan net.Conn
+}
+
+func (f *fausseEcoute) Accept() (net.Conn, error) {
+	if !f.erreur {
+		f.erreur = true
+		return nil, errors.New("too many open files")
+	}
+	if c, ok := <-f.conns; ok {
+		return c, nil
+	}
+	return nil, net.ErrClosed
+}
+
+// Accept reprend après une erreur passagère, s'arrête à la fermeture ; au plus `max` connexions,
+// toutes adresses confondues ; une connexion muette est abandonnée et sa place rendue.
+func TestEcouteBornee(t *testing.T) {
+	f := &fausseEcoute{conns: make(chan net.Conn, 4)}
+	e := &ecouteBornee{Listener: f, c: &confTurn{}, max: 2, parIP: 9, inactif: 50 * time.Millisecond, par: map[string]int{}}
+	pousser := func() net.Conn {
+		a, b := net.Pipe()
+		t.Cleanup(func() { a.Close() })
+		f.conns <- b
+		return a
+	}
+	pousser()
+	pousser()
+	c1, err := e.Accept()
+	if err != nil {
+		t.Fatal("aucune reprise après une erreur d'Accept :", err)
+	}
+	if _, err := e.Accept(); err != nil {
+		t.Fatal(err)
+	}
+	troisieme := pousser()
+	close(f.conns)
+	if c, err := e.Accept(); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("au-delà du plafond : %v %v", c, err)
+	}
+	_ = troisieme.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := troisieme.Read(make([]byte, 1)); err != io.EOF {
+		t.Fatal("connexion au-delà du plafond non fermée :", err)
+	}
+	fini := make(chan error, 1)
+	go func() { _, err := c1.Read(make([]byte, 1)); fini <- err }()
+	select {
+	case err := <-fini:
+		if !isTimeout(err) {
+			t.Fatal("connexion muette :", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("connexion muette jamais abandonnée")
+	}
+	c1.Close()
+	if e.total != 1 {
+		t.Fatalf("place non rendue : %d", e.total)
+	}
+}
+
 // Inondation de connexions TCP muettes : au-delà du plafond, refusées ; une fois fermées,
-// l'écoute TCP répond de nouveau (pion s'arrêtait pour toujours à la première erreur d'Accept).
+// l'écoute TCP répond de nouveau.
 func TestEcouteTCPBornee(t *testing.T) {
 	_, adresse := demarrerAvec(t, 4, func(c *confTurn) { c.parIP = 3 }) // TCP : 8 au total, 3 par adresse
 	var muettes []net.Conn

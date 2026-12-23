@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Série des tests, DANS le conteneur de deploy/essais/Dockerfile (lancé par deploy/essais.sh,
-# hors ligne). Mêmes commandes que la CI (Makefile). Mode :
+# hors ligne). Commandes du Makefile, comme la CI. Mode :
 #   rapide  : moteur, serveur, site (tests unitaires et contrôles) ;
 #   complet : rapide, plus les builds du site (production, compte, démo), les tests de bout en
 #             bout (vrai serveur, essai de charge compris) et tous les navigateurs (Playwright :
 #             Chromium et WebKit, ordinateur et téléphone).
 # Chaque étape est chronométrée ; le résumé (étape, durée, résultat) finit la sortie. Code de
-# sortie : 0 si tout est passé, 1 sinon. Aucune étape n'est sautée en silence.
+# sortie : 0 si tout est passé, 1 sinon. Ce qui n'est pas lancé ici est rappelé à la fin.
 set -uo pipefail
 mode=${1:-complet}
 case $mode in rapide | complet) ;; *)
@@ -42,7 +42,7 @@ echo "Outils : $(rustc --version), $(go version | cut -d' ' -f3), node $(node --
 
 etape "moteur Rust (fmt, clippy, tests)" make test-engine
 etape "serveur Go (vet, tests -race)" make test-go
-etape "relais TURN (vet, tests)" bash -c 'cd deploy/shhcheck && go vet ./... && go test ./...'
+etape "relais TURN (vet, tests)" bash -c 'cd deploy/shhcheck && go vet ./... && go test -race ./...'
 etape "site (vitest, types)" bash -c 'cd web && npm test'
 etape "site (svelte-check)" bash -c 'cd web && npm run check'
 if [ "$mode" = complet ]; then
@@ -54,8 +54,9 @@ fi
 
 printf '\n===== RÉSUMÉ (%s, %s) =====\n' "$mode" "$(date '+%d/%m/%Y %H:%M')"
 printf '%s\n' "${resume[@]}"
+echo "Non lancés ici (la CI les fait) : make lint-deploy, test-proxy, test-restauration, test-sortie, test-repro."
 if [ "$echecs" = 0 ]; then
-	echo "Tout est passé."
+	echo "Tout ce qui est lancé ici est passé."
 	exit 0
 fi
 echo "$echecs étape(s) en échec : le détail est plus haut dans la sortie."

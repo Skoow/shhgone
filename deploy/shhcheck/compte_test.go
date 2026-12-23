@@ -47,6 +47,8 @@ type etatCompte struct {
 	Env        string `json:"env"`
 	AR         string `json:"a_r"`
 	ProfilHash string `json:"blob_profil_sha256"`
+	PriveHash  string `json:"blob_prive_sha256"`
+	EnvR       string `json:"env_r"`
 }
 
 func appel(t *testing.T, url, chemin string, corps, sortie any) int {
@@ -237,7 +239,8 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 	aR := alea(32)
 	vr := sha256.Sum256(aR)
 	env := b64u.EncodeToString(alea(60))
-	profil := coffre("SHH-PROF1")
+	profil, prive := coffre("SHH-PROF1"), coffre("SHH-ACCT1")
+	envR := b64u.EncodeToString(alea(60))
 	var f struct {
 		Session string `json:"session"`
 		H       string `json:"h"`
@@ -247,8 +250,8 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 	app := b64u.EncodeToString(dera)
 	if st := appel(t, url, "/api/account/signup/finish", map[string]any{"etape": d.Etape, "credential": reponse,
 		"appareil": appareil(t, app, etapeOctets(t, d.Etape)),
-		"p_canon":  comptePseudo, "pseudo": comptePseudo, "env": env, "v_r": b64u.EncodeToString(vr[:]), "env_r": b64u.EncodeToString(alea(60)),
-		"blob_profil": profil, "blob_prive": coffre("SHH-ACCT1"), "persistante": false, "etiquette": "",
+		"p_canon":  comptePseudo, "pseudo": comptePseudo, "env": env, "v_r": b64u.EncodeToString(vr[:]), "env_r": envR,
+		"blob_profil": profil, "blob_prive": prive, "persistante": false, "etiquette": "",
 		"cred_etiquette": ""}, &f); st != http.StatusCreated {
 		t.Fatalf("inscription/fin : %d", st)
 	}
@@ -257,14 +260,19 @@ func inscrire(t *testing.T, url, origine, fichier string) {
 		t.Fatalf("h de %d octets, session de %d caractères", len(hb), len(f.Session))
 	}
 	der, _ := x509.MarshalPKCS8PrivateKey(k)
-	raw, _ := b64u.DecodeString(profil)
-	s := sha256.Sum256(raw)
 	e := etatCompte{H: f.H, HHex: hex.EncodeToString(hb), CredID: b64u.EncodeToString(cred), Cle: b64u.EncodeToString(der), App: app,
-		Env: env, AR: b64u.EncodeToString(aR), ProfilHash: hex.EncodeToString(s[:])}
+		Env: env, AR: b64u.EncodeToString(aR), ProfilHash: empreinte(profil), PriveHash: empreinte(prive), EnvR: envR}
 	j, _ := json.Marshal(e)
 	if err := os.WriteFile(fichier, j, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// empreinte : SHA-256 (hex) d'un coffre donné en base64url.
+func empreinte(b64 string) string {
+	raw, _ := b64u.DecodeString(b64)
+	s := sha256.Sum256(raw)
+	return hex.EncodeToString(s[:])
 }
 
 // appareil : clé publique de l'appareil et signature du défi (l'étape, ou SHA-256 de la preuve
@@ -345,6 +353,7 @@ func seConnecter(t *testing.T, url, origine string, e etatCompte) string {
 		CredID     string   `json:"cred_id"`
 		Enveloppes []string `json:"enveloppes"`
 		BlobProfil string   `json:"blob_profil"`
+		BlobPrive  string   `json:"blob_prive"`
 		GenProfil  uint64   `json:"gen_profil"`
 	}
 	// Preuve anti-robot exigée par la connexion (décision du 26 novembre), après le geste.
@@ -354,23 +363,22 @@ func seConnecter(t *testing.T, url, origine string, e etatCompte) string {
 		"appareil": appareil(t, e.App, etapeOctets(t, d.Etape))}, &o); st != http.StatusOK || len(o.Session) != 43 {
 		t.Fatalf("connexion/fin : %d, session de %d caractères", st, len(o.Session))
 	}
-	raw, _ := b64u.DecodeString(o.BlobProfil)
-	s := sha256.Sum256(raw)
 	if o.H != e.H || o.CredID != e.CredID || len(o.Enveloppes) != 1 || o.Enveloppes[0] != e.Env ||
-		hex.EncodeToString(s[:]) != e.ProfilHash || o.GenProfil != 1 {
-		t.Fatal("compte restauré différent du compte créé (h, passkey, enveloppe ou coffre de profil)")
+		empreinte(o.BlobProfil) != e.ProfilHash || empreinte(o.BlobPrive) != e.PriveHash || o.GenProfil != 1 {
+		t.Fatal("compte restauré différent du compte créé (h, passkey, enveloppe, coffre de profil ou coffre privé)")
 	}
 	return o.Session
 }
 
-// recuperer : récupération par A_r : même h.
+// recuperer : récupération par A_r : même h, même enveloppe de récupération.
 func recuperer(t *testing.T, url string, e etatCompte) {
 	var r struct {
-		H string `json:"h"`
+		H    string `json:"h"`
+		EnvR string `json:"env_r"`
 	}
 	preuveR, shownAtR := preuveAltcha(t, url) // recup : preuve anti-robot exigée aussi
 	if st := appel(t, url, "/api/account/recovery", map[string]any{"a_r": e.AR, "persistante": false, "etiquette": "",
-		"altcha": preuveR, "hp": "", "shown_at": shownAtR, "appareil": appareil(t, e.App, defiRecup(preuveR))}, &r); st != http.StatusOK || r.H != e.H {
+		"altcha": preuveR, "hp": "", "shown_at": shownAtR, "appareil": appareil(t, e.App, defiRecup(preuveR))}, &r); st != http.StatusOK || r.H != e.H || r.EnvR != e.EnvR {
 		t.Fatalf("recup : %d", st)
 	}
 }
