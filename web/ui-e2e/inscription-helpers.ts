@@ -75,9 +75,10 @@ export async function confirmerSalons(page: Page): Promise<void> {
   await expect(page.locator("[data-verrou]").or(carte).or(liste).first()).toBeVisible({ timeout: 30_000 });
   await deverrouiller(page);
   await expect(carte.or(liste).first()).toBeVisible({ timeout: 30_000 });
-  if ((await carte.count()) === 0) return;
-  const go = page.locator("button[data-rooms-confirm-go]");
-  await expect(go).toBeEnabled({ timeout: 30_000 });
+  // La carte peut passer avant que la clé gardée soit lue : attendre le bouton prêt ou la liste.
+  const go = page.locator("button[data-rooms-confirm-go]:enabled");
+  await expect(go.or(liste).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await go.isVisible())) return;
   await go.click();
   await expect(carte).toHaveCount(0, { timeout: 30_000 });
 }

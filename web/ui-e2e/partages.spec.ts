@@ -281,8 +281,10 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
   // Accès offert Pro pour 30 jours (aide passOffert, D42-52 : aucune vente) : l'offre, rien à
   // gérer. La page d'accès offert garde l'état lu (S26, corrigé le 1er décembre 2026) : la date de
   // fin est connue sur l'appareil tout de suite, jamais « date de fin inconnue ».
+  if (isMobile) await page.locator('[data-onglet="sec-capacites"]').click(); // la carte est dans « Mes capacités »
   await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert jusqu'au \d{1,2} \S+ \d{4}$/);
   await expect(carte).not.toContainText(/abonnement|renouvel|Arrêter/i);
+  if (isMobile) await page.locator("[data-compte-retour]").click();
   await page.locator("[data-profil]").scrollIntoViewIfNeeded();
   await shot(page, "compte-pseudo", isMobile);
   await versSuppression(page);
@@ -371,11 +373,13 @@ test("accès offert et compte : rien à arrêter sur la carte (aucune requête d
   });
   await aller(page, "/account");
   const carte = page.locator("[data-carte-compte]");
+  if (isMobile) await page.locator('[data-onglet="sec-capacites"]').click(); // la carte est dans « Mes capacités »
   await expect(carte.locator("[data-carte-offre-texte]")).toHaveText(/^Pro offert jusqu'au \d{1,2} \S+ \d{4}$/);
   await expect(carte.locator("[data-carte-arret]")).toHaveCount(0);
   await expect(bouton(page, "Arrêter l'abonnement")).toHaveCount(0);
   expect(await axe(page)).toEqual([]);
   await shot(page, "compte-offre-payee", isMobile);
+  if (isMobile) await page.locator("[data-compte-retour]").click();
 
   // Suppression du compte : le pass est révoqué au vrai serveur, puis le compte supprimé.
   const revocations: string[] = [];

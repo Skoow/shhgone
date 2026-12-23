@@ -67,12 +67,12 @@ test("page Compte : jauge « Il vous reste {n} Go ce mois-ci (jusqu'au …) », 
   page.on("request", (r) => void (new URL(r.url()).pathname === "/api/payment/status" && statut.push(r.method())));
   await allerSansRecharger(page, "/account");
   const carte = page.locator("[data-carte-compte]");
+  // Téléphone : la liste des sections d'abord (12 décembre) ; la carte est dans « Mes capacités ».
+  if (!(await carte.isVisible())) await page.locator('[data-onglet="sec-capacites"]').click();
   await expect(carte.locator("[data-go-restants]")).toHaveText(/^Il vous reste 300 Go ce mois-ci \(jusqu'au \d{1,2} \S+ \d{4}\)\.$/u);
   // « 300 Go par mois » : dit une fois, dans les pastilles et la comparaison (4 décembre).
   expect(statut).toEqual([]); // jamais de POST /status depuis la page Compte (pass non rapproché du compte)
   expect(await axe(page)).toEqual([]);
-  // Téléphone : la liste des sections d'abord (12 décembre) ; la carte est dans « Mes capacités ».
-  if (!(await carte.isVisible())) await page.locator('[data-onglet="sec-capacites"]').click();
   await expect(carte.locator("[data-go-restants]")).toBeVisible();
   await carte.locator("[data-votre-offre]").scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
