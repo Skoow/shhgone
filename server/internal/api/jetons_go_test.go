@@ -253,11 +253,10 @@ func TestMalveillantFinSansPayer(t *testing.T) {
 	if code, _ := e.morceauAu(c, 550); code != 402 {
 		t.Fatal("au-delà des 216 tranches", code)
 	}
-	// Finalisation au palier de 5 Gio : payée 216 tranches, jamais 5 Gio (512 tranches).
-	w := e.do(req{method: "POST", path: "/api/shares/finalize", hdr: auth(c.UploadToken), body: mustJSON(c.k.finBody(1, 24, 81921))})
-	if w.Code == 402 {
-		t.Fatal("finalisation qui demande des jetons", w.Body.String())
-	}
+	// Finalisation au palier de 5 Gio, payée 216 tranches et non 512 : aucun jeton demandé (402),
+	// seulement les segments qui manquent.
+	expect(t, e.do(req{method: "POST", path: "/api/shares/finalize", hdr: auth(c.UploadToken), body: mustJSON(c.k.finBody(1, 24, 81921))}),
+		409, `{"error":"incomplete"}`)
 	// Brouillon Pro qui n'a payé que la création : rien au-delà de 10 Mio (segments 0 et 1),
 	// ni écrit, ni réservé.
 	_, c2 := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + reste[k]})
@@ -276,8 +275,7 @@ func TestMalveillantFinSansPayer(t *testing.T) {
 }
 
 // TestMalveillantEmissionMensuelle : un pass Plus obtient 15 360 jetons de 10 Mio (150 Gio) par
-// mois au plus, 1 536 par jour, 100 par demande (D42-97, D42-103) ; rejouer une demande déjà signée ou en changer la taille n'en
-// donne pas un de plus ; la remise à neuf vient au jour du mois suivant ; l'état dit les jetons
+// mois au plus, 1 536 par jour, 100 par demande (D42-97, D42-103) ; une demande plus grande est refusée ; la remise à neuf vient au jour du mois suivant ; l'état dit les jetons
 // restants.
 func TestMalveillantEmissionMensuelle(t *testing.T) {
 	e := newEnvPaiement(t)
@@ -320,7 +318,7 @@ func TestMalveillantEmissionMensuelle(t *testing.T) {
 			t.Fatal("émis dans un jour", duJour)
 		}
 		total += duJour
-		// Rejouer ou grossir une demande ne donne rien de plus.
+		// Demande plus grande : refusée.
 		if c := emettre(paiement.MaxRequetes + 1); c != 400 {
 			t.Fatal("demande de 101 jetons", c)
 		}

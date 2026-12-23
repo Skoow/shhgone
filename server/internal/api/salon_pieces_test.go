@@ -358,27 +358,37 @@ func TestSegmentsPiecesHorsLimite(t *testing.T) {
 	j := salonMembres(t, e, 2)
 	id, tok := e.pieceCreee(t, j[0], 1, false)
 	seg := rnd(share.SegmentSize(1, 0))
-	// Au-delà de 2 écritures du segment (2 × la taille de la pièce) : 413, jamais 429 limit.
-	for i := 0; i < limits.RequestsPerMin+10; i++ {
+	epuiser := func() {
+		t.Helper()
+		for range limits.RequestsPer48Min + 1 {
+			if e.do(req{method: "GET", path: "/api/nope"}).Code == 429 {
+				return
+			}
+		}
+		t.Fatal("limite des requêtes jamais atteinte")
+	}
+	epuiser()
+	// Au-delà de 2 écritures du segment (2 × la taille de la pièce) : 413, jamais 429 rate.
+	for i := range 10 {
 		if i < 2 {
 			expect(t, e.putPiece(tok, 0, seg), 204, "")
 		} else {
 			expect(t, e.putPiece(tok, 0, seg), 413, `{"error":"too_large"}`)
 		}
 	}
+	e.clk.Add(time.Minute)
 	expect(t, e.finaliserPiece(tok, 0, 0), 200, `{}`)
-	for i := 0; i < limits.RequestsPerMin+10; i++ {
+	epuiser()
+	for i := range 10 {
 		if w := e.getPiece(j[1], id, 0); w.Code != 200 && (w.Code != 429 || jsonOf(t, w)["error"] != "budget") {
 			t.Fatal("lecture", i, w.Code, w.Body.String())
 		}
 	}
-	e2, _ := salonEnv(t)
-	for i := 0; i < limits.RequestsPer48Min; i++ {
-		e2.putPiece("x.y", 0, seg)
-	}
-	w := e2.putPiece("x.y", 0, seg)
-	if w.Code != 429 || jsonOf(t, w)["error"] != "rate" {
-		t.Fatal("jeton invalide hors limite :", w.Code, w.Body.String())
+	for nom, w := range map[string]*httptest.ResponseRecorder{"jeton invalide": e.putPiece("x.y", 0, seg),
+		"membre inconnu": e.getPiece(enc.EncodeToString(rnd(32)), id, 0)} {
+		if w.Code != 429 || jsonOf(t, w)["error"] != "rate" {
+			t.Fatal(nom, "hors limite :", w.Code, w.Body.String())
+		}
 	}
 }
 

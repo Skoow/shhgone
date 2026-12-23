@@ -923,6 +923,7 @@ func TestCreateRefusals(t *testing.T) {
 		}
 	}
 	hr := httptest.NewRequest("POST", "/api/shares", bytes.NewReader(mustJSON(k.createBody(1, alt, shown))))
+	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Add("X-Shh-Access", enc.EncodeToString(k.acces))
 	hr.Header.Add("X-Shh-Access", enc.EncodeToString(rnd(32)))
 	hr.Header.Set("X-Shh-Manage", enc.EncodeToString(k.gestion))

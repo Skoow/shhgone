@@ -10,7 +10,7 @@ import (
 // TestAccesOffertCommeUnPassPro : un accès offert (créé par l'exploitant, sans commande) se lit
 // par POST /api/payment/status comme un pass Pro payé (mêmes droits ; OFFRES-16, campagne
 // d'essais du 6 décembre : le champ « offert » le dit, pour que l'appareil ne le range pas comme
-// un achat), ses jetons sont de la formule Pro et ouvrent un partage Pro (20 ouvertures,
+// un achat), ses jetons sont de la formule Pro et ouvrent un partage Pro (10 ouvertures,
 // 7 jours) ; révoqué, il ne reçoit plus de jeton et l'état le dit.
 func TestAccesOffertCommeUnPassPro(t *testing.T) {
 	e0 := newEnv(t, false, nil)
@@ -43,8 +43,6 @@ func TestAccesOffertCommeUnPassPro(t *testing.T) {
 	}
 	expect(t, e.do(req{method: "POST", path: "/api/payment/status", hdr: hp}), 200,
 		`{"v":1,"etat":"revoquee","offre":"pro","debut":"`+acces.Cree+`","fin":"`+e.clk.Now().UTC().Format("2006-01-02")+`","droits":[],"offert":true}`)
-	w := e.do(req{method: "POST", path: "/api/payment/tokens", hdr: hp, body: mustJSON(map[string]any{"requetes": []string{"AAAA"}})})
-	if w.Code == 200 {
-		t.Fatal("jetons émis après révocation :", w.Body.String())
-	}
+	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: hp, body: mustJSON(map[string]any{"requetes": []string{"AAAA"}})}),
+		409, `{"error":"aucun_jeton"}`)
 }

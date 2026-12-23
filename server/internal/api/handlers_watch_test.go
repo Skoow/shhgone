@@ -224,7 +224,7 @@ func TestWatchHold(t *testing.T) {
 }
 
 // 2 surveillances par connexion (la 3ᵉ → 429), un total borné (au-delà → 503) ; hors des
-// 60 requêtes par minute ; client parti : ni goroutine, ni abonnement, ni place de reste.
+// limite des requêtes par minute ; client parti : ni goroutine, ni abonnement, ni place de reste.
 func TestWatchLimits(t *testing.T) {
 	e := newEnv(t, false, nil)
 	e.srv.watchSlots = limits.NewSlots(3, 2, 3)
@@ -286,7 +286,7 @@ func TestWatchLimits(t *testing.T) {
 	srv.Client().Transport.(*http.Transport).CloseIdleConnections()
 	waitFor(t, "goroutines rendues", func() bool { return runtime.NumGoroutine() <= base })
 
-	// Hors des 60 requêtes par minute : 70 surveillances d'un partage disparu → 410.
+	// Hors de la limite des requêtes par minute : une surveillance d'un partage disparu → 410.
 	expect(t, e.do(req{method: "POST", path: "/api/manage/destroy", hdr: manage(k)}), 204, "")
 	for i := 0; i < limits.RequestsPer48Min+10; i++ {
 		expect(t, e.do(watchReq(toks[0])), 410, goneBody)

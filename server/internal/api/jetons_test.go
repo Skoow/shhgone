@@ -242,9 +242,7 @@ func TestEmissionRefus(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{}})}), 400, `{"error":"bad_request"}`)
 	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": trop})}), 400, `{"error":"bad_request"}`)
 	e.do(req{method: "GET", path: "/api/payment/tokens/keys"})
-	if w := e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r}})}); w.Code != 409 && w.Code != 400 {
-		t.Fatal(w.Code, w.Body.String())
-	}
+	expect(t, e.do(req{method: "POST", path: "/api/payment/tokens", hdr: h, body: mustJSON(map[string]any{"requetes": []string{r}})}), 409, `{"error":"aucun_jeton"}`)
 }
 
 // D42-100 : la preuve anti-robot (ALTCHA) est exigée pour toute création de partage, offres

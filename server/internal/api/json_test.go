@@ -64,8 +64,8 @@ func FuzzReadJSON(f *testing.F) {
 		if err != nil {
 			return
 		}
-		for _, p := range v.Void {
-			_ = p[1]
+		if r, err := decodeBody(string(mustJSON(v))); err != nil || !reflect.DeepEqual(r, v) {
+			t.Fatalf("%q : relu %+v, %v", body, r, err)
 		}
 	})
 }

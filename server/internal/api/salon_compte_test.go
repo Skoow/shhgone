@@ -346,7 +346,7 @@ func TestBannissementHTTP(t *testing.T) {
 
 // Un signalement d'un salon du compte ne change pas ses limites (D42-94) ; plus d'ancienneté
 // remise à zéro (retirée le 6 décembre, campagne d'essais, réponse finale sur ADMIN-3).
-func TestSignalementRemetAZeroHTTP(t *testing.T) {
+func TestSignalementGardeLesLimitesHTTP(t *testing.T) {
 	e := newEnvSalonCompte(t)
 	in := e.inscrire(t, remoteA, "lea")
 	e.clk.Add(8 * 24 * time.Hour)
@@ -454,14 +454,13 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 	}
 	inconnu := map[string]string{"X-Shh-Access": enc.EncodeToString(rnd(32)), "X-Shh-Manage": enc.EncodeToString(rnd(32)),
 		"X-Shh-Membre": enc.EncodeToString(rnd(32)), "X-Shh-Piece": enc.EncodeToString(rnd(16))}
-	routes := []struct{ method, path, body string }{
-		{"GET", "/api/rooms/meta", ""}, {"POST", "/api/rooms/join", `{"proof":"` + enc.EncodeToString(rnd(32)) + `"}`},
-		{"GET", "/api/rooms/manage", ""}, {"POST", "/api/rooms/settings", `{"max_members":3}`},
-		{"POST", "/api/rooms/exclude", `{}`}, {"POST", "/api/rooms/destroy", `{}`},
-		{"POST", "/api/rooms/report", `{}`}, {"POST", "/api/rooms/attachments", `{"bucket":1,"vocal":false}`},
-		{"GET", "/api/rooms/ws", ""},
-	}
-	for _, r := range routes {
+	corps := map[string]string{"/api/rooms/join": `{"proof":"` + enc.EncodeToString(rnd(32)) + `"}`,
+		"/api/rooms/settings": `{"max_members":3}`, "/api/rooms/attachments": `{"bucket":1,"vocal":false}`}
+	for _, r := range routesDuCode(t, "/api/rooms/") {
+		body := corps[r.path]
+		if body == "" && r.method != "GET" {
+			body = `{}`
+		}
 		var rep [2]string
 		for i, avec := range []bool{false, true} {
 			h := map[string]string{}
@@ -472,7 +471,7 @@ func TestSessionJamaisLueAilleurs(t *testing.T) {
 				h["X-Shh-Session"] = in.session
 			}
 			e.clk.Add(time.Minute)
-			w := e.do(req{method: r.method, path: r.path, hdr: h, body: []byte(r.body), remote: remoteB})
+			w := e.do(req{method: r.method, path: r.path, hdr: h, body: []byte(body), remote: remoteB})
 			rep[i] = w.Result().Status + w.Body.String()
 		}
 		if rep[0] != rep[1] {

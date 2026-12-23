@@ -30,11 +30,15 @@ func TestMesurer(t *testing.T) {
 			w.WriteHeader(200) // ignoré : le premier code compte
 		}
 	}))
-	faire := func(methode, chemin string, c int) {
+	faire := func(methode, chemin string, c int) *httptest.ResponseRecorder {
 		code = c
-		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(methode, chemin, nil))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(methode, chemin, nil))
+		return w
 	}
-	faire("POST", "/api/shares", 0)
+	if w := faire("POST", "/api/shares", 0); w.Body.String() != "corps" {
+		t.Fatalf("corps : %q", w.Body.String())
+	}
 	faire("GET", "/api/shares/watch", 1)
 	faire("POST", "/api/shares/finalize", 500)
 	faire("GET", "/api/shares/segments/3", 503)

@@ -107,10 +107,9 @@ func TestPieceFinaliseeNePrendAucunePlace(t *testing.T) {
 	j := salonMembres(t, e, 2)
 	// Un vocal suit le même chemin (PieceEnvoi).
 	for _, vocal := range []bool{false, true} {
-		id, tok := e.pieceCreee(t, j[0], 1, vocal)
+		_, tok := e.pieceCreee(t, j[0], 1, vocal)
 		expect(t, e.putPiece(tok, 0, rnd(share.SegmentSize(1, 0))), 204, "")
 		expect(t, e.finaliserPiece(tok, 0, 0), 200, `{}`)
-		_ = id
 		stop := make(chan struct{})
 		var lus atomic.Int64
 		r := httptest.NewRequest("PUT", "/api/rooms/attachments/segments/0", corpsSansFin{stop, &lus})

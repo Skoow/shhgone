@@ -48,7 +48,7 @@ func TestAuditHeadConsommeBudget(t *testing.T) {
 	}
 	for chemin, hdr := range routes {
 		for _, m := range []string{"HEAD", "POST", "DELETE", "PATCH", "OPTIONS", "TRACE"} {
-			fois := 1 // sous les 60 requêtes par minute de l'adresse
+			fois := 1
 			if m == "HEAD" {
 				fois = 5
 			}
@@ -68,7 +68,7 @@ func TestAuditHeadConsommeBudget(t *testing.T) {
 			t.Fatal(chemin, "GET après les HEAD :", w.Code, w.Body.String())
 		}
 	}
-	if w := e.getPiece(j[1], id, 0); w.Code == 200 && !bytes.Equal(w.Body.Bytes(), segs[0]) {
+	if w := e.getPiece(j[1], id, 0); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), segs[0]) {
 		t.Fatal("contenu")
 	}
 }

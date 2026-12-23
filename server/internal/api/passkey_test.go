@@ -1,11 +1,11 @@
 package api
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"math"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -336,20 +336,26 @@ func TestRecupVecteurs(t *testing.T) {
 }
 
 // TestAucunSequestre : aucune route ne rend de quoi ouvrir un coffre (K_compte, KEK, R, A_r, sortie
-// PRF) : les réponses du parcours sont fouillées pour A_r, et rien n'a la forme d'une clé hors des
-// enveloppes (60 octets) et des coffres ; A_r n'est pas dans comptes.db ni son WAL.
+// PRF) : les réponses du parcours (toutes réussies) sont fouillées pour A_r et la sortie PRF, qui ne
+// sont pas non plus dans comptes.db ni son WAL, comme l'AAGUID.
 func TestAucunSequestre(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.110:1", "lea")
 	var tout strings.Builder
-	note := func(w interface{ String() string }) { tout.WriteString(w.String()) }
+	note := func(w *httptest.ResponseRecorder) string {
+		t.Helper()
+		expect(t, w, 200, "")
+		tout.WriteString(w.Body.String())
+		return w.Body.String()
+	}
 	c := e.connecter(t, "203.0.113.110:1", in)
 	tout.WriteString(string(mustJSON(c)))
 	w := e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.111:1",
 		body: mustJSON(e.preuve(t, "203.0.113.111:1", map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))})
-	note(w.Body)
+	note(w)
+	session := jsonOf(t, w)["session"].(string) // la récupération a fermé la première
 	for _, p := range []string{"/api/account", "/api/account/export", "/api/account/sessions", "/api/account/vault/profile"} {
-		note(e.do(req{method: "GET", path: p, hdr: sess(in.session)}).Body)
+		note(e.do(req{method: "GET", path: p, hdr: sess(session)}))
 	}
 	sortie := in.pk.Sortie(compte.EntreePRF[:])
 	ar, _ := enc.DecodeString(in.aR)
@@ -361,17 +367,15 @@ func TestAucunSequestre(t *testing.T) {
 		}
 	}
 	for _, f := range []string{filepath.Join(e.dir, "comptes.db"), filepath.Join(e.dir, "comptes.db-wal")} {
-		b, _ := os.ReadFile(f)
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if strings.Contains(string(b), string(ar)) || strings.Contains(string(b), string(sortie[:])) {
 			t.Errorf("%s contient A_r ou la sortie PRF", filepath.Base(f))
 		}
-	}
-	// L'AAGUID de l'authentificateur n'est jamais gardé.
-	for _, f := range []string{filepath.Join(e.dir, "comptes.db"), filepath.Join(e.dir, "comptes.db-wal")} {
-		b, _ := os.ReadFile(f)
 		if strings.Contains(string(b), string(in.auth.AAGUID[:])) {
 			t.Errorf("%s contient l'AAGUID", filepath.Base(f))
 		}
 	}
-	_ = rand.Reader
 }

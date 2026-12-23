@@ -173,8 +173,8 @@ func TestRenouvelerSansPlafondDuJourHTTP(t *testing.T) {
 
 // Renouvellement réservé aux offres Plus et Pro (D42-64) : créateur sans jeton (offre gratuite,
 // ou serveur sans paiement) : 402 offre_requise, rien de renouvelé, preuve anti-robot non
-// consommée ; jeton faux : 400 ; jeton sans renouvellement : 400 ; un jeton Plus renouvelle,
-// une fois (dépensé). Les jetons Plus et Pro ont le même droit (salon_nouvelle_duree).
+// consommée ; jeton faux : 400 ; jeton sans renouvellement : 400 ; un lot de jetons (Pro ici ;
+// Plus a le même droit, salon_nouvelle_duree) renouvelle, une fois (dépensé).
 func TestRenouvelerReserveAuxOffresHTTP(t *testing.T) {
 	// Sans paiement sur ce serveur (production d'aujourd'hui) : jamais.
 	e0, _ := salonEnv(t)

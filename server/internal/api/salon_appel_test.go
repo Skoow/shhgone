@@ -303,7 +303,7 @@ func TestAppelOuvertParUnJeton(t *testing.T) {
 // au-delà, 409 limite_appels avec le délai jusqu'à minuit à Paris ; à minuit, le compte repart
 // de zéro. Un jeton d'appel n'est accepté que le jour de sa clé.
 func TestAppelPlafondDuJour(t *testing.T) {
-	e, _, tok := appelEnv(t)
+	e, _, _ := appelEnv(t)
 	for _, c := range []struct {
 		n      byte
 		corps  string
@@ -336,7 +336,6 @@ func TestAppelPlafondDuJour(t *testing.T) {
 			}
 		}
 	}
-	_ = tok
 }
 
 // Un jeton de partage n'ouvre pas les appels, un jeton d'appel ne crée pas de partage (clés
@@ -518,12 +517,34 @@ func TestAppelGratuit(t *testing.T) {
 	}
 }
 
-// D42-43 : identifiants du relais valables 4 h au plus (6 avant) : un membre exclu ne les garde
-// pas plus longtemps, et un appel dure 4 h au plus. Changer cette durée est une décision du
-// propriétaire.
+// D42-43 : identifiants du relais valables 4 h au plus (6 avant), même dans un salon de 24 h : un
+// membre exclu ne les garde pas plus longtemps, et un appel dure 4 h au plus. Changer cette durée
+// est une décision du propriétaire. Exclu : 403, plus aucun identifiant.
 func TestTurnTTLQuatreHeures(t *testing.T) {
-	if turnTTL != 4*time.Hour {
-		t.Fatalf("turnTTL = %v", turnTTL)
+	e, _, _ := appelEnv(t)
+	k := newKeys()
+	alt, shown := e.captchaFor(t, "")
+	b := k.salonBody(3, alt, shown)
+	b["ttl_hours"] = 24
+	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(b)}), 201, "")
+	r := jsonOf(t, e.rejoindre(k, false))
+	m := membreSalon{r["member_token"].(string), r["nonce_arrivee"].(string), int(r["seat"].(float64))}
+	rep := e.appelPaye(m.jeton, e.jetonsAppel(t, e.passPaye(t, 1, corpsCommande), 1)[0])
+	if rep.code != 200 {
+		t.Fatal(rep.code, rep.body)
+	}
+	g := jsonDe(t, rep)
+	exp, _, _ := strings.Cut(g["username"].(string), ":")
+	if g["ttl_s"] != 14400.0 || exp != strconv.FormatInt(e.clk.Now().Add(4*time.Hour).Unix(), 10) {
+		t.Fatalf("ttl_s %v, échéance %s", g["ttl_s"], exp)
+	}
+	// Siège qui a déjà le droit payant : la sonde le dit, sans identifiants.
+	if s := e.appel(membreHdr(m.jeton), `{"gratuit":true,"sonde":true}`); s.code != 200 || strings.TrimSpace(s.body) != `{"gratuit":false,"ttl_s":14400}` {
+		t.Fatal("sonde payée :", s.code, s.body)
+	}
+	expect(t, e.exclure(hdrExclure(k.gestion, newKeys()), mustJSON(corpsExclure(newKeys(), &m, 1))), 200, "")
+	if x := e.appel(membreHdr(m.jeton), `{}`); x.code != 403 || strings.TrimSpace(x.body) != `{"error":"excluded"}` {
+		t.Fatal("exclu :", x.code, x.body)
 	}
 }
 

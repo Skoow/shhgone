@@ -58,10 +58,6 @@ func TestEtatService(t *testing.T) {
 		debut.Unix(), debut.Add(30*time.Minute).Unix(), debut.Add(-10*time.Minute).Unix()))
 }
 
-// Mode « redémarrage imminent » : toute NOUVELLE création est refusée (503 maintenance, heure
-// de retour), ce qui est en cours continue : segments d'un envoi commencé, finalisation, lecture
-// d'un partage, entrée dans un salon, segments d'une pièce commencée. Annoncée seulement (avant
-// le seuil) : rien n'est refusé.
 // Créations suspendues par l'administrateur (gel) : partages et salons « suspendu » ; un
 // service ouvert est « ok » ; la maintenance imminente l'emporte sur le gel.
 func TestEtatServiceServices(t *testing.T) {
@@ -85,6 +81,10 @@ func TestEtatServiceServices(t *testing.T) {
 	}
 }
 
+// Mode « redémarrage imminent » : toute NOUVELLE création est refusée (503 maintenance, heure
+// de retour), ce qui est en cours continue : segments d'un envoi commencé, finalisation, lecture
+// d'un partage, entrée dans un salon, segments d'une pièce commencée. Annoncée seulement (avant
+// le seuil) : rien n'est refusé.
 func TestMaintenanceImminente(t *testing.T) {
 	e, _ := salonEnv(t)
 	j := salonMembres(t, e, 2)
@@ -93,6 +93,8 @@ func TestMaintenanceImminente(t *testing.T) {
 	k1 := newKeys()
 	c1 := e.create(t, remoteN(1), k1, 1, 1)
 	_, tokP := e.pieceCreee(t, j[0], 160, false)
+	ks := newKeys()
+	e.creerSalon(t, ks, 2)
 	// Imminente.
 	e.clk.Add(21 * time.Minute)
 	retour := debut.Add(20 * time.Minute)
@@ -113,6 +115,7 @@ func TestMaintenanceImminente(t *testing.T) {
 	// encore dans un salon ouvert.
 	e.upload(t, c1, 1)
 	e.unlock(t, c1.ID, k1)
+	expect(t, e.rejoindre(ks, false), 200, "")
 	for n := range 3 {
 		expect(t, e.putPiece(tokP, n, rnd(share.SegmentSize(160, n))), 204, "")
 	}

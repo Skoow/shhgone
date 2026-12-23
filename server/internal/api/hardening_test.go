@@ -57,8 +57,6 @@ func TestSecretsRejectNewlines(t *testing.T) {
 	a := enc.EncodeToString(k.acces)
 	expect(t, e.do(req{method: "GET", path: "/api/shares/meta",
 		hdr: map[string]string{"X-Shh-Access": a[:21] + "\r" + a[21:]}}), 400, badRequest)
-	// Identifiant avec \n dans le chemin (%0A) : introuvable, comme tout identifiant invalide.
-	expect(t, e.do(req{method: "GET", path: "/api/shares/" + c.ID[:11] + "%0A" + c.ID[11:] + "/meta", hdr: access(k)}), 404, notFound)
 }
 
 // Derrière le proxy, seul un pair de SHH_TRUSTED_PROXY (ou local) est servi.

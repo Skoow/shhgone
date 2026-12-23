@@ -45,7 +45,7 @@ func (e *env) restart(t *testing.T) *env {
 	return &env{h: newHandler(srv, htmlStatic(), Salons{}), srv: srv, svc: svc, sig: sig, clk: e.clk, dir: e.dir, db: db}
 }
 
-func (e *env) put(c created, tok string, n int, b []byte) *httptest.ResponseRecorder {
+func (e *env) put(tok string, n int, b []byte) *httptest.ResponseRecorder {
 	return e.do(req{method: "PUT", path: fmt.Sprintf("/api/shares/segments/%d", n), body: b, hdr: auth(tok)})
 }
 
@@ -62,10 +62,10 @@ func TestRepriseEnvoiHTTP(t *testing.T) {
 		segs[n] = rnd(share.SegmentSize(bucket, n))
 	}
 	for n := 0; n < 3; n++ {
-		expect(t, e.put(c, c.UploadToken, n, segs[n]), 204, "")
+		expect(t, e.put(c.UploadToken, n, segs[n]), 204, "")
 	}
 	e2 := e.restart(t)
-	expect(t, e2.put(c, c.UploadToken, 3, segs[3]), 404, notFound) // jeton d'un autre démarrage
+	expect(t, e2.put(c.UploadToken, 3, segs[3]), 404, notFound) // jeton d'un autre démarrage
 	// Reprise : corps vide, S_gestion en en-tête ; un autre S_gestion ou un corps : refus.
 	expect(t, e2.do(req{method: "POST", path: "/api/manage/resume", hdr: manage(newKeys())}), 404, notFound)
 	expect(t, e2.do(req{method: "POST", path: "/api/manage/resume", hdr: manage(k), body: []byte(`{}`)}), 400, badRequest)
@@ -89,7 +89,7 @@ func TestRepriseEnvoiHTTP(t *testing.T) {
 	// Grow déjà fait rejoué, puis reste de l'envoi.
 	expect(t, e2.do(req{method: "POST", path: "/api/shares/grow", hdr: auth(r.Token), body: mustJSON(map[string]int{"bucket": bucket})}), 204, "")
 	for n := 3; n < 7; n++ {
-		expect(t, e2.put(c, r.Token, n, segs[n]), 204, "")
+		expect(t, e2.put(r.Token, n, segs[n]), 204, "")
 	}
 	expect(t, e2.do(req{method: "POST", path: "/api/shares/finalize", hdr: auth(r.Token),
 		body: mustJSON(k.finSent(2, 1, bucket, segs))}), 200, "")

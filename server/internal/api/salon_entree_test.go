@@ -33,7 +33,7 @@ func BenchmarkDescription(bm *testing.B) {
 					body: mustJSON(map[string]any{"r_d": 1, "description": d})}), 200, "")
 			}
 			code := map[bool]int{true: 200, false: 204}[depot]
-			// Une adresse par requête : la limite générale (600 par minute) ne compte pas dans le banc.
+			// Une adresse par requête : la limite générale ne compte pas dans le banc.
 			rs := make([]req, bm.N)
 			for i := range rs {
 				rs[i] = req{method: "GET", path: "/api/rooms/description", hdr: membre(ms[1]),

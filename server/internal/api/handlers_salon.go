@@ -642,8 +642,8 @@ func categorieDe(raw json.RawMessage) (uint8, error) {
 // signaler : POST /api/rooms/report (X-Shh-Membre, corps {} ou {"categorie": 1..10}) → {} :
 // « Quitter et signaler ». Catégorie absente : 10 « Autre » ; comptée en mémoire seulement, sur
 // le salon vivant et dans les compteurs d'usage (conception du compte §21.10 ; jamais sur
-// disque) ; catégorie invalide : 400, aucun départ. Le reste : (spec §39.5, §39.3.9). Le membre part comme par un 0x03 du WebSocket (Quitter : départ
-// diffusé, jeton oublié, WebSocket fermé en 1000), puis le signalement compte dans l'entier
+// disque) ; catégorie invalide : 400, aucun départ (spec §39.5, §39.3.9). Le membre part comme
+// par un 0x03 du WebSocket (Quitter : départ diffusé, jeton oublié, WebSocket fermé en 1000), puis le signalement compte dans l'entier
 // horaire des signalements (§9.5, sans identifiant, le même que pour un partage) : seulement
 // après un départ réussi, comme detruire, et une fois par salon (salon.signale : les
 // signalements suivants du même salon font partir sans compter). Un jeton ne signale donc

@@ -6,15 +6,20 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skoow/shhdrop/server/internal/annuaire"
+	"github.com/skoow/shhdrop/server/internal/blob"
+	"github.com/skoow/shhdrop/server/internal/salon"
 )
 
 // Spec §36 S2 : le serveur ne lit aucun en-tête hors de la liste blanche, jamais
-// User-Agent ni Referer, et l'adresse du pair seulement dans clientip.go et /healthz.
+// User-Agent ni Referer, et l'adresse du pair seulement dans clientip.go (et la page d'administration).
 // Accept-Encoding : choix de la variante précompressée d'un fichier du site
 // (cmd/shhdrop/static.go) ; même valeur dans tous les navigateurs visés, jamais gardé ni journalisé.
 var readHeaders = []string{"Authorization", "X-Shh-Client-IP", "X-Shh-Access", "X-Shh-Manage", "X-Shh-Grant", "Accept-Encoding"}
@@ -115,10 +120,15 @@ func strLit(e ast.Expr) (string, bool) {
 func TestNoHeaderReadOutsideAllowList(t *testing.T) {
 	for _, sf := range serverSources(t) {
 		where := func(n ast.Node) string { return sf.fset.Position(n.Pos()).String() }
+		directs := map[ast.Expr]bool{} // r.Header suivi d'un appel (vérifié plus bas)
 		ast.Inspect(sf.f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.SelectorExpr:
 				switch x.Sel.Name {
+				case "Header":
+					if id, ok := x.X.(*ast.Ident); ok && id.Name == "r" && !directs[x] && !strings.Contains(filepath.ToSlash(sf.path), "internal/share/") { // share : r n'y est jamais une requête HTTP
+						t.Errorf("%s : r.Header rangé, passé ou parcouru : la liste blanche ne le verrait plus", where(x))
+					}
 				case "UserAgent", "Referer":
 					t.Errorf("%s : %s() interdit (spec §36 S2)", where(x), x.Sel.Name)
 				case "RemoteAddr":
@@ -127,8 +137,8 @@ func TestNoHeaderReadOutsideAllowList(t *testing.T) {
 					// répond qu'à la boucle locale ou au pair de confiance ; l'adresse n'y est que
 					// comparée, comme dans /healthz.
 					adminPeer := strings.HasSuffix(filepath.ToSlash(sf.path), "internal/adminui/adminui.go") && fn == "peerOK"
-					if filepath.Base(sf.path) != "clientip.go" && fn != "healthz" && !adminPeer {
-						t.Errorf("%s : RemoteAddr lu dans %s (seulement clientip.go, /healthz et adminui.peerOK)", where(x), fn)
+					if filepath.Base(sf.path) != "clientip.go" && !adminPeer {
+						t.Errorf("%s : RemoteAddr lu dans %s (seulement clientip.go et adminui.peerOK)", where(x), fn)
 					}
 				case "Cookie", "Cookies", "FormValue", "PostFormValue", "UserAgentData":
 					t.Errorf("%s : %s interdit", where(x), x.Sel.Name)
@@ -145,6 +155,7 @@ func TestNoHeaderReadOutsideAllowList(t *testing.T) {
 				if !ok {
 					return true
 				}
+				directs[sel], directs[sel.X] = true, true
 				if inner, ok := sel.X.(*ast.SelectorExpr); ok && inner.Sel.Name == "Header" &&
 					(sel.Sel.Name == "Get" || sel.Sel.Name == "Values") {
 					name, lit := strLit(x.Args[0])
@@ -159,7 +170,6 @@ func TestNoHeaderReadOutsideAllowList(t *testing.T) {
 						t.Errorf("%s : lecture d'en-tête hors liste blanche (%s)", where(x), name)
 					}
 				}
-				_ = sel
 			case *ast.IndexExpr:
 				if s, ok := x.X.(*ast.SelectorExpr); ok && s.Sel.Name == "Header" {
 					t.Errorf("%s : Header[…] interdit (passer par Values)", where(x))
@@ -215,34 +225,84 @@ func TestDestroyReasonClosed(t *testing.T) {
 	}
 }
 
+// routeCode : une route enregistrée par le code (mux.HandleFunc), paramètres du chemin remplis.
+type routeCode struct{ method, path string }
+
+// routesDuCode : routes de internal/api dont le chemin commence par prefixe, lues dans les
+// sources : une route neuve entre d'elle-même dans les tests qui les parcourent.
+func routesDuCode(t *testing.T, prefixe string) (out []routeCode) {
+	t.Helper()
+	for _, sf := range serverSources(t) {
+		if !strings.Contains(filepath.ToSlash(sf.path), "internal/api/") {
+			continue
+		}
+		ast.Inspect(sf.f, func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if sel, ok := c.Fun.(*ast.SelectorExpr); !ok || sel.Sel.Name != "HandleFunc" {
+				return true
+			}
+			motif, _ := strLit(c.Args[0])
+			m, p, ok := strings.Cut(motif, " ")
+			if !ok {
+				m, p = "PATCH", motif // route sans méthode : 405
+			}
+			if strings.HasPrefix(p, prefixe) {
+				p = strings.NewReplacer("{n}", "0", "{nom}", "oxapay", "{boite}", "ReperIdAAAAAAAAAAAAAAA").Replace(p)
+				out = append(out, routeCode{m, p})
+			}
+			return true
+		})
+	}
+	if len(out) < 10 {
+		t.Fatal("routes du code :", out)
+	}
+	return out
+}
+
 // Spec §36 S18 : aucune réponse (corps ou en-têtes) ne recopie un identifiant, un chemin,
-// un en-tête ou un corps reçu ; seules les valeurs d'erreur de la liste fixe sortent.
+// un en-tête ou un corps reçu ; une erreur n'est qu'un code court. Serveur avec toutes ses
+// options (salons, appels, comptes, paiement, annuaire, boîtes), toutes ses routes.
 func TestNoEcho(t *testing.T) {
-	e := newEnv(t, false, nil)
+	e, bs := newEnvBoites(t)
+	ps, _ := servicePaiement(t, e.env)
+	m, err := salon.NewManager(salon.Config{DB: e.db, Pieces: &blob.Store{Dir: filepath.Join(e.dir, "salon-pieces")},
+		DossierConversations: filepath.Join(e.dir, "salons"), Now: e.clk.Now, Max: 10, StorageMax: 1 << 40, UsedPartages: e.env.svc.Blobs.UsedBytes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.cles.Annuaire[0] = 1
+	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now, Emetteur: "shhgone.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.h = newHandler(e.srv, htmlStatic(), Salons{Origin: origineSalon, M: m, Comptes: e.svc, Paiement: ps, Annuaire: a, Boites: bs,
+		Turn: Turn{URLs: urlsTurn, Secret: secretTurn, Now: e.clk.Now}})
 	k := newKeys()
 	c := e.create(t, "", k, 1, 1)
 	e.upload(t, c, 1)
 	dl, _ := e.unlock(t, c.ID, k)
 	const idOK, idBad = "ReperIdAAAAAAAAAAAAAAA", "ReperIdAAAAAAAAAAAAAAAAAAAA"
+	secret := "ReperEntete" + strings.Repeat("A", 32) // forme d'un secret de 32 octets
 	markers := []string{"ReperId", "ReperEntete", "ReperCorps"}
-	codes := map[string]bool{"not_found": true, "bad_request": true, "limit": true, "busy": true, "budget": true,
-		"internal": true, "gone": true, "incomplete": true, "full": true, "frozen": true, "bad_password": true, "attempts": true, "reopen_limit": true}
+	code := regexp.MustCompile(`^[a-z0-9_]{2,24}$`)
 	bodies := [][]byte{nil, []byte(`{"proof":"ReperCorps","reason":"ReperCorps"}`), []byte(`ReperCorps`),
 		mustJSON(map[string]string{"ReperCorps": "ReperCorps"})}
-	routes := []struct{ method, path string }{
-		{"GET", "/api/captcha"}, {"POST", "/api/shares"}, {"PUT", "/api/shares/segments/0"},
-		{"POST", "/api/shares/finalize"}, {"GET", "/api/shares/meta"}, {"POST", "/api/shares/unlock"},
-		{"GET", "/api/shares/segments/0"}, {"POST", "/api/shares/done"}, {"POST", "/api/shares/destroy"},
-		{"GET", "/api/shares/watch"}, {"GET", "/api/manage/status"}, {"POST", "/api/manage/destroy"},
-		{"GET", "/api/" + idOK}, {"GET", "/api/shares/" + idBad}, {"PUT", "/api/shares/segments/" + idOK},
-		{"GET", "/API/" + idOK}, {"GET", "/healthz"},
-	}
+	routes := append(routesDuCode(t, "/api/"), routeCode{"GET", "/api/" + idOK}, routeCode{"GET", "/api/shares/" + idBad},
+		routeCode{"PUT", "/api/shares/segments/" + idOK}, routeCode{"GET", "/API/" + idOK}, routeCode{"GET", "/healthz"},
+		routeCode{"GET", "/healthz/admin"})
 	hdrs := []map[string]string{
-		{"X-Repere": "ReperEntete", "X-Shh-Access": idOK, "X-Shh-Manage": "ReperEntete"},
+		{"X-Repere": "ReperEntete", "X-Shh-Access": idOK, "X-Shh-Manage": "ReperEntete", "Origin": "https://ReperEntete"},
+		{"X-Shh-Access": secret, "X-Shh-Manage": secret, "X-Shh-Membre": secret, "X-Shh-Session": secret, "X-Shh-Pass": secret,
+			"X-Shh-Grant": secret, "X-Shh-Piece": idOK, "X-Shh-Access-New": secret, "Hmac": "ReperEntete"},
 		{"X-Repere": "ReperEntete", "Authorization": "Bearer ReperEntete." + idOK},
 		{"X-Repere": "ReperEntete", "Authorization": "Bearer " + dl, "User-Agent": "ReperEntete/1.0", "Referer": "https://ReperEntete/" + idOK},
 	}
+	servies := 0
 	for _, r := range routes {
+		absente := true
 		for _, b := range bodies {
 			for _, h := range hdrs {
 				e.clk.Add(time.Minute) // nouvelle fenêtre de débit
@@ -256,14 +316,22 @@ func TestNoEcho(t *testing.T) {
 						t.Fatalf("%s %s : la réponse recopie %s : %q", r.method, r.path, m, all)
 					}
 				}
+				absente = absente && w.Code == 404
 				if w.Code >= 400 {
-					m := jsonOf(t, w)
-					if code, _ := m["error"].(string); !codes[code] {
-						t.Fatalf("%s %s : erreur hors liste %q", r.method, r.path, w.Body.String())
+					if m, _ := jsonOf(t, w)["error"].(string); !code.MatchString(m) {
+						t.Fatalf("%s %s : erreur sans code court %q", r.method, r.path, w.Body.String())
 					}
 				}
 			}
 		}
+		if !absente {
+			servies++
+		}
+	}
+	// Presque toutes les routes répondent autre chose que 404 à l'un au moins de ces essais : les
+	// options sont bien allumées.
+	if servies < len(routes)*8/10 {
+		t.Fatalf("%d routes servies sur %d", servies, len(routes))
 	}
 }
 
@@ -314,6 +382,13 @@ func TestHealthzReportsAlert(t *testing.T) {
 	e.clk.Add(time.Hour)
 	if h := health(); h != faux {
 		t.Fatal("heure suivante", h)
+	}
+	// Trois connexions : pas d'alerte à 3 ni 4 signalements, alerte au 5e.
+	for i := range 5 {
+		signaler(remoteN(i % 3))
+		if h := health(); (h != faux) != (i == 4) {
+			t.Fatal(i+1, "signalements de trois connexions", h)
+		}
 	}
 }
 

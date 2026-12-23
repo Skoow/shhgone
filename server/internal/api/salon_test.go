@@ -128,7 +128,7 @@ func TestRoutesSalonAbsentes(t *testing.T) {
 		ref := e.do(req{method: "GET", path: "/api/inconnu"})
 		expect(t, ref, 404, notFound)
 		k := newKeys()
-		for _, r := range []req{
+		rs := []req{
 			{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(k.salonBody(2, "a", "b"))},
 			{method: "GET", path: "/api/rooms/ws"},
 			{method: "GET", path: "/api/rooms/meta", hdr: acces(k)},
@@ -138,7 +138,15 @@ func TestRoutesSalonAbsentes(t *testing.T) {
 			{method: "POST", path: "/api/rooms/destroy", hdr: manage(k), body: []byte(`{}`)},
 			{method: "POST", path: "/api/rooms/report", hdr: map[string]string{"X-Shh-Membre": enc.EncodeToString(rnd(32))},
 				body: []byte(`{}`)},
-		} {
+		}
+		for _, r := range routesDuCode(t, "/api/rooms") {
+			q := req{method: r.method, path: r.path}
+			if r.method != "GET" {
+				q.body = []byte(`{}`)
+			}
+			rs = append(rs, q)
+		}
+		for _, r := range rs {
 			w := e.do(r)
 			if w.Code != ref.Code || !bytes.Equal(w.Body.Bytes(), ref.Body.Bytes()) || !reflect.DeepEqual(w.Header(), ref.Header()) {
 				t.Errorf("%+v %s %s : %d %q %v ; attendu %d %q %v", sal, r.method, r.path, w.Code, w.Body.String(), w.Header(),
@@ -158,7 +166,7 @@ func TestCreerSalonHTTP(t *testing.T) {
 	alt, shown := e.captchaFor(t, "")
 	body := k.salonBody(3, alt, shown)
 	w := e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: mustJSON(body)})
-	// 10:02:03 + 1 h = 11:02:03, arrondi au quart d'heure : 11:15:00, soit 4 377 s.
+	// 10:02:03 + 1 h = 11:02:03, arrondi au quart d'heure le plus proche : 11:00:00, soit 3 477 s.
 	expect(t, w, 201, `{"expires_in_s":3477}`)
 	// Meta : exactement expires_in_s, salt (celui envoyé), kdf_ops, kdf_mem, et (6 décembre)
 	// max_members, full, antirobot.
@@ -327,7 +335,8 @@ func TestJSONStrict(t *testing.T) {
 	expect(t, e.do(req{method: "POST", path: "/api/rooms", hdr: k.createHdr(), body: good}), 201, "")
 }
 
-// En-tête secret présent deux fois : 400, jamais la première ou la dernière valeur.
+// En-tête secret présent deux fois : 400, jamais la première ou la dernière valeur ; la même requête
+// avec un seul réussit.
 func TestEnTetesDoubles(t *testing.T) {
 	e, _ := salonEnv(t)
 	k := newKeys()
@@ -339,17 +348,28 @@ func TestEnTetesDoubles(t *testing.T) {
 		{"GET", "/api/rooms/manage", "X-Shh-Manage", ""},
 		{"POST", "/api/rooms/settings", "X-Shh-Manage", `{"max_members":3}`},
 	} {
-		hr := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
-		hr.RemoteAddr = "203.0.113.7:4444"
-		hr.Header.Set("X-Shh-Access", enc.EncodeToString(k.acces))
 		val := enc.EncodeToString(k.acces)
 		if c.name == "X-Shh-Manage" {
 			val = enc.EncodeToString(k.gestion)
 		}
-		hr.Header[c.name] = []string{val, val}
-		w := httptest.NewRecorder()
-		e.h.ServeHTTP(w, hr)
-		expect(t, w, 400, badRequest)
+		for _, vals := range [][]string{{val, val}, {val}} {
+			hr := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
+			hr.RemoteAddr = "203.0.113.7:4444"
+			if c.body != "" {
+				hr.Header.Set("Content-Type", "application/json")
+			}
+			if c.path != "/api/rooms/manage" && c.path != "/api/rooms/settings" {
+				hr.Header.Set("X-Shh-Access", enc.EncodeToString(k.acces))
+			}
+			hr.Header[c.name] = vals
+			w := httptest.NewRecorder()
+			e.h.ServeHTTP(w, hr)
+			if len(vals) == 2 {
+				expect(t, w, 400, badRequest)
+			} else {
+				expect(t, w, 200, "")
+			}
+		}
 	}
 }
 
@@ -556,7 +576,7 @@ func TestFailSalon(t *testing.T) {
 }
 
 // Création refusée par le gestionnaire (SHH_SALONS_MAX atteint) : 503 busy avec Retry-After.
-func TestCreerSalonBusyRembourse(t *testing.T) {
+func TestCreerSalonBusy(t *testing.T) {
 	e, _ := salonEnvMax(t, 1)
 	e.creerSalon(t, newKeys(), 2)
 	for i := 0; i < 6; i++ {
