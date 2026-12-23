@@ -57,6 +57,7 @@ d'exemple.
   que la personne partage ; une seule carte de tous les partages, par le bouton carte de Contacts ; la carte de la fiche reste.
 - 23 décembre, demandes : plus de cloche en haut ; une ligne « Demandes » en tête de la liste des discussions, avec les noms et le nombre, seulement
   quand il y en a. Fiche d'une personne : « Tout effacer » retiré (il reste dans Notes). Messages système graves (capture d'écran) en rouge.
+- 23 décembre, compte : la page Compte dit, par le « i » de « Partir », qu'un compte jamais ouvert pendant 14 mois est supprimé.
 - 23 décembre, carte : toucher le rond d'une personne donne, dans la seule carte du bas, son adresse, la distance, l'heure de la dernière position et « Y aller » (itinéraire dans l'app de cartes du téléphone). « Y aller » guide dans l'app sans aucun serveur : une flèche, la distance et un trait vers la personne, qui continue
   de bouger sur la carte ; « Plans » reste proposé pour un itinéraire rue par rue. Limite à
   écrire dans la conception : l'adresse est cherchée par le téléphone (Apple ou Google voient alors le point), jamais par notre serveur ; l'app de
