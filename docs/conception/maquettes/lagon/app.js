@@ -216,7 +216,7 @@ class App {
       ferme: () => this.ferme(),
       bascule: () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"),
       nuit: () => nuit(!racine.classList.contains("nuit")),
-      ecoute: () => { const x = b.closest(".b"); if (!x.matches(".moi,.prot") && !x.dataset.r) { x.dataset.r = 3600; x.dataset.fin = Date.now() + 3600e3; $(".peau", x).insertAdjacentHTML("beforeend", TRAIT); pose(x); } this.ecoute(b); },
+      ecoute: () => { const x = b.closest(".b"); if (!x.matches(".moi,.prot") && !x.dataset.r) { x.dataset.r = 3600; x.dataset.fin = Date.now() + 3600e3; $(".pied>span", x).insertAdjacentHTML("beforeend", ANNEAU); pose(x); } this.ecoute(b); },
       vitesse: () => { b.textContent = { "1×": "1,5×", "1,5×": "2×", "2×": "1×" }[b.textContent]; },
       micro: () => { if (!e.detail) this.micro(); }, envoie: () => { if (this.long) this.long = false; else this.envoie(); }, envoievoc: () => { if (this.long) this.long = false; else this.envoievoc(); }, stop: () => this.stop(),
       touche: () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"),
