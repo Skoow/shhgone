@@ -1,72 +1,13 @@
 // Aurore (UI §20.2 K4, K5, K11 ; §20.7) : plafond de luminance, pause onglet
 // caché, mémoire des calques. Chromium seulement (CDP et capture fidèle des nappes).
 import type { Page } from "@playwright/test";
-import { inflateSync } from "node:zlib";
 import { capture, expect, test } from "./fixtures";
+import { decodePng } from "./png";
 
 test.skip(({ browserName }) => browserName !== "chromium", "Chromium seulement");
 // Plafond K5 : règle du thème sombre « Nuit chiffrée » (référence, UI §28) ; depuis le 5 décembre
 // le thème suit l'appareil et Playwright émule le clair par défaut.
 test.use({ locale: "fr-FR", colorScheme: "dark" });
-
-/** Décodeur PNG minimal (8 bits, RGB ou RGBA, non entrelacé, filtres 0 à 4) : les captures de Chromium. */
-function decodePng(buf: Buffer): { w: number; h: number; ch: number; px: Uint8Array } {
-  let off = 8;
-  let w = 0;
-  let h = 0;
-  let ch = 0;
-  const idat: Buffer[] = [];
-  while (off < buf.length) {
-    const len = buf.readUInt32BE(off);
-    const type = buf.subarray(off + 4, off + 8).toString("latin1");
-    const data = buf.subarray(off + 8, off + 8 + len);
-    if (type === "IHDR") {
-      w = data.readUInt32BE(0);
-      h = data.readUInt32BE(4);
-      expect(data[8]).toBe(8);
-      expect(data[12]).toBe(0);
-      ch = data[9] === 6 ? 4 : data[9] === 2 ? 3 : 0;
-      expect(ch).toBeGreaterThan(0);
-    }
-    if (type === "IDAT") idat.push(data);
-    off += 12 + len;
-  }
-  const raw = inflateSync(Buffer.concat(idat));
-  const stride = w * ch;
-  const px = new Uint8Array(h * stride);
-  // Une boucle par type de filtre (le branchement par octet coûtait ~1 s par capture à 1440 px).
-  for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)]!;
-    const src = y * (stride + 1) + 1;
-    const row = y * stride;
-    const up = row - stride;
-    if (f === 0) {
-      for (let i = 0; i < stride; i++) px[row + i] = raw[src + i]!;
-    } else if (f === 1) {
-      for (let i = 0; i < stride; i++) px[row + i] = raw[src + i]! + (i >= ch ? px[row + i - ch]! : 0);
-    } else if (f === 2) {
-      for (let i = 0; i < stride; i++) px[row + i] = raw[src + i]! + (y > 0 ? px[up + i]! : 0);
-    } else if (f === 3) {
-      for (let i = 0; i < stride; i++) {
-        const a = i >= ch ? px[row + i - ch]! : 0;
-        const b = y > 0 ? px[up + i]! : 0;
-        px[row + i] = raw[src + i]! + ((a + b) >> 1);
-      }
-    } else {
-      for (let i = 0; i < stride; i++) {
-        const a = i >= ch ? px[row + i - ch]! : 0;
-        const b = y > 0 ? px[up + i]! : 0;
-        const c = y > 0 && i >= ch ? px[up + i - ch]! : 0;
-        const p = a + b - c;
-        const pa = Math.abs(p - a);
-        const pb = Math.abs(p - b);
-        const pc = Math.abs(p - c);
-        px[row + i] = raw[src + i]! + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
-      }
-    }
-  }
-  return { w, h, ch, px };
-}
 
 const lin = (v: number) => {
   const s = v / 255;
@@ -83,15 +24,19 @@ const LIN = Float64Array.from({ length: 256 }, (_, v) => lin(v));
 async function maxLuminance(page: Page, name: string): Promise<number> {
   let max = 0;
   for (const f of [0, 0.5, 1]) {
-    await page.evaluate((phase) => {
+    const nappes = await page.evaluate((phase) => {
+      let n = 0;
       for (const a of document.getAnimations()) {
         // Seules les CSSAnimation ont un animationName : une CSSTransition en cours (opacité de
         // l'aurore, en-tête) n'en a pas et faisait lever « reading 'replace' » sur undefined.
         if (!(a instanceof CSSAnimation) || !/^drift-/.test(a.animationName.replace(/^svelte-\w+-/, ""))) continue;
         a.pause();
         a.currentTime = phase * Number((a.effect as KeyframeEffect).getTiming().duration);
+        n++;
       }
+      return n;
     }, f);
+    expect(nappes, "nappes de l'aurore mises à la phase voulue").toBe(3);
     await frames(page);
     const png = await page.screenshot();
     if (f === 0) await capture(page, name);

@@ -1,5 +1,5 @@
 // Matrice des appels ENTRE MOTEURS (demande du propriétaire du 9 décembre) : pour chaque paire de
-// moteurs (Chromium, WebKit, Firefox), deux invités X et Y, chacun dans son moteur, s'appellent par
+// moteurs (Chromium et WebKit ; Firefox à la main, SHH_APPEL_MOTEURS), deux invités X et Y, chacun dans son moteur, s'appellent par
 // l'interface, avec le vrai binaire Go, le vrai relais TURN de notre image (`shhcheck turn`) et le
 // vrai code d'appel (salon/appel.ts, Appel.svelte). Rien n'est simulé hormis le micro et la caméra
 // (périphériques factices de chaque moteur, qui émettent un son et une image).
@@ -23,40 +23,17 @@
 //  d) micro de X coupé : Y ne reçoit plus d'énergie de X, X entend toujours Y ; réactivé : le son
 //     revient ; puis pareil pour Y ;
 //  et, partout : paires de candidats choisies « relay » des deux côtés (aucun média direct).
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { networkInterfaces, tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { chromium, devices, firefox, webkit, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { siteComptes } from "./comptes-site";
-import { expect, test as base } from "./fixtures";
-import { creerSalonInvitez, quitterCompteCree } from "./inscription-helpers";
+import { chromium, devices, firefox, webkit, type Browser, type Locator, type Page } from "@playwright/test";
+import { espionner, test as banc } from "./appel-banc";
+import { expect, type Shh } from "./fixtures";
+import { creerSalonInvitez, inscrire, quitterCompteCree } from "./inscription-helpers";
 import { passOffert } from "./pass-helpers";
-
-const SHHCHECK = fileURLToPath(new URL("../../deploy/shhcheck", import.meta.url));
 
 type Moteur = "chromium" | "webkit" | "firefox";
 /** Moteurs essayés : SHH_APPEL_MOTEURS=chromium,webkit,firefox (défaut : Chromium et WebKit, ceux de la CI). */
 const MOTEURS = (process.env.SHH_APPEL_MOTEURS ?? "chromium,webkit").split(",").filter((m): m is Moteur => m === "chromium" || m === "webkit" || m === "firefox");
 const PAIRES: [Moteur, Moteur][] = MOTEURS.flatMap((x) => MOTEURS.map((y) => [x, y] as [Moteur, Moteur]));
-
-function adresse(): string | null {
-  for (const l of Object.values(networkInterfaces())) for (const a of l ?? []) if (a.family === "IPv4" && !a.internal) return a.address;
-  return null;
-}
-function portLibre(): Promise<number> {
-  return new Promise((ok, ko) => {
-    const s = createServer();
-    s.once("error", ko);
-    s.listen(0, "127.0.0.1", () => {
-      const p = (s.address() as { port: number }).port;
-      s.close(() => ok(p));
-    });
-  });
-}
 
 const LOCAL_CHROMIUM = process.env.PW_LOCAL_CHROMIUM === "1" ? { executablePath: "/opt/pw-browsers/chromium" } : {};
 
@@ -70,21 +47,7 @@ function lancer(m: Moteur): Promise<Browser> {
   return firefox.launch({ executablePath: undefined, firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true } });
 }
 
-const test = base.extend<{ relais: { url: string; secretFile: string } }, { site: string; shhcheck: string; moteurs: (m: Moteur) => Promise<Browser> }>({
-  site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
-  shhcheck: [
-    async ({}, use) => {
-      const dir = mkdtempSync(join(tmpdir(), "shh-shhcheck-"));
-      const bin = join(dir, "shhcheck");
-      execFileSync("go", ["build", "-o", bin, "."], { cwd: SHHCHECK, stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0" } });
-      try {
-        await use(bin);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    },
-    { scope: "worker", timeout: 300_000 },
-  ],
+const test = banc.extend<object, { moteurs: (m: Moteur) => Promise<Browser> }>({
   // Un navigateur par moteur et par worker, lancé à la première demande.
   moteurs: [
     async ({}, use) => {
@@ -98,32 +61,6 @@ const test = base.extend<{ relais: { url: string; secretFile: string } }, { site
     },
     { scope: "worker", timeout: 120_000 },
   ],
-  relais: async ({ shhcheck }, use) => {
-    const ip = adresse()!;
-    const port = await portLibre();
-    const dir = mkdtempSync(join(tmpdir(), "shh-turn-"));
-    const secretFile = join(dir, "turn.secret");
-    writeFileSync(secretFile, randomBytes(24).toString("hex") + "\n");
-    chmodSync(secretFile, 0o600);
-    const proc: ChildProcess = spawn(shhcheck, ["turn"], {
-      stdio: "ignore",
-      env: { PATH: process.env.PATH ?? "", SHH_TURN_SECRET_FILE: secretFile, SHH_TURN_IP: ip, SHH_TURN_PORT: String(port), SHH_TURN_PORTS: "49160-49400" },
-    });
-    try {
-      await expect.poll(() => {
-        try {
-          execFileSync(shhcheck, ["stun", `${ip}:${port}`], { stdio: "ignore" });
-          return true;
-        } catch {
-          return false;
-        }
-      }, { timeout: 15_000 }).toBe(true);
-      await use({ url: `turn:${ip}:${port}?transport=udp`, secretFile });
-    } finally {
-      proc.kill("SIGTERM");
-      rmSync(dir, { recursive: true, force: true });
-    }
-  },
   shhServer: async ({ site, relais }, use) =>
     use({
       comptes: { cle: new Uint8Array(randomBytes(32)) },
@@ -146,50 +83,16 @@ const fil = (page: Page) => page.getByRole("log");
 const appel = (page: Page) => page.locator("section[data-appel='dans']");
 const tuile = (page: Page, nom: string) => appel(page).locator("li.tuile[data-siege]").filter({ hasText: nom });
 
-/** Garde chaque RTCPeerConnection de la page, pour lire ensuite ce qu'elle reçoit. */
-async function espionner(ctx: BrowserContext): Promise<void> {
-  await ctx.addInitScript(() => {
-    const w = window as unknown as { __pcs: RTCPeerConnection[]; RTCPeerConnection: typeof RTCPeerConnection };
-    w.__pcs = [];
-    const Vrai = w.RTCPeerConnection;
-    w.RTCPeerConnection = class extends Vrai {
-      constructor(c?: RTCConfiguration) {
-        super(c);
-        w.__pcs.push(this);
-      }
-    };
-  });
-}
-
-async function inscrire(page: Page, origin: string, pseudo: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up?next=room");
-  await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click();
-  await bouton(page, "Je l'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-}
-
 const APPAREIL: Record<Moteur, object> = { chromium: devices["Desktop Chrome"], webkit: devices["Desktop Safari"], firefox: devices["Desktop Firefox"] };
 
 /** Invité dans le moteur `m`, avec un accès offert Pro, entré dans le salon. */
-async function invite(b: Browser, m: Moteur, shh: Parameters<typeof passOffert>[1] & { origin: string }, lien: string, mdp: string, pseudo: string) {
+async function invite(b: Browser, m: Moteur, shh: Shh, lien: string, mdp: string, pseudo: string) {
   // Firefox ne connaît pas les permissions « camera » et « microphone » de Playwright : ses
   // préférences (lancer) accordent micro et caméra factices.
   const ctx = await b.newContext({ ...APPAREIL[m], viewport: { width: 1280, height: 800 }, locale: "fr-FR", timezoneId: "Europe/Paris", ...(m === "firefox" ? {} : { permissions: ["camera", "microphone"] }) });
   // Contexte fait à la main : le actionTimeout du banc ne s'y applique pas, on le redit.
   ctx.setDefaultTimeout(30_000);
+  await shh.garder(ctx);
   await espionner(ctx);
   const page = await ctx.newPage();
   const erreurs: string[] = [];

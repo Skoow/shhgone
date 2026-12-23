@@ -1,6 +1,6 @@
 # Essais manuels des appels (protocole court)
 
-9 décembre 2026. À faire sur de **vrais appareils** : ce que les tests automatiques ne peuvent pas prouver (voir la fin). Les tests automatiques couvrent déjà Chromium, WebKit et Firefox de bureau entre eux, par le vrai relais (`web/ui-e2e/appel-matrice.spec.ts`).
+9 décembre 2026. À faire sur de **vrais appareils** : ce que les tests automatiques ne peuvent pas prouver (voir la fin). Les tests automatiques couvrent déjà Chromium et WebKit de bureau entre eux, par le vrai relais (`web/ui-e2e/appel-matrice.spec.ts`).
 
 ## Préparer (une fois)
 

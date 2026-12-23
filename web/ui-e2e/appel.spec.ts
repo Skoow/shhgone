@@ -9,85 +9,19 @@
 // payant avec un jeton anonyme (une seule requête en porte un par siège) ; sans pass, l'appel est
 // gratuit : 2 min, compté par le serveur, puis coupé (message, décompte de 30 min, boutons
 // inactifs) pendant que le siège payant reste dans l'appel.
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { networkInterfaces, tmpdir } from "node:os";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
-import { siteComptes } from "./comptes-site";
-import { axe, capture, expect, test as base } from "./fixtures";
-import { quitterCompteCree } from "./inscription-helpers";
+import { espionner, test as banc } from "./appel-banc";
+import { axe, capture, expect } from "./fixtures";
+import { inscrire, quitterCompteCree } from "./inscription-helpers";
 import { passOffert } from "./pass-helpers";
 
-const SHHCHECK = fileURLToPath(new URL("../../deploy/shhcheck", import.meta.url));
-
-/** Adresse IPv4 de la machine hors boucle locale : Chromium ne propose pas de candidat sur 127.0.0.1. */
-function adresse(): string | null {
-  for (const l of Object.values(networkInterfaces())) for (const a of l ?? []) if (a.family === "IPv4" && !a.internal) return a.address;
-  return null;
-}
-function portLibre(): Promise<number> {
-  return new Promise((ok, ko) => {
-    const s = createServer();
-    s.once("error", ko);
-    s.listen(0, "127.0.0.1", () => {
-      const p = (s.address() as { port: number }).port;
-      s.close(() => ok(p));
-    });
-  });
-}
-
-type Relais = { url: string; secretFile: string };
-
-const test = base.extend<{ relais: Relais; paiementServeur: boolean }, { site: string; shhcheck: string }>({
+const test = banc.extend<{ paiementServeur: boolean }>({
   // false : comme la production sans paiement (SHH_PAIEMENT à 0).
   paiementServeur: [true, { option: true }],
-  site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
-  // Binaire du relais, construit une fois par processus de test depuis deploy/shhcheck.
-  shhcheck: [
-    async ({}, use) => {
-      const dir = mkdtempSync(join(tmpdir(), "shh-shhcheck-"));
-      const bin = join(dir, "shhcheck");
-      execFileSync("go", ["build", "-o", bin, "."], { cwd: SHHCHECK, stdio: "inherit", env: { ...process.env, CGO_ENABLED: "0" } });
-      try {
-        await use(bin);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    },
-    { scope: "worker", timeout: 300_000 },
-  ],
-  relais: async ({ shhcheck }, use) => {
-    const ip = adresse()!;
-    const port = await portLibre();
-    const dir = mkdtempSync(join(tmpdir(), "shh-turn-"));
-    const secretFile = join(dir, "turn.secret");
-    writeFileSync(secretFile, randomBytes(24).toString("hex") + "\n");
-    chmodSync(secretFile, 0o600);
-    // Adresse de la machine donnée explicitement (elle est privée sur un banc d'essai).
-    const proc: ChildProcess = spawn(shhcheck, ["turn"], {
-      stdio: "ignore",
-      env: { PATH: process.env.PATH ?? "", SHH_TURN_SECRET_FILE: secretFile, SHH_TURN_IP: ip, SHH_TURN_PORT: String(port), SHH_TURN_PORTS: "49160-49400" },
-    });
-    try {
-      // Prêt quand il répond en STUN (le contrôle que deploy.sh fait en production).
-      await expect.poll(() => {
-        try {
-          execFileSync(shhcheck, ["stun", `${ip}:${port}`], { stdio: "ignore" });
-          return true;
-        } catch {
-          return false;
-        }
-      }, { timeout: 15_000 }).toBe(true);
-      await use({ url: `turn:${ip}:${port}?transport=udp`, secretFile });
-    } finally {
-      proc.kill("SIGTERM");
-      rmSync(dir, { recursive: true, force: true });
-    }
-  },
   // Paiement activé (sans prestataire, D42-52 ; aucun appel sortant) : appels payants avec un pass
   // Plus ou Pro. Sans paiement (paiementServeur: false, la production d'aujourd'hui) : appels
   // gratuits seulement, toujours proposés (D42-66).
@@ -123,43 +57,6 @@ const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1
 const fil = (page: Page) => page.getByRole("log");
 const appel = (page: Page) => page.locator("section[data-appel='dans']");
 const tuiles = (page: Page) => appel(page).locator("li.tuile");
-
-/**
- * Garde chaque RTCPeerConnection de la page, pour lire ensuite par où passe le média. Et
- * `__bloquerSon` : tant qu'il est vrai, play() d'un <audio> arrêté est refusé hors d'un geste de
- * l'utilisateur, comme par la politique de lecture automatique d'un navigateur (NotAllowedError),
- * pour essayer « Activer le son ».
- */
-async function espionner(ctx: BrowserContext): Promise<void> {
-  await ctx.addInitScript(() => {
-    const w = window as unknown as { __pcs: RTCPeerConnection[]; __bloquerSon: boolean; RTCPeerConnection: typeof RTCPeerConnection };
-    w.__bloquerSon = false;
-    // Geste : seulement pendant la tâche d'un clic (pas l'activation de quelques secondes de
-    // Chromium, qui laisserait passer la lecture lancée juste après « Décrocher »).
-    let geste = false;
-    addEventListener(
-      "click",
-      () => {
-        geste = true;
-        setTimeout(() => (geste = false), 0);
-      },
-      true,
-    );
-    const jouer = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
-      if (w.__bloquerSon && this instanceof HTMLAudioElement && this.paused && !geste) return Promise.reject(new DOMException("lecture refusée (essai)", "NotAllowedError"));
-      return jouer.call(this);
-    };
-    w.__pcs = [];
-    const Vrai = w.RTCPeerConnection;
-    w.RTCPeerConnection = class extends Vrai {
-      constructor(c?: RTCConfiguration) {
-        super(c);
-        w.__pcs.push(this);
-      }
-    };
-  });
-}
 
 /** Pour chaque connexion ouverte : types des candidats choisis, octets reçus en audio et en vidéo, politique ICE. */
 async function etatDesConnexions(page: Page) {
@@ -235,27 +132,6 @@ async function etatBouton(b: Locator) {
   return { presse: s.presse, anneau: anneau !== null, contrasteAnneau: anneau ? contraste(anneau, s.fondEcran) : 0, contrasteIcone: contraste(s.icone, s.fondBouton) };
 }
 
-/** Compte par passkey (authentificateur virtuel de Chromium) : pseudo, passkey, clé notée, un groupe retapé. */
-async function inscrire(page: Page, origin: string, pseudo: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("WebAuthn.enable", { enableUI: false });
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: base.info().project.use.isMobile ? "internal" : "usb" /* ordinateur : authentificateur externe (D42-59, passkey créée sur le téléphone, cross-platform) */, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
-  });
-  await page.goto(origin + "/account/sign-up?next=room");
-  await champ(page, "Pseudo").fill(pseudo);
-  await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
-  await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
-  await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
-  const cle = (await page.locator("[data-cle] .g").allTextContents()).join("-");
-  await bouton(page, "Copier").click(); // « Je l\'ai notée » attend la clé copiée ou téléchargée
-  await bouton(page, "Je l\'ai notée").click();
-  const label = (await page.locator("label").filter({ hasText: "Tapez le groupe" }).textContent())!;
-  await page.getByLabel(label.trim(), { exact: true }).fill(cle.split("-")[Number(/n°\s*(\d)/u.exec(label)![1]) - 1]!);
-  await bouton(page, "Terminer").click();
-  await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
-}
-
 /** Reprise possible sur l'appareil : preuve de membre et état écrits (salon/preuve.ts). */
 const repriseEcrite = (page: Page) =>
   page.evaluate(
@@ -327,15 +203,7 @@ test("appel vidéo à trois : tout passe par le relais, qui parle, micro, camér
   // --- A range un accès offert Pro sur son appareil, crée son compte, puis le salon, et y entre -----
   // (Le pass est d'abord : il appartient à l'appareil, pas au compte, et la session du compte ne
   // survit pas aux pages chargées par passOffert. D42-52 : aucune vente, seul l'accès offert existe.)
-  await passOffert(page, shh);
-  await inscrire(page, shh.origin, `Lea${r.slice(0, 4)}`);
-  await quitterCompteCree(page);
-  await bouton(page, "Créer la discussion").click();
-  // Conception du 9 décembre (§1) : plus de page « Salon prêt » ; le salon s'ouvre aussitôt, avec « Invitez » en tête du fil.
-  await expect(page.locator("[data-invitez=carte]")).toBeVisible({ timeout: 60_000 });
-  const lien =(await page.locator(".cf").filter({ hasText: "Lien d'invitation" }).locator(".val").textContent())!.trim();
-  const mdp = (await page.locator(".cf").filter({ hasText: "Mot de passe" }).locator(".val").textContent())!.trim();
-  await expect(fil(page)).toBeVisible();
+  const { lien, mdp } = await salonDeA(page, shh, r);
 
   // Les trois ont un pass : ce test-ci porte sur le média, sans la coupure des 2 min (test suivant).
   const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`, shh);
@@ -693,6 +561,59 @@ test.describe("production : paiement fermé", () => {
   });
 });
 
+/** A appelle, B décroche : chacun voit l'autre relié. */
+async function appelerADeux(a: Page, b: Page): Promise<void> {
+  await appelVideo(a);
+  const choix = a.getByRole("dialog", { name: "Qui appeler\u202f?" });
+  await expect(choix.or(appel(a))).toBeVisible({ timeout: 30_000 });
+  if (await choix.isVisible()) await choix.getByRole("button", { name: "Appeler", exact: true }).click();
+  await b.locator("[data-sonnerie]").getByRole("button", { name: "Décrocher", exact: true }).click({ timeout: 30_000 });
+  await relies(a, b);
+}
+async function relies(...pages: Page[]): Promise<void> {
+  for (const p of pages) await expect(tuiles(p).and(p.locator("[data-lien='lie']"))).toHaveCount(1, { timeout: 90_000 });
+}
+/** Le son de l'autre arrive (octets reçus qui augmentent), par le relais des deux côtés. */
+async function sonParLeRelais(p: Page): Promise<void> {
+  const recu = async () => {
+    const [c] = await etatDesConnexions(p);
+    return c && c.local === "relay" && c.distant === "relay" ? c.audio : 0;
+  };
+  const avant = await recu();
+  await expect.poll(recu, { timeout: 60_000 }).toBeGreaterThan(avant + 1_000);
+}
+
+test("relais coupé pendant un appel à deux, puis revenu : la coupure se voit, l'appel se relie seul et le son revient", async ({ page, context, shh, browser, relais }, info) => {
+  const r = randomBytes(4).toString("hex");
+  await espionner(context);
+  const { lien, mdp } = await salonDeA(page, shh, r);
+  const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`, shh);
+  await appelerADeux(page, b.page);
+  for (const p of [page, b.page]) await sonParLeRelais(p);
+  await relais.arreter();
+  for (const p of [page, b.page]) await expect(tuiles(p).and(p.locator("[data-lien='lie']"))).toHaveCount(0, { timeout: 60_000 });
+  await relais.lancer();
+  await relies(page, b.page);
+  for (const p of [page, b.page]) await sonParLeRelais(p);
+  expect(b.erreurs).toEqual([]);
+  await b.ctx.close();
+});
+
+test.describe("relais joint en TCP seulement (UDP bloqué)", () => {
+  test.use({ transport: "tcp" });
+  test("appel à deux : relié, le son passe", async ({ page, context, shh, browser }, info) => {
+    expect(process.env.HTTPS_PROXY ?? process.env.https_proxy, "Chromium ferait passer le relais en TCP par ce proxy : relancer sans lui (env -u HTTPS_PROXY -u https_proxy)").toBeUndefined();
+    const r = randomBytes(4).toString("hex");
+    await espionner(context);
+    const { lien, mdp } = await salonDeA(page, shh, r);
+    const b = await inviter(browser as Browser, info.project.use, lien, mdp, `Hugo${r.slice(4, 8)}`, shh);
+    await appelerADeux(page, b.page);
+    for (const p of [page, b.page]) await sonParLeRelais(p);
+    expect(b.erreurs).toEqual([]);
+    await b.ctx.close();
+  });
+});
+
 /**
  * Image de téléphone tenu droit (bogue du 11 décembre : « la vidéo ne voit pas bien ma tête, le
  * carré est trop petit, il faut pencher le téléphone ») : caméra factice EN HAUTEUR (360 × 640,
@@ -719,6 +640,12 @@ test("image en hauteur (téléphone tenu droit), à deux : l'image de l'autre en
   });
   try {
     const r = randomBytes(4).toString("hex");
+    const contexte = nav.newContext.bind(nav);
+    nav.newContext = async (o) => {
+      const c = await contexte(o);
+      await shh.garder(c);
+      return c;
+    };
     const ctx = await nav.newContext({ ...info.project.use, locale: "fr-FR", timezoneId: "Europe/Paris", permissions: ["camera", "microphone"] });
     await espionner(ctx);
     const page = await ctx.newPage();

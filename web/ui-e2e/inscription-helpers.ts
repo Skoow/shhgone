@@ -4,30 +4,25 @@
 // (D42-59 : passkey créée sur le téléphone, cross-platform) ; téléphone : interne.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { expect } from "./fixtures";
+import { expect, test } from "./fixtures";
 
 const bouton = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const titre = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 
-/** Rend la clé de récupération. */
-export async function inscrireVite(page: Page, origin: string, mobile: boolean): Promise<string> {
-  await cleVirtuelle(page, mobile);
-  return inscrire(page, origin);
-}
-
-/** Passkey simulée de la page. */
-export async function cleVirtuelle(page: Page, mobile: boolean): Promise<void> {
+/**
+ * Compte créé, écran « Compte créé. » ; rend la clé de récupération. `next` : suite de
+ * l'inscription (« room » : créer une discussion ; null : aucune). `saisir` : autre saisie du pseudo.
+ */
+export async function inscrire(page: Page, origin: string, pseudo: string, o: { mobile?: boolean; next?: "room" | null; saisir?: () => Promise<void> } = {}): Promise<string> {
+  const { mobile = test.info().project.use.isMobile === true, next = "room" } = o;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("WebAuthn.enable", { enableUI: false });
   await cdp.send("WebAuthn.addVirtualAuthenticator", {
     options: { protocol: "ctap2", ctap2Version: "ctap2_1", transport: mobile ? "internal" : "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
   });
-}
-
-/** Inscription, passkey simulée déjà posée ; rend la clé de récupération. */
-export async function inscrire(page: Page, origin: string): Promise<string> {
-  await page.goto(origin + "/account/sign-up");
-  await page.getByLabel("Pseudo", { exact: true }).and(page.locator("input")).fill(`Cap${randomBytes(3).toString("hex")}`);
+  await page.goto(origin + "/account/sign-up" + (next ? `?next=${next}` : ""));
+  if (o.saisir) await o.saisir();
+  else await page.getByLabel("Pseudo", { exact: true }).and(page.locator("input")).fill(pseudo);
   await expect(page.locator("[data-dispo]")).toHaveText("Disponible", { timeout: 30_000 });
   await bouton(page, "Créer avec une passkey").or(bouton(page, "Créer avec mon téléphone")).click();
   await expect(titre(page, "Votre clé de récupération")).toBeVisible({ timeout: 30_000 });
@@ -39,6 +34,23 @@ export async function inscrire(page: Page, origin: string): Promise<string> {
   await bouton(page, "Terminer").click();
   await expect(titre(page, "Compte créé.")).toBeVisible({ timeout: 30_000 });
   return cle;
+}
+
+/** Compte au pseudo quelconque, sans suite. */
+export const inscrireVite = (page: Page, origin: string, mobile: boolean) => inscrire(page, origin, `Cap${randomBytes(3).toString("hex")}`, { mobile, next: null });
+
+/** Connexion par la passkey, puis par la clé de récupération si la passkey n'ouvre pas les données. */
+export async function connecter(page: Page, origin: string, cle: string): Promise<void> {
+  const repli = page.locator("[data-repli]");
+  const ouvert = page.locator("[data-connecte]");
+  await page.goto(origin + "/account/sign-in");
+  await bouton(page, "Se connecter avec une passkey").or(bouton(page, "Se connecter avec mon téléphone")).click();
+  await expect(ouvert.or(repli).first()).toBeVisible({ timeout: 30_000 });
+  if (await repli.isVisible()) {
+    await page.getByLabel("Clé de récupération", { exact: true }).and(page.locator("input")).fill(cle);
+    await bouton(page, "Ouvrir").click();
+  }
+  await expect(ouvert).toBeVisible({ timeout: 30_000 });
 }
 
 /**
@@ -53,7 +65,7 @@ export async function quitterCompteCree(page: Page): Promise<void> {
   await expect(carte).toHaveCount(0, { timeout: 15_000 });
 }
 
-/** Navigation dans l'application, sans recharger (la session du compte n'est qu'en mémoire). */
+/** Navigation dans l'application, sans recharger. */
 export async function allerSansRecharger(page: Page, chemin: string): Promise<void> {
   await page.evaluate((p) => {
     history.pushState(null, "", p);
