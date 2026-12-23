@@ -18,7 +18,7 @@
 //	    recopie chaque connexion reçue vers la seule cible fixée ici (relais.go), au plus
 //	    [connexions] à la fois (1 à 64, 4 par défaut). Ne rend la main qu'en cas d'erreur.
 //
-//	shhcheck joindre <hôte:port>
+//	shhcheck joindre [tcp] <hôte:port>
 //	    Contrôle d'exploitation : poignée de main TLS vers hôte:port, certificat valide pour hôte,
 //	    rien d'autre n'est envoyé (joindre.go). Lancé dans le conteneur du serveur
 //	    (deploy/test-sortie.sh), il prouve que le serveur n'a aucune route vers Internet en
@@ -65,10 +65,12 @@ func main() {
 			exit(stunMain(os.Args[2]))
 		case os.Args[1] == "joindre" && len(os.Args) == 3:
 			exit(joindreMain(os.Args[2]))
+		case os.Args[1] == "joindre" && len(os.Args) == 4 && os.Args[2] == "tcp":
+			exit(ouvert(os.Args[3]))
 		}
 	}
 	fmt.Fprintln(os.Stderr, "usage: shhcheck health [hôte:port] | shhcheck tls <hôte:port> <nom du site>\n"+
-		"       shhcheck relais <écoute IP:port> <cible hôte:port> [connexions] | shhcheck joindre <hôte:port>\n"+
+		"       shhcheck relais <écoute IP:port> <cible hôte:port> [connexions] | shhcheck joindre [tcp] <hôte:port>\n"+
 		"       shhcheck turn | shhcheck stun <hôte:port>")
 	os.Exit(2)
 }

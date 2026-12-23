@@ -78,6 +78,21 @@ func TestJoignable(t *testing.T) {
 	}
 }
 
+// Port ouvert sans TLS : ouvert réussit (il y a une route) ; port fermé : échec.
+func TestOuvert(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ouvert(ln.Addr().String()); err != nil {
+		t.Error(err)
+	}
+	ln.Close()
+	if err := ouvert(ln.Addr().String()); err == nil {
+		t.Error("port fermé dit ouvert")
+	}
+}
+
 func TestJoignableRefus(t *testing.T) {
 	pool, cert := certificat(t, "api.essai.test")
 	cas := []struct {

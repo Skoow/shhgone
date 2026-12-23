@@ -433,7 +433,7 @@ func (g *generateur) AllocatePacketConn(network string, requestedPort int) (net.
 	return b, addr, nil
 }
 
-// serveurTurn : écoute UDP et TCP sur ip:port ; rend le serveur (à fermer) et les écoutes.
+// serveurTurn : écoute UDP et TCP sur ip:port ; rend le serveur (à fermer).
 func serveurTurn(c confTurn, ecoute string) (*turn.Server, error) {
 	udp, err := net.ListenPacket("udp4", net.JoinHostPort(ecoute, strconv.Itoa(c.port)))
 	if err != nil {

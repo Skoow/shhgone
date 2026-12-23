@@ -198,9 +198,15 @@ EOF
 python3 -I "$work/faux.py" "$port" "$work/faux.pem" "$work/faux.key" &
 pid_faux=$!
 
-mkdir -p "$work/racine/data" "$work/racine/caddy" "$work/racine/secrets"
+mkdir -p "$work/racine/data" "$work/racine/caddy" "$work/racine/secrets" "$work/racine/demandes" "$work/entretien"
 cat >"$work/override.yaml" <<EOF
 services:
+  shhdrop:
+    volumes:
+      - type: bind
+        source: $work/entretien
+        target: /run/entretien
+        read_only: true
   relais-oxapay:
     command: ["relais", "172.30.53.6:443", "api.oxapay.com:$port", "16"]
     extra_hosts: ["api.oxapay.com:host-gateway"]
@@ -210,28 +216,36 @@ dcp=(env SHH_IMAGE="$SHH_IMAGE" SHH_DOMAIN=shhdrop.test SHH_DATA_ROOT="$work/rac
 dyn=1
 COMPOSE_PROFILES=$tous "${dcp[@]}" up -d --wait relais-oxapay >/dev/null 2>&1 ||
 	die "relais de test non démarré"
-# sonde <hôte:port> : shhcheck joindre dans un conteneur du service shhdrop (mêmes réseaux,
-# /etc/hosts, lecture seule), autorité du faux prestataire acceptée.
+# sonde [tcp] <hôte:port> : shhcheck joindre dans un conteneur du service shhdrop (mêmes réseaux,
+# /etc/hosts, lecture seule), autorité du faux prestataire acceptée. « tcp » : réussit dès que la
+# connexion s'ouvre, quel que soit le certificat (toutes les preuves d'absence de route).
 sonde() {
 	COMPOSE_PROFILES=$tous "${dcp[@]}" run --rm --no-deps -T -v "$work/faux.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem \
-		--entrypoint /shhcheck shhdrop joindre "$1"
+		--entrypoint /shhcheck shhdrop joindre "$@"
 }
-refuse "serveur → Internet (1.1.1.1:443) : injoignable" sonde 1.1.1.1:443
-refuse "serveur → Internet (9.9.9.9:465) : injoignable" sonde 9.9.9.9:465
-refuse "serveur → Internet (8.8.8.8:25) : injoignable" sonde 8.8.8.8:25
-refuse "serveur → nom à résoudre (example.com:443) : injoignable" sonde example.com:443
+# Témoins d'abord : sans eux, chaque « injoignable » plus bas passerait aussi si la sonde ne
+# démarrait pas.
+if ! sonde api.oxapay.com:443 >"$work/temoin" 2>&1; then
+	cat "$work/temoin" >&2
+	die "la sonde ne joint pas api.oxapay.com à travers son relais : rien d'autre n'est prouvé"
+fi
+ok "serveur → api.oxapay.com:443, à travers son relais, TLS vérifié"
 gw=$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null || echo 172.17.0.1)
-refuse "serveur → faux prestataire joint directement ($gw) : injoignable" sonde "$gw:$port"
+check "témoin : la même sonde, hors du réseau interne, joint le faux prestataire ($gw)" \
+	docker run --rm --entrypoint /shhcheck "$SHH_IMAGE" joindre tcp "$gw:$port"
+refuse "serveur → Internet (1.1.1.1:443) : injoignable" sonde tcp 1.1.1.1:443
+refuse "serveur → Internet (9.9.9.9:465) : injoignable" sonde tcp 9.9.9.9:465
+refuse "serveur → Internet (8.8.8.8:25) : injoignable" sonde tcp 8.8.8.8:25
+refuse "serveur → nom à résoudre (example.com:443) : injoignable" sonde tcp example.com:443
+refuse "serveur → faux prestataire joint directement ($gw) : injoignable" sonde tcp "$gw:$port"
 check "aucun port publié (docker port)" test -z "$(COMPOSE_PROFILES=$tous "${dcp[@]}" port relais-oxapay 443 2>/dev/null)"
-# Paiement : seul compte ici le TLS vérifié pour le vrai nom de l'API, à travers son relais.
-check "serveur → api.oxapay.com:443, à travers son relais, TLS vérifié" sonde api.oxapay.com:443
-refuse "serveur → api.oxapay.com sur un autre port (8443) : injoignable" sonde api.oxapay.com:8443
+refuse "serveur → api.oxapay.com sur un autre port (8443) : injoignable" sonde tcp api.oxapay.com:8443
 # Anciens prestataires (retirés) : plus de relais ni de nom dans /etc/hosts.
 for h in api.stripe.com api-m.paypal.com api.nowpayments.io; do
-	refuse "serveur → $h:443 (retiré) : injoignable" sonde "$h:443"
+	refuse "serveur → $h:443 (retiré) : injoignable" sonde tcp "$h:443"
 done
 COMPOSE_PROFILES=$tous "${dcp[@]}" rm -sf relais-oxapay >/dev/null 2>&1
-refuse "relais arrêté (paiement désactivé) : api.oxapay.com injoignable" sonde api.oxapay.com:443
+refuse "relais arrêté (paiement désactivé) : api.oxapay.com injoignable" sonde tcp api.oxapay.com:443
 
 if [ "$fails" -ne 0 ]; then
 	echo "$fails échec(s)"

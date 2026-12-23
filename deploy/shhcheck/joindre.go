@@ -22,6 +22,16 @@ func joignable(addr, nom string, roots *x509.CertPool) error {
 	return c.Close()
 }
 
+// ouvert : connexion TCP vers addr, sans rien envoyer. « Aucune route » se prouve ainsi : un échec
+// de joignable peut venir du seul certificat, connexion ouverte.
+func ouvert(addr string) error {
+	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		return err
+	}
+	return c.Close()
+}
+
 func joindreMain(addr string) error {
 	h, _, err := net.SplitHostPort(addr)
 	if err != nil {
