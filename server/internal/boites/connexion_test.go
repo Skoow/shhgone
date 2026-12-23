@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -20,6 +21,7 @@ type faux struct {
 	ferme  chan struct{}
 	once   sync.Once
 	code   int
+	muet   bool // aucun pong
 }
 
 var errFerme = errors.New("fermé")
@@ -46,7 +48,13 @@ func (f *faux) Ecrire(ctx context.Context, b []byte) error {
 	}
 }
 
-func (f *faux) Ping(context.Context) error { return nil }
+func (f *faux) Ping(ctx context.Context) error {
+	if !f.muet {
+		return nil
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
 
 func (f *faux) Fermer(code int, _ string) error {
 	f.once.Do(func() { f.code = code; close(f.ferme) })
@@ -73,7 +81,11 @@ func (b *banc) ouvrir(t testing.TB, n int, depot func() bool) *client {
 // ouvrirLim : connexion servie sous les limites lim jusqu'à la fin du test ; sortie de capacité n.
 func (b *banc) ouvrirLim(t testing.TB, n int, lim Limites) *client {
 	t.Helper()
-	f := &faux{entree: make(chan []byte), sortie: make(chan []byte, n), ferme: make(chan struct{})}
+	return b.ouvrirLien(t, &faux{entree: make(chan []byte), sortie: make(chan []byte, n), ferme: make(chan struct{})}, lim)
+}
+
+func (b *banc) ouvrirLien(t testing.TB, f *faux, lim Limites) *client {
+	t.Helper()
 	c := &client{faux: f, fini: make(chan struct{})}
 	go func() { b.s.Servir(context.Background(), f, lim); close(c.fini) }()
 	t.Cleanup(func() { f.Fermer(CodeFin, ""); <-c.fini })
@@ -822,6 +834,7 @@ func TestDepotOctetsDuJour(t *testing.T) {
 	b := nouveauBanc(t)
 	b.s = b.service(t, 2*TailleTrame)
 	e, _ := b.boite(t, alea32())
+	plein, idPlein := b.boite(t, alea32())
 	var pris, rendus int
 	reste := 3 * TailleTrame
 	c := b.ouvrirLim(t, 10, Limites{Depot: toujours, Octets: func(n int) (func(), bool) {
@@ -831,7 +844,7 @@ func TestDepotOctetsDuJour(t *testing.T) {
 		reste -= n
 		pris += n
 		return func() { rendus += n; reste += n }, true
-	}, Message: libres, Point: toujours, Jeton: toujours})
+	}, Message: func(id [16]byte) (func(), bool) { return func() {}, id != idPlein }, Point: toujours, Jeton: toujours})
 	c.envoyer(t, msgDeposer([16]byte{1}, e, trames(2)))
 	if m := c.lire(t); !bytes.Equal(m, EnrAccuseDe([16]byte{1}, 1)) {
 		t.Fatalf("%x", m)
@@ -844,6 +857,18 @@ func TestDepotOctetsDuJour(t *testing.T) {
 	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{3}, RefusPleine)) || pris != 3*TailleTrame {
 		t.Fatalf("%x %d", m, pris)
 	}
+	for _, x := range []struct {
+		e    [32]byte
+		tr   []byte
+		code byte
+	}{{alea32(), trame(false), RefusBoite}, {e, trame(true), RefusTrame}, {plein, trame(false), RefusLimite}} {
+		avant := rendus
+		c.envoyer(t, msgDeposer([16]byte{4}, x.e, [][]byte{x.tr}))
+		if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{4}, x.code)) || rendus != avant+TailleTrame {
+			t.Fatalf("%x : octets rendus %d", m, rendus-avant)
+		}
+	}
+	pris = 3 * TailleTrame
 	c.envoyer(t, msgVolatil(e, trame(true)))
 	c.rien(t, 100*time.Millisecond)
 	if pris != 3*TailleTrame || b.compter(t, `SELECT count(*) FROM trames`) != 2 {
@@ -904,5 +929,110 @@ func TestMemoireBornee(t *testing.T) {
 	}
 	if m := b.s.memoire.Load(); m != 0 {
 		t.Fatalf("%d octets encore comptés", m)
+	}
+}
+
+// Fermetures décidées par le serveur : client muet, écriture bloquée, réponses jamais lues, panique.
+func TestFermeturesDuServeur(t *testing.T) {
+	refus := msgLirePoint([16]byte{1}, alea32()) // refusée par la limite : une réponse, sans la base
+	lim := Limites{Depot: toujours, Octets: octetsLibres, Message: libres, Point: func() bool { return false }, Jeton: toujours}
+	ouvrir := func(t *testing.T, muet bool) *client {
+		return nouveauBanc(t).ouvrirLien(t, &faux{entree: make(chan []byte), sortie: make(chan []byte), ferme: make(chan struct{}), muet: muet}, lim)
+	}
+	reste := func(t *testing.T, c *client, d time.Duration) {
+		t.Helper()
+		time.Sleep(d)
+		synctest.Wait()
+		select {
+		case <-c.ferme:
+			t.Fatalf("fermée (%d) avant son délai", c.code)
+		default:
+		}
+	}
+	for _, c := range []struct {
+		nom string
+		f   func(*testing.T)
+	}{
+		{"pong", func(t *testing.T) { reste(t, ouvrir(t, false), 10*silenceMax) }},
+		{"silence", func(t *testing.T) {
+			c := ouvrir(t, true)
+			reste(t, c, silenceMax-time.Second)
+			c.fermeture(t, CodeArret)
+		}},
+		{"message puis silence", func(t *testing.T) {
+			c := ouvrir(t, true)
+			reste(t, c, silenceMax-time.Second)
+			c.envoyer(t, refus)
+			c.lire(t)
+			reste(t, c, silenceMax-time.Second)
+			c.fermeture(t, CodeArret)
+		}},
+		{"écriture bloquée", func(t *testing.T) {
+			c := ouvrir(t, false)
+			c.envoyer(t, refus)
+			reste(t, c, ecritureMax-time.Second)
+			c.fermeture(t, CodeTropLent)
+		}},
+		{"réponses jamais lues", func(t *testing.T) {
+			c := ouvrir(t, false)
+			c.envoyer(t, refus)
+			synctest.Wait() // la première attend dans Ecrire
+			for range priveMax {
+				c.envoyer(t, refus)
+			}
+			reste(t, c, 0)
+			c.envoyer(t, refus)
+			synctest.Wait()
+			select {
+			case <-c.fini:
+			default:
+				t.Fatal("encore ouverte")
+			}
+			c.fermeture(t, CodeTropLent)
+		}},
+		{"panique", func(t *testing.T) {
+			b := nouveauBanc(t)
+			l := lim
+			l.Point = func() bool { panic("essai") }
+			c := b.ouvrirLim(t, 1, l)
+			c.envoyer(t, refus)
+			c.fermeture(t, CodeInterne)
+		}},
+	} {
+		t.Run(c.nom, func(t *testing.T) { synctest.Test(t, c.f) })
+	}
+}
+
+// Connexion finie : ses abonnements quittent le relais.
+func TestDesinscriptionALaFermeture(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	_, id := b.boite(t, l)
+	c := b.ouvrir(t, 1, toujours)
+	c.envoyer(t, msgAbonner(Abonnement{Boite: id, Lecture: l}))
+	c.lire(t) // 0x85
+	if len(b.s.tranche(id).abonnes[id]) != 1 {
+		t.Fatal("abonnement non inscrit")
+	}
+	c.Fermer(CodeFin, "")
+	<-c.fini
+	if n := len(b.s.tranche(id).abonnes); n != 0 {
+		t.Fatal(n, "boîtes encore suivies")
+	}
+}
+
+// Abonnement en direct dont des rangs manquent (effacés par l'âge) : 0x86 avant la trame suivante.
+func TestTrouEnDirect(t *testing.T) {
+	b := nouveauBanc(t)
+	c := &connexion{s: b.s, reveil: make(chan struct{}, 1)}
+	a := &abonnement{c: c, boite: [16]byte{7}, direct: true, curseur: 2}
+	tr := EnrTrameDe(a.boite, 5, trame(false))
+	a.remettre(5, [][]byte{tr})
+	if len(c.file) != 2 || !bytes.Equal(c.file[0], enrBoite(EnrTrou, a.boite)) || !bytes.Equal(c.file[1], tr) || a.curseur != 5 {
+		t.Fatal(len(c.file), a.curseur)
+	}
+	a.remettre(6, [][]byte{tr})
+	if len(c.file) != 3 {
+		t.Fatal("trou signalé sans rang manquant")
 	}
 }

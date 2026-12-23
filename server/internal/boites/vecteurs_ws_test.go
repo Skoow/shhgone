@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 )
 
@@ -131,6 +132,7 @@ func TestVecteursBoitesWS(t *testing.T) {
 		ok := true
 		switch d.Type {
 		case DemAbonner:
+			ok = strconv.Itoa(len(d.Abonnements)) == ch["n"]
 			for i, a := range d.Abonnements {
 				k := string('0' + rune(i))
 				ok = ok && x(a.Boite[:]) == ch["boite_"+k] && x(a.Lecture[:]) == ch["lecture_"+k] && u64(a.Depuis) == ch["depuis_"+k]
@@ -142,7 +144,7 @@ func TestVecteursBoitesWS(t *testing.T) {
 		case DemVolatil:
 			ok = x(d.Ecriture[:]) == ch["ecriture"] && x(d.Trames[0]) == ch["trame"]
 		case DemCreer:
-			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && x(d.Jeton) == ch["jeton"]
+			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && x(d.Jeton) == ch["jeton"] && strconv.Itoa(len(d.Lecteurs)) == ch["n"]
 			for i, l := range d.Lecteurs {
 				ok = ok && x(l[:]) == ch["lecture_"+string('0'+rune(i))]
 			}

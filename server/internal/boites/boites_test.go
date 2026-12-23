@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1107,5 +1108,21 @@ func TestEffaceVideLeWAL(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Base d'une version plus récente : jamais ouverte, jamais changée.
+func TestBasePlusRecente(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "messagerie.db")
+	db, err := OuvrirBase(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(fmt.Sprintf(`PRAGMA user_version=%d`, VersionBase+1)); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	if db, err := OuvrirBase(p); !errors.Is(err, ErrBasePlusRecente) || db != nil {
+		t.Fatal(err)
 	}
 }
