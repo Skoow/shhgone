@@ -770,8 +770,7 @@
         {/if}
         {#if removing > 0}<p class="removing" role="status">{t("compose.up.removing")}</p>{/if}
       </div>
-      <!-- Ordinateur : « Créer sur place » en haut, bien visible, au-dessus de la zone de dépôt
-       . -->
+      <!-- Ordinateur : « Créer sur place » en haut, bien visible, au-dessus de la zone de dépôt. -->
       {#if !narrow}
         {@render adder()}
         {#if filled}

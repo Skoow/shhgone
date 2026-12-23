@@ -376,6 +376,20 @@ describe("retrait et annulation", () => {
     expect(onEmpty).toHaveBeenCalledTimes(2);
   });
 
+  it("annuler « Tout supprimer » après un ajout : l'ancienne liste revient devant ; liste pleine : dit faux, rien ne change", async () => {
+    const c = make();
+    await c.add([file("a"), file("b")], "fichiers");
+    const vide = c.clear();
+    await c.add([file("c")], "fichiers");
+    expect(vide.undo()).toBe(true);
+    expect(c.items.map((i) => i.base)).toEqual(["a", "b", "c"]);
+    const un = c.remove(c.items[0]!.id);
+    const tout = c.clear();
+    await c.add(Array.from({ length: MAX_ITEMS }, (_, i) => file(`n${i}`)), "fichiers");
+    expect([un.undo(), tout.undo()]).toEqual([false, false]);
+    expect(c.count).toBe(MAX_ITEMS);
+  });
+
   it("commit : l'insertion passe par le rappel fourni (transition de vue)", async () => {
     const applied: string[] = [];
     const c = make({

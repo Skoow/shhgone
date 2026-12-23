@@ -20,7 +20,7 @@ const items = [
   { kind: "file", name: "a.mp3", mime: "audio/mpeg", size: 10 * Mo, offset: 0 },
   { kind: "file", name: "vocal.m4a", mime: "audio/mp4", size: 50 * Mo, offset: 10 * Mo, clean: "vocal" },
 ];
-const opened = { manifest: { rights: "enregistrer", items }, safeName: (i: number) => items[i]!.name, previewKind: () => "audio", isRiskyFile: () => false, saveItem: vi.fn(), bucket: 0, opensLeft: 1, lastOpen: false, watch: () => () => undefined };
+const opened = { manifest: { rights: "enregistrer", items }, safeName: (i: number) => items[i]!.name, previewKind: () => "audio", isRiskyFile: () => false, saveItem: vi.fn(), bucket: 0, opensLeft: 1, lastOpen: false, watch: () => () => undefined, wipe: () => undefined };
 const picker = vi.fn(() => new Promise(() => undefined));
 let app: Record<string, unknown>;
 const montrer = () => {

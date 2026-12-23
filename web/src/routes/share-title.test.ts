@@ -84,9 +84,9 @@ describe("options : nom du partage", () => {
     expect(document.querySelector("[data-share-name] [role=alert]")!.textContent).toMatch(/^80\scaractères au plus pour le nom du partage\.$/);
   });
 
-  it("résumé de l'ordinateur (part summary) : pas de champ", () => {
+  it("rappel du mot de passe de l'ordinateur (part trust) : pas de champ", () => {
     const options = createOptions({ generate: generatePassword });
-    show(Options, { options, unviewable: [], part: "summary" });
+    show(Options, { options, unviewable: [], part: "trust" });
     expect(document.querySelector("[data-share-name]")).toBeNull();
   });
 });

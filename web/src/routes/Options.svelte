@@ -1,13 +1,11 @@
 <script lang="ts">
   // Options de l'envoi (UI §9.3, benchmark M4) : durée et ouvertures (phrase « S'efface dans
-  // 12 h ou après 1 ouverture… » sur ordinateur), destinataire (interrupteur
-  // « Autoriser le téléchargement » ; plus de sous-option du coffre), estimation du temps d'envoi.
+  // 12 h ou après 1 ouverture… » sur téléphone), destinataire (interrupteur
+  // « Autoriser le téléchargement »).
   // Mot de passe (D42-28) : interrupteur « Protéger par un mot de passe », désactivé par défaut ;
   // activé, le mot de passe généré, « Générer un autre », « Copier » et le rappel de l'envoyer
   // par un autre moyen.
-// `compact` : feuille du téléphone, une ligne d'aide au plus par réglage.
-  // Choix payants : plus aucun ici ; une
-  // seule ligne discrète dans l'en-tête du composeur ouvre la feuille d'information.
+  // `compact` : feuille du téléphone, une ligne d'aide au plus par réglage.
   import { PW_TRIES, TITLE_MAX } from "../index";
   import { PW_BLOCK_HOURS, PW_TRIES_TOTAL } from "../limits";
   import type { Options } from "../flows/options.svelte";
@@ -27,11 +25,8 @@
     /** Éléments qui ne pourront pas être ouverts sans téléchargement (spec §34). */
     unviewable: string[];
     compact?: boolean;
-    /**
-     * Ordinateur large : « controls » (réglages, colonne du milieu) et « summary » (phrase et
-     * estimation, colonne de l'envoi) ; « all » ailleurs.
-     */
-    part?: "all" | "controls" | "summary" | "trust";
+    /** Ordinateur : « controls » (réglages) et « trust » (rappel du mot de passe, au-dessus de l'envoi) ; « all » ailleurs. */
+    part?: "all" | "controls" | "trust";
     /** D42-81 : Go que ce partage utilisera (x) et Go restants ce mois-ci (n, null si inconnus ici). */
     go?: { x: number; n: number | null };
   };
@@ -42,7 +37,7 @@
   const ttlOptions = $derived(options.limites.ttlHours.map((h) => ({ value: h, label: ttlLabel(h) })));
   // Ouvertures : des cases tant qu'il y en a peu
   // (gratuit : 1 à 5) ; au-delà de 6 (offres Plus et Pro, jusqu'à 10 et 20), un compteur
-  // « − n + » plutôt qu'une grille de 10 ou 20 cases. `opensMax` suivra l'offre quand elle existera.
+  // « − n + » plutôt qu'une grille de 10 ou 20 cases.
   const opensMax = $derived(options.limites.maxOpens);
   const opensOptions = $derived(Array.from({ length: opensMax }, (_, i) => ({ value: i + 1, label: String(i + 1) })));
   // Formule de ce partage (conception du paiement §11) : seulement si un pass payé est gardé sur
@@ -50,7 +45,6 @@
   const formuleOptions = $derived(
     (["free", ...options.formules] as const).map((f) => ({ value: f, label: f === "free" ? t("offers.free") : t(`paid.badge.${f}`) })),
   );
-  // Une seule durée quand les deux s'arrondissent pareil (« environ 1 s », pas « 1 s à 1 s »).
   const opensText = $derived(t("options.opens.count", { n: options.maxOpens }));
 
   // Phrase coupée autour des valeurs pour les mettre en avant, sans HTML dans les textes.
@@ -91,13 +85,8 @@
   </div>
 {/snippet}
 
-{#if part === "summary" || part === "trust"}
-  <!-- « trust » (ordinateur, 12 décembre) : sans le résumé, qui redit la durée et les ouvertures
-       choisies juste au-dessus. -->
-  <div class="sumpart">
-    {#if part === "summary"}{@render summary()}{/if}
-    <div class="trustpart">{@render trust()}</div>
-  </div>
+{#if part === "trust"}
+  <div class="trustpart">{@render trust()}</div>
 {:else}
 <section class={["opts", { compact, dense: part === "controls" }]} aria-labelledby={compact ? undefined : "opts-title"} aria-label={compact ? t("options.title") : undefined}>
   {#if !compact}<h2 id="opts-title" class="h">{t("options.title")}</h2>{/if}
@@ -189,7 +178,7 @@
   .compact {
     gap: var(--sp-4);
   }
-  /* Colonne du milieu sur grand écran : réglages serrés, tout tient sans défiler. */
+  /* Ordinateur : réglages serrés, tout tient sans défiler. */
   .dense {
     gap: var(--sp-4);
   }
@@ -198,10 +187,6 @@
   }
   .dense .h {
     font-size: 1.0625rem;
-  }
-  .sumpart {
-    display: grid;
-    gap: var(--sp-3);
   }
   .trustpart {
     display: grid;
