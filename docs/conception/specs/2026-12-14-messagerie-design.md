@@ -432,7 +432,7 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
   contournable (photo d'un autre téléphone) ; impossible sur le site.
 - **Favoris** (décision du propriétaire, 23 décembre) : 5 au plus, sur une ligne en haut des contacts, choisis dans la fiche de
   chacun ; gardés dans le coffre chiffré avec les contacts, jamais annoncés à la personne ni connus du serveur.
-- **Taille de l'app** (décision du propriétaire, 23 décembre) : 100 % par défaut, puis 125, 150 ou 200 % dans les réglages ; jamais de
+- **Taille de l'app** (décision du propriétaire, 23 décembre) : une seule, sans réglage (125 à 200 % essayés puis retirés) ; jamais de
   zoom en pinçant dans l'app, sauf sur une photo ou une vidéo ouverte.
 - **Mode strict**, en un geste : tout ce qui précède au plus fermé.
 
