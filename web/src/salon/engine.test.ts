@@ -80,7 +80,7 @@ function envDe(v: Cas): Enveloppe {
     retrait: () => ({ k: "retrait", cible: id("cible") }),
     ecrit: () => ({ k: "ecrit" }),
     activite: () => ({ k: "activite", a: m.a as "vocal" | "fichier" }),
-    appel_present: () => ({ k: "appel_present", appel: id("appel"), video: m.video, muet: m.muet }),
+    appel_present: () => ({ k: "appel_present", appel: id("appel"), video: m.video, muet: m.muet, masque: m.masque }),
     appel_fin: () => ({ k: "appel_fin", appel: id("appel"), gratuit: m.gratuit }),
     appel_sonne: () => ({ k: "appel_sonne", appel: id("appel"), video: m.video, pour: m.pour }),
     appel_refus: () => ({ k: "appel_refus", appel: id("appel"), attente: m.attente }),
@@ -109,7 +109,7 @@ function envVers(e: Enveloppe): Cas {
     else if (k === "dureeMs") out.duree_ms = v;
     else if (k === "p") out.p = v.map((p: Cas) => ({ s: p.siege, pseudo: p.pseudo, couleur: p.couleur, sig: hex(p.sig) }));
     else if (k === "avatar") out[k] = v && { r: hex(v.r), piece: hex(v.piece), palier: v.palier };
-    // Drapeaux facultatifs des appels (muet, gratuit, attente) : absents du fichier quand faux,
+    // Drapeaux facultatifs des appels (muet, masque, gratuit, attente) : absents du fichier quand faux,
     // comme dans env_vers du moteur (engine/salon/tests/vecteurs.rs).
     else if ((k === "muet" || k === "masque" || k === "gratuit" || k === "attente") && v === false) continue;
     else out[k] = v;
