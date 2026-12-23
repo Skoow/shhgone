@@ -20,6 +20,7 @@ const C = vi.hoisted(() => ({
   passkeysDisponibles: vi.fn(),
   preparerAjout: vi.fn(),
   ajouterPasskey: vi.fn(),
+  deuxiemeGesteAjout: vi.fn(),
   parcoursRetenu: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));

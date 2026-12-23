@@ -441,7 +441,7 @@ describe("campagne d'essais du 6 décembre : émission", () => {
   it("appel : le pass Pro sert avant le pass Plus", async () => {
     const idb = fakeIndexedDB();
     const pro = tirerPass();
-    await garder(idb, { id: nouvelId(), pass: pro, offre: "pro", jours: 30, moyen: "crypto", enAttente: false, cree: 1 });
+    await garder(idb, { id: nouvelId(), pass: pro, offre: "pro", jours: 30, moyen: "carte", enAttente: false, cree: 1 });
     await avecPass(idb); // Plus, plus récent
     const { n } = serveur("payee", 30, [{ jour: "2026-11-20", offre: "appel", spki: SPKI }]);
     const presentes: (string | null)[] = [];
