@@ -645,6 +645,36 @@ fn external_commit_refuse() {
     assert_eq!(sv.tenter(3), Err(Error::DescriptionInvalide));
 }
 
+/// Un Commit que tous refusent (son auteur est parti avant), rangé avant celui d'un arrivant :
+/// les membres font entrer l'arrivant, qui se croit perdant (`entree_perdue`). Il recommence avec
+/// la description redéposée et entre, une seule fois parmi les membres.
+#[test]
+fn commit_refuse_dans_la_file() {
+    let mut sv = Serveur::creer();
+    sv.arriver(1, 0);
+    sv.arriver(2, 0);
+    let (r_d, d) = sv.desc.clone().unwrap();
+    let t = sv
+        .salon(1)
+        .entrer_par_description(&cles(), r_d, &d)
+        .unwrap();
+    sv.ajouter(Ev::Parti(1));
+    sv.envoyer_trames(1, t);
+    sv.tenter(2).unwrap();
+    assert_eq!(sv.sync_dernier(2), Err(Error::EntreePerdue));
+    sv.sync(0);
+    assert_eq!(
+        sv.salon(0).membres(),
+        vec![0, 2],
+        "accepté chez les membres"
+    );
+    sv.deposer(0);
+    sv.entrer(2);
+    sv.sync(0);
+    assert_eq!(sv.salon(0).membres(), vec![0, 2]);
+    sv.message(2, 1, &[0]);
+}
+
 /// Rotation après une exclusion (§7.6) : clés de retour publiées, colis du créateur pour chaque
 /// restant (jamais pour l'exclu), nouveau groupe et sa description ; chaque restant, en ligne ou
 /// plus tard, ouvre son colis, passe à la nouvelle invitation et entre sans rien taper. L'exclu
