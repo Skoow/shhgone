@@ -27,12 +27,13 @@ moi=$(id -u):$(id -g)
 # Copie du dépôt (scripts, compose.yaml, versions des schémas) : .release y est écrit.
 depot=$w/depot
 mkdir -p "$depot/deploy" "$depot/server/internal/store" "$depot/server/internal/compte" "$depot/server/internal/paiement" \
-	"$depot/server/internal/boites"
+	"$depot/server/internal/boites" "$depot/server/internal/historique"
 cp "$here"/integrite.sh "$here"/courriel.sh "$here"/lire-env.sh "$here"/journaux.sh "$here"/compose.yaml "$depot/deploy/"
 printf 'package store\n\nconst SchemaVersion = 4\n' >"$depot/server/internal/store/store.go"
 printf 'package compte\n\nconst VersionBase = 5\n' >"$depot/server/internal/compte/base.go"
 printf 'package paiement\n\nconst VersionBase = 4\n' >"$depot/server/internal/paiement/base.go"
 printf 'package boites\n\nconst VersionBase = 1\n' >"$depot/server/internal/boites/base.go"
+printf 'package historique\n\nconst Version = 1\n' >"$depot/server/internal/historique/historique.go"
 D=sha256:$(printf 'a%.0s' {1..64})
 printf '%s\n' "$D" >"$depot/deploy/.release"
 
@@ -71,6 +72,7 @@ base() { # <fichier> <version>
 base "$r/srv/shhdrop/data/comptes.db" 5
 base "$r/srv/shhdrop/data/shares.db" 4
 base "$r/srv/shhdrop/data/messagerie.db" 1
+base "$r/srv/shhdrop/data/stats.db" 1
 chmod 0700 "$r/srv/shhdrop/data" "$r/srv/shhdrop/caddy"
 # /proc : le serveur (/shhdrop) a comptes.db ouverte en écriture : normal.
 proc=$w/proc
@@ -170,7 +172,7 @@ propre change
 # au vrai chemin du dépôt, jamais /opt/shhdrop en dur).
 t=$(sed -n '/^Content-Type: text\/plain; charset=utf-8$/,/^--=_shhgone_/p' "$w/change.mail")
 # (courriel.sh : la raison ouvre le résumé.)
-[ "$(sed -n '/^Résumé$/{n;p;q;}' <<<"$t")" = "Des fichiers du système ont changé." ] || ko "integrite_modele : raison absente du début du résumé"
+[ "$(sed -n '/^Résumé$/{n;p;q;}' <<<"$t")" = "Le contrôle d'intégrité a trouvé un écart." ] || ko "integrite_modele : raison absente du début du résumé"
 grep -qxF '  $ sudo '"$depot"'/deploy/urgence.sh integrite' <<<"$t" || ko "integrite_modele : commande urgence.sh integrite absente ou au mauvais chemin"
 grep -q '^Ce que tu dois faire$' <<<"$t" || ko "integrite_modele : bloc « Ce que tu dois faire » absent"
 grep -q 'sudo deploy/' "$w/change.mail" && ko "integrite_modele : chemin relatif « sudo deploy/ » dans l'e-mail"
@@ -178,7 +180,7 @@ grep -q 'sudo deploy/' "$w/change.mail" && ko "integrite_modele : chemin relatif
 # tri) ni « deploy.sh la refait / le réinstalle » : seulement urgence.sh integrite, qui trie.
 grep -qE 'integrite\.sh refaire|deploy\.sh (la refait|le réinstalle|l.installe)' "$w/change.mail" && ko "integrite_sans_refaire : l'e-mail propose de refaire la base sans tri ($(grep -aE 'refaire|deploy\.sh' "$w/change.mail" | head -n 3))"
 grep -qF '/opt/shhdrop' "$w/change.mail" && ko "integrite_modele : /opt/shhdrop en dur"
-grep -qF '>Des fichiers du système ont changé.</div>' <<<"$h" || ko "integrite_modele : raison absente du résumé HTML"
+grep -qF ">Le contrôle d&#39;intégrité a trouvé un écart.</div>" <<<"$h" || ko "integrite_modele : raison absente du résumé HTML"
 grep -qF 'class="faire"' <<<"$h" || ko "integrite_modele : rectangle « Ce que tu dois faire » absent du HTML"
 grep -qE 'vous|votre|vos ' <<<"$t" && ko "integrite_modele : vouvoiement dans l'e-mail"
 # Toujours là la nuit suivante (la base n'a pas pris le changement).
@@ -298,6 +300,38 @@ lance env-fin refaire "fin de l'essai .env"
 chmod u-s "$r/etc/ssh/moduli"
 lance att3 refaire "setuid retiré"
 
+# 5 bis b. Liens : celui d'un paquet n'est accepté que si ce paquet a changé depuis la base ; celui
+#    d'update-alternatives, que s'il mène à un choix connu de dpkg.
+mkdir -p "$r/etc/alternatives" "$r/var/lib/dpkg/alternatives" "$r/var/log"
+ln -s dash "$r/usr/bin/sh"
+printf 'x\n' >"$r/usr/bin/dash"
+printf 'x\n' >"$r/usr/bin/mawk"
+printf '/usr/bin/sh\n/usr/bin/dash\n' >"$r/var/lib/dpkg/info/dash.list"
+printf '%s  usr/bin/dash\n' "$(md5sum <"$r/usr/bin/dash" | cut -d' ' -f1)" >"$r/var/lib/dpkg/info/dash.md5sums"
+printf '/usr/bin/mawk\n' >"$r/var/lib/dpkg/info/mawk:amd64.list"
+printf 'auto\n/usr/bin/awk\n\n/usr/bin/mawk\n5\n' >"$r/var/lib/dpkg/alternatives/awk"
+ln -s /etc/alternatives/awk "$r/usr/bin/awk"
+ln -s /usr/bin/gawk "$r/etc/alternatives/awk"
+printf '%s upgrade dash:amd64 1 2\n' "$(date -d '-2 days' '+%F %T')" >"$r/var/log/dpkg.log"
+lance liens-base refaire "liens"
+ln -sfn /var/lib/x/evil "$r/usr/bin/sh"
+ln -sfn /var/lib/x/evil "$r/etc/alternatives/awk"
+lance liens verifier
+for p in /usr/bin/sh /etc/alternatives/awk; do
+	grep -qF -- "- changé : $p" "$w/liens.mail" || ko "liens : $p détourné non signalé ($(cat "$w/liens.out"))"
+done
+ln -sfn bash "$r/usr/bin/sh"
+ln -sfn /usr/bin/mawk "$r/etc/alternatives/awk"
+printf '%s upgrade dash:amd64 2 3\n' "$(date -d '+1 min' '+%F %T')" >>"$r/var/log/dpkg.log"
+lance liens-maj verifier
+[ ! -s "$w/liens-maj.mail" ] && [ "$(etat resultat)" = ok ] || ko "liens : mise à jour officielle signalée ($(grep -a '^- ' "$w/liens-maj.out"))"
+# Fichier ajouté par un paquet dont les sommes sont encore sous « bin/ » (/usr fusionné).
+printf 'neuf\n' >"$r/usr/bin/neuf"
+printf '/bin/neuf\n' >"$r/var/lib/dpkg/info/neuf.list"
+printf '%s  bin/neuf\n' "$(md5sum <"$r/usr/bin/neuf" | cut -d' ' -f1)" >"$r/var/lib/dpkg/info/neuf.md5sums"
+lance sommes-bin verifier
+[ ! -s "$w/sommes-bin.mail" ] || ko "sommes_bin : fichier officiel signalé ($(grep -a '^- ' "$w/sommes-bin.out"))"
+
 # 5 ter. Liste illisible pendant refaire (AIDE en erreur au contrôle, ou rapport qui fait échouer la
 #    lecture des entrées) : arrêt, code non nul, rien d'écrit ni remplacé.
 printf 'changé-pour-voir\n' >>"$r/etc/ssh/sshd_config"
@@ -406,6 +440,25 @@ export SHH_INTEGRITE_DPKG_VERIFY='printf "??5??????   /usr/bin/ls\n??5?????? c /
 lance dpkg verifier
 grep -qF -- "- fichier de paquet modifié (dpkg --verify) : /usr/bin/ls" "$w/dpkg.mail" || ko "dpkg : /usr/bin/ls non signalé"
 grep -qF -- "/etc/ssh/moduli" "$w/dpkg.mail" && ko "dpkg : fichier de configuration signalé par dpkg (laissé à AIDE)"
+# Écart de paquet absent de la liste affichée : refaire --attendu refuse. Accepté : plus rien,
+# jusqu'à ce que le fichier change encore. Base d'une version sans empreintes : l'écart seul.
+: >"$w/attendu"
+b7=$(etat base)
+if "$depot/deploy/integrite.sh" refaire --attendu "$w/attendu" "écart caché" >"$w/dpkg-att.out" 2>&1; then ko "dpkg : écart absent de la liste accepté"; fi
+grep -qF "dpkg --verify) : /usr/bin/ls" "$w/dpkg-att.out" || ko "dpkg : écart en plus non dit ($(cat "$w/dpkg-att.out"))"
+[ "$(etat base)" = "$b7" ] || ko "dpkg : base changée malgré le refus"
+printf 'fichier de paquet modifié (dpkg --verify) : /usr/bin/ls\n' >"$w/attendu"
+lance dpkg-att2 refaire --attendu "$w/attendu" "écart accepté"
+lance dpkg-ok verifier
+[ "$(etat resultat)" = ok ] || ko "dpkg : écart accepté encore signalé ($(grep -a '^- ' "$w/dpkg-ok.out"))"
+printf 'encore changé\n' >>"$r/usr/bin/ls"
+lance dpkg-encore verifier
+grep -qF -- "dpkg --verify) : /usr/bin/ls" "$w/dpkg-encore.mail" || ko "dpkg : fichier accepté puis changé de nouveau, non signalé"
+mv "$w/etat/dpkg-empreintes" "$w/empreintes"
+lance dpkg-ancienne verifier
+[ "$(etat resultat)" = ok ] || ko "dpkg : base d'une version précédente refusée ($(grep -a '^- ' "$w/dpkg-ancienne.out"))"
+mv "$w/empreintes" "$w/etat/dpkg-empreintes"
+printf 'binaire\n' >"$r/usr/bin/ls"
 export SHH_INTEGRITE_DPKG_VERIFY='true'
 
 # 7. Conteneurs : image différente, conteneur en plus.
@@ -433,6 +486,7 @@ base "$r/srv/shhdrop/data/comptes.db" 3
 chmod 0644 "$r/srv/shhdrop/data/shares.db"
 base "$r/srv/shhdrop/data/messagerie.db" 2
 chmod 0640 "$r/srv/shhdrop/data/messagerie.db"
+base "$r/srv/shhdrop/data/stats.db" 2
 mkdir -p "$proc/200/fd" "$proc/200/fdinfo"
 ln -s /usr/bin/python3 "$proc/200/exe"
 ln -s /srv/shhdrop/data/shares.db "$proc/200/fd/5"
@@ -445,7 +499,9 @@ grep -qF "base messagerie.db : propriétaire ou droits inattendus" "$w/bases.mai
 grep -qF "base shares.db : ouverte en écriture par un autre programme que le serveur (/usr/bin/python3)" "$w/bases.mail" || ko "bases : écrivain non signalé"
 base "$r/srv/shhdrop/data/comptes.db" 5
 chmod 0600 "$r/srv/shhdrop/data/shares.db"
+grep -qF "base stats.db : version du schéma 2 au lieu de 1" "$w/bases.mail" || ko "bases : version de stats.db non signalée"
 base "$r/srv/shhdrop/data/messagerie.db" 1
+base "$r/srv/shhdrop/data/stats.db" 1
 rm -rf "$proc/200"
 # ecrivains_peu_de_commandes (A13, B4 de l'exercice) : un processus aux nombreux descripteurs
 # (aucun sur une base) ne lance pas une commande par descripteur (chaque commande remplit le
@@ -553,6 +609,16 @@ SHH_INTEGRITE_AIDE=$w/aide-init-ko "$depot/deploy/integrite.sh" refaire "panne i
 grep -qF "base du système impossible" "$w/aide-err.out" || ko "aide_err : message absent ($(cat "$w/aide-err.out"))"
 grep -qF "id_ed25519_ancien" "$w/aide-err.out" && ko "aide_err : chemin d'un piège dans l'erreur d'AIDE"
 grep -qF "piège n°1" "$w/aide-err.out" || ko "aide_err : « piège n°1 » absent"
+# volume_ko : base du volume impossible : aucune des deux bases n'est remplacée.
+cat >"$w/aide-volume-ko" <<EOF2
+#!/usr/bin/env bash
+case "\$*" in *integrite-volume.conf*--init*) exit 17 ;; esac
+exec aide "\$@"
+EOF2
+chmod +x "$w/aide-volume-ko"
+cp "$w/etat/systeme.db" "$w/systeme.avant"
+if SHH_INTEGRITE_AIDE=$w/aide-volume-ko "$depot/deploy/integrite.sh" refaire "panne volume" >/dev/null 2>&1; then ko "volume_ko : succès"; fi
+cmp -s "$w/systeme.avant" "$w/etat/systeme.db" || ko "volume_ko : base du système remplacée sans celle du volume"
 chmod 0700 "$r/root/.ssh"
 rm -f "$r/root/.ssh/id_ed25519_ancien" "$r/root/.ssh/id_ed25519_github" "$r/etc/shhdrop/pieges"
 lance pieges-fin refaire "pièges retirés"
@@ -582,6 +648,11 @@ unset SHH_INTEGRITE_AIDE
 # 11. Base effacée : URGENT ; empreinte affichée sur demande.
 lance empreinte empreinte
 [ "$(cat "$w/empreinte.out")" = "$(etat base)" ] || ko "empreinte : $(cat "$w/empreinte.out")"
+# volume_efface : base du volume disparue, volume ouvert : signalé.
+mv "$w/etat/volume.db" "$w/volume.db"
+lance volume-efface verifier
+grep -qF "base d'intégrité du volume absente" "$w/volume-efface.mail" || ko "volume_efface : non signalé"
+mv "$w/volume.db" "$w/etat/volume.db"
 rm -f "$w/etat/systeme.db"
 lance effacee verifier
 grep -qF "base d'intégrité absente" "$w/effacee.mail" || ko "effacee : non signalé"

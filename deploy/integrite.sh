@@ -20,7 +20,8 @@
 #   1. fichiers des paquets Debian : « dpkg --verify » (sommes des paquets officiels ; un fichier
 #      remplacé par une mise à jour redevient conforme). Les fichiers de configuration (« c »)
 #      sont laissés à AIDE. Un écart déjà présent à la base (rare : fichier qu'un paquet réécrit
-#      lui-même) est accepté, et dit à l'écran quand la base est refaite ;
+#      lui-même) est accepté, avec l'empreinte du fichier, et dit à l'écran quand la base est
+#      refaite ;
 #   2. AIDE (paquet Debian), limité à ce que les paquets ne couvrent pas : une partie de /etc
 #      (SSH, sudo, systemd, Docker, APT, cron, comptes, PAM, chargeur, sysctl, /etc/shhdrop…),
 #      ~/.ssh et fichiers de démarrage du shell des comptes, crontabs, /usr/local, /opt (dont la
@@ -28,8 +29,9 @@
 #      droits seulement : leur contenu est celui de dpkg --verify), et, volume chiffré monté, ses
 #      dossiers et ses secrets (droits, taille et dates, jamais d'empreinte ni la valeur). Un
 #      fichier changé ou ajouté dont le contenu est exactement celui d'un paquet officiel (mise à
-#      jour automatique), ou retiré par dpkg, est accepté : la base est alors mise à jour seule
-#      (dite dans le bilan du lundi, sans e-mail). Tout le reste est une différence ;
+#      jour automatique), un lien d'un paquet installé ou mis à jour depuis la base (dpkg.log), ou
+#      un fichier retiré par dpkg, est accepté : la base est alors mise à jour seule (dite dans le
+#      bilan du lundi, sans e-mail). Tout le reste est une différence ;
 #   3. bases de données (pas leur contenu, qui change sans cesse) : propriétaire, droits,
 #      version du schéma (en-tête du fichier, lu sans ouvrir SQLite : aucun verrou) égale à celle
 #      du code installé, et aucun autre programme que le serveur (ou la sauvegarde) qui les a
@@ -177,7 +179,7 @@ conf_systeme() {
 	echo "# /etc : seulement ce qui commande l'accès et le démarrage (le reste change avec les paquets)."
 	for d in ssh sudoers.d systemd docker apt cron.d cron.daily cron.hourly cron.weekly cron.monthly \
 		pam.d security ld.so.conf.d profile.d sysctl.d modprobe.d modules-load.d shhdrop ufw \
-		tmpfiles.d update-motd.d audit; do
+		tmpfiles.d update-motd.d audit alternatives; do
 		arbre "/etc/$d" Contenu
 	done
 	# Règles d'audit GÉNÉRÉES (A2, vague finale) : augenrules (au démarrage d'auditd) réécrit
@@ -275,7 +277,7 @@ compte_ok() {
 # --- Paquets officiels --------------------------------------------------------------------------
 # possedes : chemins installés par un paquet (avec /bin… → /usr/bin… : /usr fusionné) ; sommes :
 # « md5  chemin » de chaque fichier ordinaire et de chaque fichier de configuration.
-usrmerge() { sed -E 'p; s#^(/?)(bin|sbin|lib|lib32|lib64|libx32)/#\1usr/\2/#' | sort -u; }
+usrmerge() { sed -E 'p; s#^(([0-9a-f]{32}  )?/?)(bin|sbin|lib|lib32|lib64|libx32)/#\1usr/\3/#' | sort -u; }
 preparer_paquets() {
 	local info=$r/var/lib/dpkg/info
 	cat "$info"/*.list 2>/dev/null | usrmerge >"$tmp/possedes" || true
@@ -285,14 +287,27 @@ preparer_paquets() {
 		awk '/^Conffiles:/{c=1; next} /^[^ ]/{c=0} c && $1 ~ /^\// {sub(/^\//, "", $1); print $2 "  " $1}' \
 			"$r/var/lib/dpkg/status" 2>/dev/null || true
 	} | usrmerge >"$tmp/sommes"
+	# Paquets installés ou mis à jour depuis la base (dpkg.log et sa rotation, heure locale).
+	{ cat "$r/var/log/dpkg.log.1" "$r/var/log/dpkg.log" 2>/dev/null || true; } |
+		awk -v base="$(date -d "@$(tail -n 1 "$etat/journal-base" 2>/dev/null | grep -oE '^[0-9]+' || echo 0)" '+%F %T')" \
+			'($1 " " $2) >= base && ($3 == "install" || $3 == "upgrade") {print $4; sub(/:.*/, "", $4); print $4}' | sort -u >"$tmp/recents"
+}
+# lien_recent <chemin> : vrai si un paquet qui installe ce chemin a changé depuis la base.
+lien_recent() {
+	local l
+	while IFS= read -r l; do
+		l=${l##*/}
+		if grep -qxF -- "${l%.list}" "$tmp/recents"; then return 0; fi
+	done < <(grep -lxF -e "$1" -e "/${1#/usr/}" "$r"/var/lib/dpkg/info/*.list 2>/dev/null || true)
+	return 1
 }
 # officiel <ajouté|changé|retiré> <chemin> : 0 si le changement vient d'un paquet officiel.
 officiel() {
 	local quoi=$1 p=$2 f=$r$2 m
 	# Droits, propriétaire ou capacités changés : jamais officiel (le contenu seul est comparé
-	# aux paquets). Fichier ajouté setuid ou setgid : jamais non plus.
+	# aux paquets). Fichier ajouté setuid, setgid ou avec des capacités : jamais non plus.
 	[ "$quoi" != changé-droits ] || return 1
-	if [ "$quoi" = ajouté ] && { [ -u "$f" ] || [ -g "$f" ]; }; then return 1; fi
+	if [ "$quoi" = ajouté ] && { [ -u "$f" ] || [ -g "$f" ] || [ -n "$(getcap "$f" 2>/dev/null)" ]; }; then return 1; fi
 	if [ "$quoi" = retiré ]; then
 		# Retiré par dpkg : il était installé par un paquet à la base, il ne l'est plus.
 		grep -qxF -- "$p" "$etat/paquets-avant" 2>/dev/null && ! grep -qxF -- "$p" "$tmp/possedes"
@@ -304,10 +319,17 @@ officiel() {
 			grep -qxF -- "$m  ${p#/}" "$tmp/sommes"
 			return
 		fi
-		return 0 # dossier ou lien d'un paquet
+		[ ! -L "$f" ] || lien_recent "$p"
+		return
 	fi
-	# Lien géré par update-alternatives (/usr/bin/x → /etc/alternatives/x).
-	[ -L "$f" ] && [[ $(readlink "$f") == /etc/alternatives/* ]]
+	[ -L "$f" ] || return 1
+	m=$(readlink "$f")
+	# update-alternatives : /usr/bin/x → /etc/alternatives/x → fichier d'un paquet, connu de dpkg.
+	if [[ $p == /etc/alternatives/* ]]; then
+		grep -qxF -- "$m" "$tmp/possedes" && grep -qxFs -- "$m" "$r"/var/lib/dpkg/alternatives/*
+		return
+	fi
+	[[ $m == /etc/alternatives/* ]]
 }
 dpkg_ecarts() { # lignes de dpkg --verify hors fichiers de configuration, triées
 	local s
@@ -318,6 +340,24 @@ dpkg_ecarts() { # lignes de dpkg --verify hors fichiers de configuration, triée
 	fi
 	printf '%s\n' "$s" | grep -vE '^.{9} c /' | grep -E ' /' | sort -u || true
 }
+# dpkg_empreintes : « empreinte  chemin » des fichiers des lignes de dpkg_ecarts reçues.
+dpkg_empreintes() {
+	local l p
+	while IFS= read -r l; do
+		p=/${l#* /}
+		if [ -f "$r$p" ]; then printf '%s  %s\n' "$(sha256sum <"$r$p" | cut -d' ' -f1)" "$p"; fi
+	done
+}
+# dpkg_accepte <ligne de dpkg_ecarts> : vrai si l'écart, et le contenu du fichier, sont ceux de la
+# base (base d'une version sans dpkg-empreintes : l'écart seul).
+dpkg_accepte() {
+	grep -qxF -- "$1" "$etat/dpkg-acceptes" 2>/dev/null || return 1
+	[ -f "$etat/dpkg-empreintes" ] || return 0
+	local e
+	e=$(dpkg_empreintes <<<"$1")
+	[ -z "$e" ] || grep -qxF -- "$e" "$etat/dpkg-empreintes"
+}
+dpkg_dire() { printf 'fichier de paquet modifié (dpkg --verify) : %s' "$(propre "/${1#* /}")"; }
 
 # --- Bases de données, conteneurs, conformité ---------------------------------------------------
 version_attendue() { # <fichier source> <constante>
@@ -326,7 +366,8 @@ version_attendue() { # <fichier source> <constante>
 controle_bases() { # écrit un problème par ligne
 	local nom src cst f v attendu ext m
 	for nom in shares:server/internal/store/store.go:SchemaVersion comptes:server/internal/compte/base.go:VersionBase \
-		paiements:server/internal/paiement/base.go:VersionBase messagerie:server/internal/boites/base.go:VersionBase; do
+		paiements:server/internal/paiement/base.go:VersionBase messagerie:server/internal/boites/base.go:VersionBase \
+		stats:server/internal/historique/historique.go:Version; do
 		IFS=: read -r nom src cst <<<"$nom"
 		f=$donnees/data/$nom.db
 		[ -e "$f" ] || continue
@@ -426,7 +467,7 @@ controle_conformite() {
 empreinte() {
 	local f
 	for f in "$etat/systeme.db" "$etat/volume.db" "$confdir/integrite-systeme.conf" "$confdir/integrite-volume.conf" \
-		"$etat/dpkg-acceptes" "$etat/paquets-avant"; do
+		"$etat/dpkg-acceptes" "$etat/dpkg-empreintes" "$etat/paquets-avant"; do
 		# « if » et non « && » : un dernier fichier absent (aucune base, dossier d'état effacé)
 		# ne doit pas rendre 1, ce qui arrêtait verifier (set -e) avant l'URGENT.
 		if [ -f "$f" ]; then sha256sum <"$f" | cut -d' ' -f1; fi
@@ -487,11 +528,13 @@ refaire() { # <fichier attendu ou vide> [raison]
 			lister_refaire volume || die "liste des changements illisible (base du volume, AIDE code $aide_code) : rien n'est accepté, la base reste la même"
 		fi
 	fi
+	dpkg_ecarts >"$tmp/dpkg"
+	dpkg_empreintes <"$tmp/dpkg" >"$tmp/dpkg-empreintes"
+	preparer_paquets
 	# Liste attendue (affichée avant « oui ») : une différence apparue depuis, ni attendue ni
 	# contenu d'un paquet officiel, fait tout refuser, avant d'écrire quoi que ce soit.
 	if [ -n "$attendu" ]; then
 		[ -f "$attendu" ] || die "liste attendue $attendu absente : rien n'est accepté"
-		preparer_paquets
 		local base_ q2 p2
 		while read -r base_ q2 p2; do
 			[ -n "$p2" ] || continue
@@ -500,6 +543,9 @@ refaire() { # <fichier attendu ou vide> [raison]
 			if [ "$base_" = systeme ] && officiel "$q2" "$p2"; then continue; fi
 			hors+="- $q2 : $(propre "$p2")"$'\n'
 		done <<<"$tout"
+		while IFS= read -r p2; do
+			dpkg_accepte "$p2" || grep -qxF -- "$(masquer_pieges "$(dpkg_dire "$p2")")" "$attendu" || hors+="- $(dpkg_dire "$p2")"$'\n'
+		done <"$tmp/dpkg"
 		if [ -n "$hors" ]; then
 			masquer_pieges "La liste a changé depuis son affichage : rien n'est accepté, la base reste la même. En plus :
 $hors" >&2
@@ -512,7 +558,6 @@ $hors" >&2
 	chmod 0600 "$confdir"/integrite-*.conf
 	aide_lancer systeme --init
 	[ "$aide_code" -lt 14 ] && [ -f "$etat/systeme.db.neuf" ] || die "$(masquer_pieges "AIDE : base du système impossible ($(head -c 300 "$tmp/aide.err" | tr -c '[:print:]\n' '?'))")"
-	mv -f "$etat/systeme.db.neuf" "$etat/systeme.db"
 	if volume_monte; then
 		aide_lancer volume --init
 		[ "$aide_code" -lt 14 ] && [ -f "$etat/volume.db.neuf" ] || die "AIDE : base du volume impossible"
@@ -520,8 +565,9 @@ $hors" >&2
 	else
 		volume="non monté (base du volume gardée)"
 	fi
-	dpkg_ecarts >"$etat/dpkg-acceptes"
-	preparer_paquets
+	mv -f "$etat/systeme.db.neuf" "$etat/systeme.db"
+	cp "$tmp/dpkg" "$etat/dpkg-acceptes"
+	cp "$tmp/dpkg-empreintes" "$etat/dpkg-empreintes"
 	cp "$tmp/possedes" "$etat/paquets-avant"
 	controle_images >/dev/null || true
 	apres=$(empreinte)
@@ -578,8 +624,8 @@ verifier() { # [--sans-courriel]
 		# Seulement des mises à jour officielles : la base les prend (dit dans le bilan du lundi).
 		while IFS= read -r l; do
 			[ -n "$l" ] || continue
-			grep -qxF -- "$l" "$etat/dpkg-acceptes" 2>/dev/null && continue
-			pbs+=("fichier de paquet modifié (dpkg --verify) : $(propre "${l##* }")")
+			dpkg_accepte "$l" && continue
+			pbs+=("$(dpkg_dire "$l")")
 			n_paquets=$((n_paquets + 1))
 		done < <(dpkg_ecarts)
 		if [ ${#pbs[@]} -eq 0 ] && [ ${#maj[@]} -gt 0 ] && [ -f "$etat/systeme.db.neuf" ]; then
@@ -595,7 +641,9 @@ verifier() { # [--sans-courriel]
 		rm -f "$etat/systeme.db.neuf"
 	fi
 	if volume_monte; then
-		if [ -f "$etat/volume.db" ] && command -v "$aide_bin" >/dev/null 2>&1; then
+		if [ -f "$etat/systeme.db" ] && [ ! -f "$etat/volume.db" ]; then
+			pbs+=("base d'intégrité du volume absente (effacée ?)")
+		elif [ -f "$etat/volume.db" ] && command -v "$aide_bin" >/dev/null 2>&1; then
 			aide_lancer volume --check
 			if [ "$aide_code" -ge 14 ]; then pbs+=("AIDE en erreur (code $aide_code) sur la base du volume"); fi
 			ents=$(entrees "$aide_rapport") || ents=""
@@ -616,7 +664,7 @@ verifier() { # [--sans-courriel]
 	fi
 	n_ecarts=${#pbs[@]}
 	ecrire_etat alerte "$volume" "$sans_courriel"
-	local texte="Raison : Des fichiers du système ont changé.
+	local texte="Raison : Le contrôle d'intégrité a trouvé un écart.
 Le contrôle d'intégrité de la nuit (deploy/integrite.sh) a trouvé ${#pbs[@]} différence(s) avec l'empreinte du serveur sain.
 NE TOUCHE À RIEN, NE REDÉMARRE PAS : suis README, « Que faire si une alerte d'intégrité arrive ».
 
