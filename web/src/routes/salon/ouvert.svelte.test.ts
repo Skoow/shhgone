@@ -2,6 +2,7 @@
 // Écran de messagerie (conception du 9 décembre, §1) : ouvrir un salon de la liste confie son lien
 // en mémoire (jamais dans l'adresse) ; l'entrée d'historique ne garde que l'identifiant local de
 // l'entrée de la liste, pour que « Suivant » après « Précédent » rouvre le salon.
+import { flushSync } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { reprendreFragment } from "../../salon/liens";
 import type { Partage } from "../../storage/partages";
@@ -48,11 +49,12 @@ describe("ouvrir un salon de la liste", () => {
   });
 
   it("aperçu d'un message effacé ou retiré : il quitte la liste", () => {
-    noterApercu("p1", { texte: "Lina : secret", ms: 5, nonLus: 0, finMs: 1000 });
+    const fin = Date.now() + 60_000;
+    noterApercu("p1", { texte: "Lina : secret", ms: 5, nonLus: 0, finMs: fin });
     noterApercu("p2", { texte: "Noé : reste", ms: 5, nonLus: 0, finMs: null });
-    purgerApercus(999);
+    purgerApercus(fin - 1);
     expect(apercus.p1?.texte).toBe("Lina : secret");
-    purgerApercus(1000);
+    purgerApercus(fin);
     expect(Object.keys(apercus)).toEqual(["p2"]);
     noterApercu("p2", null);
     expect(apercus.p2).toBeUndefined();
@@ -65,6 +67,23 @@ describe("ouvrir un salon de la liste", () => {
     oublierApercus();
     expect(apercus.p1).toBeUndefined();
     expect(salonOuvert.id).toBeNull();
+  });
+});
+
+describe("aperçu d'un message arrivé à sa fin", () => {
+  it("la liste qui le retire et la conversation qui le note ne se relancent pas sans fin", () => {
+    let tours = 0;
+    const arreter = $effect.root(() => {
+      $effect.pre(() => purgerApercus(Date.now()));
+      $effect(() => {
+        tours++;
+        noterApercu("p1", { texte: "Lina : salut", ms: 5, nonLus: 0, finMs: Date.now() - 1 });
+      });
+    });
+    flushSync();
+    expect(tours).toBeLessThanOrEqual(2);
+    expect(apercus.p1).toBeUndefined();
+    arreter();
   });
 });
 

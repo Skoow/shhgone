@@ -40,9 +40,9 @@ export function prendreIdConfie(): string | null {
 /** Aperçus par identifiant d'entrée de « Salons » (mémoire de la page seulement). */
 export const apercus = $state<Record<string, Apercu>>({});
 
-/** `a` null : plus aucun message à montrer (effacé, retiré). */
+/** `a` null, ou déjà échu : aucun message à montrer (effacé, retiré). */
 export function noterApercu(id: string, a: Apercu | null): void {
-  if (!a) return void delete apercus[id];
+  if (!a || (a.finMs !== null && a.finMs <= Date.now())) return void delete apercus[id];
   const avant = apercus[id];
   if (avant && avant.texte === a.texte && avant.ms === a.ms && avant.nonLus === a.nonLus && avant.finMs === a.finMs) return;
   apercus[id] = a;
