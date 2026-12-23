@@ -3,6 +3,8 @@ package compte
 import (
 	"bytes"
 	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -443,5 +445,70 @@ func TestWebAuthnTestSeulementDansLesTests(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Ajout d'une passkey : déjà connue d'un autre compte, ou dixième atteinte entre le début et la fin.
+func TestAjoutPasskeyRefuse(t *testing.T) {
+	b := nouveauBanc(t)
+	b.s.wa = ceremoniesTest(t)
+	h, j, _ := b.inscrire(t, "lea")
+	h2, _, _ := b.inscrire(t, "leo")
+	c := b.session(t, j)
+	inserer := func(h [16]byte, p Passkey) {
+		t.Helper()
+		if err := b.s.tx(func(tx *sql.Tx) error { return insererPasskeyTx(tx, h, p, b.clk.Now()) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	debut := func() ([32]byte, []byte) {
+		t.Helper()
+		jeton, opts, err := b.s.PasskeysDebut(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cred, _, err := webauthntest.Nouveau(-7).Creer(opts, origineTest, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return jeton, cred
+	}
+	jeton, cred := debut()
+	var id struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(cred, &id); err != nil {
+		t.Fatal(err)
+	}
+	connue := passkeyTest()
+	var err error
+	if connue.CredID, err = base64.RawURLEncoding.DecodeString(id.ID); err != nil {
+		t.Fatal(err)
+	}
+	inserer(h2, connue)
+	if err := b.s.PasskeysFin(c, jeton, cred, nil, nil); !errors.Is(err, ErrRequete) {
+		t.Fatal("passkey d'un autre compte :", err)
+	}
+	jeton, cred = debut()
+	for len(b.credsDe(t, h)) < PasskeysMax {
+		inserer(h, passkeyTest())
+	}
+	if err := b.s.PasskeysFin(c, jeton, cred, nil, nil); !errors.Is(err, ErrPasskeysMax) {
+		t.Fatal("onzième passkey :", err)
+	}
+}
+
+// Deux connexions finies dans le désordre : le compteur de signatures gardé ne recule pas.
+func TestCompteurNeReculePas(t *testing.T) {
+	b := nouveauBanc(t)
+	h, _, _ := b.inscrire(t, "lea")
+	cred := b.credsDe(t, h)[0]
+	for _, n := range []uint32{7, 5} {
+		if err := b.s.noterCompteur(cred, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := lignes(t, b.db, `SELECT sign_count FROM passkeys WHERE cred_id=?`, cred); n[0] != "7" {
+		t.Fatal(n)
 	}
 }

@@ -51,8 +51,8 @@ func TestLireClesDerivations(t *testing.T) {
 
 func TestLireClesRefuse(t *testing.T) {
 	cas := map[string]string{
-		"31 octets": ecrireCle(t, make([]byte, 31), 0o600),
-		"33 octets": ecrireCle(t, make([]byte, 33), 0o600),
+		"31 octets": ecrireCle(t, bytes.Repeat([]byte{1}, 31), 0o600),
+		"33 octets": ecrireCle(t, bytes.Repeat([]byte{1}, 33), 0o600),
 		"0644":      ecrireCle(t, bytes.Repeat([]byte{1}, 32), 0o644),
 		"0640":      ecrireCle(t, bytes.Repeat([]byte{1}, 32), 0o640),
 		"0700":      ecrireCle(t, bytes.Repeat([]byte{1}, 32), 0o700),

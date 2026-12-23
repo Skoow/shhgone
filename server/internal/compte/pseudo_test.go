@@ -170,7 +170,7 @@ func TestPseudoInterdits(t *testing.T) {
 	}
 }
 
-// interdits.txt : chaque ligne est « exact <forme> » ou « contient <forme> », forme canonique
+// interdits.txt : chaque ligne est « exact <forme> », « contient <forme> » ou « bord <forme> », forme canonique
 // (minuscules, sans espace ni ponctuation ASCII, « i » déjà replié en « l ») ; aucune forme en double ; aucune forme
 // « exact » n'est déjà dans reserves.txt (liste commune au moteur, à ne pas dédoubler ; une
 // marque de reserves.txt peut être reprise en « contient »).

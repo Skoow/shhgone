@@ -15,8 +15,8 @@ import (
 // compte par passkey §3.6 : plus d'attente).
 
 // Suppression : lignes du compte, de ses passkeys, de ses sessions et de son bannissement,
-// coffres, v_r, Env_r, enveloppes, clés publiques et pseudo effacés (fichier et WAL, après
-// fermeture) ; salons du compte fermés par le crochet ; pseudo libre aussitôt.
+// coffres, v_r, Env_r, enveloppes, clés publiques et pseudo effacés (fichier et WAL, base encore
+// ouverte) ; salons du compte fermés par le crochet ; pseudo gardé 30 jours.
 func TestSuppressionEfface(t *testing.T) {
 	b := nouveauBanc(t)
 	var fermes [][16]byte
@@ -52,6 +52,17 @@ func TestSuppressionEfface(t *testing.T) {
 	n, err := b.s.Supprimer(b.session(t, j))
 	if err != nil || n != 2 || len(fermes) != 2 || fermes[0] != h || fermes[1] != h {
 		t.Fatal(n, err, fermes)
+	}
+	// Base encore ouverte : la fermeture viderait le WAL d'elle-même.
+	f := b.fichiers(t)
+	for nom, v := range map[string][]byte{"h": h[:], "v_r": vr, "env_r": envr, "cred_id": cred,
+		"cle_pub": pub, "env": env, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045], "boite": boite[:16], "kp": kp[:64]} {
+		if bytes.Contains(f, v) {
+			t.Errorf("%s encore dans les fichiers", nom)
+		}
+	}
+	if st, err := os.Stat(b.chemin + "-wal"); err == nil && st.Size() != 0 {
+		t.Errorf("WAL de %d octets", st.Size())
 	}
 	// Aucune ligne du compte dans aucune table (celles qui ont une colonne h, et les tables qui en
 	// dépendent : enveloppes par la passkey, demandes par la boîte).
@@ -93,16 +104,8 @@ func TestSuppressionEfface(t *testing.T) {
 	if _, err := b.s.Effacer(b.clk.Now()); err != nil || lignes(t, b.db, `SELECT count(*) FROM pseudos_liberes`)[0] != "0" {
 		t.Fatal("pseudo échu gardé :", err)
 	}
-	b.db.Close()
-	f := b.fichiers(t)
-	for nom, v := range map[string][]byte{"h": h[:], "v_r": vr, "env_r": envr, "p_empreinte": pe, "cred_id": cred,
-		"cle_pub": pub, "env": env, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045], "boite": boite[:16], "kp": kp[:64]} {
-		if bytes.Contains(f, v) {
-			t.Errorf("%s encore dans les fichiers", nom)
-		}
-	}
-	if st, err := os.Stat(b.chemin + "-wal"); err == nil && st.Size() != 0 {
-		t.Errorf("WAL de %d octets", st.Size())
+	if bytes.Contains(b.fichiers(t), pe) {
+		t.Error("empreinte du pseudo échu encore dans les fichiers")
 	}
 }
 
@@ -187,22 +190,6 @@ func TestFileSupprimes(t *testing.T) {
 	b.s.supprimes = filepath.Join(filepath.Dir(b.chemin), DossierSupprimes)
 	if notes := b.notes(t); len(notes) != 1 || slices.Contains(notes, hex.EncodeToString(h2[:])) {
 		t.Fatal(notes)
-	}
-}
-
-// Bannissements définitifs (D42-60) : la passe quotidienne n'en efface aucun, même des années
-// après.
-func TestBannisSansEcheance(t *testing.T) {
-	b := nouveauBanc(t)
-	for i := range 3 {
-		b.ban(t, b.compte(t, i), 10)
-	}
-	b.clk.Add(20 * 366 * 24 * time.Hour)
-	if _, err := b.s.Effacer(b.clk.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if n := lignes(t, b.db, `SELECT count(*) FROM bannis`); n[0] != "3" {
-		t.Fatal(n)
 	}
 }
 

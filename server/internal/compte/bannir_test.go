@@ -67,8 +67,9 @@ func (b *banc) credsDe(t *testing.T, h [16]byte) [][]byte {
 // Bannir : salons du compte fermés (crochet du salon, deux passes comme la suppression), puis le
 // compte effacé avec tout ce qui le touche (coffres, v_r, Env_r, passkeys, enveloppes,
 // sessions) ; il ne reste qu'une ligne bannis (jour, motif, salons fermés) et ses passkeys
-// (empreinte, clé publique, algorithme, BE) ; son pseudo redevient libre (D42-61). Plus de connexion (passkey ou clé de récupération
-// inconnues), plus de création de salon (compte inconnu).
+// (empreinte, clé publique, algorithme, BE) ; son pseudo exact reste pris, ses sosies redeviennent
+// libres. Plus de connexion (passkey ou clé de récupération inconnues), plus de création de salon
+// (compte inconnu).
 func TestBannirEffaceToutLeCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	_, jLeo, _ := b.inscrire(t, "leo")
@@ -102,6 +103,19 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	r := b.ban(t, h, 6)
 	if r.SalonsFermes != 3 || len(passes) != 2 || passes[0] != h || passes[1] != h {
 		t.Fatalf("%+v %v", r, passes)
+	}
+	// Rien de lisible du compte ne reste dans les fichiers (base et WAL) : ni h, ni v_r, ni
+	// Env_r, ni coffres, ni identifiants de passkey en clair. Seules restent les empreintes.
+	// Base encore ouverte : la fermeture viderait le WAL d'elle-même.
+	f := b.fichiers(t)
+	vus := map[string][]byte{"h": h[:], "p_empreinte": pe, "v_r": vr, "env_r": envr, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045]}
+	for i, c := range creds {
+		vus["cred_id "+string(rune('0'+i))] = c
+	}
+	for nom, v := range vus {
+		if bytes.Contains(f, v) {
+			t.Errorf("%s encore dans les fichiers", nom)
+		}
 	}
 	b.exigerNote(t, h)
 	auj := b.aujourdhui()
@@ -154,8 +168,6 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	if v, err := b.s.VueCompte(h); err != nil || v.Existe {
 		t.Fatal(v, err)
 	}
-	// Rien de lisible du compte ne reste dans les fichiers (base et WAL) : ni h, ni v_r, ni
-	// Env_r, ni coffres, ni identifiants de passkey en clair. Seules restent les empreintes.
 	// Pseudo du banni (« lea »), quelle que soit la casse : indisponible ; ses autres sosies
 	// (« le-a ») : libres, sa forme canonique n'étant plus gardée par aucun compte.
 	for _, meme := range []string{"lea", "Lea", "LEA"} {
@@ -166,17 +178,6 @@ func TestBannirEffaceToutLeCompte(t *testing.T) {
 	for _, sosie := range []string{"le-a", "Le_a"} {
 		if libre, err := b.s.PseudoVerifier(b.session(t, jLeo), []byte("lea"), []byte(sosie)); err != nil || !libre {
 			t.Fatal("sosie du pseudo banni indisponible :", sosie, libre, err)
-		}
-	}
-	b.db.Close()
-	f := b.fichiers(t)
-	vus := map[string][]byte{"h": h[:], "p_empreinte": pe, "v_r": vr, "env_r": envr, "blob_profil": bp[45:1045], "blob_prive": bv[45:1045]}
-	for i, c := range creds {
-		vus["cred_id "+string(rune('0'+i))] = c
-	}
-	for nom, v := range vus {
-		if bytes.Contains(f, v) {
-			t.Errorf("%s encore dans les fichiers", nom)
 		}
 	}
 	// Compte inconnu (supprimé ou déjà banni) : rien n'est banni.
@@ -438,8 +439,8 @@ func TestIDBan(t *testing.T) {
 		if got, ok := lireIDBan(s); !ok || got != k {
 			t.Fatal(s, got)
 		}
-		if got, ok := lireIDBan("b" + s[1:]); ok && got != k {
-			t.Fatal("minuscules")
+		if got, ok := lireIDBan(strings.ToLower(s)); !ok || got != k {
+			t.Fatal("minuscules :", s, got)
 		}
 	}
 	for _, non := range []string{"", "B-", "B-0000-0000-0000", "B-0000-0000-000000", "X-0000-0000-00000", "B-0000-0000-0000U",

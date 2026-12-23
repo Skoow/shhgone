@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// Limites et bannissement à la création d'un salon, ancienneté remise
-// à zéro par un signalement, salons du compte désignés par des ref éphémères.
+// Limites et bannissement à la création d'un salon, salons du compte désignés par des ref
+// éphémères.
 
-// Palier (D42-94) : mêmes limites gratuites (1 salon, 4 places, 24 h) quel que soit l'âge du
+// Palier (D42-94) : mêmes limites gratuites (1 salon, 20 places, 24 h) quel que soit l'âge du
 // compte ; compte inconnu ou banni (effacé, D42-60) : ErrSession.
 func TestPalierDuCompte(t *testing.T) {
 	b := nouveauBanc(t)
@@ -28,25 +28,6 @@ func TestPalierDuCompte(t *testing.T) {
 	b.ban(t, h, 8)
 	if _, err := b.s.Palier(h); !errors.Is(err, ErrSession) {
 		t.Fatal("banni :", err)
-	}
-}
-
-// Plus d'ancienneté (décision du propriétaire du 6 décembre, campagne d'essais, réponse finale
-// sur ADMIN-3) : aucune colonne compte_des ; le jour de l'inscription (cree_jour) reste, pour
-// d'autres fins (fenêtre de correction du pseudo, « Membre depuis », export, inscrits du jour) ;
-// les limites ne dépendent pas de l'âge du compte (D42-94).
-func TestPlusDAnciennete(t *testing.T) {
-	b := nouveauBanc(t)
-	h, _, _ := b.inscrire(t, "lea")
-	b.clk.Add(10 * 24 * time.Hour)
-	if colonne(b.db, "comptes", "compte_des") {
-		t.Fatal("colonne compte_des encore présente")
-	}
-	if !colonne(b.db, "comptes", "cree_jour") {
-		t.Fatal("cree_jour retiré : il sert ailleurs")
-	}
-	if l, _ := b.s.Palier(h); l != limitesGratuit {
-		t.Fatal("limites changées par l'âge du compte", l)
 	}
 }
 

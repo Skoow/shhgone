@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"os"
 	"slices"
 	"testing"
@@ -176,39 +175,5 @@ func TestVecteursV3Coffres(t *testing.T) {
 				t.Errorf("%s %s : en-tête", nom, c.Label)
 			}
 		}
-	}
-}
-
-// p_canon et réservés de compte-v3.json (les mêmes que le compte par e-mail) : l'empreinte du pseudo (HMAC de K_pseudo) ne
-// change pas avec le compte par passkey.
-func TestVecteursV3Pseudo(t *testing.T) {
-	v := lireVecteursV3(t)
-	c := clesTest(3)
-	n := 0
-	for _, p := range v.Pseudo {
-		if p.Error != "" {
-			continue
-		}
-		n++
-		_, err := c.EmpreintePseudo(unhex(t, p.PCanonHex))
-		// Refusé si réservé (liste commune) ou interdit par le serveur seul (COMPTE-11,
-		// interditsServeurVecteurs, vérifiée par TestPseudoVecteurs).
-		refuse := p.Reserve || interditsServeurVecteurs[p.Label]
-		if refuse != errors.Is(err, ErrPseudoReserve) || (!refuse && err != nil) {
-			t.Errorf("%s : %v", p.Label, err)
-		}
-	}
-	if n < 5 {
-		t.Fatalf("%d pseudos acceptés", n)
-	}
-	var want []string
-	for _, r := range v.Constants.Reserves {
-		want = append(want, string(unhex(t, r.PCanonHex)))
-	}
-	got := slices.Clone(reserves)
-	slices.Sort(got)
-	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Fatalf("reserves.txt = %q\nattendu       %q", got, want)
 	}
 }

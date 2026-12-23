@@ -63,6 +63,33 @@ func TestInscriptionMemeDelaiTelephoneEtOrdinateur(t *testing.T) {
 	}
 }
 
+// SHH_COMPTES_MAX : plein, l'inscription est refusée dès le début, et à la fin si la dernière place
+// est partie entre-temps.
+func TestComptesMax(t *testing.T) {
+	b := nouveauBanc(t)
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 1, Jour: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("2001:db8:1:1::1")
+	jeton, opts, err := s.InscriptionDebut(ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred, _, err := webauthntest.Nouveau(-7).Creer(opts, origineTest, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.inscrire(t, "leo")
+	if _, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest("lea"), FinInscription{Credential: cred}, OptionsSession{},
+		nouvelAppareil().signer(jeton)); !errors.Is(err, ErrBusy) || b.nComptes(t) != 1 {
+		t.Fatal("fin :", err)
+	}
+	if _, _, err := s.InscriptionDebut(ip); !errors.Is(err, ErrBusy) {
+		t.Fatal("début :", err)
+	}
+}
+
 // BenchmarkInscriptionDebut : inscription/debut permis (options WebAuthn, étape en mémoire).
 //
 //	go test -run '^$' -bench 'InscriptionDebut' -benchmem ./internal/compte/

@@ -46,7 +46,7 @@ func lignes(t *testing.T, db *sql.DB, q string, args ...any) []string {
 	return out
 }
 
-// Conception du compte par passkey §6.3 : schéma 3 exact de comptes.db (tables, colonnes,
+// Conception du compte par passkey §6.3 : schéma exact de comptes.db (tables, colonnes,
 // index), rien d'autre ; aucune colonne texte ; aucune colonne d'adresse, de mot de passe, de
 // TOTP, de séquestre, d'AAGUID, de BS ni de date d'usage. Schéma 4 : sign_count, compteur de
 // signatures WebAuthn (refus d'un compteur qui recule, demande de l'audit du 25 novembre).

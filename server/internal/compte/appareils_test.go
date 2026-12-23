@@ -163,15 +163,20 @@ func TestAppareilConnu(t *testing.T) {
 }
 
 // Une demande échue jamais relevée est oubliée DemandeOubliJours jours après sa fin : un autre
-// appareil peut alors demander, et Effacer la retire.
+// appareil peut alors demander, avant même qu'Effacer la retire.
 func TestDemandeOubliee(t *testing.T) {
-	b := nouveauBanc(t)
-	h, _, _ := b.inscrire(t, "lea")
-	aR := alea32()
-	if _, err := b.recupAvec(t, h, aR, nouvelAppareil()); err != nil {
+	b, h, aR, _, at := enAttente(t)
+	b.clk.Add(time.Duration(at.Fin-b.clk.Now().Unix())*time.Second + DemandeOubliJours*24*time.Hour - time.Second)
+	var dc ErrDemandeEnCours
+	if _, err := b.recupAvec(t, h, aR, nouvelAppareil()); !errors.As(err, &dc) {
+		t.Fatal("oubliée trop tôt :", err)
+	}
+	b.clk.Add(time.Second)
+	at2 := attente(t, func() error { _, err := b.recupAvec(t, h, aR, nouvelAppareil()); return err }())
+	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
 		t.Fatal(err)
 	}
-	at := attente(t, func() error { _, err := b.recupAvec(t, h, aR, nouvelAppareil()); return err }())
+	at = at2
 	b.clk.Add(time.Duration(at.Fin-b.clk.Now().Unix())*time.Second + DemandeOubliJours*24*time.Hour)
 	if _, err := b.s.Effacer(b.clk.Now()); err != nil {
 		t.Fatal(err)
@@ -179,7 +184,6 @@ func TestDemandeOubliee(t *testing.T) {
 	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
 		t.Fatal(err)
 	}
-	attente(t, func() error { _, err := b.recupAvec(t, h, aR, nouvelAppareil()); return err }())
 }
 
 // enAttente : A connu et en session, V en attente par la clé de récupération.
@@ -289,5 +293,61 @@ func TestRefusPendantAttendre(t *testing.T) {
 	t.Cleanup(func() { crochetAttendre = nil })
 	if _, err := b.s.Attendre(at.Jeton); !errors.Is(err, ErrAppareilRefuse) {
 		t.Fatal(err)
+	}
+}
+
+// Au plus AppareilsMax appareils connus et RefusesMax refusés par compte, les plus récents gardés.
+func TestBornesAppareils(t *testing.T) {
+	b := nouveauBanc(t)
+	h, _, _ := b.inscrire(t, "lea")
+	aR := alea32()
+	entrer := func(a appareilTest, accepter bool, j [32]byte) Ouverture {
+		_, err := b.recupAvec(t, h, aR, a)
+		at := attente(t, err)
+		b.s.rendreRecente(b.session(t, j), nil)
+		if err := b.s.Repondre(b.session(t, j), accepter); err != nil {
+			t.Fatal(err)
+		}
+		if !accepter {
+			b.clk.Add(PauseJours * 24 * time.Hour)
+			return Ouverture{}
+		}
+		o, err := b.s.Attendre(at.Jeton)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	compter := func(refuse int) (n int) {
+		b.db.QueryRow(`SELECT count(*) FROM appareils WHERE h=? AND refuse=?`, h[:], refuse).Scan(&n)
+		return n
+	}
+	premier := nouvelAppareil()
+	o, err := b.recupAvec(t, h, aR, premier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dernier appareilTest
+	for range AppareilsMax {
+		dernier = nouvelAppareil()
+		o = entrer(dernier, true, o.Jeton)
+	}
+	if n := compter(0); n != AppareilsMax {
+		t.Fatal(n, "appareils connus")
+	}
+	_, err = b.recupAvec(t, h, aR, premier)
+	attente(t, err) // le plus ancien, oublié, demande à nouveau
+	if err := b.s.Repondre(b.session(t, o.Jeton), false); err != nil {
+		t.Fatal(err)
+	}
+	for range RefusesMax {
+		b.clk.Add(PauseJours * 24 * time.Hour)
+		if o, err = b.recupAvec(t, h, aR, dernier); err != nil {
+			t.Fatal("appareil connu :", err)
+		}
+		entrer(nouvelAppareil(), false, o.Jeton)
+	}
+	if n := compter(1); n != RefusesMax {
+		t.Fatal(n, "appareils refusés")
 	}
 }

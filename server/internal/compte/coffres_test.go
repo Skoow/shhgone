@@ -84,10 +84,16 @@ func TestDeuxCoffresIndependants(t *testing.T) {
 func TestCoffresParCompte(t *testing.T) {
 	b := nouveauBanc(t)
 	_, ja, _ := b.inscrire(t, "lea")
-	_, _, db := b.inscrire(t, "leo")
-	ca, _ := b.s.Session(ja)
+	_, jb, nb := b.inscrire(t, "leo")
+	ca, cb := b.session(t, ja), b.session(t, jb)
 	blob, _, err := b.s.LireCoffre(ca, Prive)
-	if err != nil || bytes.Equal(blob, db.BlobPrive) {
+	if err != nil || bytes.Equal(blob, nb.BlobPrive) {
 		t.Fatal(err)
+	}
+	if _, err := b.s.EcrireCoffre(ca, Prive, 1, coffreTest("SHH-ACCT1", 2, 4096)); err != nil {
+		t.Fatal(err)
+	}
+	if blob, gen, err := b.s.LireCoffre(cb, Prive); err != nil || gen != 1 || !bytes.Equal(blob, nb.BlobPrive) {
+		t.Fatal("coffre de l'autre compte changé :", gen, err)
 	}
 }
