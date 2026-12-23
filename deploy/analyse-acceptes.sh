@@ -37,6 +37,13 @@ gosec)
 	jq -r '.Issues[] | [.rule_id, .file, (.line | split("-")[0])] | @tsv' "$rapport" >"$w/brut"
 	;;
 semgrep)
+	# Une règle ou un fichier en erreur n'est pas « rien trouvé » ; un fichier lu en partie
+	# (avertissement) est dit.
+	jq -r '.errors[]? | "semgrep : \(.level // "?") : \(.path // "") \(.message // .type // "" | tostring | .[0:300])"' "$rapport" >&2
+	if [ "$(jq '[.errors[]? | select(.level != "warn" and .level != "info")] | length' "$rapport")" != 0 ]; then
+		echo "semgrep : erreurs d'analyse (ci-dessus)" >&2
+		exit 1
+	fi
 	jq -r '.results[] | [(.check_id | split(".") | last), .path, (.start.line | tostring)] | @tsv' "$rapport" >"$w/brut"
 	;;
 *)

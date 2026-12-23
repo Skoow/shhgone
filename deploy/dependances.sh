@@ -91,7 +91,8 @@ dependances_verifier() {
 	liste=$(_deps_liste "$depot" "$c" | LC_ALL=C sort -u |
 		grep -E $'^(go|npm|crates)\t[A-Za-z0-9@][A-Za-z0-9@/._+~-]{0,213}\tv?[0-9A-Za-z][0-9A-Za-z.+_~-]{0,63}$' || true)
 	n=$(printf '%s' "$liste" | grep -c . || true)
-	if [ "$n" = 0 ] || [ "$n" -gt 1000 ]; then
+	# Un écosystème vide : fichier de dépendances déplacé ou illisible, pas « rien à signaler ».
+	if [ "$(cut -f1 <<<"$liste" | sort -u | paste -sd,)" != crates,go,npm ] || [ "$n" -gt 1000 ]; then
 		printf '%s\n' "$echec"
 		return 0
 	fi
@@ -110,7 +111,7 @@ dependances_verifier() {
 	ids=$(paste <(printf '%s\n' "$liste") <(printf '%s' "$reponse" | jq -c '.results[] | [(.vulns // [])[] | .id]') |
 		jq -rR 'split("\t") as $l | ($l[3] | fromjson)[] | select(type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$"))
 			| "\($l[0])\t\($l[1])\t\($l[2])\t\(.)"' 2>/dev/null | head -n 100) || ids=
-	# Détails (gravité, alias), 40 avis distincts au plus, 10 s chacun, 60 s en tout. Un avis
+	# Détails (gravité, alias), 40 avis distincts au plus, 10 s chacun, 90 s en tout. Un avis
 	# illisible ou pas lu à temps : contrôle entier « lu »: false (sans ses alias, une exception
 	# décidée ne serait pas reconnue : rouge à tort).
 	details='{}'

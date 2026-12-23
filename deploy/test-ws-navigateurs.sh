@@ -206,9 +206,11 @@ for nav in $navigateurs; do
 			"$nav : sans la règle 421, $c reçu en « $(recu sans421 $c) » ($r)"
 	done
 	r=$(essai "$nav" xconnect $((base + 8)) 0) || { ko "$nav : essai http2xconnect=1"; continue; }
-	egal "$(champ "$r" page) $(champ "$r" boites) $(champ "$r" salon)" "h2 erreur ouvert" \
-		"$nav : http2xconnect=1 : WebSocket multiplexé en HTTP/2, 421 non réessayé (boîtes en échec), salon ouvert en $(recu xconnect /api/rooms/ws)" \
-		"$nav : http2xconnect=1 ($r ; salon reçu en $(recu xconnect /api/rooms/ws))"
+	# boites : refusé en HTTP/2 (421), jamais reçu par l'amont : le navigateur n'a pas réessayé.
+	vu="$(champ "$r" page) $(champ "$r" boites) $(champ "$r" salon) ; boîtes : $(recu xconnect /api/boxes/ws) ; salon : $(recu xconnect /api/rooms/ws)"
+	egal "$vu" "h2 erreur ouvert ; boîtes :  ; salon : HTTP/2.0" \
+		"$nav : http2xconnect=1 : WebSocket multiplexé en HTTP/2, 421 non réessayé (boîtes en échec), salon ouvert en HTTP/2.0" \
+		"$nav : http2xconnect=1 ($vu)"
 done
 
 if [ "$fails" = 0 ]; then echo "RÉUSSI : tous les contrôles passent."; else

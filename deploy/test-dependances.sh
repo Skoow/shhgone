@@ -5,7 +5,7 @@
 # crates de crates.io seulement) ; requête faite des seuls noms et versions ; failles par
 # écosystème, gravité, exceptions (« acceptée jusqu'au ») ; réponse invalide, énorme, hors délai
 # ou réseau en panne : « lu »: false, jamais une faille inventée ; exceptions identiques à
-# engine/.cargo/audit.toml ; écriture du fichier d'état (atomique, 0644, sections gardées, objet
+# engine/.cargo/audit.toml (avis et dates) ; un écosystème vide : « lu »: false ; écriture du fichier d'état (atomique, 0644, sections gardées, objet
 # invalide refusé).
 set -euo pipefail
 export LC_ALL=C
@@ -22,9 +22,9 @@ ko() {
 # shellcheck source=deploy/dependances.sh
 . "$here/dependances.sh"
 
-# --- Dépôt d'essai : un commit avec les trois fichiers de dépendances ----------------------------
+# --- Dépôt d'essai : un commit avec les fichiers de dépendances ----------------------------------
 d=$w/depot
-mkdir -p "$d/server" "$d/deploy/shhcheck" "$d/web" "$d/engine"
+mkdir -p "$d/server" "$d/deploy/shhcheck" "$d/deploy/caddy" "$d/web" "$d/engine"
 cat >"$d/server/go.mod" <<'EOF'
 module github.com/skoow/shhdrop/server
 
@@ -46,6 +46,11 @@ go 1.26.0
 toolchain go1.27.4
 
 require github.com/pion/turn/v4 v4.0.0
+EOF
+cat >"$d/deploy/caddy/go.mod" <<'EOF'
+module github.com/skoow/shhdrop/deploy/caddy
+
+require github.com/caddyserver/caddy/v2 v2.11.9
 EOF
 cat >"$d/web/package-lock.json" <<'EOF'
 {"name":"w","lockfileVersion":3,"packages":{
@@ -81,7 +86,7 @@ c=$(git -C "$d" rev-parse HEAD)
 
 # 1. Liste des paquets.
 _deps_liste "$d" "$c" | sort >"$w/liste"
-attendu=$'crates\tcrypto-bigint\t0.5.5\ncrates\tserde\t1.0.200\ngo\tgithub.com/pion/turn/v4\tv4.0.0\ngo\tgolang.org/x/net\tv0.30.0\ngo\tmodernc.org/sqlite\tv1.34.1\ngo\tstdlib\t1.27.4\ngo\tstdlib\t1.27.4\nnpm\t@scope/outil\t1.2.3\nnpm\tb\t2.0.0\nnpm\tpdfjs-dist\t6.5.438'
+attendu=$'crates\tcrypto-bigint\t0.5.5\ncrates\tserde\t1.0.200\ngo\tgithub.com/caddyserver/caddy/v2\tv2.11.9\ngo\tgithub.com/pion/turn/v4\tv4.0.0\ngo\tgolang.org/x/net\tv0.30.0\ngo\tmodernc.org/sqlite\tv1.34.1\ngo\tstdlib\t1.27.4\ngo\tstdlib\t1.27.4\nnpm\t@scope/outil\t1.2.3\nnpm\tb\t2.0.0\nnpm\tpdfjs-dist\t6.5.438'
 [ "$(cat "$w/liste")" = "$attendu" ] || ko "liste des paquets :"$'\n'"$(cat "$w/liste")"
 
 # --- Fausse API OSV ------------------------------------------------------------------------------
@@ -133,10 +138,10 @@ verifier() { # <mode> : section dans $w/<mode>.json
 # 2. Aucune faille.
 verifier vert
 jq -e --arg c "$c" '.lu == true and .commit == $c and .date_controle == 1800000000 and .failles == [] and
-	(.ecosystemes | map("\(.nom)=\(.paquets)/\(.failles)/\(.toutes)") | join(" ")) == "go=4/0/true npm=3/0/false crates=2/0/true"' \
+	(.ecosystemes | map("\(.nom)=\(.paquets)/\(.failles)/\(.toutes)") | join(" ")) == "go=5/0/true npm=3/0/false crates=2/0/true"' \
 	"$w/vert.json" >/dev/null || ko "vert : $(cat "$w/vert.json")"
 # Requête : seulement des noms, des versions et des écosystèmes ; Go sans « v ».
-jq -e '(.queries | length) == 9 and all(.queries[]; (keys == ["package", "version"]) and (.package | keys) == ["ecosystem", "name"])
+jq -e '(.queries | length) == 10 and all(.queries[]; (keys == ["package", "version"]) and (.package | keys) == ["ecosystem", "name"])
 	and any(.queries[]; .package == {name: "stdlib", ecosystem: "Go"} and .version == "1.27.4")
 	and any(.queries[]; .package.name == "golang.org/x/net" and .version == "0.30.0")
 	and any(.queries[]; .package == {name: "@scope/outil", ecosystem: "npm"})
@@ -194,12 +199,25 @@ autre=$(jq -c '.commit = ("f" * 40)' <<<"$ok_prec")
 [ "$(dependances_fusionner 'abîmé' "$rate")" = "$(jq -c . <<<"$rate")" ] || ko "fusion : précédent abîmé"
 [ "$(dependances_fusionner "$rate" "$ok_prec")" = "$(jq -c . <<<"$ok_prec")" ] || ko "fusion : contrôle réussi remplacé"
 
+# 4 bis. Un fichier de dépendances absent du commit : contrôle non fait, jamais « rien à signaler ».
+echo vert >"$w/mode"
+for f in web/package-lock.json engine/Cargo.lock "server/go.mod deploy/shhcheck/go.mod deploy/caddy/go.mod"; do
+	# shellcheck disable=SC2086 # liste de fichiers
+	git -C "$d" rm -q --cached $f
+	git -C "$d" -c user.name=t -c user.email=t@exemple.test -c commit.gpgsign=false commit -qm "sans $f"
+	[ "$(dependances_verifier "$d" "$(git -C "$d" rev-parse HEAD)" | jq .lu)" = false ] || ko "sans $f : contrôle dit réussi"
+	git -C "$d" reset -q "$c"
+done
+
 # 5. Exceptions identiques à engine/.cargo/audit.toml.
 a=$(grep -oE '"RUSTSEC-[0-9]{4}-[0-9]{4}"' "$here/../engine/.cargo/audit.toml" | tr -d '"' | sort)
 b=$(grep -v '^#' "$here/osv-exceptions.txt" | awk 'NF {print $1}' | sort)
 [ -n "$a" ] && [ "$a" = "$b" ] || ko "osv-exceptions.txt et engine/.cargo/audit.toml diffèrent :"$'\n'"$a"$'\n---\n'"$b"
+mois=(janvier février mars avril mai juin juillet août septembre octobre novembre décembre)
 while read -r _ jour _; do
 	date -u -d "$jour" +%s >/dev/null 2>&1 && [[ $jour =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ko "osv-exceptions.txt : date « $jour »"
+	IFS=- read -r an mm jj <<<"$jour"
+	grep -qE "^ *# .*$((10#$jj)) ${mois[10#$mm - 1]} $an" "$here/../engine/.cargo/audit.toml" || ko "osv-exceptions.txt : date $jour absente d'audit.toml"
 done < <(grep -v '^#' "$here/osv-exceptions.txt" | awk 'NF')
 
 # 6. Fichier d'état : atomique, 0644, sections gardées, objet invalide refusé.

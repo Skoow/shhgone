@@ -49,7 +49,7 @@ telecharger() {
 	curl -fsS --max-time 30 --retry 2 "${entetes[@]}" "$1"
 }
 
-# comparer NOM ACTUELLE DERNIERE DATE_ISO OU : signale DERNIERE si elle diffère et a plus de
+# comparer NOM ACTUELLE DERNIERE DATE_ISO OU : signale DERNIERE si elle est plus récente et a plus de
 # DELAI_JOURS jours.
 comparer() {
 	local nom=$1 actuelle=$2 derniere=$3 date=$4 ou=$5 age
@@ -59,7 +59,7 @@ comparer() {
 		return
 	fi
 	age=$(((maintenant - $(date -u -d "$date" +%s)) / 86400))
-	if [ "$derniere" = "$actuelle" ]; then
+	if [ "$(printf '%s\n' "$actuelle" "$derniere" | sort -V | tail -n 1)" = "$actuelle" ]; then
 		printf '%-14s %-10s à jour\n' "$nom" "$actuelle"
 	elif [ "$age" -lt "$DELAI_JOURS" ]; then
 		printf '%-14s %-10s %s publiée il y a %s j : attendre %s j\n' "$nom" "$actuelle" "$derniere" "$age" "$DELAI_JOURS"

@@ -131,7 +131,8 @@ lancer_apt() {
 action_systeme() {
 	local sortie n=0 reboot=false
 	r_json=""
-	if ! lancer_apt update >&2; then
+	# --error-on=any : sans lui, un miroir injoignable n'est qu'un avertissement (code 0).
+	if ! lancer_apt --error-on=any update >&2; then
 		r_etat=echec
 		r_texte="❌ Mises à jour du système : liste des paquets non relue (apt-get update ; miroir injoignable ?)"
 		return
@@ -143,7 +144,11 @@ action_systeme() {
 		r_etat=echec
 	fi
 	printf '%s\n' "$sortie" >&2
-	if [[ $sortie =~ (^|$'\n')([0-9]{1,6})\ upgraded, ]]; then n=${BASH_REMATCH[2]}; fi
+	if [ "$r_etat" = echec ]; then
+		n=$(grep -c '^Setting up ' <<<"$sortie" || true)
+	elif [[ $sortie =~ (^|$'\n')([0-9]{1,6})\ upgraded, ]]; then
+		n=${BASH_REMATCH[2]}
+	fi
 	if [ -e "${SHH_ACTIONS_REBOOT:-/var/run/reboot-required}" ]; then reboot=true; fi
 	r_json=",\"paquets\":$n,\"redemarrage\":$reboot"
 	if [ "$r_etat" = reussie ]; then
@@ -182,10 +187,14 @@ verifier_site() {
 		ligne=$(sed -n '6p' -- "$tmp/image.json")
 		[[ $ligne =~ ^\ \ \"image\":\ \"[a-z0-9./-]+@(sha256:[0-9a-f]{64})\",$ ]] && digest=${BASH_REMATCH[1]}
 	fi
+	# Cache jetable : un fichier ajouté dans deploy/.provenance serait un écart d'intégrité.
+	if [ -n "${digest:-}" ] && verifier_image "$cosign" curl "$digest" "$v" "$tmp/provenance" >&2; then
+		printf '%s\n' "$digest"
+	else
+		digest=
+	fi
 	rm -rf -- "$tmp"
-	[ -n "${digest:-}" ] || return 1
-	verifier_image "$cosign" curl "$digest" "$v" "$here/.provenance" >&2 || return 1
-	printf '%s\n' "$digest"
+	[ -n "$digest" ]
 }
 
 action_site() {

@@ -46,7 +46,11 @@ cat >"$w/faux.sh" <<'EOF'
 lancer_sauvegarde() { echo sauvegarde >>"$W/appels"; [ ! -e "$W/sauvegarde-ratee" ]; }
 lancer_apt() {
 	echo "apt $*" >>"$W/appels"
-	if [ "$1" = update ]; then return 0; fi
+	if [[ " $* " == *" update "* ]]; then [ ! -e "$W/miroir-ko" ]; return; fi
+	if [ -e "$W/upgrade-ko" ]; then
+		printf '3 upgraded, 0 newly installed, 0 to remove and 1 not upgraded.\nSetting up a (1.2) ...\nE: Sub-process returned an error code\n'
+		return 100
+	fi
 	printf 'Reading package lists...\nThe following packages will be upgraded:\n  a b c\n3 upgraded, 0 newly installed, 0 to remove and 1 not upgraded.\n'
 }
 etiquettes_site() { echo etiquettes >>"$W/appels"; cat "$W/etiquettes"; }
@@ -137,7 +141,7 @@ wait
 touch "$w/reboot" "$w/alerte/maj-securite-nombre"
 vider_courriels
 lancer
-[ "$(appels 'apt update')" = 1 ] && [ "$(appels 'apt -y')" = 1 ] || ko "système : appels $(cat "$w/appels")"
+[ "$(appels 'apt --error-on=any update')" = 1 ] && [ "$(appels 'apt -y')" = 1 ] || ko "système : appels $(cat "$w/appels")"
 grep -E 'dist-upgrade|full-upgrade|autoremove|remove|purge|with-new-pkgs|reboot|shutdown' "$w/appels" && ko "système : commande interdite"
 grep -q 'apt -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade$' "$w/appels" || ko "système : upgrade attendu"
 [ "$(etat '.actions.systeme | .etat == "reussie" and .paquets == 3 and .redemarrage == true')" = true ] || ko "système : état $(etat .actions.systeme)"
@@ -146,6 +150,33 @@ m=$(dernier_courriel)
 grep -q '3 paquet(s), aucun supprimé' <<<"$m" || ko "système : e-mail sans le nombre de paquets"
 grep -q 'Redémarrage demandé' <<<"$m" || ko "système : e-mail sans le redémarrage demandé"
 grep -qiE '(^|[^0-9])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9]|$)' <<<"$m" && ko "système : adresse dans l'e-mail"
+
+# Miroir injoignable : échec dit, rien d'installé ; échec en cours d'installation : seuls les
+# paquets vraiment installés sont comptés.
+: >"$w/appels"
+touch "$w/miroir-ko"
+oublier systeme
+demander systeme
+lancer
+[ "$(etat .actions.systeme.etat)" = echec ] && [ "$(appels 'apt -y')" = 0 ] || ko "système : miroir injoignable, état $(etat .actions.systeme)"
+rm "$w/miroir-ko"
+touch "$w/upgrade-ko"
+oublier systeme
+demander systeme
+lancer
+[ "$(etat '.actions.systeme | .etat == "echec" and .paquets == 1')" = true ] || ko "système : échec en cours, état $(etat .actions.systeme)"
+rm "$w/upgrade-ko"
+# Le vrai apt-get rend un échec avec cette option quand le miroir ne répond pas.
+mkdir -p "$w/apt/lists/partial" "$w/apt/cache/archives/partial"
+echo 'deb [trusted=yes] http://127.0.0.1:9 x main' >"$w/apt/sources"
+if (
+	. "$dep/entretien-action.sh"
+	lancer_apt() { apt-get -q -o Dir::Etc::sourcelist="$w/apt/sources" -o Dir::Etc::sourceparts=/dev/null -o Dir::State::lists="$w/apt/lists" \
+		-o Dir::Cache="$w/apt/cache" -o APT::Sandbox::User="$(id -un)" -o Acquire::Retries=0 -o Acquire::http::Proxy=false "$@"; }
+	action_systeme
+	[ "$r_etat" = reussie ]
+) >"$w/apt/sortie" 2>&1; then ko "système : miroir injoignable, vrai apt-get dit réussi"; fi
+grep -q 'Failed to' "$w/apt/sortie" || ko "système : vrai apt-get non essayé ($(tail -n 3 "$w/apt/sortie"))"
 
 # 6. Site : identique ou plus ancienne refusée ; la plus haute (ordre des versions) vérifiée.
 printf '%s\trefs/tags/web-v1.4.2\n%s\trefs/tags/web-v1.3.0\n' "$(printf 'a%.0s' {1..40})" "$(printf 'b%.0s' {1..40})" >"$w/etiquettes"
@@ -199,6 +230,18 @@ demander site
 ) 2>>"$w/journal"
 [ "$(etat .actions.site.etat)" = echec ] || ko "site sans cosign : $(etat .actions.site)"
 grep -q 'curl' "$w/appels" && ko "site sans cosign : téléchargement avant le contrôle de cosign"
+# La vérification n'écrit rien dans la copie du dépôt (écart d'intégrité la nuit suivante).
+(
+	. "$dep/entretien-action.sh"
+	controle_cosign() { :; }
+	verifier_signature() { :; }
+	telecharger() { printf '{\n\n\n\n\n  "image": "ghcr.io/x/y@sha256:%064d",\n}\n' 7 >"$3"; }
+	controle_description_image() { :; }
+	verifier_signature_image() { :; }
+	verifier_site 9.9.9
+) >"$w/site.out" 2>>"$w/journal" || ko "site : vérification imitée refusée"
+grep -qxE 'sha256:0+7' "$w/site.out" || ko "site : empreinte $(cat "$w/site.out")"
+[ ! -e "$dep/.provenance" ] || ko "site : la vérification écrit dans deploy/.provenance"
 # Version en service inconnue : rien de préparé.
 oublier site
 rm -f "$dep/.release.version"

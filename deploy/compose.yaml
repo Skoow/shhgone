@@ -167,7 +167,7 @@ services:
         bind:
           create_host_path: false
       # Secrets (clé du serveur du compte, du salon, du relais des appels, clé OxaPay) : dossier du volume chiffré,
-      # root:65532 0750, fichiers 65532 0400 (README §12, §13), lecture seule, hors de /data.
+      # root:65532 0750, fichiers 65532 0400, sauf shh_turn_secret 0440 (README §12, §13), lecture seule, hors de /data.
       # Exigé même compte désactivé (dossier vide) : jamais créé par Docker sur le disque
       # système.
       - type: bind
@@ -252,6 +252,8 @@ services:
       # derrière un routeur, la poser dans deploy/.env.
       SHH_TURN_IP: ${SHH_TURN_IP:-}
       SHH_TURN_ALLOCATIONS: ${SHH_TURN_ALLOCATIONS:-}
+      SHH_TURN_PAR_IP: ${SHH_TURN_PAR_IP:-}
+      SHH_TURN_PAR_NOM: ${SHH_TURN_PAR_NOM:-}
       SHH_TURN_KBPS: ${SHH_TURN_KBPS:-}
       SHH_TURN_KBPS_TOTAL: ${SHH_TURN_KBPS_TOTAL:-}
     volumes:
