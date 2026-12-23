@@ -484,8 +484,8 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .ample .gr>*>small{order:3;flex:1 0 100%;padding-left:30px}.ample .gr .int{zoom:.8}.ample .famille .av{--t:30px}.ample .famille{gap:8px;padding:12px}.ample .famille>.ic{display:none}.ample .famille small{white-space:nowrap;font-size:12px}
 .ample .ipm{font-size:11px;padding-inline:10px}
 /* appel manqué : toute la ligne en rouge */
-.rappel{color:var(--action)}.rate :is(.m b,.m>span,.rappel){color:var(--danger)}.m>span .co{flex:none;margin-left:2px}
-.ample .li:has(.rappel) .m span{white-space:normal}
+.rate :is(.m b,.m>span){color:var(--danger)}.defile:not(.trouve *) .liste>.li.rate:not(:active,.tenue){background:color-mix(in srgb,var(--danger) 8%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--danger) 16%,transparent)}.m>span .co{flex:none;margin-left:2px}
+.ample .appels .m span{white-space:normal}
 /* listes : chaque ligne sur son fond translucide, pour la délimiter */
 .defile:not(.trouve *) .liste>:is(.li,.fondli){width:calc(100% - 32px);margin:0 16px 6px;border-radius:24px}
 .defile:not(.trouve *) .liste>.li{padding:9px 12px 9px 10px;background:color-mix(in srgb,var(--carte) 34%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--carte) 70%,transparent)}
@@ -496,4 +496,4 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .favoris .titreg{margin:8px 24px 2px}.favoris>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px 14px 14px}.ligne>span:has(.plein){text-align:left}.plein{display:block;font-weight:400}
 .favoris button{display:grid;justify-items:center;gap:7px;padding:4px 2px;border-radius:20px}.favoris button:active{background:var(--creux)}.favoris .av{--t:56px}.favoris button>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500}
 .trouve .favoris{display:none}.ample .favoris{zoom:calc(1.12/var(--taille))}.ample .favoris button>span:last-child{font-size:16px}.ample .favoris .titreg{font-size:20px}
-.ample .li:has(.rappel) .m>span{font-size:12.5px}.ample .rappel{width:28px;height:28px}.ample .rappel .ic{width:20px;height:20px}
+.ample .appels .m>span{font-size:12.5px}
