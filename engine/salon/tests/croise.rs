@@ -1,6 +1,6 @@
 //! Test croisé natif ↔ WebAssembly : ce moteur, compilé en natif, échange avec le même
 //! moteur compilé en WebAssembly et chargé par Chromium (web/ui-e2e/salon-moteur.spec.ts). MLS
-//! tire son aléa en interne : les Welcome, Commits et messages ne peuvent pas être écrits à
+//! tire son aléa en interne : les descriptions, Commits et messages ne peuvent pas être écrits à
 //! l'avance, ils sont produits ici en cours de test, échangés par fichiers JSON (hex) dans le
 //! dossier `SHH_CROISE_DIR` donné par le test Playwright, qui joue le serveur (numéros `seq`).
 //!
@@ -45,8 +45,8 @@ fn champ(v: &Value, k: &str) -> Vec<u8> {
     unhex(v[k].as_str().unwrap_or_else(|| panic!("champ {k} absent")))
 }
 
-/// Trames d'un champ `t_…` : tableau de trames en hex (plusieurs pour un Commit ou un Welcome
-/// découpé en morceaux, D42-48).
+/// Trames d'un champ `t_…` : tableau de trames en hex (plusieurs pour un Commit découpé en
+/// morceaux, D42-48).
 fn trames(v: &Value, k: &str) -> Vec<Vec<u8>> {
     v[k].as_array()
         .unwrap_or_else(|| panic!("champ {k} absent"))

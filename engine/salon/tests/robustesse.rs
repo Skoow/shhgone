@@ -1,15 +1,23 @@
 // Robustesse : 100 000 entrées pseudo-aléatoires (xorshift32, graine fixe, donc rejouable) pour
 // chaque fonction qui lit des octets ou du texte venus de l'extérieur. Aucune ne doit paniquer
 // (`catch_unwind`) ; les erreurs, elles, sont attendues. Durée : quelques secondes en debug
-// (mesurée) : pas besoin de le réserver à la CI en release.
+// (mesurée) : pas besoin de le réserver à la CI en release. Les lectures qui vérifient une signature
+// ou ouvrent un chiffrement à clé publique ont moins d'entrées (`N_LENT`).
+use openmls::prelude::BasicCredential;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
-    ClesSalon, EnTete, Enveloppe, Message, Regle, TAILLE_TRAME, cles_salon, decoder, encoder,
-    lire_en_tete, nettoyer_texte, ouvrir, sceller, verifier_pseudo,
+    Activite, CleIdentite, ClesSalon, Demande, EN_TETE4_CONTROLE, EnTete, Enveloppe, Graine,
+    Message, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_TRAME, boite_demandes,
+    certifier, certifier_cle_demandes, cle_demandes_publique, cles_boite, cles_salon, decoder,
+    decoder_carnet, encoder, encoder_carnet, invitation_qr, lire_certificat,
+    lire_credential_compte, lire_en_tete, lire_en_tete4, lire_entree_signee, lire_invitation_qr,
+    nettoyer_texte, ouvrir, ouvrir_colis, ouvrir_demande, ouvrir_description, ouvrir4, sceller,
+    sceller_demande, sceller_description, sceller4, verifier_pseudo,
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 const N: usize = 100_000;
+const N_LENT: usize = 2_000;
 
 /// xorshift32 (x ^= x << 13, x ^= x >> 17, x ^= x << 5), état initial non nul.
 struct Xs(u32);
@@ -29,11 +37,16 @@ impl Xs {
     }
 }
 
-/// Appelle `f` sur chacune des `N` entrées et compte les paniques ; les entrées en cause sont
+/// Appelle `f` sur chacune des `n` entrées et compte les paniques ; les entrées en cause sont
 /// affichées (en hex, tronquées) pour pouvoir les rejouer.
-fn sans_panique<T: AsRef<[u8]>>(nom: &str, mut entree: impl FnMut(usize) -> T, f: impl Fn(&T)) {
+fn sans_panique_n<T: AsRef<[u8]>>(
+    n: usize,
+    nom: &str,
+    mut entree: impl FnMut(usize) -> T,
+    f: impl Fn(&T),
+) {
     let mut paniques = 0;
-    for i in 0..N {
+    for i in 0..n {
         let x = entree(i);
         if catch_unwind(AssertUnwindSafe(|| f(&x))).is_err() {
             paniques += 1;
@@ -44,7 +57,11 @@ fn sans_panique<T: AsRef<[u8]>>(nom: &str, mut entree: impl FnMut(usize) -> T, f
             }
         }
     }
-    assert_eq!(paniques, 0, "{nom} : {paniques} paniques sur {N} entrées");
+    assert_eq!(paniques, 0, "{nom} : {paniques} paniques sur {n} entrées");
+}
+
+fn sans_panique<T: AsRef<[u8]>>(nom: &str, entree: impl FnMut(usize) -> T, f: impl Fn(&T)) {
+    sans_panique_n(N, nom, entree, f);
 }
 
 fn cles() -> ClesSalon {
@@ -172,39 +189,112 @@ fn charge(rng: &mut Xs, modeles: &[Vec<u8>]) -> Vec<u8> {
 }
 
 fn modeles() -> Vec<Vec<u8>> {
-    let r = [
+    let appel = [8; 16];
+    let sorte = |sorte| Message::Piece {
+        r: Graine::new([4; 32]),
+        piece: [3; 16],
+        palier: 16,
+        nom: "a.png".into(),
+        mime: "image/png".into(),
+        taille: 5,
+        sorte,
+        duree_ms: Some(1),
+    };
+    [
         Message::Texte {
             x: "Allo été".into(),
         },
+        sorte(SortePiece::Image),
+        sorte(SortePiece::Vocal),
+        Message::Reaction {
+            cible: [2; 16],
+            emoji: "😀".into(),
+        },
+        Message::Reponse {
+            cible: [2; 16],
+            x: "oui".into(),
+        },
+        Message::Modif {
+            cible: [2; 16],
+            x: "non".into(),
+        },
+        Message::Retrait { cible: [2; 16] },
         Message::Ecrit,
+        Message::Activite { a: Activite::Vocal },
+        Message::Recu {
+            ids: vec![[1; 16], [2; 16]],
+        },
+        Message::Vu { ids: vec![[1; 16]] },
+        Message::PieceOuverte { ids: vec![[1; 16]] },
+        Message::PieceTelechargee { ids: vec![[1; 16]] },
+        Message::Regle {
+            regle: Regle::CinqMinutes,
+        },
+        Message::Profil {
+            pseudo: "Alice".into(),
+            couleur: 3,
+            avatar: Some(RefPiece {
+                r: Graine::new([4; 32]),
+                piece: [3; 16],
+                palier: 16,
+            }),
+        },
         Message::Depart,
+        Message::Carnet {
+            profils: vec![profil(1), profil(2)],
+        },
         Message::Rotation {
             n: 3,
-            cle: shhdrop_salon::Graine::new([6; 32]),
+            cle: Graine::new([6; 32]),
         },
-    ];
-    let mut v: Vec<Vec<u8>> = r
-        .into_iter()
-        .map(|message| {
-            encoder(&Enveloppe {
-                id: [5; 16],
-                heure_ms: 1_700_000_000_000,
-                regle: Regle::UneHeure,
-                message,
-            })
-            .unwrap()
-            .to_vec()
+        Message::AppelPresent {
+            appel,
+            video: true,
+            muet: true,
+        },
+        Message::AppelFin {
+            appel,
+            gratuit: true,
+        },
+        Message::AppelSonne {
+            appel,
+            video: false,
+            pour: vec![0, 7],
+        },
+        Message::AppelRefus {
+            appel,
+            attente: true,
+        },
+        Message::AppelSignal {
+            appel,
+            pour: 2,
+            sorte: SorteSignal::depuis_nom("glace").unwrap(),
+            i: 0,
+            n: 1,
+            x: "a".into(),
+        },
+    ]
+    .into_iter()
+    .map(|message| {
+        encoder(&Enveloppe {
+            id: [5; 16],
+            heure_ms: 1_700_000_000_000,
+            regle: Regle::UneHeure,
+            message,
         })
-        .collect();
-    v.push(
-        br#"{"v":3,"id":"AAAAAAAAAAAAAAAAAAAAAA","t":1,"e":0,"k":"profil","pseudo":"Alice","couleur":3,"avatar":null}"#
-            .to_vec(),
-    );
-    v.push(
-        br#"{"v":3,"id":"AAAAAAAAAAAAAAAAAAAAAA","t":1,"e":0,"k":"vu","ids":["AAAAAAAAAAAAAAAAAAAAAA"]}"#
-            .to_vec(),
-    );
-    v
+        .unwrap()
+        .to_vec()
+    })
+    .collect()
+}
+
+fn profil(siege: u8) -> ProfilSigne {
+    ProfilSigne {
+        siege,
+        pseudo: format!("Membre{siege}"),
+        couleur: 1,
+        sig: [siege; 64],
+    }
 }
 
 #[test]
@@ -216,6 +306,146 @@ fn decoder_sans_panique() {
         |_| charge(&mut rng, &m),
         |b| {
             let _ = decoder(b);
+        },
+    );
+}
+
+/// Variantes d'octets valides : tirés au hasard, un à trois octets changés, coupés, rallongés.
+fn altere(rng: &mut Xs, base: &[u8]) -> Vec<u8> {
+    let mut b = base.to_vec();
+    match rng.below(5) {
+        0 => {
+            let n = rng.below(base.len() + 50);
+            return rng.bytes(n);
+        }
+        1 => b.truncate(rng.below(base.len() + 1)),
+        2 => {
+            let n = 1 + rng.below(3);
+            b.extend(rng.bytes(n));
+        }
+        _ => {
+            for _ in 0..=rng.below(3) {
+                let at = rng.below(b.len());
+                b[at] = rng.next() as u8;
+            }
+        }
+    }
+    b
+}
+
+#[test]
+fn trame4_sans_panique() {
+    let c = cles_boite(&[5; 32]);
+    let base = sceller4(&c, EN_TETE4_CONTROLE, b"charge").unwrap();
+    let mut rng = Xs(0x5C40_0001);
+    sans_panique(
+        "ouvrir4 et lire_en_tete4",
+        |_| altere(&mut rng, &base),
+        |t| {
+            let _ = (lire_en_tete4(t), ouvrir4(&c, t));
+        },
+    );
+}
+
+#[test]
+fn carnet_et_description_sans_panique() {
+    let base = encoder_carnet(&[profil(1), profil(2), profil(3)]).unwrap();
+    let mut rng = Xs(0xCA47_0001);
+    sans_panique(
+        "decoder_carnet",
+        |_| altere(&mut rng, &base),
+        |c| {
+            let _ = decoder_carnet(c);
+        },
+    );
+    // Contenu hostile sous un scellement valide : `description.rs` (forme interne).
+    let (k, tag) = ([7; 32], [9; 16]);
+    let base = sceller_description(&k, &tag, 1, &[1; 900], &base).unwrap();
+    sans_panique_n(
+        N_LENT,
+        "ouvrir_description",
+        |_| altere(&mut rng, &base),
+        |d| {
+            let _ = ouvrir_description(&k, &tag, 1, d);
+        },
+    );
+}
+
+#[test]
+fn colis_demande_et_identite_sans_panique() {
+    let v: serde_json::Value =
+        serde_json::from_str(include_str!("../../vectors/salon-v3.json")).unwrap();
+    let hex = |v: &serde_json::Value| -> Vec<u8> {
+        let s = v.as_str().unwrap();
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+            .collect()
+    };
+    let colis = hex(&v["colis"]["colis_hex"]);
+    let valide = &v["colis"]["ouverture"][0];
+    let graine: [u8; 32] = hex(&valide["graine"]).try_into().unwrap();
+    let role: [u8; 32] = hex(&valide["cle_role"]).try_into().unwrap();
+    let mut rng = Xs(0xC0_115A);
+    sans_panique_n(
+        N_LENT,
+        "ouvrir_colis",
+        |_| altere(&mut rng, &colis),
+        |c| {
+            let _ = ouvrir_colis(&graine, &role, 4, 7, c);
+        },
+    );
+    let cle = CleIdentite::depuis_graine(&[3; 32]);
+    let boite = boite_demandes(&[4; 32]);
+    let demande = sceller_demande(
+        &Demande {
+            ik: cle.ik(),
+            preuve_qr: Some([1; 32]),
+            entree_signee: vec![2; 110],
+            welcome: vec![3; 500],
+            message: "Bonjour".into(),
+        },
+        &cle.ik(),
+        &cle_demandes_publique(&cle).unwrap(),
+        &certifier_cle_demandes(&cle).unwrap(),
+        &boite,
+    )
+    .unwrap();
+    sans_panique_n(
+        N_LENT,
+        "ouvrir_demande",
+        |_| altere(&mut rng, &demande),
+        |d| {
+            let _ = ouvrir_demande(&cle, d, &boite);
+        },
+    );
+    let entree = [&[5][..], b"Alice", &cle.ik(), &[0, 0, 0x51, 0x41], &[7; 64]].concat();
+    sans_panique_n(
+        N_LENT,
+        "lire_entree_signee",
+        |_| altere(&mut rng, &entree),
+        |e| {
+            let _ = lire_entree_signee(e, &cle.ik());
+        },
+    );
+    let appareil = CleIdentite::depuis_graine(&[6; 32]).ik();
+    let certificat = certifier(&cle, &appareil, 20_801).octets();
+    sans_panique_n(
+        N_LENT,
+        "lire_certificat et lire_credential_compte",
+        |_| altere(&mut rng, &certificat),
+        |c| {
+            let _ = lire_certificat(c);
+            let _ = lire_credential_compte(&BasicCredential::new(c.clone()).into(), &appareil);
+        },
+    );
+    let qr = invitation_qr(&cle, &boite, &[5; 16]);
+    sans_panique_n(
+        10 * N_LENT,
+        "lire_invitation_qr",
+        |_| altere(&mut rng, qr.as_bytes()),
+        |q| {
+            let _ = lire_invitation_qr(&String::from_utf8_lossy(q));
         },
     );
 }

@@ -517,18 +517,24 @@ fn politique_regles() {
     assert_eq!(v(&[], &[2], &[0, 1], 1, &[]), refus);
     assert_eq!(v(&[], &[2], &[0, 1], 1, &[2]), Ok(()));
     assert_eq!(v(&[], &[2, 3], &[0, 1], 1, &[2]), refus);
-    // Suivi par arrivée : la feuille d'une AUTRE arrivée du siège parti (nonce 1)
-    // n'est pas retirable par tous ; auteur dont l'arrivée est partie : refusé.
-    let autre_arrivee = Changements {
-        retraits: vec![(2, nonce(2, 1))],
-        restants: vec![0, 1],
-        ..Changements::default()
+    // Un ajout ne permet pas d'évincer un présent d'un autre siège.
+    assert_eq!(v(&[(4, nonce(4, 0))], &[2], &[0, 1], 1, &[]), refus);
+    // Suivi par arrivée : la première arrivée du siège 2 est à retirer, la seconde (reprise) est
+    // vivante. Un membre ne la retire pas en même temps ; même le créateur ne la retire pas à la
+    // place de la première. Auteur dont l'arrivée est partie : refusé.
+    let a_retirer = [(2, nonce(2, 0))];
+    let retirer = |retraits: &[(u8, [u8; 16])], auteur: u8| {
+        let c = Changements {
+            retraits: retraits.to_vec(),
+            restants: vec![0, 1],
+            ..Changements::default()
+        };
+        let moi = (auteur, nonce(auteur, 0));
+        verifier(&c, auteur == 0, moi, &annonces, &a_retirer, &kps)
     };
-    let moi = (1, nonce(1, 0));
-    assert_eq!(
-        verifier(&autre_arrivee, false, moi, &annonces, &[], &kps),
-        refus
-    );
+    assert_eq!(retirer(&[(2, nonce(2, 0))], 1), Ok(()));
+    assert_eq!(retirer(&[(2, nonce(2, 0)), (2, nonce(2, 1))], 1), refus);
+    assert_eq!(retirer(&[(2, nonce(2, 1))], 0), refus);
     assert_eq!(v(&[], &[], &[0, 1, 2], 2, &[2]), refus);
     // Priorité du retrait : tant qu'une feuille est à retirer, un Commit qui ne les retire pas
     // toutes est refusé (renouvellement, ajout, retrait d'un autre, même du créateur).
@@ -2309,7 +2315,7 @@ fn carnet(profils: Vec<shhdrop_salon::ProfilSigne>) -> Enveloppe {
 }
 
 /// Le membre 0 relaie le profil signé du membre 1 ; un profil forgé (signature d'un autre
-/// siège, pseudonyme changé) est retiré par le moteur de qui le reçoit.
+/// siège, pseudonyme ou couleur changés) est retiré par le moteur de qui le reçoit.
 #[test]
 fn carnet_ne_garde_que_les_profils_signes_par_leur_siege() {
     use shhdrop_salon::ProfilSigne;
@@ -2321,13 +2327,17 @@ fn carnet_ne_garde_que_les_profils_signes_par_leur_siege() {
         couleur: 4,
         sig: sig1,
     };
-    // Signature du siège 1 présentée pour le siège 2 ; pseudonyme changé.
+    // Signature du siège 1 présentée pour le siège 2 ; pseudonyme changé ; couleur changée.
     let faux_siege = ProfilSigne {
         siege: 2,
         ..vrai.clone()
     };
     let faux_pseudo = ProfilSigne {
         pseudo: "Brunoo".into(),
+        ..vrai.clone()
+    };
+    let fausse_couleur = ProfilSigne {
+        couleur: 5,
         ..vrai.clone()
     };
     let t = r
@@ -2349,22 +2359,21 @@ fn carnet_ne_garde_que_les_profils_signes_par_leur_siege() {
             "membre {i}"
         );
     }
-    let t = r
-        .salon(0)
-        .envoyer(&cles(), &carnet(vec![faux_pseudo]))
-        .unwrap();
-    for (i, ev) in r.diffuser(0, &t) {
-        if i == 0 {
-            continue;
+    for faux in [faux_pseudo, fausse_couleur] {
+        let t = r.salon(0).envoyer(&cles(), &carnet(vec![faux])).unwrap();
+        for (i, ev) in r.diffuser(0, &t) {
+            if i == 0 {
+                continue;
+            }
+            let Ok(Evenement::Message { enveloppe, .. }) = ev else {
+                panic!("membre {i} : {ev:?}");
+            };
+            assert_eq!(
+                enveloppe.message,
+                Message::Carnet { profils: vec![] },
+                "membre {i}"
+            );
         }
-        let Ok(Evenement::Message { enveloppe, .. }) = ev else {
-            panic!("membre {i} : {ev:?}");
-        };
-        assert_eq!(
-            enveloppe.message,
-            Message::Carnet { profils: vec![] },
-            "membre {i}"
-        );
     }
     assert_eq!(
         r.salon(1).signer_profil(" Bruno", 4).unwrap_err(),

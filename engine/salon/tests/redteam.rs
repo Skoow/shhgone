@@ -1081,15 +1081,15 @@ fn role_rendu_au_createur_recharge() {
     let _perdu = n.m[0].take();
     let nn = nonce(0, 1);
     let (r, f) = n.retour_createur(nn, identite_createur(0, nn, &S_GESTION).unwrap(), &[1, 2]);
-    assert_eq!(
-        r[0].1,
-        Ok(Evenement::CommitAccepte {
-            welcome: r[0].1.clone().ok().and_then(|e| match e {
-                Evenement::CommitAccepte { welcome, .. } => welcome,
-                _ => None,
-            }),
-            createur_revenu: true,
-        })
+    assert!(
+        matches!(
+            r[0].1,
+            Ok(Evenement::CommitAccepte {
+                createur_revenu: true,
+                ..
+            })
+        ),
+        "{r:?}"
     );
     assert_eq!(
         r[1].1,
@@ -1365,5 +1365,4 @@ fn role_suit_la_cle_au_renouvellement() {
         matches!(r[0].1, Ok(Evenement::CommitAccepte { .. })),
         "{r:?}"
     );
-    let _ = a.s(0);
 }
