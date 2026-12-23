@@ -7,7 +7,7 @@
 // cours (rotateLocked) : ils restent comptés sous leur clé de la veille, et le secret de la
 // veille reste en mémoire tant qu'un de ces envois vit (UploadLife au plus). Un tel envoi
 // finalisé passe dans les quotas du jour, sous la clé du jour de l'adresse qui le finalise
-// (FinishUpload).
+// (FinishUpload). La clé de Connexion a son propre secret, gardé un jour de plus.
 package limits
 
 import (
@@ -173,6 +173,9 @@ type Limiter struct {
 	// oublié d'office.
 	prev      []byte
 	prevUntil int64
+	// voix, voixHier : secrets de Connexion, du jour et de la veille (nil au premier jour), à part
+	// de ceux des quotas : la clé de la veille y reste toujours connue un jour de plus.
+	voix, voixHier []byte
 	// bloc : clé de CleBloc (crypto/rand), jamais écrite, remplacée à minuit à Paris.
 	bloc []byte
 	// seg64Max, seg48Max : requêtes de segments par minute (SegmentsPerMin, SegmentsPer48Min,
@@ -309,7 +312,8 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		// Envois en cours créés depuis moins d'UploadLife : gardés.
 		// Sans cela, un envoi à cheval sur minuit n'était plus compté (4 Gio par connexion
 		// et par jour hors quota) et les places d'envoi en cours repartaient de zéro. Un
-		// envoi déjà reporté une fois est plus vieux qu'UploadLife : jamais reporté deux fois.
+		// envoi n'est jamais reporté deux fois : au second minuit, il a dépassé sa vie (sauf un
+		// envoi payant commencé après 23 h la veille du passage à l'heure d'été : oublié).
 		keep := map[string]upload{}
 		for id, u := range l.uploads {
 			if !u.old && u.born+u.life() > t {
@@ -325,6 +329,11 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.secret = make([]byte, 32)
 		if _, err := rand.Read(l.secret); err != nil {
 			panic(err) // crypto/rand ne renvoie pas d'erreur sous Linux
+		}
+		clear(l.voixHier)
+		l.voixHier, l.voix = l.voix, make([]byte, 32)
+		if _, err := rand.Read(l.voix); err != nil {
+			panic(err)
 		}
 		// Clé du plafond des salons par bloc (CleBloc) : remplacée aussi.
 		clear(l.bloc)
@@ -518,7 +527,7 @@ var (
 
 // BeginUpload réserve un envoi (spec §29.5) : refusé si la connexion ou son /48 a déjà
 // atteint ses octets du jour (partages finalisés et envois en cours
-// confondus), ses envois en cours (2 par connexion, 6 par /48) ou ses octets abandonnés
+// confondus), ses envois en cours (PendingPer64, PendingPer48) ou ses octets abandonnés
 // du jour. Accepté : la création et ses octets sont réservés ; FinishUpload les garde
 // (débit à la finalisation), CancelUpload et AbandonUpload les rendent. retryAfter : délai
 // jusqu'à minuit à Paris (quotas du jour) ou 60 s (envois en cours). Les envois de la veille
@@ -677,7 +686,7 @@ func (l *Limiter) debitLocked(id string, u upload, next upload, now time.Time) (
 	d := next.counted() - u.counted()
 	m64, m48, max64, max48 := l.octets(u)
 	if d > 0 && (d > max64-m64[u.k64] || d > max48-m48[u.k48]) {
-		return l.minuit.Sub(now), ErrQuota
+		return l.minuit.Sub(now), ErrQuotaJour
 	}
 	m64[u.k64] += d
 	m48[u.k48] += d
@@ -699,7 +708,7 @@ func (l *Limiter) Receive(id string, n int64) (time.Duration, error) {
 	l.rotateLocked(now)
 	u, ok := l.uploads[id]
 	if !ok {
-		return l.minuit.Sub(now), ErrQuota
+		return l.minuit.Sub(now), ErrQuotaJour
 	}
 	if n < 0 {
 		return 0, ErrQuota
@@ -736,8 +745,7 @@ func (l *Limiter) DayLeftMax(ip netip.Addr, tier int) (left, dayMax int64) {
 
 // Reserve porte la réservation de l'envoi id à bytes (grow d'un brouillon, spec §41.14) :
 // le supplément est débité d'avance (refus ErrQuota) ; plus bas, la différence est rendue
-// (annulation d'un grow échoué). Un id inconnu (redémarrage) est ignoré, comme
-// pour Receive : la place reste bornée par les segments reçus (share.Grow).
+// (annulation d'un grow échoué). Un id inconnu (redémarrage) est ignoré : la place reste bornée par les segments reçus (share.Grow).
 func (l *Limiter) Reserve(id string, bytes int64) (time.Duration, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -844,13 +852,7 @@ func (l *Limiter) AllowSegment(ip netip.Addr) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
-	k64, k48 := l.keyLocked(ip)
-	if atteint(l.seg, l.seg48, k64, k48, l.seg64Max, l.seg48Max) {
-		return false
-	}
-	l.seg[k64]++
-	l.seg48[k48]++
-	return true
+	return l.allowPairLocked(ip, l.seg, l.seg48, l.seg64Max, l.seg48Max)
 }
 
 // allowPairLocked : un de plus pour la connexion et pour son bloc, si aucun des deux n'a
@@ -883,19 +885,18 @@ func (l *Limiter) CleBloc(ip netip.Addr) [32]byte {
 }
 
 // Connexion : clé pseudonymisée (HMAC du jour) de la connexion /64 ou IPv4 de ip, jamais
-// l'adresse ; pour les essais faux à l'entrée d'un salon (salon/essais.go, en mémoire).
+// l'adresse, suivie de celle de la veille (« aujourd'hui|hier ») : un blocage de 24 h et « une
+// voix par connexion » survivent à minuit (salon/essais.go, share/essais.go, share/report.go).
 func (l *Limiter) Connexion(ip netip.Addr) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
-	k64, _ := l.keyLocked(ip)
-	// Clé de la veille aussi (« aujourd'hui|hier ») : un blocage de 24 h survit au changement
-	// de jour de Paris, qui change la clé (audit du 29 novembre ; salon/essais.go).
-	if l.prev != nil {
-		o64, _ := keys(l.prev, ip)
-		return k64 + "|" + o64
+	k64, _ := keys(l.voix, ip)
+	if l.voixHier == nil {
+		return k64
 	}
-	return k64
+	o64, _ := keys(l.voixHier, ip)
+	return k64 + "|" + o64
 }
 
 // AllowJoin : entrée dans un salon (rejoindre), JoinsPer64 par heure (fenêtre fixe UTC) par
@@ -933,14 +934,8 @@ func (l *Limiter) MinuteRetry() time.Duration {
 	return time.Duration(60-(t-floorDiv(t, 60)*60)) * time.Second
 }
 
-// AllowFrame : trame montante du salon, FramesPer64 par minute (fenêtre fixe) par connexion
-// et FramesPer48 par /48 (spec §39.3.6). Une connexion de salon passe par FrameGuard.
-func (l *Limiter) AllowFrame(ip netip.Addr) bool {
-	return l.FrameGuard(ip)()
-}
-
-// FrameGuard rend l'autorisation des trames d'une connexion de salon (AllowFrame, mêmes
-// plafonds). L'adresse n'est lue qu'ici, à l'ouverture : les compteurs ne tiennent qu'à deux
+// FrameGuard rend l'autorisation des trames montantes d'une connexion de salon : FramesPer64 par
+// minute (fenêtre fixe) par connexion et FramesPer48 par /48 (spec §39.3.6). L'adresse n'est lue qu'ici, à l'ouverture : les compteurs ne tiennent qu'à deux
 // empreintes, HMAC-SHA-256 de sa connexion et de son bloc sous le secret du jour (jamais
 // écrit, remplacé à minuit). L'adresse elle-même reste en mémoire dans la requête d'ouverture
 // tant que le WebSocket vit (salon et boîtes, AllowDepotOctets) ; jamais sur le disque. Une connexion qui passe minuit garde ses empreintes de la
@@ -950,7 +945,6 @@ func (l *Limiter) FrameGuard(ip netip.Addr) func() bool {
 	l.rotateLocked(l.now())
 	k64, k48 := keys(l.secret, ip)
 	l.mu.Unlock()
-	k64, k48 = "t"+k64, "t"+k48 // à part des clés d'AllowFrame (mêmes compteurs, autre espace)
 	return func() bool {
 		l.mu.Lock()
 		defer l.mu.Unlock()

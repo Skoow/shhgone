@@ -355,7 +355,7 @@ Table `shares`, une ligne par partage vivant :
 
 ### 9.3 En mémoire uniquement
 
-- Compteurs des limites : clé = HMAC(secret du jour, IP, /64 ou /48), effacés chaque jour. Ce sont des **données pseudonymisées** au sens du RGPD, pas anonymes.
+- Compteurs des limites : clé = HMAC(secret du jour, IP, /64 ou /48), effacés chaque jour. Ce sont des **données pseudonymisées** au sens du RGPD, pas anonymes. Seule exception : la clé de connexion des essais de mot de passe et des signalements (`limits.Connexion`) a son propre secret du jour, et celui de la veille reste en mémoire un jour de plus, pour qu'un blocage de 24 h et « une voix par connexion » passent minuit.
 - Secret des jetons, compteur agrégé des signalements (§9.5).
 - Liste complète et justifiée de ces compteurs : §9.5. Tout ce que le serveur voit ou pourrait déduire : §36.
 

@@ -58,7 +58,7 @@ var ErrDureeOffert = errors.New("durée d'accès offert invalide")
 
 // AccesOffert : une ligne de la liste du tableau de bord. ID : Q en hexadécimal (l'empreinte,
 // jamais P : elle ne donne aucun droit et sert seulement à révoquer et à nommer) ; Court : ses
-// 6 premiers caractères. Dates au jour (AAAA-MM-JJ, UTC) ; Fin exclue. Nom : celui que
+// 6 premiers caractères. Dates au jour (AAAA-MM-JJ, jour de Paris) ; Fin exclue. Nom : celui que
 // l'exploitant a donné ("" : aucun).
 type AccesOffert struct {
 	ID     string `json:"id"`

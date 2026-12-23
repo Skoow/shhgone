@@ -248,3 +248,38 @@ func TestNomOffertEffaceDuWAL(t *testing.T) {
 		}
 	}
 }
+
+// La purge d'un accès offert fini efface aussi son nom du WAL.
+func TestPurgeEffaceLeNomDuWAL(t *testing.T) {
+	b := nouveauBanc(t)
+	if _, _, err := b.s.Offrir(JoursOffertMois, "Cousin Paul"); err != nil {
+		t.Fatal(err)
+	}
+	var seq int
+	var nomBase, chemin string
+	if err := b.db.QueryRow(`PRAGMA database_list`).Scan(&seq, &nomBase, &chemin); err != nil {
+		t.Fatal(err)
+	}
+	present := func() bool {
+		for _, f := range []string{chemin, chemin + "-wal"} {
+			octets, err := os.ReadFile(f)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(octets), "Cousin Paul") {
+				return true
+			}
+		}
+		return false
+	}
+	if !present() {
+		t.Fatal("témoin : nom absent des fichiers")
+	}
+	b.now = b.now.Add((31 + gardePass/jourS + 1) * 24 * time.Hour)
+	if _, err := b.s.Effacer(b.now); err != nil {
+		t.Fatal(err)
+	}
+	if present() {
+		t.Fatal("nom gardé après la purge")
+	}
+}

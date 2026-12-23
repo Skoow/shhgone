@@ -243,6 +243,13 @@ func (s *Service) Commander(ctx context.Context, p Pass, f Formule, renonciation
 		return "", err
 	}
 	q := p.Empreinte()
+	// Pass déjà crédité ou offert, révoqué compris : une commande le prolongerait sous une autre
+	// formule, ou serait payée pour rien.
+	if connu, err := s.Connu(q); err != nil {
+		return "", err
+	} else if connu {
+		return "", ErrConflit
+	}
 	now := s.now()
 	auj := jourDe(now)
 	// Plafond (§8) : 1 000 commandes à la fois encore en attente ET créées dans les dernières
@@ -395,8 +402,8 @@ func (s *Service) Connu(q [32]byte) (bool, error) {
 }
 
 // OffreActive (D42-86) : offre d'un pass valable d'empreinte q (payé ou offert, non révoqué, non
-// échu) et jour UTC (secondes Unix) de sa prochaine remise à neuf mensuelle, de date à date ;
-// (0, 0) sinon. Lecture seule : rien n'est écrit (la remise à neuf est calculée comme Prendre).
+// échu) et jour de Paris (secondes Unix) de sa prochaine remise à neuf mensuelle, de date à date ;
+// (0, 0) sinon. Lecture seule : rien n'est écrit (la remise à neuf est calculée comme lirePrise).
 // Sert aux limites des salons d'un compte dont le pass est rattaché (D42-61).
 func (s *Service) OffreActive(q [32]byte) (Offre, int64, error) {
 	var o Offre
@@ -645,44 +652,6 @@ func crediter(tx *sql.Tx, l ligneCommande, auj int64) (int64, error) {
 		jetons=CASE WHEN recharge_jour <= ? THEN ? ELSE jetons END, recharge_jour=? WHERE q=?`,
 		auj, fin, auj, l.offre.Detail().JetonsPeriod, ajouterMois(auj, 1, quantieme(auj)), l.q)
 	return fin, err
-}
-
-// Prendre : jusqu'à n jetons de la réserve du pass de p (émission des jetons
-// anonymes). La réserve est remise à sa valeur à chaque mois (de date à date) commencé avant la
-// fin (sans report). Rend le nombre pris (0 : pass inconnu, révoqué, échu ou réserve vide).
-func (s *Service) Prendre(p Pass, n int) (int, Offre, error) {
-	if n <= 0 {
-		return 0, 0, nil
-	}
-	q := p.Empreinte()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return 0, 0, err
-	}
-	defer tx.Rollback()
-	var offre Offre
-	var debut, fin, recharge int64
-	var jetons, rev, offert int
-	err = tx.QueryRow(`SELECT offre, debut_jour, fin_jour, jetons, recharge_jour, revoque, offert FROM passes WHERE q=?`, q[:]).
-		Scan(&offre, &debut, &fin, &jetons, &recharge, &rev, &offert)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, nil
-	}
-	if err != nil {
-		return 0, 0, err
-	}
-	auj := jourDe(s.now())
-	if rev == 1 || auj >= fin {
-		return 0, offre, nil
-	}
-	for recharge <= auj {
-		jetons, recharge = reserve(offre), ajouterMois(recharge, 1, quantieme(debut))
-	}
-	pris := min(n, jetons)
-	if _, err := tx.Exec(`UPDATE passes SET jetons=?, recharge_jour=? WHERE q=?`, jetons-pris, recharge, q[:]); err != nil {
-		return 0, 0, err
-	}
-	return pris, offre, tx.Commit()
 }
 
 // RevoquerBase : Revoquer sur une base ouverte hors du serveur (shhdrop admin paiement

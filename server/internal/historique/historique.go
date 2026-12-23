@@ -59,8 +59,8 @@ var ErrPlusRecente = errors.New("stats.db créée par une version plus récente 
 //     période ;
 //   - max : plus haut atteint dans la fenêtre du relevé (pics) ; plus haut de la période ;
 //   - jour : valeur du jour au moment du relevé (expéditeurs distincts, lus dans les quotas du
-//     jour, qui repartent de zéro à minuit) : le plus haut relevé du jour, donc figé au dernier
-//     relevé avant minuit ; plus haut d'un jour sur une période (jamais une somme : une même
+//     jour, qui repartent de zéro à minuit à Paris, 22 h ou 23 h UTC) : le plus haut relevé du
+//     jour UTC ; plus haut d'un jour sur une période (jamais une somme : une même
 //     connexion compterait deux fois) ;
 //   - dernier : valeur à l'instant du relevé (disque) ; sans objet sur une période (0).
 type Compteurs struct {
@@ -118,7 +118,7 @@ type Compteurs struct {
 	PaiementWebhooksRefuses int64 `json:"paiement_webhooks_refuses" agg:"somme" erreur:"oui"`
 	PaiementAnomalies       int64 `json:"paiement_anomalies" agg:"somme" erreur:"oui"`
 	PaiementRelectures      int64 `json:"paiement_relectures_refusees" agg:"somme" erreur:"oui"`
-	// Expediteurs : connexions distinctes ayant créé un partage ce jour (nombre seulement).
+	// Expediteurs : connexions distinctes ayant créé un partage ce jour de Paris (nombre seulement).
 	Expediteurs int64 `json:"expediteurs" agg:"jour"`
 	// Pics d'envois et de lectures de segments simultanés.
 	PicEnvois   int64 `json:"pic_envois" agg:"max"`
@@ -420,10 +420,12 @@ func (h *Historique) Releve() error {
 	if j > h.jour {
 		// Ce qui a été compté depuis le relevé précédent appartient au jour fini (le relevé
 		// est réglé sur minuit) ; les expéditeurs distincts lus maintenant, au nouveau jour.
-		fini := h.courant
-		ajouter(&fini, d)
-		if fini != h.ecrit {
-			errs = append(errs, h.ecrire(h.jour, fini))
+		ajouter(&h.courant, d)
+		if h.courant != h.ecrit {
+			if err := h.ecrire(h.jour, h.courant); err != nil {
+				h.rate = true
+				return err // le jour fini reste en cours : rien de perdu, réessayé au relevé suivant
+			}
 		}
 		h.jour = j
 		errs = append(errs, h.purger())

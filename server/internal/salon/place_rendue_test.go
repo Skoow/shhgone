@@ -324,6 +324,11 @@ func TestCompactionRendLaMemoire(t *testing.T) {
 	if v != 1 || apres >= avant-compactionMin {
 		t.Fatal("index non compacté :", v, avant, apres)
 	}
+	sous(s, func() {
+		if n := cap(s.index); n >= compactionMin {
+			t.Fatal("tableau de l'index gardé :", n)
+		}
+	})
 	if got := b.m.tramesGlob.Load(); got > glob-int64(compactionMin) {
 		t.Fatal("réserve mémoire non rendue :", glob, got)
 	}

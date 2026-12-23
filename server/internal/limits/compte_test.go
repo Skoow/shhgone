@@ -92,29 +92,36 @@ func TestDebutsDeCeremonie(t *testing.T) {
 	}
 }
 
+// echec : un échec de connexion depuis a (réservation jamais rendue) ; false : refusé.
+func echec(l *Limiter, a string) bool {
+	_, ok := l.ReserverEchecConnexion(ip(a))
+	return ok
+}
+
 func TestEchecsConnexion(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	for i := 0; i < EchecsConnexionPer64; i++ {
-		if !l.AllowEchecConnexion(ip("2001:db8:2:1::1")) {
+		if !echec(l, "2001:db8:2:1::1") {
 			t.Fatalf("connexion refusée après %d échecs", i)
 		}
-		l.NoterEchecConnexion(ip("2001:db8:2:1::1"))
 	}
-	if l.AllowEchecConnexion(ip("2001:db8:2:1::1")) {
+	if echec(l, "2001:db8:2:1::1") {
 		t.Fatal("connexion permise après 20 échecs dans l'heure")
 	}
-	if !l.AllowEchecConnexion(ip("2001:db8:2:2::1")) {
+	if !echec(l, "2001:db8:2:2::1") {
 		t.Fatal("autre connexion refusée")
 	}
 	for i := 0; i < EchecsConnexionPer48; i++ {
-		l.NoterEchecConnexion(ip(fmt.Sprintf("2001:db8:5:%x::1", i)))
+		if !echec(l, fmt.Sprintf("2001:db8:5:%x::1", i)) {
+			t.Fatalf("/48 refusé après %d échecs", i)
+		}
 	}
-	if l.AllowEchecConnexion(ip("2001:db8:5:ffff::1")) {
+	if echec(l, "2001:db8:5:ffff::1") {
 		t.Fatal("connexion permise après 200 échecs du /48 dans l'heure")
 	}
 	now = t0.Add(time.Hour)
-	if !l.AllowEchecConnexion(ip("2001:db8:2:1::1")) || !l.AllowEchecConnexion(ip("2001:db8:5:ffff::1")) {
+	if !echec(l, "2001:db8:2:1::1") || !echec(l, "2001:db8:5:ffff::1") {
 		t.Fatal("échecs de connexion non oubliés à l'heure suivante")
 	}
 	if EchecsConnexionPer64 != 20 || EchecsConnexionPer48 != 200 {
@@ -283,7 +290,7 @@ func TestPlusDeLimitesEmail(t *testing.T) {
 func remplir(l *Limiter) {
 	a := ip("192.0.2.1")
 	l.NoterCompte(a)
-	l.NoterEchecConnexion(a)
+	l.ReserverEchecConnexion(a)
 	l.AllowRecup(a)
 	l.AllowEcritureCoffre(hDe("a"))
 	l.AllowPseudoVerifier([]byte("etape"))
@@ -344,7 +351,7 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	h := hDe("h-du-compte-16oc")
 	a := ip("2001:db8:1:2::1")
 	l.NoterCompte(a)
-	l.NoterEchecConnexion(a)
+	l.ReserverEchecConnexion(a)
 	l.AllowRecup(a)
 	l.AllowConnexionDebut(a)
 	l.AllowEcritureCoffre(h)

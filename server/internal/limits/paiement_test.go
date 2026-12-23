@@ -59,7 +59,7 @@ func TestPartagesPayants(t *testing.T) {
 		t.Fatal("envoi payant oublié avant 24 h", err)
 	}
 	now = time.Date(2026, 11, 22, 0, 30, 0, 0, time.UTC)
-	if _, err := l.Receive("long", 1<<20); err != ErrQuota {
+	if _, err := l.Receive("long", 1<<20); !errors.Is(err, ErrQuotaJour) {
 		t.Fatal("envoi payant gardé au-delà de 24 h 15", err)
 	}
 	if PaidUploadLife != 24*time.Hour+15*time.Minute || PaidBytesPlus64 != 40<<30 || PaidBytesPro48 != 200<<30 {

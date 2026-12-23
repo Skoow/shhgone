@@ -202,7 +202,7 @@ func (a salonAPI) envoyerSegmentPiece(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if qerr != nil {
-		writeLimit(w, retry)
+		writeRetry(w, http.StatusTooManyRequests, "quota", retry) // volume du jour, comme à la création
 		return
 	}
 	if err := a.m.PutSegment(id, n, (*buf)[:k]); err != nil {

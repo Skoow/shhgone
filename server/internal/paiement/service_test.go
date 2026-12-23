@@ -394,7 +394,7 @@ func TestPassSArretePileASaFin(t *testing.T) {
 	}
 	prend := func(p Pass) int {
 		t.Helper()
-		n, _, err := b.s.Prendre(p, 1)
+		n, _, err := prendre(b.s, p, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -437,7 +437,7 @@ func TestPassSArretePileASaFin(t *testing.T) {
 	c2 := b2.commander(t, passN(3), plusMois)
 	b2.webhook(t, confirme(c2, "in_1", 1000))
 	b2.webhook(t, Evenement{Sorte: Revoque, Commande: c2, AvecCommande: true})
-	if n, _, _ := b2.s.Prendre(passN(3), 1); n != 0 {
+	if n, _, _ := prendre(b2.s, passN(3), 1); n != 0 {
 		t.Fatal("révoqué")
 	}
 }
@@ -458,7 +458,7 @@ func TestSecondPaiementLeJourDeLaFinEtApres(t *testing.T) {
 		auj := jourDe(b.now)
 		fin := ajouterMois(auj, 1, quantieme(auj))
 		b.now = time.Unix(fin, 0).UTC().Add(time.Duration(cas.retard)*24*time.Hour + 9*time.Hour)
-		if n, _, _ := b.s.Prendre(passN(1), 1); n != 0 {
+		if n, _, _ := prendre(b.s, passN(1), 1); n != 0 {
 			t.Fatal(cas.nom, "accès avant le second paiement")
 		}
 		if err := b.webhook(t, confirme(c, "in_2", 1000)); err != nil {
@@ -472,7 +472,7 @@ func TestSecondPaiementLeJourDeLaFinEtApres(t *testing.T) {
 		if e := b.etat(t, passN(1)); e.Etat != "payee" || e.Fin != attendu {
 			t.Fatal(cas.nom, time.Unix(e.Fin, 0).UTC(), time.Unix(attendu, 0).UTC())
 		}
-		if n, _, _ := b.s.Prendre(passN(1), 1); n != 1 {
+		if n, _, _ := prendre(b.s, passN(1), 1); n != 1 {
 			t.Fatal(cas.nom, "aucun accès après le second paiement")
 		}
 	}
@@ -538,7 +538,7 @@ func TestRevocation(t *testing.T) {
 	b := nouveauBanc(t)
 	c := b.commander(t, passN(1), Formule{Pro, JoursAn, Crypto})
 	b.webhook(t, confirme(c, "pi_1", 25000))
-	if n, _, _ := b.s.Prendre(passN(1), 5); n != 5 {
+	if n, _, _ := prendre(b.s, passN(1), 5); n != 5 {
 		t.Fatal("jetons avant révocation", n)
 	}
 	b.now = b.now.Add(10 * 24 * time.Hour)
@@ -557,7 +557,7 @@ func TestRevocation(t *testing.T) {
 	if e.Etat != "revoquee" || e.Fin != jourDe(b.now) {
 		t.Fatal(e)
 	}
-	if n, _, _ := b.s.Prendre(passN(1), 5); n != 0 {
+	if n, _, _ := prendre(b.s, passN(1), 5); n != 0 {
 		t.Fatal("jetons après révocation", n)
 	}
 	// Un paiement de plus sur un pass révoqué ne le recrédite pas.
@@ -586,7 +586,7 @@ func TestPrendreRecharge(t *testing.T) {
 	b.webhook(t, confirme(c, "pi_1", 10000))
 	total := 0
 	for {
-		n, o, err := b.s.Prendre(passN(1), 500)
+		n, o, err := prendre(b.s, passN(1), 500)
 		if err != nil || o != Plus {
 			t.Fatal(err, o)
 		}
@@ -606,27 +606,27 @@ func TestPrendreRecharge(t *testing.T) {
 	}
 	// 29 jours plus tard : toujours vide ; un mois : remise à 15 360 (sans report).
 	b.now = b.now.Add(29 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(passN(1), 5); n != 0 {
+	if n, _, _ := prendre(b.s, passN(1), 5); n != 0 {
 		t.Fatal("rechargé trop tôt")
 	}
 	b.now = b.now.Add(2 * 24 * time.Hour)
 	if e, _ := b.s.EtatDe(passN(1)); e.Reste != 15360 {
 		t.Fatal("état après la remise à neuf", e)
 	}
-	if n, _, _ := b.s.Prendre(passN(1), 50000); n != 15360 {
+	if n, _, _ := prendre(b.s, passN(1), 50000); n != 15360 {
 		t.Fatal("recharge", n)
 	}
 	// Plusieurs périodes sans demande : une seule réserve, pas de cumul.
 	b.now = b.now.Add(95 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(passN(1), 50000); n != 15360 {
+	if n, _, _ := prendre(b.s, passN(1), 50000); n != 15360 {
 		t.Fatal("cumul", n)
 	}
 	// Après la fin : rien.
 	b.now = b.now.Add(300 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(passN(1), 1); n != 0 {
+	if n, _, _ := prendre(b.s, passN(1), 1); n != 0 {
 		t.Fatal("après la fin", n)
 	}
-	if n, o, _ := b.s.Prendre(passN(8), 1); n != 0 || o != 0 {
+	if n, o, _ := prendre(b.s, passN(8), 1); n != 0 || o != 0 {
 		t.Fatal("pass inconnu")
 	}
 }
@@ -874,7 +874,7 @@ func TestPeriodesDeDateADate(t *testing.T) {
 		{time.Date(2027, 5, 1, 2, 0, 0, 0, time.UTC), j(6, 1)},
 	} {
 		b.now = etape.paye
-		if n, _, err := b.s.Prendre(passN(1), 1); err != nil || n != 0 {
+		if n, _, err := prendre(b.s, passN(1), 1); err != nil || n != 0 {
 			t.Fatal("accès à partir du jour de la fin, avant le paiement", i, n, err)
 		}
 		if err := b.webhook(t, confirme(c, fmt.Sprint("in_r", i), 1000)); err != nil {
@@ -883,7 +883,7 @@ func TestPeriodesDeDateADate(t *testing.T) {
 		if e := b.etat(t, passN(1)); e.Fin != etape.fin {
 			t.Fatal(i, time.Unix(e.Fin, 0).UTC())
 		}
-		if n, _, err := b.s.Prendre(passN(1), 1); err != nil || n != 1 {
+		if n, _, err := prendre(b.s, passN(1), 1); err != nil || n != 1 {
 			t.Fatal("accès après le paiement", i, n, err)
 		}
 	}

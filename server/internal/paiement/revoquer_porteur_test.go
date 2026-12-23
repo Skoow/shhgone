@@ -33,7 +33,7 @@ func TestRevoquerPorteur(t *testing.T) {
 	if e := b.etat(t, passN(1)); e.Etat != "revoquee" || e.Fin != jourDe(b.now) {
 		t.Fatal(e)
 	}
-	if n, _, _ := b.s.Prendre(passN(1), 1); n != 0 {
+	if n, _, _ := prendre(b.s, passN(1), 1); n != 0 {
 		t.Fatal("jeton après révocation", n)
 	}
 	// Déjà révoqué, puis pass inconnu : rien, sans erreur.
@@ -86,7 +86,7 @@ func TestRevoquerBaseSansPrestataire(t *testing.T) {
 			t.Fatal(i, e)
 		}
 	}
-	if n, _, _ := b.s.Prendre(passN(1), 1); n != 0 {
+	if n, _, _ := prendre(b.s, passN(1), 1); n != 0 {
 		t.Fatal("jeton après révocation", n)
 	}
 	var inconnue Commande

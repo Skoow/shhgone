@@ -100,8 +100,8 @@ func TestPassRattacheRevoqueAuBannissement(t *testing.T) {
 	if et, err := ps.EtatDe(p); err != nil || et.Etat != "revoquee" {
 		t.Fatal("pass du banni :", et, err)
 	}
-	if k, _, err := ps.Prendre(p, 1); err != nil || k != 0 {
-		t.Fatal("jetons encore émis pour le pass du banni")
+	if o, _, err := ps.OffreActive(q); err != nil || o != 0 {
+		t.Fatal("pass du banni encore actif", o, err)
 	}
 	if et, err := ps.EtatDe(pz); err != nil || et.Etat != "payee" {
 		t.Fatal("pass d'un autre compte touché :", et, err)

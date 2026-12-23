@@ -433,4 +433,12 @@ func TestPieceQuotaDuJour(t *testing.T) {
 	if o := jsonOf(t, w); o["error"] != "quota" || w.Header().Get("Retry-After") == "" {
 		t.Fatal(w.Body.String())
 	}
+	// Même mot pour un segment qui dépasse le volume du jour (ici : envoi inconnu des quotas).
+	e2, _ := salonEnv(t)
+	o := jsonOf(t, e2.creerPieceHTTP(salonMembres(t, e2, 1)[0], 1, false))
+	e2.srv.lim.CancelUpload(o["piece"].(string))
+	w = e2.do(req{method: "PUT", path: "/api/rooms/attachments/segments/0", hdr: auth(o["upload_token"].(string)), body: make([]byte, 1<<20)})
+	if expect(t, w, 429, ""); jsonOf(t, w)["error"] != "quota" {
+		t.Fatal(w.Body.String())
+	}
 }

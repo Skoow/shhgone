@@ -321,7 +321,7 @@ func (s *salon) compterExpiresLocked(attendus uint32) {
 
 // expiresNonLusLocked : nombre de messages effacés à VieMessageMax (expirerLocked) sans que le
 // siège n les ait lus, depuis son dernier accueil, remis à zéro. Appelé sous s.mu, à l'accueil
-// (inscrire).
+// (inscrire). Limite : une connexion coupée avant que ce 0x11 arrive perd ce nombre.
 func (s *salon) expiresNonLusLocked(n uint8) uint32 {
 	x := s.sieges[n]
 	if x == nil {
@@ -393,6 +393,9 @@ func (s *salon) compacterLocked(nowMs int64, keptMax int) {
 		out = append(out, e)
 	}
 	clear(s.index[len(out):])
+	if len(out) < cap(out)/2 {
+		out = slices.Clone(out) // l'ancien tableau, trop grand, est rendu
+	}
 	s.index = out
 	s.vieVue = vue
 	if retirees := avant - len(s.index); retirees > 0 {

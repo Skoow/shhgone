@@ -179,22 +179,22 @@ func TestOffertReservePro(t *testing.T) {
 	if a.Jetons != 30720 {
 		t.Fatal("jetons annoncés", a.Jetons)
 	}
-	n, o, err := b.s.Prendre(p, 50000)
+	n, o, err := prendre(b.s, p, 50000)
 	if err != nil || n != 30720 || o != Pro {
 		t.Fatal(n, o, err)
 	}
-	if n, _, _ := b.s.Prendre(p, 1); n != 0 {
+	if n, _, _ := prendre(b.s, p, 1); n != 0 {
 		t.Fatal("réserve vide attendue", n)
 	}
 	b.now = b.now.Add(30 * 24 * time.Hour)
-	if n, _, _ := b.s.Prendre(p, 50000); n != 30720 {
+	if n, _, _ := prendre(b.s, p, 50000); n != 30720 {
 		t.Fatal("recharge", n)
 	}
 	c := b.commander(t, passN(7), Formule{Pro, JoursMois, Crypto})
 	if err := b.webhook(t, confirme(c, "pi_7", 2500)); err != nil {
 		t.Fatal(err)
 	}
-	if n, _, _ := b.s.Prendre(passN(7), 50000); n != 30720 {
+	if n, _, _ := prendre(b.s, passN(7), 50000); n != 30720 {
 		t.Fatal("Pro payé", n)
 	}
 }
@@ -304,7 +304,7 @@ func TestRevoquerOffert(t *testing.T) {
 	if _, _, err := j.Emettre(b.s, p, [][]byte{req}); !errors.Is(err, ErrPasDeJetons) {
 		t.Fatal("jeton émis après révocation :", err)
 	}
-	if n, _, _ := b.s.Prendre(p, 1); n != 0 {
+	if n, _, _ := prendre(b.s, p, 1); n != 0 {
 		t.Fatal("réserve après révocation", n)
 	}
 	if e := b.etat(t, p); e.Etat != "revoquee" {
@@ -331,7 +331,7 @@ func TestAccesOffertsListe(t *testing.T) {
 	p1, a1, _ := b.s.Offrir(JoursOffertMois, "")
 	b.now = b.now.Add(24 * time.Hour)
 	p2, a2, _ := b.s.Offrir(JoursOffertAn, "")
-	b.s.Prendre(p2, 10)
+	prendre(b.s, p2, 10)
 	l, err := b.s.AccesOfferts()
 	if err != nil || len(l) != 2 || l[0].ID != a2.ID || l[1].ID != a1.ID || l[0].Jetons != reserve(Pro)-10 || l[0].Cree != "2026-11-20" {
 		t.Fatalf("%+v %v", l, err)
@@ -363,4 +363,25 @@ func TestAgregatsOfferts(t *testing.T) {
 	if err != nil || ag.PassPro != 1 || ag.PassPlus != 0 || ag.PassRevoques != 0 || ag.AccesOfferts != 1 {
 		t.Fatalf("%+v %v", ag, err)
 	}
+}
+
+// Un pass offert (révoqué ou non) ou déjà payé ne sert à aucune commande.
+func TestCommanderPassConnuRefuse(t *testing.T) {
+	b := nouveauBanc(t)
+	p, a, err := b.s.Offrir(JoursOffertMois, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refuse := func(cas string) {
+		t.Helper()
+		if _, err := b.s.Commander(t.Context(), p, Formule{Plus, JoursAn, Crypto}, true); !errors.Is(err, ErrConflit) {
+			t.Fatal(cas, err)
+		}
+	}
+	refuse("offert")
+	if ok, err := b.s.RevoquerOffert(a.ID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	refuse("révoqué")
+	b.commander(t, passN(1), plusMois)
 }

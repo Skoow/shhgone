@@ -167,6 +167,9 @@ func (a paiementAPI) emettreAppel(w http.ResponseWriter, p paiement.Pass, req st
 	case errors.Is(err, paiement.ErrPasDeJetons):
 		writeErr(w, http.StatusConflict, "aucun_jeton")
 		return
+	case errors.Is(err, paiement.ErrOccupe):
+		writeRetry(w, http.StatusServiceUnavailable, "busy", slotRetry)
+		return
 	case errors.Is(err, paiement.ErrJeton):
 		failPaiement(w, errBadRequest)
 		return

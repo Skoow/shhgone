@@ -118,3 +118,39 @@ func TestPlaceLibrePriseApresLeDelai(t *testing.T) {
 		p.Rendre()
 	}
 }
+
+// Jeton d'appel : plafond du jour vérifié avant la validation, donc avant toute signature ; et la
+// signature attend une place, comme Emettre.
+func TestEmettreAppelRefuseAvantSignature(t *testing.T) {
+	b, j := bancJetons(t)
+	c := b.commander(t, passN(1), plusMois)
+	b.webhook(t, confirme(c, "pi_1", 1000))
+	cles, err := j.ClesAppel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := client(t, cles[0].SPKI, "shhgone.test")
+	for range placesEmission {
+		j.places <- struct{}{}
+	}
+	if _, err := j.EmettreAppel(b.s, passN(1), r); !errors.Is(err, ErrOccupe) {
+		t.Fatal("places pleines :", err)
+	}
+	for range placesEmission {
+		<-j.places
+	}
+	if _, err := j.EmettreAppel(b.s, passN(1), r); err != nil {
+		t.Fatal(err)
+	}
+	faux := append([]byte(nil), r...)
+	faux[2] ^= 0xff
+	if _, err := j.EmettreAppel(b.s, passN(1), faux); err != ErrJeton {
+		t.Fatal("demande invalide :", err)
+	}
+	if _, err := b.db.Exec(`UPDATE appels_jour SET n=?`, AppelsParJour(Plus)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.EmettreAppel(b.s, passN(1), faux); !errors.Is(err, ErrLimiteAppels) {
+		t.Fatal("plafond vérifié après la validation (ou la signature) :", err)
+	}
+}

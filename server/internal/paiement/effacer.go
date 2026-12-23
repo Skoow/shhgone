@@ -1,8 +1,13 @@
 package paiement
 
-import "time"
+import (
+	"time"
 
-// Effacer : passe quotidienne (janitor.Quotidien) : purge des commandes, des pass et des jetons.
+	"github.com/skoow/shhdrop/server/internal/store"
+)
+
+// Effacer : passe quotidienne (janitor.Paiements) : purge des commandes, des pass (nom d'un accès
+// offert compris) et des jetons, puis vidage du WAL, qui garderait les lignes effacées.
 func (s *Service) Effacer(time.Time) (int, error) {
 	if err := s.Purger(); err != nil {
 		return 0, err
@@ -12,5 +17,5 @@ func (s *Service) Effacer(time.Time) (int, error) {
 			return 0, err
 		}
 	}
-	return 0, nil
+	return 0, store.Checkpoint(s.db)
 }

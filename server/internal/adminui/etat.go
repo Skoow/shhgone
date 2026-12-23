@@ -79,7 +79,7 @@ type Usage struct {
 	// de mot de passe épuisés), confondus.
 	EffacesEntretien int64 `json:"effaces_par_entretien"`
 	// ExpediteursDuJour : connexions distinctes (/64 ou IPv4) ayant créé un partage depuis
-	// minuit UTC, lu dans les compteurs de quotas (limits.DistinctCreators).
+	// minuit à Paris, lu dans les compteurs de quotas (limits.DistinctCreators).
 	ExpediteursDuJour int `json:"expediteurs_du_jour"`
 	// Envois et lectures de segments en cours, et le plus haut atteint depuis le démarrage.
 	// RefusSortie : demandes refusées par le plafond de sortie d'un partage

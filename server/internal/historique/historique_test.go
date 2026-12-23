@@ -371,3 +371,28 @@ func TestReleveSurPanique(t *testing.T) {
 		t.Fatal("relevé suivant encore raté")
 	}
 }
+
+// Écriture refusée au relevé de minuit : le jour fini reste en cours, rien n'est perdu, et il est
+// écrit au relevé suivant.
+func TestMinuitEcritureRefusee(t *testing.T) {
+	b := nouveauBanc(t)
+	h := b.ouvrir(t)
+	b.lu = Compteurs{PartagesCrees: 3}
+	releve(t, h)
+	if _, err := h.db.Exec(`CREATE TRIGGER plein BEFORE INSERT ON jours BEGIN SELECT RAISE(ABORT, 'plein'); END`); err != nil {
+		t.Fatal(err)
+	}
+	b.now = time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
+	b.lu.PartagesCrees = 5
+	if h.Releve() == nil {
+		t.Fatal("témoin : écriture acceptée")
+	}
+	if _, err := h.db.Exec(`DROP TRIGGER plein`); err != nil {
+		t.Fatal(err)
+	}
+	b.now = b.now.Add(time.Minute)
+	releve(t, h)
+	if r := h.Resume(); r.Hier.PartagesCrees != 5 || r.Aujourdhui.PartagesCrees != 0 {
+		t.Fatalf("hier %+v, aujourd'hui %+v", r.Hier, r.Aujourdhui)
+	}
+}

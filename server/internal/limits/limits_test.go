@@ -946,29 +946,32 @@ func TestAllowJoinHeure(t *testing.T) {
 
 // Trames montantes : 2 400 par minute par connexion, 24 000 par /48 (une famille ou un bureau
 // derrière un même NAT, environ 48 trames par minute et par membre actif).
-func TestAllowFrameMinute(t *testing.T) {
+// trame : une trame d'une connexion de salon ouverte à l'instant depuis a (FrameGuard).
+func trame(l *Limiter, a netip.Addr) bool { return l.FrameGuard(a)() }
+
+func TestTramesMinute(t *testing.T) {
 	if FramesPer64 != 2400 || FramesPer48 != 24000 {
 		t.Fatal(FramesPer64, FramesPer48)
 	}
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	for i := 0; i < FramesPer64; i++ {
-		if !l.AllowFrame(ip("2001:db8:b:1::1")) {
+		if !trame(l, ip("2001:db8:b:1::1")) {
 			t.Fatalf("trame %d refusée", i+1)
 		}
 	}
-	if l.AllowFrame(ip("2001:db8:b:1::2")) {
+	if trame(l, ip("2001:db8:b:1::2")) {
 		t.Fatal("2 401e trame de la minute acceptée")
 	}
 	for i := FramesPer64; i < FramesPer48; i++ {
-		if !l.AllowFrame(ip(fmt.Sprintf("2001:db8:b:%x::1", 1+i/FramesPer64))) {
+		if !trame(l, ip(fmt.Sprintf("2001:db8:b:%x::1", 1+i/FramesPer64))) {
 			t.Fatalf("trame %d du /48 refusée", i+1)
 		}
 	}
-	if l.AllowFrame(ip("2001:db8:b:ff::1")) {
+	if trame(l, ip("2001:db8:b:ff::1")) {
 		t.Fatal("/48 plein mais trame acceptée depuis un /64 neuf")
 	}
-	if !l.AllowFrame(ip("2001:db8:c::1")) {
+	if !trame(l, ip("2001:db8:c::1")) {
 		t.Fatal("autre /48 refusé")
 	}
 	// Indépendant des requêtes HTTP (compteur à part).
@@ -976,17 +979,17 @@ func TestAllowFrameMinute(t *testing.T) {
 		t.Fatal("requêtes touchées par les trames")
 	}
 	now = now.Add(59 * time.Second)
-	if l.AllowFrame(ip("2001:db8:b:1::1")) {
+	if trame(l, ip("2001:db8:b:1::1")) {
 		t.Fatal("remis à zéro avant la minute")
 	}
 	now = now.Add(time.Second)
-	if !l.AllowFrame(ip("2001:db8:b:1::1")) {
+	if !trame(l, ip("2001:db8:b:1::1")) {
 		t.Fatal("pas de remise à zéro à la minute")
 	}
 }
 
 // FrameGuard : une connexion de salon ne garde que des empreintes. Mêmes
-// plafonds qu'AllowFrame et mêmes compteurs (deux connexions du même /64 se partagent la
+// plafonds qu'FrameGuard et mêmes compteurs (deux connexions du même /64 se partagent la
 // minute) ; remise à zéro à la minute et au jour ; l'empreinte ne contient pas l'adresse.
 func TestFrameGuard(t *testing.T) {
 	now := time.Date(2026, 11, 4, 23, 59, 0, 0, paris.Lieu)
@@ -997,18 +1000,18 @@ func TestFrameGuard(t *testing.T) {
 			t.Fatalf("trame %d refusée", 2*i+1)
 		}
 	}
-	if a() || b() || l.AllowFrame(ip("2001:db8:b:1::3")) {
+	if a() || b() || trame(l, ip("2001:db8:b:1::3")) {
 		t.Fatal("2 401e trame de la minute acceptée")
 	}
 	now = now.Add(time.Minute) // minuit passé : nouvelle minute, nouveau jour
 	if !a() {
 		t.Fatal("pas de remise à zéro après minuit")
 	}
-	// Les clés sont des empreintes (« t » + 64 chiffres hexadécimaux), jamais l'adresse ni son
+	// Les clés sont des empreintes (64 chiffres hexadécimaux), jamais l'adresse ni son
 	// préfixe en clair.
 	l.mu.Lock()
 	for k := range l.frame64 {
-		if len(k) != 65 || k[0] != 't' || strings.ContainsAny(k[1:], ":.") {
+		if len(k) != 64 || strings.ContainsAny(k, ":.") {
 			t.Fatal("clé qui n'est pas une empreinte", k)
 		}
 	}
@@ -1017,15 +1020,15 @@ func TestFrameGuard(t *testing.T) {
 
 // IPv4 : l'adresse est à la fois la connexion et le bloc , souvent
 // partagée : le plafond du bloc vaut pour elle.
-func TestAllowFrameIPv4(t *testing.T) {
+func TestTramesIPv4(t *testing.T) {
 	now := time.Date(2026, 11, 4, 10, 0, 0, 0, paris.Lieu)
 	l := newLim(&now)
 	for i := 0; i < FramesPer48; i++ {
-		if !l.AllowFrame(ip("198.51.100.7")) {
+		if !trame(l, ip("198.51.100.7")) {
 			t.Fatalf("trame %d refusée", i+1)
 		}
 	}
-	if l.AllowFrame(ip("198.51.100.7")) {
+	if trame(l, ip("198.51.100.7")) {
 		t.Fatal("trame au-delà du plafond acceptée")
 	}
 }
@@ -1042,7 +1045,7 @@ func TestCompteursSalonEffaces(t *testing.T) {
 		return len(l.frame64) + len(l.frame48), len(l.join64) + len(l.join48)
 	}
 	for _, a := range []string{"2001:db8:1:1::1", "198.51.100.9"} {
-		l.AllowFrame(ip(a))
+		trame(l, ip(a))
 		l.AllowJoin(ip(a))
 	}
 	if m, h := lens(); m != 4 || h != 4 {
@@ -1512,4 +1515,28 @@ func TestIPv4Partagee(t *testing.T) {
 	})
 	s := NewFairSlots(256, 16, 32)
 	allowN(t, "places", 32, func() bool { _, err := s.Acquire(l.Key(a)); return err == nil })
+}
+
+// Connexion : la clé de la veille reste connue tout le lendemain, qu'un envoi ait chevauché
+// minuit ou non (blocages de 24 h, une voix par connexion), puis est oubliée.
+func TestConnexionGardeLaVeille(t *testing.T) {
+	now := time.Date(2026, 11, 12, 23, 50, 0, 0, paris.Lieu)
+	l := newLim(&now)
+	a := ip("2001:db8:9:1::1")
+	auj := l.Connexion(a)
+	if auj == "" || strings.Contains(auj, "|") || auj != l.Connexion(ip("2001:db8:9:1::2")) || auj == l.Connexion(ip("2001:db8:9:2::1")) {
+		t.Fatal("clé du premier jour :", auj)
+	}
+	if k64, _ := l.Key(a); k64 == auj {
+		t.Fatal("clé des quotas réutilisée")
+	}
+	now = now.Add(20 * time.Minute)
+	jour, hier, ok := strings.Cut(l.Connexion(a), "|")
+	if !ok || hier != auj || jour == auj {
+		t.Fatal("clé de la veille perdue à minuit")
+	}
+	now = now.Add(24 * time.Hour)
+	if k := l.Connexion(a); strings.Contains(k, auj) || !strings.HasSuffix(k, "|"+jour) {
+		t.Fatal("surlendemain :", k)
+	}
 }

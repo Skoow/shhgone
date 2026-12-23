@@ -84,6 +84,13 @@ func (j *Jetons) EmettreAppel(s *Service, p Pass, requete []byte) ([]byte, error
 	if !offre.A("appel_audio") {
 		return nil, ErrPasDeJetons
 	}
+	// Plafond lu avant la signature (OFFRES-4, comme Emettre), revérifié par prendreAppel.
+	q := p.Empreinte()
+	if n, err := appelsDuJour(s.db.QueryRow(selectAppels, q[:]), auj); err != nil {
+		return nil, err
+	} else if n >= AppelsParJour(offre) {
+		return nil, ErrLimiteAppels
+	}
 	c, _, err := j.cle(auj, offreAppel, true)
 	if err != nil {
 		return nil, err
@@ -91,7 +98,11 @@ func (j *Jetons) EmettreAppel(s *Service, p Pass, requete []byte) ([]byte, error
 	if !c.RequeteValide(requete) {
 		return nil, errJeton
 	}
+	if err := j.places.Prendre(); err != nil {
+		return nil, err
+	}
 	sig, err := c.Signer([][]byte{requete})
+	j.places.Rendre()
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +113,19 @@ func (j *Jetons) EmettreAppel(s *Service, p Pass, requete []byte) ([]byte, error
 	return sig[0], nil
 }
 
+const selectAppels = `SELECT jour, n FROM appels_jour WHERE q=?`
+
+// appelsDuJour : jetons d'appel déjà émis au jour auj (ligne lue par selectAppels).
+func appelsDuJour(row *sql.Row, auj int64) (int, error) {
+	var jour int64
+	var n int
+	err := row.Scan(&jour, &n)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && jour != auj {
+		return 0, nil
+	}
+	return n, err
+}
+
 // prendreAppel : un appel du jour auj pour le pass p (offre o), dans la limite AppelsParJour.
 func (s *Service) prendreAppel(p Pass, o Offre, auj int64) error {
 	q := p.Empreinte()
@@ -110,23 +134,15 @@ func (s *Service) prendreAppel(p Pass, o Offre, auj int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	var jour int64
-	var n int
-	err = tx.QueryRow(`SELECT jour, n FROM appels_jour WHERE q=?`, q[:]).Scan(&jour, &n)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		jour, n = auj, 0
-	case err != nil:
+	n, err := appelsDuJour(tx.QueryRow(selectAppels, q[:]), auj)
+	if err != nil {
 		return err
-	}
-	if jour != auj {
-		jour, n = auj, 0
 	}
 	if n >= AppelsParJour(o) {
 		return ErrLimiteAppels
 	}
 	if _, err := tx.Exec(`INSERT INTO appels_jour(q, jour, n) VALUES(?,?,?) ON CONFLICT(q) DO UPDATE SET jour=excluded.jour, n=excluded.n`,
-		q[:], jour, n+1); err != nil {
+		q[:], auj, n+1); err != nil {
 		return err
 	}
 	return tx.Commit()

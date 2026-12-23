@@ -138,7 +138,7 @@ noms_offerts(q BLOB(32) PK REFERENCES passes(q) ON DELETE CASCADE,
 
 ### 5.4 Crédit d'une période
 
-Dans une transaction (`crediter`) : nouveau pass → `debut_jour` = aujourd'hui, fin à la même date du mois ou de l'an suivant, réserve de la période (Plus 30, Pro 100) ; pass en cours → la période s'ajoute à sa fin ; pass fini → la période part d'aujourd'hui. Commande → « payée ». Un pass révoqué ne se recrédite pas (anomalie).
+Dans une transaction (`crediter`) : nouveau pass → `debut_jour` = aujourd'hui, fin à la même date du mois ou de l'an suivant, réserve de la période (Plus 30, Pro 100) ; pass en cours → la période s'ajoute à sa fin ; pass fini → la période part d'aujourd'hui. Commande → « payée ». Un pass révoqué ne se recrédite pas (anomalie). Une commande n'accepte qu'un pass neuf : un pass déjà payé ou offert, révoqué compris, est refusé (`conflit`).
 
 **Réserve de jetons** : à chaque demande d'émission (§7), si `recharge_jour` ≤ aujourd'hui < `fin_jour`, la réserve est **remise** à sa valeur (pas de report) et `recharge_jour` avance d'un mois (autant de fois que nécessaire).
 

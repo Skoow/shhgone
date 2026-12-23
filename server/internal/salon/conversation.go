@@ -254,7 +254,7 @@ func tailleDe(n uint32) int64 {
 
 // reduire : fichier raccourci au palier de max(n, nValide, nEnVol) s'il est plus grand (fin de
 // fichier libérée) ; place rendue au compte de StorageMax. Un échec est sans effet (réessayé à la
-// passe suivante). Hors de tout verrou de salon, sous la borne des écritures.
+// passe suivante). Hors de tout verrou de salon (fsync possible).
 func (c *Conversation) reduire() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -439,7 +439,7 @@ func reouvrirConversation(dossier, id string, cle [32]byte, n uint32) (*Conversa
 	if err != nil {
 		return nil, es(err)
 	}
-	attendue := (int64(n) + emplacementsParPalier - 1) / emplacementsParPalier * TaillePalier
+	attendue := tailleDe(n)
 	if !fi.Mode().IsRegular() || fi.Size() < attendue {
 		return nil, ErrInutilisable
 	}

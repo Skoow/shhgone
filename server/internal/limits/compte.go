@@ -110,18 +110,8 @@ func (l *Limiter) AllowConnexionDebut(ip netip.Addr) bool {
 	return l.allowPairLocked(ip, l.cnx64, l.cnx48, ConnexionsDebutParMinute, ConnexionsDebutPer48Minute)
 }
 
-// AllowEchecConnexion : la connexion ip (et son /48) n'est pas à son plafond d'échecs
-// de l'heure. Ne compte rien : NoterEchecConnexion compte les échecs.
-func (l *Limiter) AllowEchecConnexion(ip netip.Addr) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	k64, k48 := l.keyLocked(ip)
-	return !atteint(l.echec64, l.echec48, k64, k48, EchecsConnexionPer64, EchecsConnexionPer48)
-}
-
-// ReserverEchecConnexion : comme AllowEchecConnexion, mais l'essai compte tout de suite comme un
-// échec, sous le même verrou (audit du 12 décembre : plus de requêtes simultanées qui passent
+// ReserverEchecConnexion : un essai de connexion par passkey depuis ip, sous les plafonds
+// d'échecs de l'heure de sa connexion et de son /48 ; compté tout de suite comme un échec, sous le même verrou (audit du 12 décembre : plus de requêtes simultanées qui passent
 // toutes entre la vérification et le compte). rendre() le retire (connexion réussie ou erreur qui
 // n'est pas un échec d'identifiants), une seule fois ; après le changement d'heure, il ne touche
 // que les compteurs de l'heure passée, déjà oubliés.
@@ -145,16 +135,6 @@ func (l *Limiter) ReserverEchecConnexion(ip netip.Addr) (rendre func(), ok bool)
 			m48[k48]--
 		})
 	}, true
-}
-
-// NoterEchecConnexion : un échec de connexion (ou de réauthentification) par passkey depuis ip.
-func (l *Limiter) NoterEchecConnexion(ip netip.Addr) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	k64, k48 := l.keyLocked(ip)
-	l.echec64[k64]++
-	l.echec48[k48]++
 }
 
 // AllowRecup : un essai de clé de récupération depuis ip, compté à l'appel, juste ou faux.

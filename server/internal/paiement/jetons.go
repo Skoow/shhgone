@@ -225,7 +225,7 @@ type Jetons struct {
 	now      func() time.Time
 	emetteur string
 	mu       sync.Mutex
-	cache    []cleJour // de la veille à J+JoursAvance (au plus 2 × (JoursAvance + 2) entrées)
+	cache    []cleJour // de la veille à J+JoursAvance (au plus 3 × (JoursAvance + 2) entrées)
 	// cpt : jetons émis, dépensés et rendus depuis le démarrage (tableau de bord, agregats.go).
 	cpt compteursJetons
 	// places : signatures en cours (placesEmission au plus) ; lots : demandes d'émission par pass
@@ -244,7 +244,7 @@ func NouveauxJetons(db *sql.DB, now func() time.Time, emetteur string) *Jetons {
 // Emetteur : issuer_name du défi.
 func (j *Jetons) Emetteur() string { return j.emetteur }
 
-// cle : clé (jour, offre), lue ou tirée (creer : seulement par Cles, d'aujourd'hui à J+JoursAvance).
+// cle : clé (jour, offre), lue ou tirée (creer : d'aujourd'hui à J+JoursAvance).
 func (j *Jetons) cle(jour int64, o Offre, creer bool) (cleJour, bool, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -369,7 +369,7 @@ func (j *Jetons) compteLots(q [32]byte) bool {
 }
 
 // Emettre : signe en aveugle jusqu'à MaxRequetes demandes (TokenRequest) avec la clé du jour de la
-// formule du pass ; la réserve du pass (Prendre) et ses émissions du jour sont décomptées dans
+// formule du pass ; la réserve du pass et ses émissions du jour sont décomptées dans
 // la même opération. Une demande d'une autre clé (octet de token_key_id faux), d'un autre type ou
 // de mauvaise taille : refus de tout le lot (rien n'est décompté).
 // OFFRES-4 (campagne d'essais du 6 décembre) : la limite par minute, puis le pass (valable,
@@ -533,7 +533,7 @@ func (s *Service) peutPrendre(p Pass, n int) (Offre, error) {
 	return x.offre, nil
 }
 
-// prendreDuJour : Prendre, tout ou rien, borné aussi par les émissions du jour du pass
+// prendreDuJour : n jetons de la réserve du pass, tout ou rien, bornés aussi par ses émissions du jour
 // (EmisParJour) ; ErrPasDeJetons ou ErrLimiteJour si les n jetons ne peuvent pas être pris (rien
 // n'est décompté).
 func (s *Service) prendreDuJour(p Pass, n int) error {
