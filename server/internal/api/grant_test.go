@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Octroi d'ouverture par HTTP (spec §41.4, D42-22) : X-Shh-Grant, 409 grant_invalid, 429
+// Octroi d'ouverture par HTTP (spec §41.4, D42-22) : X-Shh-Grant, 409 grant_invalid, 403
 // reopen_limit au 21ᵉ retour ; plus de regrant ni de leave ; ni adresse, ni cookie.
 func TestGrantHTTP(t *testing.T) {
 	e := newEnv(t, false, nil)
@@ -49,7 +49,7 @@ func TestGrantHTTP(t *testing.T) {
 			t.Fatal(i, r)
 		}
 		g = r["grant"].(string)
-		e.clk.Add(time.Minute) // limite générale : 60 requêtes par minute
+		e.clk.Add(time.Minute) // limite générale : limits.RequestsPerMin
 	}
 	if r := unlock(g, k.preuve); r["code"] != 403.0 || r["error"] != "reopen_limit" {
 		t.Fatal(r)

@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -316,6 +319,64 @@ func TestPageSansIdentite(t *testing.T) {
 		"adresse e-mail", "e-mails envoyés", "totp", "double auth"} {
 		if strings.Contains(s, interdit) {
 			t.Errorf("réponse ou page contient %q", interdit)
+		}
+	}
+}
+
+// Ordre de la liste : codes 1 et 2 d'abord, puis par nombre de signalements.
+func TestSignalesOrdre(t *testing.T) {
+	b := nouveauBancComptes(true)
+	fin := b.clk.Add(time.Hour)
+	b.signales = []Signale{
+		{Cle: "a", Categories: [10]int{5: 2}, Expire: fin, Places: 2},
+		{Cle: "b", Categories: [10]int{5: 9}, Expire: fin, Places: 3},
+		{Cle: "c", Categories: [10]int{1: 1}, Expire: fin, Places: 4},
+		{Cle: "d", Categories: [10]int{0: 2}, Expire: fin, Places: 5},
+	}
+	_, corps := b.get("/api/reports")
+	var r struct {
+		Salons []struct {
+			Places int `json:"places"`
+		} `json:"salons"`
+	}
+	if err := json.Unmarshal([]byte(corps), &r); err != nil {
+		t.Fatal(err)
+	}
+	var ordre []int
+	for _, s := range r.Salons {
+		ordre = append(ordre, s.Places)
+	}
+	if !slices.Equal(ordre, []int{5, 4, 3, 2}) {
+		t.Fatal(ordre)
+	}
+}
+
+// corpsVu : corps d'une requête qui retient les tampons où le serveur l'a lu.
+type corpsVu struct {
+	io.Reader
+	tampons [][]byte
+}
+
+func (c *corpsVu) Read(p []byte) (int, error) {
+	c.tampons = append(c.tampons, p)
+	return c.Reader.Read(p)
+}
+
+// Le tampon du corps (lien d'invitation) est effacé après la réponse.
+func TestBannirEffaceLeCorps(t *testing.T) {
+	b := nouveauBancComptes(true)
+	corps := &corpsVu{Reader: strings.NewReader(`{"lien":"` + lienColle + `","motif":4}`)}
+	r := httptest.NewRequest("POST", "/api/ban", corps)
+	r.RemoteAddr, r.Host = "127.0.0.1:40000", "localhost:9191"
+	r.Header.Set("Authorization", bon()[1])
+	w := httptest.NewRecorder()
+	b.h.ServeHTTP(w, r)
+	if w.Code != 200 || len(corps.tampons) == 0 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	for _, p := range corps.tampons {
+		if bytes.Contains(p, []byte(lienColle)) {
+			t.Fatal("corps non effacé")
 		}
 	}
 }

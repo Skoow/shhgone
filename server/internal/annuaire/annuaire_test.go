@@ -205,11 +205,21 @@ func TestEntreeNiveaux(t *testing.T) {
 	}
 	// Boîte d'un autre compte (même s_boite) : refusée, rien n'est écrit.
 	e3 := nouvelleIdentite().ecriture("Bob", Introuvable, "")
-	var boite []byte
-	b.db.QueryRow(`SELECT boite FROM annuaire WHERE h=?`, h[:]).Scan(&boite)
+	boites := func() (b1, b2 []byte) {
+		t.Helper()
+		if err := errors.Join(b.db.QueryRow(`SELECT boite FROM annuaire WHERE h=?`, h[:]).Scan(&b1),
+			b.db.QueryRow(`SELECT boite FROM annuaire WHERE h=?`, h2[:]).Scan(&b2)); err != nil {
+			t.Fatal(err)
+		}
+		return b1, b2
+	}
+	av1, av2 := boites()
 	e3.SBoite = pose.SBoite
-	if _, err := b.a.EcrireEntree(h2, e3); !errors.Is(err, ErrBoitePrise) || [16]byte(boite) != Boite(pose.SBoite) {
+	if _, err := b.a.EcrireEntree(h2, e3); !errors.Is(err, ErrBoitePrise) {
 		t.Error("boîte prise :", err)
+	}
+	if ap1, ap2 := boites(); [16]byte(ap1) != Boite(pose.SBoite) || !bytes.Equal(av1, ap1) || !bytes.Equal(av2, ap2) {
+		t.Error("boîte prise : une ligne a changé")
 	}
 	// Effacer : l'entrée et ses KeyPackages partent ; effacer deux fois ne fait rien.
 	if err := b.a.PoserKeyPackages(h, kps(3), 0); err != nil {

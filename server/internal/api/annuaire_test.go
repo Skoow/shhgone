@@ -371,7 +371,7 @@ func TestSuggestionsRoute(t *testing.T) {
 	expect(t, sug("lea", f), 403, `{"error":"fenetre"}`)
 }
 
-// Limite par connexion des routes sans session : RecherchesPer64 par heure, puis 429 (même un
+// Limite par connexion des routes sans session, commune à toutes : RecherchesPer48 par heure en IPv4, puis 429 (même un
 // jeton faux compte) ; les recherches et suggestions d'une fenêtre ne comptent pas.
 func TestRechercheLimiteConnexion(t *testing.T) {
 	e, _ := newEnvAnnuaire(t)
@@ -389,6 +389,12 @@ func TestRechercheLimiteConnexion(t *testing.T) {
 	}
 	if w := e.do(r); w.Code != 429 || jsonOf(t, w)["error"] != "limit" {
 		t.Fatal(w.Code, w.Body.String())
+	}
+	boite := "/api/requests/" + enc.EncodeToString(rnd(16))
+	for _, p := range []string{boite + "/key", boite, boite + "/read", boite + "/ack"} {
+		if w := e.do(req{method: "POST", path: p, remote: r.remote, body: []byte(`{}`)}); w.Code != 429 {
+			t.Fatal(p, w.Code, w.Body.String())
+		}
 	}
 	r.remote = "203.0.114.9:1"
 	expect(t, e.do(r), 403, `{"error":"jeton"}`)

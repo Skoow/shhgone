@@ -161,7 +161,7 @@ func TestRechercheAbsentEtIntrouvableIdentiques(t *testing.T) {
 		}
 	}
 	for nom, x := range n {
-		if x != n["absent"] {
+		if x == 0 || x != n["absent"] {
 			t.Errorf("%s : %d requêtes, absent : %d", nom, x, n["absent"])
 		}
 	}
@@ -218,6 +218,9 @@ func TestJetonUneFois(t *testing.T) {
 	if _, err := b.a.OuvrirFenetre(jr[1]); err != nil {
 		t.Fatal("lendemain :", err)
 	}
+	if _, err := b.a.OuvrirFenetre(jr[0]); !errors.Is(err, ErrJeton) {
+		t.Fatal("dépensé la veille, rejoué :", err)
+	}
 	j := b.jetonsDe(t, h, Recherche, 1)
 	b.clk.Add(48 * time.Hour)
 	if _, err := b.a.OuvrirFenetre(j[0]); !errors.Is(err, ErrJeton) {
@@ -225,6 +228,9 @@ func TestJetonUneFois(t *testing.T) {
 	}
 	if got := b.compter(t, `SELECT count(*) FROM annuaire_cles WHERE jour < ?`, b.clk.Now().Unix()/86400*86400-86400); got != 0 {
 		t.Errorf("%d clés anciennes gardées", got)
+	}
+	if got := b.compter(t, `SELECT count(*) FROM annuaire_depenses`); got != 0 {
+		t.Errorf("%d dépenses anciennes gardées", got)
 	}
 }
 

@@ -125,7 +125,7 @@ func (e envPaiement) creerAvec(t *testing.T, k keys, bucket int, extra map[strin
 	for a, b := range extra {
 		h[a] = b
 	}
-	w := e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(k.createBody(bucket, 1, alt, shown)), remote: remote})
+	w := e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(k.createBody(bucket, alt, shown)), remote: remote})
 	c := created{k: k}
 	json.Unmarshal(w.Body.Bytes(), &c)
 	return w.Code, c
@@ -226,7 +226,7 @@ func TestJetonSansPaiement(t *testing.T) {
 	alt, shown := e.captchaFor(t, "")
 	h := k.createHdr()
 	h["Authorization"] = "PrivateToken token=AAAA"
-	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(k.createBody(1, 1, alt, shown))}), 400, `{"error":"bad_request"}`)
+	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(k.createBody(1, alt, shown))}), 400, `{"error":"bad_request"}`)
 	expect(t, e.do(req{method: "GET", path: "/api/payment/tokens/keys"}), 404, `{"error":"not_found"}`)
 }
 
@@ -257,7 +257,7 @@ func TestPartagePayantSansAntiRobot(t *testing.T) {
 	k := newKeys()
 	h := k.createHdr()
 	h["Authorization"] = "PrivateToken token=" + jetons[0]
-	for _, b := range []map[string]any{k.createBody(1, 1, "", ""), k.createBody(1, 1, "%%%", "x")} {
+	for _, b := range []map[string]any{k.createBody(1, "", ""), k.createBody(1, "%%%", "x")} {
 		expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(b), remote: "198.51.100.250:1"}), 400, badRequest)
 	}
 	if code, _ := e.creerAvec(t, newKeys(), 1, map[string]string{"Authorization": "PrivateToken token=" + jetons[0]}); code != 201 {

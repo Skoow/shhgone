@@ -427,7 +427,8 @@ func TestRoutesHTTPDesBoitesRetirees(t *testing.T) {
 	}
 }
 
-// Le WebSocket des boîtes ne lit pas X-Shh-Session : mêmes réponses avec et sans, octet pour octet ;
+// Le WebSocket des boîtes ne lit pas X-Shh-Session : même refus avec et sans (requête sans mise à
+// niveau : la comparaison s'arrête là) ;
 // handlers_boites.go n'appelle aucune fonction de session et ne nomme pas l'en-tête.
 func TestSessionJamaisLueBoites(t *testing.T) {
 	e, _ := newEnvBoites(t)

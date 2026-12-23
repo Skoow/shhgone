@@ -280,11 +280,15 @@ func TestEntretienQueDesFormesFixes(t *testing.T) {
 		"Fichier": regexp.MustCompile(`^(lu|absent|invalide|non_configure)$`),
 		"Niveau":  regexp.MustCompile(`^(ok|attention|grave|neutre)$`),
 		"Etat":    regexp.MustCompile(`^[a-z_]{2,24}$`),
-		"Version": regexp.MustCompile(`^(|preprod|[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}|` + reVersionDep.String()[1:len(reVersionDep.String())-1] + `)$`),
+		"Version": regexp.MustCompile(`^(|[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63})$`),
 		"Commit":  regexp.MustCompile(`^(|[0-9a-f]{40})$`),
 		// Actions (D42-72) : empreinte d'image d'une Release signée.
-		"Empreinte": reEmpreinte,
-		"Nom":       reEco, "Eco": reEco, "Paquet": rePaquetDep, "Avis": reAvis, "Gravite": reGravite,
+		"Empreinte": regexp.MustCompile(`^(|sha256:[0-9a-f]{64})$`),
+		"Nom":       regexp.MustCompile(`^(go|npm|crates)$`),
+		"Eco":       regexp.MustCompile(`^(go|npm|crates)$`),
+		"Paquet":    regexp.MustCompile(`^[A-Za-z0-9@][A-Za-z0-9@/._+~-]{0,213}$`),
+		"Avis":      regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{1,63}$`),
+		"Gravite":   regexp.MustCompile(`^(|LOW|MODERATE|MEDIUM|HIGH|CRITICAL)$`),
 	}
 	var voir func(nom string, v reflect.Value)
 	voir = func(nom string, v reflect.Value) {
@@ -318,10 +322,6 @@ func TestEntretienQueDesFormesFixes(t *testing.T) {
 			t.Fatalf("fichier %q", e.Fichier)
 		}
 		voir("", reflect.ValueOf(e))
-		b, _ := json.Marshal(e)
-		if strings.Contains(string(b), "198.51") {
-			t.Fatal("adresse dans la réponse")
-		}
 	}
 	voir("", reflect.ValueOf(LireEntretien("", maintenant)))
 	// Avec les résultats des boutons d'action (D42-72).

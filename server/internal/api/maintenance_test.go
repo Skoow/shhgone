@@ -99,7 +99,7 @@ func TestMaintenanceImminente(t *testing.T) {
 	alt, shown := e.captchaFor(t, remoteN(2))
 	corps := fmt.Sprintf(`{"error":"maintenance","retour":%d,"retry_after_s":%d}`, retour.Unix(), int64(retour.Sub(e.clk.Now())/time.Second))
 	k2 := newKeys()
-	w := e.do(req{method: "POST", path: "/api/shares", hdr: k2.createHdr(), body: mustJSON(k2.createBody(1, 1, alt, shown)), remote: remoteN(2)})
+	w := e.do(req{method: "POST", path: "/api/shares", hdr: k2.createHdr(), body: mustJSON(k2.createBody(1, alt, shown)), remote: remoteN(2)})
 	expect(t, w, 503, corps)
 	if w.Header().Get("Retry-After") != strconv.FormatInt(int64(retour.Sub(e.clk.Now())/time.Second), 10) {
 		t.Fatal("Retry-After :", w.Header().Get("Retry-After"))
@@ -131,7 +131,7 @@ func TestMaintenanceApresRedemarrage(t *testing.T) {
 	e.clk.Add(16 * time.Minute)
 	alt, shown := e.captchaFor(t, "")
 	k := newKeys()
-	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))}), 503, "")
+	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, alt, shown))}), 503, "")
 	p := filepath.Join(e.dir, "maintenance")
 	e.srv.maint = maintenance.Nouveau(p, e.clk.Now) // redémarré
 	e.create(t, "", newKeys(), 1, 1)

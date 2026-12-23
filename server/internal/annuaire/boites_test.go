@@ -208,6 +208,10 @@ func TestReleveSansSecretRefusee(t *testing.T) {
 			t.Errorf("%s : effacement %v", nom, err)
 		}
 	}
+	// Titulaire de l'autre boîte, avec le numéro du dépôt : rien n'est effacé ailleurs que chez lui.
+	if err := b.a.Acquitter(Boite(sz), sz, []int64{n}); err != nil {
+		t.Fatal(err)
+	}
 	if len(b.releve(t, sa)) != 1 || len(b.releve(t, sz)) != 0 {
 		t.Fatal("demande effacée ou montrée ailleurs")
 	}
@@ -268,10 +272,10 @@ func TestReleveParLots(t *testing.T) {
 func TestDemandesIndex(t *testing.T) {
 	b := nouveauBanc(t)
 	for q, attendu := range map[string]string{
-		`DELETE FROM demandes WHERE jour<=0`:                                       "SEARCH demandes USING INDEX demandes_jour (jour<?)",
-		`SELECT n, blob FROM demandes WHERE boite=x'00' ORDER BY jour, n LIMIT 32`: "SEARCH demandes USING PRIMARY KEY (boite=?)",
+		`DELETE FROM demandes WHERE jour<=0`: "SEARCH demandes USING INDEX demandes_jour (jour<?)",
+		sqlReleve:                            "SEARCH demandes USING PRIMARY KEY (boite=?",
 	} {
-		rows, err := b.db.Query(`EXPLAIN QUERY PLAN ` + q)
+		rows, err := b.db.Query(`EXPLAIN QUERY PLAN `+q, make([]any, strings.Count(q, "?"))...)
 		if err != nil {
 			t.Fatal(err)
 		}

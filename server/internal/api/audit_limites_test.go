@@ -30,7 +30,7 @@ func creerPartageAvec(t *testing.T, e *env, remote string, k keys, bucket int, e
 	for a, b := range extra {
 		h[a] = b
 	}
-	corps := k.createBody(bucket, 1, alt, shown)
+	corps := k.createBody(bucket, alt, shown)
 	for a, b := range champs {
 		corps[a] = b
 	}

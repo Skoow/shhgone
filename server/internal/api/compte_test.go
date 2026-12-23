@@ -270,7 +270,7 @@ func TestRoutesEmailRetirees(t *testing.T) {
 }
 
 // Récupération par la clé (A_r) : clé inconnue → identifiants (403), forme fausse → 400 ; juste →
-// session récente marquée « par la clé » ; 10 essais par heure et par connexion.
+// session récente marquée « par la clé » ; limits.RecupPer64 essais par heure et par connexion (RecupPer48 en IPv4).
 func TestRecupHTTP(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.60:1", "lea")

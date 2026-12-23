@@ -34,7 +34,7 @@ func TestJSONStrictKeys(t *testing.T) {
 		func(b string) string { return strings.Replace(b, `"id":`, `"Id":`, 1) },
 	} {
 		alt, shown := e.captchaFor(t, "")
-		body := mut(string(mustJSON(k.createBody(1, 1, alt, shown))))
+		body := mut(string(mustJSON(k.createBody(1, alt, shown))))
 		expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: []byte(body)}), 400, badRequest)
 	}
 	// Destruction : doublon de « manage » refusé, le partage reste.

@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/skoow/shhdrop/server/internal/limits"
@@ -13,27 +14,25 @@ import (
 // récupération, échecs de connexion comptés par adresse). Corps JSON exigés en
 // application/json, et Sec-Fetch-Site: cross-site refusé avant le limiteur.
 
-// Corps JSON sans le bon type : 400 avant toute lecture, rien de compté (les 10 essais de la clé
-// de récupération restent entiers).
+// Corps JSON valable (vraie clé, vraie preuve) sans le bon type : 400 avant toute lecture, rien de
+// compté (les essais de la clé de récupération restent entiers, limits.RecupPer48 en IPv4).
 func TestCorpsJSONTypeExige(t *testing.T) {
 	e := newEnvCompte(t)
 	in := e.inscrire(t, "203.0.113.60:1", "lea")
-	corps := mustJSON(map[string]any{"a_r": enc.EncodeToString(rnd(32)), "persistante": false, "etiquette": ""})
-	for i, ct := range []string{"", "text/plain", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded",
+	const ip = "203.0.113.64:1"
+	corps := mustJSON(e.preuve(t, ip, map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))
+	recup := func(ct string) *httptest.ResponseRecorder {
+		return e.do(req{method: "POST", path: "/api/account/recovery", remote: ip, body: corps, hdr: map[string]string{"Content-Type": ct}})
+	}
+	types := []string{"", "text/plain", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded",
 		"multipart/form-data", "Application/JSON", "application/json; charset=latin1", "application/json;charset=utf-8",
-		"application/json; charset=utf-8; x=1", "application/json ; charset=utf-8"} {
-		w := e.do(req{method: "POST", path: "/api/account/recovery", remote: fmt.Sprintf("203.0.113.64:%d", i+1), body: corps,
-			hdr: map[string]string{"Content-Type": ct}})
-		expect(t, w, 400, badRequest)
+		"application/json; charset=utf-8; x=1", "application/json ; charset=utf-8"}
+	for i := range max(len(types), limits.RecupPer48) {
+		expect(t, recup(types[i%len(types)]), 400, badRequest)
 	}
-	for i := 0; i < limits.RecupPer64; i++ {
-		e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.64:1", body: corps,
-			hdr: map[string]string{"Content-Type": "text/plain"}})
-	}
-	expect(t, e.do(req{method: "POST", path: "/api/account/recovery", remote: "203.0.113.64:1",
-		body: mustJSON(e.preuve(t, "203.0.113.64:1", map[string]any{"a_r": in.aR, "persistante": false, "etiquette": ""}))}), 200, "")
+	expect(t, recup("application/json"), 200, "")
 	// Routes des partages (readJSONMax) : de même.
-	w := e.do(req{method: "POST", path: "/api/shares/unlock", body: []byte(`{"proof":"x"}`),
+	w := e.do(req{method: "POST", path: "/api/shares/unlock", body: mustJSON(map[string]any{"proof": enc.EncodeToString(rnd(32))}),
 		hdr: map[string]string{"Content-Type": "text/plain", "X-Shh-Access": enc.EncodeToString(rnd(32))}})
 	expect(t, w, 400, badRequest)
 }

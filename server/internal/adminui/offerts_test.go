@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -192,7 +194,8 @@ func TestNommerOffert(t *testing.T) {
 			t.Errorf("%s : %d %s", corps, w.Code, w.Body.String())
 		}
 	}
-	if strings.Join(b.noms, ",") == "" || !strings.Contains(strings.Join(b.noms, ","), "cdcd/Alice") || !strings.Contains(strings.Join(b.noms, ","), "cdcd/") {
+	slices.Sort(b.noms)
+	if !slices.Equal(b.noms, []string{"cdcd/", "cdcd/Alice", "efef/Bob"}) {
 		t.Fatal(b.noms)
 	}
 	w := b.faire(req{method: "GET", path: "/api/payment/gifts", hdr: [][2]string{bon()}})
@@ -255,5 +258,35 @@ func TestNomsOffertsSurLeServeur(t *testing.T) {
 	}
 	if strings.Contains(s, "sessionStorage") || strings.Contains(s, "document.cookie") || strings.Contains(s, "indexedDB") {
 		t.Fatal("aucun autre stockage dans la page")
+	}
+}
+
+// Une base qui refuse : 500 « internal » sur chaque route du paiement, jamais une réussite annoncée.
+func TestPaiementErreursDites(t *testing.T) {
+	panne := errors.New("base")
+	b := nouveauBancOfferts(t, func(p *Paiement) {
+		p.Agregats = func() (paiement.Agregats, error) { return paiement.Agregats{}, panne }
+		p.Suspendre = func(bool) error { return panne }
+		p.Offrir = func(int, string) (paiement.Pass, paiement.AccesOffert, error) {
+			return paiement.Pass{}, paiement.AccesOffert{}, panne
+		}
+		p.Offerts = func() ([]paiement.AccesOffert, error) { return nil, panne }
+		p.RevoquerOffert = func(string) (bool, error) { return true, panne }
+		p.NommerOffert = func(string, string) (bool, error) { return true, panne }
+	})
+	id := `"id":"` + strings.Repeat("cd", 32) + `"`
+	for _, q := range []req{
+		{method: "GET", path: "/api/payment"},
+		{method: "POST", path: "/api/payment/suspend"},
+		{method: "POST", path: "/api/payment/restore"},
+		{method: "POST", path: "/api/payment/gift", corps: `{"duree":"an"}`},
+		{method: "GET", path: "/api/payment/gifts"},
+		{method: "POST", path: "/api/payment/gifts/revoke", corps: `{` + id + `}`},
+		{method: "POST", path: "/api/payment/gifts/nommer", corps: `{` + id + `,"nom":"Alice"}`},
+	} {
+		q.hdr = [][2]string{bon()}
+		if w := b.faire(q); w.Code != 500 || w.Body.String() != `{"error":"internal"}` {
+			t.Errorf("%s : %d %s", q.path, w.Code, w.Body.String())
+		}
 	}
 }

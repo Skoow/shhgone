@@ -39,7 +39,7 @@ func chargeAltcha(ch captcha.Challenge, n int64) string {
 }
 
 // preuvesRefusees : les preuves invalides pour remote, chacune avec son nom ; `usee` est une preuve
-// déjà acceptée une fois (réutilisation). L'horloge avance (3 s, ou 2 min pour la preuve échue).
+// déjà acceptée une fois (réutilisation). L'horloge avance (3 s, ou captchaTTL pour la preuve échue).
 func (e envCompte) preuvesRefusees(t *testing.T, remote string, usee map[string]any) []struct {
 	nom   string
 	champ map[string]any
@@ -91,7 +91,7 @@ func TestAntiRobotInscriptionDebut(t *testing.T) {
 			t.Fatalf("%s : %d %q", c.nom, w.Code, w.Body.String())
 		}
 	}
-	// Échue (2 min) : refusée.
+	// Échue (captchaTTL) : refusée.
 	alt, shown := e.captchaFor(t, ip)
 	e.clk.Add(captchaTTL)
 	expect(t, e.do(req{method: "POST", path: "/api/account/signup/begin", remote: ip,

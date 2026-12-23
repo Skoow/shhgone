@@ -286,6 +286,9 @@ func versLE(x *big.Int) []byte {
 // Les 8 points de petit ordre, sous toutes leurs écritures (y non canonique, bit de signe) :
 // refusés ; une clé ordinaire passe.
 func TestPetitOrdre(t *testing.T) {
+	if len(petitsOrdres) != 7 { // liste de libsodium (has_small_order)
+		t.Fatal(len(petitsOrdres), "écritures")
+	}
 	for _, h := range petitsOrdres {
 		for _, signe := range []byte{0, 0x80} {
 			p := [32]byte(unhex(t, h))

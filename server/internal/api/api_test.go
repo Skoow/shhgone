@@ -216,10 +216,9 @@ func newKeys() keys { return keys{rnd(32), rnd(32), rnd(32)} }
 
 func v(b []byte) string { h := sha256.Sum256(b); return enc.EncodeToString(h[:]) }
 
-// createBody : création v2, sans id ni vérificateur (spec §29.8). `opens` n'est plus envoyé
-// à la création : il l'est à la finalisation (finBody), via created.Opens.
-func (k keys) createBody(bucket, opens int, alt, shown string) map[string]any {
-	_ = opens
+// createBody : création v2, sans id ni vérificateur (spec §29.8) ; le nombre d'ouvertures l'est à
+// la finalisation (finBody), via created.Opens.
+func (k keys) createBody(bucket int, alt, shown string) map[string]any {
 	return map[string]any{"bucket": bucket, "altcha": alt, "hp": "", "shown_at": shown}
 }
 
@@ -269,7 +268,7 @@ func remoteN(n int) string { return fmt.Sprintf("[2001:db8:%x::1]:4444", 0x100+n
 func (e *env) create(t testing.TB, remote string, k keys, bucket, opens int) created {
 	t.Helper()
 	alt, shown := e.captchaFor(t, remote)
-	body := k.createBody(bucket, opens, alt, shown)
+	body := k.createBody(bucket, alt, shown)
 	w := e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(body), remote: remote})
 	expect(t, w, 201, "")
 	c := created{k: k, opens: opens}
@@ -537,7 +536,7 @@ func TestFiftyBadPasswordsDeleteWithCause(t *testing.T) {
 			t.Fatal(i, w.Code, w.Body.String())
 		}
 		if i%10 == 9 {
-			e.clk.Add(time.Minute) // limite générale : 60 requêtes par minute
+			e.clk.Add(time.Minute) // limite générale : limits.RequestsPerMin
 		}
 	}
 	expect(t, e.do(req{method: "GET", path: "/api/shares/meta", hdr: access(k)}), 404, notFound)
@@ -662,12 +661,12 @@ func TestTokenDesignatesShare(t *testing.T) {
 	if afterB, _ := os.ReadFile(fileB); !bytes.Equal(beforeB, afterB) {
 		t.Fatal("le jeton de A a écrit dans B")
 	}
-	// Jeton de A dont l'id signé est remplacé par celui de B : signature invalide.
+	// Jeton de B dont l'id signé est remplacé par celui de A : signature invalide.
 	p, sig, _ := strings.Cut(b.UploadToken, ".")
 	raw, _ := enc.DecodeString(p)
 	pa, _, _ := strings.Cut(a.UploadToken, ".")
 	rawA, _ := enc.DecodeString(pa)
-	copy(raw[2:2+16], rawA[2:2+16])
+	copy(raw[2:2+22], rawA[2:2+22]) // id : 22 caractères (token.go)
 	forged := enc.EncodeToString(raw) + "." + sig
 	expect(t, e.do(req{method: "PUT", path: "/api/shares/segments/0", body: make([]byte, size), hdr: auth(forged)}), 404, notFound)
 	e.upload(t, b, 1)
@@ -743,7 +742,7 @@ func TestTokenLifetimes(t *testing.T) {
 	e := newEnv(t, false, nil)
 	k := newKeys()
 	alt, shown := e.captchaFor(t, "")
-	body := k.createBody(1, 1, alt, shown)
+	body := k.createBody(1, alt, shown)
 	w := e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(body)})
 	expect(t, w, 201, "")
 	var c created
@@ -845,28 +844,28 @@ func TestCreateRefusals(t *testing.T) {
 		return w
 	}
 	alt, shown := e.captchaFor(t, "")
-	expect(t, post(k.createBody(1, 1, "", shown)), 400, badRequest) // sans défi
-	b := k.createBody(1, 1, alt, shown)
+	expect(t, post(k.createBody(1, "", shown)), 400, badRequest) // sans défi
+	b := k.createBody(1, alt, shown)
 	b["hp"] = "robot"
 	expect(t, post(b), 400, badRequest) // piège rempli
 
 	alt, shown = e.captchaFor(t, "")
-	expect(t, post(k.createBody(1, 1, alt, "")), 400, badRequest)        // sans shown_at
-	expect(t, post(k.createBody(1, 1, alt, shown+"x")), 400, badRequest) // shown_at falsifié
+	expect(t, post(k.createBody(1, alt, "")), 400, badRequest)        // sans shown_at
+	expect(t, post(k.createBody(1, alt, shown+"x")), 400, badRequest) // shown_at falsifié
 	alt, shown = e.captchaFor(t, "")
-	expect(t, post(k.createBody(1, 1, alt, shown)), 201, "")
-	expect(t, post(k.createBody(1, 1, alt, shown)), 400, badRequest) // défi réutilisé
+	expect(t, post(k.createBody(1, alt, shown)), 201, "")
+	expect(t, post(k.createBody(1, alt, shown)), 400, badRequest) // défi réutilisé
 
 	// shown_at lié à son défi : réutilisé avec un autre défi → refusé.
 	// (le défi 1 n'est pas utilisé : après une création, un défi plus ancien est refusé.)
 	_, shown1 := e.captchaFor(t, "")
 	alt2, shown2 := e.captchaFor(t, "")
-	expect(t, post(k.createBody(1, 1, alt2, shown1)), 400, badRequest)
-	expect(t, post(k.createBody(1, 1, alt2, shown2)), 201, "")
+	expect(t, post(k.createBody(1, alt2, shown1)), 400, badRequest)
+	expect(t, post(k.createBody(1, alt2, shown2)), 201, "")
 
 	// Une requête invalide ne consomme pas le défi.
 	alt, shown = e.captchaFor(t, "")
-	b = k.createBody(1, 1, alt, shown)
+	b = k.createBody(1, alt, shown)
 	b["bucket"] = 2
 	expect(t, post(b), 400, badRequest)
 	// Plus grand palier gratuit : 32 770 refusé (le serveur ne connaît que les paliers, spec §41.2).
@@ -877,12 +876,12 @@ func TestCreateRefusals(t *testing.T) {
 		b["bucket"] = big
 		expect(t, post(b), 400, badRequest)
 	}
-	expect(t, post(k.createBody(1, 1, alt, shown)), 201, "")
+	expect(t, post(k.createBody(1, alt, shown)), 201, "")
 
 	// Jeton shown_at expiré (plus de 10 min) : refusé.
 	alt, shown = e.captchaFor(t, "")
 	e.clk.Add(captchaTTL)
-	expect(t, post(k.createBody(1, 1, alt, shown)), 400, badRequest)
+	expect(t, post(k.createBody(1, alt, shown)), 400, badRequest)
 
 	// Formats invalides.
 	bad := []func(m map[string]any){
@@ -903,7 +902,7 @@ func TestCreateRefusals(t *testing.T) {
 	}
 	for i, f := range bad {
 		alt, shown := e.captchaFor(t, "")
-		m := k.createBody(1, 1, alt, shown)
+		m := k.createBody(1, alt, shown)
 		f(m)
 		if w := post(m); w.Code != 400 {
 			t.Fatalf("cas %d : %d %q", i, w.Code, w.Body.String())
@@ -919,19 +918,19 @@ func TestCreateRefusals(t *testing.T) {
 		{"X-Shh-Access": enc.EncodeToString(k.acces), "X-Shh-Manage": base64.URLEncoding.EncodeToString(k.gestion)},
 		{"X-Shh-Access": v(k.acces)[:42] + "\n", "X-Shh-Manage": enc.EncodeToString(k.gestion)},
 	} {
-		if w := e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(k.createBody(1, 1, alt, shown))}); w.Code != 400 {
+		if w := e.do(req{method: "POST", path: "/api/shares", hdr: h, body: mustJSON(k.createBody(1, alt, shown))}); w.Code != 400 {
 			t.Fatalf("en-têtes %d : %d %q", i, w.Code, w.Body.String())
 		}
 	}
-	hr := httptest.NewRequest("POST", "/api/shares", bytes.NewReader(mustJSON(k.createBody(1, 1, alt, shown))))
+	hr := httptest.NewRequest("POST", "/api/shares", bytes.NewReader(mustJSON(k.createBody(1, alt, shown))))
 	hr.Header.Add("X-Shh-Access", enc.EncodeToString(k.acces))
 	hr.Header.Add("X-Shh-Access", enc.EncodeToString(rnd(32)))
 	hr.Header.Set("X-Shh-Manage", enc.EncodeToString(k.gestion))
 	dw := httptest.NewRecorder()
 	e.h.ServeHTTP(dw, hr)
 	expect(t, dw, 400, badRequest)
-	expect(t, post(k.createBody(1, 1, alt, shown)), 201, "")
-	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: append(mustJSON(k.createBody(1, 1, "a", "b")), '{')}), 400, badRequest)
+	expect(t, post(k.createBody(1, alt, shown)), 201, "")
+	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: append(mustJSON(k.createBody(1, "a", "b")), '{')}), 400, badRequest)
 	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: bytes.Repeat([]byte(" "), 5000)}), 400, badRequest)
 }
 
@@ -942,15 +941,15 @@ func TestCreateFrozenFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	alt, shown := e.captchaFor(t, "")
-	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))}),
+	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, alt, shown))}),
 		503, `{"error":"frozen"}`)
 	os.Remove(e.svc.FrozenFile)
 	// Le défi n'a pas été consommé par le refus « gelé ».
-	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))}), 201, "")
+	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, alt, shown))}), 201, "")
 	e.svc.StorageMax = 1000
 	alt, shown = e.captchaFor(t, "")
 	k2 := newKeys()
-	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k2.createHdr(), body: mustJSON(k2.createBody(1, 1, alt, shown))}),
+	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k2.createHdr(), body: mustJSON(k2.createBody(1, alt, shown))}),
 		507, `{"error":"full"}`)
 }
 
@@ -967,7 +966,7 @@ func TestCreateQuota(t *testing.T) {
 		autres = append(autres, e.create(t, "", newKeys(), 1, 1))
 	}
 	alt, shown := e.captchaFor(t, "")
-	w := e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))})
+	w := e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, alt, shown))})
 	expect(t, w, 429, "")
 	if m := jsonOf(t, w); m["error"] != "limit" || m["retry_after_s"].(float64) != 60 {
 		t.Fatalf("429: %v", m)
@@ -990,7 +989,7 @@ func TestCreateQuota(t *testing.T) {
 	e.srv.lim.FinishUpload("plein", ip)
 	// Palier 16 (15 morceaux de données) ; tout partage gratuit compte au moins 10 Mio (D42-104).
 	alt, shown = e.captchaFor(t, "")
-	w = e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(16, 1, alt, shown))})
+	w = e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(16, alt, shown))})
 	expect(t, w, 429, "")
 	if m := jsonOf(t, w); m["retry_after_s"].(float64) <= 60 {
 		t.Fatalf("quota du jour : %v", m) // jusqu'à minuit à Paris
@@ -1004,7 +1003,7 @@ func TestPartageMinimumAPI(t *testing.T) {
 	ip := netip.MustParseAddr("203.0.113.7")
 	alt, shown := e.captchaFor(t, "")
 	k := newKeys()
-	w := e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))})
+	w := e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, alt, shown))})
 	expect(t, w, 201, "")
 	if got := jsonOf(t, w)["day_left"].(float64); got != float64(limits.BytesPer64-limits.PartageMin) {
 		t.Fatal("day_left après la création d'une note :", got)
@@ -1028,7 +1027,7 @@ func TestCreateConflictAndFinalizeV2(t *testing.T) {
 	k := newKeys()
 	c := e.create(t, "", k, 160, 2) // grow à 400 (7 segments) avant le segment 2
 	alt, shown := e.captchaFor(t, "")
-	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, 1, alt, shown))}), 400, badRequest)
+	expect(t, e.do(req{method: "POST", path: "/api/shares", hdr: k.createHdr(), body: mustJSON(k.createBody(1, alt, shown))}), 400, badRequest)
 	segs := map[int][]byte{}
 	for _, n := range []int{0, 1, 2, 6} {
 		if n == 2 {
@@ -1166,7 +1165,7 @@ func TestCreateCannotProbeExistence(t *testing.T) {
 		} {
 			alt, shown := e.captchaFor(t, "")
 			atk := newKeys()
-			b := atk.createBody(1, 1, alt, shown)
+			b := atk.createBody(1, alt, shown)
 			f(b)
 			w := e.do(req{method: "POST", path: "/api/shares", hdr: atk.createHdr(), body: mustJSON(b)})
 			out = append(out, shape(t, w))
@@ -1195,11 +1194,11 @@ func TestCreateCannotProbeExistence(t *testing.T) {
 	pending := e.create(t, "", newKeys(), 1, 1)
 	dup := func(hdr map[string]string, remote string) *httptest.ResponseRecorder {
 		alt, shown := e.captchaFor(t, remote)
-		return e.do(req{method: "POST", path: "/api/shares", hdr: hdr, body: mustJSON(k.createBody(1, 1, alt, shown)), remote: remote})
+		return e.do(req{method: "POST", path: "/api/shares", hdr: hdr, body: mustJSON(k.createBody(1, alt, shown)), remote: remote})
 	}
 	ref := func() *httptest.ResponseRecorder {
 		alt, shown := e.captchaFor(t, "")
-		b := k.createBody(1, 1, alt, shown)
+		b := k.createBody(1, alt, shown)
 		b["bucket"] = 2
 		return e.do(req{method: "POST", path: "/api/shares", hdr: newKeys().createHdr(), body: mustJSON(b)})
 	}()
