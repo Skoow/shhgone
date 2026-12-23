@@ -5,9 +5,14 @@ const PLAN = `<svg class="plan" viewBox="0 0 390 844" preserveAspectRatio="xMidY
 const pointeur = (k, c = "") => `<span class="pin ${c}">${av(k)}</span>`;
 // En direct : chacun décide pour soi. Quand la personne partage la sienne, sa photo est cerclée et la carte est dans sa fiche.
 const pins = (q) => pointeur(q, "vivant autre") + (directs.get(q) & 1 ? pointeur("moi", "vivant") : "");
-const carteFiche = (q) => (directs.get(q) & 2 ? `<button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">À 650 m, 9 min à pied</span></button>` : "");
+// Où est chacun sur la carte dessinée, et quand sa position a été reçue.
+const OU = { sarah: [28, 60, "à l'instant", "1,2 km"], lina: [62, 36, "il y a 1 min", "650 m"] }, ou = (q) => OU[q] || [44, 52, "il y a 3 min", "2 km"];
+const quiPartage = () => [...directs].filter(([, d]) => d & 2).map(([k]) => k);
+// Dans la conversation : un bandeau sous l'en-tête tant que la personne partage sa position.
+const bandeauDirect = (q) => (directs.get(q) & 2 ? `<button class="bandeaupos verre" data-a="cartedirect">${ic("map-pin")}<span><b>Position en direct</b><small>à ${ou(q)[3]}, ${ou(q)[2]}</small></span>${ic("caret-right")}</button>` : "");
+const carteFiche = (q) => (directs.get(q) & 2 ? `<button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">À ${ou(q)[3]}<i>${ou(q)[2]}</i></span></button>` : "");
 const ligneDirect = (q) => `<button class="ligne lignedirect" role="switch" aria-checked="${!!(directs.get(q) & 1)}" data-a="direct" data-q="${q}"><span>Partager ma position</span><i class="int"></i></button>`;
-const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) h.outerHTML = av(q); const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche>.av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
+const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) { h.outerHTML = av(q); $(".bandeaupos", x.el)?.remove(); $(".ctete", x.el).insertAdjacentHTML("afterend", bandeauDirect(q)); } const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche>.av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
 const partage = (x, q, d) => { d ? directs.set(q, d) : directs.delete(q); montreDirect(x, q); };
 Object.assign(ACT, {
   direct(x, b) {
@@ -17,11 +22,16 @@ Object.assign(ACT, {
   position(x) { x.feuille(`<div class="minicarte">${PLAN}${pointeur("moi")}</div>${gros("Envoyer ce lieu", "envoiepos")}`); },
   envoiepos(x) { x.ferme(); x.ajoute(`<div class="lieu"><button class="minicarte" data-a="ouvrecarte" aria-label="Ouvrir la carte">${PLAN}${pointeur("moi")}</button></div>`, "riche"); },
   ouvrecarte(x) { carte(x, pointeur("moi")); },
-  cartedirect(x) { const q = x.qui; carte(x, pins(q), `<p class="piedcarte verre"><span><b>${NOMS[q]}</b><br>à 650 m, 9 min à pied</span>${directs.get(q) & 1 ? `<button data-a="arrete">Ne plus partager</button>` : ""}</p>`); },
+  cartedirect(x) { const q = x.qui; carte(x, pins(q), `<p class="piedcarte verre"><span><b>${NOMS[q]}</b><br>à ${ou(q)[3]}<br><i>Position reçue ${ou(q)[2]}</i></span>${directs.get(q) & 1 ? `<button data-a="arrete">Ne plus partager</button>` : ""}</p>`); },
+  // Une seule carte pour tous ceux qui partagent leur position avec moi (ouverte depuis Contacts).
+  cartetous(x) { const l = quiPartage(); carte(x, l.map((k) => `<span class="pin vivant" style="left:${ou(k)[0]}%;top:${ou(k)[1]}%">${av(k)}</span>`).join("") + ([...directs.values()].some((d) => d & 1) ? pointeur("moi", "vivant") : ""), `<div class="piedcercle verre">${l.length ? l.map((k) => `<button data-a="centre" data-l="${ou(k)[0]}" data-t="${ou(k)[1]}">${av(k)}<b>${NOMS[k]}</b><span class="etatp">à ${ou(k)[3]}<i>${ou(k)[2]}</i></span></button>`).join("") : `<p>Personne ne partage sa position avec toi</p>`}</div>`); },
+  centre(x, b) { x.centre(+b.dataset.l, +b.dataset.t); },
   arrete(x) { const q = x.qui; ACT.fermevision(x); partage(x, q, directs.get(q) & 2); },
 });
 function carte(x, reperes, pied = "") {
   vision(x, `<div class="gcarte"><div class="monde">${PLAN}${reperes}</div></div>${pied}`);
-  $(".vision", x.el).classList.add("sombre0"); const m = $(".monde", x.el); let X = 0, Y = 0;
-  $(".gcarte", x.el).onpointerdown = (e) => { const g = (v) => { X = Math.max(-90, Math.min(90, X + v.movementX)); Y = Math.max(-140, Math.min(140, Y + v.movementY)); m.style.transform = `translate(${X}px,${Y}px)`; }, f = () => { removeEventListener("pointermove", g); removeEventListener("pointerup", f); }; e.preventDefault(); addEventListener("pointermove", g); addEventListener("pointerup", f); };
+  $(".vision", x.el).classList.add("sombre0"); const m = $(".monde", x.el); let X = 0, Y = 0; const borne = () => { X = Math.max(-90, Math.min(90, X)); Y = Math.max(-140, Math.min(140, Y)); m.style.transform = `translate(${X}px,${Y}px)`; };
+  // Toucher un proche dans la liste amène son repère au milieu de l'écran.
+  x.centre = (l, t) => { X = 195 - (l * m.offsetWidth / 100 - 100); Y = 330 - (t * m.offsetHeight / 100 - 150); m.style.transition = "transform .45s cubic-bezier(.2,.8,.2,1)"; borne(); };
+  $(".gcarte", x.el).onpointerdown = (e) => { const g = (v) => { m.style.transition = "none"; X += v.movementX; Y += v.movementY; borne(); }, f = () => { removeEventListener("pointermove", g); removeEventListener("pointerup", f); }; e.preventDefault(); addEventListener("pointermove", g); addEventListener("pointerup", f); };
 }

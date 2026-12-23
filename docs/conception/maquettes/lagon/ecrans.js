@@ -45,7 +45,7 @@ const compteS = (s) => { const b = $$("button", s), v = b.map((x) => +x.dataset.
 // --- écrans
 Object.assign(ECRANS, {
   reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`)}
-    ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"))}
+    ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"), rg("lifebuoy", "Famille", "", "@famille"))}
     ${section("Apparence", `<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
     ${section("Compte", rg("user-circle-plus", "Nom, clé, suppression", "", "@compte"))}
     <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("phone-x", "Appel manqué pendant un appel", "", "essaimanque"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("password", "Ouvrir avec le code", "", "essaicode"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}<div class="signe">${LOGO}Shhgone 1.0</div></div></div></div>`,
@@ -203,7 +203,7 @@ const ACT = {
   fermevision(x) { const v = $(".vision", x.el), m = x.vu; v.classList.add("part"); setTimeout(() => v.remove(), 220); x.vu = null; if (m) setTimeout(() => x.efface(m), 260); },
   // appels
   essaimanque(x) { x.va("appel", { qui: "lina" }); setTimeout(() => appelManque(x, "max"), 1500); },
-  favori(x, b) { const k = x.qui; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { $("span", b).innerHTML = `Favori<small class="plein">${FAVORIS_MAX} au plus : retires-en un d'abord</small>`; return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".famille", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
+  favori(x, b) { const k = x.qui; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { $("span", b).innerHTML = `Favori<small class="plein">${FAVORIS_MAX} au plus : retires-en un d'abord</small>`; return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".liste", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
   reduire(x) { x.reduit = true; x.va("conversation"); },
   laissevocal(x) {
     const t = $(".touches", x.el), p = $(".chrono", x.el), t0 = Date.now(), m = () => { const s = Math.floor((Date.now() - t0) / 1000); p.innerHTML = `<i class="rouge"></i>Répondeur <time>${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}</time>`; };

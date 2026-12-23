@@ -51,6 +51,10 @@ d'exemple.
   haut ; l'ouverture prend le même noir.
 - 23 décembre, nuit : les lignes des listes tirent vers le blanc pour ressortir du noir. Famille : « Appel à l'aide » est une ligne,
   petit bouton rouge au bout, à tenir 1,5 s.
+- 23 décembre, cartes : chaque position dit quand elle a été reçue (« il y a 2 min ») ; toucher la carte l'ouvre en plein écran ; dans la carte de la
+  famille, toucher un proche amène son repère au milieu. Famille s'ouvre depuis Réglages (plus de ligne dans Contacts).
+  Où voir une position partagée (comme Telegram, WhatsApp et Localiser) : un bandeau « Position en direct » sous l'en-tête de la conversation tant
+  que la personne partage ; une seule carte de tous les partages, par le bouton carte de Contacts ; la carte de la fiche reste.
 - 23 décembre, demandes : la cloche et leur nombre dans une seule pastille translucide ; sans demande, la cloche seule.
 - 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant « Appel manqué », toute la ligne en rouge (aucune icône au bout des lignes ; les appels sont rangés par jour, la date en titre), dans l'onglet
   Appels comme dans l'avis pendant un appel. Listes (décision du propriétaire) : chaque ligne sur un fond translucide,
