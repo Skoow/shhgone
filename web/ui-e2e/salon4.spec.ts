@@ -15,6 +15,7 @@ import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
 import { quitterCompteCree } from "./inscription-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const CAPTURES = process.env.SALON4_CAPTURES ?? fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const PREFIXE = process.env.SALON4_PREFIXE ?? "salon4";
@@ -117,7 +118,7 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     const pv = await ctxV.newPage();
     await pv.goto(shh.origin + "/room/new");
     await expect(pv.locator("[data-vitrine] .ecran")).toBeVisible();
-    expect(await pv.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await horsEcran(pv)).toEqual([]);
     await pv.locator("[data-vitrine]").scrollIntoViewIfNeeded();
     await photo(pv, "vitrine-tel");
     await ctxV.close();
@@ -352,7 +353,7 @@ test("salon façon application : en-tête et saisie fixes, séries, jour, appels
     await saisie(pageB).fill("https://exemple.test/" + "a".repeat(179));
     const envoyerB = zone(pageB).getByRole("button", { name: "Envoyer", exact: true });
     await expect(envoyerB).toBeInViewport({ ratio: 1 });
-    expect(await pageB.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    expect(await horsEcran(pageB)).toEqual([]);
     await saisie(pageB).fill("");
     await pageB.setViewportSize({ width: 390, height: 844 });
 

@@ -10,6 +10,7 @@ import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
 import { sendShare } from "./open-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const test = base.extend<object, { site: string }>({
@@ -113,7 +114,7 @@ test("sans compte : lien de suppression copié à part, page de gestion (carte),
         [1280, 900],
       ] as const) {
         await g.setViewportSize({ width: w, height: h });
-        expect(await g.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+        expect(await horsEcran(g)).toEqual([]);
         // Fin : « (dans …) » jamais coupé ; une seule ligne à 1280. Depuis « 12 h 06 min » (PG-20,
         // campagne d'essais du 6 décembre), la ligne entière dépasse 336 px selon l'heure (« 30 déc.
         // à 12 h 45 (dans 12 h 02 min) ») : à 402 et 320, « (dans …) » passe d'un bloc à la ligne.

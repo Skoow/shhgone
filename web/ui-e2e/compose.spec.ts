@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
 import { clearAll, composerFits, openFilePicker } from "./send-helpers";
+import { horsEcran } from "./mise-en-page";
 
 // Plus de Note ni de Vocal dans les partages (13 décembre) : un texte part comme fichier « .txt »
 // (catégorie Documents), le texte collé devient « Texte collé N.txt ».
@@ -42,7 +43,6 @@ const jauge = (page: Page) => page.locator(".top .capg, [data-outils] .og").filt
 const names = (page: Page) => page.locator("[data-row] .nm").allTextContents();
 const settle = (page: Page) =>
   page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
-const noHScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 const send = (page: Page) => page.getByRole("button", { name: "Chiffrer et envoyer" });
 const inViewport = (l: Locator) =>
   l.evaluate((e) => {
@@ -154,7 +154,7 @@ test.describe("fr-FR", () => {
     await expect(rows(page).filter({ hasText: "anniversaire-lou.webm" })).toContainText("1:12");
     // Un seul élément dans la catégorie : ni nombre ni total redits dans son en-tête.
     await expect(page.locator(".group").filter({ has: page.locator("h3", { hasText: "Archives" }) }).locator(".head .meta")).toHaveCount(0);
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
 
     if (isMobile) {
       await expect(page.getByRole("button", { name: /^Actions pour / })).toHaveCount(10);
@@ -629,7 +629,7 @@ test.describe("fr-FR", () => {
       { name: "تقرير الاجتماع السنوي للجمعية العامة.pdf", mimeType: "application/pdf", buffer: Buffer.from("b") },
     ]);
     await expect(rows(page)).toHaveCount(2);
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     await expect(rows(page).first().locator(".e")).toHaveText(/^x+\.pdf$/);
   });
 });

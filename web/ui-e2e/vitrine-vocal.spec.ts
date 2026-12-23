@@ -6,6 +6,7 @@ import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
+import { horsEcran } from "./mise-en-page";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const test = base.extend<object, { site: string }>({
@@ -37,7 +38,7 @@ for (const [w, h] of [
     expect(m.lignes).toBe(1);
     expect(m.onde).toBeGreaterThanOrEqual(48);
     expect(m.droite).toBeLessThanOrEqual(m.bulle + 0.5);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+    expect(await horsEcran(page)).toEqual([]);
     mkdirSync(CAPTURES, { recursive: true });
     await vocal.screenshot({ path: `${CAPTURES}/vitrine-vocal-${w}.png` });
   });

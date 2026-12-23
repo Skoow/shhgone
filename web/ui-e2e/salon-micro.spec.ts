@@ -15,6 +15,7 @@ import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { expect, test as base } from "./fixtures";
 import { quitterCompteCree } from "./inscription-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const local = process.env.PW_LOCAL_CHROMIUM === "1" ? { executablePath: "/opt/pw-browsers/chromium" } : {};
@@ -99,7 +100,7 @@ async function rejoindre(page: Page, lien: string, mdp: string, pseudo: string):
 }
 
 async function sansDefilementHorizontal(page: Page, w: number): Promise<void> {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+  expect(await horsEcran(page)).toEqual([]);
 }
 
 test("bouton micro façon messagerie : maintenir, toucher, glisser, clavier, refus", async ({ page, shh, browser }) => {

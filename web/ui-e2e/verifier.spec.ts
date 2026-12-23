@@ -8,6 +8,7 @@
 import type { Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { axe, expect, test } from "./fixtures";
+import { horsEcran } from "./mise-en-page";
 
 test.use({ locale: "fr-FR" });
 const SHOTS = fileURLToPath(new URL("../test-results/captures/", import.meta.url));
@@ -48,7 +49,7 @@ test("Sécurité, section « Vérifier cette version » : contenu, lien sur plac
   // Aucune empreinte calculée par la page (spec §28.8, C7).
   expect(text).not.toMatch(/\b[0-9a-f]{40,}\b/);
   // Le bloc de commandes défile seul : la page ne défile jamais de côté.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await horsEcran(page)).toEqual([]);
   // Détails techniques de la page : ceux de la vérification s'y ajoutent.
   const tech = page.locator("[data-tech]");
   await tech.locator("summary").click();

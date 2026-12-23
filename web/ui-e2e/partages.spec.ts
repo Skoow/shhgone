@@ -12,6 +12,7 @@ import { axe, expect, test as base } from "./fixtures";
 import { confirmerSalons, ouvrirDeconnexion, quitterCompteCree, versSuppression } from "./inscription-helpers";
 import { sendShare } from "./open-helpers";
 import { passOffert } from "./pass-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -244,7 +245,7 @@ test("connecté : champ pseudo, Discussions, barre du bas, fenêtre de suppressi
     await page.setViewportSize({ width: 320, height: 700 });
     // Mise en page refaite après le changement de taille de la fenêtre : attendue, pas lue au vol.
     await expect.poll(entiers).toEqual([]);
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect.poll(() => horsEcran(page)).toEqual([]);
     await shot(page, "barre-du-bas-320", isMobile);
     await page.setViewportSize({ width: 390, height: 844 });
     // Menu ☰ : Discussions, Offres, Partages, Sécurité (ordre alphabétique, 9 décembre ; Sécurité,

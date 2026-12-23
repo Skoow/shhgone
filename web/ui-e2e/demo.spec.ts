@@ -5,6 +5,7 @@
 import type { Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
 import { addFile, addText, readyHeading, sendButton, protectOn } from "./send-helpers";
+import { horsEcran } from "./mise-en-page";
 
 // La démo garde ses données chiffrées dans ce navigateur, sur une
 // origine partagée par tous les sites GitHub Pages du compte : « ne mettez rien de réel ».
@@ -93,7 +94,7 @@ test.describe("fr-FR", () => {
       expect(m.gap).toBeGreaterThanOrEqual(-0.5);
       expect(m.gap).toBeLessThanOrEqual(1);
       await expect(header).toBeInViewport({ ratio: 1 });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await horsEcran(page)).toEqual([]);
     });
   }
 

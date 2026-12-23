@@ -13,6 +13,7 @@ import { axe, captureOf, expect, test as base } from "./fixtures";
 import { siteComptes } from "./comptes-site";
 import { allerSansRecharger, confirmerSalons, inscrireVite, quitterCompteCree } from "./inscription-helpers";
 import { passOffert } from "./pass-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -31,7 +32,7 @@ const barre = (page: Page, id: string) => quota(page, id).getByRole("progressbar
 /** Capture d'un bloc à 390 px, sans débordement horizontal. */
 async function capture(l: Locator, nom: string): Promise<void> {
   mkdirSync(SHOTS, { recursive: true });
-  expect(await l.page().evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await horsEcran(l.page())).toEqual([]);
   await l.scrollIntoViewIfNeeded();
   await l.page().waitForTimeout(300);
   await captureOf(l, { path: `${SHOTS}${nom}-390.png` });

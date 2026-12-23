@@ -8,8 +8,9 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { freshPage, pwField, sendShare, settle, unlock, unlockButton } from "./open-helpers";
-import { addText, noHScroll, readyHeading, sendButton } from "./send-helpers";
+import { addText, readyHeading, sendButton } from "./send-helpers";
 import { foot, footLink } from "./foot-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const SHOTS = fileURLToPath(new URL("../test-results/captures/MOB2/", import.meta.url));
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: "fr-FR" } as const;
@@ -147,7 +148,7 @@ test.describe("téléphone façon app", () => {
     expect(await smallTargets(page, "body")).toEqual([]);
     // Accueil vide : « tirer pour actualiser » permis (rien à perdre).
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).not.toBe("none");
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     // UI5 : pied de page visible en bas de l'accueil, téléphone compris.
     await expect(page.locator("footer.foot")).toBeAttached();
     await page.locator("footer.foot").scrollIntoViewIfNeeded();
@@ -208,7 +209,7 @@ test.describe("téléphone façon app", () => {
     expect(Math.abs(plus.y - sb.y)).toBeLessThan(2);
     expect(plus.x + plus.width).toBeLessThan(sb.x);
     expect(await smallTargets(page, "main")).toEqual([]);
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     await shot(page, "composeur");
 
     await page.getByRole("button", { name: /^Options · / }).click();
@@ -226,7 +227,7 @@ test.describe("téléphone façon app", () => {
     await send.click();
     await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
     await expect(tabbar(page)).toHaveCount(0);
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     const done = page.locator(".ready .done").getByRole("button", { name: "Nouveau partage", exact: true });
     // Plus de barre collée en bas : « Nouveau partage » est dans le fil, discret.
     expect(await done.evaluate((e) => getComputedStyle(e.closest(".done")!).position)).toBe("static");
@@ -303,11 +304,11 @@ test.describe("téléphone façon app", () => {
     expect((await unlockButton(page).boundingBox())!.width).toBeGreaterThan(300); // pleine largeur
     // Page d'un partage : « tirer pour actualiser » bloqué (l'écran verrouillé serait perdu).
     expect(await page.evaluate(() => getComputedStyle(document.body).overscrollBehaviorY)).toBe("none");
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     await shot(page, "ouverture");
     await unlock(page, s.password);
     await expect(tabbar(page)).toHaveCount(0);
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     await shot(page, "contenu");
   });
 });

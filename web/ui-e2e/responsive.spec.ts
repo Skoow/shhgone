@@ -7,6 +7,7 @@
 // de sa boîte. Rapide : aucune capture, une seule fenêtre par taille et par langue.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { defauts, horsEcran } from "./mise-en-page";
 
 const SIZES = [
   { w: 320, h: 640 },
@@ -19,41 +20,19 @@ const SIZES = [
 const PAGES = ["/", "/send", "/pricing", "/security", "/privacy", "/terms", "/legal", "/report", "/contact", "/status"] as const;
 const url = (lang: "fr" | "en", p: string) => (lang === "fr" || p === "/send" ? p : p === "/" ? "/en" : "/en" + p);
 
-/** Défauts de mise en page visibles dans la page affichée (liste vide : aucun). */
-const defauts = (page: Page) =>
-  page.evaluate(() => {
-    const vw = document.documentElement.clientWidth;
-    const out: string[] = [];
-    const nom = (e: Element) => {
-      const c = [...e.classList]
-        .filter((x) => !x.startsWith("svelte-"))
-        .slice(0, 2)
-        .join(".");
-      return `${e.tagName.toLowerCase()}${c ? "." + c : ""} « ${(e.textContent ?? "").trim().slice(0, 40)} »`;
-    };
-    if (document.documentElement.scrollWidth > vw) out.push(`défilement horizontal : ${document.documentElement.scrollWidth} > ${vw}`);
-    // Zone qui défile ou rogne en largeur, entre l'élément et <body> : ce qui en sort n'élargit pas la page.
-    const rogne = (e: Element) => {
-      for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (/(hidden|clip|auto|scroll)/.test(getComputedStyle(p).overflowX)) return true;
-      return false;
-    };
-    for (const e of document.querySelectorAll("body *")) {
-      if (e.closest("svg, [aria-hidden=true], [inert], [hidden], .sr-only")) continue;
-      const s = getComputedStyle(e);
-      if (s.display === "none" || s.visibility === "hidden" || s.position === "fixed") continue;
-      // Libellé masqué visuellement pour les lecteurs d'écran (motif sr-only par clip-path, ex. pastilles « Créer » du composeur en liste étroite).
-      if (s.clipPath !== "none" || (e.parentElement && getComputedStyle(e.parentElement).clipPath !== "none")) continue;
-      const r = e.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      if ((r.right > vw + 1 || r.left < -1) && !rogne(e)) out.push(`hors de l'écran (${Math.round(r.left)} → ${Math.round(r.right)}) : ${nom(e)}`);
-      const texte = [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim() !== "");
-      // Texte rendu invisible exprès (pastille « bientôt » réduite à un point en tablette, TopNav) : rien à lire, rien de coupé.
-      if (!texte || s.display === "inline" || e.clientWidth === 0 || s.color === "rgba(0, 0, 0, 0)") continue;
-      if (s.textOverflow === "ellipsis" && e.scrollWidth > e.clientWidth + 1) out.push(`texte tronqué : ${nom(e)}`);
-      else if (e.scrollWidth > e.clientWidth + 4) out.push(`texte qui déborde (${e.scrollWidth} > ${e.clientWidth}) : ${nom(e)}`);
-    }
-    return out;
+test("témoin : un bouton trop large dans la page est signalé", async ({ page, shh }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(shh.origin + "/contact");
+  await expect(page.locator("main h1")).toBeVisible();
+  expect(await horsEcran(page)).toEqual([]);
+  await page.evaluate(() => {
+    const b = document.createElement("button");
+    b.textContent = "témoin";
+    b.style.width = "400px";
+    document.querySelector("main")!.append(b);
   });
+  expect(await horsEcran(page)).toEqual([expect.stringContaining("témoin")]);
+});
 
 for (const lang of ["fr", "en"] as const) {
   test.describe(lang, () => {

@@ -3,6 +3,7 @@
 // identité inventée), Signaler un abus, Offres (« par partage »). Captures fr-FR 390 et 1440.
 import { fileURLToPath } from "node:url";
 import { axe, captureOf, expect, test } from "./fixtures";
+import { horsEcran } from "./mise-en-page";
 
 test.use({ locale: "fr-FR" });
 const SHOTS = fileURLToPath(new URL("../test-results/captures/UI5/", import.meta.url));
@@ -124,7 +125,7 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
   expect(text).not.toMatch(/\b\d{5}\b|rue |cedex|délai|sous \d|\d+\s?(h|heures?|jours?)\b/i);
   // Une seule adresse, celle de contact.
   expect(text.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g)).toEqual(["contact@shhgone.com"]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await horsEcran(page)).toEqual([]);
   expect(await axe(page)).toEqual([]);
   await page.screenshot({ path: `${CAPTURES}contact-${w(isMobile)}.png`, fullPage: true });
   // « Copier l'adresse » : copiée (le bouton le dit), ou, sans presse-papiers, l'adresse est
@@ -215,7 +216,7 @@ test("pied de page : trois colonnes titrées (ordinateur et téléphone, 390 et 
       // Cibles tactiles de 44 px au moins ; rien ne dépasse de l'écran.
       expect(rows).toHaveLength(8);
       for (const r of rows) expect(r.bottom - r.top, `${width} : hauteur d'un lien`).toBeGreaterThanOrEqual(44);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await horsEcran(page)).toEqual([]);
       // Libellés courts affichés (le libellé entier reste lu par les lecteurs d'écran).
       const courts = foot.getByRole("list", { name: "Légal" }).locator(".ct");
       await expect(courts).toHaveText(["CGV", "Mentions"]);
@@ -287,7 +288,7 @@ test("Offres : durée, cartes et comparatif, choix de l'offre, récapitulatif ; 
   // D42-45 : plus de phrase d'attente sous le bouton (« Bientôt » suffit).
   await expect(go).toHaveAccessibleDescription("");
   await expect(page.locator("main form, main input[type=email], main input[type=password], main img")).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await horsEcran(page)).toEqual([]);
   expect(await axe(page)).toEqual([]);
   await page.screenshot({ path: `${SHOTS}offres-${w(isMobile)}.png`, fullPage: true });
 });
@@ -311,7 +312,7 @@ test("Offres à 320 et 402 px, un mois puis un an (D42-76, D42-80) : prix et éq
       const r = await plus.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, h: e.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(e).fontSize) }));
       expect(r.sw, `${lang} ${width}`).toBeLessThanOrEqual(r.cw + 1);
       expect(r.h, `${lang} ${width}`).toBeLessThan(3.2 * r.lh);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await horsEcran(page)).toEqual([]);
       await page.screenshot({ path: `${CAPTURES}offres-an-${lang}-${width}.png` });
       // Cartes Plus et Pro en entier (carrousel horizontal sur téléphone).
       for (const tier of ["plus", "pro"]) await captureOf(co.locator(`[data-tier="${tier}"]`), { path: `${CAPTURES}offres-an-${lang}-${width}-${tier}.png` });

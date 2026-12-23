@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { axe, expect, test } from "./fixtures";
 import { settle } from "./open-helpers";
 import { addText, composerFits } from "./send-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const SHOTS = fileURLToPath(new URL("../test-results/captures/OPT/", import.meta.url));
 test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", deviceScaleFactor: 2 });
@@ -17,7 +18,7 @@ test("haut du composeur : « Votre offre : Basique » dans un petit cadre ; aucu
   await addText(page, "Le code de la porte est 4471.");
   await expect(page.locator("[data-paid-space], [data-locked], [data-offer-strip]")).toHaveCount(0);
   await expect(page.locator("[data-current-offer]").filter({ visible: true })).toContainText("Basique");
-  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth <= innerWidth)).toBe(true);
+  expect(await horsEcran(page)).toEqual([]);
   if (!isMobile) expect(await composerFits(page)).toBe(true);
   await settle(page);
   expect(await axe(page)).toEqual([]);

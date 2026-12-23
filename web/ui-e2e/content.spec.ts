@@ -4,6 +4,7 @@
 import { destroyShare } from "../src/index";
 import { apiComptee, axe, capture, expect, test } from "./fixtures";
 import { file, freshPage, goSecurity, sendShare, settle, unlock, type Sent } from "./open-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const TEXT = "Le code de la porte est 4471.\nالطابق الثالث — escalier B.";
 const FILES = ["foret-brume.jpg", "anniversaire-lou.webm", "vocal.ogg", "trap.svg", "trap.html", "hevc.mov"].map(file);
@@ -161,7 +162,7 @@ test.describe("390 × 844", () => {
     await unlock(page, sent.password);
     await expect(page.locator("li.row").first()).toBeVisible();
     await settle(page);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     await capture(page, "content-390");
     // Détruire atteignable au clavier (M10).
     const destroy = page.getByRole("button", { name: "Supprimer ce partage", exact: true });
@@ -170,7 +171,7 @@ test.describe("390 × 844", () => {
     await page.getByRole("button", { name: "Supprimer", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Supprimé" })).toBeVisible({ timeout: 20_000 });
     await settle(page);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     await capture(page, "destroyed-390");
   });
 });

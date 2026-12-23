@@ -106,10 +106,12 @@
 
 <style>
   .scene > :global(.seg) {
+    flex-wrap: wrap;
     white-space: nowrap;
   }
   .scene {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     align-content: start;
     gap: var(--sp-4);

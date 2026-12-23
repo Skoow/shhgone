@@ -10,6 +10,7 @@ import { join } from "node:path";
 import type { Browser, Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
 import { file, freshPage, sendShare, settle, unlock, type Sent } from "./open-helpers";
+import { horsEcran } from "./mise-en-page";
 
 test.use({ locale: "fr-FR" });
 
@@ -80,7 +81,7 @@ test("listes compactes : groupes, icônes par format, types, tailles, temps esti
   await capture(page, "content-list-1440");
   await page.setViewportSize({ width: 390, height: 844 });
   await settle(page);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(await horsEcran(page)).toEqual([]);
   // Zones tactiles : 44 px au moins, sauf les pastilles au coin de l'icône (24 px, WCAG 2.5.8, UI6).
   const small = await page.locator("ul.items button:not([data-corner]), [data-download-bar] button").evaluateAll((bs) =>
     bs.filter((b) => b.getBoundingClientRect().height < 44 || b.getBoundingClientRect().width < 44).map((b) => b.getAttribute("aria-label") ?? b.textContent),

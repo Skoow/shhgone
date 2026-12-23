@@ -11,6 +11,7 @@ import type { Browser, Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, expect, test as base } from "./fixtures";
 import { quitterCompteCree } from "./inscription-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const CAPTURES = fileURLToPath(new URL("../test-results/captures", import.meta.url));
 const FICHIERS = fileURLToPath(new URL("./files", import.meta.url));
@@ -106,7 +107,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
     const pv = await ctxV.newPage();
     await pv.goto(shh.origin + "/room/new");
     await expect(pv.locator("[data-vitrine] .membres .pastille img")).toHaveCount(4);
-    expect(await pv.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await horsEcran(pv)).toEqual([]);
     await photo(pv, "salon3-vitrine-tel");
     await pv.locator("[data-rejoindre]").scrollIntoViewIfNeeded();
     await photo(pv, "salon3-rejoindre-tel");
@@ -239,7 +240,7 @@ test("conversation : cadre, paramètres, coches, effacement, fin", async ({ page
       expect(bl.width).toBeLessThanOrEqual(bi.width + 1);
       expect(await lg.locator(".nom").evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true); // nom long coupé
       await expect(lg.locator(".nom")).toHaveAttribute("title", nomImage);
-      expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(p.viewportSize()!.width);
+      expect(await horsEcran(p)).toEqual([]);
     }
     await photo(page, "salon3-image-pc");
     await photo(pageB, "salon3-image-tel");

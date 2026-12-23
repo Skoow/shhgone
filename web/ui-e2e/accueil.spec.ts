@@ -4,10 +4,10 @@
 // mouvement réduit ; captures.
 import type { Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
+import { horsEcran } from "./mise-en-page";
 
 const CONCURRENTS = /WhatsApp|Signal|Telegram|iMessage|Threema|Olvid|SimpleX|\bSession\b|\bWire\b|Element|Messenger|[Cc]oncurren|[Cc]ompetitor|100\s*%/;
 
-const noHScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 const scene = (page: Page) => page.locator(".stage .scene");
 
 const LANGUES = [
@@ -51,7 +51,7 @@ for (const l of LANGUES)
       const ailleurs = requetes.filter((u) => !u.startsWith(shh.origin + "/") && !/^(data|blob):/.test(u));
       expect(ailleurs).toEqual([]);
       expect(requetes.filter((u) => /\.wasm$|\/api\/account|salon/i.test(u))).toEqual([]);
-      expect(await noHScroll(page)).toBe(true);
+      expect(await horsEcran(page)).toEqual([]);
       expect(await axe(page)).toEqual([]);
       await page.evaluate(() => scrollTo(0, 0));
       await page.waitForTimeout(600);
@@ -159,7 +159,7 @@ test.describe("téléphone", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
     await expect(page.getByRole("button", { name: "Voir ce que reçoit le serveur" })).toBeInViewport();
     await page.setViewportSize({ width: 320, height: 720 });
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
   });
 });
 
@@ -170,7 +170,7 @@ test("texte à 200 % sur 320 px : aucun débordement", async ({ page, shh }) => 
     document.documentElement.style.fontSize = "200%";
   });
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await noHScroll(page)).toBe(true);
+  expect(await horsEcran(page)).toEqual([]);
   const deborde = await page.evaluate(() =>
     [...document.querySelectorAll(".accueil section *")]
       .filter((e) => getComputedStyle(e).overflowX === "visible" && !e.closest(".scene, .sr-only, svg"))

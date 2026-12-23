@@ -12,6 +12,7 @@ import { siteComptes } from "./comptes-site";
 import { allerSansRecharger, inscrireVite } from "./inscription-helpers";
 import { passOffert } from "./pass-helpers";
 import { addFile, readyHeading, sendButton } from "./send-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -95,7 +96,7 @@ for (const largeur of [320, 390]) {
     await expect(durees.getByRole("radio")).toHaveCount(7);
     const bords = await durees.getByRole("radio").evaluateAll((l) => l.map((e) => (e.closest("label") ?? e).getBoundingClientRect().right));
     for (const d of bords) expect(d).toBeLessThanOrEqual(largeur);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     const f = await feuille.evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth }));
     expect(f.sw).toBeLessThanOrEqual(f.cw);
     await durees.scrollIntoViewIfNeeded();

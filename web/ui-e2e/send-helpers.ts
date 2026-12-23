@@ -101,7 +101,6 @@ export async function protectOn(page: Page): Promise<void> {
   if (sheet) await page.keyboard.press("Escape");
 }
 export const readyHeading = (page: Page) => page.getByRole("heading", { name: "Lien prêt" });
-export const noHScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 /** Un `beforeunload` synthétique est-il annulé par la page ? */
 export const armed = (page: Page) =>
   page.evaluate(() => {

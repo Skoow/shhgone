@@ -4,7 +4,8 @@
 import type { Page, Request } from "@playwright/test";
 import { NotFoundError, shareStatus } from "../src/index";
 import { capture, expect, test } from "./fixtures";
-import { addFile, addRealFile, addText, armed, noHScroll, readyHeading, sendButton, sleep } from "./send-helpers";
+import { addFile, addRealFile, addText, armed, readyHeading, sendButton, sleep } from "./send-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const SEG = /\/api\/shares\/segments\/\d+(\?from=\d+)?$/; // plage de morceaux : ?from
 const MIB = 1048576;
@@ -387,9 +388,9 @@ test.describe("fr-FR", () => {
       await addFile(page, "un-nom-de-fichier-vraiment-tres-long-pour-voir.bin", 2 * MIB);
       await sendButton(page).click();
       await expect(page.getByRole("heading", { name: "Chiffrement et envoi" })).toBeVisible({ timeout: 30_000 });
-      expect(await noHScroll(page)).toBe(true);
+      expect(await horsEcran(page)).toEqual([]);
       await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
-      expect(await noHScroll(page)).toBe(true);
+      expect(await horsEcran(page)).toEqual([]);
     });
   }
 
@@ -441,7 +442,7 @@ test.describe("captures 390", () => {
     await expect(page.getByText(/^Blocs reçus par le serveur\s: \d \/ 6$/)).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(800);
     await capture(page, "seal-progress-390");
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
   });
 });
 

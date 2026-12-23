@@ -670,10 +670,11 @@
     }
     /* Téléphone (retour du propriétaire du 12 décembre) : même logique que sur ordinateur, les
        trois colonnes côte à côte, liens de haut en bas par ordre alphabétique, libellés courts
-       (CGV, GitHub…) pour tenir ; le logo et « Thème » sur une ligne ; la phrase de la
-       marque (redite de l'accueil) retirée. */
+       (CGV, GitHub…) pour tenir (moins de colonnes si le texte est très agrandi) ; le logo et
+       « Thème » sur une ligne ; la phrase de la marque (redite de l'accueil) retirée. */
     .brand {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: var(--sp-3);
@@ -683,7 +684,7 @@
       display: none;
     }
     .cols {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
       gap: var(--sp-2) var(--sp-3);
     }
     .cols > .col {

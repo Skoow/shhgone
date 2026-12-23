@@ -6,6 +6,7 @@ import { PW_TRIES, fetchMeta, shareStatus } from "../src/index";
 import { apiComptee, axe, capture, expect, grantClipboard, readClipboard, test } from "./fixtures";
 import { freshPage, noteRow, pwField, sendShare, settle, unlock, unlockButton } from "./open-helpers";
 import { armed } from "./send-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const INSTAGRAM =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 307.0.0.34.111 (iPhone15,3; iOS 17_1; fr_FR; fr; scale=3.00; 1290x2796; 532277534)";
@@ -213,7 +214,7 @@ test.describe("390 × 844", () => {
     await page.goto(sent.link);
     await expect(pwField(page)).toBeVisible();
     await settle(page);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     await capture(page, "open-390");
   });
 });

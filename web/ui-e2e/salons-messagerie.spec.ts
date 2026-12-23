@@ -10,6 +10,7 @@ import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
 import { axe, capture, expect, test as base } from "./fixtures";
 import { allerSansRecharger, confirmerSalons, quitterCompteCree } from "./inscription-helpers";
+import { horsEcran } from "./mise-en-page";
 
 const test = base.extend<object, { site: string }>({
   site: [async ({}, use) => use(await siteComptes()), { scope: "worker", timeout: 360_000 }],
@@ -204,7 +205,7 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   expect(Math.round(plein.x)).toBe(0);
   expect(Math.round(plein.width)).toBe(390);
   await expect(page.locator("[data-salon-retour]")).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await horsEcran(page)).toEqual([]);
   await deuxThemes(page, "390-conversation");
   await ecransSalon(page, 390);
   await page.locator("[data-salon-retour]").click();
@@ -213,7 +214,7 @@ test("liste et conversation à 1280 et 390 px, clair et sombre ; ‹ et Précéd
   const l = (await liste(page).boundingBox())!;
   expect(Math.round(l.width)).toBe(390);
   await rechercheDansLaColonne(page);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await horsEcran(page)).toEqual([]);
   await deuxThemes(page, "390-liste");
   // Précédent puis Suivant : la conversation revient, sans « Lien incomplet ».
   await page.goForward();

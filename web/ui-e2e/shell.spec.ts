@@ -1,4 +1,5 @@
 import { axe, capture, expect, test } from "./fixtures";
+import { horsEcran } from "./mise-en-page";
 
 test("l'accueil se charge sous la CSP, sans violation ni requête tierce", async ({ page, shh }) => {
   const res = await page.goto(shh.origin + "/");
@@ -41,7 +42,7 @@ test("pied de page (UI5) : Produit, Confiance, Légal ; langue, nettoyage, À pr
     const boites = await foot.locator(".fl").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: Math.round((r.left + r.width / 2) / 8), h: r.height })));
     expect(new Set(boites.map((b) => b.x)).size).toBe(3);
     for (const b of boites) expect(b.h).toBeGreaterThanOrEqual(44);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
   }
   // Sans compte, plus de colonne « Produit » (« Offres » retiré du pied).
   await expect(foot.getByText("Produit", { exact: true })).toHaveCount(0);

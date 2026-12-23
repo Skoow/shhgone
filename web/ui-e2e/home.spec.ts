@@ -5,8 +5,8 @@ import type { Page } from "@playwright/test";
 import { capture, expect, test } from "./fixtures";
 import { maxRelLuminance } from "./png";
 import { MIMES } from "../src/media/capture";
+import { horsEcran } from "./mise-en-page";
 
-const noHScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 /** Glisser de fichiers simulé : DataTransfer construit dans la page (Chromium et WebKit). */
 async function drag(page: Page, type: "dragenter" | "dragover" | "dragleave" | "drop", names: string[]) {
@@ -124,7 +124,7 @@ test.describe("fr-FR", () => {
     await page.goto(shh.origin + "/");
     // Un seul motif : les pictogrammes ; plus de trame de croix.
     await expect(page.locator("[data-trame]")).toHaveCount(0);
-    expect(await noHScroll(page)).toBe(true);
+    expect(await horsEcran(page)).toEqual([]);
     test.skip(browserName !== "chromium", "luminance mesurée sur la capture Chromium");
     // K5 : contenu caché (CSSOM), fonds seuls (nuit, trame, aurore), en haut et plus bas dans la page.
     const max: number[] = [];

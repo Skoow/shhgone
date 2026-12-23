@@ -147,6 +147,8 @@
   /* La scène collée ne vit que dans .duo : elle s'arrête avant les bandes du bas. */
   .accueil {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: break-word;
   }
   .duo {
     display: grid;
@@ -158,6 +160,7 @@
   }
   section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: center;
     gap: var(--sp-4);
   }
@@ -242,6 +245,7 @@
   }
   .voit {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
   }
   .voit th {
