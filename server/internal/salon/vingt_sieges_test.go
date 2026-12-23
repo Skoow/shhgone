@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// Salons à 20 places (D42-102) : sièges 0 à 19, lecteurs attendus sur 32 bits, tête de reprise de
-// version 4 ; une ligne de version 3 (attendus sur 16 bits, salons d'avant la mise à jour) est
+// Salons à 20 places (D42-102) : sièges 0 à 19, lecteurs attendus sur 32 bits (tête
+// de reprise depuis la version 4) ; une ligne de version 3 (attendus sur 16 bits, salons d'avant la mise à jour) est
 // reprise puis récrite en entier au format courant.
 
 // 20 places : le créateur au siège 0, 19 invités aux sièges 1 à 19, le 20ᵉ invité refusé
@@ -60,7 +60,7 @@ func TestVingtSieges(t *testing.T) {
 }
 
 // Ligne de version 3 (binaire d'avant les 20 places : attendus sur 16 bits dans les blocs de
-// l'index) : reprise à l'identique, puis récrite en version 4 (tête et TOUS les blocs) à la
+// l'index) : reprise à l'identique, puis récrite dans la version courante (tête et TOUS les blocs) à la
 // première passe ; reprise encore à l'identique après un second plantage.
 func TestRepriseLigneV3(t *testing.T) {
 	b := nouveauBancReprise(t)
@@ -136,7 +136,7 @@ func TestRepriseLigneV3(t *testing.T) {
 		t.Fatal(err)
 	}
 	if clair, err := ouvrir(k[:], adEtat, s.id, etat); err != nil || clair[0] != versionTete {
-		t.Fatal("tête non récrite en version 4 :", err)
+		t.Fatal("tête non récrite dans la version courante :", err)
 	}
 	for n := range nbBlocs(len(index), blocIndex) {
 		var d []byte
@@ -146,7 +146,7 @@ func TestRepriseLigneV3(t *testing.T) {
 		}
 		if c4, err := ouvrir(k[:], adBloc, adBlocID(s.id, genreIndex, n), d); err != nil || len(c4)%tailleEntree != 0 ||
 			len(c4)/tailleEntree != min(blocIndex, len(index)-n*blocIndex) {
-			t.Fatal("bloc non récrit en version 4 :", n, err, len(c4))
+			t.Fatal("bloc non récrit dans la version courante :", n, err, len(c4))
 		}
 	}
 	b3 := b2.planter(t)

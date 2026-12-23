@@ -64,6 +64,9 @@ func TestSansBourrageVecteurs(t *testing.T) {
 			if err := ValidateFinalizeTier(r, tier); !errors.Is(err, ErrBadRequest) {
 				t.Errorf("%+v accepté", c)
 			}
+		case "taille_invalide": // entier refusé par le client : le serveur ne reçoit qu'une taille en morceaux
+		default:
+			t.Errorf("cas inconnu : %+v", c)
 		}
 	}
 	if n < 40 {
@@ -88,7 +91,7 @@ func TestSansBourrageVecteurs(t *testing.T) {
 
 // Réservé au palier 160, envoyé (segment 0 plein, 16 morceaux du segment 1), finalisé à sa
 // taille réelle de 81 morceaux : fichier ramené à 81 morceaux, données gardées, morceau du
-// manifeste au bon endroit, meta, budget de lecture et plafond de sortie sur 81.
+// manifeste au bon endroit, meta et budget de lecture sur 81.
 func TestFinalizeSansBourrage(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()

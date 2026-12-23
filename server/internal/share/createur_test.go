@@ -9,7 +9,8 @@ import (
 
 // Ouverture du créateur (createur.go, décision du 5 décembre 2026) : lien, S_gestion et mot de
 // passe ; aucune ouverture consommée, ni en « ready » ni en « draining » ; refus sans l'un des
-// trois secrets ; un mot de passe faux compte un essai ; coupée à la destruction.
+// trois secrets ; un mot de passe faux compte un essai ; aucun segment de plus après
+// la destruction.
 func TestOuvertureCreateur(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()

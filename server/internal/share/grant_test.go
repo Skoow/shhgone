@@ -62,18 +62,20 @@ func TestGrantFormat(t *testing.T) {
 	forged[39] ^= 1
 	other := append([]byte(nil), raw...)
 	other[3] = 2 // autre ouverture
-	expired, _ := newGrant(1, c.Now().Unix())
-	for name, c := range map[string]func() bool{
+	for name, essai := range map[string]func() bool{
 		"falsifié":        func() bool { _, ok := s.verifyGrant(id, b64.EncodeToString(forged)); return ok },
 		"autre ouverture": func() bool { _, ok := s.verifyGrant(id, b64.EncodeToString(other)); return ok },
 		"autre partage":   func() bool { _, ok := s.verifyGrant(id2, g); return ok },
-		"expiré":          func() bool { _, ok := s.verifyGrant(id, expired); return ok },
 		"vide":            func() bool { _, ok := s.verifyGrant(id, ""); return ok },
 		"mauvaise forme":  func() bool { _, ok := s.verifyGrant(id, g[:53]+"="); return ok },
 	} {
-		if c() {
+		if essai() {
 			t.Error(name, ": accepté")
 		}
+	}
+	c.Add(time.Unix(exp, 0).Sub(c.Now()))
+	if _, ok := s.verifyGrant(id, g); ok {
+		t.Error("expiré : accepté")
 	}
 }
 
@@ -325,7 +327,8 @@ func TestBudgetSurvivesLongAbsence(t *testing.T) {
 	}
 }
 
-// Redémarrage : nouvelle clé, octrois invalides (rien en base).
+// Nouveau Service sans reprise des ouvertures (Reprendre) : octroi inconnu, refusé sans prendre
+// d'ouverture ni compter d'essai.
 func TestGrantRestartInvalidates(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()

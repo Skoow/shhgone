@@ -160,7 +160,7 @@ func TestSegmentInFlightNotCutAtExpiry(t *testing.T) {
 	mustRead(t, s, id, 3, o1) // fin du segment il y a moins de 120 s : toujours active
 }
 
-// Cas 2 : suppression par l'expéditeur, par le destinataire, ou 5 mots de passe faux,
+// Cas 2 : suppression par l'expéditeur, par le destinataire, ou 50 mots de passe faux,
 // pendant un téléchargement : plus rien de neuf ; l'ouverture active finit depuis le
 // descripteur gardé, le fichier n'est plus listé, la place reste comptée jusqu'à la fermeture.
 func TestDeleteDuringDownloadGrace(t *testing.T) {
@@ -178,7 +178,7 @@ func TestDeleteDuringDownloadGrace(t *testing.T) {
 			return s.DestroyWithProof(k.acces, k.preuve, o.Grant)
 		}},
 		{"50 mots de passe faux", func(s *Service, k keys, id string) error {
-			// Filet du total (campagne d'essais, n° 22) : 5 essais par connexion, 10 connexions.
+			// Filet du total (campagne d'essais, n° 22) : 10 essais par connexion, 5 connexions.
 			for i := 0; i < maxAttempts; i++ {
 				s.UnlockGrantDe(id, k.acces, rnd(32), "", fmt.Sprintf("c%d", i/EssaisParConnexion))
 			}
@@ -389,7 +389,7 @@ func TestWatch(t *testing.T) {
 // ouvertures. Après l'échéance ou une destruction, il est refusé (introuvable) et ne coupe
 // rien : sinon une seule personne pourrait couper la lecture des autres (règle des voix,
 // report.go). Les lectures en grâce finissent normalement.
-func TestReportCutsGraceReads(t *testing.T) {
+func TestReportNeCoupePasLaGrace(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		end  func(t *testing.T, s *Service, c *clock, k keys, id string)

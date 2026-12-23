@@ -10,7 +10,7 @@ package share
 //     sous une clé à part de sa connexion (essais.go : EssaisParConnexion).
 //   - Numéro d'ouverture 0 (ouvertureCreateur) : jamais émis par consumeOpen (1 à maxOpenN), hors
 //     de opens_issued et de done_mask ; aucun octroi (pas de « retour » : on refait la preuve) ;
-//     aucune grâce à la disparition du partage (coupé tout de suite) ; « done » sans effet.
+//     aucune grâce à la disparition du partage (aucun segment de plus ; celui en cours finit) ; « done » sans effet.
 //   - En « ready » ou « draining », avant l'échéance : le créateur peut vérifier même quand toutes
 //     les ouvertures sont prises.
 //   - Lecture bornée comme une ouverture (budget de l'ouverture 0, budgetLocked), chaque nouvelle

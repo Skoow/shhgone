@@ -87,7 +87,16 @@ func TestPartGratuiteFinalisee(t *testing.T) {
 	// Un partage payant finalisé n'est jamais compté.
 	p := newKeys().req(80, 24, 1)
 	p.Tier = Plus
-	if _, _, err := s.createAny(p); err != nil {
+	idP, segs, err := s.createAny(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range segs {
+		if err := s.PutSegment(idP, n, segBody(80, n, 1)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Finalize(idP, fin(idP)); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.GratuitUtilise(); got != totalSize(80) {

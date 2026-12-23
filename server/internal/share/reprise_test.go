@@ -90,9 +90,6 @@ func attendu(bucket int, f FinalizeReq) []byte {
 	return out
 }
 
-// Envoi interrompu par un redémarrage (propre ou plantage, segment écrit sans être acquitté) :
-// segments acquittés gardés, jeton neuf par S_gestion, reprise au premier segment manquant,
-// partage final identique (SHA-256) à un envoi sans interruption ; aucun morceau compté deux fois.
 // Revue finale : le bit du segment (shares.segments_mask) et l'état rangé de l'envoi
 // (shares_envoi) s'écrivent dans UNE transaction. Avant, un échec (ou un arrêt) entre les deux
 // laissait un segment compté complet sans ses morceaux reçus rangés. Ici, le rangement échoue
@@ -141,6 +138,9 @@ func TestSegmentEtRangementEnUneTransaction(t *testing.T) {
 	}
 }
 
+// Envoi interrompu par un redémarrage (propre ou plantage, segment écrit sans être acquitté) :
+// segments acquittés gardés, jeton neuf par S_gestion, reprise au premier segment manquant,
+// partage final identique (SHA-256) à un envoi sans interruption ; aucun morceau compté deux fois.
 func TestRepriseEnvoi(t *testing.T) {
 	for _, plantage := range []bool{false, true} {
 		t.Run(map[bool]string{false: "redémarrage", true: "plantage"}[plantage], func(t *testing.T) {
@@ -465,7 +465,6 @@ func TestRepriseDraining(t *testing.T) {
 	if err := s.Done(id, 1); err != nil {
 		t.Fatal(err)
 	}
-	_ = o
 	// Done de la dernière ouverture : partage retiré, comme avant.
 	gone(t, s, id)
 
@@ -595,12 +594,18 @@ func TestRepriseNeGardeRienEnClair(t *testing.T) {
 	secrets := map[string][]byte{"S_gestion": k.gestion, "K_accès": k.acces, "K_preuve": k.preuve,
 		"S_gestion 2": k2.gestion, "K_accès 2": k2.acces, "K_preuve 2": k2.preuve, "octroi": raw, "octroi (texte)": []byte(o.Grant),
 		"aléa de l'octroi": raw[8:]}
-	_ = id2
-	filepath.Walk(b.dir, func(p string, fi os.FileInfo, err error) error {
+	lus := 0
+	err = filepath.Walk(b.dir, func(p string, fi os.FileInfo, err error) error {
 		if err != nil || fi.IsDir() {
-			return nil
+			return err
 		}
-		data, _ := os.ReadFile(p)
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if bytes.Contains(data, []byte(id2)) {
+			lus++ // témoin : la base (ou son journal) est bien lue
+		}
 		for nom, x := range secrets {
 			if bytes.Contains(data, x) {
 				t.Errorf("%s en clair dans %s", nom, filepath.Base(p))
@@ -608,6 +613,9 @@ func TestRepriseNeGardeRienEnClair(t *testing.T) {
 		}
 		return nil
 	})
+	if err != nil || lus == 0 {
+		t.Fatal("fichiers mal lus :", lus, err)
+	}
 }
 
 // Arrêt brutal pendant un changement de taille : fichier plus grand que le palier en base (envoi

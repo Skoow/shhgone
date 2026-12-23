@@ -430,8 +430,8 @@ func TestRepriseDestructionEfface(t *testing.T) {
 	if n != 0 {
 		t.Fatal("ligne de reprise restée")
 	}
-	if _, err := os.Stat(filepath.Join(b.cfg.DossierConversations, sid+suffixeReprise)); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal("conversation mise de côté restée :", err)
+	if _, err := os.Stat(filepath.Join(b.cfg.DossierConversations, sid)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("conversation restée :", err)
 	}
 	if p := fichiersContiennent(t, b.dir, env); p != "" {
 		t.Fatal("enveloppe encore lisible dans", filepath.Base(p))

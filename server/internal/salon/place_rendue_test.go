@@ -11,8 +11,8 @@ import (
 )
 
 // Place rendue (décision du propriétaire du 6 décembre) : ce qui s'efface (24 h, échéance après
-// lecture, retrait, départ) est écrasé PUIS rendu : l'emplacement ne compte plus dans le plafond
-// des trames (trames vivantes), ni dans SHH_STORAGE_MAX (fichier réduit, ou place réutilisée),
+// lecture, retrait, départ) est écrasé PUIS rendu : l'emplacement ne compte plus dans les
+// trames vivantes, ni dans SHH_STORAGE_MAX (fichier réduit, ou place réutilisée),
 // ni dans la réserve des trames en mémoire (entrées retirées de l'index par la compaction).
 
 // salonSeptJours : salon de 7 jours d'un compte Pro, créateur g et un invité connecté une fois
@@ -62,6 +62,10 @@ func brutEmplacement(t *testing.T, s *salon, e uint32) []byte {
 	return bytes.Clone(f[decalage(e) : decalage(e)+TailleEmplacement])
 }
 
+// tranches : début, milieu et fin d'un emplacement (64 octets chacun), à ne plus retrouver sur le
+// disque une fois l'emplacement écrasé.
+func tranches(b []byte) [][]byte { return [][]byte{b[:64], b[len(b)/2:][:64], b[len(b)-64:]} }
+
 // Après VieMessageMax, la place est rendue : trames vivantes à 0, fichier ramené à 0 octet,
 // usage compté dans SHH_STORAGE_MAX et trames en mémoire (tableau de bord) en baisse ; les
 // octets chiffrés d'origine ne sont plus nulle part sous le dossier du serveur (conversation,
@@ -89,7 +93,7 @@ func TestPlaceRendueApresExpiration(t *testing.T) {
 		}
 		var bruts [][]byte
 		for _, e := range []uint32{empl[0], empl[77], empl[149]} {
-			bruts = append(bruts, brutEmplacement(t, s, e)[:64])
+			bruts = append(bruts, tranches(brutEmplacement(t, s, e))...)
 		}
 
 		b.h.avancer(VieMessageMax)

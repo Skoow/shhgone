@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -220,8 +222,13 @@ func TestHeureDeReception(t *testing.T) {
 	if len(l) != 1 || l[0].recuMs != attendu || l[0].seq != seq || !bytes.Equal(l[0].trame, tr) {
 		t.Fatalf("heure %d, attendu %d (leurre %d)", l[0].recuMs, attendu, leurre)
 	}
-	var heure [8]byte
-	binary.BigEndian.PutUint64(heure[:], uint64(attendu))
+	// SQLite range un entier sur le moins d'octets possible : 6 pour des millisecondes, 4 pour des
+	// secondes (cherchées dans la base seulement : 4 octets d'aléa peuvent tomber juste).
+	ms, sec := binary.BigEndian.AppendUint64(nil, uint64(attendu))[2:], binary.BigEndian.AppendUint32(nil, uint32(attendu/1000))
+	porteHeure := func(nom string, f []byte) bool {
+		return bytes.Contains(f, ms) || strings.Contains(string(f), strconv.FormatInt(attendu/1000, 10)) ||
+			strings.Contains(nom, ".db") && bytes.Contains(f, sec)
+	}
 	lus := 0
 	filepath.WalkDir(b.dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -232,7 +239,7 @@ func TestHeureDeReception(t *testing.T) {
 			t.Fatal(err)
 		}
 		lus++
-		if bytes.Contains(f, heure[:]) {
+		if porteHeure(filepath.Base(p), f) {
 			t.Errorf("%s contient l'heure de réception", filepath.Base(p))
 		}
 		if bytes.Contains(f, tr[13:77]) {
@@ -242,6 +249,20 @@ func TestHeureDeReception(t *testing.T) {
 	})
 	if lus < 2 { // base et fichier de conversation au moins
 		t.Fatal("fichiers lus", lus)
+	}
+	// Témoins : rangée dans la base, en millisecondes ou en secondes, l'heure est vue.
+	for _, h := range []int64{attendu, attendu / 1000} {
+		if _, err := b.db.Exec(`DROP TABLE IF EXISTS temoin; CREATE TABLE temoin(h INTEGER); INSERT INTO temoin VALUES(` + strconv.FormatInt(h, 10) + `)`); err != nil {
+			t.Fatal(err)
+		}
+		vue := false
+		for _, n := range []string{"shares.db", "shares.db-wal"} {
+			f, _ := os.ReadFile(filepath.Join(b.dir, n))
+			vue = vue || porteHeure(n, f)
+		}
+		if !vue {
+			t.Fatal("témoin non vu", h)
+		}
 	}
 }
 
@@ -513,7 +534,7 @@ func TestEnTeteRefuse(t *testing.T) {
 }
 
 // « Instantané » : lecteurs attendus = sièges occupés à la réception, moins l'expéditeur, un
-// bit par siège ; autres règles : 0.
+// bit par siège.
 func TestAttendus(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 4)
@@ -759,8 +780,7 @@ func TestPlusDePlafondTramesParSalon(t *testing.T) {
 }
 
 // Plafond GLOBAL des trames rangées en mémoire, calé sur GOMEMLIMIT et partagé par tous les salons.
-// Au-delà, 0x0C même si chaque salon reste sous son plafond propre (sinon 200 salons pleins
-// feraient tuer le processus faute de mémoire) ; les volatiles passent ; un renouvellement, qui
+// Au-delà, 0x0C (sinon des salons pleins feraient tuer le processus faute de mémoire) ; les volatiles passent ; un renouvellement, qui
 // vide l'index d'un salon, rend ses places au compte global.
 func TestPlafondTramesGlobal(t *testing.T) {
 	b := nouveauBanc(t, 200)
@@ -777,8 +797,8 @@ func TestPlafondTramesGlobal(t *testing.T) {
 	if n := b.m.tramesGlob.Load(); n != 5 {
 		t.Fatalf("compte global = %d, attendu 5", n)
 	}
-	// 6ᵉ trame non volatile, dans l'un ou l'autre salon : refusée bien que chaque salon soit
-	// loin sous son plafond propre (100).
+	// 6ᵉ trame non volatile, dans l'un ou l'autre salon : refusée, bien qu'un salon n'ait
+	// aucun plafond propre.
 	seq2 := dernierSeq(g2.salon)
 	if _, err := b.m.Recevoir(g2, trameD(0, 20), nil); !errors.Is(err, ErrPlein) {
 		t.Fatal("au plafond global, g2 :", err)

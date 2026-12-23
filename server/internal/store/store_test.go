@@ -176,6 +176,14 @@ func TestRefusesV1Schema(t *testing.T) {
 	if !strings.Contains(err.Error(), "v1") {
 		t.Fatal(err)
 	}
+	if raw, err = sql.Open("sqlite", "file:"+path); err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	var schema string
+	if err := raw.QueryRow(`SELECT group_concat(sql) FROM sqlite_master`).Scan(&schema); err != nil || schema != old {
+		t.Fatal("base v1 modifiée :", schema, err)
+	}
 }
 
 // columns : noms des colonnes de shares.
@@ -216,7 +224,7 @@ func masterNames(t *testing.T, db *sql.DB) []string {
 	return out
 }
 
-// wantMaster : contenu exact de sqlite_master au schéma 4 (partages et salon ; index du lien
+// wantMaster : contenu exact de sqlite_master au schéma courant (partages et salon ; index du lien
 // compte ↔ salons, conception du compte §8.2 ; table de reprise des salons, vide en marche,
 // conception du salon v3 §5.2 ; pierres tombales de la modération, D42-77), rien d'autre.
 const wantMaster = "index:salon_pieces_salon,index:salons_access_v,index:salons_compte,index:salons_manage_v," +
@@ -444,7 +452,7 @@ func tableColumns(t *testing.T, db *sql.DB, table string) []string {
 	return out
 }
 
-// Spec §39.3.5 : la base ne garde du salon que ces 12 colonnes ; ni durée, ni sièges, ni
+// Spec §39.3.5 : la base ne garde du salon que ces colonnes ; ni durée, ni sièges, ni
 // nombre de messages (tout ce qui décrit les personnes reste en mémoire).
 func TestSalonsColonnes(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "s.db"))
@@ -558,14 +566,23 @@ func TestPiecesEffaceesAvecSalon(t *testing.T) {
 	}
 }
 
-// Sans rowid : aucun compteur d'insertion ne trahit l'ordre de création des salons ni des pièces.
-func TestSalonsWithoutRowid(t *testing.T) {
+// Sans rowid : aucun compteur d'insertion ne trahit l'ordre de création, dans aucune table.
+func TestTablesSansRowid(t *testing.T) {
 	db, err := Open(filepath.Join(t.TempDir(), "s.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, table := range []string{"salons", "salon_pieces"} {
+	var tables []string
+	for _, n := range masterNames(t, db) {
+		if table, ok := strings.CutPrefix(n, "table:"); ok {
+			tables = append(tables, table)
+		}
+	}
+	if len(tables) < 3 {
+		t.Fatal(tables)
+	}
+	for _, table := range tables {
 		var v int
 		if err := db.QueryRow("SELECT rowid FROM " + table).Scan(&v); err == nil || !strings.Contains(err.Error(), "rowid") {
 			t.Fatalf("la table %s ne doit pas avoir de rowid : %v", table, err)

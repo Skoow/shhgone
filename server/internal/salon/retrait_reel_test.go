@@ -16,19 +16,19 @@ func TestRetraitEffaceTout(t *testing.T) {
 	c := b.creer(t, 4)
 	_, g := b.entrerMembre(t, c, true)
 	_, r := b.entrerMembre(t, c, false)
-	_, a := b.entrerMembre(t, c, false) // absent : ne se connecte qu'après
+	b.entrerMembre(t, c, false) // absent : ne se connecte qu'après
 	s := g.salon
 	piece := b.pretePiece(t, g, 1, false)
 	msg := b.lier(t, g, dCinqMinutes, piece)
 	modif := b.recevoir(t, g, trameD(dCinqMinutes, 2))
 	reac := b.recevoir(t, r, trameD(dCinqMinutes, 3))
 	retrait := b.recevoir(t, g, trameD(dCinqMinutes, 4))
-	var bruts [][]byte
+	var bruts [][][]byte
 	var empl []uint32
 	for _, seq := range []uint64{msg, modif} {
 		e, _ := entreeDe(s, seq)
 		empl = append(empl, e.emplacement)
-		bruts = append(bruts, brutEmplacement(t, s, e.emplacement)[:64])
+		bruts = append(bruts, tranches(brutEmplacement(t, s, e.emplacement)))
 	}
 
 	// Un autre siège ne retire rien (ni la trame de l'auteur, ni sa pièce).
@@ -55,8 +55,10 @@ func TestRetraitEffaceTout(t *testing.T) {
 		if servie(t, s, seq) || !effaceeSurDisque(t, s, seq, empl[i]) {
 			t.Fatal("trame retirée encore servie ou lisible :", seq)
 		}
-		if p := fichiersContiennent(t, b.dir, bruts[i]); p != "" {
-			t.Fatal("octets d'origine encore sur le disque :", seq, p)
+		for _, x := range bruts[i] {
+			if p := fichiersContiennent(t, b.dir, x); p != "" {
+				t.Fatal("octets d'origine encore sur le disque :", seq, p)
+			}
 		}
 	}
 	if f, l := b.surDisque(t, piece); f || l {
@@ -67,5 +69,4 @@ func TestRetraitEffaceTout(t *testing.T) {
 	if slices.Contains(got, msg) || slices.Contains(got, modif) || !slices.Contains(got, reac) || !slices.Contains(got, retrait) {
 		t.Fatal("rattrapage de l'absent :", got)
 	}
-	_ = a
 }

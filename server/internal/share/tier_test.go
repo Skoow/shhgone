@@ -22,7 +22,6 @@ func TestPaliersCommeLeMoteur(t *testing.T) {
 			Content   int64 `json:"content_max"`
 		} `json:"paliers"`
 		Reservation []struct {
-			Used   int    `json:"used"`
 			Palier string `json:"palier"`
 			Bucket int    `json:"bucket"`
 		} `json:"reservation_for"`
@@ -40,12 +39,12 @@ func TestPaliersCommeLeMoteur(t *testing.T) {
 	}
 	for nom, p := range v.Paliers {
 		tr := Tier(p.Tier)
-		if tr.MaxBucket() != p.MaxBucket || ContentBytes(tr.MaxBucket())-int64(65536)*0 != int64(p.MaxBucket-1)*65536 || !tr.Valid() {
+		if tr.MaxBucket() != p.MaxBucket || ContentBytes(tr.MaxBucket()) != p.Content || !tr.Valid() {
 			t.Errorf("%s : %d", nom, tr.MaxBucket())
 		}
-		_ = p.Content
 	}
-	// growLimit sans marge (top grand) : jamais au-delà du plus grand palier de la formule.
+	// Toute réservation du moteur est un palier de la formule (0 : contenu trop gros, refusé par le
+	// moteur, jamais demandé au serveur).
 	for _, c := range v.Reservation {
 		tr := map[string]Tier{"gratuit": Gratuit, "plus": Plus, "pro": Pro}[c.Palier]
 		if c.Bucket != 0 && !bucketAllowed(c.Bucket, tr) {

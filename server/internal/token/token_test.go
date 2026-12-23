@@ -105,10 +105,13 @@ func TestBadLayoutSigned(t *testing.T) {
 func FuzzCheck(f *testing.F) {
 	now := t0
 	s := newSigner(&now)
-	f.Add(s.Issue('d', "id1", 1, now.Add(time.Hour)))
+	bon := s.Issue('d', "id1", 1, now.Add(time.Hour))
+	f.Add(bon)
 	f.Add("x.y")
 	f.Fuzz(func(t *testing.T, tok string) {
-		_, _ = s.Check(tok, 'd', "id1")
+		if _, err := s.Check(tok, 'd', "id1"); (err == nil) != (tok == bon) {
+			t.Fatalf("%q : %v", tok, err)
+		}
 	})
 }
 

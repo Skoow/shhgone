@@ -209,3 +209,33 @@ func TestSignalementGardeSesVoixSiLaSuppressionEchoue(t *testing.T) {
 		t.Fatal("voix oubliées après l'échec :", parti, err)
 	}
 }
+
+// Base qui refuse l'écriture au retour ou au signalement : erreur, et rien n'est gardé en mémoire
+// (le retour n'est pas consommé, la voix reste nouvelle à l'essai suivant).
+func TestEcritureRateeRienDeConsomme(t *testing.T) {
+	s, _ := newSvc(t)
+	k := newKeys()
+	id := ready(t, s, k, 1, 24, 5)
+	o, err := s.UnlockGrant(id, k.acces, k.preuve, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DB.Exec(`CREATE TRIGGER refus BEFORE UPDATE ON shares_ouvertures BEGIN SELECT RAISE(ABORT, 'refus'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UnlockGrant(id, k.acces, k.preuve, o.Grant); err == nil {
+		t.Fatal("témoin : retour rangé")
+	}
+	if _, _, err := s.Report(k.acces, k.preuve, o.Grant); err == nil {
+		t.Fatal("témoin : voix rangée")
+	}
+	if n := s.gone.grants[openKey{id, 1}].reopens; n != 0 {
+		t.Fatal("retours consommés :", n)
+	}
+	if _, err := s.DB.Exec(`DROP TRIGGER refus`); err != nil {
+		t.Fatal(err)
+	}
+	if _, nouvelle, err := s.Report(k.acces, k.preuve, o.Grant); err != nil || !nouvelle {
+		t.Fatal("voix perdue :", nouvelle, err)
+	}
+}

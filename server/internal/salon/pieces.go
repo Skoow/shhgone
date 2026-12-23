@@ -72,7 +72,7 @@ const (
 // ancienne que son arrivée ; ce plafond borne la sortie sans dépendre de cette règle. places
 // ≤ nbSieges (20) : plus grande pièce (palier 8 000), environ 21,2 Go au plus (10,6 Go à 10
 // places), sous le plus petit plafond de sortie d'un partage (share.MinEgressMax, 32 Gio ;
-// TestSortieMax). Compteur en mémoire seulement,
+// TestSortieParPiece). Compteur en mémoire seulement,
 // oublié avec la pièce ; aucune adresse, aucune heure.
 func SortieMax(bucket, places int) int64 { return int64(places) * share.ReadBudget(bucket) }
 

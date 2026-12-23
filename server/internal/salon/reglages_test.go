@@ -388,6 +388,9 @@ func TestRenouvelerEchecSansEffet(t *testing.T) {
 			if s.estFini() || cleDe(s) != cle || !servie(t, s, seq) {
 				t.Fatal("salon touché par un renouvellement raté")
 			}
+			if _, err := os.Stat(cheminProvisoire(b.cfg.DossierConversations, s.id)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("conversation provisoire gardée :", err)
+			}
 			b.passe(t)
 			g2 := b.planter(t).membreDe(t, eg)
 			if cleDe(g2.salon) != cle || !servie(t, g2.salon, seq) || g2.salon.expires.Unix() != exp {

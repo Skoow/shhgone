@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -320,8 +321,18 @@ func TestParallelPutSegments(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	var mask []byte
+	if err := s.DB.QueryRow(`SELECT segments_mask FROM shares WHERE id=?`, id).Scan(&mask); err != nil || !bytes.Equal(mask, fullMask(segs)) {
+		t.Fatalf("masque incomplet après envois parallèles : %x %v", mask, err)
+	}
 	if _, err := s.Finalize(id, fin(id)); err != nil {
-		t.Fatal("masque incomplet après envois parallèles", err)
+		t.Fatal(err)
+	}
+	b := fileBytes(t, s, id)
+	for n := 1; n < segs-1; n++ { // premier et dernier : en-tête et manifeste récrits
+		if !bytes.Equal(b[segOffset(1600, n):][:SegmentSize(1600, n)], segBody(1600, n, byte(n))) {
+			t.Fatal("segment perdu", n)
+		}
 	}
 }
 
@@ -564,8 +575,6 @@ func TestDrainingJusquALEcheance(t *testing.T) {
 	gone(t, s, id)
 }
 
-// Plus grand palier (16 385 morceaux : 1 Gio de données + le morceau du manifeste, 257
-// segments) : le masque des segments couvre les 257 bits ; le dernier segment fait 1 morceau.
 // Plus grand palier gratuit (spec §41.2) : 32 769 morceaux, 513 segments, fichier réservé de
 // 2 148 073 536 octets. Le fichier est réservé (fallocate) mais seuls quatre segments sont
 // écrits ; le masque des autres est posé en base, pour ne pas écrire 2 Gio dans le test.
@@ -580,8 +589,8 @@ func TestLargestBucket(t *testing.T) {
 	if err != nil || segs != 513 {
 		t.Fatal(segs, err)
 	}
-	if _, _, err := s.createAny(k.req(32770, 1, 1)); err == nil {
-		t.Fatal("palier 32 770 accepté")
+	if _, _, err := s.createAny(newKeys().req(32770, 1, 1)); !errors.Is(err, ErrBadRequest) {
+		t.Fatal("palier 32 770 :", err)
 	}
 	fi, err := os.Stat(filepath.Join(s.Blobs.Dir, id))
 	if err != nil || fi.Size() != 2148073536 {
@@ -1115,7 +1124,11 @@ func TestSweepContinuesOnError(t *testing.T) {
 func TestFailedDestructionRetried(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
-	id := ready(t, s, k, 1, 24, 1)
+	id := ready(t, s, k, 1, 24, 2)
+	o, _, err := s.Unlock(id, k.acces, k.preuve)
+	if err != nil {
+		t.Fatal(err)
+	}
 	unblock := blocage(t, s, id)
 	for i := range maxAttempts {
 		s.UnlockGrantDe(id, k.acces, rnd(32), "", fmt.Sprintf("c%d", i/EssaisParConnexion))
@@ -1126,7 +1139,7 @@ func TestFailedDestructionRetried(t *testing.T) {
 	if _, err := s.Meta(k.acces); !errors.Is(err, ErrNotFound) {
 		t.Fatal("Meta", err)
 	}
-	if _, err := readSegment(s, id, 0, 1); !errors.Is(err, ErrNotFound) {
+	if _, err := readSegment(s, id, 0, o); err == nil { // ouverture prise avant : plus servie non plus
 		t.Fatal("ReadSegment", err)
 	}
 	if _, _, err := s.Unlock(id, k.acces, k.preuve); !errors.Is(err, ErrNotFound) {
@@ -1164,9 +1177,11 @@ func TestSweepRechecksFinalized(t *testing.T) {
 func TestCreateCleansUpOnInsertError(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()
-	s.DB.Close()
-	if _, _, err := s.createAny(k.req(1, 1, 1)); err == nil {
-		t.Fatal("erreur attendue")
+	if _, err := s.DB.Exec(`CREATE TRIGGER refus BEFORE INSERT ON shares BEGIN SELECT RAISE(ABORT, 'refus'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.createAny(k.req(1, 1, 1)); err == nil || !strings.Contains(err.Error(), "refus") {
+		t.Fatal("erreur de l'insertion attendue :", err)
 	}
 	if ids, _ := s.Blobs.List(); len(ids) != 0 {
 		t.Fatal("réservation orpheline", ids)

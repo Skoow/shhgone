@@ -142,6 +142,29 @@ func TestToutEffacementVideLeWAL(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"destruction par le destinataire": func(t *testing.T, s *Service, c *clock, id string, k keys) {
+			o, err := s.UnlockGrant(id, k.acces, k.preuve, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.DestroyWithProof(k.acces, k.preuve, o.Grant); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"signalement": func(t *testing.T, s *Service, c *clock, id string, k keys) {
+			o, err := s.UnlockGrant(id, k.acces, k.preuve, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if gone, _, err := s.Report(k.acces, k.preuve, o.Grant); err != nil || !gone {
+				t.Fatal(gone, err)
+			}
+		},
+		"modération": func(t *testing.T, s *Service, c *clock, id string, k keys) {
+			if err := s.ModererAdmin(k.acces); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"échéance balayée (Sweep)": func(t *testing.T, s *Service, c *clock, id string, k keys) {
 			c.Add(25 * time.Hour)
 			if _, err := s.Sweep(); err != nil {
@@ -251,7 +274,7 @@ func TestReecrituresDemandentUnVidage(t *testing.T) {
 				}
 			},
 		},
-		"essai faux (pas le 5e)": {
+		"essai faux (pas le dernier permis)": {
 			func(t *testing.T, s *Service) (string, keys) { k := newKeys(); return ready(t, s, k, 1, 24, 2), k },
 			func(t *testing.T, s *Service, id string, k keys) {
 				var bp *BadPassword

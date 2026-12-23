@@ -3,6 +3,7 @@ package share
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -61,6 +62,9 @@ func TestBrouillageDesDatesDuDossierDeDonnees(t *testing.T) {
 		}
 		if !fi.ModTime().Equal(time.Unix(0, 0)) {
 			t.Errorf("%q : date de modification %v après le brouillage (attendu : epoch)", "data/"+n, fi.ModTime())
+		}
+		if a := fi.Sys().(*syscall.Stat_t).Atim; a.Sec != 0 {
+			t.Errorf("%q : date d'accès %v après le brouillage (attendu : epoch)", "data/"+n, a)
 		}
 	}
 	// Fichiers absents (pas de gel) : pas une erreur ; la base continue de servir normalement

@@ -267,7 +267,7 @@ func TestBudgetRendu(t *testing.T) {
 	}
 }
 
-// Pièce liée à une trame « 10 min » : effacée avec elle, à 600 s de la réception.
+// Pièce liée à une trame « 5 min » : effacée avec elle, 300 s après la réception.
 func TestPieceLieeSuitSaTrame(t *testing.T) {
 	b := nouveauBanc(t, 200)
 	c := b.creer(t, 2)

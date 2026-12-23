@@ -50,6 +50,9 @@ func TestEgressLimitPerShare(t *testing.T) {
 	if _, _, err := s.Unlock(id, k.acces, k.preuve); !errors.Is(err, ErrEgressLimit) {
 		t.Fatal("ouverture au-delà du plafond :", err)
 	}
+	if _, err := s.UnlockCreateur(id, k.acces, k.gestion, k.preuve); !errors.Is(err, ErrEgressLimit) {
+		t.Fatal("ouverture du créateur au-delà du plafond :", err)
+	}
 	var left2, failed2 int
 	s.DB.QueryRow(`SELECT opens_left, failed_attempts FROM shares WHERE id=?`, id).Scan(&left2, &failed2)
 	if left2 != left || failed2 != failed {
@@ -69,8 +72,8 @@ func TestEgressLimitPerShare(t *testing.T) {
 	if !errors.Is(last, ErrEgressLimit) {
 		t.Fatal("au-delà du plafond :", last)
 	}
-	// Tableau de bord : deux refus comptés (l'ouverture, puis le segment), un entier sans partage.
-	if n := s.RefusSortie.Load(); n != 2 {
+	// Tableau de bord : trois refus comptés (l'ouverture, celle du créateur, puis le segment), un entier sans partage.
+	if n := s.RefusSortie.Load(); n != 3 {
 		t.Fatal("refus du plafond comptés :", n)
 	}
 	// Le plafond est celui du partage : un autre partage n'est pas touché.

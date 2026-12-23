@@ -41,6 +41,11 @@ func TestAucunSQLSousGoneMu(t *testing.T) {
 			done := make(chan struct{})
 			go func() { f(s, id); close(done) }()
 			time.Sleep(100 * time.Millisecond)
+			select {
+			case <-done:
+				t.Fatal("témoin : l'appel n'a pas attendu la base")
+			default:
+			}
 			libre := s.gone.mu.TryLock()
 			if libre {
 				s.gone.mu.Unlock()

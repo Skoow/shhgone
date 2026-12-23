@@ -144,8 +144,8 @@ func TestNewService(t *testing.T) {
 	}
 }
 
-// S1 : après la dernière ouverture (draining), le destinataire peut encore détruire ou
-// signaler le partage avec K_accès + K_preuve.
+// S1 : après la dernière ouverture (draining), le destinataire peut encore détruire le partage
+// avec K_accès, K_preuve et son octroi.
 func TestDestroyWhileDraining(t *testing.T) {
 	s, _ := newSvc(t)
 	k := newKeys()

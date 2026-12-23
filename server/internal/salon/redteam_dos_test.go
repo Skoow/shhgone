@@ -486,13 +486,14 @@ func TestRecevoirPendantUnRenouvellement(t *testing.T) {
 	// Le renouvellement détruit l'ancienne conversation : il attend la fin de l'écriture en cours.
 	regFini := make(chan struct{})
 	var r Reglages
-	go func() { r = b.regler(t, c, ReglagesReq{Heures: 1}); close(regFini) }()
+	var errG error
+	go func() { r, errG = b.m.Regler(c.gestion, ReglagesReq{Heures: 1}, nil); close(regFini) }()
 	time.Sleep(50 * time.Millisecond)
 	close(lent.relache)
 	<-recFini
 	<-regFini
-	if errR != nil {
-		t.Fatal(errR)
+	if errR != nil || errG != nil {
+		t.Fatal(errR, errG)
 	}
 	got := tramesStockees(t, s)
 	switch {

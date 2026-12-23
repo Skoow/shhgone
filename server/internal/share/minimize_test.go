@@ -20,7 +20,7 @@ func upMem(s *Service, id string) (upload, bool) {
 	return u, ok
 }
 
-// dbDates : toutes les valeurs entières non nulles de la ligne qui ressemblent à une date.
+// dbRow : ttl_hours et expires_at de la ligne.
 func dbRow(t *testing.T, s *Service, id string) (ttl sql.NullInt64, exp sql.NullInt64) {
 	t.Helper()
 	if err := s.DB.QueryRow(`SELECT ttl_hours, expires_at FROM shares WHERE id=?`, id).Scan(&ttl, &exp); err != nil {

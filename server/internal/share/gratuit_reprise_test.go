@@ -15,6 +15,11 @@ func TestPartGratuiteApresRedemarrage(t *testing.T) {
 	s.GratuitPart = 50
 	s.StorageMax = 4*totalSize(160) - 1 // part de 50 % : 2 × palier 160 moins un octet
 	ready(t, s, newKeys(), 160, 1, 1)   // gratuit, 1 h
+	ready(t, s, newKeys(), 16, 24, 1)   // gratuit, 24 h
+	k := newKeys()
+	if _, _, err := s.Unlock(ready(t, s, k, 80, 24, 1), k.acces, k.preuve); err != nil { // toutes les ouvertures prises
+		t.Fatal(err)
+	}
 	// Payant de 7 jours, écrit tel quel : seule son échéance compte ici.
 	pro := newKeys().req(80, 168, 1)
 	pro.Tier = Pro
@@ -31,14 +36,18 @@ func TestPartGratuiteApresRedemarrage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s2.GratuitUtilise(); got != totalSize(160) {
-		t.Fatal("place gratuite reprise :", got, totalSize(160))
+	if got := s2.GratuitUtilise(); got != totalSize(160)+totalSize(16)+totalSize(80) {
+		t.Fatal("place gratuite reprise :", got)
 	}
 	if _, _, err := s2.createAny(newKeys().req(160, 1, 1)); !errors.Is(err, ErrGratuitSature) {
 		t.Fatal("part gratuite rouverte par le redémarrage :", err)
 	}
 	// Oubliée après l'échéance et la purge.
 	c.Add(time.Hour + time.Duration(purgeWindow+900)*time.Second)
+	if got := s2.GratuitUtilise(); got != totalSize(16)+totalSize(80) {
+		t.Fatal("partages de 24 h, après l'échéance du premier :", got)
+	}
+	c.Add(23 * time.Hour)
 	if got := s2.GratuitUtilise(); got != 0 {
 		t.Fatal("place gardée après l'échéance :", got)
 	}

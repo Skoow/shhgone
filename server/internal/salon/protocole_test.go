@@ -34,7 +34,7 @@ func TestConstantes(t *testing.T) {
 	if 1+TailleTrame+16 > LimiteLecture {
 		t.Fatal("LimiteLecture trop petite")
 	}
-	if RaisonExpire != 1 || RaisonDetruit != 2 || RaisonRemplace != 4 || RaisonExclu != 5 || RaisonTropLent != 6 || RaisonInterrompu != 7 {
+	if RaisonExpire != 1 || RaisonDetruit != 2 || RaisonRemplace != 4 || RaisonExclu != 5 || RaisonTropLent != 6 || RaisonInterrompu != 7 || RaisonModere != 8 {
 		t.Fatal("raisons de fin (plan, Protocole, 0x05)")
 	}
 	if CodeAccueil != 4001 || CodeRevoque != 4002 || CodeInvalide != 4003 || CodeInconnu != 4004 ||
@@ -211,14 +211,14 @@ func TestEnregistrements(t *testing.T) {
 			t.Errorf("%s : lu comme une demande du client (%v)", c.nom, err)
 		}
 	}
-	// Liste pleine : 10 sièges.
-	dix := make([]Annonce, 10)
-	for i := range dix {
-		dix[i] = Annonce{Siege: uint8(i), Nonce: n1, DerniereMin: uint64(i)}
+	// Liste pleine : 20 sièges.
+	pleine := make([]Annonce, nbSieges)
+	for i := range pleine {
+		pleine[i] = Annonce{Siege: uint8(i), Nonce: n1, DerniereMin: uint64(i)}
 	}
-	if l := EnrListe(seq, 0, dix); len(l) != 11+10*25 || l[10] != 10 || l[11+9*25] != 9 ||
-		binary.BigEndian.Uint64(l[11+9*25+17:]) != 9 {
-		t.Errorf("liste de 10 : %d octets", len(l))
+	if l := EnrListe(seq, 0, pleine); len(l) != 11+20*25 || l[10] != 20 || l[11+19*25] != 19 ||
+		binary.BigEndian.Uint64(l[11+19*25+17:]) != 19 {
+		t.Errorf("liste de 20 : %d octets", len(l))
 	}
 	// La trame relayée est une copie : modifier la source ne change pas l'enregistrement.
 	e := EnrTrame(seq, 1, recu, tr)

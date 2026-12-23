@@ -72,7 +72,7 @@ var allowedMaps = map[string]string{
 	"api/static_paths.go:pdfFrameFiles": "constante (liste de fichiers), aucun compteur",
 	"share/essais.go:p":                 "§9.5 mots de passe faux d'un partage (décision n° 22 du 6 décembre) : id interne → essais, oublié 24 h sans essai faux ou avec le partage",
 	"share/essais.go:parQui":            "§9.5 mots de passe faux d'un partage par connexion pseudonymisée (HMAC du jour et de la veille), 24 h après le premier essai",
-	"share/essais.go:bloques":           "§9.5 connexions pseudonymisées bloquées 24 h pour ce partage (5 essais faux, décision n° 22 du 6 décembre)",
+	"share/essais.go:bloques":           "§9.5 connexions pseudonymisées bloquées 24 h pour ce partage (10 essais faux, décision n° 22 du 6 décembre)",
 	"share/gratuit.go:p":                "§9.5 place des partages gratuits (D42-104) : id interne → taille et échéance, oublié à l'échéance",
 	"paiement/jetons.go:lots":           "§9.5 demandes d'émission de jetons par pass (empreinte Q) dans la minute (OFFRES-4), vidé à la minute suivante",
 	"salon/essais.go:s":                 "D42-38 essais faux par salon vivant (en mémoire), effacés avec le salon ou 24 h après le dernier essai",
@@ -185,10 +185,18 @@ func TestNoTelemetryImports(t *testing.T) {
 }
 
 // mapDecls : champs de structure et variables de paquet de type map (déclarations qui
-// survivent à une requête ; les variables locales, transitoires, ne comptent pas).
+// survivent à une requête ; les variables locales, transitoires, ne comptent pas ;
+// un champ d'un type nommé qui est une map ne se voit pas ici).
 func mapDecls(f *ast.File) []string {
 	var names []string
-	isMap := func(e ast.Expr) bool { _, ok := e.(*ast.MapType); return ok }
+	isMap := func(e ast.Expr) bool {
+		if s, ok := e.(*ast.SelectorExpr); ok && s.Sel.Name == "Map" {
+			id, ok := s.X.(*ast.Ident)
+			return ok && id.Name == "sync"
+		}
+		_, ok := e.(*ast.MapType)
+		return ok
+	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncDecl:
@@ -214,6 +222,10 @@ func mapDecls(f *ast.File) []string {
 }
 
 func isCompositeMap(e ast.Expr) bool {
+	if c, ok := e.(*ast.CallExpr); ok && len(c.Args) > 0 { // make(map[…]…)
+		_, ok := c.Args[0].(*ast.MapType)
+		return ok
+	}
 	c, ok := e.(*ast.CompositeLit)
 	if !ok {
 		return false
@@ -370,9 +382,13 @@ func TestClientPaiementSeulementAvecPaiement(t *testing.T) {
 	}
 }
 
+// litChamp : la condition lit le champ nom, jamais sous une négation.
 func litChamp(e ast.Expr, nom string) bool {
 	vu := false
 	ast.Inspect(e, func(n ast.Node) bool {
+		if u, ok := n.(*ast.UnaryExpr); ok && u.Op == token.NOT {
+			return false
+		}
 		if s, ok := n.(*ast.SelectorExpr); ok && s.Sel.Name == nom {
 			vu = true
 		}

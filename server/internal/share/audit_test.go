@@ -3,6 +3,7 @@ package share
 // Test offensif des partages, écrit en assertion : il échouait avant la correction.
 
 import (
+	"errors"
 	"sync"
 	"testing"
 )
@@ -10,9 +11,19 @@ import (
 // Un premier déverrouillage concurrent d'une destruction recréait, après le retrait,
 // un octroi et un budget de lecture pour un partage effacé (et rendait 200 avec un jeton).
 // Sous gone.mu, UnlockGrant refuse un partage mort ou en retrait et relit la ligne avant
-// grantLocked : rien ne reste en mémoire. À lancer aussi en -count élevé.
+// grantLocked : rien ne reste en mémoire. L'ordre fautif est joué à coup sûr d'abord (l'octroi
+// demandé après la destruction), puis au hasard.
 func TestAuditUnlockVsDestroyLeak(t *testing.T) {
-	for manche := 0; manche < 300; manche++ { // 600 manches : 0 à 4 touchées sans la correction
+	s, _ := newSvc(t)
+	k := newKeys()
+	id := ready(t, s, k, 1, 24, MaxOpens)
+	if err := s.DestroyManaged(k.gestion); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.grantIfLive(id, 1, s.now()+3600, [32]byte{1}); !errors.Is(err, ErrNotFound) || s.GrantCount() != 0 {
+		t.Fatal("octroi donné après la destruction :", err, s.GrantCount())
+	}
+	for manche := range 50 {
 		s, _ := newSvc(t)
 		k := newKeys()
 		id := ready(t, s, k, 1, 24, MaxOpens)

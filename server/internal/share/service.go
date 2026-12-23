@@ -777,7 +777,7 @@ func (s *Service) PutSegment(id string, n int, body []byte) error {
 }
 
 // writeSegment : écriture d'un segment ou d'une plage, synchronisée (variable pour les tests).
-var writeSegment = func(b *blob.Store, id string, off int64, p []byte) error { return b.WriteAtSync(id, off, p) }
+var writeSegment = (*blob.Store).WriteAtSync
 
 // requeteur : *sql.DB ou *sql.Tx.
 type requeteur interface {
