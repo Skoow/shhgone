@@ -243,7 +243,7 @@ describe("Partages", () => {
     // Salon en cours (autre que celui de la liste) : son état gardé, avec un message.
     const i = await preuve.indexEtat("J".repeat(43));
     const env = new TextEncoder().encode("message gardé");
-    await preuve.ecrireEtat(i, { etat: new Uint8Array([7, 7]), jeton: "J".repeat(43), siege: 2, nonce: new Uint8Array(16), dernierSeq: 9, depart: 0, dernierR: 0, places: 4, journal: [{ seq: 9, siege: 1, epoque: 1, env, vuMs: null }], carnet: [] }, now + 3600_000);
+    await preuve.ecrireEtat(i, { etat: new Uint8Array([7, 7]), jeton: "J".repeat(43), siege: 2, nonce: new Uint8Array(16), dernierSeq: 9, depart: 0, dernierR: 0, places: 4, silence: 0, averti: null, journal: [{ seq: 9, siege: 1, epoque: 1, env, vuMs: null }], carnet: [] }, now + 3600_000);
     await page("salon");
     await onglet("off");
     const zone = document.querySelector<HTMLElement>("[data-history-clear]")!;

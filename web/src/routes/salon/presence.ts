@@ -19,7 +19,6 @@ export function texteVu(p: Presence | undefined, maintenantMs: number, lang: Lan
   const auj = new Date(maintenantMs);
   const hier = new Date(auj.getFullYear(), auj.getMonth(), auj.getDate() - 1);
   const heure = formatClock(ms, lang);
-  if (d.toDateString() === auj.toDateString()) return t("salon.room.seen.today", { heure });
   if (d.toDateString() === hier.toDateString()) return t("salon.room.seen.yesterday", { heure });
   const date = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" }).format(d);
   return t("salon.room.seen.date", { date, heure });

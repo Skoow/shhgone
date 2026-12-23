@@ -43,7 +43,7 @@ import { lireFragment, garderPourOnglet, oublierLienOnglet } from "./liens";
 import { exclure } from "./exclusion";
 import * as preuve from "./preuve";
 import { surHistoriqueEfface } from "./historique";
-import { apresRenouvellement, apresRetrait, envoyesAvant, sansMessage } from "./journal";
+import { apresRenouvellement, apresRetrait, envoyesAvant, sansLePlusAncien, sansMessage, sansProfilRepete } from "./journal";
 import { cadenceEtat, type CadenceEtat } from "./cadence-etat";
 import { enSilence, finSilence } from "./son";
 import { MEME_FIN_MS, seuilAAfficher, type Averti } from "./fermeture";
@@ -1185,7 +1185,7 @@ function surEvenement(x: Session, ev: EvClient): void {
       // (sinon le serveur l'attendrait jusqu'à l'effacement à 24 h et le compterait dans le « N
       // messages ont expiré avant votre retour » de chacun, 0x11).
       if ((m.k === "reaction" || m.k === "modif" || m.k === "retrait") && ev.enveloppe.regle !== 0 && ev.siege !== c.siege) c.lu(ev.seq);
-      if (m.k === "carnet") for (const p of m.p) if (p.siege !== c.siege) garde(x).carnet.set(p.siege, p);
+      if (m.k === "carnet" && !noterCarnet(x, m.p)) break; // déjà connu : rien de neuf à garder
       if (m.k === "retrait") oublierRetire(x, m.cible, ev.siege);
       // Réaction ou modification d'un message déjà retiré (arrivée après le retrait) : jamais gardée.
       if ((m.k === "reaction" || m.k === "modif") && conv.estRetire(hexDe(m.cible))) break;
@@ -1272,7 +1272,7 @@ function surEvenement(x: Session, ev: EvClient): void {
     case "carnet":
       // Entrée par la description : profils signés (vérifiés par le moteur) des membres présents.
       conv.carnet(ev.seq, ev.profils);
-      for (const p of ev.profils) if (p.siege !== c.siege) garde(x).carnet.set(p.siege, p);
+      noterCarnet(x, ev.profils);
       break;
     case "restauration":
       // État gardé inutilisable (siège repris ailleurs, retard sur le groupe) : nouvelle identité,
@@ -1321,8 +1321,8 @@ function surEvenement(x: Session, ev: EvClient): void {
       // Secrets effacés tout de suite ; ce qui est à l'écran reste jusqu'à ce que la personne parte
       // (sauf exclusion : tout disparaît, spec §39.13.1b).
       x.client = undefined;
-      // Place perdue pour de bon (sauf délogé : la place existe encore) : preuve effacée.
-      if (ev.raison !== "remplace" && ev.raison !== "entree_refusee" && ev.raison !== "complet" && x.preuve) void preuve.effacer(x.preuve.index);
+      // Place perdue pour de bon (délogé ou interrompu : la place existe encore) : preuve effacée.
+      if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee" && ev.raison !== "complet" && x.preuve) void preuve.effacer(x.preuve.index);
       // Lien de l'onglet oublié à la fin (décision n° 4) ; délogé ou interrompu : un rechargement
       // peut encore servir.
       if (ev.raison !== "remplace" && ev.raison !== "interrompu" && ev.raison !== "entree_refusee" && ev.raison !== "complet") oublierLienOnglet();
@@ -1404,6 +1404,8 @@ function apresRetour(x: Session, e: preuve.EtatGarde | null): void {
   conv.groupe({ ajoutes: [], retires: [], createurRevenu: false, membres: c.membres() });
   vue.dansLeGroupe = c.dansLeGroupe();
   for (const p of e.carnet) g.carnet.set(p.siege, p);
+  vue.silence = e.silence;
+  x.averti = e.averti;
   g.journal = e.journal.slice();
   for (const j of g.journal) {
     let env: EnveloppeRecue;
@@ -1446,6 +1448,19 @@ function vusParSeq(x: Session): Map<number, number> {
   return m;
 }
 
+/** Profils signés des autres, gardés pour les relayer ; vrai si l'un d'eux est nouveau ou changé. */
+function noterCarnet(x: Session, profils: readonly ProfilSigne[]): boolean {
+  const { carnet } = garde(x);
+  let neuf = false;
+  for (const p of profils) {
+    const avant = carnet.get(p.siege);
+    if (p.siege === x.client?.siege || (avant && memes(avant.sig, p.sig))) continue;
+    carnet.set(p.siege, p);
+    neuf = true;
+  }
+  return neuf;
+}
+
 /** Message déchiffré (ou notre message accepté) ajouté au journal ; jamais un volatil. */
 function noterMessage(x: Session, seq: number, siege: number, epoque: number, env: EnveloppeRecue): void {
   const g = garde(x);
@@ -1453,7 +1468,7 @@ function noterMessage(x: Session, seq: number, siege: number, epoque: number, en
   let octets: Uint8Array;
   try {
     const m = env.message;
-    if (x.eng.estVolatile(m) || m.k === "rotation") return;
+    if (x.eng.estVolatile(m) || m.k === "rotation" || (m.k === "carnet" && siege === x.client?.siege)) return;
     // Sorte d'une version plus récente : le moteur ne la réécrit pas, son texte de secours est gardé.
     octets = x.eng.encoder(m.k === "inconnu" && m.x !== undefined ? { ...env, message: { k: "texte", x: m.x } } : env);
   } catch {
@@ -1462,8 +1477,9 @@ function noterMessage(x: Session, seq: number, siege: number, epoque: number, en
   if (g.journal.some((j) => j.seq === seq)) return;
   g.journal.push({ seq, siege, epoque, env: octets });
   if (g.journal.length > 1 && g.journal[g.journal.length - 2]!.seq > seq) g.journal.sort((a, b) => a.seq - b.seq);
-  // Le plus ancien part avec ses annexes : aucune réaction ne reste sans son message.
-  while (g.journal.length > JOURNAL_MAX) g.journal = sansMessage(g.journal, g.journal[0]!.seq, (o) => x.eng.decoder(o));
+  const dec = (o: Uint8Array) => x.eng.decoder(o);
+  if (env.message.k === "profil") g.journal = sansProfilRepete(g.journal, siege, dec);
+  while (g.journal.length > JOURNAL_MAX) g.journal = sansLePlusAncien(g.journal, dec);
 }
 
 /**
@@ -1494,7 +1510,7 @@ function ecrireEtatGarde(x: Session): boolean {
   if (!e) return false;
   const vus = vusParSeq(x);
   const journal = g.journal.map((j) => ({ ...j, vuMs: vus.get(j.seq) ?? j.vuMs ?? null, accuses: x.conv?.accuses(j.seq) ?? null }));
-  const contenu: preuve.EtatGarde = { ...e, places: vue.places, journal, carnet: [...g.carnet.values()] };
+  const contenu: preuve.EtatGarde = { ...e, places: vue.places, journal, carnet: [...g.carnet.values()], silence: vue.silence, averti: x.averti ?? null };
   const finMs = vue.finMs;
   g.ecriture = g.ecriture
     .then(async () => {
@@ -1675,7 +1691,9 @@ function ecrirePreuve(x: Session): void {
 /** Mode silencieux (v3 §14.4) : « toujours », 1 h, 8 h, ou null pour réactiver le son. */
 export function silencieux(choix: "toujours" | 1 | 8 | null): void {
   vue.silence = choix === null ? 0 : finSilence(choix, Date.now());
-  if (s) ecrirePreuve(s);
+  if (!s) return;
+  ecrirePreuve(s);
+  garderEtat(s);
 }
 /** Rotation reçue (ou faite) : la preuve garde la NOUVELLE K_maître_s (spec §39.13.3). */
 async function preuveRotation(x: Session, kMaitre: Uint8Array): Promise<void> {
@@ -1692,7 +1710,6 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   x.preuve!.cle = cle;
   x.kMaitre = c.kMaitre as Uint8Array<ArrayBuffer>;
   x.couleur = c.couleur;
-  x.averti = c.averti ?? null;
   if (c.graineRetour) x.graine = c.graineRetour as Uint8Array<ArrayBuffer>;
   if (c.sGestion) x.sGestion = c.sGestion as Uint8Array<ArrayBuffer>;
   const lu = await lireEtatGarde(c.jeton, c.siege);
@@ -1706,8 +1723,9 @@ async function reprendreParLaPreuve(x: Session, mdp: string, sel: Uint8Array<Arr
   const { client, etat } = clientDeRetour(x, cles, c.jeton, c.siege, lu);
   demarrer(x, client, { jeton: c.jeton, siege: c.siege, seq: 0, nonce: new Uint8Array(16), expiresInS: Math.max(0, (vue.finMs - Date.now()) / 1000), maxMembers: etat?.places || x.meta?.maxMembers || vue.places, budgetLeft: 0, appels: appelsDuServeur() ?? c.appels === true });
   apresRetour(x, etat);
+  if (!etat) x.averti = c.averti ?? null;
   vue.monPseudo = c.pseudo;
-  vue.silence = c.silence ?? 0;
+  if (!etat) vue.silence = c.silence ?? 0;
   envoyerProfil(x);
   vue.etape = "conversation";
   memoriser(x);
@@ -1965,20 +1983,21 @@ export const pieces = $state({
  */
 const originaux = new Map<string, Blob>();
 /** Lectures en cours (clé de bulle) : un second clic attend la même lecture au lieu d'en lancer une autre. */
-const lectures = new Map<string, Promise<Blob>>();
+const lectures = new Map<string, { l: Promise<Blob>; arret: AbortController }>();
 
 /** Pièce en clair : déjà en mémoire, lecture en cours, ou lue du serveur (puis gardée). */
 function lire(x: Session, b: Bulle, max: number): Promise<Blob> {
   const deja = originaux.get(b.cle);
   if (deja) return Promise.resolve(deja);
   const enCours = lectures.get(b.cle);
-  if (enCours) return enCours;
+  if (enCours) return enCours.l;
   // Avancement montré pour les grosses pièces seulement (« Lecture… 34 % », SM-15).
   const suivre = b.piece!.taille > AFFICHE_MAX ? (f: number) => void (pieces.avancement[b.cle] = Math.floor(f * 100)) : undefined;
-  const l: Promise<Blob> = lirePiece(net(), x.client!.jeton, b.piece!.ref!, max, suivre)
+  const arret = new AbortController();
+  const l: Promise<Blob> = lirePiece(net(), x.client!.jeton, b.piece!.ref!, max, suivre, arret.signal)
     .then((blob) => {
       // Pièce retirée ou effacée pendant la lecture (liberer) : rien n'est gardé.
-      if (s === x && lectures.get(b.cle) === l) {
+      if (s === x && lectures.get(b.cle)?.l === l) {
         originaux.set(b.cle, blob);
         delete pieces.erreurs[b.cle];
       }
@@ -1986,11 +2005,11 @@ function lire(x: Session, b: Bulle, max: number): Promise<Blob> {
     })
     .finally(() => {
       delete pieces.avancement[b.cle];
-      if (lectures.get(b.cle) !== l) return;
+      if (lectures.get(b.cle)?.l !== l) return;
       lectures.delete(b.cle);
       delete pieces.lecture[b.cle];
     });
-  lectures.set(b.cle, l);
+  lectures.set(b.cle, { l, arret });
   pieces.lecture[b.cle] = true;
   return l;
 }
@@ -2021,6 +2040,7 @@ function liberer(cle: string): void {
   if (u) URL.revokeObjectURL(u);
   delete pieces.urls[cle];
   originaux.delete(cle);
+  lectures.get(cle)?.arret.abort();
   lectures.delete(cle);
   delete pieces.lecture[cle];
   delete pieces.avancement[cle];
@@ -2030,6 +2050,7 @@ function oublierPieces(): void {
   fermerVisionneuse();
   for (const k of Object.keys(pieces.urls)) liberer(k);
   originaux.clear();
+  for (const { arret } of lectures.values()) arret.abort();
   lectures.clear();
   pieces.lecture = {};
   pieces.avancement = {};
@@ -2290,6 +2311,7 @@ export async function telechargerArchive(bs: Bulle[]): Promise<"trop_gros" | "le
   if (!x?.client || bs.length === 0) return "lecture";
   const choisies = bs.filter((b) => b.piece && !b.retire && (b.piece.ref || originaux.has(b.cle)));
   if (choisies.reduce((n, b) => n + b.piece!.taille, 0) > ZIP_BLOB_MAX_SMALL) return "trop_gros";
+  let reste = ZIP_BLOB_MAX_SMALL; // tailles réelles : celles des messages ne lient personne
   const parts: Uint8Array<ArrayBuffer>[] = [];
   const z = createZip({
     write: async (c) => void parts.push(c.slice()),
@@ -2305,7 +2327,8 @@ export async function telechargerArchive(bs: Bulle[]): Promise<"trop_gros" | "le
     for (const b of choisies) {
       courante = b;
       const p = b.piece!;
-      const blob = await lire(x, b, PIECE_MAX);
+      const blob = await lire(x, b, Math.min(PIECE_MAX, reste));
+      if ((reste -= blob.size) < 0) throw new Error("trop_gros");
       const octets = new Uint8Array(await blob.arrayBuffer());
       let nom = "fichier";
       try {
@@ -2320,6 +2343,7 @@ export async function telechargerArchive(bs: Bulle[]): Promise<"trop_gros" | "le
     await z.finish();
   } catch (e) {
     await z.abort().catch(() => undefined);
+    if ((e as Error).message === "trop_gros") return "trop_gros";
     const c = causeLecture(e);
     if (lectureDefinitive(c) && courante) pieces.erreurs[courante.cle] = c;
     return c;

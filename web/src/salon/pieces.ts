@@ -409,14 +409,15 @@ export class Lots {
  * et le dernier (manifeste) sont gardés pendant la lecture, un segment coupé est repris sur place.
  * `max` : octets acceptés au plus ; une pièce plus grosse lève « trop_gros » dès le manifeste lu
  * (premier et dernier segments), sans lire le contenu (un membre ne peut pas faire télécharger 500 Mo à tous par une photo ou un avatar).
- * `progres` : fraction du fichier déchiffrée (« Lecture… 34 % », SM-15).
+ * `progres` : fraction du fichier déchiffrée (« Lecture… 34 % », SM-15). `signal` : salon quitté ou
+ * pièce effacée, plus rien n'est demandé.
  */
-export async function lirePiece(n: api.Net, jeton: string, ref: RefPiece, max: number = PIECE_MAX, progres?: (f: number) => void): Promise<Blob> {
-  const seg0 = await avecReprise(() => api.lireSegment(n, jeton, ref.piece, 0));
-  const premier = seg0;
+export async function lirePiece(n: api.Net, jeton: string, ref: RefPiece, max: number = PIECE_MAX, progres?: (f: number) => void, signal?: AbortSignal): Promise<Blob> {
+  const segment = (s: number) => avecReprise(() => api.lireSegment(n, jeton, ref.piece, s, signal));
+  const premier = await segment(0);
   const dernier = segments(ref.palier) - 1;
   let fin: Uint8Array<ArrayBuffer> | undefined;
-  const { engagement } = await readHeader(seg0);
+  const { engagement } = await readHeader(premier);
   const seed = await seedFromBytes(ref.r);
   try {
     const keys = await contentKeysChecked(seed, engagement);
@@ -426,8 +427,8 @@ export async function lirePiece(n: api.Net, jeton: string, ref: RefPiece, max: n
           // Premier et dernier segments (4 Mio au plus chacun) gardés pendant la lecture : le
           // lecteur les redemande (en-tête, puis manifeste avant le contenu).
           if (s === 0) return premier.slice();
-          if (s === dernier) return (fin ??= await avecReprise(() => api.lireSegment(n, jeton, ref.piece, s))).slice();
-          return avecReprise(() => api.lireSegment(n, jeton, ref.piece, s));
+          if (s === dernier) return (fin ??= await segment(s)).slice();
+          return segment(s);
         },
         ref.palier,
         keys,

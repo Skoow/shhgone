@@ -84,6 +84,9 @@ export type EtatGarde = {
   places: number;
   journal: EntreeJournal[];
   carnet: ProfilGarde[];
+  /** « Mettre en sourdine » (fin en ms, 0 : non) et dernier avertissement de fin montré. */
+  silence: number;
+  averti: Averti | null;
 };
 
 export function idb(): IDBFactory | null {
@@ -331,6 +334,8 @@ export async function chiffrerEtat(index: Uint8Array, e: EtatGarde, finMs: numbe
       places: e.places,
       journal: e.journal.map((j) => [j.seq, j.siege, j.epoque, b64(j.env), j.vuMs ?? null, j.accuses ?? null]),
       carnet: e.carnet.map((p) => [p.siege, p.pseudo, p.couleur, b64(p.sig)]),
+      silence: e.silence,
+      averti: e.averti,
     }),
   );
   try {
@@ -407,7 +412,7 @@ function lireContenuEtat(o: Record<string, unknown>): EtatGarde | null {
       if (sig.length !== 64) return null;
       carnet.push({ siege: p[0], pseudo: p[1], couleur: p[2], sig });
     }
-    return { etat: unb64u(o.etat), jeton: o.jeton, siege: o.siege, nonce, dernierSeq: o.dernierSeq, depart: o.depart, dernierR: o.dernierR, places: o.places, journal, carnet };
+    return { etat: unb64u(o.etat), jeton: o.jeton, siege: o.siege, nonce, dernierSeq: o.dernierSeq, depart: o.depart, dernierR: o.dernierR, places: o.places, journal, carnet, silence: entier(o.silence) ? o.silence : 0, averti: lireAverti(o.averti) };
   } catch {
     return null;
   }

@@ -48,6 +48,15 @@ describe("pièces du salon", () => {
       expect(f.vus.filter((v) => v === "GET /api/rooms/attachments/segments/0")).toHaveLength(1);
     }, 60_000);
   }
+  it("salon quitté pendant la lecture : plus aucun segment demandé, aucun nouvel essai", async () => {
+    const f = fauxServeur();
+    const data = new Uint8Array(64 * 65536 * 3 + 10); // quatre segments
+    const ref = await envoyerPiece(f.n, "J".repeat(43), new Blob([data]), { nom: "a.bin", mime: "application/octet-stream", vocal: false });
+    f.vus.length = 0;
+    const arret = new AbortController();
+    await expect(lirePiece(f.n, "J".repeat(43), ref, undefined, () => arret.abort(), arret.signal)).rejects.toThrow("abandon");
+    expect(f.vus.length).toBeLessThan(4);
+  });
   // La taille annoncée par le message ne lie personne ; la taille réelle
   // (manifeste) est vérifiée avant de demander la suite.
   it("pièce plus grosse que le plafond donné : refusée sans lire le contenu", async () => {

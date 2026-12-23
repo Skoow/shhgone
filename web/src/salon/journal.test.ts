@@ -4,7 +4,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeIndexedDB, type FakeIdb } from "../storage/fake-idb.test-helper";
 import { loadSalonEngine, type Enveloppe, type Message, type SalonEngine } from "./engine";
-import { apresRenouvellement, apresRetrait, sansMessage } from "./journal";
+import { apresRenouvellement, apresRetrait, sansLePlusAncien, sansMessage, sansProfilRepete } from "./journal";
 import { ecrireEtat, indexEtat, lireEtat, type EntreeJournal, type EtatGarde } from "./preuve";
 
 let S: SalonEngine;
@@ -34,6 +34,23 @@ function journal(): EntreeJournal[] {
   ];
 }
 
+const profil = (seq: number, siege: number, pseudo: string) => entree(seq, siege, { ...env(seq, { k: "profil", pseudo, couleur: 1, avatar: null }), regle: 0 });
+
+describe("profils répétés et journal plein", () => {
+  it("dix retours : le premier et le dernier profil restent, ceux des autres sièges aussi", () => {
+    let j: EntreeJournal[] = [profil(1, 2, "Noe")];
+    for (let n = 2; n < 12; n++) j = sansProfilRepete([...j, profil(n, 1, "Lina")], 1, dec);
+    expect(j.map((e) => e.seq)).toEqual([1, 2, 11]);
+  });
+  it("pseudonyme changé : rien n'est retiré, son rang compte", () => {
+    const j = [profil(1, 1, "Lina"), profil(2, 1, "Lea"), profil(3, 1, "Lea")];
+    expect(sansProfilRepete(j, 1, dec)).toBe(j);
+  });
+  it("journal plein : le plus ancien message part avec ses annexes, jamais un profil", () => {
+    expect(sansLePlusAncien([profil(1, 1, "Lina"), ...journal()], dec).map((e) => e.seq)).toEqual([1, 11, 14, 15]);
+  });
+});
+
 describe("sansMessage", () => {
   it("le message effacé part avec ses réactions et modifications ; le reste, les réponses comprises, reste", () => {
     const j = journal();
@@ -55,8 +72,18 @@ describe("sansMessage", () => {
     expect(sansMessage(j, 10, dec).map((e) => e.seq)).toEqual([11, 14, 15, 16]);
   });
 
+  it("sourdine et dernier avertissement gardés ; un état écrit avant eux se lit sans", async () => {
+    const e: EtatGarde = { etat: new Uint8Array([1]), jeton: "J".repeat(43), siege: 0, nonce: new Uint8Array(16), dernierSeq: 1, depart: 0, dernierR: 0, places: 4, journal: [], carnet: [], silence: 0, averti: null };
+    const i = await indexEtat(e.jeton);
+    const averti = { finMs: 1_796_000_000_000, seuil: 15 };
+    await ecrireEtat(i, { ...e, silence: 1_796_000_000_000, averti }, Date.now() + 3_600_000);
+    expect(await lireEtat(i)).toMatchObject({ silence: 1_796_000_000_000, averti });
+    await ecrireEtat(i, { ...e, silence: undefined, averti: undefined } as never, Date.now() + 3_600_000);
+    expect(await lireEtat(i)).toMatchObject({ silence: 0, averti: null });
+  });
+
   it("base relue après l'écriture : ni le message effacé ni ses annexes", async () => {
-    const etat = (journal: EntreeJournal[]): EtatGarde => ({ etat: new Uint8Array([1]), jeton: "J".repeat(43), siege: 0, nonce: new Uint8Array(16), dernierSeq: 15, depart: 0, dernierR: 0, places: 4, journal, carnet: [] });
+    const etat = (journal: EntreeJournal[]): EtatGarde => ({ etat: new Uint8Array([1]), jeton: "J".repeat(43), siege: 0, nonce: new Uint8Array(16), dernierSeq: 15, depart: 0, dernierR: 0, places: 4, journal, carnet: [], silence: 0, averti: null });
     const i = await indexEtat("J".repeat(43));
     await ecrireEtat(i, etat(sansMessage(journal(), 10, dec)), Date.now() + 3_600_000);
     const relu = await lireEtat(i);
@@ -118,7 +145,7 @@ describe("apresRetrait", () => {
   });
 
   it("base relue après l'écriture : ni texte, ni nom de fichier, ni clé de pièce, ni modification", async () => {
-    const etat = (journal: EntreeJournal[]): EtatGarde => ({ etat: new Uint8Array([1]), jeton: "K".repeat(43), siege: 2, nonce: new Uint8Array(16), dernierSeq: 25, depart: 0, dernierR: 0, places: 4, journal, carnet: [] });
+    const etat = (journal: EntreeJournal[]): EtatGarde => ({ etat: new Uint8Array([1]), jeton: "K".repeat(43), siege: 2, nonce: new Uint8Array(16), dernierSeq: 25, depart: 0, dernierR: 0, places: 4, journal, carnet: [], silence: 0, averti: null });
     const i = await indexEtat("K".repeat(43));
     await ecrireEtat(i, etat(apresRetrait(salon(), id(1), 1, 2, dec, enc).journal), Date.now() + 3_600_000);
     const relu = await lireEtat(i);

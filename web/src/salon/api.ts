@@ -380,9 +380,9 @@ export async function creerPiece(n: Net, jeton: string, bucket: number, vocal: b
   return { piece: octets(o, "piece", 16), envoi: t };
 }
 
-async function brut(n: Net, method: "GET" | "PUT" | "POST", path: string, headers: Record<string, string>, body?: BodyInit): Promise<Response> {
+async function brut(n: Net, method: "GET" | "PUT" | "POST", path: string, headers: Record<string, string>, body?: BodyInit, signal?: AbortSignal): Promise<Response> {
   try {
-    return await n.fetch(n.origin + "/api/rooms" + path, { method, headers, body, credentials: "same-origin", redirect: "error", cache: "no-store" });
+    return await n.fetch(n.origin + "/api/rooms" + path, { method, headers, body, signal, credentials: "same-origin", redirect: "error", cache: "no-store" });
   } catch {
     throw new Error("reseau");
   }
@@ -412,8 +412,9 @@ export async function reprendrePiece(n: Net, jeton: string, piece: Uint8Array): 
 }
 
 /** GET /api/rooms/attachments/segments/{n} : segment chiffré d'une pièce (404 : pièce indisponible). */
-export async function lireSegment(n: Net, jeton: string, piece: Uint8Array, seg: number): Promise<Uint8Array<ArrayBuffer>> {
-  const r = await brut(n, "GET", `/attachments/segments/${seg}`, { "X-Shh-Membre": jeton, "X-Shh-Piece": b64u(piece as Bytes) });
+export async function lireSegment(n: Net, jeton: string, piece: Uint8Array, seg: number, signal?: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+  if (signal?.aborted) throw new SalonError(0, "abandon");
+  const r = await brut(n, "GET", `/attachments/segments/${seg}`, { "X-Shh-Membre": jeton, "X-Shh-Piece": b64u(piece as Bytes) }, undefined, signal);
   if (!r.ok) await lireReponse(r);
   try {
     return new Uint8Array(await r.arrayBuffer());

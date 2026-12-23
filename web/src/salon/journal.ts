@@ -51,6 +51,27 @@ export function sansMessage(journal: EntreeJournal[], seq: number, dec: Decodeur
   return out;
 }
 
+/**
+ * Profil répété : un membre renvoie le sien à chaque retour. Le premier (son rang départage deux
+ * pseudonymes) et le dernier (photo) suffisent ; ceux d'entre les deux partent, à pseudonyme égal.
+ */
+export function sansProfilRepete(journal: EntreeJournal[], siege: number, dec: Decodeur): EntreeJournal[] {
+  const profils = journal.flatMap((j) => {
+    const m = j.siege === siege ? lire(j, dec)?.e.message : undefined;
+    return m?.k === "profil" ? [{ j, pseudo: m.pseudo }] : [];
+  });
+  const [a, b, c] = profils.slice(-3);
+  if (!a || !b || !c || a.pseudo !== b.pseudo || b.pseudo !== c.pseudo) return journal;
+  oublier(b.j);
+  return journal.filter((j) => j !== b.j);
+}
+
+/** Journal plein : le plus ancien message part, avec ses annexes ; les profils (deux ou trois par membre) restent. */
+export function sansLePlusAncien(journal: EntreeJournal[], dec: Decodeur): EntreeJournal[] {
+  const j = journal.find((x) => lire(x, dec)?.k !== "profil") ?? journal[0];
+  return j ? sansMessage(journal, j.seq, dec) : journal;
+}
+
 /** Rangs des messages (règles 1 à 3) envoyés avant `limiteMs`. */
 export function envoyesAvant(journal: EntreeJournal[], limiteMs: number, dec: Decodeur): number[] {
   return journal.flatMap((j) => {

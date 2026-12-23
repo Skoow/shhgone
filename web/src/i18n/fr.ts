@@ -1445,7 +1445,6 @@ export const fr = {
   "salon.room.participant": "Participant {n}",
   "salon.room.seen.online": "en ligne",
   "salon.room.seen.offline": "hors ligne",
-  "salon.room.seen.today": "vu aujourd'hui à {heure}",
   "salon.room.seen.yesterday": "vu hier à {heure}",
   "salon.room.seen.date": "vu le {date} à {heure}",
   "salon.room.seen.instant": "vu à l'instant",

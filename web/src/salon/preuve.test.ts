@@ -53,7 +53,7 @@ describe("état gardé (magasin etats)", () => {
     dernierSeq: 120,
     depart: 7,
     dernierR: 2,
-    places: 12,
+    places: 12, silence: 0, averti: null,
     // Le premier déjà lu (instant gardé), le second pas encore : au retour, il ouvre le fil.
     journal: [
       { seq: 100, siege: 1, epoque: 4, env: new TextEncoder().encode('{"secret":"bonjour avant"}'), vuMs: 1_796_000_000_000 },
@@ -152,7 +152,7 @@ describe("effacerHistorique", () => {
     dernierSeq: 120,
     depart: 7,
     dernierR: 2,
-    places: 12,
+    places: 12, silence: 0, averti: null,
     journal: [
       { seq: 100, siege: 1, epoque: 4, env: enc('{"k":"texte","x":"bonjour secret"}'), vuMs: 1_796_000_000_000 },
       { seq: 101, siege: 2, epoque: 4, env: enc('{"k":"piece","cle":"CLE-PIECE","id":"ID-PIECE"}'), vuMs: null },
