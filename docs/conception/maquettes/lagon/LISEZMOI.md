@@ -55,7 +55,11 @@ d'exemple.
   famille, toucher un proche amène son repère au milieu. Famille s'ouvre depuis Réglages (plus de ligne dans Contacts).
   Où voir une position partagée (comme Telegram, WhatsApp et Localiser) : un bandeau « Position en direct » sous l'en-tête de la conversation tant
   que la personne partage ; une seule carte de tous les partages, par le bouton carte de Contacts ; la carte de la fiche reste.
-- 23 décembre, demandes : la cloche et leur nombre dans une seule pastille translucide ; sans demande, la cloche seule.
+- 23 décembre, demandes : plus de cloche en haut ; une ligne « Demandes » en tête de la liste des discussions, avec les noms et le nombre, seulement
+  quand il y en a. Fiche d'une personne : « Tout effacer » retiré (il reste dans Notes). Messages système graves (capture d'écran) en rouge.
+- 23 décembre, carte : toucher le rond d'une personne donne, dans la seule carte du bas, son adresse, la distance, l'heure de la dernière position et « Y aller » (itinéraire dans l'app de cartes du téléphone). Limite à
+  écrire dans la conception : l'adresse est cherchée par le téléphone (Apple ou Google voient alors le point), jamais par notre serveur ; l'app de
+  cartes reçoit le point quand on demande l'itinéraire.
 - 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant « Appel manqué », toute la ligne en rouge (aucune icône au bout des lignes ; les appels sont rangés par jour, la date en titre), dans l'onglet
   Appels comme dans l'avis pendant un appel. Listes (décision du propriétaire) : chaque ligne sur un fond translucide,
   pour la délimiter ; nouveau : léger fond rouge (appel manqué) ou bleu (non lu), retiré une fois la page vue, le

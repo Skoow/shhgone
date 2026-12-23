@@ -1,7 +1,7 @@
 // Famille : pas besoin d'un groupe. Chaque proche accepte d'entrer, choisit ce qu'il montre et voit qui partage quoi.
 const PROCHES = new Map([["papa", ["À la maison", 63, 30, "il y a 2 min"]], ["sarah", ["En route, 12 min", 28, 60, "à l'instant"]], ["max", ["Ne partage pas"]]]);
 const LIEUX = { Maison: 1, École: 0, Travail: 0 }; let montre = false, secours = false;
-const pinsFamille = () => [...PROCHES].filter(([, v]) => v[1]).map(([k, [, l, t]]) => `<span class="pin vivant" style="left:${l}%;top:${t}%">${av(k)}</span>`).join("") + (montre || secours ? `<span class="pin vivant" style="left:46%;top:46%">${av("moi")}</span>` : "");
+const pinsFamille = () => [...PROCHES].filter(([, v]) => v[1]).map(([k, [, l, t]]) => `<span class="pin vivant" data-k="${k}" style="left:${l}%;top:${t}%">${av(k)}</span>`).join("") + (montre || secours ? `<span class="pin vivant" style="left:46%;top:46%">${av("moi")}</span>` : "");
 const inter = (i, t, a, v, d = "") => `<button role="switch" aria-checked="${!!v}" data-a="${a}" ${d}>${ic(i)}<span>${t}</span><i class="int"></i></button>`;
 ECRANS.famille = () => page("Famille", `<button class="minicarte haute" data-a="cartefamille" aria-label="Agrandir la carte">${PLAN}${pinsFamille()}</button>
   ${gr(`<div class="aider">${ic("lifebuoy")}<span>Appel à l'aide<small>${secours ? "Ta famille te voit" : "Garde le doigt appuyé"}</small></span>${secours ? `<button class="sos envoye" data-a="finaide">Je vais bien</button>` : `<button class="sos" aria-label="Appel à l'aide, maintenir appuyé"><i></i><b>Aide</b></button>`}</div>`)}<p class="sousgr">Danger immédiat : appelle le 112</p>
