@@ -1,5 +1,5 @@
 // Recherche dans les discussions, signalement, « C'est bien toi ? », rendez-vous sûr.
-const texteDe = (b) => { const c = $(".peau", b).cloneNode(true); $$(".pied,.citation,.reaction,.mince,.de", c).forEach((x) => x.remove()); return b.matches(".prot,.photo,.efface") || $(".voc,.scelle,.sond,.cartec", c) ? "" : c.textContent.trim(); };
+const texteDe = (b) => { const c = $(".peau", b).cloneNode(true); $$(".pied,.citation,.reaction,.mince,.de", c).forEach((x) => x.remove()); return b.matches(".prot,.photo,.efface") || $(".voc,.scelle,.sond,.cartec,.rdv", c) ? "" : c.textContent.trim(); };
 const surligne = (t, q) => { const i = plat(t).indexOf(q), d = Math.max(0, i - 18); return (d ? "…" : "") + esc(t.slice(d, i)) + `<mark>${esc(t.slice(i, i + q.length))}</mark>` + esc(t.slice(i + q.length)); };
 // Même longueur que le texte d'origine, sans accents ni majuscules.
 const plat = (t) => [...t].map((c) => c.normalize("NFD")[0].toLowerCase()).join("");
