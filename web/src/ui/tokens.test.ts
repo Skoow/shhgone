@@ -98,43 +98,38 @@ describe("jetons de couleur (UI §3.1, §3.2)", () => {
   });
 });
 
+/** Teinte d'une couleur, en degrés. */
+const teinte = (h: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  const x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (x * 60 + 360) % 360;
+};
+
 describe("icônes de format en couleur", () => {
   const FMT = ["pdf", "doc", "sheet", "slides", "archive", "image", "video", "audio", "other"].map((f) => `--fmt-${f}`);
-  const hue = (h: string) => {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-    if (d === 0) return null;
-    const x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    return (x * 60 + 360) % 360;
-  };
   const gap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
   it("libellé --on-fmt ≥ 4,5:1 sur chaque pastille", () => {
     for (const k of FMT) expect(contrast(hex("--on-fmt"), hex(k)), k).toBeGreaterThanOrEqual(4.5);
   });
   it("teintes distinctes entre elles, du vert « vérifié » et des bleus Plus et Pro", () => {
-    const hs = FMT.filter((k) => k !== "--fmt-other").map((k) => [k, hue(hex(k))!] as const);
+    const hs = FMT.filter((k) => k !== "--fmt-other").map((k) => [k, teinte(hex(k))] as const);
     for (const [k, h] of hs) {
-      for (const o of ["--accent", "--plus", "--pro"]) expect(gap(h, hue(hex(o))!), `${k} / ${o}`).toBeGreaterThanOrEqual(12);
+      for (const o of ["--accent", "--plus", "--pro"]) expect(gap(h, teinte(hex(o))), `${k} / ${o}`).toBeGreaterThanOrEqual(12);
     }
     for (let i = 0; i < hs.length; i++) for (let j = i + 1; j < hs.length; j++) expect(gap(hs[i]![1], hs[j]![1]), `${hs[i]![0]} / ${hs[j]![0]}`).toBeGreaterThanOrEqual(12);
   });
 });
 
 describe("deux bleus Plus (ciel) et Pro (profond), retours BLUE", () => {
-  const hueOf = (h: string) => {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
-    const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
-    const x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    return (x * 60 + 360) % 360;
-  };
   it("bleus (ni vert ni violet) : teinte entre 185° et 235°", () => {
     for (const k of ["--plus", "--pro", "--pro-line"]) {
-      expect(hueOf(hex(k)), k).toBeGreaterThanOrEqual(185);
-      expect(hueOf(hex(k)), k).toBeLessThanOrEqual(235);
+      expect(teinte(hex(k)), k).toBeGreaterThanOrEqual(185);
+      expect(teinte(hex(k)), k).toBeLessThanOrEqual(235);
     }
   });
   it("Plus et Pro distincts : ≥ 20° de teinte, Plus nettement plus clair", () => {
-    expect(hueOf(hex("--pro")) - hueOf(hex("--plus"))).toBeGreaterThanOrEqual(20);
+    expect(teinte(hex("--pro")) - teinte(hex("--plus"))).toBeGreaterThanOrEqual(20);
     expect(contrast(hex("--plus"), hex("--pro"))).toBeGreaterThanOrEqual(1.6);
   });
 });
@@ -262,8 +257,6 @@ describe("direction artistique v2 (UI §20.3)", () => {
     expect(values.at(-1)).toBe(1);
     for (let i = 1; i < values.length; i++) expect(values[i]!).toBeGreaterThanOrEqual(values[i - 1]!);
     for (const v of values) expect(v).toBeLessThanOrEqual(1);
-    const expected: Record<string, string> = {};
-    for (const [k, v] of Object.entries(expected)) expect(T.get(k), k).toBe(v);
   });
 
   // K5 : l'aurore plafonne à une luminance relative de 0,050 derrière le texte. À ce plafond,
@@ -550,6 +543,16 @@ const THEME_TOKENS = [
   "--bulle-autre", "--bulle-moi", "--bulle-moi-meta", "--bulle-moi-text-2", "--fil-bg", "--barre-salon", "--pastille", "--reaction-mienne", "--lu",
 ];
 
+/** Fil d'une discussion : pseudos, bulles, heure et accusé de lecture, dans les deux thèmes. */
+const FIL_PAIRS: [string, string, number][] = [
+  ["--bulle-moi-meta", "--bulle-moi", 4.5], ["--bulle-moi-text-2", "--bulle-moi", 4.5], ["--text", "--bulle-moi", 4.5], ["--text", "--bulle-autre", 4.5],
+  ["--lu", "--bulle-moi", 4.5], ["--text-2", "--fil-bg", 4.5],
+  ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--surface-1", 4.5] as [string, string, number]),
+  ...Array.from({ length: 10 }, (_, i) => ["--on-pseudo", `--pseudo-${i}`, 4.5] as [string, string, number]),
+  ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--fil-bg", 4.5] as [string, string, number]),
+];
+for (const [fg, bg, min] of FIL_PAIRS) it(`thème sombre : ${fg} / ${bg} ≥ ${min}`, () => expect(contrast(hex(fg), hex(bg))).toBeGreaterThanOrEqual(min));
+
 describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
   // [premier plan, fond, seuil] : texte 4,5:1, traits et grands éléments 3:1.
   const LIGHT_PAIRS: [string, string, number][] = [
@@ -559,11 +562,7 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
     ["--text-cool-b", "--bg", 4.5],
     ["--hue-blue", "--bg", 4.5], ["--hue-cyan", "--bg", 4.5], ["--hue-amber", "--bg", 4.5], ["--link-blue", "--bg", 4.5],
     ["--fg-hi", "--bg", 4.5], ["--on-plus", "--plus", 4.5], ["--term-text", "--bg", 4.5], ["--term-cmd", "--bg", 4.5],
-    ["--bulle-moi-meta", "--bulle-moi", 4.5], ["--bulle-moi-text-2", "--bulle-moi", 4.5], ["--text", "--bulle-moi", 4.5], ["--text", "--bulle-autre", 4.5],
-    ["--lu", "--bulle-moi", 4.5], ["--text-2", "--fil-bg", 4.5],
-    ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--surface-1", 4.5] as [string, string, number]),
-    ...Array.from({ length: 10 }, (_, i) => ["--on-pseudo", `--pseudo-${i}`, 4.5] as [string, string, number]),
-    ...Array.from({ length: 10 }, (_, i) => [`--pseudo-${i}`, "--fil-bg", 4.5] as [string, string, number]),
+    ...FIL_PAIRS,
   ];
   for (const [fg, bg, min] of LIGHT_PAIRS) {
     it(`${fg} / ${bg} ≥ ${min}`, () => expect(contrast(lhex(fg), lhex(bg))).toBeGreaterThanOrEqual(min));
@@ -576,12 +575,6 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
     expect(hex("--accent-text").toUpperCase()).toBe("#5FE3B5");
     expect(lhex("--accent-text").toUpperCase()).toBe("#087553");
     expect(contrast(lhex("--accent-text"), lhex("--bg"))).toBeGreaterThanOrEqual(4.5);
-    const teinte = (h: string) => {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
-      const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
-      const x = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-      return (x * 60 + 360) % 360;
-    };
     expect(Math.abs(teinte(lhex("--accent-text")) - teinte(hex("--accent")))).toBeLessThanOrEqual(5);
   });
   it("bleus des formules : Plus et Pro distincts, texte blanc lisible sur le bouton bleu", () => {
@@ -590,7 +583,7 @@ describe("thème clair « Jour » : contrastes WCAG AA (UI §3.4)", () => {
   });
 });
 
-// Menu ☰ du téléphone en verre (9 décembre, A) : 92 % de --surface-1 sur un fond flouté
+// Menu ☰ du téléphone en verre (9 décembre, A) : 96 % de --bg sur un fond flouté
 // quelconque. Pire cas (fond blanc ou noir sous le verre) : texte, texte secondaire et indications
 // gardent le contraste AA (4,5), en thème sombre et en thème clair.
 describe("menu ☰ en verre : contraste AA dans le pire cas", () => {

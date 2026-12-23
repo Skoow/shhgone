@@ -58,7 +58,7 @@ describe("options : mot de passe généré seulement, aucun choix payant", () =>
     expect(options.password).toHaveLength(11);
     expect(text()).toContain(options.password!);
     expect(labels()).toContain("Générer un autre");
-    expect(document.querySelector("[data-pw] button[aria-label*='Copier'], [data-pw] button")).not.toBeNull();
+    expect(labels()).toContain("Copier Mot de passe");
     // Consigne « par un autre moyen que le lien » dite une seule fois, sur « Lien prêt » (retour du
     // propriétaire du 11 décembre, 9f9f34c3 ; vérifiée dans Ready.copies.test.ts), plus sous le champ.
     expect(text()).not.toContain("Envoyez-le par un autre moyen que le lien.");

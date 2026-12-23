@@ -34,7 +34,18 @@ describe("glisser vers la gauche pour retirer (composeur, téléphone)", () => {
     ev("pointermove", 120);
     ev("pointerup", 120);
     expect(onremove).toHaveBeenCalledOnce();
-    off?.();
+    // Annulé par le système, défilement vertical, geste trop court : la ligne reste.
+    const geste = (fin: string, ...points: [number, number][]) => {
+      ev("pointerdown", 300);
+      for (const [x, y] of points) ev("pointermove", x, y);
+      ev(fin, ...points.at(-1)!);
+    };
+    geste("pointercancel", [280, 0], [120, 0]);
+    geste("pointerup", [298, 30], [120, 60]);
+    geste("pointerup", [280, 0], [250, 0]);
+    off();
+    geste("pointerup", [280, 0], [120, 0]);
+    expect(onremove).toHaveBeenCalledOnce();
   });
   it("second doigt posé à gauche : ignoré, la ligne ne part pas", () => {
     const node = document.createElement("div");

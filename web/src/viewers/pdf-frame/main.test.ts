@@ -8,11 +8,12 @@ const tasks: Task[] = [];
 let numPages = 1;
 /** Réponse de getPage retenue, si le test en pose une. */
 let attente: Promise<void> | null = null;
+let illisible = false;
 const occupes = new Set<unknown>();
 vi.mock("pdfjs-dist/build/pdf.worker.mjs", () => ({}));
 vi.mock("pdfjs-dist", () => ({
   getDocument: () => ({
-    promise: Promise.resolve({
+    promise: illisible ? Promise.reject(new Error("PDF illisible")) : Promise.resolve({
       numPages,
       getPage: async () => (await attente, {
         getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 200 * scale, scale }),
@@ -54,11 +55,12 @@ beforeEach(() => {
   document.body.innerHTML = "";
   tasks.length = 0;
 });
+const PDF = { type: "pdf", bytes: new ArrayBuffer(1), labels: { zoomIn: "plus", zoomOut: "moins", fit: "ajuster", page: "{k}/{n}", limit: "{k} premières sur {n}" } };
+const poster = (data: unknown, source: unknown = window.parent) => window.dispatchEvent(new MessageEvent("message", { data, source: source as never }));
 async function ouvrir(pages: number) {
   numPages = pages;
   await import("./main");
-  const labels = { zoomIn: "plus", zoomOut: "moins", fit: "ajuster", page: "{k}/{n}", limit: "{k} premières sur {n}" };
-  window.dispatchEvent(new MessageEvent("message", { data: { type: "pdf", bytes: new ArrayBuffer(1), labels }, source: window.parent as never }));
+  poster(PDF);
   await vi.waitFor(() => expect(document.querySelector("canvas")).not.toBeNull());
 }
 const pause = () => new Promise((r) => setTimeout(r, 5));
@@ -106,4 +108,39 @@ it("page sortie de l'écran avant la réponse de pdf.js : jamais dessinée", asy
   await pause();
   attente = null;
   expect(tasks).toHaveLength(0);
+});
+
+it("message d'une autre source, message mal formé, second PDF : ignorés", async () => {
+  await import("./main");
+  poster(PDF, null);
+  poster({ ...PDF, bytes: "x" });
+  poster({ ...PDF, labels: {} });
+  await pause();
+  expect(document.querySelector("canvas")).toBeNull();
+  numPages = 1;
+  poster(PDF);
+  poster(PDF);
+  await pause();
+  expect(document.querySelectorAll("canvas")).toHaveLength(1);
+});
+
+it("zoom borné de 0,5 à 4 fois la largeur ajustée", async () => {
+  await ouvrir(1);
+  const c = document.querySelector("canvas")!;
+  const largeur = () => parseFloat(c.style.width);
+  const ajustee = largeur();
+  const presser = (nom: string) => document.querySelector<HTMLButtonElement>(`[aria-label="${nom}"]`)!.click();
+  for (let i = 0; i < 10; i++) presser("plus");
+  expect(largeur()).toBeCloseTo(ajustee * 4, 0);
+  for (let i = 0; i < 20; i++) presser("moins");
+  expect(largeur()).toBeCloseTo(ajustee * 0.5, 0);
+});
+
+it("PDF illisible : « error » au parent", async () => {
+  illisible = true;
+  const envoi = vi.spyOn(window.parent, "postMessage");
+  await import("./main");
+  poster(PDF);
+  await vi.waitFor(() => expect(envoi).toHaveBeenCalledWith({ type: "error" }, "*"));
+  illisible = false;
 });

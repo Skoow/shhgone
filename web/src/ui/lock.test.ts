@@ -12,6 +12,7 @@ describe("cadenas d'état (D41-25, UI5) : jamais vert avant l'événement réel,
     expect(sendLock({ key: "compose.up.envoi", percent: 99 })).toEqual({ tone: "wait", key: "compose.up.envoi", n: 99 });
     expect(sendLock({ key: "compose.up.pret", percent: 100 })).toEqual({ tone: "ok", key: "compose.up.pret", n: 100 });
     expect(sendLock({ key: "compose.up.erreur", percent: 0 })).toEqual({ tone: "error", key: "compose.up.erreur", n: 0 });
+    expect(sendLock({ key: "compose.up.place", percent: 0 })).toEqual({ tone: "error", key: "compose.up.place", n: 0 });
   });
 
   it("réception : ouvert vert seulement après lecture entière vérifiée (fichier « done ») ou manifeste authentifié (texte) ; rouge en échec ; fermé gris avant", () => {

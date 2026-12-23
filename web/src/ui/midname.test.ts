@@ -12,8 +12,7 @@ describe("midSplit : ellipse au milieu, la fin du nom et l'extension restent vis
   });
   it("sinon les 6 derniers caractères ; jamais un caractère coupé en deux (emoji, accents composés)", () => {
     expect(midSplit("IMG20261104123456789")).toEqual({ head: "IMG20261104123", tail: "456789" });
-    const r = midSplit("vacances👨‍👩‍👧famille-ensemble");
-    expect(r.head + r.tail).toBe("vacances👨‍👩‍👧famille-ensemble");
+    expect(midSplit("vacancesfamille👨‍👩‍👧abcde")).toEqual({ head: "vacancesfamille", tail: "👨‍👩‍👧abcde" });
   });
   it("tête + queue = nom complet, toujours", () => {
     for (const n of ["a b c d e f g h i j k l", "x".repeat(80), "Enregistrement de la réunion du conseil"]) {

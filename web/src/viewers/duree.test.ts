@@ -4,8 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { retrouverDuree } from "./duree";
 
-function faux(duree: number) {
-  const m = document.createElement("video");
+function faux(duree: number, balise: "audio" | "video" = "video") {
+  const m = document.createElement(balise);
   let d = duree;
   let t = 0;
   Object.defineProperty(m, "duration", { get: () => d });
@@ -16,7 +16,7 @@ function faux(duree: number) {
 describe("retrouverDuree", () => {
   for (const balise of ["audio", "video"] as const) {
     it(`${balise} : durée inconnue → saut à la fin, puis retour au début quand elle est connue`, () => {
-      const f = faux(Infinity);
+      const f = faux(Infinity, balise);
       retrouverDuree({ currentTarget: f.m } as unknown as Event);
       expect(f.temps()).toBe(Number.MAX_SAFE_INTEGER);
       f.pose(Infinity); // toujours inconnue : on attend

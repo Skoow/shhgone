@@ -129,6 +129,8 @@ describe("blobDownloads", () => {
       { name: "a.bin", at: 0, type: "application/octet-stream", size: 5 },
       { name: "b.bin", at: CLICK_GAP_MS, type: "application/octet-stream", size: 5 },
     ]);
+    // Les tranches sont mises à zéro une fois copiées : le Blob garde bien les octets écrits.
+    for (const b of urls.values()) expect([...new Uint8Array(await b.arrayBuffer())]).toEqual([1, 2, 3, 4, 5]);
     create.mockRestore();
     revoke.mockRestore();
   });

@@ -1,5 +1,5 @@
 // Écrivain .zip « stocké » (spec §41.6) : vecteur CRC-32, relecture par les outils du système
-// (python3 -m zipfile, unzip -t ; sauts dits s'ils manquent), noms hostiles et doublons,
+// (python3 -m zipfile, unzip -t ; tests sautés s'ils manquent, en échec dans la CI), noms hostiles et doublons,
 // ZIP64 (petit seuil relu par les outils ; vraie entrée de 5 Gio sur un flux creux), abandon.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, openSync, closeSync, writeSync, ftruncateSync, rmSync, writeFileSync } from "node:fs";
@@ -15,6 +15,8 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const has = (cmd: string, args: string[]) => spawnSync(cmd, args, { stdio: "ignore" }).status === 0;
 const PY = has("python3", ["-I", "-c", "import zipfile"]);
 const UNZIP = has("unzip", ["-v"]);
+/** Relecture par les outils du système : sautée sans eux sur un poste, jamais dans la CI. */
+const relu = it.skipIf(!(PY && UNZIP) && !process.env.CI);
 
 function memSink() {
   const parts: Uint8Array[] = [];
@@ -70,11 +72,10 @@ describe("crc32", () => {
     expect(crc32(b.subarray(5), crc32(b.subarray(0, 5)))).toBe(0xcbf43926);
     expect(crc32(new Uint8Array(0))).toBe(0);
   });
-  it("identique à zlib.crc32 sur 1 Mio pseudo-aléatoire", () => {
+  relu("identique à zlib.crc32 sur 1 Mio pseudo-aléatoire", () => {
     const b = new Uint8Array(1048576 + 13);
     let x = 7;
     for (let i = 0; i < b.length; i++) b[i] = (x = (x * 1103515245 + 12345) >>> 0) >>> 24;
-    if (!PY) return;
     const ref = Number(execFileSync("python3", ["-I", "-c", "import sys,zlib;print(zlib.crc32(sys.stdin.buffer.read()))"], { input: b }).toString());
     expect(crc32(b)).toBe(ref);
   });
@@ -109,7 +110,7 @@ describe("zipName", () => {
 });
 
 describe("createZip", () => {
-  it("3 entrées (accents, émoji, vide) : relue octet par octet, date 1980-01-01, aucune métadonnée", async () => {
+  relu("3 entrées (accents, émoji, vide) : relue octet par octet, date 1980-01-01, aucune métadonnée", async () => {
     const m = memSink();
     const z = createZip(m.sink);
     const a = new TextEncoder().encode("Bonjour 🌍 — été\n".repeat(1000));
@@ -121,8 +122,7 @@ describe("createZip", () => {
     expect(m.s.aborted).toBe(false);
     const p = join(dir, "three.zip");
     writeFileSync(p, m.bytes());
-    if (UNZIP) expect(spawnSync("unzip", ["-tq", p]).status).toBe(0);
-    if (!PY) return;
+    expect(spawnSync("unzip", ["-tq", p]).status).toBe(0);
     const info = JSON.parse(execFileSync("python3", ["-I", "-c", PY_READ, p]).toString()) as { name: string; size: number; date: number[]; flag: number; extra_len: number; comment: string; attr: number; sha: string }[];
     expect(info.map((i) => i.name)).toEqual(files.map((f) => f[0]));
     info.forEach((i, k) => {
@@ -136,7 +136,7 @@ describe("createZip", () => {
     });
   });
 
-  it("ZIP64 (seuil abaissé) : relu par python3 -m zipfile et unzip -t", async () => {
+  relu("ZIP64 (seuil abaissé) : relu par python3 -m zipfile et unzip -t", async () => {
     const m = memSink();
     const z = createZip(m.sink, { zip64At: 1000 });
     const d = new Uint8Array(5000).map((_, i) => i & 0xff);
@@ -145,15 +145,14 @@ describe("createZip", () => {
     await z.finish();
     const p = join(dir, "z64.zip");
     writeFileSync(p, m.bytes());
-    if (UNZIP) expect(spawnSync("unzip", ["-tq", p]).status).toBe(0);
-    if (!PY) return;
+    expect(spawnSync("unzip", ["-tq", p]).status).toBe(0);
     expect(spawnSync("python3", ["-I", "-m", "zipfile", "-t", p]).status).toBe(0);
     const info = JSON.parse(execFileSync("python3", ["-I", "-c", PY_READ, p]).toString()) as { name: string; sha: string }[];
     expect(info.map((i) => i.name)).toEqual(["grand.bin", "petit.txt"]);
     expect(info[0]!.sha).toBe(sha(d));
   });
 
-  it("entrée de 5 Gio sur un flux creux : en-têtes ZIP64 justes (python3), mémoire bornée", async () => {
+  relu("entrée de 5 Gio sur un flux creux : en-têtes ZIP64 justes (python3), mémoire bornée", async () => {
     const SIZE = 5 * 1073741824;
     const CH = 8 * 1048576;
     const zero = new Uint8Array(CH);
@@ -188,7 +187,6 @@ describe("createZip", () => {
     await z.finish();
     expect(reads).toBe(SIZE / CH); // aucune lecture de plus
     expect(maxWrite).toBeLessThanOrEqual(CH); // jamais plus de 8 Mio en attente
-    if (!PY) return;
     const r = execFileSync("python3", ["-I", "-c", "import sys,zipfile;i=zipfile.ZipFile(sys.argv[1]).infolist()[0];print(i.filename,i.file_size,i.compress_size,i.header_offset)", p]).toString().trim();
     expect(r).toBe(`disque.img ${SIZE} ${SIZE} 0`);
   }, 120_000);
