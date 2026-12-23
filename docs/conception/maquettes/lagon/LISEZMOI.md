@@ -68,7 +68,8 @@ d'exemple.
   sur les photos et fichiers gardés. Essais : bas de Réglages.
 - 23 décembre (décision du propriétaire) : filtres « Toutes / Conversations / Groupes » ; garder un message = « Épingler 24 h » : l'épingle,
   entourée de l'anneau du temps, se pose en haut de la conversation et sur la bulle, un seul message à la fois, puis s'efface comme prévu.
-- 23 décembre (décision du propriétaire) : favori = une étoile jaune à toucher, en haut de la fiche (seul jaune de l'app) ; bouton « + » rond,
+- 23 décembre (décision du propriétaire) : favori = une étoile jaune à toucher, à côté du nom dans la fiche (seul jaune de l'app), 6 favoris au plus ; « Notes pour moi » s'ouvre
+  depuis Réglages, plus dans la liste des discussions ; bouton « + » rond,
   avec un halo ; écrans vides sur un fond à motifs, à plat. Rappel : un groupe « Toujours » n'a pas d'anneau, un groupe à durée en a un.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).

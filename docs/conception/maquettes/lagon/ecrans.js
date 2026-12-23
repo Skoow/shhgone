@@ -49,7 +49,7 @@ const GUIDE = [
 const alerteCompte = (x, m) => { VERIF.delete("lina"); x.va("conversation", { qui: "lina" }); const f = $(".fil", x.el); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; };
 // --- écrans
 Object.assign(ECRANS, {
-  reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`)}
+  reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`, rg("note-pencil", "Notes pour moi", "", "mesnotes"))}
     ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"), rg("lifebuoy", "Famille", "", "@famille"))}
     ${section("Apparence", `<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
     ${section("Compte", rg("user-circle-plus", "Nom, clé, suppression", "", "@compte"))}
@@ -242,6 +242,7 @@ const ACT = {
   secoursok(x) { x.ferme(); x.va("secours2"); },
   secoursfait(x, b) { x.sur(b.dataset.t, b.dataset.d, b.dataset.o, "secoursfin"); },
   secoursfin(x) { x.ferme(); x.va("secours"); x.dit("C'est fait. Tes contacts sont prévenus."); },
+  mesnotes(x) { x.va("conversation", { qui: "notes" }); },
   medias(x) { x.feuille(`<h2>Photos et fichiers</h2><p class="aide">Ce qui n'est pas encore effacé.</p><div class="grillem">${[[scene, "52 min", .86], [scene, "23 h", .96], [`<span class="fichm">${ic("file-pdf")}Devis.pdf</span>`, "6 j", .85]].map(([c, r, p]) => `<span class="tuile">${c}<small class="reste"><i style="--p:${p}"></i>${r}</small></span>`).join("")}</div>`); },
   communs(x) { const q = x.qui, l = communs(q); x.feuille(`<h2>Groupes en commun</h2><div class="choixc">${l.map((k) => `<button class="li" data-va="conversation" data-q="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b></span></button>`).join("")}</div>${gros("Créer un groupe avec " + NOMS[q], "@nvgroupe")}`); },
   essaicode(x) { if (!CODE) { x.va("verrou"); return ACT.codechoix(x); } let faux = 0; const ouvrir = () => { x.va("discussions"); }; saisirCode(x, "Shhgone", (c) => { if (c === CODE.ouvre) return ouvrir(); if (c === CODE.detresse || (++faux === 3 && SW.essais[2])) { videTout = true; x.fils = {}; return ouvrir(); } return false; }, true); },
