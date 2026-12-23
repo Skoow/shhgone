@@ -7,7 +7,6 @@
   // (taille, durée, salons créés par jour, places, appels). Une seule grille pour tout le bloc (audit
   // visuel M5) : libellé à gauche, valeur à droite, barre dessous ; la règle des appels dans le « i ».
   // Plus de comparatif des offres (demande du propriétaire du 5 décembre : la page Offres le fait).
-  import type { Snippet } from "svelte";
   import { account, goDuCompte, offresDuCompte, salonsCreesAujourdhui, type EtatServeur, type OffreCompte } from "../../../account/session.svelte";
   import { formatBytes, formatDuration } from "../../../i18n/format";
   import { getLang, t } from "../../../i18n/i18n.svelte";
@@ -16,11 +15,13 @@
   import { lireListeGardee } from "../../../storage/partages.svelte";
   import Quotas from "../../../ui/Quotas.svelte";
   import { quotasDe } from "../../../ui/quotas";
+  import CarteCompte from "../CarteCompte.svelte";
   import Section from "./Section.svelte";
 
-  type Props = { etat: EtatServeur | null; children?: Snippet };
-  let { etat, children }: Props = $props();
+  type Props = { etat: EtatServeur | null; erreurEtat: string; onrecharger: () => void };
+  let { etat, erreurEtat, onrecharger }: Props = $props();
 
+  // Relu quand le coffre privé change (ouverture de session, pass rangé) ; une lecture dépassée est ignorée.
   let offres = $state.raw<OffreCompte[]>([]);
   /** Offre lue (ou sa lecture échouée) : pas de requête des partages du jour avant de la connaître. */
   let offreLue = $state(false);
@@ -93,7 +94,7 @@
 
 <Section id="sec-capacites" titre={t("account.section.capacities")}>
   <!-- Votre offre (CarteCompte), en tête de la section (4 décembre : l'offre dite une seule fois). -->
-  {@render children?.()}
+  <CarteCompte offre={offres[0]} {go} {etat} erreur={erreurEtat} onretry={onrecharger} />
   <div class="cap" data-capacites={tier}>
     <Quotas {quotas} forme="tableau" />
     <ul class="limites" aria-label={t("account.cap.fixes")}>

@@ -1,59 +1,18 @@
 <script lang="ts">
-  // Carte « Votre compte » (conception compte §11, §21.15.3 ; monté seulement avec
-  // __COMPTES__) : « Membre depuis » (date de création), palier et limites (du serveur, GET /api/account),
-  // offre. Plus de bannissement ici : un compte banni est effacé (D42-60). D42-87 : une seule ligne
-  // des salons (ouverts à la fois, places), celle que le serveur rend ; plus de palier « confirmé »
-  // différent ni de « nouveau salon par jour ».
-  // Trois états : chargement (squelette), état reçu, ou erreur (`erreur`) avec « Réessayer ».
-  // L'erreur est dite DANS la carte : avant le 25 novembre, elle partait dans un bandeau en haut
-  // de page et la carte restait en squelette pour toujours (« comme en chargement »).
-  // Offre (28 novembre ; bug : la carte disait toujours « Gratuit », elle lisait `profil.pass`,
-  // que rien n'écrit) : lue comme la suppression du compte, dans le coffre privé et la base des pass
-  // de l'appareil (offresDuCompte()), lecture locale seulement : aucune requête ne relie le pass au
-  // compte. Seule cette carte parle de l'offre dans l'espace compte (décision du propriétaire).
-  // Rien à gérer ici (D42-44) : un achat = une période, l'offre s'arrête seule à sa date de fin.
-  // 2 décembre (D42-65, demande du propriétaire) : l'offre dans un encadré « Votre offre » à part,
-  // au-dessus de la carte : nom en grand à sa couleur (comme la page Offres), ce qu'elle donne en
-  // une ligne (chiffres de limits.ts), date de fin, « Voir les offres » (Gratuit) ou « Changer
-  // d'offre » (Plus), rien pour Pro ni pour un accès offert.
-  import { account, goDuCompte, offresDuCompte, type OffreCompte, type EtatServeur } from "../../account/session.svelte";
+  // Encadré « Votre offre » (monté seulement avec __COMPTES__) : nom à sa couleur, date de fin, Go
+  // restants, « Voir les offres » (Gratuit) ou « Changer d'offre » (Plus), rien pour Pro ni pour un
+  // accès offert. L'offre et les Go sont lus sur l'appareil par sections/Capacites.svelte : aucune
+  // requête ne relie le pass au compte. Rien à gérer ici (D42-44) : l'offre s'arrête seule à sa fin.
+  // Dessous, l'état du compte (GET /api/account) pas lu : l'erreur, avec « Réessayer ».
+  import type { EtatServeur, OffreCompte } from "../../account/session.svelte";
   import { followLink, href } from "../../app/router.svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import Button from "../../ui/Button.svelte";
   import { texteGo } from "../../paiement/go";
 
-  type Props = { etat: EtatServeur | null; erreur?: string; onretry?: () => void };
-  let { etat, erreur = "", onretry }: Props = $props();
+  type Props = { offre: OffreCompte | undefined; go: { reste: number; recharge: string } | null; etat: EtatServeur | null; erreur: string; onretry: () => void };
+  let { offre, go, etat, erreur, onretry }: Props = $props();
 
-  // Relu quand le coffre privé change (ouverture de session, pass rangé) ; une lecture dépassée est ignorée.
-  let offres = $state.raw<OffreCompte[]>([]);
-  let lecture = 0;
-  function relire(): void {
-    const n = ++lecture;
-    offresDuCompte()
-      .then((l) => void (n === lecture && (offres = l)))
-      .catch(() => undefined);
-  }
-  $effect(() => {
-    void account.prive;
-    relire();
-  });
-  const offre = $derived(offres[0]);
-  // D42-81 : jauge « Il vous reste {n} Go ce mois-ci (jusqu'au …) », estimée sur cet appareil
-  // (aucune requête : goDuCompte) ; rien tant que l'état du pass n'a jamais été lu ici.
-  let go = $state.raw<{ reste: number; recharge: string } | null>(null);
-  $effect(() => {
-    const o = offre?.offre;
-    go = null;
-    if (!o) return;
-    let vivant = true;
-    goDuCompte(o)
-      .then((g) => void (vivant && (go = g)))
-      .catch(() => undefined);
-    return () => {
-      vivant = false;
-    };
-  });
   /** Dernier jour valable (`fin` exclue) en toutes lettres. */
   const jusqua = (fin: string) => new Intl.DateTimeFormat(getLang(), { dateStyle: "long", timeZone: "UTC" }).format(new Date(Date.parse(fin + "T00:00:00Z") - 86_400_000));
   function libelle(a: OffreCompte): string {
@@ -73,8 +32,7 @@
 <section class={["vo", tier]} aria-labelledby="vo-titre" data-votre-offre={tier}>
   <p class="vo-lbl" id="vo-titre">{t("account.offer.title")}</p>
   <p class="vo-nom" data-carte-offre={offre ? offre.offre : "gratuit"}>{nomOffre}</p>
-  <!-- Gratuit : le nom est déjà lu juste au-dessus ; la copie reste pour les tests, cachée aux lecteurs d'écran (TRANS-19). -->
-  {#if offre}<p class="vo-fin" data-carte-offre-texte>{libelle(offre)}</p>{:else}<p class="sr-only" aria-hidden="true" data-carte-offre-texte>{t("account.card.free")}</p>{/if}
+  {#if offre}<p class="vo-fin" data-carte-offre-texte>{libelle(offre)}</p>{/if}
   {#if offre && go}<p class="vo-donne vo-go" data-go-restants={go.reste}>{t("account.offer.go", { n: texteGo(go.reste), date: jusqua(go.recharge) })}</p>{/if}
   {#if tier === "free" || (tier === "plus" && !offre?.offert)}
     <a class="vo-btn" href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")} data-voir-offres>{tier === "free" ? t("account.offers") : t("account.offer.change")}</a>
@@ -84,7 +42,7 @@
   <!-- État du compte (GET /api/account) pas lu : l'erreur est dite ici, avec « Réessayer ». -->
   <div class="carte">
     <p class="err" role="alert" data-carte-erreur>{erreur}</p>
-    {#if onretry}<div><Button variant="secondary" dense onpress={onretry}>{t("account.card.retry")}</Button></div>{/if}
+    <div><Button variant="secondary" dense onpress={onretry}>{t("account.card.retry")}</Button></div>
   </div>
 {/if}
 </div>

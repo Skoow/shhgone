@@ -392,6 +392,7 @@
     sender?.forget();
     sender = null;
     sent = null;
+    draft.warm();
     composeKey++;
     setView("compose");
   }
@@ -402,16 +403,11 @@
   }
 
   // pagehide pendant l'envoi : abort (le partage créé est détruit en keepalive), arrêt du Worker.
-  function onPageHide(e: PageTransitionEvent) {
+  function onPageHide() {
     sender?.cancel();
     powAbort?.abort();
-    // Page gardée en cache (bfcache) : elle peut revenir ; sinon le brouillon est détruit.
-    // K_mdp calculé d'avance : effacé dans les deux cas (recalculé au retour de la page).
-    if (!e.persisted) void draft.abandon();
-    else draft.password("");
-  }
-  function onPageShow(e: PageTransitionEvent) {
-    if (e.persisted && shownPassword !== undefined) draft.password(shownPassword);
+    // Détruit aussi si la page est gardée en cache : elle est rechargée au retour (reloadIfRestored).
+    void draft.abandon();
   }
   function onOffline() {
     sender?.markOffline();
@@ -427,7 +423,7 @@
   const summary = $derived(sent ? t("seal.summary", { n: sent.names.length, size: formatBytes(sent.bytes, lang) }) : "");
 </script>
 
-<svelte:window onpagehide={onPageHide} onpageshow={onPageShow} onoffline={onOffline} />
+<svelte:window onpagehide={onPageHide} onoffline={onOffline} />
 
 <!-- Inerte dès l'appui sur Envoyer : la transition de vue arrive plus tard. -->
 <div class="compose-host" hidden={view !== "compose"} inert={view !== "compose" || sender !== null}>

@@ -147,7 +147,7 @@
   {:else if vue === "cle"}
     <CleRecup {texte} pseudo={account.profil?.pseudo} avertissement={t("account.recovery.notyet")} bind:sauvee onnotee={() => void (vue = "verif")} />
   {:else if vue === "verif"}
-    <VerifCle {texte} {groupe} bouton={t("account.recovery.save")} onjuste={enregistrer} onrevoir={() => void (vue = "cle")} />
+    <VerifCle {texte} groupe={groupe!} bouton={t("account.recovery.save")} onjuste={enregistrer} onrevoir={() => void (vue = "cle")} />
   {:else}
     <p class="note">{t("account.reauth.needed")}</p>
     <div class="actions"><Button onpress={confirmer}>{t("account.reauth.go")}</Button></div>

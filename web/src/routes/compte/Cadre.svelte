@@ -555,31 +555,7 @@
       padding: var(--sp-5) var(--sp-4) var(--sp-6);
       box-shadow: inset 0 1px 0 var(--hair);
     }
-    .promesse {
-      display: none;
-    }
-    .promesse {
-      max-width: 22ch;
-      font-size: 1.375rem;
-      letter-spacing: -0.02em;
-      line-height: 1.15;
-    }
-    .flux {
-      gap: var(--sp-2);
-      margin-top: var(--sp-1);
-    }
-    .ic {
-      width: 48px;
-      height: 48px;
-      border-radius: 14px;
-    }
-    .ic :global(svg) {
-      width: 22px;
-      height: 22px;
-    }
-    .fil {
-      margin-top: -22px;
-    }
+    .promesse,
     .flux,
     .pd {
       display: none;
@@ -675,13 +651,8 @@
     padding: 0;
     list-style: none;
   }
-  /* Deux liens aux deux bords (connexion : « Mot de passe oublié » à gauche, « Créer un compte » à droite). */
-  .cadre :global(.liens.split) {
-    justify-content: space-between;
-  }
   /* Liens en blanc, sans soulignement ; menthe au survol et au focus. */
   .cadre :global(.liens a),
-  .cadre :global(a.lien),
   .cadre :global(a.lien-t) {
     display: inline-flex;
     align-items: center;
@@ -692,12 +663,10 @@
     transition: color var(--dur-fast) var(--ease-out);
   }
   .cadre :global(.liens a:hover),
-  .cadre :global(a.lien:hover),
   .cadre :global(a.lien-t:hover) {
     color: var(--accent-text);
   }
   .cadre :global(.liens a:focus-visible),
-  .cadre :global(a.lien:focus-visible),
   .cadre :global(a.lien-t:focus-visible) {
     outline: 2px solid var(--accent-text);
     outline-offset: 2px;
@@ -783,35 +752,6 @@
   .cadre :global(.note) {
     margin: 0;
     color: var(--text-2);
-  }
-  /* Choix de repli discret (connexion sur ordinateur : l'autre chemin de passkey) : texte
-     souligné, centré, cible de 44 px. */
-  .cadre :global(button.discret) {
-    justify-self: center;
-    min-height: 44px;
-    padding: 0 var(--sp-2);
-    border: 0;
-    background: none;
-    color: var(--text-2);
-    font: inherit;
-    font-size: var(--fs-small);
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 3px;
-    cursor: pointer;
-    transition: color var(--dur-fast) var(--ease-out);
-  }
-  .cadre :global(button.discret:hover) {
-    color: var(--accent-text);
-  }
-  .cadre :global(button.discret:focus-visible) {
-    outline: 2px solid var(--accent-text);
-    outline-offset: 2px;
-    border-radius: 4px;
-  }
-  .cadre :global(button.discret:disabled) {
-    opacity: 0.5;
-    cursor: default;
   }
   .cadre :global(.actions) {
     display: flex;

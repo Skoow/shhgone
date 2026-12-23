@@ -15,14 +15,10 @@ export const lireDemande = async (): Promise<void> => undefined;
 export const demandeAppareil = (): boolean => false;
 export const seDeconnecter = async (): Promise<void> => undefined;
 export const Compte = absente;
-export const etatCompte = async (): Promise<never> => {
-  throw new Error("compte_absent");
-};
 export const connecte = (): boolean => false;
 export const pseudoCompte = (): string | null => null;
 export const photoCompte = (): Uint8Array | null => null;
 export const offreCompte = async (): Promise<"free" | "plus" | "pro"> => "free";
-export const ouvertureEnCours = (): boolean => false;
 export const rangerPassDansCompte = async (): Promise<boolean> => false;
 export const commanderOffre = async (): Promise<{ erreur: "compte" }> => ({ erreur: "compte" });
 export const connecteApresRestauration = async (): Promise<boolean> => false;

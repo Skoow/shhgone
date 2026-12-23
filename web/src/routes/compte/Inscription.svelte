@@ -360,7 +360,7 @@
   {:else if etape === "cle"}
     <CleRecup {texte} pseudo={pseudoCree || pseudo} avertissement={t("account.key.notyet")} bind:sauvee={cleSauvee} onnotee={() => void (etape = "verif")} />
   {:else if etape === "verif"}
-    <VerifCle {texte} {groupe} bouton={t("account.verify.done")} onjuste={terminer} onrevoir={() => void (etape = "cle")} />
+    <VerifCle {texte} groupe={groupe!} bouton={t("account.verify.done")} onjuste={terminer} onrevoir={() => void (etape = "cle")} />
   {:else if etape === "echec"}
     {#if orpheline}<p class="note" data-orpheline>{t("account.signup.orphan", { pseudo: pseudoCree })}</p>{/if}
     <div class="actions"><Button onpress={recommencer}>{t("account.restart")}</Button></div>

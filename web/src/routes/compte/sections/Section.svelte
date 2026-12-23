@@ -1,7 +1,7 @@
 <script lang="ts">
   // Une section des paramètres (conception compte §21.15.4) : <section aria-labelledby>, titre
   // --fs-h3, lignes de 56 px (libellé, valeur ou interrupteur, action). Styles communs des
-  // sections (.ligne, .val, .note, .form, .raison) donnés ici une fois.
+  // sections (.ligne, .val, .note, .form) donnés ici une fois.
   import type { Snippet } from "svelte";
 
   type Props = { id: string; titre: string; children: Snippet };
@@ -57,19 +57,6 @@
   .sec :global(.groupe > * + *) {
     border-top: 1px solid var(--hair);
   }
-  /* Explication repliée (point D) : une ligne discrète, le texte s'ouvre au toucher. */
-  .sec :global(details.plus > summary) {
-    width: fit-content;
-    min-height: 44px;
-    display: flex;
-    align-items: center;
-    color: var(--text-2);
-    font-size: var(--fs-small);
-    cursor: pointer;
-  }
-  .sec :global(details.plus > p) {
-    margin: 0;
-  }
   .sec :global(.ligne > .lib) {
     display: grid;
     gap: 2px;
@@ -77,15 +64,11 @@
     flex: 1 1 12rem;
   }
   .sec :global(.val),
-  .sec :global(.note),
-  .sec :global(.raison) {
+  .sec :global(.note) {
     margin: 0;
     font-size: var(--fs-small);
     line-height: var(--lh-small);
     color: var(--text-2);
-  }
-  .sec :global(.raison) {
-    color: var(--warn);
   }
   .sec :global(.form) {
     display: grid;

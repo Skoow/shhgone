@@ -31,7 +31,6 @@
   import { ChevronLeft, ChevronRight, KeyRound, LogOut, Pencil, ShieldCheck, SlidersHorizontal, Trash2 } from "../../ui/Icon";
   import PseudoField from "../../ui/PseudoField.svelte";
   import Cadre from "./Cadre.svelte";
-  import CarteCompte from "./CarteCompte.svelte";
   import CoffreRecule from "./CoffreRecule.svelte";
   import DemandeAppareil from "./DemandeAppareil.svelte";
   import Capacites from "./sections/Capacites.svelte";
@@ -242,7 +241,7 @@
       {#if !tel.current || dansSection}
         <div class="secs">
           {#if onglet === "sec-capacites"}
-            <Capacites {etat}><CarteCompte {etat} erreur={erreurEtat} onretry={() => void chargerEtat()} /></Capacites>
+            <Capacites {etat} {erreurEtat} onrecharger={() => void chargerEtat()} />
           {:else if onglet === "sec-passkeys"}
             <Passkeys />
           {:else if onglet === "sec-recovery"}

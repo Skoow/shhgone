@@ -4,8 +4,8 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 
-type D = { finalize: ReturnType<typeof vi.fn>; sync: ReturnType<typeof vi.fn>; password: ReturnType<typeof vi.fn>; abandon: ReturnType<typeof vi.fn> };
-const h = vi.hoisted(() => ({ drafts: [] as unknown[], compose: {} as Record<string, never>, leave: undefined as (() => void) | undefined, destroy: vi.fn(async () => undefined) }));
+type D = { finalize: ReturnType<typeof vi.fn>; sync: ReturnType<typeof vi.fn>; password: ReturnType<typeof vi.fn>; abandon: ReturnType<typeof vi.fn>; warm: ReturnType<typeof vi.fn> };
+const h = vi.hoisted(() => ({ drafts: [] as unknown[], compose: {} as Record<string, never>, sealing: {} as Record<string, never>, ready: {} as Record<string, never>, leave: undefined as (() => void) | undefined, destroy: vi.fn(async () => undefined) }));
 const drafts = h.drafts as D[];
 
 vi.mock("../index", async (vrai) => ({
@@ -22,13 +22,15 @@ vi.mock("../app/router.svelte", async (vrai) => ({
   leaveGuard: { arm: (g: { onleave: () => void }) => ((h.leave = g.onleave), () => undefined) },
 }));
 vi.mock("./Compose.svelte", () => ({ default: (_: unknown, props: Record<string, never>) => void (h.compose = props) }));
-vi.mock("./Sealing.svelte", () => ({ default: () => undefined }));
+vi.mock("./Ready.svelte", () => ({ default: (_: unknown, props: Record<string, never>) => void (h.ready = props) }));
+vi.mock("./Sealing.svelte", () => ({ default: (_: unknown, props: Record<string, never>) => void (h.sealing = props) }));
 
 const { default: SendFlow } = await import("./SendFlow.svelte");
 let c: Record<string, unknown> | null = null;
 afterEach(() => {
   if (c) void unmount(c);
   c = null;
+  drafts.length = 0;
 });
 
 it("Retour pendant la finalisation : partage supprimé, brouillon neuf resynchronisé, nouvel envoi possible", async () => {
@@ -58,4 +60,25 @@ it("Retour pendant la finalisation : partage supprimé, brouillon neuf resynchro
   drafts[1]!.finalize.mockImplementation(() => new Promise(() => undefined));
   p.onsend(envoi);
   await vi.waitFor(() => expect(drafts[1]!.finalize).toHaveBeenCalled());
+});
+
+it("nouveau partage après un envoi : le défi anti-robot du brouillon neuf est préparé tout de suite", async () => {
+  c = mount(SendFlow as never, { target: document.body }) as Record<string, unknown>;
+  flushSync();
+  const p = h.compose as unknown as { onsend: (s: unknown) => void };
+  drafts[0]!.finalize.mockImplementation(async (_l: unknown, f: { onProgress: (a: number, b: number) => void }) => (f.onProgress(1, 1), { link: "l", manage: "g", expiresInS: 1 }));
+  p.onsend({ ids: ["a"], items: [{ kind: "file", name: "a", mime: "a/b", data: new Blob(["abc"]) }], ttlHours: 1, maxOpens: 1, password: "Kq7!mP2#x?a" });
+  await vi.waitFor(() => expect((h.sealing as unknown as { sender: { phase: string } }).sender?.phase).toBe("sealed"));
+  (h.sealing as unknown as { onsealed: () => void }).onsealed();
+  await vi.waitFor(() => expect(h.ready).toHaveProperty("ondone"));
+  expect(drafts[1]!.warm).not.toHaveBeenCalled();
+  (h.ready as unknown as { ondone: () => void }).ondone();
+  expect(drafts[1]!.warm).toHaveBeenCalledOnce();
+});
+
+it("page quittée, même gardée en cache par le navigateur : brouillon détruit", async () => {
+  c = mount(SendFlow as never, { target: document.body }) as Record<string, unknown>;
+  flushSync();
+  window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+  expect(drafts[0]!.abandon).toHaveBeenCalledOnce();
 });
