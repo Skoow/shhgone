@@ -100,7 +100,9 @@ type salon struct {
 	// mémoire seulement (conception du compte §21.10.3, R14 : pour que le fondateur agisse sans
 	// lien d'invitation) ; aucun identifiant de membre ; remis à zéro à la fin du salon.
 	signalements [NbCategories]int
-	journal      []evenement
+	// dossier : ce que Manager.dossiers a déjà compté de ce salon (signalement reçu, puis grave).
+	dossier struct{ recu, grave bool }
+	journal []evenement
 	// index : trames non volatiles rangées, triées par seq (relais.go). vivantes : celles qui ne
 	// sont pas effacées (le plafond de trames du salon les compte seules, décision du propriétaire
 	// du 6 décembre) ; les entrées effacées qui ne servent plus sont retirées de l'index

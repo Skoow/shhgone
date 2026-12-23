@@ -431,14 +431,27 @@ func (sg SalonSignale) Recu() bool {
 	return n > 0 && 2*n >= n+sg.Sieges
 }
 
-// Signalements : salons vivants de ce processus signalés au moins une fois (mémoire seulement).
+// Dossiers : change à chaque salon dont le signalement est reçu (Recu), et quand il devient grave,
+// même si un autre salon signalé a fini entre deux lectures de /healthz. Part de l'heure du
+// démarrage (secondes Unix) : croît aussi d'un démarrage à l'autre, sans rien écrire ; les salons
+// signalés repris après un redémarrage y sont recomptés. À lire après Signalements.
+func (m *Manager) Dossiers() int64 { return m.dossiers.Load() }
+
+// Signalements : salons vivants de ce processus signalés au moins une fois (mémoire seulement) ;
+// tient aussi le compte de Dossiers.
 func (m *Manager) Signalements() []SalonSignale {
 	var out []SalonSignale
 	for _, s := range m.copieSalons(nil) {
 		s.mu.Lock()
 		if !s.fini && s.signalements != ([NbCategories]int{}) {
-			out = append(out, SalonSignale{ID: s.id, Categories: s.signalements, Expire: s.expires,
-				Places: s.maxMembers, Sieges: s.occupesLocked()})
+			sg := SalonSignale{ID: s.id, Categories: s.signalements, Expire: s.expires,
+				Places: s.maxMembers, Sieges: s.occupesLocked()}
+			out = append(out, sg)
+			recu, grave := sg.Recu(), CategorieGrave(sg.Categories)
+			if recu && !s.dossier.recu || grave && !s.dossier.grave {
+				s.dossier.recu, s.dossier.grave = recu, grave
+				m.dossiers.Add(1)
+			}
 		}
 		s.mu.Unlock()
 	}

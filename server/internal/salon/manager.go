@@ -161,6 +161,8 @@ type Manager struct {
 	arrete atomic.Bool
 	// servis : appels de Servir en cours (AttendreConnexions).
 	servis atomic.Int64
+	// dossiers : Dossiers.
+	dossiers atomic.Int64
 	// paniquesTick : paniques récupérées dans Tick (Run, PaniquesTick), sans identifiant.
 	paniquesTick atomic.Int64
 	// nettoyagesRates : suppressions de lignes ratées par l'entretien (lignes), sans
@@ -233,9 +235,11 @@ func NewManager(c Config) (*Manager, error) {
 	if v == nil {
 		v = store.NewVidage(c.DB)
 	}
-	return &Manager{cfg: c, salons: map[string]*salon{}, index: map[[32]byte]*salon{},
+	m := &Manager{cfg: c, salons: map[string]*salon{}, index: map[[32]byte]*salon{},
 		vivants: map[string]vivant{}, parBloc: map[[32]byte]int{}, pieceIdx: map[string]*salon{},
-		ecr: blob.NewGate(ops), lec: blob.NewGate(ops), vidage: v}, nil
+		ecr: blob.NewGate(ops), lec: blob.NewGate(ops), vidage: v}
+	m.dossiers.Store(c.Now().Unix())
+	return m, nil
 }
 
 // vivant : bloc et échéance d'un salon compté dans parBloc ; ne : création (secondes Unix) ;

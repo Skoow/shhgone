@@ -736,7 +736,8 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 // signalé (décision du propriétaire du 14 décembre, détails de l'e-mail) : salons_signales, leur
 // nombre ; salon_fin, la fin la plus proche (secondes Unix, au quart d'heure comme l'échéance
 // du salon) ; salon_categories, les signalements par catégorie (indice = code − 1), sommés sur
-// ces salons. Aucun identifiant, aucun contenu.
+// ces salons ; salons_dossiers, un entier qui change à chaque nouveau dossier (salon.Manager.Dossiers),
+// à comparer par « différent » d'un passage à l'autre. Aucun identifiant, aucun contenu.
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	if !appelLocal(r) {
 		writeErr(w, http.StatusNotFound, "not_found")
@@ -749,16 +750,18 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 		Salon      bool                     `json:"salon_signale"`
 		Grave      bool                     `json:"salon_signale_grave"`
 		Nombre     int                      `json:"salons_signales,omitempty"`
+		Dossiers   int64                    `json:"salons_dossiers,omitempty"`
 		Fin        int64                    `json:"salon_fin,omitempty"`
 		Categories *[salon.NbCategories]int `json:"salon_categories,omitempty"`
-	}{true, s.reports.alert(s.svc.Now()), sg.nombre > 0, sg.grave, sg.nombre, sg.fin, sg.categories})
+	}{true, s.reports.alert(s.svc.Now()), sg.nombre > 0, sg.grave, sg.nombre, sg.dossiers, sg.fin, sg.categories})
 }
 
 // signalesResume : salons vivants signalés (aucun identifiant) : nombre, au moins un en
-// catégorie grave (1 ou 2), fin la plus proche (secondes Unix) et signalements par catégorie
+// catégorie grave (1 ou 2), dossiers ouverts, fin la plus proche (secondes Unix) et signalements par catégorie
 // sommés (nil sans salon signalé).
 type signalesResume struct {
 	nombre     int
+	dossiers   int64
 	grave      bool
 	fin        int64
 	categories *[salon.NbCategories]int
@@ -785,6 +788,9 @@ func (s *server) salonsSignales() (r signalesResume) {
 		for i, n := range sg.Categories {
 			r.categories[i] += n
 		}
+	}
+	if r.nombre > 0 {
+		r.dossiers = s.salons.Dossiers()
 	}
 	return r
 }
