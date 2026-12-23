@@ -930,7 +930,6 @@ func TestFinalizeValidation(t *testing.T) {
 		func(r *FinalizeReq) { r.TTLHours = 2 },
 		func(r *FinalizeReq) { r.TTLHours = 48 },
 		func(r *FinalizeReq) { r.MaxOpens = 0 },
-		func(r *FinalizeReq) { r.MaxOpens = 11 },
 		func(r *FinalizeReq) { r.MaxOpens = MaxOpens + 1 }, // 11 : refusé (D42-90)
 		func(r *FinalizeReq) { r.MaxOpens = 20 },
 		func(r *FinalizeReq) { r.KdfOps = 2 },
@@ -1272,7 +1271,7 @@ func progressAt(t *testing.T, s *Service, id string) sql.NullInt64 {
 	return sql.NullInt64{Int64: u.progress, Valid: ok && u.progress != 0}
 }
 
-// Envoi bloqué : aucun nouveau segment depuis 15 min → effacé (avant l'échéance de 3 h).
+// Envoi bloqué : aucun nouveau segment depuis 15 min → effacé (avant l'échéance de 6 h).
 // progress_at (minute du dernier segment reçu) n'existe que pendant l'envoi : NULL à la
 // création (la minute de création n'est pas stockée) et remis à NULL à la finalisation.
 func TestSweepStalledUpload(t *testing.T) {

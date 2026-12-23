@@ -124,7 +124,7 @@ func TestPlaceRendueApresExpiration(t *testing.T) {
 	})
 }
 
-// Salon de 7 jours : chaque jour le même nombre de trames (parJour, chacune effacée dans les
+// Salon de 7 jours : chaque jour le même nombre de trames (plafond, chacune effacée dans les
 // 24 h), soit 7 fois ce nombre au total : jamais « plein », et le fichier ne dépasse jamais la
 // place d'une journée (emplacements réutilisés).
 func TestSeptJoursJamaisPlein(t *testing.T) {
@@ -133,13 +133,11 @@ func TestSeptJoursJamaisPlein(t *testing.T) {
 		b := bancCompte(t, palierPro(), nil)
 		g, _, _ := salonSeptJours(t, b)
 		s := g.salon
-		envoyees := 0
 		for jour := range 7 {
 			for i := range plafond {
 				if _, err := b.m.Recevoir(g, trameD(dCinqMinutes, jour*plafond+i), nil); err != nil {
 					t.Fatalf("jour %d, trame %d : %v", jour, i, err)
 				}
-				envoyees++
 				if i%10 == 9 {
 					b.h.avancer(VieMessageMax / plafond * 10)
 					b.m.Tick()
@@ -148,9 +146,6 @@ func TestSeptJoursJamaisPlein(t *testing.T) {
 			if got := tailleConv(s); got > tailleDe(plafond) {
 				t.Fatal("fichier au-delà du plafond :", jour, got, tailleDe(plafond))
 			}
-		}
-		if envoyees <= 6*plafond {
-			t.Fatal("pré-condition :", envoyees)
 		}
 	})
 }
