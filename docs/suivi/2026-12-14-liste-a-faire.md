@@ -769,8 +769,11 @@ Maquette de l'app, 22 décembre 2026 (à valider par le propriétaire) :
     qui passe est chiffré, ce que le serveur et le téléphone gardent, et les fonctions en plus. Formulé d'après le code :
     un message chiffré reste sur le serveur jusqu'à sa réception, 7 jours au plus ; sur le téléphone il est chiffré,
     pas absent. À faire dans les apps pour que ce soit vrai : exclure les messages des sauvegardes du téléphone.
-  - premier lancement (`bienvenue.js`, à valider) : le nom part en fumée et devient le S, puis trois scènes (message qui
-    s'efface, numéro et e-mail effacés, message chiffré), « Créer un compte » et « Se connecter ».
+  - premier lancement (`bienvenue.js`, à valider) : la version à bulles et dessins est refusée ; à la place, quatre
+    phrases en grand dont la fumée écrit la suivante, « Créer un compte » et « Se connecter » ;
+  - déverrouillage : la photo de la personne et son pseudo dessous. À prévoir au code : la photo et le pseudo doivent
+    être lisibles avant l'ouverture du coffre (gardés sur l'appareil, chiffrés par la clé locale non extractible), et un
+    réglage pour les cacher, car quiconque tient le téléphone les voit ;
 - Décisions du propriétaire, 22 décembre 2026 :
   - photo et vidéo toujours en qualité d'origine, aucune retouche dans l'app (remplace la retouche prévue) ; les données
     cachées du fichier (lieu, appareil) restent retirées ;

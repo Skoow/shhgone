@@ -1,21 +1,21 @@
-// Premier lancement : le nom devient le S, le S monte, puis trois petites scènes disent l'app sans l'expliquer.
+// Premier lancement : quatre phrases en grand. Chacune part en fumée, et cette fumée écrit la suivante.
 {
-const brouille = (n, g) => { let s = ""; for (let i = 0; i < n; i++) { g = g * 16807 % 2147483647; s += "0123456789abcdef"[g & 15]; } return s; };
-const SCENES = [
-  ["Tes messages s'effacent.", () => `<div class="s1">${bulle(0, "Le code de la porte : 4817", "18:06", { r: 1 })}${bulle(1, "Merci, j'arrive", "18:07", { r: 1 })}</div>`],
-  ["Ni numéro, ni e-mail.", () => `<ul class="s2"><li>Numéro de téléphone</li><li>Adresse e-mail</li><li>Mot de passe</li><li>@lina</li></ul>`],
-  ["Personne d'autre ne peut lire.", () => `<div class="s3"><div class="b moi"><div class="peau">On se retrouve à 20 h, devant la gare. Ne le dis à personne.</div></div><div class="b moi chif" aria-hidden="true"><div class="peau">${brouille(92, 4817)}</div></div><i></i></div>`],
-];
-const PAS = 5600;
-ECRANS.bienvenue = () => `<div class="ecran accueilc"><div class="fondb" style="--motif:${motifDe("ouverture")}"></div><div class="marqueb">${LOGO}</div>
-  <div class="scene" data-a="scene"></div><h1 class="titreb" aria-live="off"></h1><div class="pointsb" role="tablist" aria-label="Présentation">${SCENES.map(([t], i) => `<button role="tab" data-a="scene" data-i="${i}" aria-label="${t}"><i></i></button>`).join("")}</div>
+const PHRASES = [["Shhgone"], ["Parle", "librement."], ["Puis", "ça s'efface."], ["Sans numéro,", "sans e-mail."], ["Même nous,", "on ne lit rien."]];
+const PASSE = 2700, TIENT = 2300;
+ECRANS.bienvenue = () => `<div class="ecran accueilc"><canvas class="mots" aria-hidden="true"></canvas><h1 class="lu-seul">Shhgone. Parle librement, puis ça s'efface. Sans numéro, sans e-mail. Même nous, on ne lit rien.</h1>
   <div class="bas2">${gros("Créer un compte", "etape1", "clair")}${gros("Se connecter", "dejacompte", "vide")}</div></div>`;
-const calmeB = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
-const scene = (x, i) => {
-  const e = $(".accueilc", x.el); if (!e) return; clearTimeout(x.tourb); e.dataset.i = i = i % SCENES.length; const [t, h] = SCENES[i], s = $(".scene", e); s.innerHTML = h(); $(".titreb", e).textContent = t; $(".titreb", e).animate?.([{ opacity: 0 }, { opacity: 1 }], 320);
-  $$(".pointsb button", e).forEach((b, j) => b.setAttribute("aria-selected", i === j));
-  if (!calmeB()) x.tourb = setTimeout(() => e.isConnected && scene(x, i + 1), PAS);
+window.bienvenue = (x) => {
+  const e = $(".accueilc", x.el), cv = $(".mots", e), calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  setTimeout(() => e.classList.add("posee"), calme ? 0 : 1500);
+  enFumee(PHRASES).then((peins) => {
+    if (!peins) return e.classList.add("sansgl"); if (calme) return peins(cv, 1, 1, 0);
+    const t0 = performance.now(); let avant = 0;
+    const im = (t) => { if (!e.isConnected) return; requestAnimationFrame(im); const s = Math.max(0, t - t0 - 900), n = Math.floor(s / (PASSE + TIENT)), q = Math.min(1, s % (PASSE + TIENT) / PASSE);
+      // Une phrase posée n'a besoin que de 20 images par seconde : seul le fond bouge.
+      if (q === 1 && t - avant < 50) return; avant = t; peins(cv, n, q, t / 1000); };
+    requestAnimationFrame(im);
+  });
 };
-ACT.scene = (x, b) => scene(x, b.dataset.i ? +b.dataset.i : +$(".accueilc", x.el).dataset.i + 1);
-window.bienvenue = (x) => { const e = $(".accueilc", x.el), d = ouverture(e, { nuit: true }); setTimeout(() => { if (!e.isConnected) return; e.classList.add("posee"); setTimeout(() => scene(x, 0), calmeB() ? 0 : 520); }, d ? d + 150 : 0); };
+// Retour dans l'app : le S se lève, la personne se reconnaît tout de suite.
+window.retrouve = (x) => { const o = $(".ouv", x.el), d = ouverture(o, { nuit: nuitOn(), lent: .8 }); setTimeout(() => o.isConnected && o.classList.add("posee"), d ? d - 250 : 0); };
 }
