@@ -33,8 +33,8 @@ class Monde {
   refusDroit: Error | null = null;
   /** Plafond du jour atteint (n° 30) : secondes jusqu'à minuit rendues par droit(). */
   limiteJour = new Map<number, number>();
-  /** Sièges à connexion directe permise. */
-  directs = new Set<number>();
+  /** « Masquer mon adresse IP » de chaque siège ; absent : salon (relais seulement). */
+  masques = new Map<number, boolean>();
   /** Codecs audio de l'appareil (RTCRtpReceiver.getCapabilities) ; null : inconnus. */
   codecs: RTCRtpCodec[] | null = null;
   /** Pistes lâchées par les éléments (liberer) ; `trop tard` : déjà arrêtée, ou sa connexion déjà fermée. */
@@ -81,7 +81,7 @@ class Monde {
         return pc as unknown as RTCPeerConnection;
       },
       codecsAudio: () => this.codecs,
-      direct: () => this.directs.has(siege),
+      ...(this.masques.has(siege) ? { masquerIp: () => this.masques.get(siege)! } : {}),
       flux: () => new FauxFlux() as unknown as MediaStream,
       alea: () => new Uint8Array(16).fill(this.ids.get(siege) ?? siege + 1),
       maintenant: () => this.t,
@@ -150,7 +150,7 @@ describe("filtre des candidats", () => {
 describe("connexion directe (conversations)", () => {
   it("adresses échangées dans les deux sens, relais gardé en secours ; adresse liée toujours retirée", async () => {
     const w = new Monde();
-    w.directs = new Set([0, 1]);
+    w.masques = new Map([[0, false], [1, false]]);
     const a = w.membre(0);
     const b = w.membre(1);
     await a.rejoindre(false);
@@ -166,18 +166,22 @@ describe("connexion directe (conversations)", () => {
     expect(JSON.stringify(w.envoyes)).not.toContain("198.51.100.77");
   });
 
-  it("un seul des deux masque son adresse : la sienne ne part jamais, et il n'utilise que le relais", async () => {
-    const w = new Monde();
-    w.directs = new Set([1]);
-    const a = w.membre(0);
-    const b = w.membre(1);
-    await a.rejoindre(false);
-    await b.rejoindre(false);
-    await w.avancer(10_000);
-    expect(w.pc(0).config.iceTransportPolicy).toBe("relay");
-    expect(w.pc(0).candidats.map((c) => c.candidate)).toEqual([RELAIS]);
-    expect(w.envoyes.filter((e) => e.de === 0 && e.m.k === "appel_signal" && e.m.x.includes("typ host"))).toEqual([]);
-    expect(w.pc(1).candidats.map((c) => c.candidate)).toEqual([RELAIS]);
+  it("un seul des deux masque son adresse : l'autre le voit, et les deux passent par le relais sans envoyer d'adresse directe", async () => {
+    for (const masque of [0, 1]) {
+      const w = new Monde();
+      w.masques = new Map([[0, masque === 0], [1, masque === 1]]);
+      const a = w.membre(0);
+      const b = w.membre(1);
+      await a.rejoindre(false);
+      await b.rejoindre(false);
+      await w.avancer(10_000);
+      expect([a.participants[0]!.masque, b.participants[0]!.masque]).toEqual([masque === 1, masque === 0]);
+      for (const s of [0, 1]) {
+        expect(w.pc(s).config.iceTransportPolicy).toBe("relay");
+        expect(w.pc(s).candidats.map((c) => c.candidate)).toEqual([RELAIS]);
+      }
+      expect(JSON.stringify(w.envoyes)).not.toContain("typ host");
+    }
   });
 });
 

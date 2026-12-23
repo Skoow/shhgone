@@ -3,8 +3,8 @@
 // - Maillage : une connexion WebRTC par paire de participants (6 au plus), sans serveur de
 //   média. Entre deux sièges, le plus petit numéro propose (offre), l'autre répond : jamais deux
 //   offres croisées.
-// - Relais TURN seulement (`iceTransportPolicy: "relay"`), sauf `DepsAppel.direct` (conversations) :
-//   aucun participant ne voit l'adresse IP d'un autre (spec §39.3.1). Défense en profondeur : tout candidat qui n'est pas
+// - Relais TURN seulement (`iceTransportPolicy: "relay"`), sauf appel direct d'une conversation
+//   (`DepsAppel.masquerIp`) : aucun participant ne voit l'adresse IP d'un autre (spec §39.3.1). Défense en profondeur : tout candidat qui n'est pas
 //   « typ relay » est jeté, à l'envoi comme à la réception, dans le SDP comme en candidat seul.
 //   Dans un salon, pour tout le monde et sans option : les « appels directs » Plus/Pro du 5 décembre sont
 //   retirés (décision du propriétaire du 6 décembre, campagne d'essais : « toujours avec
@@ -105,11 +105,12 @@ export type DepsAppel = {
    */
   codecsAudio?(): RTCRtpCodec[] | null;
   /**
-   * Connexion directe permise, le relais ne servant que si elle échoue (conversations, conception
-   * de la messagerie §9) ; absent ou faux : relais seulement, dans les deux sens (salons, ou
-   * « Masquer mon adresse IP »). Relu à chaque connexion.
+   * Conversations (conception de la messagerie §9) : « Masquer mon adresse IP ». Faux : connexion
+   * directe, le relais ne servant que si elle échoue. Vrai chez l'un des deux : les autres
+   * l'apprennent (`masque` de la présence) et tous passent par le relais. Absent (salons) : relais
+   * seulement, sans l'annoncer.
    */
-  direct?(): boolean;
+  masquerIp?(): boolean;
   /** Flux vide (new MediaStream) : chaque piste distante reçue est rangée dans un flux neuf. */
   flux(): MediaStream;
   alea(): Uint8Array;
@@ -174,7 +175,7 @@ export const BIPS_AVANT_MS = 3_000;
  * flux porte aussi une piste vidéo sans image (caméra coupée en face) : l'élément reste à
  * readyState 0 et play() ne se termine jamais (banc du 9 décembre, conception des appels §5.1).
  */
-export type Participant = { siege: number; video: boolean; muet: boolean; son: MediaStream | null; image: MediaStream | null; lien: "connexion" | "lie" | "coupe" };
+export type Participant = { siege: number; video: boolean; muet: boolean; /** Son adresse IP est masquée : l'appel passe par le relais. */ masque: boolean; son: MediaStream | null; image: MediaStream | null; lien: "connexion" | "lie" | "coupe" };
 
 /** Énergie audio cumulée (statistiques WebRTC totalAudioEnergy et totalSamplesDuration, en secondes). */
 export type Energie = { e: number; d: number };
@@ -289,7 +290,7 @@ export class Appel {
   #entree = false;
   /** Entrée en cours : changé par une annulation, relu après chaque attente de `rejoindre`. */
   #essai = 0;
-  #presents = new Map<number, { vu: number; video: boolean; muet: boolean; essais: number }>();
+  #presents = new Map<number, { vu: number; video: boolean; muet: boolean; masque: boolean; essais: number }>();
   /** Offres reçues avant nos identifiants (appelant gratuit, n° 8) : rejouées quand ils arrivent. */
   #offresTot = new Map<number, string>();
   /** Appelant gratuit sans identifiants : on les demande au premier participant. */
@@ -355,8 +356,9 @@ export class Appel {
     return this.#presents.size > 0 ? "sonne" : "aucun";
   }
 
-  #direct(): boolean {
-    return this.#d.direct?.() ?? false;
+  /** Connexion directe avec `siege` : ni lui ni nous ne masquons notre adresse IP. */
+  #direct(siege: number): boolean {
+    return this.#d.masquerIp?.() === false && this.#presents.get(siege)?.masque !== true;
   }
 
   /** Notre image (caméra seule), dans un flux neuf à chaque nouvelle piste ; null sans caméra. */
@@ -429,7 +431,7 @@ export class Appel {
       .map(([siege, p]) => {
         const x = this.#paires.get(siege);
         const lien = t - p.vu > PRESENCE_DOUTE_MS ? "coupe" : (x?.lien ?? "connexion");
-        return { siege, video: p.video, muet: p.muet, son: x?.son ?? null, image: x?.image ?? null, lien };
+        return { siege, video: p.video, muet: p.muet, masque: p.masque, son: x?.son ?? null, image: x?.image ?? null, lien };
       });
   }
 
@@ -883,7 +885,7 @@ export class Appel {
   recu(siege: number, m: MessageAppel): void {
     if (siege === this.#d.moi) return;
     const id = hex(m.appel);
-    if (m.k === "appel_present") return this.#present(siege, id, m.video, m.muet === true);
+    if (m.k === "appel_present") return this.#present(siege, id, m.video, m.muet === true, m.masque === true);
     if (m.k === "appel_sonne") return this.#sonne(siege, id, m.video, m.pour);
     if (id !== this.#id) return;
     if (m.k === "appel_fin") {
@@ -909,7 +911,7 @@ export class Appel {
     a.parts.push(m.x);
     if (a.parts.length < a.n) return;
     this.#morceaux.delete(cle);
-    const sdp = filtrerSdp(a.parts.join(""), this.#direct());
+    const sdp = filtrerSdp(a.parts.join(""), this.#direct(siege));
     if (m.sorte === "offre") {
       // Offres en rafale : une connexion établie ou trop récente n'est pas
       // refaite ; sinon chaque offre remplaçait la précédente et saturait notre file d'envoi.
@@ -955,7 +957,7 @@ export class Appel {
     this.#d.change();
   }
 
-  #present(siege: number, id: string, video: boolean, muet = false): void {
+  #present(siege: number, id: string, video: boolean, muet: boolean, masque: boolean): void {
     if (this.#id === null) this.#adopter(id);
     else if (id !== this.#id) {
       // Deux appels lancés en même temps : le plus petit identifiant l'emporte. Seulement tant
@@ -971,7 +973,7 @@ export class Appel {
       if (this.#dans) this.#annoncer(true);
     }
     const avant = this.#presents.get(siege);
-    this.#presents.set(siege, { vu: this.#d.maintenant(), video, muet, essais: avant?.essais ?? 0 });
+    this.#presents.set(siege, { vu: this.#d.maintenant(), video, muet, masque, essais: avant?.essais ?? 0 });
     if (this.appeles.has(siege)) this.#appele(siege, null);
     if (this.#dans) {
       this.debut ??= this.#d.maintenant();
@@ -1001,7 +1003,7 @@ export class Appel {
     this.#fermer(siege);
     const pc = this.#d.pair({
       iceServers: [{ urls: r.urls, username: r.username, credential: r.credential }],
-      iceTransportPolicy: this.#direct() ? "all" : "relay",
+      iceTransportPolicy: this.#direct(siege) ? "all" : "relay",
       bundlePolicy: "max-bundle",
       rtcpMuxPolicy: "require",
     });
@@ -1010,7 +1012,7 @@ export class Appel {
     const id = this.#id;
     pc.onicecandidate = (e) => {
       const c = e.candidate;
-      if (!c || !c.candidate || !candidatPermis(c.candidate, this.#direct()) || this.#paires.get(siege) !== p || !id) return;
+      if (!c || !c.candidate || !candidatPermis(c.candidate, this.#direct(siege)) || this.#paires.get(siege) !== p || !id) return;
       const x = JSON.stringify({ c: sansAdresseLiee(c.candidate), m: c.sdpMid ?? null, l: c.sdpMLineIndex ?? null });
       if (ASCII.test(x)) this.#mettre({ k: "appel_signal", appel: deHex(id), pour: siege, sorte: "glace", i: 0, n: 1, x });
     };
@@ -1157,7 +1159,7 @@ export class Appel {
     }
     if (!o || typeof o !== "object") return;
     const { c, m, l } = o as { c?: unknown; m?: unknown; l?: unknown };
-    if (typeof c !== "string" || !candidatPermis(c, this.#direct())) return;
+    if (typeof c !== "string" || !candidatPermis(c, this.#direct(siege))) return;
     if (m !== null && typeof m !== "string") return;
     if (l !== null && !(Number.isInteger(l) && (l as number) >= 0 && (l as number) < 16)) return;
     const cand: RTCIceCandidateInit = { candidate: sansAdresseLiee(c), sdpMid: m as string | null, sdpMLineIndex: l as number | null };
@@ -1182,7 +1184,7 @@ export class Appel {
 
   #decrire(siege: number, sorte: "offre" | "reponse", brut: string): void {
     const id = this.#id;
-    const sdp = filtrerSdp(brut, this.#direct());
+    const sdp = filtrerSdp(brut, this.#direct(siege));
     if (!id || !ASCII.test(sdp)) return this.#fermer(siege);
     const n = Math.ceil(sdp.length / MORCEAU);
     if (n > MORCEAUX_MAX) return this.#fermer(siege);
@@ -1249,7 +1251,7 @@ export class Appel {
     // l'appel précédent si elle attend encore.
     const reste = this.#file.filter((f) => f.m.k !== "appel_present");
     const fins = reste.filter((f) => f.m.k === "appel_fin");
-    const m: MessageAppel = { k: "appel_present", appel: deHex(this.#id), video: this.camera, ...(this.micro ? {} : { muet: true }) };
+    const m: MessageAppel = { k: "appel_present", appel: deHex(this.#id), video: this.camera, ...(this.micro ? {} : { muet: true }), ...(this.#d.masquerIp?.() ? { masque: true } : {}) };
     this.#file = [...fins, { m, depuis: t }, ...reste.filter((f) => f.m.k !== "appel_fin")];
     this.#pousser();
   }

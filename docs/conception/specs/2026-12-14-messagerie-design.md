@@ -362,12 +362,32 @@ lot de corrections du 16 décembre.
   - Relais : demande **0x08** sur la connexion des boîtes, pour une boîte abonnée sur cette connexion avec son
     jeton de lecture ; identifiants de 4 h, avec une étiquette tirée de l'empreinte du lecteur : le relais compte ses
     connexions par appareil sans connaître ni la boîte ni le compte.
-  - Adresse IP : en direct, les deux contacts voient l'adresse IP l'un de l'autre. L'option « **Masquer mon
-    adresse IP** » d'un seul des deux suffit : la sienne ne part jamais, et l'appel passe par le relais.
-  - Un seul appel à la fois : en prendre un second raccroche le premier ; un second contact qui appelle s'affiche
-    sans sonnerie.
-  - Limites : un contact hors ligne ne sonne pas (site : page fermée ; apps : notification vide à venir) et
-    n'a **pas encore de trace de l'appel manqué** : elle demande un message rangé, à faire avec les écrans.
+  - **Gratuits et sans limite de durée**, entre contacts seulement (décision du propriétaire, 23 décembre) ; le
+    bouton d'appel n'existe pas hors d'une discussion avec un contact. Seule borne technique : les identifiants du
+    relais, 4 h.
+  - Adresse IP : en direct, les deux contacts voient l'adresse IP l'un de l'autre. « **Masquer mon adresse IP** »
+    chez l'un **vaut pour les deux** (décision du propriétaire, 23 décembre) : l'autre le voit activé sans rien
+    faire (champ `masque` de la présence), l'appel passe par le relais, et aucune adresse directe ne part, ni
+    d'un côté ni de l'autre. Pris en compte au début de chaque appel.
+  - **Jamais de double appel** (décision du propriétaire, 23 décembre) : pendant un appel, un autre contact qui
+    appelle lit « occupé », et l'appelé reçoit seulement une notification d'appel manqué. L'appel s'arrête dès
+    qu'il est refusé, occupé ou sans réponse.
+  - Prouvé avec un vrai WebRTC, son et image, en direct et par le relais (`web/ui-e2e/appels-deux.spec.ts`).
+  - Limite, tant que les apps n'existent pas : un contact hors ligne ne sonne pas, et n'a pas de trace de l'appel
+    manqué. Voir « Sonner app fermée » ci-dessous.
+- **Sonner app fermée** (décision du propriétaire, 23 décembre ; à construire avec les apps) : app ouverte, en
+  arrière-plan ou fermée, le téléphone sonne ou notifie pour un message, un appel, une demande de contact et tout
+  ce qui le demande.
+  - Appel : l'appelant demande au serveur de **réveiller** les autres lecteurs de la boîte ; iPhone : notification
+    d'appel (PushKit) et écran d'appel du système (CallKit, qu'Apple impose alors) ; Android : message FCM
+    prioritaire et notification d'appel plein écran. Un appel sans réponse laisse un message rangé, lu comme
+    « appel manqué ».
+  - Le reste : notification ordinaire, vide, comme ci-dessous.
+  - Ce que le serveur apprend en plus : qu'il s'agit d'un appel (il le sait déjà par la demande de relais) ; Apple
+    ou Google : qu'un appel ou un message arrive, et quand, jamais de qui ni quoi.
+  - Limites dites honnêtement : « Forcer l'arrêt » sur Android coupe les notifications jusqu'à la réouverture ;
+    certaines marques arrêtent les apps en arrière-plan ; le mode silencieux et « Ne pas déranger » du téléphone
+    restent respectés.
 - **Notifications** (apps) : une inscription par appareil auprès d'Apple ou Google ; la notification est **vide**
   (« nouveau message ») ; l'app relève ses boîtes elle-même. Site : notifications du navigateur, même principe,
   sans effort particulier.
@@ -410,6 +430,8 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
 - **Aperçu des notifications** : aucun contenu (toujours) ; option « nom de l'expéditeur » désactivée par défaut.
 - **Captures d'écran** : bloquées sur Android (`FLAG_SECURE`), voile et alerte sur iPhone ; dit honnêtement
   contournable (photo d'un autre téléphone) ; impossible sur le site.
+- **Taille de l'app** (décision du propriétaire, 23 décembre) : 100, 125, 150 ou 200 % dans les réglages ; jamais de
+  zoom en pinçant dans l'app, sauf sur une photo ou une vidéo ouverte.
 - **Mode strict**, en un geste : tout ce qui précède au plus fermé.
 
 ## 10. Bloquer, signaler, supprimer

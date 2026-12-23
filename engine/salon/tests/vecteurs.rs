@@ -605,6 +605,7 @@ fn env_de(v: &Value) -> Enveloppe {
             appel: id16(&m["appel"]),
             video: m["video"].as_bool().unwrap(),
             muet: m["muet"].as_bool().unwrap_or(false),
+            masque: m["masque"].as_bool().unwrap_or(false),
         },
         "appel_fin" => Message::AppelFin {
             appel: id16(&m["appel"]),
@@ -705,10 +706,18 @@ fn env_vers(e: &Enveloppe) -> Value {
         Message::Retrait { cible } => json!({ "k": "retrait", "cible": hex(cible) }),
         Message::Ecrit => json!({ "k": "ecrit" }),
         Message::Activite { a } => json!({ "k": "activite", "a": a.nom() }),
-        Message::AppelPresent { appel, video, muet } => {
+        Message::AppelPresent {
+            appel,
+            video,
+            muet,
+            masque,
+        } => {
             let mut v = json!({ "k": "appel_present", "appel": hex(appel), "video": video });
             if *muet {
                 v["muet"] = json!(true);
+            }
+            if *masque {
+                v["masque"] = json!(true);
             }
             v
         }
@@ -1082,6 +1091,11 @@ fn messages() -> Value {
             "appel_present_muet",
             0,
             json!({ "k": "appel_present", "appel": h("messages/appel", 16), "video": false, "muet": true }),
+        ),
+        (
+            "appel_present_masque",
+            0,
+            json!({ "k": "appel_present", "appel": h("messages/appel", 16), "video": false, "masque": true }),
         ),
         (
             "appel_fin_gratuit",
@@ -2671,15 +2685,16 @@ fn salon_v3() {
         Message::Depart => 14,
         Message::Carnet { .. } => 15,
         Message::Rotation { .. } => 16,
+        Message::AppelPresent { masque: true, .. } => 25,
         Message::AppelPresent { muet, .. } => 17 + usize::from(*muet),
         Message::AppelFin { gratuit, .. } => 19 + usize::from(*gratuit),
         Message::AppelRefus { attente, .. } => 21 + usize::from(*attente),
         Message::AppelSonne { .. } => 23,
         Message::AppelSignal { .. } => 24,
         // Jamais encodée : une sorte d'une version future, seulement lue.
-        Message::Inconnu { .. } => 25,
+        Message::Inconnu { .. } => 26,
     };
-    for n in 0..25 {
+    for n in 0..26 {
         assert!(encodes.iter().any(|m| sorte(m) == n), "sorte {n} sans cas");
     }
     // Effacement : jamais effacé sans 0x0E pour les règles 1 à 3, même longtemps

@@ -67,7 +67,7 @@ export type Message =
   /** Action en cours (volatile) : enregistre un vocal, envoie un fichier. */
   | { k: "activite"; a: "vocal" | "fichier" }
   /** Appels (conception des appels), volatils. `appel` : identifiant de l'appel, 16 octets. Présence : envoyée à l'entrée puis à intervalle régulier. */
-  | { k: "appel_present"; appel: Uint8Array; video: boolean; muet?: boolean }
+  | { k: "appel_present"; appel: Uint8Array; video: boolean; muet?: boolean; masque?: boolean }
   /** `gratuit` : l'appel gratuit (2 min) est fini pour celui qui part (campagne d'essais, APPELS-10). */
   | { k: "appel_fin"; appel: Uint8Array; gratuit?: boolean }
   /** Sonnerie (D42-67) : sièges appelés, croissants, sans doublon, 1 à 50. */
@@ -360,6 +360,7 @@ fn lire_message(m: &JsValue) -> Option<Message> {
             appel: id("appel")?,
             video: get(m, "video").as_bool()?,
             muet: get(m, "muet").as_bool().unwrap_or(false),
+            masque: get(m, "masque").as_bool().unwrap_or(false),
         },
         "appel_fin" => Message::AppelFin {
             appel: id("appel")?,
@@ -518,11 +519,17 @@ fn message_js(m: &Message) -> Object {
             k(&o, "activite");
             set(&o, "a", a.nom());
         }
-        Message::AppelPresent { appel, video, muet } => {
+        Message::AppelPresent {
+            appel,
+            video,
+            muet,
+            masque,
+        } => {
             k(&o, "appel_present");
             set(&o, "appel", id_js(appel));
             set(&o, "video", *video);
             set(&o, "muet", *muet);
+            set(&o, "masque", *masque);
         }
         Message::AppelFin { appel, gratuit } => {
             k(&o, "appel_fin");

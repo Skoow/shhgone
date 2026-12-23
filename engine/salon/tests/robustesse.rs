@@ -251,6 +251,7 @@ fn modeles() -> Vec<Vec<u8>> {
             appel,
             video: true,
             muet: true,
+            masque: true,
         },
         Message::AppelFin {
             appel,

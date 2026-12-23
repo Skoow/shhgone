@@ -258,11 +258,14 @@ pub enum Message {
     /// Appel audio ou vidéo (conception des appels) : « je suis dans l'appel `appel` »,
     /// envoyé à l'entrée puis à intervalle régulier ; `video` : caméra allumée ; `muet` : micro
     /// coupé (campagne d'essais du 6 décembre, APPELS-4 : clé « muet » écrite seulement si vrai,
-    /// absente sinon ; un message sans elle reste celui d'avant, octet pour octet).
+    /// absente sinon ; un message sans elle reste celui d'avant, octet pour octet) ; `masque` : mon
+    /// adresse IP est masquée, donc l'appel passe par le relais des deux côtés (conversations ;
+    /// clé « masque », écrite seulement si vrai).
     AppelPresent {
         appel: IdMessage,
         video: bool,
         muet: bool,
+        masque: bool,
     },
     /// « Je quitte l'appel `appel`. » `gratuit` : l'appel gratuit (2 min) est fini pour moi
     /// (APPELS-10 ; clé « gratuit » écrite seulement si vrai).
@@ -565,12 +568,20 @@ fn ecrire(w: &mut Plafond, e: &Enveloppe) -> std::io::Result<()> {
             k(w, "activite")?;
             cle_texte(w, "a", a.nom())?;
         }
-        Message::AppelPresent { appel, video, muet } => {
+        Message::AppelPresent {
+            appel,
+            video,
+            muet,
+            masque,
+        } => {
             k(w, "appel_present")?;
             cle_id(w, "c", appel)?;
             write!(w, ",\"video\":{video}")?;
             if *muet {
                 w.write_all(b",\"muet\":true")?;
+            }
+            if *masque {
+                w.write_all(b",\"masque\":true")?;
             }
         }
         Message::AppelFin { appel, gratuit } => {
@@ -949,6 +960,7 @@ fn message(sorte: &str, o: &mut Map<String, Value>) -> Result<Message> {
                 _ => return invalide(),
             },
             muet: drapeau(o, "muet")?,
+            masque: drapeau(o, "masque")?,
         },
         "appel_fin" => Message::AppelFin {
             appel: id(o, "c")?,
@@ -1771,6 +1783,7 @@ mod tests {
                 appel: c,
                 video: false,
                 muet: true,
+                masque: true,
             },
             Message::AppelFin {
                 appel: c,
@@ -1810,6 +1823,10 @@ mod tests {
             (
                 format!(r#""k":"appel_present",{id},"video":true,"muet":false"#),
                 false,
+            ),
+            (
+                format!(r#""k":"appel_present",{id},"video":true,"masque":true"#),
+                true,
             ),
             (format!(r#""k":"appel_fin",{id},"gratuit":true"#), true),
             (format!(r#""k":"appel_fin",{id},"gratuit":"oui""#), false),

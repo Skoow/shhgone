@@ -15,11 +15,13 @@ async function lier(a: Compte, b: Compte, pseudo: string) {
   await b.c.accepter(r!);
 }
 
-type Bout = { appels: Appels; pcs: FauxPC[]; sons: (string | null)[]; pistes: ReturnType<typeof piste>[] };
+type Bout = { appels: Appels; manques: string[]; pcs: FauxPC[]; sons: (string | null)[]; pistes: ReturnType<typeof piste>[] };
 const ouverts: Appels[] = [];
+const nomDe = (ik: Uint8Array) => (ik.every((o, i) => o === a.ik()[i]) ? "alice" : ik.every((o, i) => o === b.ik()[i]) ? "bob" : "carole");
 function brancher(x: Compte, masquerIp = false): Bout {
   const pcs: FauxPC[] = [];
   const sons: (string | null)[] = [];
+  const manques: string[] = [];
   const pistes: Bout["pistes"] = [];
   const appels = ouvrirAppels({
     ik: x.ik(),
@@ -27,6 +29,7 @@ function brancher(x: Compte, masquerIp = false): Bout {
     relais: (ik) => x.c.messagerie().relais(ik),
     masquerIp: () => masquerIp,
     change: () => {},
+    manque: (ik, video) => void manques.push(`${nomDe(ik)}${video ? " vidéo" : ""}`),
     sonnerie: (m) => void sons.push(m),
     media: async (o) => {
       const l = [...(o.audio ? [piste("audio")] : []), ...(o.video ? [piste("video")] : [])];
@@ -48,7 +51,7 @@ function brancher(x: Compte, masquerIp = false): Bout {
   });
   x.surAppel = (ik, m) => appels.recu(ik, m);
   ouverts.push(appels);
-  return { appels, pcs, sons, pistes };
+  return { appels, manques, pcs, sons, pistes };
 }
 
 let srv: FauxServeur;
@@ -81,7 +84,7 @@ describe("appel à deux dans une conversation", () => {
     await attendre(() => expect(y.appels.de(a.ik())?.etat).toBe("sonne"));
     expect([x.sons.at(-1), y.sons.at(-1)]).toEqual(["sortant", "entrant"]);
     expect(y.appels.de(a.ik())!.sonnerie?.video).toBe(true);
-    await y.appels.decrocher(a.ik());
+    await y.appels.de(a.ik())!.decrocher();
     await attendre(() => {
       for (const z of [x, y]) {
         expect(z.pcs).toHaveLength(1);
@@ -102,30 +105,42 @@ describe("appel à deux dans une conversation", () => {
     expect([a.recus, b.recus]).toEqual([[], []]);
   });
 
-  it("« Masquer mon adresse IP » : relais seulement, aucune adresse directe envoyée", async () => {
+  it("« Masquer mon adresse IP » chez l'un : l'autre le voit, relais des deux côtés, aucune adresse directe envoyée", async () => {
     const x = brancher(a, true);
     const y = brancher(b);
     await x.appels.appeler(b.ik(), false);
     await attendre(() => expect(y.appels.de(a.ik())?.etat).toBe("sonne"));
-    await y.appels.decrocher(a.ik());
+    expect(y.appels.de(a.ik())!.participants[0]!.masque).toBe(true);
+    await y.appels.de(a.ik())!.decrocher();
     await attendre(() => expect([x.pcs[0]?.candidats.length, y.pcs[0]?.candidats.length]).toEqual([1, 1]));
-    expect(x.pcs[0]!.config.iceTransportPolicy).toBe("relay");
-    const signaux = b.appels.flatMap((m) => (m.k === "appel_signal" ? [m.x] : []));
+    for (const z of [x, y]) expect(z.pcs[0]!.config.iceTransportPolicy).toBe("relay");
+    const signaux = [...a.appels, ...b.appels].flatMap((m) => (m.k === "appel_signal" ? [m.x] : []));
     expect(signaux.length).toBeGreaterThan(0);
     expect(signaux.join("")).not.toContain("typ host");
   });
 
-  it("refusé : l'appelant le voit, plus rien ne sonne", async () => {
+  it("refusé : l'appelant le voit et son appel s'arrête, plus rien ne sonne, aucun appel manqué", async () => {
     const x = brancher(a);
     const y = brancher(b);
     await x.appels.appeler(b.ik(), false);
     await attendre(() => expect(y.appels.de(a.ik())?.etat).toBe("sonne"));
-    y.appels.de(a.ik())!.refuser();
-    await attendre(() => expect([...x.appels.de(b.ik())!.appeles.values()]).toEqual(["refus"]));
-    expect([x.sons.at(-1), y.sons.at(-1)]).toEqual([null, null]);
+    y.appels.refuser(a.ik());
+    await attendre(() => expect(x.appels.issue(b.ik())).toBe("refus"));
+    expect([x.appels.de(b.ik())!.etat, x.pistes.every((p) => p.arretee)]).toEqual(["aucun", true]);
+    expect([x.sons.at(-1), y.sons.at(-1), y.manques]).toEqual([null, null, []]);
   });
 
-  it("un second contact qui appelle pendant un appel ne sonne pas ; décrocher raccroche le premier", async () => {
+  it("l'appelant raccroche avant la réponse : un appel manqué", async () => {
+    const x = brancher(a);
+    const y = brancher(b);
+    await x.appels.appeler(b.ik(), true);
+    await attendre(() => expect(y.appels.de(a.ik())?.etat).toBe("sonne"));
+    x.appels.de(b.ik())!.quitter();
+    await attendre(() => expect(y.manques).toEqual(["alice vidéo"]));
+    expect([y.sons.at(-1), y.appels.de(a.ik())!.etat]).toEqual([null, "aucun"]);
+  });
+
+  it("un autre contact appelle pendant un appel : occupé pour lui, un appel manqué pour nous, l'appel en cours continue", async () => {
     const c = await compte(srv, "carole");
     await lier(c, b, "bob");
     await attendre(() => expect([...c.etat.conversations.values()].map((g) => [g.accepte, g.envois.length])).toEqual([[true, 0]]));
@@ -134,15 +149,14 @@ describe("appel à deux dans une conversation", () => {
     const z = brancher(c);
     await x.appels.appeler(b.ik(), false);
     await attendre(() => expect(y.appels.de(a.ik())?.etat).toBe("sonne"));
-    await y.appels.decrocher(a.ik());
+    await y.appels.de(a.ik())!.decrocher();
     await attendre(() => expect(x.appels.de(b.ik())!.participants).toHaveLength(1));
     const avant = y.sons.length;
     await z.appels.appeler(b.ik(), false);
-    await attendre(() => expect(y.appels.de(c.ik())?.etat).toBe("sonne"));
-    expect(y.sons).toHaveLength(avant);
-    await y.appels.decrocher(c.ik());
-    expect(y.appels.de(c.ik())!.etat).toBe("dans");
-    await attendre(() => expect(x.appels.de(b.ik())!.participants).toEqual([]));
+    await attendre(() => expect(z.appels.issue(b.ik())).toBe("occupe"));
+    expect([z.appels.de(b.ik())!.etat, y.manques, y.sons.length]).toEqual(["aucun", ["carole"], avant]);
+    expect([x.appels.de(b.ik())!.etat, y.appels.de(a.ik())!.etat]).toEqual(["dans", "dans"]);
+    await expect(y.appels.appeler(c.ik(), false)).rejects.toThrow("appel_en_cours");
   });
 
   it("contact retiré : ses messages d'appel sont ignorés, et rien ne lui part", async () => {
