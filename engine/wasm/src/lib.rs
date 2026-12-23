@@ -7,6 +7,8 @@
 //!   et est recopié dans un tampon `Zeroizing`, mis à zéro après usage. Les paramètres `&[u8]`,
 //!   `&str` et `String` de `wasm-bindgen` laissent leur copie dans la mémoire libérée sans
 //!   l'effacer : ils ne servent qu'aux données publiques (origine, base, en-tête, chiffré…).
+//!   Limite : le nom du partage et les noms de fichier sont des chaînes JavaScript ; la copie
+//!   faite par `wasm-bindgen` n'est pas effacée.
 //! - Un secret rendu à JavaScript est un `Uint8Array` (ou une chaîne) copié depuis un tampon
 //!   `Zeroizing` ; aucune fonction ne rend une clé AES : K_contenu et K_env restent chez le
 //!   fournisseur, derrière des objets opaques (`JsContentKeys`, `JsAccessKeys`).
@@ -941,8 +943,11 @@ pub fn seed_bytes(seed: &JsSeed) -> Uint8Array {
 /// Graine R lue dans un message du salon (32 octets, sinon `graine_invalide`) : comme une R
 /// déballée par `open`, elle ne donne que des clés d'ouverture (`contentKeysChecked`).
 #[wasm_bindgen(js_name = seedFromBytes)]
-pub fn seed_from_bytes(provider: &Provider, r: &[u8]) -> core::result::Result<JsSeed, JsValue> {
-    let r = Seed::from_slice(r).map_err(js_err)?;
+pub fn seed_from_bytes(
+    provider: &Provider,
+    r: &Uint8Array,
+) -> core::result::Result<JsSeed, JsValue> {
+    let r = Seed::from_slice(&secret(r)).map_err(js_err)?;
     Ok(JsSeed(Rc::new(SeedCell {
         p: Rc::new(Web(provider.clone())),
         r,
@@ -1182,7 +1187,7 @@ pub fn chunks_for(size: f64) -> core::result::Result<f64, JsValue> {
 
 #[wasm_bindgen(js_name = footprintFor)]
 pub fn footprint_for(size: f64) -> core::result::Result<f64, JsValue> {
-    sized(elements::footprint_for(n64(size)))
+    sized(elements::chunks_for(n64(size)))
 }
 
 /// Petit élément. Comme `isSmall`, une simple comparaison, même pour un nombre non entier
@@ -1334,8 +1339,8 @@ pub fn element_sealer(provider: &Provider, size: f64, first: f64, palier: Option
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_FINAL: &str = r#"
-/** Élément gardé (sealFinal) : `sealer`, numéro (`id`) du scelleur qui l'a chiffré, dont le moteur reprend la graine ; `clean` seulement pour un fichier. */
-export type FinalEntry = { kind: "text" | "file"; name: string; mime: string; size: number; first: number; sealer: number; clean?: string };
+/** Élément gardé (sealFinal) : `sealer`, numéro (`id`) du scelleur qui l'a chiffré, dont le moteur reprend la graine ; `clean` et `sha256` (hexadécimal minuscule) seulement pour un fichier. */
+export type FinalEntry = { kind: "text" | "file"; name: string; mime: string; size: number; first: number; sealer: number; clean?: string; sha256?: string };
 "#;
 
 const BAD_ENTRY: &str = "entree_invalide";
@@ -1415,6 +1420,7 @@ pub fn seal_final(
     palier: Option<f64>,
     sans_bourrage: Option<bool>,
 ) -> Promise {
+    let title = title.map(Zeroizing::new);
     let palier = palier_de(palier);
     let entries: core::result::Result<Vec<FinalEntry>, JsValue> =
         entries.iter().map(|e| final_entry(&e)).collect();
@@ -1424,26 +1430,17 @@ pub fn seal_final(
         if !creatable {
             return Err(js_err(Error::CleDejaUtilisee));
         }
-        let mut title = title;
-        let palier = match palier {
-            Ok(p) => p,
-            Err(e) => {
-                title.zeroize();
-                return Err(e);
-            }
-        };
         let fin = elements::seal_final_forme(
             &entries,
             &keys,
             rights.as_deref(),
             keep_ttl_h.map(n64),
-            palier,
-            title.as_deref(),
+            palier?,
+            title.as_ref().map(|t| t.as_str()),
             sans_bourrage.unwrap_or(false),
         )
-        .await;
-        title.zeroize();
-        let fin = fin.map_err(js_err)?;
+        .await
+        .map_err(js_err)?;
         let o = Object::new();
         set(&o, "bucket", &JsValue::from_f64(f64::from(fin.bucket)));
         set(&o, "header", &bytes(&fin.header));

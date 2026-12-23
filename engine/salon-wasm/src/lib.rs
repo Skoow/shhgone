@@ -13,9 +13,11 @@
 //!   invalide.
 //! - Secrets venus de JavaScript (clés, graines, états gardés, messages en clair) : reçus en
 //!   `&Uint8Array`, jamais en `&[u8]` (wasm-bindgen en laisserait une copie non effacée), et
-//!   copiés dans un tampon `Zeroizing`. Aucun secret n'est rendu à JavaScript, sauf ce que le serveur doit recevoir
+//!   copiés dans un tampon `Zeroizing`. Limite : un texte reçu en chaîne JavaScript (`&str`, champ
+//!   d'une enveloppe) laisse des copies non effacées dans la mémoire du module jusqu'à ce qu'elle
+//!   resserve. Aucun secret n'est rendu à JavaScript, sauf ce que le serveur doit recevoir
 //!   (`K_accès_s`, `K_preuve_s`, comme pour un partage), la clé SFrame de l'époque
-//!   (`exporterSframe`, pour les appels), les graines `R` des pièces dans les enveloppes lues et
+//!   (`exporterSframe`, gardée pour les apps, sans usage dans le site), les graines `R` des pièces dans les enveloppes lues et
 //!   `K_maître_s` (`cleMaitre` chez le créateur, champ `cle` d'un message `rotation` lu : elle va
 //!   dans le message de rotation et dans la preuve de membre chiffrée, D41-26) et `J_gestion`
 //!   (`jetonGestion`, en-tête `X-Shh-Manage` des routes du salon), et la graine d'une identité
@@ -48,7 +50,7 @@ type R<T> = core::result::Result<T, JsValue>;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TS_TYPES: &str = r#"
-/** Règle d'effacement : 0 jusqu'à la fin ou au renouvellement ; 1, 2, 3 : 1 min, 5 min, 1 h après la dernière lecture par les lecteurs attendus (le 0x0E du serveur fait foi). */
+/** Règle d'effacement : 0 jusqu'à la fin ou au renouvellement ; 1, 2, 3 : 30 s, 5 min, 1 h après la dernière lecture par les lecteurs attendus (le 0x0E du serveur fait foi). */
 export type Regle = 0 | 1 | 2 | 3;
 /** En-tête d'une trame, lisible sans clé (le serveur le lit), authentifié. */
 export type EnTete = { volatile: boolean; regle: Regle };
@@ -804,8 +806,8 @@ pub fn encoder(#[wasm_bindgen(unchecked_param_type = "Enveloppe")] e: &JsValue) 
 
 /// Lit une charge utile (sorte inconnue : `{ k: "inconnu", sorte }`, sans erreur).
 #[wasm_bindgen(unchecked_return_type = "Enveloppe")]
-pub fn decoder(octets_json: &[u8]) -> R<Object> {
-    salon::decoder(octets_json)
+pub fn decoder(octets_json: &Uint8Array) -> R<Object> {
+    salon::decoder(&Zeroizing::new(octets_json.to_vec()))
         .map(|e| enveloppe_js(&e))
         .map_err(js_err)
 }
