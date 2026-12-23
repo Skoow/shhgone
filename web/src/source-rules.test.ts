@@ -230,7 +230,7 @@ describe("règles de sources", () => {
     const geste = cx.slice(cx.search(/async function connecter\(/));
     const avantSc = geste.slice(0, geste.search(/seConnecter\(/));
     expect(avantSc.replace(/await $/, "")).not.toMatch(/preuve\(|obtenirPreuve|fetch|preparer[A-Z]|await /);
-    expect(geste).toMatch(/seConnecter\(parcours, preuve\)/);
+    expect(geste).toMatch(/seConnecter\(mobile \? "defaut" : "hybride", preuve\)/);
   });
   it("compte : s_profil et K_compte seulement dans account/", () => {
     expect(offenders(/s_profil|sProfil|kCompte|K_compte/, (r) => !r.startsWith("account/") && !r.startsWith("engine/"))).toEqual([]);

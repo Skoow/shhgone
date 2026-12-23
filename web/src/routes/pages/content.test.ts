@@ -529,7 +529,7 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     expect(lire("server/internal/salon/effacement.go")).toMatch(/DureeSalonGratuitHeures = 24\b/u);
     expect(lire("server/internal/salon/effacement.go")).toMatch(/DureeSalonMaxHeures\s+= 7 \* 24\b/u);
     // Salons jamais sauvegardés.
-    expect(lire("deploy/sauvegarder.sh")).toMatch(/Rien d'autre n'est sauvegardé : ni shares\.db, ni partages, ni salons/u);
+    expect(lire("deploy/sauvegarder.sh")).toMatch(/Rien d'autre n'est sauvegardé : ni shares\.db, ni messagerie\.db, ni stats\.db, ni partages, ni/u);
   });
 
   test("Confidentialité : RGPD art. 13 (données, finalités et bases, durées, destinataires, transferts, droits, CNIL), avec et sans compte", () => {

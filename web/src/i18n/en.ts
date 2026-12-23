@@ -682,7 +682,7 @@ export const en = {
   "viewer.pdf.zoomOut": "Zoom out",
   "viewer.pdf.fit": "Fit to width",
   "viewer.pdf.page": "Page {k} of {n}",
-  "viewer.pdf.limit": "Preview limited to the first {k} of {n} pages.",
+  "viewer.pdf.limit": "Preview limited to the first {k} of {n}\u00a0pages.",
   "viewer.prev": "Previous item",
   "viewer.next": "Next item",
   "viewer.count": "{k} / {n}",

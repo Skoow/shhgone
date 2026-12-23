@@ -170,16 +170,17 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
     throw new ServerStartError(`${(e as Error).message} : ${stderr.toString("utf8")}`, dataDir, Buffer.concat(out), stderr);
   }
 
-  const stop = async () => {
-    if (alive()) {
-      proc.kill("SIGTERM");
-      let force = false;
-      const t = setTimeout(() => (force = proc.kill("SIGKILL")), 5_000);
-      await closed;
-      clearTimeout(t);
-      if (force) throw new Error("le serveur ne s'est pas arrêté en 5 s");
-    }
+  /** Arrêt demandé ; après `ms`, arrêt forcé. Rend vrai s'il a fallu forcer. */
+  const arreter = async (ms: number) => {
+    let force = false;
+    const t = setTimeout(() => (force = proc.kill("SIGKILL")), ms);
+    if (alive()) proc.kill("SIGTERM");
     await closed;
+    clearTimeout(t);
+    return force;
+  };
+  const stop = async () => {
+    if (await arreter(10_000)) throw new Error("le serveur ne s'est pas arrêté en 10 s");
   };
   return {
     origin: `http://${addr}`,
@@ -194,12 +195,9 @@ export async function startServer(opts: StartOpts = {}): Promise<TestServer> {
       await closed;
     },
     async dispose() {
-      try {
-        await stop();
-      } finally {
-        rmSync(dataDir, { recursive: true, force: true });
-        retirerSecrets();
-      }
+      await arreter(5_000); // une page encore ouverte peut retenir un téléchargement : forcé sans erreur
+      rmSync(dataDir, { recursive: true, force: true });
+      retirerSecrets();
     },
   };
 }

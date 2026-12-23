@@ -78,7 +78,7 @@ test("segment de données altéré pendant « Télécharger » : dit, et rien n'
   await page.route("**/api/shares/segments/1", async (r) => {
     const res = await r.fetch();
     const body = Buffer.from(await res.body());
-    body[body.length >> 1]! ^= 1;
+    body[100_000]! ^= 1; // dans les données du fichier, pas dans le bourrage
     await r.fulfill({ response: res, body });
   });
   await page.getByRole("button", { name: "Télécharger rapport.bin" }).click();
