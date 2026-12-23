@@ -23,7 +23,7 @@ export type Shh = {
   foreignRequests: string[];
   /**
    * Pose les mêmes gardes sur un autre contexte (autre navigateur). Fait d'office pour tout
-   * `browser.newContext` du test ; les exceptions le sont par `pageErrors`.
+   * `browser.newContext` du test (exceptions : `pageErrors`).
    */
   garder(ctx: BrowserContext): Promise<void>;
 };
@@ -232,6 +232,17 @@ function principale(r: Request): boolean {
   }
 }
 
+function noterExceptions(ctx: BrowserContext, seen: string[]): void {
+  const webkit = ctx.browser()?.browserType().name() === "webkit";
+  ctx.on("weberror", (e) => {
+    const err = e.error();
+    // WebKit annonce ainsi un fetch vers notre propre origine coupé par un rechargement ;
+    // la promesse, elle, est rejetée et attrapée par le site.
+    if (webkit && /^Fetch API cannot load http: \/127\.0\.0\.1:\d+\/\S+ due to access control checks\.$/.test(`${err.name}: ${err.message}`)) return;
+    seen.push(`${err.name}: ${err.message} (${e.page()?.url() ?? "?"})`);
+  });
+}
+
 /** Démo servie comme par GitHub Pages (pages-server.ts) : `url` = origine + « /shhgone/ ». */
 export type Demo = {
   origin: string;
@@ -274,19 +285,11 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
           };
         });
       const seen: string[] = [];
-      const garder = (c: BrowserContext) =>
-        c.on("weberror", (e) => {
-          const err = e.error();
-          // WebKit annonce ainsi un fetch vers notre propre origine coupé par un rechargement ;
-          // la promesse, elle, est rejetée et attrapée par le site.
-          if (browserName === "webkit" && /^Fetch API cannot load http: \/127\.0\.0\.1:\d+\/\S+ due to access control checks\.$/.test(`${err.name}: ${err.message}`)) return;
-          seen.push(`${err.name}: ${err.message} (${e.page()?.url() ?? "?"})`);
-        });
-      garder(context);
+      noterExceptions(context, seen);
       const nouveau = browser.newContext;
       browser.newContext = async (o) => {
         const c = await nouveau.call(browser, o);
-        garder(c);
+        noterExceptions(c, seen);
         c.on("request", (r) => {
           const u = new URL(r.url());
           if (/^https?:$/.test(u.protocol) && !["127.0.0.1", "localhost"].includes(u.hostname)) seen.push(`requête vers un tiers : ${u.origin}`);
@@ -307,7 +310,7 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
    * `comptes` : compte activé (e2e/server.ts, StartOpts.comptes), pour compte.spec.ts.
    */
   shhServer: [{}, { option: true }],
-  shh: async ({ page, browser, shhServer }, use) => {
+  shh: async ({ page, browser, shhServer, pageErrors }, use) => {
     // 30 s : dans la CI, sous la charge des navigateurs, deux démarrages ont dépassé 10 s (job
     // appels, 17 décembre 2026 ; le serveur fait ≈ 100 fsync en démarrant). Un serveur qui
     // s'arrête échoue toujours aussitôt.
@@ -320,7 +323,10 @@ export const test = base.extend<{ shh: Shh; demo: Demo; shhServer: Pick<StartOpt
       await probe(server.origin + "/");
       retryFirstGoto(page, origin);
       const g = await guard(page.context(), origin);
-      const garder = async (ctx: BrowserContext) => void (await guard(ctx, origin, g));
+      const garder = async (ctx: BrowserContext) => {
+        await guard(ctx, origin, g);
+        if (ctx.browser() !== browser) noterExceptions(ctx, pageErrors);
+      };
       browser.newContext = async (o) => {
         const ctx = await nouveau(o);
         await garder(ctx);

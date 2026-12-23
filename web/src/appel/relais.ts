@@ -1,5 +1,5 @@
 // Identifiants du relais d'appel rendus par le serveur (TURN « REST » ; salon : POST /api/rooms/call ;
-// conversations : demande 0x08 du WebSocket des boîtes).
+// conversations : demande 0x08 sur la connexion des boîtes).
 /**
  * `gratuit` : appel gratuit d'un salon (D42-66), coupé par le relais à `ttlS` ; `attenteS` : délai
  * avant le prochain appel gratuit dans ce salon, compté depuis la réponse (0 sinon).
