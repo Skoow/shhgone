@@ -103,6 +103,21 @@ if copie_bases "$d2" "$r2" >/dev/null 2>&1; then ko "base abîmée copiée"; fi
 [ -z "$(ls -A "$r2")" ] || ko "copie partielle gardée : $(ls -A "$r2")"
 ok "base abîmée : échec, rien de gardé"
 
+# Installation interrompue après la montée d'un schéma : la copie d'avant est gardée si elle vient
+# de l'image toujours en service ; d'une autre image, ou au même schéma : refaite.
+d3=$work/v3/data r3=$work/v3/retour
+donnees "$d3"
+copie_bases "$d3" "$r3" sha256:ancienne >/dev/null || ko "copie (image) refusée"
+sqlite3 "$d3/comptes.db" "INSERT INTO comptes VALUES(x'03');"
+copie_bases "$d3" "$r3" sha256:ancienne >/dev/null || ko "copie au même schéma refusée"
+[ "$(compte "$r3/comptes.db" comptes)" = 2 ] || ko "copie au même schéma pas refaite"
+migrer "$d3"
+copie_bases "$d3" "$r3" sha256:ancienne >/dev/null || ko "copie gardée : refus"
+[ "$(version "$r3/shares.db")" = 6 ] || ko "installation interrompue : bonne copie écrasée par la base déjà montée"
+copie_bases "$d3" "$r3" sha256:autre >/dev/null || ko "copie d'une autre image refusée"
+[ "$(version "$r3/shares.db")" = 7 ] || ko "copie d'une autre image gardée"
+ok "installation interrompue : la copie d'avant la montée de schéma est gardée"
+
 # --- 2. Remise --------------------------------------------------------------------------------
 migrer "$d"
 sortie=$(restaurer_bases "$d" "$r") || ko "remise refusée"
@@ -120,9 +135,9 @@ ok "copie effacée ; remise sans copie : refus"
 # --- 3 à 5. mettre_en_service (commun.sh), avec dc et check imités ----------------------------
 eval "$(sed -n '/^mettre_en_service() {$/,/^}$/p' "$here/commun.sh")"
 # Cause du refus et bilan encadré (commun.sh), pour vérifier que la vraie cause y est écrite.
-eval "$(sed -n '/^refus_controle() {$/,/^}$/p;/^afficher_bilan() {$/,/^}$/p' "$here/commun.sh")"
+eval "$(sed -n '/^refus_controle() {$/,/^}$/p;/^afficher_bilan() {$/,/^}$/p;/^sortie_sure() {$/,/^}$/p;/^sortie_finir() {$/,/^}$/p' "$here/commun.sh")"
 # shellcheck disable=SC2034 # lues par les fonctions chargées par eval
-bilan_titre="" bilan_lignes=() cause_controle=""
+bilan_titre="" bilan_lignes=() cause_controle="" sortie_pid=""
 # Résultat noté pour le tableau de bord (D42-71) : noter_deploiement, comme commun.sh.
 # shellcheck source=deploy/entretien.sh
 . "$here/entretien.sh"
@@ -161,12 +176,16 @@ lancer() {
 		}
 		check() {
 			printf 'check %s\n' "$1" >>"$racine/dc.log"
+			if [ -n "${COUPER:-}" ]; then
+				echo "contrôle" # le terminal est fermé après cette ligne
+				until [ -e "$COUPER" ]; do sleep 0.1; done
+			fi
 			[ "$1" = sha256:ancienne ] || [ "$issue" = ok ] || {
 				refus_controle "verify-site : /v/release.json illisible (EACCES)"
 				return 1
 			}
 		}
-		trap afficher_bilan EXIT
+		trap 'afficher_bilan; sortie_finir' EXIT
 		mettre_en_service sha256:nouvelle 2.0.0 "$(printf 'b%.0s' {1..40})" "${4:-suite}"
 	)
 }
@@ -213,6 +232,34 @@ grep -q '^  Cause             : verify-site : /v/release.json illisible (EACCES)
 grep -q 'ÉCHEC du contrôle (verify-site : /v/release.json illisible (EACCES)) : retour à sha256:ancienne' "$racine/sortie" || ko "message d'échec sans la cause"
 deploiement "$racine" false false true || ko "échec avec retour fait non noté : $(cat "$racine/entretien/entretien.json" 2>&1)"
 ok "contrôle raté : nouveau serveur arrêté, base migrée remise, ancienne image relancée ; échec noté, cause réelle dans le bilan"
+# 4 bis. Fenêtre SSH coupée pendant le contrôle de la nouvelle image : le script va au bout.
+racine=$work/ms-coupe
+donnees "$racine/data"
+export proprio racine COUPER="$racine/coupe"
+export -f lancer migrer version mettre_en_service refus_controle afficher_bilan sortie_sure sortie_finir \
+	copie_bases copie_a_garder restaurer_bases effacer_copie _base_sql _effacer noter_deploiement entretien_ecrire
+python3 -I - "$racine" <<'EOF'
+import os, pty, sys, time
+r = sys.argv[1]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("bash", ["bash", "-c", 'set -euo pipefail; BASES_NOMS=(shares comptes paiements) bilan_titre="" bilan_lignes=() cause_controle="" sortie_pid=""; trap : HUP; lancer "$racine" ko 1'])
+vu = b""
+while "contrôle\r\n".encode() not in vu:
+    try:
+        vu += os.read(fd, 4096)
+    except OSError:
+        sys.exit("arrêt avant le contrôle : " + vu.decode(errors="replace"))
+os.close(fd)
+time.sleep(0.3)
+open(r + "/coupe", "w").close()
+os.waitpid(pid, 0)
+EOF
+unset COUPER; export -n proprio
+[ "$(appels "$racine")" = "sha256:ancienne stop shhdrop|sha256:nouvelle up -d --remove-orphans|check sha256:nouvelle|sha256:nouvelle stop shhdrop|sha256:ancienne up -d --remove-orphans|check sha256:ancienne|" ] ||
+	ko "fenêtre coupée : retour arrière incomplet : $(appels "$racine")"
+[ "$(version "$racine/data/shares.db")" = 6 ] || ko "fenêtre coupée : base non remise"
+ok "fenêtre SSH coupée pendant le contrôle : retour arrière fait quand même"
 # Sans migration : rien n'est remis (rien de perdu).
 racine=$work/ms-ko-sans
 donnees "$racine/data"
@@ -242,7 +289,7 @@ donnees "$racine/data"
 		}
 	}
 	printf '%s\n' "$cur" >.release
-	trap afficher_bilan EXIT
+	trap 'afficher_bilan; sortie_finir' EXIT
 	mettre_en_service sha256:ancienne 1.0.0 "$cur_c" retour
 ) >"$racine/sortie" 2>&1 && ko "réinstallation ratée : succès rendu"
 grep -q ' down' "$racine/dc.log" && ko "réinstallation ratée : pile arrêtée (site hors ligne) : $(tr '\n' '|' <"$racine/dc.log")"

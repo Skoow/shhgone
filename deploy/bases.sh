@@ -12,7 +12,8 @@
 #     (« sqlite3 .backup », sous le compte propriétaire de la base), intégrité vérifiée, droits
 #     0600, sur le volume chiffré (dossier <SHH_DATA_ROOT>/retour, même système de fichiers que
 #     les données, refus sinon), avec la version du schéma de chaque base ; l'ancienne copie est
-#     d'abord effacée (shred) ;
+#     d'abord effacée (shred), sauf celle d'une installation interrompue après la montée d'un
+#     schéma : la seule que l'image en service (notée dans « image ») sache ouvrir ;
 #   - restaurer_bases : retour arrière, serveur arrêté : chaque base dont le schéma a changé depuis
 #     la copie est remise à la copie (l'ancienne image ne l'ouvrirait pas) ; une base au même
 #     schéma est gardée telle quelle (rien de perdu). Dit ce qui est perdu ;
@@ -63,13 +64,25 @@ _effacer() {
 effacer_copie() {
 	local d=$1
 	[ -d "$d" ] && [ ! -L "$d" ] || return 0
-	_effacer "$d"/*.db "$d"/*.db-wal "$d"/*.db-shm "$d"/*.db-journal "$d/versions"
+	_effacer "$d"/*.db "$d"/*.db-wal "$d"/*.db-shm "$d"/*.db-journal "$d/versions" "$d/image"
 }
 
-# copie_bases <dossier des données> <dossier de la copie> : copie cohérente de chaque base
-# présente, serveur arrêté. Rend 1 (et efface ce qui a été copié) si une copie échoue.
+# copie_a_garder <dossier des données> <dossier de la copie> <image en service> : vrai si une
+# installation interrompue a laissé une copie complète, faite pour cette même image, et qu'une base
+# a changé de schéma depuis.
+copie_a_garder() {
+	local b v
+	[ -f "$2/versions" ] && [ -n "$3" ] && [ "$(cat "$2/image" 2>/dev/null)" = "$3" ] || return 1
+	while read -r b v; do
+		[ "$(_base_sql "$1/$b.db" ".timeout 10000" "PRAGMA user_version;" 2>/dev/null)" = "$v" ] || return 0
+	done <"$2/versions"
+	return 1
+}
+
+# copie_bases <dossier des données> <dossier de la copie> [image en service] : copie cohérente de
+# chaque base présente, serveur arrêté. Rend 1 (et efface ce qui a été copié) si une copie échoue.
 copie_bases() {
-	local data=$1 dest=$2 b db v ok uid gid
+	local data=$1 dest=$2 image=${3:-} b db v ok uid gid
 	command -v sqlite3 >/dev/null 2>&1 ||
 		{ echo "copie des bases : sqlite3 introuvable (apt install sqlite3, README §1)" >&2 && return 1; }
 	[ -d "$data" ] && [ ! -L "$data" ] || { echo "copie des bases : $data absent" >&2 && return 1; }
@@ -83,6 +96,10 @@ copie_bases() {
 	# chiffré, et la remise est un simple renommage.
 	[ "$(stat -c %d "$dest")" = "$(stat -c %d "$data")" ] ||
 		{ echo "copie des bases : $dest n'est pas sur le volume des données : refus" >&2 && return 1; }
+	if copie_a_garder "$data" "$dest" "$image"; then
+		echo "  copie du $(date -r "$dest/versions" '+%d/%m/%Y à %H:%M') gardée (installation interrompue après la montée d'un schéma)"
+		return 0
+	fi
 	effacer_copie "$dest"
 	_effacer "$dest/versions.tmp"
 	(umask 077 && : >"$dest/versions.tmp") || return 1
@@ -100,7 +117,7 @@ copie_bases() {
 		fi
 		printf '%s %s\n' "$b" "$v" >>"$dest/versions.tmp"
 	done
-	mv -f -- "$dest/versions.tmp" "$dest/versions"
+	printf '%s\n' "$image" >"$dest/image" && mv -f -- "$dest/versions.tmp" "$dest/versions" || return 1
 	sed 's/^/  copie : /; s/ \([0-9]*\)$/.db (schéma \1)/' "$dest/versions"
 }
 

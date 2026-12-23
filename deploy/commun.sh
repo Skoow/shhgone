@@ -492,9 +492,11 @@ preflight() {
 		# part l'installation ; sans lui (kit seul), rien n'est vérifié ici.
 		if [ "${essai:-0}" != 1 ]; then
 			f=web/src/paiement/note.ts
+			# (Texte lu en entier avant la recherche : « grep | grep -q » sous pipefail échoue par
+			# hasard quand le second trouve et ferme le tube.)
 			if [ -f "${here:-.}/../$f" ] &&
-				grep -vE '^[[:space:]]*(//|\*|/\*)' "${here:-.}/../$f" |
-				grep -qE '\[(À COMPLÉTER|à vérifier|à désigner|TO BE COMPLETED|to be checked|to be appointed)'; then
+				grep -qE '\[(À COMPLÉTER|à vérifier|à désigner|TO BE COMPLETED|to be checked|to be appointed)' \
+					<<<"$(grep -vE '^[[:space:]]*(//|\*|/\*)' "${here:-.}/../$f")"; then
 				die "paiement réel refusé : emplacements « [À COMPLÉTER : …] » encore dans $f (docs/juridique/avant-la-vente.md, README §13)"
 			fi
 		fi
@@ -526,7 +528,7 @@ preflight() {
 $pbs"
 	# Simple avertissement : la détection ne connaît que dm-crypt (LUKS), pas d'autre montage.
 	src=$(findmnt -no SOURCE -T "$SHH_DATA_ROOT")
-	if ! lsblk -s -n -o TYPE "$src" 2>/dev/null | grep -qx crypt; then
+	if ! grep -qx crypt <<<"$(lsblk -s -n -o TYPE "$src" 2>/dev/null)"; then
 		printf 'AVERTISSEMENT : %s (%s) ne semble pas être sur un volume LUKS (spec §22).\n' "$SHH_DATA_ROOT" "$src" >&2
 	fi
 }
@@ -594,7 +596,7 @@ check() {
 		return 1
 	}
 	# 3. La page d'accueil arrive avec les en-têtes du serveur Go.
-	site -o /dev/null -D - "https://$SHH_DOMAIN/" | grep -qi '^strict-transport-security:' || {
+	grep -qi '^strict-transport-security:' <<<"$(site -o /dev/null -D - "https://$SHH_DOMAIN/")" || {
 		refus_controle "page d'accueil sans Strict-Transport-Security"
 		return 1
 	}
@@ -602,8 +604,8 @@ check() {
 	#    rendent que la page de maintenance (503, marqueur) : jamais d'ouverture par erreur.
 	if [ "$preprod" = 1 ]; then
 		for i in / /api/captcha; do
-			curl -sS --noproxy '*' --max-time 10 --cacert "$ca" --resolve "$SHH_DOMAIN:443:127.0.0.1" \
-				-o /dev/null -D - "https://$SHH_DOMAIN$i" | tr -d '\r' | grep -qix 'x-shhdrop-etat: maintenance' || {
+			grep -qix 'x-shhdrop-etat: maintenance' <<<"$(curl -sS --noproxy '*' --max-time 10 --cacert "$ca" \
+				--resolve "$SHH_DOMAIN:443:127.0.0.1" -o /dev/null -D - "https://$SHH_DOMAIN$i" | tr -d '\r')" || {
 				refus_controle "préproduction, mais https://$SHH_DOMAIN$i ne rend pas la page de maintenance au public"
 				return 1
 			}
@@ -831,8 +833,9 @@ integrite_apres() {
 }
 # integrite_ecrits_deploy : lignes « quoi : chemin » de ce que deploy.sh (ou preprod.sh) écrit
 # lui-même pendant l'installation, après le contrôle d'avant : fichiers d'état deploy/.release*,
-# manifestes vérifiés deploy/.provenance/<x.y.z>/ (dossiers et fichiers), commit installé (V2),
-# unité du pare-feu du relais et son lien d'activation. Ajoutées à la liste gardée pour
+# manifestes vérifiés deploy/.provenance/<x.y.z>/ et ceux de deploy/.preprod/<commit>/ (dossiers et
+# fichiers), commit installé (V2), ports réservés au relais (sysctl), unité du pare-feu du relais et
+# son lien d'activation. Ajoutées à la liste gardée pour
 # « refaire --attendu » : sans elles, il refusait (et urgence.sh integrite aurait noté une
 # fausse compromission ; 8 décembre). Chemins fixes, écrits par ce script seulement.
 integrite_ecrits_deploy() {
@@ -846,7 +849,8 @@ integrite_ecrits_deploy() {
 			printf '%s\n' "$reel/deploy/.provenance"
 			find "$reel/deploy/.provenance" -mindepth 1 2>/dev/null || true
 		fi
-		printf '%s\n' "$VERROUS_COMMIT_INSTALLE" "$r/etc/systemd/system/$u" "$r/etc/systemd/system/multi-user.target.wants/$u"
+		if [ -d "$reel/deploy/.preprod" ]; then find "$reel/deploy/.preprod" 2>/dev/null || true; fi
+		printf '%s\n' "$VERROUS_COMMIT_INSTALLE" "$r/etc/sysctl.d/60-shhdrop-relais.conf" "$r/etc/systemd/system/$u" "$r/etc/systemd/system/multi-user.target.wants/$u"
 	} | while IFS= read -r p; do
 		printf 'changé : %s\najouté : %s\nretiré : %s\nchangé-droits : %s\n' "$p" "$p" "$p" "$p"
 	done
@@ -873,7 +877,7 @@ integrite_refaire() {
 		chmod 0600 -- "$t" && mv -f -- "$t" "$f"; then
 		printf 'AVERTISSEMENT : base d'"'"'intégrité NON refaite. Liste acceptée par le contrôle d'"'"'avant (%s) :\n' "$f" >&2
 		if [ -n "$integrite_acceptes" ]; then printf '%s\n' "$integrite_acceptes" | sed 's/^/- /' >&2; else echo "(aucune différence : base propre avant l'installation)" >&2; fi
-		echo "plus ce que deploy.sh écrit lui-même (deploy/.release*, deploy/.provenance, commit installé, unité du pare-feu du relais)" >&2
+		echo "plus ce que deploy.sh écrit lui-même (deploy/.release*, deploy/.provenance, deploy/.preprod, commit installé, ports et pare-feu du relais)" >&2
 		printf 'Tout de suite (rien d'"'"'autre lancé depuis) : sudo %s/deploy/integrite.sh refaire --attendu %s "%s"\nIl refuse toute autre différence ; s'"'"'il refuse : sudo %s/deploy/urgence.sh integrite\n' \
 			"$depot" "$f" "$1" "$depot" >&2
 	else
@@ -901,6 +905,24 @@ integrite_fin() {
 	fi
 	[ -z "$bilan_titre" ] || alertes_etat
 	afficher_bilan
+	sortie_finir
+}
+# sortie_sure : à partir d'ici, une fenêtre SSH qui se coupe n'arrête plus le script (la nouvelle
+# image a pu monter le schéma des bases : il va au bout, contrôle et retour arrière compris). Le
+# signal est ignoré, et l'affichage passe par un cat qui continue de lire une fois le terminal
+# perdu : écrire dedans directement échouerait, donc arrêterait le script (set -e).
+# sortie_finir : tout est affiché avant la fin du script.
+sortie_pid=""
+sortie_sure() {
+	trap '' HUP
+	exec 3>&1 4>&2 > >(cat 2>/dev/null || cat >/dev/null) 2>&1
+	sortie_pid=$!
+}
+sortie_finir() {
+	[ -n "$sortie_pid" ] || return 0
+	exec >&3 2>&4 3>&- 4>&-
+	wait "$sortie_pid" || true
+	sortie_pid=""
 }
 
 # mettre_en_service <état> <version> <commit> <suite|retour> : démarre l'image de cet état, la
@@ -913,10 +935,11 @@ integrite_fin() {
 # (qui refuserait une base plus récente) ; la copie est effacée dès que l'issue est connue.
 mettre_en_service() {
 	local new=$1 new_v=$2 new_c=$3 mode=$4 copie=0 donnees=$SHH_DATA_ROOT/data retour=$SHH_DATA_ROOT/retour
+	sortie_sure
 	if [ "$new" != "$cur" ] && etat_valide "$cur"; then
 		echo "arrêt de $cur et copie des bases (retour arrière possible même après une migration de schéma)"
 		dc "$cur" stop shhdrop || true
-		if ! copie_bases "$donnees" "$retour"; then
+		if ! copie_bases "$donnees" "$retour" "$cur"; then
 			dc "$cur" up -d --remove-orphans || true
 			die "copie des bases impossible : mise à jour annulée, $cur relancée"
 		fi
@@ -953,8 +976,11 @@ mettre_en_service() {
 			echo "en service : $new (web-v$new_v, commit $new_c)"
 		fi
 		bilan_titre="MISE À JOUR RÉUSSIE : web-v$new_v EN LIGNE"
-		[ "$new_v" = preprod ] && bilan_titre="PRÉPRODUCTION EN SERVICE"
 		bilan_lignes=("Version en ligne  : web-v$new_v" "Commit            : $new_c" "Empreinte image   : $new" "Site en ligne     : conforme au manifeste signé (vérifié)")
+		if [ "$new_v" = preprod ]; then
+			bilan_titre="PRÉPRODUCTION EN SERVICE"
+			bilan_lignes=("Commit            : $new_c" "Site              : conforme à l'image construite ici (non signée) ; le public voit la page de maintenance")
+		fi
 		if [ "$copie" = 1 ]; then effacer_copie "$retour"; fi
 		# Retour arrière voulu (deploy.sh --rollback) : une autre version remise en service.
 		local arriere=false

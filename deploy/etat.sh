@@ -55,14 +55,17 @@ volume=0
 if mountpoint -q "$SHH_DATA_ROOT"; then
 	volume=1
 	src=$(findmnt -no SOURCE -T "$SHH_DATA_ROOT" 2>/dev/null)
-	if lsblk -s -n -o TYPE "$src" 2>/dev/null | grep -qx crypt; then
+	if grep -qx crypt <<<"$(lsblk -s -n -o TYPE "$src" 2>/dev/null)"; then
 		echo "  ouvert (chiffré, $src)"
 	else
 		echo "  monté, mais pas reconnu comme chiffré ($src)"
 	fi
+	if [ -e "$SHH_DATA_ROOT/retour/versions" ]; then
+		echo "  COPIE DES BASES RESTÉE dans $SHH_DATA_ROOT/retour (installation interrompue ou retour arrière en échec) : relance deploy.sh ; elle est effacée dès qu'une mise à jour réussit"
+	fi
 else
 	echo "  FERMÉ : le site est arrêté. L'ouvrir (README §5) :"
-	echo "    sudo cryptsetup open <disque> shhdrop && sudo mount -o noatime,nodev,nosuid,noexec /dev/mapper/shhdrop $SHH_DATA_ROOT"
+	echo "    sudo $here/deverrouiller.sh"
 fi
 
 titre "Maintenance programmée (deploy/maintenance.sh)"
@@ -149,7 +152,8 @@ if [ "$appels" = 1 ]; then
 	if st=$(site "https://$SHH_DOMAIN/api/status" 2>/dev/null); then
 		case $st in
 		*'"appels":"ok"'*) echo "  appels annoncés par le site : ouverts" ;;
-		*) echo "  appels annoncés par le site : FERMÉS (/api/status) alors que SHH_APPELS=1" ;;
+		*'"appels":'*) echo "  appels annoncés par le site : FERMÉS (/api/status) alors que SHH_APPELS=1" ;;
+		*) echo "  appels annoncés par le site : non vérifié (réponse illisible$([ "$preprod" = 0 ] || echo " : barrière de préproduction"))" ;;
 		esac
 	else
 		echo "  appels annoncés par le site : non vérifié (site injoignable)"
@@ -166,10 +170,13 @@ fi
 
 titre "Mises à jour du système"
 if command -v apt-get >/dev/null 2>&1; then
-	inst=$(apt-get -s -o Debug::NoLocking=1 upgrade 2>/dev/null | grep '^Inst ' || true)
-	n=$(printf '%s' "$inst" | grep -c . || true)
-	ns=$(printf '%s' "$inst" | grep -ci security || true)
-	echo "  en attente : $n, dont $ns de sécurité (installées seules chaque nuit par unattended-upgrades)"
+	if inst=$(apt-get -s -o Debug::NoLocking=1 upgrade 2>/dev/null); then
+		n=$(grep -c '^Inst ' <<<"$inst" || true)
+		ns=$(grep '^Inst ' <<<"$inst" | grep -ci security || true)
+		echo "  en attente : $n, dont $ns de sécurité (installées seules chaque nuit par unattended-upgrades)"
+	else
+		echo "  illisibles : apt en échec (sudo apt-get -s upgrade pour voir la cause)"
+	fi
 else
 	echo "  apt-get introuvable"
 fi
