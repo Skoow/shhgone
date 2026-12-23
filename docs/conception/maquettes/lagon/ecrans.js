@@ -46,10 +46,10 @@ const GUIDE = [
   [`<div class="demo1"><span class="b1">On se voit à 20 h</span><span class="b1 part">Le code : 4817</span></div>`, "Ça s'efface", "Tu choisis la durée. Ensuite, il ne reste rien, ni chez toi, ni chez nous."],
   [`<div class="demo2"><i></i><b>18:06</b></div>`, "L'anneau, c'est le temps", "Autour de l'heure, il se vide. Quand il est vide, le message est parti."],
   [`<div class="demo3">${ic("lock-simple!")}</div>`, "Fermée à clé", "L'app s'ouvre avec ton visage, ton doigt ou ton code. Personne d'autre."]];
-const alerteCompte = (x, m) => { VERIF.delete("lina"); x.va("conversation", { qui: "lina" }); const f = $(".fil", x.el); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; };
+const alerteCompte = (x, m) => { VERIF.delete("lina"); PERDU.add("lina"); x.va("conversation", { qui: "lina" }); const f = $(".fil", x.el); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; };
 // --- écrans
 Object.assign(ECRANS, {
-  reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`, rg("note-pencil", "Notes pour moi", "", "mesnotes"))}
+  reglages: () => `<div class="ecran"><div class="tete"><h1>Réglages</h1></div><div class="nappe"><div class="defile bas">${gr(`<button data-va="profil" data-dou="reglages">${av("moi")}<span><b class="nommoi"></b><br><small>@${COMPTE.moi}</small></span>${ic("qr-code")}${ic("caret-right")}</button>`)}
     ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"), rg("lifebuoy", "Famille", "", "@famille"))}
     ${section("Apparence", `<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
     ${section("Compte", rg("user-circle-plus", "Nom, clé, suppression", "", "@compte"))}

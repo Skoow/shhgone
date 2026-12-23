@@ -69,8 +69,11 @@ d'exemple.
 - 23 décembre (décision du propriétaire) : filtres « Toutes / Conversations / Groupes » ; garder un message = « Épingler 24 h » : l'épingle,
   entourée de l'anneau du temps, se pose en haut de la conversation et sur la bulle, un seul message à la fois, puis s'efface comme prévu.
 - 23 décembre (décision du propriétaire) : favori = une étoile jaune à toucher, à côté du nom dans la fiche (seul jaune de l'app), 6 favoris au plus ; « Notes pour moi » s'ouvre
-  depuis Réglages, plus dans la liste des discussions ; bouton « + » rond,
+  par un bouton en haut de Discussions, plus dans la liste ; bouton « + » rond,
   avec un halo ; écrans vides sur un fond à motifs, à plat. Rappel : un groupe « Toujours » n'a pas d'anneau, un groupe à durée en a un.
+- 23 décembre (décision du propriétaire) : tout à plat, ni reflet, ni ombre, ni dégradé sur les boutons et les icônes ; écrans vides : une icône
+  grise, sans pastille. Signe à côté du nom : rien (jamais vérifié), coche verte (vérifié par moi), coche blanche sur gris (vérification perdue :
+  nouveau téléphone, clé de récupération), coche à la couleur du thème (compte officiel, vérifié par Shhgone ; exemple : Awa). Épingles en violet doux.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du
