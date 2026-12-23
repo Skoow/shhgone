@@ -17,7 +17,6 @@ test.use({ locale: "fr-FR" });
 const TEXT = "Bonjour,\nvoici les documents de la réunion.";
 const NAMES = ["foret-brume.jpg", "lac-gele.jpg", "schema.png", "vocal.ogg", "anniversaire-lou.webm", "contrat.pdf", "budget-2026.xlsx", "archive.zip", "installer.exe", "trap.svg"];
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
-/** Octets partis : les photos sont nettoyées à l'ajout, le reste part tel quel. */
 /** Octets envoyés : le fichier tel quel (nettoyage automatique désactivé par défaut, CLEAN4). */
 async function sentBytes(n: string): Promise<Buffer> {
   return readFileSync(file(n));
@@ -33,7 +32,7 @@ async function share(browser: Browser, origin: string, o: { download?: boolean }
 const rows = (page: Page) => page.locator("li.row");
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 
-test("listes compactes : groupes, icônes par format, types, tailles, temps estimés ; axe ; captures", async ({ page, shh, browser }, info) => {
+test("listes compactes : groupes, icônes par format, types, tailles, temps estimés ; axe ; captures", async ({ page, shh, browser }) => {
   test.setTimeout(180_000);
   const sent = await share(browser, shh.origin);
   await page.goto(sent.link);
@@ -89,7 +88,6 @@ test("listes compactes : groupes, icônes par format, types, tailles, temps esti
   expect(small).toEqual([]);
   expect(await axe(page)).toEqual([]);
   await capture(page, "content-list-390");
-  void info;
 });
 
 /** Faux sélecteurs (fichier, dossier) : octets gardés en mémoire de la page, SHA-256 à la fermeture. */
@@ -197,6 +195,7 @@ test("contrôles à trois niveaux : fichier, catégorie, tout ; pause sans relec
   const got = await fs(page);
   // Le dossier contenait déjà a.bin et b.bin (partiel) : jamais d'écrasement, « (2) ».
   expect(got["a (2).bin"]!.sha).toBe(sha(A));
+  expect(got["b (2).bin"]!.sha).toBe(sha(B));
   expect(got["c.bin"]!.sha).toBe(sha(C));
 
   // Tout : progression d'ensemble, Tout mettre en pause, Tout reprendre, Tout arrêter. Segments

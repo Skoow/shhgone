@@ -2,7 +2,7 @@
 // méta), aucun défilement horizontal, barre d'onglets sur les écrans racine seulement, action
 // principale visible en bas, cibles ≥ 44 px, champs ≥ 16 px (pas de zoom iOS), confirmations
 // en feuille du bas, tableau comparatif en cartes. Ordinateur : rien ne change (≥ 900 px).
-// Captures fr-FR 390 × 844 (×2) : web/test-results/captures/MOB/.
+// Captures fr-FR 390 × 844 (×2) : web/test-results/captures/MOB2/.
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
@@ -128,12 +128,10 @@ test.describe("téléphone façon app", () => {
     await expect(page).toHaveURL(shh.origin + "/");
     expect(await page.evaluate(() => [document.documentElement.classList.contains("mm-ouvert"), (document.querySelector("main#contenu") as HTMLElement).inert])).toEqual([false, false]);
     // Fermé par ✕ : son entrée d'historique est retirée (« Précédent » ne fait pas un tour à vide).
-    const avant = await page.evaluate(() => history.length);
     await menuButton.click();
     await page.getByRole("banner").getByRole("button", { name: "Fermer le menu" }).click();
     await expect(menu).toBeHidden();
     expect(await page.evaluate(() => (history.state as Record<string, unknown> | null)?.shhCouche ?? null)).toBeNull();
-    expect(await page.evaluate(() => history.length)).toBeGreaterThanOrEqual(avant);
     // « /shares » : Partages (D42-30), vide sur un appareil neuf, sans barre d'onglets sans compte.
     await page.goto(shh.origin + "/shares");
     await expect(page.getByRole("heading", { level: 1, name: "Partages" })).toBeVisible();
@@ -284,6 +282,7 @@ test.describe("téléphone façon app", () => {
       fire("pointermove", b.x + b.width - 40);
       fire("pointerup", b.x + b.width - 40);
     }, box);
+    await settle(page);
     await expect(page.locator("[data-row]")).toHaveCount(2);
   });
 

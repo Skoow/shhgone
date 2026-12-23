@@ -13,9 +13,8 @@ const calme = (page: Page) => page.waitForLoadState("networkidle");
 test.describe("thème gardé (n° 17, TRANS-8)", () => {
   test.use({ locale: "fr-FR", colorScheme: "dark" });
 
-  test("sans compte : le choix tient sur une page d'information, sur /s, au rechargement, sans éclair", async ({ page, shh, isMobile }) => {
+  test("sans compte : le choix tient sur une page d'information, sur /s, au rechargement, sans éclair", async ({ page, shh }) => {
     // Interrupteur du pied de page, au même endroit sur ordinateur et téléphone (9 décembre).
-    void isMobile;
     const basculer = async () => {
       await page.locator("footer[data-foot] [data-theme-toggle]").click();
     };
@@ -25,15 +24,18 @@ test.describe("thème gardé (n° 17, TRANS-8)", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ "shh-theme": "light" });
     await calme(page);
-    // Avant tout module : le script bloquant du <head> a déjà posé le thème.
+    // Avant tout module (retenus ici) : le script bloquant du <head> a déjà posé le thème.
+    const modules = (u: URL) => u.pathname.startsWith("/assets/") && u.pathname.endsWith(".js");
+    await page.route(modules, (r) => r.abort());
     for (const p of ["/security", "/s", "/send", "/en/pricing"]) {
       await page.goto(shh.origin + p, { waitUntil: "commit" });
       await page.waitForSelector("head script[src*='prefs.js']", { state: "attached" });
       await expect(page.locator("html"), p).toHaveAttribute("data-theme", "light");
       await calme(page);
     }
-    await page.reload({ waitUntil: "domcontentloaded" });
-    expect(await page.locator("html").getAttribute("data-theme")).toBe("light");
+    await page.unroute(modules);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await calme(page);
     // Retour au réglage de l'appareil : la clé est retirée ; plus de langue gardée (D42-108).
     await page.goto(shh.origin + "/contact");

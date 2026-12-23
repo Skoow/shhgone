@@ -119,8 +119,7 @@ test("états à l'écran (D41-34) après « Tout nettoyer » : nettoyé (photo, 
   // Deux décomptes : abime.jpg et signe.pdf ont échoué ; dessin.svg n'est pas lu.
   await expect(page.locator("[data-unclean-sum]").filter({ visible: true }).locator("span")).toHaveText(["2\u202ffichiers n'ont pas pu être nettoyés", "1\u202ffichier ne peut pas être nettoyé (format non pris en charge)"]);
   await expect(sendButton(page).filter({ visible: true })).toBeEnabled();
-  // Chacun part dès l'ajout (une requête d'envoi par petit élément), puis la version nettoyée
-  // remplace l'original (au moins une requête de plus par fichier nettoyé).
+  // Chacun part (une requête d'envoi au moins par élément).
   await expect.poll(() => puts.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(6);
   await expect(page.locator('[data-up]:not([data-up="pret"])')).toHaveCount(0, { timeout: 30_000 });
   if (isMobile) await page.screenshot({ path: `${SHOTS}compose-clean-states-390.png` });

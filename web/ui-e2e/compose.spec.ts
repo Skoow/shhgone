@@ -310,16 +310,20 @@ test.describe("fr-FR", () => {
     await page.keyboard.press("ArrowRight");
     await opens.getByRole("button", { name: "Augmenter" }).click();
     await opens.getByRole("button", { name: "Augmenter" }).click();
+    await expect(ttl.getByRole("radio", { name: "24 h" })).toBeChecked();
     await resume(/^3\souvertures maximum, pendant 24\sh\.$/u);
     for (let k = 0; k < 7; k++) await opens.getByRole("button", { name: "Augmenter" }).click();
     await expect(opens.locator(".value")).toHaveText("10");
     await expect(opens.getByRole("button", { name: "Augmenter" })).toHaveAttribute("aria-disabled", "true");
     for (let k = 0; k < 7; k++) await opens.getByRole("button", { name: "Diminuer" }).click();
+    await expect(opens.locator(".value")).toHaveText("3");
     await resume(/^3\souvertures maximum, pendant 24\sh\.$/u);
     const mdp = opts.getByRole("switch", { name: "Protéger par un mot de passe" });
     await mdp.click();
+    await expect(mdp).toHaveAttribute("aria-checked", "true");
     await resume(/^3\souvertures maximum, pendant 24\sh, avec un mot de passe\.$/u);
     await mdp.click();
+    await expect(mdp).toHaveAttribute("aria-checked", "false");
     if (isMobile) await expect(page.locator(".kinds")).toHaveText("Photo, vidéo ou fichiers");
     const dl = opts.getByRole("switch", { name: "Autoriser le téléchargement" });
     await expect(dl).toHaveAttribute("aria-checked", "true");
@@ -471,8 +475,7 @@ test.describe("fr-FR", () => {
     await capture(page, "compose-options-sheet");
   });
 
-  test("limites : 200 fichiers minuscules puis un 201ᵉ → message, sans « Plus » (D41-17) ; plus de 2 Go → capacité en danger, ligne « Avec Plus », envoi bloqué ; 2 Go exactement accepté", async ({ page, shh, browserName }) => {
-    test.setTimeout(120_000);
+  test("limites : 200 fichiers minuscules puis un 201ᵉ → message, sans « Plus » (D41-17)", async ({ page, shh }) => {
     await open(page, shh.origin);
     const note = (i: number) => ({ name: `n${i + 1}.txt`, mimeType: "text/plain", buffer: Buffer.from(`n${i}`) });
     await browse(page, Array.from({ length: 200 }, (_, i) => note(i)));
@@ -487,10 +490,12 @@ test.describe("fr-FR", () => {
     await expect(page.locator(".cnote")).toContainText("n201.txt");
     await expect(page.locator(".cnote [data-upsell]")).toHaveCount(0); // le nombre n'est pas vendu
     await capture(page, "compose-limit-count");
+  });
 
+  test("limites : 2 Go exactement accepté ; plus de 2 Go → capacité en danger, envoi bloqué", async ({ page, shh, browserName }) => {
     test.skip(browserName !== "chromium", "fichier creux de 2 Go : Chromium (chemin local)");
-    await clearAll(page);
-    await expect(page.locator(".dropzone.empty")).toBeVisible(); // page d'envoi vide (D41-37)
+    test.setTimeout(120_000);
+    await open(page, shh.origin);
     const dir = mkdtempSync(join(tmpdir(), "shh-2go-"));
     try {
       // Fichiers creux (aucun octet écrit sur le disque) : 2 Gio exactement, puis 2 Gio + 1 octet.
@@ -546,6 +551,9 @@ test.describe("fr-FR", () => {
     await expect(rows(page)).toHaveCount(2);
     const pasted = rows(page).filter({ has: page.locator('.nm[title="Texte collé 1.txt"]') });
     await expect(pasted).toHaveCount(1);
+    await pasted.getByRole("button", { name: "Aperçu de Texte collé 1.txt" }).click();
+    await expect(page.getByRole("dialog").locator("pre")).toHaveText("collé");
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Nouveau texte" })).toHaveCount(0);
 
     const png = [...readFileSync(f("schema.png"))];

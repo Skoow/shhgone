@@ -179,14 +179,15 @@ test("M15 : Signaler indique le vrai bouton ; plus de « Nettoyage automatique �
 
 test("M21 : cibles d'appui ≥ 44 px : liens du pied, balai « Nettoyer ce fichier », pastille du cadenas", async ({ page, shh }) => {
   await page.goto(shh.origin + "/");
+  /** Plus petite hauteur touchable des éléments visibles. */
   const hit = (sel: string) =>
-    page.locator(sel).filter({ visible: true }).first().evaluate((e) => {
+    page.locator(sel).filter({ visible: true }).evaluateAll((els) => Math.min(...els.map((e) => {
       const b = e.getBoundingClientRect();
       const a = getComputedStyle(e, "::after");
       const t = parseFloat(a.top) || 0;
       const bo = parseFloat(a.bottom) || 0;
       return a.content === "none" ? b.height : Math.max(b.height, b.height - t - bo);
-    });
+    })));
   expect(await hit("footer.foot a.fl")).toBeGreaterThanOrEqual(44);
   // Fichier image laissé « Original » : le balai est proposé sur la ligne.
   await page.goto(shh.origin + "/send");

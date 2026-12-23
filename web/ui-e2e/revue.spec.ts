@@ -1,7 +1,7 @@
 // Captures de revue de l'interface (règle « Interface » de docs/regles-projet.md : chaque écran
 // vérifié sur téléphone et sur ordinateur avant d'être annoncé fait). Outil de travail, pas un test :
 // ne tourne que si SHH_REVUE=1, sur Chromium (ordinateur et téléphone), jamais dans la CI.
-//   SHH_REVUE=1 PW_LOCAL_CHROMIUM=1 npx playwright test -c pw-rapide.config.ts revue.spec.ts
+//   SHH_REVUE=1 PW_LOCAL_CHROMIUM=1 npx playwright test revue.spec.ts
 // Captures pleine page : web/test-results/revue/<projet>/NN-nom.png. Une étape qui ne trouve pas
 // son écran est notée dans manques.txt au lieu d'arrêter le parcours.
 import { randomBytes } from "node:crypto";

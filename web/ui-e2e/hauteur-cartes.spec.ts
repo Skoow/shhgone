@@ -1,6 +1,6 @@
 // Même hauteur pour toutes les cartes de message et les fenêtres de confirmation (demande du
 // propriétaire du 8 décembre) : le haut de la carte tombe à la même distance sous l'en-tête, quel
-// que soit son contenu (lien invalide, page introuvable, salon terminé), et le haut d'une fenêtre
+// que soit son contenu (lien invalide, salon terminé), et le haut d'une fenêtre
 // de confirmation (« Se déconnecter ? ») au même endroit ; sur ordinateur et sur téléphone.
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";

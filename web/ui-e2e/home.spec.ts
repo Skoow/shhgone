@@ -157,6 +157,7 @@ test.describe("police tardive", () => {
         await new Promise((ok) => setTimeout(ok, 1200));
         await r.continue();
       });
+      let verifiees = 0;
       for (const width of [320, 360, 390, 412, 430, 560, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 860 });
         await page.goto(shh.origin + path);
@@ -237,7 +238,10 @@ test.describe("police tardive", () => {
         // largeur de Mona Sans qu'en moyenne (≈ 30 largeurs sur 700 entre 320 et 1023 px, quel que
         // soit text-wrap ; CI Chromium 1254 : 390 px, CLS 0,088 pour ce seul recoupage). Le CLS
         // n'est donc exigé que là où les lignes sont les mêmes dans les deux polices.
-        if (repli === mona) expect(cls, `${path} à ${width} px ; éléments déplacés : ${qui.join(" | ") || "aucun"}`).toBeLessThan(0.02);
+        if (repli !== mona) continue;
+        verifiees++;
+        expect(cls, `${path} à ${width} px ; éléments déplacés : ${qui.join(" | ") || "aucun"}`).toBeLessThan(0.02);
       }
+      expect(verifiees, "largeurs où le CLS est exigé").toBeGreaterThan(0);
     });
 });

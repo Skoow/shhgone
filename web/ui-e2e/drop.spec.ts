@@ -16,6 +16,14 @@ test.use({ locale: "fr-FR", timezoneId: "Europe/Paris", deviceScaleFactor: 2 });
 
 const noteRow = (page: Page, name = "note.txt") => page.locator("[data-row]").filter({ has: page.locator(`.nm[title="${name}"]`) });
 
+/** Valeur du champ copiable ; mot de passe masqué à l'arrivée : l'œil l'affiche d'abord. */
+async function lire(page: Page, name: string): Promise<string> {
+  const g = page.getByRole("group", { name });
+  const eye = g.locator("[data-reveal]");
+  if ((await eye.count()) > 0 && (await eye.getAttribute("aria-pressed")) !== "true") await eye.click();
+  return (await g.locator(".sr-only").first().textContent()) ?? "";
+}
+
 test("fichier texte : cadenas vert avant le clic, rien de plus au clic ; jamais le contenu dans la ligne", async ({ page, shh }) => {
   test.setTimeout(120_000);
   const puts: string[] = [];
@@ -35,15 +43,8 @@ test("fichier texte : cadenas vert avant le clic, rien de plus au clic ; jamais 
   await sendButton(page).click();
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
   expect(puts.length).toBe(1); // rien de plus au clic : le texte était déjà parti
-  const read = async (name: string) => {
-    // Mot de passe masqué à l'arrivée : l'œil l'affiche d'abord.
-    const g = page.getByRole("group", { name });
-    const eye = g.locator("[data-reveal]");
-    if ((await eye.count()) > 0 && (await eye.getAttribute("aria-pressed")) !== "true") await eye.click();
-    return (await g.locator(".sr-only").first().textContent()) ?? "";
-  };
-  const link = await read("Lien");
-  const password = await read("Mot de passe");
+  const link = await lire(page, "Lien");
+  const password = await lire(page, "Mot de passe");
   const o = await openShare(link, password, shh.origin);
   expect(o.manifest.items.map((e) => [e.kind, e.name, e.text])).toEqual([["file", "note.txt", undefined]]);
   await o.done();
@@ -89,15 +90,8 @@ test("ordinateur : filigrane de dépôt dans la liste (texte entier, clic → ch
   await protectOn(page); // D42-28 : mot de passe désactivé par défaut
   await sendButton(page).click();
   await expect(readyHeading(page)).toBeVisible({ timeout: 60_000 });
-  const read = async (name: string) => {
-    // Mot de passe masqué à l'arrivée : l'œil l'affiche d'abord.
-    const g = page.getByRole("group", { name });
-    const eye = g.locator("[data-reveal]");
-    if ((await eye.count()) > 0 && (await eye.getAttribute("aria-pressed")) !== "true") await eye.click();
-    return (await g.locator(".sr-only").first().textContent()) ?? "";
-  };
-  const link = await read("Lien");
-  const password = await read("Mot de passe");
+  const link = await lire(page, "Lien");
+  const password = await lire(page, "Mot de passe");
   const { ctx, page: rp } = await freshPage(browser, { deviceScaleFactor: 2 });
   await rp.goto(link);
   await unlock(rp, password);

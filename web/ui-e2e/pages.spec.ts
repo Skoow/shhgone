@@ -1,8 +1,8 @@
 // Pages d'information et en-tête : Sécurité (limites honnêtes),
-// Confidentialité, Conditions et Mentions légales (squelettes « En cours de rédaction », aucune
+// Confidentialité, Conditions et Mentions légales (aucune
 // identité inventée), Signaler un abus, Offres (« par partage »). Captures fr-FR 390 et 1440.
 import { fileURLToPath } from "node:url";
-import { axe, captureOf, expect, test } from "./fixtures";
+import { axe, captureOf, expect, test, readClipboard } from "./fixtures";
 import { horsEcran } from "./mise-en-page";
 
 test.use({ locale: "fr-FR" });
@@ -134,7 +134,7 @@ test("Contact : adresse en lien mailto, « Copier l'adresse », pour quoi écrir
   await copy.click();
   if (browserName === "chromium") {
     await expect(mail.getByRole("button", { name: "Adresse copiée" })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText().catch(() => "refusé"))).toMatch(/^(contact@shhgone\.com|refusé)$/);
+    expect(await readClipboard(page)).toBe("contact@shhgone.com");
   } else {
     await expect
       .poll(async () => (await mail.getByRole("button", { name: "Adresse copiée" }).count()) > 0 || (await page.evaluate(() => getSelection()?.toString())) === "contact@shhgone.com")

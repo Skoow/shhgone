@@ -12,10 +12,8 @@ async function openSecurity(page: Page) {
 test.describe("français par défaut", () => {
   test.use({ locale: "fr-FR" });
 
-  // Décision du propriétaire du 6 décembre (campagne d'essais, n° 16) : sans choix gardé, la langue
-  // du navigateur décide ; une adresse « /en… » vaut choix de l'anglais, gardé sur l'appareil pour
-  // toute la visite. Sans choix, rien n'est stocké.
-  test("la langue du navigateur décide <html lang>, les textes et les titres ; « /en » gardé (n° 16), rien d'autre n'est stocké", async ({ page, shh, browser }) => {
+  // Langue du navigateur, ou de l'adresse pour les pages bilingues ; rien n'est gardé (D42-108).
+  test("la langue du navigateur décide <html lang>, les textes et les titres ; rien n'est stocké", async ({ page, shh, browser }) => {
     await page.goto(shh.origin + "/unknown");
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
     await expect(page.getByRole("heading", { name: "Page introuvable" })).toBeVisible();

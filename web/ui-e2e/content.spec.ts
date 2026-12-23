@@ -3,7 +3,7 @@
 // fichiers piégés jamais affichés, échec de décodage, expiration, destruction pendant la lecture.
 import { destroyShare } from "../src/index";
 import { apiComptee, axe, capture, expect, test } from "./fixtures";
-import { file, freshPage, goSecurity, sendShare, settle, unlock, type Sent } from "./open-helpers";
+import { file, freshPage, goSecurity, sendShare, settle, unlock, type Sent, voirNote, plusRien } from "./open-helpers";
 import { horsEcran } from "./mise-en-page";
 
 const TEXT = "Le code de la porte est 4471.\nالطابق الثالث — escalier B.";
@@ -108,8 +108,12 @@ test("expiration pendant la lecture, rien en cours → l'interface se ferme auss
   await unlock(page, sent.password);
   const api: string[] = [];
   page.on("request", (r) => void (apiComptee(r.url(), r.method()) && api.push(r.url())));
+  // Une image ouverte dans la visionneuse au moment de l'expiration.
+  await page.getByRole("button", { name: "Voir foret-brume.jpg" }).click();
+  await expect(page.getByRole("dialog").locator("img[src^=blob]")).toBeVisible();
   await page.clock.fastForward("12:30:00");
   await expect(page.getByRole("heading", { name: "Partage expiré" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Contenu", exact: true })).toHaveCount(0);
   await expect(page.locator("li.row, pre[dir=auto], video, audio, img[src^=blob]")).toHaveCount(0);
   expect(await page.evaluate(() => document.body.innerText)).not.toMatch(/anniversaire-lou|trap\.svg|4471/);
@@ -127,10 +131,12 @@ test("destruction par l'expéditeur pendant la lecture → l'interface se ferme 
   await s.ctx.close();
   await page.goto(sent.link);
   await unlock(page, sent.password);
+  await voirNote(page, "الطابق الثالث");
   // Spec §41.8 : la surveillance (410) ferme l'interface sans geste de la personne.
   await destroyShare(sent.manage, shh.origin);
   await expect(page.getByRole("heading", { name: "Partage supprimé" })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Voir anniversaire-lou.webm" })).toHaveCount(0);
+  await plusRien(page, "الطابق الثالث");
 
   // Un fichier déposé sur la page ne la fait pas naviguer.
   const prevented = await page.evaluate(() => {

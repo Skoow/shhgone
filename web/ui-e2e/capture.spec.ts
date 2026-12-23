@@ -112,8 +112,9 @@ test("vidéo : bascule Photo → Vidéo, minuteur « 0:01 / 5:00 maximum », san
     const txt = Array.from(b, (c) => String.fromCharCode(c)).join("");
     const i = txt.indexOf("mvhd");
     const date = i < 0 ? null : b[i + 4] === 1 ? Number(new DataView(b.buffer, b.byteOffset).getBigUint64(i + 8)) : new DataView(b.buffer, b.byteOffset).getUint32(i + 8);
-    return { chrome: txt.includes("Chrome"), date };
+    return { video: txt.startsWith("\x1a\x45\xdf\xa3") || txt.slice(4, 8) === "ftyp", chrome: txt.includes("Chrome"), date };
   });
+  expect(meta.video).toBe(true); // WebM ou MP4
   expect(meta.chrome).toBe(false);
   if (meta.date !== null) expect(meta.date).toBe(0);
   await cam.getByRole("button", { name: "Utiliser la vidéo" }).click();
@@ -204,20 +205,20 @@ test("permission refusée : message clair, repli sur l'appareil photo du systèm
   expect(await fc.element().getAttribute("accept")).toBe("image/*");
 });
 
-test("API absente : « Photo ou vidéo » ouvre directement la galerie", async ({ page, shh }) => {
+test("API absente : « Photo ou vidéo » ouvre directement la galerie", async ({ page, shh, isMobile }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "mediaDevices", { value: undefined, configurable: true });
   });
   await page.goto(shh.origin + "/send");
-  const add = page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first();
-  test.skip(!(await add.isVisible()), "feuille d'ajout : téléphone");
-  await add.click();
-  const sheet = page.getByRole("dialog", { name: "Ajouter" });
-  await expect(sheet.getByRole("button", { name: /^(Vocal|Note)/ })).toHaveCount(0); // plus dans les partages (13 décembre)
-  const media = sheet.getByRole("button", { name: /^Photo ou vidéo/ });
-  await expect(media).toContainText("Depuis votre galerie");
+  if (isMobile) {
+    await page.getByRole("button", { name: /^Ajouter/ }).filter({ visible: true }).first().click();
+    const sheet = page.getByRole("dialog", { name: "Ajouter" });
+    await expect(sheet.getByRole("button", { name: /^(Vocal|Note)/ })).toHaveCount(0); // plus dans les partages (13 décembre)
+    await expect(sheet.getByRole("button", { name: /^Photo ou vidéo/ })).toContainText("Depuis votre galerie");
+    await page.keyboard.press("Escape");
+  }
   const chooser = page.waitForEvent("filechooser");
-  await media.click();
+  await pick(page, "Photo ou vidéo");
   expect(await (await chooser).element().getAttribute("accept")).toBe("image/*,video/*");
   await expect(page.locator("dialog[data-capture]")).not.toBeVisible();
 });

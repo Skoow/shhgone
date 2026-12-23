@@ -1,6 +1,6 @@
 // Paiement (conception du paiement ; D42-121 : aucun prestataire choisi) contre le vrai serveur avec
 // SHH_PAIEMENT=1 (base d'essai, aucun secret donc aucun prestataire, e2e/server.ts) : les offres payantes
-// disent « Bientôt », le bouton de paiement reste inactif même la case cochée, aucune commande ni
+// disent « Bientôt », le bouton de paiement reste inactif, sa case aussi, aucune commande ni
 // défi anti-robot n'est demandé, aucune autre origine n'est jointe ; page de retour sans commande ;
 // accès offert rangé par son lien ; le vrai serveur ne vend rien (aucun moyen, aucune route de
 // webhook).
@@ -21,8 +21,6 @@ test("Offres, paiement activé sans prestataire : « Bientôt » partout, bouton
   });
   await page.goto(shh.origin + "/pricing");
   const co = page.locator("[data-checkout]");
-  // Appels des salons : Plus et Pro « Inclus », réservés à ces offres, sans
-  // « bientôt » ; Gratuit « Non inclus ».
   // Appels gratuits limités à 2 min par salon (D42-66, APPELS-6) ; Plus et Pro : « Illimité » sur la page des offres (D42-109).
   await expect(co.locator('td[data-calls="plus"]')).toHaveText("Illimité");
   await expect(co.locator('td[data-calls="pro"]')).toHaveText("Illimité");

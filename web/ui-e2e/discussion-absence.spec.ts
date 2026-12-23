@@ -1,5 +1,6 @@
 // Discussion à deux, sur téléphone et ordinateur : premier arrivé, accusés après un rechargement,
 // messages non lus au retour, pièce qui peut exécuter du code.
+import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { siteComptes } from "./comptes-site";
@@ -69,6 +70,7 @@ test("absence courte : « Vu » gardé, un seul non lu, aucun faux message d'ava
     await enregistrer.click();
     const [d] = await Promise.all([p2.waitForEvent("download"), bouton(p2, "Télécharger quand même").click()]);
     expect(d.suggestedFilename()).toBe("outil.exe");
+    expect(readFileSync(await d.path()).toString()).toBe("MZ essai");
   } finally {
     await p2.context().close();
   }

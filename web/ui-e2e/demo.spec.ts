@@ -298,7 +298,7 @@ test.describe("fr-FR", () => {
   });
 });
 
-test.describe("fr-FR : envoi (–18)", () => {
+test.describe("fr-FR : envoi", () => {
   test.use({ locale: "fr-FR" });
 
   test("Chiffrer et envoyer : progression, Lien prêt avec un lien /shhgone/s#<43>, ouvrir comme destinataire", async ({ page, demo }) => {

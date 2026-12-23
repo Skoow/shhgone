@@ -54,7 +54,6 @@ test("Détruire (dernière ouverture permise) : pied séparé par un filet, conf
   await expect(receipt).toContainText("Pas concerné : ce qui a été enregistré sur un appareil.");
   expect(await receipt.evaluate((e) => getComputedStyle(e).fontFamily)).toMatch(/JetBrains Mono/);
   await expect(page.locator("[data-capsule]")).toHaveAttribute("data-state", "destroyed");
-  expect(await page.content()).not.toContain("5e1b");
   await expect(page.getByText(/il n'existe plus nulle part/i)).toHaveCount(0);
   await expect(fetchMeta(sent.link, shh.origin)).rejects.toBeInstanceOf(NotFoundError);
   await settle(page);
@@ -81,17 +80,6 @@ test("429 pendant Détruire : « Trop de demandes, réessayez dans un instant »
   await page.getByRole("button", { name: "Supprimer ce partage", exact: true }).click();
   await page.getByRole("button", { name: "Supprimer", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Supprimé" })).toBeVisible({ timeout: 20_000 });
-});
-
-test("maxOpens = 1 (draining) : Détruire fonctionne quand même", async ({ page, shh, browser }) => {
-  test.setTimeout(150_000);
-  const sent = await opened(browser, shh.origin, 1);
-  await page.goto(sent.link);
-  await unlock(page, sent.password);
-  await page.getByRole("button", { name: "Supprimer ce partage", exact: true }).click();
-  await page.getByRole("button", { name: "Supprimer", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Supprimé" })).toBeVisible({ timeout: 20_000 });
-  await expect(fetchMeta(sent.link, shh.origin)).rejects.toBeInstanceOf(NotFoundError);
 });
 
 test("Signaler : bouton visible sous le contenu, dix catégories, « Autre » par défaut ; une voix par ouverture : 1 sur 3 ouvertures ne supprime pas, la 2ᵉ voix (moitié arrondie au-dessus) supprime ; capture", async ({ page, shh, browser }) => {

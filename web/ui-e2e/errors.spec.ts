@@ -73,11 +73,13 @@ test.describe("pages d'erreur", () => {
 
   test("trop de demandes (429, Retry-After) : compte à rebours, Réessayer à zéro", async ({ page, shh }) => {
     test.setTimeout(90_000);
-    await page.route("**/api/shares/meta", (r) => r.fulfill({ status: 429, headers: { "Retry-After": "1" }, body: "trop" }));
+    await page.route("**/api/shares/meta", (r) => r.fulfill({ status: 429, headers: { "Retry-After": "5" }, body: "trop" }));
     await page.goto(`${shh.origin}/s#${KEY}`);
     await expect(page.getByRole("heading", { level: 1, name: "Trop de demandes" })).toBeVisible({ timeout: 40_000 });
     await expect(page).toHaveTitle("Trop de demandes · Shhgone");
-    await expect(page.getByRole("button", { name: "Réessayer" })).toBeEnabled({ timeout: 5_000 });
+    await expect(page.getByRole("button", { name: "Réessayer" })).toBeDisabled();
+    await expect(page.locator(".wait")).toHaveText(/^Vous pourrez réessayer dans /);
+    await expect(page.getByRole("button", { name: "Réessayer" })).toBeEnabled({ timeout: 8_000 });
     await expect(page.locator(".wait")).toHaveText("Vous pouvez réessayer.");
     await noSecret(page);
     await shot(page, "erreur-trop-de-demandes");
@@ -105,7 +107,7 @@ test.describe("navigateur sans crypto.subtle", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(Crypto.prototype, "subtle", { get: () => undefined, configurable: true }));
   });
-  test("« non pris en charge » : titre, aucune requête", async ({ page, shh }) => {
+  test("« non pris en charge » : titre et message", async ({ page, shh }) => {
     await page.goto(shh.origin + "/send");
     await expect(page.getByRole("heading", { level: 1, name: "Navigateur inadapté" })).toBeVisible();
     await expect(page).toHaveTitle("Navigateur non pris en charge · Shhgone");

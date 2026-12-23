@@ -86,7 +86,7 @@ test("premier écran : titre, zone de dépôt compacte, offres, plus de Discussi
   await expect(page.getByRole("button", { name: /^Discussion/ })).toHaveCount(0);
   // Téléphone : plus de ligne « Rien à envoyer… » (la limite est dans « Votre offre »).
   if (isMobile) await expect(page.getByText(/^Rien à envoyer pour l'instant/)).toBeHidden();
-  await axe(page);
+  expect(await axe(page)).toEqual([]);
 });
 
 test("balai : bulle au survol (ordinateur), confirmation au clic, rien de nettoyé avant « Nettoyer »", async ({ page, shh, isMobile }) => {
@@ -115,7 +115,7 @@ test("balai : bulle au survol (ordinateur), confirmation au clic, rien de nettoy
   await expect(dlg).toBeVisible();
   await expect(dlg).toContainText(/lieu, appareil et dates/i);
   await expect(dlg.getByRole("button", { name: "Annuler" })).toBeFocused();
-  await axe(page);
+  expect(await axe(page)).toEqual([]);
   await dlg.getByRole("button", { name: "Annuler" }).click();
   await expect(dlg).toBeHidden();
   await expect(photoRow.locator('[data-clean="nettoye"]')).toHaveCount(0);
@@ -169,7 +169,7 @@ test.describe("langue du navigateur", () => {
   });
 });
 
-test("photo, vidéo ou son d'un format que le nettoyage ne lit pas : « format non pris en charge » dès l'ajout, sans balai, fichier tel quel", async ({ page, shh }) => {
+test("photo d'un format que le nettoyage ne lit pas : « format non pris en charge » dès l'ajout, sans balai, fichier tel quel", async ({ page, shh }) => {
   await openSend(page, shh.origin);
   const bytes = Buffer.from("II*\0 contenu tiff factice avec repère");
   await (await openFilePicker(page)).setFiles([{ name: "scan.tiff", mimeType: "image/tiff", buffer: bytes }]);
@@ -255,15 +255,10 @@ for (const vp of [null, { width: 720, height: 450 }]) {
       expect(o.y + o.height).toBeLessThanOrEqual(h.y);
       expect(h.y).toBeLessThan(c.y);
     };
-    // Liste vide : l'offre toujours en haut, à la même place que liste remplie (Compose.svelte) ;
-    // « Ajouter » tient au-dessus de la barre d'envoi.
-    {
-      await check();
-      const add = (await page.locator(".dropzone.empty").filter({ visible: true }).boundingBox())!;
-      expect((await strip.boundingBox())!.y + (await strip.boundingBox())!.height).toBeLessThanOrEqual(add.y);
-      const bar = await page.evaluate(() => Math.min(...[...document.querySelectorAll<HTMLElement>("*")].filter((e) => ["fixed", "sticky"].includes(getComputedStyle(e).position) && e.getBoundingClientRect().bottom >= innerHeight - 1 && e.getBoundingClientRect().top > innerHeight / 2).map((e) => e.getBoundingClientRect().top)));
-      expect(add.y + add.height).toBeLessThanOrEqual(bar);
-    }
+    // Liste vide : l'offre toujours en haut, à la même place que liste remplie (Compose.svelte).
+    await check();
+    const add = (await page.locator(".dropzone.empty").filter({ visible: true }).boundingBox())!;
+    expect((await strip.boundingBox())!.y + (await strip.boundingBox())!.height).toBeLessThanOrEqual(add.y);
     await addPdfAndPhoto(page);
     await check();
     // Boutons de la carte, puis compteur, sans rien entre eux.

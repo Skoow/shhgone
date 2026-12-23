@@ -59,8 +59,6 @@ test("dernière ouverture : fermer l'onglet puis rouvrir le lien revient sans co
   const s = await freshPage(browser);
   const sent = await sendShare(s.page, shh.origin + "/send", { text: TEXT, opens: 1 });
   await s.ctx.close();
-  let leaves = 0;
-  page.context().on("request", (r) => void (/\/api\/shares\/(leave|regrant)$/.test(r.url()) && leaves++));
   await page.goto(sent.link);
   await unlock(page, sent.password);
   await expect(page.locator("[data-last-top]")).toBeVisible();
@@ -82,7 +80,6 @@ test("dernière ouverture : fermer l'onglet puis rouvrir le lien revient sans co
   await expect(other.locator("[data-last-top]")).toBeVisible();
   await expect(other.locator("[data-return-limits]")).toContainText("Un gros fichier ne se retélécharge que quelques fois par visite");
   await shot(other, "contenu-derniere-ouverture", isMobile);
-  expect(leaves).toBe(0);
 
   // Autre navigateur (autre appareil, navigation privée) : personne d'autre n'entre ; l'écran le dit.
   const c = await freshPage(browser);

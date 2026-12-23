@@ -150,6 +150,17 @@ export async function unlock(page: Page, password: string): Promise<void> {
   await expect(page.getByRole("heading", { name: /^Contenu(, .+)?$/ })).toBeVisible({ timeout: 30_000 });
 }
 
+/** « Voir note.txt » : le texte déchiffré à l'écran. */
+export async function voirNote(page: Page, texte: string): Promise<void> {
+  await page.getByRole("button", { name: "Voir note.txt" }).click();
+  await expect(page.getByRole("dialog")).toContainText(texte);
+}
+/** Rien du partage à l'écran : ni visionneuse, ni texte. */
+export async function plusRien(page: Page, texte: string): Promise<void> {
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await page.content()).not.toContain(texte);
+}
+
 /** Animations finies (entrées, dissolution) : contraste et captures stables. */
 export const settle = (page: Page) =>
   page.evaluate(() =>

@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { axe, capture, expect, test } from "./fixtures";
-import { freshPage, sendShare, settle, unlock } from "./open-helpers";
+import { freshPage, sendShare, settle, unlock, voirNote, plusRien } from "./open-helpers";
 
 test.use({ locale: "fr-FR" });
 test.skip(({ browserName, isMobile }) => browserName !== "chromium" || isMobile, "faux sélecteur de fichier : Chromium, une passe");
@@ -77,7 +77,6 @@ test("(a) expiration pendant un enregistrement : fermeture aussitôt, fichier no
   await expect(row).toHaveAttribute("data-transfer", "running");
   await expect(row).toContainText("Fichier en cours autorisé à se terminer");
   await expect(row.locator("progress")).toBeVisible();
-  expect(await page.evaluate(() => document.body.innerText)).not.toContain("4471");
   await expect(page).toHaveTitle("Partage indisponible · Shhgone");
   await settle(page);
   expect(await axe(page)).toEqual([]);
@@ -97,11 +96,13 @@ test("(a) expiration pendant un enregistrement : fermeture aussitôt, fichier no
 test("(b) expiration sans enregistrement en cours : page de fin ordinaire, sans nom de fichier", async ({ page, shh, browser }) => {
   test.setTimeout(150_000);
   await opened(page, browser, shh.origin);
+  await voirNote(page, "4471");
   await page.clock.fastForward("12:30:00");
   await expect(page.getByRole("heading", { name: "Partage expiré" })).toBeVisible();
+  await plusRien(page, "4471");
   await expect(page.getByText(/Son contenu a été effacé de cette page\./)).toBeVisible();
   await expect(page.locator("[data-transfer]")).toHaveCount(0);
-  expect(await page.evaluate(() => document.body.innerText)).not.toMatch(/rapport\.bin|4471/);
+  expect(await page.evaluate(() => document.body.innerText)).not.toContain("rapport.bin");
   await settle(page);
   expect(await axe(page)).toEqual([]);
   await capture(page, "gone");

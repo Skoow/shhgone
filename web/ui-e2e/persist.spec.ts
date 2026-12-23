@@ -71,7 +71,7 @@ function step<T>(name: string, run: () => Promise<T>, ms = 90_000): Promise<T> {
 }
 
 for (const late of [false, true]) {
-  test(`profil persistant : # absent de l'historique et du disque ; onglet restauré ${late ? "après 3 min : clé oubliée" : "aussitôt : « Rouvrir »"}`, async ({ shh, browser, browserName }) => {
+  test(`profil persistant : # absent de l'adresse ; onglet restauré ${late ? "après 3 min : clé oubliée" : "aussitôt : « Rouvrir »"}`, async ({ shh, browser, browserName }) => {
     test.skip(browserName !== "chromium" || test.info().project.name !== "chromium-desktop", "contexte persistant Chromium, un seul projet (il ne suit pas l'appareil du projet)");
     test.setTimeout(300_000);
     const s = await freshPage(browser);
@@ -81,7 +81,7 @@ for (const late of [false, true]) {
     const dir = mkdtempSync(join(tmpdir(), "shh-profile-"));
     try {
       let ctx = await step("lancement du profil", () => launch(dir));
-      // late : l'horloge de la page avance de 3 min sur la vraie (fermeture « il y a 3 min »).
+      // late : l'horloge de la page retarde de 3 min sur la vraie (fermeture « il y a 3 min »).
       if (late) await ctx.addInitScript(() => { const n = Date.now; Date.now = () => n() - 180_000; });
       const page = ctx.pages()[0] ?? (await ctx.newPage());
       await page.goto(sent.link);
