@@ -109,7 +109,7 @@ export const APPELS_PAR_JOUR = { plus: 200, pro: 200 } as const;
 /**
  * Limites d'un partage selon sa formule (conception du paiement §11) : données au plus, durées
  * proposées (heures) et ouvertures au plus. Mêmes valeurs que le serveur (share.Tier : MaxBucket,
- * TTLAllowed, MaxOpensOf ; limits.test.ts les compare au code Go).
+ * TTLAllowed ; share.MaxOpens ; limits.test.ts les compare au code Go).
  */
 export type Formule = "free" | PaidTier;
 export function limitesDe(f: Formule): { contentMax: number; ttlHours: readonly number[]; maxOpens: number; palier: Palier } {

@@ -49,14 +49,10 @@ func (s *Service) MetaCreateur(kAcces, sGestion []byte) (Meta, error) {
 	return m, nil
 }
 
-// UnlockCreateur (id rendu par MetaCreateur) : vérifie K_accès, S_gestion puis K_preuve, sous le
-// verrou des essais du partage ; rend l'ouverture 0 et l'enveloppe E, sans rien consommer.
-func (s *Service) UnlockCreateur(id string, kAcces, sGestion, kPreuve []byte) (Opened, error) {
-	return s.UnlockCreateurDe(id, kAcces, sGestion, kPreuve, "")
-}
-
-// UnlockCreateurDe : UnlockCreateur, avec la clé pseudonymisée de la connexion. Les essais faux
-// du créateur sont comptés à part de ceux de sa connexion (cleCreateurPartage, essais.go).
+// UnlockCreateurDe (id rendu par MetaCreateur) : vérifie K_accès, S_gestion puis K_preuve, sous le
+// verrou des essais du partage ; rend l'ouverture 0 et l'enveloppe E, sans rien consommer. qui :
+// clé pseudonymisée de la connexion ; les essais faux du créateur sont comptés à part de ceux de
+// sa connexion (cleCreateurPartage, essais.go).
 func (s *Service) UnlockCreateurDe(id string, kAcces, sGestion, kPreuve []byte, qui string) (Opened, error) {
 	qui = cleCreateurPartage(qui)
 	if !validID(id) {

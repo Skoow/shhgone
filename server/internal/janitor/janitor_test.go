@@ -237,13 +237,13 @@ func TestWatchRangeLesLectures(t *testing.T) {
 		Bucket: 1, Header: rnd(share.Header), Tail: rnd(share.ChunkCT)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Unlock(id, ka, kp); err != nil {
+	if _, err := s.UnlockGrantDe(id, ka, kp, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { Watch(ctx, s, time.Hour); close(done) }() // aucun tour avant l'arrêt
-	g, err := s.OpenSegment(id, 0, 1)
+	g, err := s.OpenSegmentCtx(t.Context(), id, 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

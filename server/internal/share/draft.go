@@ -164,9 +164,6 @@ func growLimit(top int, t Tier) int {
 	return t.MaxBucket()
 }
 
-// Grow : GrowCharged sans débit de quota.
-func (s *Service) Grow(id string, bucket int) error { return s.GrowCharged(id, bucket, nil) }
-
 // GrowCharged porte la réservation de l'envoi id au palier bucket (strictement plus grand) :
 // place vérifiée contre StorageMax comme à la création, fichier agrandi, masque prolongé
 // (segments reçus gardés). Refusé pendant un Finalize ou un autre Grow (ErrBusy).
@@ -262,7 +259,7 @@ func (s *Service) GrowCharged(id string, bucket int, charge func(bucket int) err
 	if k, _ := res.RowsAffected(); k != 1 {
 		return ErrNotFound
 	}
-	s.Vidage.Demander() // ligne récrite : vidage du WAL regroupé
+	s.Vidage.Demander() // ligne récrite : l'ancienne ne reste pas dans le WAL
 	s.touchUpload(id, s.now())
 	return nil
 }
@@ -306,7 +303,7 @@ func (s *Service) Erase(id string, from, to int) error {
 	if _, err := s.DB.Exec(`UPDATE shares SET segments_mask=? WHERE id=? AND state='uploading'`, next, id); err != nil {
 		return err
 	}
-	s.Vidage.Demander() // ligne récrite : vidage du WAL regroupé
+	s.Vidage.Demander() // ligne récrite : l'ancienne ne reste pas dans le WAL
 	s.touchUpload(id, s.now())
 	return s.rangerEnvoi(id)
 }
@@ -436,7 +433,7 @@ func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Du
 		return 0, err
 	}
 	defer tx.Rollback()
-	err = tx.QueryRow(`UPDATE shares SET state='ready', bucket=?, expires_at=?, ttl_hours=NULL,
+	err = tx.QueryRow(`UPDATE shares SET state='ready', bucket=?, expires_at=?, 
 		max_opens=?, opens_left=?, salt=?, kdf_ops=?, kdf_mem=?, proof_v=?, envelope=?, segments_mask=?
 		WHERE id=? AND state='uploading' AND bucket=? RETURNING expires_at`,
 		b, exp, r.MaxOpens, r.MaxOpens, r.Salt, r.KdfOps, r.KdfMem, r.ProofV, r.Envelope, fullMask(segs),
@@ -450,7 +447,7 @@ func (s *Service) finalizeDraft(id string, reserved int, r FinalizeReq) (time.Du
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	s.Vidage.Demander() // ligne récrite : vidage du WAL regroupé
+	s.Vidage.Demander() // ligne récrite : l'ancienne ne reste pas dans le WAL
 	if b < reserved {
 		// Après « ready » : un arrêt brutal ne laisse jamais un envoi dont le fichier est plus petit que
 		// sa réservation. Raté : le partage est entier, le démarrage suivant rend la place (ajusterPrets).

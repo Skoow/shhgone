@@ -43,3 +43,21 @@ func TestPartGratuiteApresRedemarrage(t *testing.T) {
 		t.Fatal("place gardée après l'échéance :", got)
 	}
 }
+
+// « admin destroy » et « wipe » effacent hors de ce processus : le balayage rend leur place gratuite.
+func TestPlaceGratuiteRendueApresAdmin(t *testing.T) {
+	s, _ := newSvc(t)
+	garde, efface := ready(t, s, newKeys(), 16, 1, 1), ready(t, s, newKeys(), 80, 1, 1)
+	if _, err := s.DB.Exec(`DELETE FROM shares WHERE id=?`, efface); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Blobs.Delete(efface); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Sweep(); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.GratuitUtilise(); got != totalSize(16) || rowCount(t, s, garde) != 1 {
+		t.Fatal("place gratuite après le balayage :", got, totalSize(16))
+	}
+}

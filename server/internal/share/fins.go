@@ -9,8 +9,8 @@ import (
 // Cause de la suppression d'un partage, pour son expéditeur (décision du propriétaire du
 // 6 décembre 2026, campagne d'essais, n° 22).
 //
-// Quand un partage est supprimé avant son échéance par le filet des essais faux (plus de
-// maxAttempts essais faux au total, essais.go), par son destinataire, après des signalements ou
+// Quand un partage est supprimé avant son échéance par le filet des essais faux
+// (maxAttempts essais faux au total, essais.go), par son destinataire, après des signalements ou
 // par son expéditeur (lien de gestion), le serveur garde une ligne de la table fins_partages : l'empreinte de son
 // V_gestion (EmpreinteFin : SHA-256 d'une étiquette fixe et de V_gestion, lui-même SHA-256 de
 // S_gestion ; jamais S_gestion, K_lien ni K_accès), un code de cause et l'instant de fin :
@@ -29,7 +29,7 @@ import (
 // Causes (colonne cause). Les noms d'API (CauseAPI) sont ceux que lit le site (« Partages »,
 // page de gestion) : wrong_password, recipient, report, owner.
 const (
-	// FinEssais : supprimé après plus de maxAttempts essais de mot de passe faux au total.
+	// FinEssais : supprimé après maxAttempts essais de mot de passe faux au total.
 	FinEssais = 1
 	// FinDestinataire : supprimé par le destinataire de la dernière ouverture (K_preuve et octroi).
 	FinDestinataire = 2

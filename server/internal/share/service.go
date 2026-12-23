@@ -15,9 +15,11 @@ import (
 	"hash/fnv"
 	"io"
 	"io/fs"
+	"maps"
 	"math/bits"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -560,9 +562,6 @@ func validID(id string) bool {
 // pour ne pas révéler la minute de création ou d'ouverture (spec §9.2).
 func ceil15(t int64) int64 { return (t + 899) / 900 * 900 }
 
-// Ceil15 : ceil15 pour les autres paquets (échéance des salons).
-func Ceil15(t int64) int64 { return ceil15(t) }
-
 // minute : précision de progress_at, qui n'existe que pendant l'envoi (spec §9.1).
 func minute(t int64) int64 { return t - t%60 }
 
@@ -628,14 +627,10 @@ const kdfOps, kdfMem = 3, 64 << 20
 // 10 pour tous ; web/src/limits.ts, MAX_OPENS, même valeur).
 const MaxOpens = 10
 
-// ValidateFinalize vérifie les champs d'une finalisation qui ne dépendent pas du palier
-// (le bourrage est vérifié par Finalize, contre le palier du partage).
-func ValidateFinalize(r FinalizeReq) error { return ValidateFinalizeTier(r, Gratuit) }
-
-// ValidateFinalizeTier : ValidateFinalize pour la formule t (durées, ouvertures et palier
-// permis par t).
+// ValidateFinalizeTier vérifie les champs d'une finalisation pour la formule t (durées,
+// ouvertures et palier permis par t).
 func ValidateFinalizeTier(r FinalizeReq, t Tier) error {
-	if !t.TTLAllowed(r.TTLHours) || r.MaxOpens < 1 || r.MaxOpens > t.MaxOpensOf() ||
+	if !t.TTLAllowed(r.TTLHours) || r.MaxOpens < 1 || r.MaxOpens > MaxOpens ||
 		r.KdfOps != kdfOps || r.KdfMem != kdfMem ||
 		len(r.Salt) != 16 || len(r.ProofV) != 32 || len(r.Envelope) != EnvelopeLen || !notEmptyHash(r.ProofV) {
 		return ErrBadRequest
@@ -1014,17 +1009,6 @@ func (s *Service) Meta(kAcces []byte) (Meta, error) {
 	return m, nil
 }
 
-// Unlock : UnlockGrant sans octroi, qui ne rend que le numéro et l'enveloppe.
-func (s *Service) Unlock(id string, kAcces, kPreuve []byte) (int, []byte, error) {
-	o, err := s.UnlockGrant(id, kAcces, kPreuve, "")
-	return o.N, o.Envelope, err
-}
-
-// UnlockGrant : UnlockGrantDe sans clé de connexion (outils, tests : une clé commune).
-func (s *Service) UnlockGrant(id string, kAcces, kPreuve []byte, grant string) (Opened, error) {
-	return s.UnlockGrantDe(id, kAcces, kPreuve, grant, "")
-}
-
 // UnlockGrantDe (id rendu par Meta) vérifie K_accès puis K_preuve. Sans octroi : consomme une
 // ouverture (seulement en « ready » : proof_v et envelope ne sont posés que par Finalize) et
 // rend son numéro, l'enveloppe E (spec §29.8) et l'octroi d'ouverture (spec §41.4). Avec un
@@ -1131,7 +1115,7 @@ func (s *Service) grantIfLive(id string, openN int, exp int64, h [32]byte) error
 	return nil
 }
 
-// countFailure compte un mauvais K_preuve de la connexion qui (Unlock, reopen, créateur,
+// countFailure compte un mauvais K_preuve de la connexion qui (UnlockGrantDe, reopen, créateur,
 // Destroy et Report partagent le compteur) : un essai de plus au total (failed_attempts, en
 // base, sans adresse) et pour qui (essais.go, en mémoire). Le total atteint maxAttempts : le
 // partage est supprimé, sa cause gardée pour l'expéditeur (fins.go), et ErrNotFound est rendu.
@@ -1277,19 +1261,14 @@ func (s *Service) aliveUpload(id, state string, now int64) bool {
 	return ok && u.deadline > now
 }
 
-// DestroyWithProof : destruction par le destinataire (K_accès, K_preuve et l'octroi de son
+// DestroyWithProofDe : destruction par le destinataire (K_accès, K_preuve et l'octroi de son
 // ouverture). Partage trouvé par V_accès ; K_preuve faux = un essai de mot de passe (compteur
-// commun avec Unlock). Seulement par le DERNIER destinataire : plus aucune ouverture possible
+// commun avec UnlockGrantDe). Seulement par le DERNIER destinataire : plus aucune ouverture possible
 // (« draining ») et l'octroi est celui de la dernière ouverture (n = opens_issued) ; sinon
 // ErrStillOpen. Octroi faux : ErrGrantInvalid. Un destinataire ne peut donc pas effacer un
 // partage que d'autres doivent encore ouvrir ou rouvrir (D42-22). Les ouvertures actives
 // finissent (cas 2).
-func (s *Service) DestroyWithProof(kAcces, kPreuve []byte, grant string) error {
-	return s.DestroyWithProofDe(kAcces, kPreuve, grant, "")
-}
-
-// DestroyWithProofDe : DestroyWithProof, avec la clé pseudonymisée de la connexion (essais.go) :
-// une connexion bloquée pour ce partage reçoit Bloque, rien n'est évalué.
+// qui : clé pseudonymisée de la connexion (essais.go).
 func (s *Service) DestroyWithProofDe(kAcces, kPreuve []byte, grant, qui string) error {
 	v := Verifier(kAcces)
 	if v == nil {
@@ -1332,7 +1311,6 @@ func (s *Service) DestroyWithProofDe(kAcces, kPreuve []byte, grant, qui string) 
 	if state != "draining" || int(n) != issued {
 		return ErrStillOpen
 	}
-	s.reports.forget(id)
 	return s.retirerAvecCause(id, true, FinDestinataire)
 }
 
@@ -1370,26 +1348,32 @@ func (s *Service) Status(sGestion []byte) (Status, error) {
 		return Status{}, ErrNotFound
 	}
 	now := s.now()
-	var st Status
 	var left int
 	var exp, maxOpens sql.NullInt64
-	var id string
+	var id, state string
 	err := s.DB.QueryRow(`SELECT id, max_opens, opens_left, expires_at, state FROM shares WHERE manage_v=?2 AND `+alive,
-		now, v).Scan(&id, &maxOpens, &left, &exp, &st.State)
+		now, v).Scan(&id, &maxOpens, &left, &exp, &state)
 	if err != nil {
 		return Status{}, notFound(err)
 	}
-	if !s.aliveUpload(id, st.State, now) {
+	if !s.aliveUpload(id, state, now) {
 		return Status{}, ErrNotFound
 	}
-	if maxOpens.Valid { // NULL pendant l'envoi : 0 / 0
+	return statut(state, maxOpens, exp, left, now), nil
+}
+
+// statut : compteurs et échéance d'une ligne vivante ; max_opens et expires_at sont NULL pendant
+// l'envoi (0 / 0, sans échéance).
+func statut(state string, maxOpens, exp sql.NullInt64, left int, now int64) Status {
+	st := Status{State: state}
+	if maxOpens.Valid {
 		st.MaxOpens = int(maxOpens.Int64)
 		st.OpensUsed = st.MaxOpens - left
 	}
 	if exp.Valid {
 		st.ExpiresIn = secs(exp.Int64 - now)
 	}
-	return st, nil
+	return st
 }
 
 // Statuts : Status de chaque S_gestion de sgs, lus en UNE requête (« Mes partages » en direct :
@@ -1425,23 +1409,16 @@ func (s *Service) Statuts(sgs [][]byte) ([]*Status, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var v []byte
-		var id string
-		var st Status
+		var id, state string
 		var left int
 		var exp, maxOpens sql.NullInt64
-		if err := rows.Scan(&v, &id, &maxOpens, &left, &exp, &st.State); err != nil {
+		if err := rows.Scan(&v, &id, &maxOpens, &left, &exp, &state); err != nil {
 			return nil, err
 		}
-		if !s.aliveUpload(id, st.State, now) {
+		if !s.aliveUpload(id, state, now) {
 			continue
 		}
-		if maxOpens.Valid { // NULL pendant l'envoi : 0 / 0
-			st.MaxOpens = int(maxOpens.Int64)
-			st.OpensUsed = st.MaxOpens - left
-		}
-		if exp.Valid {
-			st.ExpiresIn = secs(exp.Int64 - now)
-		}
+		st := statut(state, maxOpens, exp, left, now)
 		for _, i := range places[string(v)] {
 			out[i] = &st
 		}
@@ -1508,7 +1485,7 @@ func (s *Service) Sweep() (int, error) {
 	_, ferr := PurgerFins(s.DB, s.Now())
 	s.essais.purger(s.Now())
 	removed := 0
-	errs := []error{s.sweepOrphanUploads(), perr, ferr}
+	errs := []error{s.sweepOrphanUploads(), s.gratuitDisparus(), perr, ferr}
 	for _, id := range ids {
 		ok, err := s.sweepOne(id, now)
 		if err != nil {
@@ -1530,37 +1507,16 @@ func (s *Service) Sweep() (int, error) {
 func (s *Service) sweepOrphanUploads() error {
 	s.createMu.Lock()
 	s.mem.mu.Lock()
-	ids := make([]any, 0, len(s.mem.up))
-	for id := range s.mem.up {
-		ids = append(ids, id)
-	}
+	ids := slices.Collect(maps.Keys(s.mem.up))
 	s.mem.mu.Unlock()
-	present := map[string]bool{}
-	for i := 0; i < len(ids); i += 500 {
-		part := ids[i:min(i+500, len(ids))]
-		rs, err := s.DB.Query(`SELECT id FROM shares WHERE id IN (?`+strings.Repeat(",?", len(part)-1)+`)`, part...)
-		if err != nil {
-			s.createMu.Unlock()
-			return err
-		}
-		for rs.Next() {
-			var id string
-			if err := rs.Scan(&id); err != nil {
-				rs.Close()
-				s.createMu.Unlock()
-				return err
-			}
-			present[id] = true
-		}
-		rs.Close()
-		if err := rs.Err(); err != nil {
-			s.createMu.Unlock()
-			return err
-		}
+	presents, err := s.presents(ids)
+	if err != nil {
+		s.createMu.Unlock()
+		return err
 	}
 	var gone []string
-	for _, x := range ids {
-		if id := x.(string); !present[id] {
+	for _, id := range ids {
+		if !presents[id] {
 			s.forget(id)
 			gone = append(gone, id)
 		}
@@ -1572,6 +1528,34 @@ func (s *Service) sweepOrphanUploads() error {
 		}
 	}
 	return nil
+}
+
+// presents : ceux des partages ids qui ont encore une ligne.
+func (s *Service) presents(ids []string) (map[string]bool, error) {
+	out := make(map[string]bool, len(ids))
+	for part := range slices.Chunk(ids, 500) {
+		args := make([]any, len(part))
+		for i, id := range part {
+			args[i] = id
+		}
+		rs, err := s.DB.Query(`SELECT id FROM shares WHERE id IN (?`+strings.Repeat(",?", len(part)-1)+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rs.Next() {
+			var id string
+			if err := rs.Scan(&id); err != nil {
+				rs.Close()
+				return nil, err
+			}
+			out[id] = true
+		}
+		rs.Close()
+		if err := rs.Err(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // sweepOne revérifie l'échéance sous le verrou de l'envoi : aucun Finalize ni PutSegment du

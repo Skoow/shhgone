@@ -74,7 +74,7 @@ func insererSalon(t *testing.T, dataDir string, s salonTest) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	exp := share.Ceil15(time.Now().Unix() + 3600)
+	exp := (time.Now().Unix()/900 + 5) * 900
 	if _, err := db.Exec(`INSERT INTO salons(id,access_v,manage_v,proof_v,salt,kdf_ops,kdf_mem,expires_at,max_members,
 		members_can_destroy) VALUES(?,?,?,?,?,3,67108864,?,4,0)`, s.id, hash(s.kAcces), hash(s.sGestion), hash(s.kPreuve),
 		alea(16), exp); err != nil {

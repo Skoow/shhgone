@@ -169,9 +169,8 @@ func TestToutEffacementVideLeWAL(t *testing.T) {
 	}
 }
 
-// F1, réécriture sensible : à la finalisation, ttl_hours (qui, avec l'échéance, donnerait
-// l'heure de création à 15 min près, spec §36 S11) est retiré de la ligne ; un vidage est
-// demandé, pour que l'ancienne valeur ne reste pas dans le -wal jusqu'au passage du janitor.
+// F1, réécriture sensible : la finalisation récrit la ligne et retire celle de l'envoi ; un vidage
+// est demandé, pour que les anciennes ne restent pas dans le -wal jusqu'au passage du janitor.
 func TestFinalisationDemandeUnVidage(t *testing.T) {
 	s, _, dir := svcVidage(t)
 	ready(t, s, newKeys(), 1, 24, 1)

@@ -2,6 +2,8 @@ package share
 
 import (
 	"errors"
+	"maps"
+	"slices"
 	"sync"
 )
 
@@ -24,8 +26,8 @@ var ErrGratuitSature = errors.New("part gratuite du stockage pleine")
 const GratuitPartDefaut = 50
 
 // gratuitVieMax : vie la plus longue d'un partage gratuit après sa création : fenêtre d'envoi
-// (6 h, arrondie au quart d'heure), durée maximale (24 h, arrondie au quart d'heure) et purge
-// d'un partage « draining » (6 h).
+// (6 h, arrondie au quart d'heure), durée maximale (24 h, arrondie au quart d'heure) et marge
+// de purgeWindow (lectures qui finissent, balayage).
 const gratuitVieMax = uploadWindow + 900 + 24*3600 + 900 + purgeWindow
 
 type placeGratuite struct {
@@ -101,7 +103,7 @@ func (s *Service) gratuitNoter(id string, octets, fin int64) {
 
 // gratuitReprendre (ROBUSTESSE-9, campagne d'essais du 6 décembre) : au démarrage, chaque
 // partage finalisé (« ready » ou « draining ») qui POURRAIT être gratuit est compté comme gratuit,
-// avec sa taille et son échéance connue plus la purge : on surestime le gratuit, jamais le
+// avec sa taille et son échéance connue plus la même marge : on surestime le gratuit, jamais le
 // contraire (avant, un redémarrage rouvrait toute la part gratuite pendant jusqu'à 30 h). Un
 // partage dont l'échéance tombe au-delà de la plus longue durée gratuite (24 h, arrondie au quart
 // d'heure) est forcément payant : il n'est pas compté, sans quoi des partages payants de 7 jours
@@ -126,6 +128,28 @@ func (s *Service) gratuitReprendre() error {
 		s.gratuitNoter(id, totalSize(bucket), exp+purgeWindow)
 	}
 	return rows.Err()
+}
+
+// gratuitDisparus oublie les partages gratuits dont la ligne a disparu hors de ce processus
+// (« shhdrop admin destroy » ou « wipe »). Sous createMu : Create note la place et écrit la ligne
+// sous ce verrou.
+func (s *Service) gratuitDisparus() error {
+	s.createMu.Lock()
+	defer s.createMu.Unlock()
+	g := &s.gratuit
+	g.mu.Lock()
+	ids := slices.Collect(maps.Keys(g.p))
+	g.mu.Unlock()
+	presents, err := s.presents(ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !presents[id] {
+			s.gratuitOublier(id)
+		}
+	}
+	return nil
 }
 
 // gratuitOublier : le partage id a disparu (destroy).

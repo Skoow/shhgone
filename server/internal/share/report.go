@@ -120,22 +120,13 @@ func (b *reportBox) forget(id string) {
 	delete(b.m, id)
 }
 
-// Report : signalement par un destinataire (K_accès, K_preuve et l'octroi de son ouverture).
-// K_preuve faux : un essai de mot de passe, comme Unlock. Octroi faux, d'un autre partage ou
-// échu : ErrGrantInvalid, sans essai. Rend si cette voix a effacé le partage, et si elle est
+// ReportCat : signalement par un destinataire (K_accès, K_preuve et l'octroi de son ouverture).
+// K_preuve faux : un essai de mot de passe, comme UnlockGrantDe. Octroi faux, d'un autre partage
+// ou échu : ErrGrantInvalid, sans essai. Rend si cette voix a effacé le partage, et si elle est
 // nouvelle (les compteurs ne comptent qu'une voix nouvelle). Un partage déjà fermé aux
 // ouvertures (échu, essais épuisés, détruit) ou encore en envoi : ErrNotFound, rien n'est coupé.
-func (s *Service) Report(kAcces, kPreuve []byte, grant string) (gone, nouvelle bool, err error) {
-	return s.ReportDe(kAcces, kPreuve, grant, "")
-}
-
-// ReportDe : Report, avec la clé pseudonymisée de la connexion (limits.Connexion) : une voix
-// par connexion et par partage.
-func (s *Service) ReportDe(kAcces, kPreuve []byte, grant, qui string) (gone, nouvelle bool, err error) {
-	return s.ReportCat(kAcces, kPreuve, grant, qui, false)
-}
-
-// ReportCat : ReportDe ; grave (catégorie 1, terrorisme, ou 2, abus sexuels sur mineurs) : une
+// qui : clé pseudonymisée de la connexion (limits.Connexion), une voix par connexion et par partage.
+// grave (catégorie 1, terrorisme, ou 2, abus sexuels sur mineurs) : une
 // seule voix efface le partage pour tous, quel que soit le nombre d'ouvertures permises
 // (décision du propriétaire du 6 décembre, campagne d'essais, n° 1). Mêmes vérifications
 // (mot de passe, octroi) avant : seul un destinataire qui a ouvert le partage peut le faire.
@@ -190,7 +181,6 @@ func (s *Service) ReportCat(kAcces, kPreuve []byte, grant, qui string, grave boo
 	if !grave && voix < ReportsNeeded(int(maxOpens.Int64)) {
 		return false, nouvelle, nil
 	}
-	s.reports.forget(id)
 	if err := s.retirerAvecCause(id, false, FinSignalement); err != nil {
 		return false, nouvelle, err
 	}

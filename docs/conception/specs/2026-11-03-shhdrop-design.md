@@ -78,7 +78,7 @@ Ouvert à tous, sans inscription pour partager. Ouverture publique après les v�
 - Chiffrement de bout en bout dans le navigateur ; mot de passe **facultatif, désactivé par défaut** (D42-28), et toujours généré quand il est activé (§31).
 - Lien de partage + lien de gestion privé pour l'expéditeur.
 - Destinataire : compte à rebours, déverrouillage, lecture sur le site (image, audio, vidéo, texte, PDF), téléchargement, destruction, signalement.
-- Fin de vie automatique (temps, ouvertures, 50 mots de passe faux au total, destruction, signalement) ; 5 mots de passe faux bloquent seulement la connexion fautive (campagne d'essais, n° 22).
+- Fin de vie automatique (temps, ouvertures, 50 mots de passe faux au total, destruction, signalement) ; 10 mots de passe faux bloquent seulement la connexion fautive (campagne d'essais, n° 22).
 - Limites par connexion et quotas de stockage.
 - PWA installable (sans mode hors ligne), français et anglais, clair et sombre, accessible.
 - Serveur autonome au quotidien, commandes d'administration, alertes simples.

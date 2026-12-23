@@ -14,7 +14,6 @@ describe("limites des formules", () => {
     expect(limitesDe("pro")).toEqual({ contentMax: 20 * 2 ** 30, ttlHours: [1, 6, 12, 24, 48, 72, 168], maxOpens: 10, palier: 2 });
   });
   it("mêmes valeurs que le serveur (share.Tier)", () => {
-    expect(GO).toMatch(/func \(t Tier\) MaxOpensOf\(\) int \{\s*return MaxOpens\s*\}/);
     expect(GO).toMatch(/case t == Plus:\s*return h == 48 \|\| h == 72\s*case t == Pro:\s*return h == 48 \|\| h == 72 \|\| h == 168/);
     expect(GO).toMatch(/PaidBuckets = \[\]int\{81921, 163841, 327681, 491521\}/);
   });

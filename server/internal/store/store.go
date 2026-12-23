@@ -21,8 +21,8 @@ import (
 // Schéma v2 (spec §29.8) : max_opens, salt, kdf_*, proof_v et envelope (E, 60 octets)
 // restent NULL jusqu'à finalize ; un partage « ready » les a tous (CHECK).
 // Minimisation (spec §36 S5) : aucune échéance d'envoi, de blocage ni de
-// purge en base (elles vivent en mémoire, share.Service) ; ttl_hours reste NULL après
-// finalize (il donnerait l'heure de création à 15 min près) ; seule date : expires_at.
+// purge en base (elles vivent en mémoire, share.Service) ; ttl_hours n'est plus jamais
+// écrite (elle donnerait l'heure de création à 15 min près ; à retirer à la prochaine migration) ; seule date : expires_at.
 const tableDef = `(
   id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('uploading','ready','draining')),
   bucket INTEGER NOT NULL, ttl_hours INTEGER, max_opens INTEGER,

@@ -3,6 +3,8 @@ package share
 import (
 	"errors"
 	"testing"
+
+	"github.com/skoow/shhdrop/server/internal/blob"
 )
 
 func TestReportsNeeded(t *testing.T) {
@@ -179,5 +181,31 @@ func TestReportUneVoixParConnexion(t *testing.T) {
 	}
 	if rowCount(t, s, id) != 0 {
 		t.Fatal("non effacé par deux connexions")
+	}
+}
+
+// Suppression par signalements refusée par le disque : les voix restent, le signalement répété
+// par la même personne suffit.
+func TestSignalementGardeSesVoixSiLaSuppressionEchoue(t *testing.T) {
+	s, _ := newSvc(t)
+	k := newKeys()
+	id := ready(t, s, k, 1, 1, 5)
+	var o Opened
+	boom := errors.New("disque")
+	orig := deleteBlob
+	t.Cleanup(func() { deleteBlob = orig })
+	deleteBlob = func(*blob.Store, string) error { return boom }
+	for i := range ReportsNeeded(5) {
+		var err error
+		if o, err = s.UnlockGrant(id, k.acces, k.preuve, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err = s.Report(k.acces, k.preuve, o.Grant); (i == ReportsNeeded(5)-1) != errors.Is(err, boom) {
+			t.Fatal(i, err)
+		}
+	}
+	deleteBlob = orig
+	if parti, _, err := s.Report(k.acces, k.preuve, o.Grant); err != nil || !parti {
+		t.Fatal("voix oubliées après l'échec :", parti, err)
 	}
 }

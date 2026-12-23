@@ -77,10 +77,8 @@ describe("limites : mêmes valeurs côté serveur (Go)", () => {
     expect(/BlocageEssais\s*=\s*(\d+) \* time\.Hour/.exec(essais)?.[1]).toBe(String(PW_BLOCK_HOURS));
   });
   it("ouvertures : 1 à MAX_OPENS", () => {
-    // Formules payantes : la borne vient de la formule ; gratuit : MaxOpens.
-    expect(service).toContain("r.MaxOpens < 1 || r.MaxOpens > t.MaxOpensOf() ||");
-    const tier = readFileSync(new URL("../../server/internal/share/tier.go", import.meta.url), "utf8");
-    expect(tier).toMatch(/func \(t Tier\) MaxOpensOf\(\) int \{[\s\S]*?\n\treturn MaxOpens\n\}/);
+    // Toutes formules (D42-90).
+    expect(service).toContain("r.MaxOpens < 1 || r.MaxOpens > MaxOpens ||");
     expect(/\nconst MaxOpens = (\d+)\n/.exec(service)?.[1]).toBe(String(MAX_OPENS));
   });
   it("durées proposées", () => {

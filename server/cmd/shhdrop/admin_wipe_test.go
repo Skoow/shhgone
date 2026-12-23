@@ -32,11 +32,11 @@ func TestAdminWipeCutsDetachedReads(t *testing.T) {
 		Salt: r(16), ProofV: sum(kp), Envelope: r(share.EnvelopeLen), Bucket: 80, Header: r(share.Header), Tail: r(share.ChunkCT)}); err != nil {
 		t.Fatal(err)
 	}
-	open, _, err := s.Unlock(id, ka, kp)
+	o, err := s.UnlockGrantDe(id, ka, kp, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	seg, err := s.OpenSegment(id, 0, open)
+	seg, err := s.OpenSegmentCtx(t.Context(), id, 0, o.N)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestAdminWipeCutsDetachedReads(t *testing.T) {
 	if err := s.DestroyManaged(sg); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := s.OpenSegment(id, 1, open); err != nil {
+	if again, err := s.OpenSegmentCtx(t.Context(), id, 1, o.N); err != nil {
 		t.Fatal("grâce attendue", err)
 	} else {
 		again.Close()
@@ -75,7 +75,7 @@ func TestAdminWipeCutsDetachedReads(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "lectures en cours coupées") || strings.Contains(out, "redémarrer") {
 		t.Fatalf("wipe avec serveur : %d %q %q", code, out, e)
 	}
-	if _, err := s.OpenSegment(id, 1, open); !errors.Is(err, share.ErrGone) {
+	if _, err := s.OpenSegmentCtx(t.Context(), id, 1, o.N); !errors.Is(err, share.ErrGone) {
 		t.Fatal("partage détaché encore servi après wipe :", err)
 	}
 }

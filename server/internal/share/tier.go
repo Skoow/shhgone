@@ -40,13 +40,6 @@ func (t Tier) MaxBucket() int {
 	return Buckets[len(Buckets)-1]
 }
 
-// MaxOpensOf : ouvertures au plus, les mêmes pour toutes les formules depuis le 3 décembre
-// (D42-90 : 10 ; avant : gratuit 5, Plus 10, Pro 20). Gardée pour que la borne reste dite par
-// formule si elle changeait un jour.
-func (t Tier) MaxOpensOf() int {
-	return MaxOpens
-}
-
 // TTLAllowed : durées permises en heures (gratuit 1, 6, 12, 24 ; Plus aussi 2 et 3 jours ; Pro
 // aussi 7 jours, PAID.ttlDays).
 func (t Tier) TTLAllowed(h int) bool {

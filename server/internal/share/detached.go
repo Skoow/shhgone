@@ -30,7 +30,7 @@ const (
 	activeWindow = 120      // secondes sans segment au-delà desquelles une ouverture n'est plus active
 	graceWindow  = 2 * 3600 // grâce maximale après l'événement
 	// maxOpenN : ouvertures au plus d'un partage existant, toutes formules. 20 : les partages Pro
-	// créés avant le 3 décembre (D42-90 : 10 pour tous depuis, Tier.MaxOpensOf) restent lisibles
+	// créés avant le 3 décembre (D42-90 : 10 pour tous depuis, MaxOpens) restent lisibles
 	// jusqu'à leur fin (10 jusqu'au 28 novembre : les ouvertures 11 à 20 ne lisaient rien).
 	maxOpenN = 20
 )
@@ -144,11 +144,6 @@ func (g *Segment) Context() context.Context { return g.ctx }
 func (g *Segment) Close() error {
 	g.once.Do(g.close)
 	return nil
-}
-
-// OpenSegment : OpenSegmentCtx sans contexte parent.
-func (s *Service) OpenSegment(id string, n, openN int) (*Segment, error) {
-	return s.OpenSegmentCtx(context.Background(), id, n, openN)
 }
 
 // OpenSegmentCtx ouvre le segment n pour l'ouverture openN (venue d'un jeton signé). Partage

@@ -132,7 +132,7 @@ func (s *Service) liveGrantLocked(k openKey) *grantEntry {
 	return nil
 }
 
-// reopen : unlock avec un octroi (UnlockGrant). Octroi invalide ou ouverture terminée :
+// reopen : unlock avec un octroi (UnlockGrantDe). Octroi invalide ou ouverture terminée :
 // ErrGrantInvalid, sans essai ; mot de passe faux : un essai ; juste : même ouverture, aucune
 // ouverture consommée, au plus MaxReopens fois sur la vie du lien.
 func (s *Service) reopen(id string, kAcces, kPreuve []byte, grant, qui string) (Opened, error) {
