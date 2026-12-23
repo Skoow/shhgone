@@ -58,8 +58,9 @@ import { startServer, type TestServer } from "./server";
 
 const MARKER = "MOT-REPERE-7f3a";
 const NAME = "nom-repere-91c2.pdf";
-// Nom du partage : dans le manifeste chiffré seulement.
-const TITLE = "titre-repere-5d0e Dossier Dupont";
+// Nom du partage : dans le manifeste chiffré seulement. Aucun mot courant : le programme du serveur
+// est fouillé aussi (« Dossiers », champ d'une structure Go, s'y trouve).
+const TITLE = "titre-repere-5d0e Kwyjibo Zuvqax";
 const PASSWORD = "Rp4#Wx8?T%Q"; // repère de la forme générée (D41-15 : plus de mot de passe saisi)
 const MIB = 1048576;
 const GENERATED = generatePassword();
