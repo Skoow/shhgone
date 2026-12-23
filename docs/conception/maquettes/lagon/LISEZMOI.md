@@ -50,7 +50,8 @@ d'exemple.
 - 23 décembre, appel manqué (décision du propriétaire) : le téléphone devant « Appel manqué », toute la ligne en rouge (aucune icône au bout des lignes ; les appels sont rangés par jour, la date en titre), dans l'onglet
   Appels comme dans l'avis pendant un appel. Listes (décision du propriétaire) : chaque ligne sur un fond translucide,
   pour la délimiter ; nouveau : léger fond rouge (appel manqué) ou bleu (non lu), retiré une fois la page vue, le
-  nombre de messages reste jusqu'à la lecture ; les coches suivent le texte du dernier message, à sa droite ; Contacts : une ligne de 5 « Favoris » au plus en haut, choisis dans la fiche du contact (« Favori »).
+  nombre de messages reste jusqu'à la lecture ; les coches suivent le texte du dernier message, à sa droite ; Discussions : épinglées en haut (appui long), puis non lues, puis les autres,
+  la plus récente d'abord, message envoyé ou reçu ; Contacts : une ligne de 5 « Favoris » au plus en haut, choisis dans la fiche du contact (« Favori »).
 - 23 décembre : le pan de soie derrière les listes et les conversations est retiré (deux lueurs douces du thème à la
   place ; la soie ne reste que dans les avatars). Minuteur : contour de l'heure (`.mince`). `couleurs.js` : « Mes couleurs ». Couleur de l'app : bleu. Bouton rond « Aller en bas »
   avec le nombre de non lus. `accueil.html` : page d'accueil, avec la vraie maquette de l'app dans le téléphone ;

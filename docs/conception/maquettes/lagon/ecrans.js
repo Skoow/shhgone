@@ -69,7 +69,7 @@ const LIENS = ["24 h", "7 jours", "30 jours", "Toujours"];
 const seg = (l, i, a) => `<div class="seg" style="--k:${i}" role="radiogroup">${l.map((d, j) => `<button role="radio" aria-checked="${i === j}" data-a="${a}" data-i="${j}">${d}</button>`).join("")}</div>`;
 const liste = (l, a) => `<div class="choixc">${l.map((k) => `<button class="li" data-a="${a}" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${compte(k)}</span></span></button>`).join("")}</div>`;
 const relit = (x) => { const d = $(".defile", x.el)?.scrollTop, n = x.nom; x.va(n); $(".nappe", x.el).style.animation = "none"; const e = $(".defile", x.el); if (e) e.scrollTop = d; };
-const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) => l[0] === k)) rangees.unshift([k, NOMS[k], 0, "", "18:07", 0]); partis.delete(k); };
+const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) => l[0] === k)) rangees.unshift([k, NOMS[k], 0, "", "18:07", 0]); remonte(k); partis.delete(k); };
 
 // Un message protégé porte un seul contenu, de n'importe quelle sorte ; rien n'indique laquelle avant l'ouverture.
 const SCELLES = [];

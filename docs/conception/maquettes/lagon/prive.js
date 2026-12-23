@@ -26,14 +26,15 @@ function glisseLigne(x, l, e0) {
   };
   addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
 }
-const listeDe = (x, s) => rangees.filter((l) => s.has(l[0])).map((l) => rangee(l, x)).join("");
+const listeDe = (x, s) => classees().filter((l) => s.has(l[0])).map((l) => rangee(l, x)).join("");
 Object.assign(ECRANS, { archives: (x) => page("Archivées", `<div class="liste">${listeDe(x, archives) || `<p class="rien">Aucune discussion</p>`}</div>`, "discussions") });
 Object.assign(ACT, {
   menudisc(x, l) {
-    x.ferme(); const k = x.disc = l.dataset.q, g = GROUPES[k], z = x.el.getBoundingClientRect(), r = l.getBoundingClientRect(), e = x.el.offsetWidth / z.width, L = [[x.muet[k] ? "bell" : "bell-slash", x.muet[k] ? "Remettre le son" : "Mettre en silence", "silence"], [verrous.has(k) ? "lock-simple-open!" : "lock-simple", verrous.has(k) ? "Retirer le verrou" : "Verrouiller", "verrou1"], caches.has(k) ? ["eye", "Ne plus cacher", "montre"] : ["eye-slash", "Cacher", "cache"], [archives.has(k) ? "arrow-u-up-left" : "archive", archives.has(k) ? "Désarchiver" : "Archiver", "archive"], g && ["sign-out", "Quitter le groupe", "quitterdisc"], ["trash", "Supprimer", "supdisc"]].filter((o) => o && (k !== "notes" || o[2] !== "silence"));
+    x.ferme(); const k = x.disc = l.dataset.q, g = GROUPES[k], z = x.el.getBoundingClientRect(), r = l.getBoundingClientRect(), e = x.el.offsetWidth / z.width, L = [["push-pin" + (epingles.has(k) ? "!" : ""), epingles.has(k) ? "Désépingler" : "Épingler en haut", "epingledisc"], [x.muet[k] ? "bell" : "bell-slash", x.muet[k] ? "Remettre le son" : "Mettre en silence", "silence"], [verrous.has(k) ? "lock-simple-open!" : "lock-simple", verrous.has(k) ? "Retirer le verrou" : "Verrouiller", "verrou1"], caches.has(k) ? ["eye", "Ne plus cacher", "montre"] : ["eye-slash", "Cacher", "cache"], [archives.has(k) ? "arrow-u-up-left" : "archive", archives.has(k) ? "Désarchiver" : "Archiver", "archive"], g && ["sign-out", "Quitter le groupe", "quitterdisc"], ["trash", "Supprimer", "supdisc"]].filter((o) => o && (k !== "notes" || o[2] !== "silence"));
     x.el.insertAdjacentHTML("beforeend", `<div class="voile flou"></div><div class="menu verre mdisc">${L.map(([i, t, a]) => `<button class="${a === "supdisc" ? "d" : ""}" data-a="${a}" data-k="${k}">${ic(i)}${t}</button>`).join("")}</div>`); l.classList.add("tenue");
     const m = $(".menu", x.el), bas = (r.bottom - z.top) * e + 6, H = x.el.offsetHeight; m.style.top = (bas + m.offsetHeight < H - 12 ? bas : Math.max(56, (r.top - z.top) * e - m.offsetHeight - 6)) + "px";
   },
+  epingledisc(x, b) { const k = b.dataset.k; epingles.delete(k) || epingles.add(k); relit(x); },
   silence(x, b) { x.muet[b.dataset.k] = !x.muet[b.dataset.k]; relit(x); },
   archive(x, b) { const k = b.dataset.k, on = !archives.has(k); archives[on ? "add" : "delete"](k); x.defais = () => archives[on ? "delete" : "add"](k); relit(x); x.dit(on ? "Discussion archivée" : "De retour dans la liste", true); },
   supdisc(x, b) { const k = b.dataset.k; partis.add(k); x.defais = () => partis.delete(k); relit(x); x.dit("Discussion supprimée", true); },

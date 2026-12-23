@@ -432,6 +432,9 @@ Toutes sur l'appareil ou chiffrées, jamais un profil lisible par le serveur :
   contournable (photo d'un autre téléphone) ; impossible sur le site.
 - **Favoris** (décision du propriétaire, 23 décembre) : 5 au plus, sur une ligne en haut des contacts, choisis dans la fiche de
   chacun ; gardés dans le coffre chiffré avec les contacts, jamais annoncés à la personne ni connus du serveur.
+- **Ordre des discussions** (décision du propriétaire, 23 décembre) : épinglées en haut, puis celles qui ont des messages
+  non lus, puis les autres ; dans chaque bloc, date et heure du dernier message envoyé ou reçu, la plus récente d'abord.
+  Les épingles restent dans le coffre chiffré, inconnues du serveur et des autres.
 - **Nouveautés dans les listes** (décision du propriétaire, 23 décembre) : léger fond bleu sur une discussion non lue, rouge
   sur un appel manqué ; retiré dès que la page a été vue puis quittée (page ou app) ; le nombre de messages reste
   jusqu'à la lecture.
