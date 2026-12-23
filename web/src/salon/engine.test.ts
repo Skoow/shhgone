@@ -80,10 +80,10 @@ function envDe(v: Cas): Enveloppe {
     retrait: () => ({ k: "retrait", cible: id("cible") }),
     ecrit: () => ({ k: "ecrit" }),
     activite: () => ({ k: "activite", a: m.a as "vocal" | "fichier" }),
-    appel_present: () => ({ k: "appel_present", appel: id("appel"), video: m.video }),
-    appel_fin: () => ({ k: "appel_fin", appel: id("appel") }),
+    appel_present: () => ({ k: "appel_present", appel: id("appel"), video: m.video, muet: m.muet }),
+    appel_fin: () => ({ k: "appel_fin", appel: id("appel"), gratuit: m.gratuit }),
     appel_sonne: () => ({ k: "appel_sonne", appel: id("appel"), video: m.video, pour: m.pour }),
-    appel_refus: () => ({ k: "appel_refus", appel: id("appel") }),
+    appel_refus: () => ({ k: "appel_refus", appel: id("appel"), attente: m.attente }),
     appel_signal: () => ({ k: "appel_signal", appel: id("appel"), pour: m.pour, sorte: m.sorte, i: m.i, n: m.n, x: m.x }),
     recu: () => ({ k: "recu", ids: m.ids.map(unhex) }),
     vu: () => ({ k: "vu", ids: m.ids.map(unhex) }),
@@ -92,6 +92,7 @@ function envDe(v: Cas): Enveloppe {
     regle: () => ({ k: "regle", regle: m.regle }),
     profil: () => ({ k: "profil", pseudo: m.pseudo, couleur: m.couleur, avatar: m.avatar && { r: unhex(m.avatar.r), piece: unhex(m.avatar.piece), palier: m.avatar.palier } }),
     depart: () => ({ k: "depart" }),
+    carnet: () => ({ k: "carnet", profils: m.p.map((p: Cas) => ({ siege: p.s, pseudo: p.pseudo, couleur: p.couleur, sig: unhex(p.sig) })) }),
     rotation: () => ({ k: "rotation", n: m.n, cle: id("cle") }),
     inconnu: () => ({ k: "inconnu", sorte: m.sorte, ...(m.x === undefined ? {} : { x: m.x }) }),
   };
@@ -106,6 +107,7 @@ function envVers(e: Enveloppe): Cas {
     if (v instanceof Uint8Array) out[k] = hex(v);
     else if (k === "ids") out[k] = (v as Uint8Array[]).map(hex);
     else if (k === "dureeMs") out.duree_ms = v;
+    else if (k === "profils") out.p = v.map((p: Cas) => ({ s: p.siege, pseudo: p.pseudo, couleur: p.couleur, sig: hex(p.sig) }));
     else if (k === "avatar") out[k] = v && { r: hex(v.r), piece: hex(v.piece), palier: v.palier };
     // Drapeaux facultatifs des appels (muet, gratuit, attente) : absents du fichier quand faux,
     // comme dans env_vers du moteur (engine/salon/tests/vecteurs.rs).

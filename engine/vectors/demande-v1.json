@@ -662,6 +662,16 @@
     },
     {
       "error": "invitation_invalide",
+      "label": "base64_standard_plus",
+      "qr": "shg1:vpdJ3SAyVIn4tIgJ0Rh4EZezpggTY0ZUuD8w_Fu3KS5RySrmGF+p7YSOE-vhNiSV_e8Y4oy4RFJqTUjWYmg4PA"
+    },
+    {
+      "error": "invitation_invalide",
+      "label": "base64_standard_barre",
+      "qr": "shg1:vpdJ3SAyVIn4tIgJ0Rh4EZezpggTY0ZUuD8w_Fu3KS5RySrmGF/p7YSOE-vhNiSV_e8Y4oy4RFJqTUjWYmg4PA"
+    },
+    {
+      "error": "invitation_invalide",
       "label": "bits_de_bourrage",
       "qr": "shg1:vpdJ3SAyVIn4tIgJ0Rh4EZezpggTY0ZUuD8w_Fu3KS5RySrmGFEp7YSOE-vhNiSV_e8Y4oy4RFJqTUjWYmg4PB"
     },

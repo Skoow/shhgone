@@ -783,6 +783,15 @@ fn refus_qr() -> Value {
         ("saut_de_ligne", format!("{qr}\n")),
         ("bourrage", format!("{qr}=")),
         ("base64_standard", format!("{qr}+")),
+        // Alphabet standard dans la boîte, longueur gardée : seul l'alphabet le fait refuser.
+        (
+            "base64_standard_plus",
+            format!("shg1:{}+{}", &corps[..50], &corps[51..]),
+        ),
+        (
+            "base64_standard_barre",
+            format!("shg1:{}/{}", &corps[..50], &corps[51..]),
+        ),
         ("bits_de_bourrage", format!("shg1:{bits}")),
         ("court", format!("shg1:{}", b64u(&o[1..]))),
         ("long", format!("shg1:{}", b64u(&[&o[..], &[0]].concat()))),
@@ -849,7 +858,11 @@ fn text(v: &Value) -> String {
 #[test]
 fn vecteurs_demande() {
     if std::env::var_os("SHH_GEN_DEMANDE").is_some() {
-        std::fs::write(FILE, text(&build(None))).unwrap();
+        // Les demandes scellées du fichier sont gardées ; elles ne sont tirées que s'il manque.
+        let ancien: Option<Value> = std::fs::read_to_string(FILE)
+            .ok()
+            .map(|t| serde_json::from_str(&t).unwrap());
+        std::fs::write(FILE, text(&build(ancien.as_ref()))).unwrap();
     }
     let fichier = std::fs::read_to_string(FILE).expect("demande-v1.json (SHH_GEN_DEMANDE=1)");
     let v: Value = serde_json::from_str(&fichier).unwrap();

@@ -553,6 +553,18 @@ fn sorte_nom(s: SortePiece) -> &'static str {
     }
 }
 
+/// Message `carnet` d'un profil par siège donné.
+fn carnet_message(sieges: &[u8]) -> Value {
+    let p: Vec<Value> = sieges
+        .iter()
+        .map(|&s| {
+            json!({ "s": s, "pseudo": format!("Membre{s}"), "couleur": s % 10,
+                "sig": h(&format!("messages/carnet/{s}"), 64) })
+        })
+        .collect();
+    json!({ "k": "carnet", "p": p })
+}
+
 /// Enveloppe décrite dans le fichier : `{id, t, e, message: {k, …}}` (identifiants et graines
 /// en hex ; le format sur le fil, lui, les met en base64url).
 fn env_de(v: &Value) -> Enveloppe {
@@ -1064,6 +1076,36 @@ fn messages() -> Value {
             0,
             json!({ "k": "rotation", "n": u32::MAX, "cle": h("messages/rotation", 32) }),
         ),
+        // Drapeaux facultatifs des appels : écrits seulement quand ils sont vrais (les cas
+        // `appel_present`, `appel_fin` et `appel_refus` plus haut les ont faux).
+        (
+            "appel_present_muet",
+            0,
+            json!({ "k": "appel_present", "appel": h("messages/appel", 16), "video": false, "muet": true }),
+        ),
+        (
+            "appel_fin_gratuit",
+            0,
+            json!({ "k": "appel_fin", "appel": h("messages/appel", 16), "gratuit": true }),
+        ),
+        (
+            "appel_refus_attente",
+            0,
+            json!({ "k": "appel_refus", "appel": h("messages/appel", 16), "attente": true }),
+        ),
+        ("carnet_un_profil", 0, carnet_message(&[3])),
+        (
+            "carnet_plein",
+            0,
+            carnet_message(&[0, 2, 4, 6, 8, 10, 12, 19]),
+        ),
+        (
+            "carnet_neuf_profils",
+            0,
+            carnet_message(&[0, 1, 2, 3, 4, 5, 6, 7, 8]),
+        ),
+        ("carnet_vide", 0, carnet_message(&[])),
+        ("carnet_desordre", 0, carnet_message(&[4, 2])),
     ];
     let mut encode: Vec<Value> = encode_inputs
         .into_iter()
@@ -1091,6 +1133,7 @@ fn messages() -> Value {
     let id = b64u(&stream("messages/decode/id", 16));
     let id2 = b64u(&stream("messages/decode/id2", 16));
     let seed = b64u(&stream("messages/decode/r", 32));
+    let sig = b64u(&stream("messages/decode/sig", 64));
     let head =
         |k: &str| format!("{{\"v\":3,\"id\":\"{id}\",\"t\":1700000000000,\"e\":0,\"k\":\"{k}\"");
     let dec: Vec<(&str, Value)> = vec![
@@ -1294,6 +1337,50 @@ fn messages() -> Value {
         (
             "rotation_champ_en_trop",
             json!({ "utf8": format!("{},\"n\":7,\"cle\":\"{seed}\",\"lien\":\"x\"}}", head("rotation")) }),
+        ),
+        (
+            "appel_present_muet",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"video\":true,\"muet\":true}}", head("appel_present")) }),
+        ),
+        (
+            "appel_present_muet_faux",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"video\":true,\"muet\":false}}", head("appel_present")) }),
+        ),
+        (
+            "appel_fin_gratuit",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"gratuit\":true}}", head("appel_fin")) }),
+        ),
+        (
+            "appel_fin_gratuit_pas_booleen",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"gratuit\":\"oui\"}}", head("appel_fin")) }),
+        ),
+        (
+            "appel_refus_attente",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"attente\":true}}", head("appel_refus")) }),
+        ),
+        (
+            "appel_refus_attente_pas_booleen",
+            json!({ "utf8": format!("{},\"c\":\"{id2}\",\"attente\":1}}", head("appel_refus")) }),
+        ),
+        (
+            "carnet",
+            json!({ "utf8": format!("{},\"p\":[{{\"s\":1,\"pseudo\":\"Lea\",\"couleur\":1,\"sig\":\"{sig}\"}}]}}", head("carnet")) }),
+        ),
+        (
+            "carnet_sans_signature",
+            json!({ "utf8": format!("{},\"p\":[{{\"s\":1,\"pseudo\":\"Lea\",\"couleur\":1}}]}}", head("carnet")) }),
+        ),
+        (
+            "carnet_signature_courte",
+            json!({ "utf8": format!("{},\"p\":[{{\"s\":1,\"pseudo\":\"Lea\",\"couleur\":1,\"sig\":\"{seed}\"}}]}}", head("carnet")) }),
+        ),
+        (
+            "carnet_siege_256",
+            json!({ "utf8": format!("{},\"p\":[{{\"s\":256,\"pseudo\":\"Lea\",\"couleur\":1,\"sig\":\"{sig}\"}}]}}", head("carnet")) }),
+        ),
+        (
+            "carnet_vide",
+            json!({ "utf8": format!("{},\"p\":[]}}", head("carnet")) }),
         ),
         (
             "charge_4093_espaces",
@@ -2207,6 +2294,12 @@ fn colis() -> Value {
         .unwrap_or_else(|| sceller_colis_ref(&s, &graine, siege, n, &km));
     let role = hex(&cle_publique_role(&s));
     let none = json!({ "op": "append", "hex": "" });
+    // Un colis neuf scellé par la référence s'ouvre aussi : le format du fichier est resté le sien.
+    let neuf = json!({ "graine": hex(&graine), "cle_role": role, "siege": siege, "n": n, "mutation": none });
+    assert_eq!(
+        colis_case(&neuf, &sceller_colis_ref(&s, &graine, siege, n, &km)),
+        json!({ "k_maitre": hex(&km) })
+    );
     let cas: Vec<Cas> = vec![
         ("valide", none.clone(), None),
         ("autre_siege", none.clone(), Some(("siege", json!(5)))),
@@ -2541,6 +2634,54 @@ fn salon_v3() {
             .unwrap_or_else(|| panic!("cas {label}"))
             .clone()
     };
+    // Le colis du fichier s'ouvre sur la clé scellée ; chaque altération est refusée.
+    let colis = file["colis"]["ouverture"].as_array().unwrap();
+    for c in colis {
+        if c["label"] == "valide" {
+            assert_eq!(c["k_maitre"], file["colis"]["k_maitre_scelle"]);
+        } else {
+            assert_eq!(c["error"], "colis_invalide", "{}", c["label"]);
+        }
+    }
+    assert!(colis.iter().any(|c| c["label"] == "valide"));
+    // Chaque sorte de message a un cas encodé avec succès, drapeaux facultatifs compris ; le
+    // `match` sans cas par défaut fait échouer la compilation si une sorte s'ajoute.
+    let encodes: Vec<Message> = file["messages"]["encode"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c.get("error").is_none())
+        .map(|c| env_de(&c["envelope"]).message)
+        .collect();
+    let sorte = |m: &Message| match m {
+        Message::Texte { .. } => 0,
+        Message::Piece { .. } => 1,
+        Message::Reaction { .. } => 2,
+        Message::Reponse { .. } => 3,
+        Message::Modif { .. } => 4,
+        Message::Retrait { .. } => 5,
+        Message::Ecrit => 6,
+        Message::Activite { .. } => 7,
+        Message::Recu { .. } => 8,
+        Message::Vu { .. } => 9,
+        Message::PieceOuverte { .. } => 10,
+        Message::PieceTelechargee { .. } => 11,
+        Message::Regle { .. } => 12,
+        Message::Profil { .. } => 13,
+        Message::Depart => 14,
+        Message::Carnet { .. } => 15,
+        Message::Rotation { .. } => 16,
+        Message::AppelPresent { muet, .. } => 17 + usize::from(*muet),
+        Message::AppelFin { gratuit, .. } => 19 + usize::from(*gratuit),
+        Message::AppelRefus { attente, .. } => 21 + usize::from(*attente),
+        Message::AppelSonne { .. } => 23,
+        Message::AppelSignal { .. } => 24,
+        // Jamais encodée : une sorte d'une version future, seulement lue.
+        Message::Inconnu { .. } => 25,
+    };
+    for n in 0..25 {
+        assert!(encodes.iter().any(|m| sorte(m) == n), "sorte {n} sans cas");
+    }
     // Effacement : jamais effacé sans 0x0E pour les règles 1 à 3, même longtemps
     // après le délai local ; règle 0 jamais effacée par cette fonction.
     let ef = &file["effacement"];

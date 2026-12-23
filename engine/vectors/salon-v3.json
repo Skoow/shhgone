@@ -1881,6 +1881,126 @@
       },
       {
         "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_present\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"video\":true,\"muet\":true}"
+        },
+        "envelope": {
+          "e": 0,
+          "id": "dd39dde1585f61b9561af2261521779d",
+          "message": {
+            "appel": "7bf971929bcafbdd6e4811df5a193073",
+            "k": "appel_present",
+            "muet": true,
+            "video": true
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_present_muet"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_present\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"video\":true,\"muet\":false}"
+        },
+        "error": "message_invalide",
+        "label": "appel_present_muet_faux"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_fin\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"gratuit\":true}"
+        },
+        "envelope": {
+          "e": 0,
+          "id": "dd39dde1585f61b9561af2261521779d",
+          "message": {
+            "appel": "7bf971929bcafbdd6e4811df5a193073",
+            "gratuit": true,
+            "k": "appel_fin"
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_fin_gratuit"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_fin\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"gratuit\":\"oui\"}"
+        },
+        "error": "message_invalide",
+        "label": "appel_fin_gratuit_pas_booleen"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_refus\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"attente\":true}"
+        },
+        "envelope": {
+          "e": 0,
+          "id": "dd39dde1585f61b9561af2261521779d",
+          "message": {
+            "appel": "7bf971929bcafbdd6e4811df5a193073",
+            "attente": true,
+            "k": "appel_refus"
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_refus_attente"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"appel_refus\",\"c\":\"e_lxkpvK-91uSBHfWhkwcw\",\"attente\":1}"
+        },
+        "error": "message_invalide",
+        "label": "appel_refus_attente_pas_booleen"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"carnet\",\"p\":[{\"s\":1,\"pseudo\":\"Lea\",\"couleur\":1,\"sig\":\"SrHVsQuyOtcW5YHRNa8-Igz0jpQzprRe-yn2v1_n8iRLUvzrx3x_dOee5X9wO7HhKwbTRb8Gk734oYdmSP4fJg\"}]}"
+        },
+        "envelope": {
+          "e": 0,
+          "id": "dd39dde1585f61b9561af2261521779d",
+          "message": {
+            "k": "carnet",
+            "p": [
+              {
+                "couleur": 1,
+                "pseudo": "Lea",
+                "s": 1,
+                "sig": "4ab1d5b10bb23ad716e581d135af3e220cf48e9433a6b45efb29f6bf5fe7f2244b52fcebc77c7f74e79ee57f703bb1e12b06d345bf0693bdf8a1876648fe1f26"
+              }
+            ]
+          },
+          "t": 1700000000000
+        },
+        "label": "carnet"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"carnet\",\"p\":[{\"s\":1,\"pseudo\":\"Lea\",\"couleur\":1}]}"
+        },
+        "error": "message_invalide",
+        "label": "carnet_sans_signature"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"carnet\",\"p\":[{\"s\":1,\"pseudo\":\"Lea\",\"couleur\":1,\"sig\":\"-2VY7De2gCZNds_c3qkX5ALSXmQAM0qmYHA_nqMjU1g\"}]}"
+        },
+        "error": "message_invalide",
+        "label": "carnet_signature_courte"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"carnet\",\"p\":[{\"s\":256,\"pseudo\":\"Lea\",\"couleur\":1,\"sig\":\"SrHVsQuyOtcW5YHRNa8-Igz0jpQzprRe-yn2v1_n8iRLUvzrx3x_dOee5X9wO7HhKwbTRb8Gk734oYdmSP4fJg\"}]}"
+        },
+        "error": "message_invalide",
+        "label": "carnet_siege_256"
+      },
+      {
+        "bytes": {
+          "utf8": "{\"v\":3,\"id\":\"3Tnd4VhfYblWGvImFSF3nQ\",\"t\":1700000000000,\"e\":0,\"k\":\"carnet\",\"p\":[]}"
+        },
+        "error": "message_invalide",
+        "label": "carnet_vide"
+      },
+      {
+        "bytes": {
           "repeat": {
             "n": 4093,
             "unit": "20"
@@ -3250,6 +3370,243 @@
         },
         "label": "rotation_n_max",
         "len": 143
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a2272555f5968776279514e764f6b652d7a707261756941222c2274223a313730303030303030303030302c2265223a302c226b223a22617070656c5f70726573656e74222c2263223a226f6e3559613159437267447742586777556857644751222c22766964656f223a66616c73652c226d756574223a747275657d",
+        "envelope": {
+          "e": 0,
+          "id": "ad4fd88706f240dbce91efb3a6b6ae88",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "k": "appel_present",
+            "muet": true,
+            "video": false
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_present_muet",
+        "len": 136
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a224a6c677a4643783759454e616b303548673262545451222c2274223a313730303030303030303030302c2265223a302c226b223a22617070656c5f66696e222c2263223a226f6e3559613159437267447742586777556857644751222c2267726174756974223a747275657d",
+        "envelope": {
+          "e": 0,
+          "id": "265833142c7b60435a934e478366d34d",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "gratuit": true,
+            "k": "appel_fin"
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_fin_gratuit",
+        "len": 121
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a22685355546c323547354466435f4d505534424a666467222c2274223a313730303030303030303030302c2265223a302c226b223a22617070656c5f7265667573222c2263223a226f6e3559613159437267447742586777556857644751222c22617474656e7465223a747275657d",
+        "envelope": {
+          "e": 0,
+          "id": "852513976e46e437c2fcc3d4e0125f76",
+          "message": {
+            "appel": "a27e586b5602ae00f005783052159d19",
+            "attente": true,
+            "k": "appel_refus"
+          },
+          "t": 1700000000000
+        },
+        "label": "appel_refus_attente",
+        "len": 123
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a227142484d383479486158765253687a75447a78393177222c2274223a313730303030303030303030302c2265223a302c226b223a226361726e6574222c2270223a5b7b2273223a332c2270736575646f223a224d656d62726533222c22636f756c657572223a332c22736967223a2270615454555131614c3468795333367732735a6864365f7059525f6a58446458366a725f485a7a7474373034614e32693344426831313931785943646a726f7665315369616264384e35574654506c79473169466d67227d5d7d",
+        "envelope": {
+          "e": 0,
+          "id": "a811ccf38c87697bd14a1cee0f3c7dd7",
+          "message": {
+            "k": "carnet",
+            "p": [
+              {
+                "couleur": 3,
+                "pseudo": "Membre3",
+                "s": 3,
+                "sig": "a5a4d3510d5a2f88724b7eb0dac66177afe9611fe35c3757ea3aff1d9cedb7bd3868dda2dc3061d75f75c5809d8eba2f7b54a269b77c3795854cf9721b58859a"
+              }
+            ]
+          },
+          "t": 1700000000000
+        },
+        "label": "carnet_un_profil",
+        "len": 214
+      },
+      {
+        "encoded_hex": "7b2276223a332c226964223a2259306a53446d74444f4b6d32456a5f55633754476c77222c2274223a313730303030303030303030302c2265223a302c226b223a226361726e6574222c2270223a5b7b2273223a302c2270736575646f223a224d656d62726530222c22636f756c657572223a302c22736967223a22596d453275704978735a4a4b784e476335683048314f733965415069555478597168584e3431516e3848532d426c6970675638502d306c595f6f44324f6d4b584a6b7246423533652d536d7057444a624e4b37487451227d2c7b2273223a322c2270736575646f223a224d656d62726532222c22636f756c657572223a322c22736967223a22304c6a4c66686463524979594f56456d50736739735a6f483375644353434c4151644572536e33456a753153354a6a626d666933307472713272334f4148396d4551584d692d74637969726e6d582d6d716f426c4767227d2c7b2273223a342c2270736575646f223a224d656d62726534222c22636f756c657572223a342c22736967223a226a357856313068724f6c6c2d6470334e5a3954324c36586944664b503933424632363644655070464e56305f575a5373574965796f76386d556d49584f37524c50543675573342565971313756424a7a44474a765a51227d2c7b2273223a362c2270736575646f223a224d656d62726536222c22636f756c657572223a362c22736967223a22704431617536505050646e74385668493763724e5a67703279315a4b705435655576783335354a4d6137304b556b3730656c636e59555374314f2d37584962765476426836493643686d5159744e51594f46556a3967227d2c7b2273223a382c2270736575646f223a224d656d62726538222c22636f756c657572223a382c22736967223a226642364d3052466a766e5957462d725a6151524b664a39594a7a744e385a576d3533504244594b2d6b6e633657786c456e46305265554c4251614f53724a47635778616247356c344e7573512d783055476d52685a67227d2c7b2273223a31302c2270736575646f223a224d656d6272653130222c22636f756c657572223a302c22736967223a22376d676e4e5438674a4c6c4c4e5632555a6558786e5635576b4f4b744f4d45426d6b42624c4d4d437a706e646742515f3471766b4a746a7852726a2d5f396f5441416e723974513344334d5a57747251694f68497a77227d2c7b2273223a31322c2270736575646f223a224d656d6272653132222c22636f756c657572223a322c22736967223a22464a58314f593135483745797a485746782d48773244774c57644f5452755f512d32343037674e5078356668525a584d4c71336a53434d34626e675f4844506c79714934683443566866344d596b6177526d53393267227d2c7b2273223a31392c2270736575646f223a224d656d6272653139222c22636f756c657572223a392c22736967223a224566326d34496578514e50304751716f64644d726c6d45775847386233685f52325f59594c377164794173513572414e6d34374c485a526446506f6e58744e7565744370445638576b6338386a32504556754d374b67227d5d7d",
+        "envelope": {
+          "e": 0,
+          "id": "6348d20e6b4338a9b6123fd473b4c697",
+          "message": {
+            "k": "carnet",
+            "p": [
+              {
+                "couleur": 0,
+                "pseudo": "Membre0",
+                "s": 0,
+                "sig": "626136ba9231b1924ac4d19ce61d07d4eb3d7803e2513c58aa15cde35427f074be0658a9815f0ffb4958fe80f63a6297264ac5079ddef929a958325b34aec7b5"
+              },
+              {
+                "couleur": 2,
+                "pseudo": "Membre2",
+                "s": 2,
+                "sig": "d0b8cb7e175c448c983951263ec83db19a07dee7424822c041d12b4a7dc48eed52e498db99f8b7d2daeadabdce007f661105cc8beb5cca2ae7997fa6aa80651a"
+              },
+              {
+                "couleur": 4,
+                "pseudo": "Membre4",
+                "s": 4,
+                "sig": "8f9c55d7486b3a597e769dcd67d4f62fa5e20df28ff77045dbae8378fa45355d3f5994ac5887b2a2ff265262173bb44b3d3eae5b705562ad7b5412730c626f65"
+              },
+              {
+                "couleur": 6,
+                "pseudo": "Membre6",
+                "s": 6,
+                "sig": "a43d5abba3cf3dd9edf15848edcacd660a76cb564aa53e5e52fc77e7924c6bbd0a524ef47a57276144add4efbb5c86ef4ef061e88e82866418b4d418385523f6"
+              },
+              {
+                "couleur": 8,
+                "pseudo": "Membre8",
+                "s": 8,
+                "sig": "7c1e8cd11163be761617ead969044a7c9f58273b4df195a6e773c10d82be92773a5b19449c5d117942c141a392ac919c5b169b1b997836eb10fb1d141a646166"
+              },
+              {
+                "couleur": 0,
+                "pseudo": "Membre10",
+                "s": 10,
+                "sig": "ee6827353f2024b94b355d9465e5f19d5e5690e2ad38c1019a405b2cc302ce99dd80143fe2abe426d8f146b8feffda130009ebf6d4370f73195adad088e848cf"
+              },
+              {
+                "couleur": 2,
+                "pseudo": "Membre12",
+                "s": 12,
+                "sig": "1495f5398d791fb132cc7585c7e1f0d83c0b59d39346efd0fb6e34ee034fc797e14595cc2eade34823386e783f1c33e5caa23887809585fe0c6246b04664bdda"
+              },
+              {
+                "couleur": 9,
+                "pseudo": "Membre19",
+                "s": 19,
+                "sig": "11fda6e087b140d3f4190aa875d32b9661305c6f1bde1fd1dbf6182fba9dc80b10e6b00d9b8ecb1d945d14fa275ed36e7ad0a90d5f1691cf3c8f63c456e33b2a"
+              }
+            ]
+          },
+          "t": 1700000000000
+        },
+        "label": "carnet_plein",
+        "len": 1158
+      },
+      {
+        "envelope": {
+          "e": 0,
+          "id": "28e14367329390693113ba9622fecc0f",
+          "message": {
+            "k": "carnet",
+            "p": [
+              {
+                "couleur": 0,
+                "pseudo": "Membre0",
+                "s": 0,
+                "sig": "626136ba9231b1924ac4d19ce61d07d4eb3d7803e2513c58aa15cde35427f074be0658a9815f0ffb4958fe80f63a6297264ac5079ddef929a958325b34aec7b5"
+              },
+              {
+                "couleur": 1,
+                "pseudo": "Membre1",
+                "s": 1,
+                "sig": "fc5147d5bc70c2c7385e63adb368664a09044da44fab3dda6e62f2d8b2a342f92ad4a2aa7253c091e493473c4c5416c46b8cafcbeaf1363fcaca962979717868"
+              },
+              {
+                "couleur": 2,
+                "pseudo": "Membre2",
+                "s": 2,
+                "sig": "d0b8cb7e175c448c983951263ec83db19a07dee7424822c041d12b4a7dc48eed52e498db99f8b7d2daeadabdce007f661105cc8beb5cca2ae7997fa6aa80651a"
+              },
+              {
+                "couleur": 3,
+                "pseudo": "Membre3",
+                "s": 3,
+                "sig": "a5a4d3510d5a2f88724b7eb0dac66177afe9611fe35c3757ea3aff1d9cedb7bd3868dda2dc3061d75f75c5809d8eba2f7b54a269b77c3795854cf9721b58859a"
+              },
+              {
+                "couleur": 4,
+                "pseudo": "Membre4",
+                "s": 4,
+                "sig": "8f9c55d7486b3a597e769dcd67d4f62fa5e20df28ff77045dbae8378fa45355d3f5994ac5887b2a2ff265262173bb44b3d3eae5b705562ad7b5412730c626f65"
+              },
+              {
+                "couleur": 5,
+                "pseudo": "Membre5",
+                "s": 5,
+                "sig": "d9ebccf4f2613c4755a8381910f7091c6730f217c4fd19037bfad8d8e3fed1d206a33510eb6d52442c40de2c5c8335bef64785ba180b9063a66ca648cef4b587"
+              },
+              {
+                "couleur": 6,
+                "pseudo": "Membre6",
+                "s": 6,
+                "sig": "a43d5abba3cf3dd9edf15848edcacd660a76cb564aa53e5e52fc77e7924c6bbd0a524ef47a57276144add4efbb5c86ef4ef061e88e82866418b4d418385523f6"
+              },
+              {
+                "couleur": 7,
+                "pseudo": "Membre7",
+                "s": 7,
+                "sig": "2d045ec1740f6bdae5ee41109d927e61d1589c41c13caf7d12b51ae7564c2322b016be92a0f2b5248b1a1a072ee117572f92d662029e3ddf38b380220ca0c051"
+              },
+              {
+                "couleur": 8,
+                "pseudo": "Membre8",
+                "s": 8,
+                "sig": "7c1e8cd11163be761617ead969044a7c9f58273b4df195a6e773c10d82be92773a5b19449c5d117942c141a392ac919c5b169b1b997836eb10fb1d141a646166"
+              }
+            ]
+          },
+          "t": 1700000000000
+        },
+        "error": "message_invalide",
+        "label": "carnet_neuf_profils"
+      },
+      {
+        "envelope": {
+          "e": 0,
+          "id": "8247110aa0c13492432cbcc597a62394",
+          "message": {
+            "k": "carnet",
+            "p": []
+          },
+          "t": 1700000000000
+        },
+        "error": "message_invalide",
+        "label": "carnet_vide"
+      },
+      {
+        "envelope": {
+          "e": 0,
+          "id": "d79ab0582e0d03e0d5cf5902df076341",
+          "message": {
+            "k": "carnet",
+            "p": [
+              {
+                "couleur": 4,
+                "pseudo": "Membre4",
+                "s": 4,
+                "sig": "8f9c55d7486b3a597e769dcd67d4f62fa5e20df28ff77045dbae8378fa45355d3f5994ac5887b2a2ff265262173bb44b3d3eae5b705562ad7b5412730c626f65"
+              },
+              {
+                "couleur": 2,
+                "pseudo": "Membre2",
+                "s": 2,
+                "sig": "d0b8cb7e175c448c983951263ec83db19a07dee7424822c041d12b4a7dc48eed52e498db99f8b7d2daeadabdce007f661105cc8beb5cca2ae7997fa6aa80651a"
+              }
+            ]
+          },
+          "t": 1700000000000
+        },
+        "error": "message_invalide",
+        "label": "carnet_desordre"
       },
       {
         "encoded_hex": "7b2276223a332c226964223a2274624e6962506b684a7a3645524344786e7843427767222c2274223a393030373139393235343734303939312c2265223a302c226b223a226563726974227d",
