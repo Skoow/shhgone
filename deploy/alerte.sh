@@ -7,14 +7,12 @@
 #   urgent (« URGENT ») :
 #     redemarre      la machine a redémarré (accès possible : vérifier avant de déverrouiller)
 #     volume         le volume chiffré n'est pas déverrouillé (site arrêté)
-#     serveur        le contrôle de santé ne répond pas
+#     serveur        le contrôle de santé ne répond pas, ou Caddy ne répond pas en HTTPS
 #     signalements   au moins 5 signalements dans l'heure, d'au moins 3 connexions (reports_alert
 #                    de /healthz)
 #     salon-signale-grave  un salon vivant signalé pour terrorisme ou abus sexuels sur mineurs
 #                    (salon_signale_grave de /healthz ; décision du propriétaire du 6 décembre),
 #                    sans rappel (décision du 14 décembre)
-#   signalement (« Signalement ») :
-#     salon-signale  un salon vivant signalé (salon_signale de /healthz), sans rappel
 #     disque         données ou système à 90 % ou plus ; inodes à 90 % ou plus
 #     memoire        moins de 10 % de mémoire disponible
 #     conteneur      un conteneur « unhealthy » ou qui redémarre en boucle
@@ -22,7 +20,8 @@
 #                    certificat de 6 jours, profil « shortlived »)
 #     domaine        nom de domaine à moins de 7 jours de son échéance
 #     hebergement    serveur loué à moins de 7 jours de son échéance (SHH_SERVEUR_ECHEANCE)
-#     dns            le nom de domaine ne pointe plus vers cette machine
+#     dns            le nom de domaine ne pointe plus vers cette machine, ou ne se résout plus
+#     relais-pare-feu  règles nftables qui isolent le relais d'appel absentes
 #     sauvegarde     aucune sauvegarde réussie depuis 26 h
 #     smart          un disque annonce une panne (smartctl)
 #     integrite-differences  le contrôle d'intégrité de la nuit a trouvé des différences (rappel ;
@@ -38,13 +37,16 @@
 #                    ou journal d'audit tourné qui couvre moins de 6 h (vidé de force ?)
 #     ssh-non-envoye e-mail d'une connexion SSH raté (ssh-connexion.sh l'a noté, sans adresse,
 #                    dans <dossier du registre>/non-envoye) : envoyé à ce passage
+#   signalement (« Signalement ») :
+#     salon-signale  un salon vivant signalé (salon_signale de /healthz), sans rappel
+#
 #   L'état « integrite-muette » part aussi si l'état du contrôle d'intégrité disparaît après
 #   avoir été vu (vu-integrite ; de même vu-pieges, vu-audit).
 #   audit-muet et pieges-muets : leur début (heure Unix) est gardé dans <clé>-depuis, écrit dès
 #   le premier constat même si l'e-mail ne part pas, jamais déplacé par un rappel, effacé au
 #   retour à la normale ; urgence.sh et deverrouiller.sh le lisent comme drapeau du signal (A3,
 #   A4) et comme début de la fenêtre de l'enquête (A10) (I5, I6).
-#   et, une fois par jour :
+#   et, en URGENT aussi, une fois par jour :
 #     certificat-inconnu  un certificat émis pour le nom ou pour www.<nom> ces 3 derniers jours
 #                    n'est pas l'un de ceux que sert le site (journaux publics Certificate
 #                    Transparency, via crt.sh)
@@ -111,6 +113,7 @@
 #
 # Essais (deploy/test-alerte.sh) : SHH_ENV_FILE, SHH_ALERTE_ETAT, SHH_ALERTE_MAINTENANT (heure
 # Unix), et une commande ou un fichier de remplacement par contrôle : SHH_ALERTE_SANTE,
+# SHH_ALERTE_CADDY (code HTTP de l'accueil lu en local, 000 sans réponse), SHH_ALERTE_PARE_FEU,
 # SHH_ALERTE_DF (sortie « pcent ipcent » d'un dossier), SHH_ALERTE_MEMINFO, SHH_ALERTE_LOADAVG,
 # SHH_ALERTE_NPROC, SHH_ALERTE_DOCKER, SHH_ALERTE_CERT_FIN, SHH_ALERTE_CERT_DEBUT, SHH_ALERTE_CERT_SERIE, SHH_ALERTE_CERT_WWW (sortie « serial=… » du certificat de www), SHH_ALERTE_CT, SHH_ALERTE_CT_WWW, SHH_ALERTE_RDAP, SHH_ALERTE_DNS,
 # SHH_ALERTE_IPS, SHH_ALERTE_SAUVEGARDE_OK, SHH_ALERTE_SMART, SHH_ALERTE_APT,
@@ -226,8 +229,8 @@ etat_lire() {
 	if [ -f "$f" ]; then head -c 4096 -- "$f" 2>/dev/null || true; fi
 	return 0
 }
-# etat_effacer <nom> : l'état et son début (<nom>-depuis, s'il en a un).
-etat_effacer() { rm -f -- "$etat/$1" "$secours/$1" "$etat/$1-depuis" "$secours/$1-depuis" 2>/dev/null || true; }
+# etat_effacer <nom> : l'état, son début (<nom>-depuis, s'il en a un) et <nom>-absente (fini).
+etat_effacer() { rm -f -- "$etat/$1" "$secours/$1" "$etat/$1-depuis" "$secours/$1-depuis" "$etat/$1-absente" "$secours/$1-absente" 2>/dev/null || true; }
 etat_ecrire() { # <nom> <contenu>
 	if { printf '%s\n' "$2" >"$etat/$1.neuf" && mv -f -- "$etat/$1.neuf" "$etat/$1"; } 2>/dev/null; then
 		if [ -e "$secours/$1" ]; then rm -f -- "$secours/$1" 2>/dev/null || true; fi
@@ -244,6 +247,19 @@ etat_ecrire() { # <nom> <contenu>
 	rm -f -- "$secours/$1.neuf" 2>/dev/null || true
 	printf 'alerte : état « %s » impossible à écrire (disque plein ?)\n' "$1" >&2
 	return 1
+}
+# fini <clé> : le contrôle a été lu et l'urgence n'y est plus. Absente deux heures de suite : son
+# état est effacé, sans e-mail, et la prochaine est envoyée tout de suite (une panne qui va et
+# vient reste à un e-mail par jour ; envoyer retire <clé>-absente).
+fini() {
+	local t
+	etat_existe "$1" || return 0
+	t=$(etat_lire "$1-absente" | sed -n 1p)
+	if ! [[ $t =~ ^[0-9]+$ ]] || [ "$t" -gt "$now" ]; then
+		etat_ecrire "$1-absente" "$now" || true
+	elif [ $((now - t)) -ge $((2 * HEURE)) ]; then
+		etat_effacer "$1"
+	fi
 }
 # Site coupé volontairement (urgence.sh couper) : date en secondes Unix dans le drapeau.
 couper=0 couper_depuis=""
@@ -286,6 +302,7 @@ CAS_URGENCE="hors-ligne volume redemarre integrite couper remettre disque sauveg
 cas_de() {
 	case $1 in
 	disque-*) echo disque ;;
+	relais-pare-feu) echo systeme ;;
 	*-bientot) cas_de "${1%-bientot}" ;;
 	serveur | conteneur) echo hors-ligne ;;
 	volume) echo volume ;;
@@ -323,14 +340,13 @@ envoyer() {
 	# avant l'envoi (même si l'e-mail échoue) et jamais déplacé par un rappel (I5, I6).
 	case $cle in audit-muet | pieges-muets) etat_existe "$cle-depuis" || etat_ecrire "$cle-depuis" "$now" || true ;; esac
 	# Constats en cours, pour le bilan du lundi : « niveau<TAB>sujet<TAB>raison ».
-	case $niveau in Bilan | Rappel) ;; *) constats+=("$niveau"$'\t'"$cle"$'\t'"$raison") ;; esac
+	case $niveau in Bilan) ;; *) constats+=("$niveau"$'\t'"$cle"$'\t'"$raison") ;; esac
 	# Moins d'e-mails (décision du propriétaire, 8 décembre 2026) : une urgence est envoyée quand
-	# elle commence, puis rappelée au plus une fois par jour tant qu'elle dure (sauf un salon
-	# signalé pour un contenu grave : à traiter dans l'heure) ; « À prévoir » n'envoie plus
-	# d'e-mail : c'est dans le bilan du lundi.
+	# elle commence, puis rappelée au plus une fois par jour tant qu'elle dure (<période>) ;
+	# « À prévoir » n'envoie plus d'e-mail : c'est dans le bilan du lundi.
 	# (redemarre : un nouveau démarrage est un nouvel évènement, envoyé tout de suite ;
 	# ssh-non-envoye : chaque connexion non signalée est nouvelle, retirée une fois envoyée).
-	case $cle in salon-signale-grave | redemarre | ssh-non-envoye) ;; *) if [ "$niveau" = URGENT ] && [ "$periode" -lt "$JOUR" ]; then periode=$JOUR; fi ;; esac
+	rm -f -- "$etat/$cle-absente" "$secours/$cle-absente" 2>/dev/null || true
 	# État : la date du dernier envoi en premier mot ; le reste de la ligne est gardé (drapeau
 	# « piege » de pieges.sh : « <envoi> <n°> <heure de l'ouverture> »).
 	local reste="" lu="" lu2="" reste2="" f
@@ -474,7 +490,7 @@ en_grace=0
 grace_t=$(etat_lire grace | sed -n 1p)
 if [[ $grace_t =~ ^[0-9]+$ ]] && [ "$grace_t" -le $((now + 300)) ] && [ $((now - grace_t)) -lt 1800 ]; then en_grace=1; fi
 if [ "$monte" != oui ]; then
-	envoyer volume $HEURE "Le volume chiffré n'est pas déverrouillé." "Shhgone URGENT : site hors ligne (volume verrouillé)" \
+	envoyer volume $JOUR "Le volume chiffré n'est pas déverrouillé." "Shhgone URGENT : site hors ligne (volume verrouillé)" \
 		"Le site est hors ligne : le volume ($root) attend ton déverrouillage. La commande ci-dessous vérifie d'abord l'intégrité de la machine (pourquoi a-t-elle redémarré ?), puis propose de le déverrouiller."
 else
 	retabli volume "Le volume chiffré est de nouveau déverrouillé." "Shhgone : volume déverrouillé"
@@ -513,11 +529,11 @@ integ_dernier_ok=$(head -c 20 "${integ_etat%/*}/dernier-ok" 2>/dev/null | tr -dc
 integ_muette=0
 if [ ! -f "$integ_etat" ] && etat_existe vu-integrite; then
 	integ_muette=1
-	envoyer integrite-muette $HEURE "L'état du contrôle d'intégrité a disparu (effacé ?)." "Shhgone URGENT : contrôle d'intégrité arrêté" \
+	envoyer integrite-muette $JOUR "L'état du contrôle d'intégrité a disparu (effacé ?)." "Shhgone URGENT : contrôle d'intégrité arrêté" \
 		"Le contrôle d'intégrité de la nuit a déjà tourné sur cette machine, mais son état a disparu : quelqu'un a pu l'effacer pour couper le contrôle. Suis README, « Que faire si une alerte d'intégrité arrive »."
 elif [ -f "$integ_etat" ] && { ! [[ $integ_date =~ ^[0-9]+$ ]] || [ $((now - integ_date)) -gt $((36 * HEURE)) ]; }; then
 	integ_muette=1
-	envoyer integrite-muette $HEURE "Pas de contrôle depuis plus de 36 h." "Shhgone URGENT : contrôle d'intégrité arrêté" \
+	envoyer integrite-muette $JOUR "Pas de contrôle depuis plus de 36 h." "Shhgone URGENT : contrôle d'intégrité arrêté" \
 		"Le contrôle d'intégrité de la nuit n'a pas tourné : il a pu être coupé. La commande ci-dessous le relance. Suis README, « Que faire si une alerte d'intégrité arrive »."
 fi
 if [ "$integ_resultat" = ok ]; then
@@ -531,7 +547,7 @@ elif [ "$integ_resultat" = alerte ] && [ "$integ_courriel" != non ]; then
 		[ $((now - integ_date)) -lt $((20 * HEURE)) ] && [ ! -f "$etat/envoi-echec" ]; then
 		etat_ecrire integrite-differences "$integ_date" || true
 	fi
-	envoyer integrite-differences $JOUR "Des fichiers du système ont changé." "Shhgone URGENT intégrité : $objet_ecarts" \
+	envoyer integrite-differences $JOUR "Le contrôle d'intégrité a trouvé un écart." "Shhgone URGENT intégrité : $objet_ecarts" \
 		"Le contrôle d'intégrité de la nuit a trouvé ${integ_ecarts:-des} différence(s) (liste dans l'e-mail « URGENT intégrité » ; la commande ci-dessous l'affiche aussi). Suis README, « Que faire si une alerte d'intégrité arrive »."
 fi
 
@@ -575,7 +591,7 @@ elif etat_existe vu-pieges; then
 fi
 if [ -n "$pieges_raison" ]; then
 	pieges_etat=muet
-	envoyer pieges-muets $HEURE "$pieges_raison" "Shhgone URGENT : surveillance des pièges arrêtée" \
+	envoyer pieges-muets $JOUR "$pieges_raison" "Shhgone URGENT : surveillance des pièges arrêtée" \
 		"Les faux fichiers posés pour attraper un intrus ne sont plus surveillés : une ouverture ne serait pas signalée. Quelqu'un a pu couper la surveillance."
 elif [ "$pieges_etat" = ok ]; then
 	etat_effacer pieges-muets
@@ -622,11 +638,11 @@ if [ -e "$audit_regles" ]; then
 	if [[ ${aj_t:-} =~ ^[0-9]+$ ]] && [ "$aj_t" -le "$now" ]; then audit_couvre=$(((now - aj_t) / HEURE)); fi
 	if [ "$audit_en" = 2 ] && [[ $audit_pid =~ ^[1-9][0-9]*$ ]] && [ "$audit_sans_volume" = 1 ]; then
 		audit_etat=muet
-		envoyer audit-muet $HEURE "Règles d'audit verrouillées sans la surveillance des secrets du volume." "Shhgone URGENT : enregistrement des commandes arrêté" \
+		envoyer audit-muet $JOUR "Règles d'audit verrouillées sans la surveillance des secrets du volume." "Shhgone URGENT : enregistrement des commandes arrêté" \
 			"Les ouvertures des secrets du volume chiffré ne sont pas enregistrées jusqu'au prochain redémarrage (règle refusée au déverrouillage). Si tu n'as rien changé, traite la machine comme compromise : ne redémarre pas, n'efface rien."
 	elif [ -n "$audit_couvre" ] && [[ ${aj_n:-} =~ ^[0-9]+$ ]] && [ "$aj_n" -gt 1 ] && [ "$audit_couvre" -lt 6 ]; then
 		audit_etat=muet
-		envoyer audit-muet $HEURE "Le journal d'audit ne couvre que $audit_couvre h." "Shhgone URGENT : enregistrement des commandes arrêté" \
+		envoyer audit-muet $JOUR "Le journal d'audit ne couvre que $audit_couvre h." "Shhgone URGENT : enregistrement des commandes arrêté" \
 			"Le journal des commandes (en mémoire) a déjà tourné et ne garde que les $audit_couvre dernières heures : une rafale de commandes a pu le vider pour effacer des traces. Si ce n'est pas une grosse mise à jour de ta part, traite la machine comme compromise : ne redémarre pas, n'efface rien."
 	elif [ "$audit_en" = 2 ] && [[ $audit_pid =~ ^[1-9][0-9]*$ ]]; then
 		audit_etat=ok
@@ -637,12 +653,12 @@ if [ -e "$audit_regles" ]; then
 	else
 		audit_etat=muet
 		if [[ $audit_pid =~ ^[1-9][0-9]*$ ]]; then audit_raison="Les règles d'audit ne sont pas verrouillées (volume ouvert : deverrouiller.sh les verrouille)."; else audit_raison="L'enregistrement des commandes (auditd) ne tourne plus."; fi
-		envoyer audit-muet $HEURE "$audit_raison" "Shhgone URGENT : enregistrement des commandes arrêté" \
+		envoyer audit-muet $JOUR "$audit_raison" "Shhgone URGENT : enregistrement des commandes arrêté" \
 			"Les commandes lancées sur la machine et les ouvertures des fichiers sensibles ne sont plus enregistrées (ou un intrus root pourrait changer les règles) : quelqu'un a pu couper l'enregistrement. Sans redémarrage de ta part, traite la machine comme compromise : ne redémarre pas, n'efface rien."
 	fi
 elif etat_existe vu-audit; then
 	audit_etat=muet
-	envoyer audit-muet $HEURE "Le fichier des règles d'audit a disparu (effacé ?)." "Shhgone URGENT : enregistrement des commandes arrêté" \
+	envoyer audit-muet $JOUR "Le fichier des règles d'audit a disparu (effacé ?)." "Shhgone URGENT : enregistrement des commandes arrêté" \
 		"L'enregistrement des commandes était posé sur cette machine, mais ses règles ont disparu : quelqu'un a pu le couper. Traite la machine comme compromise : ne redémarre pas, n'efface rien."
 fi
 audit_attente=0
@@ -701,16 +717,30 @@ if [ -f "$deploy_verrou" ]; then
 	[ "$c" != 75 ] || installation=1
 fi
 sante=$(lire SHH_ALERTE_SANTE timeout 60 "$here/deploy.sh" health)
-if [ -z "$sante" ] || ! grep -q '"ok":true' <<<"$sante"; then
+panne=""
+if ! grep -q '"ok":true' <<<"$sante"; then
+	panne="Le serveur ne répond plus à son contrôle de santé."
+elif [ -n "${SHH_DOMAIN:-}" ]; then
+	# Le contrôle de santé interroge le serveur dans son conteneur : Caddy arrêté ne s'y voit pas.
+	# (-k : un certificat expiré a sa propre alerte.)
+	code_caddy=$(lire SHH_ALERTE_CADDY timeout 60 curl -sk -o /dev/null --noproxy '*' --max-time 10 --retry 2 --retry-delay 5 --retry-all-errors \
+		--resolve "$SHH_DOMAIN:443:127.0.0.1" -w '%{http_code}' "https://$SHH_DOMAIN/")
+	[[ $code_caddy =~ ^[1-5][0-9][0-9]$ ]] || panne="Caddy ne répond plus en HTTPS (le serveur, lui, répond)."
+fi
+if [ -n "$panne" ]; then
 	if [ "$monte" = oui ] && [ "$en_grace" = 0 ] && [ "$couper" = 0 ] && [ "$installation" = 0 ]; then
-		envoyer serveur $HEURE "Le serveur ne répond plus à son contrôle de santé." "Shhgone URGENT : site hors ligne" \
+		envoyer serveur $JOUR "$panne" "Shhgone URGENT : site hors ligne" \
 			"Le site est hors ligne pour tout le monde. La commande ci-dessous cherche d'où vient la panne."
 	fi
 else
 	retabli serveur "Le site est de nouveau en ligne : le serveur répond à son contrôle de santé." "Shhgone : site de nouveau en ligne"
+fi
+if grep -q '"ok":true' <<<"$sante"; then
 	if grep -q '"reports_alert":true' <<<"$sante"; then
-		envoyer signalements $HEURE "5 signalements ou plus dans l'heure." "Shhgone URGENT : vague de signalements" \
+		envoyer signalements $JOUR "5 signalements ou plus dans l'heure." "Shhgone URGENT : vague de signalements" \
 			"Ils viennent d'au moins 3 connexions différentes : regarde le tableau de bord ou contact@."
+	else
+		fini signalements
 	fi
 	# Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) : un salon
 	# vit 24 h au plus ; non traité avant, il disparaît et son créateur n'est jamais banni.
@@ -725,12 +755,17 @@ else
 	[[ $salons_n =~ ^[0-9]+$ ]] || salons_n=0
 	salons_avant=$(etat_lire salons-signales | sed -n 1p) || salons_avant=0
 	[[ $salons_avant =~ ^[0-9]+$ ]] || salons_avant=0
-	if [ "$salons_n" -gt "$salons_avant" ] && [ "$salons_avant" -gt 0 ]; then
-		# Un salon de plus pendant qu'un dossier est ouvert : son propre e-mail.
+	fin_n=$(grep -o '"salon_fin":[0-9]\{1,12\}' <<<"$sante" | cut -d: -f2 | sed -n 1p) || fin_n=""
+	fin_avant=$(etat_lire salon-fin | sed -n 1p)
+	if [ "$salons_avant" -gt 0 ] && { [ "$salons_n" -gt "$salons_avant" ] ||
+		{ [ "$salons_n" = "$salons_avant" ] && [ -n "$fin_avant" ] && [ -n "$fin_n" ] && [ "$fin_n" != "$fin_avant" ]; }; }; then
+		# Un salon de plus pendant qu'un dossier est ouvert, ou un autre à la place d'un salon clos
+		# depuis le dernier passage (même nombre, autre fin) : son propre e-mail.
 		etat_effacer salon-signale-grave
 		etat_effacer salon-signale
 	fi
 	[ "$salons_n" = "$salons_avant" ] || etat_ecrire salons-signales "$salons_n" || true
+	[ "$fin_n" = "$fin_avant" ] || etat_ecrire salon-fin "$fin_n" || true
 	if grep -q '"salon_signale_grave":true' <<<"$sante"; then
 		envoyer salon-signale-grave $SANS_RAPPEL "Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure." "Shhgone URGENT : salon signalé (contenu grave)" \
 			"Un salon est signalé pour terrorisme ou abus sexuels sur mineurs : ouvre la modération du tableau de bord (tunnel SSH ouvert).
@@ -754,10 +789,28 @@ Si tu as eu connaissance du contenu (capture transmise par un membre, par exempl
 		retabli salon-signale "Plus aucun salon signalé en attente : traité depuis le tableau de bord, ou effacé à sa fin." "Shhgone : salon signalé clos"
 	fi
 fi
-docker_ko=$(lire SHH_ALERTE_DOCKER timeout 30 docker ps -a --filter health=unhealthy --filter status=restarting -q | grep -c . || true)
+# (Deux filtres de noms différents dans un même « docker ps » se cumulent : un appel chacun.)
+conteneurs_malades() {
+	timeout 30 docker ps -aq --filter health=unhealthy
+	timeout 30 docker ps -aq --filter status=restarting
+}
+docker_ko=$(lire SHH_ALERTE_DOCKER conteneurs_malades | sort -u | grep -c . || true)
 if [ "${docker_ko:-0}" -gt 0 ]; then
-	envoyer conteneur $HEURE "$docker_ko conteneur(s) en mauvaise santé." "Shhgone URGENT : un service redémarre en boucle" \
+	envoyer conteneur $JOUR "$docker_ko conteneur(s) en mauvaise santé." "Shhgone URGENT : un service redémarre en boucle" \
 		"Un conteneur du site ne passe plus son contrôle de santé ou redémarre en boucle : le site peut tomber d'un moment à l'autre."
+else
+	fini conteneur
+fi
+# Isolement du relais d'appel (relais-pare-feu.nft, posé par deploy.sh) : un « flush ruleset »
+# l'efface sans arrêter son unité.
+if [ "${SHH_APPELS:-1}" != 0 ]; then
+	pf=$(lire SHH_ALERTE_PARE_FEU timeout 10 nft -n list table inet shhdrop_relais | grep -c 'skuid 65533 .*drop' || true)
+	if [ "$pf" = 2 ]; then
+		fini relais-pare-feu
+	else
+		envoyer relais-pare-feu $JOUR "Les règles qui isolent le relais d'appel ont disparu du pare-feu." "Shhgone URGENT : relais d'appel non isolé" \
+			"Le relais pourrait joindre la boucle locale et les réseaux de Docker. Pour les reposer : sudo systemctl restart shhdrop-relais-pare-feu.service"
+	fi
 fi
 
 # --- Disques ------------------------------------------------------------------------------------
@@ -769,14 +822,19 @@ for d in "$root" /; do
 	[[ ${pct:-} =~ ^[0-9]+$ ]] || continue
 	[ "$nom" = données ] && pct_donnees=$pct
 	if [ "$pct" -ge 90 ]; then
-		envoyer "disque-$nom" $HEURE "Disque $nom à $pct %." "Shhgone URGENT : disque presque plein ($pct %)" \
+		envoyer "disque-$nom" $JOUR "Disque $nom à $pct %." "Shhgone URGENT : disque presque plein ($pct %)" \
 			"Le disque $nom est presque plein : libère de la place maintenant, avant qu'il ne le soit tout à fait."
-	elif [ "$pct" -ge 75 ]; then
+	else
+		fini "disque-$nom"
+	fi
+	if [ "$pct" -ge 75 ] && [ "$pct" -lt 90 ]; then
 		if [ "$nom" = données ]; then pl=" (ou SHH_STORAGE_MAX)"; else pl=""; fi
 		envoyer "disque-$nom-bientot" $JOUR "disque $nom à $pct % : prévoir de la place$pl"
 	fi
-	if [[ ${ipct:-} =~ ^[0-9]+$ ]] && [ "$ipct" -ge 90 ]; then
-		envoyer "disque-$nom-inodes" $HEURE "Inodes du disque $nom à $ipct %." "Shhgone URGENT : disque presque plein ($ipct %)" \
+	if [[ ${ipct:-} =~ ^[0-9]+$ ]] && [ "$ipct" -lt 90 ]; then
+		fini "disque-$nom-inodes"
+	elif [[ ${ipct:-} =~ ^[0-9]+$ ]]; then
+		envoyer "disque-$nom-inodes" $JOUR "Inodes du disque $nom à $ipct %." "Shhgone URGENT : disque presque plein ($ipct %)" \
 			"Il ne reste presque plus de numéros de fichiers (inodes) sur le disque $nom : supprime des fichiers inutiles."
 	fi
 	# Rythme : un échantillon par jour ; plein (90 %, le seuil de l'URGENT) dans moins de 14 jours
@@ -802,8 +860,10 @@ for disque in $(lire SHH_ALERTE_SMART_DISQUES lsblk -dno NAME,TYPE | awk '$2=="d
 	command -v smartctl >/dev/null 2>&1 || [ -n "${SHH_ALERTE_SMART:-}" ] || break
 	r=$(SHH_DISQUE=$disque lire SHH_ALERTE_SMART timeout 30 smartctl -H "/dev/$disque")
 	if grep -Eq 'FAILED|FAILING' <<<"$r"; then
-		envoyer smart $HEURE "Le disque $disque annonce une panne (contrôle SMART en échec)." "Shhgone URGENT : disque en panne annoncée" \
+		envoyer smart $JOUR "Le disque $disque annonce une panne (contrôle SMART en échec)." "Shhgone URGENT : disque en panne annoncée" \
 			"Fais une sauvegarde et demande son remplacement à l'hébergeur."
+	elif grep -Eq 'PASSED|OK' <<<"$r"; then
+		fini smart
 	fi
 done
 
@@ -813,8 +873,10 @@ total=$(printf '%s\n' "$meminfo" | awk '/^MemTotal:/{print $2}')
 dispo=$(printf '%s\n' "$meminfo" | awk '/^MemAvailable:/{print $2}')
 mem_pct=""
 if [[ ${total:-} =~ ^[0-9]+$ ]] && [[ ${dispo:-} =~ ^[0-9]+$ ]] && [ "$total" -gt 0 ]; then mem_pct=$((dispo * 100 / total)); fi
-if [[ ${total:-} =~ ^[0-9]+$ ]] && [[ ${dispo:-} =~ ^[0-9]+$ ]] && [ "$total" -gt 0 ] && [ $((dispo * 100 / total)) -lt 10 ]; then
-	envoyer memoire $HEURE "$((dispo * 100 / total)) % de mémoire disponible seulement." "Shhgone URGENT : mémoire presque pleine" \
+if [ -n "$mem_pct" ] && [ "$mem_pct" -ge 10 ]; then
+	fini memoire
+elif [ -n "$mem_pct" ]; then
+	envoyer memoire $JOUR "$mem_pct % de mémoire disponible seulement." "Shhgone URGENT : mémoire presque pleine" \
 		"Le système peut arrêter un service faute de mémoire."
 fi
 charge=$(lire SHH_ALERTE_LOADAVG cat /proc/loadavg | awk '{print int($3)}')
@@ -858,15 +920,18 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 		if [ -n "$sante" ]; then envoyer certificat-bientot $JOUR "certificat TLS illisible sur $SHH_DOMAIN:443"; fi
 	elif [ "$court" = 1 ]; then
 		if [ "$heures_cert" -lt 36 ]; then
-			envoyer certificat $HEURE "Certificat de 6 jours expiré ou à $heures_cert h de sa fin." "Shhgone URGENT : certificat HTTPS" \
+			envoyer certificat $JOUR "Certificat de 6 jours expiré ou à $heures_cert h de sa fin." "Shhgone URGENT : certificat HTTPS" \
 				"Caddy ne le renouvelle pas (Let's Encrypt en panne ? DNS, port 80). En cas de panne longue : retire le bloc « issuer acme » du Caddyfile pour revenir aux certificats de 90 jours."
+		else
+			fini certificat
 		fi
 	elif [ "$jours_cert" -lt 7 ]; then
-		envoyer certificat $HEURE "Certificat expiré ou à $jours_cert jour(s) de sa fin." "Shhgone URGENT : certificat HTTPS" \
+		envoyer certificat $JOUR "Certificat expiré ou à $jours_cert jour(s) de sa fin." "Shhgone URGENT : certificat HTTPS" \
 			"Caddy ne le renouvelle pas : regarde le journal de Caddy, le DNS et le port 80."
 	elif [ "$jours_cert" -lt 21 ]; then
 		envoyer certificat-bientot $JOUR "certificat TLS à $jours_cert jours de sa fin : le renouvellement automatique échoue"
 	fi
+	if [ -n "$jours_cert" ] && [ "$court" = 0 ] && [ "$jours_cert" -ge 7 ]; then fini certificat; fi
 
 	# Échéance du domaine : RDAP (registre du domaine, une fois par jour au plus), sinon la date notée.
 	fin_dom=""
@@ -881,22 +946,24 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 		# Verrou de transfert chez le registraire (statut RDAP « client transfer prohibited »),
 		# pour le bilan du lundi : oui, non, ou rien si RDAP n'a pas répondu.
 		if [ -n "$rdap" ]; then
-			if printf '%s' "$rdap" | grep -qi '"client transfer prohibited"'; then dom_v=oui; else dom_v=non; fi
+			if grep -qi '"client transfer prohibited"' <<<"$rdap"; then dom_v=oui; else dom_v=non; fi
 			etat_ecrire domaine-verrou "$dom_v" || true
 		fi
 	fi
 	dom_verrou=$(etat_lire domaine-verrou)
-	[ -n "$fin_dom" ] || fin_dom=${SHH_DOMAINE_ECHEANCE:-}
+	# RDAP muet : la plus tardive de la dernière date lue et de la date notée (dates ISO, triées en texte).
+	[ -n "$fin_dom" ] || fin_dom=$(printf '%s\n' "$(etat_lire domaine-echeance)" "${SHH_DOMAINE_ECHEANCE:-}" | sort | tail -n 1)
 	jours_dom=""
 	if [ -n "$fin_dom" ]; then jours_dom=$(jours_jusqua "$fin_dom"); fi
 	if [ -z "$jours_dom" ]; then
 		envoyer domaine-illisible $SEMAINE "échéance du domaine $SHH_DOMAIN illisible (RDAP) : la noter dans SHH_DOMAINE_ECHEANCE et vérifier le renouvellement automatique chez le registraire"
 	elif [ "$jours_dom" -lt 7 ]; then
-		envoyer domaine $HEURE "Le domaine $SHH_DOMAIN expire dans $jours_dom jour(s)." "Shhgone URGENT : nom de domaine" \
+		envoyer domaine $JOUR "Le domaine $SHH_DOMAIN expire dans $jours_dom jour(s)." "Shhgone URGENT : nom de domaine" \
 			"Renouvelle-le maintenant chez le registraire."
 	elif [ "$jours_dom" -lt 45 ]; then
 		envoyer domaine-bientot $SEMAINE "le domaine $SHH_DOMAIN expire dans $jours_dom jours : vérifier le renouvellement automatique et le moyen de paiement"
 	fi
+	if [ -n "$jours_dom" ] && [ "$jours_dom" -ge 7 ]; then fini domaine; fi
 
 	# Certificats émis pour le nom (journaux publics Certificate Transparency, via crt.sh, une
 	# fois par jour) : tout certificat émis ces 3 derniers jours qui n'est pas celui que sert
@@ -943,20 +1010,28 @@ if [ -n "${SHH_DOMAIN:-}" ]; then
 	dns=$(lire SHH_ALERTE_DNS timeout 10 getent ahosts "$SHH_DOMAIN" | awk '{print $1}' | sort -u)
 	ips=$(lire SHH_ALERTE_IPS ip -o addr show | awk '{sub(/\/.*/, "", $4); print $4}' | sort -u)
 	if [ -n "$dns" ] && [ -n "$ips" ] && [ -z "$(comm -12 <(printf '%s\n' "$dns") <(printf '%s\n' "$ips"))" ]; then
-		envoyer dns $HEURE "Le nom $SHH_DOMAIN ne pointe vers aucune adresse de cette machine." "Shhgone URGENT : nom de domaine" \
+		envoyer dns $JOUR "Le nom $SHH_DOMAIN ne pointe vers aucune adresse de cette machine." "Shhgone URGENT : nom de domaine" \
 			"Vérifie les enregistrements DNS chez le registraire (détournement ? expiration ?)."
+	elif [ -n "$dns" ]; then
+		if [ -n "$ips" ]; then fini dns; fi
+	elif etat_existe dns-vide; then
+		envoyer dns $JOUR "Le nom $SHH_DOMAIN ne se résout plus." "Shhgone URGENT : nom de domaine" \
+			"Personne ne peut ouvrir le site : vérifie les enregistrements DNS et l'échéance du domaine chez le registraire."
 	fi
+	# Vide deux passages de suite : pas une simple absence de réponse du DNS.
+	if [ -n "$dns" ]; then etat_effacer dns-vide; else etat_ecrire dns-vide "$now" || true; fi
 fi
 if [ -n "${SHH_SERVEUR_ECHEANCE:-}" ]; then
 	jours_serv=$(jours_jusqua "$SHH_SERVEUR_ECHEANCE")
 	if [ -z "$jours_serv" ]; then
 		envoyer hebergement-bientot $SEMAINE "SHH_SERVEUR_ECHEANCE illisible (attendu : AAAA-MM-JJ)"
 	elif [ "$jours_serv" -lt 7 ]; then
-		envoyer hebergement $HEURE "La location du serveur se termine dans $jours_serv jour(s)." "Shhgone URGENT : location du serveur" \
+		envoyer hebergement $JOUR "La location du serveur se termine dans $jours_serv jour(s)." "Shhgone URGENT : location du serveur" \
 			"Renouvelle-la maintenant : sinon tout est effacé."
 	elif [ "$jours_serv" -lt 45 ]; then
 		envoyer hebergement-bientot $SEMAINE "la location du serveur se termine dans $jours_serv jours : renouvellement automatique et moyen de paiement à vérifier, puis la nouvelle fin à noter (urgence.sh reglages)"
 	fi
+	if [ -n "$jours_serv" ] && [ "$jours_serv" -ge 7 ]; then fini hebergement; fi
 fi
 
 # --- Sauvegarde ---------------------------------------------------------------------------------
@@ -964,11 +1039,11 @@ if [ -n "${SHH_SAUVEGARDE_URL:-}" ]; then
 	ok_fichier=${SHH_ALERTE_SAUVEGARDE_OK:-/var/lib/shhdrop-sauvegarde/ok}
 	derniere=$(cat "$ok_fichier" 2>/dev/null || true)
 	if ! [[ $derniere =~ ^[0-9]+$ ]] || [ $((now - derniere)) -gt $((26 * HEURE)) ]; then
-		envoyer sauvegarde $((6 * HEURE)) "Aucune sauvegarde réussie depuis plus de 26 h." "Shhgone URGENT : sauvegarde en échec" \
+		envoyer sauvegarde $JOUR "Aucune sauvegarde réussie depuis plus de 26 h." "Shhgone URGENT : sauvegarde en échec" \
 			"Regarde le bilan de la sauvegarde dans le tableau de bord (deploy/etat.sh), puis le README, « Sauvegarde »."
+	else
+		fini sauvegarde
 	fi
-	# (Rappel mensuel de restauration retiré le 8 décembre 2026, décision du propriétaire.)
-	etat_effacer restauration
 fi
 
 # --- Mises à jour, horloge, unités --------------------------------------------------------------
@@ -976,11 +1051,13 @@ fi
 if etat_frais maj-securite-nombre && [ -z "${SHH_ALERTE_APT:-}" ]; then
 	n_secu=$(etat_lire maj-securite-nombre)
 else
-	simu=$(lire SHH_ALERTE_APT timeout 120 apt-get -s -o Debug::NoLocking=1 upgrade | grep '^Inst ' || true)
-	n_secu=$(printf '%s\n' "$simu" | grep -ci 'security' || true)
-	n_maj=$(printf '%s\n' "$simu" | grep -c . || true)
-	etat_ecrire maj-total-nombre "${n_maj:-0}" || true
-	etat_ecrire maj-securite-nombre "${n_secu:-0}" || true
+	n_secu="" n_maj=""
+	if simu=$(if [ -n "${SHH_ALERTE_APT:-}" ]; then bash -c "$SHH_ALERTE_APT"; else timeout 120 apt-get -s -o Debug::NoLocking=1 upgrade; fi 2>/dev/null); then
+		n_secu=$(grep '^Inst ' <<<"$simu" | grep -ci 'security' || true)
+		n_maj=$(grep -c '^Inst ' <<<"$simu" || true)
+	fi
+	etat_ecrire maj-total-nombre "$n_maj" || true
+	etat_ecrire maj-securite-nombre "$n_secu" || true
 fi
 n_maj=$(etat_lire maj-total-nombre)
 n_maj=${n_maj:-?}
@@ -1204,6 +1281,8 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			v av "Système : $n_secu mise(s) à jour de sécurité en attente (sur ${n_maj:-?}) : vérifier unattended-upgrades" maj-securite
 		elif [[ ${n_maj:-} =~ ^[0-9]+$ ]] && [ "$n_maj" -gt 0 ]; then
 			v av "Système : $n_maj mise(s) à jour en attente, aucune de sécurité" maj-securite
+		elif [ -z "$n_secu" ]; then
+			v av "Système : mises à jour en attente illisibles (apt en échec)" maj-securite
 		else
 			v ok "Système à jour"
 		fi
@@ -1311,12 +1390,12 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 			else
 				v ko "CAA : absent" dns
 			fi
-			if dg TXT "$SHH_DOMAIN" | grep -q 'v=spf1'; then v ok "SPF : présent"; else v av "SPF : absent" dns; fi
-			if dg TXT "_dmarc.$SHH_DOMAIN" | grep -q 'v=DMARC1'; then v ok "DMARC : présent"; else v av "DMARC : absent" dns; fi
+			if grep -q 'v=spf1' <<<"$(dg TXT "$SHH_DOMAIN")"; then v ok "SPF : présent"; else v av "SPF : absent" dns; fi
+			if grep -q 'v=DMARC1' <<<"$(dg TXT "_dmarc.$SHH_DOMAIN")"; then v ok "DMARC : présent"; else v av "DMARC : absent" dns; fi
 			dkim=""
 			for sel in ${SHH_ALERTE_DKIM_SELECTEURS:-default google selector1 selector2 k1 mail dkim protonmail s1 s2}; do
 				[[ $sel =~ ^[A-Za-z0-9._-]+$ ]] || continue
-				if dg TXT "$sel._domainkey.$SHH_DOMAIN" | grep -q 'p='; then dkim=$sel && break; fi
+				if grep -q 'p=' <<<"$(dg TXT "$sel._domainkey.$SHH_DOMAIN")"; then dkim=$sel && break; fi
 			done
 			if [ -n "$dkim" ]; then v ok "DKIM : présent (sélecteur $dkim)"; else v av "DKIM : introuvable (à activer chez ton fournisseur d'e-mail, puis noter son sélecteur)" reglages; fi
 		else
@@ -1326,13 +1405,13 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		if [ -n "${SHH_DOMAIN:-}" ] && [ "$couper" != 1 ]; then
 			rep=$(lire SHH_ALERTE_TEMPS curl -sS -o /dev/null --max-time 20 --proto '=https' -w '%{http_code} %{time_total}' "https://$SHH_DOMAIN/")
 			read -r code_site temps <<<"$rep"
-			if [ "${code_site:-}" = 200 ] || [ "${code_site:-}" = 503 ]; then
+			if [ "${code_site:-}" = 200 ] || { [ "${code_site:-}" = 503 ] && [ "${SHH_PREPROD:-0}" = 1 ]; }; then
 				ms=$(awk -v t="${temps:-0}" 'BEGIN{printf "%d", t * 1000}')
 				t="Site joignable : https://$SHH_DOMAIN/ répond $code_site en $ms ms"
 				[ "$code_site" = 503 ] && t+=" (préproduction : page de maintenance)"
 				if [ "$ms" -gt 3000 ]; then v av "$t (lent)" serveur; else v ok "$t"; fi
 			else
-				v ko "Site : https://$SHH_DOMAIN/ ne répond pas (${code_site:-aucune réponse})" serveur
+				v ko "Site : https://$SHH_DOMAIN/ ne répond pas normalement (${code_site:-aucune réponse})" serveur
 			fi
 		fi
 		# Contrôle horaire de GitHub (verifier-site.yml) : site en ligne = une Release signée.
@@ -1393,7 +1472,7 @@ if [ "$(date -u -d "@$now" +%u)" = 1 ] && [ $((now - bilan_dernier)) -ge $((3 * 
 		0 | 1 | 3) v ok "Maintenance programmée : $m_texte" ;;
 		*) v av "Maintenance programmée : $m_texte" ;;
 		esac
-		demarrage=$(lire SHH_ALERTE_DEMARRAGE uptime -s)
+		demarrage=$(lire SHH_ALERTE_DEMARRAGE timeout 10 uptime -s)
 		printf '   Dernier redémarrage de la machine : %s\n' "$(printf '%s' "${demarrage:-?}" | net)"
 	)
 	# 4. Connexions SSH de la semaine (registre de ssh-connexion.sh).

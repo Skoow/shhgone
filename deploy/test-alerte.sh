@@ -82,7 +82,8 @@ sain() {
 	export SHH_ENV_FILE="$work/env" SHH_ALERTE_MAINTENANT=$NOW SHH_ALERTE_DEMARRAGE_SERVEUR=$((NOW - 86400))
 	rm -f "$work/donnees/data/maintenance"
 	export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false}"'
-	export SHH_ALERTE_DOCKER='true'
+	export SHH_ALERTE_CADDY='echo 200' SHH_ALERTE_DOCKER='true'
+	export SHH_ALERTE_PARE_FEU='printf "\tmeta skuid 65533 ip daddr { 127.0.0.0/8, 172.16.0.0/12 } drop\n\tmeta skuid 65533 ip6 daddr ::1 drop\n"'
 	export SHH_ALERTE_DF='printf "Use%% IUse%%\n 40%%  2%%\n"'
 	export SHH_ALERTE_SMART_DISQUES='echo "sda disk"' SHH_ALERTE_SMART='echo "SMART overall-health self-assessment test result: PASSED"'
 	export SHH_ALERTE_MEMINFO='printf "MemTotal: 1000 kB\nMemAvailable: 600 kB\n"'
@@ -137,6 +138,7 @@ lance() {
 }
 relance() { "${ALERTE_BIN:-$here/alerte.sh}" >"$work/$1.out2" 2>>"$work/$1.err" || ko "$1 (2e passage) : code $?"; }
 sujets() { sed -n 's/^ALERTE \(URGENT\|À prévoir\|Bilan\|Rappel\|Signalement\) \([^ ]*\) :.*/\1 \2/p' "$1" | sort; }
+nb_alertes() { grep -c '^ALERTE ' "$1" || true; }
 attendu() { # <essai> <lignes « niveau sujet » attendues, triées, séparées par des virgules>
 	local got want
 	got=$(sujets "$work/$1.out" | paste -sd, -)
@@ -234,6 +236,82 @@ grep -q "^ALERTE Rétabli serveur : Le site est de nouveau en ligne" "$work/urge
 [ ! -f "$work/etat-urgent/serveur" ] || ko "urgent : état de la panne gardé après le retour"
 SHH_ALERTE_SANTE='echo "{\"ok\":true}"' SHH_ALERTE_MAINTENANT=$((NOW + 93600)) relance urgent
 grep -q "Rétabli" "$work/urgent.out2" && ko "urgent : retour en ligne répété"
+
+# 2 bis. Caddy arrêté, serveur sain dans son conteneur : site hors ligne, URGENT, puis « Rétabli ».
+sain
+export SHH_ALERTE_CADDY='echo 000'
+lance caddy
+attendu caddy "Bilan bilan,URGENT serveur"
+grep -q "URGENT serveur : Caddy ne répond plus" "$work/caddy.out" || ko "caddy : cause non dite"
+SHH_ALERTE_CADDY='echo 503' SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance caddy
+grep -q "^ALERTE Rétabli serveur" "$work/caddy.out2" || ko "caddy : retour non dit"
+
+# 2 ter. Une panne finie depuis 2 h puis revenue le même jour est envoyée ; revenue avant (elle va
+# et vient) : pas de second e-mail.
+sain
+panne_vague() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":'"$1"'}"' SHH_ALERTE_DF='printf "Use%% IUse%%\n '"$2"'%%  2%%\n"'; }
+panne_vague true 95
+lance retour
+attendu retour "Bilan bilan,URGENT disque-données,URGENT disque-système,URGENT signalements"
+panne_vague false 40
+SHH_ALERTE_MAINTENANT=$((NOW + 3600)) relance retour
+panne_vague true 95
+SHH_ALERTE_MAINTENANT=$((NOW + 4500)) relance retour
+[ "$(nb_alertes "$work/retour.out2")" = 0 ] || ko "retour : e-mail répété pour une panne qui va et vient"
+panne_vague false 40
+for h in 2 3 4; do SHH_ALERTE_MAINTENANT=$((NOW + h * 3600)) relance retour; done
+panne_vague true 95
+SHH_ALERTE_MAINTENANT=$((NOW + 5 * 3600)) relance retour
+attendu2=$(sujets "$work/retour.out2" | paste -sd, -)
+[ "$attendu2" = "URGENT disque-données,URGENT disque-système,URGENT signalements" ] || ko "retour : panne revenue le même jour muette ($attendu2)"
+
+# 2 quater. Commandes réelles, avec un faux docker : un conteneur malade OU en boucle suffit ; apt
+# en échec : « illisible », jamais « à jour ».
+sain
+mkdir -p "$work/bin"
+cat >"$work/bin/docker" <<'EOF'
+#!/bin/sh
+case "$*" in
+*health=unhealthy*status=restarting*) ;;
+*status=restarting*) echo abc123 ;;
+esac
+EOF
+printf '#!/bin/sh\necho "E: dépendances cassées" >&2\nexit 100\n' >"$work/bin/apt-get"
+chmod +x "$work/bin/docker" "$work/bin/apt-get"
+unset SHH_ALERTE_DOCKER SHH_ALERTE_APT
+PATH="$work/bin:$PATH" lance reelles
+attendu reelles "Bilan bilan,URGENT conteneur"
+grep -q "Système à jour" "$work/reelles.out" && ko "reelles : « à jour » alors qu'apt a échoué"
+grep -q "mises à jour en attente illisibles" "$work/reelles.out" || ko "reelles : échec d'apt non dit"
+[ "$(jq -r '.systeme // "rien"' "$work/entretien-reelles/entretien.json" 2>/dev/null || echo rien)" = rien ] || ko "reelles : état du système écrit malgré l'échec d'apt"
+
+# 2 quinquies. Isolement du relais effacé : URGENT ; appels fermés : rien.
+sain
+export SHH_ALERTE_PARE_FEU='false'
+lance pare-feu
+attendu pare-feu "Bilan bilan,URGENT relais-pare-feu"
+echo SHH_APPELS=0 >>"$work/env"
+lance pare-feu-ferme
+attendu pare-feu-ferme "Bilan bilan"
+sed -i '/^SHH_APPELS=/d' "$work/env"
+
+# 2 sexies. Nom qui ne se résout plus : URGENT au second passage (pas sur une réponse manquée).
+sain
+export SHH_ALERTE_DNS='true'
+lance dns-vide
+attendu dns-vide "Bilan bilan"
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance dns-vide
+[ "$(sujets "$work/dns-vide.out2" | paste -sd, -)" = "URGENT dns" ] || ko "dns-vide : nom introuvable non signalé"
+
+# 2 septies. 503 en production : pas « joignable » ; en préproduction : attendu.
+sain
+export SHH_ALERTE_TEMPS='echo "503 0.1"'
+lance site-503
+grep -q "❌ Site : .*503" "$work/site-503.out" || ko "site-503 : 503 accepté en production"
+echo SHH_PREPROD=1 >>"$work/env"
+lance site-503-pp
+grep -q "✅ Site joignable .*préproduction" "$work/site-503-pp.out" || ko "site-503 : refusé en préproduction"
+sed -i '/^SHH_PREPROD=/d' "$work/env"
 
 # 3. À prévoir.
 sain
@@ -339,6 +417,11 @@ printf 'SHH_DOMAINE_ECHEANCE=%s\n' "$(jour 20)" >>"$work/env"
 lance domaine2
 attendu domaine2 "Bilan bilan,À prévoir domaine-bientot"
 sed -i '/^SHH_DOMAINE_ECHEANCE=/d' "$work/env"
+# RDAP muet : la dernière date lue sert encore.
+mkdir -p "$work/etat-rdap-muet"
+echo "$(jour 5)T00:00:00Z" >"$work/etat-rdap-muet/domaine-echeance"
+lance rdap-muet
+attendu rdap-muet "Bilan bilan,URGENT domaine"
 
 # 5. Sans SHH_SAUVEGARDE_URL : sauvegarde non surveillée.
 sain
@@ -771,6 +854,10 @@ grep -qF '<a href="http://127.0.0.1:9191/#moderation" style="color:#d9480f;font-
 SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
 case $(sujets "$work/salon.out2" | paste -sd, -) in *salon-signale*) ko "salon : rappel" ;; esac
 # Un salon de plus (2 → 3) : son propre e-mail ; puis un de moins (3 → 2) : rien.
+# Un salon clos et un autre signalé entre deux passages (même nombre, autre fin) : son propre e-mail.
+export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":2,\"salon_fin\":'$((NOW + 20 * 3600))'}"'
+SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
+case $(sujets "$work/salon.out2" | paste -sd, -) in *"Signalement salon-signale"*) ;; *) ko "salon : pas d'e-mail pour un salon qui en remplace un autre" ;; esac
 salon_sante() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"salon_signale\":true,\"salon_signale_grave\":false,\"salons_signales\":'"$1"'}"'; }
 salon_sante 3
 SHH_ALERTE_MAINTENANT=$((NOW + 23 * 3600)) relance salon
@@ -967,7 +1054,7 @@ done
 for r in "Raison : Le serveur ne répond plus à son contrôle de santé" "Raison : Le volume chiffré n'est pas déverrouillé" \
 	"Raison : Démarrage à 2026-11-22 03:12:00" "Raison : Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure" \
 	"Raison : Un salon attend ta décision" "Raison : 5 signalements ou plus dans l'heure" "Raison : Disque données à 93 %" \
-	"Raison : Aucune sauvegarde réussie depuis plus de 26 h" "Raison : Des fichiers du système ont changé" \
+	"Raison : Aucune sauvegarde réussie depuis plus de 26 h" "Raison : Le contrôle d'intégrité a trouvé un écart" \
 	"Raison : Pas de contrôle depuis plus de 36 h"; do
 	grep -qF -- "${r#Raison : }" "$work/courriels" || ko "raisons : « $r » absente"
 done
@@ -1104,7 +1191,6 @@ rm -f "$work/sans-dkim" "$work/redemarrage"
 unset SHH_COURRIEL_ENVOI
 
 # --- Vague finale (lot L) -----------------------------------------------------------------------
-nb_alertes() { grep -c '^ALERTE ' "$1" || true; }
 # Destinataire posé (deploy/.env des essais 7 et suivants) : envois simulés, recueillis.
 capture
 
@@ -1146,8 +1232,9 @@ export SHH_ALERTE_DNS="echo dns >>'$work/ordre'; echo '192.0.2.10 STREAM exemple
 lance ordre
 o=$(paste -sd' ' "$work/ordre")
 case $o in "pieges audit "*sante*dns*) ;; *) ko "ordre : contrôles de sécurité après le réseau ($o)" ;; esac
-for motif in 'openssl s_client' '/deploy.sh" health' 'docker ps' 'getent ahosts' 'dig +short' 'auditctl -s' 'systemctl is-active' 'smartctl -H'; do
-	grep -v '^[[:space:]]*#' "$here/alerte.sh" | grep -F -- "$motif" | grep -vc 'timeout ' >/dev/null && ko "timeout : « $motif » sans limite de temps"
+for motif in 'uptime -s' 'nft -n' 'curl -sk' 'openssl s_client' '/deploy.sh" health' 'docker ps' 'getent ahosts' 'dig +short' 'auditctl -s' 'systemctl is-active' 'smartctl -H'; do
+	lignes=$(grep -v '^[[:space:]]*#' "$here/alerte.sh" | grep -F -- "$motif") || ko "timeout : « $motif » introuvable dans alerte.sh"
+	grep -vc 'timeout ' <<<"$lignes" >/dev/null && ko "timeout : « $motif » sans limite de temps"
 done
 
 # A15. Envoi raté : noté dans envoi-echec, date de l'alerte non retenue ; au premier envoi réussi,
@@ -1317,11 +1404,11 @@ echo $((NOW - 600)) >"$work/etat-coupe/couper-volontaire"
 lance coupe
 grep -q 'URGENT serveur' "$work/coupe.out" && ko "coupe : URGENT serveur alors que le site est coupé exprès"
 : >"$work/deploy.lock"
-flock "$work/deploy.lock" -c "sleep 3" &
-verrou=$!
-sleep 0.3
+exec 7<"$work/deploy.lock"
+flock 7
 SHH_ALERTE_DEPLOY_VERROU="$work/deploy.lock" lance installation
-wait "$verrou" || true
+flock -u 7
+exec 7<&-
 grep -q 'URGENT serveur' "$work/installation.out" && ko "installation : URGENT serveur pendant deploy.sh"
 SHH_ALERTE_DEPLOY_VERROU="$work/deploy.lock" lance installation-finie
 grep -q '^ALERTE URGENT serveur' "$work/installation-finie.out" || ko "installation : serveur en panne non signalé hors installation"
@@ -1354,24 +1441,21 @@ grep -q 'audit-muet' "$work/journal-jeune.out" && ko "journal : journal jeune (a
 # M6 (exercice). Deux passages en même temps : le second sort sans rien faire.
 sain
 mkdir -p "$work/etat-double"
-flock "$work/etat-double/verrou" -c "sleep 3" &
-verrou=$!
-sleep 0.3
+exec 7>"$work/etat-double/verrou"
+flock 7
 lance double
-wait "$verrou" || true
+flock -u 7
+exec 7>&-
 [ "$(nb_alertes "$work/double.out")" = 0 ] || ko "double : second passage en même temps : $(grep ALERTE "$work/double.out" | head -3)"
 
 # Rappel mensuel « essaie une restauration » retiré (décision du propriétaire, 8 décembre 2026) :
-# ni au premier passage, ni 31 jours après ; un ancien état « restauration » est effacé.
+# ni au premier passage, ni 31 jours après.
 sain
 export SHH_ALERTE_MAINTENANT=$((NOW + 86400))
-mkdir -p "$work/etat-neuve"
-echo $((NOW - 40 * 86400)) >"$work/etat-neuve/restauration"
 lance neuve
 grep -q 'restauration' "$work/neuve.out" && ko "neuve : rappel de restauration"
 SHH_ALERTE_MAINTENANT=$((NOW + 31 * 86400)) relance neuve
 grep -q 'restauration' "$work/neuve.out2" && ko "neuve : rappel de restauration 30 jours après"
-[ ! -e "$work/etat-neuve/restauration" ] || ko "neuve : ancien état « restauration » gardé"
 # Répétition d'un URGENT non traité : une fois par jour, plus toutes les heures (décision du
 # propriétaire, 8 décembre 2026) : un volume fermé n'est pas rappelé 2 h après, il l'est 24 h après.
 sain
