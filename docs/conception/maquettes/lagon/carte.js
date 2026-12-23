@@ -7,7 +7,7 @@ const pointeur = (k, c = "") => `<span class="pin ${c}">${av(k)}</span>`;
 const pins = (q) => pointeur(q, "vivant autre") + (directs.get(q) & 1 ? pointeur("moi", "vivant") : "");
 const carteFiche = (q) => (directs.get(q) & 2 ? `<button class="minicarte" data-a="cartedirect" aria-label="Agrandir la carte">${PLAN}${pins(q)}<span class="ou">À 650 m, 9 min à pied</span></button>` : "");
 const ligneDirect = (q) => `<button class="ligne lignedirect" role="switch" aria-checked="${!!(directs.get(q) & 1)}" data-a="direct" data-q="${q}"><span>Partager ma position</span><i class="int"></i></button>`;
-const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) h.outerHTML = av(q); const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche>.av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = carteFiche(q); };
+const montreDirect = (x, q) => { const h = $(".ctete .qui .av", x.el); if (h && x.qui === q) h.outerHTML = av(q); const l = $(".lignedirect", x.el); if (l?.dataset.q !== q) return; l.setAttribute("aria-checked", !!(directs.get(q) & 1)); $(".fiche>.av", x.el).outerHTML = av(q); $(".zcarte", x.el).innerHTML = GROUPES[q] ? carteCercle(q) : carteFiche(q); };
 const partage = (x, q, d) => { d ? directs.set(q, d) : directs.delete(q); montreDirect(x, q); };
 Object.assign(ACT, {
   direct(x, b) {
