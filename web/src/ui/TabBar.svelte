@@ -5,11 +5,10 @@
   // (audit visuel B13), plus dans la barre.
   // Visibilité décidée par app/tabbar.ts ; masquée sur ordinateur par la CSS seule.
   // Libellés courts (tabs.*) : tiennent sur 320 px sans « … ».
-  import { currentTab, tabPath, tabsFor, type TabId } from "../app/tabbar";
+  import { currentTab, tabPath, tabsFor } from "../app/tabbar";
   import { accountFlag } from "../app/account-flag.svelte";
   import { followLink, href, router } from "../app/router.svelte";
   import { t, type Key } from "../i18n/i18n.svelte";
-  import { announce } from "./announce";
   import TabIcon from "./TabIcon.svelte";
 
   // La barre sort de son ancre (jamais la racine du composant : Svelte retire la racine lui-même).
@@ -21,11 +20,6 @@
   // Ordre fixe (décision du propriétaire du 12 décembre) : Nouveau, Partages, Salons, Compte.
   const tabs = $derived(tabsFor(accountFlag.connected));
   const current = $derived(currentTab(router.current.name));
-
-  function soon(id: TabId) {
-    announce(t(`tabs.soon.${id}` as Key));
-  }
-
 </script>
 
 <!-- Rangée dans <body>, hors de #app : #app est un conteneur CSS (container, base.css), qui
@@ -34,19 +28,11 @@
 <div class="ancre">
 <nav class="tabbar" aria-label={t("tabs.nav")} data-tabbar {@attach auCorps}>
   <ul>
-    {#each tabs as tab (tab.id)}
+    {#each tabs as id (id)}
       <li>
-        {#if !tab.soon}
-          {@const to = tabPath(tab.id)}
-          <a class="tab" href={href(to)} aria-current={current === tab.id ? "page" : undefined} onclick={(e) => followLink(e, to)}>
-            <TabIcon id={tab.id} /><span class="lb">{t(`tabs.${tab.id}` as Key)}</span>
-          </a>
-        {:else}
-          <button type="button" class="tab soon" aria-disabled="true" aria-describedby="tab-soon-{tab.id}" onclick={() => soon(tab.id)}>
-            <TabIcon id={tab.id} /><span class="lb">{t(`tabs.${tab.id}` as Key)}</span>
-            <span class="dot" aria-hidden="true"></span><span class="badge" id="tab-soon-{tab.id}">{t("tabs.soon")}</span>
-          </button>
-        {/if}
+        <a class="tab" href={href(tabPath(id))} aria-current={current === id ? "page" : undefined} onclick={(e) => followLink(e, tabPath(id))}>
+          <TabIcon {id} /><span class="lb">{t(`tabs.${id}` as Key)}</span>
+        </a>
       </li>
     {/each}
   </ul>
@@ -123,37 +109,12 @@
   .tab[aria-current="page"] {
     color: var(--accent-text);
   }
-  .tab.soon {
-    color: var(--text-disabled);
-    cursor: default;
-  }
   .lb {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* « Bientôt » : un point discret près de l'icône (le texte reste pour les lecteurs d'écran,
-     relié par aria-describedby) ; il ne chevauche plus l'icône. */
-  .badge {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .dot {
-    position: absolute;
-    inset-block-start: 7px;
-    inset-inline-start: calc(50% + 10px);
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--info);
-    box-shadow: 0 0 0 2px var(--bg);
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .tab {
       transition: none;

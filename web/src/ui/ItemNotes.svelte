@@ -6,16 +6,17 @@
   import { t } from "../i18n/i18n.svelte";
   import { TriangleAlert } from "./Icon";
 
-  /** `badgesOnly` : les badges seuls ; `lines` : les avertissements seuls ; sinon les deux. */
-  type Props = { item: ComposeItem; cannotOpen?: boolean; badgesOnly?: boolean; lines?: boolean };
-  let { item, cannotOpen = false, badgesOnly = false, lines = false }: Props = $props();
+  /** `lines` : les avertissements ; sinon les badges. */
+  type Props = { item: ComposeItem; cannotOpen?: boolean; lines?: boolean };
+  let { item, cannotOpen = false, lines = false }: Props = $props();
 </script>
 
-{#if !lines}<span class="badges">
-  {#if item.risky}<span class="badge danger">{t("compose.badge.risky")}</span>{/if}
-  {#if item.duplicate}<span class="badge warn">{t("compose.duplicate")}</span>{/if}
-</span>{/if}
-{#if !badgesOnly}
+{#if !lines}
+  <span class="badges">
+    {#if item.risky}<span class="badge danger">{t("compose.badge.risky")}</span>{/if}
+    {#if item.duplicate}<span class="badge warn">{t("compose.duplicate")}</span>{/if}
+  </span>
+{:else}
   {#if item.risky}<span class="line danger"><TriangleAlert size={14} strokeWidth={2} aria-hidden="true" />{t(item.mismatch ? "compose.mismatch" : /^\.?svgz?$/i.test(item.ext) ? "compose.risky.svg" : "compose.risky")}</span>{/if}
   {#if cannotOpen}<span class="line warn"><TriangleAlert size={14} strokeWidth={2} aria-hidden="true" />{t("compose.cannotOpen")}</span>{/if}
 {/if}

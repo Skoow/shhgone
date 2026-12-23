@@ -1,16 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { en } from "../i18n/en";
 import { fr } from "../i18n/fr";
-import { currentTab, tabBarVisible, tabBarUseful, tabPath, tabsFor } from "./tabbar";
+import { currentTab, tabBarVisible, tabPath, tabsFor } from "./tabbar";
 
 const base = { supported: true, sending: false, composing: false };
 
 describe("barre d'onglets (téléphone)", () => {
-  it("règle : visible dès deux onglets utiles", () => {
-    expect(tabBarUseful([{ id: "send", soon: false }, { id: "chat", soon: true }])).toBe(false);
-    expect(tabBarUseful([{ id: "send", soon: false }, { id: "rooms", soon: false }])).toBe(true);
-    expect(tabBarUseful(tabsFor(true))).toBe(true);
-  });
   it("sans compte : aucun onglet, donc aucune barre, sur aucun écran", () => {
     expect(tabsFor(false)).toEqual([]);
     for (const route of ["home", "envoyer", "salons", "securite", "confidentialite", "notfound"] as const) expect(tabBarVisible({ ...base, route })).toBe(false);
@@ -35,9 +30,9 @@ describe("barre d'onglets (téléphone)", () => {
   // 26 novembre (D42-30) : Partages revient ; « Se déconnecter » à droite (bouton, TabBar.svelte).
   // 28 novembre : « Fichiers » (Téléchargements, D42-33) retiré ; « Salons » (Salons) avec __SALONS__.
   it("connecté : Nouveau, Partages, Salons (avec les salons), Compte ; chemins et onglet courant", () => {
-    expect(tabsFor(true, true).map((t) => `${t.id}${t.soon ? "*" : ""}`)).toEqual(["send", "shares", "rooms", "profile"]);
-    expect(tabsFor(true, true).map((t) => tabPath(t.id))).toEqual(["/send", "/shares", "/rooms", "/account"]);
-    expect(tabsFor(true, false).map((t) => t.id)).toEqual(["send", "shares", "profile"]);
+    expect(tabsFor(true, true)).toEqual(["send", "shares", "rooms", "profile"]);
+    expect(tabsFor(true, true).map(tabPath)).toEqual(["/send", "/shares", "/rooms", "/account"]);
+    expect(tabsFor(true, false)).toEqual(["send", "shares", "profile"]);
     expect(currentTab("envois")).toBe("shares");
     expect(currentTab("home")).toBe("send");
     expect(currentTab("envoyer")).toBe("send");
@@ -49,7 +44,7 @@ describe("barre d'onglets (téléphone)", () => {
 
   // Audit du 25 novembre : libellés jamais tronqués sur 320 px (11 caractères au plus).
   it("libellés courts, jamais tronqués (11 caractères au plus)", () => {
-    for (const d of [fr, en] as Record<string, string>[]) for (const t of tabsFor(true, true)) expect(d[`tabs.${t.id}`]!.length).toBeLessThanOrEqual(11);
+    for (const d of [fr, en] as Record<string, string>[]) for (const t of tabsFor(true, true)) expect(d[`tabs.${t}`]!.length).toBeLessThanOrEqual(11);
     expect(fr["tabs.send"]).toBe("Nouveau");
     expect(fr["tabs.shares"]).toBe("Partages");
     expect(fr["tabs.rooms"]).toBe("Discussions");

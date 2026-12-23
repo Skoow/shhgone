@@ -144,9 +144,7 @@
     .tag {
       fill: CanvasText;
     }
-    .lb,
-    .gl circle,
-    .gl .solid {
+    .lb {
       fill: Canvas;
     }
     .gl circle,

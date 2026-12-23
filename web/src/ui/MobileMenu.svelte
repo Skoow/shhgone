@@ -51,17 +51,10 @@
   const account = $derived<Link[]>(__COMPTES__ && accountFlag.connected ? [{ label: t("nav.menu.myAccount"), path: "/account", icon: User }] : []);
   const here = (p: string) => (currentPath() === href(p) && (p !== "/" || router.current.name === "home") ? "page" : undefined);
 
-
   function close(focusBack = false) {
     if (!open) return;
     open = false;
     if (focusBack) button?.focus();
-  }
-  function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape" && open) {
-      e.preventDefault();
-      close(true);
-    }
   }
   // Clic ailleurs : ferme, sans voler le focus.
   $effect(() => {
@@ -116,7 +109,7 @@
   });
 </script>
 
-<div class="mm" bind:this={wrap} onkeydown={onKey} role="presentation">
+<div class="mm" bind:this={wrap}>
   <button
     bind:this={button}
     type="button"

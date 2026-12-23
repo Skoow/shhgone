@@ -13,14 +13,9 @@ export type TabId = "send" | "shares" | "rooms" | "profile" | "chat";
  * seulement avec __SALONS__ ; remplace « Fichiers », page Téléchargements retirée, D42-33), Compte.
  * Plus d'onglet Accueil (l'accueil est l'accueil de tous, atteint par le logo).
  */
-export const tabsConnected = (salons: boolean = __SALONS__): readonly { id: TabId; soon: boolean }[] => [
-  { id: "send", soon: false },
-  { id: "shares", soon: false },
-  ...(salons ? [{ id: "rooms" as const, soon: false }] : []),
-  { id: "profile", soon: false },
-];
+export const tabsConnected = (salons: boolean = __SALONS__): readonly TabId[] => ["send", "shares", ...(salons ? (["rooms"] as const) : []), "profile"];
 /** Sans compte : aucun onglet (aucune barre). */
-export const tabsFor = (connected: boolean, salons: boolean = __SALONS__): readonly { id: TabId; soon: boolean }[] => (connected ? tabsConnected(salons) : []);
+export const tabsFor = (connected: boolean, salons: boolean = __SALONS__): readonly TabId[] => (connected ? tabsConnected(salons) : []);
 
 /** Chemin d'un onglet. */
 export function tabPath(id: TabId): string {
@@ -34,14 +29,8 @@ export function tabPath(id: TabId): string {
 // connecté ; barre du bas gardée (campagne d'essais du 6 décembre, MOBILE-11).
 const ROOTS: ReadonlySet<Route["name"]> = new Set(["home", "envoyer", "envois", "salons", "compte", "securite", "confidentialite", "conditions", "mentions", "signaler", "verifier", "contact", "etat", "offres", "achat", "notfound"]);
 
-/** Une barre d'onglets n'a de sens qu'avec au moins deux onglets qui fonctionnent. */
-export function tabBarUseful(tabs: readonly { id?: TabId; soon: boolean }[]): boolean {
-  return tabs.filter((t) => !t.soon).length >= 2;
-}
-
-/** `useful` : forcé par les tests. */
-export function tabBarVisible(o: { supported: boolean; route: Route["name"]; sending: boolean; composing: boolean; connected?: boolean }, useful = tabBarUseful(tabsFor(!!o.connected))): boolean {
-  return useful && o.supported && !o.sending && !o.composing && ROOTS.has(o.route);
+export function tabBarVisible(o: { supported: boolean; route: Route["name"]; sending: boolean; composing: boolean; connected?: boolean }): boolean {
+  return !!o.connected && o.supported && !o.sending && !o.composing && ROOTS.has(o.route);
 }
 
 /** Onglet courant : « Nouveau » sur l'accueil et la page d'envoi, puis chaque page de son onglet ; aucun ailleurs. */

@@ -133,9 +133,10 @@
   <ul class="names" aria-hidden="true">
     {#each names as n, i (i)}
       {@const Ic = ICONS[n.category]}
+      {@const nom = split(n.name, i)}
       <li style:--k={kOf(i)}>
         <Ic size={18} strokeWidth={1.75} />
-        <span class="nm" translate="no"><span class="h">{split(n.name, i).head}</span><span class="tl">{split(n.name, i).tail}</span></span>
+        <span class="nm" translate="no"><span class="h">{nom.head}</span><span class="tl">{nom.tail}</span></span>
       </li>
     {/each}
     {#if more}<li class="more">{more}</li>{/if}

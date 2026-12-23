@@ -2,10 +2,10 @@
   // Pseudo du compte (conception compte §21.5, §21.15.2 ; création de compte et page Compte).
   // Liste de règles à cocher, mise à jour à chaque frappe (28 novembre, décision du propriétaire) :
   // lettres et chiffres, longueur, majuscules et minuscules avec les caractères spéciaux
-  // (ui/regles-pseudo.ts, mêmes règles que le moteur ; liste découpée le 2 décembre), puis
-  // « Disponible » (vérifiée par `verifier` 400 ms après la dernière frappe, seulement quand les
-  // deux premières sont tenues : aucune requête pour un pseudo déjà refusé ici), et en
-  // information non bloquante « 3 changements sur 12 mois au plus ». Chaque règle a sa coche verte ou
+  // (ui/regles-pseudo.ts, mêmes règles que le moteur), et en information non bloquante
+  // « 3 changements sur 12 mois au plus ». La disponibilité est vérifiée par `verifier` 400 ms
+  // après la dernière frappe, seulement quand les règles sont tenues (aucune requête pour un
+  // pseudo déjà refusé ici), et dite par le carré du champ. Chaque règle a sa coche verte ou
   // sa croix rouge ET son état dit en texte (lecteurs d'écran) ; avant toute frappe, rien n'est
   // coché ni barré.
   // Dans le champ, à droite, un petit carré (rien tant que le champ est vide) : coche blanche sur fond vert quand le pseudo est
@@ -101,9 +101,9 @@
             : shown,
   );
 
-  type Marque = "ok" | "ko" | "neutre" | "verif";
+  type Marque = "ok" | "ko" | "neutre";
   const marque = (tenue: boolean): Marque => (vide ? "neutre" : tenue ? "ok" : "ko");
-  const ETAT_REGLE: Record<Marque, Parameters<typeof t>[0]> = { ok: "account.pseudo.rule.ok", ko: "account.pseudo.rule.ko", neutre: "account.pseudo.rule.wait", verif: "account.pseudo.rule.checking" };
+  const ETAT_REGLE: Record<Marque, Parameters<typeof t>[0]> = { ok: "account.pseudo.rule.ok", ko: "account.pseudo.rule.ko", neutre: "account.pseudo.rule.wait" };
 
   // Accents (essais du 28 novembre : « Léa » refusé, il fallait tout retaper) : la même chose sans
   // accent proposée d'un geste, si elle respecte les règles de caractères.
@@ -209,7 +209,7 @@
 {#snippet regle(m: Marque, texte: string, id: string)}
   <li class={["r", m]} data-regle={id} data-etat={m}>
     <span class="ic" aria-hidden="true">
-      {#if m === "ok"}<Check size={14} strokeWidth={2.8} />{:else if m === "ko"}<X size={14} strokeWidth={2.6} />{:else if m === "verif"}<span class="spin petit"></span>{/if}
+      {#if m === "ok"}<Check size={14} strokeWidth={2.8} />{:else if m === "ko"}<X size={14} strokeWidth={2.6} />{/if}
     </span>
     <span>{texte}<span class="sr-only">{` : ${t(ETAT_REGLE[m])}`}</span></span>
   </li>
@@ -330,11 +330,6 @@
     border-radius: 50%;
     animation: pf-spin 0.8s linear infinite;
   }
-  .spin.petit {
-    width: 11px;
-    height: 11px;
-    border-width: 1.5px;
-  }
   @keyframes pf-spin {
     to {
       transform: rotate(360deg);
@@ -405,9 +400,6 @@
   }
   .r.ko {
     color: var(--danger);
-  }
-  .r.verif .ic {
-    box-shadow: none;
   }
   .info {
     color: var(--text-3);

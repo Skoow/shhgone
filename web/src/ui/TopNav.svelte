@@ -661,13 +661,6 @@
   .ai.out:focus-visible {
     background: color-mix(in srgb, var(--danger) 20%, transparent);
   }
-  .btn.solid {
-    background: var(--sig-blue);
-    color: #fff;
-  }
-  .btn.solid:hover {
-    background: var(--sig-blue-hover);
-  }
   .btn:active {
     transform: scale(0.97);
   }

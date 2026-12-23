@@ -33,14 +33,14 @@
 
 {#snippet atteinte(q: Quota)}
   {#if q.niveau === "atteint"}
-    <p class="atteinte" data-quota-atteinte>
+    <span class="atteinte" data-quota-atteinte>
       <b>{t("quota.atteinte")}</b> ·
       {#if newTab}
         <a href={href("/pricing")} target="_blank" rel="noopener">{t("offers.strip.more")}<span class="sr-only"> {t("offers.strip.newTab")}</span></a>
       {:else}
         <a href={href("/pricing")} onclick={(e) => followLink(e, "/pricing")}>{t("offers.strip.more")}</a>
       {/if}
-    </p>
+    </span>
   {/if}
 {/snippet}
 
@@ -112,6 +112,7 @@
   }
   .det,
   .atteinte {
+    display: block;
     margin: 4px 0 0;
     color: var(--text-3);
     font-size: var(--fs-micro);

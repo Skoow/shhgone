@@ -268,7 +268,7 @@
           <span class="sep" aria-hidden="true">·</span>
           <button type="button" class="retry" onclick={(e) => onclean(e.currentTarget)} disabled={cleaning} aria-label={t(item.clean === "echec" ? "compose.clean.retry" : "compose.up.retry", { name })} data-fix={fix}>{cleaning ? t("compose.cleaning") : t("common.retry")}</button>
         {/if}
-        <ItemNotes {item} {cannotOpen} badgesOnly />
+        <ItemNotes {item} />
       </span>
       <ItemNotes {item} {cannotOpen} lines />
     {/if}
@@ -394,9 +394,6 @@
     width: 32px;
     justify-content: center;
   }
-  .acts {
-    order: 4;
-  }
   .voice {
     order: 5;
   }
@@ -435,10 +432,6 @@
     display: flex;
     min-width: 0;
     padding-inline-start: 21px;
-  }
-  /* Le reste de l'ancienne 2ᵉ ligne (envoi, nettoyage, notes) : vide la plupart du temps. */
-  .meta:empty {
-    display: none;
   }
   .meta > .sep:first-child {
     display: none;
@@ -536,6 +529,7 @@
     margin-inline: -4px;
   }
   .acts {
+    order: 4;
     display: flex;
     align-items: center;
     gap: 2px;
