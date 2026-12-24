@@ -135,6 +135,20 @@ Numéros : D42-123 à D42-152.
   supprimer le compte). Les salons du site sont retirés.
 - Position : carte unique des partages, « Y aller » sans serveur, page Famille avec « Appel à l'aide » tenu 1,5 s.
 
+## 9 bis. Trajet des proches (décision du 24 décembre, D42-153, à concevoir)
+
+- Quand une position est partagée, les proches autorisés peuvent revoir le trajet des **72 dernières heures**, avec le
+  mode de déplacement (marche, course, vélo, voiture, donné par le téléphone ; train, tram, métro déduits, approximatifs).
+  Le trajet est gardé chiffré sur les téléphones, jamais lisible par le serveur, effacé après 72 h, sauf enregistrement
+  volontaire (à remettre à la police).
+- La carte montre l'emplacement des caméras connues publiquement le long du trajet, avec l'heure de passage. Jamais
+  d'images : elles ne sont pas publiques, seule la police les obtient.
+- Garde-fous : la personne suivie voit toujours qui voit son trajet ; entre adultes elle arrête quand elle veut, l'autre
+  est prévenu ; le mode enfant se règle avec les deux téléphones côte à côte. Une app ne peut pas empêcher de couper la
+  localisation : le parent est prévenu si le partage s'arrête.
+- Limites : source et fraîcheur des emplacements de caméras à vérifier ; risque de surveillance d'un conjoint, d'où les
+  garde-fous ; règles d'Apple et de Google sur le suivi à relire.
+
 ## 10. Refusé par le propriétaire
 
 Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, projecteur, Verre, Éclipse, « Le direct »,
