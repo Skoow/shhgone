@@ -96,6 +96,10 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
+- 24 décembre (décisions du propriétaire) : la personne bloquée voit « Tu as été bloqué » dans la discussion ; quand elle en sort, la
+  discussion et le contact disparaissent chez elle (chez celui qui bloque, ils disparaissent tout de suite). « Personnes bloquées » est une
+  page qui défile, avec la date du blocage sous chaque nom. Une annonce d'un seul mot (« Copié », « Débloqué ») s'affiche près du geste ;
+  une phrase s'affiche en haut au milieu.
 - 24 décembre (décisions du propriétaire) : bloquer une identité bloque toutes les identités de la personne, et elle le voit : « Tu as été
   bloqué » sous son résultat de recherche et à la place de la zone de saisie dans la discussion (remplace « la personne n'est pas
   prévenue »). Réglages, Confidentialité, « Personnes bloquées » : la liste, avec « Débloquer ». Les messages non lus d'une autre identité

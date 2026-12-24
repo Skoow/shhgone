@@ -164,7 +164,7 @@ class App {
     const lache = () => { const g = this.geste; if (!g) return; clearTimeout(g.t); const c = $(".cazes", this.el); this.geste = null; if (!c) return; c.classList.remove("porte");
       if (g.porte && g.lx !== undefined) { this.glisseZ = Date.now(); const r = c.getBoundingClientRect(), fx = (g.lx - r.left) / r.width, fy = (g.ly - r.top) / r.height, d = [["d", 1 - fx], ["g", fx], ["h", fy], ["b", 1 - fy]].sort((a, b) => a[1] - b[1])[0][0]; c.dataset.bord = d; } c.style.removeProperty("--dx"); c.style.removeProperty("--dy"); };
     this.el.addEventListener("pointerup", lache); this.el.addEventListener("pointercancel", lache);
-    this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); this.long = false; if (e.target.closest(".onglets [data-va=reglages]")) this.appui = setTimeout(() => { this.long = true; ACT.identites(this); }, 420); const env = e.target.closest("[data-a=envoie],[data-a=envoiephoto],[data-a=envoievoc]"); if (env && !this.edite) this.appui = setTimeout(() => { this.long = true; ACT.protege(this, env.dataset.a); }, 420); if (e.target.closest("[data-a=micro]")) { this.micro(); this.tient(e); } if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } const l = e.target.closest(DISC); if (l) { this.appui = setTimeout(() => { this.glissee = true; ACT.menudisc(this, l); }, 420); glisseLigne(this, l, e); } });
+    this.el.addEventListener("pointerdown", (e) => { const b = e.target.closest(".b"); clearTimeout(this.appui); this.doigt = [e.clientX, e.clientY]; this.long = false; if (e.target.closest(".onglets [data-va=reglages]")) this.appui = setTimeout(() => { this.long = true; ACT.identites(this); }, 420); const env = e.target.closest("[data-a=envoie],[data-a=envoiephoto],[data-a=envoievoc]"); if (env && !this.edite) this.appui = setTimeout(() => { this.long = true; ACT.protege(this, env.dataset.a); }, 420); if (e.target.closest("[data-a=micro]")) { this.micro(); this.tient(e); } if (b && !e.target.closest("button")) { this.appui = setTimeout(() => this.menu(b), 420); this.glisse(b, e); } const l = e.target.closest(DISC); if (l) { this.appui = setTimeout(() => { this.glissee = true; ACT.menudisc(this, l); }, 420); glisseLigne(this, l, e); } });
     this.el.addEventListener("dblclick", (e) => { const b = e.target.closest(".b"); if (b && !e.target.closest("button")) this.reagit(b, "coeur"); });
     for (const n of ["pointerup", "pointermove", "pointercancel"]) this.el.addEventListener(n, (e) => { if (n !== "pointermove" || Math.abs(e.movementY) > 3) clearTimeout(this.appui); });
     this.el.addEventListener("input", (e) => { if (e.target.closest(".profil")) nomMoi = e.target.value.trim() || nomMoi; else if (e.target.dataset.s) SAISIE[e.target.dataset.s](this, e.target); else { this.bouton(); this.guette(e.target); } });
@@ -192,6 +192,7 @@ class App {
   }
   va(nom, { retour, video, qui } = {}) {
     if (nom === "conversation" && qui && verrous.has(qui) && this.libre !== qui) return deverrouille(this, qui);
+    if (this.nom === "conversation" && nom !== "conversation" && BLOQUEPAR.has(this.qui)) partis.add(this.qui);
     if (!["conversation", "appel", "groupe", "pave"].includes(nom)) this.libre = null; $(".dit", this.el)?.remove(); if (nom !== "discussions") revele = false;
     this.vocal?.remove(); this.vocal = null; this.minuteries.forEach(clearTimeout); this.minuteries = []; cancelAnimationFrame(this.raf); clearInterval(this.sec); clearInterval(this.veille); if (this.nom === "conversation") { this.oublieLus(); const t = $(".champ input", this.el)?.value.trim(); if (t && !this.edite) this.brouillons[this.qui] = t; else delete this.brouillons[this.qui]; this.edite = null; } if (qui) { if (nom === "appel" && qui !== this.enCours) this.debut = 0; this.qui = qui; } this.joue = null;
     const av0 = this.nom; if (av0 !== nom) (av0 === "discussions" ? rangees.map(([k]) => k) : [av0]).forEach((k) => apercus.add(k)); this.nom = nom; this.el.dataset.ecran = nom; this.ferme(); this.teinte();
@@ -233,7 +234,7 @@ class App {
       muet: () => { this.muet[this.qui] = !this.muet[this.qui]; b.setAttribute("aria-checked", !this.muet[this.qui]); },
       vider: () => this.sur("Tout effacer ?", this.qui === "notes" ? "Toutes tes notes." : GROUPES[this.qui] ? "Tes messages chez tout le monde, et toute la discussion sur ton téléphone." : `Toute la discussion, chez toi et chez ${NOMS[this.qui]}.`, "Tout effacer", "vide"),
       bloquer: () => this.sur(`Bloquer ${NOMS[this.qui]} ?`, "La discussion et le contact disparaissent. Toutes ses identités sont bloquées, et elle voit qu'elle est bloquée.", "Bloquer", "bloqueoui"),
-      bloqueoui: () => { BLOQUES.push(this.qui); partis.add(this.qui); this.va("discussions", { retour: 1 }); },
+      bloqueoui: () => { BLOQUES.unshift([this.qui, new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" })]); partis.add(this.qui); this.va("discussions", { retour: 1 }); },
       quitter: () => this.sur(`Quitter ${NOMS[this.qui]} ?`, "La discussion disparaît de ton téléphone. Les membres voient que tu es parti." + (((g) => g.a.length === 1 && g.a[0] === "moi" && g.m[1] ? ` ${NOMS[g.m[1]]} devient administrateur.` : "")(GROUPES[this.qui])), "Quitter", "retire"),
       signaler: () => this.sur(`Signaler ${NOMS[this.qui]} ?`, "Tu choisis les messages à nous montrer. Rien d'autre n'est envoyé.", "Choisir les messages", "choisirmsg"),
       vide: () => { this.ferme(); $$(".fil .b", this.el).reverse().forEach((x, i) => setTimeout(() => this.efface(x), i * 90)); },
@@ -301,7 +302,8 @@ class App {
   coche(b) { $$("[role=radio]", b.parentNode).forEach((x) => x.setAttribute("aria-checked", x === b)); }
   // Un petit mot prend la place du titre (ou du nom, dans une discussion), puis la lui rend : rien ne se pose par-dessus l'écran.
   dit(t, retour, appel) {
-    $(".dit", this.el)?.remove(); this.el.insertAdjacentHTML("beforeend", `<div class="dit" role="status">${ic(retour ? "x" : appel ? "key" : "check")}<span>${t}</span>${retour ? `<button data-a="annule">Annuler</button>` : appel ? `<button data-va="appel">Appeler</button>` : ""}</div>`);
+    $(".dit", this.el)?.remove(); const pres = !retour && !appel && !t.includes(" ") && this.doigt, z = this.el.getBoundingClientRect(), k = this.el.offsetWidth / z.width;
+    this.el.insertAdjacentHTML("beforeend", `<div class="dit ${pres ? "pres" : ""}" ${pres ? `style="--x:${Math.max(64, Math.min(this.el.offsetWidth - 64, (pres[0] - z.left) * k))}px;--y:${Math.max(64, (pres[1] - z.top) * k - 30)}px"` : ""} role="status">${ic(retour ? "x" : appel ? "key" : "check")}<span>${t}</span>${retour ? `<button data-a="annule">Annuler</button>` : appel ? `<button data-va="appel">Appeler</button>` : ""}</div>`);
     const d = $(".dit", this.el); setTimeout(() => { if (!d.isConnected) return; d.classList.add("fin"); setTimeout(() => d.remove(), 260); }, retour || appel ? 5000 : 3000);
   }
   // Une réaction par personne : la mienne ne remplace jamais celle de l'autre.
