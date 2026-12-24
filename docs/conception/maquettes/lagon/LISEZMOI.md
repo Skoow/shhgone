@@ -89,7 +89,8 @@ d'exemple.
   de l'appel, même réduit.
 - 24 décembre : appel à plusieurs, une case par personne (plus de grand rond) ; un anneau net entoure la photo de la personne qui parle et bat
   au rythme de sa voix ; en vidéo, un liseré sur sa case (il ne prend pas de place), et toucher une personne l'agrandit ; flèches du bouton
-  « réduire » dans l'autre diagonale.
+  « réduire » dans l'autre diagonale ; « Voix » rejoint la ligne des boutons du bas (plus de pastille sous le nom) ; la barre du bas se replie d'un
+  toucher sur sa poignée et ne garde que Raccrocher.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du

@@ -47,7 +47,7 @@ const GUIDE = [
   [`<div class="demo2"><i></i><b>18:06</b></div>`, "L'anneau, c'est le temps", "Autour de l'heure, il se vide. Quand il est vide, le message est parti."],
   [`<div class="demo3">${ic("lock-simple!")}</div>`, "Fermée à clé", "L'app s'ouvre avec ton visage, ton doigt ou ton code. Personne d'autre."]];
 const VOIX = [["", ["Normale"]], ["Sérieuses", ["Femme", "Homme", "Neutre"]], ["Pour rire", ["Robot", "Hélium", "Géant", "Écureuil", "Extraterrestre", "Dragon", "Fantôme", "Grotte", "Vieux téléphone", "Talkie-walkie", "Sous l'eau", "Disque rayé"]]];
-const voixNom = (v) => v === "Normale" ? "Changer ma voix" : "Voix : " + v.toLowerCase();
+const voixNom = (v) => v === "Normale" ? "Voix" : v;
 const VMOD = `<span class="tard">${ic("user-sound")}Voix modifiée</span>`;
 const alerteCompte = (x, m) => { VERIF.delete("lina"); PERDU.add("lina"); x.va("conversation", { qui: "lina" }); const f = $(".fil", x.el); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; };
 // --- écrans
@@ -136,9 +136,9 @@ const ACT = {
   plustard(x) { x.feuille(`<h2>Envoyer plus tard</h2>${["dans 1 heure", "ce soir à 20:00", "demain à 9:00", "le 31 décembre à minuit"].map((q) => `<button class="ligne" data-a="tardenvoie" data-q="${q}"><span>${q[0].toUpperCase() + q.slice(1)}</span>${ic("caret-right")}</button>`).join("")}`); },
   tardenvoie(x, b) { x.ferme(); const i = $(".champ input", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(`<span class="tard">${ic("clock-countdown")}Partira ${b.dataset.q}</span>${x.scelle[0]}`, "plustard " + x.scelle[1]); },
   // Changeur de voix, fait sur le téléphone. L'autre personne voit toujours que la voix est modifiée.
-  voix(x) { x.feuille(`<h2>Changer ma voix${PI}</h2><p class="aide" hidden>La voix est changée sur ton téléphone, avant le chiffrement. Les voix sérieuses sont naturelles et reposantes à écouter, mais ce n'est pas la tienne : on ne te reconnaît pas. Avec une voix changée, l'autre personne voit « Voix modifiée » ; avec ta vraie voix, rien n'est affiché. Dans Réglages, tu choisis ta voix de tous les jours ; en appel, tu peux en changer pour cet appel.</p>${VOIX.map(([t, l]) => `${t && `<h3 class="titreg">${t}</h3>`}<div class="voixg">${l.map((v) => `<button data-a="voixchoix" data-q="${v}" aria-pressed="${v === (x.nom === "appel" && x.voix || voixDefaut)}">${v}</button>`).join("")}</div>`).join("")}<button class="ligne" data-a="voixecoute"><span>M'écouter avant</span>${ic("play!")}</button>`); },
+  voix(x) { x.feuille(`<h2>Changer ma voix${PI}</h2><p class="aide" hidden>La voix est changée sur ton téléphone, avant le chiffrement. Les voix sérieuses sont naturelles et reposantes à écouter, mais ce n'est pas la tienne : on ne te reconnaît pas. Avec une voix changée, l'autre personne voit « Voix modifiée » ; avec ta vraie voix, rien n'est affiché. Dans Réglages, tu choisis ta voix de tous les jours ; en appel, le bouton Voix en change pour cet appel.</p>${VOIX.map(([t, l]) => `${t && `<h3 class="titreg">${t}</h3>`}<div class="voixg">${l.map((v) => `<button data-a="voixchoix" data-q="${v}" aria-pressed="${v === (x.nom === "appel" && x.voix || voixDefaut)}">${v}</button>`).join("")}</div>`).join("")}<button class="ligne" data-a="voixecoute"><span>M'écouter avant</span>${ic("play!")}</button>`); },
   voixecoute(x) { x.dit("Parle : tu t'entends avec cette voix"); },
-  voixchoix(x, b) { const v = b.dataset.q; x.ferme(); if (x.nom === "reglages") { voixDefaut = v; return relit(x); } if (x.nom === "appel") { x.voix = v; const c = $(".voixb", x.el); $("span", c).textContent = voixNom(v); c.classList.toggle("mod", v !== "Normale"); return; } x.ajoute(x.scelle[0] + (v === "Normale" ? "" : VMOD), ""); },
+  voixchoix(x, b) { const v = b.dataset.q; x.ferme(); if (x.nom === "reglages") { voixDefaut = v; return relit(x); } if (x.nom === "appel") { x.voix = v; const c = $(".voixb", x.el); $("em", c).textContent = voixNom(v); c.setAttribute("aria-pressed", v !== "Normale"); return; } x.ajoute(x.scelle[0] + (v === "Normale" ? "" : VMOD), ""); },
   protface(x) { x.ferme(); const i = $(".champ input", x.el); if (i) { i.value = ""; x.bouton(); } x.ajoute(garde(x.scelle[0]), "prot " + x.scelle[1]); },
   // La personne doit toujours savoir comment ouvrir : elle voit la question, ou qu'il faut demander le mot de passe.
   protmot(x) { x.feuille(`<h2>Mot de passe${PI}</h2><p class="aide" hidden>Question : ${NOMS[x.qui]} la voit, et sa réponse ouvre le message. Choisis-en une que personne d'autre ne connaît. De vive voix : tu donnes le mot de passe en appel ou en face, jamais dans la discussion.</p>${seg(["Une question", "De vive voix"], 0, "commentmot").replace('class="seg"', 'class="seg deuxs"')}<label class="champl"><input data-s="motprot" data-id="question" maxlength="80" placeholder="Où s'est-on rencontrés ?" aria-label="Ta question"></label><label class="champl"><input data-s="motprot" data-id="reponse" maxlength="60" autocomplete="off" placeholder="Sa réponse" aria-label="Sa réponse"></label>${gros("Envoyer", "motenvoie", "", "disabled")}`); },
@@ -199,6 +199,8 @@ const ACT = {
   fermeviseur(x) { $(".prisevue", x.el).remove(); }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
   galerie(x) { ACT.fermeviseur(x); ACT.image(x); },
   declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.image(x); }, 260); },
+  // La barre de l'appel se replie : il ne reste que Raccrocher, et la place va aux caméras.
+  plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
   // En vidéo à plusieurs, toucher une personne l'agrandit ; retoucher revient à tout le monde.
   zoomcaze(x, b) { const c = b.parentNode; if (c.classList.contains("films")) c.classList.toggle("zoomee", b.classList.toggle("zoom")); },
   // Appel à plusieurs : la personne ajoutée sonne, puis entre. Les cases gardent la même taille.
