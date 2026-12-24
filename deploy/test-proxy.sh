@@ -399,6 +399,7 @@ n_0rtt=$(grep -o '"allow_0rtt":false' <<<"$adapte" | wc -l)
 zrtt=refusé
 if [ "$n_srv" -lt 1 ] || [ "$n_0rtt" != "$n_srv" ] || grep -q '"allow_0rtt":true' <<<"$adapte"; then zrtt=accepté; fi
 check "Caddyfile : 0-RTT refusé sur les $n_srv serveurs ($n_0rtt « allow_0rtt »:false)" test "$zrtt" = refusé
+check "Caddyfile : en-têtes bornés à 16 Kio sur les $n_srv serveurs" test "$(grep -o '"max_header_bytes":16384' <<<"$adapte" | wc -l)" = "$n_srv"
 udp_hex=$(printf '%04X' "$p_https")
 check "Caddy écoute en UDP sur $p_https (QUIC)" \
 	bash -c "cat /proc/net/udp /proc/net/udp6 2>/dev/null | awk '{print \$2}' | grep -q ':$udp_hex\$'"

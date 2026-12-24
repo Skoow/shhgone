@@ -55,6 +55,10 @@
 		# par test-proxy.sh (« allow_0rtt »: false).
 		0rtt off
 
+		# En-têtes d'une requête : 16 Kio au plus, comme le serveur Go (MaxHeaderBytes), au lieu
+		# de 1 Mio par défaut. Contrôlé par test-proxy.sh (« max_header_bytes »).
+		max_header_size 16KiB
+
 		# Jamais de « trusted_proxies » ici : aucun intermédiaire devant Caddy (spec §15.1).
 		# L'adresse du client est celle du pair TCP, rien d'autre.
 

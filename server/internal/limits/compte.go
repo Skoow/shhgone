@@ -73,16 +73,6 @@ func allowUnLocked(m map[string]int, k string, max int) bool {
 	return true
 }
 
-// ComptesCreesDuJour : comptes créés aujourd'hui par la connexion ip (difficulté de la preuve de
-// travail de l'inscription, doublée par compte, conception §7.2). Ne compte rien.
-func (l *Limiter) ComptesCreesDuJour(ip netip.Addr) int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.rotateLocked(l.now())
-	k64, _ := l.keyLocked(ip)
-	return l.insc64[k64]
-}
-
 // PeutCreerCompte : la connexion ip (et son /48) a encore droit à un compte aujourd'hui. Ne compte rien : NoterCompte compte un compte créé.
 func (l *Limiter) PeutCreerCompte(ip netip.Addr) bool {
 	l.mu.Lock()

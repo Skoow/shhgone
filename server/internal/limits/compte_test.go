@@ -22,18 +22,18 @@ func hDe(s string) [16]byte {
 }
 
 // Comptes créés : 10 par jour par connexion, 100 par /48 ; compté seulement par NoterCompte (un
-// refus de création ne coûte rien) ; le nombre du jour se lit (difficulté de la preuve).
+// refus de création ne coûte rien) ; un bloc qui a déjà créé un compte se reconnaît (réserve du jour).
 func TestComptesCrees(t *testing.T) {
 	now := t0
 	l := newLim(&now)
 	a := ip("2001:db8:1:1::1")
 	for i := 0; i < InscriptionsPer64; i++ {
-		if !l.PeutCreerCompte(a) || l.ComptesCreesDuJour(a) != i {
+		if !l.PeutCreerCompte(a) || l.BlocACreeCompte(a) != (i > 0) {
 			t.Fatalf("compte %d refusé", i+1)
 		}
 		l.NoterCompte(a)
 	}
-	if l.PeutCreerCompte(ip("2001:db8:1:1::2")) || l.ComptesCreesDuJour(a) != InscriptionsPer64 {
+	if l.PeutCreerCompte(ip("2001:db8:1:1::2")) {
 		t.Fatal("11e compte du jour pour la même connexion accepté")
 	}
 	n := InscriptionsPer64
@@ -48,11 +48,11 @@ func TestComptesCrees(t *testing.T) {
 	if l.PeutCreerCompte(ip("2001:db8:1:ff::1")) {
 		t.Fatal("101e compte du /48 accepté")
 	}
-	if !l.PeutCreerCompte(ip("2001:db8:2::1")) || l.ComptesCreesDuJour(ip("2001:db8:2::1")) != 0 {
+	if !l.PeutCreerCompte(ip("2001:db8:2::1")) || l.BlocACreeCompte(ip("2001:db8:2::1")) {
 		t.Fatal("autre /48 refusé")
 	}
 	now = t0.Add(24 * time.Hour)
-	if !l.PeutCreerCompte(a) || l.ComptesCreesDuJour(a) != 0 {
+	if !l.PeutCreerCompte(a) || l.BlocACreeCompte(a) {
 		t.Fatal("quota de comptes non remis à zéro à minuit")
 	}
 	if InscriptionsPer64 != 10 || InscriptionsPer48 != 100 {
