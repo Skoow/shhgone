@@ -155,12 +155,21 @@ test.describe("fr-FR", () => {
 
   test("Pause : plus aucun PUT pendant 5 s, Reprendre, succès ; M12 : Pause et Annuler à chaque phase", async ({ page, shh }) => {
     test.setTimeout(120_000);
-    // Barrière posée AVANT les ajouts (comme au commit 3fa680f) : le brouillon envoie chaque
-    // fichier dès son ajout (spec §41.14) ; posée après, tout pouvait être déjà parti.
-    const puts = await slowSegments(page, 900);
+    // Segments retenus jusqu'à l'appui sur Pause, barrière posée AVANT les ajouts : le brouillon
+    // envoie chaque fichier dès son ajout (spec §41.14), 3 segments à la fois (A13), et la pause
+    // n'est prise qu'avant un segment pas encore parti. Avec un simple retard par segment, le
+    // dernier des 8 partait 2 à 3 s après le premier : un appui plus tardif (WebKit en CI) ne
+    // mettait plus rien en pause, ou trouvait l'envoi déjà en finalisation.
+    let ouvrir!: () => void;
+    const barriere = new Promise<void>((r) => (ouvrir = r));
+    const puts: string[] = [];
+    await page.route(SEG, async (route) => {
+      puts.push(route.request().url());
+      await barriere;
+      await route.continue().catch(() => undefined);
+    });
     await page.goto(shh.origin + "/send");
-    // 30 Mio (8 segments) : avec 2 envois en vol (A13), 14 Mio (4 segments) pouvaient être tous
-    // partis avant l'appui sur Pause ; il ne restait alors rien à mettre en pause.
+    // 30 Mio (8 segments) : il en reste 5 à envoyer après la reprise.
     await addFile(page, "video.bin", 30 * MIB);
     await sendButton(page).click();
     // Avant la création : Annuler seulement.
@@ -170,6 +179,7 @@ test.describe("fr-FR", () => {
     const pause = page.getByRole("button", { name: "Pause" });
     await expect(pause).toBeEnabled();
     await pause.click();
+    ouvrir();
     await expect(page.getByRole("heading", { name: "En pause" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/^En pause · reprise automatique dans \d+:\d\d$/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Annuler" })).toBeVisible();
