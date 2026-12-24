@@ -80,6 +80,9 @@ d'exemple.
 - 24 décembre (décision du propriétaire) : en appel, deux anneaux à plat suivent la voix (plus de halo) ; « Par lien » dans Nouveau : envoyer un
   fichier à quelqu'un sans compte ni app ; photo anti-capture (essai en bas de Réglages) ; groupe « sans trace » : option « Cacher les noms de
   compte » à la création ; « Nettoyer la discussion » dans la fiche : pour moi, ou pour nous deux.
+- 24 décembre : voix revues (« Une autre voix » : chaude, de nuit, conteur, présentateur, de film, murmure, méconnaissable ; « Pour rire » : 12 voix) ;
+  lien de partage sur une seule ligne, raccourci, avec la copie ; un message en attente d'envoi n'a pas de coche ; un vocal envoyé avec une voix
+  par défaut porte « Voix modifiée » ; « Anti-capture » proposé à l'envoi d'une photo (appui long sur Envoyer).
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du

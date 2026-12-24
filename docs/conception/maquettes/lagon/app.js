@@ -362,7 +362,7 @@ class App {
     };
     addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);
   }
-  envoievoc() { const corps = this.vocal.matches(".en1") ? unique("voc") : VOCAL(5); this.stop(); this.ajoute(corps); $(".fil", this.el).lastElementChild.classList.remove("part"); }
+  envoievoc() { const corps = this.vocal.matches(".en1") ? unique("voc") : VOCAL(5) + (voixDefaut === "Normale" ? "" : VMOD); this.stop(); this.ajoute(corps); $(".fil", this.el).lastElementChild.classList.remove("part"); }
   stop() { cancelAnimationFrame(this.raf); this.vocal?.remove(); this.vocal = null; $(".saisie", this.el).innerHTML = this.avant; }
   ecoute(b) {
     const o = $(".onde", b.parentNode), lu = $(".lu", o), tr = $$("path", o), h0 = o.dataset.h.split(",").map(Number); if (this.joue === b) { this.joue = null; b.innerHTML = ic("play!"); b.parentNode.classList.remove("lit"); return; }
