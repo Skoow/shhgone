@@ -24,7 +24,7 @@ ils sont déterministes, et les mêmes suites servent de vecteurs communs (`engi
 | `alea` | un tirage neuf du générateur du système (u16), à chaque appel ; ne sert qu'au délai de reconnexion |
 | `garde` | l'état gardé, en lecture seule : par boîte, jeton d'écriture et boîte d'envoi |
 | `Abonner`, `Envoyer`, `Oublier`, `Volatil` | ce que l'app demande pour une boîte |
-| `Creer`, `PoserPoint`, `LirePoint`, `Relais` | requêtes ; leur identifiant (16 octets tirés au hasard) est fourni par l'app |
+| `Creer`, `PoserPoint`, `LirePoint`, `Relais`, `FermerBoite` | requêtes ; leur identifiant (16 octets tirés au hasard) est fourni par l'app |
 | `Ouverte`, `Recu`, `Fermee` | vie de la connexion, avec son numéro |
 | `Heure` | l'heure demandée par `Reveiller` est atteinte |
 | `ReseauRevenu`, `ArrierePlan`, `PremierPlan` | réseau et premier plan |
@@ -36,7 +36,7 @@ ils sont déterministes, et les mêmes suites servent de vecteurs communs (`engi
 | `Connecter`, `Fermer`, `Envoyer` | ouvrir le WebSocket binaire de `/api/boxes/ws` (ni paramètre ni sous-protocole, `Origin` absente), le fermer (code 1000), envoyer ces octets |
 | `Reveiller { a }` | envoyer `Heure` à `a` ; remplace le réveil d'avant (un seul minuteur côté app) |
 | `Etape` | à faire pour une boîte, puis répondre `Fait` : `Retirer` (ranger : envoi sorti de la boîte d'envoi), `Recevoir` (trame à déchiffrer, état et curseur à écrire), `Volatile`, `AJour`, et les signaux qui doivent être pris en compte avant la suite (`Trou`, `Refus`, `TropDeBoites`, `EnvoiRefuse`) |
-| `Signaler` | à dire sans réponse attendue : `BoiteSuspendue`, `Fermeture(4003 ou 4007)`, `Conflit` |
+| `Signaler` | à dire sans réponse attendue : `BoiteSuspendue`, `BoiteFermee` (conversation finie : tout effacer), `Fermeture(4003 ou 4007)`, `Conflit` |
 | `Reponse`, `EnvoiRejete`, `VolatilPerdu` | issue d'une requête, d'un `Envoyer`, d'un `Volatil` |
 
 Règles que la forme impose :
@@ -60,16 +60,37 @@ pour cette raison).
 
 | Fichier | Contenu | Porté de |
 |---|---|---|
-| `src/protocole.rs` | octets des demandes `0x01` à `0x08`, lecture de `0x81` à `0x87`, codes de refus | `transport.ts` (codec) |
+| `src/protocole.rs` | octets des demandes `0x01` à `0x09`, lecture de `0x81` à `0x88`, codes de refus (1 à 9) | `transport.ts` (codec) |
 | `src/transport.rs` | la machine : abonnements par lots de 64 (1 024 par connexion), dépôts un à la fois par boîte et étalés (10 par seconde, rafale 30), acquittements, requêtes, reprise après coupure (1 s doublée jusqu'à 60 s, tirée entre moitié et tout ; ouverture bornée à 15 s), refus, 4003 et 4007, suspension après 3 échecs, arrêt | `web/src/messagerie/transport.ts` |
 | `src/garde.rs` | ce que le transport lit de l'état gardé (jeton d'écriture, envois) ; `etat_envoi` | `etat.ts` (une petite part) |
 | `src/relais.rs` | réponse JSON du relais d'appel, vérifiée champ par champ | `web/src/appel/relais.ts` |
 
 Tests : `tests/transport.rs` reprend sous le même nom les 44 scénarios de `transport.test.ts` (plus un : le compte
-des échecs de suite) ; `tests/vecteurs.rs` rejoue `boites-ws-v1.json` (codec, puis les 5 scénarios
+des échecs de suite, et cinq pour la boîte fermée) ; `tests/vecteurs.rs` rejoue `boites-ws-v1.json` (codec, puis les 5 scénarios
 `vecteurs_boites_ws_v1` du site) et `transport-v1.json` ; `tests/banc` est le banc (fausses connexions, horloge
 simulée, faux état gardé). Les deux tests du faux serveur de `transport.test.ts` ne sont pas repris : ils
 éprouvent le faux serveur du site, pas le transport.
+
+### Boîte fermée (pas sur le site)
+
+Conception du 24 décembre §7 (D42-143, D42-150) : en bloquant, l'app demande au serveur de fermer la boîte, et
+l'autre téléphone l'apprend à sa reconnexion, même des mois plus tard. Le site n'envoie ni ne lit ces messages ;
+ils n'existent que dans ce crate.
+
+- `Evenement::FermerBoite { id, boite, lecture }` envoie `0x09` (boîte abonnée ou non) ; réponse
+  `Resultat::BoiteFermee`.
+- Une boîte est **finie** dès que l'un de ces faits arrive : `0x88` (à la place de `0x85` à l'abonnement, ou en
+  direct), refus 9 d'un dépôt, refus 9 d'une requête (`PoserPoint`, `LirePoint`, `Creer` sans jeton : la boîte est
+  celle du jeton d'écriture), ou notre propre `FermerBoite` réussi.
+- Finie : `Signaler(BoiteFermee(boite))` une seule fois, y compris chez celui qui a fermé ; l'app efface alors la
+  conversation. La boîte est lâchée (file jetée), jamais réabonnée, `Abonner` est ignoré, `Envoyer` rend
+  `BoiteFermee`, et ce que le serveur envoie encore pour elle (trame déjà en route, accusé, `0x85`) est ignoré.
+  L'envoi en vol n'est ni retiré ni signalé refusé : tout part avec la conversation.
+- Limites : le refus 9 d'une trame volatile porte un identifiant nul et n'est pas relié à une boîte (l'annonce
+  `0x88` l'a déjà dit à tout abonné) ; la liste des boîtes finies ne vit que le temps du transport (à un
+  nouveau lancement, si l'app se réabonnait, le serveur redirait `0x88`) ; une boîte purgée par le serveur répond
+  « boîte inconnue » (`Etape::Refus`), que la couche des conversations devra traiter comme une conversation finie
+  (conception §12).
 
 Écarts voulus avec le site, tous sans effet sur les octets échangés avec un serveur honnête :
 
