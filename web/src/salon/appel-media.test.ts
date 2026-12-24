@@ -1,7 +1,7 @@
 // Lecture du son d'un appel : flux posé une fois, lecture demandée, refus de lecture signalé et
 // relancé sur un geste (sans navigateur : faux éléments).
-import { describe, expect, it } from "vitest";
-import { fermerClavier, lire, relancer, type Lecteur } from "./appel-media";
+import { describe, expect, it, vi } from "vitest";
+import { VEILLE_MS, fermerClavier, lire, relancer, veiller, type Lecteur } from "./appel-media";
 
 const refus = () => Object.assign(new Error("refus"), { name: "NotAllowedError" });
 const abandon = () => Object.assign(new Error("abandon"), { name: "AbortError" });
@@ -9,6 +9,7 @@ const abandon = () => Object.assign(new Error("abandon"), { name: "AbortError" }
 class FauxLecteur implements Lecteur {
   srcObject: MediaProvider | null = null;
   paused = true;
+  readyState = 0;
   poses = 0;
   lectures = 0;
   /** Réponse des prochains play() : "ok", une erreur rendue par la promesse, ou levée tout de suite. */
@@ -75,6 +76,56 @@ describe("lire", () => {
     lire(el, flux("b"), (x) => vu.push(x));
     await attendre();
     expect(vu).toEqual([true, true, false]);
+  });
+});
+
+describe("veiller", () => {
+  const avecPiste = (piste: { readyState: string; muted: boolean }) => ({ getAudioTracks: () => [piste] }) as unknown as MediaStream;
+
+  it("son qui ne démarre pas alors que la piste en reçoit : rebranché au second regard, pas avant ; arrêt : plus rien", () => {
+    vi.useFakeTimers();
+    try {
+      const el = new FauxLecteur();
+      const f = avecPiste({ readyState: "live", muted: false });
+      lire(el, f);
+      const arret = veiller(el);
+      el.readyState = 1;
+      vi.advanceTimersByTime(VEILLE_MS);
+      expect([el.poses, el.lectures]).toEqual([1, 1]);
+      vi.advanceTimersByTime(VEILLE_MS);
+      // Retiré puis reposé, lecture redemandée.
+      expect([el.poses, el.lectures, el.srcObject]).toEqual([3, 2, f]);
+      // Toujours sans données : de nouveau deux regards.
+      vi.advanceTimersByTime(VEILLE_MS);
+      expect(el.poses).toBe(3);
+      vi.advanceTimersByTime(VEILLE_MS);
+      expect(el.poses).toBe(5);
+      arret();
+      vi.advanceTimersByTime(4 * VEILLE_MS);
+      expect(el.poses).toBe(5);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("élément qui joue, piste muette (rien n'arrive encore), piste finie ou élément vide : laissé", () => {
+    vi.useFakeTimers();
+    try {
+      const joue = new FauxLecteur();
+      lire(joue, avecPiste({ readyState: "live", muted: false }));
+      joue.readyState = 3;
+      const muette = new FauxLecteur();
+      lire(muette, avecPiste({ readyState: "live", muted: true }));
+      const finie = new FauxLecteur();
+      lire(finie, avecPiste({ readyState: "ended", muted: false }));
+      const vide = new FauxLecteur();
+      const arrets = [joue, muette, finie, vide].map((el) => veiller(el));
+      vi.advanceTimersByTime(4 * VEILLE_MS);
+      expect([joue.poses, muette.poses, finie.poses, vide.poses]).toEqual([1, 1, 1, 0]);
+      for (const a of arrets) a();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

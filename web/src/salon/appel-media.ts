@@ -34,6 +34,30 @@ export function lire(el: Lecteur, flux: MediaStream | null, bloque?: (oui: boole
   );
 }
 
+/** Temps entre deux regards de `veiller`. */
+export const VEILLE_MS = 3000;
+
+/**
+ * Son qui ne démarre pas : l'élément reste sans données (readyState < 2) alors que sa piste en
+ * reçoit (ni muette, ni finie). Mesuré dans WebKit sous Linux, sous charge (7 appels sur 26) : le
+ * son arrive, l'élément ne joue jamais ; flux retiré puis reposé, il joue (4 fois sur 4). Regardé toutes les 3 s,
+ * rebranché au second regard de suite dans cet état. Rend l'arrêt.
+ */
+export function veiller(el: Lecteur & Pick<HTMLMediaElement, "readyState">, bloque?: (oui: boolean) => void): () => void {
+  let deja = false;
+  const id = setInterval(() => {
+    const flux = el.srcObject as MediaStream | null;
+    const piste = flux?.getAudioTracks()[0];
+    const sansDonnees = el.readyState < 2 && piste?.readyState === "live" && !piste.muted;
+    if (sansDonnees && deja) {
+      el.srcObject = null;
+      lire(el, flux, bloque);
+    }
+    deja = sansDonnees && !deja;
+  }, VEILLE_MS);
+  return () => clearInterval(id);
+}
+
 /**
  * Relance tous les éléments arrêtés, sur un geste de l'utilisateur (« Activer le son »). Vrai si
  * tout joue maintenant.

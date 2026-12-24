@@ -24,7 +24,7 @@
   import * as S from "../../salon/salon.svelte";
   import { APPEL_MAX, type Appele } from "../../salon/appel";
   import { suivreParole } from "../../salon/parole";
-  import { fermerClavier, lire, relancer } from "../../salon/appel-media";
+  import { fermerClavier, lire, relancer, veiller } from "../../salon/appel-media";
   import Button from "../../ui/Button.svelte";
   import IconButton from "../../ui/IconButton.svelte";
   import Avatar from "./Avatar.svelte";
@@ -270,9 +270,11 @@
   function son(node: HTMLAudioElement, f: MediaStream | null) {
     poserSortie(node);
     lire(node, f, (oui) => marquer(node, oui));
+    const arret = veiller(node, (oui) => marquer(node, oui));
     return {
       update: (x: MediaStream | null) => lire(node, x, (oui) => marquer(node, oui)),
       destroy() {
+        arret();
         marquer(node, false);
         node.srcObject = null;
       },
