@@ -96,6 +96,16 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
+- 24 décembre (décisions du propriétaire) : tous les boutons refaits. Toujours un contour, coins doux (16), fond léger qui laisse voir
+  derrière (bleu ciel à 22 %), mot en blanc sur thème sombre ; plus aucun dégradé. Bouton secondaire : contour gris clair ; « Supprimer » :
+  contour rouge clair ; « Ajouter » : bouton clair au contour net. Micro, lecture d'un vocal, « Je veille » compris.
+- 24 décembre (décisions du propriétaire) : bulle d'un message protégé refaite. Une ligne, sur fond plein avec un contour fin : cadenas au
+  trait dans un rond, icône et silhouette de ce qu'il y a derrière (lignes pour un message, trait et durée pour un vocal, bloc pour une
+  photo), « Toucher pour ouvrir » dessous ; plus de bouton « Ouvrir ». Après le toucher, la bulle s'allonge vers le bas : Face ID, ou les 4
+  cases du code, centrés. Jamais de question derrière « Toucher pour ouvrir » : une question se pose à part, directement dans la bulle,
+  sous le titre « Prouve que c'est toi ». Une seule tentative : un mauvais code ou une mauvaise réponse efface le message (dans la
+  maquette : 0000 ou « faux »). Trois teintes : message normal, protégé (bleu), protégé ouvert (vert). « Traduit » : pastille au pied
+  de la bulle, sur la ligne de l'heure. Remplace « rien n'indique la sorte avant l'ouverture ».
 - 24 décembre (décisions du propriétaire) : bloquer efface tous les messages de la discussion, chez les deux personnes. La personne bloquée
   ne peut plus rien faire avec celui qui l'a bloquée : « Tu as été bloqué » en rouge clair sous son nom, sans aucune action. « Bloqués »
   montre le nom affiché, le nom de compte et la date. Plus d'annonce près du geste : le bouton touché répond lui-même (« Copié » avec une
