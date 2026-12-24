@@ -235,6 +235,20 @@ Clés de la boîte d'une conversation, tirées de `S_conv` (conception `docs/con
 
 Rejoué par le site (`web/src/contacts/moteur.test.ts` : `clesBoite` ; `jeton` et `empreinte` refaits par WebCrypto, puis `Conversation.lecture()` et `lectureAutre()` comparés à cette formule pour la clé de chaque feuille : le site ne calcule pas de jeton pour une clé donnée) et par le serveur Go (`server/internal/boites/boites_test.go` : `ecriture` → `v` → `boite`, empreinte du lecteur).
 
+# Trajet des proches (`trajet-v1.json`)
+
+Format des points, purge à 72 h, étapes, arrêts et relecture d'un trajet (conception `docs/conception/specs/2026-12-24-messagerie-decisions-design.md` §9 bis, D42-153 ; code `engine/salon/src/trajet.rs`). **Un seul auteur** : le moteur Rust (`engine/salon/tests/trajet.rs`, `SHH_GEN_TRAJET=1 cargo test -p shhdrop-salon --test trajet`) ; sans la variable, le test échoue si le fichier n'est plus exactement celui du moteur. Les mêmes cas sont vérifiés à part dans le test : valeurs écrites à la main (heures des étapes, positions du marqueur, octets d'une suite recalculés en Python avec `struct`) et distances comparées à la formule de haversine. Rien de secret : positions inventées. Le site ne rejoue pas ce fichier (pas de trajet sur le site) ; les apps le rejouent par le moteur.
+
+- Point : `[heure, latitude, longitude, précision, mode]` : secondes Unix, 1e-7 degré, mètres, mode de 0 à 5 (`constantes.modes`). Octets (`octets`, `enregistre`) : `0x01` ‖ 14 octets gros-boutistes par point.
+- Erreur attendue : `"error": "trajet_invalide"`, la seule du module.
+- `suites` : lots écrits et relus ; lots refusés (version, taille, mode, globe, heures, 201 points).
+- `distances` : en millimètres. Les nombres flottants ne passent que par +, −, ×, ÷ et la racine carrée (cosinus : série de Taylor écrite dans le moteur) : mêmes bits sur tout appareil. Un moteur qui appellerait le cosinus du système pourrait différer au dernier chiffre.
+- `collecte` : faut-il noter ce point (`a_noter`).
+- `ajouts` : trajet `avant`, lot reçu à `maintenant`, trajet `apres` ; dont la purge à 72 h pile, le lot en retard, le point imprécis écarté, l'avance d'horloge de 120 s et de 121 s, et les refus, qui n'ajoutent rien.
+- `fenetres` : « aujourd'hui », « cet après-midi » et « 72 h » pour plusieurs décalages horaires (après-midi pas commencé : `debut` > `fin`).
+- `relectures` : `trace` (tracé simplifié), `etapes` (indices dans `trace`), `depart`, `arrivee`, `suivi` à l'heure `a`, `curseurs` (marqueur à l'heure `t`, `null` hors du trajet). `journee` enchaîne marche, arrêt, tram avec un flottement de mode, 20 min sans données, vélo avec un virage et arrêt final.
+- `message_position` : le texte d'un message `position`, lu comme une sorte inconnue par un moteur plus ancien.
+
 # Trame `SHC4` (`shc4-v1.json`)
 
 Trame des boîtes de conversation (conception `docs/conception/specs/2026-12-14-messagerie-design.md` §8 ; plan de l'étape 2, décisions 6 et 7) : 4 140 octets, `"SHC4"` ‖ drapeaux ‖ nonce (24) ‖ XChaCha20-Poly1305(`k_trame`, nonce, `O`), données authentifiées `"SHC4"` ‖ drapeaux ‖ `boite` ; `k_trame` et `boite` viennent de `s_conv` (`transport-v1.json`). En clair, seul le bit 0 des drapeaux (volatil) ; bits 1-7 à zéro. Le minuteur est scellé (décision du propriétaire du 15 décembre) : `O` (4 095 octets) = mot (u16 gros-boutiste : bit 15 à zéro, bits 12-14 minuteur 0 à 6 : 0 contrôle, 1 dès lu, 2 5 min, 3 1 h, 4 1 jour, 5 7 jours, 6 30 jours ; 2 et 6 retirés par le propriétaire le 16 décembre : le site ne les envoie plus, le moteur les ouvre encore ; bits 0-11 `len`) ‖ charge ‖ zéros ; minuteur 7, et volatil avec le minuteur 0, refusés à l'ouverture. **Un seul auteur** : le moteur Rust, test unitaire `trame4::tests::vecteurs_ecrits` (`SHH_GEN_TRANSPORT=1 cargo test -p shhdrop-salon --lib trame4` ; la forme à nonce donné est interne) ; `engine/salon/tests/trame4.rs` refait chaque trame avec XChaCha20-Poly1305 appelé directement et parcourt chaque refus. Mêmes conventions que `v2.json`. Entrées fixes : SHA-256(UTF-8(`shhgone/vecteurs/shc4-v1/` + étiquette)).
