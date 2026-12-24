@@ -198,7 +198,7 @@ CREATE TABLE IF NOT EXISTS demandes(
 CREATE INDEX IF NOT EXISTS demandes_jour ON demandes(jour)`
 
 // KeyPackages de l'annuaire : au plus KPMax par compte ; taille d'un KeyPackage MLS de la suite
-// 0x004E (2 780 octets mesurés le 14 décembre) : au moins les deux clés X-Wing (clé d'init et
+// 0x0011 (2 780 octets mesurés le 14 décembre) : au moins les deux clés X-Wing (clé d'init et
 // clé de chiffrement de la feuille, 1 216 octets chacune), au plus 4 Kio. Le serveur ne lit pas
 // MLS : seulement ces bornes.
 const (
@@ -329,7 +329,13 @@ func coffreCheck(col string) string {
 // 15 (20 décembre, D42-119) : tables appareils et demandes_appareil, créées vides, colonne
 // comptes.refus_fin (0) ; un binaire d'avant ouvrirait une session à un nouvel appareil : refusé
 // par ErrBasePlusRecente.
-const VersionBase = 15
+// 16 (24 décembre, décision du propriétaire) : suite MLS 0x0011 d'OpenMLS 0.10 à la place de
+// 0x004E, clé de demandes en version 2 (EtiquetteCleDemandes de l'annuaire). Les entrées
+// d'annuaire d'avant, leurs KeyPackages et leurs demandes sont de l'ancien format, que plus aucun
+// appareil ne lit : effacés ; chaque appareil republie les siens à sa prochaine
+// ouverture. Comptes, passkeys, coffres et pseudos ne changent pas. Un binaire d'avant accepterait
+// de nouveau l'ancien format : refusé par ErrBasePlusRecente.
+const VersionBase = 16
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -427,6 +433,13 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		if _, err := db.Exec(`ALTER TABLE comptes ADD COLUMN ` + colonneRefusFin); err != nil {
 			db.Close()
 			return nil, fmt.Errorf("migration 14 → 15 de comptes.db (appareils) : %w", err)
+		}
+	}
+	if v >= 12 && v <= 15 {
+		// Version 15 (ou avant) → 16 : entrées d'annuaire de l'ancien format effacées, avec leurs
+		// KeyPackages (kp, kp_pris) et leurs demandes (cascade).
+		if _, err := db.Exec(`DELETE FROM annuaire`); err != nil {
+			return nil, errors.Join(fmt.Errorf("migration 15 → 16 de comptes.db (annuaire) : %w", err), db.Close())
 		}
 	}
 	if colonne(db, "comptes", "compte_des") {

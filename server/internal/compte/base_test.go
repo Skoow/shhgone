@@ -119,7 +119,7 @@ func TestSchemaComptes(t *testing.T) {
 			}
 		}
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "15" {
+	if v := lignes(t, db, `PRAGMA user_version`); len(v) != 1 || v[0] != "16" {
 		t.Fatalf("user_version = %v", v)
 	}
 	for p, w := range map[string]string{"secure_delete": "1", "journal_mode": "wal", "foreign_keys": "1", "temp_store": "2",
@@ -412,7 +412,7 @@ func TestBaseVersionEtDroits(t *testing.T) {
 			t.Errorf("%s : droits %o", filepath.Base(f), st.Mode().Perm())
 		}
 	}
-	if _, err := db.Exec(`PRAGMA user_version=16`); err != nil {
+	if _, err := db.Exec(`PRAGMA user_version=17`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -485,7 +485,7 @@ func TestSchema2VideRecree(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "15" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "16" {
 		t.Fatal(v)
 	}
 	if c := lignes(t, db, `SELECT name FROM pragma_table_info('comptes') WHERE name='e_canon'`); len(c) != 0 {
@@ -538,7 +538,7 @@ func TestMigrationCompteur(t *testing.T) {
 		t.Fatal("migration 3 → 4 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "15" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "16" {
 		t.Fatal(v)
 	}
 	var n int64
@@ -583,7 +583,7 @@ func TestMigrationSansSurMesure(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 5 → 6 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "15" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "16" {
 			t.Fatal(v)
 		}
 		if got := schema(db); got != want {
@@ -626,7 +626,7 @@ func TestMigrationCredSession(t *testing.T) {
 	if !colonne(db, "sessions", "cred") {
 		t.Fatal("colonne cred absente")
 	}
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "15" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "16" {
 		t.Fatal(v)
 	}
 }
@@ -678,7 +678,7 @@ func TestMigrationBannisDefinitifs(t *testing.T) {
 		t.Fatal("migration 7 → 9 :", err)
 	}
 	defer db.Close()
-	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "15" {
+	if v := lignes(t, db, `PRAGMA user_version`); v[0] != "16" {
 		t.Fatal(v)
 	}
 	if got := schemaTexte(t, db); got != schemaNeuf(t) {
@@ -768,7 +768,7 @@ func TestMigrationBannisSansPseudo(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 8 → 9 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "15" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "16" {
 			t.Fatal(v)
 		}
 		// comptes.p_exact ajoutée en place (ALTER TABLE : texte du schéma différent, colonnes égales).
@@ -839,7 +839,7 @@ func TestMigrationAncienneteRetiree(t *testing.T) {
 		if err != nil {
 			t.Fatal("migration 10 → 11 :", err)
 		}
-		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "15" {
+		if v := lignes(t, db, `PRAGMA user_version`); v[0] != "16" {
 			t.Fatal(v)
 		}
 		if colonne(db, "comptes", "compte_des") {
@@ -861,6 +861,52 @@ func TestMigrationAncienneteRetiree(t *testing.T) {
 //
 //go:embed testdata/schema-11.sql
 var schema11 string
+
+// Version 15 → 16 (24 décembre 2026, suite MLS 0x0011) : entrées d'annuaire, KeyPackages et demandes
+// de l'ancien format effacés à l'ouverture ; le compte reste ; une entrée publiée ensuite est gardée
+// par les ouvertures suivantes.
+func TestMigrationAnnuaireAncienFormat(t *testing.T) {
+	db, p := ouvrir(t)
+	if err := insCompte(db, h1, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	publier := func(db *sql.DB) {
+		t.Helper()
+		if _, err := db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour) VALUES(unhex(?1),?2,?3,?4,?5,0);
+			INSERT INTO kp(h, n, kp, dernier_recours) VALUES(unhex(?1), 0, ?6, 1);
+			INSERT INTO kp_pris(h, e) VALUES(unhex(?1), ?2);
+			INSERT INTO demandes(boite, n, jour, blob) VALUES(?5, 1, 0, ?7)`, h1, make([]byte, 32), make([]byte, 1216),
+			make([]byte, 64), make([]byte, 16), make([]byte, KPTailleMin), make([]byte, TailleDemande)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	compte := func(db *sql.DB) string {
+		t.Helper()
+		return strings.Join(lignes(t, db, `SELECT (SELECT count(*) FROM comptes) || ' ' || (SELECT count(*) FROM annuaire) || ' ' ||
+			(SELECT count(*) FROM kp) || ' ' || (SELECT count(*) FROM kp_pris) || ' ' || (SELECT count(*) FROM demandes)`), "")
+	}
+	publier(db)
+	if _, err := db.Exec(`PRAGMA user_version=15`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	db, err := OuvrirBase(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := compte(db); got != "1 0 0 0 0" || lignes(t, db, `PRAGMA user_version`)[0] != "16" {
+		t.Fatal("après la migration :", got)
+	}
+	publier(db)
+	db.Close()
+	if db, err = OuvrirBase(p); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if got := compte(db); got != "1 1 1 1 1" {
+		t.Fatal("entrée du nouveau format effacée :", got)
+	}
+}
 
 // Version 11 (1.0.7, la dernière publiée) → courante : lignes gardées, mêmes objets et mêmes
 // colonnes qu'une base neuve, base intègre ; le compte migré sert ; rejouée sans effet.
