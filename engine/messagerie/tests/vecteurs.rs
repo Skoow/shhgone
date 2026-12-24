@@ -65,13 +65,14 @@ fn table_des_codes_de_refus() {
         ("perime", Code::Perime),
         ("no_point", Code::NoPoint),
         ("requete", Code::Requete),
+        ("fermee", Code::Fermee),
     ];
     assert_eq!(v["codes"].as_object().unwrap().len(), table.len());
     for (nom, code) in table {
         let c = u8::try_from(v["codes"][nom].as_u64().unwrap()).unwrap();
         assert!(Code::lire(c) == Some(code) && code as u8 == c, "{nom}");
     }
-    assert!(Code::lire(0).is_none() && Code::lire(9).is_none());
+    assert!(Code::lire(0).is_none() && Code::lire(10).is_none());
 }
 
 /// Chaque message du client refait par le codec à partir de ses seuls champs.
@@ -125,7 +126,12 @@ fn octets_du_client() {
         protocole::relais(&x.t("id"), &x.t("boite"), &x.t("lecture")),
         x.m
     );
-    assert_eq!(v["client"].as_array().unwrap().len(), 9);
+    let x = c("fermer");
+    assert_eq!(
+        protocole::fermer(&x.t("id"), &x.t("boite"), &x.t("lecture")),
+        x.m
+    );
+    assert_eq!(v["client"].as_array().unwrap().len(), 10);
 }
 
 /// Chaque message du serveur lu par le codec : mêmes champs que le fichier.
@@ -159,6 +165,7 @@ fn octets_du_serveur() {
             0x84 => Recu::AbonnementRefuse(x.t("boite")) == lu,
             0x85 => Recu::AJour(x.t("boite")) == lu,
             0x86 => Recu::Trou(x.t("boite")) == lu,
+            0x88 => Recu::Fermee(x.t("boite")) == lu,
             0x87 => {
                 Recu::Resultat {
                     id: x.t("id"),
@@ -176,7 +183,7 @@ fn octets_du_serveur() {
         let long = cat(&[&x.m, &[0]]);
         assert!(protocole::lire(&long).is_none_or(|r| r == Recu::TrameInvalide || x.m[0] == 0x87));
     }
-    assert!(protocole::lire(&[]).is_none() && protocole::lire(&[0x88; 17]).is_none());
+    assert!(protocole::lire(&[]).is_none() && protocole::lire(&[0x89; 17]).is_none());
 }
 
 /// Abonner, déposer, lu : octets envoyés par le transport.
@@ -358,6 +365,54 @@ fn relais_d_appel_et_trame_volatile() {
     b.ev(Evenement::Fermer);
     assert!(!b.t.pret(&b1));
     assert_eq!(volatil(&mut b)[0]["type"], "volatil_perdu");
+}
+
+/// Fermer, résultat, refus « fermée » et annonce `0x88` : octets du client, messages du serveur.
+#[test]
+fn boite_fermee() {
+    let v = ws();
+    let s = |label| Vecteur::de(&v, "serveur", label);
+    let fe = Vecteur::de(&v, "client", "fermer");
+    let dep = Vecteur::de(&v, "client", "déposer, une trame");
+    let (b0, id): (IdBoite, Id) = (fe.t("boite"), fe.t("id"));
+    let fermee = json!({ "sorte": "boite_fermee", "boite": h(&b0) });
+    let fermer = |b: &mut Banc| {
+        b.ev(Evenement::FermerBoite {
+            id,
+            boite: b0,
+            lecture: fe.t("lecture"),
+        })
+    };
+    // Demandée par nous : résultat, puis l'annonce aux abonnés ne signale pas deux fois.
+    let mut b = Banc::new(vec![]);
+    b.abonner(b0, fe.t("lecture"), 0);
+    b.ouvrir();
+    fermer(&mut b);
+    assert_eq!(b.ws[0].de(0x09), std::slice::from_ref(&fe.m));
+    b.recoit(s("résultat de fermer").m);
+    assert_eq!(b.reponses[0]["resultat"], "boite_fermee");
+    b.recoit(s("fermée").m);
+    assert_eq!(b.signaux, std::slice::from_ref(&fermee));
+    // Fermée par l'autre : annonce à la place de 0x85, l'envoi gardé ne part pas.
+    let ecrite = Conv {
+        ecriture: dep.t("ecriture"),
+        envois: vec![un_envoi(id, vec![dep.o("trame_0")])],
+    };
+    let mut b = Banc::new(vec![(b0, ecrite.clone())]);
+    b.abonner(b0, fe.t("lecture"), 0);
+    b.ouvrir();
+    b.recoit(s("fermée").m);
+    assert_eq!(b.signaux, std::slice::from_ref(&fermee));
+    assert!(b.a_jour.is_empty() && b.ws[0].de(0x02).is_empty());
+    // Dépôt refusé « fermée » : même effet.
+    let mut b = Banc::new(vec![(b0, ecrite)]);
+    b.abonner(b0, fe.t("lecture"), 0);
+    b.ouvrir();
+    b.recoit(s("à jour").m);
+    assert_eq!(b.ws[0].de(0x02), [dep.m]);
+    b.recoit(s("refus, boîte fermée").m);
+    assert_eq!(b.signaux, [fermee]);
+    assert_eq!(b.envoyer(b0, id).as_deref(), Some("boite_fermee"));
 }
 
 /// transport-v1.json : la boîte et les jetons tirés de `S_conv` par engine/salon sont ceux que le

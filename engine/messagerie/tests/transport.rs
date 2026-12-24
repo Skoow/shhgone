@@ -74,6 +74,11 @@ scenarios!(
     requete_en_vol_au_renouvellement,
     rang_au_dela_de_2_53,
     refus_d_une_requete,
+    boite_fermee_a_l_abonnement,
+    boite_fermee_en_direct,
+    depot_refuse_boite_fermee,
+    fermer_une_boite,
+    requete_refusee_boite_fermee,
 );
 
 fn boites(n: usize, reste: u8) -> Vec<IdBoite> {
@@ -1036,7 +1041,7 @@ mod scenario {
             id: ids[3],
             ecriture: ECRITURE,
         });
-        b.recoit(en_refus(&ids[3], 9));
+        b.recoit(en_refus(&ids[3], 10));
         assert_eq!(b.reponse(&ids[3]).unwrap()["erreur"], "reponse_invalide");
         b.ev(Evenement::Creer {
             id: ids[4],
@@ -1051,6 +1056,169 @@ mod scenario {
             ecriture: ECRITURE,
         });
         assert_eq!(b.reponse(&ids[3]).unwrap()["erreur"], "ferme");
+        b.pas
+    }
+
+    // Boîte fermée (conception du 24 décembre §7) : pas sur le site, qui ne lit ni 0x88 ni le
+    // code 9.
+
+    fn fermee(boite: &IdBoite) -> Value {
+        signal("boite_fermee", boite)
+    }
+
+    /// 0x88 à la place de 0x85 : signalée une fois, ni `a_jour` ni dépôt ; plus jamais abonnée,
+    /// ce qui en arrive encore est ignoré.
+    pub fn boite_fermee_a_l_abonnement() -> Vec<Value> {
+        let mut b = Banc::avec(vec![un_envoi(ID, vec![t1()])]);
+        b.abonner(BOITE, LECTURE, 0);
+        b.ouvrir();
+        b.recoit(en_boite(0x88, &BOITE));
+        assert_eq!(b.signaux, [fermee(&BOITE)]);
+        assert!(b.a_jour.is_empty() && b.ws[0].de(0x02).is_empty());
+        assert!(!b.t.pret(&BOITE));
+        b.recoit(en_boite(0x88, &BOITE));
+        b.recoit(en_boite(0x85, &BOITE));
+        b.recoit(en_trame(&BOITE, 1, &t2()));
+        b.recoit(en_trame(&BOITE, 0, &t2()));
+        b.recoit(en_boite(0x86, &BOITE));
+        assert_eq!(b.signaux.len(), 1);
+        assert!(b.recus.is_empty() && b.volatiles.is_empty() && b.a_jour.is_empty());
+        assert_eq!(b.envoyer(BOITE, ID).as_deref(), Some("boite_fermee"));
+        b.abonner(BOITE, LECTURE, 0);
+        assert_eq!(b.ws[0].envoyes.len(), 1);
+        b.coupe(1006);
+        b.avancer(1000);
+        b.ouvrir();
+        assert_eq!(b.ws.len(), 2);
+        assert!(b.ws[1].envoyes.is_empty());
+        assert_eq!(b.envois(&BOITE), [ID]);
+        b.pas
+    }
+
+    /// 0x88 en direct, un dépôt en vol et une trame en cours de réception : signalée, puis
+    /// l'accusé et les trames qui suivent sont ignorés, rien n'est acquitté ni déposé.
+    pub fn boite_fermee_en_direct() -> Vec<Value> {
+        let mut b = Banc::avec(vec![un_envoi(ID, vec![t1()]), un_envoi(ID2, vec![t2()])]);
+        b.pret(0);
+        assert_eq!(b.depots(0), [ID]);
+        b.retenir_recevoir = true;
+        b.recoit(en_trame(&BOITE, 1, &[0x73; 4140]));
+        b.recoit(en_trame(&BOITE, 2, &[0x74; 4140]));
+        b.recoit(en_boite(0x88, &BOITE));
+        assert_eq!(b.signaux, [fermee(&BOITE)]);
+        b.repondre(Issue::Ok);
+        b.recoit(en_accuse(&ID, 1));
+        b.recoit(en_trame(&BOITE, 3, &[0x75; 4140]));
+        assert_eq!(b.recus, [(BOITE, 1)]);
+        assert!(b.ws[0].de(0x03).is_empty());
+        assert_eq!(b.depots(0), [ID]);
+        assert_eq!(b.envois(&BOITE), [ID, ID2]);
+        assert!(!b.ws[0].ferme);
+        b.pas
+    }
+
+    /// Dépôt refusé « fermée » (code 9) : même effet que 0x88 ; l'envoi n'est ni retiré ni
+    /// signalé refusé, le suivant ne part pas ; une autre boîte continue.
+    pub fn depot_refuse_boite_fermee() -> Vec<Value> {
+        let autre = [0xb2; 16];
+        let mut b = Banc::new(vec![
+            (
+                BOITE,
+                conv(vec![un_envoi(ID, vec![t1()]), un_envoi(ID2, vec![t2()])]),
+            ),
+            (autre, conv(vec![un_envoi([0xcc; 16], vec![t1()])])),
+        ]);
+        b.pret(0);
+        b.recoit(en_refus(&ID, 9));
+        assert_eq!(b.signaux, [fermee(&BOITE)]);
+        assert!(b.journal.is_empty());
+        assert_eq!(b.depots(0), [ID]);
+        assert_eq!(b.envois(&BOITE), [ID, ID2]);
+        b.abonner(autre, LECTURE, 0);
+        b.recoit(en_boite(0x85, &autre));
+        assert_eq!(b.depots(0), [ID, [0xcc; 16]]);
+        b.recoit(en_accuse(&[0xcc; 16], 1));
+        assert!(b.envois(&autre).is_empty());
+        b.pas
+    }
+
+    /// 0x09 par un lecteur, boîte abonnée ou non : résultat, boîte signalée fermée une seule fois
+    /// (l'annonce 0x88 qui suit ne redit rien), plus abonnée à la reconnexion.
+    pub fn fermer_une_boite() -> Vec<Value> {
+        let (id1, id2, autre) = ([1; 16], [2; 16], [0xb2; 16]);
+        let mut b = Banc::avec(vec![]);
+        b.pret(0);
+        b.ev(Evenement::FermerBoite {
+            id: id1,
+            boite: BOITE,
+            lecture: LECTURE,
+        });
+        assert_eq!(b.ws[0].de(0x09), [cat(&[&[0x09], &id1, &BOITE, &LECTURE])]);
+        assert!(b.signaux.is_empty());
+        b.recoit(cat(&[&[0x87], &id1]));
+        assert_eq!(b.reponse(&id1).unwrap()["resultat"], "boite_fermee");
+        b.recoit(en_boite(0x88, &BOITE));
+        assert_eq!(b.signaux, [fermee(&BOITE)]);
+        // Pas abonnée ; refusée (pas lecteur) : rien n'est fermé ; résultat de taille fausse.
+        b.ev(Evenement::FermerBoite {
+            id: id2,
+            boite: autre,
+            lecture: LECTURE,
+        });
+        b.recoit(en_refus(&id2, 1));
+        assert_eq!(b.reponse(&id2).unwrap()["erreur"], "boite_inconnue");
+        b.ev(Evenement::FermerBoite {
+            id: id2,
+            boite: autre,
+            lecture: LECTURE,
+        });
+        b.recoit(cat(&[&[0x87], &id2, &[0]]));
+        assert_eq!(b.reponse(&id2).unwrap()["erreur"], "reponse_invalide");
+        b.ev(Evenement::FermerBoite {
+            id: id2,
+            boite: autre,
+            lecture: LECTURE,
+        });
+        b.recoit(cat(&[&[0x87], &id2]));
+        assert_eq!(b.signaux, [fermee(&BOITE), fermee(&autre)]);
+        b.ev(Evenement::ReseauRevenu);
+        b.ouvrir();
+        assert!(b.ws[1].envoyes.is_empty());
+        b.pas
+    }
+
+    /// Point posé ou lu, lecteurs remplacés : refus « fermée » rendu à la requête, et la boîte
+    /// du jeton d'écriture est signalée fermée, une fois.
+    pub fn requete_refusee_boite_fermee() -> Vec<Value> {
+        let ids: Vec<Id> = (1..=3).map(|x| [x; 16]).collect();
+        let boite = shhdrop_salon::boite_de(&ECRITURE);
+        let mut b = Banc::new(vec![(boite, conv(vec![un_envoi(ID, vec![t1()])]))]);
+        b.abonner(boite, LECTURE, 0);
+        b.ouvrir();
+        b.ev(Evenement::PoserPoint {
+            id: ids[0],
+            ecriture: ECRITURE,
+            point: vec![0; 65536],
+        });
+        b.recoit(en_refus(&ids[0], 9));
+        assert_eq!(b.reponse(&ids[0]).unwrap()["erreur"], "fermee");
+        assert_eq!(b.signaux, [fermee(&boite)]);
+        b.recoit(en_boite(0x85, &boite));
+        assert!(b.ws[0].de(0x02).is_empty() && b.a_jour.is_empty());
+        b.ev(Evenement::LirePoint {
+            id: ids[1],
+            ecriture: ECRITURE,
+        });
+        b.recoit(en_refus(&ids[1], 9));
+        b.ev(Evenement::Creer {
+            id: ids[2],
+            ecriture: ECRITURE,
+            lecteurs: vec![LECTURE],
+            jeton: vec![],
+        });
+        b.recoit(en_refus(&ids[2], 9));
+        assert_eq!(b.reponse(&ids[2]).unwrap()["erreur"], "fermee");
+        assert_eq!(b.signaux.len(), 1);
         b.pas
     }
 }

@@ -1950,10 +1950,77 @@
 {"actions":[{"connexion":1,"octets":"07 03*16 e1*32","type":"envoyer"}],"alea":0,"evenement":{"ecriture":"e1*32","id":"03*16","type":"lire_point"},"t":0},
 {"actions":[{"erreur":"reponse_invalide","id":"03*16","type":"reponse"}],"alea":0,"evenement":{"connexion":1,"octets":"87 03*16 00*10","type":"recu"},"t":0},
 {"actions":[{"connexion":1,"octets":"07 04*16 e1*32","type":"envoyer"}],"alea":0,"evenement":{"ecriture":"e1*32","id":"04*16","type":"lire_point"},"t":0},
-{"actions":[{"erreur":"reponse_invalide","id":"04*16","type":"reponse"}],"alea":0,"evenement":{"connexion":1,"octets":"83 04*16 09","type":"recu"},"t":0},
+{"actions":[{"erreur":"reponse_invalide","id":"04*16","type":"reponse"}],"alea":0,"evenement":{"connexion":1,"octets":"83 04*16 0a","type":"recu"},"t":0},
 {"actions":[{"erreur":"requete","id":"05*16","type":"reponse"}],"alea":0,"evenement":{"ecriture":"e1*32","id":"05*16","jeton":"","lecteurs":["d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32","d1*32"],"type":"creer"},"t":0},
 {"actions":[{"connexion":1,"type":"fermer"}],"alea":0,"evenement":{"type":"fermer"},"t":0},
 {"actions":[{"erreur":"ferme","id":"04*16","type":"reponse"}],"alea":0,"evenement":{"ecriture":"e1*32","id":"04*16","type":"lire_point"},"t":0}
+]},
+{"nom": "boite_fermee_a_l_abonnement", "pas": [
+{"actions":[{"connexion":1,"type":"connecter"},{"a":15000,"type":"reveiller"}],"alea":0,"evenement":{"boite":"b1*16","depuis":0,"lecture":"d1*32","type":"abonner"},"garde":[{"boite":"b1*16","ecriture":"e1*32","envois":[{"depuis":1800000000000,"id":"aa*16","trames":["71*4140"]}]}],"t":0},
+{"actions":[{"connexion":1,"octets":"010001 b1*16 d1*32 00*8","type":"envoyer"}],"alea":0,"evenement":{"connexion":1,"type":"ouverte"},"t":0},
+{"actions":[{"signal":{"boite":"b1*16","sorte":"boite_fermee"},"type":"signaler"}],"alea":0,"evenement":{"connexion":1,"octets":"88 b1*16","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"88 b1*16","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"85 b1*16","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"81 b1*16 0000000000000001 72*4140","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"81 b1*16 00*8 72*4140","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"86 b1*16","type":"recu"},"t":0},
+{"actions":[{"boite":"b1*16","erreur":"boite_fermee","id":"aa*16","type":"envoi_rejete"}],"alea":0,"evenement":{"boite":"b1*16","id":"aa*16","type":"envoyer"},"t":0},
+{"actions":[],"alea":0,"evenement":{"boite":"b1*16","depuis":0,"lecture":"d1*32","type":"abonner"},"t":0},
+{"actions":[{"a":1000,"type":"reveiller"}],"alea":0,"evenement":{"code":1006,"connexion":1,"type":"fermee"},"t":0},
+{"actions":[{"connexion":2,"type":"connecter"},{"a":16000,"type":"reveiller"}],"alea":0,"evenement":{"type":"heure"},"t":1000},
+{"actions":[],"alea":0,"evenement":{"connexion":2,"type":"ouverte"},"t":1000}
+]},
+{"nom": "boite_fermee_en_direct", "pas": [
+{"actions":[{"connexion":1,"type":"connecter"},{"a":15000,"type":"reveiller"}],"alea":0,"evenement":{"boite":"b1*16","depuis":0,"lecture":"d1*32","type":"abonner"},"garde":[{"boite":"b1*16","ecriture":"e1*32","envois":[{"depuis":1800000000000,"id":"aa*16","trames":["71*4140"]},{"depuis":1800000000000,"id":"bb*16","trames":["72*4140"]}]}],"t":0},
+{"actions":[{"connexion":1,"octets":"010001 b1*16 d1*32 00*8","type":"envoyer"}],"alea":0,"evenement":{"connexion":1,"type":"ouverte"},"t":0},
+{"actions":[{"etape":3,"quoi":{"boite":"b1*16","sorte":"a_jour"},"type":"etape"}],"alea":0,"evenement":{"connexion":1,"octets":"85 b1*16","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"02 aa*16 e1*32 01 71*4140","type":"envoyer"}],"alea":0,"evenement":{"etape":3,"issue":"ok","type":"fait"},"t":0},
+{"actions":[{"etape":4,"quoi":{"boite":"b1*16","rang":1,"sorte":"recevoir","trame":"73*4140"},"type":"etape"}],"alea":0,"evenement":{"connexion":1,"octets":"81 b1*16 0000000000000001 73*4140","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"81 b1*16 0000000000000002 74*4140","type":"recu"},"t":0},
+{"actions":[{"signal":{"boite":"b1*16","sorte":"boite_fermee"},"type":"signaler"}],"alea":0,"evenement":{"connexion":1,"octets":"88 b1*16","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"etape":4,"issue":"ok","type":"fait"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"82 aa*16 0000000000000001","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"81 b1*16 0000000000000003 75*4140","type":"recu"},"t":0}
+]},
+{"nom": "depot_refuse_boite_fermee", "pas": [
+{"actions":[{"connexion":1,"type":"connecter"},{"a":15000,"type":"reveiller"}],"alea":0,"evenement":{"boite":"b1*16","depuis":0,"lecture":"d1*32","type":"abonner"},"garde":[{"boite":"b1*16","ecriture":"e1*32","envois":[{"depuis":1800000000000,"id":"aa*16","trames":["71*4140"]},{"depuis":1800000000000,"id":"bb*16","trames":["72*4140"]}]},{"boite":"b2*16","ecriture":"e1*32","envois":[{"depuis":1800000000000,"id":"cc*16","trames":["71*4140"]}]}],"t":0},
+{"actions":[{"connexion":1,"octets":"010001 b1*16 d1*32 00*8","type":"envoyer"}],"alea":0,"evenement":{"connexion":1,"type":"ouverte"},"t":0},
+{"actions":[{"etape":3,"quoi":{"boite":"b1*16","sorte":"a_jour"},"type":"etape"}],"alea":0,"evenement":{"connexion":1,"octets":"85 b1*16","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"02 aa*16 e1*32 01 71*4140","type":"envoyer"}],"alea":0,"evenement":{"etape":3,"issue":"ok","type":"fait"},"t":0},
+{"actions":[{"signal":{"boite":"b1*16","sorte":"boite_fermee"},"type":"signaler"}],"alea":0,"evenement":{"connexion":1,"octets":"83 aa*16 09","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"010001 b2*16 d1*32 00*8","type":"envoyer"}],"alea":0,"evenement":{"boite":"b2*16","depuis":0,"lecture":"d1*32","type":"abonner"},"t":0},
+{"actions":[{"etape":5,"quoi":{"boite":"b2*16","sorte":"a_jour"},"type":"etape"}],"alea":0,"evenement":{"connexion":1,"octets":"85 b2*16","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"02 cc*16 e1*32 01 71*4140","type":"envoyer"}],"alea":0,"evenement":{"etape":5,"issue":"ok","type":"fait"},"t":0},
+{"actions":[{"etape":6,"quoi":{"boite":"b2*16","id":"cc*16","refus":null,"sorte":"retirer"},"type":"etape"}],"alea":0,"evenement":{"connexion":1,"octets":"82 cc*16 0000000000000001","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"etape":6,"issue":"ok","type":"fait"},"garde":[{"boite":"b2*16","ecriture":"e1*32","envois":[]}],"t":0}
+]},
+{"nom": "fermer_une_boite", "pas": [
+{"actions":[{"connexion":1,"type":"connecter"},{"a":15000,"type":"reveiller"}],"alea":0,"evenement":{"boite":"b1*16","depuis":0,"lecture":"d1*32","type":"abonner"},"garde":[{"boite":"b1*16","ecriture":"e1*32","envois":[]}],"t":0},
+{"actions":[{"connexion":1,"octets":"010001 b1*16 d1*32 00*8","type":"envoyer"}],"alea":0,"evenement":{"connexion":1,"type":"ouverte"},"t":0},
+{"actions":[{"etape":3,"quoi":{"boite":"b1*16","sorte":"a_jour"},"type":"etape"}],"alea":0,"evenement":{"connexion":1,"octets":"85 b1*16","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"etape":3,"issue":"ok","type":"fait"},"t":0},
+{"actions":[{"connexion":1,"octets":"09 01*16 b1*16 d1*32","type":"envoyer"}],"alea":0,"evenement":{"boite":"b1*16","id":"01*16","lecture":"d1*32","type":"fermer_boite"},"t":0},
+{"actions":[{"id":"01*16","resultat":"boite_fermee","type":"reponse"},{"signal":{"boite":"b1*16","sorte":"boite_fermee"},"type":"signaler"}],"alea":0,"evenement":{"connexion":1,"octets":"87 01*16","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"88 b1*16","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"09 02*16 b2*16 d1*32","type":"envoyer"}],"alea":0,"evenement":{"boite":"b2*16","id":"02*16","lecture":"d1*32","type":"fermer_boite"},"t":0},
+{"actions":[{"erreur":"boite_inconnue","id":"02*16","type":"reponse"}],"alea":0,"evenement":{"connexion":1,"octets":"83 02*16 01","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"09 02*16 b2*16 d1*32","type":"envoyer"}],"alea":0,"evenement":{"boite":"b2*16","id":"02*16","lecture":"d1*32","type":"fermer_boite"},"t":0},
+{"actions":[{"erreur":"reponse_invalide","id":"02*16","type":"reponse"}],"alea":0,"evenement":{"connexion":1,"octets":"87 02*16 00","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"09 02*16 b2*16 d1*32","type":"envoyer"}],"alea":0,"evenement":{"boite":"b2*16","id":"02*16","lecture":"d1*32","type":"fermer_boite"},"t":0},
+{"actions":[{"id":"02*16","resultat":"boite_fermee","type":"reponse"},{"signal":{"boite":"b2*16","sorte":"boite_fermee"},"type":"signaler"}],"alea":0,"evenement":{"connexion":1,"octets":"87 02*16","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"type":"fermer"},{"connexion":2,"type":"connecter"}],"alea":0,"evenement":{"type":"reseau_revenu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":2,"type":"ouverte"},"t":0}
+]},
+{"nom": "requete_refusee_boite_fermee", "pas": [
+{"actions":[{"connexion":1,"type":"connecter"},{"a":15000,"type":"reveiller"}],"alea":0,"evenement":{"boite":"490d89c87b42ec3580148f0a5e477a2e","depuis":0,"lecture":"d1*32","type":"abonner"},"garde":[{"boite":"490d89c87b42ec3580148f0a5e477a2e","ecriture":"e1*32","envois":[{"depuis":1800000000000,"id":"aa*16","trames":["71*4140"]}]}],"t":0},
+{"actions":[{"connexion":1,"octets":"010001490d89c87b42ec3580148f0a5e477a2e d1*32 00*8","type":"envoyer"}],"alea":0,"evenement":{"connexion":1,"type":"ouverte"},"t":0},
+{"actions":[{"connexion":1,"octets":"06 01*16 e1*32 00*65536","type":"envoyer"}],"alea":0,"evenement":{"ecriture":"e1*32","id":"01*16","point":"00*65536","type":"poser_point"},"t":0},
+{"actions":[{"erreur":"fermee","id":"01*16","type":"reponse"},{"signal":{"boite":"490d89c87b42ec3580148f0a5e477a2e","sorte":"boite_fermee"},"type":"signaler"}],"alea":0,"evenement":{"connexion":1,"octets":"83 01*16 09","type":"recu"},"t":0},
+{"actions":[],"alea":0,"evenement":{"connexion":1,"octets":"85490d89c87b42ec3580148f0a5e477a2e","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"07 02*16 e1*32","type":"envoyer"}],"alea":0,"evenement":{"ecriture":"e1*32","id":"02*16","type":"lire_point"},"t":0},
+{"actions":[{"erreur":"fermee","id":"02*16","type":"reponse"}],"alea":0,"evenement":{"connexion":1,"octets":"83 02*16 09","type":"recu"},"t":0},
+{"actions":[{"connexion":1,"octets":"05 03*16 e1*32 01 d1*32 0000","type":"envoyer"}],"alea":0,"evenement":{"ecriture":"e1*32","id":"03*16","jeton":"","lecteurs":["d1*32"],"type":"creer"},"t":0},
+{"actions":[{"erreur":"fermee","id":"03*16","type":"reponse"}],"alea":0,"evenement":{"connexion":1,"octets":"83 03*16 09","type":"recu"},"t":0}
 ]}
 ]
 }

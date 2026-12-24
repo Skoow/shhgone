@@ -25,6 +25,7 @@ const CREER: u8 = 0x05;
 const POSER_POINT: u8 = 0x06;
 const LIRE_POINT: u8 = 0x07;
 const RELAIS: u8 = 0x08;
+const FERMER: u8 = 0x09;
 const TRAME: u8 = 0x81;
 const ACCUSE: u8 = 0x82;
 const REFUS: u8 = 0x83;
@@ -32,6 +33,7 @@ const REFUSE: u8 = 0x84;
 const A_JOUR: u8 = 0x85;
 const TROU: u8 = 0x86;
 const RESULTAT: u8 = 0x87;
+const FERMEE: u8 = 0x88;
 
 /// Codes de refus de `0x83`, table commune du serveur.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,6 +46,8 @@ pub enum Code {
     Perime = 6,
     NoPoint = 7,
     Requete = 8,
+    /// Boîte fermée : conversation finie, ne pas renvoyer.
+    Fermee = 9,
 }
 
 impl Code {
@@ -57,6 +61,7 @@ impl Code {
             6 => Self::Perime,
             7 => Self::NoPoint,
             8 => Self::Requete,
+            9 => Self::Fermee,
             _ => return None,
         })
     }
@@ -125,6 +130,11 @@ pub fn relais(id: &Id, boite: &IdBoite, lecture: &Jeton) -> Vec<u8> {
     message(RELAIS, &[id, boite, lecture])
 }
 
+/// `0x09` : ferme la boîte pour de bon, par un de ses lecteurs, abonné ou non.
+pub fn fermer(id: &Id, boite: &IdBoite, lecture: &Jeton) -> Vec<u8> {
+    message(FERMER, &[id, boite, lecture])
+}
+
 /// Message du serveur. `rang` 0 : trame volatile.
 #[derive(PartialEq, Eq)]
 pub enum Recu<'a> {
@@ -146,6 +156,8 @@ pub enum Recu<'a> {
     AbonnementRefuse(IdBoite),
     AJour(IdBoite),
     Trou(IdBoite),
+    /// `0x88` : conversation finie, à la place de `0x85` ou à tout moment ; définitif.
+    Fermee(IdBoite),
     Resultat {
         id: Id,
         donnees: &'a [u8],
@@ -185,6 +197,7 @@ pub fn lire(m: &[u8]) -> Option<Recu<'_>> {
         (REFUSE, 17) => Recu::AbonnementRefuse(seize(m)),
         (A_JOUR, 17) => Recu::AJour(seize(m)),
         (TROU, 17) => Recu::Trou(seize(m)),
+        (FERMEE, 17) => Recu::Fermee(seize(m)),
         (RESULTAT, 17..) => Recu::Resultat {
             id: seize(m),
             donnees: &m[17..],

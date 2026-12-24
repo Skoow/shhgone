@@ -153,6 +153,9 @@ pub fn json_evenement(e: &Evenement) -> Value {
         Evenement::Relais { id, boite } => {
             json!({ "type": "relais", "id": h(id), "boite": h(boite) })
         }
+        Evenement::FermerBoite { id, boite, lecture } => {
+            json!({ "type": "fermer_boite", "id": h(id), "boite": h(boite), "lecture": h(lecture) })
+        }
         Evenement::Ouverte { connexion } => json!({ "type": "ouverte", "connexion": connexion }),
         Evenement::Recu { connexion, octets } => {
             json!({ "type": "recu", "connexion": connexion, "octets": h(octets) })
@@ -215,6 +218,11 @@ pub fn evenement_de(v: &Value) -> Evenement {
             id: tab(&v["id"]),
             boite: tab(&v["boite"]),
         },
+        "fermer_boite" => Evenement::FermerBoite {
+            id: tab(&v["id"]),
+            boite: tab(&v["boite"]),
+            lecture: tab(&v["lecture"]),
+        },
         "ouverte" => Evenement::Ouverte {
             connexion: n(&v["connexion"]),
         },
@@ -261,6 +269,7 @@ fn erreur(e: Erreur) -> &'static str {
         Erreur::ReponseInvalide => "reponse_invalide",
         Erreur::NonAbonne => "non_abonne",
         Erreur::EnvoiAbsent => "envoi_absent",
+        Erreur::BoiteFermee => "boite_fermee",
         Erreur::Refus(c) => match c {
             Code::BoiteInconnue => "boite_inconnue",
             Code::BoitePleine => "boite_pleine",
@@ -270,6 +279,7 @@ fn erreur(e: Erreur) -> &'static str {
             Code::Perime => "perime",
             Code::NoPoint => "no_point",
             Code::Requete => "requete",
+            Code::Fermee => "fermee",
         },
     }
 }
@@ -297,6 +307,7 @@ fn json_etape(boite: &IdBoite, quoi: &Etape) -> Value {
 fn json_signal(s: &Signal) -> Value {
     match s {
         Signal::BoiteSuspendue(b) => json!({ "sorte": "boite_suspendue", "boite": h(b) }),
+        Signal::BoiteFermee(b) => json!({ "sorte": "boite_fermee", "boite": h(b) }),
         Signal::Fermeture(code) => json!({ "sorte": "fermeture", "code": code }),
         Signal::Conflit => json!({ "sorte": "conflit" }),
     }
@@ -309,6 +320,7 @@ fn json_resultat(r: &Resultat) -> Value {
         Resultat::Point { epoque, point } => json!({ "epoque": epoque, "point": h(point) }),
         Resultat::PointAbsent => json!("point_absent"),
         Resultat::PointInconnu => json!("point_inconnu"),
+        Resultat::BoiteFermee => json!("boite_fermee"),
         Resultat::Relais(r) => json!({ "relais": {
             "urls": r.urls, "username": r.username, "credential": r.credential,
             "ttl_s": r.ttl_s, "gratuit": r.gratuit, "attente_s": r.attente_s,

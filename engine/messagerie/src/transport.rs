@@ -23,10 +23,14 @@
 //!   4003 ou 4007 : signalée et comptée comme un échec. Réseau revenu, ou app revenue au premier
 //!   plan après 30 s : la connexion attendue est ouverte aussitôt, celle qui est ouverte est
 //!   renouvelée.
+//! - Boîte fermée (`0x88` à l'abonnement ou en direct, refus 9 d'un dépôt ou d'une requête,
+//!   `FermerBoite` réussi ; pas sur le site) : lâchée pour de bon, signalée `BoiteFermee` une
+//!   fois, plus jamais abonnée ni servie ; ce qui en arrive encore est ignoré.
 //! - Étape en `Conflit` (l'état gardé appartient à un autre) : arrêt définitif, signalé.
 use crate::garde::Garde;
 use crate::protocole::{self, Code, Id, IdBoite, Jeton, LOT, MAX_ABONNEMENTS, Recu};
 use crate::relais::{Relais, lire_relais};
+use shhdrop_salon::boite_de;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// `Recevoir` en échec pour une même boîte, de suite (hors `Reseau`), avant de la suspendre.
@@ -94,6 +98,12 @@ pub enum Evenement {
     Relais {
         id: Id,
         boite: IdBoite,
+    },
+    /// Ferme la boîte pour de bon (blocage) ; `lecture` : notre jeton, boîte abonnée ou non.
+    FermerBoite {
+        id: Id,
+        boite: IdBoite,
+        lecture: Jeton,
     },
     /// Vie de la connexion ouverte par [`Action::Connecter`] ; celles d'une autre sont ignorées.
     Ouverte {
@@ -201,6 +211,8 @@ pub enum Raison {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
     BoiteSuspendue(IdBoite),
+    /// Conversation finie pour de bon (fermée par l'un des deux) : à effacer de l'appareil.
+    BoiteFermee(IdBoite),
     /// Connexion fermée en 4003 ou 4007.
     Fermeture(u16),
     /// Arrêt après un [`Issue::Conflit`] (`autre_onglet` sur le site).
@@ -220,6 +232,7 @@ pub enum Resultat {
     /// Boîte effacée ou jeton faux.
     PointInconnu,
     Relais(Relais),
+    BoiteFermee,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -231,6 +244,7 @@ pub enum Erreur {
     ReponseInvalide,
     NonAbonne,
     EnvoiAbsent,
+    BoiteFermee,
     Refus(Code),
 }
 
@@ -326,11 +340,14 @@ enum Sorte {
     PoserPoint,
     LirePoint,
     Relais,
+    Fermer,
 }
 
 struct Requete {
     id: Id,
     sorte: Sorte,
+    /// Boîte visée (celle du jeton d'écriture pour `0x05` à `0x07`).
+    boite: IdBoite,
     m: Vec<u8>,
     /// Connexion sur laquelle elle est partie (0 : pas encore).
     conn: u64,
@@ -341,6 +358,7 @@ pub struct Transport {
     boites: BTreeMap<u64, Boite>,
     par_id: BTreeMap<IdBoite, u64>,
     suspendues: BTreeSet<IdBoite>,
+    fermees: BTreeSet<IdBoite>,
     /// Boîte de chaque dépôt envoyé.
     en_vol: BTreeMap<Id, IdBoite>,
     requetes: Vec<Requete>,
@@ -376,6 +394,7 @@ impl Transport {
             boites: BTreeMap::new(),
             par_id: BTreeMap::new(),
             suspendues: BTreeSet::new(),
+            fermees: BTreeSet::new(),
             en_vol: BTreeMap::new(),
             requetes: Vec::new(),
             a_acquitter: Vec::new(),
@@ -413,6 +432,8 @@ impl Transport {
             Evenement::Envoyer { boite, id } => {
                 let erreur = if let Some(f) = self.fin {
                     f.erreur()
+                } else if self.fermees.contains(&boite) {
+                    Erreur::BoiteFermee
                 } else if cx.garde.envoi(&boite, &id).is_none() {
                     Erreur::EnvoiAbsent
                 } else if let Some(&n) = self.par_id.get(&boite) {
@@ -443,7 +464,7 @@ impl Transport {
                 lecteurs,
                 jeton,
             } => match protocole::creer(&id, &ecriture, &lecteurs, &jeton) {
-                Some(m) => self.demander(cx, id, Sorte::Creer, m, &mut out),
+                Some(m) => self.demander(cx, id, Sorte::Creer, boite_de(&ecriture), m, &mut out),
                 None => out.push(Action::Reponse {
                     id,
                     resultat: Err(self.fin.map_or(Erreur::Refus(Code::Requete), Fin::erreur)),
@@ -455,22 +476,26 @@ impl Transport {
                 point,
             } => {
                 let m = protocole::poser_point(&id, &ecriture, &point);
-                self.demander(cx, id, Sorte::PoserPoint, m, &mut out);
+                self.demander(cx, id, Sorte::PoserPoint, boite_de(&ecriture), m, &mut out);
             }
             Evenement::LirePoint { id, ecriture } => {
                 let m = protocole::lire_point(&id, &ecriture);
-                self.demander(cx, id, Sorte::LirePoint, m, &mut out);
+                self.demander(cx, id, Sorte::LirePoint, boite_de(&ecriture), m, &mut out);
             }
             Evenement::Relais { id, boite } => match self.vivante(&boite) {
                 Some(b) => {
                     let m = protocole::relais(&id, &b.id, &b.lecture);
-                    self.demander(cx, id, Sorte::Relais, m, &mut out);
+                    self.demander(cx, id, Sorte::Relais, boite, m, &mut out);
                 }
                 None => out.push(Action::Reponse {
                     id,
                     resultat: Err(Erreur::NonAbonne),
                 }),
             },
+            Evenement::FermerBoite { id, boite, lecture } => {
+                let m = protocole::fermer(&id, &boite, &lecture);
+                self.demander(cx, id, Sorte::Fermer, boite, m, &mut out);
+            }
             Evenement::Ouverte { connexion } => {
                 if connexion == self.conn && self.lien == Lien::EnCours {
                     self.ouverture = None;
@@ -641,7 +666,16 @@ impl Transport {
         });
     }
 
-    fn demander(&mut self, cx: &Contexte, id: Id, sorte: Sorte, m: Vec<u8>, out: &mut Vec<Action>) {
+    #[allow(clippy::too_many_arguments)]
+    fn demander(
+        &mut self,
+        cx: &Contexte,
+        id: Id,
+        sorte: Sorte,
+        boite: IdBoite,
+        m: Vec<u8>,
+        out: &mut Vec<Action>,
+    ) {
         if let Some(f) = self.fin {
             return out.push(Action::Reponse {
                 id,
@@ -655,6 +689,7 @@ impl Transport {
         self.requetes.push(Requete {
             id,
             sorte,
+            boite,
             m,
             conn: if ouvert { self.conn } else { 0 },
         });
@@ -671,7 +706,7 @@ impl Transport {
         depuis: u64,
         out: &mut Vec<Action>,
     ) {
-        if self.fin.is_some() || self.suspendues.contains(&boite) {
+        if self.fin.is_some() || self.suspendues.contains(&boite) || self.fermees.contains(&boite) {
             return;
         }
         if let Some(b) = self.par_id.get(&boite).and_then(|n| self.boites.get_mut(n)) {
@@ -757,6 +792,12 @@ impl Transport {
             Recu::AbonnementRefuse(b) => (b, Message::AbonnementRefuse),
             Recu::AJour(b) => (b, Message::AJour),
             Recu::Trou(b) => (b, Message::Trou),
+            Recu::Fermee(b) => {
+                if self.par_id.contains_key(&b) {
+                    self.finir(b, out);
+                }
+                return;
+            }
             Recu::Accuse { id, .. } => match self.en_vol.get(&id) {
                 Some(b) => (*b, Message::Accuse(id)),
                 None => return,
@@ -785,30 +826,47 @@ impl Transport {
     /// Réponse à une requête : données de `0x87`, ou code de `0x83`.
     fn repondre(&mut self, id: Id, r: Result<&[u8], u8>, out: &mut Vec<Action>) {
         let Some(i) = self.partie(&id) else { return };
-        let sorte = self.requetes.remove(i).sorte;
+        let Requete { sorte, boite, .. } = self.requetes.remove(i);
+        let invalide = Erreur::ReponseInvalide;
         let resultat = match (r, sorte) {
-            (Ok(d), Sorte::Creer) => d.try_into().map(Resultat::Boite).ok(),
-            (Ok([]), Sorte::PoserPoint) => Some(Resultat::PointPose),
-            (Ok(_), Sorte::PoserPoint) => None,
-            (Ok(d), Sorte::LirePoint) => protocole::epoque_point(d).map(|epoque| Resultat::Point {
-                epoque,
-                point: d.to_vec(),
-            }),
-            (Ok(d), Sorte::Relais) => lire_relais(d).map(Resultat::Relais),
-            (Err(c), sorte) => {
-                let resultat = match (Code::lire(c), sorte) {
-                    (Some(Code::NoPoint), Sorte::LirePoint) => Ok(Resultat::PointAbsent),
-                    (Some(Code::BoiteInconnue), Sorte::LirePoint) => Ok(Resultat::PointInconnu),
-                    (Some(c), _) => Err(Erreur::Refus(c)),
-                    (None, _) => Err(Erreur::ReponseInvalide),
-                };
-                return out.push(Action::Reponse { id, resultat });
-            }
+            (Ok(d), Sorte::Creer) => d.try_into().map(Resultat::Boite).map_err(|_| invalide),
+            (Ok([]), Sorte::PoserPoint) => Ok(Resultat::PointPose),
+            (Ok([]), Sorte::Fermer) => Ok(Resultat::BoiteFermee),
+            (Ok(_), Sorte::PoserPoint | Sorte::Fermer) => Err(invalide),
+            (Ok(d), Sorte::LirePoint) => protocole::epoque_point(d)
+                .map(|epoque| Resultat::Point {
+                    epoque,
+                    point: d.to_vec(),
+                })
+                .ok_or(invalide),
+            (Ok(d), Sorte::Relais) => lire_relais(d).map(Resultat::Relais).ok_or(invalide),
+            (Err(c), sorte) => match (Code::lire(c), sorte) {
+                (Some(Code::NoPoint), Sorte::LirePoint) => Ok(Resultat::PointAbsent),
+                (Some(Code::BoiteInconnue), Sorte::LirePoint) => Ok(Resultat::PointInconnu),
+                (Some(c), _) => Err(Erreur::Refus(c)),
+                (None, _) => Err(invalide),
+            },
         };
-        out.push(Action::Reponse {
-            id,
-            resultat: resultat.ok_or(Erreur::ReponseInvalide),
-        });
+        let fermee = matches!(
+            resultat,
+            Ok(Resultat::BoiteFermee) | Err(Erreur::Refus(Code::Fermee))
+        );
+        out.push(Action::Reponse { id, resultat });
+        if fermee {
+            self.finir(boite, out);
+        }
+    }
+
+    /// Boîte fermée pour de bon : lâchée, plus jamais abonnée ni servie, signalée une fois.
+    fn finir(&mut self, boite: IdBoite, out: &mut Vec<Action>) {
+        if !self.fermees.insert(boite) {
+            return;
+        }
+        if let Some(&n) = self.par_id.get(&boite) {
+            self.lacher(n);
+            self.oter(n);
+        }
+        out.push(Action::Signaler(Signal::BoiteFermee(boite)));
     }
 
     /// Traite la file de la boîte `n` jusqu'à une étape à attendre ; à la fin, acquitte.
@@ -898,6 +956,9 @@ impl Transport {
             }
             Message::Refus(id, code) => {
                 self.en_vol.remove(&id);
+                if code == Code::Fermee as u8 {
+                    return self.finir(boite, out);
+                }
                 if en_vol != Some(id) {
                     return;
                 }
