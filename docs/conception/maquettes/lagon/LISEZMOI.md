@@ -96,6 +96,14 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
+- 24 décembre (décisions du propriétaire) : bloquer une identité bloque toutes les identités de la personne, et elle le voit : « Tu as été
+  bloqué » sous son résultat de recherche et à la place de la zone de saisie dans la discussion (remplace « la personne n'est pas
+  prévenue »). Réglages, Confidentialité, « Personnes bloquées » : la liste, avec « Débloquer ». Les messages non lus d'une autre identité
+  s'affichent en pastille sur sa photo, dans la liste comme sur l'onglet. Une annonce prend la largeur de son texte.
+- 24 décembre (décisions du propriétaire) : toutes les annonces (« Identité supprimée », « Copié »…) s'affichent au même endroit, en haut au
+  milieu, même forme et même largeur. Ma photo occupe seule l'onglet Réglages, sans libellé. Dans « Mes identités », chaque identité ajoutée
+  peut être supprimée (corbeille) ou mise hors ligne (lune : ni message, ni appel, ni notification) ; le tour de la photo d'une jetable se
+  vide avec le temps qui lui reste.
 - 24 décembre (décisions du propriétaire) : plusieurs identités dans la même app, toutes tenues par le même compte (même passkey, même clé de
   récupération) ; 2 identités fixes au plus (perso et pro, amis et famille) et 2 jetables à la fois (une soirée, une vente) ; une jetable jetée avant sa fin bloque la suivante (un jour dans la
   maquette, durée à confirmer). Ma photo remplace la roue de l'onglet Réglages : un toucher ouvre Réglages, un appui long ouvre « Mes
