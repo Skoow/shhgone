@@ -1,7 +1,8 @@
 # Messagerie Shhgone : décisions du 22 au 24 décembre 2026
 
 Statut : **décisions du propriétaire, prises sur la maquette** (`docs/conception/maquettes/lagon`, journal dans son
-`LISEZMOI.md`). **Rien de ce document n'est encore codé** dans le produit ; aucun écran n'a été vérifié sur ordinateur.
+`LISEZMOI.md`). **Rien de ce document n'est encore codé** dans le produit, sauf la logique et le format du §3 bis
+(moteur Rust, sans écran) ; aucun écran n'a été vérifié sur ordinateur.
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
@@ -62,6 +63,42 @@ Numéros : D42-123 à D42-155.
 - **D42-136.** « Envoyer plus tard » (le téléphone garde le message, seul l'expéditeur le voit en attente) ; « Par lien »
   (un fichier pour quelqu'un sans compte ni app) ; photo anti-capture, proposée à l'envoi ; « Nettoyer la discussion »
   (pour moi, ou pour nous deux) ; groupe avec « Cacher les noms de compte » ; aucune exportation de discussion.
+
+## 3 bis. Message protégé et question : format et logique du moteur (codés le 24 décembre, sans écran)
+
+Module `engine/salon/src/messages_conv.rs`, vecteurs `engine/vectors/protege-v1.json`. Logique pure : ni horloge
+(l'heure est un paramètre), ni réseau. Rien n'est encore branché aux conversations ni aux écrans.
+
+- **Cinq sortes nouvelles**, dans l'enveloppe JSON stricte des messages (aucune clé ajoutée à une sorte existante) :
+  `protege`, `question`, `question_reponse`, `question_verdict`, `protege_echec`. Une version qui ne les connaît pas
+  affiche le texte de secours `"x"` des trois premières (décision du 20 décembre) et ignore les deux autres.
+- **`protege`** : genre (`texte`, `vocal`, `photo`), verrou (`face`, `code`), durée du vocal (lisible avant
+  l'ouverture, pour la bulle), contenu : un texte, ou la référence d'une pièce (graine, identifiant, palier, type,
+  taille).
+  - `face` : le contenu est dans le message, chiffré par MLS comme tout message ; le verrou est tenu par l'app.
+  - `code` : le contenu est chiffré une fois de plus, par XChaCha20-Poly1305 (RustCrypto, déjà utilisé par les
+    trames) sous une clé tirée du code par Argon2id (`engine/core`, paramètres des partages : 3 passes, 64 Mio), sel de
+    16 octets et nonce de 24 octets tirés au hasard, lié à l'identifiant du message et au genre. Le code n'est jamais
+    envoyé : les deux personnes se le disent autrement. Un texte protégé par code tient en 2 700 octets environ (au
+    lieu de 3 500) : le chiffré grossit d'un tiers dans le JSON.
+- **Lecture** (destinataire), état `ferme`, `ouvert`, `efface` ou `echec` : une tentative (constante `TENTATIVES` = 1) ;
+  mauvais code → `echec` (contenu effacé, bulle rouge, `protege_echec` envoyé à l'expéditeur) ; texte ouvert →
+  effacé 30 s après ; vocal → à la fin de l'écoute ; photo → à la fermeture ; tout message ouvert → effacé si on quitte
+  la discussion. Un message jamais ouvert reste fermé quand on quitte. Un Face ID raté ou annulé n'est pas un essai.
+  Un code qui n'est pas fait de 4 chiffres n'est pas un essai non plus (l'écran ne laisse taper que des chiffres).
+- **Question** : `question` → `question_reponse` (une seule, les suivantes sont ignorées) → `question_verdict`.
+  Chez celui qui pose : la bulle s'efface au verdict ; un refus fait tomber la coche verte du contact. Chez l'autre :
+  `acceptee`, ou `refusee` (question effacée, bulle rouge).
+- **Coche** : une coche verte devient grise à la réception d'un `protege_echec` du contact, ou quand je refuse sa
+  réponse ; sans coche verte, rien ne change.
+
+Choix faits en codant, à confirmer :
+
+1. Le genre « fichier » de D42-130 n'est pas codé (texte, vocal, photo seulement).
+2. Une question ne protège aucun contenu : elle sert à vérifier la personne. Une réponse acceptée ne donne pas la
+   coche verte par elle-même (D42-147 ne le dit pas clairement).
+3. Message protégé pensé pour une conversation à deux ; dans un groupe, rien n'est décidé (qui perd sa coche, qui
+   voit l'échec).
 
 ## 4. Voix
 
@@ -254,6 +291,7 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 | Identités (D42-139) | que plusieurs identités tiennent au même compte, leur nombre, leur date de fin | leurs contacts, leurs discussions, leurs noms affichés |
 | Blocage de toutes les identités (D42-145, D42-156) | rien : c'est le téléphone qui reconnaît et écarte | qui bloque qui, le motif, les messages |
 | Effacement à deux (D42-143) | rien de plus : l'ordre d'effacement est un message chiffré | le contenu effacé |
+| Message protégé (D42-130, D42-132) | rien de plus : le message et l'échec sont des messages chiffrés | le contenu, le code, s'il a été ouvert ou raté |
 | Question (D42-131) | rien de plus : question, réponse et verdict sont des messages chiffrés | la question, la réponse |
 | Traduction, lecture d'un vocal, voix | rien : tout se fait sur le téléphone | |
 | Compte des demandes répétées (D42-129) | rien : tenu sur le téléphone | |
@@ -266,6 +304,16 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
   app modifiée, une capture ou une photo de l'écran y échappent. Un téléphone éteint n'efface qu'à son retour.
 - **Face ID** passe aussi par le code du téléphone : qui connaît ce code ouvre le message.
 - **Code à 4 chiffres, une tentative** : une chance sur 10 000 au hasard ; une faute de frappe détruit le message.
+  Le code ne protège que contre quelqu'un qui tient le téléphone avec l'app officielle. Qui possède le message chiffré
+  et la clé de la conversation (app modifiée, téléphone fouillé avec des outils) essaie les 10 000 codes hors ligne,
+  en moins d'une heure sur un ordinateur : Argon2id ralentit chaque essai, il ne peut pas compenser 4 chiffres.
+- **Tentative unique, 30 secondes, effacement** : tenus par l'app, pas par le chiffrement. Une app modifiée réessaie
+  autant qu'elle veut, garde le contenu ouvert et n'envoie pas l'échec ; d'où l'app authentique seulement (D42-155),
+  qui rend cela rare, pas impossible. L'expéditeur n'apprend un échec que si le téléphone de l'autre le lui dit.
+- **Message protégé par Face ID** : aucun chiffrement de plus que celui de la conversation ; seul l'écran de l'app
+  le retient.
+- **Coche perdue par un échec** : celui qui tient le téléphone d'un autre et rate le code fait tomber la coche du
+  propriétaire du téléphone ; c'est voulu (action suspecte), mais c'est aussi un moyen de nuire.
 - **Blocage et preuves.** Bloquer efface aussi ce qu'on aurait voulu garder pour porter plainte : il faut signaler ou
   capturer avant. Le signalement (MSG §10) doit donc rester possible **avant** le blocage et être proposé dans la
   confirmation. Celui qui menace puis bloque efface ses menaces chez sa victime : limite acceptée (D42-150).
