@@ -143,6 +143,14 @@ Numéros : D42-123 à D42-152.
   volontaire (à remettre à la police).
 - La carte montre l'emplacement des caméras connues publiquement le long du trajet, avec l'heure de passage. Jamais
   d'images : elles ne sont pas publiques, seule la police les obtient.
+- Relecture : le chemin entier reste visible en transparence ; la lecture rejoue le trajet en avance rapide depuis le
+  départ, le point bleu suit le chemin et le trait plein se redessine derrière lui, pour voir le sens, les arrêts (durée
+  et heure) et les reprises. Période au choix (journée, après-midi, 72 h), pause, curseur, vitesse. Le marqueur montre
+  le mode en mouvement (marche, course, vélo, voiture, tram ou train).
+- Caméras, exactitude : seules des sources nommées et datées sont affichées. Deux marques distinctes : donnée publique
+  d'une collectivité, ou signalement de contributeurs (non vérifié, dit comme tel). Aucune caméra n'est inventée ni
+  déduite ; la liste est dite incomplète ; aucune image n'est jamais accessible. Sources, licences et fraîcheur à
+  vérifier pays par pays avant d'ouvrir la fonction ; sans source fiable dans une zone, rien n'est affiché.
 - Garde-fous : la personne suivie voit toujours qui voit son trajet ; entre adultes elle arrête quand elle veut, l'autre
   est prévenu ; le mode enfant se règle avec les deux téléphones côte à côte. Une app ne peut pas empêcher de couper la
   localisation : le parent est prévenu si le partage s'arrête.
