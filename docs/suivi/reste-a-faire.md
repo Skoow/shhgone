@@ -38,8 +38,6 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 
 ## 3. Exactitude
 
-- D42-148 pas encore appliquée dans le code : vie d'une boîte 395 jours à porter à 430 (`server/internal/boites/purge.go`),
-  `parcoursRetenu` à retirer (`web/src/account/session.svelte.ts`), un téléphone à la fois par compte (DEC §9).
 - Pages du site : « 13 mois » sans connexion, alors que le code efface à 14 mois (`web/src/routes/pages/content.ts`,
   `server/internal/compte/effacement.go`) ; à aligner après la décision du §7.
 - Offres Plus et Pro encore affichées par le site alors qu'elles n'existent plus (`web/src/routes/Offres.svelte`,
