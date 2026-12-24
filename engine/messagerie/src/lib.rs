@@ -4,6 +4,7 @@
 //! actions sortent ; ni réseau, ni horloge, ni stockage, ni aléa caché. Voir `README.md`.
 #![forbid(unsafe_code)]
 
+pub mod conversations;
 mod garde;
 pub mod protocole;
 mod regles;

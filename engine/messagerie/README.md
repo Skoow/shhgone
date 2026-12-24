@@ -125,7 +125,8 @@ avec la boîte d'envoi. Le verrou d'onglet (Web Locks) est propre au site.
 
 - Secrets (identité, état MLS, clair des envois) : type `Secret`, effacé de la mémoire quand il est lâché. Limite :
   l'arbre JSON (`serde_json::Value`) qui les porte en base64url le temps du chiffrement ne l'est pas (sur le site
-  non plus : une chaîne JavaScript ne s'efface pas) ; à traiter avec le rangement chiffré.
+  non plus : une chaîne JavaScript ne s'efface pas) ; `conversations.rs` l'efface à chaque rangement et à chaque
+  lecture.
 - Lecture plus stricte que le site, sans effet sur ce que le site ou le moteur écrivent (`refus_moteur` dans les
   vecteurs) : tailles exactes (`ik_autre`, `ecriture`, `lecture` de 32 octets, `boite` de 16), identifiants
   d'envoi et d'enveloppe en hex minuscule de 16 octets (le site accepte tout texte), empreintes en hex minuscule,
@@ -140,45 +141,67 @@ purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
 **Règles d'une demande** (`src/regles.rs`, porté de `web/src/contacts/regles.ts`) : `decider` pour une identité
 (nouvelle, seconde, ignorée, déjà vue), sur les `IK` en octets ; mêmes cas que `regles.test.ts`.
 
+## Troisième tranche, part 1 : conversations
+
+`src/conversations.rs` (`shhdrop_messagerie::conversations`), porté de `web/src/messagerie/conversations.ts`. Même
+forme que le transport, qu'elle tient : `Conversations::traiter(&Cx { t, maintenant, alea }, Evenement) -> Vec<Action>`
+(`t` : horloge monotone, `maintenant` : horloge de l'appareil). Elle tient aussi l'état gardé et les `Conversation`
+MLS du salon, dont l'aléa est celui d'OpenMLS : identifiants et trames ne sont pas reproductibles (décision du 24
+décembre 2026), donc pas de vecteurs d'octets pour ce module.
+
+- **Une opération à la fois par boîte**, dans l'ordre : état MLS changé, puis état rangé d'un bloc, puis seulement
+  dépôt (« gardé avant envoyé »). Opération ratée : la conversation en mémoire est oubliée, relue de l'état rangé.
+- **Rangement** : `Action::Ranger { ecriture, boite, octets, version }` ; l'app chiffre (trousseau du système) et
+  n'écrit que si la version gardée est encore `version`, puis répond `Evenement::Range { ecriture, issue }` (`Ok`,
+  `Echec`, `Conflit`). Les octets sont le JSON du site avec l'empreinte du compte `c`, dans un tampon effacé quand il
+  est lâché ; l'arbre JSON est effacé (`effacer_json` du salon). `Conflit` : arrêt (`Statut::Conflit`, `autre_onglet`
+  sur le site) ; trois échecs de suite : arrêt `Stockage`. Enregistrement d'un autre compte à l'ouverture :
+  `Erreur::AutreCompte` (l'app efface tout et rouvre sans rien).
+- **Étapes du transport** répondues ici : `Retirer` (envoi sorti, rangé), `Recevoir` (trame lue, message remis par
+  `Action::Message` et sa réponse `Remis` **avant** que le curseur soit rangé ; trame illisible : curseur seul),
+  `AJour` (messages de plus d'une époque de retard rechiffrés, échus gardés `Expire`, vieux Commits retirés),
+  `Refus`.
+- **Demandes de l'app** : `Rejoindre` (acceptation gardée avec le profil dû, abonnée, profil déposé, mise à jour),
+  `Ecrire` (minuteurs 1, 3, 4, 5), `Fermer` ; `Conversations::remise(id, maintenant)`.
+- **Entretien** : Commit de soi une heure après le précédent si des messages sont passés ; copies en clair effacées
+  à chaque rangement et par un réveil sur la plus proche échéance (purge ratée : refaite après 1 s doublée
+  jusqu'à 60 s).
+
+D'ici les parts suivantes (rien n'est perdu, rien n'est faux sur le fil) : une demande pas encore acceptée n'est pas
+ouverte ; une trame qui demanderait un retour par le point (`entree_perdue`, `epoque_perdue`, `autre_appareil`, état
+illisible) échoue sans rien ranger, et la boîte finit suspendue ; `Trou` et `Volatile` sont répondus sans effet ; le
+point de reprise n'est pas posé ; un envoi rejeté par le transport reste gardé.
+
+Tests : `tests/conversations.rs`, 26 scénarios entre deux appareils à travers un faux serveur de boîtes (qui fait
+échouer le test si un dépôt part sans que son envoi soit sur le disque) : 23 des 72 tests de `conversations.test.ts`
+repris sous leur nom (deux réunis), d'après leur titre et le comportement du site, pas ligne à ligne ; plus le
+conflit, l'autre compte, les récents de l'époque courante et le message d'une seule époque de retard. Les 49 autres
+tiennent aux parts 2 à 4 (point, retour, demandes, annuaire), sauf `refus_imprevu_du_moteur_n_avance_que_le_curseur`
+(il faudrait faire mentir le moteur). Lignes sans scénario propre dans cette part, couvertes par ceux de la part 2 :
+doublon d'un message rechiffré (`vus`), `retenus` vidés à l'écho, Commit abandonné retiré de la boîte d'envoi,
+mise à jour rejugée à l'exécution.
+
+Visibilité ouverte dans `shhdrop-salon`, sans changement de comportement : `message::effacer`, exportée
+`effacer_json` (`Strict` n'a pas été nécessaire : l'état gardé se lit comme sur le site, `JSON.parse`).
+
 ## Ce qui reste, dans l'ordre proposé
 
-1. **Rangement de l'état gardé** : actions « ranger cette conversation » (chiffrée, version lue), entrées « rangé »
-   ou « conflit », empreinte du compte, effacement des copies JSON des secrets. Avec la tranche suivante.
-2. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
-   `conversations.test.ts`, 1 631 lignes) : pas commencé. Trop gros pour une seule tranche ; découpe proposée, chaque
-   part avec ses scénarios repris du test du site :
-   1. file d'opérations par boîte (une à la fois, « gardé avant envoyé »), réponses aux étapes du transport
-      (`Retirer`, `Recevoir`, `Volatile`, `AJour`, `Trou`, `Refus`), envoi d'un message, profil dû, Commit de soi
-      toutes les heures, purge des clairs à l'échéance, `remise` ;
-   2. retour par le point de reprise (borné à 24 h ou 3 « boîte inconnue », `perdue`), rechiffrement (`retenus`,
-      `recents`), retour de l'autre, autre appareil du compte ;
-   3. demande en cours : création, abandon après 29 jours ou boîte inconnue, demande remplacée ; actions vers le
-      coffre privé (`S_conv`, contact), en attendant le port des coffres ;
-   4. trames volatiles des appels, puis blocage d'une identité (blocage en attente gardé et rejoué, effets de
-      `BoiteFermee`, boîte inconnue après purge = conversation finie).
-
-   À décider avant de coder :
-   - **aléa de MLS** : `engine/salon/src/conversation.rs` tire son aléa dans OpenMLS. La machine des conversations
-     ne peut donc pas être « sans aléa caché » comme le transport, et ses vecteurs ne peuvent pas donner les
-     octets des trames. Proposition : la machine tient les `Conversation` du salon ; ses scénarios font parler deux
-     appareils à travers un faux serveur (comme `conversations.test.ts`) et les vecteurs ne portent que ce qui ne
-     dépend pas de l'aléa (ordre des actions, état gardé hors `mls` et trames) ;
-   - **rangement chiffré** : sur le site, la clé AES-256-GCM est non extractible et tenue par le navigateur.
-     Proposition pour les apps : le chiffrement reste à l'app (trousseau du système) ; le moteur rend l'action
-     « ranger » avec les octets JSON dans un tampon effacé après usage, la version lue et l'empreinte du compte, et
-     reçoit « rangé » ou « conflit ». Sinon : chiffrer dans le moteur avec une clé donnée par l'app (nouvel usage de
-     crypto, accord du propriétaire requis) ;
-   - **copies JSON des secrets** : écrire le JSON de l'état à la main dans un tampon effaçable (comme
-     `messages_conv.rs`), et lire avec la lecture stricte du salon qui efface son arbre (`Strict`, `effacer`,
-     aujourd'hui privés à `shhdrop-salon` : visibilité `pub` à ouvrir, ou les recopier ici).
-3. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,
+1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
+   `conversations.test.ts`) : part 1 faite (voir « Troisième tranche »). Restent :
+   - part 2 : retour par le point de reprise (borné à 24 h ou 3 « boîte inconnue », `perdue`), pose du point après
+     chaque Commit, rechiffrement au retour de l'autre (`retenus`, `recents`), autre appareil du compte, `Trou` ;
+   - part 3 : demande en cours (création, abandon après 29 jours ou boîte inconnue, demande remplacée), actions
+     vers le coffre privé (`S_conv`, contact) ;
+   - part 4 : trames volatiles des appels, puis blocage d'une identité (liste `blocages` dans l'enregistrement de
+     l'appareil, rejouée ; effets de `BoiteFermee` ; boîte inconnue après purge = conversation finie).
+2. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,
    QR, envoi et relève des demandes, décisions, KeyPackages. Événements nouveaux : réponses HTTP de l'annuaire.
-4. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
+3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
    `compte-v3.json`), écriture conditionnelle (`if_gen`), fusion après un 409, refus du retour en arrière.
-5. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
+4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 
-6. **Blocage d'une identité** (conception du 24 décembre §7, « Blocage, mise en œuvre ») : avec la part 4 de la
+5. **Blocage d'une identité** (conception du 24 décembre §7, « Blocage, mise en œuvre ») : avec la part 4 de la
    boîte d'envoi. « Tu as été bloqué » vient de `BoiteFermee` seul ; mention gardée par une action vers l'app tant
    que le coffre privé n'est pas porté ; blocage hors ligne gardé dans l'état et rejoué. Le « nettoyage pour nous
    deux » n'a pas encore de format.
@@ -195,4 +218,5 @@ cd engine
 cargo test -p shhdrop-messagerie --locked
 SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport   # réécrit les vecteurs
 SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat         # réécrit etat-messagerie-v1.json
+cargo test -p shhdrop-messagerie --test conversations                            # deux appareils, faux serveur
 ```
