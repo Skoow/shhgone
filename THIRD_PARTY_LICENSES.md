@@ -16,7 +16,7 @@ Exécution (le bundle ne contient que le code d'exécution de Svelte ; le reste 
 
 Construction et tests (hors bundle) :
 
-- `@sveltejs/vite-plugin-svelte` 7.3.2, `vite` 8.3.8, `vitest` 5.1.2, `happy-dom` 21.0.4 : MIT
+- `@sveltejs/vite-plugin-svelte` 7.3.2, `vite` 8.4.4, `vitest` 5.1.2, `happy-dom` 21.0.4 : MIT
 - `typescript` 7.0.2 (`web`) et 6.0.3 (`web/tools/svelte-check`), `@playwright/test` 1.65.1 : Apache-2.0
 - `svelte-check` 4.8.1 : MIT
 - `@fontsource-variable/mona-sans` 5.3.0 et `@fontsource-variable/jetbrains-mono` 5.3.0 : OFL-1.1 (sources des polices ci-dessous ; seuls les `.woff2` copiés sont servis)
