@@ -154,6 +154,9 @@ Numéros : D42-123 à D42-152.
 - Une photo prise avec l'appareil photo de l'app porte une marque verte « Prise à l'instant », sous l'image, dans la
   bulle : jamais sur l'image, qu'une autre image pourrait imiter. Une photo venue de la galerie n'en a pas. Un toucher
   dit qui l'a prise et quand.
+- La photo ne passe jamais par la galerie : prise (caméra avant ou arrière) puis envoyée, sans enregistrement sur le
+  téléphone, sans retouche ni import ; si on ferme sans envoyer, elle est perdue. Elle ne peut pas être transférée avec sa
+  marque : transférée ou enregistrée par le destinataire puis renvoyée, elle redevient une photo ordinaire.
 - La marque repose sur une déclaration de l'app de l'expéditeur, liée à l'empreinte de l'image et à l'heure, dans le
   message chiffré. Le serveur n'apprend rien.
 - Limites : une app modifiée peut mentir (l'attestation d'appareil d'Apple et de Google le rendrait plus dur, à étudier) ;
