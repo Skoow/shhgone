@@ -46,7 +46,10 @@ zeroize = { version = "1.9", default-features = false, features = ["alloc", "der
 serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = "1"
 # Texte du salon : graphèmes (UAX #29). unicode-normalization 0.1.26 est déjà dans l'arbre via
-# shhdrop-core. Version publiée le 1er juin 2026.
+# shhdrop-core. Version publiée le 1er juin 2026. Ne pas monter seule : la 1.14.0 (Unicode 18) coupe
+# autrement (virama suivi d'une consonne, 37 marques nouvelles), et deux clients qui ne comptent
+# pas pareil se refusent des messages (test `texte_graphemes_fixes`). Une montée est un changement
+# de format : même version partout (site, apps), cas ajoutés aux vecteurs, décision du propriétaire.
 unicode-segmentation = "=1.13.3"
 unicode-normalization = { version = "=0.1.26", default-features = false }
 postcard = { version = "=1.2.0", default-features = false, features = ["alloc"] }

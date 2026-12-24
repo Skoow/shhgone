@@ -379,6 +379,19 @@ mod tests {
         assert!(nettoyer_texte(&"👨\u{200D}👩\u{200D}👧".repeat(100)).is_ok());
     }
 
+    /// Le comptage en graphèmes fait partie du format : l'envoi et la réception appliquent la même
+    /// règle, donc deux versions de `unicode-segmentation` qui coupent autrement se refusent des
+    /// messages. La 1.14.0 (Unicode 18) colle un virama et la consonne qui suit à ce qui précède,
+    /// même sans consonne avant : ce texte y compterait 2 000 graphèmes au lieu de 2 250.
+    #[test]
+    fn texte_graphemes_fixes() {
+        let t = format!("{}{}", "a\u{94D}\u{915}".repeat(250), "a".repeat(1750));
+        assert_eq!(t.len(), TEXTE_OCTETS);
+        assert_eq!(nettoyer_texte(&t).unwrap_err(), Error::TexteTropLong);
+        // Marque nouvelle d'Unicode 18 (non attribuée avant) : compte comme caractère visible.
+        assert!(!se_lie('\u{5C8}'));
+    }
+
     #[test]
     fn pseudo_regles() {
         // A-Z, a-z, 0-9, `-` et `_` entre deux signes (D42-47) ; blancs en bord rognés,
