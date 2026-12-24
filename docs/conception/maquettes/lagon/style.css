@@ -554,3 +554,4 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .filtres .notesb{margin-left:auto;width:34px;padding:0;display:grid;place-items:center;color:var(--action)}.filtres .notesb .ic{width:19px;height:19px}
 .tard{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;opacity:.85;margin:1px 0 5px}.tard .ic{width:16px;height:16px}.voc+.tard{margin:6px 0 0}
 .voixb{align-self:center;display:flex;align-items:center;gap:8px;height:40px;margin-top:12px;padding:0 16px;border-radius:20px;background:#ffffff14;color:#fff;font-size:14.5px;font-weight:600;z-index:2}.voixb .ic{width:19px;height:19px}.voixb.mod{background:#fff;color:#0b1a3a}
+.voixg{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 12px}.voixg button{height:38px;padding:0 15px;border-radius:19px;background:var(--creux);font-size:14.5px;font-weight:600}.voixg [aria-pressed=true]{background:var(--moi1);color:#fff}.feuille .titreg{margin:10px 0 8px;padding:0}
