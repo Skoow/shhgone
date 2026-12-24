@@ -3,6 +3,15 @@
 # Dépendances de `shhdrop-salon` (OpenMLS 0.9.2 + openmls_rust_crypto 0.6.0), état au 11 novembre 2026,
 # revérifié le 14 décembre 2026 (aucun correctif atteignable : seule OpenMLS 0.10.0-rc.2, préversion,
 # passe à p256 0.14, ed25519-dalek 3 et hpke-rs 0.8 ; `cargo update --dry-run` refusé pour chaque avis).
+# Revérifié le 24 décembre 2026 (cargo-audit 0.23.0, base d'avis du jour) : les cinq avis sont inchangés
+# et les cinq exceptions restent nécessaires tant que le salon est en OpenMLS 0.9.2 (mêmes refus de
+# `cargo update --dry-run` ; aucune 0.9.x, crypto-bigint 0.5.x ni curve25519-dalek 4.x nouvelle).
+# Fait nouveau : OpenMLS 0.10.0 et openmls_rust_crypto 0.7.0, stables, sont publiées depuis le
+# 22 décembre 2026. Résolution d'essai (hors dépôt) : crypto-bigint 0.7.12, curve25519-dalek 5.1.0 seule
+# et libcrux-kem 0.0.12, donc quatre exceptions sur cinq à retirer ; RUSTSEC-2026-0173 resterait
+# (hax-lib-macros). Cette montée change les versions épinglées du salon (libcrux-sha3 passerait à
+# 0.0.13) : revue de chaîne d'approvisionnement et décision du propriétaire avant tout, puis retrait
+# des entrées ici et dans deploy/osv-exceptions.txt.
 [advisories]
 ignore = [
     # crypto-bigint 0.5.5 (variabilité de temps). Tiré par p256/p384 d'openmls_rust_crypto ; la
