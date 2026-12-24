@@ -934,7 +934,7 @@ describe("vecteurs_boites_ws_v1 : engine/vectors/boites-ws-v1.json (écrit par l
   const serveur = (label: string) => v(VECTEURS.serveur, label);
 
   it("table des codes de refus", () => {
-    expect(VECTEURS.codes).toEqual({ boite: 1, pleine: 2, trame: 3, limite: 4, jeton: 5, perime: 6, no_point: 7, requete: 8 });
+    expect(VECTEURS.codes).toEqual({ boite: 1, pleine: 2, trame: 3, limite: 4, jeton: 5, perime: 6, no_point: 7, requete: 8, fermee: 9 });
   });
 
   it("abonner, déposer, lu : octets du client", async () => {
