@@ -124,6 +124,8 @@ Numéros : D42-123 à D42-152.
 
 - **D42-148.** Un téléphone à la fois par compte. Compte jamais ouvert pendant 14 mois : supprimé. Durée de 395 jours
   portée à 430. Un pseudo libéré n'est plus gardé 30 jours. `parcoursRetenu` retiré. Paiement par carte : plus tard.
+- **Ordinateur** (décision du 24 décembre) : pas de messagerie sur ordinateur ni par le site. Plus tard, si besoin, une
+  app dédiée (Windows, Mac). Remplace « sur ordinateur, par le site » du 15 décembre. **« Tu »** partout, app et site.
 - **D42-149.** Le site ne garde que la présentation et les réglages du compte (page de secours : retirer un téléphone,
   supprimer le compte). Les salons du site sont retirés.
 - Position : carte unique des partages, « Y aller » sans serveur, page Famille avec « Appel à l'aide » tenu 1,5 s.

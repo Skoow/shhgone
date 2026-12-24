@@ -147,9 +147,6 @@ Contradictions entre documents
   Confort à 7,99 € par mois ou 59 € par an avec achat intégré (journal §5) ; « plus tard » (D42-148). Contenu à revoir :
   thèmes, pseudo jetable, voix et traduction y étaient rangés, DEC les décrit pour tous.
 - « Message à ouvrir plus tard » retenu le 14 décembre, alors qu'aucun message ne vit plus de 7 jours (journal).
-- Ordinateur « par le site seulement » (journal, 15 décembre), alors que le site n'a plus de discussions (D42-149) et
-  qu'un seul téléphone tient le compte (D42-148).
-- « Tu » dans l'app, « vous » sur le site (journal, 22 décembre).
 
 Questions ouvertes
 - Épingle 24 h : lecture de D42-152 à confirmer ; carte des proches en cinquième onglet (DEC §13).
