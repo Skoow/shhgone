@@ -50,13 +50,15 @@ type Ecriture struct {
 }
 
 // Config : comptes.db (OuvrirBase du compte, schéma 12), sous-clés de K_serveur, limiteur de
-// l'API, horloge, issuer_name des jetons (hôte de SHH_ORIGIN).
+// l'API, horloge, issuer_name des jetons (hôte de SHH_ORIGIN), places de signature (nil : celles
+// du service).
 type Config struct {
 	DB       *sql.DB
 	Cles     compte.Cles
 	Limites  *limits.Limiter
 	Now      func() time.Time
 	Emetteur string
+	Places   paiement.Places
 }
 
 // Service : écritures de l'annuaire d'un compte connecté, jetons anonymes et lectures sans
@@ -79,9 +81,12 @@ func NewService(c Config) (*Service, error) {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
+	if c.Places == nil {
+		c.Places = paiement.NouvellesPlaces()
+	}
 	sig := NouveauSignataire(c.Cles.Annuaire)
 	return &Service{db: c.DB, cles: c.Cles, sig: sig, lim: c.Limites, now: c.Now,
-		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, places: paiement.NouvellesPlaces()},
+		jetons:   &jetons{db: c.DB, now: c.Now, emetteur: c.Emetteur, signe: sig, places: c.Places},
 		fenetres: fenetres{ouvertes: map[[16]byte]*fenetre{}}}, nil
 }
 

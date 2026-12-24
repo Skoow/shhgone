@@ -23,10 +23,15 @@ import (
 // envAnnuaire : compte (SHH_COMPTES=1) et annuaire sur la même comptes.db.
 func newEnvAnnuaire(t *testing.T) (envCompte, *annuaire.Service) {
 	t.Helper()
+	return newEnvAnnuairePlaces(t, nil)
+}
+
+func newEnvAnnuairePlaces(t *testing.T, places paiement.Places) (envCompte, *annuaire.Service) {
+	t.Helper()
 	e := newEnvCompte(t)
 	e.cles.Annuaire[0] = 1
 	a, err := annuaire.NewService(annuaire.Config{DB: e.cdb, Cles: e.cles, Limites: e.srv.lim, Now: e.clk.Now,
-		Emetteur: "shhgone.test"})
+		Emetteur: "shhgone.test", Places: places})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,11 +434,23 @@ func TestExportAnnuaire(t *testing.T) {
 
 // Places de signature prises (paiement.ErrOccupe) : 503 « busy », comme l'émission des offres.
 func TestJetonsAnnuaireOccupe(t *testing.T) {
-	w := httptest.NewRecorder()
-	failAnnuaire(w, paiement.ErrOccupe)
-	if w.Code != 503 || w.Header().Get("Retry-After") == "" {
-		t.Fatal(w.Code, w.Body.String())
+	places := paiement.NouvellesPlaces()
+	e, a := newEnvAnnuairePlaces(t, places)
+	session := e.inscrire(t, remoteA, "lea").session
+	cl, err := a.Cles()
+	if err != nil {
+		t.Fatal(err)
 	}
+	r := append([]byte{0, 2, sha256.Sum256(cl[0].SPKI)[31]}, make([]byte, 256)...)
+	for range cap(places) {
+		places <- struct{}{}
+	}
+	w := e.do(req{method: "POST", path: "/api/directory/tokens", hdr: map[string]string{"X-Shh-Session": session},
+		body: mustJSON(map[string]any{"recherche": []string{enc.EncodeToString(r)}})})
+	if w.Header().Get("Retry-After") != "5" {
+		t.Fatal(w.Header())
+	}
+	expect(t, w, 503, `{"error":"busy","retry_after_s":5}`)
 }
 
 // Boîte de demandes par HTTP : dépôt sans session (« Authorization: PrivateToken », jeton de

@@ -32,8 +32,16 @@ const (
 	Demande Sorte = 2
 )
 
-// String : nom de la sorte dans l'API (« recherche », « demande »).
-func (s Sorte) String() string { return [...]string{Recherche: "recherche", Demande: "demande"}[s] }
+// String : nom de la sorte dans l'API (« recherche », « demande ») ; autre sorte : vide.
+func (s Sorte) String() string {
+	switch s {
+	case Recherche:
+		return "recherche"
+	case Demande:
+		return "demande"
+	}
+	return ""
+}
 
 // JoursAvance : jours de clés publiées d'avance (comme paiement.JoursAvance).
 const JoursAvance = paiement.JoursAvance

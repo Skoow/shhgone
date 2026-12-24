@@ -253,6 +253,14 @@ func TestJetonsPlaces(t *testing.T) {
 	b.jetonsDe(t, h, Recherche, 30)
 }
 
+func TestSorteString(t *testing.T) {
+	for s, nom := range map[Sorte]string{Recherche: "recherche", Demande: "demande", 0: "", 3: "", 255: ""} {
+		if s.String() != nom {
+			t.Errorf("%d : %q", s, s.String())
+		}
+	}
+}
+
 // Un KeyPackage ordinaire rendu est effacé ; épuisés, le dernier recours est rendu et reste.
 func TestKeyPackageConsomme(t *testing.T) {
 	b := nouveauBanc(t)

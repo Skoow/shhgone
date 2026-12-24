@@ -2,6 +2,7 @@ package compte
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"os"
@@ -31,10 +32,15 @@ func TestSuppressionEfface(t *testing.T) {
 	h, j, _ := b.inscrire(t, "lea")
 	b.connecterAncienne(h)
 	var vr, envr, pe, bp, bv, cred, pub, env []byte
-	b.db.QueryRow(`SELECT v_r, env_r, p_empreinte, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
-		&vr, &envr, &pe, &bp, &bv)
-	b.db.QueryRow(`SELECT cred_id, cle_pub FROM passkeys WHERE h=?`, h[:]).Scan(&cred, &pub)
-	b.db.QueryRow(`SELECT env FROM enveloppes WHERE cred_id=?`, cred).Scan(&env)
+	if err := errors.Join(
+		b.db.QueryRow(`SELECT v_r, env_r, p_empreinte, blob_profil, blob_prive FROM comptes WHERE h=?`, h[:]).Scan(
+			&vr, &envr, &pe, &bp, &bv),
+		b.db.QueryRow(`SELECT cred_id, cle_pub FROM passkeys WHERE h=?`, h[:]).Scan(&cred, &pub)); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.db.QueryRow(`SELECT env FROM enveloppes WHERE cred_id=?`, cred).Scan(&env); err != nil {
+		t.Fatal(err)
+	}
 	// Entrée d'annuaire, KeyPackage, demande de contact et lien de pass : partent avec le compte.
 	boite, kp := alea32(), bytes.Repeat([]byte{0xd7}, KPTailleMin)
 	if _, err := b.db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour) VALUES(?,?,?,?,?,0);
@@ -68,13 +74,17 @@ func TestSuppressionEfface(t *testing.T) {
 	// dépendent : enveloppes par la passkey, demandes par la boîte).
 	for _, table := range lignes(t, b.db, `SELECT name FROM sqlite_schema WHERE type='table'`) {
 		var k int
+		var err error
 		switch {
 		case slices.Contains(lignes(t, b.db, `SELECT name FROM pragma_table_info('`+table+`')`), "h"):
-			b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE h=?`, h[:]).Scan(&k)
+			err = b.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE h=?`, h[:]).Scan(&k)
 		case table == "enveloppes":
-			b.db.QueryRow(`SELECT count(*) FROM enveloppes WHERE cred_id=?`, cred).Scan(&k)
+			err = b.db.QueryRow(`SELECT count(*) FROM enveloppes WHERE cred_id=?`, cred).Scan(&k)
 		case table == "demandes":
-			b.db.QueryRow(`SELECT count(*) FROM demandes WHERE boite=?`, boite[:16]).Scan(&k)
+			err = b.db.QueryRow(`SELECT count(*) FROM demandes WHERE boite=?`, boite[:16]).Scan(&k)
+		}
+		if err != nil {
+			t.Fatal(table, err)
 		}
 		if k != 0 {
 			t.Errorf("%s : %d lignes gardées", table, k)
@@ -143,9 +153,10 @@ func TestInactifs13Mois(t *testing.T) {
 		t.Fatal("janvier 2028 :", n, err)
 	}
 	var x int
-	if b.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, h[:]).Scan(&x) == nil ||
-		b.db.QueryRow(`SELECT 1 FROM passkeys WHERE h=?`, h[:]).Scan(&x) == nil {
-		t.Fatal("inactif gardé")
+	for _, table := range []string{"comptes", "passkeys"} {
+		if err := b.db.QueryRow(`SELECT 1 FROM `+table+` WHERE h=?`, h[:]).Scan(&x); !errors.Is(err, sql.ErrNoRows) {
+			t.Fatal("inactif gardé :", table, err)
+		}
 	}
 	if b.db.QueryRow(`SELECT 1 FROM comptes WHERE h=?`, h2[:]).Scan(&x) != nil {
 		t.Fatal("actif effacé")
