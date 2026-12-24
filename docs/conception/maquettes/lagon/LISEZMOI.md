@@ -93,7 +93,8 @@ d'exemple.
   toucher sur sa poignée ; repliée, elle n'a plus de bouton Raccrocher (pas de raccroché par erreur). Appel à plusieurs (décision du
   propriétaire) : quand la personne qui a lancé l'appel raccroche, les autres continuent ; l'appel finit quand il reste moins de deux personnes ;
   tant qu'il continue, « Rejoindre » s'affiche en haut d'Appels et dans le groupe ; deux notes annoncent chaque arrivée. Une personne agrandie :
-  les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand.
+  les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
+  un appui long déplace cette colonne où on veut ; ma caméra reste en bas à droite.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du
