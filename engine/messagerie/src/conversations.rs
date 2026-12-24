@@ -926,7 +926,7 @@ impl Conversations {
     }
 
     /// `x` avec l'état MLS courant ; les messages qu'il met en boîte vont aussi aux récents, qui
-    /// ne gardent que ceux de l'époque courante.
+    /// gardent ceux de l'époque courante et de la précédente.
     fn garder(&mut self, boite: IdBoite, g: &Conv, mut x: Conv) -> Result<Conv, Erreur> {
         let c = self.conv(boite)?;
         x.mls = c.exporter().map_err(Erreur::Moteur)?;
@@ -937,7 +937,7 @@ impl Conversations {
             trames: Vec::new(),
             ..e
         }));
-        x.recents.retain(|e| e.epoque >= epoque);
+        x.recents.retain(|e| e.epoque + 1 >= epoque);
         Ok(x)
     }
 

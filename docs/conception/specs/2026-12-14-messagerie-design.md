@@ -327,6 +327,11 @@ lot de corrections du 16 décembre.
   remis garde ses trames chiffrées (aucun message jeté) ; s'il doit être rechiffré sans clair, il est retiré et
   l'écran le dit (« expiré »). Revers : un message « Dès lu » ou échu, déjà déposé, n'est plus renvoyé si l'autre
   revient par le point de reprise ; il est perdu pour lui.
+  Messages gardés pour un renvoi, une époque de plus (décision du propriétaire, 24 décembre 2026, moteur des
+  apps) : les `recents` gardent les messages de l'époque courante et de la précédente (le site ne garde que la
+  courante). Un message déjà déposé, effacé du serveur par l'âge avant d'être lu, est ainsi encore renvoyé au
+  retour de l'autre après un Commit de l'expéditeur. Limite qui reste : après deux Commits (le sien et celui de
+  l'autre, ou deux heures d'échanges), il n'est plus renvoyé, et rien ne le dit à l'expéditeur.
 - **Deux durées à l'écran** (décision du propriétaire du 19 décembre, à faire avec l'écran de conversation) :
   un message **pas encore ouvert** attend 7 jours au plus ; passé 24 h sans ouverture, un sablier et le temps
   restant (« 5 j ») s'affichent sur la bulle de l'expéditeur et sur la ligne de la conversation chez le

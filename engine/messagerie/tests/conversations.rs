@@ -1196,16 +1196,16 @@ fn autre_compte_refuse_a_l_ouverture() {
     ));
 }
 
-/// Les récents ne gardent que les messages de l'époque courante.
+/// Les récents gardent les messages de l'époque courante et de la précédente.
 #[test]
-fn recents_de_l_epoque_courante_seulement() {
+fn recents_de_deux_epoques_seulement() {
     let (mut m, boite) = Monde::nouveau();
     m.envoi(B, "epoque 2", 4);
     assert_eq!(m.disque(B, &boite)["recents"].as_array().unwrap().len(), 1);
-    // Une heure après son dernier Commit, B se met à jour : le récent de l'époque 2 part,
+    // Une heure après, A et B se mettent à jour : à l'époque 4, le récent de l'époque 2 part,
     // bien avant son échéance (1 jour).
     m.avancer(HEURE);
-    assert!(m.epoque(B, &boite) > 2);
+    assert_eq!(m.epoque(B, &boite), 4);
     assert_eq!(m.disque(B, &boite)["recents"], Value::Array(vec![]));
 }
 
@@ -1447,7 +1447,10 @@ fn c1_message_depose_avant_le_retour_de_l_autre() {
 #[test]
 fn i2_commit_manque_retour_par_le_point() {
     let (mut m, boite) = Monde::nouveau();
-    m.envoi(B, "avant", 5);
+    // Déjà lu par A, renvoyé à son retour (récent de l'époque précédente) : écarté par son
+    // identifiant d'enveloppe.
+    let avant = enveloppe("avant");
+    m.demander(B, &avant, 5);
     m.tuer(A);
     m.avancer(HEURE + 60_000);
     assert_eq!((m.epoque(A, &boite), m.epoque(B, &boite)), (2, 3));
@@ -1459,7 +1462,8 @@ fn i2_commit_manque_retour_par_le_point() {
     m.apps[A].disque.get_mut(&boite).unwrap().1 = serde_json::to_vec(&v).unwrap();
     m.ouvrir(A);
     m.envoi(B, "après le Commit manqué", 5);
-    assert_eq!(m.textes(A), ["avant", "après le Commit manqué"]);
+    let avant = String::from_utf8(avant).unwrap();
+    assert_eq!(m.textes(A), [avant.as_str(), "après le Commit manqué"]);
     m.calme(A, B, &boite, 4);
     m.dire(A, B, "revenue");
     m.dire(B, A, "bien");
@@ -1840,4 +1844,20 @@ fn retenus_d_un_retour_perdu_rechiffres_au_suivant() {
     assert_eq!(m.textes(A), ["retenu"]);
     m.calme(A, B, &boite, 4);
     m.dire(B, A, "suite");
+}
+
+/// Message accusé par le serveur, effacé par l'âge avant d'être lu, puis Commit de l'expéditeur :
+/// encore dans les récents (époque précédente), renvoyé au retour de l'autre.
+#[test]
+fn message_efface_par_l_age_renvoye_apres_un_commit() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.envoi(A, "dans le trou", 5);
+    m.purger(&boite);
+    m.avancer(HEURE + 60_000);
+    assert_eq!(m.epoque(A, &boite), 3);
+    assert_eq!(m.disque(A, &boite)["recents"].as_array().unwrap().len(), 1);
+    m.ouvrir(B);
+    m.calme(A, B, &boite, 4);
+    assert_eq!(m.textes(B), ["dans le trou"]);
 }

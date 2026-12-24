@@ -195,8 +195,9 @@ Limites de cette part, écrites ici :
   lecture suivante du coffre) : viendra avec les actions vers le coffre privé (part 3) ;
 - un `S_conv` du coffre dont la boîte n'est pas celle de l'enregistrement est traité comme absent (le site
   lancerait le retour sur l'autre boîte, dans la file de la première) ;
-- comme sur le site : un message déjà remis au serveur, effacé par l'âge avant d'être lu, n'est renvoyé au retour
-  de l'autre que s'il est encore de l'époque courante (les récents ne gardent qu'elle) ;
+- un message déjà remis au serveur, effacé par l'âge avant d'être lu, est renvoyé au retour de l'autre s'il est de
+  l'époque courante ou de la précédente (les récents gardent les deux ; le site : la courante seule ; décision du
+  24 décembre 2026) ; plus ancien, il est perdu sans que l'expéditeur le sache ;
 - une demande pas encore acceptée n'est pas ouverte ; `Volatile` est répondu sans effet ; un envoi rejeté par le
   transport reste gardé.
 
@@ -208,7 +209,7 @@ le comportement du site, pas ligne à ligne : 23 en part 1, 26 en part 2. Écart
 écrit sur le disque l'état que laisse la trame passée (le site fait mentir le moteur) ; les deux tests qui font
 mentir le moteur ne sont pas repris (`refus_imprevu_du_moteur_n_avance_que_le_curseur`,
 `point_refuse_par_le_moteur_au_renvoi`). Les 21 autres tiennent aux parts 3 et 4 (demandes, annuaire). En plus :
-conflit, autre compte, récents de l'époque courante, une seule époque de retard, Commit abandonné retiré de la boîte
+conflit, autre compte, récents de deux époques, message effacé par l'âge renvoyé après un Commit, une seule époque de retard, Commit abandonné retiré de la boîte
 d'envoi, point illisible, retenus d'un retour perdu. Sans scénario : la mise à jour rejugée à l'exécution (après un
 retour, le Commit en attente la retient déjà ; ligne gardée comme sur le site).
 
