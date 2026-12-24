@@ -1,0 +1,120 @@
+# shhdrop-messagerie : logique du client, commune aux apps
+
+Décision du propriétaire du 24 décembre 2026 (`docs/conception/specs/2026-12-24-messagerie-decisions-design.md`, §2) :
+les écrans de la messagerie sont construits dans les apps iOS et Android (Flutter, moteur Rust commun). Le moteur
+(`engine/core`, `engine/salon`) ne portait que la cryptographie et les formats ; la logique du client vivait en
+TypeScript dans le site. Ce crate la porte, tranche par tranche, à comportement égal. Le site ne s'en sert pas
+(aucune liaison WebAssembly) et reste tel quel.
+
+## La forme : des événements entrent, des actions sortent
+
+Une machine à états pure : ni réseau, ni horloge, ni stockage, ni aléa. L'app tient le WebSocket, les minuteurs,
+la base et l'écran ; elle appelle
+
+```rust
+transport.traiter(&Contexte { garde, t, alea }, evenement) -> Vec<Action>
+```
+
+et fait les actions rendues, dans l'ordre. Les tests rejouent une suite d'événements et comparent les actions :
+ils sont déterministes, et les mêmes suites servent de vecteurs communs (`engine/vectors/client-transport-v1.json`).
+
+| Entre (`Contexte`, `Evenement`) | |
+|---|---|
+| `t` | horloge monotone, en ms, à chaque appel |
+| `alea` | un tirage neuf du générateur du système (u16), à chaque appel ; ne sert qu'au délai de reconnexion |
+| `garde` | l'état gardé, en lecture seule : par boîte, jeton d'écriture et boîte d'envoi |
+| `Abonner`, `Envoyer`, `Oublier`, `Volatil` | ce que l'app demande pour une boîte |
+| `Creer`, `PoserPoint`, `LirePoint`, `Relais` | requêtes ; leur identifiant (16 octets tirés au hasard) est fourni par l'app |
+| `Ouverte`, `Recu`, `Fermee` | vie de la connexion, avec son numéro |
+| `Heure` | l'heure demandée par `Reveiller` est atteinte |
+| `ReseauRevenu`, `ArrierePlan`, `PremierPlan` | réseau et premier plan |
+| `Fait` | fin d'une étape, avec son issue (`Ok`, `Echec`, `Reseau`, `Conflit`) |
+| `Fermer` | arrêt |
+
+| Sort (`Action`) | |
+|---|---|
+| `Connecter`, `Fermer`, `Envoyer` | ouvrir le WebSocket binaire de `/api/boxes/ws` (ni paramètre ni sous-protocole, `Origin` absente), le fermer (code 1000), envoyer ces octets |
+| `Reveiller { a }` | envoyer `Heure` à `a` ; remplace le réveil d'avant (un seul minuteur côté app) |
+| `Etape` | à faire pour une boîte, puis répondre `Fait` : `Retirer` (ranger : envoi sorti de la boîte d'envoi), `Recevoir` (trame à déchiffrer, état et curseur à écrire), `Volatile`, `AJour`, et les signaux qui doivent être pris en compte avant la suite (`Trou`, `Refus`, `TropDeBoites`, `EnvoiRefuse`) |
+| `Signaler` | à dire sans réponse attendue : `BoiteSuspendue`, `Fermeture(4003 ou 4007)`, `Conflit` |
+| `Reponse`, `EnvoiRejete`, `VolatilPerdu` | issue d'une requête, d'un `Envoyer`, d'un `Volatil` |
+
+Règles que la forme impose :
+
+- **Gardé avant envoyé.** La machine n'écrit jamais l'état gardé : elle demande (`Retirer`) et relit `garde` à
+  l'appel suivant. Un envoi ne part que s'il est dans `garde`.
+- **Une étape à la fois par boîte.** Tant que `Fait` n'est pas revenu, rien d'autre n'arrive pour cette boîte
+  (les messages reçus attendent en file) ; les autres boîtes avancent. Un `Fait` pour une étape inconnue est ignoré.
+- **Événements d'une autre connexion ignorés.** Chaque `Connecter` porte un numéro ; `Ouverte`, `Recu` et `Fermee`
+  le rappellent.
+- **`Heure` en retard ou en avance : sans danger.** Les minuteurs échus sonnent dans l'ordre ; rien d'échu, rien ne
+  se passe et le réveil est redemandé.
+- **Lectures directes permises** (`Transport::pret`, `Garde::etat_envoi`) : elles ne changent rien.
+
+Ce que l'app doit faire elle-même, que rien ici ne peut vérifier : répondre aux pings du WebSocket (le serveur
+ferme après 45 s de silence), ne pas envoyer d'`Origin` étrangère, donner `Fermee` avec le code reçu, et ne jamais
+journaliser un événement ou une action (jetons de lecture et d'écriture dedans ; ces types n'ont pas de `Debug`
+pour cette raison).
+
+## Porté dans cette tranche : le transport
+
+| Fichier | Contenu | Porté de |
+|---|---|---|
+| `src/protocole.rs` | octets des demandes `0x01` à `0x08`, lecture de `0x81` à `0x87`, codes de refus | `transport.ts` (codec) |
+| `src/transport.rs` | la machine : abonnements par lots de 64 (1 024 par connexion), dépôts un à la fois par boîte et étalés (10 par seconde, rafale 30), acquittements, requêtes, reprise après coupure (1 s doublée jusqu'à 60 s, tirée entre moitié et tout ; ouverture bornée à 15 s), refus, 4003 et 4007, suspension après 3 échecs, arrêt | `web/src/messagerie/transport.ts` |
+| `src/garde.rs` | ce que le transport lit de l'état gardé (jeton d'écriture, envois) ; `etat_envoi` | `etat.ts` (une petite part) |
+| `src/relais.rs` | réponse JSON du relais d'appel, vérifiée champ par champ | `web/src/appel/relais.ts` |
+
+Tests : `tests/transport.rs` reprend sous le même nom les 44 scénarios de `transport.test.ts` (plus un : le compte
+des échecs de suite) ; `tests/vecteurs.rs` rejoue `boites-ws-v1.json` (codec, puis les 5 scénarios
+`vecteurs_boites_ws_v1` du site) et `transport-v1.json` ; `tests/banc` est le banc (fausses connexions, horloge
+simulée, faux état gardé). Les deux tests du faux serveur de `transport.test.ts` ne sont pas repris : ils
+éprouvent le faux serveur du site, pas le transport.
+
+Écarts voulus avec le site, tous sans effet sur les octets échangés avec un serveur honnête :
+
+- `Creer` avec plus de 255 lecteurs ou un jeton de plus de 65 535 octets : refusé sur place (`Refus(Requete)`) ;
+  le site écrivait un compte faux (modulo 256).
+- Refus `0x83` d'une requête avec un code hors de la table (0 ou > 8) : `ReponseInvalide` ; le site rend une erreur
+  au message vide pour 0.
+- Connexion ouverte à l'instant 0 de l'horloge : comptée comme les autres ; le site ne la tient jamais pour stable
+  (sans effet hors test).
+- `Fermer` est toujours une fermeture normale ; le site ferme sans code une connexion pas ouverte en 15 s.
+- `autre_onglet` s'appelle `Conflit` (pas d'onglets dans une app ; même sens : l'état gardé appartient à un autre).
+
+Comportement du site repris tel quel et à revoir (signalé, pas corrigé ici) : une boîte oubliée puis réabonnée sur
+la même connexion est abonnée une seconde fois sur cette connexion, ce que le serveur ferme en 4003 ; le client
+se reconnecte ensuite proprement (une reconnexion et une attente de trop).
+
+## Ce qui reste, dans l'ordre proposé
+
+1. **État gardé** (`web/src/messagerie/etat.ts`, 365 lignes) : `Envoi` et `ConvGardee` complets (échéance, époque,
+   clair, minuteur, récents, retenus, expirés, refusés, vus, perdue…), `Appareil`, `echeance`, `echu`,
+   `purgerClairs`, `sortir`, forme JSON gardée. À étendre dans `garde.rs` ; sorties : actions « ranger cette
+   conversation », entrées : « rangé » ou « conflit ». Pas le verrou d'onglet (Web Locks) : propre au site.
+2. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes) : une opération à la fois
+   par conversation, mise en boîte d'envoi puis dépôt, échéances des minuteurs, retour par le point de reprise et
+   rechiffrement (`retenus`, `recents`), demande en cours et son abandon, retour borné puis `perdue`, pose du
+   point, trames volatiles. C'est elle qui répondra aux étapes du transport et tiendra `Garde`. S'appuie sur
+   `engine/salon` (`conversation.rs`, `trame4.rs`, `point.rs`).
+3. **Règles d'une demande** (`web/src/contacts/regles.ts`, 21 lignes) : `decider` (nouvelle, seconde, ignorée,
+   déjà vue). Petit, sans dépendance : peut passer avant.
+4. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,
+   QR, envoi et relève des demandes, décisions, KeyPackages. Événements nouveaux : réponses HTTP de l'annuaire.
+5. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
+   `compte-v3.json`), écriture conditionnelle (`if_gen`), fusion après un 409, refus du retour en arrière.
+6. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
+   à la fois, occupé, manqué ; le média reste à l'app.
+
+Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
+repris sous le même nom, un fichier de vecteurs « événements → actions ». Quand plusieurs modules existeront,
+une machine de tête les réunira derrière un seul `traiter` (c'est elle que les apps appelleront) ; le transport
+garde sa forme et devient l'un de ses organes.
+
+## Commandes
+
+```sh
+cd engine
+cargo test -p shhdrop-messagerie --locked
+SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport   # réécrit les vecteurs
+```
