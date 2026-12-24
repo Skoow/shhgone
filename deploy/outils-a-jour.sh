@@ -121,6 +121,15 @@ else
 	erreur=1
 fi
 
+# gitleaks : recherche de secrets dans l'historique (securite.yml) ; publié par le proxy Go.
+gitleaks=$(lire .github/workflows/securite.yml 'gitleaks/v8@(v[0-9]+\.[0-9]+\.[0-9]+)')
+if json=$(telecharger "https://proxy.golang.org/github.com/zricethezav/gitleaks/v8/@latest"); then
+	comparer gitleaks "$gitleaks" "$(jq -r '.Version // empty' <<<"$json")" "$(jq -r '.Time // empty' <<<"$json")" .github/workflows/securite.yml
+else
+	echo "ERREUR : gitleaks : proxy.golang.org injoignable" >&2
+	erreur=1
+fi
+
 # Semgrep : analyse de notre code (securite.yml) ; publié sur PyPI. (Ses règles, épinglées à un
 # commit de semgrep/semgrep-rules, sont remontées à la main avec lui.)
 semgrep=$(lire .github/workflows/securite.yml 'semgrep==([0-9]+\.[0-9]+\.[0-9]+)')

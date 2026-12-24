@@ -1,0 +1,37 @@
+# Recherche de secrets dans tout l'historique (job secrets de .github/workflows/securite.yml,
+# gitleaks). Règles par défaut de gitleaks, plus les exceptions motivées ci-dessous : chaque
+# résultat du 24 décembre 2026 a été relu (120, tous de la règle generic-api-key, aucun vrai
+# secret). Un résultat nouveau fait échouer le job : retirer le secret et le remplacer là où il
+# sert (un secret poussé est à considérer comme connu), ou, faux positif, l'ajouter ici sous le
+# bon motif, par sa valeur ou son fichier, jamais par une règle coupée partout.
+[extend]
+useDefault = true
+
+# Fichiers publics par nature.
+[[allowlists]]
+description = "vecteurs de test communs au site et aux apps (clés d'essai publiques) ; noms et empreintes de crates"
+paths = [
+  '''^engine/vectors/[^/]+\.json$''',
+  '''^engine/Cargo\.lock$''',
+]
+
+# Valeurs d'essai ou publiques, reconnues sur la ligne entière.
+[[allowlists]]
+description = "constantes publiques et valeurs d'essai des tests"
+regexTarget = "line"
+regexes = [
+  # SHA-256 de la chaîne vide (server/internal/config/config.go, deploy/analyse/gosec-acceptes.txt).
+  '''e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855''',
+  # Clé d'exemple de la RFC 6455, « the sample nonce », et sa variante de 17 octets
+  # (server/internal/api/salon_ws_test.go).
+  '''dGhlIHNhbXBsZSBub25jZ''',
+  # Secret d'essai du relais TURN (deploy/shhcheck/turn_test.go).
+  '''secretTest = "0123456789abcdef0123456789abcdef"''',
+  # Octets 0 à 31 en base64 (server/cmd/shhdrop/admin_test.go).
+  '''AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8''',
+  # Faux secrets des bancs d'essai (deploy/test-urgence.sh, web/ui-e2e/demo.spec.ts).
+  '''SECRET-ESSAI-0123456789''',
+  '''secret-de-gestion-0123456789''',
+  # Texte de l'interface (web/src/i18n/en.ts) : « passkey … password to remember ».
+  '''"salon\.vitrine\.p2\.d": "A passkey is enough''',
+]
