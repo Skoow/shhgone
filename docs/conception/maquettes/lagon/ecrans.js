@@ -48,6 +48,10 @@ const GUIDE = [
   [`<div class="demo3">${ic("lock-simple!")}</div>`, "Fermée à clé", "L'app s'ouvre avec ton visage, ton doigt ou ton code. Personne d'autre."]];
 const VOIX = [["", ["Normale"]], ["Sérieuses", ["Femme", "Homme", "Neutre"]], ["Pour rire", ["Robot", "Hélium", "Géant", "Écureuil", "Extraterrestre", "Dragon", "Fantôme", "Grotte", "Vieux téléphone", "Talkie-walkie", "Sous l'eau", "Disque rayé"]]];
 const voixNom = (v) => v === "Normale" ? "Voix" : v;
+// Plusieurs identités dans la même app : nom, nom de compte, étiquette, non lus, discussions (rien = toutes celles de la démo).
+const IDS = [["Hugo", "hugom", "Perso", 0, null, 0], ["Hugo Martin", "h.martin", "Travail", 2, ["max", "club"], 120], ["Vélo à vendre", "velo-7k2", "Jetable · encore 6 jours", 1, ["noe"], 240]];
+let idc = 0;
+const idav = (i) => `<span class="idav" style="filter:hue-rotate(${IDS[i][5]}deg)">${av("moi")}</span>`;
 const VMOD = `<span class="tard">${ic("user-sound")}Voix modifiée</span>`;
 const alerteCompte = (x, m) => { VERIF.delete("lina"); PERDU.add("lina"); x.va("conversation", { qui: "lina" }); const f = $(".fil", x.el); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; };
 // --- écrans
@@ -206,6 +210,10 @@ const ACT = {
   transcrit(x, b) { const p = b.closest(".peau"), t = $(".transc", p); if (t) t.remove(); else $(".voc", p).insertAdjacentHTML("afterend", `<p class="transc">On se retrouve devant la gare à 19 h, j'ai les billets.<small>Écrit par ton téléphone</small></p>`); b.setAttribute("aria-expanded", !t); },
   // Traduire remplace l'original dans la bulle ; le même bouton le fait revenir. « Copier » copie toujours l'original.
   traduit(x, b) { const p = b.closest(".peau"), o = $(".orig", p), t = $(".trad", p); o.hidden = !o.hidden; t.hidden = !t.hidden; b.textContent = t.hidden ? "Traduire" : `Traduit de ${b.dataset.l} · Original`; },
+  identites(x) { x.feuille(`<h2>Mes identités${PI}</h2><p class="aide" hidden>Chaque identité a son nom de compte, ses discussions, ses contacts et ses notifications. Personne ne peut voir que deux identités sont la même personne. Jeter une identité efface tout ce qui lui appartient, chez toi et sur le serveur.</p><div class="idl">${IDS.map(([n, p, s, nb], i) => `<button class="li" data-a="idchoix" data-i="${i}" aria-current="${i === idc}">${idav(i)}<span class="m"><b>${esc(n)}</b><span>@${p} · ${s}</span></span>${i === idc ? ic("check") : nb ? `<b class="nb">${nb}</b>` : ""}</button>`).join("")}</div><div class="deux"><button data-a="idneuve" data-j="1">Jetable</button><button class="p" data-a="idneuve">Nouvelle</button></div>`); },
+  idchoix(x, b) { idc = +b.dataset.i; IDS[idc][3] = 0; x.ferme(); relit(x); },
+  idneuve(x, b) { const j = b.dataset.j; x.feuille(`<h2>${j ? "Identité jetable" : "Nouvelle identité"}</h2><div class="champl"><input data-s="idnom" placeholder="${j ? "À quoi sert-elle ?" : "Nom affiché"}" aria-label="Nom" maxlength="40"></div>${j ? `<p class="sousgr">Elle s'efface après</p>${seg(["1 jour", "7 jours", "30 jours"], 1, "segm")}` : ""}${gros("Créer", "idcree", "", j ? 'data-j="1"' : "")}`); },
+  idcree(x, b) { const n = $("[data-s=idnom]", x.el).value.trim() || (b.dataset.j ? "Jetable" : "Nouvelle identité"), d = $(".seg [aria-checked=true]", x.el)?.textContent; IDS.push([n, (b.dataset.j ? "j-" : "") + Math.random().toString(36).slice(2, 7), b.dataset.j ? "Jetable · encore " + d : "Nouvelle", 0, [], 60 * IDS.length]); idc = IDS.length - 1; x.ferme(); relit(x); },
   // En vidéo à plusieurs, toucher une personne l'agrandit ; retoucher revient à tout le monde.
   zoomcaze(x, b) { const c = b.parentNode; if (!c.classList.contains("films")) return; const deja = b.classList.contains("zoom"); $$(".zoom", c).forEach((z) => z.classList.remove("zoom")); b.classList.toggle("zoom", !deja); c.classList.toggle("zoomee", !deja); },
   rejoindre(x) { const o = x.ouvert; x.ouvert = null; x.rejoint = o.salle; x.va("appel", { qui: o.qui }); son("Arrivée"); },
@@ -303,6 +311,7 @@ const ACT = {
 const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
 const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe.m", "zoelie", "martin.l", "marie_d", "marius"];
 const SAISIE = {
+  idnom() {},
   minutes(x, i) { i.value = i.value.replace(/\D/g, ""); $("[data-a=delaiok]", x.el).disabled = !(+i.value >= 1 && +i.value <= 59); },
   motprot(x) { const q = $("[data-id=question]", x.el); $("[data-a=motenvoie]", x.el).disabled = $("[data-id=reponse]", x.el).value.trim().length < 3 || (!q.parentNode.hidden && q.value.trim().length < 3); },
   mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },

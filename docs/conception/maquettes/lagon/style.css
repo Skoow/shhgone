@@ -585,3 +585,5 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .transc{margin:8px 2px 2px;font-size:15.5px;line-height:1.35}.transc small{display:block;margin-top:3px;font-size:12.5px;color:var(--gris)}
 .trb{display:block;margin-top:6px;font-size:13.5px;font-weight:600;color:var(--action)}
 .cazes.films.zoomee[data-bord=b] .caze.zoom>b{bottom:auto;top:14px}
+.idav{display:inline-grid;flex:none}.moiid .av{--t:38px;font-size:16px}.moiid{flex:none;margin-right:-2px}
+.idl{margin:0 -8px 12px}.idl .li{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border-radius:18px;text-align:left}.idl .li[aria-current=true]{background:var(--creux)}.idl .m{flex:1;min-width:0;display:grid}.idl .m span{color:var(--gris);font-size:14px}.idl .li>.ic{width:20px;height:20px;color:var(--action)}.idl .nb{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--moi1);color:#fff;font-size:13px;display:grid;place-items:center}
