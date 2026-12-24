@@ -18,6 +18,7 @@ mod point;
 pub mod politique;
 mod stockage;
 mod texte;
+pub mod trajet;
 mod trame;
 mod trame4;
 mod transport;

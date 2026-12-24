@@ -102,6 +102,10 @@ pub enum Error {
     /// Point de reprise `SHP1` illisible : taille, marque, autre boîte, octet changé, bourrage, ou
     /// GroupInfo d'une autre époque que celle en clair. Aucun détail sur la cause.
     PointInvalide,
+    /// Trajet (`trajet.rs`) refusé : suite de points illisible (version, taille, mode), point hors
+    /// du globe, heures pas croissantes d'au moins 10 s, lot vide ou trop long, point en avance
+    /// sur l'horloge, fenêtre impossible. Aucun détail sur la cause.
+    TrajetInvalide,
 }
 
 pub type Result<T> = core::result::Result<T, Error>;
@@ -143,6 +147,7 @@ impl fmt::Display for Error {
             Error::SuiteRefusee => "suite_refusee",
             Error::AutreAppareil => "autre_appareil",
             Error::PointInvalide => "point_invalide",
+            Error::TrajetInvalide => "trajet_invalide",
         })
     }
 }
@@ -198,5 +203,6 @@ mod tests {
         assert_eq!(Error::SuiteRefusee.to_string(), "suite_refusee");
         assert_eq!(Error::PointInvalide.to_string(), "point_invalide");
         assert_eq!(Error::AutreAppareil.to_string(), "autre_appareil");
+        assert_eq!(Error::TrajetInvalide.to_string(), "trajet_invalide");
     }
 }
