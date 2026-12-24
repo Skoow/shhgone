@@ -198,7 +198,7 @@ class App {
     const z = e.target.closest(".films .caze:not(.moivu)"); if (z) return ACT.zoomcaze(this, z);
     const b = e.target.closest("button"); if (e.target.closest(".voile")) return e.target.matches(".haut") ? this.fermeCarre() : this.ferme(); if (!b) return;
     if (b.dataset.dou) dou = b.dataset.dou;
-    if (b.dataset.fin) { this.debut = 0; this.reduit = false; this.voix = ""; }
+    if (b.dataset.fin) { this.debut = 0; this.reduit = false; this.voix = ""; if (this.salle?.length > 1) setTimeout(() => this.dit("Tu as quitté l'appel. Les autres continuent."), 400); }
     if (b.dataset.va) return this.va(b.dataset.va, { retour: b.dataset.r, video: b.dataset.video, qui: b.dataset.q });
     const a = b.dataset.a; if (!a) return;
     ({

@@ -570,3 +570,4 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .touches.plie{width:auto;align-self:center;grid-template-columns:auto;padding:4px 12px 12px;gap:4px;border-radius:44px}.touches.plie>:not(.poignee,.fin){display:none}.touches.plie .fin{margin:0}.touches.plie .fin span{width:64px;height:64px;border-radius:50%;font-size:0;gap:0}
 .cazes.films{grid-auto-rows:minmax(0,1fr);align-content:stretch;padding-bottom:14px}.cazes.films .moivu{width:auto;height:auto;align-self:stretch;justify-self:stretch}
 .cazes.films.zoomee .moivu{width:92px;height:122px;align-self:start;justify-self:end}
+.touches.plie .fin{display:none}.touches.plie{padding:6px 26px}.touches.plie .poignee{height:30px}.touches.plie .poignee::before{width:46px;height:5px}
