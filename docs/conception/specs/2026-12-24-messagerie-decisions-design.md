@@ -153,7 +153,12 @@ Numéros : D42-123 à D42-152.
 
 - Une photo prise avec l'appareil photo de l'app porte une marque verte « Prise à l'instant », sous l'image, dans la
   bulle : jamais sur l'image, qu'une autre image pourrait imiter. Une photo venue de la galerie n'en a pas. Un toucher
-  dit qui l'a prise et quand.
+  dit qui l'a prise et quand ; l'heure de prise est écrite à côté de la marque, et la marque se retrouve en haut de la
+  photo ouverte en grand.
+- Photo d'un écran : le téléphone cherche, sur l'appareil, les signes d'une image re-photographiée (surface plate et
+  proche mesurée par la profondeur ou par le léger mouvement entre plusieurs vues, trame de pixels, moiré, bandes de
+  rafraîchissement, bord d'écran). Au moindre doute, la photo part sans marque, sans accuser personne. Réduit
+  beaucoup la triche, ne la supprime pas ; à mesurer sur de vrais téléphones.
 - La photo ne passe jamais par la galerie : prise (caméra avant ou arrière) puis envoyée, sans enregistrement sur le
   téléphone, sans retouche ni import ; si on ferme sans envoyer, elle est perdue. Elle ne peut pas être transférée avec sa
   marque : transférée ou enregistrée par le destinataire puis renvoyée, elle redevient une photo ordinaire.
@@ -170,8 +175,10 @@ Numéros : D42-123 à D42-152.
 - **Mode voyage** (l'app se vide avant un départ, se remplit après avec la clé) : noté, pas à faire pour l'instant.
 - **Mode sans réseau** : Bluetooth entre téléphones, chaque téléphone qui a l'app relaie. On n'écrit qu'à ses contacts
   (les clés doivent exister avant la coupure), mais les relais n'ont pas à être des contacts : ils portent un paquet
-  chiffré sans savoir de qui ni pour qui. Sans réseau, seuls le texte, la position et « Je vais bien » sont proposés ;
-  vocaux, photos, fichiers et appels sont désactivés. Portée, délais et batterie à mesurer sur de vrais téléphones.
+  chiffré sans savoir de qui ni pour qui. Relayés de téléphone en téléphone : texte, position et « Je vais bien ». Entre
+  deux téléphones à portée l'un de l'autre, le Bluetooth sert à se trouver puis un lien Wi-Fi direct porte un vocal
+  court ou une photo réduite (sûr entre iPhone, et entre Android ; entre iPhone et Android à vérifier). Fichiers et
+  appels désactivés. Portée, délais et batterie à mesurer sur de vrais téléphones.
 
 ## 9 quinquies. App authentique seulement (décision du 24 décembre, D42-155, à concevoir)
 
