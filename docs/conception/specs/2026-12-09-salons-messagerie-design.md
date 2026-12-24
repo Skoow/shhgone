@@ -11,7 +11,7 @@ son logo ni ses couleurs (décision n° 4 du 9 décembre) : les couleurs restent
 Les décisions marquées « décision de l'assistant » ont été prises sur délégation du propriétaire et
 peuvent être revues.
 
-Rien ici ne change la cryptographie (MLS, suite 0x004E), le protocole ni ce que voit le serveur. Le
+Rien ici ne change la cryptographie (MLS, suite 0x0011 depuis le 24 décembre 2026, avant 0x004E), le protocole ni ce que voit le serveur. Le
 test « le serveur ne voit rien » reste bloquant. Les apps natives (D42-20) reprendront la même
 disposition.
 

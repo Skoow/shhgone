@@ -2,6 +2,7 @@
 
 Date : 8 décembre 2026 · Statut : **proposée, à approuver avant tout code** (changement du cœur du chiffrement des salons : numéro de décision au registre, revue de sécurité, vecteurs communs).
 Amende la conception `2026-11-11-salon-v3-design.md` (§3.1, §3.6 « Règles retenues », §3.6.1, exigences 17, 22 et 24, §14.7, §15 C-F3, §18.2) et la spécification générale §39.13. Tout le reste est inchangé : trame SHC3 de 4 140 octets, suite 0x004E, OpenMLS =0.9.2, sièges, jetons, rattrapage, effacement.
+Mise à jour du 24 décembre 2026 (décision du propriétaire ; revue `docs/conception/revues/2026-12-24-revue-openmls-0-10.md`) : OpenMLS =0.10.0, même suite sous le code 0x0011 ; la clé de retour suit le `DeriveKeyPair` de draft-ietf-hpke-pq (vecteurs `retour` de `salon-v4.json`). Les mentions 0x004E et 0.9.2 ci-dessous datent du 8 décembre.
 
 Demandes du propriétaire du 8 décembre (`docs/suivi/reprise.md`, point 4, l. 60 et suivantes) :
 
@@ -41,7 +42,7 @@ But : l'entrée, le retour et le changement d'invitation se font **sans personne
 
 - Le serveur ne reçoit ni ne garde aucun contenu, nom, clé secrète ni mot de passe en clair ; test bloquant « le serveur ne voit rien » (`web/e2e/salon-sees-nothing.test.ts`) étendu à tout ce qui est nouveau.
 - OpenMLS =0.9.2 épinglé (`engine/salon/Cargo.toml:24`, `engine/Cargo.lock` : `openmls 0.9.2`, `openmls_traits`, `openmls_rust_crypto`, `openmls_basic_credential` 0.6.0), sur RustCrypto, jamais libcrux. Aucune crate nouvelle.
-- Tout dans le moteur Rust (`engine/salon`), rien qui ne marche que dans un navigateur (D42-20). Vecteurs communs dans `engine/vectors/salon-v3.json`.
+- Tout dans le moteur Rust (`engine/salon`), rien qui ne marche que dans un navigateur (D42-20). Vecteurs communs dans `engine/vectors/salon-v4.json`.
 - Aucune adresse IP enregistrée ; rien de nouveau dans les journaux.
 - ~~Plafond du module du salon : 435 000 octets brotli~~ (chiffre déjà périmé : 475 000 le 8 décembre). **Plus de plafond bloquant depuis D42-112** (9 décembre) : `web/scripts/check-dist.mjs` affiche le poids, tout ajout de code OpenMLS reste mesuré. Mesure du 9 décembre : 467 877 o avant ce changement, 479 743 o avec le seul chemin d'external commit et HPKE.
 - Avec un compte seulement, « Salons » garde quelque chose (D42-73) ; sans compte, rien n'est gardé.
@@ -237,7 +238,7 @@ Le groupe ne vit plus seulement dans les appareils en ligne : la description suf
 - groupe v3 (sans `0xF5A2`) : external commit refusé, Welcome toujours accepté ;
 - mesures : description à 20 membres ≤ taille fixe ; temps d'une entrée à 20 membres dans Chromium ; natif ↔ wasm octet pour octet.
 
-**Vecteurs communs** (`engine/vectors/salon-v3.json`, nouvelles sections) : `description` (`K_desc` depuis `K_salon`, scellement à nonce donné, AD), `retour` (graine → clé publique, énoncé signé), `colis` (ouverture d'un colis donné, signature de rôle ; le scellement HPKE tire son aléa, il est testé par aller-retour) ; rejoués par le moteur natif et par `web/src/salon/engine.test.ts`.
+**Vecteurs communs** (`engine/vectors/salon-v4.json`, nouvelles sections) : `description` (`K_desc` depuis `K_salon`, scellement à nonce donné, AD), `retour` (graine → clé publique, énoncé signé), `colis` (ouverture d'un colis donné, signature de rôle ; le scellement HPKE tire son aléa, il est testé par aller-retour) ; rejoués par le moteur natif et par `web/src/salon/engine.test.ts`.
 
 **Serveur (Go)** : accès description, colis, clés de retour (jeton valable seulement ; exclu 403 ; autre salon 404) ; taille exacte ; règle du plus grand `R_d` ; `0x12` ; `exclude` tout ou rien avec description et colis (panne simulée entre les étapes) ; plancher des trames = `R_d` pour un jeton neuf, plancher des pièces inchangé ; persistance après redémarrage propre et brutal, rien en clair sur le disque ; effacement à la fin ; cadence des dépôts ; aucune IP.
 

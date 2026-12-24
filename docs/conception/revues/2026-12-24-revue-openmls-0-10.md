@@ -3,13 +3,70 @@
 **Pourquoi** : retirer les cinq exceptions de `cargo audit` (`engine/.cargo/audit.toml`, réexamen au
 15 janvier 2027) en montant le salon d'OpenMLS 0.9.2 à 0.10.0, stable depuis le 22 décembre 2026.
 
-## Verdict
+## Décision du propriétaire et résultat (24 décembre 2026)
+
+Après lecture du verdict ci-dessous, le propriétaire a décidé le jour même de **faire le changement de format
+maintenant** : personne n'utilise encore le site, aucune migration des données existantes n'est demandée, et la
+norme finale viendra plus tard par une montée de version. La décision couvre aussi l'âge de 2 jours
+d'OpenMLS 0.10.0 (règle des 7 jours, plus bas).
+
+**Fait :**
+
+- **Versions** : `openmls` 0.10.0, `openmls_rust_crypto`, `openmls_basic_credential` et `openmls_traits` 0.7.0,
+  `ed25519-dalek` 3.0.0, `chacha20poly1305` 0.11.0 (épinglées) ; `hpke-rs` 0.8.3 et `libcrux-sha3` 0.0.13 en
+  découlent. Notre ligne `getrandom02` est retirée : `getrandom` 0.2 n'est plus dans l'arbre.
+- **Suite** : `MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519`, mêmes algorithmes, code **0x0011**
+  (`draft-ietf-mls-pq-ciphersuites-08`). **Ce code est encore provisoire** : OpenMLS le dit lui-même, il peut
+  encore changer avant la norme, comme la dérivation des clés X-Wing (`draft-ietf-hpke-pq`).
+- **Cause des 166 tests en échec de l'essai** : OpenMLS 0.10 ne met plus de type de credential par défaut dans
+  les capacités d'une feuille (`Capabilities::new(…, None)` rendait `[Basic]`, il rend une liste vide, #2205), et
+  refuse alors nos propres feuilles. Nos capacités nomment maintenant `Basic` elles-mêmes : mêmes octets
+  qu'avant, aucune vérification retirée.
+- **Ce qui dépend d'un brouillon porte un numéro de version** : l'état gardé sur l'appareil (`ETAT_VERSION` 1 → 2 :
+  identité, conversation, salon) et la clé de demandes d'un compte (étiquettes `shhgone/v2/demandes`,
+  `shhgone/v2/cle-demandes`, `shhgone/v2/demande/scellee`). Le prochain changement de suite est une montée de
+  ces numéros. Non versionnées : la clé de retour et les colis des salons, éphémères.
+- **Ancien format refusé proprement** (testé, aucune panique, aucun état abîmé) : état gardé de version 1 →
+  `etat_illisible`, la conversation est écartée et la personne recommence (moteur natif et WebAssembly ; le site
+  traitait déjà ce code) ; KeyPackage au code 0x004E → `mls_invalide` avant toute signature ; certificat de clé
+  de demandes de version 1 → `cle_demandes_invalide`, par le moteur et par le serveur (vecteur commun
+  `certificat_version_1`).
+- **Serveur** : `comptes.db` passe en version 16 ; à l'ouverture, les entrées d'annuaire, leurs KeyPackages et
+  leurs demandes, tous de l'ancien format, sont effacés (comptes, passkeys, coffres et pseudos intacts) ; chaque
+  appareil republie les siens à sa prochaine ouverture. Le serveur ne lit toujours pas MLS : un ancien client ne
+  peut rien republier, son certificat de version 1 étant refusé avant ses KeyPackages.
+- **Vecteurs communs** sous de nouveaux noms, produits par le moteur et rejoués par le site (WebAssembly) et le
+  serveur : `salon-v4.json` (10 lignes changées par rapport à `salon-v3.json` : clés de retour, leurs énoncés,
+  un colis) et `demande-v2.json` ; les anciens fichiers sont retirés, plus rien ne les lit.
+- **Exceptions de `cargo audit`** : quatre sur cinq retirées. Reste RUSTSEC-2026-0173 (ci-dessous).
+
+**Limites qui restent :**
+
+- Une conversation commencée avant ce jour est perdue des deux côtés (décision : aucune migration).
+- Deux appareils de versions différentes du site ne peuvent pas se parler, tant que les deux n'ont pas
+  rechargé la nouvelle.
+- Les apps futures devront produire les mêmes vecteurs `salon-v4.json` et `demande-v2.json`.
+
+### RUSTSEC-2026-0173 (`proc-macro-error2` 2.0.1, non maintenue) : aucune sortie propre
+
+Avis d'information (crate non maintenue, aucune version corrigée), pas une faille connue. La crate n'est plus
+compilée pour aucune de nos cibles : elle n'est que dans `Cargo.lock`. Chaîne : `hax-lib-macros` 0.3.7 ←
+`hax-lib` 0.3.7 ← `core-models` 0.0.7 ← `libcrux-intrinsics` 0.0.11, sous `[target."cfg(hax)".dependencies]`
+(réglage de l'outil de preuve formelle hax, qu'aucun build ne pose) ← `libcrux-sha3` =0.0.13 ← `hpke-rs` 0.8.3.
+Sorties examinées : `hax-lib-macros` ≥ 0.4 s'en passe, mais `core-models` 0.0.7, sa dernière version, exige
+`hax-lib` ^0.3.7 (montée refusée par cargo) ; ce n'est pas une fonctionnalité qu'on peut couper ; `hpke-rs` 0.8.3
+et `libcrux-sha3` 0.0.13 sont les dernières versions ; un `[patch]` vers un fork non revu est exclu. Il faut
+une version de `core-models` sur `hax-lib` ≥ 0.4, reprise par `libcrux-intrinsics`, `libcrux-sha3` puis `hpke-rs`.
+L'exception reste donc, seule, avec cette raison (`engine/.cargo/audit.toml`, `deploy/osv-exceptions.txt`),
+à réexaminer à la prochaine version de `hpke-rs` ou d'OpenMLS et au plus tard le 15 janvier 2027.
+
+## Verdict de la revue (avant la décision)
 
 **Montée non appliquée.** OpenMLS 0.10.0 change le format de notre suite post-quantique : rien de ce qui
 existe (conversations, salons ouverts, KeyPackages publiés, clés de demandes, vecteurs communs) ne reste
 lisible, et un client à jour ne parle plus à un ancien. Ce n'est pas une montée de dépendance mais un
 changement de format, qui demande une conception, une migration et la décision du propriétaire.
-Le dépôt reste en OpenMLS 0.9.2 ; les cinq exceptions restent, leurs raisons sont inchangées.
+Le dépôt reste en OpenMLS 0.9.2 ; les cinq exceptions restent, leurs raisons sont inchangées. *(Dépassé le jour même par la décision ci-dessus.)*
 
 Côté chaîne d'approvisionnement, la revue ne trouve rien de bloquant (ci-dessous) : c'est le format qui bloque.
 
@@ -23,7 +80,7 @@ Essai fait dans une copie de travail, puis annulé : versions montées, trois ad
 | Bloquante | `hpke-rs` 0.8.3, `src/kem.rs` | `DeriveKeyPair` du KEM X-Wing change (`draft-ietf-hpke-pq` : la graine est étiquetée avant SHAKE256) et l'identifiant du KEM passe de 0x004D à 0x647a. Une même graine donne une autre paire de clés ; les clés HPKE qu'MLS tire des secrets de chemin diffèrent. |
 | Bloquante | `engine/vectors/demande-v1.json` | Vecteur changé : 41 lignes (`cle_demandes`, `sig_cle_demandes`, `sig`). La clé de demandes d'un compte, tirée de sa graine d'identité (`engine/salon/src/demande.rs`), n'est plus la même. |
 | Bloquante | `engine/vectors/salon-v3.json` | Vecteur changé : 10 lignes (`cle_retour`, `enonce_sha256`, un colis refusé), par la même dérivation (`engine/salon/src/description.rs`). |
-| Information | tests du salon | 166 tests en échec sur 307 (141 au vert), la plupart en `MlsInterne` dès la création d'un groupe ou d'un KeyPackage. Cause non recherchée plus loin, l'essai s'arrêtant aux vecteurs ; piste : les capacités des feuilles n'ont plus de valeurs par défaut (#2205). |
+| Information | tests du salon | 166 tests en échec sur 307 (141 au vert), la plupart en `MlsInterne` dès la création d'un groupe ou d'un KeyPackage. Cause trouvée ensuite : les capacités des feuilles n'ont plus de type de credential par défaut (#2205, voir « Décision et résultat »). |
 
 Les vecteurs du dépôt n'ont pas été régénérés ni modifiés.
 
@@ -149,7 +206,7 @@ Dans l'essai, `proc-macro-error2` reste tirée par `hax-lib-macros` 0.3.7 (`core
 `libcrux-intrinsics` 0.0.11), qui n'est plus compilée du tout pour nos cibles : l'exception resterait, avec une
 raison plus forte. La montée retirerait donc quatre exceptions sur cinq.
 
-## Recommandation
+## Recommandation (avant la décision ; remplacée par « Décision et résultat »)
 
 1. **Ne pas monter maintenant.** Les cinq exceptions gardent leurs raisons (aucun chemin atteignable chez
    nous) et leur date de réexamen du 15 janvier 2027.
@@ -163,6 +220,8 @@ raison plus forte. La montée retirerait donc quatre exceptions sur cinq.
    revue, ou demander à OpenMLS une 0.9.3 qui accepte `hpke-rs` 0.8 sans changer la suite (peu probable).
 
 ## Signalements
+
+Les quatre sont traités le 24 décembre 2026 : revue du 1er décembre corrigée, en-tête d'`audit.toml` réécrit, numéros de version ajoutés, `getrandom02` retirée.
 
 | Gravité | Endroit | Problème | Correction proposée |
 |---|---|---|---|

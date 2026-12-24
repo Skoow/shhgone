@@ -46,7 +46,7 @@ Cinq sortes, toutes **volatiles** (relayées, jamais rangées) :
 | `appel_refus` | `c`, `attente` (facultatif, `true` seulement) | « Je refuse cet appel » (D42-67) ; `attente` : refus automatique pendant l'attente des appels gratuits (n° 28, APPELS-9) |
 | `appel_signal` | `c`, `pour` (siège, 0 à 254), `s` (`offre`, `reponse`, `glace`), `i`, `n`, `x` | Morceau `i` sur `n` d'une offre ou d'une réponse SDP (8 morceaux au plus), ou un candidat ICE (`n` = 1) |
 
-Règles du moteur : `pour` d'`appel_sonne` croissant, sans doublon, de 1 à 50 sièges ≤ 254 ; `x` de 1 à 3 600 octets, ASCII imprimable et fins de ligne seulement ; `i` < `n` ; champs en trop refusés. Vecteurs communs : `engine/vectors/salon-v3.json` (21 cas « appel »), rejoués par le site.
+Règles du moteur : `pour` d'`appel_sonne` croissant, sans doublon, de 1 à 50 sièges ≤ 254 ; `x` de 1 à 3 600 octets, ASCII imprimable et fins de ligne seulement ; `i` < `n` ; champs en trop refusés. Vecteurs communs : `engine/vectors/salon-v4.json` (21 cas « appel »), rejoués par le site.
 
 **Drapeaux facultatifs (décision du propriétaire du 6 décembre, campagne d'essais n° 28 ; APPELS-4, APPELS-9, APPELS-10).** `muet`, `gratuit` et `attente` ne sont écrits que s'ils valent `true` ; à la lecture, absents ou `true` (tout autre valeur refusée). Un message sans drapeau est donc octet pour octet celui d'avant : les vecteurs existants ne changent pas. **Limite** : un client d'avant ce changement refuse un message qui porte un drapeau (champ en trop) ; tous les clients du site se mettent à jour ensemble, mais les apps (D42-20) devront lire ces champs dès leur première version. Vecteurs communs des trois drapeaux à ajouter (`engine/salon/tests/vecteurs.rs`, puis régénération) : pas encore faits.
 

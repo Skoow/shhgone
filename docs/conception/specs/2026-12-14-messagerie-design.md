@@ -53,7 +53,7 @@ d'être soigné au-delà de ce qu'il faut pour essayer.
 ## 3. Contraintes
 
 - Règles du projet (`docs/regles-projet.md`) : aucune crypto maison ; OpenMLS épinglé sur RustCrypto, suite
-  0x004E ; le serveur ne reçoit jamais de contenu, nom, clé ou mot de passe en clair ; aucune IP sur disque ;
+  0x0011 (0x004E avant le 24 décembre 2026 ; revue `docs/conception/revues/2026-12-24-revue-openmls-0-10.md`) ; le serveur ne reçoit jamais de contenu, nom, clé ou mot de passe en clair ; aucune IP sur disque ;
   aucune ressource tierce sur le site ; tout format utilisable tel quel par les apps (vecteurs communs) ; test
   bloquant « le serveur ne voit rien ».
 - Pas d'utilisateurs publics (EDL §0) : les formats peuvent changer sans migration lourde.
@@ -567,7 +567,7 @@ calculée à chaque fois), et Caddy à passer en JSON ; écarté par le proprié
 
 ## 13. Ce qui se garde, change, disparaît
 
-- **Garder** : moteur MLS et suite 0x004E, trame fixe, relais ordonné, fichier de conversation chiffré et reprise
+- **Garder** : moteur MLS et suite 0x0011, trame fixe, relais ordonné, fichier de conversation chiffré et reprise
   après redémarrage, pièces chiffrées par segments, compte par passkey et coffres, jetons aveugles, TURN, limites
   HMAC du jour, modération (tableau de bord), « Envoyer par lien » sans compte.
 - **Changer** : credential MLS, clés de trame (tirées du groupe, plus du lien et du mot de passe), un WebSocket
