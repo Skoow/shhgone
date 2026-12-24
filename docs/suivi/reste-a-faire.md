@@ -149,8 +149,6 @@ Contradictions entre documents
 - « Message à ouvrir plus tard » retenu le 14 décembre, alors qu'aucun message ne vit plus de 7 jours (journal).
 - Ordinateur « par le site seulement » (journal, 15 décembre), alors que le site n'a plus de discussions (D42-149) et
   qu'un seul téléphone tient le compte (D42-148).
-- Où construire les écrans : « site d'essai » (MSG §14 point 4) ou directement les apps (D42-149).
-- Réactions : « multiples » acceptées et « une par personne » décidée le même jour (journal, 22 décembre).
 - « Tu » dans l'app, « vous » sur le site (journal, 22 décembre).
 
 Questions ouvertes

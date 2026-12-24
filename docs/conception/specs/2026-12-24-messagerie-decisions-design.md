@@ -34,6 +34,8 @@ Numéros : D42-123 à D42-152.
 - **D42-129, demandes.** Visages et nombre dans une pastille à côté du titre. Trois boutons par demande : accepter,
   supprimer, bloquer. Une personne qui redemande après avoir été supprimée porte « ×3 » à côté du nom et n'a plus que
   accepter et bloquer. Le compte des demandes passées est tenu sur le téléphone.
+- **Réactions** : une seule par personne et par message. **Écrans** : construits directement dans les apps, pas sur un
+  site d'essai (décisions du 24 décembre).
 - Écrans vides, bandeau « Pas de réseau », vibrations désactivables, premier lancement en trois écrans avec « Passer ».
 
 ## 3. Messages
@@ -104,7 +106,8 @@ Numéros : D42-123 à D42-152.
   Qui veut garder une preuve signale ou capture avant de bloquer ; la confirmation du blocage le rappelle.
 - **D42-151, groupe commun.** Dans un groupe où se trouve une personne que j'ai bloquée, je ne vois pas ses messages et
   elle ne voit pas les miens. En appel à plusieurs, les deux ne sont jamais ensemble : tant que l'une est dans l'appel,
-  l'autre ne peut ni être invitée ni rejoindre (« Ne peut pas rejoindre cet appel pour l'instant », sans dire pourquoi) ;
+  l'autre ne peut ni être invitée ni rejoindre, et l'app dit pourquoi à celui qui invite (« Tu ne peux pas inviter Lina tant
+  que Max est dans l'appel : ils se sont bloqués ») ;
   dès que la première est partie, l'autre peut entrer. La première arrivée reste.
 - **D42-146.** Réglages, Confidentialité, « Personnes bloquées » : une page avec le nom affiché, le nom de compte, la
   date, et « Débloquer ». Débloquer ne rend ni les messages ni le contact.
@@ -153,8 +156,8 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
   capturer avant. Le signalement (MSG §10) doit donc rester possible **avant** le blocage et être proposé dans la
   confirmation. Celui qui menace puis bloque efface ses menaces chez sa victime : limite acceptée (D42-150).
 - **Groupe commun** (D42-151). Les messages sont cachés par l'app, pas par le chiffrement : tous les membres ont la clé du
-  groupe, une app modifiée les lirait. En appel, le refus d'entrer laisse deviner aux autres qu'un blocage existe entre deux
-  membres, sans dire lequel a bloqué. La personne bloquée qui entre la première tient l'autre dehors : limite acceptée, les
+  groupe, une app modifiée les lirait. En appel, le refus d'inviter dit aux autres qu'un blocage existe entre deux membres,
+  sans dire lequel a bloqué : accepté (décision du 24 décembre), pour qu'on ne croie pas à une panne. La personne bloquée qui entre la première tient l'autre dehors : limite acceptée, les
   appels à plusieurs étant rares.
 - **Traduction et lecture d'un vocal** demandent un modèle sur le téléphone : taille, langues et appareils couverts ne
   sont pas mesurés. Si le téléphone ne peut pas, la fonction n'est pas proposée ; rien n'est jamais envoyé à un serveur.
