@@ -1,57 +1,24 @@
 # Exceptions de `cargo audit --deny warnings` (job engine de la CI). Chacune est une exception à
 # réexaminer à la date indiquée : retirer l'entrée dès qu'un correctif est publié et épinglé.
-# Dépendances de `shhdrop-salon` (OpenMLS 0.9.2 + openmls_rust_crypto 0.6.0), état au 11 novembre 2026,
-# revérifié le 14 décembre 2026 (aucun correctif atteignable : seule OpenMLS 0.10.0-rc.2, préversion,
-# passe à p256 0.14, ed25519-dalek 3 et hpke-rs 0.8 ; `cargo update --dry-run` refusé pour chaque avis).
-# Revérifié le 24 décembre 2026 (cargo-audit 0.23.0, base d'avis du jour) : les cinq avis sont inchangés
-# et les cinq exceptions restent nécessaires tant que le salon est en OpenMLS 0.9.2 (mêmes refus de
-# `cargo update --dry-run` ; aucune 0.9.x, crypto-bigint 0.5.x ni curve25519-dalek 4.x nouvelle).
-# Fait nouveau : OpenMLS 0.10.0 et openmls_rust_crypto 0.7.0, stables, sont publiées depuis le
-# 22 décembre 2026. Résolution d'essai (hors dépôt) : crypto-bigint 0.7.12, curve25519-dalek 5.1.0 seule
-# et libcrux-kem 0.0.12, donc quatre exceptions sur cinq à retirer ; RUSTSEC-2026-0173 resterait
-# (hax-lib-macros). Cette montée change les versions épinglées du salon (libcrux-sha3 passerait à
-# 0.0.13) : revue de chaîne d'approvisionnement et décision du propriétaire avant tout, puis retrait
-# des entrées ici et dans deploy/osv-exceptions.txt.
+# État au 24 décembre 2026 (cargo-audit 0.23.0, base d'avis du jour), après le passage du salon à
+# OpenMLS 0.10.0 et openmls_rust_crypto 0.7.0 (décision du propriétaire du même jour ; revue
+# docs/conception/revues/2026-12-24-revue-openmls-0-10.md) : quatre exceptions retirées, les
+# versions visées ne sont plus dans Cargo.lock (RUSTSEC-2026-0387, crypto-bigint 0.5.5 ;
+# RUSTSEC-2026-0330 et -0331, libcrux-kem 0.0.9 ; RUSTSEC-2026-0620, curve25519-dalek 4.1.3).
+# Sans ce fichier, `cargo audit --deny warnings` ne rend plus qu'un avis, celui-ci.
 [advisories]
 ignore = [
-    # crypto-bigint 0.5.5 (variabilité de temps). Tiré par p256/p384 d'openmls_rust_crypto ; la
-    # suite 0x004E du salon (X25519 + ML-KEM-768, Ed25519, AES-256-GCM, SHA-384, D42-49) n'utilise ni P-256 ni P-384.
-    # Le moteur refuse un KeyPackage ou un Welcome d'une autre suite AVANT toute vérification de
-    # signature (groupe.rs, `lire_key_package`, `entrer`). Reste atteignable : un membre
-    # authentifié qui met dans son Commit l'ajout d'un KeyPackage ECDSA (OpenMLS en vérifie la
-    # signature avant de refuser sa suite). Ce chemin ne vérifie qu'une signature sur des données
-    # publiques (aucune clé secrète dans le calcul) : une variabilité de temps n'y révèle rien.
-    # Correctif (>= 0.7.6) hors de portée d'OpenMLS 0.9.2. Revérifié le 13 novembre 2026 :
-    # crypto-bigint 0.7.9 à 0.7.11 publiées (0.7.6 à 0.7.8 retirées), mais elliptic-curve 0.13.8
-    # exige ^0.5 (`cargo update -p crypto-bigint@0.5.5 --precise 0.7.11` : refusé ; le 14 décembre,
-    # 0.7.12 : refusé de même, aucune 0.5.x corrigée).
-    # Réexamen : à la prochaine version stable d'OpenMLS, et au plus tard le 15 janvier 2027.
-    "RUSTSEC-2026-0387",
-    # libcrux-kem 0.0.9 (deux avis de panique). Présent dans Cargo.lock seulement par
-    # hpke-rs-libcrux, dépendance facultative de hpke-rs (fonction « libcrux », qu'openmls_rust_crypto
-    # n'active pas) : `cargo tree -i libcrux-kem --target all` n'affiche rien, il n'est compilé
-    # nulle part. Revérifié le 13 novembre 2026 : 0.0.10 (corrigée) publiée le 7 octobre, mais
-    # hpke-rs-libcrux 0.7.0 exige =0.0.9 (`cargo update -p libcrux-kem --precise 0.0.10` :
-    # refusé) ; il faudrait hpke-rs 0.8, qu'aucune version d'openmls_rust_crypto n'accepte encore
-    # (0.6.0, ^0.7 ; seule 0.7.0-rc.2, préversion, accepte ^0.8 au 14 décembre). Réexamen : même date.
-    "RUSTSEC-2026-0330",
-    "RUSTSEC-2026-0331",
-    # proc-macro-error2 2.0.1 (non maintenu, aucune version corrigée). Macro procédurale tirée par
-    # hax-lib-macros 0.3.7 (hax-lib, sous libcrux-sha3 0.0.10 de hpke-rs 0.7.0) : exécutée à la
-    # compilation seulement, absente du .wasm et des binaires ; hax-lib-macros 0.5.0 s'en passe mais
-    # reste hors de portée de hpke-rs 0.7 (refusé le 14 décembre). Réexamen : même date.
+    # proc-macro-error2 2.0.1 (non maintenu, aucune version corrigée ; avis d'information, pas une
+    # faille). Présent dans Cargo.lock seulement, jamais téléchargé ni compilé, pour aucune cible :
+    # `cargo tree -i proc-macro-error2` n'affiche rien (hôte, wasm32, iOS). Chaîne : hax-lib-macros
+    # 0.3.7 ← hax-lib 0.3.7 ← core-models 0.0.7 ← libcrux-intrinsics 0.0.11, sous
+    # `[target."cfg(hax)".dependencies]` (réglage de l'outil de preuve formelle hax, jamais posé par
+    # un build) ← libcrux-sha3 =0.0.13 ← hpke-rs 0.8.3 (dernière version) ← openmls_rust_crypto 0.7.0.
+    # Aucune sortie propre le 24 décembre 2026 : hax-lib-macros >= 0.4 s'en passe, mais core-models
+    # 0.0.7 (dernière version, juillet 2026) exige hax-lib ^0.3.7 (`cargo update -p hax-lib@0.3.7
+    # --precise 0.4.2` : refusé) ; pas de fonctionnalité à couper (dépendance de cible, pas
+    # facultative) ; un `[patch]` vers un fork non revu est exclu. Il faut une version de
+    # core-models sur hax-lib >= 0.4, reprise par libcrux-intrinsics, libcrux-sha3 puis hpke-rs.
+    # Réexamen : à la prochaine version de hpke-rs ou d'OpenMLS, et au plus tard le 15 janvier 2027.
     "RUSTSEC-2026-0173",
-    # curve25519-dalek 4.1.3 (erreur d'arithmétique de la multiplication scalaire du moteur
-    # AVX-512, avis du 29 novembre 2026). La 5.0.0 de Cargo.lock est passée à 5.1.0 (corrigée) ;
-    # la 4.1.3 reste, tirée par ed25519-dalek 2.2.0 et x25519-dalek 2.0.1 (OpenMLS 0.9.2,
-    # openmls_rust_crypto 0.6.0) : aucune 4.x corrigée (`cargo update -p curve25519-dalek@4.1.3` :
-    # rien ; la 4.2.0 est retirée de crates.io). Avis lu le 30 novembre (dépôt rustsec/advisory-db) : seul le moteur AVX-512 est
-    # touché (« serial », « fiat » et AVX2 sains), sur x86_64 seulement ; pour les 4.0.0 à 4.1.3
-    # il faut un Rust « nightly » ET un processeur AVX-512. Rien de cela chez nous : Rust stable
-    # épinglé (rust-toolchain.toml), site compilé en wasm32 (moteur « serial »), apps prévues
-    # sur ARM. Effet au pire selon l'avis : une signature Ed25519 valide jugée invalide ; X25519
-    # (multiplication « x seul ») non touché. Ne jamais compiler ce moteur en nightly.
-    # Revérifié le 14 décembre 2026 : avis inchangé (corrigé >= 5.1.0), toujours aucune 4.x corrigée.
-    # Réexamen : à la prochaine version stable d'OpenMLS, et au plus tard le 15 janvier 2027.
-    "RUSTSEC-2026-0620",
 ]
