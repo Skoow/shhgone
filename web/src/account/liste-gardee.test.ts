@@ -53,14 +53,15 @@ describe("clé de la liste gardée sur l'appareil", () => {
     }
   });
 
-  it("ancienne règle des 60 min : l'enregistrement « activite » est effacé au chargement", async () => {
+  it("enregistrements retirés (« activite » : 60 min ; « parcours » : D42-148) : effacés au chargement", async () => {
     const b = banc();
     await garder(b.x, KL);
     const m = [...b.idb.raw().get(COMPTE_DB)!.values()].find((s) => s.has("liste"))!;
-    m.set("activite", structuredClone(m.get("liste")));
-    expect(cles(b.idb)).toContain("activite");
+    for (const id of ["activite", "parcours"]) m.set(id, structuredClone(m.get("liste")));
+    expect(cles(b.idb)).toEqual(expect.arrayContaining(["activite", "parcours"]));
     expect(await rouvrir(b.x)).toEqual(KL);
     expect(cles(b.idb)).not.toContain("activite");
+    expect(cles(b.idb)).not.toContain("parcours");
   });
 
   it("autre compte sur l'appareil : rien ne se rouvre", async () => {

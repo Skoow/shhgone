@@ -1486,40 +1486,24 @@ describe("verrou d'ouverture : réglage dans le coffre de profil", () => {
   });
 });
 
-// Décision du 26 novembre (conception du compte §19) : sur ordinateur, le chemin de passkey qui a
-// marché est retenu sur l'appareil (base shhdrop-compte, chiffré, jamais envoyé), effacé par « Se
-// déconnecter » ; rien sur téléphone (parcours « defaut »).
-describe("chemin de passkey retenu sur ordinateur", () => {
-  it("création par le téléphone : « hybride » ; connexion par une passkey d'ordinateur déjà existante : « local » (D42-59) ; passkey de plateforme demandée par le téléphone : « local » ; déconnexion : oublié", async () => {
-    expect(await C.parcoursRetenu()).toBeNull();
+// D42-148 (24 décembre) : plus aucun chemin de passkey retenu sur l'appareil, sur ordinateur comme
+// sur téléphone.
+describe("aucun chemin de passkey retenu", () => {
+  it("ordinateur : création par le téléphone, connexion « local » puis « hybride » : rien de gardé ni d'envoyé", async () => {
     await C.preparerInscription(PREUVE);
     await C.creerPasskey("Lea", "fr", "hybride");
     await C.terminerInscription();
-    expect(await C.parcoursRetenu()).toBe("hybride");
-    expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil", "shhdrop-compte"]);
-    // Connexion par « Utiliser une passkey de cet ordinateur » (le navigateur ne dit pas où était
-    // la passkey) : « local », toujours lu et proposé d'abord à la connexion suivante.
+    expect(gardes()).not.toContain("parcours");
     recharger();
     expect(await C.seConnecter("local", P)).toBe("ouvert");
-    expect(await C.parcoursRetenu()).toBe("local");
-    // Rien de ce choix ne part au serveur.
-    expect(srv.requetes.map((r) => r.brut).join("\n")).not.toMatch(/parcours|hybride|"local"/);
-    // Connexion par le téléphone : « hybride ».
     recharger();
     expect(await C.seConnecter("hybride", P)).toBe("ouvert");
-    expect(await C.parcoursRetenu()).toBe("hybride");
-    await C.seDeconnecter();
-    expect(await C.parcoursRetenu()).toBeNull();
-    expect([...idb.raw().keys()]).toEqual(["shhdrop-appareil"]); // clé d'appareil gardée (D42-119)
-    // Passkey créée « par le téléphone » mais rendue par la plateforme (synchronisée ici) : « local ».
-    brancher(new FauxAuthentificateur({ prf: "creation", attachement: "platform" }));
-    await C.preparerInscription(PREUVE);
-    await C.creerPasskey("Zoe", "fr", "hybride");
-    await C.terminerInscription();
-    expect(await C.parcoursRetenu()).toBe("local");
+    expect(gardes().sort()).toEqual(["gens", "session"]);
+    expect(srv.requetes.map((r) => r.brut).join("\n")).not.toMatch(/parcours|hybride|"local"/);
+    expect("parcoursRetenu" in C).toBe(false);
   });
 
-  it("parcours « defaut » (téléphone) : aucun chemin retenu (seuls les gen vus, D42-43, et la session gardée, D42-65)", async () => {
+  it("parcours « defaut » (téléphone) : seuls les gen vus (D42-43) et la session gardée (D42-65)", async () => {
     await inscription();
     recharger();
     expect(await C.seConnecter("defaut", P)).toBe("ouvert");

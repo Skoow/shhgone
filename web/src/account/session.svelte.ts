@@ -31,8 +31,8 @@ import { marquerRanges, synchroniserPass } from "./pass";
 import { netParDefaut, type Ceremonie, type Net, type Preuve } from "./api";
 import { aleatoire32, clesDuCompte, enveloppePrf, enveloppeRecup, ouvrirEnveloppesPrf, ouvrirRecup, type ClesCompte } from "./keys";
 import { creerCoffre, ouvrir, priveDeJson, priveEnJson, priveVide, profilDeJson, profilEnJson, REGLAGES_DEFAUT, sceller, VERROU_DEFAUT, type Coffre, type CoffrePrive, type Profil, type ReglageVerrou, type Sorte, type ThemeCompte } from "./vaults";
-import { estMobile, lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
-import { ecrireReglageVerrou as ecrireReglageVerrouGarde, effacer, idbDuNavigateur, lire, lireCle, lireGens, lireParcours, lireReglageVerrou, sauver, sauverCle, sauverGens, sauverParcours, type ParcoursRetenu } from "./persist";
+import { lienPasskey, lienSession, nomAppareil, ouvrirEtiquette, scellerEtiquette } from "./device";
+import { ecrireReglageVerrou as ecrireReglageVerrouGarde, effacer, idbDuNavigateur, lire, lireCle, lireGens, lireReglageVerrou, sauver, sauverCle, sauverGens } from "./persist";
 import { reparer, type Lien, type Resultat } from "./reparation";
 import { defiRecup, signerAppareil } from "./appareil";
 import * as listeGardee from "./liste-gardee";
@@ -61,7 +61,7 @@ export { ErreurPartages, ErreurPass } from "./suppression";
 export type { OffreCompte } from "./offres";
 export { passkeysDisponibles };
 export { estMobile } from "./device";
-export type { Parcours, ParcoursCreation, ParcoursRetenu };
+export type { Parcours, ParcoursCreation };
 
 type Bytes = Uint8Array<ArrayBuffer>;
 type PseudoMoteur = Pick<SalonEngine, "pseudoValide" | "cleUnicite" | "pseudoReserve">;
@@ -230,7 +230,7 @@ let ajoutEnCours: { etape: string; c: Creation; nom: string; parcours: ParcoursC
  * Nouvel appareil en attente (D42-119) : jeton de device/wait et ce qu'il faut pour finir la
  * connexion à l'arrivée (sortie PRF de la passkey, ou KEK_r de la clé), en mémoire seulement.
  */
-let enAttente: { jeton: string; sorte: "passkey"; a: { prf: Bytes | null; attachement: "platform" | "cross-platform" | null }; parcours: Parcours } | { jeton: string; sorte: "cle"; kekR: Bytes } | null = null;
+let enAttente: { jeton: string; sorte: "passkey"; a: { prf: Bytes | null } } | { jeton: string; sorte: "cle"; kekR: Bytes } | null = null;
 /** Connexion par passkey dont les données ne s'ouvrent pas ici : clé de récupération attendue. */
 let cleAttendue: { ouv: api.Ouverture; prf: Bytes | null } | null = null;
 /** Nouvelle clé de récupération montrée, pas encore enregistrée. */
@@ -745,7 +745,6 @@ export async function terminerInscription(): Promise<void> {
     c.prf?.fill(0);
     creee = null;
     inscription = null;
-    await retenirParcours(c.parcours, c.c.attachement);
     await ouvrirSession({ jeton: r.session, h, kCompte, credId: c.c.credId, recupere: false, cleLocale: !avecPrf, profil: { blob: blobProfil, gen: 1 }, prive: { valeur: premierPrive, gen: 1 } });
     // Nom de la session, lié à son sid (CETQ2) : posé maintenant qu'elle existe.
     if (ouverte) await nommerSession(ouverte);
@@ -797,32 +796,6 @@ function garderCle(o: Ouverte): Promise<void> {
   });
 }
 
-// --- Chemin de passkey retenu sur ordinateur (décision du 26 novembre, conception du compte §19) ---
-
-/**
- * Le chemin qui a marché la dernière fois sur cet ordinateur (« hybride » : téléphone par QR ;
- * « local » : cet ordinateur), lu sur l'appareil seulement (base du compte, persist.ts), ou null.
- * Téléphone et tablette : toujours null (parcours « defaut », rien n'est retenu).
- */
-export async function parcoursRetenu(): Promise<ParcoursRetenu | null> {
-  const idb = deps.idb();
-  if (!idb || estMobile()) return null;
-  return lireParcours(idb).catch(() => null);
-}
-
-/**
- * Retient le chemin d'une cérémonie réussie sur ordinateur : d'après ce que dit le navigateur
- * (une passkey de plateforme, même demandée « par le téléphone », vaut « local » : passkey
- * synchronisée sur ce Mac ou ce Chrome), sinon d'après le chemin demandé. Au mieux, jamais envoyé.
- */
-async function retenirParcours(parcours: Parcours, attachement: "platform" | "cross-platform" | null): Promise<void> {
-  if (parcours === "defaut") return;
-  const idb = deps.idb();
-  if (!idb) return;
-  const p: ParcoursRetenu = attachement === "platform" ? "local" : attachement === "cross-platform" ? "hybride" : parcours;
-  await sauverParcours(idb, p).catch(() => undefined);
-}
-
 // --- Connexion (§3.2, §3.3, §5.3) --------------------------------------------------------------
 
 /** Charge la cérémonie de connexion avant le clic (à l'ouverture de la page). */
@@ -855,14 +828,13 @@ export async function seConnecter(parcours: Parcours, preuve: () => Promise<Preu
     throw e;
   }
   if ("attente" in ouv) {
-    attendreAccord({ jeton: ouv.jeton, sorte: "passkey", a: { prf: a.prf, attachement: a.attachement }, parcours }, ouv.fin);
+    attendreAccord({ jeton: ouv.jeton, sorte: "passkey", a: { prf: a.prf } }, ouv.fin);
     return "attente";
   }
-  return finirConnexion(ouv, a, parcours);
+  return finirConnexion(ouv, a);
 }
 
-async function finirConnexion(ouv: api.Ouverture, a: { prf: Bytes | null; attachement: "platform" | "cross-platform" | null }, parcours: Parcours): Promise<"ouvert" | "cle_requise"> {
-  await retenirParcours(parcours, a.attachement);
+async function finirConnexion(ouv: api.Ouverture, a: { prf: Bytes | null }): Promise<"ouvert" | "cle_requise"> {
   const parEnveloppe = a.prf ? await ouvrirEnveloppesPrf(a.prf, ouv.h, ouv.credId, ouv.enveloppes) : null;
   let kCompte: Bytes | null = parEnveloppe;
   const idb = deps.idb();
@@ -992,7 +964,7 @@ export async function verifierAttente(): Promise<"attente" | "ouvert" | "cle_req
   }
   enAttente = null;
   account.attente = null;
-  if (e.sorte === "passkey") return finirConnexion(r as api.Ouverture, e.a, e.parcours);
+  if (e.sorte === "passkey") return finirConnexion(r as api.Ouverture, e.a);
   return finirRecup(r as api.OuvertureRecup, e.kekR);
 }
 

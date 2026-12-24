@@ -21,7 +21,6 @@ const C = vi.hoisted(() => ({
   preparerAjout: vi.fn(),
   ajouterPasskey: vi.fn(),
   deuxiemeGesteAjout: vi.fn(),
-  parcoursRetenu: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 // Preuve anti-robot (routes/compte/preuve.ts) : double ; `pret` : calcul fini ou non au moment de partir.
@@ -49,7 +48,6 @@ beforeEach(() => {
   });
   C.preparerAjout.mockResolvedValue("pret");
   C.ajouterPasskey.mockResolvedValue("ajoutee");
-  C.parcoursRetenu.mockResolvedValue(null);
   for (const f of Object.values(PV)) f.mockReset();
   PV.preuvePrete.mockReturnValue(true);
   PV.obtenirPreuve.mockResolvedValue(PREUVE);
@@ -349,12 +347,11 @@ describe("connexion sur ordinateur", () => {
 });
 
 // Depuis le 2 décembre (décision du propriétaire) : sur ordinateur, toujours par le téléphone ;
-// un « cet ordinateur » retenu d'avant n'est plus lu, et aucun bouton « cet ordinateur ».
+// aucun bouton « cet ordinateur ».
 describe("connexion sur ordinateur : plus de passkey de cet ordinateur", () => {
   beforeEach(() => appareil("ordinateur"));
 
   it("aucun bouton « Utiliser une passkey de cet ordinateur », un seul chemin : le téléphone", async () => {
-    C.parcoursRetenu.mockResolvedValue("local");
     await monter(Connexion);
     expect(texte()).not.toContain("passkey de cet ordinateur");
     expect(texte()).toContain("Scannez le QR code qui va s'afficher");

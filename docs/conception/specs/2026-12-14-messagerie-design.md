@@ -233,7 +233,7 @@ lot de corrections du 16 décembre.
   plus longtemps (commit externe). **Retour borné** : 24 h d'essais depuis le premier échec répondu par le serveur (une coupure réseau ne compte pas), ou 3 réponses « boîte
   inconnue » de suite ; ensuite la conversation est « perdue » (visible), ses envois aussi, et elle n'est plus
   écoutée (lot du 16 décembre, décision 3).
-- **Vie d'une boîte** : effacée (lecteurs et point compris) **13 mois** (395 jours) après sa dernière ouverture,
+- **Vie d'une boîte** : effacée (lecteurs et point compris) **430 jours** (un peu plus de 14 mois ; 395 jours avant le 24 décembre, D42-148) après sa dernière ouverture,
   c'est-à-dire le dernier dépôt ou abonnement (noté au plus une fois par jour), pour qu'une conversation gardée
   puisse toujours reprendre ; une boîte jamais utilisée, 30 jours après sa création. Une demande jamais acceptée
   est abandonnée chez l'expéditeur après 29 jours (avant la purge du serveur, comptée au jour UTC).

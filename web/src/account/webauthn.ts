@@ -230,7 +230,7 @@ export type Assertion = {
   credential: Obj;
   credId: Bytes;
   prf: Bytes | null;
-  /** Où était la passkey, si le navigateur le dit (jamais envoyé ; §19 : chemin retenu). */
+  /** Où était la passkey, si le navigateur le dit (jamais envoyé). */
   attachement: "platform" | "cross-platform" | null;
 };
 

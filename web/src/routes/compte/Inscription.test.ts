@@ -28,7 +28,6 @@ const C = vi.hoisted(() => ({
   preparerAjout: vi.fn(),
   ajouterPasskey: vi.fn(),
   deuxiemeGesteAjout: vi.fn(),
-  parcoursRetenu: vi.fn(),
 }));
 vi.mock("../../account/session.svelte", async (orig) => ({ ...(await orig<object>()), ...C }));
 vi.mock("./preuve", () => ({ obtenirPreuve: async () => PREUVE }));
@@ -58,7 +57,6 @@ beforeEach(() => {
   C.passkeyCreee.mockReturnValue("ici");
   C.preparerAjout.mockResolvedValue("pret");
   C.ajouterPasskey.mockResolvedValue("ajoutee");
-  C.parcoursRetenu.mockResolvedValue(null);
 });
 afterEach(() => {
   demonter();
@@ -409,7 +407,6 @@ describe("inscription sur ordinateur", () => {
     expect(() => bouton("Créer avec une passkey")).toThrow();
     expect(() => bouton("Créer avec cet ordinateur")).toThrow();
     expect(document.querySelector("[data-autre]")).toBeNull();
-    expect(C.parcoursRetenu).not.toHaveBeenCalled();
     saisir("Pseudo", "Lea");
     await presser("Créer avec mon téléphone");
     expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "hybride");
@@ -491,23 +488,5 @@ describe("anti-robot de l'inscription", () => {
     stop();
     await presser("Créer avec une passkey");
     expect(C.creerPasskey).toHaveBeenCalledWith("Lea", "fr", "defaut");
-  });
-});
-
-// D42-59 : un « cet ordinateur » retenu (écrit avant le 2 décembre, ou par une connexion avec une
-// passkey d'ordinateur) ne change rien à l'inscription : toujours le téléphone.
-describe("inscription sur ordinateur : chemin retenu ignoré", () => {
-  beforeEach(() => appareil("ordinateur"));
-
-  it("« cet ordinateur » retenu : toujours « Créer avec mon téléphone », QR expliqué", async () => {
-    C.parcoursRetenu.mockResolvedValue("local");
-    await monter(Inscription);
-    await attendre();
-    expect(texte()).toContain("Scannez le QR code qui va s'afficher");
-    expect(bouton("Créer avec mon téléphone").getAttribute("type")).toBe("submit");
-    expect(() => bouton("Créer avec cet ordinateur")).toThrow();
-    saisir("Pseudo", "Lea");
-    await presser("Créer avec mon téléphone");
-    expect(C.creerPasskey).toHaveBeenLastCalledWith("Lea", "fr", "hybride");
   });
 });

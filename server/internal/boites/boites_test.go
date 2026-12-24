@@ -742,8 +742,8 @@ func TestLirePointBoiteInconnue(t *testing.T) {
 	}
 }
 
-// Boîte effacée, lecteurs, trames et point compris, 395 jours après son dernier dépôt.
-func TestBoite395Jours(t *testing.T) {
+// Boîte effacée, lecteurs, trames et point compris, 430 jours après son dernier dépôt.
+func TestBoite430Jours(t *testing.T) {
 	b := nouveauBanc(t)
 	e, _ := b.boite(t, alea32())
 	b.clk.Add(10 * 24 * time.Hour)
@@ -751,7 +751,7 @@ func TestBoite395Jours(t *testing.T) {
 	if err := b.s.PoserPoint(e, point(1, 0)); err != nil {
 		t.Fatal(err)
 	}
-	b.clk.Add(394 * 24 * time.Hour)
+	b.clk.Add(429 * 24 * time.Hour)
 	if err := b.s.Purger(b.clk.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -1018,14 +1018,14 @@ func TestPurgeParLots(t *testing.T) {
 	}
 }
 
-// La durée de vie d'une boîte compte depuis son dernier dépôt ou abonnement : abonnée à J + 394,
-// gardée à J + 395 ; l'abonnement n'écrit qu'une fois par jour.
+// La durée de vie d'une boîte compte depuis son dernier dépôt ou abonnement : abonnée à J + 429,
+// gardée à J + 430 ; l'abonnement n'écrit qu'une fois par jour.
 func TestBoiteGardeeSiOuverte(t *testing.T) {
 	b := nouveauBanc(t)
 	l := alea32()
 	e, id := b.boite(t, l)
 	b.deposer(t, e, trames(1))
-	b.clk.Add(394 * 24 * time.Hour)
+	b.clk.Add(429 * 24 * time.Hour)
 	changes := func() int { return b.compter(t, `SELECT total_changes()`) }
 	avant := changes()
 	if _, _, err := b.abonner(id, l); err != nil {

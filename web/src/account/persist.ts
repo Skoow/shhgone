@@ -8,9 +8,6 @@
 //   déconnecter » ;
 // - « cle » : clé locale de l'appareil (h, K_compte), gardée quand la passkey n'ouvre pas les données ici (pas de PRF, ou sortie PRF sans enveloppe) : sinon chaque
 //   connexion redemanderait la clé de récupération (§5.5). L'écran le dit.
-// - « parcours » (décision du 26 novembre, conception du compte §19) : sur ordinateur seulement,
-//   le dernier chemin de passkey qui a marché (« hybride » : téléphone par QR ; « local » : cet
-//   ordinateur), pour le proposer d'abord la fois suivante. Un seul mot, jamais envoyé ; effacé par « Se déconnecter » avec le reste.
 // - « gens » (décision du propriétaire du 1er décembre, D42-43) : les plus grands numéros de
 //   version (`gen`) vus des deux coffres du compte : à la connexion
 //   suivante, un coffre plus ancien que le dernier vu ici est refusé (retour en arrière par le
@@ -25,7 +22,9 @@
 //   l'appareil change.
 // - « verrou » (décision du propriétaire du 16 décembre) : copie du réglage du verrou d'ouverture
 //   (coffre de profil), seulement pour décider au chargement avant la lecture du profil ; remplacée
-//   à chaque lecture du profil. L'ancien enregistrement « activite » (60 min, retiré) est effacé.
+//   à chaque lecture du profil.
+// Les anciens enregistrements « activite » (60 min) et « parcours » (chemin de passkey retenu sur
+// ordinateur, retiré le 24 décembre, D42-148) sont effacés au chargement.
 // Honnêtement : la clé de chiffrement est sur le même appareil ; cela ne protège que d'une
 // lecture naïve du stockage. La vraie protection est le verrouillage de l'appareil (R13).
 // « Se déconnecter » supprime la base entière (clé comprise) : la clé de récupération sera
@@ -39,15 +38,13 @@ import { lireVerrou, VERROU_DEFAUT, type ReglageVerrou } from "./vaults";
 export const COMPTE_DB = "shhdrop-compte";
 const SESSION = "session";
 const CLE = "cle";
-const PARCOURS = "parcours";
 const GENS = "gens";
 const LISTE = "liste";
 const VERROU = "verrou";
-type Id = typeof SESSION | typeof CLE | typeof PARCOURS | typeof GENS | typeof LISTE | typeof VERROU;
+type Id = typeof SESSION | typeof CLE | typeof GENS | typeof LISTE | typeof VERROU;
 const AAD = {
   [SESSION]: /* @__PURE__ */ utf8("shhdrop-compte/v2/session"),
   [CLE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/cle"),
-  [PARCOURS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/parcours"),
   [GENS]: /* @__PURE__ */ utf8("shhdrop-compte/v2/gens"),
   [LISTE]: /* @__PURE__ */ utf8("shhdrop-compte/v2/liste"),
   [VERROU]: /* @__PURE__ */ utf8("shhdrop-compte/v2/verrou"),
@@ -163,19 +160,6 @@ export async function lireCle(idb: IDBFactory, h: Uint8Array): Promise<Bytes | n
   }
 }
 
-/** Chemin de passkey retenu sur un ordinateur (§19) : « hybride » (téléphone, QR) ou « local ». */
-export type ParcoursRetenu = "hybride" | "local";
-
-export async function sauverParcours(idb: IDBFactory, p: ParcoursRetenu): Promise<void> {
-  await ecrire(idb, PARCOURS, { p });
-}
-
-/** Le chemin retenu, ou null (aucun, illisible ; aucune base n'est créée par la lecture). */
-export async function lireParcours(idb: IDBFactory): Promise<ParcoursRetenu | null> {
-  const o = await relire(idb, PARCOURS);
-  return o?.p === "hybride" || o?.p === "local" ? o.p : null;
-}
-
 export type GensVus = { genProfil: number; genPrive: number };
 
 /** Empreinte du compte pour « gens » : SHA-256(étiquette ‖ h), jamais h lui-même. */
@@ -237,10 +221,12 @@ export async function effacerListe(idb: IDBFactory): Promise<void> {
   if (await b.exists()) await b.del(LISTE);
 }
 
-/** Retire l'enregistrement « activite » de l'ancienne règle des 60 min (rien n'est créé sans base). */
-export async function retirerActivite(idb: IDBFactory): Promise<void> {
+/** Retire les enregistrements qui ne servent plus : « activite » (60 min), « parcours » (D42-148). Rien n'est créé sans base. */
+export async function retirerAnciens(idb: IDBFactory): Promise<void> {
   const b = base(idb);
-  if (await b.exists()) await b.del("activite");
+  if (!(await b.exists())) return;
+  await b.del("activite");
+  await b.del("parcours");
 }
 
 /** Réglage du verrou gardé pour le compte h ; absent, autre compte ou illisible : actif, 5 min. */
@@ -319,7 +305,7 @@ export function inscrireAvantEffacer(idb: IDBFactory, f: () => Promise<void>): (
 }
 
 /**
- * Déconnexion : la base entière disparaît (session gardée, clé locale, chemin retenu, gen vus, clé de
+ * Déconnexion : la base entière disparaît (session gardée, clé locale, gen vus, clé de
  * chiffrement), après l'arrêt de ce qui l'écrit encore (sinon une écriture la recréerait sous une clé neuve).
  */
 export async function effacer(idb: IDBFactory): Promise<void> {

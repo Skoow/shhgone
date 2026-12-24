@@ -601,6 +601,8 @@ Remplace, pour le site, les écrans de la conception compte §21.15.1 (accueil c
 
 ### 21.2 Chemin de passkey retenu sur ordinateur (§19)
 
+> **Retiré le 24 décembre (D42-148)** : plus aucun chemin n'est retenu (`parcoursRetenu` et l'enregistrement « parcours » retirés ; un ancien enregistrement est effacé au chargement). Depuis D42-59, plus aucun écran ne le lisait.
+>
 > **Depuis D42-59 (2 décembre)** : le chemin retenu ne sert plus qu'à la **connexion** ; l'inscription l'ignore (toujours le téléphone). Un « local » déjà enregistré se lit toujours (passkey d'ordinateur existante proposée d'abord) ; le format de l'enregistrement ne change pas.
 
 - Sur ordinateur seulement, après une cérémonie **réussie** (compte créé ; connexion par passkey), l'appareil retient le chemin qui a marché : « local » si le navigateur dit que la passkey était de plateforme (`authenticatorAttachment: "platform"`, passkey synchronisée sur ce Mac ou ce Chrome, même demandée « par le téléphone »), « hybride » si elle était sur un autre appareil, sinon le chemin demandé. La fois suivante, à la connexion comme à la création, ce chemin est le bouton principal ; l'autre reste en second (le QR n'est expliqué que si le téléphone est proposé d'abord).
