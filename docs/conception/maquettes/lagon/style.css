@@ -653,3 +653,11 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .dem{gap:8px}.app .dem .rond{width:40px;height:40px}.dem .ic{width:19px;height:19px}.app :where(.dem .rond.d){color:var(--br)!important}
 .monte{top:calc(max(58px,env(safe-area-inset-top)) + 54px)}
 .prot .pied>span:has(.mince){box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 18%,transparent)}
+/* Appel et vidéo : une seule capsule, comme celle du nom, avec un trait au milieu. */
+.app .paire{display:flex;align-items:center;height:50px;padding:0 3px;border-radius:25px;background-image:none!important;background-color:color-mix(in srgb,var(--encre) 8%,transparent)!important;box-shadow:inset 0 0 0 1.5px var(--b2c)!important}
+.app .paire .rond{width:46px;height:44px;background:none!important;box-shadow:none!important}.app .paire .rond+.rond{position:relative}.app .paire .rond+.rond::before{content:"";position:absolute;left:-1px;top:11px;bottom:11px;width:1.5px;background:var(--b2c)}
+/* Demandes répétées : le nombre de fois, à côté du nom. */
+.fois{flex:none;margin-left:6px;padding:0 7px;height:19px;border-radius:10px;font-style:normal;font-size:12px;font-weight:700;line-height:19px;color:var(--br);box-shadow:inset 0 0 0 1.2px var(--br);display:inline-block;vertical-align:middle}
+/* « Lire » un vocal : même pastille que « Traduit », au pied de la bulle. */
+.peau:has(.voc .lire){min-width:196px}.app .voc .lire{position:absolute;left:12px;bottom:8px;z-index:1;width:auto;height:20px;display:flex;align-items:center;gap:4px;padding:0 8px 0 6px;border-radius:10px;font-size:12px;font-weight:600;color:var(--gris);background:none!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 34%,transparent)!important}.app .voc .lire .ic{width:13px;height:13px}.voc .lire i{font-style:normal}
+.voc .lire[aria-expanded=false] i+i,.voc .lire[aria-expanded=true] i:first-of-type{display:none}.app .voc .lire[aria-expanded=true]{color:var(--action)}

@@ -80,7 +80,7 @@ const codeQR = () => { const { n, d } = QR; let s = ""; const c = n / 2;
 
 const pileDem = () => `<span class="piled">${demandes.slice(0, 3).map((d) => av(d[0])).join("")}</span>`;
 const communs = (q) => Object.keys(GROUPES).filter((k) => GROUPES[k].m.includes(q) && !demandes.some((d) => d[0] === k));
-let demandes = [["rando", "Rando", "Proposé par Lina", 1, "lina"], ["ines24", "Inès", "On s'est vues chez Awa samedi, je te renvoie les photos du lac"], ["karim7", "Karim", "C'est Karim du club", 2]];
+let demandes = [["rando", "Rando", "Proposé par Lina", 1, "lina"], ["ines24", "Inès", "On s'est vues chez Awa samedi, je te renvoie les photos du lac"], ["karim7", "Karim", "C'est Karim du club", 3]];
 let themeApp = "minuit", dessins = true, enLigne = true, nomMoi = "Hugo", dou = "contacts";
 const nuitOn = () => racine.classList.contains("nuit");
 const vignettes = (choisi, a) => Object.entries(THEMES).map(([k, { n }]) => `<button role="radio" aria-checked="${k === choisi}" data-a="${a}" data-t="${k}"><span class="vi" data-teint="${k}" style="background-image:url(${fond(k, nuitOn())});--motif:${motifDe(k)}"><i></i><i></i><i></i><em>${ic("check")}</em></span>${n}</button>`).join("");
@@ -92,7 +92,7 @@ const DUREES = [["Dès lu", 30], ["1 h", 3600], ["1 jour", 86400], ["7 jours", 6
 const PRESENCE = { lina: [1, "En ligne"], max: [0, "Vu il y a 14 min"], awa: [0, "Vu hier à 22:10"], noe: [0, "Vu hier à 21:40"], sarah: [0, "Hors ligne"], _: 0 };
 const presence = (k) => { const p = GROUPES[k] ? [2, GROUPES[k].m.length + " membres" + (GROUPES[k].fin ? `, encore ${reste(GROUPES[k])}` : "")] : PRESENCE[k]; return p && (enLigne || p[0] === 2) ? `<small class="${p[0] === 1 ? "la" : ""}">${p[1]}</small>` : ""; };
 const jour = (t) => `<span class="jour">${t}</span>`;
-const VOCAL = (g) => `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, g)}<button class="lire" data-a="transcrit" aria-expanded="false" aria-label="Lire le message vocal">${ic("text-aa")}</button></div>`;
+const VOCAL = (g) => `<div class="voc"><button data-a="ecoute" aria-label="Écouter">${ic("play!")}</button><button class="vit" data-a="vitesse" aria-label="Vitesse">1×</button>${onde(30, g)}<button class="lire" data-a="transcrit" aria-expanded="false" aria-label="Lire le message vocal">${ic("subtitles")}<i>Lire</i><i>Masquer</i></button></div>`;
 // Message reçu dans une autre langue : l'original, et un bouton qui le remplace par sa traduction.
 const etranger = (o, t) => `<span class="trad">${t}</span><span class="orig">${o}</span><button class="trb" data-a="traduit" aria-label="Voir l'original ou la traduction">${ic("translate")}<i>Traduit</i><i>Original</i></button>`;
 // Le répondeur garde l'allure de l'appel : fond de nuit et halos autour de la lecture.
@@ -249,7 +249,7 @@ class App {
       repondre: () => { const x = this.cible; this.ferme(); this.repond(x); },
       infonom: () => this.feuille(`<h2>Deux noms</h2><dl><dt>Nom affiché</dt><dd>Celui que tes contacts voient. Tu le changes quand tu veux ; il reste chiffré.</dd><dt>Nom de compte</dt><dd>Unique. C'est lui qu'on cherche pour te trouver.</dd></dl>`),
       sansrep: () => $(".cite", this.el)?.remove(),
-      demandes: () => { const l = ([k, n, mot, fois]) => `<div class="dem" data-k="${k}"><button class="p" data-a="carre" data-k="${k}">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button><button class="rond non" data-a="refuse" aria-label="Supprimer la demande de ${n}">${ic("x")}</button><button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button></div>`, lot = (t, d) => d.length ? `<div class="lot"><h3>${t}</h3>${d.map(l).join("")}</div>` : "";
+      demandes: () => { const l = ([k, n, mot, fois]) => `<div class="dem" data-k="${k}"><button class="p" data-a="carre" data-k="${k}">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}${fois > 1 ? `<i class="fois" aria-label="${fois} demandes">×${fois}</i>` : ""}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button><button class="rond non" data-a="refuse" aria-label="Supprimer la demande de ${n}">${ic("x")}</button><button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button></div>`, lot = (t, d) => d.length ? `<div class="lot"><h3>${t}</h3>${d.map(l).join("")}</div>` : "";
         this.feuille(`<h2>Demandes</h2>${lot("De tes contacts", demandes.filter((d) => d[4])) + lot("Tu ne les connais pas", demandes.filter((d) => !d[4])) || `<p class="vide">Aucune demande</p>`}`); },
       accepte: () => this.repondDemande(b, true), refuse: () => this.repondDemande(b, false),
       vocune: () => { b.setAttribute("aria-pressed", this.vocal.classList.toggle("en1")); },

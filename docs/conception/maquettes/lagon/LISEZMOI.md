@@ -96,6 +96,8 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
+- 24 décembre (décisions du propriétaire) : appel et vidéo dans une seule capsule avec un trait au milieu, comme celle du nom. Demandes
+  répétées : « ×3 » à côté du nom. Vocal reçu : le rond « Aa » devient une pastille « Lire » au pied de la bulle, comme « Traduit ».
 - 24 décembre (décisions du propriétaire) : teintes du message protégé tirées du thème choisi (moins d'écart avec les bulles), heure
   entourée et temps de suppression affichés dessus. Non lus : plus de pastille dans le fil ; on arrive en bas, et une bulle flottante
   « 2 messages non lus » en haut y remonte tant qu'ils n'ont pas été vus ; le bouton rond ramène en bas. Demandes : trois boutons
