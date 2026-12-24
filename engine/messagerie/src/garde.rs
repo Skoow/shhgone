@@ -143,11 +143,12 @@ impl Conv {
     }
 
     pub fn en_json(&self) -> Value {
+        let minimal = self.mls.is_empty() && self.lecture == [0; 32];
         json!({
             "ik_autre": b64u(&self.ik_autre),
             "boite": b64u(&self.boite),
             "ecriture": b64u(&self.ecriture),
-            "lecture": b64u(&self.lecture),
+            "lecture": if minimal { String::new() } else { b64u(&self.lecture) },
             "mls": b64u(&self.mls),
             "curseur": self.curseur,
             "envois": en_envois(&self.envois),
@@ -176,12 +177,18 @@ impl Conv {
     pub fn de_json(j: &Value) -> Option<Self> {
         let j = j.as_object()?;
         let maj = entier(j.get("maj")?)?;
+        let mls = Zeroizing::new(octets(j.get("mls")?)?);
+        // Enregistrement minimal (retour sans état ici) : ni état MLS, ni jeton de lecture.
+        let lecture = match j.get("lecture")? {
+            Value::String(l) if l.is_empty() && mls.is_empty() => [0; 32],
+            l => tab(l)?,
+        };
         Some(Self {
             ik_autre: tab(j.get("ik_autre")?)?,
             boite: tab(j.get("boite")?)?,
             ecriture: tab(j.get("ecriture")?)?,
-            lecture: tab(j.get("lecture")?)?,
-            mls: Zeroizing::new(octets(j.get("mls")?)?),
+            lecture,
+            mls,
             curseur: entier(j.get("curseur")?)?,
             envois: liste(j.get("envois")?, de_envoi)?,
             accepte: j.get("accepte")?.as_bool()?,

@@ -119,6 +119,11 @@ fn lectures() -> Vec<Value> {
         "refuses",
         json!([]),
     );
+    let minimale = avec(
+        avec(vide_relue.clone(), "lecture", json!("")),
+        "retour_depuis",
+        json!(T + 3),
+    );
     let en_trop = avec(
         avec(complete(), "c", json!("empreinte")),
         "inconnu",
@@ -129,6 +134,7 @@ fn lectures() -> Vec<Value> {
         json!({ "nom": "champs_absents_lus_par_defaut", "json": ancienne, "relu": relue }),
         json!({ "nom": "listes_vides_et_nuls", "json": vide, "relu": vide_relue }),
         json!({ "nom": "cles_inconnues_ignorees", "json": en_trop, "relu": complete() }),
+        json!({ "nom": "minimale_sans_lecture_ni_mls", "json": minimale, "relu": minimale }),
     ]
 }
 
