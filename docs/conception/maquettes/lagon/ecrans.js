@@ -248,6 +248,7 @@ const ACT = {
   idhors(x, b) {
     if (b.dataset.i === "0" && !IDS[0].hl) return x.feuille(`<h2>Ne pas déranger</h2><p class="aide">Tes messages arrivent sans bruit ni notification. Les alertes graves passent toujours : appel à l'aide, Famille, sécurité du compte.</p>${["1 heure", "8 heures", "Jusqu'à ce que je l'arrête"].map((t) => `<button class="ligne" data-a="idcalme" data-t="${t}"><span>${t}</span></button>`).join("")}`);
     const d = IDS[b.dataset.i], r = b.closest(".idr"); d.hl = !d.hl; b.setAttribute("aria-pressed", d.hl); r.classList.toggle("hl", d.hl); $(".m span", r).textContent = idsous(d); x.dit(d.hl ? "Identité hors ligne" : +b.dataset.i ? "De nouveau en ligne" : "Notifications rétablies"); },
+  prisinfo(x) { x.feuille(`<h2>Prise à l'instant</h2><p class="aide">Sarah a pris cette photo avec l'appareil photo de Shhgone, hier à 18:40. Elle ne vient pas de sa galerie et n'a pas été retouchée. Cette marque est affichée par ton app, hors de l'image : une image ne peut pas l'imiter.</p>`); },
   idcalme(x, b) { IDS[0].hl = b.dataset.t; ACT.identites(x); x.dit("Ne pas déranger"); },
   idjette(x, b) { x.sur("Supprimer cette identité ?", "Ses discussions et son nom de compte sont effacés, chez toi et sur le serveur.", "Supprimer", "idjetteoui", "identites"); x.jette = +b.dataset.i; },
   idjetteoui(x) { IDS.splice(x.jette, 1); idc = 0; x.ferme(); relit(x); x.dit("Identité supprimée"); },

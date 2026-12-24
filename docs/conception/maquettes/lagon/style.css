@@ -671,3 +671,5 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .rdv.valide .rep{opacity:1;margin-top:4px}.rdv.valide .ok{display:flex;align-items:center;gap:6px;margin-top:6px;color:#35C98A;font-weight:600;font-size:14.5px}.rdv.valide .ok .ic{width:17px;height:17px}.b.moi.prot .peau{color:var(--encre)}.b.moi.prot .pied>span{color:var(--encre)}
 .trb::after,.voc .lire::after{right:-150px}.transc,.trad,.orig{cursor:pointer}
 .prot .quest.att .ic{flex:none}
+/* Photo prise à l'instant : la marque vit sous l'image, dans la bulle, jamais sur l'image. */
+.b.pris .vue{margin-bottom:36px}.b.pris .trb.pris{color:#35C98A;bottom:8px}

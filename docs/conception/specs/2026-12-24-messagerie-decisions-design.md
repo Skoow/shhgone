@@ -149,6 +149,17 @@ Numéros : D42-123 à D42-152.
 - Limites : source et fraîcheur des emplacements de caméras à vérifier ; risque de surveillance d'un conjoint, d'où les
   garde-fous ; règles d'Apple et de Google sur le suivi à relire.
 
+## 9 ter. Photo « Prise à l'instant » (décision du 24 décembre, D42-154, à concevoir)
+
+- Une photo prise avec l'appareil photo de l'app porte une marque verte « Prise à l'instant », sous l'image, dans la
+  bulle : jamais sur l'image, qu'une autre image pourrait imiter. Une photo venue de la galerie n'en a pas. Un toucher
+  dit qui l'a prise et quand.
+- La marque repose sur une déclaration de l'app de l'expéditeur, liée à l'empreinte de l'image et à l'heure, dans le
+  message chiffré. Le serveur n'apprend rien.
+- Limites : une app modifiée peut mentir (l'attestation d'appareil d'Apple et de Google le rendrait plus dur, à étudier) ;
+  photographier un écran qui montre une fausse image reste possible. La marque dit « prise avec l'appareil, à cette
+  heure », pas « la scène est vraie ».
+
 ## 10. Refusé par le propriétaire
 
 Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, projecteur, Verre, Éclipse, « Le direct »,
