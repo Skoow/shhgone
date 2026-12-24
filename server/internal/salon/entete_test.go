@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// vecteurs : partie « trames » de engine/vectors/salon-v3.json (produite par le moteur Rust).
+// vecteurs : partie « trames » de engine/vectors/salon-v4.json (produite par le moteur Rust).
 type vecteurs struct {
 	Trames struct {
 		Seal []struct {
@@ -63,7 +63,7 @@ func compare(t *testing.T, label string, trame []byte, raw json.RawMessage) {
 }
 
 func TestEnTeteVecteurs(t *testing.T) {
-	b, err := os.ReadFile("../../../engine/vectors/salon-v3.json")
+	b, err := os.ReadFile("../../../engine/vectors/salon-v4.json")
 	if err != nil {
 		t.Fatal(err)
 	}

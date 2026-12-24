@@ -497,7 +497,7 @@ export class Salon extends Poignee<wasm.Salon> {
 // --- Moteur -------------------------------------------------------------------------------------
 
 export type SalonEngine = {
-  /** Tailles du format (mêmes noms que engine/vectors/salon-v3.json). */
+  /** Tailles du format (mêmes noms que engine/vectors/salon-v4.json). */
   constantes(): { TAILLE_TRAME: number; TAILLE_O: number; MAX_CHARGE: number; JSON_MAX: number };
   /** `K_accès_s` (montrée au serveur) et `V_accès_s` : copies que l'appelant efface. */
   cleAcces(kLien: Uint8Array): { k: Uint8Array; v: Uint8Array };

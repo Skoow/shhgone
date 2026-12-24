@@ -92,7 +92,7 @@ pub enum Error {
     /// Clé de jetons de l'annuaire refusée (`verifier_cle_jetons`) : signature du serveur fausse,
     /// ou clé du serveur hors de la courbe. Aucun détail.
     CleJetonsInvalide,
-    /// KeyPackage ou Welcome d'une autre suite MLS que 0x004E (rétrogradation), refusé avant
+    /// KeyPackage ou Welcome d'une autre suite MLS que 0x0011 (rétrogradation), refusé avant
     /// toute autre vérification.
     SuiteRefusee,
     /// Conversation : commit externe d'un autre appareil du même compte (même clé d'appareil,

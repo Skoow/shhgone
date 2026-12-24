@@ -34,7 +34,13 @@ fn kp_brut(suite: Ciphersuite, credential: Vec<u8>, sig: &SignatureKeyPair) -> V
     };
     let kp = KeyPackage::builder()
         .key_package_lifetime(Lifetime::init(0, u64::MAX))
-        .leaf_node_capabilities(Capabilities::new(None, Some(&[suite]), None, None, None))
+        .leaf_node_capabilities(Capabilities::new(
+            None,
+            Some(&[suite]),
+            None,
+            None,
+            Some(&[CredentialType::Basic]),
+        ))
         .build(suite, &f, sig, cwk)
         .unwrap();
     MlsMessageOut::from(kp.key_package().clone())
@@ -193,11 +199,11 @@ fn credential_autre_ik_refusee() {
 }
 
 #[test]
-fn kp_suite_0x004e_seulement() {
+fn kp_suite_0x0011_seulement() {
     let b = identite(2);
     let kp = key_package_compte(&b).unwrap();
     // MLSMessage : version (2) ‖ wire_format (2) ‖ KeyPackage : version (2) ‖ suite (2).
-    assert_eq!(&kp[6..8], &[0x00, 0x4E]);
+    assert_eq!(&kp[6..8], &[0x00, 0x11]);
     let MlsMessageBodyIn::KeyPackage(lu) =
         MlsMessageIn::tls_deserialize_exact(&kp).unwrap().extract()
     else {
@@ -227,6 +233,14 @@ fn kp_suite_0x004e_seulement() {
         creer_conversation(&identite(1), &kp, &cle(2).ik()).unwrap_err(),
         Error::SuiteRefusee
     );
+    // Ancien code de la même suite (0x004E, OpenMLS 0.9, retiré le 24 décembre 2026) : OpenMLS
+    // ne le connaît plus, le KeyPackage est refusé à la lecture, avant toute signature.
+    let mut ancien = key_package_compte(&b).unwrap();
+    ancien[7] = 0x4E;
+    assert_eq!(
+        creer_conversation(&identite(1), &ancien, &cle(2).ik()).unwrap_err(),
+        Error::MlsInvalide
+    );
     // Octets quelconques : refusés.
     assert_eq!(
         creer_conversation(&identite(1), &[0; 8], &cle(2).ik()).unwrap_err(),
@@ -255,7 +269,7 @@ fn kp_ordinaire_usage_unique() {
     let b = identite(2);
     let ik_b = cle(2).ik();
     let kp = key_package_compte_ordinaire(&b).unwrap();
-    assert_eq!(&kp[6..8], &[0x00, 0x4E]);
+    assert_eq!(&kp[6..8], &[0x00, 0x11]);
     let MlsMessageBodyIn::KeyPackage(lu) =
         MlsMessageIn::tls_deserialize_exact(&kp).unwrap().extract()
     else {
@@ -669,7 +683,7 @@ fn unhex(s: &str) -> Vec<u8> {
         .collect()
 }
 
-/// Rétrogradation : toute autre suite que 0x004E est refusée, avant la credential.
+/// Rétrogradation : toute autre suite que 0x0011 est refusée, avant la credential.
 #[test]
 fn retrogradation_refusee() {
     let a = identite(1);
@@ -757,7 +771,7 @@ fn retrogradation_refusee() {
         .unwrap();
     assert_eq!(ca.recevoir(&m), Err(Error::MlsInvalide));
 
-    // Nos KeyPackages n'annoncent que 0x004E.
+    // Nos KeyPackages n'annoncent que 0x0011.
     for kp in [
         key_package_compte(&b).unwrap(),
         key_package_compte_ordinaire(&b).unwrap(),

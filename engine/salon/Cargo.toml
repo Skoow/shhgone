@@ -9,31 +9,32 @@ publish.workspace = true
 
 [dependencies]
 shhdrop-core = { path = "../core" }
-# XChaCha20-Poly1305 (RustCrypto), déjà dans l'arbre via hpke-rs-rust-crypto (0.10.1 : verrouillée
+# XChaCha20-Poly1305 (RustCrypto), déjà dans l'arbre via hpke-rs-rust-crypto (0.11.0 : verrouillée
 # et plus ancienne que 7 jours) ; aucune fonctionnalité utilisée : API « en place » sans alloc.
-chacha20poly1305 = { version = "=0.10.1", default-features = false }
+chacha20poly1305 = { version = "=0.11.0", default-features = false }
 # OpenMLS épinglé (versions exactes), fournisseur RustCrypto. Suite post-quantique hybride
-# MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519 (0x004E, D42-48 et D42-49) seulement : feature
-# `draft-ietf-mls-pq-ciphersuites` (code provisoire du brouillon IETF) sur openmls_traits (la
+# MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519 (0x0011, D42-48 et D42-49) seulement : feature
+# `draft-ietf-mls-pq-ciphersuites` (code du brouillon IETF -08, encore provisoire) sur openmls_traits (la
 # suite), openmls_rust_crypto (son HPKE) et openmls_basic_credential, pas sur openmls (sa feature
 # ajouterait au Cargo.lock des dépendances facultatives jamais compilées : SQLite, libcrux, tests) ;
 # les capacités de nos feuilles nomment donc la suite elles-mêmes. Aucune crate compilée nouvelle :
 # ml-kem 0.3.4 et x-wing 0.1.1 (RustCrypto) étaient déjà compilés par hpke-rs-rust-crypto
 # (`experimental` toujours actif, spec salon v3 §3.6) ; la feature ne fait que rendre la suite
-# choisissable. Revue : docs/conception/revues/2026-12-01-revue-mls-post-quantique.md.
-openmls = "=0.9.2"
-openmls_rust_crypto = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
-openmls_basic_credential = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
-openmls_traits = { version = "=0.6.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+# choisissable. Revues : docs/conception/revues/2026-12-01-revue-mls-post-quantique.md et
+# 2026-12-24-revue-openmls-0-10.md (OpenMLS 0.10.0, 24 décembre 2026).
+openmls = "=0.10.0"
+openmls_rust_crypto = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_basic_credential = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_traits = { version = "=0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
 # Clé de rôle du créateur (spec salon v3 §15.2) : paire Ed25519 tirée d'une graine
-# (HKDF de S_gestion). Aucune crate nouvelle : ed25519-dalek 2.2.0 est déjà dans l'arbre et
+# (HKDF de S_gestion). Aucune crate nouvelle : ed25519-dalek 3.0.0 est déjà dans l'arbre et
 # compilée (openmls_basic_credential signe avec elle) ; seule l'arête directe est ajoutée au
 # Cargo.lock. Utilisée seulement pour `SigningKey::from_bytes` → clé publique (la signature reste
 # celle d'OpenMLS, `SignatureKeyPair::from_raw`).
 # Depuis le 14 décembre aussi : clé d'identité du compte et certificat d'appareil (identite.rs),
 # signature `sign` et vérification `verify_strict` ; `zeroize` (déjà active dans l'arbre par
 # openmls_basic_credential) est demandée ici pour ne pas en dépendre.
-ed25519-dalek = { version = "=2.2.0", default-features = false, features = ["zeroize"] }
+ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["zeroize"] }
 # SHA-512 du code de sécurité (identite.rs, NumericFingerprint de Signal). Aucune crate nouvelle :
 # sha2 0.11.3 est déjà compilée (shhdrop-core, hpke-rs-rust-crypto) ; seule l'arête directe est
 # ajoutée au Cargo.lock, à la même version et avec les mêmes options que shhdrop-core.
@@ -58,11 +59,9 @@ postcard = { version = "=1.2.0", default-features = false, features = ["alloc"] 
 getrandom = { version = "=0.4.3", default-features = false }
 
 # Navigateur seulement : la feature `js` d'openmls et l'aléa de getrandom ne sont jamais activés
-# en natif (vérifié par `cargo tree -e features`). getrandom 0.2 (rand_core 0.6) et 0.4
-# (rand_core 0.10) coexistent dans l'arbre d'OpenMLS.
+# en natif (vérifié par `cargo tree -e features`). OpenMLS 0.10 n'a plus que getrandom 0.4.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-openmls = { version = "=0.9.2", features = ["js"] }
-getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+openmls = { version = "=0.10.0", features = ["js"] }
 getrandom = { version = "=0.4.3", default-features = false, features = ["wasm_js"] }
 
 [dev-dependencies]

@@ -38,7 +38,7 @@ type EnTete struct {
 var ErrEnTete = errors.New("salon: en-tête de trame invalide")
 
 // LireEnTete : copie Go de lire_en_tete du moteur (engine/salon), vérifiée contre
-// engine/vectors/salon-v3.json (trames.seal, trames.reject).
+// engine/vectors/salon-v4.json (trames.seal, trames.reject).
 func LireEnTete(trame []byte) (EnTete, error) {
 	if len(trame) != TailleTrame || string(trame[:len(marque)]) != marque {
 		return EnTete{}, ErrEnTete

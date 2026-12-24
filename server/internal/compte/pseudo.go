@@ -173,7 +173,7 @@ func PseudoExactForme(p []byte) bool {
 // « 1 » et « i » → « l » ; « m » → « rn ». Les seuls caractères ASCII de la table des sosies
 // d'UTS #39 (unicode-security 0.1.3) parmi A-Z, a-z, 0-9 sont « 0 » (→ « O »), « 1 » et « I »
 // (→ « l ») et « m » (→ « rn ») ; NFKC et NFD laissent l'ASCII tel quel. Prouvé par les vecteurs
-// pseudo de compte-v3.json et de salon-v3.json (pseudo_canon_test.go).
+// pseudo de compte-v3.json et de salon-v4.json (pseudo_canon_test.go).
 func CanonPseudo(p []byte) ([]byte, bool) {
 	if !PseudoExactForme(p) {
 		return nil, false

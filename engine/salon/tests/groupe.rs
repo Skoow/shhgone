@@ -1188,7 +1188,13 @@ fn kp_brut(siege: u8, n: [u8; 16], vie: openmls::prelude::Lifetime) -> Vec<u8> {
     };
     let kp = KeyPackage::builder()
         .key_package_lifetime(vie)
-        .leaf_node_capabilities(Capabilities::new(None, Some(&[suite]), None, None, None))
+        .leaf_node_capabilities(Capabilities::new(
+            None,
+            Some(&[suite]),
+            None,
+            None,
+            Some(&[CredentialType::Basic]),
+        ))
         .build(suite, &f, &sig, cwk)
         .unwrap();
     MlsMessageOut::from(kp.key_package().clone())
@@ -2259,12 +2265,16 @@ fn etat_garde_refus() {
             "{n}"
         );
     }
-    let mut abime = etat.to_vec();
-    abime[0] ^= 0xFF; // version
-    assert_eq!(
-        Salon::importer(&abime, &cles()).unwrap_err(),
-        Error::EtatIllisible
-    );
+    // Version 1 : état gardé avant le 24 décembre 2026 (OpenMLS 0.9, suite 0x004E), écarté.
+    assert_eq!(etat[0], 2);
+    for version in [1, 3, 0xFD] {
+        let mut autre = etat.to_vec();
+        autre[0] = version;
+        assert_eq!(
+            Salon::importer(&autre, &cles()).unwrap_err(),
+            Error::EtatIllisible
+        );
+    }
 }
 
 /// Les morceaux d'un Commit en cours de recollage suivent l'état gardé : le dernier morceau,

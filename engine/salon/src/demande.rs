@@ -1,16 +1,17 @@
 //! Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire signée et invitation
 //! QR (conception messagerie 2026-12-14 §6, étape 1, tâche 3). Aucune crypto ici : HPKE
-//! (RFC 9180) de la suite 0x004E par le fournisseur d'OpenMLS (`openmls_rust_crypto`, hpke-rs sur
+//! (RFC 9180) de la suite 0x0011 par le fournisseur d'OpenMLS (`openmls_rust_crypto`, hpke-rs sur
 //! RustCrypto : KEM X-Wing, HKDF-SHA-384, AES-256-GCM), Ed25519 (`ed25519-dalek`, `verify_strict`),
 //! HMAC-SHA-256 (`hmac`), HKDF-SHA-256 et SHA-256 du moteur (`shhdrop_core::kdf`), base64url de
 //! `shhdrop_core::encoding`.
 //!
 //! - **Clé de demandes** : ikm = HKDF-SHA-256(sel vide, graine d'identité,
-//!   info = « shhgone/v1/demandes », 32 octets), puis `DeriveKeyPair(ikm)` du KEM X-Wing
-//!   (hpke-rs : SHAKE256(ikm, 32) → graine X-Wing). Clé publique : 1 216 octets. Clé **statique** :
+//!   info = « shhgone/v2/demandes », 32 octets), puis `DeriveKeyPair(ikm)` du KEM X-Wing
+//!   (hpke-rs 0.8.3, draft-ietf-hpke-pq : graine X-Wing = SHAKE256(ikm ‖ « HPKE-v1 » ‖ « KEM » ‖
+//!   0x647a ‖ 0x000d ‖ « DeriveKeyPair » ‖ 0x0020, 32)). Clé publique : 1 216 octets. Clé **statique** :
 //!   pas de confidentialité persistante pour les demandes (qui obtient un jour la graine d'identité
 //!   ouvre toutes les demandes gardées) ; rotation prévue à l'étape 2.
-//! - **Certificat de la clé de demandes** : sig = Ed25519(`IK`, « shhgone/v1/cle-demandes » ‖ clé
+//! - **Certificat de la clé de demandes** : sig = Ed25519(`IK`, « shhgone/v2/cle-demandes » ‖ clé
 //!   de demandes) (64 octets). `sceller_demande` le vérifie lui-même avec l'`IK` attendue (seul
 //!   chemin de scellement) : le serveur ne peut pas substituer sa propre clé.
 //! - **Boîte de demandes** : identifiant de 16 octets = SHA-256(« shhgone/v1/boite-demandes » ‖
@@ -20,7 +21,7 @@
 //!   serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour) ; jour : jours depuis
 //!   1970 UTC. Valable pour une demande déposée de son jour − 1 à son jour + 2.
 //! - **Demande scellée** (`TAILLE_DEMANDE` = 16 384 octets, toujours) : `enc` (1 120) ‖
-//!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v1/demande/scellee »,
+//!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v2/demande/scellee »,
 //!   AAD = identifiant de la boîte de demandes visée (16 octets ; lot du 20 décembre 2026) : une
 //!   demande recopiée dans la boîte d'un autre compte ne s'ouvre pas. Sans cela, un compte qui
 //!   publie l'`ik`, la clé de demandes et le certificat d'un autre sous son propre pseudo
@@ -48,9 +49,14 @@
 //!   par la boîte, puis les vérifie avec l'`ik` du QR (`verifier_cle_demandes`). Ni clé d'appareil
 //!   ni rien qui ouvre une liaison d'appareil : ce format ne sert qu'à demander un contact.
 //!
-//! Étiquettes `shhgone/v1/…` (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) :
-//! « identite/appareil », « demandes », « cle-demandes », « boite-demandes », « annuaire »,
-//! « demande/scellee », « demande/qr », « cle-jetons ».
+//! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
+//! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « cle-jetons » ; et
+//! `shhgone/v2/…` « demandes », « cle-demandes », « demande/scellee ». Ces trois-là portent la
+//! **version de la clé de demandes** : elle dépend d'un brouillon IETF (KEM X-Wing, `DeriveKeyPair`
+//! de draft-ietf-hpke-pq). v1 : suite 0x004E d'OpenMLS 0.9 (retirée le 24 décembre 2026) ; v2 : suite
+//! 0x0011 d'OpenMLS 0.10. Une clé, un certificat ou une demande d'une autre version ne se vérifie
+//! pas et ne s'ouvre pas (`cle_demandes_invalide`, `demande_invalide`) : le prochain changement de
+//! suite est une montée de ce numéro, ici et dans le serveur (`EtiquetteCleDemandes`).
 use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
 use crate::texte::preparer_texte;
@@ -75,11 +81,11 @@ pub const MESSAGE_DEMANDE_MAX: usize = 200;
 /// Préfixe d'une invitation QR.
 pub const PREFIXE_QR: &str = "shg1:";
 /// Étiquette HKDF de la clé de demandes.
-pub const ETIQUETTE_DEMANDES: &str = "shhgone/v1/demandes";
+pub const ETIQUETTE_DEMANDES: &str = "shhgone/v2/demandes";
 /// `info` HPKE d'une demande scellée.
-pub const INFO_DEMANDE: &[u8] = b"shhgone/v1/demande/scellee";
+pub const INFO_DEMANDE: &[u8] = b"shhgone/v2/demande/scellee";
 /// Énoncé signé par l'`IK` pour certifier la clé de demandes (préfixe).
-pub const ETIQUETTE_CLE_DEMANDES: &[u8] = b"shhgone/v1/cle-demandes";
+pub const ETIQUETTE_CLE_DEMANDES: &[u8] = b"shhgone/v2/cle-demandes";
 /// Préfixe haché avec `s_boite` pour l'identifiant de la boîte de demandes.
 pub const ETIQUETTE_BOITE: &[u8] = b"shhgone/v1/boite-demandes";
 /// Énoncé signé par le serveur pour une entrée d'annuaire (préfixe).
@@ -104,7 +110,7 @@ const EN_TETE_CLAIR: usize = 1 + 32 + 1 + 32 + 3 * 2;
 /// Octets du QR après le préfixe : `ik` ‖ boîte ‖ secret.
 const TAILLE_QR: usize = 32 + 16 + 16;
 
-/// Suite des conversations (0x004E) : son HPKE pour les demandes.
+/// Suite des conversations (0x0011) : son HPKE pour les demandes.
 const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
 /// Contenu d'une demande de contact.
@@ -187,7 +193,7 @@ fn enonce_cle_demandes(cle_demandes: &[u8]) -> Vec<u8> {
     [ETIQUETTE_CLE_DEMANDES, cle_demandes].concat()
 }
 
-/// Certificat de la clé de demandes du compte : Ed25519(`IK`, « shhgone/v1/cle-demandes » ‖
+/// Certificat de la clé de demandes du compte : Ed25519(`IK`, « shhgone/v2/cle-demandes » ‖
 /// clé de demandes).
 pub fn certifier_cle_demandes(cle: &CleIdentite) -> Result<[u8; 64]> {
     let pk = cle_demandes_publique(cle)?;
@@ -530,7 +536,7 @@ mod tests {
             ETIQUETTE_CLE_JETONS,
         ];
         for (i, a) in e.iter().enumerate() {
-            assert!(a.starts_with(b"shhgone/v1/"));
+            assert!(a.starts_with(b"shhgone/v1/") || a.starts_with(b"shhgone/v2/"));
             for (j, b) in e.iter().enumerate() {
                 assert!(i == j || !b.starts_with(a), "{a:?} préfixe de {b:?}");
             }
@@ -587,7 +593,7 @@ mod tests {
         assert!(verifier_preuve_qr(&[9; 16], &o.ik, &o.preuve_qr.unwrap()));
     }
 
-    /// Un vrai Welcome (conversation à deux, suite 0x004E) tient dans une demande ; la demande
+    /// Un vrai Welcome (conversation à deux, suite 0x0011) tient dans une demande ; la demande
     /// ouverte se vérifie (entrée du serveur, puis Welcome pour `ik`).
     #[test]
     fn demande_avec_vrai_welcome() {

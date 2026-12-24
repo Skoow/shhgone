@@ -189,15 +189,18 @@ fn export_recollage_en_cours() {
 fn etat_illisible() {
     let (_a, _b, ca, _cb) = deux();
     let e = ca.exporter().unwrap();
-    let mut autre_version = e.to_vec();
-    autre_version[0] = 2;
-    for x in [&[][..], &[1][..], &autre_version, &e[..e.len() - 1]] {
+    // Version 1 : état gardé avant le 24 décembre 2026 (OpenMLS 0.9, suite 0x004E), écarté.
+    let (mut ancienne, mut future) = (e.to_vec(), e.to_vec());
+    assert_eq!(e[0], 2);
+    (ancienne[0], future[0]) = (1, 3);
+    for x in [&[][..], &[1][..], &ancienne, &future, &e[..e.len() - 1]] {
         assert_eq!(Conversation::importer(x).unwrap_err(), Error::EtatIllisible);
     }
     let i = identite(1).exporter().unwrap();
-    let mut autre_version = i.to_vec();
-    autre_version[0] = 2;
-    for x in [&[][..], &autre_version, &i[..i.len() - 1], &e] {
+    let (mut ancienne, mut future) = (i.to_vec(), i.to_vec());
+    assert_eq!(i[0], 2);
+    (ancienne[0], future[0]) = (1, 3);
+    for x in [&[][..], &ancienne, &future, &i[..i.len() - 1], &e] {
         assert_eq!(
             IdentiteCompte::importer(x).unwrap_err(),
             Error::EtatIllisible
@@ -466,7 +469,13 @@ fn retour_sans_retrait_refuse() {
         .unwrap()
         .leaf_node_parameters(
             LeafNodeParameters::builder()
-                .with_capabilities(Capabilities::new(None, Some(&[SUITE]), None, None, None))
+                .with_capabilities(Capabilities::new(
+                    None,
+                    Some(&[SUITE]),
+                    None,
+                    None,
+                    Some(&[CredentialType::Basic]),
+                ))
                 .build(),
         )
         .load_psks(f.storage())

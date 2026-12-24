@@ -326,11 +326,11 @@ func capturerStderr(t *testing.T) func() string {
 	return rendre
 }
 
-// Vecteurs « cles » de engine/vectors/salon-v3.json : K_accès_s = HKDF-SHA-256(K_lien, sel vide,
+// Vecteurs « cles » de engine/vectors/salon-v4.json : K_accès_s = HKDF-SHA-256(K_lien, sel vide,
 // « shhdrop/v2/salon/acces », 32), V_accès_s = SHA-256(K_accès_s). Seul un lien #c<43> est un
 // lien de salon (ni #<43> d'un partage, ni #m<43> de gestion).
 func TestSalonAccessKeyOfVecteurs(t *testing.T) {
-	raw, err := os.ReadFile("../../../engine/vectors/salon-v3.json")
+	raw, err := os.ReadFile("../../../engine/vectors/salon-v4.json")
 	if err != nil {
 		t.Fatal(err)
 	}

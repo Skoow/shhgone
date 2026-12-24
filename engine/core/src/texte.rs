@@ -1,7 +1,7 @@
 //! Règle du pseudo (spec §39.4 point 4), commune au compte (conception compte v2 §21.5) et au
 //! salon (`shhdrop-salon`, qui l'appelle) : une seule copie, pour qu'un pseudo de compte soit
 //! toujours accepté dans un salon. Deux erreurs (`pseudo_longueur`, `pseudo_caracteres`), que le
-//! salon ramène à `pseudo_invalide`. Vecteurs `pseudo` de `salon-v3.json` et de `compte-v3.json`.
+//! salon ramène à `pseudo_invalide`. Vecteurs `pseudo` de `salon-v4.json` et de `compte-v3.json`.
 //!
 //! **Affichage** (`pseudo_valide`) : 1. NFC ; 2. retrait des contrôles, des inversions de sens et
 //! de tout `Default_Ignorable_Code_Point` (l'apostrophe typographique U+2019 devient `'`) ; 3. NFC ;

@@ -10,7 +10,7 @@
 //! de signature est la clé d'appareil certifiée et que l'`IK` certifiante est celle attendue par
 //! l'appelant (celle de la demande de contact, point d'attention 3 du plan).
 //!
-//! **Conversation** : groupe MLS de deux membres exactement, suite 0x004E, `PURE_CIPHERTEXT`,
+//! **Conversation** : groupe MLS de deux membres exactement, suite 0x0011, `PURE_CIPHERTEXT`,
 //! arbre dans le Welcome, identifiant de groupe tiré au hasard (32 octets). Seuls des messages
 //! applicatifs et des Commits de mise à jour de l'autre membre (UpdatePath, aucune proposition)
 //! y passent ; toute proposition est refusée sans être gardée.
@@ -52,8 +52,10 @@ const TAILLE_ID_CONVERSATION: usize = 32;
 const ETIQUETTE_S_CONV: &str = "shhgone/v1/s-conv";
 
 /// Version du format de `IdentiteCompte::exporter` et de `Conversation::exporter` (postcard) ;
-/// une autre version est `etat_illisible`.
-const ETAT_VERSION: u8 = 1;
+/// une autre version est `etat_illisible` (la conversation repart, la personne recommence).
+/// 1 : OpenMLS 0.9, suite 0x004E. 2 (24 décembre 2026) : OpenMLS 0.10, suite 0x0011, encore un
+/// code de brouillon IETF : à monter à chaque changement de suite ou d'état OpenMLS.
+const ETAT_VERSION: u8 = 2;
 
 /// État exporté d'une conversation : version, identifiant du groupe, certificat de l'autre,
 /// `S_conv`, morceaux en cours, empreinte de notre Commit en attente, de notre retour en attente,
@@ -82,11 +84,17 @@ fn illisible<E>(_: E) -> Error {
     Error::EtatIllisible
 }
 
-/// Capacités des feuilles de compte : la suite 0x004E seulement, et `extensions` (dernier recours
+/// Capacités des feuilles de compte : la suite 0x0011 seulement, et `extensions` (dernier recours
 /// pour le KeyPackage). Aucune extension des salons (nom, v4) : un groupe de conversation n'est
 /// jamais un salon.
 fn capacites_compte(extensions: &[ExtensionType]) -> Capabilities {
-    Capabilities::new(None, Some(&[SUITE]), Some(extensions), None, None)
+    Capabilities::new(
+        None,
+        Some(&[SUITE]),
+        Some(extensions),
+        None,
+        Some(&[CredentialType::Basic]),
+    )
 }
 
 /// Identité MLS d'un appareil du compte : paire Ed25519 tirée au hasard (clé d'appareil), son
@@ -230,7 +238,7 @@ fn certificat_attendu(
 
 /// KeyPackage de dernier recours (comme `Salon::key_package`) : OpenMLS ne l'efface pas au
 /// premier Welcome lu, il sert à plusieurs demandes et un faux Welcome ne le grille pas. Ses clés
-/// privées restent dans `id`. Octets MLS (`MLSMessage`), suite 0x004E, durée de vie sans horloge.
+/// privées restent dans `id`. Octets MLS (`MLSMessage`), suite 0x0011, durée de vie sans horloge.
 pub fn key_package_compte(id: &IdentiteCompte) -> Result<Vec<u8>> {
     construire_key_package(id, true)
 }
@@ -531,13 +539,11 @@ impl Conversation {
         if groupe.epoch().as_u64() != 1 {
             return Err(Error::MlsInvalide);
         }
-        let secret = Zeroizing::new(
-            groupe
-                .export_secret(fournisseur.crypto(), ETIQUETTE_S_CONV, &[], 32)
-                .map_err(|_| Error::MlsInterne)?,
-        );
+        let secret = groupe
+            .export_secret(fournisseur.crypto(), ETIQUETTE_S_CONV, &[], 32)
+            .map_err(|_| Error::MlsInterne)?;
         let mut s_conv = Zeroizing::new([0u8; 32]);
-        s_conv.copy_from_slice(&secret);
+        s_conv.copy_from_slice(secret.as_slice());
         Ok(Conversation {
             fournisseur,
             groupe,

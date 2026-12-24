@@ -6,7 +6,7 @@
 use crate::cles::ClesSalon;
 use crate::error::{Error, Result};
 use crate::message::{Enveloppe, Message, est_volatile};
-use chacha20poly1305::aead::{AeadInPlace, KeyInit};
+use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use chacha20poly1305::{Tag, XChaCha20Poly1305, XNonce};
 use zeroize::Zeroizing;
 
@@ -127,7 +127,7 @@ fn sceller_o(
     let chiffre = XChaCha20Poly1305::new(cles.k_trame().into());
     let aad = donnees_associees(d, cles.tag());
     let tag_aead = chiffre
-        .encrypt_in_place_detached(XNonce::from_slice(nonce), &aad, o)
+        .encrypt_inout_detached(nonce.into(), &aad, o.as_mut_slice().into())
         // Seule une entrée de plus de 2^38 octets échoue : exclue (4 095 octets).
         .expect("chiffrement de 4 095 octets");
     let mut trame = [0u8; TAILLE_TRAME];
@@ -171,13 +171,17 @@ pub(crate) fn sceller_avec_nonce(
 pub fn ouvrir(cles: &ClesSalon, trame: &[u8]) -> Result<(EnTete, Zeroizing<Vec<u8>>)> {
     let corrompue = Error::TrameCorrompue;
     let en_tete = lire_en_tete(trame).map_err(|_| corrompue)?;
-    let nonce = XNonce::from_slice(&trame[DEBUT_NONCE..DEBUT_CHIFFRE]);
-    let tag_aead = Tag::from_slice(&trame[DEBUT_CHIFFRE + TAILLE_O..]);
+    let nonce: &XNonce = trame[DEBUT_NONCE..DEBUT_CHIFFRE]
+        .try_into()
+        .map_err(|_| corrompue)?;
+    let tag_aead: &Tag = trame[DEBUT_CHIFFRE + TAILLE_O..]
+        .try_into()
+        .map_err(|_| corrompue)?;
     let mut o = Zeroizing::new([0u8; TAILLE_O]);
     o.copy_from_slice(&trame[DEBUT_CHIFFRE..DEBUT_CHIFFRE + TAILLE_O]);
     let aad = donnees_associees(trame[4], cles.tag());
     XChaCha20Poly1305::new(cles.k_trame().into())
-        .decrypt_in_place_detached(nonce, &aad, &mut *o, tag_aead)
+        .decrypt_inout_detached(nonce, &aad, o.as_mut_slice().into(), tag_aead)
         .map_err(|_| corrompue)?;
     let len = usize::from(u16::from_be_bytes([o[0], o[1]]));
     if len > MAX_CHARGE || o[2 + len..].iter().any(|&b| b != 0) {
@@ -621,11 +625,11 @@ mod tests {
         assert_eq!(EN_TETE_CONTROLE.drapeaux(), 0);
     }
 
-    /// La forme à nonce donné (interne) redonne chaque trame scellée de salon-v3.json.
+    /// La forme à nonce donné (interne) redonne chaque trame scellée de salon-v4.json.
     #[test]
     fn vecteurs_a_nonce_donne() {
         let v: serde_json::Value =
-            serde_json::from_str(include_str!("../../vectors/salon-v3.json")).unwrap();
+            serde_json::from_str(include_str!("../../vectors/salon-v4.json")).unwrap();
         let unhex = |s: &str| -> Vec<u8> {
             (0..s.len())
                 .step_by(2)

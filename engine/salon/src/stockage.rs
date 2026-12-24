@@ -1,7 +1,7 @@
 //! Stockage MLS en mémoire dont les valeurs sont effacées à l'écrasement, à la suppression et à
 //! la destruction.
 //!
-//! Dérivé de `openmls_memory_storage` 0.6.0 (MIT, Copyright (c) 2020 OpenMLS Authors, texte dans
+//! Dérivé de `openmls_memory_storage` 0.7.0 (MIT, Copyright (c) 2020 OpenMLS Authors, texte dans
 //! `LICENSE-openmls-memory-storage`) : mêmes étiquettes de clés, mais les valeurs sont en
 //! postcard (préfixées par leur longueur, donc lues sans agrandissement de tampon) au lieu de
 //! JSON (sauf la configuration de jonction du groupe, `MlsGroupJoinConfig` : réglages non
@@ -903,6 +903,18 @@ impl StorageProvider<CURRENT_VERSION> for Stockage {
         self.supprimer(EPOCH_KEY_PAIRS_LABEL, &key)
     }
 
+    fn delete_all_encryption_epoch_key_pairs<GroupId: traits::GroupId<CURRENT_VERSION>>(
+        &self,
+        group_id: &GroupId,
+    ) -> Result<(), Self::Error> {
+        // Le JSON d'un `GroupId` est un objet : jamais le début de celui d'un autre groupe.
+        let mut prefixe = EPOCH_KEY_PAIRS_LABEL.to_vec();
+        prefixe.extend_from_slice(&cle_json(group_id)?);
+        self.valeurs_ecriture()?
+            .retain(|cle, _| !cle.starts_with(&prefixe));
+        Ok(())
+    }
+
     fn clear_proposal_queue<
         GroupId: traits::GroupId<CURRENT_VERSION>,
         ProposalRef: traits::ProposalRef<CURRENT_VERSION>,
@@ -1226,6 +1238,44 @@ mod tests {
         drop(stocke);
         s.delete_encryption_key_pair(&cle).unwrap();
         assert!(s.encryption_key_pair::<Paire, _>(&cle).unwrap().is_none());
+    }
+
+    #[derive(Serialize, serde::Deserialize)]
+    struct Epoque(u64);
+    impl Key<CURRENT_VERSION> for Epoque {}
+    impl traits::EpochKey<CURRENT_VERSION> for Epoque {}
+
+    /// Les paires de toutes les époques et de toutes les feuilles d'un groupe partent (effacées),
+    /// celles d'un autre groupe restent, même si son identifiant commence par le même octet.
+    #[test]
+    fn paires_de_toutes_les_epoques_supprimees() {
+        use openmls::prelude::GroupId;
+        journal_vider();
+        let s = Stockage::default();
+        let (g, autre) = (GroupId::from_slice(&[7]), GroupId::from_slice(&[7, 0]));
+        let paire = || {
+            [Paire(openmls_traits::types::HpkeKeyPair {
+                private: vec![0x42; 32].into(),
+                public: vec![0x24; 32],
+            })]
+        };
+        for (epoque, feuille) in [(1, 0), (1, 3), (2, 0)] {
+            s.write_encryption_epoch_key_pairs(&g, &Epoque(epoque), feuille, &paire())
+                .unwrap();
+        }
+        s.write_encryption_epoch_key_pairs(&autre, &Epoque(1), 0, &paire())
+            .unwrap();
+        let avant = journal().len();
+        s.delete_all_encryption_epoch_key_pairs(&g).unwrap();
+        assert_eq!(journal().len(), avant + 3);
+        for (epoque, feuille) in [(1, 0), (1, 3), (2, 0)] {
+            let lues: Vec<Paire> = s
+                .encryption_epoch_key_pairs(&g, &Epoque(epoque), feuille)
+                .unwrap();
+            assert!(lues.is_empty());
+        }
+        let lues: Vec<Paire> = s.encryption_epoch_key_pairs(&autre, &Epoque(1), 0).unwrap();
+        assert_eq!(lues.len(), 1);
     }
 
     /// La configuration de jonction d'OpenMLS (`MlsGroupJoinConfig`) se relit : sa politique

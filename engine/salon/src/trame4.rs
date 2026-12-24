@@ -12,8 +12,8 @@ use crate::trame::{
     lire_morceau,
 };
 use crate::transport::ClesBoite;
-use chacha20poly1305::aead::{AeadInPlace, KeyInit};
-use chacha20poly1305::{Tag, XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
+use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use zeroize::Zeroizing;
 
 const MARQUE: &[u8; 4] = b"SHC4";
@@ -86,7 +86,11 @@ fn sceller_o(
     nonce: &[u8; 24],
 ) -> [u8; TAILLE_TRAME] {
     let tag = XChaCha20Poly1305::new(k_trame.into())
-        .encrypt_in_place_detached(XNonce::from_slice(nonce), &donnees_associees(d, boite), o)
+        .encrypt_inout_detached(
+            nonce.into(),
+            &donnees_associees(d, boite),
+            o.as_mut_slice().into(),
+        )
         // Seule une entrée de plus de 2^38 octets échoue : exclue (4 095 octets).
         .expect("chiffrement de 4 095 octets");
     let mut t = [0u8; TAILLE_TRAME];
@@ -138,11 +142,13 @@ pub fn ouvrir4(c: &ClesBoite, t: &[u8]) -> Result<(EnTete4, Zeroizing<Vec<u8>>)>
     let mut o = Zeroizing::new([0u8; TAILLE_O]);
     o.copy_from_slice(&t[DEBUT_CHIFFRE..FIN_CHIFFRE]);
     XChaCha20Poly1305::new(c.k_trame().into())
-        .decrypt_in_place_detached(
-            XNonce::from_slice(&t[DEBUT_NONCE..DEBUT_CHIFFRE]),
+        .decrypt_inout_detached(
+            t[DEBUT_NONCE..DEBUT_CHIFFRE]
+                .try_into()
+                .map_err(|_| corrompue)?,
             &donnees_associees(t[4], c.boite()),
-            &mut *o,
-            Tag::from_slice(&t[FIN_CHIFFRE..]),
+            o.as_mut_slice().into(),
+            t[FIN_CHIFFRE..].try_into().map_err(|_| corrompue)?,
         )
         .map_err(|_| corrompue)?;
     let mot = u16::from_be_bytes([o[0], o[1]]);

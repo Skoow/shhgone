@@ -7,17 +7,17 @@ import (
 )
 
 // Formats communs avec le moteur (engine/salon/src/demande.rs ; vecteurs
-// engine/vectors/demande-v1.json, sections entrees, refus_entree, cles, refus_cle_demandes,
+// engine/vectors/demande-v2.json, sections entrees, refus_entree, cles, refus_cle_demandes,
 // boites).
 const (
 	// EtiquetteAnnuaire : préfixe de l'énoncé signé d'une entrée d'annuaire.
 	EtiquetteAnnuaire = "shhgone/v1/annuaire"
 	// EtiquetteCleDemandes : préfixe de l'énoncé signé par ik pour certifier la clé de demandes.
-	EtiquetteCleDemandes = "shhgone/v1/cle-demandes"
+	EtiquetteCleDemandes = "shhgone/v2/cle-demandes"
 	// EtiquetteCleJetons : préfixe de l'énoncé signé par le serveur pour publier une clé de jetons
 	// (Signataire.CleJetons).
 	EtiquetteCleJetons = "shhgone/v1/cle-jetons"
-	// TailleCleDemandes : clé publique X-Wing de la suite MLS 0x004E.
+	// TailleCleDemandes : clé publique X-Wing de la suite MLS 0x0011.
 	TailleCleDemandes = 1216
 	// PseudoMax : longueur au plus du pseudo d'une entrée signée (octets UTF-8).
 	PseudoMax = 64
@@ -80,12 +80,12 @@ func (s Signataire) CleJetons(so Sorte, jour uint32, spki []byte) []byte {
 	return ed25519.Sign(s.cle, append(m, spki...))
 }
 
-// CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v1/cle-demandes » ‖
+// CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v2/cle-demandes » ‖
 // cle, la clé faisant exactement TailleCleDemandes octets ; mêmes verdicts que
 // verifier_cle_demandes du moteur (verify_strict) : ed25519.Verify (point de la courbe, S
 // canonique, R comparé octet pour octet), plus le refus d'une ik ou d'un R de petit ordre, que
 // verify_strict refuse et ed25519.Verify accepterait (signature valable pour tout message avec
-// le point neutre). Vecteurs : refus_cle_demandes de demande-v1.json (dont ik_petit_ordre).
+// le point neutre). Vecteurs : refus_cle_demandes de demande-v2.json (dont ik_petit_ordre).
 func CleDemandesCertifiee(ik, cle, cert []byte) bool {
 	if len(ik) != ed25519.PublicKeySize || len(cert) != ed25519.SignatureSize || len(cle) != TailleCleDemandes ||
 		petitOrdre(ik) || petitOrdre(cert[:32]) {

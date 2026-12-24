@@ -458,7 +458,7 @@ var (
 // après le dernier « # » (spec §32), ou la clé seule ; K_accès = HKDF-SHA-256(K_lien, sel
 // vide, « shhdrop/v2/acces », 32) (spec §29.2). Salon : « c » puis 43 caractères (spec
 // §39.3) ; K_accès_s = HKDF-SHA-256(K_lien, sel vide, « shhdrop/v2/salon/acces », 32)
-// (vecteurs « cles » de engine/vectors/salon-v3.json). Tout autre lien (gestion #m<43>…) :
+// (vecteurs « cles » de engine/vectors/salon-v4.json). Tout autre lien (gestion #m<43>…) :
 // erreur. K_lien décodée est effacée ici ; lien n'est pas modifié (à effacer par l'appelant, de
 // même que la clé rendue). Ce qui ne peut pas être effacé : l'état interne de HMAC pendant le
 // calcul, et les tampons de lecture du système ou de net/http.

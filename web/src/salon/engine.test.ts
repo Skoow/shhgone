@@ -1,5 +1,5 @@
 // Le module WebAssembly du salon (engine/salon-wasm) redonne TOUS les vecteurs de
-// engine/vectors/salon-v3.json, comme le moteur natif (engine/salon/tests/vecteurs.rs) : le site et
+// engine/vectors/salon-v4.json, comme le moteur natif (engine/salon/tests/vecteurs.rs) : le site et
 // les apps donnent les mêmes résultats. Plus : règles des frontières (nonce tiré par le module,
 // arguments refusés, poignées). Le groupe MLS (aléa interne) est éprouvé dans Chromium, avec le
 // test croisé natif ↔ WebAssembly : web/ui-e2e/salon-moteur.spec.ts.
@@ -12,7 +12,7 @@ import { loadSalonEngine, type ClesSalon, type Enveloppe, type Evenement, type M
 
 const here = dirname(fileURLToPath(import.meta.url));
 /** Entiers au-delà de 2^53 − 1 (instants de saturation de `effacement`) lus exactement, en bigint. */
-const V = JSON.parse(readFileSync(join(here, "../../../engine/vectors/salon-v3.json"), "utf8"), (_k, v, ctx?: { source?: string }) =>
+const V = JSON.parse(readFileSync(join(here, "../../../engine/vectors/salon-v4.json"), "utf8"), (_k, v, ctx?: { source?: string }) =>
   typeof v === "number" && !Number.isSafeInteger(v) && ctx?.source && /^\d+$/.test(ctx.source) ? BigInt(ctx.source) : v,
 );
 
@@ -125,7 +125,7 @@ beforeAll(async () => {
   S = await loadSalonEngine();
 });
 
-describe("vecteurs salon-v3.json rejoués par le module WebAssembly", () => {
+describe("vecteurs salon-v4.json rejoués par le module WebAssembly", () => {
   it("constantes", () => {
     const c = S.constantes();
     expect(c).toEqual({ TAILLE_TRAME: V.constants.TAILLE_TRAME, TAILLE_O: V.constants.TAILLE_O, MAX_CHARGE: V.constants.MAX_CHARGE, JSON_MAX: V.constants.JSON_MAX });

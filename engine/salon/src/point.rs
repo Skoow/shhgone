@@ -5,8 +5,8 @@
 //! ratée donne la seule erreur `point_invalide`.
 use crate::error::{Error, Result};
 use crate::transport::ClesBoite;
-use chacha20poly1305::aead::{AeadInPlace, KeyInit};
-use chacha20poly1305::{Tag, XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
+use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use zeroize::Zeroizing;
 
 pub const TAILLE_POINT: usize = 65_536;
@@ -40,10 +40,12 @@ pub fn sceller_point(c: &ClesBoite, epoque: u64, group_info: &[u8]) -> Result<Ve
     let (tete, reste) = p.split_at_mut(DEBUT_CHIFFRE);
     let (chiffre, tag) = reste.split_at_mut(TAILLE_CLAIR);
     let t = XChaCha20Poly1305::new(c.k_point().into())
-        .encrypt_in_place_detached(
-            XNonce::from_slice(&tete[DEBUT_NONCE..]),
+        .encrypt_inout_detached(
+            tete[DEBUT_NONCE..]
+                .try_into()
+                .map_err(|_| Error::MlsInterne)?,
             &donnees_associees(&tete[4..DEBUT_NONCE], c.boite()),
-            chiffre,
+            chiffre.into(),
         )
         // Seule une entrée de plus de 2^38 octets échoue : exclue (65 484 octets).
         .expect("chiffrement de 65 484 octets");
@@ -59,11 +61,13 @@ pub fn ouvrir_point(c: &ClesBoite, p: &[u8]) -> Result<(u64, Zeroizing<Vec<u8>>)
     }
     let mut clair = Zeroizing::new(p[DEBUT_CHIFFRE..FIN_CHIFFRE].to_vec());
     XChaCha20Poly1305::new(c.k_point().into())
-        .decrypt_in_place_detached(
-            XNonce::from_slice(&p[DEBUT_NONCE..DEBUT_CHIFFRE]),
+        .decrypt_inout_detached(
+            p[DEBUT_NONCE..DEBUT_CHIFFRE]
+                .try_into()
+                .map_err(|_| invalide)?,
             &donnees_associees(&p[4..DEBUT_NONCE], c.boite()),
-            &mut clair[..],
-            Tag::from_slice(&p[FIN_CHIFFRE..]),
+            clair.as_mut_slice().into(),
+            p[FIN_CHIFFRE..].try_into().map_err(|_| invalide)?,
         )
         .map_err(|_| invalide)?;
     let len = u32::from_be_bytes([clair[0], clair[1], clair[2], clair[3]]) as usize;

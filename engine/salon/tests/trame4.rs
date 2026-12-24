@@ -4,8 +4,8 @@
 // Ici, chaque trame du fichier est refaite par une formule écrite à part (XChaCha20-Poly1305 de
 // RustCrypto appelé directement) et chaque refus est parcouru, couche comprise. Le minuteur est
 // scellé (décision du propriétaire du 15 décembre) : seul le bit volatil est en clair.
-use chacha20poly1305::aead::{AeadInPlace, KeyInit};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
+use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use serde_json::Value;
 use shhdrop_core::kdf::sha256;
 use shhdrop_core::{KLien, KMdp};
@@ -72,7 +72,7 @@ fn a_part(
     o[2..2 + charge.len()].copy_from_slice(charge);
     let aad = [b"SHC4".as_slice(), &[drapeaux], boite].concat();
     let tag = XChaCha20Poly1305::new(k.into())
-        .encrypt_in_place_detached(XNonce::from_slice(nonce), &aad, &mut o)
+        .encrypt_inout_detached(nonce.try_into().unwrap(), &aad, o.as_mut_slice().into())
         .unwrap();
     [b"SHC4".as_slice(), &[drapeaux], nonce, &o, &tag].concat()
 }

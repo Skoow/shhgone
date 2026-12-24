@@ -375,7 +375,7 @@ fn carnet_et_description_sans_panique() {
 #[test]
 fn colis_demande_et_identite_sans_panique() {
     let v: serde_json::Value =
-        serde_json::from_str(include_str!("../../vectors/salon-v3.json")).unwrap();
+        serde_json::from_str(include_str!("../../vectors/salon-v4.json")).unwrap();
     let hex = |v: &serde_json::Value| -> Vec<u8> {
         let s = v.as_str().unwrap();
         (0..s.len())

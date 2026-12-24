@@ -647,7 +647,7 @@ fn en_tete_js(e: EnTete) -> Object {
 // Fonctions pures : constantes, clés, trames, messages, texte, effacement
 // ---------------------------------------------------------------------------------------------
 
-/// Tailles du format (mêmes noms que `engine/vectors/salon-v3.json`).
+/// Tailles du format (mêmes noms que `engine/vectors/salon-v4.json`).
 #[wasm_bindgen(
     unchecked_return_type = "{ TAILLE_TRAME: number; TAILLE_O: number; MAX_CHARGE: number; JSON_MAX: number }"
 )]
@@ -1544,7 +1544,7 @@ impl JsSalon {
 // ---------------------------------------------------------------------------------------------
 // Messagerie, étape 1 : identité du compte, demandes de contact, invitation QR
 // (engine/salon/src/identite.rs, conversation.rs, demande.rs ; vecteurs identite-v1.json et
-// demande-v1.json). Secrets venus de JavaScript (graine d'identité, `s_boite`, secret du QR) :
+// demande-v2.json). Secrets venus de JavaScript (graine d'identité, `s_boite`, secret du QR) :
 // recopiés dans des tampons effacés. Seul secret rendu : la graine neuve d'`identiteNouvelle`,
 // à ranger aussitôt dans le coffre privé puis à mettre à zéro (`fill(0)`).
 // ---------------------------------------------------------------------------------------------

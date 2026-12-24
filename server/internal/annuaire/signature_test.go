@@ -15,7 +15,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
-// vecteursDemande : sections de engine/vectors/demande-v1.json (produit par le moteur Rust,
+// vecteursDemande : sections de engine/vectors/demande-v2.json (produit par le moteur Rust,
 // engine/salon/tests/demande.rs) qui concernent le serveur : entrées signées (graine du serveur
 // des vecteurs), entrées refusées, clés de demandes certifiées et refusées.
 type vecteursDemande struct {
@@ -65,7 +65,7 @@ type vecteursDemande struct {
 
 func lireVecteurs(t testing.TB) vecteursDemande {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v1.json"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v2.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestPseudosSignes(t *testing.T) {
 	}
 }
 
-// Certificat de la clé de demandes : Ed25519 de ik sur « shhgone/v1/cle-demandes » ‖ clé
+// Certificat de la clé de demandes : Ed25519 de ik sur « shhgone/v2/cle-demandes » ‖ clé
 // (1 216 octets) ; mêmes verdicts que verifier_cle_demandes du moteur (verify_strict) sur
 // `cles` et `refus_cle_demandes`, plus les deux écarts connus entre ed25519.Verify et
 // verify_strict : ik de petit ordre et R de petit ordre, que Go seul accepterait.

@@ -1,5 +1,5 @@
 // Moteur des contacts (identité, demandes, QR) : vecteurs communs identite-v1.json et
-// demande-v1.json rejoués par la liaison wasm, comme les apps les rejoueront. Chaque section de
+// demande-v2.json rejoués par la liaison wasm, comme les apps les rejoueront. Chaque section de
 // refus est parcourue en entier et sans choix à la main : une section ou un cas ajouté au fichier
 // est testé d'office (une section de refus sans règle de rejeu fait échouer le test).
 // Transport (transport-v1.json, shc4-v1.json) : seulement ce que le site calcule (`clesBoite`,
@@ -16,7 +16,7 @@ import { chargerMoteurContacts, type Conversation, type Demande, type EnTete4, t
 type Cas = Record<string, unknown> & { label: string; error?: string };
 const lire = (f: string) => JSON.parse(readFileSync(new URL(`../../../engine/vectors/${f}`, import.meta.url), "utf8"));
 const I = lire("identite-v1.json");
-const D = lire("demande-v1.json");
+const D = lire("demande-v2.json");
 const T = lire("transport-v1.json");
 const S4 = lire("shc4-v1.json");
 const unhex = (s: unknown) => new Uint8Array(Buffer.from(s as string, "hex"));
@@ -60,7 +60,7 @@ const REFUS: Record<string, Record<string, (c: Cas) => unknown>> = {
   "identite-v1.json": {
     refus: (c) => M.lireCertificat(unhex(c.octets)),
   },
-  "demande-v1.json": {
+  "demande-v2.json": {
     refus_cle_demandes: (c) => M.verifierCleDemandes(unhex(c.ik), unhex(c.cle_demandes), unhex(c.sig)),
     refus_entree: (c) => M.lireEntreeSignee(unhex(c.octets), SERVEUR),
     refus_ouverture: (c) => {
@@ -84,7 +84,7 @@ const REFUS: Record<string, Record<string, (c: Cas) => unknown>> = {
 describe("vecteurs : chaque section de refus, en entier", () => {
   for (const [fichier, V] of [
     ["identite-v1.json", I],
-    ["demande-v1.json", D],
+    ["demande-v2.json", D],
     ["transport-v1.json", T],
   ] as const) {
     it(`${fichier} : toute section « refus… » a sa règle, chaque cas lève son erreur`, () => {
@@ -123,7 +123,7 @@ describe("vecteurs identite-v1.json", () => {
   });
 });
 
-describe("vecteurs demande-v1.json", () => {
+describe("vecteurs demande-v2.json", () => {
   it("cles : clé de demandes et son certificat, vérifié", () => {
     for (const c of D.cles) {
       const g = unhex(c.graine);
@@ -412,6 +412,13 @@ describe("transport", () => {
     expect(erreur(() => M.importerConversation(eId))).toBe("etat_illisible");
     expect(erreur(() => M.importerIdentite(eA))).toBe("etat_illisible");
     expect(erreur(() => M.importerConversation(new Uint8Array(0)))).toBe("etat_illisible");
+    // État gardé dans l'ancien format (version 1, avant le 24 décembre 2026) : écarté, sans panique.
+    expect([eId[0], eA[0]]).toEqual([2, 2]);
+    for (const [e, importer] of [[eId, M.importerIdentite], [eA, M.importerConversation]] as const) {
+      const ancien = e.slice();
+      ancien[0] = 1;
+      expect(erreur(() => importer(ancien))).toBe("etat_illisible");
+    }
     for (const x of [eA, eId, s]) x.fill(0);
     libere(cA2, cB, idA2, idB);
   });
@@ -551,8 +558,8 @@ describe("liaison", () => {
     const ord = M.keyPackageCompteOrdinaire(id);
     expect(dr.length).toBeGreaterThan(1000);
     expect(ord.length).toBeGreaterThan(1000);
-    // Même suite (0x004E) ; l'ordinaire n'a pas l'extension last_resort : plus court.
-    expect([...ord.subarray(6, 8)]).toEqual([0x00, 0x4e]);
+    // Même suite (0x0011) ; l'ordinaire n'a pas l'extension last_resort : plus court.
+    expect([...ord.subarray(6, 8)]).toEqual([0x00, 0x11]);
     expect(ord.length).toBeLessThan(dr.length);
     id.free();
     expect(erreur(() => id.certificat())).toBe("poignee_liberee");

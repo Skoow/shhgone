@@ -1,4 +1,4 @@
-// Vecteurs communs du salon : engine/vectors/salon-v3.json, PRODUIT PAR CE MOTEUR. Chaque cas
+// Vecteurs communs du salon : engine/vectors/salon-v4.json, PRODUIT PAR CE MOTEUR. Chaque cas
 // donne ses entrées et ses sorties ; le test les recalcule à partir des seules entrées du
 // fichier et compare (les apps et le site rejouent le même fichier).
 //
@@ -6,8 +6,8 @@
 //   SHH_GEN_SALON=1 cargo test -p shhdrop-salon --test vecteurs
 // Le fichier est déterministe : entrées dérivées de SHA-256 d'étiquettes fixes (README).
 // MLS n'est pas dans le fichier (aléa interne d'OpenMLS) : voir engine/vectors/README.md.
-use chacha20poly1305::aead::{AeadInPlace, KeyInit};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
+use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use serde_json::{Map, Value, json};
 use shhdrop_core::encoding::b64u;
 use shhdrop_core::format::MAX_SAFE;
@@ -26,7 +26,7 @@ use shhdrop_salon::{
     encoder_carnet, enonce_retour, extensions_v4, ouvrir_colis, ouvrir_description,
 };
 
-const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/salon-v3.json");
+const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/salon-v4.json");
 
 // ------------------------------------------------------------------------- outils communs
 
@@ -248,7 +248,7 @@ fn sceller_ref(
     aad.push(d);
     aad.extend_from_slice(cles.tag());
     let tag = XChaCha20Poly1305::new(cles.k_trame().into())
-        .encrypt_in_place_detached(XNonce::from_slice(nonce), &aad, &mut o)
+        .encrypt_inout_detached(nonce.into(), &aad, o.as_mut_slice().into())
         .unwrap();
     let mut t = b"SHC3".to_vec();
     t.push(d);
@@ -1949,7 +1949,11 @@ fn sceller_desc_ref(c: &Value) -> Result<Vec<u8>, Error> {
     ad.extend_from_slice(s.tag());
     ad.extend_from_slice(&c["r_d"].as_u64().unwrap().to_be_bytes());
     let tag = XChaCha20Poly1305::new(s.k_desc().into())
-        .encrypt_in_place_detached(XNonce::from_slice(&nonce), &ad, &mut o)
+        .encrypt_inout_detached(
+            nonce.as_slice().try_into().unwrap(),
+            &ad,
+            o.as_mut_slice().into(),
+        )
         .unwrap();
     let mut d = b"SHD4".to_vec();
     d.extend_from_slice(&nonce);
@@ -2227,7 +2231,7 @@ fn retour() -> Value {
 }
 
 /// Colis scellé ici, indépendamment du moteur (conception §6.4) : HPKE mode base de la suite
-/// 0x004E (fournisseur d'OpenMLS) vers la clé de retour, info = « shhdrop/v4/salon/colis » ‖ clé
+/// 0x0011 (fournisseur d'OpenMLS) vers la clé de retour, info = « shhdrop/v4/salon/colis » ‖ clé
 /// de rôle ‖ siège ‖ `n`, clair = `n` ‖ `K_maître_s'` ; Ed25519 (RFC 8032, ed25519-dalek) de la
 /// clé de rôle sur « shhdrop/v4/salon/colis-signe » ‖ 0x00 ‖ clé de rôle ‖ siège ‖ `n` ‖ enc ‖
 /// chiffré. L'aléa de HPKE rend chaque scellement différent : les colis du fichier sont des
@@ -2623,18 +2627,18 @@ fn replay_v4(v: &Value) {
 }
 
 #[test]
-fn salon_v3() {
+fn salon_v4() {
     let built = build();
     if std::env::var_os("SHH_GEN_SALON").is_some() {
         std::fs::write(FILE, text(&built)).unwrap();
     }
-    let raw = std::fs::read_to_string(FILE).expect("engine/vectors/salon-v3.json");
+    let raw = std::fs::read_to_string(FILE).expect("engine/vectors/salon-v4.json");
     let file: Value = serde_json::from_str(&raw).unwrap();
     // Fichier à jour, octet pour octet (JSON à clés triées, 2 espaces, LF final).
     assert_eq!(
         raw,
         text(&built),
-        "salon-v3.json n'est plus celui du moteur"
+        "salon-v4.json n'est plus celui du moteur"
     );
     replay_file(&file);
     replay_v4(&file);

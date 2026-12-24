@@ -1,7 +1,7 @@
 //! Description du groupe, clé de retour et colis de rotation (conception salon à entrée libre,
 //! `docs/conception/specs/2026-12-08-salon-entree-libre-design.md` §6). Aucune crypto ici :
 //! XChaCha20-Poly1305 de RustCrypto (comme les trames), HKDF-SHA-256 du moteur, HPKE (RFC 9180,
-//! X-Wing, HKDF-SHA-384, AES-256-GCM : HPKE de la suite 0x004E) et Ed25519 du fournisseur
+//! X-Wing, HKDF-SHA-384, AES-256-GCM : HPKE de la suite 0x0011) et Ed25519 du fournisseur
 //! d'OpenMLS (`openmls_rust_crypto`, RustCrypto).
 //!
 //! - **Description** : `"SHD4"` (4) ‖ nonce (24) ‖ XChaCha20-Poly1305(`K_desc`, nonce, `O`,
@@ -21,7 +21,7 @@
 use crate::cles::hkdf_retour;
 use crate::error::{Error, Result};
 use crate::message::ProfilSigne;
-use chacha20poly1305::aead::{AeadInPlace, KeyInit};
+use chacha20poly1305::aead::{AeadInOut, KeyInit};
 use chacha20poly1305::{Tag, XChaCha20Poly1305, XNonce};
 use openmls_rust_crypto::RustCrypto;
 use openmls_traits::crypto::OpenMlsCrypto;
@@ -53,7 +53,7 @@ const TAILLE_ENC: usize = 1_120;
 const TAILLE_CLAIR_COLIS: usize = 36;
 const TAILLE_CHIFFRE_COLIS: usize = TAILLE_CLAIR_COLIS + 16;
 
-/// Suite du salon (0x004E) : son HPKE pour la clé de retour et les colis.
+/// Suite du salon (0x0011) : son HPKE pour la clé de retour et les colis.
 const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
 fn ad_description(tag: &[u8; 16], r_d: u64) -> Vec<u8> {
@@ -102,10 +102,10 @@ pub(crate) fn sceller_description_avec_nonce(
     d.extend_from_slice(carnet);
     d.resize(debut + TAILLE_O_DESCRIPTION, 0);
     let tag_aead = XChaCha20Poly1305::new(k_desc.into())
-        .encrypt_in_place_detached(
-            XNonce::from_slice(nonce),
+        .encrypt_inout_detached(
+            nonce.into(),
             &ad_description(tag, r_d),
-            &mut d[debut..],
+            (&mut d[debut..]).into(),
         )
         .map_err(|_| Error::MlsInterne)?;
     d.extend_from_slice(&tag_aead);
@@ -134,12 +134,17 @@ pub fn ouvrir_description(
     let nonce = &blob[4..4 + TAILLE_NONCE];
     let debut = 4 + TAILLE_NONCE;
     let mut o = Zeroizing::new(blob[debut..debut + TAILLE_O_DESCRIPTION].to_vec());
-    let tag_aead = Tag::from_slice(&blob[debut + TAILLE_O_DESCRIPTION..]);
+    let (Ok(nonce), Ok(tag_aead)) = (
+        <&XNonce>::try_from(nonce),
+        <&Tag>::try_from(&blob[debut + TAILLE_O_DESCRIPTION..]),
+    ) else {
+        return refus;
+    };
     if XChaCha20Poly1305::new(k_desc.into())
-        .decrypt_in_place_detached(
-            XNonce::from_slice(nonce),
+        .decrypt_inout_detached(
+            nonce,
             &ad_description(tag, r_d),
-            &mut o,
+            o.as_mut_slice().into(),
             tag_aead,
         )
         .is_err()
@@ -405,7 +410,11 @@ mod tests {
         o[4] = 0xAA;
         o[100] = 1; // remplissage non nul
         let t = XChaCha20Poly1305::new((&K).into())
-            .encrypt_in_place_detached(XNonce::from_slice(&nonce), &ad_description(&TAG, 1), &mut o)
+            .encrypt_inout_detached(
+                (&nonce).into(),
+                &ad_description(&TAG, 1),
+                o.as_mut_slice().into(),
+            )
             .unwrap();
         d.extend_from_slice(&o);
         d.extend_from_slice(&t);
@@ -446,10 +455,10 @@ mod tests {
                 }
             }
             let t = XChaCha20Poly1305::new((&K).into())
-                .encrypt_in_place_detached(
-                    XNonce::from_slice(&nonce),
+                .encrypt_inout_detached(
+                    (&nonce).into(),
                     &ad_description(&TAG, 1),
-                    &mut o,
+                    o.as_mut_slice().into(),
                 )
                 .unwrap();
             let d = [&MAGIE[..], &nonce, &o, &t].concat();

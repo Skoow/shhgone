@@ -1,5 +1,5 @@
 // Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire signée et invitation QR
-// (conception messagerie 2026-12-14 §6). Vecteurs communs : engine/vectors/demande-v1.json,
+// (conception messagerie 2026-12-14 §6). Vecteurs communs : engine/vectors/demande-v2.json,
 // PRODUIT PAR CE MOTEUR, rejoué par le site, les apps et le serveur Go (section `entrees`).
 //
 // Régénérer (après un changement voulu, relu) :
@@ -25,7 +25,7 @@ use shhdrop_salon::{
     verifier_demande, verifier_preuve_qr,
 };
 
-const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/demande-v1.json");
+const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/demande-v2.json");
 
 /// Clair : 16 384 − 1 120 (enc X-Wing) − 16 (étiquette AES-256-GCM).
 const TAILLE_CLAIR: usize = 15_248;
@@ -133,7 +133,7 @@ fn entree(pseudo: &[u8], ik: &[u8; 32], jour: u32) -> Vec<u8> {
 
 /// Énoncé du certificat de la clé de demandes, écrit à part.
 fn enonce_cle(pk: &[u8]) -> Vec<u8> {
-    [&b"shhgone/v1/cle-demandes"[..], pk].concat()
+    [&b"shhgone/v2/cle-demandes"[..], pk].concat()
 }
 
 // ------------------------------------------------------------------------- sections
@@ -142,7 +142,7 @@ fn constants() -> Value {
     json!({
         "etiquette_annuaire": "shhgone/v1/annuaire",
         "etiquette_boite": "shhgone/v1/boite-demandes",
-        "etiquette_cle_demandes": "shhgone/v1/cle-demandes",
+        "etiquette_cle_demandes": "shhgone/v2/cle-demandes",
         "etiquette_cle_jetons": "shhgone/v1/cle-jetons",
         "etiquette_demandes": ETIQUETTE_DEMANDES,
         "etiquette_preuve_qr": "shhgone/v1/demande/qr",
@@ -151,7 +151,7 @@ fn constants() -> Value {
         "message_max_octets": 3500,
         "prefixe_qr": PREFIXE_QR,
         "pseudo_entree_max_octets": PSEUDO_ENTREE_MAX,
-        "suite": "0x004e",
+        "suite": "0x0011",
         "taille_clair": TAILLE_CLAIR,
         "taille_cle_demandes": TAILLE_CLE_DEMANDES,
         "taille_demande": TAILLE_DEMANDE,
@@ -211,7 +211,12 @@ fn refus_cle_demandes() -> Value {
     sig_neutre[0] = 0x58;
     sig_neutre[32..].fill(0);
     sig_neutre[32] = 1;
+    // Certificat de la version 1 (étiquette d'avant le 24 décembre 2026) sur la clé d'aujourd'hui.
+    let sig_v1 = SigningKey::from_bytes(&derive("graine/a"))
+        .sign(&[&b"shhgone/v1/cle-demandes"[..], &pk_a].concat())
+        .to_bytes();
     let cas: Vec<CasCle> = vec![
+        ("certificat_version_1", a.ik(), pk_a.clone(), sig_v1),
         ("sig_autre_ik", a.ik(), pk_a.clone(), sig_b),
         ("cle_autre_ik", a.ik(), pk_b.clone(), sig_a),
         ("ik_attendue_autre", b.ik(), pk_a.clone(), sig_a),
@@ -815,18 +820,18 @@ fn build(ancien: Option<&Value>) -> Value {
     m.insert(
         "about".into(),
         "Demande de contact Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). \
-Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v1/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x004E (hpke-rs 0.7.0 : SHAKE256(ikm, 32) = graine X-Wing) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). \
-Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v1/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b, boite_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
+Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v2/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x0011 (hpke-rs 0.8.3, draft-ietf-hpke-pq : graine X-Wing = SHAKE256(ikm ‖ « HPKE-v1 » ‖ « KEM » ‖ 0x647a ‖ 0x000d ‖ « DeriveKeyPair » ‖ 0x0020, 32)) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). \
+Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v2/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b, boite_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
 Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
 Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande(demande, cle_serveur, jour_depot) : entrée valide ET entrée.ik = demande.ik ET jour_depot − 2 ≤ jour de l'entrée ≤ jour_depot + 1 (jour du dépôt, rendu par le relevé de la boîte) ; entrée vide, fausse ou hors d'âge : même erreur, la demande reste affichée « non vérifié ». \
 Clé de jetons de l'annuaire (recherche : sorte 1, demande : sorte 2) : sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), verify_strict ; sinon « cle_jetons_invalide ». \
 Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
-Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v1/demande/scellee », AAD = identifiant (16) de la boîte de demandes où elle est déposée (une demande recopiée dans la boîte d'un autre compte ne s'ouvre pas). \
+Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v2/demande/scellee », AAD = identifiant (16) de la boîte de demandes où elle est déposée (une demande recopiée dans la boîte d'un autre compte ne s'ouvre pas). \
 Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. \
 Empreinte = SHA-256(16 384 octets scellés). \
 Message : vide (aucun) ou règle du texte du salon (preparer_texte : NFC, contrôles sauf \\n, inversions de sens et étiquettes retirés, NFC, blancs rognés, 3 500 octets au plus), puis « texte_invalide » s'il reste un contrôle (\\n), « lien_interdit » si la forme NFKC en minuscules contient « :// » ou « www. », « texte_trop_long » au-delà de 200 graphèmes (UAX #29). \
 Invitation QR : « shg1: » ‖ base64url sans bourrage (strict) de ik (32) ‖ boîte (16) ‖ secret (16) = 64 octets ; lecture : préfixe exact, 64 octets pile, ik point de la courbe, sinon « invitation_invalide ». \
-Les demandes scellées (ouvertures) sont ALÉATOIRES (aléa HPKE non injectable) : tirées une fois puis gardées ; un rejeu les ouvre et ne doit jamais les resceller pour comparer. Le reste est refait à l'identique. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/demande-v1/ » + étiquette)), répété pour les octets plus longs, 16 premiers octets pour les secrets. Hex minuscule ; voir engine/vectors/README.md."
+Les demandes scellées (ouvertures) sont ALÉATOIRES (aléa HPKE non injectable) : tirées une fois puis gardées ; un rejeu les ouvre et ne doit jamais les resceller pour comparer. Le reste est refait à l'identique. Entrées fixes (les mêmes que celles de demande-v1.json, remplacé le 24 décembre 2026) : SHA-256(UTF-8(« shhgone/vecteurs/demande-v1/ » + étiquette)), répété pour les octets plus longs, 16 premiers octets pour les secrets. Hex minuscule ; voir engine/vectors/README.md."
             .into(),
     );
     m.insert("constants".into(), constants());
@@ -864,12 +869,12 @@ fn vecteurs_demande() {
             .map(|t| serde_json::from_str(&t).unwrap());
         std::fs::write(FILE, text(&build(ancien.as_ref()))).unwrap();
     }
-    let fichier = std::fs::read_to_string(FILE).expect("demande-v1.json (SHH_GEN_DEMANDE=1)");
+    let fichier = std::fs::read_to_string(FILE).expect("demande-v2.json (SHH_GEN_DEMANDE=1)");
     let v: Value = serde_json::from_str(&fichier).unwrap();
     assert_eq!(
         fichier,
         text(&build(Some(&v))),
-        "demande-v1.json n'est plus celui du moteur"
+        "demande-v2.json n'est plus celui du moteur"
     );
 
     // Rejeu à partir des seules entrées.
@@ -879,7 +884,7 @@ fn vecteurs_demande() {
         assert_eq!(hex(&k.ik()), s(&c["ik"]));
         // HKDF du vecteur recalculé à part (HMAC écrit à la main) ; le moteur s'en sert : la
         // clé publique qu'il rend est celle du vecteur.
-        assert_eq!(hex(&hkdf32(&graine, b"shhgone/v1/demandes")), s(&c["ikm"]));
+        assert_eq!(hex(&hkdf32(&graine, b"shhgone/v2/demandes")), s(&c["ikm"]));
         let pk = cle_demandes_publique(&k).unwrap();
         assert_eq!(hex(&pk), s(&c["cle_demandes"]));
         let sig: [u8; 64] = arr(&c["sig_cle_demandes"]);

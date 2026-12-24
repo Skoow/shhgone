@@ -17,9 +17,9 @@ import (
 )
 
 // Boîte = SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite)[:16] : section boites de
-// engine/vectors/demande-v1.json.
+// engine/vectors/demande-v2.json.
 func TestBoiteVecteurs(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v1.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v2.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

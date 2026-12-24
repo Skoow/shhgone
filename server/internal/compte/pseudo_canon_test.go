@@ -12,7 +12,7 @@ import (
 
 // Audit R2 (5 décembre) : CanonPseudo (Go) donne exactement pseudo_canon du moteur Rust pour tout
 // pseudo que le serveur accepte, prouvé par TOUS les vecteurs pseudo communs : compte-v3.json
-// (pseudo, constants.reserves) et salon-v3.json (pseudo du salon). Une entrée que le moteur
+// (pseudo, constants.reserves) et salon-v4.json (pseudo du salon). Une entrée que le moteur
 // refuse n'a jamais la forme acceptée par le serveur (PseudoExactForme).
 // Depuis la décision du propriétaire du 6 décembre (campagne d'essais, n° 27), un pseudo de SALON
 // peut porter des accents (pseudo_salon_valide : « Léa », « Chloé ») ; celui du COMPTE reste
@@ -136,7 +136,7 @@ func TestCanonPseudoVecteurs(t *testing.T) {
 			Error  string  `json:"error"`
 		} `json:"pseudo"`
 	}
-	lire("salon-v3.json", &salon)
+	lire("salon-v4.json", &salon)
 	for _, p := range salon.Pseudo {
 		var entree []byte
 		switch {

@@ -1,4 +1,4 @@
-//! Groupe MLS du salon (spec v3 §3) sur OpenMLS 0.9.2 : suite 0x004E (X25519 + ML-KEM-768, AES-256-GCM), `PURE_CIPHERTEXT`, arbre
+//! Groupe MLS du salon (spec v3 §3) sur OpenMLS 0.10.0 : suite 0x0011 (X25519 + ML-KEM-768, AES-256-GCM), `PURE_CIPHERTEXT`, arbre
 //! dans le Welcome, `max_past_epochs(1)`, aucune proposition (externe ou d'un membre) acceptée.
 //! **Groupe v4** (conception salon à entrée libre, D42-113 ; `EXTENSION_V4` dans le contexte) :
 //! en plus, la description du groupe (GroupInfo avec l'arbre et `ExternalPub`, scellé sous
@@ -144,14 +144,16 @@ use openmls_basic_credential::SignatureKeyPair;
 use openmls_traits::signatures::Signer as _;
 use openmls_traits::storage::StorageProvider as _;
 use shhdrop_core::kdf::sha256;
-use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+use zeroize::{ZeroizeOnDrop, Zeroizing};
 
 /// Suite MLS du salon (D42-48 et D42-49, 1er décembre) : X25519 + ML-KEM-768 (hybride
 /// post-quantique, « X-Wing »), AES-256-GCM (comme tout autre contenu du site), SHA-384, Ed25519 ;
-/// code provisoire 0x004E du brouillon IETF draft-ietf-mls-pq-ciphersuites. Un enregistrement
+/// code 0x0011 de draft-ietf-mls-pq-ciphersuites-08 (OpenMLS 0.10, 24 décembre 2026), encore
+/// provisoire : il peut changer à la normalisation (`ETAT_VERSION`, étiquettes de `demande.rs`). Un enregistrement
 /// d'aujourd'hui ne se déchiffre pas avec un futur ordinateur quantique ; les signatures restent
 /// Ed25519 (elles ne protègent pas contre l'enregistrement, seulement contre un usurpateur en
-/// direct). Avant : 0x0001 (X25519 seul), puis 0x004F (même chose en AES-128-GCM, SHA-256).
+/// direct). Avant : 0x0001 (X25519 seul), 0x004F (même chose en AES-128-GCM, SHA-256), puis 0x004E
+/// (même suite, code et dérivation des clés X-Wing d'OpenMLS 0.9).
 pub(crate) const SUITE: Ciphersuite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
 
 /// Trames d'un message de contrôle découpé en morceaux (D42-48), dans l'ordre d'envoi.
@@ -168,7 +170,13 @@ fn capacites(extensions: &[ExtensionType]) -> Capabilities {
         e.clear();
     }
     e.extend_from_slice(extensions);
-    Capabilities::new(None, Some(&[SUITE]), Some(&e), None, None)
+    Capabilities::new(
+        None,
+        Some(&[SUITE]),
+        Some(&e),
+        None,
+        Some(&[CredentialType::Basic]),
+    )
 }
 
 /// Toutes les feuilles qui resteront après le Commit (hors `retirees`) annoncent `EXTENSION_NOM`.
@@ -263,7 +271,7 @@ fn contexte_nom(nom: &str) -> Result<Extensions<GroupContext>> {
 }
 
 /// Octets (TLS, RFC 9420) des extensions du contexte qui portent `nom` : vecteurs communs
-/// (`salon-v3.json`, section `nom`) ; les apps doivent écrire exactement ces octets.
+/// (`salon-v4.json`, section `nom`) ; les apps doivent écrire exactement ces octets.
 pub fn extensions_nom(nom: &str) -> Result<Vec<u8>> {
     contexte_nom(nom)?
         .tls_serialize_detached()
@@ -376,7 +384,7 @@ impl core::fmt::Debug for Identite {
 
 /// Clé publique de rôle (Ed25519, 32 octets) tirée de `S_gestion` : la clé d'identité de
 /// `identite_createur`, donc celle de l'identifiant du groupe et du code de vérification du
-/// créateur. Publique (voir spec salon v3 §15.2) ; vecteurs `role` de `salon-v3.json`.
+/// créateur. Publique (voir spec salon v3 §15.2) ; vecteurs `role` de `salon-v4.json`.
 pub fn cle_publique_role(s_gestion: &[u8; 32]) -> [u8; 32] {
     let graine = graine_role(s_gestion);
     ed25519_dalek::SigningKey::from_bytes(&graine)
@@ -462,7 +470,7 @@ pub enum Evenement {
         welcome: Option<Vec<Vec<u8>>>,
         createur_revenu: bool,
     },
-    /// KeyPackage d'un arrivant annoncé (valide, suite 0x004E, siège et nonce annoncés, pas
+    /// KeyPackage d'un arrivant annoncé (valide, suite 0x0011, siège et nonce annoncés, pas
     /// déjà dans le groupe) : à passer à `ajouter` par le membre désigné.
     KeyPackage { octets: Vec<u8> },
     /// Entrée dans le groupe : le Welcome fait pour notre KeyPackage est arrivé. `rejoues` :
@@ -798,7 +806,7 @@ thread_local! {
     static VALIDATIONS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
-/// KeyPackage reçu (`kp`, lu dans les octets MLS `mls`) : suite 0x004E (contrôlée **avant** toute
+/// KeyPackage reçu (`kp`, lu dans les octets MLS `mls`) : suite 0x0011 (contrôlée **avant** toute
 /// vérification de signature : une autre suite atteindrait P-256/P-384, jamais utilisées ici),
 /// valide (signature), durée de vie sans horloge.
 pub(crate) fn lire_key_package(
@@ -1037,7 +1045,9 @@ fn prevoir(groupe: &MlsGroup, registre: &Registre, sieges: &[u8]) -> Result<Prev
 const TAILLE_ID_GROUPE: usize = 49;
 
 /// Version du format de `Salon::exporter` (postcard) ; une autre version est `etat_illisible`.
-const ETAT_VERSION: u8 = 1;
+/// 1 : OpenMLS 0.9, suite 0x004E. 2 (24 décembre 2026) : OpenMLS 0.10, suite 0x0011 ; à monter à
+/// chaque changement de suite ou d'état OpenMLS.
+const ETAT_VERSION: u8 = 2;
 
 /// État exporté : version, étiquette du salon, identifiant du groupe, identité (siège,
 /// `nonce_arrivee`, clé publique), créateur attendu (refondation), registres (courant, départ),
@@ -2231,18 +2241,15 @@ impl Salon {
     /// chaque changement d'époque ; la clé d'une époque passée ne doit plus chiffrer.
     pub fn exporter_sframe(&self) -> Result<Zeroizing<[u8; 32]>> {
         let groupe = self.pret_a_chiffrer()?;
-        let mut v = groupe
+        let v = groupe
             .export_secret(self.fournisseur.crypto(), SFRAME, b"", 32)
             .map_err(|_| Error::MlsInterne)?;
         let mut cle = Zeroizing::new([0u8; 32]);
-        let resultat = if v.len() == 32 {
-            cle.copy_from_slice(&v);
-            Ok(cle)
-        } else {
-            Err(Error::MlsInterne)
-        };
-        v.zeroize();
-        resultat
+        if v.as_slice().len() != 32 {
+            return Err(Error::MlsInterne);
+        }
+        cle.copy_from_slice(v.as_slice());
+        Ok(cle)
     }
 
     /// Code de vérification du siège (spec v3 §9, point 4) : 25 chiffres en 5 groupes de 5,
@@ -4134,11 +4141,11 @@ mod tests {
             suite_annoncee(&octets),
             Some(u16::from(suite).to_be_bytes())
         );
-        // Nos propres KeyPackages : la suite 0x004E (post-quantique, AES-256, D42-49) au même
+        // Nos propres KeyPackages : la suite 0x0011 (post-quantique, AES-256, D42-49) au même
         // endroit ; les suites d'avant (0x0001, 0x004F) sont elles aussi refusées.
         let mut n = Salon::creer(nouvelle_identite(1, [1; 16]).unwrap(), &cles(), false).unwrap();
         let (_, kp) = ouvrir(&cles(), &n.key_package(&cles()).unwrap()).unwrap();
-        assert_eq!(suite_annoncee(&kp), Some([0, 0x4E]));
+        assert_eq!(suite_annoncee(&kp), Some([0, 0x11]));
         assert_eq!(
             lire_key_package(kin, &octets, f.crypto()).unwrap_err(),
             Error::MlsInvalide
@@ -4228,7 +4235,7 @@ mod tests {
                     Some(&[SUITE]),
                     Some(extensions),
                     None,
-                    None,
+                    Some(&[CredentialType::Basic]),
                 ))
                 .build();
             let g = MlsGroup::new(&Fournisseur::default(), &x.signataire, &c, x.credential());
