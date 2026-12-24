@@ -239,19 +239,19 @@ func tightenPerms(dataDir string) error {
 	return nil
 }
 
-// salonsOf : réglages du salon donnés à l'API, valeur zéro (désactivé) sans SHH_SALONS=1,
-// même si SHH_ORIGIN est posée (la CSP reste alors celle d'avant le salon).
+// salonsOf : ce que l'API sert, chaque fonction selon son interrupteur. m : gestionnaire des
+// salons (SHH_SALONS=1, sinon nil : aucune de leurs routes). cpt : compte, annuaire et
+// messagerie (SHH_COMPTES=1, sinon nil : aucune de leurs routes). turn : relais des appels du
+// salon et de la messagerie. L'origine n'est donnée qu'avec un salon ou un compte (WebSocket) :
+// sans eux, la CSP reste celle d'avant le salon, même si SHH_ORIGIN est posée.
 func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) api.Salons {
-	apps := api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes)
-	if !cfg.Salons {
-		return api.Salons{Apps: apps, AppVersionMin: cfg.AppVersionMin}
-	}
-	s := api.Salons{Origin: cfg.Origin, M: m, Apps: apps, AppVersionMin: cfg.AppVersionMin}
-	s.Turn = turn
+	s := api.Salons{M: m, Turn: turn, AppVersionMin: cfg.AppVersionMin,
+		Apps: api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes)}
 	if cpt != nil {
-		s.Comptes = cpt.svc // SHH_COMPTES=0 : nil, aucune route /api/account/*
-		s.Annuaire = cpt.annuaire
-		s.Boites = cpt.boites
+		s.Comptes, s.Annuaire, s.Boites = cpt.svc, cpt.annuaire, cpt.boites
+	}
+	if cfg.Salons || cpt != nil {
+		s.Origin = cfg.Origin
 	}
 	return s
 }

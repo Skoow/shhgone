@@ -107,8 +107,13 @@ func appel(t *testing.T, addr, method, path string, hdr map[string]string, body 
 // serveurSalon : serve avec SHH_SALONS=1 ; rend l'adresse, la sortie standard et l'arrêt.
 func serveurSalon(t *testing.T, dir string) (addr string, stdout *bytes.Buffer, stop func()) {
 	t.Helper()
-	cfg := config.Config{DataDir: dir, Listen: "127.0.0.1:0", StorageMaxBytes: 1 << 30, Now: time.Now,
-		Salons: true, SalonsMax: 200, Origin: origineTest}
+	return serveur(t, config.Config{DataDir: dir, Listen: "127.0.0.1:0", StorageMaxBytes: 1 << 30, Now: time.Now,
+		Salons: true, SalonsMax: 200, Origin: origineTest})
+}
+
+// serveur : serve avec cfg ; rend l'adresse, la sortie standard et l'arrêt.
+func serveur(t *testing.T, cfg config.Config) (addr string, stdout *bytes.Buffer, stop func()) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	pr, pw := io.Pipe()
 	errc := make(chan error, 1)

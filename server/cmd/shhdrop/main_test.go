@@ -224,9 +224,9 @@ func TestServeTightensPermissions(t *testing.T) {
 	check()
 }
 
-// Salon désactivé : l'API reçoit la valeur zéro, même avec SHH_ORIGIN posée.
+// Ni salon ni compte : l'API ne reçoit ni gestionnaire ni origine, même avec SHH_ORIGIN posée.
 func TestSalonsOf(t *testing.T) {
-	if s := salonsOf(config.Config{Origin: "https://shhdrop.app"}, nil, nil, api.Turn{}); s.M != nil || s.Origin != "" || s.Turn.URLs != nil {
+	if s := salonsOf(config.Config{Origin: "https://shhdrop.app"}, nil, nil, api.Turn{}); s.M != nil || s.Origin != "" || s.Comptes != nil {
 		t.Fatalf("salon désactivé : %+v", s)
 	}
 	if s := salonsOf(config.Config{Salons: true, Origin: "https://shhdrop.app"}, nil, nil, api.Turn{}); s.Origin != "https://shhdrop.app" {
