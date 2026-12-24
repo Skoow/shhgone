@@ -766,7 +766,7 @@ impl<'de> serde::Deserialize<'de> for Strict {
     }
 }
 
-pub(crate) fn effacer(v: &mut Value) {
+pub fn effacer(v: &mut Value) {
     match v {
         Value::String(s) => s.zeroize(),
         Value::Array(a) => a.iter_mut().for_each(effacer),
