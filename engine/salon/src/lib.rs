@@ -13,6 +13,7 @@ mod error;
 mod groupe;
 mod identite;
 mod message;
+mod messages_conv;
 mod point;
 pub mod politique;
 mod stockage;
@@ -57,6 +58,11 @@ pub use message::{
     Activite, CARNET_MAX, Enveloppe, Graine, IdMessage, JSON_MAX, Message, ProfilSigne, RefPiece,
     SIGNAL_MAX, SIGNAL_MORCEAUX, SortePiece, SorteSignal, decoder, encoder, est_volatile,
     nouvel_id,
+};
+pub use messages_conv::{
+    AFFICHAGE_MS, Coche, Coffre, Contenu, ETIQUETTE_PROTEGE, EnveloppeConv, Genre, Geste, Lecture,
+    MessageConv, QuestionPosee, QuestionRecue, TAILLE_CODE, TENTATIVES, code_valide, decoder_conv,
+    encoder_conv, ouvrir_code, sceller_code,
 };
 pub use point::{TAILLE_POINT, ouvrir_point, sceller_point};
 pub use stockage::{Fournisseur, Stockage};

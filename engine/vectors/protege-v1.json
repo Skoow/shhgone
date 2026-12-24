@@ -1,0 +1,929 @@
+{
+  "about": "Message protégé et question jugée par l'expéditeur de Shhgone (conception 2026-12-24-messagerie-decisions-design.md §3, D42-130 à D42-133 ; §8, D42-147), produit par le moteur Rust (engine/salon/src/messages_conv/tests.rs, SHH_GEN_PROTEGE=1). Messages : JSON strict de message.rs, sortes « protege », « question », « question_reponse », « question_verdict », « protege_echec ». Coffre à code : chiffre = XChaCha20-Poly1305(cle, nonce, clair) ‖ tag (16), cle = Argon2id v0x13 (code de 4 chiffres ASCII, sel de 16 octets, 3 passes, 64 Mio, 1 fil, 32 octets), données authentifiées = « shhgone/v1/protege » ‖ id (16) ‖ nom du genre ; dans le message : sel, n (nonce) et c (chiffre) en base64url sans bourrage. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/protege-v1/ » + étiquette)), tronqué (id/…, sel/… : 16 octets ; nonce/… : 24 ; r/… : 32 ; piece/… : 16). Hex minuscule ; voir engine/vectors/README.md.",
+  "coches": [
+    {
+      "apres_suspect": "aucune",
+      "coche": "aucune"
+    },
+    {
+      "apres_suspect": "grise",
+      "coche": "verte"
+    },
+    {
+      "apres_suspect": "grise",
+      "coche": "grise"
+    }
+  ],
+  "coffres": [
+    {
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "clair": "{\"x\":\"Le code de la porte est 4812.\"}",
+      "cle": "05cf671c48d5d428e9bb62001f193d40e2e492cc908283d30925459b87908425",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "texte",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "chiffre": "09d787c3dfec435887b9233dc69d6b53af87b0443038a08ddb77a22f4206781696b65d01f7457e744bb1a9ab2dd88ba3a1680402462220d338b83321e30f62bc",
+      "clair": "{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}",
+      "cle": "50fa56607fdbd347fab117bdeeee3a6ea03c07dd2dfe236517195e1c035f55db",
+      "code": "0000",
+      "genre": "texte",
+      "id": "842dd2c7fe0799c2302be92f917c224c",
+      "label": "texte_unicode",
+      "nonce": "4dedf28c4962114668544ab296b548a3cbba30d17bdb027d",
+      "sel": "463aa7b1a4af148c5807946252778d13"
+    },
+    {
+      "chiffre": "ceb4287835c861f44f9e20e89228d55ff29106afd3ce73a28f3dda4cc20390cf3fb9b62bdc151685de22f30823d0e9b59554cfb31c003ecfbb18c329ca12d975a49f7af4d85179325918332d1ae64cdf46da91e4379203cbe5bc31974006c133cddbef5a32f51ccd4312831b1a2172a910f73bd311a84a62b2e93d7268a56cb172a42f1ef67f9388e7e4373eec1e8ca68f2a",
+      "clair": "{\"r\":\"ZeZ4o9dIXbC20IBsvMPKvEnSAFwwY_N1ncK7n1e5S4s\",\"piece\":\"Zz-m6gYYOubPqJ7S5dEUUg\",\"palier\":16,\"mime\":\"audio/ogg\",\"taille\":48213}",
+      "cle": "d7320bb125e00dc9f4df3adb0f91c774a41937a19a7fcc6e2ea1f01d38005371",
+      "code": "9999",
+      "genre": "vocal",
+      "id": "0a4d9eb32334ed2fdf649166f2d74839",
+      "label": "vocal",
+      "nonce": "49fdca7177fdaa3ed50c0a1e660d7bf3f1132737d7bf35ff",
+      "sel": "0ce383ffd7469b6ce2afd508339ed147"
+    },
+    {
+      "chiffre": "a185227fcedb508bdd3019e3437b7dc5585f731c6a36832abc2ce76bd6c4b3bd320d868b3f1c76d92319c2eef7dbe7b7b9ea772e8b0fe24e7a7883e5c3af761fef2a250945b0cb0df517c6b7029880073e2ebdb7c3b461ac64ee1faa96ba66cccd4bd044b0bcb502312479d104f8db51d931695bad23ddfb00697b2ef167a288a31880a2e8c77213d599c55e2250d739154e286721",
+      "clair": "{\"r\":\"HslHdYwnFBJrvz8Z_NaUZCplhwkO6GL7NbqPfsPuxD4\",\"piece\":\"jFfNlUPJqQ7BamWYl4UrYA\",\"palier\":80,\"mime\":\"image/jpeg\",\"taille\":2400117}",
+      "cle": "50084fe028e0bab3fe0ccdb55694eee5b5203a16c3c8aaf5c1553e0efe3811b8",
+      "code": "0420",
+      "genre": "photo",
+      "id": "2175ca819c58626936121c791243fca7",
+      "label": "photo",
+      "nonce": "fe68ba1da59a67ff1c797bd880b4240f1af5b31ef2b5b02c",
+      "sel": "f18aec29db2185490b9202b2ffca6e00"
+    }
+  ],
+  "constants": {
+    "affichage_ms": 30000,
+    "argon2id": {
+      "mem": 67108864,
+      "ops": 3
+    },
+    "etiquette": "shhgone/v1/protege",
+    "json_max": 3900,
+    "taille_code": 4,
+    "tentatives": 1
+  },
+  "lectures": [
+    {
+      "etats": [
+        "ouvert:31000",
+        "ouvert:31000",
+        "ouvert:31000",
+        "efface",
+        "efface"
+      ],
+      "genre": "texte",
+      "gestes": [
+        "ouvert@1000",
+        "horloge@1000",
+        "horloge@30999",
+        "horloge@31000",
+        "horloge@40000"
+      ],
+      "label": "texte_30_secondes"
+    },
+    {
+      "etats": [
+        "ouvert:31000",
+        "efface"
+      ],
+      "genre": "texte",
+      "gestes": [
+        "ouvert@1000",
+        "horloge@999999"
+      ],
+      "label": "texte_horloge_en_retard"
+    },
+    {
+      "etats": [
+        "ouvert:31000",
+        "efface",
+        "efface"
+      ],
+      "genre": "texte",
+      "gestes": [
+        "ouvert@1000",
+        "quitte",
+        "ouvert@2000"
+      ],
+      "label": "texte_quitte"
+    },
+    {
+      "etats": [
+        "ouvert:31000",
+        "ouvert:31000",
+        "efface"
+      ],
+      "genre": "texte",
+      "gestes": [
+        "ouvert@1000",
+        "termine",
+        "horloge@31000"
+      ],
+      "label": "texte_termine_sans_effet"
+    },
+    {
+      "etats": [
+        "ouvert:18446744073709551615",
+        "efface"
+      ],
+      "genre": "texte",
+      "gestes": [
+        "ouvert@18446744073709551615",
+        "horloge@18446744073709551615"
+      ],
+      "label": "texte_heure_max"
+    },
+    {
+      "etats": [
+        "ouvert",
+        "ouvert",
+        "efface",
+        "efface"
+      ],
+      "genre": "vocal",
+      "gestes": [
+        "ouvert@1000",
+        "horloge@999999",
+        "termine",
+        "termine"
+      ],
+      "label": "vocal_fin_d_ecoute"
+    },
+    {
+      "etats": [
+        "ouvert",
+        "efface"
+      ],
+      "genre": "vocal",
+      "gestes": [
+        "ouvert@1000",
+        "quitte"
+      ],
+      "label": "vocal_quitte"
+    },
+    {
+      "etats": [
+        "ouvert",
+        "ouvert",
+        "efface"
+      ],
+      "genre": "photo",
+      "gestes": [
+        "ouvert@1000",
+        "horloge@31000",
+        "termine"
+      ],
+      "label": "photo_fermee"
+    },
+    {
+      "etats": [
+        "ouvert",
+        "efface"
+      ],
+      "genre": "photo",
+      "gestes": [
+        "ouvert@1000",
+        "quitte"
+      ],
+      "label": "photo_quitte"
+    },
+    {
+      "etats": [
+        "ferme:0",
+        "ferme:0",
+        "ferme:0"
+      ],
+      "genre": "texte",
+      "gestes": [
+        "horloge@999999",
+        "termine",
+        "quitte"
+      ],
+      "label": "ferme_reste_ferme"
+    },
+    {
+      "etats": [
+        "echec",
+        "echec",
+        "echec",
+        "echec",
+        "echec"
+      ],
+      "genre": "texte",
+      "gestes": [
+        "code_faux",
+        "ouvert@1000",
+        "code_faux",
+        "horloge@999999",
+        "quitte"
+      ],
+      "label": "code_faux"
+    },
+    {
+      "etats": [
+        "echec",
+        "echec"
+      ],
+      "genre": "vocal",
+      "gestes": [
+        "code_faux",
+        "ouvert@1000"
+      ],
+      "label": "code_faux_vocal"
+    },
+    {
+      "etats": [
+        "ouvert",
+        "ouvert",
+        "efface",
+        "efface"
+      ],
+      "genre": "photo",
+      "gestes": [
+        "ouvert@1000",
+        "code_faux",
+        "termine",
+        "code_faux"
+      ],
+      "label": "code_faux_apres_ouverture"
+    }
+  ],
+  "messages": {
+    "autres": [
+      {
+        "json": "{\"v\":3,\"id\":\"ehaaKqrtacMuYjJVSQBryA\",\"t\":1798070400000,\"e\":3,\"k\":\"texte\",\"x\":\"Salut\"}",
+        "label": "texte"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"ehaaKqrtacMuYjJVSQBryA\",\"t\":1798070400000,\"e\":3,\"k\":\"reponse\",\"cible\":\"ehaaKqrtacMuYjJVSQBryA\",\"x\":\"Oui\"}",
+        "label": "reponse_a_un_message"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"ehaaKqrtacMuYjJVSQBryA\",\"t\":1798070400000,\"e\":3,\"k\":\"sondage\",\"x\":\"Sondage\"}",
+        "label": "sorte_future"
+      }
+    ],
+    "refuses": [
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":4,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "version"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"y\":1,\"d\":\"face\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "cle_en_trop"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "cle_repetee"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "secours_absent"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message\\tprotégé\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "secours_non_nettoye"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"fichier\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "genre_inconnu"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"Texte\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "genre_majuscule"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"question\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "verrou_inconnu"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "verrou_absent"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"face\",\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "duree_absente"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":1000,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "duree_sur_un_texte"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"fukAIpnyzF1q6tv4dzQR-A\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"vocal\",\"d\":\"face\",\"duree_ms\":12500.0,\"c\":{\"r\":\"ZeZ4o9dIXbC20IBsvMPKvEnSAFwwY_N1ncK7n1e5S4s\",\"piece\":\"Zz-m6gYYOubPqJ7S5dEUUg\",\"palier\":16,\"mime\":\"audio/ogg\",\"taille\":48213}}",
+        "label": "duree_decimale"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"fukAIpnyzF1q6tv4dzQR-A\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"vocal\",\"d\":\"face\",\"duree_ms\":4294967296,\"c\":{\"r\":\"ZeZ4o9dIXbC20IBsvMPKvEnSAFwwY_N1ncK7n1e5S4s\",\"piece\":\"Zz-m6gYYOubPqJ7S5dEUUg\",\"palier\":16,\"mime\":\"audio/ogg\",\"taille\":48213}}",
+        "label": "duree_trop_grande"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"fukAIpnyzF1q6tv4dzQR-A\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"vocal\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"r\":\"ZeZ4o9dIXbC20IBsvMPKvEnSAFwwY_N1ncK7n1e5S4s\",\"piece\":\"Zz-m6gYYOubPqJ7S5dEUUg\",\"palier\":16,\"mime\":\"audio/ogg\",\"taille\":48213}}",
+        "label": "vocal_sans_duree"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"WBD65uUIYKqcCZZ3GBGrdQ\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"photo\",\"d\":\"face\",\"duree_ms\":1,\"c\":{\"r\":\"HslHdYwnFBJrvz8Z_NaUZCplhwkO6GL7NbqPfsPuxD4\",\"piece\":\"jFfNlUPJqQ7BamWYl4UrYA\",\"palier\":80,\"mime\":\"image/jpeg\",\"taille\":2400117}}",
+        "label": "photo_avec_duree"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":null,\"c\":\"a\",\"z\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "face_contenu_chaine"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"fukAIpnyzF1q6tv4dzQR-A\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":12500,\"c\":{\"r\":\"ZeZ4o9dIXbC20IBsvMPKvEnSAFwwY_N1ncK7n1e5S4s\",\"piece\":\"Zz-m6gYYOubPqJ7S5dEUUg\",\"palier\":16,\"mime\":\"audio/ogg\",\"taille\":48213}}",
+        "label": "face_texte_pour_vocal"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"WBD65uUIYKqcCZZ3GBGrdQ\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"r\":\"HslHdYwnFBJrvz8Z_NaUZCplhwkO6GL7NbqPfsPuxD4\",\"piece\":\"jFfNlUPJqQ7BamWYl4UrYA\",\"palier\":80,\"mime\":\"image/jpeg\",\"taille\":2400117}}",
+        "label": "face_piece_pour_texte"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"WBD65uUIYKqcCZZ3GBGrdQ\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"photo\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"r\":\"HslHdYwnFBJrvz8Z_NaUZCplhwkO6GL7NbqPfsPuxD4\",\"piece\":\"jFfNlUPJqQ7BamWYl4UrYA\",\"palier\":80,\"nom\":\"a.jpg\",\"mime\":\"image/jpeg\",\"taille\":2400117}}",
+        "label": "face_contenu_cle_en_trop"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"WBD65uUIYKqcCZZ3GBGrdQ\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"photo\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"r\":\"HslHdYwnFBJrvz8Z_NaUZCplhwkO6GL7NbqPfsPuxD4\",\"piece\":\"jFfNlUPJqQ7BamWYl4UrYA\",\"palier\":5,\"mime\":\"image/jpeg\",\"taille\":2400117}}",
+        "label": "face_palier_inconnu"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"WBD65uUIYKqcCZZ3GBGrdQ\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"photo\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"r\":\"HslHdYwnFBJrvz8Z_NaUZCplhwkO6GL7NbqPfsPuxD4\",\"piece\":\"jFfNlUPJqQ7BamWYl4UrYA\",\"palier\":80,\"mime\":\"\",\"taille\":2400117}}",
+        "label": "face_mime_vide"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"WBD65uUIYKqcCZZ3GBGrdQ\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"photo\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"r\":\"HslHdYwnFBJrvz8Z_NaUZCplhwkO6GL7NbqPfsPuxD4\",\"piece\":\"jFfNlUPJqQ7BamWYl4UrYA\",\"palier\":80,\"mime\":\"image/jpeg\",\"taille\":9007199254740992}}",
+        "label": "face_taille_trop_grande"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"face\",\"sel\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "face_avec_sel"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "code_contenu_en_clair"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"0cLDEtaqxRUdnudENRg9Eg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"sell\":\"1Ow9i-qX0nf0xGEBFiaYxA\",\"n\":\"C6LtCIjDQ8Wu284XCcrNAB2CDSpujGLA\",\"c\":\"nPpO3rfoLE2l4Qsv-Va-zZZ0CF_hvsVDSs6-fH3WqM00bkq6nsR9pHPHmqaAzs2Nff8ONQ8\"}",
+        "label": "code_sel_absent"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"0cLDEtaqxRUdnudENRg9Eg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"sel\":\"AAAA\",\"z\":\"1Ow9i-qX0nf0xGEBFiaYxA\",\"n\":\"C6LtCIjDQ8Wu284XCcrNAB2CDSpujGLA\",\"c\":\"nPpO3rfoLE2l4Qsv-Va-zZZ0CF_hvsVDSs6-fH3WqM00bkq6nsR9pHPHmqaAzs2Nff8ONQ8\"}",
+        "label": "code_sel_court"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"0cLDEtaqxRUdnudENRg9Eg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"sel\":\"1Ow9i-qX0nf0xGEBFiaYxA\",\"n\":\"AAAA\",\"z\":\"C6LtCIjDQ8Wu284XCcrNAB2CDSpujGLA\",\"c\":\"nPpO3rfoLE2l4Qsv-Va-zZZ0CF_hvsVDSs6-fH3WqM00bkq6nsR9pHPHmqaAzs2Nff8ONQ8\"}",
+        "label": "code_nonce_court"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"0cLDEtaqxRUdnudENRg9Eg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"sel\":\"1Ow9i-qX0nf0xGEBFiaYxA\",\"n\":\"C6LtCIjDQ8Wu284XCcrNAB2CDSpujGLA\",\"c\":\"nPpO3rfoLE2l4Qsv-Va-zZZ0CF_hvsVDSs6-fH3WqM00bkq6nsR9pHPHmqaAzs2Nff8ONQ8=\"}",
+        "label": "code_chiffre_b64_invalide"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"0cLDEtaqxRUdnudENRg9Eg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"sel\":\"1Ow9i-qX0nf0xGEBFiaYxA\",\"n\":\"C6LtCIjDQ8Wu284XCcrNAB2CDSpujGLA\",\"c\":\"nPpO3rfoLE2l4Qsv-Va-zQ\"}",
+        "label": "code_chiffre_tag_seul"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"0cLDEtaqxRUdnudENRg9Eg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"sel\":\"1Ow9i-qX0nf0xGEBFiaYxA\",\"n\":\"C6LtCIjDQ8Wu284XCcrNAB2CDSpujGLA\",\"c\":\"\"}",
+        "label": "code_chiffre_vide"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"_Tt_QQIGkgdcWTxpZUppCA\",\"t\":1798070400000,\"e\":3,\"k\":\"question\",\"x\":\"\"}",
+        "label": "question_vide"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"_Tt_QQIGkgdcWTxpZUppCA\",\"t\":1798070400000,\"e\":3,\"k\":\"question\"}",
+        "label": "question_sans_texte"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"_Tt_QQIGkgdcWTxpZUppCA\",\"t\":1798070400000,\"e\":3,\"k\":\"question\",\"cible\":\"AAAAAAAAAAAAAAAAAAAAAA\",\"x\":\"Où s'est-on vus la première fois ?\"}",
+        "label": "question_cle_en_trop"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"uPZYmkEaj60xO9YbRFJTLg\",\"t\":1798070400000,\"e\":3,\"k\":\"question_reponse\",\"cibles\":\"GQRapfErE5wDmlMKVvWzzA\",\"x\":\"Au marché de Noël\"}",
+        "label": "reponse_sans_cible"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"uPZYmkEaj60xO9YbRFJTLg\",\"t\":1798070400000,\"e\":3,\"k\":\"question_reponse\",\"cible\":\"AAAA\",\"z\":\"GQRapfErE5wDmlMKVvWzzA\",\"x\":\"Au marché de Noël\"}",
+        "label": "reponse_cible_courte"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"uPZYmkEaj60xO9YbRFJTLg\",\"t\":1798070400000,\"e\":3,\"k\":\"question_reponse\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\",\"x\":\"Au marché\\rde Noël\"}",
+        "label": "reponse_non_nettoyee"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Qat6CbPuGAC8VJiT9HZPAw\",\"t\":1798070400000,\"e\":3,\"k\":\"question_verdict\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\",\"ok\":1}",
+        "label": "verdict_nombre"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Qat6CbPuGAC8VJiT9HZPAw\",\"t\":1798070400000,\"e\":3,\"k\":\"question_verdict\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\",\"ok\":\"true\"}",
+        "label": "verdict_chaine"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Qat6CbPuGAC8VJiT9HZPAw\",\"t\":1798070400000,\"e\":3,\"k\":\"question_verdict\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\"}",
+        "label": "verdict_absent"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"Qat6CbPuGAC8VJiT9HZPAw\",\"t\":1798070400000,\"e\":3,\"k\":\"question_verdict\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\",\"ok\":true,\"x\":\"oui\"}",
+        "label": "verdict_avec_texte"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"QTg6N5N80iCvA5tGWQ3hFg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege_echec\",\"c\":\"GQRapfErE5wDmlMKVvWzzA\"}",
+        "label": "echec_sans_cible"
+      },
+      {
+        "error": "message_invalide",
+        "json": "{\"v\":3,\"id\":\"QTg6N5N80iCvA5tGWQ3hFg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege_echec\",\"motif\":\"code\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\"}",
+        "label": "echec_avec_motif"
+      }
+    ],
+    "valides": [
+      {
+        "json": "{\"v\":3,\"id\":\"HK60vdpxcOknooSXz83lGw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"x\":\"« Été » \\\"ici\\\"\\n👩‍👧 à 18 h\"}}",
+        "label": "protege_face_texte",
+        "secours": "Message protégé"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"fukAIpnyzF1q6tv4dzQR-A\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"vocal\",\"d\":\"face\",\"duree_ms\":12500,\"c\":{\"r\":\"ZeZ4o9dIXbC20IBsvMPKvEnSAFwwY_N1ncK7n1e5S4s\",\"piece\":\"Zz-m6gYYOubPqJ7S5dEUUg\",\"palier\":16,\"mime\":\"audio/ogg\",\"taille\":48213}}",
+        "label": "protege_face_vocal",
+        "secours": "Message protégé"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"WBD65uUIYKqcCZZ3GBGrdQ\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"photo\",\"d\":\"face\",\"duree_ms\":null,\"c\":{\"r\":\"HslHdYwnFBJrvz8Z_NaUZCplhwkO6GL7NbqPfsPuxD4\",\"piece\":\"jFfNlUPJqQ7BamWYl4UrYA\",\"palier\":80,\"mime\":\"image/jpeg\",\"taille\":2400117}}",
+        "label": "protege_face_photo",
+        "secours": "Message protégé"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"0cLDEtaqxRUdnudENRg9Eg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"sel\":\"1Ow9i-qX0nf0xGEBFiaYxA\",\"n\":\"C6LtCIjDQ8Wu284XCcrNAB2CDSpujGLA\",\"c\":\"nPpO3rfoLE2l4Qsv-Va-zZZ0CF_hvsVDSs6-fH3WqM00bkq6nsR9pHPHmqaAzs2Nff8ONQ8\"}",
+        "label": "protege_code_texte",
+        "secours": "Message protégé"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"hC3Sx_4HmcIwK-kvkXwiTA\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"texte\",\"d\":\"code\",\"duree_ms\":null,\"sel\":\"RjqnsaSvFIxYB5RiUneNEw\",\"n\":\"Te3yjEliEUZoVEqylrVIo8u6MNF72wJ9\",\"c\":\"CdeHw9_sQ1iHuSM9xp1rU6-HsEQwOKCN23eiL0IGeBaWtl0B90V-dEuxqast2IujoWgEAkYiINM4uDMh4w9ivA\"}",
+        "label": "protege_code_texte_unicode",
+        "secours": "Message protégé"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"Ck2esyM07S_fZJFm8tdIOQ\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"vocal\",\"d\":\"code\",\"duree_ms\":0,\"sel\":\"DOOD_9dGm2zir9UIM57RRw\",\"n\":\"Sf3KcXf9qj7VDAoeZg178_ETJzfXvzX_\",\"c\":\"zrQoeDXIYfRPniDokijVX_KRBq_TznOijz3aTMIDkM8_ubYr3BUWhd4i8wgj0Om1lVTPsxwAPs-7GMMpyhLZdaSfevTYUXkyWRgzLRrmTN9G2pHkN5IDy-W8MZdABsEzzdvvWjL1HM1DEoMbGiFyqRD3O9MRqEpisuk9cmilbLFypC8e9n-TiOfkNz7sHoymjyo\"}",
+        "label": "protege_code_vocal",
+        "secours": "Message protégé"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"IXXKgZxYYmk2Ehx5EkP8pw\",\"t\":1798070400000,\"e\":3,\"k\":\"protege\",\"x\":\"Message protégé\",\"g\":\"photo\",\"d\":\"code\",\"duree_ms\":null,\"sel\":\"8YrsKdshhUkLkgKy_8puAA\",\"n\":\"_mi6HaWaZ_8ceXvYgLQkDxr1sx7ytbAs\",\"c\":\"oYUif87bUIvdMBnjQ3t9xVhfcxxqNoMqvCzna9bEs70yDYaLPxx22SMZwu732-e3uep3LosP4k56eIPlw692H-8qJQlFsMsN9RfGtwKYgAc-Lr23w7RhrGTuH6qWumbMzUvQRLC8tQIxJHnRBPjbUdkxaVutI937AGl7LvFnooijGICi6MdyE9WZxV4iUNc5FU4oZyE\"}",
+        "label": "protege_code_photo",
+        "secours": "Message protégé"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"_Tt_QQIGkgdcWTxpZUppCA\",\"t\":1798070400000,\"e\":3,\"k\":\"question\",\"x\":\"Où s'est-on vus la première fois ?\"}",
+        "label": "question",
+        "secours": "Où s'est-on vus la première fois ?"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"uPZYmkEaj60xO9YbRFJTLg\",\"t\":1798070400000,\"e\":3,\"k\":\"question_reponse\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\",\"x\":\"Au marché de Noël\"}",
+        "label": "question_reponse",
+        "secours": "Au marché de Noël"
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"Qat6CbPuGAC8VJiT9HZPAw\",\"t\":1798070400000,\"e\":3,\"k\":\"question_verdict\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\",\"ok\":true}",
+        "label": "verdict_accepte",
+        "secours": null
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"VNBL_vv0dOHumpWDnNzkMQ\",\"t\":1798070400000,\"e\":3,\"k\":\"question_verdict\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\",\"ok\":false}",
+        "label": "verdict_refuse",
+        "secours": null
+      },
+      {
+        "json": "{\"v\":3,\"id\":\"QTg6N5N80iCvA5tGWQ3hFg\",\"t\":1798070400000,\"e\":3,\"k\":\"protege_echec\",\"cible\":\"GQRapfErE5wDmlMKVvWzzA\"}",
+        "label": "protege_echec",
+        "secours": null
+      }
+    ]
+  },
+  "ouvertures": [
+    {
+      "attendu": "ouvert",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "bon_code",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "mauvais_code",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "1235",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_voisin",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "mauvais_code",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "0000",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_0000",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "mauvais_code",
+      "chiffre": "9dfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "chiffre_change",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "mauvais_code",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350e",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "tag_change",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "mauvais_code",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "sel_change",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d5ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "mauvais_code",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "nonce_change",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c1",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "mauvais_code",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "1234",
+      "genre": "texte",
+      "id": "0a4d9eb32334ed2fdf649166f2d74839",
+      "label": "autre_message",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "mauvais_code",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "1234",
+      "genre": "photo",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "autre_genre",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "c47da473c79aa680cecd8d7dff0e350f",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "tag_seul",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e8010aa9a01d69a647a718cadae92d4af2d24424004fe67deb65",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "clair_cle_en_trop",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e80174f1a019204e5527c29f1b3b9f84fe3b7665fb06",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "clair_texte_non_nettoye",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e8010aa9a01c69a654bb8acb7328f13e7ecfd542148c1020547bdab5",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "clair_cle_repetee",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa44deb7e83a4ddfb60b72f83f82caf52a5936d3a2c17a7fa5ad4a67a5ddb3722b3dc7ad3d52fda2e3df077ab4bc48cd9593162bfb66600d7a4013cb1e164f43968ef8431c4a02f99dffc24d58a04ac6fafdf4129f936538529e4a6ac83fc0e1b22a60db7ae5484519595a045858bdf4be3f30e5cb8f6b93d7166ba5f0a369d9cd8ad0ff4a2da750fb12c11f4a",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "clair_piece_pour_texte",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "869ee8b8842cfa22abf7f5a7c6efb52a13",
+      "code": "1234",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "clair_pas_json",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_vide",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "123",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_3_chiffres",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "12345",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_5_chiffres",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "12a4",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_lettre",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": " 123",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_espace",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "+123",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_signe",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "１２３４",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_chiffres_pleine_chasse",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    },
+    {
+      "attendu": "message_invalide",
+      "chiffre": "9cfa4edeb7e82c4da5e10b2ff956becd9674085fe1bec5434acebe7c7dd6a8cd346e4aba9ec47da473c79aa680cecd8d7dff0e350f",
+      "code": "١٢٣٤",
+      "genre": "texte",
+      "id": "d1c2c312d6aac5151d9ee74435183d12",
+      "label": "code_chiffres_arabes",
+      "nonce": "0ba2ed0888c343c5aedbce1709cacd001d820d2a6e8c62c0",
+      "sel": "d4ec3d8bea97d277f4c46101162698c4"
+    }
+  ],
+  "questions": {
+    "posee": [
+      {
+        "coche": "verte",
+        "etats": [
+          "a_juger/verte",
+          "effacee/verte"
+        ],
+        "gestes": [
+          "reponse",
+          "juger:oui"
+        ],
+        "label": "acceptee"
+      },
+      {
+        "coche": "verte",
+        "etats": [
+          "a_juger/verte",
+          "effacee/grise"
+        ],
+        "gestes": [
+          "reponse",
+          "juger:non"
+        ],
+        "label": "refusee_coche_verte"
+      },
+      {
+        "coche": "aucune",
+        "etats": [
+          "a_juger/aucune",
+          "effacee/aucune"
+        ],
+        "gestes": [
+          "reponse",
+          "juger:non"
+        ],
+        "label": "refusee_sans_coche"
+      },
+      {
+        "coche": "grise",
+        "etats": [
+          "a_juger/grise",
+          "effacee/grise"
+        ],
+        "gestes": [
+          "reponse",
+          "juger:non"
+        ],
+        "label": "refusee_coche_grise"
+      },
+      {
+        "coche": "verte",
+        "etats": [
+          "attente/verte",
+          "attente/verte"
+        ],
+        "gestes": [
+          "juger:non",
+          "juger:oui"
+        ],
+        "label": "jugement_sans_reponse"
+      },
+      {
+        "coche": "verte",
+        "etats": [
+          "a_juger/verte",
+          "a_juger/verte",
+          "effacee/verte",
+          "effacee/verte",
+          "effacee/verte"
+        ],
+        "gestes": [
+          "reponse",
+          "reponse",
+          "juger:oui",
+          "reponse",
+          "juger:non"
+        ],
+        "label": "deuxieme_reponse_ignoree"
+      }
+    ],
+    "recue": [
+      {
+        "etats": [
+          "repondue",
+          "acceptee"
+        ],
+        "gestes": [
+          "repondre",
+          "verdict:oui"
+        ],
+        "label": "acceptee"
+      },
+      {
+        "etats": [
+          "repondue",
+          "refusee"
+        ],
+        "gestes": [
+          "repondre",
+          "verdict:non"
+        ],
+        "label": "refusee"
+      },
+      {
+        "etats": [
+          "repondue",
+          "repondue",
+          "refusee",
+          "refusee"
+        ],
+        "gestes": [
+          "repondre",
+          "repondre",
+          "verdict:non",
+          "repondre"
+        ],
+        "label": "une_seule_reponse"
+      },
+      {
+        "etats": [
+          "attente",
+          "attente",
+          "repondue"
+        ],
+        "gestes": [
+          "verdict:non",
+          "verdict:oui",
+          "repondre"
+        ],
+        "label": "verdict_sans_reponse"
+      },
+      {
+        "etats": [
+          "repondue",
+          "acceptee",
+          "acceptee"
+        ],
+        "gestes": [
+          "repondre",
+          "verdict:oui",
+          "verdict:non"
+        ],
+        "label": "deuxieme_verdict_ignore"
+      }
+    ]
+  }
+}

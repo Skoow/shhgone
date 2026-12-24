@@ -1,0 +1,666 @@
+//! Message protégé et question jugée par l'expéditeur (conception du 24 décembre 2026, §3 :
+//! D42-130 à D42-133 ; §8 : D42-147). Logique pure : ni horloge (l'heure est un paramètre), ni
+//! réseau, ni écran.
+//!
+//! Cinq sortes nouvelles, dans la même enveloppe que `message.rs`
+//! (`{"v":3,"id":…,"t":…,"e":…,"k":"<sorte>", …}`, mêmes règles strictes) ; un moteur qui ne les
+//! connaît pas les lit `Message::Inconnu`, avec le texte de secours `"x"` pour celles qui
+//! s'affichent :
+//!
+//! - `protege` : `"x":<secours>,"g":"texte|vocal|photo","d":"face|code","duree_ms":<u32|null>`
+//!   (durée : vocal seulement, lisible avant l'ouverture), puis
+//!   - `face` : `"c":<contenu>` ; le verrou (Face ID, empreinte) est tenu par l'app ;
+//!   - `code` : `"sel":<b64u 22>,"n":<b64u 32>,"c":<b64u>` ; `c` = XChaCha20-Poly1305(clé, `n`,
+//!     contenu) ‖ tag, clé = Argon2id(code de 4 chiffres ASCII, `sel`) avec les paramètres des
+//!     partages (v0x13, 3 passes, 64 Mio, 1 fil, 32 octets), données authentifiées =
+//!     `"shhgone/v1/protege"` ‖ id du message (16) ‖ nom du genre. Le code n'est jamais envoyé.
+//!
+//!   Contenu : `{"x":<texte>}` (texte) ou
+//!   `{"r":<b64u 43>,"piece":<b64u 22>,"palier":<n>,"mime":<texte>,"taille":<n>}` (vocal, photo).
+//! - `question` : `"x":<question>` (le texte de secours est la question elle-même).
+//! - `question_reponse` : `"cible":<id de la question>,"x":<réponse>`.
+//! - `question_verdict` : `"cible":<id de la question>,"ok":<bool>`.
+//! - `protege_echec` : `"cible":<id du message protégé>` (mauvais code, dit à l'expéditeur).
+//!
+//! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
+//! et la clé de conversation ; la tentative unique, les 30 secondes et l'effacement sont tenus
+//! par l'app, qu'une app modifiée contourne.
+use crate::error::{Error, Result};
+use crate::message::{
+    Graine, IdMessage, JSON_MAX, Plafond, Strict, VERSION, cle_id, cle_texte, effacer, entier,
+    entier_borne, graine, id, invalide, mime_valide, palier_valide, prendre, propre, regle_depuis,
+    sans_reste, texte, u32_de,
+};
+use crate::texte::nettoyer_texte;
+use crate::trame::{MAX_CHARGE, Regle};
+use chacha20poly1305::XChaCha20Poly1305;
+use chacha20poly1305::aead::{AeadInOut, KeyInit};
+use serde_json::{Map, Value};
+use shhdrop_core::encoding::{b64u, unb64u};
+use shhdrop_core::format::MAX_SAFE;
+use shhdrop_core::kdf::{KDF_CREATE, argon2id};
+use std::io::Write;
+use zeroize::Zeroizing;
+
+/// Essais du code d'un message protégé (D42-132 ; conception §13.3 encore ouvert).
+pub const TENTATIVES: u8 = 1;
+/// Durée d'affichage d'un texte protégé ouvert (D42-133).
+pub const AFFICHAGE_MS: u64 = 30_000;
+/// Chiffres du code d'un message protégé.
+pub const TAILLE_CODE: usize = 4;
+/// Début des données authentifiées du contenu chiffré par le code.
+pub const ETIQUETTE_PROTEGE: &[u8] = b"shhgone/v1/protege";
+const TAG: usize = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Genre {
+    Texte,
+    Vocal,
+    Photo,
+}
+
+impl Genre {
+    pub const fn nom(self) -> &'static str {
+        match self {
+            Genre::Texte => "texte",
+            Genre::Vocal => "vocal",
+            Genre::Photo => "photo",
+        }
+    }
+
+    pub fn depuis_nom(s: &str) -> Option<Self> {
+        [Genre::Texte, Genre::Vocal, Genre::Photo]
+            .into_iter()
+            .find(|g| g.nom() == s)
+    }
+}
+
+/// Ce qu'un message protégé cache. `Texte` pour le genre texte, `Piece` pour vocal et photo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Contenu {
+    Texte {
+        x: Zeroizing<String>,
+    },
+    Piece {
+        r: Graine,
+        piece: [u8; 16],
+        palier: u32,
+        mime: String,
+        taille: u64,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Coffre {
+    /// Face ID ou empreinte du destinataire : l'app ne montre le contenu qu'après.
+    Face(Contenu),
+    /// Code de 4 chiffres : contenu chiffré, lisible seulement par `ouvrir_code`.
+    Code {
+        sel: [u8; 16],
+        nonce: [u8; 24],
+        chiffre: Vec<u8>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MessageConv {
+    Protege {
+        /// Texte affiché par une version qui ne connaît pas la sorte.
+        secours: String,
+        genre: Genre,
+        duree_ms: Option<u32>,
+        coffre: Coffre,
+    },
+    Question {
+        x: String,
+    },
+    QuestionReponse {
+        cible: IdMessage,
+        x: String,
+    },
+    QuestionVerdict {
+        cible: IdMessage,
+        accepte: bool,
+    },
+    ProtegeEchec {
+        cible: IdMessage,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnveloppeConv {
+    pub id: IdMessage,
+    pub heure_ms: u64,
+    pub regle: Regle,
+    pub message: MessageConv,
+}
+
+/// Quatre chiffres ASCII, rien d'autre.
+pub fn code_valide(code: &str) -> bool {
+    code.len() == TAILLE_CODE && code.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn verifier_contenu(genre: Genre, c: &Contenu) -> Result<()> {
+    let ok = match (genre, c) {
+        (Genre::Texte, Contenu::Texte { x }) => propre(x, nettoyer_texte).is_ok(),
+        (
+            Genre::Vocal | Genre::Photo,
+            Contenu::Piece {
+                palier,
+                mime,
+                taille,
+                ..
+            },
+        ) => palier_valide(*palier) && mime_valide(mime) && *taille <= MAX_SAFE,
+        _ => false,
+    };
+    if ok { Ok(()) } else { invalide() }
+}
+
+fn verifier(e: &EnveloppeConv) -> Result<()> {
+    if e.heure_ms > MAX_SAFE {
+        return invalide();
+    }
+    match &e.message {
+        MessageConv::Protege {
+            secours,
+            genre,
+            duree_ms,
+            coffre,
+        } => {
+            propre(secours, nettoyer_texte)?;
+            if duree_ms.is_some() != (*genre == Genre::Vocal) {
+                return invalide();
+            }
+            match coffre {
+                Coffre::Face(c) => verifier_contenu(*genre, c),
+                Coffre::Code { chiffre, .. } if chiffre.len() > TAG => Ok(()),
+                Coffre::Code { .. } => invalide(),
+            }
+        }
+        MessageConv::Question { x } | MessageConv::QuestionReponse { x, .. } => {
+            propre(x, nettoyer_texte)
+        }
+        MessageConv::QuestionVerdict { .. } | MessageConv::ProtegeEchec { .. } => Ok(()),
+    }
+}
+
+fn ecrire_contenu(w: &mut Plafond, c: &Contenu) -> std::io::Result<()> {
+    match c {
+        Contenu::Texte { x } => {
+            w.write_all(b"{\"x\":")?;
+            serde_json::to_writer(&mut *w, x.as_str())?;
+        }
+        Contenu::Piece {
+            r,
+            piece,
+            palier,
+            mime,
+            taille,
+        } => {
+            let b = Zeroizing::new(b64u(r.as_bytes()));
+            write!(w, "{{\"r\":\"{}\"", b.as_str())?;
+            cle_id(w, "piece", piece)?;
+            write!(w, ",\"palier\":{palier}")?;
+            cle_texte(w, "mime", mime)?;
+            write!(w, ",\"taille\":{taille}")?;
+        }
+    }
+    w.write_all(b"}")
+}
+
+fn plafond() -> Plafond {
+    Plafond(Zeroizing::new(Vec::with_capacity(JSON_MAX)))
+}
+
+fn ecrire(w: &mut Plafond, e: &EnveloppeConv) -> std::io::Result<()> {
+    write!(
+        w,
+        "{{\"v\":{VERSION},\"id\":\"{}\",\"t\":{},\"e\":{}",
+        b64u(&e.id),
+        e.heure_ms,
+        e.regle as u8
+    )?;
+    let k = |w: &mut Plafond, k: &str| write!(w, ",\"k\":\"{k}\"");
+    match &e.message {
+        MessageConv::Protege {
+            secours,
+            genre,
+            duree_ms,
+            coffre,
+        } => {
+            k(w, "protege")?;
+            cle_texte(w, "x", secours)?;
+            let d = match coffre {
+                Coffre::Face(_) => "face",
+                Coffre::Code { .. } => "code",
+            };
+            write!(w, ",\"g\":\"{}\",\"d\":\"{d}\",\"duree_ms\":", genre.nom())?;
+            match duree_ms {
+                Some(d) => write!(w, "{d}")?,
+                None => w.write_all(b"null")?,
+            }
+            match coffre {
+                Coffre::Face(c) => {
+                    w.write_all(b",\"c\":")?;
+                    ecrire_contenu(w, c)?;
+                }
+                Coffre::Code {
+                    sel,
+                    nonce,
+                    chiffre,
+                } => write!(
+                    w,
+                    ",\"sel\":\"{}\",\"n\":\"{}\",\"c\":\"{}\"",
+                    b64u(sel),
+                    b64u(nonce),
+                    b64u(chiffre)
+                )?,
+            }
+        }
+        MessageConv::Question { x } => {
+            k(w, "question")?;
+            cle_texte(w, "x", x)?;
+        }
+        MessageConv::QuestionReponse { cible, x } => {
+            k(w, "question_reponse")?;
+            cle_id(w, "cible", cible)?;
+            cle_texte(w, "x", x)?;
+        }
+        MessageConv::QuestionVerdict { cible, accepte } => {
+            k(w, "question_verdict")?;
+            cle_id(w, "cible", cible)?;
+            write!(w, ",\"ok\":{accepte}")?;
+        }
+        MessageConv::ProtegeEchec { cible } => {
+            k(w, "protege_echec")?;
+            cle_id(w, "cible", cible)?;
+        }
+    }
+    w.write_all(b"}")
+}
+
+/// Charge utile d'une trame, comme `encoder` : `message_invalide` si un champ sort des règles,
+/// `trop_grand` au-delà de `JSON_MAX` octets (un texte protégé par code grossit d'un tiers).
+pub fn encoder_conv(e: &EnveloppeConv) -> Result<Zeroizing<Vec<u8>>> {
+    verifier(e)?;
+    let mut w = plafond();
+    ecrire(&mut w, e).map_err(|_| Error::TropGrand)?;
+    Ok(w.0)
+}
+
+fn octets<const N: usize>(o: &mut Map<String, Value>, cle: &str) -> Result<[u8; N]> {
+    unb64u(&texte(o, cle)?)
+        .ok()
+        .and_then(|v| v.try_into().ok())
+        .map_or_else(invalide, Ok)
+}
+
+fn lire_contenu(genre: Genre, o: &mut Map<String, Value>) -> Result<Contenu> {
+    let c = match genre {
+        Genre::Texte => Contenu::Texte {
+            x: Zeroizing::new(texte(o, "x")?),
+        },
+        Genre::Vocal | Genre::Photo => Contenu::Piece {
+            r: graine(o, "r")?,
+            piece: id(o, "piece")?,
+            palier: u32_de(o, "palier")?,
+            mime: texte(o, "mime")?,
+            taille: entier_borne(o, "taille")?,
+        },
+    };
+    sans_reste(o)?;
+    verifier_contenu(genre, &c)?;
+    Ok(c)
+}
+
+fn lire_protege(o: &mut Map<String, Value>) -> Result<MessageConv> {
+    let secours = texte(o, "x")?;
+    let genre = Genre::depuis_nom(&texte(o, "g")?).map_or_else(invalide, Ok)?;
+    let duree_ms = match prendre(o, "duree_ms")? {
+        Value::Null => None,
+        v => Some(
+            v.as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .map_or_else(invalide, Ok)?,
+        ),
+    };
+    let coffre = match texte(o, "d")?.as_str() {
+        "face" => {
+            let Value::Object(mut c) = prendre(o, "c")? else {
+                return invalide();
+            };
+            let r = lire_contenu(genre, &mut c);
+            c.values_mut().for_each(effacer);
+            Coffre::Face(r?)
+        }
+        "code" => Coffre::Code {
+            sel: octets(o, "sel")?,
+            nonce: octets(o, "n")?,
+            chiffre: unb64u(&texte(o, "c")?).map_or_else(|_| invalide(), Ok)?,
+        },
+        _ => return invalide(),
+    };
+    Ok(MessageConv::Protege {
+        secours,
+        genre,
+        duree_ms,
+        coffre,
+    })
+}
+
+fn lire(o: &mut Map<String, Value>) -> Result<Option<EnveloppeConv>> {
+    if entier(o, "v")? != VERSION {
+        return invalide();
+    }
+    let id_message = id(o, "id")?;
+    let heure_ms = entier_borne(o, "t")?;
+    let regle = regle_depuis(entier(o, "e")?)?;
+    let message = match texte(o, "k")?.as_str() {
+        "protege" => lire_protege(o)?,
+        "question" => MessageConv::Question { x: texte(o, "x")? },
+        "question_reponse" => MessageConv::QuestionReponse {
+            cible: id(o, "cible")?,
+            x: texte(o, "x")?,
+        },
+        "question_verdict" => MessageConv::QuestionVerdict {
+            cible: id(o, "cible")?,
+            accepte: match prendre(o, "ok")? {
+                Value::Bool(b) => b,
+                _ => return invalide(),
+            },
+        },
+        "protege_echec" => MessageConv::ProtegeEchec {
+            cible: id(o, "cible")?,
+        },
+        _ => return Ok(None),
+    };
+    sans_reste(o)?;
+    let e = EnveloppeConv {
+        id: id_message,
+        heure_ms,
+        regle,
+        message,
+    };
+    verifier(&e)?;
+    Ok(Some(e))
+}
+
+/// Lit une charge utile de trame. `None` : une autre sorte, à lire par `decoder`. Toute erreur
+/// est `message_invalide`.
+pub fn decoder_conv(octets: &[u8]) -> Result<Option<EnveloppeConv>> {
+    if octets.len() > MAX_CHARGE {
+        return invalide();
+    }
+    let Ok(Strict(Value::Object(mut o))) = serde_json::from_slice::<Strict>(octets) else {
+        return invalide();
+    };
+    let r = lire(&mut o);
+    o.values_mut().for_each(effacer);
+    r
+}
+
+fn donnees_associees(id: &IdMessage, genre: Genre) -> Vec<u8> {
+    [ETIQUETTE_PROTEGE, id, genre.nom().as_bytes()].concat()
+}
+
+/// Argon2id du code, aux paramètres des partages (`KDF_CREATE`). Un code n'a que 10 000 valeurs :
+/// aucun paramètre ne l'empêche d'être deviné hors ligne ; ceux-ci sont déjà tenus par les
+/// téléphones visés et ne coûtent qu'une fraction de seconde à l'ouverture.
+fn cle_code(code: &str, sel: &[u8; 16]) -> Result<Zeroizing<[u8; 32]>> {
+    argon2id(code.as_bytes(), sel, KDF_CREATE.ops, KDF_CREATE.mem).map_err(|_| Error::MlsInterne)
+}
+
+/// Chiffre `clair` en place et ajoute le tag.
+fn chiffrer(
+    id: &IdMessage,
+    genre: Genre,
+    mut clair: Zeroizing<Vec<u8>>,
+    code: &str,
+    sel: [u8; 16],
+    nonce: [u8; 24],
+) -> Result<Coffre> {
+    let tag = XChaCha20Poly1305::new((&*cle_code(code, &sel)?).into())
+        .encrypt_inout_detached(
+            (&nonce).into(),
+            &donnees_associees(id, genre),
+            clair.as_mut_slice().into(),
+        )
+        .map_err(|_| Error::MlsInterne)?;
+    let mut chiffre = clair.to_vec();
+    chiffre.extend_from_slice(&tag);
+    Ok(Coffre::Code {
+        sel,
+        nonce,
+        chiffre,
+    })
+}
+
+/// Forme à sel et nonce donnés, interne au moteur : seuls ses tests (vecteurs fixes) les
+/// choisissent.
+fn sceller_code_avec(
+    id: &IdMessage,
+    genre: Genre,
+    contenu: &Contenu,
+    code: &str,
+    sel: [u8; 16],
+    nonce: [u8; 24],
+) -> Result<Coffre> {
+    if !code_valide(code) {
+        return invalide();
+    }
+    verifier_contenu(genre, contenu)?;
+    let mut w = plafond();
+    ecrire_contenu(&mut w, contenu).map_err(|_| Error::TropGrand)?;
+    chiffrer(id, genre, w.0, code, sel, nonce)
+}
+
+/// Chiffre le contenu d'un message protégé par code, pour le message `id` (sel et nonce tirés de
+/// l'aléa du système). `message_invalide` : code qui n'est pas 4 chiffres, contenu hors des
+/// règles ou d'un autre genre.
+pub fn sceller_code(id: &IdMessage, genre: Genre, contenu: &Contenu, code: &str) -> Result<Coffre> {
+    let mut sel = [0u8; 16];
+    let mut nonce = [0u8; 24];
+    getrandom::fill(&mut sel).map_err(|_| Error::MlsInterne)?;
+    getrandom::fill(&mut nonce).map_err(|_| Error::MlsInterne)?;
+    sceller_code_avec(id, genre, contenu, code, sel, nonce)
+}
+
+/// Ouvre un coffre à code. `None` : mauvais code (ou octets changés : même réponse), à donner à
+/// `Lecture::suite` comme `Geste::CodeFaux`. `message_invalide` : code qui n'est pas 4 chiffres
+/// (ce n'est pas un essai), coffre `Face`, ou contenu déchiffré hors des règles.
+pub fn ouvrir_code(
+    id: &IdMessage,
+    genre: Genre,
+    coffre: &Coffre,
+    code: &str,
+) -> Result<Option<Contenu>> {
+    let Coffre::Code {
+        sel,
+        nonce,
+        chiffre,
+    } = coffre
+    else {
+        return invalide();
+    };
+    if !code_valide(code) || chiffre.len() <= TAG {
+        return invalide();
+    }
+    let (c, tag) = chiffre.split_at(chiffre.len() - TAG);
+    let mut clair = Zeroizing::new(c.to_vec());
+    let tag: &[u8; TAG] = tag.try_into().map_err(|_| Error::MessageInvalide)?;
+    if XChaCha20Poly1305::new((&*cle_code(code, sel)?).into())
+        .decrypt_inout_detached(
+            nonce.into(),
+            &donnees_associees(id, genre),
+            clair.as_mut_slice().into(),
+            tag.into(),
+        )
+        .is_err()
+    {
+        return Ok(None);
+    }
+    let Ok(Strict(Value::Object(mut o))) = serde_json::from_slice::<Strict>(&clair) else {
+        return invalide();
+    };
+    let r = lire_contenu(genre, &mut o);
+    o.values_mut().for_each(effacer);
+    r.map(Some)
+}
+
+/// Ce qui arrive à un message protégé chez son destinataire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Geste {
+    /// `ouvrir_code` a rendu `None`.
+    CodeFaux,
+    /// Face ID réussi, ou `ouvrir_code` a rendu le contenu.
+    Ouvert {
+        maintenant_ms: u64,
+    },
+    Horloge {
+        maintenant_ms: u64,
+    },
+    /// Fin de l'écoute d'un vocal, fermeture d'une photo.
+    Termine,
+    /// La discussion est quittée (ou l'app fermée).
+    Quitte,
+}
+
+/// État d'un message protégé chez son destinataire (D42-132, D42-133). Les heures sont celles
+/// d'une horloge qui ne recule pas.
+///
+/// - `Echec` : le contenu est effacé, la bulle rouge « Mauvais code » prend sa place, et
+///   `protege_echec` part chez l'expéditeur, qui applique `Coche::suspect`.
+/// - `Efface` : le contenu est effacé.
+///
+/// Un Face ID raté ou annulé n'est pas un geste : le message reste fermé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lecture {
+    Ferme {
+        rates: u8,
+    },
+    /// `fin_ms` : heure de l'effacement d'un texte ; vocal et photo n'en ont pas.
+    Ouvert {
+        fin_ms: Option<u64>,
+    },
+    Efface,
+    Echec,
+}
+
+impl Lecture {
+    pub const NEUF: Lecture = Lecture::Ferme { rates: 0 };
+
+    /// État suivant ; un geste sans objet dans l'état courant ne change rien.
+    pub fn suite(self, genre: Genre, geste: Geste) -> Lecture {
+        match (self, geste) {
+            (Lecture::Ferme { rates }, Geste::CodeFaux) => {
+                let rates = rates.saturating_add(1);
+                if rates >= TENTATIVES {
+                    Lecture::Echec
+                } else {
+                    Lecture::Ferme { rates }
+                }
+            }
+            (Lecture::Ferme { .. }, Geste::Ouvert { maintenant_ms }) => Lecture::Ouvert {
+                fin_ms: (genre == Genre::Texte).then(|| maintenant_ms.saturating_add(AFFICHAGE_MS)),
+            },
+            (Lecture::Ouvert { fin_ms: Some(fin) }, Geste::Horloge { maintenant_ms })
+                if maintenant_ms >= fin =>
+            {
+                Lecture::Efface
+            }
+            (Lecture::Ouvert { fin_ms: None }, Geste::Termine)
+            | (Lecture::Ouvert { .. }, Geste::Quitte) => Lecture::Efface,
+            _ => self,
+        }
+    }
+
+    /// Millisecondes d'affichage restantes d'un texte ouvert (compte à rebours).
+    pub fn reste_ms(self, maintenant_ms: u64) -> Option<u64> {
+        match self {
+            Lecture::Ouvert { fin_ms: Some(fin) } => Some(fin.saturating_sub(maintenant_ms)),
+            _ => None,
+        }
+    }
+}
+
+/// Signe à côté du nom d'un contact (D42-147), hors compte officiel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coche {
+    Aucune,
+    /// Vérifié par moi.
+    Verte,
+    /// Vérification perdue.
+    Grise,
+}
+
+impl Coche {
+    /// Après une action suspecte du contact : `protege_echec` reçu de lui, réponse que je refuse
+    /// (aussi : nouveau téléphone, clé de récupération). Seule une coche verte tombe.
+    pub fn suspect(self) -> Coche {
+        match self {
+            Coche::Verte => Coche::Grise,
+            autre => autre,
+        }
+    }
+}
+
+/// Question chez celui qui la pose (D42-131). `Effacee` : sa bulle de question s'efface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuestionPosee {
+    Attente,
+    /// Une réponse est arrivée ; les suivantes sont ignorées (une seule tentative).
+    AJuger,
+    Effacee,
+}
+
+impl QuestionPosee {
+    /// Un `question_reponse` du contact est arrivé.
+    pub fn reponse(self) -> QuestionPosee {
+        match self {
+            QuestionPosee::Attente => QuestionPosee::AJuger,
+            autre => autre,
+        }
+    }
+
+    /// Le verdict que je rends : état et coche du contact après lui (un refus est une action
+    /// suspecte), à envoyer en `question_verdict`. `None` : rien à juger.
+    pub fn juger(self, accepte: bool, coche: Coche) -> Option<(QuestionPosee, Coche)> {
+        (self == QuestionPosee::AJuger).then(|| {
+            (
+                QuestionPosee::Effacee,
+                if accepte { coche } else { coche.suspect() },
+            )
+        })
+    }
+}
+
+/// Question chez celui qui la reçoit (D42-131, D42-132). `Refusee` : la question est effacée, la
+/// bulle rouge « Réponse refusée » prend sa place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuestionRecue {
+    Attente,
+    Repondue,
+    Acceptee,
+    Refusee,
+}
+
+impl QuestionRecue {
+    /// J'envoie ma réponse. `None` : déjà répondu (une seule tentative), rien ne part.
+    pub fn repondre(self) -> Option<QuestionRecue> {
+        (self == QuestionRecue::Attente).then_some(QuestionRecue::Repondue)
+    }
+
+    /// Un `question_verdict` de celui qui a posé la question est arrivé ; sans réponse envoyée,
+    /// ou après un premier verdict, il est ignoré.
+    pub fn verdict(self, accepte: bool) -> QuestionRecue {
+        match (self, accepte) {
+            (QuestionRecue::Repondue, true) => QuestionRecue::Acceptee,
+            (QuestionRecue::Repondue, false) => QuestionRecue::Refusee,
+            _ => self,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
