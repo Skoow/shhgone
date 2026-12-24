@@ -92,6 +92,16 @@ func (l *Limiter) PeutCreerCompte(ip netip.Addr) bool {
 	return !atteint(l.insc64, l.insc48, k64, k48, InscriptionsPer64, InscriptionsPer48)
 }
 
+// BlocACreeCompte : le bloc de ip (/48 ou IPv4) a déjà créé un compte aujourd'hui (réserve du
+// plafond du jour du serveur, compte.plafondJourLocked). Ne compte rien.
+func (l *Limiter) BlocACreeCompte(ip netip.Addr) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	_, k48 := l.keyLocked(ip)
+	return l.insc48[k48] > 0
+}
+
 // NoterCompte : un compte créé depuis ip.
 func (l *Limiter) NoterCompte(ip netip.Addr) {
 	l.mu.Lock()

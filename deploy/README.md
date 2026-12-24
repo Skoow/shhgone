@@ -1117,7 +1117,7 @@ Elle ne se change pas non plus (conception §5.2). Donc, dès sa création :
 ### 12.3 Activer le compte
 
 1. Créer le secret du §12.2 et en faire la copie hors ligne.
-2. Dans `deploy/.env`, mettre `SHH_DOMAIN=shhgone.com` et ne laisser aucune variable `SHH_SMTP_*` ni `SHH_MAIL_FROM` (modèle dans `env.example`). On peut y régler aussi `SHH_COMPTES_JOUR`, le plafond d'inscriptions par jour pour tout le site (500 par défaut). Serveur déjà installé : faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi ») avant l'étape 4.
+2. Dans `deploy/.env`, mettre `SHH_DOMAIN=shhgone.com` et ne laisser aucune variable `SHH_SMTP_*` ni `SHH_MAIL_FROM` (modèle dans `env.example`). On peut y régler aussi `SHH_COMPTES_JOUR`, le plafond d'inscriptions par jour pour tout le site (500 par défaut). Le dernier quart de ce plafond est réservé aux connexions qui n'ont encore créé aucun compte ce jour-là. **Avant l'ouverture au public**, relever `SHH_COMPTES_MAX` (10 000 comptes au plus par défaut : au-delà, toute inscription est refusée) à la taille attendue, dans la limite du disque (§12.4). Serveur déjà installé : faire accepter ce changement par le contrôle d'intégrité (§4, « Après une modification faite par toi ») avant l'étape 4.
 3. Dans `compose.yaml`, poser `SHH_SALONS: "1"` et `SHH_COMPTES: "1"` (fichier relu et commité, comme pour le salon).
 4. Lancer `deploy/deploy.sh sha256:<empreinte> <x.y.z> <commit>` (§3.2) : le secret est contrôlé.
 5. Installer la sauvegarde du §12.4 **le même jour**, puis essayer une restauration (§12.5).

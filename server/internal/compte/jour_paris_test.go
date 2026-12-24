@@ -1,6 +1,7 @@
 package compte
 
 import (
+	"net/netip"
 	"testing"
 	"time"
 )
@@ -24,14 +25,14 @@ func TestJourDeParisDuCompte(t *testing.T) {
 	}
 	s := &Service{jour: 1}
 	avant := time.Date(2026, 11, 4, 22, 59, 59, 0, time.UTC)
-	if s.plafondJourLocked(avant) {
+	if s.plafondJourLocked(avant, netip.Addr{}) {
 		t.Fatal("plafond atteint sans compte créé")
 	}
 	s.creesJour++
-	if !s.plafondJourLocked(avant) {
+	if !s.plafondJourLocked(avant, netip.Addr{}) {
 		t.Fatal("plafond du jour non tenu")
 	}
-	if s.plafondJourLocked(avant.Add(time.Second)) { // minuit à Paris
+	if s.plafondJourLocked(avant.Add(time.Second), netip.Addr{}) { // minuit à Paris
 		t.Fatal("plafond non remis à zéro à minuit à Paris")
 	}
 }

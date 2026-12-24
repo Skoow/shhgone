@@ -90,6 +90,60 @@ func TestComptesMax(t *testing.T) {
 	}
 }
 
+// Dernier quart du plafond du jour (SHH_COMPTES_JOUR / limits.FairReserve) : réservé aux blocs
+// qui n'ont créé aucun compte aujourd'hui ; un bloc qui en a déjà créé un est refusé (ErrBusy), au
+// début comme à la fin d'une inscription commencée avant.
+func TestReserveDuJourAuxNouveauxBlocs(t *testing.T) {
+	b := nouveauBanc(t)
+	s, err := NewService(Config{DB: b.db, Cles: b.cles, Ceremonies: ceremoniesTest(t), Limites: b.lim, Now: b.clk.Now, Max: 100, Jour: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ancien, neuf := netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("198.51.100.2")
+	debut := func(ip netip.Addr) ([32]byte, []byte) {
+		t.Helper()
+		jeton, opts, err := s.InscriptionDebut(ip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cred, _, err := webauthntest.Nouveau(-7).Creer(opts, origineTest, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return jeton, cred
+	}
+	fin := func(ip netip.Addr, jeton [32]byte, cred []byte, pseudo string) error {
+		_, _, err := s.InscriptionFin(ip, jeton, nouveauCompteTest(pseudo), FinInscription{Credential: cred}, OptionsSession{},
+			nouvelAppareil().signer(jeton))
+		return err
+	}
+	b.lim.NoterCompte(ancien)
+	s.mu.Lock()
+	s.plafondJourLocked(b.clk.Now(), ancien)
+	s.creesJour = 5
+	s.mu.Unlock()
+	jeton, cred := debut(ancien) // 5 créés sur 8 : hors de la réserve
+	s.mu.Lock()
+	s.creesJour = 6
+	s.mu.Unlock()
+	if _, _, err := s.InscriptionDebut(ancien); !errors.Is(err, ErrBusy) {
+		t.Fatal("début d'un bloc déjà servi :", err)
+	}
+	if err := fin(ancien, jeton, cred, "lea"); !errors.Is(err, ErrBusy) {
+		t.Fatal("fin d'un bloc déjà servi :", err)
+	}
+	jeton, cred = debut(neuf)
+	if err := fin(neuf, jeton, cred, "leo"); err != nil {
+		t.Fatal("bloc neuf refusé :", err)
+	}
+	if _, _, err := s.InscriptionDebut(neuf); !errors.Is(err, ErrBusy) {
+		t.Fatal("second compte du bloc dans la réserve :", err)
+	}
+	if _, _, err := s.InscriptionDebut(netip.MustParseAddr("2001:db8:1:1::1")); err != nil {
+		t.Fatal("autre bloc neuf refusé :", err)
+	}
+}
+
 // BenchmarkInscriptionDebut : inscription/debut permis (options WebAuthn, étape en mémoire).
 //
 //	go test -run '^$' -bench 'InscriptionDebut' -benchmem ./internal/compte/

@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/skoow/shhdrop/server/internal/limits"
 	"github.com/skoow/shhdrop/server/internal/paris"
 )
 
@@ -45,7 +46,7 @@ func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, er
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.plafondJourLocked(now) {
+	if s.plafondJourLocked(now, ip) {
 		return [32]byte{}, nil, ErrBusy
 	}
 	jeton, err := s.nouvelleEtapeLocked(&etape{sorte: etapeInscription, h: h, defi: sd, bloc: s.blocIP(ip)}, now)
@@ -56,12 +57,14 @@ func (s *Service) InscriptionDebut(ip netip.Addr) ([32]byte, json.RawMessage, er
 }
 
 // plafondJourLocked : SHH_COMPTES_JOUR comptes déjà créés aujourd'hui (jour de Paris, point 14),
-// pour tout le serveur.
-func (s *Service) plafondJourLocked(now time.Time) bool {
+// pour tout le serveur ; le dernier quart (limits.FairReserve) ne va qu'à un bloc qui n'a créé
+// aucun compte aujourd'hui, pour que quelques adresses ne ferment pas l'inscription à tous.
+func (s *Service) plafondJourLocked(now time.Time, ip netip.Addr) bool {
 	if j := paris.Etiquette(now); j != s.jourCrees {
 		s.jourCrees, s.creesJour = j, 0
 	}
-	return s.creesJour >= int64(s.jour)
+	return s.creesJour >= int64(s.jour) ||
+		s.creesJour >= int64(s.jour-s.jour/limits.FairReserve) && s.lim.BlocACreeCompte(ip)
 }
 
 // FinInscription : ce que l'appareil envoie à inscription/fin en plus du compte : la réponse de
@@ -76,7 +79,7 @@ type FinInscription struct {
 // InscriptionFin : la passkey est vérifiée pour le h de l'étape, puis le compte, la passkey et
 // une session sont créés dans une même transaction (le compte n'existe sur disque qu'ici).
 // Pseudo pris, réservé par une autre inscription ou interdit : ErrPseudoPris ; plafonds :
-// ErrBusy (SHH_COMPTES_MAX, SHH_COMPTES_JOUR) ou ErrLimit (10 par jour par connexion, 100 par
+// ErrBusy (SHH_COMPTES_MAX, SHH_COMPTES_JOUR et sa réserve) ou ErrLimit (10 par jour par connexion, 100 par
 // /48) ; corps faux : ErrRequete. Dans ces cas l'étape reste valable jusqu'à son échéance (même passkey : la
 // personne n'a pas à en recréer une). Une passkey refusée par la vérification consomme
 // l'étape ; le succès aussi.
@@ -134,7 +137,7 @@ func (s *Service) InscriptionFin(ip netip.Addr, jeton [32]byte, nc NouveauCompte
 	if s.pseudoReserveLocked(pe, k, ei.bloc, now) {
 		return [32]byte{}, [16]byte{}, ErrPseudoPris
 	}
-	if s.plafondJourLocked(now) {
+	if s.plafondJourLocked(now, ip) {
 		return [32]byte{}, [16]byte{}, ErrBusy
 	}
 	// Relu sous le verrou : des étapes finies ensemble ont toutes passé le premier contrôle.
