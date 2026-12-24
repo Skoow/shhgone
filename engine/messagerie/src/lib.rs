@@ -4,4 +4,14 @@
 //! actions sortent ; ni réseau, ni horloge, ni stockage, ni aléa caché. Voir `README.md`.
 #![forbid(unsafe_code)]
 
+mod garde;
 pub mod protocole;
+mod relais;
+mod transport;
+
+pub use garde::{Conv, Envoi, EtatEnvoi, Garde};
+pub use relais::Relais;
+pub use transport::{
+    Action, Contexte, ECHECS_RECU_MAX, Erreur, Etape, Evenement, Issue, Raison, Resultat, Signal,
+    Transport,
+};
