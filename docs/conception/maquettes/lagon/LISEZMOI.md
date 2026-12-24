@@ -96,11 +96,14 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
-- 24 décembre, premier dessin à juger (rien n'est décidé) : plusieurs identités dans la même app. Ma photo en haut de Discussions ouvre « Mes
+- 24 décembre (décisions du propriétaire) : plusieurs identités dans la même app, toutes tenues par le même compte (même passkey, même clé de
+  récupération) ; 2 identités fixes au plus (perso et pro, amis et famille) et 2 jetables à la fois (une soirée, une vente) ; une jetable jetée avant sa fin bloque la suivante (un jour dans la
+  maquette, durée à confirmer). Ma photo remplace la roue de l'onglet Réglages : un toucher ouvre Réglages, un appui long ouvre « Mes
   identités » : chacune a son nom de compte, ses discussions et ses non-lus ; « Jetable » s'efface seule après 1, 7 ou 30 jours. L'icône qui
   cache les petites caméras est une caméra dans un œil.
-- 24 décembre (décision du propriétaire) : lire un message vocal reçu (bouton dans la bulle, écrit par le téléphone, rien ne sort) ; traduire un
-  message reçu : le bouton « Traduire » remplace l'original par la traduction, le même bouton le fait revenir, « Copier » copie l'original.
+- 24 décembre (décision du propriétaire) : lire un message vocal reçu (bouton dans la bulle, écrit par le téléphone, rien ne sort) ; traduction
+  automatique d'un message reçu dans une autre langue : la bulle montre la traduction avec la marque « Traduit » ; toucher cette marque montre
+  les originaux de toute la conversation, retoucher revient aux traductions ; « Copier » copie l'original.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du

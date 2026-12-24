@@ -583,7 +583,11 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .cazes.films.zoomee[data-bord=b]{align-content:end;padding-right:112px}
 .voc .lire{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,currentColor 12%,transparent)}.voc .lire .ic{width:18px;height:18px}.b.moi .voc .lire{display:none}.voc .lire[aria-expanded=true]{background:var(--moi1);color:#fff}
 .transc{margin:8px 2px 2px;font-size:15.5px;line-height:1.35}.transc small{display:block;margin-top:3px;font-size:12.5px;color:var(--gris)}
-.trb{display:block;margin-top:6px;font-size:13.5px;font-weight:600;color:var(--action)}
+
 .cazes.films.zoomee[data-bord=b] .caze.zoom>b{bottom:auto;top:14px}
-.idav{display:inline-grid;flex:none}.moiid .av{--t:38px;font-size:16px}.moiid{flex:none;margin-right:-2px}
+.idav{display:inline-grid;flex:none}
 .idl{margin:0 -8px 12px}.idl .li{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border-radius:18px;text-align:left}.idl .li[aria-current=true]{background:var(--creux)}.idl .m{flex:1;min-width:0;display:grid}.idl .m span{color:var(--gris);font-size:14px}.idl .li>.ic{width:20px;height:20px;color:var(--action)}.idl .nb{min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--moi1);color:#fff;font-size:13px;display:grid;place-items:center}
+.onglets .idav .av{--t:26px;font-size:12px;border-radius:9px}.onglets .idav{height:27px;place-items:center}
+.idl{display:grid;grid-template-columns:1fr auto;align-items:center}.idl .li{grid-column:1/-1}.idl .li:has(+.idj){grid-column:1}.idj{height:34px;padding:0 14px;margin-right:8px;border-radius:17px;background:var(--creux);color:var(--danger,#e0506a);font-weight:600;font-size:14px}
+.fil:not(.vo) .orig,.fil.vo .trad{display:none}.trb{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--gris)}.trb .ic{width:15px;height:15px}.trb i{font-style:normal}.fil:not(.vo) .trb i+i,.fil.vo .trb i:first-of-type{display:none}.fil.vo .trb{color:var(--action)}
+.idl .m span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
