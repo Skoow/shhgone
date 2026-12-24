@@ -1,45 +1,45 @@
 // Page d'accueil (maquette 2). Sans bibliothèque.
-// Le script choisit l'écran du téléphone selon le chapitre lu. Là où le navigateur ne lie pas
-// les animations au défilement (ou avec « ?repli » pour l'essayer), il fait aussi avancer chaque animation.
+// Le défilement choisit le chapitre (texte et écran du téléphone) et fait avancer son animation (--p de 0 à 1).
+// Sans script, tous les chapitres se lisent à la suite et le téléphone montre une image figée.
 (() => {
-  const recit = document.querySelector(".recit"), scene = document.querySelector(".scene");
-  const chapitres = [...document.querySelectorAll(".chap")];
-  const natif = CSS.supports("animation-timeline: view()") && !location.search.includes("repli");
+  document.documentElement.classList.add("js");
+  const scene = document.querySelector(".scene"), piste = document.querySelector(".piste"), textes = document.querySelector(".textes");
+  const chapitres = [...document.querySelectorAll(".chap")], n = chapitres.length;
   const calme = matchMedia("(prefers-reduced-motion: reduce)");
-  if (!natif) document.documentElement.classList.add("repli");
+  // L'animation d'un chapitre se joue entre 10 % et 70 % de sa hauteur, puis reste sur sa fin.
+  const DEBUT = .1, FIN = .7;
 
-  let prevu = false;
+  let actif = 0;
   const maj = () => {
-    prevu = false;
-    const h = innerHeight, s = getComputedStyle(recit);
-    const deb = +s.getPropertyValue("--deb"), fin = +s.getPropertyValue("--fin"), seuil = +s.getPropertyValue("--seuil");
-    let vue = 1;
-    chapitres.forEach((c, i) => {
-      const r = c.getBoundingClientRect();
-      if (r.top < h * seuil / 100) vue = i + 1;
-      if (natif) return;
-      const texte = c.firstElementChild;
-      if (calme.matches) { texte.style.opacity = ""; return scene.style.removeProperty("--p" + (i + 1)); }
-      const vu = (h - r.top) / (r.height + h) * 100, p = (vu - deb) / (fin - deb);
-      texte.style.opacity = Math.min(1, Math.max(0, (vu - deb + 9) / 9, 0), Math.max(0, (fin + 9 - vu) / 9)).toFixed(3);
-      scene.style.setProperty("--p" + (i + 1), Math.min(1, Math.max(0, p)).toFixed(4));
-    });
-    if (scene.dataset.v != vue) scene.dataset.v = vue;
+    const p = piste.getBoundingClientRect(), boite = textes.offsetHeight;
+    const q = (parseFloat(getComputedStyle(textes).top) - p.top) / ((p.height - boite) / n);
+    const i = Math.min(n - 1, Math.max(0, Math.floor(q)));
+    if (i !== actif) {
+      chapitres[actif].classList.remove("actif");
+      chapitres[i].classList.add("actif");
+      scene.dataset.v = i + 1;
+      actif = i;
+    }
+    for (let k = Math.max(0, i - 1); k <= Math.min(n - 1, i + 1); k++) {
+      if (calme.matches) scene.style.removeProperty("--p" + (k + 1));
+      else scene.style.setProperty("--p" + (k + 1), Math.min(1, Math.max(0, (q - k - DEBUT) / (FIN - DEBUT))).toFixed(4));
+    }
   };
-  const demande = () => { if (!prevu) { prevu = true; requestAnimationFrame(maj); } };
-  addEventListener("scroll", demande, { passive: true });
-  addEventListener("resize", demande);
-  calme.addEventListener("change", demande);
+  // Les navigateurs envoient « scroll » une fois par image : pas besoin d'attendre l'image suivante.
+  addEventListener("scroll", maj, { passive: true });
+  addEventListener("resize", maj);
+  calme.addEventListener("change", maj);
   maj();
 
   // Appel à l'aide : à tenir 1,5 s, comme dans l'app. Ici, rien n'est envoyé.
   const aide = document.querySelector(".aide"), sos = aide.querySelector(".sos");
   const msg = aide.querySelector(".msg"), mot = sos.querySelector("span");
-  let attente;
+  let attente, envoyeA = 0;
   const etat = (envoye) => {
     aide.dataset.etat = envoye ? "envoye" : "repos";
     msg.textContent = envoye ? "Ta famille te voit" : "Garde le doigt appuyé";
     mot.textContent = envoye ? "Je vais bien" : "Aide";
+    if (envoye) envoyeA = Date.now();
   };
   const lache = () => { clearTimeout(attente); sos.classList.remove("tenu"); };
   const tient = () => {
@@ -51,8 +51,7 @@
   for (const e of ["pointerup", "pointerleave", "pointercancel", "blur"]) sos.addEventListener(e, lache);
   sos.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) aide.dataset.etat === "envoye" ? etat(false) : tient(); } });
   sos.addEventListener("keyup", lache);
-  sos.addEventListener("click", (e) => { if (e.detail && aide.dataset.etat === "envoye" && !sos.dataset.neuf) etat(false); });
+  // Le relâchement qui suit l'envoi ne doit pas annuler aussitôt.
+  sos.addEventListener("click", (e) => { if (e.detail && aide.dataset.etat === "envoye" && Date.now() - envoyeA > 400) etat(false); });
   sos.addEventListener("contextmenu", (e) => e.preventDefault());
-  // Le relâchement qui suit l'envoi ne doit pas annuler aussitôt : on ignore le premier clic.
-  new MutationObserver(() => { if (aide.dataset.etat === "envoye") { sos.dataset.neuf = "1"; setTimeout(() => delete sos.dataset.neuf, 400); } }).observe(aide, { attributes: true, attributeFilter: ["data-etat"] });
 })();
