@@ -6,8 +6,10 @@
 # par le salon. shhdrop-jetons-wasm : jetons anonymes des offres payantes (Privacy Pass, conception
 # du paiement §7), module à part (web/src/paiement/), chargé seulement pour obtenir des jetons :
 # le moteur des partages, lu par toutes les pages de partage, n'en porte pas le poids (RSA).
+# shhdrop-messagerie : logique du client de la messagerie pour les apps (machine à états pure :
+# événements, actions ; engine/messagerie/README.md), sans liaison WebAssembly : le site ne s'en sert pas.
 [workspace]
-members = ["core", "jetons-wasm", "salon", "salon-wasm", "wasm"]
+members = ["core", "jetons-wasm", "messagerie", "salon", "salon-wasm", "wasm"]
 resolver = "2"
 
 [workspace.package]

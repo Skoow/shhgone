@@ -1849,6 +1849,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "shhdrop-messagerie"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "shhdrop-salon",
+]
+
+[[package]]
 name = "shhdrop-salon"
 version = "0.1.0"
 dependencies = [

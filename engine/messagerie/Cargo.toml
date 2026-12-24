@@ -1,0 +1,16 @@
+[package]
+name = "shhdrop-messagerie"
+version = "0.1.0"
+description = "Logique du client de la messagerie Shhgone, commune aux apps : machine à états pure (événements, actions)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Tailles de la trame SHC4 et du point SHP1 (une seule définition, celle du moteur du salon) ; les
+# tranches suivantes (boîte d'envoi, conversations) en prendront MLS, les trames et le point.
+shhdrop-salon = { path = "../salon" }
+# Réponse JSON du relais d'appel (0x08), lue en arbre `Value` et vérifiée champ par champ. Aucune
+# crate nouvelle : déjà compilée par shhdrop-core et shhdrop-salon, même version verrouillée.
+serde_json = "1"
