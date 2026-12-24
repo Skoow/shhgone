@@ -1,48 +1,153 @@
-//! Conversations (`src/conversations.rs`), première part : scénarios repris de
-//! `web/src/messagerie/conversations.test.ts` sous le même nom, entre deux appareils qui se
-//! parlent à travers un faux serveur de boîtes. L'aléa de MLS n'est pas reproductible : pas de
-//! vecteurs d'octets, mais ce qui est rangé et déposé est vérifié à chaque pas (« gardé avant
-//! envoyé » : un dépôt dont l'envoi n'est pas sur le disque fait échouer le test).
+//! Conversations (`src/conversations.rs`) : scénarios repris de
+//! `web/src/messagerie/conversations.test.ts` sous le même nom, entre des appareils qui se
+//! parlent à travers un faux serveur de boîtes (mêmes règles que celui du site : lecteurs,
+//! rattrapage, trou, point de reprise, dépôt rejoué reconnu). L'aléa de MLS n'est pas
+//! reproductible : pas de vecteurs d'octets, mais ce qui est rangé et déposé est vérifié à
+//! chaque pas (« gardé avant envoyé » : un dépôt dont l'envoi n'est pas sur le disque fait
+//! échouer le test).
 use serde_json::Value;
 use shhdrop_messagerie::conversations::{
     Action, Conversations, Cx, Enregistrement, Erreur, Evenement, Ouverture, Remise, Statut,
 };
 use shhdrop_messagerie::protocole::{Id, IdBoite};
-use shhdrop_messagerie::{Conv, Issue, Secret};
+use shhdrop_messagerie::{Conv, Ik, Issue, Secret};
 use shhdrop_salon::{
-    CleIdentite, Conversation, IdentiteCompte, TAILLE_TRAME, boite_de, creer_conversation,
-    key_package_compte, rejoindre_conversation,
+    CleIdentite, Conversation, Enveloppe, IdentiteCompte, Message, Regle, TAILLE_TRAME, boite_de,
+    creer_conversation, encoder, key_package_compte, rejoindre_conversation,
 };
 use std::collections::{BTreeMap, VecDeque};
+use zeroize::Zeroizing;
 
 const JOUR: u32 = 20_436;
 const T0: u64 = 1_800_000_000_000;
 const HEURE: u64 = 3_600_000;
+const RETOUR_MAX: u64 = 24 * HEURE;
 const COMPTE: &str = "empreinte-du-compte";
 const A: usize = 0;
 const B: usize = 1;
+const CREER: u8 = 0x05;
+const POSER_POINT: u8 = 0x06;
+const LIRE_POINT: u8 = 0x07;
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+#[derive(Default, Clone)]
+struct Boite {
+    trames: BTreeMap<u64, Vec<u8>>,
+    rang: u64,
+    /// Trames effacées par l'âge jusqu'à ce rang.
+    trou: u64,
+    /// Jeton de lecture → dernier rang acquitté.
+    lecteurs: BTreeMap<[u8; 32], u64>,
+    point: Option<(u64, Vec<u8>)>,
+    /// Dépôt → rang de sa dernière trame.
+    depots: BTreeMap<Id, u64>,
+}
+
+/// Sort d'une requête `0x05` à `0x07` retenue : réponse différée, connexion coupée (1006),
+/// refus « pleine » (2) ou « boîte inconnue » (1).
+#[derive(Clone, Copy, PartialEq)]
+enum Retenue {
+    Attente,
+    Echec,
+    Pleine,
+    Inconnue,
+}
+
 #[derive(Default)]
 struct Serveur {
-    boites: BTreeMap<IdBoite, Vec<Vec<u8>>>,
-    /// (appareil, boîte).
-    abonnes: Vec<(usize, IdBoite)>,
+    boites: BTreeMap<IdBoite, Boite>,
+    /// (appareil, boîte, dernier rang remis).
+    abonnes: Vec<(usize, IdBoite, u64)>,
     /// Code du refus des prochains dépôts.
     refus: Option<u8>,
     /// Trames rangées et accusées, mais pas encore poussées aux abonnés.
     retenir: bool,
     retenues: Vec<(IdBoite, u64)>,
+    /// Dépôts perdus en route : ni rangés ni accusés.
+    perdre_depots: bool,
+    /// Dépôts rangés et remis aux autres, mais ni accusés ni remis à qui dépose.
+    perdre_accuses: bool,
+    /// Trames lues par tous gardées quand même.
+    garder_lues: bool,
+    requetes: BTreeMap<u8, Retenue>,
+    vues: BTreeMap<u8, usize>,
+    en_attente: Vec<(usize, u64, Vec<u8>)>,
+}
+
+impl Serveur {
+    /// Boîte créée par A à la demande, avec les deux lecteurs et son premier point.
+    fn creer(&mut self, c: &Conversation, a: &IdentiteCompte) {
+        let x = Boite {
+            lecteurs: [(c.lecture().unwrap(), 0), (c.lecture_autre(), 0)].into(),
+            point: Some((c.epoque(), c.point(a).unwrap())),
+            ..Boite::default()
+        };
+        self.boites.insert(*c.cles().boite(), x);
+    }
+
+    fn effacer_lus(&mut self, boite: &IdBoite) {
+        let Some(x) = self.boites.get_mut(boite).filter(|_| !self.garder_lues) else {
+            return;
+        };
+        if let Some(min) = x.lecteurs.values().min().copied() {
+            x.trames.retain(|r, _| *r > min);
+        }
+    }
+
+    /// Réponse à une requête `0x05` à `0x07` : `0x87` (données) ou `0x83` (code).
+    fn repondre(&mut self, m: &[u8]) -> Vec<u8> {
+        let id = &m[1..17];
+        let res = |d: &[u8]| [&[0x87][..], id, d].concat();
+        let refus = |code: u8| [&[0x83][..], id, &[code]].concat();
+        let boite = boite_de(m[17..49].try_into().unwrap());
+        let Some(x) = self.boites.get_mut(&boite) else {
+            return refus(if m[0] == CREER { 5 } else { 1 });
+        };
+        match m[0] {
+            CREER => {
+                let n = usize::from(m[49]);
+                let l: Vec<[u8; 32]> = (0..n)
+                    .map(|i| m[50 + i * 32..82 + i * 32].try_into().unwrap())
+                    .collect();
+                let rang = x.rang;
+                x.lecteurs.retain(|j, _| l.contains(j));
+                for j in l {
+                    x.lecteurs.entry(j).or_insert(rang);
+                }
+                self.effacer_lus(&boite);
+                res(&boite)
+            }
+            POSER_POINT => {
+                let p = &m[49..];
+                let epoque = u64::from_be_bytes(p[4..12].try_into().unwrap());
+                if x.point.as_ref().is_some_and(|(e, _)| epoque <= *e) {
+                    return refus(6);
+                }
+                x.point = Some((epoque, p.to_vec()));
+                res(&[])
+            }
+            _ => match &x.point {
+                Some((_, p)) => res(p),
+                None => refus(7),
+            },
+        }
+    }
 }
 
 struct App {
     m: Option<Conversations>,
     identite: Vec<u8>,
+    ik_autre: Ik,
+    /// Conversations acceptées du coffre privé.
+    coffre: Vec<(Ik, [u8; 32])>,
     disque: BTreeMap<IdBoite, (u64, Vec<u8>)>,
+    /// Tout ce qui a été rangé, dans l'ordre.
+    ecrits: Vec<Vec<u8>>,
     connexion: Option<u64>,
+    connexions: usize,
     en_ligne: bool,
     reveil: Option<u64>,
     recus: Vec<(Vec<u8>, u8)>,
@@ -67,6 +172,10 @@ struct Monde {
 
 fn identite(n: u8) -> IdentiteCompte {
     IdentiteCompte::nouvelle(&CleIdentite::depuis_graine(&[n; 32]), JOUR).unwrap()
+}
+
+fn ik(n: u8) -> Ik {
+    CleIdentite::depuis_graine(&[n; 32]).ik()
 }
 
 /// La conversation telle que la garde celui qui l'a créée, une fois acceptée.
@@ -96,23 +205,37 @@ fn gardee(c: &Conversation, maj: u64) -> Conv {
     }
 }
 
+/// Enveloppe du salon d'un message « texte ».
+fn enveloppe(texte: &str) -> Vec<u8> {
+    let e = Enveloppe {
+        id: [7; 16],
+        heure_ms: T0,
+        regle: Regle::Desactive,
+        message: Message::Texte { x: texte.into() },
+    };
+    encoder(&e).unwrap().to_vec()
+}
+
 impl Monde {
-    /// A a créé la conversation (gardée, acceptée) ; B l'a acceptée et la rejoint : profil,
-    /// puis mise à jour. Les deux sont en ligne.
-    fn nouveau() -> (Self, IdBoite) {
+    /// A a créé la conversation (gardée, acceptée, boîte créée, point posé) ; B l'a acceptée
+    /// (`S_conv` à son coffre) mais ne l'a pas encore rejointe. Les deux sont en ligne.
+    fn lies() -> (Self, IdBoite, Conversation) {
         let (a, b) = (identite(1), identite(2));
         let kp = key_package_compte(&b).unwrap();
-        let ik = |n: u8| CleIdentite::depuis_graine(&[n; 32]).ik();
         let (ca, w) = creer_conversation(&a, &kp, &ik(2)).unwrap();
         let cb = rejoindre_conversation(&b, &w, &ik(1)).unwrap();
         let boite = *ca.cles().boite();
         let mut v = gardee(&ca, T0).en_json();
         v["c"] = COMPTE.into();
-        let app = |id: &IdentiteCompte| App {
+        let app = |id: &IdentiteCompte, autre: u8| App {
             m: None,
             identite: id.exporter().unwrap().to_vec(),
+            ik_autre: ik(autre),
+            coffre: vec![],
             disque: BTreeMap::new(),
+            ecrits: vec![],
             connexion: None,
+            connexions: 0,
             en_ligne: true,
             reveil: None,
             recus: vec![],
@@ -126,21 +249,49 @@ impl Monde {
         let mut m = Monde {
             t: 0,
             serveur: Serveur::default(),
-            apps: vec![app(&a), app(&b)],
+            apps: vec![app(&a, 2), app(&b, 1)],
             file: VecDeque::new(),
             demande: 0,
         };
+        m.serveur.creer(&ca, &a);
         m.apps[A]
             .disque
             .insert(boite, (1, serde_json::to_vec(&v).unwrap()));
+        m.apps[A].coffre.push((ik(2), *ca.s_conv()));
         m.ouvrir(A);
         m.ouvrir(B);
-        let d = m.ev(B, |demande| Evenement::Rejoindre {
+        m.apps[B].coffre.push((ik(1), *cb.s_conv()));
+        (m, boite, cb)
+    }
+
+    /// B a rejoint la conversation : profil, puis mise à jour.
+    fn nouveau() -> (Self, IdBoite) {
+        let (mut m, boite, cb) = Self::lies();
+        m.rejoindre(cb);
+        (m, boite)
+    }
+
+    fn rejoindre(&mut self, cb: Conversation) {
+        let d = self.ev(B, |demande| Evenement::Rejoindre {
             demande,
             conversation: Box::new(cb),
         });
-        assert_eq!(m.apps[B].reponses[&d], Ok(None));
-        (m, boite)
+        assert_eq!(self.apps[B].reponses[&d], Ok(None));
+    }
+
+    /// A et B liés, B avec un message jamais remis ; pages fermées, boîte purgée et sans point.
+    fn sans_point() -> (Self, IdBoite, Id) {
+        let (mut m, boite) = Self::nouveau();
+        m.serveur.perdre_depots = true;
+        let id = m.envoi(B, "jamais remis", 5);
+        m.tuer(B);
+        m.serveur.perdre_depots = false;
+        m.envoi(A, "effacé par l'âge", 5);
+        assert_eq!(m.disque(A, &boite)["envois"], Value::Array(vec![]));
+        m.tuer(A);
+        m.purger(&boite);
+        m.serveur.boites.get_mut(&boite).unwrap().point = None;
+        (m, boite, id)
     }
 
     fn cx(&self) -> Cx {
@@ -162,11 +313,13 @@ impl Monde {
             version: *version,
             octets: Secret::new(o.clone()),
         });
+        let coffre = a.coffre.iter().map(|(ik, s)| (*ik, Zeroizing::new(*s)));
         let o = Ouverture {
             identite: IdentiteCompte::importer(&a.identite).unwrap(),
             pseudo: "moi".into(),
             compte: COMPTE.into(),
             enregistrements: enregistrements.collect(),
+            coffre: coffre.collect(),
         };
         let (m, actions) = Conversations::ouvrir(&self.cx(), o).unwrap();
         self.apps[i].m = Some(m);
@@ -174,9 +327,64 @@ impl Monde {
         self.vider();
     }
 
+    /// Page fermée (appareil perdu ou onglet tué).
+    fn tuer(&mut self, i: usize) {
+        self.apps[i].m = None;
+        self.fermer_lien(i);
+    }
+
+    /// Nouvel appareil : même identité, coffre gardé, aucun état.
+    fn rouvrir(&mut self, i: usize) {
+        self.apps[i].disque.clear();
+        self.ouvrir(i);
+    }
+
+    /// Second appareil du compte de `i`, ouvert sans état ; rend son numéro.
+    fn second(&mut self, i: usize) -> usize {
+        let a = &self.apps[i];
+        let neuf = App {
+            m: None,
+            identite: a.identite.clone(),
+            ik_autre: a.ik_autre,
+            coffre: a.coffre.clone(),
+            disque: BTreeMap::new(),
+            ecrits: vec![],
+            connexion: None,
+            connexions: 0,
+            en_ligne: true,
+            reveil: None,
+            recus: vec![],
+            reponses: BTreeMap::new(),
+            statuts: vec![],
+            rangements: 0,
+            issues: VecDeque::new(),
+            remises_refusees: 0,
+            tuer_au_rangement: None,
+        };
+        self.apps.push(neuf);
+        self.ouvrir(self.apps.len() - 1);
+        self.apps.len() - 1
+    }
+
+    /// État gardé de `i` rendu illisible.
+    fn corrompre(&mut self, i: usize) {
+        for (_, o) in self.apps[i].disque.values_mut() {
+            o[0] ^= 1;
+        }
+    }
+
     fn fermer_lien(&mut self, i: usize) {
         self.apps[i].connexion = None;
-        self.serveur.abonnes.retain(|(a, _)| *a != i);
+        self.serveur.abonnes.retain(|a| a.0 != i);
+    }
+
+    /// Connexion de `i` coupée par le serveur.
+    fn couper(&mut self, i: usize, code: u16) {
+        if let Some(connexion) = self.apps[i].connexion {
+            self.fermer_lien(i);
+            self.file
+                .push_back((i, Evenement::Fermee { connexion, code }));
+        }
     }
 
     /// Événement de l'app `i`, puis tout ce qui s'ensuit ; rend le numéro de la demande.
@@ -205,6 +413,7 @@ impl Monde {
             }
             match a {
                 Action::Connecter { connexion } => {
+                    self.apps[i].connexions += 1;
                     if self.apps[i].en_ligne {
                         self.apps[i].connexion = Some(connexion);
                         self.file.push_back((i, Evenement::Ouverte { connexion }));
@@ -213,7 +422,7 @@ impl Monde {
                 Action::Fermer { .. } => self.fermer_lien(i),
                 Action::Envoyer { connexion, octets } => {
                     if self.apps[i].connexion == Some(connexion) {
-                        self.serveur(i, &octets);
+                        self.recu_du(i, &octets);
                     }
                 }
                 Action::Reveiller { a } => self.apps[i].reveil = Some(a),
@@ -237,6 +446,7 @@ impl Monde {
                     if issue == Issue::Ok {
                         if app.disque.get(&boite).map_or(0, |d| d.0) == version {
                             app.disque.insert(boite, (version + 1, octets.to_vec()));
+                            app.ecrits.push(octets.to_vec());
                         } else {
                             issue = Issue::Conflit;
                         }
@@ -265,42 +475,80 @@ impl Monde {
         }
     }
 
-    fn pousser(&mut self, boite: IdBoite, rang: u64) {
-        let trame = &self.serveur.boites[&boite][rang as usize - 1];
-        let m = [&[0x81][..], &boite, &rang.to_be_bytes(), trame].concat();
-        for (i, b) in self.serveur.abonnes.clone() {
-            if let (true, Some(connexion)) = (b == boite, self.apps[i].connexion) {
-                self.file.push_back((
-                    i,
-                    Evenement::Recu {
-                        connexion,
-                        octets: m.clone(),
-                    },
-                ));
-            }
+    fn envoyer_a(&mut self, i: usize, octets: Vec<u8>) {
+        if let Some(connexion) = self.apps[i].connexion {
+            self.file
+                .push_back((i, Evenement::Recu { connexion, octets }));
         }
     }
 
-    /// Le faux serveur : abonnement (rattrapage puis `0x85`), dépôt (accusé, trames poussées à
-    /// tous les abonnés), acquittement ignoré.
-    fn serveur(&mut self, i: usize, m: &[u8]) {
-        let connexion = self.apps[i].connexion.unwrap();
+    /// Trame `rang` remise en direct aux abonnés, sauf `sauf` ; `0x86` d'abord à qui n'a pas eu
+    /// les trames effacées.
+    fn pousser(&mut self, boite: IdBoite, rang: u64, sauf: Option<usize>) {
+        let x = &self.serveur.boites[&boite];
+        let (trou, trame) = (x.trou, x.trames[&rang].clone());
+        for n in 0..self.serveur.abonnes.len() {
+            let (i, b, curseur) = self.serveur.abonnes[n];
+            if b != boite || Some(i) == sauf {
+                continue;
+            }
+            if curseur < trou {
+                self.envoyer_a(i, [&[0x86][..], &boite].concat());
+            }
+            self.serveur.abonnes[n].2 = rang;
+            self.envoyer_a(
+                i,
+                [&[0x81][..], &boite, &rang.to_be_bytes(), &trame].concat(),
+            );
+        }
+    }
+
+    /// Trame déposée par un tiers, remise en direct ; rend son rang.
+    fn injecter(&mut self, boite: IdBoite, trame: Vec<u8>) -> u64 {
+        let x = self.serveur.boites.get_mut(&boite).unwrap();
+        x.rang += 1;
+        let rang = x.rang;
+        x.trames.insert(rang, trame);
+        self.pousser(boite, rang, None);
+        self.vider();
+        rang
+    }
+
+    /// Trames effacées par l'âge.
+    fn purger(&mut self, boite: &IdBoite) {
+        let x = self.serveur.boites.get_mut(boite).unwrap();
+        x.trou = x.rang;
+        x.trames.clear();
+    }
+
+    /// Le faux serveur, un message de l'app `i`.
+    fn recu_du(&mut self, i: usize, m: &[u8]) {
         match m[0] {
             0x01 => {
                 for e in m[3..].chunks(56) {
                     let boite: IdBoite = e[..16].try_into().unwrap();
+                    let lecture: [u8; 32] = e[16..48].try_into().unwrap();
                     let depuis = u64::from_be_bytes(e[48..].try_into().unwrap());
-                    self.serveur.abonnes.push((i, boite));
-                    let trames = self.serveur.boites.entry(boite).or_default().clone();
-                    for (n, t) in trames.iter().enumerate().skip(depuis as usize) {
-                        let octets =
-                            [&[0x81][..], &boite, &(n as u64 + 1).to_be_bytes(), t].concat();
-                        self.file
-                            .push_back((i, Evenement::Recu { connexion, octets }));
+                    let x = self.serveur.boites.get(&boite);
+                    let Some(x) = x.filter(|x| x.lecteurs.contains_key(&lecture)) else {
+                        self.envoyer_a(i, [&[0x84][..], &boite].concat());
+                        continue;
+                    };
+                    let depuis = x.lecteurs[&lecture].max(depuis.min(x.rang));
+                    let (trou, rang) = (x.trou, x.rang);
+                    let trames: Vec<(u64, Vec<u8>)> = x
+                        .trames
+                        .range(depuis + 1..)
+                        .map(|(r, t)| (*r, t.clone()))
+                        .collect();
+                    if depuis < trou {
+                        self.envoyer_a(i, [&[0x86][..], &boite].concat());
                     }
-                    let octets = [&[0x85][..], &boite].concat();
-                    self.file
-                        .push_back((i, Evenement::Recu { connexion, octets }));
+                    for (r, t) in trames {
+                        self.envoyer_a(i, [&[0x81][..], &boite, &r.to_be_bytes(), &t].concat());
+                    }
+                    self.serveur.abonnes.push((i, boite, rang));
+                    self.envoyer_a(i, [&[0x85][..], &boite].concat());
                 }
             }
             0x02 => {
@@ -312,25 +560,68 @@ impl Monde {
                     gardes.iter().any(|e| e["id"] == hex(&id)),
                     "déposé sans être gardé"
                 );
-                if let Some(code) = self.serveur.refus {
-                    let octets = [&[0x83][..], &id, &[code]].concat();
-                    return self
-                        .file
-                        .push_back((i, Evenement::Recu { connexion, octets }));
+                if self.serveur.perdre_depots {
+                    return;
                 }
+                let refus = |code: u8| [&[0x83][..], &id, &[code]].concat();
+                let Some(x) = self.serveur.boites.get_mut(&boite) else {
+                    return self.envoyer_a(i, refus(1));
+                };
+                if let Some(code) = self.serveur.refus {
+                    return self.envoyer_a(i, refus(code));
+                }
+                let k = u64::from(m[49]);
                 assert_eq!(m.len(), 50 + usize::from(m[49]) * TAILLE_TRAME);
-                let l = self.serveur.boites.entry(boite).or_default();
-                let premier = l.len() as u64 + 1;
-                l.extend(m[50..].chunks(TAILLE_TRAME).map(<[u8]>::to_vec));
-                let dernier = l.len() as u64;
-                let octets = [&[0x82][..], &id, &premier.to_be_bytes()].concat();
-                self.file
-                    .push_back((i, Evenement::Recu { connexion, octets }));
+                let accuse = |premier: u64| [&[0x82][..], &id, &premier.to_be_bytes()].concat();
+                if let Some(der) = x.depots.get(&id).filter(|d| x.trames.contains_key(d)) {
+                    let rejoue = accuse(der + 1 - k);
+                    return self.envoyer_a(i, rejoue);
+                }
+                let premier = x.rang + 1;
+                for t in m[50..].chunks(TAILLE_TRAME) {
+                    x.rang += 1;
+                    x.trames.insert(x.rang, t.to_vec());
+                }
+                let dernier = x.rang;
+                x.depots.insert(id, dernier);
+                let perdu = self.serveur.perdre_accuses;
+                if !perdu {
+                    self.envoyer_a(i, accuse(premier));
+                }
                 for rang in premier..=dernier {
                     if self.serveur.retenir {
                         self.serveur.retenues.push((boite, rang));
                     } else {
-                        self.pousser(boite, rang);
+                        self.pousser(boite, rang, perdu.then_some(i));
+                    }
+                }
+            }
+            0x03 => {
+                let boite: IdBoite = m[1..17].try_into().unwrap();
+                let lecture: [u8; 32] = m[17..49].try_into().unwrap();
+                let rang = u64::from_be_bytes(m[49..57].try_into().unwrap());
+                if let Some(x) = self.serveur.boites.get_mut(&boite) {
+                    let rang = rang.min(x.rang);
+                    if let Some(l) = x.lecteurs.get_mut(&lecture).filter(|l| **l < rang) {
+                        *l = rang;
+                        self.serveur.effacer_lus(&boite);
+                    }
+                }
+            }
+            CREER..=LIRE_POINT => {
+                *self.serveur.vues.entry(m[0]).or_default() += 1;
+                let refus = |code: u8| [&[0x83][..], &m[1..17], &[code]].concat();
+                match self.serveur.requetes.get(&m[0]) {
+                    Some(Retenue::Echec) => self.couper(i, 1006),
+                    Some(Retenue::Pleine) => self.envoyer_a(i, refus(2)),
+                    Some(Retenue::Inconnue) => self.envoyer_a(i, refus(1)),
+                    Some(Retenue::Attente) => {
+                        let connexion = self.apps[i].connexion.unwrap();
+                        self.serveur.en_attente.push((i, connexion, m.to_vec()));
+                    }
+                    None => {
+                        let r = self.serveur.repondre(m);
+                        self.envoyer_a(i, r);
                     }
                 }
             }
@@ -338,10 +629,30 @@ impl Monde {
         }
     }
 
+    fn retenir(&mut self, sorte: u8, mode: Retenue) {
+        self.serveur.requetes.insert(sorte, mode);
+    }
+
+    /// Requêtes `sorte` plus retenues ; celles en attente sont répondues.
+    fn lacher(&mut self, sorte: u8) {
+        self.serveur.requetes.remove(&sorte);
+        for (i, connexion, m) in std::mem::take(&mut self.serveur.en_attente) {
+            if self.apps[i].connexion == Some(connexion) {
+                let r = self.serveur.repondre(&m);
+                self.envoyer_a(i, r);
+            }
+        }
+        self.vider();
+    }
+
+    fn vues(&self, sorte: u8) -> usize {
+        self.serveur.vues.get(&sorte).copied().unwrap_or(0)
+    }
+
     fn liberer(&mut self) {
         self.serveur.retenir = false;
         for (boite, rang) in std::mem::take(&mut self.serveur.retenues) {
-            self.pousser(boite, rang);
+            self.pousser(boite, rang, None);
         }
         self.vider();
     }
@@ -367,13 +678,8 @@ impl Monde {
 
     fn hors_ligne(&mut self, i: usize) {
         self.apps[i].en_ligne = false;
-        if let Some(connexion) = self.apps[i].connexion {
-            self.fermer_lien(i);
-            self.ev(i, |_| Evenement::Fermee {
-                connexion,
-                code: 1006,
-            });
-        }
+        self.couper(i, 1006);
+        self.vider();
     }
 
     fn en_ligne(&mut self, i: usize) {
@@ -382,20 +688,35 @@ impl Monde {
         self.avancer(60_000);
     }
 
-    fn ecrire(&mut self, i: usize, texte: &str, minuteur: u8) -> Result<Option<Id>, Erreur> {
-        let ik = CleIdentite::depuis_graine(&[if i == A { 2 } else { 1 }; 32]).ik();
-        let donnees = Secret::new(texte.as_bytes().to_vec());
-        let d = self.ev(i, |demande| Evenement::Ecrire {
+    /// Demande d'écrire, sans attendre sa réponse.
+    fn demander(&mut self, i: usize, donnees: &[u8], minuteur: u8) -> u64 {
+        let ik = self.apps[i].ik_autre;
+        let donnees = Secret::new(donnees.to_vec());
+        self.ev(i, |demande| Evenement::Ecrire {
             demande,
             ik,
             donnees,
             minuteur,
-        });
+        })
+    }
+
+    fn ecrire(&mut self, i: usize, texte: &str, minuteur: u8) -> Result<Option<Id>, Erreur> {
+        let d = self.demander(i, texte.as_bytes(), minuteur);
         self.apps[i].reponses[&d]
     }
 
     fn envoi(&mut self, i: usize, texte: &str, minuteur: u8) -> Id {
         self.ecrire(i, texte, minuteur).unwrap().unwrap()
+    }
+
+    /// Un message de `i` à `j`, reçu une fois.
+    fn dire(&mut self, i: usize, j: usize, texte: &str) {
+        self.envoi(i, texte, 5);
+        assert_eq!(self.fois(j, texte), 1, "{texte}");
+    }
+
+    fn fois(&self, i: usize, texte: &str) -> usize {
+        self.textes(i).iter().filter(|t| *t == texte).count()
     }
 
     fn disque(&self, i: usize, boite: &IdBoite) -> Value {
@@ -405,6 +726,18 @@ impl Monde {
     fn epoque(&self, i: usize, boite: &IdBoite) -> u64 {
         let c = Conv::de_json(&self.disque(i, boite)).unwrap();
         Conversation::importer(&c.mls).unwrap().epoque()
+    }
+
+    /// `i` et `j` à l'époque `ep`, boîtes d'envoi vides.
+    fn calme(&self, i: usize, j: usize, boite: &IdBoite, ep: u64) {
+        assert_eq!((self.epoque(i, boite), self.epoque(j, boite)), (ep, ep));
+        for x in [i, j] {
+            assert_eq!(self.disque(x, boite)["envois"], Value::Array(vec![]));
+        }
+    }
+
+    fn point(&self, boite: &IdBoite) -> Option<u64> {
+        self.serveur.boites[boite].point.as_ref().map(|p| p.0)
     }
 
     fn textes(&self, i: usize) -> Vec<String> {
@@ -417,8 +750,12 @@ impl Monde {
         self.apps[i].m.as_ref().unwrap().remise(id, T0 + self.t)
     }
 
+    fn statut(&self, i: usize) -> Statut {
+        self.apps[i].m.as_ref().unwrap().statut()
+    }
+
     fn trames(&self, boite: &IdBoite) -> usize {
-        self.serveur.boites[boite].len()
+        self.serveur.boites.get(boite).map_or(0, |x| x.rang) as usize
     }
 }
 
@@ -582,11 +919,11 @@ fn coupure_apres_accuse_avant_fusion() {
 #[test]
 fn coupure_avant_profil() {
     let (a, b) = (identite(1), identite(2));
-    let ik = |n: u8| CleIdentite::depuis_graine(&[n; 32]).ik();
     let (ca, w) = creer_conversation(&a, &key_package_compte(&b).unwrap(), &ik(2)).unwrap();
     let cb = rejoindre_conversation(&b, &w, &ik(1)).unwrap();
     let boite = *ca.cles().boite();
     let (mut m, _) = Monde::nouveau();
+    m.serveur.creer(&ca, &a);
     // Un autre B, neuf, sur le même monde : acceptation rangée, page tuée avant le profil.
     m.apps[B].disque.clear();
     m.apps[B].identite = b.exporter().unwrap().to_vec();
@@ -598,7 +935,7 @@ fn coupure_avant_profil() {
     });
     assert!(m.apps[B].m.is_none());
     assert_eq!(m.disque(B, &boite)["profil"], true);
-    assert!(m.serveur.boites.get(&boite).is_none_or(Vec::is_empty));
+    assert_eq!(m.trames(&boite), 0);
     m.ouvrir(B);
     assert_eq!(m.disque(B, &boite)["profil"], false);
     assert_eq!(m.epoque(B, &boite), 2);
@@ -609,10 +946,7 @@ fn coupure_avant_profil() {
 fn trame_hostile_n_avance_que_le_curseur() {
     let (mut m, boite) = Monde::nouveau();
     let hostile: Vec<u8> = (0..TAILLE_TRAME).map(|i| (i * 31 + 7) as u8).collect();
-    m.serveur.boites.get_mut(&boite).unwrap().push(hostile);
-    let rang = m.trames(&boite) as u64;
-    m.pousser(boite, rang);
-    m.vider();
+    let rang = m.injecter(boite, hostile);
     for i in [A, B] {
         assert_eq!(
             (m.disque(i, &boite)["curseur"].as_u64(), m.epoque(i, &boite)),
@@ -854,6 +1188,7 @@ fn autre_compte_refuse_a_l_ouverture() {
             version: 1,
             octets: Secret::new(m.apps[A].disque[&boite].1.clone()),
         }],
+        coffre: vec![],
     };
     assert!(matches!(
         Conversations::ouvrir(&m.cx(), o),
@@ -900,4 +1235,609 @@ fn une_epoque_de_retard_pas_rechiffre() {
     m.serveur.refus = None;
     m.avancer(60_000);
     assert_eq!(m.textes(B), ["en attente"]);
+}
+
+// ------------------------------------------------------------ point de reprise, retours
+
+#[test]
+fn point_apres_chaque_commit() {
+    let (mut m, boite) = Monde::nouveau();
+    assert_eq!(m.point(&boite), Some(2));
+    m.avancer(HEURE + 60_000);
+    m.calme(A, B, &boite, 3);
+    assert_eq!(m.point(&boite), Some(3));
+    m.dire(B, A, "actif");
+    m.avancer(HEURE + 60_000);
+    m.calme(A, B, &boite, 5);
+    assert_eq!(m.point(&boite), Some(5));
+}
+
+#[test]
+fn retour_apres_trou() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.envoi(A, "perdu dans le trou", 5);
+    m.purger(&boite);
+    m.ouvrir(B);
+    // Commit externe de B, appliqué par A : époque 3, point reposé.
+    m.calme(A, B, &boite, 3);
+    assert_eq!(m.point(&boite), Some(3));
+    // Écho du commit externe reçu : plus rien de retenu.
+    assert_eq!(m.disque(B, &boite)["retenus"], Value::Null);
+    m.dire(A, B, "après le trou");
+    m.dire(B, A, "de retour");
+    // Message de l'époque que le retour de B quitte : rechiffré par A et renvoyé (récents).
+    assert_eq!(m.fois(B, "perdu dans le trou"), 1);
+}
+
+#[test]
+fn retour_sans_etat() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.rouvrir(B);
+    m.calme(A, B, &boite, 3);
+    m.dire(A, B, "nouvel appareil");
+    m.dire(B, A, "bien reçu");
+}
+
+#[test]
+fn etat_illisible() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.corrompre(B);
+    m.ouvrir(B);
+    m.calme(A, B, &boite, 3);
+    m.dire(B, A, "revenu");
+}
+
+#[test]
+fn retour_rechiffre_les_envois_en_attente() {
+    let (mut m, boite) = Monde::nouveau();
+    m.serveur.perdre_depots = true;
+    m.envoi(B, "en attente", 5);
+    m.tuer(B);
+    m.serveur.perdre_depots = false;
+    m.envoi(A, "pendant l'absence", 5);
+    m.avancer(HEURE + 60_000);
+    assert_eq!((m.epoque(A, &boite), m.point(&boite)), (3, Some(3)));
+    m.purger(&boite);
+    m.ouvrir(B);
+    assert_eq!(m.fois(A, "en attente"), 1);
+    m.calme(A, B, &boite, 4);
+    m.dire(A, B, "reprise");
+}
+
+#[test]
+fn entree_perdue_rechiffre_ce_qui_a_ete_ecrit_pendant_le_retour() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.envoi(A, "avant le Commit de A", 5);
+    m.purger(&boite);
+    // Le point de l'époque 3 de A ne passe pas encore : B reviendra par celui de l'époque 2.
+    m.retenir(POSER_POINT, Retenue::Echec);
+    m.avancer(HEURE + 60_000);
+    assert_eq!((m.epoque(A, &boite), m.point(&boite)), (3, Some(2)));
+    m.retenir(LIRE_POINT, Retenue::Attente);
+    m.ouvrir(B);
+    assert_eq!(m.vues(LIRE_POINT), 1);
+    let ecrit = m.demander(B, b"pendant le retour", 5);
+    assert!(!m.apps[B].reponses.contains_key(&ecrit));
+    m.lacher(LIRE_POINT);
+    assert!(matches!(m.apps[B].reponses[&ecrit], Ok(Some(_))));
+    // Le Commit de A (rangé avant le commit externe de B) : entrée perdue, nouveau retour au
+    // point 3.
+    m.lacher(POSER_POINT);
+    m.avancer(120_000);
+    assert_eq!(m.fois(A, "pendant le retour"), 1);
+    m.calme(A, B, &boite, 4);
+    m.dire(A, B, "après");
+    m.dire(B, A, "toujours");
+}
+
+#[test]
+fn coupure_entre_coffre_et_etat_chez_b() {
+    let (mut m, boite, _) = Monde::lies();
+    // Acceptée au coffre, page tuée avant l'état : retour par le point, profil envoyé.
+    m.ouvrir(B);
+    m.calme(A, B, &boite, 2);
+    assert_eq!(m.disque(A, &boite)["vus"].as_array().unwrap().len(), 1);
+    assert!(m.apps[A].recus.is_empty());
+    m.dire(A, B, "enfin");
+    m.dire(B, A, "oui");
+}
+
+#[test]
+fn message_rechiffre_deja_lu_pas_rendu_deux_fois() {
+    let (mut m, boite) = Monde::nouveau();
+    let enveloppe = enveloppe("une seule fois");
+    let texte = String::from_utf8(enveloppe.clone()).unwrap();
+    m.serveur.perdre_accuses = true;
+    m.demander(B, &enveloppe, 5);
+    assert_eq!(m.fois(A, &texte), 1);
+    m.tuer(B);
+    m.serveur.perdre_accuses = false;
+    m.envoi(A, "après", 5);
+    m.purger(&boite);
+    m.ouvrir(B);
+    m.calme(A, B, &boite, 3);
+    m.dire(B, A, "suite");
+    assert_eq!(m.fois(A, &texte), 1);
+}
+
+#[test]
+fn point_renvoye_apres_echec() {
+    let (mut m, boite, cb) = Monde::lies();
+    m.retenir(POSER_POINT, Retenue::Echec);
+    m.rejoindre(cb);
+    m.avancer(30_000);
+    m.calme(A, B, &boite, 2);
+    assert!(m.vues(POSER_POINT) >= 3);
+    assert_eq!(m.point(&boite), Some(1));
+    m.lacher(POSER_POINT);
+    m.avancer(120_000);
+    assert_eq!(m.point(&boite), Some(2));
+}
+
+#[test]
+fn point_relance_sur_pleine() {
+    let (mut m, boite, cb) = Monde::lies();
+    m.retenir(POSER_POINT, Retenue::Pleine);
+    m.rejoindre(cb);
+    m.avancer(30_000);
+    m.calme(A, B, &boite, 2);
+    assert!(m.vues(POSER_POINT) >= 3);
+    assert_eq!(m.point(&boite), Some(1));
+    m.lacher(POSER_POINT);
+    m.avancer(120_000);
+    assert_eq!(m.point(&boite), Some(2));
+    m.dire(A, B, "après");
+}
+
+#[test]
+fn point_refuse_definitif() {
+    let (mut m, boite) = Monde::nouveau();
+    m.retenir(POSER_POINT, Retenue::Inconnue);
+    m.envoi(A, "actif", 5);
+    m.avancer(HEURE + 60_000);
+    assert!(m.vues(POSER_POINT) > 0);
+    m.calme(A, B, &boite, 4);
+    let n = m.vues(POSER_POINT);
+    m.avancer(10 * 60_000);
+    assert_eq!(m.vues(POSER_POINT), n);
+}
+
+#[test]
+fn c1_retour_de_l_autre_rechiffre_nos_envois() {
+    let (mut m, boite) = Monde::nouveau();
+    m.serveur.perdre_depots = true;
+    m.envoi(B, "hors ligne 1", 5);
+    m.envoi(B, "hors ligne 2", 5);
+    m.tuer(B);
+    m.serveur.perdre_depots = false;
+    m.tuer(A);
+    m.rouvrir(A);
+    assert_eq!(m.epoque(A, &boite), 3);
+    assert_eq!(m.disque(A, &boite)["envois"], Value::Array(vec![]));
+    m.ouvrir(B);
+    assert_eq!(m.textes(A), ["hors ligne 1", "hors ligne 2"]);
+    m.calme(A, B, &boite, 3);
+    m.dire(A, B, "nouvel appareil");
+    m.dire(B, A, "reçu");
+    assert_eq!(m.textes(A).len(), 3);
+}
+
+#[test]
+fn c1_message_depose_avant_le_retour_de_l_autre() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(A);
+    m.retenir(LIRE_POINT, Retenue::Attente);
+    m.rouvrir(A);
+    assert_eq!(m.vues(LIRE_POINT), 1);
+    m.envoi(B, "pendant le retour de A", 5);
+    assert_eq!(m.disque(B, &boite)["envois"], Value::Array(vec![]));
+    m.lacher(LIRE_POINT);
+    assert_eq!(m.textes(A), ["pendant le retour de A"]);
+    m.calme(A, B, &boite, 3);
+    m.dire(B, A, "ensuite");
+    assert_eq!(m.fois(A, "pendant le retour de A"), 1);
+}
+
+/// Sur le site, le Commit manqué est une erreur passagère du moteur : la trame est passée, seul
+/// le curseur avance. Ici, même état gardé, écrit à la main sur le disque de A fermé.
+#[test]
+fn i2_commit_manque_retour_par_le_point() {
+    let (mut m, boite) = Monde::nouveau();
+    m.envoi(B, "avant", 5);
+    m.tuer(A);
+    m.avancer(HEURE + 60_000);
+    assert_eq!((m.epoque(A, &boite), m.epoque(B, &boite)), (2, 3));
+    assert_eq!(m.point(&boite), Some(3));
+    let rang = m.trames(&boite) as u64;
+    let mut v = m.disque(A, &boite);
+    v["curseur"] = rang.into();
+    v["actif"] = false.into();
+    m.apps[A].disque.get_mut(&boite).unwrap().1 = serde_json::to_vec(&v).unwrap();
+    m.ouvrir(A);
+    m.envoi(B, "après le Commit manqué", 5);
+    assert_eq!(m.textes(A), ["avant", "après le Commit manqué"]);
+    m.calme(A, B, &boite, 4);
+    m.dire(A, B, "revenue");
+    m.dire(B, A, "bien");
+}
+
+#[test]
+fn i2_autre_appareil_statut_puis_reprise() {
+    let (mut m, boite) = Monde::nouveau();
+    let a2 = m.second(A);
+    assert_eq!(m.statut(A), Statut::AutreAppareil);
+    assert_eq!(m.apps[A].statuts, [Statut::AutreAppareil]);
+    // Le commit externe du second n'est pas passé chez le premier : relu à sa réouverture.
+    assert!(m.disque(A, &boite)["curseur"].as_u64().unwrap() < m.trames(&boite) as u64);
+    assert_eq!(m.epoque(A, &boite), 2);
+    m.dire(B, a2, "vers le second");
+    m.dire(a2, B, "du second");
+    assert!(m.apps[A].recus.is_empty());
+    // Rouvert : même lecteur que le second (même clé d'appareil), donc même curseur au
+    // serveur ; le premier ne relit pas le commit externe, il voit la trame suivante d'une
+    // époque à venir et revient par le point. Le second s'arrête à son tour.
+    m.ouvrir(A);
+    m.dire(B, A, "vers le premier");
+    assert_eq!(m.statut(a2), Statut::AutreAppareil);
+    m.dire(A, B, "du premier");
+    m.dire(B, A, "encore");
+    assert_eq!(m.fois(a2, "encore"), 0);
+}
+
+#[test]
+fn des_lu_hors_des_retenus_apres_l_accuse() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.envoi(A, "dans le trou", 5);
+    m.purger(&boite);
+    m.serveur.retenir = true;
+    m.ouvrir(B);
+    let vide = Value::Array(vec![]);
+    let b = m.disque(B, &boite);
+    assert_eq!((&b["retenus"], &b["envois"]), (&vide, &vide));
+    let n = m.apps[B].ecrits.len();
+    let id = m.envoi(B, "dès lu", 1);
+    // Gardé avant l'accusé : retenu, avec sa copie en clair.
+    let avant: Value = serde_json::from_slice(&m.apps[B].ecrits[n]).unwrap();
+    assert_eq!(avant["retenus"][0]["id"], hex(&id));
+    assert!(avant["retenus"][0]["clair"].is_string());
+    let b = m.disque(B, &boite);
+    assert_eq!(
+        (&b["retenus"], &b["envois"], &b["recents"]),
+        (&vide, &vide, &vide)
+    );
+    // Trou revu à la reconnexion, avant l'écho du commit externe : le retour est déjà fait.
+    let lectures = m.vues(LIRE_POINT);
+    m.couper(B, 1006);
+    m.vider();
+    m.avancer(60_000);
+    assert_eq!(m.vues(LIRE_POINT), lectures);
+    // Écho reçu : plus de retenus.
+    m.liberer();
+    assert_eq!(m.disque(B, &boite)["retenus"], Value::Null);
+}
+
+#[test]
+fn retour_sans_point_finit_perdue_apres_24h_et_ecrire_sur_conversation_perdue() {
+    let (mut m, boite, id) = Monde::sans_point();
+    m.ouvrir(B);
+    assert_eq!(m.vues(LIRE_POINT), 1);
+    let debut = m.t;
+    assert_eq!(m.disque(B, &boite)["retour_depuis"], T0 + debut);
+    // Un message n'est gardé nulle part pendant l'attente : refusé tout de suite.
+    assert_eq!(
+        m.ecrire(B, "pendant le retour", 5),
+        Err(Erreur::RetourEnCours)
+    );
+    m.avancer(RETOUR_MAX - 2 * HEURE);
+    assert_eq!(m.disque(B, &boite)["perdue"], false);
+    assert_ne!(m.remise(B, &id), Remise::Perdue);
+    m.avancer(3 * HEURE);
+    let b = m.disque(B, &boite);
+    assert_eq!((&b["perdue"], &b["accepte"]), (&true.into(), &true.into()));
+    assert_eq!(m.remise(B, &id), Remise::Perdue);
+    assert_eq!(m.ecrire(B, "après", 5), Err(Erreur::Perdue));
+    assert_eq!(m.statut(B), Statut::Ouverte);
+    // Plus de lecture du point ni d'abonnement : une trame déposée ensuite n'est pas reçue.
+    let n = m.vues(LIRE_POINT);
+    let curseur = b["curseur"].clone();
+    m.injecter(boite, vec![0; TAILLE_TRAME]);
+    m.avancer(10 * HEURE);
+    assert_eq!(m.vues(LIRE_POINT), n);
+    assert_eq!(m.disque(B, &boite)["curseur"], curseur);
+    // Gardée : rien ne repart au rechargement.
+    m.ouvrir(B);
+    m.avancer(HEURE);
+    assert_eq!(m.vues(LIRE_POINT), n);
+    assert_eq!(m.remise(B, &id), Remise::Perdue);
+}
+
+#[test]
+fn purge_pendant_un_retour() {
+    let (mut m, boite) = Monde::nouveau();
+    m.serveur.perdre_depots = true;
+    let id = m.envoi(B, "une heure", 3);
+    m.tuer(B);
+    m.serveur.perdre_depots = false;
+    m.envoi(A, "effacé par l'âge", 5);
+    m.tuer(A);
+    m.purger(&boite);
+    m.serveur.boites.get_mut(&boite).unwrap().point = None;
+    m.ouvrir(B);
+    assert!(m.disque(B, &boite)["retour_depuis"].is_u64());
+    let clair = |m: &Monde| {
+        let b = m.disque(B, &boite);
+        let l = b["envois"].as_array().unwrap();
+        l.iter().find(|e| e["id"] == hex(&id)).unwrap()["clair"].clone()
+    };
+    assert!(clair(&m).is_string());
+    m.avancer(HEURE);
+    assert_eq!(clair(&m), Value::Null);
+    assert_eq!(m.disque(B, &boite)["perdue"], false);
+}
+
+#[test]
+fn coupure_ne_compte_pas() {
+    let (mut m, boite, _) = Monde::sans_point();
+    m.retenir(LIRE_POINT, Retenue::Echec);
+    m.ouvrir(B);
+    assert!(m.vues(LIRE_POINT) > 0);
+    m.avancer(RETOUR_MAX + 2 * HEURE);
+    assert!(m.vues(LIRE_POINT) > 1);
+    let b = m.disque(B, &boite);
+    assert_eq!(
+        (&b["perdue"], &b["retour_depuis"]),
+        (&false.into(), &Value::Null)
+    );
+    // Sans vraie réponse, rien n'est gardé nulle part non plus : écrire est refusé.
+    assert_eq!(m.ecrire(B, "non", 5), Err(Erreur::RetourEnCours));
+    m.lacher(LIRE_POINT);
+    m.avancer(2 * 60_000);
+    let b = m.disque(B, &boite);
+    assert!(b["retour_depuis"].is_u64());
+    assert_eq!(b["perdue"], false);
+}
+
+#[test]
+fn retour_borne_survit_au_rechargement() {
+    let (mut m, boite, _) = Monde::sans_point();
+    m.ouvrir(B);
+    let debut = m.disque(B, &boite)["retour_depuis"].as_u64().unwrap();
+    m.avancer(23 * HEURE - (T0 + m.t - debut));
+    m.ouvrir(B);
+    let b = m.disque(B, &boite);
+    assert_eq!(
+        (&b["perdue"], &b["retour_depuis"]),
+        (&false.into(), &debut.into())
+    );
+    // Sans la borne gardée, le compte repartirait du rechargement : rien avant 47 h.
+    let perdue = |m: &Monde| m.disque(B, &boite)["perdue"] == true;
+    for _ in 0..12 {
+        if !perdue(&m) {
+            m.avancer(HEURE / 2);
+        }
+    }
+    assert!(perdue(&m));
+    assert!(T0 + m.t - debut <= RETOUR_MAX + 6 * HEURE);
+    // Sans état ici (nouvel appareil) : enregistrement minimal gardé, la borne survit aussi.
+    m.tuer(B);
+    m.rouvrir(B);
+    let g = m.disque(B, &boite);
+    let t0 = g["retour_depuis"].as_u64().unwrap();
+    assert_eq!(
+        (&g["perdue"], &g["mls"], &g["lecture"], &g["profil"]),
+        (&false.into(), &"".into(), &"".into(), &true.into())
+    );
+    m.avancer(23 * HEURE);
+    m.ouvrir(B);
+    assert_eq!(m.disque(B, &boite)["retour_depuis"], t0);
+    for _ in 0..12 {
+        if !perdue(&m) {
+            m.avancer(HEURE / 2);
+        }
+    }
+    assert!(perdue(&m));
+    assert!(T0 + m.t - t0 <= RETOUR_MAX + 6 * HEURE);
+}
+
+#[test]
+fn boite_inconnue_trois_fois_perdue() {
+    let (mut m, boite, _) = Monde::sans_point();
+    m.serveur.boites.remove(&boite);
+    m.rouvrir(B);
+    m.avancer(60_000);
+    let b = m.disque(B, &boite);
+    assert_eq!(m.vues(LIRE_POINT), 3);
+    let ik_a = Conv::de_json(&b).unwrap().ik_autre;
+    assert_eq!(ik_a, ik(1));
+    assert_eq!(
+        (&b["perdue"], &b["accepte"], &b["envois"]),
+        (&true.into(), &true.into(), &Value::Array(vec![]))
+    );
+    assert_eq!(m.ecrire(B, "trop tard", 5), Err(Erreur::Perdue));
+    m.ouvrir(B);
+    m.avancer(HEURE);
+    assert_eq!(m.vues(LIRE_POINT), 3);
+}
+
+#[test]
+fn deux_boite_inconnue_puis_pas_de_point() {
+    let (mut m, boite, _) = Monde::sans_point();
+    let sauve = m.serveur.boites.remove(&boite).unwrap();
+    m.rouvrir(B);
+    m.avancer(1000);
+    assert_eq!(m.vues(LIRE_POINT), 2);
+    m.serveur.boites.insert(boite, sauve);
+    m.avancer(HEURE);
+    assert!(m.vues(LIRE_POINT) > 3);
+    assert_eq!(m.disque(B, &boite)["perdue"], false);
+    // Le compte est reparti de zéro : trois « boîte inconnue » de plus.
+    m.serveur.boites.remove(&boite);
+    let n = m.vues(LIRE_POINT);
+    m.avancer(6 * HEURE);
+    assert_eq!(m.disque(B, &boite)["perdue"], true);
+    assert_eq!(m.vues(LIRE_POINT) - n, 3);
+}
+
+#[test]
+fn message_echu_au_retour_de_l_autre() {
+    let (mut m, _) = Monde::nouveau();
+    m.tuer(B);
+    m.serveur.perdre_depots = true;
+    let id = m.envoi(A, "une heure", 3);
+    m.avancer(HEURE + 1000);
+    m.serveur.perdre_depots = false;
+    m.corrompre(B);
+    m.ouvrir(B);
+    assert_eq!(m.remise(A, &id), Remise::Expire);
+    assert!(m.apps[B].recus.is_empty());
+}
+
+#[test]
+fn autre_appareil_relu_au_rattrapage() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(A);
+    // L'autre appareil s'arrête avant d'acquitter son commit : le serveur le garde pour ce
+    // lecteur.
+    let lus = m.serveur.boites[&boite].lecteurs.clone();
+    m.serveur.garder_lues = true;
+    let autre = m.second(A);
+    assert_eq!(m.disque(autre, &boite)["envois"], Value::Array(vec![]));
+    m.tuer(autre);
+    m.serveur.garder_lues = false;
+    m.serveur.boites.get_mut(&boite).unwrap().lecteurs = lus;
+    m.ouvrir(A);
+    m.dire(A, B, "de retour");
+    assert_eq!(m.statut(A), Statut::Ouverte);
+}
+
+#[test]
+fn trou_sans_s_conv_au_coffre() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(A);
+    m.envoi(B, "effacé par l'âge", 5);
+    m.purger(&boite);
+    m.apps[A].coffre.clear();
+    m.ouvrir(A);
+    let connexions = m.apps[A].connexions;
+    m.envoi(B, "suivant", 5);
+    assert_eq!(m.disque(A, &boite)["curseur"], m.trames(&boite) as u64);
+    assert_eq!(m.textes(A), ["suivant"]);
+    m.avancer(1500);
+    // La connexion commune n'est pas coupée en boucle.
+    assert_eq!(m.apps[A].connexions, connexions);
+}
+
+#[test]
+fn epoque_perdue_sans_s_conv_au_coffre() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(A);
+    let autre = m.second(A);
+    m.dire(B, autre, "vers l'autre appareil");
+    m.tuer(autre);
+    m.apps[A].coffre.clear();
+    m.ouvrir(A);
+    m.envoi(B, "illisible", 5);
+    assert_eq!(m.disque(A, &boite)["curseur"], m.trames(&boite) as u64);
+    assert!(m.apps[A].recus.is_empty());
+}
+
+#[test]
+fn arret_pendant_la_lecture_du_point() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.envoi(A, "effacé par l'âge", 5);
+    m.purger(&boite);
+    m.retenir(LIRE_POINT, Retenue::Attente);
+    m.ouvrir(B);
+    assert_eq!(m.vues(LIRE_POINT), 1);
+    m.ev(B, |_| Evenement::Fermer);
+    assert_eq!(m.statut(B), Statut::Fermee);
+    m.lacher(LIRE_POINT);
+    // Le délai de 24 h ne commence pas.
+    assert_eq!(m.disque(B, &boite)["retour_depuis"], Value::Null);
+}
+
+/// Commit jamais déposé, abandonné à l'arrivée de celui de l'autre : retiré de la boîte
+/// d'envoi avant que le suivant y entre.
+#[test]
+fn commit_abandonne_retire_de_la_boite_d_envoi() {
+    let (mut m, boite) = Monde::nouveau();
+    m.avancer(HEURE + 60_000);
+    m.calme(A, B, &boite, 3);
+    m.envoi(A, "actif", 5);
+    // Le Commit de B (dû depuis une heure) reste chez lui ; celui de A passe une heure après.
+    m.hors_ligne(B);
+    m.avancer(HEURE + 60_000);
+    let abandonne = m.disque(B, &boite)["envois"][0]["id"].clone();
+    assert_eq!((m.epoque(A, &boite), m.epoque(B, &boite)), (4, 3));
+    let n = m.apps[B].ecrits.len();
+    m.en_ligne(B);
+    m.calme(A, B, &boite, 5);
+    for e in &m.apps[B].ecrits[n..] {
+        let v: Value = serde_json::from_slice(e).unwrap();
+        let ids: Vec<&Value> = v["envois"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| &e["id"])
+            .collect();
+        assert!(ids.len() < 2 || !ids.contains(&&abandonne));
+    }
+    m.dire(B, A, "suite");
+}
+
+/// Point que le moteur refuse : compté comme un essai sans point ; le retour attend un point
+/// d'une époque plus haute.
+#[test]
+fn point_illisible_attend_le_suivant() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.envoi(A, "dans le trou", 5);
+    m.purger(&boite);
+    let point = &mut m.serveur.boites.get_mut(&boite).unwrap().point;
+    *point.as_mut().unwrap().1.last_mut().unwrap() ^= 1;
+    m.ouvrir(B);
+    let b = m.disque(B, &boite);
+    assert!(b["retour_depuis"].is_u64());
+    assert_eq!((m.epoque(B, &boite), &b["perdue"]), (2, &false.into()));
+    // Commit de A dans l'heure : point de l'époque 3, lu à l'essai suivant.
+    m.avancer(2 * HEURE);
+    m.calme(A, B, &boite, 4);
+    assert_eq!(m.disque(B, &boite)["retour_depuis"], Value::Null);
+    m.dire(A, B, "reprise");
+}
+
+/// Retour dont le commit externe n'arrive jamais à l'autre, ni son écho ici (acquitté par un
+/// autre appareil du compte, même lecteur) : au retour suivant, ce qui a été écrit depuis, même
+/// accusé, est rechiffré depuis les retenus.
+#[test]
+fn retenus_d_un_retour_perdu_rechiffres_au_suivant() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.envoi(A, "dans le trou", 5);
+    m.purger(&boite);
+    m.serveur.retenir = true;
+    m.ouvrir(B);
+    m.envoi(B, "retenu", 5);
+    let b = m.disque(B, &boite);
+    assert_eq!(b["envois"], Value::Array(vec![]));
+    assert_eq!(b["retenus"].as_array().unwrap().len(), 1);
+    m.tuer(B);
+    m.serveur.retenues.clear();
+    m.serveur.retenir = false;
+    let x = m.serveur.boites.get_mut(&boite).unwrap();
+    let rang = x.rang;
+    x.lecteurs.values_mut().for_each(|l| *l = rang);
+    m.avancer(HEURE + 60_000);
+    assert_eq!((m.epoque(A, &boite), m.point(&boite)), (3, Some(3)));
+    assert!(m.apps[A].recus.is_empty());
+    m.ouvrir(B);
+    assert_eq!(m.textes(A), ["retenu"]);
+    m.calme(A, B, &boite, 4);
+    m.dire(B, A, "suite");
 }

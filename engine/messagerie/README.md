@@ -128,7 +128,8 @@ avec la boîte d'envoi. Le verrou d'onglet (Web Locks) est propre au site.
   non plus : une chaîne JavaScript ne s'efface pas) ; `conversations.rs` l'efface à chaque rangement et à chaque
   lecture.
 - Lecture plus stricte que le site, sans effet sur ce que le site ou le moteur écrivent (`refus_moteur` dans les
-  vecteurs) : tailles exactes (`ik_autre`, `ecriture`, `lecture` de 32 octets, `boite` de 16), identifiants
+  vecteurs) : tailles exactes (`ik_autre`, `ecriture`, `lecture` de 32 octets, `boite` de 16 ; `lecture` vide
+  seulement dans l'enregistrement minimal d'un retour, sans état MLS, comme le site l'écrit), identifiants
   d'envoi et d'enveloppe en hex minuscule de 16 octets (le site accepte tout texte), empreintes en hex minuscule,
   entiers écrits en entiers (`7.0` refusé).
 - Les clés JSON sortent dans l'ordre alphabétique (le site : dans l'ordre de ses champs) ; même contenu.
@@ -141,7 +142,7 @@ purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
 **Règles d'une demande** (`src/regles.rs`, porté de `web/src/contacts/regles.ts`) : `decider` pour une identité
 (nouvelle, seconde, ignorée, déjà vue), sur les `IK` en octets ; mêmes cas que `regles.test.ts`.
 
-## Troisième tranche, part 1 : conversations
+## Troisième tranche, parts 1 et 2 : conversations
 
 `src/conversations.rs` (`shhdrop_messagerie::conversations`), porté de `web/src/messagerie/conversations.ts`. Même
 forme que le transport, qu'elle tient : `Conversations::traiter(&Cx { t, maintenant, alea }, Evenement) -> Vec<Action>`
@@ -167,19 +168,49 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   à chaque rangement et par un réveil sur la plus proche échéance (purge ratée : refaite après 1 s doublée
   jusqu'à 60 s).
 
-D'ici les parts suivantes (rien n'est perdu, rien n'est faux sur le fil) : une demande pas encore acceptée n'est pas
-ouverte ; une trame qui demanderait un retour par le point (`entree_perdue`, `epoque_perdue`, `autre_appareil`, état
-illisible) échoue sans rien ranger, et la boîte finit suspendue ; `Trou` et `Volatile` sont répondus sans effet ; le
-point de reprise n'est pas posé ; un envoi rejeté par le transport reste gardé.
+- **Point de reprise** (part 2) : posé après chaque Commit fusionné (`PoserPoint` du transport) ; erreur passagère
+  (réseau, limite, boîte pleine) : renvoyé après 1 s doublée jusqu'à 60 s ; autre refus : abandonné jusqu'au Commit
+  suivant.
+- **Retour par le point** (part 2) d'une conversation acceptée : sans état lisible à l'ouverture (ou seulement au
+  coffre), après un `Trou`, une trame `entree_perdue` ou `epoque_perdue`, ou `autre_appareil` pendant le rattrapage.
+  Point lu (`LirePoint`) jusqu'à en avoir un d'une époque assez haute et que le moteur accepte, lecteurs reposés
+  (`Creer`), puis gardés d'un bloc : la conversation, notre commit externe, nos messages en attente ou retenus
+  rechiffrés, notre profil s'il était dû ; puis abonnée et déposés dans cet ordre. Attente doublée de 1 s à 1 h ;
+  un essai sans vraie réponse du serveur n'est pas compté. Premier échec compté gardé (`retour_depuis`,
+  enregistrement minimal s'il n'y en avait pas) : 24 h après, ou après 3 « boîte inconnue » de suite, la
+  conversation est gardée `perdue`, plus abonnée (`Erreur::Perdue`, `Remise::Perdue`). Le retour tient la file de
+  sa boîte : seuls passent l'effacement des copies en clair et le retrait d'un envoi accusé ; `Ecrire` pendant
+  l'attente : `Erreur::RetourEnCours`, tout de suite.
+- **Retour de l'autre** (part 2) : à son commit externe, nos messages de l'époque quittée (en attente ou récents)
+  sont rechiffrés et renvoyés ; ceux dont le minuteur est fini : `Remise::Expire`.
+- **Autre appareil du compte** (part 2) : son commit externe reçu en direct arrête la messagerie
+  (`Statut::AutreAppareil`, rien d'écrit) ; relu au rattrapage, la conversation est reprise ici.
+- **`S_conv`** : le coffre privé n'est pas porté ; l'app donne à l'ouverture les conversations acceptées du coffre
+  (`Ouverture::coffre` : `IK` de l'autre, `S_conv`, effacés quand ils sont lâchés), et la machine retient celui d'un
+  `Rejoindre`. Absent, ou d'une autre boîte que l'enregistrement : pas de retour, seul le curseur avance.
 
-Tests : `tests/conversations.rs`, 26 scénarios entre deux appareils à travers un faux serveur de boîtes (qui fait
-échouer le test si un dépôt part sans que son envoi soit sur le disque) : 23 des 72 tests de `conversations.test.ts`
-repris sous leur nom (deux réunis), d'après leur titre et le comportement du site, pas ligne à ligne ; plus le
-conflit, l'autre compte, les récents de l'époque courante et le message d'une seule époque de retard. Les 49 autres
-tiennent aux parts 2 à 4 (point, retour, demandes, annuaire), sauf `refus_imprevu_du_moteur_n_avance_que_le_curseur`
-(il faudrait faire mentir le moteur). Lignes sans scénario propre dans cette part, couvertes par ceux de la part 2 :
-doublon d'un message rechiffré (`vus`), `retenus` vidés à l'écho, Commit abandonné retiré de la boîte d'envoi,
-mise à jour rejugée à l'exécution.
+Limites de cette part, écrites ici :
+
+- le coffre ne change pas en cours de session (sur le site, un `S_conv` retiré ailleurs arrête les retours à la
+  lecture suivante du coffre) : viendra avec les actions vers le coffre privé (part 3) ;
+- un `S_conv` du coffre dont la boîte n'est pas celle de l'enregistrement est traité comme absent (le site
+  lancerait le retour sur l'autre boîte, dans la file de la première) ;
+- comme sur le site : un message déjà remis au serveur, effacé par l'âge avant d'être lu, n'est renvoyé au retour
+  de l'autre que s'il est encore de l'époque courante (les récents ne gardent qu'elle) ;
+- une demande pas encore acceptée n'est pas ouverte ; `Volatile` est répondu sans effet ; un envoi rejeté par le
+  transport reste gardé.
+
+Tests : `tests/conversations.rs`, 56 scénarios entre des appareils (deux comptes, et un second appareil du même
+compte) à travers un faux serveur de boîtes aux règles de celui du site (lecteurs, rattrapage, trou, point, dépôt
+rejoué reconnu, requêtes retenues), qui fait échouer le test si un dépôt part sans que son envoi soit sur le
+disque. 49 des 72 tests de `conversations.test.ts` sont repris sous leur nom (deux réunis), d'après leur titre et
+le comportement du site, pas ligne à ligne : 23 en part 1, 26 en part 2. Écarts : `I2 commit_manque_retour_par_le_point`
+écrit sur le disque l'état que laisse la trame passée (le site fait mentir le moteur) ; les deux tests qui font
+mentir le moteur ne sont pas repris (`refus_imprevu_du_moteur_n_avance_que_le_curseur`,
+`point_refuse_par_le_moteur_au_renvoi`). Les 21 autres tiennent aux parts 3 et 4 (demandes, annuaire). En plus :
+conflit, autre compte, récents de l'époque courante, une seule époque de retard, Commit abandonné retiré de la boîte
+d'envoi, point illisible, retenus d'un retour perdu. Sans scénario : la mise à jour rejugée à l'exécution (après un
+retour, le Commit en attente la retient déjà ; ligne gardée comme sur le site).
 
 Visibilité ouverte dans `shhdrop-salon`, sans changement de comportement : `message::effacer`, exportée
 `effacer_json` (`Strict` n'a pas été nécessaire : l'état gardé se lit comme sur le site, `JSON.parse`).
@@ -187,9 +218,7 @@ Visibilité ouverte dans `shhdrop-salon`, sans changement de comportement : `mes
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
-   `conversations.test.ts`) : part 1 faite (voir « Troisième tranche »). Restent :
-   - part 2 : retour par le point de reprise (borné à 24 h ou 3 « boîte inconnue », `perdue`), pose du point après
-     chaque Commit, rechiffrement au retour de l'autre (`retenus`, `recents`), autre appareil du compte, `Trou` ;
+   `conversations.test.ts`) : parts 1 et 2 faites (voir « Troisième tranche »). Restent :
    - part 3 : demande en cours (création, abandon après 29 jours ou boîte inconnue, demande remplacée), actions
      vers le coffre privé (`S_conv`, contact) ;
    - part 4 : trames volatiles des appels, puis blocage d'une identité (liste `blocages` dans l'enregistrement de
