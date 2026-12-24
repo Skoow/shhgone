@@ -8,7 +8,7 @@ svg,canvas{display:block}
 :root{--t1:120ms;--t2:200ms;--t3:300ms;--vite:cubic-bezier(.22,1,.36,1);
   --fond:oklch(97.4% .0105 260);--carte:#fff;--creux:oklch(94.6% .024 260);--encre:oklch(25% .075 260);--gris:oklch(47% .05 260);
   --trait:oklch(90% .03 260);--bord:oklch(80% .07 260);--action:oklch(47% .18 261);--sur:#fff;--point:#1c4fc0;--grain:oklch(84% .05 260);
-  --danger:#C22643;--bloc:oklch(47% .18 261);--surbloc:oklch(97% .02 250);--surpoint:oklch(82% .11 245);--page:oklch(93.500% .02 260)}
+  --danger:#C22643;--bloc:oklch(47% .18 261);--surbloc:oklch(97% .02 250);--surpoint:oklch(82% .11 245);--page:oklch(93.500% .02 260);--sansph:oklch(57% .14 42)}
 :root.nuit{--fond:oklch(15% .035 264);--carte:oklch(20% .04 262);--creux:oklch(24.5% .045 262);--encre:oklch(95.500% .0105 260);--gris:oklch(76% .035 260);
   --trait:oklch(30% .05 262);--bord:oklch(46% .08 262);--action:oklch(82% .1275 260);--sur:oklch(20% .06 260);--point:#8FB4FF;--grain:oklch(31% .06 262);
   --danger:#FF8A9B;--bloc:oklch(25% .085 264);--surbloc:oklch(86% .1 258);--surpoint:#fff;--page:oklch(9.5% .02 264)}
@@ -70,6 +70,13 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .plus{position:absolute;inset:auto 26px 106px auto;width:56px;height:56px;border-radius:50%;border:1.5px solid var(--action);background:var(--carte);color:var(--action);display:grid;place-items:center}
 .plus .ic{width:26px;height:26px}
 
+/* La photo de profil : un disque à plat, sans contour ni halo ; l'initiale en repli. */
+.photo{position:relative;display:grid;place-items:center;flex:none;width:var(--t);height:var(--t);border-radius:50%;overflow:hidden;background:var(--sansph);color:#fff;font:600 calc(var(--t)*.42)/1 Titre}
+.photo svg{position:absolute;inset:0;width:100%;height:100%}
+.sansphoto .photo svg,html:not(.sansphoto) .photo b{display:none}
+.onglets .photo{--t:40px;width:40px;height:40px;padding:0;border-radius:36%}
+.rideau>.photo,.tel>.photo{position:absolute;inset:0 auto auto 0}
+
 /* Le rideau : ce qui se joue avant la liste. */
 .rideau{z-index:2;touch-action:manipulation}
 .rideau[hidden]{display:none}
@@ -90,8 +97,9 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 
 /* 1. Rideau de points. */
 .tel[data-d="1"] canvas{position:absolute;inset:0;width:390px;height:844px}
-.tel[data-d="1"] .qui{inset:372px 0 auto;justify-items:center}
-.tel[data-d="1"] .echec p{inset:452px 0 auto;text-align:center}
+.tel[data-d="1"] .rideau>.photo{--t:132px;left:129px;top:264px;-webkit-mask-size:9px 9px;mask-size:9px 9px;-webkit-mask-position:center;mask-position:center}
+.tel[data-d="1"] .qui{inset:416px 0 auto;justify-items:center}
+.tel[data-d="1"] .echec p{inset:496px 0 auto;text-align:center}
 
 /* 2. Le point. La liste passe devant : elle s'ouvre dans l'iris. */
 .tel[data-d="2"] .rideau{background:var(--fond)}
@@ -100,10 +108,12 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .stylo,.iris{position:absolute;inset:0 auto auto 0;border-radius:50%;pointer-events:none}
 .stylo{width:16px;height:16px;margin:-8px;background:var(--point)}
 .tel>.iris{z-index:4;inset:0 auto auto 0;border:0 solid var(--point)}
-.viseur{position:absolute;left:143px;top:308px;width:104px;height:104px;fill:none;stroke:var(--encre);stroke-width:2.5;stroke-linecap:round;transition:stroke var(--t3)}
-.viseur.non{stroke:var(--danger)}
-.tel[data-d="2"] .qui{inset:448px 0 auto;justify-items:center}
-.tel[data-d="2"] .echec p{inset:528px 0 auto;text-align:center}
+.arc{position:absolute;left:115px;top:238px;width:160px;height:160px;fill:none;stroke:var(--point);stroke-width:2;stroke-linecap:round}
+.vol{z-index:5;background:var(--point)}
+.vol::before{content:"";position:absolute;inset:0;background:var(--sansph);opacity:var(--o)}
+.vol svg,.vol b{position:relative;opacity:var(--o)}.vol svg{position:absolute}
+.tel[data-d="2"] .qui{inset:406px 0 auto;justify-items:center}
+.tel[data-d="2"] .echec p{inset:486px 0 auto;text-align:center}
 .tel[data-d="2"] .commencer{border-color:transparent;background:none}
 .commencer svg{position:absolute;inset:-1.5px;width:326px;height:54px;overflow:visible;fill:color-mix(in oklch,var(--action) 11%,transparent);stroke:var(--action);stroke-width:1.5}
 
@@ -113,6 +123,7 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .signe{position:absolute;left:28px;top:74px;width:34px;height:34px;fill:none;stroke:var(--surbloc);stroke-width:15;stroke-linecap:round}
 .signe circle{stroke:none;fill:var(--surpoint)}
 .tel[data-d="3"] .mot{stroke:var(--surbloc)}.tel[data-d="3"] .mot .encre{fill:var(--surbloc)}.tel[data-d="3"] .mot .pointe{fill:var(--surpoint)}
+.tel[data-d="3"] .rideau>.photo{--t:120px;left:28px;top:246px}
 .tel[data-d="3"] .qui{left:30px;top:532px}
 .tel[data-d="3"] .qui span{color:var(--surbloc);font-size:18px}
 .tel[data-d="3"] .dit .petit{left:30px;color:var(--surbloc)}
@@ -133,4 +144,4 @@ body{background:var(--page);color:var(--encre);font:400 16px/1.4 Texte,system-ui
 .touches button:active{background:var(--creux)}
 .touches .annule{border:0;font:500 15px Texte;color:var(--gris);grid-column:3}
 
-@media (prefers-reduced-motion:reduce){.feuille,.bt,.viseur{transition:none}}
+@media (prefers-reduced-motion:reduce){.feuille,.bt{transition:none}}
