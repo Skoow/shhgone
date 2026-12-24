@@ -112,6 +112,13 @@ Numéros : D42-123 à D42-155.
 - **D42-146.** Réglages, Confidentialité, « Personnes bloquées » : une page avec le nom affiché, le nom de compte, la
   date, et « Débloquer ». Débloquer ne rend ni les messages ni le contact.
 
+- **D42-156** (24 décembre). Le blocage de toutes les identités se fait **sur le téléphone**, pas par le serveur : demandes
+  et messages arrivent sans session, le serveur ne sait pas qui écrit à qui et ne doit pas l'apprendre. Le téléphone de
+  celui qui a bloqué reconnaît une autre identité de la même personne et l'écarte en silence. Moyen à concevoir avec les
+  identités multiples (piste : une étiquette par destinataire jointe à la demande, comparée sur le téléphone), avec revue
+  de sécurité. « Tu as été bloqué » dans la recherche (D42-144) est affiché par le téléphone, qui a reçu l'ordre chiffré.
+  Corrige D42-145 (« le serveur refuse ») et le tableau du §11.
+
 ## 8. Vérification
 
 - **D42-147.** « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
@@ -122,6 +129,8 @@ Numéros : D42-123 à D42-155.
 
 ## 9. Compte, site, durées
 
+- **D42-157** (24 décembre). Un pseudo libéré (compte supprimé, identité jetable finie) reste réservé 30 jours, pour que
+  personne ne le reprenne aussitôt et trompe les contacts. Le serveur n'en garde qu'une empreinte. Précise D42-148.
 - **D42-148.** Un téléphone à la fois par compte. Compte jamais ouvert pendant 14 mois : supprimé. Durée de 395 jours
   portée à 430. Un pseudo libéré n'est plus gardé 30 jours. `parcoursRetenu` retiré. Paiement par carte : plus tard.
 - **Ordinateur** (décision du 24 décembre) : pas de messagerie sur ordinateur ni par le site. Plus tard, si besoin, une
@@ -228,7 +237,7 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 | Nouveauté | Ce que le serveur apprend | Ce qu'il n'apprend pas |
 |---|---|---|
 | Identités (D42-139) | que plusieurs identités tiennent au même compte, leur nombre, leur date de fin | leurs contacts, leurs discussions, leurs noms affichés |
-| Blocage de toutes les identités (D42-145) | qu'un compte est bloqué par un autre | le motif, les messages |
+| Blocage de toutes les identités (D42-145, D42-156) | rien : c'est le téléphone qui reconnaît et écarte | qui bloque qui, le motif, les messages |
 | Effacement à deux (D42-143) | rien de plus : l'ordre d'effacement est un message chiffré | le contenu effacé |
 | Question (D42-131) | rien de plus : question, réponse et verdict sont des messages chiffrés | la question, la réponse |
 | Traduction, lecture d'un vocal, voix | rien : tout se fait sur le téléphone | |
