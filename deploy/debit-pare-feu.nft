@@ -1,0 +1,48 @@
+#!/usr/sbin/nft -f
+# Plafonds réseau par adresse devant Caddy (README §1) : sur 443 en TCP et en UDP (HTTP/3), par
+# IPv4 et par /64 IPv6, connexions ouvertes à la fois et nouvelles connexions par seconde. Au-delà,
+# le paquet d'ouverture est jeté : le noyau du visiteur le renvoie, rien n'est coupé en cours.
+# Aucune journalisation, aucun compteur lisible par adresse : les ensembles vivent dans la mémoire
+# du noyau ; une adresse en sort dès qu'elle n'a plus de connexion ouverte (ouvertes*) ou après une
+# minute (nouvelles*). Ensemble plein (65 536 adresses) : les adresses en plus ne sont pas limitées.
+# 10 000 ouvertes : huit fois les 1 250 WebSocket que le serveur accepte d'une adresse partagée (par
+# appareil, un WebSocket, une connexion HTTP/2 ou HTTP/3, et celles fermées depuis moins de deux
+# minutes, que le noyau compte encore) ; 250 nouvelles par seconde, rafale de 2 500 : ces 1 250
+# appareils se reconnectent d'un coup après un redémarrage.
+# Posé par deploy/systemd/shhdrop-debit-pare-feu.service. Rejouable : la table est recréée en entier.
+table inet shhdrop_debit
+delete table inet shhdrop_debit
+table inet shhdrop_debit {
+	set ouvertes4 {
+		type ipv4_addr
+		size 65536
+		flags dynamic
+	}
+	set ouvertes6 {
+		type ipv6_addr
+		size 65536
+		flags dynamic
+	}
+	set nouvelles4 {
+		type ipv4_addr
+		size 65536
+		flags dynamic,timeout
+		timeout 1m
+	}
+	set nouvelles6 {
+		type ipv6_addr
+		size 65536
+		flags dynamic,timeout
+		timeout 1m
+	}
+	chain entree {
+		type filter hook input priority filter - 10; policy accept;
+		iifname != "lo" meta l4proto { tcp, udp } th dport 443 ct state new jump plafonds
+	}
+	chain plafonds {
+		add @nouvelles4 { ip saddr limit rate over 250/second burst 2500 packets } drop
+		add @nouvelles6 { ip6 saddr & ffff:ffff:ffff:ffff:: limit rate over 250/second burst 2500 packets } drop
+		add @ouvertes4 { ip saddr ct count over 10000 } drop
+		add @ouvertes6 { ip6 saddr & ffff:ffff:ffff:ffff:: ct count over 10000 } drop
+	}
+}

@@ -400,8 +400,9 @@ jobs:
           echo "$RUNNER_TEMP/shellcheck-v0.11.0" >> "$GITHUB_PATH"
       # AIDE (paquet de la distribution, comme sur le serveur) pour deploy/test-integrite.sh ;
       # sqlite3 pour deploy/test-bases.sh (copie des bases avant une mise à jour).
-      - name: AIDE et sqlite3
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends aide sqlite3
+      # nftables : syntaxe de deploy/*.nft (deploy/test-outils.sh, sous root).
+      - name: AIDE, sqlite3 et nftables
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends aide sqlite3 nftables
       - run: make lint-deploy
       # Leurs parties qui exigent root, sautées ci-dessus.
       - name: Essais sous root

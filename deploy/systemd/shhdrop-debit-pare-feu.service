@@ -1,0 +1,17 @@
+# Plafonds réseau par adresse devant Caddy (deploy/debit-pare-feu.nft, README §1) : règles
+# nftables posées à chaque démarrage de la machine. Posée et activée par deploy.sh (commun.sh,
+# pare_feu_debit). Un échec n'empêche pas Docker de démarrer (le site reste en ligne) ; deploy.sh
+# refuse alors d'installer et le dit.
+[Unit]
+Description=Shhdrop : plafonds réseau par adresse (nftables)
+# Après nftables.service et ufw : leur « flush ruleset » au démarrage effacerait la table.
+After=nftables.service ufw.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /opt/shhdrop/deploy/debit-pare-feu.nft
+ExecStop=/usr/sbin/nft delete table inet shhdrop_debit
+
+[Install]
+WantedBy=multi-user.target

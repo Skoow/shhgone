@@ -35,6 +35,8 @@ TMPFILES=/etc/tmpfiles.d/00-shhdrop-connexions.conf
 sysctl_voulu='net.ipv4.ip_unprivileged_port_start=80
 kernel.core_pattern=|/bin/false
 net.netfilter.nf_conntrack_tcp_timeout_established=1800
+net.netfilter.nf_conntrack_max=524288
+net.ipv4.tcp_syncookies=1
 net.core.rmem_max=7500000
 net.core.wmem_max=7500000'
 journald_voulu='[Journal]
@@ -158,7 +160,7 @@ manque_ntp() { [ "$(timedatectl show -p NTP --value 2>/dev/null || echo no)" != 
 poser_ntp() { timedatectl set-ntp true; }
 
 etapes=(
-	"sysctl:Caddy non root, vidages mémoire coupés, suivi des connexions à 30 min, tampons UDP ($SYSCTL)"
+	"sysctl:Caddy non root, vidages mémoire coupés, suivi des connexions à 30 min et 524 288 au plus, cookies SYN, tampons UDP ($SYSCTL)"
 	"apport:apport masqué (il réécrit kernel.core_pattern au démarrage)"
 	"docker:Docker sans journal par défaut (/etc/docker/daemon.json)"
 	"syslog:aucun syslog sur le disque (rsyslog ou syslog-ng retiré, anciens fichiers effacés)"

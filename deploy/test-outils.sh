@@ -285,6 +285,29 @@ pf "$(grep -v ip6 <<<"$pf_bon")" && ko "pare-feu du relais : IPv6 manquant accep
 pf "" && ko "pare-feu du relais : table absente acceptée"
 grep -qxF 'ExecStart=/usr/sbin/nft -f /opt/shhdrop/deploy/relais-pare-feu.nft' "$here/systemd/shhdrop-relais-pare-feu.service" || ko "unité du pare-feu du relais : ExecStart"
 grep -qx '    user: "65533:65532"' "$here/compose.yaml" || ko "compose.yaml : relais-turn hors de son compte 65533"
+
+# Plafonds réseau par adresse devant Caddy (debit-pare-feu.nft) : 443 en TCP et en UDP, par IPv4
+# et par /64, connexions ouvertes et nouvelles connexions, au-dessus des 1 250 WebSocket que le
+# serveur accepte d'une adresse ; aucune journalisation ni compteur ; unité posée par deploy.sh et
+# preprod.sh, gardée par le contrôle d'intégrité. Syntaxe vérifiée par nft s'il est là.
+dn=$here/debit-pare-feu.nft
+[ -f "$dn" ] || ko "debit-pare-feu.nft absent"
+regles=$(grep -v '^#' "$dn")
+grep -qE 'meta l4proto \{ tcp, udp \} th dport 443 ct state new' <<<"$regles" || ko "debit-pare-feu.nft : 443 TCP et UDP, nouvelles connexions seulement"
+for a in 'ip saddr' 'ip6 saddr & ffff:ffff:ffff:ffff::'; do
+	n=$(sed -n "s/.*{ $a ct count over \([0-9]*\) } drop\$/\1/p" <<<"$regles")
+	[[ $n =~ ^[0-9]+$ ]] && [ "$n" -ge 2500 ] || ko "debit-pare-feu.nft : connexions ouvertes par « $a » ($n) sous deux fois les 1 250 WebSocket d'une adresse"
+	grep -qE "\{ $a limit rate over [0-9]+/second burst [0-9]+ packets \} drop\$" <<<"$regles" || ko "debit-pare-feu.nft : nouvelles connexions par « $a » sans plafond"
+done
+grep -qwE 'log|counter|quota' <<<"$regles" && ko "debit-pare-feu.nft : journalisation ou compteur"
+[ "$(grep -cE '^[[:space:]]*flags dynamic(,timeout)?$' <<<"$regles")" = 4 ] || ko "debit-pare-feu.nft : ensembles en mémoire attendus (4)"
+grep -qxF 'ExecStart=/usr/sbin/nft -f /opt/shhdrop/deploy/debit-pare-feu.nft' "$here/systemd/shhdrop-debit-pare-feu.service" || ko "unité des plafonds réseau : ExecStart"
+for f in deploy.sh preprod.sh; do grep -qx 'pare_feu_debit' <(sed 's/^[[:space:]]*//' "$here/$f") || ko "$f : pare_feu_debit non appelé"; done
+if command -v nft >/dev/null 2>&1 && [ "$(id -u)" = 0 ]; then
+	for f in "$dn" "$here/relais-pare-feu.nft"; do nft -c -f "$f" 2>/dev/null || ko "${f##*/} : refusé par nft -c"; done
+else
+	echo "  (nft absent, ou pas root : syntaxe des fichiers .nft non vérifiée)"
+fi
 for n in shh_stripe_cle shh_stripe_webhook shh_paypal_secret shh_nowpayments_cle shh_nowpayments_ipn shh_oxapay_cle; do
 	fiche_secret "$n" && ko "fiche : $n (retiré) encore connu"
 done

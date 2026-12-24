@@ -57,6 +57,7 @@ verrous "$c" suite
 preflight
 ports_turn
 pare_feu_relais
+pare_feu_debit
 
 # Image construite depuis les fichiers SUIVIS du commit vérifié seulement : « git archive » de
 # ce commit, extrait dans un dossier temporaire (effacé à la fin), jamais la copie de travail,

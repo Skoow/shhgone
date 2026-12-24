@@ -747,6 +747,7 @@ for l in "changé : $irr/deploy/.release" "ajouté : $irr/deploy/.release.prev.c
 	grep -qxF -- "$l" "$fa" || ko "liste_gardee : « $l » absent"
 done
 grep -cE '^ajouté : .*/etc/systemd/system/shhdrop-relais-pare-feu\.service$' "$fa" >/dev/null || ko "liste_gardee : unité du pare-feu du relais absente"
+grep -cE '^ajouté : .*/etc/systemd/system/shhdrop-debit-pare-feu\.service$' "$fa" >/dev/null || ko "liste_gardee : unité des plafonds réseau absente"
 grep -qF -- "- changé : $irr/deploy/.release" "$work/fi-garde.err" && ko "liste_gardee : fichiers de deploy.sh affichés comme différences"
 rm -rf "$irr/deploy/.provenance"
 grep -qF "integrite.sh refaire --attendu $fa \"deploy.sh essai\"" "$work/fi-garde.err" || ko "liste_gardee : commande exacte absente ($(cat "$work/fi-garde.err"))"

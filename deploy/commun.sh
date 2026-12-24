@@ -310,9 +310,32 @@ ports_turn() {
 # relais ne démarre pas.
 pare_feu_relais() {
 	[ "$appels" = 1 ] || return 0
-	local u=shhdrop-relais-pare-feu.service f neuf r=${SHH_PF_RACINE:-} sc=${SHH_PF_SYSTEMCTL:-systemctl} nft=${SHH_PF_NFT:-nft}
+	local nft=${SHH_PF_NFT:-nft}
 	command -v "$nft" >/dev/null 2>&1 ||
 		die "appels : nft absent (paquet nftables) ; il isole le relais d'appel (README §14)"
+	poser_pare_feu shhdrop-relais-pare-feu.service
+	controle_pare_feu_relais "$("$nft" -n list table inet shhdrop_relais 2>/dev/null)" ||
+		die "appels : règles nftables du relais absentes après shhdrop-relais-pare-feu.service (README §14)"
+	echo "appels : relais isolé (compte 65533, ni boucle locale ni réseaux de Docker)"
+}
+
+# pare_feu_debit : plafonds réseau par adresse devant Caddy (deploy/debit-pare-feu.nft, README §1),
+# posés par l'unité shhdrop-debit-pare-feu.service à chaque démarrage. Bloquant, comme
+# l'isolement du relais.
+pare_feu_debit() {
+	local nft=${SHH_PF_NFT:-nft}
+	command -v "$nft" >/dev/null 2>&1 ||
+		die "nft absent (paquet nftables) ; il pose les plafonds réseau par adresse (README §1)"
+	poser_pare_feu shhdrop-debit-pare-feu.service
+	"$nft" list table inet shhdrop_debit >/dev/null 2>&1 ||
+		die "plafonds réseau par adresse absents après shhdrop-debit-pare-feu.service (README §1)"
+	echo "pare-feu : plafonds réseau par adresse posés (443, connexions ouvertes et nouvelles)"
+}
+
+# poser_pare_feu <unité> : unité de deploy/systemd posée dans /etc/systemd/system (chemin de la
+# copie du dépôt), activée et relancée.
+poser_pare_feu() {
+	local u=$1 f neuf r=${SHH_PF_RACINE:-} sc=${SHH_PF_SYSTEMCTL:-systemctl}
 	neuf=$(sed "s#/opt/shhdrop/#$(cd "$here/.." && pwd)/#g" "$here/systemd/$u") || die "deploy/systemd/$u illisible"
 	f=$r/etc/systemd/system/$u
 	if [ "$(cat "$f" 2>/dev/null)" != "$neuf" ]; then
@@ -321,11 +344,8 @@ pare_feu_relais() {
 		fi
 		"$sc" daemon-reload || die "systemctl daemon-reload"
 	fi
-	"$sc" enable "$u" >/dev/null 2>&1 || die "appels : $u ne s'active pas"
-	"$sc" restart "$u" || die "appels : $u a échoué (règles nftables du relais, README §14)"
-	controle_pare_feu_relais "$("$nft" -n list table inet shhdrop_relais 2>/dev/null)" ||
-		die "appels : règles nftables du relais absentes après $u (README §14)"
-	echo "appels : relais isolé (compte 65533, ni boucle locale ni réseaux de Docker)"
+	"$sc" enable "$u" >/dev/null 2>&1 || die "$u ne s'active pas"
+	"$sc" restart "$u" || die "$u a échoué (règles nftables)"
 }
 
 # controle_pare_feu_relais <sortie de « nft -n list table inet shhdrop_relais »> : vrai si les deux
@@ -812,12 +832,12 @@ integrite_apres() {
 # integrite_ecrits_deploy : lignes « quoi : chemin » de ce que deploy.sh (ou preprod.sh) écrit
 # lui-même pendant l'installation, après le contrôle d'avant : fichiers d'état deploy/.release*,
 # manifestes vérifiés deploy/.provenance/<x.y.z>/ et ceux de deploy/.preprod/<commit>/ (dossiers et
-# fichiers), commit installé (V2), ports réservés au relais (sysctl), unité du pare-feu du relais et
-# son lien d'activation. Ajoutées à la liste gardée pour
+# fichiers), commit installé (V2), ports réservés au relais (sysctl), unités du pare-feu (relais, plafonds par adresse) et
+# leurs liens d'activation. Ajoutées à la liste gardée pour
 # « refaire --attendu » : sans elles, il refusait (et urgence.sh integrite aurait noté une
 # fausse compromission ; 8 décembre). Chemins fixes, écrits par ce script seulement.
 integrite_ecrits_deploy() {
-	local reel p u=shhdrop-relais-pare-feu.service r=${SHH_PF_RACINE:-}
+	local reel p u r=${SHH_PF_RACINE:-}
 	reel=$(cd "$depot" && pwd -P)
 	{
 		for p in .release .release.prev .release.version .release.prev.version .release.commit .release.prev.commit; do
@@ -828,7 +848,10 @@ integrite_ecrits_deploy() {
 			find "$reel/deploy/.provenance" -mindepth 1 2>/dev/null || true
 		fi
 		if [ -d "$reel/deploy/.preprod" ]; then find "$reel/deploy/.preprod" 2>/dev/null || true; fi
-		printf '%s\n' "$VERROUS_COMMIT_INSTALLE" "$r/etc/sysctl.d/60-shhdrop-relais.conf" "$r/etc/systemd/system/$u" "$r/etc/systemd/system/multi-user.target.wants/$u"
+		printf '%s\n' "$VERROUS_COMMIT_INSTALLE" "$r/etc/sysctl.d/60-shhdrop-relais.conf"
+		for u in shhdrop-relais-pare-feu.service shhdrop-debit-pare-feu.service; do
+			printf '%s\n' "$r/etc/systemd/system/$u" "$r/etc/systemd/system/multi-user.target.wants/$u"
+		done
 	} | while IFS= read -r p; do
 		printf 'changé : %s\najouté : %s\nretiré : %s\nchangé-droits : %s\n' "$p" "$p" "$p" "$p"
 	done

@@ -38,6 +38,7 @@ Caddy (TLS) devant le serveur Go, dans Docker. Références : spécification §8
 | `entretien.sh`, `entretien-action.sh`, `test-entretien-action.sh` | état d'entretien lu par le tableau de bord et ses boutons d'action (§4) ; leur banc d'essai |
 | `preparer-machine.sh`, `deverrouiller.sh` | préparation d'une machine neuve (§1) ; ouverture du volume chiffré après un redémarrage (§5) |
 | `relais-pare-feu.nft` | règles nftables qui isolent le relais d'appel (§14) |
+| `debit-pare-feu.nft` | règles nftables : plafonds réseau par adresse devant Caddy (§1) |
 | `caddy/` | module Go de Caddy, compilé dans l'image par le `Dockerfile` |
 | `essais.sh`, `essais/` | série des tests dans un conteneur hors ligne, sur une machine de développement |
 | `env.example` | modèle de `deploy/.env` |
@@ -133,6 +134,7 @@ Sur la machine (Linux récent, Docker Engine 25 ou plus avec Compose 2.24 ou plu
 - **mises à jour de sécurité automatiques**, sans redémarrage automatique de la machine (`unattended-upgrades`, `Automatic-Reboot "false"`, §22) ;
 - paquets `sqlite3` (exigé par `deploy.sh` et `preprod.sh` : copie des bases avant une mise à jour, §3.4) et, pour le compte (§12), `age` (version exacte, notée dans `deploy/.env`) et `curl` ;
 - **SSH par clé seulement** (`PasswordAuthentication no`), **pare-feu** : 22, 80 et 443 en TCP, **443 en UDP** (HTTP/3, QUIC), et les ports du relais des appels (3478 en UDP et TCP, 49160 à 49999 en UDP : `deploy.sh` les ouvre lui-même avec ufw, §14), rien d'autre. Avec ufw : `ufw allow 22/tcp`, `ufw allow 80/tcp`, `ufw allow 443/tcp`, `ufw allow 443/udp`. Sans l'ouverture UDP, les navigateurs restent en HTTP/2 (rien ne casse). Tampons UDP conseillés par la bibliothèque QUIC de Caddy, dans `/etc/sysctl.d/` : `net.core.rmem_max=7500000` et `net.core.wmem_max=7500000` (sinon HTTP/3 marche, plus lentement).
+- **plafonds réseau par adresse** (24 décembre 2026) : `deploy.sh` pose lui-même, avec nftables (paquet `nftables`, exigé), les règles de `deploy/debit-pare-feu.nft` : sur 443 en TCP et en UDP, par IPv4 et par /64 IPv6, 10 000 connexions suivies à la fois (ouvertes, ou fermées depuis moins de deux minutes) et 250 nouvelles par seconde (rafale de 2 500) ; au-delà, l'ouverture est jetée, sans journal ni compteur (aucune adresse sur le disque ; les adresses ne vivent que dans la mémoire du noyau). Ces valeurs restent au-dessus des 1 250 WebSocket que le serveur accepte d'une adresse partagée. Dans `/etc/sysctl.d/60-shhdrop.conf` (posés par `preparer-machine.sh`) : `net.ipv4.tcp_syncookies=1` (rafale de demandes de connexion) et `net.netfilter.nf_conntrack_max=524288` (connexions suivies par le pare-feu, environ 170 Mo de mémoire du noyau au pire). Limites : une attaque venue de beaucoup d'adresses, ou qui sature le lien, ne s'arrête pas sur la machine ; un `nft flush ruleset` à la main efface ces règles jusqu'au prochain `deploy.sh` ou `systemctl restart shhdrop-debit-pare-feu.service`, sans alerte.
 
 ## 2. Première installation
 
