@@ -385,22 +385,23 @@ func NewWithProbes(svc *share.Service, sig *token.Signer, lim *limits.Limiter, c
 }
 
 // Salons : réglages du salon. Valeur zéro : salon désactivé (aucune route, CSP inchangée).
-// Origin : origine publique du site (config.Config.Origin), donnée seulement si SHH_SALONS=1.
-// M : gestionnaire des salons ; nil → aucune route /api/rooms/* (même 404 qu'une route
-// inconnue). Les quotas du salon restent dans cette couche (limiteur lim passé à NewWithProbes).
+// Origin : origine publique du site (config.Config.Origin), donnée seulement si SHH_SALONS=1 ou
+// SHH_COMPTES=1 (WebSocket du salon et des boîtes).
+// M : gestionnaire des salons ; nil → aucune route /api/rooms/* ni /api/account/rooms* (même
+// 404 qu'une route inconnue). Les quotas du salon restent dans cette couche (limiteur lim passé
+// à NewWithProbes).
 //
-// Comptes : service du compte (SHH_COMPTES=1, qui exige SHH_SALONS=1) ; nil → aucune route
-// /api/account/* (même 404 qu'une route inconnue). Rangé ici : le compte ne sert qu'à créer des
-// salons (conception du compte §1).
+// Comptes : service du compte (SHH_COMPTES=1, sans lien avec SHH_SALONS) ; nil → aucune route
+// /api/account/* (même 404 qu'une route inconnue).
 //
 // Paiement : service du paiement (SHH_PAIEMENT=1, conception du paiement §10) ; nil → aucune
 // route /api/payment/* (même 404 qu'une route inconnue). Rangé ici pour garder la signature de
 // NewWithProbes ; indépendant du salon et du compte.
 type Salons struct {
 	Origin string
-	// Turn : relais des appels (SHH_TURN_URLS, SHH_TURN_SECRET_FILE) ; URLs vide, ou paiement
-	// fermé (appels réservés aux offres payantes) : pas d'appels (aucune route
-	// /api/rooms/call, `calls: false`).
+	// Turn : relais des appels (SHH_TURN_URLS, SHH_TURN_SECRET_FILE), du salon et de la
+	// messagerie ; URLs vide : pas d'appels (aucune route /api/rooms/call, `calls: false`, aucun
+	// identifiant donné par le WebSocket des boîtes).
 	Turn    Turn
 	M       *salon.Manager
 	Comptes *compte.Service
@@ -428,7 +429,9 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	s.offres = offres{salons: sal.M != nil, compte: sal.Comptes != nil, paiement: sal.Paiement != nil,
 		// Comme « calls » à l'entrée (salonAPI.appels) : relais seulement, paiement ouvert ou non
 		// (appels gratuits, D42-66 ; exiger le paiement fermait les appels en production, 10 décembre).
-		appels: sal.M != nil && sal.Turn.actif()}
+		// Relais et de quoi appeler : un salon, ou la messagerie (identifiants donnés par le
+		// WebSocket des boîtes).
+		appels: sal.Turn.actif() && (sal.M != nil || sal.Comptes != nil && sal.Boites != nil)}
 	api.HandleFunc("GET /api/status", s.etatService)
 	api.HandleFunc("GET /api/captcha", s.captcha)
 	api.HandleFunc("GET /api/shares/day-left", s.dayLeft)
@@ -463,7 +466,11 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 		salonAPI{server: s, m: sal.M, origin: sal.Origin, comptes: sal.Comptes, turn: sal.Turn}.routes(api)
 	}
 	if sal.Comptes != nil {
-		compteAPI{server: s, c: sal.Comptes}.routes(api)
+		c := compteAPI{server: s, c: sal.Comptes}
+		c.routes(api)
+		if sal.M != nil {
+			c.routesSalons(api)
+		}
 		if sal.Annuaire != nil {
 			annuaireAPI{server: s, c: sal.Comptes, a: sal.Annuaire}.routes(api)
 		}

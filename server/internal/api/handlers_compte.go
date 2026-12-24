@@ -67,7 +67,11 @@ func (a compteAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/account", a.etat)
 	mux.HandleFunc("GET /api/account/export", a.export)
 	mux.HandleFunc("POST /api/account/delete", a.supprimer)
-	// Salons vivants créés par le compte, désignés par une ref éphémère.
+}
+
+// routesSalons : salons vivants créés par le compte, désignés par une ref éphémère
+// (SHH_SALONS=1 seulement).
+func (a compteAPI) routesSalons(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/account/rooms", a.salons)
 	mux.HandleFunc("POST /api/account/rooms/destroy", a.salonsDetruire)
 }
