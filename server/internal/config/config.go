@@ -99,6 +99,7 @@ type Config struct {
 	AppleAppIDs       []string // SHH_APPLE_APP_IDS
 	AndroidPaquet     string   // SHH_ANDROID_APP_PACKAGE
 	AndroidEmpreintes []string // SHH_ANDROID_APP_SHA256
+	AppVersionMin     [3]int   // SHH_APP_VERSION_MIN ; zéro : aucune exigence
 	// Paiement (SHH_PAIEMENT=1, conception du paiement §10) : vente de Plus et Pro. Désactivé
 	// par défaut (aucune route, aucun fichier, aucun appel sortant) ; exige SHH_ORIGIN
 	// (Pay). Aucun prestataire (D42-121), aucun réglage de TVA (D42-53).

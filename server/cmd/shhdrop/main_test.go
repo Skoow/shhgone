@@ -232,4 +232,10 @@ func TestSalonsOf(t *testing.T) {
 	if s := salonsOf(config.Config{Salons: true, Origin: "https://shhdrop.app"}, nil, nil, api.Turn{}); s.Origin != "https://shhdrop.app" {
 		t.Fatalf("salon actif : %+v", s)
 	}
+	// Version minimale de l'app : transmise avec ou sans salon.
+	for _, salons := range []bool{false, true} {
+		if s := salonsOf(config.Config{Salons: salons, AppVersionMin: [3]int{1, 4, 0}}, nil, nil, api.Turn{}); s.AppVersionMin != ([3]int{1, 4, 0}) {
+			t.Fatalf("salons %v : %v", salons, s.AppVersionMin)
+		}
+	}
 }

@@ -210,6 +210,21 @@ Numéros : D42-123 à D42-155.
   rare et coûteuse, pas impossible. Apple ou Google apprennent qu'un téléphone utilise l'app, jamais ce qui s'y dit. Les
   Android sans services Google sont exclus (décision du 24 décembre). L'attestation ne doit pas pouvoir relier un compte
   à ses jetons anonymes : à vérifier à la conception.
+- Fait le 24 décembre, côté serveur (`server/internal/api/apps.go`) : version minimale. Une app annonce sa version
+  dans l'en-tête `X-Shh-App-Version` (`majeure.mineure.correctif`, trois nombres de 1 à 5 chiffres), à chaque requête
+  de l'API et à l'ouverture du WebSocket de la messagerie ; le site ne l'envoie jamais. Avec le réglage
+  `SHH_APP_VERSION_MIN` (vide par défaut : aucune exigence), une version plus ancienne ou illisible reçoit
+  `403 {"error":"app_outdated"}`, que l'app affiche comme « mets à jour l'app ». Le refus passe après la limite de
+  débit, comme toute requête.
+- Ce que le serveur lit en plus : cet en-tête, seulement quand le réglage est posé, comparé puis oublié (jamais gardé,
+  journalisé ni recopié) ; ajouté à la liste blanche des en-têtes lus (spécification §36 S2, à amender ; test
+  `TestNoHeaderReadOutsideAllowList`). Il distingue une app du site et dit sa version, rien sur la personne.
+- Limite de la version minimale seule : l'en-tête est une déclaration, pas une preuve. Un client modifié peut annoncer
+  une autre version, ou ne rien annoncer et passer pour le site ; elle écarte les vieilles versions de l'app
+  officielle, pas un client hostile. Seule l'attestation fermera ce point.
+- Reste à faire : l'attestation (App Attest, Play Integrity) et sa conception ; lier la version à l'attestation plutôt
+  qu'à l'en-tête ; le contrôle de l'app sur elle-même ; laisser passer `SHH_APP_VERSION_MIN` dans
+  `deploy/compose.yaml` (comme les identifiants d'apps, pas encore transmis non plus) ; l'écran « mets à jour l'app ».
 
 ## 9 sexies. Retenus le 24 décembre, à concevoir plus tard
 

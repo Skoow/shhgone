@@ -722,3 +722,18 @@ alternés avant / après, médiane (min – max), site construit avec le compte 
 
 `s.html` passe de 1 990 à 5 000 octets en brotli. Décalage de mise en page inchangé : 0 sur `/send`, 0,141 sur `/s`
 (déjà là avant, reste à corriger).
+
+## 33. Version minimale de l'app (24 décembre, D42-155)
+
+Vérification ajoutée à la garde de toute l'API (`server/internal/api/apps.go`). `go test -run '^$' -bench
+'VersionMinApp|RouteVersionApp' -benchmem -count 3 ./internal/api/`, Xeon 2,30 GHz, 4 cœurs :
+
+| Banc | ns/op (3 mesures) | B/op | allocs/op |
+|---|---|---:|---:|
+| `VersionMinApp/a_jour` (la vérification seule) | 71,3 / 59,2 / 71,2 | 0 | 0 |
+| `VersionMinApp/ancienne` | 59,6 / 50,0 / 66,5 | 0 | 0 |
+| `RouteVersionApp/sans_reglage` (`GET /api/status`, comme avant) | 21 179 / 20 464 / 19 260 | 10 667 | 77 |
+| `RouteVersionApp/a_jour` (réglage posé, app à jour) | 21 354 / 20 589 / 23 518 | 10 668 | 77 |
+| `RouteVersionApp/refusee` (403 `app_outdated`) | 25 777 / 18 401 / 19 604 | 9 968 | 73 |
+
+Écart sur la route : dans le bruit (≈ 60 ns sur ≈ 20 µs), aucune allocation de plus.

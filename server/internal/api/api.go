@@ -278,6 +278,8 @@ type server struct {
 	// paiementSvc : service du paiement (SHH_PAIEMENT=1), sinon nil ; « paiement » de
 	// GET /api/status lu à chaque requête (vente possible, ventes suspendues).
 	paiementSvc *paiement.Service
+	// versionMin : version minimale de l'app (apps.go) ; zéro : aucune exigence.
+	versionMin [3]int
 }
 
 // reportCounter : signalements de l'heure en cours, un seul entier sans identifiant, remis à
@@ -411,6 +413,8 @@ type Salons struct {
 	Paiement *paiement.Service
 	// Apps : fichiers d'association des apps natives (apps.go) ; vides : non servis.
 	Apps Apps
+	// AppVersionMin : version minimale de l'app (SHH_APP_VERSION_MIN, apps.go) ; zéro : aucune.
+	AppVersionMin [3]int
 	// Maintenance : annonce d'une maintenance programmée (maintenance.go de ce paquet) ; nil :
 	// aucune (GET /api/status répond toujours, sans maintenance).
 	Maintenance *maintenance.Suivi
@@ -420,6 +424,7 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 	api := http.NewServeMux()
 	s.maint = sal.Maintenance
 	s.paiementSvc = sal.Paiement
+	s.versionMin = sal.AppVersionMin
 	s.offres = offres{salons: sal.M != nil, compte: sal.Comptes != nil, paiement: sal.Paiement != nil,
 		// Comme « calls » à l'entrée (salonAPI.appels) : relais seulement, paiement ouvert ou non
 		// (appels gratuits, D42-66 ; exiger le paiement fermait les appels en production, 10 décembre).
@@ -584,6 +589,10 @@ func (s *server) guard(next http.Handler) http.Handler {
 				e = "limit"
 			}
 			writeRetry(w, http.StatusTooManyRequests, e, time.Duration(60-s.svc.Now().Unix()%60)*time.Second)
+			return
+		}
+		if s.versionRefusee(r) {
+			writeErr(w, http.StatusForbidden, "app_outdated")
 			return
 		}
 		r.Header.Del("X-Shh-Client-IP") // plus aucune lecture en aval

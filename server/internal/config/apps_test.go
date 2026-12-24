@@ -39,3 +39,21 @@ func TestAppsConfig(t *testing.T) {
 		}
 	}
 }
+
+// Version minimale de l'app (D42-155) : aucune par défaut ; trois nombres, rien d'autre.
+func TestAppVersionMin(t *testing.T) {
+	env(t, map[string]string{"SHH_DATA_DIR": "/d"})
+	if c, err := FromEnv(); err != nil || c.AppVersionMin != ([3]int{}) {
+		t.Fatal(c.AppVersionMin, err)
+	}
+	env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_APP_VERSION_MIN": "1.04.99999"})
+	if c, err := FromEnv(); err != nil || c.AppVersionMin != ([3]int{1, 4, 99999}) {
+		t.Fatal(c.AppVersionMin, err)
+	}
+	for _, v := range []string{"1.4", "1.4.0.1", "v1.4.0", "1.4.0-beta", "1.4.100000", "1..0", " 1.4.0", "1.4.0\n", "-1.4.0"} {
+		env(t, map[string]string{"SHH_DATA_DIR": "/d", "SHH_APP_VERSION_MIN": v})
+		if _, err := FromEnv(); err == nil {
+			t.Errorf("%q accepté", v)
+		}
+	}
+}

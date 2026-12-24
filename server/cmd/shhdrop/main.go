@@ -244,9 +244,9 @@ func tightenPerms(dataDir string) error {
 func salonsOf(cfg config.Config, m *salon.Manager, cpt *comptes, turn api.Turn) api.Salons {
 	apps := api.NouvellesApps(cfg.AppleAppIDs, cfg.AndroidPaquet, cfg.AndroidEmpreintes)
 	if !cfg.Salons {
-		return api.Salons{Apps: apps}
+		return api.Salons{Apps: apps, AppVersionMin: cfg.AppVersionMin}
 	}
-	s := api.Salons{Origin: cfg.Origin, M: m, Apps: apps}
+	s := api.Salons{Origin: cfg.Origin, M: m, Apps: apps, AppVersionMin: cfg.AppVersionMin}
 	s.Turn = turn
 	if cpt != nil {
 		s.Comptes = cpt.svc // SHH_COMPTES=0 : nil, aucune route /api/account/*
