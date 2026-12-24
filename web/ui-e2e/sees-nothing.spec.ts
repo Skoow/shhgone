@@ -6,6 +6,7 @@
 // contenu, ni les noms, ni le mot de passe, ni K_lien, ni l'id dérivé du lien ne doivent y être.
 import { shareId, type KLien } from "../src/engine";
 import { findIn, needle, scanDir, type Needle } from "../e2e/scan";
+import type { Request } from "@playwright/test";
 import { expect, gotoRetrying, test } from "./fixtures";
 import { addText, capturePutBodies, openFilePicker, readyHeading, sendButton, protectOn } from "./send-helpers";
 
@@ -21,15 +22,23 @@ const windows = (label: string, s: string) => Array.from({ length: s.length - 7 
 test.describe("fr-FR", () => {
   test.use({ locale: "fr-FR" });
 
-  test("envoi puis ouverture par l'interface : aucune donnée claire, aucun nom, ni mot de passe ni K_lien côté serveur", async ({ page, shh }) => {
+  test("envoi puis ouverture par l'interface : aucune donnée claire, aucun nom, ni mot de passe ni K_lien côté serveur", async ({ page, shh, browserName }) => {
     test.setTimeout(120_000);
     const sent: { label: string; data: Buffer }[] = [];
     const texte = (h: Record<string, string>) => Object.entries(h).map(([k, v]) => `${k}: ${v}`).join("\n");
     /** Captures en cours : attendues avant la fouille. */
     const captures: Promise<unknown>[] = [];
+    // En-têtes complets. Sous WebKit, Playwright ne les connaît qu'à la réponse ou à l'échec : une
+    // requête encore en vol, ou annoncée deux fois (document ouvert depuis about:blank : la
+    // première annonce n'a jamais de suite), n'est donc pas attendue ; ses en-têtes de l'annonce
+    // sont fouillés quand même.
+    const enTetes = new Map<Request, Promise<unknown>>();
+    const closes = new Set<Request>();
+    page.on("response", (r) => closes.add(r.request()));
+    page.on("requestfailed", (r) => closes.add(r));
     page.on("request", (r) => {
-      const head = texte(r.headers()); // complété par allHeaders() plus bas
-      captures.push(r.allHeaders().then((h) => sent.push({ label: `en-têtes ${new URL(r.url()).pathname}`, data: Buffer.from(texte(h)) }), () => undefined));
+      const head = texte(r.headers());
+      enTetes.set(r, r.allHeaders().then((h) => sent.push({ label: `en-têtes ${new URL(r.url()).pathname}`, data: Buffer.from(texte(h)) }), () => undefined));
       sent.push({ label: `${r.method()} ${new URL(r.url()).pathname}`, data: Buffer.concat([Buffer.from(r.url() + "\n" + head + "\n"), r.postDataBuffer() ?? Buffer.alloc(0)]) });
     });
     // Lien de gestion : plus affiché sur « Lien prêt » (D42-30) ; S_gestion relu dans l'en-tête complet de la création.
@@ -125,6 +134,9 @@ test.describe("fr-FR", () => {
     for (const b of putBodies) sent.push({ label: `PUT (corps) ${new URL(b.url, shh.origin).pathname}`, data: b.body });
     expect(putBodies.reduce((n, b) => n + b.body.length, 0)).toBeGreaterThan(CONTENT.length);
     await Promise.all(captures);
+    await Promise.all([...enTetes].filter(([r]) => browserName !== "webkit" || closes.has(r)).map(([, p]) => p));
+    // Témoin : les en-têtes complets de l'ouverture du lien sont dans la fouille.
+    expect(sent.some((s) => s.label === "en-têtes /s")).toBe(true);
     // Témoins : la preuve anti-robot reçue et les segments téléchargés ont été lus en entier.
     expect(answers.some((a) => a.label === "réponse /api/captcha" && a.data.includes("challenge"))).toBe(true);
     expect(answers.filter((a) => a.label.startsWith("réponse /api/shares/segments/")).reduce((n, a) => n + a.data.length, 0)).toBeGreaterThan(CONTENT.length);
