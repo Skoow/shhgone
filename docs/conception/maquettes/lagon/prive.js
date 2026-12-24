@@ -21,7 +21,7 @@ function glisseLigne(x, l, e0) {
   };
   const fin = () => {
     for (const n of ["pointermove", "pointerup", "pointercancel"]) removeEventListener(n, n === "pointermove" ? m : fin); if (!p) return; x.glissee = true; setTimeout(() => (x.glissee = false));
-    const part = Math.abs(d) > L * .32, vers = part ? Math.sign(d) * L : 0; l.style.transition = "transform .22s cubic-bezier(.2,.8,.2,1)"; l.style.transform = `translateX(${vers}px)`;
+    const part = Math.abs(d) > L * .32, vers = part ? Math.sign(d) * L : 0; l.style.transition = `transform ${T2}ms ${VITE}`; l.style.transform = `translateX(${vers}px)`;
     setTimeout(() => { if (!part) { p.replaceWith(l); l.style.cssText = ""; return; } p.style.height = p.offsetHeight + "px"; p.offsetHeight; p.classList.add("ferme"); setTimeout(() => ACT[d < 0 ? "supdisc" : "archive"](x, { dataset: { k: l.dataset.q } }), 220); }, 220);
   };
   addEventListener("pointermove", m); addEventListener("pointerup", fin); addEventListener("pointercancel", fin);

@@ -109,7 +109,11 @@ const mots = (id) => `<div class="mots"><textarea data-s="mots" id="${id}" maxle
 const LIENS = ["24 h", "7 jours", "30 jours", "Toujours"];
 const seg = (l, i, a) => `<div class="seg" style="--k:${i}" role="radiogroup">${l.map((d, j) => `<button role="radio" aria-checked="${i === j}" data-a="${a}" data-i="${j}">${d}</button>`).join("")}</div>`;
 const liste = (l, a) => `<div class="choixc">${l.map((k) => `<button class="li" data-a="${a}" data-k="${k}">${av(k)}<span class="m"><b>${NOMS[k]}</b><span>@${compte(k)}</span></span></button>`).join("")}</div>`;
-const relit = (x) => { const d = $(".defile", x.el)?.scrollTop, n = x.nom; x.va(n); $(".nappe", x.el).style.animation = "none"; const e = $(".defile", x.el); if (e) e.scrollTop = d; };
+// L'écran se redessine sur place : les lignes gardées glissent vers leur nouvelle place. Autre identité (fondu) : tout le contenu change, il se fond.
+const relit = (x, fondu) => { const d = $(".defile", x.el)?.scrollTop, n = x.nom, ec = fondu && !fige() && $(".ecran", x.el), pg = ec && $(":scope>.nappe", ec), r = pg && x.boite(pg); if (pg) $$(".defile", pg).forEach((e) => (e.dataset.h = e.scrollTop));
+  glisseVers(() => fondu ? [] : $$(".defile .li,.defile .idr", x.el).filter(cleLigne), () => { x.va(n); const e = $(".defile", x.el); if (e) e.scrollTop = d; }, cleLigne);
+  if (pg) { x.quitte(ec, pg, r, 0, 0); $(".nappe", x.el).animate([{ opacity: 0 }, {}], { duration: T2 }); $(".onglets .idav", x.el)?.animate([{ transform: "scale(.7)" }, {}], { duration: T3, easing: VITE }); } };
+const cleLigne = (e) => e.dataset.q || e.dataset.k || $("[data-k]", e)?.dataset.k;
 const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) => l[0] === k)) rangees.unshift([k, NOMS[k], 0, "", "18:07", 0]); remonte(k); partis.delete(k); };
 
 // Un message protégé porte un seul contenu. Avant l'ouverture, la bulle montre seulement sa sorte (icône et silhouette) et « Toucher pour ouvrir » ;
@@ -121,9 +125,11 @@ const scelle = (par, contenu, photo, q) => { const [i, s] = SORTE[photo ? "photo
   return q ? `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><small>Prouve que c'est toi</small><em>${q}</em></b></div><div class="motc"><input autocomplete="off" placeholder="Ta réponse" aria-label="Ta réponse"><button class="rond" data-a="repenvoie" aria-label="Envoyer ma réponse">${ic("arrow-right")}</button></div>`
     : `<div class="scelle" data-n="${n}">${CADENAS}<b class="sc"><span class="sil">${ic(i)}${s}</span><em>Toucher pour ouvrir</em></b></div><button class="toucher" data-a="descelle" aria-label="Toucher pour ouvrir"></button>`; };
 // Raté : une bulle rouge avec une croix prend la place du message, qui est effacé.
-const rate = (m, t, suite = "Message effacé") => { m.className = "b rate" + (m.classList.contains("moi") ? " moi" : ""); delete m.dataset.fin; $(".peau", m).innerHTML = `${ic("x-circle")}<span><b>${t}</b>${suite}</span>`; };
+const rate = (m, t, suite = "Message effacé") => { glisseVers(() => $$(":scope>*", m.parentNode), () => { m.className = "b rate" + (m.classList.contains("moi") ? " moi" : ""); delete m.dataset.fin; $(".peau", m).innerHTML = `${ic("x-circle")}<span><b>${t}</b>${suite}</span>`; }); if (!fige()) $(".peau", m).animate([{ opacity: 0, transform: "scale(.94)" }, {}], { duration: T2, easing: VITE }); };
 // La bulle s'allonge vers le bas pour montrer Face ID ou le champ du code.
-const allonge = (p, html) => { const h = p.offsetHeight; $(".pied", p).insertAdjacentHTML("beforebegin", html); if (!matchMedia("(prefers-reduced-motion:reduce)").matches) p.animate([{ height: h + "px" }, { height: p.offsetHeight + "px" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" }); };
+// La bulle passe de son ancienne taille à la nouvelle ; ce qui suit se déplace avec elle.
+const grandit = (p, change) => { const w = p.offsetWidth, h = p.offsetHeight; change(); if (!fige() && (p.offsetHeight !== h || p.offsetWidth !== w)) p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], { duration: T3, easing: VITE }); };
+const allonge = (p, html) => grandit(p, () => $(".pied", p).insertAdjacentHTML("beforebegin", html));
 const unique = (q) => `<div class="unique">${ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera")}<i>1</i><span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
 const capture = (t) => sys(ic("warning") + t, "", "capt");
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
@@ -134,7 +140,7 @@ const LECTURE = 30;
 // Le message prend la place des mots « Message protégé » : même bulle, même côté. Lu, il s'efface : 30 s, ou tout de suite si on quitte la discussion ou l'app ;
 // un vocal à la fin de l'écoute ; une photo en quittant le plein écran.
 function devoile(x, s, c) {
-  const p = s.parentNode, m = p.closest(".b"), h = p.offsetHeight, w = p.offsetWidth, t = { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" }, calme = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const p = s.parentNode, m = p.closest(".b"), h = p.offsetHeight, w = p.offsetWidth, t = { duration: T3, easing: VITE }, calme = fige();
   m.classList.add("libre"); $$(".toucher,.motc,.quest", p).forEach((z) => z.remove()); p.style.minWidth = p.offsetWidth + "px";
   if (c.photo) { m.dataset.lu = 1; return setTimeout(() => vision(x, `<img src="${paysage}" alt="Photo protégée">`, m, "Effacée en fermant"), calme ? 0 : 320); }
   const n = $("b", s); n.outerHTML = `<div class="dedans">${c.contenu.startsWith("<") ? c.contenu : fine(c.contenu)}</div>`;
@@ -157,7 +163,8 @@ App.prototype.guette = function (i) {
 };
 let tard = false;
 const laPhoto = (x) => x.photo ? vuePhoto(x.photo) : scene;
-const marque = (x) => { const h = x.prise; x.prise = null; return h && h !== "doute" ? MARQUE(h) : ""; };
+// La marque ne vient que de l'aperçu d'une photo prise à l'instant, encore à l'écran : aucun autre chemin ne la donne.
+const marque = (x) => { const h = $(".choisie.instant", x.el) && x.prise; x.prise = null; return h && h !== "doute" ? MARQUE(h) : ""; };
 const ACT = {
   mention(x, b) { const i = $(".champ input", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
   protegeca(x) { $(".guide", x.el)?.remove(); ACT.protege(x, "envoie"); },
@@ -248,10 +255,9 @@ const ACT = {
     $(".unique", m).outerHTML = `<div class="voc joue1">${ic("microphone!")}${onde(30, 5)}<time></time></div>`; const v = $(".voc", m), h = $("time", v);
     const tic = (t) => { if (!m.isConnected) return; const p = Math.max(0, t - t0) / 1000 / D; if (p >= 1 || x.joue || !v.isConnected) return x.efface(m); v.style.setProperty("--av", p); h.textContent = "0:0" + Math.ceil(D * (1 - p)); requestAnimationFrame(tic); }; requestAnimationFrame(tic);
   },
-  // Le viseur : un toucher prend la photo, un appui long filme.
-  photo(x) { if (horsPortee(x, "photo")) return; x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue ${x.ecran ? "ecranv" : ""}" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p class="nonenr">Pas enregistrée sur ton téléphone. Perdue si tu fermes.</p><p>Maintiens pour filmer</p><div><button class="rond verre" data-a="galerie" aria-label="Photos">${ic("image")}</button><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); },
-  fermeviseur(x) { $(".prisevue", x.el).remove(); x.ecran = false; }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
-  galerie(x) { ACT.fermeviseur(x); ACT.image(x); },
+  // Le viseur : un toucher prend la photo, un appui long filme. Pas de galerie ici : une photo déjà faite passe par « + », « Photos », et n'a jamais la marque.
+  photo(x) { if (horsPortee(x, "photo")) return; x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue ${x.ecran ? "ecranv" : ""}" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p class="nonenr">Pas enregistrée sur ton téléphone. Perdue si tu fermes.</p><p>Maintiens pour filmer</p><div><span></span><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); },
+  fermeviseur(x) { x.sort($(".prisevue", x.el), { opacity: 0 }, T1); x.ecran = false; }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
   declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.prise(x); }, 260); },
   // Photo prise avec l'appareil de l'app : jamais dans la galerie, envoyée ou perdue. Au moindre doute (écran, feuille imprimée), elle part sans marque, sans accuser personne.
   prise(x) { x.photo = ""; x.prise = x.ecran ? "doute" : "18:07"; x.ecran = false;
@@ -260,9 +266,9 @@ const ACT = {
   plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
   cachecams(x, b) { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $(".cazes", x.el).classList.toggle("sansp", on); },
   // Le téléphone écrit le vocal : on le lit quand on ne peut pas l'écouter. Rien ne sort du téléphone.
-  transcrit(x, b) { const p = b.closest(".peau"), t = $(".transc", p); b = $(".lire", p); if (t) t.remove(); else $(".voc", p).insertAdjacentHTML("afterend", `<p class="transc" data-a="transcrit">On se retrouve devant la gare à 19 h, j'ai les billets.<small>Écrit par ton téléphone</small></p>`); b.setAttribute("aria-expanded", !t); },
+  transcrit(x, b) { const p = b.closest(".peau"), t = $(".transc", p); b = $(".lire", p); grandit(p, () => { if (t) t.remove(); else $(".voc", p).insertAdjacentHTML("afterend", `<p class="transc" data-a="transcrit">On se retrouve devant la gare à 19 h, j'ai les billets.<small>Écrit par ton téléphone</small></p>`); b.setAttribute("aria-expanded", !t); }); },
   // La traduction est automatique et la bulle le dit. Toucher « Traduit » montre les originaux de toute la conversation ; retoucher y revient.
-  traduit(x) { $(".fil", x.el).classList.toggle("vo"); },
+  traduit(x) { const f = $(".fil", x.el); glisseVers(() => $$(":scope>*", f), () => f.classList.toggle("vo")); },
   debloque(x, b) { x.fait(b, "", () => { b.closest(".idr").classList.add("sort"); setTimeout(() => { BLOQUES.splice(BLOQUES.findIndex((l) => l[0] === b.dataset.k), 1); relit(x); }, 300); }); },
   identites(x) { x.feuille(`<h2>Mes identités${PI}</h2><p class="aide" hidden>Chaque identité a son nom de compte, ses discussions, ses contacts et ses notifications. Les autres ne peuvent pas voir que deux identités sont la même personne. Toutes tiennent au même compte : même passkey, même clé de récupération. ${FIXES_MAX} identités fixes au plus (perso et pro, par exemple) et ${JET_MAX} jetables à la fois (une soirée, une vente). Hors ligne : ni message, ni appel, ni notification pour cette identité. La première identité ne se supprime jamais et ne se met pas hors ligne : elle a « Ne pas déranger ».</p><div class="idl">${IDS.map((d, i) => `<div class="idr ${d.hl && i ? "hl" : ""}"><button class="li" data-a="idchoix" data-i="${i}" aria-current="${i === idc}">${idav(i, 1, i !== idc && d.nb)}<span class="m"><b>${esc(d.n)}</b><span>${idsous(d)}</span></span>${i === idc ? ic("check") : ""}</button><button class="idb" data-a="idhors" data-i="${i}" aria-pressed="${!!d.hl}" aria-label="${i ? "Hors ligne" : "Ne pas déranger"}">${ic("moon")}</button>${i ? `<button class="idb" data-a="idjette" data-i="${i}" aria-label="Supprimer cette identité">${ic("trash")}</button>` : ""}</div>`).join("")}</div><div class="deux"><button data-a="idneuve" data-j="1">Jetable</button><button class="p" data-a="idneuve">Nouvelle</button></div>`); },
   // La première identité ne se met pas hors ligne : « Ne pas déranger », pour une durée, et les alertes graves passent.
@@ -272,8 +278,8 @@ const ACT = {
   prisinfo(x, b) { const q = b.dataset.q; x.feuille(`<h2>Prise à l'instant</h2><p class="aide">${q === "moi" ? "Tu as" : NOMS[q] + " a"} pris cette photo avec l'appareil photo de Shhgone, ${b.dataset.j} à ${$("b", b).textContent}. Elle ne vient pas de la galerie et n'a pas été retouchée. La marque est affichée par l'app, hors de l'image : une image ne peut pas l'imiter. Elle dit « prise avec l'appareil, à cette heure », pas « la scène est vraie ».</p>`); },
   idcalme(x, b) { IDS[0].hl = b.dataset.t; ACT.identites(x); x.dit("Ne pas déranger"); },
   idjette(x, b) { x.sur("Supprimer cette identité ?", "Ses discussions et son nom de compte sont effacés, chez toi et sur le serveur.", "Supprimer", "idjetteoui", "identites"); x.jette = +b.dataset.i; },
-  idjetteoui(x) { IDS.splice(x.jette, 1); idc = 0; x.ferme(); relit(x); x.dit("Identité supprimée"); },
-  idchoix(x, b) { idc = +b.dataset.i; IDS[idc].nb = 0; x.ferme(); relit(x); },
+  idjetteoui(x) { IDS.splice(x.jette, 1); idc = 0; x.ferme(); relit(x, true); x.dit("Identité supprimée"); },
+  idchoix(x, b) { const autre = idc !== +b.dataset.i; idc = +b.dataset.i; IDS[idc].nb = 0; x.ferme(); relit(x, autre); },
   idneuve(x, b) { const j = b.dataset.j; if (j && IDS.filter((d) => d.fin).length >= JET_MAX) return x.dit(`${JET_MAX} jetables à la fois, pas plus`); if (!j && IDS.filter((d) => !d.fin).length >= FIXES_MAX) return x.dit(`${FIXES_MAX} identités fixes, pas plus`); x.feuille(`<h2>${j ? "Identité jetable" : "Nouvelle identité"}</h2><div class="champl"><input data-s="idnom" placeholder="${j ? "À quoi sert-elle ?" : "Nom affiché"}" aria-label="Nom" maxlength="40"></div>${j ? `<p class="sousgr">Elle s'efface après</p>${seg(["1 jour", "7 jours", "30 jours"], 1, "segm")}` : ""}${gros("Créer", "idcree", "", j ? 'data-j="1"' : "")}`); },
   idcree(x, b) { const j = b.dataset.j, dur = j && parseInt($(".seg [aria-checked=true]", x.el).textContent) * 864e5; IDS.push({ n: $("[data-s=idnom]", x.el).value.trim() || (j ? "Jetable" : "Nouvelle identité"), p: (j ? "j-" : "") + Math.random().toString(36).slice(2, 7), e: "Nouvelle", nb: 0, d: [], t: 60 * IDS.length, ...(j ? { fin: Date.now() + dur, dur } : {}) }); idc = IDS.length - 1; x.ferme(); relit(x); },
   // En vidéo à plusieurs, toucher une personne l'agrandit ; retoucher revient à tout le monde.
@@ -301,7 +307,7 @@ const ACT = {
   envoiesond(x) { const v = $$(".feuille input", x.el).map((i) => esc(i.value.trim())), m = $("[data-id=multi]", x.el).getAttribute("aria-checked") === "true", f = +$(".feuille .seg [aria-checked=true]", x.el).dataset.i, z = f && $("[data-id=cache]", x.el).getAttribute("aria-checked") === "true"; x.ferme(); x.ajoute(sondage(v[0], v.slice(1).filter(Boolean).map((o) => [o, 0]), m, f ? "Fin dans " + ["", "1 h", "1 jour", "3 jours"][f] : "", z)); compteS($$(".sond", x.el).pop()); },
   vote(x, b) { const s = b.closest(".sond"), on = b.getAttribute("aria-pressed") !== "true"; if (!s.dataset.multi) $$("button", s).forEach((y) => y.setAttribute("aria-pressed", false)); b.setAttribute("aria-pressed", on); compteS(s); },
   renvoyer(x, b) { b.closest(".sys").remove(); ["Tu es là dimanche ?", "On part à 9 h", "Prends un pull"].forEach((t, i) => setTimeout(() => x.ajoute(t), i * 160)); },
-  fermevision(x) { const v = $(".vision", x.el), m = x.vu; v.classList.add("part"); setTimeout(() => v.remove(), 220); x.vu = null; if (m) setTimeout(() => x.efface(m), 260); },
+  fermevision(x) { const v = $(".vision", x.el), m = x.vu, [de, img] = v.de || []; x.sort(v, { opacity: 0 }); if (de?.isConnected && !fige()) $(":scope>img", v)?.animate([{ transform: "none", clipPath: "inset(0 0 round 0px)" }, img], { duration: T2, easing: VITE, fill: "forwards" }); x.vu = null; if (m) setTimeout(() => x.efface(m), 260); },
   // appels
   essaimanque(x) { x.va("appel", { qui: "lina" }); setTimeout(() => appelManque(x, "max"), 1500); },
   favori(x, b) { const k = x.qui; if (!FAVORIS.has(k) && FAVORIS.size >= FAVORIS_MAX) { x.dit(`${FAVORIS_MAX} favoris au plus : retires-en un d'abord`); return; } FAVORIS.delete(k) || FAVORIS.add(k); b.setAttribute("aria-checked", FAVORIS.has(k)); if (x.nom === "contacts") { $(".favoris", x.el)?.remove(); $(".liste", x.el).insertAdjacentHTML("beforebegin", favoris()); } },
@@ -400,7 +406,13 @@ const SAISIE = {
   clef: (x, i) => { $(".feuille .gros", x.el).disabled = i.value.replace(/[^a-z0-9]/gi, "").length < 23; },
 };
 function saisirCode(x, t, f, seul, retour) { x.code = { t, f, v: "", annule: !seul, retour }; x.va("pave"); }
-function vision(x, h, efface, note) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p>${note}</p>` : ""}</div>`); const m = $(".vision:last-child>:is(img,video)", x.el); if (m) loupe(m); }
+function vision(x, h, efface, note, de) { x.vu = efface; x.el.insertAdjacentHTML("beforeend", `<div class="vision"><button class="rond verre" data-a="fermevision" aria-label="Fermer">${ic("x")}</button>${h}${note ? `<p>${note}</p>` : ""}</div>`); const m = $(".vision:last-child>:is(img,video)", x.el); if (m) loupe(m); if (m && de) depuis(x, m, de); }
+// La photo grandit depuis sa place dans la bulle, et y retourne : même image, recadrée comme dans la bulle au départ.
+function depuis(x, m, de) {
+  if (fige()) return; m.style.animation = "none"; const a = x.boite(de), b = x.boite(m); if (!b.h || !a.w) return;
+  const s = a.w / b.w, c = Math.max(0, (b.h - a.h / s) / 2), img = { transform: `translate(${a.x + a.w / 2 - b.x - b.w / 2}px,${a.y + a.h / 2 - b.y - b.h / 2}px) scale(${s})`, clipPath: `inset(${c}px 0 round ${18 / s}px)` };
+  m.parentNode.de = [de, img]; m.animate([img, { transform: "none", clipPath: "inset(0 0 round 0px)" }], { duration: T3, easing: VITE });
+}
 // Le seul zoom de l'app : une photo ou une vidéo ouverte, à deux doigts, d'un double appui ou à la molette.
 function loupe(m) {
   let z = 1, dx = 0, dy = 0, e0 = null, avant = 0; const doigts = new Map(), pose = () => { z = Math.max(1, Math.min(4, z)); const l = m.offsetWidth * (z - 1) / 2, h = m.offsetHeight * (z - 1) / 2; dx = Math.max(-l, Math.min(l, dx)); dy = Math.max(-h, Math.min(h, dy)); m.style.translate = `${dx}px ${dy}px`; m.style.scale = z; };

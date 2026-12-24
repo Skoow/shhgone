@@ -38,6 +38,41 @@ d'exemple.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Funnel Display et Funnel Sans (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
+- 24 décembre, mouvement (demande du propriétaire : des transitions partout, toujours à plat) : un seul système, dans `style.css` et `app.js`.
+  Trois durées : `--t1` 120 ms (réponse au doigt, sorties courtes), `--t2` 200 ms (changement d'état : menu, annonce, pastille, fondu),
+  `--t3` 300 ms (une surface qui se déplace : écran, feuille, photo, ligne de liste). Deux courbes : `--vite` (décélère : entrées et
+  déplacements) et `--file` (accélère : sorties). Toutes les anciennes durées du fichier sont ramenées à ces trois-là ; exceptions voulues :
+  le balayage d'un message effacé chez les deux (520 ms), le rappel du message épinglé, les horloges (minuteur, positions, relecture).
+  Règles : (1) la réponse est immédiate, l'app est dans son nouvel état dès le toucher ; ce qui sort finit son mouvement dans un calque à
+  part (`.fant`, `sort()`), qu'on ne peut ni toucher ni compter ; (2) les barres ne bougent pas : dans un changement d'écran seul le contenu
+  glisse, entre la barre du haut et celle du bas ; (3) sens du geste : on avance vers la droite, on revient vers la gauche, d'un onglet à
+  l'autre dans le sens de la barre, un appel grandit sur place ; (4) rien ne saute : une liste qui se réordonne ou perd une ligne fait
+  glisser les autres (`glisseVers`), une bulle qui change de taille passe de l'ancienne à la nouvelle (`grandit`) ; (5) uniquement
+  `transform` et `opacity`, sauf la hauteur d'une bulle ou d'une ligne qui se referme ; (6) mouvement réduit : rien ne bouge (durées à
+  0,01 s, animations de script sautées). `?fixe` dans l'adresse fait pareil, pour les captures et les tests.
+  Transitions : onglets (la goutte glisse par `transform`), entrée et retour d'une discussion et des sous-pages, appel et retour, feuille
+  (montée, descente, voile ; une feuille qui en remplace une autre ne redescend pas, son bord va à la nouvelle hauteur), menu d'une bulle
+  (sort du coin le plus proche, repart en 120 ms), message envoyé ou reçu (chacun depuis son côté), message effacé pour moi (s'éteint puis
+  la place se referme ; la fermeture ne s'animait plus, corrigé), protégé raté (la bulle rouge se pose, les suivantes glissent), « Traduit »
+  et « Lire » (le texte se fond, la bulle s'ajuste), bouton qui répond (« Copié »), annonce, photo ouverte depuis sa bulle et qui y
+  retourne, changement d'identité (fondu du contenu), filtres, épingle, suppression et déblocage (les lignes glissent), viseur. Jour, nuit
+  et thème : fondu de toute la page par les View Transitions du navigateur quand il les a, sinon changement direct ; elles ne servent
+  pas aux changements d'écran, parce qu'elles retardent la mise à jour d'une image et figent la page entière. Retiré : le reflet qui
+  passait sur un message envoyé (`moire`) et le rebond (`--rebond`), contraires au « tout à plat ».
+  Outils (hors dépôt) : inventaire par script de ce qui change sans transition, séquences d'images à 60 ms, mesure des mises en page.
+- 24 décembre, relecture du trajet (demande du propriétaire) : le chemin entier reste visible, pâle ; le trait plein et le point disent où la
+  personne en était. Bouton lecture : le point repart du début de la période (« Aujourd'hui », « Cet après-midi », « 72 h ») et le trait
+  plein se redessine derrière lui ; pause, curseur, vitesse (1×, 2×, 4×). Le point porte le mode du tronçon (à pied, en courant, à vélo, en
+  voiture, en train), s'anime légèrement pendant la lecture et montre le sens de la marche par un bec ; la pastille de mode change au
+  passage. À l'arrêt, une pastille dit la durée et l'heure d'arrivée (« 6 min · 17:16 »). Une caméra est pâle tant que le point n'y est
+  pas passé, s'allume à son passage avec l'heure. Mouvement réduit : ni lecture ni vitesse, la période place le curseur.
+  Caméras, règle d'exactitude : chacune dit sa source. Rond plein : « Ville, données publiques, mise à jour le… » ; rond en pointillé :
+  « Signalée par des contributeurs, non vérifiée », jamais présentée comme certaine. Le « i » dit que la liste peut être incomplète et
+  qu'aucune image n'est accessible. Dans la maquette, lieux et caméras sont des exemples inventés. À écrire dans la conception avant tout
+  code : quelles listes publiques (et leur licence), comment la date est tenue à jour, et d'où viendraient les signalements.
+- 24 décembre, appareil photo (décision du propriétaire) : plus de bouton galerie dans le viseur, qui ne sert qu'aux photos prises à
+  l'instant. Une photo ou une vidéo déjà faite passe par « + », « Photo, vidéo », et n'a jamais la marque : la marque ne se pose que
+  depuis l'aperçu d'une photo prise à l'instant, encore à l'écran.
 - 24 décembre, trajet des proches (D42-153) : Famille, toucher un proche qui partage sa position, « Trajet, 72 h » (ou son rond sur la carte, bouton
   trajet) : tracé sur la carte dessinée, curseur de temps, mode de déplacement par tronçon (à pied, en courant, à vélo, en voiture ; train en
   pointillé, « approximatif »), caméras publiques le long du trajet avec l'heure de passage (jamais d'images), « Enregistrer » (volontaire, à

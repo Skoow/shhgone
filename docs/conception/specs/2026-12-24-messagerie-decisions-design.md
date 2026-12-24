@@ -5,7 +5,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-152.
+Numéros : D42-123 à D42-155.
 
 ## 1. Aspect
 
@@ -208,14 +208,17 @@ Numéros : D42-123 à D42-152.
 - **Voiture et mains libres** : message lu à voix haute et réponse dictée, tout sur le téléphone.
 - **Satellite** : compléter le mode sans réseau quand Apple et Google l'ouvrent aux apps ; à surveiller.
 - **Contre les machines** : seuls de vrais téléphones avec l'app authentique parlent au serveur (D42-155) ; un compte par
-  téléphone attesté ; une demande de contact demande Face ID ou le code du téléphone au moment de l'envoi (une personne
-  est présente) ; demandes à des inconnus limitées par jour. Limite : on ne lit pas les messages, donc un humain peut
+  téléphone attesté ; demandes à des inconnus limitées par jour. Face ID ou code à chaque demande de contact : refusé
+  par le propriétaire (24 décembre). Limite : on ne lit pas les messages, donc un humain peut
   toujours coller un texte écrit par une IA ; la promesse est « de vrais téléphones, pas de robots en masse », pas
   « aucun texte d'IA ».
 - **Assistant privé** : la recherche dans le passé est écartée (tout s'efface). Reste possible : résumé des non-lus,
   sur le téléphone ; non décidé.
 
 ## 10. Refusé par le propriétaire
+
+- Idées écartées le 24 décembre : coffre de preuves, code de contrainte, « Protégé par un proche », accord entre deux
+  personnes, courrier calme, comptes et listes à plusieurs, pousser pour parler.
 
 Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, projecteur, Verre, Éclipse, « Le direct »,
 « cercle de proches », « lien pour tous », exportation d'une discussion, réglage de taille.

@@ -5,10 +5,10 @@ for (const [e, n, th, q] of [["ouverture", "Ouvrir l'app"], ["discussions", "Les
   if (grand || !apps.length) apps.push(new App(vApp.lastElementChild.firstElementChild, e, th, q));
 }
 function nuit(v) { racine.classList.toggle("nuit", v); const b = $(".choix .nuit"); b.innerHTML = ic(v ? "sun" : "moon"); b.setAttribute("aria-label", v ? "Passer en clair" : "Passer en nuit"); $$("[data-a=nuit]").forEach((x) => x.setAttribute("aria-checked", v)); apps.forEach((x) => x.teinte(true)); }
-$(".choix .nuit").onclick = () => nuit(!racine.classList.contains("nuit"));
+$(".choix .nuit").onclick = () => fondu(() => nuit(!racine.classList.contains("nuit")));
 const T5 = ["encre", "mure", "cuivre", "minuit", "orchidee"];
 $(".teintes").innerHTML = T5.map((t) => `<button data-teint="${t}" aria-label="${THEMES[t].n}"></button>`).join("");
-$(".teintes").onclick = (e) => { const t = e.target.dataset.teint; if (!t) return; themeApp = racine.dataset.teint = t; $$(".teintes button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.teint === t)); apps.forEach((x) => x.teinte(true)); };
+$(".teintes").onclick = (e) => { const t = e.target.dataset.teint; if (!t) return; themeApp = racine.dataset.teint = t; $$(".teintes button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.teint === t)); fondu(() => apps.forEach((x) => x.teinte(true))); };
 nuit(false);
 $(".teintes [data-teint=minuit]").setAttribute("aria-pressed", true);
 document.fonts.ready.then(() => { $$(".verre").forEach(Verre); });
