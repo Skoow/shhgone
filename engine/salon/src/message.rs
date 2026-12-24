@@ -27,7 +27,7 @@ use shhdrop_core::format::{BUCKETS, MAX_SAFE};
 use std::io::Write;
 use zeroize::{Zeroize, Zeroizing};
 
-const VERSION: u64 = 3;
+pub(crate) const VERSION: u64 = 3;
 const IDS_MAX: usize = 50;
 const COULEUR_MAX: u8 = 9;
 const PALIER_MAX: u32 = 8000;
@@ -316,15 +316,15 @@ pub struct Enveloppe {
     pub message: Message,
 }
 
-fn palier_valide(p: u32) -> bool {
+pub(crate) fn palier_valide(p: u32) -> bool {
     p <= PALIER_MAX && BUCKETS.contains(&p)
 }
 
-fn mime_valide(m: &str) -> bool {
+pub(crate) fn mime_valide(m: &str) -> bool {
     !m.is_empty() && m.len() <= MIME_MAX && m.bytes().all(|b| (0x21..=0x7E).contains(&b))
 }
 
-fn propre(s: &str, f: impl Fn(&str) -> Result<String>) -> Result<()> {
+pub(crate) fn propre(s: &str, f: impl Fn(&str) -> Result<String>) -> Result<()> {
     match f(s) {
         Ok(p) if p == s => Ok(()),
         _ => Err(Error::MessageInvalide),
@@ -463,7 +463,7 @@ impl SortePiece {
 }
 
 /// Tampon de taille fixe (alloué une fois : aucune copie non effacée par réallocation).
-struct Plafond(Zeroizing<Vec<u8>>);
+pub(crate) struct Plafond(pub(crate) Zeroizing<Vec<u8>>);
 
 impl Write for Plafond {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
@@ -482,16 +482,16 @@ fn chaine(w: &mut Plafond, s: &str) -> std::io::Result<()> {
     serde_json::to_writer(w, s).map_err(std::io::Error::from)
 }
 
-fn cle_id(w: &mut Plafond, cle: &str, id: &[u8]) -> std::io::Result<()> {
+pub(crate) fn cle_id(w: &mut Plafond, cle: &str, id: &[u8]) -> std::io::Result<()> {
     write!(w, ",\"{cle}\":\"{}\"", b64u(id))
 }
 
-fn cle_texte(w: &mut Plafond, cle: &str, s: &str) -> std::io::Result<()> {
+pub(crate) fn cle_texte(w: &mut Plafond, cle: &str, s: &str) -> std::io::Result<()> {
     write!(w, ",\"{cle}\":")?;
     chaine(w, s)
 }
 
-fn cle_graine(w: &mut Plafond, cle: &str, r: &Graine) -> std::io::Result<()> {
+pub(crate) fn cle_graine(w: &mut Plafond, cle: &str, r: &Graine) -> std::io::Result<()> {
     let b = Zeroizing::new(b64u(r.as_bytes()));
     write!(w, ",\"{cle}\":\"{}\"", b.as_str())
 }
@@ -698,12 +698,12 @@ pub fn encoder(e: &Enveloppe) -> Result<Zeroizing<Vec<u8>>> {
     Ok(w.0)
 }
 
-fn invalide<T>() -> Result<T> {
+pub(crate) fn invalide<T>() -> Result<T> {
     Err(Error::MessageInvalide)
 }
 
 /// `Value` lue sans clé répétée (à tout niveau) : une clé répétée est une erreur.
-struct Strict(Value);
+pub(crate) struct Strict(pub(crate) Value);
 
 impl<'de> serde::Deserialize<'de> for Strict {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> core::result::Result<Self, D::Error> {
@@ -766,7 +766,7 @@ impl<'de> serde::Deserialize<'de> for Strict {
     }
 }
 
-fn effacer(v: &mut Value) {
+pub(crate) fn effacer(v: &mut Value) {
     match v {
         Value::String(s) => s.zeroize(),
         Value::Array(a) => a.iter_mut().for_each(effacer),
@@ -775,22 +775,22 @@ fn effacer(v: &mut Value) {
     }
 }
 
-fn prendre(o: &mut Map<String, Value>, cle: &str) -> Result<Value> {
+pub(crate) fn prendre(o: &mut Map<String, Value>, cle: &str) -> Result<Value> {
     o.remove(cle).map_or_else(invalide, Ok)
 }
 
-fn texte(o: &mut Map<String, Value>, cle: &str) -> Result<String> {
+pub(crate) fn texte(o: &mut Map<String, Value>, cle: &str) -> Result<String> {
     match prendre(o, cle)? {
         Value::String(s) => Ok(s),
         _ => invalide(),
     }
 }
 
-fn entier(o: &mut Map<String, Value>, cle: &str) -> Result<u64> {
+pub(crate) fn entier(o: &mut Map<String, Value>, cle: &str) -> Result<u64> {
     prendre(o, cle)?.as_u64().map_or_else(invalide, Ok)
 }
 
-fn entier_borne(o: &mut Map<String, Value>, cle: &str) -> Result<u64> {
+pub(crate) fn entier_borne(o: &mut Map<String, Value>, cle: &str) -> Result<u64> {
     let n = entier(o, cle)?;
     if n > MAX_SAFE { invalide() } else { Ok(n) }
 }
@@ -805,11 +805,11 @@ fn id_depuis(s: &str) -> Result<IdMessage> {
         .map_or_else(invalide, Ok)
 }
 
-fn id(o: &mut Map<String, Value>, cle: &str) -> Result<IdMessage> {
+pub(crate) fn id(o: &mut Map<String, Value>, cle: &str) -> Result<IdMessage> {
     id_depuis(&texte(o, cle)?)
 }
 
-fn graine(o: &mut Map<String, Value>, cle: &str) -> Result<Graine> {
+pub(crate) fn graine(o: &mut Map<String, Value>, cle: &str) -> Result<Graine> {
     let s = Zeroizing::new(texte(o, cle)?);
     if s.len() != 43 {
         return invalide();
@@ -825,7 +825,7 @@ fn graine(o: &mut Map<String, Value>, cle: &str) -> Result<Graine> {
     Ok(g)
 }
 
-fn u32_de(o: &mut Map<String, Value>, cle: &str) -> Result<u32> {
+pub(crate) fn u32_de(o: &mut Map<String, Value>, cle: &str) -> Result<u32> {
     u32::try_from(entier(o, cle)?).map_or_else(|_| invalide(), Ok)
 }
 
@@ -839,7 +839,7 @@ fn drapeau(o: &mut Map<String, Value>, cle: &str) -> Result<bool> {
     }
 }
 
-fn sans_reste(o: &Map<String, Value>) -> Result<()> {
+pub(crate) fn sans_reste(o: &Map<String, Value>) -> Result<()> {
     if o.is_empty() { Ok(()) } else { invalide() }
 }
 
@@ -904,7 +904,7 @@ fn carnet(o: &mut Map<String, Value>) -> Result<Vec<ProfilSigne>> {
         .collect()
 }
 
-fn regle_depuis(n: u64) -> Result<Regle> {
+pub(crate) fn regle_depuis(n: u64) -> Result<Regle> {
     Ok(match n {
         0 => Regle::Desactive,
         1 => Regle::DesLu,
