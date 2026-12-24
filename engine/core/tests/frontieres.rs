@@ -29,6 +29,10 @@ fn etats_et_clairs_jamais_en_tranche() {
         (SALON, "impl JsIdentiteCompte", "importer", "etat"),
         (SALON, "impl JsConversation", "importer", "etat"),
         (SALON, "impl JsConversation", "envoyer", "donnees"),
+        (SALON, "", "trousseau_tourner", "etat"),
+        (SALON, "", "trousseau_tourner", "alea"),
+        (SALON, "", "cle_demandes_courante", "etat"),
+        (SALON, "", "ouvrir_demande", "etat"),
     ] {
         assert_eq!(type_de(source, dans, f, param), "&Uint8Array", "{dans} {f}");
     }

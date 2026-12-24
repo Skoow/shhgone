@@ -1759,8 +1759,8 @@ pub fn cle_demandes_courante(etat: &Uint8Array, graine: &Uint8Array) -> R<Object
 /// Vérifie une clé de demandes (clé, jour, certificat) pour l'`IK` attendue au jour `auj` de
 /// l'appareil, sinon `cle_demandes_invalide` ou `cle_demandes_perimee`.
 #[wasm_bindgen(js_name = verifierCleDemandes)]
-pub fn verifier_cle_demandes(ik: &[u8], cle: &[u8], jour_cle: f64, cert: &[u8], auj: f64) -> R<()> {
-    let c = cle_demandes(cle, jour_cle, cert)?;
+pub fn verifier_cle_demandes(ik: &[u8], cle: &[u8], jour_cle: f64, sig: &[u8], auj: f64) -> R<()> {
+    let c = cle_demandes(cle, jour_cle, sig)?;
     salon::verifier_cle_demandes(&fixe_arg::<32>(ik)?, &c, jour(auj)?).map_err(js_err)
 }
 
