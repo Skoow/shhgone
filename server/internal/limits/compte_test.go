@@ -367,6 +367,7 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	l.AllowRecherche(a)
 	l.AllowMessage(h)
 	l.FrameGuard(a)()
+	l.GardeBoites(a)(1)
 	l.AllowDepotOctets(a)(1)
 	const envoi = "identifiant-d-envoi"
 	for _, id := range []string{"fini", "abandon", envoi} {

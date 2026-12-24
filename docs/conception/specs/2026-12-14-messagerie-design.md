@@ -242,7 +242,13 @@ lot de corrections du 16 décembre.
   budget de toute la messagerie : 20 % de `SHH_STORAGE_MAX` (trames et points, comptés au démarrage puis tenus en
   mémoire). Au-delà, refus « pleine » : le message reste « pas encore remis » et repart quand la place revient,
   jamais jeté en silence. **Anti-spam** : 60 messages par minute et par conversation (seau en mémoire par boîte ;
-  au-delà, l'envoi attend quelques secondes) et 10 dépôts par seconde par connexion (rafale 30). **Plafond par
+  au-delà, l'envoi attend quelques secondes) et 10 dépôts par seconde par connexion (rafale 30). **Plafond par adresse** (24 décembre 2026) : toutes
+  les connexions d'une adresse ensemble, 6 000 demandes par minute par /64 et 60 000 par /48 ou par IPv4, un lot
+  d'abonnements comptant pour son nombre de boîtes (compteurs en mémoire sous la clé HMAC du jour) ; au-delà, une
+  demande reçoit le refus « à renvoyer plus tard », un acquittement est ignoré (le suivant le couvre) et un
+  abonnement ferme la connexion (4006), que l'app rouvre après son attente ; ce qui arrive continue d'être reçu.
+  Limite restante : au redémarrage du serveur, une IPv4 partagée qui réabonne plus de 60 000 boîtes dans la minute
+  (1 250 appareils à 48 conversations) voit le reste de ses appareils se reconnecter la minute suivante. **Plafond par
   jour** (retiré le 16 décembre, remis le 19 décembre, décision du propriétaire, D42-116) : 256 Mio de trames
   déposées par jour de Paris et par connexion, 768 Mio par /48, comptés en mémoire sous la clé HMAC du jour,
   jamais une adresse ; au-delà, même refus « pleine » et même renvoi. Le compteur n'est pas libéré quand les

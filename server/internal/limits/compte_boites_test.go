@@ -197,3 +197,55 @@ func BenchmarkAllowDepotOctets(bm *testing.B) {
 		rendre()
 	}
 }
+
+// Demandes des WebSocket de boîtes : BoitesPer64 par minute par /64, BoitesPer48 par /48 ou par
+// IPv4 ; un lot compte pour sa taille, un refus ne compte rien, une autre adresse n'est pas
+// touchée ; remise à zéro à la minute.
+func TestGardeBoites(t *testing.T) {
+	now := t0
+	l := newLim(&now)
+	a, b := l.GardeBoites(ip("2001:db8:1:1::1")), l.GardeBoites(ip("2001:db8:1:1::2"))
+	if !a(BoitesPer64-64) || !b(63) {
+		t.Fatal("sous le plafond du /64 refusé")
+	}
+	if a(2) {
+		t.Fatal("lot au-delà du /64 accepté")
+	}
+	if !b(1) || a(1) {
+		t.Fatal("refus compté, ou plafond du /64 dépassé")
+	}
+	if !l.GardeBoites(ip("2001:db8:1:2::1"))(1) || !l.GardeBoites(ip("198.51.100.7"))(1) {
+		t.Fatal("autre adresse touchée")
+	}
+	if !l.AllowRequest(ip("2001:db8:1:1::1")) || !l.FrameGuard(ip("2001:db8:1:1::1"))() {
+		t.Fatal("autres compteurs touchés")
+	}
+	now = now.Add(time.Minute)
+	if !a(1) {
+		t.Fatal("pas de remise à zéro à la minute")
+	}
+	v4 := l.GardeBoites(ip("198.51.100.8"))
+	if !v4(BoitesPer48) || v4(1) {
+		t.Fatal("IPv4 : plafond du bloc attendu")
+	}
+	for i := range BoitesPer48 / BoitesPer64 {
+		if !l.GardeBoites(ip(fmt.Sprintf("2001:db8:3:%x::1", i)))(BoitesPer64) {
+			t.Fatal("/64 du bloc refusé", i)
+		}
+	}
+	if l.GardeBoites(ip("2001:db8:3:ffff::1"))(1) {
+		t.Fatal("plafond du /48 dépassé")
+	}
+}
+
+func BenchmarkGardeBoites(bm *testing.B) {
+	now := t0
+	l := newLim(&now)
+	a := l.GardeBoites(ip("2001:db8:1:1::1"))
+	for bm.Loop() {
+		now = now.Add(20 * time.Millisecond)
+		if !a(1) {
+			bm.Fatal("refusé")
+		}
+	}
+}

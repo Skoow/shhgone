@@ -161,6 +161,8 @@ type Limiter struct {
 	paie48  map[string]int
 	frame64 map[string]int
 	frame48 map[string]int
+	// Demandes des WebSocket de boîtes de la minute (GardeBoites).
+	boite64, boite48 map[string]int
 	// Envois en cours (BeginUpload → FinishUpload / CancelUpload / AbandonUpload) : id →
 	// clés pseudonymisées du jour de la création, en mémoire seulement (spec §29.5).
 	uploads map[string]upload
@@ -359,6 +361,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.inv64, l.inv48 = map[string]int{}, map[string]int{}
 		l.frame64 = map[string]int{}
 		l.frame48 = map[string]int{}
+		l.boite64, l.boite48 = map[string]int{}, map[string]int{}
 		l.insc64, l.insc48 = map[string]int{}, map[string]int{}
 		l.jetonsJour = map[string]int{}
 		l.pointBoite, l.pointBoite48 = map[string]*seau{}, map[string]*seau{}
@@ -407,6 +410,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.seg48 = map[string]int{}
 		l.frame64 = map[string]int{}
 		l.frame48 = map[string]int{}
+		l.boite64, l.boite48 = map[string]int{}, map[string]int{}
 		l.cnx64, l.cnx48 = map[string]int{}, map[string]int{}
 		l.wh64, l.wh48 = map[string]int{}, map[string]int{}
 		oublierPleins(l.messages, now, MessagesSeconde, MessagesRafale)
@@ -941,19 +945,35 @@ func (l *Limiter) MinuteRetry() time.Duration {
 // tant que le WebSocket vit (salon et boîtes, AllowDepotOctets) ; jamais sur le disque. Une connexion qui passe minuit garde ses empreintes de la
 // veille : ses trames restent comptées à part, sous la même minute.
 func (l *Limiter) FrameGuard(ip netip.Addr) func() bool {
+	g := l.gardeMinute(ip, func() (m64, m48 map[string]int) { return l.frame64, l.frame48 }, FramesPer64, FramesPer48)
+	return func() bool { return g(1) }
+}
+
+// GardeBoites rend l'autorisation des demandes d'un WebSocket de boîtes ouvert depuis ip : n de
+// plus (un message lu, ou les boîtes d'un lot d'abonnements) s'ils tiennent sous BoitesPer64 et
+// BoitesPer48 pour la minute. Mêmes empreintes et même fenêtre que FrameGuard, compteurs à part.
+func (l *Limiter) GardeBoites(ip netip.Addr) func(n int) bool {
+	return l.gardeMinute(ip, func() (m64, m48 map[string]int) { return l.boite64, l.boite48 }, BoitesPer64, BoitesPer48)
+}
+
+// gardeMinute : compteur de la minute sous les empreintes de ip, calculées une fois ; cartes rend
+// les compteurs en cours (remplacés à chaque minute), sous le verrou. Un refus ne compte rien ;
+// une IPv4 n'a que le plafond du bloc (atteint).
+func (l *Limiter) gardeMinute(ip netip.Addr, cartes func() (m64, m48 map[string]int), max64, max48 int) func(n int) bool {
 	l.mu.Lock()
 	l.rotateLocked(l.now())
 	k64, k48 := keys(l.secret, ip)
 	l.mu.Unlock()
-	return func() bool {
+	return func(n int) bool {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		l.rotateLocked(l.now())
-		if atteint(l.frame64, l.frame48, k64, k48, FramesPer64, FramesPer48) {
+		m64, m48 := cartes()
+		if m48[k48]+n > max48 || k64 != k48 && m64[k64]+n > max64 {
 			return false
 		}
-		l.frame64[k64]++
-		l.frame48[k48]++
+		m64[k64] += n
+		m48[k48] += n
 		return true
 	}
 }

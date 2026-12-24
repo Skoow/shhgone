@@ -27,8 +27,8 @@ import (
 // sans être refusé : lotRattrapage trames par connexion au plus.
 //
 // Fermetures (code, une seule fois) : message invalide ou abonnement en double → 4003 ; plus de
-// MaxAbonnements abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, ou plus de priveMax réponses en
-// attente → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
+// MaxAbonnements abonnements demandés → 4007 ; Ecrire bloqué depuis ecritureMax, plus de priveMax réponses en
+// attente, ou abonnement au-delà du plafond de demandes de l'adresse → 4006 ; aucun message ni pong depuis silenceMax → 1001 ; panique ou erreur de
 // messagerie.db → 1011. Aucune adresse n'est gardée ici : les limites de la connexion (Limites)
 // sont tenues par le limiteur.
 
@@ -103,6 +103,10 @@ type connexion struct {
 }
 
 // Limites d'une connexion, consultées par son lecteur seul :
+//   - Demande (limits.GardeBoites) : avant toute demande, plafond de la minute de l'adresse, toutes
+//     ses connexions confondues ; n : 1, ou le nombre de boîtes d'un lot d'abonnements (refus :
+//     abonnement → 4006, le client se reconnecte après son attente ; acquittement → ignoré, le
+//     suivant le couvre ; autre demande → 0x83 code 4) ;
 //   - Depot (limits.AllowDepot) : avant chaque dépôt, trame volatile ou création (refus : 0x83
 //     code 4) ;
 //   - Octets (limits.AllowDepotOctets) : prend les octets d'un dépôt avant son écriture (refus :
@@ -119,6 +123,7 @@ type connexion struct {
 // Aucune limite d'acquittements : seul un acquittement qui avance le curseur connu de
 // l'abonnement touche messagerie.db.
 type Limites struct {
+	Demande func(n int) bool
 	Depot   func() bool
 	Octets  func(n int) (rendre func(), ok bool)
 	Message func(boite [16]byte) (rendre func(), ok bool)
@@ -302,6 +307,15 @@ func (c *connexion) lecteur(lim Limites) {
 
 // traiter : une demande ; rend le code de fermeture, ou 0.
 func (c *connexion) traiter(d Demande, lim Limites) int {
+	if !lim.Demande(max(1, len(d.Abonnements))) {
+		switch d.Type {
+		case DemAbonner:
+			return CodeTropLent
+		case DemLu:
+			return 0
+		}
+		return c.repondre(EnrRefusDe(d.Id, RefusLimite))
+	}
 	switch d.Type {
 	case DemAbonner:
 		return c.abonner(d.Abonnements)

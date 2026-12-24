@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"go/ast"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -470,6 +471,55 @@ func TestConnexionsAnonymesParIPv4(t *testing.T) {
 		c, _, err := dialBoites(t, url, nil)
 		return err == nil && c != nil
 	})
+}
+
+// Demandes des WebSocket de boîtes par adresse (limits.GardeBoites) : plafond de la minute atteint
+// sur plusieurs connexions d'une adresse, la demande suivante est refusée (0x83 code 4) et un
+// abonnement ferme en 4006 ; une autre adresse n'est pas touchée ; la minute suivante rouvre.
+func TestDemandesBoitesParAdresse(t *testing.T) {
+	e, b, url := wsBoites(t)
+	ecr := rnd(32)
+	creerBoite(t, b, ecr, rnd(32))
+	c1, _, err := dialBoites(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c2, _, err := dialBoites(t, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lu := append([]byte{boites.DemLu}, make([]byte, 16+32+8)...)
+	for i := range limits.BoitesPer48 {
+		ecrireWS(t, []*websocket.Conn{c1, c2}[i%2], lu)
+	}
+	refus := boites.EnrRefusDe([16]byte{1}, boites.RefusLimite)
+	requeteWS(t, c1, lirePointWS([16]byte{1}, ecr)) // tout ce que c1 a envoyé est compté
+	for _, c := range []*websocket.Conn{c2, c1} {
+		if m := requeteWS(t, c, lirePointWS([16]byte{1}, ecr)); !bytes.Equal(m, refus) {
+			t.Fatalf("%x", m)
+		}
+	}
+	autre := &http.Client{Transport: &http.Transport{DialContext: (&net.Dialer{
+		LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}).DialContext}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c3, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: autre, HTTPHeader: http.Header{"Origin": {origineSalon}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c3.CloseNow()
+	c3.SetReadLimit(1 << 20)
+	if m := requeteWS(t, c3, lirePointWS([16]byte{1}, ecr)); m[0] != boites.EnrRefus || m[17] != boites.RefusNoPoint {
+		t.Fatalf("autre adresse : %x", m)
+	}
+	ecrireWS(t, c2, append([]byte{boites.DemAbonner, 0, 1}, make([]byte, 16+32+8)...))
+	if _, _, err := c2.Read(ctx); websocket.CloseStatus(err) != boites.CodeTropLent {
+		t.Fatal(err)
+	}
+	e.clk.Add(time.Minute)
+	if m := requeteWS(t, c1, lirePointWS([16]byte{1}, ecr)); m[0] != boites.EnrRefus || m[17] != boites.RefusNoPoint {
+		t.Fatalf("minute suivante : %x", m)
+	}
 }
 
 // Routes HTTP des boîtes retirées (création, point) : 404 comme une route inconnue.

@@ -269,6 +269,16 @@ const (
 	// MessagesSeconde, MessagesRafale : dépôts par boîte, donc par conversation (anti-spam,
 	// décision du propriétaire du 16 décembre : 60 messages par minute).
 	MessagesSeconde, MessagesRafale = 1, 60
+	// BoitesPer64, BoitesPer48 : demandes lues sur les WebSocket de boîtes par minute (fenêtre
+	// fixe), par connexion (/64) et par /48 ou IPv4, toutes connexions confondues ; un lot
+	// d'abonnements compte pour son nombre de boîtes (GardeBoites). messagerie.db n'a qu'une
+	// connexion : sans ce plafond, une adresse multipliait les seaux par WebSocket par ses 1 250
+	// places. Par /64 : cinq reconnexions complètes (boites.MaxAbonnements = 1 024) dans la
+	// minute. Par /48 ou IPv4 : 1 250 connexions actives à 48 demandes par minute (FramesPer64),
+	// ou autant de reconnexions à 48 conversations ; au-delà, la reconnexion s'étale sur la minute
+	// suivante.
+	BoitesPer64 = 6000
+	BoitesPer48 = 60000
 	// DepotOctetsPer64Jour, DepotOctetsPer48Jour : octets de trames déposés dans les boîtes par jour
 	// de Paris, par connexion et par /48 (bureaux, écoles), sous le budget de la messagerie
 	// (boites.PartMessagerie) : remis le 19 décembre (décision du propriétaire), une quinzaine de

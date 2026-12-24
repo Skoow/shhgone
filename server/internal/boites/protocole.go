@@ -80,7 +80,7 @@ const (
 	CodeArret    = 1001 // arrêt du serveur, ou silence de 45 s
 	CodeInterne  = 1011 // erreur du serveur
 	CodeInvalide = 4003 // message invalide, ou abonnement en double sur la connexion
-	CodeTropLent = 4006 // client qui ne lit plus
+	CodeTropLent = 4006 // client qui ne lit plus, ou abonnement au-delà du plafond de l'adresse
 	// CodeAbonnements : plus de MaxAbonnements abonnements demandés sur la connexion (refusés
 	// compris, aucun désabonnement) ; pas une faute de protocole : le client rouvre une connexion
 	// et s'abonne de nouveau.

@@ -68,6 +68,8 @@ type client struct {
 
 func toujours() bool { return true }
 
+func sansPlafond(int) bool { return true }
+
 func libres([16]byte) (func(), bool) { return func() {}, true }
 
 func octetsLibres(int) (func(), bool) { return func() {}, true }
@@ -75,7 +77,7 @@ func octetsLibres(int) (func(), bool) { return func() {}, true }
 // ouvrir : connexion servie jusqu'à la fin du test ; sortie de capacité n.
 func (b *banc) ouvrir(t testing.TB, n int, depot func() bool) *client {
 	t.Helper()
-	return b.ouvrirLim(t, n, Limites{Depot: depot, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours})
+	return b.ouvrirLim(t, n, Limites{Demande: sansPlafond, Depot: depot, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours})
 }
 
 // ouvrirLim : connexion servie sous les limites lim jusqu'à la fin du test ; sortie de capacité n.
@@ -523,6 +525,61 @@ func TestDepotLimite(t *testing.T) {
 	}
 }
 
+// Plafond de demandes de l'adresse (Limites.Demande) : chaque message lu compte 1, un lot
+// d'abonnements pour son nombre de boîtes. Atteint : abonnement → 4006 ; acquittement → ignoré ;
+// autre demande → 0x83 code 4, rien de fait.
+func TestDemandesDeLAdresse(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	var pris []int
+	reste := 3
+	lim := Limites{Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: toujours,
+		Demande: func(n int) bool {
+			pris = append(pris, n)
+			if n > reste {
+				return false
+			}
+			reste -= n
+			return true
+		}}
+	c := b.ouvrirLim(t, 10, lim)
+	c.envoyer(t, msgAbonner(Abonnement{Boite: [16]byte{9}}, Abonnement{Boite: id, Lecture: l}))
+	if m := c.lire(t); m[0] != EnrAbonnementRefuse {
+		t.Fatalf("%x", m)
+	}
+	c.recevoirTrames(t, id, 0, true)
+	c.envoyer(t, msgDeposer([16]byte{1}, e, trames(1)))
+	if m := c.lire(t); m[0] != EnrAccuse {
+		t.Fatalf("%x", m)
+	}
+	c.recevoirTrames(t, id, 1, false)
+	c.envoyer(t, msgDeposer([16]byte{2}, e, trames(1)))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{2}, RefusLimite)) {
+		t.Fatalf("%x", m)
+	}
+	c.envoyer(t, msgVolatil(e, trame(true)))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{}, RefusLimite)) {
+		t.Fatalf("%x", m)
+	}
+	c.envoyer(t, msgLu(id, l, 1))
+	c.envoyer(t, msgLirePoint([16]byte{3}, e))
+	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{3}, RefusLimite)) {
+		t.Fatalf("%x", m)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM trames`); n != 1 {
+		t.Fatal(n)
+	}
+	if n := b.compter(t, `SELECT coalesce(max(curseur), 0) FROM lecteurs`); n != 0 {
+		t.Fatal("acquittement refusé écrit :", n)
+	}
+	c.envoyer(t, msgAbonner(Abonnement{Boite: [16]byte{8}}))
+	c.fermeture(t, CodeTropLent)
+	if want := []int{2, 1, 1, 1, 1, 1, 1}; !slices.Equal(pris, want) {
+		t.Fatal(pris)
+	}
+}
+
 // Seau de la boîte (anti-spam) : pris pour la boîte du dépôt avant son écriture ; refus : 0x83
 // code 4 (le client renvoie plus tard), rien d'écrit ; dépôt refusé par le service : rendu ;
 // trame volatile jamais comptée.
@@ -532,7 +589,7 @@ func TestMessagesParBoite(t *testing.T) {
 	e, id := b.boite(t, alea32())
 	var pris, rendus int
 	reste := 2
-	c := b.ouvrirLim(t, 10, Limites{Depot: toujours, Octets: octetsLibres, Message: func(x [16]byte) (func(), bool) {
+	c := b.ouvrirLim(t, 10, Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: func(x [16]byte) (func(), bool) {
 		if x != id || reste == 0 {
 			return nil, false
 		}
@@ -784,7 +841,7 @@ func TestCreationEtPointParLaConnexion(t *testing.T) {
 func TestCreationEtPointLimites(t *testing.T) {
 	b := nouveauBanc(t)
 	non := func() bool { return false }
-	c := b.ouvrirLim(t, 10, Limites{Depot: non, Octets: octetsLibres, Message: libres, Point: non, Jeton: non})
+	c := b.ouvrirLim(t, 10, Limites{Demande: sansPlafond, Depot: non, Octets: octetsLibres, Message: libres, Point: non, Jeton: non})
 	e := alea32()
 	for _, m := range [][]byte{msgCreer([16]byte{1}, e, [][32]byte{alea32()}, jeton()), msgPoserPoint([16]byte{2}, e, point(1, 1)),
 		msgLirePoint([16]byte{3}, e)} {
@@ -816,7 +873,7 @@ func TestRelaisDAppel(t *testing.T) {
 	b := nouveauBanc(t)
 	e, l := alea32(), alea32()
 	permis, vus := true, [][]byte{}
-	lim := Limites{Depot: toujours, Octets: octetsLibres, Message: libres, Point: func() bool { return permis }, Jeton: toujours,
+	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: func() bool { return permis }, Jeton: toujours,
 		Relais: func(x []byte) ([]byte, error) { vus = append(vus, slices.Clone(x)); return []byte("{}"), nil }}
 	c := b.ouvrirLim(t, 10, lim)
 	_, id := deriver(e)
@@ -855,7 +912,7 @@ func TestRelaisDAppel(t *testing.T) {
 func TestCreerLimiteJeton(t *testing.T) {
 	b := nouveauBanc(t)
 	jetons := 0
-	c := b.ouvrirLim(t, 10, Limites{Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: func() bool { jetons++; return false }})
+	c := b.ouvrirLim(t, 10, Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: toujours, Jeton: func() bool { jetons++; return false }})
 	e := alea32()
 	c.envoyer(t, msgCreer([16]byte{1}, e, [][32]byte{alea32()}, jeton()))
 	if m := c.lire(t); !bytes.Equal(m, EnrRefusDe([16]byte{1}, RefusLimite)) {
@@ -881,7 +938,7 @@ func TestDepotOctetsDuJour(t *testing.T) {
 	plein, idPlein := b.boite(t, alea32())
 	var pris, rendus int
 	reste := 3 * TailleTrame
-	c := b.ouvrirLim(t, 10, Limites{Depot: toujours, Octets: func(n int) (func(), bool) {
+	c := b.ouvrirLim(t, 10, Limites{Demande: sansPlafond, Depot: toujours, Octets: func(n int) (func(), bool) {
 		if n > reste {
 			return func() {}, false
 		}
@@ -982,7 +1039,7 @@ func TestMemoireBornee(t *testing.T) {
 // Fermetures décidées par le serveur : client muet, écriture bloquée, réponses jamais lues, panique.
 func TestFermeturesDuServeur(t *testing.T) {
 	refus := msgLirePoint([16]byte{1}, alea32()) // refusée par la limite : une réponse, sans la base
-	lim := Limites{Depot: toujours, Octets: octetsLibres, Message: libres, Point: func() bool { return false }, Jeton: toujours}
+	lim := Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres, Point: func() bool { return false }, Jeton: toujours}
 	ouvrir := func(t *testing.T, muet bool) *client {
 		return nouveauBanc(t).ouvrirLien(t, &faux{entree: make(chan []byte), sortie: make(chan []byte), ferme: make(chan struct{}), muet: muet}, lim)
 	}
