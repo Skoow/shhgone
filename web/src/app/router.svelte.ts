@@ -9,7 +9,7 @@ import { getLang } from "../i18n/i18n.svelte";
 import { BILINGUE, PAGES_BILINGUES, cheminEn, langueDuChemin } from "./langues";
 import { runTransition } from "../ui/viewTransition";
 import { createLeaveGuard } from "./leave-guard";
-import { partirVersAutrePage, retablirDefilement, surPopCouche } from "./precedent";
+import { arriverSurLEcran, partirDeLEcran, retablirDefilement, surPopCouche } from "./precedent";
 
 /**
  * Marque de l'entrée d'historique d'une ouverture déverrouillée (aucun secret) : un
@@ -313,14 +313,17 @@ export function navigate(path: string, opts: { back?: boolean; replace?: boolean
   if (otherEntry(nu)) {
     // Couche ouverte (menu ☰) : son entrée d'historique est remplacée, et sa fermeture ne recule
     // plus (son history.back annulait le chargement : Offres ne s'ouvrait pas sur téléphone).
-    if (partirVersAutrePage() || leave.replace || opts.replace) location.replace(href(path));
+    if (partirDeLEcran() || leave.replace || opts.replace) location.replace(href(path));
     else location.assign(href(path));
     return;
   }
   noterPagePrecedente();
+  // Couche ouverte (menu ☰) : fermée d'ici l'écriture de l'écran, elle ne recule pas ; l'écran prend son entrée.
+  partirDeLEcran();
   const go = () => {
+    const couche = arriverSurLEcran();
     retablirDefilement(); // entrée laissée en « manual » par une couche (app/precedent.ts)
-    if (leave.replace || opts.replace) history.replaceState(null, "", href(path));
+    if (couche || leave.replace || opts.replace) history.replaceState(null, "", href(path));
     else history.pushState(null, "", href(path));
     sync();
     if (typeof window.scrollTo === "function") window.scrollTo(0, 0);

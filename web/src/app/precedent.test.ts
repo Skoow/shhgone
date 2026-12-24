@@ -167,6 +167,29 @@ describe("couches", () => {
     expect(back).toHaveBeenCalledOnce();
   });
 
+  it("autre écran depuis une couche (Partages depuis le menu ☰) : aucun recul, l'écran remplace l'entrée de la couche", () => {
+    const { p, history, longueur, vider } = faux(true);
+    const back = vi.spyOn(history, "back");
+    const c = p.ouvrir(vi.fn());
+    p.partir();
+    c.fermer();
+    // Un recul, asynchrone, pouvait arriver après le pushState de l'écran (WebKit) : l'adresse revenait en arrière.
+    expect(back).not.toHaveBeenCalled();
+    expect(p.arriver()).toBe(true);
+    // L'écran écrit : les couches suivantes retirent de nouveau leur entrée.
+    const d = p.ouvrir(vi.fn());
+    d.fermer();
+    vider();
+    expect(back).toHaveBeenCalledOnce();
+    expect(longueur()).toBe(2);
+  });
+
+  it("autre écran sans couche : une entrée de plus", () => {
+    const { p } = faux();
+    p.partir();
+    expect(p.arriver()).toBe(false);
+  });
+
   it("départ sans couche : l'entrée de l'écran est gardée", () => {
     const { p } = faux();
     expect(p.partir()).toBe(false);

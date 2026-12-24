@@ -91,12 +91,14 @@ test.describe("français par défaut", () => {
   // rechargement se vérifie donc dans l'application, de la page d'envoi vers « Partages ».
   test("navigation interne sans rechargement, focus sur le contenu, retour arrière", async ({ page, shh, isMobile }) => {
     await page.goto(shh.origin + "/send");
-    await page.evaluate(() => ((window as unknown as { __marque: number }).__marque = 1));
+    const entrees = await page.evaluate(() => ((window as unknown as { __marque: number }).__marque = 1) && history.length);
     if (isMobile) {
       await page.getByRole("banner").getByRole("button", { name: "Ouvrir le menu" }).click();
       await page.locator("[data-menu]").getByRole("link", { name: "Partages" }).click();
     } else await page.locator("[data-nav-shares]").click();
     await expect(page).toHaveURL(shh.origin + "/shares");
+    // Une seule entrée de plus : celle du menu ☰ (téléphone) est remplacée par l'écran.
+    expect(await page.evaluate(() => history.length)).toBe(entrees + 1);
     // Focus dans le contenu : sur <main>, ou sur le titre de l'écran qui l'a pris (téléphone).
     await expect.poll(() => page.evaluate(() => document.querySelector("main#contenu")?.contains(document.activeElement) ?? false)).toBe(true);
     await page.goBack();

@@ -35,8 +35,10 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
    */
   let differes: number[] = [];
   /**
-   * La page part vers l'autre fichier HTML (location.assign, ex. Offres depuis le menu ☰) : une
-   * couche fermée ensuite ne recule plus (son history.back annulerait le chargement en cours).
+   * L'écran change (autre écran du routeur, ou autre fichier HTML, ex. Partages ou Offres depuis le
+   * menu ☰) : une couche fermée d'ici là ne recule plus. Son history.back, asynchrone, annulerait le
+   * chargement de l'autre fichier, ou arriverait après le pushState de l'écran (WebKit : l'adresse
+   * revenait en arrière, l'écran non).
    */
   let depart = false;
 
@@ -134,11 +136,16 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
   }
 
   /**
-   * Départ vers l'autre fichier HTML : plus aucun retrait. Vrai si l'entrée en cours est celle
-   * d'une couche : le départ la remplace alors (location.replace), sans entrée en trop.
+   * Départ vers un autre écran ou l'autre fichier HTML : plus aucun retrait. Vrai si l'entrée en
+   * cours est celle d'une couche : le départ la remplace alors, sans entrée en trop.
    */
   function partir(): boolean {
     depart = true;
+    return idCourant() > 0;
+  }
+  /** Le routeur écrit l'entrée de l'écran : les retraits reprennent. Vrai : elle remplace celle d'une couche. */
+  function arriver(): boolean {
+    depart = false;
     return idCourant() > 0;
   }
   /** Page revenue du cache (bfcache, départ annulé ou « Précédent ») : les retraits reprennent. */
@@ -146,7 +153,7 @@ export function creerPrecedent(w: Pick<Window, "history" | "location">) {
     depart = false;
   }
 
-  return { ouvrir, surPop, retablirDefilement, partir, revenir, taille: () => pile.length };
+  return { ouvrir, surPop, retablirDefilement, partir, arriver, revenir, taille: () => pile.length };
 }
 
 const precedent = typeof window === "undefined" ? null : creerPrecedent(window);
@@ -167,7 +174,12 @@ export function surPopCouche(): boolean {
   return precedent?.surPop() ?? false;
 }
 
-/** Appelé par le routeur avant de charger l'autre fichier HTML ; vrai : remplacer l'entrée en cours. */
-export function partirVersAutrePage(): boolean {
+/** Appelé par le routeur avant de changer d'écran ou de charger l'autre fichier HTML ; vrai : remplacer l'entrée en cours. */
+export function partirDeLEcran(): boolean {
   return precedent?.partir() ?? false;
+}
+
+/** Appelé par le routeur quand il écrit l'entrée du nouvel écran ; vrai : remplacer l'entrée en cours. */
+export function arriverSurLEcran(): boolean {
+  return precedent?.arriver() ?? false;
 }
