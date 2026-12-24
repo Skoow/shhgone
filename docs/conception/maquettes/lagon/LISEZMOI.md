@@ -96,6 +96,12 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
+- 24 décembre (décisions du propriétaire) : la réponse à une question n'est plus vérifiée toute seule : elle part chez l'expéditeur, qui
+  la valide ou la refuse (bulle « Ta question » avec la réponse et deux boutons). Refusée ou mauvais code : bulle rouge avec une croix à
+  la place du message, et la vérification de la personne tombe. Message protégé ouvert : 30 s, durée fixe, compte à rebours affiché.
+  Demande répétée : seulement accepter et bloquer. La première identité ne se supprime jamais mais peut se mettre hors ligne.
+  Toute la bulle traduite et toute la ligne « Lire » se touchent. Bloquer une identité bloque les autres en silence : chez celui qui
+  bloque, rien ne montre que deux identités sont la même personne.
 - 24 décembre (corrections après tests) : une personne bloquée disparaît aussi de l'historique des appels ; bloquer depuis les demandes
   l'ajoute à « Bloqués » ; un message protégé ne se copie pas, ne s'épingle pas, ne se sélectionne pas (menu : « Supprimer » seul) ;
   une réponse faite d'espaces n'est pas une réponse ; code limité à 4 chiffres même collé ; rouge lisible en thème clair ; zone de

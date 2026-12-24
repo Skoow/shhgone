@@ -665,3 +665,9 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .app{--brx:#B3243F}.nuit .app,.app.nuit{--brx:#FF8F9C}
 .resul .li[disabled] .m span,.resul .li[disabled]>.ic{color:var(--brx)}.fois{color:var(--brx);box-shadow:inset 0 0 0 1.2px var(--brx)}.app :where(.dem .rond.d){color:var(--brx)!important}
 .trb::after,.voc .lire::after{content:"";position:absolute;inset:-12px -8px}
+/* Réponse ratée : bulle rouge avec une croix. Compte à rebours d'un message protégé ouvert. Réponse en attente de l'expéditeur. */
+.b.rate .peau{display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--br) 20%,var(--carte));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--br) 60%,transparent);color:var(--encre);font-size:14px}.b.rate .peau>.ic{width:26px;height:26px;flex:none;color:var(--brx)}.b.rate span{display:grid}.b.rate b{font-size:15.5px}
+.dec{font-style:normal;font-weight:600;margin-right:2px}.prot .quest.att{display:flex;align-items:center;justify-content:center;gap:7px;font-weight:500;font-size:14px;color:var(--gris);animation:app .3s}.quest.att .ic{width:16px;height:16px}
+.rdv.valide .rep{opacity:1;margin-top:4px}.rdv.valide .ok{display:flex;align-items:center;gap:6px;margin-top:6px;color:#35C98A;font-weight:600;font-size:14.5px}.rdv.valide .ok .ic{width:17px;height:17px}.b.moi.prot .peau{color:var(--encre)}.b.moi.prot .pied>span{color:var(--encre)}
+.trb::after,.voc .lire::after{right:-150px}.transc,.trad,.orig{cursor:pointer}
+.prot .quest.att .ic{flex:none}
