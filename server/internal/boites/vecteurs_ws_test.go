@@ -65,12 +65,13 @@ func vecteursAttendus() vecteursWS {
 		About: "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; " +
 			"lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, " +
 			"SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi " +
-			"par le client (0x02 et 0x05 à 0x08 ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
-			"(codes). 0x86 peut arriver à tout moment, avant ou après 0x85. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
+			"par le client (0x02 et 0x05 à 0x09 ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes " +
+			"(codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de " +
+			"0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. Octets d'exemple : SHA-256(UTF-8(« shhgone/" +
 			"vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ " +
 			"époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
 		Codes: map[string]int{"boite": RefusBoite, "pleine": RefusPleine, "trame": RefusTrame, "limite": RefusLimite,
-			"jeton": RefusJeton, "perime": RefusPerime, "no_point": RefusNoPoint, "requete": RefusRequete},
+			"jeton": RefusJeton, "perime": RefusPerime, "no_point": RefusNoPoint, "requete": RefusRequete, "fermee": RefusFermee},
 		Client: []messageWS{
 			m("abonner, deux boîtes", DemAbonner, map[string]string{"n": "2", "boite_0": x(ab.Boite[:]), "lecture_0": x(ab.Lecture[:]),
 				"depuis_0": u64(ab.Depuis), "boite_1": x(ab2.Boite[:]), "lecture_1": x(ab2.Lecture[:]), "depuis_1": u64(ab2.Depuis)},
@@ -86,6 +87,7 @@ func vecteursAttendus() vecteursWS {
 			m("poser le point", DemPoserPoint, map[string]string{"id": x(id[:]), "ecriture": x(e[:]), "point": x(pt)}, msgPoserPoint(id, e, pt)),
 			m("lire le point", DemLirePoint, map[string]string{"id": x(id[:]), "ecriture": x(e[:])}, msgLirePoint(id, e)),
 			m("relais d'appel", DemRelais, map[string]string{"id": x(id[:]), "boite": x(boite[:]), "lecture": x(l[:])}, msgRelais(id, boite, l)),
+			m("fermer", DemFermer, map[string]string{"id": x(id[:]), "boite": x(boite[:]), "lecture": x(l[:])}, msgFermer(id, boite, l)),
 		},
 		Serveur: []messageWS{
 			m("trame", EnrTrame, map[string]string{"boite": x(boite[:]), "rang": u64(4), "trame": x(tr)}, EnrTrameDe(boite, 4, tr)),
@@ -100,6 +102,9 @@ func vecteursAttendus() vecteursWS {
 			m("résultat de poser le point", EnrResultat, map[string]string{"id": x(id[:]), "donnees": ""}, EnrResultatDe(id, nil)),
 			m("résultat de lire le point", EnrResultat, map[string]string{"id": x(id[:]), "donnees": x(pt)}, EnrResultatDe(id, pt)),
 			m("résultat du relais d'appel", EnrResultat, map[string]string{"id": x(id[:]), "donnees": x(relais)}, EnrResultatDe(id, relais)),
+			m("refus, boîte fermée", EnrRefus, map[string]string{"id": x(id[:]), "code": "9"}, EnrRefusDe(id, RefusFermee)),
+			m("fermée", EnrFermee, map[string]string{"boite": x(boite[:])}, enrBoite(EnrFermee, boite)),
+			m("résultat de fermer", EnrResultat, map[string]string{"id": x(id[:]), "donnees": ""}, EnrResultatDe(id, nil)),
 		},
 	}
 }
@@ -153,7 +158,7 @@ func TestVecteursBoitesWS(t *testing.T) {
 			}
 		case DemPoserPoint:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"] && x(d.Point) == ch["point"]
-		case DemRelais:
+		case DemRelais, DemFermer:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Boite[:]) == ch["boite"] && x(d.Lecture[:]) == ch["lecture"]
 		case DemLirePoint:
 			ok = x(d.Id[:]) == ch["id"] && x(d.Ecriture[:]) == ch["ecriture"]

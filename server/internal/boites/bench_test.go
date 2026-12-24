@@ -63,6 +63,27 @@ func BenchmarkDeposer(bm *testing.B) {
 	}
 }
 
+// Fermeture d'une boîte de 16 trames et un point par un de ses lecteurs.
+func BenchmarkFermer(bm *testing.B) {
+	b := nouveauBanc(bm)
+	l := alea32()
+	ids := make([][16]byte, bm.N)
+	for i := range ids {
+		var e [32]byte
+		e, ids[i] = b.boite(bm, l)
+		b.deposer(bm, e, trames(MaxDepot))
+		if err := b.s.PoserPoint(e, point(1, 0)); err != nil {
+			bm.Fatal(err)
+		}
+	}
+	bm.ResetTimer()
+	for i := range bm.N {
+		if err := b.s.fermerPrevenir(ids[i], l); err != nil {
+			bm.Fatal(err)
+		}
+	}
+}
+
 func BenchmarkAcquitter(bm *testing.B) {
 	b := nouveauBanc(bm)
 	l := alea32()
@@ -118,7 +139,7 @@ func BenchmarkAbonner(bm *testing.B) {
 	_, id := b.boite(bm, l)
 	bm.ResetTimer()
 	for range bm.N {
-		if _, _, _, err := b.s.abonner(id, l); err != nil {
+		if _, _, _, _, err := b.s.abonner(id, l); err != nil {
 			bm.Fatal(err)
 		}
 	}

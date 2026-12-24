@@ -176,6 +176,10 @@ func msgRelais(id, boite [16]byte, l [32]byte) []byte {
 	return append(append(append([]byte{DemRelais}, id[:]...), boite[:]...), l[:]...)
 }
 
+func msgFermer(id, boite [16]byte, l [32]byte) []byte {
+	return append(append(append([]byte{DemFermer}, id[:]...), boite[:]...), l[:]...)
+}
+
 func msgVolatil(e [32]byte, tr []byte) []byte {
 	return append(append([]byte{DemVolatil}, e[:]...), tr...)
 }
@@ -1138,5 +1142,134 @@ func TestTrouEnDirect(t *testing.T) {
 	a.remettre(6, [][]byte{tr})
 	if len(c.file) != 3 {
 		t.Fatal("trou signalé sans rang manquant")
+	}
+}
+
+// Fermeture par le WebSocket : un lecteur, abonné ou non, ferme ; les abonnés, en direct ou en
+// rattrapage, reçoivent 0x88 aussitôt ; ensuite dépôt, volatile et point refusés (code 9), un
+// abonnement reçoit 0x88 à la place de 0x85, sur cette connexion comme sur une neuve.
+func TestFermerParLaConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	l1, l2 := alea32(), alea32()
+	e, id := b.boite(t, l1, l2)
+	b.deposer(t, e, trames(2))
+	fermee := enrBoite(EnrFermee, id)
+
+	bloque := b.ouvrir(t, 10, toujours)
+	bloque.envoyer(t, msgAbonner(Abonnement{id, l2, 0}))
+	bloque.recevoirTrames(t, id, 2, true)
+	retard := b.ouvrir(t, 0, toujours)
+	retard.envoyer(t, msgAbonner(Abonnement{id, l2, 0}))
+
+	c := b.ouvrir(t, 10, toujours)
+	c.envoyer(t, msgFermer([16]byte{1}, id, l1))
+	if m := c.lire(t); !bytes.Equal(m, EnrResultatDe([16]byte{1}, nil)) {
+		t.Fatalf("%x", m)
+	}
+	if m := bloque.lire(t); !bytes.Equal(m, fermee) {
+		t.Fatalf("abonné en direct : %x", m)
+	}
+	for vu := false; !vu; {
+		vu = bytes.Equal(retard.lire(t), fermee)
+	}
+	if n := b.compter(t, `SELECT count(*) FROM trames`); n != 0 {
+		t.Fatal(n, "trames gardées")
+	}
+
+	for i, m := range [][]byte{
+		msgDeposer([16]byte{2}, e, trames(1)),
+		msgPoserPoint([16]byte{3}, e, point(1, 1)),
+		msgLirePoint([16]byte{4}, e),
+		msgCreer([16]byte{5}, e, [][32]byte{alea32()}, nil),
+	} {
+		c.envoyer(t, m)
+		if r := c.lire(t); !bytes.Equal(r, EnrRefusDe([16]byte{byte(i + 2)}, RefusFermee)) {
+			t.Fatalf("demande %d : %x", i, r)
+		}
+	}
+	c.envoyer(t, msgVolatil(e, trame(true)))
+	if r := c.lire(t); !bytes.Equal(r, EnrRefusDe([16]byte{}, RefusFermee)) {
+		t.Fatalf("volatile : %x", r)
+	}
+	bloque.rien(t, 50*time.Millisecond)
+	c.envoyer(t, msgFermer([16]byte{6}, id, l2))
+	if m := c.lire(t); !bytes.Equal(m, EnrResultatDe([16]byte{6}, nil)) {
+		t.Fatalf("seconde fermeture : %x", m)
+	}
+
+	c.envoyer(t, msgAbonner(Abonnement{id, l1, 0}))
+	if m := c.lire(t); !bytes.Equal(m, fermee) {
+		t.Fatalf("abonnement après fermeture : %x", m)
+	}
+	retour := b.ouvrir(t, 10, toujours)
+	retour.envoyer(t, msgAbonner(Abonnement{id, l2, 2}))
+	if m := retour.lire(t); !bytes.Equal(m, fermee) {
+		t.Fatalf("reconnexion : %x", m)
+	}
+	retour.rien(t, 50*time.Millisecond)
+	retour.envoyer(t, msgAbonner(Abonnement{id, alea32(), 0}))
+	if m := retour.lire(t); !bytes.Equal(m, enrBoite(EnrAbonnementRefuse, id)) {
+		t.Fatalf("non-lecteur d'une boîte fermée : %x", m)
+	}
+}
+
+// Fermeture refusée par le WebSocket : non-lecteur ou boîte inconnue (code 1, mêmes octets),
+// limite de l'adresse (code 4) ; la boîte reste ouverte et ses abonnés ne reçoivent rien.
+func TestFermerRefuseParLaConnexion(t *testing.T) {
+	b := nouveauBanc(t)
+	l := alea32()
+	e, id := b.boite(t, l)
+	abonne := b.ouvrir(t, 10, toujours)
+	abonne.envoyer(t, msgAbonner(Abonnement{id, l, 0}))
+	abonne.recevoirTrames(t, id, 0, true)
+	permis := true
+	c := b.ouvrirLim(t, 10, Limites{Demande: sansPlafond, Depot: toujours, Octets: octetsLibres, Message: libres,
+		Point: func() bool { return permis }, Jeton: toujours})
+	for i, x := range []struct {
+		boite [16]byte
+		j     [32]byte
+	}{{id, alea32()}, {id, e}, {[16]byte{9}, l}} {
+		c.envoyer(t, msgFermer([16]byte{byte(i + 1)}, x.boite, x.j))
+		if r := c.lire(t); !bytes.Equal(r, EnrRefusDe([16]byte{byte(i + 1)}, RefusBoite)) {
+			t.Fatalf("%d : %x", i, r)
+		}
+	}
+	permis = false
+	c.envoyer(t, msgFermer([16]byte{7}, id, l))
+	if r := c.lire(t); !bytes.Equal(r, EnrRefusDe([16]byte{7}, RefusLimite)) {
+		t.Fatalf("%x", r)
+	}
+	abonne.rien(t, 50*time.Millisecond)
+	if n := b.compter(t, `SELECT count(*) FROM boites WHERE fermee=1`); n != 0 {
+		t.Fatal("boîte fermée par un refus")
+	}
+	if p := b.deposer(t, e, trames(1)); p != 1 {
+		t.Fatal(p)
+	}
+}
+
+// Fermetures et abonnements en même temps : chaque abonné apprend la fermeture, par 0x88 à
+// l'abonnement ou en direct, jamais 0x85 seul.
+func TestFermerPendantAbonnements(t *testing.T) {
+	b := nouveauBanc(t)
+	for range 20 {
+		l := alea32()
+		_, id := b.boite(t, l)
+		var cs []*client
+		for range 4 {
+			cs = append(cs, b.ouvrir(t, 10, toujours))
+		}
+		var wg sync.WaitGroup
+		for _, c := range cs {
+			wg.Go(func() { c.envoyer(t, msgAbonner(Abonnement{id, l, 0})) })
+		}
+		f := b.ouvrir(t, 10, toujours)
+		f.envoyer(t, msgFermer([16]byte{1}, id, l))
+		wg.Wait()
+		for _, c := range cs {
+			for vu := false; !vu; {
+				vu = bytes.Equal(c.lire(t), enrBoite(EnrFermee, id))
+			}
+		}
 	}
 }

@@ -113,8 +113,8 @@ type connexion struct {
 //     0x83 code 2, renvoyé plus tard comme une boîte pleine ; dépôt refusé ensuite : rendus) ;
 //   - Message (limits.AllowMessage) : seau de la boîte, pris avant l'écriture d'un dépôt (refus :
 //     0x83 code 4 ; dépôt refusé ensuite : rendu) ;
-//   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point et chaque demande de relais
-//     (refus : 0x83 code 4).
+//   - Point (limits.AllowPoint) : avant chaque pose ou lecture du point, chaque demande de relais
+//     et chaque fermeture (refus : 0x83 code 4).
 //   - Jeton (limits.AllowRecherche de l'adresse) : avant la vérification d'un jeton « demande »
 //     (création, signature RSA), comme les routes de l'annuaire sans session (refus : 0x83 code 4).
 //
@@ -386,6 +386,14 @@ func (c *connexion) traiter(d Demande, lim Limites) int {
 			return CodeInterne
 		}
 		return c.repondre(EnrResultatDe(d.Id, r))
+	case DemFermer:
+		if !lim.Point() {
+			return c.repondre(EnrRefusDe(d.Id, RefusLimite))
+		}
+		if err := c.s.fermerPrevenir(d.Boite, d.Lecture); err != nil {
+			return c.refuser(d.Id, err, RefusRequete)
+		}
+		return c.repondre(EnrResultatDe(d.Id, nil))
 	}
 	return 0
 }
@@ -425,6 +433,8 @@ func (c *connexion) refuser(id [16]byte, err error, requete byte) int {
 	switch {
 	case errors.Is(err, ErrBoite):
 		code = RefusBoite
+	case errors.Is(err, ErrFermee):
+		code = RefusFermee
 	case errors.Is(err, ErrPleine):
 		code = RefusPleine
 	case errors.Is(err, ErrRequete):
@@ -445,9 +455,11 @@ func (c *connexion) refuser(id [16]byte, err error, requete byte) int {
 
 // abonner : chaque abonnement vérifié par Service.abonner, puis rattrapé par l'écrivain depuis
 // max(curseur du lecteur, depuis), depuis borné au dernier rang de la boîte (boîte effacée puis
-// recréée : rangs repartis de 1) ; boîte inconnue ou jeton faux : 0x84 ; trames effacées par
-// l'âge au-delà de ce point : 0x86 d'abord, et le rattrapage part du trou. Lire n'est jamais appelée pour une boîte sans cette
-// vérification réussie sur la connexion.
+// recréée : rangs repartis de 1) ; boîte inconnue ou jeton faux : 0x84 ; boîte fermée : 0x88, sans
+// abonnement ; trames effacées par l'âge au-delà de ce point : 0x86 d'abord, et le rattrapage part
+// du trou. Lire n'est jamais appelée pour une boîte sans cette vérification réussie sur la
+// connexion. État lu et abonnement inscrit sous le verrou de la tranche : une fermeture passe
+// avant (0x88 ici) ou après (0x88 par fermerPrevenir), jamais entre les deux.
 func (c *connexion) abonner(l []Abonnement) int {
 	if c.demandes += len(l); c.demandes > MaxAbonnements {
 		return CodeAbonnements
@@ -456,9 +468,21 @@ func (c *connexion) abonner(l []Abonnement) int {
 		if c.abos[x.Boite] != nil {
 			return CodeInvalide
 		}
-		curseur, rang, trou, err := c.s.abonner(x.Boite, x.Lecture)
-		if errors.Is(err, ErrBoite) {
-			if code := c.repondre(enrBoite(EnrAbonnementRefuse, x.Boite)); code != 0 {
+		t := c.s.tranche(x.Boite)
+		t.mu.Lock()
+		curseur, rang, trou, fermee, err := c.s.abonner(x.Boite, x.Lecture)
+		var a *abonnement
+		if err == nil && !fermee {
+			a = &abonnement{c: c, boite: x.Boite, curseur: max(curseur, min(x.Depuis, rang)), lecteur: lecteur(x.Lecture), lu: curseur}
+			t.inscrire(a)
+		}
+		t.mu.Unlock()
+		if errors.Is(err, ErrBoite) || fermee {
+			enr := byte(EnrAbonnementRefuse)
+			if fermee {
+				enr = EnrFermee
+			}
+			if code := c.repondre(enrBoite(enr, x.Boite)); code != 0 {
 				return code
 			}
 			continue
@@ -466,9 +490,7 @@ func (c *connexion) abonner(l []Abonnement) int {
 		if err != nil {
 			return CodeInterne
 		}
-		a := &abonnement{c: c, boite: x.Boite, curseur: max(curseur, min(x.Depuis, rang)), lecteur: lecteur(x.Lecture), lu: curseur}
 		c.abos[x.Boite] = a
-		c.s.inscrire(a)
 		if a.curseur < trou {
 			a.curseur = trou
 			if code := c.repondre(enrBoite(EnrTrou, x.Boite)); code != 0 {

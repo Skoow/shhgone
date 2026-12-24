@@ -1,5 +1,5 @@
 {
-  "about": "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi par le client (0x02 et 0x05 à 0x08 ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes (codes). 0x86 peut arriver à tout moment, avant ou après 0x85. Octets d'exemple : SHA-256(UTF-8(« shhgone/vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
+  "about": "Protocole du WebSocket des boîtes de conversation (GET /api/boxes/ws ; server/internal/boites/protocole.go ; lot de corrections du 16 décembre 2026, tâche 7), écrit par le serveur Go (server/internal/boites/vecteurs_ws_test.go, SHH_GEN_BOITES_WS=1). Messages binaires, entiers gros-boutistes. id : identifiant de requête de 16 octets choisi par le client (0x02 et 0x05 à 0x09 ; celui d'un dépôt le rend idempotent). 0x83 : une seule table de codes (codes). 0x86 peut arriver à tout moment, avant ou après 0x85. 0x88 (boîte fermée, définitif) : à la place de 0x85 à l'abonnement, ou à tout moment ensuite ; le client ignore alors tout autre enregistrement de cette boîte. Octets d'exemple : SHA-256(UTF-8(« shhgone/vecteurs/boites-ws-v1/ » + étiquette)) répété ; trame : « SHC4 » ‖ drapeaux ‖ remplissage ; point : « SHP1 » ‖ époque u64 ‖ remplissage. Hex minuscule ; voir engine/vectors/README.md.",
   "client": [
     {
       "champs": {
@@ -98,10 +98,21 @@
       "label": "relais d'appel",
       "octets": "08e1515970170258bf6b0d709f7eb1e6e3c1f57d40fcc5e8aaa144289e099f024a935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e",
       "type": 8
+    },
+    {
+      "champs": {
+        "boite": "c1f57d40fcc5e8aaa144289e099f024a",
+        "id": "e1515970170258bf6b0d709f7eb1e6e3",
+        "lecture": "935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e"
+      },
+      "label": "fermer",
+      "octets": "09e1515970170258bf6b0d709f7eb1e6e3c1f57d40fcc5e8aaa144289e099f024a935fc545bcb8565acf80c35ac1a68b747654ba432d5abea838257bb93a4d4f2e",
+      "type": 9
     }
   ],
   "codes": {
     "boite": 1,
+    "fermee": 9,
     "jeton": 5,
     "limite": 4,
     "no_point": 7,
@@ -216,6 +227,32 @@
       },
       "label": "résultat du relais d'appel",
       "octets": "87e1515970170258bf6b0d709f7eb1e6e37b2275726c73223a5b227475726e3a72656c6169732e6578616d706c653a33343738225d2c22757365726e616d65223a22313a6161616161616161616161616161616161616161616161616161616161616161222c2263726564656e7469616c223a226262626262626262626262626262626262626262626262626262623d222c2274746c5f73223a31343430307d",
+      "type": 135
+    },
+    {
+      "champs": {
+        "code": "9",
+        "id": "e1515970170258bf6b0d709f7eb1e6e3"
+      },
+      "label": "refus, boîte fermée",
+      "octets": "83e1515970170258bf6b0d709f7eb1e6e309",
+      "type": 131
+    },
+    {
+      "champs": {
+        "boite": "c1f57d40fcc5e8aaa144289e099f024a"
+      },
+      "label": "fermée",
+      "octets": "88c1f57d40fcc5e8aaa144289e099f024a",
+      "type": 136
+    },
+    {
+      "champs": {
+        "donnees": "",
+        "id": "e1515970170258bf6b0d709f7eb1e6e3"
+      },
+      "label": "résultat de fermer",
+      "octets": "87e1515970170258bf6b0d709f7eb1e6e3",
       "type": 135
     }
   ]

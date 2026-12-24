@@ -9,13 +9,15 @@ import (
 	"github.com/skoow/shhdrop/server/internal/store"
 )
 
-// Schéma de messagerie.db, version 1 (plan de l'étape 2 de la messagerie, décisions 11 à 14).
+// Schéma de messagerie.db, version 2 (plan de l'étape 2 de la messagerie, décisions 11 à 14).
 // Mêmes PRAGMA que shares.db (secure_delete compris), 0600, jamais sauvegardée
 // (deploy/sauvegarder.sh) : la rétention de 7 jours vaut aussi pour les copies. Jours depuis
 // 1970 UTC ; aucune heure, aucun compte, aucune IP, aucun jeton.
 // boites : boite (16, SHA-256(« …/id » ‖ v)[:16]) ; v (SHA-256(« …/verif » ‖ ecriture)) ; jour de
 // création ; jour du dernier dépôt ou abonnement ; dernier rang donné (0 : jamais utilisée) ; trou
-// (plus grand rang effacé par l'âge) ; point de reprise scellé (65 536) et son époque (u64, 0 : aucun).
+// (plus grand rang effacé par l'âge) ; point de reprise scellé (65 536) et son époque (u64, 0 : aucun) ;
+// fermee (version 2 ; 1 : conversation finie, définitif : plus aucun dépôt, ni trame ni point gardés ;
+// ni qui l'a fermée ni quand).
 // lecteurs : empreinte l (SHA-256(« …/lecteur » ‖ jeton)) et curseur (dernier rang acquitté).
 // trames : telles que reçues, avec le jour du dépôt ; id (identifiant du dépôt) sur la dernière
 // trame d'un dépôt seulement, NULL sur les autres.
@@ -28,7 +30,8 @@ CREATE TABLE IF NOT EXISTS boites(
   rang INTEGER NOT NULL CHECK(typeof(rang)='integer' AND rang >= 0),
   trou INTEGER NOT NULL CHECK(typeof(trou)='integer' AND trou >= 0),
   epoque INTEGER NOT NULL CHECK(typeof(epoque)='integer'),
-  point BLOB CHECK(point IS NULL OR (typeof(point)='blob' AND length(point)=65536))) WITHOUT ROWID;
+  point BLOB CHECK(point IS NULL OR (typeof(point)='blob' AND length(point)=65536)),
+  fermee INTEGER NOT NULL DEFAULT 0 CHECK(fermee IN (0, 1))) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS lecteurs(
   boite BLOB NOT NULL REFERENCES boites(boite) ON DELETE CASCADE,
   l BLOB NOT NULL CHECK(typeof(l)='blob' AND length(l)=32),
@@ -43,10 +46,13 @@ CREATE TABLE IF NOT EXISTS trames(
   PRIMARY KEY(boite, rang)) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS trames_id ON trames(boite, id);
 CREATE INDEX IF NOT EXISTS trames_jour ON trames(jour);
-PRAGMA user_version=1;`
+PRAGMA user_version=2;`
 
 // VersionBase : version du schéma de messagerie.db.
-const VersionBase = 1
+const VersionBase = 2
+
+// versLa2 : colonne fermee ajoutée à une base de version 1, les lignes gardées (0 : ouverte).
+const versLa2 = `ALTER TABLE boites ADD COLUMN fermee INTEGER NOT NULL DEFAULT 0 CHECK(fermee IN (0, 1))`
 
 // ErrBasePlusRecente : messagerie.db écrite par une version plus récente ; message fixe.
 var ErrBasePlusRecente = errors.New("messagerie.db créée par une version plus récente de Shhgone : refus d'ouvrir")
@@ -74,6 +80,12 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		db.Close()
 		return nil, ErrBasePlusRecente
 	}
+	if v == 1 {
+		if err := migrer(db); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("migration de messagerie.db : %w", err)
+		}
+	}
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("création du schéma de messagerie.db : %w", err)
@@ -85,4 +97,20 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		}
 	}
 	return db, nil
+}
+
+// migrer : de la version 1 à la 2, tout ou rien (la version est posée dans la même transaction).
+func migrer(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(versLa2); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`PRAGMA user_version=2`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

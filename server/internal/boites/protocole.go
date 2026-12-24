@@ -23,12 +23,14 @@ import (
 //   - 0x06 poser le point : id ‖ ecriture 32 ‖ point (TaillePoint) ;
 //   - 0x07 lire le point : id ‖ ecriture 32 ;
 //   - 0x08 relais d'appel : id ‖ boite 16 ‖ lecture 32 (seulement pour une boîte abonnée sur cette
-//     connexion avec ce jeton de lecture, sinon RefusBoite ; appels fermés : RefusRequete).
+//     connexion avec ce jeton de lecture, sinon RefusBoite ; appels fermés : RefusRequete) ;
+//   - 0x09 fermer : id ‖ boite 16 ‖ lecture 32 (par un lecteur de la boîte, abonné ou non, sinon
+//     RefusBoite ; définitif ; déjà fermée : même résultat).
 //
 // Serveur → client :
 //   - 0x81 trame : boite ‖ rang u64 ‖ trame (rang 0 : volatile) ;
 //   - 0x82 accusé : id ‖ premier u64 (après la transaction du dépôt) ;
-//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x08 (id nul pour un 0x04) ; une seule table
+//   - 0x83 refus : id ‖ code u8, pour 0x02 et 0x05 à 0x09 (id nul pour un 0x04) ; une seule table
 //     (Refus…) ; RefusPleine : boîte pleine ou budget de la messagerie atteint (renvoyer plus
 //     tard) ; RefusLimite : seau de la connexion ou de la boîte (60 dépôts par minute) vide ;
 //   - 0x84 abonnement refusé : boite (boîte inconnue et jeton de lecture faux : mêmes octets) ;
@@ -36,7 +38,10 @@ import (
 //   - 0x86 trou : boite (trames non acquittées effacées par l'âge : retour par le point de
 //     reprise) ; à tout moment, avant ou après 0x85 ;
 //   - 0x87 résultat : id ‖ données (0x05 : boite 16 ; 0x06 : rien ; 0x07 : point ; 0x08 : JSON
-//     {urls, username, credential, ttl_s}).
+//     {urls, username, credential, ttl_s} ; 0x09 : rien) ;
+//   - 0x88 fermée : boite (conversation finie, définitif) : à la place de 0x85 pour un abonnement
+//     à une boîte fermée, et à chaque abonné quand elle le devient. Le client ignore ensuite tout
+//     enregistrement de cette boîte (une trame déjà en file peut encore suivre).
 const (
 	DemAbonner    = 0x01
 	DemDeposer    = 0x02
@@ -46,6 +51,7 @@ const (
 	DemPoserPoint = 0x06
 	DemLirePoint  = 0x07
 	DemRelais     = 0x08
+	DemFermer     = 0x09
 
 	EnrTrame            = 0x81
 	EnrAccuse           = 0x82
@@ -54,6 +60,7 @@ const (
 	EnrAJour            = 0x85
 	EnrTrou             = 0x86
 	EnrResultat         = 0x87
+	EnrFermee           = 0x88
 
 	RefusBoite   = 1 // boîte inconnue ou jeton d'écriture faux
 	RefusPleine  = 2
@@ -63,6 +70,7 @@ const (
 	RefusPerime  = 6 // point d'une époque déjà atteinte
 	RefusNoPoint = 7 // boîte connue, aucun point encore
 	RefusRequete = 8 // requête refusée (lecteurs, point mal formé)
+	RefusFermee  = 9 // boîte fermée : conversation finie, ne pas renvoyer
 
 	// LimiteLecture : SetReadLimit du WebSocket ; plus grande demande : un dépôt de MaxDepot
 	// trames (66 290 octets) ; la création borne son jeton à ce qui reste.
@@ -101,11 +109,11 @@ type Abonnement struct {
 type Demande struct {
 	Type        byte
 	Abonnements []Abonnement // 0x01
-	Id          [16]byte     // 0x02, 0x05 à 0x08
+	Id          [16]byte     // 0x02, 0x05 à 0x09
 	Ecriture    [32]byte     // 0x02, 0x04 à 0x07
 	Trames      [][]byte     // 0x02 (1 à MaxDepot), 0x04 (une) ; sous-tranches du message
-	Boite       [16]byte     // 0x03, 0x08
-	Lecture     [32]byte     // 0x03, 0x08
+	Boite       [16]byte     // 0x03, 0x08, 0x09
+	Lecture     [32]byte     // 0x03, 0x08, 0x09
 	Rang        uint64       // 0x03
 	Lecteurs    [][32]byte   // 0x05
 	Jeton       []byte       // 0x05 (nil : remplacement) ; sous-tranche du message
@@ -183,7 +191,7 @@ func LireDemande(b []byte) (Demande, error) {
 			return Demande{}, ErrProtocole
 		}
 		d.Id, d.Ecriture = [16]byte(p), [32]byte(p[16:])
-	case DemRelais:
+	case DemRelais, DemFermer:
 		if len(p) != 64 {
 			return Demande{}, ErrProtocole
 		}
@@ -217,5 +225,5 @@ func EnrResultatDe(id [16]byte, donnees []byte) []byte {
 	return append(append(append(make([]byte, 0, 17+len(donnees)), EnrResultat), id[:]...), donnees...)
 }
 
-// enrBoite : 0x84, 0x85 ou 0x86 suivi de la boîte.
+// enrBoite : 0x84, 0x85, 0x86 ou 0x88 suivi de la boîte.
 func enrBoite(t byte, boite [16]byte) []byte { return append([]byte{t}, boite[:]...) }
