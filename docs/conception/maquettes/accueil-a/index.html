@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#04060B">
+<title>Shhgone, la messagerie où l'on sait à qui l'on parle</title>
+<meta name="description" content="Messagerie chiffrée de bout en bout pour iPhone et Android. Tes proches peuvent prouver que c'est bien eux, et la preuve reste entre vous : notre serveur ne lit rien.">
+<link rel="preload" href="funnel-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg class="planche" aria-hidden="true" width="0" height="0">
+<symbol id="i-seal-check" viewBox="0 0 256 256"><path d="M225.86,102.82c-3.77-3.94-7.67-8-9.14-11.57-1.36-3.27-1.44-8.69-1.52-13.94-.15-9.76-.31-20.82-8-28.51s-18.75-7.85-28.51-8c-5.25-.08-10.67-.16-13.94-1.52-3.56-1.47-7.63-5.37-11.57-9.14C146.28,23.51,138.44,16,128,16s-18.27,7.51-25.18,14.14c-3.94,3.77-8,7.67-11.57,9.14C88,40.64,82.56,40.72,77.31,40.8c-9.76.15-20.82.31-28.51,8S41,67.55,40.8,77.31c-.08,5.25-.16,10.67-1.52,13.94-1.47,3.56-5.37,7.63-9.14,11.57C23.51,109.72,16,117.56,16,128s7.51,18.27,14.14,25.18c3.77,3.94,7.67,8,9.14,11.57,1.36,3.27,1.44,8.69,1.52,13.94.15,9.76.31,20.82,8,28.51s18.75,7.85,28.51,8c5.25.08,10.67.16,13.94,1.52,3.56,1.47,7.63,5.37,11.57,9.14C109.72,232.49,117.56,240,128,240s18.27-7.51,25.18-14.14c3.94-3.77,8-7.67,11.57-9.14,3.27-1.36,8.69-1.44,13.94-1.52,9.76-.15,20.82-.31,28.51-8s7.85-18.75,8-28.51c.08-5.25.16-10.67,1.52-13.94,1.47-3.56,5.37-7.63,9.14-11.57C232.49,146.28,240,138.44,240,128S232.49,109.73,225.86,102.82Zm-11.55,39.29c-4.79,5-9.75,10.17-12.38,16.52-2.52,6.1-2.63,13.07-2.73,19.82-.1,7-.21,14.33-3.32,17.43s-10.39,3.22-17.43,3.32c-6.75.1-13.72.21-19.82,2.73-6.35,2.63-11.52,7.59-16.52,12.38S132,224,128,224s-9.15-4.92-14.11-9.69-10.17-9.75-16.52-12.38c-6.1-2.52-13.07-2.63-19.82-2.73-7-.1-14.33-.21-17.43-3.32s-3.22-10.39-3.32-17.43c-.1-6.75-.21-13.72-2.73-19.82-2.63-6.35-7.59-11.52-12.38-16.52S32,132,32,128s4.92-9.15,9.69-14.11,9.75-10.17,12.38-16.52c2.52-6.1,2.63-13.07,2.73-19.82.1-7,.21-14.33,3.32-17.43S70.51,56.9,77.55,56.8c6.75-.1,13.72-.21,19.82-2.73,6.35-2.63,11.52-7.59,16.52-12.38S124,32,128,32s9.15,4.92,14.11,9.69,10.17,9.75,16.52,12.38c6.1,2.52,13.07,2.63,19.82,2.73,7,.1,14.33.21,17.43,3.32s3.22,10.39,3.32,17.43c.1,6.75.21,13.72,2.73,19.82,2.63,6.35,7.59,11.52,12.38,16.52S224,124,224,128,219.08,137.15,214.31,142.11ZM173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34Z"/></symbol>
+<symbol id="i-video-camera" viewBox="0 0 256 256"><path d="M251.77,73a8,8,0,0,0-8.21.39L208,97.05V72a16,16,0,0,0-16-16H32A16,16,0,0,0,16,72V184a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V159l35.56,23.71A8,8,0,0,0,248,184a8,8,0,0,0,8-8V80A8,8,0,0,0,251.77,73ZM192,184H32V72H192V184Zm48-22.95-32-21.33V116.28L240,95Z"/></symbol>
+<symbol id="i-microphone" viewBox="0 0 256 256"><path d="M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z"/></symbol>
+<symbol id="i-lock-simple" viewBox="0 0 256 256"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z"/></symbol>
+<symbol id="i-lock-simple-open" viewBox="0 0 256 256"><path d="M208,80H96V56a32,32,0,0,1,32-32c15.37,0,29.2,11,32.16,25.59a8,8,0,0,0,15.68-3.18C171.32,24.15,151.2,8,128,8A48.05,48.05,0,0,0,80,56V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm0,128H48V96H208V208Z"/></symbol>
+<symbol id="i-check" viewBox="0 0 256 256"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></symbol>
+<symbol id="i-translate" viewBox="0 0 256 256"><path d="M247.15,212.42l-56-112a8,8,0,0,0-14.31,0l-21.71,43.43A88,88,0,0,1,108,126.93,103.65,103.65,0,0,0,135.69,64H160a8,8,0,0,0,0-16H104V32a8,8,0,0,0-16,0V48H32a8,8,0,0,0,0,16h87.63A87.76,87.76,0,0,1,96,116.35a87.74,87.74,0,0,1-19-31,8,8,0,1,0-15.08,5.34A103.63,103.63,0,0,0,84,127a87.55,87.55,0,0,1-52,17,8,8,0,0,0,0,16,103.46,103.46,0,0,0,64-22.08,104.18,104.18,0,0,0,51.44,21.31l-26.6,53.19a8,8,0,0,0,14.31,7.16L148.94,192h70.11l13.79,27.58A8,8,0,0,0,240,224a8,8,0,0,0,7.15-11.58ZM156.94,176,184,121.89,211.05,176Z"/></symbol>
+<symbol id="i-play" viewBox="0 0 256 256"><path d="M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z"/></symbol>
+<symbol id="i-text-aa" viewBox="0 0 256 256"><path d="M87.24,52.59a8,8,0,0,0-14.48,0l-64,136a8,8,0,1,0,14.48,6.81L39.9,160h80.2l16.66,35.4a8,8,0,1,0,14.48-6.81ZM47.43,144,80,74.79,112.57,144ZM200,96c-12.76,0-22.73,3.47-29.63,10.32a8,8,0,0,0,11.26,11.36c3.8-3.77,10-5.68,18.37-5.68,13.23,0,24,9,24,20v3.22A42.76,42.76,0,0,0,200,128c-22.06,0-40,16.15-40,36s17.94,36,40,36a42.73,42.73,0,0,0,24-7.25,8,8,0,0,0,16-.75V132C240,112.15,222.06,96,200,96Zm0,88c-13.23,0-24-9-24-20s10.77-20,24-20,24,9,24,20S213.23,184,200,184Z"/></symbol>
+<symbol id="i-camera" viewBox="0 0 256 256"><path d="M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,72h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z"/></symbol>
+<symbol id="porte" viewBox="0 0 1000 1000">
+  <rect width="1000" height="1000" fill="#131c33"/>
+  <g stroke="#1a2542" stroke-width="3"><path d="M0 120H1000M0 240H1000M0 360H1000M0 480H1000M0 600H1000M0 720H1000"/><path d="M90 0V120M310 0V120M530 0V120M750 0V120M970 0V120M200 120V240M420 120V240M860 120V240M90 240V360M750 360V480M970 240V360M200 480V600M860 480V600M90 600V720M750 600V720M970 600V720M200 720V790M860 720V790"/></g>
+  <circle cx="500" cy="250" r="430" fill="url(#halo)"/>
+  <rect x="128" y="286" width="196" height="262" rx="6" fill="#0b1224"/>
+  <rect x="140" y="298" width="172" height="238" fill="#e9b25f"/>
+  <path d="M140 298h172v238H140z" fill="url(#rideau)"/>
+  <path d="M226 298v238M140 414h172" stroke="#0b1224" stroke-width="10"/>
+  <rect x="116" y="548" width="220" height="16" rx="3" fill="#0b1224"/>
+  <rect x="690" y="286" width="196" height="262" rx="6" fill="#0b1224"/>
+  <rect x="702" y="298" width="172" height="238" fill="#18223f"/>
+  <path d="M788 298v238M702 414h172" stroke="#0b1224" stroke-width="10"/>
+  <rect x="678" y="548" width="220" height="16" rx="3" fill="#0b1224"/>
+  <rect x="384" y="318" width="232" height="472" rx="8" fill="#0a1020"/>
+  <rect x="400" y="334" width="200" height="456" rx="4" fill="#23564f"/>
+  <rect x="420" y="358" width="70" height="150" rx="3" fill="#2f6f66"/><rect x="510" y="358" width="70" height="150" rx="3" fill="#2f6f66"/>
+  <rect x="420" y="540" width="160" height="210" rx="3" fill="#1d4a44"/>
+  <circle cx="572" cy="560" r="9" fill="#f0c27a"/>
+  <rect x="452" y="640" width="96" height="16" rx="8" fill="#0f2c29"/>
+  <path d="M470 232h60l14 42h-88z" fill="#f6cf8e"/><rect x="494" y="204" width="12" height="30" fill="#0a1020"/>
+  <rect x="640" y="620" width="62" height="42" rx="6" fill="#e8ecf5"/><path d="M658 652v-22l-8 6M672 632h16l-16 20h16" stroke="#131c33" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M250 790c-8-70-44-96-44-150 40 14 52 60 56 96 0-70 20-120 54-150 12 60-10 110-30 150 30-40 60-50 84-50-10 50-50 80-90 104z" fill="#1f6b4c"/>
+  <path d="M218 780h112l-14 86h-84z" fill="#b3653f"/>
+  <rect x="0" y="866" width="1000" height="134" fill="#080d19"/>
+  <rect x="330" y="790" width="340" height="38" fill="#1c2540"/><rect x="290" y="828" width="420" height="38" fill="#161e36"/>
+  <rect x="420" y="772" width="160" height="18" rx="4" fill="#3a2a2a"/>
+  <ellipse cx="500" cy="900" rx="330" ry="40" fill="#f2b05a" opacity=".07"/>
+</symbol>
+<defs>
+  <radialGradient id="halo"><stop offset="0" stop-color="#f2b05a" stop-opacity=".42"/><stop offset=".45" stop-color="#f2b05a" stop-opacity=".12"/><stop offset="1" stop-color="#f2b05a" stop-opacity="0"/></radialGradient>
+  <linearGradient id="rideau" x2="1" y2="0"><stop offset="0" stop-color="#b9772f" stop-opacity=".7"/><stop offset=".3" stop-color="#b9772f" stop-opacity="0"/><stop offset=".7" stop-color="#b9772f" stop-opacity="0"/><stop offset="1" stop-color="#b9772f" stop-opacity=".7"/></linearGradient>
+</defs>
+</svg>
+<a class="saut" href="#photo">Aller au contenu</a>
+
+<header class="haut">
+  <a class="marque" href="/" aria-label="Shhgone, accueil"><svg class="logo" viewBox="0 -34 194.556 45.7" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5"><path stroke-linecap="round" d="M19.344 -25.425A8.3 6.35 0 1 0 12.156 -15.9A8.8 7 0 0 1 18.897 -13.4"/><path d="M30.956 -34V0M30.956 -12A9.5 9.5 0 0 1 49.956 -12V0M59.456 -34V0M59.456 -12A9.5 9.5 0 0 1 78.456 -12V0"/></g><g class="pts"><path d="M18.649 -8.624a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0" fill-opacity="1"/><path d="M16.67 -4.133a2.04 2.04 0 1 0 4.08 0a2.04 2.04 0 1 0 -4.08 0" fill-opacity="0.97"/><path d="M12.535 -1.82a1.78 1.78 0 1 0 3.56 0a1.78 1.78 0 1 0 -3.56 0" fill-opacity="0.87"/><path d="M7.771 -1.611a1.52 1.52 0 1 0 3.04 0a1.52 1.52 0 1 0 -3.04 0" fill-opacity="0.71"/><path d="M3.099 -3.824a1.26 1.26 0 1 0 2.52 0a1.26 1.26 0 1 0 -2.52 0" fill-opacity="0.49"/><path d="M0 -8.482a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" fill-opacity="0.2"/><path d="M85.58 -17a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 -12a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 -7a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 8a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M90.626 -22a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M90.626 -2a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M90.626 8a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M95.671 -22a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M95.671 -2a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M95.671 8a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M100.717 -22a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0M100.717 -2a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0M100.717 8a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0"/><path d="M105.763 -22a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -17a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -12a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -7a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -2a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 3a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 8a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M114.038 -17a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M114.038 -12a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M114.038 -7a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M119.084 -22a2.172 2.172 0 1 0 4.344 0a2.172 2.172 0 1 0 -4.344 0M119.084 -2a2.172 2.172 0 1 0 4.344 0a2.172 2.172 0 1 0 -4.344 0"/><path d="M124.13 -22a2.126 2.126 0 1 0 4.252 0a2.126 2.126 0 1 0 -4.252 0M124.13 -2a2.126 2.126 0 1 0 4.252 0a2.126 2.126 0 1 0 -4.252 0M129.176 -22a2.08 2.08 0 1 0 4.16 0a2.08 2.08 0 1 0 -4.16 0M129.176 -2a2.08 2.08 0 1 0 4.16 0a2.08 2.08 0 1 0 -4.16 0M134.222 -17a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0M134.222 -12a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0M134.222 -7a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0"/><path d="M142.396 -22a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -17a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -12a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -7a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -2a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M147.442 -22a1.914 1.914 0 1 0 3.829 0a1.914 1.914 0 1 0 -3.829 0M147.442 -17a1.914 1.914 0 1 0 3.829 0a1.914 1.914 0 1 0 -3.829 0M152.488 -22a1.868 1.868 0 1 0 3.737 0a1.868 1.868 0 1 0 -3.737 0"/><path d="M157.533 -22a1.823 1.823 0 1 0 3.645 0a1.823 1.823 0 1 0 -3.645 0M157.533 -17a1.823 1.823 0 1 0 3.645 0a1.823 1.823 0 1 0 -3.645 0M162.579 -17a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -12a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -7a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -2a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M170.249 -17a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0M170.249 -12a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0M170.249 -7a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0"/><path d="M175.295 -22a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M175.295 -12a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M175.295 -2a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M180.341 -22a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M180.341 -12a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M180.341 -2a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M185.386 -22a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M185.386 -12a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M185.386 -2a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M190.432 -17a1.524 1.524 0 1 0 3.048 0a1.524 1.524 0 1 0 -3.048 0M190.432 -12a1.524 1.524 0 1 0 3.048 0a1.524 1.524 0 1 0 -3.048 0"/></g></svg></a>
+  <a class="compte" href="/account/sign-in">Se connecter</a>
+</header>
+
+<nav class="rail" aria-label="Plans de la page">
+  <a href="#photo"><span>Photo prise à l'instant</span></a>
+  <a href="#voix"><span>Le mot de famille</span></a>
+  <a href="#protege"><span>Message protégé</span></a>
+  <a href="#trajet"><span>Trajet des proches</span></a>
+  <a href="#identites"><span>Identités jetables</span></a>
+  <a href="#telephone"><span>Traduire, lire un vocal</span></a>
+  <a href="#relais"><span>Sans réseau</span></a>
+  <a href="#reste"><span>Le reste, et nos limites</span></a>
+</nav>
+
+<main>
+
+<!-- Ouverture -->
+<section class="plan premier" id="ouverture" style="--len:.7;--fixe:0">
+  <div class="cadre"><div class="jeu">
+    <div class="lampe" aria-hidden="true"></div>
+    <div class="ouv">
+      <h1><span class="vrai">C'est bien <span class="nb">toi ?</span></span><span class="double" aria-hidden="true">C'est bien <span class="nb">toi ?</span></span></h1>
+      <p class="chapo">Une photo se retouche. Une voix s'imite. Un compte se vole. Shhgone est une messagerie chiffrée où tes proches peuvent te prouver que c'est bien eux, sans que notre serveur ne lise rien.</p>
+      <ul class="magasins" aria-label="Téléchargement">
+        <li><span>iPhone</span><em>Bientôt</em></li>
+        <li><span>Android</span><em>Bientôt</em></li>
+      </ul>
+    </div>
+    <div class="declencheur" aria-hidden="true"><i></i></div>
+  </div></div>
+</section>
+
+<!-- 1. Photo « Prise à l'instant » -->
+<section class="plan" id="photo" style="--len:2.6;--fixe:.56" aria-labelledby="t-photo">
+  <div class="cadre"><div class="jeu">
+    <div class="tirage un">
+      <div class="peau k fond" style="--a:.2;--d:.12"></div>
+      <div class="img k" style="--a:.04;--d:.24">
+        <svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Photo dessinée : une porte d'entrée, la nuit, sous une lampe allumée."><use href="#porte"/></svg>
+        <i class="balai k" style="--a:.3;--d:.14"></i>
+      </div>
+      <div class="viseur k" style="--a:0;--d:.01;--o:.03;--od:.08" aria-hidden="true"><i></i><i></i><i></i><i></i><b>23:14</b></div>
+      <div class="pied">
+        <em class="pris k pousse" style="--a:.42;--d:.08"><svg class="ic"><use href="#i-camera"/></svg>Prise à l'instant</em>
+        <span class="quand k fond" style="--a:.46;--d:.06">23:14</span>
+        <i class="onde-verte k" style="--a:.44;--d:.16" aria-hidden="true"></i>
+      </div>
+    </div>
+    <div class="tirage deux k" style="--a:.68;--d:.16" aria-hidden="true">
+      <div class="peau"></div>
+      <div class="img">
+        <svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice"><use href="#porte"/></svg>
+        <i class="moire"></i><i class="bord-ecran"></i>
+      </div>
+      <div class="pied"><span class="sans"></span><span class="quand">23:20</span></div>
+    </div>
+    <div class="dit">
+      <h2 id="t-photo" class="k monte" style="--a:.26;--d:.12">Prise à l'instant.</h2>
+      <div class="note releve">
+        <p class="k monte" style="--a:.34;--d:.1">Une photo prise dans Shhgone porte une marque verte et son heure. Sous l'image, jamais dessus : aucune image ne peut l'imiter.</p>
+        <p class="k monte" style="--a:.74;--d:.1">Venue de la galerie, pas de marque. Un écran ou une feuille photographiés : au moindre doute, pas de marque non plus.</p>
+        <p class="srv k fond" style="--a:.84;--d:.08">Notre serveur n'en apprend rien.</p>
+      </div>
+    </div>
+    <i class="eclair" aria-hidden="true"></i>
+  </div></div>
+</section>
+
+<!-- 2. « C'est bien toi ? » pendant un appel -->
+<section class="plan" id="voix" style="--len:2.6;--fixe:.9" aria-labelledby="t-voix">
+  <div class="cadre"><div class="jeu">
+    <div class="art">
+      <div class="onde fausse" aria-hidden="true"><i></i></div>
+      <div class="onde" aria-hidden="true"><i></i></div>
+      <div class="appel" aria-hidden="true">
+        <span class="av" style="--a1:#b8742c;--a2:#7a3320">M</span>
+        <p class="nom">Maman<svg class="ic ok k pousse" style="--a:.74;--d:.08"><use href="#i-seal-check"/></svg></p>
+        <p class="duree">Appel audio, 02:14</p>
+        <span class="demande"><span class="k" style="--a:.72;--d:.06">C'est bien toi ?</span><span class="fait k fond" style="--a:.74;--d:.06"><svg class="ic"><use href="#i-check"/></svg>Vérifié par toi</span><i class="doigt k" style="--a:.06;--d:.1"></i></span>
+      </div>
+      <div class="feuille k" style="--a:.14;--d:.14;--o:.74;--od:.1" aria-hidden="true">
+        <p class="q">Notre mot de famille ?</p>
+        <p class="rep k" style="--a:.34;--d:.2"><small>Maman répond</small><b>Clafoutis</b></p>
+        <div class="duo k monte" style="--a:.54;--d:.08"><span>Refuser</span><span class="oui">Valider<i class="doigt k" style="--a:.62;--d:.1"></i></span></div>
+      </div>
+    </div>
+    <div class="dit">
+      <h2 id="t-voix" class="k monte" style="--a:0;--d:.1">Une voix, ça s'imite.</h2>
+      <div class="note">
+        <p class="k monte" style="--a:.08;--d:.1">Pendant l'appel, sans raccrocher, demande le mot de famille. La réponse te revient : c'est toi qui juges.</p>
+        <p class="srv k fond" style="--a:.8;--d:.08">Notre serveur n'entend pas l'appel.</p>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 3. Message protégé -->
+<section class="plan" id="protege" style="--len:2.8;--fixe:.5" aria-labelledby="t-protege">
+  <div class="cadre"><div class="jeu">
+    <div class="art">
+      <div class="compte-rebours k fond" style="--a:.4;--d:.06;--o:.84;--od:.1" aria-hidden="true"><span class="rouleau"><b class="k" style="--a:.44;--d:.36">30<br>25<br>20<br>15<br>10<br>05<br>00</b></span></div>
+      <div class="prot k" style="--a:.08;--d:.1;--o:.9;--od:.08" aria-hidden="true">
+        <i class="teinte k fond" style="--a:.36;--d:.06"></i>
+        <div class="clos"><span class="cad"><svg class="ic k" style="--a:.36;--d:.04"><use href="#i-lock-simple"/></svg><svg class="ic ouvert k fond" style="--a:.36;--d:.04"><use href="#i-lock-simple-open"/></svg></span><span class="sil"><i></i><i></i></span><small class="k" style="--a:.34;--d:.04">Toucher pour ouvrir</small><i class="doigt k" style="--a:.01;--d:.09"></i></div>
+        <div class="code k" style="--a:.36;--d:.05"><span><i class="k pousse" style="--a:.18;--d:.03"></i></span><span><i class="k pousse" style="--a:.22;--d:.03"></i></span><span><i class="k pousse" style="--a:.26;--d:.03"></i></span><span><i class="k pousse" style="--a:.3;--d:.03"></i></span></div>
+        <div class="lu k" style="--a:.38;--d:.06">
+          <p class="secret k" style="--a:.8;--d:.14"><span>Code de l'alarme : 7702</span></p>
+          <i class="poudre k" style="--a:.8;--d:.16"></i>
+          <span class="reste"><i class="k" style="--a:.44;--d:.36"></i></span>
+        </div>
+      </div>
+      <div class="quest k monte" style="--a:.9;--d:.08" aria-hidden="true">
+        <p class="t"><svg class="ic"><use href="#i-lock-simple"/></svg>Prouve que c'est toi</p>
+        <p class="q">Le nom de mon premier chat ?</p>
+        <span class="champ">Ta réponse</span>
+      </div>
+    </div>
+    <div class="dit">
+      <h2 id="t-protege" class="k monte" style="--a:0;--d:.08">30 secondes, puis plus rien.</h2>
+      <div class="note releve">
+        <p class="k monte" style="--a:.06;--d:.08">Un message protégé s'ouvre avec Face ID ou un code à 4 chiffres. Une seule tentative. Ouvert, il reste 30 secondes.</p>
+        <p class="k monte" style="--a:.9;--d:.08">Ou pose une question : la réponse te revient, tu la valides ou tu la refuses.</p>
+        <p class="srv k fond" style="--a:.94;--d:.06">Question, réponse et verdict sont chiffrés : notre serveur n'en apprend rien.</p>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 4. Trajet des 72 dernières heures -->
+<section class="plan" id="trajet" style="--len:2.8;--fixe:.92" aria-labelledby="t-trajet">
+  <div class="cadre"><div class="jeu">
+    <div class="carte k" style="--a:0;--d:.2">
+      <svg viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Carte dessinée : le trajet de Lina, en tram puis à pied, avec trois caméras publiques sur le chemin.">
+        <rect width="1000" height="1000" fill="#070b15"/>
+        <path d="M-20 880C140 820 220 900 380 850S620 760 760 800 940 860 1020 800V930C900 980 800 900 680 900S440 990 300 960 100 960-20 1000Z" fill="#0a1a2c"/>
+        <path d="M720 430h170v150H720z" fill="#0a1b18"/><path d="M90 150h150v120H90z" fill="#0a1b18"/>
+        <g fill="#0b111e"><path d="M250 320h70v80h-70zM350 320h80v80h-80zM470 190h70v90h-70zM580 190h60v90h-60zM470 420h70v80h-70zM580 540h60v80h-60zM350 540h80v80h-80zM250 660h60v80h-60zM350 660h80v80h-80zM470 660h70v80h-70zM680 190h80v90h-80zM680 660h80v80h-80zM800 660h90v80h-90zM110 420h100v80H110zM110 540h100v80H110zM800 190h90v90h-90zM250 190h70v90h-70zM350 190h80v90h-80z"/></g>
+        <g stroke="#151d30" stroke-linecap="round" fill="none"><path stroke-width="16" d="M-20 300H1020M-20 520H1020M-20 640H1020M330 -20V1020M560 -20V1020M780 -20V1020"/><path stroke-width="9" d="M-20 170H1020M-20 400H1020M-20 760H1020M230 -20V1020M450 -20V1020M660 -20V1020M900 -20V1020M100 -20V1020"/><path stroke-width="12" d="M-20 700C200 660 300 560 450 400S700 200 1020 120"/></g>
+        <path class="voie" d="M330 760V640H450V520H560V400H660V300" pathLength="1"/>
+        <path class="voie fait k" style="--a:.24;--d:.44" d="M330 760V640H450V520H560V400H660V300" pathLength="1"/>
+        <circle cx="330" cy="760" r="11" fill="#070b15" stroke="#eef2fa" stroke-width="5"/>
+        <g class="mode"><rect x="350" y="714" width="76" height="34" rx="17"/><text x="388" y="737">Tram</text></g>
+        <g class="mode k fond" style="--a:.5;--d:.05"><rect x="576" y="442" width="98" height="34" rx="17"/><text x="625" y="465">Marche</text></g>
+        <g class="cam k pousse" style="--a:.33;--d:.05;transform-origin:390px 640px"><circle cx="390" cy="640" r="19"/><use href="#i-video-camera" x="378" y="628" width="24" height="24"/><text x="390" y="690">18:31</text></g>
+        <g class="cam k pousse" style="--a:.47;--d:.05;transform-origin:505px 520px"><circle cx="505" cy="520" r="19"/><use href="#i-video-camera" x="493" y="508" width="24" height="24"/><text x="505" y="570">18:42</text></g>
+        <g class="cam k pousse" style="--a:.6;--d:.05;transform-origin:660px 350px"><circle cx="660" cy="350" r="19"/><use href="#i-video-camera" x="648" y="338" width="24" height="24"/><text x="606" y="357">18:49</text></g>
+        <g class="bulle-cam k pousse" style="--a:.5;--d:.06;--o:.66;--od:.06;transform-origin:505px 490px"><rect x="356" y="412" width="216" height="74" rx="16"/><text x="374" y="443">Caméra publique</text><text class="p" x="374" y="470">Jamais d'images</text></g>
+        <g class="ici k pousse" style="--a:.68;--d:.06;transform-origin:660px 300px"><circle cx="660" cy="300" r="26" fill="#c0563f" stroke="#070b15" stroke-width="5"/><text x="660" y="309">L</text></g>
+      </svg>
+      <i class="voile-carte"></i>
+    </div>
+    <i class="chassis k" style="--a:0;--d:.14" aria-hidden="true"></i>
+    <div class="art">
+      <div class="frise k fond" style="--a:.2;--d:.06" aria-hidden="true"><span>Il y a 72 h</span><i><b class="k" style="--a:.24;--d:.44"></b></i><span>Maintenant</span></div>
+      <div class="vu k monte" style="--a:.76;--d:.08" aria-hidden="true"><span class="avs"><span class="av" style="--a1:#1f8ea3;--a2:#2a4fa8">H</span><span class="av" style="--a1:#17806c;--a2:#1d4c8f">N</span></span><p><b>Vu par toi et Noé</b><small>Lina voit toujours qui la voit</small></p></div>
+    </div>
+    <div class="dit">
+      <h2 id="t-trajet" class="k monte" style="--a:.16;--d:.08">Elle est bien rentrée ?</h2>
+      <div class="note">
+        <p class="k monte" style="--a:.22;--d:.08">Le trajet de tes proches sur 72 heures, avec l'emplacement des caméras publiques sur le chemin et l'heure de passage. Jamais leurs images.</p>
+        <p class="srv k fond" style="--a:.82;--d:.08">Notre serveur ne peut pas lire le trajet.</p>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 5. Identités jetables -->
+<section class="plan" id="identites" style="--len:2.2;--fixe:.42" aria-labelledby="t-identites">
+  <div class="cadre"><div class="jeu">
+    <div class="art" aria-hidden="true">
+      <div class="ident fixe k monte" style="--a:.02;--d:.1"><span class="av" style="--a1:#1f8ea3;--a2:#2a4fa8">H</span><b>Hugo</b><small>@hugom, famille</small></div>
+      <div class="ident fixe deux k monte" style="--a:.08;--d:.1"><span class="av" style="--a1:#b03a8a;--a2:#5a2f9a">H</span><b>Hugo Martin</b><small>@h.martin, travail</small></div>
+      <div class="ident jet k monte" style="--a:.14;--d:.1">
+        <span class="disque k" style="--a:.72;--d:.2">
+          <span class="av" style="--a1:#7d8f1f;--a2:#2f6b3a">V</span>
+          <svg class="tour" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/><circle class="reste k" style="--a:.26;--d:.44" cx="50" cy="50" r="47" pathLength="1"/></svg>
+          <i class="grains"></i>
+        </span>
+        <span class="texte k" style="--a:.72;--d:.14">
+          <b>Vélo à vendre</b><small>@velo-7k2, jetable</small>
+          <span class="jours"><span class="rouleau"><b class="k" style="--a:.26;--d:.44">7 j<br>6 j<br>5 j<br>4 j<br>3 j<br>2 j<br>1 j</b></span></span>
+          <span class="b r">Toujours disponible ?</span><span class="b e">Oui, 80 euros.</span>
+        </span>
+      </div>
+    </div>
+    <div class="dit">
+      <h2 id="t-identites" class="k monte" style="--a:0;--d:.1">Un nom pour sept jours.</h2>
+      <div class="note">
+        <p class="k monte" style="--a:.08;--d:.1">Une identité jetable pour une vente ou une rencontre, avec son nom, ses contacts et ses discussions. Elle s'efface seule après 1, 7 ou 30 jours.</p>
+        <p class="srv k fond" style="--a:.3;--d:.1">Notre serveur sait que tes identités tiennent au même compte. Tes contacts, non.</p>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 6. Traduction et lecture d'un vocal, sur le téléphone -->
+<section class="plan" id="telephone" style="--len:2.4;--fixe:.97" aria-labelledby="t-telephone">
+  <div class="cadre"><div class="jeu">
+    <div class="art" aria-hidden="true">
+      <svg class="enceinte" viewBox="0 0 300 560" preserveAspectRatio="none"><rect class="k" style="--a:.72;--d:.24" x="3" y="3" width="294" height="554" rx="62" pathLength="1"/></svg>
+      <div class="tel">
+        <div class="etat"><b>9:41</b><i></i></div>
+        <div class="entete"><span class="av" style="--a1:#a8842a;--a2:#7a4420">S</span><b>Sam</b></div>
+        <div class="b r trad">
+          <span class="vo k" style="--a:.14;--d:.14">The client wants it before Friday. Can you call him?</span>
+          <span class="vf k" style="--a:.14;--d:.14">Le client le veut avant vendredi. Tu peux l'appeler ?</span>
+          <em class="pastille k pousse" style="--a:.26;--d:.06"><svg class="ic"><use href="#i-translate"/></svg>Traduit</em>
+        </div>
+        <div class="b r vocal k monte" style="--a:.34;--d:.08">
+          <div class="ligne"><span class="rond"><svg class="ic"><use href="#i-play"/></svg></span><span class="barres"></span><small>0:18</small></div>
+          <p class="ecrit k" style="--a:.52;--d:.18">Je serai en retard de dix minutes, commencez sans moi.<small>Écrit par ton téléphone</small></p>
+          <em class="pastille"><svg class="ic"><use href="#i-text-aa"/></svg>Lire<i class="doigt k" style="--a:.42;--d:.1"></i></em>
+        </div>
+        <div class="saisie"><span class="champ">Message</span><span class="rond"><svg class="ic"><use href="#i-microphone"/></svg></span></div>
+      </div>
+    </div>
+    <div class="dit">
+      <h2 id="t-telephone" class="k monte" style="--a:0;--d:.1">Rien ne sort du téléphone.</h2>
+      <div class="note">
+        <p class="k monte" style="--a:.08;--d:.1">Un message dans une autre langue arrive traduit. Un vocal se lit d'un toucher, quand tu ne peux pas l'écouter. Ton téléphone fait le travail seul.</p>
+        <p class="srv k fond" style="--a:.8;--d:.1">Rien n'est envoyé à un serveur, ni au nôtre ni à un autre.</p>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<!-- 7. Sans réseau, à venir -->
+<section class="plan dernier" id="relais" style="--len:1.6;--fixe:1" aria-labelledby="t-relais">
+  <div class="cadre"><div class="jeu">
+    <svg class="chaine" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g class="semis"><circle cx="120" cy="260" r="5"/><circle cx="210" cy="520" r="4"/><circle cx="160" cy="760" r="5"/><circle cx="860" cy="230" r="4"/><circle cx="820" cy="470" r="5"/><circle cx="900" cy="700" r="4"/><circle cx="60" cy="430" r="3"/><circle cx="950" cy="390" r="3"/><circle cx="290" cy="810" r="3"/><circle cx="720" cy="190" r="3"/><circle cx="40" cy="640" r="4"/><circle cx="960" cy="560" r="4"/></g>
+      <g class="sauts"><path class="k" style="--a:.1;--d:.16" d="M330 300Q440 280 470 380" pathLength="1"/><path class="k" style="--a:.28;--d:.16" d="M470 380Q370 420 400 500" pathLength="1"/><path class="k" style="--a:.46;--d:.16" d="M400 500Q550 470 590 560" pathLength="1"/><path class="k" style="--a:.64;--d:.16" d="M590 560Q690 550 690 650" pathLength="1"/></g>
+      <g class="noeuds"><circle class="bout" cx="330" cy="300" r="17"/><circle class="k" style="--a:.24;--d:.04" cx="470" cy="380" r="11"/><circle class="k" style="--a:.42;--d:.04" cx="400" cy="500" r="11"/><circle class="k" style="--a:.6;--d:.04" cx="590" cy="560" r="11"/><circle class="bout k" style="--a:.78;--d:.04" cx="690" cy="650" r="17"/></g>
+      <text x="330" y="262">Toi</text><text x="690" y="706">Lina</text>
+      <g class="jvb k pousse" style="--a:.82;--d:.08;transform-origin:660px 650px"><rect x="446" y="626" width="216" height="48" rx="24"/><text x="554" y="658">Je vais bien</text></g>
+    </svg>
+    <div class="dit">
+      <h2 id="t-relais" class="k monte" style="--a:0;--d:.12">Et sans réseau ? <em class="avenir">À venir</em></h2>
+      <div class="note">
+        <p class="k monte" style="--a:.1;--d:.12">Les téléphones se passeront le message de l'un à l'autre, en Bluetooth : texte, position et « Je vais bien ». Ceux qui relaient portent un paquet chiffré sans savoir de qui ni pour qui.</p>
+        <p class="srv k fond" style="--a:.5;--d:.12">On ne promet aucune portée avant de l'avoir mesurée sur de vrais téléphones.</p>
+      </div>
+    </div>
+  </div></div>
+</section>
+
+<div class="suite" id="reste">
+
+<section class="commun">
+  <h2>Et tout ce qu'on attend d'une messagerie.</h2>
+  <p>Messages, vocaux, photos et fichiers qui s'effacent seuls. Appels audio et vidéo, à deux ou à plusieurs. Groupes, réactions, envoi à l'heure choisie, douze thèmes. Bloquer efface la discussion des deux côtés. Sans numéro de téléphone, sans <span class="nb">e-mail</span>, sans mot de passe : ton compte tient à une passkey.</p>
+</section>
+
+<section class="sait" aria-labelledby="t-sait">
+  <h2 id="t-sait">Ce que notre serveur sait, et ce qu'on te doit de dire.</h2>
+  <div class="colonnes">
+    <div>
+      <h3>Il ne voit pas</h3>
+      <ul>
+        <li><b>Ton numéro, ton <span class="nb">e-mail</span>.</b> On ne les demande jamais.</li>
+        <li><b>Ce que tu envoies.</b> Messages, photos, vocaux, trajets : tout est chiffré avant de quitter ton téléphone.</li>
+        <li><b>Tes questions et tes codes.</b> Une question, sa réponse et ton verdict sont des messages chiffrés comme les autres.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Il sait</h3>
+      <ul>
+        <li><b>Que tes identités vont ensemble.</b> Leur nombre et la date de fin des jetables aussi.</li>
+        <li><b>Qu'un compte en bloque un autre.</b> Ni pourquoi, ni ce qui s'est dit.</li>
+        <li><b>Que ton app est la vraie.</b> Il ne parle qu'à l'app officielle, non modifiée, sur un vrai téléphone : Apple ou Google l'attestent, et apprennent alors qu'un téléphone utilise Shhgone. Jamais ce qui s'y dit.</li>
+      </ul>
+    </div>
+  </div>
+  <h3 class="doit">Ce qu'on te doit de dire</h3>
+  <ul class="limites">
+    <li><b>« Prise à l'instant »</b> dit « prise avec ce téléphone, à cette heure », pas « la scène est vraie ». Photographier un écran qui montre une fausse image reste parfois possible.</li>
+    <li><b>L'effacement chez l'autre passe par son app.</b> Une capture ou une photo de l'écran y échappent. Un téléphone éteint n'efface qu'à son retour.</li>
+    <li><b>Face ID passe aussi par le code du téléphone.</b> Qui connaît ce code ouvre le message.</li>
+    <li><b>Une seule tentative.</b> Une faute de frappe dans le code à 4 chiffres détruit le message.</li>
+    <li><b>Suivre un trajet peut devenir surveiller.</b> D'où la règle : entre adultes, la personne suivie arrête quand elle veut, et l'autre est prévenu.</li>
+    <li><b>Les caméras</b> sont celles dont l'emplacement est public. La carte peut en oublier, ou en montrer une qui n'existe plus.</li>
+    <li><b>Traduire, lire un vocal</b> demandent un téléphone qui en est capable. Sinon, la fonction n'est pas proposée ; rien ne part vers un serveur.</li>
+    <li><b>Aucune attestation n'est infaillible.</b> Une app trafiquée devient rare et coûteuse, pas impossible. Les Android sans services Google ne peuvent pas utiliser Shhgone.</li>
+    <li><b>Bloquer efface aussi les preuves.</b> Pour en garder une, signale ou fais une capture avant.</li>
+  </ul>
+</section>
+
+<section class="fin" id="fin">
+  <h2>Bientôt sur iPhone et Android.</h2>
+  <p>Shhgone vit sur ton téléphone : pas de messagerie sur ordinateur, ni par ce site.</p>
+  <ul class="magasins" aria-label="Téléchargement">
+    <li><span>iPhone</span><em>Bientôt</em></li>
+    <li><span>Android</span><em>Bientôt</em></li>
+  </ul>
+  <p class="deja">Tu as déjà un compte ? <a href="/account/sign-in">Se connecter</a> pour retirer un téléphone ou supprimer ton compte.</p>
+</section>
+
+</div>
+</main>
+
+<footer class="pied-page">
+  <span class="nom">Shhgone</span>
+  <nav aria-label="Pied de page"><a href="/security">Sécurité</a><a href="/privacy">Confidentialité</a><a href="/legal">Mentions légales</a><a href="/contact">Contact</a></nav>
+</footer>
+
+<script src="script.js" defer></script>
+</body>
+</html>
