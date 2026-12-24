@@ -17,9 +17,9 @@ import (
 )
 
 // Boîte = SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite)[:16] : section boites de
-// engine/vectors/demande-v2.json.
+// engine/vectors/demande-v3.json.
 func TestBoiteVecteurs(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v2.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v3.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestServeurNeLitPasLeContenu(t *testing.T) {
 	if !bytes.Equal(blob, d) || jour != b.clk.Now().Unix()/86400*86400 {
 		t.Fatal("dépôt changé ou jour faux")
 	}
-	if err := b.db.QueryRow(`SELECT h || ik || cle_demandes || cert_cle || boite || jour FROM annuaire WHERE h=?`, h[:]).
+	if err := b.db.QueryRow(`SELECT h || ik || cle_demandes || cert_cle || boite || jour_cle FROM annuaire WHERE h=?`, h[:]).
 		Scan(&ligne); err != nil || bytes.Contains(ligne, e.SBoite[:]) {
 		t.Fatal("s_boite gardé", err)
 	}

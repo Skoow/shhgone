@@ -130,8 +130,9 @@ CREATE TABLE IF NOT EXISTS pseudos_liberes(
 // annuaire : h ; cle_recherche (empreinte à clé du pseudo canonique, avec « # » et le code à
 // 4 chiffres au niveau « avec code » ; NULL : introuvable par la recherche, ou pseudo changé
 // depuis la dernière écriture) ; ik (clé d'identité Ed25519 du compte, publique) ; cle_demandes
-// (clé publique X-Wing, 1 216) et cert_cle (sa signature par ik, 64), vérifiées à l'écriture ;
-// boite (identifiant de la boîte de demandes, 16) ; jour de la dernière écriture ; pseudo_affiche
+// (clé publique X-Wing, 1 216), jour_cle (son jour de création, annoncé par l'appareil) et
+// cert_cle (signature par ik du jour et de la clé, 64), vérifiés à l'écriture ; boite
+// (identifiant de la boîte de demandes, 16) ; pseudo_affiche
 // et canon (pseudo affiché, casse choisie, et sa forme canonique, pour les suggestions en tapant :
 // décision du propriétaire du 14 décembre) : seules colonnes TEXT de comptes.db, remplies au
 // niveau « trouvable » seulement (jamais sans clé de recherche), NULL aux niveaux « avec code » et
@@ -161,7 +162,7 @@ var ddlAnnuaire = `CREATE TABLE IF NOT EXISTS annuaire(
   cle_demandes BLOB NOT NULL CHECK(` + blobN("cle_demandes", 1216) + `),
   cert_cle BLOB NOT NULL CHECK(` + blobN("cert_cle", 64) + `),
   boite BLOB NOT NULL CHECK(` + blobN("boite", 16) + `),
-  jour INTEGER NOT NULL CHECK(` + jourCheck("jour") + `),
+  jour_cle INTEGER NOT NULL CHECK(` + jourCheck("jour_cle") + `),
   pseudo_affiche TEXT CHECK(pseudo_affiche IS NULL OR (typeof(pseudo_affiche)='text' AND length(CAST(pseudo_affiche AS BLOB)) BETWEEN 2 AND 24)),
   canon TEXT CHECK(canon IS NULL OR (typeof(canon)='text' AND length(CAST(canon AS BLOB)) BETWEEN 2 AND 48)),
   CHECK((pseudo_affiche IS NULL) = (canon IS NULL) AND (pseudo_affiche IS NULL OR cle_recherche IS NOT NULL))) WITHOUT ROWID;
@@ -335,7 +336,13 @@ func coffreCheck(col string) string {
 // appareil ne lit : effacés ; chaque appareil republie les siens à sa prochaine
 // ouverture. Comptes, passkeys, coffres et pseudos ne changent pas. Un binaire d'avant accepterait
 // de nouveau l'ancien format : refusé par ErrBasePlusRecente.
-const VersionBase = 16
+// 17 (24 décembre, décision du propriétaire) : clé de demandes tournante (version 3, certificat
+// avec le jour de création). La colonne annuaire.jour (jour de la dernière écriture, jamais lue)
+// devient jour_cle (jour de la clé de demandes) ; les entrées d'avant, leurs KeyPackages et leurs
+// demandes sont effacés comme à la version 16, pour la même raison ; comptes, passkeys, coffres
+// et pseudos ne changent pas. Un binaire d'avant accepterait une clé sans jour : refusé par
+// ErrBasePlusRecente.
+const VersionBase = 17
 
 // credSessionCheck : identifiant de la passkey liée à une session (WebAuthn : 1 à 1023 octets).
 const credSessionCheck = `cred IS NULL OR (typeof(cred)='blob' AND length(cred) BETWEEN 1 AND 1023)`
@@ -435,11 +442,16 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 			return nil, fmt.Errorf("migration 14 → 15 de comptes.db (appareils) : %w", err)
 		}
 	}
-	if v >= 12 && v <= 15 {
-		// Version 15 (ou avant) → 16 : entrées d'annuaire de l'ancien format effacées, avec leurs
-		// KeyPackages (kp, kp_pris) et leurs demandes (cascade).
-		if _, err := db.Exec(`DELETE FROM annuaire`); err != nil {
-			return nil, errors.Join(fmt.Errorf("migration 15 → 16 de comptes.db (annuaire) : %w", err), db.Close())
+	if v >= 12 && v <= 16 {
+		// Version 16 (ou avant) → 17 : entrées d'annuaire de l'ancien format effacées, avec leurs
+		// KeyPackages (kp, kp_pris) et leurs demandes (cascade) ; colonne jour renommée (rejouée
+		// sans erreur : elle n'existe plus).
+		q := `DELETE FROM annuaire`
+		if colonne(db, "annuaire", "jour") {
+			q += `; ALTER TABLE annuaire RENAME COLUMN jour TO jour_cle`
+		}
+		if _, err := db.Exec(q); err != nil {
+			return nil, errors.Join(fmt.Errorf("migration 16 → 17 de comptes.db (annuaire) : %w", err), db.Close())
 		}
 	}
 	if colonne(db, "comptes", "compte_des") {

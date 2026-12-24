@@ -43,7 +43,7 @@ func TestSuppressionEfface(t *testing.T) {
 	}
 	// Entrée d'annuaire, KeyPackage, demande de contact et lien de pass : partent avec le compte.
 	boite, kp := alea32(), bytes.Repeat([]byte{0xd7}, KPTailleMin)
-	if _, err := b.db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour) VALUES(?,?,?,?,?,0);
+	if _, err := b.db.Exec(`INSERT INTO annuaire(h, ik, cle_demandes, cert_cle, boite, jour_cle) VALUES(?,?,?,?,?,0);
 		INSERT INTO kp(h, n, kp, dernier_recours) VALUES(?1, 0, ?6, 1);
 		INSERT INTO demandes(boite, n, jour, blob) VALUES(?5, 1, 0, ?7);
 		INSERT INTO comptes_pass(q, h) VALUES(?8, ?1)`, h[:], make([]byte, 32), make([]byte, 1216), make([]byte, 64),

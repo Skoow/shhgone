@@ -56,6 +56,9 @@ func failAnnuaire(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusConflict, "pseudo")
 	case errors.Is(err, annuaire.ErrBoitePrise):
 		writeErr(w, http.StatusConflict, "boite_prise")
+	case errors.Is(err, annuaire.ErrClePerimee):
+		// Clé de demandes trop vieille ou de l'avenir : l'appareil en fait une nouvelle.
+		writeErr(w, http.StatusBadRequest, "cle_perimee")
 	case errors.Is(err, annuaire.ErrSansEntree):
 		writeErr(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, annuaire.ErrJeton):
@@ -92,10 +95,11 @@ func niveau(s string) annuaire.Niveau {
 	return 0
 }
 
-// ecrire : { pseudo, ik, cle_demandes, cert_cle, s_boite, niveau, code? } → { entree } (entrée
+// ecrire : { pseudo, ik, cle_demandes, jour_cle, cert_cle, s_boite, niveau, code? } → { entree } (entrée
 // signée du jour du serveur ; niveau « trouvable », « code » (code : 4 chiffres) ou
 // « introuvable » ; le serveur garde la boîte dérivée de s_boite, jamais s_boite ; boîte d'un
-// autre compte : 409 boite_prise).
+// autre compte : 409 boite_prise ; jour_cle : jour de création de la clé de demandes, trop vieux
+// ou de l'avenir : 400 cle_perimee).
 func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 	c, err := sessionAnnuaire(a.c, r)
 	if err != nil {
@@ -106,6 +110,7 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 		Pseudo      string  `json:"pseudo"`
 		IK          string  `json:"ik"`
 		CleDemandes string  `json:"cle_demandes"`
+		JourCle     uint32  `json:"jour_cle"`
 		CertCle     string  `json:"cert_cle"`
 		SBoite      string  `json:"s_boite"`
 		Niveau      string  `json:"niveau"`
@@ -124,7 +129,7 @@ func (a annuaireAPI) ecrire(w http.ResponseWriter, r *http.Request) {
 		failAnnuaire(w, errBadRequest)
 		return
 	}
-	e := annuaire.Ecriture{Pseudo: []byte(b.Pseudo), IK: [32]byte(ik), CleDemandes: cle, CertCle: [64]byte(cert),
+	e := annuaire.Ecriture{Pseudo: []byte(b.Pseudo), IK: [32]byte(ik), CleDemandes: cle, JourCle: b.JourCle, CertCle: [64]byte(cert),
 		SBoite: [32]byte(sb), Niveau: n}
 	if b.Code != nil {
 		e.Code = []byte(*b.Code)
@@ -281,7 +286,7 @@ func (a annuaireAPI) limiteConnexion(w http.ResponseWriter, r *http.Request) boo
 	return false
 }
 
-// repondreFiche : { trouve: false }, ou { trouve: true, ik, cle_demandes, cert_cle, boite, kp? }
+// repondreFiche : { trouve: false }, ou { trouve: true, ik, cle_demandes, jour_cle, cert_cle, boite, kp? }
 // (kp : clé par boîte seulement).
 func repondreFiche(w http.ResponseWriter, f *annuaire.Fiche, err error) {
 	if err != nil {
@@ -298,10 +303,11 @@ func repondreFiche(w http.ResponseWriter, f *annuaire.Fiche, err error) {
 		Trouve      bool   `json:"trouve"`
 		IK          string `json:"ik"`
 		CleDemandes string `json:"cle_demandes"`
+		JourCle     uint32 `json:"jour_cle"`
 		CertCle     string `json:"cert_cle"`
 		Boite       string `json:"boite"`
 		KP          string `json:"kp,omitempty"`
-	}{true, b64.EncodeToString(f.IK[:]), b64.EncodeToString(f.CleDemandes), b64.EncodeToString(f.CertCle[:]),
+	}{true, b64.EncodeToString(f.IK[:]), b64.EncodeToString(f.CleDemandes), f.JourCle, b64.EncodeToString(f.CertCle[:]),
 		b64.EncodeToString(f.Boite[:]), b64.EncodeToString(f.KP)})
 }
 

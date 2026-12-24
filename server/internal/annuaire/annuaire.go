@@ -1,7 +1,8 @@
 // Package annuaire : annuaire de la messagerie (conception docs/conception/specs/
 // 2026-12-14-messagerie-design.md §6 ; plan de l'étape 1, tâche 5). Pour chaque compte qui l'a
 // écrit : clé de recherche (empreinte à clé du pseudo, ou NULL), clé d'identité ik, clé de
-// demandes certifiée par ik, boîte de demandes et KeyPackages MLS publiés d'avance. Le serveur
+// demandes certifiée par ik avec son jour de création (clé tournante : l'appareil la change
+// chaque semaine), boîte de demandes et KeyPackages MLS publiés d'avance. Le serveur
 // signe l'entrée « pseudo ↔ ik » de l'appareil sans la garder. Pseudo en clair (affiché et forme
 // canonique) : niveau « trouvable » seulement, pour les suggestions en tapant (décision du
 // propriétaire du 14 décembre) ; aux autres niveaux, seulement p_empreinte et p_exact du compte ;
@@ -36,6 +37,9 @@ var (
 	ErrRequete    = compte.ErrRequete
 	ErrBoitePrise = errors.New("boite_prise")
 	ErrSansEntree = errors.New("sans_entree")
+	// ErrClePerimee : clé de demandes bien certifiée mais trop vieille ou datée de l'avenir
+	// (horloge de l'appareil) : l'appareil en fait une nouvelle.
+	ErrClePerimee = errors.New("cle_perimee")
 )
 
 // Ecriture : ce que l'appareil envoie à PUT /api/directory/entry.
@@ -43,6 +47,7 @@ type Ecriture struct {
 	Pseudo      []byte // pseudo affiché du compte, comparé à ses empreintes ; gardé en clair au niveau Trouvable seulement
 	IK          [32]byte
 	CleDemandes []byte // TailleCleDemandes octets
+	JourCle     uint32 // jour de création de la clé de demandes (jours depuis 1970 UTC), signé par CertCle
 	CertCle     [64]byte
 	SBoite      [32]byte // secret de la boîte de demandes : le serveur en garde Boite(SBoite), jamais lui
 	Niveau      Niveau
@@ -112,7 +117,8 @@ func (s *Service) tx(f func(*sql.Tx) error) error {
 // serveur ne la garde pas. Le pseudo doit être celui du compte (compte.CanonDuCompteTx), vérifié
 // dans la même transaction que l'écriture de la clé de recherche (un changement de pseudo ne peut
 // pas s'intercaler). Refus : requête mal formée, certificat de la clé de demandes faux
-// (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; autre pseudo
+// (CleDemandesCertifiee), niveau ou code faux (ErrRequete) ; clé de demandes de plus de
+// RotationCleJours jours ou datée de l'avenir, à ToleranceJours près (ErrClePerimee) ; autre pseudo
 // (compte.ErrPseudoAutre) ; boîte d'un autre compte (ErrBoitePrise) ; compte inconnu
 // (compte.ErrSession).
 func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
@@ -121,18 +127,20 @@ func (s *Service) EcrireEntree(h [16]byte, e Ecriture) ([]byte, error) {
 		e.Niveau < Trouvable || e.Niveau > Introuvable,
 		(e.Niveau == AvecCode) != (e.Code != nil),
 		e.Code != nil && !compte.CodeRechercheValide(e.Code),
-		!CleDemandesCertifiee(e.IK[:], e.CleDemandes, e.CertCle[:]):
+		!CleDemandesCertifiee(e.IK[:], e.CleDemandes, e.JourCle, e.CertCle[:]):
 		return nil, ErrRequete
 	}
-	now := s.now().UTC()
-	jour := now.Unix() / jourS
+	jour := s.now().Unix() / jourS
+	if !cleRecente(e.JourCle, uint32(jour), RotationCleJours) {
+		return nil, ErrClePerimee
+	}
 	var out []byte
 	err := s.tx(func(tx *sql.Tx) error {
 		canon, err := compte.CanonDuCompteTx(tx, s.cles, h, e.Pseudo)
 		if err != nil {
 			return err
 		}
-		l := ligne{h: h, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jour: jour * jourS}
+		l := ligne{h: h, ik: e.IK, cleDemandes: e.CleDemandes, cert: e.CertCle, boite: Boite(e.SBoite), jourCle: e.JourCle}
 		if e.Niveau != Introuvable {
 			cr, err := s.cles.EmpreinteRecherche(canon, e.Code)
 			if err != nil {

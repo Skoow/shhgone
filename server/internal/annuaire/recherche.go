@@ -21,6 +21,7 @@ import (
 type Fiche struct {
 	IK          [32]byte
 	CleDemandes []byte
+	JourCle     uint32 // jour de création de la clé de demandes (jours depuis 1970 UTC)
 	CertCle     [64]byte
 	Boite       [16]byte
 	KP          []byte
@@ -29,10 +30,18 @@ type Fiche struct {
 // SuggestionsMax : pseudos rendus au plus par Suggerer.
 const SuggestionsMax = 5
 
-// sqlFiche : l'entrée d'une clé de recherche, si elle a un KeyPackage (sans KeyPackage,
-// inutilisable : absente).
-const sqlFiche = `SELECT a.ik, a.cle_demandes, a.cert_cle, a.boite FROM annuaire a
-	WHERE a.cle_recherche=? AND EXISTS (SELECT 1 FROM kp k WHERE k.h = a.h)`
+// sqlFiche : l'entrée d'une clé de recherche, si elle a un KeyPackage et une clé de demandes
+// d'au plus ValiditeCleJours jours, à ToleranceJours près (sinon inutilisable : absente ; ?2 : le
+// jour le plus ancien admis).
+const sqlFiche = `SELECT a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite FROM annuaire a
+	WHERE a.cle_recherche=?1 AND a.jour_cle >= ?2 AND EXISTS (SELECT 1 FROM kp k WHERE k.h = a.h)`
+
+// jourCleMin : jour_cle (secondes) le plus ancien d'une clé de demandes encore servie : au-delà,
+// le moteur de qui écrit la refuserait (cle_demandes_perimee), et un KeyPackage serait pris
+// pour rien.
+func (s *Service) jourCleMin() int64 {
+	return (s.now().Unix()/jourS - ValiditeCleJours - ToleranceJours) * jourS
+}
 
 // Rechercher : fiche sans KeyPackage du compte au pseudo affiché pseudo (et au code, niveau
 // « avec code »), nil si aucune, dans la fenêtre fen. Au-delà de limits.CodesFauxParPseudoJour
@@ -78,7 +87,7 @@ func (s *Service) chercher(canon, code []byte) (*Fiche, error) {
 	}
 	var f Fiche
 	var ik, cert, boite []byte
-	switch err := s.db.QueryRow(sqlFiche, cr[:]).Scan(&ik, &f.CleDemandes, &cert, &boite); {
+	switch err := s.db.QueryRow(sqlFiche, cr[:], s.jourCleMin()).Scan(&ik, &f.CleDemandes, &f.JourCle, &cert, &boite); {
 	case errors.Is(err, sql.ErrNoRows):
 		return nil, nil
 	case err != nil:
@@ -92,7 +101,8 @@ func (s *Service) chercher(canon, code []byte) (*Fiche, error) {
 // boîte d'une fiche de recherche, au moment d'envoyer la demande), quel que soit son niveau, et
 // son premier KeyPackage ordinaire, effacé dans la même transaction (son empreinte gardée dans
 // kp_pris : poserKeyPackagesTx), sinon celui de dernier
-// recours ; nil sans entrée ou sans KeyPackage ; jeton de demande.
+// recours ; nil sans entrée, sans KeyPackage ou si la clé de demandes est trop vieille
+// (sqlFiche) ; jeton de demande.
 func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 	if err := s.jetons.depenser(Demande, jeton); err != nil {
 		return nil, err
@@ -101,9 +111,10 @@ func (s *Service) CleParBoite(boite [16]byte, jeton []byte) (*Fiche, error) {
 	err := s.tx(func(tx *sql.Tx) error {
 		var h, ik, cert, b []byte
 		var n, dernier int
-		err := tx.QueryRow(`SELECT a.h, a.ik, a.cle_demandes, a.cert_cle, a.boite, k.n, k.kp, k.dernier_recours
-			FROM annuaire a JOIN kp k ON k.h = a.h WHERE a.boite=? ORDER BY k.dernier_recours, k.n LIMIT 1`, boite[:]).
-			Scan(&h, &ik, &f.CleDemandes, &cert, &b, &n, &f.KP, &dernier)
+		err := tx.QueryRow(`SELECT a.h, a.ik, a.cle_demandes, a.jour_cle / 86400, a.cert_cle, a.boite, k.n, k.kp, k.dernier_recours
+			FROM annuaire a JOIN kp k ON k.h = a.h WHERE a.boite=? AND a.jour_cle >= ? ORDER BY k.dernier_recours, k.n LIMIT 1`,
+			boite[:], s.jourCleMin()).
+			Scan(&h, &ik, &f.CleDemandes, &f.JourCle, &cert, &b, &n, &f.KP, &dernier)
 		if err != nil {
 			return err
 		}

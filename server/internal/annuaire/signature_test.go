@@ -15,7 +15,7 @@ import (
 	"github.com/skoow/shhdrop/server/internal/compte"
 )
 
-// vecteursDemande : sections de engine/vectors/demande-v2.json (produit par le moteur Rust,
+// vecteursDemande : sections de engine/vectors/demande-v3.json (produit par le moteur Rust,
 // engine/salon/tests/demande.rs) qui concernent le serveur : entrées signées (graine du serveur
 // des vecteurs), entrées refusées, clés de demandes certifiées et refusées.
 type vecteursDemande struct {
@@ -24,6 +24,9 @@ type vecteursDemande struct {
 		EtiquetteCleDemandes string `json:"etiquette_cle_demandes"`
 		TailleCleDemandes    int    `json:"taille_cle_demandes"`
 		PseudoMax            int    `json:"pseudo_entree_max_octets"`
+		RotationCleJours     uint32 `json:"rotation_cle_jours"`
+		ValiditeCleJours     uint32 `json:"validite_cle_jours"`
+		ToleranceJours       uint32 `json:"tolerance_jours"`
 	} `json:"constants"`
 	Entrees struct {
 		Graine string `json:"serveur_graine"`
@@ -41,12 +44,8 @@ type vecteursDemande struct {
 		Octets string `json:"octets"`
 		Error  string `json:"error"`
 	} `json:"refus_entree"`
-	Cles []struct {
-		Label       string `json:"label"`
-		IK          string `json:"ik"`
-		CleDemandes string `json:"cle_demandes"`
-		Sig         string `json:"sig_cle_demandes"`
-	} `json:"cles"`
+	Cles       []casCle `json:"cles_demandes"`
+	RefusCle   []casCle `json:"refus_cle_demandes"`
 	ClesJetons []struct {
 		Label string `json:"label"`
 		Sorte Sorte  `json:"sorte"`
@@ -54,18 +53,22 @@ type vecteursDemande struct {
 		SPKI  string `json:"spki"`
 		Sig   string `json:"sig"`
 	} `json:"cles_jetons"`
-	RefusCle []struct {
-		Label       string `json:"label"`
-		IK          string `json:"ik"`
-		CleDemandes string `json:"cle_demandes"`
-		Sig         string `json:"sig"`
-		Error       string `json:"error"`
-	} `json:"refus_cle_demandes"`
+}
+
+// casCle : clé de demandes certifiée (ou non) jugée au jour auj ; Error vide : acceptée.
+type casCle struct {
+	Label       string `json:"label"`
+	IK          string `json:"ik"`
+	CleDemandes string `json:"cle_demandes"`
+	Jour        uint32 `json:"jour"`
+	Sig         string `json:"sig"`
+	Auj         uint32 `json:"auj"`
+	Error       string `json:"error"`
 }
 
 func lireVecteurs(t testing.TB) vecteursDemande {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v2.json"))
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "engine", "vectors", "demande-v3.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,38 +194,53 @@ func TestPseudosSignes(t *testing.T) {
 	}
 }
 
-// Certificat de la clé de demandes : Ed25519 de ik sur « shhgone/v2/cle-demandes » ‖ clé
-// (1 216 octets) ; mêmes verdicts que verifier_cle_demandes du moteur (verify_strict) sur
-// `cles` et `refus_cle_demandes`, plus les deux écarts connus entre ed25519.Verify et
-// verify_strict : ik de petit ordre et R de petit ordre, que Go seul accepterait.
+// Certificat de la clé de demandes : Ed25519 de ik sur « shhgone/v3/cle-demandes » ‖ jour ‖ clé
+// (1 216 octets) ; mêmes verdicts que verifier_cle_demandes du moteur (verify_strict, puis âge)
+// sur `cles_demandes` et `refus_cle_demandes`, plus les deux écarts connus entre ed25519.Verify
+// et verify_strict : ik de petit ordre et R de petit ordre, que Go seul accepterait.
 func TestCertCleRefuse(t *testing.T) {
 	v := lireVecteurs(t)
-	if v.Constants.EtiquetteCleDemandes != EtiquetteCleDemandes || v.Constants.TailleCleDemandes != TailleCleDemandes {
-		t.Fatal("constantes du moteur :", v.Constants)
+	k := v.Constants
+	if k.EtiquetteCleDemandes != EtiquetteCleDemandes || k.TailleCleDemandes != TailleCleDemandes ||
+		k.RotationCleJours != RotationCleJours || k.ValiditeCleJours != ValiditeCleJours || k.ToleranceJours != ToleranceJours {
+		t.Fatal("constantes du moteur :", k)
 	}
+	// Bien certifiées toutes ; acceptées ou périmées selon leur âge, comme dans le moteur.
+	perimees := 0
 	for _, c := range v.Cles {
-		if !CleDemandesCertifiee(unhex(t, c.IK), unhex(t, c.CleDemandes), unhex(t, c.Sig)) {
+		if !CleDemandesCertifiee(unhex(t, c.IK), unhex(t, c.CleDemandes), c.Jour, unhex(t, c.Sig)) {
 			t.Errorf("%s : certificat valide refusé", c.Label)
 		}
+		if c.Error != "" && c.Error != "cle_demandes_perimee" {
+			t.Fatalf("%s : %s", c.Label, c.Error)
+		}
+		if cleRecente(c.Jour, c.Auj, ValiditeCleJours) != (c.Error == "") {
+			t.Errorf("%s : âge mal jugé", c.Label)
+		}
+		if c.Error != "" {
+			perimees++
+		}
 	}
-	if len(v.Cles) == 0 || len(v.RefusCle) < 8 {
+	if len(v.Cles) < 8 || perimees < 4 || len(v.RefusCle) < 10 {
 		t.Fatal("vecteurs incomplets")
 	}
-	petit := false
+	vus := map[string]bool{}
 	for _, c := range v.RefusCle {
 		if c.Error != "cle_demandes_invalide" {
 			t.Fatalf("%s : %s", c.Label, c.Error)
 		}
-		if CleDemandesCertifiee(unhex(t, c.IK), unhex(t, c.CleDemandes), unhex(t, c.Sig)) {
+		if CleDemandesCertifiee(unhex(t, c.IK), unhex(t, c.CleDemandes), c.Jour, unhex(t, c.Sig)) {
 			t.Errorf("%s : certificat accepté", c.Label)
 		}
-		petit = petit || c.Label == "ik_petit_ordre"
+		vus[c.Label] = true
 	}
-	if !petit {
-		t.Error("vecteurs : pas de cas ik_petit_ordre")
+	for _, l := range []string{"ik_petit_ordre", "certificat_version_2", "certificat_sans_jour", "jour_autre"} {
+		if !vus[l] {
+			t.Errorf("vecteurs : pas de cas %s", l)
+		}
 	}
-	cle := unhex(t, v.Cles[0].CleDemandes)
-	msg := append([]byte(EtiquetteCleDemandes), cle...)
+	cle, jour := unhex(t, v.Cles[0].CleDemandes), v.Cles[0].Jour
+	msg := append(binary.BigEndian.AppendUint32([]byte("shhgone/v3/cle-demandes"), jour), cle...)
 
 	// ik = point neutre, R = B, S = 1 : [S]B − [k]A = B pour tout message ; ed25519.Verify
 	// l'accepte, verify_strict non.
@@ -233,7 +251,7 @@ func TestCertCleRefuse(t *testing.T) {
 	if !ed25519.Verify(neutre, msg, sig) {
 		t.Fatal("ed25519.Verify : la signature du point neutre devrait passer (écart à couvrir)")
 	}
-	if CleDemandesCertifiee(neutre, cle, sig) {
+	if CleDemandesCertifiee(neutre, cle, jour, sig) {
 		t.Error("ik de petit ordre acceptée")
 	}
 
@@ -256,13 +274,13 @@ func TestCertCleRefuse(t *testing.T) {
 	if !ed25519.Verify(pub, msg, sig2) {
 		t.Fatal("ed25519.Verify : R de petit ordre devrait passer (écart à couvrir)")
 	}
-	if CleDemandesCertifiee(pub, cle, sig2) {
+	if CleDemandesCertifiee(pub, cle, jour, sig2) {
 		t.Error("R de petit ordre accepté")
 	}
 	// Tailles fausses : refus sans paniquer.
 	good := v.Cles[0]
-	if CleDemandesCertifiee(unhex(t, good.IK)[1:], cle, unhex(t, good.Sig)) ||
-		CleDemandesCertifiee(unhex(t, good.IK), cle, unhex(t, good.Sig)[1:]) {
+	if CleDemandesCertifiee(unhex(t, good.IK)[1:], cle, jour, unhex(t, good.Sig)) ||
+		CleDemandesCertifiee(unhex(t, good.IK), cle, jour, unhex(t, good.Sig)[1:]) {
 		t.Error("taille fausse acceptée")
 	}
 }

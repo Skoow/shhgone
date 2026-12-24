@@ -7,13 +7,13 @@ import (
 )
 
 // Formats communs avec le moteur (engine/salon/src/demande.rs ; vecteurs
-// engine/vectors/demande-v2.json, sections entrees, refus_entree, cles, refus_cle_demandes,
-// boites).
+// engine/vectors/demande-v3.json, sections entrees, refus_entree, cles_demandes,
+// refus_cle_demandes, boites).
 const (
 	// EtiquetteAnnuaire : préfixe de l'énoncé signé d'une entrée d'annuaire.
 	EtiquetteAnnuaire = "shhgone/v1/annuaire"
 	// EtiquetteCleDemandes : préfixe de l'énoncé signé par ik pour certifier la clé de demandes.
-	EtiquetteCleDemandes = "shhgone/v2/cle-demandes"
+	EtiquetteCleDemandes = "shhgone/v3/cle-demandes"
 	// EtiquetteCleJetons : préfixe de l'énoncé signé par le serveur pour publier une clé de jetons
 	// (Signataire.CleJetons).
 	EtiquetteCleJetons = "shhgone/v1/cle-jetons"
@@ -21,7 +21,21 @@ const (
 	TailleCleDemandes = 1216
 	// PseudoMax : longueur au plus du pseudo d'une entrée signée (octets UTF-8).
 	PseudoMax = 64
+	// Clé de demandes tournante (constantes du moteur, demande.rs) : l'appareil en fait une
+	// nouvelle après RotationCleJours ; ceux qui lui écrivent l'acceptent ValiditeCleJours, à
+	// ToleranceJours d'écart d'horloge près.
+	RotationCleJours = 7
+	ValiditeCleJours = 30
+	ToleranceJours   = 1
 )
+
+// cleRecente : une clé de demandes du jour jour (jours depuis 1970 UTC) est acceptée au jour auj
+// si elle a au plus age jours et n'est pas datée de l'avenir, à ToleranceJours près (fenêtre de
+// verifier_cle_demandes du moteur pour age = ValiditeCleJours).
+func cleRecente(jour, auj, age uint32) bool {
+	j, a := uint64(jour), uint64(auj)
+	return j <= a+ToleranceJours && a <= j+uint64(age)+ToleranceJours
+}
 
 // Signataire : clé Ed25519 du serveur pour l'annuaire, de graine compte.Cles.Annuaire (HKDF de
 // K_serveur, « shhgone/v1/serveur/annuaire »). Publique : servie par GET /api/directory/key.
@@ -80,20 +94,22 @@ func (s Signataire) CleJetons(so Sorte, jour uint32, spki []byte) []byte {
 	return ed25519.Sign(s.cle, append(m, spki...))
 }
 
-// CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v2/cle-demandes » ‖
-// cle, la clé faisant exactement TailleCleDemandes octets ; mêmes verdicts que
+// CleDemandesCertifiee : cert est la signature Ed25519 de ik sur « shhgone/v3/cle-demandes » ‖
+// jour (u32 gros-boutiste, jour de création de la clé) ‖ cle, la clé faisant exactement
+// TailleCleDemandes octets ; mêmes verdicts de signature que
 // verifier_cle_demandes du moteur (verify_strict) : ed25519.Verify (point de la courbe, S
 // canonique, R comparé octet pour octet), plus le refus d'une ik ou d'un R de petit ordre, que
 // verify_strict refuse et ed25519.Verify accepterait (signature valable pour tout message avec
-// le point neutre). Vecteurs : refus_cle_demandes de demande-v2.json (dont ik_petit_ordre).
-func CleDemandesCertifiee(ik, cle, cert []byte) bool {
+// le point neutre). Vecteurs : cles_demandes et refus_cle_demandes de demande-v3.json (dont
+// ik_petit_ordre, certificat_version_2).
+func CleDemandesCertifiee(ik, cle []byte, jour uint32, cert []byte) bool {
 	if len(ik) != ed25519.PublicKeySize || len(cert) != ed25519.SignatureSize || len(cle) != TailleCleDemandes ||
 		petitOrdre(ik) || petitOrdre(cert[:32]) {
 		return false
 	}
-	m := make([]byte, 0, len(EtiquetteCleDemandes)+len(cle))
-	m = append(append(m, EtiquetteCleDemandes...), cle...)
-	return ed25519.Verify(ik, m, cert)
+	m := make([]byte, 0, len(EtiquetteCleDemandes)+4+len(cle))
+	m = binary.BigEndian.AppendUint32(append(m, EtiquetteCleDemandes...), jour)
+	return ed25519.Verify(ik, append(m, cle...), cert)
 }
 
 // petitsOrdres : écritures (y, bit de signe à zéro) des points de petit ordre d'Ed25519, y

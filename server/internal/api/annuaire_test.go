@@ -39,12 +39,17 @@ func newEnvAnnuairePlaces(t *testing.T, places paiement.Places) (envCompte, *ann
 	return e, a
 }
 
+// jourEnv : jour de l'horloge d'un environnement neuf (2026-11-04), jours depuis 1970 UTC.
+const jourEnv = 20761
+
+// corpsEntree : corps d'un PUT de l'entrée, avec une clé de demandes du jour de l'environnement.
 func corpsEntree(pseudo, niveau string, code *string) (map[string]any, ed25519.PublicKey) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	cle := rnd(annuaire.TailleCleDemandes)
-	cert := ed25519.Sign(priv, append([]byte(annuaire.EtiquetteCleDemandes), cle...))
+	m := binary.BigEndian.AppendUint32([]byte(annuaire.EtiquetteCleDemandes), jourEnv)
+	cert := ed25519.Sign(priv, append(m, cle...))
 	b := map[string]any{"pseudo": pseudo, "ik": enc.EncodeToString(pub), "cle_demandes": enc.EncodeToString(cle),
-		"cert_cle": enc.EncodeToString(cert), "s_boite": enc.EncodeToString(rnd(32)), "niveau": niveau}
+		"jour_cle": jourEnv, "cert_cle": enc.EncodeToString(cert), "s_boite": enc.EncodeToString(rnd(32)), "niveau": niveau}
 	if code != nil {
 		b["code"] = *code
 	}
@@ -106,6 +111,27 @@ func TestAnnuaireRoutes(t *testing.T) {
 		if w := e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(c)}); w.Code != 400 ||
 			w.Body.String() != badRequest+"\n" && w.Body.String() != badRequest {
 			t.Errorf("%s : %d %s", nom, w.Code, w.Body.String())
+		}
+	}
+	// Clé de demandes trop vieille pour être publiée (certificat valide) : 400 cle_perimee.
+	vieille, _ := corpsEntree("lea", "trouvable", nil)
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	cleV, _ := enc.DecodeString(vieille["cle_demandes"].(string))
+	enonce := binary.BigEndian.AppendUint32([]byte(annuaire.EtiquetteCleDemandes), jourEnv-9)
+	vieille["ik"] = enc.EncodeToString(priv.Public().(ed25519.PublicKey))
+	vieille["jour_cle"] = jourEnv - 9
+	vieille["cert_cle"] = enc.EncodeToString(ed25519.Sign(priv, append(enonce, cleV...)))
+	expect(t, e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(vieille)}), 400, `{"error":"cle_perimee"}`)
+	// Jour de la clé absent, négatif ou hors de 32 bits : 400.
+	for _, j := range []any{nil, -1, 1 << 32, "20761", 1.5} {
+		c, _ := corpsEntree("lea", "trouvable", nil)
+		if j == nil {
+			delete(c, "jour_cle")
+		} else {
+			c["jour_cle"] = j
+		}
+		if w := e.do(req{method: "PUT", path: "/api/directory/entry", hdr: s, body: mustJSON(c)}); w.Code != 400 {
+			t.Errorf("jour_cle %v : %d", j, w.Code)
 		}
 	}
 	// Boîte d'un autre compte (même s_boite) : 409, jamais 500.
@@ -280,7 +306,7 @@ func TestRechercheAvecCodeSansCodeAbsent(t *testing.T) {
 		200, `{"trouve":false}`)
 	w := e.do(req{method: "POST", path: "/api/directory/search", body: mustJSON(map[string]any{"pseudo": "lea", "code": code, "fenetre": f})})
 	d := jsonOf(t, w)
-	if w.Code != 200 || d["trouve"] != true || d["boite"] != boite || len(d) != 5 {
+	if w.Code != 200 || d["trouve"] != true || d["boite"] != boite || len(d) != 6 || d["jour_cle"] != float64(jourEnv) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	for k, n := range map[string]int{"ik": 32, "cle_demandes": annuaire.TailleCleDemandes, "cert_cle": 64} {
@@ -306,7 +332,7 @@ func TestCleParBoite(t *testing.T) {
 	expect(t, cle(enc.EncodeToString(rnd(17)), jd[0]), 400, badRequest)
 	expect(t, e.do(req{method: "POST", path: "/api/requests/" + boite + "/key", body: []byte(`{}`)}), 403, `{"error":"jeton"}`)
 	w := cle(boite, jd[0])
-	if d := jsonOf(t, w); w.Code != 200 || d["trouve"] != true || d["boite"] != boite || len(d) != 6 || d["kp"] == nil {
+	if d := jsonOf(t, w); w.Code != 200 || d["trouve"] != true || d["boite"] != boite || len(d) != 7 || d["kp"] == nil {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	expect(t, cle(enc.EncodeToString(rnd(16)), jd[1]), 200, `{"trouve":false}`)

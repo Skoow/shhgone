@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Accès aux tables annuaire et kp de comptes.db (schéma 12 : DDL et contraintes dans
+// Accès aux tables annuaire et kp de comptes.db (schéma 17 : DDL et contraintes dans
 // internal/compte/base.go, ddlAnnuaire, pour que la cascade depuis comptes et la remise à NULL au
 // changement de pseudo restent dans le même fichier et la même transaction).
 
@@ -19,7 +19,7 @@ type ligne struct {
 	cleDemandes  []byte
 	cert         [64]byte
 	boite        [16]byte
-	jour         int64
+	jourCle      uint32 // jour de création de la clé de demandes (jours depuis 1970 UTC)
 	// pseudo et canon : en clair au niveau « trouvable » seulement (suggestions), "" sinon (NULL).
 	pseudo, canon string
 }
@@ -47,12 +47,12 @@ func ecrireTx(tx *sql.Tx, l ligne) error {
 		l.h[:], l.h[:], l.ik[:]); err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO annuaire(h, cle_recherche, ik, cle_demandes, cert_cle, boite, jour, pseudo_affiche, canon)
+	_, err = tx.Exec(`INSERT INTO annuaire(h, cle_recherche, ik, cle_demandes, cert_cle, boite, jour_cle, pseudo_affiche, canon)
 		VALUES(?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(h) DO UPDATE SET cle_recherche=excluded.cle_recherche, ik=excluded.ik,
-		cle_demandes=excluded.cle_demandes, cert_cle=excluded.cert_cle, boite=excluded.boite, jour=excluded.jour,
+		cle_demandes=excluded.cle_demandes, cert_cle=excluded.cert_cle, boite=excluded.boite, jour_cle=excluded.jour_cle,
 		pseudo_affiche=excluded.pseudo_affiche, canon=excluded.canon`,
-		l.h[:], l.cleRecherche, l.ik[:], l.cleDemandes, l.cert[:], l.boite[:], l.jour, nulSiVide(l.pseudo), nulSiVide(l.canon))
+		l.h[:], l.cleRecherche, l.ik[:], l.cleDemandes, l.cert[:], l.boite[:], int64(l.jourCle)*jourS, nulSiVide(l.pseudo), nulSiVide(l.canon))
 	return err
 }
 

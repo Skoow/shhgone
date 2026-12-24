@@ -94,26 +94,44 @@ func (b *banc) compte(t testing.TB, pseudo string, sansExact bool) [16]byte {
 	return h
 }
 
-// identite : clé d'identité, clé de demandes (1 216 octets) et son certificat.
+// jourBanc : jour de l'horloge d'un banc neuf (2026-12-14), jours depuis 1970 UTC.
+const jourBanc = 20801
+
+// identite : clé d'identité, clé de demandes (1 216 octets), son jour et son certificat.
 type identite struct {
 	priv ed25519.PrivateKey
 	ik   [32]byte
 	cle  []byte
+	jour uint32
 	cert [64]byte
 }
 
+// certCle : certificat de la clé de demandes cle du jour jour (énoncé écrit à part).
+func certCle(priv ed25519.PrivateKey, jour uint32, cle []byte) [64]byte {
+	m := binary.BigEndian.AppendUint32([]byte("shhgone/v3/cle-demandes"), jour)
+	return [64]byte(ed25519.Sign(priv, append(m, cle...)))
+}
+
+// nouvelleIdentite : identité neuve, clé de demandes du jour du banc.
 func nouvelleIdentite() identite {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	cle := make([]byte, TailleCleDemandes)
 	rand.Read(cle)
-	return identite{priv: priv, ik: [32]byte(pub), cle: cle,
-		cert: [64]byte(ed25519.Sign(priv, append([]byte(EtiquetteCleDemandes), cle...)))}
+	return identite{priv: priv, ik: [32]byte(pub), cle: cle, jour: jourBanc, cert: certCle(priv, jourBanc, cle)}
+}
+
+// cleDu : la même identité avec une clé de demandes neuve du jour jour.
+func (id identite) cleDu(jour uint32) identite {
+	id.cle = make([]byte, TailleCleDemandes)
+	rand.Read(id.cle)
+	id.jour, id.cert = jour, certCle(id.priv, jour, id.cle)
+	return id
 }
 
 func (id identite) ecriture(pseudo string, n Niveau, code string) Ecriture {
 	var sb [32]byte
 	rand.Read(sb[:])
-	e := Ecriture{Pseudo: []byte(pseudo), IK: id.ik, CleDemandes: id.cle, CertCle: id.cert, SBoite: sb, Niveau: n}
+	e := Ecriture{Pseudo: []byte(pseudo), IK: id.ik, CleDemandes: id.cle, JourCle: id.jour, CertCle: id.cert, SBoite: sb, Niveau: n}
 	if code != "" {
 		e.Code = []byte(code)
 	}
@@ -235,8 +253,8 @@ func TestEntreeNiveaux(t *testing.T) {
 	}
 }
 
-// Certificat de la clé de demandes vérifié à l'écriture : faux, d'une autre ik, clé de mauvaise
-// taille, ik de petit ordre : refusé, rien n'est écrit.
+// Certificat de la clé de demandes vérifié à l'écriture : faux, d'une autre ik, d'un autre jour,
+// de l'ancien format (sans jour), clé de mauvaise taille : refusé, rien n'est écrit.
 func TestCertCleRefuseALEcriture(t *testing.T) {
 	b := nouveauBanc(t)
 	h := b.compte(t, "lea", false)
@@ -251,6 +269,12 @@ func TestCertCleRefuseALEcriture(t *testing.T) {
 	e = a.ecriture("lea", Trouvable, "")
 	e.CleDemandes = z.cle
 	cas["autre clé"] = e
+	e = a.ecriture("lea", Trouvable, "")
+	e.JourCle--
+	cas["autre jour"] = e
+	e = a.ecriture("lea", Trouvable, "")
+	e.CertCle = [64]byte(ed25519.Sign(a.priv, append([]byte("shhgone/v2/cle-demandes"), a.cle...)))
+	cas["certificat de la version 2"] = e
 	e = a.ecriture("lea", Trouvable, "")
 	e.CleDemandes = e.CleDemandes[1:]
 	cas["clé courte"] = e
@@ -396,7 +420,7 @@ func TestRienDeSecretStocke(t *testing.T) {
 		t.Fatal(err)
 	}
 	for table, want := range map[string]string{
-		"annuaire": "h:BLOB,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour:INTEGER," +
+		"annuaire": "h:BLOB,cle_recherche:BLOB,ik:BLOB,cle_demandes:BLOB,cert_cle:BLOB,boite:BLOB,jour_cle:INTEGER," +
 			"pseudo_affiche:TEXT,canon:TEXT",
 		"kp": "h:BLOB,n:INTEGER,kp:BLOB,dernier_recours:INTEGER",
 	} {
@@ -417,7 +441,7 @@ func TestRienDeSecretStocke(t *testing.T) {
 	}
 	// Aucune ligne ne contient le pseudo, sa forme canonique, le code ni la signature de l'entrée.
 	var ligne []byte
-	if err := b.db.QueryRow(`SELECT h || ifnull(cle_recherche, x'') || ik || cle_demandes || cert_cle || boite || jour ||
+	if err := b.db.QueryRow(`SELECT h || ifnull(cle_recherche, x'') || ik || cle_demandes || cert_cle || boite || jour_cle ||
 		ifnull(pseudo_affiche, '') || ifnull(canon, '') FROM annuaire`).Scan(&ligne); err != nil {
 		t.Fatal(err)
 	}
@@ -426,10 +450,11 @@ func TestRienDeSecretStocke(t *testing.T) {
 			t.Errorf("%q gardé", x)
 		}
 	}
+	// Seule date gardée : le jour de la clé de demandes, celui que l'appareil annonce.
 	var jour int64
-	b.db.QueryRow(`SELECT jour FROM annuaire`).Scan(&jour)
-	if jour%86400 != 0 || jour != b.clk.Now().Unix()/86400*86400 {
-		t.Errorf("jour %d : pas un jour UTC", jour)
+	b.db.QueryRow(`SELECT jour_cle FROM annuaire`).Scan(&jour)
+	if jour != int64(id.jour)*86400 {
+		t.Errorf("jour_cle %d : pas le jour de la clé", jour)
 	}
 }
 
@@ -558,4 +583,91 @@ func deref(p *string) string {
 		return "NULL"
 	}
 	return *p
+}
+
+// Clé de demandes tournante : à l'écriture, une clé de plus de 8 jours ou de plus d'un jour dans
+// l'avenir est refusée (cle_perimee), rien n'est écrit ; le serveur ne garde que son jour.
+func TestCleDemandesAgeALEcriture(t *testing.T) {
+	b := nouveauBanc(t)
+	h := b.compte(t, "lea", false)
+	id := nouvelleIdentite()
+	for _, c := range []struct {
+		nom  string
+		jour uint32
+		ok   bool
+	}{
+		{"du jour", jourBanc, true},
+		{"de 8 jours", jourBanc - 8, true},
+		{"du lendemain", jourBanc + 1, true},
+		{"de 9 jours", jourBanc - 9, false},
+		{"du surlendemain", jourBanc + 2, false},
+		{"jour zéro", 0, false},
+		{"jour maximal", 1<<32 - 1, false},
+	} {
+		t.Run(c.nom, func(t *testing.T) {
+			avant := b.compter(t, `SELECT count(*) FROM annuaire WHERE jour_cle = ?`, int64(c.jour)*86400)
+			_, err := b.a.EcrireEntree(h, id.cleDu(c.jour).ecriture("lea", Trouvable, ""))
+			if c.ok != (err == nil) || !c.ok && !errors.Is(err, ErrClePerimee) {
+				t.Fatal(err)
+			}
+			if got := b.compter(t, `SELECT count(*) FROM annuaire WHERE jour_cle = ?`, int64(c.jour)*86400); c.ok && got != 1 || !c.ok && got != avant {
+				t.Fatalf("%d entrée(s) de ce jour", got)
+			}
+		})
+	}
+}
+
+// Une clé de demandes de plus de 31 jours n'est plus servie (recherche et clé par boîte : absent,
+// aucun KeyPackage pris) ; l'appareil qui revient en publie une neuve et redevient joignable.
+func TestCleDemandesTropVieilleAbsente(t *testing.T) {
+	b := nouveauBanc(t)
+	h, moi := b.compte(t, "lea", false), b.compte(t, "moi", false)
+	id := nouvelleIdentite()
+	e := id.ecriture("lea", Trouvable, "")
+	if _, err := b.a.EcrireEntree(h, e); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.a.PoserKeyPackages(h, kps(3), 2); err != nil {
+		t.Fatal(err)
+	}
+	// trouve : jour de la clé rendue par la recherche et par la boîte, -1 si absent.
+	trouve := func() (int64, int64) {
+		t.Helper()
+		f, err := b.a.Rechercher([]byte("lea"), nil, b.fenetre(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q, err := b.a.CleParBoite(Boite(e.SBoite), b.jetonsDe(t, moi, Demande, 1)[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := [2]int64{-1, -1}
+		if f != nil {
+			r[0] = int64(f.JourCle)
+		}
+		if q != nil {
+			r[1] = int64(q.JourCle)
+		}
+		return r[0], r[1]
+	}
+	b.clk.Add(31 * 24 * time.Hour)
+	if r, q := trouve(); r != jourBanc || q != jourBanc {
+		t.Fatal("clé de 31 jours :", r, q)
+	}
+	restants := b.compter(t, `SELECT count(*) FROM kp`)
+	b.clk.Add(24 * time.Hour)
+	if r, q := trouve(); r != -1 || q != -1 {
+		t.Fatal("clé de 32 jours servie :", r, q)
+	}
+	if got := b.compter(t, `SELECT count(*) FROM kp`); got != restants {
+		t.Fatal("KeyPackage pris pour une clé trop vieille")
+	}
+	neuve := id.cleDu(jourBanc+32).ecriture("lea", Trouvable, "")
+	neuve.SBoite = e.SBoite
+	if _, err := b.a.EcrireEntree(h, neuve); err != nil {
+		t.Fatal(err)
+	}
+	if r, q := trouve(); r != jourBanc+32 || q != jourBanc+32 {
+		t.Fatal("clé neuve :", r, q)
+	}
 }
