@@ -201,6 +201,11 @@ const ACT = {
   declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.image(x); }, 260); },
   // La barre de l'appel se replie en simple poignée, sans Raccrocher : on ne raccroche pas sans le vouloir.
   plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
+  cachecams(x, b) { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $(".cazes", x.el).classList.toggle("sansp", on); },
+  // Le téléphone écrit le vocal : on le lit quand on ne peut pas l'écouter. Rien ne sort du téléphone.
+  transcrit(x, b) { const p = b.closest(".peau"), t = $(".transc", p); if (t) t.remove(); else $(".voc", p).insertAdjacentHTML("afterend", `<p class="transc">On se retrouve devant la gare à 19 h, j'ai les billets.<small>Écrit par ton téléphone</small></p>`); b.setAttribute("aria-expanded", !t); },
+  // Traduire remplace l'original dans la bulle ; le même bouton le fait revenir. « Copier » copie toujours l'original.
+  traduit(x, b) { const p = b.closest(".peau"), o = $(".orig", p), t = $(".trad", p); o.hidden = !o.hidden; t.hidden = !t.hidden; b.textContent = t.hidden ? "Traduire" : `Traduit de ${b.dataset.l} · Original`; },
   // En vidéo à plusieurs, toucher une personne l'agrandit ; retoucher revient à tout le monde.
   zoomcaze(x, b) { const c = b.parentNode; if (!c.classList.contains("films")) return; const deja = b.classList.contains("zoom"); $$(".zoom", c).forEach((z) => z.classList.remove("zoom")); b.classList.toggle("zoom", !deja); c.classList.toggle("zoomee", !deja); },
   rejoindre(x) { const o = x.ouvert; x.ouvert = null; x.rejoint = o.salle; x.va("appel", { qui: o.qui }); son("Arrivée"); },
