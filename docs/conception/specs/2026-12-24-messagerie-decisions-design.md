@@ -202,6 +202,19 @@ Numéros : D42-123 à D42-152.
   Android sans services Google sont exclus (décision du 24 décembre). L'attestation ne doit pas pouvoir relier un compte
   à ses jetons anonymes : à vérifier à la conception.
 
+## 9 sexies. Retenus le 24 décembre, à concevoir plus tard
+
+- **Montre** : appel à l'aide depuis le poignet, alerte automatique en cas de chute, vers Famille.
+- **Voiture et mains libres** : message lu à voix haute et réponse dictée, tout sur le téléphone.
+- **Satellite** : compléter le mode sans réseau quand Apple et Google l'ouvrent aux apps ; à surveiller.
+- **Contre les machines** : seuls de vrais téléphones avec l'app authentique parlent au serveur (D42-155) ; un compte par
+  téléphone attesté ; une demande de contact demande Face ID ou le code du téléphone au moment de l'envoi (une personne
+  est présente) ; demandes à des inconnus limitées par jour. Limite : on ne lit pas les messages, donc un humain peut
+  toujours coller un texte écrit par une IA ; la promesse est « de vrais téléphones, pas de robots en masse », pas
+  « aucun texte d'IA ».
+- **Assistant privé** : la recherche dans le passé est écartée (tout s'efface). Reste possible : résumé des non-lus,
+  sur le téléphone ; non décidé.
+
 ## 10. Refusé par le propriétaire
 
 Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, projecteur, Verre, Éclipse, « Le direct »,
