@@ -11,6 +11,9 @@ de passe ». Sources : `docs/suivi/2026-12-14-bilan-et-tournant.md`, `docs/suivi
 §5 (clé d'appareil, écart du code), §6, §7, §8, §9, §9 bis, §11. Une décision de conception pas encore codée est
 écrite comme telle.
 
+**Décisions du 22 au 24 décembre 2026** (identités, blocage, message protégé, appels à plusieurs, voix, aspect) :
+`2026-12-24-messagerie-decisions-design.md`, qui prime sur ce document en cas d'écart ; pas encore codées.
+
 ## 1. Intention
 
 Faire de Shhgone une vraie messagerie, sans numéro de téléphone : on s'ajoute par pseudo, QR code ou lien, on

@@ -1,0 +1,173 @@
+# Messagerie Shhgone : décisions du 22 au 24 décembre 2026
+
+Statut : **décisions du propriétaire, prises sur la maquette** (`docs/conception/maquettes/lagon`, journal dans son
+`LISEZMOI.md`). **Rien de ce document n'est encore codé** dans le produit ; aucun écran n'a été vérifié sur ordinateur.
+Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
+et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
+
+Numéros : D42-123 à D42-150.
+
+## 1. Aspect
+
+- **D42-123, tout à plat.** Ni relief, ni ombre, ni reflet, ni dégradé sur les boutons et les icônes. Un contour fin est permis.
+- **D42-124, boutons.** Toujours un contour, y compris pour un bouton fait d'une seule icône. Bouton avec un mot : coins
+  doux (16), fond bleu ciel léger qui laisse voir derrière, mot blanc sur thème sombre. Bouton rond à icône : même teinte et
+  même contour partout (micro, « + », nouvel appel, envoyer, lecture d'un vocal), fond opaque. Secondaire : contour gris clair.
+  Supprimer, raccrocher, refuser : contour rouge clair. « Ajouter » : bouton clair au contour net. Appel et vidéo d'une
+  conversation : une seule capsule avec un trait au milieu, comme celle du nom.
+- **D42-125, annonces.** Une phrase s'affiche en haut au milieu, toujours au même endroit, à la largeur de son texte. Une
+  action d'un mot ne produit pas d'annonce : le bouton touché répond lui-même (« Copié » avec une coche à la place de
+  « Copier » ; coche dans « Débloquer », puis la ligne s'en va).
+- Thème nuit : noir profond à peine teinté. Listes : chaque ligne sur un fond translucide. Aucun réglage de taille, aucun
+  zoom en pinçant hors photo ou vidéo ouverte. Douze thèmes, pour l'app ou une discussion.
+
+## 2. Discussions, contacts, demandes
+
+- **D42-126.** Filtres « Toutes », « Conversations », « Groupes ». Ordre : épinglées, non lues, puis les autres, la plus
+  récente d'abord. Favori : une étoile jaune dans la fiche, 6 au plus. « Notes pour moi » : un bouton en haut de Discussions.
+- **D42-127, « Épingler 24 h »** remplace « garder un message » : un seul message à la fois, en haut de la conversation
+  et sur la bulle, puis il s'efface comme prévu.
+- **D42-128, non-lus.** On arrive en bas, sur le dernier message. Si le premier message pas encore vu est plus haut que
+  l'écran, une bulle flottante en haut le dit (« 6 messages non lus ») et y remonte ; elle part dès qu'il a été vu. Un
+  bouton rond ramène en bas, avec le nombre de non-lus restants.
+- **D42-129, demandes.** Visages et nombre dans une pastille à côté du titre. Trois boutons par demande : accepter,
+  supprimer, bloquer. Une personne qui redemande après avoir été supprimée porte « ×3 » à côté du nom et n'a plus que
+  accepter et bloquer. Le compte des demandes passées est tenu sur le téléphone.
+- Écrans vides, bandeau « Pas de réseau », vibrations désactivables, premier lancement en trois écrans avec « Passer ».
+
+## 3. Messages
+
+- **D42-130, message protégé.** Un seul contenu. Bulle sur une ligne : cadenas au trait, icône et silhouette de la sorte
+  (message, vocal avec durée, photo, fichier), « Toucher pour ouvrir ». Derrière le toucher, selon le choix de
+  l'expéditeur : **Face ID**, ou **un code de 4 chiffres** (chiffres seulement). La bulle s'allonge vers le bas pour le
+  montrer. Trois teintes tirées du thème : normal, protégé, protégé ouvert (tirant vers le vert). L'heure entourée et le
+  temps avant suppression restent affichés.
+- **D42-131, question.** Jamais derrière « Toucher pour ouvrir » : la question s'affiche dans sa bulle, sous « Prouve que
+  c'est toi ». La réponse **part chez l'expéditeur, qui la valide ou la refuse lui-même** (une faute de frappe ne détruit
+  rien). Validée ou refusée, la bulle de question de l'expéditeur s'efface : le résultat ne se voit que chez l'autre.
+- **D42-132, échec.** Une seule tentative. Mauvais code ou réponse refusée : le message est effacé et une bulle rouge avec
+  une croix prend sa place chez le destinataire (« Mauvais code », « Réponse refusée »). Si l'expéditeur avait vérifié
+  cette personne, elle perd sa coche.
+- **D42-133, lecture.** Un message protégé ouvert reste **30 secondes, durée fixe**, avec un compte à rebours ; un vocal
+  jusqu'à la fin de l'écoute ; une photo jusqu'à la fermeture. Il s'efface aussi si on quitte la discussion. Il ne se
+  copie pas, ne s'épingle pas, ne se sélectionne pas, ouvert ou non : le menu ne propose que « Supprimer ».
+- **D42-134, traduction.** Automatique, faite sur le téléphone. La bulle montre la traduction avec la pastille
+  « Traduit » au pied de la bulle ; toucher la pastille ou le texte montre les originaux de toute la conversation, retoucher
+  revient. « Copier » copie l'original. Pas de réglage « les deux textes ».
+- **D42-135, lire un vocal.** Pastille « Lire » au pied de la bulle d'un vocal reçu : le texte s'affiche dessous, « Écrit
+  par ton téléphone ». Rien ne sort du téléphone.
+- **D42-136.** « Envoyer plus tard » (le téléphone garde le message, seul l'expéditeur le voit en attente) ; « Par lien »
+  (un fichier pour quelqu'un sans compte ni app) ; photo anti-capture, proposée à l'envoi ; « Nettoyer la discussion »
+  (pour moi, ou pour nous deux) ; groupe avec « Cacher les noms de compte » ; aucune exportation de discussion.
+
+## 4. Voix
+
+- **D42-137.** Changeur de voix en appel et sur un vocal, fait sur le téléphone, toujours signalé à l'autre (« Voix
+  modifiée »). Voix de tous les jours dans Réglages (« Ma voix »). Deux familles : « Sérieuses » (femme, homme, neutre,
+  une de chaque) et « Pour rire » (12). Aucune voix qu'on pourrait prendre pour une vraie personne. La voix choisie
+  pendant un appel tient jusqu'à sa fin.
+
+## 5. Appels
+
+- **D42-138, à plusieurs.** Une case par personne ; un anneau à plat bat avec la voix de celui qui parle. Toucher une
+  personne l'agrandit ; les autres restent en colonne, qui se range le long du bord le plus proche et se cache par un
+  bouton (une caméra dans un œil). Quand celui qui a lancé l'appel part, les autres continuent ; « Rejoindre » reste
+  affiché ; deux notes annoncent une arrivée. La barre du bas se replie ; repliée, elle n'a pas de bouton Raccrocher.
+- Appel manqué : ligne en rouge, appels rangés par jour. Avis à partir de 180 appels par jour.
+
+## 6. Identités
+
+- **D42-139.** Plusieurs identités dans une même app, toutes tenues par **le même compte** (même passkey, même clé de
+  récupération). **2 fixes et 2 jetables au plus.** Chacune a son nom de compte, ses contacts, ses discussions, ses
+  non-lus. Une jetable s'efface seule après 1, 7 ou 30 jours ; le contour de sa photo se vide avec le temps restant.
+- **D42-140.** Une création de jetable par jour ; une jetable supprimée avant sa fin bloque la suivante un jour.
+- **D42-141.** La première identité ne se supprime jamais. Toute identité peut être mise hors ligne (ni message, ni
+  appel, ni notification), la première comprise. Une identité ajoutée peut être supprimée : ses discussions et son nom de
+  compte sont effacés, sur le téléphone et sur le serveur.
+- **D42-142.** Ma photo remplace la roue de l'onglet Réglages, sans libellé : un toucher ouvre Réglages, un appui long
+  ouvre « Mes identités ». Les non-lus des autres identités s'affichent en pastille sur la photo.
+
+## 7. Blocage
+
+- **D42-143.** Bloquer **efface tous les messages de la discussion chez les deux personnes**. Celui qui bloque perd la
+  discussion, le contact et l'historique d'appels tout de suite.
+- **D42-144.** La personne bloquée le sait : « Tu as été bloqué » sous le nom dans la recherche (aucune action possible)
+  et à la place de la zone de saisie ; quand elle quitte la discussion, discussion et contact disparaissent chez elle.
+- **D42-145.** Bloquer une identité bloque **toutes les identités de la personne**, en silence : chez celui qui bloque,
+  rien ne change pour les autres identités, pour ne pas révéler qu'elles sont la même personne ; le serveur refuse leurs
+  messages et leurs demandes.
+- **D42-146.** Réglages, Confidentialité, « Personnes bloquées » : une page avec le nom affiché, le nom de compte, la
+  date, et « Débloquer ». Débloquer ne rend ni les messages ni le contact.
+
+## 8. Vérification
+
+- **D42-147.** « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
+  Signe à côté du nom : rien, coche verte (vérifié par moi), coche grise (vérification perdue), coche du thème (compte
+  officiel). La coche tombe à la première action suspecte : nouveau téléphone, clé de récupération, code de message
+  protégé faux, réponse refusée. Alertes dans la conversation pour un nouveau téléphone et, en rouge, pour une
+  récupération par clé.
+
+## 9. Compte, site, durées
+
+- **D42-148.** Un téléphone à la fois par compte. Compte jamais ouvert pendant 14 mois : supprimé. Durée de 395 jours
+  portée à 430. Un pseudo libéré n'est plus gardé 30 jours. `parcoursRetenu` retiré. Paiement par carte : plus tard.
+- **D42-149.** Le site ne garde que la présentation et les réglages du compte (page de secours : retirer un téléphone,
+  supprimer le compte). Les salons du site sont retirés.
+- Position : carte unique des partages, « Y aller » sans serveur, page Famille avec « Appel à l'aide » tenu 1,5 s.
+
+## 10. Refusé par le propriétaire
+
+Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, projecteur, Verre, Éclipse, « Le direct »,
+« cercle de proches », « lien pour tous », exportation d'une discussion, réglage de taille.
+
+## 11. Ce que le serveur voit en plus (à reporter dans MSG §11, un test par ligne)
+
+| Nouveauté | Ce que le serveur apprend | Ce qu'il n'apprend pas |
+|---|---|---|
+| Identités (D42-139) | que plusieurs identités tiennent au même compte, leur nombre, leur date de fin | leurs contacts, leurs discussions, leurs noms affichés |
+| Blocage de toutes les identités (D42-145) | qu'un compte est bloqué par un autre | le motif, les messages |
+| Effacement à deux (D42-143) | rien de plus : l'ordre d'effacement est un message chiffré | le contenu effacé |
+| Question (D42-131) | rien de plus : question, réponse et verdict sont des messages chiffrés | la question, la réponse |
+| Traduction, lecture d'un vocal, voix | rien : tout se fait sur le téléphone | |
+| Compte des demandes répétées (D42-129) | rien : tenu sur le téléphone | |
+
+## 12. Limites écrites honnêtement
+
+- **Identités.** Le serveur sait qu'elles vont ensemble ; c'est ce qui permet D42-145. Les contacts ne le savent pas, sauf
+  si la personne se trahit elle-même.
+- **Effacement chez l'autre** (blocage, nettoyage, message protégé raté). Il est fait par l'app de l'autre téléphone : une
+  app modifiée, une capture ou une photo de l'écran y échappent. Un téléphone éteint n'efface qu'à son retour.
+- **Face ID** passe aussi par le code du téléphone : qui connaît ce code ouvre le message.
+- **Code à 4 chiffres, une tentative** : une chance sur 10 000 au hasard ; une faute de frappe détruit le message.
+- **Blocage et preuves.** Bloquer efface aussi ce qu'on aurait voulu garder pour porter plainte : il faut signaler ou
+  capturer avant. Le signalement (MSG §10) doit donc rester possible **avant** le blocage et être proposé dans la
+  confirmation. Voir §13.
+- **Traduction et lecture d'un vocal** demandent un modèle sur le téléphone : taille, langues et appareils couverts ne
+  sont pas mesurés. Si le téléphone ne peut pas, la fonction n'est pas proposée ; rien n'est jamais envoyé à un serveur.
+- **Changeur de voix** : « Voix modifiée » est affiché par l'app de l'autre ; ce n'est pas une preuve.
+- **Adresse et itinéraire** : cherchés par le téléphone (Apple ou Google voient le point), jamais par notre serveur.
+
+## 13. Ouvert
+
+1. Personne bloquée : garde-t-elle 24 h, en lecture seule, les messages reçus (cas de celui qui menace puis bloque) ?
+2. Groupe commun avec une personne bloquée : chacun cache les messages de l'autre (proposé ; caché par l'app, pas par le
+   chiffrement) ; et en appel de groupe ?
+3. Première identité hors ligne : laisse-t-elle passer SOS et Famille (proposé : oui) ?
+4. Appel à plusieurs : 8 personnes en audio et en vidéo (proposé, pas confirmé).
+5. Épingle 24 h : visible des deux côtés ? Carte des proches en cinquième onglet ?
+6. Durée du blocage après suppression d'une jetable : un jour (appliqué) ou une semaine.
+7. Mode sans réseau et relais : plus tard, après un essai sur deux vrais téléphones.
+
+## 14. Écarts avec les documents existants (à reporter en codant)
+
+- **MSG §10** dit « bloquer : silencieux, la personne n'est pas prévenue, sur l'appareil ». Remplacé par D42-143 à
+  D42-146 : la personne le sait, les messages sont effacés des deux côtés, et le serveur applique le blocage à toutes les
+  identités.
+- **MSG §5 et §6** décrivent un compte, un pseudo, une clé d'identité. D42-139 demande plusieurs identités par compte :
+  clés, annuaire, boîtes et KeyPackages par identité, à concevoir (un sous-projet à part, avec sa revue de sécurité).
+- **MSG §8** : « garder un message » devient « Épingler 24 h » ; le message protégé change de forme et de règles.
+- **MSG §9** : appels à plusieurs (qui part, qui continue), changeur de voix.
+- **`docs/regles-projet.md`** parle encore des salons et du site comme produit : à mettre à jour quand les salons du
+  site seront retirés du code (D42-149).
+- **Apps natives.** Traduction, lecture d'un vocal, voix, Face ID et anti-capture reposent sur le téléphone : rien de
+  cela ne marche dans un navigateur.
