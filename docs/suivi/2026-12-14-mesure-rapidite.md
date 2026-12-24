@@ -737,3 +737,25 @@ Vérification ajoutée à la garde de toute l'API (`server/internal/api/apps.go`
 | `RouteVersionApp/refusee` (403 `app_outdated`) | 25 777 / 18 401 / 19 604 | 9 968 | 73 |
 
 Écart sur la route : dans le bruit (≈ 60 ns sur ≈ 20 µs), aucune allocation de plus.
+
+## 34. Boîte fermée (24 décembre, D42-143, D42-150)
+
+`fermee` lue avec la ligne de la boîte dans `Deposer`, `Verifier`, `PoserPoint`, `LirePoint`, `Creer` et `abonner`
+(aucune requête de plus) ; l'abonnement lit l'état et s'inscrit sous le verrou de la tranche de la boîte ; nouvelle
+demande `0x09` (`fermerPrevenir`). `go test -run '^$' -bench 'BenchmarkDeposer$|DeposerPresquePleine|BenchmarkAbonner$|
+Relais4|BenchmarkFermer' -benchmem -count 1 ./internal/boites/`, trois passages alternés avant / après, même
+conteneur (4 cœurs), `messagerie.db` sur le disque :
+
+| Banc | Avant, ns/op | Après, ns/op | allocs/op |
+|---|---|---|---:|
+| `Deposer/1` | 599 728 / 590 972 / 590 984 | 624 058 / 571 337 / 661 155 | 106 → 108 |
+| `Deposer/1_avec_point` | 645 767 / 708 406 / 645 154 | 673 850 / 651 336 / 681 514 | 105 → 107 |
+| `Deposer/16` | 1 397 192 / 1 286 303 / 1 223 968 | 1 357 233 / 1 428 201 / 1 446 918 | 170 → 172 |
+| `DeposerPresquePleine` | 568 705 / 586 540 / 552 285 | 579 976 / 617 881 / 656 356 | 106 → 108 |
+| `Relais4/2` (dépôt remis à 2 abonnés) | 624 283 / 607 975 / 572 425 | 604 443 / 676 866 / 712 344 | 114 → 116 |
+| `Relais4/200` | 725 249 / 763 545 / 727 145 | 745 423 / 756 539 / 837 190 | 509 → 511 |
+| `Abonner` (lecture seule) | 16 194 / 14 109 / 13 606 | 14 966 / 17 057 / 17 678 | 28 → 31 |
+| `Fermer` (boîte de 16 trames et un point ; nouveau) | | 1 841 444 / 1 901 014 / 2 077 997 | 51 |
+
+Dépôt : deux allocations de plus (la colonne lue), temps dans le bruit de l'écriture sur disque (≈ 0,6 ms).
+Abonnement : une colonne de plus, ≈ 1 à 3 µs. Fermeture : une transaction, geste rare (un blocage). Rien à corriger.
