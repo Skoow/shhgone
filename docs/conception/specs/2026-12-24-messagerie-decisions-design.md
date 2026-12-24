@@ -5,7 +5,7 @@ Statut : **décisions du propriétaire, prises sur la maquette** (`docs/concepti
 Il complète `2026-12-14-messagerie-design.md` (noté « MSG ») et prime sur lui en cas d'écart ; les écarts sont listés au §14
 et seront reportés section par section au moment de coder. Les points encore ouverts sont au §13.
 
-Numéros : D42-123 à D42-150.
+Numéros : D42-123 à D42-154.
 
 ## 1. Aspect
 
@@ -26,7 +26,8 @@ Numéros : D42-123 à D42-150.
 - **D42-126.** Filtres « Toutes », « Conversations », « Groupes ». Ordre : épinglées, non lues, puis les autres, la plus
   récente d'abord. Favori : une étoile jaune dans la fiche, 6 au plus. « Notes pour moi » : un bouton en haut de Discussions.
 - **D42-127, « Épingler 24 h »** remplace « garder un message » : un seul message à la fois, en haut de la conversation
-  et sur la bulle, puis il s'efface comme prévu.
+  et sur la bulle, puis il s'efface comme prévu. Le bandeau en haut ne se voit que chez celui qui a épinglé ; l'autre voit
+  seulement, sur la bulle, que ce message a été épinglé (D42-152, lecture de l'assistant à confirmer).
 - **D42-128, non-lus.** On arrive en bas, sur le dernier message. Si le premier message pas encore vu est plus haut que
   l'écran, une bulle flottante en haut le dit (« 6 messages non lus ») et y remonte ; elle part dès qu'il a été vu. Un
   bouton rond ramène en bas, avec le nombre de non-lus restants.
@@ -80,9 +81,12 @@ Numéros : D42-123 à D42-150.
 - **D42-139.** Plusieurs identités dans une même app, toutes tenues par **le même compte** (même passkey, même clé de
   récupération). **2 fixes et 2 jetables au plus.** Chacune a son nom de compte, ses contacts, ses discussions, ses
   non-lus. Une jetable s'efface seule après 1, 7 ou 30 jours ; le contour de sa photo se vide avec le temps restant.
-- **D42-140.** Une création de jetable par jour ; une jetable supprimée avant sa fin bloque la suivante un jour.
-- **D42-141.** La première identité ne se supprime jamais. Toute identité peut être mise hors ligne (ni message, ni
-  appel, ni notification), la première comprise. Une identité ajoutée peut être supprimée : ses discussions et son nom de
+- **D42-140.** Une création de jetable par jour. Supprimer une jetable avant sa fin ne bloque pas la suivante (décision du
+  24 décembre : le blocage de toutes les identités, D42-145, suffit contre le harcèlement).
+- **D42-141.** La première identité ne se supprime jamais et ne se met pas hors ligne : elle a « Ne pas déranger » (1 heure,
+  8 heures, ou jusqu'à l'arrêt) : les messages arrivent sans bruit ni notification, et les alertes graves passent (appel à
+  l'aide, Famille, sécurité du compte). Les autres identités peuvent être vraiment hors ligne (ni message, ni appel, ni
+  notification). Une identité ajoutée peut être supprimée : ses discussions et son nom de
   compte sont effacés, sur le téléphone et sur le serveur.
 - **D42-142.** Ma photo remplace la roue de l'onglet Réglages, sans libellé : un toucher ouvre Réglages, un appui long
   ouvre « Mes identités ». Les non-lus des autres identités s'affichent en pastille sur la photo.
@@ -96,6 +100,11 @@ Numéros : D42-123 à D42-150.
 - **D42-145.** Bloquer une identité bloque **toutes les identités de la personne**, en silence : chez celui qui bloque,
   rien ne change pour les autres identités, pour ne pas révéler qu'elles sont la même personne ; le serveur refuse leurs
   messages et leurs demandes.
+- **D42-150, rien ne reste chez la personne bloquée** (décision du 24 décembre) : pas de délai de 24 h en lecture seule.
+  Qui veut garder une preuve signale ou capture avant de bloquer ; la confirmation du blocage le rappelle.
+- **D42-151, groupe commun.** Dans un groupe où se trouve une personne que j'ai bloquée, je ne vois pas ses messages et
+  elle ne voit pas les miens. En appel de groupe, je ne l'entends ni ne la vois, et elle ne m'entend ni ne me voit : mon
+  téléphone ne lui envoie ni son ni image, et ne joue pas les siens. En entrant dans l'appel, je suis prévenu qu'elle y est.
 - **D42-146.** Réglages, Confidentialité, « Personnes bloquées » : une page avec le nom affiché, le nom de compte, la
   date, et « Débloquer ». Débloquer ne rend ni les messages ni le contact.
 
@@ -141,7 +150,11 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 - **Code à 4 chiffres, une tentative** : une chance sur 10 000 au hasard ; une faute de frappe détruit le message.
 - **Blocage et preuves.** Bloquer efface aussi ce qu'on aurait voulu garder pour porter plainte : il faut signaler ou
   capturer avant. Le signalement (MSG §10) doit donc rester possible **avant** le blocage et être proposé dans la
-  confirmation. Voir §13.
+  confirmation. Celui qui menace puis bloque efface ses menaces chez sa victime : limite acceptée (D42-150).
+- **Groupe commun** (D42-151). Les messages sont cachés par l'app, pas par le chiffrement : tous les membres ont la clé du
+  groupe, une app modifiée les lirait. En appel, ne pas envoyer son flux à une personne est réel si chaque téléphone envoie
+  son flux à chacun ; si un relais redistribue les flux, c'est au relais de ne pas le lui transmettre (à vérifier avec
+  l'architecture des appels à plusieurs). Les autres membres entendent les deux : la conversation peut leur sembler décousue.
 - **Traduction et lecture d'un vocal** demandent un modèle sur le téléphone : taille, langues et appareils couverts ne
   sont pas mesurés. Si le téléphone ne peut pas, la fonction n'est pas proposée ; rien n'est jamais envoyé à un serveur.
 - **Changeur de voix** : « Voix modifiée » est affiché par l'app de l'autre ; ce n'est pas une preuve.
@@ -149,14 +162,13 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 
 ## 13. Ouvert
 
-1. Personne bloquée : garde-t-elle 24 h, en lecture seule, les messages reçus (cas de celui qui menace puis bloque) ?
-2. Groupe commun avec une personne bloquée : chacun cache les messages de l'autre (proposé ; caché par l'app, pas par le
-   chiffrement) ; et en appel de groupe ?
-3. Première identité hors ligne : laisse-t-elle passer SOS et Famille (proposé : oui) ?
-4. Appel à plusieurs : 8 personnes en audio et en vidéo (proposé, pas confirmé).
-5. Épingle 24 h : visible des deux côtés ? Carte des proches en cinquième onglet ?
-6. Durée du blocage après suppression d'une jetable : un jour (appliqué) ou une semaine.
-7. Mode sans réseau et relais : plus tard, après un essai sur deux vrais téléphones.
+1. Appel à plusieurs : 8 personnes en audio et en vidéo (proposé, pas confirmé).
+2. Épingle 24 h : confirmer la lecture de D42-152. Carte des proches en cinquième onglet ?
+3. Une seule tentative sur le code d'un message protégé : garder, ou 3 essais ?
+4. Mode sans réseau et relais : plus tard, après un essai sur deux vrais téléphones.
+
+Tranché le 24 décembre : pas de délai de 24 h (D42-150), groupe commun (D42-151), « Ne pas déranger » (D42-141), plus de
+blocage après une jetable (D42-140).
 
 ## 14. Écarts avec les documents existants (à reporter en codant)
 

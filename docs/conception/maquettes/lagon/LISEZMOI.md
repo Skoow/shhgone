@@ -96,6 +96,9 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
+- 24 décembre (décisions du propriétaire) : la première identité n'a pas « hors ligne » mais « Ne pas déranger » (1 heure, 8 heures, ou
+  jusqu'à l'arrêt) : les messages arrivent sans bruit, les alertes graves passent. Plus de blocage d'un jour après la suppression
+  d'une jetable.
 - 24 décembre (décision du propriétaire) : validée ou refusée, ma bulle « Ta question » s'efface ; le résultat ne se voit que chez
   l'autre (message ouvert, ou bulle rouge). Toutes les décisions du 22 au 24 décembre sont écrites dans
   `docs/conception/specs/2026-12-24-messagerie-decisions-design.md`.
