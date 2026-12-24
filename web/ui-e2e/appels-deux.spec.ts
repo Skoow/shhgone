@@ -30,8 +30,10 @@ test.beforeAll(async () => {
 type Fenetre = typeof window & { banc: Banc; ouvrirBanc(relais: unknown, masque: readonly boolean[]): void };
 const mesurer = (page: Page, i: number) => page.evaluate((n) => (window as Fenetre).banc.mesurer(n), i);
 
+// Direct : tout sauf le relais (candidatPermis, salon/appel.ts). « srflx », l'adresse que le relais
+// renvoie en STUN, est une connexion directe aussi : la CI la retient parfois, le poste jamais.
 for (const [nom, masque, chemin] of [
-  ["direct", [false, false], ["host", "prflx"]],
+  ["direct", [false, false], ["host", "srflx", "prflx"]],
   ["adresse IP masquée par un seul des deux : relais", [false, true], ["relay"]],
 ] as const)
   test(`appel vidéo à deux, ${nom} : son et image reçus des deux côtés, caméra coupée puis remise, raccroché`, async ({ page, relais }) => {
