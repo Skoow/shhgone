@@ -27,7 +27,24 @@ const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye",
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
 const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
 const STRICT = { opt: { trouver: 2, demander: 1, groupes: 0, photo: 0 }, sw: { accord: true, ecrit: false, enligne: false, apercu: false, ip: true, nomnotif: false } };
-let voixDefaut = "Normale", avantStrict = null, CODE = null, videTout = false, horsLigne = false;
+let voixDefaut = "Normale", avantStrict = null, CODE = null, videTout = false, horsLigne = false, maille = false, trajetMoi = false;
+// Mode sans réseau (maille) : texte, position et « Je vais bien » passent de téléphone en téléphone ; vocal court et photo réduite, seulement vers un contact à portée.
+const APORTEE = new Set(["lina"]), loin = (q) => maille && !APORTEE.has(q);
+const horsPortee = (x, quoi) => loin(x.qui) && (x.dit(GROUPES[x.qui] ? `Pas de ${quoi} dans un groupe sans réseau` : `${NOMS[x.qui]} n'est pas à portée : pas de ${quoi} par les relais`, 0, 0, "broadcast"), true);
+const tuilesMaille = (x) => [["map-pin", "Position", "position"], ["heart", "Je vais bien", "jevaisbien"], ["image", "Photo réduite", "image", loin(x.qui) && (GROUPES[x.qui] ? "Pas de photo dans un groupe sans réseau" : `${NOMS[x.qui]} n'est pas à portée : pas de photo par les relais`)], ["file-pdf", "Document", "", "Un document est trop gros pour passer sans réseau"], ["user-circle-plus", "Contact", "", "Ajouter un contact a besoin du réseau"], GROUPES[x.qui] ? ["chart-bar", "Sondage", "", "Un sondage a besoin du réseau"] : ["shield-check", "Rendez-vous sûr", "", "Le rendez-vous sûr a besoin du réseau"]];
+// Deux personnes qui se sont bloquées ne sont jamais ensemble dans un appel (dans la maquette : Lina et Max).
+const ENTRE = [["lina", "max"]], fache = (k, l) => l.find((q) => q !== k && ENTRE.some((p) => p.includes(k) && p.includes(q)));
+const bloquee = (k) => BLOQUES.some((l) => l[0] === k);
+// Ceux qui voient mon trajet des 72 dernières heures : toujours affiché, avec l'arrêt à portée de main.
+const VOIENT = new Set(), enumere = (l) => l.length > 1 ? l.slice(0, -1).join(", ") + " et " + l.at(-1) : l[0];
+const quiVoit = () => `${enumere([...VOIENT].map((k) => NOMS[k]))} ${VOIENT.size > 1 ? "voient" : "voit"} ton trajet`;
+const voitTrajet = () => trajetMoi && VOIENT.size ? `<button class="horsl voit" data-a="quivoit">${ic("path")}<span>${quiVoit()}</span>${ic("caret-right")}</button>` : "";
+const aTrajet = (k) => typeof TRAJETS !== "undefined" && TRAJETS[k] && PROCHES.get(k)?.[1];
+// « C'est bien toi ? » pendant un appel à deux, sans raccrocher : l'écran dit clairement vérifié ou pas vérifié.
+const pastilleVrai = (x) => { const p = x.preuve; return `<button class="cbt ${p ? (p.ok ? "ok" : "ko") : ""}" data-a="vrai">${ic(p ? (p.ok ? "check-circle!" : "shield-warning") : "user-focus")}${p ? (p.ok ? `Vérifié à ${p.h}` : "Pas vérifié") : "C'est bien toi ?"}</button>`; };
+const preuveAppel = (x, ok) => { const c = x.nom === "appel" && $(".cbt", x.el); if (!c) return; x.preuve = { ok, h: "18:07" }; c.outerHTML = pastilleVrai(x); $(".appel h1", x.el).innerHTML = NOMS[x.qui] + signe(x.qui); };
+// La marque d'une photo prise à l'instant, en haut de la photo ouverte en grand.
+const marqueGrand = (b) => { const m = b && $(".trb.pris", b); return m ? `<p class="prisv">${ic("camera")}Prise à l'instant<b>${m.dataset.j === "hier" ? "hier, " : ""}${$("b", m).textContent}</b></p>` : ""; };
 
 Object.assign(NOMS, { "zoe.m": "Zoé", zoelie: "Zoélie", "martin.l": "Martin", marie_d: "Marie", marius: "Marius", maman: "Maman" });
 Object.assign(TEINTE, { "zoe.m": 40, zoelie: 290, "martin.l": 230, marie_d: 330, marius: 120, maman: 20 });
@@ -66,7 +83,7 @@ Object.assign(ECRANS, {
     ${section("Protection", rg("shield-check", "Confidentialité", SW.strict[2] ? "Strict" : "", "@confid"), rg("bell", "Notifications", "", "@notifs"), rg("user-focus", "Verrou de l'app", CODE ? "Code" : "Face ID", "@verrou"), rg("lifebuoy", "Famille", "", "@famille"), rg("user-sound", "Ma voix", voixDefaut, "voix"))}
     ${section("Apparence", `<button role="switch" aria-checked="${nuitOn()}" data-a="nuit">${ic("moon")}<span>Thème nuit</span><i class="int"></i></button>`, rg("palette", "Thème", THEMES[themeApp].n, "@apparence"))}
     ${section("Compte", rg("user-circle-plus", "Nom, clé, suppression", "", "@compte"))}
-    <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("phone-x", "Appel manqué pendant un appel", "", "essaimanque"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("device-mobile", "Lina change de téléphone", "", "essaichange"), rg("key", "Lina utilise sa clé de récupération", "", "essairecup"), rg("lifebuoy", "Page de secours du site", "", "@secours"), `<button role="switch" aria-checked="${videTout}" data-a="essaivide">${ic("chat-circle-dots")}<span>Écrans vides</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${horsLigne}" data-a="essaihors">${ic("wifi-slash")}<span>Sans réseau</span><i class="int"></i></button>`, rg("timer", "Premier lancement guidé", "", "@guide"), rg("eye-slash", "Photo anti-capture", "", "anti"), rg("password", "Ouvrir avec le code", "", "essaicode"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}<div class="signe">${LOGO}Shhgone 1.0</div></div></div></div>`,
+    <h3 class="titreg">Pour essayer la maquette</h3>${gr(rg("phone-incoming", "Recevoir un appel", "", "@entrant"), rg("phone-x", "Appel manqué pendant un appel", "", "essaimanque"), rg("device-mobile", "Un nouveau téléphone", "", "nouvtel"), rg("device-mobile", "Lina change de téléphone", "", "essaichange"), rg("key", "Lina utilise sa clé de récupération", "", "essairecup"), rg("lifebuoy", "Page de secours du site", "", "@secours"), `<button role="switch" aria-checked="${videTout}" data-a="essaivide">${ic("chat-circle-dots")}<span>Écrans vides</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${horsLigne}" data-a="essaihors">${ic("wifi-slash")}<span>Sans réseau</span><i class="int"></i></button>`, `<button role="switch" aria-checked="${maille}" data-a="essaimaille">${ic("broadcast")}<span>Sans réseau, par les téléphones proches</span><i class="int"></i></button>`, rg("monitor", "Photographier un écran", "", "essaiecran"), rg("timer", "Premier lancement guidé", "", "@guide"), rg("eye-slash", "Photo anti-capture", "", "anti"), rg("password", "Ouvrir avec le code", "", "essaicode"), `<button role="switch" aria-checked="${tard}" data-a="tard">${ic("moon")}<span>Écrire tard le soir</span><i class="int"></i></button>`, rg("user-plus", "Créer un compte", "", "@bienvenue"))}<div class="signe">${LOGO}Shhgone 1.0</div></div></div></div>`,
   // Le site, réduit à une page de secours quand on n'a plus son téléphone.
   secours: () => page("Secours", `<p class="sousgr">Tu n'as plus ton téléphone ? Depuis le site, tu peux le retirer de ton compte ou supprimer ton compte.</p>${gr(rg("user-focus", "Avec ma passkey", "", "secoursok"), rg("key", "Avec ma clé de récupération", "", "secoursle"))}<p class="sousgr">Sans passkey ni clé, personne ne peut entrer, nous non plus. Le compte s'efface seul après 14 mois.</p>`),
   secours2: () => page("Secours", section("Mon téléphone", `<button data-a="secoursfait" data-t="Retirer ce téléphone ?" data-d="Il sort du compte tout de suite. Tes contacts verront que tu as récupéré ton compte." data-o="Retirer">${ic("device-mobile")}<span>Retirer l'iPhone du compte</span>${ic("caret-right")}</button>`) + section("Partir", `<button class="d" data-a="secoursfait" data-t="Supprimer ton compte ?" data-d="Ton nom, tes contacts et tes discussions sont effacés pour toujours." data-o="Supprimer">${ic("trash")}<span>Supprimer mon compte</span>${ic("caret-right")}</button>`), "secours"),
@@ -140,6 +157,7 @@ App.prototype.guette = function (i) {
 };
 let tard = false;
 const laPhoto = (x) => x.photo ? vuePhoto(x.photo) : scene;
+const marque = (x) => { const h = x.prise; x.prise = null; return h && h !== "doute" ? MARQUE(h) : ""; };
 const ACT = {
   mention(x, b) { const i = $(".champ input", x.el); i.value = i.value.replace(/@[\p{L}]*$/u, `@${b.dataset.n} `); x.guette(i); x.bouton(); i.focus({ preventScroll: true }); },
   protegeca(x) { $(".guide", x.el)?.remove(); ACT.protege(x, "envoie"); },
@@ -148,7 +166,7 @@ const ACT = {
   delaiok(x) { const o = OPT.delai; o[2][4] = +$("[data-s=minutes]", x.el).value + " min"; o[3] = 4; x.ferme(); relit(x); },
   enregistre(x) { x.dit("Photo enregistrée"); },
   protege(x, quoi) {
-    const i = $(".champ input", x.el), photo = quoi === "envoiephoto"; x.scelle = photo ? [laPhoto(x), "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [esc(i.value.trim()), ""];
+    const i = $(".champ input", x.el), photo = quoi === "envoiephoto"; x.prise = null; x.scelle = photo ? [laPhoto(x), "photo"] : quoi === "envoievoc" ? [VOCAL(5), ""] : [esc(i.value.trim()), ""];
     if (quoi === "envoievoc") x.stop();
     x.feuille(`<h2>Envoyer autrement${PI}</h2><p class="aide" hidden>Protégé : la personne voit qu'un message est arrivé. Pour le lire, elle doit l'ouvrir. La troisième coche, verte, te dit que c'est fait, puis il s'efface chez vous deux. Plus tard : ton téléphone garde le message et l'envoie à l'heure choisie. ${NOMS[x.qui]} reçoit un message comme les autres. Si ton téléphone est éteint à cette heure, il part dès qu'il se rallume.</p><button class="ligne" data-a="protface"><span>Protégé par Face ID</span>${ic("user-focus")}</button><button class="ligne" data-a="protmot"><span>Protégé par un mot de passe</span>${ic("password")}</button><button class="ligne" data-a="plustard"><span>Envoyer plus tard</span>${ic("clock-countdown")}</button>${quoi === "envoievoc" ? `<button class="ligne" data-a="voix"><span>Changer ma voix</span>${ic("user-sound")}</button>` : ""}${photo ? `<button class="ligne" data-a="antienvoie"><span>Anti-capture</span>${ic("eye-slash")}</button>` : ""}`); setTimeout(() => { x.long = false; }, 600);
   },
@@ -221,8 +239,8 @@ const ACT = {
   demgroupe(x, b) { const k = b.dataset.k, n = GROUPES[x.qui].d.find((d) => d[0] === k)[1]; x.membre = k; x.feuille(`${nomPersonne(k)}${n ? `<p class="citem">${n}</p>` : ""}<button class="ligne d" data-a="bloqueg">Refuser et bloquer</button>`); },
   bloqueg(x) { const g = GROUPES[x.qui]; g.d = g.d.filter((d) => d[0] !== x.membre); x.ferme(); relit(x); },
   // fichiers
-  image(x) { x.photo = ""; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois"><b>1</b>Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
-  photoune(x) { x.ferme(); x.ajoute(UNIQUE); },
+  image(x) { x.photo = ""; x.prise = null; x.feuille(`<div class="choisie"><img class="apercu" src="${paysage}" alt="Photo choisie"></div><div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois"><b>1</b>Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
+  photoune(x) { const h = marque(x); x.ferme(); x.ajoute(UNIQUE + h, h && "pris"); },
   // Écoute unique : la bulle joue une fois, puis s'efface.
   // Écoute unique : ni pause ni retour. Fin, autre vocal lancé, discussion quittée ou app fermée : effacé chez les deux.
   ecouteune(x, b) {
@@ -231,10 +249,13 @@ const ACT = {
     const tic = (t) => { if (!m.isConnected) return; const p = Math.max(0, t - t0) / 1000 / D; if (p >= 1 || x.joue || !v.isConnected) return x.efface(m); v.style.setProperty("--av", p); h.textContent = "0:0" + Math.ceil(D * (1 - p)); requestAnimationFrame(tic); }; requestAnimationFrame(tic);
   },
   // Le viseur : un toucher prend la photo, un appui long filme.
-  photo(x) { x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p>Maintiens pour filmer</p><div><button class="rond verre" data-a="galerie" aria-label="Photos">${ic("image")}</button><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); },
-  fermeviseur(x) { $(".prisevue", x.el).remove(); }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
+  photo(x) { if (horsPortee(x, "photo")) return; x.ferme(); x.el.insertAdjacentHTML("beforeend", `<div class="prisevue ${x.ecran ? "ecranv" : ""}" role="dialog" aria-label="Appareil photo"><img src="${paysage}" alt=""><button class="rond verre" data-a="fermeviseur" aria-label="Fermer">${ic("x")}</button><p class="nonenr">Pas enregistrée sur ton téléphone. Perdue si tu fermes.</p><p>Maintiens pour filmer</p><div><button class="rond verre" data-a="galerie" aria-label="Photos">${ic("image")}</button><button class="prise" data-a="declenche" aria-label="Prendre la photo"><i></i></button><button class="rond verre" data-a="tournevis" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div></div>`); },
+  fermeviseur(x) { $(".prisevue", x.el).remove(); x.ecran = false; }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
   galerie(x) { ACT.fermeviseur(x); ACT.image(x); },
-  declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.image(x); }, 260); },
+  declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.prise(x); }, 260); },
+  // Photo prise avec l'appareil de l'app : jamais dans la galerie, envoyée ou perdue. Au moindre doute (écran, feuille imprimée), elle part sans marque, sans accuser personne.
+  prise(x) { x.photo = ""; x.prise = x.ecran ? "doute" : "18:07"; x.ecran = false;
+    x.feuille(`<div class="choisie instant"><img class="apercu" src="${paysage}" alt="Photo prise à l'instant"></div>${x.prise === "doute" ? `<p class="marquep">Partira sans marque${PI}</p><p class="aide" hidden>Ton téléphone n'est pas sûr que cette photo montre une vraie scène : un écran ou une feuille imprimée, peut-être. Elle part comme une photo ordinaire, sans « Prise à l'instant ». ${NOMS[x.qui]} ne voit rien d'autre.</p>` : `<p class="marquep ok">${ic("camera")}Prise à l'instant<b>${x.prise}</b></p>`}<div class="envois"><button data-a="photoune" aria-label="Envoyer, à voir une seule fois"><b>1</b>Une seule vue</button>${gros("Envoyer", "envoiephoto")}</div>`); },
   // La barre de l'appel se replie en simple poignée, sans Raccrocher : on ne raccroche pas sans le vouloir.
   plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
   cachecams(x, b) { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); $(".cazes", x.el).classList.toggle("sansp", on); },
@@ -248,7 +269,7 @@ const ACT = {
   idhors(x, b) {
     if (b.dataset.i === "0" && !IDS[0].hl) return x.feuille(`<h2>Ne pas déranger</h2><p class="aide">Tes messages arrivent sans bruit ni notification. Les alertes graves passent toujours : appel à l'aide, Famille, sécurité du compte.</p>${["1 heure", "8 heures", "Jusqu'à ce que je l'arrête"].map((t) => `<button class="ligne" data-a="idcalme" data-t="${t}"><span>${t}</span></button>`).join("")}`);
     const d = IDS[b.dataset.i], r = b.closest(".idr"); d.hl = !d.hl; b.setAttribute("aria-pressed", d.hl); r.classList.toggle("hl", d.hl); $(".m span", r).textContent = idsous(d); x.dit(d.hl ? "Identité hors ligne" : +b.dataset.i ? "De nouveau en ligne" : "Notifications rétablies"); },
-  prisinfo(x) { x.feuille(`<h2>Prise à l'instant</h2><p class="aide">Sarah a pris cette photo avec l'appareil photo de Shhgone, hier à 18:40. Elle ne vient pas de sa galerie et n'a pas été retouchée. Cette marque est affichée par ton app, hors de l'image : une image ne peut pas l'imiter.</p>`); },
+  prisinfo(x, b) { const q = b.dataset.q; x.feuille(`<h2>Prise à l'instant</h2><p class="aide">${q === "moi" ? "Tu as" : NOMS[q] + " a"} pris cette photo avec l'appareil photo de Shhgone, ${b.dataset.j} à ${$("b", b).textContent}. Elle ne vient pas de la galerie et n'a pas été retouchée. La marque est affichée par l'app, hors de l'image : une image ne peut pas l'imiter. Elle dit « prise avec l'appareil, à cette heure », pas « la scène est vraie ».</p>`); },
   idcalme(x, b) { IDS[0].hl = b.dataset.t; ACT.identites(x); x.dit("Ne pas déranger"); },
   idjette(x, b) { x.sur("Supprimer cette identité ?", "Ses discussions et son nom de compte sont effacés, chez toi et sur le serveur.", "Supprimer", "idjetteoui", "identites"); x.jette = +b.dataset.i; },
   idjetteoui(x) { IDS.splice(x.jette, 1); idc = 0; x.ferme(); relit(x); x.dit("Identité supprimée"); },
@@ -260,13 +281,14 @@ const ACT = {
   rejoindre(x) { const o = x.ouvert; x.ouvert = null; x.rejoint = o.salle; x.va("appel", { qui: o.qui }); son("Arrivée"); },
   // Appel à plusieurs : la personne ajoutée sonne, puis entre. Les cases gardent la même taille.
   ajouteappel(x) { const l = CONTACTS.filter((k) => !(x.salle || [x.qui]).includes(k)); x.feuille(`<h2>Ajouter à l'appel</h2>${l.length ? liste(l, "entreappel") : `<p class="vide">Tous tes contacts sont déjà là</p>`}`); },
-  entreappel(x, b) { const k = b.dataset.k, e = $(".appel", x.el); x.ferme(); const la = x.salle || [x.qui];
+  entreappel(x, b) { const k = b.dataset.k, e = $(".appel", x.el); x.ferme(); const la = x.salle || [x.qui], f = fache(k, la);
+    if (f) return x.dit(`Tu ne peux pas inviter ${NOMS[k]} tant que ${NOMS[f]} est dans l'appel : ils se sont bloqués`, 0, 0, "prohibit"); $(".cbt", e)?.remove();
     const film = e.classList.contains("video"); if (film) { x.salle = null; x.camera(); x.salle = [x.qui]; }
     const v = $(".voixrond", e), caze = (k, s) => `<div class="caze ${s ? "sonne" : ""}" data-k="${k}">${av(k)}<b>${NOMS[k]}</b><small>${s ? injoignable(k) ? "Ne sonne pas" : "Sonne…" : ""}</small></div>`;
     if (!v.classList.contains("salle")) { v.classList.add("salle"); v.insertAdjacentHTML("beforeend", `<div class="cazes">${caze(x.qui)}</div>`); }
     $(".cazes", v).insertAdjacentHTML("beforeend", caze(k, true)); x.salle = [...la, k]; if (film) x.camera(); $("h1", e).textContent = `Appel à ${x.salle.length + 1}`;
     x.plus(() => { const c = $(`.caze[data-k=${k}]`, x.el); if (c && !injoignable(k)) { c.classList.remove("sonne"); $("small", c).textContent = ""; son("Arrivée", true); } }, 2600); },
-  envoiephoto(x) { if (x.long) { x.long = false; return; } x.ferme(); x.ajoute(laPhoto(x), "photo"); },
+  envoiephoto(x) { if (x.long) { x.long = false; return; } const h = marque(x); x.ferme(); x.ajoute(laPhoto(x) + h, h ? "photo pris" : "photo"); },
   envoiedoc(x) { x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko")); },
   telecharge(x, b) {
     const m = b.closest(".b"), d = $(".docu", m), e = $("em", d); $(".dansb2", m).remove(); $(".mince", m)?.remove(); delete m.dataset.r; delete m.dataset.fin; d.classList.add("charge"); const t0 = performance.now();
@@ -344,7 +366,13 @@ const ACT = {
   age(x, b) { b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"); SAISIE.nomcpt(x); },
   passkey(x) { COMPTE.moi = $("[data-s=nomcpt]", x.el).value.trim(); ACT.cle(x); },
   fincompte(x) { x.va("guide"); },
-  essaivide(x) { videTout = !videTout; x.va("discussions"); }, essaihors(x) { horsLigne = !horsLigne; x.va("discussions"); },
+  essaivide(x) { videTout = !videTout; x.va("discussions"); }, essaihors(x) { horsLigne = !horsLigne; maille = false; x.va("discussions"); }, essaimaille(x) { maille = !maille; horsLigne = false; x.va("discussions"); },
+  essaiecran(x) { x.va("conversation", { qui: "lina" }); x.ecran = true; ACT.photo(x); },
+  infomaille(x) { x.feuille(`<h2>Sans réseau</h2><dl><dt>Comment</dt><dd>Ton message passe de téléphone en téléphone, par Bluetooth, jusqu'à la personne. Ceux qui le portent ne peuvent ni le lire, ni savoir de qui il vient, ni pour qui il est.</dd><dt>Ce qui passe</dt><dd>Texte, position et « Je vais bien », vers tes contacts. Vocal court et photo réduite, seulement vers un contact à portée.</dd><dt>Ce qui attend le réseau</dt><dd>Appels, documents, vidéos, nouveaux contacts.</dd></dl>`); },
+  pasmaille(x, b) { x.dit(b.dataset.r, 0, 0, "broadcast"); },
+  // « Je vais bien » : un geste. Depuis Discussions, la famille est prévenue ; dans une discussion, la personne.
+  jevaisbien(x, b) { const m = `<span class="jvb">${ic("heart")}Je vais bien</span>`; if (x.nom === "conversation") { x.ferme(); return x.ajoute(m); }
+    const f = x.filDe("famille"); f.insertAdjacentHTML("beforeend", bulle(1, m, "18:07", { e: "envoye" })); f.lastElementChild.dataset.neuf = 1; remonte("famille"); x.fait(b, "Envoyé"); },
   guidesuite(x) { x.pas = (x.pas || 0) + 1; x.va(x.pas > 2 ? "discussions" : "guide"); if (x.pas > 2) x.pas = 0; }, guidefin(x) { x.pas = 0; x.va("discussions"); }, dejacompte(x) { x.feuille(`<h2>Entrer dans mon compte</h2>${gros(`${ic("user-focus")}Avec Face ID`, "attend")}${gros("Avec ma clé de récupération", "avecle", "vide2")}`); },
   avecle(x) { x.feuille(`<h2>Clé de récupération</h2><div class="champl"><input data-s="clef" placeholder="27 caractères" aria-label="Clé de récupération" autocapitalize="characters" autocomplete="off"></div>${gros("Continuer", "attend", "", "disabled")}`); },
   attend(x) { x.feuille(`<div class="tel2 bat">${ic("device-mobile")}</div><h2>Accepte sur ton ancien téléphone</h2><dl><dd>Il vient de recevoir une demande. Tu ne l'as plus ? Ce téléphone entrera tout seul le 24 décembre.</dd></dl>${gros("Annuler", "ferme", "vide2")}`); },

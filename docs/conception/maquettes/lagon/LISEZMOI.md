@@ -38,6 +38,28 @@ d'exemple.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Funnel Display et Funnel Sans (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
+- 24 décembre, trajet des proches (D42-153) : Famille, toucher un proche qui partage sa position, « Trajet, 72 h » (ou son rond sur la carte, bouton
+  trajet) : tracé sur la carte dessinée, curseur de temps, mode de déplacement par tronçon (à pied, en courant, à vélo, en voiture ; train en
+  pointillé, « approximatif »), caméras publiques le long du trajet avec l'heure de passage (jamais d'images), « Enregistrer » (volontaire, à
+  remettre à la police ; « Trajets enregistrés » dans Famille). Côté personne suivie : « Mon trajet, 72 h » dans Famille, à part de la position ;
+  tant qu'il est partagé, un bandeau « Papa et Sarah voient ton trajet » reste en haut de Discussions, avec l'arrêt pour chacun ou pour tous.
+  Choix de la maquette, à confirmer : le trajet se partage dans Famille seulement ; la personne suivie sait qu'un trajet a été enregistré.
+- 24 décembre, photo « Prise à l'instant » (D42-154) : l'heure de prise à côté de la marque ; la marque en haut de la photo ouverte en grand ;
+  l'appareil photo dit « Pas enregistrée sur ton téléphone. Perdue si tu fermes. » ; fermer l'aperçu sans envoyer perd la photo ; une photo de
+  la galerie, transférée, ou prise d'un écran (essai : bas de Réglages, « Photographier un écran ») part sans marque, avec « Partira sans
+  marque » et son « i » chez l'expéditeur seulement.
+- 24 décembre, « C'est bien toi ? » pendant un appel à deux : une pastille sous le chrono lance la vérification sans raccrocher (Face ID,
+  3 mots, question) ; elle devient « Vérifié à 18:07 » en vert ou « Pas vérifié » en rouge, et le reste si on réduit l'appel. De mauvais mots
+  font tomber la coche de la personne.
+- 24 décembre, blocage (D42-151) : inviter dans un appel une personne bloquée par un participant est refusé, avec la raison en haut (« Tu ne
+  peux pas inviter Lina tant que Max est dans l'appel : ils se sont bloqués » ; essai : appeler Max, « Ajouter », Lina) ; dans un groupe
+  commun, les messages d'une personne que j'ai bloquée ne s'affichent plus (essai : bloquer Max, ouvrir Famille).
+- 24 décembre, mode sans réseau (essai : bas de Réglages, « Sans réseau, par les téléphones proches ») : bandeau en haut de Discussions avec
+  « Je vais bien », qui prévient la famille en un geste ; dans une discussion, texte, position et « Je vais bien » ; vocal court et photo
+  réduite seulement vers un contact à portée (Lina) ; appels, document, contact, rendez-vous sûr et sondage grisés, la raison s'affiche en
+  haut quand on les touche. Le bandeau « Pas de réseau » (messages en attente) reste un état à part.
+- 24 décembre, épingle (D42-152) : mon épingle pose le bandeau en haut chez moi seulement ; un message épinglé par l'autre ne porte que la
+  marque sur sa bulle (exemple chez Lina ; « Infos » dit par qui). Réactions : une seule par personne et par message, vérifié.
 - 22 décembre, groupes et envoi : « Week-end au lac » montre un groupe à durée de vie (anneau autour de l'image), « Club
   photo » un groupe où seuls les administrateurs écrivent. À essayer : écrire « Le digicode est 4817 », supprimer un
   message pour les deux, « @ » dans un groupe, l'appui long sur Envoyer (question ou vive voix), Réglages, « Écrire tard le soir ».

@@ -673,3 +673,40 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .prot .quest.att .ic{flex:none}
 /* Photo prise à l'instant : la marque vit sous l'image, dans la bulle, jamais sur l'image. */
 .b.pris .vue{margin-bottom:36px}.b.pris .trb.pris{color:#35C98A;bottom:8px}
+/* 24 décembre, fonctions nouvelles. Bouton d'un mot hors bulle et hors feuille : même contour bleu ciel que les autres ; ce qui n'est pas possible est grisé. */
+.bt{flex:none;display:flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:16px;font-weight:600;font-size:14.5px;white-space:nowrap;background:var(--bf);box-shadow:inset 0 0 0 1.5px var(--bc);color:var(--bt)}.bt .ic{width:18px;height:18px}
+.gris{opacity:.38}.saisie .fort.gris[data-a=envoie]{opacity:1}.gr>[role=switch]:disabled{opacity:.45}
+.app:has(.vision) .voile{z-index:31}.app:has(.vision) .feuille{z-index:32}
+/* Sans réseau, par les téléphones proches. */
+.horsl.maille{color:var(--encre)}.horsl.maille>span{flex:1;min-width:0}.horsl.maille>.ic{color:var(--action)}.horsl .info{flex:none;margin:0}.conv:has(.horsl) .fil{padding-top:136px}
+.jvb{display:flex;align-items:center;gap:7px;font-weight:600}.jvb .ic{width:19px;height:19px}
+/* Trajet des 72 dernières heures : tracé, mode par tronçon, caméras publiques, curseur de temps. */
+.horsl.voit{width:calc(100% - 36px);text-align:left;color:var(--encre);box-shadow:inset 0 0 0 1.5px var(--b2c)}.voit>span{flex:1;min-width:0}.voit>.ic:first-child{color:var(--action)}.voit>.ic:last-child{width:14px;height:14px}
+.trace{position:absolute;inset:0;width:100%;height:100%;fill:none}.trace path{stroke:var(--action);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.trace .flou{stroke-dasharray:.5 8}
+.trace .halte{fill:var(--carte);stroke:var(--action);stroke-width:2.5}.trace .mo circle{fill:var(--carte);stroke:var(--b2c)}.trace .mo svg{fill:var(--encre)}
+.trace .cam{cursor:pointer}.trace .cam circle{fill:var(--encre);stroke:var(--carte);stroke-width:1.5}.trace .cam svg{fill:var(--carte)}.trace .cam.ici circle{fill:var(--bc)}.trace .cam.ici svg{fill:#fff}
+.gcarte .pin.suivi{transition:none}.pin.suivi .av{--t:38px}
+.vision .titrecarte{position:absolute;z-index:2;top:max(58px,env(safe-area-inset-top));left:50%;translate:-50%;display:flex;align-items:center;gap:8px;height:50px;padding:0 18px;border-radius:25px;font-weight:600;font-size:15px;opacity:1;color:var(--encre);white-space:nowrap}.titrecarte small{font-weight:400;font-size:13.5px;color:var(--gris)}
+.piedtrajet{position:absolute;z-index:2;left:12px;right:12px;bottom:max(20px,env(safe-area-inset-bottom));padding:14px 16px 16px;border-radius:26px;color:var(--encre);text-align:left}
+.tq{display:flex;align-items:center;gap:11px}.tq .av{--t:40px}.tq>span:nth-child(2){flex:1;min-width:0;line-height:1.25}.tq b{display:block}.tqh{font-size:14px;color:var(--gris);font-variant-numeric:tabular-nums}
+.tqm{flex:none;display:flex;align-items:center;gap:6px;height:32px;padding:0 11px 0 9px;border-radius:16px;font-size:13.5px;font-weight:600;box-shadow:inset 0 0 0 1px var(--b2c)}.tqm .ic{width:18px;height:18px;color:var(--action)}
+.curseur{-webkit-appearance:none;appearance:none;display:block;width:100%;height:34px;margin:8px 0 0;background:none;touch-action:none}
+.curseur::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:color-mix(in srgb,var(--encre) 16%,transparent)}.curseur::-moz-range-track{height:6px;border-radius:3px;background:color-mix(in srgb,var(--encre) 16%,transparent)}
+.curseur::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:color-mix(in srgb,var(--bc) 30%,var(--fond));box-shadow:inset 0 0 0 1.5px var(--bc)}.curseur::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:color-mix(in srgb,var(--bc) 30%,var(--fond));box-shadow:inset 0 0 0 1.5px var(--bc)}
+.tqe{display:flex;justify-content:space-between;font-size:12.5px;color:var(--gris)}
+.vision .tqc{display:flex;align-items:center;gap:10px;min-height:38px;margin-top:10px;font-size:13.5px;line-height:1.35;opacity:1;color:var(--gris)}.tqc>.ic{flex:none;width:20px;height:20px;color:var(--encre)}.tqc span{flex:1;min-width:0}.tqc b{display:block;color:var(--encre)}
+.piedtrajet .gros{height:48px;margin-top:12px}
+/* « C'est bien toi ? » pendant un appel : neutre, vérifié (vert), pas vérifié (rouge). */
+.cbt{position:relative;z-index:1;display:flex;align-items:center;gap:7px;height:38px;margin-top:12px;padding:0 15px 0 11px;border-radius:16px;font-weight:600;font-size:14.5px;color:#fff;background:color-mix(in srgb,var(--bc) 22%,transparent);box-shadow:inset 0 0 0 1.5px var(--bc)}.cbt .ic{width:19px;height:19px}
+.cbt.ok{background:color-mix(in srgb,#35C98A 22%,transparent);box-shadow:inset 0 0 0 1.5px #35C98A}.cbt.ko{background:color-mix(in srgb,var(--br) 26%,transparent);box-shadow:inset 0 0 0 1.5px var(--br)}
+/* Photo prise à l'instant : heure de prise à côté de la marque, marque en haut de la photo ouverte, appareil photo qui n'enregistre rien. */
+.trb.pris b{font-weight:500;font-variant-numeric:tabular-nums}.b.pris .unique{margin-bottom:30px}
+.prisevue .nonenr{position:absolute;top:max(58px,env(safe-area-inset-top));left:84px;right:20px;min-height:52px;display:flex;align-items:center;padding:6px 14px;border-radius:16px;background:#000000a6;font-size:13.5px;font-weight:500;line-height:1.3;text-align:left}
+.prisevue.ecranv>img{inset:auto;left:9%;top:17%;width:82%;height:44%;border-radius:8px;outline:12px solid #1b1c20}.prisevue.ecranv::before{content:"";position:absolute;left:9%;top:17%;width:82%;height:44%;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,#0000 0 2px,#0000002e 2px 3px)}
+.marquep{display:flex;align-items:center;gap:6px;min-height:24px;font-size:14px;font-weight:600;color:var(--gris)}.marquep.ok{color:#178A5B}.nuit .marquep.ok{color:#35C98A}.marquep .ic{width:17px;height:17px}.marquep b{font-weight:500}.marquep+.aide{margin:8px 0 0}
+.vision .prisv{position:absolute;z-index:1;top:max(58px,env(safe-area-inset-top));left:50%;translate:-50%;display:flex;align-items:center;gap:7px;height:50px;white-space:nowrap;font-weight:600;opacity:1;color:#35C98A}.prisv .ic{width:18px;height:18px}.prisv b{font-weight:500;color:#ffffffd9}
+
+.adresse:has([data-a=trajet]){gap:8px}.adresse:has([data-a=trajet]) button{padding:0 12px 0 10px}.adresse [data-a=trajet]{padding:0 11px}
+.b.moi.pris .trb.pris{color:#9BF5C8}.b.pris:not(.photo) .peau{min-width:266px}
+.b.pris:not(.moi) .trb.pris{color:#178A5B}.nuit .b.pris:not(.moi) .trb.pris{color:#35C98A}:root:not(.nuit) .b.moi:not(.photo) .epi{color:#fff}
+.envois>button:first-child{border:1.5px solid var(--b2c)}
