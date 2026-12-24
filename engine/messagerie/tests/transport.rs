@@ -47,9 +47,11 @@ scenarios!(
     refus_d_un_envoi_ne_bloque_pas_les_suivants,
     refus_boite_inconnue_d_un_depot,
     recu_rejete_trois_fois_suspend_la_boite_sans_boucle,
+    suspension_levee_au_premier_plan,
     erreur_reseau_de_recevoir_jamais_comptee,
     echecs_comptes_de_suite_seulement,
     boite_oubliee_pendant_un_recevoir_rejete,
+    reabonnee_sur_la_meme_connexion,
     fermeture_4003_signalee_et_comptee,
     conflit_arrete_le_transport,
     trou_remonte,
@@ -65,6 +67,7 @@ scenarios!(
     page_revenue,
     abonnement_par_lots_64,
     au_dela_de_1024_boites,
+    plafond_atteint_par_des_boites_lachees,
     acquittements_d_un_coup,
     un_depot_a_la_fois,
     ordre_garde_apres_refus_limite,
@@ -400,6 +403,50 @@ mod scenario {
         b.pas
     }
 
+    /// Retour au premier plan : suspension levée et signalée, la boîte réabonnée est relue sur
+    /// une connexion neuve ; trois nouveaux échecs la suspendent de nouveau.
+    pub fn suspension_levee_au_premier_plan() -> Vec<Value> {
+        let mut b = Banc::avec(vec![]);
+        b.issue_recevoir = Issue::Echec;
+        b.pret(0);
+        let echouer = |b: &mut Banc| {
+            for _ in 1..ECHECS_RECU_MAX {
+                b.recoit(en_trame(&BOITE, 1, &t2()));
+                b.ev(Evenement::ReseauRevenu);
+                b.ouvrir();
+                b.recoit(en_boite(0x85, &BOITE));
+            }
+            b.recoit(en_trame(&BOITE, 1, &t2()));
+        };
+        echouer(&mut b);
+        b.ev(Evenement::PremierPlan);
+        assert_eq!(
+            b.signaux,
+            [
+                signal("boite_suspendue", &BOITE),
+                signal("boite_reprise", &BOITE)
+            ]
+        );
+        b.ev(Evenement::PremierPlan);
+        assert_eq!(b.signaux.len(), 2);
+        b.abonner(BOITE, LECTURE, 0);
+        assert!(b.ws[2].ferme);
+        assert_eq!(b.ws.len(), 4);
+        b.ouvrir();
+        b.recoit(en_boite(0x85, &BOITE));
+        echouer(&mut b);
+        assert_eq!(b.signaux.len(), 3);
+        assert_eq!(b.signaux[2], signal("boite_suspendue", &BOITE));
+        b.issue_recevoir = Issue::Ok;
+        b.ev(Evenement::PremierPlan);
+        b.abonner(BOITE, LECTURE, 0);
+        b.ouvrir();
+        b.recoit(en_trame(&BOITE, 1, &t2()));
+        assert_eq!(b.recus.len(), 2 * ECHECS_RECU_MAX as usize + 1);
+        assert_eq!(b.dernier().de(0x03).len(), 1);
+        b.pas
+    }
+
     /// Erreur `reseau` de `recevoir` : jamais comptée, la boîte n'est pas suspendue et la trame
     /// passe quand le réseau revient.
     pub fn erreur_reseau_de_recevoir_jamais_comptee() -> Vec<Value> {
@@ -467,7 +514,30 @@ mod scenario {
         b.repondre(Issue::Echec);
         assert!(b.signaux.is_empty() && !b.ws[0].ferme);
         b.abonner(BOITE, LECTURE, 0);
-        assert_eq!(b.ws[0].de(0x01).len(), 2);
+        b.ouvrir();
+        assert_eq!((b.ws[0].de(0x01).len(), b.ws[1].de(0x01).len()), (1, 1));
+        b.pas
+    }
+
+    /// Boîte oubliée puis réabonnée sur la même connexion : jamais un second abonnement (le
+    /// serveur fermerait en 4003), la connexion est renouvelée ; pas encore ouverte : rien à
+    /// renouveler.
+    pub fn reabonnee_sur_la_meme_connexion() -> Vec<Value> {
+        let mut b = Banc::avec(vec![]);
+        b.abonner(BOITE, LECTURE, 0);
+        b.ev(Evenement::Oublier { boite: BOITE });
+        b.abonner(BOITE, LECTURE, 0);
+        b.ouvrir();
+        assert_eq!((b.ws.len(), b.ws[0].de(0x01).len()), (1, 1));
+        b.recoit(en_boite(0x85, &BOITE));
+        b.ev(Evenement::Oublier { boite: BOITE });
+        b.abonner(BOITE, LECTURE, 0);
+        assert!(b.ws[0].ferme);
+        assert_eq!((b.ws.len(), b.ws[0].de(0x01).len()), (2, 1));
+        b.ouvrir();
+        assert_eq!(b.ws[1].de(0x01).len(), 1);
+        b.recoit(en_boite(0x85, &BOITE));
+        assert!(b.t.pret(&BOITE));
         b.pas
     }
 
@@ -773,6 +843,30 @@ mod scenario {
                 signal("trop_de_boites", &l[1025])
             ]
         );
+        b.pas
+    }
+
+    /// Plafond du serveur atteint par des boîtes lâchées (il compte chaque abonnement de la
+    /// connexion) : 1 024 boîtes vivantes au plus → connexion renouvelée, toutes abonnées, aucune
+    /// « trop_de_boites ».
+    pub fn plafond_atteint_par_des_boites_lachees() -> Vec<Value> {
+        let l = boites(1025, 0x40);
+        let mut b = Banc::new(l.iter().map(|x| (*x, conv(vec![]))).collect());
+        for x in &l[..1024] {
+            b.abonner(*x, LECTURE, 0);
+        }
+        b.ouvrir();
+        b.ev(Evenement::Oublier { boite: l[0] });
+        b.abonner(l[1024], LECTURE, 0);
+        assert!(b.ws[0].ferme);
+        b.ouvrir();
+        let n: usize = b.ws[1]
+            .de(0x01)
+            .iter()
+            .map(|m| usize::from(m[1]) << 8 | usize::from(m[2]))
+            .sum();
+        assert_eq!((b.ws.len(), n), (2, 1024));
+        assert!(b.signaux.is_empty());
         b.pas
     }
 

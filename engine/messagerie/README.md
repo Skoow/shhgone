@@ -36,7 +36,7 @@ ils sont déterministes, et les mêmes suites servent de vecteurs communs (`engi
 | `Connecter`, `Fermer`, `Envoyer` | ouvrir le WebSocket binaire de `/api/boxes/ws` (ni paramètre ni sous-protocole, `Origin` absente), le fermer (code 1000), envoyer ces octets |
 | `Reveiller { a }` | envoyer `Heure` à `a` ; remplace le réveil d'avant (un seul minuteur côté app) |
 | `Etape` | à faire pour une boîte, puis répondre `Fait` : `Retirer` (ranger : envoi sorti de la boîte d'envoi), `Recevoir` (trame à déchiffrer, état et curseur à écrire), `Volatile`, `AJour`, et les signaux qui doivent être pris en compte avant la suite (`Trou`, `Refus`, `TropDeBoites`, `EnvoiRefuse`) |
-| `Signaler` | à dire sans réponse attendue : `BoiteSuspendue`, `BoiteFermee` (conversation finie : tout effacer), `Fermeture(4003 ou 4007)`, `Conflit` |
+| `Signaler` | à dire sans réponse attendue : `BoiteSuspendue`, `BoiteReprise` (suspension levée : à réabonner), `BoiteFermee` (conversation finie : tout effacer), `Fermeture(4003 ou 4007)`, `Conflit` |
 | `Reponse`, `EnvoiRejete`, `VolatilPerdu` | issue d'une requête, d'un `Envoyer`, d'un `Volatil` |
 
 Règles que la forme impose :
@@ -103,9 +103,17 @@ ils n'existent que dans ce crate.
 - `Fermer` est toujours une fermeture normale ; le site ferme sans code une connexion pas ouverte en 15 s.
 - `autre_onglet` s'appelle `Conflit` (pas d'onglets dans une app ; même sens : l'état gardé appartient à un autre).
 
-Comportement du site repris tel quel et à revoir (signalé, pas corrigé ici) : une boîte oubliée puis réabonnée sur
-la même connexion est abonnée une seconde fois sur cette connexion, ce que le serveur ferme en 4003 ; le client
-se reconnecte ensuite proprement (une reconnexion et une attente de trop).
+Corrections faites dans le moteur seulement (décision du 24 décembre 2026 ; le site garde l'ancien comportement) :
+
+- **Jamais deux abonnements de la même boîte sur une connexion** (le serveur fermerait en 4003) : une boîte oubliée,
+  suspendue ou lâchée puis réabonnée sur la même connexion fait renouveler la connexion (fermée, rouverte aussitôt,
+  toutes les boîtes vivantes réabonnées depuis leur curseur ; les requêtes déjà parties sont rendues `Reseau`).
+- **Plafond de 1 024 abonnements par connexion** : le serveur compte chaque abonnement de la connexion, boîtes
+  lâchées comprises. Plafond atteint avec 1 024 boîtes vivantes au plus : connexion renouvelée. Avec plus de 1 024
+  boîtes vivantes, les suivantes restent signalées `TropDeBoites` (limite écrite dans la conception du 14 décembre,
+  §5).
+- **Suspension levée au retour au premier plan** : `PremierPlan` rend `Signaler(BoiteReprise)` pour chaque boîte
+  suspendue ; l'app la réabonne depuis son curseur gardé. Trois nouveaux échecs de suite la suspendent de nouveau.
 
 ## Ce qui reste, dans l'ordre proposé
 

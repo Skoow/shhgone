@@ -307,6 +307,7 @@ fn json_etape(boite: &IdBoite, quoi: &Etape) -> Value {
 fn json_signal(s: &Signal) -> Value {
     match s {
         Signal::BoiteSuspendue(b) => json!({ "sorte": "boite_suspendue", "boite": h(b) }),
+        Signal::BoiteReprise(b) => json!({ "sorte": "boite_reprise", "boite": h(b) }),
         Signal::BoiteFermee(b) => json!({ "sorte": "boite_fermee", "boite": h(b) }),
         Signal::Fermeture(code) => json!({ "sorte": "fermeture", "code": code }),
         Signal::Conflit => json!({ "sorte": "conflit" }),

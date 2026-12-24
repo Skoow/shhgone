@@ -211,6 +211,16 @@ lot de corrections du 16 décembre.
   changement de réseau peut la laisser morte). Limite : une connexion morte au premier plan, sans changement de
   réseau, n'est vue qu'à sa fermeture par le système (le serveur ne ping qu'au niveau WebSocket, invisible pour la
   page ; un ping applicatif changerait le protocole, écarté).
+  Plafond de 1 024 (24 décembre 2026) : le serveur compte chaque abonnement d'une connexion, même d'une boîte que
+  l'appareil ne suit plus (il n'y a pas de désabonnement), ferme en 4007 au-delà et en 4003 si une boîte est
+  abonnée deux fois. Le moteur des apps (`engine/messagerie`) ne provoque ni l'un ni l'autre : boîte déjà abonnée
+  sur la connexion, ou plafond atteint alors que l'appareil suit 1 024 boîtes au plus, il renouvelle la connexion
+  (fermée, rouverte aussitôt, boîtes suivies réabonnées depuis leur curseur). Limite : un appareil ne suit que
+  1 024 boîtes à la fois ; les suivantes ne sont pas reçues et sont signalées (« trop de boîtes »), jusqu'à ce
+  que d'autres soient quittées. Le site, plus modifié, garde l'ancien comportement (fermeture 4003 puis
+  reconnexion après une boîte quittée puis reprise sur la même connexion). Une boîte dont la réception échoue
+  trois fois de suite est suspendue ; le moteur lève la suspension au retour de l'app au premier plan (le site :
+  au prochain lancement).
 - **Annuaire** : en HTTP, sans session (fenêtre, recherche, suggestions, KeyPackage, dépôt de demande ; §6). Le
   plan du lot du 16 décembre prévoyait un second WebSocket anonyme pour l'annuaire (décision 13) : retiré par le
   tri « juste milieu » du 16 décembre, car son seul gain (ne pas partager la connexion HTTP/2 de la session) est

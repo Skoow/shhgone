@@ -4,7 +4,10 @@
 //! des [`Action`]s. Ni réseau, ni horloge, ni stockage, ni aléa ici.
 //!
 //! - Abonnement de toutes les boîtes à chaque connexion, par messages de 64, depuis le curseur
-//!   gardé ; au-delà de 1 024 boîtes, les suivantes sont signalées `TropDeBoites`.
+//!   gardé ; au-delà de 1 024 boîtes, les suivantes sont signalées `TropDeBoites`. Le serveur
+//!   compte chaque abonnement d'une connexion, boîtes lâchées comprises, et ferme celle qui abonne
+//!   deux fois la même boîte : boîte déjà abonnée sur cette connexion, ou plafond atteint avec
+//!   1 024 boîtes vivantes au plus → connexion renouvelée (pas sur le site).
 //! - Création, pose et lecture du point, relais d'appel : requêtes à identifiant, envoyées dès la
 //!   connexion ouverte (ouverte au besoin) ; connexion perdue avant la réponse : `Reseau`.
 //! - Boîte relue jusqu'à `0x85`, puis étape `AJour`, puis seulement renvoi des envois gardés.
@@ -14,7 +17,8 @@
 //!   ignoré ; identique à une trame d'un envoi gardé → `Retirer` ; puis `Recevoir` ; puis
 //!   acquittement du dernier rang du lot. `Recevoir` en échec : rien d'acquitté, connexion coupée,
 //!   boîte relue depuis son curseur ; [`ECHECS_RECU_MAX`] échecs de suite (hors `Reseau`) : boîte
-//!   suspendue jusqu'au prochain lancement, signalée, sans couper.
+//!   suspendue, signalée, sans couper, jusqu'au retour de l'app au premier plan (`BoiteReprise` :
+//!   à réabonner ; sur le site : jusqu'au prochain lancement).
 //! - Accusé → `Retirer`, dépôt suivant ; refus « boîte pleine » ou « limite » → même envoi
 //!   redéposé plus tard ; refus « boîte » ou « trame » → `Retirer` avec la raison, `EnvoiRefuse`,
 //!   dépôt suivant.
@@ -211,6 +215,8 @@ pub enum Raison {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Signal {
     BoiteSuspendue(IdBoite),
+    /// Suspension levée : à réabonner depuis le curseur gardé.
+    BoiteReprise(IdBoite),
     /// Conversation finie pour de bon (fermée par l'un des deux) : à effacer de l'appareil.
     BoiteFermee(IdBoite),
     /// Connexion fermée en 4003 ou 4007.
@@ -369,7 +375,8 @@ pub struct Transport {
     lien: Lien,
     /// Numéro de la connexion (0 : aucune encore).
     conn: u64,
-    abonnements: usize,
+    /// Boîtes abonnées sur cette connexion, lâchées comprises (le serveur les compte toutes).
+    abonnees: BTreeSet<IdBoite>,
     attente: u64,
     reconnexion: Option<Minuteur>,
     ouverture: Option<Minuteur>,
@@ -403,7 +410,7 @@ impl Transport {
             jetons_a: 0,
             lien: Lien::Aucun,
             conn: 0,
-            abonnements: 0,
+            abonnees: BTreeSet::new(),
             attente: ATTENTE_MIN,
             reconnexion: None,
             ouverture: None,
@@ -543,6 +550,11 @@ impl Transport {
                 }
             }
             Evenement::PremierPlan => {
+                if self.fin.is_none() {
+                    for b in std::mem::take(&mut self.suspendues) {
+                        out.push(Action::Signaler(Signal::BoiteReprise(b)));
+                    }
+                }
                 if let Some(c) = self.cachee.take() {
                     self.reveiller(cx, cx.t.saturating_sub(c) >= CACHEE_MS, &mut out);
                 }
@@ -602,7 +614,7 @@ impl Transport {
     fn connecter(&mut self, cx: &Contexte, out: &mut Vec<Action>) {
         self.reconnexion = None;
         self.conn += 1;
-        self.abonnements = 0;
+        self.abonnees.clear();
         self.lien = Lien::EnCours;
         out.push(Action::Connecter {
             connexion: self.conn,
@@ -753,7 +765,15 @@ impl Transport {
         if self.lien != Lien::Ouvert {
             return;
         }
-        let place = (MAX_ABONNEMENTS - self.abonnements).min(l.len());
+        let place = (MAX_ABONNEMENTS - self.abonnees.len()).min(l.len());
+        let deja = |n| {
+            self.boites
+                .get(n)
+                .is_some_and(|b| self.abonnees.contains(&b.id))
+        };
+        if l.iter().any(deja) || (place < l.len() && self.par_id.len() <= MAX_ABONNEMENTS) {
+            return self.renouveler(cx, out);
+        }
         for n in l.split_off(place) {
             if let Some(b) = self.boites.get_mut(&n) {
                 b.file.push_back((self.conn, Message::Trop));
@@ -766,12 +786,12 @@ impl Transport {
                 if let Some(b) = self.boites.get_mut(n) {
                     b.abonnee = self.conn;
                     b.acquis = 0;
+                    self.abonnees.insert(b.id);
                     abonnements.push((b.id, b.lecture, b.curseur));
                 }
             }
             self.envoyer(protocole::abonner(&abonnements), out);
         }
-        self.abonnements += l.len();
     }
 
     fn recu(&mut self, cx: &Contexte, m: &[u8], out: &mut Vec<Action>) {
