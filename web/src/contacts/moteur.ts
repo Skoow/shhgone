@@ -7,14 +7,15 @@
 //
 // Contrat (engine/salon-wasm/src/lib.rs, engine/salon/src/demande.rs) :
 // - octets en Uint8Array ; erreurs levées avec un code snake_case du moteur (`certificat_invalide`,
-//   `demande_invalide`, `cle_demandes_invalide`, `entree_invalide`, `invitation_invalide`,
+//   `demande_invalide`, `cle_demandes_invalide`, `cle_demandes_perimee`, `entree_invalide`, `invitation_invalide`,
 //   `texte_invalide`, `lien_interdit`, `texte_trop_long`, `trop_grand`, `cle_jetons_invalide`,
 //   `mls_invalide`, `non_membre`, `suite_refusee`, `commit_refuse`, `epoque_perdue`, `commit_en_cours`,
 //   `entree_perdue`, `autre_appareil`, `etat_illisible`, `point_invalide`, `trame_corrompue`, `en_tete_invalide`) ou `argument_invalide`
 //   (taille fausse, jour hors de 0 à 2^32 − 1, mauvais type : jamais tronqué ni arrondi) ;
-// - SECRETS : la graine d'identité (32 octets, coffre privé, champ `identite`), `s_boite` (champ
-//   `boite`) et le secret du QR (champ `qr`) entrent par copie, effacée dans le module ; seule
-//   `identiteNouvelle().graine` en sort : à ranger au coffre puis à mettre à zéro (`fill(0)`).
+// - SECRETS : la graine d'identité (32 octets, coffre privé, champ `identite`), le trousseau des
+//   clés de demandes (champ `demandes`), `s_boite` (champ `boite`) et le secret du QR (champ `qr`)
+//   entrent par copie, effacée dans le module ; seuls `identiteNouvelle().graine` et l'état du
+//   trousseau en sortent : à ranger au coffre (la graine mise à zéro ensuite, `fill(0)`).
 //   Rien n'est journalisé ;
 // - transport (étape 2) : `S_conv` (`Conversation.sConv`) et l'export de l'identité vont au coffre
 //   privé avec `ikAutre` ; les états exportés sont chiffrés sur l'appareil ; tous SECRETS, mis à
@@ -23,7 +24,9 @@
 //   boîte et le jeton d'écriture. Un Commit va en trames de contrôle (minuteur 0, jamais
 //   volatiles), un message applicatif jamais : sinon `en_tete_invalide` ;
 // - jours : du serveur, jamais l'horloge de l'appareil ; `certifier`, `identiteCompte` : en-tête
-//   `Date` ; `verifierDemande` : jour du dépôt rendu par le relevé ;
+//   `Date` ; `verifierDemande` : jour du dépôt rendu par le relevé. Seule exception, la clé de
+//   demandes (trousseau, `verifierCleDemandes`, `scellerDemande`) : jour de l'appareil, car son
+//   âge se juge sans croire le serveur, qui est justement celui qui la sert ;
 // - une demande ouverte n'est PAS authentifiée : `verifierDemande` puis l'entrée dans la
 //   conversation par le Welcome avec l'`ik` de la demande (`rejoindreConversation`) avant d'afficher quoi
 //   que ce soit comme venant de ce compte ; entrée vide ou fausse : pseudo « non vérifié » ;
@@ -175,18 +178,24 @@ export type MoteurContacts = {
   lireCertificat(octets: Uint8Array): CertificatLu;
   /** Code de sécurité (60 chiffres), le même des deux côtés. */
   codeSecurite(ikA: Uint8Array, ikB: Uint8Array): string;
-  /** Clé publique de demandes (1 216 octets). */
-  cleDemandesPublique(graine: Uint8Array): Uint8Array;
-  /** Certificat de la clé de demandes (64 octets), signé par l'`IK`. */
-  certifierCleDemandes(graine: Uint8Array): Uint8Array;
-  /** Vérifie la clé de demandes d'un compte pour son `IK`, sinon `cle_demandes_invalide`. */
-  verifierCleDemandes(ik: Uint8Array, cleDemandes: Uint8Array, sig: Uint8Array): void;
+  /** Trousseau neuf des clés de demandes (état SECRET, au coffre privé) : une clé du jour `auj`, tirée de `alea` (32 octets au hasard). */
+  trousseauNouveau(alea: Uint8Array, auj: number): Uint8Array;
+  /** Trousseau au jour `auj` : anciennes clés de plus de 31 jours effacées, clé neuve de `alea` si la courante a 7 jours (`tourne`) ; à garder avant de publier. */
+  trousseauTourner(etat: Uint8Array, alea: Uint8Array, auj: number): { etat: Uint8Array; tourne: boolean };
+  /** Vrai si la clé courante n'a pas encore été acceptée par le serveur. */
+  trousseauAPublier(etat: Uint8Array): boolean;
+  /** Trousseau après l'acceptation de sa clé courante par le serveur, au jour `auj`. */
+  trousseauPubliee(etat: Uint8Array, auj: number): Uint8Array;
+  /** Clé de demandes courante (1 216 octets), son jour et son certificat (64 octets) par l'`IK` de la graine. */
+  cleDemandes(etat: Uint8Array, graine: Uint8Array): { cle: Uint8Array; jour: number; cert: Uint8Array };
+  /** Vérifie la clé de demandes d'un compte pour son `IK` au jour `auj`, sinon `cle_demandes_invalide` ou `cle_demandes_perimee`. */
+  verifierCleDemandes(ik: Uint8Array, cleDemandes: Uint8Array, jourCle: number, sig: Uint8Array, auj: number): void;
   /** Message de demande nettoyé (une ligne, 200 graphèmes, sans lien), sinon l'erreur de la règle. */
   messageDemande(s: string): string;
-  /** Demande scellée (16 384 octets) pour `ikB`, après vérification du certificat de sa clé. */
-  scellerDemande(d: Demande, ikB: Uint8Array, cleB: Uint8Array, certB: Uint8Array, boiteB: Uint8Array): Uint8Array;
-  /** Demande ouverte (NON authentifiée) et son empreinte (demande rejouée), sinon `demande_invalide`. */
-  ouvrirDemande(graine: Uint8Array, blob: Uint8Array, boite: Uint8Array): { demande: Demande; empreinte: Uint8Array };
+  /** Demande scellée (16 384 octets) pour `ikB`, au jour `auj`, après vérification du certificat et de l'âge de sa clé. */
+  scellerDemande(d: Demande, ikB: Uint8Array, cleB: Uint8Array, jourB: number, certB: Uint8Array, boiteB: Uint8Array, auj: number): Uint8Array;
+  /** Demande ouverte par le trousseau (NON authentifiée) et son empreinte (demande rejouée), sinon `demande_invalide`. */
+  ouvrirDemande(trousseau: Uint8Array, blob: Uint8Array, boite: Uint8Array): { demande: Demande; empreinte: Uint8Array };
   /** Entrée signée de la demande, pour son `ik`, du jour du dépôt − 2 à + 1, sinon `entree_invalide` (« non vérifié »). */
   verifierDemande(d: Demande, cleServeur: Uint8Array, jourDepot: number): EntreeSignee;
   /** Entrée d'annuaire signée par le serveur, sinon `entree_invalide`. */
@@ -230,12 +239,15 @@ function moteur(g: number, a: <T>(f: () => T) => T): MoteurContacts {
     certifier: (gr, ap, j) => (octets(gr), octets(ap), nombre(j), a(() => wasm.certifier(gr, ap, j))),
     lireCertificat: (o) => (octets(o), a(() => wasm.lireCertificat(o))),
     codeSecurite: (x, y) => (octets(x), octets(y), a(() => wasm.codeSecurite(x, y))),
-    cleDemandesPublique: (gr) => (octets(gr), a(() => wasm.cleDemandesPublique(gr))),
-    certifierCleDemandes: (gr) => (octets(gr), a(() => wasm.certifierCleDemandes(gr))),
-    verifierCleDemandes: (ik, c, s) => (octets(ik), octets(c), octets(s), a(() => wasm.verifierCleDemandes(ik, c, s))),
+    trousseauNouveau: (al, j) => (octets(al), nombre(j), a(() => wasm.trousseauNouveau(al, j))),
+    trousseauTourner: (e, al, j) => (octets(e), octets(al), nombre(j), a(() => wasm.trousseauTourner(e, al, j))),
+    trousseauAPublier: (e) => (octets(e), a(() => wasm.trousseauAPublier(e))),
+    trousseauPubliee: (e, j) => (octets(e), nombre(j), a(() => wasm.trousseauPubliee(e, j))),
+    cleDemandes: (e, gr) => (octets(e), octets(gr), a(() => wasm.cleDemandes(e, gr))),
+    verifierCleDemandes: (ik, c, jc, s, j) => (octets(ik), octets(c), nombre(jc), octets(s), nombre(j), a(() => wasm.verifierCleDemandes(ik, c, jc, s, j))),
     messageDemande: (s) => (texte(s), a(() => wasm.messageDemande(s))),
-    scellerDemande: (d, ik, c, s, bo) => (demande(d), octets(ik), octets(c), octets(s), octets(bo), a(() => wasm.scellerDemande(d, ik, c, s, bo))),
-    ouvrirDemande: (gr, b, bo) => (octets(gr), octets(b), octets(bo), a(() => wasm.ouvrirDemande(gr, b, bo))),
+    scellerDemande: (d, ik, c, jc, s, bo, j) => (demande(d), octets(ik), octets(c), nombre(jc), octets(s), octets(bo), nombre(j), a(() => wasm.scellerDemande(d, ik, c, jc, s, bo, j))),
+    ouvrirDemande: (e, b, bo) => (octets(e), octets(b), octets(bo), a(() => wasm.ouvrirDemande(e, b, bo))),
     verifierDemande: (d, k, j) => (demande(d), octets(k), nombre(j), a(() => wasm.verifierDemande(d, k, j))),
     lireEntreeSignee: (o, k) => (octets(o), octets(k), a(() => wasm.lireEntreeSignee(o, k))),
     preuveQr: (s, ik) => (octets(s), octets(ik), a(() => wasm.preuveQr(s, ik))),

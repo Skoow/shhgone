@@ -304,6 +304,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
       contacts.push(
         octets(`graine d'identité de ${c.pseudo}`, Buffer.from(coffre.valeur.identite!, "hex")),
         octets(`secret du QR de ${c.pseudo}`, Buffer.from(coffre.valeur.qr!, "hex")),
+        // Trousseau : 2 octets d'en-tête, puis l'aléa (32 octets) de la clé de demandes courante.
+        octets(`clé privée de demandes de ${c.pseudo}`, Buffer.from(coffre.valeur.demandes!.slice(4, 68), "hex")),
       );
     contacts.push(
       octets("secret du QR scanné de D", Buffer.from(qrD, "hex")),
@@ -451,8 +453,8 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     for (const c of ["/api/directory/window", "/api/directory/search", "/api/directory/suggest", "/api/requests/B/key", "/api/requests/B", "/api/requests/B/read", "/api/requests/B/ack"]) expect(vues, c).toContain(c);
     expect(routes.some(({ r, chemin }) => /^\/api\/requests\/[^/]+$/.test(chemin) && r.body.length === 16_384)).toBe(true);
     expect(routes.some(({ r, chemin }) => chemin === "/api/directory/tokens" && r.headers.some(([k]) => k === "x-shh-session"))).toBe(true);
-    // Repères des contacts (C, D, E : graine, clé d'appareil, QR ; QR scanné, message, contacts, refus, blocages) fouillés avec jamaisRecus.
-    expect(contacts).toHaveLength(20);
+    // Repères des contacts (C, D, E : graine, clé d'appareil, QR, clé privée de demandes ; QR scanné, message, contacts, refus, blocages) fouillés avec jamaisRecus.
+    expect(contacts).toHaveLength(23);
   });
 
   it("boîtes, ligne « Connexion d'un appareil » : tout par le WebSocket des boîtes, sans session ; ni IK, ni h, ni pseudo, ni S_conv, ni clé, ni texte ; toute trame 4 140 o, tout point 65 536 o", () => {

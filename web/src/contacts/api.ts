@@ -17,8 +17,8 @@ type Obj = Record<string, unknown>;
 type Bytes = Uint8Array<ArrayBuffer>;
 export type Sorte = "recherche" | "demande";
 export type { Niveau } from "../account/vaults";
-/** Réponse de la recherche : de quoi trouver la clé et sceller une demande pour ce compte, et le jour du serveur. */
-export type Fiche = { ik: Bytes; cleDemandes: Bytes; certCle: Bytes; boite: Bytes; jour: number };
+/** Réponse de la recherche : de quoi trouver la clé et sceller une demande pour ce compte (`jourCle` : jour de création de la clé de demandes), et le jour du serveur. */
+export type Fiche = { ik: Bytes; cleDemandes: Bytes; jourCle: number; certCle: Bytes; boite: Bytes; jour: number };
 /** Réponse de la clé par boîte (QR, ou au moment d'envoyer) : la fiche et un KeyPackage du compte. */
 export type FicheKp = Fiche & { kp: Bytes };
 type CleJetons = { jour: number; sorte: Sorte; spki: Bytes; sig: Bytes };
@@ -83,11 +83,11 @@ export async function cleAnnuaire(n: Net): Promise<Bytes> {
   return octets((await appel(n, "GET", "directory/key")).o, "cle", 32);
 }
 
-export type Ecriture = { pseudo: string; ik: Uint8Array; cleDemandes: Uint8Array; certCle: Uint8Array; sBoite: Uint8Array; niveau: Niveau; code?: string };
+export type Ecriture = { pseudo: string; ik: Uint8Array; cleDemandes: Uint8Array; jourCle: number; certCle: Uint8Array; sBoite: Uint8Array; niveau: Niveau; code?: string };
 
 /** Entrée du compte écrite (session) : l'entrée signée et le jour du serveur. */
 export async function ecrireEntree(n: Net, session: Readonly<Record<string, string>>, e: Ecriture): Promise<{ entree: Bytes; jour: number }> {
-  const body: Obj = { pseudo: e.pseudo, ik: b64(e.ik), cle_demandes: b64(e.cleDemandes), cert_cle: b64(e.certCle), s_boite: b64(e.sBoite), niveau: e.niveau };
+  const body: Obj = { pseudo: e.pseudo, ik: b64(e.ik), cle_demandes: b64(e.cleDemandes), jour_cle: e.jourCle, cert_cle: b64(e.certCle), s_boite: b64(e.sBoite), niveau: e.niveau };
   if (e.code !== undefined) body.code = e.code;
   const { o, r } = await appel(n, "PUT", "directory/entry", { session, body });
   return { entree: octets(o, "entree"), jour: jourDe(r) };
@@ -126,7 +126,9 @@ export async function emettreJetons(n: Net, session: Readonly<Record<string, str
 function fiche({ o, r }: { o: Obj; r: Response }, kp: boolean): Fiche | null {
   if (o.trouve === false) return null;
   if (o.trouve !== true || "kp" in o !== kp) throw invalide();
-  return { ik: octets(o, "ik", 32), cleDemandes: octets(o, "cle_demandes"), certCle: octets(o, "cert_cle", 64), boite: octets(o, "boite", 16), jour: jourDe(r) };
+  const jourCle = o.jour_cle;
+  if (typeof jourCle !== "number" || !Number.isInteger(jourCle) || jourCle < 0 || jourCle >= 2 ** 32) throw invalide();
+  return { ik: octets(o, "ik", 32), cleDemandes: octets(o, "cle_demandes"), jourCle, certCle: octets(o, "cert_cle", 64), boite: octets(o, "boite", 16), jour: jourDe(r) };
 }
 
 /** Fenêtre de recherche (sans session, jeton de recherche) : 2 min de suggestions et de recherches. */

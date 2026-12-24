@@ -1,12 +1,12 @@
 // Moteur des contacts (identité, demandes, QR) : vecteurs communs identite-v1.json et
-// demande-v2.json rejoués par la liaison wasm, comme les apps les rejoueront. Chaque section de
+// demande-v3.json rejoués par la liaison wasm, comme les apps les rejoueront. Chaque section de
 // refus est parcourue en entier et sans choix à la main : une section ou un cas ajouté au fichier
 // est testé d'office (une section de refus sans règle de rejeu fait échouer le test).
 // Transport (transport-v1.json, shc4-v1.json) : seulement ce que le site calcule (`clesBoite`,
 // `Conversation.lecture()`, `sceller`, `recevoirTrame`), comparé aux formules refaites à part
 // (WebCrypto, node:crypto) et vérifiées sur les vecteurs ; le reste (ouverture sous un `S_conv`
 // donné, refus de la couche « aead ») est rejoué en Rust (engine/salon/tests) et en Go.
-import { createCipheriv, createDecipheriv } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -16,7 +16,7 @@ import { chargerMoteurContacts, type Conversation, type Demande, type EnTete4, t
 type Cas = Record<string, unknown> & { label: string; error?: string };
 const lire = (f: string) => JSON.parse(readFileSync(new URL(`../../../engine/vectors/${f}`, import.meta.url), "utf8"));
 const I = lire("identite-v1.json");
-const D = lire("demande-v2.json");
+const D = lire("demande-v3.json");
 const T = lire("transport-v1.json");
 const S4 = lire("shc4-v1.json");
 const unhex = (s: unknown) => new Uint8Array(Buffer.from(s as string, "hex"));
@@ -60,20 +60,21 @@ const REFUS: Record<string, Record<string, (c: Cas) => unknown>> = {
   "identite-v1.json": {
     refus: (c) => M.lireCertificat(unhex(c.octets)),
   },
-  "demande-v2.json": {
-    refus_cle_demandes: (c) => M.verifierCleDemandes(unhex(c.ik), unhex(c.cle_demandes), unhex(c.sig)),
+  "demande-v3.json": {
+    refus_cle_demandes: (c) => M.verifierCleDemandes(unhex(c.ik), unhex(c.cle_demandes), c.jour as number, unhex(c.sig), c.auj as number),
+    refus_trousseau: (c) => M.trousseauAPublier(unhex(c.etat)),
     refus_entree: (c) => M.lireEntreeSignee(unhex(c.octets), SERVEUR),
     refus_ouverture: (c) => {
-      let blob = unb64u(D.ouvertures[c.ouverture as number].blob_b64u);
+      let blob = unb64u(c.blob_b64u ?? D.ouvertures[c.ouverture as number].blob_b64u);
       if (c.xor_octet !== undefined) blob[c.xor_octet as number]! ^= c.xor as number;
       if (c.longueur !== undefined) {
         const b = new Uint8Array(c.longueur as number);
         b.set(blob.subarray(0, b.length));
         blob = b;
       }
-      return M.ouvrirDemande(unhex(c.graine), blob, unhex(c.boite));
+      return M.ouvrirDemande(unhex(c.trousseau), blob, unhex(c.boite));
     },
-    refus_scellement: (c) => M.scellerDemande(demandeDe(c.demande as Record<string, unknown>), unhex(c.ik), unhex(c.cle_demandes), unhex(c.cert), unhex(c.boite)),
+    refus_scellement: (c) => M.scellerDemande(demandeDe(c.demande as Record<string, unknown>), unhex(c.ik), unhex(c.cle_demandes), c.jour as number, unhex(c.sig), unhex(c.boite), c.auj as number),
     refus_qr: (c) => M.lireInvitationQr(c.qr as string),
     refus_age_entree: (c) => M.verifierDemande(demandeDe(c.demande as Record<string, unknown>), SERVEUR, c.jour_depot as number),
     refus_cles_jetons: (c) => M.verifierCleJetons(SERVEUR, c.sorte as number, c.jour as number, unhex(c.spki), unhex(c.sig)),
@@ -84,7 +85,7 @@ const REFUS: Record<string, Record<string, (c: Cas) => unknown>> = {
 describe("vecteurs : chaque section de refus, en entier", () => {
   for (const [fichier, V] of [
     ["identite-v1.json", I],
-    ["demande-v2.json", D],
+    ["demande-v3.json", D],
     ["transport-v1.json", T],
   ] as const) {
     it(`${fichier} : toute section « refus… » a sa règle, chaque cas lève son erreur`, () => {
@@ -123,15 +124,32 @@ describe("vecteurs identite-v1.json", () => {
   });
 });
 
-describe("vecteurs demande-v2.json", () => {
-  it("cles : clé de demandes et son certificat, vérifié", () => {
-    for (const c of D.cles) {
-      const g = unhex(c.graine);
-      expect(hex(M.ikIdentite(g)), c.label).toBe(c.ik);
-      expect(hex(M.cleDemandesPublique(g)), c.label).toBe(c.cle_demandes);
-      expect(hex(M.certifierCleDemandes(g)), c.label).toBe(c.sig_cle_demandes);
-      M.verifierCleDemandes(unhex(c.ik), unhex(c.cle_demandes), unhex(c.sig_cle_demandes));
+describe("vecteurs demande-v3.json", () => {
+  it("cles_demandes : certificat vérifié, clé acceptée ou périmée selon son âge", () => {
+    for (const c of D.cles_demandes as Cas[])
+      expect(erreur(() => M.verifierCleDemandes(unhex(c.ik), unhex(c.cle_demandes), c.jour as number, unhex(c.sig), c.auj as number)), c.label).toBe(c.error ?? null);
+    expect((D.cles_demandes as Cas[]).filter((c) => c.error === "cle_demandes_perimee").length).toBeGreaterThan(3);
+  });
+
+  it("rotation : même état gardé et même clé certifiée, étape par étape", () => {
+    // Graine « graine/b » des vecteurs : SHA-256 de l'étiquette (README des vecteurs).
+    const g = new Uint8Array(createHash("sha256").update("shhgone/vecteurs/demande-v1/graine/b").digest());
+    let etat: Uint8Array = new Uint8Array(0);
+    for (const [i, c] of (D.rotation as Record<string, unknown>[]).entries()) {
+      const j = c.jour as number;
+      if (c.op === "nouveau") etat = M.trousseauNouveau(unhex(c.alea), j);
+      else if (c.op === "publiee") etat = M.trousseauPubliee(etat, j);
+      else {
+        const r = M.trousseauTourner(etat, unhex(c.alea), j);
+        expect(r.tourne, `étape ${i}`).toBe(c.tourne);
+        etat = r.etat;
+      }
+      expect(hex(etat), `étape ${i}`).toBe(c.etat);
+      expect(M.trousseauAPublier(etat), `étape ${i}`).toBe(c.a_publier);
+      const k = M.cleDemandes(etat, g);
+      expect({ jour: k.jour, cle_demandes: hex(k.cle), sig: hex(k.cert) }, `étape ${i}`).toEqual(c.cle);
     }
+    expect(D.rotation.length).toBeGreaterThan(8);
   });
 
   it("boites et preuves QR (preuve changée : refusée)", () => {
@@ -162,7 +180,7 @@ describe("vecteurs demande-v2.json", () => {
 
   it("ouvertures : demande et empreinte (jamais rescellées)", () => {
     for (const c of D.ouvertures) {
-      const o = M.ouvrirDemande(unhex(c.graine), unb64u(c.blob_b64u), unhex(c.boite));
+      const o = M.ouvrirDemande(unhex(c.trousseau), unb64u(c.blob_b64u), unhex(c.boite));
       expect(enClair(o.demande), c.label).toEqual(c.demande);
       expect(hex(o.empreinte), c.label).toBe(c.empreinte);
     }
@@ -536,16 +554,37 @@ describe("liaison", () => {
     const b = M.identiteNouvelle();
     const boite = M.boiteDemandes(new Uint8Array(32).fill(2));
     const d: Demande = { ik: a.ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array([1, 2, 3]), message: "  Salut  ", preuveQr: M.preuveQr(new Uint8Array(16).fill(7), a.ik) };
-    const blob = M.scellerDemande(d, b.ik, M.cleDemandesPublique(b.graine), M.certifierCleDemandes(b.graine), boite);
+    const alea = () => crypto.getRandomValues(new Uint8Array(32));
+    const J = 20_801;
+    const tA = M.trousseauNouveau(alea(), J);
+    let tB = M.trousseauNouveau(alea(), J);
+    const kB = M.cleDemandes(tB, b.graine);
+    const blob = M.scellerDemande(d, b.ik, kB.cle, kB.jour, kB.cert, boite, J);
     expect(blob.length).toBe(D.constants.taille_demande);
-    const o = M.ouvrirDemande(b.graine, blob, boite);
+    const o = M.ouvrirDemande(tB, blob, boite);
     expect(enClair(o.demande)).toEqual(enClair({ ...d, message: "Salut" }));
-    expect(hex(M.ouvrirDemande(b.graine, blob, boite).empreinte)).toBe(hex(o.empreinte));
-    expect(erreur(() => M.ouvrirDemande(a.graine, blob, boite))).toBe("demande_invalide");
+    expect(hex(M.ouvrirDemande(tB, blob, boite).empreinte)).toBe(hex(o.empreinte));
+    expect(erreur(() => M.ouvrirDemande(tA, blob, boite))).toBe("demande_invalide");
     // Recopiée dans la boîte d'un autre compte (qui aurait republié l'IK et la clé de B) : refusée.
-    expect(erreur(() => M.ouvrirDemande(b.graine, blob, M.boiteDemandes(new Uint8Array(32).fill(3))))).toBe("demande_invalide");
-    // Clé de demandes de B certifiée par A : refusée avant tout chiffrement.
-    expect(erreur(() => M.scellerDemande(d, b.ik, M.cleDemandesPublique(b.graine), M.certifierCleDemandes(a.graine), boite))).toBe("cle_demandes_invalide");
+    expect(erreur(() => M.ouvrirDemande(tB, blob, M.boiteDemandes(new Uint8Array(32).fill(3))))).toBe("demande_invalide");
+    // Clé de demandes de B certifiée par A, ou pour un autre jour : refusée avant tout chiffrement.
+    expect(erreur(() => M.scellerDemande(d, b.ik, kB.cle, kB.jour, M.cleDemandes(tB, a.graine).cert, boite, J))).toBe("cle_demandes_invalide");
+    expect(erreur(() => M.scellerDemande(d, b.ik, kB.cle, kB.jour + 1, kB.cert, boite, J))).toBe("cle_demandes_invalide");
+    // Clé de 31 jours : encore acceptée ; de 32 : périmée.
+    expect(M.scellerDemande(d, b.ik, kB.cle, kB.jour, kB.cert, boite, J + 31).length).toBe(blob.length);
+    expect(erreur(() => M.scellerDemande(d, b.ik, kB.cle, kB.jour, kB.cert, boite, J + 32))).toBe("cle_demandes_perimee");
+    // Après la rotation, B ouvre encore la demande scellée pour sa clé d'avant, 31 jours après la publication de la neuve.
+    const r = M.trousseauTourner(tB, alea(), J + 7);
+    expect(r.tourne).toBe(true);
+    tB = M.trousseauPubliee(r.etat, J + 7);
+    expect(hex(M.cleDemandes(tB, b.graine).cle)).not.toBe(hex(kB.cle));
+    expect(hex(M.ouvrirDemande(tB, blob, boite).empreinte)).toBe(hex(o.empreinte));
+    tB = M.trousseauTourner(tB, alea(), J + 7 + 31).etat;
+    expect(hex(M.ouvrirDemande(tB, blob, boite).empreinte)).toBe(hex(o.empreinte));
+    tB = M.trousseauTourner(tB, alea(), J + 7 + 32).etat;
+    expect(erreur(() => M.ouvrirDemande(tB, blob, boite))).toBe("demande_invalide");
+    a.graine.fill(0);
+    b.graine.fill(0);
   });
 
   it("IdentiteCompte : certificat de la clé d'appareil (ik, jour) et KeyPackage ; free() libère", () => {
@@ -608,8 +647,15 @@ describe("liaison", () => {
       () => M.invitationQr(g, new Uint8Array(16), new Uint8Array(17)),
       () => M.identiteCompte(g, Number.NaN),
       () => M.ouvrirDemande("x" as unknown as Uint8Array, new Uint8Array(0), new Uint8Array(16)),
-      () => M.ouvrirDemande(g, new Uint8Array(0), new Uint8Array(15)),
-      () => M.scellerDemande({ ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array(1), message: "", preuveQr: new Uint8Array(31) }, ik, new Uint8Array(0), new Uint8Array(64), new Uint8Array(16)),
+      () => M.ouvrirDemande(M.trousseauNouveau(g, 0), new Uint8Array(0), new Uint8Array(15)),
+      () => M.scellerDemande({ ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array(1), message: "", preuveQr: new Uint8Array(31) }, ik, new Uint8Array(0), 0, new Uint8Array(64), new Uint8Array(16), 0),
+      () => M.scellerDemande({ ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array(1), message: "", preuveQr: null }, ik, new Uint8Array(1216), 2 ** 32, new Uint8Array(64), new Uint8Array(16), 0),
+      () => M.scellerDemande({ ik, entreeSignee: new Uint8Array(0), welcome: new Uint8Array(1), message: "", preuveQr: null }, ik, new Uint8Array(1216), 0, new Uint8Array(64), new Uint8Array(16), -1),
+      () => M.trousseauNouveau(new Uint8Array(31), 0),
+      () => M.trousseauNouveau(g, 1.5),
+      () => M.trousseauTourner(M.trousseauNouveau(g, 0), new Uint8Array(33), 0),
+      () => M.trousseauPubliee(M.trousseauNouveau(g, 0), 2 ** 32),
+      () => M.verifierCleDemandes(ik, new Uint8Array(1216), 0, new Uint8Array(63), 0),
       () => M.keyPackageCompte({} as never),
       () => M.keyPackageCompteOrdinaire({} as never),
       () => M.verifierCleJetons(SERVEUR, 256, 0, new Uint8Array(1), new Uint8Array(64)),

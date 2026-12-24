@@ -30,7 +30,7 @@ const cat = (...p: (Uint8Array | string)[]) => new Uint8Array(Buffer.concat(p.ma
 const be32 = (n: number) => new Uint8Array([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 export const jsonDe = (b: unknown) => JSON.parse(b as string) as Obj;
 
-type Fiche = { pseudo: string; ik: string; cle: string; cert: string; boite: string; niveau: string; code?: string; kps: string[]; dernier: number };
+type Fiche = { pseudo: string; ik: string; cle: string; jourCle: number; cert: string; boite: string; niveau: string; code?: string; kps: string[]; dernier: number };
 
 export class FauxServeur {
   readonly journal: string[] = [];
@@ -97,7 +97,7 @@ export class FauxServeur {
 
   private fiche(f: Fiche | undefined, kp: boolean): Obj {
     if (f === undefined) return { trouve: false };
-    const o: Obj = { trouve: true, ik: f.ik, cle_demandes: f.cle, cert_cle: f.cert, boite: f.boite };
+    const o: Obj = { trouve: true, ik: f.ik, cle_demandes: f.cle, jour_cle: f.jourCle, cert_cle: f.cert, boite: f.boite };
     if (kp) o.kp = this.kp(f);
     return o;
   }
@@ -134,7 +134,7 @@ export class FauxServeur {
       // Les KeyPackages restent, sauf si l'ik change (annuaire/base.go, ecrireTx).
       const avant = this.annuaire.get(session!.toLowerCase());
       const kps = avant !== undefined && avant.ik === b.ik ? { kps: avant.kps, dernier: avant.dernier } : { kps: [], dernier: 0 };
-      this.annuaire.set(session!.toLowerCase(), { pseudo: session!, ik: b.ik as string, cle: b.cle_demandes as string, cert: b.cert_cle as string, boite: b64u(boite), niveau: b.niveau as string, code: b.code as string | undefined, ...kps });
+      this.annuaire.set(session!.toLowerCase(), { pseudo: session!, ik: b.ik as string, cle: b.cle_demandes as string, jourCle: b.jour_cle as number, cert: b.cert_cle as string, boite: b64u(boite), niveau: b.niveau as string, code: b.code as string | undefined, ...kps });
       this.depots.set(b64u(boite), this.depots.get(b64u(boite)) ?? []);
       return ok({ entree: b64u(cat(corps, this.signer("shhgone/v1/annuaire", corps))) });
     }

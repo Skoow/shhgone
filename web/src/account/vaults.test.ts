@@ -218,6 +218,12 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
     expect(dec(priveEnJson({ ...priveVide(), contacts: [], refuses: [], bloques: [] }))).toBe(dec(priveEnJson(priveVide())));
   });
 
+  it("trousseau des clés de demandes : écrit après les autres champs, aller-retour exact", () => {
+    const p = { ...plein(), demandes: "0102" + "ab".repeat(80) };
+    expect(Object.keys(JSON.parse(dec(priveEnJson(p)))).at(-1)).toBe("demandes");
+    expect(priveDeJson(priveEnJson(p))).toEqual(p);
+  });
+
   it("lecture stricte : hex de la bonne taille, ik unique, champs typés ; sinon coffre_illisible", () => {
     const base = { v: 1, salons: [], recus: [], rejoints: [], envois: [] };
     const c = { ik: ik(1), pseudo: "Chloé", verifie: true, depuis: 1 };
@@ -232,6 +238,10 @@ describe("coffre privé : identité, contacts et demandes (messagerie, étape 1)
       { entree: "" },
       { niveau: "autre" },
       { niveau: 1 },
+      { demandes: "0101" },
+      { demandes: "0101" + "ab".repeat(39) },
+      { demandes: "0101" + "AB".repeat(40) },
+      { demandes: 1 },
       { code: "12a4" },
       { code: "12345" },
       { code: 1234 },

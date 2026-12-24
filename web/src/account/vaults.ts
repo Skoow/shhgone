@@ -168,6 +168,8 @@ export type CoffrePrive = {
   code?: string;
   conversations?: ConversationCoffre[];
   appareil?: string;
+  /** Trousseau des clés de demandes (état du moteur, hex) : la clé courante et les anciennes encore gardées. */
+  demandes?: string;
 };
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
@@ -232,6 +234,8 @@ const MESSAGERIE = [
   ["code", (v: unknown) => (typeof v === "string" && /^[0-9]{4}$/.test(v) ? v : null), false],
   ["conversations", (v: unknown) => conversations(v, "s_conv"), true, (v: unknown) => conversations(v, "sConv")?.map((c) => ({ ik: c.ik, s_conv: c.sConv })) ?? null],
   ["appareil", (v: unknown) => (typeof v === "string" && /^(?:[0-9a-f]{2}){1,4096}$/.test(v) ? v : null), false],
+  // 2 + 40 par clé, 255 clés au plus (engine/salon/src/demande.rs, Trousseau).
+  ["demandes", (v: unknown) => (typeof v === "string" && /^[0-9a-f]{4}(?:[0-9a-f]{80}){1,255}$/.test(v) ? v : null), false],
 ] as const satisfies readonly (readonly [keyof CoffrePrive, (v: unknown) => unknown, boolean, ((v: unknown) => unknown)?])[];
 
 export const priveVide = (): CoffrePrive => ({ salons: [], recus: [], rejoints: [], envois: [] });

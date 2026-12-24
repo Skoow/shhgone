@@ -10,8 +10,10 @@ describe("inscription à l'annuaire", () => {
   it("identité, boîte et QR écrits au coffre avant toute requête ; certificat au jour du serveur ; 20 KeyPackages", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");
-    expect(srv.journal.slice(0, 2)).toEqual(["coffre", "PUT directory/entry"]);
+    // Identité, puis trousseau des clés de demandes, gardés avant la publication.
+    expect(srv.journal.slice(0, 3)).toEqual(["coffre", "coffre", "PUT directory/entry"]);
     const v = a.coffre.valeur;
+    expect(v.demandes).toMatch(/^0101[0-9a-f]{80}$/);
     expect(v.identite).toMatch(/^[0-9a-f]{64}$/);
     expect(v.boite).toMatch(/^[0-9a-f]{64}$/);
     expect(v.qr).toMatch(/^[0-9a-f]{32}$/);
@@ -26,13 +28,102 @@ describe("inscription à l'annuaire", () => {
     expect(JOUR).not.toBe(Math.floor(Date.now() / 86_400_000));
     // Rien de secret ne part : ni la graine, ni le secret du QR.
     const tout = srv.corps.join("");
-    for (const s of [v.identite!, v.qr!]) {
+    for (const s of [v.identite!, v.qr!, v.demandes!.slice(4, 68)]) {
       expect(tout).not.toContain(s);
       expect(tout).not.toContain(b64u(Buffer.from(s, "hex") as unknown as Bytes));
     }
     // Une seconde inscription garde la même identité.
     await a.c.inscrireAnnuaire("introuvable");
     expect(a.coffre.valeur.identite).toBe(v.identite);
+  });
+});
+
+describe("clé de demandes tournante", () => {
+  const JOUR_MS = 86_400_000;
+  const horloge = (t: number) => vi.spyOn(Date, "now").mockReturnValue(t);
+
+  it("clé du jour de l'appareil ; neuve au 7e jour, gardée au coffre avant d'être publiée ; l'ancienne ouvre encore 31 jours, plus après", async () => {
+    const t0 = Date.now();
+    const auj = Math.floor(t0 / JOUR_MS);
+    const h = horloge(t0);
+    try {
+      const srv = new FauxServeur();
+      const a = await compte(srv, "alice");
+      const b = await compte(srv, "bob");
+      const cle0 = srv.ficheDe("bob").cle;
+      expect(srv.ficheDe("bob").jourCle).toBe(auj);
+      const t1 = b.coffre.valeur.demandes!;
+      // Avant 7 jours : rien ne change, aucune écriture de coffre pour le trousseau.
+      h.mockReturnValue(t0 + 6 * JOUR_MS);
+      let n = srv.journal.length;
+      await b.c.inscrireAnnuaire("trouvable");
+      expect(srv.journal.slice(n, n + 1)).toEqual(["PUT directory/entry"]);
+      expect([srv.ficheDe("bob").cle, b.coffre.valeur.demandes]).toEqual([cle0, t1]);
+      // Demande d'Alice scellée pour la clé courante de Bob, laissée dans sa boîte.
+      await a.c.envoyerDemande((await a.c.chercher("bob"))!, "Salut");
+      // 7e jour : clé neuve ; publication perdue : le trousseau du coffre la porte déjà, non publiée.
+      h.mockReturnValue(t0 + 7 * JOUR_MS);
+      const vrai = srv.net.fetch;
+      srv.net.fetch = ((u: string, i: RequestInit) => (u.endsWith("/directory/entry") ? Promise.reject(new Error("reseau")) : vrai(u, i))) as typeof fetch;
+      n = srv.journal.length;
+      await expect(b.c.inscrireAnnuaire("trouvable")).rejects.toThrow("reseau");
+      srv.net.fetch = vrai;
+      expect(srv.journal.slice(n)).toEqual(["coffre"]);
+      const t2 = b.coffre.valeur.demandes!;
+      expect(t2).toMatch(/^0102/);
+      expect(srv.ficheDe("bob").cle).toBe(cle0);
+      // Publiée à l'essai suivant, sans autre clé neuve ; puis notée publiée au coffre.
+      await b.c.inscrireAnnuaire("trouvable");
+      expect(srv.ficheDe("bob").cle).not.toBe(cle0);
+      expect(srv.ficheDe("bob").jourCle).toBe(auj + 7);
+      expect(b.coffre.valeur.demandes!.slice(0, 84)).toBe(t2.slice(0, 84));
+      expect(b.coffre.valeur.demandes).not.toBe(t2);
+      // La demande scellée pour l'ancienne clé s'ouvre encore 31 jours après.
+      h.mockReturnValue(t0 + 38 * JOUR_MS);
+      await b.c.inscrireAnnuaire("trouvable");
+      const [r] = await b.c.releverDemandes();
+      expect(r).toMatchObject({ message: "Salut" });
+      expect(r!.ik).toEqual(a.ik());
+      // Au-delà, l'ancienne clé est effacée du coffre : il n'en reste que deux (celle du 35e jour et la neuve).
+      h.mockReturnValue(t0 + 39 * JOUR_MS);
+      await b.c.inscrireAnnuaire("trouvable");
+      expect(b.coffre.valeur.demandes).not.toContain(t1.slice(4, 68));
+    } finally {
+      h.mockRestore();
+    }
+  });
+
+  it("clé trop vieille, d'un autre jour que le certificat, ou datée de l'avenir : rien n'est scellé ni déposé", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "bob");
+    const f = (await a.c.chercher("bob"))!;
+    const auj = Math.floor(Date.now() / JOUR_MS);
+    expect(f.jourCle).toBe(auj);
+    await expect(a.c.envoyerDemande({ ...f, jourCle: auj - 1 }, "")).rejects.toThrow("cle_demandes_invalide");
+    const h = horloge(Date.now() + 32 * JOUR_MS);
+    try {
+      await expect(a.c.envoyerDemande(f, "")).rejects.toThrow("cle_demandes_perimee");
+      h.mockReturnValue(Date.now() - 34 * JOUR_MS);
+      await expect(a.c.envoyerDemande(f, "")).rejects.toThrow("cle_demandes_perimee");
+    } finally {
+      h.mockRestore();
+    }
+    expect(srv.depots.get(boiteDe(srv, "bob"))).toEqual([]);
+  });
+
+  it("jour_cle absent ou hors domaine dans la réponse : reponse_invalide", async () => {
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    await compte(srv, "bob");
+    const vrai = srv.net.fetch;
+    for (const j of [undefined, -1, 1.5, 2 ** 32, "20000"]) {
+      srv.net.fetch = (async (u: string, i: RequestInit) => {
+        const r = await vrai(u, i);
+        return u.endsWith("/directory/search") ? new Response(JSON.stringify({ ...((await r.json()) as object), jour_cle: j }), { status: r.status, headers: r.headers }) : r;
+      }) as typeof fetch;
+      await expect(a.c.chercher("bob"), String(j)).rejects.toThrow("reponse_invalide");
+    }
   });
 });
 

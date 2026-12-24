@@ -11,14 +11,17 @@
 // Authentification (ordre imposé) :
 // - envoi : `ik` du QR, ou de la fiche de recherche, comparée à celle que rend le serveur avec le
 //   KeyPackage, puis creerConversation (KeyPackage certifié par cette `ik`), puis scellerDemande
-//   (qui vérifie `cert_cle`) ;
+//   (qui vérifie `cert_cle` et l'âge de la clé, au jour de l'appareil) ;
 // - réception : ouvrirDemande, verifierDemande au jour du dépôt rendu par le relevé (entrée vide,
 //   fausse ou de plus de 2 jours au dépôt : pseudo null, « non vérifié », la demande reste), puis
 //   rejoindreConversation avec l'`ik` de la demande ; rien n'est rendu avant. L'expéditeur réécrit
 //   son entrée avant l'envoi si elle est d'un jour passé (entreeDuJour) ;
 // - le coffre est écrit avant l'accusé de relève (ack) ; un ack perdu laisse le dépôt, reconnu à la
 //   relève suivante (empreinte vue, ou `ik` déjà contact, refusée ou bloquée).
-// Secrets : la graine d'identité et le secret du QR ne quittent jamais l'appareil ; `s_boite` part
+// Clé de demandes tournante (24 décembre 2026) : le trousseau (clé courante et anciennes gardées
+// 31 jours) vit au coffre privé (`demandes`) ; à chaque écriture de l'entrée il est tourné au jour
+// de l'appareil, gardé au coffre AVANT la publication de la clé neuve, puis marqué publié.
+// Secrets : la graine d'identité, le trousseau et le secret du QR ne quittent jamais l'appareil ; `s_boite` part
 // seulement vers le serveur, comme preuve de propriété de la boîte (PUT /entry, relevé, effacement).
 // Ils ne vivent que dans le coffre privé (et, le temps d'un appel, dans le moteur) ; rien n'est
 // journalisé.
@@ -96,6 +99,8 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "
 const unhex = (s: string) => new Uint8Array(s.match(/../g)!.map((x) => parseInt(x, 16)));
 const egal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const tirer = (n: number) => crypto.getRandomValues(new Uint8Array(n));
+/** Jour de l'appareil (jours depuis 1970, UTC) : âge des clés de demandes, jugé sans le serveur. */
+const aujourdhui = () => Math.floor(Date.now() / 86_400_000);
 /** Refus attendu du moteur (`codes`) ; toute autre erreur (panique, poignée libérée) est relancée. */
 function refus(e: unknown, ...codes: string[]): void {
   if (!(e instanceof Error && codes.includes(e.message))) throw e;
@@ -139,7 +144,7 @@ export async function ouvrirContacts(d: Deps) {
       throw e;
     }));
 
-  function secret(k: "identite" | "boite" | "qr"): Uint8Array {
+  function secret(k: "identite" | "boite" | "qr" | "demandes"): Uint8Array {
     const v = d.coffre.valeur[k];
     if (v === undefined) throw new Error("identite_absente");
     return unhex(v);
@@ -348,16 +353,33 @@ export async function ouvrirContacts(d: Deps) {
     await d.etat.ecrireAppareil((a) => ({ ...a, kps: [] }));
   }
 
+  /**
+   * Trousseau du coffre tourné au jour `auj` de l'appareil (neuf s'il manque), gardé avant toute
+   * publication ; changé entre-temps par un autre onglet : le sien.
+   */
+  async function trousseauDuJour(auj: number): Promise<string> {
+    const c = d.coffre.valeur.demandes;
+    const t = hex(c === undefined ? M.trousseauNouveau(tirer(32), auj) : M.trousseauTourner(unhex(c), tirer(32), auj).etat);
+    if (t === c) return t;
+    return (await d.coffre.ecrire((p) => (p.demandes === c ? { ...p, demandes: t } : p))).demandes!;
+  }
+
   /** Entrée du compte écrite et vérifiée, gardée au coffre ; rend l'entrée et le jour du serveur. */
   async function ecrireEntree(g: Uint8Array, niveau: api.Niveau, code?: string): Promise<{ entree: Uint8Array; jour: number }> {
     const ik = M.ikIdentite(g);
     const pseudo = d.pseudo();
+    const auj = aujourdhui();
+    const t = await trousseauDuJour(auj);
+    const k = M.cleDemandes(unhex(t), g);
     const s = secret("boite");
     try {
-      const r = await api.ecrireEntree(d.net, d.session, { pseudo, ik, cleDemandes: M.cleDemandesPublique(g), certCle: M.certifierCleDemandes(g), sBoite: s, niveau, code });
+      const r = await api.ecrireEntree(d.net, d.session, { pseudo, ik, cleDemandes: k.cle, jourCle: k.jour, certCle: k.cert, sBoite: s, niveau, code });
       const e = M.lireEntreeSignee(r.entree, await cleServeur());
       if (!egal(e.ik, ik) || e.pseudo !== pseudo) throw new Error("reponse_invalide");
-      if (d.coffre.valeur.entree !== hex(r.entree)) await d.coffre.ecrire((x) => ({ ...x, entree: hex(r.entree) }));
+      // Clé acceptée : notée publiée (ses anciennes seront effacées 31 jours plus tard), avec l'entrée.
+      const publie = M.trousseauAPublier(unhex(t)) ? hex(M.trousseauPubliee(unhex(t), auj)) : t;
+      if (publie !== t || d.coffre.valeur.entree !== hex(r.entree))
+        await d.coffre.ecrire((x) => ({ ...x, entree: hex(r.entree), demandes: x.demandes === t ? publie : x.demandes }));
       jour = Math.max(jour, r.jour);
       return r;
     } finally {
@@ -509,7 +531,7 @@ export async function ouvrirContacts(d: Deps) {
         const { conversation, welcome } = M.creerConversation(nous, await keyPackage(f), f.ik);
         try {
           const demande = { ik, entreeSignee, welcome, message, preuveQr: f.secretQr === undefined ? null : M.preuveQr(f.secretQr, ik) };
-          const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.certCle, f.boite);
+          const blob = M.scellerDemande(demande, f.ik, f.cleDemandes, f.jourCle, f.certCle, f.boite, aujourdhui());
           await conversations().creer(
             conversation,
             { qr: f.secretQr !== undefined, pseudo: f.pseudo ?? "" },
@@ -539,7 +561,7 @@ export async function ouvrirContacts(d: Deps) {
     async releverDemandes(): Promise<DemandeRecue[]> {
       const nous = moi();
       const k = await cleServeur();
-      const g = secret("identite");
+      const t = secret("demandes");
       const s = secret("boite");
       try {
         const b = M.boiteDemandes(s);
@@ -563,7 +585,7 @@ export async function ouvrirContacts(d: Deps) {
             }
             let o: ReturnType<MoteurContacts["ouvrirDemande"]>;
             try {
-              o = M.ouvrirDemande(g, blob, b);
+              o = M.ouvrirDemande(t, blob, b);
             } catch (e) {
               refus(e, "demande_invalide");
               jeter.push(n);
@@ -616,7 +638,7 @@ export async function ouvrirContacts(d: Deps) {
         }
         return [...attente.values()].filter((x) => !x.enCours).map((x) => x.recue);
       } finally {
-        g.fill(0);
+        t.fill(0);
         s.fill(0);
       }
     },
