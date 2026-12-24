@@ -126,6 +126,11 @@ Numéros : D42-123 à D42-152.
   portée à 430. Un pseudo libéré n'est plus gardé 30 jours. `parcoursRetenu` retiré. Paiement par carte : plus tard.
 - **Ordinateur** (décision du 24 décembre) : pas de messagerie sur ordinateur ni par le site. Plus tard, si besoin, une
   app dédiée (Windows, Mac). Remplace « sur ordinateur, par le site » du 15 décembre. **« Tu »** partout, app et site.
+- **Paiement dans les apps** (décision du 24 décembre) : achat intégré d'Apple et de Google, selon leurs règles. Apple ou
+  Google savent alors qui achète ; notre serveur ne doit garder que la preuve d'achat le temps de l'échanger contre des
+  jetons anonymes (Privacy Pass), jamais reliée au compte : à concevoir avec `2026-11-19-paiement-design.md`. L'achat sur
+  le site (Apple Pay, Google Pay, par la page du prestataire) reste possible plus tard. `docs/regles-projet.md` (paiement
+  par carte seulement) est à mettre à jour.
 - **D42-149.** Le site ne garde que la présentation et les réglages du compte (page de secours : retirer un téléphone,
   supprimer le compte). Les salons du site sont retirés.
 - Position : carte unique des partages, « Y aller » sans serveur, page Famille avec « Appel à l'aide » tenu 1,5 s.
