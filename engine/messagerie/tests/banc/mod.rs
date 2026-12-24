@@ -45,6 +45,11 @@ pub fn un_envoi(id: Id, trames: Vec<Vec<u8>>) -> Envoi {
         id,
         trames,
         depuis: DEPART,
+        echeance: DEPART + 3_600_000,
+        epoque: 1,
+        clair: None,
+        minuteur: 3,
+        profil: false,
     }
 }
 
@@ -367,26 +372,19 @@ fn json_conv(boite: &IdBoite, c: &Conv) -> Value {
 
 /// Conversation gardée du fichier de vecteurs.
 pub fn conv_de(v: &Value) -> (IdBoite, Conv) {
-    let envois = v["envois"]
-        .as_array()
-        .expect("envois")
-        .iter()
-        .map(|e| Envoi {
-            id: tab(&e["id"]),
+    let envois = v["envois"].as_array().expect("envois").iter().map(|e| {
+        let trames = e["trames"].as_array().expect("trames").iter();
+        Envoi {
             depuis: n(&e["depuis"]),
-            trames: e["trames"]
-                .as_array()
-                .expect("trames")
-                .iter()
-                .map(|t| de_h(t.as_str().expect("trame")))
-                .collect(),
-        });
+            ..un_envoi(
+                tab(&e["id"]),
+                trames.map(|t| de_h(t.as_str().expect("trame"))).collect(),
+            )
+        }
+    });
     (
         tab(&v["boite"]),
-        Conv {
-            ecriture: tab(&v["ecriture"]),
-            envois: envois.collect(),
-        },
+        conv_a(tab(&v["ecriture"]), envois.collect()),
     )
 }
 
@@ -665,9 +663,33 @@ impl Banc {
 }
 
 pub fn conv(envois: Vec<Envoi>) -> Conv {
+    conv_a(ECRITURE, envois)
+}
+
+/// Conversation gardée : seuls le jeton d'écriture et la boîte d'envoi comptent pour le transport.
+pub fn conv_a(ecriture: Jeton, envois: Vec<Envoi>) -> Conv {
     Conv {
-        ecriture: ECRITURE,
+        ik_autre: [0; 32],
+        boite: [0; 16],
+        ecriture,
+        lecture: [0; 32],
+        mls: Default::default(),
+        curseur: 0,
         envois,
+        accepte: true,
+        qr: false,
+        actif: false,
+        maj: 0,
+        pseudo: String::new(),
+        profil: false,
+        retenus: None,
+        recents: vec![],
+        expires: vec![],
+        refuses: vec![],
+        vus: vec![],
+        perdue: false,
+        cree: 0,
+        retour_depuis: None,
     }
 }
 

@@ -6,8 +6,8 @@ mod banc;
 
 use banc::*;
 use serde_json::{Value, json};
+use shhdrop_messagerie::Evenement;
 use shhdrop_messagerie::protocole::{self, Code, Id, IdBoite, Jeton, Recu};
-use shhdrop_messagerie::{Conv, Evenement};
 use shhdrop_salon::{cles_boite, jeton_lecture};
 
 fn fichier(nom: &str) -> Value {
@@ -197,10 +197,7 @@ fn abonner_deposer_lu() {
     );
     let (b0, b1): (IdBoite, IdBoite) = (ab.t("boite_0"), ab.t("boite_1"));
     assert_eq!(lu.t::<16>("boite"), b0);
-    let ecrite = Conv {
-        ecriture: dep.t("ecriture"),
-        envois: vec![],
-    };
+    let ecrite = conv_a(dep.t("ecriture"), vec![]);
     let mut b = Banc::new(vec![(b0, ecrite), (b1, conv(vec![]))]);
     b.abonner(b0, ab.t("lecture_0"), ab.u64("depuis_0"));
     b.abonner(b1, ab.t("lecture_1"), ab.u64("depuis_1"));
@@ -293,10 +290,7 @@ fn messages_du_serveur() {
     let dep = Vecteur::de(&v, "client", "déposer, une trame");
     let b0: IdBoite = tr.t("boite");
     let id: Id = dep.t("id");
-    let ecrite = Conv {
-        ecriture: dep.t("ecriture"),
-        envois: vec![],
-    };
+    let ecrite = conv_a(dep.t("ecriture"), vec![]);
     let mut b = Banc::new(vec![(b0, ecrite)]);
     b.abonner(b0, LECTURE, 0);
     b.ouvrir();
@@ -325,10 +319,7 @@ fn relais_d_appel_et_trame_volatile() {
         Vecteur::de(&v, "client", "volatil"),
     );
     let (b1, id): (IdBoite, Id) = (r.t("boite"), r.t("id"));
-    let ecrite = Conv {
-        ecriture: vol.t("ecriture"),
-        envois: vec![],
-    };
+    let ecrite = conv_a(vol.t("ecriture"), vec![]);
     let mut b = Banc::new(vec![(b1, ecrite)]);
     let relais = |b: &mut Banc| b.ev(Evenement::Relais { id, boite: b1 });
     let volatil = |b: &mut Banc| {
@@ -394,10 +385,10 @@ fn boite_fermee() {
     b.recoit(s("fermée").m);
     assert_eq!(b.signaux, std::slice::from_ref(&fermee));
     // Fermée par l'autre : annonce à la place de 0x85, l'envoi gardé ne part pas.
-    let ecrite = Conv {
-        ecriture: dep.t("ecriture"),
-        envois: vec![un_envoi(id, vec![dep.o("trame_0")])],
-    };
+    let ecrite = conv_a(
+        dep.t("ecriture"),
+        vec![un_envoi(id, vec![dep.o("trame_0")])],
+    );
     let mut b = Banc::new(vec![(b0, ecrite.clone())]);
     b.abonner(b0, fe.t("lecture"), 0);
     b.ouvrir();
@@ -432,10 +423,7 @@ fn boites_et_jetons_de_transport_v1() {
         );
         let lecture = jeton_lecture(&s_conv, &t(&lecteur["cle_signature"]));
         let (id, depot) = ([7; 16], [8; 16]);
-        let c = Conv {
-            ecriture,
-            envois: vec![un_envoi(depot, vec![t1()])],
-        };
+        let c = conv_a(ecriture, vec![un_envoi(depot, vec![t1()])]);
         let mut b = Banc::new(vec![(boite, c)]);
         b.ev(Evenement::Creer {
             id,

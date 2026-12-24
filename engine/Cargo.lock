@@ -1853,7 +1853,9 @@ name = "shhdrop-messagerie"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "shhdrop-core",
  "shhdrop-salon",
+ "zeroize",
 ]
 
 [[package]]

@@ -1,29 +1,251 @@
-//! Ce que le transport relit de l'état gardé sur l'appareil : par boîte, le jeton d'écriture et la
-//! boîte d'envoi. Le transport ne l'écrit jamais : il demande un retrait par une étape
-//! ([`crate::Etape::Retirer`]) et relit l'état à l'appel suivant (« gardé avant envoyé »).
+//! État de la messagerie gardé sur l'appareil, porté de `web/src/messagerie/etat.ts` : par
+//! conversation, ce que le transport relit pour déposer et se réabonner, l'état MLS exporté, le
+//! curseur, la boîte d'envoi et les copies en clair gardées un temps ; pour l'appareil, l'identité
+//! et les KeyPackages. Même forme JSON que le site (`engine/vectors/etat-messagerie-v1.json`).
 //!
-//! Première tranche : seulement les champs que le transport lit. Le reste de
-//! `web/src/messagerie/etat.ts` (échéance, époque, clair, récents, retenus…) viendra ici.
-use crate::protocole::{Id, IdBoite, Jeton};
+//! Le transport ne l'écrit jamais : il demande un retrait par une étape
+//! ([`crate::Etape::Retirer`]) et relit l'état à l'appel suivant (« gardé avant envoyé »). Le
+//! rangement chiffré et l'écriture conditionnelle (un seul détenteur) sont à l'app.
+//!
+//! SECRETS : l'identité, l'état MLS (qui contient `S_conv`) et le clair des envois, effacés de la
+//! mémoire quand ils sont lâchés. L'arbre JSON, le temps du chiffrement, ne l'est pas.
+use crate::protocole::{ENTIER_MAX, Id, IdBoite, Jeton};
+use crate::transport::Raison;
+use serde_json::{Map, Value, json};
+use shhdrop_core::encoding::{b64u, unb64u};
 use std::collections::BTreeMap;
+use zeroize::Zeroizing;
 
 /// Sans accusé depuis ce délai, un envoi est « pas encore remis ».
 const REMIS_MS: u64 = 10_000;
+const JOUR: u64 = 86_400_000;
+/// Durée de chaque minuteur ; 1 (« Dès lu ») : borne de la boîte d'envoi ; 0 : Commit, sans clair.
+/// 2 (5 min) et 6 (30 jours) ne partent plus, mais restent lus dans un état gardé.
+const DUREES: [u64; 7] = [0, 30 * JOUR, 300_000, 3_600_000, JOUR, 7 * JOUR, 30 * JOUR];
+/// Recul de l'horloge sous `depuis` au-delà duquel une copie est échue.
+const RECUL: u64 = 300_000;
+/// Refus gardés par conversation, les plus récents.
+pub const REFUSES: usize = 100;
+
+pub type Secret = Zeroizing<Vec<u8>>;
+
+/// Échéance d'un envoi mis en boîte à `depuis` ; `None` : minuteur inconnu.
+pub fn echeance(minuteur: u8, depuis: u64) -> Option<u64> {
+    Some(depuis.saturating_add(*DUREES.get(usize::from(minuteur))?))
+}
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Envoi {
     pub id: Id,
-    /// Trames `SHC4` scellées, 1 à 16.
+    /// Trames `SHC4` scellées, 1 à 16 ; aucune pour une copie des récents.
     pub trames: Vec<Vec<u8>>,
     /// Mise en boîte d'envoi (ms, horloge de l'appareil).
     pub depuis: u64,
+    pub echeance: u64,
+    /// Époque de la conversation à la mise en boîte.
+    pub epoque: u64,
+    /// Le message ; `None` pour un Commit ou après l'échéance.
+    pub clair: Option<Secret>,
+    /// 0 : Commit.
+    pub minuteur: u8,
+    /// Le profil déposé à l'acceptation, pas un message de l'utilisateur.
+    pub profil: bool,
+}
+
+impl Envoi {
+    /// Copie échue à `t` (horloge reculée de plus de 5 min comprise).
+    pub fn echu(&self, t: u64) -> bool {
+        t >= self.echeance || t.saturating_add(RECUL) < self.depuis
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Refuse {
+    pub id: Id,
+    pub raison: Raison,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Conv {
+    pub ik_autre: [u8; 32],
+    pub boite: IdBoite,
     pub ecriture: Jeton,
+    pub lecture: Jeton,
+    /// État MLS exporté.
+    pub mls: Secret,
+    pub curseur: u64,
     /// Dans l'ordre de dépôt.
     pub envois: Vec<Envoi>,
+    pub accepte: bool,
+    /// Demande envoyée par le QR de l'autre (« vérifié » à l'acceptation).
+    pub qr: bool,
+    /// Messages depuis notre dernier Commit ; `maj` : son heure (ms, horloge de l'appareil).
+    pub actif: bool,
+    pub maj: u64,
+    /// Pseudo de l'autre donné par l'annuaire à la demande, sinon vide.
+    pub pseudo: String,
+    /// Profil à déposer (acceptation gardée, profil pas encore mis en boîte).
+    pub profil: bool,
+    /// Retour par le point en cours : messages mis en boîte depuis, gardés même remis, pour être
+    /// rechiffrés si ce retour est perdu.
+    pub retenus: Option<Vec<Envoi>>,
+    /// Messages mis en boîte à l'époque courante, gardés même remis (clair, sans trames).
+    pub recents: Vec<Envoi>,
+    /// Envois retirés à l'échéance de leur minuteur sans avoir été remis, les plus récents.
+    pub expires: Vec<Id>,
+    /// Envois dont le dépôt a été refusé par le serveur, les [`REFUSES`] plus récents.
+    pub refuses: Vec<Refuse>,
+    /// Enveloppes reçues, les plus récentes : un message rechiffré déjà lu n'est pas rendu deux fois.
+    pub vus: Vec<Id>,
+    /// Retour par le point impossible : plus abonnée, ses envois restent.
+    pub perdue: bool,
+    /// Création (ms, horloge de l'appareil).
+    pub cree: u64,
+    /// Premier échec du retour par le point en cours (ms, horloge de l'appareil).
+    pub retour_depuis: Option<u64>,
+}
+
+impl Conv {
+    /// Copies en clair échues effacées à `t` : clair retiré des envois (leurs trames restent),
+    /// récents et retenus échus retirés ; un « Dès lu » de l'utilisateur jamais dans les récents,
+    /// ni dans les retenus une fois sorti de la boîte d'envoi. Rend `false` si rien n'a changé.
+    pub fn purger_clairs(&mut self, t: u64) -> bool {
+        let mut change = false;
+        for e in &mut self.envois {
+            if e.clair.is_some() && e.echu(t) {
+                e.clair = None;
+                change = true;
+            }
+        }
+        let avant = (self.recents.len(), self.retenus.as_ref().map(Vec::len));
+        self.recents.retain(|e| e.minuteur != 1 && !e.echu(t));
+        if let Some(r) = &mut self.retenus {
+            let envois = &self.envois;
+            r.retain(|e| {
+                !e.echu(t) && (e.minuteur != 1 || e.profil || envois.iter().any(|v| v.id == e.id))
+            });
+        }
+        change || avant != (self.recents.len(), self.retenus.as_ref().map(Vec::len))
+    }
+
+    /// Envoi `id` sorti de la file ; refusé par le serveur (`refus`), ses copies en clair aussi,
+    /// et le refus gardé.
+    pub fn sortir(&mut self, id: &Id, refus: Option<Raison>) {
+        self.envois.retain(|e| e.id != *id);
+        let Some(raison) = refus else { return };
+        self.recents.retain(|e| e.id != *id);
+        if let Some(r) = &mut self.retenus {
+            r.retain(|e| e.id != *id);
+        }
+        self.refuses.push(Refuse { id: *id, raison });
+        let trop = self.refuses.len().saturating_sub(REFUSES);
+        self.refuses.drain(..trop);
+    }
+
+    pub fn en_json(&self) -> Value {
+        json!({
+            "ik_autre": b64u(&self.ik_autre),
+            "boite": b64u(&self.boite),
+            "ecriture": b64u(&self.ecriture),
+            "lecture": b64u(&self.lecture),
+            "mls": b64u(&self.mls),
+            "curseur": self.curseur,
+            "envois": en_envois(&self.envois),
+            "accepte": self.accepte,
+            "qr": self.qr,
+            "actif": self.actif,
+            "maj": self.maj,
+            "pseudo": self.pseudo,
+            "profil": self.profil,
+            "retenus": self.retenus.as_deref().map(en_envois),
+            "recents": en_envois(&self.recents),
+            "expires": en_ids(&self.expires),
+            "refuses": self.refuses.iter().map(|r| json!({
+                "id": hex(&r.id),
+                "raison": match r.raison { Raison::Boite => "boite", Raison::Trame => "trame" },
+            })).collect::<Vec<_>>(),
+            "vus": en_ids(&self.vus),
+            "perdue": self.perdue,
+            "cree": self.cree,
+            "retour_depuis": self.retour_depuis,
+        })
+    }
+
+    /// `None` : enregistrement illisible (la conversation revient par le coffre privé). Champs
+    /// absents des enregistrements anciens lus comme sur le site.
+    pub fn de_json(j: &Value) -> Option<Self> {
+        let j = j.as_object()?;
+        let maj = entier(j.get("maj")?)?;
+        Some(Self {
+            ik_autre: tab(j.get("ik_autre")?)?,
+            boite: tab(j.get("boite")?)?,
+            ecriture: tab(j.get("ecriture")?)?,
+            lecture: tab(j.get("lecture")?)?,
+            mls: Zeroizing::new(octets(j.get("mls")?)?),
+            curseur: entier(j.get("curseur")?)?,
+            envois: liste(j.get("envois")?, de_envoi)?,
+            accepte: j.get("accepte")?.as_bool()?,
+            qr: j.get("qr")?.as_bool()?,
+            actif: j.get("actif")?.as_bool()?,
+            maj,
+            pseudo: j.get("pseudo")?.as_str()?.to_owned(),
+            profil: j.get("profil")?.as_bool()?,
+            retenus: match j.get("retenus")? {
+                Value::Null => None,
+                v => Some(liste(v, de_envoi)?),
+            },
+            recents: liste(j.get("recents")?, de_envoi)?,
+            expires: ou_vide(j, "expires", id)?,
+            refuses: ou_vide(j, "refuses", de_refus)?,
+            vus: liste(j.get("vus")?, id)?,
+            perdue: j.get("perdue").map_or(Some(false), Value::as_bool)?,
+            cree: j.get("cree").map_or(Some(maj), entier)?,
+            retour_depuis: match j.get("retour_depuis") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(entier(v)?),
+            },
+        })
+    }
+}
+
+/// `kps` : KeyPackages faits mais pas encore publiés ; `vues` : empreintes des demandes vues ;
+/// `decisions` : demandes tranchées depuis la dernière publication des KeyPackages ; `publies` :
+/// KeyPackages du dernier lot publié.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Appareil {
+    /// Identité d'appareil exportée, avec les clés privées de ses KeyPackages.
+    pub identite: Option<Secret>,
+    pub kps: Vec<Vec<u8>>,
+    pub vues: Vec<Vec<u8>>,
+    pub decisions: u64,
+    pub publies: Vec<Vec<u8>>,
+}
+
+impl Appareil {
+    pub fn en_json(&self) -> Value {
+        let b64 = |l: &[Vec<u8>]| l.iter().map(|x| b64u(x)).collect::<Vec<_>>();
+        json!({
+            "identite": self.identite.as_ref().map(|i| b64u(i)),
+            "kps": b64(&self.kps),
+            "vues": self.vues.iter().map(|x| hex(x)).collect::<Vec<_>>(),
+            "decisions": self.decisions,
+            "publies": b64(&self.publies),
+        })
+    }
+
+    pub fn de_json(j: &Value) -> Option<Self> {
+        let j = j.as_object()?;
+        Some(Self {
+            identite: match j.get("identite")? {
+                Value::Null => None,
+                v => Some(Zeroizing::new(octets(v)?)),
+            },
+            kps: liste(j.get("kps")?, octets)?,
+            vues: liste(j.get("vues")?, |v| de_hex(v.as_str()?))?,
+            decisions: entier(j.get("decisions")?)?,
+            publies: liste(j.get("publies")?, octets)?,
+        })
+    }
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -55,4 +277,109 @@ impl Garde {
             Some(_) => EtatEnvoi::Envoi,
         }
     }
+}
+
+fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Hex minuscule seulement : un identifiant n'a qu'une écriture.
+fn de_hex(s: &str) -> Option<Vec<u8>> {
+    let chiffre = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        _ => None,
+    };
+    let s = s.as_bytes();
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    s.chunks(2)
+        .map(|p| Some(chiffre(p[0])? << 4 | chiffre(p[1])?))
+        .collect()
+}
+
+fn id(v: &Value) -> Option<Id> {
+    de_hex(v.as_str()?)?.try_into().ok()
+}
+
+fn octets(v: &Value) -> Option<Vec<u8>> {
+    unb64u(v.as_str()?).ok()
+}
+
+fn tab<const N: usize>(v: &Value) -> Option<[u8; N]> {
+    octets(v)?.try_into().ok()
+}
+
+fn entier(v: &Value) -> Option<u64> {
+    v.as_u64().filter(|n| *n <= ENTIER_MAX)
+}
+
+fn liste<T>(v: &Value, f: impl Fn(&Value) -> Option<T>) -> Option<Vec<T>> {
+    v.as_array()?.iter().map(f).collect()
+}
+
+/// Liste absente ou nulle (enregistrement ancien) : vide.
+fn ou_vide<T>(
+    j: &Map<String, Value>,
+    cle: &str,
+    f: impl Fn(&Value) -> Option<T>,
+) -> Option<Vec<T>> {
+    match j.get(cle) {
+        None | Some(Value::Null) => Some(Vec::new()),
+        Some(v) => liste(v, f),
+    }
+}
+
+fn en_ids(l: &[Id]) -> Vec<String> {
+    l.iter().map(|x| hex(x)).collect()
+}
+
+fn en_envois(l: &[Envoi]) -> Vec<Value> {
+    let en = |e: &Envoi| {
+        json!({
+            "id": hex(&e.id),
+            "trames": e.trames.iter().map(|t| b64u(t)).collect::<Vec<_>>(),
+            "depuis": e.depuis,
+            "echeance": e.echeance,
+            "epoque": e.epoque,
+            "clair": e.clair.as_ref().map(|c| b64u(c)),
+            "minuteur": e.minuteur,
+            "profil": e.profil,
+        })
+    };
+    l.iter().map(en).collect()
+}
+
+fn de_envoi(v: &Value) -> Option<Envoi> {
+    let e = v.as_object()?;
+    let minuteur = u8::try_from(entier(e.get("minuteur")?)?).ok()?;
+    let depuis = entier(e.get("depuis")?)?;
+    // Écrit avant les champs `echeance` et `profil` : celle de son minuteur, message de l'utilisateur.
+    let prevue = echeance(minuteur, depuis)?;
+    Some(Envoi {
+        id: id(e.get("id")?)?,
+        trames: liste(e.get("trames")?, octets)?,
+        depuis,
+        echeance: e.get("echeance").map_or(Some(prevue), entier)?,
+        epoque: entier(e.get("epoque")?)?,
+        clair: match e.get("clair")? {
+            Value::Null => None,
+            v => Some(Zeroizing::new(octets(v)?)),
+        },
+        minuteur,
+        profil: e.get("profil").map_or(Some(false), Value::as_bool)?,
+    })
+}
+
+fn de_refus(v: &Value) -> Option<Refuse> {
+    let raison = match v.get("raison")?.as_str()? {
+        "boite" => Raison::Boite,
+        "trame" => Raison::Trame,
+        _ => return None,
+    };
+    Some(Refuse {
+        id: id(v.get("id")?)?,
+        raison,
+    })
 }

@@ -11,6 +11,11 @@ publish.workspace = true
 # Tailles de la trame SHC4 et du point SHP1 (une seule définition, celle du moteur du salon) ; les
 # tranches suivantes (boîte d'envoi, conversations) en prendront MLS, les trames et le point.
 shhdrop-salon = { path = "../salon" }
+# base64url strict de l'état gardé (une seule définition, celle du moteur) ; déjà compilée.
+shhdrop-core = { path = "../core" }
+# Secrets de l'état gardé (identité, état MLS, clair des envois) effacés de la mémoire quand ils
+# sont lâchés. Aucune crate nouvelle : même ligne que shhdrop-core et shhdrop-salon.
+zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 # Réponse JSON du relais d'appel (0x08), lue en arbre `Value` et vérifiée champ par champ. Aucune
 # crate nouvelle : déjà compilée par shhdrop-core et shhdrop-salon, même version verrouillée.
 serde_json = "1"

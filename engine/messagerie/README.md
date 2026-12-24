@@ -62,7 +62,7 @@ pour cette raison).
 |---|---|---|
 | `src/protocole.rs` | octets des demandes `0x01` à `0x09`, lecture de `0x81` à `0x88`, codes de refus (1 à 9) | `transport.ts` (codec) |
 | `src/transport.rs` | la machine : abonnements par lots de 64 (1 024 par connexion), dépôts un à la fois par boîte et étalés (10 par seconde, rafale 30), acquittements, requêtes, reprise après coupure (1 s doublée jusqu'à 60 s, tirée entre moitié et tout ; ouverture bornée à 15 s), refus, 4003 et 4007, suspension après 3 échecs, arrêt | `web/src/messagerie/transport.ts` |
-| `src/garde.rs` | ce que le transport lit de l'état gardé (jeton d'écriture, envois) ; `etat_envoi` | `etat.ts` (une petite part) |
+| `src/garde.rs` | ce que le transport lit de l'état gardé (jeton d'écriture, envois) ; `etat_envoi` ; le reste de l'état gardé : voir plus bas | `etat.ts` |
 | `src/relais.rs` | réponse JSON du relais d'appel, vérifiée champ par champ | `web/src/appel/relais.ts` |
 
 Tests : `tests/transport.rs` reprend sous le même nom les 44 scénarios de `transport.test.ts` (plus un : le compte
@@ -115,24 +115,45 @@ Corrections faites dans le moteur seulement (décision du 24 décembre 2026 ; le
 - **Suspension levée au retour au premier plan** : `PremierPlan` rend `Signaler(BoiteReprise)` pour chaque boîte
   suspendue ; l'app la réabonne depuis son curseur gardé. Trois nouveaux échecs de suite la suspendent de nouveau.
 
+## Deuxième tranche : état gardé et règles d'une demande
+
+**État gardé** (`src/garde.rs`, porté de `web/src/messagerie/etat.ts`) : `Conv` (la `ConvGardee` du site), `Envoi`,
+`Appareil`, `echeance`, `Envoi::echu`, `Conv::purger_clairs`, `Conv::sortir`, et la forme JSON du site
+(`en_json`, `de_json` ; champs absents des enregistrements anciens lus comme sur le site). Logique pure : le
+rangement chiffré, l'empreinte du compte (`c`) et l'écriture conditionnelle (un seul détenteur) restent à venir
+avec la boîte d'envoi. Le verrou d'onglet (Web Locks) est propre au site.
+
+- Secrets (identité, état MLS, clair des envois) : type `Secret`, effacé de la mémoire quand il est lâché. Limite :
+  l'arbre JSON (`serde_json::Value`) qui les porte en base64url le temps du chiffrement ne l'est pas (sur le site
+  non plus : une chaîne JavaScript ne s'efface pas) ; à traiter avec le rangement chiffré.
+- Lecture plus stricte que le site, sans effet sur ce que le site ou le moteur écrivent (`refus_moteur` dans les
+  vecteurs) : tailles exactes (`ik_autre`, `ecriture`, `lecture` de 32 octets, `boite` de 16), identifiants
+  d'envoi et d'enveloppe en hex minuscule de 16 octets (le site accepte tout texte), empreintes en hex minuscule,
+  entiers écrits en entiers (`7.0` refusé).
+- Les clés JSON sortent dans l'ordre alphabétique (le site : dans l'ordre de ses champs) ; même contenu.
+
+Tests : `tests/etat.rs` reprend la part pure de `etat.test.ts` (échéances, purge, « Dès lu », sortie, refus gardés,
+champs absents) et écrit `engine/vectors/etat-messagerie-v1.json`, rejoué à partir du fichier seul. Rejoué une
+fois sur `etat.ts` du site le 24 décembre 2026 (test provisoire, hors dépôt) : mêmes lectures, mêmes refus, mêmes
+purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
+
+**Règles d'une demande** (`src/regles.rs`, porté de `web/src/contacts/regles.ts`) : `decider` pour une identité
+(nouvelle, seconde, ignorée, déjà vue), sur les `IK` en octets ; mêmes cas que `regles.test.ts`.
+
 ## Ce qui reste, dans l'ordre proposé
 
-1. **État gardé** (`web/src/messagerie/etat.ts`, 365 lignes) : `Envoi` et `ConvGardee` complets (échéance, époque,
-   clair, minuteur, récents, retenus, expirés, refusés, vus, perdue…), `Appareil`, `echeance`, `echu`,
-   `purgerClairs`, `sortir`, forme JSON gardée. À étendre dans `garde.rs` ; sorties : actions « ranger cette
-   conversation », entrées : « rangé » ou « conflit ». Pas le verrou d'onglet (Web Locks) : propre au site.
+1. **Rangement de l'état gardé** : actions « ranger cette conversation » (chiffrée, version lue), entrées « rangé »
+   ou « conflit », empreinte du compte, effacement des copies JSON des secrets. Avec la tranche suivante.
 2. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes) : une opération à la fois
    par conversation, mise en boîte d'envoi puis dépôt, échéances des minuteurs, retour par le point de reprise et
    rechiffrement (`retenus`, `recents`), demande en cours et son abandon, retour borné puis `perdue`, pose du
    point, trames volatiles. C'est elle qui répondra aux étapes du transport et tiendra `Garde`. S'appuie sur
    `engine/salon` (`conversation.rs`, `trame4.rs`, `point.rs`).
-3. **Règles d'une demande** (`web/src/contacts/regles.ts`, 21 lignes) : `decider` (nouvelle, seconde, ignorée,
-   déjà vue). Petit, sans dépendance : peut passer avant.
-4. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,
+3. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,
    QR, envoi et relève des demandes, décisions, KeyPackages. Événements nouveaux : réponses HTTP de l'annuaire.
-5. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
+4. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
    `compte-v3.json`), écriture conditionnelle (`if_gen`), fusion après un 409, refus du retour en arrière.
-6. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
+5. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
@@ -146,4 +167,5 @@ garde sa forme et devient l'un de ses organes.
 cd engine
 cargo test -p shhdrop-messagerie --locked
 SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport   # réécrit les vecteurs
+SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat         # réécrit etat-messagerie-v1.json
 ```

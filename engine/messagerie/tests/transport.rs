@@ -13,7 +13,7 @@ use banc::*;
 use serde_json::{Map, Value, json};
 use shhdrop_messagerie::protocole::{Id, IdBoite};
 use shhdrop_messagerie::{
-    Contexte, Conv, ECHECS_RECU_MAX, EtatEnvoi, Evenement, Garde, Issue, Transport,
+    Contexte, ECHECS_RECU_MAX, EtatEnvoi, Evenement, Garde, Issue, Transport,
 };
 
 const FICHIER: &str = concat!(
@@ -945,13 +945,7 @@ mod scenario {
             .collect();
         let convs = l.iter().zip(&ids).map(|(x, ids)| {
             let envois = ids.iter().map(|id| un_envoi(*id, vec![t1()])).collect();
-            (
-                *x,
-                Conv {
-                    ecriture: ecriture(x),
-                    envois,
-                },
-            )
+            (*x, conv_a(ecriture(x), envois))
         });
         let mut b = Banc::new(convs.collect());
         for x in &l {
