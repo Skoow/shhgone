@@ -367,7 +367,11 @@ async function during<T>(page: Page, shot: () => Promise<T>): Promise<T> {
   Object.assign(w, { capturing: true, event: 0, console: 0 });
   try {
     const r = await shot();
-    await page.evaluate(() => 0); // aller-retour : les messages de la capture sont arrivés
+    // Un tour de tâche dans la page : le refus du style de la capture est signalé par un événement
+    // mis en file, qu'un aller-retour seul ne laisse pas toujours passer (WebKit, mesuré juste après
+    // l'injection du style : 4 sur 160 arrivés après ; 0 sur 160 avec ce tour). Arrivé après, il
+    // comptait comme une violation.
+    await page.evaluate(() => new Promise((ok) => setTimeout(ok)));
     return r;
   } finally {
     w.capturing = false;
