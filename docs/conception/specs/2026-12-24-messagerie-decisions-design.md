@@ -203,6 +203,53 @@ Choix faits en codant, à confirmer :
 - Limites : source et fraîcheur des emplacements de caméras à vérifier ; risque de surveillance d'un conjoint, d'où les
   garde-fous ; règles d'Apple et de Google sur le suivi à relire.
 
+### Moteur du trajet (codé le 24 décembre : `engine/salon/src/trajet.rs`, vecteurs `engine/vectors/trajet-v1.json`)
+
+Seule la logique est codée (format, purge, étapes, relecture) ; écrans, localisation, carte et caméras restent à faire
+dans les apps, et les trois sortes de message ne sont pas encore branchées dans `message.rs`. Le serveur n'a rien de
+nouveau : un point voyage dans un message chiffré ordinaire. Choix faits en codant, à confirmer par le propriétaire :
+
+- **Point** (14 octets) : heure à la seconde, latitude et longitude au dix-millionième de degré (1 cm), précision
+  annoncée par le téléphone (mètres), mode (inconnu, à pied, course, vélo, voiture, tram-métro-train). Messages :
+  `position` (un lot de 1 à 200 points), `partage_debut`, `partage_fin` (sans champ). Une version qui ne les connaît
+  pas les ignore.
+- **Collecte, sobre en batterie et en données** : un point au plus toutes les 10 s, seulement si on a bougé de 15 m ou
+  changé de mode ; à l'arrêt, un point toutes les 5 min. Au pire 25 932 points pour 72 h (363 Ko, chiffrés, par
+  personne suivie). Le rythme d'envoi des lots (proposé : 30 s en mouvement, 5 min à l'arrêt) se règle dans les apps.
+- **Refus** : heures qui ne croissent pas d'au moins 10 s (lot rejoué ou arrivé dans le désordre), point hors du
+  globe, lot vide ou de plus de 200 points, point en avance de plus de 2 min sur l'horloge de celui qui reçoit. Un
+  point annoncé à plus de 100 m (antenne ou Wi-Fi) est écarté sans erreur.
+- **72 h** : un point est effacé à 72 h pile, à chaque ajout et à chaque ouverture ; la fenêtre « 72 h » ne montre
+  jamais un point que la purge effacerait. « Aujourd'hui » : depuis minuit, heure du téléphone ; « cet après-midi » :
+  de 12 h à 18 h.
+- **Arrêt** : rester à 40 m au plus du même point pendant 3 min au moins (plus long qu'un feu rouge ; 40 m couvrent
+  le bruit du GPS en ville). L'heure de début est juste à ces 40 m près (une demi-minute à pied).
+- **Sans données** : plus de 15 min sans point. Rien n'est tracé à cet endroit et le marqueur attend sur le dernier
+  point connu : on n'invente pas un chemin.
+- **Mode** : une étape par mode ; un mode tenu moins d'une minute est un flottement du téléphone et prend le mode
+  voisin.
+- **Tracé** : simplifié à 10 m près (Douglas-Peucker, étape par étape), bouts d'étape et arrêts toujours gardés.
+- **Relecture** : position et étape à chaque instant, en ligne droite entre deux points gardés ; point de départ,
+  dernier point connu, et « en route », « arrivé depuis telle heure » (dernière étape : un arrêt) ou « sans
+  nouvelles » (dernier point vieux de plus de 15 min).
+- **Trajet enregistré** : copie figée de la période choisie, dans le même format, que la purge ne touche plus.
+- **Mesuré** (72 h à un point toutes les 10 s, 25 920 points, machine de développement, Xeon 2,3 GHz) : recevoir les
+  130 lots 0,6 à 0,8 ms ; écrire 0,1 à 0,3 ms ; relire 0,2 à 0,3 ms ; préparer la relecture (étapes, arrêts,
+  simplification) 1,1 à 2,1 ms ; 10 000 positions du marqueur 0,4 à 0,5 ms ; pire tracé fabriqué 34 à 56 ms. Un
+  téléphone est quelques fois plus lent : cela reste sous une image d'animation, sauf le tracé fabriqué.
+
+Limites :
+
+- La précision est celle du téléphone : un point faux mais annoncé précis est tracé tel quel ; entre deux points, le
+  trait est une ligne droite, pas la rue.
+- Le mode de déplacement est une estimation du téléphone, redite telle quelle ; tram, métro et train ne sont pas
+  distingués.
+- Un trajet enregistré n'est ni signé ni daté par un tiers : il aide une enquête, il ne prouve pas à lui seul où
+  était la personne. Celui qui partage peut envoyer de faux points (app modifiée, fausse localisation).
+- L'adresse du point d'arrivée est cherchée par le téléphone (Apple ou Google voient le point, §12), jamais par
+  notre serveur.
+- Fréquence, seuils et rayon sont choisis sur le papier : à régler sur de vrais téléphones.
+
 ## 9 ter. Photo « Prise à l'instant » (décision du 24 décembre, D42-154, à concevoir)
 
 - Une photo prise avec l'appareil photo de l'app porte une marque verte « Prise à l'instant », sous l'image, dans la
