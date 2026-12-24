@@ -175,6 +175,12 @@ finie », rien de plus. Un non-lecteur reçoit le même refus que pour une boît
 `server/internal/boites/protocole.go`, octets d'exemple `engine/vectors/boites-ws-v1.json`. Reste à faire : l'envoi
 de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun client ne les connaît encore).
 
+- **Blocage, mise en œuvre** (24 décembre). « Tu as été bloqué » vient de la **boîte fermée** seule : le téléphone de la
+  personne bloquée l'apprend à son prochain abonnement, efface la conversation et garde la mention dans son coffre privé.
+  Aucun message chiffré « blocage » n'est nécessaire (la fermeture l'effacerait de toute façon avec le reste). Un blocage
+  décidé hors ligne est gardé sur le téléphone et rejoué jusqu'à la réponse du serveur. Le « nettoyage pour nous deux »
+  (D42-146) n'a pas encore de format : à concevoir avec la boîte d'envoi.
+
 ## 8. Vérification
 
 - **D42-147.** « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
