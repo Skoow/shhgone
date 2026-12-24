@@ -118,7 +118,7 @@ function devoile(x, s, c) {
   m.classList.add("libre"); $$(".toucher,.motc,.quest", p).forEach((z) => z.remove()); p.style.minWidth = p.offsetWidth + "px";
   if (c.photo) { m.dataset.lu = 1; return setTimeout(() => vision(x, `<img src="${paysage}" alt="Photo protégée">`, m, "Effacée en fermant"), calme ? 0 : 320); }
   const n = $("b", s); n.outerHTML = `<div class="dedans">${c.contenu.startsWith("<") ? c.contenu : fine(c.contenu)}</div>`;
-  if (!c.contenu.includes("voc")) { m.dataset.r = LECTURE; m.dataset.fin = Date.now() + LECTURE * 1000; $(".pied>span", p).insertAdjacentHTML("beforeend", ANNEAU); pose(m); } if (calme) return;
+  if (!c.contenu.includes("voc")) { m.dataset.r = LECTURE; m.dataset.fin = Date.now() + LECTURE * 1000; $(".mince", p)?.remove(); $(".pied>span", p).insertAdjacentHTML("beforeend", ANNEAU); pose(m); } if (calme) return;
   p.animate([{ width: w + "px", height: h + "px" }, { width: p.offsetWidth + "px", height: p.offsetHeight + "px" }], t); $(".dedans", p).animate([{ opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "none" }], t);
 }
 const regleVie = (g, i) => { g.vie = i; g.fin = i ? Date.now() + VIES[i][1] * 864e5 : 0; };

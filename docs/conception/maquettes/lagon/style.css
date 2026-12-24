@@ -643,3 +643,13 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* Identité jetable : le temps restant court sur le contour même de la photo ; la pastille de non-lus se pose par-dessus. */
 .idav>svg{inset:0;width:100%;height:100%;stroke:color-mix(in srgb,var(--carte) 70%,transparent);stroke-width:3}.idav .nb{z-index:1;top:-7px;right:-7px}
 .prot .motc.code input{--k:color-mix(in srgb,var(--encre) 11%,transparent);background:linear-gradient(90deg,var(--k) 47px,transparent 47px 55px,var(--k) 55px 102px,transparent 102px 110px,var(--k) 110px 157px,transparent 157px 165px,var(--k) 165px)}
+/* Message protégé : teintes tirées du thème choisi, proches des bulles de la conversation. */
+.prot:not(.libre) .peau,.nuit .prot:not(.libre) .peau{background:color-mix(in srgb,var(--moi1) 24%,var(--carte));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--action) 38%,transparent)}
+.prot.libre .peau,.nuit .prot.libre .peau{background:color-mix(in srgb,#35C98A 13%,var(--carte));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,#35C98A 42%,transparent)}
+.prot .scelle .cad{color:var(--action)}.prot.libre .scelle .cad{color:#35C98A}
+/* Non lus : le repère reste dans le fil sans se voir ; la bulle flottante l'annonce en haut. */
+.sys.nonlus{height:0;margin:0;overflow:hidden;visibility:hidden}
+.monte{position:absolute;z-index:3;left:50%;translate:-50% 0;top:calc(max(58px,env(safe-area-inset-top)) + 64px);display:none;align-items:center;gap:7px;height:38px;padding:0 16px 0 12px;border-radius:19px;background:color-mix(in srgb,var(--bc) 30%,var(--fond));box-shadow:inset 0 0 0 1.5px var(--bc);color:var(--bt);font-weight:600;font-size:14.5px;white-space:nowrap;animation:app .25s}.monte.vu{display:flex}.monte .ic{width:17px;height:17px}
+.dem{gap:8px}.app .dem .rond{width:40px;height:40px}.dem .ic{width:19px;height:19px}.app :where(.dem .rond.d){color:var(--br)!important}
+.monte{top:calc(max(58px,env(safe-area-inset-top)) + 54px)}
+.prot .pied>span:has(.mince){box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 18%,transparent)}

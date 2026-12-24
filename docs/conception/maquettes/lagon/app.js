@@ -33,7 +33,7 @@ const paysage = memo("paysage", () => { const w = 696, h = 492, z = toileNeuve(w
 const vuePhoto = (src) => `<img class="vue" src="${src}" alt="Photo : lac de montagne au coucher du soleil">`, scene = vuePhoto(paysage);
 
 const rangees = [
-  ["lina", "Lina", 1, "<span>Le code de la porte : 4817</span>", "18:06", 2],
+  ["lina", "Lina", 1, "<span>Le code de la porte : 4817</span>", "18:06", 6],
   ["famille", "Famille", 0, "<span>Papa : on mange à 20 h</span>", "17:48", 2],
   ["lac", "Week-end au lac", 0, "<span>Noé : je prends la tente</span>", "17:31", 0],
   ["max", "Max", 1, `${coche("lu")}<span>Le dossier est parti</span>`, "16:20", 0],
@@ -103,7 +103,7 @@ const FILS = {
   famille: () => jour("Aujourd'hui") + bulle(1, "Je m'occupe du dessert", "17:40", { r: 3600, de: .6 }) + bulle(0, "J'apporte le pain", "17:44", { n: "max", r: 3600, de: .8 }) + bulle(0, sondage("Dimanche, on fait quoi ?", [["Le lac", 2, 1], ["Un ciné", 1], ["Rien du tout", 0]]), "17:45", { n: "max", r: 3600, de: .8 }) + bulle(0, "On mange à 20 h", "17:48", { n: "papa", r: 3600 }),
   lac: () => jour("Aujourd'hui") + sys(ic("hourglass-medium") + "Ce groupe s'effacera chez tout le monde") + bulle(0, "On part vendredi à 18 h ?", "17:20", { n: "lina", r: 86400, de: .9 }) + bulle(1, "Parfait pour moi", "17:24", { r: 86400, de: .9, l: "pouce" }) + bulle(0, "Je prends la tente", "17:31", { n: "noe", r: 86400, de: .95 }),
   club: () => jour("Hier") + bulle(0, scene, "18:40", { c: "photo", r: 604800, de: .9, l: "coeur" }) + bulle(0, "Sortie samedi à 9 h, rendez-vous au ponton", "18:42", { n: "sarah", r: 604800, de: .9 }) + bulle(0, sondage("Covoiturage ?", [["Je conduis", 1], ["Je cherche une place", 2, 1], ["Je viens seul", 0]], 0, "Fin demain à 20:00"), "18:43", { n: "sarah", r: 604800, de: .9 }),
-  max: () => jour("Aujourd'hui") + bulle(0, scelle("mot", "Je suis au 12 rue des Lilas", 0, "Où s'est-on rencontrés ?"), "15:57", { c: "prot" }) + bulle(0, scelle("mot", "Le code du garage : 5520"), "15:58", { c: "prot" }) + bulle(0, "Tu as pu l'envoyer ?", "16:12", { r: 3600, de: .1 }) + bulle(0, etranger("The client wants it before Friday, can you call him?", "Le client le veut avant vendredi, tu peux l'appeler ?"), "16:13", { r: 3600, de: .2 }) + bulle(0, etranger("He is free at 3 pm.", "Il est libre à 15 h."), "16:13", { c: "suite", r: 3600, de: .2 }) + bulle(0, docu("Devis.pdf", "2,4 Mo", "demande"), "16:14", { r: 300, de: .9 }) + bulle(1, "Le dossier est parti", "16:20", { r: 3600, de: .3, l: "pouce" }),
+  max: () => jour("Aujourd'hui") + bulle(0, scelle("mot", "Je suis au 12 rue des Lilas", 0, "Où s'est-on rencontrés ?"), "15:57", { c: "prot", r: 86400, de: .7 }) + bulle(0, scelle("mot", "Le code du garage : 5520"), "15:58", { c: "prot", r: 86400, de: .7 }) + bulle(0, "Tu as pu l'envoyer ?", "16:12", { r: 3600, de: .1 }) + bulle(0, etranger("The client wants it before Friday, can you call him?", "Le client le veut avant vendredi, tu peux l'appeler ?"), "16:13", { r: 3600, de: .2 }) + bulle(0, etranger("He is free at 3 pm.", "Il est libre à 15 h."), "16:13", { c: "suite", r: 3600, de: .2 }) + bulle(0, docu("Devis.pdf", "2,4 Mo", "demande"), "16:14", { r: 300, de: .9 }) + bulle(1, "Le dossier est parti", "16:20", { r: 3600, de: .3, l: "pouce" }),
   awa: () => jour("Hier") + bulle(0, unique("voc") + `<button class="couvre" data-a="ecouteune" aria-label="Écouter le vocal"></button>`, "21:10") + bulle(0, unique(1) + `<button class="couvre" data-a="unique" data-video="1" aria-label="Voir la vidéo"></button>`, "21:12") + bulle(0, UNIQUE + `<button class="couvre" data-a="unique" aria-label="Voir la photo"></button>`, "21:15") + capture("Awa a fait une capture de ta photo"),
   noe: () => jour("Hier") + bulle(0, `<div class="rdv recu"><b>${ic("shield-check")}Rendez-vous sûr</b><span>Noé te demande de veiller sur lui jusqu'à 22:00</span><div><button data-a="veillenon">Je ne peux pas</button><button class="p" data-a="veille">Je veille</button></div></div>`.replace("sur lui ", ""), "20:40", { c: "riche" }) + bulle(0, scelle("face", "Le code de l'alarme : 7702"), "20:48", { c: "prot" }) + bulle(1, "On se voit demain ?", "21:02", { e: "recu" }), sarah: () => jour("Dimanche") + sys(ic("map-pin") + "Sarah est arrivée à la maison") + bulle(0, repondeur("0:18", 5), "18:52", { c: "repond" }) + sys("3 messages non vus effacés", `<button data-a="renvoyer">Renvoyer</button>`) + bulle(1, "Je t'envoie l'adresse", "19:30", { e: "envoye", s: "5 j" }), notes: () => jour("Dimanche") + bulle(1, "Code du garage", "09:12"),
 };
@@ -177,17 +177,19 @@ class App {
   filDe(k) { return (this.fils[k] ??= (() => { const d = document.createElement("div"); d.className = "fil"; d.innerHTML = FILS[k] && !BLOQUEPAR.has(k) ? FILS[k]() : ""; $$(".sond", d).forEach(compteS); return d; })()); }
   ouvreFil() {
     const n = this.filDe(this.qui); $(".nonlus", n)?.remove();
-    // Arrivée : « 2 messages non lus » au-dessus du premier message pas encore vu, jusqu'à la réponse ou la sortie.
+    // Arrivée en bas, sur le dernier message. Si le premier message pas encore vu est plus haut que l'écran, une bulle flottante
+    // « 2 messages non lus » le dit en haut et y remonte d'un toucher ; elle part dès qu'il a été vu.
     const nb = vues.has(this.qui) ? 0 : rangees.find((l) => l[0] === this.qui)?.[5], neuf = nb > 0 && $$(".b:not(.moi)", n).slice(-nb)[0], s = nb > 1 ? "s" : "";
     if (neuf) neuf.insertAdjacentHTML("beforebegin", sys(`${nb} message${s} non lu${s}`, "", "nonlus")); vues.add(this.qui);
-    $$(".b", n).forEach((b) => { if (b.dataset.fin < Date.now() || b.matches(".efface,.plie")) b.remove(); else pose(b); }); $(".fil", this.el).replaceWith(n); n.scrollTop = n.scrollHeight; const u = $(".nonlus", n); if (u) n.scrollTop = Math.min(n.scrollTop, u.offsetTop - 130);
+    $$(".b", n).forEach((b) => { if (b.dataset.fin < Date.now() || b.matches(".efface,.plie")) b.remove(); else pose(b); }); $(".fil", this.el).replaceWith(n); n.scrollTop = n.scrollHeight;
+    $(".monte", this.el)?.remove(); if (neuf) { n.insertAdjacentHTML("beforebegin", `<button class="monte">${ic("arrow-up")}${nb} message${s} non lu${s}</button>`); $(".monte", this.el).onclick = () => n.scrollTo({ top: $(".nonlus", n).offsetTop - 130, behavior: "smooth" }); }
     this.descente(n);
     this.veille = setInterval(() => $$(".b[data-fin]:not(.efface)", n).forEach((b) => b.dataset.fin < Date.now() && this.efface(b)), 200);
   }
   // Plus bas que l'écran : un bouton rond ramène au dernier message, avec le nombre de non lus qui restent à voir.
   descente(n) {
     const b = $(".descend", this.el); if (!b) return;
-    const vois = () => { const bas = n.scrollTop + n.clientHeight - 90, u = $(".nonlus", n); let nb = 0; for (let x = u?.nextElementSibling; x; x = x.nextElementSibling) nb += x.matches(".b:not(.moi)") && x.offsetTop > bas; b.classList.toggle("vu", n.scrollHeight - n.scrollTop - n.clientHeight > 24); $("b", b).textContent = nb || ""; b.setAttribute("aria-label", nb ? `Aller en bas, ${nb} non lu${nb > 1 ? "s" : ""}` : "Aller en bas"); };
+    const vois = () => { const bas = n.scrollTop + n.clientHeight - 90, u = $(".nonlus", n); let nb = 0; for (let x = u?.nextElementSibling; x; x = x.nextElementSibling) nb += x.matches(".b:not(.moi)") && x.offsetTop > bas; b.classList.toggle("vu", n.scrollHeight - n.scrollTop - n.clientHeight > 24); const m = $(".monte", this.el); if (m && u) { if (u.offsetTop >= n.scrollTop + 60) m.remove(); else m.classList.add("vu"); } $("b", b).textContent = nb || ""; b.setAttribute("aria-label", nb ? `Aller en bas, ${nb} non lu${nb > 1 ? "s" : ""}` : "Aller en bas"); };
     n.onscroll = vois; b.onclick = () => n.scrollTo({ top: n.scrollHeight, behavior: "smooth" }); vois();
   }
   va(nom, { retour, video, qui } = {}) {
@@ -247,7 +249,7 @@ class App {
       repondre: () => { const x = this.cible; this.ferme(); this.repond(x); },
       infonom: () => this.feuille(`<h2>Deux noms</h2><dl><dt>Nom affiché</dt><dd>Celui que tes contacts voient. Tu le changes quand tu veux ; il reste chiffré.</dd><dt>Nom de compte</dt><dd>Unique. C'est lui qu'on cherche pour te trouver.</dd></dl>`),
       sansrep: () => $(".cite", this.el)?.remove(),
-      demandes: () => { const l = ([k, n, mot, fois]) => `<div class="dem" data-k="${k}"><button class="p" data-a="carre" data-k="${k}">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button>${fois === 2 ? `<button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button>` : `<button class="rond non" data-a="refuse" aria-label="Refuser ${n}">${ic("x")}</button>`}</div>`, lot = (t, d) => d.length ? `<div class="lot"><h3>${t}</h3>${d.map(l).join("")}</div>` : "";
+      demandes: () => { const l = ([k, n, mot, fois]) => `<div class="dem" data-k="${k}"><button class="p" data-a="carre" data-k="${k}">${av(k)}<span class="m"><b>${n}${GROUPES[k] ? "" : `<small>@${k}</small>`}</b><span><span>${mot}</span></span></span></button><button class="rond oui" data-a="accepte" aria-label="Accepter ${n}">${ic("check")}</button><button class="rond non" data-a="refuse" aria-label="Supprimer la demande de ${n}">${ic("x")}</button><button class="rond non d" data-a="bloque" data-k="${k}" aria-label="Bloquer ${n}">${ic("prohibit")}</button></div>`, lot = (t, d) => d.length ? `<div class="lot"><h3>${t}</h3>${d.map(l).join("")}</div>` : "";
         this.feuille(`<h2>Demandes</h2>${lot("De tes contacts", demandes.filter((d) => d[4])) + lot("Tu ne les connais pas", demandes.filter((d) => !d[4])) || `<p class="vide">Aucune demande</p>`}`); },
       accepte: () => this.repondDemande(b, true), refuse: () => this.repondDemande(b, false),
       vocune: () => { b.setAttribute("aria-pressed", this.vocal.classList.toggle("en1")); },
