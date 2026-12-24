@@ -56,12 +56,12 @@ func comptesFromEnv(c *Config) error {
 		return nil
 	}
 	switch {
-	case !c.Salons:
-		return errors.New("SHH_COMPTES=1 exige SHH_SALONS=1")
+	case c.Origin == "":
+		return errors.New("SHH_COMPTES=1 exige SHH_ORIGIN (origine publique du site, ex. https://shhgone.com)")
 	case c.ComptesCleFile == "":
 		return errors.New("SHH_COMPTES=1 exige SHH_COMPTES_CLE_FILE (fichier de 32 octets aléatoires, 0400 ou 0600, hors de SHH_DATA_DIR)")
 	}
-	// rp.id de WebAuthn = hôte de SHH_ORIGIN (exigée par SHH_SALONS=1) : les navigateurs refusent
+	// rp.id de WebAuthn = hôte de SHH_ORIGIN : les navigateurs refusent
 	// une adresse IP comme rp.id (conception du compte par passkey §17) ; les tests du compte
 	// tournent sur localhost.
 	if h := RPID(c.Origin); h == "" {

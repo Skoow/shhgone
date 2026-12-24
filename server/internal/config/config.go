@@ -45,7 +45,7 @@ type Config struct {
 	// porte (SalonsPossibles) pour que le serveur démarre sur toute machine ; réglé : tel quel,
 	// et refusé au démarrage si la mémoire ne le porte pas (checkSalons).
 	SalonsMax int
-	// Origin (SHH_ORIGIN, obligatoire avec SHH_SALONS=1) : origine publique du site, comparée
+	// Origin (SHH_ORIGIN, obligatoire avec SHH_SALONS=1 ou SHH_COMPTES=1) : origine publique du site, comparée
 	// à l'en-tête Origin du WebSocket et copiée dans la CSP (connect-src wss://hôte).
 	Origin string
 	// SalonsCleFile (SHH_SALONS_CLE_FILE, facultatif, exige SHH_SALONS=1) : clé maîtresse des
@@ -79,8 +79,8 @@ type Config struct {
 	// fermée (D42-72 ; deploy/entretien-action.sh la traite sur la machine). Vide : aucun bouton.
 	DemandesDir string
 	// Comptes (SHH_COMPTES=1, conception du compte par passkey) : compte par passkey et clé de
-	// récupération pour créer un salon. Désactivé par défaut (aucune route, aucun fichier) ; exige
-	// SHH_SALONS=1 (donc SHH_ORIGIN, dont l'hôte est le rp.id des passkeys, RPID).
+	// récupération, avec l'annuaire et la messagerie. Désactivé par défaut (aucune route, aucun
+	// fichier) ; exige SHH_ORIGIN (son hôte est le rp.id des passkeys, RPID), pas SHH_SALONS.
 	Comptes bool
 	// ComptesCleFile (SHH_COMPTES_CLE_FILE) : fichier de K_serveur (32 octets, 0400 ou 0600),
 	// chemin absolu hors de SHH_DATA_DIR. Obligatoire avec SHH_COMPTES=1.

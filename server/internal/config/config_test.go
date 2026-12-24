@@ -340,7 +340,8 @@ func TestComptesConfigRefusee(t *testing.T) {
 	cas := map[string]map[string]string{
 		"SHH_COMPTES=2":               {"SHH_DATA_DIR": "/d", "SHH_COMPTES": "2"},
 		"SHH_COMPTES=true":            {"SHH_DATA_DIR": "/d", "SHH_COMPTES": "true"},
-		"sans SHH_SALONS=1":           avec(comptesOK(), "SHH_SALONS", "0"),
+		"sans SHH_ORIGIN":             sans("SHH_ORIGIN"),
+		"sans SHH_ORIGIN ni salon":    avec(sans("SHH_ORIGIN"), "SHH_SALONS", "0"),
 		"sans clé":                    sans("SHH_COMPTES_CLE_FILE"),
 		"clé relative":                avec(comptesOK(), "SHH_COMPTES_CLE_FILE", "cle"),
 		"clé dans SHH_DATA_DIR":       avec(comptesOK(), "SHH_COMPTES_CLE_FILE", "/d/cle"),
@@ -360,6 +361,54 @@ func TestComptesConfigRefusee(t *testing.T) {
 		if _, err := FromEnv(); err == nil {
 			t.Errorf("%s accepté", nom)
 		}
+	}
+}
+
+// TestInterrupteurs : chaque fonction a son interrupteur. Le compte (avec l'annuaire et la
+// messagerie) et le relais des appels démarrent sans SHH_SALONS ; le compte exige SHH_ORIGIN
+// (rp.id des passkeys, origine du WebSocket des boîtes), plus les salons.
+func TestInterrupteurs(t *testing.T) {
+	const o = "https://shhgone.com"
+	tests := []struct {
+		name                           string
+		salons, comptes, origin, relai string
+		refus                          string
+	}{
+		{name: "rien"},
+		{name: "salons seuls", salons: "1", origin: o},
+		{name: "salons sans origine", salons: "1", refus: "SHH_SALONS=1 exige SHH_ORIGIN"},
+		{name: "compte seul", comptes: "1", origin: o},
+		{name: "compte, salons à 0", salons: "0", comptes: "1", origin: o},
+		{name: "compte sans origine", comptes: "1", refus: "SHH_COMPTES=1 exige SHH_ORIGIN"},
+		{name: "compte et salons", salons: "1", comptes: "1", origin: o},
+		{name: "compte et relais, sans salons", comptes: "1", origin: o, relai: "1"},
+		{name: "compte, salons et relais", salons: "1", comptes: "1", origin: o, relai: "1"},
+		{name: "relais seul", relai: "1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := map[string]string{"SHH_DATA_DIR": "/d", "SHH_SALONS": tt.salons, "SHH_COMPTES": tt.comptes, "SHH_ORIGIN": tt.origin}
+			if tt.comptes == "1" {
+				m["SHH_COMPTES_CLE_FILE"] = "/run/secrets/shh_comptes_cle"
+			}
+			if tt.relai == "1" {
+				m["SHH_TURN_URLS"], m["SHH_TURN_SECRET_FILE"] = "turn:turn.shhgone.com:3478", "/run/secrets/shh_turn"
+			}
+			env(t, m)
+			c, err := FromEnv()
+			if tt.refus != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.refus) {
+					t.Fatalf("erreur = %v, attendu %q", err, tt.refus)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.Salons != (tt.salons == "1") || c.Comptes != (tt.comptes == "1") || (len(c.TurnURLs) != 0) != (tt.relai == "1") {
+				t.Fatalf("salons %v, comptes %v, relais %v", c.Salons, c.Comptes, c.TurnURLs)
+			}
+		})
 	}
 }
 
