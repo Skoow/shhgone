@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Shhgone, la messagerie où tu prouves que c'est toi</title>
+<meta name="description" content="Messagerie chiffrée pour téléphone : tes proches prouvent que c'est bien eux, tout finit par s'effacer, notre serveur ne lit rien.">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.className='js'+(matchMedia('(prefers-reduced-motion: reduce)').matches?'':' intro')</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-coche" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-rondcoche" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.2 9.6"/></symbol>
+<symbol id="i-cadenas" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5h11v8H3zM14 11l6-3v9l-6-3"/></symbol>
+<symbol id="i-lecture" viewBox="0 0 24 24"><path d="M9 7l9 5-9 5z"/></symbol>
+<symbol id="i-oeil" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+<symbol id="i-croix" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+<symbol id="logo" viewBox="0 -34 194.556 45.7"><g fill="none" stroke="currentColor" stroke-width="5"><path stroke-linecap="round" d="M19.344 -25.425A8.3 6.35 0 1 0 12.156 -15.9A8.8 7 0 0 1 18.897 -13.4"/><path d="M30.956 -34V0M30.956 -12A9.5 9.5 0 0 1 49.956 -12V0M59.456 -34V0M59.456 -12A9.5 9.5 0 0 1 78.456 -12V0"/></g><g fill="currentColor"><path d="M18.649 -8.624a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0" fill-opacity="1"/><path d="M16.67 -4.133a2.04 2.04 0 1 0 4.08 0a2.04 2.04 0 1 0 -4.08 0" fill-opacity="0.97"/><path d="M12.535 -1.82a1.78 1.78 0 1 0 3.56 0a1.78 1.78 0 1 0 -3.56 0" fill-opacity="0.87"/><path d="M7.771 -1.611a1.52 1.52 0 1 0 3.04 0a1.52 1.52 0 1 0 -3.04 0" fill-opacity="0.71"/><path d="M3.099 -3.824a1.26 1.26 0 1 0 2.52 0a1.26 1.26 0 1 0 -2.52 0" fill-opacity="0.49"/><path d="M0 -8.482a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" fill-opacity="0.2"/><path d="M85.58 -17a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 -12a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 -7a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M85.58 8a2.476 2.476 0 1 0 4.952 0a2.476 2.476 0 1 0 -4.952 0M90.626 -22a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M90.626 -2a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M90.626 8a2.43 2.43 0 1 0 4.861 0a2.43 2.43 0 1 0 -4.861 0M95.671 -22a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M95.671 -2a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M95.671 8a2.385 2.385 0 1 0 4.769 0a2.385 2.385 0 1 0 -4.769 0M100.717 -22a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0M100.717 -2a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0M100.717 8a2.339 2.339 0 1 0 4.677 0a2.339 2.339 0 1 0 -4.677 0"/><path d="M105.763 -22a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -17a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -12a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -7a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 -2a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 3a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M105.763 8a2.293 2.293 0 1 0 4.586 0a2.293 2.293 0 1 0 -4.586 0M114.038 -17a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M114.038 -12a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M114.038 -7a2.218 2.218 0 1 0 4.435 0a2.218 2.218 0 1 0 -4.435 0M119.084 -22a2.172 2.172 0 1 0 4.344 0a2.172 2.172 0 1 0 -4.344 0M119.084 -2a2.172 2.172 0 1 0 4.344 0a2.172 2.172 0 1 0 -4.344 0"/><path d="M124.13 -22a2.126 2.126 0 1 0 4.252 0a2.126 2.126 0 1 0 -4.252 0M124.13 -2a2.126 2.126 0 1 0 4.252 0a2.126 2.126 0 1 0 -4.252 0M129.176 -22a2.08 2.08 0 1 0 4.16 0a2.08 2.08 0 1 0 -4.16 0M129.176 -2a2.08 2.08 0 1 0 4.16 0a2.08 2.08 0 1 0 -4.16 0M134.222 -17a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0M134.222 -12a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0M134.222 -7a2.034 2.034 0 1 0 4.069 0a2.034 2.034 0 1 0 -4.069 0"/><path d="M142.396 -22a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -17a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -12a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -7a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M142.396 -2a1.96 1.96 0 1 0 3.92 0a1.96 1.96 0 1 0 -3.92 0M147.442 -22a1.914 1.914 0 1 0 3.829 0a1.914 1.914 0 1 0 -3.829 0M147.442 -17a1.914 1.914 0 1 0 3.829 0a1.914 1.914 0 1 0 -3.829 0M152.488 -22a1.868 1.868 0 1 0 3.737 0a1.868 1.868 0 1 0 -3.737 0"/><path d="M157.533 -22a1.823 1.823 0 1 0 3.645 0a1.823 1.823 0 1 0 -3.645 0M157.533 -17a1.823 1.823 0 1 0 3.645 0a1.823 1.823 0 1 0 -3.645 0M162.579 -17a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -12a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -7a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M162.579 -2a1.777 1.777 0 1 0 3.554 0a1.777 1.777 0 1 0 -3.554 0M170.249 -17a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0M170.249 -12a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0M170.249 -7a1.707 1.707 0 1 0 3.414 0a1.707 1.707 0 1 0 -3.414 0"/><path d="M175.295 -22a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M175.295 -12a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M175.295 -2a1.661 1.661 0 1 0 3.323 0a1.661 1.661 0 1 0 -3.323 0M180.341 -22a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M180.341 -12a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M180.341 -2a1.615 1.615 0 1 0 3.231 0a1.615 1.615 0 1 0 -3.231 0M185.386 -22a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M185.386 -12a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M185.386 -2a1.57 1.57 0 1 0 3.139 0a1.57 1.57 0 1 0 -3.139 0M190.432 -17a1.524 1.524 0 1 0 3.048 0a1.524 1.524 0 1 0 -3.048 0M190.432 -12a1.524 1.524 0 1 0 3.048 0a1.524 1.524 0 1 0 -3.048 0"/></g></symbol>
+</svg>
+
+<header class="tete">
+  <a class="nom" href="/" aria-label="Shhgone, accueil"><svg class="logo" aria-hidden="true"><use href="#logo"/></svg></a>
+  <a class="bouton" href="/account/sign-in">Se connecter</a>
+</header>
+
+<div class="voile" aria-hidden="true"></div>
+<canvas class="points" aria-hidden="true"></canvas>
+<div class="trait">
+  <div class="capsule">
+    <span class="dit" id="dit"><span class="long">Au-dessus du trait : ce que voit notre serveur</span><span class="court">Au-dessus : vu par notre serveur</span></span>
+    <button type="button" class="bascule" aria-pressed="false"><svg class="ic" aria-hidden="true"><use href="#i-oeil"/></svg><span>Tout voir comme lui</span></button>
+  </div>
+</div>
+
+<main>
+
+<section class="ouverture">
+  <h1>Prouve que c'est toi.<br>Le reste <span class="efface" data-t="s'efface.">s'efface.</span></h1>
+  <p class="chapo">Shhgone est une messagerie chiffrée pour téléphone. Tes proches y prouvent que c'est bien eux, tout finit par disparaître, et notre serveur ne lit rien.</p>
+  <p class="magasins"><span class="mag">iPhone <i>Bientôt</i></span><span class="mag">Android <i>Bientôt</i></span></p>
+  <p class="descends">Descends. Ce que tu viens de lire passe au-dessus du trait, et il n'en reste que des points : c'est tout ce que notre serveur en voit.</p>
+</section>
+
+<!-- 1. Photo « Prise à l'instant » -->
+<section class="scene e1 e2" data-n="2" id="photo">
+ <div class="fixe">
+  <div class="dire">
+    <h2>Cette photo vient d'être prise. C'est écrit dessous.</h2>
+    <p>Prise avec l'appareil photo de Shhgone, sans jamais passer par la galerie, une photo porte une marque verte et son heure, sous l'image. Venue de la galerie, transférée, ou prise devant un écran ou une feuille imprimée, elle part sans marque.</p>
+    <p class="su" data-su><b>Notre serveur</b> n'apprend rien : la marque voyage dans le message chiffré.</p>
+  </div>
+  <div class="plateau conv p-photo" aria-hidden="true">
+    <div class="b eux photo un" data-f data-env="1">
+      <div class="cadre">
+        <svg class="img" viewBox="0 0 320 240" preserveAspectRatio="xMidYMid slice">
+          <rect width="320" height="240" fill="#101B33"/>
+          <circle cx="262" cy="46" r="17" fill="#E9EEF8"/><circle cx="255" cy="41" r="15" fill="#101B33"/>
+          <rect y="176" width="320" height="64" fill="#0B1326"/>
+          <rect x="28" y="52" width="264" height="124" fill="#1B2A4B"/>
+          <rect x="52" y="76" width="44" height="52" rx="3" fill="#F2C063"/><path d="M74 76v52M52 102h44" stroke="#1B2A4B" stroke-width="3"/>
+          <rect x="226" y="76" width="44" height="52" rx="3" fill="#24365E"/>
+          <rect x="132" y="84" width="60" height="92" rx="4" fill="#2F8F6B"/><rect x="140" y="92" width="44" height="34" rx="2" fill="#256F54"/><circle cx="182" cy="136" r="3.5" fill="#F2C063"/>
+          <rect x="198" y="100" width="22" height="16" rx="3" fill="#E9EEF8"/><path d="M204 111v-6l2-1v7M210 105h4v3h-4v3h4" fill="none" stroke="#101B33" stroke-width="1.6"/>
+          <path d="M120 176h84l14 18H106z" fill="#16223F"/>
+          <path d="M160 58l-10 14h20z" fill="#F2C063"/><path d="M160 72l-46 104h92z" fill="#F2C063" opacity=".1"/>
+        </svg>
+        <span class="viseur"></span><span class="eclair"></span>
+      </div>
+      <div class="pied"><span class="marque"><svg class="ic"><use href="#i-rondcoche"/></svg>Prise à l'instant</span><span class="prise">23:14</span><span class="h">23:14</span></div>
+    </div>
+    <div class="rang"><div class="b eux photo deux" data-f data-env="2">
+      <div class="cadre">
+        <svg class="img" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice">
+          <rect width="320" height="200" fill="#1A1D24"/>
+          <g transform="rotate(-4 160 100)">
+            <rect x="52" y="22" width="216" height="150" rx="8" fill="#05070B"/>
+            <rect x="60" y="30" width="200" height="126" fill="#16233F"/>
+            <rect x="82" y="60" width="150" height="70" fill="#22335A"/><rect x="142" y="78" width="34" height="52" rx="2" fill="#2F8F6B"/><rect x="96" y="74" width="24" height="30" fill="#F2C063"/>
+            <g class="moire" stroke="#9DB7E8" stroke-width="1"><path d="M60 38h200M60 46h200M60 54h200M60 62h200M60 70h200M60 78h200M60 86h200M60 94h200M60 102h200M60 110h200M60 118h200M60 126h200M60 134h200M60 142h200M60 150h200"/></g>
+            <rect x="60" y="92" width="200" height="16" fill="#fff" opacity=".07"/>
+          </g>
+        </svg>
+        <span class="balai"></span>
+      </div>
+      <div class="pied"><span class="h">23:16</span></div>
+    </div><p class="note">Photo d'un écran : elle part sans marque, sans accuser personne.</p></div>
+  </div>
+ </div>
+</section>
+
+<!-- 2. « C'est bien toi ? » pendant un appel -->
+<section class="scene e1 e2 e3" data-n="3" id="appel">
+ <div class="fixe">
+  <div class="dire">
+    <h2>Sa voix, n'importe qui peut l'imiter. Pas votre mot de famille.</h2>
+    <p>Pendant l'appel, sans raccrocher, demande « C'est bien toi ? » : Face ID, trois mots, ou une question dont vous seuls connaissez la réponse. C'est toi qui la lis et qui juges.</p>
+    <p class="su" data-su><b>Notre serveur</b> n'entend pas l'appel et n'apprend rien de plus : question, réponse et verdict sont chiffrés.</p>
+  </div>
+  <div class="plateau p-appel" aria-hidden="true">
+    <div class="appel" data-f>
+      <div class="visage"><span class="anneau"></span><span class="anneau b2"></span><b>M</b></div>
+      <div class="qui">Maman <svg class="ic coche"><use href="#i-rondcoche"/></svg></div>
+      <div class="chrono">Appel audio, 02:14</div>
+      <div class="pastilles">
+        <span class="pastille demande">C'est bien toi ?</span>
+        <span class="pastille verifie" data-env="3"><svg class="ic"><use href="#i-coche"/></svg>Vérifié à 18:07</span>
+      </div>
+      <div class="feuille">
+        <div class="fq" data-env="1"><small>Ta question</small>Notre mot de famille ?</div>
+        <div class="fr"><span class="attente"><i></i><i></i><i></i></span><span class="rep" data-env="2"><small>Sa réponse</small>Mirabelle</span></div>
+        <div class="fb"><span class="oui">C'est bien ça</span><span class="non">Ce n'est pas ça</span></div>
+      </div>
+    </div>
+  </div>
+ </div>
+</section>
+
+<!-- 3. Message protégé -->
+<section class="scene e1 e2 e3" data-n="3" id="protege">
+ <div class="fixe">
+  <div class="dire">
+    <h2>Un message qui vérifie qui l'ouvre, puis disparaît.</h2>
+    <p>Un message protégé s'ouvre avec Face ID ou un code à 4 chiffres choisi par la personne qui l'envoie. Une seule tentative ; ouvert, il reste 30 secondes. On peut aussi poser une question : la réponse revient à l'expéditeur, qui l'accepte ou la refuse.</p>
+    <p class="su" data-su><b>Notre serveur</b> n'apprend rien de plus : code, question, réponse et verdict sont chiffrés.</p>
+  </div>
+  <div class="plateau conv p-prot" aria-hidden="true">
+    <div class="b moi" data-f>Tu m'envoies le code de la porte ?<span class="h">20:46</span></div>
+    <div class="b eux prot" data-f>
+      <div class="garde"><span class="cad"><svg class="ic"><use href="#i-cadenas"/></svg></span><span class="sil"><i></i><i></i></span><span class="toucher">Toucher pour ouvrir</span><span class="h">20:48</span></div>
+      <div class="dedans">
+        <div class="code"><small>Code choisi par Noé, une seule tentative</small><span class="cases"><i>4</i><i>0</i><i>2</i><i>6</i></span></div>
+        <div class="clair">Le digicode est 4817. Deuxième étage, porte de gauche.<span class="rebours"><i></i></span><small>S'efface dans 30 s</small></div>
+      </div>
+    </div>
+    <div class="b eux question" data-f data-env="3"><small>Prouve que c'est toi</small>Le nom de mon premier chat ?<span class="h">20:51</span></div>
+    <div class="b moi reponse" data-f data-env="3">Pistache<span class="h">20:51</span></div>
+    <div class="verdict"><svg class="ic"><use href="#i-coche"/></svg>Noé a accepté ta réponse</div>
+  </div>
+ </div>
+</section>
+
+<!-- 4. Trajet des proches -->
+<section class="scene e1 e2 e3" data-n="3" data-p id="trajet">
+ <div class="fixe">
+  <div class="dire">
+    <h2>Elle est bien rentrée ? Regarde, avec son accord.</h2>
+    <p>Quand un proche partage sa position, tu peux revoir son trajet des 72 dernières heures, avec l'emplacement des caméras publiques sur le chemin et l'heure de passage. Jamais d'images. Jamais en cachette non plus : la personne voit toujours qui la voit.</p>
+    <p class="su" data-su><b>Notre serveur</b> ne peut pas lire le trajet : il est gardé chiffré sur vos téléphones, puis effacé après 72 heures.</p>
+  </div>
+  <div class="plateau p-carte" aria-hidden="true">
+    <div class="carte" data-f>
+      <svg viewBox="0 0 400 440" preserveAspectRatio="xMidYMid slice">
+        <rect width="400" height="440" fill="#0C1320"/>
+        <g fill="#121C2E"><rect x="20" y="18" width="92" height="74" rx="6"/><rect x="132" y="18" width="110" height="74" rx="6"/><rect x="262" y="18" width="118" height="118" rx="6"/><rect x="20" y="112" width="92" height="92" rx="6"/><rect x="132" y="112" width="110" height="92" rx="6"/><rect x="20" y="224" width="92" height="70" rx="6"/><rect x="132" y="224" width="110" height="70" rx="6"/><rect x="262" y="156" width="118" height="138" rx="6"/><rect x="20" y="356" width="150" height="66" rx="6"/><rect x="190" y="356" width="190" height="66" rx="6"/></g>
+        <rect x="270" y="164" width="102" height="74" rx="8" fill="#12301F"/>
+        <path d="M0 325c80-14 150 14 220 0s120-10 180 2" fill="none" stroke="#11264A" stroke-width="26"/>
+        <path id="chemin" class="fait" pathLength="1" d="M66 398V310Q66 304 72 304H116Q122 304 122 298V108Q122 102 128 102H246Q252 102 252 108V140Q252 146 258 146H330" fill="none" stroke="#4AA3FF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path class="tram" pathLength="1" d="M122 290V114" fill="none" stroke="#0C1320" stroke-width="6" stroke-dasharray=".035 .035"/>
+        <circle cx="66" cy="398" r="6" fill="#0C1320" stroke="#EEF3FA" stroke-width="3"/>
+        <g class="elle" transform="translate(330 146)"><circle r="15" fill="#D2577A" stroke="#0C1320" stroke-width="3"/><text y="5.5" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">L</text></g>
+      </svg>
+      <span class="etiq duree">Trajet, 72 h</span>
+      <span class="mode m1">À pied</span><span class="mode m2">Tram, approximatif</span><span class="mode m3">À pied</span>
+      <span class="cam c1"><svg class="ic"><use href="#i-camera"/></svg>18:31</span>
+      <span class="cam c2"><svg class="ic"><use href="#i-camera"/></svg>18:42</span>
+      <span class="cam c3"><svg class="ic"><use href="#i-camera"/></svg>18:49</span>
+          </div>
+    <div class="vu" data-f><span class="ronds"><b>T</b><b>N</b></span><span>Vu par toi et Noé<small>Lina voit toujours qui la voit</small></span></div>
+  </div>
+ </div>
+</section>
+
+<!-- 5. Identités jetables -->
+<section class="scene e1 e2 e3" data-n="3" id="identites">
+ <div class="fixe">
+  <div class="dire">
+    <h2>Un nom pour une semaine. Après, il n'a jamais existé.</h2>
+    <p>Pour une vente, une soirée, une rencontre : une identité jetable a son propre nom de compte, ses contacts et ses discussions, et s'efface seule après 1, 7 ou 30 jours. Deux fixes et deux jetables, dans la même app.</p>
+    <p class="su" data-su><b>Notre serveur</b> sait que ces identités tiennent au même compte, leur nombre et leur date de fin. Ni leurs contacts, ni leurs discussions.</p>
+  </div>
+  <div class="plateau p-ident" aria-hidden="true">
+    <div class="feuilleid" data-f>
+      <div class="titreid">Mes identités</div>
+      <div class="id"><span class="av a1">H</span><span class="noms">Hugo<small>@hugom</small></span><svg class="ic ici"><use href="#i-coche"/></svg></div>
+      <div class="id"><span class="av a2">H</span><span class="noms">Hugo Martin<small>@h.martin</small></span></div>
+      <div class="case"><div class="id jet" data-f data-env="1">
+        <span class="av a3">C<svg class="tour" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" pathLength="1"/></svg></span>
+        <span class="noms">Canapé à vendre<small><span class="j7">Jetable, 7 jours</span><span class="j1">Encore 1 jour</span></small></span>
+      </div>
+      <div class="partie">Effacée d'elle-même, avec ses discussions.</div></div>
+    </div>
+  </div>
+ </div>
+</section>
+
+<!-- 6. Traduction et lecture d'un vocal -->
+<section class="scene e1 e2" data-n="2" id="langue">
+ <div class="fixe">
+  <div class="dire">
+    <h2>Traduit, transcrit, et rien n'est sorti de ta poche.</h2>
+    <p>Un message dans une autre langue arrive traduit. Un vocal que tu ne peux pas écouter se lit d'un toucher. Ton téléphone fait le travail seul ; s'il ne le peut pas, la fonction n'est simplement pas proposée.</p>
+    <p class="su" data-su><b>Notre serveur</b> n'apprend rien : rien ne sort du téléphone.</p>
+  </div>
+  <div class="plateau conv p-langue" aria-hidden="true">
+    <div class="b eux trad" data-f>
+      <span class="deux"><span class="vo">The client wants it before Friday. Can you call him?</span><span class="vf">Le client le veut avant vendredi. Tu peux l'appeler ?</span></span>
+      <span class="piedb"><span class="pas traduit">Traduit</span><span class="h">16:13</span></span>
+    </div>
+    <div class="b eux vocal" data-f>
+      <span class="voc"><span class="jouer"><svg class="ic"><use href="#i-lecture"/></svg></span><span class="onde"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="dur">0:18</span></span>
+      <span class="ecrit">Je serai en retard de dix minutes, commencez sans moi.<small>Écrit par ton téléphone</small></span>
+      <span class="piedb"><span class="pas lire">Lire</span><span class="h">16:20</span></span>
+    </div>
+  </div>
+ </div>
+</section>
+
+<!-- Sans réseau, à venir -->
+<section class="suite reseau">
+  <div class="dire">
+    <h2>Plus de réseau ? Les téléphones se passent le message. <span class="avenir">À venir</span></h2>
+    <p>En Bluetooth, de téléphone en téléphone : texte, position et « Je vais bien ». Ceux qui relaient n'ont pas à être tes contacts : ils portent un paquet chiffré sans savoir de qui ni pour qui. Entre deux téléphones proches, un vocal court ou une photo réduite. Portée, délais et batterie restent à mesurer sur de vrais téléphones.</p>
+  </div>
+  <div class="relais" aria-hidden="true">
+    <span class="bout">Toi</span><span class="tel"></span><span class="tel"></span><span class="tel"></span><span class="tel"></span><span class="bout">Lina</span>
+    <span class="paquet"></span>
+  </div>
+</section>
+
+<section class="suite reste">
+  <h2>Et tout ce qu'on attend d'une messagerie.</h2>
+  <p>Messages qui s'effacent seuls, vocaux, appels audio et vidéo, groupes, réactions, photo à vue unique, envoi à l'heure choisie, changeur de voix toujours signalé, douze thèmes. Sans numéro de téléphone, sans e-mail, sans mot de passe : ton compte tient à une passkey.</p>
+</section>
+
+<section class="suite sait" id="serveur">
+  <h2>Ce que notre serveur sait, et ce qu'on te doit de dire.</h2>
+  <p class="essai">Le plus simple est de regarder. <button type="button" class="bascule lien" aria-pressed="false"><span>Tout voir comme lui</span></button> : il ne reste en clair que ce qu'il sait.</p>
+  <div class="colonnes">
+    <div>
+      <h3>Il ne voit pas</h3>
+      <ul>
+        <li><b>Ton numéro, ton e-mail.</b> On ne les demande jamais.</li>
+        <li><b>Ce que tu envoies.</b> Messages, photos, vocaux, appels, trajets : chiffrés avant de quitter ton téléphone.</li>
+        <li><b>Tes contacts et tes noms affichés.</b> Ni pour ton identité fixe, ni pour les jetables.</li>
+        <li><b>Tes questions, tes codes, tes traductions.</b> Tout cela se passe entre les téléphones, ou sur le tien.</li>
+      </ul>
+    </div>
+    <div data-su>
+      <h3>Il sait</h3>
+      <ul>
+        <li><b>Que tes identités vont ensemble.</b> Leur nombre et la date de fin des jetables.</li>
+        <li><b>Qu'un compte en bloque un autre.</b> Ni pourquoi, ni ce qui s'est dit.</li>
+        <li><b>Que ton téléphone utilise l'app officielle.</b> Il ne répond qu'à elle, non modifiée, sur un vrai téléphone ; Apple ou Google l'attestent, sans rien savoir de ce qui s'y dit.</li>
+      </ul>
+    </div>
+  </div>
+  <h3 class="doit">Ce qu'on te doit de dire</h3>
+  <ul class="limites">
+    <li><b>« Prise à l'instant »</b> dit « prise avec l'appareil, à cette heure », pas « la scène est vraie ». Photographier un écran reste parfois possible.</li>
+    <li><b>L'effacement chez l'autre</b> est fait par son app. Une capture, une photo de l'écran ou une app modifiée y échappent ; un téléphone éteint n'efface qu'à son retour.</li>
+    <li><b>Face ID</b> passe aussi par le code du téléphone : qui connaît ce code ouvre le message.</li>
+    <li><b>Une seule tentative.</b> Une faute de frappe dans le code à 4 chiffres détruit le message.</li>
+    <li><b>Suivre un trajet peut devenir surveiller.</b> D'où la règle : entre adultes, la personne suivie arrête quand elle veut, et l'autre est prévenu.</li>
+    <li><b>Aucune attestation n'est infaillible.</b> Une app trafiquée devient rare et coûteuse, pas impossible. Les Android sans services Google ne peuvent pas utiliser Shhgone.</li>
+    <li><b>Une adresse, un itinéraire</b> sont cherchés par ton téléphone : Apple ou Google voient le point, pas nous.</li>
+    <li><b>Traduction et lecture d'un vocal</b> demandent un téléphone assez récent : appareils et langues couverts ne sont pas encore mesurés.</li>
+  </ul>
+</section>
+
+<section class="fin">
+  <svg class="logo grand" role="img" aria-label="Shhgone"><use href="#logo"/></svg>
+  <h2>Bientôt sur iPhone et Android.</h2>
+  <p>Shhgone vit sur ton téléphone : pas de messagerie sur ordinateur, ni par ce site.</p>
+  <p class="magasins"><span class="mag">iPhone <i>Bientôt</i></span><span class="mag">Android <i>Bientôt</i></span></p>
+  <p class="deja">Tu as déjà un compte ? <a href="/account/sign-in">Se connecter</a> pour retirer un téléphone ou supprimer ton compte.</p>
+</section>
+
+</main>
+
+<footer class="pied-page">
+  <span>Shhgone</span>
+  <nav aria-label="Informations"><a href="/security">Sécurité</a><a href="/privacy">Confidentialité</a><a href="/legal">Mentions légales</a><a href="/contact">Contact</a></nav>
+</footer>
+
+<script src="script.js" defer></script>
+</body>
+</html>
