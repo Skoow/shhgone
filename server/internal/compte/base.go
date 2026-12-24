@@ -446,11 +446,11 @@ func OuvrirBase(chemin string) (*sql.DB, error) {
 		// Version 16 (ou avant) → 17 : entrées d'annuaire de l'ancien format effacées, avec leurs
 		// KeyPackages (kp, kp_pris) et leurs demandes (cascade) ; colonne jour renommée (rejouée
 		// sans erreur : elle n'existe plus).
-		q := `DELETE FROM annuaire`
-		if colonne(db, "annuaire", "jour") {
-			q += `; ALTER TABLE annuaire RENAME COLUMN jour TO jour_cle`
+		_, err := db.Exec(`DELETE FROM annuaire`)
+		if err == nil && colonne(db, "annuaire", "jour") {
+			_, err = db.Exec(`ALTER TABLE annuaire RENAME COLUMN jour TO jour_cle`)
 		}
-		if _, err := db.Exec(q); err != nil {
+		if err != nil {
 			return nil, errors.Join(fmt.Errorf("migration 16 → 17 de comptes.db (annuaire) : %w", err), db.Close())
 		}
 	}
