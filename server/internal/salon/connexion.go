@@ -58,7 +58,7 @@ const (
 	// par rejoindre du créateur (au-delà, *Attente : 429 limit) : un membre qui recharge en
 	// boucle ne remplit pas le journal des annonces.
 	repriseMax = 20
-	// priveMax : réponses propres à la connexion (pong, limite, plein) en attente au plus ;
+	// priveMax : réponses propres à la connexion (limite, plein), et pongs, en attente au plus ;
 	// au-delà, le client ne lit plus : 4006.
 	priveMax = 1024
 	// attenteFinale : délai laissé à l'écrivain pour remettre le dernier enregistrement
@@ -110,9 +110,10 @@ type connexion struct {
 
 	// s.mu
 	direct          bool
-	file            [][]byte // direct : enregistrements à écrire, fileMax au plus
-	prive           [][]byte // accueil, et réponses (pong, limite, plein) hors du direct ; écrits avant la file
-	curseur         uint64   // dernier rang remis à l'écrivain (lu ou mis dans la file)
+	file            [][]byte  // direct : enregistrements à écrire, fileMax au plus
+	prive           [][]byte  // accueil, et réponses (limite, plein) hors du direct ; écrits avant la file
+	pongs           [][8]byte // pings reçus hors du direct : pongs écrits après le rattrapage, au passage au direct
+	curseur         uint64    // dernier rang remis à l'écrivain (lu ou mis dans la file)
 	retardDepuis    time.Time
 	presenceManquee bool // une présence (0x07) diffusée hors du direct : état renvoyé au retour
 	reglagesManque  bool // un 0x10 diffusé hors du direct : réglages courants renvoyés au retour
@@ -646,7 +647,7 @@ func (c *connexion) traiter(d Demande, autoriser func() bool) bool {
 		c.arreter(code, nil)
 		return false
 	case DemPing:
-		c.repondre(func(seq uint64) []byte { return EnrPong(seq, d.Ping) })
+		c.pong(d.Ping)
 	case DemLu:
 		if err := c.m.Lu(c.mb, d.Seq); err != nil {
 			c.arreter(codeErreur(err), nil)
@@ -694,6 +695,26 @@ func (c *connexion) repondre(enr func(seq uint64) []byte) {
 		return
 	}
 	c.prive = append(c.prive, enr(s.seq))
+	c.signaler()
+}
+
+// pong : 0x08 d'un ping. En direct : dans la file, dans l'ordre des enregistrements diffusés.
+// En rattrapage : gardé jusqu'au passage au direct, après le dernier lot, jamais avant (le
+// client lit la fin du rattrapage dans ce pong, spec v3 ; un pong parti avant le 0x0A d'une
+// reprise lui faisait prendre son ancienne arrivée pour identité). Trop de pings en attente : 4006.
+func (c *connexion) pong(p [8]byte) {
+	s := c.s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case c.direct && len(c.file) < fileMax:
+		c.file = append(c.file, EnrPong(s.seq, p))
+	case len(c.pongs) < priveMax:
+		c.pongs = append(c.pongs, p)
+	default:
+		c.arreter(CodeTropLent, EnrFin(s.seq, RaisonTropLent))
+		return
+	}
 	c.signaler()
 }
 
@@ -823,7 +844,7 @@ func (c *connexion) etapeLocked() (lot [][]byte, refs lotRefs, gen uint64, e eta
 	}
 	c.acceptees = nil
 	if c.direct {
-		lot = c.ajouterEffaces(lot)
+		lot = c.ajouterEffaces(c.ajouterPongs(lot))
 	}
 	if len(lot) > 0 {
 		return lot, refs, gen, eEcrire
@@ -858,7 +879,16 @@ func (c *connexion) etapeLocked() (lot [][]byte, refs lotRefs, gen uint64, e eta
 		lot = append(lot, s.enrReglagesLocked(c.m.cfg.Now()))
 		c.reglagesManque = false
 	}
-	return c.ajouterEffaces(lot), refs, gen, eEcrire
+	return c.ajouterEffaces(c.ajouterPongs(lot)), refs, gen, eEcrire
+}
+
+// ajouterPongs : pongs en attente ajoutés à lot (rang courant). Sous s.mu.
+func (c *connexion) ajouterPongs(lot [][]byte) [][]byte {
+	for _, p := range c.pongs {
+		lot = append(lot, EnrPong(c.s.seq, p))
+	}
+	c.pongs = nil
+	return lot
 }
 
 // ajouterEffaces : au plus lotEffaces 0x0E en attente ajoutés à lot (rang courant), dans
@@ -888,7 +918,7 @@ func (c *connexion) oublierAvantLocked() {
 // viderLocked : connexion arrêtée, plus rien à écrire : 0x0E, file et réponses en attente
 // oubliés (mémoire rendue sans attendre la fin de Servir). Sous s.mu.
 func (c *connexion) viderLocked() {
-	c.effaces, c.file, c.prive, c.acceptees = nil, nil, nil, nil
+	c.effaces, c.file, c.prive, c.pongs, c.acceptees = nil, nil, nil, nil, nil
 }
 
 // avancer : curseur après un lot de rattrapage lu hors du verrou (seul l'écrivain le change

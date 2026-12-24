@@ -892,6 +892,42 @@ func TestPingApplicatif(t *testing.T) {
 	})
 }
 
+// Fin du rattrapage (spec v3 : « le pong arrive après tout le rattrapage ») : un ping lu
+// pendant l'écriture de l'accueil, avant que l'écrivain ait pris le rattrapage, a son pong après
+// lui. Reprise dans un salon v4 : le 0x0A du siège, servi depuis R_d, précède le pong (le
+// client revenu sans état y prend son identité).
+func TestPongApresRattrapage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := nouveauBanc(t, 200)
+		c := b.creer(t, 4)
+		_, g := b.entrerMembre(t, c, true)
+		e := b.entrer(t, c, false)
+		rD := b.recevoir(t, g, trameD(0, 1))
+		b.recevoir(t, g, trameD(0, 2))
+		if err := b.m.DeposerDescription(g, rD, blobDesc(1)); err != nil {
+			t.Fatal(err)
+		}
+		l := nouveauLien()
+		l.delai = time.Second
+		b.servir(l, toujours)
+		l.envoyer(accueilWS(e.Jeton, DepuisReprise))
+		p := [8]byte{1, 2, 3, 4, 5, 6, 7, 8}
+		l.envoyer(demPing(p))
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		var ordre []byte
+		for _, r := range l.enrs() {
+			if r.ty == 0x01 || r.ty == 0x0A || r.ty == 0x08 {
+				ordre = append(ordre, r.ty)
+			}
+		}
+		if !bytes.Equal(ordre, []byte{0x01, 0x0A, 0x08}) {
+			t.Errorf("ordre : %x", ordre)
+		}
+		finir(t, l)
+	})
+}
+
 // 600 messages de contrôle par minute ; le 601ᵉ ferme en 4003 ; la minute suivante repart.
 func TestControleLimite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
