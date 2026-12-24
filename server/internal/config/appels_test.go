@@ -22,7 +22,7 @@ func TestAppelsFromEnv(t *testing.T) {
 		"sans port":        {"turn:turn.shhgone.com", sec, true, "", 1},
 		"adresse seule":    {"turn:turn.shhgone.com:3478", "", true, "vont ensemble", 0},
 		"secret seul":      {"", sec, true, "vont ensemble", 0},
-		"sans salon":       {"turn:turn.shhgone.com:3478", sec, false, "SHH_SALONS=1", 0},
+		"sans salon":       {"turn:turn.shhgone.com:3478", sec, false, "", 1},
 		"stun":             {"stun:turn.shhgone.com:3478", sec, true, "invalide", 0},
 		"majuscules":       {"turn:Turn.shhgone.com:3478", sec, true, "invalide", 0},
 		"espace":           {"turn:a.example:3478, turn:b.example:3478", sec, true, "invalide", 0},
@@ -42,6 +42,25 @@ func TestAppelsFromEnv(t *testing.T) {
 		} else if err == nil || !strings.Contains(err.Error(), c.err) {
 			t.Fatalf("%s : %v", nom, err)
 		}
+	}
+}
+
+// Le relais se configure sans les salons (les appels de la messagerie leur survivront) ; la
+// configuration de production (salons et relais) se lit comme avant.
+func TestAppelsSansSalons(t *testing.T) {
+	sec := filepath.Join(t.TempDir(), "turn.secret")
+	relais := map[string]string{"SHH_DATA_DIR": "/d", "SHH_TURN_URLS": "turn:shhgone.com:3478?transport=udp,turn:shhgone.com:3478?transport=tcp",
+		"SHH_TURN_SECRET_FILE": sec}
+	env(t, relais)
+	c, err := FromEnv()
+	if err != nil || c.Salons || len(c.TurnURLs) != 2 || c.TurnSecretFile != sec {
+		t.Fatal(c.Salons, c.TurnURLs, c.TurnSecretFile, err)
+	}
+	relais["SHH_SALONS"], relais["SHH_ORIGIN"] = "1", "https://shhgone.com"
+	env(t, relais)
+	c, err = FromEnv()
+	if err != nil || !c.Salons || len(c.TurnURLs) != 2 || c.TurnSecretFile != sec {
+		t.Fatal(c.Salons, c.TurnURLs, c.TurnSecretFile, err)
 	}
 }
 

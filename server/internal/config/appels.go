@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Appels audio et vidéo du salon (conception des appels) : le média passe toujours
+// Appels audio et vidéo du salon et de la messagerie (conception des appels) : le média passe toujours
 // par le relais TURN de notre image (deploy/shhcheck/turn.go), jamais en direct entre participants. Le
 // serveur ne relaie rien lui-même : il donne à un membre des identifiants temporaires, calculés
 // avec le secret partagé du relais.
@@ -19,7 +19,9 @@ import (
 //     128 octets imprimables sur une ligne, 0400 ou 0440 (deploy.sh), sans droit pour les autres,
 //     hors de SHH_DATA_DIR.
 //
-// Les deux ou aucune ; exigent SHH_SALONS=1. Sans elles : aucun appel (aucune route).
+// Les deux ou aucune. Sans elles : aucun appel (aucune route). Le relais ne dépend pas de
+// SHH_SALONS (les salons seront retirés, les appels de la messagerie resteront) ; sans salon ni
+// messagerie, personne ne s'en sert.
 
 var turnURL = regexp.MustCompile(`^turns?:[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(\?transport=(udp|tcp))?$`)
 
@@ -45,9 +47,6 @@ func appelsFromEnv(c *Config) error {
 	}
 	if (len(c.TurnURLs) == 0) != (c.TurnSecretFile == "") {
 		return errors.New("SHH_TURN_URLS et SHH_TURN_SECRET_FILE vont ensemble (les deux, ou aucune : pas d'appels)")
-	}
-	if len(c.TurnURLs) != 0 && !c.Salons {
-		return errors.New("SHH_TURN_URLS exige SHH_SALONS=1 (les appels sont ceux du salon)")
 	}
 	return nil
 }
