@@ -8,7 +8,7 @@ Versions exactes dans `web/package-lock.json` et `web/tools/svelte-check/package
 
 Exécution (le bundle ne contient que le code d'exécution de Svelte ; le reste de la liste est installé comme dépendance de `svelte`) :
 
-- `svelte` 5.59.2 : MIT, Copyright (c) Svelte contributors
+- `svelte` 5.61.1 : MIT, Copyright (c) Svelte contributors
 - `pdfjs-dist` 6.5.438 : Apache-2.0, Copyright Mozilla Foundation et contributeurs de pdf.js (https://github.com/mozilla/pdf.js). Seulement dans le cadre PDF isolé (`pdf-frame.js`), non modifié ; texte de la licence : https://www.apache.org/licenses/LICENSE-2.0. Dépendance facultative `@napi-rs/canvas` (MIT) : pour Node seulement, jamais servie.
 - Dépendances de `svelte` (fermeture complète, outils de compilation compris) :
   - MIT : `@jridgewell/remapping` 2.3.5, `@jridgewell/gen-mapping` 0.3.13, `@jridgewell/sourcemap-codec` 1.6.0, `@jridgewell/trace-mapping` 0.3.31, `@jridgewell/resolve-uri` 3.1.3, `@sveltejs/acorn-typescript` 1.0.13, `@types/estree` 1.0.10, `acorn` 8.19.0, `clsx` 2.1.1, `devalue` 5.9.4, `esm-env` 1.2.2, `esrap` 2.4.0, `is-reference` 3.0.3, `locate-character` 3.0.0, `magic-string` 0.30.21, `zimmerframe` 1.1.5
@@ -18,7 +18,7 @@ Construction et tests (hors bundle) :
 
 - `@sveltejs/vite-plugin-svelte` 7.3.2, `vite` 8.3.8, `vitest` 5.1.2, `happy-dom` 21.0.4 : MIT
 - `typescript` 7.0.2 (`web`) et 6.0.3 (`web/tools/svelte-check`), `@playwright/test` 1.65.1 : Apache-2.0
-- `svelte-check` 4.7.8 : MIT
+- `svelte-check` 4.8.1 : MIT
 - `@fontsource-variable/mona-sans` 5.3.0 et `@fontsource-variable/jetbrains-mono` 5.3.0 : OFL-1.1 (sources des polices ci-dessous ; seuls les `.woff2` copiés sont servis)
 - `@axe-core/playwright` 4.14.1 et `axe-core` 4.14.1 : MPL-2.0
 
