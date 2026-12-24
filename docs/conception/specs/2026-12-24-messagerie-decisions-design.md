@@ -163,6 +163,16 @@ Numéros : D42-123 à D42-152.
   photographier un écran qui montre une fausse image reste possible. La marque dit « prise avec l'appareil, à cette
   heure », pas « la scène est vraie ».
 
+## 9 quater. Notés le 24 décembre, à concevoir plus tard
+
+- **Mot de famille pendant un appel** : lancer « C'est bien toi ? » sans raccrocher, contre les voix imitées. Retenu ;
+  la façon de l'intégrer reste à définir.
+- **Mode voyage** (l'app se vide avant un départ, se remplit après avec la clé) : noté, pas à faire pour l'instant.
+- **Mode sans réseau** : Bluetooth entre téléphones, chaque téléphone qui a l'app relaie. On n'écrit qu'à ses contacts
+  (les clés doivent exister avant la coupure), mais les relais n'ont pas à être des contacts : ils portent un paquet
+  chiffré sans savoir de qui ni pour qui. Sans réseau, seuls le texte, la position et « Je vais bien » sont proposés ;
+  vocaux, photos, fichiers et appels sont désactivés. Portée, délais et batterie à mesurer sur de vrais téléphones.
+
 ## 10. Refusé par le propriétaire
 
 Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, projecteur, Verre, Éclipse, « Le direct »,
