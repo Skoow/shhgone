@@ -151,7 +151,7 @@ sans erreur (20 décembre, revue Privixa).
    (`POST /api/requests/{boite}/key`), pour qu'une recherche ne vide pas les KeyPackages de B (lot du
    16 décembre, décision 16). La fiche lue par un QR le porte encore.
 2. A crée la conversation MLS à deux (groupe avec B), et dépose dans la boîte de demandes de B, chiffré pour B
-   (HPKE sur la clé du KeyPackage, comme le Welcome MLS) : le Welcome, l'`IK_A`, le profil de A (pseudo, photo).
+   (HPKE sur la clé de demandes de B, plus bas) : le Welcome, l'`IK_A`, le profil de A (pseudo, photo).
    La demande scellée est **liée à la boîte de B** (identifiant de 16 octets en AAD HPKE, revue Privixa du
    20 décembre) : un compte M qui republie sous son pseudo l'`IK`, la clé de demandes et le certificat de B
    (rejouables) reçoit les demandes scellées pour B, mais ne peut pas les recopier dans la boîte de B, où elles
@@ -166,6 +166,34 @@ sans erreur (20 décembre, revue Privixa).
    accepté, A ne peut rien envoyer d'autre (décision du 14 décembre).
 4. QR en personne : l'invitation contient aussi un secret à usage unique ; le contact est accepté des
    deux côtés et marqué « vérifié ».
+- **Clé de demandes tournante** (acceptée le 22 décembre, codée le 24 décembre 2026 ; `engine/salon/src/demande.rs`,
+  vecteurs `engine/vectors/demande-v3.json`). La demande est scellée (HPKE) pour la **clé de demandes** de B, publiée
+  dans son entrée d'annuaire. Cette clé n'est plus tirée de la graine d'identité : elle est tirée au hasard sur
+  l'appareil et **remplacée chaque semaine** (7 jours), à l'ouverture de l'app, au moment où l'entrée est réécrite.
+  `IK` signe la clé **et son jour de création** ; qui écrit à B vérifie la signature, puis l'âge de la clé à
+  l'horloge de son propre appareil (jamais au jour annoncé par le serveur, puisque c'est lui qui sert la clé) :
+  **30 jours** au plus, 1 jour d'écart d'horloge toléré, sinon rien n'est scellé (`cle_demandes_perimee`).
+  Les clés privées (courante et anciennes) vivent dans le coffre privé, donc suivent le compte d'un appareil à
+  l'autre ; une ancienne est gardée **31 jours** après la publication de sa remplaçante (une demande vit 30 jours),
+  puis effacée. La clé neuve est gardée au coffre avant d'être publiée.
+  Le serveur refuse à l'écriture une clé de plus de 8 jours ou datée de plus d'un jour dans l'avenir
+  (`400 cle_perimee`) et ne sert plus une clé de plus de 31 jours (recherche et clé par boîte : « absent », aucun
+  KeyPackage pris). Il garde le **jour de la clé**, rien de plus : la colonne du jour de la dernière écriture de
+  l'entrée, jamais lue, est remplacée par celui-ci (`comptes.db` version 17 ; les entrées de l'ancien format sont
+  effacées à la migration et republiées par les appareils ; comptes, passkeys, coffres et pseudos gardés).
+  Les anciens formats (certificat sans jour, étiquettes `v2`) sont refusés.
+  **Limites, dites honnêtement** :
+  - une clé de demandes volée (appareil ou coffre compromis) ouvre encore les demandes scellées pour elle : celles
+    déjà déposées, et celles que des expéditeurs lui scelleraient tant qu'elle est acceptée, soit **31 jours au
+    plus** après sa création, si le serveur (ou qui le tient) la leur sert à la place de la neuve. Avant, la clé ne
+    changeait jamais ; le voleur lit aussi le reste du coffre, cette protection ne vaut qu'après qu'il n'y a plus accès ;
+  - la rotation se fait quand l'app s'ouvre : une personne absente plus de 31 jours n'est plus joignable par une
+    nouvelle demande (pseudo ou QR) jusqu'à sa prochaine ouverture, qui publie une clé neuve. Les suggestions
+    peuvent encore montrer son pseudo ;
+  - un appareil dont l'horloge est fausse de plus d'un jour ne peut pas publier sa clé (refus du serveur), et de
+    plus de 31 jours ne peut plus envoyer de demande : pas de repli sur l'heure du serveur, voulu ;
+  - le jour de la clé dit au serveur, à la semaine près, qu'un appareil du compte a ouvert l'app (il le sait déjà
+    par la session).
 - **Lien d'invitation** (pour faire venir un groupe, décision du 14 décembre) : lien `#…` à usage limité et
   qui expire. Comme Telegram (décision du 14 décembre) : sans l'app, la page du lien renvoie au store du
   téléphone pour créer son compte dans l'app (pas d'inscription sur le site) ; avant le bouton du store, la page
@@ -483,7 +511,7 @@ Mis à jour le 17 décembre 2026 (lot de corrections du 16 décembre). Tests : `
 
 | Donnée | Le serveur voit | Il ne voit pas |
 |---|---|---|
-| Annuaire | pseudo (empreinte ; en clair pour un compte « trouvable »), `IK`, KeyPackages (et empreintes de ceux déjà donnés), boîte de demandes | qui cherche (pas de session) |
+| Annuaire | pseudo (empreinte ; en clair pour un compte « trouvable »), `IK`, clé publique de demandes et son jour de création (changée chaque semaine ; plus le jour de la dernière écriture, 24 décembre 2026), KeyPackages (et empreintes de ceux déjà donnés), boîte de demandes | qui cherche (pas de session), les clés privées de demandes (coffre privé) |
 | Recherche | chaque préfixe tapé (suggestions) et le pseudo cherché, quelles frappes vont ensemble (même fenêtre), l'heure, l'IP en mémoire | le compte qui cherche (sauf par l'heure, ci-dessous) |
 | Demande de contact | qu'une demande arrive dans la boîte de demandes de B ; par l'heure et l'IP en mémoire, la boîte de conversation créée juste avant par le même appareil : il peut relier cette boîte à la boîte de demandes de B, donc au compte de B | qui l'envoie (sauf par l'heure et l'IP), son contenu |
 | Conversation | une boîte, ses lecteurs (un jeton pseudonyme et un curseur par membre), nombre et jour des trames (l'heure en mémoire seulement), **nombre de trames de chaque dépôt** (1 pour un message, jusqu'à 16 pour un Commit, suivi aussitôt d'un point de reprise : il distingue un Commit d'un message, voit l'heure des renouvellements horaires et, dans un groupe, devine le nombre de membres par la taille d'un Commit), époque du point de reprise | quels comptes, le contenu, le minuteur, la taille réelle d'un message |

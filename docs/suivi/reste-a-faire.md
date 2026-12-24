@@ -31,7 +31,6 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - Scan de secrets à ajouter à la CI (`docs/recherche/privixa/README.md`).
 - Page de politique de divulgation, champ `Policy` de `security.txt` (journal, « Reprise de Privixa »).
 - Plan de continuité à écrire (journal, « Reprise de Privixa »).
-- Clé des demandes de contact changée régulièrement, certifiée par `IK` (acceptée le 22 décembre ; journal §3).
 - Exclure les messages des sauvegardes du téléphone, dans les apps (journal, 23 décembre).
 - Un test « le serveur ne voit rien » par ligne du tableau DEC §11, au moment de coder chaque nouveauté.
 - Audit complet par la session une fois toute l'app finie (journal, 16 décembre au soir).
