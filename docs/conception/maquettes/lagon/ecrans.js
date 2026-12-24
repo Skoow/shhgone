@@ -46,7 +46,7 @@ const GUIDE = [
   [`<div class="demo1"><span class="b1">On se voit à 20 h</span><span class="b1 part">Le code : 4817</span></div>`, "Ça s'efface", "Tu choisis la durée. Ensuite, il ne reste rien, ni chez toi, ni chez nous."],
   [`<div class="demo2"><i></i><b>18:06</b></div>`, "L'anneau, c'est le temps", "Autour de l'heure, il se vide. Quand il est vide, le message est parti."],
   [`<div class="demo3">${ic("lock-simple!")}</div>`, "Fermée à clé", "L'app s'ouvre avec ton visage, ton doigt ou ton code. Personne d'autre."]];
-const VOIX = [["", ["Normale"]], ["Sérieuses", ["Femme posée", "Femme douce", "Femme grave", "Homme calme", "Homme grave", "Homme clair", "Neutre"]], ["Pour rire", ["Robot", "Hélium", "Géant", "Écureuil", "Extraterrestre", "Dragon", "Fantôme", "Grotte", "Vieux téléphone", "Talkie-walkie", "Sous l'eau", "Disque rayé"]]];
+const VOIX = [["", ["Normale"]], ["Sérieuses", ["Femme", "Homme", "Neutre"]], ["Pour rire", ["Robot", "Hélium", "Géant", "Écureuil", "Extraterrestre", "Dragon", "Fantôme", "Grotte", "Vieux téléphone", "Talkie-walkie", "Sous l'eau", "Disque rayé"]]];
 const voixNom = (v) => v === "Normale" ? "Changer ma voix" : "Voix : " + v.toLowerCase();
 const VMOD = `<span class="tard">${ic("user-sound")}Voix modifiée</span>`;
 const alerteCompte = (x, m) => { VERIF.delete("lina"); PERDU.add("lina"); x.va("conversation", { qui: "lina" }); const f = $(".fil", x.el); f.insertAdjacentHTML("beforeend", m); f.scrollTop = f.scrollHeight; };
