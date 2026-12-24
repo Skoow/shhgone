@@ -488,6 +488,12 @@ func newHandler(s *server, static http.Handler, sal Salons) http.Handler {
 			s.guard(http.HandlerFunc(notFoundAPI)).ServeHTTP(w, r)
 			return
 		}
+		// Pages et fichiers du site : compteur à part de l'API, par adresse (limits.AllowPage).
+		if ip, _, _ := clientIP(r, s.proxies); !s.lim.AllowPage(ip) {
+			s.usage.RefusDebit()
+			writeRetry(w, http.StatusTooManyRequests, "rate", time.Duration(60-s.svc.Now().Unix()%60)*time.Second)
+			return
+		}
 		static.ServeHTTP(w, r)
 	}))
 	return withHeaders(cspFor(sal.Origin), recoverPanic(bornerCorps(root)))

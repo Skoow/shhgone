@@ -111,3 +111,15 @@ func BenchmarkRouteEtatCompte(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkRoutePage : une page du site (hors /api), avec son compteur par adresse.
+func BenchmarkRoutePage(b *testing.B) {
+	e := newEnv(b, false, nil)
+	r := req{method: "GET", path: "/"}
+	for i := range b.N {
+		r.remote = remoteN(i % 5000)
+		if w := e.do(r); w.Code != 200 {
+			b.Fatal(i, w.Code)
+		}
+	}
+}

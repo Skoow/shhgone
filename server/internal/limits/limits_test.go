@@ -1236,6 +1236,43 @@ func TestSegmentRateReglable(t *testing.T) {
 	}
 }
 
+// Pages et fichiers du site : PagesPerMin par minute par /64, PagesPer48Min par /48 ou IPv4, à
+// part des requêtes de l'API ; une autre adresse n'est pas touchée.
+func TestAllowPage(t *testing.T) {
+	if PagesPerMin != 1500 || PagesPer48Min != 15000 {
+		t.Fatal(PagesPerMin, PagesPer48Min)
+	}
+	now := t0
+	l := newLim(&now)
+	allowN(t, "pages du /64", PagesPerMin, func() bool { return l.AllowPage(ip("2001:db8:7:1::1")) })
+	if l.AllowPage(ip("2001:db8:7:1::2")) {
+		t.Fatal("/64 plein : page servie")
+	}
+	if !l.AllowRequest(ip("2001:db8:7:1::1")) || !l.AllowPage(ip("2001:db8:7:2::1")) {
+		t.Fatal("API ou autre /64 touché")
+	}
+	allowN(t, "pages de l'IPv4", PagesPer48Min, func() bool { return l.AllowPage(ip("198.51.100.7")) })
+	if l.AllowPage(ip("198.51.100.7")) || !l.AllowPage(ip("198.51.100.8")) {
+		t.Fatal("IPv4 : plafond du bloc attendu, autre adresse libre")
+	}
+	now = now.Add(time.Minute)
+	if !l.AllowPage(ip("2001:db8:7:1::2")) {
+		t.Fatal("minute suivante : toujours refusé")
+	}
+}
+
+func BenchmarkAllowPage(bm *testing.B) {
+	now := t0
+	l := newLim(&now)
+	a := ip("2001:db8:7:1::1")
+	for bm.Loop() {
+		now = now.Add(50 * time.Millisecond)
+		if !l.AllowPage(a) {
+			bm.Fatal("refusé")
+		}
+	}
+}
+
 // Requêtes par bloc /48 : dix connexions d'un même /48 épuisent le bloc ; une onzième est
 // refusée, un autre bloc n'est pas touché.
 func TestAllowRequestPar48(t *testing.T) {

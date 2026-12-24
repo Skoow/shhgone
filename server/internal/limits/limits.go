@@ -57,6 +57,11 @@ const (
 	// RequestsPer48Min : requêtes par minute et par bloc /48 (un /56 résidentiel donne 256
 	// /64 ; sans ce plafond la limite par connexion ne bornait rien), 10 fois la connexion.
 	RequestsPer48Min = 6000
+	// PagesPerMin, PagesPer48Min : pages et fichiers du site (hors /api) par minute, par
+	// connexion et par /48 ou IPv4 (AllowPage), à part des requêtes de l'API : une ouverture du
+	// site à froid demande quelques dizaines de fichiers, gardés ensuite par le navigateur.
+	PagesPerMin   = 1500
+	PagesPer48Min = 15000
 	// WebhooksPerMin, WebhooksPer48Min : webhooks de paiement par minute, par connexion et par
 	// /48 (AllowWebhook), à part des requêtes ordinaires.
 	WebhooksPerMin   = 600
@@ -148,8 +153,10 @@ type Limiter struct {
 	minute int64 // minute courante (minutes depuis 1970)
 	req    map[string]int
 	req48  map[string]int
-	seg    map[string]int
-	seg48  map[string]int
+	// Pages et fichiers du site de la minute (AllowPage).
+	page64, page48 map[string]int
+	seg            map[string]int
+	seg48          map[string]int
 	// Salon : entrées de l'heure, trames de la minute.
 	hour   int64 // heure courante (heures depuis 1970)
 	join64 map[string]int
@@ -349,6 +356,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.paid64, l.paid48 = map[string]int64{}, map[string]int64{}
 		l.req = map[string]int{}
 		l.req48 = map[string]int{}
+		l.page64, l.page48 = map[string]int{}, map[string]int{}
 		l.seg = map[string]int{}
 		l.seg48 = map[string]int{}
 		l.uploads = map[string]upload{}
@@ -406,6 +414,7 @@ func (l *Limiter) rotateLocked(now time.Time) {
 		l.minute = m
 		l.req = map[string]int{}
 		l.req48 = map[string]int{}
+		l.page64, l.page48 = map[string]int{}, map[string]int{}
 		l.seg = map[string]int{}
 		l.seg48 = map[string]int{}
 		l.frame64 = map[string]int{}
@@ -835,6 +844,15 @@ func (l *Limiter) AllowRequest(ip netip.Addr) bool {
 	defer l.mu.Unlock()
 	l.rotateLocked(l.now())
 	return l.allowPairLocked(ip, l.req, l.req48, RequestsPerMin, RequestsPer48Min)
+}
+
+// AllowPage : une page ou un fichier du site (hors /api), PagesPerMin par minute et par
+// connexion, PagesPer48Min par /48. Un refus n'est compté nulle part.
+func (l *Limiter) AllowPage(ip netip.Addr) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rotateLocked(l.now())
+	return l.allowPairLocked(ip, l.page64, l.page48, PagesPerMin, PagesPer48Min)
 }
 
 // AllowWebhook : webhook de paiement (POST /api/payment/webhook/*), WebhooksPerMin par minute

@@ -783,10 +783,35 @@ func TestRateLimit(t *testing.T) {
 		t.Fatal("Retry-After", w.Header().Get("Retry-After"))
 	}
 	checkHeaders(t, "429", w)
-	expect(t, e.do(req{method: "GET", path: "/"}), 200, "")                                      // le site n'est pas limité
+	expect(t, e.do(req{method: "GET", path: "/"}), 200, "")                                      // le site a son propre compteur
 	expect(t, e.do(req{method: "GET", path: "/api/captcha", remote: "198.51.100.1:1"}), 200, "") // autre connexion
 	e.clk.Add(time.Minute)
 	expect(t, e.do(req{method: "GET", path: "/api/captcha"}), 200, "")
+}
+
+// Pages et fichiers du site (hors /api) : compteur à part (limits.AllowPage), 429 rate au-delà ;
+// l'API et une autre adresse ne sont pas touchées ; le refus est compté (refus_debit).
+func TestPagesLimitees(t *testing.T) {
+	e := newEnv(t, false, nil)
+	const a = "[2001:db8:5::1]:1"
+	for i := range limits.PagesPerMin {
+		if w := e.do(req{method: "GET", path: "/", remote: a}); w.Code != 200 {
+			t.Fatal(i, w.Code)
+		}
+	}
+	w := e.do(req{method: "GET", path: "/assets/app.js", remote: a})
+	expect(t, w, 429, `{"error":"rate","retry_after_s":60}`)
+	if w.Header().Get("Retry-After") != "60" {
+		t.Fatal("Retry-After", w.Header().Get("Retry-After"))
+	}
+	checkHeaders(t, "429", w)
+	expect(t, e.do(req{method: "GET", path: "/api/nope", remote: a}), 404, notFound)
+	expect(t, e.do(req{method: "GET", path: "/", remote: "[2001:db8:6::1]:1"}), 200, "")
+	if n := e.srv.usage.Snapshot().RefusDebit; n != 1 {
+		t.Fatal("refus comptés :", n)
+	}
+	e.clk.Add(time.Minute)
+	expect(t, e.do(req{method: "GET", path: "/", remote: a}), 200, "")
 }
 
 // Segments à jeton valide : hors de la limite générale par minute, avec leur propre limite.

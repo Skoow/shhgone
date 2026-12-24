@@ -359,6 +359,7 @@ func TestAucuneAdresseGardee(t *testing.T) {
 	l.AllowPseudoVerifier(h[:])
 	l.AllowPoint(a)
 	l.AllowRequest(a)
+	l.AllowPage(a)
 	l.AllowSegment(a)
 	l.AllowJoin(a)
 	l.AllowPseudoInvite(a)
