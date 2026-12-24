@@ -156,6 +156,18 @@ purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
 5. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 
+6. **Blocage et nettoyage** (conception du 24 décembre §7, D42-143 à D42-146, D42-150 ; pas commencé) : sortes
+   nouvelles « blocage » et « nettoyage » à côté de `engine/salon/src/messages_conv.rs`, et leurs effets ici. Le
+   transport est prêt (`FermerBoite`, signal `BoiteFermee`). À trancher avant de coder :
+   - fermer la boîte efface aussi, dans la même transaction du serveur, le message « blocage » qui y attend : un
+     téléphone absent ne reçoit que « fermée » (`0x88`). « Tu as été bloqué » doit donc pouvoir venir de `BoiteFermee`
+     seul ; le message chiffré ne sert qu'à un téléphone connecté à cet instant ;
+   - où « Tu as été bloqué » est gardé (il doit survivre à la conversation effacée, et suivre la personne d'un
+     appareil à l'autre : coffre privé, pas encore porté) ;
+   - blocage décidé hors ligne : la fermeture doit être gardée et rejouée jusqu'à la réponse du serveur, alors que la
+     discussion a déjà disparu de l'écran (champ nouveau dans l'état gardé) ;
+   - « nettoyage pour nous deux » : ce que deviennent les envois encore en boîte d'envoi chez celui qui le reçoit.
+
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
 repris sous le même nom, un fichier de vecteurs « événements → actions ». Quand plusieurs modules existeront,
 une machine de tête les réunira derrière un seul `traiter` (c'est elle que les apps appelleront) ; le transport
