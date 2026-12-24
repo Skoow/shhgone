@@ -173,6 +173,18 @@ Numéros : D42-123 à D42-152.
   chiffré sans savoir de qui ni pour qui. Sans réseau, seuls le texte, la position et « Je vais bien » sont proposés ;
   vocaux, photos, fichiers et appels sont désactivés. Portée, délais et batterie à mesurer sur de vrais téléphones.
 
+## 9 quinquies. App authentique seulement (décision du 24 décembre, D42-155, à concevoir)
+
+- Le serveur n'accepte que l'app officielle, non modifiée, sur un vrai téléphone : attestation du système (App Attest
+  d'Apple, Play Integrity de Google), vérifiée par le serveur à la création du compte, à chaque nouveau téléphone, puis
+  régulièrement ; une version trop ancienne est refusée (version minimale dans l'API).
+- L'app se contrôle aussi elle-même (téléphone débridé ou « rooté », débogueur, signature) et refuse de s'ouvrir.
+- Le serveur continue de ne faire confiance à aucun client : toutes ses limites restent vérifiées de son côté.
+- Limites : aucune attestation n'est infaillible (un téléphone débridé peut parfois la tromper) : cela rend la triche
+  rare et coûteuse, pas impossible. Apple ou Google apprennent qu'un téléphone utilise l'app, jamais ce qui s'y dit. Les
+  Android sans services Google sont exclus, sauf décision contraire. L'attestation ne doit pas pouvoir relier un compte
+  à ses jetons anonymes : à vérifier à la conception.
+
 ## 10. Refusé par le propriétaire
 
 Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, projecteur, Verre, Éclipse, « Le direct »,
