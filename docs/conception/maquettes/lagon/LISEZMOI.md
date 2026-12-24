@@ -87,6 +87,7 @@ d'exemple.
   familles (décision du même jour) : « Sérieuses », des voix naturelles et reposantes qui ne sont pas la nôtre (femme, homme, neutre :
   une seule de chaque), et « Pour rire » ; avec la vraie voix, rien n'est affiché ; la voix choisie pendant un appel tient jusqu'à la fin
   de l'appel, même réduit.
+- 24 décembre : appel à plusieurs, une case par personne (plus de grand rond) ; un anneau net entoure la photo de la personne qui parle.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du

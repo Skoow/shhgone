@@ -375,7 +375,11 @@ class App {
   }
   appel() {
     this.reduit = false; this.enCours = this.qui; if (["noe", "awa", "sarah"].includes(this.qui) && !this.debut) this.sonne(); else { this.debut ||= Date.now(); this.chrono(); } this.anneau();
+    const g = GROUPES[this.qui]; if (g) { this.salle = g.m.filter((k) => k !== "moi"); const v = $(".voixrond", this.el); v.classList.add("salle"); v.insertAdjacentHTML("beforeend", `<div class="cazes">${this.salle.map((k) => `<div class="caze" data-k="${k}">${av(k)}<b>${NOMS[k]}</b><small></small></div>`).join("")}</div>`); }
+    this.parle();
   }
+  // À plusieurs : un anneau net entoure la photo de la personne qui parle, et seulement elle.
+  parle() { let i = 0; const tic = () => { const l = $$(".caze:not(.sonne,.moivu)", this.el); l.forEach((c, j) => c.classList.toggle("parle", l.length > 1 && j === i % (l.length + 1))); i++; }; tic(); this.minuteries.push(setInterval(tic, 2200)); }
   chrono() { const m = () => { const s = Math.floor((Date.now() - this.debut) / 1000), t = $(".chrono time,.encours time", this.el); if (t) t.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }; m(); this.sec = setInterval(m, 1000); }
   // Personne ne répond : on peut laisser un vocal.
   sonne() {
