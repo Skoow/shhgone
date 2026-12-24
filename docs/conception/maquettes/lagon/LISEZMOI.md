@@ -83,8 +83,9 @@ d'exemple.
 - 24 décembre : voix revues (« Une autre voix » : chaude, de nuit, conteur, présentateur, de film, murmure, méconnaissable ; « Pour rire » : 12 voix) ;
   lien de partage sur une seule ligne, raccourci, avec la copie ; un message en attente d'envoi n'a pas de coche ; un vocal envoyé avec une voix
   par défaut porte « Voix modifiée » ; « Anti-capture » proposé à l'envoi d'une photo (appui long sur Envoyer).
-- 24 décembre (décision du propriétaire) : aucune voix proche d'une vraie voix, qu'on pourrait reconnaître ou prendre pour quelqu'un : une seule
-  liste de voix pour rire, plus « Méconnaissable » ; avec la vraie voix, rien n'est affiché ; la voix choisie pendant un appel tient jusqu'à la fin
+- 24 décembre (décision du propriétaire) : aucune voix proche d'une vraie voix, qu'on pourrait reconnaître ou prendre pour quelqu'un : deux
+  familles (décision du même jour) : « Sérieuses », des voix naturelles et reposantes qui ne sont pas la nôtre (femme posée, douce, grave ; homme
+  calme, grave, clair ; neutre), et « Pour rire » ; avec la vraie voix, rien n'est affiché ; la voix choisie pendant un appel tient jusqu'à la fin
   de l'appel, même réduit.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
