@@ -600,5 +600,8 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 .idav .nb{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;border:2px solid var(--carte);background:var(--moi1);color:#fff;font-size:11.5px;font-weight:700;display:grid;place-items:center}
 .idr span.li{display:flex;align-items:center;gap:12px;padding:9px 10px}.idd{flex:none;height:38px;padding:0 16px;margin-right:8px;border-radius:19px;background:var(--creux);color:var(--action);font-weight:600;font-size:14.5px}
 .dit,.dit.cote{width:max-content;max-width:min(400px,calc(100% - 32px))}
-.dit.pres{left:var(--x);top:var(--y);right:auto;margin:0;translate:-50% -100%;min-height:36px;padding:4px 14px 4px 11px;font-size:14px;gap:6px}.dit.pres.fin{translate:-50% -120%}.dit.pres>.ic{width:17px;height:17px}
 .idl.blq{margin:0 10px}
+.faitb{color:var(--vif)!important}.idd.faitb{display:flex;align-items:center;justify-content:center}.faitb>.ic{width:19px;height:19px;animation:coche .32s var(--vite)}
+@keyframes coche{from{scale:.3;opacity:0}}
+.idr.sort{opacity:0;translate:24px 0;transition:.28s}
+.resul .li[disabled] .m span{color:#ff8f9c}.resul .li[disabled]>.ic{color:#ff8f9c}

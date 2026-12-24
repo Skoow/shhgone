@@ -96,6 +96,10 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
+- 24 décembre (décisions du propriétaire) : bloquer efface tous les messages de la discussion, chez les deux personnes. La personne bloquée
+  ne peut plus rien faire avec celui qui l'a bloquée : « Tu as été bloqué » en rouge clair sous son nom, sans aucune action. « Bloqués »
+  montre le nom affiché, le nom de compte et la date. Plus d'annonce près du geste : le bouton touché répond lui-même (« Copié » avec une
+  coche, puis il revient ; « Débloquer » montre une coche, puis la ligne s'en va).
 - 24 décembre (décisions du propriétaire) : la personne bloquée voit « Tu as été bloqué » dans la discussion ; quand elle en sort, la
   discussion et le contact disparaissent chez elle (chez celui qui bloque, ils disparaissent tout de suite). « Personnes bloquées » est une
   page qui défile, avec la date du blocage sous chaque nom. Une annonce d'un seul mot (« Copié », « Débloqué ») s'affiche près du geste ;
