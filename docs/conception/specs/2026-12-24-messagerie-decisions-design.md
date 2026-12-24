@@ -156,6 +156,25 @@ Choix faits en codant, à confirmer :
   de sécurité. « Tu as été bloqué » dans la recherche (D42-144) est affiché par le téléphone, qui a reçu l'ordre chiffré.
   Corrige D42-145 (« le serveur refuse ») et le tableau du §11.
 
+**Boîte fermée (codé côté serveur le 24 décembre, pour D42-143 et D42-150).** L'ordre d'effacement est un message
+chiffré, gardé 7 jours au plus : s'il expirait avant le retour du téléphone bloqué, ce téléphone n'effaçait jamais
+rien, et la boîte acceptait encore des dépôts. En bloquant, le téléphone envoie donc aussi au serveur « fermer »
+(`0x09`) pour la boîte de la conversation, avec son jeton de lecture, comme pour ses autres demandes de lecteur.
+Le serveur pose alors un seul bit sur la boîte (`fermee`, `messagerie.db` version 2), définitif, et dans la même
+transaction efface les trames en attente et le point de reprise. Ensuite :
+
+- tout dépôt, trame volatile, point posé ou lu et remplacement de lecteurs est refusé (`0x83`, code 9) ;
+- chaque abonné reçoit `0x88` « fermée » aussitôt ; tout lecteur qui s'abonne plus tard le reçoit à la place de
+  `0x85`, tant que la boîte existe. C'est ce signal, et non plus le seul message chiffré, qui fait effacer la
+  discussion sur le téléphone bloqué (D42-144, D42-150), même après des mois d'absence ;
+- la boîte est effacée par la purge habituelle, à l'échéance d'une boîte inactive (430 jours après son dernier dépôt
+  ou abonnement, 30 jours si elle n'a jamais servi) : aucune durée nouvelle.
+
+Le serveur ne garde ni qui a fermé, ni quand, ni pourquoi : pour lui, « fermée » veut dire « cette conversation est
+finie », rien de plus. Un non-lecteur reçoit le même refus que pour une boîte inconnue. Protocole :
+`server/internal/boites/protocole.go`, octets d'exemple `engine/vectors/boites-ws-v1.json`. Reste à faire : l'envoi
+de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun client ne les connaît encore).
+
 ## 8. Vérification
 
 - **D42-147.** « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
@@ -338,6 +357,7 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 | Identités (D42-139) | que plusieurs identités tiennent au même compte, leur nombre, leur date de fin | leurs contacts, leurs discussions, leurs noms affichés |
 | Blocage de toutes les identités (D42-145, D42-156) | rien : c'est le téléphone qui reconnaît et écarte | qui bloque qui, le motif, les messages |
 | Effacement à deux (D42-143) | rien de plus : l'ordre d'effacement est un message chiffré | le contenu effacé |
+| Boîte fermée (D42-143, D42-150, §7) | qu'une boîte est fermée (un bit, sans date), donc que cette conversation est finie ; au moment de la demande, comme pour toute demande, l'adresse qui la fait, jamais écrite sur disque | lequel des lecteurs a fermé, pourquoi (blocage ou autre), qui sont les lecteurs, le contenu effacé |
 | Message protégé (D42-130, D42-132) | rien de plus : le message et l'échec sont des messages chiffrés | le contenu, le code, s'il a été ouvert ou raté |
 | Question (D42-131) | rien de plus : question, réponse et verdict sont des messages chiffrés | la question, la réponse |
 | Traduction, lecture d'un vocal, voix | rien : tout se fait sur le téléphone | |
@@ -349,6 +369,15 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
   si la personne se trahit elle-même.
 - **Effacement chez l'autre** (blocage, nettoyage, message protégé raté). Il est fait par l'app de l'autre téléphone : une
   app modifiée, une capture ou une photo de l'écran y échappent. Un téléphone éteint n'efface qu'à son retour.
+- **Boîte fermée** (§7). Le serveur vide et ferme la boîte tout de suite, mais ce qui est déjà sur le téléphone de
+  l'autre n'est effacé que par son app, quand elle se reconnecte : un téléphone jamais rallumé n'efface rien, et une
+  app modifiée peut ignorer « fermée » comme elle ignore l'ordre chiffré. Une trame déjà en route vers un téléphone
+  connecté au moment de la fermeture peut encore lui arriver ; l'app l'ignore. Si le téléphone bloqué ne revient
+  qu'après la purge de la boîte (430 jours sans dépôt ni abonnement ; 30 jours pour une boîte jamais utilisée), il
+  reçoit « boîte inconnue » et non « fermée » : l'app doit alors traiter une boîte disparue comme une conversation
+  finie. Le serveur sait qu'une conversation est finie, pas qu'il y a eu blocage ; mais tant que « fermer » ne sert
+  qu'au blocage, « fermée » veut dire en pratique « un des deux a bloqué l'autre » : à garder en tête avant de
+  l'utiliser, ou non, pour d'autres fins de conversation (suppression de compte, groupe dissous).
 - **Face ID** passe aussi par le code du téléphone : qui connaît ce code ouvre le message.
 - **Code à 4 chiffres, une tentative** : une chance sur 10 000 au hasard ; une faute de frappe détruit le message.
   Le code ne protège que contre quelqu'un qui tient le téléphone avec l'app officielle. Qui possède le message chiffré
