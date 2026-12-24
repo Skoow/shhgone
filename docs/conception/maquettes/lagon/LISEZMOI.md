@@ -75,8 +75,8 @@ d'exemple.
   grise, sans pastille. Signe à côté du nom : rien (jamais vérifié), coche verte (vérifié par moi), coche blanche sur gris (vérification perdue :
   nouveau téléphone, clé de récupération), coche à la couleur du thème (compte officiel, vérifié par Shhgone ; exemple : Awa). Épingles en violet doux.
 - 24 décembre (décision du propriétaire) : changeur de voix, en appel (pastille sous le nom) et sur un message vocal (appui long sur Envoyer),
-  fait sur le téléphone, toujours signalé à l'autre personne ; voix de tous les jours choisie dans Réglages (« Ma voix »), modifiable le temps d'un appel ; message « À ouvrir plus tard » (appui long sur Envoyer) : il part fermé, l'heure
-  d'ouverture écrite dessus. Épingles en bleu-vert ; l'étoile de favori suit le signe de vérification.
+  fait sur le téléphone, toujours signalé à l'autre personne ; voix de tous les jours choisie dans Réglages (« Ma voix »), modifiable le temps d'un appel ; message « Envoyer plus tard » (appui long sur Envoyer) : le téléphone le garde et l'envoie à l'heure
+  choisie ; moi seul vois « Partira… », la personne reçoit un message ordinaire. Épingles en bleu-vert ; l'étoile de favori suit le signe de vérification.
 - 23 décembre, discussions : filtres « Toutes », « Non lues », « Groupes » sous la recherche ; recherche d'un mot dans une conversation, depuis
   la fiche (les autres bulles s'estompent).
 - 23 décembre, demandes (choix du propriétaire parmi dix dessins) : les visages de ceux qui demandent et leur nombre, dans une pastille à côté du
