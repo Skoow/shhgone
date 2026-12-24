@@ -70,6 +70,12 @@ d'exemple.
   « Signalée par des contributeurs, non vérifiée », jamais présentée comme certaine. Le « i » dit que la liste peut être incomplète et
   qu'aucune image n'est accessible. Dans la maquette, lieux et caméras sont des exemples inventés. À écrire dans la conception avant tout
   code : quelles listes publiques (et leur licence), comment la date est tenue à jour, et d'où viendraient les signalements.
+- 24 décembre, logo d'ouverture (demande du propriétaire) : à l'ouverture de l'app, le point bleu écrit « Shhgone » d'un seul geste et revient se
+  poser sous le S ; le mot reste un quart de seconde ; ses lettres deviennent des points qui s'en vont, de gauche à droite ; le S, qui est le
+  logo, glisse au milieu, à la place du mot, et le cartouche se resserre en rond autour de lui. Environ 2 s (`plume.js`), tout en
+  `transform`, à plat. Jamais bloquant : un toucher saute à la fin, le bouton de déverrouillage répond pendant l'écriture. Mouvement
+  réduit ou `?fixe` : le logo seul, tout de suite. Premier lancement (« bienvenue ») inchangé : le mot y part déjà en fumée pour écrire
+  les phrases suivantes, sans logo ; à décider.
 - 24 décembre, appareil photo (décision du propriétaire) : plus de bouton galerie dans le viseur, qui ne sert qu'aux photos prises à
   l'instant. Une photo ou une vidéo déjà faite passe par « + », « Photo, vidéo », et n'a jamais la marque : la marque ne se pose que
   depuis l'aperçu d'une photo prise à l'instant, encore à l'écran.
