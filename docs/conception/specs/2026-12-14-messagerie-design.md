@@ -131,7 +131,8 @@ sans erreur (20 décembre, revue Privixa).
   mémoire, rien sur disque, `server/internal/annuaire/fenetre.go`). Dans une fenêtre : 60 suggestions et
   10 recherches exactes, dont 3 avec code, au plus. Une recherche complète (toute la frappe, suggestions
   comprises) coûte donc un seul jeton. Fenêtre expirée : la frappe suivante en ouvre une autre, sans erreur. En
-  plus, 1 000 requêtes sans session par heure et par connexion, 3 000 par /48 (clés HMAC du jour).
+  plus, 1 000 requêtes sans session par heure et par connexion, 10 000 par /48 ou par IPv4 (3 000 avant le 22 décembre 2026 ;
+  texte corrigé le 24 décembre 2026, D42-120 ; clés HMAC du jour).
 - Réponse identique en forme, taille et temps pour « absent » et « non trouvable » : une personne qui a coupé
   « me trouver par mon pseudo » est **introuvable par la recherche** (décision du 14 décembre) ; elle reste
   joignable par son QR code ou un lien d'invitation qu'elle donne elle-même.
@@ -141,7 +142,8 @@ sans erreur (20 décembre, revue Privixa).
   dépensé où (limite : §11, jetons pris juste avant d'être dépensés, clés non épinglées). Par compte et par jour
   de Paris : **100 jetons de recherche** (100 recherches complètes) et **150 jetons de demande** (lot du
   16 décembre, décision 17 ; `server/internal/limits/compte.go`). La création de comptes reste limitée
-  (anti-multicomptes : 10 comptes par jour et par connexion, comptés à la création).
+  (anti-multicomptes : 10 comptes par jour et par connexion en IPv6, 100 pour une adresse IPv4, qui n'a que le
+  plafond du bloc, D42-120, correction du 24 décembre 2026 ; comptés à la création).
 
 **Demande de contact**
 1. A trouve B (pseudo, QR ou lien) et obtient `IK_B` et la boîte de demandes de B. Le KeyPackage de B n'est

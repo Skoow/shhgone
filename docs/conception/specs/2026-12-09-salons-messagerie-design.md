@@ -68,7 +68,8 @@ disposition.
     plusieurs onglets ouverts.
 - **Plafond** (révisé le 10 décembre, décision du propriétaire : « au maximum », un WebSocket par
   salon gardé pour que le serveur ne relie pas les salons d'une personne). Le serveur accepte
-  désormais 32 WebSocket par adresse (64 par /48). Le site garde connectés jusqu'à 30 salons, les
+  désormais 32 WebSocket par adresse (250 par /48 ou par IPv4 depuis le 22 décembre 2026, 64 avant ; correction du
+  24 décembre 2026). Le site garde connectés jusqu'à 30 salons, les
   plus récents (2 places laissées à un second onglet ou à un proche derrière la même adresse) ;
   les autres se mettent à jour à l'ouverture de la liste ou du salon. Les salons en arrière-plan
   sont allégés : pas de profil ni de présence envoyés, seulement la réception.
