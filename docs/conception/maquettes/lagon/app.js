@@ -195,6 +195,7 @@ class App {
   clic(e) {
     if (this.glissee) { this.glissee = false; return; }
     const vue = e.target.closest(".b.photo .vue"); if (vue) return vision(this, `<img src="${vue.src}" alt="${vue.alt}">${vue.closest(".moi") ? "" : `<button class="rond verre droite" data-a="enregistre" aria-label="Enregistrer la photo">${ic("download-simple")}</button>`}`);
+    const z = e.target.closest(".films .caze:not(.moivu)"); if (z) return ACT.zoomcaze(this, z);
     const b = e.target.closest("button"); if (e.target.closest(".voile")) return e.target.matches(".haut") ? this.fermeCarre() : this.ferme(); if (!b) return;
     if (b.dataset.dou) dou = b.dataset.dou;
     if (b.dataset.fin) { this.debut = 0; this.reduit = false; this.voix = ""; }
@@ -395,7 +396,7 @@ class App {
       this.raf = requestAnimationFrame(tic); }; this.raf = requestAnimationFrame(tic);
   }
   camera() {
-    if (this.salle) { const b = $("[data-a=camera]", this.el), on = b.getAttribute("aria-pressed") !== "true", c = $(".cazes", this.el); b.setAttribute("aria-pressed", on); if (on) c.insertAdjacentHTML("beforeend", `<div class="caze moivu">${portrait("m")}<b>Toi</b></div>`); else $(".moivu", c).remove(); return; }
+    if (this.salle) { const b = $("[data-a=camera]", this.el), on = b.getAttribute("aria-pressed") !== "true", c = $(".cazes", this.el); b.setAttribute("aria-pressed", on); c.classList.toggle("films", on); c.classList.remove("zoomee"); $$(".vid,.moivu", c).forEach((v) => v.remove()); if (on) { $$(".caze", c).forEach((z) => { z.classList.remove("zoom"); z.insertAdjacentHTML("afterbegin", `<i class="vid">${portrait("l")}</i>`); }); c.insertAdjacentHTML("beforeend", `<div class="caze moivu">${portrait("m")}<b>Toi</b></div>`); } return; }
     const e = $(".appel", this.el), b = $("[data-a=camera]", e), on = e.classList.toggle("video"); b.setAttribute("aria-pressed", on);
     if (on) e.insertAdjacentHTML("afterbegin", `<div class="vfond">${portrait("l")}</div><div class="moimeme">${portrait("m")}<button data-a="retourne" aria-label="Retourner la caméra">${ic("camera-rotate")}</button></div>`); else $$(".vfond,.moimeme", e).forEach((x) => x.remove());
   }

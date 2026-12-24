@@ -199,6 +199,8 @@ const ACT = {
   fermeviseur(x) { $(".prisevue", x.el).remove(); }, tournevis(x) { $(".prisevue", x.el).classList.toggle("face"); },
   galerie(x) { ACT.fermeviseur(x); ACT.image(x); },
   declenche(x) { const v = $(".prisevue", x.el); v.classList.add("eclair"); setTimeout(() => { v.remove(); ACT.image(x); }, 260); },
+  // En vidéo à plusieurs, toucher une personne l'agrandit ; retoucher revient à tout le monde.
+  zoomcaze(x, b) { const c = b.parentNode; if (c.classList.contains("films")) c.classList.toggle("zoomee", b.classList.toggle("zoom")); },
   // Appel à plusieurs : la personne ajoutée sonne, puis entre. Les cases gardent la même taille.
   ajouteappel(x) { const l = CONTACTS.filter((k) => !(x.salle || [x.qui]).includes(k)); x.feuille(`<h2>Ajouter à l'appel</h2>${l.length ? liste(l, "entreappel") : `<p class="vide">Tous tes contacts sont déjà là</p>`}`); },
   entreappel(x, b) { const k = b.dataset.k, e = $(".appel", x.el); x.ferme(); const la = x.salle || [x.qui];
