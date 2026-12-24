@@ -144,11 +144,33 @@ purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
 
 1. **Rangement de l'état gardé** : actions « ranger cette conversation » (chiffrée, version lue), entrées « rangé »
    ou « conflit », empreinte du compte, effacement des copies JSON des secrets. Avec la tranche suivante.
-2. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes) : une opération à la fois
-   par conversation, mise en boîte d'envoi puis dépôt, échéances des minuteurs, retour par le point de reprise et
-   rechiffrement (`retenus`, `recents`), demande en cours et son abandon, retour borné puis `perdue`, pose du
-   point, trames volatiles. C'est elle qui répondra aux étapes du transport et tiendra `Garde`. S'appuie sur
-   `engine/salon` (`conversation.rs`, `trame4.rs`, `point.rs`).
+2. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
+   `conversations.test.ts`, 1 631 lignes) : pas commencé. Trop gros pour une seule tranche ; découpe proposée, chaque
+   part avec ses scénarios repris du test du site :
+   1. file d'opérations par boîte (une à la fois, « gardé avant envoyé »), réponses aux étapes du transport
+      (`Retirer`, `Recevoir`, `Volatile`, `AJour`, `Trou`, `Refus`), envoi d'un message, profil dû, Commit de soi
+      toutes les heures, purge des clairs à l'échéance, `remise` ;
+   2. retour par le point de reprise (borné à 24 h ou 3 « boîte inconnue », `perdue`), rechiffrement (`retenus`,
+      `recents`), retour de l'autre, autre appareil du compte ;
+   3. demande en cours : création, abandon après 29 jours ou boîte inconnue, demande remplacée ; actions vers le
+      coffre privé (`S_conv`, contact), en attendant le port des coffres ;
+   4. trames volatiles des appels, puis blocage d'une identité (blocage en attente gardé et rejoué, effets de
+      `BoiteFermee`, boîte inconnue après purge = conversation finie).
+
+   À décider avant de coder :
+   - **aléa de MLS** : `engine/salon/src/conversation.rs` tire son aléa dans OpenMLS. La machine des conversations
+     ne peut donc pas être « sans aléa caché » comme le transport, et ses vecteurs ne peuvent pas donner les
+     octets des trames. Proposition : la machine tient les `Conversation` du salon ; ses scénarios font parler deux
+     appareils à travers un faux serveur (comme `conversations.test.ts`) et les vecteurs ne portent que ce qui ne
+     dépend pas de l'aléa (ordre des actions, état gardé hors `mls` et trames) ;
+   - **rangement chiffré** : sur le site, la clé AES-256-GCM est non extractible et tenue par le navigateur.
+     Proposition pour les apps : le chiffrement reste à l'app (trousseau du système) ; le moteur rend l'action
+     « ranger » avec les octets JSON dans un tampon effacé après usage, la version lue et l'empreinte du compte, et
+     reçoit « rangé » ou « conflit ». Sinon : chiffrer dans le moteur avec une clé donnée par l'app (nouvel usage de
+     crypto, accord du propriétaire requis) ;
+   - **copies JSON des secrets** : écrire le JSON de l'état à la main dans un tampon effaçable (comme
+     `messages_conv.rs`), et lire avec la lecture stricte du salon qui efface son arbre (`Strict`, `effacer`,
+     aujourd'hui privés à `shhdrop-salon` : visibilité `pub` à ouvrir, ou les recopier ici).
 3. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,
    QR, envoi et relève des demandes, décisions, KeyPackages. Événements nouveaux : réponses HTTP de l'annuaire.
 4. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
@@ -156,17 +178,10 @@ purges et sorties ; les cas `refus_moteur` y sont bien acceptés.
 5. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
    à la fois, occupé, manqué ; le média reste à l'app.
 
-6. **Blocage et nettoyage** (conception du 24 décembre §7, D42-143 à D42-146, D42-150 ; pas commencé) : sortes
-   nouvelles « blocage » et « nettoyage » à côté de `engine/salon/src/messages_conv.rs`, et leurs effets ici. Le
-   transport est prêt (`FermerBoite`, signal `BoiteFermee`). À trancher avant de coder :
-   - fermer la boîte efface aussi, dans la même transaction du serveur, le message « blocage » qui y attend : un
-     téléphone absent ne reçoit que « fermée » (`0x88`). « Tu as été bloqué » doit donc pouvoir venir de `BoiteFermee`
-     seul ; le message chiffré ne sert qu'à un téléphone connecté à cet instant ;
-   - où « Tu as été bloqué » est gardé (il doit survivre à la conversation effacée, et suivre la personne d'un
-     appareil à l'autre : coffre privé, pas encore porté) ;
-   - blocage décidé hors ligne : la fermeture doit être gardée et rejouée jusqu'à la réponse du serveur, alors que la
-     discussion a déjà disparu de l'écran (champ nouveau dans l'état gardé) ;
-   - « nettoyage pour nous deux » : ce que deviennent les envois encore en boîte d'envoi chez celui qui le reçoit.
+6. **Blocage d'une identité** (conception du 24 décembre §7, « Blocage, mise en œuvre ») : avec la part 4 de la
+   boîte d'envoi. « Tu as été bloqué » vient de `BoiteFermee` seul ; mention gardée par une action vers l'app tant
+   que le coffre privé n'est pas porté ; blocage hors ligne gardé dans l'état et rejoué. Le « nettoyage pour nous
+   deux » n'a pas encore de format.
 
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
 repris sous le même nom, un fichier de vecteurs « événements → actions ». Quand plusieurs modules existeront,
