@@ -27,7 +27,7 @@ Numéros : D42-123 à D42-152.
   récente d'abord. Favori : une étoile jaune dans la fiche, 6 au plus. « Notes pour moi » : un bouton en haut de Discussions.
 - **D42-127, « Épingler 24 h »** remplace « garder un message » : un seul message à la fois, en haut de la conversation
   et sur la bulle, puis il s'efface comme prévu. Le bandeau en haut ne se voit que chez celui qui a épinglé ; l'autre voit
-  seulement, sur la bulle, que ce message a été épinglé (D42-152, lecture de l'assistant à confirmer).
+  seulement, sur la bulle, que ce message a été épinglé (D42-152, confirmé le 24 décembre).
 - **D42-128, non-lus.** On arrive en bas, sur le dernier message. Si le premier message pas encore vu est plus haut que
   l'écran, une bulle flottante en haut le dit (« 6 messages non lus ») et y remonte ; elle part dès qu'il a été vu. Un
   bouton rond ramène en bas, avec le nombre de non-lus restants.
@@ -103,8 +103,9 @@ Numéros : D42-123 à D42-152.
 - **D42-150, rien ne reste chez la personne bloquée** (décision du 24 décembre) : pas de délai de 24 h en lecture seule.
   Qui veut garder une preuve signale ou capture avant de bloquer ; la confirmation du blocage le rappelle.
 - **D42-151, groupe commun.** Dans un groupe où se trouve une personne que j'ai bloquée, je ne vois pas ses messages et
-  elle ne voit pas les miens. En appel de groupe, je ne l'entends ni ne la vois, et elle ne m'entend ni ne me voit : mon
-  téléphone ne lui envoie ni son ni image, et ne joue pas les siens. En entrant dans l'appel, je suis prévenu qu'elle y est.
+  elle ne voit pas les miens. En appel à plusieurs, les deux ne sont jamais ensemble : tant que l'une est dans l'appel,
+  l'autre ne peut ni être invitée ni rejoindre (« Ne peut pas rejoindre cet appel pour l'instant », sans dire pourquoi) ;
+  dès que la première est partie, l'autre peut entrer. La première arrivée reste.
 - **D42-146.** Réglages, Confidentialité, « Personnes bloquées » : une page avec le nom affiché, le nom de compte, la
   date, et « Débloquer ». Débloquer ne rend ni les messages ni le contact.
 
@@ -152,9 +153,9 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
   capturer avant. Le signalement (MSG §10) doit donc rester possible **avant** le blocage et être proposé dans la
   confirmation. Celui qui menace puis bloque efface ses menaces chez sa victime : limite acceptée (D42-150).
 - **Groupe commun** (D42-151). Les messages sont cachés par l'app, pas par le chiffrement : tous les membres ont la clé du
-  groupe, une app modifiée les lirait. En appel, ne pas envoyer son flux à une personne est réel si chaque téléphone envoie
-  son flux à chacun ; si un relais redistribue les flux, c'est au relais de ne pas le lui transmettre (à vérifier avec
-  l'architecture des appels à plusieurs). Les autres membres entendent les deux : la conversation peut leur sembler décousue.
+  groupe, une app modifiée les lirait. En appel, le refus d'entrer laisse deviner aux autres qu'un blocage existe entre deux
+  membres, sans dire lequel a bloqué. La personne bloquée qui entre la première tient l'autre dehors : limite acceptée, les
+  appels à plusieurs étant rares.
 - **Traduction et lecture d'un vocal** demandent un modèle sur le téléphone : taille, langues et appareils couverts ne
   sont pas mesurés. Si le téléphone ne peut pas, la fonction n'est pas proposée ; rien n'est jamais envoyé à un serveur.
 - **Changeur de voix** : « Voix modifiée » est affiché par l'app de l'autre ; ce n'est pas une preuve.
@@ -163,7 +164,7 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 ## 13. Ouvert
 
 1. Appel à plusieurs : 8 personnes en audio et en vidéo (proposé, pas confirmé).
-2. Épingle 24 h : confirmer la lecture de D42-152. Carte des proches en cinquième onglet ?
+2. Carte des proches en cinquième onglet ?
 3. Une seule tentative sur le code d'un message protégé : garder, ou 3 essais ?
 4. Mode sans réseau et relais : plus tard, après un essai sur deux vrais téléphones.
 
