@@ -155,7 +155,7 @@ Numéros : D42-123 à D42-152.
   bulle : jamais sur l'image, qu'une autre image pourrait imiter. Une photo venue de la galerie n'en a pas. Un toucher
   dit qui l'a prise et quand ; l'heure de prise est écrite à côté de la marque, et la marque se retrouve en haut de la
   photo ouverte en grand.
-- Photo d'un écran : le téléphone cherche, sur l'appareil, les signes d'une image re-photographiée (surface plate et
+- Photo d'un écran ou d'une feuille imprimée : le téléphone cherche, sur l'appareil, les signes d'une image re-photographiée (surface plate et
   proche mesurée par la profondeur ou par le léger mouvement entre plusieurs vues, trame de pixels, moiré, bandes de
   rafraîchissement, bord d'écran). Au moindre doute, la photo part sans marque, sans accuser personne. Réduit
   beaucoup la triche, ne la supprime pas ; à mesurer sur de vrais téléphones.
@@ -177,7 +177,7 @@ Numéros : D42-123 à D42-152.
   (les clés doivent exister avant la coupure), mais les relais n'ont pas à être des contacts : ils portent un paquet
   chiffré sans savoir de qui ni pour qui. Relayés de téléphone en téléphone : texte, position et « Je vais bien ». Entre
   deux téléphones à portée l'un de l'autre, le Bluetooth sert à se trouver puis un lien Wi-Fi direct porte un vocal
-  court ou une photo réduite (sûr entre iPhone, et entre Android ; entre iPhone et Android à vérifier). Fichiers et
+  court ou une photo réduite (décision du 24 décembre ; ce qui est trop gros est bloqué) (sûr entre iPhone, et entre Android ; entre iPhone et Android à vérifier). Fichiers et
   appels désactivés. Portée, délais et batterie à mesurer sur de vrais téléphones.
 
 ## 9 quinquies. App authentique seulement (décision du 24 décembre, D42-155, à concevoir)
@@ -189,7 +189,7 @@ Numéros : D42-123 à D42-152.
 - Le serveur continue de ne faire confiance à aucun client : toutes ses limites restent vérifiées de son côté.
 - Limites : aucune attestation n'est infaillible (un téléphone débridé peut parfois la tromper) : cela rend la triche
   rare et coûteuse, pas impossible. Apple ou Google apprennent qu'un téléphone utilise l'app, jamais ce qui s'y dit. Les
-  Android sans services Google sont exclus, sauf décision contraire. L'attestation ne doit pas pouvoir relier un compte
+  Android sans services Google sont exclus (décision du 24 décembre). L'attestation ne doit pas pouvoir relier un compte
   à ses jetons anonymes : à vérifier à la conception.
 
 ## 10. Refusé par le propriétaire
