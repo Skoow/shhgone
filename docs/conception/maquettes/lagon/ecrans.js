@@ -170,7 +170,7 @@ const ACT = {
   },
   // Dans la maquette, le code 0000 et la réponse « faux » sont les mauvaises réponses.
   motouvre(x, b) {
-    const f = b.parentNode, i = $("input", f); if (!i.value) return i.focus(); const s = $(".scelle", f.parentNode), c = SCELLES[s.dataset.n], m = f.closest(".b");
+    const f = b.parentNode, i = $("input", f); if (!i.value.trim()) return i.focus(); const s = $(".scelle", f.parentNode), c = SCELLES[s.dataset.n], m = f.closest(".b");
     if (/^(0000|faux)$/i.test(i.value.trim())) { m.insertAdjacentHTML("afterend", sys(ic("lock-simple") + (c.q ? "Mauvaise réponse" : "Mauvais code") + " : message effacé")); return x.efface(m); }
     devoile(x, s, c);
   },
@@ -335,7 +335,7 @@ const CLE = "K7QF-3MWX-9RTB-H2VN-6PDZ-4CS";
 const PRIS = new Set(["lina", "max34", "awa", "hugo"]), ANNU = ["zoe.m", "zoelie", "martin.l", "marie_d", "marius"];
 const SAISIE = {
   idnom() {},
-  codeprot(x, i) { i.value = i.value.replace(/\D/g, ""); if (i.value.length === 4) ACT.motouvre(x, i); },
+  codeprot(x, i) { i.value = i.value.replace(/\D/g, "").slice(0, 4); if (i.value.length === 4) ACT.motouvre(x, i); },
   minutes(x, i) { i.value = i.value.replace(/\D/g, ""); $("[data-a=delaiok]", x.el).disabled = !(+i.value >= 1 && +i.value <= 59); },
   motprot(x) { const q = $("[data-id=question]", x.el); $("[data-a=motenvoie]", x.el).disabled = $("[data-id=reponse]", x.el).value.trim().length < 3 || (!q.parentNode.hidden && q.value.trim().length < 3); },
   mots: (x, i) => { i.nextElementSibling.textContent = i.value.length + "/200"; },

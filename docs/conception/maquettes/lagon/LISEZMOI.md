@@ -96,6 +96,10 @@ d'exemple.
   les petites caméras des autres restent en colonne à droite, toucher ou glisser le doigt dessus change la personne vue en grand ;
   un appui long déplace cette colonne : lâchée, elle se range le long du bord le plus proche (à droite, à gauche, en ligne en haut ou en bas) ;
   un bouton en haut à droite cache les petites caméras ; ma caméra reste en bas à droite.
+- 24 décembre (corrections après tests) : une personne bloquée disparaît aussi de l'historique des appels ; bloquer depuis les demandes
+  l'ajoute à « Bloqués » ; un message protégé ne se copie pas, ne s'épingle pas, ne se sélectionne pas (menu : « Supprimer » seul) ;
+  une réponse faite d'espaces n'est pas une réponse ; code limité à 4 chiffres même collé ; rouge lisible en thème clair ; zone de
+  toucher agrandie pour « Traduit » et « Lire ».
 - 24 décembre (décisions du propriétaire) : appel et vidéo dans une seule capsule avec un trait au milieu, comme celle du nom. Demandes
   répétées : « ×3 » à côté du nom. Vocal reçu : le rond « Aa » devient une pastille « Lire » au pied de la bulle, comme « Traduit ».
 - 24 décembre (décisions du propriétaire) : teintes du message protégé tirées du thème choisi (moins d'écart avec les bulles), heure

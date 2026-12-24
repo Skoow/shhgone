@@ -661,3 +661,7 @@ mark{background:var(--clair);color:inherit;border-radius:5px;padding:0 2px}.nuit
 /* « Lire » un vocal : même pastille que « Traduit », au pied de la bulle. */
 .peau:has(.voc .lire){min-width:196px}.app .voc .lire{position:absolute;left:12px;bottom:8px;z-index:1;width:auto;height:20px;display:flex;align-items:center;gap:4px;padding:0 8px 0 6px;border-radius:10px;font-size:12px;font-weight:600;color:var(--gris);background:none!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 34%,transparent)!important}.app .voc .lire .ic{width:13px;height:13px}.voc .lire i{font-style:normal}
 .voc .lire[aria-expanded=false] i+i,.voc .lire[aria-expanded=true] i:first-of-type{display:none}.app .voc .lire[aria-expanded=true]{color:var(--action)}
+/* Rouge lisible dans les deux thèmes ; pastilles « Traduit » et « Lire » : zone de toucher agrandie. */
+.app{--brx:#B3243F}.nuit .app,.app.nuit{--brx:#FF8F9C}
+.resul .li[disabled] .m span,.resul .li[disabled]>.ic{color:var(--brx)}.fois{color:var(--brx);box-shadow:inset 0 0 0 1.2px var(--brx)}.app :where(.dem .rond.d){color:var(--brx)!important}
+.trb::after,.voc .lire::after{content:"";position:absolute;inset:-12px -8px}
