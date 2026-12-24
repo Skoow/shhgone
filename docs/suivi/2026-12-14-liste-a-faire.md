@@ -5,7 +5,7 @@ Liste unique, réunie à partir de : `docs/suivi/reste-a-faire.md`, `docs/suivi/
 idées reprises de Privixa), `docs/recherche/Messageries qui ont échoué et solutions.md`.
 Les décisions encore ouvertes sont posées au propriétaire avant tout développement.
 
-**Reprise du 19 décembre 2026 : lire d'abord `docs/suivi/2026-12-19-reprise.md` (ce qui reste à finir, à faire et à discuter).**
+**Ce fichier est le journal des décisions. Ce qui reste à faire est dans `docs/suivi/reste-a-faire.md` (24 décembre 2026).**
 
 ## 1. Fait aujourd'hui (14 décembre)
 - Audit : limite des notes vocales, panique de l'historique rattrapée, `form-action 'none'`.

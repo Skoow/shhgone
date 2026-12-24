@@ -35,11 +35,11 @@ Depuis la dernière version installée sur le serveur :
 1. **Adresses en anglais (D42-39)** : routes `/send`, `/room`, `/account`, `/pricing`, API `/api/rooms/…`, `/api/payment/…`. Les anciennes adresses françaises ne doivent plus répondre comme des pages du site.
 2. **Base des comptes au schéma 7 (D42-42)** : migration automatique au démarrage, copie des bases faite avant par le script d'installation (`bases.sh`). Attendu : le serveur a démarré sans erreur de schéma, et la copie d'avant migration existe (README §3.4, D42-32).
 3. **Paiement** : fermé tant que les mentions du vendeur portent « À COMPLÉTER » ; `etat.sh` doit le dire fermé (ou en essai si `SHH_PREPROD_PAIEMENT_ESSAI=1`).
-4. **Sauvegarde** : README §12.4, la sauvegarde de la nuit existe et date de moins de 24 h (si elle est configurée ; sinon le signaler comme point bloquant de `docs/suivi/avant-production.md` §2).
+4. **Sauvegarde** : README §12.4, la sauvegarde de la nuit existe et date de moins de 24 h (si elle est configurée ; sinon le signaler comme point bloquant de `docs/suivi/reste-a-faire.md` §6).
 
 ## 4. Ce que cette session ne peut pas vérifier
 
-À laisser au propriétaire, sur de vrais appareils, avec le lien d'accès qu'il ouvre lui-même (`docs/suivi/avant-production.md` §3, README §15.4) : envoi et ouverture d'un partage, compte par passkey, salon sur deux appareils, coupure réseau pendant un envoi, redémarrage de la machine, paiement d'essai, appel entre deux réseaux.
+À laisser au propriétaire, sur de vrais appareils, avec le lien d'accès qu'il ouvre lui-même (`docs/suivi/reste-a-faire.md` §6, README §15.4) : envoi et ouverture d'un partage, compte par passkey, salon sur deux appareils, coupure réseau pendant un envoi, redémarrage de la machine, paiement d'essai, appel entre deux réseaux.
 
 ## 5. Compte rendu attendu
 

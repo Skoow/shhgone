@@ -1,242 +1,176 @@
-# Reste à faire (tenu à jour : on retire ce qui est fait)
+# Reste à faire
 
-Mis à jour le 12 décembre 2026. Les améliorations relevées en chemin sont en fin de fichier.
+Mis à jour le 24 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
+Une ligne par tâche, avec l'endroit où elle est décrite. Une tâche faite est retirée, pas cochée.
 
-## 1.0.8 : avancement
-Décisions du 12 décembre : travail sur `main` ; push après chaque lot validé en captures, tests seulement à
-la fin (suite complète et CI avant l'étiquette) ; barre du bas en ordre fixe (Nouveau, Partages, Salons,
-Compte, Déconnexion) ; un nouvel arrivant dans un salon ne lit pas les messages d'avant son arrivée.
-Captures : `web/ui-e2e/revue.spec.ts` (SHH_REVUE=1). Lots 1 à 3 faits et poussés.
-- [ ] Lot 4, Salons (en revue ; 2 commits locaux, pas encore poussés). Fait : liste sans filtres, logo, date
-  de fin, sablier sous 1 h, ⋮ sur la ligne du salon (ordinateur) ; sans session : passkey seule au centre ;
-  en-tête : membres en ligne (pseudos jusqu'à 3, sinon le nombre), bulle Fichiers ; ⋮ admin (Inviter,
-  Mettre en sourdine, Paramètres, Vérifier le chiffrement), ⋮ membre (Membres, sourdine, vérifier,
-  Quitter) ; Détruire seulement dans les Paramètres ; nom changé dans les Paramètres ; Invitez : QR centré
-  et nouveau lien. Reste (retours du 12 décembre) :
-  - en-tête sur 3 lignes : nom, qui est en ligne, temps restant du salon ; téléphone : pastilles
-    entrelacées au lieu des pseudos ;
-  - Paramètres : nom affiché avec un crayon dans une petite carte, champ seulement en édition ;
-  - « Signaler ce salon » : dans le ⋮ du membre (plus dans Membres) ;
-  - en bas à gauche du fil : pastille, pseudo et action (« écrit… », « enregistre un vocal… »,
-    « envoie un fichier… ») : nouveaux signaux chiffrés entre membres ;
-  - bulle d'un message : temps restant avant effacement en haut à droite, dans une petite pastille ;
-  - moteur : UN code du salon (epoch authenticator MLS) au lieu d'un code par membre ;
-  - effacement après lecture : « Dès lu · 5 min · 1 h » (« Dès lu » remplace 1 min, quelques secondes
-    pour finir de lire).
-- [ ] Lots 5 à 9 : interface des appels, bugs des salons (dont la synchro ordinateur ↔ téléphone, plus bas),
-  messagerie phase 2, port 443, tests complets.
-- À reparler plus tard (demande du propriétaire du 12 décembre, rien de décidé) : évolution du service
-  (particuliers ou professionnels, liens entre Partages et Salons, contacts, conversations à deux).
-- À revoir aux tests de la fin : tests qui attendent l'ancien interrupteur du thème (role=switch),
-  l'ordre alphabétique de la barre du bas, le pied de page sur toutes les pages, `data-offers-pieces`, le
-  schéma de « La vie d'un lien », `data-vues`, `data-share-remove`, `shares.vue.*`, `shares.recus.empty.*`,
-  le volet « Ouverts », `data-pw-off`, le bouton « Salon » de l'envoi, `data-share-tag`, la ligne de fin
-  de Lien prêt ; salons : filtres retirés, crayon du nom (`data-salon-renommer`), codes dans Membres,
-  « Couper le son » dans les Paramètres (`data-opt-notif` passé dans le ⋮), `data-opt-fichiers`,
-  `data-opt-detruire`, libellés « 1 min après lecture » ; clés i18n devenues inutiles (`ready.col.when`,
-  `ready.selfdestruct`, `ready.left`, `shares.tag.on/off`, `salon.code.plus`, `salon.code.createur`,
-  `salon.code.voir`, `salon.code.annuler`, `salon.regle.honnete`, `salon.nom.renommer/nommer/annuler`).
+Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.md` ; « DEC » =
+`docs/conception/specs/2026-12-24-messagerie-decisions-design.md` (prime sur MSG) ; « journal » =
+`docs/suivi/2026-12-14-liste-a-faire.md` (journal des décisions, non réécrit) ; « README » = `deploy/README.md`.
 
-## Audit de sécurité du 12 décembre (demande du propriétaire, 20 points)
-- [ ] Rapport au propriétaire, point par point.
-- Corrigé (non poussé) : relecture OxaPay qui refuse une facture du bac à sable quand le service est réel
-  (et l'inverse) ; limite des échecs de connexion par passkey réservée d'un coup (plus de requêtes
-  simultanées qui passent toutes) ; en-têtes de sécurité ajoutés par Caddy aux réponses d'erreur que le
-  serveur Go écrit avant ses gestionnaires (400, 431) et à ses propres 413/502.
-- [x] Notes vocales des salons (point 12) : 3 notes en cours au plus par place, 60 commencées par heure
-  et par connexion (180 par /48) ; toujours hors des budgets d'octets (14 décembre).
-- [x] Réexamen des 5 exceptions Rust (14 décembre) : aucun correctif atteignable avec OpenMLS 0.9.2 (seule
-  la préversion 0.10.0-rc.2 avance) ; nouvelle date le 15 janvier 2027 dans `engine/.cargo/audit.toml` et
-  `deploy/osv-exceptions.txt`.
-- [ ] Propriétaire : `libcrux-sha3` 0.0.10 est compilé et exécuté dans le salon (dépendance obligatoire de
-  hpke-rs 0.7.0 : SHAKE256 de la dérivation des clés HPKE X-Wing de la suite 0x004E), contrairement à
-  « libcrux non utilisé » (revue du 1er décembre) et à la règle « jamais libcrux » ; hpke-rs 0.8 le garde
-  (0.0.13). Décider : exception écrite, ou correctif à proposer en amont.
-- [x] `altcha-lib-go` retiré (14 décembre, décision du propriétaire, option B de la revue
-  `docs/conception/revues/2026-12-14-revue-altcha-v2.md`) : format ALTCHA v1 refait avec `crypto/sha256` et
-  `crypto/hmac` dans `server/internal/captcha`, vecteurs relevés avec la v1.0.0 ; GO-2026-7011 sans objet.
-- [ ] Propriétaire : anciennes branches encore sur GitHub (`plan-1-*`, `plan-2-ecrans`, 3 branches Dependabot,
-  branche locale `s3-paypal-connu`) : elles gardent l'historique d'avant le 2 décembre ; à supprimer.
+État : version en ligne `web-v1.0.7` (11 décembre), rien d'étiqueté depuis. Relecture intégrale du 23 décembre
+finie et corrigée (`docs/suivi/2026-12-23-relecture-integrale.md`). Messagerie : moteur, annuaire, transport et
+appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes) est laissé tel quel, sauf sécurité
+(journal §5, 14 décembre).
 
-## Version 1.0.6 (correctif d'installation)
-L'installation de la 1.0.5 s'est arrêtée le 10 décembre : « ARRÊT : des fichiers ont changé ».
-Rien de suspect : les 328 fichiers changés sont ceux de la mise à jour, mais le contrôle n'en listait
-que 200 et ne pouvait donc pas accepter les 128 autres (corrigé : `integrite.sh verifier
---sans-courriel` liste tout). Le site tourne toujours en 1.0.4. **Ne pas lancer `urgence.sh
-integrite`** pour ce cas : il prendrait la mise à jour pour une compromission.
-L'étiquette `web-v1.0.5` reste en place, sans être installée.
+## 1. Bloque une mise en ligne
 
-Commandes, dans l'ordre (serveur : en root, `sudo -i`, dans sa propre fenêtre SSH) :
-1. Fait le 10 décembre : copie du dépôt remise sur la 1.0.4, droits de tous les fichiers du dépôt remis
-   à ceux de git (644 et 755 ; les 0600 venaient de la 1.0.1), base d'intégrité refaite avec la liste
-   exacte, contrôle « rien de changé » ; `SHH_VOLUME_UUID` ajouté (base `ea5c-9ebe-86af-d8aa`) ;
-   `/root/attendu-1.0.4` supprimé ; versions du système notées dans `deploy/README.md`.
-2. PC (`C:\Users\Skoo-PC\shhgone`), commit `1893fa474d64300c5200af0ef7bd6056d4bcb1b1` (CI verte, tests navigateur compris) :
-   `git fetch origin`, `git tag web-v1.0.6 1893fa474d64300c5200af0ef7bd6056d4bcb1b1`, `git push origin web-v1.0.6`.
-3. Serveur : `cd /opt/shhdrop && git fetch origin && deploy/maj.sh 1.0.6 1893fa474d64300c5200af0ef7bd6056d4bcb1b1`.
-4. Serveur, après l'installation :
-   - facultatif : jeton GitHub du rapport du lundi, `deploy/README.md` « Jeton GitHub en lecture
-     seule » étapes 1 à 5, puis `cd /opt/shhdrop && deploy/secret.sh alerte_github_jeton` (saisie masquée) ;
-   - e-mail d'essai : `/opt/shhdrop/deploy/alerte.sh --essai` ;
-   - `reboot` au moment choisi (règles d'audit) ; l'e-mail « le serveur a redémarré » qui suit est normal.
+- Job `ui` de la CI rouge sur `main` (plusieurs tests navigateur) : à corriger, aucune étiquette avant un workflow
+  `ci` entièrement vert, job `ui` compris (`docs/regles-projet.md`, « Git »).
+- Tests navigateur des salons aux scénarios périmés (8, relevés le 19 décembre) : à reprendre ou à retirer avec les
+  salons (`docs/suivi/2026-12-19-reprise.md`, tâche 14).
+- Propriétaire : installer cosign v3.1.6 sur le serveur avant la prochaine installation, dans l'ordre du README (§3.2).
+- Avant de publier la nouvelle page d'accueil : ce qu'elle montre doit exister dans le produit (journal, 23 décembre ;
+  `docs/conception/specs/2026-12-16-accueil-design.md`).
 
-## 1.0.7 : correction des appels (11 décembre)
-Commit `7fcb17e9259952b4c8fb71a1237cae65a4bd69ac` : appels ouverts sans paiement, et Go 1.27.5 (correctif de
-sécurité GO-2026-7052). CI verte : contrôle du push, tests navigateur des appels (job `appels`) et test
-« production : paiement fermé ».
-1. PC (`C:\Users\Skoo-PC\shhgone`) : `git fetch origin`, `git tag web-v1.0.7 7fcb17e9259952b4c8fb71a1237cae65a4bd69ac`,
-   `git push origin web-v1.0.7` ; attendre que le workflow `release` soit vert (onglet Actions).
-2. Serveur (root) : `cd /opt/shhdrop && git fetch origin && deploy/maj.sh 1.0.7 7fcb17e9259952b4c8fb71a1237cae65a4bd69ac`.
-3. Vérifier : `deploy/etat.sh` doit dire « appels annoncés par le site : ouverts » ; puis appel réel entre deux
-   appareils, après un rechargement et depuis la page Salons.
-4. Puis l'étape 4 ci-dessus (e-mail d'essai, `reboot`).
+## 2. Sécurité et confidentialité
 
-## Bugs et retours encore ouverts (10 et 11 décembre)
-- [ ] **Bug** (capture du 10 décembre, 22 h 19) : même compte ouvert dans un salon sur l'ordinateur, puis sur
-  le téléphone. Le téléphone affiche « Vous êtes revenu : les messages envoyés avant votre retour ne peuvent
-  pas être relus sur cet appareil », aucun message, et « Doucement : envoi repris dans 1 s » en boucle.
-  Piste : les deux appareils prennent la même place (siège) et se remplacent l'un l'autre à chaque
-  reconnexion, ce qui déclenche le frein d'envoi. À reproduire (test à deux navigateurs, même compte), puis
-  décider : une place par appareil, ou le second appareil prévient que le salon est ouvert ailleurs.
-- [ ] **Bug** (capture du 11 décembre, 1.0.7) : retour dans un salon de la veille, « Vous êtes revenu : les
-  messages envoyés avant votre retour ne peuvent pas être relus sur cet appareil ». Règle (salon v3 §5.3,
-  décision du 6 décembre) : un membre qui revient retrouve tous les messages encore en vie (24 h au plus) ;
-  cette ligne est le repli (état de l'appareil absent, illisible, siège pris ailleurs ou état en retard).
-  Trouver lequel (même compte sur un autre appareil entre-temps ? redémarrage du serveur ?), le reproduire
-  par un test, corriger. Lié au bug « même compte sur deux appareils ». Question au propriétaire : un
-  nouvel arrivant (pas un retour) doit-il lire les messages d'avant son arrivée ? Réponse du propriétaire
-  (12 décembre) : non. Même compte sur deux appareils : la même place, et chaque appareil voit les messages
-  encore à lire et peut envoyer (vrai multi-appareil) ; conception à écrire avant de coder.
-- [ ] **Bug appels en vrai** (11 décembre, 1.0.7 en service) : iPhone Chrome appelle, Firefox sur PC ne voit pas la
-  carte « Décrocher » et ça sonne sans fin chez l'appelant ; iPhone Firefox ↔ iPhone Chrome : ne marche pas
-  non plus. Premier appel du jour, page ouverte, un seul appareil chacun. Au labo, tout passe (WebKit ↔
-  Firefox, 11 décembre, et toute la matrice) : la cause est propre aux vrais appareils ou à la production.
-  Pistes : file d'envoi bloquée après une reprise (rien n'est chiffré avant le Commit de renouvellement),
-  frein d'envoi, minuteries d'iOS. Essai de bout en bout contre la production à faire. Plus aucun essai de
-  navigateur (Firefox, matrice) : décision du propriétaire du 13 décembre, le service ne sera accessible que
-  par les apps natives iOS et Android, pas par le web.
-- [ ] Image de l'appel (corrigée sur `main`) : à essayer sur vrais téléphones ; reste le téléphone tourné en
-  cours d'appel et le même réglage pour les photos et vidéos d'un partage (`web/src/media/capture.ts`).
-- [ ] **Boutons de l'appel sur deux lignes** (demande du 11 décembre) : en haut Micro, Caméra, Haut-parleur,
-  Son ; dessous Ajouter, Raccrocher (rangement à revoir si besoin, mais toujours sur deux lignes).
-  « Haut-parleur » passe le son de l'écouteur au haut-parleur (voir ci-dessous) ; « Son » coupe le son
-  des autres (muet), ce que ne fait pas le bouton « Son » actuel (choix de la sortie audio). Où placer
-  « Retourner » (caméra), à proposer. Captures téléphone et ordinateur.
-- [ ] **Son de l'appel par l'écouteur** (demande du 11 décembre) : sur téléphone, le son sort par défaut de
-  l'écouteur (en haut), le bouton « Haut-parleur » le passe sur le haut-parleur (mains libres). iPhone :
-  `navigator.audioSession` (WebKit) ; Android : à vérifier ; à essayer sur vrais appareils.
-- [ ] **Sonnerie débloquée** : son activé au premier geste dans le salon, sinon mention « Touchez pour
-  activer la sonnerie ». Page fermée : impossible sans notifications push (tiers : Apple, Google) ; décision
-  du propriétaire attendue.
-- [ ] Historique des salons : « Effacer l'historique » (ou retirer un salon terminé) sur un appareil efface aussi
-  sur tous les autres appareils du compte, sans attendre (par la liste de salons chiffrée du compte, déjà
-  synchronisée : le serveur ne voit toujours rien ; les appareils ouverts la relisent aussitôt).
+- 17 demandes de mise à jour Dependabot ouvertes : à trier, celles de sécurité d'abord (GitHub, onglet Pull requests).
+- 5 exceptions d'audit Rust à revoir avant le 15 janvier 2027 (`engine/.cargo/audit.toml`, `deploy/osv-exceptions.txt`).
+- Mises à jour du site et du serveur à faire après lecture des notes de version ; moteur Rust à vérifier
+  (`docs/suivi/2026-12-23-relecture-integrale.md`, dernière section).
+- Scan de secrets à ajouter à la CI (`docs/recherche/privixa/README.md`).
+- Page de politique de divulgation, champ `Policy` de `security.txt` (journal, « Reprise de Privixa »).
+- Plan de continuité à écrire (journal, « Reprise de Privixa »).
+- Clé des demandes de contact changée régulièrement, certifiée par `IK` (acceptée le 22 décembre ; journal §3).
+- Exclure les messages des sauvegardes du téléphone, dans les apps (journal, 23 décembre).
+- Un test « le serveur ne voit rien » par ligne du tableau DEC §11, au moment de coder chaque nouveauté.
+- Audit complet par la session une fois toute l'app finie (journal, 16 décembre au soir).
 
-## En cours (code)
-- [ ] Messagerie des salons, phase 2 (demandes du propriétaire du 10 décembre, choix techniques délégués) :
-  - tous les salons de la liste restent connectés, un WebSocket par salon (décision du
-    propriétaire du 10 décembre : une connexion commune relierait les salons d'une personne aux
-    yeux du serveur). Fait : 32 WebSocket par adresse (au lieu de 8), 64 par /48. Reste : le site
-    garde tous les salons connectés, ceux en arrière-plan allégés ;
-  - un appel qui sonne quel que soit le salon ouvert, et bandeau « Appel en cours » ;
-  - non-lus en direct : pastille avec le nombre sur la ligne de chaque salon, dans la colonne de
-    gauche (logo, nom du salon, membres) ; pas dans le titre de l'onglet ;
-  - notifications pendant que le site est ouvert : « Nouveau message » par défaut ; réglage pour
-    montrer le nom du salon, sa photo et l'auteur ; jamais le texte du message ;
-  - « 1/3 lu », Rechercher, thème dans ⚙.
-- [ ] **1.0.8** (décision du propriétaire du 11 décembre : tout dans la 1.0.8, avec la refonte de l'interface et les
-  e-mails sans répétition). Tout sur le port 443, une seule adresse IP (demande du propriétaire du 10 décembre) : appels
-  ET HTTP/3 sur l'UDP 443, ports 3478 et 49160-49999 fermés de l'extérieur ; restent 22, 80, 443.
-  Tri des paquets dans le noyau (nftables, déjà utilisé), pas de programme maison sur le chemin :
-  le premier paquet d'un flux UDP 443 décide (deux premiers bits à 00 : STUN, vers le relais ;
-  sinon QUIC, vers Caddy), puis tout le flux suit (conntrack) ; l'adresse d'origine est gardée.
-  À prouver par des tests : HTTP/3 et appels ensemble, limites par adresse intactes, trafic entre
-  deux relais dans le serveur, essais sur vrais appareils. Secours TCP 443 pour les appels
-  (réseaux sans UDP) : module Caddy `caddy-l4`, seulement après revue de chaîne d'approvisionnement.
-  Validé par le propriétaire le 10 décembre (nftables pour l'UDP, caddy-l4 pour le secours TCP).
-  HTTP/3 partout où le navigateur le prend : pages, fichiers, envois et réceptions des partages
-  (vérifier l'annonce Alt-Svc et le repli HTTP/2). Connexion des salons : WebSocket ne passe pas
-  en HTTP/3 dans les navigateurs ; WebTransport seulement s'il marche dans TOUS les navigateurs
-  (Safari compris), sinon WebSocket gardé (même règle que le post-quantique des appels).
+## 3. Exactitude
 
-## Prochain chantier (après validation du propriétaire)
-- [ ] Conception de la messagerie des apps (décisions du propriétaire, 14 décembre) : plus de lien
-  de salon pour qui a un compte, on crée une conversation avec un contact, comme une app de
-  messagerie ; sans compte, pas de salon (donc ni contact ni conversation à deux). Ajout d'un
-  contact : en personne par QR code ou NFC (apps) ; à distance par recherche de pseudo, « comme sur
-  Snap ». Risques à traiter dans la conception : un annuaire de pseudos dit qu'un compte existe
-  (recherche exacte seulement, jamais par préfixe ni liste ; limite de recherches ; choix « ne pas
-  être trouvable ») ; demande de contact à accepter avant tout message (harcèlement) ; le serveur ne
-  doit pas connaître qui parle à qui (identifiants anonymes de conversation, jamais les comptes).
-  Puis la page d'accueil, centrée sur la messagerie et le téléchargement des apps.
-  Conversations durables (14 décembre) : plus de durée de conversation ni de suppression de
-  conversation à vendre ; seuls les messages s'effacent (minuteur « Dès lu · 5 min · 1 h »). Offres
-  à revoir : fichiers plus gros, groupes plus grands, minuteurs plus longs ; les appels audio et
-  vidéo restent gratuits pour tous ; la sécurité ne se paie jamais. À concevoir : effacement d'une
-  conversation après des mois sans activité, bloquer un contact, quitter une conversation,
-  signalement d'une conversation durable, passes déjà vendus honorés. Page « Partages » : retrait
-  proposé (en attente de la réponse du propriétaire).
-  Offres (14 décembre, proposition du propriétaire) : une offre gratuite avec tout (messagerie,
-  appels audio et vidéo, fichiers) et une seule offre payante pour le confort : plus de thèmes et
-  d'icônes de l'app, pseudo modifiable à volonté, minuteurs de 1 jour et 7 jours. Fichiers :
-  5 Go au plus par fichier, 10 Go par jour en gratuit ; un fichier s'efface au premier des deux :
-  fin du minuteur de son message, ou téléchargement. Points à trancher dans la conception : fichier
-  dans un groupe (effacé quand tous l'ont téléchargé, pas au premier) ; durée maximale d'un fichier
-  jamais ouvert ; comptes gratuits créés en nombre pour remplir le disque (limite à la création
-  des comptes, garde globale du disque) ; délai avant qu'un pseudo abandonné soit repris
-  (usurpation).
-  Décisions du 14 décembre (après l'enquête `docs/recherche/`) : empêcher les captures d'écran
-  (apps : blocage sur Android, détection et voile sur iPhone, qui ne sait pas bloquer ; site :
-  impossible, à dire honnêtement dans le « i ») ; traduction d'un message à la demande, faite
-  sur l'appareil (modèles ouverts, servis par notre serveur, jamais de service tiers), aussi
-  sur le site.
-- [ ] Couche post-quantique SFrame sur les appels : reportée à une prochaine version (décision du
-  propriétaire, 9 décembre). Seulement si le choix marche dans TOUS les navigateurs (Brave, Firefox,
-  Chrome, Safari, Edge ; PC, Mac, iPhone, Android) ; sinon, on ne la met pas. Conception à reprendre.
-- [ ] Masquer quand on parle : retirer `ssrc-audio-level` et passer Opus en débit constant. Même
-  condition : reporté, seulement si compatible avec tous les navigateurs.
+- D42-148 pas encore appliquée dans le code : vie d'une boîte 395 jours à porter à 430 (`server/internal/boites/purge.go`),
+  `parcoursRetenu` à retirer (`web/src/account/session.svelte.ts`), un téléphone à la fois par compte (DEC §9).
+- Pages du site : « 13 mois » sans connexion, alors que le code efface à 14 mois (`web/src/routes/pages/content.ts`,
+  `server/internal/compte/effacement.go`) ; à aligner après la décision du §7.
+- Offres Plus et Pro encore affichées par le site alors qu'elles n'existent plus (`web/src/routes/Offres.svelte`,
+  `Achat.svelte` ; journal, 16 décembre au soir) ; conception du paiement à nettoyer.
+- Écarts DEC §14 à reporter dans MSG, section par section, au moment de coder.
+- MSG §7 à mettre à jour (« En ligne à… ») et format `demande-v1` à compléter (mot de 200 caractères) (journal, 22 décembre).
+- `docs/regles-projet.md` à mettre à jour quand les salons sont retirés et quand les délais du verrou sont tranchés (DEC §14, §7 ci-dessous).
+- Mineurs reportés du lot du 16 décembre (`docs/suivi/2026-12-19-reprise.md`).
+- Petits points de l'étape 1 : avis gosec, `TestMalveillantPayerPlus` instable, test du 503 de l'annuaire par HTTP,
+  `Sorte.String()` (journal §5, « Petits points »).
+- Restes reportés au plan B (plusieurs appareils, KeyPackages par appareil, QR avec entrée d'annuaire signée, contenu du
+  coffre, bourrage des Commits de groupe) (journal §3 et « étape 2 : restes »).
+- Tableau d'administration : octets de la messagerie (noté le 19 décembre, sans autre description).
 
-## À décider par le propriétaire
-- [ ] Bibliothèque de chiffrement SFrame : nouvelle exception à la règle « aucune crypto maison ».
-- [ ] Audit, points faibles :
-  - drapeau `vocal` visible du serveur ;
-  - le test bloquant des pièces doit passer par le vrai format.
+## 4. Messagerie (ordre de construction)
 
-## Code serveur restant
-- [ ] Facultatif : journal des suppressions côté serveur.
+Écrans dessinés en maquette et validés avant tout code (`docs/conception/maquettes/lagon/`, journal, 22 décembre).
 
-## Tâches du propriétaire (serveur et essais)
-- [ ] Sauvegardes : rétention de 30 jours chez le fournisseur de stockage.
-- [ ] OxaPay : aucune clé de retrait, 2FA, liste blanche.
-- [ ] Commandes du serveur pour la 1.0.6 : voir « Version 1.0.6 » en haut.
-- [ ] QR : essai de lecture avec l'appareil photo d'un iPhone et d'un Android.
+1. Conversation à deux : écran, réponses, réactions, modifier, supprimer pour moi ou pour les deux, recherche sur
+   l'appareil (MSG §8 ; DEC §1 à §3).
+2. Contacts, demandes, profil avec les deux noms et le QR (MSG §6 ; DEC §2, D42-129).
+3. Appels à deux dans ces écrans (`web/src/messagerie/appels.ts`), sans dépendre de `web/src/salon/appel.ts`
+   (MSG §9 ; journal, 19 décembre).
+4. Groupes à administrateurs, 200 personnes (MSG §8 bis ; DEC D42-151 ; journal, 22 décembre, huitième retour).
+5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par QR
+   (MSG §5 ; journal §5 et « étape 2 : restes »).
+6. Fichiers jusqu'à 5 Go, parcours « Télécharger ? », test `fichier_efface_a_la_fin_du_minuteur` (MSG §9 ; journal,
+   16 décembre au soir).
+7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; nombre de personnes au §7).
+8. Identités multiples : sous-projet à part, avec conception et revue de sécurité (DEC §6, §14).
+9. Message protégé et question (DEC D42-130 à D42-133).
+10. Blocage à deux, signalement proposé avant le blocage, suppression du compte, options de confidentialité
+    (DEC §7, §12 ; MSG §9 bis, §10).
+11. Fonctions en plus : épingle 24 h, envoyer plus tard, par lien, nettoyer la discussion, « C'est bien toi ? »,
+    traduction, lecture d'un vocal, voix, position et Famille, rendez-vous sûr, récupération par des proches
+    (DEC §2 à §4, §8, §9 ; journal §5).
+12. Paiement, après la décision du §7 (MSG §12).
+13. Apps iOS et Android : moteur Rust, Flutter, notifications vides, appels du système, verrou et code de détresse,
+    captures, version minimale des apps dans l'API (MSG §14 ; journal, 17, 19 et 20 décembre).
+14. Lancement : page d'accueil, conditions et confidentialité, fiches des magasins, publication de l'éditeur ; retrait de
+    « Partages », puis en dernier des salons du site (D42-122, D42-149) avec la copie de `server/internal/salon/connexion.go`
+    (journal §3 point 10 ; DEC §9).
 
-## Améliorations relevées en chemin (propositions, rien de décidé)
-- Paiement : une commande est purgée au bout de 7 jours ; un paiement confirmé plus tard est ignoré sans
-  bruit (à compter comme anomalie pour que le propriétaire le voie et le rembourse).
-- Jetons anonymes : marquer un jeton dépensé par son nonce et sa clé (RFC 9578) plutôt que par le jeton
-  entier (sûr aujourd'hui, plus robuste demain).
-- Fait (14 décembre) : `hist.Run` rattrape une panique (relevé compté comme raté ; `sm.Run` le faisait
-  déjà) ; `form-action 'none'` dans la CSP du site (aucun formulaire n'est envoyé par le navigateur).
+À faire en chemin : délai des notifications mesuré sur de vrais téléphones ; serveur prêt pour un pic d'inscriptions,
+avec une file d'attente lisible (journal §4).
 
+## 5. Versions
 
-## Décisions du propriétaire (12 décembre, après l'audit)
-- Animations : sobres, avec une signature (dissolution à l'effacement partout, animation d'accueil jouée une fois,
-  transitions ≈ 200 ms, CSS et transitions Svelte seulement, coupées par « réduire les animations »).
-- Animations validées le 13 décembre (page de démonstration) : disparition en grain (message, partage détruit,
-  déconnexion), envoi d'un message (bulle qui monte, coches dessinées), lien qui se scelle (anneau, cadenas,
-  « Copié » sur place), appel entrant (bannière + salon qui respire, hors conversation), chiffres qui roulent,
-  ouverture sur place (menu depuis le bouton, feuille du bas sur téléphone), accueil joué une fois. Système :
-  3 durées (150, 250, 450 ms), entrée `cubic-bezier(0.16, 1, 0.3, 1)`, sortie plus rapide ; mouvement réduit = fondus.
-- Passkey des Salons : voile sombre sur la page, carte au centre ; bouton « + » plein (menthe), « Nouveau » sur
-  ordinateur (accord du propriétaire, 13 décembre). Refonte de l'interface du salon et du site : maquette en cours.
-- Notes vocales : limiter le nombre de notes en cours par membre et par /64 (faille moyenne de l'audit, point 12) : fait le 14 décembre.
-- Ordre après validation du lot 4 : bugs d'abord (appels non reçus, synchro ordinateur ↔ téléphone, appel hors
-  conversation, e-mails), puis le reste.
-- Relier Partage et Salons (« Demander un fichier », « Partage avec réponse », liste Activité commune, contacts
-  dans le coffre) : pour la 1.0.9 (décision du propriétaire, 12 décembre), à reparler.
-- [ ] Lot 9 : tests unitaires à remettre au niveau des lots 0 à 3 (job `web` rouge sur `main` depuis a77a4827) :
-  add-actions, options, Home, Partages, Ready.copies, Compte, content, share-title, OffersCheckout,
-  offers-soon, ordre-menus, paid (textes et mises en page changés, pas de défaut trouvé).
-- [ ] Effacement après lecture réglable par le créateur seul (décision du propriétaire, 12 décembre) : retirer le
-  sélecteur des « Membres » côté invité, et refuser côté moteur un réglage d'un autre siège que le créateur.
+- En ligne : `web-v1.0.7`. `main` porte toutes les corrections faites depuis le 11 décembre, non publiées.
+- Prochaine version : numéro à fixer. L'étiquette est posée par le propriétaire sur un commit dont le workflow `ci`
+  est entièrement vert, puis `deploy/maj.sh` sur le serveur (README §3).
+- À cette installation : Caddy vient de l'image du site, son conteneur est recréé (journal §2).
+- À cette installation : une page de salon ouverte avant doit être rechargée (réponse 204 d'une description absente ;
+  journal, « étape 2 : restes »).
+- Après l'installation : `urgence.sh reglages`, e-mail d'essai `deploy/alerte.sh --essai` (journal §2 ; README §4).
+
+## 6. À faire par le propriétaire
+
+Aucun secret dans une conversation : saisie masquée, dans sa propre fenêtre SSH.
+
+Comptes
+- Variable du dépôt `SHH_SONDE_HOTE` : sans elle, la sonde de surveillance du site est sautée (`.github/workflows/sonde.yml`).
+- Double authentification sur GitHub, l'hébergeur et les boîtes mail ; domaine verrouillé (README §1).
+- Notifications de l'adresse de contact sur le téléphone, pour les délais légaux des signalements (README §4).
+- Application SSH sur le téléphone et un essai de `deploy/deploy.sh admin destroy -` (README §4).
+- Jeton GitHub en lecture seule du bilan du lundi (`deploy/secret.sh alerte_github_jeton`, README §4).
+- Anciennes branches sur GitHub à supprimer, si elles y sont encore (demande du 12 décembre).
+- Comptes et pass existants : repartir de zéro, geste au cas par cas (journal §5).
+
+Serveur
+- Redémarrage, `deverrouiller.sh`, puis `auditctl -s` : jamais essayé en vrai (README §5).
+- Sauvegardes : règle des 30 jours pour tous les objets, listes des comptes supprimés comprises (README §12.4).
+- Une restauration d'essai sur le vrai serveur (README §12.5).
+- Copie hors ligne de `shh_comptes_cle` (README §12).
+- Session de vérification du serveur et essais mesurés (`docs/suivi/verification-serveur.md`, `docs/suivi/essais-serveur-reel.md`).
+- Retirer l'accès `sudo` de développement (liste d'ouverture du 30 novembre, ancien `avant-production.md`, commit `cf8cf12`).
+- Plus tard : clé SSH sur clé physique, second serveur de préproduction.
+
+DNS
+- DKIM des alertes et enregistrement CAA lié au compte ACME (README §1 et §4 ; journal §2).
+
+Juridique
+- Mentions légales complètes et emplacements `[À COMPLÉTER]` (`docs/juridique/avant-la-vente.md`).
+- Nom et pays du stockage des sauvegardes dans `docs/juridique/registre-traitements.md` (T8).
+- Relecture par un juriste : conditions, confidentialité, page Signaler, bannissement, renonciation à la rétractation,
+  présentation du code de détresse (`docs/juridique/` ; journal, 17 décembre).
+- Déclaration de moyen de cryptologie à l'ANSSI ; adresse publiée pour les autorités (journal §2).
+- Avant toute vente seulement : `docs/juridique/avant-la-vente.md`.
+
+Essais sur de vrais téléphones
+- Appel audio et vidéo entre deux réseaux, sonnerie, écouteur et haut-parleur, téléphone tourné (`docs/suivi/essais-appels.md`).
+- Passkey par QR entre ordinateur et téléphone, Face ID ou empreinte (`docs/conception/specs/2026-11-22-compte-passkey-design.md`).
+- Lecture d'un QR par l'appareil photo d'un iPhone et d'un Android (jamais essayée).
+- Petits sons d'envoi et de réception, mode sans réseau (journal, 22 décembre ; DEC §13).
+
+## 7. Décisions en attente
+
+Contradictions entre documents
+- Pseudo libéré : gardé 30 jours dans le code et dans MSG §6 (fait le 20 décembre), « plus gardé 30 jours » dans D42-148.
+- Compte inactif : 12 mois (journal §5), 13 mois (MSG §6 et pages du site), 14 mois (D42-148 et code).
+- Appels de groupe : 6 dans le code (`APPEL_MAX`, `web/src/salon/appel.ts`), 8 proposé, pas confirmé (DEC §13).
+- Verrou d'ouverture : « immédiat » dans le code et dans `docs/regles-projet.md` ; retiré le 22 décembre (5, 15, 30 min,
+  1 h ou 1 à 59 min) ; autre liste pour les apps le 17 décembre (journal).
+- Offres payantes : paiement unique par carte chez un prestataire à choisir (`docs/regles-projet.md`, D42-121) ; offre
+  Confort à 7,99 € par mois ou 59 € par an avec achat intégré (journal §5) ; « plus tard » (D42-148). Contenu à revoir :
+  thèmes, pseudo jetable, voix et traduction y étaient rangés, DEC les décrit pour tous.
+- « Message à ouvrir plus tard » retenu le 14 décembre, alors qu'aucun message ne vit plus de 7 jours (journal).
+- Ordinateur « par le site seulement » (journal, 15 décembre), alors que le site n'a plus de discussions (D42-149) et
+  qu'un seul téléphone tient le compte (D42-148).
+- Où construire les écrans : « site d'essai » (MSG §14 point 4) ou directement les apps (D42-149).
+- Réactions : « multiples » acceptées et « une par personne » décidée le même jour (journal, 22 décembre).
+- « Tu » dans l'app, « vous » sur le site (journal, 22 décembre).
+
+Questions ouvertes
+- Épingle 24 h : lecture de D42-152 à confirmer ; carte des proches en cinquième onglet (DEC §13).
+- Code d'un message protégé : une seule tentative, ou plusieurs (DEC §13 ; journal, 22 décembre, neuvième retour).
+- « Enregistrer » une photo reçue : à confirmer (journal, 22 décembre, sixième retour et relevé des écarts).
+- « Hors ligne » après 7 jours sans connexion : proposé (journal, 22 décembre, troisième retour).
+- Maquette : teinte, ouverture, premier lancement, fonds dessinés, Famille, page d'accueil à valider (journal, 22 et 23 décembre).
+- Limites : volume gratuit par adresse IPv4, attente d'un nouvel appareil avec la clé de récupération, « Refuser » par
+  erreur, plafonds de comptes du serveur (journal, 22 décembre).
+- Effacement à distance depuis le site : comment l'alerte part (journal, 17 décembre).
+- Prestataire de paiement : Paddle et Lemon Squeezy à comparer (journal, 22 décembre).
+- Tout sur le port 443 pour les appels : validé le 10 décembre, pas fait ; toujours voulu ? (ancien `reste-a-faire.md`, commit `cf8cf12`).
+- Couche post-quantique des appels et débit constant : reportés le 9 décembre « si tous les navigateurs suivent » ; à
+  reprendre pour les apps ? (ancien `reste-a-faire.md`, commit `cf8cf12`).
+- Idées sans réponse : statuts privés, salon vocal de groupe (journal §5) ; idées venues de Privixa (`docs/suivi/options-futures.md`).
+
+## Repères pour travailler
+
+- Règles, tests avant un push, étiquettes : `docs/regles-projet.md`. Mise à jour du serveur : README §3.
+- Site : `cd web && npm test && npm run check`, puis build ; serveur : `cd server && go test ./... && go vet ./... && gofmt -l .` ;
+  scripts : `make lint-deploy`.
+- Les tests qui mesurent une durée (`password.test.ts`, `media/hostile.test.ts`) se relancent seuls sous forte charge.
