@@ -737,13 +737,15 @@ func (s *server) validSegmentToken(r *http.Request) bool {
 // nombre ; salon_fin, la fin la plus proche (secondes Unix, au quart d'heure comme l'échéance
 // du salon) ; salon_categories, les signalements par catégorie (indice = code − 1), sommés sur
 // ces salons ; salons_dossiers, un entier qui change à chaque nouveau dossier (salon.Manager.Dossiers),
-// à comparer par « différent » d'un passage à l'autre. Aucun identifiant, aucun contenu.
+// à comparer par « différent » d'un passage à l'autre. refus_debit, refus_capacite : requêtes
+// refusées par une limite par adresse et réponses 503 depuis le démarrage (usage.Snapshot ;
+// deploy/alerte.sh alerte quand ils montent vite). Aucun identifiant, aucun contenu.
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	if !appelLocal(r) {
 		writeErr(w, http.StatusNotFound, "not_found")
 		return
 	}
-	sg := s.salonsSignales()
+	sg, u := s.salonsSignales(), s.usage.Snapshot()
 	writeJSON(w, http.StatusOK, struct {
 		OK         bool                     `json:"ok"`
 		Alert      bool                     `json:"reports_alert"`
@@ -753,7 +755,10 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 		Dossiers   int64                    `json:"salons_dossiers,omitempty"`
 		Fin        int64                    `json:"salon_fin,omitempty"`
 		Categories *[salon.NbCategories]int `json:"salon_categories,omitempty"`
-	}{true, s.reports.alert(s.svc.Now()), sg.nombre > 0, sg.grave, sg.nombre, sg.dossiers, sg.fin, sg.categories})
+		Debit      int64                    `json:"refus_debit"`
+		Capacite   int64                    `json:"refus_capacite"`
+	}{true, s.reports.alert(s.svc.Now()), sg.nombre > 0, sg.grave, sg.nombre, sg.dossiers, sg.fin, sg.categories,
+		u.RefusDebit, u.RefusCapacite})
 }
 
 // signalesResume : salons vivants signalés (aucun identifiant) : nombre, au moins un en

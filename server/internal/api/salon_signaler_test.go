@@ -35,7 +35,7 @@ func (e *env) signalements() int {
 // salon signalé, leur nombre, la fin la plus proche et les signalements par catégorie, aucun
 // identifiant (décision du 14 décembre).
 func TestHealthzSalonSignale(t *testing.T) {
-	const rien = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false}`
+	const rien = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false,"refus_debit":0,"refus_capacite":0}`
 	banc := func() (*wsBanc, []string, func() string) {
 		b := nouveauWS(t, nil)
 		js := b.membres(t, 3)
@@ -71,7 +71,7 @@ func TestHealthzSalonSignale(t *testing.T) {
 	if fin <= 0 {
 		t.Fatal(fin)
 	}
-	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":false,"salons_signales":1,"salons_dossiers":%d,"salon_fin":%d,"salon_categories":[0,0,0,0,0,2,0,0,0,0]}`, b.e.srv.salons.Dossiers(), fin) {
+	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":false,"salons_signales":1,"salons_dossiers":%d,"salon_fin":%d,"salon_categories":[0,0,0,0,0,2,0,0,0,0],"refus_debit":0,"refus_capacite":0}`, b.e.srv.salons.Dossiers(), fin) {
 		t.Fatal(h)
 	}
 	if strings.Contains(sante(), sg[0].ID) {
@@ -82,7 +82,7 @@ func TestHealthzSalonSignale(t *testing.T) {
 	b, js, sante = banc()
 	signaler(b, js[1], 2)
 	fin = b.e.srv.salons.Signalements()[0].Expire.Unix()
-	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":true,"salons_signales":1,"salons_dossiers":%d,"salon_fin":%d,"salon_categories":[0,1,0,0,0,0,0,0,0,0]}`, b.e.srv.salons.Dossiers(), fin) {
+	if h := sante(); h != fmt.Sprintf(`{"ok":true,"reports_alert":false,"salon_signale":true,"salon_signale_grave":true,"salons_signales":1,"salons_dossiers":%d,"salon_fin":%d,"salon_categories":[0,1,0,0,0,0,0,0,0,0],"refus_debit":0,"refus_capacite":0}`, b.e.srv.salons.Dossiers(), fin) {
 		t.Fatal(h)
 	}
 }

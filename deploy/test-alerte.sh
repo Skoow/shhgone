@@ -904,6 +904,42 @@ lance salon-ancien
 grep -qF "Constaté : " "$work/courriels" || ko "salon-ancien : e-mail sans constat"
 grep -qE "Catégorie|Encore en ligne|Salons signalés" "$work/courriels" && ko "salon-ancien : ligne inventée"
 
+# 9 bis. Refus du serveur (refus_debit et refus_capacite de /healthz, compteurs depuis son
+# démarrage) : URGENT « saturation » quand ils montent de 10 000 (débit) ou de 1 000 (capacité)
+# entre deux passages de moins de 30 min ; rien au premier passage, sans les compteurs (ancien
+# serveur), ni après un long arrêt de l'alerte ; serveur redémarré : compté depuis zéro.
+refus() { export SHH_ALERTE_SANTE='echo "{\"ok\":true,\"reports_alert\":false,\"refus_debit\":'"$1"',\"refus_capacite\":'"$2"'}"'; }
+sain
+refus 500000 9000
+lance refus
+attendu refus "Bilan bilan"
+[ "$(sed -n 1p "$work/etat-refus/refus-debit")" = "$NOW 500000" ] || ko "refus : compteur non retenu ($(cat "$work/etat-refus/refus-debit" 2>&1))"
+refus 509999 9999
+SHH_ALERTE_MAINTENANT=$((NOW + 900)) relance refus
+[ "$(nb_alertes "$work/refus.out2")" = 0 ] || ko "refus : alerte sous les seuils"
+refus 519999 9999
+SHH_ALERTE_MAINTENANT=$((NOW + 1800)) relance refus
+[ "$(sujets "$work/refus.out2")" = "URGENT saturation" ] || ko "refus : 10 000 refus de débit muets ($(sujets "$work/refus.out2"))"
+grep -q "10000 requêtes refusées par la limite de débit" "$work/refus.out2" || ko "refus : raison du débit"
+refus 519999 9999
+SHH_ALERTE_MAINTENANT=$((NOW + 2700)) relance refus
+[ "$(nb_alertes "$work/refus.out2")" = 0 ] || ko "refus : rappel avant un jour"
+sain
+refus 0 5000
+mkdir -p "$work/etat-refus-capacite"
+echo "$((NOW - 900)) 4000" >"$work/etat-refus-capacite/refus-capacite"
+lance refus-capacite
+attendu refus-capacite "Bilan bilan,URGENT saturation"
+grep -q "1000 requêtes refusées faute de place" "$work/refus-capacite.out" || ko "refus-capacite : raison"
+refus 12000 0
+mkdir -p "$work/etat-refus-neuf" "$work/etat-refus-vieux"
+echo "$((NOW - 900)) 900000" >"$work/etat-refus-neuf/refus-debit"
+lance refus-neuf
+attendu refus-neuf "Bilan bilan,URGENT saturation"
+echo "$((NOW - 7200)) 1" >"$work/etat-refus-vieux/refus-debit"
+lance refus-vieux
+attendu refus-vieux "Bilan bilan"
+
 # 9 ter. « À prévoir » : dans le bilan du lundi seulement, aucun e-mail (décision du 8 décembre).
 sain
 export SHH_ALERTE_NTP='echo no'
@@ -958,6 +994,7 @@ maj-securite systeme
 redemarrage systeme
 horloge systeme
 unites systeme
+saturation hors-ligne
 charge systeme
 certificat certificat
 certificat-inconnu certificat
@@ -1004,7 +1041,7 @@ passages() { # <préfixe> : urgences, signalements, salon, redémarrage
 cas_attendu() { # <objet> : le cas de urgence.sh que la table du §6 donne à cet objet
 	case $1 in
 	"Shhgone URGENT : site hors ligne (volume verrouillé)") echo volume ;;
-	"Shhgone URGENT : site hors ligne" | "Shhgone URGENT : un service redémarre en boucle") echo hors-ligne ;;
+	"Shhgone URGENT : site hors ligne" | "Shhgone URGENT : un service redémarre en boucle" | "Shhgone URGENT : site saturé ou attaqué") echo hors-ligne ;;
 	"Shhgone URGENT : le serveur a redémarré") echo redemarre ;;
 	"Shhgone URGENT intégrité : "* | "Shhgone URGENT : contrôle d'intégrité arrêté" | "Shhgone URGENT : un piège a été ouvert" | \
 		"Shhgone URGENT : surveillance des pièges arrêtée" | "Shhgone URGENT : enregistrement des commandes arrêté") echo integrite ;;

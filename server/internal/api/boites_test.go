@@ -520,6 +520,10 @@ func TestDemandesBoitesParAdresse(t *testing.T) {
 	if m := requeteWS(t, c1, lirePointWS([16]byte{1}, ecr)); m[0] != boites.EnrRefus || m[17] != boites.RefusNoPoint {
 		t.Fatalf("minute suivante : %x", m)
 	}
+	// Les refus sont comptés pour l'alerte (refus_debit de /healthz) : les trois ci-dessus au moins.
+	if n := e.srv.usage.Snapshot().RefusDebit; n < 3 {
+		t.Fatal("refus comptés :", n)
+	}
 }
 
 // Routes HTTP des boîtes retirées (création, point) : 404 comme une route inconnue.

@@ -125,6 +125,7 @@ Chaque alerte de `alerte.sh` (et d'`integrite.sh`, `ssh-connexion.sh`) correspon
 | salon-signale-grave | URGENT : salon signalé (contenu grave) | Terrorisme ou abus sexuels sur mineurs, à traiter dans l'heure | `signalements` |
 | salon-signale | Signalement : salon signalé | Un salon attend ta décision | `signalements` |
 | signalements | URGENT : vague de signalements | 5 signalements ou plus dans l'heure | `signalements` |
+| saturation | URGENT : site saturé ou attaqué | 10 000 requêtes refusées par la limite de débit, ou 1 000 faute de place, en un quart d'heure (ajout du 24 décembre 2026) | `hors-ligne` |
 | conteneur | URGENT : un service redémarre en boucle | N conteneur(s) en mauvaise santé | `hors-ligne` |
 | disque-*, disque-*-inodes | URGENT : disque presque plein (P %) | Disque <nom> à P % ; disque système plein : un seul URGENT par jour, état gardé en `/run` s'il ne s'écrit plus (A6) | `disque` |
 | smart | URGENT : disque en panne annoncée | smartctl -H en échec | `materiel` |

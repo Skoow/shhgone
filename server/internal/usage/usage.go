@@ -49,7 +49,8 @@ type Snapshot struct {
 	// Destructions : destructions demandées par une personne (destinataire, expéditeur,
 	// signalement), confondues.
 	Destructions int64 `json:"destructions_demandees"`
-	// RefusDebit : requêtes refusées par la limite de débit (429), sans dire de qui.
+	// RefusDebit : requêtes refusées par la limite de débit (429) et demandes refusées par le
+	// plafond par adresse du WebSocket des boîtes, sans dire de qui.
 	RefusDebit int64 `json:"refus_debit"`
 	// OctetsRecus, OctetsServis : volume chiffré reçu (segments envoyés) et servi (segments lus
 	// en entier), partages seulement.

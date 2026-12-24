@@ -340,7 +340,7 @@ func TestNoEcho(t *testing.T) {
 // ses propres partages ne le lève pas), faux l'heure suivante ; aucun autre champ.
 func TestHealthzReportsAlert(t *testing.T) {
 	e := newEnv(t, false, nil)
-	const faux = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false}`
+	const faux = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false,"refus_debit":0,"refus_capacite":0}`
 	health := func() string {
 		w := e.do(req{method: "GET", path: "/healthz", remote: "127.0.0.1:9"})
 		expect(t, w, 200, "")
@@ -375,7 +375,7 @@ func TestHealthzReportsAlert(t *testing.T) {
 		t.Fatal("deux connexions", h)
 	}
 	signaler(remoteN(2))
-	if h := health(); h != `{"ok":true,"reports_alert":true,"salon_signale":false,"salon_signale_grave":false}` {
+	if h := health(); h != `{"ok":true,"reports_alert":true,"salon_signale":false,"salon_signale_grave":false,"refus_debit":0,"refus_capacite":0}` {
 		t.Fatal(h)
 	}
 	e.clk.Add(time.Hour)

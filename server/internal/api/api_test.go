@@ -175,7 +175,7 @@ const (
 	budgetBody = `{"error":"budget"}` // 403, sans délai (ROBUSTESSE-10)
 	notFound   = `{"error":"not_found"}`
 	badRequest = `{"error":"bad_request"}`
-	healthOK   = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false}`
+	healthOK   = `{"ok":true,"reports_alert":false,"salon_signale":false,"salon_signale_grave":false,"refus_debit":0,"refus_capacite":0}`
 )
 
 // solve trouve le nombre par force brute, comme le widget ALTCHA.
@@ -1403,6 +1403,24 @@ func TestHealthz(t *testing.T) {
 		// Relayé par Caddy (en-tête posé) : refusé même si le pair est local.
 		expect(t, e.do(req{method: "GET", path: "/healthz", remote: "127.0.0.1:9",
 			hdr: map[string]string{"X-Shh-Client-IP": "198.51.100.1"}}), 404, notFound)
+	}
+}
+
+// refus_debit de /healthz (lu par deploy/alerte.sh) : requêtes refusées par une limite par adresse,
+// HTTP (429 rate) ou demandes du WebSocket des boîtes ; un entier, sans adresse.
+func TestHealthzRefus(t *testing.T) {
+	e := newEnv(t, false, nil)
+	for range limits.RequestsPerMin {
+		e.do(req{method: "GET", path: "/api/nope", remote: "[2001:db8::1]:9"})
+	}
+	for range 3 {
+		if w := e.do(req{method: "GET", path: "/api/nope", remote: "[2001:db8::1]:9"}); w.Code != 429 {
+			t.Fatal(w.Code)
+		}
+	}
+	w := e.do(req{method: "GET", path: "/healthz", remote: "127.0.0.1:9"})
+	if !strings.Contains(w.Body.String(), `"refus_debit":3,"refus_capacite":0}`) {
+		t.Fatal(w.Body.String())
 	}
 }
 

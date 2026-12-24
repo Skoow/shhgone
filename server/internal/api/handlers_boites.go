@@ -67,8 +67,15 @@ func (a boitesAPI) ws(w http.ResponseWriter, r *http.Request) {
 	}
 	c.SetReadLimit(boites.LimiteLecture)
 	ip := ipOf(r)
+	garde := a.lim.GardeBoites(ip)
 	lim := boites.Limites{
-		Demande: a.lim.GardeBoites(ip),
+		Demande: func(n int) bool {
+			if garde(n) {
+				return true
+			}
+			a.usage.RefusDebit()
+			return false
+		},
 		Depot:   a.lim.AllowDepot(),
 		Octets:  a.lim.AllowDepotOctets(ip),
 		Message: a.lim.AllowMessage,

@@ -8,6 +8,8 @@
 #     redemarre      la machine a redémarré (accès possible : vérifier avant de déverrouiller)
 #     volume         le volume chiffré n'est pas déverrouillé (site arrêté)
 #     serveur        le contrôle de santé ne répond pas, ou Caddy ne répond pas en HTTPS
+#     saturation     le serveur a refusé 10 000 requêtes par la limite de débit, ou 1 000 faute
+#                    de place, depuis le passage précédent (refus_debit, refus_capacite de /healthz)
 #     signalements   au moins 5 signalements dans l'heure, d'au moins 3 connexions (reports_alert
 #                    de /healthz)
 #     salon-signale-grave  un salon vivant signalé pour terrorisme ou abus sexuels sur mineurs
@@ -304,7 +306,7 @@ cas_de() {
 	disque-*) echo disque ;;
 	relais-pare-feu) echo systeme ;;
 	*-bientot) cas_de "${1%-bientot}" ;;
-	serveur | conteneur) echo hors-ligne ;;
+	serveur | conteneur | saturation) echo hors-ligne ;;
 	volume) echo volume ;;
 	redemarre) echo redemarre ;;
 	integrite | integrite-differences | integrite-muette | piege | pieges-muets | audit-muet) echo integrite ;;
@@ -741,6 +743,28 @@ if grep -q '"ok":true' <<<"$sante"; then
 			"Ils viennent d'au moins 3 connexions différentes : regarde le tableau de bord ou contact@."
 	else
 		fini signalements
+	fi
+	# Refus du serveur (24 décembre 2026) : refus_debit (requêtes au-delà d'une limite par
+	# adresse) et refus_capacite (réponses « serveur plein », maintenance ou gel compris) de
+	# /healthz, deux compteurs depuis le démarrage du serveur, sans adresse. Montés de 10 000 ou
+	# de 1 000 depuis le passage précédent (moins de 30 min) : une attaque ou une saturation est en
+	# cours. Compteur plus petit qu'avant : serveur redémarré, compté depuis zéro.
+	sature=""
+	for c in "debit 10000 par la limite de débit" "capacite 1000 faute de place"; do
+		read -r c_nom c_seuil c_texte <<<"$c"
+		v=$(grep -o "\"refus_$c_nom\":[0-9]\{1,18\}" <<<"$sante" | cut -d: -f2 | sed -n 1p) || v=""
+		[[ $v =~ ^[0-9]+$ ]] || continue
+		read -r t_avant v_avant <<<"$(etat_lire "refus-$c_nom" | sed -n 1p)" || true
+		etat_ecrire "refus-$c_nom" "$now $v" || true
+		[[ $t_avant =~ ^[0-9]+$ ]] && [[ $v_avant =~ ^[0-9]+$ ]] && [ "$t_avant" -le "$now" ] && [ $((now - t_avant)) -le 1800 ] || continue
+		[ "$v" -ge "$v_avant" ] || v_avant=0
+		[ $((v - v_avant)) -lt "$c_seuil" ] || sature+="${sature:+ ; }$((v - v_avant)) requêtes refusées $c_texte"
+	done
+	if [ -n "$sature" ]; then
+		envoyer saturation $JOUR "En un quart d'heure : $sature." "Shhgone URGENT : site saturé ou attaqué" \
+			"Le serveur refuse beaucoup de requêtes : une attaque, un afflux de visiteurs, ou une maintenance annoncée. Le tableau de bord montre les refus et les places prises ; si le site ne répond plus, la protection contre les attaques de l'hébergeur s'active depuis sa console."
+	else
+		fini saturation
 	fi
 	# Salon signalé (décision du propriétaire du 6 décembre, campagne d'essais, n° 1) : un salon
 	# vit 24 h au plus ; non traité avant, il disparaît et son créateur n'est jamais banni.
