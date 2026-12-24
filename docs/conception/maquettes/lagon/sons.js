@@ -4,6 +4,8 @@ const SONS = {
   Navette(c, s, t, r) { souffle(c, s, t, .34, r ? 2200 : 380, r ? 420 : 2600, .5); note(c, s, t, .3, r ? 620 : 210, r ? 230 : 640, .22); },
   // Une comète : une note claire qui file, avec deux échos.
   "Comète"(c, s, t, r) { [0, .09, .18].forEach((d, i) => note(c, s, t + d, .2, r ? 620 : 1250, r ? 1180 : 560, .3 / 3 ** i)); },
+  // Quelqu'un entre dans l'appel : deux notes qui montent.
+  "Arrivée"(c, s, t) { note(c, s, t, .12, 523, 523, .22); note(c, s, t + .11, .22, 784, 784, .22); },
   // Un satellite : deux petites notes rondes.
   Satellite(c, s, t, r) { note(c, s, t, .13, r ? 988 : 659, r ? 988 : 659, .26); note(c, s, t + .085, .22, r ? 659 : 988, r ? 659 : 988, .24); },
 };

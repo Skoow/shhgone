@@ -202,7 +202,8 @@ const ACT = {
   // La barre de l'appel se replie en simple poignée, sans Raccrocher : on ne raccroche pas sans le vouloir.
   plietouches(x, b) { b.parentNode.classList.toggle("plie"); },
   // En vidéo à plusieurs, toucher une personne l'agrandit ; retoucher revient à tout le monde.
-  zoomcaze(x, b) { const c = b.parentNode; if (c.classList.contains("films")) c.classList.toggle("zoomee", b.classList.toggle("zoom")); },
+  zoomcaze(x, b) { const c = b.parentNode; if (!c.classList.contains("films")) return; const deja = b.classList.contains("zoom"); $$(".zoom", c).forEach((z) => z.classList.remove("zoom")); b.classList.toggle("zoom", !deja); c.classList.toggle("zoomee", !deja); },
+  rejoindre(x) { const o = x.ouvert; x.ouvert = null; x.rejoint = o.salle; x.va("appel", { qui: o.qui }); son("Arrivée"); },
   // Appel à plusieurs : la personne ajoutée sonne, puis entre. Les cases gardent la même taille.
   ajouteappel(x) { const l = CONTACTS.filter((k) => !(x.salle || [x.qui]).includes(k)); x.feuille(`<h2>Ajouter à l'appel</h2>${l.length ? liste(l, "entreappel") : `<p class="vide">Tous tes contacts sont déjà là</p>`}`); },
   entreappel(x, b) { const k = b.dataset.k, e = $(".appel", x.el); x.ferme(); const la = x.salle || [x.qui];
@@ -210,7 +211,7 @@ const ACT = {
     const v = $(".voixrond", e), caze = (k, s) => `<div class="caze ${s ? "sonne" : ""}" data-k="${k}">${av(k)}<b>${NOMS[k]}</b><small>${s ? injoignable(k) ? "Ne sonne pas" : "Sonne…" : ""}</small></div>`;
     if (!v.classList.contains("salle")) { v.classList.add("salle"); v.insertAdjacentHTML("beforeend", `<div class="cazes">${caze(x.qui)}</div>`); }
     $(".cazes", v).insertAdjacentHTML("beforeend", caze(k, true)); x.salle = [...la, k]; if (film) x.camera(); $("h1", e).textContent = `Appel à ${x.salle.length + 1}`;
-    x.plus(() => { const c = $(`.caze[data-k=${k}]`, x.el); if (c && !injoignable(k)) { c.classList.remove("sonne"); $("small", c).textContent = ""; } }, 2600); },
+    x.plus(() => { const c = $(`.caze[data-k=${k}]`, x.el); if (c && !injoignable(k)) { c.classList.remove("sonne"); $("small", c).textContent = ""; son("Arrivée", true); } }, 2600); },
   envoiephoto(x) { if (x.long) { x.long = false; return; } x.ferme(); x.ajoute(laPhoto(x), "photo"); },
   envoiedoc(x) { x.ferme(); x.ajoute(docu("Programme.pdf", "820 Ko")); },
   telecharge(x, b) {
