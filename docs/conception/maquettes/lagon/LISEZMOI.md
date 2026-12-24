@@ -38,6 +38,17 @@ d'exemple.
 - Mouvement réduit demandé par l'appareil : S fixe, aucun balayage.
 - Écriture : Funnel Display et Funnel Sans (OFL). Icônes : Phosphor (MIT). Réactions : Fluent Emoji de Microsoft (MIT).
   La photo et la vidéo d'exemple sont dessinées par le code. `figtree.woff2`, `images.js` et `logo.js` ne servent plus.
+- 24 décembre, trajet simplifié (retour du propriétaire : « ni jolie ni simple à comprendre ») : remplace la présentation de la ligne « relecture du
+  trajet » ci-dessous, la lecture reste la même. Sur la carte, quatre choses seulement : tout le chemin en un seul bleu pâle (même épaisseur,
+  plus de pointillés par mode) ; le bleu plein qui repasse dessus jusqu'au point ; un point, rond bleu avec le pictogramme du mode, sans
+  photo, bec ni étiquette ; les deux bouts : départ de la période en rond creux, arrivée en pastille verte. Un arrêt est un petit point
+  plein, qu'on peut toucher. Tout le reste se lit dans le panneau, en deux lignes courtes : ce que fait la personne (« À vélo »,
+  « Arrêté 6 min », « Arrivé à 17:34 » en vert, « En route » sans vert si elle bouge encore), puis l'heure et le lieu (« Jeu. 17:16 · Gare »,
+  « 12 rue des Tilleuls »). Les adresses sont trouvées par le téléphone, jamais par notre serveur (dit dans le « i »). Caméras masquées
+  derrière le bouton à contour « Caméras 4 » ; affichées : petites marques, rond plein (liste de la ville) ou pointillé (signalée, non
+  vérifiée), pâles tant que le point n'y est pas passé ; en toucher une donne son lieu, l'heure de passage et sa source dans le panneau.
+  Panneau : l'instant, la période, lecture + curseur + vitesse, « Caméras » et « Enregistrer ». Le nom n'y est plus : il est dans le titre.
+  Lieux, adresses et caméras restent des exemples inventés.
 - 24 décembre, mouvement (demande du propriétaire : des transitions partout, toujours à plat) : un seul système, dans `style.css` et `app.js`.
   Trois durées : `--t1` 120 ms (réponse au doigt, sorties courtes), `--t2` 200 ms (changement d'état : menu, annonce, pastille, fondu),
   `--t3` 300 ms (une surface qui se déplace : écran, feuille, photo, ligne de liste). Deux courbes : `--vite` (décélère : entrées et
