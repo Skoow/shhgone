@@ -83,8 +83,11 @@ pub enum Error {
     /// Invitation QR (`lire_invitation_qr`) illisible : préfixe, base64url, taille ou `ik`.
     InvitationInvalide,
     /// Clé de demandes refusée (`verifier_cle_demandes`) : taille fausse, `ik` hors de la courbe,
-    /// signature fausse ou d'une autre `IK`. Aucun détail sur la cause.
+    /// signature fausse, d'une autre `IK` ou d'un autre jour. Aucun détail sur la cause.
     CleDemandesInvalide,
+    /// Clé de demandes bien certifiée mais trop vieille, ou datée de l'avenir (horloge de
+    /// l'appareil déréglée) : rien n'est scellé pour elle.
+    CleDemandesPerimee,
     /// Entrée d'annuaire signée refusée (`lire_entree_signee`, `verifier_demande`) : taille,
     /// pseudo, signature du serveur, `ik` autre que celle de la demande ou entrée trop ancienne
     /// (`verifier_demande`). Aucun détail.
@@ -142,6 +145,7 @@ impl fmt::Display for Error {
             Error::LienInterdit => "lien_interdit",
             Error::InvitationInvalide => "invitation_invalide",
             Error::CleDemandesInvalide => "cle_demandes_invalide",
+            Error::CleDemandesPerimee => "cle_demandes_perimee",
             Error::EntreeInvalide => "entree_invalide",
             Error::CleJetonsInvalide => "cle_jetons_invalide",
             Error::SuiteRefusee => "suite_refusee",
@@ -197,6 +201,10 @@ mod tests {
         assert_eq!(
             Error::CleDemandesInvalide.to_string(),
             "cle_demandes_invalide"
+        );
+        assert_eq!(
+            Error::CleDemandesPerimee.to_string(),
+            "cle_demandes_perimee"
         );
         assert_eq!(Error::EntreeInvalide.to_string(), "entree_invalide");
         assert_eq!(Error::CleJetonsInvalide.to_string(), "cle_jetons_invalide");

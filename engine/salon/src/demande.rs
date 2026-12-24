@@ -5,15 +5,22 @@
 //! HMAC-SHA-256 (`hmac`), HKDF-SHA-256 et SHA-256 du moteur (`shhdrop_core::kdf`), base64url de
 //! `shhdrop_core::encoding`.
 //!
-//! - **Clé de demandes** : ikm = HKDF-SHA-256(sel vide, graine d'identité,
-//!   info = « shhgone/v2/demandes », 32 octets), puis `DeriveKeyPair(ikm)` du KEM X-Wing
-//!   (hpke-rs 0.8.3, draft-ietf-hpke-pq : graine X-Wing = SHAKE256(ikm ‖ « HPKE-v1 » ‖ « KEM » ‖
-//!   0x647a ‖ 0x000d ‖ « DeriveKeyPair » ‖ 0x0020, 32)). Clé publique : 1 216 octets. Clé **statique** :
-//!   pas de confidentialité persistante pour les demandes (qui obtient un jour la graine d'identité
-//!   ouvre toutes les demandes gardées) ; rotation prévue à l'étape 2.
-//! - **Certificat de la clé de demandes** : sig = Ed25519(`IK`, « shhgone/v2/cle-demandes » ‖ clé
-//!   de demandes) (64 octets). `sceller_demande` le vérifie lui-même avec l'`IK` attendue (seul
-//!   chemin de scellement) : le serveur ne peut pas substituer sa propre clé.
+//! - **Clé de demandes** (tournante, 24 décembre 2026) : paire X-Wing tirée **au hasard**, jamais
+//!   de la graine d'identité : `DeriveKeyPair(aléa)` du KEM de la suite (hpke-rs 0.8.3,
+//!   draft-ietf-hpke-pq), `aléa` étant 32 octets du générateur du système donnés par l'appelant.
+//!   Clé publique : 1 216 octets. Le **trousseau** (`Trousseau`) garde l'aléa de la clé courante
+//!   et des anciennes : nouvelle clé après `ROTATION_CLE_JOURS` (7) jours, ancienne gardée
+//!   `GARDE_CLE_JOURS` (31) jours après la publication de sa remplaçante (une demande vit 30 jours
+//!   sur le serveur), puis effacée : les demandes scellées pour elle ne s'ouvrent plus, même avec
+//!   le trousseau. Limite : tant qu'une clé est gardée, qui la vole ouvre les demandes scellées
+//!   pour elle ; une personne qui n'ouvre pas l'app ne change pas de clé.
+//! - **Certificat de la clé de demandes** : sig = Ed25519(`IK`, « shhgone/v3/cle-demandes » ‖ jour
+//!   (u32 gros-boutiste, jours depuis 1970 UTC, jour de création) ‖ clé de demandes) (64 octets).
+//!   `sceller_demande` le vérifie lui-même avec l'`IK` attendue (seul chemin de scellement) : le
+//!   serveur ne peut pas substituer sa propre clé. Il refuse aussi (`cle_demandes_perimee`) une clé
+//!   de plus de `VALIDITE_CLE_JOURS` (30) jours ou datée de l'avenir, à `TOLERANCE_JOURS` (1) jour
+//!   près, **à l'horloge de l'appareil** (jamais au jour donné par le serveur) : un serveur ne peut
+//!   pas resservir longtemps une ancienne clé.
 //! - **Boîte de demandes** : identifiant de 16 octets = SHA-256(« shhgone/v1/boite-demandes » ‖
 //!   `s_boite`)[..16], `s_boite` (32) étant un secret du compte.
 //! - **Entrée d'annuaire signée** (faite par le serveur) : longueur du pseudo (u8) ‖ pseudo (UTF-8,
@@ -21,7 +28,7 @@
 //!   serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ `ik` ‖ jour) ; jour : jours depuis
 //!   1970 UTC. Valable pour une demande déposée de son jour − 1 à son jour + 2.
 //! - **Demande scellée** (`TAILLE_DEMANDE` = 16 384 octets, toujours) : `enc` (1 120) ‖
-//!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v2/demande/scellee »,
+//!   AES-256-GCM(clair, 15 248 + 16), HPKE mode base, `info` = « shhgone/v3/demande/scellee »,
 //!   AAD = identifiant de la boîte de demandes visée (16 octets ; lot du 20 décembre 2026) : une
 //!   demande recopiée dans la boîte d'un autre compte ne s'ouvre pas. Sans cela, un compte qui
 //!   publie l'`ik`, la clé de demandes et le certificat d'un autre sous son propre pseudo
@@ -51,12 +58,12 @@
 //!
 //! Étiquettes (aucune n'est le préfixe d'une autre, test `etiquettes_sans_prefixe`) : `shhgone/v1/…`
 //! « identite/appareil », « boite-demandes », « annuaire », « demande/qr », « cle-jetons » ; et
-//! `shhgone/v2/…` « demandes », « cle-demandes », « demande/scellee ». Ces trois-là portent la
-//! **version de la clé de demandes** : elle dépend d'un brouillon IETF (KEM X-Wing, `DeriveKeyPair`
-//! de draft-ietf-hpke-pq). v1 : suite 0x004E d'OpenMLS 0.9 (retirée le 24 décembre 2026) ; v2 : suite
-//! 0x0011 d'OpenMLS 0.10. Une clé, un certificat ou une demande d'une autre version ne se vérifie
-//! pas et ne s'ouvre pas (`cle_demandes_invalide`, `demande_invalide`) : le prochain changement de
-//! suite est une montée de ce numéro, ici et dans le serveur (`EtiquetteCleDemandes`).
+//! `shhgone/v3/…` « cle-demandes », « demande/scellee ». Ces deux-là portent la **version de la clé
+//! de demandes**. v1 : suite 0x004E d'OpenMLS 0.9 ; v2 : suite 0x0011 d'OpenMLS 0.10, clé tirée de
+//! la graine d'identité, sans jour (retirées le 24 décembre 2026) ; v3 : clé tournante. Une
+//! clé, un certificat ou une demande d'une autre version ne se vérifie pas et ne s'ouvre pas
+//! (`cle_demandes_invalide`, `demande_invalide`) : le prochain changement de suite ou de format est
+//! une montée de ce numéro, ici et dans le serveur (`EtiquetteCleDemandes`).
 use crate::error::{Error, Result};
 use crate::identite::CleIdentite;
 use crate::texte::preparer_texte;
@@ -67,7 +74,7 @@ use openmls_traits::crypto::OpenMlsCrypto;
 use openmls_traits::types::{Ciphersuite, HpkeCiphertext};
 use sha2::Sha256;
 use shhdrop_core::encoding::{b64u, unb64u};
-use shhdrop_core::kdf::{hkdf, sha256};
+use shhdrop_core::kdf::sha256;
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 use zeroize::Zeroizing;
@@ -80,12 +87,18 @@ pub const TAILLE_CLE_DEMANDES: usize = 1_216;
 pub const MESSAGE_DEMANDE_MAX: usize = 200;
 /// Préfixe d'une invitation QR.
 pub const PREFIXE_QR: &str = "shg1:";
-/// Étiquette HKDF de la clé de demandes.
-pub const ETIQUETTE_DEMANDES: &str = "shhgone/v2/demandes";
 /// `info` HPKE d'une demande scellée.
-pub const INFO_DEMANDE: &[u8] = b"shhgone/v2/demande/scellee";
-/// Énoncé signé par l'`IK` pour certifier la clé de demandes (préfixe).
-pub const ETIQUETTE_CLE_DEMANDES: &[u8] = b"shhgone/v2/cle-demandes";
+pub const INFO_DEMANDE: &[u8] = b"shhgone/v3/demande/scellee";
+/// Énoncé signé par l'`IK` pour certifier la clé de demandes (préfixe, suivi du jour et de la clé).
+pub const ETIQUETTE_CLE_DEMANDES: &[u8] = b"shhgone/v3/cle-demandes";
+/// Une nouvelle clé de demandes après ce nombre de jours.
+pub const ROTATION_CLE_JOURS: u32 = 7;
+/// Une clé de demandes sert à sceller jusqu'à ce nombre de jours après sa création.
+pub const VALIDITE_CLE_JOURS: u32 = 30;
+/// Écart d'horloge admis sur le jour d'une clé de demandes.
+pub const TOLERANCE_JOURS: u32 = 1;
+/// Une ancienne clé privée est gardée ce nombre de jours après la publication de sa remplaçante.
+pub const GARDE_CLE_JOURS: u32 = 31;
 /// Préfixe haché avec `s_boite` pour l'identifiant de la boîte de demandes.
 pub const ETIQUETTE_BOITE: &[u8] = b"shhgone/v1/boite-demandes";
 /// Énoncé signé par le serveur pour une entrée d'annuaire (préfixe).
@@ -171,11 +184,18 @@ pub fn message_demande(s: &str) -> Result<String> {
     Ok(t)
 }
 
-/// Paire HPKE de demandes tirée de la graine d'identité (privée effacée à la destruction).
-fn paire_demandes(cle: &CleIdentite) -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> {
-    let ikm = hkdf::<32>(cle.graine(), ETIQUETTE_DEMANDES);
+/// Clé de demandes publiée par un compte : clé publique, jour de création, certificat de l'`IK`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CleDemandes {
+    pub cle: Vec<u8>,
+    pub jour: u32,
+    pub cert: [u8; 64],
+}
+
+/// Paire HPKE de demandes d'un aléa de 32 octets (privée effacée à la destruction).
+fn paire(alea: &[u8; 32]) -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> {
     let paire = RustCrypto::default()
-        .derive_hpke_keypair(SUITE.hpke_config(), &*ikm)
+        .derive_hpke_keypair(SUITE.hpke_config(), alea)
         .map_err(|_| Error::MlsInterne)?;
     if paire.public.len() != TAILLE_CLE_DEMANDES {
         return Err(Error::MlsInterne);
@@ -184,37 +204,209 @@ fn paire_demandes(cle: &CleIdentite) -> Result<(Zeroizing<Vec<u8>>, Vec<u8>)> {
     Ok((prive, paire.public))
 }
 
-/// Clé publique de demandes (1 216 octets) du compte.
-pub fn cle_demandes_publique(cle: &CleIdentite) -> Result<Vec<u8>> {
-    paire_demandes(cle).map(|(_, p)| p)
+fn enonce_cle_demandes(jour: u32, cle_demandes: &[u8]) -> Vec<u8> {
+    [ETIQUETTE_CLE_DEMANDES, &jour.to_be_bytes(), cle_demandes].concat()
 }
 
-fn enonce_cle_demandes(cle_demandes: &[u8]) -> Vec<u8> {
-    [ETIQUETTE_CLE_DEMANDES, cle_demandes].concat()
+/// Une clé du trousseau : son aléa, son jour de création et, pour une ancienne, le jour où sa
+/// remplaçante a été publiée (`None` : pas encore).
+struct Cle {
+    alea: Zeroizing<[u8; 32]>,
+    jour: u32,
+    remplacee: Option<u32>,
 }
 
-/// Certificat de la clé de demandes du compte : Ed25519(`IK`, « shhgone/v2/cle-demandes » ‖
-/// clé de demandes).
-pub fn certifier_cle_demandes(cle: &CleIdentite) -> Result<[u8; 64]> {
-    let pk = cle_demandes_publique(cle)?;
-    Ok(cle.signataire().sign(&enonce_cle_demandes(&pk)).to_bytes())
+/// Octets d'une clé dans l'état gardé : aléa (32) ‖ jour (4) ‖ jour de remplacement (4).
+const TAILLE_CLE_GARDEE: usize = 40;
+/// Version de l'état gardé.
+const VERSION_TROUSSEAU: u8 = 1;
+/// Jour de remplacement d'une clé pas encore remplacée, dans l'état gardé.
+const PAS_REMPLACEE: u32 = u32::MAX;
+
+/// Clés de demandes d'un compte : la courante (publiée dans l'annuaire) et les anciennes encore
+/// gardées. Logique pure : le jour (jours depuis 1970 UTC, horloge de l'appareil) et l'aléa (32
+/// octets du générateur du système) sont donnés par l'appelant. Ordre d'usage :
+/// `tourner`, garder l'état (`exporter`), publier `cle_certifiee` dans l'annuaire, `publiee`,
+/// garder l'état. L'état est écrit **avant** la publication : une clé publiée n'est jamais perdue.
+pub struct Trousseau {
+    /// La courante d'abord, puis les anciennes, de la plus récente à la plus ancienne.
+    cles: Vec<Cle>,
 }
 
-/// Vérifie le certificat d'une clé de demandes pour l'`IK` attendue (`verify_strict`). Refus
-/// (`cle_demandes_invalide`) : clé de mauvaise taille, `ik` hors de la courbe, signature fausse ou
-/// d'une autre `IK`. À appeler avant `sceller_demande`.
-pub fn verifier_cle_demandes(ik: &[u8; 32], cle_demandes: &[u8], sig: &[u8; 64]) -> Result<()> {
+impl Trousseau {
+    /// Trousseau neuf : une clé, créée au jour `jour`.
+    pub fn nouveau(alea: &[u8; 32], jour: u32) -> Self {
+        Self {
+            cles: vec![Cle {
+                alea: Zeroizing::new(*alea),
+                jour,
+                remplacee: None,
+            }],
+        }
+    }
+
+    /// Efface les anciennes clés remplacées depuis plus de `GARDE_CLE_JOURS` jours, puis fait une
+    /// nouvelle clé courante de `alea` si la courante a `ROTATION_CLE_JOURS` jours ou plus, ou est
+    /// datée de plus de `TOLERANCE_JOURS` jour dans l'avenir (horloge reculée : le serveur la
+    /// refuserait). Vrai si une nouvelle clé a été faite : elle est à publier (`a_publier`). Sans
+    /// rotation, `alea` n'est pas utilisé. 255 clés au plus (jamais atteint sans horloge
+    /// déréglée) : au-delà, la courante reste.
+    pub fn tourner(&mut self, alea: &[u8; 32], auj: u32) -> bool {
+        let a = u64::from(auj);
+        // La courante n'est jamais remplacée : elle reste.
+        self.cles.retain(|c| {
+            c.remplacee
+                .is_none_or(|r| a <= u64::from(r) + u64::from(GARDE_CLE_JOURS))
+        });
+        let j = u64::from(self.cles[0].jour);
+        let due = a >= j + u64::from(ROTATION_CLE_JOURS) || j > a + u64::from(TOLERANCE_JOURS);
+        if !due || self.cles.len() == usize::from(u8::MAX) {
+            return false;
+        }
+        self.cles.insert(
+            0,
+            Cle {
+                alea: Zeroizing::new(*alea),
+                jour: auj,
+                remplacee: None,
+            },
+        );
+        true
+    }
+
+    /// Vrai si une ancienne clé attend encore la publication de sa remplaçante : l'entrée
+    /// d'annuaire est à réécrire avec `cle_certifiee`.
+    pub fn a_publier(&self) -> bool {
+        self.cles[1..].iter().any(|c| c.remplacee.is_none())
+    }
+
+    /// La clé courante vient d'être acceptée par le serveur, au jour `auj` : les anciennes clés
+    /// qu'elle remplace sont gardées encore `GARDE_CLE_JOURS` jours.
+    pub fn publiee(&mut self, auj: u32) {
+        for c in &mut self.cles[1..] {
+            c.remplacee.get_or_insert(auj);
+        }
+    }
+
+    /// Clé courante, son jour et son certificat par l'`IK` du compte, à publier dans l'annuaire.
+    pub fn cle_certifiee(&self, cle: &CleIdentite) -> Result<CleDemandes> {
+        let c = &self.cles[0];
+        let (_, publique) = paire(&c.alea)?;
+        let cert = cle
+            .signataire()
+            .sign(&enonce_cle_demandes(c.jour, &publique))
+            .to_bytes();
+        Ok(CleDemandes {
+            cle: publique,
+            jour: c.jour,
+            cert,
+        })
+    }
+
+    /// Ouvre une demande relevée dans la boîte `boite` du compte, par la clé courante puis par
+    /// les anciennes encore gardées ; rend la demande et son empreinte (SHA-256 des 16 384 octets
+    /// scellés). Toute erreur : `demande_invalide`, sans détail. La demande rendue n'est **pas
+    /// authentifiée** : voir `Demande` (`verifier_demande` puis `rejoindre_conversation` avec
+    /// `ik_attendue = demande.ik`).
+    pub fn ouvrir_demande(&self, blob: &[u8], boite: &[u8; 16]) -> Result<(Demande, [u8; 32])> {
+        let refus = Error::DemandeInvalide;
+        if blob.len() != TAILLE_DEMANDE {
+            return Err(refus);
+        }
+        let ct = HpkeCiphertext {
+            kem_output: blob[..TAILLE_ENC].to_vec().into(),
+            ciphertext: blob[TAILLE_ENC..].to_vec().into(),
+        };
+        let crypto = RustCrypto::default();
+        for c in &self.cles {
+            let (prive, _) = paire(&c.alea)?;
+            let Ok(clair) = crypto.hpke_open(SUITE.hpke_config(), &ct, &prive, INFO_DEMANDE, boite)
+            else {
+                continue;
+            };
+            let clair = Zeroizing::new(clair);
+            if clair.len() != TAILLE_CLAIR {
+                return Err(refus);
+            }
+            return Ok((lire_clair(&clair).ok_or(refus)?, sha256(blob)));
+        }
+        Err(refus)
+    }
+
+    /// État à garder chiffré sur l'appareil (SECRET) : version (1) ‖ nombre de clés (u8) ‖ pour
+    /// chacune, aléa (32) ‖ jour (u32 gros-boutiste) ‖ jour de remplacement (u32, 0xFFFFFFFF :
+    /// pas encore) ; la courante d'abord.
+    pub fn exporter(&self) -> Zeroizing<Vec<u8>> {
+        let mut o = Zeroizing::new(Vec::with_capacity(2 + self.cles.len() * TAILLE_CLE_GARDEE));
+        // 255 clés au plus (`tourner`).
+        o.extend_from_slice(&[VERSION_TROUSSEAU, self.cles.len() as u8]);
+        for c in &self.cles {
+            o.extend_from_slice(&*c.alea);
+            o.extend_from_slice(&c.jour.to_be_bytes());
+            o.extend_from_slice(&c.remplacee.unwrap_or(PAS_REMPLACEE).to_be_bytes());
+        }
+        o
+    }
+
+    /// Relit un état gardé. Refus (`etat_illisible`) : version, taille, aucune clé, clé courante
+    /// marquée remplacée.
+    pub fn importer(etat: &[u8]) -> Result<Self> {
+        let refus = Error::EtatIllisible;
+        let [VERSION_TROUSSEAU, n, reste @ ..] = etat else {
+            return Err(refus);
+        };
+        let (blocs, []) = reste.as_chunks::<TAILLE_CLE_GARDEE>() else {
+            return Err(refus);
+        };
+        if *n == 0 || blocs.len() != usize::from(*n) {
+            return Err(refus);
+        }
+        let cles: Vec<Cle> = blocs
+            .iter()
+            .map(|c| {
+                let lu = |i: usize| u32::from_be_bytes([c[i], c[i + 1], c[i + 2], c[i + 3]]);
+                let mut alea = Zeroizing::new([0u8; 32]);
+                alea.copy_from_slice(&c[..32]);
+                Cle {
+                    alea,
+                    jour: lu(32),
+                    remplacee: Some(lu(36)).filter(|&r| r != PAS_REMPLACEE),
+                }
+            })
+            .collect();
+        if cles[0].remplacee.is_some() {
+            return Err(refus);
+        }
+        Ok(Self { cles })
+    }
+}
+
+/// Vérifie une clé de demandes pour l'`IK` attendue, au jour `auj` de l'appareil. Refus
+/// `cle_demandes_invalide` : clé de mauvaise taille, `ik` hors de la courbe, certificat faux, d'une
+/// autre `IK`, d'un autre jour ou d'une autre version (`verify_strict`) ; puis
+/// `cle_demandes_perimee` : clé de plus de `VALIDITE_CLE_JOURS` jours ou datée de l'avenir, à
+/// `TOLERANCE_JOURS` jour près. `sceller_demande` l'appelle lui-même.
+pub fn verifier_cle_demandes(ik: &[u8; 32], c: &CleDemandes, auj: u32) -> Result<()> {
     let refus = Error::CleDemandesInvalide;
-    if cle_demandes.len() != TAILLE_CLE_DEMANDES {
+    if c.cle.len() != TAILLE_CLE_DEMANDES {
         return Err(refus);
     }
     VerifyingKey::from_bytes(ik)
         .map_err(|_| refus)?
         .verify_strict(
-            &enonce_cle_demandes(cle_demandes),
-            &Signature::from_bytes(sig),
+            &enonce_cle_demandes(c.jour, &c.cle),
+            &Signature::from_bytes(&c.cert),
         )
-        .map_err(|_| refus)
+        .map_err(|_| refus)?;
+    let (j, a, t) = (
+        u64::from(c.jour),
+        u64::from(auj),
+        u64::from(TOLERANCE_JOURS),
+    );
+    if j > a + t || a > j + u64::from(VALIDITE_CLE_JOURS) + t {
+        return Err(Error::CleDemandesPerimee);
+    }
+    Ok(())
 }
 
 /// Identifiant de la boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ `s_boite`)[..16].
@@ -339,22 +531,22 @@ pub fn verifier_demande(
     Ok(e)
 }
 
-/// Scelle une demande pour la clé de demandes `cle_pub_b` du compte `ik_b`, à déposer dans sa boîte
-/// `boite_b` (liée par l'AAD). Le certificat
-/// `cert_b` est vérifié ici (`verifier_cle_demandes`) **avant tout** : une clé substituée (par le
-/// serveur) ou non certifiée par `ik_b` est refusée (`cle_demandes_invalide`) ; il n'y a pas
-/// d'autre chemin de scellement. Aléa d'encapsulation tiré par le fournisseur. Le message est
+/// Scelle une demande pour la clé de demandes `cle_b` du compte `ik_b`, à déposer dans sa boîte
+/// `boite_b` (liée par l'AAD), au jour `auj` de l'appareil. La clé est vérifiée ici
+/// (`verifier_cle_demandes`) **avant tout** : une clé substituée (par le serveur) ou non certifiée
+/// par `ik_b` est refusée (`cle_demandes_invalide`), une clé trop vieille ou de l'avenir aussi
+/// (`cle_demandes_perimee`) ; il n'y a pas d'autre chemin de scellement. Aléa d'encapsulation tiré par le fournisseur. Le message est
 /// passé par `message_demande` : la demande ouverte porte le texte nettoyé. Autres refus : règle
 /// du message, Welcome vide (`demande_invalide`), contenu qui ne tient pas dans le clair
 /// (`trop_grand`).
 pub fn sceller_demande(
     d: &Demande,
     ik_b: &[u8; 32],
-    cle_pub_b: &[u8],
-    cert_b: &[u8; 64],
+    cle_b: &CleDemandes,
     boite_b: &[u8; 16],
+    auj: u32,
 ) -> Result<[u8; TAILLE_DEMANDE]> {
-    verifier_cle_demandes(ik_b, cle_pub_b, cert_b)?;
+    verifier_cle_demandes(ik_b, cle_b, auj)?;
     let message = message_demande(&d.message)?;
     if d.welcome.is_empty() {
         return Err(Error::DemandeInvalide);
@@ -378,7 +570,7 @@ pub fn sceller_demande(
     let ct = RustCrypto::default()
         .hpke_seal(
             SUITE.hpke_config(),
-            cle_pub_b,
+            &cle_b.cle,
             INFO_DEMANDE,
             boite_b,
             &clair,
@@ -425,36 +617,6 @@ fn lire_clair(c: &[u8]) -> Option<Demande> {
             message: message.to_owned(),
             preuve_qr,
         })
-}
-
-/// Ouvre une demande relevée dans la boîte `boite` du compte, avec sa clé de demandes ; rend la
-/// demande et son empreinte
-/// (SHA-256 des 16 384 octets scellés). Toute erreur : `demande_invalide`, sans détail. La demande
-/// rendue n'est **pas authentifiée** : voir `Demande` (`verifier_demande` puis
-/// `rejoindre_conversation` avec `ik_attendue = demande.ik`).
-pub fn ouvrir_demande(
-    cle: &CleIdentite,
-    blob: &[u8],
-    boite: &[u8; 16],
-) -> Result<(Demande, [u8; 32])> {
-    if blob.len() != TAILLE_DEMANDE {
-        return Err(Error::DemandeInvalide);
-    }
-    let (prive, _) = paire_demandes(cle)?;
-    let ct = HpkeCiphertext {
-        kem_output: blob[..TAILLE_ENC].to_vec().into(),
-        ciphertext: blob[TAILLE_ENC..].to_vec().into(),
-    };
-    let clair = Zeroizing::new(
-        RustCrypto::default()
-            .hpke_open(SUITE.hpke_config(), &ct, &prive, INFO_DEMANDE, boite)
-            .map_err(|_| Error::DemandeInvalide)?,
-    );
-    if clair.len() != TAILLE_CLAIR {
-        return Err(Error::DemandeInvalide);
-    }
-    let d = lire_clair(&clair).ok_or(Error::DemandeInvalide)?;
-    Ok((d, sha256(blob)))
 }
 
 /// Invitation QR du compte : sa boîte de demandes et un secret à usage unique.
@@ -507,10 +669,23 @@ mod tests {
         [&[p.len() as u8][..], p, ik, &jour.to_be_bytes(), &sig].concat()
     }
 
-    /// Scelle pour la clé `pk`, présentée comme celle de `cle(2)` avec son certificat.
-    fn sc(d: &Demande, pk: &[u8]) -> Result<[u8; TAILLE_DEMANDE]> {
-        let b = cle(2);
-        sceller_demande(d, &b.ik(), pk, &certifier_cle_demandes(&b).unwrap(), &BOITE)
+    /// Trousseau neuf du compte `n`, créé au jour `JOUR`.
+    fn trousseau(n: u8) -> Trousseau {
+        Trousseau::nouveau(&[n ^ 0xA5; 32], JOUR)
+    }
+
+    /// Clé de demandes courante du compte `n`.
+    fn cd(n: u8) -> CleDemandes {
+        trousseau(n).cle_certifiee(&cle(n)).unwrap()
+    }
+
+    /// Scelle pour la clé `c`, présentée comme celle de `cle(2)`, au jour `JOUR`.
+    fn sc(d: &Demande, c: &CleDemandes) -> Result<[u8; TAILLE_DEMANDE]> {
+        sceller_demande(d, &cle(2).ik(), c, &BOITE, JOUR)
+    }
+
+    fn ouvrir(n: u8, blob: &[u8]) -> Result<(Demande, [u8; 32])> {
+        trousseau(n).ouvrir_demande(blob, &BOITE)
     }
 
     fn demande(message: &str) -> Demande {
@@ -525,9 +700,8 @@ mod tests {
 
     #[test]
     fn etiquettes_sans_prefixe() {
-        let e: [&[u8]; 8] = [
+        let e: [&[u8]; 7] = [
             crate::identite::ETIQUETTE_CERTIFICAT,
-            ETIQUETTE_DEMANDES.as_bytes(),
             ETIQUETTE_CLE_DEMANDES,
             ETIQUETTE_BOITE,
             ETIQUETTE_ANNUAIRE,
@@ -536,7 +710,7 @@ mod tests {
             ETIQUETTE_CLE_JETONS,
         ];
         for (i, a) in e.iter().enumerate() {
-            assert!(a.starts_with(b"shhgone/v1/") || a.starts_with(b"shhgone/v2/"));
+            assert!(a.starts_with(b"shhgone/v1/") || a.starts_with(b"shhgone/v3/"));
             for (j, b) in e.iter().enumerate() {
                 assert!(i == j || !b.starts_with(a), "{a:?} préfixe de {b:?}");
             }
@@ -559,36 +733,38 @@ mod tests {
 
     #[test]
     fn demande_aller_retour() {
-        let b = cle(2);
-        let pk = cle_demandes_publique(&b).unwrap();
-        assert_eq!(pk.len(), TAILLE_CLE_DEMANDES);
-        // Déterministe : même graine, même clé ; autre graine, autre clé.
-        assert_eq!(pk, cle_demandes_publique(&cle(2)).unwrap());
-        assert_ne!(pk, cle_demandes_publique(&cle(3)).unwrap());
+        let pk = cd(2);
+        assert_eq!(pk.cle.len(), TAILLE_CLE_DEMANDES);
+        assert_eq!(pk.jour, JOUR);
+        // Même aléa, même clé ; autre aléa, autre clé ; rien ne vient de la graine d'identité.
+        assert_eq!(pk, cd(2));
+        assert_ne!(pk.cle, cd(3).cle);
+        let autre = Trousseau::nouveau(&[9; 32], JOUR);
+        assert_ne!(autre.cle_certifiee(&cle(2)).unwrap().cle, pk.cle);
         let d = demande("Salut, c'est Chloé 👋");
         let blob = sc(&d, &pk).unwrap();
-        let (o, empreinte) = ouvrir_demande(&b, &blob, &BOITE).unwrap();
+        let (o, empreinte) = ouvrir(2, &blob).unwrap();
         assert_eq!(o, d);
         assert_eq!(empreinte, sha256(&blob));
         // Même demande scellée deux fois : blobs et empreintes différents (aléa HPKE) ; le même
         // blob ouvert deux fois : même empreinte (demande rejouée reconnue).
         let blob2 = sc(&d, &pk).unwrap();
         assert_ne!(blob, blob2);
-        assert_eq!(ouvrir_demande(&b, &blob, &BOITE).unwrap().1, empreinte);
+        assert_eq!(ouvrir(2, &blob).unwrap().1, empreinte);
         // Message nettoyé à l'envoi ; message vide permis ; entrée signée vide permise.
         let mut d = demande("  bonjour\u{202E}  ");
         d.entree_signee.clear();
-        let (o, _) = ouvrir_demande(&b, &sc(&d, &pk).unwrap(), &BOITE).unwrap();
+        let (o, _) = ouvrir(2, &sc(&d, &pk).unwrap()).unwrap();
         assert_eq!(o.message, "bonjour");
         assert!(o.entree_signee.is_empty());
-        let (o, _) = ouvrir_demande(&b, &sc(&demande(""), &pk).unwrap(), &BOITE).unwrap();
+        let (o, _) = ouvrir(2, &sc(&demande(""), &pk).unwrap()).unwrap();
         assert_eq!(o.message, "");
         // Avec preuve QR.
         let d = Demande {
             preuve_qr: Some(preuve_qr(&[9; 16], &cle(1).ik())),
             ..demande("vu au café")
         };
-        let (o, _) = ouvrir_demande(&b, &sc(&d, &pk).unwrap(), &BOITE).unwrap();
+        let (o, _) = ouvrir(2, &sc(&d, &pk).unwrap()).unwrap();
         assert_eq!(o, d);
         assert!(verifier_preuve_qr(&[9; 16], &o.ik, &o.preuve_qr.unwrap()));
     }
@@ -605,8 +781,7 @@ mod tests {
             welcome,
             ..demande("hello")
         };
-        let pk = cle_demandes_publique(&cle(2)).unwrap();
-        let (o, _) = ouvrir_demande(&cle(2), &sc(&d, &pk).unwrap(), &BOITE).unwrap();
+        let (o, _) = ouvrir(2, &sc(&d, &cd(2)).unwrap()).unwrap();
         assert_eq!(o, d);
         let e = verifier_demande(&o, &serveur().verifying_key().to_bytes(), JOUR).unwrap();
         assert_eq!((e.pseudo.as_str(), e.ik, e.jour), ("Chloé", o.ik, JOUR));
@@ -620,7 +795,7 @@ mod tests {
 
     #[test]
     fn demande_taille_fixe() {
-        let pk = cle_demandes_publique(&cle(2)).unwrap();
+        let pk = cd(2);
         let petite = sc(&demande(""), &pk).unwrap();
         // Contenu le plus grand possible : remplit le clair à l'octet près.
         let mut d = demande(&"é".repeat(MESSAGE_DEMANDE_MAX));
@@ -630,7 +805,7 @@ mod tests {
         let pleine = sc(&d, &pk).unwrap();
         assert_eq!(petite.len(), TAILLE_DEMANDE);
         assert_eq!(pleine.len(), TAILLE_DEMANDE);
-        assert_eq!(ouvrir_demande(&cle(2), &pleine, &BOITE).unwrap().0, d);
+        assert_eq!(ouvrir(2, &pleine).unwrap().0, d);
         // Un octet de plus : refusé avant tout chiffrement.
         d.welcome.push(1);
         assert_eq!(sc(&d, &pk), Err(Error::TropGrand));
@@ -644,7 +819,7 @@ mod tests {
 
     #[test]
     fn demande_message_trop_long_refuse() {
-        let pk = cle_demandes_publique(&cle(2)).unwrap();
+        let pk = cd(2);
         // 200 graphèmes : permis (émoji à modificateur compté pour un) ; 201 : refusé.
         assert!(sc(&demande(&"a".repeat(200)), &pk).is_ok());
         let salut = "👋🏽"; // un graphème, 8 octets
@@ -695,17 +870,18 @@ mod tests {
         // Un point ou deux-points seuls ne sont pas des liens.
         assert_eq!(message_demande("à 10:30. ok").unwrap(), "à 10:30. ok");
         // Le refus vaut aussi au scellement.
-        let pk = cle_demandes_publique(&cle(2)).unwrap();
-        assert_eq!(sc(&demande("www.x.fr"), &pk), Err(Error::LienInterdit));
+        assert_eq!(sc(&demande("www.x.fr"), &cd(2)), Err(Error::LienInterdit));
     }
 
     #[test]
     fn demande_mauvaise_cle_refusee() {
-        let pk = cle_demandes_publique(&cle(2)).unwrap();
+        let pk = cd(2);
         let blob = sc(&demande("salut"), &pk).unwrap();
         // Autre compte.
+        assert_eq!(ouvrir(3, &blob).unwrap_err(), Error::DemandeInvalide);
+        // Autre boîte (demande recopiée sous un autre compte).
         assert_eq!(
-            ouvrir_demande(&cle(3), &blob, &BOITE).unwrap_err(),
+            trousseau(2).ouvrir_demande(&blob, &[8; 16]).unwrap_err(),
             Error::DemandeInvalide
         );
         // Un bit changé dans enc (dont le bit haut du dernier octet X25519), dans le chiffré,
@@ -721,32 +897,32 @@ mod tests {
             let mut b = blob;
             b[i] ^= x;
             assert_eq!(
-                ouvrir_demande(&cle(2), &b, &BOITE).unwrap_err(),
+                ouvrir(2, &b).unwrap_err(),
                 Error::DemandeInvalide,
                 "{i} {x}"
             );
         }
-        assert_eq!(
-            ouvrir_demande(&cle(2), &blob[1..], &BOITE).unwrap_err(),
-            Error::DemandeInvalide
-        );
+        assert_eq!(ouvrir(2, &blob[1..]).unwrap_err(), Error::DemandeInvalide);
         let mut long = blob.to_vec();
         long.push(0);
-        assert_eq!(
-            ouvrir_demande(&cle(2), &long, &BOITE).unwrap_err(),
-            Error::DemandeInvalide
-        );
+        assert_eq!(ouvrir(2, &long).unwrap_err(), Error::DemandeInvalide);
         // Clé publique de mauvaise taille au scellement.
-        assert_eq!(sc(&demande("x"), &pk[1..]), Err(Error::CleDemandesInvalide));
+        let mut courte = pk.clone();
+        courte.cle.remove(0);
+        assert_eq!(sc(&demande("x"), &courte), Err(Error::CleDemandesInvalide));
     }
 
-    /// Clairs mal formés, chiffrés pour de bon : chacun est refusé à l'ouverture.
+    /// Clairs mal formés, chiffrés pour de bon : chacun est refusé à l'ouverture. Une demande de
+    /// l'ancien format (`info` de la version 2) aussi.
     #[test]
     fn demande_clair_mal_forme_refuse() {
-        let b = cle(2);
-        let pk = cle_demandes_publique(&b).unwrap();
+        let pk = cd(2).cle;
         let bon = clair(&demande("salut"));
-        assert!(ouvrir_demande(&b, &sceller_clair(&bon, &pk), &BOITE).is_ok());
+        assert!(ouvrir(2, &sceller_clair(&bon, &pk, INFO_DEMANDE)).is_ok());
+        assert_eq!(
+            ouvrir(2, &sceller_clair(&bon, &pk, b"shhgone/v2/demande/scellee")).unwrap_err(),
+            Error::DemandeInvalide
+        );
         let mut cas: Vec<Vec<u8>> = Vec::new();
         let mut c = bon.clone();
         c[0] = 2; // version
@@ -775,7 +951,7 @@ mod tests {
         cas.push(c);
         for (i, c) in cas.iter().enumerate() {
             assert_eq!(
-                ouvrir_demande(&b, &sceller_clair(c, &pk), &BOITE).unwrap_err(),
+                ouvrir(2, &sceller_clair(c, &pk, INFO_DEMANDE)).unwrap_err(),
                 Error::DemandeInvalide,
                 "cas {i}"
             );
@@ -796,9 +972,9 @@ mod tests {
         c
     }
 
-    fn sceller_clair(c: &[u8], pk: &[u8]) -> Vec<u8> {
+    fn sceller_clair(c: &[u8], pk: &[u8], info: &[u8]) -> Vec<u8> {
         let ct = RustCrypto::default()
-            .hpke_seal(SUITE.hpke_config(), pk, INFO_DEMANDE, &BOITE, c)
+            .hpke_seal(SUITE.hpke_config(), pk, info, &BOITE, c)
             .unwrap();
         [ct.kem_output.as_slice(), ct.ciphertext.as_slice()].concat()
     }
@@ -806,68 +982,204 @@ mod tests {
     #[test]
     fn cle_demandes_certifiee() {
         let (a, b) = (cle(1), cle(2));
-        let pk = cle_demandes_publique(&a).unwrap();
-        let sig = certifier_cle_demandes(&a).unwrap();
-        verifier_cle_demandes(&a.ik(), &pk, &sig).unwrap();
+        let c = cd(1);
+        verifier_cle_demandes(&a.ik(), &c, JOUR).unwrap();
         let refus = Err(Error::CleDemandesInvalide);
-        // Signature d'une autre IK ; clé d'une autre IK ; autre IK attendue.
+        let avec = |f: &dyn Fn(&mut CleDemandes)| {
+            let mut x = c.clone();
+            f(&mut x);
+            x
+        };
+        // Signature d'une autre IK sur la même clé ; clé d'une autre IK ; autre IK attendue.
+        let cert_b = trousseau(1).cle_certifiee(&b).unwrap().cert;
         assert_eq!(
-            verifier_cle_demandes(&a.ik(), &pk, &certifier_cle_demandes(&b).unwrap()),
+            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cert = cert_b), JOUR),
             refus
         );
-        let pk_b = cle_demandes_publique(&b).unwrap();
-        assert_eq!(verifier_cle_demandes(&a.ik(), &pk_b, &sig), refus);
-        assert_eq!(verifier_cle_demandes(&b.ik(), &pk, &sig), refus);
-        // Clé modifiée, signature modifiée, tailles fausses.
-        let mut m = pk.clone();
-        m[600] ^= 1;
-        assert_eq!(verifier_cle_demandes(&a.ik(), &m, &sig), refus);
-        let mut s = sig;
-        s[0] ^= 1;
-        assert_eq!(verifier_cle_demandes(&a.ik(), &pk, &s), refus);
-        assert_eq!(verifier_cle_demandes(&a.ik(), &pk[1..], &sig), refus);
+        let cle_b = cd(2).cle;
         assert_eq!(
-            verifier_cle_demandes(&a.ik(), &[&pk[..], &[0]].concat(), &sig),
+            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cle = cle_b.clone()), JOUR),
+            refus
+        );
+        assert_eq!(verifier_cle_demandes(&b.ik(), &c, JOUR), refus);
+        // Jour, clé ou signature modifiés ; tailles fausses.
+        for f in [
+            (&|x: &mut CleDemandes| x.jour += 1) as &dyn Fn(&mut CleDemandes),
+            &|x| x.cle[600] ^= 1,
+            &|x| x.cert[0] ^= 1,
+            &|x| x.cle.truncate(1_215),
+            &|x| x.cle.push(0),
+        ] {
+            assert_eq!(verifier_cle_demandes(&a.ik(), &avec(f), JOUR), refus);
+        }
+        // Certificat de la version 2 (sans jour) sur la même clé.
+        let v2 = a
+            .signataire()
+            .sign(&[&b"shhgone/v2/cle-demandes"[..], &c.cle].concat())
+            .to_bytes();
+        assert_eq!(
+            verifier_cle_demandes(&a.ik(), &avec(&|x| x.cert = v2), JOUR),
             refus
         );
         // `ik` hors de la courbe.
         let mut y = [0u8; 32];
         y[0] = 2;
-        assert_eq!(verifier_cle_demandes(&y, &pk, &sig), refus);
+        assert_eq!(verifier_cle_demandes(&y, &c, JOUR), refus);
     }
 
-    /// Le scellement vérifie lui-même le certificat : une clé substituée (par le serveur) ou un
-    /// certificat d'une autre `IK` sont refusés avant tout chiffrement.
+    /// Âge d'une clé bien certifiée : du jour de l'appareil − 31 à + 1, sinon périmée ; un
+    /// certificat faux passe avant (`cle_demandes_invalide`).
+    #[test]
+    fn cle_demandes_perimee() {
+        let (ik, c) = (cle(1).ik(), cd(1));
+        for auj in [JOUR - 1, JOUR, JOUR + 30, JOUR + 31] {
+            verifier_cle_demandes(&ik, &c, auj).unwrap();
+        }
+        for auj in [0, JOUR - 2, JOUR + 32, u32::MAX] {
+            assert_eq!(
+                verifier_cle_demandes(&ik, &c, auj),
+                Err(Error::CleDemandesPerimee),
+                "{auj}"
+            );
+        }
+        // Bornes de u32 : pas de débordement.
+        let t = Trousseau::nouveau(&[1; 32], u32::MAX);
+        let c = t.cle_certifiee(&cle(1)).unwrap();
+        verifier_cle_demandes(&ik, &c, u32::MAX).unwrap();
+        assert_eq!(
+            verifier_cle_demandes(&ik, &c, 0),
+            Err(Error::CleDemandesPerimee)
+        );
+        let mut faux = c;
+        faux.cert[1] ^= 1;
+        assert_eq!(
+            verifier_cle_demandes(&ik, &faux, 0),
+            Err(Error::CleDemandesInvalide)
+        );
+    }
+
+    /// Le scellement vérifie lui-même la clé : une clé substituée (par le serveur), un certificat
+    /// d'une autre `IK` ou une clé périmée sont refusés avant tout chiffrement.
     #[test]
     fn sceller_refuse_cle_non_certifiee() {
         let (b, c) = (cle(2), cle(3));
         let d = demande("salut");
-        let (pk_b, pk_c) = (
-            cle_demandes_publique(&b).unwrap(),
-            cle_demandes_publique(&c).unwrap(),
-        );
-        let (cert_b, cert_c) = (
-            certifier_cle_demandes(&b).unwrap(),
-            certifier_cle_demandes(&c).unwrap(),
-        );
+        let (cd_b, cd_c) = (cd(2), cd(3));
         let refus = Err(Error::CleDemandesInvalide);
+        let sceller = |ik: &[u8; 32], k: &CleDemandes| sceller_demande(&d, ik, k, &BOITE, JOUR);
         // Bon chemin.
-        let blob = sceller_demande(&d, &b.ik(), &pk_b, &cert_b, &BOITE).unwrap();
-        assert_eq!(ouvrir_demande(&b, &blob, &BOITE).unwrap().0, d);
+        assert_eq!(ouvrir(2, &sceller(&b.ik(), &cd_b).unwrap()).unwrap().0, d);
         // Clé d'un autre compte (substituée), avec son propre certificat ou celui de B.
-        assert_eq!(sceller_demande(&d, &b.ik(), &pk_c, &cert_c, &BOITE), refus);
-        assert_eq!(sceller_demande(&d, &b.ik(), &pk_c, &cert_b, &BOITE), refus);
-        // Certificat faux, `IK` attendue autre, clé modifiée, taille fausse.
-        let mut f = cert_b;
-        f[0] ^= 1;
-        assert_eq!(sceller_demande(&d, &b.ik(), &pk_b, &f, &BOITE), refus);
-        assert_eq!(sceller_demande(&d, &c.ik(), &pk_b, &cert_b, &BOITE), refus);
-        let mut m = pk_b.clone();
-        m[0] ^= 1;
-        assert_eq!(sceller_demande(&d, &b.ik(), &m, &cert_b, &BOITE), refus);
+        assert_eq!(sceller(&b.ik(), &cd_c), refus);
+        let melange = CleDemandes {
+            cert: cd_b.cert,
+            ..cd_c.clone()
+        };
+        assert_eq!(sceller(&b.ik(), &melange), refus);
+        // `IK` attendue autre, clé modifiée.
+        assert_eq!(sceller(&c.ik(), &cd_b), refus);
+        let mut m = cd_b.clone();
+        m.cle[0] ^= 1;
+        assert_eq!(sceller(&b.ik(), &m), refus);
+        // Clé trop vieille ou de l'avenir pour l'appareil qui scelle.
+        for auj in [JOUR - 2, JOUR + 32] {
+            assert_eq!(
+                sceller_demande(&d, &b.ik(), &cd_b, &BOITE, auj),
+                Err(Error::CleDemandesPerimee)
+            );
+        }
+    }
+
+    /// Rotation : rien avant 7 jours ; au 7e, une nouvelle clé, l'ancienne ouvre encore ses
+    /// demandes ; 31 jours après la publication de la nouvelle, l'ancienne est effacée.
+    #[test]
+    fn trousseau_rotation() {
+        let b = cle(2);
+        let mut t = trousseau(2);
+        let c0 = t.cle_certifiee(&b).unwrap();
+        let blob0 = sc(&demande("avant"), &c0).unwrap();
+        assert!(!t.tourner(&[1; 32], JOUR + 6));
+        assert_eq!(t.cle_certifiee(&b).unwrap(), c0);
+        assert!(!t.a_publier());
+        assert!(t.tourner(&[1; 32], JOUR + 7));
+        assert!(t.a_publier());
+        let c1 = t.cle_certifiee(&b).unwrap();
+        assert_eq!(c1.jour, JOUR + 7);
+        assert_ne!(c1.cle, c0.cle);
+        let blob1 = sceller_demande(&demande("après"), &b.ik(), &c1, &BOITE, JOUR + 7).unwrap();
+        assert_eq!(t.ouvrir_demande(&blob0, &BOITE).unwrap().0.message, "avant");
+        assert_eq!(t.ouvrir_demande(&blob1, &BOITE).unwrap().0.message, "après");
+        // Le trousseau d'avant la rotation n'ouvre pas une demande faite pour la nouvelle clé.
+        assert_eq!(ouvrir(2, &blob1).unwrap_err(), Error::DemandeInvalide);
+        // Tant que la nouvelle clé n'est pas publiée, l'ancienne n'est jamais effacée.
+        assert!(!t.tourner(&[2; 32], JOUR + 7));
+        let mut hors_ligne = Trousseau::importer(&t.exporter()).unwrap();
+        assert!(hors_ligne.tourner(&[2; 32], JOUR + 400));
+        assert!(hors_ligne.ouvrir_demande(&blob0, &BOITE).is_ok());
+        // Publiée au jour J + 9 : l'ancienne reste jusqu'à J + 40, effacée à J + 41.
+        t.publiee(JOUR + 9);
+        assert!(!t.a_publier());
+        t.publiee(JOUR + 20);
+        let mut u = Trousseau::importer(&t.exporter()).unwrap();
+        u.tourner(&[3; 32], JOUR + 40);
+        assert!(u.ouvrir_demande(&blob0, &BOITE).is_ok());
+        u.tourner(&[4; 32], JOUR + 41);
         assert_eq!(
-            sceller_demande(&d, &b.ik(), &pk_b[1..], &cert_b, &BOITE),
-            refus
+            u.ouvrir_demande(&blob0, &BOITE).unwrap_err(),
+            Error::DemandeInvalide
+        );
+        assert!(u.ouvrir_demande(&blob1, &BOITE).is_ok());
+        // Horloge reculée : une clé d'un jour dans l'avenir reste, de deux jours est remplacée.
+        let mut r = trousseau(2);
+        assert!(!r.tourner(&[5; 32], JOUR - 1));
+        assert!(r.tourner(&[5; 32], JOUR - 2));
+        assert_eq!(r.cle_certifiee(&b).unwrap().jour, JOUR - 2);
+        assert!(r.ouvrir_demande(&blob0, &BOITE).is_ok());
+    }
+
+    #[test]
+    fn trousseau_garde_et_relu() {
+        let mut t = trousseau(2);
+        t.tourner(&[1; 32], JOUR + 7);
+        t.tourner(&[2; 32], JOUR + 14);
+        t.publiee(JOUR + 14);
+        t.tourner(&[3; 32], JOUR + 21);
+        let e = t.exporter();
+        assert_eq!(e.len(), 2 + 4 * 40);
+        assert_eq!(e[..2], [1, 4]);
+        // Courante : aléa, jour, pas remplacée ; la plus ancienne en dernier, remplacée à J + 14.
+        assert_eq!(e[2..34], [3; 32]);
+        assert_eq!(e[34..38], (JOUR + 21).to_be_bytes());
+        assert_eq!(e[38..42], [0xFF; 4]);
+        assert_eq!(e[e.len() - 40..e.len() - 8], [2 ^ 0xA5; 32]);
+        assert_eq!(e[e.len() - 4..], (JOUR + 14).to_be_bytes());
+        let u = Trousseau::importer(&e).unwrap();
+        assert_eq!(u.exporter(), e);
+        assert!(u.a_publier());
+        let refus = |o: &[u8]| assert!(matches!(Trousseau::importer(o), Err(Error::EtatIllisible)));
+        refus(&[]);
+        refus(&[1]);
+        refus(&[1, 0]);
+        refus(&e[..e.len() - 1]);
+        refus(&[&e[..], &[0]].concat());
+        let mut f = e.to_vec();
+        f[0] = 2; // version
+        refus(&f);
+        let mut f = e.to_vec();
+        f[1] = 3; // nombre de clés
+        refus(&f);
+        let mut f = e.to_vec();
+        f[38..42].copy_from_slice(&JOUR.to_be_bytes()); // courante remplacée
+        refus(&f);
+        // 255 clés au plus : la 256e rotation ne fait rien.
+        let mut t = trousseau(2);
+        for i in 1..=254u32 {
+            assert!(t.tourner(&[7; 32], JOUR + 7 * i));
+        }
+        assert!(!t.tourner(&[7; 32], JOUR + 7 * 255));
+        assert_eq!(
+            Trousseau::importer(&t.exporter()).unwrap().exporter()[1],
+            255
         );
     }
 

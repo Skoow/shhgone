@@ -1,31 +1,36 @@
-// Demande de contact scellée, clé de demandes certifiée, entrée d'annuaire signée et invitation QR
-// (conception messagerie 2026-12-14 §6). Vecteurs communs : engine/vectors/demande-v2.json,
-// PRODUIT PAR CE MOTEUR, rejoué par le site, les apps et le serveur Go (section `entrees`).
+// Demande de contact scellée, clé de demandes tournante et certifiée, entrée d'annuaire signée et
+// invitation QR (conception messagerie 2026-12-14 §6). Vecteurs communs :
+// engine/vectors/demande-v3.json, PRODUIT PAR CE MOTEUR, rejoué par le site, les apps et le
+// serveur Go (sections `entrees`, `cles_demandes`, `refus_cle_demandes`, `cles_jetons`, `boites`).
 //
 // Régénérer (après un changement voulu, relu) :
 //   SHH_GEN_DEMANDE=1 cargo test -p shhdrop-salon --test demande
 // Le scellement HPKE tire son aléa d'encapsulation dans le fournisseur (aucun aléa injectable sans
-// la feature de test de hpke-rs, jamais activée) : les demandes scellées (`ouvertures`) sont
-// tirées une fois à la génération, puis gardées. Sans la variable, `vecteurs_demande` refait tout
-// le reste (clés, certificats, entrées, QR, messages, refus) et reprend les demandes scellées du
-// fichier : il échoue si le fichier n'est plus exactement celui que produit le moteur, puis ouvre
-// chaque demande scellée et vérifie son contenu et son empreinte. HKDF, HMAC, l'énoncé du
-// certificat, l'entrée d'annuaire (signée ici par ed25519-dalek directement, comme le fera le
-// serveur), la boîte et la forme du QR sont recalculés à part, sans le code du moteur.
+// la feature de test de hpke-rs, jamais activée) : les demandes scellées (`ouvertures`, et celle de
+// l'ancien format dans `refus_ouverture`) sont tirées une fois à la génération, puis gardées. Sans
+// la variable, `vecteurs_demande` refait tout le reste (trousseaux, clés, certificats, entrées,
+// QR, messages, refus) et reprend les demandes scellées du fichier : il échoue si le fichier n'est
+// plus exactement celui que produit le moteur, puis ouvre chaque demande scellée et vérifie son
+// contenu et son empreinte. HMAC, l'énoncé du certificat, l'entrée d'annuaire (signée ici par
+// ed25519-dalek directement, comme le fait le serveur), la boîte, l'état gardé du trousseau et la
+// forme du QR sont recalculés à part, sans le code du moteur.
 use ed25519_dalek::{Signer, SigningKey};
+use openmls_rust_crypto::RustCrypto;
+use openmls_traits::crypto::OpenMlsCrypto;
+use openmls_traits::types::Ciphersuite;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::kdf::sha256;
 use shhdrop_salon::{
-    CleIdentite, Demande, ETIQUETTE_DEMANDES, INFO_DEMANDE, MESSAGE_DEMANDE_MAX, PREFIXE_QR,
-    PSEUDO_ENTREE_MAX, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE, boite_demandes, certifier_cle_demandes,
-    cle_demandes_publique, invitation_qr, lire_entree_signee, lire_invitation_qr, message_demande,
-    ouvrir_demande, preuve_qr, sceller_demande, verifier_cle_demandes, verifier_cle_jetons,
-    verifier_demande, verifier_preuve_qr,
+    CleDemandes, CleIdentite, Demande, GARDE_CLE_JOURS, INFO_DEMANDE, MESSAGE_DEMANDE_MAX,
+    PREFIXE_QR, PSEUDO_ENTREE_MAX, ROTATION_CLE_JOURS, TAILLE_CLE_DEMANDES, TAILLE_DEMANDE,
+    TOLERANCE_JOURS, Trousseau, VALIDITE_CLE_JOURS, boite_demandes, invitation_qr,
+    lire_entree_signee, lire_invitation_qr, message_demande, preuve_qr, sceller_demande,
+    verifier_cle_demandes, verifier_cle_jetons, verifier_demande, verifier_preuve_qr,
 };
 
-const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/demande-v2.json");
+const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/demande-v3.json");
 
 /// Clair : 16 384 − 1 120 (enc X-Wing) − 16 (étiquette AES-256-GCM).
 const TAILLE_CLAIR: usize = 15_248;
@@ -78,13 +83,69 @@ fn seize(label: &str) -> [u8; 16] {
     derive(label)[..16].try_into().unwrap()
 }
 
-/// `IK` et certificat de la clé de demandes du destinataire des vecteurs (« graine/b »).
+/// `IK` du destinataire des vecteurs (« graine/b »).
 fn ik_b() -> [u8; 32] {
     cle("graine/b").ik()
 }
 
-fn cert_b() -> [u8; 64] {
-    certifier_cle_demandes(&cle("graine/b")).unwrap()
+/// Trousseau de l'expéditeur des vecteurs : une clé, du jour `JOUR`.
+fn trousseau_a() -> Trousseau {
+    Trousseau::nouveau(&derive("alea/a0"), JOUR)
+}
+
+/// Trousseau du destinataire avant sa rotation : une clé, du jour `JOUR` − 7.
+fn trousseau_b_avant() -> Trousseau {
+    Trousseau::nouveau(&derive("alea/b0"), JOUR - 7)
+}
+
+/// Trousseau du destinataire : clé courante du jour `JOUR`, publiée ce jour-là, et l'ancienne.
+fn trousseau_b() -> Trousseau {
+    let mut t = trousseau_b_avant();
+    assert!(t.tourner(&derive("alea/b1"), JOUR));
+    t.publiee(JOUR);
+    t
+}
+
+/// Trousseau du destinataire 32 jours plus tard : l'ancienne clé est effacée.
+fn trousseau_b_apres() -> Trousseau {
+    let mut t = trousseau_b();
+    assert!(t.tourner(&derive("alea/b2"), JOUR + 32));
+    t
+}
+
+fn cd_a() -> CleDemandes {
+    trousseau_a().cle_certifiee(&cle("graine/a")).unwrap()
+}
+
+/// Clé de demandes courante du destinataire (jour `JOUR`).
+fn cd_b() -> CleDemandes {
+    trousseau_b().cle_certifiee(&cle("graine/b")).unwrap()
+}
+
+/// Ancienne clé de demandes du destinataire (jour `JOUR` − 7).
+fn cd_b_ancienne() -> CleDemandes {
+    trousseau_b_avant().cle_certifiee(&cle("graine/b")).unwrap()
+}
+
+fn trousseau_de(v: &Value) -> Trousseau {
+    Trousseau::importer(&unhex(s(v))).unwrap()
+}
+
+fn cle_demandes_de(c: &Value) -> CleDemandes {
+    CleDemandes {
+        cle: unhex(s(&c["cle_demandes"])),
+        jour: jour_de(&c["jour"]),
+        cert: arr(&c["sig"]),
+    }
+}
+
+/// Scelle un clair sans le moteur (HPKE de la suite 0x0011), sous l'`info` donnée.
+fn sceller_a_part(clair: &[u8], pk: &[u8], info: &[u8], boite: &[u8; 16]) -> Vec<u8> {
+    let suite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
+    let ct = RustCrypto::default()
+        .hpke_seal(suite.hpke_config(), pk, info, boite, clair)
+        .unwrap();
+    [ct.kem_output.as_slice(), ct.ciphertext.as_slice()].concat()
 }
 
 /// Boîte de demandes du destinataire des vecteurs, liée à chaque demande par l'AAD.
@@ -110,12 +171,6 @@ fn hmac(cle: &[u8], msg: &[u8]) -> [u8; 32] {
         .into()
 }
 
-/// HKDF-SHA-256 à sel vide, 32 octets (RFC 5869), écrit à part.
-fn hkdf32(ikm: &[u8], info: &[u8]) -> [u8; 32] {
-    let prk = hmac(&[0u8; 32], ikm);
-    hmac(&prk, &[info, &[1]].concat())
-}
-
 /// Clé du serveur des vecteurs (seule la section `entrees` en dépend ; le serveur Go la rejoue).
 fn serveur() -> SigningKey {
     SigningKey::from_bytes(&derive("serveur"))
@@ -132,8 +187,8 @@ fn entree(pseudo: &[u8], ik: &[u8; 32], jour: u32) -> Vec<u8> {
 }
 
 /// Énoncé du certificat de la clé de demandes, écrit à part.
-fn enonce_cle(pk: &[u8]) -> Vec<u8> {
-    [&b"shhgone/v2/cle-demandes"[..], pk].concat()
+fn enonce_cle(jour: u32, pk: &[u8]) -> Vec<u8> {
+    [&b"shhgone/v3/cle-demandes"[..], &jour.to_be_bytes(), pk].concat()
 }
 
 // ------------------------------------------------------------------------- sections
@@ -142,15 +197,16 @@ fn constants() -> Value {
     json!({
         "etiquette_annuaire": "shhgone/v1/annuaire",
         "etiquette_boite": "shhgone/v1/boite-demandes",
-        "etiquette_cle_demandes": "shhgone/v2/cle-demandes",
+        "etiquette_cle_demandes": "shhgone/v3/cle-demandes",
         "etiquette_cle_jetons": "shhgone/v1/cle-jetons",
-        "etiquette_demandes": ETIQUETTE_DEMANDES,
         "etiquette_preuve_qr": "shhgone/v1/demande/qr",
+        "garde_cle_jours": GARDE_CLE_JOURS,
         "info_demande": String::from_utf8(INFO_DEMANDE.to_vec()).unwrap(),
         "message_max_graphemes": MESSAGE_DEMANDE_MAX,
         "message_max_octets": 3500,
         "prefixe_qr": PREFIXE_QR,
         "pseudo_entree_max_octets": PSEUDO_ENTREE_MAX,
+        "rotation_cle_jours": ROTATION_CLE_JOURS,
         "suite": "0x0011",
         "taille_clair": TAILLE_CLAIR,
         "taille_cle_demandes": TAILLE_CLE_DEMANDES,
@@ -158,48 +214,60 @@ fn constants() -> Value {
         "taille_en_tete_clair": EN_TETE_CLAIR,
         "taille_enc": 1120,
         "taille_qr_octets": 64,
+        "tolerance_jours": TOLERANCE_JOURS,
+        "validite_cle_jours": VALIDITE_CLE_JOURS,
         "version_clair": 1,
+        "version_trousseau": 1,
     })
 }
 
-fn cles() -> Value {
-    Value::Array(
-        ["graine/a", "graine/b"]
-            .iter()
-            .map(|label| {
-                let graine = derive(label);
-                let c = CleIdentite::depuis_graine(&graine);
-                json!({
-                    "label": label,
-                    "graine": hex(&graine),
-                    "ik": hex(&c.ik()),
-                    "ikm": hex(&hkdf32(&graine, ETIQUETTE_DEMANDES.as_bytes())),
-                    "cle_demandes": hex(&cle_demandes_publique(&c).unwrap()),
-                    "sig_cle_demandes": hex(&certifier_cle_demandes(&c).unwrap()),
-                })
-            })
-            .collect(),
-    )
+/// Clé de demandes certifiée, jugée au jour `auj` de l'appareil.
+fn cas_cle(label: &str, ik: &[u8; 32], c: &CleDemandes, auj: u32) -> Value {
+    let mut o = Map::new();
+    o.insert("label".into(), label.into());
+    o.insert("ik".into(), hex(ik).into());
+    o.insert("cle_demandes".into(), hex(&c.cle).into());
+    o.insert("jour".into(), c.jour.into());
+    o.insert("sig".into(), hex(&c.cert).into());
+    o.insert("auj".into(), auj.into());
+    if let Err(e) = verifier_cle_demandes(ik, c, auj) {
+        o.insert("error".into(), e.to_string().into());
+    }
+    Value::Object(o)
 }
 
-/// Cas de certificat : étiquette, `ik` attendue, clé de demandes, signature.
-type CasCle = (&'static str, [u8; 32], Vec<u8>, [u8; 64]);
+/// Clés de demandes bien certifiées : acceptées du jour de l'appareil − 31 à + 1, sinon
+/// « cle_demandes_perimee ».
+fn cles_demandes() -> Value {
+    let (a, b) = (cle("graine/a"), cle("graine/b"));
+    let (ca, cb, cv) = (cd_a(), cd_b(), cd_b_ancienne());
+    let fin = Trousseau::nouveau(&derive("alea/a0"), u32::MAX)
+        .cle_certifiee(&a)
+        .unwrap();
+    json!([
+        cas_cle("a", &a.ik(), &ca, JOUR),
+        cas_cle("b", &b.ik(), &cb, JOUR),
+        cas_cle("b_ancienne", &b.ik(), &cv, JOUR),
+        cas_cle("du_lendemain", &a.ik(), &ca, JOUR - 1),
+        cas_cle("de_30_jours", &a.ik(), &ca, JOUR + 30),
+        cas_cle("de_31_jours", &a.ik(), &ca, JOUR + 31),
+        cas_cle("jour_max", &a.ik(), &fin, u32::MAX),
+        cas_cle("du_surlendemain", &a.ik(), &ca, JOUR - 2),
+        cas_cle("de_32_jours", &a.ik(), &ca, JOUR + 32),
+        cas_cle("jour_max_vue_du_jour_zero", &a.ik(), &fin, 0),
+        cas_cle("vue_du_jour_max", &a.ik(), &ca, u32::MAX),
+    ])
+}
 
-/// Certificat de clé de demandes refusé (`cle_demandes_invalide`).
+/// Certificat de clé de demandes refusé (`cle_demandes_invalide`), au jour de la clé.
 fn refus_cle_demandes() -> Value {
     let (a, b) = (cle("graine/a"), cle("graine/b"));
-    let (pk_a, pk_b) = (
-        cle_demandes_publique(&a).unwrap(),
-        cle_demandes_publique(&b).unwrap(),
-    );
-    let (sig_a, sig_b) = (
-        certifier_cle_demandes(&a).unwrap(),
-        certifier_cle_demandes(&b).unwrap(),
-    );
-    let mut modifiee = pk_a.clone();
-    modifiee[600] ^= 1;
-    let mut sig_modifiee = sig_a;
-    sig_modifiee[63] ^= 1;
+    let (ca, cb) = (cd_a(), cd_b());
+    let avec = |f: &dyn Fn(&mut CleDemandes)| {
+        let mut c = ca.clone();
+        f(&mut c);
+        c
+    };
     let mut hors_courbe = [0u8; 32];
     hors_courbe[0] = 2;
     // Point neutre (petit ordre) et R = B, S = 1 : [S]B − [k]A = B pour tout message. Une
@@ -211,32 +279,133 @@ fn refus_cle_demandes() -> Value {
     sig_neutre[0] = 0x58;
     sig_neutre[32..].fill(0);
     sig_neutre[32] = 1;
-    // Certificat de la version 1 (étiquette d'avant le 24 décembre 2026) sur la clé d'aujourd'hui.
-    let sig_v1 = SigningKey::from_bytes(&derive("graine/a"))
-        .sign(&[&b"shhgone/v1/cle-demandes"[..], &pk_a].concat())
+    let sk_a = SigningKey::from_bytes(&derive("graine/a"));
+    // Certificat de la version 2 (sans jour, d'avant la clé tournante) sur la clé d'aujourd'hui.
+    let sig_v2 = sk_a
+        .sign(&[&b"shhgone/v2/cle-demandes"[..], &ca.cle].concat())
         .to_bytes();
-    let cas: Vec<CasCle> = vec![
-        ("certificat_version_1", a.ik(), pk_a.clone(), sig_v1),
-        ("sig_autre_ik", a.ik(), pk_a.clone(), sig_b),
-        ("cle_autre_ik", a.ik(), pk_b.clone(), sig_a),
-        ("ik_attendue_autre", b.ik(), pk_a.clone(), sig_a),
-        ("cle_modifiee", a.ik(), modifiee, sig_a),
-        ("sig_modifiee", a.ik(), pk_a.clone(), sig_modifiee),
-        ("cle_courte", a.ik(), pk_a[1..].to_vec(), sig_a),
-        ("cle_longue", a.ik(), [&pk_a[..], &[0]].concat(), sig_a),
-        ("ik_hors_courbe", hors_courbe, pk_a.clone(), sig_a),
-        ("ik_petit_ordre", neutre, pk_a, sig_neutre),
+    // Étiquette de la version 3 sans le jour.
+    let sig_sans_jour = sk_a
+        .sign(&[&b"shhgone/v3/cle-demandes"[..], &ca.cle].concat())
+        .to_bytes();
+    let cas: Vec<(&str, [u8; 32], CleDemandes)> = vec![
+        ("certificat_version_2", a.ik(), avec(&|c| c.cert = sig_v2)),
+        (
+            "certificat_sans_jour",
+            a.ik(),
+            avec(&|c| c.cert = sig_sans_jour),
+        ),
+        ("jour_autre", a.ik(), avec(&|c| c.jour += 1)),
+        ("sig_autre_ik", a.ik(), avec(&|c| c.cert = cb.cert)),
+        ("cle_autre_ik", a.ik(), avec(&|c| c.cle = cb.cle.clone())),
+        ("ik_attendue_autre", b.ik(), ca.clone()),
+        ("cle_modifiee", a.ik(), avec(&|c| c.cle[600] ^= 1)),
+        ("sig_modifiee", a.ik(), avec(&|c| c.cert[63] ^= 1)),
+        (
+            "cle_courte",
+            a.ik(),
+            avec(&|c| c.cle.drain(..1).for_each(drop)),
+        ),
+        ("cle_longue", a.ik(), avec(&|c| c.cle.push(0))),
+        ("ik_hors_courbe", hors_courbe, ca.clone()),
+        ("ik_petit_ordre", neutre, avec(&|c| c.cert = sig_neutre)),
     ];
     Value::Array(
         cas.into_iter()
-            .map(|(label, ik, pk, sig)| {
-                json!({
-                    "label": label,
-                    "ik": hex(&ik),
-                    "cle_demandes": hex(&pk),
-                    "sig": hex(&sig),
-                    "error": verifier_cle_demandes(&ik, &pk, &sig).unwrap_err().to_string(),
-                })
+            .map(|(label, ik, c)| {
+                let v = cas_cle(label, &ik, &c, c.jour);
+                assert_eq!(v["error"], "cle_demandes_invalide", "{label}");
+                v
+            })
+            .collect(),
+    )
+}
+
+/// Une étape de la vie d'un trousseau : `nouveau`, `tourner` ou `publiee` au jour `jour` ;
+/// `alea` : aléa donné (utilisé seulement si une clé est faite) ; `tourne` : une clé a été faite ;
+/// `etat` : état gardé après l'étape ; `a_publier` ; `cle` : clé courante certifiée par
+/// « graine/b ».
+fn rotation() -> Value {
+    let b = cle("graine/b");
+    let j = JOUR - 7;
+    let etapes: [(&str, &str, u32); 12] = [
+        ("nouveau", "alea/b0", j),
+        ("tourner", "alea/r1", j + 6),
+        ("tourner", "alea/b1", j + 7),
+        ("tourner", "alea/r2", j + 7),
+        ("publiee", "", j + 9),
+        ("tourner", "alea/r3", j + 14),
+        ("tourner", "alea/r4", j + 40),
+        ("publiee", "", j + 40),
+        ("tourner", "alea/r5", j + 41),
+        ("tourner", "alea/r6", j + 71),
+        ("tourner", "alea/r7", j + 72),
+        ("tourner", "alea/r8", j + 38),
+    ];
+    let mut t: Option<Trousseau> = None;
+    Value::Array(
+        etapes
+            .into_iter()
+            .map(|(op, alea, jour)| {
+                let mut o = Map::new();
+                o.insert("op".into(), op.into());
+                o.insert("jour".into(), jour.into());
+                match op {
+                    "nouveau" => {
+                        o.insert("alea".into(), hex(&derive(alea)).into());
+                        t = Some(Trousseau::nouveau(&derive(alea), jour));
+                    }
+                    "tourner" => {
+                        o.insert("alea".into(), hex(&derive(alea)).into());
+                        let tourne = t.as_mut().unwrap().tourner(&derive(alea), jour);
+                        o.insert("tourne".into(), tourne.into());
+                    }
+                    _ => t.as_mut().unwrap().publiee(jour),
+                }
+                let t = t.as_ref().unwrap();
+                let c = t.cle_certifiee(&b).unwrap();
+                o.insert("etat".into(), hex(&t.exporter()).into());
+                o.insert("a_publier".into(), t.a_publier().into());
+                o.insert(
+                    "cle".into(),
+                    json!({"jour": c.jour, "cle_demandes": hex(&c.cle), "sig": hex(&c.cert)}),
+                );
+                Value::Object(o)
+            })
+            .collect(),
+    )
+}
+
+/// États gardés refusés (`etat_illisible`).
+fn refus_trousseau() -> Value {
+    let e = trousseau_b().exporter().to_vec();
+    let avec = |f: &dyn Fn(&mut Vec<u8>)| {
+        let mut x = e.clone();
+        f(&mut x);
+        x
+    };
+    let cas: Vec<(&str, Vec<u8>)> = vec![
+        ("vide", vec![]),
+        ("version_seule", vec![1]),
+        ("aucune_cle", vec![1, 0]),
+        ("version_2", avec(&|x| x[0] = 2)),
+        ("court", avec(&|x| x.truncate(x.len() - 1))),
+        ("long", avec(&|x| x.push(0))),
+        ("une_cle_de_moins_annoncee", avec(&|x| x[1] = 1)),
+        ("une_cle_de_plus_annoncee", avec(&|x| x[1] = 3)),
+        (
+            "courante_remplacee",
+            avec(&|x| x[38..42].copy_from_slice(&JOUR.to_be_bytes())),
+        ),
+    ];
+    Value::Array(
+        cas.into_iter()
+            .map(|(label, o)| {
+                let e = match Trousseau::importer(&o) {
+                    Err(e) => e.to_string(),
+                    Ok(_) => panic!("{label} accepté"),
+                };
+                json!({"label": label, "etat": hex(&o), "error": e})
             })
             .collect(),
     )
@@ -536,34 +705,42 @@ fn demandes() -> Vec<(&'static str, Demande)> {
     ]
 }
 
-/// Demandes scellées : reprises du fichier (`ancien`) si présentes, sinon scellées maintenant.
+/// Demande scellée gardée dans le fichier (`ancien`), section `section`, cas `label`.
+fn gardee(ancien: Option<&Value>, section: &str, label: &str) -> Option<Vec<u8>> {
+    ancien
+        .and_then(|a| a[section].as_array())
+        .and_then(|l| l.iter().find(|o| o["label"] == label))
+        .and_then(|o| o["blob_b64u"].as_str())
+        .map(|b| unb64u(b).unwrap())
+}
+
+/// Demandes scellées : reprises du fichier (`ancien`) si présentes, sinon scellées maintenant,
+/// pour la clé courante du destinataire ; la dernière (`ancienne_cle`), pour sa clé d'avant la
+/// rotation, 7 jours plus tôt. Toutes s'ouvrent avec son trousseau (`trousseau`).
 /// ALÉATOIRES : un rejeu les ouvre, il ne doit jamais les resceller pour comparer.
 fn ouvertures(ancien: Option<&Value>) -> Value {
-    let pk_b = cle_demandes_publique(&cle("graine/b")).unwrap();
+    let (_, simple) = demandes().remove(0);
+    let cas = demandes()
+        .into_iter()
+        .map(|(l, d)| (l, d, cd_b(), JOUR))
+        .chain([("ancienne_cle", simple, cd_b_ancienne(), JOUR - 7)]);
     Value::Array(
-        demandes()
-            .into_iter()
-            .map(|(label, d)| {
-                let garde = ancien
-                    .and_then(|a| a["ouvertures"].as_array())
-                    .and_then(|l| l.iter().find(|o| o["label"] == label))
-                    .map(|o| s(&o["blob_b64u"]).to_owned());
-                let blob = match garde {
-                    Some(b) => unb64u(&b).unwrap(),
-                    None => sceller_demande(&d, &ik_b(), &pk_b, &cert_b(), &boite_b())
-                        .unwrap()
-                        .to_vec(),
-                };
-                json!({
-                    "label": label,
-                    "graine": hex(&derive("graine/b")),
-                    "boite": hex(&boite_b()),
-                    "demande": demande_json(&d),
-                    "blob_b64u": b64u(&blob),
-                    "empreinte": hex(&Sha256::digest(&blob)),
-                })
+        cas.map(|(label, d, c, auj)| {
+            let blob = gardee(ancien, "ouvertures", label).unwrap_or_else(|| {
+                sceller_demande(&d, &ik_b(), &c, &boite_b(), auj)
+                    .unwrap()
+                    .to_vec()
+            });
+            json!({
+                "label": label,
+                "trousseau": hex(&trousseau_b().exporter()),
+                "boite": hex(&boite_b()),
+                "demande": demande_json(&d),
+                "blob_b64u": b64u(&blob),
+                "empreinte": hex(&Sha256::digest(&blob)),
             })
-            .collect(),
+        })
+        .collect(),
     )
 }
 
@@ -624,15 +801,19 @@ fn refus_age_entree() -> Value {
     )
 }
 
-/// Ouverture refusée (`demande_invalide`) : demande scellée n° `ouverture`, un octet changé
-/// (`xor_octet` : indice, `xor` : masque), ou tronquée / allongée de zéros (`longueur`), ou ouverte
-/// avec une autre graine, ou relevée dans une autre boîte (demande recopiée sous un autre compte).
-fn refus_ouverture() -> Value {
-    let b = hex(&derive("graine/b"));
-    let a = hex(&derive("graine/a"));
+/// Ouverture refusée (`demande_invalide`) avec le trousseau `trousseau` : demande scellée
+/// n° `ouverture`, un octet changé (`xor_octet` : indice, `xor` : masque), ou tronquée / allongée
+/// de zéros (`longueur`), ou ouverte par un autre compte, par le trousseau d'avant la rotation,
+/// par celui qui a effacé l'ancienne clé, ou relevée dans une autre boîte (demande recopiée sous
+/// un autre compte) ; ou demande de l'ancien format (`blob_b64u`, `info` de la version 2, pour la
+/// clé courante : ALÉATOIRE, gardée comme les ouvertures).
+fn refus_ouverture(ancien: Option<&Value>) -> Value {
+    let b = hex(&trousseau_b().exporter());
     let mut v = vec![
-        json!({"label": "autre_compte", "ouverture": 0, "graine": a}),
-        json!({"label": "autre_boite", "ouverture": 0, "graine": b, "boite": hex(&boite_demandes(&derive("boite/a")))}),
+        json!({"label": "autre_compte", "ouverture": 0, "trousseau": hex(&trousseau_a().exporter())}),
+        json!({"label": "autre_boite", "ouverture": 0, "boite": hex(&boite_demandes(&derive("boite/a")))}),
+        json!({"label": "avant_la_rotation", "ouverture": 0, "trousseau": hex(&trousseau_b_avant().exporter())}),
+        json!({"label": "ancienne_cle_effacee", "ouverture": 4, "trousseau": hex(&trousseau_b_apres().exporter())}),
     ];
     for (label, i, x) in [
         ("enc_premier", 0, 1),
@@ -642,16 +823,33 @@ fn refus_ouverture() -> Value {
         ("chiffre_milieu", 8192, 1),
         ("etiquette_dernier", TAILLE_DEMANDE - 1, 1),
     ] {
-        v.push(json!({"label": label, "ouverture": 0, "graine": b, "xor_octet": i, "xor": x}));
+        v.push(json!({"label": label, "ouverture": 0, "xor_octet": i, "xor": x}));
     }
     for (label, n) in [
         ("vide", 0),
         ("court", TAILLE_DEMANDE - 1),
         ("long", TAILLE_DEMANDE + 1),
     ] {
-        v.push(json!({"label": label, "ouverture": 0, "graine": b, "longueur": n}));
+        v.push(json!({"label": label, "ouverture": 0, "longueur": n}));
     }
+    let v2 = gardee(ancien, "refus_ouverture", "format_version_2").unwrap_or_else(|| {
+        let mut clair = vec![1u8];
+        clair.extend_from_slice(&cle("graine/a").ik());
+        clair.extend_from_slice(&[0; 33]);
+        clair.extend_from_slice(&[0, 0, 0, 1, 0x57, 0, 0]);
+        clair.resize(TAILLE_CLAIR, 0);
+        sceller_a_part(
+            &clair,
+            &cd_b().cle,
+            b"shhgone/v2/demande/scellee",
+            &boite_b(),
+        )
+    });
+    v.push(json!({"label": "format_version_2", "blob_b64u": b64u(&v2)}));
     for c in &mut v {
+        if c.get("trousseau").is_none() {
+            c["trousseau"] = b.clone().into();
+        }
         if c.get("boite").is_none() {
             c["boite"] = hex(&boite_b()).into();
         }
@@ -660,25 +858,28 @@ fn refus_ouverture() -> Value {
     Value::Array(v)
 }
 
-/// Cas de scellement refusé : étiquette, demande, `IK` attendue, clé de demandes, certificat.
-type CasScellement = (&'static str, Demande, [u8; 32], Vec<u8>, [u8; 64]);
+/// Cas de scellement refusé : étiquette, demande, `IK` attendue, clé de demandes, jour de l'appareil.
+type CasScellement = (&'static str, Demande, [u8; 32], CleDemandes, u32);
 
-/// Scellement refusé avant tout chiffrement (donc déterministe). Le certificat de la clé est
-/// vérifié en premier (`cle_demandes_invalide`) : clé substituée par le serveur, certificat d'une
-/// autre `IK`, taille fausse.
+/// Scellement refusé avant tout chiffrement (donc déterministe). La clé est vérifiée en premier
+/// (`cle_demandes_invalide`) : clé substituée par le serveur, certificat d'une autre `IK`, d'un
+/// autre jour ou de l'ancien format, taille fausse ; puis son âge (`cle_demandes_perimee`).
 fn refus_scellement() -> Value {
-    let (b, a) = (cle("graine/b"), cle("graine/a"));
-    let pk_b = cle_demandes_publique(&b).unwrap();
-    let pk_a = cle_demandes_publique(&a).unwrap();
-    let (ik, cert) = (ik_b(), cert_b());
-    let cert_a = certifier_cle_demandes(&a).unwrap();
+    let a = cle("graine/a");
+    let (ik, cb, ca) = (ik_b(), cd_b(), cd_a());
+    let avec = |f: &dyn Fn(&mut CleDemandes)| {
+        let mut c = cb.clone();
+        f(&mut c);
+        c
+    };
     let (_, base) = demandes().remove(0);
     let (_, mut pleine) = demandes().remove(3);
     pleine.welcome.push(0x00);
-    let mut cert_faux = cert;
-    cert_faux[0] ^= 1;
+    let sig_v2 = SigningKey::from_bytes(&derive("graine/b"))
+        .sign(&[&b"shhgone/v2/cle-demandes"[..], &cb.cle].concat())
+        .to_bytes();
     let cas: Vec<CasScellement> = vec![
-        ("un_octet_de_trop", pleine, ik, pk_b.clone(), cert),
+        ("un_octet_de_trop", pleine, ik, cb.clone(), JOUR),
         (
             "welcome_vide",
             Demande {
@@ -686,8 +887,8 @@ fn refus_scellement() -> Value {
                 ..base.clone()
             },
             ik,
-            pk_b.clone(),
-            cert,
+            cb.clone(),
+            JOUR,
         ),
         (
             "message_trop_long",
@@ -696,8 +897,8 @@ fn refus_scellement() -> Value {
                 ..base.clone()
             },
             ik,
-            pk_b.clone(),
-            cert,
+            cb.clone(),
+            JOUR,
         ),
         (
             "message_lien",
@@ -706,33 +907,69 @@ fn refus_scellement() -> Value {
                 ..base.clone()
             },
             ik,
-            pk_b.clone(),
-            cert,
+            cb.clone(),
+            JOUR,
         ),
-        ("certificat_faux", base.clone(), ik, pk_b.clone(), cert_faux),
-        ("cle_substituee", base.clone(), ik, pk_a.clone(), cert_a),
-        ("cle_substituee_cert_b", base.clone(), ik, pk_a, cert),
         (
-            "ik_attendue_autre",
+            "certificat_faux",
             base.clone(),
-            a.ik(),
-            pk_b.clone(),
-            cert,
+            ik,
+            avec(&|c| c.cert[0] ^= 1),
+            JOUR,
         ),
-        ("cle_courte", base.clone(), ik, pk_b[1..].to_vec(), cert),
-        ("cle_longue", base, ik, [&pk_b[..], &[0]].concat(), cert),
+        (
+            "certificat_version_2",
+            base.clone(),
+            ik,
+            avec(&|c| c.cert = sig_v2),
+            JOUR,
+        ),
+        (
+            "jour_modifie",
+            base.clone(),
+            ik,
+            avec(&|c| c.jour -= 1),
+            JOUR,
+        ),
+        ("cle_substituee", base.clone(), ik, ca.clone(), JOUR),
+        (
+            "cle_substituee_cert_b",
+            base.clone(),
+            ik,
+            avec(&|c| c.cle = ca.cle.clone()),
+            JOUR,
+        ),
+        ("ik_attendue_autre", base.clone(), a.ik(), cb.clone(), JOUR),
+        (
+            "cle_courte",
+            base.clone(),
+            ik,
+            avec(&|c| c.cle.drain(..1).for_each(drop)),
+            JOUR,
+        ),
+        (
+            "cle_longue",
+            base.clone(),
+            ik,
+            avec(&|c| c.cle.push(0)),
+            JOUR,
+        ),
+        ("cle_de_32_jours", base.clone(), ik, cb.clone(), JOUR + 32),
+        ("cle_du_surlendemain", base, ik, cb.clone(), JOUR - 2),
     ];
     Value::Array(
         cas.into_iter()
-            .map(|(label, d, ik, pk, cert)| {
+            .map(|(label, d, ik, c, auj)| {
                 json!({
                     "label": label,
                     "demande": demande_json(&d),
                     "ik": hex(&ik),
-                    "cle_demandes": hex(&pk),
-                    "cert": hex(&cert),
+                    "cle_demandes": hex(&c.cle),
+                    "jour": c.jour,
+                    "sig": hex(&c.cert),
                     "boite": hex(&boite_b()),
-                    "error": sceller_demande(&d, &ik, &pk, &cert, &boite_b()).unwrap_err().to_string(),
+                    "auj": auj,
+                    "error": sceller_demande(&d, &ik, &c, &boite_b(), auj).unwrap_err().to_string(),
                 })
             })
             .collect(),
@@ -820,23 +1057,26 @@ fn build(ancien: Option<&Value>) -> Value {
     m.insert(
         "about".into(),
         "Demande de contact Shhgone (conception 2026-12-14-messagerie-design.md §6), produit par le moteur Rust (engine/salon/tests/demande.rs, SHH_GEN_DEMANDE=1). \
-Clé de demandes : ikm = HKDF-SHA-256(sel vide, graine d'identité, info « shhgone/v2/demandes », 32 octets), puis DeriveKeyPair(ikm) du KEM X-Wing de la suite MLS 0x0011 (hpke-rs 0.8.3, draft-ietf-hpke-pq : graine X-Wing = SHAKE256(ikm ‖ « HPKE-v1 » ‖ « KEM » ‖ 0x647a ‖ 0x000d ‖ « DeriveKeyPair » ‖ 0x0020, 32)) ; clé publique 1 216 octets ; statique (pas de confidentialité persistante ; rotation à l'étape 2). \
-Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v2/cle-demandes » ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_demandes_b, cert_b, boite_b), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide ». \
+Clé de demandes (tournante) : paire X-Wing tirée au hasard, jamais de la graine d'identité : DeriveKeyPair(aléa) du KEM de la suite MLS 0x0011 (hpke-rs 0.8.3, draft-ietf-hpke-pq : graine X-Wing = SHAKE256(aléa ‖ « HPKE-v1 » ‖ « KEM » ‖ 0x647a ‖ 0x000d ‖ « DeriveKeyPair » ‖ 0x0020, 32)), aléa de 32 octets donné par l'appelant ; clé publique 1 216 octets. \
+Certificat de la clé de demandes : sig = Ed25519(IK, « shhgone/v3/cle-demandes » ‖ jour de création (u32 gros-boutiste, jours depuis 1970 UTC) ‖ clé de demandes), vérifié par verify_strict avec l'IK attendue par sceller_demande lui-même (sceller_demande(demande, ik_b, cle_b = { clé, jour, sig }, boite_b, auj), avant tout autre contrôle) ; clé de 1 216 octets exactement ; sinon « cle_demandes_invalide » ; puis âge au jour auj de l'appareil qui scelle : auj − 31 ≤ jour ≤ auj + 1 (30 jours de validité, 1 jour d'écart d'horloge), sinon « cle_demandes_perimee » (cles_demandes ; refus_cle_demandes). Le serveur refuse à l'écriture une clé de plus de 8 jours ou de plus d'un jour dans l'avenir. \
+Trousseau (rotation, refus_trousseau) : clés d'un compte, la courante d'abord. tourner(aléa, auj) efface les anciennes dont la remplaçante est publiée depuis plus de 31 jours (auj > jour de publication + 31), puis fait une nouvelle clé courante du jour auj si auj ≥ jour de la courante + 7, ou si la courante est datée de plus d'un jour dans l'avenir (jour > auj + 1) ; publiee(auj) note la publication pour les anciennes qui l'attendaient ; une ancienne dont la remplaçante n'est pas publiée n'est jamais effacée. État gardé : 0x01 ‖ nombre de clés (u8, 1 à 255) ‖ par clé : aléa (32) ‖ jour (u32 gros-boutiste) ‖ jour de publication de la remplaçante (u32, 0xFFFFFFFF : pas encore ; toujours pour la courante) ; sinon « etat_illisible ». Une demande s'ouvre par la courante puis par les anciennes gardées. \
 Boîte de demandes : SHA-256(« shhgone/v1/boite-demandes » ‖ s_boite (32))[..16]. \
 Entrée d'annuaire signée par le serveur : longueur du pseudo (u8, 1 à 64) ‖ pseudo (UTF-8) ‖ ik (32) ‖ jour (u32 gros-boutiste) ‖ sig (64), sig = Ed25519(clé du serveur, « shhgone/v1/annuaire » ‖ longueur ‖ pseudo ‖ ik ‖ jour), verify_strict ; pseudo refusé si preparer_texte le changerait ou s'il garde un contrôle ; sinon « entree_invalide ». verifier_demande(demande, cle_serveur, jour_depot) : entrée valide ET entrée.ik = demande.ik ET jour_depot − 2 ≤ jour de l'entrée ≤ jour_depot + 1 (jour du dépôt, rendu par le relevé de la boîte) ; entrée vide, fausse ou hors d'âge : même erreur, la demande reste affichée « non vérifié ». \
 Clé de jetons de l'annuaire (recherche : sorte 1, demande : sorte 2) : sig = Ed25519(clé du serveur, « shhgone/v1/cle-jetons » ‖ sorte (u8) ‖ jour (u32 gros-boutiste) ‖ SPKI), verify_strict ; sinon « cle_jetons_invalide ». \
 Preuve QR = HMAC-SHA-256(clé = secret du QR (16), « shhgone/v1/demande/qr » ‖ ik de l'expéditeur). \
-Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v2/demande/scellee », AAD = identifiant (16) de la boîte de demandes où elle est déposée (une demande recopiée dans la boîte d'un autre compte ne s'ouvre pas). \
+Demande scellée (16 384 octets) : enc (1 120) ‖ chiffré (15 264), HPKE RFC 9180 mode base, KEM X-Wing, KDF HKDF-SHA-384, AEAD AES-256-GCM, info « shhgone/v3/demande/scellee », AAD = identifiant (16) de la boîte de demandes où elle est déposée (une demande recopiée dans la boîte d'un autre compte ne s'ouvre pas). \
 Clair (15 248 octets) : version (0x01) ‖ ik (32) ‖ présence de la preuve QR (0 ou 1) ‖ preuve (32, zéros si absente) ‖ u16 gros-boutiste + entrée signée ‖ u16 + Welcome ‖ u16 + message UTF-8 ‖ zéros. Lecture stricte (version, présence, preuve nulle si absente, longueurs, zéros, Welcome non vide, message déjà conforme), sinon « demande_invalide ». La demande ouverte n'est authentifiée qu'après verifier_demande ET l'entrée dans la conversation par le Welcome avec ik_attendue = ik. \
 Empreinte = SHA-256(16 384 octets scellés). \
 Message : vide (aucun) ou règle du texte du salon (preparer_texte : NFC, contrôles sauf \\n, inversions de sens et étiquettes retirés, NFC, blancs rognés, 3 500 octets au plus), puis « texte_invalide » s'il reste un contrôle (\\n), « lien_interdit » si la forme NFKC en minuscules contient « :// » ou « www. », « texte_trop_long » au-delà de 200 graphèmes (UAX #29). \
 Invitation QR : « shg1: » ‖ base64url sans bourrage (strict) de ik (32) ‖ boîte (16) ‖ secret (16) = 64 octets ; lecture : préfixe exact, 64 octets pile, ik point de la courbe, sinon « invitation_invalide ». \
-Les demandes scellées (ouvertures) sont ALÉATOIRES (aléa HPKE non injectable) : tirées une fois puis gardées ; un rejeu les ouvre et ne doit jamais les resceller pour comparer. Le reste est refait à l'identique. Entrées fixes (les mêmes que celles de demande-v1.json, remplacé le 24 décembre 2026) : SHA-256(UTF-8(« shhgone/vecteurs/demande-v1/ » + étiquette)), répété pour les octets plus longs, 16 premiers octets pour les secrets. Hex minuscule ; voir engine/vectors/README.md."
+Les demandes scellées (ouvertures, et format_version_2 de refus_ouverture) sont ALÉATOIRES (aléa HPKE non injectable) : tirées une fois puis gardées ; un rejeu les ouvre et ne doit jamais les resceller pour comparer. Le reste est refait à l'identique. Versions d'avant (demande-v1.json, demande-v2.json : clé tirée de la graine d'identité, certificat sans jour) retirées le 24 décembre 2026 : leurs certificats et leurs demandes sont refusés. Entrées fixes : SHA-256(UTF-8(« shhgone/vecteurs/demande-v1/ » + étiquette)), répété pour les octets plus longs, 16 premiers octets pour les secrets. Hex minuscule ; voir engine/vectors/README.md."
             .into(),
     );
     m.insert("constants".into(), constants());
-    m.insert("cles".into(), cles());
+    m.insert("cles_demandes".into(), cles_demandes());
     m.insert("refus_cle_demandes".into(), refus_cle_demandes());
+    m.insert("rotation".into(), rotation());
+    m.insert("refus_trousseau".into(), refus_trousseau());
     m.insert("boites".into(), boites());
     m.insert("preuves_qr".into(), preuves_qr());
     m.insert("entrees".into(), entrees());
@@ -847,7 +1087,7 @@ Les demandes scellées (ouvertures) sont ALÉATOIRES (aléa HPKE non injectable)
     m.insert("ouvertures".into(), ouvertures(ancien));
     m.insert("verifications".into(), verifications());
     m.insert("refus_age_entree".into(), refus_age_entree());
-    m.insert("refus_ouverture".into(), refus_ouverture());
+    m.insert("refus_ouverture".into(), refus_ouverture(ancien));
     m.insert("refus_scellement".into(), refus_scellement());
     m.insert("qr".into(), qr());
     m.insert("refus_qr".into(), refus_qr());
@@ -869,43 +1109,97 @@ fn vecteurs_demande() {
             .map(|t| serde_json::from_str(&t).unwrap());
         std::fs::write(FILE, text(&build(ancien.as_ref()))).unwrap();
     }
-    let fichier = std::fs::read_to_string(FILE).expect("demande-v2.json (SHH_GEN_DEMANDE=1)");
+    let fichier = std::fs::read_to_string(FILE).expect("demande-v3.json (SHH_GEN_DEMANDE=1)");
     let v: Value = serde_json::from_str(&fichier).unwrap();
     assert_eq!(
         fichier,
         text(&build(Some(&v))),
-        "demande-v2.json n'est plus celui du moteur"
+        "demande-v3.json n'est plus celui du moteur"
     );
 
     // Rejeu à partir des seules entrées.
-    for c in v["cles"].as_array().unwrap() {
-        let graine: [u8; 32] = arr(&c["graine"]);
-        let k = CleIdentite::depuis_graine(&graine);
-        assert_eq!(hex(&k.ik()), s(&c["ik"]));
-        // HKDF du vecteur recalculé à part (HMAC écrit à la main) ; le moteur s'en sert : la
-        // clé publique qu'il rend est celle du vecteur.
-        assert_eq!(hex(&hkdf32(&graine, b"shhgone/v2/demandes")), s(&c["ikm"]));
-        let pk = cle_demandes_publique(&k).unwrap();
-        assert_eq!(hex(&pk), s(&c["cle_demandes"]));
-        let sig: [u8; 64] = arr(&c["sig_cle_demandes"]);
-        verifier_cle_demandes(&k.ik(), &pk, &sig).unwrap();
-        // Signature vérifiée à part sur l'énoncé écrit à la main.
-        ed25519_dalek::VerifyingKey::from_bytes(&k.ik())
+    for c in v["cles_demandes"].as_array().unwrap() {
+        let (ik, k, auj) = (arr(&c["ik"]), cle_demandes_de(c), jour_de(&c["auj"]));
+        match verifier_cle_demandes(&ik, &k, auj) {
+            Ok(()) => assert!(c.get("error").is_none(), "{}", c["label"]),
+            Err(e) => assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]),
+        }
+        // Signature vérifiée à part sur l'énoncé écrit à la main ; fenêtre recalculée à part.
+        ed25519_dalek::VerifyingKey::from_bytes(&ik)
             .unwrap()
             .verify_strict(
-                &enonce_cle(&pk),
-                &ed25519_dalek::Signature::from_bytes(&sig),
+                &enonce_cle(k.jour, &k.cle),
+                &ed25519_dalek::Signature::from_bytes(&k.cert),
             )
             .unwrap();
+        let (j, a) = (i64::from(k.jour), i64::from(auj));
+        assert_eq!(
+            (a - 31..=a + 1).contains(&j),
+            c.get("error").is_none(),
+            "{}",
+            c["label"]
+        );
     }
     for c in v["refus_cle_demandes"].as_array().unwrap() {
-        let e = verifier_cle_demandes(
-            &arr(&c["ik"]),
-            &unhex(s(&c["cle_demandes"])),
-            &arr(&c["sig"]),
-        )
-        .unwrap_err();
+        let e = verifier_cle_demandes(&arr(&c["ik"]), &cle_demandes_de(c), jour_de(&c["auj"]))
+            .unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
+    }
+    let b = cle("graine/b");
+    let mut t: Option<Trousseau> = None;
+    let mut attendu: Vec<u8> = Vec::new();
+    for c in v["rotation"].as_array().unwrap() {
+        let jour = jour_de(&c["jour"]);
+        // État gardé refait à part : la courante d'abord, 40 octets par clé.
+        match s(&c["op"]) {
+            "nouveau" => {
+                let alea: [u8; 32] = arr(&c["alea"]);
+                t = Some(Trousseau::nouveau(&alea, jour));
+                attendu = [&alea[..], &jour.to_be_bytes(), &[0xFF; 4]].concat();
+            }
+            "tourner" => {
+                let alea: [u8; 32] = arr(&c["alea"]);
+                let tourne = t.as_mut().unwrap().tourner(&alea, jour);
+                assert_eq!(tourne, c["tourne"].as_bool().unwrap());
+                let gardees: Vec<u8> = attendu
+                    .chunks(40)
+                    .enumerate()
+                    .filter(|(i, k)| {
+                        let r = u32::from_be_bytes(k[36..].try_into().unwrap());
+                        *i == 0 || r == u32::MAX || u64::from(jour) <= u64::from(r) + 31
+                    })
+                    .flat_map(|(_, k)| k.to_vec())
+                    .collect();
+                attendu = if tourne {
+                    [&alea[..], &jour.to_be_bytes(), &[0xFF; 4], &gardees].concat()
+                } else {
+                    gardees
+                };
+            }
+            "publiee" => {
+                t.as_mut().unwrap().publiee(jour);
+                for k in attendu.chunks_mut(40).skip(1) {
+                    if k[36..] == [0xFF; 4] {
+                        k[36..].copy_from_slice(&jour.to_be_bytes());
+                    }
+                }
+            }
+            op => panic!("{op}"),
+        }
+        let t = t.as_ref().unwrap();
+        let etat = [&[1, (attendu.len() / 40) as u8][..], &attendu].concat();
+        assert_eq!(hex(&t.exporter()), s(&c["etat"]));
+        assert_eq!(hex(&etat), s(&c["etat"]));
+        assert_eq!(t.a_publier(), c["a_publier"].as_bool().unwrap());
+        let k = trousseau_de(&c["etat"]).cle_certifiee(&b).unwrap();
+        assert_eq!(k, cle_demandes_de(&c["cle"]));
+        assert_eq!(k, t.cle_certifiee(&b).unwrap());
+    }
+    for c in v["refus_trousseau"].as_array().unwrap() {
+        match Trousseau::importer(&unhex(s(&c["etat"]))) {
+            Err(e) => assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]),
+            Ok(_) => panic!("{} accepté", c["label"]),
+        }
     }
     for c in v["boites"].as_array().unwrap() {
         let sb: [u8; 32] = arr(&c["s_boite"]);
@@ -973,12 +1267,9 @@ fn vecteurs_demande() {
     for c in ouv {
         let blob = unb64u(s(&c["blob_b64u"])).unwrap();
         assert_eq!(blob.len(), TAILLE_DEMANDE);
-        let (d, empreinte) = ouvrir_demande(
-            &CleIdentite::depuis_graine(&arr(&c["graine"])),
-            &blob,
-            &arr(&c["boite"]),
-        )
-        .unwrap();
+        let (d, empreinte) = trousseau_de(&c["trousseau"])
+            .ouvrir_demande(&blob, &arr(&c["boite"]))
+            .unwrap();
         assert_eq!(d, demande_de(&c["demande"]), "{}", c["label"]);
         assert_eq!(hex(&empreinte), s(&c["empreinte"]));
         assert_eq!(empreinte, <[u8; 32]>::from(Sha256::digest(&blob)));
@@ -1001,29 +1292,58 @@ fn vecteurs_demande() {
         lire_entree_signee(&d.entree_signee, &pub_s).unwrap();
     }
     for c in v["refus_ouverture"].as_array().unwrap() {
-        let i = c["ouverture"].as_u64().unwrap() as usize;
-        let mut blob = unb64u(s(&ouv[i]["blob_b64u"])).unwrap();
+        let mut blob = match c["blob_b64u"].as_str() {
+            Some(b) => unb64u(b).unwrap(),
+            None => {
+                let i = c["ouverture"].as_u64().unwrap() as usize;
+                unb64u(s(&ouv[i]["blob_b64u"])).unwrap()
+            }
+        };
         if let Some(x) = c["xor_octet"].as_u64() {
             blob[x as usize] ^= c["xor"].as_u64().unwrap() as u8;
         }
         if let Some(n) = c["longueur"].as_u64() {
             blob.resize(n as usize, 0);
         }
-        let e = ouvrir_demande(
-            &CleIdentite::depuis_graine(&arr(&c["graine"])),
-            &blob,
-            &arr(&c["boite"]),
-        )
-        .unwrap_err();
+        let e = trousseau_de(&c["trousseau"])
+            .ouvrir_demande(&blob, &arr(&c["boite"]))
+            .unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
     }
+    // La demande de l'ancien format est bien scellée pour la clé courante : ouverte à part sous
+    // l'`info` de la version 2, elle rend son clair ; seule l'`info` la fait refuser.
+    let v2 = v["refus_ouverture"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["label"] == "format_version_2")
+        .unwrap();
+    let blob = unb64u(s(&v2["blob_b64u"])).unwrap();
+    let suite = Ciphersuite::MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519;
+    let paire = RustCrypto::default()
+        .derive_hpke_keypair(suite.hpke_config(), &derive("alea/b1"))
+        .unwrap();
+    let ct = openmls_traits::types::HpkeCiphertext {
+        kem_output: blob[..1120].to_vec().into(),
+        ciphertext: blob[1120..].to_vec().into(),
+    };
+    let clair = RustCrypto::default()
+        .hpke_open(
+            suite.hpke_config(),
+            &ct,
+            &paire.private,
+            b"shhgone/v2/demande/scellee",
+            &boite_b(),
+        )
+        .unwrap();
+    assert_eq!(clair.len(), TAILLE_CLAIR);
     for c in v["refus_scellement"].as_array().unwrap() {
         let e = sceller_demande(
             &demande_de(&c["demande"]),
             &arr(&c["ik"]),
-            &unhex(s(&c["cle_demandes"])),
-            &arr(&c["cert"]),
+            &cle_demandes_de(c),
             &arr(&c["boite"]),
+            jour_de(&c["auj"]),
         )
         .unwrap_err();
         assert_eq!(e.to_string(), s(&c["error"]), "{}", c["label"]);
@@ -1048,13 +1368,12 @@ fn vecteurs_demande() {
 /// nouvelle demande au même contenu en donne une autre.
 #[test]
 fn demande_rejouee_meme_empreinte() {
-    let b = cle("graine/b");
+    let (t, c) = (trousseau_b(), cd_b());
     let (_, d) = demandes().remove(0);
-    let pk = cle_demandes_publique(&b).unwrap();
-    let blob = sceller_demande(&d, &b.ik(), &pk, &cert_b(), &boite_b()).unwrap();
-    let (_, e1) = ouvrir_demande(&b, &blob, &boite_b()).unwrap();
-    let (_, e2) = ouvrir_demande(&b, &blob, &boite_b()).unwrap();
+    let blob = sceller_demande(&d, &ik_b(), &c, &boite_b(), JOUR).unwrap();
+    let (_, e1) = t.ouvrir_demande(&blob, &boite_b()).unwrap();
+    let (_, e2) = t.ouvrir_demande(&blob, &boite_b()).unwrap();
     assert_eq!(e1, e2);
-    let autre = sceller_demande(&d, &b.ik(), &pk, &cert_b(), &boite_b()).unwrap();
-    assert_ne!(ouvrir_demande(&b, &autre, &boite_b()).unwrap().1, e1);
+    let autre = sceller_demande(&d, &ik_b(), &c, &boite_b(), JOUR).unwrap();
+    assert_ne!(t.ouvrir_demande(&autre, &boite_b()).unwrap().1, e1);
 }

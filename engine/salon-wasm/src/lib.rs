@@ -1544,7 +1544,8 @@ impl JsSalon {
 // ---------------------------------------------------------------------------------------------
 // Messagerie, étape 1 : identité du compte, demandes de contact, invitation QR
 // (engine/salon/src/identite.rs, conversation.rs, demande.rs ; vecteurs identite-v1.json et
-// demande-v2.json). Secrets venus de JavaScript (graine d'identité, `s_boite`, secret du QR) :
+// demande-v3.json). Secrets venus de JavaScript (graine d'identité, trousseau des clés de
+// demandes, `s_boite`, secret du QR) :
 // recopiés dans des tampons effacés. Seul secret rendu : la graine neuve d'`identiteNouvelle`,
 // à ranger aussitôt dans le coffre privé puis à mettre à zéro (`fill(0)`).
 // ---------------------------------------------------------------------------------------------
@@ -1686,28 +1687,81 @@ pub fn code_securite(ik_a: &[u8], ik_b: &[u8]) -> R<String> {
     ))
 }
 
-/// Clé publique de demandes (1 216 octets) du compte.
-#[wasm_bindgen(js_name = cleDemandesPublique)]
-pub fn cle_demandes_publique(graine: &Uint8Array) -> R<Uint8Array> {
-    salon::cle_demandes_publique(&cle_identite(graine)?)
-        .map(|c| octets(&c))
-        .map_err(js_err)
+/// Trousseau relu de son état (SECRET) venu de JavaScript, dans un tampon effacé ; sinon
+/// `etat_illisible`.
+fn trousseau(etat: &Uint8Array) -> R<salon::Trousseau> {
+    salon::Trousseau::importer(&Zeroizing::new(etat.to_vec())).map_err(js_err)
 }
 
-/// Certificat (64 octets) de la clé de demandes, signé par l'`IK`.
-#[wasm_bindgen(js_name = certifierCleDemandes)]
-pub fn certifier_cle_demandes(graine: &Uint8Array) -> R<Uint8Array> {
-    salon::certifier_cle_demandes(&cle_identite(graine)?)
-        .map(|s| octets(&s))
-        .map_err(js_err)
+fn cle_demandes(cle: &[u8], jour_cle: f64, cert: &[u8]) -> R<salon::CleDemandes> {
+    Ok(salon::CleDemandes {
+        cle: cle.to_vec(),
+        jour: jour(jour_cle)?,
+        cert: fixe_arg::<64>(cert)?,
+    })
 }
 
-/// Vérifie le certificat d'une clé de demandes pour l'`IK` attendue, sinon
-/// `cle_demandes_invalide`.
+/// Trousseau neuf des clés de demandes (état SECRET, à ranger au coffre privé) : une clé du jour
+/// `jour` de l'appareil, tirée de `alea` (32 octets de `crypto.getRandomValues`).
+#[wasm_bindgen(js_name = trousseauNouveau)]
+pub fn trousseau_nouveau(alea: &Uint8Array, jour_cle: f64) -> R<Uint8Array> {
+    let t = salon::Trousseau::nouveau(&*gestion(alea)?, jour(jour_cle)?);
+    Ok(octets(&t.exporter()))
+}
+
+/// Trousseau au jour `auj` de l'appareil : anciennes clés de plus de 31 jours effacées, clé neuve
+/// de `alea` (32 octets au hasard) si la courante a 7 jours ou plus (`tourne`). Rend l'état à
+/// garder avant de publier la clé.
+#[wasm_bindgen(
+    js_name = trousseauTourner,
+    unchecked_return_type = "{ etat: Uint8Array; tourne: boolean }"
+)]
+pub fn trousseau_tourner(etat: &Uint8Array, alea: &Uint8Array, auj: f64) -> R<Object> {
+    let mut t = trousseau(etat)?;
+    let tourne = t.tourner(&*gestion(alea)?, jour(auj)?);
+    let o = Object::new();
+    set(&o, "etat", octets(&t.exporter()));
+    set(&o, "tourne", tourne);
+    Ok(o)
+}
+
+/// Vrai si la clé courante du trousseau n'a pas encore été acceptée par le serveur.
+#[wasm_bindgen(js_name = trousseauAPublier)]
+pub fn trousseau_a_publier(etat: &Uint8Array) -> R<bool> {
+    Ok(trousseau(etat)?.a_publier())
+}
+
+/// Trousseau après l'acceptation de sa clé courante par le serveur, au jour `auj` de l'appareil.
+#[wasm_bindgen(js_name = trousseauPubliee)]
+pub fn trousseau_publiee(etat: &Uint8Array, auj: f64) -> R<Uint8Array> {
+    let mut t = trousseau(etat)?;
+    t.publiee(jour(auj)?);
+    Ok(octets(&t.exporter()))
+}
+
+/// Clé de demandes courante du trousseau (1 216 octets), son jour et son certificat (64 octets)
+/// par l'`IK` de la graine, à publier dans l'annuaire.
+#[wasm_bindgen(
+    js_name = cleDemandes,
+    unchecked_return_type = "{ cle: Uint8Array; jour: number; cert: Uint8Array }"
+)]
+pub fn cle_demandes_courante(etat: &Uint8Array, graine: &Uint8Array) -> R<Object> {
+    let c = trousseau(etat)?
+        .cle_certifiee(&cle_identite(graine)?)
+        .map_err(js_err)?;
+    let o = Object::new();
+    set(&o, "cle", octets(&c.cle));
+    set(&o, "jour", c.jour);
+    set(&o, "cert", octets(&c.cert));
+    Ok(o)
+}
+
+/// Vérifie une clé de demandes (clé, jour, certificat) pour l'`IK` attendue au jour `auj` de
+/// l'appareil, sinon `cle_demandes_invalide` ou `cle_demandes_perimee`.
 #[wasm_bindgen(js_name = verifierCleDemandes)]
-pub fn verifier_cle_demandes(ik: &[u8], cle_demandes: &[u8], sig: &[u8]) -> R<()> {
-    salon::verifier_cle_demandes(&fixe_arg::<32>(ik)?, cle_demandes, &fixe_arg::<64>(sig)?)
-        .map_err(js_err)
+pub fn verifier_cle_demandes(ik: &[u8], cle: &[u8], jour_cle: f64, cert: &[u8], auj: f64) -> R<()> {
+    let c = cle_demandes(cle, jour_cle, cert)?;
+    salon::verifier_cle_demandes(&fixe_arg::<32>(ik)?, &c, jour(auj)?).map_err(js_err)
 }
 
 /// Message d'une demande nettoyé, sinon `texte_invalide`, `lien_interdit`, `texte_trop_long`.
@@ -1716,34 +1770,40 @@ pub fn message_demande(s: &str) -> R<String> {
     salon::message_demande(s).map_err(js_err)
 }
 
-/// Scelle une demande (16 384 octets) pour le compte `ikB`, après avoir vérifié le certificat
-/// `certB` de sa clé de demandes `cleB` (`cle_demandes_invalide`), liée à sa boîte `boiteB` (16).
+/// Scelle une demande (16 384 octets) pour le compte `ikB`, au jour `auj` de l'appareil, après
+/// avoir vérifié sa clé de demandes `cleB` (jour `jourB`, certificat `certB` :
+/// `cle_demandes_invalide`, `cle_demandes_perimee`), liée à sa boîte `boiteB` (16).
 #[wasm_bindgen(js_name = scellerDemande)]
 pub fn sceller_demande(
     #[wasm_bindgen(unchecked_param_type = "Demande")] d: &JsValue,
     ik_b: &[u8],
     cle_b: &[u8],
+    jour_b: f64,
     cert_b: &[u8],
     boite_b: &[u8],
+    auj: f64,
 ) -> R<Uint8Array> {
     let d = demande_lue(d)?;
     let ik_b = fixe_arg::<32>(ik_b)?;
-    let cert_b = fixe_arg::<64>(cert_b)?;
+    let c = cle_demandes(cle_b, jour_b, cert_b)?;
     let boite_b = fixe_arg::<16>(boite_b)?;
-    salon::sceller_demande(&d, &ik_b, cle_b, &cert_b, &boite_b)
+    salon::sceller_demande(&d, &ik_b, &c, &boite_b, jour(auj)?)
         .map(|b| octets(&b))
         .map_err(js_err)
 }
 
-/// Ouvre une demande avec la clé de demandes du compte : demande (NON authentifiée : voir
-/// `verifierDemande`) et empreinte, sinon `demande_invalide` (aussi si relevée hors de `boite`).
+/// Ouvre une demande avec le trousseau du compte (clé courante, puis anciennes gardées) :
+/// demande (NON authentifiée : voir `verifierDemande`) et empreinte, sinon `demande_invalide`
+/// (aussi si relevée hors de `boite`).
 #[wasm_bindgen(
     js_name = ouvrirDemande,
     unchecked_return_type = "{ demande: Demande; empreinte: Uint8Array }"
 )]
-pub fn ouvrir_demande(graine: &Uint8Array, blob: &[u8], boite: &[u8]) -> R<Object> {
+pub fn ouvrir_demande(etat: &Uint8Array, blob: &[u8], boite: &[u8]) -> R<Object> {
     let boite = fixe_arg::<16>(boite)?;
-    let (d, e) = salon::ouvrir_demande(&cle_identite(graine)?, blob, &boite).map_err(js_err)?;
+    let (d, e) = trousseau(etat)?
+        .ouvrir_demande(blob, &boite)
+        .map_err(js_err)?;
     let o = Object::new();
     set(&o, "demande", demande_js(&d));
     set(&o, "empreinte", octets(&e));

@@ -41,12 +41,6 @@ impl CleIdentite {
         self.signataire().verifying_key().to_bytes()
     }
 
-    /// Graine, interne au moteur : seule la dérivation de la clé de demandes (`demande.rs`) la
-    /// lit. Jamais rendue hors du moteur.
-    pub(crate) fn graine(&self) -> &[u8; 32] {
-        &self.graine
-    }
-
     /// Paire de signature, effacée à la destruction (`ed25519-dalek`, feature `zeroize`).
     pub(crate) fn signataire(&self) -> SigningKey {
         SigningKey::from_bytes(&self.graine)

@@ -7,12 +7,12 @@ use openmls::prelude::BasicCredential;
 use shhdrop_core::{KLien, KMdp};
 use shhdrop_salon::{
     Activite, CleIdentite, ClesSalon, Demande, EN_TETE4_CONTROLE, EnTete, Enveloppe, Graine,
-    Message, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_TRAME, boite_demandes,
-    certifier, certifier_cle_demandes, cle_demandes_publique, cles_boite, cles_salon, decoder,
-    decoder_carnet, encoder, encoder_carnet, invitation_qr, lire_certificat,
-    lire_credential_compte, lire_en_tete, lire_en_tete4, lire_entree_signee, lire_invitation_qr,
-    nettoyer_texte, ouvrir, ouvrir_colis, ouvrir_demande, ouvrir_description, ouvrir4, sceller,
-    sceller_demande, sceller_description, sceller4, verifier_pseudo,
+    Message, ProfilSigne, RefPiece, Regle, SortePiece, SorteSignal, TAILLE_TRAME, Trousseau,
+    boite_demandes, certifier, cles_boite, cles_salon, decoder, decoder_carnet, encoder,
+    encoder_carnet, invitation_qr, lire_certificat, lire_credential_compte, lire_en_tete,
+    lire_en_tete4, lire_entree_signee, lire_invitation_qr, nettoyer_texte, ouvrir, ouvrir_colis,
+    ouvrir_description, ouvrir4, sceller, sceller_demande, sceller_description, sceller4,
+    verifier_pseudo,
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -398,6 +398,7 @@ fn colis_demande_et_identite_sans_panique() {
     );
     let cle = CleIdentite::depuis_graine(&[3; 32]);
     let boite = boite_demandes(&[4; 32]);
+    let trousseau = Trousseau::nouveau(&[5; 32], 20_000);
     let demande = sceller_demande(
         &Demande {
             ik: cle.ik(),
@@ -407,9 +408,9 @@ fn colis_demande_et_identite_sans_panique() {
             message: "Bonjour".into(),
         },
         &cle.ik(),
-        &cle_demandes_publique(&cle).unwrap(),
-        &certifier_cle_demandes(&cle).unwrap(),
+        &trousseau.cle_certifiee(&cle).unwrap(),
         &boite,
+        20_000,
     )
     .unwrap();
     sans_panique_n(
@@ -417,7 +418,7 @@ fn colis_demande_et_identite_sans_panique() {
         "ouvrir_demande",
         |_| altere(&mut rng, &demande),
         |d| {
-            let _ = ouvrir_demande(&cle, d, &boite);
+            let _ = trousseau.ouvrir_demande(d, &boite);
         },
     );
     let entree = [&[5][..], b"Alice", &cle.ik(), &[0, 0, 0x51, 0x41], &[7; 64]].concat();
