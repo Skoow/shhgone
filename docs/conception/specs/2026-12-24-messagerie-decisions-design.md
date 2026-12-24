@@ -167,6 +167,8 @@ Numéros : D42-123 à D42-152.
   proche mesurée par la profondeur ou par le léger mouvement entre plusieurs vues, trame de pixels, moiré, bandes de
   rafraîchissement, bord d'écran). Au moindre doute, la photo part sans marque, sans accuser personne. Réduit
   beaucoup la triche, ne la supprime pas ; à mesurer sur de vrais téléphones.
+- L'appareil photo de l'app n'a pas de bouton galerie (décision du 24 décembre) : une photo ou une vidéo de la galerie
+  passe seulement par le « + » de la discussion et n'a jamais la marque. Un seul chemin donne la marque.
 - La photo ne passe jamais par la galerie : prise (caméra avant ou arrière) puis envoyée, sans enregistrement sur le
   téléphone, sans retouche ni import ; si on ferme sans envoyer, elle est perdue. Elle ne peut pas être transférée avec sa
   marque : transférée ou enregistrée par le destinataire puis renvoyée, elle redevient une photo ordinaire.
