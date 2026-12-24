@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Shhgone, la messagerie qui s'efface</title>
+<meta name="description" content="Messagerie chiffrée de bout en bout pour iPhone et Android. Les messages s'effacent seuls, sans numéro de téléphone ni e-mail.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg class="planche" aria-hidden="true" width="0" height="0"><symbol id="i-caret-left" viewBox="0 0 256 256"><path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"/></symbol><symbol id="i-seal-check" viewBox="0 0 256 256"><path d="M225.86,102.82c-3.77-3.94-7.67-8-9.14-11.57-1.36-3.27-1.44-8.69-1.52-13.94-.15-9.76-.31-20.82-8-28.51s-18.75-7.85-28.51-8c-5.25-.08-10.67-.16-13.94-1.52-3.56-1.47-7.63-5.37-11.57-9.14C146.28,23.51,138.44,16,128,16s-18.27,7.51-25.18,14.14c-3.94,3.77-8,7.67-11.57,9.14C88,40.64,82.56,40.72,77.31,40.8c-9.76.15-20.82.31-28.51,8S41,67.55,40.8,77.31c-.08,5.25-.16,10.67-1.52,13.94-1.47,3.56-5.37,7.63-9.14,11.57C23.51,109.72,16,117.56,16,128s7.51,18.27,14.14,25.18c3.77,3.94,7.67,8,9.14,11.57,1.36,3.27,1.44,8.69,1.52,13.94.15,9.76.31,20.82,8,28.51s18.75,7.85,28.51,8c5.25.08,10.67.16,13.94,1.52,3.56,1.47,7.63,5.37,11.57,9.14C109.72,232.49,117.56,240,128,240s18.27-7.51,25.18-14.14c3.94-3.77,8-7.67,11.57-9.14,3.27-1.36,8.69-1.44,13.94-1.52,9.76-.15,20.82-.31,28.51-8s7.85-18.75,8-28.51c.08-5.25.16-10.67,1.52-13.94,1.47-3.56,5.37-7.63,9.14-11.57C232.49,146.28,240,138.44,240,128S232.49,109.73,225.86,102.82Zm-11.55,39.29c-4.79,5-9.75,10.17-12.38,16.52-2.52,6.1-2.63,13.07-2.73,19.82-.1,7-.21,14.33-3.32,17.43s-10.39,3.22-17.43,3.32c-6.75.1-13.72.21-19.82,2.73-6.35,2.63-11.52,7.59-16.52,12.38S132,224,128,224s-9.15-4.92-14.11-9.69-10.17-9.75-16.52-12.38c-6.1-2.52-13.07-2.63-19.82-2.73-7-.1-14.33-.21-17.43-3.32s-3.22-10.39-3.32-17.43c-.1-6.75-.21-13.72-2.73-19.82-2.63-6.35-7.59-11.52-12.38-16.52S32,132,32,128s4.92-9.15,9.69-14.11,9.75-10.17,12.38-16.52c2.52-6.1,2.63-13.07,2.73-19.82.1-7,.21-14.33,3.32-17.43S70.51,56.9,77.55,56.8c6.75-.1,13.72-.21,19.82-2.73,6.35-2.63,11.52-7.59,16.52-12.38S124,32,128,32s9.15,4.92,14.11,9.69,10.17,9.75,16.52,12.38c6.1,2.52,13.07,2.63,19.82,2.73,7,.1,14.33.21,17.43,3.32s3.22,10.39,3.32,17.43c.1,6.75.21,13.72,2.73,19.82,2.63,6.35,7.59,11.52,12.38,16.52S224,124,224,128,219.08,137.15,214.31,142.11ZM173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34Z"/></symbol><symbol id="i-phone" viewBox="0 0 256 256"><path d="M222.37,158.46l-47.11-21.11-.13-.06a16,16,0,0,0-15.17,1.4,8.12,8.12,0,0,0-.75.56L134.87,160c-15.42-7.49-31.34-23.29-38.83-38.51l20.78-24.71c.2-.25.39-.5.57-.77a16,16,0,0,0,1.32-15.06l0-.12L97.54,33.64a16,16,0,0,0-16.62-9.52A56.26,56.26,0,0,0,32,80c0,79.4,64.6,144,144,144a56.26,56.26,0,0,0,55.88-48.92A16,16,0,0,0,222.37,158.46ZM176,208A128.14,128.14,0,0,1,48,80,40.2,40.2,0,0,1,82.87,40a.61.61,0,0,0,0,.12l21,47L83.2,111.86a6.13,6.13,0,0,0-.57.77,16,16,0,0,0-1,15.7c9.06,18.53,27.73,37.06,46.46,46.11a16,16,0,0,0,15.75-1.14,8.44,8.44,0,0,0,.74-.56L168.89,152l47,21.05h0s.08,0,.11,0A40.21,40.21,0,0,1,176,208Z"/></symbol><symbol id="i-video-camera" viewBox="0 0 256 256"><path d="M251.77,73a8,8,0,0,0-8.21.39L208,97.05V72a16,16,0,0,0-16-16H32A16,16,0,0,0,16,72V184a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V159l35.56,23.71A8,8,0,0,0,248,184a8,8,0,0,0,8-8V80A8,8,0,0,0,251.77,73ZM192,184H32V72H192V184Zm48-22.95-32-21.33V116.28L240,95Z"/></symbol><symbol id="i-plus" viewBox="0 0 256 256"><path d="M228,128a12,12,0,0,1-12,12H140v76a12,12,0,0,1-24,0V140H40a12,12,0,0,1,0-24h76V40a12,12,0,0,1,24,0v76h76A12,12,0,0,1,228,128Z"/></symbol><symbol id="i-microphone" viewBox="0 0 256 256"><path d="M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z"/></symbol><symbol id="i-speaker-high" viewBox="0 0 256 256"><path d="M155.51,24.81a8,8,0,0,0-8.42.88L77.25,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V32A8,8,0,0,0,155.51,24.81ZM32,96H72v64H32ZM144,207.64,88,164.09V91.91l56-43.55Zm54-106.08a40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.58,24,24,0,0,0,0-31.72,8,8,0,0,1,12-10.58ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z"/></symbol><symbol id="i-user-sound" viewBox="0 0 256 256"><path d="M144,165.68a68,68,0,1,0-71.9,0c-20.65,6.76-39.23,19.39-54.17,37.17a8,8,0,0,0,12.25,10.3C50.25,189.19,77.91,176,108,176s57.75,13.19,77.88,37.15a8,8,0,1,0,12.25-10.3C183.18,185.07,164.6,172.44,144,165.68ZM56,108a52,52,0,1,1,52,52A52.06,52.06,0,0,1,56,108ZM207.36,65.6a108.36,108.36,0,0,1,0,84.8,8,8,0,0,1-7.36,4.86,8,8,0,0,1-7.36-11.15,92.26,92.26,0,0,0,0-72.22,8,8,0,0,1,14.72-6.29ZM248,108a139,139,0,0,1-11.29,55.15,8,8,0,0,1-14.7-6.3,124.43,124.43,0,0,0,0-97.7,8,8,0,1,1,14.7-6.3A139,139,0,0,1,248,108Z"/></symbol><symbol id="i-user-plus" viewBox="0 0 256 256"><path d="M256,136a12,12,0,0,1-12,12h-8v8a12,12,0,0,1-24,0v-8h-8a12,12,0,0,1,0-24h8v-8a12,12,0,0,1,24,0v8h8A12,12,0,0,1,256,136Zm-54.81,56.28a12,12,0,1,1-18.38,15.44C169.12,191.42,145,172,108,172c-28.89,0-55.46,12.68-74.81,35.72a12,12,0,0,1-18.38-15.44A124.08,124.08,0,0,1,63.5,156.53a72,72,0,1,1,89,0A124,124,0,0,1,201.19,192.28ZM108,148a48,48,0,1,0-48-48A48.05,48.05,0,0,0,108,148Z"/></symbol><symbol id="i-phone-x" viewBox="0 0 256 256"><path d="M146.34,98.34,164.69,80,146.34,61.66a8,8,0,0,1,11.32-11.32L176,68.69l18.34-18.35a8,8,0,0,1,11.32,11.32L187.32,80l18.34,18.34a8,8,0,0,1-11.32,11.32L176,91.31l-18.34,18.35a8,8,0,0,1-11.32-11.32Zm77.54,84.74A56.26,56.26,0,0,1,168,232C88.6,232,24,167.4,24,88A56.26,56.26,0,0,1,72.92,32.12a16,16,0,0,1,16.62,9.52l21.12,47.15,0,.12A16,16,0,0,1,109.39,104c-.18.27-.37.52-.57.77L88,129.45c7.49,15.22,23.41,31,38.83,38.51l24.34-20.71a8.12,8.12,0,0,1,.75-.56,16,16,0,0,1,15.17-1.4l.13.06,47.11,21.11A16,16,0,0,1,223.88,183.08Zm-15.88-2s-.07,0-.11,0h0l-47-21.05-24.35,20.71a8.44,8.44,0,0,1-.74.56,16,16,0,0,1-15.75,1.14c-18.73-9.05-37.4-27.58-46.46-46.11a16,16,0,0,1,1-15.7,6.13,6.13,0,0,1,.57-.77L96,95.15l-21-47a.61.61,0,0,1,0-.12A40.2,40.2,0,0,0,40,88,128.14,128.14,0,0,0,168,216,40.21,40.21,0,0,0,208,181.07Z"/></symbol><symbol id="i-lock-simple" viewBox="0 0 256 256"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Z"/></symbol><symbol id="i-lock-simple-open" viewBox="0 0 256 256"><path d="M208,80H96V56a32,32,0,0,1,32-32c15.37,0,29.2,11,32.16,25.59a8,8,0,0,0,15.68-3.18C171.32,24.15,151.2,8,128,8A48.05,48.05,0,0,0,80,56V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm0,128H48V96H208V208Z"/></symbol><symbol id="i-check" viewBox="0 0 256 256"><path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z"/></symbol><symbol id="i-translate" viewBox="0 0 256 256"><path d="M247.15,212.42l-56-112a8,8,0,0,0-14.31,0l-21.71,43.43A88,88,0,0,1,108,126.93,103.65,103.65,0,0,0,135.69,64H160a8,8,0,0,0,0-16H104V32a8,8,0,0,0-16,0V48H32a8,8,0,0,0,0,16h87.63A87.76,87.76,0,0,1,96,116.35a87.74,87.74,0,0,1-19-31,8,8,0,1,0-15.08,5.34A103.63,103.63,0,0,0,84,127a87.55,87.55,0,0,1-52,17,8,8,0,0,0,0,16,103.46,103.46,0,0,0,64-22.08,104.18,104.18,0,0,0,51.44,21.31l-26.6,53.19a8,8,0,0,0,14.31,7.16L148.94,192h70.11l13.79,27.58A8,8,0,0,0,240,224a8,8,0,0,0,7.15-11.58ZM156.94,176,184,121.89,211.05,176Z"/></symbol><symbol id="i-play" viewBox="0 0 256 256"><path d="M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z"/></symbol><symbol id="i-text-aa" viewBox="0 0 256 256"><path d="M87.24,52.59a8,8,0,0,0-14.48,0l-64,136a8,8,0,1,0,14.48,6.81L39.9,160h80.2l16.66,35.4a8,8,0,1,0,14.48-6.81ZM47.43,144,80,74.79,112.57,144ZM200,96c-12.76,0-22.73,3.47-29.63,10.32a8,8,0,0,0,11.26,11.36c3.8-3.77,10-5.68,18.37-5.68,13.23,0,24,9,24,20v3.22A42.76,42.76,0,0,0,200,128c-22.06,0-40,16.15-40,36s17.94,36,40,36a42.73,42.73,0,0,0,24-7.25,8,8,0,0,0,16-.75V132C240,112.15,222.06,96,200,96Zm0,88c-13.23,0-24-9-24-20s10.77-20,24-20,24,9,24,20S213.23,184,200,184Z"/></symbol><symbol id="i-lifebuoy" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm39.1,131.79a47.84,47.84,0,0,0,0-55.58l28.5-28.49a87.83,87.83,0,0,1,0,112.56ZM96,128a32,32,0,1,1,32,32A32,32,0,0,1,96,128Zm88.28-67.6L155.79,88.9a47.84,47.84,0,0,0-55.58,0L71.72,60.4a87.83,87.83,0,0,1,112.56,0ZM60.4,71.72l28.5,28.49a47.84,47.84,0,0,0,0,55.58L60.4,184.28a87.83,87.83,0,0,1,0-112.56ZM71.72,195.6l28.49-28.5a47.84,47.84,0,0,0,55.58,0l28.49,28.5a87.83,87.83,0,0,1-112.56,0Z"/></symbol></svg>
+<a class="saut" href="#recit">Aller au contenu</a>
+
+<header class="haut">
+  <a class="marque" href="#" aria-label="Shhgone, accueil">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><path pathLength="1" d="M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47"/><circle cx="23.5" cy="78" r="7.5"/></svg>Shhgone</a>
+  <a class="compte" href="/sign-in">Se connecter</a>
+</header>
+
+<main>
+<div class="recit" id="recit">
+
+  <section class="tete">
+    <h1>Parle.<br><span class="sr">Puis ça s'efface.</span><span class="lettres" aria-hidden="true"><span style="--i:0">P</span><span style="--i:1">u</span><span style="--i:2">i</span><span style="--i:3">s</span><span style="--i:4">&nbsp;</span><span style="--i:5">ç</span><span style="--i:6">a</span><span style="--i:7">&nbsp;</span><span style="--i:8">s</span><span style="--i:9">'</span><span style="--i:10">e</span><span style="--i:11">f</span><span style="--i:12">f</span><span style="--i:13">a</span><span style="--i:14">c</span><span style="--i:15">e</span><span style="--i:16">.</span></span></h1>
+    <p class="chapo">Une messagerie chiffrée de bout en bout, pour ton téléphone. Sans numéro, sans e-mail.</p>
+    <ul class="magasins" aria-label="Téléchargement">
+      <li><span>iPhone</span><em>Bientôt</em></li>
+      <li><span>Android</span><em>Bientôt</em></li>
+    </ul>
+  </section>
+
+  <div class="scene" data-v="1" aria-hidden="true">
+    <div class="trame"></div>
+    <div class="lampe"></div>
+    <div class="sol"></div>
+
+    <!-- Le téléphone de l'autre personne : ne sert qu'au blocage -->
+    <div class="tel tel2" data-v="4">
+      <div class="chassis"></div>
+      <div class="ecran">
+        <div class="etat"><b>9:41</b><i></i></div>
+        <div class="entete"><span class="rond"><svg class="ic"><use href="#i-caret-left"/></svg></span><span class="qui"><span class="av" style="--a1:#1f8ea3;--a2:#2a4fa8">H</span><b>Hugo</b></span></div>
+        <div class="b e a ef1" style="top:8.6em">Tu réponds ?</div>
+        <div class="b e a ef2" style="top:12.3em">Allô ??</div>
+        <div class="b r a ef3" style="top:16em">Arrête de m'écrire.</div>
+        <div class="b e a ef4" style="top:19.7em">Non.</div>
+        <p class="bloque a app-bloque">Tu as été bloqué</p>
+      </div>
+    </div>
+
+    <div class="tel tel1">
+      <div class="chassis"></div>
+      <div class="ecran">
+        <div class="etat"><b>9:41</b><i></i></div>
+
+        <!-- 1. Effacement, puis ce que voit le serveur -->
+        <div class="vue" data-v="1">
+          <div class="entete"><span class="rond"><svg class="ic"><use href="#i-caret-left"/></svg></span><span class="qui"><span class="av" style="--a1:#c0563f;--a2:#7a2f6b">L</span><b>Lina<svg class="ic ok"><use href="#i-seal-check"/></svg></b></span><span class="paire"><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-video-camera"/></svg></span></div>
+          <span class="jour">Aujourd'hui</span>
+          <div class="b r" style="top:10.6em">Tu as le code de la porte ?<i class="h">18:04</i></div>
+          <div class="b r" style="top:19.4em">Merci, j'y suis.<i class="h">18:07</i></div>
+          <div class="b e" style="top:23.6em">Je descends t'ouvrir.<i class="h">18:07</i></div>
+          <div class="saisie"><span class="rond plus"><svg class="ic"><use href="#i-plus"/></svg></span><span class="champ">Message</span><span class="rond fort"><svg class="ic"><use href="#i-microphone"/></svg></span></div>
+          <div class="serveur a app-serveur">
+            <p class="titre-serveur">Ce que voit notre serveur</p>
+            <div class="bloc" style="top:10.6em"></div>
+            <div class="bloc" style="top:17.2em"></div>
+            <div class="bloc" style="top:23.8em"></div>
+            <p class="note-serveur">Des blocs chiffrés, tous de la même taille. La clé reste sur vos téléphones.</p>
+          </div>
+        </div>
+
+        <!-- 2. Message protégé -->
+        <div class="vue" data-v="2">
+          <div class="entete"><span class="rond"><svg class="ic"><use href="#i-caret-left"/></svg></span><span class="qui"><span class="av" style="--a1:#17806c;--a2:#1d4c8f">N</span><b>Noé</b></span><span class="paire"><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-video-camera"/></svg></span></div>
+          <span class="jour">Aujourd'hui</span>
+          <div class="b r" style="top:10.6em">Tu passes arroser demain ?<i class="h">20:44</i></div>
+          <div class="b e" style="top:14.8em">Oui. Il me faut le code.<i class="h">20:46</i></div>
+          <div class="saisie"><span class="rond plus"><svg class="ic"><use href="#i-plus"/></svg></span><span class="champ">Message</span><span class="rond fort"><svg class="ic"><use href="#i-microphone"/></svg></span></div>
+        </div>
+
+        <!-- 3. Identités -->
+        <div class="vue" data-v="3">
+          <p class="grand">Discussions</p>
+          <div class="ligne" style="top:8.6em"><span class="av" style="--a1:#5a4fc0;--a2:#27357e">M</span><b>Max</b><small>Le dossier est parti</small></div>
+          <div class="ligne" style="top:13.6em"><span class="av" style="--a1:#c0563f;--a2:#7a2f6b">L</span><b>Lina</b><small>Je descends t'ouvrir.</small></div>
+          <div class="ligne" style="top:18.6em"><span class="av" style="--a1:#17806c;--a2:#1d4c8f">N</span><b>Noé</b><small>On se voit demain ?</small></div>
+          <div class="voile"></div>
+        </div>
+
+        <!-- 4. Bloquer -->
+        <div class="vue" data-v="4">
+          <div class="entete"><span class="rond"><svg class="ic"><use href="#i-caret-left"/></svg></span><span class="qui"><span class="av" style="--a1:#6b7385;--a2:#363c4b">T</span><b>Théo</b></span><span class="paire"><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-video-camera"/></svg></span></div>
+          <div class="b r a ef1" style="top:8.6em">Tu réponds ?</div>
+          <div class="b r a ef2" style="top:12.3em">Allô ??</div>
+          <div class="b e a ef3" style="top:16em">Arrête de m'écrire.</div>
+          <div class="b r a ef4" style="top:19.7em">Non.</div>
+          <p class="annonce a app-annonce">Théo est bloqué</p>
+          <div class="saisie"><span class="rond plus"><svg class="ic"><use href="#i-plus"/></svg></span><span class="champ">Message</span><span class="rond fort"><svg class="ic"><use href="#i-microphone"/></svg></span></div>
+        </div>
+
+        <!-- 5. Appel à plusieurs -->
+        <div class="vue appel" data-v="5">
+          <p class="titre-appel"><b>Week-end au lac</b><small>4 personnes · 12:41</small></p>
+          <div class="case" style="left:1em;top:8.4em"><span class="av a parle1" style="--a1:#c0563f;--a2:#7a2f6b"><i></i>L</span><b>Lina</b></div>
+          <div class="case" style="right:1em;top:8.4em"><span class="av a parle2" style="--a1:#1f8ea3;--a2:#2a4fa8"><i></i>H</span><b>Toi</b><small class="a app-modif">Voix modifiée</small></div>
+          <div class="case" style="left:1em;top:19.4em"><span class="av" style="--a1:#17806c;--a2:#1d4c8f">N</span><b>Noé</b></div>
+          <div class="case" style="right:1em;top:19.4em"><span class="av" style="--a1:#a8842a;--a2:#7a4420">S</span><b>Sarah</b></div>
+          <div class="commandes"><span><svg class="ic"><use href="#i-speaker-high"/></svg></span><span><svg class="ic"><use href="#i-microphone"/></svg></span><span><svg class="ic"><use href="#i-video-camera"/></svg></span><span class="actif"><svg class="ic"><use href="#i-user-sound"/></svg></span><span><svg class="ic"><use href="#i-user-plus"/></svg></span><em><svg class="ic"><use href="#i-phone-x"/></svg>Raccrocher</em></div>
+        </div>
+
+        <!-- 6. Traduction et lecture d'un vocal -->
+        <div class="vue" data-v="6">
+          <div class="entete"><span class="rond"><svg class="ic"><use href="#i-caret-left"/></svg></span><span class="qui"><span class="av" style="--a1:#a8842a;--a2:#7a4420">S</span><b>Sam</b></span><span class="paire"><svg class="ic"><use href="#i-phone"/></svg><svg class="ic"><use href="#i-video-camera"/></svg></span></div>
+          <span class="jour">Aujourd'hui</span>
+          <div class="b e" style="top:17.6em">Oui, je l'appelle à 15 h.<i class="h">16:14</i></div>
+          <div class="saisie"><span class="rond plus"><svg class="ic"><use href="#i-plus"/></svg></span><span class="champ">Message</span><span class="rond fort"><svg class="ic"><use href="#i-microphone"/></svg></span></div>
+        </div>
+
+        <div class="reflet"></div>
+      </div>
+
+      <!-- Ce dont on parle quitte la vitre -->
+      <div class="flotte">
+        <div class="leve" data-v="1">
+          <div class="b e a app-fin" style="top:15em">Le code de la porte : 4817<i class="h a app-anneau">18:06</i></div>
+        </div>
+
+        <div class="leve" data-v="2">
+          <div class="prot a app-prot" style="top:19.2em">
+            <div class="clos a app-clos"><span class="cad"><svg class="ic"><use href="#i-lock-simple"/></svg></span><span class="sil"><i></i><i></i></span><small>Toucher pour ouvrir</small></div>
+            <div class="code a app-code"><span><i class="a ch1"></i></span><span><i class="a ch2"></i></span><span><i class="a ch3"></i></span><span><i class="a ch4"></i></span><small>Le code que Noé t'a donné</small></div>
+            <div class="ouvert a app-ouvert"><svg class="ic"><use href="#i-lock-simple-open"/></svg><p>Alarme : 7702</p><span class="reste30"><i class="a app-30"></i></span><small>30 s, puis il s'efface</small></div>
+            <i class="h">20:48</i>
+          </div>
+          <span class="doigt a doigt-prot" style="left:8em;top:22.6em"></span>
+        </div>
+
+        <div class="leve" data-v="3">
+          <div class="feuille">
+            <i class="poignee"></i>
+            <p class="titre-feuille">Mes identités</p>
+            <div class="ident" style="top:5.8em"><span class="av" style="--a1:#1f8ea3;--a2:#2a4fa8">H</span><b>Hugo</b><small>@hugom · Perso</small><svg class="ic coche"><use href="#i-check"/></svg></div>
+            <div class="ident" style="top:10.6em"><span class="av" style="--a1:#b03a8a;--a2:#5a2f9a">H</span><b>Hugo Martin</b><small>@h.martin · Travail</small></div>
+            <div class="ident jetable a app-jetable" style="top:15.4em"><span class="av a app-tour" style="--a1:#7d8f1f;--a2:#2f6b3a">V</span><b>Vélo à vendre</b><small>@velo-7k2 · Jetable</small><span class="jours"><em class="a j7">7 j</em><em class="a j3">3 j</em><em class="a j1">1 j</em></span></div>
+            <div class="duo"><span class="a app-jet-btn">Jetable</span><span>Nouvelle</span></div>
+          </div>
+          <span class="doigt a doigt-jet" style="left:5.4em;top:35.7em"></span>
+        </div>
+
+        <div class="leve" data-v="4">
+          <div class="confirme a app-confirme">
+            <b>Bloquer Théo ?</b>
+            <p>Tous les messages de la discussion seront effacés, chez toi et chez lui.</p>
+            <div class="duo"><span>Annuler</span><span class="rouge">Bloquer</span></div>
+          </div>
+          <span class="doigt a doigt-bloc" style="left:15.9em;top:29.6em"></span>
+        </div>
+
+        <div class="leve" data-v="5">
+          <div class="voix">
+            <p>Ma voix, pour cet appel</p>
+            <div><span class="a app-mienne">La mienne</span><span>Femme</span><span>Homme</span><span class="a app-neutre">Neutre</span></div>
+          </div>
+          <span class="doigt a doigt-voix" style="left:19.3em;top:35.6em"></span>
+        </div>
+
+        <div class="leve" data-v="6">
+          <div class="b r trad" style="top:10.6em"><span class="a app-vo">The client wants it before Friday. Can you call him?</span><span class="a app-vf">Le client le veut avant vendredi. Tu peux l'appeler ?</span><em class="pastille a app-traduit"><svg class="ic"><use href="#i-translate"/></svg>Traduit</em><i class="h">16:13</i></div>
+          <div class="b r vocal a app-vocal" style="top:22em">
+            <div class="onde"><span class="rond fort"><svg class="ic"><use href="#i-play"/></svg></span><span class="barres"></span><small>0:18</small></div>
+            <p class="a app-ecrit">Je serai en retard de dix minutes, commencez sans moi.<small>Écrit par ton téléphone</small></p>
+            <em class="pastille"><svg class="ic"><use href="#i-text-aa"/></svg>Lire</em><i class="h">16:20</i>
+          </div>
+          <span class="doigt a doigt-lire" style="left:3.5em;top:27.3em"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="chap" data-c="1"><div class="texte">
+    <h2>Chaque message a une fin.</h2>
+    <p>Le contour de l'heure montre le temps qui reste. À zéro, le message s'efface sur les deux téléphones.</p>
+    <p>En chemin, notre serveur ne porte que des blocs chiffrés. Il ne peut pas les lire.</p>
+  </div></section>
+
+  <section class="chap" data-c="2"><div class="texte">
+    <h2>Un message que toi seul peux ouvrir.</h2>
+    <p>Derrière « Toucher pour ouvrir » : Face ID, ou un code à 4 chiffres choisi par la personne qui t'écrit.</p>
+    <p>Une seule tentative. Ouvert, le message reste 30 secondes.</p>
+  </div></section>
+
+  <section class="chap" data-c="3"><div class="texte">
+    <h2>Quatre identités, un seul compte.</h2>
+    <p>Deux fixes, pour séparer le perso du travail. Deux jetables, pour une vente ou une soirée : elles s'effacent seules après 1, 7 ou 30 jours.</p>
+    <p>Chacune a son nom, ses contacts et ses discussions.</p>
+  </div></section>
+
+  <section class="chap" data-c="4"><div class="texte">
+    <h2>Bloquer efface tout, chez vous deux.</h2>
+    <p>La discussion disparaît de ton téléphone et du sien. La personne voit qu'elle est bloquée et ne peut plus t'écrire, avec aucune de ses identités.</p>
+    <p>Tu veux garder une preuve ? Signale ou fais une capture avant.</p>
+  </div></section>
+
+  <section class="chap" data-c="5"><div class="texte">
+    <h2>Appelle à plusieurs. Change de voix.</h2>
+    <p>Un anneau bat autour de la personne qui parle. Si tu changes de voix, c'est ton téléphone qui le fait, et les autres voient toujours « Voix modifiée ».</p>
+  </div></section>
+
+  <section class="chap" data-c="6"><div class="texte">
+    <h2>Traduit et transcrit sans quitter ton téléphone.</h2>
+    <p>Un message dans une autre langue arrive traduit. Un vocal se lit d'un toucher, quand tu ne peux pas l'écouter.</p>
+    <p>Ton téléphone fait le travail seul : rien n'est envoyé à un serveur.</p>
+  </div></section>
+</div>
+
+<section class="reste" aria-labelledby="t-reste">
+  <h2 id="t-reste">Et ce qui va avec.</h2>
+
+  <div class="duo-phare">
+    <article class="phare famille">
+      <h3>Famille</h3>
+      <p>Chaque proche choisit ce qu'il montre : sa position en direct, ou juste un mot quand il arrive. Avant un trajet, tu peux demander à quelqu'un de veiller sur toi jusqu'à une heure donnée ; il répond « Je veille ».</p>
+      <p>En cas de souci, un appel à l'aide part en gardant le doigt appuyé 1,5 seconde.</p>
+      <div class="aide" data-etat="repos">
+        <svg class="ic"><use href="#i-lifebuoy"/></svg>
+        <p><b>Appel à l'aide</b><span class="msg" aria-live="polite">Garde le doigt appuyé</span></p>
+        <button type="button" class="sos" aria-label="Essayer l'appel à l'aide : garder appuyé 1,5 seconde. Rien n'est envoyé."><i></i><span>Aide</span></button>
+      </div>
+      <p class="petit">Essaie : ici, rien n'est envoyé.</p>
+    </article>
+
+    <article class="phare sans">
+      <h3>Ni numéro, ni <span class="lie">e-mail</span>, ni mot de passe</h3>
+      <p>Ton compte tient à une passkey : Face ID, ton empreinte ou le code de ton téléphone. Une clé de récupération, que toi seul gardes, sert le jour où tu changes de téléphone.</p>
+      <ul class="champs">
+        <li><s>Numéro de téléphone</s></li>
+        <li><s>Adresse e-mail</s></li>
+        <li><s>Mot de passe</s></li>
+        <li class="garde"><svg class="ic"><use href="#i-check"/></svg>Un pseudo</li>
+      </ul>
+    </article>
+  </div>
+
+  <dl class="liste">
+    <div><dt>Envoyer plus tard</dt><dd>Ton téléphone garde le message et l'envoie à l'heure choisie.</dd></div>
+    <div><dt>Épingler 24 h</dt><dd>Un message reste en haut de la conversation, puis s'efface comme prévu.</dd></div>
+    <div><dt>Photo à vue unique</dt><dd>Elle s'ouvre une fois. À l'envoi, tu peux aussi empêcher la capture.</dd></div>
+    <div><dt>Par lien</dt><dd>Un fichier pour quelqu'un qui n'a ni compte ni app.</dd></div>
+    <div><dt>« C'est bien toi ? »</dt><dd>Vérifie une personne par Face ID, trois mots, ou une question dont tu juges la réponse.</dd></div>
+    <div><dt>Groupes</dt><dd>Permanents ou à durée de vie, avec sondages. Les noms de compte peuvent rester cachés.</dd></div>
+    <div><dt>Demandes de contact</dt><dd>Un inconnu ne peut qu'envoyer une demande. Tu acceptes, tu supprimes ou tu bloques.</dd></div>
+    <div><dt>Ne pas déranger</dt><dd>Les messages arrivent sans bruit. Les alertes graves passent quand même.</dd></div>
+    <div><dt>Douze thèmes</dt><dd>Pour toute l'app, ou pour une seule discussion.</dd></div>
+  </dl>
+</section>
+
+<section class="sait" aria-labelledby="t-sait">
+  <h2 id="t-sait">Ce que notre serveur sait de toi.</h2>
+  <div class="colonnes">
+    <div>
+      <h3>Il ne sait pas</h3>
+      <ul>
+        <li><b>Ton numéro, ton e-mail.</b> On ne les demande jamais.</li>
+        <li><b>Ce que tu écris.</b> Un message chiffré attend d'être reçu, sept jours au plus, puis le serveur l'efface.</li>
+        <li><b>Avec qui tu parles.</b> Il ne sait pas quels comptes sont dans une conversation, ni qui écrit à qui.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Ce qu'on te doit de dire</h3>
+      <ul>
+        <li><b>Une capture nous échappe.</b> Une photo de l'écran faite avant l'effacement reste chez celui qui l'a prise.</li>
+        <li><b>L'effacement chez l'autre passe par son app.</b> Un téléphone éteint n'efface qu'à son retour.</li>
+        <li><b>Tes identités.</b> Le serveur sait qu'elles tiennent au même compte. Tes contacts, non.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="fin" id="fin">
+  <h2>Bientôt sur iPhone et Android.</h2>
+  <p>Shhgone vit sur ton téléphone : pas de messagerie sur ordinateur, ni par ce site.</p>
+  <ul class="magasins" aria-label="Téléchargement">
+    <li><span>iPhone</span><em>Bientôt</em></li>
+    <li><span>Android</span><em>Bientôt</em></li>
+  </ul>
+  <p class="deja">Tu as déjà un compte ? <a href="/sign-in">Se connecter</a> pour gérer ton compte et ton téléphone.</p>
+</section>
+</main>
+
+<footer class="pied">
+  <span>Shhgone</span>
+  <nav aria-label="Pied de page"><a href="#">Sécurité</a><a href="#">Confidentialité</a><a href="#">Mentions légales</a><a href="#">Contact</a></nav>
+</footer>
+
+<script src="script.js" defer></script>
+</body>
+</html>
