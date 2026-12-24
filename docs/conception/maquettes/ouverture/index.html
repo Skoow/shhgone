@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Shhgone, ouverture de l'app : trois directions</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="haut">
+  <div>
+    <h1>Ouverture de l'app</h1>
+    <p>Trois directions. Chaque bouton rejoue un moment ; un toucher sur l'écran saute l'animation.</p>
+  </div>
+  <div class="reglages">
+    <button class="bt petit" id="echoue" aria-pressed="false">Face ID échoue</button>
+    <button class="bt petit" id="nuit" aria-pressed="false">Nuit</button>
+  </div>
+</header>
+<main class="directions">
+  <section class="direction" data-d="1">
+    <h2>1. Rideau de points</h2>
+    <p>L'écran d'ouverture est un tissu de points posé sur l'app : il s'ouvre en trous, depuis le point bleu.</p>
+    <div class="cadre"><div class="tel" data-d="1"></div></div>
+    <div class="rejoue"><button class="bt petit" data-m="premier">Premier lancement</button><button class="bt petit" data-m="verrou">Avec verrou</button><button class="bt petit" data-m="sans">Sans verrou</button></div>
+  </section>
+  <section class="direction" data-d="2">
+    <h2>2. Le point</h2>
+    <p>Un écran vide et un seul acteur : le point bleu écrit, regarde, puis s'ouvre en iris sur l'app.</p>
+    <div class="cadre"><div class="tel" data-d="2"></div></div>
+    <div class="rejoue"><button class="bt petit" data-m="premier">Premier lancement</button><button class="bt petit" data-m="verrou">Avec verrou</button><button class="bt petit" data-m="sans">Sans verrou</button></div>
+  </section>
+  <section class="direction" data-d="3">
+    <h2>3. Le prénom</h2>
+    <p>Une affiche : ton prénom en très grand, au trait. Il se remplit lettre à lettre, puis l'affiche se lève.</p>
+    <div class="cadre"><div class="tel" data-d="3"></div></div>
+    <div class="rejoue"><button class="bt petit" data-m="premier">Premier lancement</button><button class="bt petit" data-m="verrou">Avec verrou</button><button class="bt petit" data-m="sans">Sans verrou</button></div>
+  </section>
+</main>
+<script src="script.js"></script>
+</body>
+</html>

@@ -373,6 +373,11 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
 - **Changeur de voix** : « Voix modifiée » est affiché par l'app de l'autre ; ce n'est pas une preuve.
 - **Adresse et itinéraire** : cherchés par le téléphone (Apple ou Google voient le point), jamais par notre serveur.
 
+Validé par le propriétaire le 24 décembre : le code à 4 chiffres chiffre le contenu une fois de plus (Argon2id puis
+XChaCha20-Poly1305, bibliothèques déjà présentes) ; une question acceptée ne donne pas la coche verte, seul un refus la
+fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-têtes lus par le serveur (spécification
+§36 S2), lu seulement si une version minimale est réglée.
+
 ## 13. Ouvert
 
 1. Appel à plusieurs : 8 personnes en audio et en vidéo (proposé, pas confirmé).
