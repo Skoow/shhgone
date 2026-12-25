@@ -399,7 +399,8 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   - Android : aucun réglage commun à toutes les marques ; l'app reconnaît les coups par le capteur de mouvement, dans un service permanent
     avec sa notification. À prouver : écran éteint, fausses alertes (poche, table), batterie. Si ce n'est pas fiable, repli
     sur les deux boutons de volume pressés vite et mélangés, à revoir avec le propriétaire.
-  - Partout : le téléphone vibre et affiche « Tout effacer dans 5 » avec un bouton « Annuler », cinq secondes (grand chiffre qui descend
+  - Partout : le téléphone vibre et affiche « Tout effacer dans 5 » avec « Annuler » et « Confirmer » (efface
+    aussitôt ; décision du propriétaire, 25 décembre), cinq secondes (grand chiffre qui descend
     5, 4, 3, 2, 1 dans un anneau ; une vibration au déclenchement, puis une par seconde), par-dessus
     l'app en cours comme sur l'écran verrouillé, sans déverrouiller (décision du propriétaire, 25 décembre). iPhone : activité
     en direct, pour que le bouton soit visible sans ouvrir la notification ; Android : notification prioritaire. Limite :

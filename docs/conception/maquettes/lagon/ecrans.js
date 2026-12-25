@@ -135,12 +135,13 @@ const unique = (q) => `<div class="unique">${ic(q === "voc" ? "microphone" : q ?
 const capture = (t) => sys(ic("warning") + t, "", "capt");
 // Décompte de 5 s : un anneau qui se vide, un chiffre par seconde, une vibration au départ puis à chaque seconde (Android ; un site ne peut pas faire vibrer un iPhone, l'app si).
 const REBOURS = `<div class="rebours" role="timer"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="53"/><circle class="reste5" cx="60" cy="60" r="53" pathLength="1"/></svg><b>5</b></div>`;
+const choixR = (non) => `<div class="deux"><button data-a="${non}">Annuler</button><button class="p danger" data-a="reboursoui">Confirmer</button></div>`;
 function rebours(z, encore, fini, annule) {
   const fin = Date.now() + 5000, n = $("b", z), arc = $(".reste5", z); let vu = 5; navigator.vibrate?.([200, 80, 200]);
   const h = setInterval(() => {
     const r = fin - Date.now(), s = Math.ceil(r / 1000);
     if (!z.isConnected || !encore()) { clearInterval(h); navigator.vibrate?.(0); return annule(); }
-    if (r <= 0) { clearInterval(h); navigator.vibrate?.(400); return fini(); }
+    if (r <= 0 || z.dataset.oui) { clearInterval(h); navigator.vibrate?.(400); return fini(); }
     arc.style.strokeDashoffset = 1 - r / 5000;
     if (s !== vu) { vu = n.textContent = s; navigator.vibrate?.(60); if (!fige()) n.animate([{ transform: "scale(1.35)" }, { transform: "none" }], { duration: 320, easing: VITE }); }
   }, 40);
@@ -344,7 +345,7 @@ const ACT = {
   toutva(x) { x.ferme(); videTout = true; x.fils = {}; x.va("discussions"); x.dit("Tout est effacé"); },
   // Tout est caché dès le geste, puis supprimé ; « Annuler » fait tout revenir.
   toutdans(x) {
-    const q = x.qui; videTout = true; x.va("discussions"); x.feuille(`<h2>Tout effacer</h2>${REBOURS}${gros("Annuler", "ferme")}`);
+    const q = x.qui; videTout = true; x.va("discussions"); x.feuille(`<h2>Tout effacer</h2>${REBOURS}${choixR("ferme")}`);
     rebours($(".rebours", x.el), () => x.el.classList.contains("ouvert"), () => ACT.toutva(x), () => { videTout = false; x.va("conversation", { qui: q }); });
   },
   // Hors de l'app : le même décompte, posé sur l'écran verrouillé.
@@ -352,10 +353,11 @@ const ACT = {
     if ($(".alerte", x.el)) return; clearTimeout(x.coups?.t); const n = (x.coups?.n || 0) + 1;
     if (n < 4) return void (x.coups = { n, t: setTimeout(() => (x.coups = null), 500) });
     x.coups = null; x.sourd = Date.now() + 1000; const e = $(".ecran", x.el); e.classList.add("alarme");
-    e.insertAdjacentHTML("beforeend", `<div class="alerte" role="alert">${REBOURS}<b>Tout effacer</b>${gros("Annuler", "alertenon")}</div>`); const a = $(".alerte", e);
+    e.insertAdjacentHTML("beforeend", `<div class="alerte" role="alert">${REBOURS}<b>Tout effacer</b>${choixR("alertenon")}</div>`); const a = $(".alerte", e);
     const dit = (t) => { a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); e.classList.remove("alarme"); }, 2200); };
     rebours($(".rebours", a), () => !a.dataset.non, () => { videTout = true; x.fils = {}; dit(ic("check") + "Tout est effacé"); }, () => dit("Rien n'est effacé"));
   },
+  reboursoui(x) { $(".rebours", x.el).dataset.oui = 1; },
   alertenon(x) { $(".alerte", x.el).dataset.non = 1; },
   // Ce qui n'est pas encore effacé dans cette conversation, et les groupes partagés avec la personne.
   filtre(x, b) { filtre = +b.dataset.i; relit(x); },
