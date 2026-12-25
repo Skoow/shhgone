@@ -205,9 +205,12 @@ func (s *Service) Creer(e [32]byte, ls [][32]byte, jeton []byte) ([16]byte, erro
 			return cmp.Or(err, ErrReessayer)
 		}
 		var rang int64
-		err = tx.QueryRow(`SELECT v, rang FROM boites WHERE boite=?`, id[:]).Scan(&g, &rang)
+		err = tx.QueryRow(`SELECT v, rang, fermee FROM boites WHERE boite=?`, id[:]).Scan(&g, &rang, &fermee)
 		if err := verifie(v, g, err); err != nil {
 			return err
+		}
+		if fermee {
+			return ErrFermee
 		}
 		args := make([]any, 0, len(ls)+1)
 		args = append(args, id[:])

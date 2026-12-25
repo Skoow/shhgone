@@ -284,6 +284,12 @@ pub enum Evenement {
         ik: Ik,
         nom: String,
     },
+    /// Demande reçue bloquée, sa conversation jamais rejointe : sa boîte, et toute autre gardée
+    /// avec ce compte, sont fermées. Réservé à [`crate::contacts`].
+    BloquerDemande {
+        demande: u64,
+        conversation: Box<Conversation>,
+    },
     /// Réponse à [`Action::Blocages`].
     BlocagesRanges {
         ecriture: u64,
@@ -598,10 +604,11 @@ pub struct Conversations {
     finies: BTreeMap<IdBoite, Par>,
     /// Boîtes dont le serveur a répondu à la fermeture.
     closes: BTreeSet<IdBoite>,
-    /// Écritures de `blocages` attendues ; avec la demande et la boîte d'un `Bloquer`.
-    listes: BTreeMap<u64, Option<(u64, IdBoite)>>,
-    /// Fermetures demandées au serveur ; nouvel essai : heure, attente.
-    fermetures: BTreeMap<Id, IdBoite>,
+    /// Écritures de `blocages` attendues ; avec la demande et les boîtes d'un blocage.
+    listes: BTreeMap<u64, Option<(u64, Vec<IdBoite>)>>,
+    /// Requêtes d'une fermeture au serveur, et l'attente avant de la refaire ; nouvel essai :
+    /// heure, attente.
+    fermetures: BTreeMap<Id, (IdBoite, u64)>,
     refermer: BTreeMap<IdBoite, (u64, u64)>,
     /// Boîtes refusées à l'abonnement dont on vérifie qu'elles n'existent plus.
     verifs: BTreeMap<Id, IdBoite>,
@@ -636,6 +643,14 @@ fn lire(octets: &[u8], compte: &str) -> Result<Option<Conv>, Erreur> {
     };
     effacer_json(&mut v);
     r
+}
+
+fn jeton_neuf() -> Option<Jeton> {
+    let mut j = [0; 32];
+    for moitie in j.chunks_mut(16) {
+        moitie.copy_from_slice(&nouvel_id().ok()?);
+    }
+    Some(j)
 }
 
 fn passagere(e: transport::Erreur) -> bool {
@@ -765,6 +780,10 @@ impl Conversations {
                 // Demande ratée dont le `S_conv` n'a pas pu quitter le coffre.
                 m.ajouter(cx, boite, RETIRER_DEMANDE, Fin::Rien, &mut out);
             }
+            // Perdue sans rien pour la remplacer : bloquée ou disparue, le point le dit.
+            if accepte && ecartee && !m.en_conversation(&ik) && m.sortante(&ik).is_none() {
+                m.verifier(cx, boite, &mut out);
+            }
             if ecartee {
                 continue;
             }
@@ -796,7 +815,7 @@ impl Conversations {
             }
         }
         for boite in m.bloquees.clone() {
-            m.fermer_boite(cx, boite, &mut out);
+            m.fermer_boite(cx, boite, ATTENTE_MIN, &mut out);
         }
         m.entretenir(cx, &mut out);
         let out = m.rendre(out);
@@ -807,13 +826,25 @@ impl Conversations {
         self.statut
     }
 
-    /// Une conversation avec ce compte : acceptée (ici ou au coffre), ou demandée depuis
-    /// l'ouverture ?
+    /// Une conversation avec ce compte : utilisable, ou demandée depuis l'ouverture ?
     pub fn avec(&self, ik: &Ik) -> bool {
-        let acceptee = |g: &Conv| g.accepte && g.ik_autre == *ik;
-        self.demandees.contains(ik)
-            || self.contacts.contains(ik)
-            || self.garde.convs.values().any(acceptee)
+        self.demandees.contains(ik) || self.en_conversation(ik)
+    }
+
+    /// Une conversation utilisable avec ce compte : acceptée et pas perdue, ici ou au coffre ?
+    /// Un contact dont la conversation est terminée, perdue ou redemandée n'en a pas.
+    pub fn en_conversation(&self, ik: &Ik) -> bool {
+        let vivante = |g: &Conv| g.accepte && !g.perdue;
+        let mut ici = self.garde.convs.values();
+        if ici.any(|g| g.ik_autre == *ik && vivante(g)) {
+            return true;
+        }
+        let s_conv = self.coffre.get(ik).filter(|_| self.contacts.contains(ik));
+        s_conv.is_some_and(|s| {
+            let boite = *cles_boite(s).boite();
+            !self.garde.convs.contains_key(&boite)
+                && !self.creations.values().any(|c| c.boite == boite)
+        })
     }
 
     /// Identité d'appareil du compte : la seule poignée, lue aussi par les contacts.
@@ -834,16 +865,20 @@ impl Conversations {
             .then_some(Sortante::Abandonnee)
     }
 
-    /// Boîte de la conversation avec `ik` : l'acceptée, sinon la demande en cours.
+    /// Boîte de la conversation avec `ik` : l'acceptée, sinon la demande en cours, sinon la perdue.
     fn boite_de(&self, ik: &Ik) -> Option<IdBoite> {
-        let de = |accepte: bool| {
-            let l = self.garde.convs.iter();
-            l.filter(|(_, g)| g.ik_autre == *ik && g.accepte == accepte && (accepte || !g.perdue))
-                .filter(|(b, g)| self.courante(b, g))
-                .map(|(b, _)| *b)
-                .next()
+        let de = |accepte: bool, perdue: bool| {
+            let mut l = self.garde.convs.iter();
+            l.find(|(b, g)| {
+                g.ik_autre == *ik
+                    && (g.accepte, g.perdue) == (accepte, perdue)
+                    && self.courante(b, g)
+            })
+            .map(|(b, _)| *b)
         };
-        de(true).or_else(|| de(false))
+        de(true, false)
+            .or_else(|| de(false, false))
+            .or_else(|| de(true, true))
     }
 
     /// Demande en cours encore la nôtre (son `S_conv` est celui du coffre) ; sinon remplacée ou
@@ -948,6 +983,19 @@ impl Conversations {
             }
             Evenement::Bloquer { demande, ik, nom } => {
                 self.bloquer(demande, ik, nom, &mut out);
+                None
+            }
+            Evenement::BloquerDemande {
+                demande,
+                conversation: c,
+            } => {
+                let (ecriture, boite) = (*c.cles().ecriture(), *c.cles().boite());
+                let b = c.lecture().ok().map(|lecture| Blocage {
+                    boite,
+                    lecture,
+                    ecriture: Some(ecriture),
+                });
+                self.fermer_tout(demande, *c.ik_autre(), b, &mut out);
                 None
             }
             Evenement::BlocagesRanges { ecriture, ok } => {
@@ -1072,8 +1120,8 @@ impl Conversations {
             self.suivante(cx, boite, out);
         }
         let l = self.refermer.iter().filter(|(_, x)| x.0 <= cx.t);
-        for boite in l.map(|(b, _)| *b).collect::<Vec<_>>() {
-            self.fermer_boite(cx, boite, out);
+        for (boite, attente) in l.map(|(b, x)| (*b, x.1)).collect::<Vec<_>>() {
+            self.fermer_boite(cx, boite, attente, out);
         }
         let du = |c: &Creation| matches!(c.etat, Etat::Sommeil(a, _) if a <= cx.t);
         let l = self.creations.iter().filter(|(_, c)| du(c));
@@ -1421,9 +1469,15 @@ impl Conversations {
                 return Ok(Lance::Effacer(Box::new(g), coffre, signale));
             }
             Sorte::Trou if !g.accepte || g.retenus.is_some() => return Ok(Lance::Rien),
+            // Une époque de retard admise : notre dernier point a pu ne pas être posé.
             Sorte::Trou => {
-                self.convs.remove(&boite);
-                return Ok(retour(g.ik_autre));
+                self.charger(&boite);
+                let epoque = self.convs.remove(&boite).map(|c| c.epoque());
+                return Ok(Lance::Retour {
+                    ik: g.ik_autre,
+                    apres: epoque.and_then(|e| e.checked_sub(2)),
+                    curseur: None,
+                });
             }
             _ => {}
         }
@@ -2045,6 +2099,7 @@ impl Conversations {
                 }
                 Pas::Lacher => {
                     self.convs.remove(&boite);
+                    self.demandees.remove(&g.ik_autre);
                     self.points.remove(&boite);
                     self.transport(cx, transport::Evenement::Oublier { boite }, out);
                     Ok(None)
@@ -2159,8 +2214,8 @@ impl Conversations {
             }
             return;
         }
-        if let Some(boite) = self.fermetures.remove(&id) {
-            return self.fermeture_repondue(cx, boite, resultat, out);
+        if let Some((boite, attente)) = self.fermetures.remove(&id) {
+            return self.fermeture_repondue(cx, boite, attente, resultat, out);
         }
         if let Some(boite) = self.verifs.remove(&id) {
             // La boîte n'existe plus (purgée) : conversation terminée, sans mention. Elle existe
@@ -2725,23 +2780,46 @@ impl Conversations {
             None => Err(Erreur::ConversationInconnue),
             Some(b) => Ok(b),
         };
-        let boite = match boite {
-            Ok(b) if !self.bloquees.contains(&b) => b,
-            r => {
-                return out.push(Action::Reponse {
-                    demande,
-                    resultat: r.map(|_| None),
-                });
+        match boite {
+            Ok(b) if !self.bloquees.contains(&b) => {
+                self.noms.insert(ik, nom);
+                self.fermer_tout(demande, ik, None, out);
             }
-        };
-        let lecture = self.garde.convs[&boite].lecture;
-        self.bloquees.insert(boite);
-        self.noms.insert(ik, nom);
-        self.blocages.push(Blocage { boite, lecture });
-        self.ranger_blocages(Some((demande, boite)), out);
+            r => out.push(Action::Reponse {
+                demande,
+                resultat: r.map(|_| None),
+            }),
+        }
     }
 
-    fn ranger_blocages(&mut self, pour: Option<(u64, IdBoite)>, out: &mut Vec<Action>) {
+    /// Toutes les boîtes de `ik` gardées ici (la perdue et celle qui la remplace), et `demande_de`,
+    /// celle d'une demande reçue, à fermer.
+    fn fermer_tout(
+        &mut self,
+        demande: u64,
+        ik: Ik,
+        demande_de: Option<Blocage>,
+        out: &mut Vec<Action>,
+    ) {
+        let l = self.garde.convs.values().filter(|g| g.ik_autre == ik);
+        let l = l.map(|g| Blocage {
+            boite: g.boite,
+            // Pas encore connu ici : tiré, il deviendra celui du lecteur (`fermeture_repondue`).
+            lecture: Some(g.lecture)
+                .filter(|l| *l != [0; 32])
+                .or_else(jeton_neuf)
+                .unwrap_or_default(),
+            ecriture: Some(g.ecriture),
+        });
+        let l = l.chain(demande_de);
+        let l: Vec<Blocage> = l.filter(|b| !self.bloquees.contains(&b.boite)).collect();
+        let boites: Vec<IdBoite> = l.iter().map(|b| b.boite).collect();
+        self.bloquees.extend(&boites);
+        self.blocages.extend(l);
+        self.ranger_blocages(Some((demande, boites)), out);
+    }
+
+    fn ranger_blocages(&mut self, pour: Option<(u64, Vec<IdBoite>)>, out: &mut Vec<Action>) {
         self.numero += 1;
         self.listes.insert(self.numero, pour);
         out.push(Action::Blocages {
@@ -2751,62 +2829,102 @@ impl Conversations {
     }
 
     fn blocages_ranges(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
-        let Some(Some((demande, boite))) = self.listes.remove(&ecriture) else {
+        let Some(Some((demande, boites))) = self.listes.remove(&ecriture) else {
             return;
         };
         if !ok {
-            self.blocages.retain(|b| b.boite != boite);
-            self.bloquees.remove(&boite);
+            self.blocages.retain(|b| !boites.contains(&b.boite));
+            self.bloquees.retain(|b| !boites.contains(b));
             return out.push(Action::Reponse {
                 demande,
                 resultat: Err(Erreur::Rangement),
             });
         }
-        self.retours.remove(&boite);
-        self.ajouter(
-            cx,
-            boite,
-            Sorte::Finir(Par::Nous),
-            Fin::Bloquer(demande),
-            out,
-        );
-        self.fermer_boite(cx, boite, out);
+        let mut fin = Fin::Bloquer(demande);
+        for boite in boites {
+            self.retours.remove(&boite);
+            let sorte = Sorte::Finir(Par::Nous);
+            self.ajouter(
+                cx,
+                boite,
+                sorte,
+                std::mem::replace(&mut fin, Fin::Rien),
+                out,
+            );
+            self.fermer_boite(cx, boite, ATTENTE_MIN, out);
+        }
+        self.finir(cx, fin, None, out);
     }
 
-    fn fermer_boite(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
+    fn fermer_boite(&mut self, cx: &Cx, boite: IdBoite, attente: u64, out: &mut Vec<Action>) {
         self.refermer.remove(&boite);
-        let b = self.blocages.iter().find(|b| b.boite == boite);
-        if let (Some(b), Ok(id)) = (b, nouvel_id()) {
+        if let Some(b) = self.blocages.iter().find(|b| b.boite == boite) {
             let lecture = b.lecture;
-            self.fermetures.insert(id, boite);
-            let e = transport::Evenement::FermerBoite { id, boite, lecture };
-            self.transport(cx, e, out);
+            let e = |id| transport::Evenement::FermerBoite { id, boite, lecture };
+            self.demander_fermeture(cx, boite, attente, e, out);
         }
     }
 
-    /// Réponse du serveur à la fermeture. Fermée, déjà fermée ou inconnue : c'est fait. Erreur
-    /// passagère : redemandée après 1 s doublée jusqu'à 60 s. Autre erreur : rejouée à
-    /// l'ouverture suivante.
+    fn demander_fermeture(
+        &mut self,
+        cx: &Cx,
+        boite: IdBoite,
+        attente: u64,
+        e: impl FnOnce(Id) -> transport::Evenement,
+        out: &mut Vec<Action>,
+    ) {
+        if let Ok(id) = nouvel_id() {
+            self.fermetures.insert(id, (boite, attente));
+            self.transport(cx, e(id), out);
+        }
+    }
+
+    /// Réponse du serveur à la fermeture. Fermée ou déjà fermée : c'est fait. « Inconnue » : la
+    /// boîte n'existe plus, ou notre jeton de lecture n'est pas (ou plus) celui d'un lecteur ; le
+    /// point le dit, et tant qu'elle existe nous en redevenons le seul lecteur, puis elle est
+    /// fermée. Erreur passagère : redemandée après 1 s doublée jusqu'à 60 s. Autre erreur :
+    /// rejouée à l'ouverture suivante.
     fn fermeture_repondue(
         &mut self,
         cx: &Cx,
         boite: IdBoite,
+        attente: u64,
         resultat: Reponse,
         out: &mut Vec<Action>,
     ) {
         use transport::Erreur::{BoiteFermee, Refus};
-        match resultat {
-            Ok(_) | Err(BoiteFermee | Refus(Code::Fermee | Code::BoiteInconnue)) => {
+        let b = self.blocages.iter().find(|b| b.boite == boite);
+        let cles = b.and_then(|b| Some((b.ecriture?, b.lecture)));
+        match (resultat, cles) {
+            (Err(Refus(Code::BoiteInconnue)), Some((ecriture, _))) => {
+                let e = |id| transport::Evenement::LirePoint { id, ecriture };
+                self.demander_fermeture(cx, boite, attente, e, out);
+            }
+            (Ok(Resultat::Point { .. } | Resultat::PointAbsent), Some((ecriture, lecture))) => {
+                let e = |id| transport::Evenement::Creer {
+                    id,
+                    ecriture,
+                    lecteurs: vec![lecture],
+                    jeton: Vec::new(),
+                };
+                self.demander_fermeture(cx, boite, attente, e, out);
+            }
+            (
+                Ok(Resultat::BoiteFermee | Resultat::PointInconnu)
+                | Err(BoiteFermee | Refus(Code::Fermee | Code::BoiteInconnue)),
+                _,
+            ) => {
                 self.closes.insert(boite);
                 self.debloquer(boite, out);
             }
-            Err(e) if passagere(e) && self.statut == Statut::Ouverte => {
-                let attente = self.refermer.get(&boite).map_or(ATTENTE_MIN, |x| x.1);
+            (r, _)
+                if self.statut == Statut::Ouverte
+                    && r.as_ref().err().is_none_or(|e| passagere(*e)) =>
+            {
                 let suivante = (attente * 2).min(ATTENTE_MAX);
                 self.refermer.insert(boite, (cx.t + attente, suivante));
-                self.planifier(cx, None);
             }
-            Err(_) => {}
+            _ => {}
         }
     }
 

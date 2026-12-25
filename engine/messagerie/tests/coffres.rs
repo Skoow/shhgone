@@ -406,9 +406,18 @@ fn prive_vide_forme_exacte_du_vecteur_ancien_relu_et_reecrit_octet_pour_octet() 
         [r#"{"id":"a","cle":"é\n"}"#]
     );
     assert_eq!(texte(&p.en_json().unwrap()), ancien);
-    // Champ inconnu de la racine : ignoré, perdu à la réécriture (comme sur le site).
-    let futur = Prive::de_json(avec(json!({ "x": 1 })).to_string().as_bytes()).unwrap();
-    assert_eq!(&futur.en_json().unwrap()[..], &petit[..]);
+    // Champ inconnu de la racine (version future) : gardé tel quel ; coffre plein, rien n'est
+    // écrit plutôt que de le perdre.
+    let futur = |n: usize| {
+        let mut j = petit[..petit.len() - 1].to_vec();
+        j.extend(format!(r#","x":"{}"}}"#, "a".repeat(n)).bytes());
+        j
+    };
+    let j = futur(1000);
+    assert_eq!(&Prive::de_json(&j).unwrap().en_json().unwrap()[..], &j[..]);
+    let mut plein = Prive::de_json(&futur(262_000)).unwrap();
+    plein.bloque_par = (0..9).map(ik).collect();
+    assert_eq!(plein.en_json().err(), Some(Erreur::TropGrand));
     assert_eq!(
         prive(json!({ "v": 3, "salons": [] })).err(),
         Some(Erreur::Version)
@@ -859,7 +868,11 @@ fn coffre_prive_v1() -> Value {
             None,
         ),
         cas("contact_champ_inconnu_garde", format!(r#"{{{racine},"contacts":[{futur}]}}"#), None),
-        cas("champ_inconnu_de_la_racine_perdu", format!(r#"{{{racine},"x":1}}"#), Some(vide.clone())),
+        cas(
+            "champs_inconnus_de_la_racine_gardes_en_dernier",
+            format!(r#"{{{racine},"bloque_par":["{}"],"w":{{"b":[1,null,"é"],"a":false}},"x":1}}"#, k(9)),
+            None,
+        ),
         cas(
             "listes_vides_non_ecrites",
             format!(r#"{{{racine},"pass":[],"contacts":[],"refuses":[],"bloques":[],"conversations":[],"bloque_par":[],"bloques_infos":[]}}"#),

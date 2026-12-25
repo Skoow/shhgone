@@ -831,7 +831,8 @@ impl Monde {
                     _ if self.serveur.requetes.get(&m[0]) == Some(&Retenue::Echec) => {
                         return self.couper(i, 1006);
                     }
-                    _ if self.serveur.requetes.contains_key(&m[0]) => refus(2),
+                    _ if self.serveur.requetes.get(&m[0]) == Some(&Retenue::Pleine) => refus(2),
+                    _ if self.serveur.requetes.contains_key(&m[0]) => refus(1),
                     None => refus(1),
                     Some(x) if x.fermee => refus(9),
                     Some(_) if m[0] == RELAIS => res(RELAIS_JSON.as_bytes()),
@@ -856,7 +857,8 @@ impl Monde {
                     let boite = boite_de(m[17..49].try_into().unwrap());
                     let l = self.apps[i].coffre.iter();
                     let au_coffre = l.map(|x| *cles_boite(&x.1).boite()).any(|b| b == boite);
-                    assert!(au_coffre, "boîte créée sans S_conv au coffre");
+                    let existe = self.serveur.boites.contains_key(&boite);
+                    assert!(au_coffre || existe, "boîte créée sans S_conv au coffre");
                 }
                 *self.serveur.vues.entry(m[0]).or_default() += 1;
                 let refus = |code: u8| [&[0x83][..], &m[1..17], &[code]].concat();
@@ -1807,10 +1809,10 @@ fn retour_sans_point_finit_perdue_apres_24h_et_ecrire_sur_conversation_perdue() 
     m.avancer(10 * HEURE);
     assert_eq!(m.vues(LIRE_POINT), n);
     assert_eq!(m.disque(B, &boite)["curseur"], curseur);
-    // Gardée : rien ne repart au rechargement.
+    // Gardée : au rechargement, une seule lecture (bloquée ou disparue ?), rien d'autre.
     m.ouvrir(B);
     m.avancer(HEURE);
-    assert_eq!(m.vues(LIRE_POINT), n);
+    assert_eq!(m.vues(LIRE_POINT), n + 1);
     assert_eq!(m.remise(B, &id), Remise::Perdue);
 }
 
@@ -1917,9 +1919,12 @@ fn boite_inconnue_trois_fois_perdue() {
         (&true.into(), &true.into(), &Value::Array(vec![]))
     );
     assert_eq!(m.ecrire(B, "trop tard", 5), Err(Erreur::Perdue));
+    // Rouverte : la boîte n'existe toujours pas, conversation terminée.
     m.ouvrir(B);
     m.avancer(HEURE);
-    assert_eq!(m.vues(LIRE_POINT), 3);
+    assert_eq!(m.vues(LIRE_POINT), 4);
+    assert_eq!(m.apps[B].p4.terminees, [ik_a]);
+    assert!(m.apps[B].disque.is_empty());
 }
 
 #[test]
@@ -2919,4 +2924,164 @@ fn demande_ratee_retrait_du_coffre_rejoue() {
     m.ouvrir(A);
     assert!(m.apps[A].coffre.is_empty() && m.apps[A].disque.is_empty());
     assert_eq!(m.moteur(A).sortante(&ik(2)), None);
+}
+
+/// Notre jeton de lecture n'est plus celui de la boîte (lecteurs remplacés par un autre appareil
+/// du compte), ou n'est pas connu ici (retour par le point en attente, clés de la boîte seules) :
+/// « boîte inconnue » n'est pas prise pour « fermée ». Lecteurs reposés, puis fermée ; B
+/// l'apprend, en ligne comme absent.
+#[test]
+fn blocage_sans_jeton_de_lecture_valable_ferme_la_boite() {
+    for absent in [false, true] {
+        for sans_etat in [false, true] {
+            let (mut m, boite) = Monde::nouveau();
+            if absent {
+                m.tuer(B);
+            }
+            let x = m.serveur.boites.get_mut(&boite).unwrap();
+            if sans_etat {
+                x.point = None;
+                m.rouvrir(A);
+                assert_eq!(m.apps[A].lecture(&boite), [0; 32]);
+            } else {
+                x.lecteurs.remove(&m.apps[A].lecture(&boite));
+            }
+            assert_eq!(m.bloquer(A), Ok(None));
+            m.avancer(60_000);
+            assert!(m.fermee(&boite));
+            assert!(m.apps[A].p4.blocages.is_empty());
+            m.finie(A, false);
+            m.ouvrir(B);
+            m.finie(B, true);
+        }
+    }
+}
+
+/// Serveur qui répond « inconnue » à la fermeture alors que la boîte est là : le blocage reste
+/// dans la liste, redemandé de plus en plus rarement (60 s au plus), jamais en boucle.
+#[test]
+fn fermeture_toujours_inconnue_blocage_garde_sans_boucle() {
+    let (mut m, boite) = Monde::nouveau();
+    m.retenir(FERMER, Retenue::Inconnue);
+    assert_eq!(m.bloquer(A), Ok(None));
+    m.avancer(600_000);
+    assert_eq!(m.apps[A].p4.blocages.len(), 1);
+    assert!((8..=17).contains(&m.vues(FERMER)), "{}", m.vues(FERMER));
+    m.serveur.requetes.clear();
+    m.avancer(60_000);
+    assert!(m.fermee(&boite) && m.apps[A].p4.blocages.is_empty());
+}
+
+/// Après « trou », un point en retard de deux époques sur celle que nous connaissons est refusé :
+/// le bon est attendu.
+#[test]
+fn trou_point_borne_par_l_epoque_connue() {
+    let (mut m, boite) = Monde::nouveau();
+    let vieux = m.serveur.boites[&boite].point.clone();
+    m.envoi(A, "actif", 5);
+    m.avancer(HEURE + 60_000);
+    let ep = m.epoque(B, &boite);
+    assert_eq!(
+        (vieux.as_ref().unwrap().0, m.point(&boite)),
+        (ep - 2, Some(ep))
+    );
+    m.tuer(B);
+    m.envoi(A, "perdu dans le trou", 5);
+    m.purger(&boite);
+    let vrai = std::mem::replace(&mut m.serveur.boites.get_mut(&boite).unwrap().point, vieux);
+    m.ouvrir(B);
+    m.avancer(10_000);
+    assert_eq!((m.vues(CREER), m.epoque(B, &boite)), (0, ep));
+    m.serveur.boites.get_mut(&boite).unwrap().point = vrai;
+    m.avancer(60_000);
+    assert_eq!(m.fois(B, "perdu dans le trou"), 1);
+    m.dire(B, A, "de retour");
+    m.dire(A, B, "bien");
+}
+
+/// Notre dernier point n'a pas pu être posé, tout est effacé par l'âge : celui d'une époque de
+/// retard sert au retour, la conversation reprend.
+#[test]
+fn trou_dernier_point_jamais_pose() {
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(A);
+    m.retenir(POSER_POINT, Retenue::Inconnue);
+    m.envoi(B, "actif", 5);
+    m.avancer(HEURE + 60_000);
+    assert_eq!((m.epoque(B, &boite), m.point(&boite)), (3, Some(2)));
+    m.tuer(B);
+    m.serveur.requetes.clear();
+    m.injecter(boite, vec![0; TAILLE_TRAME]);
+    m.purger(&boite);
+    m.ouvrir(B);
+    assert_eq!(m.vues(CREER), 1);
+    m.ouvrir(A);
+    m.dire(B, A, "de retour");
+    m.dire(A, B, "bien");
+}
+
+/// Conversation gardée `perdue` : à l'ouverture, le point est lu une fois ; fermée par l'autre,
+/// la mention est gardée ; disparue, « Conversation terminée » ; encore là, rien ne change.
+#[test]
+fn perdue_apprend_a_l_ouverture_qu_elle_est_bloquee_ou_terminee() {
+    for cas in ["bloquee", "terminee", "la"] {
+        let (mut m, boite) = Monde::nouveau();
+        m.tuer(B);
+        let mut v = m.disque(B, &boite);
+        v["perdue"] = true.into();
+        m.apps[B].disque.get_mut(&boite).unwrap().1 = serde_json::to_vec(&v).unwrap();
+        match cas {
+            "bloquee" => assert_eq!(m.bloquer(A), Ok(None)),
+            "terminee" => drop(m.serveur.boites.remove(&boite)),
+            _ => {}
+        }
+        m.ouvrir(B);
+        assert_eq!(m.vues(LIRE_POINT), 1);
+        assert_eq!(m.apps[B].disque.is_empty(), cas != "la", "{cas}");
+        assert_eq!(m.apps[B].p4.mentions.len(), usize::from(cas == "bloquee"));
+        let terminees = m.apps[B].p4.terminees.len();
+        assert_eq!(terminees, usize::from(cas == "terminee"));
+    }
+}
+
+/// Conversation `perdue` chez A : elle ne compte plus comme « déjà en conversation » ; une
+/// nouvelle, en attente puis acceptée, passe devant elle ; bloquer les efface toutes les deux.
+#[test]
+fn conversation_perdue_remplacee_par_une_nouvelle() {
+    let (mut m, vieille) = Monde::nouveau();
+    m.tuer(A);
+    let mut v = m.disque(A, &vieille);
+    v["perdue"] = true.into();
+    m.apps[A].disque.get_mut(&vieille).unwrap().1 = serde_json::to_vec(&v).unwrap();
+    m.apps[B].coffre.clear();
+    m.apps[B].disque.clear();
+    m.ouvrir(B);
+    m.ouvrir(A);
+    assert!(!m.moteur(A).avec(&ik(2)) && !m.moteur(A).en_conversation(&ik(2)));
+    let [a, b] = [A, B].map(|i| IdentiteCompte::importer(&m.apps[i].identite).unwrap());
+    let kp = key_package_compte(&b).unwrap();
+    let (ca, w) = creer_conversation(&a, &kp, &ik(2)).unwrap();
+    let cb = rejoindre_conversation(&b, &w, &ik(1)).unwrap();
+    let neuve = *ca.cles().boite();
+    m.creer(ca, false, "bob");
+    // L'autre reste un contact du coffre : la demande en attente n'est pas une conversation.
+    m.apps[A].coffre[0].2 = true;
+    m.tuer(A);
+    m.ouvrir(A);
+    assert!(!m.moteur(A).avec(&ik(2)) && !m.moteur(A).en_conversation(&ik(2)));
+    assert_eq!(m.moteur(A).sortante(&ik(2)), Some(Sortante::EnAttente));
+    assert_eq!(m.ecrire(A, "x", 5), Err(Erreur::NonAcceptee));
+    m.accepter(cb);
+    assert!(m.moteur(A).avec(&ik(2)) && m.moteur(A).en_conversation(&ik(2)));
+    m.dire(A, B, "de nouveau");
+    m.dire(B, A, "oui");
+    // La vieille n'est plus vérifiée : une fin de sa boîte ne dit rien de la nouvelle.
+    let n = m.vues(LIRE_POINT);
+    m.tuer(A);
+    m.ouvrir(A);
+    assert_eq!(m.vues(LIRE_POINT), n);
+    assert_eq!(m.bloquer(A), Ok(None));
+    assert!(m.fermee(&neuve) && m.fermee(&vieille));
+    m.finie(A, false);
+    assert!(m.apps[A].p4.blocages.is_empty());
 }

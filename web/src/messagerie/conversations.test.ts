@@ -343,6 +343,62 @@ describe("messagerie/conversations : retours par le point de reprise", () => {
     expect(b.recus.filter((t) => t === "perdu dans le trou")).toHaveLength(1);
   });
 
+  it("trou_point_borne_par_l_epoque_connue : point en retard de deux époques sur celle que B connaît, refusé ; le bon est attendu, puis sert", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    const a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    const x = srv.boites.boites.get(boite(a, b)!)!;
+    const vieux = x.point;
+    await dire(a, b, "actif");
+    await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+    await calme(a, b, 4);
+    await attendre(() => expect(x.point!.epoque).toBe(4));
+    tuer(b);
+    await a.c.messagerie().ecrire(b.ik(), octetsDe("perdu dans le trou"), 5);
+    srv.boites.purger(boite(a, b)!);
+    const vrai = x.point;
+    x.point = vieux;
+    b = await rechargerSimule(srv, b, "bob");
+    await vi.advanceTimersByTimeAsync(10_000);
+    const creees = () => srv.boites.requetes.filter((r) => r === "creer").length;
+    expect([creees(), epoque(b, a)]).toEqual([1, 4]);
+    x.point = vrai;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await attendre(() => expect(b.recus.filter((t) => t === "perdu dans le trou")).toHaveLength(1));
+    await dire(b, a, "de retour");
+    await dire(a, b, "bien");
+  });
+
+  it("trou_dernier_point_jamais_pose : tout est effacé par l'âge ; le point d'une époque de retard sert au retour, la conversation reprend", async () => {
+    vi.useFakeTimers(FAUX);
+    const srv = new FauxServeur();
+    let a = await compte(srv, "alice");
+    let b = await compte(srv, "bob");
+    await lier(a, b);
+    await calme(a, b, 2);
+    await attendre(() => expect(pointDe(srv, a, b)).toBe(2));
+    tuer(a);
+    const pose = retenir(srv, "poser_point", "inconnue");
+    await b.c.messagerie().ecrire(a.ik(), octetsDe("actif"), 5);
+    await vi.advanceTimersByTimeAsync(HEURE + 60_000);
+    await attendre(() => expect([epoque(b, a), pointDe(srv, b, a)]).toEqual([3, 2]));
+    tuer(b);
+    pose.lacher();
+    const x = srv.boites.boites.get(boite(b, a)!)!;
+    x.trames.set(++x.rang, new Uint8Array(4140));
+    srv.boites.purger(boite(b, a)!);
+    b = await rechargerSimule(srv, b, "bob");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(srv.boites.requetes.filter((r) => r === "creer")).toHaveLength(2);
+    a = await rechargerSimule(srv, a, "alice");
+    await vi.advanceTimersByTimeAsync(60_000);
+    await dire(b, a, "de retour");
+    await dire(a, b, "bien");
+  });
+
   it("retour_sans_etat : base de B vidée (nouvel appareil), coffre gardé ; même identité d'appareil, la conversation reprend", async () => {
     const srv = new FauxServeur();
     const a = await compte(srv, "alice");

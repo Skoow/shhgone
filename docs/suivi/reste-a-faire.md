@@ -70,7 +70,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
    (MSG §9 ; journal, 19 décembre).
 4. Groupes à administrateurs, 200 personnes (MSG §8 bis ; DEC D42-151 ; journal, 22 décembre, huitième retour).
 5. Changement de téléphone : une clé d'appareil par téléphone, l'ancienne révoquée, messages vivants transférés par QR
-   (MSG §5 ; journal §5 et « étape 2 : restes »).
+   (MSG §5 ; journal §5 et « étape 2 : restes »). À vérifier alors : un second appareil du même compte ne doit ni lire
+   notre propre blocage comme « Tu as été bloqué », ni prendre une demande en cours pour une conversation acceptée.
 6. Fichiers jusqu'à 5 Go (MSG §9) : serveur codé, fermé (`SHH_FICHIERS=0`). Reste : les 5 Go en attente par compte, par
    jetons anonymes ; moteur (`palier_valide` bloque vers 500 Mo) et parcours « Télécharger ? » ; test « le serveur ne voit
    rien » depuis une app ; `SHH_FICHIERS` dans `compose.yaml` et `deploy/README.md` à l'ouverture.

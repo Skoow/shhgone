@@ -12,12 +12,13 @@ pub enum Decision {
     Seconde,
     /// `IK` bloquée (jetée sans réponse).
     Ignoree,
-    /// Même dépôt déjà ouvert (copié par le serveur), ou `IK` déjà contact.
+    /// Même dépôt déjà ouvert (copié par le serveur), ou `IK` déjà en conversation.
     DejaVue,
 }
 
 /// Ce que l'identité a déjà décidé (coffre privé) et les empreintes des demandes déjà ouvertes.
 pub struct Regles<'a> {
+    /// Contacts dont la conversation est utilisable (pas terminée ni perdue).
     pub contacts: &'a [Ik],
     pub refuses: &'a [Ik],
     pub bloques: &'a [Ik],

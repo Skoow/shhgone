@@ -523,6 +523,9 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
   finie. Le serveur sait qu'une conversation est finie, pas qu'il y a eu blocage ; mais tant que « fermer » ne sert
   qu'au blocage, « fermée » veut dire en pratique « un des deux a bloqué l'autre » : à garder en tête avant de
   l'utiliser, ou non, pour d'autres fins de conversation (suppression de compte, groupe dissous).
+- **Blocage tenu pour fait** seulement quand la boîte est fermée ou n'existe plus ; bloquer une demande ferme aussi sa
+  boîte. Un contact dont la conversation est terminée ou perdue peut être redemandé ; si l'autre la croit encore vivante,
+  son téléphone jette la demande jusqu'à ce qu'il apprenne la fin. Le serveur peut simuler un blocage ou une fin.
 - **Face ID** passe aussi par le code du téléphone : qui connaît ce code ouvre le message.
 - **Code à 4 chiffres, trois essais** : trois chances sur 10 000 au hasard.
   Le code ne protège que contre quelqu'un qui tient le téléphone avec l'app officielle. Qui possède le message chiffré

@@ -2005,3 +2005,14 @@ fn offre_recue_avec_une_adresse_directe_retiree_si_l_un_masque() {
     let recue = &m.pc(B).distante.as_ref().unwrap().1;
     assert!(recue.contains("typ relay") && !recue.contains("typ host"));
 }
+
+#[test]
+fn sonnerie_repetee_la_fin_n_est_pas_repoussee() {
+    let mut m = Monde::nouveau(2);
+    m.forger(A, B, sonne([5; 16], 1));
+    m.avancer(SONNERIE_MS - 1);
+    m.forger(A, B, sonne([5; 16], 1));
+    assert_eq!(m.vue(B, A).sonnerie, Some(false));
+    m.avancer(1);
+    assert_eq!(m.vue(B, A).sonnerie, None);
+}

@@ -1005,7 +1005,8 @@ impl Appel {
                 if *self.id.get_or_insert(appel) != appel {
                     return;
                 }
-                self.sonnerie = Some((video, s.t + SONNERIE_MS));
+                // Répétée : la fin de la sonnerie n'est pas repoussée.
+                self.sonnerie.get_or_insert((video, s.t + SONNERIE_MS));
                 self.veiller(s.t);
                 self.change = true;
             }

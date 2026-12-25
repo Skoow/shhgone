@@ -525,6 +525,26 @@ func TestCreerCourseAvecPurge(t *testing.T) {
 	}
 }
 
+// Boîte fermée entre la vérification de Creer et sa transaction : refusée, lecteurs inchangés.
+func TestCreerCourseAvecFermeture(t *testing.T) {
+	b := nouveauBanc(t)
+	l, neuf := alea32(), alea32()
+	e, id := b.boite(t, l)
+	crochetCreer = func() {
+		if err := b.s.Fermer(id, l); err != nil {
+			t.Error(err)
+		}
+	}
+	defer func() { crochetCreer = nil }()
+	if _, err := b.s.Creer(e, [][32]byte{neuf}, nil); !errors.Is(err, ErrFermee) {
+		t.Fatal(err)
+	}
+	h := lecteur(neuf)
+	if n := b.compter(t, `SELECT count(*) FROM lecteurs WHERE l=?`, h[:]); n != 0 {
+		t.Fatal("lecteur posé sur une boîte fermée")
+	}
+}
+
 // Une trame est effacée quand tous les lecteurs l'ont acquittée.
 func TestEffaceQuandTousOntLu(t *testing.T) {
 	b := nouveauBanc(t)

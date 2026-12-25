@@ -259,7 +259,7 @@ sans erreur (20 décembre, revue Privixa).
     tranchée entre-temps sur l'autre appareil, reste montrée jusqu'à l'ouverture suivante ;
   - les listes hors messagerie du coffre (salons, reçus, rejoints, envois, pass) sont gardées telles quelles ;
     le moteur n'a pas encore d'événement pour les modifier ;
-  - un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site ;
+  - un champ inconnu à la racine du coffre (version future) est gardé et réécrit en dernier, comme sur le site ;
   - `bloques_infos` : pas d'entrée pour un compte bloqué depuis le site ; nom affiché vide pour une demande
     bloquée, ou si l'app s'est arrêtée entre le blocage et l'écriture du coffre ; noms du jour du blocage.
 - **Moteur des apps : coffre de profil** (25 décembre 2026, `engine/messagerie/src/profil.rs`). Photo,
@@ -694,6 +694,10 @@ boîtes passe par sa propre connexion HTTP/1.1, jamais multiplexé sur la connex
 (Caddy : `GODEBUG=http2xconnect=0`, 421 hors HTTP/1.1 ; vu le 16 décembre : Chromium 158 et Firefox 159 ouvrent ce
 WebSocket en HTTP/1.1 même quand la page est en HTTP/3). Les requêtes de l'annuaire, sans session, sont en HTTP et
 peuvent partager la connexion de la session (§7).
+
+**Limite, retour après un trou** : un point de reprise en retard de plus d'une époque sur celle connue est refusé (site et
+moteur) ; un serveur malveillant peut encore faire reculer d'une époque. Un rang sauté sans « trou » (`0x86`) n'est pas
+signalé, car il peut être honnête : un serveur qui cache un message n'est donc pas démasqué.
 
 **Limite, tickets de reprise TLS** (décidé le 16 décembre par le propriétaire : **gardés**, règle « juste milieu ») :
 Caddy laisse Go émettre des tickets de reprise de session TLS 1.3 (aucun bloc `session_tickets` dans sa

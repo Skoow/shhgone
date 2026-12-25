@@ -887,6 +887,7 @@ impl Contacts {
                     C::CoffreEcrit { .. }
                         | C::CoffreChange { .. }
                         | C::Jeton { .. }
+                        | C::BloquerDemande { .. }
                         | C::BlocagesRanges { .. }
                         | C::Creer { .. }
                         | C::Rejoindre { .. }
@@ -1386,7 +1387,7 @@ impl Contacts {
         if e.ik != cle.ik() || e.pseudo != self.pseudo {
             return Err(invalide);
         }
-        self.jour = self.jour.max(jour);
+        self.jour = jour;
         let Some(auj) = self.inscription.as_ref().map(|i| i.auj) else {
             return Ok(());
         };
@@ -1861,7 +1862,7 @@ impl Contacts {
                     Tache::Jeton | Tache::Reserve => return Ok(()),
                 };
                 if let Issue::Trouve(Some(r)) = &issue {
-                    self.jour = self.jour.max(r.fiche.jour);
+                    self.jour = r.fiche.jour;
                 }
                 self.finir(cx, Ok(issue), out);
             }

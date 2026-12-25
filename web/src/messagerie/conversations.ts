@@ -732,8 +732,11 @@ export async function ouvrirConversations(d: Deps) {
         const g = d.etat.conversations.get(boite)!;
         // Demande en cours : pas de retour ; retour déjà fait : il attend l'écho de son commit.
         if (!g.accepte || g.retenus !== null) return;
+        // Une époque de retard admise : notre dernier point a pu ne pas être posé.
+        const c = charger(boite, g);
+        const apres = c ? c.epoque() - 2 : -1;
         oublier(boite);
-        await retour(g.ikAutre, -1).catch((e: unknown) => {
+        await retour(g.ikAutre, apres).catch((e: unknown) => {
           if (code(e) !== "perdue" && code(e) !== "s_conv_absent") throw e;
         });
       });

@@ -236,6 +236,8 @@ pub struct Appareil {
 pub struct Blocage {
     pub boite: IdBoite,
     pub lecture: Jeton,
+    /// Pour redevenir lecteur si `lecture` ne l'est plus ; absent d'un enregistrement d'avant.
+    pub ecriture: Option<Jeton>,
 }
 
 impl Appareil {
@@ -251,7 +253,13 @@ impl Appareil {
         if !self.blocages.is_empty() {
             let l = self.blocages.iter();
             v["blocages"] = l
-                .map(|b| json!({ "boite": hex(&b.boite), "lecture": b64u(&b.lecture) }))
+                .map(|b| {
+                    let mut v = json!({ "boite": hex(&b.boite), "lecture": b64u(&b.lecture) });
+                    if let Some(e) = &b.ecriture {
+                        v["ecriture"] = b64u(e).into();
+                    }
+                    v
+                })
                 .collect();
         }
         v
@@ -272,6 +280,10 @@ impl Appareil {
                 Some(Blocage {
                     boite: id(v.get("boite")?)?,
                     lecture: tab(v.get("lecture")?)?,
+                    ecriture: match v.get("ecriture") {
+                        Some(e) => Some(tab(e)?),
+                        None => None,
+                    },
                 })
             })?,
         })

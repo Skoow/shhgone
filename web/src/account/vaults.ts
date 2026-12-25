@@ -181,6 +181,8 @@ export type CoffrePrive = {
   demandes?: string;
   bloquePar?: string[];
   bloquesInfos?: BloqueInfo[];
+  /** Champs inconnus de la racine (version plus récente), réécrits en dernier. */
+  inconnus?: Record<string, unknown>;
 };
 /** Mois « AAAA-MM » valide (2000 à 2999). */
 export const MOIS_CLE = /^2\d{3}-(0[1-9]|1[0-2])$/;
@@ -262,6 +264,8 @@ const MESSAGERIE = [
   // 2 + 40 par clé, 255 clés au plus (engine/salon/src/demande.rs, Trousseau).
   ["demandes", (v: unknown) => (typeof v === "string" && /^[0-9a-f]{4}(?:[0-9a-f]{80}){1,255}$/.test(v) ? v : null), false],
 ] as const satisfies readonly (readonly [keyof CoffrePrive, (v: unknown) => unknown, boolean, ((v: unknown) => unknown)?])[];
+
+const CONNUS: readonly string[] = ["v", ...LISTES, "pass", "cle_verifiee", ...MESSAGERIE.map(([k]) => k), "bloque_par", "bloques_infos"];
 
 export const priveVide = (): CoffrePrive => ({ salons: [], recus: [], rejoints: [], envois: [] });
 
@@ -372,7 +376,7 @@ export function priveEnJson(p: CoffrePrive): Bytes {
     if (l === null) throw new Error("coffre_invalide");
     o.bloques_infos = l;
   }
-  return enc(o);
+  return enc({ ...o, ...p.inconnus });
 }
 
 export function priveDeJson(b: Uint8Array): CoffrePrive {
@@ -400,6 +404,8 @@ export function priveDeJson(b: Uint8Array): CoffrePrive {
     if (l === null) throw illisible();
     out.bloquesInfos = l;
   }
+  const inconnus = Object.entries(o).filter(([k]) => !CONNUS.includes(k));
+  if (inconnus.length > 0) out.inconnus = Object.fromEntries(inconnus);
   return out;
 }
 

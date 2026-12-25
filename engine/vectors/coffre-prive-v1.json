@@ -32,9 +32,9 @@
       "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"contacts\":[{\"ik\":\"0101010101010101010101010101010101010101010101010101010101010101\",\"pseudo\":\"Chloé\",\"verifie\":true,\"depuis\":20801,\"cle\":\"x\"}]}"
     },
     {
-      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"x\":1}",
-      "label": "champ_inconnu_de_la_racine_perdu",
-      "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[]}"
+      "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloque_par\":[\"0909090909090909090909090909090909090909090909090909090909090909\"],\"w\":{\"b\":[1,null,\"é\"],\"a\":false},\"x\":1}",
+      "label": "champs_inconnus_de_la_racine_gardes_en_dernier",
+      "relu": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"bloque_par\":[\"0909090909090909090909090909090909090909090909090909090909090909\"],\"w\":{\"b\":[1,null,\"é\"],\"a\":false},\"x\":1}"
     },
     {
       "json": "{\"v\":1,\"salons\":[],\"recus\":[],\"rejoints\":[],\"envois\":[],\"pass\":[],\"contacts\":[],\"refuses\":[],\"bloques\":[],\"conversations\":[],\"bloque_par\":[],\"bloques_infos\":[]}",

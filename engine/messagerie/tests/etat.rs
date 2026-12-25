@@ -52,6 +52,10 @@ fn blocages() -> Value {
     json!([{ "boite": "33".repeat(16), "lecture": "REREREREREREREREREREREREREREREREREREREREREQ" }])
 }
 
+fn blocages_avec_ecriture() -> Value {
+    json!([{ "boite": "33".repeat(16), "lecture": "REREREREREREREREREREREREREREREREREREREREREQ", "ecriture": "4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eE" }])
+}
+
 fn sans(mut v: Value, cles: &[&str]) -> Value {
     for c in cles {
         v.as_object_mut().unwrap().remove(*c);
@@ -148,6 +152,7 @@ fn appareils() -> Vec<Value> {
         json!({ "nom": "vide", "json": vide, "relu": vide }),
         json!({ "nom": "complet", "json": appareil_complet(), "relu": appareil_complet() }),
         json!({ "nom": "cles_inconnues_ignorees", "json": avec(appareil_complet(), "c", json!("x")), "relu": appareil_complet() }),
+        json!({ "nom": "blocages_avec_ecriture", "json": avec(appareil_complet(), "blocages", blocages_avec_ecriture()), "relu": avec(appareil_complet(), "blocages", blocages_avec_ecriture()) }),
         json!({ "nom": "blocages", "json": avec(appareil_complet(), "blocages", blocages()), "relu": avec(appareil_complet(), "blocages", blocages()) }),
         json!({ "nom": "blocages_vides_pas_ecrits", "json": avec(appareil_complet(), "blocages", json!([])), "relu": appareil_complet() }),
     ]
@@ -222,6 +227,14 @@ fn refus() -> Vec<Value> {
                 appareil_complet(),
                 "blocages",
                 json!([{ "boite": "33".repeat(16) }]),
+            ),
+        ),
+        (
+            "blocage_ecriture_trop_courte",
+            avec(
+                appareil_complet(),
+                "blocages",
+                json!([{ "boite": "33".repeat(16), "lecture": "REREREREREREREREREREREREREREREREREREREREREQ", "ecriture": "4eHh" }]),
             ),
         ),
         (

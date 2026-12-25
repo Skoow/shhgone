@@ -176,12 +176,15 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   suivant.
 - **Retour par le point** (part 2) d'une conversation acceptée : sans état lisible à l'ouverture (ou seulement au
   coffre), après un `Trou`, une trame `entree_perdue` ou `epoque_perdue`, ou `autre_appareil` pendant le rattrapage.
-  Point lu (`LirePoint`) jusqu'à en avoir un d'une époque assez haute et que le moteur accepte, lecteurs reposés
+  Point lu (`LirePoint`) jusqu'à en avoir un d'une époque assez haute (après un `Trou` : une de moins au plus que
+  celle que nous connaissons, comme sur le site) et que le moteur accepte, lecteurs reposés
   (`Creer`), puis gardés d'un bloc : la conversation, notre commit externe, nos messages en attente ou retenus
   rechiffrés, notre profil s'il était dû ; puis abonnée et déposés dans cet ordre. Attente doublée de 1 s à 1 h ;
   un essai sans vraie réponse du serveur n'est pas compté. Premier échec compté gardé (`retour_depuis`,
   enregistrement minimal s'il n'y en avait pas) : 24 h après, ou après 3 « boîte inconnue » de suite, la
-  conversation est gardée `perdue`, plus abonnée (`Erreur::Perdue`, `Remise::Perdue`). Le retour tient la file de
+  conversation est gardée `perdue`, plus abonnée (`Erreur::Perdue`, `Remise::Perdue`) ; à chaque ouverture, si
+  rien ne l'a remplacée, son point est lu une fois : boîte fermée, « Tu as été bloqué » ; disparue,
+  « Conversation terminée ». Le retour tient la file de
   sa boîte : seuls passent l'effacement des copies en clair et le retrait d'un envoi accusé ; `Ecrire` pendant
   l'attente : `Erreur::RetourEnCours`, tout de suite.
 - **Retour de l'autre** (part 2) : à son commit externe, nos messages de l'époque quittée (en attente ou récents)
@@ -211,7 +214,9 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   l'ouverture), ou dont la boîte est inconnue du serveur, ou croisée (`Evenement::Remplacee`, sans être montrée
   abandonnée) : `S_conv` retiré du coffre s'il est le sien, enregistrement effacé (`Action::Effacer`, répondue par
   `Range`), boîte lâchée. `Conversations::sortante(ik)` (`EnAttente`, `Abandonnee` depuis l'ouverture) et
-  `avec(ik)`.
+  `avec(ik)` (demandée, ou en conversation). `en_conversation(ik)` : une conversation acceptée et pas perdue, ici
+  ou au coffre ; un contact dont la conversation est terminée ou perdue n'en a plus, il peut être redemandé et
+  redemander (son contact reste au coffre).
 - **Messages d'appel** (part 4) : `Evenement::SignalerAppel { ik, message }` (un `Message::Appel*` du salon) pour
   un contact : chiffré comme un message, état rangé **avant** l'envoi (une clé de message ne sert qu'une fois),
   puis trame volatile (`Volatil` du transport), jamais gardée ; `Erreur::PasMaintenant` s'il ne peut pas partir
@@ -220,14 +225,17 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   un refus du moteur : rien (l'état rangé est relu). `Evenement::Relais { ik }` → `Action::Relais` (identifiants
   du relais, `credential` secret de courte durée).
 - **Blocage** (part 4, conception du 24 décembre §7) : `Evenement::Bloquer { ik, nom }` (`nom` :
-  nom affiché, pour `bloques_infos`). Dans l'ordre : boîte et jeton
-  de lecture ajoutés à `blocages` (`Action::Blocages`, la liste entière, que l'app écrit dans l'enregistrement de
+  nom affiché, pour `bloques_infos`). Dans l'ordre : boîte et jetons
+  de lecture et d'écriture de chaque conversation gardée avec lui ajoutés à `blocages` (`Action::Blocages`, la liste entière, que l'app écrit dans l'enregistrement de
   l'appareil ; réponse `BlocagesRanges`), coffre écrit (`Coffre::Bloquer` : l'autre aux bloqués, contact retiré,
   `S_conv` retiré, donc plus de retour par le point ; écrit même si le `S_conv` n'y est plus), enregistrement
   effacé, boîte lâchée, `FermerBoite` au serveur. Répondu dès que c'est gardé et effacé, même hors ligne. La
   fermeture est redemandée après 1 s doublée jusqu'à 60 s sur une erreur passagère, et à chaque ouverture
-  (`Ouverture::blocages`) ; le blocage quitte la liste quand le serveur a répondu (fermée, déjà fermée ou
-  inconnue) **et** que l'enregistrement est effacé.
+  (`Ouverture::blocages`) ; le blocage quitte la liste quand la boîte est fermée ou n'existe plus **et** que
+  l'enregistrement est effacé. Réponse « inconnue » : aussi celle d'un jeton de lecture qui n'est plus celui d'un
+  lecteur ; le point est lu, et tant que la boîte existe, nous en redevenons le seul lecteur (`Creer`), puis elle
+  est fermée. Un blocage gardé avant (sans `ecriture`) : « inconnue » vaut toujours fermée.
+  `BloquerDemande` (réservé aux contacts) : la même chose pour la boîte d'une demande reçue, jamais rejointe.
 - **Bloqué** (part 4) : `BoiteFermee` (à l'abonnement ou en direct) sur une boîte que nous n'avons pas bloquée :
   `Action::Coffre { quoi: Bloque { ik, s_conv } }` (mention « Tu as été bloqué » à garder, `S_conv` retiré), puis
   enregistrement effacé. Abonnement refusé d'une conversation acceptée : le point est lu une fois ; la boîte
@@ -439,8 +447,8 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
 - **Relève** : `Evenement::Relever { demande }`, fin par `Action::Relevees` (les demandes en attente d'une
   décision, `DemandeRecue { n, ik, sorte, pseudo, message, qr }`). Une à la fois (`EnCours`). Lots de 32, 8
   lectures au plus (`reponse_invalide` au-delà, ou si un lot plein recule), dépôts jetés acquittés par lot.
-  Chaque dépôt : déjà en attente, sauté ; illisible, jeté ; jugé par `regles::decider` (bloqué ou déjà vu :
-  jeté) ; demande croisée (la nôtre vers lui est en attente) : celle de la plus petite `ik` gagne, la perdante
+  Chaque dépôt : déjà en attente, sauté ; illisible, jeté ; jugé par `regles::decider` (bloqué, déjà vu ou déjà
+  en conversation : jeté) ; demande croisée (la nôtre vers lui est en attente) : celle de la plus petite `ik` gagne, la perdante
   est jetée ; Welcome refusé : laissé au serveur le jour du dépôt et le lendemain (un autre appareil du compte
   peut l'ouvrir), jeté ensuite ; une demande plus récente du même compte remplace celle d'avant, sauf pendant
   sa décision. `pseudo` : celui de l'entrée jointe, vérifiée au jour du dépôt, sinon absent (« non vérifié »).
@@ -450,7 +458,8 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
   après l'autre. Coffre écrit d'abord ; puis enregistrement de l'appareil (empreinte dans `vues`, une décision
   de plus ; identité gardée réécrite sans la clé du KeyPackage de la demande tranchée (Welcome rejoué sur une
   copie) si d'autres demandes attendent, sinon réexportée sans les clés de tous les KeyPackages consommés) ;
-  puis, pour une acceptation, `Rejoindre` donné aux conversations ; puis accusé de relève. Une
+  puis, pour une acceptation, `Rejoindre` donné aux conversations, pour un blocage, `BloquerDemande` (la boîte de
+  la demande est fermée : celui qui a demandé lit « Tu as été bloqué ») ; puis accusé de relève. Une
   écriture ratée : la demande reste en attente, rien n'est acquitté (`Coffre`, `Rangement`). Demande inconnue
   ou déjà en cours de décision : `DemandeInconnue`.
 - **Renouvellement** : à la dixième décision (sans autre demande en attente), 20 KeyPackages neufs sont gardés
@@ -458,7 +467,7 @@ Module `src/contacts/demandes.rs` (même machine `Contacts`), porté de `relever
   Publication perdue : la décision aboutit, les KeyPackages gardés partent à l'ouverture suivante.
 - `Contacts::code_securite(ik)` : 60 chiffres, le même des deux côtés ; `MemeCompte` avec sa propre `ik`.
 
-Écarts avec le site : le jour du serveur retenu est le plus grand vu (le site prend le dernier lu) ; les
+Le jour du serveur retenu est le dernier lu, comme sur le site. Écarts avec le site : les
 décisions passent une par une pour tout le compte (le site n'en bloque qu'une par demande) ; un accusé de
 relève perdu après une décision gardée ne rend pas d'erreur (le dépôt est jeté à la relève suivante, la demande
 croisée perdante est retirée quand même). Écarts et limites écrits dans la conception du 14 décembre, §6.
@@ -491,8 +500,10 @@ restent à l'app, comme pour l'état gardé.
   `json_du_clair` ; `Prive::de_json` ou `Profil::de_json`.
 - **Contenu** : lecture stricte et écriture octet pour octet comme le site (ordre des champs, champs de la
   messagerie écrits seulement s'ils existent, listes vides non écrites, `proposer_profil` toujours vrai, thème
-  et verrou écrits s'ils sont choisis). Les entrées des listes (salons, reçus, rejoints, envois, pass) et un
-  contact qui porte un champ inconnu sont gardés tels qu'ils ont été lus. Les secrets sont lus sans copie
+  et verrou écrits s'ils sont choisis). Les entrées des listes (salons, reçus, rejoints, envois, pass), un
+  contact qui porte un champ inconnu et les champs inconnus de la racine du coffre privé (version plus récente,
+  réécrits en dernier, comme sur le site) sont gardés tels qu'ils ont été lus ; au-delà de la taille du coffre,
+  l'écriture est refusée, rien n'est perdu. Les secrets sont lus sans copie
   intermédiaire et écrits dans un tampon réservé d'avance, effacé quand il est lâché.
 - **Écarts avec le site**, tous dans le sens strict : un secret en hex écrit avec des échappements JSON est
   refusé (le site l'accepte, mais ne l'écrit jamais ainsi) ; un JSON précédé d'une marque d'ordre d'octets est
@@ -603,9 +614,10 @@ Limites, écrites ici et dans la conception du 14 décembre, §6 :
 - `bloques_infos` (page « Personnes bloquées », D42-146) : pas d'entrée pour un compte bloqué depuis le site
   (qui n'écrit que `bloques`) ; nom affiché vide pour une demande bloquée, ou si l'app s'est arrêtée entre le
   blocage et l'écriture du coffre ; nom et nom de compte sont ceux du jour du blocage ;
-- un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site.
+- un champ inconnu d'une entrée de `conversations` ou de `bloques_infos` (version future) fait refuser le coffre,
+  comme sur le site.
 
-Tests : 28 scénarios de plus dans `tests/contacts.rs` (114 en tout), sur un faux serveur qui garde un coffre par
+Tests : 28 scénarios de plus dans `tests/contacts.rs` (118 en tout), sur un faux serveur qui garde un coffre par
 compte, partagé par ses appareils (numéro et JSON en clair : le chiffrement est le travail de l'app) : compte
 neuf, première lecture, hors ligne et session expirée, conflit pendant une décision (coffre relu, décision
 rejouée), conflit à chaque essai, relecture (bloqués, contacts et conversations d'un autre appareil), contact
@@ -678,7 +690,7 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
   répond. Une offre de la place 1, un signal pour une autre place ou d'un autre appel : ignorés.
 - **Un seul appel à la fois** : un autre contact qui appelle pendant ce temps reçoit `appel_refus` (`attente`),
   qu'il lit « occupé » (`Issue::Occupe`), et nous avons `Manque`. L'appel lancé s'arrête dès qu'il est refusé,
-  occupé ou sans réponse (30 s, `Issue::Absent`) ; la sonnerie reçue s'arrête à 30 s, même si l'appelant a
+  occupé ou sans réponse (30 s, `Issue::Absent`) ; la sonnerie reçue s'arrête 30 s après son premier message, même si l'appelant a
   disparu.
 - **Appels croisés** : le plus petit identifiant l'emporte ; chacun ne change qu'une fois, et jamais une fois la
   connexion établie. Personne ne sonne.

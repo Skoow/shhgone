@@ -434,6 +434,31 @@ pub struct Conversation {
     pub s_conv: Zeroizing<[u8; 32]>,
 }
 
+/// Champs connus de la racine du coffre privé.
+const CHAMPS: [&str; 21] = [
+    "v",
+    "salons",
+    "recus",
+    "rejoints",
+    "envois",
+    "pass",
+    "cle_verifiee",
+    "identite",
+    "contacts",
+    "refuses",
+    "bloques",
+    "boite",
+    "qr",
+    "entree",
+    "niveau",
+    "code",
+    "conversations",
+    "appareil",
+    "demandes",
+    "bloque_par",
+    "bloques_infos",
+];
+
 /// Contenu du coffre privé. Les champs de la messagerie ne sont écrits que s'ils existent (listes :
 /// seulement non vides) : un coffre sans eux garde sa forme d'avant. `identite` (graine), `boite`
 /// (`s_boite`), `qr`, `conversations`, `appareil` (identité d'appareil exportée) et `demandes`
@@ -464,7 +489,13 @@ pub struct Prive {
     /// Page « Personnes bloquées » : une entrée au plus par `ik` ; un bloqué peut ne pas en avoir
     /// (bloqué par le site).
     pub bloques_infos: Vec<Bloque>,
+    /// Champs inconnus de la racine (version plus récente), réécrits tels quels en dernier.
+    pub inconnus: Inconnus,
 }
+
+/// Nom et JSON de chaque champ inconnu, tels que lus.
+#[derive(Clone, Default)]
+pub struct Inconnus(Vec<(String, Zeroizing<String>)>);
 
 /// Mois « AAAA-MM », de 2000 à 2999.
 fn mois(s: &str) -> bool {
@@ -506,8 +537,7 @@ const NIVEAUX: [(&str, Niveau); 3] = [
 ];
 
 impl Prive {
-    /// Lecture stricte ; les champs inconnus de la racine sont ignorés (et perdus à la réécriture,
-    /// comme sur le site).
+    /// Lecture stricte ; les champs inconnus de la racine sont gardés, comme sur le site.
     pub fn de_json(json: &[u8]) -> Result<Self, Erreur> {
         let o = racine(json)?;
         let liste = |k: &str| o.get(k).ok_or(Illisible).and_then(|v| Liste::lire(v));
@@ -569,6 +599,12 @@ impl Prive {
             demandes: champ(&o, "demandes", |v| octets(v).filter(|t| trousseau(t)))?,
             bloque_par: champ(&o, "bloque_par", iks)?.unwrap_or_default(),
             bloques_infos: champ(&o, "bloques_infos", bloques_infos)?.unwrap_or_default(),
+            inconnus: Inconnus(
+                o.iter()
+                    .filter(|(k, _)| !CHAMPS.contains(&k.as_str()))
+                    .map(|(k, v)| (k.clone(), Zeroizing::new(v.get().to_owned())))
+                    .collect(),
+            ),
         })
     }
 
@@ -678,6 +714,12 @@ impl Prive {
                 j.texte(&b.nom);
                 j.brut(&format!(",\"depuis\":{}}}", b.depuis));
             });
+        }
+        for (k, v) in &self.inconnus.0 {
+            j.brut(",");
+            j.texte(k);
+            j.brut(":");
+            j.brut(v);
         }
         j.brut("}");
         j.fin()

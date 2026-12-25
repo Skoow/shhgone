@@ -1813,8 +1813,8 @@ fn fermer_pendant_des_recherches() {
     assert_eq!(srv.journal.len(), n);
 }
 
-/// Une conversation ne se fait que par une demande envoyée ou acceptée : `Creer` et `Rejoindre`
-/// venus de l'app ne sont pas suivis (ni boîte, ni jeton dépensé, ni réponse).
+/// Une conversation ne se fait que par une demande envoyée ou acceptée : `Creer`, `Rejoindre` et
+/// `BloquerDemande` venus de l'app ne sont pas suivis (ni boîte, ni jeton dépensé, ni réponse).
 #[test]
 fn creation_venue_de_l_app_refusee() {
     let mut srv = Serveur::nouveau();
@@ -1838,6 +1838,10 @@ fn creation_venue_de_l_app_refusee() {
         },
         conversations::Evenement::Rejoindre {
             demande: 8,
+            conversation: Box::new(creer()),
+        },
+        conversations::Evenement::BloquerDemande {
+            demande: 9,
             conversation: Box::new(creer()),
         },
     ];
@@ -2635,7 +2639,10 @@ fn refusee_puis_redemandee_seconde_bloquee_la_suivante_est_jetee_sans_reponse() 
         (&b.coffre().bloques[..], &b.coffre().refuses[..]),
         (&[a.ik()][..], &[][..])
     );
+    // A l'apprend (« Tu as été bloqué »), quitte, puis redemande.
     let mut a = a.recharger_inscrit(&mut srv);
+    assert_eq!(a.coffre().bloque_par, [b.ik()]);
+    assert_eq!(a.quitter(&mut srv, b.ik()), Ok(()));
     assert_eq!(demander_a(&mut srv, &mut a, "bob", &mut b), []);
     assert_eq!(depots(&srv, &b), 0);
 }
@@ -4080,6 +4087,7 @@ fn demande_bloquee_puis_debloquee_la_suivante_est_montree() {
     let l = demander_a(&mut srv, &mut b, "alice", &mut a);
     assert_eq!(a.bloquer(&mut srv, &l[0]), Ok(()));
     let mut b = b.recharger_inscrit(&mut srv);
+    assert_eq!(b.quitter(&mut srv, a.ik()), Ok(()));
     assert_eq!(demander_a(&mut srv, &mut b, "alice", &mut a), []);
     assert_eq!(a.debloquer(&mut srv, b.ik()), Ok(()));
     let mut b = b.recharger_inscrit(&mut srv);
@@ -4216,4 +4224,80 @@ fn debloquer_et_quitter_machine_fermee() {
     assert_eq!(a.debloquer(&mut srv, b.ik()), Err(Erreur::Ferme));
     assert_eq!(b.quitter(&mut srv, a.ik()), Err(Erreur::Ferme));
     assert_eq!(srv.journal.len(), n);
+}
+
+/// « Conversation terminée » des deux côtés (boîte purgée), contacts gardés au coffre : une
+/// nouvelle demande part, est montrée, puis acceptée ; croisée, elle aboutit aussi.
+#[test]
+fn conversation_terminee_les_deux_contacts_peuvent_se_redemander() {
+    for croisee in [false, true] {
+        let mut srv = Serveur::nouveau();
+        let mut a = App::compte(&mut srv, "alice");
+        let mut b = App::compte(&mut srv, "bob");
+        lier(&mut srv, &mut a, &mut b);
+        srv.boites.clear();
+        let mut a = a.recharger_inscrit(&mut srv);
+        let mut b = b.recharger_inscrit(&mut srv);
+        assert_eq!((a.contacts().len(), b.contacts().len()), (1, 1));
+        if croisee {
+            let f = b.fiche(&mut srv, "alice");
+            assert_eq!(b.demander(&mut srv, &f, "Salut"), Ok(()));
+        }
+        let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+        if croisee {
+            a.relever(&mut srv).unwrap();
+        } else {
+            assert_eq!((l.len(), l[0].sorte), (1, Decision::Nouvelle));
+            assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+        }
+        echanger(&mut srv, &mut [&mut a, &mut b]);
+        parler(&mut srv, &mut a, &mut b);
+        assert_eq!((a.contacts().len(), b.contacts().len()), (1, 1));
+        // De nouveau en conversation : la demande suivante est refusée.
+        let f = a.fiche(&mut srv, "bob");
+        assert_eq!(a.demander(&mut srv, &f, "x"), Err(Erreur::DejaDemande));
+    }
+}
+
+/// Demande bloquée : la boîte de sa conversation est fermée, celui qui a demandé l'apprend
+/// (mention, demande effacée), même absent au moment du blocage.
+#[test]
+fn demande_bloquee_sa_boite_est_fermee_le_demandeur_a_la_mention() {
+    for absent in [false, true] {
+        let mut srv = Serveur::nouveau();
+        let mut a = App::compte(&mut srv, "alice");
+        let mut b = App::compte(&mut srv, "bob");
+        let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+        if absent {
+            a.lacher(&mut srv);
+        }
+        assert_eq!(b.bloquer(&mut srv, &l[0]), Ok(()));
+        echanger(&mut srv, &mut [&mut b]);
+        assert_eq!((b.fermetures, blocages_gardes(&b)), (1, 0));
+        assert!(b.disque.is_empty() && depots(&srv, &b) == 0);
+        if absent {
+            a = a.recharger_inscrit(&mut srv);
+        }
+        echanger(&mut srv, &mut [&mut a, &mut b]);
+        let p = a.coffre();
+        assert_eq!(p.bloque_par, [b.ik()]);
+        assert!(p.conversations.is_empty() && a.disque.is_empty());
+    }
+}
+
+/// Date du serveur très en avance, une fois : oubliée à la réponse datée suivante, sans rouvrir
+/// l'app.
+#[test]
+fn date_du_serveur_en_avance_pas_retenue() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    App::compte(&mut srv, "bob");
+    let vrai = srv.maintenant;
+    srv.maintenant += 400 * JOUR_MS;
+    a.relever(&mut srv).unwrap();
+    assert_eq!(a.m.jour(), JOUR + 400);
+    srv.maintenant = vrai;
+    a.relever(&mut srv).unwrap();
+    assert_eq!(a.m.jour(), JOUR);
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
 }

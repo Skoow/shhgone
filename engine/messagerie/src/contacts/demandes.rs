@@ -292,7 +292,7 @@ impl Contacts {
     fn lot(&mut self, cx: &Cx, r: &ReponseHttp, out: &mut Vec<Action>) -> Result<(), Erreur> {
         let apres = self.demandes.releve.as_ref().and_then(|x| x.apres);
         let (depots, jour) = annuaire::lire_releve(r, apres).map_err(Erreur::Annuaire)?;
-        self.jour = self.jour.max(jour);
+        self.jour = jour;
         let (cle, _, trousseau) = self.secrets()?;
         let (s, boite) = self.boite()?;
         let cle_serveur = self.cle_serveur.ok_or(INVALIDE)?;
@@ -301,10 +301,12 @@ impl Contacts {
             return Err(Erreur::IdentiteAbsente);
         };
         let c = self.coffre.valeur().ok_or(Erreur::IdentiteAbsente)?;
-        // Un compte qui nous a bloqués n'est plus un contact : sa demande est jugée comme une
-        // première.
+        // Un compte qui nous a bloqués, ou dont la conversation est terminée ou perdue, n'est plus
+        // un contact : sa demande est jugée comme une première.
         let contacts = c.contacts.iter().map(|x| *x.ik());
-        let contacts: Vec<Ik> = contacts.filter(|i| !c.bloque_par.contains(i)).collect();
+        let contacts: Vec<Ik> = contacts
+            .filter(|i| !c.bloque_par.contains(i) && m.en_conversation(i))
+            .collect();
         let mut vues = self.appareil.vues.clone();
         vues.extend(self.demandes.vues.iter().map(|v| v.to_vec()));
         let d = &mut self.demandes;
@@ -662,20 +664,28 @@ impl Contacts {
         self.set_pas(Pas::Publication(n));
     }
 
-    /// Accepter : la conversation passe aux conversations ; puis l'accusé de relève.
+    /// Accepter ou bloquer : la conversation passe aux conversations, qui la rejoignent ou ferment
+    /// sa boîte ; puis l'accusé de relève.
     pub(super) fn apres_publication(&mut self, cx: &Cx, out: &mut Vec<Action>) {
         let Some(d) = &mut self.demandes.decision else {
             return;
         };
         let conversation = d.conversation.take();
         match (d.choix, conversation) {
-            (Choix::Accepter, Some(c)) => {
+            (choix @ (Choix::Accepter | Choix::Bloquer), Some(c)) => {
                 self.numero += 1;
                 let demande = INTERNE | self.numero;
                 self.set_pas(Pas::Rejoindre(demande));
-                let e = conversations::Evenement::Rejoindre {
-                    demande,
-                    conversation: Box::new(c),
+                let conversation = Box::new(c);
+                let e = match choix {
+                    Choix::Bloquer => conversations::Evenement::BloquerDemande {
+                        demande,
+                        conversation,
+                    },
+                    _ => conversations::Evenement::Rejoindre {
+                        demande,
+                        conversation,
+                    },
                 };
                 self.vers_conversations(cx, e, out);
             }
@@ -683,7 +693,7 @@ impl Contacts {
         }
     }
 
-    /// Fin du `Rejoindre` d'une demande acceptée.
+    /// Fin du `Rejoindre` d'une demande acceptée, du `BloquerDemande` d'une demande bloquée.
     pub(super) fn rejointe(
         &mut self,
         cx: &Cx,
@@ -692,12 +702,13 @@ impl Contacts {
         out: &mut Vec<Action>,
     ) {
         let attendue = |d: &&EnDecision| matches!(d.pas, Pas::Rejoindre(n) if n == demande);
-        if self.demandes.decision.as_ref().filter(attendue).is_none() {
+        let Some(d) = self.demandes.decision.as_ref().filter(attendue) else {
             return;
-        }
+        };
         match r {
-            Ok(()) => self.accuser(cx, out),
-            Err(e) => self.finir_decision(cx, Err(e), out),
+            // Bloquée au coffre : c'est fait, même si sa boîte n'a pas pu être fermée.
+            Err(e) if d.choix != Choix::Bloquer => self.finir_decision(cx, Err(e), out),
+            _ => self.accuser(cx, out),
         }
     }
 
