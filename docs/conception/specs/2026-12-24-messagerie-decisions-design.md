@@ -189,10 +189,15 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   Coffre privé (25 décembre) : qui bloque écrit l'autre dans `bloques` et retire contact et `S_conv` ; qui est
   bloqué garde l'autre dans `bloque_par`, contact compris, jusqu'à ce qu'il quitte la discussion (mention et
   contact retirés) ; tant que la mention est là, le moteur refuse toute demande vers ce compte ; débloquer
-  retire de `bloques`, rien d'autre. Pas encore décidé : où garder le nom, le nom de compte et la date de la
-  page « Personnes bloquées » (`bloques` ne porte que des `ik`) ; ce que devient une demande reçue d'un compte
-  qui nous a bloqués (aujourd'hui jetée tant que la discussion n'est pas quittée) ; si une demande peut partir
-  vers un compte qu'on a bloqué sans le débloquer.
+  retire de `bloques`, rien d'autre. Décisions du propriétaire, 25 décembre 2026 : la page « Personnes
+  bloquées » lit `bloques_infos`, champ facultatif du coffre privé à côté de `bloques` (`ik`, `pseudo` : nom de
+  compte, `nom` : nom affiché, `depuis` : jour du serveur), écrit par les apps au blocage, retiré au déblocage,
+  relu et réécrit sans perte par le site ; une demande reçue d'un compte qui nous a bloqués est montrée comme
+  une première demande, et l'accepter efface la mention et remplace l'ancien contact ; une demande vers un
+  compte qu'on a bloqué est refusée (« débloque d'abord »). Limites : un compte bloqué depuis le site n'a pas
+  d'entrée dans `bloques_infos` (la page n'a que son `ik`) ; le nom affiché manque si l'app s'est arrêtée
+  entre le blocage et l'écriture du coffre, ou pour une demande bloquée (jamais contact : seul son nom de
+  compte est connu) ; nom et nom de compte sont ceux du jour du blocage.
 
 ## 8. Vérification
 

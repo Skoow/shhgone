@@ -172,10 +172,12 @@ pub enum Coffre {
         s_conv: Option<Zeroizing<[u8; 32]>>,
     },
     /// Nous bloquons `ik` : ajoutée aux bloqués, contact retiré, et ce `S_conv` retiré s'il y est
-    /// encore (plus de retour par le point).
+    /// encore (plus de retour par le point) ; `nom` : nom affiché donné à
+    /// [`Evenement::Bloquer`] (vide après un arrêt de l'app).
     Bloquer {
         ik: Ik,
         s_conv: Option<Zeroizing<[u8; 32]>>,
+        nom: String,
     },
 }
 
@@ -269,10 +271,12 @@ pub enum Evenement {
     },
     /// Bloquer `ik` : boîte gardée dans `blocages` ([`Action::Blocages`]), coffre écrit
     /// ([`Coffre::Bloquer`]), conversation effacée ici, boîte fermée au serveur, rejoué à chaque
-    /// ouverture jusqu'à sa réponse. Répondu dès que c'est gardé et effacé.
+    /// ouverture jusqu'à sa réponse. Répondu dès que c'est gardé et effacé. `nom` : nom affiché
+    /// de l'autre, pour la page « Personnes bloquées ».
     Bloquer {
         demande: u64,
         ik: Ik,
+        nom: String,
     },
     /// Réponse à [`Action::Blocages`].
     BlocagesRanges {
@@ -568,6 +572,8 @@ pub struct Conversations {
     blocages: Vec<Blocage>,
     /// Boîtes bloquées d'ici depuis l'ouverture : leur fermeture n'est pas un blocage subi.
     bloquees: BTreeSet<IdBoite>,
+    /// Noms affichés des comptes bloqués depuis l'ouverture.
+    noms: BTreeMap<Ik, String>,
     /// Boîtes fermées par l'autre depuis l'ouverture.
     finies: BTreeSet<IdBoite>,
     /// Boîtes dont le serveur a répondu à la fermeture.
@@ -696,6 +702,7 @@ impl Conversations {
             creations: BTreeMap::new(),
             bloquees: o.blocages.iter().map(|b| b.boite).collect(),
             blocages: o.blocages,
+            noms: BTreeMap::new(),
             finies: BTreeSet::new(),
             closes: BTreeSet::new(),
             listes: BTreeMap::new(),
@@ -920,8 +927,8 @@ impl Conversations {
                 self.demande_deposee(cx, demande, issue, &mut out);
                 None
             }
-            Evenement::Bloquer { demande, ik } => {
-                self.bloquer(demande, ik, &mut out);
+            Evenement::Bloquer { demande, ik, nom } => {
+                self.bloquer(demande, ik, nom, &mut out);
                 None
             }
             Evenement::BlocagesRanges { ecriture, ok } => {
@@ -1370,7 +1377,11 @@ impl Conversations {
                 let s_conv = self.coffre.get(&ik).filter(de_la_boite).cloned();
                 let coffre = match mention {
                     true => Coffre::Bloque { ik, s_conv },
-                    false => Coffre::Bloquer { ik, s_conv },
+                    false => Coffre::Bloquer {
+                        ik,
+                        s_conv,
+                        nom: self.noms.get(&ik).cloned().unwrap_or_default(),
+                    },
                 };
                 return Ok(Lance::Effacer(Box::new(g), Some(coffre), false));
             }
@@ -1814,7 +1825,7 @@ impl Conversations {
                 self.coffre.insert(ik, s_conv);
                 self.contacts.insert(ik);
             }
-            Coffre::Bloque { ik, s_conv } | Coffre::Bloquer { ik, s_conv } => {
+            Coffre::Bloque { ik, s_conv } | Coffre::Bloquer { ik, s_conv, .. } => {
                 if s_conv.is_some() && self.coffre.get(&ik) == s_conv.as_ref() {
                     self.coffre.remove(&ik);
                     self.contacts.remove(&ik);
@@ -2680,7 +2691,7 @@ impl Conversations {
 
     // ------------------------------------------------------------ blocage
 
-    fn bloquer(&mut self, demande: u64, ik: Ik, out: &mut Vec<Action>) {
+    fn bloquer(&mut self, demande: u64, ik: Ik, nom: String, out: &mut Vec<Action>) {
         let boite = match self.boite_de(&ik) {
             _ if self.statut != Statut::Ouverte => Err(Erreur::Arretee(self.statut)),
             None => Err(Erreur::ConversationInconnue),
@@ -2697,6 +2708,7 @@ impl Conversations {
         };
         let lecture = self.garde.convs[&boite].lecture;
         self.bloquees.insert(boite);
+        self.noms.insert(ik, nom);
         self.blocages.push(Blocage { boite, lecture });
         self.ranger_blocages(Some((demande, boite)), out);
     }

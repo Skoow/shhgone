@@ -231,12 +231,18 @@ sans erreur (20 décembre, revue Privixa).
   chaque demande envoyée. Le moteur relit aussi le coffre au retour au premier plan et avant chaque relève
   (décision du propriétaire, 25 décembre 2026) ; une relève dont le coffre ne se lit pas échoue sans lire la
   boîte de demandes. En plus du site :
-  - bloquer un contact écrit le coffre : l'autre aux bloqués, contact et `S_conv` retirés (D42-143) ;
+  - bloquer un contact écrit le coffre : l'autre aux bloqués, contact et `S_conv` retirés (D42-143) ; ce que
+    la page « Personnes bloquées » montre (nom de compte, nom affiché, jour) est écrit dans `bloques_infos`,
+    champ facultatif que le site relit et réécrit sans le perdre, et retiré au déblocage ;
   - être bloqué (boîte fermée ou purgée) ajoute l'autre à `bloque_par` (« Tu as été bloqué », D42-144) et
     retire le `S_conv` ; le contact reste, sous la mention ;
   - débloquer (D42-146) retire le compte des bloqués, rien ne revient ; quitter la discussion d'un compte
     qui nous a bloqués (D42-144) retire sa mention et le contact ; tant que la mention est là, aucune demande
-    ne part vers ce compte ;
+    ne part vers ce compte ; aucune non plus vers un compte qu'on a bloqué (à débloquer d'abord) ; la demande
+    reçue d'un compte qui nous a bloqués est montrée comme une première, et l'accepter efface la mention et
+    remplace l'ancien contact (décisions du propriétaire, 25 décembre 2026) ;
+  - une conversation ne se fait que par une demande envoyée ou acceptée : l'app ne peut pas en créer ni en
+    rejoindre une elle-même ;
   - l'app apprend pourquoi une lecture ou une écriture a raté : hors ligne (à réessayer), session expirée (se
     reconnecter), autre ;
   - un contact accepté sur un autre appareil est vu à la relecture qui précède une demande : elle est refusée
@@ -253,7 +259,9 @@ sans erreur (20 décembre, revue Privixa).
     tranchée entre-temps sur l'autre appareil, reste montrée jusqu'à l'ouverture suivante ;
   - les listes hors messagerie du coffre (salons, reçus, rejoints, envois, pass) sont gardées telles quelles ;
     le moteur n'a pas encore d'événement pour les modifier ;
-  - un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site.
+  - un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site ;
+  - `bloques_infos` : pas d'entrée pour un compte bloqué depuis le site ; nom affiché vide pour une demande
+    bloquée, ou si l'app s'est arrêtée entre le blocage et l'écriture du coffre ; noms du jour du blocage.
 - **Moteur des apps : coffre de profil** (25 décembre 2026, `engine/messagerie/src/profil.rs`). Photo,
   langue, thème et verrou d'ouverture s'écrivent par des changements nommés, chacun sur son champ, rejoués
   après un conflit comme pour le coffre privé. Le changement de pseudo n'y est pas : à concevoir (validation

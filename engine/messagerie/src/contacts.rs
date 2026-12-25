@@ -29,7 +29,7 @@
 //! jamais l'appareil ; `s_boite` ne part que vers le serveur, comme preuve de propriété de la
 //! boîte. Rien n'est journalisé.
 use crate::annuaire::{self, Fiche, Niveau, Reponse as ReponseHttp, Requete, Sorte};
-use crate::coffres::{self, Contact, Ecrit, ErreurEcriture, Lu, Prive};
+use crate::coffres::{self, Bloque, Contact, Ecrit, ErreurEcriture, Lu, Prive};
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret};
 use crate::regles::Ik;
@@ -98,6 +98,8 @@ pub enum Erreur {
     /// Demande reçue inconnue, ou déjà en cours de décision.
     DemandeInconnue,
     /// Ce compte nous a bloqués (« Tu as été bloqué ») : aucune demande vers lui.
+    BloquePar,
+    /// Nous avons bloqué ce compte : à débloquer d'abord.
     Bloque,
     Ferme,
 }
@@ -146,8 +148,9 @@ enum Ecriture {
     },
     /// `ik` ajoutée aux refusés.
     Refus { ik: Ik },
-    /// `ik` ajoutée aux bloqués, retirée des refusés.
-    Blocage { ik: Ik },
+    /// `ik` ajoutée aux bloqués (avec le pseudo de sa demande et le jour du serveur), retirée
+    /// des refusés.
+    Blocage { ik: Ik, pseudo: String, depuis: u32 },
     /// Demandée par les conversations, au jour du serveur.
     Conversations(conversations::Coffre, u32),
     /// `ik` retirée des bloqués ; refusée si elle n'y est plus.
@@ -169,9 +172,29 @@ fn ajouter(l: &mut Vec<Ik>, ik: Ik) {
     }
 }
 
+/// `ik` aux bloqués : plus refusée, plus contact, plus de mention « Tu as été bloqué » ; ce que la
+/// page « Personnes bloquées » en montre est ajouté s'il n'y est pas déjà.
+fn bloquer(p: &mut Prive, ik: Ik, pseudo: String, nom: String, depuis: u32) {
+    ajouter(&mut p.bloques, ik);
+    p.refuses.retain(|i| *i != ik);
+    p.contacts.retain(|x| *x.ik() != ik);
+    p.bloque_par.retain(|i| *i != ik);
+    if !p.bloques_infos.iter().any(|x| x.ik == ik) {
+        p.bloques_infos.push(Bloque {
+            ik,
+            pseudo,
+            nom,
+            depuis,
+        });
+    }
+}
+
+/// Contact à la place de celui de même `ik` ; il n'est plus refusé, et sa mention « Tu as été
+/// bloqué » s'en va.
 fn poser_contact(p: &mut Prive, c: Contact) {
     p.contacts.retain(|x| x.ik() != c.ik());
     p.refuses.retain(|i| i != c.ik());
+    p.bloque_par.retain(|i| i != c.ik());
     p.contacts.push(c);
 }
 
@@ -230,9 +253,8 @@ impl Ecriture {
                 }
             }
             Ecriture::Refus { ik } => ajouter(&mut p.refuses, *ik),
-            Ecriture::Blocage { ik } => {
-                ajouter(&mut p.bloques, *ik);
-                p.refuses.retain(|i| i != ik);
+            Ecriture::Blocage { ik, pseudo, depuis } => {
+                bloquer(p, *ik, pseudo.clone(), String::new(), *depuis)
             }
             Ecriture::Conversations(quoi, jour) => {
                 use conversations::Coffre as C;
@@ -252,10 +274,10 @@ impl Ecriture {
                         ajouter(&mut p.bloque_par, *ik);
                         retirer_conversation(p, ik, s_conv.as_ref());
                     }
-                    C::Bloquer { ik, s_conv } => {
-                        ajouter(&mut p.bloques, *ik);
-                        p.refuses.retain(|i| i != ik);
-                        p.contacts.retain(|x| x.ik() != ik);
+                    C::Bloquer { ik, s_conv, nom } => {
+                        let contact = p.contacts.iter().find(|x| x.ik() == ik);
+                        let pseudo = contact.map(|x| x.pseudo().to_owned()).unwrap_or_default();
+                        bloquer(p, *ik, pseudo, nom.clone(), *jour);
                         retirer_conversation(p, ik, s_conv.as_ref());
                     }
                 }
@@ -265,6 +287,7 @@ impl Ecriture {
                     return false;
                 }
                 p.bloques.retain(|i| i != ik);
+                p.bloques_infos.retain(|b| b.ik != *ik);
             }
             Ecriture::Depart { ik } => {
                 if !p.bloque_par.contains(ik) {
@@ -381,8 +404,9 @@ pub enum Evenement {
     /// Réponse à [`Action::Jetons`].
     JetonsRanges { ecriture: u64, ok: bool },
     /// Pour les conversations (ignoré tant qu'elles ne sont pas ouvertes). Leurs réponses
-    /// `CoffreEcrit`, `Jeton`, `BlocagesRanges` et leur `CoffreChange` sont donnés ici : venus de
-    /// l'app, ils sont refusés (rien ne se passe). `PremierPlan` : le coffre privé est relu.
+    /// `CoffreEcrit`, `Jeton`, `BlocagesRanges`, leur `CoffreChange` et ce qui fait une
+    /// conversation (`Creer`, `Rejoindre`, `DemandeDeposee`, `Remplacee`) sont donnés ici : venus
+    /// de l'app, ils sont refusés (rien ne se passe). `PremierPlan` : le coffre privé est relu.
     Conversations(conversations::Evenement),
     /// « Se déconnecter » : conversations fermées, identité lâchée.
     Fermer,
@@ -713,8 +737,15 @@ impl Contacts {
         self.coffre.valeur()
     }
 
-    fn bloque_par(&self, ik: &Ik) -> bool {
-        self.prive().is_some_and(|c| c.bloque_par.contains(ik))
+    /// Aucune demande vers un compte qui nous a bloqués, ni vers un compte bloqué d'ici.
+    fn interdit(c: &Prive, ik: &Ik) -> Result<(), Erreur> {
+        if c.bloque_par.contains(ik) {
+            Err(Erreur::BloquePar)
+        } else if c.bloques.contains(ik) {
+            Err(Erreur::Bloque)
+        } else {
+            Ok(())
+        }
     }
 
     /// Conversations du compte, une fois l'inscription faite.
@@ -856,6 +887,10 @@ impl Contacts {
                         | C::CoffreChange { .. }
                         | C::Jeton { .. }
                         | C::BlocagesRanges { .. }
+                        | C::Creer { .. }
+                        | C::Rejoindre { .. }
+                        | C::DemandeDeposee { .. }
+                        | C::Remplacee { .. }
                 );
                 let relire = matches!(e, C::PremierPlan) && self.conversations.is_some();
                 if !tenu_ici {
@@ -1940,9 +1975,7 @@ impl Contacts {
             return Err(Erreur::MemeCompte);
         }
         // Dit avant « déjà demandé » : le contact reste au coffre sous la mention.
-        if self.bloque_par(&f.ik) {
-            return Err(Erreur::Bloque);
-        }
+        self.prive().map_or(Ok(()), |c| Self::interdit(c, &f.ik))?;
         if m.avec(&f.ik) || self.envoi.as_ref().is_some_and(|e| e.a.fiche.ik == f.ik) {
             return Err(Erreur::DejaDemande);
         }
@@ -1993,9 +2026,7 @@ impl Contacts {
             return Ok(());
         };
         // Bloqués, acceptée ou demandée, vu par un autre appareil entre-temps.
-        if c.bloque_par.contains(&e.a.fiche.ik) {
-            return Err(Erreur::Bloque);
-        }
+        Self::interdit(c, &e.a.fiche.ik)?;
         if m.avec(&e.a.fiche.ik) {
             return Err(Erreur::DejaDemande);
         }

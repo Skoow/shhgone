@@ -301,7 +301,10 @@ impl Contacts {
             return Err(Erreur::IdentiteAbsente);
         };
         let c = self.coffre.valeur().ok_or(Erreur::IdentiteAbsente)?;
-        let contacts: Vec<Ik> = c.contacts.iter().map(|x| *x.ik()).collect();
+        // Un compte qui nous a bloqués n'est plus un contact : sa demande est jugée comme une
+        // première.
+        let contacts = c.contacts.iter().map(|x| *x.ik());
+        let contacts: Vec<Ik> = contacts.filter(|i| !c.bloque_par.contains(i)).collect();
         let mut vues = self.appareil.vues.clone();
         vues.extend(self.demandes.vues.iter().map(|v| v.to_vec()));
         let d = &mut self.demandes;
@@ -500,7 +503,11 @@ impl Contacts {
         let ik = x.recue.ik;
         let quoi = match choix {
             Choix::Refuser => Ok(Ecriture::Refus { ik }),
-            Choix::Bloquer => Ok(Ecriture::Blocage { ik }),
+            Choix::Bloquer => Ok(Ecriture::Blocage {
+                ik,
+                pseudo: x.recue.pseudo.clone().unwrap_or_default(),
+                depuis: self.jour,
+            }),
             Choix::Accepter => {
                 // « Vérifié » avec une preuve du QR en cours, qui est alors remplacé : usage unique.
                 let valide = |p: &[u8; 32]| {

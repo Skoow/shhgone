@@ -609,7 +609,7 @@ impl Monde {
                             app.coffre.retain(|x| x.0 != ik || Some(x.1) != s);
                             app.p4.mentions.push(ik);
                         }
-                        Coffre::Bloquer { ik, s_conv } => {
+                        Coffre::Bloquer { ik, s_conv, .. } => {
                             let s = s_conv.map(|s| *s);
                             app.coffre.retain(|x| x.0 != ik || Some(x.1) != s);
                             app.contacts.retain(|x| x.0 != ik);
@@ -2501,7 +2501,11 @@ impl Monde {
 
     fn bloquer(&mut self, i: usize) -> Result<Option<Id>, Erreur> {
         let ik = self.apps[i].ik_autre;
-        let d = self.ev(i, |demande| Evenement::Bloquer { demande, ik });
+        let d = self.ev(i, |demande| Evenement::Bloquer {
+            demande,
+            ik,
+            nom: String::new(),
+        });
         self.apps[i].reponses[&d]
     }
 
@@ -2721,6 +2725,7 @@ fn bloquer_deux_fois_une_seule_entree() {
         let e = Evenement::Bloquer {
             demande: m.demande,
             ik: ik(2),
+            nom: String::new(),
         };
         m.file.push_back((A, e));
     }

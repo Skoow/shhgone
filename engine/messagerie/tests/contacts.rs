@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_messagerie::annuaire::{self, Corps, Methode, Niveau, Requete};
-use shhdrop_messagerie::coffres::{self, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive};
+use shhdrop_messagerie::coffres::{self, Bloque, Echec, Ecrit, ErreurEcriture, Liste, Lu, Prive};
 use shhdrop_messagerie::contacts::{
     Action, Contacts, DemandeRecue, Erreur, Evenement, Ouverture, Recue, Resultat,
 };
@@ -2391,55 +2391,61 @@ fn fermer_pendant_des_recherches() {
     assert_eq!(srv.journal.len(), n);
 }
 
-/// Le jeton qu'une création de conversation demande vient de la réserve des contacts ; sans jeton (annuaire injoignable), la création est refusée.
+/// Une conversation ne se fait que par une demande envoyée ou acceptée : `Creer` et `Rejoindre`
+/// venus de l'app ne sont pas suivis (ni boîte, ni jeton dépensé, ni réponse).
 #[test]
-fn jeton_d_une_creation_pris_dans_la_reserve() {
+fn creation_venue_de_l_app_refusee() {
     let mut srv = Serveur::nouveau();
     let mut a = App::compte(&mut srv, "alice");
     let b = App::compte(&mut srv, "bob");
     let nous = unb64u(a.etat()["identite"].as_str().unwrap()).unwrap();
     let nous = IdentiteCompte::importer(&nous).unwrap();
     let kp = &srv.fiches["bob"].kps[1];
-    let (c, _) = shhdrop_salon::creer_conversation(&nous, kp, &b.ik()).unwrap();
-    let actions = a.envoyer(Evenement::Conversations(conversations::Evenement::Creer {
-        demande: 7,
-        conversation: Box::new(c),
-        qr: false,
-        pseudo: "bob".into(),
-    }));
-    a.derouler(&mut srv, actions);
-    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 12], 2));
-    let [trame] = &a.creations[..] else {
-        panic!("une création attendue");
+    let creer = || {
+        shhdrop_salon::creer_conversation(&nous, kp, &b.ik())
+            .unwrap()
+            .0
     };
-    // Trame 0x05 : id (16), écriture (32), lecteurs (1 + 2 × 32), longueur (2), jeton.
-    assert_eq!(jetons::verifier(&srv.spki, HOTE, &trame[116..]), Ok(()));
-    assert!(a.conv_reponses.is_empty());
+    let (n, reserve) = (srv.journal.len(), gardes(&a));
+    let faux = [
+        conversations::Evenement::Creer {
+            demande: 7,
+            conversation: Box::new(creer()),
+            qr: false,
+            pseudo: "bob".into(),
+        },
+        conversations::Evenement::Rejoindre {
+            demande: 8,
+            conversation: Box::new(creer()),
+        },
+    ];
+    for e in faux {
+        assert!(a.envoyer(Evenement::Conversations(e)).is_empty());
+    }
+    assert_eq!((srv.journal.len(), gardes(&a)), (n, reserve));
+    assert!(a.creations.is_empty() && a.conversations().is_empty());
+    assert!(!a.m.conversations().unwrap().avec(&b.ik()));
 }
 
+/// Plus de jeton pour créer la boîte (un seul restait, pris par le KeyPackage ; émission
+/// injoignable) : la demande échoue, rien n'est créé ni déposé, `S_conv` retiré du coffre.
 #[test]
 fn creation_sans_jeton_refusee() {
     let mut srv = Serveur::nouveau();
-    let b = App::compte(&mut srv, "bob");
-    // Annuaire injoignable pour les jetons : l'inscription réussit tout de même, sans réserve.
-    srv.coupee = Some(CLES_JETONS);
     let mut a = App::compte(&mut srv, "alice");
-    let nous = unb64u(a.etat()["identite"].as_str().unwrap()).unwrap();
-    let nous = IdentiteCompte::importer(&nous).unwrap();
-    let kp = &srv.fiches["bob"].kps[1];
-    let (c, _) = shhdrop_salon::creer_conversation(&nous, kp, &b.ik()).unwrap();
-    let actions = a.envoyer(Evenement::Conversations(conversations::Evenement::Creer {
-        demande: 7,
-        conversation: Box::new(c),
-        qr: false,
-        pseudo: "bob".into(),
-    }));
-    a.derouler(&mut srv, actions);
-    assert!(a.creations.is_empty());
-    assert_eq!(
-        a.conv_reponses.remove(&7),
-        Some(Err(conversations::Erreur::Refuse))
-    );
+    let b = App::compte(&mut srv, "bob");
+    let f = a.fiche(&mut srv, "bob");
+    let mut v: Value = serde_json::from_slice(a.jetons.as_ref().unwrap()).unwrap();
+    v["demande"].as_array_mut().unwrap().truncate(1);
+    a.jetons = Some(v.to_string().into_bytes());
+    srv.coupee = Some(JETONS);
+    a = a.rouvrir();
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    let e = Erreur::Conversations(conversations::Erreur::Refuse);
+    assert_eq!(a.demander(&mut srv, &f, ""), Err(e));
+    assert_eq!(srv.fiches["bob"].kps.len(), 19);
+    assert_eq!((a.creations.len(), depots(&srv, &b)), (0, 0));
+    assert!(a.conversations().is_empty());
 }
 
 /// La réserve est remplie à l'ouverture, bien avant d'être dépensée ; après une dépense elle est
@@ -3066,39 +3072,6 @@ fn reserve_gardee_illisible_vide() {
     a = a.rouvrir();
     assert_eq!(a.trouvable(&mut srv), Ok(()));
     assert_eq!(srv.emis, emis);
-}
-
-/// Création lancée par l'app, jeton refusé par le serveur des boîtes : l'app reçoit `Jeton` et la
-/// réserve de demande est jetée, comme pour une demande envoyée par les contacts.
-#[test]
-fn jeton_refuse_a_une_creation_de_l_app_reserve_jetee() {
-    let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
-    let b = App::compte(&mut srv, "bob");
-    let nous = unb64u(a.etat()["identite"].as_str().unwrap()).unwrap();
-    let nous = IdentiteCompte::importer(&nous).unwrap();
-    let kp = &srv.fiches["bob"].kps[1];
-    let (c, _) = shhdrop_salon::creer_conversation(&nous, kp, &b.ik()).unwrap();
-    a.boite_refusee = Some(5);
-    let actions = a.envoyer(Evenement::Conversations(conversations::Evenement::Creer {
-        demande: 7,
-        conversation: Box::new(c),
-        qr: false,
-        pseudo: "bob".into(),
-    }));
-    a.derouler(&mut srv, actions);
-    assert_eq!(
-        a.conv_reponses.remove(&7),
-        Some(Err(conversations::Erreur::Jeton))
-    );
-    let emis = srv.emis;
-    assert!(
-        a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
-            .unwrap()
-            .is_some()
-    );
-    assert_eq!(srv.emis, [emis[0], emis[1] + 6]);
-    assert_eq!(gardes(&a).map(|l| l.len()), [2, 5]);
 }
 
 // ------------------------------------------------------------ part 4b : demandes reçues
@@ -3916,7 +3889,8 @@ const RECULE: Erreur = Erreur::Coffre(ErreurEcriture::Recule);
 fn bloquer_contact(srv: &mut Serveur, a: &mut App, ik: Ik) -> Result<(), conversations::Erreur> {
     a.demande += 1;
     let demande = a.demande;
-    let e = conversations::Evenement::Bloquer { demande, ik };
+    let nom = "Nom affiché".into();
+    let e = conversations::Evenement::Bloquer { demande, ik, nom };
     let actions = a.envoyer(Evenement::Conversations(e));
     a.derouler(srv, actions);
     a.conv_reponses
@@ -4374,6 +4348,10 @@ fn forger(a: &mut App) {
                 ok: true,
             });
             faux.push(C::Jeton { demande: d, jeton });
+            faux.push(C::DemandeDeposee {
+                demande: d,
+                issue: conversations::Depot::Refus,
+            });
         }
     }
     for e in faux {
@@ -4402,8 +4380,9 @@ fn derouler_avec_faux(srv: &mut Serveur, a: &mut App, actions: Vec<Action>) {
     }
 }
 
-/// `CoffreEcrit`, `CoffreChange`, `Jeton` et `BlocagesRanges` venus de l'app sont refusés, à
-/// chaque pas d'une demande puis d'un blocage : rien ne part, rien n'est cru écrit.
+/// `CoffreEcrit`, `CoffreChange`, `Jeton`, `BlocagesRanges` et `DemandeDeposee` venus de l'app
+/// sont refusés, à chaque pas d'une demande puis d'un blocage : rien ne part, rien n'est cru
+/// écrit ni déposé ; `Remplacee` ne retire pas la demande en cours.
 #[test]
 fn evenements_internes_envoyes_par_l_app_refuses() {
     let mut srv = Serveur::nouveau();
@@ -4413,6 +4392,13 @@ fn evenements_internes_envoyes_par_l_app_refuses() {
     let (d, actions) = a.lancer_demande(&f, "x");
     derouler_avec_faux(&mut srv, &mut a, actions);
     assert_eq!(a.demandees.remove(&d), Some(Ok(())));
+    let e = conversations::Evenement::Remplacee { ik: b.ik() };
+    assert!(a.envoyer(Evenement::Conversations(e)).is_empty());
+    let m = a.m.conversations().unwrap();
+    assert_eq!(
+        m.sortante(&b.ik()),
+        Some(conversations::Sortante::EnAttente)
+    );
     let l = b.relever(&mut srv).unwrap();
     assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
     parler(&mut srv, &mut a, &mut b);
@@ -4421,6 +4407,7 @@ fn evenements_internes_envoyes_par_l_app_refuses() {
     let e = conversations::Evenement::Bloquer {
         demande: d,
         ik: b.ik(),
+        nom: String::new(),
     };
     let actions = a.envoyer(Evenement::Conversations(e));
     derouler_avec_faux(&mut srv, &mut a, actions);
@@ -4466,6 +4453,9 @@ fn blocage_et_mention_hors_ligne_rejoues_a_l_ouverture_et_au_retour_du_reseau() 
         echanger(&mut srv, &mut [&mut a, &mut b]);
         let p = a.coffre();
         assert_eq!(p.bloques, [b.ik()]);
+        // Le nom affiché donné au blocage ne survit pas à l'arrêt de l'app.
+        let nom = if rouvrir { "" } else { "Nom affiché" };
+        assert_eq!(p.bloques_infos, [info(b.ik(), "bob", nom)]);
         assert!(p.contacts.is_empty() && p.conversations.is_empty() && a.disque.is_empty());
         assert_eq!(blocages_gardes(&a), 0);
         let p = b.coffre();
@@ -4550,7 +4540,7 @@ fn demande_vers_un_compte_qui_nous_a_bloques_refusee_sans_rien_envoyer() {
     let mut b = b.recharger_inscrit(&mut srv);
     let f = b.fiche(&mut srv, "alice");
     let (n, depenses) = (srv.journal.len(), srv.depenses.len());
-    assert_eq!(b.demander(&mut srv, &f, "x"), Err(Erreur::Bloque));
+    assert_eq!(b.demander(&mut srv, &f, "x"), Err(Erreur::BloquePar));
     assert_eq!((srv.journal.len(), srv.depenses.len()), (n, depenses));
     assert_eq!(depots(&srv, &a), 0);
     // Appareil qui ne le sait pas encore (coffre d'avant) : il l'apprend en relisant le coffre.
@@ -4563,7 +4553,7 @@ fn demande_vers_un_compte_qui_nous_a_bloques_refusee_sans_rien_envoyer() {
     });
     let f = b2.fiche(&mut srv, "alice");
     let n = srv.journal.len();
-    assert_eq!(b2.demander(&mut srv, &f, "x"), Err(Erreur::Bloque));
+    assert_eq!(b2.demander(&mut srv, &f, "x"), Err(Erreur::BloquePar));
     assert_eq!(srv.journal[n..], ["lecture"]);
     assert_eq!(depots(&srv, &a), 0);
 }
@@ -4653,6 +4643,122 @@ fn demande_bloquee_puis_debloquee_la_suivante_est_montree() {
     let mut b = b.recharger_inscrit(&mut srv);
     let l = demander_a(&mut srv, &mut b, "alice", &mut a);
     assert_eq!(l[0].sorte, Decision::Nouvelle);
+}
+
+/// Entrée de la page « Personnes bloquées », au jour du serveur.
+fn info(ik: Ik, pseudo: &str, nom: &str) -> Bloque {
+    Bloque {
+        ik,
+        pseudo: pseudo.into(),
+        nom: nom.into(),
+        depuis: JOUR,
+    }
+}
+
+/// Page « Personnes bloquées » : pseudo du contact (ou de la demande), nom affiché donné par
+/// l'app et jour du serveur écrits au blocage, retirés au déblocage ; champ absent s'il est vide.
+#[test]
+fn bloques_infos_ecrites_au_blocage_retirees_au_deblocage() {
+    let mut srv = Serveur::nouveau();
+    let (mut a, b) = bloques(&mut srv);
+    let bob = info(b.ik(), "bob", "Nom affiché");
+    assert_eq!(a.coffre().bloques_infos, std::slice::from_ref(&bob));
+    let mut c = App::compte(&mut srv, "chloe");
+    let l = demander_a(&mut srv, &mut c, "alice", &mut a);
+    assert_eq!(a.bloquer(&mut srv, &l[0]), Ok(()));
+    let chloe = info(c.ik(), "chloe", "");
+    assert_eq!(a.coffre().bloques_infos, [bob, chloe.clone()]);
+    assert_eq!(a.debloquer(&mut srv, b.ik()), Ok(()));
+    assert_eq!(a.coffre().bloques_infos, [chloe]);
+    assert_eq!(a.debloquer(&mut srv, c.ik()), Ok(()));
+    assert!(!contient(&a.coffre.borrow().1, b"bloques"));
+}
+
+/// Déjà bloqué sur un autre appareil pendant qu'on bloque ici : une seule entrée, la première.
+#[test]
+fn bloques_infos_deja_ecrites_ailleurs_gardees() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    a.ailleurs_au = Some((1, |p| {
+        let ik = *p.contacts[0].ik();
+        p.bloques.push(ik);
+        p.bloques_infos.push(Bloque {
+            ik,
+            pseudo: "bob".into(),
+            nom: "Ailleurs".into(),
+            depuis: 1,
+        });
+    }));
+    assert_eq!(bloquer_contact(&mut srv, &mut a, b.ik()), Ok(()));
+    let p = a.coffre();
+    assert_eq!((p.bloques.len(), p.contacts.len()), (1, 0));
+    let [x] = &p.bloques_infos[..] else {
+        panic!("une entrée attendue");
+    };
+    assert_eq!((x.nom.as_str(), x.depuis), ("Ailleurs", 1));
+}
+
+/// Débloqué, celui qui bloquait redemande : chez l'autre, qui garde la mention et l'ancien
+/// contact, la demande est montrée comme une première ; acceptée, la mention s'en va et le
+/// contact est remplacé ; bloquée, mention et ancien contact s'en vont aussi.
+#[test]
+fn demande_de_qui_nous_a_bloques_montree_comme_une_premiere() {
+    for accepter in [true, false] {
+        let mut srv = Serveur::nouveau();
+        let (mut a, mut b) = bloques(&mut srv);
+        assert_eq!(a.debloquer(&mut srv, b.ik()), Ok(()));
+        let mut a = a.recharger_inscrit(&mut srv);
+        let l = demander_a(&mut srv, &mut a, "bob", &mut b);
+        assert_eq!((l.len(), l[0].sorte), (1, Decision::Nouvelle));
+        assert_eq!(
+            (b.coffre().bloque_par, b.contacts().len()),
+            (vec![a.ik()], 1)
+        );
+        if accepter {
+            assert_eq!(b.accepter(&mut srv, &l[0]), Ok(()));
+            let p = b.coffre();
+            assert!(p.bloque_par.is_empty() && p.bloques.is_empty());
+            assert_eq!(b.contacts(), [(a.ik(), "alice".to_owned(), false, JOUR)]);
+            assert_eq!(p.conversations.len(), 1);
+            parler(&mut srv, &mut a, &mut b);
+        } else {
+            assert_eq!(b.bloquer(&mut srv, &l[0]), Ok(()));
+            let p = b.coffre();
+            assert!(p.bloque_par.is_empty() && p.contacts.is_empty());
+            assert_eq!(p.bloques_infos, [info(a.ik(), "alice", "")]);
+        }
+    }
+}
+
+/// Compte bloqué d'ici : aucune demande vers lui (« débloque d'abord »), rien n'est lu, dépensé
+/// ni déposé ; un appareil qui l'apprend en relisant le coffre refuse de même ; débloqué, la
+/// demande part.
+#[test]
+fn demande_vers_un_compte_bloque_refusee_jusqu_au_deblocage() {
+    let mut srv = Serveur::nouveau();
+    let (a, b) = bloques(&mut srv);
+    let mut a = a.recharger_inscrit(&mut srv);
+    let f = a.fiche(&mut srv, "bob");
+    let (n, depenses) = (srv.journal.len(), srv.depenses.len());
+    assert_eq!(a.demander(&mut srv, &f, "x"), Err(Erreur::Bloque));
+    assert_eq!((srv.journal.len(), srv.depenses.len()), (n, depenses));
+    let mut a2 = a.autre_appareil();
+    let avant = a.coffre.borrow().clone();
+    ailleurs(&a.coffre, |p| p.bloques.clear());
+    assert_eq!(a2.trouvable(&mut srv), Ok(()));
+    ailleurs(&a.coffre, |p| {
+        p.bloques = Prive::de_json(&avant.1).unwrap().bloques
+    });
+    let f = a2.fiche(&mut srv, "bob");
+    let n = srv.journal.len();
+    assert_eq!(a2.demander(&mut srv, &f, "x"), Err(Erreur::Bloque));
+    assert_eq!(srv.journal[n..], ["lecture"]);
+    assert_eq!(depots(&srv, &b), 0);
+    assert_eq!(a2.debloquer(&mut srv, b.ik()), Ok(()));
+    assert_eq!(a2.demander(&mut srv, &f, "x"), Ok(()));
+    assert_eq!(depots(&srv, &b), 1);
 }
 
 /// Machine fermée : ni déblocage ni départ.

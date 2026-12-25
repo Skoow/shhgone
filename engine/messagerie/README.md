@@ -216,7 +216,8 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   seulement : état rangé, puis `Action::Appel { ik, message }` si c'est un message d'appel ; tout autre contenu, ou
   un refus du moteur : rien (l'état rangé est relu). `Evenement::Relais { ik }` → `Action::Relais` (identifiants
   du relais, `credential` secret de courte durée).
-- **Blocage** (part 4, conception du 24 décembre §7) : `Evenement::Bloquer { ik }`. Dans l'ordre : boîte et jeton
+- **Blocage** (part 4, conception du 24 décembre §7) : `Evenement::Bloquer { ik, nom }` (`nom` :
+  nom affiché, pour `bloques_infos`). Dans l'ordre : boîte et jeton
   de lecture ajoutés à `blocages` (`Action::Blocages`, la liste entière, que l'app écrit dans l'enregistrement de
   l'appareil ; réponse `BlocagesRanges`), coffre écrit (`Coffre::Bloquer` : l'autre aux bloqués, contact retiré,
   `S_conv` retiré, donc plus de retour par le point ; écrit même si le `S_conv` n'y est plus), enregistrement
@@ -485,7 +486,9 @@ restent à l'app, comme pour l'état gardé.
   refusé ; une entrée de liste est réécrite telle quelle, sans être remise en forme.
 
 Tests : `tests/coffres.rs`, 18 scénarios, dont les vecteurs communs du contenu, `engine/vectors/coffre-prive-v1.json`
-(écrits ici, rejoués par le site), avec le champ `bloque_par` (comptes qui nous ont bloqués, après `demandes`). Les 5 coffres de `engine/vectors/compte-v3.json` (ceux que lit
+(écrits ici, rejoués par le site), avec les champs `bloque_par` (comptes qui nous ont bloqués, après
+`demandes`) et `bloques_infos` (page « Personnes bloquées », en dernier : `ik`, `pseudo`, `nom`, `depuis`,
+ces quatre champs exactement, `ik` unique, écrit seulement s'il n'est pas vide). Les 5 coffres de `engine/vectors/compte-v3.json` (ceux que lit
 `web/src/account/vaults.test.ts`) sont scellés avec l'AES-256-GCM de RustCrypto (dépendance de test
 seulement) et comparés octet pour octet, puis rouverts ; le contenu reprend les scénarios de
 `vaults.test.ts` (« forme des coffres », « contenu du coffre de profil », « contenu du coffre privé »,
@@ -537,9 +540,10 @@ déchiffrer ou à chiffrer.
   conversations), avant chaque relève (qui échoue, sans lire la boîte de demandes, si le coffre ne se lit
   pas) et avant chaque demande envoyée ; l'app peut aussi le demander (`Evenement::RelireCoffre { demande }`,
   fin par `Action::CoffreRelu`).
-- **Événements internes** : `CoffreEcrit`, `CoffreChange`, `Jeton` et `BlocagesRanges` des conversations
-  sont donnés par `Contacts` ; envoyés par l'app (`Evenement::Conversations`), ils sont refusés : rien ne se
-  passe.
+- **Événements internes** : `CoffreEcrit`, `CoffreChange`, `Jeton`, `BlocagesRanges`, `Creer`, `Rejoindre`,
+  `DemandeDeposee` et `Remplacee` des conversations sont donnés par `Contacts` ; envoyés par l'app
+  (`Evenement::Conversations`), ils sont refusés : rien ne se passe. Une conversation ne se fait que par
+  `Demander` ou par une demande acceptée.
 - **Écritures** : celles de l'inscription, des décisions et des conversations sont des modifications
   rejouées sur le coffre du serveur après un conflit (3 envois au plus). Le trousseau neuf ne s'applique que
   si celui du coffre est encore celui qu'on a tourné, sinon `Coffre(Refusee)` : l'inscription refaite reprend
@@ -553,14 +557,21 @@ déchiffrer ou à chiffrer.
 - **Avant une demande** : le coffre est relu (niveau, code, entrée et contacts d'un autre appareil) ; contact
   accepté ailleurs entre-temps : `DejaDemande`, rien n'est dépensé.
 - **Blocage** : bloquer une demande ajoute l'`ik` aux bloqués du coffre ; bloquer un contact
-  (`conversations::Evenement::Bloquer`) l'ajoute aussi, retire le contact et le `S_conv`. Être bloqué (boîte
+  (`conversations::Evenement::Bloquer { demande, ik, nom }`) l'ajoute aussi, retire le contact et le `S_conv`.
+  Les deux retirent aussi l'ancien contact et la mention `bloque_par` de cet `ik`, et écrivent son entrée de
+  `bloques_infos` si elle n'y est pas : nom de compte (celui du contact, ou de la demande), nom affiché (`nom`
+  donné par l'app ; vide pour une demande), jour du serveur. Être bloqué (boîte
   fermée) : `ik` ajoutée à `bloque_par` (« Tu as été bloqué »), `S_conv` retiré, le contact reste sous la
   mention. Bloqués, refusés et contacts des règles d'une demande viennent du coffre.
-- **Blocage, suite** (D42-144, D42-146) : `Evenement::Debloquer { demande, ik }` retire `ik` des bloqués (ni
-  le contact ni les messages ne reviennent ; sa demande suivante est montrée comme une première) ;
+- **Blocage, suite** (D42-144, D42-146) : `Evenement::Debloquer { demande, ik }` retire `ik` des bloqués et
+  de `bloques_infos` (ni le contact ni les messages ne reviennent ; sa demande suivante est montrée comme une
+  première) ;
   `Evenement::Quitter { demande, ik }`, pour la discussion d'un compte qui nous a bloqués, retire sa mention
   de `bloque_par` et le contact ; fin par `Action::CoffreModifie`. Tant que la mention est là, une demande
-  vers ce compte est refusée (`Erreur::Bloque`, « aucune action possible ») sans rien lire ni dépenser.
+  vers ce compte est refusée (`Erreur::BloquePar`, « aucune action possible ») sans rien lire ni dépenser ;
+  vers un compte qu'on a bloqué, de même (`Erreur::Bloque`, « débloque d'abord »). La demande reçue d'un
+  compte qui nous a bloqués est montrée comme une première (`Nouvelle`) ; acceptée, la mention s'en va et
+  l'ancien contact est remplacé (décisions du propriétaire, 25 décembre 2026).
 - **Listes hors messagerie** (salons, reçus, rejoints, envois, pass) et mois de la clé vérifiée : gardés tels
   quels à chaque réécriture, sans événement pour les modifier.
 - **Retour en arrière** : un numéro plus petit que le plus grand vu (relecture, conflit, ouverture suivante)
@@ -576,14 +587,12 @@ Limites, écrites ici et dans la conception du 14 décembre, §6 :
   relève, à une demande envoyée ou à sa prochaine écriture (conflit) ; une demande déjà montrée, tranchée
   entre-temps sur un autre appareil, reste montrée jusqu'à l'ouverture suivante ;
 - débloquer un compte déjà débloqué ailleurs, ou quitter une discussion sans mention, rend `Coffre(Refusee)` ;
-- la page « Personnes bloquées » (D42-146) montre le nom, le nom de compte et la date : le coffre ne garde que
-  les `ik` des bloqués (format du site) ; où garder le reste n'est pas décidé ;
-- une demande reçue d'un compte qui nous a bloqués, tant que la discussion n'est pas quittée, est jetée comme
-  celle d'un contact (il l'est encore au coffre) ; ce qu'elle devrait devenir n'est pas décidé ;
-- une demande vers un compte que nous avons bloqué part sans le débloquer ; pas décidé non plus ;
+- `bloques_infos` (page « Personnes bloquées », D42-146) : pas d'entrée pour un compte bloqué depuis le site
+  (qui n'écrit que `bloques`) ; nom affiché vide pour une demande bloquée, ou si l'app s'est arrêtée entre le
+  blocage et l'écriture du coffre ; nom et nom de compte sont ceux du jour du blocage ;
 - un champ inconnu à la racine du coffre (version future) est perdu à la réécriture, comme sur le site.
 
-Tests : 25 scénarios de plus dans `tests/contacts.rs` (111 en tout), sur un faux serveur qui garde un coffre par
+Tests : 28 scénarios de plus dans `tests/contacts.rs` (114 en tout), sur un faux serveur qui garde un coffre par
 compte, partagé par ses appareils (numéro et JSON en clair : le chiffrement est le travail de l'app) : compte
 neuf, première lecture, hors ligne et session expirée, conflit pendant une décision (coffre relu, décision
 rejouée), conflit à chaque essai, relecture (bloqués, contacts et conversations d'un autre appareil), contact
@@ -591,7 +600,9 @@ accepté ailleurs, blocage d'un contact et mention gardée, mention malgré un c
 listes hors messagerie, refusés sans doublon, `S_conv` d'un autre appareil gardé, deux appareils inscrits en
 même temps, trousseau changé ailleurs, événements internes refusés, blocage et mention hors ligne rejoués
 (app rouverte, retour du réseau), coffre relu au premier plan, relève sans coffre lisible, demande vers un
-compte qui nous a bloqués, quitter (et déjà quittée ailleurs), débloquer (contact, demande), machine fermée. Les 86 scénarios d'avant passent sur le même faux serveur : « coffre changé
+compte qui nous a bloqués, quitter (et déjà quittée ailleurs), débloquer (contact, demande), machine fermée,
+`bloques_infos` (écrites, retirées, déjà écrites ailleurs), demande de qui nous a bloqués (acceptée, bloquée),
+demande vers un compte bloqué, création venue de l'app refusée. Les 86 scénarios d'avant passent sur le même faux serveur : « coffre changé
 ailleurs » y est une vraie écriture d'un autre appareil. Le faux serveur des boîtes ferme une boîte (`0x09`,
 `0x88`).
 
@@ -611,10 +622,12 @@ ne peut pas passer de fonction au moteur.
 - `CoffreProfil::valeur()` : le profil lu ou écrit en dernier (rien avant la première lecture ni après
   `Fermer`).
 
-Hors de cette part, pas décidé : le changement de pseudo (le serveur le valide d'abord, puis le coffre et
-l'entrée d'annuaire le portent ; la requête du compte n'est pas portée) ; `Contacts` reçoit toujours le pseudo
-de l'app (`Ouverture::pseudo`) au lieu de le lire ici ; la copie du réglage du verrou gardée sur l'appareil
-(lue avant le coffre) reste à l'app.
+Hors de cette part : le changement de pseudo, pas pour maintenant (décision du propriétaire, 25 décembre
+2026 ; le serveur le valide d'abord, puis le coffre et l'entrée d'annuaire le portent ; la requête du compte
+n'est pas portée) ; `Contacts` reçoit toujours le pseudo de l'app (`Ouverture::pseudo`, que l'app prend dans
+`CoffreProfil::valeur()`) : le lire ici ferait tenir deux coffres à `Contacts` et attendre le profil avant
+l'inscription ; la copie du réglage du verrou gardée sur l'appareil (lue avant le coffre) reste à l'app
+(confirmé le 25 décembre 2026).
 
 Tests : `tests/profil.rs`, 6 scénarios (chaque champ seul, deux appareils en même temps, photo trop grande,
 avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf, fermeture).
@@ -631,8 +644,7 @@ avant la lecture, hors ligne, session expirée, retour en arrière, compte neuf,
    à la fois, occupé, manqué ; le média reste à l'app.
 
 5. **Blocage, suite** : débloquer et quitter sont faits (« Cinquième tranche, part 3 ») ; restent le blocage
-   de toutes les identités (D42-156), le « nettoyage pour nous deux » (pas de format), et les points pas
-   décidés listés dans les limites de la part 3.
+   de toutes les identités (D42-156) et le « nettoyage pour nous deux » (pas de format).
 
 Chaque tranche suit la même forme : un module, ses événements et ses actions, les scénarios du test TypeScript
 repris sous le même nom, un fichier de vecteurs « événements → actions ». Quand plusieurs modules existeront,
