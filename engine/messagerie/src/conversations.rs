@@ -165,9 +165,15 @@ pub enum Coffre {
         verifie: bool,
         s_conv: Zeroizing<[u8; 32]>,
     },
-    /// L'autre a fermé la boîte, ou elle n'existe plus : mention « Tu as été bloqué » à garder
-    /// pour `ik`, et ce `S_conv` retiré s'il y est encore.
+    /// L'autre a fermé la boîte : mention « Tu as été bloqué » à garder pour `ik`, et ce `S_conv`
+    /// retiré s'il y est encore.
     Bloque {
+        ik: Ik,
+        s_conv: Option<Zeroizing<[u8; 32]>>,
+    },
+    /// La boîte n'existe plus, sans annonce de fermeture (purgée) : ce `S_conv` retiré s'il y est
+    /// encore, aucune mention.
+    Terminee {
         ik: Ik,
         s_conv: Option<Zeroizing<[u8; 32]>>,
     },
@@ -378,7 +384,23 @@ pub enum Action {
         resultat: Result<Option<Id>, Erreur>,
     },
     Signaler(Signal),
+    /// La conversation avec `ik` est effacée parce que sa boîte n'existe plus, sans annonce de
+    /// fermeture : « Conversation terminée », rien ne dit s'il y a eu blocage.
+    Terminee {
+        ik: Ik,
+    },
     Statut(Statut),
+}
+
+/// Par qui une conversation finit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Par {
+    /// Nous bloquons.
+    Nous,
+    /// L'autre a fermé la boîte (« Tu as été bloqué »).
+    Autre,
+    /// Boîte disparue sans annonce (« Conversation terminée »).
+    Purge,
 }
 
 enum Sorte {
@@ -390,10 +412,8 @@ enum Sorte {
         inconnue: bool,
         signale: bool,
     },
-    /// Conversation finie : effacée ; `mention` : par l'autre (« Tu as été bloqué »).
-    Finir {
-        mention: bool,
-    },
+    /// Conversation finie : effacée.
+    Finir(Par),
     Appel(Secret),
     Volatile(Vec<u8>),
     Profil,
@@ -575,7 +595,7 @@ pub struct Conversations {
     /// Noms affichés des comptes bloqués depuis l'ouverture.
     noms: BTreeMap<Ik, String>,
     /// Boîtes fermées par l'autre depuis l'ouverture.
-    finies: BTreeSet<IdBoite>,
+    finies: BTreeMap<IdBoite, Par>,
     /// Boîtes dont le serveur a répondu à la fermeture.
     closes: BTreeSet<IdBoite>,
     /// Écritures de `blocages` attendues ; avec la demande et la boîte d'un `Bloquer`.
@@ -703,7 +723,7 @@ impl Conversations {
             bloquees: o.blocages.iter().map(|b| b.boite).collect(),
             blocages: o.blocages,
             noms: BTreeMap::new(),
-            finies: BTreeSet::new(),
+            finies: BTreeMap::new(),
             closes: BTreeSet::new(),
             listes: BTreeMap::new(),
             fermetures: BTreeMap::new(),
@@ -738,8 +758,7 @@ impl Conversations {
             let (accepte, ecartee) = (g.accepte, g.perdue || echue(cx, g));
             if m.bloquees.contains(&boite) {
                 // Bloquée, coupée avant l'effacement.
-                let sorte = Sorte::Finir { mention: false };
-                m.ajouter(cx, boite, sorte, Fin::Rien, &mut out);
+                m.ajouter(cx, boite, Sorte::Finir(Par::Nous), Fin::Rien, &mut out);
                 continue;
             }
             if !accepte && g.perdue {
@@ -1161,7 +1180,7 @@ impl Conversations {
             // Fermée par l'autre : conversation finie, mention gardée.
             Signal::BoiteFermee(b) => {
                 if self.garde.convs.contains_key(&b) && !self.bloquees.contains(&b) {
-                    self.terminer(cx, b, out);
+                    self.terminer(cx, b, Par::Autre, out);
                 }
             }
             Signal::Fermeture(_) => {}
@@ -1371,13 +1390,14 @@ impl Conversations {
                 return Ok(Lance::Rien);
             }
             // Par l'autre : mention gardée ; par nous : bloqué, contact retiré.
-            Sorte::Finir { mention } => {
+            Sorte::Finir(par) => {
                 let ik = g.ik_autre;
                 let de_la_boite = |s: &&Zeroizing<[u8; 32]>| *cles_boite(s).boite() == boite;
                 let s_conv = self.coffre.get(&ik).filter(de_la_boite).cloned();
-                let coffre = match mention {
-                    true => Coffre::Bloque { ik, s_conv },
-                    false => Coffre::Bloquer {
+                let coffre = match par {
+                    Par::Autre => Coffre::Bloque { ik, s_conv },
+                    Par::Purge => Coffre::Terminee { ik, s_conv },
+                    Par::Nous => Coffre::Bloquer {
                         ik,
                         s_conv,
                         nom: self.noms.get(&ik).cloned().unwrap_or_default(),
@@ -1825,7 +1845,9 @@ impl Conversations {
                 self.coffre.insert(ik, s_conv);
                 self.contacts.insert(ik);
             }
-            Coffre::Bloque { ik, s_conv } | Coffre::Bloquer { ik, s_conv, .. } => {
+            Coffre::Bloque { ik, s_conv }
+            | Coffre::Terminee { ik, s_conv }
+            | Coffre::Bloquer { ik, s_conv, .. } => {
                 if s_conv.is_some() && self.coffre.get(&ik) == s_conv.as_ref() {
                     self.coffre.remove(&ik);
                     self.contacts.remove(&ik);
@@ -1949,6 +1971,9 @@ impl Conversations {
                 self.demandees.remove(&g.ik_autre);
                 if signale {
                     self.abandonnees.insert(g.ik_autre);
+                }
+                if self.finies.get(&boite) == Some(&Par::Purge) {
+                    out.push(Action::Terminee { ik: g.ik_autre });
                 }
             }
             if let Some(c) = self.cours.remove(&boite) {
@@ -2136,10 +2161,11 @@ impl Conversations {
             return self.fermeture_repondue(cx, boite, resultat, out);
         }
         if let Some(boite) = self.verifs.remove(&id) {
-            // La boîte n'existe plus (purgée) : conversation finie. Elle existe encore : nos
-            // lecteurs ont été remplacés (autre appareil du compte), rien n'est effacé.
+            // La boîte n'existe plus (purgée) : conversation terminée, sans mention. Elle existe
+            // encore : nos lecteurs ont été remplacés (autre appareil du compte), rien n'est
+            // effacé.
             if matches!(resultat, Ok(Resultat::PointInconnu)) {
-                self.terminer(cx, boite, out);
+                self.terminer(cx, boite, Par::Purge, out);
             }
             return;
         }
@@ -2735,8 +2761,13 @@ impl Conversations {
             });
         }
         self.retours.remove(&boite);
-        let sorte = Sorte::Finir { mention: false };
-        self.ajouter(cx, boite, sorte, Fin::Bloquer(demande), out);
+        self.ajouter(
+            cx,
+            boite,
+            Sorte::Finir(Par::Nous),
+            Fin::Bloquer(demande),
+            out,
+        );
         self.fermer_boite(cx, boite, out);
     }
 
@@ -2786,24 +2817,23 @@ impl Conversations {
         }
     }
 
-    /// Conversation finie par l'autre (boîte fermée ou disparue) : effacée, mention gardée.
-    fn terminer(&mut self, cx: &Cx, boite: IdBoite, out: &mut Vec<Action>) {
-        self.finies.insert(boite);
+    /// Conversation finie sans nous : effacée. Boîte fermée par l'autre : mention gardée ; boîte
+    /// disparue : aucune mention.
+    fn terminer(&mut self, cx: &Cx, boite: IdBoite, par: Par, out: &mut Vec<Action>) {
+        self.finies.insert(boite, par);
         self.retours.remove(&boite);
-        let sorte = Sorte::Finir { mention: true };
-        self.ajouter(cx, boite, sorte, Fin::Rien, out);
+        self.ajouter(cx, boite, Sorte::Finir(par), Fin::Rien, out);
     }
 
     /// Conversations bloquées depuis l'ouverture, d'ici ou par l'autre : fin rejouée pour celles
     /// restées sur l'appareil (coffre pas écrit, effacement raté) ; rien pour les autres.
     fn refinir(&mut self, cx: &Cx, out: &mut Vec<Action>) {
-        let d_ici = self.bloquees.iter().map(|b| (*b, false));
-        let subies = self.finies.iter().map(|b| (*b, true));
-        let l: Vec<(IdBoite, bool)> = d_ici.chain(subies).collect();
-        for (boite, mention) in l {
+        let d_ici = self.bloquees.iter().map(|b| (*b, Par::Nous));
+        let subies = self.finies.iter().map(|(b, par)| (*b, *par));
+        let l: Vec<(IdBoite, Par)> = d_ici.chain(subies).collect();
+        for (boite, par) in l {
             self.retours.remove(&boite);
-            let sorte = Sorte::Finir { mention };
-            self.ajouter(cx, boite, sorte, Fin::Rien, out);
+            self.ajouter(cx, boite, Sorte::Finir(par), Fin::Rien, out);
         }
     }
 

@@ -89,8 +89,8 @@ ils n'existent que dans ce crate.
 - Limites : le refus 9 d'une trame volatile porte un identifiant nul et n'est pas relié à une boîte (l'annonce
   `0x88` l'a déjà dit à tout abonné) ; la liste des boîtes finies ne vit que le temps du transport (à un
   nouveau lancement, si l'app se réabonnait, le serveur redirait `0x88`) ; une boîte purgée par le serveur répond
-  « boîte inconnue » (`Etape::Refus`), que la couche des conversations devra traiter comme une conversation finie
-  (conception §12).
+  « boîte inconnue » (`Etape::Refus`), que la couche des conversations traite comme une conversation terminée,
+  sans mention (« Bloqué », troisième tranche).
 
 Écarts voulus avec le site, tous sans effet sur les octets échangés avec un serveur honnête :
 
@@ -227,9 +227,15 @@ décembre 2026), donc pas de vecteurs d'octets pour ce module.
   inconnue) **et** que l'enregistrement est effacé.
 - **Bloqué** (part 4) : `BoiteFermee` (à l'abonnement ou en direct) sur une boîte que nous n'avons pas bloquée :
   `Action::Coffre { quoi: Bloque { ik, s_conv } }` (mention « Tu as été bloqué » à garder, `S_conv` retiré), puis
-  enregistrement effacé. Abonnement refusé d'une conversation acceptée : le point est lu une fois ; « boîte
-  inconnue » (purgée) : même fin ; la boîte existe encore (nos lecteurs ont été remplacés par un autre appareil du
-  compte) : rien n'est effacé, `Remise::RefuseBoite` comme avant.
+  enregistrement effacé. Abonnement refusé d'une conversation acceptée : le point est lu une fois ; la boîte
+  existe encore (nos lecteurs ont été remplacés par un autre appareil du compte) : rien n'est effacé,
+  `Remise::RefuseBoite` comme avant.
+- **Boîte disparue sans annonce** (décision du propriétaire, 25 décembre 2026 ; conception du 24 décembre §7) :
+  le point répond « boîte inconnue » (purge après 430 jours, ou blocage si ancien que la boîte fermée a été
+  purgée) : `Action::Coffre { quoi: Terminee { ik, s_conv } }` (`S_conv` retiré, **aucune mention**), puis
+  enregistrement effacé, puis `Action::Terminee { ik }` : l'app affiche « Conversation terminée ». Rejoué comme
+  la mention si le coffre ne s'écrit pas. « Tu as été bloqué » n'est écrit que sur l'annonce `0x88` ou le refus 9
+  (`BoiteFermee`).
 - **Demande ratée** (décision du 25 décembre 2026) : l'enregistrement est d'abord rangé `perdue`, puis le `S_conv`
   retiré du coffre et l'enregistrement effacé ; si le coffre ne s'écrit pas, c'est rejoué à l'ouverture suivante.
 
@@ -239,7 +245,11 @@ Limites de cette part, écrites ici :
   suivante (mention « bloqué », coffre d'un blocage, retrait d'une demande ratée), sauf pour une demande ratée
   avant que son état soit rangé (un `S_conv` sans enregistrement peut rester au coffre, jamais montré « en
   attente ») ;
-- une boîte purgée faute d'activité (430 jours) finit comme une boîte fermée : la mention dit « bloqué » ;
+- « Conversation terminée » n'est dite qu'une fois, par `Action::Terminee`, et n'est gardée nulle part : une app
+  fermée à ce moment-là, ou un autre appareil du compte dont la conversation est déjà effacée, ne l'affiche pas ;
+  le contact reste au coffre privé, sans conversation ni mention (`Quitter` le refuse, faute de mention : voir
+  les décisions à prendre) ; une personne bloquée absente si longtemps que la boîte fermée est purgée lit ce
+  message neutre ;
 - la liste `blocages` pas réécrite après la réponse du serveur : la fermeture est redemandée à l'ouverture
   suivante (le serveur répond « fermée ») ;
 - une trame volatile reçue pendant un retour par le point attend la fin du retour dans la file de sa boîte ;

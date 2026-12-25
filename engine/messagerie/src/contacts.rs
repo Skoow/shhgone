@@ -274,6 +274,7 @@ impl Ecriture {
                         ajouter(&mut p.bloque_par, *ik);
                         retirer_conversation(p, ik, s_conv.as_ref());
                     }
+                    C::Terminee { ik, s_conv } => retirer_conversation(p, ik, s_conv.as_ref()),
                     C::Bloquer { ik, s_conv, nom } => {
                         let contact = p.contacts.iter().find(|x| x.ik() == ik);
                         let pseudo = contact.map(|x| x.pseudo().to_owned()).unwrap_or_default();

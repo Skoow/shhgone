@@ -650,6 +650,8 @@ struct App {
     disque: BTreeMap<[u8; 16], (u64, Vec<u8>)>,
     /// Messages reçus.
     recus: Vec<String>,
+    /// « Conversation terminée » dites par le moteur.
+    terminees: Vec<[u8; 32]>,
     relevees: BTreeMap<u64, Result<Vec<DemandeRecue>, Erreur>>,
     tranchees: BTreeMap<u64, Result<(), Erreur>>,
     /// Écritures du coffre retenues (ni faites ni répondues) tant que c'est vrai.
@@ -728,6 +730,7 @@ impl App {
             connexion: None,
             disque: BTreeMap::new(),
             recus: Vec::new(),
+            terminees: Vec::new(),
             relevees: BTreeMap::new(),
             tranchees: BTreeMap::new(),
             retenir_coffre: false,
@@ -1146,6 +1149,10 @@ impl App {
                     }
                     A::Envoyer { octets, .. } => {
                         srv.boite_recu(self.numero, &octets);
+                        return None;
+                    }
+                    A::Terminee { ik } => {
+                        self.terminees.push(ik);
                         return None;
                     }
                     _ => return None,
@@ -4086,6 +4093,26 @@ fn relecture_bloques_contacts_et_conversations_viennent_du_coffre() {
     assert_eq!(b1.relire(&mut srv), Ok(()));
     assert!(avec(&b1));
     parler(&mut srv, &mut a, &mut b2);
+}
+
+/// La boîte de la conversation disparaît du serveur sans annonce de fermeture (purge) : chez B,
+/// « Conversation terminée », `S_conv` retiré du coffre, aucune mention « Tu as été bloqué » ; le
+/// contact reste au coffre.
+#[test]
+fn boite_disparue_sans_annonce_conversation_terminee_aucune_mention_au_coffre() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let mut b = App::compte(&mut srv, "bob");
+    lier(&mut srv, &mut a, &mut b);
+    srv.boites.clear();
+    let b = b.recharger_inscrit(&mut srv);
+    assert_eq!(b.terminees, [a.ik()]);
+    let p = b.coffre();
+    assert!(p.bloque_par.is_empty() && p.bloques.is_empty() && p.conversations.is_empty());
+    assert_eq!(b.contacts().len(), 1);
+    assert!(b.disque.is_empty());
+    assert!(!b.m.conversations().unwrap().avec(&a.ik()));
+    assert!(b.m.prive().unwrap().bloque_par.is_empty());
 }
 
 /// A bloque son contact B. Chez A : B aux bloqués du coffre, contact et `S_conv` retirés.

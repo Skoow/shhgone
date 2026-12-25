@@ -207,6 +207,8 @@ struct Part4 {
     blocages_rates: u32,
     /// Mentions « Tu as été bloqué » gardées au coffre.
     mentions: Vec<Ik>,
+    /// « Conversation terminée » dites par le moteur.
+    terminees: Vec<Ik>,
     /// Bloqués du coffre.
     bloques: Vec<Ik>,
     appels: Vec<(Ik, Message)>,
@@ -609,6 +611,10 @@ impl Monde {
                             app.coffre.retain(|x| x.0 != ik || Some(x.1) != s);
                             app.p4.mentions.push(ik);
                         }
+                        Coffre::Terminee { ik, s_conv } => {
+                            let s = s_conv.map(|s| *s);
+                            app.coffre.retain(|x| x.0 != ik || Some(x.1) != s);
+                        }
                         Coffre::Bloquer { ik, s_conv, .. } => {
                             let s = s_conv.map(|s| *s);
                             app.coffre.retain(|x| x.0 != ik || Some(x.1) != s);
@@ -654,6 +660,7 @@ impl Monde {
                 }
                 Action::Statut(s) => self.apps[i].statuts.push(s),
                 Action::Signaler(_) => {}
+                Action::Terminee { ik } => self.apps[i].p4.terminees.push(ik),
             }
         }
     }
@@ -2834,15 +2841,47 @@ fn blocage_coffre_pas_ecrit_rejoue_a_l_ouverture() {
     assert!(m.apps[A].p4.blocages.is_empty());
 }
 
-/// Boîte disparue du serveur (purgée après la fermeture) : conversation finie, mention gardée.
-/// Boîte encore là mais lecteurs remplacés (autre appareil du compte) : rien n'est effacé.
+/// Boîte disparue du serveur sans annonce de fermeture (purgée) : conversation effacée,
+/// « Conversation terminée », aucune mention « Tu as été bloqué ». Boîte encore là mais lecteurs
+/// remplacés (autre appareil du compte) : rien n'est effacé.
 #[test]
-fn boite_inconnue_apres_purge_conversation_finie() {
+fn boite_inconnue_apres_purge_conversation_terminee_sans_mention() {
     let (mut m, boite) = Monde::nouveau();
     m.tuer(B);
     m.serveur.boites.remove(&boite);
     m.ouvrir(B);
+    let b = &m.apps[B];
+    assert!(b.disque.is_empty() && b.coffre.is_empty());
+    assert!(b.p4.mentions.is_empty() && b.p4.bloques.is_empty());
+    assert_eq!(b.p4.terminees, [ik(1)]);
+    assert!(!m.moteur(B).avec(&ik(1)));
+    assert_eq!(m.ecrire(B, "x", 5), Err(Erreur::ConversationInconnue));
+    // Dit une fois : rien de plus à l'ouverture suivante.
+    m.tuer(B);
+    m.ouvrir(B);
+    assert_eq!(m.apps[B].p4.terminees, [ik(1)]);
+    assert!(m.apps[B].p4.mentions.is_empty());
+
+    // Coffre pas écrit : rejoué au retour du réseau, toujours sans mention.
+    let (mut m, boite) = Monde::nouveau();
+    m.tuer(B);
+    m.serveur.boites.remove(&boite);
+    m.apps[B].coffre_rate = 1;
+    m.ouvrir(B);
+    assert_eq!(
+        (m.apps[B].disque.len(), m.apps[B].p4.terminees.len()),
+        (1, 0)
+    );
+    m.ev(B, |_| Evenement::ReseauRevenu);
+    let b = &m.apps[B];
+    assert!(b.disque.is_empty() && b.coffre.is_empty() && b.p4.mentions.is_empty());
+    assert_eq!(b.p4.terminees, [ik(1)]);
+
+    // Fermée par l'autre (annonce) : mention, et pas « Conversation terminée ».
+    let (mut m, _) = Monde::nouveau();
+    assert_eq!(m.bloquer(A), Ok(None));
     m.finie(B, true);
+    assert!(m.apps[B].p4.terminees.is_empty());
 
     let (mut m, boite) = Monde::nouveau();
     m.tuer(B);

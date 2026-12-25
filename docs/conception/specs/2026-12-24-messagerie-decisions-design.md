@@ -182,10 +182,10 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   (D42-146) n'a pas encore de format : à concevoir avec la boîte d'envoi.
   Dans le moteur des apps (25 décembre) : la liste `blocages` de l'enregistrement de l'appareil garde, pour chaque
   blocage, la boîte et notre jeton de lecture (la conversation est déjà effacée) ; elle n'est vidée que lorsque le
-  serveur a répondu et que la conversation est effacée. Une boîte **inconnue** du serveur (purgée) finit la
-  conversation comme une boîte fermée ; pour ne pas la confondre avec des lecteurs remplacés par un autre téléphone
+  serveur a répondu et que la conversation est effacée. Une boîte **inconnue** du serveur (purgée) termine la
+  conversation sans mention (« Boîte disparue sans annonce de fermeture », plus bas) ; pour ne pas la confondre avec des lecteurs remplacés par un autre téléphone
   du compte (même refus à l'abonnement), le téléphone lit d'abord le point de reprise : seule la réponse « boîte
-  inconnue » efface. Limite : une boîte purgée faute d'activité (430 jours) affiche aussi « Tu as été bloqué ».
+  inconnue » efface.
   Coffre privé (25 décembre) : qui bloque écrit l'autre dans `bloques` et retire contact et `S_conv` ; qui est
   bloqué garde l'autre dans `bloque_par`, contact compris, jusqu'à ce qu'il quitte la discussion (mention et
   contact retirés) ; tant que la mention est là, le moteur refuse toute demande vers ce compte ; débloquer
@@ -203,7 +203,10 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   seulement « boîte inconnue » (purge après 430 jours sans activité, ou blocage si ancien que la boîte fermée a été purgée),
   le téléphone ne peut pas savoir s'il y a eu blocage : il efface la conversation et affiche « Conversation terminée »,
   sans écrire de mention. « Tu as été bloqué » n'est affiché que sur l'annonce de fermeture (`0x88`). Limite : une
-  personne bloquée absente très longtemps voit le message neutre.
+  personne bloquée absente très longtemps voit le message neutre. Moteur des apps (`engine/messagerie`, 25
+  décembre 2026) : fait, `Action::Terminee { ik }` après l'effacement ; le message n'est dit qu'une fois et n'est
+  gardé nulle part, et le contact reste au coffre privé sans conversation ni mention (à trancher : le retirer, ou
+  laisser « Quitter » le faire).
 
 ## 8. Vérification
 
