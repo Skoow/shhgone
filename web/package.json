@@ -24,7 +24,7 @@
     "@axe-core/playwright": "4.14.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/mona-sans": "5.3.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "@types/node": "26.6.12",
     "happy-dom": "21.0.4",
