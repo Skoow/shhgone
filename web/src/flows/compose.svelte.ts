@@ -5,7 +5,7 @@
 // Nettoyage (spec §35.2 ; D41-23) : jamais à l'ajout (plus de réglage automatique) ; un fichier ajouté part tel quel (« Original ») tant que la
 // personne ne le nettoie pas (`clean`, balai ou « Tout nettoyer », après confirmation). Échec,
 // format non pris en charge : l'élément part sans clic, marqué « Non nettoyé » avec sa raison.
-import { CONTENT_MAX, DATA_CHUNKS, MANIFEST_MAX, MAX_ITEMS, NAME_MAX, TEXT_MAX, TITLE_MAX, chunksNeeded, cleanName, isRiskyName, segmentsOfChunks, type Item } from "../index";
+import { CONTENT_MAX, DATA_CHUNKS, MANIFEST_MAX, MAX_ITEMS, NAME_MAX, TITLE_MAX, chunksNeeded, cleanName, isRiskyName, segmentsOfChunks, type Item } from "../index";
 import { isCleanFailure, isUnsupportedFormat, manifestClean, type ItemCleanState } from "../media/clean-label";
 import { AV_FORMATS, DOC_FORMATS, IMAGE_FORMATS, detectFormat, type Format } from "../media/format";
 import { stripMetadata, type CleanFamily, type StripResult } from "../media/strip";

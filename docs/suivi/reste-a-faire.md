@@ -1,6 +1,6 @@
 # Reste à faire
 
-Mis à jour le 24 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
+Mis à jour le 25 décembre 2026. Point d'entrée unique du suivi : c'est le seul fichier à lire pour reprendre.
 Une ligne par tâche, avec l'endroit où elle est décrite. Une tâche faite est retirée, pas cochée.
 
 Abréviations : « MSG » = `docs/conception/specs/2026-12-14-messagerie-design.md` ; « DEC » =
@@ -19,6 +19,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - Tests navigateur des salons aux scénarios périmés (8, relevés le 19 décembre) : à reprendre ou à retirer avec les
   salons (`docs/suivi/2026-12-19-reprise.md`, tâche 14).
 - Propriétaire : installer cosign v3.1.6 sur le serveur avant la prochaine installation, dans l'ordre du README (§3.2).
+- Nettoyage du code fait le 25 décembre (code mort, imports, textes de durée ; `noUnusedLocals` l'empêche de revenir). Restent, avec
+  les écrans de la messagerie : `hex` et `egal` recopiés (une seule version dans `web/src/engine/pure.ts`).
 - Avant de publier la nouvelle page d'accueil : ce qu'elle montre doit exister dans le produit (journal, 23 décembre ;
   `docs/conception/specs/2026-12-16-accueil-design.md`).
 
@@ -37,8 +39,6 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 
 ## 3. Exactitude
 
-- Pages du site : « 13 mois » sans connexion, alors que le code efface à 14 mois (`web/src/routes/pages/content.ts`,
-  `server/internal/compte/effacement.go`) ; à aligner après la décision du §7.
 - Offres Plus et Pro encore affichées par le site alors qu'elles n'existent plus (`web/src/routes/Offres.svelte`,
   `Achat.svelte` ; journal, 16 décembre au soir) ; conception du paiement à nettoyer.
 - Écarts DEC §14 à reporter dans MSG, section par section, au moment de coder.
@@ -69,7 +69,7 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
    (MSG §5 ; journal §5 et « étape 2 : restes »).
 6. Fichiers jusqu'à 5 Go, parcours « Télécharger ? », test `fichier_efface_a_la_fin_du_minuteur` (MSG §9 ; journal,
    16 décembre au soir).
-7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; nombre de personnes au §7).
+7. Appels de groupe (MSG §9 ; DEC D42-138, D42-151 ; 8 personnes au plus, audio et vidéo).
 8. Identités multiples : sous-projet à part, avec conception et revue de sécurité (DEC §6, §14).
 9. Message protégé et question (DEC D42-130 à D42-133).
 10. Blocage à deux, signalement proposé avant le blocage, suppression du compte, options de confidentialité
@@ -78,7 +78,8 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
     traduction, lecture d'un vocal, voix, position et Famille, rendez-vous sûr, récupération par des proches
     (DEC §2 à §4, §8, §9 ; journal §5).
 12. Paiement, après la décision du §7 (MSG §12).
-13. Apps iOS et Android : moteur Rust, Flutter, notifications vides, appels du système, verrou et code de détresse,
+13. Apps iOS et Android : moteur Rust, Flutter, notifications vides, appels du système, verrou (Face ID ou code du téléphone, sans code propre à l'app),
+   « Tout effacer » et son raccourci (DEC §9 bis-3),
     captures, version minimale des apps dans l'API (MSG §14 ; journal, 17, 19 et 20 décembre).
 14. Lancement : page d'accueil, conditions et confidentialité, fiches des magasins, publication de l'éditeur ; retrait de
     « Partages », puis en dernier des salons du site (D42-122, D42-149) avec la copie de `server/internal/salon/connexion.go`
@@ -139,9 +140,6 @@ Essais sur de vrais téléphones
 ## 7. Décisions en attente
 
 Contradictions entre documents
-- Pseudo libéré : gardé 30 jours dans le code et dans MSG §6 (fait le 20 décembre), « plus gardé 30 jours » dans D42-148.
-- Compte inactif : 12 mois (journal §5), 13 mois (MSG §6 et pages du site), 14 mois (D42-148 et code).
-- Appels de groupe : 6 dans le code (`APPEL_MAX`, `web/src/salon/appel.ts`), 8 proposé, pas confirmé (DEC §13).
 - Verrou d'ouverture : « immédiat » dans le code et dans `docs/regles-projet.md` ; retiré le 22 décembre (5, 15, 30 min,
   1 h ou 1 à 59 min) ; autre liste pour les apps le 17 décembre (journal).
 - Offres payantes : paiement unique par carte chez un prestataire à choisir (`docs/regles-projet.md`, D42-121) ; offre
@@ -151,10 +149,11 @@ Contradictions entre documents
 
 Questions ouvertes
 - Épingle 24 h : lecture de D42-152 à confirmer ; carte des proches en cinquième onglet (DEC §13).
-- Code d'un message protégé : une seule tentative, ou plusieurs (DEC §13 ; journal, 22 décembre, neuvième retour).
 - « Enregistrer » une photo reçue : à confirmer (journal, 22 décembre, sixième retour et relevé des écarts).
 - « Hors ligne » après 7 jours sans connexion : proposé (journal, 22 décembre, troisième retour).
-- Maquette : teinte, ouverture, premier lancement, fonds dessinés, Famille, page d'accueil à valider (journal, 22 et 23 décembre).
+- Maquettes à valider : ouverture et connexion (`docs/conception/maquettes/ouverture/`), page d'accueil parmi 24 propositions
+  (`docs/conception/maquettes/site/`), fonds dessinés, Famille. Avant de publier une page 07, 11 ou 20 : relire leurs promesses
+  (téléphone volé, lieu du rendez-vous chiffré), le rendez-vous sûr n'est pas codé.
 - Limites : volume gratuit par adresse IPv4, attente d'un nouvel appareil avec la clé de récupération, « Refuser » par
   erreur, plafonds de comptes du serveur (journal, 22 décembre).
 - Effacement à distance depuis le site : comment l'alerte part (journal, 17 décembre).

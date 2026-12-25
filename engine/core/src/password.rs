@@ -1,4 +1,4 @@
-//! Mot de passe généré (spec §31, `crypto/password.ts`) : 11 caractères tirés uniformément dans
+//! Mot de passe généré (spec §31) : 11 caractères tirés uniformément dans
 //! 63 symboles (lettres et chiffres sans ambigus ni sosies, 14 spéciaux courants), avec au moins
 //! une minuscule, une majuscule, un chiffre et exactement trois spéciaux ; le mot de passe entier
 //! est recommencé tant que la contrainte n'est pas tenue. Tirage par rejet : un octet n'est gardé

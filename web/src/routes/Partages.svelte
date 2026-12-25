@@ -47,7 +47,6 @@
   import { aSuivre } from "../storage/partages-relecture";
   import { confierLienPartage } from "../session/open-grant";
   import { announce } from "../ui/announce";
-  import Button from "../ui/Button.svelte";
   import { copyText } from "../ui/clipboard";
   import EmptyState from "../ui/EmptyState.svelte";
   import { ArrowRight, Copy, Download, File, KeyRound, Trash2, Upload } from "../ui/Icon";

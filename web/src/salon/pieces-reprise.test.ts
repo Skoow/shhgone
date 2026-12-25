@@ -11,7 +11,6 @@ const ID = "AAAAAAAAAAAAAAAAAAAAAA";
 
 function fauxServeur(o: { redemarrerApres: number; coupures?: number; perdue?: boolean; finaliseeAvant?: boolean }) {
   const segs = new Map<number, Uint8Array>();
-  let bucket = 0;
   let jeton = "jeton-d-envoi-signe-0";
   let gen = 0;
   let recus = 0;
@@ -34,7 +33,6 @@ function fauxServeur(o: { redemarrerApres: number; coupures?: number; perdue?: b
         throw new TypeError("Failed to fetch");
       }
       if (u.pathname.endsWith("/attachments") && init?.method === "POST") {
-        bucket = JSON.parse(String(init.body)).bucket;
         return reponse({ piece: ID, upload_token: jeton }, 201);
       }
       if (u.pathname.endsWith("/attachments/resume")) {

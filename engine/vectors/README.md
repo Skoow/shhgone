@@ -315,7 +315,7 @@ Message protégé (Face ID ou code de 4 chiffres) et question jugée par l'expé
 
 | Clé | Contenu |
 |---|---|
-| `constants` | Tentatives (1), durée d'affichage (30 000 ms), taille du code, étiquette des données authentifiées, paramètres Argon2id, `json_max`. |
+| `constants` | Tentatives (3), durée d'affichage (30 000 ms), taille du code, étiquette des données authentifiées, paramètres Argon2id, `json_max`. |
 | `coffres` | `id`, `genre`, `code`, `sel`, `nonce`, `clair` (contenu, texte exact) → `cle` (Argon2id du code) et `chiffre` (XChaCha20-Poly1305 ‖ tag). Rejoué dans les deux sens (sceller à sel et nonce donnés, ouvrir). |
 | `ouvertures` | Coffre, `id`, `genre`, `code` → `attendu` : `ouvert`, `mauvais_code` (code faux, octet changé du chiffré, du tag, du sel ou du nonce, autre message, autre genre : même réponse) ou `message_invalide` (code qui n'est pas 4 chiffres ASCII, ce qui n'est pas un essai ; contenu déchiffré hors des règles). |
 | `messages.valides` | `json` → lu par `decoder_conv`, réécrit octet pour octet ; `secours` : texte que `decoder` (un moteur qui ne connaît pas la sorte) en tire, `null` pour le verdict et l'échec. |

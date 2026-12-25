@@ -1,5 +1,5 @@
 //! Secrets de 32 octets, chacun dans son type : le compilateur refuse de passer K_lien là où
-//! S_gestion est attendu (comme les types marqués de `crypto/types.ts`). Ni `Clone` ni `Copy` ;
+//! S_gestion est attendu. Ni `Clone` ni `Copy` ;
 //! mis à zéro à la destruction ; `Debug` n'affiche jamais les octets.
 use crate::error::{Error, Result};
 use core::fmt;

@@ -776,6 +776,9 @@ fn lectures() -> Value {
             Genre::Texte,
             vec![
                 "code_faux",
+                "quitte",
+                "code_faux",
+                "code_faux",
                 "ouvert@1000",
                 "code_faux",
                 "horloge@999999",
@@ -1114,7 +1117,7 @@ fn attendus_ecrits_a_la_main() {
         assert_eq!(c["error"], "message_invalide", "{}", c["label"]);
     }
 
-    assert_eq!(TENTATIVES, 1);
+    assert_eq!(TENTATIVES, 3);
     assert_eq!(AFFICHAGE_MS, 30_000);
     let t = Genre::Texte;
     assert_eq!(
@@ -1122,8 +1125,16 @@ fn attendus_ecrits_a_la_main() {
         ["ouvert:31000", "ouvert:31000", "efface"]
     );
     assert_eq!(
-        jouer_lecture(t, &["code_faux", "ouvert@1"]),
-        ["echec", "echec"]
+        jouer_lecture(t, &["code_faux", "code_faux", "ouvert@1"]),
+        ["ferme:1", "ferme:2", "ouvert:30001"]
+    );
+    // Quitter la discussion ne rend pas d'essai.
+    assert_eq!(
+        jouer_lecture(
+            t,
+            &["code_faux", "quitte", "code_faux", "code_faux", "ouvert@1"]
+        ),
+        ["ferme:1", "ferme:1", "ferme:2", "echec", "echec"]
     );
     assert_eq!(
         jouer_lecture(t, &["ouvert@5", "quitte"]),

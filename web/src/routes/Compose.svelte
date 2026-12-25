@@ -30,7 +30,6 @@
   import AddIcon from "../ui/AddIcon.svelte";
   import AddSheet from "../ui/AddSheet.svelte";
   import CaptureScreen, { type Captured } from "../ui/CaptureScreen.svelte";
-  import TextField from "../ui/TextField.svelte";
   import CurrentOffer from "../ui/CurrentOffer.svelte";
   import { quotasDe, quotasEnvoi } from "../ui/quotas";
   import CleanConfirm from "../ui/CleanConfirm.svelte";

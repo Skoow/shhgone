@@ -20,10 +20,10 @@
 //! - `question` : `"x":<question>` (le texte de secours est la question elle-même).
 //! - `question_reponse` : `"cible":<id de la question>,"x":<réponse>`.
 //! - `question_verdict` : `"cible":<id de la question>,"ok":<bool>`.
-//! - `protege_echec` : `"cible":<id du message protégé>` (mauvais code, dit à l'expéditeur).
+//! - `protege_echec` : `"cible":<id du message protégé>` (trois mauvais codes, dit à l'expéditeur).
 //!
 //! Limites (conception §12) : le code se devine hors ligne en 10 000 essais par qui a le message
-//! et la clé de conversation ; la tentative unique, les 30 secondes et l'effacement sont tenus
+//! et la clé de conversation ; les trois essais, les 30 secondes et l'effacement sont tenus
 //! par l'app, qu'une app modifiée contourne.
 use crate::error::{Error, Result};
 use crate::message::{
@@ -42,8 +42,9 @@ use shhdrop_core::kdf::{KDF_CREATE, argon2id};
 use std::io::Write;
 use zeroize::Zeroizing;
 
-/// Essais du code d'un message protégé (D42-132 ; conception §13.3 encore ouvert).
-pub const TENTATIVES: u8 = 1;
+/// Essais du code d'un message protégé (D42-132). L'app garde `rates` avant de répondre à
+/// l'essai : la fermer ne rend pas d'essai.
+pub const TENTATIVES: u8 = 3;
 /// Durée d'affichage d'un texte protégé ouvert (D42-133).
 pub const AFFICHAGE_MS: u64 = 30_000;
 /// Chiffres du code d'un message protégé.

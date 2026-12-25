@@ -1,5 +1,4 @@
-//! Clé de contenu aléatoire et son enveloppe (spec §29.2 du site), comme
-//! `web/src/crypto/envelope.ts`, avec les mêmes octets et les mêmes erreurs :
+//! Clé de contenu aléatoire et son enveloppe (spec §29.2 du site) :
 //!
 //! - R (graine) : 32 octets aléatoires, jamais envoyée en clair ;
 //! - K_contenu = HKDF(R, « shhdrop/v2/contenu »), importée dans le fournisseur ;

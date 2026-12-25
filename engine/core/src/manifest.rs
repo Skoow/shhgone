@@ -1,4 +1,4 @@
-//! Manifeste chiffré du paquet (spec §29.3, §34, §41.14), comme `crypto/container.ts` :
+//! Manifeste chiffré du paquet (spec §29.3, §34, §41.14) :
 //! lecture stricte (`parse`, même refus que `parseManifest`, tous en `paquet_corrompu`) et
 //! écriture octet pour octet identique à `JSON.stringify` (`to_json`), champs dans l'ordre
 //! `v, rights, keep_ttl_h?, title?, items[{kind, name, mime, size, offset, text?, k?, clean?, sha256?}]`.

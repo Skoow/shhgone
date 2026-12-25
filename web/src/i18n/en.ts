@@ -144,7 +144,6 @@ export const en = {
   "compose.block.nettoyage": "Adding…",
   "compose.block.nettoyage_en_cours": "Cleaning in progress… Sending unlocks as soon as it is done.",
   "compose.block.hors_ligne": "You are offline.",
-  "text.add": "Add",
   "text.save": "Save",
   "options.title": "Options",
   "options.name.label": "Share name (optional)",
@@ -981,10 +980,6 @@ export const en = {
   "cap.fallback.video.pick": "Choose a video",
   // États d'un partage (ui/StateChip.svelte, vue de gestion « #m… » ; UI §9.6).
   "hist.state.ready": "Active",
-  "hist.state.draining": "All opens used",
-  "hist.state.gone": "Deleted",
-  "hist.state.erased": "Erased",
-  "hist.state.expired": "Expired",
   // Download history (account design §21.9, §21.15.5).
   // Mes partages (spec §33, D42-30), déconnexion de la barre du bas et du haut, suppression du compte (26 novembre).
   "ready.kept.before": "Find the link in ",
@@ -1120,7 +1115,6 @@ export const en = {
   "shares.destroyed": "Share deleted.",
   "rooms.password": "Password",
   "shares.copy.manual": "Copying isn't possible in this browser.",
-  "shares.remove": "Remove from the list",
   "shares.removed": "Removed from the list.",
   "shares.recu.vu.one": "As of {date}: {n}\u00a0more new opening possible",
   "shares.recu.vu.other": "As of {date}: {n}\u00a0more new openings possible",

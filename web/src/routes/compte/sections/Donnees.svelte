@@ -1,6 +1,6 @@
 <script lang="ts">
   // Vos données (conception compte §12.4, §21.15.4 point 10 ; monté seulement avec __COMPTES__).
-  // Effacement du compte après 13 mois pleins sans connexion (au plus tard au début du 14e mois).
+  // Effacement du compte entre 13 et 14 mois après la dernière connexion.
   // « Exporter mes données » retiré le 25 novembre (décision du propriétaire ; spec §33, registre).
   // « Effacer les données de cet appareil » retiré le 2 décembre (D42-65, décision du
   // propriétaire : doublon confus avec « Supprimer le compte ») : « Se déconnecter » efface la

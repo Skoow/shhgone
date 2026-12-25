@@ -13,7 +13,6 @@
   // l'audio déjà déchiffré (salon/onde-vocal.ts : decodeAudioData d'un OfflineAudioContext, rien n'est joué
   // par Web Audio) ; rien de plus n'est envoyé, le format ne change pas. Lecture par un <audio>
   // sans contrôles : « Ouvert » est accusé à la première lecture, comme avant.
-  import type { Snippet } from "svelte";
   import { getLang, t } from "../../i18n/i18n.svelte";
   import { clock } from "../../media/capture";
   import { nextRate, rateLabel } from "../../media/recorder";

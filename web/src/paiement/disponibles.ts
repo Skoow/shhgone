@@ -42,22 +42,6 @@ export async function formulesDisponibles(idb: IDBFactory, n: Net = netParDefaut
 }
 
 /**
- * Meilleure formule payante gardée sur cet appareil (Pro avant Plus), selon le DERNIER état lu,
- * sans aucune requête (cadran de la page Partages, D42-91 : aucune lecture du pass depuis une
- * page qui montre aussi la liste du compte). null : aucune (Gratuit), ou état jamais lu ici.
- */
-export async function offreGardee(idb: IDBFactory, maintenant: Date = new Date()): Promise<OffrePayante | null> {
-  const auj = jour(maintenant);
-  const out = new Set<OffrePayante>();
-  for (const g of await lirePasses(idb)) {
-    if (g.enAttente) continue;
-    const e = await lireEtatGarde(idb, g.id).catch(() => null);
-    if (e?.etat === "payee" && e.offre !== null && e.fin !== null && e.fin > auj) out.add(e.offre);
-  }
-  return out.has("pro") ? "pro" : out.has("plus") ? "plus" : null;
-}
-
-/**
  * Jetons (10 Mo, D42-97) encore disponibles ce mois-ci pour la formule `offre` (D42-81), sans aucune requête : jetons
  * que le serveur doit encore émettre selon le dernier état lu (décomptés ici à chaque lot obtenu)
  * plus les jetons valables du portefeuille. `recharge` : jour (AAAA-MM-JJ) de remise à neuf le

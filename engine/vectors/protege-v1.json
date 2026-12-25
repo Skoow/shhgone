@@ -69,7 +69,7 @@
     "etiquette": "shhgone/v1/protege",
     "json_max": 3900,
     "taille_code": 4,
-    "tentatives": 1
+    "tentatives": 3
   },
   "lectures": [
     {
@@ -212,6 +212,9 @@
     },
     {
       "etats": [
+        "ferme:1",
+        "ferme:1",
+        "ferme:2",
         "echec",
         "echec",
         "echec",
@@ -220,6 +223,9 @@
       ],
       "genre": "texte",
       "gestes": [
+        "code_faux",
+        "quitte",
+        "code_faux",
         "code_faux",
         "ouvert@1000",
         "code_faux",
@@ -230,8 +236,8 @@
     },
     {
       "etats": [
-        "echec",
-        "echec"
+        "ferme:1",
+        "ouvert"
       ],
       "genre": "vocal",
       "gestes": [

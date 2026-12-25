@@ -1153,7 +1153,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       {
         droits: "Avec un compte : la page Compte montre ce que nous gardons ; vous y corrigez votre pseudo et votre photo, et vous supprimez votre compte à tout moment.",
         bases: [
-          "Compte : l'exécution du service (article 6.1.b). Jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion (13 mois).",
+          "Compte : l'exécution du service (article 6.1.b). Jusqu'à sa suppression, ou effacé entre 13 et 14 mois après la dernière connexion.",
           "Bannissements : notre intérêt légitime à protéger le service et ses utilisateurs (article 6.1.f). Gardés tant que le bannissement n'est pas levé.",
         ],
       },
@@ -1172,7 +1172,7 @@ const COMPTE_FR: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         "Un compte qui crée des discussions pour nuire, ou qui ne respecte pas ces conditions, peut être banni. Le bannissement est définitif : ses discussions sont fermées et effacées, le compte est supprimé, et l'offre payante (Plus ou Pro) rattachée à ce compte est perdue, sans remboursement. Son pseudo exact et ses passkeys ne peuvent plus servir à un compte ; qui se connecte avec l'une d'elles apprend que le compte a été banni.",
         // compte/effacement.go (D42-61) : le pass rattaché est révoqué à la suppression aussi.
         "Supprimer votre compte arrête aussi l'offre payante (Plus ou Pro) rattachée au compte : elle est perdue, sans remboursement.",
-        "Un compte sans connexion pendant 13 mois est effacé, au plus tard au début du 14e mois.",
+        "Un compte resté sans connexion est effacé entre 13 et 14 mois après la dernière.",
       ],
     }),
     "Compte supprimé ou banni : l'offre est rattachée au compte avec lequel vous l'avez achetée (ou dans lequel vous l'avez rangée). Si vous supprimez le compte, ou s'il est banni (voir « Compte » ; le bannissement est définitif), le compte et ses discussions sont supprimés et l'offre est perdue, sans remboursement.",
@@ -1230,7 +1230,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
       {
         droits: "With an account: the Account page shows what we keep; you correct your nickname and photo there, and you can delete your account at any time.",
         bases: [
-          "Account: performing the service (article 6.1.b). Until it is deleted, or erased at the latest at the start of the 14th month without sign-in (13 months).",
+          "Account: performing the service (article 6.1.b). Until it is deleted, or erased between 13 and 14 months after the last sign-in.",
           "Bans: our legitimate interest in protecting the service and its users (article 6.1.f). Kept as long as the ban is not lifted.",
         ],
       },
@@ -1247,7 +1247,7 @@ const COMPTE_EN: Partial<Record<InfoName, (p: InfoPage) => InfoPage>> = {
         "The account opens with a passkey or with the recovery key shown when it is created. Without a passkey or the recovery key, the account cannot be recovered: we have no way to give it back to you.",
         "An account that creates chats to do harm, or that does not comply with these terms, can be banned. A ban is permanent: its chats are closed and erased, the account is deleted, and the paid plan (Plus or Pro) tied to that account is lost, with no refund. Its exact nickname and its passkeys can no longer be used for an account; whoever signs in with one of them is told that the account has been banned.",
         "Deleting your account also stops the paid plan (Plus or Pro) tied to it: it is lost, with no refund.",
-        "An account with no sign-in for 13 months is erased, at the latest at the start of the 14th month.",
+        "An account that is no longer used is erased between 13 and 14 months after the last sign-in.",
       ],
     }),
     "Account deleted or banned: the plan is tied to the account you bought it with (or put it in). If you delete the account, or if it is banned (see “Account”; a ban is permanent), the account and its chats are deleted and the plan is lost, with no refund.",

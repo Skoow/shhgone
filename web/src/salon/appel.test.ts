@@ -1,6 +1,6 @@
 // Appels du salon : logique sans navigateur (faux RTCPeerConnection, faux flux, horloge à la main).
 import { describe, it, expect } from "vitest";
-import { Appel, AttenteAppel, TropDAppels, APPEL_MAX, SEUL_MS, avecRedondance, debitVideo, SONNERIE_MS, MORCEAU, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
+import { Appel, AttenteAppel, TropDAppels, APPEL_MAX, SEUL_MS, avecRedondance, debitVideo, SONNERIE_MS, PRESENCE_PERDUE_MS, candidatRelais, filtrerSdp, sansAdresseLiee, type DepsAppel, type MessageAppel } from "./appel";
 import { FauxFlux, FauxPC, HOTE, piste, RELAIS, RELAIS_BRUT, type Piste } from "../appel/faux-pair.test-helper";
 
 /** Salon de test : chaque message envoyé arrive chez tous les autres, comme par le serveur. */

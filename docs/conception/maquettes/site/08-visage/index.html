@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone</title>
+<style>
+@font-face{font-family:Geo;src:url(geologica.woff2) format("woff2");font-weight:100 900;font-display:block}
+*{box-sizing:border-box;margin:0}
+html{background:#f4b9b4;-webkit-text-size-adjust:100%}
+body{font:300 18px/1.55 Geo,system-ui,sans-serif;color:var(--encre);overflow-x:clip;--fond:#f4b9b4;--encre:#3a0a1c;background:var(--fond)}
+canvas{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;display:block;pointer-events:none}
+header{position:fixed;z-index:3;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:26px 40px}
+.marque{display:flex;align-items:center;gap:10px;font-weight:500;font-size:19px;letter-spacing:-.02em;color:inherit;text-decoration:none;min-height:44px}
+.marque svg{width:30px}
+main{position:relative;z-index:2}
+section{height:190vh;position:relative}
+section:last-child{height:100vh;height:100svh}
+.t{position:sticky;top:0;height:100vh;height:100svh;padding:0 40px 56px;display:flex;flex-direction:column;justify-content:flex-end}
+h1,h2{font-weight:200;letter-spacing:-.055em;line-height:.94;text-wrap:balance}
+h1{font-size:clamp(60px,9.6vw,168px);max-width:5.2em}
+h2{font-size:clamp(50px,7vw,120px);max-width:6em}
+p{text-wrap:pretty;max-width:24em;margin-top:24px;font-size:clamp(17px,1.35vw,20px)}
+.d{align-items:flex-end}.d>*{width:min(100%,6.1em)}.d p{width:min(100%,24em)}
+.d>div{width:min(100%,46vw)}
+.fin{align-items:center;text-align:center;padding-bottom:9vh}
+.fin h2{font-weight:300;font-size:clamp(46px,5vw,84px)}
+.fin p{margin-top:14px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 30px;border-radius:99px;background:var(--encre);color:var(--fond);font:400 17px Geo,sans-serif;text-decoration:none;margin-top:28px;border:0;letter-spacing:-.01em}
+.haut{margin:0;min-height:44px;padding:0 20px;font-size:15px}
+a:focus-visible,button:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+.rv{transition:opacity .7s,transform .9s cubic-bezier(.2,.8,.2,1)}
+.js .cache .rv{opacity:0;transform:translateY(26px)}
+@media(max-width:760px){
+ canvas{-webkit-mask:linear-gradient(#000 60%,transparent 73%);mask:linear-gradient(#000 60%,transparent 73%)}
+ header{padding:14px 20px}.t{padding:0 20px 34px}
+ h1{font-size:19vw}h2{font-size:15.4vw}p{margin-top:16px}
+ .d{align-items:flex-start}.d>div{width:100%}
+ .fin{align-items:center;padding-bottom:7vh}
+}
+@media(prefers-reduced-motion:reduce){.rv{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Un visage fait de milliers de points, qui te suit du regard"></canvas>
+<header>
+ <a class="marque" href="#haut"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.500" cy="78" r="5.600" fill="var(--point,#1c4fc0)"/></svg>Shhgone</a>
+ <a class="btn haut" href="#fin">Bientôt</a>
+</header>
+<main id="haut">
+ <section><div class="t"><h1 class="rv">C'est bien toi ?</h1><p class="rv">Un regard, et la personne qui te parle prouve que c'est elle.</p></div></section>
+ <section><div class="t d"><div><h2 class="rv">Ouvert par ton visage</h2><p class="rv">Pas de mot de passe à retenir. Tu regardes ton téléphone, tes messages s'ouvrent.</p></div></div></section>
+ <section><div class="t"><h2 class="rv">Lu, puis parti</h2><p class="rv">Chaque message a sa minuterie, sept jours au plus. À la fin, il s'efface.</p></div></section>
+ <section id="fin"><div class="t fin"><h2 class="rv">Shhgone</h2><p class="rv">Une messagerie chiffrée, sans numéro ni <span style="white-space:nowrap">e-mail</span>.</p><a class="btn rv" href="#fin">Bientôt sur iPhone et Android</a></div></section>
+</main>
+<script>
+document.documentElement.classList.add('js');
+const calme=matchMedia('(prefers-reduced-motion:reduce)').matches,mobile=innerWidth<761;
+let N;const h=Math.hypot,ab=Math.abs;
+let g=1;const al=()=>(g=(g*16807)%2147483647)/2147483647;
+
+/* Le visage : une forme sculptée par distances, puis relevée point par point. */
+const lis=(a,b,k)=>{const t=Math.max(k-ab(a-b),0)/k;return Math.min(a,b)-t*t*k*.25};
+const creux=(a,b,k)=>-lis(-a,b,k);
+const ell=(x,y,z,a,b,c)=>{const k0=h(x/a,y/b,z/c),k1=h(x/(a*a),y/(b*b),z/(c*c));return k0*(k0-1)/(k1||1e-6)};
+const cap=(x,y,z,ax,ay,az,bx,by,bz,r,s=r)=>{const X=x-ax,Y=y-ay,Z=z-az,u=bx-ax,v=by-ay,w=bz-az,t=Math.min(1,Math.max(0,(X*u+Y*v+Z*w)/(u*u+v*v+w*w)));return h(X-u*t,Y-v*t,Z-w*t)-(r+(s-r)*t)};
+const coiffe=(x,y,z)=>{let d=ell(x,y-.37,z+.17,.7,.735,.83);d=creux(d,ell(x,y+.12,z-.62,.5,.8,.5),.1);d=Math.max(d,-.12-y+(z+.2)*.35);d=lis(d,h(x,y-1.0,z+.62)-.27,.08);return d};
+let cheveu=false;
+function tete(X,y,z){const x=ab(X),d=peau(x,y,z),c=coiffe(x,y,z);cheveu=c<d;return Math.min(d,c)}
+function peau(x,y,z){
+ let d=ell(x,y-.34,z+.14,.63,.68,.76);
+ d=lis(d,ell(x,y+.12,z-.1,.535,.71,.56),.22);
+ d=lis(d,ell(x,y+.6,z-.2,.34,.3,.37),.2);
+ d=lis(d,h(x-.05,y+.82,z-.47)-.105,.16);
+ d=lis(d,h(x-.34,y+.1,z-.36)-.2,.18);
+ d=lis(d,cap(x,y,z,.09,.215,.63,.36,.25,.5,.055,.04),.12);
+ d=creux(d,h(x-.235,(y-.085)*1.25,z-.76)-.13,.14);
+ d=lis(d,h(x-.235,y-.075,z-.505)-.138,.035);
+ d=lis(d,cap(x,y,z,0,.17,.63,0,-.17,.82,.042,.06),.09);
+ d=lis(d,h(x,y+.2,z-.825)-.077,.05);
+ d=lis(d,h(x-.085,y+.225,z-.735)-.055,.045);
+ d=creux(d,h(x-.045,y+.268,(z-.8)*.6)-.022,.03);
+ d=lis(d,ell(x,y+.5,z-.6,.21,.16,.12),.1);
+ d=lis(d,cap(x,y,z,.04,-.448,.725,.17,-.49,.62,.034,.012),.03);
+ d=lis(d,cap(x,y,z,0,-.55,.715,.125,-.525,.65,.05,.018),.03);
+ d=creux(d,cap(x,y,z,0,-.494,.76,.18,-.498,.655,.011),.02);
+ {const u=x-.655,v=y-.02,w=z+.1;let o=ell(u*.94+w*.34,v,w*.94-u*.34,.055,.2,.125);o=creux(o,h((u-.05)*.8,(v-.02)*.6,w-.02)-.05,.05);d=lis(d,o,.05)}
+ d=lis(d,cap(x,y,z,0,-.55,-.16,0,-1.5,-.22,.31,.36),.14);
+ d=lis(d,cap(x,y,z,.3,-1.62,-.24,.95,-1.86,-.3,.3,.26),.3);
+ return d}
+function releve(){const P=[],pas=mobile?.0215:.0168;
+ const norm=(x,y,z)=>{const e=.004,a=tete(x+e,y,z)-tete(x-e,y,z),b=tete(x,y+e,z)-tete(x,y-e,z),c=tete(x,y,z+e)-tete(x,y,z-e),l=h(a,b,c)||1;return[a/l,b/l,c/l]};
+ const levre=(x,y)=>{const u=x/.175;return u<1&&y<-.494+.062*Math.sqrt(1-u*u)*(1-.22*Math.max(0,1-x/.035))-.004*u&&y>-.494-.095*(1-u*u)};
+ const oeil=(x,y)=>{const u=(ab(x)-.235)/.118;return ab(u)<1&&y<.075+.044*(1-u*u)&&y>.075-.036*(1-u*u)};
+ for(let y=1.04;y>-1.72;y-=pas){const r=Math.round(y/pas)%2*pas*.5;
+  for(let x=0+r;x<1.25;x+=pas){for(const s of x?[1,-1]:[1]){let z=1.1,d,i=0;for(;i<46&&z>-.9;i++){d=tete(x*s,y,z);if(d<.0025)break;z-=d*.85}
+    if(d<.004){const n=norm(x*s,y,z);if(n[2]>.45&&!(oeil(x*s,y)&&z>.4))P.push([x*s,y,z,...n,(tete(x*s,y,z),cheveu)?6:levre(x,y)?7:0,0])}}}
+  for(let z=.75;z>-.9;z-=pas)for(const s of[1,-1]){let x=1.3,d,i=0;for(;i<46&&x>0;i++){d=tete(x*s,y,z+r);if(d<.0025)break;x-=d*.85}
+    if(d<.004){const n=norm(x*s,y,z+r);if(n[2]<=.45&&n[2]>-.75)P.push([x*s,y,z+r,...n,(tete(x*s,y,z+r),cheveu)?6:0,0])}}}
+ /* Yeux : paupières (1), blanc et iris (2). La 8e valeur est la course de la paupière. */
+ const surf=(x,y)=>{const a=ab(x)-.235,b=y-.075;return .505+Math.sqrt(Math.max(.001,.0196-a*a-b*b))+.006};
+ for(const s of[1,-1]){
+  for(let i=0;i<=74;i++)for(let k=0;k<4;k++){const u=i/37-1,c=1-u*u,x=s*(.235+u*.122),bas=.075-.036*c+u*.008,y=.075+.045*c+u*.008+k*.0065;P.push([x,y,surf(x,Math.min(y,.14))+.004,0,-.2,.6,1,bas-(.075+.045*c+u*.008)])}
+  for(let i=0;i<=48;i++){const u=i/24-1,c=1-u*u,x=s*(.235+u*.118),y=.075-.037*c+u*.008;P.push([x,y,surf(x,y),0,-.4,.6,1,0])}
+  for(let r=.0;r<=.044;r+=.0052)for(let a=0,n=Math.max(1,Math.round(r*6.283/.0055));a<n;a++){const t=a/n*6.283,x=s*.235+Math.cos(t)*r,y=.078+Math.sin(t)*r;P.push([x,y,surf(x,y)+.004,0,0,r<.018?-1:r>.037?-1:1,2,0])}
+  /* sourcils, ligne de la bouche */
+  for(let i=0;i<=46;i++)for(let k=0;k<2;k++){const u=i/46,x=s*u*.178,y=-.494+u*u*.011+Math.cos(u*9)*.004-k*.006;let z=1;for(let j=0;j<40;j++){const d=tete(x,y,z);if(d<.003)break;z-=d*.85}P.push([x,y,z+.006,0,0,-.5,3,0])}
+  for(let i=0;i<=80;i++)for(let k=0;k<5;k++){const u=i/80,x=s*(.09+u*.31),y=.225+Math.sin(u*2.6)*.036-u*.03+(k-2)*.0062*Math.min(1,.45+u*3)*(1-u*.8);let z=1;for(let j=0;j<40;j++){const d=tete(x,y,z);if(d<.003)break;z-=d*.85}P.push([x+al()*.006,y+al()*.006,z+.006,0,0,-.5,3,0])}
+ }
+ return P}
+
+/* Les autres formes : un contour à plat, gonflé. */
+const boite=(x,y,a,b,r)=>{const u=ab(x)-a+r,v=ab(y)-b+r;return h(Math.max(u,0),Math.max(v,0))+Math.min(Math.max(u,v),0)-r};
+const seg=(x,y,a,b,c,d)=>{const t=Math.min(1,Math.max(0,((x-a)*(c-a)+(y-b)*(d-b))/((c-a)**2+(d-b)**2)));return h(x-a-(c-a)*t,y-b-(d-b)*t)};
+function gonfle(f,w,ep,box,type=0){const P=[],pas=mobile?.0215:.0168,z=(x,y)=>{const d=-f(x,y);if(d<=0)return-1;const q=1-Math.min(1,d/w);return ep*Math.sqrt(Math.max(0,1-q*q))};
+ for(let y=box[3];y>box[1];y-=pas)for(let x=box[0]+(Math.round(y/pas)%2)*pas*.5;x<box[2];x+=pas){const c=z(x,y);if(c<0)continue;const e=.006,a=z(x-e,y),b=z(x+e,y),m=z(x,y-e),n=z(x,y+e);
+  let X=((a<0?0:a)-(b<0?0:b))/(2*e),Y=((m<0?0:m)-(n<0?0:n))/(2*e);const l=h(X,Y,1);P.push([x,y,c,X/l,Y/l,1/l,type,0]);
+  if(1/l<.5)for(let k=1;k<4;k++)P.push([x,y,c*(1-k*.28),X/l,Y/l,.25,type,0])}
+ return P}
+const cadenas=()=>{
+ const serrure=(x,y)=>Math.min(h(x,y+.3)-.105,Math.max(ab(x)-.045-(-.3-y)*.12,y+.3,-.62-y));
+ const corps=gonfle((x,y)=>Math.max(boite(x,y+.36,.72,.56,.2),-serrure(x,y)),.16,.3,[-1,-1,1,.3]);
+ const anse=gonfle((x,y)=>(y>.62?ab(h(x,y-.62)-.43):h(ab(x)-.43,Math.min(0,y-.05)))-.1,.1,.1,[-.7,.18,.7,1.3]);
+ return corps.concat(anse)};
+const bulle=()=>{const pts=(x,y)=>Math.min(h(x+.42,y-.1),h(x,y-.1),h(x-.42,y-.1))-.115;
+ const c=(x,y)=>lis(boite(x,y-.1,1.08,.66,.44),seg(x,y,-.62,-.35,-.86,-.78)-.1,.22);
+ return gonfle((x,y)=>c(x,y),.3,.34,[-1.3,-1,1.3,.95]).filter(p=>pts(p[0],p[1])>.03||0).concat(gonfle(pts,.115,.12,[-.6,-.1,.6,.3]).map(p=>(p[2]+=.33,p)))};
+const logo=()=>{const L=[[77,22,37.5,22],[37.5,50,62.5,50],[62.5,78,47,78]],k=.0245;
+ const f=(x,y)=>{const X=x/k+50,Y=50-y/k;let d=Math.min(...L.map(s=>seg(X,Y,...s)));if(X<37.5)d=Math.min(d,ab(h(X-37.5,Y-36)-14));if(X>62.5)d=Math.min(d,ab(h(X-62.5,Y-64)-14));return(d-5.25)*k};
+ return gonfle(f,.128,.15,[-1.1,-1,1.1,1]).concat(gonfle((x,y)=>(h(x/k+26.5,-y/k-28)-5.6)*k,.137,.16,[-1,-1,-.4,-.4],4))};
+
+function tableau(P){const o=new Float32Array(N*8);P.sort((a,b)=>(b[1]-a[1])||(a[0]-b[0]));
+ if(P.length>N){const q=P.length/N;P=Array.from({length:N},(_,i)=>P[Math.floor(i*q)])}
+ const reste=N-P.length,M=P.length;let j=0;
+ for(let i=0;i<N;i++){let p;
+  if(reste&&Math.floor(i*reste/N)<Math.floor((i+1)*reste/N)){const a=al()*6.283,r=1.25+al()*al()*2.6;p=[Math.cos(a)*r*1.3,(1-2*i/N)*1.7,-1+al()*1.6,0,0,1,5,0]}else p=P[Math.min(j++,M-1)];
+  o.set(p,i*8)}
+ return o}
+
+const cv=document.getElementById('c'),gl=cv.getContext('webgl',{alpha:true,antialias:false,premultipliedAlpha:true});
+const VS=`attribute vec4 a0,a1,b0,b1;attribute float r;
+uniform float m,clin,asp,ech,px,tps,part,sombre;uniform vec2 rot,pos,reg,lum;uniform vec3 clair,ombre;varying vec4 v;
+void main(){
+ float d=clamp(m*1.7-r*.7,0.,1.);d=d*d*(3.-2.*d);
+ vec3 p=mix(a0.xyz,b0.xyz,d),n=normalize(mix(vec3(a0.w,a1.xy),vec3(b0.w,b1.xy),d)+1e-4);
+ float ty=d<.5?a1.z:b1.z,pau=d<.5?a1.w:b1.w;
+ float w=sin(d*3.14159);vec3 p0=a0.xyz;
+ p+=w*vec3(sin(r*91.+p.y*3.),cos(r*57.+p.x*3.),sin(r*33.))*.34;
+ float vis=1.;
+ if(ty>.5&&ty<1.5)p.y+=pau*clin;
+ if(ty>1.5&&ty<2.5){p.xy+=reg*.02;vis=1.-smoothstep(.3,.7,clin);{float u=(abs(p.x)-.235)/.122,c=1.-u*u;if(p.y>.077+.045*c||p.y<.077-.036*c)vis=0.;}}
+ float pr=smoothstep(0.,1.,part*2.-r*.55-(1.-(p.x+1.3)/2.6)*.6);
+ p+=pr*vec3(.7+r*1.4,.25+sin(r*40.)*.8,sin(r*70.)*.7);vis*=1.-pr;
+ bool pou=ty>4.5&&ty<5.5;
+ if(pou){if(r>.4)vis=0.;p.x+=sin(tps*.13+r*60.)*.1;p.y+=cos(tps*.11+r*80.)*.1;}
+ p.y+=sin(tps*.8)*.008;
+ float cx=cos(rot.x),sx=sin(rot.x),cy=cos(rot.y),sy=sin(rot.y);
+ mat3 R=mat3(cx,0.,-sx,0.,1.,0.,sx,0.,cx)*mat3(1.,0.,0.,0.,cy,sy,0.,-sy,cy);
+ float f=pou?.25:1.;
+ p=mix(p,R*p,f);n=R*n;
+ float z=4.6-p.z;
+ gl_Position=vec4((p.x*ech/asp)/z*4.6+pos.x,(p.y*ech)/z*4.6+pos.y,0.,1.);
+ vec3 L=normalize(vec3(-.75+lum.x*.6,.55+lum.y*.4,.62));
+ float l=max(dot(n,L),0.)+.16*max(n.z,0.)+.5*pow(1.-max(n.z,0.),3.)*max(.0,n.x);
+ float face=smoothstep(-.02,.22,n.z);
+ if(ty>.5&&ty<3.5){face=1.;l=ty<1.5?.12:ty<2.5?(n.z<0.?0.:.62):.05;}
+ if(ty>5.5&&ty<6.5)l=l*.42*(.75+.25*sin(p0.x*70.+p0.z*20.));if(ty>6.5)l=l*.5-.04;
+ float t=mix(1.-l,l,sombre);t=clamp(t,0.,1.);
+ float s=mix(.2,1.,pow(t,1.15));
+ if(pou){s=.36+r*.3;face=.3;}
+ if(ty>3.5&&ty<4.5)s=1.;
+ gl_PointSize=max(1.,s*px*4.6/z);
+ vec3 c=mix(ombre,clair,l);
+ if(ty>3.5&&ty<4.5)c=mix(vec3(.11,.31,.75),vec3(.56,.705,1.),sombre);
+ v=vec4(c,face*vis);
+}`,FS=`precision mediump float;varying vec4 v;uniform float dpr;void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,.36,d)*v.a;if(a<.01)discard;gl_FragColor=vec4(v.rgb*a,a);}`;
+
+/* fond, encre (texte), points à la lumière, points dans l'ombre, sombre ? */
+const TEINTES=[['#f4b9b4','#3a0a1c','#c4405a','#3a0a1c',0],['#3a0a1c','#fbd3c4','#ffd9c4','#a83850',1],['#ff7a4d','#36091a','#a01f35','#36091a',0],['#f7e6dc','#3a0a1c','#d8586a','#3a0a1c',0]].map(t=>[...t.slice(0,4).map(c=>[1,3,5].map(i=>parseInt(c.substr(i,2),16)/255)),t[4]]);
+const mel=(a,b,t)=>a+(b-a)*t,mv=(a,b,t)=>a.map((v,i)=>mel(v,b[i],t)),css=c=>`rgb(${c.map(v=>Math.round(v*255))})`,doux=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+const secs=[...document.querySelectorAll('section')];let regard=[-.35,-.05],vu=[-.35,-.05],W,H,dpr;
+
+if(gl){
+ const pr=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));gl.attachShader(pr,o)}
+ gl.linkProgram(pr);gl.useProgram(pr);
+ const tampon=d=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);return b};
+ const visage=releve();N=visage.length;const F=[tampon(tableau(visage))],R=tampon(Float32Array.from({length:N},al));
+ const U=n=>gl.getUniformLocation(pr,n),u={};['m','clin','asp','ech','px','tps','part','sombre','rot','pos','reg','lum','clair','ombre'].forEach(n=>u[n]=U(n));
+ const lie=(b,noms)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);noms.forEach((n,i)=>{const l=gl.getAttribLocation(pr,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,noms.length>1?4:1,gl.FLOAT,false,noms.length>1?32:0,i*16)})};
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ const taille=()=>{dpr=Math.min(2,devicePixelRatio||1);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;gl.viewport(0,0,cv.width,cv.height)};
+ let clin=0,prochain=2600,t0=performance.now();
+ function etat(){const y=scrollY,v=innerHeight;let i=0;while(i<secs.length-1&&y>=secs[i+1].offsetTop)i++;
+  const s=secs[i],q=(y-s.offsetTop)/s.offsetHeight;return{i,q,m:i<3?doux((q-.5)/.42):0}}
+ function dessine(now){
+  const t=calme?0:(now-t0)/1000,{i,q,m}=etat(),j=Math.min(3,i+1),A=TEINTES[i],B=TEINTES[j],k=doux((m-.25)/.5);
+  if(!F[i]||!F[j])return;
+  lie(F[i],['a0','a1']);lie(F[j],['b0','b1']);lie(R,['r']);
+  const fond=mv(A[0],B[0],k),encre=mv(A[1],B[1],m>.5?1:0),st=document.body.style;
+  st.setProperty('--fond',css(fond));st.setProperty('--encre',css(encre));st.setProperty('--point',(m>.5?B:A)[4]?'#8FB4FF':'#1c4fc0');
+  const asp=W/H,etroit=asp<.9;
+  /* place et taille de chaque forme : x, y, échelle */
+  const PL=etroit?[[.04,.21,.6],[0,.3,.4],[0,.27,.36],[0,.3,.36]]:[[.3,-.07,.93],[-.36,-.02,.62],[.36,.06,.62],[0,.24,.42]];
+  const p=mv(PL[i],PL[j],doux(m));
+  vu=vu.map((v,n)=>v+(regard[n]-v)*(calme?1:.055));
+  const bal=calme?0:Math.sin(t*.35)*.1;
+  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform1f(u.m,m);gl.uniform1f(u.clin,clin);gl.uniform1f(u.asp,asp);gl.uniform1f(u.ech,p[2]);
+  gl.uniform1f(u.px,p[2]*H*dpr*(mobile?.0118:.0096));gl.uniform1f(u.tps,t);
+  gl.uniform1f(u.part,i==2?doux((q-.12)/.46)*.62*(1-m):0);gl.uniform1f(u.sombre,mel(A[4],B[4],k));
+  gl.uniform2f(u.rot,vu[0]*.4+bal-(etroit||i?p[0]*.6:0),-vu[1]*.22+.02);gl.uniform2f(u.pos,p[0],p[1]);gl.uniform2f(u.reg,vu[0],vu[1]);gl.uniform2f(u.lum,vu[0],vu[1]);
+  gl.uniform3fv(u.clair,mv(A[2],B[2],k));gl.uniform3fv(u.ombre,mv(A[3],B[3],k));
+  gl.drawArrays(gl.POINTS,0,N)}
+ function tour(now){if(now>prochain){const c=(now-prochain)/230;clin=c<1?Math.sin(c*Math.PI):0;if(c>=1)prochain=now+(al()>.75?160:2400+al()*3200)}
+  dessine(now);if(!document.hidden)requestAnimationFrame(tour)}
+ taille();dessine(t0);
+ const reste=[cadenas,bulle,logo];(function suite(){const f=reste.shift();if(f){F.push(tampon(tableau(f())));setTimeout(suite,30)}else if(calme)dessine(t0);})();
+ addEventListener('resize',()=>{taille();dessine(performance.now())});
+ if(calme)addEventListener('scroll',()=>dessine(t0),{passive:true});
+ else{requestAnimationFrame(tour);document.addEventListener('visibilitychange',()=>document.hidden||requestAnimationFrame(tour));
+  const suivre=e=>{regard=[e.clientX/innerWidth*2-1.3+(innerWidth<900)*.3,-(e.clientY/innerHeight*2-1)]};
+  addEventListener('pointermove',suivre,{passive:true});addEventListener('pointerdown',suivre,{passive:true});
+  addEventListener('touchmove',e=>suivre(e.touches[0]),{passive:true})}
+}
+const voir=()=>{const v=innerHeight;secs.forEach((s,i)=>{const b=s.getBoundingClientRect();s.classList.toggle('cache',!calme&&(b.top>v*.16||(i<3&&b.bottom<v*.94)))})};
+voir();addEventListener('scroll',voir,{passive:true});addEventListener('resize',voir);
+</script>
+</body>
+</html>

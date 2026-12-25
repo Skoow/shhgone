@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, ce que nous te demandons</title>
+<style>
+@font-face{font-family:Martian;src:url(martian-mono.woff2) format("woff2");font-weight:100 800;font-stretch:75% 112.5%;font-display:block}
+:root{--encre:#1f1c33;--pap:#fdfdfb;--fond:#ffc60a;--l:680px;--ph:158px;--pd:44px}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--fond)}
+body{font-family:Martian,ui-monospace,monospace;font-stretch:82%;color:var(--encre);background:var(--fond);overflow-x:hidden;-webkit-font-smoothing:antialiased;font-size:17px;line-height:1.5}
+/* le comptoir : un jaune franc, l'ombre d'une plante à la fenêtre */
+.jour{position:fixed;inset:0;pointer-events:none;overflow:hidden;background:radial-gradient(90% 80% at 50% 0,#ffd640,transparent 70%)}
+.jour svg{position:absolute;fill:none;stroke:#a85a00;filter:blur(5px);opacity:.3;transform-origin:100% 100%}
+.jour svg.d{right:-60px;bottom:-40px;width:620px;animation:sway 9s infinite ease-in-out alternate}
+.jour svg.g{left:-90px;top:-70px;width:540px;transform-origin:50% 50%;scale:-1 -1;animation:sway 11s infinite ease-in-out alternate-reverse}
+@keyframes sway{from{transform:rotate(-1.6deg)}to{transform:rotate(1.8deg)}}
+main{position:relative;z-index:2;width:var(--l);margin:0 auto;padding:54px 0 calc(var(--ph) + 46px)}
+.ticket{position:relative}
+.ombre{position:absolute;inset:16px 3px 14px;box-shadow:0 0 5px rgba(120,60,0,.35),26px 34px 60px 4px rgba(140,72,0,.4),70px 80px 120px rgba(140,72,0,.22);pointer-events:none}
+.dent{height:13px;background:conic-gradient(from 135deg at 50% 0,var(--pap) 90deg,#0000 0) 50% 0/22px 13px;transform:translateY(1px)}
+.dent.bas{transform:scaleY(-1) translateY(1px)}
+.pa,.bons{margin-top:-1px}
+.pa{position:relative;background:linear-gradient(90deg,rgba(80,70,120,.13),transparent 5% 92%,rgba(80,70,120,.17)),var(--pap);padding:0 var(--pd)}
+/* les fines lignes blanches de la tête thermique */
+.pa::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(rgba(253,253,251,.27) 0 1px,transparent 1px 4px)}
+.logo{display:flex;align-items:center;justify-content:center;gap:12px;font-weight:700;font-size:23px;letter-spacing:-.03em;padding-top:22px}
+.logo svg{width:36px;height:36px}
+.s path{fill:none;stroke:currentColor;stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round}.s circle{fill:currentColor}
+h1{font-size:63px;line-height:.98;font-weight:800;font-stretch:75%;letter-spacing:-.075em;margin:22px 0 14px -.03em}
+h2{font-size:44px;line-height:1.02;font-weight:800;font-stretch:75%;letter-spacing:-.07em}
+.tir{height:3px;margin:14px 0;background:repeating-linear-gradient(90deg,var(--encre) 0 9px,transparent 9px 16px)}
+dl div{display:flex;align-items:baseline;gap:10px;font-size:20px;font-weight:500;padding:5px 0;letter-spacing:-.035em}
+dl div::before{content:"";order:1;flex:1;border-bottom:3px dotted var(--encre);transform:translateY(-4px)}
+dd{order:2;font-weight:800}
+.total{display:flex;justify-content:space-between;align-items:center;margin-top:-4px;padding-bottom:26px}
+.total span{font-size:63px;font-weight:800;font-stretch:75%;letter-spacing:-.075em}
+.total b{font-size:204px;line-height:.86;font-weight:800;font-stretch:112.5%;letter-spacing:-.05em}
+.note{font-size:18px;font-weight:450;letter-spacing:-.03em;max-width:27em}
+.sec{padding-top:58px;padding-bottom:58px}
+.sec h2+.note,.sec h2+*{margin-top:18px}
+
+.clair{border:4px solid var(--encre);border-radius:26px 26px 26px 5px;padding:15px 22px 17px;font-size:24px;font-weight:650;letter-spacing:-.05em;display:inline-block;margin:30px 0 12px}
+.chute{display:block;width:34px;height:44px;margin:0 0 12px 26px}
+canvas{display:block;width:100%;image-rendering:pixelated;margin-bottom:22px}
+
+/* les bons à détacher */
+.bons{display:grid;grid-template-columns:1fr 1fr;position:relative;background:none}
+.bon{position:relative;font:inherit;color:inherit;border:0;text-align:left;cursor:pointer;background:none;height:252px;display:block}
+.bon::before{content:"";position:absolute;inset:0;background:rgba(150,80,0,.24);box-shadow:inset 7px 9px 16px rgba(110,55,0,.45)}
+.bon i{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;font-style:normal;padding:24px 24px 22px;background:var(--pap);transition:transform .9s cubic-bezier(.25,.8,.3,1),box-shadow .5s,opacity .5s;border:0 dashed #8d8aa3}
+.bon:nth-child(odd) i{border-right-width:3px;padding-left:var(--pd);background:linear-gradient(90deg,rgba(80,70,120,.13),transparent 10%),var(--pap)}
+.bon:nth-child(even) i{padding-right:30px;background:linear-gradient(270deg,rgba(80,70,120,.17),transparent 16%),var(--pap)}
+.bon i{border-bottom-width:3px}.bon:nth-child(-n+2) i{border-top-width:3px}
+.bon svg{width:52px;height:52px;fill:currentColor}
+.bon b{display:block;font-size:25px;line-height:1.05;font-weight:800;font-stretch:75%;letter-spacing:-.06em;margin-bottom:9px}
+.bon small{font-size:16px;line-height:1.35;display:block;letter-spacing:-.035em}
+.bon:hover i{transform:rotate(-1.2deg) translateY(-3px);box-shadow:0 12px 20px rgba(80,40,0,.28)}
+.bon.pris{z-index:3}
+.bon.pris i{transform:translate(var(--x),var(--y)) rotate(var(--r));box-shadow:0 2px 3px rgba(120,60,0,.35),16px 22px 34px rgba(140,72,0,.4)}
+.bon:focus-visible{outline:4px solid var(--encre);outline-offset:-6px;z-index:4}
+
+/* l'encre pâlit */
+.pale{list-style:none;margin-top:34px;font-size:22px;font-weight:600;letter-spacing:-.045em}
+.pale li{display:flex;gap:18px;padding:11px 0;opacity:calc(var(--o) * var(--vie,1))}
+.pale li time{font-weight:400;width:5.2em;flex:none;white-space:nowrap}
+.vide{height:120px}
+.codeb{display:flex;height:92px;margin:26px 0 12px}
+.codeb u{background:var(--encre)}
+.bt{display:block;width:100%;font:inherit;font-size:21px;font-weight:750;letter-spacing:-.05em;height:82px;border:0;background:var(--encre);color:var(--pap);cursor:pointer;margin-top:30px;position:relative;z-index:1;transition:background .25s,color .25s,box-shadow .25s}
+.bt:hover{background:var(--pap);color:var(--encre);box-shadow:inset 0 0 0 5px var(--encre)}
+.bt:focus-visible{outline:4px solid var(--encre);outline-offset:5px}
+.fin{padding-top:1px;padding-bottom:40px}
+
+/* l'imprimante, posée au bas de l'écran : défiler, c'est imprimer */
+.imp{position:fixed;left:50%;bottom:0;width:min(940px,100vw);height:var(--ph);transform:translateX(-50%);pointer-events:none}
+.dos{z-index:1}.dos::before{content:"";position:absolute;left:0;right:0;top:-34px;height:80px;border-radius:44px 44px 0 0;background:linear-gradient(#4a475c,#2b283b 44%,#0f0d18 46%);box-shadow:0 -1px 0 #77738c inset,0 0 70px 12px rgba(130,65,0,.45)}
+.face{z-index:3}
+.face::before{content:"";position:absolute;inset:0;background:linear-gradient(#5a566e 0,#3c394e 4%,#33304400 5%),linear-gradient(180deg,#343145,#1c1a28 92%);border-radius:12px 12px 0 0;box-shadow:0 -12px 22px -4px rgba(20,14,40,.5)}
+.lame{position:absolute;left:calc(50% - var(--l)/2 - 26px);width:calc(var(--l) + 52px);top:-7px;height:9px;background:linear-gradient(#f3f4f8,#8e90a0);-webkit-mask:conic-gradient(from 135deg at 50% 0,#0000 0,#000 1deg 89deg,#0000 90deg) 50% 0/14px 100%;mask:conic-gradient(from 135deg at 50% 0,#000 0 90deg,#0000 91deg) 50% 0/14px 100%;transform:scaleY(-1)}
+.plaque{position:absolute;left:46px;right:46px;top:34px;bottom:0;display:flex;align-items:center;justify-content:space-between;color:#eceaf6;padding-bottom:20px}
+.plaque .m{display:flex;align-items:center;gap:12px;font-size:21px;font-weight:650;letter-spacing:-.04em}
+.plaque .m svg{width:34px;height:34px}
+.fentes{display:flex;gap:9px}.fentes i{width:7px;height:52px;border-radius:9px;background:#0f0d18;box-shadow:1px 0 0 #57536b}
+.led{width:15px;height:15px;border-radius:50%;background:#4de08c;box-shadow:0 0 14px #4de08c}
+.ombp{position:fixed;z-index:2;left:50%;width:var(--l);margin-left:calc(var(--l)/-2);bottom:var(--ph);height:120px;pointer-events:none;background:linear-gradient(transparent,rgba(50,35,80,.09) 55%,rgba(40,28,70,.42))}
+.marche .led{animation:led .16s infinite steps(2)}@keyframes led{to{background:#ffcf33;box-shadow:0 0 14px #ffcf33}}
+.marche .face,.marche .dos{animation:tr .11s infinite}@keyframes tr{50%{transform:translate(calc(-50% + .8px),1px)}}
+
+@media (max-width:760px){
+:root{--l:calc(100vw - 34px);--ph:88px;--pd:22px}
+body{font-size:16px}
+main{padding-top:26px}
+.logo{padding-top:16px;font-size:20px}.logo svg{width:30px;height:30px}
+h1{font-size:13.1vw;margin:16px 0 12px -.03em}
+h2{font-size:9.7vw}
+dl div{font-size:17px;padding:6px 0}
+.total span{font-size:14vw}.total b{font-size:45vw}
+.note{font-size:16.5px}
+.clair{font-size:20px}
+.bon{height:234px}.bon i{padding:18px 14px 16px 16px}.bon:nth-child(odd) i{padding-left:18px}.bon:nth-child(even) i{padding-right:14px}
+.bon b{font-size:20px}.bon small{font-size:14.5px}.bon svg{width:44px;height:44px}
+.pale{font-size:17px}.pale li{gap:10px}
+.dos::before{border-radius:22px 22px 0 0;top:-22px}
+.plaque{left:24px;right:24px;top:18px;padding-bottom:12px}.fentes{display:none}.plaque .m{font-size:18px}.plaque .m svg{width:28px;height:28px}
+.lame{left:6px;width:calc(100% - 12px)}
+.bt{font-size:17px;height:74px}
+.jour svg.d{width:330px}.jour svg.g{width:300px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="S" viewBox="0 0 100 100"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.500" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+<div class="jour" aria-hidden="true"><svg class="d" viewBox="0 0 600 600" overflow="visible"><path d="M574 570q27 -56 39 -146q-34 85 -39 146M574 570q-61 -5 -150 16q92 1 150 -16M546 541q28 -69 37 -180q-35 105 -37 180M546 541q-74 -6 -182 20q111 2 182 -20M517 514q27 -81 29 -207q-33 122 -29 207M517 514q-85 -7 -208 23q127 2 208 -23M485 488q25 -90 19 -229q-28 136 -19 229M485 488q-93 -7 -228 25q139 2 228 -25M453 465q20 -97 5 -243q-21 146 -5 243M453 465q-99 -8 -242 26q147 2 242 -26M418 443q15 -101 -10 -251q-13 151 10 251M418 443q-102 -8 -249 27q152 2 249 -27M383 424q9 -102 -25 -250q-4 152 25 250M383 424q-102 -8 -250 27q152 2 250 -27M346 406q3 -100 -39 -243q5 149 39 243M346 406q-100 -8 -244 27q149 2 244 -27M307 390q-3 -95 -51 -228q13 141 51 228M307 390q-95 -7 -232 25q141 2 232 -25M268 377q-8 -87 -59 -207q20 129 59 207M268 377q-87 -7 -214 23q130 2 214 -23M228 366q-12 -77 -63 -180q25 113 63 180M228 366q-77 -6 -190 21q115 2 190 -21M186 357q-14 -64 -62 -148q26 93 62 148M186 357q-65 -5 -159 17q97 2 159 -17M144 350q-14 -48 -55 -111q25 71 55 111M144 350q-50 -4 -123 13q75 1 123 -13M101 346q-11 -31 -40 -70q19 45 40 70M101 346q-33 -3 -80 9q49 1 80 -9M58 344q-4 -10 -15 -23q7 15 15 23M58 344q-11 -1 -27 3q17 0 27 -3" fill="#a85a00" stroke="none"/><path d="M600 600Q412 367 58 344" stroke-width="7"/><path d="M595 560q47 -29 101 -91q-67 47 -101 91M595 560q-43 -34 -120 -63q68 47 120 63M592 520q58 -36 123 -112q-82 58 -123 112M592 520q-51 -45 -143 -85q79 62 143 85M591 480q65 -42 139 -130q-93 67 -139 130M591 480q-55 -55 -157 -107q86 76 157 107M592 440q71 -46 150 -143q-101 74 -150 143M592 440q-56 -63 -164 -126q89 88 164 126M594 400q73 -49 155 -151q-104 79 -155 151M594 400q-55 -69 -163 -142q87 97 163 142M599 360q73 -50 155 -154q-104 81 -155 154M599 360q-51 -73 -156 -153q82 103 156 153M606 320q71 -49 149 -151q-101 80 -149 151M606 320q-45 -74 -143 -157q74 105 143 157M614 280q66 -47 138 -143q-94 76 -138 143M614 280q-38 -71 -125 -155q63 102 125 155M625 241q59 -43 123 -130q-84 69 -123 130M625 241q-31 -66 -104 -146q51 95 104 146M637 202q50 -37 103 -111q-70 59 -103 111M637 202q-23 -57 -81 -128q39 83 81 128M652 163q38 -29 79 -87q-54 46 -79 87M652 163q-15 -45 -56 -103q26 66 56 103M668 125q24 -19 50 -57q-35 30 -50 57M668 125q-8 -30 -33 -69q14 44 33 69M686 87q8 -6 16 -18q-11 10 -16 18M686 87q-2 -10 -9 -22q4 14 9 22" fill="#a85a00" stroke="none"/><path d="M600 600Q561 343 686 87" stroke-width="7"/><path d="M565 590q-7 -49 -40 -116q15 73 40 116M565 590q-44 24 -94 79q62 -40 94 -79M530 582q-12 -60 -57 -139q24 88 57 139M530 582q-54 29 -117 95q77 -48 117 -95M494 575q-18 -68 -74 -155q33 99 74 155M494 575q-62 32 -135 106q89 -54 135 -106M459 570q-24 -72 -90 -164q42 105 90 164M459 570q-68 34 -149 114q98 -57 149 -114M422 566q-29 -74 -103 -166q49 107 103 166M422 566q-72 35 -157 117q103 -58 157 -117M386 564q-33 -73 -113 -161q56 105 113 161M386 564q-73 34 -160 115q105 -57 160 -115M350 563q-36 -69 -119 -151q60 99 119 151M350 563q-71 32 -157 110q103 -54 157 -110M313 564q-38 -63 -119 -135q61 90 119 135M313 564q-67 29 -149 101q97 -50 149 -101M276 566q-37 -55 -113 -115q59 78 113 115M276 566q-61 26 -135 89q88 -43 135 -89M240 570q-34 -44 -101 -92q54 63 101 92M240 570q-52 21 -115 74q75 -36 115 -74M203 575q-28 -33 -82 -67q44 46 82 67M203 575q-40 16 -90 56q58 -27 90 -56M167 582q-19 -20 -56 -40q30 28 56 40M167 582q-26 10 -59 35q38 -17 59 -35M130 590q-6 -6 -18 -12q10 8 18 12M130 590q-8 3 -19 11q12 -5 19 -11" fill="#a85a00" stroke="none"/><path d="M600 600Q375 532 130 590" stroke-width="7"/></svg><svg class="g" viewBox="0 0 600 600" overflow="visible"><path d="M574 570q27 -56 39 -146q-34 85 -39 146M574 570q-61 -5 -150 16q92 1 150 -16M546 541q28 -69 37 -180q-35 105 -37 180M546 541q-74 -6 -182 20q111 2 182 -20M517 514q27 -81 29 -207q-33 122 -29 207M517 514q-85 -7 -208 23q127 2 208 -23M485 488q25 -90 19 -229q-28 136 -19 229M485 488q-93 -7 -228 25q139 2 228 -25M453 465q20 -97 5 -243q-21 146 -5 243M453 465q-99 -8 -242 26q147 2 242 -26M418 443q15 -101 -10 -251q-13 151 10 251M418 443q-102 -8 -249 27q152 2 249 -27M383 424q9 -102 -25 -250q-4 152 25 250M383 424q-102 -8 -250 27q152 2 250 -27M346 406q3 -100 -39 -243q5 149 39 243M346 406q-100 -8 -244 27q149 2 244 -27M307 390q-3 -95 -51 -228q13 141 51 228M307 390q-95 -7 -232 25q141 2 232 -25M268 377q-8 -87 -59 -207q20 129 59 207M268 377q-87 -7 -214 23q130 2 214 -23M228 366q-12 -77 -63 -180q25 113 63 180M228 366q-77 -6 -190 21q115 2 190 -21M186 357q-14 -64 -62 -148q26 93 62 148M186 357q-65 -5 -159 17q97 2 159 -17M144 350q-14 -48 -55 -111q25 71 55 111M144 350q-50 -4 -123 13q75 1 123 -13M101 346q-11 -31 -40 -70q19 45 40 70M101 346q-33 -3 -80 9q49 1 80 -9M58 344q-4 -10 -15 -23q7 15 15 23M58 344q-11 -1 -27 3q17 0 27 -3" fill="#a85a00" stroke="none"/><path d="M600 600Q412 367 58 344" stroke-width="7"/><path d="M595 560q47 -29 101 -91q-67 47 -101 91M595 560q-43 -34 -120 -63q68 47 120 63M592 520q58 -36 123 -112q-82 58 -123 112M592 520q-51 -45 -143 -85q79 62 143 85M591 480q65 -42 139 -130q-93 67 -139 130M591 480q-55 -55 -157 -107q86 76 157 107M592 440q71 -46 150 -143q-101 74 -150 143M592 440q-56 -63 -164 -126q89 88 164 126M594 400q73 -49 155 -151q-104 79 -155 151M594 400q-55 -69 -163 -142q87 97 163 142M599 360q73 -50 155 -154q-104 81 -155 154M599 360q-51 -73 -156 -153q82 103 156 153M606 320q71 -49 149 -151q-101 80 -149 151M606 320q-45 -74 -143 -157q74 105 143 157M614 280q66 -47 138 -143q-94 76 -138 143M614 280q-38 -71 -125 -155q63 102 125 155M625 241q59 -43 123 -130q-84 69 -123 130M625 241q-31 -66 -104 -146q51 95 104 146M637 202q50 -37 103 -111q-70 59 -103 111M637 202q-23 -57 -81 -128q39 83 81 128M652 163q38 -29 79 -87q-54 46 -79 87M652 163q-15 -45 -56 -103q26 66 56 103M668 125q24 -19 50 -57q-35 30 -50 57M668 125q-8 -30 -33 -69q14 44 33 69M686 87q8 -6 16 -18q-11 10 -16 18M686 87q-2 -10 -9 -22q4 14 9 22" fill="#a85a00" stroke="none"/><path d="M600 600Q561 343 686 87" stroke-width="7"/><path d="M565 590q-7 -49 -40 -116q15 73 40 116M565 590q-44 24 -94 79q62 -40 94 -79M530 582q-12 -60 -57 -139q24 88 57 139M530 582q-54 29 -117 95q77 -48 117 -95M494 575q-18 -68 -74 -155q33 99 74 155M494 575q-62 32 -135 106q89 -54 135 -106M459 570q-24 -72 -90 -164q42 105 90 164M459 570q-68 34 -149 114q98 -57 149 -114M422 566q-29 -74 -103 -166q49 107 103 166M422 566q-72 35 -157 117q103 -58 157 -117M386 564q-33 -73 -113 -161q56 105 113 161M386 564q-73 34 -160 115q105 -57 160 -115M350 563q-36 -69 -119 -151q60 99 119 151M350 563q-71 32 -157 110q103 -54 157 -110M313 564q-38 -63 -119 -135q61 90 119 135M313 564q-67 29 -149 101q97 -50 149 -101M276 566q-37 -55 -113 -115q59 78 113 115M276 566q-61 26 -135 89q88 -43 135 -89M240 570q-34 -44 -101 -92q54 63 101 92M240 570q-52 21 -115 74q75 -36 115 -74M203 575q-28 -33 -82 -67q44 46 82 67M203 575q-40 16 -90 56q58 -27 90 -56M167 582q-19 -20 -56 -40q30 28 56 40M167 582q-26 10 -59 35q38 -17 59 -35M130 590q-6 -6 -18 -12q10 8 18 12M130 590q-8 3 -19 11q12 -5 19 -11" fill="#a85a00" stroke="none"/><path d="M600 600Q375 532 130 590" stroke-width="7"/></svg></div>
+<div class="imp dos"></div>
+<main>
+<div class="ticket" id="ticket">
+  <div class="ombre"></div>
+  <div class="dent"></div>
+  <section class="pa">
+    <div class="logo"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#S"/><circle cx="23.500" cy="78" r="5.600" fill="#1c4fc0"/></svg>Shhgone</div>
+    <h1>Ce que nous te demandons</h1>
+    <div class="tir"></div>
+    <dl><div><dt>Numéro de téléphone</dt><dd>0</dd></div><div><dt>Adresse e-mail</dt><dd>0</dd></div><div><dt>Mot de passe</dt><dd>0</dd></div><div><dt>Nom de compte</dt><dd>1</dd></div></dl>
+    <div class="tir"></div>
+    <div class="total"><span>Total</span><b>1</b></div>
+    <p class="note" style="max-width:none">Une messagerie chiffrée où un nom suffit, celui que tu veux.</p>
+  </section>
+
+  <section class="pa sec">
+    <div class="tir" style="margin:0 0 44px"></div>
+    <h2>Ce que notre serveur voit passer</h2>
+    <div class="clair">On se voit à 20 h ?</div>
+    <svg class="chute" viewBox="0 0 34 44" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3V40M4 27L17 40L30 27"/></svg>
+    <canvas id="bruit" width="138" height="54" role="img" aria-label="Une suite de points au hasard, illisible"></canvas>
+    <p class="note">Ton message est chiffré sur ton téléphone avant de partir. Nous transportons des points, sans pouvoir les lire.</p>
+  </section>
+
+  <section class="pa" style="padding-top:20px;padding-bottom:30px"><h2>À détacher selon l'envie</h2></section>
+  <div class="bons">
+    <button class="bon" type="button" style="--x:-560px;--y:-60px;--r:-13deg"><i><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.5c.35.79,8.82,19.57,27.65,38.4C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.34c18.83-18.83,27.3-37.61,27.65-38.4A8,8,0,0,0,247.31,124.76ZM128,168a40,40,0,1,1,40-40A40,40,0,0,1,128,168Z"/></svg><span><b>Bon pour un regard</b><small>C'est bien toi ? Il regarde, tu sais.</small></span></i></button>
+    <button class="bon" type="button" style="--x:560px;--y:-90px;--r:9deg"><i><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M217,34.8a15.94,15.94,0,0,0-14.82-1.71C188.15,38.55,159.82,47.71,128,47.71S67.84,38.55,53.79,33.09A16,16,0,0,0,32,48v55.77c0,35.84,9.65,69.65,27.18,95.18,18.16,26.46,42.6,41,68.82,41s50.66-14.57,68.82-41C214.35,173.44,224,139.63,224,103.79V48A16,16,0,0,0,217,34.8ZM78,133.33A8,8,0,1,1,66,122.66C71.75,116.28,82.18,112,92,112s20.25,4.28,26,10.66A8,8,0,1,1,106,133.33c-2.68-3-8.85-5.33-14-5.33S80.64,130.34,78,133.33Zm90.49,47.86a52.9,52.9,0,0,1-80.9,0A8,8,0,1,1,99.72,170.8a36.89,36.89,0,0,0,56.56,0,8,8,0,0,1,12.17,10.39ZM189.34,134a8,8,0,0,1-11.3-.63c-2.68-3-8.85-5.33-14-5.33s-11.36,2.34-14,5.33A8,8,0,1,1,138,122.66c5.71-6.38,16.14-10.66,26-10.66s20.25,4.28,26,10.66A8,8,0,0,1,189.34,134Z"/></svg><span><b>Bon pour deux identités jetables</b><small>Elles servent, puis disparaissent.</small></span></i></button>
+    <button class="bon" type="button" style="--x:-520px;--y:20px;--r:7deg"><i><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M128,16a88.1,88.1,0,0,0-88,88c0,75.3,80,132.17,83.41,134.55a8,8,0,0,0,9.18,0C136,236.17,216,179.3,216,104A88.1,88.1,0,0,0,128,16Zm0,56a32,32,0,1,1-32,32A32,32,0,0,1,128,72Z"/></svg><span><b>Bon pour un rendez-vous sûr</b><small>Si tu n'arrives pas, tes amis sont prévenus.</small></span></i></button>
+    <button class="bon" type="button" style="--x:530px;--y:-10px;--r:-8deg"><i><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm-72,78.63V184a8,8,0,0,1-16,0V158.63a24,24,0,1,1,16,0ZM160,80H96V56a32,32,0,0,1,64,0Z"/></svg><span><b>Bon pour un message protégé</b><small>Il s'ouvre avec Face ID, ou une bonne réponse.</small></span></i></button>
+  </div>
+
+  <section class="pa sec" id="encre">
+    <h2>L'encre d'un ticket pâlit. Tes messages aussi s'en vont.</h2>
+    <p class="note">Tu règles une minuterie, 7 jours au plus. À la fin, le message s'efface.</p>
+    <ul class="pale"></ul>
+    <div class="vide"></div>
+  </section>
+  <section class="pa fin"><h2>Et voilà, plus rien</h2>
+    <div class="codeb" aria-hidden="true"></div>
+    <p class="note">Code source public, à vérifier quand tu veux.</p>
+    <button class="bt" type="button">Bientôt sur iPhone et Android</button>
+  </section>
+  <div class="dent bas"></div>
+</div>
+</main>
+<div class="ombp" id="ombp"></div>
+<div class="imp face"><div class="lame"></div><div class="plaque"><div class="m"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#S"/><circle cx="23.500" cy="78" r="5.600" fill="#8FB4FF"/></svg>Imprimé rien que pour toi</div><div class="fentes"><i></i><i></i><i></i><i></i><i></i><i></i></div><i class="led"></i></div></div>
+<script>
+const $=s=>document.querySelector(s),calme=matchMedia('(prefers-reduced-motion:reduce)').matches,corps=document.body;
+/* Le chiffré : des points tirés au hasard, comme le serveur les reçoit */
+{const c=$('#bruit'),x=c.getContext('2d'),W=c.width/2,H=c.height/2,dessine=()=>{const b=crypto.getRandomValues(new Uint8Array(W*H));x.clearRect(0,0,c.width,c.height);x.fillStyle='#1f1c33';for(let i=0;i<b.length;i++)if(b[i]<140)x.fillRect(i%W*2,(i/W|0)*2,2,2)};dessine();
+let t=0;if(!calme)new IntersectionObserver(e=>{clearInterval(t);if(e[0].isIntersecting){let n=0;t=setInterval(()=>{dessine();if(++n>9)clearInterval(t)},90)}},{threshold:.35}).observe(c)}
+/* Des messages de plus en plus pâles */
+const L=[['lundi',"J'arrive dans dix minutes"],['mardi','Tu as pensé au pain ?'],['mercredi','Regarde la lune'],['jeudi','On garde ça entre nous'],['vendredi','Appelle-moi ce soir'],['samedi','Je te raconte demain'],['dimanche','Bonne nuit']];
+$('.pale').innerHTML=L.map(([j,m],i)=>`<li style="--o:${[1,.86,.7,.54,.38,.22,.1][i]}"><time>${j}</time><span>${m}</span></li>`).join('');
+/* Code-barres */
+{let h='',g=7;for(let i=0;i<46;i++){g=(g*31+17)%97;h+=`<u style="flex:${1+g%4}"></u><s style="flex:${1+(g>>2)%3}"></s>`}$('.codeb').innerHTML=h}
+/* Les bons se détachent et restent sur le comptoir */
+document.querySelectorAll('.bon').forEach((b,i)=>b.onclick=()=>{b.style.setProperty('--x',(i%2?1:-1)*innerWidth/4+'px');if(innerWidth<1100){b.style.setProperty('--x',(i%2?1:-1)*innerWidth*.3+'px');b.style.setProperty('--y',-40-i*8+'px')}const p=b.classList.toggle('pris');b.setAttribute('aria-pressed',p)});
+/* L'imprimante travaille tant que le papier avance */
+let arret=0;const marche=ms=>{if(calme)return;corps.classList.add('marche');clearTimeout(arret);arret=setTimeout(()=>corps.classList.remove('marche'),ms)};
+const enc=$('#encre'),pale=$('.pale'),omb=$('#ombp'),tk=$('#ticket');
+function suit(){const r=pale.getBoundingClientRect(),k=Math.min(1,Math.max(0,(innerHeight*.34-r.top)/(innerHeight*.5)));pale.style.setProperty('--vie',calme?1:(1-k).toFixed(3));
+ omb.style.opacity=Math.min(1,Math.max(0,(tk.getBoundingClientRect().bottom-omb.getBoundingClientRect().bottom)/60))}
+addEventListener('scroll',()=>{marche(160);suit()},{passive:true});addEventListener('resize',suit);suit();
+/* À l'arrivée, le ticket sort ligne par ligne */
+if(!calme&&scrollY<10){const d=Math.min(300,innerHeight*.34),n=12;tk.animate([...Array(n+1)].flatMap((_,i)=>{const y=d*(1-i/n);return[{transform:`translateY(${y}px)`,offset:i/(n+.6)},{transform:`translateY(${y}px)`,offset:Math.min(1,(i+.45)/(n+.6))}]}),{duration:2100});marche(2050)}
+$('.bt').onclick=()=>{if(calme)return;marche(700);tk.animate([{transform:'none'},{transform:'translateY(-16px)',offset:.25},{transform:'translateY(-30px)',offset:.6},{transform:'none'}],{duration:800,easing:'steps(9)'})};
+</script>
+</body>
+</html>

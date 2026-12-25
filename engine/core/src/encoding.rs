@@ -1,4 +1,4 @@
-//! base64url sans bourrage, comme `crypto/encoding.ts` : l'encodage canonique seul est accepté
+//! base64url sans bourrage : l'encodage canonique seul est accepté
 //! (ni `=`, ni `+` `/`, ni longueur ≡ 1 mod 4, ni bits de bourrage non nuls).
 use crate::error::{Error, Result};
 use base64::Engine;

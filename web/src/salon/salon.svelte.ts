@@ -879,7 +879,7 @@ export async function creer(o: { ttlHours: Duree; maxMembers: number; nom?: stri
     o.onEtape?.("envoi");
     if (preuve.kind !== "pow") return { code: "robot" };
     if (n !== ouverture) return { code: "reseau" }; // autre salon ouvert pendant la préparation
-    const r = await creerAvecSession(p.entetes, { ...p.corps, altcha: preuve.payload, hp: "", shown_at: cap.shownAt });
+    await creerAvecSession(p.entetes, { ...p.corps, altcha: preuve.payload, hp: "", shown_at: cap.shownAt });
     const acces = { kLien: p.kLien, cles: p.cles, sGestion: p.sGestion };
     const lien = lienSalon(origin, "c", p.kLien, import.meta.env.BASE_URL);
     const gestion = lienSalon(origin, "s", p.sGestion, import.meta.env.BASE_URL);

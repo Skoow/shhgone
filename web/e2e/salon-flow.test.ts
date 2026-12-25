@@ -69,7 +69,7 @@ describe("salon : trois clients, vrai moteur", () => {
   it("chacun lit les textes des deux autres, enveloppe identique", async () => {
     const textes = [texte("Bonjour de A é😀"), texte("Bonjour de B"), texte("Bonjour de C")];
     for (const [i, x] of tous.entries()) await x.envoyer(textes[i]!);
-    for (const [i, x] of tous.entries()) {
+    for (const i of tous.keys()) {
       for (const [j, y] of tous.entries()) if (i !== j) await lit(y, textes[i]!, i);
     }
   });

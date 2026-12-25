@@ -8,8 +8,6 @@ import { Malformed, concat, slice, startsWith, u16be, u8 } from "./bytes";
 import { keptTiff, orientationToKeep } from "./exif";
 import { keptTable, scanEnd } from "./jpeg-scan";
 
-export { keptTable, scanEnd };
-
 const EXIF_ID = "Exif\0\0";
 function segment(m: number, body: Uint8Array): Uint8Array {
   if (body.length + 2 > 0xffff) throw new Malformed("jpeg_segment");

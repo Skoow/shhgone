@@ -117,7 +117,7 @@ const STAGE_LEN: u32 = 64 * (65_536 + TAG_LEN as u32);
 
 thread_local! {
     /// Tampon JavaScript réutilisé pour le clair ou le chiffré d'un lot donné au fournisseur :
-    /// évite d'allouer 4 Mio par lot (mesuré : la moitié du surcoût du moteur, perf-report.md).
+    /// évite d'allouer 4 Mio par lot (mesuré : la moitié du surcoût du moteur).
     /// Le fournisseur ne le lit que pendant son appel synchrone (contrat de `Provider`).
     static STAGE: RefCell<Option<Uint8Array>> = const { RefCell::new(None) };
 }

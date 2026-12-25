@@ -9,7 +9,7 @@
   import { gate } from "../flows/clean-gate";
   import { digestAsync } from "../flows/digest.svelte";
   import { setScreenTitle } from "../app/title";
-  import { leaveGuard, router } from "../app/router.svelte";
+  import { leaveGuard } from "../app/router.svelte";
   import { createWakeLock } from "../app/wakelock";
   import { solvePow } from "../captcha/pow";
   import { categoryOf } from "../flows/kinds";

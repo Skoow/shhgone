@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, l'affiche</title>
+<style>
+@font-face{font-family:Archivo;src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:block}
+:root{--rose:#ff93c4;--vert:#00432a;--m:2.6vw}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--vert)}
+body{font-family:Archivo,Helvetica,Arial,sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.af{position:relative;height:100vh;height:100svh;min-height:540px;overflow:hidden}
+.plan{position:absolute;inset:0;background:var(--f);color:var(--e)}
+.a{--f:var(--rose);--e:var(--vert)}
+.b{--f:var(--vert);--e:var(--rose)}
+.inv{--x:var(--f);will-change:clip-path;clip-path:circle(0 at 0 0)}
+.a .inv{--f:var(--vert);--e:var(--rose)}
+.b .inv{--f:var(--rose);--e:var(--vert)}
+.t{position:absolute;display:block;white-space:nowrap;font-weight:800;line-height:.8;letter-spacing:-.055em;will-change:transform}
+h1,h2{font-size:inherit;font-weight:inherit}
+.l{position:absolute;font-size:clamp(17px,1.5vw,25px);line-height:1.22;font-weight:560;letter-spacing:-.012em;max-width:17em}
+.cible{position:absolute;aspect-ratio:1;border-radius:50%;visibility:hidden;transform:translate(-50%,-50%)}
+.logo{position:absolute;left:var(--m);top:var(--m);display:flex;align-items:center;gap:.4em;font-size:clamp(21px,1.75vw,28px);font-weight:760;letter-spacing:-.035em}
+.logo svg{width:1.35em;height:1.35em}
+svg.s path{fill:none;stroke:currentColor;stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round}
+.p{fill:currentColor}
+
+/* Dit, lu, effacé */
+#un .logo{left:50vw}
+#un .t{font-size:min(37vh,24.5vw)}
+#un .t1{left:calc(var(--m) - .04em);bottom:calc(var(--m) + 1.72em)}
+#un .t2{left:50vw;bottom:calc(var(--m) + .92em)}
+#un .t3{left:calc(var(--m) - .04em);bottom:calc(var(--m) + .12em)}
+#un .l{left:75vw;top:var(--m)}
+#un .cible{width:min(42vh,27vw);left:86.5vw;top:73%}
+
+/* Ni numéro, ni e-mail */
+#deux .t{font-size:min(31vh,19.4vw)}
+#deux .t1{left:calc(var(--m) - .04em);top:24%}
+#deux .t2{right:var(--m);bottom:19%}
+#deux .l{left:var(--m);bottom:var(--m)}
+#deux .cible{width:86vh;left:50%;top:50%}
+
+/* Le serveur ne lit rien */
+#trois .r{position:absolute;left:0;width:100%;height:25%;will-change:transform}
+#trois .r:nth-child(1){top:0}#trois .r:nth-child(2){top:25%}#trois .r:nth-child(3){top:50%}#trois .r:nth-child(4){top:75%}
+#trois .t{font-size:min(25.5vh,15.5vw);top:50%;margin-top:-.45em}
+#trois i.k{position:absolute;top:11%;height:78%;background:var(--e)}
+#trois .l{left:75vw;top:calc(75% + var(--m)*.9);}
+#trois .cible{width:min(31vh,30vw);left:66vw;top:37.5%}
+
+/* C'est bien toi ? */
+#quatre .o{position:absolute;left:25vw;width:75vw;top:0;height:100%;will-change:transform}
+#quatre .o svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--e);transform-origin:50% 50%}
+#quatre .t{font-size:min(23.5vh,14.5vw)}
+#quatre .t1{left:calc(var(--m) - .05em);top:calc(var(--m) + .02em)}
+#quatre .t2{left:calc(var(--m) - .03em);bottom:calc(var(--m) + .1em)}
+#quatre .l{left:75vw;bottom:var(--m)}
+#quatre .cible{width:min(38vh,34vw);left:62.5vw;top:50%}
+.clin svg{animation:clin 5.2s infinite}
+@keyframes clin{0%,91%,100%{transform:none}95%{transform:scaleY(.04)}}
+
+/* Sept jours, au plus */
+#cinq .c{position:absolute;left:0;right:0;bottom:0;height:80%;display:flex}
+#cinq .c i{flex:1;align-self:flex-end;background:var(--e);transform-origin:50% 100%;will-change:transform;margin-right:-1px}
+#cinq .t{font-size:min(24vh,14.6vw)}
+#cinq .t{text-align:right}
+#cinq .t1{right:calc(var(--m) + .02em);top:calc(var(--m) + .02em)}
+#cinq .t2{right:calc(var(--m) + .02em);top:calc(var(--m) + .84em)}
+#cinq .l{left:var(--m);bottom:var(--m);color:var(--f);max-width:11em}
+#cinq .cible{width:14.28vw;left:78.6vw;top:calc(77.1% - 7.14vw)}
+
+/* Bientôt dans ta poche */
+#six .g{position:absolute;height:118vh;aspect-ratio:1;right:-17vh;top:-9vh;will-change:transform}
+#six .g svg{width:100%;height:100%;overflow:visible}
+#six .g .cible{width:11.2%;left:23.5%;top:78%}
+#six .t{font-size:min(20vh,11.6vw);line-height:.84}
+#six .t1{left:calc(var(--m) - .05em);top:var(--m)}
+#six .bas{position:absolute;left:var(--m);bottom:var(--m)}
+.bt{font:inherit;font-weight:700;font-size:clamp(18px,1.6vw,24px);letter-spacing:-.02em;background:var(--e);color:var(--f);border:0;padding:0 1.5em;height:3.4em;cursor:pointer;display:block;border-radius:0;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.bt:hover{transform:translateX(.5em)}
+.bt:active{transform:translateX(.5em) scale(.97)}
+.bt:focus-visible{outline:4px solid var(--e);outline-offset:4px}
+#six .l{position:static;margin-bottom:1.6em;max-width:15em}
+
+@media (max-aspect-ratio:4/5){
+:root{--m:5.4vw}
+.l{font-size:18px}
+#un .logo{left:var(--m)}
+#un .t{font-size:32vw}
+#un .t1{bottom:calc(var(--m) + 2.3em)}
+#un .t2{left:calc(37vw);bottom:calc(var(--m) + 1.4em)}
+#un .t3{bottom:calc(var(--m) + .5em)}
+#un .l{left:37vw;top:calc(var(--m) + 58px);max-width:12em}
+#un .cible{width:44vw;left:81vw;top:87%}
+#deux .t{font-size:25vw;line-height:.86}
+#deux .t1{top:13%}
+#deux .t2{top:calc(13% + 1.86em);bottom:auto;right:auto;left:calc(var(--m) - .04em)}
+#deux .cible{width:104vw;left:66%;top:44%}
+#trois .t{font-size:18.6vw}
+#trois .r{height:14.28%}
+#trois .r:nth-child(1){top:0}#trois .r:nth-child(2){top:14.28%}#trois .r:nth-child(3){top:28.56%}#trois .r:nth-child(4){top:42.84%}#trois .r:nth-child(5){top:57.12%}#trois .r:nth-child(6){top:71.4%}
+#trois .l{left:var(--m);top:auto;bottom:var(--m)}
+#trois .cible{width:46vw;left:70vw;top:64%}
+#quatre .o{left:-12vw;width:124vw;top:36%;height:46%}
+#quatre .t{font-size:31vw}
+#quatre .l{left:var(--m);top:calc(var(--m) + 62vw);bottom:auto;max-width:15em;display:none}
+#quatre .m{display:block!important;left:var(--m);top:auto;bottom:var(--m)}
+#quatre .t1{top:calc(var(--m) + .04em);line-height:.84}
+#quatre .t2{bottom:calc(var(--m) + 74px)}
+#quatre .cible{width:44vw;left:50vw;top:59%}
+#cinq .t{font-size:27vw;line-height:.84}
+#cinq .t2{top:calc(var(--m) + 1.7em)}
+#cinq .c{height:60%}
+#cinq .l{max-width:9em}
+#cinq .cible{top:calc(100% - 60%*.286 - 7.14vw)}
+#six .g{height:auto;width:150vw;right:-38vw;top:22%}
+#six .t{font-size:22vw}
+#six .bt{width:calc(100vw - var(--m)*2)}
+}
+.g6{display:none}@media (max-aspect-ratio:4/5){.g6{display:block}.d6{display:none}}
+</style>
+</head>
+<body>
+<main>
+<section class="af a" id="un"><div class="plan">
+  <div class="logo"><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47"/><circle class="p" cx="23.500" cy="78" r="5.600"/></svg>Shhgone</div>
+  <p class="l">La messagerie chiffrée dont les messages s'effacent.</p>
+  <h1><span class="t t1" data-g="-30">Dit,</span> <span class="t t2" data-g="42">lu,</span> <span class="t t3" data-g="-64">effacé</span></h1>
+  <i class="cible"></i>
+</div></section>
+
+<section class="af b" id="deux"><div class="plan">
+  <h2><span class="t t1" data-g="46"><span class="d6">Ni numéro,</span><span class="g6">Ni<br>numéro,</span></span> <span class="t t2" data-g="-46"><span class="d6">ni e-mail</span><span class="g6">ni<br>e-mail</span></span></h2>
+  <p class="l">Juste un nom de compte.</p>
+  <i class="cible"></i>
+</div></section>
+
+<section class="af a" id="trois"><div class="plan">
+  <h2 id="lignes"></h2>
+  <p class="l">Tes messages partent chiffrés. Il transporte, sans comprendre.</p>
+  <i class="cible"></i>
+</div></section>
+
+<section class="af b" id="quatre" data-oeil><div class="plan">
+  <div class="o" data-g="24"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50C22 15 78 15 100 50C78 85 22 85 0 50Z"/></svg></div>
+  <h2><span class="t t1" data-g="-40">C'est <br class="g6">bien</span> <span class="t t2" data-g="-16">toi ?</span></h2>
+  <p class="l">Un regard de l'autre côté, et tu sais que c'est la bonne personne qui parle.</p>
+  <p class="l m" style="display:none">Un regard de l'autre côté, et tu sais que c'est la bonne personne.</p>
+  <i class="cible"></i>
+</div></section>
+
+<section class="af a" id="cinq"><div class="plan">
+  <div class="c" aria-hidden="true"></div>
+  <h2><span class="t t1" data-g="36">Sept <br class="g6">jours,</span> <span class="t t2" data-g="62">au plus</span></h2>
+  <p class="l">Tu choisis la minuterie. À la fin, le message s'efface.</p>
+  <i class="cible"></i>
+</div></section>
+
+<section class="af b" id="six"><div class="plan">
+  <div class="g" data-g="20"><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47"/></svg><i class="cible"></i></div>
+  <h2 class="t t1" data-g="-30">Bientôt<br>dans ta<br>poche</h2>
+  <div class="bas"><p class="l">Son code source est public. Tout le monde peut le vérifier.</p>
+  <button class="bt" type="button">Bientôt sur iPhone et Android</button></div>
+</div></section>
+</main>
+<script>
+const $=(s,r=document)=>[...r.querySelectorAll(s)], calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Rangées de l'affiche 3 : le texte et des barres pleines, comme un texte caviardé.
+const barre=(l,w)=>`<i class="k" style="left:${l}vw;width:${w}vw"></i>`, mot=(t,l)=>`<span class="t" style="left:${l}vw">${t}</span>`;
+const tel=matchMedia('(max-aspect-ratio:4/5)').matches;
+document.getElementById('lignes').innerHTML=(tel?[
+  mot('Le serveur',4.6)+' ',barre(-90,140)+barre(56,70),mot('ne lit',4.6)+barre(60,120)+' ',barre(-90,112)+barre(28,90),mot('rien',4.6),barre(-60,100)+barre(46,120)
+]:[mot('Le serveur',2.2)+barre(76,90)+' ',barre(-70,92)+barre(25,90),mot('ne lit',2.2)+barre(41,34)+barre(77,90)+' ',barre(-70,97.4)+mot('rien',30)+barre(120,40)
+]).map((h,i)=>`<span class="r" data-g="${[-26,34,-40,22,-30,36][i]}">${h}</span>`).join('');
+$('#cinq .c')[0].innerHTML=[7,6,5,4,3,2,1].map(n=>`<i style="height:${n*14.28}%"></i>`).join('');
+// Chaque affiche existe deux fois : à l'endroit, et inversée, vue à travers le point du logo.
+const S=$('.af').map(el=>{const p=el.querySelector('.plan'),v=p.cloneNode(true);v.classList.add('inv');v.setAttribute('aria-hidden','true');v.inert=true;$('[id]',v).forEach(e=>e.removeAttribute('id'));el.append(v);
+  return{el,v,c:p.querySelector('.cible'),g:$('[data-g]',el).map(e=>[e,+e.dataset.g]),b:$('.c i',el)}});
+let H=1,W=1;
+function mesure(){H=innerHeight;W=innerWidth;for(const s of S){for(const[e]of s.g)e.style.transform='none';s.y=s.el.offsetTop;s.h=s.el.offsetHeight;
+  const a=s.el.getBoundingClientRect(),q=s.c.getBoundingClientRect();s.px=q.left+q.width/2-a.left;s.py=q.top+q.height/2-a.top;s.r=q.width/2}dessine()}
+const lisse=t=>t<0?0:t>1?1:t*t*(3-2*t);
+let sx=0,sy=0,tx=0,ty=0,eclat=0,cours=0;
+function dessine(){const y=scrollY;let i=0;while(i<S.length-1&&y>=S[i+1].y)i++;
+  const a=S[i],b=S[i+1]||a,f=b===a?0:(y-a.y)/(b.y-a.y),t=lisse((f-.12)/.76),oeil=(S[3]===a?1-t:S[3]===b?t:0);
+  const amp=.035+oeil*.2,X=a.px+(b.px-a.px)*t+sx*W*amp*(1-.4*oeil),Yv=a.py+(b.py-a.py)*t+sy*H*amp*(1-.55*oeil);
+  const R=(a.r+(b.r-a.r)*t)*(1+Math.sin(Math.PI*t)*.12)+eclat*Math.hypot(W,H);
+  for(const s of S){const d=(s.y-y)/H;if(Math.abs(d)>1.05){s.v.style.visibility='hidden';continue}s.v.style.visibility='';
+    if(calme){s.v.style.clipPath=`circle(${s.r+eclat*3000}px at ${s.px}px ${s.py}px)`;continue}
+    s.v.style.clipPath=`circle(${R.toFixed(1)}px at ${X.toFixed(1)}px ${(Yv-(s.y-y)).toFixed(1)}px)`;
+    const k=d*Math.min(1,Math.abs(d)*1.15);
+    for(const[e,g]of s.g)e.style.transform=`translate3d(${(k*g).toFixed(2)}vw,0,0)`;
+    s.b.forEach((e,n)=>{e.style.transform=`scaleY(${Math.max(0,1-Math.max(0,d)*(.3+(n%7)*.28)).toFixed(3)})`})}
+}
+let dernier=0;
+function boucle(t){cours=0;const oeil=Math.abs(S[3].y-scrollY)<H*.8;
+  if(oeil&&!souris){tx=Math.sin(t/1400)*.42;ty=Math.sin(t/2100)*.1}
+  sx+=(tx-sx)*.08;sy+=(ty-sy)*.08;dessine();
+  if((oeil&&!souris)||Math.abs(tx-sx)+Math.abs(ty-sy)>.002)lance()}
+function lance(){if(!cours&&!calme)cours=requestAnimationFrame(boucle)}
+let souris=false;
+addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;souris=true;tx=e.clientX/W-.5;ty=e.clientY/H-.5;lance()},{passive:true});
+addEventListener('scroll',()=>calme?dessine():lance(),{passive:true});
+addEventListener('resize',mesure);
+$('.bt').forEach(b=>b.onclick=()=>{if(calme)return;const d=performance.now();(function f(n){const t=Math.min(1,(n-d)/1500);eclat=Math.pow(Math.sin(Math.PI*t),1.6);dessine();if(t<1)requestAnimationFrame(f);else eclat=0})(d)});
+if(!calme)new IntersectionObserver(l=>l.forEach(x=>$('.o',x.target).forEach(o=>o.classList.toggle('clin',x.isIntersecting)))).observe(S[3].el);
+mesure();document.fonts.ready.then(mesure);
+</script>
+</body>
+</html>

@@ -39,7 +39,7 @@ import { alea, appareil, cleAes, envelopper, hex, page, reseauWs, inscrire as in
 import { ClientSalon } from "./salon-client";
 import { capturingFetch, findIn, listFiles, needle, scanDir, scanProcessMemory, type Captured, type Needle } from "./scan";
 import { startServer, type TestServer } from "./server";
-import { Authentificateur, type Passkey } from "./webauthn";
+import { Authentificateur } from "./webauthn";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const ADMIN = "JetonAdminRepere_" + randomBytes(32).toString("base64url");
@@ -119,7 +119,6 @@ describe("le serveur ne voit rien : compte par passkey", () => {
   let E: Page;
   let r2: Bytes, aR2: Bytes;
   let authA2: Authentificateur;
-  let pkA2: Passkey;
   let photo: Bytes;
   const jetons: string[] = [];
   const etat: Record<string, any> = {};
@@ -178,7 +177,6 @@ describe("le serveur ne voit rien : compte par passkey", () => {
     expect(pd.status).toBe(200);
     expect(pd.corps.options.excludeCredentials).toHaveLength(1);
     const c2 = authA2.creer(pd.corps.options, web);
-    pkA2 = c2.passkey;
     expect(c2.sortie).toBeNull();
     expect((await json("POST", "/api/account/passkeys/finish", { etape: pd.corps.etape, credential: sansSortiePrf(c2.credential), env: "", etiquette: b64u(await scellerEtiquette(kekEtiq, A.h, lienPasskey(new Uint8Array(16)), ETIQ_PK_A2)) }, S)).corps).toEqual({});
     etat.passkeys = (await json("GET", "/api/account/passkeys", undefined, S)).corps;

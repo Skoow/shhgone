@@ -130,7 +130,6 @@ describe("dictionnaires", () => {
       "shares.history.confirm.one": `Retirer de la liste le seul partage terminé${N}? Ceux en cours restent.`,
       "shares.gone.here": "Supprimé par vous.",
       "shares.destroy": "Supprimer le partage",
-      "shares.remove": "Retirer de la liste",
       "shares.history.clear": "Effacer l'historique",
       "shares.ends": "Se termine le {date}",
       "shares.ended": "Terminé le {date}",

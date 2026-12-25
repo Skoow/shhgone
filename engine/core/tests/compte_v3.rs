@@ -449,7 +449,7 @@ fn section_cles() -> Value {
         .collect()
 }
 
-/// JSON de `n` octets exactement (remplissage dans un champ `x`), comme gen-compte-vectors.mjs.
+/// JSON de `n` octets exactement (remplissage dans un champ `x`).
 fn remplir(base: &str, n: usize) -> String {
     let vide = format!("{base},\"x\":\"\"}}");
     assert!(vide.len() <= n);

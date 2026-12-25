@@ -145,7 +145,6 @@ export const fr = {
   "compose.block.nettoyage": "Ajout en cours…",
   "compose.block.nettoyage_en_cours": "Nettoyage en cours… L'envoi se débloque dès qu'il est fini.",
   "compose.block.hors_ligne": "Vous êtes hors ligne.",
-  "text.add": "Ajouter",
   "text.save": "Enregistrer",
   "options.title": "Options",
   "options.name.label": "Nom du partage (facultatif)",
@@ -990,10 +989,6 @@ export const fr = {
   "cap.fallback.video.pick": "Choisir une vidéo",
   // États d'un partage (ui/StateChip.svelte, vue de gestion « #m… » ; UI §9.6).
   "hist.state.ready": "Actif",
-  "hist.state.draining": "Toutes les ouvertures utilisées",
-  "hist.state.gone": "Supprimé",
-  "hist.state.erased": "Effacé",
-  "hist.state.expired": "Expiré",
   // Historique des téléchargements (conception compte §21.9, §21.15.5).
   // Mes partages (spec §33, D42-30), déconnexion de la barre du bas et du haut, suppression du compte (26 novembre).
   "ready.kept.before": "Retrouvez le lien dans ",
@@ -1129,7 +1124,6 @@ export const fr = {
   "shares.destroyed": "Partage supprimé.",
   "rooms.password": "Mot de passe",
   "shares.copy.manual": "Copie impossible dans ce navigateur.",
-  "shares.remove": "Retirer de la liste",
   "shares.removed": "Retiré de la liste.",
   "shares.recu.vu.one": "État au {date}\u202f: encore {n}\u202fnouvelle ouverture possible",
   "shares.recu.vu.other": "État au {date}\u202f: encore {n}\u202fnouvelles ouvertures possibles",

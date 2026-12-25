@@ -18,7 +18,6 @@ import Sheet from "./Sheet.svelte";
 import Stepper from "./Stepper.svelte";
 import TextField from "./TextField.svelte";
 import UndoToast from "./UndoToast.svelte";
-import TextArea from "./TextArea.svelte";
 import { onAnnounce } from "./announce";
 
 const text = (s: string) => createRawSnippet(() => ({ render: () => `<span>${s}</span>` }));
@@ -556,15 +555,5 @@ describe("Sheet : clic sur le fond", () => {
     a("pointerdown", 10);
     a("click", 10);
     expect(dlg.open).toBe(false);
-  });
-});
-
-describe("TextArea : erreur annoncée (mineur 6)", () => {
-  it("role=alert relié par aria-describedby", () => {
-    show(TextArea, { label: "Texte", error: "Vide" });
-    const ta = document.querySelector("textarea")!;
-    const err = document.getElementById(ta.getAttribute("aria-describedby")!)!;
-    expect(err.getAttribute("role")).toBe("alert");
-    expect(err.textContent).toBe("Vide");
   });
 });

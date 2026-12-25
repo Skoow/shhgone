@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, écris un secret</title>
+<style>
+@font-face{font-family:Brico;src:url(bricolage.woff2) format("woff2");font-weight:200 800}
+@font-face{font-family:Martian;src:url(martian.woff2) format("woff2");font-weight:500}
+:root{--jaune:#ffd021;--encre:#1a1508;--rouge:#e3341f;--papier:#fffdf6;--vert:#0a5a41;--lilas:#d6c9ff}
+*{box-sizing:border-box;margin:0}
+html{background:var(--jaune);-webkit-text-size-adjust:100%}
+body{color:var(--encre);font:500 19px/1.45 Brico,sans-serif;overflow-x:clip}
+button,textarea,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--encre);outline-offset:4px}
+header{position:absolute;inset:0 0 auto;z-index:4;height:84px;padding:0 48px;display:flex;align-items:center}
+.marque{display:flex;align-items:center;gap:10px;font-weight:700;font-size:22px;letter-spacing:-.01em}
+.marque svg{width:32px;height:32px}
+/* le champ */
+#un{position:relative;height:100vh;height:100svh;min-height:620px;overflow:hidden}
+#champ{position:absolute;left:48px;top:112px;bottom:128px;right:calc(27vw + 90px)}
+#champ textarea,#champ .copie{position:absolute;inset:0;width:100%;height:100%;border:0;background:none;resize:none;padding:0;outline:0;overflow:hidden;font-weight:700;letter-spacing:-.034em;line-height:.93;caret-color:var(--rouge);overflow-wrap:break-word;white-space:pre-wrap}
+#champ textarea::placeholder{color:#1a150852;opacity:1}
+#champ .copie{pointer-events:none}
+.copie span{display:inline-block;white-space:pre}
+.copie i{display:inline-block;width:.075em;height:.78em;background:var(--rouge);vertical-align:-.06em;margin-left:.05em;border-radius:.02em}
+.copie i.bat{animation:bat 1s steps(1) infinite}
+@keyframes bat{50%{opacity:0}}
+.part span{animation:part .75s cubic-bezier(.5,0,.9,.6) both;animation-delay:var(--d)}
+@keyframes part{25%{transform:translateY(-.06em) rotate(calc(var(--r)*.2))}to{transform:translateY(.75em) rotate(var(--r));opacity:0}}
+.pied{justify-content:space-between;position:absolute;left:48px;right:calc(27vw + 90px);bottom:38px;display:flex;align-items:center;gap:26px;padding-top:20px}
+.pied::before,.pied b{content:"";position:absolute;left:0;top:0;height:5px;border-radius:3px;width:100%;background:#1a150826}
+.pied b{background:var(--encre);transform-origin:left;transform:scaleX(0)}
+.pied p{font-size:21px;line-height:1.25;font-weight:600;max-width:25em;text-wrap:balance}
+.btn{min-height:56px;padding:0 28px;border:0;border-radius:16px;background:var(--encre);color:#fff;font-weight:700;font-size:19px;cursor:pointer;transition:transform .15s;flex:none}
+.btn:active{transform:scale(.96)}
+/* l'imprimante du serveur */
+#serveur{position:absolute;right:48px;top:0;width:27vw;min-width:330px;height:100%}
+.fente{position:absolute;left:-16px;right:-16px;top:112px;height:16px;border-radius:9px;background:var(--encre);z-index:1;box-shadow:inset 0 5px 5px #000,0 1px 0 #fff6}
+.titre{position:absolute;left:0;right:0;top:70px;font-weight:700;font-size:19px}
+.sortie{position:absolute;left:0;right:0;top:120px;bottom:9vh;overflow:hidden;z-index:2;filter:drop-shadow(0 16px 18px #7a5a0042)}
+.papier{position:absolute;left:0;right:0;top:0;height:100%;overflow:hidden;transform-origin:50% 0;background:linear-gradient(90deg,#efe8d2,var(--papier) 7%,var(--papier) 90%,#eee6cd);padding:16px 22px 44px;--z:12px;
+ -webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 100%/var(--z) 51% repeat-x,linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 100%/var(--z) 51% repeat-x,linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat}
+.papier::before{content:"";position:absolute;inset:0 0 auto;height:42px;background:linear-gradient(#1a150847,#0000);z-index:1}
+#lignes{font:500 clamp(11px,.92vw,16px)/2 Martian,monospace;white-space:nowrap;overflow:hidden;list-style:none;padding:0}
+#lignes li{height:2em}
+#lignes li:nth-child(3n){opacity:.72}#lignes li:nth-child(5n+2){opacity:.86}
+#lignes li:first-child{font-weight:500}
+#lignes li.coupe{border-bottom:2px dashed #1a150838}
+/* sections suivantes */
+.sec{position:relative;padding:15vh 48px;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center}
+.sec h2{font-weight:700;font-size:clamp(44px,7.6vw,124px);line-height:.93;letter-spacing:-.034em;text-wrap:balance}
+.sec label,.sec .aide{font-size:22px;font-weight:600}
+.saisie{display:block;width:100%;border:0;border-bottom:7px solid currentColor;border-radius:0;background:none;outline:0;font-weight:700;letter-spacing:-.034em;font-size:clamp(50px,9.4vw,152px);line-height:1.1;padding:0 0 .04em;caret-color:var(--rouge)}
+.saisie::placeholder{color:currentColor;opacity:.28}
+.saisie:focus-visible{outline:0;border-bottom-color:var(--foc)}
+#deux{background:var(--vert);color:#fff4c2;--foc:#ffd021}
+#deux .bas{display:grid;grid-template-columns:1fr minmax(0,27vw);gap:60px;align-items:end;margin-top:9vh}
+.pli{align-self:stretch;min-height:190px;border-radius:26px 26px 26px 6px;background:#fff4c2;color:var(--vert);padding:26px 28px;display:flex;flex-direction:column;justify-content:space-between;gap:26px;font-size:clamp(21px,1.75vw,28px);line-height:1.2;font-weight:700;letter-spacing:-.015em}
+.pli svg{width:34px;height:34px;fill:currentColor}
+#deux .aide{margin-top:16px;min-height:1.5em}
+.non{animation:non .4s}
+@keyframes non{20%,60%{transform:translateX(-12px)}40%,80%{transform:translateX(12px)}}
+#trois{background:var(--lilas);--foc:var(--rouge)}
+#trois .haut{display:flex;justify-content:space-between;align-items:end;gap:40px;margin-bottom:10vh}
+.pas{list-style:none;padding:0;display:grid;gap:4px;font-size:clamp(24px,2.5vw,38px);font-weight:700;letter-spacing:-.03em;text-align:right;flex:none}
+.pas li{position:relative;width:max-content;justify-self:end}
+.pas li::after{content:"";position:absolute;left:-4px;right:-4px;top:54%;height:4px;background:var(--rouge);border-radius:2px;transform:scaleX(0);transform-origin:left;transition:transform .5s .3s cubic-bezier(.6,0,.2,1)}
+.pas li+li::after{transition-delay:.65s}
+.vu .pas li::after{transform:none}
+/* le clavier */
+#fin{min-height:100svh;display:flex;flex-direction:column;justify-content:space-between;gap:40px;padding:14vh 48px 40px;overflow:hidden}
+#fin h2 br{display:none}#fin h2{font-weight:700;font-size:min(14.9vw,34vh);white-space:nowrap;line-height:.88;letter-spacing:-.034em}
+.clavier{display:grid;gap:10px;font-weight:600;font-size:clamp(20px,2vw,30px)}
+.r{display:flex;gap:10px;justify-content:center}
+.t{flex:1;height:clamp(46px,8.4vh,78px);display:grid;place-items:center;border-radius:14px;background:#ffe27a;box-shadow:0 5px 0 #c99a00;transition:transform .09s,box-shadow .09s,background .2s;user-select:none}
+.t.on{transform:translateY(4px);box-shadow:0 1px 0 #c99a00;background:var(--papier)}
+.r:nth-child(2){padding:0}.r:nth-child(3){padding:0 12%}
+.r .espace{flex:0 1 62%;height:clamp(58px,9.4vh,86px);border:0;border-radius:18px;background:var(--encre);color:#fff;box-shadow:0 6px 0 #000;font-weight:700;font-size:clamp(18px,1.8vw,27px);cursor:pointer;transition:transform .09s,box-shadow .09s}
+.espace:active,.espace:hover{transform:translateY(4px);box-shadow:0 2px 0 #000}
+@media(max-width:760px){
+ header{height:68px;padding:0 20px}
+ #champ{left:20px;right:20px;top:78px;bottom:calc(35svh + 104px)}
+ .pied{left:20px;right:20px;bottom:calc(35svh + 14px);gap:14px;padding-top:15px}
+ .pied p{font-size:16.5px}.pied .btn{min-height:50px;padding:0 20px;font-size:17px}
+ #serveur{left:20px;right:20px;width:auto;min-width:0;top:auto;bottom:0;height:35svh}
+ .titre{top:9px;font-size:16.5px}.fente{top:40px;left:-6px;right:-6px;height:13px}
+ .sortie{top:47px;left:12px;right:12px;bottom:18px}
+ #lignes{font-size:11.5px}.papier{padding:16px 16px 40px}
+ .sec{padding:110px 20px 90px}
+ .sec h2{font-size:14.4vw}
+ #deux .bas{display:flex;flex-direction:column-reverse;align-items:stretch;gap:44px;margin-top:44px}
+ .saisie{font-size:14.6vw;border-bottom-width:5px}.pli{min-height:170px}
+ #trois .haut{display:block;margin-bottom:12vh}.pas{text-align:left;margin-top:34px;font-size:27px}.pas li{justify-self:start}
+ #fin{padding:104px 8px 26px}#fin h2{font-size:22.5vw;padding:0 12px}#fin h2 br{display:inline}
+ .r{gap:5px}.clavier{gap:11px;font-size:20px}.t{height:50px;border-radius:9px;box-shadow:0 3px 0 #c99a00}
+ .r:nth-child(3){padding:0 9%}.r .espace{flex:1;margin:4px 6px 0;height:64px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="marque"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.5" cy="78" r="5.6" fill="#1c4fc0"/></svg>Shhgone</div></header>
+<main>
+<section id="un">
+ <div id="champ"><textarea aria-label="Écris un message" maxlength="140" spellcheck="false" autocomplete="off" placeholder="Écris un secret."></textarea><div class="copie" aria-hidden="true"></div></div>
+ <div class="pied"><b></b><p>Écris un secret. Personne d’autre que ton ami ne pourra le lire, même pas nous.</p><button class="btn" id="envoyer" type="button">Envoyer</button></div>
+ <div id="serveur"><div class="titre">Ce que verrait notre serveur</div><div class="fente"></div><div class="sortie"><div class="papier"><ul id="lignes" aria-hidden="true"></ul></div></div></div>
+</section>
+<section id="deux" class="sec">
+ <h2><label for="rep" style="font:inherit;letter-spacing:inherit">Comment s’appelait le chat de mamie ?</label></h2>
+ <div class="bas">
+  <form id="f"><input class="saisie" id="rep" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="Ta réponse"><p class="aide" id="aide" role="status">Indice : ce qu’il avait sous le nez.</p></form>
+  <div class="pli"><svg viewBox="0 0 256 256" aria-hidden="true"><path id="cad" d="M208,80H176V56a48,48,0,0,0-96,0V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80ZM96,56a32,32,0,0,1,64,0V80H96ZM208,208H48V96H208V208Zm-68-56a12,12,0,1,1-12-12A12,12,0,0,1,140,152Z"/></svg><span id="cache">Ce message s’ouvre avec la bonne réponse.</span></div>
+ </div>
+</section>
+<section id="trois" class="sec">
+ <div class="haut"><h2><span style="white-space:nowrap">Trouve-toi</span> un nom.</h2><ul class="pas"><li>Numéro de téléphone</li><li>Adresse e-mail</li></ul></div>
+ <label for="nom">Ton nom de compte</label>
+ <input class="saisie" id="nom" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="lune.rousse">
+ <p class="aide" id="dit" style="margin-top:16px" role="status">C’est tout ce qu’on te demande.</p>
+</section>
+<section id="fin">
+ <h2>À toi <br>d’écrire.</h2>
+ <div class="clavier"><div class="r" aria-hidden="true"></div><div class="r" aria-hidden="true"></div><div class="r" aria-hidden="true"></div><div class="r"><button class="espace" type="button">Bientôt sur iPhone et Android</button></div></div>
+</section>
+</main>
+<script>
+(()=>{
+const $=s=>document.querySelector(s),calme=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const zone=$('#champ textarea'),copie=$('.copie'),lignes=$('#lignes'),barre=$('.pied b'),boite=$('#champ');
+const dodo=ms=>new Promise(r=>setTimeout(r,ms));
+// chiffrement réel dans la page ; une clé neuve par message
+const vrai=!!(self.crypto&&crypto.subtle);let cle;
+const neuve=async()=>{if(vrai)cle=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt'])};
+async function chiffrer(t){
+ let o;if(vrai){if(!cle)await neuve();const iv=crypto.getRandomValues(new Uint8Array(12));o=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},cle,new TextEncoder().encode(t)))}
+ else{o=new Uint8Array(t.length+16);for(let i=0;i<o.length;i++)o[i]=Math.random()*256}
+ return [...o].slice(0,14).map(b=>b.toString(16).padStart(2,'0')).join('').replace(/(.{4})/g,'$1 ').trim();
+}
+function imprimer(h,coupe){
+ const li=document.createElement('li');li.textContent=h;if(coupe)li.className='coupe';lignes.prepend(li);while(lignes.children.length>40)lignes.lastChild.remove();
+ if(calme)return;const H=li.offsetHeight;lignes.animate([{transform:`translateY(${-H}px)`},{transform:'none'}],{duration:110,easing:'steps(4)'});
+}
+// taille du texte : la plus grande qui tienne
+let tailleC=0;
+function ajuster(){
+ const W=boite.clientWidth,H=boite.clientHeight,max=Math.min(W*(W<500?.27:.212),H*.42);let s=max;
+ const t=zone.value||'Écris un secret.';copie.textContent=t;copie.style.height='auto';
+ while(s>30){copie.style.fontSize=s+'px';if(copie.scrollHeight<=H+2&&copie.scrollWidth<=W+2)break;s*=.93}
+ copie.style.height='';zone.style.fontSize=copie.style.fontSize=s+'px';copie.textContent='';
+}
+function dessiner(curseur=true,bat){ // démo : le texte vit dans la copie, avec un vrai curseur
+ copie.textContent=zone.value;if(curseur){const i=document.createElement('i');if(bat)i.className='bat';copie.append(i)}
+}
+let demo=true,vue=true,minuteur,tour=0,envol=false;
+zone.style.color='transparent';zone.style.caretColor='transparent';
+async function effacer(){
+ if(envol||!zone.value)return;envol=true;clearTimeout(minuteur);const t=zone.value;zone.style.color='transparent';
+ copie.textContent='';t.split(/(\s+)/).forEach(m=>{if(!m.trim()){copie.append(m);return}const g=document.createElement('span');g.style.animation='none';g.style.whiteSpace='nowrap';[...m].forEach(c=>{const s=document.createElement('span');s.textContent=c;s.style.setProperty('--d',Math.random()*.42+'s');s.style.setProperty('--r',(Math.random()*70-35)+'deg');g.append(s)});copie.append(g)});
+ copie.classList.add('part');await dodo(calme?0:1200);
+ zone.value='';copie.textContent='';copie.classList.remove('part');barre.getAnimations().forEach(a=>a.cancel());await neuve();envol=false;
+ if(!demo){zone.style.color='';ajuster()}
+}
+const vider=ms=>calme?null:barre.animate([{transform:'scaleX(1)'},{transform:'scaleX(0)'}],{duration:ms,fill:'forwards'});
+const phrases=['Les clés sont sous le pot bleu.','J’ai dit oui.','On lui dit ce soir, promis ?'];
+async function jouer(){
+ while(demo){
+  const p=phrases[tour++%phrases.length];
+  zone.value=p;ajuster();const debut=tour===1?14:0; // la page n'arrive jamais vide
+  if(calme){dessiner(false);imprimer(await chiffrer(p));return}
+  for(let i=debut;i<=p.length&&demo;i++){
+   while(!vue&&demo)await dodo(300);if(!demo)return;
+   zone.value=p.slice(0,i);dessiner();if(i)imprimer(await chiffrer(zone.value),i===p.length);
+   await dodo(55+Math.random()*75+(p[i-1]===' '?50:0)+(/[,.]/.test(p[i-1])?160:0));
+  }
+  if(!demo)return;dessiner(true,true);await dodo(500);if(!demo)return;vider(2600);await dodo(2600);if(!demo)return;await effacer();if(demo){dessiner(true,true);await dodo(500)}
+ }
+}
+function prendre(){if(!demo)return;demo=false;zone.value='';copie.textContent='';copie.classList.remove('part');barre.getAnimations().forEach(a=>a.cancel());zone.style.color='';zone.style.caretColor='';ajuster()}
+zone.addEventListener('focus',prendre);
+zone.addEventListener('input',async()=>{ajuster();clearTimeout(minuteur);barre.getAnimations().forEach(a=>a.cancel());if(!zone.value)return;imprimer(await chiffrer(zone.value));minuteur=setTimeout(()=>{vider(4000);minuteur=setTimeout(effacer,4000)},2500)});
+zone.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();effacer()}});
+$('#envoyer').onclick=()=>{if(demo||!zone.value){prendre();zone.focus();return}effacer()};
+new IntersectionObserver(e=>vue=e[0].isIntersecting).observe($('#un'));
+if(!vrai)$('.titre').textContent+=' (simulé ici)';
+// la réponse ouvre le message
+const cache=$('#cache'),aide=$('#aide'),plat=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z]/g,'');let ouvert=false;
+async function ouvrir(){if(ouvert)return;ouvert=true;const m='Elle t’a laissé sa recette de confiture. Elle est dans la boîte à thé.',a='abcdef0123456789';
+ $('#cad').setAttribute('d','M208,80H96V56a32,32,0,0,1,32-32c15.37,0,29.2,11,32.16,25.59a8,8,0,0,0,15.68-3.18C171.32,24.15,151.2,8,128,8A48.05,48.05,0,0,0,80,56V80H48A16,16,0,0,0,32,96V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V96A16,16,0,0,0,208,80Zm0,128H48V96H208V208Zm-68-56a12,12,0,1,1-12-12A12,12,0,0,1,140,152Z');
+ aide.textContent='C’est ça. Le message s’ouvre.';
+ if(!calme)for(let k=0;k<=m.length;k+=2){cache.textContent=m.slice(0,k)+[...m.slice(k,k+9)].map(c=>c===' '?' ':a[Math.random()*16|0]).join('');await dodo(22)}cache.textContent=m}
+$('#rep').addEventListener('input',e=>{if(plat(e.target.value).replace(/s$/,'')==='moustache')ouvrir()});
+$('#f').addEventListener('submit',e=>{e.preventDefault();const r=$('#rep');if(ouvert||!r.value)return;aide.textContent='Ce n’est pas ça. Indice : ce qu’il avait sous le nez.';r.classList.remove('non');r.offsetWidth;r.classList.add('non')});
+// démos des deux champs suivants, une seule fois, si personne n'y touche
+function essai(inp,t,fin){let pris=false;inp.addEventListener('focus',()=>{if(!pris){pris=true;if(!ouvert||inp.id==='nom')inp.value=''}});
+ new IntersectionObserver(async(e,o)=>{if(!e[0].isIntersecting||pris)return;o.disconnect();await dodo(700);for(let i=1;i<=t.length&&!pris;i++){inp.value=t.slice(0,i);await dodo(calme?0:95+Math.random()*70)}if(!pris&&fin)fin()},{threshold:.9}).observe(inp)}
+essai($('#rep'),'moustache',()=>ouvrir());essai($('#nom'),'lune.rousse');
+new IntersectionObserver((e,o)=>{if(e[0].isIntersecting){e[0].target.classList.add('vu');o.disconnect()}},{threshold:.5}).observe($('#trois'));
+// clavier
+const rangs=['azertyuiop','qsdfghjklm','wxcvbn'],touches={};rangs.forEach((r,i)=>[...r].forEach(c=>{const d=document.createElement('div');d.className='t';d.textContent=c;touches[c]=d;document.querySelectorAll('.r')[i].append(d)}));
+const taper=c=>{const t=touches[c.toLowerCase()];if(!t)return;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),170)};
+addEventListener('keydown',e=>taper(e.key));
+let finVue=false;new IntersectionObserver(e=>{finVue=e[0].isIntersecting}).observe($('.clavier'));
+(async()=>{if(calme)return;const s='à bientôt    ';let i=0;for(;;){await dodo(finVue?230:700);if(finVue)taper(s[i++%s.length].normalize('NFD')[0])}})();
+let lw=innerWidth;addEventListener('resize',()=>{if(innerWidth!==lw||innerWidth>760){lw=innerWidth;ajuster();if(demo)dessiner()}});
+document.fonts.ready.then(async()=>{for(let i=0;i<24;i++){const p=phrases[2].slice(0,24-i)||'a';imprimer(await chiffrer(p),i===12)}jouer()});
+})();
+</script>
+</body>
+</html>

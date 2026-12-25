@@ -135,7 +135,6 @@
     border-radius: 10px;
     font-size: var(--fs-small);
   }
-  /* Pression : 0,97 (motion.ts, pressScale). */
   .btn:active:not(:disabled, [aria-disabled="true"]) {
     transform: scale(0.97);
   }

@@ -49,7 +49,8 @@ Numéros : D42-123 à D42-155.
 - **D42-131, question.** Jamais derrière « Toucher pour ouvrir » : la question s'affiche dans sa bulle, sous « Prouve que
   c'est toi ». La réponse **part chez l'expéditeur, qui la valide ou la refuse lui-même** (une faute de frappe ne détruit
   rien). Validée ou refusée, la bulle de question de l'expéditeur s'efface : le résultat ne se voit que chez l'autre.
-- **D42-132, échec.** Une seule tentative. Mauvais code ou réponse refusée : le message est effacé et une bulle rouge avec
+- **D42-132, échec.** Trois essais pour le code (décision du 25 décembre, avant : un seul), une seule
+  réponse à une question. Troisième mauvais code ou réponse refusée : le message est effacé et une bulle rouge avec
   une croix prend sa place chez le destinataire (« Mauvais code », « Réponse refusée »). Si l'expéditeur avait vérifié
   cette personne, elle perd sa coche.
 - **D42-133, lecture.** Un message protégé ouvert reste **30 secondes, durée fixe**, avec un compte à rebours ; un vocal
@@ -81,8 +82,8 @@ Module `engine/salon/src/messages_conv.rs`, vecteurs `engine/vectors/protege-v1.
     16 octets et nonce de 24 octets tirés au hasard, lié à l'identifiant du message et au genre. Le code n'est jamais
     envoyé : les deux personnes se le disent autrement. Un texte protégé par code tient en 2 700 octets environ (au
     lieu de 3 500) : le chiffré grossit d'un tiers dans le JSON.
-- **Lecture** (destinataire), état `ferme`, `ouvert`, `efface` ou `echec` : une tentative (constante `TENTATIVES` = 1) ;
-  mauvais code → `echec` (contenu effacé, bulle rouge, `protege_echec` envoyé à l'expéditeur) ; texte ouvert →
+- **Lecture** (destinataire), état `ferme`, `ouvert`, `efface` ou `echec` : trois essais (constante `TENTATIVES` = 3), comptés
+  même si on quitte la discussion ou l'app (le compte est gardé avant la réponse à l'essai) ; troisième mauvais code → `echec` (contenu effacé, bulle rouge, `protege_echec` envoyé à l'expéditeur) ; texte ouvert →
   effacé 30 s après ; vocal → à la fin de l'écoute ; photo → à la fermeture ; tout message ouvert → effacé si on quitte
   la discussion. Un message jamais ouvert reste fermé quand on quitte. Un Face ID raté ou annulé n'est pas un essai.
   Un code qui n'est pas fait de 4 chiffres n'est pas un essai non plus (l'écran ne laisse taper que des chiffres).
@@ -221,7 +222,7 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
 - **D42-157** (24 décembre). Un pseudo libéré (compte supprimé, identité jetable finie) reste réservé 30 jours, pour que
   personne ne le reprenne aussitôt et trompe les contacts. Le serveur n'en garde qu'une empreinte. Précise D42-148.
 - **D42-148.** Un téléphone à la fois par compte. Compte jamais ouvert pendant 14 mois : supprimé. Durée de 395 jours
-  portée à 430. Un pseudo libéré n'est plus gardé 30 jours. `parcoursRetenu` retiré. Paiement par carte : plus tard.
+  portée à 430. Un pseudo libéré reste réservé 30 jours (D42-157). `parcoursRetenu` retiré. Paiement par carte : plus tard.
 - **Ordinateur** (décision du 24 décembre) : pas de messagerie sur ordinateur ni par le site. Plus tard, si besoin, une
   app dédiée (Windows, Mac). Remplace « sur ordinateur, par le site » du 15 décembre. **« Tu »** partout, app et site.
 - **Paiement dans les apps** (décision du 24 décembre) : achat intégré d'Apple et de Google, selon leurs règles. Apple ou
@@ -357,9 +358,8 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   « Retrouve ton compte », avec la clé de récupération.
 - **Échec de Face ID** : au deuxième échec, le téléphone demande de lui-même son code, dans sa propre fenêtre (iOS :
   « visage, empreinte ou code » ; Android : empreinte, visage, code, schéma ou mot de passe). L'app n'apprend que oui ou
-  non, jamais le code. **À trancher** : la décision du 17 décembre prévoit, dans Réglages, le choix
-  « Face ID » ou « code à 4 chiffres propre à l'app » ; le code de détresse qui allait avec a été refusé le 24 (§10). Avec
-  « Face ID », c'est le code du téléphone qui prend le relais. Un téléphone sans aucun verrou ne peut pas protéger l'app : elle le dit et propose d'en régler un.
+  non, jamais le code. Pas de code propre à l'app
+  (décision du 25 décembre, remplace le choix « Face ID » ou « code à 4 chiffres » du 17 décembre). Un téléphone sans aucun verrou ne peut pas protéger l'app : elle le dit et propose d'en régler un.
 - **Pendant la création**, le rond porte le logo (l'initiale n'apparaît qu'ensuite, comme photo du compte).
 - **« Changer de compte »** : une icône seule en haut à droite (son nom est lu par les lecteurs d'écran) ; une confirmation, puis « Se déconnecter ». Ni Face ID ni code demandés :
   rien n'est perdu et rien n'est lisible, et une personne que Face ID ne reconnaît plus doit pouvoir sortir.
@@ -387,7 +387,7 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   qu'on a envoyés ; supprime toutes ses conversations sur ce téléphone ; quitte tous ses groupes. Le compte et les contacts
   restent. Ce que les autres ont écrit reste chez eux. Place : Réglages, Compte, avec une confirmation. Limites : celles du
   §12, effacement chez l'autre ; un téléphone éteint n'efface qu'une fois rallumé et connecté.
-  **Raccourci, à valider** : cinq appuis rapides sur le bouton appareil photo **dans l'app**, éteint par défaut, activé dans
+  **Raccourci** (validé le 25 décembre) : cinq appuis rapides sur le bouton appareil photo **dans l'app**, éteint par défaut, activé dans
   Réglages, puis trois secondes pour annuler. Le bouton physique du téléphone ne convient pas : iOS ne transmet ses appuis
   qu'à une app qui filme, et cinq appuis sur le bouton latéral appellent les secours. Présentation (risque juridique,
   décision du 17 décembre) : contre un voleur ou un proche violent, jamais contre une autorité.
@@ -502,11 +502,11 @@ Album commun, entrée dans un groupe sans app, « Mes papiers », ruban, project
   qu'au blocage, « fermée » veut dire en pratique « un des deux a bloqué l'autre » : à garder en tête avant de
   l'utiliser, ou non, pour d'autres fins de conversation (suppression de compte, groupe dissous).
 - **Face ID** passe aussi par le code du téléphone : qui connaît ce code ouvre le message.
-- **Code à 4 chiffres, une tentative** : une chance sur 10 000 au hasard ; une faute de frappe détruit le message.
+- **Code à 4 chiffres, trois essais** : trois chances sur 10 000 au hasard.
   Le code ne protège que contre quelqu'un qui tient le téléphone avec l'app officielle. Qui possède le message chiffré
   et la clé de la conversation (app modifiée, téléphone fouillé avec des outils) essaie les 10 000 codes hors ligne,
   en moins d'une heure sur un ordinateur : Argon2id ralentit chaque essai, il ne peut pas compenser 4 chiffres.
-- **Tentative unique, 30 secondes, effacement** : tenus par l'app, pas par le chiffrement. Une app modifiée réessaie
+- **Trois essais, 30 secondes, effacement** : tenus par l'app, pas par le chiffrement. Une app modifiée réessaie
   autant qu'elle veut, garde le contenu ouvert et n'envoie pas l'échec ; d'où l'app authentique seulement (D42-155),
   qui rend cela rare, pas impossible. L'expéditeur n'apprend un échec que si le téléphone de l'autre le lui dit.
 - **Message protégé par Face ID** : aucun chiffrement de plus que celui de la conversation ; seul l'écran de l'app
@@ -532,13 +532,12 @@ fait tomber ; l'en-tête `X-Shh-App-Version` entre dans la liste fermée des en-
 
 ## 13. Ouvert
 
-1. Appel à plusieurs : 8 personnes en audio et en vidéo (proposé, pas confirmé).
-2. Carte des proches en cinquième onglet ?
-3. Une seule tentative sur le code d'un message protégé : garder, ou 3 essais ?
-4. Mode sans réseau et relais : plus tard, après un essai sur deux vrais téléphones.
+1. Carte des proches en cinquième onglet ?
+2. Mode sans réseau et relais : plus tard, après un essai sur deux vrais téléphones.
 
 Tranché le 24 décembre : pas de délai de 24 h (D42-150), groupe commun (D42-151), « Ne pas déranger » (D42-141), plus de
-blocage après une jetable (D42-140).
+blocage après une jetable (D42-140). Tranché le 25 décembre : appel à plusieurs à 8 personnes, audio et vidéo (le code des
+salons du site reste à 6, il part avec eux) ; trois essais sur le code d'un message protégé.
 
 ## 14. Écarts avec les documents existants (à reporter en codant)
 

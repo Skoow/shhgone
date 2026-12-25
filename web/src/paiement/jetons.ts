@@ -25,7 +25,6 @@ import { emettre, emettreAppel, lireCles, lireEtat, netParDefaut, type CleJetons
 import { jetonsRestantsLocal } from "./disponibles";
 import { dateParis } from "../jour-paris";
 import {
-  garder,
   garderCleVue,
   garderEtat,
   garderJeton,
@@ -38,7 +37,6 @@ import {
   retirerCleVue,
   retirerJeton,
   type CleVue,
-  type EtatGarde,
 } from "./pass";
 
 /** Jetons demandés par requête de réapprovisionnement (au plus JETONS_MAX_LOT côté serveur).

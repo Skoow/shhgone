@@ -10,7 +10,7 @@
   // Données de la liste : celles de l'ancienne page « Salons » (storage/partages.svelte.ts), avec
   // la confirmation par passkey quand la liste est fermée (décision du 6 décembre).
   import { untrack } from "svelte";
-  import { followLink, href, navigate } from "../../app/router.svelte";
+  import { followLink, href } from "../../app/router.svelte";
   import { accountFlag } from "../../app/account-flag.svelte";
   import { formatClock } from "../../i18n/format";
   import { getLang, t } from "../../i18n/i18n.svelte";

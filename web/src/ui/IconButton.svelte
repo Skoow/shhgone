@@ -54,7 +54,6 @@
       color: var(--text);
     }
   }
-  /* Pression : 0,92 (motion.ts, iconPressScale). */
   .ib:active:not(:disabled) {
     background: rgb(var(--fg-rgb) / 0.06);
     transform: scale(0.92);

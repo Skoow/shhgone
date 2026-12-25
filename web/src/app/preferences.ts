@@ -9,7 +9,7 @@
 // qu'aucun appareil ne reste bloqué dans l'autre langue sans moyen d'en sortir.
 // Aucune donnée personnelle, aucun identifiant, rien n'est envoyé au serveur. Le script
 // public/prefs.js lit les mêmes clés avant le premier affichage (pas d'éclair de thème) : garder les
-// deux fichiers d'accord (prefs.test.ts).
+// deux fichiers d'accord (preferences.test.ts).
 import type { Theme } from "./theme.svelte";
 
 export const CLE_THEME = "shh-theme";

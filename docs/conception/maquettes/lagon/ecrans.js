@@ -118,7 +118,7 @@ const nouvelle = (k, corps) => { FILS[k] ??= () => corps; if (!rangees.some((l) 
 
 // Un message protégé porte un seul contenu. Avant l'ouverture, la bulle montre seulement sa sorte (icône et silhouette) et « Toucher pour ouvrir » ;
 // derrière : Face ID ou un code à chiffres. Une question se pose à part, directement dans la bulle : la réponse part chez l'expéditeur,
-// qui la valide ou la refuse lui-même. Une seule tentative : un mauvais code ou une réponse refusée efface le message.
+// qui la valide ou la refuse lui-même. Trois essais pour le code, une seule réponse à une question ; après, le message est effacé.
 const SCELLES = [];
 const SORTE = { photo: ["image", `<i class="bloc"></i>`], vocal: ["microphone", `<i></i><small>0:14</small>`], texte: ["chat-text", `<span><i></i><i></i></span>`] };
 const scelle = (par, contenu, photo, q) => { const [i, s] = SORTE[photo ? "photo" : contenu.includes("voc") ? "vocal" : "texte"]; const n = SCELLES.push({ par, contenu, photo, q }) - 1;

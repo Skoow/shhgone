@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, le musée vide</title>
+<style>
+@font-face{font-family:Bodoni;src:url(bodoni.woff2) format("woff2");font-weight:400 900;font-display:block}
+@font-face{font-family:News;src:url(newsreader.woff2) format("woff2");font-weight:200 800;font-display:block}
+*{box-sizing:border-box;margin:0}
+:root{--v:1vh;--sol:79vh;--plaf:8vh;--prof:620px}
+@supports(height:1svh){:root{--v:1svh;--sol:79svh;--plaf:8svh}}
+html{background:#0d0a08;-webkit-text-size-adjust:100%}
+body{font:400 17px/1.4 News,Georgia,serif;color:#f3ead9;overflow-x:clip}
+a{color:inherit}
+header{position:fixed;z-index:9;inset:0 0 auto;padding:0 36px;height:76px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
+header a{pointer-events:auto;display:flex;align-items:center;gap:11px;min-height:44px;text-decoration:none;font-size:19px}
+header svg{width:29px}
+header a+a{border:1px solid #f3ead966;border-radius:3px;padding:0 18px;font-size:16px;background:#0d0a0866}
+:focus-visible{outline:2px solid #ffe2a6;outline-offset:4px}
+#visite{position:relative}
+.vue{position:sticky;top:0;height:calc(100*var(--v));overflow:hidden;--persp:1300px;background:#0d0a08}
+.monde,.salle,.plat{position:absolute}
+.vol,.socle{display:contents}
+.monde{inset:0;isolation:isolate}
+.salle{perspective:var(--persp)}
+.mur,.corniche,.sol,.plafond,.cloison,.plat,.socle>*,.corde{will-change:transform}
+.plat{transform:translateZ(6px)}
+.salle{top:0;height:100%;width:var(--l)}
+.mur{position:absolute;left:0;right:0;top:var(--plaf);height:calc(var(--sol) - var(--plaf));background:var(--mur);overflow:hidden}
+.mur::before{content:"";position:absolute;inset:0;background:var(--lum),linear-gradient(#0009,#0003 34%,#0000 62%,#0005)}
+.mur::after{content:"";position:absolute;inset:auto 0 0;height:calc(3.6*var(--v));background:linear-gradient(#ffffff26,#0000 9%,#0002 80%,#0007),var(--mur);border-top:1px solid #0006}
+.corniche{position:absolute;left:0;right:0;top:var(--plaf);height:calc(2.4*var(--v));background:linear-gradient(#0008,#fff1 30%,#0004 34%,#fff2 60%,#0008);transform:translateZ(3px)}
+.sol{position:absolute;left:0;right:0;top:var(--sol);height:var(--prof);transform-origin:50% 0;transform:rotateX(90deg);
+ background:var(--reflet),linear-gradient(#0009,#0000 22%,#0006),repeating-linear-gradient(90deg,#0000 0 78px,#0004 78px 80px),repeating-linear-gradient(90deg,#fff0 0 80px,#ffffff0a 80px 160px,#00000014 160px 240px),repeating-linear-gradient(0deg,#0000 0 206px,#0004 206px 208px),#6b4024}
+.clair .sol{background:var(--reflet),linear-gradient(#0003,#0000 30%),repeating-linear-gradient(90deg,#0000 0 158px,#0001 158px 160px),repeating-linear-gradient(0deg,#0000 0 158px,#0001 158px 160px),#b9aa94}
+.plafond{position:absolute;left:0;right:0;top:var(--plaf);height:var(--prof);transform-origin:50% 0;transform:rotateX(90deg);background:linear-gradient(#17110d,#0d0a08 70%)}
+.cloison{position:absolute;left:12px;top:var(--plaf);height:calc(var(--sol) - var(--plaf));width:var(--prof);transform-origin:0 0;transform:rotateY(-90deg)}
+.cloison.g{background:linear-gradient(90deg,#0009,#0000 40%,#0004),linear-gradient(#0008,#0000 40%,#0003),var(--mur)}
+.cloison.d{left:calc(100% - 12px);background:linear-gradient(90deg,#0009,#0001 40%,#0005),linear-gradient(#0008,#0000 40%,#0003),var(--mur)}
+.tranche{position:absolute;left:-13px;width:26px;will-change:transform;top:calc(var(--plaf) - 6px);height:calc(var(--sol) - var(--plaf) + 8px);transform:translateZ(var(--prof));background:linear-gradient(90deg,#1c1511,#3a2c22 50%,#1c1511)}
+
+/* objets */
+.plat{top:0;height:100%;width:0;left:var(--x)}
+.cadre{position:absolute;transform:translate(-50%,-50%) translateZ(6px);left:0;top:calc(var(--y,40)*var(--v));height:calc(var(--h)*var(--v));width:calc(var(--w)*var(--v))}
+.cadre svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 calc(1.8*var(--v)) calc(1.3*var(--v)) #0009)}
+.cadre i{position:absolute;inset:var(--m);background:radial-gradient(120% 90% at 50% 0,#fff2,#0000 60%);box-shadow:inset 0 calc(2.2*var(--v)) calc(2*var(--v)) #000a,inset 0 0 calc(1*var(--v)) #0008}
+.cadre.ov i{border-radius:50%}
+.fils{position:absolute;left:50%;top:calc(-1*(var(--y,40) - 10 - var(--h)/2)*var(--v));bottom:100%;width:calc(var(--w)*.56*var(--v));transform:translateX(-50%);border:solid #0007;border-width:0 1.5px}
+.cartel{position:absolute;transform:translate(-50%,0) translateZ(4px);left:var(--cx,0);top:calc(var(--cy)*var(--v));width:264px;background:linear-gradient(#fffaf0,#eee4d2);color:#241a12;padding:15px 18px 16px;box-shadow:0 2px 0 #cdbfa8,0 10px 16px #0007;font-size:17px;line-height:1.32}
+.cartel strong{display:block;font:500 21px/1.14 Bodoni,serif;letter-spacing:-.01em;margin-bottom:5px;text-wrap:balance}
+.socle{--bas:calc(100% - var(--sol));--z:calc(var(--p)*1px);--demi:calc(.5*var(--L)*var(--v))}
+.socle>b{position:absolute;display:block;left:calc(var(--x) - var(--demi));width:calc(var(--L)*var(--v));height:calc(var(--H)*var(--v));bottom:var(--bas)}
+.f{background:linear-gradient(90deg,#0001,#0000 30%,#0002),linear-gradient(#f6eddd,#cbbda6 70%,#a99a82);transform:translateZ(var(--z)) translateZ(var(--demi))}
+.sg{background:linear-gradient(#b7a88f,#8d7e68);transform:translateZ(var(--z)) rotateY(-90deg) translateZ(var(--demi))}
+.sd{background:linear-gradient(#94856d,#6f624f);transform:translateZ(var(--z)) rotateY(90deg) translateZ(var(--demi))}
+.socle>.h{height:calc(var(--L)*var(--v));bottom:calc(var(--bas) + (var(--H) - var(--L)/2)*var(--v));background:radial-gradient(circle,#fffdf4,#e6d9c0 70%);transform:translateZ(var(--z)) rotateX(90deg)}
+.socle>.o{height:calc(var(--L)*var(--v));bottom:calc(var(--bas) - var(--L)/2*var(--v));background:radial-gradient(closest-side,#000c 58%,#0000);transform:translateZ(var(--z)) rotateX(90deg) scale(1.75);}
+.socle>.v{height:calc(var(--G)*var(--v));bottom:calc(var(--bas) + var(--H)*var(--v));border:1px solid #ffffff70;background:linear-gradient(115deg,#ffffff38 0 9%,#ffffff0c 9% 22%,#ffffff24 22% 27%,#fff0 27% 70%,#ffffff14 70%)}
+.socle>.vh{height:calc(var(--L)*var(--v));bottom:calc(var(--bas) + (var(--H) + var(--G) - var(--L)/2)*var(--v));border:1px solid #ffffff80;background:#ffffff1f;transform:translateZ(var(--z)) rotateX(90deg)}
+.vf{transform:translateZ(var(--z)) translateZ(var(--demi))}.vb{transform:translateZ(var(--z)) translateZ(calc(-1*var(--demi)));opacity:.5}
+.vg{transform:translateZ(var(--z)) rotateY(-90deg) translateZ(var(--demi))}.vd{transform:translateZ(var(--z)) rotateY(90deg) translateZ(var(--demi))}
+.pied{position:absolute;bottom:calc(var(--bas) + var(--H)*var(--v));left:var(--x);transform:translateX(-50%) translateZ(var(--z));width:calc(var(--L)*.72*var(--v));overflow:visible}
+.socle .cartel{top:auto;bottom:calc(var(--bas) + (var(--H) - 3)*var(--v));left:var(--x);transform:translate(-50%,100%) translateZ(calc(var(--z) + var(--demi) + 2px));width:min(calc(var(--L)*.84*var(--v)),264px);box-shadow:0 2px 0 #cdbfa8,0 3px 5px #0005}
+.corde{position:absolute;left:var(--x);bottom:calc(100% - var(--sol) - 6px);transform:translateX(-50%) translateZ(230px);width:calc(var(--w)*var(--v));overflow:visible}
+h1,h2{font-family:Bodoni,serif;font-weight:400;letter-spacing:-.035em;line-height:.97;text-wrap:balance}
+.texte{position:absolute;transform:translateZ(2px);text-shadow:0 1px 1px #0005}
+h1{font-size:calc(10.6*var(--v))}
+h2{font-size:calc(8.6*var(--v))}
+.texte p{font-size:max(18px,calc(2.35*var(--v)));margin-top:calc(2.8*var(--v));max-width:21em;line-height:1.42}
+.clair .texte{color:#2a1f17;text-shadow:none}
+.btn{display:inline-flex;align-items:center;min-height:54px;padding:0 26px;background:#2a1f17;color:#fff6e4;text-decoration:none;font-size:18px;margin-top:calc(3.6*var(--v));border-radius:3px}
+#sortie{top:calc(25*var(--v));width:calc(78*var(--v))}
+.porte{position:absolute;transform:translate(-50%,0) translateZ(3px);bottom:calc(100% - var(--sol));width:calc(30*var(--v));height:calc(54*var(--v));left:0;border:calc(1.5*var(--v)) solid #efe5d3;border-bottom:0;background:linear-gradient(#fff,#fff3d6 60%,#ffe6ae);box-shadow:0 0 0 1px #0002,0 0 calc(9*var(--v)) #fff5dcdd,inset 0 0 calc(4*var(--v)) #ffe9b8}
+.enseigne{position:absolute;bottom:calc(100% - var(--sol) + 57.5*var(--v));left:0;transform:translate(-50%) translateZ(3px);font-size:19px;color:#2a1f17}
+.crypte{position:absolute;inset:var(--m);overflow:hidden;background:#e7dcc4;box-shadow:inset 0 8px 14px #0006}
+.crypte canvas{width:100%;height:100%;display:block}
+.nuit{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 45%,#0000 55%,#0a0605b0)}
+@media(max-width:760px){
+ header{padding:0 18px;height:64px}header a+a{padding:0 14px}
+ .vue{--persp:900px}
+ h1{font-size:15.6vw}h2{font-size:13.6vw}.texte p{font-size:18px}
+ .cartel{width:250px}
+ #sortie{width:80vw;left:-40vw;top:calc(20*var(--v));text-align:center}#sortie p{margin-inline:auto}#sortie .btn{padding:0 20px}
+ .porte{width:94vw;height:calc(66*var(--v))}
+}
+@media(max-width:760px) and (max-height:740px){h1{font-size:12.6vw}.texte p{font-size:16px;margin-top:8px}}
+</style>
+</head>
+<body>
+<header>
+ <a href="#visite"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.500" cy="78" r="5.600" fill="#8FB4FF"/></svg>Shhgone</a>
+ <a href="#sortie" id="versSortie">Sortie</a>
+</header>
+<main id="visite"><div class="vue"><div class="monde" id="monde"></div><div class="nuit"></div></div></main>
+<script>
+/* Une moulure : des anneaux inclinés, chacun éclairé selon son orientation. */
+let nid=0;
+const OR=[214,164,82],NOIR=[52,44,40],ARG=[196,192,184],ACAJOU=[128,62,38];
+const PROFIL=[[.0,-.5],[.12,.55],[.34,.1],[.5,-.75],[.66,.65],[.8,-.35],[.9,.2],[1,0]];
+const teinte=(c,k)=>`rgb(${c.map(v=>Math.round(Math.min(255,k>1?v+(255-v)*(k-1):v*k)))})`;
+function cadre(w,h,m,c=OR,ov){let s='';
+ for(let i=0;i<PROFIL.length-1;i++){const a=PROFIL[i][0]*m,b=PROFIL[i+1][0]*m,p=PROFIL[i][1];
+  const haut=.72-p*.62,bas=.72+p*.62,cote=.66-Math.abs(p)*.16;
+  if(ov){const id='g'+nid++;s+=`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${teinte(c,haut+.12)}"/><stop offset=".5" stop-color="${teinte(c,cote)}"/><stop offset="1" stop-color="${teinte(c,bas)}"/></linearGradient><path fill-rule="evenodd" fill="url(#${id})" d="M${a} ${h/2}a${w/2-a} ${h/2-a} 0 1 0 ${w-2*a} 0a${w/2-a} ${h/2-a} 0 1 0 ${-(w-2*a)} 0M${b} ${h/2}a${w/2-b} ${h/2-b} 0 1 0 ${w-2*b} 0a${w/2-b} ${h/2-b} 0 1 0 ${-(w-2*b)} 0"/>`}
+  else s+=`<path fill="${teinte(c,haut+.12)}" d="M${a} ${a}H${w-a}L${w-b} ${b}H${b}z"/><path fill="${teinte(c,bas)}" d="M${a} ${h-a}H${w-a}L${w-b} ${h-b}H${b}z"/><path fill="${teinte(c,cote+.1)}" d="M${a} ${a}V${h-a}L${b} ${h-b}V${b}z"/><path fill="${teinte(c,cote-.1)}" d="M${w-a} ${a}V${h-a}L${w-b} ${h-b}V${b}z"/>`}
+ const p=m*.73,q=m*.42,perle=(r,e,k,d)=>ov?`<ellipse cx="${w/2}" cy="${h/2}" rx="${w/2-r}" ry="${h/2-r}" fill="none" stroke="${teinte(c,k)}" stroke-width="${e}" stroke-linecap="round" stroke-dasharray="${d}"/>`:`<rect x="${r}" y="${r}" width="${w-2*r}" height="${h-2*r}" fill="none" stroke="${teinte(c,k)}" stroke-width="${e}" stroke-linecap="round" stroke-dasharray="${d}"/>`;
+ s+=perle(p,m*.12,.4,`0 ${m*.17}`)+`<g transform="translate(0 ${-m*.018})">${perle(p,m*.085,1.32,`0 ${m*.17}`)}</g>`;
+ if(c===OR)s+=perle(q,m*.05,.45,`${m*.5} ${m*.32}`)+`<g transform="translate(0 ${-m*.02})">${perle(q,m*.03,1.3,`${m*.5} ${m*.32}`)}</g>`;
+ return`<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${s}</svg>`}
+const tableau=(o,dedans='')=>`<div class="cadre ${o.ov?'ov':''}" style="--w:${o.w};--h:${o.h};--y:${o.y};--m:calc(${o.m}*var(--v))">${o.fils===0?'':'<div class="fils"></div>'}<i></i>${dedans}${cadre(o.w*10,o.h*10,o.m*10,o.c,o.ov)}</div>`;
+const cartel=(t,s,cy,cx=0)=>`<div class="cartel" style="--cy:${cy};--cx:${cx}px"><strong>${t}</strong>${s}</div>`;
+/* petits supports de laiton qui ne tiennent rien */
+const PIEDS={
+ telephone:'<path d="M30 96h40M50 96V70M34 70h32M34 70v-9M66 70v-9M50 70V38M41 38h18"/>',
+ lettre:'<path d="M26 96h48M36 96 24 52M64 96l12-44M24 52h-6M76 52h6M31 78h38"/>',
+ cle:'<path d="M32 96h36M50 96V44M50 44c0-9 12-9 12 0M50 60c0-7-10-7-10 0"/>'};
+const vitrine=(L,H,G,t,s,pied,p=120)=>`<div class="socle" style="--L:${L};--H:${H};--G:${G};--p:${p}"><b class="o"></b><b class="sg"></b><b class="sd"></b><b class="h"></b><b class="v vb"></b><b class="v vg"></b><b class="v vd"></b><svg class="pied" viewBox="0 30 100 70" aria-hidden="true"><ellipse cx="50" cy="97" rx="40" ry="5" fill="#0003"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#5d3f12" stroke-width="3.6">${PIEDS[pied]}</g><g stroke="#e8bd68" stroke-width="1.7" transform="translate(-.5 -.5)">${PIEDS[pied]}</g></g></svg><b class="f"></b><b class="vh"></b><b class="v vf"></b>${cartel(t,s,0)}</div>`;
+const corde=w=>`<svg class="corde" style="--w:${w}" viewBox="0 -90 600 300" aria-hidden="true"><defs><linearGradient id="lt"><stop stop-color="#6e4c17"/><stop offset=".35" stop-color="#ffe6a8"/><stop offset=".6" stop-color="#b98a37"/><stop offset="1" stop-color="#5a3c10"/></linearGradient></defs><g fill="none" stroke-linecap="round"><path d="M44 -52Q300 300 556 -52" stroke="#3c0d12" stroke-width="18"/><path d="M44 -55Q300 297 556 -55" stroke="#8d2029" stroke-width="11"/><path d="M44 -58Q300 293 556 -58" stroke="#d25a5a" stroke-width="2" opacity=".7"/></g>${[44,556].map(x=>`<ellipse cx="${x}" cy="203" rx="44" ry="8" fill="#0007"/><path d="M${x-30} 200q4-13 25-14h10q21 1 25 14z" fill="url(#lt)"/><rect x="${x-5}" y="-64" width="10" height="254" fill="url(#lt)"/><circle cx="${x}" cy="-74" r="12" fill="url(#lt)"/><rect x="${x-9}" y="-62" width="18" height="11" rx="3" fill="url(#lt)"/>`).join('')}</svg>`;
+
+const tel=innerWidth<761,vh=()=>innerHeight/100;
+/* Salles : couleur du mur, largeur et objets ; x en vh depuis la gauche (ordi) ou en largeurs d'écran (téléphone). */
+const FIN=`<div class="texte" id="sortie"><h2>Rien à emporter, tout est resté chez toi</h2><p>Shhgone, la messagerie sans numéro ni <span style="white-space:nowrap">e-mail</span>, dont les messages s'effacent.</p><a class="btn" href="#sortie" id="btn">Bientôt sur iPhone et Android</a></div>`;
+const SALLES=[
+ {mur:'#234237',l:[176,1.12],o:[
+  [[15,.07],'<div class="texte" style="top:calc('+(tel?12:23)+'*var(--v));width:max-content;max-width:min(84vw,calc(76*var(--v)))"><h1>Le musée<br>de ce qu\'on<br>sait de toi</h1><p>Entrée libre. Il n\'y a rien à voir.</p></div>',0],
+  [[119,.5],tableau(tel?{w:40,h:27,y:55.5,m:3.8,fils:0}:{w:62,h:44,y:36,m:5.4})+cartel('Ton vrai nom','On ne te l\'a pas demandé.',tel?71:60,tel?0:-2),1],...(tel?[]:[[[117,1.5],corde(56),2]])]},
+ {mur:'#6a1f22',l:[232,4],o:[
+  [[14,.08],'<div class="texte" style="top:calc(29*var(--v));width:min(84vw,calc(52*var(--v)))"><h2>Jamais demandé</h2><p>Un nom de compte suffit pour entrer.</p></div>',0],
+  [[88,1.5],tableau({w:tel?32:30,h:40,y:37,m:3.8,ov:1,c:OR})+cartel('Ton numéro de téléphone','Jamais demandé.',62),1],
+  [[139,2.5],vitrine(tel?28:29,33,tel?19:24,'Ton adresse e-mail','Jamais demandée.','lettre',tel?60:120),3],
+  [[191,3.5],tableau({w:tel?36:42,h:30,y:36,m:2.6,c:NOIR})+cartel('Ton mot de passe','Il n\'y en a pas. Tu ouvres avec ton visage.',57),1]]},
+ {mur:'#a8722a',l:[232,4],o:[
+  [[14,.08],'<div class="texte" style="top:calc(29*var(--v));width:min(84vw,calc(54*var(--v)))"><h2>Déjà parti</h2><p>Les œuvres de cette salle sont restées sept jours au plus.</p></div>',0],
+  [[90,1.5],tableau({w:tel?34:44,h:38,y:37,m:4.4,c:ACAJOU})+cartel('Tes messages','Effacés.',62),1],
+  [[142,2.5],vitrine(tel?28:29,33,tel?19:24,'Un vocal','Sa minuterie est finie.','cle',tel?60:120),3],
+  [[194,3.5],tableau({w:30,h:38,y:37,m:3,c:ARG})+cartel('Ton identité d\'un soir','Disparue le lendemain, comme prévu.',61),1]]},
+ {mur:'#2b2233',l:[176,2.1],o:[
+  [[16,.08],'<div class="texte" style="top:calc(26*var(--v));width:min(84vw,calc(62*var(--v)))"><h2>La seule œuvre exposée</h2><p>C\'est ce que notre serveur voit passer. Du chiffré, illisible pour lui comme pour nous.</p></div>',0],
+  [[123,1.55],tableau(tel?{w:38,h:48,y:39,m:3.6}:{w:70,h:49,y:39,m:4.6},'<div class="crypte"><canvas id="crypte"></canvas></div>')+cartel('Une conversation','Chiffrée de bout en bout.',tel?68:67.5),1]]},
+ {mur:'#eadfcb',clair:1,l:[184,1.1],o:tel?[[[0,.6],'<div class="porte"></div>'+FIN,0]]:[[[32,.08],FIN,0],[[141,1.5],'<div class="porte"></div><div class="enseigne">Sortie</div>',0]]}];
+const monde=document.getElementById('monde'),visite=document.getElementById('visite'),calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const u=(p,i)=>tel?`${p[1]*100}vw`:`calc(${p[0]}*var(--v))`;
+let cumul='0px';
+monde.innerHTML=SALLES.map((s,i)=>{
+ const spots=s.o.filter(o=>o[2]&1).map(o=>u(o[0])),lisse=s.clair?`radial-gradient(calc(70*var(--v)) calc(70*var(--v)) at ${tel?50:76}% 80%,#fffbe9,#fffbe900)`:
+  [...spots.map(x=>`radial-gradient(calc(30*var(--v)) calc(52*var(--v)) at ${x} calc(22*var(--v)),#ffe9b89c,#ffdf9e4a 45%,#ffdf9e00 72%)`),`radial-gradient(calc(56*var(--v)) calc(46*var(--v)) at calc(${u(s.o[0][0])} + ${tel?'38vw':'28*var(--v)'}) calc(24*var(--v)),#ffe9b83d,#ffdf9e00 76%)`].join(',');
+ const refl=(s.clair?[`${tel?'55vw':'calc(141*var(--v))'}`]:spots).map(x=>`radial-gradient(calc(26*var(--v)) 190px at ${x} 90px,${s.clair?'#fff8dfd0':'#ffdf9e5c'},#ffdf9e00 75%)`).join(',');
+ const h=`<section class="salle ${s.clair?'clair':''}" style="left:${cumul};--l:${u(s.l)};--mur:${s.mur};--lum:${lisse};--reflet:${refl}"><div class="plafond"></div><div class="mur"></div><div class="corniche"></div><div class="sol"></div>${i?'<div class="cloison g"></div>':''}<div class="cloison d"></div>${s.o.map(o=>`<div class="${o[2]<2?'plat':'vol'}" style="--x:${u(o[0])}">${o[1]}</div>`).join('')}</section>`;
+ cumul=`calc(${cumul} + ${u(s.l)})`;return h+(i<SALLES.length-1?`<div class="salle pilier" style="left:${cumul};--l:0px"><div class="tranche"></div></div>`:'')}).join('');
+
+const blocs=[...monde.children],salles=blocs.filter(b=>!b.matches('.pilier'));let large,but=0,x=0,anim=0,pos=[];
+function mesure(){pos=blocs.map(b=>[b.offsetLeft,b.offsetWidth]);large=pos.at(-1)[0]+pos.at(-1)[1]-innerWidth;visite.style.height=large+innerHeight+'px';lire()}
+function lire(){but=Math.min(large,Math.max(0,scrollY-visite.offsetTop));if(!anim)anim=requestAnimationFrame(pas)}
+/* Chaque salle a sa perspective, toutes vues du même point : la plus proche de l'œil passe devant. */
+function pas(){x=calme?but:x+(but-x)*.13;if(Math.abs(but-x)<.3)x=but;
+ const oeil=x+innerWidth/2,c=blocs.findIndex((b,i)=>i%2==0&&oeil<pos[i][0]+pos[i][1]);
+ blocs.forEach((b,i)=>{const[g,l]=pos[i],vu=g-x<innerWidth*1.4&&g+l-x>-innerWidth*.4;b.style.visibility=vu?'visible':'hidden';if(!vu)return;
+  b.style.transform=`translate3d(${-x}px,0,0)`;b.style.perspectiveOrigin=`${oeil-g}px 47%`;b.style.zIndex=40-Math.abs(i-c)+(i%2?2:0)});
+ anim=x===but?0:requestAnimationFrame(pas)}
+/* le tableau chiffré : une trame de signes qui se réécrit doucement */
+const cv=document.getElementById('crypte'),cx=cv.getContext('2d'),SG='0123456789abcdef+/=';
+function crypte(tout){const b=cv.getBoundingClientRect(),w=cv.clientWidth,h=cv.clientHeight,r=Math.min(2,devicePixelRatio||1),t=tel?15:17,q=t*.78,li=t*1.32;
+ if(tout){cv.width=w*r;cv.height=h*r;cx.scale(r,r)}
+ cx.font=`500 ${t}px News,serif`;cx.textAlign='center';cx.textBaseline='middle';
+ const C=Math.ceil(w/q),L=Math.ceil(h/li),n=tout?C*L:26;
+ for(let i=0;i<n;i++){const k=tout?i:Math.random()*C*L|0,X=k%C,Y=k/C|0,o=Math.sin(X*.21+Y*.13)+Math.sin(Y*.4-X*.09);
+  cx.fillStyle='#e7dcc4';cx.fillRect(X*q,Y*li,q+.5,li+.5);cx.fillStyle=o>.75?'#a32a2a':o>-.5?'#2b2233':'#2b223370';cx.fillText(SG[Math.random()*SG.length|0],X*q+q/2,Y*li+li/2)}}
+document.fonts.ready.then(()=>{mesure();crypte(1);if(!calme){let id=0;new IntersectionObserver(e=>{clearInterval(id);if(e[0].isIntersecting)id=setInterval(crypte,90)}).observe(cv)}});
+mesure();addEventListener('scroll',lire,{passive:true});addEventListener('resize',mesure);
+document.getElementById('versSortie').onclick=document.getElementById('btn').onclick=e=>{e.preventDefault();scrollTo({top:document.documentElement.scrollHeight,behavior:calme?'auto':'smooth'})};
+</script>
+</body>
+</html>

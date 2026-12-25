@@ -1,0 +1,71 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Shhgone, le silence</title>
+<style>
+@font-face{font-family:News;src:url(newsreader.woff2);font-weight:200 800;font-display:block}
+:root{--noir:#0B0B0C;--gris:#8B8882;--clair:#F6F1E7}
+*{box-sizing:border-box;margin:0}html{background:var(--noir);-webkit-text-size-adjust:100%}
+body{font-family:News,Georgia,serif;color:var(--gris);font-optical-sizing:auto;overflow-x:clip}
+.s circle{fill:#8FB4FF}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.lueur{position:fixed;left:0;top:0;width:1300px;height:1300px;margin:-650px;border-radius:50%;background:radial-gradient(circle,#F6EBD611 0,#F6EBD60C 22%,#F6EBD605 42%,transparent 70%);pointer-events:none;will-change:transform}
+header{position:fixed;z-index:3;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:max(26px,env(safe-area-inset-top)) clamp(22px,3.4vw,52px);color:var(--clair);font-size:20px;letter-spacing:-.005em}
+.m{display:flex;align-items:center;gap:11px}.m .s{width:28px}
+#niv{color:var(--gris);font-size:18px;display:grid;justify-items:end}#niv span{grid-area:1/1;transition:opacity .7s,filter .7s}#niv span:not(.la){opacity:0;filter:blur(5px)}
+main{position:relative;z-index:2}
+section{height:150vh;position:relative}section>div{position:sticky;top:0;height:100vh;height:100svh;padding:0 clamp(22px,3.4vw,52px);display:flex;flex-direction:column}
+.haut>div{justify-content:flex-start;padding-top:17vh}.bas>div{justify-content:flex-end;padding-bottom:13vh}.droite>div{align-items:flex-end;text-align:right}.mil>div{align-items:center;text-align:center}
+h1,h2{font-weight:250;font-size:clamp(50px,7.7vw,126px);line-height:.98;letter-spacing:-.034em;word-spacing:.05em;max-width:11em;text-wrap:balance}
+.lit{--x:-999px;--y:0px;--r:clamp(230px,30vw,470px);color:transparent;padding:.06em .06em .16em 0;background:radial-gradient(circle var(--r) at var(--x) var(--y),#FFFDF7 0,#EDE6D8 36%,var(--gris) 100%);-webkit-background-clip:text;background-clip:text}
+p.lit{font-size:clamp(20px,1.65vw,25px);line-height:1.42;max-width:23em;margin-top:clamp(12px,1.5vw,22px);font-weight:350;text-wrap:pretty}
+.fin{height:210vh}.fin>div{justify-content:center;padding-bottom:0}
+.fin .s{width:clamp(92px,9vw,138px);color:var(--clair);opacity:var(--o,0)}.fin .s circle{opacity:0}
+.fin h2{margin-top:5vh;opacity:var(--o,0);color:var(--clair);font-size:clamp(46px,6vw,96px)}
+.cta{margin-top:5vh;opacity:var(--o,0);min-height:60px;padding:0 32px 2px;border:1px solid #F6F1E766;border-radius:60px;display:inline-flex;align-items:center;font-size:21px;color:var(--clair);transition:background .5s,color .5s}.cta:hover{background:var(--clair);color:var(--noir)}
+@media(max-width:700px){h1,h2{font-size:14.6vw}.haut>div{padding-top:15vh}.bas>div{padding-bottom:11vh}section{height:130vh}.fin{height:190vh}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="lueur" id="lueur"></div><canvas id="c" aria-hidden="true"></canvas>
+<header><div class="m"><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.500" cy="78" r="5.600"/></svg>Shhgone</div><div id="niv" aria-hidden="true"><span class="la">voix</span><span>murmure</span><span>souffle</span><span>presque rien</span><span>silence</span></div></header>
+<main>
+<section class="haut"><div><h1 class="lit">Ici, tu peux parler tout bas.</h1><p class="lit">Une messagerie chiffrée pour iPhone et Android.</p></div></section>
+<section class="bas droite"><div><h2 class="lit">Même notre serveur n'entend rien.</h2><p class="lit">Il transporte du chiffré, sans pouvoir l'ouvrir. Le code est public, chacun peut le vérifier.</p></div></section>
+<section class="haut"><div><h2 class="lit">Personne ne te demande qui tu es.</h2><p class="lit">Ni numéro, ni e-mail. Un nom suffit.</p></div></section>
+<section class="bas"><div><h2 class="lit">Un regard, et tu sais que c'est elle.</h2><p class="lit">« C'est bien toi ? » se demande d'un geste. Face ID répond.</p></div></section>
+<section class="haut droite"><div><h2 class="lit">Puis tes mots s'éteignent.</h2><p class="lit">Dès qu'ils sont lus, ou après une heure, un jour, sept au plus.</p></div></section>
+<section class="fin mil" id="fin"><div><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.500" cy="78" r="5.600"/></svg><h2>Shhgone</h2><span class="cta">Bientôt sur iPhone et Android</span></div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const cv=$('#c'),g=cv.getContext('2d'),lits=$$('.lit'),niv=[...$('#niv').children],fin=$('#fin'),point=$('#fin circle'),lueur=$('#lueur'),blocs=$$('section:not(.fin)>div');
+let W,H,R,mx,my,cx,cy,bouge=false,ligne=500,force=0,rid=0;
+const demande=()=>{rid||=requestAnimationFrame(dessine)},doux=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x)};
+function taille(){W=innerWidth;H=innerHeight;R=Math.min(devicePixelRatio||1,2);cv.width=W*R;cv.height=H*R;if(!bouge){mx=W*.36;my=H*.3}cx??=mx;cy??=my;demande()}
+const hs=[.66,.33,.68,.35,.62,.5];
+/* une voix : quelques fréquences, une enveloppe qui respire */
+const voix=(u,t)=>Math.sin(u*31+t*2.1)*.42+Math.sin(u*57-t*3.2+1)*.3+Math.sin(u*97+t*4.3+2)*.2+Math.sin(u*171-t*5.1)*.13;
+const env=(u,t)=>Math.max(0,.35+.3*Math.sin(u*7.3-t*.7)+.25*Math.sin(u*13.1+t*.43+2)+.18*Math.sin(u*3.1+t*.31));
+function dessine(ms){
+  rid=0;const t=calme?3.2:ms/1000,y=scrollY,F=fin.offsetTop;
+  if(!bouge&&!calme){mx=W*(.4+.27*Math.sin(t*.37));my=H*(1.1-1.27*(ligne/H)+.07*Math.sin(t*.53+1))}
+  cx+=(mx-cx)*(calme?1:.075);cy+=(my-cy)*(calme?1:.075);force*=.965;
+  const p=Math.min(1,y/F),fp=Math.max(0,Math.min(1,(y-F)/(fin.offsetHeight-H)));
+  const haut=F/5;const amp=H*.21*Math.pow(1-p,1.55)*(1+force*.8),ext=1-doux(.05,.55,fp);
+  lueur.style.transform=`translate3d(${cx}px,${cy}px,0)`;lueur.style.opacity=1-fp*.5;
+  for(const s of blocs){const h=s.parentNode.getBoundingClientRect().bottom-H;s.style.opacity=doux(-H*.3,0,h)*(1-doux(H*.25,H*.6,s.getBoundingClientRect().top))}
+  for(const l of lits){const r=l.getBoundingClientRect();if(r.bottom<-50||r.top>H+50)continue;l.style.setProperty('--x',cx-r.left+'px');l.style.setProperty('--y',cy-r.top+'px')}
+  const k=Math.min(4,Math.round(p*4.35));niv.forEach((n,i)=>n.classList.toggle('la',i==k));
+  g.setTransform(R,0,0,R,0,0);g.clearRect(0,0,W,H);
+  /* à la fin, la ligne se referme sur le point du logo */
+  const b=point.getBoundingClientRect(),bx=b.left+b.width/2,by=b.top+b.height/2,i0=Math.min(4,Math.floor(y/haut)),dm=hs[i0]+(hs[i0+1]-hs[i0])*doux(.15,.85,y/haut-i0),ym=H*dm+(by-H*dm)*doux(.05,.5,fp),x0=(ligne=ym,bx*(1-ext)),x1=bx+(W-bx)*ext;
+  if(ext>.002){
+    const gr=g.createRadialGradient(cx,ym,0,cx,ym,Math.max(420,W*.5));gr.addColorStop(0,'#FFFDF7');gr.addColorStop(.45,'#BDB6A8');gr.addColorStop(1,'#57544E');
+    const n=Math.max(200,W/1.6|0),tel=W<700;
+    const trace=(dec,mul,al)=>{g.beginPath();for(let i=0;i<=n;i++){const u=i/n,x=x0+(x1-x0)*u,d=(x-cx)/(tel?120:190),pr=Math.exp(-d*d);const v=voix(u*(tel?.42:1)+dec*.012,t-dec*.09)*env(u*(tel?.6:1),t-dec*.05)*amp*mul*(.28+1.5*pr)*Math.pow(Math.sin(Math.PI*u),.6)+voix(u*2.3,t*1.6)*pr*force*18*(1-p*.8);if(i)g.lineTo(x,ym+v);else g.moveTo(x,ym+v)}g.strokeStyle=gr;g.globalAlpha=al;g.lineWidth=dec?1:1.25;g.stroke()};
+    if(p<.96)for(let j=10;j>0;j--)trace(j*1.7,1-j*.055,.36*(1-j/11.5)*(1-p));
+    trace(0,1,1);g.globalAlpha=1}
+  const pr=doux(.1,.6,fp);if(pr>0){g.fillStyle='#8FB4FF';g.beginPath();g.arc(bx,by,Math.max(.1,b.width/2*pr),0,7);g.fill()}
+  fin.style.setProperty('--o',doux(.5,.9,fp));
+  if(!calme&&!document.hidden)demande()}
+addEventListener('pointermove',e=>{if(!e.clientX&&!e.clientY)return;bouge=true;force=Math.min(1,force+Math.hypot(e.clientX-mx,e.clientY-my)/900);mx=e.clientX;my=e.clientY;demande()},{passive:true});
+addEventListener('pointerdown',e=>{bouge=true;mx=e.clientX;my=e.clientY;force=1;demande()},{passive:true});
+addEventListener('scroll',demande,{passive:true});addEventListener('resize',taille);document.addEventListener('visibilitychange',demande);document.fonts.ready.then(demande);taille();
+</script></body></html>

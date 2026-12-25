@@ -1,7 +1,6 @@
 //! Dérivations (spec §29.2 du site) : HKDF-SHA-256 à sel vide, SHA-256, K_accès et V_accès,
 //! K_mdp = Argon2id (v0x13, 3 passes, 64 Mio, 1 fil, 32 octets) sur le mot de passe NFC, sans
 //! ses blancs ASCII de bord.
-//! Remplace `web/src/crypto/kdf.ts`, avec les mêmes messages d'erreur.
 use crate::error::{Error, Result};
 use crate::keys::{KAcces, KLien, KMdp};
 use crate::password::is_generated;

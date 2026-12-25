@@ -38,7 +38,6 @@
   import Avatar from "./Avatar.svelte";
   import ChoixAppel from "./ChoixAppel.svelte";
   import { texteEchec } from "./echec";
-  import IconButton from "../../ui/IconButton.svelte";
   import Micro from "./Micro.svelte";
   import { ArrowDown, Bell, ChevronLeft, Flag, BellOff, Camera, Clock, Copy, EllipsisVertical, FileText, Folder, Hourglass, Image, Info, KeyRound, Lock, LogOut, Pencil, Phone, PhoneOff, Plus, Reply, ShieldCheck, Trash2, Send, SlidersHorizontal, Smile, Timer, TriangleAlert, UserPlus, UserX, Video, X } from "../../ui/Icon";
   import { resteTexte } from "../../salon/limite-texte";

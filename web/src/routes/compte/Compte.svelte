@@ -38,7 +38,6 @@
   import Donnees from "./sections/Donnees.svelte";
   import Passkeys from "./sections/Passkeys.svelte";
   import Recuperation from "./sections/Recuperation.svelte";
-  import Section from "./sections/Section.svelte";
   import Supprimer from "./Supprimer.svelte";
 
   /** Au-delà, la carte « Votre compte » dit l'échec au lieu d'attendre sans fin (réseau bloqué). */

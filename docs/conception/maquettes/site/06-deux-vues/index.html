@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, deux vues du même message</title>
+<style>
+@font-face{font-family:Hanken;src:url(hanken.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:Plex;src:url(plex.woff2) format("woff2");font-weight:500}
+:root{--x:50vw;--prune:#3d0b2b;--peche:#ffd3b0;--fr:#e2335c}
+*{box-sizing:border-box;margin:0}
+html{background:#c8cdd2;-webkit-text-size-adjust:100%}
+body{font:500 20px/1.35 Hanken,sans-serif;color:var(--prune);overflow-x:clip}
+section{position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden}
+.v{position:absolute;inset:0;overflow:hidden}
+.srv{clip-path:inset(0 0 0 var(--x));background:#c8cdd2;color:#59636c}
+.marque{position:absolute;left:44px;top:30px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:22px;color:#fff}
+.marque svg{width:32px;height:32px}
+h1,h2{position:absolute;top:104px;font-weight:800;font-size:clamp(28px,4vw,62px);line-height:1;letter-spacing:-.035em;text-wrap:balance}
+.toi h1,.toi h2{left:44px;max-width:8.6em}
+.srv h1,.srv h2{right:44px;text-align:right;max-width:7.6em;color:#3d464e}
+/* 1. message */
+#un .toi{background:var(--fr)}#un .toi h1{color:#fff}
+.fil{position:absolute;left:50%;bottom:9vh;width:min(1400px,88vw);transform:translateX(-50%);display:flex;flex-direction:column;gap:14px}
+.bu{position:relative;width:max-content;max-width:82%;padding:26px 42px 32px;border-radius:54px;font-size:clamp(24px,4vw,64px);line-height:1.08;font-weight:700;letter-spacing:-.025em;background:var(--peche)}
+.bu.e{border-bottom-left-radius:12px}.bu.m{align-self:flex-end;background:var(--prune);color:#ffe7d3;border-bottom-right-radius:12px}
+.srv .bu{background:#b7bdc3;color:transparent}.srv .bu.m{background:#aab1b8}
+.hex{position:absolute;inset:26px 40px;overflow:hidden;max-height:3.1em;color:#434d56;font:500 clamp(14px,1.35vw,20px)/1.55 Plex,monospace;letter-spacing:0;word-break:break-all}
+/* 2. photo */
+#deux .toi{background:#ffb42e}
+.ph{position:absolute;left:50%;top:54%;width:min(1000px,72vw,118vh);aspect-ratio:1000/620;transform:translate(-50%,-39%) rotate(-2.2deg);border-radius:30px;overflow:hidden}
+.ph>svg,.ph>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.toi .ph{box-shadow:0 40px 70px -30px #7a3a00a6,0 0 0 14px #fff6e6}.srv .ph{box-shadow:0 0 0 14px #b3b9bf}
+.inst{position:absolute;left:22px;bottom:20px;display:flex;align-items:center;gap:8px;background:#fff6e6;border-radius:20px;padding:8px 15px;font-weight:700;font-size:18px}.inst svg{width:21px;height:21px;fill:currentColor}.srv .inst{display:none}
+/* 3. vocal */
+#trois .toi{background:#5b2ad0;color:#fff}#trois .toi h2{color:#fff}
+.son{position:absolute;left:0;right:0;top:56%;height:46vh;transform:translateY(-44%);display:flex;align-items:center;justify-content:space-between;padding:0 44px}
+.son i{width:1.1%;border-radius:20px;height:var(--h);background:var(--k);transform:scaleY(var(--e,1))}
+.srv .son i{height:34%;border-radius:0;background:#9fa7ae}
+.mot{position:absolute;left:44px;bottom:7vh;font-size:clamp(21px,2.1vw,32px);font-weight:700;letter-spacing:-.02em;max-width:18em}
+.srv .mot{left:auto;right:44px;text-align:right;font:500 clamp(14px,1.2vw,18px)/1.5 Plex,monospace;letter-spacing:0;max-width:none}
+/* 4. appel */
+#quatre .toi{background:#ff8f6b}#quatre .toi svg.p{position:absolute;left:0;top:0;width:100%;height:100%}
+#quatre .toi h2{color:var(--prune)}#quatre canvas{position:absolute;inset:0;width:100%;height:100%}
+.duree{position:absolute;left:44px;bottom:6vh;display:flex;align-items:center;gap:14px;font-size:22px;font-weight:700;color:#fff}
+.duree span{width:58px;height:58px;border-radius:50%;background:#fff;color:var(--fr);display:grid;place-items:center}.duree svg{width:28px;height:28px;fill:currentColor}.srv .duree{display:none}
+/* fin */
+#cinq .toi{background:var(--peche)}
+.der{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px}
+.der h2{position:static;max-width:none;font-size:clamp(48px,8.4vw,132px);line-height:.94;letter-spacing:-.045em;color:var(--prune)}
+.der p{margin:28px 0 34px;font-size:clamp(19px,1.7vw,25px);max-width:27em;text-wrap:balance}
+.srv .der h2,.srv .der p{color:#3d464e;text-align:center}#cinq h2{max-width:none}
+.btn{min-height:62px;padding:0 34px;border:0;border-radius:31px;background:var(--fr);color:#fff;font:700 20px Hanken,sans-serif;cursor:pointer;transition:background .2s}.btn:hover{background:#b81d43}.srv .btn{background:#8d969e}
+/* la poignée */
+#p{position:fixed;z-index:9;top:0;bottom:0;left:var(--x);width:64px;margin-left:-32px;cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none;outline:0}
+#p::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:#fff}
+#p b{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;gap:9px;color:var(--prune);box-shadow:0 12px 30px -8px #1a061266;transition:transform .2s}
+#p:hover b,#p.tenu b{transform:scale(1.1)}#p:focus-visible b{box-shadow:0 0 0 5px var(--prune)}
+#p b svg{width:25px;height:25px;fill:currentColor}
+#p span{position:absolute;bottom:26px;white-space:nowrap;padding:9px 16px;border-radius:20px;font-weight:700;font-size:17px;background:#fff;color:var(--prune)}
+#p .g{right:calc(50% + 14px)}#p .d{left:calc(50% + 14px);background:#3d464e;color:#fff}
+#p.bout span{opacity:0}#p span{transition:opacity .25s}
+:focus-visible{outline:4px solid var(--prune);outline-offset:4px}
+@media(max-width:760px){
+ .marque{left:20px;top:20px}
+ h1,h2{top:84px;font-size:29px;line-height:1.02}.toi h1,.toi h2{left:20px;max-width:46vw}.srv h1,.srv h2{right:20px;max-width:41vw}
+ .fil{width:calc(100vw - 28px);bottom:13vh;gap:10px}.bu{max-width:90%;font-size:28px;padding:18px 24px 21px;border-radius:32px}.hex{inset:16px 20px;font-size:15px;max-height:none}
+ .ph{width:calc(100vw - 52px);aspect-ratio:.76;transform:translate(-50%,-43%) rotate(-2deg);border-radius:24px}.toi .ph{box-shadow:0 30px 50px -24px #7a3a00a6,0 0 0 9px #fff6e6}.srv .ph{box-shadow:0 0 0 9px #b3b9bf}
+ .inst{left:12px;bottom:12px;font-size:16px;padding:7px 12px}
+ .son{padding:0 16px;height:42vh;top:52%}.son i{width:2%}.son i:nth-child(2n){display:none}
+ .mot{left:20px;bottom:13.5vh;font-size:21px;max-width:44vw}.srv .mot{right:20px;max-width:40vw;font-size:13px;word-break:break-all}
+ .duree{left:20px;bottom:auto;top:162px;color:var(--prune);font-size:19px}.duree span{width:50px;height:50px}
+ #p b{width:62px;height:62px;margin:-31px;gap:6px}#p b svg{width:21px;height:21px}#p span{font-size:15px;bottom:20px;padding:8px 13px}
+ #cinq h2{font-size:19vw}#cinq .der{padding:0 38px 0 22px}.btn{width:100%;padding:0 10px;font-size:18.5px}
+}
+</style>
+</head>
+<body>
+<main>
+<section id="un"><div class="v toi">
+ <div class="marque"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.5" cy="78" r="5.6" fill="#1c4fc0"/></svg>Shhgone</div>
+ <h1 data-s="Notre serveur voit ça.">Tu lis un message.</h1>
+ <div class="fil"><div class="bu e">Maman sort de l’hôpital demain&nbsp;!</div><div class="bu m">Je pleure. On lui fait une surprise&nbsp;?</div><div class="bu e">Un gâteau au citron, son préféré.</div></div>
+</div></section>
+<section id="deux"><div class="v toi">
+ <h2 data-s="Nous, des carrés gris.">Tu vois Biscuit.</h2>
+ <div class="ph"><svg viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Un chat roux endormi en boule sur un coussin bleu, au soleil">
+ <defs><linearGradient id="mur" x2="1" y2="1"><stop stop-color="#f7c9a0"/><stop offset="1" stop-color="#e79a78"/></linearGradient><radialGradient id="poil" cx=".42" cy=".3" r=".8"><stop stop-color="#ffb35c"/><stop offset=".6" stop-color="#ee8432"/><stop offset="1" stop-color="#c55a1c"/></radialGradient><linearGradient id="cou" y2="1" x2="0"><stop stop-color="#3f8fc4"/><stop offset="1" stop-color="#1c4f86"/></linearGradient><clipPath id="corps"><path id="cc" d="M268 392c-6-104 88-188 226-190 150-2 246 76 246 182 0 82-88 126-236 126-150 0-232-38-236-118z"/></clipPath></defs>
+ <path fill="url(#mur)" d="M0 0h1000v620H0z"/>
+ <path fill="#ffe2b0" opacity=".75" d="M120 0h210L620 470H250zm260 0h190l280 470H672z"/>
+ <path fill="#a2503c" d="M0 452h1000v168H0z"/><path fill="#b8624a" d="M0 452h1000v12H0z"/><path fill="#ffc98d" opacity=".4" d="M236 464h390l96 156H330zm440 0h176l90 156H772z"/>
+ <path fill="#0002" d="M130 560c80 40 660 44 760-6 20-30-60-60-100-60H220c-50 0-110 30-90 66z"/>
+ <path fill="url(#cou)" d="M150 470c-24-44 20-74 90-76h530c74 0 124 30 96 78-14 24-6 44 6 64 14 26-40 40-90 36-170-14-380-12-546 2-60 6-110-10-96-38 10-22 22-42 10-66z"/>
+ <path d="M184 466c190-26 460-28 656 2M176 520c200 22 460 20 672-2" fill="none" stroke="#8fd0ee" stroke-width="5" stroke-dasharray="2 17" stroke-linecap="round"/>
+ <use href="#cc" fill="url(#poil)"/>
+ <g clip-path="url(#corps)"><path d="M430 190c14 40 10 78-12 108M506 184c16 48 14 90-6 126M584 190c14 46 14 84-2 122M656 220c8 38 6 70-8 100" fill="none" stroke="#b44c14" stroke-width="21" stroke-linecap="round" opacity=".75"/><path fill="#a8470f" opacity=".35" d="M250 470c120 50 380 56 520-20v90H250z"/><path d="M300 300c40-60 110-90 190-94" stroke="#ffd79c" stroke-width="10" fill="none" opacity=".7" stroke-linecap="round"/></g>
+ <path d="M716 330c70 60 60 150-60 172-90 16-220 14-290-2-34-10-30-46 6-44 90 8 180 8 252-8 50-12 66-46 50-84z" fill="#f08e3c"/><path d="M700 446c-16 18-40 28-66 32M596 456c4 16 4 30-2 44M524 462c2 14 2 28-2 40" stroke="#b44c14" stroke-width="17" stroke-linecap="round" fill="none" opacity=".75"/><path d="M366 456c-34-2-40 34-6 44 20 4 40 8 62 9 14-14 12-38 0-50-20 0-40-2-56-3z" fill="#fff0da"/>
+ <g transform="rotate(-9 360 390)"><path d="M262 330l-6-76c0-10 10-14 18-6l52 44zm122-42l50-46c8-8 18-4 18 6l-2 82z" fill="#e57a2a"/><path d="M276 318l-4-42 32 28zm118-12l36-32v44z" fill="#f7b3a0"/><path d="M246 372c0-58 48-94 110-94s110 36 110 94c0 50-46 82-110 82s-110-32-110-82z" fill="#f59440"/><path d="M340 280h32l-6 40h-20zm-36 10l20-6 6 32-12 4zm84-6l20 6-14 30-12-4z" fill="#b44c14" opacity=".8"/><path d="M300 402c0-26 26-38 56-38s56 12 56 38c0 30-26 48-56 48s-56-18-56-48z" fill="#fff0da"/><path d="M286 366c8 12 30 12 38 0M388 366c8 12 30 12 38 0" stroke="#5c2410" stroke-width="7" stroke-linecap="round" fill="none"/><path d="M344 384h24c4 0 4 4 2 6l-10 10c-2 2-6 2-8 0l-10-10c-2-2-2-6 2-6z" fill="#d8566a"/><path d="M356 402v8c0 10-18 12-22 2m22-2c0 10 18 12 22 2" stroke="#5c2410" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M290 398l-66-10m66 24l-64 10m196-24l66-10m-66 24l64 10" stroke="#fff6e6" stroke-width="3.500" stroke-linecap="round" opacity=".9"/><path d="M250 350c6-30 30-54 62-62" stroke="#ffd79c" stroke-width="8" fill="none" stroke-linecap="round" opacity=".8"/></g>
+ <path d="M0 0h1000v620H0z" fill="#ff9a3c" opacity=".07"/></svg><div class="inst"><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm-44,76a36,36,0,1,1-36-36A36,36,0,0,1,164,132Z"/></svg>Prise à l’instant</div></div>
+</div></section>
+<section id="trois"><div class="v toi">
+ <h2 data-s="Nous, du bruit.">Tu entends sa voix.</h2><div class="son" aria-hidden="true"></div>
+ <p class="mot">«&nbsp;Devine qui a eu son permis&nbsp;?&nbsp;»</p>
+</div></section>
+<section id="quatre"><div class="v toi">
+ <svg class="p" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Appel vidéo : la vue depuis une terrasse au coucher du soleil">
+ <defs><linearGradient id="so" x2="0" y2="1"><stop stop-color="#ff7d6b"/><stop offset=".45" stop-color="#ffab6e"/><stop offset=".72" stop-color="#ffe09a"/></linearGradient><linearGradient id="me" x2="0" y2="1"><stop stop-color="#ffb380"/><stop offset="1" stop-color="#b3416f"/></linearGradient><radialGradient id="ha"><stop stop-color="#fff4c9"/><stop offset=".3" stop-color="#ffe9a8" stop-opacity=".7"/><stop offset="1" stop-color="#ffd58a" stop-opacity="0"/></radialGradient></defs>
+ <path fill="url(#so)" d="M0 0h1440v620H0z"/><circle cx="760" cy="490" r="420" fill="url(#ha)"/><circle cx="760" cy="490" r="86" fill="#fffbe4"/>
+ <path fill="#ffd2a1" opacity=".75" d="M180 250c70-34 130-20 170 2 60-22 110-6 130 14-90 10-220 8-300-16zm800-70c60-30 130-18 160 4 50-16 90-4 110 12-80 12-190 8-270-16zM620 330c50-20 100-14 130 2 40-10 70 0 86 10-60 8-150 6-216-12z"/>
+ <path fill="#d9728a" d="M0 560c120-60 230-86 330-50 90 32 150 50 240 62H0zm900 12c120-20 180-90 300-96 90-4 170 40 240 60v40z"/><path fill="url(#me)" d="M0 566h1440v334H0z"/>
+ <g class="ref" fill="#fff1bd"><path opacity=".9" d="M690 578h140v5H690z"/><path opacity=".8" d="M712 596h110v5H712z"/><path opacity=".7" d="M676 616h156v6H676z"/><path opacity=".6" d="M700 640h130v6H700z"/><path opacity=".5" d="M660 668h190v7H660z"/><path opacity=".42" d="M690 700h150v7H690z"/><path opacity=".3" d="M640 736h230v8H640z"/></g>
+ <path fill="#8b2350" d="M0 742c260-26 520-30 760-26 260 4 470 14 680 30v154H0z"/><path fill="#a93460" d="M0 742c260-26 520-30 760-26 260 4 470 14 680 30v10c-240-18-440-26-690-28-250-2-500 6-750 26z"/>
+ <g transform="translate(0 158)"><path stroke="#5a1238" stroke-width="7" fill="none" d="M0 90c200 96 420 118 700 86 280-32 520-20 740 60"/><g fill="#fff3c4" stroke="#ffd98055" stroke-width="22"><circle cx="150" cy="156" r="11"/><circle cx="330" cy="196" r="11"/><circle cx="520" cy="204" r="11"/><circle cx="720" cy="186" r="11"/><circle cx="920" cy="172" r="11"/><circle cx="1120" cy="184" r="11"/><circle cx="1310" cy="212" r="11"/></g></g>
+ <g fill="#5a1238"><path d="M1190 900c-10-120 10-210 40-300 8 90 0 200-6 300z"/><path d="M1230 610c-70-60-130-60-190-20 60-8 120 0 188 36zm0 0c-30-90-90-126-160-120 60 20 110 60 146 126zm4 0c10-90 60-140 134-150-56 34-96 84-116 156zm0 4c70-50 140-44 196 8-60-16-120-12-192 14zm-4-4c-10-90 10-150 60-200-20 60-28 120-40 200z"/></g>
+ <path d="M596 812h330l-14 34H610z" fill="#5a1238"/><path fill="#5a1238" d="M742 840h38v60h-38z"/>
+ <path d="M668 812c-16 0-22-20-22-84h56c0 64-6 84-22 84z" fill="#ffcf6b"/><path d="M650 756c6 34 10 56 24 56s18-22 24-56z" fill="#ef7a2d"/><path d="M700 720l22-56" stroke="#e2335c" stroke-width="6" stroke-linecap="round"/><circle cx="646" cy="728" r="15" fill="#ffb02e"/><path d="M836 812c-16 0-22-20-22-84h56c0 64-6 84-22 84z" fill="#ffd9c2"/><path d="M818 762c6 30 10 50 24 50s18-20 24-50z" fill="#e2335c"/><path d="M828 722l-20-54" stroke="#5b2ad0" stroke-width="6" stroke-linecap="round"/>
+ </svg>
+ <h2 data-s="Nous, rien du tout.">Vous regardez la mer.</h2>
+ <div class="duree"><span><svg viewBox="0 0 256 256" aria-hidden="true"><path d="M192,72V184a16,16,0,0,1-16,16H32a16,16,0,0,1-16-16V72A16,16,0,0,1,32,56H176A16,16,0,0,1,192,72Zm58,.25a8.23,8.23,0,0,0-6.63,1.22L209.78,95.86A4,4,0,0,0,208,99.19v57.62a4,4,0,0,0,1.78,3.33l33.78,22.52a8,8,0,0,0,8.58.19,8.33,8.33,0,0,0,3.86-7.17V80A8,8,0,0,0,250,72.25Z"/></svg></span>Appel vidéo</div>
+</div></section>
+<section id="cinq"><div class="v toi"><div class="der"><h2 data-s="Rien n’est pour nous.">Tout est pour toi.</h2><p>Ni numéro ni e-mail, juste un nom de compte. Et tes messages s’effacent, au plus tard sept jours après.</p><button class="btn" type="button">Bientôt sur iPhone et Android</button></div></div></section>
+</main>
+<div id="p" role="slider" tabindex="0" aria-label="Comparer ce que tu vois et ce que voit notre serveur" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span class="g">Toi</span><b><svg viewBox="0 0 256 256"><path d="M168.49,199.51a12,12,0,0,1-17,17l-80-80a12,12,0,0,1,0-17l80-80a12,12,0,0,1,17,17L97,128Z"/></svg><svg viewBox="0 0 256 256"><path d="M184.49,136.49l-80,80a12,12,0,0,1-17-17L159,128,87.51,56.49a12,12,0,1,1,17-17l80,80A12,12,0,0,1,184.49,136.49Z"/></svg></b><span class="d">Notre serveur</span></div>
+<script>
+(()=>{
+const calme=matchMedia('(prefers-reduced-motion: reduce)').matches,racine=document.documentElement,P=document.getElementById('p');
+const hx=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return[...a].map(b=>b.toString(16).padStart(2,'0')).join('')};
+// la voix : une barre par instant, couleurs chaudes
+const son=document.querySelector('.son'),tons=['#ffb42e','#ff8f6b','#ff5c8a','#ffd3b0'];
+son.innerHTML=Array.from({length:58},(_,i)=>{const e=Math.pow(Math.abs(Math.sin(i*.21+.4)),.7)*(.45+.55*Math.abs(Math.sin(i*1.27)*Math.cos(i*.61)));return`<i style="--h:${(7+93*e).toFixed(1)}%;--k:${tons[Math.floor(i/3.7+Math.sin(i))&3]}"></i>`}).join('');
+// la vue du serveur : la même page, sans rien de lisible
+document.querySelectorAll('.toi').forEach(v=>{const c=v.cloneNode(true);c.className='v srv';c.setAttribute('aria-hidden','true');
+ c.querySelectorAll('[data-s]').forEach(t=>{t.textContent=t.dataset.s.replace(/ ([?!])/g,'\u00a0$1')});c.querySelectorAll('.marque,svg.p').forEach(e=>e.remove());
+ c.querySelectorAll('.bu').forEach(b=>{const h=document.createElement('span');h.className='hex';h.textContent=hx(260);b.append(h)});
+ c.querySelectorAll('.ph>svg').forEach(s=>{const k=document.createElement('canvas');k.dataset.n=26;s.replaceWith(k)});
+ if(v.parentNode.id==='quatre'){const k=document.createElement('canvas');k.dataset.n=30;c.prepend(k)}
+ c.querySelectorAll('.mot').forEach(e=>e.innerHTML=hx(13)+'<br>'+hx(13)+'<br>'+hx(13));c.querySelectorAll('button').forEach(b=>b.tabIndex=-1);
+ c.querySelectorAll('.der p').forEach(p=>p.textContent='Du chiffré est passé par ici, puis il a disparu. Le code source est public, tout le monde peut le vérifier.');
+ v.after(c)});
+const gris=[172,178,184,190,197,203,208];
+function neige(k,part=1){const r=k.getBoundingClientRect();if(!r.width)return;const c=r.width<500?15:r.width/k.dataset.n/1.4,w=Math.ceil(r.width/c),h=Math.ceil(r.height/c),x=k.getContext('2d');if(k.width!==w||k.height!==h){k.width=w;k.height=h;part=1}k.style.imageRendering='pixelated';
+ for(let i=0;i<w*h;i++)if(Math.random()<part){const g=gris[Math.random()*7|0];x.fillStyle=`rgb(${g-6},${g},${g+5})`;x.fillRect(i%w,i/w|0,1,1)}}
+const neiges=[...document.querySelectorAll('canvas')];const dessiner=()=>neiges.forEach(k=>neige(k));dessiner();addEventListener('resize',dessiner);
+// poignée
+let x=.5,but=.5,pris=false,touche=false;
+const poser=()=>{racine.style.setProperty('--x',(x*innerWidth).toFixed(1)+'px');P.setAttribute('aria-valuenow',Math.round(x*100));P.classList.toggle('bout',x>.9||x<.1)};
+P.addEventListener('pointerdown',e=>{pris=touche=true;P.setPointerCapture(e.pointerId);P.classList.add('tenu')});
+P.addEventListener('pointermove',e=>{if(pris)but=Math.max(.03,Math.min(.97,e.clientX/innerWidth))});
+for(const n of['pointerup','pointercancel'])P.addEventListener(n,()=>{pris=false;P.classList.remove('tenu')});
+P.addEventListener('keydown',e=>{const d={ArrowLeft:-.05,ArrowRight:.05,Home:-1,End:1}[e.key];if(!d)return;e.preventDefault();touche=true;but=Math.max(.03,Math.min(.97,but+d));if(calme){x=but;poser()}});
+const vues=new Set(),secs=[...document.querySelectorAll('section')];
+const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting?vues.add(e.target.id):vues.delete(e.target.id)),{threshold:.02});secs.forEach(s=>io.observe(s));
+// à chaque section, la ligne reprend sa place ; à la fin, elle s'efface sur le côté
+let cour='un',depuis=0;const places={un:.5,deux:.52,trois:.5,quatre:.55,cinq:.97};
+const milieu=()=>secs.find(s=>{const r=s.getBoundingClientRect();return r.top<=innerHeight/2&&r.bottom>innerHeight/2})||secs[0];
+const barres=[...son.children],hexs=[...document.querySelectorAll('.hex')];let der=0,cad=0;
+function img(t){requestAnimationFrame(img);if(document.hidden)return;const dt=Math.min(.1,(t-der)/1000);der=t;
+ const s=milieu().id;if(s!==cour){const fin=s==='cinq'||cour==='cinq';cour=s;depuis=t;if(!pris&&(!touche||fin))but=places[s]}
+ let c=but;if(!touche&&cour!=='cinq')c+=Math.sin((t-depuis)/1000*.8)*(innerWidth<760?.07:.055);
+ const v=pris?1:1-Math.exp(-dt*5);const nx=x+(c-x)*v;if(Math.abs(nx-x)>.0002){x=nx;poser()}
+ if(vues.has('trois'))barres.forEach((b,i)=>b.style.setProperty('--e',(.8+.2*Math.sin(t/210-i*.45)+.06*Math.sin(t/90+i)).toFixed(3)));
+ if(t-cad>140){cad=t;if(vues.has('un'))hexs.forEach(h=>{const a=h.textContent,i=Math.random()*200|0;h.textContent=a.slice(0,i)+hx(3)+a.slice(i+6)});if(vues.has('deux'))neige(neiges[0],.03);if(vues.has('quatre'))neige(neiges[1],.22)}
+}
+poser();if(calme){addEventListener('scroll',()=>{const s=milieu().id;if(s!==cour){const f=s==='cinq'||cour==='cinq';cour=s;if(!touche||f){x=but=places[s];poser()}}},{passive:true});P.addEventListener('pointermove',()=>{if(pris){x=but;poser()}});addEventListener('resize',poser)}
+else{requestAnimationFrame(img);addEventListener('resize',poser)}
+})();
+</script>
+</body>
+</html>

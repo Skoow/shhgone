@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, un message en papier</title>
+<style>
+@font-face{font-family:Londrina;src:url(londrina.woff2) format("woff2");font-weight:900;font-display:block}
+@font-face{font-family:Figtree;src:url(figtree.woff2) format("woff2");font-weight:300 900;font-display:block}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Figtree,system-ui,sans-serif;font-weight:600;color:#fff6e9;background:#0c2f36;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+.sc{position:relative;height:100vh;height:100svh;min-height:600px;overflow:hidden}
+.sc>*{position:absolute}
+/* un calque de papier : aplat mat, tranche claire, ombre portée sur celui d'en dessous */
+.k{left:50%;width:max(112vw,1180px);margin-left:calc(max(112vw,1180px)/-2);pointer-events:none;will-change:transform;filter:drop-shadow(0 -5px 5px rgba(30,8,40,.28)) drop-shadow(0 -1px 1px rgba(30,8,40,.3))}
+.k svg{display:block;width:100%;height:auto;overflow:visible}
+.o{pointer-events:none;will-change:transform;filter:drop-shadow(3px 9px 6px rgba(30,8,40,.32)) drop-shadow(0 1px 1px rgba(30,8,40,.35))}
+.o svg{display:block;width:100%;overflow:visible}
+.bord{left:0;top:-2px;width:100%;height:11vh;z-index:9;pointer-events:none;filter:drop-shadow(0 8px 7px rgba(20,8,40,.4))}
+.bord svg{width:100%;height:100%;display:block}
+.grain{position:fixed;inset:0;z-index:50;pointer-events:none;opacity:.5}
+h1,h2{font-family:Londrina,Impact,sans-serif;font-weight:900;line-height:.88;letter-spacing:.002em;color:#fff6e9;filter:drop-shadow(0 7px 5px rgba(40,8,40,.34)) drop-shadow(0 1px 0 rgba(40,8,40,.4))}
+h1{font-size:min(14.4vw,27vh)}h2{font-size:min(7.7vw,15.5vh)}.et h2{font-size:min(8.6vw,17vh)}
+.tx{z-index:8}
+.tx p{font-size:clamp(18px,1.65vw,25px);line-height:1.32;max-width:21em;margin-top:22px}
+.logo{z-index:10;left:3vw;top:26px;display:flex;align-items:center;gap:9px;font-size:23px;font-weight:750;letter-spacing:-.02em}
+.logo svg{width:33px;height:33px}
+.s path{fill:none;stroke:currentColor;stroke-width:10.5;stroke-linecap:round;stroke-linejoin:round}
+
+.av{left:0;top:0;width:min(21vw,300px);will-change:transform;pointer-events:none;filter:drop-shadow(0 26px 12px rgba(30,8,40,.3))}
+.av svg{display:block;width:100%;overflow:visible}
+
+#s1{background:#e9617e}#s2{background:#8ed8cf}#s3{background:#2b2768}
+#s1 .tx{left:3.6vw;top:13vh}#s1 .tx p{color:#431a44}
+#s2 .tx{right:4vw;top:17vh;color:#0c3c50;width:52vw}#s2 h2{color:#fff}
+#s3 .tx{left:3.6vw;top:17vh;width:48vw}
+.houle{animation:houle 7s infinite ease-in-out alternate}
+@keyframes houle{from{translate:-14px 0}to{translate:14px 5px}}
+.pend{animation:pend 6s infinite ease-in-out alternate;transform-origin:50% -200px}
+@keyframes pend{from{rotate:-1.6deg}to{rotate:1.6deg}}
+.arret *{animation-play-state:paused!important}
+
+/* dernière étape : la feuille se déplie puis redevient blanche */
+#s4{height:380vh;overflow:visible;background:#0f4a44}
+#s4 .scene{position:sticky;top:0;height:100vh;height:100svh;min-height:600px;overflow:hidden}
+#s4 .scene>*{position:absolute}
+.arche{left:50%;bottom:-4vh;transform:translateX(-50%);border-radius:50vw 50vw 0 0;box-shadow:inset 0 14px 16px rgba(4,26,30,.38),inset 0 2px 2px rgba(4,26,30,.5),0 -1px 0 rgba(255,255,255,.16)}
+.pap{left:68%;top:50%;width:min(27vw,47vh);aspect-ratio:3/4;margin:0;transform:translate(-50%,-50%);perspective:1500px}
+.pap .f{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.pan{position:absolute;left:0;right:0;height:33.5%;transform-style:preserve-3d}
+.pan>div{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#fffdf7;overflow:hidden}
+.pan>div.v{background:#dfe0ea}
+.p1{top:0;transform-origin:50% 100%}.p2{top:33.3%}.p3{top:66.6%;transform-origin:50% 0}
+.p1 .v,.p3 .v{transform:rotateX(180deg)}
+.p1>div:first-child{background:linear-gradient(#fffdf7 78%,#eae8ea)}.p2>div{background:linear-gradient(#f3f1ef,#fffdf7 14% 86%,#efedec)}.p3>div:first-child{background:linear-gradient(#f6f4f2,#fffdf7 20%)}
+.mess{position:absolute;inset:0;z-index:3;padding:15% 12%;color:#28305f;font-family:Londrina,sans-serif;font-size:min(3.7vw,6.4vh);line-height:1.04;display:flex;flex-direction:column;justify-content:center;pointer-events:none}
+.mess span{display:inline-block;will-change:transform,opacity}
+.ombf{left:68%;top:50%;width:min(27vw,47vh);aspect-ratio:3/4;transform:translate(-50%,-46%);background:rgba(60,30,0,.5);filter:blur(24px)}
+.et{left:5vw;top:50%;width:46vw;transform:translateY(-50%);z-index:5;transition:opacity .4s,visibility .4s}
+.et p{font-size:clamp(18px,1.65vw,25px);line-height:1.32;max-width:22em;margin-top:22px}
+.et:not(.la){opacity:0;visibility:hidden}
+button{font:inherit;font-weight:750;font-size:clamp(18px,1.45vw,21px);color:#0f3d3a;background:#ffcf5c;border:0;height:68px;padding:0 32px;margin-top:30px;cursor:pointer;clip-path:polygon(0 7%,3% 0,97% 4%,100% 12%,99% 95%,96% 100%,2% 97%,1% 88%);transition:transform .3s cubic-bezier(.2,.9,.3,1.3)}
+.bte{display:inline-block;filter:drop-shadow(0 9px 6px rgba(4,26,30,.42))}
+button:hover{transform:translateY(-4px) rotate(-1deg)}button:active{transform:scale(.97)}
+button:focus-visible{outline:4px solid #0f3d3a;outline-offset:-9px}
+
+@media (max-aspect-ratio:4/5){
+h1{font-size:25.5vw}h2{font-size:17.6vw}
+.logo{left:20px;top:18px}
+.tx p,.et p{font-size:18px;margin-top:14px}
+#s1 .tx{left:20px;top:78px;right:20px}
+#s4 .et p{color:#fff6e9}
+#s2 .tx,#s3 .tx{left:20px;right:20px;top:14vh;width:auto}
+.av{width:45vw}
+.pap,.ombf{left:50%;top:33%;width:min(66vw,42vh)}
+.mess{font-size:8.6vw}
+.et{left:20px;right:20px;width:auto;top:auto;bottom:34px;transform:none}
+.et h2{font-size:15.4vw}
+button{width:100%;padding:0 10px;margin-top:20px}.bte{display:block}
+.arche{bottom:auto;top:var(--t)!important;height:120vh!important}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}#s4{height:100svh;min-height:600px}}
+@media(max-width:760px) and (max-height:740px){h1{font-size:21vw}.tx p{font-size:17px;margin-top:10px;max-width:15em}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="avion" viewBox="0 0 240 150"><path d="M232 26L4 40L80 84Z" fill="#fffdf7"/><path d="M232 26L80 84L96 144L124 104Z" fill="#a9aecb"/><path d="M232 26L80 84L124 104Z" fill="#c9cde0"/><path d="M232 26L108 96L186 140Z" fill="#f1f0f4"/><path d="M232 26L4 40L26 53Z" fill="#fff"/><path d="M232 26L80 84" stroke="#e2e3ee" stroke-width="1.500"/></symbol></svg>
+<svg class="grain" width="100%" height="100%" aria-hidden="true"><filter id="gr"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .1  0 0 0 0 .05  0 0 0 0 .1  0 0 0 1.500 -.72"/></filter><rect width="100%" height="100%" filter="url(#gr)" opacity=".34"/></svg>
+
+<section class="sc" id="s1">
+  <div class="logo"><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47"/><circle cx="23.500" cy="78" r="5.600" fill="#1c4fc0"/></svg>Shhgone</div>
+  <div class="tx" data-z="60"><h1>Ton message<br>s'envole</h1><p>Shhgone est la messagerie chiffrée dont les messages s'effacent.</p></div>
+</section>
+<section class="sc" id="s2"><div class="tx" data-z="60"><h2>Personne ne le lit en route</h2><p>Il voyage plié. Notre serveur ne voit passer que du chiffré.</p></div></section>
+<section class="sc" id="s3"><div class="tx" data-z="60"><h2>Il cherche la bonne fenêtre</h2><p>C'est bien toi ? Un regard, et tu sais que c'est la bonne personne qui parle.</p></div></section>
+<section class="sc" id="s4"><div class="scene">
+  <div class="ombf"></div>
+  <div class="pap"><div class="f"><div class="pan p1"><div></div><div class="v"></div></div><div class="pan p2"><div></div></div><div class="pan p3"><div></div><div class="v"></div></div></div><p class="mess"></p></div>
+  <div class="et la"><h2>Il se déplie pour elle seule</h2><p>Un message protégé s'ouvre avec Face ID, ou avec la réponse à ta question.</p></div>
+  <div class="et"><h2>Et la feuille redevient blanche</h2><p>À la fin de sa minuterie, 7 jours au plus, le message s'efface.</p><span class="bte"><button type="button">Bientôt sur iPhone et Android</button></span></div>
+</div></section>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const al=(n=>()=>(n=(n*16807)%2147483647)/2147483647)(77);
+const el=(sc,cls,z,css,svg)=>{const d=document.createElement('div');d.className=cls;d.dataset.z=z;d.style.cssText=css;d.innerHTML=svg;d.setAttribute('aria-hidden','true');sc.append(d);return d};
+/* Une crête découpée aux ciseaux : courbe douce, avec sa tranche plus claire */
+function crete(n,h,amp,ph){let P=[];for(let i=0;i<=n;i++)P.push([i/n*1600,h+Math.sin(i*1.7+ph)*amp+Math.sin(i*.6+ph*2)*amp*.8]);let d=`M${P[0]}`;for(let i=0;i<n;i++){const[a,b]=[P[i],P[i+1]],m=(a[0]+b[0])/2;d+=`C${m} ${a[1].toFixed()} ${m} ${b[1].toFixed()} ${b[0]} ${b[1].toFixed()}`}return d}
+function vague(n,h,a){let d=`M-60 ${h}`,w=1720/n;for(let i=0;i<n;i++)d+=`q${w*.18} ${a*.2} ${w*.5} ${-a}q${w*.34} ${a*.95} ${w*.5} ${a}`;return d}
+const calque=(d,c,t,plus='',H=600)=>`<svg viewBox="0 0 1600 ${H}">${plus}<path d="${d}V${H+300}H-60Z" fill="${c}"/><path d="${d}" fill="none" stroke="${t}" stroke-width="2.500"/></svg>`;
+const bord=(sc,c)=>{let d='M0 0H1600V60';for(let i=0;i<9;i++){const x=1600-(i+1)*177.8;d+=`C${x+130} ${60+al()*46} ${x+60} ${38+al()*50} ${Math.max(0,x)} ${50+al()*34}`}el(sc,'bord',0,'',`<svg viewBox="0 0 1600 110" preserveAspectRatio="none"><path d="${d}Z" fill="${c}"/></svg>`)};
+const [s1,s2,s3,s4]=$$('.sc'),tel=innerWidth/innerHeight<.8;
+
+/* 1. Les collines */
+{const arbre=(x,y,s,c,t)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-5" y="-30" width="10" height="60" fill="${t}"/><path d="M0-170C46-110 52-40 0-24C-52-40-46-110 0-170Z" fill="${c}"/><path d="M0-170C46-110 52-40 0-24Z" fill="#000" opacity=".13"/></g>`;
+ el(s1,'o',20,`left:${tel?50:70}%;top:${tel?43:22}%;width:min(46vh,${tel?56:36}vw)`,`<svg viewBox="0 0 400 400">${[...Array(18)].map((_,i)=>`<path d="M186 22L200 -34L214 22Z" fill="#ffd77e" transform="rotate(${i*20} 200 200)"/>`).join('')}<circle cx="200" cy="200" r="170" fill="#ffc24f"/><circle cx="200" cy="200" r="126" fill="#ffd983"/></svg>`);
+ const nu=(x,y,w,z)=>el(s1,'o houle',z,`left:${x}%;top:${y}%;width:${w}`,`<svg viewBox="0 0 300 110"><path d="M20 110C-14 110-4 62 34 66C34 26 92 14 108 44C130-6 212 0 214 48C250 32 286 58 272 84C300 90 292 110 270 110Z" fill="#fff6e9"/></svg>`);
+ nu(tel?-9:52,tel?55:44,'clamp(130px,17vw,250px)',46);nu(tel?68:87,tel?47:15,'clamp(120px,15vw,220px)',30);
+ el(s1,'k',26,'bottom:-3vh',calque(crete(6,120,60,1),'#f0847f','#f8a497'));
+ el(s1,'k',52,'bottom:-14vh',calque(crete(5,150,54,3.4),'#cf4672','#e0688a',arbre(1010,150,.8,'#a93468','#74275a')+arbre(1080,142,.62,'#b83d6c','#74275a')+arbre(1290,152,.72,'#a93468','#74275a')));
+ el(s1,'k',92,'bottom:-27vh',calque(crete(5,160,62,.2),'#9b2f66','#b94c80',arbre(930,190,.95,'#74275a','#431a44')+`<g transform="translate(${tel?860:700} 120)"><path d="M0 0H150V130H0Z" fill="#ffe2a8"/><path d="M96 0H150V130H96Z" fill="#e9b978"/><path d="M-20 6L50-66H112L172 6Z" fill="#431a44"/><path d="M106-50V-98H130V-40Z" fill="#74275a"/><rect x="24" y="34" width="44" height="46" fill="#cf4672"/><path d="M46 34V80M24 57H68" stroke="#ffe2a8" stroke-width="5"/></g>`));
+ s1.avant=el(s1,'k',150,'bottom:-42vh',calque(crete(7,150,40,2.2),'#431a44','#6d3570',arbre(1180,170,1.5,'#5b2558','#2c1030')+arbre(1290,180,1.15,'#6a2c62','#2c1030')+arbre(120,170,1.3,'#5b2558','#2c1030')));}
+
+/* 2. La mer */
+{bord(s2,'#431a44');
+ el(s2,'o',16,`left:${tel?56:9}%;top:${tel?46:17}%;width:min(27vh,${tel?38:22}vw)`,`<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="98" fill="#fff1c9"/><circle cx="100" cy="100" r="72" fill="#ffd983"/></svg>`);
+ const V=['#5dbfc0','#2f9dab','#1d7d95','#135f7d','#0c4363'],T=['#8bdcd8','#5bbcc4','#3d9db2','#2c7f9c','#215f82'],B=[4,-6,-17,-28,-40];
+ V.forEach((c,i)=>{const d=el(s2,'k',24+i*30,`bottom:${B[i]}vh`,calque(vague(9+i%2*2-i,150,44+i*7),c,T[i]));d.firstChild.classList.add('houle');d.firstChild.style.animationDelay=-i*2.3+'s';d.firstChild.style.animationDuration=6+i%3*1.6+'s';if(i===3)s2.avant=d;
+  if(i===1)el(s2,'o houle',44,`left:${tel?8:84}%;bottom:${tel?31:29}%;width:clamp(120px,14vw,200px);`,`<svg viewBox="0 0 200 200"><path d="M96 6V140L18 140Z" fill="#fff6e9"/><path d="M106 34V140H176Z" fill="#f0847f"/><path d="M0 150H200L168 200H34Z" fill="#cf4672"/><path d="M0 150H200L190 166H10Z" fill="#9b2f66"/></svg>`);
+  if(i===2)el(s2,'o',74,`left:${tel?52:18}%;bottom:${tel?13:9}%;width:clamp(170px,21vw,330px)`,`<svg viewBox="0 0 300 230"><path d="M118 250C122 170 130 140 142 108C96 112 38 92 10 30C56 28 118 38 148 84C172 36 236 14 290 18C270 82 214 112 164 108C176 142 190 176 196 250Z" fill="#123f5e"/><path d="M148 84C172 36 236 14 290 18C270 82 214 112 164 108Z" fill="#1c5678"/></svg>`)})}
+
+/* 3. La ville */
+{bord(s3,'#0c4363');
+ el(s3,'o',18,`left:${tel?58:74}%;top:${tel?43:13}%;width:min(32vh,${tel?40:24}vw)`,`<svg viewBox="0 0 200 200"><path d="M128 6A98 98 0 1 0 194 128A78 78 0 1 1 128 6Z" fill="#ffd983"/></svg>`);
+ const et=(x,y,t,w)=>el(s3,'o pend',30,`left:${x}%;top:0;width:${w}px`,`<svg viewBox="0 0 60 ${y+60}"><path d="M30-60V${y}" stroke="#fff6e9" stroke-width="1.500" opacity=".6"/><path d="M30 ${y}l9 19 20 3-15 14 4 21-18-10-18 10 4-21-15-14 20-3Z" fill="${t}"/></svg>`).style.animationDelay=-x/9+'s';
+ (tel?[[84,96,'#ffd983',34],[72,64,'#fff6e9',26]]:[[59,250,'#ffd983',50],[65,400,'#fff6e9',36],[70,140,'#f0847f',44],[95,330,'#ffd983',40]]).forEach(a=>et(...a));
+ const ville=(n,h,c,c2,lum,o)=>{let g='',x=-40;while(x<1640){const w=1600/n*(.7+al()*.6),H=h*(.55+al()*.6),y=420-H,t=al();g+=`<g><path d="${t<.35?`M${x} ${y+w*.35}L${x+w/2} ${y}L${x+w} ${y+w*.35}`:t<.6?`M${x} ${y+w*.5}A${w/2} ${w/2} 0 0 1 ${x+w} ${y+w*.5}`:`M${x} ${y}H${x+w}`}V900H${x}Z" fill="${c}"/><path d="M${x+w*.72} ${y+(t<.35?w*.2:t<.6?w*.13:0)}${t<.35?`L${x+w} ${y+w*.35}`:t<.6?`A${w/2} ${w/2} 0 0 1 ${x+w} ${y+w*.5}`:`H${x+w}`}V900H${x+w*.72}Z" fill="${c2}"/>`;const p=w/4.6;for(let a=x+p*.6;a<x+w*.62;a+=p*1.15)for(let b=y+w*.5;b<900;b+=p*1.5)g+=`<path d="M${a} ${b+p*.3}a${p*.35} ${p*.35} 0 0 1 ${p*.7} 0v${p*.65}h${-p*.7}Z" fill="${al()<lum?'#ffd983':c2}"/>`;g+='</g>';x+=w+(o||0)}return`<svg viewBox="0 0 1600 600">${g}</svg>`};
+ el(s3,'k',34,'bottom:-12vh',ville(13,330,'#4b45a0','#3d3789',.12));
+ el(s3,'k',70,'bottom:-23vh',ville(10,330,'#e0597a','#b93f68',.3));
+ el(s3,'k',112,'bottom:-36vh',ville(8,320,'#f29a5c','#d57643',.35));
+ s3.avant=el(s3,'k',160,'bottom:-46vh',ville(6,300,'#15506a','#0f3f56',.4));}
+
+/* 4. Les arches */
+{const sc=$('.scene',s4);const C=['#0f4a44','#17655a','#23836f','#52a583','#a5cb93','#ffe3a0'];
+ C.slice(1).forEach((c,i)=>{const w=tel?[128,112,96,80,66][i]:[92,76,60,46,32][i],h=tel?0:[97,86,75,64,53][i];const d=document.createElement('div');d.className='arche';d.setAttribute('aria-hidden','true');d.style.cssText=`width:${w}vw;height:${h}vh;left:${tel?50:68}%;background:${c};--t:${[3,7,11,15,18.5][i]}vh`;sc.insertBefore(d,sc.children[i])});
+ bord(sc,'#15506a');sc.lastChild.style.height='8vh';
+ const f=(x,b,w,fl,c1,c2,z)=>{const d=el(sc,'o',z,`left:${x}%;bottom:${b}vh;width:${w};z-index:3;${fl?'scale:-1 1':''}`,`<svg viewBox="0 0 300 380"><path d="M150 380Q150 200 96 20" stroke="${c2}" stroke-width="9" fill="none"/>${[0,1,2,3,4,5].map(i=>{const t=i/6,y=60+t*270,X=108+t*40,l=70+t*62;return`<path d="M${X} ${y}q${-l*.4} ${-l*.62} ${-l} ${-l*.42}q${l*.2} ${l*.62} ${l} ${l*.42}Z" fill="${c1}"/><path d="M${X+3} ${y+8}q${l*.4} ${-l*.62} ${l} ${-l*.42}q${-l*.2} ${l*.62} ${-l} ${l*.42}Z" fill="${c2}"/>`}).join('')}</svg>`)};
+ if(!tel){f(83,-10,'24vw',1,'#e0597a','#b93f68',0);f(41,-14,'20vw',0,'#ffc24f','#e89b3a',0)}else{el(sc,'k',0,'top:55vh;z-index:4',calque(crete(5,70,34,1),'#0f4a44','#2f7d6e','',2400));f(-22,40,'52vw',0,'#ffc24f','#e89b3a',0);f(70,38,'48vw',1,'#e0597a','#b93f68',0)}
+ $('.mess').innerHTML='Je suis bien arrivée. La mer est belle, tu me manques.'.split(' ').map(m=>`<span>${m}&nbsp;</span>`).join('');$('.mess').style.cssText+='display:block;padding-top:24%'}
+
+/* L'avion : une copie par décor, glissée entre deux calques, toujours au même endroit de l'écran */
+const svgA='<svg viewBox="0 0 240 150" aria-hidden="true"><use href="#avion"/></svg>';
+const A=[s1,s2,s3,s4].map(s=>{const d=document.createElement('div');d.className='av';d.innerHTML=svgA;if(s===s4){$('.scene',s).append(d);d.style.zIndex=6}else s.insertBefore(d,s.avant);return d});
+/*         p    x    y    taille incl. demi-tour */
+const R=tel?[[0,.56,.53,1.1,-14,0],[.5,.3,.56,.8,12,1],[1,.34,.5,.95,-8,1],[1.35,.5,.46,.9,-12,0],[1.75,.72,.52,.7,12,0],[2,.62,.52,.8,-14,0],[2.5,.34,.4,.7,6,1],[3,.5,.33,1.05,0,1],[3.3,.5,.33,.95,0,1.5]]
+ :[[0,.77,.47,1.3,-13,0],[.45,.5,.55,.85,14,1],[1,.25,.45,1.05,-8,1],[1.3,.4,.45,.9,-14,0],[1.7,.8,.6,.7,14,0],[2,.76,.45,.85,-16,0],[2.5,.56,.36,.7,4,1],[3,.68,.48,1.1,-4,1],[3.3,.68,.5,1,0,1.5]];
+const cr=(a,b,c,d,t)=>.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t),li=t=>t<0?0:t>1?1:t*t*(3-2*t);
+function route(p){let i=0;while(i<R.length-2&&p>=R[i+1][0])i++;const b=R[i],c=R[i+1],a=R[i-1]||b,d=R[i+2]||c,t=Math.max(0,Math.min(1,(p-b[0])/(c[0]-b[0]))),s=li(t);return[cr(a[1],b[1],c[1],d[1],t),cr(a[2],b[2],c[2],d[2],t),b[3]+(c[3]-b[3])*s,b[4]+(c[4]-b[4])*s,b[5]+(c[5]-b[5])*li((t-.1)/.8)]}
+const Z=[s1,s2,s3].map(s=>[s,$$('[data-z]',s).filter(e=>+e.dataset.z)]),mots=$$('.mess span'),E=$$('.et'),p1=$('.p1'),p3=$('.p3'),fe=$('.f'),omf=$('.ombf');
+let H,W,wa,raf=0;
+function mes(){H=innerHeight;W=innerWidth;wa=A[0].offsetWidth;lance()}
+function dess(t){raf=0;const y=scrollY;const hs=s1.offsetHeight;
+ for(const[s,L]of Z){const r=(s.offsetTop-y)/hs;if(Math.abs(r)<1.05&&!calme)for(const e of L)e.style.transform=`translate3d(0,${(r*e.dataset.z).toFixed(1)}px,0)`}
+ const q=calme?1:Math.max(0,Math.min(1,(y-s4.offsetTop)/(s4.offsetHeight-H)));
+ const p=y<s4.offsetTop?y/hs:3+q*3;
+ [s1,s2,s3,s4].forEach((s,i)=>{const a=A[i],T=i<3?s.offsetTop-y:Math.max(0,s4.offsetTop-y);const vis=i<3?Math.abs(T)<hs:T<H&&(calme?false:p<3.3);a.style.display=vis?'':'none';if(!vis)return;
+  let[x,Y,z,r,f]=route(calme?i:p);if(!calme){Y+=Math.sin(t/900)*.011;r+=Math.sin(t/1300)*2.2}
+  a.style.transform=`translate3d(${(x*W-wa/2).toFixed(1)}px,${(Y*H-wa*.31-T).toFixed(1)}px,0) perspective(1200px) rotateY(${(f*180).toFixed(1)}deg) rotate(${r.toFixed(1)}deg) scale(${z.toFixed(3)})`});
+ /* la feuille : apparaît de profil, se déplie, se lit, s'efface */
+ const ap=li((q-.1)/.09),o1=li((q-.2)/.14),o2=li((q-.27)/.14),ef=(q-.6)/.2;
+ fe.style.opacity=q>.1?1:0;fe.style.transform=`rotateY(${(-90*(1-ap)).toFixed(1)}deg) rotateX(${(8*(1-o2)).toFixed(1)}deg) scale(${(.72+.28*o2).toFixed(3)})`;
+ p1.style.transform=`rotateX(${(-179*(1-o2)).toFixed(1)}deg)`;p3.style.transform=`rotateX(${(178*(1-o1)).toFixed(1)}deg)`;omf.style.transform=`translate(-50%,-46%) scale(1,${(.34+.33*o1+.33*o2).toFixed(3)})`;omf.style.opacity=(ap*(.3+.4*o2)).toFixed(3);
+ mots.forEach((m,i)=>{const a=li((q-.4-i*.004)/.05),b=li(ef*1.9-((i*7)%11)/11*.9);m.style.opacity=(a*(1-b)).toFixed(3);m.style.filter=b>0&&b<1?`blur(${(b*5).toFixed(1)}px)`:'';m.style.transform=`translateY(${(-b*16).toFixed(1)}px)`});
+ E[0].classList.toggle('la',q<.6);E[1].classList.toggle('la',q>=.6);
+ if(!calme&&p<3.3&&!document.hidden)lance()}
+const lance=()=>{if(!raf)raf=requestAnimationFrame(dess)};
+addEventListener('scroll',lance,{passive:true});addEventListener('resize',mes);document.addEventListener('visibilitychange',lance);mes();
+const io=new IntersectionObserver(l=>l.forEach(e=>e.target.classList.toggle('arret',!e.isIntersecting)));$$('.sc').forEach(s=>io.observe(s));
+$('button').onclick=()=>{if(!calme)$('.pap').animate([{rotate:'0deg',translate:'0 0'},{rotate:'-5deg',translate:'0 -26px',offset:.3},{rotate:'3deg',translate:'0 -8px',offset:.65},{rotate:'0deg',translate:'0 0'}],{duration:1100,easing:'ease-in-out'})};
+</script>
+</body>
+</html>

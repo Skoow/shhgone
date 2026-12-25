@@ -253,7 +253,7 @@
       <div class="cap-tx">
         {#if (r.state === "locked" || r.state === "reopen" || r.state === "unlocking") && r.expiresInS > 0}
           <!-- Pastille d'état (audit du 25 novembre) : l'état est dit ici, plus par un contour menthe. -->
-          <span class="chip"><StateChip state="ready" /></span>
+          <span class="chip"><StateChip /></span>
         {/if}
         {#if r.state === "open"}
           {#if end === null && !gone.closed}
@@ -283,7 +283,7 @@
         <!-- Contenu : même pastille, au bout de la barre (passe dessous si la place manque) ;
              « Actif » même à la dernière ouverture : le partage reste lisible ici jusqu'à
              l'échéance (la dernière ouverture est dite sous la barre, sans alarme jaune). -->
-        <span class="chip end"><StateChip state="ready" /></span>
+        <span class="chip end"><StateChip /></span>
       {/if}
     </div>
 

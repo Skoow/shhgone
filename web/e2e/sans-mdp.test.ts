@@ -10,7 +10,7 @@
 //   mémoire du serveur ;
 // - le lien seul ouvre le partage sans mot de passe ; un ancien lien (avec mot de passe) exige
 //   toujours le mot de passe ; un lien sans mot de passe tronqué de sa marque ne s'ouvre pas.
-import { createHash, hkdfSync } from "node:crypto";
+import { hkdfSync } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { b64u, concat, generatePassword, utf8, type KLien } from "../src/engine/pure";
 
@@ -56,7 +56,6 @@ import { startServer, type TestServer } from "./server";
 const MARKER = "SANS-MDP-REPERE-4c1e";
 const NAME = "fichier-sans-mdp-repere.pdf";
 const hk = (ikm: Uint8Array, info: string) => new Uint8Array(hkdfSync("sha256", ikm, new Uint8Array(0), info, 32));
-const sha256 = (b: Uint8Array) => new Uint8Array(createHash("sha256").update(b).digest());
 
 type Shape = Record<string, unknown>;
 /** Forme d'un corps ou d'une réponse JSON : clés triées, et pour chaque texte sa taille ; nombres et booléens tels quels, sauf une durée ou une heure. */

@@ -9,7 +9,6 @@ import { lignes } from "../../paiement/note";
 import { PAID } from "../../limits";
 import { CONDITIONS_MAJ, CONTACT_EMAIL, infoPage, type Block, type InfoName, type InfoPage } from "./content";
 import { typo, typoPage } from "./typo";
-import { CREATION_SANS_BOURRAGE } from "../../engine/pure";
 
 /** Tout le texte affiché d'une page : sections, parties, commandes, liens, détails techniques. */
 const PAGES: readonly InfoName[] = ["securite", "confidentialite", "conditions", "mentions", "signaler", "contact"];
@@ -116,13 +115,13 @@ describe("textes publics et compte par passkey", () => {
       /catégorie/u,
       /Bannissement/u,
       /30 jours au plus/u,
-      /13 mois/u,
+      /entre 13 et 14 mois après la dernière/u,
       /la page Compte montre ce que nous gardons/u,
     ])
       expect(f).toMatch(re);
     expect(f).not.toMatch(/peut donc les lire|peut lire votre profil|mot de passe oublié|adresse e-mail n'est gardée|fournisseur d'envoi/u);
     const e = texte("confidentialite", "en", true);
-    for (const re of [/neither email nor password, using a passkey/u, /public key/u, /pseudonymous data/u, /recovery key/u, /the service cannot read them/u, /Apple, Google or your password manager/u, /never which shares/u, /category/u, /30 days at most/u, /13 months/u]) expect(e).toMatch(re);
+    for (const re of [/neither email nor password, using a passkey/u, /public key/u, /pseudonymous data/u, /recovery key/u, /the service cannot read them/u, /Apple, Google or your password manager/u, /never which shares/u, /category/u, /30 days at most/u, /between 13 and 14 months after the last sign-in/u]) expect(e).toMatch(re);
     expect(e).not.toMatch(/can therefore read them|can read your profile|forgotten password|email delivery/u);
     expect(texte("conditions", "fr", true)).toMatch(/au moins 15 ans/u);
     expect(texte("conditions", "fr", true)).toMatch(/Sans passkey ni clé de récupération, le compte ne peut pas être récupéré/u);
@@ -513,7 +512,7 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
     // Copies de sécurité : un compte supprimé n'en revient jamais (D42-114) : noté pour la restauration.
     expect(lire("server/internal/compte/effacement.go")).toMatch(/func \(s \*Service\) noter/u);
     expect(lire("server/internal/compte/bannir.go")).toMatch(/func \(s \*Service\) LeverBan/u);
-    expect(lire("server/internal/compte/effacement.go")).toMatch(/début du 14e mois/u);
+    expect(lire("server/internal/compte/effacement.go")).toMatch(/const moisInactif = 14\n/u);
     expect(lire("server/internal/salon/essais.go")).toMatch(/BlocageEssais\s+= 24 \* time\.Hour/u);
     // Salons : un message n'est jamais gardé plus de 24 h, lu ou non ; durée d'un salon 24 h en
     // gratuit, 7 jours au plus (Pro), décision du propriétaire du 6 décembre.
@@ -550,7 +549,7 @@ describe("revue juridique : Confidentialité (RGPD art. 13), Conditions, Signale
       for (const lang of ["fr", "en"] as const) expect(texte("confidentialite", lang, comptes)).not.toMatch(/^(Nous ne gardons rien|Sans compte, nous ne gardons rien|We keep nothing|Without an account, we keep nothing)/mu);
     }
     const b = bloc("confidentialite", "fr", "bases", true);
-    expect(b).toMatch(/Compte : l'exécution du service \(article 6\.1\.b\)\. Jusqu'à sa suppression, ou effacé au plus tard au début du 14e mois sans connexion/u);
+    expect(b).toMatch(/Compte : l'exécution du service \(article 6\.1\.b\)\. Jusqu'à sa suppression, ou effacé entre 13 et 14 mois après la dernière connexion/u);
     expect(b).toMatch(/Bannissements :[^\n]*\(article 6\.1\.f\)\. Gardés tant que le bannissement n'est pas levé\./u);
     expect(bloc("confidentialite", "en", "bases", true)).toMatch(/Kept as long as the ban is not lifted\./u);
     for (const lang of ["fr", "en"] as const)

@@ -1,5 +1,4 @@
-//! Envoi dès l'ajout (spec §41.14, D41-19), comme `crypto/elements.ts`, avec les mêmes octets
-//! et les mêmes erreurs :
+//! Envoi dès l'ajout (spec §41.14, D41-19) :
 //!
 //! - chaque élément est chiffré sous sa propre clé K_élément = HKDF(k, « shhdrop/v2/element »),
 //!   k = 32 octets de l'aléa de la plateforme, données authentifiées « shhdrop/v2/element-ad » ;

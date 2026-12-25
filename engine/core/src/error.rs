@@ -22,7 +22,7 @@ pub enum Error {
     KdfTropFaibles,
     /// K_lien, K_mdp ou sel de mauvaise taille.
     TailleInvalide,
-    /// Argon2id n'a pas pu s'exécuter (mémoire de 64 Mio refusée) : message de `argon2-run.ts`.
+    /// Argon2id n'a pas pu s'exécuter (mémoire de 64 Mio refusée).
     Argon2Echec,
     /// L'aléa de la plateforme a échoué (`getRandomValues` qui lève, générateur du système
     /// indisponible) : jamais de tampon nul utilisé à la place.

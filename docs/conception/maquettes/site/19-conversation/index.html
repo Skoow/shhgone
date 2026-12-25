@@ -1,0 +1,132 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Shhgone, la conversation</title>
+<style>
+@font-face{font-family:Gab;src:url(gabarito.woff2);font-weight:400 900;font-display:block}
+:root{--fond:#BDE5D2;--fond2:#A3D8C2;--encre:#0C3329;--blanc:#FBFFFD;--moi:#0C3329;--jus:#DAFF72;--bleu:#1c4fc0;--r:clamp(28px,3.4vw,52px);--ease:cubic-bezier(.2,.9,.25,1)}
+*{box-sizing:border-box;margin:0}
+html{background:var(--fond);overflow-x:clip;-webkit-text-size-adjust:100%}
+body{font-family:Gab,system-ui,sans-serif;color:var(--encre);font-size:clamp(23px,2.7vw,40px);line-height:1.14;font-weight:500;letter-spacing:-.012em;min-height:100vh;overflow-x:hidden}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:4px solid var(--bleu);outline-offset:4px}
+.i{width:1em;height:1em;display:block}.s{display:block}.s circle{fill:var(--bleu)}
+.nuage{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(70vw 60vh at 88% 8%,#D9F5E2 0,transparent 70%),radial-gradient(70vw 70vh at 0 100%,var(--fond2) 0,transparent 70%)}
+header{position:fixed;z-index:5;inset:0 0 auto;padding:max(14px,env(safe-area-inset-top)) clamp(14px,3vw,44px) 30px;display:flex;align-items:center;gap:14px;font-size:17px;letter-spacing:0;background:linear-gradient(#C6E9D7 66%,#C6E9D700)}
+.av{width:48px;height:48px;border-radius:50%;background:var(--blanc);display:grid;place-items:center;flex:none}.av .s{width:27px}
+header b{display:block;font-size:20px;font-weight:700}header span{color:#285B4D}
+.fil{padding:98px clamp(14px,3vw,44px) 170px;display:flex;flex-direction:column;gap:clamp(8px,.8vw,12px);list-style:none;max-width:1560px;margin:auto}
+.b{max-width:min(88%,980px);padding:.62em .86em .7em;background:var(--blanc);border-radius:var(--r);border-bottom-left-radius:10px;align-self:flex-start;transform-origin:0 100%;text-wrap:pretty;position:relative}
+.b+.b.eux{border-top-left-radius:10px}
+.b.moi{background:var(--moi);color:var(--jus);align-self:flex-end;border-radius:var(--r);border-bottom-right-radius:10px;transform-origin:100% 100%;margin:clamp(18px,2.4vw,40px) 0}
+.b.titre{font-size:clamp(55px,11.1vw,176px);line-height:.88;letter-spacing:-.045em;font-weight:800;padding:.3em .42em .4em .38em;border-radius:clamp(38px,6vw,92px);border-bottom-left-radius:14px;max-width:none;text-wrap:balance}
+.b h1{font:inherit;letter-spacing:inherit}
+.pop{animation:pop .62s var(--ease) both}@keyframes pop{from{opacity:0;transform:translateY(26px) scale(.8)}60%{opacity:1}}
+.ecrit{display:flex;gap:.28em;padding:.85em .9em}.ecrit i{width:.34em;height:.34em;border-radius:50%;background:var(--encre);opacity:.25;animation:pt 1s infinite}.ecrit i:nth-child(2){animation-delay:.14s}.ecrit i:nth-child(3){animation-delay:.28s;background:var(--bleu)}
+@keyframes pt{40%{opacity:1;transform:translateY(-.24em)}80%{opacity:.25;transform:none}}
+.secret{align-self:flex-end;margin-top:clamp(4px,1vw,16px);height:clamp(110px,9vw,150px);width:min(100%,900px);position:relative}.secret canvas{position:absolute;top:-80px;pointer-events:none}
+.petit{font-size:clamp(17px,1.35vw,20px);letter-spacing:0;line-height:1.35;font-weight:450}
+/* réponses rapides */
+.dock{position:fixed;z-index:6;inset:auto 0 0;padding:60px clamp(14px,3vw,44px) max(22px,env(safe-area-inset-bottom));background:linear-gradient(#A9DBC600,#A9DBC6 46%);display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;pointer-events:none}
+.dock button{pointer-events:auto;min-height:60px;padding:0 30px 3px;border-radius:40px;background:var(--moi);color:var(--jus);font-size:clamp(20px,1.8vw,26px);font-weight:600;transition:transform .35s var(--ease),background .2s;box-shadow:0 10px 26px -12px #0c332999}
+.dock button:hover{transform:translateY(-5px) rotate(-1.2deg);background:#114a3a}.dock button:active{transform:scale(.95)}
+.dock .clair{background:var(--blanc);color:var(--encre)}.dock .clair:hover{background:#fff}
+.dock[data-off] button{opacity:0;transform:translateY(30px);pointer-events:none}
+/* photo */
+.b.photo{padding:12px;width:min(100%,680px);max-width:100%}
+.cad{position:relative;aspect-ratio:640/430;border-radius:calc(var(--r) - 10px);overflow:visible}.cad canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit}
+.cad .vide{position:absolute;inset:0;border-radius:inherit;border:3px dashed #0c332940;display:grid;place-content:center;justify-items:center;gap:14px;opacity:0;transition:opacity .6s .3s;text-align:center}
+.fini .vide{opacity:1}.fini canvas{border-radius:0!important}
+.vide button{font-size:19px;letter-spacing:0;min-height:46px;padding:0 22px;border-radius:30px;background:#DDF3E8;font-weight:600}
+.min{position:absolute;z-index:2;right:16px;top:16px;width:58px;height:58px;border-radius:50%;background:#fbfffde8;display:grid;place-items:center;font-size:23px;font-weight:700;transition:opacity .4s,transform .4s}.min svg{position:absolute;inset:4px;transform:rotate(-90deg)}.min circle{fill:none;stroke:var(--bleu);stroke-width:4;stroke-linecap:round}.fini .min{opacity:0;transform:scale(.4)}
+/* contact */
+.b.carte{padding:14px;width:min(100%,700px);max-width:100%}
+.ident{border-radius:calc(var(--r) - 12px);padding:clamp(20px,2.4vw,34px);display:grid;grid-template-columns:auto 1fr;gap:4px clamp(16px,2vw,28px);align-items:center;transition:background .5s;background:var(--c1);min-height:170px}
+.mot{width:clamp(84px,9vw,128px);aspect-ratio:1;grid-row:1/3}.mot svg{width:100%;display:block}
+.nom{font-size:clamp(30px,3.6vw,54px);font-weight:750;letter-spacing:-.035em;align-self:end;line-height:1}.reste{align-self:start}
+.quatre{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding-top:10px}.quatre button{border-radius:24px;min-height:78px;display:grid;place-items:center;padding:8px;background:#E7F6EE;transition:.3s var(--ease)}.quatre button[aria-pressed=true]{background:var(--encre)}.quatre svg{width:54px;display:block}.quatre button:hover svg{transform:scale(1.08)}.quatre svg{transition:.3s var(--ease)}
+/* serveur */
+.b.preuve{width:min(100%,960px);max-width:100%;padding:14px}
+.preuve input{width:100%;border:0;border-radius:calc(var(--r) - 12px);background:#E2F4EB;padding:.62em .8em;min-height:64px;outline-offset:0}.preuve input::placeholder{color:#3c6d5e}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.deux>div{border-radius:calc(var(--r) - 12px);padding:clamp(16px,1.8vw,26px);min-height:clamp(170px,17vw,250px);display:flex;flex-direction:column;justify-content:space-between;gap:16px;min-width:0}
+.ami{background:var(--jus)}.serv{background:var(--encre);color:#9FD8C2}.serv output{font:500 clamp(14px,1.45vw,20px)/1.35 ui-monospace,Menlo,monospace;letter-spacing:.02em;word-break:break-all;overflow:hidden;max-height:6.8em}.ami output{overflow-wrap:anywhere}
+.lib{display:flex;align-items:center;gap:9px}.lib .i{font-size:1.4em}
+/* visage */
+.b.vis{padding:14px;max-width:100%;width:min(100%,560px)}
+.vis button{width:100%;border-radius:calc(var(--r) - 12px);background:#0f43b5;background:radial-gradient(circle at 50% 38%,#3E78F0,#1c4fc0 60%);color:#fff;padding:36px 20px 28px;display:grid;justify-items:center;gap:22px;overflow:hidden;position:relative}
+.vis svg{width:clamp(150px,15vw,200px);overflow:visible}.vis svg *{fill:none;stroke:#fff;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+.cadre{stroke-dasharray:12.5 12.5;stroke-dashoffset:6.25;transition:stroke-dasharray .7s var(--ease),stroke-dashoffset .7s var(--ease),stroke .4s}
+.traits{transition:opacity .35s,transform .5s var(--ease);transform-origin:60px 60px;animation:tete 5s ease-in-out infinite}@keyframes tete{0%,18%,100%{transform:none}30%,46%{transform:translateX(-6px)}60%,78%{transform:translateX(6px)}}
+.yeux{animation:clin 5s infinite;transform-origin:60px 48px}@keyframes clin{0%,8%,14%,52%,58%,100%{transform:none}11%,55%{transform:scaleY(.1)}}
+.coche{stroke-dasharray:1;stroke-dashoffset:1;stroke-width:8!important;transition:stroke-dashoffset .5s .35s var(--ease)}
+.vis.va .cadre{animation:resp .5s ease-in-out infinite alternate;transform-origin:60px 60px}@keyframes resp{to{transform:scale(.93)}}
+.vis.ok .cadre{stroke-dasharray:25 0;stroke-dashoffset:0;stroke:var(--jus)}.vis.ok .traits{opacity:0;transform:scale(.6);animation:none}.vis.ok .coche{stroke-dashoffset:0;stroke:var(--jus)}
+.vis small{font-size:clamp(20px,2vw,28px)}
+/* effacement */
+.part{animation:part 1s cubic-bezier(.5,0,.8,.4) both}@keyframes part{40%{filter:blur(2px)}to{opacity:0;filter:blur(18px);transform:translate(var(--dx),-70px) scale(1.05)}}
+.fin{position:fixed;inset:0;z-index:4;display:grid;place-content:center;justify-items:center;text-align:center;gap:clamp(20px,3vh,34px);padding:90px 20px 60px;visibility:hidden;opacity:0;transition:opacity 1s}
+.fin.la{visibility:visible;opacity:1}
+.fin .s{width:clamp(110px,13vw,190px)}.fin h2{font-size:clamp(50px,8.6vw,132px);line-height:.9;letter-spacing:-.045em;font-weight:800;text-wrap:balance}
+.fin p{max-width:26em;font-size:clamp(20px,1.8vw,26px);line-height:1.3;letter-spacing:0}
+.cta{min-height:72px;border-radius:50px;background:var(--moi);color:var(--jus);display:inline-flex;align-items:center;padding:0 38px 3px;font-weight:650;font-size:clamp(21px,2vw,29px)}
+.re{min-height:48px;padding:0 20px;font-size:20px;text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:2px}
+@media(max-width:700px){.b{max-width:92%}.b.titre{font-size:17vw;padding:.36em .36em .44em}.dock{gap:8px;justify-content:flex-end}.dock button{min-height:54px;padding:0 21px 2px}.fil{padding-bottom:205px}.deux{gap:8px}.serv output{font-size:13px}.quatre button{min-height:66px}.quatre svg{width:44px}.ident{min-height:140px}header span{font-size:15px}.lib{font-size:16px;line-height:1.15}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><div class="nuage"></div>
+<header><div class="av"><svg class="s" viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.500" cy="78" r="5.600"/></svg></div><div><b>Shhgone</b><span>Réponses écrites à l'avance</span></div></header>
+<main><ol class="fil" id="fil" aria-live="polite">
+<li class="b eux titre"><h1>Dis-moi tout.<br>Ça ne restera pas.</h1></li>
+<li class="b eux">Je suis une messagerie chiffrée. Ce que tu écris ici finit par s'effacer.</li>
+<li class="secret" aria-hidden="true"><canvas></canvas></li>
+</ol></main>
+<div class="dock" id="dock" role="group" aria-label="Tes réponses"></div>
+<section class="fin" id="fin" aria-live="polite"></section>
+<template id="tphoto"><div class="cad"><canvas width="1280" height="860" role="img" aria-label="Photo d'un voilier au coucher du soleil"></canvas><div class="min"><svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="22" pathLength="1" stroke-dasharray="1" /></svg><span>7</span></div><div class="vide"><span class="petit">La photo s'est effacée.</span><button>La renvoyer</button></div></div></template>
+<template id="tvis"><button aria-label="Demander un regard"><svg viewBox="0 0 120 120"><rect class="cadre" x="8" y="8" width="104" height="104" rx="34" pathLength="100"/><g class="traits"><g class="yeux"><path d="M42 44v9M78 44v9"/></g><path d="M61 46v18h-5"/><path d="M42 77c10 10 26 10 36 0"/></g><path class="coche" pathLength="1" d="M38 62l16 16 30-34"/></svg><small>Demander un regard</small></button></template>
+<script>
+const $=(s,e=document)=>e.querySelector(s),fil=$('#fil'),dock=$('#dock'),fin=$('#fin'),calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const pause=ms=>new Promise(r=>setTimeout(r,calme?0:ms));
+let vus=new Set,partie=0;
+function bas(){requestAnimationFrame(()=>scrollTo({top:document.documentElement.scrollHeight,behavior:calme?'auto':'smooth'}))}
+function pose(c,cls){const li=document.createElement('li');li.className='b '+cls+' pop';typeof c=='string'?li.innerHTML=c:li.append(c);fil.append(li);bas();return li}
+async function dit(c,cls=''){const p=partie,e=pose('<i></i><i></i><i></i>','eux ecrit');await pause(typeof c=='string'?420+Math.min(c.length*13,900):700);e.remove();if(p!=partie)throw 0;const li=pose(c,'eux '+cls);await pause(520);return li}
+/* des confidences qui partent en poussière */
+function grains(g,src,P,k,gr){g.clearRect(0,0,g.canvas.width,g.canvas.height);for(const q of gr){const u=Math.max(0,Math.min(1,(k-q.d*.6)/.4));if(u>=1)continue;const e=u*u,z=P*(1-u*.6);g.globalAlpha=1-u;g.drawImage(src,q.x,q.y,P,P,(gr.ox||0)+q.x+Math.cos(q.a)*q.v*e+gr.dx*e,(gr.oy||0)+q.y+Math.sin(q.a)*q.v*e-gr.dy*e,z+.6,z+.6)}g.globalAlpha=1}
+function semis(W,H,P,v,dx,dy,sens){const gr=[];for(let y=0;y<H;y+=P)for(let x=0;x<W;x+=P)gr.push({x,y,d:(sens?1-x/W:x/W)*.45+(1-y/H)*.25+Math.random()*.3,a:Math.random()*6.28,v:v*(.3+Math.random())});gr.dx=dx;gr.dy=dy;return gr}
+const mots=['Je crois que je l\'aime.','Le code du portail, c\'est 4482.','J\'ai démissionné ce matin.','On ne le dit à personne, hein ?'];
+async function secrets(li){await document.fonts.load('600 40px Gab');const cv=$('canvas',li),g=cv.getContext('2d'),R=Math.min(devicePixelRatio||1,2);let n=0;
+ while(li.isConnected){const L=li.clientWidth,f=Math.min(44,Math.max(22,innerWidth*.03)),M=innerWidth>700?40:14,W=L+60+M,H=li.clientHeight+160;cv.width=W*R;cv.height=H*R;cv.style.right=-M+'px';cv.style.width=W+'px';cv.style.height=H+'px';
+  const s=document.createElement('canvas'),c=s.getContext('2d'),po='600 '+f+'px Gab';c.font=po;const l=Math.ceil(c.measureText(mots[n]).width+f*1.8),h=Math.ceil(f*2.3);s.width=l*R;s.height=h*R;c.scale(R,R);c.fillStyle='#0C3329';c.beginPath();c.roundRect(0,0,l,h,[h/2,h/2,10,h/2]);c.fill();c.fillStyle='#DAFF72';c.font=po;c.textBaseline='middle';c.fillText(mots[n],f*.9,h*.51);
+  const P=Math.round(4*R),gr=semis(s.width,s.height,P,70*R,-40*R,60*R,1);gr.ox=(W-M-l)*R;gr.oy=90*R;
+  const anime=(d,fn)=>new Promise(o=>{const t0=performance.now();(function t(q){const k=Math.min(1,Math.max(0,q-t0)/d);fn(k);k<1&&li.isConnected?requestAnimationFrame(t):o()})(t0)});
+  await anime(calme?1:480,k=>{const e=1-Math.pow(1-k,4),z=.7+.3*e;g.clearRect(0,0,cv.width,cv.height);g.globalAlpha=Math.min(1,k*2.5);const w=s.width*z,q=s.height*z;g.drawImage(s,gr.ox+s.width-w,gr.oy+s.height-q,w,q);g.globalAlpha=1});
+  if(calme)return;await pause(1900);await anime(1900,k=>grains(g,s,P,k*1.02,gr));await pause(350);n=(n+1)%mots.length}}
+/* photo peinte en SVG, dissoute grain par grain */
+const scene=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 430" width="1280" height="860"><defs><linearGradient id="c" x2="0" y2="1"><stop stop-color="#274b8f"/><stop offset=".42" stop-color="#c9679a"/><stop offset=".78" stop-color="#ffa067"/><stop offset="1" stop-color="#ffd98a"/></linearGradient><linearGradient id="m" x2="0" y2="1"><stop stop-color="#f58d6b"/><stop offset=".3" stop-color="#a5538f"/><stop offset="1" stop-color="#1d2f66"/></linearGradient><radialGradient id="h"><stop stop-color="#fff2c4"/><stop offset=".25" stop-color="#ffd98acc"/><stop offset="1" stop-color="#ffb06a00"/></radialGradient></defs><rect width="640" height="270" fill="url(#c)"/><circle cx="410" cy="232" r="190" fill="url(#h)"/><circle cx="410" cy="232" r="40" fill="#fff6d8"/><path d="M0 84c90-22 160 8 250-6s120-18 190-4c-80 14-130 8-200 22S70 96 0 104zM330 140c80-14 140 4 310-16v14c-130 18-220 6-310 2z" fill="#ffd0b0" opacity=".45"/><path d="M0 214c60-34 92-26 140-54 40 26 74 30 116 62 30 14 60 34 90 48H0z" fill="#7c3f86"/><path d="M0 240c50-20 90-12 128-30 50 26 88 40 150 60H0z" fill="#4a2c70"/><path d="M640 226c-60-18-90 10-140 20-24 6-40 14-60 24h200z" fill="#6b3a80"/><rect y="268" width="640" height="162" fill="url(#m)"/><g fill="#ffe3a4"><rect x="352" y="274" width="116" height="5" rx="2.500"/><rect x="372" y="286" width="86" height="5" rx="2.500" opacity=".9"/><rect x="346" y="299" width="122" height="5" rx="2.500" opacity=".75"/><rect x="384" y="314" width="62" height="6" rx="3" opacity=".65"/><rect x="360" y="332" width="98" height="6" rx="3" opacity=".5"/><rect x="390" y="352" width="54" height="7" rx="3" opacity=".4"/><rect x="368" y="376" width="80" height="7" rx="3" opacity=".28"/></g><g><path d="M206 196v104l-62-4c30-24 50-58 62-100z" fill="#fff4e4"/><path d="M212 210c26 28 38 56 42 88l-42 2z" fill="#ffc9a6"/><path d="M130 304h138c-8 18-22 26-40 26h-56c-20 0-34-8-42-26z" fill="#221a48"/><path d="M209 188v116" stroke="#221a48" stroke-width="4"/><path d="M140 340h116M160 354h70M176 368h44" stroke="#221a48" stroke-width="5" stroke-linecap="round" opacity=".45"/></g><path d="M500 118q10-12 18 0 9-12 19 0M548 92q7-9 13 0 7-9 14 0" fill="none" stroke="#3a2560" stroke-width="3.500" stroke-linecap="round"/></svg>`;
+const img=new Image;img.src='data:image/svg+xml,'+encodeURIComponent(scene);
+function photo(li){const cad=$('.cad',li),cv=$('canvas',li),g=cv.getContext('2d'),c=$('circle',li),n=$('.min span',li);let t0,rid;
+ const W=1280,H=860,P=16,gr=semis(W,H,P,190,130,170);
+ function joue(){cad.classList.remove('fini');g.clearRect(0,0,W,H);g.globalAlpha=1;g.drawImage(img,0,0,W,H);t0=performance.now();cancelAnimationFrame(rid);rid=requestAnimationFrame(tic)}
+ function tic(t){if(!cv.isConnected)return;const s=(t-t0)/1000,r=Math.max(0,7-s);n.textContent=Math.ceil(r);c.style.strokeDashoffset=1-r/7;
+  if(r>0)return rid=requestAnimationFrame(tic);const k=(s-7)/2;if(calme||k>1.05){g.clearRect(0,0,W,H);cad.classList.add('fini');return}
+  if(k>.2)cad.classList.add('fini');grains(g,img,P,k,gr);rid=requestAnimationFrame(tic)}
+ $('.vide button',li).onclick=joue;(img.decode?img.decode():Promise.resolve()).catch(()=>{}).then(joue)}
+/* quatre identités */
+const ids=[['lou','Elle reste','#BFE3FF','#1c4fc0','#fff',1],['lou.boulot','Elle reste aussi','#FFD9C2','#D8431F','#fff',1],['vide-grenier','Jetable, encore 5 jours','#F4D7FF','#8A2BC4','#fff',.7],['voyage','Jetable, encore 1 jour','#FFE88F','#7A5B00','#fff',.22]];
+const formes=['<path d="M22 52c0-16 12-28 28-28s28 12 28 28-28-6-28 12-28 4-28-12z"/>','<path d="M28 28h26v26H28zM54 54h20v20H54z"/><circle cx="68" cy="36" r="9"/>','<path d="M50 20l8 20 22-2-16 15 9 21-23-11-23 11 9-21-16-15 22 2z"/>','<path d="M24 66c10-34 18-34 26-12s16 14 26-14v36H24z"/>'];
+const avatar=k=>`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="41" fill="${ids[k][3]}"/><g fill="${ids[k][2]}" transform="translate(12 12) scale(.76)">${formes[k]}</g><circle cx="50" cy="50" r="47" fill="none" stroke="${ids[k][3]}" stroke-width="4" stroke-linecap="round" pathLength="1" stroke-dasharray="${ids[k][5]} 1" transform="rotate(-90 50 50)"/></svg>`;
+function carte(li){const m=$('.mot',li),n=$('.nom',li),r=$('.reste',li),b=[...li.querySelectorAll('.quatre button')];const va=k=>{$('.ident',li).style.setProperty('--c1',ids[k][2]);m.innerHTML=avatar(k);n.textContent=ids[k][0];r.textContent=ids[k][1];b.forEach((x,j)=>x.setAttribute('aria-pressed',j==k))};b.forEach((x,k)=>x.onclick=()=>va(k));va(0)}
+/* chiffrement réel */
+async function preuve(li){const i=$('input',li),a=$('.ami output',li),s=$('.serv output',li);const hex=u=>[...u].map(x=>x.toString(16).padStart(2,'0')).join(' ');let tour=0;
+ const k=crypto.subtle&&await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt']).catch(()=>0);
+ async function maj(){const t=++tour,txt=i.value||i.placeholder,iv=crypto.getRandomValues(new Uint8Array(12)),d=new Uint8Array(96);d.set(new TextEncoder().encode(txt).slice(0,96));const c=k?new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,d)):crypto.getRandomValues(new Uint8Array(112));if(t==tour){a.textContent=txt;s.textContent=hex(c)}}
+ i.oninput=maj;maj()}
+const Q={
+ quoi:['C\'est quoi ?',async()=>{await dit('Une app pour écrire, appeler, envoyer des vocaux. Seuls toi et l\'autre pouvez lire.');await dit('Et tout s\'efface. Regarde bien cette photo.');const li=await dit($('#tphoto').content.cloneNode(true),'photo');photo(li);await pause(7600);await dit('Dès que c\'est lu, au bout d\'une heure, d\'un jour. Sept jours au plus.');await dit('Une capture d\'écran reste possible. Écris à des gens que tu aimes bien.','')}],
+ num:['Et mon numéro ?',async()=>{await dit('Garde-le.');await dit('Ton e-mail aussi. Il te faut juste un nom.');const li=await dit(`<div class="ident"><div class="mot"></div><div class="nom"></div><div class="reste petit"></div></div><div class="quatre">${ids.map((d,k)=>`<button aria-label="${d[0]}">${avatar(k)}</button>`).join('')}</div>`,'carte');carte(li);await dit('Tu peux en avoir quatre. Deux qui restent, deux qui disparaissent toutes seules.')}],
+ preuve:['Prouve-le',async()=>{await dit('Notre code source est public. Tout le monde peut le lire.');await dit('Et là, écris un mot. Cette page le chiffre pour de vrai, rien n\'est envoyé.');const li=await dit(`<input maxlength="60" aria-label="Ton message" placeholder="J'ai dit oui !" autocomplete="off"><div class="deux"><div class="ami"><output></output><span class="petit lib"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216ZM80,108a12,12,0,1,1,12,12A12,12,0,0,1,80,108Zm96,0a12,12,0,1,1-12-12A12,12,0,0,1,176,108Zm-1.07,48c-10.29,17.79-27.4,28-46.93,28s-36.63-10.2-46.92-28a8,8,0,1,1,13.84-8c7.47,12.91,19.21,20,33.08,20s25.61-7.1,33.07-20a8,8,0,0,1,13.86,8Z"/></svg> Ce que lit ton ami</span></div><div class="serv"><output></output><span class="petit lib"><svg class="i" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M228,175a8,8,0,0,1-10.92-3l-19-33.2A123.23,123.23,0,0,1,162,155.46l5.87,35.22a8,8,0,0,1-6.58,9.21A8.4,8.4,0,0,1,160,200a8,8,0,0,1-7.88-6.69l-5.77-34.58a133.06,133.06,0,0,1-36.68,0l-5.77,34.58A8,8,0,0,1,96,200a8.4,8.4,0,0,1-1.32-.11,8,8,0,0,1-6.58-9.21L94,155.46a123.23,123.23,0,0,1-36.06-16.69L39,172A8,8,0,1,1,25.06,164l20-35a153.47,153.47,0,0,1-19.3-20A8,8,0,1,1,38.22,99c16.6,20.54,45.64,45,89.78,45s73.18-24.49,89.78-45A8,8,0,1,1,230.22,109a153.47,153.47,0,0,1-19.3,20l20,35A8,8,0,0,1,228,175Z"/></svg> Ce que voit notre serveur</span></div></div>`,'preuve');preuve(li);}],
+ toi:['Et si c\'est pas elle ?',async()=>{await dit('Bonne question. Quelqu\'un a peut-être pris son téléphone.');await dit('Demande-lui «&nbsp;C\'est bien toi&nbsp;?&nbsp;». Elle répond d\'un regard.');const li=await dit($('#tvis').content.cloneNode(true),'vis'),b=$('button',li),t=$('small',li);let on=0;b.onclick=async()=>{if(on)return;on=1;li.classList.remove('ok');li.classList.add('va');t.textContent='Elle regarde son téléphone';await pause(1700);li.classList.remove('va');li.classList.add('ok');t.textContent='C\'est bien elle';await pause(2600);on=0};setTimeout(()=>b.isConnected&&!on&&b.click(),calme?0:1400);await pause(3300);await dit('Son visage ne quitte pas son téléphone. Toi, tu reçois juste la réponse.')}]};
+function choix(){dock.removeAttribute('data-off');dock.innerHTML='';for(const k in Q)if(!vus.has(k)){const b=document.createElement('button');b.textContent=Q[k][0];b.className='pop';b.onclick=()=>pars(k);dock.append(b)}
+ if(vus.size){const b=document.createElement('button');b.textContent='Efface tout';b.className='pop clair';b.onclick=efface;dock.append(b)}[...dock.children].forEach((b,i)=>b.style.animationDelay=i*70+'ms');if(vus.size)bas()}
+async function pars(k){$('.secret')?.remove();vus.add(k);dock.dataset.off='';const t=Q[k][0];dock.innerHTML='';pose(t,'moi');await pause(500);try{await Q[k][1]();choix()}catch(e){if(e!==0)throw e}}
+async function efface(){partie++;dock.innerHTML='';pose('Efface tout','moi');await pause(700);const l=[...fil.children].reverse().filter(b=>{const r=b.getBoundingClientRect();return r.bottom>-100&&r.top<innerHeight+100});l.forEach((b,i)=>{b.classList.remove('pop');b.style.setProperty('--dx',(b.classList.contains('moi')?-40:60)+'px');b.style.animationDelay=i*150+'ms';b.classList.add('part')});await pause(1000+l.length*150);fil.innerHTML='';scrollTo(0,0);
+ fin.innerHTML=`<svg class="s" viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.500" cy="78" r="5.600"/></svg><h2>Voilà. Il ne reste rien.</h2><p>Dans l'app, tes messages partent aussi. Tout seuls.</p><span class="cta">Bientôt sur iPhone et Android</span><button class="re">Reprendre la conversation</button>`;fin.classList.add('la');$('.re').onclick=()=>{fin.classList.remove('la');vus.clear();fil.innerHTML=debut;scrollTo(0,0);secrets($('.secret'));choix()}}
+const debut=fil.innerHTML;document.querySelectorAll('#fil .b').forEach((b,i)=>{b.classList.add('pop');b.style.animationDelay=i*380+'ms'});choix();setTimeout(()=>{const l=$('.secret');l&&secrets(l)},calme?0:700);
+</script></body></html>

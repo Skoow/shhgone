@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, écrit sur la buée</title>
+<style>
+@font-face{font-family:Doigt;src:url(doigt.woff2) format("woff2")}
+@font-face{font-family:Instru;src:url(instrument.woff2) format("woff2");font-weight:400 700}
+*{box-sizing:border-box;margin:0}
+html{background:#3d4d66;-webkit-text-size-adjust:100%}
+body{color:#fff;font:400 19px/1.5 Instru,sans-serif;overflow-x:clip}
+#vitre{position:fixed;inset:0;width:100%;height:100%;display:block}
+.fond{position:relative;z-index:1;pointer-events:none}
+header{position:fixed;top:0;left:0;right:0;padding:26px 48px;z-index:2;pointer-events:none}
+.marque{display:flex;align-items:center;gap:10px;font-weight:600;font-size:21px}
+.marque svg{width:31px;height:31px}
+section{height:105vh}section:first-child{height:80vh}
+.txt{width:100%;padding:0 48px 48px;position:fixed;left:0;bottom:0;opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px 60px;align-items:end}
+h1,h2{font-weight:500;font-size:clamp(34px,4.1vw,64px);line-height:1.06;letter-spacing:-.03em;text-wrap:balance}
+p{font-size:20px;line-height:1.45;max-width:24em;justify-self:end;text-wrap:pretty}
+.txt,.marque{text-shadow:0 1px 14px #0a152680,0 0 2px #0a15264d}
+.la .btn{pointer-events:auto}.btn{min-height:58px;padding:0 28px;border:0;border-radius:29px;background:#fff;color:#0f1d33;font:600 18px Instru,sans-serif;cursor:pointer;justify-self:end;transition:background .2s}
+.btn:hover{background:#ffd9a0}
+:focus-visible{outline:3px solid #ffc36b;outline-offset:3px}
+.la .txt{opacity:1;visibility:visible;transition:opacity .7s .35s}
+#fin{height:130vh}
+@media(max-width:760px){
+ header{padding:18px 22px}
+ .txt{grid-template-columns:1fr;padding:0 22px 30px;gap:12px}
+ h1,h2{font-size:35px}p{font-size:17.5px;justify-self:start}
+ .btn{justify-self:stretch;margin-top:10px}
+}
+</style>
+</head>
+<body>
+<canvas id="vitre" aria-label="Une vitre embuée devant une ville la nuit. Tu peux écrire dessus." role="img"></canvas>
+<header><div class="marque"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.5" cy="78" r="5.6" fill="#8FB4FF"/></svg>Shhgone</div></header>
+<main class="fond">
+<section data-mot="à ce/soir|chut|je/t’aime"><div class="txt"><h1>Écris sur la vitre. <br>La buée revient toujours.</h1><p>Shhgone est une messagerie privée où les messages s’effacent tout seuls.</p></div></section>
+<section data-mot="7/jours"><div class="txt"><h2>Sept jours au plus, et il n’y a plus rien à lire.</h2><p>Dès lu, une heure, un jour ou sept jours : tu choisis quand la buée recouvre ton message.</p></div></section>
+<section data-mot="visage"><div class="txt"><h2>C’est bien toi ?</h2><p>Un doute sur la personne qui t’écrit ? Demande-lui un regard. Face ID vérifie que c’est elle.</p></div></section>
+<section data-mot="chiffre"><div class="txt"><h2>De dehors, on ne distingue rien.</h2><p>Notre serveur ne voit que du chiffré. Et tu ne lui donnes ni numéro ni e-mail, juste un nom de compte.</p></div></section>
+<section id="fin" data-mot="essuyer"><div class="txt"><h2>Au matin, la vitre est propre.</h2><button class="btn" type="button">Bientôt sur iPhone et Android</button></div></section>
+</main>
+<script>
+(()=>{
+const calme=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const C=document.getElementById('vitre'),x=C.getContext('2d');
+let matin,aube=0,W,H,K,net,flou,masque,m,voile,v,KM,tel;
+const toile=(w,h)=>{const c=document.createElement('canvas');c.width=Math.max(1,w|0);c.height=Math.max(1,h|0);return c};
+let g=7;const R=()=>{g=(g*16807)%2147483647;return g/2147483647};
+const flouter=(src,f,w,h)=>{let c=src;for(let k=f;k>1.5;k/=2){const d=toile(c.width/2,c.height/2),y=d.getContext('2d');y.imageSmoothingQuality='high';y.drawImage(c,0,0,d.width,d.height);c=d}
+ while(c.width*2<w){const d=toile(c.width*2,c.height*2),y=d.getContext('2d');y.imageSmoothingQuality='high';y.drawImage(c,0,0,d.width,d.height);c=d}
+ const o=toile(w,h),y=o.getContext('2d');y.imageSmoothingQuality='high';y.drawImage(c,0,0,w,h);return o};
+// la ville : toits, fenêtres, quai et fleuve
+function ville(w,h,aube){
+ g=11;const c=toile(w,h),y=c.getContext('2d'),q=h*(tel?.7:.66),u=tel?h/1050:h/900;
+ let s=y.createLinearGradient(0,0,0,q);(aube?['#3f5f9c','#b98fae','#ffb98a']:['#071022','#13264a','#3a3f63']).forEach((k,i)=>s.addColorStop([0,.55,1][i],k));y.fillStyle=s;y.fillRect(0,0,w,q);
+ const lune=[w*(tel?.74:.79),h*.17];s=y.createRadialGradient(...lune,0,...lune,h*.34);s.addColorStop(0,'#cfe0ff66');s.addColorStop(.12,'#9db9ee38');s.addColorStop(1,'#9db9ee00');y.fillStyle=s;y.fillRect(0,0,w,q);
+ y.fillStyle=aube?'#f3ecf2a6':'#eef4ff';y.beginPath();y.arc(...lune,22*u,0,7);y.fill();
+ if(aube){const o=y.createRadialGradient(w*.3,q-60*u,0,w*.3,q-60*u,520*u);o.addColorStop(0,'#fff0c8');o.addColorStop(.25,'#ffd29a99');o.addColorStop(1,'#ffc08a00');y.fillStyle=o;y.fillRect(0,0,w,q)}
+ const plan=(base,hm,hv,coul,lum,larg,pf)=>{let X=-40*u;while(X<w+40*u){const L=(larg+R()*larg*.8)*u,T=base-(hm+R()*hv)*u;
+  y.fillStyle=coul;y.fillRect(X,T,L+1,q-T);
+  // comble et cheminées
+  const cm=(20+R()*18)*u,p=9*u;y.beginPath();y.moveTo(X-2*u,T);y.lineTo(X+p,T-cm);y.lineTo(X+L-p,T-cm);y.lineTo(X+L+2*u,T);y.fill();
+  for(let i=0;i<2;i++){const a=X+p+R()*(L-3*p);y.fillRect(a,T-cm-(9+R()*14)*u,(7+R()*9)*u,24*u)}
+  const nx=Math.max(2,Math.round(L/(pf*u))),dx=L/nx,dy=pf*1.45*u,fw=dx*.38,fh=dy*.5;
+  for(let j=0,Y=T-cm*.72;Y<q-dy*.9;Y+=j?dy:cm*.95,j++)for(let i=0;i<nx;i++){const a=R();if(a>lum){if(lum>.3||aube){y.fillStyle='#0000002e';y.fillRect(X+dx*(i+.5)-fw/2,Y,fw,j?fh:fh*.62)}continue}
+   const t=R();y.fillStyle=t<.62?'#ffc670':t<.82?'#ffe3ae':t<.93?'#ff9a4d':'#a6d5ff';y.globalAlpha=.5+R()*.5;y.fillRect(X+dx*(i+.5)-fw/2,Y,fw,j?fh:fh*.62);y.globalAlpha=1}
+  X+=L}};
+ plan(q-(tel?290:150)*u,40,120,aube?'#a98ba8':'#1c2b50',aube?.02:.2,64,15);
+ s=y.createLinearGradient(0,q-260*u,0,q);s.addColorStop(0,'#5b5f8a00');s.addColorStop(1,'#80688055');y.fillStyle=s;y.fillRect(0,q-260*u,w,260*u);
+ plan(q-(tel?150:70)*u,40,110,aube?'#6d6690':'#101c38',aube?.05:.33,96,22);
+ plan(q-(tel?30:10)*u,70,90,aube?'#343a63':'#080f20',aube?.09:.42,136,31);
+ // enseignes
+ [['#ff4f5e',.13,.045],['#36d6c3',.44,.05],['#ff7a3c',.87,.04]].slice(0,aube?0:3).forEach(([k,a,b])=>{y.shadowColor=k;y.shadowBlur=26*u;y.fillStyle=k;y.fillRect(w*a,q-46*u,h*b*2.2,9*u);y.fillRect(w*a,q-46*u,h*b*2.2,9*u);y.shadowBlur=0});
+ // quai et réverbères
+ y.fillStyle=aube?'#23284a':'#050a16';y.fillRect(0,q-9*u,w,20*u);
+ const pasL=(tel?120:176)*u;for(let X=pasL*.4;X<w;X+=pasL){y.fillRect(X-1.6*u,q-66*u,3.2*u,62*u);if(aube){y.beginPath();y.arc(X,q-70*u,5*u,0,7);y.fill();continue}const o=y.createRadialGradient(X,q-70*u,0,X,q-70*u,70*u);o.addColorStop(0,'#ffe2a8');o.addColorStop(.07,'#ffc66b');o.addColorStop(.12,'#ffb04b66');o.addColorStop(1,'#ff9a3c00');y.fillStyle=o;y.fillRect(X-70*u,q-140*u,140*u,140*u);y.fillStyle='#050a16'}
+ // reflet : la ville retournée, découpée en lames qui ondulent
+ const hq=q-9*u,bas=h-q-8*u,lam=2.4*u;y.save();
+ for(let k=0;k<bas;k+=lam){const e=k/bas,sy=Math.max(0,hq-k*1.55-2),d=(Math.sin(k*.19/u)+Math.sin(k*.071/u+2)*1.4)*(1.5+e*11)*u;y.globalAlpha=.86-.35*e;y.drawImage(c,0,sy,w,lam,d-14*u,q+8*u+k,w+28*u,lam+1)}
+ y.restore();s=y.createLinearGradient(0,q,0,h);s.addColorStop(0,aube?'#2a335c2e':'#0a16305c');s.addColorStop(1,aube?'#1a2146e0':'#040a18d9');y.fillStyle=s;y.fillRect(0,q+8*u,w,h-q);
+ return c;
+}
+function batir(){
+ W=innerWidth;H=innerHeight;tel=W<760;K=Math.min(tel?2:1.25,devicePixelRatio||1);KM=tel?1:.75;
+ C.width=W*K;C.height=H*K;const b=ville(W*K,H*K);
+ net=flouter(b,2.2,W*K,H*K);const a=net.getContext('2d');a.globalAlpha=.4;a.drawImage(b,0,0);a.globalAlpha=1;matin=ville(W*K,H*K,true);
+ flou=flouter(b,tel?64:64,W*K,H*K);const f=flou.getContext('2d');
+ f.globalCompositeOperation='lighter';f.globalAlpha=.55;f.drawImage(flouter(b,16,W*K,H*K),0,0);f.globalAlpha=1;f.globalCompositeOperation='source-over';
+ let s=f.createLinearGradient(0,0,0,H*K);s.addColorStop(0,'#7f93b299');s.addColorStop(.5,'#8a99b38f');s.addColorStop(1,'#46587499');f.fillStyle=s;f.fillRect(0,0,W*K,H*K);
+ // perles de condensation
+ const n=W*H/(tel?48:70);for(let i=0;i<n;i++){const X=R()*W*K,Y=R()*H*K,r=(.35+R()*R()*1.7)*K;f.fillStyle=R()<.55?`rgba(235,243,255,${.05+R()*.13})`:`rgba(14,24,44,${.05+R()*.12})`;f.beginPath();f.arc(X,Y,r,0,7);f.fill()}
+ masque=toile(W*KM,H*KM);m=masque.getContext('2d');m.fillStyle='#fff';m.fillRect(0,0,W,H);
+ voile=toile(W*K,H*K);v=voile.getContext('2d');gouttes=[];
+}
+let gouttes=[],trait=[];
+// passer le doigt : on retire la buée, avec un bord doux
+function frotter(x0,y0,x1,y1,l){
+ m.save();m.scale(KM,KM);m.globalCompositeOperation='destination-out';m.lineCap='round';m.lineJoin='round';
+ for(const [k,a] of [[1.35,.25],[1.12,.45],[.92,1]]){m.globalAlpha=a;m.lineWidth=l*k;m.beginPath();m.moveTo(x0,y0);m.lineTo(x1+.01,y1);m.stroke()}
+ m.restore();
+}
+function goutte(X,Y,r){if(gouttes.length<46)gouttes.push({x:X,y:Y,r,v:0,pause:Math.random()*1.6,fin:Y+40+Math.random()*H*.34})}
+const zoneMot=()=>tel?{x:W/2,y:H*.4,w:W*.76}:{x:W/2,y:H*.43,w:W*.8};
+let file=[]; // gestes à tracer, joués dans le temps
+function motFonte(t,prog0){
+ const z=zoneMot();let f=tel?H*.25:H*.5;x.font=`${f}px Doigt`;f*=Math.min(1,z.w/x.measureText(t).width);x.font=`${f}px Doigt`;
+ return{t,f,w:x.measureText(t).width,x:z.x,y:z.y+f*.22,p:prog0,v:tel?W*.55:W*.62,der:0}
+}
+function tracerMot(o){ // dévoile le mot de gauche à droite
+ const g0=o.x-o.w/2-o.f*.15,av=g0+o.p*(o.w+o.f*.55);
+ m.save();m.scale(KM,KM);m.beginPath();m.rect(o.der||0,0,av-(o.der||0),H);m.clip();
+ m.globalCompositeOperation='destination-out';m.font=`${o.f}px Doigt`;m.textAlign='center';m.lineJoin=m.lineCap='round';m.strokeStyle=m.fillStyle='#000';
+ for(const [k,a] of [[.115,.2],[.085,.45],[.068,1]]){m.globalAlpha=a;m.lineWidth=o.f*k;m.strokeText(o.t,o.x,o.y)}
+ m.restore();if(Math.random()<(tel?.12:.3)||!o.der)for(let i=0;i<(o.der?1:tel?3:7);i++){const X=o.der?av-Math.random()*20:g0+Math.random()*o.w;chercher(X,o)}
+ o.der=av-1;
+}
+function chercher(X,o){ // une goutte naît au bas d'un trait
+ const d=m.getImageData(Math.max(0,X*KM|0),0,1,masque.height).data;let bas=0;const max=(o.y+o.f*.35)*KM;
+ for(let j=0;j<max;j++)if(d[j*4+3]<60)bas=j;if(bas)goutte(X,bas/KM,(tel?2.6:3.6)+Math.random()*(tel?2:3.4))
+}
+const chemin=(pts,l,duree)=>file.push({pts,l,duree,t:0,i:0});
+function arc(cx,cy,rx,ry,a,b,n=26){return Array.from({length:n+1},(_,i)=>{const t=a+(b-a)*i/n;return[cx+Math.cos(t)*rx,cy+Math.sin(t)*ry]})}
+function visage(){
+ const z=zoneMot(),r=tel?W*.36:H*.29,cx=z.x,cy=z.y-(tel?6:H*.02),l=tel?15:23,q=r*.42,k=r*.3;
+ const coin=(sx,sy)=>[[cx+sx*(r-k-q*.9),cy+sy*r],...arc(cx+sx*(r-k),cy+sy*(r-k),k*sx,k*sy,Math.PI/2,0,9),[cx+sx*r,cy+sy*(r-k-q*.9)]];
+ [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b])=>chemin(coin(a,b),l,.34));
+ chemin([[cx-r*.42,cy-r*.3],[cx-r*.41,cy-r*.08]],l*1.06,.16);chemin([[cx+r*.42,cy-r*.31],[cx+r*.42,cy-r*.08]],l*1.06,.16);
+ chemin([[cx+r*.04,cy-r*.3],[cx+r*.05,cy+r*.1],[cx-r*.07,cy+r*.14]],l,.26);chemin(arc(cx,cy+r*.12,r*.44,r*.42,Math.PI*.16,Math.PI*.84),l,.5);
+}
+function chiffre(){ // du chiffré tracé au doigt
+ const z=zoneMot(),t=tel?['9f2a·c1','7e·0b44','d8·e31f']:['9f2a·c17e·0b44','d8·e31f·6a90'];return t.map((s,i)=>{let f=tel?W*.21:H*.21;x.font=`${f}px Doigt`;f*=Math.min(1,z.w/x.measureText(s).width);x.font=`${f}px Doigt`;return{t:s,f,w:x.measureText(s).width,x:z.x,y:(tel?H*.24:H*.34)+i*f*1.25,p:0,v:W*1.1,der:0}});
+}
+function essuyer(){
+ const l=tel?W*.4:H*.36,y0=tel?H*.2:H*.24;
+ chemin(arc(W*.5,H*1.02,W*.62,H*.8,Math.PI*1.1,Math.PI*1.9,40),l,1.1);chemin(arc(W*.5,H*1.25,W*.6,H*.72,Math.PI*1.93,Math.PI*1.07,40),l,1);chemin([[W*.04,H*.72],[W*.98,H*.66]],l,.7);chemin([[W*1.02,H*.97],[W*-.02,H*.95]],l,.8);chemin([[-20,y0*.3],[W+20,y0*.35]],l,.8);chemin([[W+20,H*.45],[-20,H*.42]],l*1.5,.8);chemin([[-20,H*.12],[W+20,H*.7]],Math.max(W,H)*1.3,.5);
+}
+let actif=null,mots=[],enc=[],attente=0,main=false,seul=true,voilage=0,tour=0;
+function lancer(sec,plein){
+ actif=sec;file=[];enc=[];gouttes=[];const k=sec.dataset.mot;attente=1e9;
+ if(k==='visage')visage();else if(k==='chiffre')enc=chiffre();else if(k==='essuyer')essuyer();
+ else{const l=k.split('|');mots=l;const mo=l[tour%l.length];enc=tel?mo.split('/').map((t,i,a)=>{const o=motFonte(t,0);o.y+=(i-(a.length-1)/2)*H*.185;return o}):[motFonte(mo.replace('/',' '),0)];if(plein){enc.forEach(o=>{o.p=1;tracerMot(o)});enc=[];attente=5.2}}
+}
+let der=0,acc=0,voitures=[];
+const lampe=toile(64,64);{const y=lampe.getContext('2d'),o=y.createRadialGradient(32,32,0,32,32,32);o.addColorStop(0,'#fff');o.addColorStop(.25,'#ffffff90');o.addColorStop(1,'#fff0');y.fillStyle=o;y.fillRect(0,0,64,64)}
+const teinte=c=>{const t=toile(64,64),y=t.getContext('2d');y.drawImage(lampe,0,0);y.globalCompositeOperation='source-in';y.fillStyle=c;y.fillRect(0,0,64,64);return t};
+const phare=teinte('#ffe6bb'),feu=teinte('#ff4038');
+for(let i=0;i<7;i++)voitures.push({x:Math.random(),d:i%2?1:-1,v:.03+Math.random()*.03});
+function peindre(dt){
+ x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.drawImage(net,0,0);if(aube>0){x.globalAlpha=aube;x.drawImage(matin,0,0);x.globalAlpha=1}
+ // trafic sur le quai
+ const phares=(t,a)=>{x.globalCompositeOperation='lighter';x.globalAlpha=a*(1-aube*.75);for(const o of voitures){const X=o.x*1.2*W*K-.1*W*K,Y=(H*(tel?.695:.655)+(o.d>0?4:-3))*K;for(const e of[0,13])x.drawImage(o.d>0?phare:feu,X+e*K-t/2,Y-t/2,t,t)}x.globalAlpha=1;x.globalCompositeOperation='source-over'};
+ for(const o of voitures){o.x+=o.v*o.d*dt;if(o.x>1.05)o.x=-.05;if(o.x<-.05)o.x=1.05}
+ phares(22*K,.9);
+ v.globalCompositeOperation='copy';v.drawImage(masque,0,0,voile.width,voile.height);v.globalCompositeOperation='source-in';v.drawImage(flou,0,0);
+ x.drawImage(voile,0,0);phares(120*K,.1);
+ // gouttes : petites lentilles
+ for(const d of gouttes){const X=d.x*K,Y=d.y*K,r=d.r*K,ry=r*(1.12+Math.min(.5,d.v/260));x.save();x.beginPath();x.ellipse(X,Y,r,ry,0,0,7);x.clip();const S=r*16;x.translate(X,Y);x.scale(1,-1);
+  x.drawImage(net,Math.max(0,Math.min(C.width-S,X-S/2)),Math.max(0,Math.min(C.height-S,Y-S/2)),S,S,-r,-ry,2*r,2*ry);x.restore();
+  x.lineWidth=.7*K;x.strokeStyle='#0a152666';x.beginPath();x.ellipse(X,Y,r,ry,0,0,7);x.stroke();x.fillStyle='#ffffffd9';x.beginPath();x.arc(X-r*.32,Y-ry*.42,r*.2,0,7);x.fill()}
+}
+function pas(t){
+ requestAnimationFrame(pas);const dt=Math.min(.05,(t-der)/1000||.016);der=t;if(document.hidden)return;
+ // la buée revient
+ aube=Math.max(0,Math.min(1,aube+(actif.dataset.mot==='essuyer'&&voilage<=0?dt/3.2:-dt/.6)));
+ acc+=dt;const cad=voilage>0?.03:.12;if(acc>cad){acc=0;if(actif.dataset.mot!=='essuyer'||voilage>0){m.globalCompositeOperation='source-over';m.globalAlpha=voilage>0?.16:.022;m.fillStyle='#fff';m.fillRect(0,0,masque.width,masque.height);m.globalAlpha=1}}
+ if(voilage>0){voilage-=dt;if(voilage<=0)lancer(actif)}
+ else{
+  if(enc.length){const o=enc[0];o.p=Math.min(1,o.p+dt*o.v/(o.w+o.f*.55));tracerMot(o);if(o.p>=1){enc.shift();if(!enc.length)attente=actif.dataset.mot==='chiffre'?6.5:5.5}}
+  if(file.length){const o=file[0];o.t+=dt;const fin=Math.min(o.pts.length-1,Math.ceil(o.t/o.duree*(o.pts.length-1)));while(o.i<fin){const a=o.pts[o.i],b=o.pts[++o.i];frotter(...a,...b,o.l);if(o.l<60&&Math.random()<.12)goutte(b[0],b[1]+o.l*.4,2.6+Math.random()*3)}
+   if(o.i>=o.pts.length-1){file.shift();if(!file.length)attente=actif.dataset.mot==='essuyer'?1e9:7}}
+  attente-=dt;if(attente<0&&seul){tour++;attente=1e9;voilage=.9}
+ }
+ for(let i=gouttes.length-1;i>=0;i--){const d=gouttes[i];if(d.pause>0){d.pause-=dt;continue}d.v=Math.min(170,d.v+dt*(60+Math.random()*120));if(Math.random()<.018){d.pause=Math.random()*.7;d.v=8}
+  const y0=d.y;d.y+=d.v*dt;d.x+=(Math.random()-.5)*.5;frotter(d.x,y0,d.x,d.y,d.r*1.5);d.r-=dt*.42;if(d.r<1.1||d.y>H+9||d.y>d.fin+H*.2)gouttes.splice(i,1)}
+ peindre(dt);
+}
+// écrire soi-même
+let pr=null,rep;
+addEventListener('pointerdown',e=>{if(!pret)return;if(e.target.closest&&e.target.closest('button'))return;pr=[e.clientX,e.clientY];saisir()});
+function saisir(){if(seul){seul=false;enc=[];file=[]}clearTimeout(rep);rep=setTimeout(()=>{seul=true;attente=0},9000)}
+addEventListener('pointermove',e=>{if(!pret)return;const s=e.pointerType==='mouse';if(!pr&&!s)return;const l=tel?24:s&&!e.buttons?20:30;
+ if(!pr){pr=[e.clientX,e.clientY];return} if(s&&!e.buttons&&Math.hypot(e.clientX-pr[0],e.clientY-pr[1])<3)return;
+ saisir();const ev=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const q of ev.length?ev:[e]){frotter(pr[0],pr[1],q.clientX,q.clientY,l);pr=[q.clientX,q.clientY]}if(Math.random()<.05)goutte(pr[0],pr[1]+l*.4,2.5+Math.random()*3)});
+addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')pr=null});addEventListener('pointercancel',()=>pr=null);document.addEventListener('pointerleave',()=>pr=null);
+document.documentElement.style.touchAction='pan-y';document.documentElement.style.userSelect='none';
+const secs=[...document.querySelectorAll('section')];
+function ou(){const M=H*.62;return secs.find(s=>{const r=s.getBoundingClientRect();return r.top<=M&&r.bottom>M})||secs[0]}
+let pret=false;const montrer=s=>secs.forEach(e=>e.classList.toggle('la',e===s));
+function change(){if(!pret)return;const s=ou();if(s!==actif){montrer(s);actif=s;file=[];enc=[];seul=true;voilage=.85;attente=1e9;tour=0;if(calme)fixe()}}
+addEventListener('scroll',change,{passive:true});
+function fixe(){aube=actif.dataset.mot==='essuyer'?1:0;m.globalCompositeOperation='source-over';m.globalAlpha=1;m.fillStyle='#fff';m.fillRect(0,0,W,H);lancer(actif);enc.forEach(o=>{o.p=1;tracerMot(o)});file.forEach(o=>{for(let i=1;i<o.pts.length;i++)frotter(...o.pts[i-1],...o.pts[i],o.l)});file=[];enc=[];gouttes=[];voilage=0;peindre(0)}
+let lw=0;addEventListener('resize',()=>{if(!pret)return;if(innerWidth===lw&&Math.abs(innerHeight-H)<130)return;lw=innerWidth;batir();if(calme)fixe();else lancer(actif,true)});
+document.fonts.load('80px Doigt','à7').catch(()=>{}).then(()=>{lw=innerWidth;batir();pret=true;actif=ou();montrer(actif);if(calme)fixe();else{lancer(actif,true);requestAnimationFrame(pas)}});
+})();
+</script>
+</body>
+</html>

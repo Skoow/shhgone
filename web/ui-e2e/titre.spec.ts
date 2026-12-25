@@ -1,7 +1,6 @@
 // Nom du partage, sur le vrai serveur : champ des options,
 // « Lien prêt » (en tête des informations), page d'ouverture puis de contenu du destinataire (titre,
 // texte brut isolé, jamais dans l'onglet). L'appareil de l'expéditeur ne le garde jamais en clair.
-import type { Page } from "@playwright/test";
 import { axe, expect, stockageLocal, test } from "./fixtures";
 import { freshPage, pwField, sendShare, unlockButton } from "./open-helpers";
 

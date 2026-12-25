@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, quatre toi</title>
+<style>
+@font-face{font-family:Sofia;src:url(sofia.woff2) format("woff2");font-weight:1 1000;font-display:block}
+@font-face{font-family:Funnel;src:url(../funnel-sans.woff2) format("woff2");font-weight:300 800;font-display:block}
+*{box-sizing:border-box;margin:0}
+html{background:#f2452d;-webkit-text-size-adjust:100%}
+body{font:450 18px/1.4 Funnel,system-ui,sans-serif;overflow-x:clip}
+main{height:820vh;position:relative}
+.scene{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+.p{position:absolute;inset:0;background:var(--f);color:var(--e);will-change:transform;overflow:hidden}
+.touche{position:absolute;inset:0;width:100%;height:100%;border:0;background:none;cursor:pointer;z-index:3}
+.p:not(.ouvert) .touche:hover~.obj{filter:brightness(1.04)}
+.touche:focus-visible{outline:4px solid var(--c);outline-offset:-8px}
+.mot,.nom,h2,.compte b{font-family:Sofia,sans-serif;font-weight:900;letter-spacing:-.018em;line-height:.8}
+.mot{position:absolute;left:24px;top:104px;font-size:10.3vw;transition:opacity .35s}
+h1.mot{margin:0}
+.etiq{position:absolute;left:26px;bottom:26px;transition:opacity .3s;font-size:17px;line-height:1.25;white-space:nowrap}
+.etiq b{display:block;font:800 33px/.95 Sofia,sans-serif;letter-spacing:-.005em;margin-bottom:5px}
+.obj{position:absolute;left:0;top:0;width:400px;height:400px;margin:-200px;will-change:transform;pointer-events:none}
+.obj>svg,.obj>canvas{width:100%;height:100%;overflow:visible;display:block}
+.monde{position:absolute;left:0;top:0;height:100%;width:var(--ow);padding:104px 40px 40px;opacity:0;visibility:hidden;transform:translateX(-24px);transition:opacity .25s,transform .4s,visibility 0s .3s;pointer-events:none}
+.ouvert .monde{opacity:1;visibility:visible;transform:none;transition:opacity .5s .18s,transform .8s .15s cubic-bezier(.2,.8,.2,1)}
+.nom{font-size:min(15.5vw,31vh);max-width:3.2em}
+.monde p{margin-top:26px;font-size:clamp(18px,1.55vw,23px);max-width:17em;text-wrap:pretty}
+.b{position:absolute;padding:13px 19px;border-radius:24px;font-size:19px;line-height:1.3;max-width:290px;transform:scale(.7) translateY(20px);opacity:0;transition:transform .3s,opacity .2s}
+.b.a{background:var(--c);color:var(--e2);border-bottom-left-radius:7px;transform-origin:0 100%}
+.b.z{background:var(--e2);color:var(--c);border-bottom-right-radius:7px;transform-origin:100% 100%}
+.ouvert .b{transform:none;opacity:1;transition:transform .65s .55s cubic-bezier(.2,1.5,.4,1),opacity .2s .55s}
+.ouvert .b.z{transition-delay:.95s}
+.compte{position:absolute;left:40px;bottom:38px;display:flex;align-items:flex-end;gap:14px;font-size:18px;line-height:1.2}
+.compte b{font-size:min(19vh,150px);line-height:.72}
+.compte span{max-width:7em}
+.fixe{position:absolute;left:40px;bottom:38px;font-size:18px}
+.reste{background:#fbf3e4;color:#241612}
+.reste .txt{position:absolute;left:0;top:0;height:100%;width:var(--rw);padding:0 5vw;display:flex;flex-direction:column;justify-content:center;opacity:0;visibility:hidden;transform:translateY(26px);transition:opacity .25s,transform .4s,visibility 0s .25s}
+.reste .txt.on{opacity:1;visibility:visible;transform:none;transition:opacity .5s .2s,transform .8s .2s cubic-bezier(.2,.8,.2,1)}
+h2{font-size:min(10.4vw,21vh);line-height:.82;text-wrap:balance}
+.reste p{margin-top:26px;font-size:clamp(18px,1.55vw,23px);max-width:23em}
+.btn{display:inline-flex;align-items:center;align-self:flex-start;min-height:58px;padding:0 28px;margin-top:30px;border-radius:6px;background:#241612;color:#fbf3e4;text-decoration:none;font-weight:600}
+a:focus-visible{outline:3px solid #241612;outline-offset:4px}
+header{position:absolute;z-index:20;left:24px;top:24px}
+header a{display:flex;align-items:center;gap:10px;min-height:44px;text-decoration:none;color:#2b0a05;font-weight:600;font-size:20px}
+header svg{width:31px}
+.taches{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.taches i{position:absolute;width:var(--s);height:calc(var(--s)*.72);left:var(--x);top:var(--y);background:#fff;opacity:.34;border-radius:22%;transform:rotate(var(--r)) skewX(-12deg);animation:tache var(--d) infinite linear}
+@keyframes tache{0%{translate:0 0;opacity:0}12%,85%{opacity:.34}100%{translate:-340px 60px;opacity:0}}
+.queue{animation:queue 3.4s infinite ease-in-out alternate;transform-origin:262px 338px}
+@keyframes queue{from{transform:rotate(-5deg)}to{transform:rotate(9deg)}}
+.oeilc{animation:cil 5s infinite;transform-box:fill-box;transform-origin:50% 55%}
+@keyframes cil{0%,93%,100%{transform:none}96.500%{transform:scaleY(.06)}}
+.orl{animation:orl 6s infinite;transform-box:fill-box;transform-origin:20% 100%}
+@keyframes orl{0%,88%,94%,100%{transform:none}91%{transform:rotate(11deg)}}
+.faisceau{opacity:.0;transition:opacity .5s}.ouvert .faisceau{opacity:1;animation:allume .7s}
+@keyframes allume{0%,20%,34%{opacity:0}12%,28%{opacity:.8}}
+.vapeur path{animation:vap 3s infinite ease-in-out;stroke-dasharray:60;stroke-dashoffset:60}
+.vapeur path+path{animation-delay:-1.4s}
+@keyframes vap{0%{stroke-dashoffset:60;opacity:0}40%{opacity:.8}100%{stroke-dashoffset:-60;opacity:0}}
+.roue{animation:tourne 7s infinite linear;transform-box:view-box}
+.ouvert .roue{animation-duration:1.8s}
+@keyframes tourne{to{transform:rotate(360deg)}}
+@media(max-width:760px){
+ header{left:18px;top:10px}
+ .mot{left:18px;top:0;font-size:26vw}
+ .etiq{left:20px;top:0;bottom:auto;font-size:15px}.etiq b{font-size:26px;display:inline;margin-right:8px}
+ .monde{width:100%;height:var(--oh);padding:26px 20px 20px;transform:translateY(16px)}
+ .p:first-of-type .monde{padding-top:66px}
+ .nom{font-size:27vw}.monde p{margin-top:14px;font-size:17px;max-width:15em}
+ .b{font-size:16px;padding:10px 15px;max-width:190px;z-index:2}.b.a{right:auto!important;left:20px;top:51%!important}.b.z{display:none}
+ .p:first-of-type .b.a{top:47%!important}.compte span{max-width:5em}.fixe{max-width:7em}
+ .compte,.fixe{left:20px;bottom:18px;font-size:16px}.compte b{font-size:84px}
+ .reste .txt{width:100%;height:var(--rh);padding:0 20px}
+ h2{font-size:19vw}.reste p{margin-top:16px;font-size:17px}.btn{margin-top:20px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important;transition-delay:0s!important}}
+@media(max-width:760px) and (max-height:740px){.mot{font-size:20vw}.etiq{font-size:14px}.etiq b{font-size:21px}}
+</style>
+</head>
+<body>
+<main><div class="scene">
+ <header><a href="#"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.500a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.500" cy="78" r="5.600" fill="#1c4fc0"/></svg>Shhgone</a></header>
+
+ <section class="p" style="--f:#f2452d;--e:#2b0a05;--c:#ffe6d6;--e2:#2b0a05">
+  <h1 class="mot" aria-label="Quatre toi, une app">Quatre</h1>
+  <button class="touche" aria-label="Hugo, ton identité de tous les jours"></button>
+  <div class="monde"><div class="nom">Hugo</div><p>Ta famille, tes amis, tes soirées pyjama. C'est toi, tous les jours.</p><div class="fixe">Identité fixe, @hugom</div>
+   <div class="b a" style="right:10%;top:15%">Tu nourris le chat ce week-end ?</div><div class="b z" style="right:4.5%;top:26%">Il m'a déjà adopté</div></div>
+  <div class="obj"><svg viewBox="0 0 400 400" aria-hidden="true">
+   <ellipse cx="200" cy="374" rx="140" ry="13" fill="#2b0a05" opacity=".22"/>
+   <path class="queue" d="M256 344c62 14 104-8 98-58-4-32-32-44-36-76" fill="none" stroke="#2b0a05" stroke-width="27" stroke-linecap="round"/>
+   <path d="M200 142c-62 4-92 62-98 128-4 44-6 74 8 92 8 12 172 12 180 0 14-18 12-48 8-92-6-66-36-124-98-128z" fill="#3a100a"/>
+   <path d="M200 142c62 4 92 62 98 128 4 44 6 74-8 92-6 8-50 11-94 10 44-30 60-130 4-230z" fill="#2b0a05"/>
+   <path d="M200 186c-24 4-38 30-36 64 2 28 18 46 36 46s34-18 36-46c2-34-12-60-36-64z" fill="#ffe6d6"/>
+   <path d="M176 208l10 16 8-14 8 14 8-14 10 14 6-14c-6-18-40-18-50-2z" fill="#f7cdb4"/>
+   <path d="M150 372c-22 0-30-10-26-24 6-14 44-16 54 0 4 14-6 24-28 24zM250 372c22 0 30-10 26-24-6-14-44-16-54 0-4 14 6 24 28 24z" fill="#ffe6d6"/>
+   <path d="M140 352v16M154 350v18M246 350v18M260 352v16" stroke="#d9a78c" stroke-width="3" stroke-linecap="round"/>
+   <path d="M112 78c-6-30-4-54 2-58 8-2 34 16 50 36z" fill="#3a100a"/><path d="M122 68c-3-16-3-28 0-32 6 2 18 12 26 22z" fill="#f2836d"/>
+   <g class="orl"><path d="M288 78c6-30 4-54-2-58-8-2-34 16-50 36z" fill="#2b0a05"/><path d="M278 68c3-16 3-28 0-32-6 2-18 12-26 22z" fill="#d8604b"/></g>
+   <path d="M200 42c-58 0-98 32-98 78 0 42 42 68 98 68s98-26 98-68c0-46-40-78-98-78z" fill="#3a100a"/>
+   <path d="M200 42c58 0 98 32 98 78 0 42-42 68-98 68 40-16 62-42 62-74 0-34-22-62-62-72z" fill="#2b0a05"/>
+   <path d="M200 126c-26 0-40 14-40 30 0 18 18 30 40 30s40-12 40-30c0-16-14-30-40-30z" fill="#ffe6d6"/>
+   <path d="M188 54v22M200 50v28M212 54v22" stroke="#6b2417" stroke-width="7" stroke-linecap="round"/>
+   <g class="oeilc"><path d="M130 114q24-28 50 0-26 20-50 0zM270 114q-24-28-50 0 26 20 50 0z" fill="#ffc21a"/><ellipse cx="156" cy="112" rx="6" ry="12" fill="#1a0502"/><ellipse cx="244" cy="112" rx="6" ry="12" fill="#1a0502"/><circle cx="159" cy="107" r="2.600" fill="#fff"/><circle cx="247" cy="107" r="2.600" fill="#fff"/></g>
+   <path d="M190 138h20l-10 11z" fill="#f2836d"/><path d="M200 149v7m0 0q-9 10-17 3m17-3q9 10 17 3" fill="none" stroke="#2b0a05" stroke-width="3.600" stroke-linecap="round"/>
+   <path d="M150 150l-54-8M150 160l-52 8M250 150l54-8M250 160l52 8" stroke="#ffe6d6" stroke-width="2.600" stroke-linecap="round" opacity=".75"/>
+  </svg></div>
+  <div class="etiq"><b>Hugo</b>Toi</div>
+ </section>
+
+ <section class="p" style="--f:#0c5f4a;--e:#d8f7e4;--c:#d8f7e4;--e2:#04291f">
+  <div class="mot" aria-hidden="true">toi,</div>
+  <button class="touche" aria-label="Hugo Martin, ton identité de travail"></button>
+  <div class="monde"><div class="nom">Hugo Martin</div><p>Tes collègues ont ce nom-là, et rien d'autre de toi.</p><div class="fixe">Identité fixe, @h.martin</div>
+   <div class="b a" style="right:10%;top:13%">Le devis est parti ?</div><div class="b z" style="right:4.5%;top:23%">Ce matin, avec le café</div></div>
+  <div class="obj"><svg viewBox="0 0 400 400" aria-hidden="true"><defs><linearGradient id="fx" x1="0" y1="0" x2=".25" y2="1"><stop stop-color="#fff3b8" stop-opacity=".85"/><stop offset="1" stop-color="#fff3b8" stop-opacity="0"/></linearGradient></defs>
+   <path class="faisceau" d="M222 128 92 368h258L300 92z" fill="url(#fx)"/>
+   <ellipse cx="210" cy="376" rx="170" ry="11" fill="#04291f" opacity=".4"/>
+   <path d="M52 372c0-20 30-28 62-28s62 8 62 28z" fill="#ff7a4d"/><path d="M114 344c32 0 62 8 62 28h-40c0-16-10-24-22-28z" fill="#d95628"/>
+   <path d="M114 346 76 214" stroke="#d8f7e4" stroke-width="13" stroke-linecap="round"/><path d="M76 214 214 84" stroke="#d8f7e4" stroke-width="13" stroke-linecap="round"/>
+   <path d="M104 344 84 274M92 214l60-56" stroke="#8fcdb0" stroke-width="4" stroke-linecap="round"/>
+   <circle cx="76" cy="214" r="17" fill="#ff7a4d"/><circle cx="76" cy="214" r="6.500" fill="#04291f"/>
+   <path d="M208 134c-18-32-2-74 32-88 32-12 62 6 66 38z" fill="#ff7a4d"/><path d="M240 46c32-12 62 6 66 38l-40 20c4-26-6-46-26-58z" fill="#d95628"/>
+   <path d="M208 134 306 84c5 10 2 20-8 26l-68 34c-10 4-18 0-22-10z" fill="#ffe08a"/>
+   <circle cx="228" cy="70" r="10" fill="#d8f7e4"/>
+   <g class="vapeur" fill="none" stroke="#d8f7e4" stroke-width="5" stroke-linecap="round"><path d="M262 288c-10-14 10-22 0-38"/><path d="M288 288c-10-14 10-22 0-38"/></g>
+   <path d="M322 318c30-6 36 34-2 36" fill="none" stroke="#d8f7e4" stroke-width="11"/><path d="M226 304h100v44c0 18-12 28-28 28h-44c-16 0-28-10-28-28z" fill="#eafff2"/><path d="M296 304h30v44c0 18-12 28-28 28h-22c14-10 20-34 20-72z" fill="#b5e2c9"/><ellipse cx="276" cy="304" rx="50" ry="8" fill="#5a2c18"/>
+  </svg></div>
+  <div class="etiq"><b>Hugo Martin</b>Le travail</div>
+ </section>
+
+ <section class="p" style="--f:#ffc21a;--e:#33220a;--c:#fff6d9;--e2:#33220a">
+  <div class="mot" aria-hidden="true">une</div>
+  <button class="touche" aria-label="Vélo à vendre, identité jetable de 7 jours"></button>
+  <div class="monde"><div class="nom">Vélo à vendre</div><p>Tu réponds aux curieux sans donner ton vrai compte.</p><div class="compte"><b data-n="7">7</b><span>jours, puis elle disparaît</span></div>
+   <div class="b a" style="right:10%;top:12%">Bonjour, toujours dispo ?</div><div class="b z" style="right:4.5%;top:21.500%">Oui, passe samedi</div></div>
+  <div class="obj"><svg viewBox="0 0 400 400" aria-hidden="true">
+   <ellipse cx="200" cy="352" rx="180" ry="9" fill="#33220a" opacity=".18"/>
+   <g id="r1" transform="translate(90 270)"></g><g id="r2" transform="translate(310 270)"></g>
+   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M90 270 142 168M90 270h94" stroke="#a8321c" stroke-width="8"/>
+    <path d="M184 270 134 142M184 270l90-104M142 168h128" stroke="#e2492b" stroke-width="12"/>
+    <path d="M310 270 266 134" stroke="#e2492b" stroke-width="10"/><path d="M264 128l6 20" stroke="#33220a" stroke-width="12"/>
+    <path d="M262 122c14-10 34-14 48-6 10 6 8 20-4 22" stroke="#33220a" stroke-width="8"/><path d="M296 113c8-1 15 1 19 6" stroke="#fff6d9" stroke-width="10"/>
+    <path d="M134 142l-5-14" stroke="#33220a" stroke-width="8"/>
+   </g>
+   <path d="M96 122c0-10 14-12 30-12 20 0 40 2 40 9 0 8-24 7-36 13-14 7-34 2-34-10z" fill="#33220a"/><path d="M100 119c6-6 38-7 58-2" stroke="#7a5a28" stroke-width="3" fill="none" stroke-linecap="round"/>
+   <path d="M88 258c30-6 66-6 96-8M88 282c30 6 66 6 96 8" stroke="#33220a" stroke-width="3" stroke-dasharray="5 3" fill="none"/>
+   <g class="roue" style="transform-origin:184px 270px"><circle cx="184" cy="270" r="21" fill="#fff6d9" stroke="#33220a" stroke-width="5"/><path d="M184 270 160 306M184 270l24-36" stroke="#33220a" stroke-width="7" stroke-linecap="round"/><path d="M149 306h22M197 234h22" stroke="#33220a" stroke-width="9" stroke-linecap="round"/></g>
+   <path d="M260 84h84l14 13-14 13h-84z" fill="#fff6d9" transform="rotate(9 300 97) translate(12 40)" opacity="0"/>
+   <g fill="none" stroke="#33220a" stroke-linecap="round"><path d="M112 200c24-6 44 6 44 24" stroke-width="0"/></g>
+  </svg></div>
+  <div class="etiq"><b>Vélo à vendre</b>7 jours</div>
+ </section>
+
+ <section class="p" style="--f:#f6a0d6;--e:#48103f;--c:#fff0fa;--e2:#48103f">
+  <div class="taches" id="taches"></div>
+  <div class="mot" aria-hidden="true">app</div>
+  <button class="touche" aria-label="Samedi soir, identité jetable de 1 jour"></button>
+  <div class="monde"><div class="nom">Samedi soir</div><p>Juste pour ce soir, avec des gens que tu connais à peine.</p><div class="compte"><b data-n="1">1</b><span>jour, puis elle disparaît</span></div>
+   <div class="b a" style="right:10%;top:12%">On est combien ?</div><div class="b z" style="right:4.5%;top:21.500%">Trop. Ramène des glaçons</div></div>
+  <div class="obj"><canvas id="boule" width="800" height="800"></canvas></div>
+  <div class="etiq"><b>Samedi soir</b>1 jour</div>
+ </section>
+
+ <section class="p reste">
+  <div class="txt"><h2>Dimanche, la soirée n'existe plus</h2><p>Le nom, les contacts, les messages : tout est parti avec elle.</p></div>
+  <div class="txt"><h2>Une semaine après, le vélo non plus</h2><p>Personne ne peut plus t'écrire à ce nom de compte.</p></div>
+  <div class="txt"><h2>Il reste toi, deux fois</h2><p>Shhgone, la messagerie chiffrée. Quatre identités dans une app, sans numéro ni <span style="white-space:nowrap">e-mail</span>.</p><a class="btn" href="#fin">Bientôt sur iPhone et Android</a></div>
+ </section>
+</div></main>
+<script>
+const $$=s=>[...document.querySelectorAll(s)],calme=matchMedia('(prefers-reduced-motion:reduce)').matches,P=$$('.p'),O=P.map(p=>p.querySelector('.obj')),T=$$('.reste .txt'),mots=$$('.mot'),et=$$('.etiq');
+for(const id of['r1','r2']){let s='<circle r="78" fill="none" stroke="#33220a" stroke-width="10"/><circle r="70" fill="none" stroke="#fff6d9" stroke-width="4"/><g class="roue" style="transform-origin:0 0">';for(let i=0;i<20;i++){const a=i*18*Math.PI/180,b=a+(i%2?.5:-.5);s+=`<path d="M${Math.cos(b)*8} ${Math.sin(b)*8}L${Math.cos(a)*68} ${Math.sin(a)*68}" stroke="#33220a" stroke-width="1.700"/>`}s+='<rect x="-5" y="-58" width="10" height="14" rx="3" fill="#e2492b"/></g><circle r="10" fill="#33220a"/><circle r="4" fill="#fff6d9"/>';document.getElementById(id).innerHTML=s}
+document.getElementById('taches').innerHTML=Array.from({length:22},(_,i)=>`<i style="--s:${18+i*13%34}px;--x:${(i*37+9)%112}%;--y:${(i*53+4)%98}%;--r:${i*29%50-25}deg;--d:${9+i%5*2}s;animation-delay:-${i*1.7}s"></i>`).join('');
+
+/* boule à facettes */
+const bc=document.getElementById('boule'),bx=bc.getContext('2d');
+function boule(t){bx.clearRect(0,0,800,800);const R=300,cx=400,cy=440;bx.strokeStyle='#48103f';bx.lineWidth=7;bx.beginPath();bx.moveTo(cx,0);bx.lineTo(cx,cy-R-24);bx.stroke();bx.fillStyle='#48103f';bx.beginPath();bx.roundRect(cx-34,cy-R-32,68,42,12);bx.fill();
+ bx.beginPath();bx.arc(cx,cy,R,0,7);bx.fill();const L=15;
+ for(let i=0;i<L;i++){const a=(i/L-.5)*Math.PI,b=((i+1)/L-.5)*Math.PI,m=(a+b)/2,n=Math.max(4,Math.round(30*Math.cos(m)));
+  for(let j=0;j<n;j++){const u=j/n*6.283+t,v=u+6.283/n*.9,c=(u+v)/2;const z=Math.cos(m)*Math.cos(c);if(z<-.02)continue;
+   const q=(f,g)=>[cx+R*Math.cos(f)*Math.sin(g),cy+R*Math.sin(f)],aa=a+.012,bb=b-.012;
+   const X=Math.cos(m)*Math.sin(c),Y=Math.sin(m),l=X*-.5+Y*-.62+z*.6,k=Math.sin(i*12.9+j*7.7)*.5+.5,e=Math.pow(Math.max(0,Math.sin(c*3+i*1.7+t*2)),14);
+   const mix=(A,B,t)=>A.map((w,i)=>w+(B[i]-w)*t);let col=l<.3?mix([84,20,76],[190,70,160],Math.max(0,l+.35)/.65):mix([190,70,160],[255,214,243],(l-.3)/.7);col=mix(col,[255,255,255],Math.min(1,e*.9+(k>.93?.5:0)*Math.max(0,l)));if(k<.1)col=mix(col,[255,194,26],.75);
+   bx.fillStyle=`rgb(${col.map(Math.round)})`;bx.beginPath();[[aa,u],[aa,v],[bb,v],[bb,u]].forEach(p=>bx.lineTo(...q(...p)));bx.fill()}}}
+
+/* Largeurs par étape : les panneaux glissent l'un sur l'autre, rien n'est redimensionné. */
+const POIDS=[[1,1,1,1,0],[5,1,1,1,0],[1,5,1,1,0],[1,1,5,1,0],[1,1,1,5,0],[1,1,1,0,2.6],[1,1,0,0,2.7],[1,1,0,0,2.7]];
+let W,H,tel,etape=0,force=-1,x=[],v=[],cible=[],tour=0,ang=0,avant=0;
+const borne=(a,b=0,c=1)=>Math.min(c,Math.max(b,a));
+function vise(){const w=force>=0?POIDS[0].map((k,i)=>i==4?0:i==force?5:1):POIDS[etape],s=w.reduce((a,b)=>a+b),D=tel?H:W;let c=0;cible=w.map(k=>{const p=c;c+=k/s*D;return p});cible.push(D);
+ const ouv=force>=0?force:etape>0&&etape<5?etape-1:-1;
+ P.forEach((p,i)=>{p.classList.toggle('ouvert',i===ouv)});
+ mots.forEach(m=>m.style.opacity=ouv<0&&etape===0?1:0);
+ et.forEach((e,i)=>e.style.opacity=i===ouv||(tel&&w[i]/s<.05)?0:1);
+ T.forEach((t,i)=>t.classList.toggle('on',force<0&&etape===5+i));
+ $$('.touche').forEach((b,i)=>b.setAttribute('aria-expanded',i===ouv));lance()}
+function pose(){const D=tel?H:W;P.forEach((p,i)=>{p.style.transform=tel?`translate3d(0,${x[i]}px,0)`:`translate3d(${x[i]}px,0,0)`;
+  const w=(i<4?x[i+1]:D)-x[i];p.style.visibility=w>1?'visible':'hidden';if(!O[i]||w<=1)return;
+  const o=borne((w/D-.25)/(.34)),e=o*o*(3-2*o);let s,X,Y;
+  if(tel){s=(1-e)*Math.min(w*.9,W*.45)+e*Math.min(W*.6,w*.5);X=(1-e)*W*.76+e*W*.68;Y=(1-e)*w*.5+e*(w-s*.5-10)}
+  else{s=(1-e)*Math.min(w*.9,H*.44)+e*Math.min(H*.68,w*.52);X=(1-e)*w*.5+e*w*.72;Y=(1-e)*H*.61+e*H*.62}
+  if(tel){mots[i].style.transform=`translateY(${(w-W*.208)/2-8+(i?0:14)}px)`;et[i].style.transform=`translateY(${w-42}px)`}
+  O[i].style.transform=`translate(${X}px,${Y}px) scale(${s/400})`})}
+function image(t){let actif=0;const dt=Math.min(3,(t-avant)/16.7||1);avant=t;
+ for(let i=0;i<5;i++){if(calme){x[i]=cible[i];continue}const n=Math.ceil(dt);for(let k=0;k<n;k++){v[i]=(v[i]+(cible[i]-x[i])*.032/n*dt)*(1-.29/n*dt);x[i]+=v[i]/n*dt}if(Math.abs(cible[i]-x[i])+Math.abs(v[i])>.2)actif=1;else{x[i]=cible[i];v[i]=0}}
+ for(let i=1;i<5;i++)x[i]=Math.max(x[i],x[i-1]);pose();
+ const bv=(tel?H:W)-x[3]>2&&x[4]-x[3]>2;if(bv){ang+=.006*dt;boule(ang)}
+ tour=(actif||bv)&&!calme&&!document.hidden&&visible?requestAnimationFrame(image):0}
+let visible=1;const lance=()=>{if(!tour)tour=requestAnimationFrame(image)};
+function lire(){const m=innerHeight*1.02,n=borne(Math.floor(scrollY/m+.42),0,7);if(n!==etape){etape=n;force=-1;vise()}}
+function taille(){if(innerWidth>760)[...mots,...et].forEach(m=>m.style.transform='');W=innerWidth;H=document.querySelector('.scene').clientHeight;tel=W<761;const r=document.documentElement.style;r.setProperty('--ow',W*5/8+'px');r.setProperty('--oh',H*5/8+'px');r.setProperty('--rw',W*2.7/4.7+'px');r.setProperty('--rh',H*2.6/5.6+'px');vise();x=cible.slice(0,5);v=[0,0,0,0,0];pose()}
+$$('.touche').forEach((b,i)=>{if(matchMedia('(hover:hover)').matches){b.onpointermove=e=>{if(etape===0&&force!==i&&(e.movementX||e.movementY)){force=i;vise()}}}
+ b.onclick=()=>{force=force===i&&!matchMedia('(hover:hover)').matches?-1:i;vise()}});
+document.querySelector('.scene').onpointerleave=()=>{if(force>=0&&matchMedia('(hover:hover)').matches){force=-1;vise()}};
+new IntersectionObserver(e=>{visible=e[0].isIntersecting;if(visible)lance()}).observe(document.querySelector('.scene'));
+addEventListener('scroll',lire,{passive:true});addEventListener('resize',taille);document.addEventListener('visibilitychange',lance);
+taille();lire();boule(0);document.querySelector('.btn').onclick=e=>e.preventDefault();
+</script>
+</body>
+</html>

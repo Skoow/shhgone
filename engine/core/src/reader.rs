@@ -1,4 +1,4 @@
-//! Ouverture en flux d'un paquet v2, comme `openStream` de `crypto/container.ts` (spec §3) :
+//! Ouverture en flux d'un paquet v2 (spec §3) :
 //!
 //! 1. nombre de morceaux B annoncé par le serveur entre 1 et `READ_MAX_BUCKET`, segment 0 de
 //!    la bonne taille, en-tête « SHH2 » et engagement égaux à ceux des clés (temps constant),

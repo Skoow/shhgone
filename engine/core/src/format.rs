@@ -1,4 +1,4 @@
-//! Format du paquet v2, comme `crypto/container.ts` (spec §29.3, §7.3) : en-tête en clair
+//! Format du paquet v2 (spec §29.3, §7.3) : en-tête en clair
 //! « SHH2 » puis morceaux AES-256-GCM façon STREAM. Clair de B morceaux : données des éléments
 //! (à partir de l'octet 0) ‖ zéros ‖ manifeste ‖ longueur du manifeste (4 octets, gros-boutiste)
 //! en toute fin. Paliers, tailles de segment, en-tête et nonces ; le manifeste est dans

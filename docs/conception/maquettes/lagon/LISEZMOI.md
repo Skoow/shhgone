@@ -200,7 +200,7 @@ d'exemple.
   trait dans un rond, icône et silhouette de ce qu'il y a derrière (lignes pour un message, trait et durée pour un vocal, bloc pour une
   photo), « Toucher pour ouvrir » dessous ; plus de bouton « Ouvrir ». Après le toucher, la bulle s'allonge vers le bas : Face ID, ou les 4
   cases du code, centrés. Jamais de question derrière « Toucher pour ouvrir » : une question se pose à part, directement dans la bulle,
-  sous le titre « Prouve que c'est toi ». Une seule tentative : un mauvais code ou une mauvaise réponse efface le message (dans la
+  sous le titre « Prouve que c'est toi ». Trois essais pour le code, une réponse à une question, puis le message s'efface (dans la
   maquette : 0000 ou « faux »). Trois teintes : message normal, protégé (bleu), protégé ouvert (vert). « Traduit » : pastille au pied
   de la bulle, sur la ligne de l'heure. Remplace « rien n'indique la sorte avant l'ouverture ».
 - 24 décembre (décisions du propriétaire) : bloquer efface tous les messages de la discussion, chez les deux personnes. La personne bloquée

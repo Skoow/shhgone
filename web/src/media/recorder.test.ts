@@ -1,6 +1,6 @@
 // Enregistreur vocal : faux MediaRecorder, faux flux, fausse horloge.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RATES, WAVE_BARS, WAVE_CAP, WaveAccumulator, nextRate, rateLabel, seekRatio, startVoice, type AudioCtxCtor, type VoiceRecorderCtor } from "./recorder";
+import { RATES, WAVE_CAP, WaveAccumulator, nextRate, rateLabel, seekRatio, startVoice, type AudioCtxCtor, type VoiceRecorderCtor } from "./recorder";
 
 class FakeRec {
   static last: FakeRec;

@@ -25,6 +25,6 @@ describe("ouverture : ordre et ton", () => {
     expect(cost).not.toMatch(/--warn/);
   });
   it("pastille d'état sur l'écran verrouillé et sur la barre du contenu", () => {
-    expect(src.match(/<StateChip state="ready" \/>/g)).toHaveLength(2);
+    expect(src.match(/<StateChip \/>/g)).toHaveLength(2);
   });
 });

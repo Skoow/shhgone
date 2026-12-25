@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shhgone, la page qui s’efface</title>
+<style>
+@font-face{font-family:Gloock;src:url(gloock.woff2) format("woff2")}
+@font-face{font-family:Funnel;src:url(../funnel-sans.woff2) format("woff2");font-weight:300 800}
+:root{--papier:#f2f4f5;--encre:#1b2f9e;--trace:#e4e8ec}
+*{box-sizing:border-box;margin:0}
+html{background:var(--papier);-webkit-text-size-adjust:100%}
+body{color:var(--encre);font-family:Gloock,Georgia,serif;overflow-x:clip}
+#grains{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+header{position:fixed;inset:0 0 auto;z-index:10;display:flex;align-items:center;justify-content:space-between;height:76px;padding:0 4vw;font:500 16px Funnel,sans-serif;background:linear-gradient(var(--papier) 62%,#f2f4f500)}
+.marque{display:flex;align-items:center;gap:9px;font-size:20px;font-weight:600;color:inherit}
+.marque svg{width:30px;height:30px}
+#reste{font-variant-numeric:tabular-nums}
+section{position:relative;padding:0 4vw}
+.g{font-size:clamp(70px,13.1vw,24.2vh);line-height:.96;font-weight:400}
+.g span.l{display:block}
+.w{display:inline-block;position:relative;white-space:nowrap}
+.w canvas{position:absolute;pointer-events:none;max-width:none}
+.w.parti,.img.parti{color:var(--trace);text-shadow:0 1px 0 #fff,0 -1px 0 #d3d9df}
+.p{font-size:clamp(23px,2.15vw,34px);line-height:1.34;max-width:19em}
+#un{height:100vh;height:100svh;min-height:560px;padding-top:86px}
+#un .p{position:absolute;right:4vw;top:50vh;max-width:11em}
+#deux{padding-top:26vh;display:grid;grid-template-columns:1fr 44vw;gap:3vw;align-items:end}
+#deux .g{font-size:clamp(64px,9.4vw,170px)}
+.img{position:relative;display:block;aspect-ratio:4/5}
+.img canvas{position:absolute;inset:0;width:100%;height:100%}
+.img::before{content:"";position:absolute;inset:0;border:1px solid transparent;transition:border-color .8s;border-radius:2px}
+.img.parti::before{border-color:#dde2e7;box-shadow:0 1px 0 #fff}
+#deux .p{margin-top:5vh}
+#trois{padding-top:34vh}
+#trois .g{text-align:right;font-size:clamp(62px,11.4vw,210px)}
+#trois .p{margin:7vh 0 0 25vw}
+#fin{height:108vh;height:108svh;margin-top:44vh;overflow:hidden}
+#fin .bloc{position:absolute;left:4vw;right:4vw;top:42%;text-align:center;z-index:2}
+#fin h2{font-weight:400;font-size:clamp(46px,7.2vw,124px);line-height:1}
+#fin p{font:400 clamp(17px,1.35vw,21px)/1.5 Funnel,sans-serif;margin:20px auto 30px;max-width:27em}
+#dune{position:absolute;left:0;bottom:0;width:100%;height:46%}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border-radius:3px;border:0;background:var(--encre);color:#fff;font:600 18px Funnel,sans-serif;cursor:pointer}
+.btn:hover{background:#12216f}
+:focus-visible{outline:3px solid #ff8a5c;outline-offset:3px}
+#note{position:fixed;left:50%;bottom:28px;z-index:12;display:flex;align-items:center;gap:20px;padding:10px 10px 10px 22px;background:#fff;border-radius:3px;box-shadow:0 1px 0 #d3d9df,0 18px 44px -18px #1b2f9e59;font:500 17px/1.3 Funnel,sans-serif;transform:translate(-50%,140%);opacity:0;visibility:hidden;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .3s,visibility 0s .5s;width:max-content;max-width:calc(100vw - 32px)}
+#note.la{transform:translate(-50%,0);opacity:1;visibility:visible;transition-delay:0s}
+#note .btn{min-height:46px;font-size:16px;padding:0 18px;flex:none}
+@media(max-width:760px){
+ header{height:64px;padding:0 22px;font-size:15px}
+ section{padding-left:22px;padding-right:22px}
+ .g{font-size:min(20.4vw,13.4vh);line-height:1}
+ #un{padding-top:92px}
+ #un .p{left:22px;right:22px;top:auto;bottom:5vh;max-width:none}
+ #deux{display:flex;flex-direction:column;align-items:stretch;padding-top:16vh}
+ #deux .img{order:-1;width:calc(100% + 22px);aspect-ratio:1/1.1;margin-bottom:5vh}
+ #deux .g{font-size:19.5vw}
+ #trois{padding-top:26vh}#trois .g{font-size:18.6vw}#trois .p{margin-left:0}
+ #fin h2{font-size:15vw}
+ #fin .bloc{left:22px;right:22px;top:30%}#dune{height:40%}
+ #note{left:16px;right:16px;width:auto;max-width:none;transform:translateY(140%);justify-content:space-between;bottom:16px;gap:12px}
+ #note.la{transform:none}
+}
+html{scrollbar-color:#1b2f9e #f2f4f5}
+</style>
+</head>
+<body>
+<canvas id="grains" aria-hidden="true"></canvas>
+<header>
+ <div class="marque"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M77 22H37.5a14 14 0 0 0 0 28h25a14 14 0 0 1 0 28H47" fill="none" stroke="currentColor" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23.5" cy="78" r="5.6" fill="#1c4fc0"/></svg>Shhgone</div>
+ <div id="reste"></div>
+</header>
+<main>
+<section id="un">
+ <h1 class="g" data-t><span class="l">Tout ce que</span><span class="l">tu lis ici</span><span class="l">s’efface</span><span class="l">derrière toi.</span></h1>
+ <p class="p" data-t>Shhgone fait pareil avec tes messages.</p>
+</section>
+<section id="deux">
+ <div>
+ <h2 class="g" data-t><span class="l">La photo</span><span class="l">de la plage</span><span class="l">aussi.</span></h2>
+ <p class="p" data-t>Dès lu, une heure, un jour ou sept jours. Tu choisis la durée, puis le message s’efface.</p>
+ </div>
+ <div class="img" role="img" aria-label="Une plage au soleil couchant, imprimée en points d’encre"></div>
+</section>
+<section id="trois">
+ <h2 class="g" data-t><span class="l">Notre serveur</span><span class="l">n’a jamais</span><span class="l">pu te lire.</span></h2>
+ <p class="p" data-t>Il ne voit passer que du chiffré. Tu n’as donné ni numéro ni e-mail, juste un nom de compte.</p>
+</section>
+<section id="fin">
+ <div class="bloc"><h2>Remonte, pour voir.</h2><p>Il ne reste qu’une trace de ta lecture, et ce petit tas d’encre.</p><button class="btn" type="button">Bientôt sur iPhone et Android</button></div>
+ <canvas id="dune" aria-hidden="true"></canvas>
+</section>
+</main>
+<div id="note" role="status"><span id="notet">Tu es déjà passé par là.</span><button class="btn" type="button" id="refaire">Réécrire la page</button></div>
+<script>
+(()=>{
+const calme=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ENCRE='#1b2f9e',C=document.getElementById('grains'),cx=C.getContext('2d');
+const dpr=Math.min(2,devicePixelRatio||1);let L,H;
+// bruit doux, pour que l'encre parte par plaques et non en neige
+const tab=new Float32Array(4096).map(()=>Math.random());
+const br=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j,f=t=>t*t*(3-2*t),h=(a,b)=>tab[((a*73)^(b*179))&4095];
+ const a=h(i,j),b=h(i+1,j),c=h(i,j+1),d=h(i+1,j+1),U=f(u),V=f(v);return a+(b-a)*U+(c-a)*V+(a-b-c+d)*U*V};
+// mots
+document.querySelectorAll('[data-t]').forEach(el=>{
+ const lignes=el.querySelectorAll('.l').length?el.querySelectorAll('.l'):[el];
+ lignes.forEach(l=>{const m=l.textContent.trim().split(/ /);l.textContent='';m.forEach((t,i)=>{const s=document.createElement('span');s.className='w';s.textContent=t;l.append(s,i<m.length-1?' ':'')})});
+ if(lignes[0]!==el)lignes.forEach(l=>l.after(' '));
+});
+const mots=[...document.querySelectorAll('.w')].map(el=>({el,p:0,etat:0}));
+const image={el:document.querySelector('.img'),p:0,etat:0,img:true};
+const tout=[...mots,image];
+// la plage, en trame de points
+function plage(c,w,h){
+ const g=c.getContext('2d');c.width=w*dpr;c.height=h*dpr;g.scale(dpr,dpr);g.fillStyle=ENCRE;
+ const pas=Math.max(4.6,w/118),cs=Math.cos(.35),sn=Math.sin(.35),hz=.52,sx=.62,sy=.4,R=.135,r0=w/h;
+ for(let a=-h;a<w+h;a+=pas)for(let b=-h;b<w+h;b+=pas){
+  const x=a*cs-b*sn,y=a*sn+b*cs;if(x<0||y<0||x>w||y>h)continue;
+  const u=x/w,v=y/h;let d; // densité d'encre 0..1
+  if(v<hz){
+   d=.62-.62*Math.pow(v/hz,1.5);
+   const D=Math.hypot((u-sx)*r0,v-sy);
+   d-=.34*Math.exp(-Math.pow(D/.2,2));
+   const n=br(u*3.2+4,v*17+2)*.65+br(u*8,v*36)*.35; if(v>.08)d+=Math.max(0,n-.56)*1.5*(1-Math.abs(v-.26)*2.4);
+   if(D<R)d=0;
+   // îlot
+   const il=hz-.052*Math.max(0,1-Math.pow((u-.13)/.17,2))-.018*br(u*24,3)*(u<.29?1:0);
+   if(v>il)d=.86;
+  }else{
+   const q=(v-hz)/(1-hz),riv=.6+.055*Math.sin(u*4.2+.6)+.03*Math.sin(u*11);
+   if(q<riv){
+    const e=q/riv;d=.8-.34*e;
+    d+=.42*(br(u*7/(.25+e)+9,q*46/(.4+e*1.4))-.5);
+    const lg=.05+.17*e,m=Math.abs(u-sx+.02*Math.sin(q*60));if(m<lg&&br(u*12,q*95/(1+e))>.36)d-=.62*(1-m/lg)+.12;
+    if(e>.86)d=e>.93?.02:.3;
+    if(e>.58&&e<.64+.03*Math.sin(u*9))d*=.25;
+   }else{d=.12+.3*(q-riv)/(1-riv)+.1*br(u*30,v*44)
+    // des pas dans le sable
+    for(let k=0;k<7;k++){const T=k/7,X=.3+.34*T+(k%2?.022:-.022)*(1.7-T),Y=.985-.155*T,S=1.5-T*.8;
+     if(Math.pow((u-X)/(.017*S),2)+Math.pow((v-Y)/(.0095*S),2)<1)d=.95}}
+  }
+  d=Math.max(0,Math.min(1,d));const r=Math.sqrt(d)*pas*.66;if(r<.35)continue;g.beginPath();g.arc(x,y,r,0,7);g.fill();
+ }
+}
+function preparer(m){
+ const {el}=m,r=el.getBoundingClientRect(),c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});let w,h,px=0,py=0,taille;
+ if(m.img){w=r.width;h=r.height;c.width=w*dpr;c.height=h*dpr;g.drawImage(m.src,0,0);taille=3.2;m.src.style.display='none'}
+ else{const s=getComputedStyle(el),fs=parseFloat(s.fontSize);px=fs*.18;py=fs*.2;w=r.width+2*px;h=r.height+2*py;
+  c.width=w*dpr;c.height=h*dpr;g.scale(dpr,dpr);g.font=`${s.fontWeight} ${fs}px Gloock`;g.fillStyle=ENCRE;
+  const M=g.measureText('x'),A=M.fontBoundingBoxAscent,D=M.fontBoundingBoxDescent;
+  g.fillText(el.textContent,px,py+(r.height-A-D)/2+A);taille=Math.max(1.4,Math.min(2.2,fs/80))}
+ c.style.cssText=`left:${-px}px;top:${-py}px;width:${w}px;height:${h}px`;el.append(c);
+ const D=g.getImageData(0,0,c.width,c.height).data,pas=taille,gr=[],o=Math.random()*90,f=m.img?70:Math.max(16,h/7);
+ for(let y=pas/2;y<h;y+=pas)for(let x=pas/2;x<w;x+=pas){
+  if(D[((y*dpr|0)*c.width+(x*dpr|0))*4+3]<24)continue;
+  gr.push([x,y,.3*(x/w)+.34*(1-y/h)*0+.55*br(x/f+o,y/f+o)+.15*Math.random()])}
+ gr.sort((a,b)=>a[2]-b[2]);const mn=gr.length?gr[0][2]:0,mx=gr.length?gr[gr.length-1][2]:1;gr.forEach(a=>a[2]=(a[2]-mn)/(mx-mn||1));
+ g.setTransform(dpr,0,0,dpr,0,0);g.globalCompositeOperation='destination-out';
+ Object.assign(m,{c,g,gr,i:0,px,py,pas,etat:1});el.classList.add('parti');
+}
+let vol=[];const MAX=innerWidth<760?3800:8000;
+function lacher(m,p,r){
+ const {gr,g,pas}=m;const lim=p*1.001;let n=0;const deb=m.i;
+ while(m.i<gr.length&&gr[m.i][2]<=lim){const a=gr[m.i++];const s=pas*(1.3+tab[m.i&4095]*1.3);g.fillRect(a[0]-s/2,a[1]-s/2,s,s);n++}
+ const garde=Math.min(1,900/(n||1)),ox=r.left-m.px,oy=r.top-m.py+scrollY;
+ for(let k=deb;k<m.i;k++){if(vol.length>=MAX)break;if(Math.random()>garde)continue;const a=gr[k];
+  vol.push({x:ox+a[0],y:oy+a[1],vx:.1+Math.random()*.5,vy:-.1-Math.random()*.4,t:0,d:1.3+Math.random()*2.1,s:pas*(.55+Math.random()*.6)})}
+ if(m.i>=gr.length){m.c.remove();m.gr=m.c=m.g=null;m.etat=2}
+}
+const reste=document.getElementById('reste'),note=document.getElementById('note');let compte=-1;
+function compter(){const n=mots.filter(m=>m.etat<2&&m.p<.7).length;if(n!==compte){compte=n;reste.textContent=n?n+(n>1?' mots encore lisibles':' mot encore lisible'):"Plus un mot à relire"}}
+let bas=0,der=0,t0=performance.now(),actif=true;
+function image1(t){
+ requestAnimationFrame(image1);const dt=Math.min(.05,(t-der)/1000);der=t;const age=(t-t0)/1000;
+ const y=scrollY;bas=Math.max(bas,y);
+ for(const m of tout){
+  if(m.etat===2)continue;const r=m.el.getBoundingClientRect();if(r.top>H*.6)continue;
+  if(r.bottom<-40){if(m.etat===1){m.c.remove();m.gr=m.c=m.g=null}m.el.classList.add('parti');if(m.src)m.src.style.display='none';m.etat=2;m.p=1;continue}
+  const cy=m.img?r.top+r.height*.62:(r.top+r.bottom)/2;const but=Math.max(0,Math.min(1,(H*.36-cy)/(H*.36-58)));
+  if(age<.25)continue;
+  if(m.etat===1&&but<=m.p){ // l'encre continue de partir, un grain à la fois
+   if(vol.length<900&&Math.random()<.5){const a=m.gr[m.i+(Math.random()*Math.min(260,m.gr.length-m.i)|0)];
+    if(a)vol.push({x:r.left-m.px+a[0],y:r.top-m.py+y+a[1],vx:.2,vy:-.2,t:0,d:1.6+Math.random()*2.6,s:m.pas*(.6+Math.random()*.7)})}
+   continue}
+  if(but<=m.p)continue;
+  if(m.etat===0)preparer(m);
+  m.p=Math.min(but,m.p+dt*(m.img?.8:.75)*Math.max(.45,(but-m.p)*4));lacher(m,m.p,r);
+ }
+ if(vol.length||actif){cx.clearRect(0,0,L,H);cx.fillStyle=ENCRE;const T=t/1000;
+  for(let k=vol.length-1;k>=0;k--){const q=vol[k];q.t+=dt;const e=q.t/q.d;if(e>=1){vol[k]=vol[vol.length-1];vol.pop();continue}
+   const a=br(q.x/170+T*.12,q.y/170)*9-3.2;q.vx+=(Math.cos(a)*1.1+.95-q.vx)*dt*1.6;q.vy+=(Math.sin(a)*1.2-.35-q.vy)*dt*1.6;
+   q.x+=q.vx*dt*92;q.y+=q.vy*dt*92;const Y=q.y-y;if(Y<-5||Y>H+5)continue;
+   cx.globalAlpha=(1-e)*(1-e*.4);const s=q.s*(1-e*.45);cx.fillRect(q.x,Y,s,s)}
+  cx.globalAlpha=1;actif=vol.length>0}
+ compter();note.classList.toggle('la',bas-y>H*.7&&mots.some(m=>m.etat===2));
+}
+function dune(){
+ const c=document.getElementById('dune'),r=c.getBoundingClientRect(),g=c.getContext('2d');c.width=r.width*dpr;c.height=r.height*dpr;g.scale(dpr,dpr);g.fillStyle=ENCRE;
+ const w=r.width,h=r.height,n=Math.min(52000,w*36);
+ const crete=u=>h*(.93-.62*Math.exp(-Math.pow((u-.56)/.2,2))-.2*Math.exp(-Math.pow((u-.2)/.17,2))-.13*Math.exp(-Math.pow((u-.92)/.12,2)));
+ for(let k=0;k<n;k++){const u=Math.random(),y0=crete(u),pr=Math.pow(Math.random(),1.9),y=y0+pr*(h-y0+12);
+  const lum=u>.56-.16*pr&&u<.93?1:.52;if(Math.random()>lum*(.95-.35*pr)+.12)continue;const s=.9+Math.random()*1.7;g.globalAlpha=.55+.45*Math.random();g.fillRect(u*w,y,s,s)}
+ for(let k=0;k<w*.8;k++){const u=Math.random(),y=crete(u)-Math.pow(Math.random(),3)*h*.3;g.globalAlpha=.45;g.fillRect(u*w,y,1.5,1.5)}
+}
+function taille(){L=innerWidth;H=innerHeight;C.width=L;C.height=H}
+function poserImage(){const c=document.createElement('canvas');image.el.querySelectorAll('canvas').forEach(e=>e.remove());image.el.append(c);const r=image.el.getBoundingClientRect();plage(c,r.width,r.height);image.src=c;c.style.cssText='width:100%;height:100%'}
+function neuf(){vol=[];tout.forEach(m=>{if(m.c)m.c.remove();m.c=m.g=m.gr=null;m.p=0;m.etat=0;m.el.classList.remove('parti')});poserImage();bas=scrollY;t0=performance.now()}
+document.fonts.load('80px Gloock').catch(()=>{}).then(()=>{taille();neuf();dune();if(calme)reste.textContent='';else requestAnimationFrame(image1)});
+let lg=innerWidth;addEventListener('resize',()=>{taille();if(innerWidth!==lg){lg=innerWidth;neuf();dune()}});
+document.getElementById('refaire').onclick=()=>{scrollTo({top:0,behavior:'instant'});neuf()};
+})();
+</script>
+</body>
+</html>
