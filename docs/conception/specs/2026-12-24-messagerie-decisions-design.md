@@ -199,6 +199,12 @@ de `0x09` et la lecture de `0x88` et du code 9 par le site et les apps (aucun cl
   entre le blocage et l'écriture du coffre, ou pour une demande bloquée (jamais contact : seul son nom de
   compte est connu) ; nom et nom de compte sont ceux du jour du blocage.
 
+- **Boîte disparue sans annonce de fermeture** (décision du propriétaire, 25 décembre 2026). Quand le serveur répond
+  seulement « boîte inconnue » (purge après 430 jours sans activité, ou blocage si ancien que la boîte fermée a été purgée),
+  le téléphone ne peut pas savoir s'il y a eu blocage : il efface la conversation et affiche « Conversation terminée »,
+  sans écrire de mention. « Tu as été bloqué » n'est affiché que sur l'annonce de fermeture (`0x88`). Limite : une
+  personne bloquée absente très longtemps voit le message neutre.
+
 ## 8. Vérification
 
 - **D42-147.** « C'est bien toi ? » : Face ID, 3 mots, ou une question dont celui qui demande juge lui-même la réponse.
