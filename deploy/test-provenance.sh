@@ -179,7 +179,7 @@ verifier_provenance "$work/cosign" "$work/docker" "$work/curl" "$FAUX_IMAGE" "$V
 grep -q -- -fsSL "$FAUX_JOURNAL" && ko "bon : retéléchargé alors qu'en cache"
 grep -q verify-blob "$FAUX_JOURNAL" || ko "bon : signature non revérifiée depuis le cache"
 # Manifeste du cache modifié après coup : la signature ne correspond plus.
-cp -r "$work/cache-bon" "$work/cache-altere"
+cp -R "$work/cache-bon" "$work/cache-altere"
 sed -i 's/"size": 1,/"size": 2,/' "$work/cache-altere/$V/release.json"
 : >"$FAUX_JOURNAL"
 code=0
@@ -352,7 +352,7 @@ verifier_provenance "$work/cosign" "$work/docker" "$work/curl" "$FAUX_IMAGE" "$V
 grep -q -- -fsSL "$FAUX_JOURNAL" && ko "img-bon : release.json retéléchargé par verifier_provenance"
 
 # Cache laissé par une installation d'avant image.json (release.json seul) : tout est téléchargé.
-cp -r "$work/cache-bon" "$work/cimg-ancien-cache"
+cp -R "$work/cache-bon" "$work/cimg-ancien-cache"
 [ ! -e "$work/cimg-ancien-cache/$V/image.json" ] || ko "ancien-cache : cas d'essai faux"
 essai_image ancien-cache "$D" "$V"
 [ "$(cat "$work/ancien-cache.code")" = 0 ] || ko "ancien-cache : refusé ($(cat "$work/ancien-cache.err"))"

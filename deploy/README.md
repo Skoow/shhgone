@@ -971,7 +971,7 @@ sudo make test-restauration                       # sauvegarde et restauration d
 
 Le binaire Caddy à donner est celui de l'image (`/caddy`, compilé depuis `deploy/caddy` depuis le 21 décembre 2026) : `docker create` de l'image puis `docker cp …:/caddy` (ce que fait la CI), ou, sans démon Docker, le même programme compilé depuis `deploy/caddy` (`cd deploy/caddy && CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags='-s -w -buildid=' -o /chemin/vers/caddy .`, chaîne d'outils de son `go.mod`). L'essai long du WebSocket du salon (condition d'activation, §10) : `SALON_GARDE=660` (≈ 14 min en tout).
 
-La CI fait les deux à chaque push : `deploy-lint` (ShellCheck 0.11.0 épinglé), et `repro-docker`, qui construit l'image complète puis lance `test-proxy.sh` avec ses binaires (Caddy compris) et son site.
+La CI fait les deux à chaque push : `deploy-lint` (ShellCheck 0.12.0 épinglé), et `repro-docker`, qui construit l'image complète puis lance `test-proxy.sh` avec ses binaires (Caddy compris) et son site.
 
 `test-proxy.sh` est à relancer à chaque changement du `Caddyfile` ou de version de Caddy : c'est le seul test de la ligne dont dépendent les quotas et l'anti-robot.
 

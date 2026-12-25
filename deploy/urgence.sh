@@ -1819,7 +1819,7 @@ fenetre() {
 		if (!($3 in v) || $1 + 0 < v[$3]) v[$3] = $1 + 0
 	} END {for (k in v) if (v[k] > p + 86400) print v[k] "\t" k}' "$reg" 2>/dev/null >"$ew/cles-inconnues" || true
 	k=$(grep -oE 'SHA256:[A-Za-z0-9+/=]+' <<<"$signal_cle" | sed -n 1p) || k=""
-	if [ -n "$k" ] && ! cut -f2 "$ew/cles-inconnues" | grep -qxF -- "$k"; then
+	if [ -n "$k" ] && ! grep -qxF -- "$k" < <(cut -f2 "$ew/cles-inconnues"); then
 		t=$(awk -v k="$k" '$3 == k && $1 ~ /^[0-9]+$/ {if (m == "" || $1 + 0 < m) m = $1 + 0} END {print m}' "$reg" 2>/dev/null) || t=""
 		printf '%s\t%s\n' "$t" "$k" >>"$ew/cles-inconnues"
 	fi

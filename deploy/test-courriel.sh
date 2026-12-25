@@ -42,13 +42,13 @@ envoi() {
 # gravite <nom> <niveau> <couleur> [type] : bandeau du haut, niveau (Urgent, Important, Info) sur
 # sa couleur, qui est aussi celle du cadre ; le type à droite, seulement s'il est donné.
 gravite() {
-	grep -F 'class="gravite"' "$w/$1.html" | grep -qF "\">$2" || ko "$1 : niveau « $2 » absent ($(grep -F 'class="gravite"' "$w/$1.html"))"
+	grep -qF "\">$2" < <(grep -F 'class="gravite"' "$w/$1.html") || ko "$1 : niveau « $2 » absent ($(grep -F 'class="gravite"' "$w/$1.html"))"
 	grep -qF "class=\"gravite\" style=\"background:$3;" "$w/$1.html" || ko "$1 : couleur $3 absente"
 	grep -qF "class=\"carte\" style=\"background:#ffffff;border:2px solid $3;" "$w/$1.html" || ko "$1 : cadre $3 absent"
 	if [ -n "${4:-}" ]; then
-		grep -F 'class="gravite"' "$w/$1.html" | grep -qF ">$4</span>" || ko "$1 : type « $4 » absent"
+		grep -qF ">$4</span>" < <(grep -F 'class="gravite"' "$w/$1.html") || ko "$1 : type « $4 » absent"
 	else
-		grep -F 'class="gravite"' "$w/$1.html" | grep -qF 'class="type"' && ko "$1 : type en trop"
+		grep -qF 'class="type"' < <(grep -F 'class="gravite"' "$w/$1.html") && ko "$1 : type en trop"
 	fi
 	return 0
 }
@@ -253,8 +253,8 @@ SHH_ALERTE_PHRASE=essai-phrase envoi phrase URGENT disque "$modele" "Shhgone URG
 # En haut, à droite de « Shhgone », avant la carte (demandes du propriétaire, 11 et 14 décembre) ;
 # partie texte : juste sous la gravité.
 [ "$(sed -n 2p "$w/phrase.txt")" = "Phrase : essai-phrase" ] || ko "phrase : texte, deuxième ligne « $(sed -n 2p "$w/phrase.txt") »"
-grep -F 'class="marque"' "$w/phrase.html" | grep -qF 'class="phrase"' || ko "phrase : pas en tête, à côté de la marque"
-grep -F 'class="phrase"' "$w/phrase.html" | grep -qF '>essai-phrase</td>' || ko "phrase : absente du HTML"
+grep -qF 'class="phrase"' < <(grep -F 'class="marque"' "$w/phrase.html") || ko "phrase : pas en tête, à côté de la marque"
+grep -qF '>essai-phrase</td>' < <(grep -F 'class="phrase"' "$w/phrase.html") || ko "phrase : absente du HTML"
 [ "$(grep -n 'class="phrase"' "$w/phrase.html" | cut -d: -f1)" -lt "$(grep -n 'class="gravite"' "$w/phrase.html" | cut -d: -f1)" ] || ko "phrase : pas avant la gravité"
 [ "$(grep -c 'essai-phrase' "$w/phrase.html")" = 1 ] || ko "phrase : répétée dans le HTML"
 grep -qxF 'le disque est presque plein.' "$w/phrase.txt" || ko "phrase : raison perdue avec la phrase"

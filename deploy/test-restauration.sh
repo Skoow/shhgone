@@ -392,7 +392,7 @@ setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 "$pdb" \
 	"INSERT INTO passes(q, offre, debut_jour, fin_jour, jetons, recharge_jour, revoque) VALUES(x'$q_hex', 2, 86400, 864000, 100, 172800, 0);
 	 INSERT INTO cles_jetons(jour, offre, sk) VALUES(86400, 2, x'$(printf 'c3%.0s' $(seq 1 1190))');
 	 INSERT INTO cles_appel(jour, sk) VALUES(86400, x'$(printf 'c5%.0s' $(seq 1 1190))');"
-rm -f -- "$depot"/*
+rm -f -- "${depot:?}"/*
 check "sauvegarde des deux bases" sauvegarder "$work/env"
 pcopie=$(find "$depot" -type f -name 'paiements-*.db.age' | sed -n 1p)
 check "deux fichiers envoyés, dont paiements-….db.age" test "$(find "$depot" -type f | wc -l):${pcopie:+1}" = 2:1
@@ -421,11 +421,11 @@ check "comptes.db intacte à côté" test -f "$racine/data/comptes.db"
 # ensuite supprimé par le vrai serveur, la file est envoyée, puis « ancienne » est restaurée.
 setpriv --reuid=65532 --regid=65532 --clear-groups -- sqlite3 -bail "$racine/data/comptes.db" \
 	"INSERT INTO comptes_pass(q, h) VALUES(x'$q_hex', x'$h_hex');"
-rm -f -- "$depot"/*
+rm -f -- "${depot:?}"/*
 check "8 : sauvegarde avec le compte et son lien de pass" sauvegarder "$work/env"
 ancienne=$work/$(find "$depot" -type f -name 'comptes-*.db.age' -printf '%f\n' | sed -n 1p)
 cp -- "$depot/${ancienne##*/}" "$ancienne"
-rm -f -- "$depot"/*
+rm -f -- "${depot:?}"/*
 envoyer_file() { SHH_ENV_FILE=$1 "$here/sauvegarder.sh" supprimes; }
 check "8 : file vide : rien à envoyer" envoyer_file "$work/env"
 check "8 : file vide : rien d'envoyé" test -z "$(ls -A "$depot")"

@@ -92,6 +92,10 @@ github cosign sigstore/cosign "$cosign" ".github/workflows/release.yml, deploy/"
 crane=$(lire .github/workflows/release.yml 'go-containerregistry/releases/download/(v[0-9]+\.[0-9]+\.[0-9]+)')
 github crane google/go-containerregistry "$crane" .github/workflows/release.yml
 
+# ShellCheck : analyse des scripts (ci.yml, job deploy-lint).
+shellcheck=$(lire .github/workflows/ci.yml 'shellcheck/releases/download/(v[0-9]+\.[0-9]+\.[0-9]+)')
+github shellcheck koalaman/shellcheck "$shellcheck" .github/workflows/ci.yml
+
 # govulncheck : recherche des failles Go (ci.yml, securite.yml) ; publié par le proxy Go.
 govuln=$(lire .github/workflows/securite.yml 'govulncheck@(v[0-9]+\.[0-9]+\.[0-9]+)')
 if json=$(telecharger "https://proxy.golang.org/golang.org/x/vuln/@latest"); then

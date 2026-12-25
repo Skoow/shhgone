@@ -1026,7 +1026,7 @@ python3 -I -c 'import pty, sys; pty.spawn(sys.argv[1:])' bash -c 'echo oui | "$U
 """])
 EOF
 grep -q pts/ "$work/who" || ko "enquete_encore_la : pas de terminal d'essai"
-resume | grep -q "^3\..*: non" || ko "enquete_encore_la : ta session SSH sous sudo comptée comme celle d'un autre ($(resume | grep '^3\.'))"
+grep -q "^3\..*: non" < <(resume) || ko "enquete_encore_la : ta session SSH sous sudo comptée comme celle d'un autre ($(resume | grep '^3\.'))"
 # Trace au bord de la fenêtre (10 min après son début) : « peut être plus ancien », --depuis proposé.
 printf 'x\n' >"$sys2/usr/local/bin/bord" && touch -d "@$((debut2 + 600))" "$sys2/usr/local/bin/bord"
 rm -rf "$donnees/urgence"

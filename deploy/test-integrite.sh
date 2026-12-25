@@ -670,7 +670,7 @@ printf 'session required pam_env.so user_readenv=1 envfile=/etc/default/locale\n
 printf 'Include /etc/ssh/sshd_config.d/*.conf\nSubsystem\tsftp\t/usr/lib/openssh/sftp-server\nUsePAM yes\n' >"$s/etc/ssh/sshd_config"
 printf 'subsystem sftp internal-sftp\n' >"$s/etc/ssh/sshd_config.d/50-autre.conf"
 cp "$here/installer-surveillance.sh" "$here/audit.rules" "$here/audit-volume.rules" "$depot/deploy/"
-cp -r "$here/systemd" "$depot/deploy/"
+cp -R "$here/systemd" "$depot/deploy/"
 surv() { # <nom> : lance l'installation sur le faux /etc
 	SHH_SURV_RACINE=$s SHH_SURV_SYSTEMCTL="$w/systemctl" SHH_SURV_SSHD="$w/sshd" SHH_SURV_APT=true SHH_SURV_AIDE=aide \
 		SHH_SURV_AUDITCTL="$w/auditctl" SHH_SURV_AUGENRULES=true \

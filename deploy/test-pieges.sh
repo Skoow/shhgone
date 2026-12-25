@@ -474,7 +474,7 @@ s=$w/s
 mkdir -p "$s/etc/pam.d" "$s/etc/ssh" "$s/etc/shhdrop"
 printf '@include common-session\n' >"$s/etc/pam.d/sshd"
 cp "$here/installer-surveillance.sh" "$here/audit.rules" "$here/audit-volume.rules" "$depot/deploy/"
-cp -r "$here/systemd" "$depot/deploy/"
+cp -R "$here/systemd" "$depot/deploy/"
 printf '#!/bin/sh\necho "$@" >>%s/apt.log\n' "$w" >"$w/apt"
 # shellcheck disable=SC2016 # script écrit tel quel
 printf '#!/bin/sh\necho "$@" >>%s/surv-systemctl.log\ncase $1 in is-*) exit 1 ;; esac\n' "$w" >"$w/surv-systemctl"

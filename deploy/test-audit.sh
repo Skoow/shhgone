@@ -83,7 +83,7 @@ done
 depot=$work/depot
 mkdir -p "$depot/deploy"
 cp "$here/installer-surveillance.sh" "$here/lire-env.sh" "$here/audit.rules" "$here/audit-volume.rules" "$depot/deploy/"
-cp -r "$here/systemd" "$depot/deploy/"
+cp -R "$here/systemd" "$depot/deploy/"
 s=$work/s
 mkdir -p "$s/etc/pam.d" "$s/etc/ssh" "$s/etc/shhdrop" "$s/root/.ssh" "$s/home/debian/.ssh" "$s/proc/sys/kernel/random" "$s/usr/sbin"
 printf 'session required pam_env.so\n' >"$s/etc/pam.d/sshd"
