@@ -345,21 +345,25 @@ Dans la même machine `Contacts` (`chercher`, `suggerer`, `monQr`, `chercherQr`,
   (`Suggestions` avec `None`).
 - `Contacts::mon_qr()` : invitation « shg1: » du compte (secrète).
 - Jetons (Privacy Pass, `shhdrop_core::jetons`, fonction `jetons` de `shhdrop-core`) : réserve en mémoire par
-  sorte, remplie par lots de 5 (recherche) ou 3 (demande) sous la clé du plus petit jour annoncé, signée par la
-  clé de l'annuaire, émetteur épinglé à l'hôte du site (`Ouverture::hote`). Jeton refusé (`jeton`) : la réserve
-  de cette sorte est jetée. Le jeton que les conversations demandent pour créer une boîte (`Action::Jeton`)
-  vient de cette réserve et ne sort plus vers l'app.
+  sorte (2 de recherche, 3 de demande), sous la clé du plus petit jour annoncé, signée par la clé de l'annuaire,
+  émetteur épinglé à l'hôte du site (`Ouverture::hote`). **Remplie d'avance** : à la fin de l'inscription, puis
+  1 min (plus jusqu'à 4 min 22 s tirées de `Cx::alea`) après une dépense, de ce qui manque seulement, les deux
+  sortes dans la même requête ; un remplissage d'avance raté ne se signale pas. Réserve vide : repli, émission
+  juste avant la dépense. Jeton refusé (`jeton`) : la réserve de cette sorte est jetée. Le jeton que les
+  conversations demandent pour créer une boîte (`Action::Jeton`) vient de cette réserve et ne sort plus vers
+  l'app.
 - Fenêtre de recherche partagée par la frappe et la recherche ; perdue à la moindre erreur ; échue ou épuisée
   (`fenetre`) : rouverte une seule fois pour la requête en cours.
 - Une tâche à la fois, dans l'ordre (le site les mène de front) : des recherches simultanées ne font qu'un
   remplissage et qu'une fenêtre. `Fermer` : tout ce qui attend reçoit `Ferme`, jetons et fenêtre lâchés.
 - Inscription : code à 4 chiffres exactement pour « avec code », aucun code pour les autres niveaux, vérifié
   avant toute écriture (`CodeInvalide`).
-- Limites : jetons émis juste avant la dépense (le serveur peut relier une recherche au compte par l'heure,
-  comme sur le site) ; un jeton refusé par le transport à la création d'une boîte ne vide pas la réserve (les
-  conversations ne le disent pas à cette machine).
+- Limites (conception du 14 décembre, §11) : réserve en mémoire seulement (50 ouvertures par jour au plus sous
+  les quotas du serveur, 100 et 150 par jour) ; repli au dernier moment quand elle est vide ; un jeton refusé
+  par le transport à la création d'une boîte ne vide pas la réserve (les conversations ne le disent pas à cette
+  machine).
 
-Tests : 20 scénarios de plus dans `tests/contacts.rs` (37 en tout) ; le faux annuaire signe les demandes de
+Tests : 22 scénarios de plus dans `tests/contacts.rs` (39 en tout) ; le faux annuaire signe les demandes de
 jetons avec la clé des vecteurs communs `privacypass.json` (dépendance de test `blind-rsa-signatures`, même
 version épinglée) et vérifie chaque jeton dépensé avec la clé publique. Repris de `contacts.test.ts` : les 7
 de « recherche », « émetteur des jetons autre que l'hôte du site… », « jeton refusé : la réserve est jetée… »,

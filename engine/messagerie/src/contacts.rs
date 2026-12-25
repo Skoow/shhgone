@@ -40,9 +40,13 @@ use zeroize::Zeroizing;
 /// KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires.
 const KP_ORDINAIRES: usize = 19;
 const JOUR_MS: u64 = 86_400_000;
-/// Jetons demandés à la fois (100 de recherche et 150 de demande par jour).
-const LOT_RECHERCHE: usize = 5;
-const LOT_DEMANDE: usize = 3;
+/// Réserve pleine de jetons, recherche puis demande : 2 fenêtres de recherche, une demande entière
+/// (KeyPackage, boîte, dépôt). Le serveur en émet 100 et 150 par compte et par jour : la réserve
+/// n'étant gardée qu'en mémoire, 50 ouvertures par jour la remplissent sans dépasser.
+const PLEIN: [usize; 2] = [2, 3];
+/// Attente avant de regarnir la réserve après une dépense : 1 min, plus jusqu'à 4 min 22 s tirées
+/// au hasard, pour que l'émission ne suive pas la dépense.
+const REGARNIR_MS: u64 = 60_000;
 /// Attente après la frappe avant une suggestion (une rafale = une requête).
 const ATTENTE_MS: u64 = 300;
 const INVALIDE: Erreur = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
@@ -246,6 +250,8 @@ enum Tache {
     },
     /// Jeton `demande` attendu par les conversations (création d'une boîte).
     Jeton,
+    /// Réserve de jetons regarnie d'avance, sans rien dépenser.
+    Reserve,
 }
 
 impl Tache {
@@ -253,7 +259,7 @@ impl Tache {
     fn sorte(&self) -> Sorte {
         match self {
             Tache::Chercher { .. } | Tache::Suggerer(_) => Sorte::Recherche,
-            Tache::Qr { .. } | Tache::Jeton => Sorte::Demande,
+            Tache::Qr { .. } | Tache::Jeton | Tache::Reserve => Sorte::Demande,
         }
     }
 }
@@ -270,10 +276,13 @@ enum Attente {
 
 /// Demandes de jetons parties : de quoi finir les jetons à la réponse.
 struct Lot {
-    spki: Vec<u8>,
     emetteur: String,
-    etats: Vec<Zeroizing<Vec<u8>>>,
+    /// Recherche, demande.
+    sortes: [Demandes; 2],
 }
+
+/// Clé du jour d'une sorte de jetons, et états des demandes faites sous elle.
+type Demandes = (Vec<u8>, Vec<Zeroizing<Vec<u8>>>);
 
 struct Recherche {
     demande: u64,
@@ -287,6 +296,7 @@ enum Issue {
     Trouve(Option<Resultat>),
     Suggestions(Vec<String>),
     Jeton(Vec<u8>),
+    Rien,
 }
 
 /// Changement de l'enregistrement de l'appareil, appliqué à l'écriture.
@@ -361,6 +371,8 @@ pub struct Contacts {
     taches: VecDeque<(u64, Tache)>,
     /// Dernière frappe en attente : demande, début canonique, échéance.
     frappe: Option<(u64, String, u64)>,
+    /// Échéance du prochain remplissage de la réserve.
+    regarnir: Option<u64>,
 }
 
 /// Début de pseudo sous la forme canonique du serveur : 3 à 48 caractères de son alphabet.
@@ -413,6 +425,7 @@ impl Contacts {
             recherche: None,
             taches: VecDeque::new(),
             frappe: None,
+            regarnir: None,
         }
     }
 
@@ -474,6 +487,9 @@ impl Contacts {
             Evenement::Heure => {
                 if let Some((demande, canon, _)) = self.frappe.take_if(|f| f.2 <= cx.t) {
                     self.file(cx, demande, Tache::Suggerer(canon), &mut out);
+                }
+                if self.regarnir.take_if(|a| *a <= cx.t).is_some() {
+                    self.file(cx, 0, Tache::Reserve, &mut out);
                 }
             }
             Evenement::Reponse { requete, reponse } => self.reponse(cx, requete, reponse, &mut out),
@@ -967,6 +983,7 @@ impl Contacts {
             demande,
             resultat: Ok(()),
         });
+        self.file(cx, 0, Tache::Reserve, out);
         Ok(())
     }
 
@@ -1049,10 +1066,22 @@ impl Contacts {
             };
             return self.attendre(quoi, Attente::Requete, out);
         }
+        let pleine = (0..2).all(|i| self.jetons[i].len() >= PLEIN[i]);
+        match self.recherche.as_ref().map(|r| &r.tache) {
+            Some(Tache::Reserve) if pleine => return self.finir(cx, Ok(Issue::Rien), out),
+            Some(Tache::Reserve) => return self.remplir(out),
+            _ => {}
+        }
+        // Réserve vide : repli, des jetons émis juste avant la dépense.
         if self.reserve(sorte).is_empty() {
             return self.remplir(out);
         }
         let jeton = self.reserve(sorte).remove(0);
+        if self.regarnir.is_none() {
+            let a = cx.t + REGARNIR_MS + u64::from(cx.alea) * 4;
+            self.regarnir = Some(a);
+            out.push(Action::Reveiller { a });
+        }
         match self.recherche.as_ref().map(|r| &r.tache) {
             Some(Tache::Qr { boite, .. }) => {
                 let quoi = annuaire::cle_par_boite(boite, &jeton);
@@ -1063,9 +1092,8 @@ impl Contacts {
         }
     }
 
-    /// Lot de jetons de la sorte de la tâche en cours, sous la clé du jour du serveur signée par
-    /// la clé de l'annuaire. Limite : émis juste avant la dépense, le serveur peut relier une
-    /// recherche au compte par l'heure.
+    /// Réserve regarnie jusqu'à [`PLEIN`], les deux sortes d'un coup, sous les clés du jour du
+    /// serveur signées par la clé de l'annuaire.
     fn remplir(&mut self, out: &mut Vec<Action>) {
         match self.cle_serveur {
             None => self.attendre(annuaire::cle_annuaire(), Attente::Cle, out),
@@ -1102,7 +1130,7 @@ impl Contacts {
                     date_ms: r.date_ms,
                     corps: &r.corps,
                 };
-                self.recue(cx, sorte, attente, &r, out)
+                self.recue(cx, attente, &r, out)
             }
         };
         let Err(e) = suite else {
@@ -1132,7 +1160,6 @@ impl Contacts {
     fn recue(
         &mut self,
         cx: &Cx,
-        sorte: Sorte,
         attente: Attente,
         r: &ReponseHttp,
         out: &mut Vec<Action>,
@@ -1151,46 +1178,43 @@ impl Contacts {
                     return Err(INVALIDE);
                 }
                 let auj = cles.iter().map(|c| c.jour).min();
-                let du_jour = |c: &&annuaire::CleJetons| c.sorte == sorte && Some(c.jour) == auj;
-                let c = cles.iter().find(du_jour).ok_or(INVALIDE)?;
-                let (numero, n) = match sorte {
-                    Sorte::Recherche => (1, LOT_RECHERCHE),
-                    Sorte::Demande => (2, LOT_DEMANDE),
-                };
-                verifier_cle_jetons(&cle_serveur, numero, c.jour, &c.spki, &c.sig)
-                    .map_err(Erreur::Moteur)?;
-                let (mut requetes, mut etats) = (Vec::new(), Vec::new());
-                for _ in 0..n {
-                    let d = jetons::preparer(&c.spki, &emetteur).map_err(|_| Erreur::Jeton)?;
-                    requetes.push(d.requete);
-                    etats.push(d.etat);
+                let mut requetes = [Vec::new(), Vec::new()];
+                let mut sortes = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
+                for (i, s) in [Sorte::Recherche, Sorte::Demande].into_iter().enumerate() {
+                    let n = PLEIN[i].saturating_sub(self.jetons[i].len());
+                    if n == 0 {
+                        continue;
+                    }
+                    let du_jour = |c: &&annuaire::CleJetons| c.sorte == s && Some(c.jour) == auj;
+                    let c = cles.iter().find(du_jour).ok_or(INVALIDE)?;
+                    verifier_cle_jetons(&cle_serveur, i as u8 + 1, c.jour, &c.spki, &c.sig)
+                        .map_err(Erreur::Moteur)?;
+                    for _ in 0..n {
+                        let d = jetons::preparer(&c.spki, &emetteur).map_err(|_| Erreur::Jeton)?;
+                        requetes[i].push(d.requete);
+                        sortes[i].1.push(d.etat);
+                    }
+                    sortes[i].0 = c.spki.clone();
                 }
-                let quoi = match sorte {
-                    Sorte::Recherche => annuaire::emettre_jetons(&requetes, &[]),
-                    Sorte::Demande => annuaire::emettre_jetons(&[], &requetes),
-                };
-                let lot = Lot {
-                    spki: c.spki.clone(),
-                    emetteur,
-                    etats,
-                };
+                let quoi = annuaire::emettre_jetons(&requetes[0], &requetes[1]);
+                let lot = Lot { emetteur, sortes };
                 self.attendre(quoi, |n| Attente::Emission(n, lot), out);
             }
             Attente::Emission(_, lot) => {
-                let n = lot.etats.len();
-                let lus = match sorte {
-                    Sorte::Recherche => annuaire::lire_jetons(r, n, 0).map(|x| x.0),
-                    Sorte::Demande => annuaire::lire_jetons(r, 0, n).map(|x| x.1),
-                };
-                let signatures = lus.map_err(Erreur::Annuaire)?;
-                let finis: Result<Vec<_>, _> = lot
-                    .etats
-                    .iter()
-                    .zip(&signatures)
-                    .map(|(etat, sig)| jetons::finaliser(&lot.spki, &lot.emetteur, etat, sig))
-                    .collect();
-                let finis = finis.map_err(|_| Erreur::Jeton)?;
-                self.reserve(sorte).extend(finis);
+                let [r0, r1] = &lot.sortes;
+                let (s0, s1) =
+                    annuaire::lire_jetons(r, r0.1.len(), r1.1.len()).map_err(Erreur::Annuaire)?;
+                let mut finis = [Vec::new(), Vec::new()];
+                for (i, signatures) in [s0, s1].iter().enumerate() {
+                    let (spki, etats) = &lot.sortes[i];
+                    for (etat, sig) in etats.iter().zip(signatures) {
+                        let j = jetons::finaliser(spki, &lot.emetteur, etat, sig);
+                        finis[i].push(j.map_err(|_| Erreur::Jeton)?);
+                    }
+                }
+                for (i, l) in finis.into_iter().enumerate() {
+                    self.jetons[i].extend(l);
+                }
                 self.avancer(cx, out);
             }
             Attente::Fenetre(_) => {
@@ -1223,7 +1247,7 @@ impl Contacts {
                             secret_qr: Some(secret.clone()),
                         })),
                     },
-                    Tache::Jeton => return Ok(()),
+                    Tache::Jeton | Tache::Reserve => return Ok(()),
                 };
                 self.finir(cx, Ok(issue), out);
             }
@@ -1248,6 +1272,7 @@ impl Contacts {
         out: &mut Vec<Action>,
     ) {
         match (tache, resultat) {
+            (Tache::Reserve, _) => {}
             (Tache::Jeton, r) => {
                 let jeton = match r {
                     Ok(Issue::Jeton(j)) => Some(j),

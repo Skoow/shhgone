@@ -549,6 +549,23 @@ sans session) : par l'ordre des requêtes, un serveur malveillant relie A à B. 
 remplissage était déjà suivi du dépôt dans la boîte de B). Correction écartée pour l'instant (juste milieu) : un lot
 plus grand, ou une réserve remplie à une heure tirée au hasard.
 
+**Moteur des apps : réserve de jetons remplie d'avance** (25 décembre 2026, `engine/messagerie/src/contacts.rs` ;
+le site garde le comportement ci-dessus) : la réserve (2 jetons de recherche, 3 de demande : deux fenêtres de
+recherche, une demande entière) est remplie à l'ouverture, après l'inscription, les deux sortes dans la même
+requête ; après une dépense elle est regarnie 1 min plus tard, plus jusqu'à 4 min 22 s tirées au hasard, de ce
+qui a été dépensé seulement. Une recherche ou une demande dépense donc d'ordinaire un jeton émis bien avant.
+Limites qui restent :
+- la réserve ne vit qu'en mémoire : chaque ouverture de l'app en demande une neuve, et celle d'avant est
+  perdue. Avec 100 jetons de recherche et 150 de demande par compte et par jour, **50 ouvertures par jour** la
+  remplissent sans dépasser ; au-delà, le serveur refuse l'émission jusqu'à minuit (heure de Paris), et la
+  recherche comme la demande ne marchent plus ce jour-là une fois la réserve vide ;
+- **repli au dernier moment** : réserve vide (remplissage d'avance raté, deuxième demande dans les minutes qui
+  suivent la première, troisième fenêtre de recherche, jeton refusé parce que la clé du jour a changé), les
+  jetons sont émis juste avant la dépense, comme sur le site, avec la même limite ;
+- le remplissage qui suit une dépense reste une émission du compte quelques minutes après une dépense
+  anonyme : avec peu de comptes actifs au même moment, un serveur malveillant peut encore les rapprocher, moins
+  sûrement qu'avant ; l'ouverture de l'app, elle, se voit déjà par la session.
+
 **Clés des jetons et de l'annuaire non épinglées** (audit de sécurité du 15 décembre, M2 ; décision 20 du plan du
 lot, reportée) : le site relit la clé de l'annuaire à chaque page et accepte toute clé de jetons signée par elle.
 Un serveur malveillant peut donc donner à un compte sa propre clé de jetons et reconnaître ses jetons à la

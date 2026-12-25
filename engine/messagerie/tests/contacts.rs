@@ -414,6 +414,7 @@ struct App {
     fermetures: usize,
     /// Horloge monotone (ms).
     horloge: u64,
+    alea: u16,
     reveil: Option<u64>,
     /// Trames `0x05` (créer une boîte) parties.
     creations: Vec<Vec<u8>>,
@@ -447,6 +448,7 @@ impl App {
             demande: 0,
             fermetures: 0,
             horloge: 0,
+            alea: 0,
             reveil: None,
             creations: Vec::new(),
             conv_reponses: BTreeMap::new(),
@@ -477,7 +479,7 @@ impl App {
         Cx {
             t: self.horloge,
             maintenant: self.t,
-            alea: 0,
+            alea: self.alea,
         }
     }
 
@@ -766,6 +768,8 @@ fn identite_boite_et_qr_ecrits_au_coffre_avant_toute_requete_certificat_au_jour_
         "etat",
         KPS,
         "etat",
+        CLES_JETONS,
+        JETONS,
     ];
     assert_eq!(srv.journal, attendu);
     let d = a.demandes();
@@ -919,7 +923,7 @@ fn rechargement_garde_identite() {
     let mut b2 = b1.recharger();
     let n = srv.journal.len();
     assert_eq!(b2.trouvable(&mut srv), Ok(()));
-    assert_eq!(srv.journal[n..], [ENTREE, "GET directory/key"]);
+    assert_eq!(srv.journal[n..], [ENTREE, CLE, CLES_JETONS, JETONS]);
     assert_eq!(srv.publies(), 1);
     assert_eq!(
         (b2.etat()["identite"].clone(), b2.cle_appareil()),
@@ -941,7 +945,7 @@ fn enregistrement_perdu_identite_du_coffre_keypackages_neufs() {
     assert_eq!(b2.trouvable(&mut srv), Ok(()));
     assert_eq!(
         srv.journal[n..],
-        [ENTREE, "GET directory/key", "etat", KPS, "etat"]
+        [ENTREE, CLE, "etat", KPS, "etat", CLES_JETONS, JETONS]
     );
     assert_eq!(b2.cle_appareil(), cle);
     assert_eq!(b2.coffre.appareil, au_coffre);
@@ -985,7 +989,7 @@ fn keypackages_gardes_avant_leur_publication_publication_perdue_publies_a_la_pag
     assert_eq!(srv.fiches["bob"].kps, gardes);
     assert!(b.kps_gardes().is_empty());
     let n = srv.journal.len();
-    assert_eq!(srv.journal[n - 2..], [KPS, "etat"]);
+    assert_eq!(srv.journal[n - 4..], [KPS, "etat", CLES_JETONS, JETONS]);
     // Même page, sans réseau cette fois : refaits à l'inscription suivante, tels quels.
     let mut d = App::neuve("dan");
     srv.coupee = Some(KPS);
@@ -1188,7 +1192,10 @@ fn etat_en_panne_aucun_keypackage_publie() {
     let au_coffre = a.coffre.appareil.clone();
     let n = srv.journal.len();
     assert_eq!(a.trouvable(&mut srv), Ok(()));
-    assert_eq!(srv.journal[n..], [ENTREE, "etat", KPS, "etat"]);
+    assert_eq!(
+        srv.journal[n..],
+        [ENTREE, "etat", KPS, "etat", CLES_JETONS, JETONS]
+    );
     assert_eq!(a.coffre.appareil, au_coffre);
     assert_eq!(srv.fiches["alice"].kps.len(), 20);
     // Publiés, mais l'oubli ne s'écrit pas : republiés tels quels à la page suivante.
@@ -1228,6 +1235,16 @@ fn blocages_dans_l_enregistrement_de_l_appareil() {
 }
 
 // ------------------------------------------------------------ part 3 : jetons, recherche, QR
+
+/// Page du compte « alice » (déjà inscrit) sans réserve de jetons : celle d'une page jamais
+/// inscrite, ou dont le remplissage d'avance a raté. Journal et comptes du serveur remis à zéro.
+fn sans_reserve(srv: &mut Serveur) -> App {
+    App::compte(srv, "alice");
+    srv.journal.clear();
+    srv.corps.clear();
+    srv.emis = [0; 2];
+    App::neuve("alice")
+}
 
 fn ik_de(r: Result<Option<Resultat>, Erreur>) -> Option<Vec<u8>> {
     r.unwrap().map(|x| x.fiche.ik.to_vec())
@@ -1324,7 +1341,7 @@ fn recherche_sans_session_jetons_emis_avec_la_session_seulement() {
 #[test]
 fn cle_de_jetons_mal_signee_refusee_aucun_jeton_demande() {
     let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
+    let mut a = sans_reserve(&mut srv);
     srv.sig_fausse = true;
     let e = shhdrop_salon::Error::CleJetonsInvalide;
     assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Moteur(e)));
@@ -1336,7 +1353,7 @@ fn cle_de_jetons_mal_signee_refusee_aucun_jeton_demande() {
 #[test]
 fn reserve_vide_recherches_simultanees_un_seul_remplissage() {
     let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
+    let mut a = sans_reserve(&mut srv);
     let mut actions = Vec::new();
     let mut demandes = Vec::new();
     for _ in 0..3 {
@@ -1351,7 +1368,7 @@ fn reserve_vide_recherches_simultanees_un_seul_remplissage() {
     assert_eq!(srv.compter(JETONS), 1);
     assert_eq!(srv.compter(FENETRE), 1);
     // 5 jetons de recherche par lot, aucun de demande ; un seul dépensé.
-    assert_eq!((srv.emis, srv.depenses.len()), ([5, 0], 1));
+    assert_eq!((srv.emis, srv.depenses.len()), ([2, 3], 1));
 }
 
 #[test]
@@ -1472,7 +1489,7 @@ fn suggestions_300_ms_apres_la_frappe_une_requete_par_rafale_rien_sous_3_caracte
 #[test]
 fn emetteur_des_jetons_autre_que_l_hote_du_site_refuse_aucun_jeton_demande() {
     let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
+    let mut a = sans_reserve(&mut srv);
     srv.emetteur = "ailleurs.test";
     assert_eq!(a.chercher(&mut srv, "bob").err(), Some(INVALIDE));
     assert_eq!(srv.compter(JETONS), 0);
@@ -1481,7 +1498,7 @@ fn emetteur_des_jetons_autre_que_l_hote_du_site_refuse_aucun_jeton_demande() {
 #[test]
 fn jeton_refuse_la_reserve_est_jetee_de_nouveaux_jetons_sont_demandes() {
     let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
+    let mut a = sans_reserve(&mut srv);
     // Le serveur refuse le premier jeton présenté (il le tient pour déjà dépensé).
     let (demande, actions) = a.lancer_recherche("bob", None);
     let mut file = actions;
@@ -1508,11 +1525,9 @@ fn jeton_refuse_la_reserve_est_jetee_de_nouveaux_jetons_sont_demandes() {
     assert_eq!(srv.compter(JETONS), 1);
     assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
     assert_eq!(srv.compter(JETONS), 2);
-    // Sans refus, la réserve sert jusqu'au bout : 5 fenêtres par lot.
-    for _ in 0..4 {
-        srv.maintenant += 120_000;
-        assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
-    }
+    // Sans refus, la réserve sert jusqu'au bout : 2 fenêtres par lot.
+    srv.maintenant += 120_000;
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
     assert_eq!(srv.compter(JETONS), 2);
     srv.maintenant += 120_000;
     assert!(a.chercher(&mut srv, "bob").unwrap().is_none());
@@ -1534,7 +1549,7 @@ fn jetons_verifies_par_la_cle_publique_jamais_rejoues_ni_reliables() {
         assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
     }
     assert_eq!(srv.depenses.len(), 14);
-    assert_eq!(srv.emis, [10, 9]);
+    assert_eq!(srv.emis, [10, 12]);
     let requetes = srv.journal.iter().filter(|x| x.contains(' '));
     let emissions = requetes.zip(&srv.corps).filter(|x| x.0 == JETONS);
     let emissions: Vec<_> = emissions.map(|x| x.1).collect();
@@ -1560,7 +1575,7 @@ fn jetons_verifies_par_la_cle_publique_jamais_rejoues_ni_reliables() {
 #[test]
 fn signatures_aveugles_fausses_refusees() {
     let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
+    let mut a = sans_reserve(&mut srv);
     srv.jetons_faux = true;
     assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Jeton));
     assert_eq!((srv.compter(FENETRE), srv.depenses.len()), (0, 0));
@@ -1574,7 +1589,7 @@ fn signatures_aveugles_fausses_refusees() {
 fn reseau_coupe_a_chaque_etape_d_une_recherche() {
     for (route, lots) in [(CLES_JETONS, 1), (JETONS, 2), (FENETRE, 1), (RECHERCHE, 1)] {
         let mut srv = Serveur::nouveau();
-        let mut a = App::compte(&mut srv, "alice");
+        let mut a = sans_reserve(&mut srv);
         srv.coupee = Some(route);
         assert_eq!(
             a.chercher(&mut srv, "alice").err(),
@@ -1621,7 +1636,7 @@ fn qr_du_compte_et_fiche_du_qr_scanne() {
     // Un KeyPackage ordinaire pris au scan, contre un jeton de demande (3 par lot).
     assert_eq!(r.fiche.kp.as_ref(), Some(&publies[1]));
     assert_eq!(srv.fiches["bob"].kps.len(), 19);
-    assert_eq!((srv.emis, srv.depenses.len()), ([5, 3], 2));
+    assert_eq!((srv.emis, srv.depenses.len()), ([4, 6], 2));
     assert_eq!(srv.compter(FENETRE), 1);
     // Le secret du QR ne part jamais.
     for corps in &srv.corps {
@@ -1680,12 +1695,14 @@ fn jeton_de_demande_refuse_reserve_jetee() {
         Some(refus(403, "jeton"))
     );
     srv.spki = spki;
-    assert_eq!(srv.emis, [5, 3]);
+    assert_eq!(srv.emis, [4, 6]);
     assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
-    assert_eq!(srv.emis, [5, 6]);
+    // Repli : les deux sortes regarnies d'un coup (1 de recherche, 3 de demande).
+    assert_eq!(srv.emis, [5, 9]);
     srv.maintenant += 120_000;
     assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
-    assert_eq!(srv.emis, [5, 6]);
+    // Repli : les deux sortes regarnies d'un coup (1 de recherche, 3 de demande).
+    assert_eq!(srv.emis, [5, 9]);
 }
 
 /// Fermée pendant des recherches : celle en cours, celles en file et la frappe en attente sont
@@ -1706,19 +1723,23 @@ fn fermer_pendant_des_recherches() {
     assert_eq!(a.suggestions.remove(&d3), Some(Err(Erreur::Ferme)));
     let n = srv.journal.len();
     a.derouler(&mut srv, actions);
-    assert_eq!(srv.journal[n..], [CLES_JETONS]);
+    assert_eq!(srv.journal[n..], [FENETRE]);
     a.attendre(&mut srv, 300);
-    assert_eq!(srv.journal[n..], [CLES_JETONS]);
+    assert_eq!(srv.journal[n..], [FENETRE]);
     // Ensuite : tout est refusé, rien ne part.
     assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Ferme));
+    let reveil = a.reveil;
     let d = a.frapper(&mut srv, "ali");
     assert_eq!(a.suggestions.remove(&d), Some(Err(Erreur::Ferme)));
-    assert_eq!(a.reveil, None);
+    assert_eq!(a.reveil, reveil);
+    // Le réveil de la réserve, demandé avant la fermeture, ne fait plus rien partir.
+    a.attendre(&mut srv, 400_000);
+    assert_eq!(srv.journal[n..], [FENETRE]);
     assert_eq!(
         a.chercher_qr(&mut srv, "shg1:AAAA").err(),
         Some(Erreur::Ferme)
     );
-    assert_eq!(srv.journal[n..], [CLES_JETONS]);
+    assert_eq!(srv.journal[n..], [FENETRE]);
 }
 
 /// Le jeton qu'une création de conversation demande vient de la réserve des contacts (3 jetons de
@@ -1739,7 +1760,7 @@ fn jeton_d_une_creation_pris_dans_la_reserve() {
         pseudo: "bob".into(),
     }));
     a.derouler(&mut srv, actions);
-    assert_eq!((srv.emis, srv.compter(JETONS)), ([0, 3], 1));
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 6], 2));
     let [trame] = &a.creations[..] else {
         panic!("une création attendue");
     };
@@ -1751,13 +1772,14 @@ fn jeton_d_une_creation_pris_dans_la_reserve() {
 #[test]
 fn creation_sans_jeton_refusee() {
     let mut srv = Serveur::nouveau();
-    let mut a = App::compte(&mut srv, "alice");
     let b = App::compte(&mut srv, "bob");
+    // Annuaire injoignable pour les jetons : l'inscription réussit tout de même, sans réserve.
+    srv.coupee = Some(CLES_JETONS);
+    let mut a = App::compte(&mut srv, "alice");
     let nous = unb64u(a.etat()["identite"].as_str().unwrap()).unwrap();
     let nous = IdentiteCompte::importer(&nous).unwrap();
     let kp = &srv.fiches["bob"].kps[1];
     let (c, _) = shhdrop_salon::creer_conversation(&nous, kp, &b.ik()).unwrap();
-    srv.coupee = Some(CLES_JETONS);
     let actions = a.envoyer(Evenement::Conversations(conversations::Evenement::Creer {
         demande: 7,
         conversation: Box::new(c),
@@ -1770,4 +1792,50 @@ fn creation_sans_jeton_refusee() {
         a.conv_reponses.remove(&7),
         Some(Err(conversations::Erreur::Refuse))
     );
+}
+
+/// La réserve est remplie à l'ouverture, bien avant d'être dépensée ; après une dépense elle est
+/// regarnie plus tard (1 min et un tirage), jamais dans la foulée.
+#[test]
+fn reserve_remplie_d_avance_regarnie_apres_un_delai() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let qr = b.m.mon_qr().unwrap();
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 6], 2));
+    // Recherche et QR : jetons de la réserve, aucune émission.
+    a.alea = 1000;
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+    assert_eq!(a.reveil, Some(64_000));
+    a.reveil = None;
+    assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
+    // Un seul remplissage prévu pour les deux dépenses.
+    assert_eq!(a.reveil, None);
+    a.reveil = Some(64_000);
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 6], 2));
+    a.attendre(&mut srv, 63_999);
+    assert!(a.envoyer(Evenement::Heure).is_empty());
+    assert_eq!(srv.compter(JETONS), 2);
+    // À l'échéance : ce qui a été dépensé, pas plus (1 de recherche, 1 de demande).
+    a.attendre(&mut srv, 1);
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([5, 7], 3));
+    // Pleine : un réveil de plus ne demande rien.
+    assert!(a.envoyer(Evenement::Heure).is_empty());
+    // Une autre inscription de la même page non plus.
+    let n = srv.journal.len();
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert_eq!(srv.journal[n..], [ENTREE]);
+}
+
+/// Remplissage d'avance raté : rien n'est signalé, la dépense suivante se replie sur une émission
+/// au dernier moment, qui regarnit les deux sortes.
+#[test]
+fn remplissage_d_avance_rate_repli_a_la_depense() {
+    let mut srv = Serveur::nouveau();
+    srv.coupee = Some(JETONS);
+    let mut a = App::compte(&mut srv, "alice");
+    srv.coupee = None;
+    assert_eq!(srv.emis, [0, 0]);
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([2, 3], 2));
 }
