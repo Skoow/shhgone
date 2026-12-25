@@ -1538,6 +1538,13 @@ fn texte() -> Value {
         ("emoji_875_donne_3500_octets", repeat("😀", 875)),
         ("emoji_876_donne_3504_octets", repeat("😀", 876)),
         ("drapeaux_regionaux_1000", repeat("🇫🇷", 1000)),
+        // Unicode 18 (unicode-segmentation 1.14.0) : un virama et la consonne qui suit se collent
+        // à ce qui précède, même sans consonne avant : 2 000 graphèmes (2 250 en Unicode 17).
+        (
+            "graphemes_2000_virama_sans_consonne_unicode_18",
+            json!({ "repeat": { "unit": hex("a\u{94D}\u{915}".as_bytes()), "n": 250, "then": hex("a".repeat(1750).as_bytes()) } }),
+        ),
+        ("seulement_marque_unicode_18", utf8("\u{5C8}")),
     ];
     cases
         .into_iter()

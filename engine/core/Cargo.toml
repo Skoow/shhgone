@@ -23,7 +23,7 @@ subtle = { version = "2.6", default-features = false }
 unicode-normalization = { version = "0.1", default-features = false }
 # Pseudo (compte v2 et salon, spec §39.4 point 4) : graphèmes (UAX #29), squelette UTS #39. Aucune crate nouvelle : mêmes versions exactes que shhdrop-salon, qui les
 # utilisait déjà (règle du pseudo tenue ici pour n'en avoir qu'une copie).
-unicode-segmentation = "=1.13.3"
+unicode-segmentation = "=1.14.0"
 unicode-security = "=0.1.3"
 zeroize = { version = "1.9", default-features = false, features = ["alloc"] }
 # Jetons anonymes (Privacy Pass, RSA aveugle ; conception du paiement §7, §12) : exception écrite dans
