@@ -1475,7 +1475,7 @@ Aucune construction maison : HKDF-SHA-256 et AES-256-GCM de WebCrypto, aléa de 
 - **Création** : preuve de travail (§22 ; , retiré le 24 novembre) ; 10 comptes par jour par connexion (/64) et 100 par /48 ou par IPv4 (3 et 10 avant le 7 décembre ; compteurs mémoire sur les clés HMAC du jour, §9.5texte corrigé le 24 décembre 2026 pour dire ce que fait le code, D42-120) ; plafond global `SHH_ACCOUNTS_MAX` (10 000 par défaut).
 - **Cérémonies** : défis WebAuthn en mémoire, usage unique, 2 min ; 600 requêtes de compte par minute par connexion (limite commune de §4, 429 `rate`) ; connexion de secours : 10 essais par heure par connexion.
 - **Coffre** : `B` ≤ 1 Mio ; 60 écritures par heure par compte (compteur mémoire par `H`, oublié chaque heure) ; 10 passkeys au plus par compte.
-- **Comptes abandonnés** : effacés quand `seen_month` a plus de 13 mois ; compte créé dont `B` est resté vide : effacé au bout de 30 jours (au mois près).
+- **Comptes abandonnés** : effacés quand `seen_month` a plus de 13 mois. Un compte créé puis abandonné reste donc 13 mois : le serveur ne voit que des coffres chiffrés et ne peut pas savoir qu'un compte est vide (règle des 30 jours retirée, décision du propriétaire, 25 décembre 2026).
 
 ### 37.6 Plusieurs appareils, récupération, suppression
 
