@@ -269,12 +269,44 @@ retour, le Commit en attente la retient déjà ; ligne gardée comme sur le site
 Visibilité ouverte dans `shhdrop-salon`, sans changement de comportement : `message::effacer`, exportée
 `effacer_json` (`Strict` n'a pas été nécessaire : l'état gardé se lit comme sur le site, `JSON.parse`).
 
+## Quatrième tranche, part 1 : requêtes de l'annuaire
+
+`src/annuaire.rs` (`shhdrop_messagerie::annuaire`), porté de `web/src/contacts/api.ts`. Rien ne part du moteur :
+chaque fonction décrit une requête (`Requete` : méthode, route sous `/api/`, session ou non, corps JSON ou brut,
+jeton pour l'en-tête `Authorization: PrivateToken token=…`), que l'app envoie telle quelle (un seul essai, sans
+redirection ni cache) ; elle rend `Reponse { statut, date_ms, corps }`, lue ici par la fonction `lire_*` de la
+route. Erreurs : `ReponseInvalide` (2xx mal formée), `Serveur { statut, code }` (`error` du serveur, sinon
+`http_<statut>`) ; la coupure réseau reste à l'app.
+
+- Les 12 routes : clé de l'annuaire, entrée (session), KeyPackages (session), clés de jetons, émission de jetons
+  (session), fenêtre de recherche, recherche, suggestions, clé par boîte, dépôt (octets bruts, jeton dans
+  l'en-tête), relevé, accusé. Session pour ces trois-là seulement.
+- Lecture stricte comme sur le site : base64url sans bourrage, tailles exactes (`ik` 32, certificat 64, boîte et
+  fenêtre 16, signature 64), fiche avec KeyPackage seulement là où il est attendu, relevé de 32 dépôts au plus
+  dont le dernier vient après le curseur, jetons rendus en même nombre que demandés, jour du serveur lu de
+  l'en-tête `Date` (donné par l'app en millisecondes) et obligatoire là où il sert.
+- Le corps JSON peut porter `s_boite` : tampon effacé quand il est lâché, arbre JSON effacé ; `Requete` n'a pas
+  de `Debug`.
+- Écarts voulus avec le site : un entier écrit `5.0` ou `1e3` est refusé ; une date de clé de jetons hors
+  calendrier (`2026-02-30`) aussi.
+
+Tests : `tests/annuaire.rs`, 8 tests (corps exact de chaque requête, session, refus de chaque champ). Pas de
+vecteurs communs avec le site pour l'instant : `web/` n'est pas touché par cette tranche.
+
 ## Ce qui reste, dans l'ordre proposé
 
 1. **Boîte d'envoi et conversations** (`web/src/messagerie/conversations.ts`, 958 lignes ; 72 tests dans
    `conversations.test.ts`) : faite, parts 1 à 4 (voir « Troisième tranche »).
-2. **Contacts** (`web/src/contacts/contacts.ts`, 682 lignes) : inscription à l'annuaire, fenêtre de recherche,
-   QR, envoi et relève des demandes, décisions, KeyPackages. Événements nouveaux : réponses HTTP de l'annuaire.
+2. **Contacts** (`web/src/contacts/contacts.ts`, 704 lignes ; 27 tests dans `contacts.test.ts`) : part 1 faite
+   (requêtes de l'annuaire). Restent, sur la machine `contacts.rs` (événements : réponses HTTP, écritures du coffre
+   et de l'enregistrement de l'appareil) :
+   - part 2 : inscription (identité, boîte et QR au coffre ; trousseau tourné, gardé au coffre avant la
+     publication, puis marqué publié ; entrée écrite et vérifiée ; identité d'appareil gardée avec ses
+     KeyPackages avant leur publication ; ouverture des conversations) ;
+   - part 3 : jetons (clé du jour vérifiée, signatures aveugles de `shhdrop_core::jetons`), fenêtre de
+     recherche, recherche, suggestions, QR ;
+   - part 4 : envoi d'une demande (branché sur `Creer` des conversations), relève, règles, demandes croisées
+     (`Remplacee`), décisions, renouvellement des KeyPackages.
 3. **Coffres** (`web/src/account/vaults.ts`, 453 lignes) : coffre privé et coffre de profil (forme
    `compte-v3.json`), écriture conditionnelle (`if_gen`), fusion après un 409, refus du retour en arrière.
 4. **Appels** (`web/src/messagerie/appels.ts`, 121 lignes, et `web/src/salon/appel.ts`) : places, un seul appel
@@ -296,4 +328,5 @@ cargo test -p shhdrop-messagerie --locked
 SHH_GEN_CLIENT_TRANSPORT=1 cargo test -p shhdrop-messagerie --test transport   # réécrit les vecteurs
 SHH_GEN_ETAT_MESSAGERIE=1 cargo test -p shhdrop-messagerie --test etat         # réécrit etat-messagerie-v1.json
 cargo test -p shhdrop-messagerie --test conversations                            # deux appareils, faux serveur
+cargo test -p shhdrop-messagerie --test annuaire                                 # requêtes de l'annuaire
 ```

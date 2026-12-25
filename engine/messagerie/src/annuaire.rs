@@ -1,0 +1,489 @@
+//! Requêtes de l'annuaire et des demandes de contact, portées de `web/src/contacts/api.ts`
+//! (conception messagerie 2026-12-14 §6 ; serveur : `server/internal/api/handlers_annuaire.go`).
+//! Rien ne part d'ici : chaque fonction décrit une requête ([`Requete`]) que l'app envoie telle
+//! quelle, un seul essai, sans suivre de redirection ni garder de cache ; elle rend la réponse
+//! ([`Reponse`]), lue ici, strictement.
+//!
+//! - JSON strict, octets en base64url sans bourrage, rien de secret dans la route (la boîte de
+//!   demandes est publique).
+//! - Session (`Requete::session`, en-tête donné par l'app) : seulement `PUT /entry`,
+//!   `POST /keypackages` et `POST /tokens`. Tout le reste part **sans** session.
+//! - Jeton (`Requete::jeton`) : `Authorization: PrivateToken token=<base64url>`.
+//! - Jour du serveur : en-tête `Date` de la réponse, que l'app donne en millisecondes depuis 1970
+//!   (`Reponse::date_ms`), jamais l'horloge de l'appareil.
+//! - Écart avec le site, voulu : un entier écrit avec une partie décimale (`5.0`) ou un exposant
+//!   est refusé ici ; une date de clé de jetons qui n'existe pas au calendrier aussi.
+use serde_json::{Map, Value, json};
+use shhdrop_core::encoding::{b64u, unb64u};
+use zeroize::Zeroizing;
+
+/// Dépôts rendus au plus par relevé (`annuaire.LotDemandes`) ; lot plein : relever après son
+/// dernier.
+pub const LOT_DEMANDES: usize = 32;
+const JOUR_MS: u64 = 86_400_000;
+/// 2^53 − 1 : plus grand entier sûr du JSON du site.
+const ENTIER_MAX: u64 = (1 << 53) - 1;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Methode {
+    Get,
+    Post,
+    Put,
+}
+
+/// Corps d'une requête. `Json` (`Content-Type: application/json`) peut porter `s_boite` : effacé
+/// quand il est lâché. `Brut` : `application/octet-stream`.
+#[derive(Clone, PartialEq, Eq)]
+pub enum Corps {
+    Aucun,
+    Json(Zeroizing<Vec<u8>>),
+    Brut(Vec<u8>),
+}
+
+/// Requête à envoyer à `<origine>/api/<route>`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Requete {
+    pub methode: Methode,
+    pub route: String,
+    pub session: bool,
+    pub corps: Corps,
+    pub jeton: Option<Vec<u8>>,
+}
+
+/// Réponse reçue ; `date_ms` : en-tête `Date`, s'il se lit.
+pub struct Reponse<'a> {
+    pub statut: u16,
+    pub date_ms: Option<u64>,
+    pub corps: &'a [u8],
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Erreur {
+    /// Réponse 2xx mal formée.
+    ReponseInvalide,
+    /// Réponse non 2xx : `code` du serveur, sinon `http_<statut>`.
+    Serveur { statut: u16, code: String },
+}
+
+type Resultat<T> = Result<T, Erreur>;
+/// Signatures aveugles d'une sorte de jetons.
+pub type Signatures = Vec<Vec<u8>>;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Niveau {
+    Trouvable,
+    Code,
+    Introuvable,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sorte {
+    Recherche,
+    Demande,
+}
+
+/// De quoi trouver la clé et sceller une demande pour un compte (`jour_cle` : jour de création de
+/// la clé de demandes), et le jour du serveur ; `kp` : un KeyPackage du compte (clé par boîte).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Fiche {
+    pub ik: [u8; 32],
+    pub cle_demandes: Vec<u8>,
+    pub jour_cle: u32,
+    pub cert_cle: [u8; 64],
+    pub boite: [u8; 16],
+    pub jour: u32,
+    pub kp: Option<Vec<u8>>,
+}
+
+/// Clé de jetons publiée, **non vérifiée** (`shhdrop_salon::verifier_cle_jetons`).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CleJetons {
+    pub jour: u32,
+    pub sorte: Sorte,
+    pub spki: Vec<u8>,
+    pub sig: [u8; 64],
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Depot {
+    pub n: u64,
+    pub demande: Vec<u8>,
+    pub jour: u32,
+}
+
+/// `s_boite` : SECRET du compte, preuve de propriété de la boîte de demandes.
+pub struct Ecriture<'a> {
+    pub pseudo: &'a str,
+    pub ik: &'a [u8; 32],
+    pub cle_demandes: &'a [u8],
+    pub jour_cle: u32,
+    pub cert_cle: &'a [u8; 64],
+    pub s_boite: &'a [u8; 32],
+    pub niveau: Niveau,
+    pub code: Option<&'a str>,
+}
+
+fn requete(methode: Methode, route: String, session: bool, corps: Option<Value>) -> Requete {
+    let corps = match corps {
+        None => Corps::Aucun,
+        Some(mut v) => {
+            let octets = Zeroizing::new(v.to_string().into_bytes());
+            effacer(&mut v);
+            Corps::Json(octets)
+        }
+    };
+    Requete {
+        methode,
+        route,
+        session,
+        corps,
+        jeton: None,
+    }
+}
+
+/// Chaînes de l'arbre effacées (`s_boite`).
+fn effacer(v: &mut Value) {
+    use zeroize::Zeroize;
+    match v {
+        Value::String(s) => s.zeroize(),
+        Value::Array(l) => l.iter_mut().for_each(effacer),
+        Value::Object(o) => o.values_mut().for_each(effacer),
+        _ => {}
+    }
+}
+
+fn liste(l: &[Vec<u8>]) -> Vec<String> {
+    l.iter().map(|x| b64u(x)).collect()
+}
+
+/// Clé publique Ed25519 de l'annuaire (entrées signées, clés de jetons) : [`lire_cle_annuaire`].
+pub fn cle_annuaire() -> Requete {
+    requete(Methode::Get, "directory/key".into(), false, None)
+}
+
+/// Entrée du compte (session) : [`lire_entree`].
+pub fn ecrire_entree(e: &Ecriture) -> Requete {
+    let mut corps = json!({
+        "pseudo": e.pseudo,
+        "ik": b64u(e.ik),
+        "cle_demandes": b64u(e.cle_demandes),
+        "jour_cle": e.jour_cle,
+        "cert_cle": b64u(e.cert_cle),
+        "s_boite": b64u(e.s_boite),
+        "niveau": match e.niveau {
+            Niveau::Trouvable => "trouvable",
+            Niveau::Code => "code",
+            Niveau::Introuvable => "introuvable",
+        },
+    });
+    if let Some(code) = e.code {
+        corps["code"] = code.into();
+    }
+    requete(Methode::Put, "directory/entry".into(), true, Some(corps))
+}
+
+/// Remplace les KeyPackages publiés du compte (session) ; `dernier` : rang de celui de dernier
+/// recours. Réponse : [`lire_rien`].
+pub fn poser_key_packages(kps: &[Vec<u8>], dernier: u32) -> Requete {
+    let corps = json!({ "kps": liste(kps), "dernier_recours": dernier });
+    requete(
+        Methode::Post,
+        "directory/keypackages".into(),
+        true,
+        Some(corps),
+    )
+}
+
+/// Clés de jetons publiées (aujourd'hui à J+7) : [`lire_cles_jetons`].
+pub fn cles_jetons() -> Requete {
+    requete(Methode::Get, "directory/token-keys".into(), false, None)
+}
+
+/// Signatures aveugles (session) des demandes de jetons : [`lire_jetons`].
+pub fn emettre_jetons(recherche: &[Vec<u8>], demande: &[Vec<u8>]) -> Requete {
+    let corps = json!({ "recherche": liste(recherche), "demande": liste(demande) });
+    requete(Methode::Post, "directory/tokens".into(), true, Some(corps))
+}
+
+/// Fenêtre de recherche (jeton de recherche) : 2 min de suggestions et de recherches ;
+/// [`lire_fenetre`].
+pub fn ouvrir_fenetre(jeton: &[u8]) -> Requete {
+    let corps = json!({ "jeton": b64u(jeton) });
+    requete(Methode::Post, "directory/window".into(), false, Some(corps))
+}
+
+/// Recherche par pseudo, dans une fenêtre ; `code` seulement s'il a été saisi ; [`lire_fiche`]
+/// sans KeyPackage.
+pub fn rechercher(pseudo: &str, code: Option<&str>, fenetre: &[u8; 16]) -> Requete {
+    let mut corps = json!({ "pseudo": pseudo, "fenetre": b64u(fenetre) });
+    if let Some(code) = code {
+        corps["code"] = code.into();
+    }
+    requete(Methode::Post, "directory/search".into(), false, Some(corps))
+}
+
+/// Suggestions, dans une fenêtre : 5 pseudos au plus de comptes « trouvables » ;
+/// [`lire_suggestions`].
+pub fn suggerer(debut: &str, fenetre: &[u8; 16]) -> Requete {
+    let corps = json!({ "debut": debut, "fenetre": b64u(fenetre) });
+    requete(
+        Methode::Post,
+        "directory/suggest".into(),
+        false,
+        Some(corps),
+    )
+}
+
+/// Fiche et KeyPackage par la boîte de demandes (jeton de demande) ; [`lire_fiche`] avec
+/// KeyPackage.
+pub fn cle_par_boite(boite: &[u8; 16], jeton: &[u8]) -> Requete {
+    let corps = json!({ "jeton": b64u(jeton) });
+    let route = format!("requests/{}/key", b64u(boite));
+    requete(Methode::Post, route, false, Some(corps))
+}
+
+/// Dépôt d'une demande scellée (jeton de demande, dans l'en-tête) ; [`lire_rien`].
+pub fn deposer(boite: &[u8; 16], demande: &[u8], jeton: &[u8]) -> Requete {
+    Requete {
+        methode: Methode::Post,
+        route: format!("requests/{}", b64u(boite)),
+        session: false,
+        corps: Corps::Brut(demande.to_vec()),
+        jeton: Some(jeton.to_vec()),
+    }
+}
+
+/// Lot de dépôts de la boîte après le dépôt `apres` (jour, numéro), preuve `s_boite` ;
+/// [`lire_releve`].
+pub fn relever(boite: &[u8; 16], s_boite: &[u8; 32], apres: Option<(u32, u64)>) -> Requete {
+    let mut corps = json!({ "s_boite": b64u(s_boite) });
+    if let Some((jour, n)) = apres {
+        corps["apres"] = json!({ "jour": jour, "n": n });
+    }
+    let route = format!("requests/{}/read", b64u(boite));
+    requete(Methode::Post, route, false, Some(corps))
+}
+
+/// Efface des dépôts relevés, preuve `s_boite` ; [`lire_rien`].
+pub fn acquitter(boite: &[u8; 16], s_boite: &[u8; 32], ns: &[u64]) -> Requete {
+    let corps = json!({ "s_boite": b64u(s_boite), "n": ns });
+    let route = format!("requests/{}/ack", b64u(boite));
+    requete(Methode::Post, route, false, Some(corps))
+}
+
+// ---------------------------------------------------------------- réponses
+
+const INVALIDE: Erreur = Erreur::ReponseInvalide;
+
+/// Objet JSON d'une réponse 2xx ; sinon l'erreur du serveur.
+fn objet(r: &Reponse) -> Resultat<Map<String, Value>> {
+    let v = serde_json::from_slice::<Value>(r.corps);
+    if !(200..300).contains(&r.statut) {
+        let code = v
+            .ok()
+            .and_then(|v| Some(v.get("error")?.as_str()?.to_owned()));
+        return Err(Erreur::Serveur {
+            statut: r.statut,
+            code: code.unwrap_or_else(|| format!("http_{}", r.statut)),
+        });
+    }
+    match v {
+        Ok(Value::Object(o)) => Ok(o),
+        _ => Err(INVALIDE),
+    }
+}
+
+fn jour_de(r: &Reponse) -> Resultat<u32> {
+    let ms = r.date_ms.filter(|ms| *ms > 0).ok_or(INVALIDE)?;
+    u32::try_from(ms / JOUR_MS).map_err(|_| INVALIDE)
+}
+
+fn dec(v: Option<&Value>) -> Resultat<Vec<u8>> {
+    let s = v.and_then(Value::as_str).ok_or(INVALIDE)?;
+    unb64u(s).map_err(|_| INVALIDE)
+}
+
+fn tab<const N: usize>(v: Option<&Value>) -> Resultat<[u8; N]> {
+    dec(v)?.try_into().map_err(|_| INVALIDE)
+}
+
+fn jour(v: Option<&Value>) -> Resultat<u32> {
+    let n = v.and_then(Value::as_u64).ok_or(INVALIDE)?;
+    u32::try_from(n).map_err(|_| INVALIDE)
+}
+
+pub fn lire_cle_annuaire(r: &Reponse) -> Resultat<[u8; 32]> {
+    tab(objet(r)?.get("cle"))
+}
+
+/// L'entrée signée (à vérifier : `shhdrop_salon::lire_entree_signee`) et le jour du serveur.
+pub fn lire_entree(r: &Reponse) -> Resultat<(Vec<u8>, u32)> {
+    Ok((dec(objet(r)?.get("entree"))?, jour_de(r)?))
+}
+
+/// Réponse sans contenu utile : un objet JSON tout de même.
+pub fn lire_rien(r: &Reponse) -> Resultat<()> {
+    objet(r).map(|_| ())
+}
+
+/// Jours depuis 1970 d'une date `AAAA-MM-JJ` du calendrier grégorien (Howard Hinnant,
+/// `days_from_civil`).
+fn jour_iso(s: &str) -> Option<u32> {
+    let b = s.as_bytes();
+    let chiffres = |p: &[u8]| p.iter().all(u8::is_ascii_digit);
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    if !(chiffres(&b[..4]) && chiffres(&b[5..7]) && chiffres(&b[8..])) {
+        return None;
+    }
+    let (a, m, j): (i64, i64, i64) = (
+        s[..4].parse().ok()?,
+        s[5..7].parse().ok()?,
+        s[8..].parse().ok()?,
+    );
+    let bissextile = a % 4 == 0 && (a % 100 != 0 || a % 400 == 0);
+    let jours = match m {
+        2 if bissextile => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return None,
+    };
+    if !(1..=jours).contains(&j) {
+        return None;
+    }
+    let a = if m <= 2 { a - 1 } else { a };
+    let ere = a.div_euclid(400);
+    let annee = a.rem_euclid(400);
+    let rang = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + j - 1;
+    let jour_ere = annee * 365 + annee / 4 - annee / 100 + rang;
+    u32::try_from(ere * 146_097 + jour_ere - 719_468).ok()
+}
+
+/// L'émetteur et les clés, **non vérifiés** : l'émetteur se compare à l'hôte du site, chaque clé
+/// passe par `shhdrop_salon::verifier_cle_jetons`.
+pub fn lire_cles_jetons(r: &Reponse) -> Resultat<(String, Vec<CleJetons>)> {
+    let o = objet(r)?;
+    let emetteur = o.get("emetteur").and_then(Value::as_str).ok_or(INVALIDE)?;
+    let cles = o.get("cles").and_then(Value::as_array).ok_or(INVALIDE)?;
+    if o.get("v").and_then(Value::as_u64) != Some(1) {
+        return Err(INVALIDE);
+    }
+    let cle = |c: &Value| {
+        let x = c.as_object()?;
+        Some(CleJetons {
+            jour: jour_iso(x.get("jour")?.as_str()?)?,
+            sorte: match x.get("sorte")?.as_str()? {
+                "recherche" => Sorte::Recherche,
+                "demande" => Sorte::Demande,
+                _ => return None,
+            },
+            spki: dec(x.get("spki")).ok()?,
+            sig: tab(x.get("sig")).ok()?,
+        })
+    };
+    let cles: Option<Vec<_>> = cles.iter().map(cle).collect();
+    Ok((emetteur.to_owned(), cles.ok_or(INVALIDE)?))
+}
+
+/// Signatures aveugles de `recherche` puis `demande` demandes, dans l'ordre : (recherche,
+/// demande).
+pub fn lire_jetons(
+    r: &Reponse,
+    recherche: usize,
+    demande: usize,
+) -> Resultat<(Signatures, Signatures)> {
+    let o = objet(r)?;
+    let lire = |cle: &str, n: usize| {
+        let l = o.get(cle).and_then(Value::as_array).ok_or(INVALIDE)?;
+        if l.len() != n {
+            return Err(INVALIDE);
+        }
+        l.iter().map(|v| dec(Some(v))).collect::<Resultat<Vec<_>>>()
+    };
+    Ok((lire("recherche", recherche)?, lire("demande", demande)?))
+}
+
+pub fn lire_fenetre(r: &Reponse) -> Resultat<[u8; 16]> {
+    tab(objet(r)?.get("fenetre"))
+}
+
+/// `None` : personne (pseudo ou boîte inconnus). `kp` : la réponse doit porter un KeyPackage
+/// (clé par boîte) ; sinon elle ne doit pas en porter.
+pub fn lire_fiche(r: &Reponse, kp: bool) -> Resultat<Option<Fiche>> {
+    let o = objet(r)?;
+    match o.get("trouve") {
+        Some(Value::Bool(false)) => return Ok(None),
+        Some(Value::Bool(true)) if o.contains_key("kp") == kp => {}
+        _ => return Err(INVALIDE),
+    }
+    Ok(Some(Fiche {
+        ik: tab(o.get("ik"))?,
+        cle_demandes: dec(o.get("cle_demandes"))?,
+        jour_cle: jour(o.get("jour_cle"))?,
+        cert_cle: tab(o.get("cert_cle"))?,
+        boite: tab(o.get("boite"))?,
+        jour: jour_de(r)?,
+        kp: if kp { Some(dec(o.get("kp"))?) } else { None },
+    }))
+}
+
+pub fn lire_suggestions(r: &Reponse) -> Resultat<Vec<String>> {
+    let o = objet(r)?;
+    let l = o.get("pseudos").and_then(Value::as_array).ok_or(INVALIDE)?;
+    let pseudos: Option<Vec<_>> = l.iter().map(|p| Some(p.as_str()?.to_owned())).collect();
+    pseudos.ok_or(INVALIDE)
+}
+
+/// Les dépôts, avec leur jour de dépôt, et le jour du serveur. Refus : plus de
+/// [`LOT_DEMANDES`] dépôts, ou dernier dépôt pas après `apres` (un serveur qui ne finit pas).
+pub fn lire_releve(r: &Reponse, apres: Option<(u32, u64)>) -> Resultat<(Vec<Depot>, u32)> {
+    let o = objet(r)?;
+    let l = o
+        .get("demandes")
+        .and_then(Value::as_array)
+        .ok_or(INVALIDE)?;
+    let depot = |d: &Value| {
+        let x = d.as_object().ok_or(INVALIDE)?;
+        let n = x.get("n").and_then(Value::as_u64);
+        Ok(Depot {
+            n: n.filter(|n| *n <= ENTIER_MAX).ok_or(INVALIDE)?,
+            demande: dec(x.get("demande"))?,
+            jour: jour(x.get("jour"))?,
+        })
+    };
+    let depots = l.iter().map(depot).collect::<Resultat<Vec<_>>>()?;
+    let recule = |z: &Depot| apres.is_some_and(|a| (z.jour, z.n) <= a);
+    if depots.len() > LOT_DEMANDES || depots.last().is_some_and(recule) {
+        return Err(INVALIDE);
+    }
+    Ok((depots, jour_de(r)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::jour_iso;
+
+    #[test]
+    fn jours_depuis_1970() {
+        assert_eq!(jour_iso("1970-01-01"), Some(0));
+        assert_eq!(jour_iso("1970-01-02"), Some(1));
+        assert_eq!(jour_iso("2000-03-01"), Some(11_017));
+        assert_eq!(jour_iso("2024-02-29"), Some(19_782));
+        assert_eq!(jour_iso("2026-12-25"), Some(20_812));
+        for faux in [
+            "2026-02-29",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-04-31",
+            "2026-1-01",
+            "1969-12-31",
+            "2026-12-25T",
+            "2026/12/25",
+            "+026-12-25",
+        ] {
+            assert_eq!(jour_iso(faux), None, "{faux}");
+        }
+    }
+}
