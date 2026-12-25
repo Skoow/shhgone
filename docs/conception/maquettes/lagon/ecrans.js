@@ -23,7 +23,7 @@ Object.assign(OPT, {
 });
 OPT.son = ["speaker-high", "Son des messages", ["Navette", "Comète", "Satellite", "Aucun"], 0, "Quand vous êtes tous les deux dans la discussion. Jamais si le téléphone est en silencieux, ou si la discussion est en sourdine."];
 const sonne = (x, recu) => { const i = OPT.son[3], h = OPT.horaires[3]; if (x.nom === "conversation" && enLigne && PRESENCE[x.qui]?.[0] === 1 && !x.muet[x.qui] && !(tard && h)) son(OPT.son[2][i], recu); };
-const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], accord: ["check", "Me demander avant", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], raccourci: ["camera", "Par 5 appuis sur l'appareil photo", false] };
+const SW = { ecrit: ["pencil-simple", "« écrit… »", true], enligne: ["eye", "En ligne", true], accord: ["check", "Me demander avant", true], apercu: ["link", "Aperçu des liens", true], ip: ["shield-check", "Masquer mon adresse IP en appel", false], nomnotif: ["bell", "Nom dans les notifications", false], sanstrace: ["eye-slash", "Cacher les noms de compte", false], vibre: ["vibrate", "Vibrations", true], strict: ["eye-slash", "Mode strict", false], raccourci: ["camera", "Appuis rapides sur l'appareil photo", false] };
 const rOpt = (k) => rg(OPT[k][0], OPT[k][1], OPT[k][2][OPT[k][3]], "opt").replace("<button", `<button data-o="${k}"`);
 const rSw = (k) => `<button role="switch" aria-checked="${SW[k][2]}" data-a="sw" data-o="${k}">${ic(SW[k][0])}<span>${SW[k][1]}</span><i class="int"></i></button>`;
 const STRICT = { opt: { trouver: 2, demander: 1, groupes: 0, photo: 0 }, sw: { accord: true, ecrit: false, enligne: false, apercu: false, ip: true, nomnotif: false } };
@@ -325,11 +325,12 @@ const ACT = {
   rappeler(x) { x.va("appel"); },
   retourne(x, b) { b.closest(".moimeme").classList.toggle("dos"); },
   // verrou
-  // « Tout effacer » : par Réglages, Compte, ou par cinq appuis rapides sur l'appareil photo (éteint par défaut), avec 3 s pour annuler.
+  // « Tout effacer » : par Réglages, Compte, ou par quatre appuis rapides ou plus sur l'appareil photo (éteint par défaut), avec 5 s pour annuler.
+  // Les appuis en trop, dans la précipitation, ne doivent pas toucher « Annuler » : l'écran les ignore pendant 1 s (app.js, « sourd »).
   toutsur(x) { x.sur("Tout effacer ?", "Tes messages chez les autres, toutes tes discussions sur ce téléphone, et tes groupes. Ton compte et tes contacts restent.", "Tout effacer", "toutva", "ferme"); },
   toutva(x) { x.ferme(); videTout = true; x.fils = {}; x.va("discussions"); x.dit("Tout est effacé"); },
   toutdans(x) {
-    x.feuille(`<h2>Tout effacer dans <b class="dans">3</b></h2>${gros("Annuler", "ferme")}`); const n = $(".dans", x.el);
+    x.feuille(`<h2>Tout effacer dans <b class="dans">5</b></h2>${gros("Annuler", "ferme")}`); const n = $(".dans", x.el);
     const h = setInterval(() => { if (!n.isConnected || !x.el.classList.contains("ouvert")) return clearInterval(h); if (--n.textContent <= 0) { clearInterval(h); ACT.toutva(x); } }, 1000);
   },
   // Ce qui n'est pas encore effacé dans cette conversation, et les groupes partagés avec la personne.

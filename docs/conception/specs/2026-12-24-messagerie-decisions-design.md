@@ -387,9 +387,23 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   qu'on a envoyés ; supprime toutes ses conversations sur ce téléphone ; quitte tous ses groupes. Le compte et les contacts
   restent. Ce que les autres ont écrit reste chez eux. Place : Réglages, Compte, avec une confirmation. Limites : celles du
   §12, effacement chez l'autre ; un téléphone éteint n'efface qu'une fois rallumé et connecté.
-  **Raccourci** (validé le 25 décembre) : cinq appuis rapides sur le bouton appareil photo **dans l'app**, éteint par défaut, activé dans
-  Réglages, puis trois secondes pour annuler. Le bouton physique du téléphone ne convient pas : iOS ne transmet ses appuis
-  qu'à une app qui filme, et cinq appuis sur le bouton latéral appellent les secours. Présentation (risque juridique,
+  **Raccourci dans l'app** (validé le 25 décembre, assoupli le même jour) : appuis rapides sur le bouton appareil photo,
+  éteint par défaut, activé dans Réglages, puis cinq secondes pour annuler (décision du 25 décembre). Quatre appuis rapprochés suffisent, les
+  suivants sont ignorés pendant une seconde pour ne pas toucher « Annuler ».
+  **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes à valider) :
+  - Android : les deux boutons de volume, pressés vite et mélangés (haut et bas, quatre fois ou plus en deux secondes).
+    Un seul bouton pressé en série sert tous les jours à baisser le son : il ne déclenche rien. Demande un service
+    permanent, avec sa notification. À prouver sur de vrais téléphones, écran éteint et musique d'une autre app comprise ;
+    la voie de l'accessibilité doit être acceptée par Google Play.
+  - iPhone : Apple ne transmet aucun appui de bouton à une app fermée. L'app fournit une action « Tout effacer » que la
+    personne attribue elle-même : toucher trois fois le dos du téléphone, ou bouton Action (iPhone 15 Pro et suivants, un appui
+    long). À prouver téléphone verrouillé : des développeurs signalent un déverrouillage demandé malgré tout.
+  - Partout : le téléphone vibre et affiche « Tout effacer dans 5 » avec un bouton « Annuler », cinq secondes, par-dessus
+    l'app en cours comme sur l'écran verrouillé, sans déverrouiller (décision du propriétaire, 25 décembre). iPhone : activité
+    en direct, pour que le bouton soit visible sans ouvrir la notification ; Android : notification prioritaire. Limite :
+    qui tient le téléphone peut aussi annuler. Ensuite, l'app efface d'abord ce téléphone, puis envoie la demande aux autres
+    (hors réseau : dès le retour du réseau). Pour cela, l'ordre d'effacement doit pouvoir partir sans Face ID.
+  - Cinq appuis sur le bouton latéral restent aux secours. Présentation (risque juridique,
   décision du 17 décembre) : contre un voleur ou un proche violent, jamais contre une autorité.
 
 ## 9 ter. Photo « Prise à l'instant » (décision du 24 décembre, D42-154, à concevoir)

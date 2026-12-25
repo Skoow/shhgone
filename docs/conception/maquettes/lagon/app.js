@@ -235,6 +235,7 @@ class App {
     if (nom === "appel") { this.salle = null; this.appel(); if (video) this.camera(); }
   }
   clic(e) {
+    if (Date.now() < this.sourd) return;
     if (this.glissee) { this.glissee = false; return; }
     if (this.long) { this.long = false; return; }
     const vue = e.target.closest(".b.photo .vue"); if (vue) return vision(this, `<img src="${vue.src}" alt="${vue.alt}">${marqueGrand(vue.closest(".b"))}${vue.closest(".moi") ? "" : `<button class="rond verre droite" data-a="enregistre" aria-label="Enregistrer la photo">${ic("download-simple")}</button>`}`, null, "", vue);
@@ -246,8 +247,8 @@ class App {
     const a = b.dataset.a; if (!a) return;
     if (a === "photo" && SW.raccourci[2] && !this.seul) {
       clearTimeout(this.appuis?.t); const n = (this.appuis?.n || 0) + 1;
-      if (n === 5) { this.appuis = null; return ACT.toutdans(this); }
-      return void (this.appuis = { n, t: setTimeout(() => { this.appuis = null; this.seul = true; b.click(); this.seul = false; }, 280) });
+      if (n === 4) { this.sourd = Date.now() + 1000; this.appuis = null; return ACT.toutdans(this); }
+      return void (this.appuis = { n, t: setTimeout(() => { this.appuis = null; this.seul = true; b.click(); this.seul = false; }, 350) });
     }
     ({
       ouvrir: () => {
