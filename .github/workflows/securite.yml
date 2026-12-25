@@ -52,7 +52,7 @@ jobs:
       - name: govulncheck (Caddy)
         working-directory: deploy/caddy
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-  # Outils épinglés à la main, hors de portée de Dependabot (BuildKit, cosign, crane,
+  # Outils épinglés à la main, hors de portée de Dependabot (BuildKit, cosign, crane, ShellCheck,
   # govulncheck, cargo-audit, gosec, Semgrep, gitleaks) : deploy/outils-a-jour.sh échoue si une version plus récente est
   # publiée depuis au moins 7 jours.
   outils:
