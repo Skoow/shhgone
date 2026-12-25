@@ -67,16 +67,17 @@ const chemin = (p) => `M${p[0]} ${p[1]}C${p.slice(2, 8).join(" ")}C${p.slice(8).
 const SOURIRE = [20, 36, 22.2, 38.4, 24.9, 39.6, 28, 39.6, 31.1, 39.6, 33.8, 38.4, 36, 36], COCHE = pt3([17.5, 28.5], [24.5, 35.5], [39, 20.5]), X1 = pt3([19.5, 19.5], [28, 28], [36.5, 36.5]), NEZ = pt3([28, 21], [28, 31], [25.5, 31]), X2 = pt3([36.5, 19.5], [28, 28], [19.5, 36.5]);
 const tour = (t) => { const i = Math.min(3, Math.floor(t / 600)); return i + (i < 3 ? cede(borne((t - i * 600) / 460)) : 0); };
 function Face(hote, tel) {
-  hote.insertAdjacentHTML("beforeend", `<svg class="face" viewBox="0 0 56 56" aria-hidden="true"><rect class="fc" x="5" y="5" width="46" height="46" rx="13"/><path class="fo" d="M20 21v5M36 21v5"/><path class="fn"/><path class="fb"/><path class="fs" d="M16 0H40"/></svg>`);
-  const s = hote.lastElementChild, [fc, fo, fn, fb, fs] = s.children;
+  hote.insertAdjacentHTML("beforeend", `<svg class="face" viewBox="0 0 56 56" aria-hidden="true"><rect class="fc" x="5" y="5" width="46" height="46" rx="13"/><path class="fo" d="M20 21v5M36 21v5"/><path class="fn"/><path class="fb"/><path class="fs" d="M16 0H40"/><rect class="fr" x="5" y="5" width="46" height="46" rx="13"/></svg>`);
+  const s = hote.lastElementChild, [fc, fo, fn, fb, fs, fr] = s.children;
   return ({ o = 1, t = 0, vie = 0, ok = 0, ko = 0, x = 0 } = {}) => {
     const eo = cede(P(ok, .05, .75, droit)), ek = cede(ko), k = cede(P(ok, 0, .7, droit)), c = tel.c;
-    pos(s, o, mele(8 * (1 - o), -304, c), mele(1, .5, c) * (1 + .09 * Math.sin(Math.PI * P(ok, .25, .75, droit))), x);
+    pos(s, o * (1 - P(c, 0, .5, droit)), mele(8 * (1 - o), -70, c), mele(1, .8, c) * (1 + .09 * Math.sin(Math.PI * P(ok, .25, .75, droit))), x);
     s.style.color = `color-mix(in oklch,color-mix(in oklch,var(--txt),var(--pt) ${100 * P(ok, 0, .5, droit)}%),var(--err) ${100 * P(ko, 0, .5, droit)}%)`;
     fc.style.strokeDasharray = `${30.42 + 10 * k} ${10 - 10 * k}`; fc.style.strokeDashoffset = 25.42 + 5 * k - 40.42 * tour(t) * vie;
     fo.style.opacity = 1 - Math.max(P(ok, 0, .35, droit), P(ko, 0, .35, droit));
     fn.setAttribute("d", chemin(NEZ.map((v, i) => mele(v, X2[i], ek)))); fn.style.opacity = 1 - P(ok, 0, .35, droit);
     fb.setAttribute("d", chemin(SOURIRE.map((v, i) => v + (COCHE[i] - v) * eo + (X1[i] - v) * ek * (1 - eo))));
+    const w = P(ok, .35, .65, droit); fr.style.opacity = .5 * Math.sin(Math.PI * w) * (1 - w); fr.style.transform = `scale(${1 + .42 * pose(w)})`;
     fs.setAttribute("transform", `translate(0 ${28 - 12.5 * Math.cos(t / 290)})`); fs.style.opacity = .9 * vie * (1 - P(ok, 0, .2, droit)) * (1 - P(ko, 0, .2, droit));
   };
 }
@@ -84,26 +85,39 @@ function Face(hote, tel) {
 // Le logo : le S (tracé de lagon) et son point. Deux façons de le dessiner :
 // 1, le trait part du haut et descend, puis le point se pose ; 2, le S est là, éteint, et une lumière le traverse.
 function Logo(hote, n, id) {
-  hote.insertAdjacentHTML("beforeend", `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg${id}" gradientUnits="userSpaceOnUse" x1="0" x2="34"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="lm${id}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><g><rect x="-300" y="-150" width="300" height="400" fill="#fff"/><rect y="-150" width="34" height="400" fill="url(#lg${id})"/></g></mask></defs><path class="base" d="${TRACE}"/><path d="${TRACE}"/><circle class="pt" cx="23.500" cy="78" r="5.600"/></svg>`);
-  const s = hote.lastElementChild, [, base, trait, pt] = s.children, lum = $("mask g", s), l = trait.getTotalLength(); if (n === 2) trait.setAttribute("mask", `url(#lm${id})`);
-  // k : le trait (0 à 1) ; p : le point (0 à 1) ; y, g : place et grandeur ; o : opacité.
-  return (k, p, { y = 0, o = 1, g = 1 } = {}) => {
-    s.style.opacity = o; s.style.visibility = o > 0 ? "visible" : "hidden"; s.style.transform = `translateY(${y}px) scale(${g})`; base.style.visibility = n === 2 && k > 0 ? "visible" : "hidden"; trait.style.visibility = k > 0 ? "visible" : "hidden";
+  hote.insertAdjacentHTML("beforeend", `<div class="tuile"></div><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg${id}" gradientUnits="userSpaceOnUse" x1="0" x2="34"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="lm${id}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><g><rect x="-300" y="-150" width="300" height="400" fill="#fff"/><rect y="-150" width="34" height="400" fill="url(#lg${id})"/></g></mask></defs><path class="base" d="${TRACE}"/><path d="${TRACE}"/><circle class="pt" cx="23.500" cy="78" r="5.600"/></svg>`);
+  const s = hote.lastElementChild, tuile = s.previousElementSibling, [, base, trait, pt] = s.children, lum = $("mask g", s), l = trait.getTotalLength(); if (n === 2) trait.setAttribute("mask", `url(#lm${id})`);
+  // k : le trait (0 à 1) ; p : le point (0 à 1) ; y, g : place et grandeur ; o : opacité ; f : la tuile derrière le S (option « logo sur fond »).
+  return (k, p, { y = 0, o = 1, g = 1, f = P(k, 0, .3, droit) } = {}) => {
+    tuile.style.opacity = o * f; tuile.style.transform = `translateY(${y}px) scale(${g})`; s.style.opacity = o; s.style.visibility = o > 0 ? "visible" : "hidden"; s.style.transform = `translateY(${y}px) scale(${g})`; base.style.visibility = n === 2 && k > 0 ? "visible" : "hidden"; trait.style.visibility = k > 0 ? "visible" : "hidden";
     if (n === 2) { base.style.opacity = .14 * P(k, 0, .25, droit); lum.setAttribute("transform", `rotate(-24 50 50) translate(${mele(-34, 132, k)})`); }
     else trait.style.strokeDasharray = `${l * k} ${l + 30}`;
     pt.style.opacity = P(p, 0, .6, droit); pt.style.transform = n === 1 ? `translateY(${-10 * (1 - p)}px)` : `scale(${.7 + .3 * p})`;
   };
 }
 
-// Premier lancement : quatre pages. Chacune a deux lignes, une précision, une figure au trait du logo et la place du point bleu.
+// Premier lancement : cinq pages. Chacune a deux lignes, une précision et une petite scène, dessinée pour l'instant t (ms depuis l'arrivée de la page).
+const CHIFFRE = "k9f2xQa7Zr4mEw8Tb3Vn6Ys1Hd5Lc0Gu";
+const bulle = (e, ka, kd = 0) => { e.style.opacity = P(ka, 0, .6, droit) * (1 - kd); e.style.transform = `translateY(${10 * (1 - ka) - 5 * kd}px) scale(${1 - .04 * kd})`; e.style.filter = kd > 0 ? `blur(${7 * kd}px)` : ""; };
 const PG = [
-  ["Parle librement.", "Puis ça s'efface.", "Tes messages ne restent pas.", `<path pathLength="1" d="M30 20H70a14 14 0 0 1 14 14V50a14 14 0 0 1-14 14H46L28 79V64a14 14 0 0 1-12-14V34a14 14 0 0 1 14-14z"/><path pathLength="1" d="M33 36H55"/><g class="fin plein"><circle cx="34" cy="49" r="3.300"/><circle cx="46" cy="49" r="3.300" opacity=".5"/><circle cx="58" cy="49" r="3.300" opacity=".22"/></g>`, [68, 36]],
-  ["Sans numéro,", "sans e-mail.", "Juste un nom de compte.", `<path pathLength="1" d="M63 50a13 13 0 1 1-26 0a13 13 0 1 1 26 0"/><path pathLength="1" d="M63 37V54a9 9 0 0 0 18 0V50A31 31 0 1 0 66 76.500"/>`, [84, 79]],
-  ["Même nous,", "on ne peut rien lire.", "Tout est chiffré sur ton téléphone.", `<path pathLength="1" d="M35 44V33a15 15 0 0 1 30 0V44"/><rect pathLength="1" x="24" y="44" width="52" height="40" rx="12"/>`, [50, 64]],
-  ["Ton visage", "ouvre l'app.", "Face ID ou le code de ton téléphone.", `<rect class="fin" x="14" y="14" width="72" height="72" rx="20" stroke-dasharray="49.420 14" stroke-dashoffset="40.420"/><path pathLength="1" d="M36 37v8M64 37v8"/><path pathLength="1" d="M50 37v15h-5"/><path pathLength="1" d="M36 64c8 7 20 7 28 0"/>`, [86, 50]],
+  ["Parle librement.", "Puis ça s'efface.", "Rien ne reste, ni chez toi ni chez l'autre.",
+    `<p class="bu g"><span>On se voit ce soir ?</span></p><p class="bu d"><span>Oui, 20 h chez moi.</span></p><p class="bu g"><span>Parfait.</span></p>`,
+    (sc, t) => { const u = t % 5300; [...sc.children].forEach((b, i) => bulle(b, P(u, 150 + 330 * i, 520), P(u, 2700 + 480 * i, 760, doux))); }, 2000],
+  ["Sans numéro,", "sans e-mail.", "Juste un nom de compte.",
+    `<p class="no"><span>Numéro de téléphone<i></i></span></p><p class="no"><span>E-mail<i></i></span></p><p class="oui"><small>Nom de compte</small><b></b><em></em></p>`,
+    (sc, t) => { const [a, b, c] = sc.children; [a, b].forEach((r, i) => { const k = P(t, 650 + 420 * i, 420, cede); bulle(r, P(t, 100 + 140 * i, 480)); r.firstChild.lastChild.style.transform = `scaleX(${k})`; r.firstChild.style.opacity = 1 - .5 * k; }); bulle(c, P(t, 1450, 520)); const n = Math.round(6 * P(t, 2000, 960, droit)); c.children[1].textContent = "@hugom".slice(0, n); c.children[2].style.opacity = n < 6 || Math.floor(t / 520) % 2 ? 1 : .25; }, 1e5],
+  ["Même nous,", "on ne peut rien lire.", "Chiffré sur ton téléphone, déchiffré sur le sien.",
+    `<p class="bu d"><span>Rendez-vous à 20 h</span></p><i class="fil"></i><p class="srv"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.500" width="14" height="9.500" rx="3"/><path d="M8.500 10.500V8a3.500 3.500 0 0 1 7 0v2.500"/></svg><small>Notre serveur</small><b>${"<u></u>".repeat(15)}</b></p><i class="fil"></i><p class="bu g"><span>Rendez-vous à 20 h</span></p>`,
+    (sc, t) => { const [h, f1, m, f2, b] = sc.children, pas = Math.floor(t / 110); bulle(h, P(t, 100, 480)); f1.style.opacity = P(t, 500, 300, droit); bulle(m, P(t, 650, 480)); f2.style.opacity = P(t, 1250, 300, droit); bulle(b, P(t, 1400, 480)); [...m.lastChild.children].forEach((u, j) => { u.textContent = CHIFFRE[(j * 7 + 11 * Math.floor((pas + j * 3) / (2 + j % 3))) % CHIFFRE.length]; }); }, 2400],
+  ["Plusieurs identités,", "une seule app.", "2 fixes et 2 jetables, chacune ses contacts.",
+    `<i class="ici"></i>${[["H", "Hugo", "fixe", "oklch(50% .16 262)"], ["M", "Martin", "fixe", "oklch(52% .12 165)"], ["L", "Lune", "7 jours", "oklch(56% .14 40)"], ["Z", "Zed", "1 jour", "oklch(52% .13 320)"]].map(([l, n, d, c], i) => `<p class="id"><span style="background:${c}">${l}<svg viewBox="0 0 64 64" aria-hidden="true"><rect ${i > 1 ? 'pathLength="1" ' : ""}x="2" y="2" width="60" height="60" rx="21"/></svg></span><b>${n}</b><small>${d}</small></p>`).join("")}`,
+    (sc, t) => { const [ici, ...ids] = sc.children, u = Math.max(0, t - 1500), pas = Math.floor(u / 1300) % 4, k = t < 2800 ? 1 : P(u % 1300, 0, 420, cede), de = (pas + 3) % 4; ids.forEach((e, i) => { bulle(e, P(t, 100 + 130 * i, 520)); if (i > 1) e.firstChild.lastChild.firstChild.style.strokeDasharray = `${mele(1, i === 2 ? .68 : .16, P(t, 900, 900, cede))} 1`; }); ici.style.opacity = P(t, 700, 400, droit); ici.style.transform = `translateX(${70 * mele(de, pas, k)}px)`; }, 1400],
+  ["Ton visage", "ouvre l'app.", "Face ID, ou le code de ton téléphone.",
+    `<i class="carte"></i>`,
+    (sc, t, face) => { const u = t % 4200; bulle(sc.firstChild, P(t, 100, 520)); face({ o: P(t, 250, 400), t: Math.min(u, 1800), vie: P(u, 0, 300, droit) * (1 - P(u, 3400, 300, droit)), ok: P(u, 1850, 480, droit) * (1 - P(u, 3500, 420, droit)) }); }, 2700],
 ];
-const PAGES = `<div class="pages">${PG.map((p) => `<div class="pg"><svg class="fg" viewBox="0 0 100 100" aria-hidden="true">${p[3]}</svg><p class="l1"><span>${p[0]}</span></p><p class="l2"><span>${p[1]}</span></p><p class="petit"><span>${p[2]}</span></p></div>`).join("")}<svg class="fg fgp" viewBox="0 0 100 100" aria-hidden="true"><circle r="5.400"/></svg><div class="tr">${PG.map((p, i) => `<button data-p="${i}" aria-label="Page ${i + 1} sur ${PG.length}"><i></i></button>`).join("")}</div></div>`;
-const ECHEC = `<div class="echec"><div class="choix2"><button class="bt plein" data-a="encore">Réessayer</button><button class="bt" data-a="code">Code du téléphone</button></div></div>`;
+const PAGES = `<div class="pages">${PG.map((p, i) => `<div class="pg"><div class="sc s${i + 1}" aria-hidden="true">${p[3]}</div><p class="l1"><span>${p[0]}</span></p><p class="l2"><span>${p[1]}</span></p><p class="petit"><span>${p[2]}</span></p></div>`).join("")}<div class="tr">${PG.map((p, i) => `<button data-p="${i}" aria-label="Page ${i + 1} sur ${PG.length}"><i></i></button>`).join("")}</div></div>`;
+const ECHEC = `<div class="echec"><div class="choix2"><button class="bt plein" data-a="encore">Réessayer</button><button class="bt" data-a="code">Code de l'iPhone</button></div></div>`;
 // Le compte : un portrait sobre, en tons du fond ; sans photo, l'initiale.
 const COMPTE = `<div class="moi"><svg viewBox="0 0 120 120" aria-hidden="true"><path d="M12 120c2-23 21-34 48-34s46 11 48 34z" fill="var(--pa1)"/><rect x="50.500" y="64" width="19" height="28" rx="9.500" fill="var(--pa3)"/><ellipse cx="60" cy="52" rx="19" ry="22" fill="var(--pa2)"/><path d="M40 53c-4-21 7-33 21-33 16 0 25 12 19 32-3-10-9-15-19-16-10 0-16 6-21 17z" fill="var(--pa1)"/></svg><b>H</b></div><p class="nom">Hugo</p><p class="pseudo">@hugom</p>`;
 // Une ligne monte de derrière son bord (k de 0 à 1).
@@ -112,48 +126,46 @@ const secoue = (t) => { const p = P(t, 0, 440, droit); return 9 * Math.sin(p * 9
 // Le mot s'écrit à la taille où son S, resté seul, est exactement le logo.
 const MILIEU = [L / 2, H / 2, .92 / 1.43];
 
-// L'écran de lancement. n : 1 thème clair, 2 thème foncé (même trait), 3 thème foncé (la lumière allume le S).
+// L'écran de lancement. n : 1 thème clair, 2 thème foncé.
 // Sans verrou : le logo se dessine au milieu, puis l'app prend sa place. Avec verrou ou au premier lancement : le logo monte en haut et laisse la place.
 function Lancement(tel, n) {
-  const r = tel.rideau, mode = n === 3 ? 2 : 1; r.innerHTML = `<div class="fd"></div>${ETAT}${COMPTE}<p class="lib" role="status"><span>Face ID</span><span>Pas reconnu</span></p>${PAGES}<button class="bt plein commencer" data-a="commencer">Commencer</button>${ECHEC}`;
-  const logo = Logo(r, mode, n), mot = Mot(r), face = Face(r, tel), moi = $(".moi", r), nom = $(".nom", r), pseudo = $(".pseudo", r), lib = $(".lib", r), bouton = $(".commencer", r), pgs = $$(".pg", r), point = $(".fgp", r), pc = point.firstElementChild, traits = $$(".tr i", r), tr = $(".tr", r), boite = $(".pages", r);
+  const r = tel.rideau, mode = 1; r.innerHTML = `<div class="fd"></div>${ETAT}${COMPTE}<p class="lib" role="status"><span>Face ID</span><span>Pas reconnu</span></p>${PAGES}<button class="bt plein commencer" data-a="commencer">Commencer</button>${ECHEC}`;
+  const logo = Logo(r, mode, n), mot = Mot(r), face = Face(r, tel), moi = $(".moi", r), nom = $(".nom", r), pseudo = $(".pseudo", r), lib = $(".lib", r), bouton = $(".commencer", r), pgs = $$(".pg", r), face5 = Face($(".s5", r), { c: 0 }), traits = $$(".tr i", r), tr = $(".tr", r), boite = $(".pages", r);
   mot.place(...MILIEU);
-  let pg = { de: 0, a: 0, k: 1 };
+  let pg = { de: 0, a: 0, k: 1, t: 0 };
   // Le logo en haut (h de 0 à 1), encore un peu plus haut et plus petit quand la feuille du code est ouverte.
-  const haut = (h) => ({ y: mele(-314 * h, -340, tel.c), g: mele(mele(1, .5, h), .4, tel.c) });
+  const haut = (h, f) => ({ y: mele(-314 * h, -326, tel.c), g: mele(mele(1, .5, h), .46, tel.c), f });
   const file = (x) => 1 - (1 - x) ** 2.6, trace = (t, plus) => mode === 1 ? logo(P(t, 20, 400, file), P(t, 330, 170), plus) : logo(P(t, 0, 440, doux), P(t, 320, 160), plus);
   // Le passage vers l'app (q de 0 à 1) : le lancement s'efface, la liste arrive de très près.
   const passe = (q) => { const e = pose(q); r.style.opacity = q > 0 ? 1 - P(q, 0, .8, droit) : ""; tel.liste.style.transform = q > 0 && q < 1 ? `scale(${.965 + .035 * e})` : ""; tel.liste.style.opacity = q > 0 && q < 1 ? P(q, 0, .7, droit) : ""; tel.liste.style.visibility = q > 0 ? "" : "hidden"; };
   // Le compte : la photo, le nom, le nom de compte ; ils se resserrent sous le logo quand la feuille du code est ouverte.
-  const compte = (ka, kn = ka, kp = ka) => { const c = tel.c; pos(moi, P(ka, 0, .6, droit), mele(14 * (1 - ka), -166, c), mele(.9 + .1 * ka, .633, c)); pos(nom, P(kn, 0, .7, droit), mele(10 * (1 - kn), -206, c), mele(1, .8, c)); pos(pseudo, P(kp, 0, .7, droit), mele(8 * (1 - kp), -211, c), mele(1, .92, c)); };
-  const libelle = (o, ko = 0, x = 0) => { pos(lib, o, mele(6 * (1 - o), -326, tel.c), 1, x); lib.firstChild.style.opacity = 1 - P(ko, 0, .5, droit); lib.lastChild.style.opacity = P(ko, .4, .6, droit); };
+  const compte = (ka, kn = ka, kp = ka) => { const c = tel.c; pos(moi, P(ka, 0, .6, droit), mele(14 * (1 - ka), -122, c), mele(.9 + .1 * ka, .767, c)); pos(nom, P(kn, 0, .7, droit), mele(10 * (1 - kn), -144, c), mele(1, .875, c)); pos(pseudo, P(kp, 0, .7, droit), mele(8 * (1 - kp), -147, c)); };
+  const libelle = (o, ko = 0, x = 0) => { pos(lib, o * (1 - P(tel.c, 0, .5, droit)), mele(6 * (1 - o), -70, tel.c), 1, x); lib.firstChild.style.opacity = 1 - P(ko, 0, .5, droit); lib.lastChild.style.opacity = P(ko, .4, .6, droit); };
   // Les pages du premier lancement. t : l'entrée de la première page ; ensuite, de la page « de » à la page « a » (k de 0 à 1).
   const pages = (t) => {
-    boite.style.display = ""; const { de, a, k } = pg, sens = a < de ? -1 : 1, change = de !== a && k < 1, e = cede(k);
+    boite.style.display = ""; const { de, a, k } = pg, sens = a < de ? -1 : 1, change = de !== a && k < 1, e = cede(k), entre = t < 1e6 && !change;
     pgs.forEach((p, i) => {
-      const [fg, l1, l2, p1] = p.children; let o = 0, x = 0, kf = 1, k1 = 1, k2 = 1, k3 = 1;
-      if (i === a && !change) { o = 1; if (t < 1e6) { kf = P(t, 2700, 640, cede); k1 = P(t, 2780, 560); k2 = P(t, 2880, 560); k3 = P(t, 3060, 480); } }
-      else if (i === a) { o = P(k, .3, .36, droit); x = sens * 30 * (1 - P(k, .3, .7)); kf = P(k, .36, .64, cede); }
+      const [sc, l1, l2, p1] = p.children; let o = 0, x = 0, k1 = 1, k2 = 1, k3 = 1, os = 1;
+      if (i === a && !change) { o = 1; if (entre) { os = P(t, 2700, 300, droit); k1 = P(t, 2780, 560); k2 = P(t, 2880, 560); k3 = P(t, 3060, 480); } }
+      else if (i === a) { o = P(k, .3, .36, droit); x = sens * 30 * (1 - P(k, .3, .7)); }
       else if (i === de && change) { o = 1 - P(k, 0, .3, droit); x = -sens * 30 * P(k, 0, .34, (v) => v * v); }
       if (!o) k1 = k2 = k3 = 0;
-      p.style.visibility = o > 0 ? "visible" : "hidden"; p.style.opacity = o; fg.style.transform = `translateX(${x * .6}px)`; fg.style.opacity = P(kf, 0, .08, droit);
-      for (const c of fg.children) if (c.hasAttribute("pathLength")) c.style.strokeDashoffset = 1 - kf; else c.style.opacity = P(kf, .55, .45, droit);
+      p.style.display = o > 0 ? "" : "none"; p.style.opacity = o; sc.style.transform = `translateX(${x * .6}px)`; sc.style.opacity = os;
+      if (o > 0) PG[i][4](sc, i === a ? pg.t : PG[i][5], face5);
       for (const [l, kl, d] of [[l1, k1, 1], [l2, k2, 1.25], [p1, k3, 1.5]]) { ligne(l, kl); l.style.transform = `translateX(${x * d}px)`; }
     });
-    const d = PG[de][4], f = PG[a][4], op = t < 1e6 && !change ? P(t, 3140, 300) : 1;
-    pos(point, op); pc.setAttribute("cx", mele(d[0], f[0], change ? e : 1)); pc.setAttribute("cy", mele(d[1], f[1], change ? e : 1)); pc.setAttribute("r", 5.4 * (.6 + .4 * op) * (1 + (change ? .22 * Math.sin(Math.PI * k) : 0)));
     const ot = t < 1e6 ? P(t, 3150, 400) : 1; pos(tr, ot, 6 * (1 - ot));
     traits.forEach((i, j) => { const w = j === a ? (change ? e : 1) : j === de && change ? 1 - e : 0; i.style.width = `${7 + 15 * w}px`; i.style.opacity = .28 + .72 * w; });
   };
   const sanspages = () => { boite.style.display = "none"; vu(bouton, 0); mot.etat(0, 0, 0, 0); };
   const premier = (t) => {
     passe(0); compte(0); face({ o: 0 }); libelle(0);
-    const ecrit = t < 2290; mot.etat(P(t, 80, 1050, droit), P(t, 1190, 400, droit), P(t, 1850, 420, droit), ecrit ? 1 : 0); logo(1, 1, ecrit ? { o: 0 } : haut(P(t, 2290, 600, cede)));
+    const ecrit = t < 2290; mot.etat(P(t, 80, 1050, droit), P(t, 1190, 400, droit), P(t, 1850, 420, droit), ecrit ? 1 : 0); logo(1, 1, ecrit ? { o: 0 } : haut(P(t, 2290, 600, cede), P(t, 2290, 260, droit)));
     pages(t); const ob = P(t, 3250, 380); vu(bouton, ob, 10 * (1 - ob));
   };
   return {
     durees: { premier: 3700, verrou: 1400, sans: 760, sortie: 820, attente: 1900 },
-    pages: PG.length, page(p) { pg = p; },
+    pages: PG.length, repos: PG.map((p) => p[5]), page(p) { pg = p; },
     premier, pret: () => premier(1e9),
     verrou(t) { passe(0); sanspages(); trace(t, haut(P(t, 430, 520, cede))); compte(P(t, 700, 440), P(t, 790, 420), P(t, 860, 420)); face({ o: P(t, 960, 380) }); libelle(P(t, 1020, 340)); },
     attente(t, avant) { const ko = avant === "echec" ? 1 - P(t, 0, 320, droit) : 0; passe(0); sanspages(); logo(1, 1, haut(1)); compte(1); face({ t, vie: P(t, avant === "echec" ? 240 : 0, 420, doux), ko }); libelle(1, ko); },
@@ -178,14 +190,14 @@ const LISTE = `${ETAT}<div class="tete monte"><h3>Discussions</h3></div>
 <div class="onglets monte"><span>${ic('<path d="M6.500 3.500h3l1.500 4-2 1.500a12 12 0 0 0 6 6l1.500-2 4 1.500v3a2 2 0 0 1-2 2A16 16 0 0 1 4.500 5.500a2 2 0 0 1 2-2z"/>')}Appels</span><span class="ici">${ic('<path d="M4 6.500A2.500 2.500 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A2.500 2.500 0 0 1 4 14.500z"/>')}Discussions</span><span>${ic('<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500c.5-3.500 3-5.500 6-5.500s5.500 2 6 5.500"/><circle cx="17" cy="9.500" r="2.600"/><path d="M16.500 14.200c2.500 0 4.200 1.800 4.500 4.800"/>')}Contacts</span><span>${photo()}</span></div>`;
 // Un téléphone : la liste, le rideau d'une direction, et le déroulé des moments.
 function Tel(el) {
-  el.innerHTML = `<div class="liste">${LISTE}</div><div class="rideau"></div><div class="feuille" role="dialog" aria-label="Code du téléphone" aria-hidden="true"><h3>Code du téléphone</h3><div class="pts6">${"<i></i>".repeat(6)}</div><div class="touches">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n>${n}</button>`).join("")}<span></span><button data-n>0</button><button class="annule" data-a="annule">Annuler</button></div></div>`;
+  el.innerHTML = `<div class="liste">${LISTE}</div><div class="rideau"></div><div class="feuille" role="dialog" aria-label="Code de ton téléphone" aria-hidden="true"><h3>Code de ton téléphone</h3><p class="lequel">Celui de ton écran verrouillé.</p><div class="pts6">${"<i></i>".repeat(6)}</div><div class="touches">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n>${n}</button>`).join("")}<span></span><button data-n>0</button><button class="annule" data-a="annule">Annuler</button></div></div>`;
   // amb : le temps écoulé depuis le début du moment, pour ce qui bouge sans s'arrêter d'une phase à l'autre (onde, vagues).
   const tel = { el, liste: $(".liste", el), rideau: $(".rideau", el), amb: 0, c: 0 }, d = Lancement(tel, +el.dataset.d), echec = $(".echec", tel.rideau), feuille = $(".feuille", el), pts6 = $$(".pts6 i", el);
-  let moment = "verrou", phase = "attente", avant = "intro", t0 = performance.now(), tJ = t0, tAv = 0, de = "verrou", fige = false, auto = false, tapes = 0, c = 0, cT = 0, tP = t0, page = 0, pageDe = 0, tPage = -1e9, kPage = 1, x0 = null;
+  let moment = "verrou", phase = "attente", avant = "intro", t0 = performance.now(), tJ = t0, tAv = 0, de = "verrou", fige = false, auto = false, tapes = 0, c = 0, cT = 0, tP = t0, page = 0, pageDe = 0, tPage = -1e9, kPage = 1, x0 = null, tSc = 0, tS0 = 0;
   const dessine = (t) => {
     tel.rideau.hidden = phase === "liste"; el.dataset.phase = phase;
     const o = phase === "echec" ? P(t, 180, 320) : phase === "sortie" && de === "echec" ? 1 - P(t, 0, 140, droit) : 0; vu(echec, o * (1 - tel.c), phase === "echec" ? 8 * (1 - o) : 0);
-    feuille.style.transform = `translateY(${(1 - tel.c) * 102}%)`; feuille.style.visibility = tel.c > 0 ? "visible" : "hidden"; d.page({ de: pageDe, a: page, k: kPage });
+    feuille.style.transform = `translateY(${(1 - tel.c) * 102}%)`; feuille.style.visibility = tel.c > 0 ? "visible" : "hidden"; d.page({ de: pageDe, a: page, k: kPage, t: tSc });
     if (phase === "intro") d[moment](t); else if (phase === "pret") d.pret(); else if (phase === "attente") d.attente(calme() ? 1750 : t, avant); else if (phase === "echec") d.echec(calme() ? 1e9 : t); else if (phase === "sortie") d.sortie(t, de, tAv); else d.fin();
   };
   const va = (p, t = performance.now()) => { tAv = t - t0; avant = phase; phase = p; t0 = t; };
@@ -196,16 +208,16 @@ function Tel(el) {
     if (phase === "intro" && e >= d.durees[moment]) va(moment === "premier" ? "pret" : moment === "verrou" ? "attente" : "liste", t0 + d.durees[moment]);
     else if (phase === "attente" && auto && e >= d.durees.attente) { if ($("#echoue").getAttribute("aria-pressed") === "true") va("echec", t); else { de = "verrou"; ouvreApp(t); } }
     else if (phase === "sortie" && e >= d.durees.sortie) va("liste", t);
-    c = calme() ? cT : borne(c + (cT > c ? 1 : -1) * (t - tP) / 360); tP = t; tel.c = cede(c); kPage = calme() ? 1 : borne((t - tPage) / 620);
+    c = calme() ? cT : borne(c + (cT > c ? 1 : -1) * (t - tP) / 360); tP = t; tel.c = cede(c); kPage = calme() ? 1 : borne((t - tPage) / 620); tSc = calme() ? d.repos[page] : Math.max(0, t - tS0);
     tel.amb = t - tJ; dessine(t - t0);
   };
   const code = (n) => { tapes = n; pts6.forEach((p, i) => p.classList.toggle("mis", i < n)); cT = n >= 0 ? 1 : 0; feuille.setAttribute("aria-hidden", n < 0); };
-  const tourne = (p) => { p = Math.max(0, Math.min(d.pages - 1, p)); if (p === page || kPage < 1) return; pageDe = page; page = p; tPage = performance.now(); kPage = 0; };
-  tel.joue = (m) => { fige = false; auto = true; code(-1); c = 0; page = pageDe = 0; kPage = 1; tPage = -1e9; d.fin(); moment = m; de = m === "premier" ? "premier" : "verrou"; t0 = tJ = performance.now(); avant = phase = "intro"; if (!calme()) return; if (m === "sans") { dessine(0); return ouvreApp(); } phase = m === "premier" ? "pret" : "attente"; };
+  const tourne = (p) => { p = Math.max(0, Math.min(d.pages - 1, p)); if (p === page || kPage < 1) return; pageDe = page; page = p; tPage = tS0 = performance.now(); kPage = 0; };
+  tel.joue = (m) => { fige = false; auto = true; code(-1); c = 0; page = pageDe = 0; kPage = 1; tPage = -1e9; tS0 = performance.now() + 2700; d.fin(); moment = m; de = m === "premier" ? "premier" : "verrou"; t0 = tJ = performance.now(); avant = phase = "intro"; if (!calme()) return; if (m === "sans") { dessine(0); return ouvreApp(); } phase = m === "premier" ? "pret" : "attente"; };
   // Pour les captures : pose un instant précis, sans horloge.
-  tel.pose = (m, p, t, n = -1, depuis, pg = [0, 0, 1], cc) => { fige = true; [pageDe, page, kPage] = pg; d.fin(); moment = m; phase = p; avant = "intro"; de = depuis || (m === "premier" ? "premier" : "verrou"); tAv = 2400; tel.amb = t + (p === "intro" || p === "pret" ? 0 : 2400); code(n); c = cc ?? cT; tel.c = cede(c); dessine(t); };
+  tel.pose = (m, p, t, n = -1, depuis, pg = [0, 0, 1], cc) => { fige = true; [pageDe, page, kPage, tSc = d.repos[page]] = pg; d.fin(); moment = m; phase = p; avant = "intro"; de = depuis || (m === "premier" ? "premier" : "verrou"); tAv = 2400; tel.amb = t + (p === "intro" || p === "pret" ? 0 : 2400); code(n); c = cc ?? cT; tel.c = cede(c); dessine(t); };
   // Un toucher saute l'animation : elle ne retient jamais personne.
-  tel.rideau.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; if (phase === "intro") va(moment === "premier" ? "pret" : moment === "verrou" ? "attente" : "liste"); else if (phase === "pret") x0 = e.clientX; });
+  tel.rideau.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; if (phase === "intro") { tS0 = Math.min(tS0, performance.now()); va(moment === "premier" ? "pret" : moment === "verrou" ? "attente" : "liste"); } else if (phase === "pret") x0 = e.clientX; });
   // Premier lancement : un glissement ou un toucher passe à la page suivante.
   addEventListener("pointerup", (e) => { if (x0 === null) return; const dx = e.clientX - x0; x0 = null; if (phase === "pret") tourne(page + (dx > 28 ? -1 : 1)); });
   el.addEventListener("click", (e) => {
@@ -222,10 +234,12 @@ function Tel(el) {
 }
 
 const racine = document.documentElement, tels = {};
-const echelle = () => { const n = racine.classList.contains("seul") || innerWidth <= 760 ? 1 : 3, pad = racine.classList.contains("seul") ? 0 : innerWidth <= 760 ? 24 : 48; racine.style.setProperty("--k", Math.min(1, (innerWidth - pad) / (n * L + (n - 1) * 45))); };
+const echelle = () => { const n = racine.classList.contains("seul") || innerWidth <= 760 ? 1 : 2, pad = racine.classList.contains("seul") ? 0 : innerWidth <= 760 ? 24 : 48; racine.style.setProperty("--k", Math.min(1, (innerWidth - pad) / (n * L + (n - 1) * 45))); };
 const seul = new URLSearchParams(location.search).get("d");
 if (seul) { racine.classList.add("seul"); $(`.direction[data-d="${seul}"]`)?.classList.add("vue"); }
 echelle(); addEventListener("resize", echelle);
+if (new URLSearchParams(location.search).has("fond")) racine.classList.add("fond");
+$("#fond").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("fond"));
 $("#sansphoto").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("sansphoto"));
 $("#echoue").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", e.currentTarget.getAttribute("aria-pressed") !== "true");
 Promise.all(["600 40px Titre", "700 40px Titre", "400 16px Texte", "600 16px Texte"].map((f) => document.fonts.load(f))).then(() => {
