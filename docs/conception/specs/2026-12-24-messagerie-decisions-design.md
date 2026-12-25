@@ -390,7 +390,7 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   **Raccourci dans l'app** (validé le 25 décembre, assoupli le même jour) : appuis rapides sur le bouton appareil photo,
   éteint par défaut, activé dans Réglages, puis cinq secondes pour annuler (décision du 25 décembre). Quatre appuis rapprochés suffisent, les
   suivants sont ignorés pendant une seconde pour ne pas toucher « Annuler ».
-  **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes à valider) :
+  **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes validés le même jour) :
   - Android : les deux boutons de volume, pressés vite et mélangés (haut et bas, quatre fois ou plus en deux secondes).
     Un seul bouton pressé en série sert tous les jours à baisser le son : il ne déclenche rien. Demande un service
     permanent, avec sa notification. À prouver sur de vrais téléphones, écran éteint et musique d'une autre app comprise ;
@@ -401,7 +401,8 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   - Partout : le téléphone vibre et affiche « Tout effacer dans 5 » avec un bouton « Annuler », cinq secondes, par-dessus
     l'app en cours comme sur l'écran verrouillé, sans déverrouiller (décision du propriétaire, 25 décembre). iPhone : activité
     en direct, pour que le bouton soit visible sans ouvrir la notification ; Android : notification prioritaire. Limite :
-    qui tient le téléphone peut aussi annuler. Ensuite, l'app efface d'abord ce téléphone, puis envoie la demande aux autres
+    qui tient le téléphone peut aussi annuler. Dès le geste, dans l'app comme ailleurs, tout est caché (l'app paraît vide) ;
+    « Annuler » fait tout revenir (décision du propriétaire, 25 décembre : cacher, puis supprimer). Ensuite, l'app efface d'abord ce téléphone, puis envoie la demande aux autres
     (hors réseau : dès le retour du réseau). Pour cela, l'ordre d'effacement doit pouvoir partir sans Face ID.
   - Cinq appuis sur le bouton latéral restent aux secours. Présentation (risque juridique,
   décision du 17 décembre) : contre un voleur ou un proche violent, jamais contre une autorité.

@@ -329,9 +329,14 @@ const ACT = {
   // Les appuis en trop, dans la précipitation, ne doivent pas toucher « Annuler » : l'écran les ignore pendant 1 s (app.js, « sourd »).
   toutsur(x) { x.sur("Tout effacer ?", "Tes messages chez les autres, toutes tes discussions sur ce téléphone, et tes groupes. Ton compte et tes contacts restent.", "Tout effacer", "toutva", "ferme"); },
   toutva(x) { x.ferme(); videTout = true; x.fils = {}; x.va("discussions"); x.dit("Tout est effacé"); },
+  // Tout est caché dès le geste, puis supprimé ; « Annuler » fait tout revenir.
   toutdans(x) {
+    const q = x.qui, fin = Date.now() + 5000; videTout = true; x.va("discussions");
     x.feuille(`<h2>Tout effacer dans <b class="dans">5</b></h2>${gros("Annuler", "ferme")}`); const n = $(".dans", x.el);
-    const h = setInterval(() => { if (!n.isConnected || !x.el.classList.contains("ouvert")) return clearInterval(h); if (--n.textContent <= 0) { clearInterval(h); ACT.toutva(x); } }, 1000);
+    const h = setInterval(() => {
+      if (!n.isConnected || !x.el.classList.contains("ouvert")) { clearInterval(h); videTout = false; return x.va("conversation", { qui: q }); }
+      n.textContent = Math.max(1, Math.ceil((fin - Date.now()) / 1000)); if (Date.now() >= fin) { clearInterval(h); ACT.toutva(x); }
+    }, 100);
   },
   // Ce qui n'est pas encore effacé dans cette conversation, et les groupes partagés avec la personne.
   filtre(x, b) { filtre = +b.dataset.i; relit(x); },
