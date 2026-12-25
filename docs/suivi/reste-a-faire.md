@@ -28,7 +28,6 @@ appels à deux faits, aucun écran. Le site en ligne (partages, salons, comptes)
 - 5 exceptions d'audit Rust à revoir avant le 15 janvier 2027 (`engine/.cargo/audit.toml`, `deploy/osv-exceptions.txt`).
 - Mises à jour du site et du serveur à faire après lecture des notes de version ; moteur Rust à vérifier
   (`docs/suivi/2026-12-23-relecture-integrale.md`, dernière section).
-- Scan de secrets à ajouter à la CI (`docs/recherche/privixa/README.md`).
 - Page de politique de divulgation, champ `Policy` de `security.txt` (journal, « Reprise de Privixa »).
 - Plan de continuité à écrire (journal, « Reprise de Privixa »).
 - Exclure les messages des sauvegardes du téléphone, dans les apps (journal, 23 décembre).

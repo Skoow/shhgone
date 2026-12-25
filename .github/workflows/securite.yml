@@ -1,6 +1,6 @@
 name: securite
 # Vérification hebdomadaire des failles connues dans les dépendances (Go, site, moteur Rust), de
-# notre code (gosec, Semgrep) et des secrets oubliés dans l'historique (gitleaks).
+# notre code (gosec, Semgrep). Les secrets oubliés dans l'historique : secrets.yml (chaque push).
 # Complète la CI (qui ne tourne qu'à chaque push) : un avis publié entre deux pushs est vu au plus
 # tard le lundi suivant. Un échec = une faille trouvée (ou un avis RustSec « warning ») : GitHub
 # envoie un e-mail au propriétaire. Pas d'issue automatique (elle exigerait un jeton en écriture).
@@ -176,29 +176,6 @@ jobs:
             --config "$R/go" --config "$R/javascript" --config "$R/typescript" \
             --json -o "$RUNNER_TEMP/semgrep.json" server deploy/shhcheck web/src web/scripts
           deploy/analyse-acceptes.sh semgrep "$RUNNER_TEMP/semgrep.json" deploy/analyse/semgrep-acceptes.txt
-  # Secrets (clés, jetons, mots de passe) oubliés dans le dépôt : tout l'historique de toutes les
-  # branches et étiquettes (fetch-depth: 0), par gitleaks, règles par défaut. Exceptions motivées :
-  # deploy/analyse/gitleaks.toml. Le journal donne la règle, le fichier, la ligne et le commit,
-  # jamais la valeur (--redact). gitleaks v8.30.1, publié le 21 février 2026 (proxy.golang.org),
-  # donc plus de 7 jours avant son épinglage le 24 décembre ; compilé ici par le Go de
-  # server/go.mod (empreintes vérifiées par sum.golang.org), rien d'envoyé.
-  secrets:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: server/go.mod
-          cache: false
-      - name: gitleaks v8.30.1
-        run: |
-          GOBIN="$RUNNER_TEMP/bin" go install github.com/zricethezav/gitleaks/v8@v8.30.1
-          "$RUNNER_TEMP/bin/gitleaks" git --no-banner --redact --verbose --log-opts=--all \
-            --config deploy/analyse/gitleaks.toml .
   # Contrôle externe du site en ligne (décision du 28 novembre), en plus de sonde.yml (le site
   # répond, certificat, toutes les 15 min) et de verifier-site.yml (site servi = une Release
   # signée, toutes les heures : rien de refait ici) : ports ouverts attendus seulement, TLS 1.3

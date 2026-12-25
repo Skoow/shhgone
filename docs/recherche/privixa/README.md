@@ -110,7 +110,7 @@ Aucun secret dans ce qui est copié (vérifié) : seules des adresses de contact
     déjà plus solide (verrous, cosign, `deploy/urgence.sh`). Il reste à noter :
     - couper Actions, révoquer les jetons et isoler les images de la période suspecte ;
     - noter chaque rotation de clé : empreinte ancienne et nouvelle, et date ;
-    - ajouter un scan de secrets (gitleaks) dans la CI de Shhgone, qui n'en a pas.
+    - scan de secrets (gitleaks) dans la CI de Shhgone : fait (`.github/workflows/secrets.yml`, 25 décembre).
 
 ## Code relu (deuxième passe, 20 décembre)
 

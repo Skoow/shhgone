@@ -1,6 +1,6 @@
-# Recherche de secrets dans tout l'historique (job secrets de .github/workflows/securite.yml,
-# gitleaks). Règles par défaut de gitleaks, plus les exceptions motivées ci-dessous : chaque
-# résultat du 24 décembre 2026 a été relu (120, tous de la règle generic-api-key, aucun vrai
+# Recherche de secrets dans tout l'historique (.github/workflows/secrets.yml, gitleaks, à chaque
+# push et chaque nuit). Règles par défaut de gitleaks, plus les exceptions motivées ci-dessous : chaque
+# résultat du 24 décembre 2026 a été relu, et de nouveau le 25 (tous de la règle generic-api-key, aucun vrai
 # secret). Un résultat nouveau fait échouer le job : retirer le secret et le remplacer là où il
 # sert (un secret poussé est à considérer comme connu), ou, faux positif, l'ajouter ici sous le
 # bon motif, par sa valeur ou son fichier, jamais par une règle coupée partout.

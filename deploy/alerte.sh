@@ -1216,7 +1216,6 @@ nom_job() {
 	engine) echo "failles du moteur Rust (cargo audit)" ;;
 	gosec) echo "analyse de notre code Go (gosec)" ;;
 	semgrep) echo "analyse de notre code Go et TypeScript (Semgrep)" ;;
-	secrets) echo "secrets oubliés dans l'historique (gitleaks)" ;;
 	site) echo "contrôle externe du site (ports, TLS, en-têtes)" ;;
 	*) printf '%s\n' "$1" | net ;;
 	esac
