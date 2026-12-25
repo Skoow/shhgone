@@ -391,14 +391,14 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   éteint par défaut, activé dans Réglages, puis cinq secondes pour annuler (décision du 25 décembre). Quatre appuis rapprochés suffisent, les
   suivants sont ignorés pendant une seconde pour ne pas toucher « Annuler ».
   **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes validés le même jour) :
-  - Android : les deux boutons de volume, pressés vite et mélangés (haut et bas, quatre fois ou plus en deux secondes).
-    Un seul bouton pressé en série sert tous les jours à baisser le son : il ne déclenche rien. Demande un service
-    permanent, avec sa notification. À prouver sur de vrais téléphones, écran éteint et musique d'une autre app comprise ;
-    la voie de l'accessibilité doit être acceptée par Google Play.
+  - Même geste et même apparence sur iOS et Android (décision du propriétaire, 25 décembre) : cinq petits coups rapides au
+    dos du téléphone, sans compte exact (trois suffisent, les suivants sont ignorés).
   - iPhone : Apple ne transmet aucun appui de bouton à une app fermée. L'app fournit une action « Tout effacer » que la
-    personne attribue elle-même : toucher trois fois le dos du téléphone
-    (cinq petits coups rapides contiennent ces trois-là, les suivants sont ignorés), ou bouton Action (iPhone 15 Pro et suivants, un appui
-    long). À prouver téléphone verrouillé : des développeurs signalent un déverrouillage demandé malgré tout.
+    personne attribue une fois au réglage « Toucher le dos de l'appareil » (trois touches). À prouver téléphone verrouillé :
+    des développeurs signalent un déverrouillage demandé malgré tout.
+  - Android : aucun réglage commun à toutes les marques ; l'app reconnaît les coups par le capteur de mouvement, dans un service permanent
+    avec sa notification. À prouver : écran éteint, fausses alertes (poche, table), batterie. Si ce n'est pas fiable, repli
+    sur les deux boutons de volume pressés vite et mélangés, à revoir avec le propriétaire.
   - Partout : le téléphone vibre et affiche « Tout effacer dans 5 » avec un bouton « Annuler », cinq secondes (grand chiffre qui descend
     5, 4, 3, 2, 1 dans un anneau ; une vibration au déclenchement, puis une par seconde), par-dessus
     l'app en cours comme sur l'écran verrouillé, sans déverrouiller (décision du propriétaire, 25 décembre). iPhone : activité
