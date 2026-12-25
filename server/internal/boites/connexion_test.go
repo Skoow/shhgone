@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -1283,5 +1285,97 @@ func TestFermerPendantAbonnements(t *testing.T) {
 				vu = bytes.Equal(c.lire(t), enrBoite(EnrFermee, id))
 			}
 		}
+	}
+}
+
+// figer : messagerie.db et son journal copiés tels qu'ils sont à cet instant, puis ouverts par un
+// service neuf : ce que retrouve un serveur arrêté net (ni fermeture, ni point de contrôle ; le
+// -shm, jamais relu après un arrêt, n'est pas copié).
+func figer(t *testing.T, chemin string) *Service {
+	t.Helper()
+	copie := filepath.Join(t.TempDir(), "messagerie.db")
+	for _, x := range []string{"", "-wal"} {
+		o, err := os.ReadFile(chemin + x)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(copie+x, o, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := OuvrirBase(copie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	s, err := NewService(db, func([]byte) error { return nil }, time.Now, 1<<40, 1<<40, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// Arrêt brutal juste après une réponse : ce qu'elle annonce est déjà dans messagerie.db. Dépôt
+// accusé (0x82) : trames aux rangs accusés, boîte ouverte ; point posé (0x87) : relu ; boîte
+// fermée (0x87) : fermée, trames et point effacés. Sans vidage : aucun point de contrôle pendant
+// la copie.
+func TestReponseApresEcriture(t *testing.T) {
+	chemin := filepath.Join(t.TempDir(), "messagerie.db")
+	db, err := OuvrirBase(chemin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	b := &banc{db: db, clk: &horloge{t: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)}}
+	if b.s, err = NewService(db, b.depenser, b.clk.Now, 1<<40, 1<<40, nil); err != nil {
+		t.Fatal(err)
+	}
+	l := alea32()
+	e, id := b.boite(t, l)
+	b.deposer(t, e, trames(2))
+	c := b.ouvrir(t, 10, toujours)
+
+	ts := trames(3)
+	c.envoyer(t, msgDeposer([16]byte{1}, e, ts))
+	if m := c.lire(t); !bytes.Equal(m, EnrAccuseDe([16]byte{1}, 3)) {
+		t.Fatalf("%x", m)
+	}
+	s := figer(t, chemin)
+	lues, err := s.Lire(id, 2, 10)
+	if err != nil || len(lues) != 3 {
+		t.Fatal("trames accusées :", len(lues), err)
+	}
+	for i, x := range lues {
+		if x.Rang != uint64(3+i) || !bytes.Equal(x.Trame, ts[i]) {
+			t.Fatal("trame accusée changée, rang", x.Rang)
+		}
+	}
+	if _, rang, _, fermee, err := s.abonner(id, l); err != nil || rang != 5 || fermee {
+		t.Fatal("boîte après le dépôt :", rang, fermee, err)
+	}
+
+	p := point(7, 0xab)
+	c.envoyer(t, msgPoserPoint([16]byte{2}, e, p))
+	if m := c.lire(t); !bytes.Equal(m, EnrResultatDe([16]byte{2}, nil)) {
+		t.Fatalf("%x", m)
+	}
+	s = figer(t, chemin)
+	if ep, lu, err := s.LirePoint(e); err != nil || ep != 7 || !bytes.Equal(lu, p) {
+		t.Fatal("point posé :", ep, err)
+	}
+
+	c.envoyer(t, msgFermer([16]byte{3}, id, l))
+	if m := c.lire(t); !bytes.Equal(m, EnrResultatDe([16]byte{3}, nil)) {
+		t.Fatalf("%x", m)
+	}
+	s = figer(t, chemin)
+	if _, _, _, fermee, err := s.abonner(id, l); err != nil || !fermee {
+		t.Fatal("boîte fermée :", fermee, err)
+	}
+	if lues, err := s.Lire(id, 0, 10); err != nil || len(lues) != 0 {
+		t.Fatal("trames d'une boîte fermée :", len(lues), err)
+	}
+	if _, _, err := s.LirePoint(e); !errors.Is(err, ErrFermee) {
+		t.Fatal("point d'une boîte fermée :", err)
 	}
 }
