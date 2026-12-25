@@ -85,11 +85,11 @@ function Face(hote, tel) {
 // Le logo : le S (tracé de lagon) et son point. Deux façons de le dessiner :
 // 1, le trait part du haut et descend, puis le point se pose ; 2, le S est là, éteint, et une lumière le traverse.
 function Logo(hote, n, id) {
-  hote.insertAdjacentHTML("beforeend", `<div class="tuile"></div><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg${id}" gradientUnits="userSpaceOnUse" x1="0" x2="34"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="lm${id}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><g><rect x="-300" y="-150" width="300" height="400" fill="#fff"/><rect y="-150" width="34" height="400" fill="url(#lg${id})"/></g></mask></defs><path class="base" d="${TRACE}"/><path d="${TRACE}"/><circle class="pt" cx="23.500" cy="78" r="5.600"/></svg>`);
-  const s = hote.lastElementChild, tuile = s.previousElementSibling, [, base, trait, pt] = s.children, lum = $("mask g", s), l = trait.getTotalLength(); if (n === 2) trait.setAttribute("mask", `url(#lm${id})`);
-  // k : le trait (0 à 1) ; p : le point (0 à 1) ; y, g : place et grandeur ; o : opacité ; f : la tuile derrière le S (option « logo sur fond »).
+  hote.insertAdjacentHTML("beforeend", `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="lg${id}" gradientUnits="userSpaceOnUse" x1="0" x2="34"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="lm${id}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140"><g><rect x="-300" y="-150" width="300" height="400" fill="#fff"/><rect y="-150" width="34" height="400" fill="url(#lg${id})"/></g></mask></defs><path class="base" d="${TRACE}"/><path d="${TRACE}"/><circle class="pt" cx="23.500" cy="78" r="5.600"/></svg>`);
+  const s = hote.lastElementChild, [, base, trait, pt] = s.children, lum = $("mask g", s), l = trait.getTotalLength(); if (n === 2) trait.setAttribute("mask", `url(#lm${id})`);
+  // k : le trait (0 à 1) ; p : le point (0 à 1) ; y, g : place et grandeur ; o : opacité.
   return (k, p, { y = 0, o = 1, g = 1, f = P(k, 0, .3, droit) } = {}) => {
-    tuile.style.opacity = o * f; tuile.style.transform = `translateY(${y}px) scale(${g})`; s.style.opacity = o; s.style.visibility = o > 0 ? "visible" : "hidden"; s.style.transform = `translateY(${y}px) scale(${g})`; base.style.visibility = n === 2 && k > 0 ? "visible" : "hidden"; trait.style.visibility = k > 0 ? "visible" : "hidden";
+    s.style.opacity = o; s.style.visibility = o > 0 ? "visible" : "hidden"; s.style.transform = `translateY(${y}px) scale(${g})`; base.style.visibility = n === 2 && k > 0 ? "visible" : "hidden"; trait.style.visibility = k > 0 ? "visible" : "hidden";
     if (n === 2) { base.style.opacity = .14 * P(k, 0, .25, droit); lum.setAttribute("transform", `rotate(-24 50 50) translate(${mele(-34, 132, k)})`); }
     else trait.style.strokeDasharray = `${l * k} ${l + 30}`;
     pt.style.opacity = P(p, 0, .6, droit); pt.style.transform = n === 1 ? `translateY(${-10 * (1 - p)}px)` : `scale(${.7 + .3 * p})`;
@@ -190,9 +190,9 @@ const LISTE = `${ETAT}<div class="tete monte"><h3>Discussions</h3></div>
 <div class="onglets monte"><span>${ic('<path d="M6.500 3.500h3l1.500 4-2 1.500a12 12 0 0 0 6 6l1.500-2 4 1.500v3a2 2 0 0 1-2 2A16 16 0 0 1 4.500 5.500a2 2 0 0 1 2-2z"/>')}Appels</span><span class="ici">${ic('<path d="M4 6.500A2.500 2.500 0 0 1 6.500 4h11A2.500 2.500 0 0 1 20 6.500v8a2.500 2.500 0 0 1-2.500 2.500H10l-4.500 3.500V17A2.500 2.500 0 0 1 4 14.500z"/>')}Discussions</span><span>${ic('<circle cx="9" cy="8.500" r="3.200"/><path d="M3 19.500c.5-3.500 3-5.500 6-5.500s5.500 2 6 5.500"/><circle cx="17" cy="9.500" r="2.600"/><path d="M16.500 14.200c2.500 0 4.200 1.800 4.500 4.800"/>')}Contacts</span><span>${photo()}</span></div>`;
 // Un téléphone : la liste, le rideau d'une direction, et le déroulé des moments.
 function Tel(el) {
-  el.innerHTML = `<div class="liste">${LISTE}</div><div class="rideau"></div><div class="feuille" role="dialog" aria-label="Code de ton téléphone" aria-hidden="true"><h3>Code de ton téléphone</h3><p class="lequel">Celui de ton écran verrouillé.</p><div class="pts6">${"<i></i>".repeat(6)}</div><div class="touches">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n>${n}</button>`).join("")}<span></span><button data-n>0</button><button class="annule" data-a="annule">Annuler</button></div></div>`;
+  el.innerHTML = `<div class="liste">${LISTE}</div><div class="rideau"></div><div class="sur" hidden></div><div class="feuille" role="dialog" aria-label="Code de ton téléphone" aria-hidden="true"><h3>Code de ton téléphone</h3><p class="lequel">Celui de ton écran verrouillé.</p><div class="pts6">${"<i></i>".repeat(6)}</div><div class="touches">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-n>${n}</button>`).join("")}<span></span><button data-n>0</button><button class="annule" data-a="annule">Annuler</button></div></div>`;
   // amb : le temps écoulé depuis le début du moment, pour ce qui bouge sans s'arrêter d'une phase à l'autre (onde, vagues).
-  const tel = { el, liste: $(".liste", el), rideau: $(".rideau", el), amb: 0, c: 0 }, d = Lancement(tel, +el.dataset.d), echec = $(".echec", tel.rideau), feuille = $(".feuille", el), pts6 = $$(".pts6 i", el);
+  const tel = { el, liste: $(".liste", el), rideau: $(".rideau", el), amb: 0, c: 0 }, d = Lancement(tel, +el.dataset.d), echec = $(".echec", tel.rideau), feuille = $(".feuille", el), sur = $(".sur", el), pts6 = $$(".pts6 i", el);
   let moment = "verrou", phase = "attente", avant = "intro", t0 = performance.now(), tJ = t0, tAv = 0, de = "verrou", fige = false, auto = false, tapes = 0, c = 0, cT = 0, tP = t0, page = 0, pageDe = 0, tPage = -1e9, kPage = 1, x0 = null, tSc = 0, tS0 = 0;
   const dessine = (t) => {
     tel.rideau.hidden = phase === "liste"; el.dataset.phase = phase;
@@ -213,9 +213,9 @@ function Tel(el) {
   };
   const code = (n) => { tapes = n; pts6.forEach((p, i) => p.classList.toggle("mis", i < n)); cT = n >= 0 ? 1 : 0; feuille.setAttribute("aria-hidden", n < 0); };
   const tourne = (p) => { p = Math.max(0, Math.min(d.pages - 1, p)); if (p === page || kPage < 1) return; pageDe = page; page = p; tPage = tS0 = performance.now(); kPage = 0; };
-  tel.joue = (m) => { fige = false; auto = true; code(-1); c = 0; page = pageDe = 0; kPage = 1; tPage = -1e9; tS0 = performance.now() + 2700; d.fin(); moment = m; de = m === "premier" ? "premier" : "verrou"; t0 = tJ = performance.now(); avant = phase = "intro"; if (!calme()) return; if (m === "sans") { dessine(0); return ouvreApp(); } phase = m === "premier" ? "pret" : "attente"; };
+  tel.joue = (m) => { sur.hidden = true; fige = false; auto = true; code(-1); c = 0; page = pageDe = 0; kPage = 1; tPage = -1e9; tS0 = performance.now() + 2700; d.fin(); moment = m; de = m === "premier" ? "premier" : "verrou"; t0 = tJ = performance.now(); avant = phase = "intro"; if (!calme()) return; if (m === "sans") { dessine(0); return ouvreApp(); } phase = m === "premier" ? "pret" : "attente"; };
   // Pour les captures : pose un instant précis, sans horloge.
-  tel.pose = (m, p, t, n = -1, depuis, pg = [0, 0, 1], cc) => { fige = true; [pageDe, page, kPage, tSc = d.repos[page]] = pg; d.fin(); moment = m; phase = p; avant = "intro"; de = depuis || (m === "premier" ? "premier" : "verrou"); tAv = 2400; tel.amb = t + (p === "intro" || p === "pret" ? 0 : 2400); code(n); c = cc ?? cT; tel.c = cede(c); dessine(t); };
+  tel.pose = (m, p, t, n = -1, depuis, pg = [0, 0, 1], cc) => { sur.hidden = true; fige = true; [pageDe, page, kPage, tSc = d.repos[page]] = pg; d.fin(); moment = m; phase = p; avant = "intro"; de = depuis || (m === "premier" ? "premier" : "verrou"); tAv = 2400; tel.amb = t + (p === "intro" || p === "pret" ? 0 : 2400); code(n); c = cc ?? cT; tel.c = cede(c); dessine(t); };
   // Un toucher saute l'animation : elle ne retient jamais personne.
   tel.rideau.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; if (phase === "intro") { tS0 = Math.min(tS0, performance.now()); va(moment === "premier" ? "pret" : moment === "verrou" ? "attente" : "liste"); } else if (phase === "pret") x0 = e.clientX; });
   // Premier lancement : un glissement ou un toucher passe à la page suivante.
@@ -224,7 +224,8 @@ function Tel(el) {
     const b = e.target.closest("button"); if (!b) return;
     if ("p" in b.dataset && phase === "pret") tourne(+b.dataset.p);
     if (b.dataset.a === "deja") { $("#connexion").scrollIntoView({ behavior: calme() ? "auto" : "smooth" }); $("#connexion [data-rejoue]").click(); }
-    if (b.dataset.a === "commencer" && phase === "pret") { de = "premier"; ouvreApp(); }
+    // « Commencer » enchaîne sur la création de compte (parcours.js), dans le même téléphone.
+    if (b.dataset.a === "commencer" && phase === "pret") { if (!window.Parcours) { de = "premier"; return ouvreApp(); } sur.hidden = false; (tel.par ||= Parcours(sur, "creation", {})).joue(); }
     if (b.dataset.a === "encore" && phase === "echec") va("attente");
     if (b.dataset.a === "code" && phase === "echec") code(0);
     if (b.dataset.a === "annule") code(-1);
@@ -240,8 +241,6 @@ const seul = new URLSearchParams(location.search).get("d"), parc = new URLSearch
 if (seul) racine.classList.add("seul");
 if (seul && !parc) { $(`.direction[data-d="${seul}"]`)?.classList.add("vue"); }
 echelle(); addEventListener("resize", echelle);
-if (new URLSearchParams(location.search).has("fond")) racine.classList.add("fond");
-$("#fond").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("fond"));
 $("#sansphoto").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", racine.classList.toggle("sansphoto"));
 $("#echoue").onclick = (e) => e.currentTarget.setAttribute("aria-pressed", e.currentTarget.getAttribute("aria-pressed") !== "true");
 Promise.all(["600 40px Titre", "700 40px Titre", "400 16px Texte", "600 16px Texte"].map((f) => document.fonts.load(f))).then(() => {
