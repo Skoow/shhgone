@@ -247,7 +247,7 @@ class App {
     const a = b.dataset.a; if (!a) return;
     if (a === "photo" && SW.raccourci[2] && !this.seul) {
       clearTimeout(this.appuis?.t); const n = (this.appuis?.n || 0) + 1;
-      if (n === 4) { this.sourd = Date.now() + 1000; this.appuis = null; return ACT.toutdans(this); }
+      if (n === 5) { this.sourd = Date.now() + 1000; this.appuis = null; return ACT.toutdans(this); }
       return void (this.appuis = { n, t: setTimeout(() => { this.appuis = null; this.seul = true; b.click(); this.seul = false; }, 350) });
     }
     ({

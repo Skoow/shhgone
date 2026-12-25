@@ -388,13 +388,13 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   restent. Ce que les autres ont écrit reste chez eux. Place : Réglages, Compte, avec une confirmation. Limites : celles du
   §12, effacement chez l'autre ; un téléphone éteint n'efface qu'une fois rallumé et connecté.
   **Raccourci dans l'app** (validé le 25 décembre, assoupli le même jour) : appuis rapides sur le bouton appareil photo,
-  éteint par défaut, activé dans Réglages, puis la même question « Annuler » ou « Confirmer ». Quatre appuis rapprochés suffisent, les
+  éteint par défaut, activé dans Réglages, puis la même question « Annuler » ou « Confirmer ». À partir de cinq appuis rapprochés ; les
   suivants sont ignorés pendant une seconde pour ne pas toucher « Annuler ».
   **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes validés le même jour) :
   - Même apparence et même question sur iOS et Android ; le geste est le vrai bouton que chaque téléphone permet
     (décision du propriétaire, 25 décembre, à la place des coups au dos pour tous).
-  - Android : appuis rapides sur un seul bouton de volume, haut ou bas, sans réglage du choix ; quatre appuis ou plus en deux
-    secondes. Baisser vite le son peut donc afficher la question : sans gravité, rien ne s'efface sans « Confirmer ». Demande un service
+  - Android : appuis rapides sur un seul bouton de volume, haut ou bas, sans réglage du choix ; cinq appuis rapides ou plus
+    (moins d'une demi-seconde entre deux ; décision du propriétaire, 25 décembre). Baisser vite le son peut donc afficher la question : sans gravité, rien ne s'efface sans « Confirmer ». Demande un service
     permanent, avec sa notification. À prouver : écran éteint, musique d'une autre app ; accord de Google Play si la voie
     de l'accessibilité est nécessaire.
   - iPhone : Apple ne transmet aucun appui de volume à une app fermée ; le contournement par un son silencieux est écarté
