@@ -435,6 +435,10 @@ struct App {
     etat: Option<Vec<u8>>,
     /// Horloge de l'appareil (ms).
     t: u64,
+    /// Réserve de jetons gardée, telle qu'écrite ; écritures faites ; prochaines ratées.
+    jetons: Option<Vec<u8>>,
+    gardes: usize,
+    jetons_rates: u32,
     coffre_rate: u32,
     etat_rate: u32,
     etat_au_rang: Option<u32>,
@@ -470,8 +474,12 @@ impl App {
             compte: "empreinte-du-compte".to_owned(),
             enregistrements: Vec::new(),
             hote: HOTE.to_owned(),
+            jetons: None,
         });
         Self {
+            jetons: None,
+            gardes: 0,
+            jetons_rates: 0,
             pseudo,
             m,
             coffre,
@@ -511,6 +519,22 @@ impl App {
     fn recharger(self) -> Self {
         let mut a = Self::page(self.pseudo, self.coffre, self.etat);
         a.t = self.t;
+        a
+    }
+
+    /// L'app rouverte : même coffre, même enregistrement, réserve de jetons gardée relue.
+    fn rouvrir(self) -> Self {
+        let m = Contacts::ouvrir(Ouverture {
+            coffre: copie(&self.coffre),
+            appareil: self.etat.clone().map(Zeroizing::new),
+            pseudo: self.pseudo.to_owned(),
+            compte: "compte".into(),
+            enregistrements: Vec::new(),
+            hote: HOTE.to_owned(),
+            jetons: self.jetons.clone().map(Zeroizing::new),
+        });
+        let mut a = Self::page(self.pseudo, self.coffre, self.etat);
+        (a.m, a.t, a.jetons) = (m, self.t, self.jetons);
         a
     }
 
@@ -568,6 +592,16 @@ impl App {
                 srv.journal.push("coffre".into());
                 let ok = self.ecrire(quoi);
                 Evenement::CoffreEcrit { ecriture, ok }
+            }
+            Action::Jetons { ecriture, octets } => {
+                let ok = self.jetons_rates == 0;
+                if ok {
+                    self.jetons = Some(octets.to_vec());
+                    self.gardes += 1;
+                } else {
+                    self.jetons_rates -= 1;
+                }
+                Evenement::JetonsRanges { ecriture, ok }
             }
             Action::Appareil { ecriture, octets } => {
                 srv.journal.push("etat".into());
@@ -1476,8 +1510,8 @@ fn reserve_vide_recherches_simultanees_un_seul_remplissage() {
     }
     assert_eq!(srv.compter(JETONS), 1);
     assert_eq!(srv.compter(FENETRE), 1);
-    // 5 jetons de recherche par lot, aucun de demande ; un seul dépensé.
-    assert_eq!((srv.emis, srv.depenses.len()), ([2, 3], 1));
+    // Une réserve pleine émise (2 de recherche, 6 de demande) ; un seul dépensé.
+    assert_eq!((srv.emis, srv.depenses.len()), ([2, 6], 1));
 }
 
 #[test]
@@ -1658,7 +1692,7 @@ fn jetons_verifies_par_la_cle_publique_jamais_rejoues_ni_reliables() {
         assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
     }
     assert_eq!(srv.depenses.len(), 14);
-    assert_eq!(srv.emis, [10, 12]);
+    assert_eq!(srv.emis, [10, 18]);
     let requetes = srv.journal.iter().filter(|x| x.contains(' '));
     let emissions = requetes.zip(&srv.corps).filter(|x| x.0 == JETONS);
     let emissions: Vec<_> = emissions.map(|x| x.1).collect();
@@ -1742,10 +1776,10 @@ fn qr_du_compte_et_fiche_du_qr_scanne() {
     assert_eq!((r.fiche.ik, r.fiche.boite), (q.ik, q.boite));
     assert_eq!(r.secret_qr.as_deref(), Some(&q.secret));
     assert_eq!(r.pseudo, None);
-    // Un KeyPackage ordinaire pris au scan, contre un jeton de demande (3 par lot).
+    // Un KeyPackage ordinaire pris au scan, contre un jeton de demande de la réserve.
     assert_eq!(r.fiche.kp.as_ref(), Some(&publies[1]));
     assert_eq!(srv.fiches["bob"].kps.len(), 19);
-    assert_eq!((srv.emis, srv.depenses.len()), ([4, 6], 2));
+    assert_eq!((srv.emis, srv.depenses.len()), ([4, 12], 2));
     assert_eq!(srv.compter(FENETRE), 1);
     // Le secret du QR ne part jamais.
     for corps in &srv.corps {
@@ -1804,14 +1838,13 @@ fn jeton_de_demande_refuse_reserve_jetee() {
         Some(refus(403, "jeton"))
     );
     srv.spki = spki;
-    assert_eq!(srv.emis, [4, 6]);
+    assert_eq!(srv.emis, [4, 12]);
     assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
-    // Repli : les deux sortes regarnies d'un coup (1 de recherche, 3 de demande).
-    assert_eq!(srv.emis, [5, 9]);
+    // Repli : les deux sortes regarnies d'un coup (1 de recherche, 6 de demande).
+    assert_eq!(srv.emis, [5, 18]);
     srv.maintenant += 120_000;
     assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
-    // Repli : les deux sortes regarnies d'un coup (1 de recherche, 3 de demande).
-    assert_eq!(srv.emis, [5, 9]);
+    assert_eq!(srv.emis, [5, 18]);
 }
 
 /// Fermée pendant des recherches : celle en cours, celles en file et la frappe en attente sont
@@ -1831,10 +1864,10 @@ fn fermer_pendant_des_recherches() {
     }
     assert_eq!(a.suggestions.remove(&d3), Some(Err(Erreur::Ferme)));
     let n = srv.journal.len();
+    // La réserve était en cours d'écriture : son jeton n'est pas présenté.
     a.derouler(&mut srv, actions);
-    assert_eq!(srv.journal[n..], [FENETRE]);
     a.attendre(&mut srv, 300);
-    assert_eq!(srv.journal[n..], [FENETRE]);
+    assert_eq!(srv.journal.len(), n);
     // Ensuite : tout est refusé, rien ne part.
     assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Ferme));
     let reveil = a.reveil;
@@ -1843,16 +1876,15 @@ fn fermer_pendant_des_recherches() {
     assert_eq!(a.reveil, reveil);
     // Le réveil de la réserve, demandé avant la fermeture, ne fait plus rien partir.
     a.attendre(&mut srv, 400_000);
-    assert_eq!(srv.journal[n..], [FENETRE]);
+    assert_eq!(srv.journal.len(), n);
     assert_eq!(
         a.chercher_qr(&mut srv, "shg1:AAAA").err(),
         Some(Erreur::Ferme)
     );
-    assert_eq!(srv.journal[n..], [FENETRE]);
+    assert_eq!(srv.journal.len(), n);
 }
 
-/// Le jeton qu'une création de conversation demande vient de la réserve des contacts (3 jetons de
-/// demande par lot) ; sans jeton (annuaire injoignable), la création est refusée.
+/// Le jeton qu'une création de conversation demande vient de la réserve des contacts ; sans jeton (annuaire injoignable), la création est refusée.
 #[test]
 fn jeton_d_une_creation_pris_dans_la_reserve() {
     let mut srv = Serveur::nouveau();
@@ -1869,7 +1901,7 @@ fn jeton_d_une_creation_pris_dans_la_reserve() {
         pseudo: "bob".into(),
     }));
     a.derouler(&mut srv, actions);
-    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 6], 2));
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 12], 2));
     let [trame] = &a.creations[..] else {
         panic!("une création attendue");
     };
@@ -1911,7 +1943,7 @@ fn reserve_remplie_d_avance_regarnie_apres_un_delai() {
     let mut a = App::compte(&mut srv, "alice");
     let b = App::compte(&mut srv, "bob");
     let qr = b.m.mon_qr().unwrap();
-    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 6], 2));
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 12], 2));
     // Recherche et QR : jetons de la réserve, aucune émission.
     a.alea = 1000;
     assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
@@ -1921,13 +1953,13 @@ fn reserve_remplie_d_avance_regarnie_apres_un_delai() {
     // Un seul remplissage prévu pour les deux dépenses.
     assert_eq!(a.reveil, None);
     a.reveil = Some(64_000);
-    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 6], 2));
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([4, 12], 2));
     a.attendre(&mut srv, 63_999);
     assert!(a.envoyer(Evenement::Heure).is_empty());
     assert_eq!(srv.compter(JETONS), 2);
     // À l'échéance : ce qui a été dépensé, pas plus (1 de recherche, 1 de demande).
     a.attendre(&mut srv, 1);
-    assert_eq!((srv.emis, srv.compter(JETONS)), ([5, 7], 3));
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([5, 13], 3));
     // Pleine : un réveil de plus ne demande rien.
     assert!(a.envoyer(Evenement::Heure).is_empty());
     // Une autre inscription de la même page non plus.
@@ -1946,7 +1978,7 @@ fn remplissage_d_avance_rate_repli_a_la_depense() {
     srv.coupee = None;
     assert_eq!(srv.emis, [0, 0]);
     assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
-    assert_eq!((srv.emis, srv.compter(JETONS)), ([2, 3], 2));
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([2, 6], 2));
 }
 
 // ------------------------------------------------------------ part 4 : envoi d'une demande
@@ -2091,8 +2123,10 @@ fn entree_du_coffre_d_un_jour_passe_ou_illisible_reecrite_avant_l_envoi_la_deman
     let f = a.fiche(&mut srv, "bob");
     let n = srv.journal.len();
     assert_eq!(a.demander(&mut srv, &f, ""), Ok(()));
-    // Entrée réécrite (coffre), puis KeyPackage, `S_conv` au coffre, dépôt.
-    assert_eq!(srv.journal[n..], [ENTREE, "coffre", KP, "coffre", DEPOT]);
+    // Entrée réécrite (coffre), jetons du jour (ceux de la veille sont jetés), puis KeyPackage,
+    // `S_conv` au coffre, dépôt.
+    let attendu = [ENTREE, "coffre", CLES_JETONS, JETONS, KP, "coffre", DEPOT];
+    assert_eq!(srv.journal[n..], attendu);
     assert_ne!(a.coffre.entree, e0);
     assert_eq!(b.ouvrir_depot(&srv, 0).1.as_deref(), Some("alice"));
     // Seule l'entrée a été réécrite : ni identité ni KeyPackages.
@@ -2113,9 +2147,8 @@ fn entree_du_coffre_d_un_jour_passe_ou_illisible_reecrite_avant_l_envoi_la_deman
     let g = c.fiche(&mut srv, "dan");
     let n = srv.journal.len();
     assert_eq!(c.demander(&mut srv, &g, ""), Ok(()));
-    // Deuxième demande dans la foulée : réserve de demande vide, repli sur une émission.
-    let attendu = [ENTREE, "coffre", CLES_JETONS, JETONS, KP, "coffre", DEPOT];
-    assert_eq!(srv.journal[n..], attendu);
+    // Deuxième demande dans la foulée : encore de la réserve.
+    assert_eq!(srv.journal[n..], [ENTREE, "coffre", KP, "coffre", DEPOT]);
     assert_ne!(c.coffre.entree.as_ref(), Some(&abimee));
     assert_eq!(d.ouvrir_depot(&srv, 0).1.as_deref(), Some("chloe"));
 }
@@ -2202,14 +2235,14 @@ fn jeton_refuse_a_la_creation_de_la_boite_reserve_jetee() {
     let e = Erreur::Conversations(conversations::Erreur::Jeton);
     assert_eq!(a.demander(&mut srv, &f, ""), Err(e));
     assert_eq!(depots(&srv, &b), 0);
-    // Un jeton de demande restait : il n'est plus présenté, un lot neuf est émis.
+    // Quatre jetons de demande restaient : ils ne sont plus présentés, un lot neuf est émis.
     let emis = srv.emis;
     assert!(
         a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
             .unwrap()
             .is_some()
     );
-    assert_eq!(srv.emis, [emis[0] + 1, emis[1] + 3]);
+    assert_eq!(srv.emis, [emis[0] + 1, emis[1] + 6]);
     // Autre refus (limite du serveur des boîtes épuisée) : la réserve reste.
     let mut c = App::compte(&mut srv, "chloe");
     let g = c.fiche(&mut srv, "bob");
@@ -2324,4 +2357,230 @@ fn fermer_pendant_l_envoi_d_une_demande() {
         assert!(a.demandees.is_empty() && depots(&srv, &b) == 0, "{etape}");
         assert_eq!(a.demander(&mut srv, &f, ""), Err(Erreur::Ferme));
     }
+}
+
+// ------------------------------------------------------------ réserve de jetons gardée
+
+/// Jetons de la réserve gardée, par sorte, en base64url.
+fn gardes(a: &App) -> [Vec<String>; 2] {
+    let v: Value = serde_json::from_slice(a.jetons.as_ref().unwrap()).unwrap();
+    ["recherche", "demande"].map(|c| {
+        let l = v[c].as_array().unwrap().iter();
+        l.map(|j| j.as_str().unwrap().to_owned()).collect()
+    })
+}
+
+/// Jeton de la dernière requête partie (corps JSON).
+fn presente(srv: &Serveur) -> String {
+    let v: Value = serde_json::from_slice(srv.corps.last().unwrap()).unwrap();
+    v["jeton"].as_str().unwrap().to_owned()
+}
+
+/// La réserve est gardée sur l'appareil : cent ouvertures sans dépense n'émettent rien de plus et
+/// ne la réécrivent pas ; après une dépense, l'ouverture ne demande que ce qui manque.
+#[test]
+fn reserve_gardee_cent_ouvertures_sans_depense_n_emettent_rien() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    assert_eq!((srv.emis, a.gardes), ([2, 6], 1));
+    assert_eq!(gardes(&a).map(|l| l.len()), [2, 6]);
+    let reserve = a.jetons.clone();
+    for _ in 0..100 {
+        a = a.rouvrir();
+        assert_eq!(a.trouvable(&mut srv), Ok(()));
+    }
+    assert_eq!((srv.emis, srv.compter(JETONS)), ([2, 6], 1));
+    assert_eq!((a.gardes, &a.jetons), (0, &reserve));
+    // Une recherche : jeton de la réserve relue, aucune émission.
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+    assert_eq!((srv.emis, gardes(&a).map(|l| l.len())), ([2, 6], [1, 6]));
+    // Rouverte avant le remplissage prévu : seul le jeton dépensé est redemandé.
+    a = a.rouvrir();
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert_eq!((srv.emis, gardes(&a).map(|l| l.len())), ([3, 6], [2, 6]));
+}
+
+/// Un jeton est retiré de la réserve gardée avant d'être présenté : après une coupure, l'app
+/// rouverte ne le présente jamais une seconde fois.
+#[test]
+fn jeton_retire_de_la_reserve_gardee_avant_d_etre_presente() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let avant = gardes(&a);
+    // L'écriture de la réserve part avant la requête qui présente le jeton.
+    let (d, mut actions) = a.lancer_recherche("alice", None);
+    assert!(matches!(
+        actions[..],
+        [Action::Reveiller { .. }, Action::Jetons { .. }]
+    ));
+    srv.coupee = Some(FENETRE);
+    let n = srv.journal.len();
+    // La réponse d'une autre écriture ne présente rien.
+    let autre = Evenement::JetonsRanges {
+        ecriture: 0,
+        ok: true,
+    };
+    assert!(a.envoyer(autre).is_empty());
+    let e = a.executer(&mut srv, actions.remove(1)).unwrap();
+    assert_eq!(srv.journal.len(), n);
+    let suite = a.envoyer(e);
+    a.derouler(&mut srv, suite);
+    assert_eq!(a.trouves.remove(&d).unwrap().err(), Some(Erreur::Reseau));
+    let coupe = presente(&srv);
+    assert!(avant[0].contains(&coupe) && !gardes(&a)[0].contains(&coupe));
+    srv.coupee = None;
+    a = a.rouvrir();
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+    let presentations = srv.corps.iter().filter(|c| contient(c, coupe.as_bytes()));
+    assert_eq!(presentations.count(), 1);
+    // Demande : pareil, pour le KeyPackage d'un QR.
+    let b = App::compte(&mut srv, "bob");
+    assert!(
+        a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
+            .unwrap()
+            .is_some()
+    );
+    let pris = presente(&srv);
+    assert!(avant[1].contains(&pris) && !gardes(&a)[1].contains(&pris));
+}
+
+/// La réserve ne s'écrit pas : le jeton, resté dans la réserve gardée, n'est pas présenté.
+#[test]
+fn reserve_qui_ne_s_ecrit_pas_jeton_jamais_presente() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let (n, reserve) = (srv.journal.len(), a.jetons.clone());
+    a.jetons_rates = 1;
+    assert_eq!(a.chercher(&mut srv, "alice").err(), Some(Erreur::Rangement));
+    assert_eq!((srv.journal.len(), &a.jetons), (n, &reserve));
+    // Ensuite : la réserve gardée rejoint celle de la machine (un jeton perdu, un présenté).
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+    assert_eq!((srv.emis, gardes(&a)[0].len()), ([2, 6], 0));
+    // Remplissage d'avance dont l'écriture rate : écrit à la dépense suivante.
+    a.jetons_rates = 1;
+    a.attendre(&mut srv, 400_000);
+    assert_eq!((srv.emis, gardes(&a)[0].len()), ([4, 6], 0));
+    srv.maintenant += 120_000;
+    assert!(a.chercher(&mut srv, "alice").unwrap().is_some());
+    assert_eq!((srv.emis, gardes(&a)[0].len()), ([4, 6], 1));
+}
+
+/// Jetons d'un jour passé (jour du serveur) : jetés à l'ouverture comme en cours de route, jamais
+/// mêlés à ceux d'un autre jour.
+#[test]
+fn jetons_d_un_jour_passe_jetes() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let qr = b.m.mon_qr().unwrap();
+    let jour = |a: &App| {
+        let v: Value = serde_json::from_slice(a.jetons.as_ref().unwrap()).unwrap();
+        v["jour"].as_u64().unwrap() as u32
+    };
+    let tailles = |a: &App| gardes(a).map(|l| l.len());
+    let vieux = gardes(&a).concat();
+    assert_eq!((srv.emis, jour(&a)), ([4, 12], JOUR));
+    // Le lendemain, app rouverte : une réserve entière est redemandée, l'ancienne n'est plus là.
+    srv.maintenant += JOUR_MS;
+    a = a.rouvrir();
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert_eq!(
+        (srv.emis, tailles(&a), jour(&a)),
+        ([6, 18], [2, 6], JOUR + 1)
+    );
+    assert!(gardes(&a).concat().iter().all(|j| !vieux.contains(j)));
+    // Le jour change, app restée ouverte : dès qu'une réponse le dit, la réserve est jetée.
+    srv.maintenant += JOUR_MS;
+    assert!(a.chercher(&mut srv, "bob").unwrap().is_some());
+    assert_eq!(srv.emis, [6, 18]);
+    assert!(a.chercher_qr(&mut srv, &qr).unwrap().is_some());
+    assert_eq!(
+        (srv.emis, tailles(&a), jour(&a)),
+        ([8, 24], [2, 5], JOUR + 2)
+    );
+    // Le serveur change de jour sans que l'appareil l'ait vu : au remplissage, la réserve de
+    // l'ancien jour est jetée entière, jamais complétée.
+    srv.maintenant += JOUR_MS;
+    a.attendre(&mut srv, 400_000);
+    assert_eq!(
+        (srv.emis, tailles(&a), jour(&a)),
+        ([10, 30], [2, 6], JOUR + 3)
+    );
+}
+
+/// Clés de jetons d'un jour d'avant celui que le serveur a déjà annoncé : refusées, une seule
+/// requête, aucun jeton demandé (et pas de remplissage sans fin).
+#[test]
+fn cles_de_jetons_d_un_jour_passe_refusees() {
+    let mut srv = Serveur::nouveau();
+    srv.coupee = Some(JETONS);
+    let mut a = App::compte(&mut srv, "alice");
+    srv.coupee = None;
+    srv.maintenant -= JOUR_MS;
+    let n = srv.journal.len();
+    let invalide = Erreur::Annuaire(annuaire::Erreur::ReponseInvalide);
+    assert_eq!(a.chercher(&mut srv, "alice").err(), Some(invalide));
+    assert_eq!(srv.journal[n..], [CLES_JETONS]);
+}
+
+/// Réserve gardée illisible, ou d'une autre forme : vide, sans erreur.
+#[test]
+fn reserve_gardee_illisible_vide() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let bonne = a.jetons.clone().unwrap();
+    let texte = String::from_utf8(bonne.clone()).unwrap();
+    let mut emis = srv.emis;
+    let court = texte.replacen(&gardes(&a)[1][0], "AAAA", 1);
+    let sans_jour = texte.replacen("\"jour\"", "\"j\"", 1);
+    for abimee in [
+        b"{".to_vec(),
+        b"[]".to_vec(),
+        court.into_bytes(),
+        sans_jour.into_bytes(),
+    ] {
+        a.jetons = Some(abimee);
+        a = a.rouvrir();
+        assert_eq!(a.trouvable(&mut srv), Ok(()));
+        emis = [emis[0] + 2, emis[1] + 6];
+        assert_eq!(srv.emis, emis);
+    }
+    a.jetons = Some(bonne);
+    a = a.rouvrir();
+    assert_eq!(a.trouvable(&mut srv), Ok(()));
+    assert_eq!(srv.emis, emis);
+}
+
+/// Création lancée par l'app, jeton refusé par le serveur des boîtes : l'app reçoit `Jeton` et la
+/// réserve de demande est jetée, comme pour une demande envoyée par les contacts.
+#[test]
+fn jeton_refuse_a_une_creation_de_l_app_reserve_jetee() {
+    let mut srv = Serveur::nouveau();
+    let mut a = App::compte(&mut srv, "alice");
+    let b = App::compte(&mut srv, "bob");
+    let nous = unb64u(a.etat()["identite"].as_str().unwrap()).unwrap();
+    let nous = IdentiteCompte::importer(&nous).unwrap();
+    let kp = &srv.fiches["bob"].kps[1];
+    let (c, _) = shhdrop_salon::creer_conversation(&nous, kp, &b.ik()).unwrap();
+    a.boite_refusee = Some(5);
+    let actions = a.envoyer(Evenement::Conversations(conversations::Evenement::Creer {
+        demande: 7,
+        conversation: Box::new(c),
+        qr: false,
+        pseudo: "bob".into(),
+    }));
+    a.derouler(&mut srv, actions);
+    assert_eq!(
+        a.conv_reponses.remove(&7),
+        Some(Err(conversations::Erreur::Jeton))
+    );
+    let emis = srv.emis;
+    assert!(
+        a.chercher_qr(&mut srv, &b.m.mon_qr().unwrap())
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(srv.emis, [emis[0], emis[1] + 6]);
+    assert_eq!(gardes(&a).map(|l| l.len()), [2, 5]);
 }

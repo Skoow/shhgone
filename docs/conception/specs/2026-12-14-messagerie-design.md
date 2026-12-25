@@ -549,22 +549,35 @@ sans session) : par l'ordre des requêtes, un serveur malveillant relie A à B. 
 remplissage était déjà suivi du dépôt dans la boîte de B). Correction écartée pour l'instant (juste milieu) : un lot
 plus grand, ou une réserve remplie à une heure tirée au hasard.
 
-**Moteur des apps : réserve de jetons remplie d'avance** (25 décembre 2026, `engine/messagerie/src/contacts.rs` ;
-le site garde le comportement ci-dessus) : la réserve (2 jetons de recherche, 3 de demande : deux fenêtres de
-recherche, une demande entière) est remplie à l'ouverture, après l'inscription, les deux sortes dans la même
-requête ; après une dépense elle est regarnie 1 min plus tard, plus jusqu'à 4 min 22 s tirées au hasard, de ce
-qui a été dépensé seulement. Une recherche ou une demande dépense donc d'ordinaire un jeton émis bien avant.
+**Moteur des apps : réserve de jetons remplie d'avance et gardée sur l'appareil** (25 décembre 2026,
+`engine/messagerie/src/contacts.rs` ; le site garde le comportement ci-dessus) : la réserve (2 jetons de
+recherche, 6 de demande : deux fenêtres de recherche, deux demandes entières) est gardée sur l'appareil, par la
+même voie que l'enregistrement de l'appareil (l'app la chiffre avec le trousseau du système ; « Se déconnecter »
+l'efface), et relue à l'ouverture. Après l'inscription, l'ouverture ne demande que ce qui manque, les deux
+sortes dans la même requête : des ouvertures sans dépense n'émettent rien. Après une dépense, elle est regarnie
+1 min plus tard, plus jusqu'à 4 min 22 s tirées au hasard, de ce qui a été dépensé seulement. Un jeton est
+retiré de la réserve gardée **avant** d'être présenté : il n'est jamais présenté deux fois, même après une
+coupure ou un arrêt de l'app (si la réserve ne s'écrit pas, il n'est pas présenté). Les jetons d'un jour passé,
+au jour du serveur, sont jetés, à l'ouverture comme en cours de route, et jamais mêlés à ceux d'un autre jour ; des clés de jetons
+d'un jour d'avant celui que le serveur a déjà annoncé sont refusées (aucun jeton demandé).
 Limites qui restent :
-- la réserve ne vit qu'en mémoire : chaque ouverture de l'app en demande une neuve, et celle d'avant est
-  perdue. Avec 100 jetons de recherche et 150 de demande par compte et par jour, **50 ouvertures par jour** la
-  remplissent sans dépasser ; au-delà, le serveur refuse l'émission jusqu'à minuit (heure de Paris), et la
-  recherche comme la demande ne marchent plus ce jour-là une fois la réserve vide ;
-- **repli au dernier moment** : réserve vide (remplissage d'avance raté, deuxième demande dans les minutes qui
-  suivent la première, troisième fenêtre de recherche, jeton refusé parce que la clé du jour a changé), les
-  jetons sont émis juste avant la dépense, comme sur le site, avec la même limite ;
+- **quotas** : 100 jetons de recherche et 150 de demande par compte et par jour. Une journée sans dépense en
+  coûte 2 et 6 (la réserve du jour) ; au-delà, chaque jeton émis remplace un jeton dépensé, perdu (écriture
+  ratée, app arrêtée entre l'écriture et la requête) ou jeté. Le quota atteint, le serveur refuse l'émission
+  jusqu'à minuit (heure de Paris) : recherche et demande ne marchent plus ce jour-là une fois la réserve vide ;
+- **repli au dernier moment** : réserve vide (remplissage d'avance raté, troisième demande ou troisième fenêtre
+  de recherche dans les minutes qui suivent, réserve jetée), les jetons sont émis juste avant la dépense, comme
+  sur le site, avec la même limite ;
 - le remplissage qui suit une dépense reste une émission du compte quelques minutes après une dépense
   anonyme : avec peu de comptes actifs au même moment, un serveur malveillant peut encore les rapprocher, moins
-  sûrement qu'avant ; l'ouverture de l'app, elle, se voit déjà par la session.
+  sûrement qu'avant ;
+- les jetons de la veille, que le serveur accepterait encore, sont jetés dès que l'appareil voit le jour du
+  serveur changer : la première dépense après minuit passe souvent par le repli ;
+- une réserve jetée en mémoire (jeton refusé) n'est réécrite sur l'appareil qu'à l'écriture suivante (dépense
+  ou remplissage) : si l'app s'arrête avant, les jetons restants, jamais présentés, le seront une fois à la
+  prochaine ouverture, et refusés ;
+- la réserve gardée contient des jetons anonymes, pas de secret du compte ; un appareil compromis peut les
+  dépenser (8 au plus), rien de plus.
 
 **Clés des jetons et de l'annuaire non épinglées** (audit de sécurité du 15 décembre, M2 ; décision 20 du plan du
 lot, reportée) : le site relit la clé de l'annuaire à chaque page et accepte toute clé de jetons signée par elle.

@@ -27,7 +27,8 @@ use crate::annuaire::{self, Fiche, Niveau, Reponse as ReponseHttp, Requete, Sort
 use crate::conversations::{self, AuCoffre, Conversations, Cx, Enregistrement};
 use crate::garde::{Appareil, Blocage, Secret};
 use crate::regles::Ik;
-use serde_json::Value;
+use serde_json::{Value, json};
+use shhdrop_core::encoding::{b64u, unb64u};
 use shhdrop_core::jetons;
 use shhdrop_salon::{
     CleDemandes, CleIdentite, Demande, Error, IdentiteCompte, Trousseau, boite_demandes,
@@ -41,10 +42,10 @@ use zeroize::Zeroizing;
 /// KeyPackages publiés : 1 de dernier recours (rang 0) et 19 ordinaires.
 const KP_ORDINAIRES: usize = 19;
 const JOUR_MS: u64 = 86_400_000;
-/// Réserve pleine de jetons, recherche puis demande : 2 fenêtres de recherche, une demande entière
-/// (KeyPackage, boîte, dépôt). Le serveur en émet 100 et 150 par compte et par jour : la réserve
-/// n'étant gardée qu'en mémoire, 50 ouvertures par jour la remplissent sans dépasser.
-const PLEIN: [usize; 2] = [2, 3];
+/// Réserve pleine de jetons, recherche puis demande : 2 fenêtres de recherche, 2 demandes entières
+/// (KeyPackage, boîte, dépôt). Gardée sur l'appareil : une ouverture ne demande que ce qui manque
+/// (le serveur en émet 100 et 150 par compte et par jour).
+const PLEIN: [usize; 2] = [2, 6];
 /// Attente avant de regarnir la réserve après une dépense : 1 min, plus jusqu'à 4 min 22 s tirées
 /// au hasard, pour que l'émission ne suive pas la dépense.
 const REGARNIR_MS: u64 = 60_000;
@@ -154,6 +155,9 @@ pub struct Ouverture {
     pub enregistrements: Vec<Enregistrement>,
     /// Hôte du site : seul émetteur de jetons accepté.
     pub hote: String,
+    /// Réserve de jetons gardée ([`Action::Jetons`]), déchiffrée par l'app ; absente ou
+    /// illisible : vide.
+    pub jetons: Option<Secret>,
 }
 
 pub enum Evenement {
@@ -201,6 +205,8 @@ pub enum Evenement {
     CoffreEcrit { ecriture: u64, ok: bool },
     /// Réponse à [`Action::Appareil`].
     AppareilRange { ecriture: u64, ok: bool },
+    /// Réponse à [`Action::Jetons`].
+    JetonsRanges { ecriture: u64, ok: bool },
     /// Le coffre privé a changé hors de la messagerie : tout ce que les contacts en lisent.
     CoffreChange(Coffre),
     /// Pour les conversations (ignoré tant qu'elles ne sont pas ouvertes).
@@ -230,6 +236,13 @@ pub enum Action {
     /// Écrire l'enregistrement de l'appareil (JSON, SECRET, dans un tampon effacé), puis répondre
     /// [`Evenement::AppareilRange`].
     Appareil {
+        ecriture: u64,
+        octets: Secret,
+    },
+    /// Garder la réserve de jetons à la place de la précédente (JSON, dans un tampon effacé ;
+    /// chiffrée par l'app comme l'enregistrement de l'appareil, effacée par « Se déconnecter »),
+    /// puis répondre [`Evenement::JetonsRanges`]. Un jeton en est retiré avant d'être présenté.
+    Jetons {
         ecriture: u64,
         octets: Secret,
     },
@@ -302,6 +315,8 @@ enum Attente {
     Emission(u64, Lot),
     Fenetre(u64),
     Requete(u64),
+    /// Réserve en cours d'écriture, et le jeton qui en sort (aucun : réserve regarnie).
+    Range(u64, Option<Vec<u8>>),
 }
 
 /// Demandes de jetons parties : de quoi finir les jetons à la réponse.
@@ -408,8 +423,12 @@ pub struct Contacts {
     numero: u64,
     ferme: bool,
     hote: String,
-    /// Réserves de jetons (en mémoire seulement) : recherche, demande.
+    /// Réserves de jetons : recherche, demande.
     jetons: [Vec<Vec<u8>>; 2],
+    /// Jour (du serveur) des clés qui ont signé la réserve.
+    jour_jetons: u32,
+    /// La réserve gardée n'est plus celle-ci.
+    a_garder: bool,
     /// Fenêtre de recherche en cours, partagée par la frappe.
     fenetre: Option<[u8; 16]>,
     recherche: Option<Recherche>,
@@ -450,6 +469,7 @@ impl Contacts {
             effacer_json(&mut v);
             a
         };
+        let (jetons, jour_jetons) = o.jetons.and_then(lire_reserve).unwrap_or_default();
         Self {
             coffre: o.coffre,
             appareil: o.appareil.and_then(lu).unwrap_or_default(),
@@ -466,7 +486,9 @@ impl Contacts {
             numero: 0,
             ferme: false,
             hote: o.hote,
-            jetons: [Vec::new(), Vec::new()],
+            jetons,
+            jour_jetons,
+            a_garder: false,
             fenetre: None,
             recherche: None,
             taches: VecDeque::new(),
@@ -556,6 +578,9 @@ impl Contacts {
             Evenement::AppareilRange { ecriture, ok } => {
                 self.appareil_range(cx, ecriture, ok, &mut out)
             }
+            Evenement::JetonsRanges { ecriture, ok } => {
+                self.jetons_ranges(cx, ecriture, ok, &mut out)
+            }
             Evenement::CoffreChange(coffre) => {
                 let e = conversations::Evenement::CoffreChange {
                     coffre: copie(&coffre.conversations),
@@ -606,12 +631,15 @@ impl Contacts {
                         self.file(cx, demande, tache, out);
                     }
                 }
-                conversations::Action::Reponse { demande, resultat } if demande >= INTERNE => {
+                conversations::Action::Reponse { demande, resultat } => {
                     // Jeton refusé à la création de la boîte : la réserve est jetée.
                     if resultat == Err(conversations::Erreur::Jeton) {
-                        self.reserve(Sorte::Demande).clear();
+                        self.jeter(Sorte::Demande);
                     }
-                    if let Some(e) = self.envoi.take_if(|e| e.interne == demande) {
+                    if demande < INTERNE {
+                        let a = conversations::Action::Reponse { demande, resultat };
+                        out.push(Action::Conversations(a));
+                    } else if let Some(e) = self.envoi.take_if(|e| e.interne == demande) {
                         out.push(Action::Demandee {
                             demande: e.demande,
                             resultat: resultat.map(|_| ()).map_err(Erreur::Conversations),
@@ -1089,6 +1117,45 @@ impl Contacts {
         &mut self.jetons[usize::from(s == Sorte::Demande)]
     }
 
+    /// Réserve d'une sorte jetée ; la réserve gardée suit à la prochaine écriture.
+    fn jeter(&mut self, s: Sorte) {
+        self.a_garder |= !self.reserve(s).is_empty();
+        self.reserve(s).clear();
+    }
+
+    /// Réserve gardée à la place de la précédente ; la tâche en cours attend la réponse.
+    fn garder_jetons(&mut self, jeton: Option<Vec<u8>>, out: &mut Vec<Action>) {
+        let b64 = |l: &Vec<Vec<u8>>| l.iter().map(|j| b64u(j)).collect::<Vec<_>>();
+        let [r, d] = &self.jetons;
+        let v = json!({ "jour": self.jour_jetons, "recherche": b64(r), "demande": b64(d) });
+        self.numero += 1;
+        self.a_garder = false;
+        out.push(Action::Jetons {
+            ecriture: self.numero,
+            octets: Zeroizing::new(v.to_string().into_bytes()),
+        });
+        if let Some(x) = &mut self.recherche {
+            x.attente = Attente::Range(self.numero, jeton);
+        }
+    }
+
+    fn jetons_ranges(&mut self, cx: &Cx, ecriture: u64, ok: bool, out: &mut Vec<Action>) {
+        let attendue =
+            |x: &&mut Recherche| matches!(x.attente, Attente::Range(n, _) if n == ecriture);
+        let Some(x) = self.recherche.as_mut().filter(attendue) else {
+            return;
+        };
+        let Attente::Range(_, jeton) = std::mem::replace(&mut x.attente, Attente::Rien) else {
+            return;
+        };
+        match jeton {
+            None => self.finir(cx, Ok(Issue::Rien), out),
+            Some(jeton) if ok => self.presenter(cx, jeton, out),
+            // Pas retiré de la réserve gardée : jamais présenté.
+            Some(_) => self.finir(cx, Err(Erreur::Rangement), out),
+        }
+    }
+
     fn suggerer(&mut self, cx: &Cx, demande: u64, debut: &str, out: &mut Vec<Action>) {
         if self.ferme {
             let resultat = Err(Erreur::Ferme);
@@ -1162,10 +1229,17 @@ impl Contacts {
             };
             return self.attendre(quoi, Attente::Requete, out);
         }
+        // Jetons d'un jour passé, au jour du serveur (il n'accepte que les clés du jour et de la
+        // veille) : l'horloge de l'appareil n'est pas crue.
+        if self.jour_jetons < self.jour {
+            self.jeter(Sorte::Recherche);
+            self.jeter(Sorte::Demande);
+        }
         let pleine = (0..2).all(|i| self.jetons[i].len() >= PLEIN[i]);
         match self.recherche.as_ref().map(|r| &r.tache) {
-            Some(Tache::Reserve) if pleine => return self.finir(cx, Ok(Issue::Rien), out),
-            Some(Tache::Reserve) => return self.remplir(out),
+            Some(Tache::Reserve) if !pleine => return self.remplir(out),
+            Some(Tache::Reserve) if self.a_garder => return self.garder_jetons(None, out),
+            Some(Tache::Reserve) => return self.finir(cx, Ok(Issue::Rien), out),
             _ => {}
         }
         // Réserve vide : repli, des jetons émis juste avant la dépense.
@@ -1178,6 +1252,11 @@ impl Contacts {
             self.regarnir = Some(a);
             out.push(Action::Reveiller { a });
         }
+        // Retiré de la réserve gardée avant d'être présenté : jamais présenté deux fois.
+        self.garder_jetons(Some(jeton), out);
+    }
+
+    fn presenter(&mut self, cx: &Cx, jeton: Vec<u8>, out: &mut Vec<Action>) {
         match self.recherche.as_ref().map(|r| &r.tache) {
             Some(Tache::Qr { boite, .. }) => {
                 let quoi = annuaire::cle_par_boite(boite, &jeton);
@@ -1219,6 +1298,7 @@ impl Contacts {
             | Attente::Emission(n, _)
             | Attente::Fenetre(n)
             | Attente::Requete(n) => n == requete,
+            Attente::Range(..) => false,
         };
         let Some(x) = self.recherche.as_mut().filter(|x| attendue(x)) else {
             return;
@@ -1246,7 +1326,7 @@ impl Contacts {
         };
         // Jeton refusé (périmé) : la réserve est jetée.
         if code == "jeton" {
-            self.reserve(sorte).clear();
+            self.jeter(sorte);
         }
         if dans_fenetre {
             self.fenetre = None;
@@ -1269,7 +1349,7 @@ impl Contacts {
         out: &mut Vec<Action>,
     ) -> Result<(), Erreur> {
         match attente {
-            Attente::Rien => {}
+            Attente::Rien | Attente::Range(..) => {}
             Attente::Cle(_) => {
                 self.cle_serveur = Some(annuaire::lire_cle_annuaire(r).map_err(Erreur::Annuaire)?);
                 self.remplir(out);
@@ -1281,7 +1361,17 @@ impl Contacts {
                 if emetteur != self.hote {
                     return Err(INVALIDE);
                 }
-                let auj = cles.iter().map(|c| c.jour).min();
+                let auj = cles.iter().map(|c| c.jour).min().ok_or(INVALIDE)?;
+                // Clés d'un autre jour que la réserve : elle est jetée, jamais mêlée.
+                // Clés d'avant le jour déjà vu du serveur : leurs jetons seraient jetés aussitôt.
+                if auj < self.jour {
+                    return Err(INVALIDE);
+                }
+                if auj != self.jour_jetons {
+                    self.jeter(Sorte::Recherche);
+                    self.jeter(Sorte::Demande);
+                    self.jour_jetons = auj;
+                }
                 let mut requetes = [Vec::new(), Vec::new()];
                 let mut sortes = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
                 for (i, s) in [Sorte::Recherche, Sorte::Demande].into_iter().enumerate() {
@@ -1289,7 +1379,7 @@ impl Contacts {
                     if n == 0 {
                         continue;
                     }
-                    let du_jour = |c: &&annuaire::CleJetons| c.sorte == s && Some(c.jour) == auj;
+                    let du_jour = |c: &&annuaire::CleJetons| c.sorte == s && c.jour == auj;
                     let c = cles.iter().find(du_jour).ok_or(INVALIDE)?;
                     verifier_cle_jetons(&cle_serveur, i as u8 + 1, c.jour, &c.spki, &c.sig)
                         .map_err(Erreur::Moteur)?;
@@ -1319,6 +1409,7 @@ impl Contacts {
                 for (i, l) in finis.into_iter().enumerate() {
                     self.jetons[i].extend(l);
                 }
+                self.a_garder = true;
                 self.avancer(cx, out);
             }
             Attente::Fenetre(_) => {
@@ -1362,6 +1453,9 @@ impl Contacts {
                     }
                     Tache::Jeton | Tache::Reserve => return Ok(()),
                 };
+                if let Issue::Trouve(Some(r)) = &issue {
+                    self.jour = self.jour.max(r.fiche.jour);
+                }
                 self.finir(cx, Ok(issue), out);
             }
         }
@@ -1585,4 +1679,20 @@ impl Contacts {
         self.vers_conversations(cx, creation, out);
         Ok(())
     }
+}
+
+/// Réserve gardée : `{ jour, recherche, demande }`, jetons en base64url ; autre forme : rien.
+fn lire_reserve(octets: Secret) -> Option<([Vec<Vec<u8>>; 2], u32)> {
+    let v = serde_json::from_slice::<Value>(&octets).ok()?;
+    let liste = |c: &str| {
+        let l = v.get(c)?.as_array()?.iter();
+        l.map(|j| {
+            unb64u(j.as_str()?)
+                .ok()
+                .filter(|j| j.len() == jetons::JETON_LEN)
+        })
+        .collect::<Option<Vec<_>>>()
+    };
+    let jour = u32::try_from(v.get("jour")?.as_u64()?).ok()?;
+    Some(([liste("recherche")?, liste("demande")?], jour))
 }
