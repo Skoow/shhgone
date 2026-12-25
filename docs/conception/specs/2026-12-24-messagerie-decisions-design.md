@@ -388,7 +388,7 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   restent. Ce que les autres ont écrit reste chez eux. Place : Réglages, Compte, avec une confirmation. Limites : celles du
   §12, effacement chez l'autre ; un téléphone éteint n'efface qu'une fois rallumé et connecté.
   **Raccourci dans l'app** (validé le 25 décembre, assoupli le même jour) : appuis rapides sur le bouton appareil photo,
-  éteint par défaut, activé dans Réglages, puis cinq secondes pour annuler (décision du 25 décembre). Quatre appuis rapprochés suffisent, les
+  éteint par défaut, activé dans Réglages, puis la même question « Annuler » ou « Confirmer ». Quatre appuis rapprochés suffisent, les
   suivants sont ignorés pendant une seconde pour ne pas toucher « Annuler ».
   **Raccourci de partout** (demande du propriétaire, 25 décembre : écran verrouillé ou autre app ; gestes validés le même jour) :
   - Même geste et même apparence sur iOS et Android (décision du propriétaire, 25 décembre) : cinq petits coups rapides au
@@ -399,14 +399,16 @@ Maquette : `docs/conception/maquettes/ouverture/`.
   - Android : aucun réglage commun à toutes les marques ; l'app reconnaît les coups par le capteur de mouvement, dans un service permanent
     avec sa notification. À prouver : écran éteint, fausses alertes (poche, table), batterie. Si ce n'est pas fiable, repli
     sur les deux boutons de volume pressés vite et mélangés, à revoir avec le propriétaire.
-  - Partout : le téléphone vibre et affiche « Tout effacer dans 5 » avec « Annuler » et « Confirmer » (efface
-    aussitôt ; décision du propriétaire, 25 décembre), cinq secondes (grand chiffre qui descend
-    5, 4, 3, 2, 1 dans un anneau ; une vibration au déclenchement, puis une par seconde), par-dessus
-    l'app en cours comme sur l'écran verrouillé, sans déverrouiller (décision du propriétaire, 25 décembre). iPhone : activité
-    en direct, pour que le bouton soit visible sans ouvrir la notification ; Android : notification prioritaire. Limite :
-    qui tient le téléphone peut aussi annuler. Dès le geste, dans l'app comme ailleurs, tout est caché (l'app paraît vide) ;
-    « Annuler » fait tout revenir (décision du propriétaire, 25 décembre : cacher, puis supprimer). Ensuite, l'app efface d'abord ce téléphone, puis envoie la demande aux autres
-    (hors réseau : dès le retour du réseau). Pour cela, l'ordre d'effacement doit pouvoir partir sans Face ID.
+  - Partout : le téléphone vibre et demande « Tout effacer ? », avec « Annuler » et « Confirmer », par-dessus l'app en
+    cours comme sur l'écran verrouillé, sans déverrouiller. Rien ne s'efface sans « Confirmer » ; ensuite, c'est immédiat. La
+    question reste jusqu'à la réponse (décision du propriétaire, 25 décembre, à la place du décompte de cinq secondes).
+    iPhone : activité en direct, pour que les boutons soient visibles sans ouvrir la notification ; Android :
+    notification prioritaire.
+  - Dès le geste, tout est caché et l'app se verrouille. « Annuler » ne montre rien : il faut Face ID ou le code du
+    téléphone pour revoir ses discussions. Limite : téléphone arraché avant « Confirmer », rien n'est effacé, mais l'app reste
+    verrouillée.
+  - « Confirmer » efface d'abord ce téléphone, puis envoie la demande aux autres (hors réseau : dès le retour du réseau).
+    Pour cela, l'ordre d'effacement doit pouvoir partir sans Face ID.
   - Cinq appuis sur le bouton latéral restent aux secours. Présentation (risque juridique,
   décision du 17 décembre) : contre un voleur ou un proche violent, jamais contre une autorité.
 

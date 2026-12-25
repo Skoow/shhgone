@@ -133,21 +133,12 @@ const grandit = (p, change) => { const w = p.offsetWidth, h = p.offsetHeight; ch
 const allonge = (p, html) => grandit(p, () => $(".pied", p).insertAdjacentHTML("beforebegin", html));
 const unique = (q) => `<div class="unique">${ic(q === "voc" ? "microphone" : q ? "video-camera" : "camera")}<i>1</i><span><b>${q === "voc" ? "Vocal" : q ? "Vidéo" : "Photo"}</b><br>À ${q === "voc" ? "écouter" : "voir"} une seule fois</span></div>`, UNIQUE = unique();
 const capture = (t) => sys(ic("warning") + t, "", "capt");
-// Décompte de 5 s : un anneau qui se vide, un chiffre par seconde, une vibration au départ puis à chaque seconde (Android ; un site ne peut pas faire vibrer un iPhone, l'app si).
-const REBOURS = `<div class="rebours" role="timer"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="53"/><circle class="reste5" cx="60" cy="60" r="53" pathLength="1"/></svg><b>5</b></div>`;
-const choixR = (non) => `<div class="deux"><button data-a="${non}">Annuler</button><button class="p danger" data-a="reboursoui">Confirmer</button></div>`;
-function rebours(z, encore, fini, annule) {
-  const fin = Date.now() + 5000, n = $("b", z), arc = $(".reste5", z); let vu = 5; navigator.vibrate?.([200, 80, 200]);
-  const h = setInterval(() => {
-    const r = fin - Date.now(), s = Math.ceil(r / 1000);
-    if (!z.isConnected || !encore()) { clearInterval(h); navigator.vibrate?.(0); return annule(); }
-    if (r <= 0 || z.dataset.oui) { clearInterval(h); navigator.vibrate?.(400); return fini(); }
-    arc.style.strokeDashoffset = 1 - r / 5000;
-    if (s !== vu) { vu = n.textContent = s; navigator.vibrate?.(60); if (!fige()) n.animate([{ transform: "scale(1.35)" }, { transform: "none" }], { duration: 320, easing: VITE }); }
-  }, 40);
-}
 // Le cadenas de l'app, à plat dans un rond ; il s'ouvre avec le message.
 const CADENAS = `<span class="cad">${ic("lock-simple")}${ic("lock-simple-open")}</span>`;
+const TOUT = "Tes messages chez les autres, toutes tes discussions sur ce téléphone, et tes groupes. Ton compte et tes contacts restent.";
+// Vibration du geste (Android ; un site ne peut pas faire vibrer un iPhone, l'app si).
+const ALERTE = [200, 80, 200];
+const finAlerte = (x, t) => { const a = $(".alerte", x.el); a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); $(".alarme", x.el)?.classList.remove("alarme"); }, 2200); };
 const garde = (contenu) => `<div class="garde">${CADENAS}<div>${contenu}</div></div>`;
 // Le temps de lire un message protégé, en secondes.
 const LECTURE = 30;
@@ -339,26 +330,22 @@ const ACT = {
   rappeler(x) { x.va("appel"); },
   retourne(x, b) { b.closest(".moimeme").classList.toggle("dos"); },
   // verrou
-  // « Tout effacer » : par Réglages, Compte, ou par quatre appuis rapides ou plus sur l'appareil photo (éteint par défaut), avec 5 s pour annuler.
-  // Les appuis en trop, dans la précipitation, ne doivent pas toucher « Annuler » : l'écran les ignore pendant 1 s (app.js, « sourd »).
-  toutsur(x) { x.sur("Tout effacer ?", "Tes messages chez les autres, toutes tes discussions sur ce téléphone, et tes groupes. Ton compte et tes contacts restent.", "Tout effacer", "toutva", "ferme"); },
+  // « Tout effacer » : par Réglages, Compte, ou par un geste rapide (éteint par défaut). Rien ne s'efface sans « Confirmer » ; ensuite, c'est immédiat.
+  toutsur(x) { x.sur("Tout effacer ?", TOUT, "Confirmer", "toutva", "ferme"); },
   toutva(x) { x.ferme(); videTout = true; x.fils = {}; x.va("discussions"); x.dit("Tout est effacé"); },
-  // Tout est caché dès le geste, puis supprimé ; « Annuler » fait tout revenir.
-  toutdans(x) {
-    const q = x.qui; videTout = true; x.va("discussions"); x.feuille(`<h2>Tout effacer</h2>${REBOURS}${choixR("ferme")}`);
-    rebours($(".rebours", x.el), () => x.el.classList.contains("ouvert"), () => ACT.toutva(x), () => { videTout = false; x.va("conversation", { qui: q }); });
-  },
-  // Hors de l'app : le même décompte, posé sur l'écran verrouillé.
+  // Dès le geste, tout est caché ; « Annuler » redemande Face ID, puis fait tout revenir. La question reste jusqu'à la réponse.
+  // Les appuis en trop, dans la précipitation, sont ignorés pendant 1 s (app.js, « sourd »).
+  toutdans(x) { const q = x.qui; navigator.vibrate?.(ALERTE); videTout = true; x.va("discussions"); x.sur("Tout effacer ?", TOUT, "Confirmer", "toutva", "toutnon"); $(".feuille:last-of-type", x.el).dataset.reste = q; },
+  toutnon(x) { const q = $("[data-reste]", x.el).dataset.reste; x.ferme(); scanne(x, () => { videTout = false; x.va("conversation", { qui: q }); }); },
+  // Hors de l'app : la même question, posée sur l'écran verrouillé.
   coup(x) {
     if ($(".alerte", x.el)) return; clearTimeout(x.coups?.t); const n = (x.coups?.n || 0) + 1;
     if (n < 4) return void (x.coups = { n, t: setTimeout(() => (x.coups = null), 500) });
-    x.coups = null; x.sourd = Date.now() + 1000; const e = $(".ecran", x.el); e.classList.add("alarme");
-    e.insertAdjacentHTML("beforeend", `<div class="alerte" role="alert">${REBOURS}<b>Tout effacer</b>${choixR("alertenon")}</div>`); const a = $(".alerte", e);
-    const dit = (t) => { a.innerHTML = `<p>${t}</p>`; setTimeout(() => { a.remove(); e.classList.remove("alarme"); }, 2200); };
-    rebours($(".rebours", a), () => !a.dataset.non, () => { videTout = true; x.fils = {}; dit(ic("check") + "Tout est effacé"); }, () => dit("Rien n'est effacé"));
+    x.coups = null; x.sourd = Date.now() + 1000; navigator.vibrate?.(ALERTE); const e = $(".ecran", x.el); e.classList.add("alarme");
+    e.insertAdjacentHTML("beforeend", `<div class="alerte" role="alertdialog" aria-label="Tout effacer ?"><b>Tout effacer ?</b><span>${TOUT}</span><div class="deux"><button data-a="alertenon">Annuler</button><button class="p danger" data-a="alerteoui">Confirmer</button></div></div>`);
   },
-  reboursoui(x) { $(".rebours", x.el).dataset.oui = 1; },
-  alertenon(x) { $(".alerte", x.el).dataset.non = 1; },
+  alerteoui(x) { videTout = true; x.fils = {}; finAlerte(x, ic("check") + "Tout est effacé"); },
+  alertenon(x) { finAlerte(x, "Rien n'est effacé"); },
   // Ce qui n'est pas encore effacé dans cette conversation, et les groupes partagés avec la personne.
   filtre(x, b) { filtre = +b.dataset.i; relit(x); },
   // Recherche dans la conversation : les bulles qui ne contiennent pas le mot s'estompent.
